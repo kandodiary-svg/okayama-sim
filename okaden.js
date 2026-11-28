@@ -8564,7 +8564,7 @@ const Snd = (() => {
       total+=strength;
       if(strength>best){ best=strength; closest={pan:Math.max(-0.8,Math.min(0.8,(dx*matrix[0]+dz*matrix[2])/Math.max(5,d))),v:Math.abs(v.v)}; }
     }
-    const level=(inside && !open ? 0.34 : 0.93)*Math.min(0.095,0.016+total*0.056)*(Walk.active?0.75:1);
+    const level=(inside && !open ? 0.34 : 0.93)*Math.min(0.095,0.016+total*0.056)*(Walk.active?2.2:1);
     street.gain.gain.setTargetAtTime(level,t,0.16);
     street.lp.frequency.setTargetAtTime((inside&&!open?320:530)+(closest?Math.min(480,closest.v*25):0),t,0.19);
     if(street.pan.pan) street.pan.pan.setTargetAtTime(closest?closest.pan:0,t,0.18);
@@ -8573,8 +8573,8 @@ const Snd = (() => {
   let wsnd=null;
   function wLoop(name){ if(!wsnd[name] && buf[name]) wsnd[name]=loopNode(name,sfxBus); return wsnd[name]; }
   function walkStep(run, hard, gain){
-    if(!ctx || !on || !noiseBuf || ctx.state!=="running") return;
-    const t=ctx.currentTime, peak=(run?0.10:0.055)*(0.8+Math.random()*0.4)*(gain??1);
+    if(!ctx || !on || !noiseBuf) return; if(ctx.state!=="running"){ ctx.resume().catch(()=>{}); return; }
+    const t=ctx.currentTime, peak=(run?0.34:0.22)*(0.8+Math.random()*0.4)*(gain??1);   // v77: 聞こえるように 4 倍
     const src=ctx.createBufferSource(); src.buffer=noiseBuf;
     const fl=ctx.createBiquadFilter(); fl.type="lowpass"; fl.frequency.value=(hard?2300:1250)*(0.85+Math.random()*0.3); fl.Q.value=0.8;
     const g=ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(peak,t+0.004); g.gain.exponentialRampToValueAtTime(0.0001,t+(hard?0.075:0.12));
@@ -8587,6 +8587,7 @@ const Snd = (() => {
   // 遠くの人の話し声: 声の高さと母音（フォルマント）を変えた短い音節を 3〜9 個つなげる。言葉としては聞き取れない、こもった「ざわざわ」
   function walkVoice(pan, gain){
     if(!ctx || !on || ctx.state!=="running") return;
+    gain*=3;   // v77
     const t0=ctx.currentTime+0.03, n=3+Math.floor(Math.random()*7), f0=Math.random()<0.5?105+Math.random()*45:190+Math.random()*70;
     const out=ctx.createGain(); out.gain.value=gain;
     const pn=ctx.createStereoPanner?ctx.createStereoPanner():null; if(pn){ pn.pan.value=Math.max(-0.85,Math.min(0.85,pan)); out.connect(pn).connect(sfxBus); } else out.connect(sfxBus);
@@ -8605,11 +8606,12 @@ const Snd = (() => {
   // 扉の音（徒歩で乗る電車・バス・列車・タクシー）。gain は距離で小さくしたもの
   function walkIC(){   // IC カードの読み取り機（ピッ）
     if(!ctx || !on) return; const t=ctx.currentTime, o=ctx.createOscillator(), g=ctx.createGain(); o.type="sine"; o.frequency.value=2050;
-    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.07,t+0.01); g.gain.setValueAtTime(0.07,t+0.09); g.gain.exponentialRampToValueAtTime(0.0001,t+0.13);
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.18,t+0.01); g.gain.setValueAtTime(0.18,t+0.09); g.gain.exponentialRampToValueAtTime(0.0001,t+0.13);
     o.connect(g).connect(sfxBus); o.start(t); o.stop(t+0.15); o.onended=()=>{ o.disconnect(); g.disconnect(); };
   }
   function walkDoor(kind, open, gain){
     if(!ctx || !on || gain<0.02) return;
+    gain=Math.min(1.6,gain*1.6);   // v77
     if(kind==="bus"){ play(open?"bus_door_open":"bus_door_close",{gain:0.7*gain,rate:0.96+Math.random()*0.07}); if(open) play("bus_air",{gain:0.25*gain,rate:1.35,delay:0.12,dur:0.32}); return; }
     if(kind==="jr"){ if(!open) jrDoorChime(); play(open&&buf.jr_door?"jr_door":open?"dopen":"dclose",{gain:0.6*gain,delay:open?0:0.3}); return; }
     if(kind==="taxi"){ const t=ctx.currentTime; thump(t+(open?0:0.05),0.55*gain); play("dclose",{gain:0.14*gain,rate:1.7,dur:0.25}); return; }
@@ -8623,7 +8625,7 @@ const Snd = (() => {
       const g=ctx.createGain(); g.gain.value=0; src.connect(fl).connect(g).connect(sfxBus); src.start(0,Math.random()*2); wsnd.bed={g,fl}; }
     const t=ctx.currentTime, live=on && !!st, closed=st && st.inside && !st.open;
     // 街のざわめき（遠くの車・空調）
-    wsnd.bed.g.gain.setTargetAtTime(!live?0:closed?0.006:st.indoor?0.016:0.024,t,0.5);
+    wsnd.bed.g.gain.setTargetAtTime(!live?0:closed?0.015:st.indoor?0.045:0.06,t,0.5);
     wsnd.bed.fl.frequency.setTargetAtTime(st&&st.indoor?420:240,t,0.5);
     // 人の話し声
     wsnd.talkT-=dt;
@@ -8634,17 +8636,17 @@ const Snd = (() => {
     // 走行音: 乗っている電車・列車（転動音）、バス（車内）、タクシー（エンジン・路面）。外では近くを通る電車・バス
     const v=live?st.v||0:0, rail=live && (st.inside==="tram"||st.inside==="jr");
     if(gLo && gHi){
-      const near=live&&!st.inside ? Math.min(0.42,st.railNear||0) : 0;
-      gLo.gain.setTargetAtTime(rail?Math.min(0.5,v/14)*(st.open?0.8:0.62):near,t,0.25);
-      gHi.gain.setTargetAtTime(rail?Math.min(0.3,Math.max(0,v-3)/30):near*0.35,t,0.25);
+      const near=live&&!st.inside ? Math.min(0.85,(st.railNear||0)*2.2) : 0;
+      gLo.gain.setTargetAtTime(rail?Math.min(0.9,v/9)*(st.open?0.9:0.8):near,t,0.25);
+      gHi.gain.setTargetAtTime(rail?Math.min(0.5,Math.max(0,v-3)/18):near*0.4,t,0.25);
     }
-    const jr=st&&st.inside==="jr" ? wLoop("jr_run") : null; if(jr) jr.g.gain.setTargetAtTime(live?Math.min(0.35,v/22):0,t,0.3);
+    const jr=st&&st.inside==="jr" ? wLoop("jr_run") : null; if(jr) jr.g.gain.setTargetAtTime(live?Math.min(0.7,v/12):0,t,0.3);
     const bc=wLoop("bus_cabin"), be=wLoop("bus_engine"), ce=wLoop("car_engine"), cr=wLoop("car_road");
     const inBus=live&&st.inside==="bus", inTaxi=live&&st.inside==="taxi";
-    if(bc) bc.g.gain.setTargetAtTime(inBus?0.16+Math.min(0.14,v/60):0,t,0.3);
-    if(be){ be.g.gain.setTargetAtTime(inBus?0.10:live&&!st.inside?Math.min(0.22,st.busNear||0):0,t,0.3); be.src.playbackRate.setTargetAtTime(0.85+Math.min(0.4,v/25),t,0.3); }
-    if(ce){ ce.g.gain.setTargetAtTime(inTaxi?0.05+Math.min(0.06,v/120):0,t,0.3); ce.src.playbackRate.setTargetAtTime(0.8+Math.min(0.5,v/22),t,0.3); }
-    if(cr) cr.g.gain.setTargetAtTime(inTaxi?Math.min(0.12,v/90):0,t,0.3);
+    if(bc) bc.g.gain.setTargetAtTime(inBus?0.4+Math.min(0.3,v/30):0,t,0.3);
+    if(be){ be.g.gain.setTargetAtTime(inBus?0.25:live&&!st.inside?Math.min(0.6,(st.busNear||0)*2.5):0,t,0.3); be.src.playbackRate.setTargetAtTime(0.85+Math.min(0.4,v/25),t,0.3); }
+    if(ce){ ce.g.gain.setTargetAtTime(inTaxi?0.15+Math.min(0.15,v/50):0,t,0.3); ce.src.playbackRate.setTargetAtTime(0.8+Math.min(0.5,v/22),t,0.3); }
+    if(cr) cr.g.gain.setTargetAtTime(inTaxi?Math.min(0.3,v/35):0,t,0.3);
   }
   return {init, walkStep, walkVoice, walkIC, walkDoor, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, wiper, get on(){ return on; }};
 })();
@@ -15645,7 +15647,7 @@ const Walk=(()=>{
 
   function start(){
     leaveJR(); Car.stop(); Clock.reset(); Snd.init(); Snd.hush();
-    S.mode="walk"; S.running=false; $("menu").style.display="none"; $("ui").classList.remove("on");
+    S.mode="walk"; Snd.init(); S.running=false; $("menu").style.display="none";   // v77: 徒歩用の音（バス・車・扉）を読み込む $("ui").classList.remove("on");
     if(S.car) S.car.visible=false;
     Trams.clearAll(); Traffic.reset();
     Station.build();
@@ -15685,6 +15687,7 @@ const Walk=(()=>{
     if(k==="v"){if(!e.repeat){W.view=W.view==="fp"?"tp":"fp"; refresh(true);} e.preventDefault();return;}
     if(k==="b"){ $("walk-bell").click(); e.preventDefault(); return; }
     if(k==="h"){ if(!e.repeat) hail(); e.preventDefault(); return; }
+    if(k==="m"){ if(!e.repeat) toggleSound(); e.preventDefault(); return; }
     if(["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright","q","e","shift"].includes(k)){
       keys.add(k);e.preventDefault();
     }
@@ -15741,6 +15744,10 @@ const Walk=(()=>{
     l.requested=true; Snd.init(); Snd.ann("bus_request"); refresh(true);
   });
   $("walk-menu").addEventListener("click",()=>{if("speechSynthesis" in window)speechSynthesis.cancel();if(document.pointerLockElement)document.exitPointerLock();goMenuPage();});
+  function syncWalkSound(){ const b=$("walk-sound"); if(!b) return; const on=Prefs.soundOn; b.textContent=on?"音: オン":"音: オフ"; b.setAttribute("aria-pressed",String(on)); }
+  function toggleSound(){ Snd.init(); Prefs.setSound(Snd.toggle()); syncAudioButtons(); syncWalkSound(); toast(Prefs.soundOn?"音を出します":"音を消しました"); refresh(true); }
+  $("walk-sound").addEventListener("click",toggleSound);
+  syncWalkSound();
   $("walk-audio").addEventListener("click",e=>{
     spoken=true;W.muted=!W.muted;e.currentTarget.setAttribute("aria-pressed",String(!!W.muted));
     e.currentTarget.textContent=W.muted?"放送オフ":"放送オン";
