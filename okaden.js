@@ -7922,7 +7922,8 @@ const Snd = (() => {
   const transients = new Set();
   const pendingEffects = new Set();
   function loadEffects(){
-    const keys = S.mode==="heli" ? ["heli_rotor","heli_body","heli_cabin"] :
+    const keys = S.mode==="walk" ? ["roll_lo","roll_hi","dopen","dclose","bus_engine","bus_cabin","bus_air","bus_door_open","bus_door_close","car_engine","car_road"] :
+      S.mode==="heli" ? ["heli_rotor","heli_body","heli_cabin"] :
       S.mode==="bus" || S.mode==="car" ?
         ["car_engine","car_road","car_squeal","car_horn","car_crash","bus_engine","bus_cabin","bus_horn","bus_air","bus_door_open","bus_door_close","roll_lo","roll_hi"] :
         ["roll_lo","roll_hi","squeal","air","dopen","dclose","bell","mc_click","bv_click","lever_clunk",
@@ -8341,7 +8342,8 @@ const Snd = (() => {
       for(const n of [railN, floorN]) if(n) n.g.gain.setTargetAtTime(0, t, 0.05);
       if(hsL) for(const k in hsL) hsL[k].g.gain.setTargetAtTime(0, t, 0.05);
       jrLoops(false, t); if(dep){ dep.g.gain.cancelScheduledValues(t); dep.g.gain.setTargetAtTime(0, t, 0.05); dep = null; }
-      if(windN){ windN.g.gain.setTargetAtTime(0, t, 0.05); rumbN.g.gain.setTargetAtTime(0, t, 0.05); hissN.g.gain.setTargetAtTime(0, t, 0.05); } } }
+      if(windN){ windN.g.gain.setTargetAtTime(0, t, 0.05); rumbN.g.gain.setTargetAtTime(0, t, 0.05); hissN.g.gain.setTargetAtTime(0, t, 0.05); }
+      if(wsnd) for(const k in wsnd) if(wsnd[k] && wsnd[k].g) wsnd[k].g.gain.setTargetAtTime(0, t, 0.05); } }   // v76: 徒歩モードの音も止める
   // ---- v17: ヘリの音（ローターの羽音＝雑音を翼の通過周波数で断続・タービンの高音） ----
   // ---- ヘリの音（v18: 実録音のループ）: ローターの羽音（回転数で速さ）・機体とタービン・操縦席の中の音。外からは距離で小さく・こもらせる ----
   let hs = null;
@@ -8547,10 +8549,10 @@ const Snd = (() => {
     if(streetT>0) return;
     streetT=0.125;
     const car=S.mode==="car"||S.mode==="bus", rail=S.mode==="tram"&&S.running;
-    const live=car ? Car.C.active : rail || (S.mode==="heli"&&Heli.H.active);
+    const live=Walk.active || (car ? Car.C.active : rail || (S.mode==="heli"&&Heli.H.active));
     const t=ctx.currentTime;
     if(!on||!live){ street.gain.gain.setTargetAtTime(0,t,0.12); return; }
-    const inside=car ? Car.C.view==="driver" : S.view==="cab", open=S.mode==="bus"?Bus.st.doors:rail&&S.doorOpen;
+    const inside=Walk.active ? Walk.cabin : car ? Car.C.view==="driver" : S.view==="cab", open=Walk.active ? false : S.mode==="bus"?Bus.st.doors:rail&&S.doorOpen;
     const pos=camera.position, matrix=camera.matrixWorld.elements;
     let closest=null, best=0, total=0;
     if(S.mode!=="heli") for(const v of Traffic.cars){
@@ -8562,12 +8564,89 @@ const Snd = (() => {
       total+=strength;
       if(strength>best){ best=strength; closest={pan:Math.max(-0.8,Math.min(0.8,(dx*matrix[0]+dz*matrix[2])/Math.max(5,d))),v:Math.abs(v.v)}; }
     }
-    const level=(inside && !open ? 0.34 : 0.93)*Math.min(0.095,0.016+total*0.056);
+    const level=(inside && !open ? 0.34 : 0.93)*Math.min(0.095,0.016+total*0.056)*(Walk.active?0.75:1);
     street.gain.gain.setTargetAtTime(level,t,0.16);
     street.lp.frequency.setTargetAtTime((inside&&!open?320:530)+(closest?Math.min(480,closest.v*25):0),t,0.19);
     if(street.pan.pan) street.pan.pan.setTargetAtTime(closest?closest.pan:0,t,0.18);
   }
-  return {init, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, wiper, get on(){ return on; }};
+  // ---- v76: 徒歩モードの音。足音・遠くの人の話し声・街のざわめき・近くを通る電車やバス・車内の走行音・扉の音。うるさくならないよう、どれも小さめ ----
+  let wsnd=null;
+  function wLoop(name){ if(!wsnd[name] && buf[name]) wsnd[name]=loopNode(name,sfxBus); return wsnd[name]; }
+  function walkStep(run, hard, gain){
+    if(!ctx || !on || !noiseBuf || ctx.state!=="running") return;
+    const t=ctx.currentTime, peak=(run?0.10:0.055)*(0.8+Math.random()*0.4)*(gain??1);
+    const src=ctx.createBufferSource(); src.buffer=noiseBuf;
+    const fl=ctx.createBiquadFilter(); fl.type="lowpass"; fl.frequency.value=(hard?2300:1250)*(0.85+Math.random()*0.3); fl.Q.value=0.8;
+    const g=ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(peak,t+0.004); g.gain.exponentialRampToValueAtTime(0.0001,t+(hard?0.075:0.12));
+    src.connect(fl).connect(g).connect(sfxBus); transients.add(src); src.onended=()=>{ transients.delete(src); src.disconnect(); g.disconnect(); };
+    src.start(t,Math.random()*2.5,0.16);
+    const os=ctx.createOscillator(); os.frequency.setValueAtTime(115,t); os.frequency.exponentialRampToValueAtTime(55,t+0.06);   // かかとの低い音
+    const g2=ctx.createGain(); g2.gain.setValueAtTime(0.0001,t); g2.gain.exponentialRampToValueAtTime(peak*0.8,t+0.005); g2.gain.exponentialRampToValueAtTime(0.0001,t+0.08);
+    os.connect(g2).connect(sfxBus); os.start(t); os.stop(t+0.1); os.onended=()=>{ os.disconnect(); g2.disconnect(); };
+  }
+  // 遠くの人の話し声: 声の高さと母音（フォルマント）を変えた短い音節を 3〜9 個つなげる。言葉としては聞き取れない、こもった「ざわざわ」
+  function walkVoice(pan, gain){
+    if(!ctx || !on || ctx.state!=="running") return;
+    const t0=ctx.currentTime+0.03, n=3+Math.floor(Math.random()*7), f0=Math.random()<0.5?105+Math.random()*45:190+Math.random()*70;
+    const out=ctx.createGain(); out.gain.value=gain;
+    const pn=ctx.createStereoPanner?ctx.createStereoPanner():null; if(pn){ pn.pan.value=Math.max(-0.85,Math.min(0.85,pan)); out.connect(pn).connect(sfxBus); } else out.connect(sfxBus);
+    const lp=ctx.createBiquadFilter(); lp.type="lowpass"; lp.frequency.value=1500; lp.connect(out);
+    let t=t0; const nodes=[out,lp,pn];
+    for(let i=0;i<n;i++){
+      const d=0.08+Math.random()*0.14, o=ctx.createOscillator(); o.type="sawtooth";
+      o.frequency.setValueAtTime(f0*(0.92+Math.random()*0.22),t); o.frequency.linearRampToValueAtTime(f0*(0.85+Math.random()*0.28),t+d);
+      const g=ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(1,t+0.025); g.gain.exponentialRampToValueAtTime(0.0001,t+d);
+      for(const [f,q] of [[280+Math.random()*520,5],[850+Math.random()*1250,7]]){ const b=ctx.createBiquadFilter(); b.type="bandpass"; b.frequency.value=f; b.Q.value=q; o.connect(b).connect(g); nodes.push(b); }
+      g.connect(lp); nodes.push(o,g); o.start(t); o.stop(t+d+0.03);
+      t+=d+(Math.random()<0.22?0.12+Math.random()*0.22:0.012);
+    }
+    setTimeout(()=>{ for(const x of nodes) try{ x && x.disconnect(); }catch(e){} }, (t-t0+1)*1000);
+  }
+  // 扉の音（徒歩で乗る電車・バス・列車・タクシー）。gain は距離で小さくしたもの
+  function walkIC(){   // IC カードの読み取り機（ピッ）
+    if(!ctx || !on) return; const t=ctx.currentTime, o=ctx.createOscillator(), g=ctx.createGain(); o.type="sine"; o.frequency.value=2050;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.07,t+0.01); g.gain.setValueAtTime(0.07,t+0.09); g.gain.exponentialRampToValueAtTime(0.0001,t+0.13);
+    o.connect(g).connect(sfxBus); o.start(t); o.stop(t+0.15); o.onended=()=>{ o.disconnect(); g.disconnect(); };
+  }
+  function walkDoor(kind, open, gain){
+    if(!ctx || !on || gain<0.02) return;
+    if(kind==="bus"){ play(open?"bus_door_open":"bus_door_close",{gain:0.7*gain,rate:0.96+Math.random()*0.07}); if(open) play("bus_air",{gain:0.25*gain,rate:1.35,delay:0.12,dur:0.32}); return; }
+    if(kind==="jr"){ if(!open) jrDoorChime(); play(open&&buf.jr_door?"jr_door":open?"dopen":"dclose",{gain:0.6*gain,delay:open?0:0.3}); return; }
+    if(kind==="taxi"){ const t=ctx.currentTime; thump(t+(open?0:0.05),0.55*gain); play("dclose",{gain:0.14*gain,rate:1.7,dur:0.25}); return; }
+    play(open?"dopen":"dclose",{gain:0.6*gain,rate:1.06});
+  }
+  /* st: { inside: 乗っている乗り物の種類 tram/bus/jr/taxi か null、v: その速さ、open: 扉が開いているか、indoor: 駅の中、peds: 近くの人の数、pedPan、railNear・busNear: 近くを走る電車・バスの強さ } */
+  function walkSound(dt, st){
+    if(!ctx || !noiseBuf) return;
+    if(!wsnd){ wsnd={talkT:2}; want("jr_door","jr_run");
+      const src=ctx.createBufferSource(); src.buffer=noiseBuf; src.loop=true; const fl=ctx.createBiquadFilter(); fl.type="lowpass"; fl.frequency.value=240; fl.Q.value=0.5;
+      const g=ctx.createGain(); g.gain.value=0; src.connect(fl).connect(g).connect(sfxBus); src.start(0,Math.random()*2); wsnd.bed={g,fl}; }
+    const t=ctx.currentTime, live=on && !!st, closed=st && st.inside && !st.open;
+    // 街のざわめき（遠くの車・空調）
+    wsnd.bed.g.gain.setTargetAtTime(!live?0:closed?0.006:st.indoor?0.016:0.024,t,0.5);
+    wsnd.bed.fl.frequency.setTargetAtTime(st&&st.indoor?420:240,t,0.5);
+    // 人の話し声
+    wsnd.talkT-=dt;
+    if(live && wsnd.talkT<=0){
+      wsnd.talkT=st.peds>0 ? Math.max(1.1,8/Math.sqrt(st.peds))*(0.6+Math.random()*0.8) : 3;
+      if(st.peds>0 && Math.random()<0.75) walkVoice(st.pedPan*(0.4+Math.random()*0.6), (closed?0.012:0.035)+Math.min(0.04,st.peds*0.004)*(st.indoor?1.3:1));
+    }
+    // 走行音: 乗っている電車・列車（転動音）、バス（車内）、タクシー（エンジン・路面）。外では近くを通る電車・バス
+    const v=live?st.v||0:0, rail=live && (st.inside==="tram"||st.inside==="jr");
+    if(gLo && gHi){
+      const near=live&&!st.inside ? Math.min(0.42,st.railNear||0) : 0;
+      gLo.gain.setTargetAtTime(rail?Math.min(0.5,v/14)*(st.open?0.8:0.62):near,t,0.25);
+      gHi.gain.setTargetAtTime(rail?Math.min(0.3,Math.max(0,v-3)/30):near*0.35,t,0.25);
+    }
+    const jr=st&&st.inside==="jr" ? wLoop("jr_run") : null; if(jr) jr.g.gain.setTargetAtTime(live?Math.min(0.35,v/22):0,t,0.3);
+    const bc=wLoop("bus_cabin"), be=wLoop("bus_engine"), ce=wLoop("car_engine"), cr=wLoop("car_road");
+    const inBus=live&&st.inside==="bus", inTaxi=live&&st.inside==="taxi";
+    if(bc) bc.g.gain.setTargetAtTime(inBus?0.16+Math.min(0.14,v/60):0,t,0.3);
+    if(be){ be.g.gain.setTargetAtTime(inBus?0.10:live&&!st.inside?Math.min(0.22,st.busNear||0):0,t,0.3); be.src.playbackRate.setTargetAtTime(0.85+Math.min(0.4,v/25),t,0.3); }
+    if(ce){ ce.g.gain.setTargetAtTime(inTaxi?0.05+Math.min(0.06,v/120):0,t,0.3); ce.src.playbackRate.setTargetAtTime(0.8+Math.min(0.5,v/22),t,0.3); }
+    if(cr) cr.g.gain.setTargetAtTime(inTaxi?Math.min(0.12,v/90):0,t,0.3);
+  }
+  return {init, walkStep, walkVoice, walkIC, walkDoor, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, wiper, get on(){ return on; }};
 })();
 
 /* 放送文は audio/ann.json（提供の書き起こしを整えた文面。広告は除外、運賃は改定があるため入れていない）。 */
@@ -15073,12 +15152,14 @@ const Walk=(()=>{
     W.car=c; W.ride=c.line; W.lx=lx; W.lz=lz;
     const cy=carYaw(c); W.yaw-=cy; const s=Math.sin(-cy), co=Math.cos(-cy), vx=W.vx, vz=W.vz; W.vx=vx*co+vz*s; W.vz=-vx*s+vz*co;
     c.line.initialOffer=false;
+    if(c.line.kind==="bus") Snd.walkIC();   // 両備バスは乗るときに IC カードをタッチ
     if(!c.line.greeted){ c.line.greeted=true; const nx=c.line.stops[c.line.index+1]; announce(c.line.dest+"行きです。"+(nx?"次は、"+nx.name+"です。":"")); }
     refresh(true);
   }
   function leaveCar(x,y,z){
     const c=W.car, cy=carYaw(c); W.yaw+=cy; const s=Math.sin(cy), co=Math.cos(cy), vx=W.vx, vz=W.vz; W.vx=vx*co+vz*s; W.vz=-vx*s+vz*co;
     W.car=null; W.ride=null; W.seat=null; W.x=x; W.y=y; W.z=z; c.line.greeted=false;
+    if(c.line.kind!=="jr") Snd.walkIC();   // 降りるときにタッチ（岡電・バス）
     if("speechSynthesis" in window) speechSynthesis.cancel();
     refresh(true);
   }
@@ -15189,6 +15270,34 @@ const Walk=(()=>{
     const a=stationAccess(); if(a){ Object.assign(W,a.spot,{vx:0,vz:0}); W.camY=NaN; refresh(true); }
   }
 
+  /* ================= v76: 音 ================= */
+  let sndT=0, sndSt=null;
+  function sounds(dt){
+    // 足音: 足の運び（W.feet は 1 歩で π 進む）ごとに 1 回
+    const k=Math.floor(W.feet/Math.PI);
+    if(k!==W.stepK){ W.stepK=k; if(!W.taxi && !W.seat && W.speed>0.35){ const hard=!!W.car || Station.ceil(W.x,W.z,W.y)!==null || !!platformAt(W.x,W.z); Snd.walkStep(W.speed>1.9, hard, W.car?0.8:1); } }
+    sndT-=dt;
+    if(sndT<=0 || !sndSt){ sndT=0.25;
+      const p=W.car?toWorld(W.car,W.lx,0,W.lz):W, r=W.car?.line;
+      let peds=0, pan=0; const cam=camera.matrixWorld.elements;
+      for(const o of Peds.peds){ if(!o.on || o.x===undefined) continue; const dx=o.x-p.x, dz=o.z-p.z, d=Math.hypot(dx,dz); if(d>22) continue; peds++; pan+=(dx*cam[0]+dz*cam[2])/Math.max(3,d); }
+      for(const rr of riders) if(W.car && rr.car===W.car && rr.s.npc) peds+=0.5;
+      if(Station.ceil(p.x,p.z,p.y)!==null) peds+=6;   // 駅の中は人が多い
+      let railNear=0, busNear=0;
+      for(const l of services){ if(l.done || l===r || !l.model.visible) continue; const d=Math.hypot(l.pose.x-p.x,l.pose.z-p.z); if(d>70) continue;
+        const s=Math.pow(1-d/70,2)*Math.min(1,(l.v||0)/6+(l.kind==="bus"?0.35:0));
+        if(l.kind==="bus") busNear+=s*0.3; else railNear+=s*(l.kind==="jr"?0.5:0.35); }
+      sndSt={inside:W.taxi?"taxi":r?r.kind:null, v:W.taxi?TX.c?.v||0:r?r.v:0, open:W.taxi?false:r?r.doors>0.3:false, indoor:Station.ceil(p.x,p.z,p.y)!==null, peds, pedPan:peds?pan/Math.max(1,peds):0, railNear, busNear};
+    }
+    Snd.walkSound(dt, sndSt);
+  }
+  function doorSound(line){
+    const was=line._dp||0, now=line.doors; line._dp=now;
+    if(!(was<0.02 && now>=0.02) && !(was>0.98 && now<=0.98)) return;
+    const aboard=W.car && W.car.line===line, d=aboard?0:Math.hypot(line.pose.x-W.x,line.pose.z-W.z);
+    if(d>45) return;
+    Snd.walkDoor(line.kind, now>was, aboard?1:Math.max(0,1-d/45)*0.8);
+  }
   /* ================= v75: タクシー =================
      ・道で H（手を上げる）: 近づいてくる空車のタクシー（4 割は実車で止まらない）が、自分の前（車の左＝歩道の側）に止まる
      ・タクシー乗り場（data/poi.json の乗り場）で H: 乗り場にタクシーを呼ぶ
@@ -15235,7 +15344,7 @@ const Walk=(()=>{
     if(dt) TX.u.drive(c.v,dt,0);
   }
   function board(){
-    const c=TX.c; W.taxi=true; TX.phase="choose"; c.hideInst=true; c.occ=true; c.stopRem=0;
+    const c=TX.c; W.taxi=true; TX.phase="choose"; Snd.walkDoor("taxi",false,1); c.hideInst=true; c.occ=true; c.stopRem=0;
     W.yaw=0; W.pitch=-0.06; W.vx=W.vz=0; W.speed=0; W.hailT=0;
     txModel(c); openDest(); refresh(true);
   }
@@ -15270,7 +15379,7 @@ const Walk=(()=>{
     const c=TX.c; if(!c) return;
     const d=txDoor(c), sp=landing(d.x,d.z)||{x:d.x,z:d.z,y:Car.hAt(d.x,d.z)};
     const fare=TX.phase==="arrive"?Taxi.meterFare(TX.R):0;
-    W.taxi=false; txPanel.hidden=true;
+    W.taxi=false; txPanel.hidden=true; Snd.walkDoor("taxi",false,0.9);
     Object.assign(W,{x:sp.x,y:sp.y,z:sp.z,yaw:Math.atan2(c.dx,c.dz)+Math.PI/2,pitch:-0.04,vx:0,vz:0,camY:NaN,car:null,seat:null});
     txDrop();
     toast(fare?"料金 "+yenW(fare)+" を払って降りました":"タクシーを降りました");
@@ -15476,6 +15585,7 @@ const Walk=(()=>{
       }
       line.doors=0;
     }
+    doorSound(line);
     place(line);
   }
 
@@ -15516,7 +15626,7 @@ const Walk=(()=>{
     if(!W.active) return;
     hudT-=dt; toastT-=dt; W.clock=(W.clock||0)+dt;
     for(const l of services) service(l,dt);
-    taxiTick(dt); if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); refresh(false);
+    taxiTick(dt); if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); refresh(false); sounds(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
     Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
   }
@@ -15636,12 +15746,12 @@ const Walk=(()=>{
     e.currentTarget.textContent=W.muted?"放送オフ":"放送オン";
     if(W.muted && "speechSynthesis" in window) speechSynthesis.cancel();
   });
-  window.__Walk=W; window.__walkServices=services; window.__TX=TX; window.__Nav=Nav; window.__Traffic=Traffic; window.__taxiDo=(f,a)=>f==="hail"?hail():f==="board"?taxiInteract():f==="dest"?chooseDest(a):f==="try"?hailTry():null;
+  window.__Walk=W; window.__walkServices=services; window.__TX=TX; window.__Snd=Snd; window.__walkSounds=sounds; window.__Nav=Nav; window.__Traffic=Traffic; window.__taxiDo=(f,a)=>f==="hail"?hail():f==="board"?taxiInteract():f==="dest"?chooseDest(a):f==="try"?hailTry():null;
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
   window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; for(const l of services) service(l,0.05); } taxiTick(0.05); if(!W.taxi) movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
   window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
-  return {start,tick,register,get active(){return W.active;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
+  return {start,tick,register,get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
 })();
 
 
