@@ -1152,7 +1152,7 @@ body.walk-active #world{touch-action:none}
 @media(pointer:coarse){#walk-touch{display:grid}#walk-panel{bottom:126px}#walk-panel small{display:none}}
 </style>
 <div id="walk-ui" hidden>
-<header><strong id="walk-title">徒歩</strong><button type="button" id="walk-audio" aria-pressed="false">放送オン</button><button type="button" id="walk-menu">メニュー</button></header>
+<header><strong id="walk-title">徒歩</strong><button type="button" id="walk-sound" aria-pressed="true">音: オン</button><button type="button" id="walk-audio" aria-pressed="false">放送オン</button><button type="button" id="walk-menu">メニュー</button></header>
 <section id="walk-panel" aria-label="乗車案内">
 <div id="walk-status" role="status"></div><div id="walk-nearby"></div>
 <label id="walk-choices-label" hidden>乗る便 <select id="walk-choices"></select></label>
@@ -1161,11 +1161,11 @@ body.walk-active #world{touch-action:none}
 <button type="button" id="walk-action" disabled hidden>座る [C]</button>
 <button type="button" id="walk-taxi-btn" hidden>タクシーを呼ぶ [H]</button>
 <button type="button" id="walk-view">視点: 一人称 [V]</button>
-<small>W/S 前後 · A/D 左右 · Shift 早足 · クリックしてマウスで見回す（Esc で解除）／Q・E · V 視点切替 · ホイールで距離 · C 座る/立つ · H 手を上げてタクシーを止める · F 乗る/降りる</small>
+<small>W/S 前後 · A/D 左右 · Shift 早足 · クリックしてマウスで見回す（Esc で解除）／Q・E · V 視点切替 · ホイールで距離 · C 座る/立つ · H 手を上げてタクシーを止める · F 乗る/降りる · M 音のオン/オフ</small>
 </section>
 <section id="walk-taxi" hidden aria-label="タクシーの行き先"><b>どちらまで行きますか？</b><input id="walk-taxi-q" type="search" placeholder="行き先を検索（例: 後楽園・県庁）" autocomplete="off"><div id="walk-taxi-list"></div><button type="button" id="walk-taxi-out">やめて降りる</button></section>
 <div id="walk-touch" aria-label="徒歩操作"><button type="button" data-walk="q" aria-label="左を見る">↶</button><button type="button" data-walk="w" aria-label="前に進む">↑</button><button type="button" data-walk="e" aria-label="右を見る">↷</button><button type="button" data-walk="a" aria-label="左に移動">←</button><button type="button" data-walk="s" aria-label="後ろに移動">↓</button><button type="button" data-walk="d" aria-label="右に移動">→</button></div>
 </div>
 
 <script>window.OKA_PAGE="play";</script>
-<script src="okaden.js?v=7df7988955"></script>
+<script src="okaden.js?v=ac00a55b00"></script>
