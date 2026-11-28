@@ -3319,6 +3319,40 @@ const NightL = (() => {
   }
   return { setLamps, tick, head, patch, U };
 })();
+/* v71: 電停・駅前の台（ホーム）の上面。地面の高さのデータには入っていないので、データの三角形のうち
+   上を向き、地面より 8cm〜1.3m 高い面を集めて徒歩の足もとの高さに使う */
+const StopTops = (() => {
+  const cells = new Map(), C = 8; let n = 0;
+  const key = (i, j) => i * 100003 + j;
+  function add(c, q){
+    const o = c.origin, sc = c.scale;
+    for(let t = 0; t + 8 < c.count * 3; t += 9){
+      const ax = o[0] + q[t] * sc, ay = o[1] + q[t+1] * sc, az = o[2] + q[t+2] * sc, bx = o[0] + q[t+3] * sc, by = o[1] + q[t+4] * sc, bz = o[2] + q[t+5] * sc, cx = o[0] + q[t+6] * sc, cy = o[1] + q[t+7] * sc, cz = o[2] + q[t+8] * sc;
+      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nl = Math.hypot(nx, ny, nz);
+      if(nl < 1e-4 || Math.abs(ny) / nl < 0.92) continue;
+      const mx = (ax + bx + cx) / 3, mz = (az + bz + cz) / 3, my = (ay + by + cy) / 3, g = Car.hAt(mx, mz, my), dy = my - g;
+      if(dy < 0.08 || dy > 1.3) continue;
+      const tri = [ax, ay, az, bx, by, bz, cx, cy, cz]; n++;
+      const i0 = Math.floor(Math.min(ax, bx, cx) / C), i1 = Math.floor(Math.max(ax, bx, cx) / C), j0 = Math.floor(Math.min(az, bz, cz) / C), j1 = Math.floor(Math.max(az, bz, cz) / C);
+      if((i1 - i0 + 1) * (j1 - j0 + 1) > 64) continue;
+      for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const k = key(i, j); let a = cells.get(k); if(!a) cells.set(k, a = []); a.push(tri); }
+    }
+  }
+  // (x,z) の上にある台の面の高さ（yref に一番近いもの。0.75m より離れていれば無し）
+  function at(x, z, yref){
+    const a = cells.get(key(Math.floor(x / C), Math.floor(z / C))); if(!a) return null; let best = null, bd = 0.75;
+    for(const t of a){
+      const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]); if(Math.abs(d) < 1e-9) continue;
+      const l1 = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, l2 = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, l3 = 1 - l1 - l2;
+      if(l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+      const y = l1 * t[1] + l2 * t[4] + l3 * t[7], dd = yref === undefined ? 0 : Math.abs(y - yref);
+      if(dd < bd || yref === undefined && best === null){ bd = dd; best = y; }
+    }
+    return best;
+  }
+  return { add, at, get n(){ return n; } };
+})();
 const STCUT={box:new THREE.Matrix4(), m:{value:new THREE.Matrix4()}, on:{value:0}};   // v71: 駅舎の東口の抜き
 const Env = (() => {
   const P = {
@@ -5304,6 +5338,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
         if(dy>0.3+0.15*L){ for(let k=3;k<9;k++) q[t+k]=q[t+(k%3)]; nb++; }
       }
       if(nb) MarkFix.n+=nb; }
+    if((c.layer==="stop"||c.layer==="frn") && Car.G) StopTops.add(c, q);   // v71: 電停のホームの上面（歩く高さ）
     geo.setAttribute("position", new THREE.BufferAttribute(q,3));
     if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined) facadeGroundV(c, buf, q);   // v48
     if(c.mat.startsWith("facade_") && c.mat !== "facade_station" && Car.G) landmarkAttr(c, q, geo);   // v49
@@ -10332,23 +10367,37 @@ const Peds = (() => {
       for(let i = 0; i < pa.length; i++){ pos.push(pa[i]); nrm.push(na[i]); } for(let i = 0; i < pa.length / 3; i++){ part.push(p); limb.push(l); } g.dispose(); };
     const box = (w, h, d, x, y, z, p, l, rx) => { const g = new THREE.BoxGeometry(w, h, d); if(rx) g.rotateX(rx); g.translate(x, y, z); add(g, p, l || 0); };
     if(kind === "ped"){
-      const hd = new THREE.SphereGeometry(0.105, 10, 8); hd.scale(1, 1.12, 1.05); hd.translate(0, 1.6, 0.01); add(hd, 0, 0);
-      const hr = new THREE.SphereGeometry(0.112, 10, 6, 0, Math.PI*2, 0, Math.PI*0.55); hr.scale(1, 1.1, 1.08); hr.translate(0, 1.615, -0.012); add(hr, 4, 0);
-      box(0.08, 0.08, 0.08, 0, 1.47, 0, 0);                             // 首
-      box(0.36, 0.52, 0.21, 0, 1.19, 0, 1); box(0.33, 0.1, 0.2, 0, 0.9, 0, 2);   // 胴・腰
+      // v72: 人の形を丸い部品で作り直し（頭・首・胸から腰へ細くなる胴・骨盤・腿・すね・靴・上腕・前腕・手）。身長 約1.72m（instance で 0.92〜1.06 倍）
+      //   aLimb: 0 体（上下動・前傾）/ 1,2 腿 左右 / 5,6 すね / 7,8 靴 / 3,4 上腕 / 9,10 前腕と手（肘で曲がる）
+      const cyl = (rt, rb, h, x, y, z, p, l, sx, sz, seg) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg || 10, 1); g.scale(sx || 1, 1, sz || 1); g.translate(x, y, z); add(g, p, l || 0); };
+      const sph = (r, sx, sy, sz, x, y, z, p, l, ws, hs) => { const g = new THREE.SphereGeometry(r, ws || 10, hs || 8); g.scale(sx, sy, sz); g.translate(x, y, z); add(g, p, l || 0); };
+      sph(0.098, 0.9, 1.12, 1.0, 0, 1.635, 0.01, 0, 0, 14, 10);                                     // 頭
+      { const hr = new THREE.SphereGeometry(0.104, 14, 7, 0, Math.PI*2, 0, Math.PI*0.56); hr.scale(0.93, 1.1, 1.06); hr.rotateX(-0.22); hr.translate(0, 1.652, -0.006); add(hr, 4, 0); }   // 髪（前は額まで、後ろは襟足へ）
+      sph(0.05, 1.4, 1.2, 0.9, 0, 1.6, -0.06, 4, 0, 8, 6);                                         // 後ろ髪
+      { const g = new THREE.ConeGeometry(0.014, 0.04, 6); g.rotateX(-0.25); g.scale(1, 1, 1.3); g.translate(0, 1.618, 0.094); add(g, 0, 0); }   // 鼻
+      for(const sx of [-1, 1]){ sph(0.012, 1, 0.8, 0.6, sx*0.035, 1.648, 0.088, 3, 0, 6, 4); sph(0.02, 0.6, 1.1, 0.8, sx*0.092, 1.63, 0.0, 0, 0, 6, 5); }   // 目・耳
+      cyl(0.045, 0.05, 0.1, 0, 1.5, 0, 0, 0);                                                       // 首
+      cyl(0.185, 0.155, 0.4, 0, 1.2, 0, 1, 0, 1, 0.62, 16);                                         // 胸〜腹
+      sph(0.205, 1, 0.38, 0.6, 0, 1.4, 0, 1, 0, 16, 8);                                             // 肩（なで肩の丸み）
+      cyl(0.16, 0.165, 0.12, 0, 0.99, 0, 1, 0, 1, 0.66, 14);                                        // 裾
+      cyl(0.165, 0.15, 0.13, 0, 0.885, 0, 2, 0, 1, 0.68, 14);                                       // 骨盤（ズボン・スカート）
       for(const sx of [-1, 1]){
-        box(0.13, 0.5, 0.14, sx*0.09, 0.62, 0, 2, sx < 0 ? 1 : 2);         // 太もも〜すね
-        box(0.12, 0.36, 0.13, sx*0.09, 0.2, 0, 2, sx < 0 ? 5 : 6);
-        box(0.11, 0.07, 0.25, sx*0.09, 0.035, 0.04, 3, sx < 0 ? 7 : 8);     // 靴
-        box(0.09, 0.3, 0.1, sx*0.235, 1.28, 0, 1, sx < 0 ? 3 : 4);          // 上腕
-        box(0.08, 0.26, 0.09, sx*0.235, 1.0, 0.01, 1, sx < 0 ? 3 : 4);      // 前腕
-        box(0.07, 0.09, 0.08, sx*0.235, 0.83, 0.01, 0, sx < 0 ? 3 : 4);     // 手
+        const L = sx < 0;
+        cyl(0.078, 0.058, 0.49, sx*0.088, 0.625, 0, 2, L ? 1 : 2);                                  // 腿
+        cyl(0.056, 0.042, 0.33, sx*0.088, 0.216, 0, 2, L ? 5 : 6);                                  // すね
+        { const g = new THREE.SphereGeometry(0.06, 10, 6, 0, Math.PI*2, 0, Math.PI*0.5); g.scale(0.9, 0.95, 2.1); g.translate(sx*0.088, 0.0, 0.045); add(g, 3, L ? 7 : 8); }   // 靴（甲の丸み）
+        box(0.1, 0.022, 0.25, sx*0.088, 0.011, 0.045, 3, L ? 7 : 8);                               // 靴底
+        cyl(0.048, 0.04, 0.29, sx*0.205, 1.275, 0, 1, L ? 3 : 4); sph(0.052, 1, 1, 1, sx*0.2, 1.405, 0, 1, L ? 3 : 4, 8, 6);   // 上腕と肩の付け根
+        cyl(0.039, 0.031, 0.26, sx*0.205, 1.0, 0, 1, L ? 9 : 10);                                   // 前腕（袖）
+        sph(0.04, 0.75, 1.3, 1.0, sx*0.205, 0.83, 0.01, 0, L ? 9 : 10, 8, 6);                       // 手
       }
-      box(0.22, 0.26, 0.09, 0.26, 0.86, -0.02, 3, 3);                       // かばん（左手）
+      box(0.06, 0.24, 0.2, -0.27, 0.9, -0.02, 3, 9); box(0.018, 0.34, 0.018, -0.235, 1.03, -0.02, 3, 9);   // かばん（左手）
+      sph(0.1, 1.08, 1.55, 0.72, 0, 1.5, -0.055, 8, 0, 12, 8);                                     // 長い髪（一部の人だけ）
+      { const g = new THREE.CylinderGeometry(0.168, 0.25, 0.4, 16, 1, true); g.scale(1, 1, 0.78); g.translate(0, 0.66, 0); add(g, 9, 0); }   // スカート（一部の人だけ）
       // 傘（右手で持つ。雨の時だけ）
-      const um = new THREE.ConeGeometry(0.52, 0.28, 10, 1, true); um.translate(0.12, 2.12, 0.08); add(um, 5, 0);
-      const um2 = new THREE.ConeGeometry(0.52, 0.28, 10, 1, true); um2.rotateX(Math.PI); um2.scale(1, 0.05, 1); um2.translate(0.12, 1.985, 0.08); add(um2, 5, 0);
-      box(0.02, 0.95, 0.02, 0.14, 1.52, 0.08, 7, 0);
+      const um = new THREE.ConeGeometry(0.52, 0.28, 12, 1, true); um.translate(0.1, 2.12, 0.14); add(um, 5, 0);
+      const um2 = new THREE.ConeGeometry(0.52, 0.28, 12, 1, true); um2.rotateX(Math.PI); um2.scale(1, 0.05, 1); um2.translate(0.1, 1.985, 0.14); add(um2, 5, 0);
+      box(0.02, 0.95, 0.02, 0.1, 1.52, 0.14, 7, 0);
     } else {
       // ママチャリ＋乗る人（+z 前）
       const wheel = (z) => { const g = new THREE.TorusGeometry(0.33, 0.035, 6, 16); g.rotateY(Math.PI/2); g.translate(0, 0.35, z); add(g, 3, 0);
@@ -10382,7 +10431,7 @@ const Peds = (() => {
       sh.uniforms.uRain=U.uRain;
       sh.vertexShader=sh.vertexShader.replace("#include <common>", "#include <common>\n"+[
         "attribute float aPart; attribute float aLimb; attribute vec2 iAnim; uniform float uRain;",
-        color?"attribute vec3 iTop; attribute vec3 iBot; attribute vec3 iHair; attribute vec3 iExtra;":""
+        "attribute vec3 iTop; attribute vec3 iBot; attribute vec3 iHair; attribute vec3 iExtra;"
       ].join("\n")).replace("#include <begin_vertex>","vec3 transformed=vec3(position);\n"+(bike ?
         [
           "if(aLimb>0.5){",
@@ -10393,20 +10442,21 @@ const Peds = (() => {
         ].join("\n") :
         [
           "bool sit=iAnim.y<-0.5;",
-          "float amp=max(iAnim.y,0.0);",
+          "float amp=max(iAnim.y,0.0), wk=min(amp,1.0), run=clamp((amp-1.05)/0.85,0.0,1.0);",   // 1 = 歩く、2 = 走る
           "float phase=iAnim.x;",
-          "float bob=(0.009-0.017*cos(phase*2.0))*amp;",
-          "if((aLimb>0.5 && aLimb<2.5) || aLimb>4.5){",
+          "float bob=(0.009-0.017*cos(phase*2.0))*wk*(1.0-run)+run*(0.035*abs(sin(phase))-0.03);",
+          "float stance=0.62-run*0.24;",
+          "if((aLimb>0.5 && aLimb<2.5) || (aLimb>4.5 && aLimb<8.5)){",
           "  float side=mod(aLimb,2.0);",
           "  float t=fract(phase/6.2831853+side*0.5);",
-          "  float swing=clamp((t-0.62)/0.38,0.0,1.0);",
-          "  float stride=t<0.62 ? 0.5-t/0.62 : -0.5+swing*swing*(3.0-2.0*swing);",
+          "  float swing=clamp((t-stance)/(1.0-stance),0.0,1.0);",
+          "  float stride=t<stance ? 0.5-t/stance : -0.5+swing*swing*(3.0-2.0*swing);",
           "  vec2 hip=vec2(0.87+bob,0.0);",
-          "  vec2 foot=vec2(0.052+amp*0.105*sin(swing*3.14159265),amp*0.78*stride);",
+          "  vec2 foot=vec2(0.052+(wk*0.105+run*0.3)*sin(swing*3.14159265),(wk*0.78+run*0.5)*stride);",
           "  if(sit) foot=vec2(0.41,0.52);",
           "  vec2 limb=foot-hip; float len=length(limb);",
           "  vec2 knee=(foot+hip)*0.5+vec2(limb.y,-limb.x)/max(len,0.01)*sqrt(max(0.0,0.428*0.428-len*len*0.25));",
-          "  if(aLimb>=6.5){ transformed.yz+=foot-vec2(0.052,0.0); }",
+          "  if(aLimb>=6.5){ float toe=t<stance?0.0:-0.5*sin(swing*3.14159265)*(wk+run); float c=cos(toe),s=sin(toe),yy=transformed.y,zz=transformed.z-0.045; transformed.y=yy*c-zz*s; transformed.z=yy*s+zz*c+0.045; transformed.yz+=foot-vec2(0.052,0.0); }",
           "  else {",
           "    bool upper=aLimb<2.5; vec2 a=upper?hip:knee,b=upper?knee:foot;",
           "    float y=upper?0.87:0.38; float r=upper?0.49:0.328;",
@@ -10415,19 +10465,29 @@ const Peds = (() => {
           "  }",
           "} else {",
           "  transformed.y+=bob;",
-          "  if(aLimb>2.5){",
-          "    float sign_=aLimb<3.5?-1.0:1.0;",
-          "    float ang=sign_*cos(phase)*amp*0.25*(aLimb>3.5?1.0-uRain:1.0);",
-          "    float c=cos(ang),s=sin(ang),y=transformed.y-1.43,z=transformed.z;",
-          "    transformed.y=1.43+y*c-z*s; transformed.z=y*s+z*c;",
+          "  if(aLimb>2.5){",   // 腕: 肘で曲げてから肩で振る（同じ側の脚と逆に振る）
+          "    bool right=(aLimb>3.5&&aLimb<4.5)||aLimb>9.5;",
+          "    float A=0.3*wk+run*0.6;",
+          "    float ang=(right?1.0:-1.0)*cos(phase)*A;",
+          "    float bend=0.18+0.12*wk+run*1.25+0.15*max(0.0,-ang);",
+          "    if(sit){ ang=-0.3; bend=1.1; }",
+          "    if(right){ ang=mix(ang,-0.32,uRain*(sit?0.0:1.0)); bend=mix(bend,1.55,uRain*(sit?0.0:1.0)); }",
+          "    if(aLimb>8.5){ float c=cos(-bend),s=sin(-bend),y=transformed.y-1.13-bob,z=transformed.z; transformed.y=1.13+bob+y*c-z*s; transformed.z=y*s+z*c; }",
+          "    float c=cos(ang),s=sin(ang),y=transformed.y-1.42-bob,z=transformed.z;",
+          "    transformed.y=1.42+bob+y*c-z*s; transformed.z=y*s+z*c;",
           "  }",
+          "  float lean=run*0.16+wk*0.03;",   // 走ると前に傾く
+          "  if(!sit){ float c=cos(lean),s=sin(lean),y=transformed.y-0.9,z=transformed.z; transformed.y=0.9+y*c-z*s; transformed.z=y*s+z*c; }",
           "}",
-          "if(aPart>4.5 && aPart<7.5) transformed=mix(vec3(0.0,1.0,0.0),transformed,sit?0.0:uRain);"
+          "if(aPart>4.5 && aPart<7.5) transformed=mix(vec3(0.0,1.0,0.0),transformed,sit?0.0:uRain);",
+          "if((aPart>7.5 && aPart<8.5 && iHair.r>=0.0) || (aPart>8.5 && iBot.r>=0.0)) transformed=vec3(0.0,1.2,0.0);"
         ].join("\n")));
       if(color) sh.vertexShader=sh.vertexShader.replace("#include <color_vertex>",[
         "vColor=vec3(1.0);",
         "vec3 skin=vec3(0.92,0.75,0.62);",
-        "vColor=aPart<0.5?skin:aPart<1.5?iTop:aPart<2.5?iBot:aPart<3.5?vec3(0.09,0.085,0.08):aPart<4.5?iHair:aPart<6.5?iExtra:vec3(0.55,0.56,0.58);"
+        "vec3 bot=abs(iBot), hairC=abs(iHair);",
+        "vColor=aPart<0.5?skin:aPart<1.5?iTop:aPart<2.5?bot:aPart<3.5?vec3(0.09,0.085,0.08):aPart<4.5?hairC:aPart<6.5?iExtra:aPart<7.5?vec3(0.55,0.56,0.58):aPart<8.5?hairC:bot;",
+        "if(iBot.r<0.0 && aPart>1.5 && aPart<2.5 && (aLimb>0.5 && aLimb<6.5) && position.y<0.62) vColor=mix(skin,vec3(0.16,0.14,0.13),0.55);"
       ].join("\n"));
     };
     return m;
@@ -10455,8 +10515,10 @@ const Peds = (() => {
   const _c = new THREE.Color();
   function setCols(mesh, i, o){
     const at = mesh.geometry.attributes;
-    _c.set(o.top); at.iTop.setXYZ(i, _c.r, _c.g, _c.b); _c.set(o.bot); at.iBot.setXYZ(i, _c.r, _c.g, _c.b);
-    _c.set(o.hair); at.iHair.setXYZ(i, _c.r, _c.g, _c.b); _c.set(o.ext); at.iExtra.setXYZ(i, _c.r, _c.g, _c.b);
+    if(o.style === undefined){ const r = Math.random(); o.style = r < 0.2 ? 3 : r < 0.42 ? 1 : r < 0.5 ? 2 : 0; }   // v72: 1 長い髪 / 2 スカート / 3 両方（R 成分の符号で渡す）
+    const lh = (o.style & 1) ? -1 : 1, sk = (o.style & 2) ? -1 : 1;
+    _c.set(o.top); at.iTop.setXYZ(i, _c.r, _c.g, _c.b); _c.set(o.bot); at.iBot.setXYZ(i, sk * Math.max(_c.r, 0.004), _c.g, _c.b);
+    _c.set(o.hair); at.iHair.setXYZ(i, lh * Math.max(_c.r, 0.004), _c.g, _c.b); _c.set(o.ext); at.iExtra.setXYZ(i, _c.r, _c.g, _c.b);
     for(const a of ["iTop", "iBot", "iHair", "iExtra"]) at[a].needsUpdate = true;
   }
   /* ---- 人の多さ ---- */
@@ -11340,11 +11402,12 @@ const JR = (() => {
     trains.push(T); return T;
   }
   const _p = {x:0,y:0,z:0}, _q = {x:0,y:0,z:0}, _v = new THREE.Vector3();
-  function update(dt, t){
+  function update(dt, t, walk){
     if(!ready) return;
     const night = Env.st.time === "night" ? 1.7 : 1;
     for(const L of lines){
       const sv = SERV[L.key];
+      if(walk && (L.key === "sanyo" || L.key === "uno")) continue;
       if(L.dir !== 0){
         L.timer[0] -= dt; if(L.timer[0] <= 0){ L.timer[0] = sv.head * night * (0.85 + Math.random() * 0.3); spawn(L, L.dir); }
       } else {
@@ -11529,7 +11592,7 @@ function simTraffic(dt){
   if(S.mode==="heli" && Heli.H.active){ const f=Heli.focus({x:0,z:0}); _cen.set(f.x, 0, f.z); }
   else if(!Walk.active && S.mode!=="car" && S.mode!=="bus" && !S.running) _cen.copy(camera.position);
   const t = S.t;
-  Trams.update(dt, t); Traffic.update(dt, t, _cen); Peds.update(dt, t, _cen); if(PMODE!=="walk") JR.update(dt, t);
+  Trams.update(dt, t); Traffic.update(dt, t, _cen); Peds.update(dt, t, _cen); JR.update(dt, t, Walk.active);   // v74: 徒歩でも新幹線・津山線・吉備線は走る（山陽本線・宇野線は乗れる列車を徒歩側で走らせる）
 }
 /* ---------------- サイドミラー・ルームミラー（v15: 車・バスの運転席視点） ----------------
    ミラーの位置にカメラを置いて後ろ（少し外向き）を写し、左右反転して画面の左右（とルームミラーは上中央）に重ねる。
@@ -13871,7 +13934,9 @@ const Walk=(()=>{
     if(pl && (y===undefined || Math.abs(pl.y-y)<0.72)) return pl.y;
     if((x>=-6 && x<=27 && z>=-4.45 && z<=-1.75 || x>=57.4 && x<=84.1 && z>=-5 && z<=-2.75) &&
       (y===undefined || Math.abs(y-3.16)<0.72)) return 3.16;
-    return Car.hAt(x,z,y);
+    const g=Car.hAt(x,z,y), tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
+    if(tp!==null && tp>g+0.05 && (y===undefined || tp-y<0.45)) return tp;   // 0.45m までの段は上がる
+    return g;
   }
   function usable(x,z,y){
     const st=Station.walk(x,z,y);
@@ -13889,8 +13954,14 @@ const Walk=(()=>{
     return null;
   }
   function stopPoint(line,stop){
-    if(stop.pole) return landing(...stop.pole);
     const s=stop.cen??(stop.arc-3.8), p=pathPt(line.path,s), t=pathTan(line.path,s);
+    if(line.kind==="tram"){   // v72: 電停のホーム（台の上面）が線路の横にあれば、その上の扉の前に立つ
+      let best=null;
+      for(const side of [1,-1]) for(let d=1.5;d<=3.2;d+=0.15){ const x=p.x+t.z*side*d, z=p.z-t.x*side*d, g=Car.hAt(x,z), y=StopTops.at(x,z,g+0.3);
+        if(y!==null && y>g+0.05){ const e=d+0.55, ex=p.x+t.z*side*e, ez=p.z-t.x*side*e, ey=StopTops.at(ex,ez,y); if(ey!==null && Math.abs(ey-y)<0.1){ if(!best||d<best.d) best={d,x:ex,z:ez,y:ey,side}; } break; } }
+      if(best) return {x:best.x,z:best.z,y:best.y,tramPlat:true,face:Math.atan2(-t.z*best.side,t.x*best.side)};
+    }
+    if(stop.pole) return landing(...stop.pole);
     if(line.kind==="jr"){
       if(stop.name==="岡山"){ const st=Station.platformFor(line, p, t); if(st) return st; }
       for(const side of [1,-1]) for(let d=1.95;d<=8;d+=0.35) for(const u of [0,1,-1,2,-2,4,-4,7,-7]){
@@ -14305,6 +14376,9 @@ const Walk=(()=>{
       doors.push({z:(z0+z1)/2,w:z1-z0,side,y0:F,y1:2.80});
       cutSide(shell,side>0?0:1,sideRects(side,L,0.24,3.10,1024,384,open[side]));
     }
+    { // v72: 連接部側（−z）の妻の外板は消す（隣の車両から見ると壁になって通り抜けられないように見えた）
+      const g=shell.geometry, n=g.attributes.normal; if(n && n.array && Array.isArray(shell.material)) for(const gr of g.groups){ let nz=0; for(let i=gr.start;i<gr.start+Math.min(gr.count,12);i++) nz+=n.getZ(g.index?g.index.getX(i):i);
+        if(nz<-6){ shell.material=shell.material.slice(); shell.material[gr.materialIndex]=mat("hidden",()=>new THREE.MeshBasicMaterial({visible:false})); } } }
     const wood=mat("momoWood",()=>lam(0xffffff,0.16,tex("oak",256,64,(c,w,h)=>{ c.fillStyle="#b39878"; c.fillRect(0,0,w,h); for(let i=0;i<60;i++){ c.strokeStyle=`rgba(${120+Math.random()*40|0},${80+Math.random()*25|0},45,.28)`; c.beginPath(); const y=Math.random()*h; c.moveTo(0,y); c.bezierCurveTo(w*.3,y+Math.random()*6-3,w*.6,y+Math.random()*6-3,w,y+Math.random()*4-2); c.stroke(); } },true)));
     const floor=mat("momoFloor",()=>lam(0xffffff,0.12,tex("momoPlank",256,256,(c,w,h)=>{ noise(c,w,h,"#5d564d",0.2,3000); for(let x=0;x<w;x+=21){ c.fillStyle="#3b3631"; c.fillRect(x,0,2,h); for(let y=(x*7)%90;y<h;y+=90+(x%40)){ c.fillRect(x,y,21,2); } for(let k=0;k<6;k++){ c.fillStyle="rgba(140,130,115,.18)"; c.fillRect(x+3+Math.random()*14,0,1,h); } } },true)));
     floor.map.repeat.set(1.2,3.2);
@@ -14584,13 +14658,15 @@ const Walk=(()=>{
       const j=u.j; while(j.children.length) j.remove(j.children[0]);
       const bel=new THREE.MeshLambertMaterial({color:0x34383b}), ib=IB();
       for(let i=0;i<10;i++){ const z=(i-4.5)*0.211, w=2.12+(i%2)*0.09, h=2.72+(i%2)*0.10;
-        ib.box(bel,0.38,h,0.105,-(w/2-0.19),0,z); ib.box(bel,0.38,h,0.105,w/2-0.19,0,z); ib.box(bel,w,0.3,0.105,0,h/2-0.15,z); ib.box(bel,w,0.2,0.105,0,-h/2+0.1,z); }
-      ib.box(mat("bellowsIn",()=>new THREE.MeshLambertMaterial({color:0x26292b,side:THREE.BackSide})),1.06,2.1,2.15,0,0.05,0);
+        ib.box(bel,0.38,h,0.105,-(w/2-0.19),0,z); ib.box(bel,0.38,h,0.105,w/2-0.19,0,z); ib.box(bel,w,0.3,0.105,0,h/2-0.15,z); }
+      { const bi=mat("bellowsIn2",()=>lam(0x3a3e41,0.25)); ib.box(bi,0.02,2.1,2.15,-0.54,0.05,0); ib.box(bi,0.02,2.1,2.15,0.54,0.05,0); ib.box(bi,1.1,0.02,2.15,0,1.1,0); }   // 通路の内張り（両端は開けておく）
       ib.box(mat("momoFloor"),1.0,0.04,2.1,0,0.36-1.75-0.02,0); ib.build(j); }
     else if(kind==="bus"){ line.cars=[furnishBus(model)]; if(model.userData.cab) model.userData.cab.visible=true; model.traverse(o=>{ if(o.name==="busRecess") o.visible=false; }); }
     else line.cars=model.userData.cars.map((c,i,a)=>furnish227(c.m,i===0||i===a.length-1));
     for(const c of line.cars){ c.line=line; c.inv=new THREE.Matrix4(); }
     services.push(line); place(line); seatPeople(line);
+    line.src={data,offset};
+    return line;
   }
   function place(line){
     const s=line.travel, path=line.path, g=line.model;
@@ -14625,13 +14701,38 @@ const Walk=(()=>{
     if(JR.ready){
       const defs=JR.routeDefs();
       for(const line of ["sanyo","uno"]){
-        const d=defs.find(r=>r.line===line && r.stops.findIndex(s=>s.name==="岡山")>=0 && r.stops.at(-1).name!=="岡山");
-        if(!d) continue;
+        for(const d of defs.filter(r=>r.line===line && r.stops.findIndex(s=>s.name==="岡山")>=0 && r.stops.at(-1).name!=="岡山").slice(0,2)){   // v74: 上り・下りとも
         const key=line==="uno"?"jr_u227_4":"jr_u227_3", r=JR.buildRoute(d,key), track=mkPath(r.track);
         const stops=r.stops.slice(r.stops.findIndex(s=>s.name==="岡山")).filter(s=>!s.virt && Car.inG(pathPt(track,s.cen).x,pathPt(track,s.cen).z));
         // v71: 岡山では編成の真ん中が構内のホームの真ん中（u ≒ −8）に来る所に停める
         const ok=stops[0]; if(ok && ok.name==="岡山") for(let it=0;it<3;it++){ const p0=pathPt(track,ok.cen), p1=pathPt(track,ok.cen+1), u0=Station.uvOf(p0.x,p0.z)[0], du=Station.uvOf(p1.x,p1.z)[0]-u0; if(Math.abs(du)<0.2) break; const sh=(-8-u0)/du; ok.cen+=sh; ok.arc+=sh; }
         if(stops.length>=2) add("jr",{...r,stops,dest:stops.at(-1).name,label:d.name},JR.makePlayer(key));
+        }
+      }
+    }
+    scheduleCopies();
+  }
+  /* v74: 時刻表どおりの間隔で走らせる。昼間の運転間隔（秒）: 岡電 東山線 6 分・清輝橋線 8 分、両備バス 西大寺線 12 分、
+     JR 山陽本線 10 分・宇野線 15 分（夜は 1.7 倍）。同じ系統の車両を間隔ぶんずつ離して置き、終点に着いた車両は次の発車時刻まで車庫で待つ */
+  function headwayOf(l){
+    if(l.kind==="tram") return /清輝橋/.test(l.label)?480:360;
+    if(l.kind==="bus") return 720;
+    return /宇野|瀬戸大橋/.test(l.label)||l.src?.data?.vkey==="jr_u227_4"?900:600;
+  }
+  function modelFor(l){
+    if(l.kind==="tram") return makeVehicle("momo",l.src.data.dest);
+    if(l.kind==="bus") return makeRyobiBus(l.src.data.dest.replace("バスセンター","BC"));
+    return JR.makePlayer(l.src.data.vkey);
+  }
+  function scheduleCopies(){
+    const v={tram:4.0,bus:5.0,jr:11}, base=services.slice();
+    for(const l of base){
+      const H=headwayOf(l), len=l.stops.at(-1).arc-l.stops[0].arc;
+      const R={H,slot:(W.clock||0)+H}; l.route=R;
+      const K=Math.min(l.kind==="jr"?2:4, Math.floor(len/(v[l.kind]*H)));
+      for(let k=1;k<=K;k++){
+        const off=((l.src.offset||0)+k*H*v[l.kind])%Math.max(1,len-30);
+        const c=add(l.kind,l.src.data,modelFor(l),Math.max(1,off)); if(c){ c.route=R; c.copy=k; }
       }
     }
   }
@@ -14687,8 +14788,9 @@ const Walk=(()=>{
       for(const c of line.cars){
         const p=toLocal(c,x,y,z);
         if(Math.abs(p.y-c.floor(p.x,p.z))>2.4) continue;
-        if(Math.abs(p.x)>c.hw+0.18 || Math.abs(p.z)>c.len/2+0.05) continue;
+        if(Math.abs(p.x)>c.hw+0.5 || Math.abs(p.z)>c.len/2+0.05) continue;
         const d=inDoor(c,p.x,p.z,R_BODY+0.02);
+        if(Math.abs(p.x)>c.hw+0.18 && !(d && doorOpen(c,d)>=0.7)) continue;   // 車体の外 0.18〜0.5m: 開いた扉の前だけ、ホームとの隙間をまたげる
         if(!d) return {block:true};
         if(doorOpen(c,d)<0.7) return {block:true,closed:true};
         if(c.bus && d.bus==="out"){ return {block:true,msg:"両備バスは中扉（入口）から乗ります"}; }
@@ -14735,7 +14837,7 @@ const Walk=(()=>{
         if(r==="gang"){
           const q=toWorld(c,nx,c.floor(W.lx,W.lz),nz);
           for(const o of c.line.cars){ if(o===c) continue; const p=toLocal(o,q.x,q.y,q.z);
-            if(Math.abs(p.z)<o.len/2+0.9 && Math.abs(p.x)<0.6){ const pz=bound(p.z,o.zMin-o.gangExt+0.03,o.zMax+o.gangExt-0.03), px=p.x; const cy0=carYaw(c), cy1=carYaw(o); W.car=o; W.lx=px; W.lz=pz; W.yaw+=cy0-cy1;
+            if(p.z>o.zMin-o.gangExt-0.35 && p.z<o.zMax+o.gangExt+0.35 && Math.abs(p.x)<0.6){ const pz=bound(p.z,o.zMin-o.gangExt+0.03,o.zMax+o.gangExt-0.03), px=p.x; const cy0=carYaw(c), cy1=carYaw(o); W.car=o; W.lx=px; W.lz=pz; W.yaw+=cy0-cy1;
               const s=Math.sin(cy0-cy1), co=Math.cos(cy0-cy1), vx=W.vx, vz=W.vz; W.vx=vx*co+vz*s; W.vz=-vx*s+vz*co; return true; } }
           return false;
         }
@@ -14751,7 +14853,7 @@ const Walk=(()=>{
         if(!usable(x,z,W.y)) return false;
         for(const [a,b] of [[R_BODY,0],[-R_BODY,0],[0,R_BODY],[0,-R_BODY]]) if(!usable(x+a,z+b,W.y)){ const q=vehicleAt(x+a,z+b,W.y); if(!q || !(q.door||q.enter)) return false; }
         const y=deck(x,z,W.y);
-        if(!Number.isFinite(y)||Math.abs(y-W.y)>0.6 || Obs.hit(x,z,0.18,own,o=>o.ped||o.walkService,y)) return false;
+        if(!Number.isFinite(y)||Math.abs(y-W.y)>0.6 || y<W.y-0.32 || Obs.hit(x,z,0.18,own,o=>o.ped||o.walkService,y)) return false;   // ホームの縁から線路へは降りない
         moved+=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=y; return true;
       };
       if(dx||dz){
@@ -14768,7 +14870,7 @@ const Walk=(()=>{
       }
     }
     W.speed+=(moved/Math.max(dt,0.001)-W.speed)*Math.min(1,dt*8);
-    W.feet=(W.feet+moved*4.2)%(Math.PI*2);
+    W.feet=(W.feet+moved*4.2/(1+0.6*bound((W.speed-1.6)/1.4,0,1)))%(Math.PI*2);   // 走ると歩幅が広い
   }
   function nearestSeat(){
     if(!W.car) return null; let best=null, bd=0.95;
@@ -14831,7 +14933,7 @@ const Walk=(()=>{
         W.avYaw=ay;
         const h=sitting?W.seat.h-0.79-(c?c.floor(W.lx,W.lz):0)+fy:fy;
         _q.setFromAxisAngle(_up,ay); _v.set(fx,h,fz); _m.compose(_v,_q,_s);
-        avatar.set(0,_m,W.feet,sitting?-1:Math.min(1,W.speed/1.2)); avatar.commit(1);
+        avatar.set(0,_m,W.feet,sitting?-1:W.speed<1.5?Math.min(1,W.speed/1.25):Math.min(2,1+(W.speed-1.5)/1.6)); avatar.commit(1);   // 2 = 走る
       }else avatar.commit(0);
     }
   }
@@ -14881,7 +14983,7 @@ const Walk=(()=>{
       line.doors=bound(Math.min((line.dwellLength-line.dwell)/1.6,line.dwell/1.6),0,1);
       if(last && aboard && line.dwell<3) line.dwell=3;
       if(line.dwell<=0){
-        if(last){line.done=true;line.wait=56;line.model.visible=false;for(const b of Trams.blocks)if(b.owner===line)b.owner=null;}
+        if(last){line.done=true;line.wait=56;if(line.route){ const R=line.route, nk=Env.st.time==="night"?1.7:1, dep=Math.max((W.clock||0)+25,R.slot); R.slot=dep+R.H*nk; line.wait=dep-(W.clock||0); } line.model.visible=false;for(const b of Trams.blocks)if(b.owner===line)b.owner=null;}
         else {line.index++;line.first=false;line.requested=false;line.held=0;if(aboard) announce("次は、"+line.stops[line.index].name+"です。");}
       }
     }else{
@@ -14953,7 +15055,7 @@ const Walk=(()=>{
   }
   function tick(dt){
     if(!W.active) return;
-    hudT-=dt; toastT-=dt;
+    hudT-=dt; toastT-=dt; W.clock=(W.clock||0)+dt;
     for(const l of services) service(l,dt);
     movement(dt); updateCam(dt); drawPeople(); refresh(false);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
@@ -14990,8 +15092,14 @@ const Walk=(()=>{
     if(!start){ Boot.fail("徒歩の開始地点を読み込めませんでした。",null,true); return; }
     // 乗り場の少し手前に立ち、乗り物の方を向く
     let yaw=0;
-    if(departing && first===departing.stops[0].entry){ const p=departing.pose; yaw=Math.atan2(p.x-start.x,p.z-start.z); const back=1.6; const bx=start.x-Math.sin(yaw)*back, bz=start.z-Math.cos(yaw)*back; if(usable(bx,bz,start.y)){ start.x=bx; start.z=bz; } }
+    if(departing && first===departing.stops[0].entry){ const p=departing.pose; yaw=start.face??Math.atan2(p.x-start.x,p.z-start.z); const back=start.tramPlat?0.7:1.6; const bx=start.x-Math.sin(yaw)*back, bz=start.z-Math.cos(yaw)*back; if(usable(bx,bz,start.y)){ start.x=bx; start.z=bz; } }
     else if(start.yaw!=null) yaw=start.yaw;
+    if(start.tramPlat && departing){   // v72: 停まっている電車の、ホーム側でいちばん近い扉の正面に立つ
+      let best=null;
+      for(const c of departing.cars){ c.obj.updateMatrixWorld(); for(const d of c.doors){ const lx=d.side*(c.hw+1.0); const q=new THREE.Vector3(lx,0,d.z).applyMatrix4(c.obj.matrixWorld), q2=new THREE.Vector3(d.side*c.hw,0,d.z).applyMatrix4(c.obj.matrixWorld);
+        const gy=deck(q.x,q.z,start.y); if(!Number.isFinite(gy) || Math.abs(gy-start.y)>0.1) continue; const dd=Math.hypot(q.x-start.x,q.z-start.z); if(!best||dd<best.dd) best={dd,x:q.x,z:q.z,y:gy,yaw:Math.atan2(q2.x-q.x,q2.z-q.z)}; } }
+      if(best && best.dd<12){ start.x=best.x; start.z=best.z; start.y=best.y; yaw=best.yaw; }
+    }
     Object.assign(W,{x:start.x,y:start.y,z:start.z},{active:true,yaw,pitch:-0.04,car:null,ride:null,seat:null,vx:0,vz:0,camY:NaN});
     document.body.classList.add("walk-active"); ui.hidden=false; updateCam(0.016); refresh(true);
   }
@@ -15069,9 +15177,9 @@ const Walk=(()=>{
   });
   window.__Walk=W; window.__walkServices=services;
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
-  window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService) for(const l of services) service(l,0.05); movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
+  window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; for(const l of services) service(l,0.05); } movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
-  window.__Station=Station; window.__camera=camera; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
+  window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   return {start,tick,register,get active(){return W.active;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
 })();
 
