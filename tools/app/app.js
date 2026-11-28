@@ -9089,23 +9089,37 @@ const Peds = (() => {
       for(let i = 0; i < pa.length; i++){ pos.push(pa[i]); nrm.push(na[i]); } for(let i = 0; i < pa.length / 3; i++){ part.push(p); limb.push(l); } g.dispose(); };
     const box = (w, h, d, x, y, z, p, l, rx) => { const g = new THREE.BoxGeometry(w, h, d); if(rx) g.rotateX(rx); g.translate(x, y, z); add(g, p, l || 0); };
     if(kind === "ped"){
-      const hd = new THREE.SphereGeometry(0.105, 10, 8); hd.scale(1, 1.12, 1.05); hd.translate(0, 1.6, 0.01); add(hd, 0, 0);
-      const hr = new THREE.SphereGeometry(0.112, 10, 6, 0, Math.PI*2, 0, Math.PI*0.55); hr.scale(1, 1.1, 1.08); hr.translate(0, 1.615, -0.012); add(hr, 4, 0);
-      box(0.08, 0.08, 0.08, 0, 1.47, 0, 0);                             // 首
-      box(0.36, 0.52, 0.21, 0, 1.19, 0, 1); box(0.33, 0.1, 0.2, 0, 0.9, 0, 2);   // 胴・腰
+      // v72: 人の形を丸い部品で作り直し（頭・首・胸から腰へ細くなる胴・骨盤・腿・すね・靴・上腕・前腕・手）。身長 約1.72m（instance で 0.92〜1.06 倍）
+      //   aLimb: 0 体（上下動・前傾）/ 1,2 腿 左右 / 5,6 すね / 7,8 靴 / 3,4 上腕 / 9,10 前腕と手（肘で曲がる）
+      const cyl = (rt, rb, h, x, y, z, p, l, sx, sz, seg) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg || 10, 1); g.scale(sx || 1, 1, sz || 1); g.translate(x, y, z); add(g, p, l || 0); };
+      const sph = (r, sx, sy, sz, x, y, z, p, l, ws, hs) => { const g = new THREE.SphereGeometry(r, ws || 10, hs || 8); g.scale(sx, sy, sz); g.translate(x, y, z); add(g, p, l || 0); };
+      sph(0.098, 0.9, 1.12, 1.0, 0, 1.635, 0.01, 0, 0, 14, 10);                                     // 頭
+      { const hr = new THREE.SphereGeometry(0.104, 14, 7, 0, Math.PI*2, 0, Math.PI*0.56); hr.scale(0.93, 1.1, 1.06); hr.rotateX(-0.22); hr.translate(0, 1.652, -0.006); add(hr, 4, 0); }   // 髪（前は額まで、後ろは襟足へ）
+      sph(0.05, 1.4, 1.2, 0.9, 0, 1.6, -0.06, 4, 0, 8, 6);                                         // 後ろ髪
+      { const g = new THREE.ConeGeometry(0.014, 0.04, 6); g.rotateX(-0.25); g.scale(1, 1, 1.3); g.translate(0, 1.618, 0.094); add(g, 0, 0); }   // 鼻
+      for(const sx of [-1, 1]){ sph(0.012, 1, 0.8, 0.6, sx*0.035, 1.648, 0.088, 3, 0, 6, 4); sph(0.02, 0.6, 1.1, 0.8, sx*0.092, 1.63, 0.0, 0, 0, 6, 5); }   // 目・耳
+      cyl(0.045, 0.05, 0.1, 0, 1.5, 0, 0, 0);                                                       // 首
+      cyl(0.185, 0.155, 0.4, 0, 1.2, 0, 1, 0, 1, 0.62, 16);                                         // 胸〜腹
+      sph(0.205, 1, 0.38, 0.6, 0, 1.4, 0, 1, 0, 16, 8);                                             // 肩（なで肩の丸み）
+      cyl(0.16, 0.165, 0.12, 0, 0.99, 0, 1, 0, 1, 0.66, 14);                                        // 裾
+      cyl(0.165, 0.15, 0.13, 0, 0.885, 0, 2, 0, 1, 0.68, 14);                                       // 骨盤（ズボン・スカート）
       for(const sx of [-1, 1]){
-        box(0.13, 0.5, 0.14, sx*0.09, 0.62, 0, 2, sx < 0 ? 1 : 2);         // 太もも〜すね
-        box(0.12, 0.36, 0.13, sx*0.09, 0.2, 0, 2, sx < 0 ? 5 : 6);
-        box(0.11, 0.07, 0.25, sx*0.09, 0.035, 0.04, 3, sx < 0 ? 7 : 8);     // 靴
-        box(0.09, 0.3, 0.1, sx*0.235, 1.28, 0, 1, sx < 0 ? 3 : 4);          // 上腕
-        box(0.08, 0.26, 0.09, sx*0.235, 1.0, 0.01, 1, sx < 0 ? 3 : 4);      // 前腕
-        box(0.07, 0.09, 0.08, sx*0.235, 0.83, 0.01, 0, sx < 0 ? 3 : 4);     // 手
+        const L = sx < 0;
+        cyl(0.078, 0.058, 0.49, sx*0.088, 0.625, 0, 2, L ? 1 : 2);                                  // 腿
+        cyl(0.056, 0.042, 0.33, sx*0.088, 0.216, 0, 2, L ? 5 : 6);                                  // すね
+        { const g = new THREE.SphereGeometry(0.06, 10, 6, 0, Math.PI*2, 0, Math.PI*0.5); g.scale(0.9, 0.95, 2.1); g.translate(sx*0.088, 0.0, 0.045); add(g, 3, L ? 7 : 8); }   // 靴（甲の丸み）
+        box(0.1, 0.022, 0.25, sx*0.088, 0.011, 0.045, 3, L ? 7 : 8);                               // 靴底
+        cyl(0.048, 0.04, 0.29, sx*0.205, 1.275, 0, 1, L ? 3 : 4); sph(0.052, 1, 1, 1, sx*0.2, 1.405, 0, 1, L ? 3 : 4, 8, 6);   // 上腕と肩の付け根
+        cyl(0.039, 0.031, 0.26, sx*0.205, 1.0, 0, 1, L ? 9 : 10);                                   // 前腕（袖）
+        sph(0.04, 0.75, 1.3, 1.0, sx*0.205, 0.83, 0.01, 0, L ? 9 : 10, 8, 6);                       // 手
       }
-      box(0.22, 0.26, 0.09, 0.26, 0.86, -0.02, 3, 3);                       // かばん（左手）
+      box(0.06, 0.24, 0.2, -0.27, 0.9, -0.02, 3, 9); box(0.018, 0.34, 0.018, -0.235, 1.03, -0.02, 3, 9);   // かばん（左手）
+      sph(0.1, 1.08, 1.55, 0.72, 0, 1.5, -0.055, 8, 0, 12, 8);                                     // 長い髪（一部の人だけ）
+      { const g = new THREE.CylinderGeometry(0.168, 0.25, 0.4, 16, 1, true); g.scale(1, 1, 0.78); g.translate(0, 0.66, 0); add(g, 9, 0); }   // スカート（一部の人だけ）
       // 傘（右手で持つ。雨の時だけ）
-      const um = new THREE.ConeGeometry(0.52, 0.28, 10, 1, true); um.translate(0.12, 2.12, 0.08); add(um, 5, 0);
-      const um2 = new THREE.ConeGeometry(0.52, 0.28, 10, 1, true); um2.rotateX(Math.PI); um2.scale(1, 0.05, 1); um2.translate(0.12, 1.985, 0.08); add(um2, 5, 0);
-      box(0.02, 0.95, 0.02, 0.14, 1.52, 0.08, 7, 0);
+      const um = new THREE.ConeGeometry(0.52, 0.28, 12, 1, true); um.translate(0.1, 2.12, 0.14); add(um, 5, 0);
+      const um2 = new THREE.ConeGeometry(0.52, 0.28, 12, 1, true); um2.rotateX(Math.PI); um2.scale(1, 0.05, 1); um2.translate(0.1, 1.985, 0.14); add(um2, 5, 0);
+      box(0.02, 0.95, 0.02, 0.1, 1.52, 0.14, 7, 0);
     } else {
       // ママチャリ＋乗る人（+z 前）
       const wheel = (z) => { const g = new THREE.TorusGeometry(0.33, 0.035, 6, 16); g.rotateY(Math.PI/2); g.translate(0, 0.35, z); add(g, 3, 0);
@@ -9139,7 +9153,7 @@ const Peds = (() => {
       sh.uniforms.uRain=U.uRain;
       sh.vertexShader=sh.vertexShader.replace("#include <common>", "#include <common>\n"+[
         "attribute float aPart; attribute float aLimb; attribute vec2 iAnim; uniform float uRain;",
-        color?"attribute vec3 iTop; attribute vec3 iBot; attribute vec3 iHair; attribute vec3 iExtra;":""
+        "attribute vec3 iTop; attribute vec3 iBot; attribute vec3 iHair; attribute vec3 iExtra;"
       ].join("\n")).replace("#include <begin_vertex>","vec3 transformed=vec3(position);\n"+(bike ?
         [
           "if(aLimb>0.5){",
@@ -9150,20 +9164,21 @@ const Peds = (() => {
         ].join("\n") :
         [
           "bool sit=iAnim.y<-0.5;",
-          "float amp=max(iAnim.y,0.0);",
+          "float amp=max(iAnim.y,0.0), wk=min(amp,1.0), run=clamp((amp-1.05)/0.85,0.0,1.0);",   // 1 = 歩く、2 = 走る
           "float phase=iAnim.x;",
-          "float bob=(0.009-0.017*cos(phase*2.0))*amp;",
-          "if((aLimb>0.5 && aLimb<2.5) || aLimb>4.5){",
+          "float bob=(0.009-0.017*cos(phase*2.0))*wk*(1.0-run)+run*(0.035*abs(sin(phase))-0.03);",
+          "float stance=0.62-run*0.24;",
+          "if((aLimb>0.5 && aLimb<2.5) || (aLimb>4.5 && aLimb<8.5)){",
           "  float side=mod(aLimb,2.0);",
           "  float t=fract(phase/6.2831853+side*0.5);",
-          "  float swing=clamp((t-0.62)/0.38,0.0,1.0);",
-          "  float stride=t<0.62 ? 0.5-t/0.62 : -0.5+swing*swing*(3.0-2.0*swing);",
+          "  float swing=clamp((t-stance)/(1.0-stance),0.0,1.0);",
+          "  float stride=t<stance ? 0.5-t/stance : -0.5+swing*swing*(3.0-2.0*swing);",
           "  vec2 hip=vec2(0.87+bob,0.0);",
-          "  vec2 foot=vec2(0.052+amp*0.105*sin(swing*3.14159265),amp*0.78*stride);",
+          "  vec2 foot=vec2(0.052+(wk*0.105+run*0.3)*sin(swing*3.14159265),(wk*0.78+run*0.5)*stride);",
           "  if(sit) foot=vec2(0.41,0.52);",
           "  vec2 limb=foot-hip; float len=length(limb);",
           "  vec2 knee=(foot+hip)*0.5+vec2(limb.y,-limb.x)/max(len,0.01)*sqrt(max(0.0,0.428*0.428-len*len*0.25));",
-          "  if(aLimb>=6.5){ transformed.yz+=foot-vec2(0.052,0.0); }",
+          "  if(aLimb>=6.5){ float toe=t<stance?0.0:-0.5*sin(swing*3.14159265)*(wk+run); float c=cos(toe),s=sin(toe),yy=transformed.y,zz=transformed.z-0.045; transformed.y=yy*c-zz*s; transformed.z=yy*s+zz*c+0.045; transformed.yz+=foot-vec2(0.052,0.0); }",
           "  else {",
           "    bool upper=aLimb<2.5; vec2 a=upper?hip:knee,b=upper?knee:foot;",
           "    float y=upper?0.87:0.38; float r=upper?0.49:0.328;",
@@ -9172,19 +9187,29 @@ const Peds = (() => {
           "  }",
           "} else {",
           "  transformed.y+=bob;",
-          "  if(aLimb>2.5){",
-          "    float sign_=aLimb<3.5?-1.0:1.0;",
-          "    float ang=sign_*cos(phase)*amp*0.25*(aLimb>3.5?1.0-uRain:1.0);",
-          "    float c=cos(ang),s=sin(ang),y=transformed.y-1.43,z=transformed.z;",
-          "    transformed.y=1.43+y*c-z*s; transformed.z=y*s+z*c;",
+          "  if(aLimb>2.5){",   // 腕: 肘で曲げてから肩で振る（同じ側の脚と逆に振る）
+          "    bool right=(aLimb>3.5&&aLimb<4.5)||aLimb>9.5;",
+          "    float A=0.3*wk+run*0.6;",
+          "    float ang=(right?1.0:-1.0)*cos(phase)*A;",
+          "    float bend=0.18+0.12*wk+run*1.25+0.15*max(0.0,-ang);",
+          "    if(sit){ ang=-0.3; bend=1.1; }",
+          "    if(right){ ang=mix(ang,-0.32,uRain*(sit?0.0:1.0)); bend=mix(bend,1.55,uRain*(sit?0.0:1.0)); }",
+          "    if(aLimb>8.5){ float c=cos(-bend),s=sin(-bend),y=transformed.y-1.13-bob,z=transformed.z; transformed.y=1.13+bob+y*c-z*s; transformed.z=y*s+z*c; }",
+          "    float c=cos(ang),s=sin(ang),y=transformed.y-1.42-bob,z=transformed.z;",
+          "    transformed.y=1.42+bob+y*c-z*s; transformed.z=y*s+z*c;",
           "  }",
+          "  float lean=run*0.16+wk*0.03;",   // 走ると前に傾く
+          "  if(!sit){ float c=cos(lean),s=sin(lean),y=transformed.y-0.9,z=transformed.z; transformed.y=0.9+y*c-z*s; transformed.z=y*s+z*c; }",
           "}",
-          "if(aPart>4.5 && aPart<7.5) transformed=mix(vec3(0.0,1.0,0.0),transformed,sit?0.0:uRain);"
+          "if(aPart>4.5 && aPart<7.5) transformed=mix(vec3(0.0,1.0,0.0),transformed,sit?0.0:uRain);",
+          "if((aPart>7.5 && aPart<8.5 && iHair.r>=0.0) || (aPart>8.5 && iBot.r>=0.0)) transformed=vec3(0.0,1.2,0.0);"
         ].join("\n")));
       if(color) sh.vertexShader=sh.vertexShader.replace("#include <color_vertex>",[
         "vColor=vec3(1.0);",
         "vec3 skin=vec3(0.92,0.75,0.62);",
-        "vColor=aPart<0.5?skin:aPart<1.5?iTop:aPart<2.5?iBot:aPart<3.5?vec3(0.09,0.085,0.08):aPart<4.5?iHair:aPart<6.5?iExtra:vec3(0.55,0.56,0.58);"
+        "vec3 bot=abs(iBot), hairC=abs(iHair);",
+        "vColor=aPart<0.5?skin:aPart<1.5?iTop:aPart<2.5?bot:aPart<3.5?vec3(0.09,0.085,0.08):aPart<4.5?hairC:aPart<6.5?iExtra:aPart<7.5?vec3(0.55,0.56,0.58):aPart<8.5?hairC:bot;",
+        "if(iBot.r<0.0 && aPart>1.5 && aPart<2.5 && (aLimb>0.5 && aLimb<6.5) && position.y<0.62) vColor=mix(skin,vec3(0.16,0.14,0.13),0.55);"
       ].join("\n"));
     };
     return m;
@@ -9212,8 +9237,10 @@ const Peds = (() => {
   const _c = new THREE.Color();
   function setCols(mesh, i, o){
     const at = mesh.geometry.attributes;
-    _c.set(o.top); at.iTop.setXYZ(i, _c.r, _c.g, _c.b); _c.set(o.bot); at.iBot.setXYZ(i, _c.r, _c.g, _c.b);
-    _c.set(o.hair); at.iHair.setXYZ(i, _c.r, _c.g, _c.b); _c.set(o.ext); at.iExtra.setXYZ(i, _c.r, _c.g, _c.b);
+    if(o.style === undefined){ const r = Math.random(); o.style = r < 0.2 ? 3 : r < 0.42 ? 1 : r < 0.5 ? 2 : 0; }   // v72: 1 長い髪 / 2 スカート / 3 両方（R 成分の符号で渡す）
+    const lh = (o.style & 1) ? -1 : 1, sk = (o.style & 2) ? -1 : 1;
+    _c.set(o.top); at.iTop.setXYZ(i, _c.r, _c.g, _c.b); _c.set(o.bot); at.iBot.setXYZ(i, sk * Math.max(_c.r, 0.004), _c.g, _c.b);
+    _c.set(o.hair); at.iHair.setXYZ(i, lh * Math.max(_c.r, 0.004), _c.g, _c.b); _c.set(o.ext); at.iExtra.setXYZ(i, _c.r, _c.g, _c.b);
     for(const a of ["iTop", "iBot", "iHair", "iExtra"]) at[a].needsUpdate = true;
   }
   /* ---- 人の多さ ---- */
@@ -13537,7 +13564,7 @@ const Walk=(()=>{
       }
     }
     W.speed+=(moved/Math.max(dt,0.001)-W.speed)*Math.min(1,dt*8);
-    W.feet=(W.feet+moved*4.2)%(Math.PI*2);
+    W.feet=(W.feet+moved*4.2/(1+0.6*bound((W.speed-1.6)/1.4,0,1)))%(Math.PI*2);   // 走ると歩幅が広い
   }
   function nearestSeat(){
     if(!W.car) return null; let best=null, bd=0.95;
@@ -13600,7 +13627,7 @@ const Walk=(()=>{
         W.avYaw=ay;
         const h=sitting?W.seat.h-0.79-(c?c.floor(W.lx,W.lz):0)+fy:fy;
         _q.setFromAxisAngle(_up,ay); _v.set(fx,h,fz); _m.compose(_v,_q,_s);
-        avatar.set(0,_m,W.feet,sitting?-1:Math.min(1,W.speed/1.2)); avatar.commit(1);
+        avatar.set(0,_m,W.feet,sitting?-1:W.speed<1.5?Math.min(1,W.speed/1.25):Math.min(2,1+(W.speed-1.5)/1.6)); avatar.commit(1);   // 2 = 走る
       }else avatar.commit(0);
     }
   }
@@ -13846,7 +13873,7 @@ const Walk=(()=>{
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
   window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService) for(const l of services) service(l,0.05); movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
-  window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
+  window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   return {start,tick,register,get active(){return W.active;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
 })();
 
