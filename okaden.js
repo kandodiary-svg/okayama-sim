@@ -11402,11 +11402,12 @@ const JR = (() => {
     trains.push(T); return T;
   }
   const _p = {x:0,y:0,z:0}, _q = {x:0,y:0,z:0}, _v = new THREE.Vector3();
-  function update(dt, t){
+  function update(dt, t, walk){
     if(!ready) return;
     const night = Env.st.time === "night" ? 1.7 : 1;
     for(const L of lines){
       const sv = SERV[L.key];
+      if(walk && (L.key === "sanyo" || L.key === "uno")) continue;
       if(L.dir !== 0){
         L.timer[0] -= dt; if(L.timer[0] <= 0){ L.timer[0] = sv.head * night * (0.85 + Math.random() * 0.3); spawn(L, L.dir); }
       } else {
@@ -11591,7 +11592,7 @@ function simTraffic(dt){
   if(S.mode==="heli" && Heli.H.active){ const f=Heli.focus({x:0,z:0}); _cen.set(f.x, 0, f.z); }
   else if(!Walk.active && S.mode!=="car" && S.mode!=="bus" && !S.running) _cen.copy(camera.position);
   const t = S.t;
-  Trams.update(dt, t); Traffic.update(dt, t, _cen); Peds.update(dt, t, _cen); if(PMODE!=="walk") JR.update(dt, t);
+  Trams.update(dt, t); Traffic.update(dt, t, _cen); Peds.update(dt, t, _cen); JR.update(dt, t, Walk.active);   // v74: 徒歩でも新幹線・津山線・吉備線は走る（山陽本線・宇野線は乗れる列車を徒歩側で走らせる）
 }
 /* ---------------- サイドミラー・ルームミラー（v15: 車・バスの運転席視点） ----------------
    ミラーの位置にカメラを置いて後ろ（少し外向き）を写し、左右反転して画面の左右（とルームミラーは上中央）に重ねる。
@@ -14664,6 +14665,8 @@ const Walk=(()=>{
     else line.cars=model.userData.cars.map((c,i,a)=>furnish227(c.m,i===0||i===a.length-1));
     for(const c of line.cars){ c.line=line; c.inv=new THREE.Matrix4(); }
     services.push(line); place(line); seatPeople(line);
+    line.src={data,offset};
+    return line;
   }
   function place(line){
     const s=line.travel, path=line.path, g=line.model;
@@ -14698,13 +14701,38 @@ const Walk=(()=>{
     if(JR.ready){
       const defs=JR.routeDefs();
       for(const line of ["sanyo","uno"]){
-        const d=defs.find(r=>r.line===line && r.stops.findIndex(s=>s.name==="岡山")>=0 && r.stops.at(-1).name!=="岡山");
-        if(!d) continue;
+        for(const d of defs.filter(r=>r.line===line && r.stops.findIndex(s=>s.name==="岡山")>=0 && r.stops.at(-1).name!=="岡山").slice(0,2)){   // v74: 上り・下りとも
         const key=line==="uno"?"jr_u227_4":"jr_u227_3", r=JR.buildRoute(d,key), track=mkPath(r.track);
         const stops=r.stops.slice(r.stops.findIndex(s=>s.name==="岡山")).filter(s=>!s.virt && Car.inG(pathPt(track,s.cen).x,pathPt(track,s.cen).z));
         // v71: 岡山では編成の真ん中が構内のホームの真ん中（u ≒ −8）に来る所に停める
         const ok=stops[0]; if(ok && ok.name==="岡山") for(let it=0;it<3;it++){ const p0=pathPt(track,ok.cen), p1=pathPt(track,ok.cen+1), u0=Station.uvOf(p0.x,p0.z)[0], du=Station.uvOf(p1.x,p1.z)[0]-u0; if(Math.abs(du)<0.2) break; const sh=(-8-u0)/du; ok.cen+=sh; ok.arc+=sh; }
         if(stops.length>=2) add("jr",{...r,stops,dest:stops.at(-1).name,label:d.name},JR.makePlayer(key));
+        }
+      }
+    }
+    scheduleCopies();
+  }
+  /* v74: 時刻表どおりの間隔で走らせる。昼間の運転間隔（秒）: 岡電 東山線 6 分・清輝橋線 8 分、両備バス 西大寺線 12 分、
+     JR 山陽本線 10 分・宇野線 15 分（夜は 1.7 倍）。同じ系統の車両を間隔ぶんずつ離して置き、終点に着いた車両は次の発車時刻まで車庫で待つ */
+  function headwayOf(l){
+    if(l.kind==="tram") return /清輝橋/.test(l.label)?480:360;
+    if(l.kind==="bus") return 720;
+    return /宇野|瀬戸大橋/.test(l.label)||l.src?.data?.vkey==="jr_u227_4"?900:600;
+  }
+  function modelFor(l){
+    if(l.kind==="tram") return makeVehicle("momo",l.src.data.dest);
+    if(l.kind==="bus") return makeRyobiBus(l.src.data.dest.replace("バスセンター","BC"));
+    return JR.makePlayer(l.src.data.vkey);
+  }
+  function scheduleCopies(){
+    const v={tram:4.0,bus:5.0,jr:11}, base=services.slice();
+    for(const l of base){
+      const H=headwayOf(l), len=l.stops.at(-1).arc-l.stops[0].arc;
+      const R={H,slot:(W.clock||0)+H}; l.route=R;
+      const K=Math.min(l.kind==="jr"?2:4, Math.floor(len/(v[l.kind]*H)));
+      for(let k=1;k<=K;k++){
+        const off=((l.src.offset||0)+k*H*v[l.kind])%Math.max(1,len-30);
+        const c=add(l.kind,l.src.data,modelFor(l),Math.max(1,off)); if(c){ c.route=R; c.copy=k; }
       }
     }
   }
@@ -14955,7 +14983,7 @@ const Walk=(()=>{
       line.doors=bound(Math.min((line.dwellLength-line.dwell)/1.6,line.dwell/1.6),0,1);
       if(last && aboard && line.dwell<3) line.dwell=3;
       if(line.dwell<=0){
-        if(last){line.done=true;line.wait=56;line.model.visible=false;for(const b of Trams.blocks)if(b.owner===line)b.owner=null;}
+        if(last){line.done=true;line.wait=56;if(line.route){ const R=line.route, nk=Env.st.time==="night"?1.7:1, dep=Math.max((W.clock||0)+25,R.slot); R.slot=dep+R.H*nk; line.wait=dep-(W.clock||0); } line.model.visible=false;for(const b of Trams.blocks)if(b.owner===line)b.owner=null;}
         else {line.index++;line.first=false;line.requested=false;line.held=0;if(aboard) announce("次は、"+line.stops[line.index].name+"です。");}
       }
     }else{
@@ -15027,7 +15055,7 @@ const Walk=(()=>{
   }
   function tick(dt){
     if(!W.active) return;
-    hudT-=dt; toastT-=dt;
+    hudT-=dt; toastT-=dt; W.clock=(W.clock||0)+dt;
     for(const l of services) service(l,dt);
     movement(dt); updateCam(dt); drawPeople(); refresh(false);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
@@ -15149,7 +15177,7 @@ const Walk=(()=>{
   });
   window.__Walk=W; window.__walkServices=services;
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
-  window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService) for(const l of services) service(l,0.05); movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
+  window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; for(const l of services) service(l,0.05); } movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
   window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   return {start,tick,register,get active(){return W.active;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
