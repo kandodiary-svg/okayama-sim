@@ -14005,7 +14005,7 @@ const Walk=(()=>{
     const O={x:-150,z:-50}, T={x:-0.4843,z:0.8749}, N={x:0.8749,z:0.4843};
     const uvOf=(x,z)=>[(x-O.x)*T.x+(z-O.z)*T.z,(x-O.x)*N.x+(z-O.z)*N.z];
     const xzOf=(u,v)=>[O.x+T.x*u+N.x*v,O.z+T.z*u+N.z*v];
-    const YG=4.08, YC=10.6, YS=16.1, CH=3.0;
+    const YG=4.08, YC=9.6, YS=16.1, CH=2.9;   // 2階の天井は新幹線の高架の床版の下（レール −1.95m）に収める
     const BOX={u0:-32,u1:10,v0:-80,v1:27.3};
     const floors=[], plats=[]; let built=false, root=null;
     const F=(o)=>{ const f=Object.assign({holes:[],blocks:[],ceil:99,pri:0},o); floors.push(f); return f; };
@@ -14069,14 +14069,15 @@ const Walk=(()=>{
       const tile=mat("stTile",()=>lam(0xffffff,0.14,tex("stTile",256,256,(c,w,h)=>{ noise(c,w,h,"#d8d2c4",0.10,2500); c.strokeStyle="rgba(120,112,100,.45)"; c.lineWidth=2; for(let i=0;i<=w;i+=64){ c.beginPath(); c.moveTo(i,0); c.lineTo(i,h); c.moveTo(0,i); c.lineTo(w,i); c.stroke(); } },true)));
       tile.map.repeat.set(1,1);
       const tileDark=mat("stTileD",()=>lam(0xffffff,0.12,tex("stTileD",256,256,(c,w,h)=>{ noise(c,w,h,"#a9a59c",0.12,2500); c.strokeStyle="rgba(70,66,60,.5)"; c.lineWidth=2; for(let i=0;i<=w;i+=64){ c.beginPath(); c.moveTo(i,0); c.lineTo(i,h); c.moveTo(0,i); c.lineTo(w,i); c.stroke(); } },true)));
-      const wallW=mat("stWall",()=>lam(0xecebe6,0.2)), wallG=mat("stWallG",()=>lam(0xc9cbc9,0.16)), ceilM=mat("stCeil",()=>lam(0xffffff,0.24,tex("stCeil",128,128,(c,w,h)=>{ c.fillStyle="#efefec"; c.fillRect(0,0,w,h); c.strokeStyle="#c9c9c4"; c.lineWidth=2; c.strokeRect(1,1,w-2,h-2); c.fillStyle="#fffdf2"; c.fillRect(44,20,40,88); },true)));
-      const slab=mat("stSlab",()=>lam(0x9b9c98,0.1)), col=mat("stCol",()=>lam(0xe6e6e2,0.18)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
+      const wallW=mat("stWall",()=>lam(0xecebe6,0.2)), wallG=mat("stWallG",()=>lam(0xc9cbc9,0.16)), ceilM=mat("stCeil",()=>lam(0xffffff,0.62,tex("stCeil",128,128,(c,w,h)=>{ c.fillStyle="#efefec"; c.fillRect(0,0,w,h); c.strokeStyle="#c9c9c4"; c.lineWidth=2; c.strokeRect(1,1,w-2,h-2); c.fillStyle="#fffdf2"; c.fillRect(44,20,40,88); },true)));
+      const slab=mat("stSlab",()=>lam(0xc4c5c1,0.42)), col=mat("stCol",()=>lam(0xe6e6e2,0.18)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
       const navy=mat("stNavy",()=>lam(0x1d2a4a,0.15)), yellowM=mat("yellowEdge",()=>lam(0xe8c21b,0.25)), lampM=mat("lamp",()=>basic(0xfff6e2));
       const plat=mat("stPlat",()=>lam(0xffffff,0.1,tex("stPlat",128,128,(c,w,h)=>{ noise(c,w,h,"#a9a8a2",0.18,2600); c.strokeStyle="rgba(60,60,58,.35)"; c.lineWidth=2; c.strokeRect(0,0,w,h); },true)));
+      plat.map.repeat.set(2.5,2.5);
       const tactile=mat("stTactile",()=>lam(0xffffff,0.2,tex("stTactile",64,64,(c,w,h)=>{ c.fillStyle="#e8c21b"; c.fillRect(0,0,w,h); c.fillStyle="rgba(120,90,0,.45)"; for(let i=0;i<4;i++) for(let j=0;j<4;j++){ c.beginPath(); c.arc(8+i*16,8+j*16,4.2,0,7); c.fill(); } },true)));
       const step=mat("stStep",()=>lam(0x8e9190,0.12)), escM=mat("stEsc",()=>phong(0x6f7376,60,0.12)), rail=mat("stRail",()=>phong(0x15171a,40,0.05));
       const gateM=mat("stGate",()=>phong(0xc7ccd0,70,0.15)), gateTop=mat("stGateTop",()=>phong(0x2c3036,40,0.08)), icM=mat("stIC",()=>basic(0x3c8bff)), redM=mat("stRed",()=>basic(0xe0322b)), greenM=mat("stGreen",()=>basic(0x37d06b));
-      const roofM=mat("stRoof",()=>lam(0x6b7075,0.1)), roofU=mat("stRoofU",()=>lam(0xd9dbdc,0.2)), bench=mat("stBench",()=>lam(0x3f6fb0,0.15));
+      const roofM=mat("stRoof",()=>lam(0x6b7075,0.1)), roofU=mat("stRoofU",()=>lam(0xd9dbdc,0.5)), bench=mat("stBench",()=>lam(0x3f6fb0,0.15));
       const signM=(lines,o)=>{ const t=signTex(lines,o); t.encoding=THREE.sRGBEncoding; return new THREE.MeshBasicMaterial({map:t}); };
       const signs=[];
       const sign=(lines,o,u,v,y,w,h,face)=>{ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),signM(lines,o)); const g=new THREE.Group(); g.add(m);
@@ -14094,7 +14095,7 @@ const Walk=(()=>{
       for(const p of PL){
         const tr=trackFn(p.key,p.ti); if(!tr) continue;
         let ys=0,n=0; for(let u=-40;u<=40;u+=5){ ys+=tr.y(u); n++; }
-        const y=ys/n+0.95, vf=u=>[tr.v(u)+1.55,tr.v(u)+8.35];
+        const y=ys/n+1.12, vf=u=>[tr.v(u)+1.55,tr.v(u)+8.35];
         const f=F({u0:U0,u1:U1,vf,y,ceil:y+3.1,plat:true}); Object.assign(p,{tr,y,vf,f,u0:U0,u1:U1}); plats.push(p);
         // 床（5m ずつ線路に沿って）
         for(let u=U0;u<U1;u+=5){ const um=u+2.5, [a,b]=vf(um), u2=Math.min(U1,u+5);
@@ -14144,6 +14145,7 @@ const Walk=(()=>{
       sign(["東口","East Exit"],{bg:"#f2c200",fg:"#111",arrow:"U",w:512,h:128},0,26.95,YG+3.0,1.8,0.45,FACE_MV);
       sign(["在来線・新幹線 のりば","中央改札口  ↑  2F"],{bg:"#1d2a4a"},0,21.9,YG+3.3,3.4,0.8,FACE_V);
       stairSet({vc:0,y:YG},"v",10.7,21.6,YC,YG,0,1,true);
+      B(ceilM,-8,8,10.7,21.6,YC+CH,YC+CH+0.05); for(let v=12;v<21;v+=3) ib.box(lampM,14,0.02,0.18,v,YC+CH-0.02,0);   // 階段の上の天井と照明
       // ---- 2階 東西連絡通路（自由通路） ----
       const passage=F({u0:-8,u1:8,v0:-78,v1:10.7,y:YC,ceil:YC+CH});
       // ---- 改札内 在来線コンコース ----
@@ -14157,6 +14159,7 @@ const Walk=(()=>{
         if(v1>v){ B(tile,u0,u1,v,v1,YC-0.05,YC); B(slab,u0,u1,v,v1,YC-0.65,YC-0.05); B(ceilM,u0,u1,v,v1,YC+CH,YC+CH+0.05); } };
       slabStrip(-8,8,-78,10.7,[]); slabStrip(-30,-21.5,-78,24.5,[]); slabStrip(-12.3,-8,-78,24.5,[]); slabStrip(-21.5,-12.3,-78,12,holes);
       B(tile,-21.5,-12.3,12,24.5,YC-0.05,YC); B(slab,-21.5,-12.3,12,24.5,YC-0.65,YC-0.05);
+      { const yc=YS-0.66; B(ceilM,-30,-8,12,17,yc,yc+0.05); B(ceilM,-30,-8,23,24.5,yc,yc+0.05); B(ceilM,-30,-21.5,17,23,yc,yc+0.05); B(ceilM,-12.3,-8,17,23,yc,yc+0.05); }   // 新幹線のりかえ口の先の天井（ホームの床の下）
       for(const h of holes){ for(const v of [h.v0,h.v1]) B(steel,h.u0,h.u1,v-0.03,v+0.03,YC,YC+1.1); B(steel,h.u0-0.03,h.u0+0.03,h.v0,h.v1,YC,YC+1.1); B(glassMat(),h.u0,h.u1,h.v0-0.01,h.v0+0.01,YC,YC+1.05); B(glassMat(),h.u0,h.u1,h.v1-0.01,h.v1+0.01,YC,YC+1.05); }
       // 外壁（窓の帯）
       for(const [u,a,b] of [[-30.15,-78,24.5],[8.15,-78,10.7]]){ B(wallG,u-0.15,u+0.15,a,b,YC-0.65,YC+0.9); B(glassMat(),u-0.02,u+0.02,a,b,YC+0.9,YC+2.5); B(wallG,u-0.15,u+0.15,a,b,YC+2.5,YC+CH+0.6); }
@@ -14203,8 +14206,7 @@ const Walk=(()=>{
       conc.blocks.push(...cg, ...wallsU, ...sg, ...wallsV, shop(-29.9,-28.2,-30,-20,"キヨスク","#d0402b"), shop(-29.9,-28.2,-55,-44,"駅弁","#7b2a2a"));
       shinC.blocks.push(...sg, ...wallsV);
       // 駅舎の東の壁を入口の所だけ消す（PLATEAU の外壁）
-      STCUT.box.makeBasis(new THREE.Vector3(N.x,0,N.z),new THREE.Vector3(0,1,0),new THREE.Vector3(T.x,0,T.z)).setPosition(...(()=>{ const [x,z]=xzOf(0,27.3); return [x,YG+2.6,z]; })());
-      STCUT.box.scale(new THREE.Vector3(1.6,2.75,7.8)); STCUT.m.value.copy(STCUT.box).invert(); STCUT.on.value=1;
+      setCut(false); STCUT.on.value=1;
       ib.build(root); scene.add(root); built=true;
       console.log("okayama station built", floors.length, "floors");
 
@@ -14248,8 +14250,45 @@ const Walk=(()=>{
       const uu=bound(u,best.u0+4,best.u1-4), [a]=best.vf(uu), [x,z]=xzOf(uu,a+1.4);
       return {x,z,y:best.y,station:true};
     }
+    // 外壁の抜き: 外にいる間は東口の入口だけ、中に入ったら駅の内側全体（PLATEAU の駅舎の殻の内面が見えないように）
+    let cutIn=null;
+    // 駅の内側に丸ごと入っている建物の三角形（PLATEAU の駅舎の床・天井の面など）は、中にいる間だけ潰す
+    let inner=null, hideObjs=[];
+    function scanInner(){
+      inner=[]; const c=new THREE.Vector3(), [cx,cz]=xzOf(-11,-26), v3=new THREE.Vector3();
+      scene.traverse(o=>{ const jr=o.isMesh && o.parent && o.parent.name==="jr";   // 新幹線の高架の柱・桁（2階の天井より下に出ている所）
+        if(jr && o.geometry.attributes.position && o.geometry.attributes.position.count<=48) return;
+        if(!o.isMesh || (o.name!=="bldg" && !jr)) return; if(!o.geometry.boundingSphere){ if(!o.geometry.attributes.position?.array) return; o.geometry.computeBoundingSphere(); }
+        c.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld); if(Math.hypot(c.x-cx,c.z-cz)>o.geometry.boundingSphere.radius*o.scale.x+70) return;
+        const a=o.geometry.attributes.position, arr=a.array, idx=o.geometry.index; if(!arr) return; const list=[];
+        let su=0, umin=0, umax=0;   // 頂点 3 つとも v と高さが駅の内側で、線路方向に駅と重なる三角形（線路に沿って長い細い面も含める）
+        const ins=i=>{ v3.set(a.getX(i),a.getY(i),a.getZ(i)).applyMatrix4(o.matrixWorld); const [u,v]=uvOf(v3.x,v3.z); umin=Math.min(umin,u); umax=Math.max(umax,u); return jr ? (v>8 && v<27.0 && v3.y>YG-1 && v3.y<YC+CH+0.1) : (v>-81 && v<27.0 && v3.y>YG-0.3 && v3.y<YS+9); };
+        const n=idx?idx.count:a.count;
+        for(let t=0;t+2<n;t+=3){ const i0=idx?idx.getX(t):t, i1=idx?idx.getX(t+1):t+1, i2=idx?idx.getX(t+2):t+2; umin=1e9; umax=-1e9; if(ins(i0)&&ins(i1)&&ins(i2) && umax>-33 && umin<11) list.push(i0,i1,i2); }
+        if(list.length){ const keep=list.map(i=>[a.getX(i),a.getY(i),a.getZ(i)]); inner.push({a,list,keep}); } });
+    }
+    // 新幹線の高架の柱・梁（InstancedMesh の箱）は、駅の内側にある分だけ大きさ 0 にする
+    let jrT=0; const instHide=[]; const _m4=new THREE.Matrix4(), _z4=new THREE.Matrix4().makeScale(0,0,0);
+    function jrScan(){
+      scene.traverse(o=>{ if(!o.isInstancedMesh || !o.parent || o.parent.name!=="jr" || o.userData.stChk) return; o.userData.stChk=true;
+        const e=o.instanceMatrix.array, list=[]; for(let k=0;k<o.count;k++){ _m4.fromArray(e,k*16).premultiply(o.matrixWorld); const x=_m4.elements[12], y=_m4.elements[13], z=_m4.elements[14], [u,v]=uvOf(x,z);
+          if(u>-33 && u<11 && v>8 && v<27.5 && y<YC+CH) list.push([k,Array.from(e.slice(k*16,k*16+16))]); }
+        if(list.length){ const r={o,list}; instHide.push(r); if(cutIn) hideInst(r,true); } });
+    }
+    function hideInst(r,h){ for(const [k,m] of r.list){ if(h) _z4.toArray(r.o.instanceMatrix.array,k*16); else r.o.instanceMatrix.array.set(m,k*16); } r.o.instanceMatrix.needsUpdate=true; }
+    function setCut(inside){
+      if(cutIn===inside) return; cutIn=inside;
+      if(inside && !inner) scanInner();
+      for(const o of hideObjs) o.visible=!inside; for(const r of instHide) hideInst(r,inside);
+      if(inner) for(const r of inner){ r.list.forEach((i,k)=>{ const s=inside?r.keep[k-k%3]:r.keep[k]; r.a.setXYZ(i,s[0],s[1],s[2]); }); r.a.needsUpdate=true; }
+      const c=inside?{u:-11,v:-26.4,y:(YG+YS+9)/2,hu:21.4,hv:53.75,hy:(YS+9-YG)/2+0.4}:{u:0,v:27.3,y:YG+2.6,hu:7.8,hv:1.6,hy:2.75};
+      const [x,z]=xzOf(c.u,c.v);
+      STCUT.box.makeBasis(new THREE.Vector3(N.x,0,N.z),new THREE.Vector3(0,1,0),new THREE.Vector3(T.x,0,T.z)).setPosition(x,c.y,z);
+      STCUT.box.scale(new THREE.Vector3(c.hv,c.hy,c.hu)); STCUT.m.value.copy(STCUT.box).invert();
+    }
+    function update(x,z,y){ if(!built) return; const [u,v]=uvOf(x,z); setCut(u>-33 && u<11 && v>-81 && v<27.0 && y>YG-1.5); const t=performance.now(); if(cutIn && t-jrT>1000){ jrT=t; jrScan(); } }
     function eastEntrance(){ build(); if(!built) return null; const [x,z]=xzOf(0,31); return {x,z,y:Car.hAt(x,z),yaw:Math.atan2(-N.x,-N.z)}; }
-    return { build, floor, walk, ceil, belt, platformFor, eastEntrance, uvOf, xzOf, get built(){return built;} };
+    return { build, floor, walk, ceil, belt, platformFor, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;} };
   })();
 
 
@@ -14590,6 +14629,8 @@ const Walk=(()=>{
         if(!d) continue;
         const key=line==="uno"?"jr_u227_4":"jr_u227_3", r=JR.buildRoute(d,key), track=mkPath(r.track);
         const stops=r.stops.slice(r.stops.findIndex(s=>s.name==="岡山")).filter(s=>!s.virt && Car.inG(pathPt(track,s.cen).x,pathPt(track,s.cen).z));
+        // v71: 岡山では編成の真ん中が構内のホームの真ん中（u ≒ −8）に来る所に停める
+        const ok=stops[0]; if(ok && ok.name==="岡山") for(let it=0;it<3;it++){ const p0=pathPt(track,ok.cen), p1=pathPt(track,ok.cen+1), u0=Station.uvOf(p0.x,p0.z)[0], du=Station.uvOf(p1.x,p1.z)[0]-u0; if(Math.abs(du)<0.2) break; const sh=(-8-u0)/du; ok.cen+=sh; ok.arc+=sh; }
         if(stops.length>=2) add("jr",{...r,stops,dest:stops.at(-1).name,label:d.name},JR.makePlayer(key));
       }
     }
@@ -14745,6 +14786,7 @@ const Walk=(()=>{
 
   /* ================= 視点 ================= */
   function updateCam(dt){
+    if(W.car){ const q=toWorld(W.car,W.lx,W.car.floor(W.lx,W.lz),W.lz); Station.update(q.x,q.z,q.y); } else Station.update(W.x,W.z,W.y);
     let ex,ey,ez,yaw=W.yaw;
     const sitting=!!W.seat;
     const c=W.car;
@@ -15029,7 +15071,7 @@ const Walk=(()=>{
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
   window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService) for(const l of services) service(l,0.05); movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
-  window.__Station=Station; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
+  window.__Station=Station; window.__camera=camera; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   return {start,tick,register,get active(){return W.active;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
 })();
 
