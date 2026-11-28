@@ -3319,6 +3319,40 @@ const NightL = (() => {
   }
   return { setLamps, tick, head, patch, U };
 })();
+/* v71: 電停・駅前の台（ホーム）の上面。地面の高さのデータには入っていないので、データの三角形のうち
+   上を向き、地面より 8cm〜1.3m 高い面を集めて徒歩の足もとの高さに使う */
+const StopTops = (() => {
+  const cells = new Map(), C = 8; let n = 0;
+  const key = (i, j) => i * 100003 + j;
+  function add(c, q){
+    const o = c.origin, sc = c.scale;
+    for(let t = 0; t + 8 < c.count * 3; t += 9){
+      const ax = o[0] + q[t] * sc, ay = o[1] + q[t+1] * sc, az = o[2] + q[t+2] * sc, bx = o[0] + q[t+3] * sc, by = o[1] + q[t+4] * sc, bz = o[2] + q[t+5] * sc, cx = o[0] + q[t+6] * sc, cy = o[1] + q[t+7] * sc, cz = o[2] + q[t+8] * sc;
+      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nl = Math.hypot(nx, ny, nz);
+      if(nl < 1e-4 || Math.abs(ny) / nl < 0.92) continue;
+      const mx = (ax + bx + cx) / 3, mz = (az + bz + cz) / 3, my = (ay + by + cy) / 3, g = Car.hAt(mx, mz, my), dy = my - g;
+      if(dy < 0.08 || dy > 1.3) continue;
+      const tri = [ax, ay, az, bx, by, bz, cx, cy, cz]; n++;
+      const i0 = Math.floor(Math.min(ax, bx, cx) / C), i1 = Math.floor(Math.max(ax, bx, cx) / C), j0 = Math.floor(Math.min(az, bz, cz) / C), j1 = Math.floor(Math.max(az, bz, cz) / C);
+      if((i1 - i0 + 1) * (j1 - j0 + 1) > 64) continue;
+      for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const k = key(i, j); let a = cells.get(k); if(!a) cells.set(k, a = []); a.push(tri); }
+    }
+  }
+  // (x,z) の上にある台の面の高さ（yref に一番近いもの。0.75m より離れていれば無し）
+  function at(x, z, yref){
+    const a = cells.get(key(Math.floor(x / C), Math.floor(z / C))); if(!a) return null; let best = null, bd = 0.75;
+    for(const t of a){
+      const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]); if(Math.abs(d) < 1e-9) continue;
+      const l1 = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, l2 = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, l3 = 1 - l1 - l2;
+      if(l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+      const y = l1 * t[1] + l2 * t[4] + l3 * t[7], dd = yref === undefined ? 0 : Math.abs(y - yref);
+      if(dd < bd || yref === undefined && best === null){ bd = dd; best = y; }
+    }
+    return best;
+  }
+  return { add, at, get n(){ return n; } };
+})();
 const STCUT={box:new THREE.Matrix4(), m:{value:new THREE.Matrix4()}, on:{value:0}};   // v71: 駅舎の東口の抜き
 const Env = (() => {
   const P = {
@@ -5304,6 +5338,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
         if(dy>0.3+0.15*L){ for(let k=3;k<9;k++) q[t+k]=q[t+(k%3)]; nb++; }
       }
       if(nb) MarkFix.n+=nb; }
+    if((c.layer==="stop"||c.layer==="frn") && Car.G) StopTops.add(c, q);   // v71: 電停のホームの上面（歩く高さ）
     geo.setAttribute("position", new THREE.BufferAttribute(q,3));
     if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined) facadeGroundV(c, buf, q);   // v48
     if(c.mat.startsWith("facade_") && c.mat !== "facade_station" && Car.G) landmarkAttr(c, q, geo);   // v49
@@ -13871,7 +13906,9 @@ const Walk=(()=>{
     if(pl && (y===undefined || Math.abs(pl.y-y)<0.72)) return pl.y;
     if((x>=-6 && x<=27 && z>=-4.45 && z<=-1.75 || x>=57.4 && x<=84.1 && z>=-5 && z<=-2.75) &&
       (y===undefined || Math.abs(y-3.16)<0.72)) return 3.16;
-    return Car.hAt(x,z,y);
+    const g=Car.hAt(x,z,y), tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
+    if(tp!==null && tp>g+0.05 && (y===undefined || tp-y<0.45)) return tp;   // 0.45m までの段は上がる
+    return g;
   }
   function usable(x,z,y){
     const st=Station.walk(x,z,y);
@@ -13889,8 +13926,14 @@ const Walk=(()=>{
     return null;
   }
   function stopPoint(line,stop){
-    if(stop.pole) return landing(...stop.pole);
     const s=stop.cen??(stop.arc-3.8), p=pathPt(line.path,s), t=pathTan(line.path,s);
+    if(line.kind==="tram"){   // v72: 電停のホーム（台の上面）が線路の横にあれば、その上の扉の前に立つ
+      let best=null;
+      for(const side of [1,-1]) for(let d=1.5;d<=3.2;d+=0.15){ const x=p.x+t.z*side*d, z=p.z-t.x*side*d, g=Car.hAt(x,z), y=StopTops.at(x,z,g+0.3);
+        if(y!==null && y>g+0.05){ const e=d+0.55, ex=p.x+t.z*side*e, ez=p.z-t.x*side*e, ey=StopTops.at(ex,ez,y); if(ey!==null && Math.abs(ey-y)<0.1){ if(!best||d<best.d) best={d,x:ex,z:ez,y:ey,side}; } break; } }
+      if(best) return {x:best.x,z:best.z,y:best.y,tramPlat:true,face:Math.atan2(-t.z*best.side,t.x*best.side)};
+    }
+    if(stop.pole) return landing(...stop.pole);
     if(line.kind==="jr"){
       if(stop.name==="岡山"){ const st=Station.platformFor(line, p, t); if(st) return st; }
       for(const side of [1,-1]) for(let d=1.95;d<=8;d+=0.35) for(const u of [0,1,-1,2,-2,4,-4,7,-7]){
@@ -14305,6 +14348,9 @@ const Walk=(()=>{
       doors.push({z:(z0+z1)/2,w:z1-z0,side,y0:F,y1:2.80});
       cutSide(shell,side>0?0:1,sideRects(side,L,0.24,3.10,1024,384,open[side]));
     }
+    { // v72: 連接部側（−z）の妻の外板は消す（隣の車両から見ると壁になって通り抜けられないように見えた）
+      const g=shell.geometry, n=g.attributes.normal; if(n && n.array && Array.isArray(shell.material)) for(const gr of g.groups){ let nz=0; for(let i=gr.start;i<gr.start+Math.min(gr.count,12);i++) nz+=n.getZ(g.index?g.index.getX(i):i);
+        if(nz<-6){ shell.material=shell.material.slice(); shell.material[gr.materialIndex]=mat("hidden",()=>new THREE.MeshBasicMaterial({visible:false})); } } }
     const wood=mat("momoWood",()=>lam(0xffffff,0.16,tex("oak",256,64,(c,w,h)=>{ c.fillStyle="#b39878"; c.fillRect(0,0,w,h); for(let i=0;i<60;i++){ c.strokeStyle=`rgba(${120+Math.random()*40|0},${80+Math.random()*25|0},45,.28)`; c.beginPath(); const y=Math.random()*h; c.moveTo(0,y); c.bezierCurveTo(w*.3,y+Math.random()*6-3,w*.6,y+Math.random()*6-3,w,y+Math.random()*4-2); c.stroke(); } },true)));
     const floor=mat("momoFloor",()=>lam(0xffffff,0.12,tex("momoPlank",256,256,(c,w,h)=>{ noise(c,w,h,"#5d564d",0.2,3000); for(let x=0;x<w;x+=21){ c.fillStyle="#3b3631"; c.fillRect(x,0,2,h); for(let y=(x*7)%90;y<h;y+=90+(x%40)){ c.fillRect(x,y,21,2); } for(let k=0;k<6;k++){ c.fillStyle="rgba(140,130,115,.18)"; c.fillRect(x+3+Math.random()*14,0,1,h); } } },true)));
     floor.map.repeat.set(1.2,3.2);
@@ -14584,8 +14630,8 @@ const Walk=(()=>{
       const j=u.j; while(j.children.length) j.remove(j.children[0]);
       const bel=new THREE.MeshLambertMaterial({color:0x34383b}), ib=IB();
       for(let i=0;i<10;i++){ const z=(i-4.5)*0.211, w=2.12+(i%2)*0.09, h=2.72+(i%2)*0.10;
-        ib.box(bel,0.38,h,0.105,-(w/2-0.19),0,z); ib.box(bel,0.38,h,0.105,w/2-0.19,0,z); ib.box(bel,w,0.3,0.105,0,h/2-0.15,z); ib.box(bel,w,0.2,0.105,0,-h/2+0.1,z); }
-      ib.box(mat("bellowsIn",()=>new THREE.MeshLambertMaterial({color:0x26292b,side:THREE.BackSide})),1.06,2.1,2.15,0,0.05,0);
+        ib.box(bel,0.38,h,0.105,-(w/2-0.19),0,z); ib.box(bel,0.38,h,0.105,w/2-0.19,0,z); ib.box(bel,w,0.3,0.105,0,h/2-0.15,z); }
+      { const bi=mat("bellowsIn2",()=>lam(0x3a3e41,0.25)); ib.box(bi,0.02,2.1,2.15,-0.54,0.05,0); ib.box(bi,0.02,2.1,2.15,0.54,0.05,0); ib.box(bi,1.1,0.02,2.15,0,1.1,0); }   // 通路の内張り（両端は開けておく）
       ib.box(mat("momoFloor"),1.0,0.04,2.1,0,0.36-1.75-0.02,0); ib.build(j); }
     else if(kind==="bus"){ line.cars=[furnishBus(model)]; if(model.userData.cab) model.userData.cab.visible=true; model.traverse(o=>{ if(o.name==="busRecess") o.visible=false; }); }
     else line.cars=model.userData.cars.map((c,i,a)=>furnish227(c.m,i===0||i===a.length-1));
@@ -14687,8 +14733,9 @@ const Walk=(()=>{
       for(const c of line.cars){
         const p=toLocal(c,x,y,z);
         if(Math.abs(p.y-c.floor(p.x,p.z))>2.4) continue;
-        if(Math.abs(p.x)>c.hw+0.18 || Math.abs(p.z)>c.len/2+0.05) continue;
+        if(Math.abs(p.x)>c.hw+0.5 || Math.abs(p.z)>c.len/2+0.05) continue;
         const d=inDoor(c,p.x,p.z,R_BODY+0.02);
+        if(Math.abs(p.x)>c.hw+0.18 && !(d && doorOpen(c,d)>=0.7)) continue;   // 車体の外 0.18〜0.5m: 開いた扉の前だけ、ホームとの隙間をまたげる
         if(!d) return {block:true};
         if(doorOpen(c,d)<0.7) return {block:true,closed:true};
         if(c.bus && d.bus==="out"){ return {block:true,msg:"両備バスは中扉（入口）から乗ります"}; }
@@ -14735,7 +14782,7 @@ const Walk=(()=>{
         if(r==="gang"){
           const q=toWorld(c,nx,c.floor(W.lx,W.lz),nz);
           for(const o of c.line.cars){ if(o===c) continue; const p=toLocal(o,q.x,q.y,q.z);
-            if(Math.abs(p.z)<o.len/2+0.9 && Math.abs(p.x)<0.6){ const pz=bound(p.z,o.zMin-o.gangExt+0.03,o.zMax+o.gangExt-0.03), px=p.x; const cy0=carYaw(c), cy1=carYaw(o); W.car=o; W.lx=px; W.lz=pz; W.yaw+=cy0-cy1;
+            if(p.z>o.zMin-o.gangExt-0.35 && p.z<o.zMax+o.gangExt+0.35 && Math.abs(p.x)<0.6){ const pz=bound(p.z,o.zMin-o.gangExt+0.03,o.zMax+o.gangExt-0.03), px=p.x; const cy0=carYaw(c), cy1=carYaw(o); W.car=o; W.lx=px; W.lz=pz; W.yaw+=cy0-cy1;
               const s=Math.sin(cy0-cy1), co=Math.cos(cy0-cy1), vx=W.vx, vz=W.vz; W.vx=vx*co+vz*s; W.vz=-vx*s+vz*co; return true; } }
           return false;
         }
@@ -14751,7 +14798,7 @@ const Walk=(()=>{
         if(!usable(x,z,W.y)) return false;
         for(const [a,b] of [[R_BODY,0],[-R_BODY,0],[0,R_BODY],[0,-R_BODY]]) if(!usable(x+a,z+b,W.y)){ const q=vehicleAt(x+a,z+b,W.y); if(!q || !(q.door||q.enter)) return false; }
         const y=deck(x,z,W.y);
-        if(!Number.isFinite(y)||Math.abs(y-W.y)>0.6 || Obs.hit(x,z,0.18,own,o=>o.ped||o.walkService,y)) return false;
+        if(!Number.isFinite(y)||Math.abs(y-W.y)>0.6 || y<W.y-0.32 || Obs.hit(x,z,0.18,own,o=>o.ped||o.walkService,y)) return false;   // ホームの縁から線路へは降りない
         moved+=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=y; return true;
       };
       if(dx||dz){
@@ -14990,8 +15037,14 @@ const Walk=(()=>{
     if(!start){ Boot.fail("徒歩の開始地点を読み込めませんでした。",null,true); return; }
     // 乗り場の少し手前に立ち、乗り物の方を向く
     let yaw=0;
-    if(departing && first===departing.stops[0].entry){ const p=departing.pose; yaw=Math.atan2(p.x-start.x,p.z-start.z); const back=1.6; const bx=start.x-Math.sin(yaw)*back, bz=start.z-Math.cos(yaw)*back; if(usable(bx,bz,start.y)){ start.x=bx; start.z=bz; } }
+    if(departing && first===departing.stops[0].entry){ const p=departing.pose; yaw=start.face??Math.atan2(p.x-start.x,p.z-start.z); const back=start.tramPlat?0.7:1.6; const bx=start.x-Math.sin(yaw)*back, bz=start.z-Math.cos(yaw)*back; if(usable(bx,bz,start.y)){ start.x=bx; start.z=bz; } }
     else if(start.yaw!=null) yaw=start.yaw;
+    if(start.tramPlat && departing){   // v72: 停まっている電車の、ホーム側でいちばん近い扉の正面に立つ
+      let best=null;
+      for(const c of departing.cars){ c.obj.updateMatrixWorld(); for(const d of c.doors){ const lx=d.side*(c.hw+1.0); const q=new THREE.Vector3(lx,0,d.z).applyMatrix4(c.obj.matrixWorld), q2=new THREE.Vector3(d.side*c.hw,0,d.z).applyMatrix4(c.obj.matrixWorld);
+        const gy=deck(q.x,q.z,start.y); if(!Number.isFinite(gy) || Math.abs(gy-start.y)>0.1) continue; const dd=Math.hypot(q.x-start.x,q.z-start.z); if(!best||dd<best.dd) best={dd,x:q.x,z:q.z,y:gy,yaw:Math.atan2(q2.x-q.x,q2.z-q.z)}; } }
+      if(best && best.dd<12){ start.x=best.x; start.z=best.z; start.y=best.y; yaw=best.yaw; }
+    }
     Object.assign(W,{x:start.x,y:start.y,z:start.z},{active:true,yaw,pitch:-0.04,car:null,ride:null,seat:null,vx:0,vz:0,camY:NaN});
     document.body.classList.add("walk-active"); ui.hidden=false; updateCam(0.016); refresh(true);
   }
@@ -15071,7 +15124,7 @@ const Walk=(()=>{
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
   window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService) for(const l of services) service(l,0.05); movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
-  window.__Station=Station; window.__camera=camera; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
+  window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   return {start,tick,register,get active(){return W.active;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
 })();
 
