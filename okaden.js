@@ -3944,7 +3944,7 @@ const Stream = (() => {
   async function loadPages(pages){
     await Promise.all(pages.map(async p=>{
       pageRef.set(p, (pageRef.get(p)||0)+1);
-      if(!S._atlas[p]) S._atlas[p] = loadTex(S.scene.atlas[p]);
+      if(!S._atlas[p]) S._atlas[p] = loadPhoto(S.scene.atlas[p], 2);   // v84: スマホは外壁の写真も圧縮形式
       S._atlas[p] = await S._atlas[p];
     }));
   }
@@ -5305,7 +5305,7 @@ const HiStream = (() => {
     if(!bufs.has(c.file)) bufs.set(c.file, fetchPacked(f.file));
     const buf = await bufs.get(c.file);
     const pages = c.pages, ps = new Set(pages); S._hiAtlas = S._hiAtlas || [];
-    await Promise.all(pages.map(async p => { if(!S._hiAtlas[p]) S._hiAtlas[p] = await loadTex(S.scene.hiatlas[p]); }));
+    await Promise.all(pages.map(async p => { if(!S._hiAtlas[p]) S._hiAtlas[p] = await loadPhoto(S.scene.hiatlas[p], 2); }));
     const chunks = S.scene.chunks.filter(q => q.file === c.file && ps.has(q.page));
     const before = world.children.length;
     buildChunks(chunks, { [c.file]: buf }, S._hiAtlas, S._ortho);
@@ -5967,10 +5967,13 @@ function exteriorLettering(c,label,x,y,size,color,max){
   c.fillStyle=color; c.textAlign="center"; c.textBaseline="middle";
   if(max) c.fillText(label,x,y,max); else c.fillText(label,x,y);
 }
+// v84: 車体の絵（側面・前面）は、同じ絵になる車両どうしで 1 つを使い回す（車両ごとに作り直していた）
+const CARBODY_MAT=new Map();
+const carBodyMat=(key,make)=>{ let m=CARBODY_MAT.get(key); if(!m){ m=make(); CARBODY_MAT.set(key,m); } return m; };
 function makeCarBody(withPanto,dest){
   const g=new THREE.Group(), width=2.4, length=8.54, half=length/2;
   const roof=exteriorFinish(null,0xc3c9cc), dark=new THREE.MeshLambertMaterial({color:0x31363c});
-  const side=(left)=>exteriorFinish(canvasTex(1024,384,(c,w,h)=>{
+  const side=(left)=>carBodyMat("side|"+left+"|"+withPanto,()=>exteriorFinish(canvasTex(1024,384,(c,w,h)=>{
     exteriorPanel(c,0,0,w,h,"#c7cdd1");
     exteriorPanel(c,0,294,w,90,"#244d86");
     exteriorPanel(c,0,287,w,7,"#536f92");
@@ -5985,8 +5988,8 @@ function makeCarBody(withPanto,dest){
     exteriorPanel(c,x+4,294,138,69,"#244d86");
     exteriorLettering(c,"MOMO",left?759:265,266,32,"#244d86");
     exteriorLettering(c,withPanto?"9201A":"9201B",left?100:924,324,23,"#edf0ec");
-  }));
-  const nose=exteriorFinish(canvasTex(384,448,(c,w,h)=>{
+  })));
+  const nose=carBodyMat("nose|"+(dest||"")+"|"+withPanto,()=>exteriorFinish(canvasTex(384,448,(c,w,h)=>{
     exteriorPanel(c,0,0,w,h,"#c5cacf");
     exteriorPanel(c,0,334,w,114,"#254f90");
     c.fillStyle="#283236"; c.beginPath(); c.moveTo(44,46); c.quadraticCurveTo(192,20,340,46);
@@ -6001,7 +6004,7 @@ function makeCarBody(withPanto,dest){
       exteriorPanel(c,x,294,68,36,"#334650");
       exteriorPanel(c,x+5,298,58,27,withPanto?"#f1e3bd":"#9b3038");
     }
-  }));
+  })));
   g.add(railShell([
     [0.24,1.09,half-0.15,-half,0.23], [0.55,1.20,half-0.04,-half,0.27],
     [0.91,1.20,half,-half,0.30], [1.73,1.20,half-0.05,-half,0.28],
@@ -14645,12 +14648,16 @@ const Walk=(()=>{
     }
   }
   // 外の車体の側面の絵から、窓・扉の所を抜く（車内が見え、外からも乗客が見える）
+  // v84: 同じ車体の絵・同じ切り抜きは 1 つを使い回す（JR・路面電車・バスの車両ごと・面ごとに 2048×448 などの絵を作り直し、合わせて数百 MB になっていた）
+  const CUT_CACHE=new Map();
   function cutSide(mesh,idx,rects){
     const mats=mesh.material, src=mats[idx]; if(!src || !src.map || !src.map.image) return;
+    const ck=src.uuid+"|"+rects.map(r=>r.map(v=>Math.round(v*100)).join(",")).join(";"), hit=CUT_CACHE.get(ck);
+    if(hit){ const list=mats.slice(); list[idx]=hit; mesh.material=list; return; }
     const img=src.map.image, c=document.createElement("canvas"); c.width=img.width; c.height=img.height;
     const g=c.getContext("2d"); g.drawImage(img,0,0); for(const [x,y,w,h] of rects) g.clearRect(x,y,w,h);
     const t=new THREE.CanvasTexture(c); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
-    const m=src.clone(); m.map=t; m.alphaTest=0.5; m.transparent=false; m.needsUpdate=true;
+    const m=src.clone(); m.map=t; m.alphaTest=0.5; m.transparent=false; m.needsUpdate=true; CUT_CACHE.set(ck,m);
     const list=mats.slice(); list[idx]=m; mesh.material=list;
   }
   // 側面の座標（z, y）→ 絵の画素。face 0 = +x 側（u = 0.5 − z/L）、face 1 = −x 側（u = 0.5 + z/L）
