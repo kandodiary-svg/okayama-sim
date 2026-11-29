@@ -1452,12 +1452,13 @@ const Post = (() => {
   const aoM = mk({ tDepth: { value: null }, uNear: { value: 0.3 }, uFar: { value: 3500 }, uTan: { value: new THREE.Vector2(1, 1) }, uPx: { value: new THREE.Vector2(1, 1) }, uR: { value: 2.2 }, uF0: { value: 120 }, uF1: { value: 330 } },
     DEPTH + `uniform vec2 uPx; uniform float uR, uF0, uF1; varying vec2 vUv;
     void main(){
-      float d = texture2D(tDepth, vUv).x; if(d >= 0.99999){ gl_FragColor = vec4(1.0); return; }
-      float z = vZ(vUv), dist = -z; float fade = 1.0 - smoothstep(uF0, uF1, dist);
+      vec2 uv0 = (floor(vUv / uPx) + 0.5) * uPx;   // v78: 半分の解像度の画素の中心は全体の画素の境目にあり、隣の画素が同じ画素になって法線が壊れ、縞になっていた
+      float d = texture2D(tDepth, uv0).x; if(d >= 0.99999){ gl_FragColor = vec4(1.0); return; }
+      float z = vZ(uv0), dist = -z; float fade = 1.0 - smoothstep(uF0, uF1, dist);
       if(fade <= 0.0){ gl_FragColor = vec4(1.0); return; }
-      vec3 P = vP(vUv, z);
+      vec3 P = vP(uv0, z);
       vec2 ox = vec2(uPx.x, 0.0), oy = vec2(0.0, uPx.y);
-      vec3 Pr = vP(vUv + ox, vZ(vUv + ox)), Pl = vP(vUv - ox, vZ(vUv - ox)), Pu = vP(vUv + oy, vZ(vUv + oy)), Pd = vP(vUv - oy, vZ(vUv - oy));
+      vec3 Pr = vP(uv0 + ox, vZ(uv0 + ox)), Pl = vP(uv0 - ox, vZ(uv0 - ox)), Pu = vP(uv0 + oy, vZ(uv0 + oy)), Pd = vP(uv0 - oy, vZ(uv0 - oy));
       vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl;
       vec3 dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
       vec3 N = normalize(cross(dx, dy)); if(dot(N, P) > 0.0) N = -N;
@@ -1467,7 +1468,7 @@ const Post = (() => {
       float occ = 0.0, bias = 0.06 + dist * 0.0006;
       for(int i = 0; i < 12; i++){
         float t = (float(i) + 0.5) / 12.0; float a = ang + float(i) * 2.3999632;
-        vec2 suv = vUv + vec2(cos(a) / asp, sin(a)) * (t * t * 0.85 + 0.15) * sr;
+        vec2 suv = uv0 + vec2(cos(a) / asp, sin(a)) * (t * t * 0.85 + 0.15) * sr;
         if(suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
         vec3 v = vP(suv, vZ(suv)) - P; float vv = dot(v, v);
         float fo = max(0.0, 1.0 - vv / (R * R));
@@ -5161,10 +5162,20 @@ const RAIL_TEX = (() => canvasTex(128, 128, (g, w, h) => {   // v43: 橋の柵�
   g.fillRect(0, 0, w, 13); g.fillRect(0, h - 10, w, 10); g.fillRect(0, 36, w, 4);
   for(let k = 0; k < 16; k++) g.fillRect(k * w / 16 + 2, 0, 3, h);
   g.fillRect(0, 0, 7, h); }))();
+const THIN_LAYERS = new Set(["stop", "frn", "arcade", "detail"]);
 function mat(c, atlas, ortho){
   if(c.mat === "color" && (c.layer === "bridge" || c.layer === "skirt" || c.layer === "cutface")){
     const k2 = "color_" + c.layer; if(MATS[k2]) return MATS[k2];
     const m2 = structFX(new THREE.MeshLambertMaterial({ vertexColors: true }), c.layer); NightL.patch(m2); Env.patch(m2, "color"); MATS[k2] = m2; if(MWMASK.tex && MWMASK_KINDS.has(k2)) mwMaskPatch(m2); return m2;
+  }
+  // v78: 電停・アーケード・バス停・街の小物の屋根やひさしは 1 枚の面（上向き）なので、下から見ると透けていた。両面を描く
+  if(c.mat === "color" && THIN_LAYERS.has(c.layer)){
+    const k3 = "color_ds_" + c.layer; if(MATS[k3]) return MATS[k3];
+    const m3 = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    // 裏面（屋根の下側）は法線が上向きのままで日が当たらず真っ黒になる。表の明るさの 6 割（照り返し）で描く
+    m3.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("( gl_FrontFacing ) ? vLightFront : vLightBack", "( gl_FrontFacing ) ? vLightFront : vLightFront * 0.6").replace("( gl_FrontFacing ) ? vIndirectFront : vIndirectBack", "( gl_FrontFacing ) ? vIndirectFront : vIndirectFront * 0.85"); };
+    m3.customProgramCacheKey = () => "thinDS";
+    Env.patch(m3, "color"); MATS[k3] = m3; if(MWMASK.tex && MWMASK_KINDS.has("color")) mwMaskPatch(m3); return m3;
   }
   const key = c.mat + (c.page!==undefined? "_"+c.page : "");
   if(MATS[key]) return MATS[key];
@@ -14358,6 +14369,9 @@ const Walk=(()=>{
           let n=0; for(const g of list) n+=g.attributes.position.count;
           const P=new Float32Array(n*3),N=new Float32Array(n*3),U=new Float32Array(n*2); let o=0;
           for(const g of list){ const c=g.attributes.position.count; P.set(g.attributes.position.array,o*3); N.set(g.attributes.normal.array,o*3); if(g.attributes.uv) U.set(g.attributes.uv.array,o*2); o+=c; g.dispose(); }
+          const wu=mat.userData&&mat.userData.wuv;   // v78: 床・天井のタイルは長い箱に引き伸ばさず、m 単位で繰り返す
+          if(wu){ for(let i=0;i<n;i++){ const nx=Math.abs(N[i*3]), ny=Math.abs(N[i*3+1]), x=P[i*3], y=P[i*3+1], z=P[i*3+2];
+            if(ny>0.5){ U[i*2]=x/wu; U[i*2+1]=z/wu; } else if(nx>0.5){ U[i*2]=z/wu; U[i*2+1]=y/wu; } else { U[i*2]=x/wu; U[i*2+1]=y/wu; } } }
           const geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.BufferAttribute(P,3)); geo.setAttribute("normal",new THREE.BufferAttribute(N,3)); geo.setAttribute("uv",new THREE.BufferAttribute(U,2));
           const m=new THREE.Mesh(geo,mat); m.name="interior"; m.receiveShadow=false; m.castShadow=false; parent.add(m);
         }
@@ -14435,7 +14449,7 @@ const Walk=(()=>{
     const xzOf=(u,v)=>[O.x+T.x*u+N.x*v,O.z+T.z*u+N.z*v];
     const YG=4.08, YC=9.6, YS=16.1, CH=2.9;   // 2階の天井は新幹線の高架の床版の下（レール −1.95m）に収める
     const BOX={u0:-32,u1:10,v0:-80,v1:27.3};
-    const floors=[], plats=[]; let built=false, root=null;
+    const floors=[], plats=[], parked=[]; let built=false, root=null;
     const F=(o)=>{ const f=Object.assign({holes:[],blocks:[],ceil:99,pri:0},o); floors.push(f); return f; };
     const inR=(r,u,v)=>u>=r.u0 && u<=r.u1 && v>=r.v0 && v<=r.v1;
     const fy=(f,u,v)=>typeof f.y==="function"?f.y(u,v):f.y;
@@ -14472,21 +14486,65 @@ const Walk=(()=>{
     }
 
     /* ---------- 見た目 ---------- */
-    const signTex=(lines,o={})=>canvasTex(o.w||512,o.h||128,(c,w,h)=>{
-      c.fillStyle=o.bg||"#1d2a4a"; c.fillRect(0,0,w,h);
-      if(o.num){ c.fillStyle="#f4f4f0"; c.beginPath(); c.arc(h*0.5,h*0.5,h*0.36,0,7); c.fill(); c.fillStyle=o.bg||"#1d2a4a"; c.font="bold "+(h*0.42|0)+"px 'Noto Sans JP',Arial,sans-serif"; c.textAlign="center"; c.textBaseline="middle"; c.fillText(o.num,h*0.5,h*0.53,h*0.62); }
-      const x0=o.num?h*1.05:o.arrow==="L"?h*0.95:h*0.25;
-      c.fillStyle=o.fg||"#ffffff"; c.textAlign="left"; c.textBaseline="middle";
-      const n=lines.length; lines.forEach((t,i)=>{ const big=i===0; c.font=(big?"bold ":"")+(big?h*(n>1?0.40:0.5):h*0.22|0)+"px 'Noto Sans JP','Meiryo',sans-serif"; c.fillText(t,x0,n>1?(big?h*0.38:h*0.78):h*0.53,w-x0-(o.arrow==="R"?h:h*0.2)); });
-      if(o.arrow){ c.fillStyle=o.fg||"#fff"; c.save(); c.translate(o.arrow==="L"?h*0.48:w-h*0.48,h*0.5); c.rotate({L:Math.PI,R:0,U:-Math.PI/2,D:Math.PI/2}[o.arrow]); c.beginPath(); c.moveTo(h*0.3,0); c.lineTo(0,-h*0.26); c.lineTo(0,-h*0.1); c.lineTo(-h*0.3,-h*0.1); c.lineTo(-h*0.3,h*0.1); c.lineTo(0,h*0.1); c.lineTo(0,h*0.26); c.fill(); c.restore(); }
+    // v78: 看板は JR西日本の駅に合わせて書き直す（解像度 2 倍・濃い灰の地に白文字・出口は黄色・ピクトグラム・英語の小さい行）
+    const JPF="'Noto Sans JP','Noto Sans CJK JP','Hiragino Sans','Meiryo',sans-serif";
+    function picto(c,kind,x,y,s,fg,bg){   // (x,y) = 中心、s = 一辺
+      c.save(); c.translate(x,y); c.fillStyle=fg; c.strokeStyle=fg; c.lineWidth=s*0.07; c.lineJoin="round"; c.lineCap="round";
+      const person=(px,skirt)=>{ c.beginPath(); c.arc(px,-s*0.3,s*0.09,0,7); c.fill(); c.beginPath();
+        if(skirt){ c.moveTo(px-s*0.06,-s*0.18); c.lineTo(px+s*0.06,-s*0.18); c.lineTo(px+s*0.16,s*0.12); c.lineTo(px-s*0.16,s*0.12); }
+        else { c.moveTo(px-s*0.11,-s*0.18); c.lineTo(px+s*0.11,-s*0.18); c.lineTo(px+s*0.11,s*0.08); c.lineTo(px-s*0.11,s*0.08); }
+        c.fill(); c.fillRect(px-s*0.08,s*0.08,s*0.06,s*0.28); c.fillRect(px+s*0.02,s*0.08,s*0.06,s*0.28); };
+      if(kind==="wc"){ person(-s*0.22,false); person(s*0.22,true); c.fillRect(-s*0.015,-s*0.42,s*0.03,s*0.8); }
+      else if(kind==="exit"){ c.strokeRect(-s*0.1,-s*0.38,s*0.42,s*0.76); c.beginPath(); c.arc(-s*0.18,-s*0.24,s*0.08,0,7); c.fill();
+        c.beginPath(); c.moveTo(-s*0.2,-s*0.12); c.lineTo(-s*0.3,s*0.1); c.moveTo(-s*0.2,-s*0.12); c.lineTo(-s*0.05,s*0.06); c.moveTo(-s*0.24,0); c.lineTo(-s*0.4,s*0.32); c.moveTo(-s*0.24,0); c.lineTo(-s*0.08,s*0.34); c.stroke(); }
+      else if(kind==="train"||kind==="shin"){ c.beginPath();
+        if(kind==="shin"){ c.moveTo(-s*0.36,s*0.18); c.quadraticCurveTo(-s*0.36,-s*0.3,s*0.05,-s*0.3); c.lineTo(s*0.38,-s*0.3); c.lineTo(s*0.38,s*0.18); }
+        else { c.moveTo(-s*0.28,s*0.2); c.lineTo(-s*0.28,-s*0.3); c.quadraticCurveTo(0,-s*0.42,s*0.28,-s*0.3); c.lineTo(s*0.28,s*0.2); }
+        c.closePath(); c.fill(); c.fillStyle=bg; c.fillRect(-s*0.2,-s*0.2,s*0.4,s*0.16); c.beginPath(); c.arc(-s*0.15,s*0.08,s*0.045,0,7); c.arc(s*0.15,s*0.08,s*0.045,0,7); c.fill();
+        c.fillStyle=fg; c.fillRect(-s*0.36,s*0.3,s*0.72,s*0.05); c.beginPath(); c.moveTo(-s*0.16,s*0.2); c.lineTo(-s*0.26,s*0.3); c.moveTo(s*0.16,s*0.2); c.lineTo(s*0.26,s*0.3); c.stroke(); }
+      else if(kind==="ticket"){ c.strokeRect(-s*0.34,-s*0.2,s*0.68,s*0.4); c.font="bold "+(s*0.26|0)+"px "+JPF; c.textAlign="center"; c.textBaseline="middle"; c.fillText("きっぷ",0,0,s*0.6); }
+      else if(kind==="ev"){ c.strokeRect(-s*0.3,-s*0.38,s*0.6,s*0.76); c.beginPath(); c.moveTo(-s*0.12,-s*0.06); c.lineTo(0,-s*0.22); c.lineTo(s*0.12,-s*0.06); c.moveTo(-s*0.12,s*0.06); c.lineTo(0,s*0.22); c.lineTo(s*0.12,s*0.06); c.stroke(); }
+      else if(kind==="info"){ c.beginPath(); c.arc(0,0,s*0.38,0,7); c.stroke(); c.font="bold "+(s*0.5|0)+"px Georgia,serif"; c.textAlign="center"; c.textBaseline="middle"; c.fillText("i",0,s*0.03); }
+      else if(kind==="coin"){ for(let i=0;i<3;i++) for(let j=0;j<3;j++) c.strokeRect(-s*0.33+i*s*0.22,-s*0.33+j*s*0.22,s*0.2,s*0.2); }
+      c.restore();
+    }
+    const signTex=(lines,o={})=>{ const S=2, W=(o.w||512)*S, H=(o.h||128)*S; return canvasTex(W,H,(c,w,h)=>{
+      const bg=o.bg||"#24282d", fg=o.fg||"#ffffff";
+      c.fillStyle=bg; c.fillRect(0,0,w,h);
+      c.strokeStyle="rgba(255,255,255,0.10)"; c.lineWidth=S*2; c.strokeRect(S*3,S*3,w-S*6,h-S*6);
+      let x0=h*0.22;
+      if(o.num){ const r=h*0.36; c.fillStyle="#f6f6f2"; c.beginPath(); c.roundRect?c.roundRect(h*0.14,h*0.14,r*2,r*2,h*0.08):c.rect(h*0.14,h*0.14,r*2,r*2); c.fill();
+        c.fillStyle=bg; c.font="bold "+(h*(o.num.length>1?0.40:0.52)|0)+"px Arial,"+JPF; c.textAlign="center"; c.textBaseline="middle"; c.fillText(o.num,h*0.14+r,h*0.52,r*1.8); x0=h*0.14+r*2+h*0.16; }
+      if(o.arrow==="L"||o.arrow==="U"&&o.arrowLeft) x0=Math.max(x0,h*0.95);
+      if(o.picto){ picto(c,o.picto,x0+h*0.3,h*0.5,h*0.72,fg,bg); x0+=h*0.72; }
+      c.fillStyle=fg; c.textAlign="left"; c.textBaseline="middle";
+      const n=lines.length, maxW=w-x0-(o.arrow==="R"||o.arrow==="U"?h*0.95:h*0.2);
+      lines.forEach((t,i)=>{ const big=i===0; c.font=(big?"bold ":"500 ")+(big?h*(n>1?0.40:0.52):h*(n>2?0.17:0.21)|0)+"px "+JPF;
+        const y=n===1?h*0.53:n===2?(big?h*0.38:h*0.77):(big?h*0.33:h*(0.64+0.2*(i-1)));
+        c.fillStyle=big?fg:(o.fg2||(o.fg?o.fg:"rgba(255,255,255,0.86)")); c.fillText(t,x0,y,maxW); });
+      if(o.arrow){ c.fillStyle=fg; c.save(); c.translate(o.arrow==="L"?h*0.48:w-h*0.5,h*0.5); c.rotate({L:Math.PI,R:0,U:-Math.PI/2,D:Math.PI/2}[o.arrow]);
+        c.beginPath(); c.moveTo(h*0.32,0); c.lineTo(0,-h*0.28); c.lineTo(0,-h*0.11); c.lineTo(-h*0.32,-h*0.11); c.lineTo(-h*0.32,h*0.11); c.lineTo(0,h*0.11); c.lineTo(0,h*0.28); c.closePath(); c.fill(); c.restore(); }
+    }); };
+    // 発車標（LED）。rows: [種別, 行先, 時刻, のりば, 両数]
+    const TYPE_C={"普通":"#5fe06a","快速":"#ff8a3d","特急":"#ff4b4b","新快速":"#4fb6ff","新幹線":"#f2f2f2","のぞみ":"#f2f2f2","みずほ":"#ffd23f","さくら":"#ff9ec8","こだま":"#66d4ff"};
+    const boardTex=(rows,title)=>canvasTex(1024,330,(c,w,h)=>{
+      c.fillStyle="#08090a"; c.fillRect(0,0,w,h);
+      c.fillStyle="#1f2833"; c.fillRect(0,0,w,46); c.font="bold 26px "+JPF; c.textBaseline="middle"; c.fillStyle="#ffffff"; c.fillText(title||"発車時刻  Departures",16,24);
+      c.font="18px "+JPF; c.fillStyle="#b8c2cc"; [["種別",16],["時刻",150],["行先",268],["両数",738],["のりば",862]].forEach(([t,x])=>c.fillText(t,x,62));
+      rows.forEach((r,j)=>{ const y=104+j*72; c.fillStyle=j%2?"#0d0f11":"#101315"; c.fillRect(0,y-34,w,70);
+        c.font="bold 38px "+JPF; c.fillStyle=TYPE_C[r[0]]||"#5fe06a"; c.fillText(r[0],16,y,128);
+        c.fillStyle="#ffb02e"; c.fillText(r[2],150,y); c.fillText(r[1],268,y,450); c.fillText((r[4]||"")+(r[4]?"両":""),738,y); c.fillText(r[3],880,y); });
+      // LED の粒（細い格子を重ねる）
+      c.fillStyle="rgba(0,0,0,0.38)"; for(let x=0;x<w;x+=3) c.fillRect(x,46,1,h-46); for(let y=46;y<h;y+=3) c.fillRect(0,y,w,1);
     });
-    const boardTex=(rows)=>canvasTex(512,160,(c,w,h)=>{
-      c.fillStyle="#0b0c0d"; c.fillRect(0,0,w,h); c.fillStyle="#1e2124"; c.fillRect(0,0,w,26);
-      c.font="bold 16px 'Noto Sans JP',sans-serif"; c.fillStyle="#d9dde0"; c.textBaseline="middle";
-      ["種別","行先","発車","のりば"].forEach((t,i)=>c.fillText(t,[10,110,330,430][i],13));
-      rows.forEach((r,j)=>{ const y=48+j*38; c.font="bold 24px 'Noto Sans JP',sans-serif";
-        c.fillStyle=r[0]==="快速"?"#ff6b5b":r[0]==="新幹線"?"#7cc3ff":"#66e26b"; c.fillText(r[0],10,y);
-        c.fillStyle="#ffb84a"; c.fillText(r[1],110,y,200); c.fillText(r[2],330,y); c.fillText(r[3],445,y); });
+    // 駅名標（白地・黒字・下に線の色の帯と隣の駅）
+    const ekimeiTex=(left,right,band)=>canvasTex(1024,360,(c,w,h)=>{
+      c.fillStyle="#f8f8f5"; c.fillRect(0,0,w,h); c.strokeStyle="#c9ccce"; c.lineWidth=6; c.strokeRect(3,3,w-6,h-6);
+      c.fillStyle="#111"; c.textAlign="center"; c.textBaseline="middle"; c.font="bold 150px "+JPF; c.fillText("岡 山",w/2,118);
+      c.font="bold 40px "+JPF; c.fillText("おかやま",w/2,212); c.font="500 30px Arial,sans-serif"; c.fillStyle="#333"; c.fillText("Okayama",w/2,254);
+      c.fillStyle=band||"#0067b8"; c.fillRect(0,282,w,78); c.fillStyle="#fff"; c.font="bold 34px "+JPF;
+      if(left){ c.textAlign="left"; c.fillText("◀ "+left[0],22,308); c.font="22px Arial,sans-serif"; c.fillText(left[1],58,340); c.font="bold 34px "+JPF; }
+      if(right){ c.textAlign="right"; c.fillText(right[0]+" ▶",w-22,308); c.font="22px Arial,sans-serif"; c.fillText(right[1],w-58,340); }
     });
     function build(){
       if(built || !JR.ready) return;
@@ -14494,32 +14552,48 @@ const Walk=(()=>{
       const ib=IB();
       // 局所座標: x = v、z = u
       const B=(m,u0,u1,v0,v1,y0,y1)=>ib.box(m,Math.abs(v1-v0),Math.abs(y1-y0),Math.abs(u1-u0),(v0+v1)/2,(y0+y1)/2,(u0+u1)/2);
-      const tile=mat("stTile",()=>lam(0xffffff,0.14,tex("stTile",256,256,(c,w,h)=>{ noise(c,w,h,"#d8d2c4",0.10,2500); c.strokeStyle="rgba(120,112,100,.45)"; c.lineWidth=2; for(let i=0;i<=w;i+=64){ c.beginPath(); c.moveTo(i,0); c.lineTo(i,h); c.moveTo(0,i); c.lineTo(w,i); c.stroke(); } },true)));
-      tile.map.repeat.set(1,1);
-      const tileDark=mat("stTileD",()=>lam(0xffffff,0.12,tex("stTileD",256,256,(c,w,h)=>{ noise(c,w,h,"#a9a59c",0.12,2500); c.strokeStyle="rgba(70,66,60,.5)"; c.lineWidth=2; for(let i=0;i<=w;i+=64){ c.beginPath(); c.moveTo(i,0); c.lineTo(i,h); c.moveTo(0,i); c.lineTo(w,i); c.stroke(); } },true)));
-      const wallW=mat("stWall",()=>lam(0xecebe6,0.2)), wallG=mat("stWallG",()=>lam(0xc9cbc9,0.16)), ceilM=mat("stCeil",()=>lam(0xffffff,0.62,tex("stCeil",128,128,(c,w,h)=>{ c.fillStyle="#efefec"; c.fillRect(0,0,w,h); c.strokeStyle="#c9c9c4"; c.lineWidth=2; c.strokeRect(1,1,w-2,h-2); c.fillStyle="#fffdf2"; c.fillRect(44,20,40,88); },true)));
+      // v78: 床は 60cm 角の明るい石目調タイル（m 単位で繰り返す。以前は長い箱いっぱいに引き伸ばされ、木目のように見えていた）
+      const tileDraw=(base,line,var_)=>(c,w,h)=>{ const n=4, s=w/n; for(let i=0;i<n;i++) for(let j=0;j<n;j++){ const k=(Math.sin(i*12.9+j*78.2)*43758.5)%1, d=(Math.abs(k)-0.5)*var_; c.fillStyle=`rgb(${base.map(x=>Math.round(x+d)).join(",")})`; c.fillRect(i*s,j*s,s,s); }
+        for(let t=0;t<5000;t++){ const v=Math.random(); c.fillStyle=`rgba(${v>0.5?255:40},${v>0.5?255:40},${v>0.5?255:40},${Math.random()*0.08})`; c.fillRect(Math.random()*w,Math.random()*h,1+Math.random()*2,1+Math.random()*2); }
+        c.strokeStyle=line; c.lineWidth=2; for(let i=0;i<=n;i++){ c.beginPath(); c.moveTo(i*s,0); c.lineTo(i*s,h); c.moveTo(0,i*s); c.lineTo(w,i*s); c.stroke(); } };
+      const wuv=(m,k)=>{ m.userData.wuv=k; return m; };
+      const tile=mat("stTile",()=>wuv(lam(0xffffff,0.16,tex("stTile",512,512,tileDraw([226,223,214],"rgba(150,146,136,.55)",14),true)),2.4));
+
+      const tileDark=mat("stTileD",()=>wuv(lam(0xffffff,0.12,tex("stTileD",512,512,tileDraw([150,147,140],"rgba(80,76,70,.55)",12),true)),2.4));
+      const wallW=mat("stWall",()=>lam(0xecebe6,0.2)), wallG=mat("stWallG",()=>lam(0xc9cbc9,0.16)), ceilM=mat("stCeil",()=>wuv(lam(0xffffff,0.55,tex("stCeil2",256,256,(c,w,h)=>{ c.fillStyle="#f1f1ee"; c.fillRect(0,0,w,h); c.strokeStyle="#cfcfca"; c.lineWidth=3; for(let i=0;i<=2;i++){ c.beginPath(); c.moveTo(i*w/2,0); c.lineTo(i*w/2,h); c.moveTo(0,i*h/2); c.lineTo(w,i*h/2); c.stroke(); }
+        for(let i=0;i<2;i++) for(let j=0;j<2;j++){ c.fillStyle="#d8d8d3"; for(let t=0;t<40;t++) c.fillRect(i*w/2+8+Math.random()*(w/2-16),j*h/2+8+Math.random()*(h/2-16),2,2); } c.fillStyle="#fffef6"; c.beginPath(); c.arc(w/2,h/2,10,0,7); c.fill(); c.strokeStyle="#bdbdb8"; c.lineWidth=2; c.stroke(); },true)),1.2));
       const slab=mat("stSlab",()=>lam(0xc4c5c1,0.42)), col=mat("stCol",()=>lam(0xe6e6e2,0.18)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
       const navy=mat("stNavy",()=>lam(0x1d2a4a,0.15)), yellowM=mat("yellowEdge",()=>lam(0xe8c21b,0.25)), lampM=mat("lamp",()=>basic(0xfff6e2));
-      const plat=mat("stPlat",()=>lam(0xffffff,0.1,tex("stPlat",128,128,(c,w,h)=>{ noise(c,w,h,"#a9a8a2",0.18,2600); c.strokeStyle="rgba(60,60,58,.35)"; c.lineWidth=2; c.strokeRect(0,0,w,h); },true)));
-      plat.map.repeat.set(2.5,2.5);
-      const tactile=mat("stTactile",()=>lam(0xffffff,0.2,tex("stTactile",64,64,(c,w,h)=>{ c.fillStyle="#e8c21b"; c.fillRect(0,0,w,h); c.fillStyle="rgba(120,90,0,.45)"; for(let i=0;i<4;i++) for(let j=0;j<4;j++){ c.beginPath(); c.arc(8+i*16,8+j*16,4.2,0,7); c.fill(); } },true)));
+      const plat=mat("stPlat",()=>wuv(lam(0xffffff,0.1,tex("stPlat2",256,256,(c,w,h)=>{ noise(c,w,h,"#a9a8a2",0.16,6000); c.strokeStyle="rgba(60,60,58,.35)"; c.lineWidth=2; c.strokeRect(0,0,w,h); c.beginPath(); c.moveTo(w/2,0); c.lineTo(w/2,h); c.stroke(); },true)),1.2));
+
+      const tactile=mat("stTactile",()=>wuv(lam(0xffffff,0.2,tex("stTactile",64,64,(c,w,h)=>{ c.fillStyle="#e8c21b"; c.fillRect(0,0,w,h); c.fillStyle="rgba(120,90,0,.45)"; for(let i=0;i<4;i++) for(let j=0;j<4;j++){ c.beginPath(); c.arc(8+i*16,8+j*16,4.2,0,7); c.fill(); } },true)),0.3));
       const step=mat("stStep",()=>lam(0x8e9190,0.12)), escM=mat("stEsc",()=>phong(0x6f7376,60,0.12)), rail=mat("stRail",()=>phong(0x15171a,40,0.05));
       const gateM=mat("stGate",()=>phong(0xc7ccd0,70,0.15)), gateTop=mat("stGateTop",()=>phong(0x2c3036,40,0.08)), icM=mat("stIC",()=>basic(0x3c8bff)), redM=mat("stRed",()=>basic(0xe0322b)), greenM=mat("stGreen",()=>basic(0x37d06b));
       const roofM=mat("stRoof",()=>lam(0x6b7075,0.1)), roofU=mat("stRoofU",()=>lam(0xd9dbdc,0.5)), bench=mat("stBench",()=>lam(0x3f6fb0,0.15));
       const signM=(lines,o)=>{ const t=signTex(lines,o); t.encoding=THREE.sRGBEncoding; return new THREE.MeshBasicMaterial({map:t}); };
       const signs=[];
+      const signBack=mat("stSignBack",()=>lam(0x2a2e33,0.12)), rodM=mat("stRod",()=>phong(0x9aa0a6,60,0.1));
       const sign=(lines,o,u,v,y,w,h,face)=>{ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),signM(lines,o)); const g=new THREE.Group(); g.add(m);
-        const back=new THREE.Mesh(new THREE.BoxGeometry(w+0.04,h+0.04,0.06),navy); back.position.z=-0.04; g.add(back);
+        const back=new THREE.Mesh(new THREE.BoxGeometry(w+0.05,h+0.05,0.07),o.both?signBack:navy); back.position.z=-0.045; g.add(back);
+        if(o.both){ const m2=new THREE.Mesh(new THREE.PlaneGeometry(w,h),signM(o.both,Object.assign({},o,{both:null}))); m2.rotation.y=Math.PI; m2.position.z=-0.09; g.add(m2); }   // 両面の吊り看板
+        if(o.hang){ for(const s of [-1,1]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,o.hang-(y+h/2),6),rodM); r.position.set(s*w*0.38,(o.hang-(y+h/2))/2+h/2,-0.045); g.add(r); } }
         g.position.set(v,y,u); g.rotation.y=face; root.add(g); signs.push(g); return g; };
       const FACE_U=0, FACE_MU=Math.PI, FACE_V=Math.PI/2, FACE_MV=-Math.PI/2;   // 看板の面の向き（+u・−u・+v・−v を向く）
 
       // ---- 線路とホーム ----
+      // v78: 隣の駅（駅名標の帯）・発車標の中身・島式ホームの反対側の線路に停まっている電車（park）
+      const NB={kita:["北長瀬","Kita-Nagase"],taka:["高島","Takashima"],omoto:["大元","Ōmoto"],mikado:["備前三門","Bizen-Mikado"],hokai:["法界院","Hōkaiin"]};
       const PL=[
-        {key:"sanyo",ti:0,num:"1・2",line:"山陽本線",dir:"倉敷・福山 方面",side:1},
-        {key:"sanyo",ti:1,num:"3・4",line:"山陽本線・赤穂線",dir:"和気・姫路・西大寺 方面",side:1},
-        {key:"uno",ti:0,num:"7・8",line:"宇野線（瀬戸大橋線）",dir:"茶屋町・児島・高松 方面",side:1},
-        {key:"kibi",ti:0,num:"9・10",line:"吉備線・津山線",dir:"総社・津山 方面",side:1}];
+        {key:"sanyo",ti:0,num:"1・2",line:"山陽本線",dir:"倉敷・福山 方面",en:"Sanyo Line for Kurashiki・Fukuyama",side:1,nb:[NB.taka,NB.kita],
+          rows:[["普通","倉敷","13:02","1","6"],["快速","サンライナー 福山","13:15","2","4"],["普通","新見","13:24","1","4"]]},
+        {key:"sanyo",ti:1,num:"3・4",line:"山陽本線・赤穂線",dir:"和気・姫路・西大寺 方面",en:"Sanyo・Ako Line for Himeji・Saidaiji",side:1,nb:[NB.taka,NB.kita],park:"jr_y115_4",
+          rows:[["普通","相生","13:05","3","4"],["普通","播州赤穂","13:18","4","3"],["普通","三石","13:33","3","6"]]},
+        {key:"uno",ti:0,num:"7・8",line:"宇野線（瀬戸大橋線）",dir:"茶屋町・児島・高松 方面",en:"Seto-Ohashi Line for Kojima・Takamatsu",side:1,nb:[null,NB.omoto],park:"jr_ml223",
+          rows:[["快速","マリンライナー 高松","13:06","8","5"],["普通","宇野","13:12","7","2"],["快速","マリンライナー 高松","13:36","8","5"]]},
+        {key:"kibi",ti:0,num:"9・10",line:"吉備線・津山線",dir:"総社・津山 方面",en:"Kibi・Tsuyama Line for Soja・Tsuyama",side:1,nb:[NB.mikado,null],park:"jr_kiha47",
+          rows:[["普通","総社","13:08","9","2"],["快速","ことぶき 津山","13:21","10","2"],["普通","津山","13:47","10","2"]]}];
       const U0=-62, U1=46;
+      const parkList=[];
       for(const p of PL){
         const tr=trackFn(p.key,p.ti); if(!tr) continue;
         let ys=0,n=0; for(let u=-40;u<=40;u+=5){ ys+=tr.y(u); n++; }
@@ -14528,7 +14602,8 @@ const Walk=(()=>{
         // 床（5m ずつ線路に沿って）
         for(let u=U0;u<U1;u+=5){ const um=u+2.5, [a,b]=vf(um), u2=Math.min(U1,u+5);
           B(plat,u,u2,a,b,y-1.0,y); B(mat("lineW",()=>lam(0xf2f2ee,0.2)),u,u2,a+0.06,a+0.16,y,y+0.012); B(tactile,u,u2,a+0.8,a+1.1,y,y+0.014);
-          B(mat("stFence",()=>lam(0x8d969e,0.15)),u,u2,b-0.12,b-0.08,y,y+1.15); }
+          if(p.park){ B(mat("lineW",()=>lam(0xf2f2ee,0.2)),u,u2,b-0.16,b-0.06,y,y+0.012); B(tactile,u,u2,b-1.1,b-0.8,y,y+0.014); }
+          else B(mat("stFence",()=>lam(0x8d969e,0.15)),u,u2,b-0.12,b-0.08,y,y+1.15); }
         // 階段・エスカレーター（コンコースから下りる）。ホームの真ん中
         const vc=(vf(-17)[0]+vf(-17)[1])/2; p.vc=vc;
         stairSet(p,"u",-12.3,-21.5,YC,y,vc,1);
@@ -14536,9 +14611,27 @@ const Walk=(()=>{
         for(const [a0,a1] of [[U0,-31],[9,U1]]){ for(let u=a0;u<a1;u+=4){ const [a,b]=vf(u+2), m=(a+b)/2, hw=(b-a)/2-0.3;
             ib.box(roofM,hw*2,0.12,4.02,m,y+3.4,u+2); ib.box(roofU,hw*2-0.1,0.02,4.0,m,y+3.33,u+2);
             if(Math.round(u)%8===0){ ib.cyl(col,0.12,3.4,m,y+1.7,u+2); ib.box(lampM,0.12,0.03,1.2,m-hw*0.5,y+3.3,u+2); ib.box(lampM,0.12,0.03,1.2,m+hw*0.5,y+3.3,u+2); }
-            if(Math.round(u)%16===4) ib.box(bench,0.45,0.44,1.8,m+0.9,y+0.22,u+2); } }
-        for(const u of [-45,25]){ const [a,b]=vf(u); sign(["岡山","おかやま  Okayama"],{bg:"#f7f8f6",fg:"#1a1c1e",w:512,h:168},u,(a+b)/2,y+2.2,1.95,0.64,FACE_MV); }
-        const [a,b]=vf(-24); sign([p.num+"番のりば",p.line+"  "+p.dir],{num:p.num.split("・")[0],bg:"#1d2a4a"},-24.5,(a+b)/2,y+2.6,2.6,0.6,FACE_U);
+            if(Math.round(u)%16===4){ ib.box(bench,0.45,0.44,1.8,m+0.9,y+0.22,u+2); if(p.park) ib.box(bench,0.45,0.44,1.8,m-0.9,y+0.22,u+2); } } }
+        // 駅名標（JR西日本の白い板・隣の駅の帯）。線路の両側から見えるよう背中合わせ
+        const ek=ekimeiTex(p.nb[0],p.nb[1]); ek.encoding=THREE.sRGBEncoding; const ekR=p.park?ekimeiTex(p.nb[1],p.nb[0]):null; if(ekR) ekR.encoding=THREE.sRGBEncoding;
+        for(const u of [-45,-36,22,34]){ const [a,b]=vf(u), m=(a+b)/2; const g=new THREE.Group();
+          const fr=new THREE.Mesh(new THREE.PlaneGeometry(2.1,0.74),new THREE.MeshBasicMaterial({map:ek})); fr.position.z=0.035; g.add(fr);
+          if(ekR){ const bk=new THREE.Mesh(new THREE.PlaneGeometry(2.1,0.74),new THREE.MeshBasicMaterial({map:ekR})); bk.rotation.y=Math.PI; bk.position.z=-0.035; g.add(bk); }
+          g.add(new THREE.Mesh(new THREE.BoxGeometry(2.16,0.8,0.06),signBack));
+          for(const s of [-1,1]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,2.0,8),rodM); r.position.set(s*0.95,-1.0-0.37,0); g.add(r); }
+          g.position.set(m,y+2.37,u); g.rotation.y=FACE_MV; root.add(g); }
+        // のりば番号・発車標（上屋の下に吊る）
+        { const [a,b]=vf(-27), m=(a+b)/2;
+          sign([p.num+"番のりば",p.line+"  "+p.dir,p.en],{num:p.num.split("・")[0],hang:y+3.33,w:640,h:150,both:[p.num+"番のりば",p.line+"  "+p.dir,p.en]},-27,m,y+2.75,3.4,0.8,FACE_U);
+          const bt=boardTex(p.rows,p.num+"番のりば  発車時刻"); bt.encoding=THREE.sRGBEncoding;
+          for(const [uu,fc] of [[-33,FACE_U],[-33.15,FACE_MU]]){ const bm=new THREE.Mesh(new THREE.PlaneGeometry(2.3,0.74),new THREE.MeshBasicMaterial({map:bt})); bm.position.set(m,y+2.55,uu); bm.rotation.y=fc; root.add(bm); }
+          ib.box(signBack,2.42,0.86,0.12,m,y+2.55,-33.075); for(const s of [-1,1]) ib.cyl(rodM,0.012,0.4,m+s*0.9,y+3.13,-33.075); }
+        // 反対側の線路（バラスト・枕木・レール）と、停まっている電車
+        if(p.park){ const v2=u=>tr.v(u)+9.9, yr=y-1.12, ballast=mat("stBallast",()=>lam(0x7d7871,0.08,tex("stBallast",128,128,(c,w,h)=>noise(c,w,h,"#7a756e",0.35,5000),true))), sleeper=mat("stSleeper",()=>lam(0x8f8b84,0.1)), railM=mat("stRailM",()=>phong(0x8d8f91,80,0.1));
+          for(let u=-100;u<80;u+=5){ const vm=v2(u+2.5); B(ballast,u,u+5,vm-1.6,vm+1.6,yr-0.62,yr-0.2);
+            for(let k=0;k<8;k++){ const uk=u+0.3+k*0.625; B(sleeper,uk-0.1,uk+0.1,vm-1.05,vm+1.05,yr-0.2,yr-0.14); }
+            for(const sd of [-0.5335,0.5335]) B(railM,u,u+5,vm+sd-0.035,vm+sd+0.035,yr-0.14,yr); }
+          parkList.push({vkey:p.park,v2,yr}); }
       }
       // ---- 新幹線ホーム（3階）: 上り線の東側 ----
       const sk=trackFn("shinkansen",1);
@@ -14556,8 +14649,14 @@ const Walk=(()=>{
           B(mat("stPSD",()=>lam(0xd8dcdc,0.2)),u,u2,a+0.35,a+0.5,YS,YS+1.25);
           ib.box(roofM,b-a+0.6,0.14,5.02,(a+b)/2,YS+4.6,u+2.5); ib.box(roofU,b-a+0.4,0.02,5.0,(a+b)/2,YS+4.5,u+2.5);
           if(Math.round(u)%10===0){ ib.cyl(col,0.16,4.6,(a+b)/2+1.4,YS+2.3,u+2.5); ib.box(lampM,0.14,0.03,2.0,(a+b)/2-1.2,YS+4.45,u+2.5); ib.box(lampM,0.14,0.03,2.0,(a+b)/2+2.6,YS+4.45,u+2.5); } }
-        for(const u of [-60,0,40]){ const [a,b]=vf(u); sign(["岡山","おかやま  Okayama"],{bg:"#f7f8f6",fg:"#1a1c1e",w:512,h:168},u,(a+b)/2+1.4,YS+2.4,1.95,0.64,FACE_MV); }
-        const [a,b]=vf(-30); sign(["22番のりば","山陽新幹線  新大阪・東京 方面"],{num:"22",bg:"#1d2a4a"},-30,(a+b)/2,YS+3.0,2.8,0.62,FACE_U);
+        { const ek=ekimeiTex(["相生","Aioi"],["新倉敷","Shin-Kurashiki"],"#1d4f8a"); ek.encoding=THREE.sRGBEncoding;
+          for(const u of [-60,-20,0,40]){ const [a,b]=vf(u); const g=new THREE.Group(); const fr=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.84),new THREE.MeshBasicMaterial({map:ek})); fr.position.z=0.035; g.add(fr);
+            g.add(new THREE.Mesh(new THREE.BoxGeometry(2.46,0.9,0.06),signBack)); for(const s of [-1,1]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,2.0,8),rodM); r.position.set(s*1.1,-1.42,0); g.add(r); }
+            g.position.set((a+b)/2-1.6,YS+2.42,u); g.rotation.y=FACE_MV; root.add(g); } }
+        const [a,b]=vf(-30); sign(["22番のりば","山陽新幹線  新大阪・東京 方面","Sanyo Shinkansen for Shin-Osaka・Tokyo"],{num:"22",bg:"#1d4f8a",hang:YS+4.5,w:640,h:150,both:["22番のりば","山陽新幹線  新大阪・東京 方面","Sanyo Shinkansen for Shin-Osaka・Tokyo"]},-30,(a+b)/2,YS+3.4,3.4,0.8,FACE_U);
+        { const bt=boardTex([["のぞみ","東京","13:08","22","16"],["さくら","新大阪","13:20","22","8"],["こだま","新大阪","13:31","22","8"]],"22番のりば  新幹線 発車時刻"); bt.encoding=THREE.sRGBEncoding;
+          for(const [uu,fc] of [[-36,FACE_U],[-36.15,FACE_MU]]){ const bm=new THREE.Mesh(new THREE.PlaneGeometry(2.6,0.84),new THREE.MeshBasicMaterial({map:bt})); bm.position.set((a+b)/2,YS+3.2,uu); bm.rotation.y=fc; root.add(bm); }
+          ib.box(signBack,2.72,0.96,0.12,(a+b)/2,YS+3.2,-36.075); }
         stairSet({vc:20.0,y:YS},"u",-12.3,-21.5,YC,YS,20.0,-1);
         // 新幹線の高架（ホームの下の柱）
         for(let u=-110;u<50;u+=10){ const [a,b]=vf(u); if(u>-34 && u<10) continue; ib.box(slab,0.9,YS-0.6-YG,0.9,(a+b)/2,(YS-0.6+YG)/2,u); }
@@ -14571,7 +14670,7 @@ const Walk=(()=>{
       for(const u0 of [-7.6,-3.8,0.2,4.0]){ B(steel,u0,u0+0.08,27.15,27.3,YG,YG+3.2); B(steel,u0+3.5,u0+3.58,27.15,27.3,YG,YG+3.2); }
       B(steel,-8,8,27.15,27.3,YG+3.2,YG+3.35); B(glassMat(),-8,8,27.2,27.24,YG+3.35,YC-0.5);
       sign(["東口","East Exit"],{bg:"#f2c200",fg:"#111",arrow:"U",w:512,h:128},0,26.95,YG+3.0,1.8,0.45,FACE_MV);
-      sign(["在来線・新幹線 のりば","中央改札口  ↑  2F"],{bg:"#1d2a4a"},0,21.9,YG+3.3,3.4,0.8,FACE_V);
+      sign(["在来線・新幹線 のりば","中央改札口  ↑  2F"],{},0,21.9,YG+3.3,3.4,0.8,FACE_V);
       stairSet({vc:0,y:YG},"v",10.7,21.6,YC,YG,0,1,true);
       B(ceilM,-8,8,10.7,21.6,YC+CH,YC+CH+0.05); for(let v=12;v<21;v+=3) ib.box(lampM,14,0.02,0.18,v,YC+CH-0.02,0);   // 階段の上の天井と照明
       // ---- 2階 東西連絡通路（自由通路） ----
@@ -14608,8 +14707,8 @@ const Walk=(()=>{
       const wallsU=[{u0:-8.12,u1:-7.88,v0:-78,v1:-6.2},{u0:-8.12,u1:-7.88,v0:6.2,v1:12.2}];
       for(const w of wallsU){ B(glassMat(),w.u0+0.1,w.u1-0.1,w.v0,w.v1,YC,YC+2.2); B(steel,w.u0,w.u1,w.v0,w.v1,YC,YC+0.12); B(steel,w.u0,w.u1,w.v0,w.v1,YC+2.2,YC+2.3); }
       B(wallW,-8.15,-7.85,-6.2,6.2,YC+2.4,YC+CH);
-      sign(["JR中央改札口","Central Gate"],{bg:"#1d2a4a"},-7.75,0,YC+2.7,3.6,0.62,FACE_U);
-      sign(["在来線 のりば  1〜10","新幹線のりかえ口  →"],{bg:"#1d2a4a"},-8.25,0,YC+2.7,3.6,0.62,FACE_MU);
+      sign(["JR中央改札口","Central Gate"],{},-7.75,0,YC+2.7,3.6,0.62,FACE_U);
+      sign(["在来線 のりば  1〜10","新幹線のりかえ口  →"],{},-8.25,0,YC+2.7,3.6,0.62,FACE_MU);
       const bt=boardTex([["普通","北長瀬・倉敷","13:02","1"],["快速","マリンライナー 高松","13:06","7"],["普通","西大寺","13:10","3"]]); bt.encoding=THREE.sRGBEncoding;
       for(const v of [-4,4]){ const m=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.75),new THREE.MeshBasicMaterial({map:bt})); m.position.set(v,YC+2.05,-7.7); root.add(m); }
       const sg=gateRow("u",12,-26,13,1.0);
@@ -14621,22 +14720,140 @@ const Walk=(()=>{
       { const m=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.75),new THREE.MeshBasicMaterial({map:bt2})); m.position.set(13.0,YC+2.2,-20); m.rotation.y=-Math.PI/2; root.add(m); }
       // 各ホームへの案内（階段の上）
       for(const p of plats){ if(p.shin||p.vc==null) continue;
-        sign([p.num+"番のりば",p.line+"  "+p.dir],{num:p.num.split("・")[0],bg:"#1d2a4a"},-12.0,p.vc,YC+2.55,3.0,0.6,FACE_U);
+        sign([p.num+"番のりば",p.line+"  "+p.dir],{num:p.num.split("・")[0]},-12.0,p.vc,YC+2.55,3.0,0.6,FACE_U);
         const bm=boardTex([["普通",p.dir.replace(" 方面","").split("・")[0],"13:0"+(4+p.vc%5|0),p.num.split("・")[0]],["普通",p.dir.replace(" 方面","").split("・").at(-1),"13:2"+(1+(p.vc%3|0)),p.num.split("・")[1]||p.num]]); bm.encoding=THREE.sRGBEncoding;
         const m=new THREE.Mesh(new THREE.PlaneGeometry(2.0,0.62),new THREE.MeshBasicMaterial({map:bm})); m.position.set(p.vc,YC+1.95,-11.95); root.add(m); }
-      // 通路のお店（さんすて）・みどりの窓口
-      const shop=(u0,u1,v0,v1,name,color)=>{ B(wallW,u0,u1,v0,v1,YC,YC+CH); const face=u0>0?-1:1, uf=face>0?u1:u0;
-        B(glassMat(),uf-0.02*face,uf+0.02*face,v0+0.3,v1-0.3,YC,YC+2.4);
-        sign([name],{bg:color,fg:"#fff"},uf+0.05*face,(v0+v1)/2,YC+2.65,Math.min(3.2,v1-v0-0.4),0.42,face>0?FACE_U:FACE_MU);
+      // ---- v78: お店（さんすて岡山の通路・改札内）。奥行き 3.5m、照明の入った売り場・棚・商品・看板 ----
+      const R=(a=>()=>{ a=(a*16807)%2147483647; return a/2147483647; })(7);
+      const C2=(cs)=>cs[(R()*cs.length)|0];
+      const shelfTex=(key,draw)=>mat("shelf:"+key,()=>{ const m=lam(0xffffff,0.55,tex("shelf:"+key,512,256,draw)); return m; });
+      // 棚（正面の絵）: rows 段、各段に商品を並べる
+      const shelves=(c,w,h,rows,frame,item)=>{ c.fillStyle=frame; c.fillRect(0,0,w,h); const rh=h/rows;
+        for(let r=0;r<rows;r++){ const y0=r*rh; c.fillStyle="rgba(0,0,0,0.25)"; c.fillRect(0,y0+rh-8,w,8); c.fillStyle="#f4f4f2"; c.fillRect(0,y0+rh-6,w,4);
+          let x=4; while(x<w-6){ const iw=item(c,x,y0+4,rh-14,r); x+=iw+3; } } };
+      const pk=(c,x,y,h,col,ww)=>{ const w=ww||12+R()*16, hh=h*(0.55+R()*0.4); c.fillStyle=col; c.fillRect(x,y+h-hh,w,hh); c.fillStyle="rgba(255,255,255,0.35)"; c.fillRect(x+2,y+h-hh+3,w-4,Math.min(6,hh*0.2)); c.fillStyle="rgba(0,0,0,0.15)"; c.fillRect(x+w-3,y+h-hh,3,hh); return w; };
+      const bottle=(c,x,y,h,col)=>{ const w=9, hh=h*0.8; c.fillStyle=col; c.fillRect(x,y+h-hh*0.8,w,hh*0.8); c.fillRect(x+3,y+h-hh,3,hh*0.25); c.fillStyle="#fff"; c.fillRect(x,y+h-hh*0.5,w,hh*0.18); return w; };
+      const SNACK=["#e8392f","#f6c026","#2f7fd1","#2ea84f","#f08a24","#7b4bc4","#e85d9a","#ffffff","#3b3b3b"];
+      const TEX_SHOP={
+        conv:shelfTex("conv",(c,w,h)=>shelves(c,w,h,5,"#e9ecef",(c,x,y,hh,r)=>r<2?bottle(c,x,y,hh,C2(["#3aa0ff","#e8392f","#f6c026","#2ea84f","#ffffff","#8a5a2b"])):pk(c,x,y,hh,C2(SNACK)))),
+        fridge:shelfTex("fridge",(c,w,h)=>{ shelves(c,w,h,5,"#dfe8ee",(c,x,y,hh)=>bottle(c,x,y,hh,C2(["#3aa0ff","#e8392f","#f6c026","#2ea84f","#ffffff","#8a5a2b","#ff8c1a"]))); c.fillStyle="rgba(200,230,255,0.18)"; c.fillRect(0,0,w,h); c.fillStyle="#9aa3aa"; for(let x=0;x<=w;x+=128) c.fillRect(x,0,5,h); }),
+        souv:shelfTex("souv",(c,w,h)=>shelves(c,w,h,4,"#7a5532",(c,x,y,hh)=>{ const col=C2(["#f3a6b8","#f7d24a","#e86a5b","#ffffff","#f3a6b8","#9cc96b"]); const ww=26+R()*16; pk(c,x,y,hh,col,ww); c.fillStyle="#7a2a1a"; c.font="bold 11px "+JPF; c.fillText(C2(["桃","きび","白桃","吉備","銘菓"]),x+3,y+hh-8,ww-4); return ww; })),
+        bento:shelfTex("bento",(c,w,h)=>shelves(c,w,h,3,"#3a2a20",(c,x,y,hh)=>{ const ww=40+R()*14, by=y+hh*0.35; c.fillStyle="#1a1a1a"; c.fillRect(x,by,ww,hh*0.65); c.fillStyle="#f3efe4"; c.fillRect(x+3,by+3,ww*0.45,hh*0.6-6);
+          for(let k=0;k<5;k++){ c.fillStyle=C2(["#e8392f","#f6c026","#2ea84f","#f08a24","#a0522d","#ffd1dc"]); c.fillRect(x+ww*0.5+R()*ww*0.4,by+4+R()*(hh*0.5),6,6); } c.fillStyle="#c8102e"; c.fillRect(x,by-6,ww,6); return ww; })),
+        bakery:shelfTex("bakery",(c,w,h)=>shelves(c,w,h,4,"#b07a45",(c,x,y,hh)=>{ const ww=24+R()*10; c.fillStyle=C2(["#c98a3e","#a8682c","#e0b070","#8a4f22"]); c.beginPath(); c.ellipse(x+ww/2,y+hh-hh*0.22,ww/2,hh*0.22,0,0,7); c.fill(); c.fillStyle="rgba(255,240,200,0.4)"; c.beginPath(); c.ellipse(x+ww/2-3,y+hh-hh*0.3,ww/4,hh*0.07,0,0,7); c.fill(); return ww; })),
+        book:shelfTex("book",(c,w,h)=>shelves(c,w,h,5,"#5b4634",(c,x,y,hh)=>pk(c,x,y,hh*1.05,C2(["#d33","#36c","#eee","#2a6","#fc3","#333","#a5c","#f80"]),6+R()*8))),
+        kiosk:shelfTex("kiosk",(c,w,h)=>shelves(c,w,h,4,"#d9dde0",(c,x,y,hh,r)=>r===0?bottle(c,x,y,hh,C2(["#3aa0ff","#e8392f","#ffffff","#2ea84f"])):pk(c,x,y,hh,C2(SNACK),r===3?30:null))),
+      };
+      const menuTex=(title,items,bg)=>{ const t=canvasTex(512,256,(c,w,h)=>{ c.fillStyle=bg||"#1b1b1b"; c.fillRect(0,0,w,h); c.fillStyle="#fff"; c.font="bold 38px "+JPF; c.fillText(title,20,48);
+        c.font="26px "+JPF; items.forEach((it,i)=>{ const y=96+i*38; c.fillStyle="#f2f2f2"; c.fillText(it[0],24,y); c.fillStyle="#ffd25a"; c.textAlign="right"; c.fillText(it[1],w-24,y); c.textAlign="left"; }); }); t.encoding=THREE.sRGBEncoding; return new THREE.MeshBasicMaterial({map:t}); };
+      const shopLight=mat("stShopLight",()=>basic(0xfffbef)), counterM=mat("stCounter",()=>lam(0xd8cbb4,0.25)), counterTop=mat("stCounterTop",()=>lam(0xf2efe8,0.3)), woodM=mat("stWood",()=>lam(0x9a6b42,0.2)), darkM=mat("stDark",()=>lam(0x2b2d30,0.12)), regM=mat("stReg",()=>lam(0x3a3d42,0.2));
+      // 板（絵を貼る）: 幅 w・高さ h、period m ごとに絵を繰り返す。u 向きの面（face: +1 なら +u を向く）
+      const panel=(m,w,h,period,u,v,y,face)=>{ const g=new THREE.PlaneGeometry(w,h); const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setX(i,uv.getX(i)*w/period); ib.geo(m,g,v,y,u,face>0?0:Math.PI); };
+      const panelV=(m,w,h,period,u,v,y,sv)=>{ const g=new THREE.PlaneGeometry(w,h); const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setX(i,uv.getX(i)*w/period); ib.geo(m,g,v,y,u,sv>0?Math.PI/2:-Math.PI/2); };
+      const shop=(u0,u1,v0,v1,name,color,o={})=>{
+        const face=u0>0?-1:1, uf=face>0?Math.max(u0,u1):Math.min(u0,u1), ub=face>0?Math.min(u0,u1):Math.max(u0,u1), vc=(v0+v1)/2, W=v1-v0, k=o.kind||"conv";
+        const back=mat("stShopWall:"+(o.wall||"w"),()=>lam(o.wall==="wood"?0xb58a5c:o.wall==="dark"?0x3b3530:0xf3f1ec,0.35));
+        B(back,ub,ub+0.1*face,v0,v1,YC,YC+CH); B(wallW,u0,u1,v0,v0+0.12,YC,YC+CH); B(wallW,u0,u1,v1-0.12,v1,YC,YC+CH);   // 奥・左右の壁
+        B(shopLight,u0,u1,v0+0.12,v1-0.12,YC+2.5,YC+2.52); for(let v=v0+1;v<v1-0.6;v+=1.6) B(mat("stDown",()=>basic(0xffffff)),uf-0.6*face,uf-0.75*face,v,v+0.4,YC+2.49,YC+2.5);   // 売り場の明るい天井
+        B(mat("stFascia",()=>lam(0x2b2e33,0.1)),uf,uf-0.25*face,v0,v1,YC+2.52,YC+CH);   // 看板の帯
+        { const pw=Math.min(4.2,W-0.5); sign(o.en?[name,o.en]:[name],{bg:color,fg:o.fg||"#fff",w:Math.round(110*pw/0.34),h:110,picto:o.picto},uf+0.02*face,vc,YC+2.71,pw,0.34,face>0?FACE_U:FACE_MU); }
+        const TX_=TEX_SHOP[k]||TEX_SHOP.conv;
+        if(k!=="office" && k!=="cafe" && k!=="soba") panel(TX_,W-0.4,2.2,1.8,ub+0.12*face,vc,YC+1.1,face);   // 奥の壁の棚
+        if(k==="conv") panel(TEX_SHOP.fridge,2.4,2.2,1.8,ub+0.14*face,v1-1.6,YC+1.1,face);   // 冷蔵ケース
+        const D=Math.abs(u1-u0);
+        if(k==="conv"||k==="book"){   // 通路側の入口は開け放し。中に棚の島を 2 列、レジ
+          for(const vv of [v0+W*0.3,v0+W*0.62]){ B(mat("stGondola",()=>lam(0xe2e5e8,0.3)),ub+0.9*face,uf-0.9*face,vv-0.35,vv+0.35,YC,YC+1.4);
+            for(const sv of [-1,1]) panelV(TX_,Math.max(0.5,D-1.8),1.4,1.8,(ub+uf)/2,vv+sv*0.36,YC+0.7,sv); }
+          B(counterM,uf-0.15*face,uf-0.75*face,v1-2.4,v1-0.3,YC,YC+1.0); B(counterTop,uf-0.12*face,uf-0.78*face,v1-2.45,v1-0.25,YC+1.0,YC+1.04); B(regM,uf-0.35*face,uf-0.6*face,v1-1.6,v1-1.2,YC+1.04,YC+1.3);
+          B(glassMat(),uf-0.02*face,uf+0.02*face,v0+0.15,v0+W*0.45,YC,YC+2.5); }
+        else if(k==="souv"||k==="bento"||k==="bakery"||k==="kiosk"){   // 平台（商品を並べた台）と、奥のカウンター
+          const top=mat("stTable:"+k,()=>lam(0xffffff,0.5,tex("table:"+k,256,128,(c,w,h)=>{ c.fillStyle=k==="souv"?"#6b4a2c":"#3a2a20"; c.fillRect(0,0,w,h);
+            for(let i=0;i<14;i++){ const x=8+(i%7)*35, y=8+((i/7)|0)*58; c.fillStyle=k==="bakery"?C2(["#c98a3e","#a8682c","#e0b070"]):k==="bento"?"#1a1a1a":C2(["#f3a6b8","#f7d24a","#ffffff","#e86a5b"]); c.fillRect(x,y,30,50);
+              if(k==="bento"){ c.fillStyle="#f3efe4"; c.fillRect(x+3,y+3,12,44); c.fillStyle=C2(["#e8392f","#f6c026","#2ea84f"]); c.fillRect(x+17,y+8,9,9); c.fillStyle="#c8102e"; c.fillRect(x,y+20,30,4); }
+              else if(k!=="bakery"){ c.fillStyle="#7a2a1a"; c.fillRect(x+4,y+20,22,6); } } })));
+          for(const vv of (W>9?[v0+W*0.3,v0+W*0.68]:[vc])){ B(woodM,uf-0.5*face,uf-1.5*face,vv-0.9,vv+0.9,YC,YC+0.78); B(top,uf-0.5*face,uf-1.5*face,vv-0.9,vv+0.9,YC+0.78,YC+0.82); }
+          B(counterM,ub+0.8*face,ub+1.3*face,v0+0.4,v0+2.2,YC,YC+1.0); B(counterTop,ub+0.78*face,ub+1.32*face,v0+0.35,v0+2.25,YC+1.0,YC+1.04); B(regM,ub+0.95*face,ub+1.15*face,v0+1.0,v0+1.4,YC+1.04,YC+1.28);
+          if(k==="souv") for(let v=v0+0.4;v<v1-0.4;v+=0.55) B(mat("stNoren",()=>lam(0x6a1f1a,0.2)),uf-0.05*face,uf-0.08*face,v,v+0.5,YC+2.18,YC+2.52);   // のれん
+          if(k==="kiosk"){ B(TEX_SHOP.fridge,uf-0.1*face,uf-0.75*face,v1-1.6,v1-0.2,YC,YC+1.9); } }
+        else if(k==="cafe"||k==="office"||k==="soba"){
+          if(k==="office"){   // みどりの窓口: ガラスの間仕切りと、奥にカウンターの窓口 3 つ、待つ人の椅子
+            B(glassMat(),uf-0.02*face,uf+0.02*face,v0+0.15,v1-2.2,YC,YC+2.5); B(steel,uf-0.04*face,uf+0.04*face,v1-2.2,v1-2.12,YC,YC+2.5);
+            for(let i=0;i<3;i++){ const vv=v0+1.4+i*1.9; B(counterM,ub+0.6*face,ub+1.3*face,vv-0.8,vv+0.8,YC,YC+1.05); B(counterTop,ub+0.55*face,ub+1.35*face,vv-0.85,vv+0.85,YC+1.05,YC+1.09); B(glassMat(),ub+1.3*face,ub+1.33*face,vv-0.8,vv+0.8,YC+1.09,YC+2.0); B(regM,ub+0.8*face,ub+1.0*face,vv-0.25,vv+0.25,YC+1.09,YC+1.45); }
+            ib.geo(menuTex("みどりの窓口  JR Ticket Office",[["きっぷ・定期券","Tickets"],["指定席 予約","Reservations"],["営業時間","5:30〜23:00"]],"#2b7a3a"),new THREE.PlaneGeometry(1.6,0.8),vc,YC+2.08,ub+0.12*face,face>0?0:Math.PI);
+            for(let i=0;i<3;i++) B(bench,uf-0.8*face,uf-1.25*face,v1-1.9+i*0.55,v1-1.5+i*0.55,YC,YC+0.45); }
+          else if(k==="cafe"){   // カフェ: ガラスの前面、カウンター・コーヒーマシン・小さい机と椅子
+            B(glassMat(),uf-0.02*face,uf+0.02*face,v0+1.6,v1-0.15,YC,YC+2.5); B(steel,uf-0.04*face,uf+0.04*face,v0+1.52,v0+1.6,YC,YC+2.5);
+            B(woodM,ub+0.4*face,ub+1.1*face,v0+0.4,v1-0.4,YC,YC+1.0); B(counterTop,ub+0.38*face,ub+1.12*face,v0+0.35,v1-0.35,YC+1.0,YC+1.04);
+            for(let v=v0+1;v<v1-1;v+=1.4) B(steel,ub+0.6*face,ub+0.95*face,v,v+0.4,YC+1.04,YC+1.45);
+            for(let v=v0+2;v<v1-0.8;v+=1.8){ ib.cyl(darkM,0.3,0.03,v,YC+0.72,uf-1.0*face); ib.cyl(darkM,0.04,0.72,v,YC+0.36,uf-1.0*face); for(const dv of [-0.45,0.45]) B(woodM,uf-0.85*face,uf-1.15*face,v+dv-0.17,v+dv+0.17,YC+0.42,YC+0.46); } }
+          else {   // 立ち食いそば: のれん・カウンター・食券機
+            B(woodM,ub+1.4*face,ub+1.9*face,v0+0.3,v1-0.3,YC,YC+1.05); B(counterTop,ub+1.35*face,ub+1.95*face,v0+0.25,v1-0.25,YC+1.05,YC+1.09);
+            B(steel,ub+0.12*face,ub+0.9*face,v0+0.3,v1-0.3,YC,YC+0.95); for(let v=v0+0.8;v<v1-0.6;v+=1.2) ib.cyl(steel,0.22,0.3,v,YC+1.1,ub+0.5*face);
+            for(let v=v0+0.3;v<v1-0.3;v+=0.62) B(mat("stNorenS",()=>lam(0x1d2c58,0.25)),uf-0.05*face,uf-0.08*face,v,v+0.58,YC+2.1,YC+2.52);
+            B(mat("stTicketM",()=>lam(0xd8dde2,0.3)),uf-0.15*face,uf-0.75*face,v0+0.2,v0+1.0,YC,YC+1.7); }
+        }
         return {u0:Math.min(u0,u1)-0.05,u1:Math.max(u0,u1)+0.05,v0,v1}; };
-      passage.blocks.push(...cg, ...wallsU,
-        shop(6.2,7.9,-20,-12,"みどりの窓口","#2b7a3a"), shop(6.2,7.9,-34,-24,"おみやげ処 岡山","#8a3b1e"), shop(6.2,7.9,-50,-38,"カフェ","#5a3b28"), shop(6.2,7.9,-6,2,"コンビニ","#1f6aa8"));
-      conc.blocks.push(...cg, ...wallsU, ...sg, ...wallsV, shop(-29.9,-28.2,-30,-20,"キヨスク","#d0402b"), shop(-29.9,-28.2,-55,-44,"駅弁","#7b2a2a"));
+      // 奥の壁のメニュー（カフェ・そば）
+      const wallMenu=(m,u,v,y,w,h,face)=>ib.geo(m,new THREE.PlaneGeometry(w,h),v,y,u,face>0?0:Math.PI);
+      const shopsP=[
+        shop(4.4,7.9,-20,-12,"みどりの窓口","#2b7a3a",{kind:"office",en:"JR Ticket Office",picto:"ticket"}),
+        shop(4.4,7.9,-34,-24,"おみやげ処 岡山","#7a2a1a",{kind:"souv",en:"Okayama Souvenirs",wall:"wood"}),
+        shop(4.4,7.9,-50,-38,"カフェ","#4a3426",{kind:"cafe",en:"Café",wall:"wood"}),
+        shop(4.4,7.9,-6,2,"コンビニ","#1f6aa8",{kind:"conv",en:"Convenience Store  24h"}),
+        shop(4.4,7.9,-64,-54,"ベーカリー","#9a5a22",{kind:"bakery",en:"Bakery",wall:"wood"}),
+        shop(4.4,7.9,-76,-67,"岡山名産 きびだんご","#a0283a",{kind:"souv",en:"Kibi-dango",wall:"wood"})];
+      wallMenu(menuTex("カフェ  Café",[["ブレンドコーヒー","¥350"],["カフェラテ","¥420"],["白桃ティー","¥450"],["サンドイッチ","¥480"]],"#2a1d14"),7.8,-44,YC+1.75,2.6,1.3,-1);
+      const shopsC=[
+        shop(-29.9,-26.5,-31,-20,"キヨスク","#d0402b",{kind:"kiosk",en:"Kiosk"}),
+        shop(-29.9,-26.5,-55,-44,"駅弁","#7b2a2a",{kind:"bento",en:"Ekiben  Station Lunch Box",wall:"dark"}),
+        shop(-29.9,-26.5,-71,-61,"立ち食いそば・うどん","#1d2c58",{kind:"soba",en:"Soba & Udon",wall:"wood"})];
+      wallMenu(menuTex("そば・うどん",[["かけ そば／うどん","¥400"],["きつね","¥480"],["天ぷら","¥520"],["岡山 えびめし","¥650"]],"#14203f"),-29.8,-66,YC+1.75,2.6,1.3,1);
+      // 券売機と運賃表（通路の東側、中央改札口の向かい）
+      { const fare=canvasTex(1024,420,(c,w,h)=>{ c.fillStyle="#fbfbf8"; c.fillRect(0,0,w,h); c.fillStyle="#111"; c.font="bold 30px "+JPF; c.fillText("JR線 きっぷうりば  運賃表  Fares",24,44);
+          const L=[["山陽本線","#0067b8",120,[["高島",200],["東岡山",240],["瀬戸",330],["岡山",0],["北長瀬",190],["庭瀬",240],["倉敷",330],["福山",1170]]],["宇野線","#e0821e",200,[["岡山",0],["大元",190],["備前西市",240],["茶屋町",330],["児島",510]]],["吉備線","#d6336c",280,[["岡山",0],["備前三門",190],["備中高松",280],["総社",420]]],["津山線","#2e8b57",360,[["岡山",0],["法界院",190],["金川",420],["津山",1170]]]];
+          for(const [nm,cl,y,st] of L){ c.fillStyle=cl; c.fillRect(150,y-5,w-190,10); c.font="bold 22px "+JPF; c.fillStyle=cl; c.fillText(nm,20,y+8);
+            st.forEach(([n,f],i)=>{ const x=170+i*(w-220)/(st.length-1||1); c.fillStyle=n==="岡山"?"#c8102e":"#fff"; c.beginPath(); c.arc(x,y,9,0,7); c.fill(); c.strokeStyle=cl; c.lineWidth=3; c.stroke();
+              c.fillStyle="#111"; c.font="18px "+JPF; c.textAlign="center"; c.fillText(n,x,y-18); if(f){ c.font="bold 20px Arial"; c.fillText(String(f),x,y+32); } c.textAlign="left"; }); } });
+        fare.encoding=THREE.sRGBEncoding; const fm=new THREE.Mesh(new THREE.PlaneGeometry(4.4,1.8),new THREE.MeshBasicMaterial({map:fare})); fm.position.set(-9.0,YC+2.0,7.85); fm.rotation.y=Math.PI; root.add(fm);
+        const tm=mat("stTVM",()=>lam(0xffffff,0.35,tex("stTVM",128,256,(c,w,h)=>{ c.fillStyle="#d9dde1"; c.fillRect(0,0,w,h); c.fillStyle="#1d6bd6"; c.fillRect(0,0,w,30); c.fillStyle="#fff"; c.font="bold 18px "+JPF; c.fillText("きっぷ",30,21);
+          c.fillStyle="#0b1520"; c.fillRect(14,44,w-28,90); c.fillStyle="#3c8bff"; for(let i=0;i<3;i++) for(let j=0;j<2;j++) c.fillRect(20+i*32,52+j*40,26,32); c.fillStyle="#444"; c.fillRect(20,150,40,8); c.fillRect(70,150,40,8); c.fillStyle="#222"; c.fillRect(30,190,68,10); c.fillStyle="#9aa"; c.fillRect(0,236,w,20); })));
+        for(let i=0;i<4;i++){ const v=-11.2+i*1.15; B(tm,7.85,7.25,v-0.5,v+0.5,YC,YC+1.6); B(darkM,7.85,7.2,v-0.52,v+0.52,YC+1.6,YC+1.66); }
+        passage.blocks.push({u0:7.1,u1:8,v0:-11.8,v1:-6.4});
+        sign(["きっぷうりば","Tickets"],{picto:"ticket",hang:YC+CH,w:670},3.6,-9.0,YC+2.6,2.2,0.42,FACE_MU); }
+      // 自動販売機・コインロッカー（改札内）
+      const vend=mat("stVend",()=>lam(0xffffff,0.5,tex("stVend",256,512,(c,w,h)=>{ c.fillStyle="#d8262e"; c.fillRect(0,0,w,h); c.fillStyle="#f4f4f2"; c.fillRect(10,30,w-20,300);
+        for(let r=0;r<4;r++) for(let i=0;i<7;i++){ const x=18+i*32, y=40+r*72; c.fillStyle=C2(["#3aa0ff","#e8392f","#f6c026","#2ea84f","#ffffff","#8a5a2b","#ff8c1a"]); c.fillRect(x+6,y,16,44); c.fillRect(x+10,y-6,8,8); c.fillStyle="#222"; c.fillRect(x+4,y+50,22,8); c.fillStyle="#2f2"; c.fillRect(x+12,y+60,6,4); }
+        c.fillStyle="#222"; c.fillRect(30,350,w-60,24); c.fillStyle="#111"; c.fillRect(40,400,w-80,60); c.fillStyle="#fff"; c.font="bold 22px Arial"; c.fillText("DRINK",88,22); })));
+      for(let i=0;i<3;i++){ const v=-17.6+i*1.05; B(vend,-29.9,-29.15,v-0.5,v+0.5,YC,YC+1.83); }
+      conc.blocks.push({u0:-30,u1:-29.1,v0:-18.2,v1:-14.9});
+      { const lk=mat("stLocker",()=>lam(0xffffff,0.35,tex("stLocker",256,256,(c,w,h)=>{ c.fillStyle="#b9c2c9"; c.fillRect(0,0,w,h); for(let i=0;i<4;i++) for(let j=0;j<4;j++){ c.fillStyle=(i+j)%5?"#cfd6dc":"#e4b23a"; c.fillRect(4+i*63,4+j*63,58,58); c.fillStyle="#555"; c.fillRect(48+i*63,28+j*63,6,12); c.fillStyle="#222"; c.font="12px Arial"; c.fillText(String(1+i+j*4),10+i*63,18+j*63); } })));
+        B(lk,-29.9,-29.35,-41,-37,YC,YC+2.0); conc.blocks.push({u0:-30,u1:-29.3,v0:-41,v1:-37});
+        sign(["コインロッカー","Coin Lockers"],{picto:"coin",w:675},-29.3,-39,YC+2.3,1.9,0.36,FACE_U); }
+      // 改札内のベンチ（待合）
+      for(const v of [-60,-52,-36]){ B(bench,-25.2,-24.7,v-1.2,v+1.2,YC+0.38,YC+0.44); B(darkM,-25.0,-24.9,v-1.1,v+1.1,YC,YC+0.38); }
+      conc.blocks.push(...[-60,-52,-36].map(v=>({u0:-25.3,u1:-24.6,v0:v-1.25,v1:v+1.25})));
+      // 吊り下げの案内（通路）。両面
+      const hy=YC+2.5, hc=YC+CH;
+      sign(["東口","East Exit  →  桃太郎大通り・路面電車"],{bg:"#f2c200",fg:"#111",fg2:"#222",picto:"exit",hang:hc,w:640,h:128,both:["西口","West Exit  →  運動公園口"]},0,-2,hy,3.0,0.6,FACE_V);
+      sign(["西口","West Exit"],{bg:"#f2c200",fg:"#111",fg2:"#222",picto:"exit",arrow:"R",hang:hc,w:640,h:128,both:["東口","East Exit  桃太郎大通り"]},0,-46,hy,3.0,0.6,FACE_MV);
+      sign(["JR線 のりば","JR Lines  ・  新幹線 Shinkansen"],{picto:"train",hang:hc,w:640,h:128,both:["JR線 のりば","JR Lines  ・  新幹線 Shinkansen"]},-3.4,-24,hy,3.0,0.6,FACE_V);
+      sign(["トイレ","Toilets"],{picto:"wc",hang:hc,w:512,h:128,both:["トイレ","Toilets"]},3.0,-58,hy,1.9,0.46,FACE_V);
+      // 改札内の案内
+      sign(["新幹線のりかえ口","Shinkansen Transfer"],{bg:"#1d4f8a",picto:"shin",arrow:"R",hang:hc,w:640,h:128,both:["中央改札口","Central Gate / Exit"]},-19,2,hy,3.0,0.6,FACE_MV);
+      sign(["トイレ","Toilets"],{picto:"wc",hang:hc,w:512,h:128,both:["トイレ","Toilets"]},-24,-72,hy,1.9,0.46,FACE_V);
+      passage.blocks.push(...cg, ...wallsU, ...shopsP);
+      conc.blocks.push(...cg, ...wallsU, ...sg, ...wallsV, ...shopsC);
       shinC.blocks.push(...sg, ...wallsV);
       // 駅舎の東の壁を入口の所だけ消す（PLATEAU の外壁）
       setCut(false); STCUT.on.value=1;
       ib.build(root); scene.add(root); built=true;
-      console.log("okayama station built", floors.length, "floors");
+      // v78: 島式ホームの反対側の線路に、発車を待っている電車（動かない）
+      for(const pk of parkList){ try {
+        const g=JR.makePlayer(pk.vkey), len=g.userData.len, uHead=-8+len/2;
+        JR.placePlayer(g,uHead+300,s=>{ const u=s-300, [x,z]=xzOf(u,pk.v2(u)); return {x,y:pk.yr,z}; });
+        g.name="stParked"; scene.add(g); parked.push(g);
+      } catch(e){ console.warn("parked train", e); } }
+      console.log("okayama station built", floors.length, "floors", parked.length, "parked");
 
       // 階段とエスカレーター（axis: 坂の向き。a=上の端, b=下の端（u か v）, yTop, yBot, c=横の中心, sgn: 上りエスカレーターの向き）
       function stairSet(p,axis,a,b,yTop,yBot,c,sgn,wide){
@@ -14716,7 +14933,7 @@ const Walk=(()=>{
     }
     function update(x,z,y){ if(!built) return; const [u,v]=uvOf(x,z); setCut(u>-33 && u<11 && v>-81 && v<27.0 && y>YG-1.5); const t=performance.now(); if(cutIn && t-jrT>1000){ jrT=t; jrScan(); } }
     function eastEntrance(){ build(); if(!built) return null; const [x,z]=xzOf(0,31); return {x,z,y:Car.hAt(x,z),yaw:Math.atan2(-N.x,-N.z)}; }
-    return { build, floor, walk, ceil, belt, platformFor, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;} };
+    return { build, floor, walk, ceil, belt, platformFor, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;}, get parked(){return parked;} };
   })();
 
 
