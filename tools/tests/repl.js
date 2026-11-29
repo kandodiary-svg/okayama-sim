@@ -5,8 +5,8 @@ const { chromium } = require('playwright'); const fs=require('fs');
   const W=Number(process.env.W||1100), H=Number(process.env.HT||700);
   const b = await chromium.launch({executablePath:'/opt/pw-browsers/chromium', args:['--use-gl=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
   const p = await b.newPage({viewport:{width:W,height:H}}); p.setDefaultTimeout(1800000);
-  p.on('pageerror', e => fs.appendFileSync('/tmp/repl/errors.txt', e.message+'\n'));
-  p.on('console', m => { if(m.type()==='error'||m.type()==='warning') fs.appendFileSync('/tmp/repl/console.txt', m.text().slice(0,300)+'\n'); });
+  p.on('pageerror', e => fs.appendFileSync((process.env.RD||'/tmp/repl')+'/errors.txt', e.message+'\n'));
+  p.on('console', m => { if(m.type()==='error'||m.type()==='warning') fs.appendFileSync((process.env.RD||'/tmp/repl')+'/console.txt', m.text().slice(0,300)+'\n'); });
   // v46: index.html はメニューだけ。モードは play.html?m=<モード>（読み込みが済むと自分で始め、window.__playReady が立つ）。LEGACY=1 なら従来の 1 ページ版（all.html）
   const MODE=process.env.MODE||'heli', BASE=(process.env.BASE||'http://localhost:8806/');
   if(process.env.LEGACY){
@@ -21,11 +21,11 @@ const { chromium } = require('playwright'); const fs=require('fs');
     await p.waitForFunction(() => window.__playReady === true, null, {timeout:1800000});
   };
   await p.waitForTimeout(2000);
-  fs.writeFileSync('/tmp/repl/ready','1');
+  fs.writeFileSync((process.env.RD||'/tmp/repl')+'/ready','1');
   let n=0;
   for(;;){
-    const f='/tmp/repl/cmd_'+n+'.js';
-    if(!fs.existsSync(f)){ await new Promise(r=>setTimeout(r,500)); if(fs.existsSync('/tmp/repl/quit')) break; continue; }
+    const f=(process.env.RD||'/tmp/repl')+'/cmd_'+n+'.js';
+    if(!fs.existsSync(f)){ await new Promise(r=>setTimeout(r,500)); if(fs.existsSync((process.env.RD||'/tmp/repl')+'/quit')) break; continue; }
     await new Promise(r=>setTimeout(r,200));
     const src=fs.readFileSync(f,'utf8'); let out;
     try{
@@ -35,7 +35,7 @@ const { chromium } = require('playwright'); const fs=require('fs');
       if(wait) await p.waitForTimeout(Number(wait[1]));
       const sh=/\/\/shot:(\S+)/.exec(src); if(sh) await p.screenshot({path:sh[1], timeout:600000});
     }catch(e){ out='ERR '+e.message; }
-    fs.writeFileSync('/tmp/repl/out_'+n+'.txt', String(out)); n++;
+    fs.writeFileSync((process.env.RD||'/tmp/repl')+'/out_'+n+'.txt', String(out)); n++;
   }
   await b.close();
 })();
