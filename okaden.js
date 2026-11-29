@@ -6703,6 +6703,25 @@ const Traffic = (()=>{
       segs.push({i:junction,P,v:speed,next:[c.b],node:c.node,lane:false,kind:c.k,from:c.a});
       a.next.push(junction);
     });
+    // v88: 行き止まりの車線（次の車線が無い）の終わりから、すぐそばで始まる逆向きの車線へ U ターンする道を足す。
+    //      以前は行き止まりで止まったまま、しばらくすると目の前で消えていた
+    { const st=new Map(), key=(x,z)=>Math.floor(x/16)+","+Math.floor(z/16); let nU=0;
+      for(let i=0;i<NL;i++){ const P=segs[i].P; if(P.n<2) continue; const k=key(P.P[0],P.P[2]); let a=st.get(k); if(!a) st.set(k,a=[]); a.push(i); }
+      for(let i=0;i<NL;i++){ const g=segs[i], P=g.P; if(g.next.length || P.n<2 || P.len<8) continue;
+        const n=P.n-1, ax=P.P[n*3], ay=P.P[n*3+1], az=P.P[n*3+2], ta=pathTan(P,P.len-1.5); let best=-1, bd=1e9;
+        const ix=Math.floor(ax/16), iz=Math.floor(az/16);
+        for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++) for(const j of (st.get((ix+dx)+","+(iz+dz))||[])){ if(j===i) continue; const Q=segs[j].P; if(Q.len<8) continue;
+          const bx=Q.P[0], by=Q.P[1], bz=Q.P[2], d=Math.hypot(bx-ax,bz-az); if(d<2 || d>11 || Math.abs(by-ay)>1.5) continue;
+          const tb=pathTan(Q,1.5); if(ta.x*tb.x+ta.z*tb.z>-0.7) continue;
+          const side=(bx-ax)*ta.z-(bz-az)*ta.x; if(Math.abs((bx-ax)*ta.x+(bz-az)*ta.z)>4) continue;   // 横に並んだ逆向きの車線
+          if(d<bd){ bd=d; best=j; } }
+        if(best<0) continue;
+        const Q=segs[best].P, bx=Q.P[0], by=Q.P[1], bz=Q.P[2], tb=pathTan(Q,1.5), r=bd/2, cx=(ax+bx)/2, cz=(az+bz)/2, pts=[];
+        const ux=(ax-cx)/(r||1), uz=(az-cz)/(r||1);
+        for(let q=0;q<=8;q++){ const th=Math.PI*q/8, c_=Math.cos(th), s_=Math.sin(th); pts.push([cx+ux*r*c_+ta.x*(r+1.5)*s_, ay+(by-ay)*q/8, cz+uz*r*c_+ta.z*(r+1.5)*s_]); }
+        const UP=mkPath(pts), junction=segs.length;
+        segs.push({i:junction,P:UP,v:12,next:[best],node:"u"+i,lane:false,kind:"u",from:i}); g.next.push(junction); nU++; }
+      console.log("traffic: u-turns at dead ends", nU); }
     // v29: 出現させる車線を近くから選ぶための升目（250m）。範囲を広げると、全部の車線から無作為に選んでは近くに当たらない
     BK = new Map();
     for(let i=0;i<NL;i++){ const P=segs[i].P, seen=new Set();
@@ -6777,6 +6796,7 @@ const Traffic = (()=>{
     for(let tries=0;tries<40;tries++){
       let lo=0, hi=tab.cum.length-1; const r=Math.random()*tab.W; while(lo<hi){ const m=(lo+hi)>>1; if(tab.cum[m]<r) lo=m+1; else hi=m; }
       const seg=segs[tab.idx[lo]];
+      if(seg.reach<200 && tries<30) continue;   // v88: すぐ行き止まりになる車線には出さない（道の終わりで止まったままになる）
       let s=4+Math.random()*(seg.P.len-8); let nearSig=false;
       // v35: 信号の停止線の手前 35m 以内・線を越えた所に出さない（赤で停止線を越えて現れる・急停止できない車をなくす）
       if(seg.sig){ const dd=seg.sig.s-s; if(dd>-3 && dd<35){ s=Math.min(s, seg.sig.s-7.5); nearSig=true; if(s<1) continue; } }
@@ -6878,7 +6898,7 @@ const Traffic = (()=>{
       let nAct=0; for(const c of cars) if(c.type) nAct++;
       const cap = Math.min(MAXN, Math.round(spawnTable(center,0,450).W*CAR_PER_W));   // v41.11: 台数は道の多さ・大きさに比例（大通りは混みすぎず、細い道だけの郊外には少なく）
       for(const c of cars){ const far = c.type && Math.hypot(c.x-center.x, c.z-center.z)>(c.keep?900:480);
-        if(!c.type || far || (c.dead && (!inView(c.x,c.z) || c.deadT>10))){ const had=!!c.type;
+        if(!c.type || far || (c.dead && (!inView(c.x,c.z) || c.deadT>90))){ const had=!!c.type;
           if((nAct-(had?1:0))>=cap || !spawnCar(c, center, 200, 450, true)){ if(had) nAct--; c.type=null; } else if(!had) nAct++; } }
       let add=0; while(cars.length<MAXN && nAct<cap && add++<30){ const c={id:cars.length}; if(spawnCar(c, center, 20, 420, false)){ cars.push(c); nAct++; } else break; }
     }
@@ -6976,7 +6996,7 @@ const Traffic = (()=>{
       c.stopT = c.v<0.3 ? (c.stopT||0)+dt : 0;
       if(c.stopT>35 && !inView(c.x,c.z) && !c.keep) { c.dead=true; c.deadT=99; }
       // v75: 客を乗せたタクシーが、長く動かない車の後ろで 30 秒以上止まったら、その車を入れ替える（渋滞の輪で動けなくなるのを防ぐ）
-      if(c.keep && c.occ && c.stopT>30 && c.blockedBy && c.blockedBy.type && !c.blockedBy.keep && (c.blockedBy.stopT||0)>20){ c.blockedBy.dead=true; c.blockedBy.deadT=99; c.stopT=18; }
+      if(c.keep && c.occ && c.stopT>30 && c.blockedBy && c.blockedBy.type && !c.blockedBy.keep && (c.blockedBy.stopT||0)>20){ c.blockedBy.dead=true; c.blockedBy.deadT=Math.max(c.blockedBy.deadT||0,60); c.stopT=18; }   // v88: 見えている間は 30 秒待ってから入れ替える（目の前で消えていた）
       if(c.endAhead && c.stopT>3) { c.dead=true; c.deadT=(c.deadT||0)+dt; }
       // v41.11: 細い道を 150m 以上走った車は、見えない所で（大通りに）入れ替える。細い道は数が多く、いったん入るとなかなか大通りへ出てこないため、車がたまってしまう
       if(seg.lane){ if(seg.imp<2.0){ c.nd=(c.nd||0)+c.v*dt; if(c.nd>(seg.imp<1.4?150:300) && !c.dead && !inView(c.x,c.z)){ c.dead=true; c.deadT=99; c.nd=0; } } else c.nd=0; }
