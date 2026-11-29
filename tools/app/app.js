@@ -66,6 +66,27 @@ const PMODE = (() => { try { const m = new URLSearchParams(location.search).get(
 const NEED = PAGE === "all" ? { outer: true, mw: true, hmax: true } : PAGE === "menu" ? { outer: false, mw: false, hmax: false }
   : { outer: ["car", "heli", "jr", "walk"].includes(PMODE), mw: ["car", "heli"].includes(PMODE), hmax: PMODE === "heli" };   // 遠景の地形タイル・山陽道・屋上の高さ
 if(PAGE !== "all") document.body.classList.add("page-" + PAGE);
+/* v83: 止まった場所の記録。読み込みの段階ごと・遊んでいる間は 15 秒ごとに端末へ書き、普通にページを離れた時は「正常」と印を付ける。
+   ブラウザがメモリ不足でページを落とすと印が付かないので、次に開いた時に「前回は○○の途中で止まりました」と画面の上に出す（原因を探すため） */
+const Crumb = (() => {
+  const K = "okaden.crumb"; let prev = null;
+  try { prev = JSON.parse(localStorage.getItem(K) || "null"); } catch(e){}
+  const NAME = { boot:"起動", core:"地形・道路の格子", ground:"地面", chunks:"建物", stream:"周りの街", traffic:"車の通り道", signals:"信号", peds:"歩行者", jr:"JR", bus_loc_free:"バス・地名", end:"仕上げ", ready:"開始の直後", play:"遊んでいる途中" };
+  function set(stage, extra){ try { localStorage.setItem(K, JSON.stringify({ stage, extra: extra || "", mode: PMODE, page: PAGE, v: PAGE_VERSION, t: Date.now(), clean: false })); } catch(e){} }
+  function clean(){ try { const o = JSON.parse(localStorage.getItem(K) || "null"); if(o && !o.clean){ o.clean = true; localStorage.setItem(K, JSON.stringify(o)); } } catch(e){} }
+  addEventListener("pagehide", clean);
+  if(prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3){
+    const MODE = { tram:"路面電車", jr:"JR", bus:"バス", car:"車", heli:"ヘリ", walk:"徒歩" };
+    const d = document.createElement("div"); d.id = "crumb-note";
+    d.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;background:#3a1f1f;color:#fff;font:13px/1.5 system-ui,sans-serif;padding:8px 12px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.4)";
+    d.textContent = "前回は「" + (MODE[prev.mode] || prev.mode) + "」の「" + (NAME[prev.stage] || prev.stage) + (prev.extra ? " " + prev.extra : "") + "」で止まりました（" + (prev.v || "?") + "）。タップで閉じる";
+    d.onclick = () => d.remove(); document.body.appendChild(d); setTimeout(() => { if(d.isConnected) d.remove(); }, 20000);
+    clean();
+  }
+  if(PAGE === "play") set("boot");
+  let t0 = 0;
+  return { set, clean, prev, ready(){ set("ready"); t0 = Date.now(); setInterval(() => set("play", Math.round((Date.now() - t0) / 1000) + "秒"), 15000); } };
+})();
 const renderer = (() => {
   try { return new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:"high-performance", logarithmicDepthBuffer:false}); }
   catch(e){ Boot.fail("この端末・ブラウザでは 3D 表示（WebGL）を始められませんでした。ブラウザを最新にするか、「ハードウェアアクセラレーション」を有効にして、もう一度開いてください。", e, false); throw e; }
@@ -1864,8 +1885,8 @@ const OrthoPages = (() => {
   function swap(p){ const s = regs.get(p); if(s) for(const m of s) m.material = mat(p, m.userData.ok); }
   function dist(p, c, lift){ const P = S.scene.ortho[p]; const dx = Math.max(P.x0 - c.x, 0, c.x - (P.x0 + P.size)), dz = Math.max(P.z0 - c.z, 0, c.z - (P.z0 + P.size)); return Math.hypot(dx, dz, lift); }
   // 読む範囲: 地面の細かい面（GROUND_NEAR）より広く。ヘリで高く上がると広げる（最大 MAXP 枚。v28 までは全部で 12 枚を常に持っていた）
-  const MAXP = 20, MAXP_L = 8;   // v81: スマホ（LITE）は近くの細かい地面（GROUND_NEAR）に合わせて狭く
-  function radius(agl){ return LITE ? 900 + Math.min(700, agl * 1.5) : 1300 + Math.min(1500, agl * 2.5); }
+  const MAXP = 20, MAXP_L = 6;   // v81: スマホ（LITE）は近くの細かい地面（GROUND_NEAR）に合わせて狭く
+  function radius(agl){ return LITE ? 750 + Math.min(700, agl * 1.5) : 1300 + Math.min(1500, agl * 2.5); }
   function tick(c, lift, agl){
     if(!active) return;
     const now = performance.now(); if(now - lastT < 400) return; lastT = now;
@@ -2044,7 +2065,7 @@ function loadTex(fn){
 const LITE = (() => { try { const q = new URLSearchParams(location.search).get("lite"); if(q !== null) return q !== "0";
   return matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600; } catch(e){ return false; } })();
 if(LITE) document.body.classList.add("lite");
-const LITE_VIEW = 1700;   // スマホで形を持つ距離（霧で完全に見えなくなる 1500m の少し先まで。ヘリは別）
+const LITE_VIEW = 1350;   // スマホで形を持つ距離（霧で完全に見えなくなる 1200m の少し先まで。ヘリは別）
 const ETC = (() => {
   if(!LITE) return null;
   try { const q = new URLSearchParams(location.search).get("etc"); if(q === "0") return null; } catch(e){}
@@ -2145,7 +2166,7 @@ const ETC = (() => {
   }
   const src = etcEncode.toString() + "\n" + mipChain.toString() + "\n(" + workerMain.toString() + ")();";
   const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
-  const NW = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), pool = [], waiting = new Map(), queue = [];
+  const NW = Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 2) - 1)), pool = [], waiting = new Map(), queue = [];
   let seq = 0;
   for(let i = 0; i < NW; i++){ const wk = new Worker(url); wk.busy = false;
     wk.onmessage = ev => { const m = ev.data, cb = waiting.get(m.id); waiting.delete(m.id); wk.busy = false; pump(); if(cb) cb(m); };
@@ -2413,7 +2434,7 @@ const Env = (() => {
     if(sky){ const g=sky.geometry, pp=g.attributes.position, col=g.attributes.color; for(let i=0;i<pp.count;i++){ const t=Math.max(0,pp.getY(i)/3000); const c=L.clone().lerp(H,Math.pow(t,0.38)); col.setXYZ(i,c.r,c.g,c.b); } col.needsUpdate=true; }
     const fogC = new THREE.Color(p.fog); if(wet) fogC.lerp(new THREE.Color(p.night>0.5?0x10141c:0xa3aab0), 0.6);
     scene.fog.color.copy(fogC); scene.fog.near = wet ? p.near*0.45 : p.near; scene.fog.far = wet ? p.far*0.55 : p.far; scene.background.copy(fogC);
-    if(LITE){ scene.fog.near = Math.min(scene.fog.near, 330); scene.fog.far = Math.min(scene.fog.far, 1500); }   // v81: スマホは遠くを読む範囲が狭いので、霧を少し手前に
+    if(LITE){ scene.fog.near = Math.min(scene.fog.near, 260); scene.fog.far = Math.min(scene.fog.far, 1200); }   // v81: スマホは遠くを読む範囲が狭いので、霧を少し手前に
     FOG_BASE.near = scene.fog.near; FOG_BASE.far = scene.fog.far;
     FACADE_UNIFORMS.uSkyTop.value.copy(H); FACADE_UNIFORMS.uSkyHor.value.copy(L);
     { const CL = { morning: [0xfbeee2, 0xa9a9b6], noon: [0xf7f8fa, 0xb3bcc9], evening: [0xffc89a, 0x6e5a66], night: [0x2a3242, 0x0d1118] }[st.time] || [0xf7f8fa, 0xb3bcc9];   // v42: 雲
@@ -2480,7 +2501,7 @@ const Clock = (() => {
 })();
 
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
-async function _memlog(name){ if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
+async function _memlog(name){ Crumb.set(name); if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
   window.__MEMLOG.push([name, performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : -1, window.__cdpmem ? await window.__cdpmem() : null]); }
 async function loadAll(){
   const [sc, rt] = await Promise.all([getJSON("data/scene.json"), getJSON("data/routes.json")]);
@@ -2560,7 +2581,7 @@ const PlayOv = (() => {
 if(PAGE === "play") PlayOv.mk();
 function playLaunch(){
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
-  applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true;
+  applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready();
 }
 function goMenuPage(){ try { Prefs.save(); } catch(e){} location.href = "./"; }
 if(PAGE === "play") document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("#restart,#qf-menu"); if(!b) return; e.preventDefault(); e.stopImmediatePropagation(); try { Snd.hush(); } catch(x){} goMenuPage(); }, true);
@@ -2618,7 +2639,7 @@ function photoNow(){
   return _photoAir;
 }
 const Stream = (() => {
-  const NEAR = 650, FAR = 1600, HYST = 250, FAR_L = 1000;   // v81: スマホ（LITE）は遠くの建物・道路を 1000m まで（近くの写真の建物 NEAR は同じ）
+  const NEAR = 650, FAR = 1600, HYST = 250, FAR_L = 750;   // v81/v83: スマホ（LITE）は遠くの建物・道路を 750m まで（近くの写真の建物 NEAR は同じ）
   const loaded = new Map();    // fileKey -> {meshes:[], tile}
   const loading = new Map();   // fileKey -> Promise
   const pageRef = new Map();   // atlas page -> 参照数
@@ -2638,7 +2659,7 @@ const Stream = (() => {
       if(d < NEAR + R.veg + slack) w.add("veg@"+t);
       if(d < NEAR + R.detail + slack) w.add("detail@"+t);
       w.add("road@"+t);                                   // v29: 道路（路面・縁石・標示）は建物と同じ範囲
-      if(d < NEAR + (LITE ? 350 : 600) + R.far * 0.3 + slack) w.add("cat@"+t);   // v29: 架線柱・バス停の柱など
+      if(d < NEAR + (LITE ? 200 : 600) + R.far * 0.3 + slack) w.add("cat@"+t);   // v29: 架線柱・バス停の柱など
     }
     return w;
   }
@@ -3775,7 +3796,7 @@ const MWT = (() => {
 /* ---------------- 地面（標高 + 航空写真） ---------------- */
 const GROUND_TILES = [];   // v16: 地面は 800m 四方ごと・細かい(4m)と粗い(16m)の 2 段。近くだけ細かい方を表示
 /* v29: 範囲拡大版の地面。粗い(16m)面は最初に全部（範囲全体の縮小写真）、細かい(4m)面は近づいたタイルだけ作り、離れたら捨てる */
-const GROUND_NEAR = LITE ? 700 : 1100, GROUND_DROP = LITE ? 950 : 1450;   // v81: スマホは細かい地面（4m）を 700m まで
+const GROUND_NEAR = LITE ? 550 : 1100, GROUND_DROP = LITE ? 750 : 1450;   // v81: スマホは細かい地面（4m）を 700m まで
 let _gb = null;
 function buildGroundOV(g, buf){
   const nx=g.nx, nz=g.nz, N=nx*nz;
@@ -4164,8 +4185,8 @@ const RoofLazy = (() => {
     const c = camera.position;
     for(const [f, e] of E){ const T = S.scene.tiles[f.split("@")[1]]; if(!T) continue;
       const d = Math.hypot(Math.max(T.x0 - c.x, 0, c.x - (T.x0 + T.size)), Math.max(T.z0 - c.z, 0, c.z - (T.z0 + T.size)));
-      if(d < 700 && !e.meshes){ e.meshes = []; for(const mk of e.mk){ const m = mk(); if(m) e.meshes.push(m); } }
-      else if(d > 950 && e.meshes){ for(const m of e.meshes){ world.remove(m); m.geometry.dispose(); } e.meshes = null; } }
+      if(d < 500 && !e.meshes){ e.meshes = []; for(const mk of e.mk){ const m = mk(); if(m) e.meshes.push(m); } }
+      else if(d > 700 && e.meshes){ for(const m of e.meshes){ world.remove(m); m.geometry.dispose(); } e.meshes = null; } }
   }
   return { on, add, dropFile, tick };
 })();
