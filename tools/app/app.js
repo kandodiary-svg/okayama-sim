@@ -14224,7 +14224,7 @@ const Walk=(()=>{
           B(mat("stPSD",()=>lam(0xd8dcdc,0.2)),u,u2,a+0.35,a+0.5,YS,YS+1.25);
           f.blocks.push({u0:u,u1:u2,v0:a-0.6,v1:a+0.52},{u0:u,u1:u2,v0:b-0.12,v1:b+0.6});   // v90: 可動柵・奥の柵は通り抜けない
           ib.box(roofM,b-a+0.6,0.14,5.02,(a+b)/2,YS+4.6,u+2.5); ib.box(roofU,b-a+0.4,0.02,5.0,(a+b)/2,YS+4.5,u+2.5);
-          if(Math.round(u)%10===0){ ib.cyl(col,0.16,4.6,(a+b)/2+1.4,YS+2.3,u+2.5); f.blocks.push({u0:u+2.5-0.19,u1:u+2.5+0.19,v0:(a+b)/2+1.4-0.19,v1:(a+b)/2+1.4+0.19}); ib.box(lampM,0.14,0.03,2.0,(a+b)/2-1.2,YS+4.45,u+2.5); ib.box(lampM,0.14,0.03,2.0,(a+b)/2+2.6,YS+4.45,u+2.5); } }
+          if(Math.round(u)%10===0 && !(u+2.5>-21.6 && u+2.5<-11.6)){ ib.cyl(col,0.16,4.6,(a+b)/2+1.4,YS+2.3,u+2.5); f.blocks.push({u0:u+2.5-0.19,u1:u+2.5+0.19,v0:(a+b)/2+1.4-0.19,v1:(a+b)/2+1.4+0.19}); ib.box(lampM,0.14,0.03,2.0,(a+b)/2-1.2,YS+4.45,u+2.5); ib.box(lampM,0.14,0.03,2.0,(a+b)/2+2.6,YS+4.45,u+2.5); } }
         { const ek=ekimeiTex(["相生","Aioi"],["新倉敷","Shin-Kurashiki"],"#1d4f8a"); ek.encoding=THREE.sRGBEncoding;
           for(const u of [-60,-20,0,40]){ const [a,b]=vf(u); const g=new THREE.Group(); const fr=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.84),new THREE.MeshBasicMaterial({map:ek})); fr.position.z=0.035; g.add(fr);
             g.add(new THREE.Mesh(new THREE.BoxGeometry(2.46,0.9,0.06),signBack)); for(const s of [-1,1]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,2.0,8),rodM); r.position.set(s*1.1,-1.42,0); g.add(r); }
@@ -14243,7 +14243,7 @@ const Walk=(()=>{
       B(tile,-8,8,21.6,27.3,YG-0.05,YG); B(ceilM,-8,8,21.6,27.3,YC-0.55,YC-0.5);
       for(const s of [-1,1]) B(wallW,s*8-0.15,s*8+0.15,10.7,27.3,YG,YC+CH);
       // 入口のガラス戸（自動ドア 4 組）
-      for(const u0 of [-7.6,-3.8,0.2,4.0]){ B(steel,u0,u0+0.08,27.15,27.3,YG,YG+3.2); B(steel,u0+3.5,u0+3.58,27.15,27.3,YG,YG+3.2); for(const uu of [u0,u0+3.5]) xb.push({u0:uu-0.03,u1:uu+0.11,v0:27.1,v1:27.35,y:YG}); }   // v90: 戸の枠は当たる
+      for(const u0 of [-7.6,-3.8,0.2,4.0]){ B(steel,u0,u0+0.08,27.15,27.3,YG,YG+3.2); B(steel,u0+3.5,u0+3.58,27.15,27.3,YG,YG+3.2); for(const uu of [u0,u0+3.5]) xb.push({u0:uu-0.2,u1:uu+0.28,v0:26.95,v1:27.5,y:YG}); }   // v90: 戸の枠は当たる
       B(steel,-8,8,27.15,27.3,YG+3.2,YG+3.35); B(glassMat(),-8,8,27.2,27.24,YG+3.35,YC-0.5);
       sign(["東口","East Exit"],{bg:"#f2c200",fg:"#111",arrow:"U",w:512,h:128},0,26.95,YG+3.0,1.8,0.45,FACE_MV);
       sign(["在来線・新幹線 のりば","中央改札口  ↑  2F"],{},0,21.9,YG+3.3,3.4,0.8,FACE_V);
@@ -14358,7 +14358,7 @@ const Walk=(()=>{
             BB(glassMat(),uf-0.02*face,uf+0.02*face,v0+0.15,v1-2.2,YC,YC+2.5); BB(steel,uf-0.04*face,uf+0.04*face,v1-2.2,v1-2.12,YC,YC+2.5);
             for(let i=0;i<3;i++){ const vv=v0+1.4+i*1.9; BB(counterM,ub+0.6*face,ub+1.3*face,vv-0.8,vv+0.8,YC,YC+1.05); BB(counterTop,ub+0.55*face,ub+1.35*face,vv-0.85,vv+0.85,YC+1.05,YC+1.09); BB(glassMat(),ub+1.3*face,ub+1.33*face,vv-0.8,vv+0.8,YC+1.09,YC+2.0); BB(regM,ub+0.8*face,ub+1.0*face,vv-0.25,vv+0.25,YC+1.09,YC+1.45); }
             ib.geo(menuTex("みどりの窓口  JR Ticket Office",[["きっぷ・定期券","Tickets"],["指定席 予約","Reservations"],["営業時間","5:30〜23:00"]],"#2b7a3a"),new THREE.PlaneGeometry(1.6,0.8),vc,YC+2.08,ub+0.12*face,face>0?0:Math.PI);
-            for(let i=0;i<3;i++) BB(bench,uf-0.8*face,uf-1.25*face,v1-1.9+i*0.55,v1-1.5+i*0.55,YC,YC+0.45); }
+            for(let i=0;i<3;i++) BB(bench,uf-0.8*face,uf-1.25*face,v0+0.45+i*0.55,v0+0.85+i*0.55,YC,YC+0.45); }   // v90: 椅子は入口から離す
           else if(k==="cafe"){   // カフェ: ガラスの前面、カウンター・コーヒーマシン・小さい机と椅子
             BB(glassMat(),uf-0.02*face,uf+0.02*face,v0+1.6,v1-0.15,YC,YC+2.5); BB(steel,uf-0.04*face,uf+0.04*face,v0+1.52,v0+1.6,YC,YC+2.5);
             BB(woodM,ub+0.4*face,ub+1.1*face,v0+0.4,v1-0.4,YC,YC+1.0); BB(counterTop,ub+0.38*face,ub+1.12*face,v0+0.35,v1-0.35,YC+1.0,YC+1.04);
@@ -14909,8 +14909,8 @@ const Walk=(()=>{
   }
   function scSpots(st){
     const out=[], R=Math.random;
-    const tryAdd=(x,z,y,face)=>{ const g=scFree(x,z,y); if(g===null) return;
-      for(const [a,b] of [[0.45,0],[-0.45,0],[0,0.45],[0,-0.45]]) if(scFree(x+a,z+b,g)===null) return;
+    const tryAdd=(x,z,y,face)=>{ const g=scFree(x,z,y); if(g===null) return; if(st.okayama && Station.stairAt(x,z,g+0.5)) return;
+      for(const [a,b] of [[0.45,0],[-0.45,0],[0,0.45],[0,-0.45],[0.32,0.32],[-0.32,0.32],[0.32,-0.32],[-0.32,-0.32]]){ if(scFree(x+a,z+b,g)===null) return; if(st.okayama && Station.stairAt(x+a,z+b,g+0.5)) return; }
       out.push({x,z,y:g,face}); };
     if(st.okayama){
       if(!Station.built) return out;
@@ -15004,7 +15004,8 @@ const Walk=(()=>{
         // 自分（プレイヤー）にぶつからないよう、前にいたら待つ
         const px=W.car?1e9:W.x-a.x, pz=W.car?1e9:W.z-a.z, pd=Math.hypot(px,pz);
         let blocked=pd<1.1 && (px*dx+pz*dz)>0.2*d*pd && Math.abs((W.y||0)-a.y)<1;
-        if(!blocked && d>0.6) for(const o of SC.agents){ if(o===a || o.st==="sit") continue; const ox=o.x-a.x, oz=o.z-a.z; if(Math.abs(ox)>0.7 || Math.abs(oz)>0.7) continue; const od=Math.hypot(ox,oz);
+        // v90: 2 秒以上待ったら（扉で向かい合った時など）人は気にせず進む
+        if(!blocked && d>0.6 && !((a.bt||0)>2)) for(const o of SC.agents){ if(o===a || o.st==="sit") continue; const ox=o.x-a.x, oz=o.z-a.z; if(Math.abs(ox)>0.7 || Math.abs(oz)>0.7) continue; const od=Math.hypot(ox,oz);
             if(od<0.6 && (ox*dx+oz*dz)>0.3*d*od){ // 前に人: 少し横へよけて進む（よけられなければ待つ）
               const sx=-dz/d*0.6*a.v*dt, sz=dx/d*0.6*a.v*dt; if(scFree(a.x+sx,a.z+sz,a.y)!==null){ a.x+=sx; a.z+=sz; } else blocked=true; break; } }
         if(d<0.08){ a.path.shift(); if(tg.inside){ // 乗った: 車内の空いた席に
@@ -15012,7 +15013,7 @@ const Walk=(()=>{
             SC.agents.splice(i,1); continue; }
           if(!a.path.length){ if(a.seat){ a.st="sit"; a.yaw=a.seat.yaw; a.t=20+Math.random()*90; } else { a.st="wait"; a.t=a.after?1+Math.random()*4:6+Math.random()*50; if(tg.face!=null) a.yaw=tg.face; if(a.after){ a.after=false; if(!scTarget(a,40)) a.life=0; } } } }
         else if(!blocked){ const st=Math.min(d,a.v*dt); a.x+=dx/d*st; a.z+=dz/d*st; if(tg.y!=null) a.y+=(tg.y-a.y)*Math.min(1,st/Math.max(d,0.05)); a.ph+=st*Math.PI/0.72; let dy=Math.atan2(dx,dz)-a.yaw; dy=Math.atan2(Math.sin(dy),Math.cos(dy)); a.yaw+=dy*Math.min(1,dt*8); }
-        a.moving=!blocked && d>=0.08; }
+        a.moving=!blocked && d>=0.08; a.bt=blocked?(a.bt||0)+dt:Math.max(0,(a.bt||0)-dt*0.5); }
     }
     // 足りなければ、見えない所に人を足す
     if(SC.agents.length<SC.cap && Math.random()<dt*0.5){ const sp=SC.spots[Math.floor(Math.random()*SC.spots.length)]; if(scHidden(sp.x,sp.y,sp.z)) scNew(sp); }
