@@ -2540,7 +2540,8 @@ async function _memlog(name){ Crumb.set(name); if(!window.__MEMLOG) return; if(t
   window.__MEMLOG.push([name, performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : -1, window.__cdpmem ? await window.__cdpmem() : null]); }
 async function loadAll(){
   const [sc, rt] = await Promise.all([getJSON("data/scene.json"), getJSON("data/routes.json")]);
-  S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
+  S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
+  RoadFix.ready = getJSON("data/roadfix.json").then(j => { RoadFix.J = j; }).catch(e => { console.warn("roadfix", e); });   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
   const JP = { traffic: jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: jget("peds.json"), jr: jget("jr.json"), bus: jget("bus.json"), places: jget("places.json") };
@@ -2712,6 +2713,7 @@ const Stream = (() => {
   async function load(fk){
     const f = S.scene.files[fk]; if(!f) return;
     const buf = await fetchPacked(f.file);
+    if(fk.startsWith("road@") && RoadFix.ready) await RoadFix.ready;   // v86
     if(fk.startsWith("veg@") && Trees.active) await Trees.data();   // v48: 街路樹の一覧（画面側で木を作る）
     const chunks = S.scene.chunks.filter(c=>c.file===fk);
     const pages = [...new Set(chunks.filter(c=>c.page!==undefined && c.mat==="tex").map(c=>c.page))];
@@ -4410,7 +4412,67 @@ const AvenueFix = (() => {
     if(e && x > XE - 4.5 && x < XE + 0.9) return XE + 0.9; if(w && x < XW + 4.5 && x > XW - 0.9) return XW - 0.9; return x; }
   return { collapse, apply, fixPath, fixPole, inSeg, treeX, SEG };
 })();
+/* v86: 車線が通るのに路面（PLATEAU の道路の面）が欠けている所（坂道・橋のたもと・面のすき間）を、車線に沿ったアスファルトの帯で埋める。
+   data/roadfix.json（tools/work/roadfix/ で、車線を 1m おきに調べて路面が無い所を探した結果）。帯は周りの路面の 3cm 下（重なる所は元の路面が見える） */
+const RoadFix = { J: null, ready: null, n: 0, _c: {},
+  tris(file){
+    if(this._c[file] !== undefined) return this._c[file];
+    const L = this.J && this.J.files && this.J.files[file]; if(!L){ this._c[file] = null; return null; }
+    const hw = this.J.hw || 1.6, out = [];
+    for(const a of L){ const n = a.length / 3; if(n < 2) continue; const lx = [], lz = [], rx = [], rz = [], y = [];
+      for(let i = 0; i < n; i++){ const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1); let tx = a[i1 * 3] - a[i0 * 3], tz = a[i1 * 3 + 2] - a[i0 * 3 + 2]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+        lx.push(a[i * 3] - tz * hw); lz.push(a[i * 3 + 2] + tx * hw); rx.push(a[i * 3] + tz * hw); rz.push(a[i * 3 + 2] - tx * hw); y.push(a[i * 3 + 1]); }
+      for(let i = 0; i + 1 < n; i++){ out.push(lx[i], y[i], lz[i], rx[i], y[i], rz[i], rx[i + 1], y[i + 1], rz[i + 1],  lx[i], y[i], lz[i], rx[i + 1], y[i + 1], rz[i + 1], lx[i + 1], y[i + 1], lz[i + 1]); } }
+    return this._c[file] = out.length ? new Float32Array(out) : null;
+  },
+  build(file, atlas, ortho){
+    const T = this.tris(file); if(!T) return; delete this._c[file];
+    const n = T.length / 3, geo = new THREE.BufferGeometry(); let up = 0;
+    for(let t = 0; t < n; t += 3){ const ax = T[t * 3 + 3] - T[t * 3], az = T[t * 3 + 5] - T[t * 3 + 2], bx = T[t * 3 + 6] - T[t * 3], bz = T[t * 3 + 8] - T[t * 3 + 2]; if(ax * bz - az * bx > 0){ for(let k = 0; k < 3; k++){ const q = T[t * 3 + 3 + k]; T[t * 3 + 3 + k] = T[t * 3 + 6 + k]; T[t * 3 + 6 + k] = q; } } }   // 上向きの面に
+    geo.setAttribute("position", new THREE.BufferAttribute(T, 3));
+    const uv = new Float32Array(n * 2), col = new Float32Array(n * 3).fill(0.97); for(let i = 0; i < n; i++){ uv[i * 2] = T[i * 3] / TEX_SCALE.asphalt; uv[i * 2 + 1] = T[i * 3 + 2] / TEX_SCALE.asphalt; }
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals(); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mat({ layer: "road", mat: "asphalt" }, atlas, ortho)); m.name = "road"; m.userData.file = file; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
+    world.add(m); this.n += n / 3;
+  } };
+/* v86: 切土の法面（cutface）が隣の車道を突き抜けて、車線の上に草の斜面が斜めに生えていた（橋のたもと・盛土の道の横など全域で約 1000 か所）。
+   法面の頂点のうち、真上から見て同じタイルの路面（road 層）の上にあり、その路面より上（4m 以内）に出ているものを、路面の 8cm 下まで下げる。
+   斜面は路面の下に隠れ、低い道と高い道のすき間だけが草の斜面として残る */
+const CutFix = { n: 0,
+  index(chunks, bufs, file){
+    const T = []; const B = 4, map = new Map();
+    for(const r of chunks){ if(r.file !== file || r.layer !== "road" || !bufs[r.file]) continue;
+      const q = new Int16Array(bufs[r.file], r.pos, r.count * 3), o = r.origin, sc = r.scale;
+      for(let t = 0; t + 8 < r.count * 3; t += 9){
+        const ax = o[0] + q[t] * sc, ay = o[1] + q[t + 1] * sc, az = o[2] + q[t + 2] * sc, bx = o[0] + q[t + 3] * sc, by = o[1] + q[t + 4] * sc, bz = o[2] + q[t + 5] * sc, cx = o[0] + q[t + 6] * sc, cy = o[1] + q[t + 7] * sc, cz = o[2] + q[t + 8] * sc;
+        const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if(Math.abs(d) < 1e-4) continue;
+        const k = T.length; T.push(ax, ay, az, bx, by, bz, cx, cy, cz, d);
+        const i0 = Math.floor(Math.min(ax, bx, cx) / B), i1 = Math.floor(Math.max(ax, bx, cx) / B), j0 = Math.floor(Math.min(az, bz, cz) / B), j1 = Math.floor(Math.max(az, bz, cz) / B);
+        if(i1 - i0 > 40 || j1 - j0 > 40) continue;
+        for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const key = i * 65536 + j; let a = map.get(key); if(!a) map.set(key, a = []); a.push(k); } } }
+    const F = RoadFix.tris(file);   // v86: 欠けを埋めた帯も路面として扱う
+    if(F) for(let t = 0; t + 8 < F.length; t += 9){ const ax = F[t], ay = F[t + 1], az = F[t + 2], bx = F[t + 3], by = F[t + 4], bz = F[t + 5], cx = F[t + 6], cy = F[t + 7], cz = F[t + 8];
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if(Math.abs(d) < 1e-4) continue; const k = T.length; T.push(ax, ay + 0.03, az, bx, by + 0.03, bz, cx, cy + 0.03, cz, d);
+      const i0 = Math.floor(Math.min(ax, bx, cx) / B), i1 = Math.floor(Math.max(ax, bx, cx) / B), j0 = Math.floor(Math.min(az, bz, cz) / B), j1 = Math.floor(Math.max(az, bz, cz) / B);
+      for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const key = i * 65536 + j; let a = map.get(key); if(!a) map.set(key, a = []); a.push(k); } }
+    return { T, map, B };
+  },
+  // (x,z) の路面のうち、y より下 4m 以内で一番高いもの（無ければ NaN）
+  below(ix, x, y, z){
+    const a = ix.map.get(Math.floor(x / ix.B) * 65536 + Math.floor(z / ix.B)); if(!a) return NaN; const T = ix.T; let best = NaN;
+    for(const k of a){ const ax = T[k], ay = T[k + 1], az = T[k + 2], bx = T[k + 3], by = T[k + 4], bz = T[k + 5], cx = T[k + 6], cy = T[k + 7], cz = T[k + 8], d = T[k + 9];
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+      if(l1 < -1e-3 || l2 < -1e-3 || l3 < -1e-3) continue;
+      const h = l1 * ay + l2 * by + l3 * cy; if(h < y + 0.06 && h > y - 4 && !(h <= best)) best = h; }
+    return best;
+  },
+  apply(c, q, ix){
+    const o = c.origin, sc = c.scale;
+    for(let v = 0; v < c.count; v++){ const x = o[0] + q[v * 3] * sc, y = o[1] + q[v * 3 + 1] * sc, z = o[2] + q[v * 3 + 2] * sc;
+      const h = this.below(ix, x, y, z); if(h === h){ const ny = h - 0.08; if(ny < y){ q[v * 3 + 1] = Math.round((ny - o[1]) / sc); this.n++; } } }
+  } };
 function buildChunks(chunks, bufs, atlas, ortho){
+  const cutIx = {};
   for(const c of chunks){
     if(c.layer==="veg" && Trees.active && (c.nrm!==undefined || c.mat==="color")) continue;   // v48: 木の樹冠・幹は画面側で作る（Trees）。植え込み（cover）だけ使う
     if(c.layer==="signal" || c.mat==="signs") continue;   // 合成の業種別看板は使用しない。実在の看板は ShopSigns が描画する。
@@ -4418,7 +4480,8 @@ function buildChunks(chunks, bufs, atlas, ortho){
     if(c.layer==="cat" && bufs[c.file] && c.col!==undefined) catPoleColor(c, new Int16Array(bufs[c.file], c.pos, c.count*3), new Uint8Array(bufs[c.file], c.col, c.count*4));
     const buf=bufs[c.file]; if(!buf) continue; const geo=new THREE.BufferGeometry();
     const q=new Int16Array(buf, c.pos, c.count*3);
-    if(c.layer==="road") AvenueFix.collapse(c, q);   // v72: 柳川筋の歩道・縁石を作り直す所
+    if(c.layer==="road") AvenueFix.collapse(c, q);
+    if(c.layer==="cutface"){ const ix = cutIx[c.file] || (cutIx[c.file] = CutFix.index(chunks, bufs, c.file)); CutFix.apply(c, q, ix); }   // v72: 柳川筋の歩道・縁石を作り直す所
     // v43: 路面の標示（白線など）で、頂点の一部が上の段（立体交差の上の道・トンネルの上の地面）の高さを拾って
     //      縦に立った三角形（坑口の道の真ん中に立つ白い板）は潰す。標示は路面に沿うので、縦の差は横の長さの 15%＋0.3m まで
     if(c.layer==="mark"){ const sc=c.scale; let nb=0;
@@ -4462,6 +4525,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
         const rg = rp.geometry; if(rg && rg.attributes && rg.attributes.position){ const nm = Object.keys(rg.attributes); GeoMem.release(rg, nm, () => { const t = RoofProps.build(c, q), o = {}; for(const k of nm) o[k] = t.geometry.attributes[k].array; t.geometry.dispose(); return o; }); } } return rp; };
       if(RoofLazy.on) RoofLazy.add(c.file, mkRP); else mkRP(); }   // v80: 屋上の設備も GPU に送った後は配列を捨てる   // v55: 屋上の縁・設備
   }
+  for(const f of new Set(chunks.filter(c => c.layer === "road" && bufs[c.file]).map(c => c.file))) RoadFix.build(f, atlas, ortho);   // v86
 }
 /* 自動販売機の前面（4 種） */
 let _vendT=null;
@@ -5397,6 +5461,14 @@ const Traffic = (()=>{
     while(tot<170 && c.plan.length<10){ const last=segs[c.plan[c.plan.length-1]]; const n=c.route&&c.route.length ? c.route.shift() : chooseNext(last,c.type); if(n<0){ c.endAhead=true; break; } c.plan.push(n); tot+=segs[n].P.len; }
   }
   /* 計画した経路上で、先頭から d 先の点 */
+  // v86: 横へ w ずらした車体（右左の端）が、前方 L m まで建物・塀に当たらず道路の上にあるか
+  function dodgeRoom(c, w, L){
+    const hw=c.type.w/2+0.15, sg=w>0?1:-1;
+    for(let d=-c.type.l/2; d<=L; d+=1.5){ aheadPt(c,d,_q3); const u=w+sg*hw, x=_q3.x+c.dz*u, z=_q3.z-c.dx*u;
+      if(Car.blocked(x,z,_q3.y)) return false; const k=Car.kindAt(x,z,_q3.y); if(k!==1 && k!==2) return false; }
+    return true;
+  }
+  const _q2=new THREE.Vector3(), _q3=new THREE.Vector3();
   function aheadPt(c, d, out){
     let s=c.s+d, i=0;
     while(i<c.plan.length-1 && s>segs[c.plan[i]].P.len){ s-=segs[c.plan[i]].P.len; i++; }
@@ -5437,7 +5509,7 @@ const Traffic = (()=>{
       if(cars.some(o=>o!==c && o.type && o.x!==undefined && Math.hypot(o.x-p.x,o.z-p.z)<9)) continue;
       const T=pickType(); c.type=T; c.plan=[seg.i]; c.history=[]; c.junctionWait=0; c.junctionHold=false; c.s=s; c.v=Math.min(seg.v/3.6*0.9, nearSig?1.5:12); c.passedG=undefined; c.passedT=0; c.stopT=0; c.v0=(0.98+Math.random()*0.2)*(T.name==="bus"||T.name==="truck4"?0.88:T.name==="truck"?0.95:1); /* v41.11: 流れに乗る速さ（制限の 98〜118%。以前は 72〜90%） */ c.dead=false; c.deadT=0; c.blockedBy=null; c.honkT=0; c.honkDly=0; c.nd=0; c.spImp=seg.imp;
       c.color=new THREE.Color(T.name==="bus" ? ["#f3efe2","#e9eef2","#f2e7cf"][Math.floor(Math.random()*3)] : T.name==="taxi" ? (Math.random()<0.8?"#1d2440":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#e9d23c":"#f2f2ef") : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#f2f2f0":paint()) : (T.name==="truck"||T.name==="truck4") ? ["#f2f2f0","#f2f2f0","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
-      c.occ=(T.name==="taxi"||T.name==="taxi2") && Math.random()<0.4; c.keep=false; c.route=null; c.stopRem=null; c.hideInst=false; c.lat=0; c.latT=null;   // v75: 4 割は実車（手を上げても止まらない）
+      c.occ=(T.name==="taxi"||T.name==="taxi2") && Math.random()<0.4; c.keep=false; c.route=null; c.stopRem=null; c.hideInst=false; c.lat=0; c.latT=null; c.dlat=0; c.dlatT=0;   // v75: 4 割は実車（手を上げても止まらない）
       planAhead(c); pose(c); return true;
     }
     return false;
@@ -5449,7 +5521,7 @@ const Traffic = (()=>{
     c.x=(_a.x+_b.x)/2; c.y=(_a.y+_b.y)/2; c.z=(_a.z+_b.z)/2;
     c.dx=_a.x-_b.x; c.dz=_a.z-_b.z; const L=Math.hypot(c.dx,c.dz)||1; c.dx/=L; c.dz/=L;
     c.pitch=Math.atan2(_a.y-_b.y, L);
-    if(c.lat){ c.x+=c.dz*c.lat; c.z-=c.dx*c.lat; }   // v75: 止まるタクシーは歩道の側へ寄せる
+    const la=(c.lat||0)+(c.dlat||0); if(la){ c.x+=c.dz*la; c.z-=c.dx*la; }   // v75: 止まるタクシーは歩道の側へ寄せる・v86: 人をよける
   }
   // 後ろ側（現在の区間の手前）は、区間の始点より前なら直線延長
 
@@ -5567,8 +5639,24 @@ const Traffic = (()=>{
 
       const self=c;
       c.blockedBy=null;
+      // v86: 道を歩く人の横は、止まるか少し横へずれて（最大 1.3m）ゆっくり抜ける。前方 30m の一番近い人を見て、ずれる量（dlatT）を決める
+      { let want=0, near=Infinity; const hw=c.type.w/2;
+        for(let d=0.5; d<=Math.min(look,30); d+=1.0){
+          aheadPt(c,hl+d,_q);
+          const e=Obs.hit(_q.x,_q.z,hw+1.5,self,o=>!o.ped || !o.k5,_q.y); if(!e) continue;   // 横断歩道の人はよけずに止まる（細い道を歩く人だけ）
+          aheadPt(c,hl+d+1.0,_q2); let tx=_q2.x-_q.x, tz=_q2.z-_q.z; const tl=Math.hypot(tx,tz)||1; tx/=tl; tz/=tl;
+          const lp=(e.x-_q.x)*tz-(e.z-_q.z)*tx, need=hw+e.r+0.6;   // lp: 人の横位置（+ は c.lat と同じ左）
+          near=d;
+          if(Math.abs(lp-(c.dlat||0))<need){ const w_=lp>0?lp-need:lp+need;
+            if(Math.abs(w_)<=1.3 && dodgeRoom(c,w_,hl+d+3)) want=w_; else want=c.dlat||0; }
+          else want=c.dlat||0;
+          break; }
+        c.dlatT=near<Infinity?want:0; c.pedNear=near;
+        if(near<16) vlim=Math.min(vlim, 2.2+near*0.35); }   // 人のそばは徐行（約 8〜28km/h）
+      const latN=(c.lat||0)+(c.dlat||0);
       for(let d=0.5;d<=look;d+=d<24?1.15:2.0){
         aheadPt(c,hl+d,_q);
+        if(latN && d<24){ _q.x+=c.dz*latN; _q.z-=c.dx*latN; }
         const e=Obs.hit(_q.x,_q.z,c.type.w/2+0.16,self,null,_q.y);
         if(e){
           const g=d-0.38;
@@ -5620,6 +5708,7 @@ const Traffic = (()=>{
       if(ds<c.v*dt){ c.v=ds/Math.max(dt,1e-4); c.brake=true; }
       c.s+=ds; if(c.stopRem!=null){ c.stopRem-=ds; if(c.stopRem<0.35 && c.v<0.6){ c.v=0; } }
       if(c.keep){ c.dead=false; c.deadT=0; c.nd=0; }
+      { const t_=c.dlatT||0, cur=c.dlat||0; if(t_||cur){ c.dlat=cur+Math.max(-0.9*dt,Math.min(0.9*dt,t_-cur)); if(Math.abs(c.dlat)<0.005 && !t_) c.dlat=0; } }   // v86: 人をよける横のずれ（0.9m/s で寄せる・戻す）
       if(c.latT!=null){ const k=c.keep&&c.stopRem!=null?Math.max(0,Math.min(1,1-(c.stopRem-1)/22)):0, want=c.latT*k*k*(3-2*k); c.lat=(c.lat||0)+Math.max(-1.1*dt,Math.min(1.1*dt,want-(c.lat||0))); if(!c.keep && c.lat<0.01){ c.lat=0; c.latT=null; } }
       while(c.plan.length>1 && c.s>=segs[c.plan[0]].P.len){
         const id=c.plan.shift(); c.history.push(id); c.s-=segs[id].P.len;
@@ -9920,8 +10009,25 @@ const Peds = (() => {
   }
   /* 横位置（進む向きの右が +）: 細い道は人は右端・自転車は左端、歩道・横断歩道は幅の中でばらける */
 
+  /* v86: 細い道（車と共用）で、道の中心線から右（dir の向き）の道路の端までの距離。走行格子の種類（1 車道・2 歩道・9 建物）を 0.25m おきに外へ調べる。
+     歩道（2）があればその上、建物・塀（9）や道路の外に当たればその手前。辺ごとに 2m おきに覚えておく */
+  function edgeRoom(e,s,dir){
+    const key=dir>0?"rR":"rL"; let A=e[key];
+    if(!A){ A=e[key]=new Float32Array(Math.ceil(e.L/2)+1).fill(-1); }
+    const b=Math.max(0,Math.min(A.length-1,Math.round(s/2))); if(A[b]>=0) return A[b];
+    const p=at(e,Math.min(e.L,b*2),{}), fx=p.dx*dir, fz=p.dz*dir; let room=3.2;
+    for(let d=0.25; d<=10; d+=0.25){ const k=Car.pedestrianSurface(p.x-fz*d,p.z+fx*d);
+      if(k===2){ room=d+0.6; break; }   // 歩道があればその上（広い道を「細い道」として描いた所も、人は歩道を歩く）
+      if(k!==1){ room=Math.max(0.35,d-0.45); break; } }
+    return A[b]=room;
+  }
   function walkOffset(o,e,s){
     const end=Math.min(s,e.L-s);
+    if(e.k===5){   // v86: 細い道は右端（自転車は左端）。車が近い時（o.hug）はさらに端へ寄る
+      const sg=o.bike?-1:1, room=edgeRoom(e,s,o.dir*sg), blend=Math.max(0,Math.min(1,end/Math.max(2.4,room*0.8)));
+      const margin=(o.hug>0?0.3:0.45+0.3*Math.abs(o.side))+(o.bike?0.15:0);
+      return sg*Math.max(0.3,room-margin)*blend;
+    }
     const blend=Math.max(0,Math.min(1,end/(e.k===5?3.6:1.35)));
     const width=e.k===5?Math.min(2.3,Math.max(0.28,e.lat-0.17)):
       e.k===2?Math.min(1.45,e.lat*0.74):e.k===1?Math.min(0.58,e.lat*0.6):Math.min(0.39,e.lat*0.72);
@@ -9933,7 +10039,7 @@ const Peds = (() => {
     const a=at(e,s-0.62,_before), b=at(e,s+0.62,_after);
     const tx=b.x-a.x,tz=b.z-a.z,length=Math.hypot(tx,tz)||1;
     const x=p.x,z=p.z,fx=tx/length*dir,fz=tz/length*dir;
-    for(const offset of [side,side*0.45,0,-0.33,0.33,-0.67,0.67,-1.05,1.05]){
+    for(const offset of [side,side*0.8,side*0.6,side*0.45,side*0.3,side*0.15,0,-0.33,0.33,-0.67,0.67,-1.05,1.05]){
       const px=x-fz*offset,pz=z+fx*offset, surface=Car.pedestrianSurface(px,pz);
       const nodeApproach=Math.min(s,e.L-s)<1.7;
       if(surface===9 || (e.k!==1 && Plaza.isRoad(px,pz)) ||
@@ -9994,9 +10100,11 @@ const Peds = (() => {
     return true;
   }
   const _before={}, _after={};
+  const _pp={};
   function walkPose(o,e,dt){
     const s=Math.max(0,Math.min(e.L,o.s));
-    const p=walkPoint(e,s,o.dir,walkOffset(o,e,s),_p);
+    const tgt=walkOffset(o,e,s); o.offS=o.offS===undefined||o.offE!==o.e?tgt:o.offS+Math.max(-0.9*dt,Math.min(0.9*dt,tgt-o.offS)); o.offE=o.e;   // v86: 横位置はなめらかに変える
+    const p=walkPoint(e,s,o.dir,o.offS,_p);
     if(!p){
       o.walk*=Math.max(0,1-dt*10);
       return false;
@@ -10038,7 +10146,8 @@ const Peds = (() => {
     // 横断歩道を渡っている人と、自分の車の近く（45m）の人は障害物（車・電車が止まる。自分の車が当たると衝突）
     const px = PLAYER_POS.on ? PLAYER_POS.x : 1e9, pz = PLAYER_POS.on ? PLAYER_POS.z : 1e9;
     for(const L of [peds, bikes]) for(const o of L){ if(!o.on || o.x === undefined) continue; const e = E[o.e];
-      if(e.k===1 || e.k===5 || Math.abs(o.x-px)+Math.abs(o.z-pz)<55){ Obs.add(o.x, o.z, o.bike ? 0.6 : 0.35, o, o._y); } }
+      o.k5 = e.k===5 && Car.pedestrianSurface(o.x,o.z)===1;   // v86: 車道の上を歩いている人（細い道）。車は止まるか少しよけて抜ける。歩道に上がっている人は障害物にしない
+      if(e.k===1 || o.k5 || Math.abs(o.x-px)+Math.abs(o.z-pz)<55){ Obs.add(o.x, o.z, o.bike ? 0.6 : 0.35, o, o._y); } }
   }
   function update(dt, t, center){
     if(!ready) return; fixPhases();
@@ -10084,7 +10193,14 @@ const Peds = (() => {
         const limit=blockedCross && !canStep?Math.max(0,left-o.waitBack):left;
         const slow=blockedCross && !canStep ? Math.min(target,Math.sqrt(2.4*limit)):target;
         o.v+=(slow-o.v)*Math.min(1,dt*(slow<o.v?7:3.8));
-        const advance=Math.min(o.v*dt,limit);
+        let advance=Math.min(o.v*dt,limit);
+        // v86: 車・バス・電車の車体を突き抜けない。進む先 0.55m に車体があれば止まって待つ（細い道では端へ寄る）。6 秒ふさがれたら引き返す
+        if(o.hug>0) o.hug-=dt;
+        if(e.k===5 && Obs.hit(o.x,o.z,7,o,ob=>!(ob.type && ob.v>0.3),o._y)) o.hug=2.0;
+        if(advance>0){ const ps=Math.max(0,Math.min(e.L,o.s+o.dir*(advance+0.55))), q=walkPoint(e,ps,o.dir,o.offS!==undefined?o.offS:walkOffset(o,e,ps),_pp);
+          if(q && Obs.hit(q.x,q.z,0.3,o,ob=>!!ob.ped||!!ob.danger,o._y)){ advance=0; o.v=0; o.hug=2.5; o.carWait=(o.carWait||0)+dt;
+            if(o.carWait>6){ o.dir=-o.dir; if(o.offS!==undefined) o.offS=-o.offS; o.nextE=-1; o.waitBack=0; o.carWait=0; } }
+          else o.carWait=0; }
         o.s+=o.dir*advance;
         if(advance<1e-5 && limit<1e-4) o.v=0;
         if(left-advance<1e-4 && canStep){
@@ -10094,7 +10210,7 @@ const Peds = (() => {
           }
         }
         if(!walkPose(o,e,dt)){
-          o.e=lastE; o.s=lastS; o.dir=-lastDir; o.v=0;
+          o.e=lastE; o.s=lastS; o.dir=-lastDir; o.v=0; if(o.offS!==undefined){ o.offS=-o.offS; o.offE=o.e; }
           o.nextE=-1; o.wait=0; o.waitBack=0;
         }
       }
@@ -15344,6 +15460,6 @@ if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのペー
 applyMenu();
 (PAGE==="menu" ? menuBoot() : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
-window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules;   // v29: 試験用
+window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules;   // v29: 試験用
 window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns;
 })();
