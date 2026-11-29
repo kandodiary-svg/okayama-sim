@@ -14453,7 +14453,9 @@ const Walk=(()=>{
       // 階段とエスカレーター（axis: 坂の向き。a=上の端, b=下の端（u か v）, yTop, yBot, c=横の中心, sgn: 上りエスカレーターの向き）
       function stairSet(p,axis,a,b,yTop,yBot,c,sgn,wide){
         const run=b-a, ramp=(s)=>yTop+(yBot-yTop)*bound((s-a)/run,0,1);
-        const yf=axis==="u"?(u,v)=>ramp(u):(u,v)=>ramp(v);
+        // v91: 歩く床は段の上面（踏面）の真ん中を通す。以前は段の角を結ぶ線で、足が段に最大 17cm めり込んでいた
+        const rise=Math.abs(yTop-yBot)/Math.max(1,Math.round(Math.abs(yTop-yBot)/0.17)), yLo=Math.min(yTop,yBot), yHi=Math.max(yTop,yBot), rampW=(s)=>{ const r=ramp(s); return bound(r+rise/2*Math.min(1,(r-yLo)/rise),yLo,yHi); };   // 下の端は床と同じ高さから（下の床と取り合わない）
+        const yf=axis==="u"?(u,v)=>rampW(u):(u,v)=>rampW(v);
         const lanes=wide?[{c0:c-3.3,c1:c+3.3,kind:"st"},{c0:c+3.9,c1:c+5.0,kind:"up"},{c0:c-5.0,c1:c-3.9,kind:"dn"}]
           :[{c0:c-1.2,c1:c+1.2,kind:"st"},{c0:c+1.6,c1:c+2.6,kind:sgn>0?"up":"dn"},{c0:c-2.6,c1:c-1.6,kind:sgn>0?"dn":"up"}];
         const dirUp=Math.sign(a-b);   // 上へ進む向き（u か v の増える向きなら +1）

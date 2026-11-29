@@ -15494,7 +15494,8 @@ const Walk=(()=>{
         plats.push({vf,y:YS,u0:su0,u1:su1,f,shin:true});
         for(let u=su0;u<su1;u+=5){ const [a,b]=vf(u+2.5), u2=Math.min(su1,u+5);
           const cut=u+5>-21.2 && u<-12;
-          if(cut){ B(plat,u,u2,a,17.0,YS-0.6,YS); B(plat,u,u2,23.0,b,YS-0.6,YS); B(plat,u,-21.2,17,23,YS-0.6,YS); B(plat,-12,u2,17,23,YS-0.6,YS); }
+          // v91: 穴（階段・エスカレーターの下り口）の所は床を抜く。以前は B が向きを問わず箱を作るので、u..−21.2 や −12..u2 が逆向きでも穴を床でふさいでいた
+          if(cut){ B(plat,u,u2,a,17.0,YS-0.6,YS); B(plat,u,u2,23.0,b,YS-0.6,YS); if(u<-21.2) B(plat,u,Math.min(u2,-21.2),17,23,YS-0.6,YS); if(u2>-12) B(plat,Math.max(u,-12),u2,17,23,YS-0.6,YS); }
           else B(plat,u,u2,a,b,YS-0.6,YS);
           B(mat("lineW",()=>lam(0xf2f2ee,0.2)),u,u2,a+0.06,a+0.16,YS,YS+0.012); B(tactile,u,u2,a+0.9,a+1.2,YS,YS+0.014);
           B(mat("stFence",()=>lam(0x8d969e,0.15)),u,u2,b-0.1,b-0.06,YS,YS+1.2);
@@ -15504,7 +15505,7 @@ const Walk=(()=>{
           ib.box(roofM,b-a+0.6,0.14,5.02,(a+b)/2,YS+4.6,u+2.5); ib.box(roofU,b-a+0.4,0.02,5.0,(a+b)/2,YS+4.5,u+2.5);
           if(Math.round(u)%10===0 && !(u+2.5>-21.6 && u+2.5<-11.6)){ ib.cyl(col,0.16,4.6,(a+b)/2+1.4,YS+2.3,u+2.5); f.blocks.push({u0:u+2.5-0.19,u1:u+2.5+0.19,v0:(a+b)/2+1.4-0.19,v1:(a+b)/2+1.4+0.19}); ib.box(lampM,0.14,0.03,2.0,(a+b)/2-1.2,YS+4.45,u+2.5); ib.box(lampM,0.14,0.03,2.0,(a+b)/2+2.6,YS+4.45,u+2.5); } }
         { const ek=ekimeiTex(["相生","Aioi"],["新倉敷","Shin-Kurashiki"],"#1d4f8a"); ek.encoding=THREE.sRGBEncoding;
-          for(const u of [-60,-20,0,40]){ const [a,b]=vf(u); const g=new THREE.Group(); const fr=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.84),new THREE.MeshBasicMaterial({map:ek})); fr.position.z=0.035; g.add(fr);
+          for(const u of [-60,-26,0,40]){ const [a,b]=vf(u); const g=new THREE.Group(); const fr=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.84),new THREE.MeshBasicMaterial({map:ek})); fr.position.z=0.035; g.add(fr);
             g.add(new THREE.Mesh(new THREE.BoxGeometry(2.46,0.9,0.06),signBack)); for(const s of [-1,1]){ const r=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,2.0,8),rodM); r.position.set(s*1.1,-1.42,0); g.add(r); }
             g.position.set((a+b)/2-1.6,YS+2.42,u); g.rotation.y=FACE_MV; root.add(g); for(const s2 of [-1,1]) f.blocks.push({u0:u+s2*1.1-0.06,u1:u+s2*1.1+0.06,v0:(a+b)/2-1.66,v1:(a+b)/2-1.54}); } }
         const [a,b]=vf(-30); sign(["22番のりば","山陽新幹線  新大阪・東京 方面","Sanyo Shinkansen for Shin-Osaka・Tokyo"],{num:"22",bg:"#1d4f8a",hang:YS+4.5,w:640,h:150,both:["22番のりば","山陽新幹線  新大阪・東京 方面","Sanyo Shinkansen for Shin-Osaka・Tokyo"]},-30,(a+b)/2,YS+3.4,3.4,0.8,FACE_U);
@@ -15512,6 +15513,14 @@ const Walk=(()=>{
           for(const [uu,fc] of [[-36,FACE_U],[-36.15,FACE_MU]]){ const bm=new THREE.Mesh(new THREE.PlaneGeometry(2.6,0.84),new THREE.MeshBasicMaterial({map:bt})); bm.position.set((a+b)/2,YS+3.2,uu); bm.rotation.y=fc; root.add(bm); }
           ib.box(signBack,2.72,0.96,0.12,(a+b)/2,YS+3.2,-36.075); }
         stairSet({vc:20.0,y:YS},"u",-12.3,-21.5,YC,YS,20.0,-1);
+        /* v91: 下り口の囲い（実際の新幹線ホームと同じく、穴の両脇と奥は腰壁＋ガラスの仕切り。入口の −u 側だけ開いている）。
+           腰壁は床の板の厚さの分も下へ伸ばし、穴の縁の切り口を隠す */
+        { const wallP=mat("stEncl",()=>lam(0xc9ccca,0.18)), H1=1.1, H2=2.3, gl=glassMat();
+          for(const [u0,u1,v0,v1] of [[-21.2,-11.9,16.85,17.0],[-21.2,-11.9,23.0,23.15],[-12.0,-11.85,16.85,23.15]]){
+            B(wallP,u0,u1,v0,v1,YS-0.62,YS+H1); B(steel,u0,u1,v0-0.02,v1+0.02,YS+H1,YS+H1+0.04); B(gl,u0,u1,(v0+v1)/2-0.01,(v0+v1)/2+0.01,YS+H1+0.04,YS+H2); B(steel,u0,u1,v0,v1,YS+H2,YS+H2+0.05);
+            if(v1-v0<1) B(gl,(u0+u1)/2-0.01,(u0+u1)/2+0.01,v0,v1,YS+H1+0.04,YS+H2);
+            f.blocks.push({u0:u0-0.25,u1:u1+0.25,v0:v0-0.25,v1:v1+0.25}); }
+          for(let u=-21.2;u<=-11.9;u+=1.55) for(const v of [16.925,23.075]) B(steel,u-0.03,u+0.03,v-0.06,v+0.06,YS+H1,YS+H2); }   // ガラスの縦の枠
         // 新幹線の高架（ホームの下の柱）
         for(let u=-110;u<50;u+=10){ const [a,b]=vf(u); if(u>-34 && u<10) continue; ib.box(slab,0.9,YS-0.6-YG,0.9,(a+b)/2,(YS-0.6+YG)/2,u); }
       }
@@ -15530,7 +15539,7 @@ const Walk=(()=>{
       // ---- 2階 東西連絡通路（自由通路） ----
       const passage=F({u0:-8,u1:8,v0:-78,v1:10.7,y:YC,ceil:YC+CH});
       // ---- 改札内 在来線コンコース ----
-      const holes=plats.filter(p=>!p.shin).map(p=>({u0:-21.5,u1:-12.3,v0:p.vc-2.6,v1:p.vc+2.6}));
+      const holes=plats.filter(p=>!p.shin).map(p=>({u0:-21.5,u1:-12.3,v0:p.vc-2.85,v1:p.vc+2.85}));   // v91: エスカレーターの外側の化粧板（中心から 2.77m）まで穴に入れる
       const conc=F({u0:-30,u1:-8,v0:-78,v1:12,y:YC,ceil:YC+CH,holes});
       // ---- 新幹線のりかえ口の先（新幹線の改札内） ----
       const shinC=F({u0:-30,u1:-8,v0:12,v1:24.5,y:YC,ceil:YS-0.65,blocks:[{u0:-21.7,u1:-12.5,v0:16.9,v1:23.1}]});
@@ -15539,9 +15548,16 @@ const Walk=(()=>{
         for(const h of cs){ if(h.v0>v){ B(tile,u0,u1,v,h.v0,YC-0.05,YC); B(slab,u0,u1,v,h.v0,YC-0.65,YC-0.05); B(ceilM,u0,u1,v,h.v0,YC+CH,YC+CH+0.05); } v=h.v1; }
         if(v1>v){ B(tile,u0,u1,v,v1,YC-0.05,YC); B(slab,u0,u1,v,v1,YC-0.65,YC-0.05); B(ceilM,u0,u1,v,v1,YC+CH,YC+CH+0.05); } };
       slabStrip(-8,8,-78,10.7,[]); slabStrip(-30,-21.5,-78,24.5,[]); slabStrip(-12.3,-8,-78,24.5,[]); slabStrip(-21.5,-12.3,-78,12,holes);
+      for(const h of holes) B(ceilM,h.u0,h.u1,h.v0,h.v1,YC+CH,YC+CH+0.05);   // v91: 下り口の上も天井を張る（穴の所だけ天井がなく、上の物が見えていた）
       B(tile,-21.5,-12.3,12,24.5,YC-0.05,YC); B(slab,-21.5,-12.3,12,24.5,YC-0.65,YC-0.05);
       { const yc=YS-0.66; B(ceilM,-30,-8,12,17,yc,yc+0.05); B(ceilM,-30,-8,23,24.5,yc,yc+0.05); B(ceilM,-30,-21.5,17,23,yc,yc+0.05); B(ceilM,-12.3,-8,17,23,yc,yc+0.05); }   // 新幹線のりかえ口の先の天井（ホームの床の下）
-      for(const h of holes){ for(const v of [h.v0,h.v1]) B(steel,h.u0,h.u1,v-0.03,v+0.03,YC,YC+1.1); B(steel,h.u0-0.03,h.u0+0.03,h.v0,h.v1,YC,YC+1.1); B(glassMat(),h.u0,h.u1,h.v0-0.01,h.v0+0.01,YC,YC+1.05); B(glassMat(),h.u0,h.u1,h.v1-0.01,h.v1+0.01,YC,YC+1.05); }
+      // v91: 下り口の囲い = 足元の幅木（ステンレス）＋ガラスの欄干＋上の手すり（以前は 1.1m の金属の板で、中が見えなかった）
+      for(const h of holes){ const gl=glassMat();
+        for(const v of [h.v0,h.v1]){ B(steel,h.u0,h.u1,v-0.04,v+0.04,YC-0.65,YC+0.15); B(gl,h.u0,h.u1,v-0.01,v+0.01,YC+0.15,YC+1.05); B(steel,h.u0,h.u1,v-0.035,v+0.035,YC+1.05,YC+1.1); }
+        B(steel,h.u0-0.04,h.u0+0.04,h.v0,h.v1,YC-0.65,YC+0.15); B(gl,h.u0-0.01,h.u0+0.01,h.v0,h.v1,YC+0.15,YC+1.05); B(steel,h.u0-0.035,h.u0+0.035,h.v0,h.v1,YC+1.05,YC+1.1);
+        for(let u=h.u0;u<=h.u1+1e-6;u+=(h.u1-h.u0)/6) for(const v of [h.v0,h.v1]) B(steel,u-0.025,u+0.025,v-0.03,v+0.03,YC+0.15,YC+1.05);
+        for(let v=h.v0;v<=h.v1+1e-6;v+=(h.v1-h.v0)/3) B(steel,h.u0-0.03,h.u0+0.03,v-0.025,v+0.025,YC+0.15,YC+1.05); }
+      conc.blocks.push(...holes.flatMap(h=>[{u0:h.u0-0.25,u1:h.u1,v0:h.v0-0.25,v1:h.v0},{u0:h.u0-0.25,u1:h.u1,v0:h.v1,v1:h.v1+0.25},{u0:h.u0-0.25,u1:h.u0,v0:h.v0-0.25,v1:h.v1+0.25}]));   // v91: 欄干に体がめり込まない
       // 外壁（窓の帯）
       for(const [u,a,b] of [[-30.15,-78,24.5],[8.15,-78,10.7]]){ B(wallG,u-0.15,u+0.15,a,b,YC-0.65,YC+0.9); B(glassMat(),u-0.02,u+0.02,a,b,YC+0.9,YC+2.5); B(wallG,u-0.15,u+0.15,a,b,YC+2.5,YC+CH+0.6); }
       B(wallG,-30.3,8.3,-78.3,-78,YC-0.65,YC+CH+0.6);
@@ -15715,7 +15731,9 @@ const Walk=(()=>{
       // 階段とエスカレーター（axis: 坂の向き。a=上の端, b=下の端（u か v）, yTop, yBot, c=横の中心, sgn: 上りエスカレーターの向き）
       function stairSet(p,axis,a,b,yTop,yBot,c,sgn,wide){
         const run=b-a, ramp=(s)=>yTop+(yBot-yTop)*bound((s-a)/run,0,1);
-        const yf=axis==="u"?(u,v)=>ramp(u):(u,v)=>ramp(v);
+        // v91: 歩く床は段の上面（踏面）の真ん中を通す。以前は段の角を結ぶ線で、足が段に最大 17cm めり込んでいた
+        const rise=Math.abs(yTop-yBot)/Math.max(1,Math.round(Math.abs(yTop-yBot)/0.17)), yLo=Math.min(yTop,yBot), yHi=Math.max(yTop,yBot), rampW=(s)=>{ const r=ramp(s); return bound(r+rise/2*Math.min(1,(r-yLo)/rise),yLo,yHi); };   // 下の端は床と同じ高さから（下の床と取り合わない）
+        const yf=axis==="u"?(u,v)=>rampW(u):(u,v)=>rampW(v);
         const lanes=wide?[{c0:c-3.3,c1:c+3.3,kind:"st"},{c0:c+3.9,c1:c+5.0,kind:"up"},{c0:c-5.0,c1:c-3.9,kind:"dn"}]
           :[{c0:c-1.2,c1:c+1.2,kind:"st"},{c0:c+1.6,c1:c+2.6,kind:sgn>0?"up":"dn"},{c0:c-2.6,c1:c-1.6,kind:sgn>0?"dn":"up"}];
         const dirUp=Math.sign(a-b);   // 上へ進む向き（u か v の増える向きなら +1）
