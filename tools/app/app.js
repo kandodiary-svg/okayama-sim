@@ -15053,7 +15053,7 @@ const Walk=(()=>{
         rows.push("<div class=wb-tt>"+[...by].map(([h,m])=>"<span><b>"+h+"時</b> "+m.join(" ")+"</span>").join("")+(H?"<small>"+H+"分ごと</small>":"")+"</div>");
       }
     }
-    html+=rows.join("")+(ttOpen?"<p class=wb-note>時刻は街の中の運行から予測しています（実際の時刻表ではありません）。I か「時刻表」で閉じる</p>":"");
+    html+=rows.join("")+(ttOpen?"<p class=wb-note>時刻は街の中の運行から予測しています（実際の時刻表ではありません）。"+(touchUI()?"":"I キーでも閉じます")+"</p>":"");
     const key=html; if(key!==boardKey){ boardEl.innerHTML=html; boardKey=key; }
     boardEl.hidden=false; boardEl.classList.toggle("open",ttOpen);
     if(ttBtn) ttBtn.textContent=tk(ttOpen?"時刻表を閉じる [I]":"時刻表 [I]");
