@@ -2796,10 +2796,11 @@ const Outer = (() => {
   function tick(c, force){
     const now = performance.now(); if(!force && now - lastT < 400) return; lastT = now;
     if(!ready){ if(!man && !Outer._started){ Outer._started = true; init(); } return; }
+    const lite = LITE && S.mode !== "heli", rl = lite ? LITE_VIEW : R_LOAD, rd = lite ? LITE_VIEW + 800 : R_DROP;   // v82: スマホは霧の先まで読まない
     for(const t of man.tiles){ const key = t.key, x0 = t.x0, z0 = t.z0, C = t.s;
       const d = Math.hypot(Math.max(x0 - c.x, 0, c.x - (x0 + C)), Math.max(z0 - c.z, 0, c.z - (z0 + C)));
-      if(d < R_LOAD && !live.has(key) && !loading.has(key) && busy < (force ? 6 : 3)) load(t);
-      else if(d > R_DROP && live.has(key)){ const m = live.get(key); if(m){ scene.remove(m); m.geometry.dispose(); if(m.material.map) m.material.map.dispose(); m.material.dispose(); } live.delete(key); } }
+      if(d < rl && !live.has(key) && !loading.has(key) && busy < (force ? 6 : 3)) load(t);
+      else if(d > rd && live.has(key)){ const m = live.get(key); if(m){ scene.remove(m); m.geometry.dispose(); if(m.material.map) m.material.map.dispose(); m.material.dispose(); } live.delete(key); } }
   }
   return { tick, h, loadMan, get live(){ return live; }, get ready(){ return ready; }, get failed(){ return failed; }, get man(){ return man; } };
 })();
@@ -4925,8 +4926,12 @@ function makeTram7000(lv, dest){
 }
 
 /* ---------- 経路（折れ線）ユーティリティ ---------- */
+/* v82: 短い経路（車の車線・交差点の曲がり道など十数万本）の配列は、大きな共通の配列から切り出す（1 本ごとに配列を作ると、
+   入れ物の分だけで数十 MB になっていた）。値は同じ */
+const PathPool = (() => { let buf = null, o = 0; const SZ = 1 << 20;
+  return { take(n){ if(n > 4096) return new Float32Array(n); if(!buf || o + n > SZ){ buf = new Float32Array(SZ); o = 0; } const a = buf.subarray(o, o + n); o += n; return a; } }; })();
 function mkPath(track){
-  const n=track.length, P=new Float32Array(n*3), C=new Float32Array(n);
+  const n=track.length, P=PathPool.take(n*3), C=PathPool.take(n);
   for(let i=0;i<n;i++){ P[i*3]=track[i][0]; P[i*3+1]=track[i][1]; P[i*3+2]=track[i][2]; if(i) C[i]=C[i-1]+Math.hypot(track[i][0]-track[i-1][0], track[i][2]-track[i-1][2]); }
   return {P, C, n, len:C[n-1]};
 }
@@ -6801,14 +6806,18 @@ const Snd = (() => {
     if(ctx){ ctx.resume().catch(()=>{}); loadEffects(); return; }
     on=Prefs.soundOn;
     const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+    // v82: iPhone では消音スイッチが入っていると Web Audio が鳴らない（既定の扱いが「環境音」）。再生（playback）として扱ってもらう（Safari 16.4 以降）
+    try { if(navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch(e){}
     ctx = new AC(); master = ctx.createGain(); master.gain.value = on ? 0.88 : 0;
+    // v82: 音の開始は「指を離した時（touchend）・click」でないと iPhone の Safari は許さない（pointerdown・touchstart では止まったまま）。
+    // また電話・別アプリ・画面を消した後は止まる（interrupted）ので、外さずに毎回「止まっていたら再開」する
     function unlock(){
-      if(ctx.state==="running"){
-        document.removeEventListener("pointerdown",unlock,true); document.removeEventListener("keydown",unlock,true);
-      } else ctx.resume().catch(()=>{});
+      if(ctx.state === "running") return;
+      ctx.resume().catch(()=>{});
+      try { const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch(e){}   // 古い iOS は無音を 1 つ鳴らすと開く
     }
-    document.addEventListener("pointerdown",unlock,true);
-    document.addEventListener("keydown",unlock,true);
+    for(const ev of ["pointerdown", "touchend", "click", "keydown"]) document.addEventListener(ev, unlock, true);
+    document.addEventListener("visibilitychange", () => { if(!document.hidden && ctx.state !== "running") ctx.resume().catch(()=>{}); });
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -7; comp.ratio.value = 3; comp.attack.value = 0.008; comp.release.value = 0.26;
     master.connect(comp).connect(ctx.destination);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 1.30;
@@ -13282,6 +13291,8 @@ const Walk=(()=>{
 
   /* ================= 内装を作る道具 ================= */
   // 同じ材質の部品を 1 つの形にまとめる（描画の負担を小さく）
+  const IB_GEO=new Map();
+  function ibHash(A){ const u=new Uint32Array(A.buffer,A.byteOffset,A.length); let h1=0x811c9dc5, h2=0x12345; for(let i=0;i<u.length;i++){ const v=u[i]; h1=Math.imul(h1^v,16777619); h2=Math.imul(h2+v,2246822519)^(h2>>>13); } return (h1>>>0).toString(36)+(h2>>>0).toString(36); }
   function IB(){
     const parts=new Map();
     const put=(g,mat,x,y,z,ry,rx,rz)=>{
@@ -13302,7 +13313,10 @@ const Walk=(()=>{
           const wu=mat.userData&&mat.userData.wuv;   // v78: 床・天井のタイルは長い箱に引き伸ばさず、m 単位で繰り返す
           if(wu){ for(let i=0;i<n;i++){ const nx=Math.abs(N[i*3]), ny=Math.abs(N[i*3+1]), x=P[i*3], y=P[i*3+1], z=P[i*3+2];
             if(ny>0.5){ U[i*2]=x/wu; U[i*2+1]=z/wu; } else if(nx>0.5){ U[i*2]=z/wu; U[i*2+1]=y/wu; } else { U[i*2]=x/wu; U[i*2+1]=y/wu; } } }
-          const geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.BufferAttribute(P,3)); geo.setAttribute("normal",new THREE.BufferAttribute(N,3)); geo.setAttribute("uv",new THREE.BufferAttribute(U,2));
+          // v82: 同じ車種の車内は形が全く同じ。中身（全部の数値）が同じ形は 1 つを使い回す（車両が 30 台以上あり、その分だけメモリを使っていた）
+          const key=mat.uuid+"|"+n+"|"+ibHash(P)+"|"+ibHash(N)+"|"+ibHash(U);
+          let geo=IB_GEO.get(key);
+          if(!geo){ geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.BufferAttribute(P,3)); geo.setAttribute("normal",new THREE.BufferAttribute(N,3)); geo.setAttribute("uv",new THREE.BufferAttribute(U,2)); IB_GEO.set(key,geo); }
           const m=new THREE.Mesh(geo,mat); m.name="interior"; m.receiveShadow=false; m.castShadow=false; parent.add(m);
         }
       }
