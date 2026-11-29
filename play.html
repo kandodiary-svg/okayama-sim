@@ -1,5 +1,7 @@
 <!doctype html><meta charset="utf-8">
 <title>OKADEN運転席</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0c110d"><meta name="format-detection" content="telephone=no">
 <script>
 /* v41.13: 起動の失敗を画面に出す。以前は three.js を外部サイトから読み込む間ページが真っ白で、読み込みに失敗すると「読み込み中…」のまま何も出なかった。
    three.js は自サイト（vendor/）から読み、画面（メニュー）を先に描く。画質・データは変えない */
@@ -647,6 +649,43 @@ body.nav-on .stpop{ top:calc(210px + env(safe-area-inset-top,0px)); }   /* v42: 
   .focus-short { display:inline; }
   .topright { flex-wrap:wrap; justify-content:flex-end; }
 }
+
+/* ===== v79: スマートフォン対応（メニュー） =====
+   viewport の指定が無かったため、スマホでは 980px 幅の画面を縮めて表示していた（文字が小さく、横向きでは下が切れていた）。
+   ここでは 横向きの低い画面（高さ 520px 以下）用の並べ方と、補足（操作方法など）を画面いっぱいの板で開くことを足す */
+html,body{ -webkit-text-size-adjust:100%; text-size-adjust:100%; overscroll-behavior:none; }
+button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+@media (max-width:900px), (max-height:520px){
+  #menu .mdet[open] > .mdet-body{ position:fixed; left:calc(10px + env(safe-area-inset-left,0px)); right:calc(10px + env(safe-area-inset-right,0px)); top:calc(10px + env(safe-area-inset-top,0px)); bottom:calc(64px + env(safe-area-inset-bottom,0px)); width:auto; max-height:none; z-index:30; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  .dset-pop{ right:10px; max-width:calc(100% - 20px); max-height:60vh; overflow:auto; }
+}
+@media (max-height:520px) and (min-width:561px){
+  #menu{ padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px); align-items:stretch; }
+  .mn{ width:100%; height:100%; border-radius:0; }
+  .mn-top{ padding:calc(6px + env(safe-area-inset-top,0px)) 14px 4px 16px; } .mn-lead{ display:none; } .mn-brand b{ font-size:16px; } .mn-brand span{ font-size:12px; }
+  .mn-info{ margin-left:auto; padding:4px 12px; font-size:12px; } .mn-info .l{ display:none; } .mn-info .s{ display:inline; }
+  .mn-body{ grid-template-columns:168px minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+  .mn-rail{ min-width:0; padding:0 0 10px 8px; overflow-y:auto; overflow-x:hidden; }
+  .mn-rail .mn-step{ margin:2px 8px 6px 4px; font-size:13px; } .mn-step::before{ width:22px; height:22px; font-size:12px; }
+  .mlist{ flex-direction:column; gap:2px; overflow:visible; padding:0; }
+  #menu .mode-opt, #menu .flightlink{ flex:0 0 auto; flex-direction:row; width:100%; gap:8px; padding:5px 8px 5px 6px; border-radius:10px 0 0 10px; text-align:left; }
+  #menu .flightlink{ margin-top:6px; }
+  .mn-rail .mi{ width:38px; height:32px; padding:5px 4px; border-radius:8px; }
+  .mn-rail .mt small{ display:none; } .mn-rail .mt b{ font-size:13px; } #menu .flightlink b{ font-size:13px; }
+  #menu .mode-opt.on::before, #menu .mode-opt.on::after{ display:none; }
+  .mn-pane{ overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  .mn-main{ flex:none; overflow:visible; padding:10px 14px 4px; }
+  .mn-board{ gap:10px 14px; padding:8px 14px; margin-bottom:12px; } .bd-l1{ font-size:24px; } .bd-l2, .bd-tag, .bd-wx{ font-size:13px; } .bd-clock{ font-size:24px; }
+  .bd-badge{ width:48px; height:42px; padding:6px 5px; }
+  .mn-board{ grid-template-columns:auto minmax(0,1fr) auto; } .bd-side{ grid-column:auto; display:block; text-align:right; padding-top:0; border-top:0; } .bd-wx{ margin-top:2px; }
+  .mn-step{ font-size:15px; margin-bottom:6px; }
+  .po-t{ font-size:16px; } .po-s{ font-size:12.5px; } #menu .play-opt{ padding:8px 14px 9px; }
+  .mn-set{ padding:8px 14px 10px; }
+  .mn-foot{ flex-direction:row; align-items:center; gap:12px; padding:6px 14px calc(6px + env(safe-area-inset-bottom,0px)); }
+  .mn-foot-l{ gap:2px 12px; } .mn-links{ gap:12px; flex-wrap:wrap; } #menu .mdet{ font-size:12px; } #menu #records{ display:none; }
+  #menu .mn-go{ min-width:0; width:auto; padding:10px 18px 10px 20px; font-size:16px; gap:12px; }
+}
+@media (max-width:900px){ .mlist{ scroll-snap-type:x proximity; } .mlist::after{ content:""; flex:0 0 4px; } .mn-links{ flex-wrap:wrap; gap:2px 16px; } #menu .mdet summary{ white-space:nowrap; } }
 </style>
 
 <canvas id="world"></canvas>
@@ -1168,4 +1207,4 @@ body.walk-active #world{touch-action:none}
 </div>
 
 <script>window.OKA_PAGE="play";</script>
-<script src="okaden.js?v=c35d30033c"></script>
+<script src="okaden.js?v=bf5ac84847"></script>
