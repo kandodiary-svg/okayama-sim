@@ -9531,7 +9531,7 @@ const Car = (() => {
     look.auto += (aT - look.auto) * Math.min(1, dt * 3.5);
     look.yaw = look.m + look.auto * (1 - Math.min(1, Math.abs(look.m) / 0.35)); look.pitch = look.mp;
   }
-  function viewHint() { if (C.view === "driver" && look.hint < 3) { look.hint++; C.msg = "Q / E キー（または画面をドラッグ）で左右を見られます。Z で後ろ"; C.msgT = 4; } }
+  function viewHint() { if (C.view === "driver" && look.hint < 3) { look.hint++; C.msg = document.body.classList.contains("touchui") ? "画面を指でドラッグすると左右・後ろを見られます" : "Q / E キー（または画面をドラッグ）で左右を見られます。Z で後ろ"; C.msgT = 4; } }
   function setView(v) { C.view = v; viewHint(); }
   canvas.addEventListener("pointerdown", e => { if (!C.active || C.view !== "driver" || (e.pointerType === "mouse" && e.button !== 0)) return; look.drag = true; look.x0 = e.clientX; look.y0 = e.clientY; look.dYaw = look.dPitch = 0; try { canvas.setPointerCapture(e.pointerId); } catch (x) {} });
   canvas.addEventListener("pointermove", e => { if (!look.drag) return; look.dYaw = Math.max(-2.1, Math.min(2.1, -(e.clientX - look.x0) * 0.006)); look.dPitch = Math.max(-0.5, Math.min(0.6, (look.y0 - e.clientY) * 0.004)); });
@@ -10139,7 +10139,7 @@ function emergency(){ S.mc=0; setBV(NB()+1); }
 function toggleView(){ S.view=S.view==="cab"?"chase":"cab"; resetRailCab(); $("view-toggle").textContent=S.view==="cab"?"⟲":"⌂"; $("ui").classList.toggle("cab", S.view==="cab"); }
 document.addEventListener("keydown",e=>{ if(typing()) return; if((S.mode==="car"||S.mode==="bus") && !e.repeat && (e.key==="t"||e.key==="T")){ rescue(); return; } }, true);
 // 時間帯（N）・天気（M）の切り替え（どのモードでも）
-document.addEventListener("keydown",e=>{ if(e.repeat || typing()) return; if(e.key==="n"||e.key==="N"){ Env.cycle(); } else if(e.key==="m"||e.key==="M"){ Env.set(null, !Env.st.rain); } });
+document.addEventListener("keydown",e=>{ if(e.repeat || typing()) return; if(e.key==="n"||e.key==="N"){ Env.cycle(); } else if((e.key==="m"||e.key==="M") && !(typeof Walk!=="undefined" && Walk.active)){ Env.set(null, !Env.st.rain); } });   // v79: 徒歩では M は音のオン/オフ（雨は切り替えない）
 document.querySelectorAll(".time-opt").forEach(b=>b.addEventListener("click",()=>Env.set(b.dataset.time)));
 document.querySelectorAll(".rain-opt").forEach(b=>b.addEventListener("click",()=>Env.set(null, !Env.st.rain)));
 /* v41.8: クラクション。音に加えて、前方の止まっている車・道をふさぐ人に聞こえる（車・バス・路面電車・JR 共通） */
@@ -10606,7 +10606,7 @@ function layoutHud(){
   if(!S.running || performance.now()-_hudT<250) return; _hudT=performance.now();
   $("subtitle").parentElement.classList.toggle("caption-stale",_hudT-(S._captionT||0)>9000);
   const m=document.querySelector("#ui .mission"), r=document.querySelector("#ui .rack"), mm=document.querySelector("#ui .minimap");
-  if(!m||!r) return; const top=m.offsetTop+m.offsetHeight+8; r.style.top=((S.view==="cab" && VEH().hs) ? 64 : top)+"px";   // 新幹線の運転台: 情報カードは上の段へ（ミラーに重ねない）
+  if(!m||!r) return; const top=m.offsetTop+m.offsetHeight+8; r.style.top=((S.view==="cab" && VEH().hs && !Mobile.phone()) ? 64 : top)+"px";   // 新幹線の運転台: 情報カードは上の段へ（ミラーに重ねない）
   if(mm) mm.style.top = S.view==="cab" ? "64px" : top+"px";
 }
 function onResize(){ renderer.setSize(innerWidth,innerHeight); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); }
@@ -10635,7 +10635,7 @@ const Stuck=(()=>{ let t=0, hits=0, lastHit=0, off=0;
     const k=Car.kindAt ? Car.kindAt(C.x,C.z,C.h) : 1; if(k!==1 && !(S.mode==="bus" && Bus.active && Bus.onRoute()) && !Quest.inYard(C.x,C.z)) off+=dt; else off=0;
     const stuck = t>2.5 || hits>=3 || off>5;
     $("rescue-btn").classList.toggle("hint", stuck);
-    if(stuck && !C._stuckMsg){ C._stuckMsg=true; C.msg="動けないときは「道路に戻る」（T キー）で近くの道路へ戻れます"; C.msgT=5; }
+    if(stuck && !C._stuckMsg){ C._stuckMsg=true; C.msg=document.body.classList.contains("touchui")?"動けないときは右上の「道路に戻る」で近くの道路へ戻れます":"動けないときは「道路に戻る」（T キー）で近くの道路へ戻れます"; C.msgT=5; }
     if(!stuck) C._stuckMsg=false;
     if(performance.now()-lastHit>8000) hits=0;
   }
@@ -13195,7 +13195,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
 <div class="tx-stats"><span>乗車 <b id="tx-rides">0</b> 回</span><span>実車率 <b id="tx-rate">--</b></span><span>評価 <b id="tx-star">--</b></span></div>
 </section>
 <section class="txcall" id="txcall"><small class="k">配車依頼</small><b class="nm" id="txc-nm">--</b><div class="sub" id="txc-sub">--</div><div class="tbar"><i id="txc-bar"></i></div>
-<div class="bt"><button type="button" id="txc-no">見送る</button><button type="button" class="go" id="txc-ok">受ける（Y）</button></div></section></div>
+<div class="bt"><button type="button" id="txc-no">見送る</button><button type="button" class="go" id="txc-ok">受ける<small class="kh">（Y）</small></button></div></section></div>
 <div class="txrc" id="txrc"></div>`;
     while(div.firstChild) document.body.appendChild(div.firstChild);
     $e("tx-end").addEventListener("click", () => endShift());
@@ -15408,8 +15408,10 @@ const Walk=(()=>{
   /* ================= 操作 ================= */
   function has(k){ return keys.has(k)||[...press.values()].includes(k); }
   function movement(dt){
-    const f=Number(has("w")||has("arrowup"))-Number(has("s")||has("arrowdown"));
-    const st=Number(has("d"))-Number(has("a"));        // + = 右へ
+    let f=Number(has("w")||has("arrowup"))-Number(has("s")||has("arrowdown"));
+    let st=Number(has("d"))-Number(has("a"));        // + = 右へ
+    const jm=Math.hypot(joy.x,joy.y); let mag=1;     // v79: スマホのスティック（倒した量で速さ、いっぱいに倒すと早足）
+    if(jm>0.15){ f=bound(f+joy.y,-1,1); st=bound(st+joy.x,-1,1); mag=Math.min(1,(jm-0.15)/0.6); }
     const turnIn=Number(has("arrowright")||has("e"))-Number(has("arrowleft")||has("q"));   // + = 右を向く
     W.turnV+=(turnIn*1.9-W.turnV)*Math.min(1,dt*9);
     W.yaw-=W.turnV*dt;                                   // yaw が増えると左を向く（前 = (sin, cos)、右 = (−cos, sin)）
@@ -15417,7 +15419,7 @@ const Walk=(()=>{
       if(f>0 || st || has("c_up")){ standUp(); }
       W.vx=W.vz=0; W.speed=0; return;
     }
-    const run=has("shift"), vmax=run?3.1:1.45, len=Math.hypot(f,st);
+    const run=has("shift")||jm>0.93, vmax=(run?3.1:1.45)*mag, len=Math.hypot(f,st);
     const fx=Math.sin(W.yaw), fz=Math.cos(W.yaw), rx=-Math.cos(W.yaw), rz=Math.sin(W.yaw);
     let tvx=0,tvz=0; if(len){ tvx=(fx*f+rx*st)/len*vmax; tvz=(fz*f+rz*st)/len*vmax; }
     const acc=len?7.5:9.5, k=Math.min(1,dt*acc);
@@ -15824,7 +15826,7 @@ const Walk=(()=>{
     $("walk-bell").hidden=r?.kind!=="bus";
     $("walk-bell").disabled=!r || r.dwell>0 || !!r.requested;
     $("walk-title").textContent=W.taxi?"タクシー"+(TX.dest?" · "+TX.dest.n+"まで":""):r?r.label+" · "+r.dest+"行き":"徒歩";
-    { const st=standNear(); TX.standNow=st; const lab=W.taxi?(TX.phase==="drive"?"":"降りる [F]"):txCanBoard()?"タクシーに乗る [F]":TX.c?"":st?"タクシーを呼ぶ [H]":""; txBtn.hidden=!lab; txBtn.textContent=lab; }
+    { const st=standNear(); TX.standNow=st; const lab=W.taxi?(TX.phase==="drive"?"":"降りる [F]"):txCanBoard()?"タクシーに乗る [F]":TX.c?"":st?"タクシーを呼ぶ [H]":""; txBtn.hidden=!lab; txBtn.textContent=tk(lab); }
     let text;
     const txt=taxiText();
     if(toastT>0) text=toastMsg;
@@ -15839,7 +15841,9 @@ const Walk=(()=>{
     action.hidden=!W.car;
     nearby.textContent=W.taxi?(TX.phase==="drive"?"後ろの席に座っています · V で視点切替":""):TX.standNow&&!TX.c?TX.standNow.name+" · H でタクシーを呼べます":W.car?(W.seat?"座っています · W か C で立ちます":r.dwell>0?"扉から外へ歩くと降ります"+(r.kind==="bus"?"（前の扉）":""):seat?"近くの席に座れます":"走行中 · 空いている席に近づくと座れます"):
       shown?shown.l.label+" · "+shown.l.dest+"行き":"";
-    $("walk-view").textContent=W.view==="fp"?"視点: 一人称 [V]":"視点: 見下ろし [V]";
+    $("walk-view").textContent=tk(W.view==="fp"?"視点: 一人称 [V]":"視点: 見下ろし [V]");
+    if(touchUI() && nearby.textContent) nearby.textContent=tk(nearby.textContent);
+    syncQuick();
   }
   function tick(dt){
     if(!W.active) return;
@@ -15894,7 +15898,8 @@ const Walk=(()=>{
   }
 
   /* ================= 入力 ================= */
-  const clear=()=>{keys.clear();press.clear();drag=null;};
+  const joy={x:0,y:0,id:null};
+  const clear=()=>{keys.clear();press.clear();drag=null;joy.x=joy.y=0;};
   addEventListener("blur",clear);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)clear();});
   addEventListener("keydown",e=>{
@@ -15929,6 +15934,36 @@ const Walk=(()=>{
   for(const b of ui.querySelectorAll("[data-walk]")){
     b.addEventListener("pointerdown",e=>{press.set(e.pointerId,b.dataset.walk);b.setPointerCapture(e.pointerId);e.preventDefault();});
     for(const event of ["pointerup","pointercancel","lostpointercapture"]) b.addEventListener(event,e=>press.delete(e.pointerId));
+  }
+  /* v79: スマホ: 左下のスティックで歩く（いっぱいに倒すと早足）、2 本の指でつまむと視点の距離、右下に 視点・座る・タクシー のボタン */
+  const stick=document.createElement("div"); stick.id="walk-stick"; stick.setAttribute("aria-label","歩く（スティック）"); stick.innerHTML="<i></i><small>いっぱいに倒すと早足</small>"; ui.appendChild(stick);
+  { const knob=stick.firstChild, R=46;
+    const setK=(e)=>{ const r=stick.getBoundingClientRect(); let dx=e.clientX-(r.left+r.width/2), dy=e.clientY-(r.top+r.height/2); const d=Math.hypot(dx,dy), k=d>R?R/d:1; dx*=k; dy*=k;
+      knob.style.transform="translate("+dx.toFixed(1)+"px,"+dy.toFixed(1)+"px)"; joy.x=dx/R; joy.y=-dy/R; stick.classList.toggle("run",Math.hypot(joy.x,joy.y)>0.93); };
+    const end=(e)=>{ if(e.pointerId!==joy.id) return; joy.id=null; joy.x=joy.y=0; knob.style.transform=""; stick.classList.remove("run"); };
+    stick.addEventListener("pointerdown",e=>{ if(!W.active) return; joy.id=e.pointerId; try{ stick.setPointerCapture(e.pointerId); }catch(_){} setK(e); e.preventDefault(); });
+    stick.addEventListener("pointermove",e=>{ if(e.pointerId===joy.id) setK(e); });
+    for(const ev of ["pointerup","pointercancel","lostpointercapture"]) stick.addEventListener(ev,end);
+  }
+  { const pts=new Map(); let pd=0, d0=0;
+    const gap=()=>{ const [a,b]=[...pts.values()]; return Math.hypot(a.x-b.x,a.y-b.y); };
+    canvas.addEventListener("pointerdown",e=>{ if(!W.active || e.pointerType==="mouse") return; pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(pts.size===2){ drag=null; pd=gap(); d0=W.dist; } });
+    canvas.addEventListener("pointermove",e=>{ if(!pts.has(e.pointerId)) return; pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(pts.size!==2 || pd<10) return;
+      const r=pd/Math.max(10,gap()); W.dist=bound(d0*r,2.2,40);
+      if(W.view==="fp" && r>1.15){ W.view="tp"; refresh(true); } else if(W.view==="tp" && W.dist<=2.25 && r<0.9){ W.view="fp"; refresh(true); } });
+    for(const ev of ["pointerup","pointercancel"]) canvas.addEventListener(ev,e=>{ pts.delete(e.pointerId); if(pts.size<2) pd=0; });
+  }
+  const quick=document.createElement("div"); quick.id="walk-quick"; ui.appendChild(quick);
+  const qb=(src)=>{ const b=document.createElement("button"); b.type="button"; b.addEventListener("click",()=>src.click()); quick.appendChild(b); return b; };
+  var qTaxi=qb($("walk-taxi-btn")), qAct=qb(action), qView=qb($("walk-view"));
+  function touchUI(){ return document.body.classList.contains("touchui"); }
+  // タッチの画面ではキーの名前を出さない
+  function tk(t){ return !touchUI()||!t?t:t.replace(/ \[[A-Z]\]/g,"").replace("V で視点切替","右下の「視点」で切替").replace(" · H でタクシーを呼べます"," · 「タクシーを呼ぶ」で呼べます").replace("W か C で立ちます","スティックか「立つ」で立ちます"); }
+  function syncQuick(){
+    if(!qView) return;
+    const t=$("walk-taxi-btn"); qTaxi.hidden=t.hidden; qTaxi.textContent=tk(t.textContent); qTaxi.classList.add("hot");
+    qAct.hidden=action.hidden; qAct.disabled=action.disabled; qAct.textContent=tk(action.textContent);
+    qView.textContent=W.view==="fp"?"視点: 一人称":"視点: 見下ろし";
   }
   function stationExit(stop,platform){
     if(stationExits.has(platform.st)) return stationExits.get(platform.st);
@@ -16019,6 +16054,250 @@ function loop(now){
   layoutHud(); Clock.render(); TT.tick(dt);
   requestAnimationFrame(loop);
 }
+/* ---------------- v79: スマートフォン対応（画面の並べ方・タッチ操作） ----------------
+   P = 縦向きの狭い画面（幅 619px 以下）、L = 横向きの低い画面（高さ 520px 以下）。PC の広い画面は今まで通り。
+   ・左右のノッチ（横向き）を避ける、上のボタン列は縦向きでは「⋯」にまとめる、案内パネルは小さくし、タップでたためる
+   ・タッチの画面ではキーの名前（[V] など）を出さない。車・バスはハンドルの真ん中をタップで警笛、電車の運転台は左右確認のボタン */
+const Mobile = (() => {
+  const P = "(max-width:619px)", L = "(max-height:520px) and (orientation:landscape)";
+  const css = `
+.ui, .carui, #walk-ui{ left:env(safe-area-inset-left,0px); right:env(safe-area-inset-right,0px); }
+.ocard{ max-height:calc(100% - 8px); overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+.overlay{ padding:max(12px, env(safe-area-inset-top,0px)) max(12px, env(safe-area-inset-right,0px)) max(12px, env(safe-area-inset-bottom,0px)) max(12px, env(safe-area-inset-left,0px)); }
+.morebtn{ display:none; }
+.fsbtn{ display:none; } body.touchui .fsbtn{ display:inline-block; }
+.ui, .carui, #walk-ui, .qhud, .navi, .navb, .txcol{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+#walk-taxi input{ -webkit-user-select:text; user-select:text; }
+.pmini-tag{ display:none; }
+.touch-only{ display:none; } body.touchui .touch-only{ display:block; } body.touchui .shortcuts.keys{ display:none; }
+.glance{ display:none; position:absolute; top:46%; width:46px; height:64px; border-radius:8px; border:1px solid var(--line); background:rgba(23,20,15,.55); color:var(--cream); font:inherit; font-size:12px; line-height:1.2; touch-action:none; -webkit-user-select:none; user-select:none; }
+.glance.l{ left:8px; } .glance.r{ right:8px; } .glance.on{ background:#3a2f18; border-color:var(--amber); color:var(--amber); }
+body.touchui .ui.cab .glance{ display:block; } body.ctl-hide .glance{ display:none !important; }
+#car-wheel .hornhub{ pointer-events:none; }
+body.touchui .cabhint{ display:none !important; }
+body.touchui .topright .iconbtn small, body.touchui .iconbtn.rescue small, body.touchui .ccbox > button small, body.touchui .kh{ display:none; }
+/* 徒歩: スティック */
+#walk-stick{ position:absolute; left:calc(18px + env(safe-area-inset-left,0px)); bottom:calc(18px + env(safe-area-inset-bottom,0px)); width:128px; height:128px; border-radius:50%; background:rgba(20,30,28,.38); border:2px solid rgba(178,213,198,.55); pointer-events:auto; touch-action:none; display:none; }
+#walk-stick i{ position:absolute; left:50%; top:50%; width:54px; height:54px; margin:-27px 0 0 -27px; border-radius:50%; background:rgba(220,240,230,.82); box-shadow:0 2px 8px rgba(0,0,0,.4); transition:background .15s; }
+#walk-stick.run i{ background:#ffd88a; } #walk-stick small{ position:absolute; left:0; right:0; bottom:-18px; text-align:center; font-size:10.5px; color:#e8f2ea; text-shadow:0 1px 3px #000; }
+body.touchui #walk-stick{ display:block; } body.touchui #walk-touch{ display:none !important; }
+#walk-quick{ position:absolute; right:calc(14px + env(safe-area-inset-right,0px)); bottom:calc(20px + env(safe-area-inset-bottom,0px)); display:none; flex-direction:column; gap:8px; align-items:flex-end; }
+body.touchui #walk-quick{ display:flex; }
+#walk-quick button{ min-width:64px; min-height:48px; border-radius:24px !important; font-size:14px !important; background:rgba(51,71,65,.9) !important; }
+#walk-quick button.hot{ background:#6b5a1d !important; border-color:#e8c55c !important; }
+body.touchui #walk-panel #walk-view, body.touchui #walk-panel #walk-action, body.touchui #walk-panel #walk-taxi-btn{ display:none; }
+body.touchui #walk-panel{ bottom:auto; top:calc(70px + env(safe-area-inset-top,0px)); }
+body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
+
+@media ${P}, ${L}{
+  .chip{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; flex:0 1 auto; }
+  .topbar .topright, .car-top .topright{ flex:0 0 auto; }
+  .stpop{ width:min(340px, calc(100% - 24px)); padding:9px 14px; gap:10px; } .stpop-mark{ transform:scale(.7); margin:-8px -6px; } #stpop-fact{ display:none; }
+  .navi-info #navi-ll{ display:none; }
+  .ui .diarow{ gap:6px; font-size:11px; } .ui .diarow .dk{ white-space:nowrap; } .ui .diarow b{ font-size:13px; white-space:nowrap; }
+  .ui .mission, .busui .bpanel, .qhud{ cursor:pointer; }
+  .pmini-tag{ display:inline; float:right; font-size:11px; color:#a99f88; margin-left:6px; }
+  .mission.pmini > :not(.kicker):not(.mrow){ display:none !important; }
+  .busui .bpanel.pmini > .progtrack, .busui .bpanel.pmini > .row.small, .busui .bpanel.pmini > span.small, .busui .bpanel.pmini > .diarow, .busui .bpanel.pmini > .pace, .busui .bpanel.pmini > .stopguide{ display:none !important; }
+  .qhud.pmini > :not(.qtop):not(.qmain){ display:none !important; }
+  .qhud{ pointer-events:auto; }
+  #walk-ui header{ padding:6px 8px; gap:6px; border-radius:10px; }
+  #walk-ui header button{ padding:6px 8px; font-size:12.5px; white-space:nowrap; flex:0 0 auto; }
+  #walk-ui header strong{ font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:38vw; }
+  #walk-panel{ padding:8px 11px; font-size:13.5px; gap:4px; border-radius:10px; }
+  #walk-taxi{ top:calc(60px + env(safe-area-inset-top,0px)); max-height:calc(100% - 80px); }
+}
+
+/* ===== 縦向き ===== */
+@media ${P}{
+  .topbar, .car-top{ top:calc(8px + env(safe-area-inset-top,0px)); left:8px; right:8px; }
+  .topright{ gap:6px; position:relative; }
+  .iconbtn{ width:40px; height:40px; }
+  .morebtn{ display:inline-block; font-size:18px; letter-spacing:-1px; }
+  .topright:not(.open) > .iconbtn:not(.homebtn):not(.morebtn):not(#view-toggle):not(#car-view):not(#heli-view):not([data-sound-toggle]):not(.rescue.hint):not(.navbtn){ display:none; }
+  .topright.open{ position:absolute; right:0; top:0; z-index:6; flex-wrap:wrap; justify-content:flex-end; width:min(300px, calc(100vw - 16px)); padding:6px; background:rgba(16,13,9,.94); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  .topright.open .morebtn{ color:var(--amber); border-color:var(--amber); }
+  .chip{ padding:6px 9px; } .chip .rname b{ font-size:13px; margin-left:0; }
+  .locchip.on{ display:none; }
+  /* 電車・JR */
+  .ui .mission, .ui.cab .mission{ top:calc(56px + env(safe-area-inset-top,0px)); left:8px; right:92px; width:auto; transform:none; padding:7px 10px; }
+  .ui .mission .mrow h2{ font-size:16px; } .ui .mission .mrow .dist b{ font-size:18px; }
+  .ui .mfoot{ display:none; } .ui .stopguide{ font-size:11px; margin-top:5px; }
+  .ui .rack, .ui.cab .rack, .ui.cab.hs .rack{ left:8px; right:92px; width:auto; transform:none; gap:5px; }
+  .ui .icard{ padding:5px 7px; } .ui .icard .val strong{ font-size:15px; } .ui .icard .lbl{ font-size:9.5px; }
+  .ui .minimap, .ui.cab .minimap{ top:calc(56px + env(safe-area-inset-top,0px)) !important; right:8px; width:78px; }
+  .ui .subtitle, .ui.cab .subtitle, .ui.cab.hs .subtitle{ top:auto; left:8px; right:8px; width:auto; transform:none; bottom:calc(112px + env(safe-area-inset-bottom,0px)); font-size:12px; padding:6px 9px; }
+  .ui.cab .subtitle, .ui.cab.hs .subtitle{ bottom:calc(108px + env(safe-area-inset-bottom,0px)); }
+  .ui .cabspeed{ bottom:calc(62px + env(safe-area-inset-bottom,0px)); right:8px; }
+  .ui.cab .ctrl{ max-width:none; margin:0 4px; }
+  .ui.cab .touch{ gap:5px; } .ui.cab .touch button{ padding:9px 2px 8px; font-size:10.5px; } .ui.cab .touch button .sym{ font-size:15px; }
+  .ui:not(.cab) .console{ grid-template-columns:auto minmax(0,1fr); gap:8px; padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px)); }
+  .ui:not(.cab) .state-block{ display:none; }
+  .ui:not(.cab) .speedcard canvas{ width:96px !important; height:96px !important; } .ui:not(.cab) .speedreadout{ margin-top:-32px; } .ui:not(.cab) .speedreadout strong{ font-size:21px; }
+  .ui:not(.cab) .ctrl{ padding:7px 8px; } .ui:not(.cab) .notchbar{ height:16px; } .ui:not(.cab) .touch{ margin-top:7px; gap:4px; } .ui:not(.cab) .touch button{ padding:8px 1px; }
+  .ui:not(.cab) .subtitle{ bottom:calc(150px + env(safe-area-inset-bottom,0px)); }
+  .glance{ top:auto; bottom:calc(170px + env(safe-area-inset-bottom,0px)); }
+  /* バス */
+  .busui .bpanel{ top:calc(56px + env(safe-area-inset-top,0px)); left:8px; right:8px; width:auto; padding:7px 10px; }
+  .busui .bpanel h2{ font-size:16px; } .busui .bpanel .dist b{ font-size:18px; }
+  .busui .brack{ top:var(--bp-b, 240px); left:8px; right:124px; gap:5px; } .busui .brack .icard{ min-width:0; flex:1; padding:5px 6px; } .busui .brack .icard .val strong{ font-size:14px; }
+  #bus-map{ top:var(--bp-b, 240px) !important; right:8px !important; width:110px !important; height:80px !important; }
+  .busui .doorbtn{ right:8px; bottom:calc(150px + env(safe-area-inset-bottom,0px)); width:104px; height:44px; font-size:13px; }
+  .busui .bmsg{ bottom:calc(206px + env(safe-area-inset-bottom,0px)); font-size:12px; }
+  .bus-driver .car-meter{ right:auto; left:8px; bottom:calc(150px + env(safe-area-inset-bottom,0px)); }
+  /* 車・バス共通の操作 */
+  #car-wheel{ left:calc(8px + env(safe-area-inset-left,0px)); bottom:calc(14px + env(safe-area-inset-bottom,0px)); width:124px; height:124px; }
+  .pedals{ right:8px; bottom:calc(14px + env(safe-area-inset-bottom,0px)); gap:6px; }
+  .pedal.brk{ width:58px; height:74px; } .pedal.acc{ width:50px; height:108px; }
+  .gearsel button{ width:44px; height:44px; font-size:16px; }
+  .ccbox > button{ width:48px; height:44px; font-size:12px; } .ccpm button{ width:22px; height:32px; }
+  .car-meter{ left:8px; transform:none; bottom:calc(150px + env(safe-area-inset-bottom,0px)); padding:5px 12px; min-width:110px; } .car-meter b{ font-size:26px; } #car-place{ display:none; }
+  .car-msg{ bottom:calc(322px + env(safe-area-inset-bottom,0px)); font-size:12.5px; }
+  body.ctl-hide .car-meter, body.ctl-auto:not(.touchui) .car-meter{ bottom:calc(18px + env(safe-area-inset-bottom,0px)); }
+  /* ヘリ */
+  .hpad.left{ left:calc(8px + env(safe-area-inset-left,0px)); grid-template-columns:repeat(3,54px); grid-template-rows:repeat(2,54px); }
+  .hpad.right{ right:8px; grid-template-columns:66px; grid-template-rows:54px 36px 54px; }
+  .hmeter{ bottom:calc(184px + env(safe-area-inset-bottom,0px)); gap:6px; padding:5px 8px; } .hmeter > div{ min-width:36px; } .hmeter small{ font-size:9.5px; white-space:nowrap; } .hmeter b{ font-size:17px; }
+  #heli-msg{ bottom:calc(444px + env(safe-area-inset-bottom,0px)); }
+  .navi, body.nav-on .navi{ top:auto; bottom:calc(150px + env(safe-area-inset-bottom,0px)); right:8px; width:132px; transform:none; } .navi canvas{ width:132px; height:132px; } .navi-bar{ top:30px; left:-36px; }
+  body:has(#heliui.on) .navi{ bottom:calc(268px + env(safe-area-inset-bottom,0px)); }
+  .qhud{ left:8px; width:calc(100% - 16px); }
+  .txcol{ left:8px; width:calc(100% - 16px); } body.nav-on .txcol{ top:calc(174px + env(safe-area-inset-top,0px)); }
+  .ttp{ right:8px; width:calc(100% - 16px); top:calc(56px + env(safe-area-inset-top,0px)); max-height:calc(100% - 230px); }
+  /* 徒歩 */
+  #walk-ui header{ left:8px; right:8px; max-width:none; }
+  #walk-ui header strong{ flex:1; min-width:3.5em; max-width:none; }
+  #walk-panel{ left:8px; right:8px; max-width:none; }
+}
+
+/* ===== 横向き ===== */
+@media ${L}{
+  .topbar, .car-top{ top:calc(6px + env(safe-area-inset-top,0px)); left:10px; right:10px; max-width:none; transform:none; }
+  .iconbtn{ height:34px; min-width:34px; } .chip{ padding:5px 10px; }
+  .ck-in b{ font-size:15px; }
+  .locchip{ top:calc(46px + env(safe-area-inset-top,0px)); font-size:11.5px; padding:2px 10px; }
+  body:has(#ui.on) .locchip, body:has(#busui.on) .locchip, body:has(#qhud.on) .locchip, body.nav-on .locchip, body.walk-active .locchip{ display:none; }
+  /* 電車・JR: 左に案内、右上に計器カードと地図 */
+  .ui .mission, .ui.cab .mission{ top:calc(48px + env(safe-area-inset-top,0px)); left:10px; right:auto; width:236px; transform:none; padding:6px 10px; }
+  .ui .mission .kicker{ font-size:9.5px; } .ui .mission .mrow h2{ font-size:15px; } .ui .mission .mrow .dist b{ font-size:17px; }
+  .ui .mfoot, .ui .pace .plab{ display:none; } .ui .diarow{ margin-top:4px; padding-top:4px; } .ui .stopguide{ font-size:10.5px; margin-top:4px; }
+  .ui .rack, .ui.cab .rack, .ui.cab.hs .rack{ top:calc(48px + env(safe-area-inset-top,0px)) !important; left:auto; right:100px; width:min(300px, calc(100% - 370px)); transform:none; gap:5px; }
+  .ui .icard{ padding:4px 7px; } .ui .icard .val strong{ font-size:14px; } .ui .icard .lbl{ font-size:9.5px; } .ui .icard .val{ margin-top:0; }
+  .ui .minimap, .ui.cab .minimap{ top:calc(48px + env(safe-area-inset-top,0px)) !important; right:10px; width:80px; }
+  .ui .subtitle, .ui.cab .subtitle, .ui.cab.hs .subtitle{ top:auto; left:50%; right:auto; transform:translateX(-50%); width:min(520px, calc(100% - 300px)); bottom:calc(60px + env(safe-area-inset-bottom,0px)); font-size:11.5px; padding:5px 9px; }
+  .ui .cabspeed{ bottom:calc(10px + env(safe-area-inset-bottom,0px)); right:10px; }
+  .ui.cab .ctrl{ max-width:440px; } .ui.cab .touch button{ padding:7px 2px 6px; font-size:10.5px; } .ui.cab .touch button .sym{ font-size:15px; }
+  .ui:not(.cab) .console{ grid-template-columns:auto minmax(0,440px); justify-content:center; max-width:none; padding:4px 10px calc(4px + env(safe-area-inset-bottom,0px)); }
+  .ui:not(.cab) .state-block{ display:none; }
+  .ui:not(.cab) .speedcard canvas{ width:84px !important; height:84px !important; } .ui:not(.cab) .speedreadout{ margin-top:-28px; } .ui:not(.cab) .speedreadout strong{ font-size:19px; }
+  .ui:not(.cab) .ctrl{ padding:6px 8px; } .ui:not(.cab) .chead{ margin-bottom:3px; } .ui:not(.cab) .notchbar{ height:14px; } .ui:not(.cab) .legend{ display:none; } .ui:not(.cab) .touch{ margin-top:5px; } .ui:not(.cab) .touch button{ padding:6px 2px; }
+  .ui:not(.cab) .subtitle{ bottom:calc(112px + env(safe-area-inset-bottom,0px)); }
+  /* バス */
+  .busui .bpanel{ top:calc(48px + env(safe-area-inset-top,0px)); left:10px; width:236px; padding:6px 10px; }
+  .busui .bpanel h2{ font-size:15px; } .busui .bpanel .dist b{ font-size:17px; } .busui .small{ font-size:10.5px; margin-top:2px; }
+  .busui .bpanel .row.small, .busui .bpanel .pace .plab{ display:none; } .busui .bpanel .progtrack{ margin-top:4px; } .busui .req{ margin-top:3px; padding:1px 8px; font-size:12px; }
+  .busui .diarow{ gap:6px; font-size:11px; margin-top:4px; padding-top:4px; } .busui .diarow .dk{ white-space:nowrap; } .busui .diarow b{ font-size:13px; white-space:nowrap; } .busui .stopguide{ font-size:10.5px; margin-top:4px; }
+  .bus-driver .car-msg{ bottom:calc(124px + env(safe-area-inset-bottom,0px)); }
+  .busui .brack{ top:calc(48px + env(safe-area-inset-top,0px)); left:auto; right:10px; gap:5px; } .busui .brack .icard{ min-width:0; width:82px; padding:4px 6px; } .busui .brack .icard .val strong{ font-size:14px; }
+  #bus-map{ top:calc(104px + env(safe-area-inset-top,0px)) !important; right:10px !important; width:116px !important; height:72px !important; }
+  .busui .doorbtn{ right:10px; bottom:calc(150px + env(safe-area-inset-bottom,0px)); width:116px; height:38px; font-size:13px; }
+  .busui .bmsg{ bottom:calc(50px + env(safe-area-inset-bottom,0px)); width:min(460px, calc(100% - 420px)); font-size:12px; }
+  .bus-driver .car-meter{ right:auto; left:50%; transform:translateX(-50%); bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
+  /* 車・バス共通 */
+  #car-wheel{ left:calc(10px + env(safe-area-inset-left,0px)); bottom:calc(10px + env(safe-area-inset-bottom,0px)); width:120px; height:120px; }
+  .pedals{ right:10px; bottom:calc(10px + env(safe-area-inset-bottom,0px)); gap:7px; }
+  .pedal.brk{ height:72px; } .pedal.acc{ height:104px; }
+  .gearsel button{ height:42px; } .ccbox > button{ height:42px; }
+  .car-meter{ bottom:calc(10px + env(safe-area-inset-bottom,0px)); padding:5px 12px; min-width:110px; } .car-meter b{ font-size:26px; } #car-place{ display:none; }
+  .car-msg{ bottom:calc(76px + env(safe-area-inset-bottom,0px)); max-width:min(440px, calc(100% - 420px)); font-size:12.5px; padding:5px 10px; }
+  .qhud{ top:calc(48px + env(safe-area-inset-top,0px)); left:calc(10px + env(safe-area-inset-left,0px)); width:250px; padding:6px 10px 7px; }
+  .qhud .qmain{ grid-template-columns:34px 1fr auto; gap:8px; margin-top:4px; } .qhud .qarrow, .qhud .qarrow svg{ width:34px; height:34px; } .qhud .qnow b{ font-size:14px; } .qhud .qdist b{ font-size:19px; }
+  .qhud .qhint{ font-size:10.5px; min-height:0; } .qhud .qrow{ margin-top:4px; padding-top:4px; font-size:11px; } .qhud .qfoot{ margin-top:3px; }
+  body.nav-on .qhud{ top:calc(48px + env(safe-area-inset-top,0px)); }
+  .navi, body.nav-on .navi{ top:calc(48px + env(safe-area-inset-top,0px)); right:calc(10px + env(safe-area-inset-right,0px)); width:124px; transform:none; } .navi canvas{ width:124px; height:124px; } .navi-bar{ top:14px; left:-36px; }
+  .navi-info{ padding:3px 6px; } .navi-info #navi-rd{ font-size:11px; }
+  .navb{ top:calc(48px + env(safe-area-inset-top,0px)); left:calc(270px + env(safe-area-inset-left,0px)); transform:none; width:min(300px, calc(100% - 450px)); min-width:200px; }
+  .navb-main{ grid-template-columns:44px 1fr; padding:5px 8px 4px; gap:8px; } .navb-main canvas{ width:44px; height:44px; } .navb-t b{ font-size:21px; } .navb-t span{ font-size:13px; }
+  .navb:not(.open) .navb-btns{ display:none; } .navb-main{ cursor:pointer; } .navb-sub{ padding:3px 10px 4px; font-size:11px; } .navb-sub::after{ content:"⋯"; color:#b9ae94; font-weight:700; } .navb.open .navb-sub::after{ content:"▲"; font-size:10px; }
+  body.nav-on .qtoast, .qtoast{ top:auto; bottom:calc(120px + env(safe-area-inset-bottom,0px)); }
+  .txcol{ top:calc(48px + env(safe-area-inset-top,0px)) !important; width:250px; }
+  .ttp{ top:calc(46px + env(safe-area-inset-top,0px)); right:calc(10px + env(safe-area-inset-right,0px)); max-height:calc(100% - 56px); width:min(340px, calc(100% - 20px)); }
+  /* ヘリ */
+  .hmeter{ bottom:calc(10px + env(safe-area-inset-bottom,0px)); gap:10px; padding:5px 10px; } .hmeter b{ font-size:19px; } .hmeter > div{ min-width:42px; }
+  .hpad{ bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
+  .hpad.left{ left:calc(10px + env(safe-area-inset-left,0px)); } .hpad.right{ right:10px; }
+  #heli-msg{ bottom:calc(76px + env(safe-area-inset-bottom,0px)); }
+  .glance{ top:auto; bottom:calc(64px + env(safe-area-inset-bottom,0px)); }
+  /* 徒歩 */
+  #walk-ui header{ left:10px; max-width:calc(100% - 20px); }
+  #walk-panel{ left:10px; max-width:min(380px, calc(100% - 200px)); }
+  body.touchui #walk-panel{ top:calc(58px + env(safe-area-inset-top,0px)); }
+  #walk-stick{ width:118px; height:118px; }
+}
+`;
+  const st = document.createElement("style"); st.id = "mobile-css"; st.textContent = css; document.head.appendChild(st);
+  const mq = (q) => { try { return matchMedia(q).matches; } catch(e){ return false; } };
+  const phone = () => mq(P) ? "P" : mq(L) ? "L" : "";
+  const touch = () => document.body.classList.contains("touchui");
+
+  // 上のボタン列: 縦向きでは「⋯」にまとめる
+  document.querySelectorAll(".topright").forEach(tr => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "iconbtn morebtn"; b.textContent = "⋯"; b.title = "ほかのボタン"; b.setAttribute("aria-label", "ほかのボタン"); b.setAttribute("aria-expanded", "false");
+    b.addEventListener("click", (e) => { e.stopPropagation(); const o = !tr.classList.contains("open"); tr.classList.toggle("open", o); b.setAttribute("aria-expanded", String(o)); });
+    tr.appendChild(b);
+    tr.addEventListener("click", (e) => { if(e.target !== b && e.target.closest(".iconbtn") && tr.classList.contains("open")) setTimeout(() => { tr.classList.remove("open"); b.setAttribute("aria-expanded", "false"); }, 120); });
+  });
+  document.addEventListener("pointerdown", (e) => { if(!e.target.closest(".topright")) document.querySelectorAll(".topright.open").forEach(t => { t.classList.remove("open"); const m = t.querySelector(".morebtn"); if(m) m.setAttribute("aria-expanded", "false"); }); }, true);
+
+  // 全画面（Android など対応するブラウザだけ。iPhone の Safari は全画面にできないので出さない）
+  const fsOK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  function fsToggle(){ try { if(fsOn()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else { const el = document.documentElement; const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI:"hide" }); if(r && r.catch) r.catch(() => {}); } } catch(e){} }
+  if(fsOK) document.querySelectorAll(".topright").forEach(tr => { const b = document.createElement("button"); b.type = "button"; b.className = "iconbtn fsbtn"; b.textContent = "⛶"; b.title = "全画面"; b.setAttribute("aria-label", "全画面"); b.addEventListener("click", fsToggle); tr.insertBefore(b, tr.querySelector(".morebtn")); });
+  if(fsOK){ const wh = document.querySelector("#walk-ui header"); if(wh){ const b = document.createElement("button"); b.type = "button"; b.className = "fsbtn"; b.textContent = "⛶"; b.title = "全画面"; b.setAttribute("aria-label", "全画面"); b.addEventListener("click", fsToggle); wh.insertBefore(b, $("walk-menu")); } }
+  // iPhone: 2 本指のつまみで画面全体が拡大されないように（3D の中のつまみは各モードが使う）
+  for(const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive:false });
+  // 案内パネル: タップでたたむ／ひらく（狭い画面だけ。このブラウザに覚える）
+  const KEY = "okaden.pmini"; let mini = {}; try { mini = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch(e){}
+  const panels = [["mission", "#ui .mission"], ["bpanel", "#busui .bpanel"], ["qhud", "#qhud"]];
+  for(const [k, sel] of panels){ const el = document.querySelector(sel); if(!el) continue;
+    const tag = document.createElement("span"); tag.className = "pmini-tag"; const head = el.querySelector(".kicker, .qkick"); if(head) head.appendChild(tag);
+    const sync = () => { const on = !!mini[k] && !!phone(); el.classList.toggle("pmini", on); tag.textContent = mini[k] ? "▼ ひらく" : "▲ たたむ"; };
+    el.addEventListener("click", (e) => { if(!phone() || e.target.closest("button, a, select, input")) return; mini[k] = !mini[k]; try { localStorage.setItem(KEY, JSON.stringify(mini)); } catch(x){} sync(); });
+    sync(); addEventListener("resize", sync);
+  }
+
+  // 電車の運転台: 左右確認（Q/E）のボタン
+  { const ui = $("ui"); if(ui){ for(const [cls, k, t] of [["l", "left", "◀<br>左"], ["r", "right", "右<br>▶"]]){
+      const b = document.createElement("button"); b.type = "button"; b.className = "glance " + cls; b.innerHTML = t; b.setAttribute("aria-label", k === "left" ? "左を確認" : "右を確認");
+      const on = (e) => { e.preventDefault(); railCab[k] = true; b.classList.add("on"); try { b.setPointerCapture(e.pointerId); } catch(x){} }, off = () => { railCab[k] = false; b.classList.remove("on"); };
+      b.addEventListener("pointerdown", on); for(const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, off);
+      ui.appendChild(b); } } }
+
+  // 車・バス: ハンドルの真ん中を軽くタップすると警笛
+  { const sw = $("car-wheel"); if(sw){
+      const hub = document.createElementNS("http://www.w3.org/2000/svg", "text"); hub.setAttribute("class", "hornhub"); hub.setAttribute("text-anchor", "middle"); hub.setAttribute("y", "8"); hub.setAttribute("fill", "#cfc5ac"); hub.setAttribute("font-size", "22"); hub.textContent = "♪"; sw.appendChild(hub);
+      let t0 = 0, x0 = 0, y0 = 0;
+      sw.addEventListener("pointerdown", (e) => { t0 = performance.now(); x0 = e.clientX; y0 = e.clientY; });
+      sw.addEventListener("pointerup", (e) => { const r = sw.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        if(performance.now() - t0 < 350 && Math.hypot(e.clientX - x0, e.clientY - y0) < 8 && Math.hypot(e.clientX - cx, e.clientY - cy) < r.width * 0.2) doHorn(); });
+  } }
+
+  // ボタンの中のキーの名前（（F）など）は、タッチの画面では出さない
+  for(const id of ["bus-doorbtn"]){ const el = $(id); if(!el) continue;
+    for(const n of [...el.childNodes]) if(n.nodeType === 3 && /（[A-Z]）/.test(n.nodeValue)){ const m = n.nodeValue.match(/^(.*?)(（[A-Z]）)(.*)$/); if(!m) continue;
+      const k = document.createElement("small"); k.className = "kh"; k.textContent = m[2]; el.insertBefore(document.createTextNode(m[1]), n); el.insertBefore(k, n); el.insertBefore(document.createTextNode(m[3]), n); el.removeChild(n); } }
+  // 操作方法: タッチの説明を足す
+  { const st2 = document.querySelector("#help-overlay .shortcuts"); if(st2){ st2.classList.add("keys");
+      const p = document.createElement("div"); p.className = "touch-only foot"; p.style.cssText = "margin:12px 0 0;font-size:12.5px;line-height:1.75;color:#cfc5ac";
+      p.innerHTML = "<b>タッチ操作</b><br>電車: 下の「P 力行」で 1 段ずつ進め、「B 制動」で 1 段ずつブレーキ、「N 惰行」で戻す。「↔ ドア」「♪ 警笛」「E 非常」。運転台の視点では画面のマスコン・ブレーキハンドルを指でドラッグしても動かせ、左右の「◀左」「右▶」を押している間は横を確認できます。<br>車・バス: 左のハンドルを指で回す（真ん中をタップで警笛）、右のアクセル・ブレーキを押す。D/R でギア、バスは「扉」ボタン。<br>ヘリ: 左の十字で前後・旋回、右で上昇・下降。画面をドラッグで見回す。<br>徒歩: 左下のスティックで歩く（大きく倒すと早足）、画面をドラッグで見回す、2 本の指でつまむと視点の距離。右下のボタンで視点・座る・乗る。<br>縦向きでは右上の「⋯」にほかのボタン（スタンプ・時刻表など）があります。案内のパネルはタップで小さくたためます。";
+      st2.parentNode.insertBefore(p, st2); } }
+
+  // 縦向きのバス: 計器カードと路線図を案内パネルのすぐ下に
+  setInterval(() => { if(phone() !== "P") return; const bp = document.querySelector("#busui .bpanel"), bu = $("busui"); if(!bp || !bu || !bu.classList.contains("on")) return;
+    const b = Math.round(bp.getBoundingClientRect().bottom - bu.getBoundingClientRect().top + 6) + "px"; if(bu.style.getPropertyValue("--bp-b") !== b) bu.style.setProperty("--bp-b", b); }, 300);
+  return { phone, touch };
+})();
 if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのページは 3D を描かない
 applyMenu();
 (PAGE==="menu" ? menuBoot() : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
