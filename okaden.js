@@ -11606,6 +11606,7 @@ const Peds = (() => {
    ・高架の高さ（新幹線 地面＋10.5m）と車両の形・色は簡略・仮定 */
 const JR = (() => {
   let D = null, ready = false; const lines = [], trains = []; const root = new THREE.Group(); root.name = "jr";
+  const ACC = { pieces: [], open: [], log: [] };   // v89: 在来線の駅の階段・跨線橋（徒歩で歩ける床の板）とホームの柵の切れ目
   const MODELS = {
     n700:   { len: 25.0, lead: 27.35, w: 3.36, h: 3.6, nose: 10.7, body: 0xf3f3f1, band: 0x1f4f9f, band2: 0x1f4f9f, win: 0x2b3038, skirt: 0xb9bcc0, pan: [2, 6, 10, 13] },
     n700k:  { len: 25.0, lead: 27.35, w: 3.36, h: 3.6, nose: 10.7, body: 0xe6edf0, band: 0x1b2b4d, band2: 0xc9a54a, win: 0x2b3038, skirt: 0xb0b6bb, pan: [2, 5] },
@@ -11686,6 +11687,167 @@ const JR = (() => {
     }
     return best;
   }
+  /* ---- v89: 在来線の駅の、ホームから道路へ下りる道（階段・跨線橋） ----
+     実際の駅の作り（JR西日本の駅の案内図・航空写真）に合わせて 2 通り:
+       跨線橋（BRIDGE の駅）: 線路を渡る屋根付きの通路を線路と直角に架け、各ホームから階段で上がり、両端（外側）から階段で地上へ下りる
+         東岡山（跨線橋で駅舎・北側へ）、北長瀬（橋上駅舎・自由通路で南北へ）
+       ホームの裏の階段（それ以外）: 線路のない側（柵の側）の外に、ホームと平行に階段を付ける（高架・盛土の駅は踊り場付きの長い階段）
+         大元・西川原（高架・盛土の相対式。ホームごとに外側へ）、高島（盛土の相対式）、法界院・大安寺・備前三門・備前原・備前西市（地平の片面ホーム）
+     置き場所は、線路・建物にかからず、下りた先が歩ける所で、道路・歩道に一番近い所を選ぶ。
+     歩ける床は ACC.pieces（向きのある長方形。y0 → y1 で一様に上り下り。solid は下が詰まっている＝横から入れない） */
+  const BRIDGE = new Set(["東岡山", "北長瀬"]);
+  const BRIDGE_AT = { "北長瀬": [-3135, 1355] };   // 橋上駅舎（PLATEAU の建物が線路をまたいでいる所）の中を自由通路が通る
+  function buildAccess(G, boxA, quad, near, inPoly){
+    ACC.pieces.length = 0; ACC.open.length = 0; ACC.log.length = 0;
+    for(const k of ["stT", "stN", "stW", "stH", "brW", "brG", "brR"]) G[k] = [];
+    const RISE = 0.17, TREAD = 0.3, MAXF = 14, LAND = 1.4, HW = 0.85;
+    const hAt = (x, z) => Car.hAt(x, z), surf = (x, z) => Car.pedestrianSurface(x, z);
+    const frame = (pl) => { const P = pl.xy, n = P.length; let mx = 0, mz = 0; for(const q of P){ mx += q[0]; mz += q[1]; } mx /= n; mz /= n;
+      let sxx = 0, szz = 0, sxz = 0; for(const q of P){ const dx = q[0] - mx, dz = q[1] - mz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+      const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), ax = Math.cos(th), az = Math.sin(th), bx = -az, bz = ax;
+      let u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9; for(const q of P){ const u = (q[0] - mx) * ax + (q[1] - mz) * az, w = (q[0] - mx) * bx + (q[1] - mz) * bz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w); }
+      return { pl, y: pl.y, mx, mz, ax, az, bx, bz, u0, u1, w0, w1, at: (u, w) => [mx + ax * u + bx * w, mz + az * u + bz * w] }; };
+    // 柱・梁など: 3D の 2 点を結ぶ角材
+    const bar = (A, p, q, t) => { const dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], L = Math.hypot(dx, dy, dz) || 1;
+      let sx = -dz, sz = dx; const sl = Math.hypot(sx, sz) || 1; sx = sx / sl * t; sz = sz / sl * t; const uy = t;
+      const c = [[-sx, -uy, -sz], [sx, -uy, sz], [sx, uy, sz], [-sx, uy, -sz]];
+      for(let k = 0; k < 4; k++){ const a = c[k], b = c[(k + 1) % 4]; quad(A, [p[0] + a[0], p[1] + a[1], p[2] + a[2]], [q[0] + a[0], q[1] + a[1], q[2] + a[2]], [q[0] + b[0], q[1] + b[1], q[2] + b[2]], [p[0] + b[0], p[1] + b[1], p[2] + b[2]]); } };
+    // 1 本の階段（上の端 (sx,sz) の高さ yS から、向き (dx,dz) へ下って yE まで）。o.top: 最初の平らな所の長さ、o.open: [s0, s1, side] 壁を抜く所、o.base(x,z): 壁の下端、o.endWall: 上の端を壁でふさぐ
+    function flight(sx, sz, dx, dz, yS, yE, o){
+      const px = -dz, pz = dx, n = Math.max(1, Math.ceil((yS - yE) / RISE)), r = (yS - yE) / n, nf = Math.ceil(n / MAXF), fl = [];
+      for(let i = 0; i < nf; i++) fl.push(Math.floor(n / nf) + (i < n % nf ? 1 : 0));
+      const at = (s, l) => [sx + dx * s + px * l, sz + dz * s + pz * l], line = [];   // line: (s, y) の折れ線
+      let s = 0, y = yS;
+      const flat = (L) => { if(L <= 0) return; const [cx, cz] = at(s + L / 2, 0); ACC.pieces.push({ cx, cz, ax: dx, az: dz, hl: L / 2, hw: HW, y0: y, y1: y, solid: true });
+        boxA(G.stT, cx, y - 0.3, cz, dx, dz, L / 2, HW + 0.08, 0.3); line.push([s, y], [s + L, y]); s += L; };
+      flat(o.top || 0);
+      fl.forEach((f, fi) => {
+        const L = f * TREAD, [cx, cz] = at(s + L / 2, 0);
+        ACC.pieces.push({ cx, cz, ax: dx, az: dz, hl: L / 2, hw: HW, y0: y, y1: y - r * f, solid: true });
+        for(let i = 0; i < f; i++){ const top = y - r * (i + 0.5), [qx, qz] = at(s + TREAD * (i + 0.5), 0), [nx2, nz2] = at(s + TREAD * (i + 1) - 0.025, 0);
+          boxA(G.stT, qx, top - r - 0.12, qz, dx, dz, TREAD / 2, HW + 0.08, r + 0.12); boxA(G.stN, nx2, top, nz2, dx, dz, 0.025, HW, 0.004); }
+        line.push([s, y], [s + L, y - r * f]); s += L; y -= r * f;
+        if(fi < fl.length - 1) flat(LAND);
+      });
+      const yAt = (ss) => { for(let i = 0; i + 1 < line.length; i++){ const [s0, y0] = line[i], [s1, y1] = line[i + 1]; if(ss <= s1 + 1e-6) return y0 + (y1 - y0) * Math.max(0, Math.min(1, (ss - s0) / ((s1 - s0) || 1))); } return line[line.length - 1][1]; };
+      // 両側の壁（腰壁 1.05m）・手すり・屋根
+      const total = s, base = o.base || ((x, z) => hAt(x, z) - 0.2), seg = 0.6;
+      for(const side of [-1, 1]){ const l = side * (HW + 0.08);
+        for(let s0 = 0; s0 < total - 1e-6; s0 += seg){ const s1 = Math.min(total, s0 + seg), m = (s0 + s1) / 2;
+          if(o.open && m > o.open[0] && m < o.open[1] && side === o.open[2]) continue;
+          const [x0, z0] = at(s0, l), [x1, z1] = at(s1, l), b0 = Math.min(base(x0, z0), yAt(s0) - 0.4), b1 = Math.min(base(x1, z1), yAt(s1) - 0.4);
+          quad(G.stW, [x0, b0, z0], [x1, b1, z1], [x1, yAt(s1) + 1.05, z1], [x0, yAt(s0) + 1.05, z0]);
+          quad(G.stW, [x0, yAt(s0) + 1.05, z0], [x1, yAt(s1) + 1.05, z1], ...[at(s1, l - side * 0.12), at(s0, l - side * 0.12)].map((q, k) => [q[0], yAt(k ? s0 : s1) + 1.05, q[1]]));
+          const hl2 = l - side * 0.07, [h0x, h0z] = at(s0, hl2), [h1x, h1z] = at(s1, hl2); bar(G.stH, [h0x, yAt(s0) + 0.85, h0z], [h1x, yAt(s1) + 0.85, h1z], 0.022); }
+      }
+      if(o.endWall){ const [x0, z0] = at(0, -HW - 0.08), [x1, z1] = at(0, HW + 0.08), b = Math.min(base(x0, z0), yS - 0.4); quad(G.stW, [x0, b, z0], [x1, b, z1], [x1, yS + 1.05, z1], [x0, yS + 1.05, z0]); }
+      if(o.roof !== false) for(let s0 = 0; s0 < total - 1e-6; s0 += 1.2){ const s1 = Math.min(total, s0 + 1.2), [a0x, a0z] = at(s0, -HW - 0.3), [a1x, a1z] = at(s1, -HW - 0.3), [b1x, b1z] = at(s1, HW + 0.3), [b0x, b0z] = at(s0, HW + 0.3);
+        quad(G.brR, [a0x, yAt(s0) + 2.5, a0z], [a1x, yAt(s1) + 2.5, a1z], [b1x, yAt(s1) + 2.5, b1z], [b0x, yAt(s0) + 2.5, b0z]);
+        if(s0 % 3.6 < 0.01) for(const l of [-HW - 0.2, HW + 0.2]){ const [cx2, cz2] = at(s0 + 0.1, l); bar(G.stH, [cx2, yAt(s0) + 1.0, cz2], [cx2, yAt(s0) + 2.5, cz2], 0.035); } }
+      return { len: total, end: at(total, 0), yE: y };
+    }
+    // 階段の長さ（高さの差 h のとき。最初の平らな所 top を含む）
+    const flightLen = (h, top) => { const n = Math.max(1, Math.ceil(h / RISE)), nf = Math.ceil(n / MAXF); return (top || 0) + n * TREAD + (nf - 1) * LAND; };
+    // 長方形の帯（向き d、横 p、s0..s1 × -hw..hw）が線路・建物にかからないか。exit: 下りた先 2m も歩けるか
+    const clear = (sx, sz, dx, dz, s0, s1, hw, trackMin, bldgFrom, bad) => { const px = -dz, pz = dx;
+      for(let s = s0; s <= s1 + 1e-6; s += 1) for(const l of [-hw, 0, hw]){ const x = sx + dx * s + px * l, z = sz + dz * s + pz * l;
+        if(near(x, z) < trackMin || (s >= (bldgFrom || 0) && surf(x, z) === 9) || (bad && bad(x, z))) return false; }
+      return true; };
+    const roadDist = (x, z) => { for(let r = 0; r <= 30; r += 3) for(let i = 0; i < (r ? 12 : 1); i++){ const k = surf(x + r * Math.cos(i * 0.5236), z + r * Math.sin(i * 0.5236)); if(k === 1 || k === 2) return r; } return 40; };
+    const byStation = new Map(); for(const pl of D.platforms){ if(pl.xy.length < 3) continue; if(!byStation.has(pl.st)) byStation.set(pl.st, []); byStation.get(pl.st).push(frame(pl)); }
+    const sideOf = (F) => { const at = F.at, sm = (w) => Math.min(...[0.3, 0.5, 0.7].map(f => near(...at(F.u0 + (F.u1 - F.u0) * f, w)))); const m = sm(F.w0 - 1.6), p = sm(F.w1 + 1.6); return { back: p > m ? 1 : -1, island: Math.max(m, p) < 2.0 }; };
+    // ---- ホームの裏の階段 ----
+    function backStairs(F){
+      const { back } = sideOf(F), edge = back > 0 ? F.w1 : F.w0, wl = edge + back * (HW + 0.12), um = (F.u0 + F.u1) / 2;
+      // ホームの輪郭は長方形でない。uc の所の本当の裏の縁（外の縁から内へ探す）。縁が外の縁から 3m 以上内側なら使わない
+      const realEdge = (uc) => { for(let d = 0; d <= 3; d += 0.1){ const w = edge - back * d; if(inPoly(F.pl.xy, ...F.at(uc, w))) return w; } return null; };
+      let best = null;
+      for(let uc = F.u0 + 2; uc <= F.u1 - 2; uc += 2) for(const sg of [-1, 1]){
+        const wr = realEdge(uc); if(wr === null || realEdge(uc - HW) === null || realEdge(uc + HW) === null) continue;
+        const [lx, lz] = F.at(uc, wl), dx = F.ax * sg, dz = F.az * sg, sx = lx - dx * (HW + 0.1), sz = lz - dz * (HW + 0.1);
+        let gb = hAt(lx, lz), L = 0; for(let it = 0; it < 3; it++){ L = flightLen(F.y - gb, 2 * HW + 0.2); const ex = sx + dx * L, ez = sz + dz * L; gb = hAt(ex, ez); }
+        if(F.y - gb < 0.45) continue;
+        if(!clear(sx, sz, dx, dz, 0, L + 2.5, HW, 2.4)) continue;
+        const ex = sx + dx * (L + 1.5), ez = sz + dz * (L + 1.5), sc = roadDist(ex, ez) + 0.04 * Math.abs(uc - um);
+        if(!best || sc < best.sc) best = { sc, sx, sz, dx, dz, gb, uc, wr };
+      }
+      if(!best){ ACC.log.push(F.pl.st + ": 階段を置ける所がない"); return false; }
+      // 上の踊り場の、ホーム側の壁を抜く（柵も切る）。ホームは横 (-back*b) にある
+      const sideToPlat = Math.sign((-best.dz) * (-back * F.bx) + best.dx * (-back * F.bz));
+      flight(best.sx, best.sz, best.dx, best.dz, F.y, best.gb, { top: 2 * HW + 0.2, open: [0.05, 2 * HW + 0.15, sideToPlat], endWall: true });
+      // 本当の縁から踊り場まで床の板でつなぐ
+      const wr = best.wr, ca = wr - back * 0.4, cb = wl - back * (HW - 0.1), [cx2, cz2] = F.at(best.uc, (ca + cb) / 2);
+      ACC.pieces.push({ cx: cx2, cz: cz2, ax: F.ax, az: F.az, hl: HW, hw: Math.abs(cb - ca) / 2, y0: F.y, y1: F.y, solid: false });
+      boxA(G.stT, cx2, F.y - 0.3, cz2, F.ax, F.az, HW + 0.08, Math.abs(cb - ca) / 2, 0.3);
+      const [ox, oz] = F.at(best.uc, wr); ACC.open.push({ x: ox, z: oz, r: HW + 0.6 });
+      ACC.log.push(F.pl.st + ": 裏の階段 高さ " + (F.y - best.gb).toFixed(1) + "m");
+      return true;
+    }
+    // ---- 跨線橋 ----
+    function bridge(list){
+      const R0 = list.reduce((a, b) => (b.u1 - b.u0 > a.u1 - a.u0 ? b : a)), ax = R0.ax, az = R0.az, bx = R0.bx, bz = R0.bz, ox = R0.mx, oz = R0.mz;
+      const uv = (x, z) => [(x - ox) * ax + (z - oz) * az, (x - ox) * bx + (z - oz) * bz], at = (u, w) => [ox + ax * u + bx * w, oz + az * u + bz * w];
+      const P = list.map(F => { let u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9; for(const q of F.pl.xy){ const [u, w] = uv(q[0], q[1]); u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w); }
+        const sd = sideOf(F), backW = Math.sign(sd.back * (F.bx * bx + F.bz * bz)) || 1; return { F, u0, u1, w0, w1, sd, backW }; });
+      const yb = Math.max(...list.map(F => F.y)) + 5.3, BW = 1.5, onPlat = (x, z) => list.some(F => inPoly(F.pl.xy, x, z));
+      const U0 = Math.max(...P.map(p => p.u0)), U1 = Math.min(...P.map(p => p.u1)); if(U1 - U0 < 8) return false;
+      const WL = Math.min(...P.map(p => p.w0)), WR = Math.max(...P.map(p => p.w1));
+      let best = null; const pref = BRIDGE_AT[list[0].pl.st], pu = pref ? uv(pref[0], pref[1])[0] : null;
+      for(let ub = U0 + 3; ub <= U1 - 3; ub += (pref ? 1 : 2)){
+        if(pref && Math.abs(ub - pu) > 4) continue;
+        // 各ホームの上り階段（ホームに収まる向き）
+        const ups = []; let ok = true;
+        for(const p of P){ const Lup = flightLen(yb - p.F.y, 0), wsU = p.sd.island || p.w1 - p.w0 > 5.5 ? (p.w0 + p.w1) / 2 : (p.backW > 0 ? p.w1 - HW - 0.25 : p.w0 + HW + 0.25);
+          const room = [p.u1 - (ub + BW), (ub - BW) - p.u0], sg = room[0] >= room[1] ? 1 : -1; if(Math.max(...room) < Lup + 1) { ok = false; break; } ups.push({ p, ws: wsU, sg, Lup }); }
+        if(!ok) continue;
+        // 両端の下り階段: 外へ 0.5m ずつ広げて、線路・建物にかからない所（橋上駅舎の駅は、階段が駅舎の建物の中を通ってよい。下りた先は外）
+        const ends = [];
+        for(const side of [-1, 1]){ let got = null;
+          for(let e = 0.5; e <= 25 && !got; e += 0.5){ const wEnd = side < 0 ? WL - e : WR + e, ws = wEnd - side * (HW + 0.15);
+            for(const sg of [1, -1]){ const [tx, tz] = at(ub + sg * BW, ws), dx = ax * sg, dz = az * sg; let gb = hAt(tx, tz), L = 0;
+              for(let it = 0; it < 3; it++){ L = flightLen(yb - gb, 0); gb = hAt(tx + dx * L, tz + dz * L); }
+              if(ups.some(t => t.sg === sg && Math.abs(t.ws - ws) < 2 * HW + 0.5)) continue;   // ホームから上がる階段と重ねない
+              if(clear(tx, tz, dx, dz, 0, L + 2.5, HW + 0.2, 2.6, pref ? L - 0.5 : 0, onPlat) && near(...at(ub, wEnd)) > 2.2){ got = { side, wEnd, ws, sg, tx, tz, dx, dz, gb, L, sc: roadDist(tx + dx * (L + 1.5), tz + dz * (L + 1.5)) }; break; } } }
+          if(got) ends.push(got); }
+        if(!ends.length) continue;
+        const sc = (2 - ends.length) * 50 + ends.reduce((a, e) => a + e.sc, 0) + (pref ? 3 * Math.abs(ub - pu) : 0.05 * Math.abs(ub - (U0 + U1) / 2));
+        if(!best || sc < best.sc) best = { sc, ub, ups, ends };
+      }
+      if(!best) return false;
+      const { ub, ups, ends } = best, wA = Math.min(WL, ...ends.map(e => e.wEnd)), wB = Math.max(WR, ...ends.map(e => e.wEnd));
+      const lo = ends.find(e => e.side < 0) ? wA : WL - 1, hi = ends.find(e => e.side > 0) ? wB : WR + 1;
+      // 通路の床・壁（下は梁）・窓・屋根。階段の付く所は壁を抜く
+      const [cx, cz] = at(ub, (lo + hi) / 2);
+      ACC.pieces.push({ cx, cz, ax: bx, az: bz, hl: (hi - lo) / 2, hw: BW + 0.06, y0: yb, y1: yb, solid: false });
+      boxA(G.stT, cx, yb - 0.75, cz, bx, bz, (hi - lo) / 2, BW + 0.12, 0.75);
+      const gaps = [...ups.map(t => ({ w: t.ws, sg: t.sg })), ...ends.map(e => ({ w: e.ws, sg: e.sg }))];
+      for(const sg of [-1, 1]) for(let w = lo; w < hi - 1e-6; w += 1){ const w2 = Math.min(hi, w + 1), m = (w + w2) / 2;
+        const [x0, z0] = at(ub + sg * (BW + 0.08), w), [x1, z1] = at(ub + sg * (BW + 0.08), w2);
+        if(gaps.some(g => g.sg === sg && Math.abs(m - g.w) < HW + 0.1)){ quad(G.brW, [x0, yb + 2.3, z0], [x1, yb + 2.3, z1], [x1, yb + 2.7, z1], [x0, yb + 2.7, z0]); continue; }
+        quad(G.brW, [x0, yb - 0.75, z0], [x1, yb - 0.75, z1], [x1, yb + 1.1, z1], [x0, yb + 1.1, z0]);
+        quad(G.brG, [x0, yb + 1.1, z0], [x1, yb + 1.1, z1], [x1, yb + 2.3, z1], [x0, yb + 2.3, z0]);
+        quad(G.brW, [x0, yb + 2.3, z0], [x1, yb + 2.3, z1], [x1, yb + 2.7, z1], [x0, yb + 2.7, z0]); }
+      for(const w of [lo, hi]){ const [x0, z0] = at(ub - BW - 0.08, w), [x1, z1] = at(ub + BW + 0.08, w);
+        quad(G.brW, [x0, yb - 0.75, z0], [x1, yb - 0.75, z1], [x1, yb + 1.1, z1], [x0, yb + 1.1, z0]); quad(G.brG, [x0, yb + 1.1, z0], [x1, yb + 1.1, z1], [x1, yb + 2.3, z1], [x0, yb + 2.3, z0]); quad(G.brW, [x0, yb + 2.3, z0], [x1, yb + 2.3, z1], [x1, yb + 2.7, z1], [x0, yb + 2.7, z0]); }
+      { const a0 = at(ub - BW - 0.4, lo - 0.3), a1 = at(ub - BW - 0.4, hi + 0.3), b1 = at(ub + BW + 0.4, hi + 0.3), b0 = at(ub + BW + 0.4, lo - 0.3);
+        quad(G.brR, [a0[0], yb + 2.75, a0[1]], [a1[0], yb + 2.75, a1[1]], [b1[0], yb + 2.75, b1[1]], [b0[0], yb + 2.75, b0[1]]); }
+      for(let w = lo + 1; w < hi; w += 1.6) for(const sg of [-0.5, 0.5]){ const [lx, lz] = at(ub + sg * BW * 0.9, w); boxA(G.stH, lx, yb + 2.6, lz, bx, bz, 0.5, 0.05, 0.03); }
+      // 橋の柱: 両端と、各ホームの上（ホームの真ん中）
+      const cols = [lo + 0.4, hi - 0.4, ...ups.map(t => (t.p.w0 + t.p.w1) / 2 + (Math.abs((t.p.w0 + t.p.w1) / 2 - t.ws) < 1.2 ? (t.p.w1 - t.p.w0) * 0.3 : 0))];
+      for(const w of cols) for(const sg of [-1, 1]){ const [px2, pz2] = at(ub + sg * (BW - 0.25), w); const g0 = Math.min(hAt(px2, pz2), ...list.map(F => F.y)); const onPl = list.find(F => { const [pu, pw] = [(px2 - F.mx) * F.ax + (pz2 - F.mz) * F.az, (px2 - F.mx) * F.bx + (pz2 - F.mz) * F.bz]; return pu > F.u0 && pu < F.u1 && pw > F.w0 && pw < F.w1; });
+        const y0 = onPl ? onPl.y : hAt(px2, pz2); boxA(G.col, px2, y0, pz2, ax, az, 0.18, 0.18, yb - 0.75 - y0); }
+      // 各ホームから上がる階段（橋の縁から下る向きに作る）
+      for(const t of ups){ const [tx, tz] = at(ub + t.sg * BW, t.ws); flight(tx, tz, ax * t.sg, az * t.sg, yb, t.p.F.y, { base: () => t.p.F.y }); }
+      for(const e of ends) flight(e.tx, e.tz, e.dx, e.dz, yb, e.gb, {});
+      ACC.log.push(list[0].pl.st + ": 跨線橋 高さ " + (yb - list[0].y).toFixed(1) + "m, 出口 " + ends.length);
+      return true;
+    }
+    for(const [st, list] of byStation){
+      if(BRIDGE.has(st) && bridge(list)) continue;
+      for(const F of list) backStairs(F);
+    }
+    console.log("jr access", ACC.pieces.length, ACC.log.join(" / "));
+  }
   function buildStations(){
     if(!D || !D.platforms || !D.platforms.length) return;
     const G = { top: [], side: [], white: [], yellow: [], roof: [], roofU: [], col: [], fence: [], fenceUV: [], lamp: [], bench: [] };
@@ -11700,6 +11862,7 @@ const JR = (() => {
     const near = (x, z) => { let best = 1e9; for(const L of lines){ if(L.hs) continue; for(let i = L.i0; i <= L.i1; i += 1){ const dx = L.p[3*i] - x, dz = L.p[3*i+2] - z; if(Math.abs(dx) > 30 || Math.abs(dz) > 30) continue; const d = Math.hypot(dx, dz); if(d < best) best = d; } } return best; };
     const inPoly = (P, x, z) => { let c = false; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[i], b = P[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
     const signs = [];
+    try { buildAccess(G, boxA, quad, near, inPoly); } catch(e){ console.warn("jr access", e); }
     for(const pl of D.platforms){
       const P = pl.xy, y = pl.y, n = P.length; if(n < 3) continue;
       // 主軸（PCA）
@@ -11728,6 +11891,7 @@ const JR = (() => {
         } else if(el > 1.5){
           const fa = [a[0] + nx * 0.15, a[1] + nz * 0.15], fb = [b[0] + nx * 0.15, b[1] + nz * 0.15];
           for(let s0 = 0; s0 < el; s0 += 2){ const s1 = Math.min(el, s0 + 2), A2 = [fa[0] + (fb[0] - fa[0]) * s0 / el, fa[1] + (fb[1] - fa[1]) * s0 / el], B2 = [fa[0] + (fb[0] - fa[0]) * s1 / el, fa[1] + (fb[1] - fa[1]) * s1 / el], uu = (s1 - s0) / 2;
+            if(ACC.open.some(o => Math.hypot((A2[0] + B2[0]) / 2 - o.x, (A2[1] + B2[1]) / 2 - o.z) < o.r)) continue;   // v89: 階段への出口は柵を切る
             push(G.fence, [A2[0], y + 1.15, A2[1]], [A2[0], y, A2[1]], [B2[0], y, B2[1]], [A2[0], y + 1.15, A2[1]], [B2[0], y, B2[1]], [B2[0], y + 1.15, B2[1]]);
             G.fenceUV.push(0, 1, 0, 0, uu, 0, 0, 1, uu, 0, uu, 1); }
         }
@@ -11776,6 +11940,15 @@ const JR = (() => {
     mk(G.col, new THREE.MeshLambertMaterial({ color: 0x8a9096 }), null, true);
     mk(G.lamp, new THREE.MeshBasicMaterial({ color: 0xf4f7ff }));
     mk(G.bench, new THREE.MeshLambertMaterial({ color: 0x3f6fb0 }), null, true);
+    // v89: 階段・跨線橋
+    if(G.stT){ const ctex = canvasTex(64, 64, (g, w, h) => { noise(g, w, h, "#b4b2ab", 0.14, 900); }); ctex.wrapS = ctex.wrapT = THREE.RepeatWrapping;
+      mk(G.stT, NightL.patch(new THREE.MeshLambertMaterial({ map: ctex })), (x, y, z, i) => [(x + z) / 1.2, y / 1.2], true);
+      mk(G.stN, new THREE.MeshLambertMaterial({ color: 0xd9b21e }));
+      mk(G.stW, new THREE.MeshLambertMaterial({ color: 0xd8d6cf, side: THREE.DoubleSide }), null, true);
+      mk(G.stH, new THREE.MeshPhongMaterial({ color: 0xc9ced2, shininess: 80, specular: 0x666666 }));
+      mk(G.brW, new THREE.MeshLambertMaterial({ color: 0xe9e8e2, side: THREE.DoubleSide }), null, true);
+      mk(G.brG, new THREE.MeshPhongMaterial({ color: 0x5d7480, shininess: 90, specular: 0x9aa8b0, side: THREE.DoubleSide }));
+      mk(G.brR, new THREE.MeshLambertMaterial({ color: 0x7c8186, side: THREE.DoubleSide }), null, true); }
     if(G.fence.length){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(G.fence, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(G.fenceUV, 2)); g.computeVertexNormals();
       const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: RAIL_TEX, color: 0x8d969e, alphaTest: 0.5, side: THREE.DoubleSide })); m.name = "jrstn"; root.add(m); }
     // 駅名標（面ごとの絵）
@@ -12341,7 +12514,7 @@ const JR = (() => {
       if(T.v > 3){ const reach = Math.min(280, 3 * T.v + 30); const dg = T.danger || (T.danger = { danger: true }); for(let d = 8; d <= reach; d += 10){ const s = T.s + T.dir * d; if(elAt(L, s)) continue; pt(L, s, _p); Obs.add(_p.x, _p.z, 3.0, dg, _p.y); } }
     }
   }
-  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, playerEl, playerTun, aheadGap, _spawn: spawn, get trains(){ return trains; }, get lines(){ return lines; }, get ready(){ return ready; }, get playing(){ return !!PL; }, MODELS };
+  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, playerEl, playerTun, aheadGap, _spawn: spawn, get trains(){ return trains; }, get lines(){ return lines; }, get ready(){ return ready; }, get playing(){ return !!PL; }, MODELS, access: ACC };
 })();
 /* v35: JR の運転用車両。加速は「起動加速度（km/h/s）× 定出力域（knee km/h 以上は反比例）」、抵抗は km/h/s の 2 次式。
    数値は各形式の公表値（起動加速度・常用最大減速度）に近い値を使った簡略モデルで、実車の制御特性そのものではない */
@@ -14707,9 +14880,26 @@ const Walk=(()=>{
     stationDecks.push({x,z,y,tx:t.x,tz:t.z,halfL,halfW,st:name});
     return {x:x-t.z*0.42,z:z+t.x*0.42,y,station:true};
   }
+  /* v89: 在来線の駅の階段・跨線橋の床（JR.access.pieces）。足の高さ y に一番近い板の高さ */
+  function accPiece(x,z,y,solidOnly){
+    const L=JR.access?.pieces; if(!L||!L.length) return null; let best=null, bd=Infinity;
+    for(const p of L){ if(solidOnly && !p.solid) continue; const dx=x-p.cx, dz=z-p.cz; if(Math.abs(dx)>p.hl+p.hw+1 || Math.abs(dz)>p.hl+p.hw+1) continue;
+      const s=dx*p.ax+dz*p.az, l=dx*p.az-dz*p.ax; if(Math.abs(s)>p.hl || Math.abs(l)>p.hw) continue;
+      const h=p.y0+(p.y1-p.y0)*(s+p.hl)/(2*p.hl||1), d=y===undefined?-h:Math.abs(h-y); if(d<bd){ bd=d; best={h,p}; } }
+    return best;
+  }
+  function accFloor(x,z,y){ if(y===undefined) return null; const b=accPiece(x,z,y); return b && Math.abs(b.h-y)<0.72 ? b.h : null; }
+  // 階段の下（詰まっている所）へ横から入らない
+  function accSolid(x,z,y){ const L=JR.access?.pieces; if(!L||!L.length) return false;
+    for(const p of L){ if(!p.solid) continue; const dx=x-p.cx, dz=z-p.cz; if(Math.abs(dx)>p.hl+p.hw+1 || Math.abs(dz)>p.hl+p.hw+1) continue;
+      const s=dx*p.ax+dz*p.az, l=dx*p.az-dz*p.ax; if(Math.abs(s)>p.hl || Math.abs(l)>p.hw+0.1) continue;
+      const h=p.y0+(p.y1-p.y0)*(s+p.hl)/(2*p.hl||1); if(h>y+0.72 && h<y+40) return true; }
+    return false; }
   function deck(x,z,y){
     const st=Station.floor(x,z,y);
     if(st!==null) return st;
+    const ac=accFloor(x,z,y);
+    if(ac!==null) return ac;
     const pl=platformAt(x,z);
     if(pl && (y===undefined || Math.abs(pl.y-y)<0.72)) return pl.y;
     if((x>=-6 && x<=27 && z>=-4.45 && z<=-1.75 || x>=57.4 && x<=84.1 && z>=-5 && z<=-2.75) &&
@@ -14755,6 +14945,8 @@ const Walk=(()=>{
   function usable(x,z,y){
     const st=Station.walk(x,z,y);
     if(st!==null) return st;
+    if(accFloor(x,z,y)!==null) return true;
+    if(accSolid(x,z,y)) return false;
     const pl=platformAt(x,z);
     if(pl && Math.abs(pl.y-y)<0.72) return true;
     return Car.inG(x,z) && Car.pedestrianSurface(x,z)!==9 && !Car.blocked(x,z,y);
@@ -14904,7 +15096,7 @@ const Walk=(()=>{
     const xzOf=(u,v)=>[O.x+T.x*u+N.x*v,O.z+T.z*u+N.z*v];
     const YG=4.08, YC=9.6, YS=16.1, CH=2.9;   // 2階の天井は新幹線の高架の床版の下（レール −1.95m）に収める
     const BOX={u0:-32,u1:10,v0:-80,v1:27.3};
-    const floors=[], plats=[], parked=[]; let built=false, root=null;
+    const floors=[], plats=[], parked=[], escList=[], escRails=[]; let built=false, root=null, escMesh=null, escHR=[];
     const F=(o)=>{ const f=Object.assign({holes:[],blocks:[],ceil:99,pri:0},o); floors.push(f); return f; };
     const inR=(r,u,v)=>u>=r.u0 && u<=r.u1 && v>=r.v0 && v<=r.v1;
     const fy=(f,u,v)=>typeof f.y==="function"?f.y(u,v):f.y;
@@ -14929,7 +15121,57 @@ const Walk=(()=>{
       return null;
     }
     function ceil(x,z,y){ const p=pick(x,z,y); return p&&p.f?p.f.ceil:null; }
-    function belt(x,z,y){ const p=pick(x,z,y); if(!p||!p.f||!p.f.belt) return null; const b=p.f.belt; return [T.x*b.du+N.x*b.dv, T.z*b.du+N.z*b.dv]; }
+    function belt(x,z,y){ const p=pick(x,z,y); if(!p||!p.f||!p.f.belt) return null; const b=p.f.belt, k=p.f.beltK?p.f.beltK(p.u,p.v):1; return [(T.x*b.du+N.x*b.dv)*k, (T.z*b.du+N.z*b.dv)*k]; }
+    /* v89: エスカレーターの動く所（踏み段は全部で 1 つの InstancedMesh、手すりは上り・下りで 2 つの材質。模様をずらして動かす） */
+    const ESC_V=0.5, ESC_P=0.4, HR_P=0.9;
+    function escFinish(){
+      if(!escList.length) return;
+      const stepT=tex("escStep",64,128,(c,w,h)=>{ c.fillStyle="#8d9296"; c.fillRect(0,0,w,h);
+        for(let x=2;x<w;x+=4){ c.fillStyle="#4a4f54"; c.fillRect(x,0,2,h); c.fillStyle="rgba(255,255,255,.18)"; c.fillRect(x-1,0,1,h); }
+        c.fillStyle="#f2c418"; c.fillRect(0,0,w,7); c.fillRect(0,0,4,h); c.fillRect(w-4,0,4,h); });   // 上面: 溝と黄色の縁（後ろと左右）
+      const riserT=tex("escRiser",64,32,(c,w,h)=>{ c.fillStyle="#5d6267"; c.fillRect(0,0,w,h); for(let x=1;x<w;x+=3){ c.fillStyle="#34383c"; c.fillRect(x,0,1,h); } });
+      const sideM=lam(0x55595d,0.1), stepMats=[sideM,sideM,lam(0xffffff,0.14,stepT),sideM,lam(0xffffff,0.12,riserT),lam(0xffffff,0.12,riserT)];
+      const n=escList.reduce((t,e)=>t+e.n,0);
+      escMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),stepMats,n); escMesh.name="escSteps"; escMesh.frustumCulled=false;
+      let k=0; for(const e of escList){ e.k0=k; k+=e.n; }
+      root.add(escMesh); escAnim(0,true);
+      const hrT=canvasTex(128,16,(c,w,h)=>{ c.fillStyle="#141516"; c.fillRect(0,0,w,h); c.fillStyle="rgba(255,255,255,.07)"; c.fillRect(0,0,w,3);
+        for(let x=0;x<w;x+=64){ c.fillStyle="rgba(255,255,255,.10)"; c.fillRect(x,4,22,h-8); } });   // 黒いゴムの手すり（継ぎ目の印で動きが見える）
+      hrT.wrapS=hrT.wrapT=THREE.RepeatWrapping;
+      for(const mv of [1,-1]){ const t=hrT.clone(); t.needsUpdate=true; const m=new THREE.MeshPhongMaterial({color:0xffffff,map:t,shininess:45,specular:0x444444});
+        const gs=[]; for(const r of escRails){ if(r.mv!==mv) continue;
+          const crv=new THREE.CatmullRomCurve3(r.pts.map(q=>new THREE.Vector3(q[0],q[1],q[2])),false,"centripetal");
+          const L=crv.getLength(), g=new THREE.TubeGeometry(crv,Math.ceil(L/0.25),0.042,6,false).toNonIndexed(), uv=g.attributes.uv;
+          for(let i=0;i<uv.count;i++) uv.setX(i,uv.getX(i)*L/HR_P); gs.push(g); }
+        if(!gs.length) continue;
+        let cnt=0; for(const g of gs) cnt+=g.attributes.position.count;
+        const Pp=new Float32Array(cnt*3), Nn=new Float32Array(cnt*3), Uu=new Float32Array(cnt*2); let o=0;
+        for(const g of gs){ const c=g.attributes.position.count; Pp.set(g.attributes.position.array,o*3); Nn.set(g.attributes.normal.array,o*3); Uu.set(g.attributes.uv.array,o*2); o+=c; g.dispose(); }
+        const G2=new THREE.BufferGeometry(); G2.setAttribute("position",new THREE.BufferAttribute(Pp,3)); G2.setAttribute("normal",new THREE.BufferAttribute(Nn,3)); G2.setAttribute("uv",new THREE.BufferAttribute(Uu,2));
+        const mesh=new THREE.Mesh(G2,m); mesh.name="escRail"; root.add(mesh); escHR.push({t,mv}); }
+      escRails.length=0;
+    }
+    const _em=new THREE.Matrix4(), _es=new THREE.Vector3(), _ep=new THREE.Vector3(), _eq=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2);
+    function escAnim(t,force){
+      if(!escMesh) return;
+      const arr=escMesh.instanceMatrix.array;
+      for(const e of escList){
+        const sAt=(sg)=>{ const tb=e.tb; let lo=0, hi=tb.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(tb[m][0]<sg) lo=m; else hi=m; } const A=tb[lo], B=tb[hi]; return A[1]+(B[1]-A[1])*bound((sg-A[0])/((B[0]-A[0])||1),0,1); };
+        const off=((e.ms*ESC_V*t)%ESC_P+ESC_P)%ESC_P, w=e.c1-e.c0, cm=(e.c0+e.c1)/2, sMin=-e.E, sMax=e.run+e.E;
+        for(let i=0;i<e.n;i++){
+          const sg=i*ESC_P+off; let sNose=sAt(sg);
+          // 踏み段: 鼻先 sNose から上る向きへ 0.38m。上面 = 段の真ん中での歩く床の高さ
+          let s0=sNose, s1=sNose-e.dd*0.38; if(s0>s1){ const x=s0; s0=s1; s1=x; }
+          const c0=Math.max(s0,sMin), c1=Math.min(s1,sMax);
+          if(sg>e.len || c1-c0<0.01){ _em.makeScale(0,0,0); _em.toArray(arr,(e.k0+i)*16); continue; }
+          const sm=(s0+s1)/2, top=e.Y(sm)+0.015, h=Math.abs(e.Y(s0)-e.Y(s1))+0.05, sc=(c0+c1)/2, along=e.a+e.dir*sc;
+          if(e.axis==="u"){ _em.makeScale(w,h,c1-c0); _em.setPosition(cm,top-h/2,along); } else { _es.set(w,h,c1-c0); _ep.set(along,top-h/2,cm); _em.compose(_ep,_eq,_es); }
+          _em.toArray(arr,(e.k0+i)*16);
+        }
+      }
+      escMesh.instanceMatrix.needsUpdate=true;
+      for(const h of escHR) h.t.offset.x=-h.mv*ESC_V*t/HR_P;
+    }
 
     // 線路の横位置 v と高さ（データの点から）
     function trackFn(key,ti){
@@ -15301,7 +15543,7 @@ const Walk=(()=>{
       shinC.blocks.push(...sg, ...wallsV);
       // 駅舎の東の壁を入口の所だけ消す（PLATEAU の外壁）
       setCut(false); STCUT.on.value=1;
-      ib.build(root); scene.add(root); built=true;
+      ib.build(root); escFinish(); scene.add(root); built=true;
       // v78: 島式ホームの反対側の線路に、発車を待っている電車（動かない）
       for(const pk of parkList){ try {
         const g=JR.makePlayer(pk.vkey), len=g.userData.len, uHead=-8+len/2;
@@ -15318,6 +15560,7 @@ const Walk=(()=>{
           :[{c0:c-1.2,c1:c+1.2,kind:"st"},{c0:c+1.6,c1:c+2.6,kind:sgn>0?"up":"dn"},{c0:c-2.6,c1:c-1.6,kind:sgn>0?"dn":"up"}];
         const dirUp=Math.sign(a-b);   // 上へ進む向き（u か v の増える向きなら +1）
         for(const L of lanes){
+          if(L.kind!=="st"){ escalator(axis,a,b,yTop,yBot,L.c0,L.c1,L.kind==="up"); continue; }   // v89: エスカレーターは別に作る（動く踏み段・欄干・手すり）
           const lo=Math.min(a,b), hi=Math.max(a,b);
           const r=axis==="u"?{u0:lo,u1:hi,v0:L.c0,v1:L.c1}:{u0:L.c0,u1:L.c1,v0:lo,v1:hi};
           const belt=L.kind==="st"?null:(L.kind==="up"?dirUp:-dirUp)*0.5;
@@ -15333,12 +15576,64 @@ const Walk=(()=>{
           if(axis==="u"){ ib.box(slab,w,0.25,len,cm,ym-0.3,mid,0,ang); }
           else { ib.box(slab,len,0.25,w,mid,ym-0.3,cm,0,0,-ang); }
           for(const e of [L.c0,L.c1]){
-            if(L.kind==="st"){ if(axis==="u") ib.box(steel,0.04,0.04,len,e,ym+0.9,mid,0,ang); else ib.box(steel,len,0.04,0.04,mid,ym+0.9,e,0,0,-ang); }
-            else { const ee=e===L.c0?e-0.08:e+0.08;
-              if(axis==="u"){ ib.box(glassMat(),0.02,0.85,len,ee,ym+0.5,mid,0,ang); ib.box(rail,0.1,0.06,len+1.2,ee,ym+0.98,mid,0,ang); ib.box(escM,0.18,0.5,len,ee,ym-0.1,mid,0,ang); }
-              else { ib.box(glassMat(),len,0.85,0.02,mid,ym+0.5,ee,0,0,-ang); ib.box(rail,len+1.2,0.06,0.1,mid,ym+0.98,ee,0,0,-ang); ib.box(escM,len,0.5,0.18,mid,ym-0.1,ee,0,0,-ang); } }
+            if(L.kind==="st"){ if(axis==="u") ib.box(steel,0.04,0.04,len,e,ym+0.9,mid,0,ang); else ib.box(steel,len,0.04,0.04,mid,ym+0.9,e,0,0,-ang);
+              // v89: 手すりの支柱（1.2m おき。段から手すりまで）
+              const np=Math.max(2,Math.round(Math.abs(run)/1.2)); for(let i=0;i<=np;i++){ const sp=a+run*i/np, yp=yTop+(yBot-yTop)*i/np;
+                if(axis==="u") ib.box(steel,0.035,0.9,0.035,e,yp+0.45,sp); else ib.box(steel,0.035,0.9,0.035,sp,yp+0.45,e); } }
           }
         }
+      }
+      /* v89: エスカレーター（実物に合わせて作り直し）。
+         踏み段は 0.4m ごとに並び 0.5m/s で動く（両端の 1m は平らになって床の櫛板の下へ入る）。両側に内側板（ステンレス）・ガラスの欄干、
+         欄干の上の縁に黒い手すり（端は欄干の丸い端を回って下へ戻る。踏み段と同じ速さで動く）。外側は化粧板、下は斜めの底板。
+         s = a の端から b の端へ向かう距離（a, b は床の穴の端）。歩く床は踏み段の並びと同じ形（平ら→曲がり→傾斜→曲がり→平ら） */
+      function escalator(axis,a,b,yA,yB,c0,c1,up){
+        const run=Math.abs(b-a), dir=Math.sign(b-a), E=1.0, Lb=1.0, k=(yB-yA)/(run-Lb), NE=0.35, R=0.42;
+        // 傾きは床の穴の端（s=0, run）から 1m で 0 → 一定 → 0 になる（端の外は平ら。床より下へ潜らない）
+        const q=s=>s<=0?0:s<Lb?s*s/(2*Lb):s<=run-Lb?s-Lb/2:s<run?(run-Lb)-(run-s)*(run-s)/(2*Lb):run-Lb;
+        const Y=s=>yA+k*q(s);
+        const ms=(up===(yA>yB))?-1:1;   // 踏み段の進む向き（s が増えるなら +1）。上りは高い方の端へ
+        const dd=Math.sign(yA-yB);      // 下る向き（s が増えると低くなるなら +1）
+        const sOf=(u,v)=>((axis==="u"?u:v)-a)*dir;
+        const cosAt=s=>{ const g=(Y(s+0.05)-Y(s-0.05))/0.1; return 1/Math.sqrt(1+g*g); };
+        const lo=Math.min(a-dir*E,b+dir*E), hi=Math.max(a-dir*E,b+dir*E);
+        const r=axis==="u"?{u0:lo,u1:hi,v0:c0,v1:c1}:{u0:c0,u1:c1,v0:lo,v1:hi}, bs=ms*dir*0.5;
+        F(Object.assign(r,{y:(u,v)=>Y(sOf(u,v)),ceil:Math.max(yA,yB)+3.0,pri:1,belt:axis==="u"?{du:bs,dv:0}:{du:0,dv:bs},beltK:(u,v)=>cosAt(sOf(u,v))}));
+        const P=(s,c,y)=>axis==="u"?[c,y,a+dir*s]:[a+dir*s,y,c];
+        // s に沿った細長い面（f0, f1: s → [c, y]）
+        const strip=(m,s0,s1,f0,f1,ds)=>{ const pos=[], uv=[], n=Math.max(1,Math.ceil((s1-s0)/(ds||0.25)));
+          for(let i=0;i<n;i++){ const sa=s0+(s1-s0)*i/n, sb=s0+(s1-s0)*(i+1)/n, A0=f0(sa), A1=f1(sa), B0=f0(sb), B1=f1(sb);
+            const p00=P(sa,A0[0],A0[1]), p01=P(sa,A1[0],A1[1]), p10=P(sb,B0[0],B0[1]), p11=P(sb,B1[0],B1[1]);
+            pos.push(...p00,...p10,...p11,...p00,...p11,...p01); uv.push(sa,0,sb,0,sb,1,sa,0,sb,1,sa,1); }
+          const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.computeVertexNormals(); ib.geo(m,g,0,0,0); };
+        // 欄干の丸い端（半円）: 中心 (sc, yc)、out = -1 なら -s 側へふくらむ
+        const halfDisc=(m,c,sc,yc,rr,out)=>{ const pos=[], uv=[], n=10; for(let i=0;i<n;i++){ const t0=Math.PI/2+Math.PI*i/n, t1=Math.PI/2+Math.PI*(i+1)/n;
+            const A=P(sc,c,yc), B1=P(sc-out*Math.cos(t0)*rr,c,yc+Math.sin(t0)*rr), C=P(sc-out*Math.cos(t1)*rr,c,yc+Math.sin(t1)*rr);
+            pos.push(...A,...B1,...C); uv.push(0,0,1,0,1,1); }
+          const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2)); g.computeVertexNormals(); ib.geo(m,g,0,0,0); };
+        const sA=-E-NE, sB=run+E+NE, yAe=Y(sA), yBe=Y(sB), glass=glassMat();
+        for(const [e,out] of [[c0,-1],[c1,1]]){
+          strip(steel,-E,run+E,s=>[e,Y(s)-0.08],s=>[e,Y(s)+0.10]);                                   // 内側板（ステンレス）
+          strip(steel,sA,sB,s=>[e,Y(s)+0.10],s=>[e+out*0.07,Y(s)+0.14]);                             // 内側のデッキ
+          strip(glass,sA,sB,s=>[e+out*0.07,Y(s)+0.14],s=>[e+out*0.07,Y(s)+0.92]);                     // ガラスの欄干
+          halfDisc(glass,e+out*0.07,sA,yAe+0.53,0.39,-1); halfDisc(glass,e+out*0.07,sB,yBe+0.53,0.39,1);
+          strip(escM,sA-R,sB+R,s=>[e+out*0.07,Y(s)+0.14],s=>[e+out*0.17,Y(s)+0.14]);                 // 外側のデッキ
+          strip(escM,sA-R,sB+R,s=>[e+out*0.17,Y(s)+0.14],s=>[e+out*0.17,Y(s)-1.05]);                 // 外側の化粧板
+          // 手すり: 欄干の上の縁を通り、両端は欄干の丸い端を回ってデッキへ下りる
+          const pts=[], hc=e+out*0.07;
+          for(let i=0;i<=8;i++){ const t=-Math.PI/2-Math.PI*i/8; pts.push(P(sA+R*Math.cos(t),hc,yAe+0.53+R*Math.sin(t))); }
+          for(let s=sA+0.3;s<sB-0.29;s+=0.3) pts.push(P(s,hc,Y(s)+0.95));
+          for(let i=0;i<=8;i++){ const t=Math.PI/2-Math.PI*i/8; pts.push(P(sB+R*Math.cos(t),hc,yBe+0.53+R*Math.sin(t))); }
+          escRails.push({pts,mv:ms});
+        }
+        strip(escM,-0.6,run+0.6,s=>[c1+0.17,Y(s)-1.05],s=>[c0-0.17,Y(s)-1.05]);                         // 下の底板
+        // 両端: 櫛板（黄色）と乗降板（ステンレスの縞板）
+        for(const [s0,s1,se] of [[-E-1.1,-E,-E],[run+E,run+E+1.1,run+E]]){ const ye=Y(se), u0=a+dir*s0, u1=a+dir*s1;
+          if(axis==="u"){ B(steel,u0,u1,c0-0.17,c1+0.17,ye,ye+0.025); B(yellowM,a+dir*(se-0.05),a+dir*(se+0.05),c0,c1,ye+0.025,ye+0.03); }
+          else { B(steel,c0-0.17,c1+0.17,u0,u1,ye,ye+0.025); B(yellowM,c0,c1,a+dir*(se-0.05),a+dir*(se+0.05),ye+0.025,ye+0.03); } }
+        // 踏み段の道のり（弧長）の表
+        const tb=[]; let acc=0, ps=-E, py=Y(-E); for(let s=-E;s<=run+E+1e-6;s+=0.02){ const y=Y(s); acc+=Math.hypot(s-ps,y-py); tb.push([acc,s]); ps=s; py=y; }
+        escList.push({axis,a,dir,c0,c1,Y,dd,ms,run,E,tb,len:acc,n:Math.ceil(acc/0.4)});
       }
     }
     // JR の電車が岡山で停まるときの、乗り場の点（そのホームの線路側の縁の近く）
@@ -15386,7 +15681,9 @@ const Walk=(()=>{
       STCUT.box.makeBasis(new THREE.Vector3(N.x,0,N.z),new THREE.Vector3(0,1,0),new THREE.Vector3(T.x,0,T.z)).setPosition(x,c.y,z);
       STCUT.box.scale(new THREE.Vector3(c.hv,c.hy,c.hu)); STCUT.m.value.copy(STCUT.box).invert();
     }
-    function update(x,z,y){ if(!built) return; const [u,v]=uvOf(x,z); setCut(u>-33 && u<11 && v>-81 && v<27.0 && y>YG-1.5); const t=performance.now(); if(cutIn && t-jrT>1000){ jrT=t; jrScan(); } }
+    let escT=0;
+    function update(x,z,y){ if(!built) return; const [u,v]=uvOf(x,z);
+      if(escMesh && Math.hypot(u+11,v+26)<140){ escT=performance.now()/1000; escAnim(escT); } setCut(u>-33 && u<11 && v>-81 && v<27.0 && y>YG-1.5); const t=performance.now(); if(cutIn && t-jrT>1000){ jrT=t; jrScan(); } }
     function eastEntrance(){ build(); if(!built) return null; const [x,z]=xzOf(0,31); return {x,z,y:Car.hAt(x,z),yaw:Math.atan2(-N.x,-N.z)}; }
     return { build, floor, walk, ceil, belt, platformFor, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;}, get parked(){return parked;} };
   })();
@@ -15921,8 +16218,12 @@ const Walk=(()=>{
       if(dx||dz){
         if(!advance(W.x+dx,W.z+dz)){
           let ok=false;
+          // v89: 駅の階段・跨線橋の上では、壁に沿って（板の向きに）進む
+          const ap=accPiece(W.x,W.z,W.y); if(ap && Math.abs(ap.h-W.y)<0.3){ const k=dx*ap.p.ax+dz*ap.p.az; if(Math.abs(k)>1e-4) ok=advance(W.x+ap.p.ax*k,W.z+ap.p.az*k); }
+          if(!ok){
           if(dx && !W.car) ok=advance(W.x+dx,W.z); if(!ok) W.vx*=0.4;
           if(dz && !W.car) { if(!advance(W.x,W.z+dz)) W.vz*=0.4; }
+          }
         }
       }
       if(!W.car && !W.onStep){
@@ -16567,7 +16868,7 @@ const Walk=(()=>{
   window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; S.clock=(S.clock||0)+0.05; S.t+=0.05; for(const l of services) service(l,0.05); } taxiTick(0.05); if(!W.taxi) movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
   window.__walkETA=(l,j,h)=>arrivals(l,j,h||3600); window.__walkReg=register; window.__walkBoard=()=>boardStops();
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
-  window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__trackDist=trackDist; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
+  window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__trackDist=trackDist; window.__accFloor=accFloor; window.__wdbg=(x,z,y)=>({u:usable(x,z,y),d:deck(x,z,y),pl:!!platformAt(x,z),acc:accFloor(x,z,y),sol:accSolid(x,z,y),sd:stepDownOk(x,z,deck(x,z,y))}); window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   return {start,tick,register,get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
 })();
 
