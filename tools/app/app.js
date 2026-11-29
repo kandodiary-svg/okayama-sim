@@ -2023,9 +2023,16 @@ function trafficPts(tj, e){
   for(let k = 0; k < e.m; k++){ const q = (e.o + k) * 3; out[k] = [A[q], A[q + 1], A[q + 2]]; }
   return out;
 }
+/* v80: 写真（航空写真・外壁の写真など）は GPU に送った後、ブラウザ側に残る画像（展開済みで 1 枚十数〜百数十 MB）を手放す。
+   画質は同じ（GPU 側の絵はそのまま）。描画が一度止まって戻った時（WebGL の復帰）は、絵を送り直せないのでページを読み直す */
+const TexMem = (() => { let n = 0;
+  function free(){ const im = this.image; if(!im || im.__freed) return; this.image = { width:im.width, height:im.height, __freed:true, complete:true }; this.onUpdate = null; n++; }
+  canvas.addEventListener("webglcontextrestored", () => { if(n) location.reload(); }, false);
+  return { mark(t){ t.onUpdate = free; return t; }, get count(){ return n; } };
+})();
 function loadTex(fn){
   // v41.13: 画像の読み込みに失敗したら少し待って 2 回まで再試行（それでも駄目なら今まで通り null）
-  return new Promise(res=>{ const go = n => new THREE.TextureLoader().load("data/"+fn, t=>{ t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy()); loaded+=900e3; progress(); res(t); }, undefined,
+  return new Promise(res=>{ const go = n => new THREE.TextureLoader().load("data/"+fn, t=>{ t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy()); TexMem.mark(t); loaded+=900e3; progress(); res(t); }, undefined,
     ()=>{ if(n < 3){ console.warn("retry tex", fn, n + "/3"); setTimeout(()=>go(n + 1), 500 * n * n); } else { console.warn("tex failed", fn); res(null); } }); go(1); });
 }
 /* ---------------- 時間帯・天気（v16） ----------------
@@ -2369,6 +2376,7 @@ async function loadAll(){
     Loc.init(pj, tj); if(bj) Bus.init(bj); } catch(e){ console.warn("bus/places", e); }
   if(tj){ for(const l of tj.lanes) l.p=null; for(const c of tj.conns) c.p=null; tj.PTS=null; }   // v29: 車線の形は Traffic・Loc の中に作り終えたので、元の JSON の点は捨てる（メモリ）
   buildRoutePicker(); setupRoute(S.key, true);
+  S._bufs = null;   // v80: 読み込んだ元のファイル（地面・電線など）への参照を手放す（使う所は自分で持っている）
   await _memlog("bus_loc_free");
   Prefs.restore();
   Trams.populate(S.key, S.cum[0]+40, S.vehicle);
@@ -3651,7 +3659,9 @@ function buildGroundOV(g, buf){
     const T={x0:g.x0+ti*g.step, z0:g.z0+tj*g.step, size:TS, ti, tj, hi:null, lo:[]};
     const cells=[];
     for(let j=tj;j<Math.min(nz-1,tj+cellsPer);j+=4) for(let i=ti;i<Math.min(nx-1,ti+cellsPer);i+=4){ if(MK[j*nx+i]) cells.push(j,i); }
-    if(cells.length){ const m=new THREE.Mesh(mk(cells, U0, V0, 4), ovMat); m.name="ground"; m.receiveShadow=true; world.add(m); T.lo.push(m); }
+    // v80: 粗い地面（16m）は、見える距離に入ってから作る（以前は街の外れまで全部を最初に作り、見えない所の配列だけで 100MB を超えていた）。ヘリは遠くまで見えるので今まで通り全部
+    if(cells.length){ const cz=Int32Array.from(cells); T.mkLo=()=>{ const m=new THREE.Mesh(mk(cz, U0, V0, 4), ovMat); m.name="ground"; m.receiveShadow=true; world.add(m); T.lo.push(m); };
+      if(NEED.hmax || PAGE==="all") T.mkLo(); }
     GROUND_TILES.push(T);
   }
   // 近くの細かい面（ページごとに分ける。ページが無い間は縮小写真を同じ位置に貼る）
@@ -3677,10 +3687,14 @@ function groundTick(c, heli, gy, budget){
   if(!_gb) return;
   const lift = heli ? (c.y-gy)*0.7 : 0;
   const L = GROUND_TILES.map(T=>{ const dx=Math.max(T.x0-c.x,0,c.x-(T.x0+T.size)), dz=Math.max(T.z0-c.z,0,c.z-(T.z0+T.size)); return [T, Math.hypot(dx,dz,lift)]; }).sort((a,b)=>a[1]-b[1]);
+  const loR = heli ? 1e9 : camera.far + 400, lazy = !(NEED.hmax || PAGE==="all");
   for(const [T,d] of L){
     if(d<GROUND_NEAR && !T.hi && budget>0){ _gb.buildHi(T); budget--; }
     if(T.hi && d>GROUND_DROP){ _gb.dropHi(T); }
     const near = !!T.hi && d<GROUND_NEAR;
+    // v80: 粗い地面は「細かい地面が出ていない、見える距離の中」だけ持つ（細かい方が出ている所・遠すぎる所の分は捨てる）
+    if(T.mkLo && !T.lo.length && !near && d<loR) T.mkLo();
+    else if(lazy && T.mkLo && T.lo.length && (near || d>loR+1200)){ for(const m of T.lo){ world.remove(m); m.geometry.dispose(); } T.lo.length=0; }
     if(T.hi) for(const m of T.hi) m.visible=near;
     for(const m of T.lo) m.visible=!near;
   }
@@ -4209,7 +4223,8 @@ function buildChunks(chunks, bufs, atlas, ortho){
     mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name=c.layer; mesh.userData.file=c.file;
     mesh.receiveShadow = true; mesh.castShadow = /^(bldg|veg|frn|bridge|signal|stop|wire)$/.test(c.layer);
     world.add(mesh);
-    if(c.layer==="bldg" && c.mat==="ortho" && Car.G){ const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; world.add(rp); } }   // v55: 屋上の縁・設備
+    if(c.layer==="bldg" && c.mat==="ortho" && Car.G){ const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; world.add(rp);
+        const rg = rp.geometry; if(rg && rg.attributes && rg.attributes.position){ const nm = Object.keys(rg.attributes); GeoMem.release(rg, nm, () => { const t = RoofProps.build(c, q), o = {}; for(const k of nm) o[k] = t.geometry.attributes[k].array; t.geometry.dispose(); return o; }); } } }   // v80: 屋上の設備も GPU に送った後は配列を捨てる   // v55: 屋上の縁・設備
   }
 }
 /* 自動販売機の前面（4 種） */
@@ -10222,13 +10237,27 @@ const JR = (() => {
     // バラスト＋枕木（手続き的テクスチャ。線路方向に 0.6m おきの枕木）
     const bt = canvasTex(64, 128, (g, w, h) => { noise(g, w, h, "#6d665d", 0.25, 2500); for(let y = 0; y < h; y += 32){ g.fillStyle = "#57534e"; g.fillRect(4, y + 4, w - 8, 12); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(4, y + 15, w - 8, 2); } });
     const BM = new THREE.MeshLambertMaterial({ map: bt });
-    for(const [ck, G] of Gm){
+    // v80: 線路・高架の形は、見える距離に入った区間（約 2km ごと）だけ持つ。以前は県内の全区間を最初に作り、見えない所の配列だけで約 70MB あった。
+    //      作り直しは genStatic（同じ入力なので同じ形）。ヘリ・全部のページは遠くまで見えるので今まで通り全部作る
+    const LAZY = !(NEED.hmax || PAGE === "all"), built = new Map(), bnd = new Map();
+    const one = (ck, G) => { const list = []; const at = root.children.length;
       mk(G.deck, MT.deck, "deck", ck); mk(G.tube, MT.tube, "tube", ck); mk(G.lamp, MT.lamp, "lamp", ck); mk(G.wall, MT.wall, "wall", ck); mk(G.slab, MT.slab, "slab", ck);
       if(G.ballast.length){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(G.ballast, 3)); g.computeVertexNormals();
-        // UV: 横 = 0..1、縦 = 世界座標の長さ / 2.4m（4 本の枕木）
         g.setAttribute("uv", new THREE.Float32BufferAttribute(ballastUV(G.ballast), 2)); GeoMem.release(g, ["position", "normal", "uv"], regen(ck, "ballast", true)); const m = new THREE.Mesh(g, BM); m.receiveShadow = true; root.add(m); }
       mk(G.rail, MT.rail, "rail", ck);
-    }
+      for(let i = at; i < root.children.length; i++) list.push(root.children[i]); built.set(ck, list); };
+    for(const [ck, G] of Gm){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for(const k in G){ const a = G[k]; for(let i = 0; i < a.length; i += 3){ const x = a[i], z = a[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; } }
+      bnd.set(ck, { x0, x1, z0, z1 }); }
+    const want = (ck, c) => { const b = bnd.get(ck); if(!b || b.x0 > b.x1) return false; const dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); return Math.hypot(dx, dz) < camera.far + 600; };
+    const c0 = camera.position.lengthSq() > 1 ? camera.position : { x:0, z:0 };
+    for(const [ck, G] of (LAZY ? [] : Gm)) one(ck, G);
+    if(LAZY){ for(const [ck, G] of Gm) if(want(ck, c0)) one(ck, G);
+      setInterval(() => { const c = camera.position; let G2 = null;
+        for(const ck of bnd.keys()){ const w = want(ck, c), have = built.has(ck);
+          if(w && !have){ G2 = G2 || gen().G; const G = G2.get(ck); if(G) one(ck, G); }
+          else if(!w && have){ const b = bnd.get(ck), dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); if(Math.hypot(dx, dz) < camera.far + 1800) continue;
+            for(const m of built.get(ck)){ root.remove(m); m.geometry.dispose(); } built.delete(ck); } } }, 1500); }
     // 橋脚
     if(D.piers && D.piers.length){
       const N = D.piers.length, g = new THREE.BoxGeometry(1.3, 1, 1.5); g.translate(0, 0.5, 0);
