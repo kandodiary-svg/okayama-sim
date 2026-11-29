@@ -3543,12 +3543,47 @@ const NightL = (() => {
 const StopTops = (() => {
   const cells = new Map(), C = 8; let n = 0;
   const key = (i, j) => i * 100003 + j;
+  // v85: 電停のホームの手すり・柵（縦の面で高さ 1.4m 未満、台の上にあるもの）。徒歩でこれを横切っては動けない
+  const rails = new Map(), railSeen = new Set(); let nr = 0;
+  function addRail(c, ax, ay, az, bx, by, bz, cx, cy, cz){
+    const y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy); if(y1 - y0 > 1.4 || y1 - y0 < 0.01) return;   // 細い横桟（数 cm）も拾う
+    const mx = (ax + bx + cx) / 3, mz = (az + bz + cz) / 3, g = Car.hAt(mx, mz, y0); if(y0 < g + 0.15 || y1 > g + 2.2) return;
+    // 一番長い水平の辺を線分にする
+    const P = [[ax, az], [bx, bz], [cx, cz]]; let s = null, L = 0.15;
+    for(const [i, j] of [[0, 1], [0, 2], [1, 2]]){ const l = Math.hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]); if(l > L){ L = l; s = [P[i][0], P[i][1], P[j][0], P[j][1], y0, y1]; } }
+    if(!s || L > 40) return;
+    const id = s.map(v => Math.round(v * 10)).join(","); if(railSeen.has(id)) return; railSeen.add(id);   // 読み込み直し・重なった面で同じ線分を増やさない
+    nr++; s.push(c.layer === "frn" ? 1 : 0);
+    const i0 = Math.floor(Math.min(s[0], s[2]) / C), i1 = Math.floor(Math.max(s[0], s[2]) / C), j0 = Math.floor(Math.min(s[1], s[3]) / C), j1 = Math.floor(Math.max(s[1], s[3]) / C);
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const k = key(i, j); let a = rails.get(k); if(!a) rails.set(k, a = []); a.push(s); }
+  }
+  function onTop(s){
+    if(s[7] !== undefined) return s[7];
+    const mx = (s[0] + s[2]) / 2, mz = (s[1] + s[3]) / 2, sx = s[2] - s[0], sz = s[3] - s[1], l = Math.hypot(sx, sz) || 1, px = -sz / l * 0.3, pz = sx / l * 0.3;
+    let r = false; for(const k of [0, 1, -1]){ const t = at(mx + px * k, mz + pz * k, s[4]); if(t !== null && Math.abs(t - s[4]) < 0.15){ r = true; break; } }
+    return (s[7] = r);
+  }
+  // (x0,z0)→(x1,z1) の移動が手すりを横切るか（上端が足もとの高さ y より 0.7m 以上高く、下端が 1.6m 以内のものだけ）
+  function crossRail(x0, z0, x1, z1, y, pass){
+    const a = rails.get(key(Math.floor(x1 / C), Math.floor(z1 / C))); if(!a) return false;
+    const dx = x1 - x0, dz = z1 - z0, R = 0.22;   // 体の半径ぶん手前で止まる
+    const l = Math.hypot(dx, dz) || 1, ex = x1 + dx / l * R, ez = z1 + dz / l * R;
+    for(const s of a){
+      if(s[5] < y + 0.7 || s[4] > y + 1.6) continue;   // 膝より低いもの（ホームの側面など）は段として扱う
+      if(s[6] === 1 && !onTop(s)) continue;   // 街の小物（frn）の柵は、電停などの台の上に立っているものだけ
+      const sx = s[2] - s[0], sz = s[3] - s[1], den = (ex - x0) * sz - (ez - z0) * sx; if(Math.abs(den) < 1e-9) continue;
+      const t = ((s[0] - x0) * sz - (s[1] - z0) * sx) / den, u = ((s[0] - x0) * (ez - z0) - (s[1] - z0) * (ex - x0)) / den;
+      if(t > 0 && t <= 1 && u >= -0.02 && u <= 1.02 && !(pass && pass(s, x1, z1))) return true;
+    }
+    return false;
+  }
   function add(c, q){
     const o = c.origin, sc = c.scale;
     for(let t = 0; t + 8 < c.count * 3; t += 9){
       const ax = o[0] + q[t] * sc, ay = o[1] + q[t+1] * sc, az = o[2] + q[t+2] * sc, bx = o[0] + q[t+3] * sc, by = o[1] + q[t+4] * sc, bz = o[2] + q[t+5] * sc, cx = o[0] + q[t+6] * sc, cy = o[1] + q[t+7] * sc, cz = o[2] + q[t+8] * sc;
       const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nl = Math.hypot(nx, ny, nz);
+      if(nl > 1e-4 && Math.abs(ny) / nl < 0.3){ addRail(c, ax, ay, az, bx, by, bz, cx, cy, cz); continue; }
       if(nl < 1e-4 || Math.abs(ny) / nl < 0.92) continue;
       const mx = (ax + bx + cx) / 3, mz = (az + bz + cz) / 3, my = (ay + by + cy) / 3, g = Car.hAt(mx, mz, my), dy = my - g;
       if(dy < 0.08 || dy > 1.3) continue;
@@ -3570,7 +3605,7 @@ const StopTops = (() => {
     }
     return best;
   }
-  return { add, at, get n(){ return n; } };
+  return { add, at, crossRail, rails, get n(){ return n; }, get nr(){ return nr; } };
 })();
 const STCUT={box:new THREE.Matrix4(), m:{value:new THREE.Matrix4()}, on:{value:0}};   // v71: 駅舎の東口の抜き
 const Env = (() => {
@@ -14544,8 +14579,42 @@ const Walk=(()=>{
     if((x>=-6 && x<=27 && z>=-4.45 && z<=-1.75 || x>=57.4 && x<=84.1 && z>=-5 && z<=-2.75) &&
       (y===undefined || Math.abs(y-3.16)<0.72)) return 3.16;
     const g=Car.hAt(x,z,y), tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
-    if(tp!==null && tp>g+0.05 && (y===undefined || tp-y<0.45)) return tp;   // 0.45m までの段は上がる
+    if(tp!==null && tp>g+0.05 && (y===undefined || tp-y<(Math.abs(y-g)<0.1?0.62:0.45))) return tp;   // 0.45m までの段は上がる。v85: 道路から電停のホーム（約 0.5m）へは 0.62m まで
     return g;
+  }
+  /* v85: 路面電車の軌道の中心線からの距離（m）。電停のホームから降りられるのは、線路（中心線から 1.9m 以内）でない所だけ */
+  let trackCells=null;
+  function trackDist(x,z){
+    if(!trackCells){ trackCells=new Map();
+      const lines=services.filter(l=>l.kind==="tram" && l.path), ends=lines.map(l=>{ const P=l.path.P, n=l.path.n; return [P[n*3-3],P[n*3-1]]; });
+      for(const l of lines){ const P=l.path.P, n=l.path.n, pts=[];
+        // 始発の電停では電車が線路データの始点より手前（s<0）に停まる。始点から後ろへ、到着側の線路の終点の横（6m 以内）に来るまで（最長 40m）延ばす
+        const back=[]; for(let s=-2;s>=-40;s-=2){ const q=pathPt(l.path,s); back.push([q.x,0,q.z]); if(ends.some(e=>Math.hypot(e[0]-q.x,e[1]-q.z)<6)) break; }
+        pts.push(...back.reverse()); for(let i=0;i<n;i++) pts.push([P[i*3],0,P[i*3+2]]);
+        for(let i=0;i+1<pts.length;i++){ const a=pts[i], b=pts[i+1], seg=[a[0],a[2],b[0],b[2]];
+          const i0=Math.floor((Math.min(a[0],b[0])-2)/4), i1=Math.floor((Math.max(a[0],b[0])+2)/4), j0=Math.floor((Math.min(a[2],b[2])-2)/4), j1=Math.floor((Math.max(a[2],b[2])+2)/4);
+          for(let ci=i0;ci<=i1;ci++) for(let cj=j0;cj<=j1;cj++){ const kk=ci*100003+cj; let l=trackCells.get(kk); if(!l) trackCells.set(kk,l=[]); l.push(seg); } } } }
+    const l=trackCells.get(Math.floor(x/4)*100003+Math.floor(z/4)); if(!l) return 9;
+    let best=9; for(const [ax,az,bx,bz] of l){ const dx=bx-ax, dz=bz-az, L=dx*dx+dz*dz, u=L>0?Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L)):0, d=Math.hypot(x-ax-dx*u,z-az-dz*u); if(d<best){ best=d; trackDir[0]=dx; trackDir[1]=dz; } }
+    return best;
+  }
+  const trackDir=[1,0];
+  /* 電停のホームの端（線路と直角）の手すりは、データでは端をふさいでいることが多い（岡山駅前の駅側の端・柳川の横断歩道側など）が、
+     実際は端から広場や横断歩道へ出る。その先 1m が線路・建物でなければ通してよい。線路沿いの手すりは通さない */
+  function railPass(s,x,z){
+    if(trackDist((s[0]+s[2])/2,(s[1]+s[3])/2)>8) return false;
+    const sx=s[2]-s[0], sz=s[3]-s[1], tl=Math.hypot(trackDir[0],trackDir[1])||1, sl=Math.hypot(sx,sz)||1;
+    if(Math.abs((sx*trackDir[0]+sz*trackDir[1])/(tl*sl))>0.5) return false;
+    const mx=x-W.x, mz=z-W.z, ml=Math.hypot(mx,mz)||1, fx=x+mx/ml*1.0, fz=z+mz/ml*1.0;
+    return Car.pedestrianSurface(fx,fz)!==9 && trackDist(fx,fz)>1.9;
+  }
+  // 段を降りてよいか。普通は 0.32m まで。電停などの台（StopTops）の上からは 0.65m まで降りられるが、線路の上（中心線から 1.9m 以内）へは降りない
+  function stepDownOk(x,z,y){
+    const down=W.y-y; if(down<=0.08) return true;
+    let onTop=false;
+    if(Station.floor(W.x,W.z,W.y)===null && !platformAt(W.x,W.z)){ const g=Car.hAt(W.x,W.z,W.y), tp=StopTops.at(W.x,W.z,W.y); onTop=tp!==null && Math.abs(tp-W.y)<0.1 && tp>g+0.05; }
+    if(!onTop) return down<=0.32;
+    return down<=0.65 && trackDist(x,z)>1.9;
   }
   function usable(x,z,y){
     const st=Station.walk(x,z,y);
@@ -15540,6 +15609,7 @@ const Walk=(()=>{
     }
   }
   function buildServices(){
+    trackCells=null;
     if(Bus.data?.stops?.length){
       const b=Bus.data;
       add("bus",{track:b.path,stops:b.stops,signals:b.signals,speed:b.speed,label:"両備バス 314 西大寺線",dest:b.dest},makeRyobiBus(b.dest.replace("バスセンター","BC")));
@@ -15707,7 +15777,7 @@ const Walk=(()=>{
         if(!usable(x,z,W.y)) return false;
         for(const [a,b] of [[R_BODY,0],[-R_BODY,0],[0,R_BODY],[0,-R_BODY]]) if(!usable(x+a,z+b,W.y)){ const q=vehicleAt(x+a,z+b,W.y); if(!q || !(q.door||q.enter)) return false; }
         const y=deck(x,z,W.y);
-        if(!Number.isFinite(y)||Math.abs(y-W.y)>0.6 || y<W.y-0.32 || Obs.hit(x,z,0.18,own,o=>o.ped||o.walkService,y)) return false;   // ホームの縁から線路へは降りない
+        if(!Number.isFinite(y)||Math.abs(y-W.y)>0.65 || !stepDownOk(x,z,y) || StopTops.crossRail(W.x,W.z,x,z,Math.min(y,W.y),railPass) || Obs.hit(x,z,0.18,own,o=>o.ped||o.walkService,y)) return false;   // ホームの縁から線路へは降りない
         moved+=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=y; return true;
       };
       if(dx||dz){
@@ -16259,7 +16329,7 @@ const Walk=(()=>{
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
   window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; for(const l of services) service(l,0.05); } taxiTick(0.05); if(!W.taxi) movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
-  window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
+  window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__trackDist=trackDist; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   return {start,tick,register,get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
 })();
 
