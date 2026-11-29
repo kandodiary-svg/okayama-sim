@@ -10320,9 +10320,9 @@ const JR = (() => {
   const SERV = {
     shinkansen: { head: 450, vmax: 62, dec: 0.72, acc: 0.45, dwell: [55, 75], sets: [["n700", 16, 0.6], ["n700k", 8, 0.4]], both: false },
     sanyo:      { head: 600, vmax: 30, dec: 0.9, acc: 0.6, dwell: [30, 50], sets: [["u227", 3, 0.35], ["u227", 5, 0.2], ["y115", 4, 0.3], ["y115", 6, 0.15]], both: false },
-    uno:        { head: 900, vmax: 28, dec: 0.9, acc: 0.6, dwell: [120, 300], sets: [["ml223", 5, 0.5], ["u227", 2, 0.25], ["u227", 4, 0.25]], both: true, term: true },
-    tsuyama:    { head: 1800, vmax: 22, dec: 0.8, acc: 0.45, dwell: [240, 480], sets: [["kiha47", 2, 1]], both: true, term: true },
-    kibi:       { head: 1800, vmax: 22, dec: 0.8, acc: 0.45, dwell: [240, 480], sets: [["kiha47", 2, 1]], both: true, term: true },
+    uno:        { head: 900, vmax: 28, dec: 0.9, acc: 0.6, dwell: [90, 180], sets: [["ml223", 5, 0.5], ["u227", 2, 0.25], ["u227", 4, 0.25]], both: true, term: true },
+    tsuyama:    { head: 1800, vmax: 22, dec: 0.8, acc: 0.45, dwell: [150, 300], sets: [["kiha47", 2, 1]], both: true, term: true },
+    kibi:       { head: 1800, vmax: 22, dec: 0.8, acc: 0.45, dwell: [150, 300], sets: [["kiha47", 2, 1]], both: true, term: true },
   };
   const inData = (x, z) => dataIn(x, z, 2);   // v29
   function pt(L, s, out){ const n = L.n; let f = Math.max(0, Math.min(n - 1.001, s / 2)); const i = Math.floor(f), t = f - i, p = L.p;
@@ -14386,6 +14386,8 @@ const Walk=(()=>{
     crowd.commit(n);
   }
 
+  /* v87: 停車時間（秒）。途中の停留所は 路面電車 約 20・バス 約 18・JR 約 30（±20%）、始発は発車前に少し長め、終点は降りるだけ */
+  const DWELL={tram:20,bus:18,jr:30}, ORIGIN_DW={tram:30,bus:30,jr:60}, LAST_DW=14;
   /* ================= 乗り物（運行） ================= */
   function add(kind,data,model,offset=0){
     const path=mkPath(data.track), line={kind,path,model,stops:[],signals:data.signals||[],speed:data.speed,
@@ -14398,7 +14400,7 @@ const Walk=(()=>{
     line.intervals=kind==="tram"?Trams.intervals(path):[];
     line.held=0; line.first=true;
     line.dest=line.stops.at(-1).name;
-    line.dwell=kind==="bus"||kind==="jr"?50:24;
+    line.dwell=ORIGIN_DW[kind];   // v87: 始発での停車（以前はバス・JR 50 秒）
     line.dwellLength=line.dwell;
     line.doors=0; line.travel=line.stops[0].arc;
     if(offset){
@@ -14913,22 +14915,21 @@ const Walk=(()=>{
     if(line.done){
       line.wait-=dt;
       if(line.wait>0 || aboard) return;
-      line.index=0; line.travel=line.stops[0].arc; line.done=false; line.dwell=line.dwellLength=24;
+      line.index=0; line.travel=line.stops[0].arc; line.done=false; line.dwell=line.dwellLength=ORIGIN_DW[line.kind]; line.runOK=false;
       line.model.visible=true; place(line);return;
     }
     if(line.dwell>0){
       line.held+=dt;
       if(line.held<0.05 || !line.openSide) line.openSide=stop.entry?sideToward(line,stop.entry):1;
-      const waitForPlayer=line.first && line.index===0 && line.kind!=="tram" &&
-        stop.entry && near(W,stop.entry)>10 && line.held<160 && !aboard;
-      const offer=line.initialOffer && line.first && !aboard && stop.entry && near(W,stop.entry)<10 && line.held<240;
-      if((!waitForPlayer && !offer) || line.dwell>8) line.dwell=Math.max(0,line.dwell-dt);
-      if(line.dwell<2.2 && playerAtDoor(line) && line.held<line.dwellLength+60) line.dwell=2.2;
+      // v87: 始めの 1 本だけ、近くにいる自分を少し待つ（以前は遠くにいても最長 160〜240 秒待っていた）。あとは時刻表どおり
+      const offer=line.initialOffer && line.first && !aboard && stop.entry && near(W,stop.entry)<10 && line.held<75;
+      if(!offer || line.dwell>8) line.dwell=Math.max(0,line.dwell-dt);
+      if(line.dwell<2.2 && playerAtDoor(line) && line.held<line.dwellLength+15) line.dwell=2.2;
       line.doors=bound(Math.min((line.dwellLength-line.dwell)/1.6,line.dwell/1.6),0,1);
       if(last && aboard && line.dwell<3) line.dwell=3;
       if(line.dwell<=0){
         if(last){line.done=true;line.wait=56;if(line.route){ const R=line.route, nk=Env.st.time==="night"?1.7:1, dep=Math.max((W.clock||0)+25,R.slot); R.slot=dep+R.H*nk; line.wait=dep-(W.clock||0); } line.model.visible=false;for(const b of Trams.blocks)if(b.owner===line)b.owner=null;}
-        else {line.index++;line.first=false;line.requested=false;line.held=0;if(aboard) announce("次は、"+line.stops[line.index].name+"です。");}
+        else {line.index++;line.first=false;line.requested=false;line.held=0;line.runT=0;line.runOK=true;if(aboard) announce("次は、"+line.stops[line.index].name+"です。");}
       }
     }else{
       let gap=Math.min(stop.arc-line.travel,tramClearance(line));
@@ -14957,15 +14958,113 @@ const Walk=(()=>{
       const want=bound(target-line.v,-1.6,0.95);
       line.acc=(line.acc||0)+bound(want-(line.acc||0),-2.2*dt,2.2*dt);
       line.v=Math.max(0,line.v+line.acc*dt); if(line.v>target+0.3) line.v=Math.max(target,line.v-1.8*dt);
-      line.travel+=Math.min(Math.max(0,gap),line.v*dt);
+      line.travel+=Math.min(Math.max(0,gap),line.v*dt); line.runT=(line.runT||0)+dt;
       if(stop.arc-line.travel<0.21 && line.v<1){
-        line.travel=stop.arc;line.v=0;line.acc=0;line.dwell=line.dwellLength=line.kind==="tram"?24:line.kind==="bus"?30:45;line.held=0;line.openSide=0;
+        // v87: 停車時間を実際に近く（以前は 電車 24・バス 30・JR 45 秒の固定）。乗り降りの多少でばらつく。終点は降りるだけ
+        line.travel=stop.arc;line.v=0;line.acc=0;line.dwell=line.dwellLength=(last?LAST_DW:DWELL[line.kind])*(0.8+Math.random()*0.45);line.held=0;line.openSide=0;
+        learnSeg(line);
         if(aboard) announce(stop.name+"です。");
       }
       line.doors=0;
     }
     doorSound(line);
     place(line);
+  }
+
+  /* ================= v87: 到着予定（あと何分）と時刻表 =================
+     走っている車両の今の位置と、区間ごとに実際にかかった時間（走るたびに覚える）から、各停留所に着く・出る時刻を予測する。
+     車庫で待っている車両は次の発車時刻（line.wait）から。それより先は運転間隔どおりに並べる */
+  const AVG_V={tram:5.3,bus:6.0,jr:16};   // 信号待ちも含めた区間の平均（試走で測った値）。走るたびに実測で置き換わる
+  function segT(l,i){
+    const R=l.route||(l.route={}), seg=R.seg||(R.seg=[]);
+    if(seg[i]==null) seg[i]=Math.max(0,l.stops[i].arc-l.stops[i-1].arc)/AVG_V[l.kind]+10;
+    return seg[i];
+  }
+  function learnSeg(l){
+    if(!l.runOK || !l.index) return;
+    const R=l.route||(l.route={}), seg=R.seg||(R.seg=[]), t=l.runT||0;
+    seg[l.index]=seg[l.index]==null?t:seg[l.index]*0.5+t*0.5; l.runOK=false;
+  }
+  // 停留所 j に着くまで・出るまでの秒（もう通り過ぎていれば null）
+  function etaOf(l,j){
+    const n=l.stops.length; if(j<0 || j>=n) return null;
+    let i, dep;
+    if(l.done){ const a=Math.max(0,l.wait); if(j===0) return {arr:a,dep:a+ORIGIN_DW[l.kind]}; i=0; dep=a+ORIGIN_DW[l.kind]; }
+    else if(l.dwell>0){ if(j<l.index) return null; if(j===l.index) return {arr:0,dep:l.dwell,here:true}; i=l.index; dep=l.dwell; }
+    else { i=l.index; if(j<i) return null;
+      const a=i>0?l.stops[i-1].arc:l.travel, b=l.stops[i].arc, f=b>a?bound((b-l.travel)/(b-a),0,1):0, arr=f*(i>0?segT(l,i):0);
+      if(j===i) return {arr,dep:arr+DWELL[l.kind]}; dep=arr+DWELL[l.kind]; }
+    return onward(l,i,dep,j);
+  }
+  // 停留所 i を dep 秒後に出た車両が、j に着く・出る時刻
+  function onward(l,i,dep,j){
+    const n=l.stops.length;
+    for(let k=i+1;k<=j;k++){ const arr=dep+segT(l,k); if(k===j) return {arr,dep:arr+(k===n-1?0:DWELL[l.kind])}; dep=arr+DWELL[l.kind]; }
+    return null;
+  }
+  // 系統（同じ経路の車両の組）ごとに、停留所 j に来る便を早い順に。horizon 秒先まで運転間隔で延ばす
+  function arrivals(base,j,horizon){
+    const R=base.route, out=[], fin=[], nk=Env.st.time==="night"?1.7:1, last=base.stops.length-1;
+    for(const l of services){ if(l.route!==R) continue; const e=etaOf(l,j); if(e) out.push(e);
+      if(!l.done){ const f=etaOf(l,last); if(f) fin.push(f.arr+LAST_DW); } }
+    // 走っている車両は終点に着いたあと、車庫で次の発車時刻（service() の line.done と同じ割り振り）を待ってまた始発から
+    if(R && R.H){ let slot=Math.max(0,(R.slot||0)-(W.clock||0));
+      for(const f of fin.sort((a,b)=>a-b)){ const t0=Math.max(f+25,slot); slot=t0+R.H*nk; if(t0>horizon) break;
+        const e=j===0?{arr:t0,dep:t0+ORIGIN_DW[base.kind]}:onward(base,0,t0+ORIGIN_DW[base.kind],j); if(e) out.push({...e,proj:true}); } }
+    out.sort((a,b)=>a.arr-b.arr);
+    if(R && R.H && out.length){ const H=R.H*(Env.st.time==="night"?1.7:1); let last=out.at(-1);
+      while(last.arr+H<horizon && out.length<40){ last={arr:last.arr+H,dep:last.dep+H,proj:true}; out.push(last); } }
+    return out;
+  }
+  const hhmm=t=>{ t=Math.floor(t); return String(Math.floor(t/3600)%24).padStart(2,"0")+":"+String(Math.floor(t/60)%60).padStart(2,"0"); };
+  const escB=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const lineName=l=>l.label.replace(/^岡電 /,"").replace(/^両備バス /,"両備 ").replace(/（.*?）/g,"");
+  // 自分のいる停留所（のりば）: いちばん近い停留所と、同じ名前・すぐ隣ののりば（反対向き・別の系統）をまとめる
+  function boardStops(){
+    let best=null;
+    for(const l of services){ if(l.copy) continue; for(let j=0;j<l.stops.length-1;j++){ const s=l.stops[j]; if(!s.entry) continue; const d=near(W,s.entry); if(Math.abs((W.y||0)-(s.entry.y||0))>12) continue; if(!best||d<best.d) best={d,s}; } }
+    if(!best || best.d>45) return null;
+    const groups=[];
+    for(const l of services){ if(l.copy) continue; for(let j=0;j<l.stops.length-1;j++){ const s=l.stops[j]; if(!s.entry) continue;
+      const d=near(s.entry,best.s.entry); if(d<35 || (s.name===best.s.name && d<160)){ groups.push({l,j}); break; } } }
+    return {name:best.s.name,d:best.d,groups};
+  }
+  const minTxt=(sec)=>sec<60?"まもなく":"あと"+Math.ceil(sec/60)+"分";
+  let ttOpen=false, boardKey="";
+  const boardEl=$("walk-board"), ttBtn=$("walk-tt");
+  function board(r){
+    if(!boardEl) return;
+    const B=(!r && !W.taxi)?boardStops():null;
+    if(ttBtn) ttBtn.hidden=!B;
+    if(!B){ if(!boardEl.hidden){ boardEl.hidden=true; boardKey=""; } return; }
+    const now=S.clock||0, rows=[];
+    let html="<div class=wb-h><b>"+escB(B.name)+"</b><span>"+hhmm(now)+" 現在</span></div>";
+    for(const {l,j} of B.groups){
+      const list=arrivals(l,j,ttOpen?3600:1800), origin=j===0;
+      const nm=lineName(l), dest=l.dest+"行き";
+      if(!list.length){ rows.push("<div class=wb-row><span class=wb-line>"+escB(nm)+"</span><span class=wb-dest>"+escB(dest)+"</span><span class=wb-min>本日の運転は終了</span></div>"); continue; }
+      const a=list[0], cnt=origin?a.dep:a.arr;
+      const state=a.here?(origin?"発車まで"+(a.dep<60?"まもなく":Math.ceil(a.dep/60)+"分"):"停車中"):origin?"発車まで"+(cnt<60?"まもなく":Math.ceil(cnt/60)+"分"):minTxt(cnt);
+      const nxt=list[1]?"次 "+hhmm(now+list[1].dep):"";
+      rows.push("<div class=wb-row"+(a.here||cnt<60?" data-hot":"")+"><span class=wb-line>"+escB(nm)+"</span><span class=wb-dest>"+escB(dest)+"</span><span class=wb-t>"+hhmm(now+a.dep)+"発</span><span class=wb-min>"+state+"</span><span class=wb-nx>"+nxt+"</span></div>");
+      if(ttOpen){
+        const by=new Map(); for(const e of list){ if(e.dep>3600) break; const t=Math.floor(now+e.dep), h=Math.floor(t/3600)%24; if(!by.has(h)) by.set(h,[]); by.get(h).push(String(Math.floor(t/60)%60).padStart(2,"0")); }
+        const H=l.route?.H?Math.round(l.route.H*(Env.st.time==="night"?1.7:1)/60):0;
+        rows.push("<div class=wb-tt>"+[...by].map(([h,m])=>"<span><b>"+h+"時</b> "+m.join(" ")+"</span>").join("")+(H?"<small>"+H+"分ごと</small>":"")+"</div>");
+      }
+    }
+    html+=rows.join("")+(ttOpen?"<p class=wb-note>時刻は街の中の運行から予測しています（実際の時刻表ではありません）。I か「時刻表」で閉じる</p>":"");
+    const key=html; if(key!==boardKey){ boardEl.innerHTML=html; boardKey=key; }
+    boardEl.hidden=false; boardEl.classList.toggle("open",ttOpen);
+    if(ttBtn) ttBtn.textContent=tk(ttOpen?"時刻表を閉じる [I]":"時刻表 [I]");
+  }
+  function toggleTT(){ ttOpen=!ttOpen; boardKey=""; refresh(true); }
+  ttBtn?.addEventListener("click",toggleTT);
+  // 乗っている時: 次の停留所・終点まであと何分
+  function rideEta(r){
+    if(!r || r.done) return "";
+    const e=etaOf(r,r.dwell>0?r.index+1:r.index), f=etaOf(r,r.stops.length-1);
+    return (r.dwell>0||!e?"":" · あと約"+Math.max(1,Math.ceil(e.arr/60))+"分")+(f&&r.index<r.stops.length-1?"｜"+r.dest+"まで約"+Math.max(1,Math.ceil(f.arr/60))+"分（"+hhmm((S.clock||0)+f.arr)+"着）":"");
   }
 
   /* ================= 案内表示 ================= */
@@ -14989,7 +15088,7 @@ const Walk=(()=>{
     const txt=taxiText();
     if(toastT>0) text=toastMsg;
     else if(txt) text=txt;
-    else if(r) text=r.dwell>0?s.name+" に停車中 · 扉が開いています":"次は "+s.name+(r.requested?" · 次、停まります":"");
+    else if(r) text=(r.dwell>0?s.name+" に停車中 · 扉が開いています":"次は "+s.name+(r.requested?" · 次、停まります":""))+rideEta(r);
     else if(boardable) text=boardable.label+" "+boardable.dest+"行き 停車中 · 開いている扉から乗れます";
     else text=shown?shown.s.name+"（"+shown.l.label+"）まで "+Math.round(shown.d)+" m":"近くの停留場・駅を探してください";
     if(text!==lastText){status.textContent=text;lastText=text;}
@@ -15000,6 +15099,7 @@ const Walk=(()=>{
     nearby.textContent=W.taxi?(TX.phase==="drive"?"後ろの席に座っています · V で視点切替":""):TX.standNow&&!TX.c?TX.standNow.name+" · H でタクシーを呼べます":W.car?(W.seat?"座っています · W か C で立ちます":r.dwell>0?"扉から外へ歩くと降ります"+(r.kind==="bus"?"（前の扉）":""):seat?"近くの席に座れます":"走行中 · 空いている席に近づくと座れます"):
       shown?shown.l.label+" · "+shown.l.dest+"行き":"";
     $("walk-view").textContent=tk(W.view==="fp"?"視点: 一人称 [V]":"視点: 見下ろし [V]");
+    board(r);
     if(touchUI() && nearby.textContent) nearby.textContent=tk(nearby.textContent);
     syncQuick();
   }
@@ -15068,6 +15168,7 @@ const Walk=(()=>{
     if(k==="b"){ $("walk-bell").click(); e.preventDefault(); return; }
     if(k==="h"){ if(!e.repeat) hail(); e.preventDefault(); return; }
     if(k==="m"){ if(!e.repeat) toggleSound(); e.preventDefault(); return; }
+    if(k==="i"){ if(!e.repeat) toggleTT(); e.preventDefault(); return; }   // v87: 停留所の時刻表
     if(["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright","q","e","shift"].includes(k)){
       keys.add(k);e.preventDefault();
     }
@@ -15165,7 +15266,8 @@ const Walk=(()=>{
   });
   window.__Walk=W; window.__walkServices=services; window.__TX=TX; window.__Snd=Snd; window.__walkSounds=sounds; window.__Nav=Nav; window.__Traffic=Traffic; window.__taxiDo=(f,a)=>f==="hail"?hail():f==="board"?taxiInteract():f==="dest"?chooseDest(a):f==="try"?hailTry():null;
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
-  window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; for(const l of services) service(l,0.05); } taxiTick(0.05); if(!W.taxi) movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
+  window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; S.clock=(S.clock||0)+0.05; S.t+=0.05; for(const l of services) service(l,0.05); } taxiTick(0.05); if(!W.taxi) movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
+  window.__walkETA=(l,j,h)=>arrivals(l,j,h||3600); window.__walkReg=register; window.__walkBoard=()=>boardStops();
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
   window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__trackDist=trackDist; window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   return {start,tick,register,get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
