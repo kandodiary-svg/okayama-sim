@@ -3142,21 +3142,21 @@ const OrthoPages = (() => {
   function swap(p){ const s = regs.get(p); if(s) for(const m of s) m.material = mat(p, m.userData.ok); }
   function dist(p, c, lift){ const P = S.scene.ortho[p]; const dx = Math.max(P.x0 - c.x, 0, c.x - (P.x0 + P.size)), dz = Math.max(P.z0 - c.z, 0, c.z - (P.z0 + P.size)); return Math.hypot(dx, dz, lift); }
   // 読む範囲: 地面の細かい面（GROUND_NEAR）より広く。ヘリで高く上がると広げる（最大 MAXP 枚。v28 までは全部で 12 枚を常に持っていた）
-  const MAXP = 20;
-  function radius(agl){ return 1300 + Math.min(1500, agl * 2.5); }
+  const MAXP = 20, MAXP_L = 8;   // v81: スマホ（LITE）は近くの細かい地面（GROUND_NEAR）に合わせて狭く
+  function radius(agl){ return LITE ? 900 + Math.min(700, agl * 1.5) : 1300 + Math.min(1500, agl * 2.5); }
   function tick(c, lift, agl){
     if(!active) return;
     const now = performance.now(); if(now - lastT < 400) return; lastT = now;
     const R_IN = radius(agl), R_OUT = R_IN + 350;
     const n = S.scene.ortho.length, d = new Array(n);
     for(let p = 0; p < n; p++) d[p] = dist(p, c, lift);
-    const want = [...Array(n).keys()].filter(p => d[p] < R_IN).sort((a, b) => d[a] - d[b]).slice(0, MAXP), wset = new Set(want);
+    const want = [...Array(n).keys()].filter(p => d[p] < R_IN).sort((a, b) => d[a] - d[b]).slice(0, LITE ? MAXP_L : MAXP), wset = new Set(want);
     for(let p = 0; p < n; p++) if(tex[p] && (d[p] > R_OUT || (!wset.has(p) && d[p] > R_IN))) release(p);
     for(const p of want){ if(tex[p] || loading.has(p)) continue; if(loading.size >= 2) break; load(p); }
   }
   function load(p){
     loading.add(p);
-    return loadTex(S.scene.ortho[p].file).then(t => { loading.delete(p); if(!t) return; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); tex[p] = t; swap(p); });
+    return loadPhoto(S.scene.ortho[p].file, 2).then(t => { loading.delete(p); if(!t) return; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); tex[p] = t; swap(p); });
   }
   function release(p){
     const t = tex[p]; delete tex[p];
@@ -3168,7 +3168,7 @@ const OrthoPages = (() => {
   async function prime(c){
     if(!active) return;
     const n = S.scene.ortho.length, R_IN = radius(0);
-    const want = [...Array(n).keys()].filter(p => dist(p, c, 0) < R_IN).sort((a, b) => dist(a, c, 0) - dist(b, c, 0)).slice(0, MAXP);
+    const want = [...Array(n).keys()].filter(p => dist(p, c, 0) < R_IN).sort((a, b) => dist(a, c, 0) - dist(b, c, 0)).slice(0, LITE ? MAXP_L : MAXP);
     await Promise.all(want.map(p => load(p)));
   }
   return { setOverview, mat, reg, unreg, tick, prime, get active(){ return active; }, get ovTex(){ return ovTex; }, get OV(){ return OV; },
@@ -3313,6 +3313,164 @@ function loadTex(fn){
   return new Promise(res=>{ const go = n => new THREE.TextureLoader().load("data/"+fn, t=>{ t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy()); TexMem.mark(t); loaded+=900e3; progress(); res(t); }, undefined,
     ()=>{ if(n < 3){ console.warn("retry tex", fn, n + "/3"); setTimeout(()=>go(n + 1), 500 * n * n); } else { console.warn("tex failed", fn); res(null); } }); go(1); });
 }
+/* ---------------- v81: スマートフォン（LITE）だけの軽量化 ----------------
+   スマホは使えるメモリが PC よりずっと少なく、街を読み込む途中で止まっていた。PC の表示は何も変えず、スマホの時だけ:
+   ① 航空写真（地面の写真・遠景の写真）を GPU の圧縮形式（ETC。1 画素 4 bit、今の 32 bit の 8 分の 1）で持つ。
+      写真は端末の中で 4×4 画素ずつ圧縮する（全体の縮小写真だけは前もって圧縮したファイル ortho_ov_etc.bin を読む）。
+   ② 遠くの建物・道路・地面の写真を読む範囲を狭め、その分だけ霧を少し手前にする（近くの建物・写真の細かさは PC と同じ）。
+   ?lite=1 / ?lite=0 で強制できる（試験用）。圧縮形式が使えない端末では ① をせず、今まで通りの画像で読む */
+const LITE = (() => { try { const q = new URLSearchParams(location.search).get("lite"); if(q !== null) return q !== "0";
+  return matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600; } catch(e){ return false; } })();
+if(LITE) document.body.classList.add("lite");
+const LITE_VIEW = 1700;   // スマホで形を持つ距離（霧で完全に見えなくなる 1500m の少し先まで。ヘリは別）
+const ETC = (() => {
+  if(!LITE) return null;
+  try { const q = new URLSearchParams(location.search).get("etc"); if(q === "0") return null; } catch(e){}
+  if(typeof Worker === "undefined" || typeof createImageBitmap === "undefined" || !renderer.capabilities.isWebGL2) return null;   // 縮小の段を持つ 2 の累乗でない画像は WebGL2 が要る
+  const ex = renderer.extensions;
+  const fmt = ex.get("WEBGL_compressed_texture_etc") ? THREE.RGB_ETC2_Format : ex.get("WEBGL_compressed_texture_etc1") ? THREE.RGB_ETC1_Format : null;
+  if(fmt === null) return null;
+  // ETC1 の符号化（ETC2 の RGB8 でもそのまま正しく読める並び）。4×4 画素の塊ごとに、2 つの半分の基準色と明るさの表・画素ごとの 4 段の選択を決める。
+  // 半分の分け方 2 通り × 基準色の詰め直し it 回を試して、誤差（R・G・B の二乗和）が最も小さいものを選ぶ
+  function etcEncode(src, w, h, ITER){
+    const TB = [[2,8],[5,17],[9,29],[13,42],[18,60],[24,80],[33,106],[47,183]];
+    const bw = (w + 3) >> 2, bh = (h + 3) >> 2, out = new Uint8Array(bw * bh * 8);
+    const WR = 0.299, WG = 0.587, WB = 0.114, P = new Float32Array(48), D = new Float32Array(8);
+    const HALF = [[[0,1,2,3,4,5,6,7],[8,9,10,11,12,13,14,15]], [[0,1,4,5,8,9,12,13],[2,3,6,7,10,11,14,15]]];
+    const avg = new Float32Array(3), sel = new Uint8Array(16), bsel = new Uint8Array(16), q5 = new Int32Array(6), q4 = new Int32Array(6);
+    const ex4 = v => (v << 4) | v, ex5 = v => (v << 3) | (v >> 2);
+    const MODV = TB.map(t => [t[0], t[1], -t[0], -t[1]]);
+    function halfFit(idx, r, g, b){
+      let c0 = 0;
+      for(let k = 0; k < 8; k++){ const i = idx[k] * 3, dr = P[i] - r, dg = P[i+1] - g, db = P[i+2] - b, l = WR*dr + WG*dg + WB*db;
+        c0 += WR*dr*dr + WG*dg*dg + WB*db*db - l*l; D[k] = l; }
+      let best = 1e30, bt = 0;
+      for(let t = 0; t < 8; t++){ const a = TB[t][0], B = TB[t][1]; let e = c0;
+        for(let k = 0; k < 8; k++){ const d = D[k], m = d >= 0 ? (d - a < B - d ? a : B) : (-d - a < B + d ? -a : -B); e += (m - d) * (m - d); if(e >= best) break; }
+        if(e < best){ best = e; bt = t; } }
+      const a = TB[bt][0], B = TB[bt][1];
+      for(let k = 0; k < 8; k++){ const d = D[k]; sel[idx[k]] = d >= 0 ? (d - a < B - d ? 0 : 1) : (-d - a < B + d ? 2 : 3); }
+      return bt;
+    }
+    function mean(idx){ let r = 0, g = 0, b = 0; for(let k = 0; k < 8; k++){ const i = idx[k]*3; r += P[i]; g += P[i+1]; b += P[i+2]; } return [r/8, g/8, b/8]; }
+    function refine(idx, t){ const M = MODV[t]; let r = 0, g = 0, b = 0; for(let k = 0; k < 8; k++){ const i = idx[k]*3, m = M[sel[idx[k]]]; r += P[i] - m; g += P[i+1] - m; b += P[i+2] - m; } return [r/8, g/8, b/8]; }
+    function exactErr(H, b0, b1, t0, t1){ let e = 0;
+      for(let hh = 0; hh < 2; hh++){ const idx = H[hh], b = hh ? b1 : b0, M = MODV[hh ? t1 : t0];
+        for(let k = 0; k < 8; k++){ const i = idx[k]*3, m = M[sel[idx[k]]]; for(let c = 0; c < 3; c++){ let v = b[c] + m; v = v < 0 ? 0 : v > 255 ? 255 : v; const d = v - P[i+c]; e += d*d; } } }
+      return e; }
+    for(let by = 0; by < bh; by++) for(let bx = 0; bx < bw; bx++){
+      for(let x = 0; x < 4; x++) for(let y = 0; y < 4; y++){
+        const sx = Math.min(bx*4 + x, w - 1), sy = Math.min(by*4 + y, h - 1), s = (sy*w + sx)*4, i = (x*4 + y)*3;
+        P[i] = src[s]; P[i+1] = src[s+1]; P[i+2] = src[s+2]; }
+      let bestE = 1e30, bestHi = 0;
+      for(let f = 0; f < 2; f++){
+        const H = HALF[f]; let a0 = mean(H[0]), a1 = mean(H[1]);
+        for(let it = 0; it < ITER; it++){
+          let diff = true, hi, t0, t1, b0, b1;
+          for(let c = 0; c < 3; c++){ q5[c] = Math.min(31, Math.max(0, Math.round(a0[c] * 31 / 255))); q5[c+3] = Math.min(31, Math.max(0, Math.round(a1[c] * 31 / 255))); const d = q5[c+3] - q5[c]; if(d < -4 || d > 3) diff = false; }
+          if(diff){
+            b0 = [ex5(q5[0]), ex5(q5[1]), ex5(q5[2])]; b1 = [ex5(q5[3]), ex5(q5[4]), ex5(q5[5])];
+            t0 = halfFit(H[0], b0[0], b0[1], b0[2]); t1 = halfFit(H[1], b1[0], b1[1], b1[2]);
+            hi = ((q5[0] << 27) | (((q5[3]-q5[0]) & 7) << 24) | (q5[1] << 19) | (((q5[4]-q5[1]) & 7) << 16) | (q5[2] << 11) | (((q5[5]-q5[2]) & 7) << 8) | (t0 << 5) | (t1 << 2) | 2 | f) >>> 0;
+          } else {
+            for(let c = 0; c < 3; c++){ q4[c] = Math.min(15, Math.max(0, Math.round(a0[c] * 15 / 255))); q4[c+3] = Math.min(15, Math.max(0, Math.round(a1[c] * 15 / 255))); }
+            b0 = [ex4(q4[0]), ex4(q4[1]), ex4(q4[2])]; b1 = [ex4(q4[3]), ex4(q4[4]), ex4(q4[5])];
+            t0 = halfFit(H[0], b0[0], b0[1], b0[2]); t1 = halfFit(H[1], b1[0], b1[1], b1[2]);
+            hi = ((q4[0] << 28) | (q4[3] << 24) | (q4[1] << 20) | (q4[4] << 16) | (q4[2] << 12) | (q4[5] << 8) | (t0 << 5) | (t1 << 2) | f) >>> 0;
+          }
+          const e = exactErr(H, b0, b1, t0, t1);
+          if(e < bestE){ bestE = e; bestHi = hi; bsel.set(sel); }
+          a0 = refine(H[0], t0); a1 = refine(H[1], t1);
+        }
+      }
+      let msb = 0, lsb = 0;
+      for(let p = 0; p < 16; p++){ const s = bsel[p]; if(s & 2) msb |= 1 << p; if(s & 1) lsb |= 1 << p; }
+      const o = (by*bw + bx)*8, hi = bestHi;
+      out[o] = hi >>> 24; out[o+1] = (hi >>> 16) & 255; out[o+2] = (hi >>> 8) & 255; out[o+3] = hi & 255;
+      out[o+4] = msb >>> 8; out[o+5] = msb & 255; out[o+6] = lsb >>> 8; out[o+7] = lsb & 255;
+    }
+    return out;
+  }
+  // 縮小の段（mipmap）: 2×2 画素の平均で半分にする（GPU の generateMipmap と同じ考え方）。1×1 まで全部
+  function mipChain(px, w, h, ITER){
+    const L = [];
+    for(;;){
+      L.push({ data: etcEncode(px, w, h, ITER), width: w, height: h });
+      if(w === 1 && h === 1) break;
+      const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1), o = new Uint8Array(nw * nh * 4);
+      for(let y = 0; y < nh; y++){ const y0 = Math.min(h - 1, y * 2), y1 = Math.min(h - 1, y * 2 + 1);
+        for(let x = 0; x < nw; x++){ const x0 = Math.min(w - 1, x * 2), x1 = Math.min(w - 1, x * 2 + 1), d = (y * nw + x) * 4;
+          for(let c = 0; c < 3; c++) o[d + c] = (px[(y0*w + x0)*4 + c] + px[(y0*w + x1)*4 + c] + px[(y1*w + x0)*4 + c] + px[(y1*w + x1)*4 + c] + 2) >> 2;
+          o[d + 3] = 255; } }
+      px = o; w = nw; h = nh;
+    }
+    return L;
+  }
+  // 圧縮は裏の作業（Worker）で。写真の画素の取り出しも、できる端末では裏で行う（OffscreenCanvas）。上下は TextureLoader（flipY）と同じ向きに反転しておく
+  function workerMain(){
+    const getPx = async (blob) => { const bm = await createImageBitmap(blob); const w = bm.width, h = bm.height;
+      const cv = new OffscreenCanvas(w, h), g = cv.getContext("2d"); g.translate(0, h); g.scale(1, -1); g.drawImage(bm, 0, 0); bm.close && bm.close();
+      const px = g.getImageData(0, 0, w, h).data; cv.width = cv.height = 1; return { px, w, h }; };
+    self.onmessage = async (ev) => { const m = ev.data;
+      try {
+        let px = m.px, w = m.w, h = m.h;
+        if(m.blob){ if(typeof OffscreenCanvas === "undefined"){ self.postMessage({ id: m.id, needPx: true }); return; }
+          try { ({ px, w, h } = await getPx(m.blob)); } catch(e){ self.postMessage({ id: m.id, needPx: true }); return; } }
+        const L = mipChain(px, w, h, m.iter || 2);
+        self.postMessage({ id: m.id, w, h, levels: L }, L.map(l => l.data.buffer));
+      } catch(e){ self.postMessage({ id: m.id, err: String(e) }); }
+    };
+  }
+  const src = etcEncode.toString() + "\n" + mipChain.toString() + "\n(" + workerMain.toString() + ")();";
+  const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+  const NW = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), pool = [], waiting = new Map(), queue = [];
+  let seq = 0;
+  for(let i = 0; i < NW; i++){ const wk = new Worker(url); wk.busy = false;
+    wk.onmessage = ev => { const m = ev.data, cb = waiting.get(m.id); waiting.delete(m.id); wk.busy = false; pump(); if(cb) cb(m); };
+    wk.onerror = e => { console.warn("etc worker", e); };
+    pool.push(wk); }
+  function pump(){ for(const wk of pool){ if(wk.busy || !queue.length) continue; const j = queue.shift(); wk.busy = true; waiting.set(j.msg.id, j.cb); wk.postMessage(j.msg, j.tr || []); } }
+  function run(msg, tr){ return new Promise(res => { msg.id = ++seq; queue.push({ msg, tr, cb: res }); pump(); }); }
+  async function mainPx(blob){
+    const bm = await createImageBitmap(blob), w = bm.width, h = bm.height, cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const g = cv.getContext("2d"); g.translate(0, h); g.scale(1, -1); g.drawImage(bm, 0, 0); if(bm.close) bm.close();
+    const px = g.getImageData(0, 0, w, h).data; cv.width = cv.height = 1; return { px, w, h };
+  }
+  function makeTex(levels, w, h){
+    const t = new THREE.CompressedTexture(levels, w, h, fmt);
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.flipY = false;
+    t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true;
+    t.onUpdate = function(){ this.mipmaps = this.mipmaps.map(l => ({ width: l.width, height: l.height, data: new Uint8Array(0) })); this.onUpdate = null; };   // 送った後は JS 側の写しを捨てる（WebGL が戻ったら読み直し）
+    t.__etc = true; return t;
+  }
+  // 写真（jpg）を読んで圧縮した CompressedTexture を返す。失敗したら null（呼ぶ側が普通の読み込みに戻す）
+  async function load(fn, iter){
+    try {
+      const blob = await withRetry(() => fetchOK("data/" + fn).then(r => r.blob()), fn);
+      let r = await run({ blob, iter });
+      if(r.needPx){ const p = await mainPx(blob); r = await run({ px: p.px, w: p.w, h: p.h, iter }, [p.px.buffer]); }
+      if(r.err || !r.levels) throw new Error(r.err || "etc");
+      loaded += 900e3; progress();
+      return makeTex(r.levels, r.w, r.h);
+    } catch(e){ console.warn("etc", fn, e); return null; }
+  }
+  // 前もって圧縮したファイル（ヘッダ 16 byte: "ETC1"、幅、高さ、段の数 → 各段の塊）
+  async function loadPre(fn){
+    try {
+      const buf = await fetchPacked(fn), v = new DataView(buf);
+      if(v.getUint32(0, true) !== 0x31435445) throw new Error("bad header");
+      const w = v.getUint32(4, true), h = v.getUint32(8, true), n = v.getUint32(12, true), L = [];
+      let o = 16, lw = w, lh = h;
+      for(let i = 0; i < n; i++){ const sz = ((lw + 3) >> 2) * ((lh + 3) >> 2) * 8; L.push({ data: new Uint8Array(buf, o, sz), width: lw, height: lh }); o += sz; lw = Math.max(1, lw >> 1); lh = Math.max(1, lh >> 1); }
+      return makeTex(L, w, h);
+    } catch(e){ console.warn("etc pre", fn, e); return null; }
+  }
+  canvas.addEventListener("webglcontextrestored", () => location.reload(), false);
+  return { load, loadPre, fmt, encode: etcEncode, get workers(){ return NW; } };
+})();
+window.__ETC = ETC; window.__LITE = LITE;
+// 写真の読み込み: スマホで圧縮形式が使えれば圧縮して、駄目なら今まで通り
+async function loadPhoto(fn, iter){ if(ETC){ const t = await ETC.load(fn, iter); if(t) return t; } return loadTex(fn); }
 /* ---------------- 時間帯・天気（v16） ----------------
    朝（7時・東から低い日差し）/ 昼 / 夕方（17時半・西日）/ 夜（街灯・窓明かり・前照灯）。天気は 晴れ / 雨（雨筋・路面が濡れて暗く・霧が近い）。
    建物の窓明かりは、写真の外壁でも壁面を 2.6m×3.2m の格子に分けて乱数で一部を灯す（窓の位置は実際とは一致しない）。 */
@@ -3533,6 +3691,7 @@ const Env = (() => {
     if(sky){ const g=sky.geometry, pp=g.attributes.position, col=g.attributes.color; for(let i=0;i<pp.count;i++){ const t=Math.max(0,pp.getY(i)/3000); const c=L.clone().lerp(H,Math.pow(t,0.38)); col.setXYZ(i,c.r,c.g,c.b); } col.needsUpdate=true; }
     const fogC = new THREE.Color(p.fog); if(wet) fogC.lerp(new THREE.Color(p.night>0.5?0x10141c:0xa3aab0), 0.6);
     scene.fog.color.copy(fogC); scene.fog.near = wet ? p.near*0.45 : p.near; scene.fog.far = wet ? p.far*0.55 : p.far; scene.background.copy(fogC);
+    if(LITE){ scene.fog.near = Math.min(scene.fog.near, 330); scene.fog.far = Math.min(scene.fog.far, 1500); }   // v81: スマホは遠くを読む範囲が狭いので、霧を少し手前に
     FOG_BASE.near = scene.fog.near; FOG_BASE.far = scene.fog.far;
     FACADE_UNIFORMS.uSkyTop.value.copy(H); FACADE_UNIFORMS.uSkyHor.value.copy(L);
     { const CL = { morning: [0xfbeee2, 0xa9a9b6], noon: [0xf7f8fa, 0xb3bcc9], evening: [0xffc89a, 0x6e5a66], night: [0x2a3242, 0x0d1118] }[st.time] || [0xf7f8fa, 0xb3bcc9];   // v42: 雲
@@ -3612,7 +3771,7 @@ async function loadAll(){
   const OVM = !!sc.ortho_ov;   // v29: 縮小写真＋近くのページだけ（範囲拡大版）
   toLoad = core.reduce((a,[k,f])=>a+(f.size||f.raw*0.9),0) + (OVM ? 12*900e3 + 4e6 : sc.ortho.length*900e3) + 6e7;   // v30: size = 送る大きさ
   const bufs = {};
-  const texP = OVM ? loadTex(sc.ortho_ov.file).then(t=>{ if(!t) throw new Error("航空写真（"+sc.ortho_ov.file+"）を読み込めませんでした"); t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()); OrthoPages.setOverview(t, sc.ortho_ov); return []; })
+  const texP = OVM ? (ETC ? ETC.loadPre(sc.ortho_ov.file.replace(/\.jpg$/, "_etc.bin")).then(t => t || loadTex(sc.ortho_ov.file)) : loadTex(sc.ortho_ov.file)).then(t=>{ if(!t) throw new Error("航空写真（"+sc.ortho_ov.file+"）を読み込めませんでした"); t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()); OrthoPages.setOverview(t, sc.ortho_ov); return []; })
                    : Promise.all(sc.ortho.map(o=>loadTex(o.file)));
   texP.catch(()=>{});   // 失敗は下の await texP で拾う（先に落ちても未処理扱いにしない）
   await Promise.all(core.map(async ([k,f])=>{ bufs[k]=await fetchPacked(f.file); }));
@@ -3737,7 +3896,7 @@ function photoNow(){
   return _photoAir;
 }
 const Stream = (() => {
-  const NEAR = 650, FAR = 1600, HYST = 250;
+  const NEAR = 650, FAR = 1600, HYST = 250, FAR_L = 1000;   // v81: スマホ（LITE）は遠くの建物・道路を 1000m まで（近くの写真の建物 NEAR は同じ）
   const loaded = new Map();    // fileKey -> {meshes:[], tile}
   const loading = new Map();   // fileKey -> Promise
   const pageRef = new Map();   // atlas page -> 参照数
@@ -3750,14 +3909,14 @@ const Stream = (() => {
     const w = new Set(), photo = photoNow();
     for(const t of Object.keys(S.scene.tiles||{})){
       const d = tileDist(t, x, z);
-      const near = d < NEAR + R.near + slack, far = d < FAR + R.far + slack;
+      const near = d < NEAR + R.near + slack, far = d < (LITE ? FAR_L : FAR) + R.far + slack;
       if(!far) continue;
       w.add("bldg_plain@"+t);
       if(near && photo) w.add("bldg_tex@"+t); else w.add("bldg_proc@"+t);
       if(d < NEAR + R.veg + slack) w.add("veg@"+t);
       if(d < NEAR + R.detail + slack) w.add("detail@"+t);
       w.add("road@"+t);                                   // v29: 道路（路面・縁石・標示）は建物と同じ範囲
-      if(d < NEAR + 600 + R.far * 0.3 + slack) w.add("cat@"+t);   // v29: 架線柱・バス停の柱など
+      if(d < NEAR + (LITE ? 350 : 600) + R.far * 0.3 + slack) w.add("cat@"+t);   // v29: 架線柱・バス停の柱など
     }
     return w;
   }
@@ -3789,6 +3948,7 @@ const Stream = (() => {
     const e = loaded.get(fk); if(!e) return;
     for(const m of e.meshes){ world.remove(m); if(!m.userData.shared) m.geometry.dispose(); else if(m.isInstancedMesh) m.dispatchEvent({ type: "dispose" }); OrthoPages.unreg(m); }   // v48: 木は形を共有（捨てない）
     if(e.pages.length) releasePages(e.pages);
+    RoofLazy.dropFile(fk);
     loaded.delete(fk);
   }
   // x,z の周りを読み込む（wait=true なら全部読み終わるまで待つ）
@@ -3813,10 +3973,10 @@ const Stream = (() => {
     const now=performance.now(); if(now-lastT<500) return; lastT=now;
     const c = camera.position, heli = S.mode==="heli" && Heli.H.active;
     const agl = heli ? Math.max(0, Heli.H.agl) : 0;
-    R.near = heli ? Math.min(250, agl*0.5) : 0; R.far = heli ? Math.min(3200, agl*4) : 0;
+    R.near = heli ? Math.min(250, agl*0.5) : 0; R.far = heli ? Math.min(LITE ? 1400 : 3200, agl*4) : 0;
     R.veg = heli ? Math.min(350, agl*0.8) : 0; R.detail = heli ? -Math.min(400, agl*2) : 0;
     const p = heli ? Heli.focus(_fp) : c;
-    update(p.x, p.z, false); if(NEED.outer) Outer.tick(c); if(NEED.mw) MW.tick(c); CityTun.tick(c);   // v46: 要らないモードでは遠景の地形タイル・山陽道を読まない
+    update(p.x, p.z, false); RoofLazy.tick(); if(NEED.outer) Outer.tick(c); if(NEED.mw) MW.tick(c); CityTun.tick(c);   // v46: 要らないモードでは遠景の地形タイル・山陽道を読まない
     const gy = heli ? Heli.H.ground : 0;
     if(OrthoPages.active){ OrthoPages.tick(c, heli ? (c.y-gy)*0.7 : 0, agl); groundTick(c, heli, gy, 1); }
     else for(const T of GROUND_TILES){ const dx=Math.max(T.x0-c.x,0,c.x-(T.x0+T.size)), dz=Math.max(T.z0-c.z,0,c.z-(T.z0+T.size)); const near=Math.hypot(dx,dz, heli ? (c.y-gy)*0.7 : 0)<700;
@@ -3838,7 +3998,7 @@ async function setLook(look){
    範囲の内側（データのある所）は穴にして、縁は 4m 下げて手前の地面の下にもぐらせる（段差・ちらつきを出さない）。 */
 async function buildFarTerrain(meta, buf){
   const A = new Int16Array(buf), nx = meta.nx, nz = meta.nz, st = meta.step;
-  const tex = await loadTex(meta.tex); if(!tex) return; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const tex = await loadPhoto(meta.tex, 1); if(!tex) return; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const [hx0, hz0, hx1, hz1] = meta.hole, W = st * (nx - 1), D = st * (nz - 1);
   const pos = new Float32Array(nx * nz * 3), uv = new Float32Array(nx * nz * 2);
   const om = await Outer.loadMan(), DR = om && om.drop ? om.drop : [];      // v37: 山陽道沿いの細かいブロック（outer_tiles.py の FF）の下は、遠景の地形を大きく下げて隠す
@@ -4892,7 +5052,7 @@ const MWT = (() => {
 /* ---------------- 地面（標高 + 航空写真） ---------------- */
 const GROUND_TILES = [];   // v16: 地面は 800m 四方ごと・細かい(4m)と粗い(16m)の 2 段。近くだけ細かい方を表示
 /* v29: 範囲拡大版の地面。粗い(16m)面は最初に全部（範囲全体の縮小写真）、細かい(4m)面は近づいたタイルだけ作り、離れたら捨てる */
-const GROUND_NEAR = 1100, GROUND_DROP = 1450;
+const GROUND_NEAR = LITE ? 700 : 1100, GROUND_DROP = LITE ? 950 : 1450;   // v81: スマホは細かい地面（4m）を 700m まで
 let _gb = null;
 function buildGroundOV(g, buf){
   const nx=g.nx, nz=g.nz, N=nx*nz;
@@ -4901,28 +5061,24 @@ function buildGroundOV(g, buf){
   const h = (j,i)=>{ j=Math.min(nz-1,j); i=Math.min(nx-1,i); const k=j*nx+i; return H[k]/100 - (RD[k]?0.35:0.12) - (W[k]?0.25:0); };
   const pageOf=(cx,cz)=>{ for(let q=0;q<pages.length;q++){ const p=pages[q]; if(cx>=p.x0&&cx<p.x0+p.size&&cz>=p.z0&&cz<p.z0+p.size) return q; } return -1; };
   const TS=800, cellsPer=Math.round(TS/g.step);
-  // v35: 節点ごとの法線を、前後左右の節点の標高の差（中央差分）から求める。三角形の面ごとの法線だと斜面で 4m の升目が見えてしまう
+  // v35: 節点ごとの法線は、前後左右の節点の標高の差（中央差分）から求める（arrs の中）
   const hs = (j,i)=>{ j=Math.max(0,Math.min(nz-1,j)); i=Math.max(0,Math.min(nx-1,i)); return H[j*nx+i]/100; };
-  const smoothNormals = (cells, st)=>{
-    const n=cells.length/2, out=new Float32Array(n*18), sp=2*st*g.step; let o=0;
-    const put=(jj,ii)=>{ const dx=(hs(jj,ii+st)-hs(jj,ii-st))/sp, dz=(hs(jj+st,ii)-hs(jj-st,ii))/sp, l=Math.hypot(dx,1,dz); out[o++]=-dx/l; out[o++]=1/l; out[o++]=-dz/l; };
-    for(let c=0;c<cells.length;c+=2){ const j=cells[c], i=cells[c+1];
-      put(j,i); put(j+st,i); put(j,i+st); put(j,i+st); put(j+st,i); put(j+st,i+st); }   // 三角形の頂点の並びは pos と同じ
-    return out;
-  };
   // v31: 配列を作る所（arrs）と形を作る所（mk）を分けた。形は GPU に送った後に配列を捨て、WebGL が戻った時は arrs で作り直す
+  // v81: 升目の角の頂点を共有する（索引付きの形）。角の位置・UV・法線はどの升目から見ても同じ値なので、見た目は前と全く同じで GPU のメモリが約 3 分の 1
   const arrs = (cells, U, V, st)=>{
-    const n=cells.length/2; const pos=new Float32Array(n*18), uv=new Float32Array(n*12); let o=0,u=0;
-    for(let c=0;c<cells.length;c+=2){
-      const j=cells[c], i=cells[c+1];
-      const x0=g.x0+i*g.step, z0=g.z0+j*g.step, x1=x0+g.step*st, z1=z0+g.step*st;
-      const a=h(j,i), b=h(j,i+st), cc=h(j+st,i), d=h(j+st,i+st);
-      pos.set([x0,a,z0, x0,cc,z1, x1,b,z0, x1,b,z0, x0,cc,z1, x1,d,z1], o); o+=18;
-      uv.set([U(x0),V(z0), U(x0),V(z1), U(x1),V(z0), U(x1),V(z0), U(x0),V(z1), U(x1),V(z1)], u); u+=12;
-    }
+    const n=cells.length/2, vid=new Map(), J=[], I=[]; const idx=new Uint32Array(n*6); let o=0;
+    const v=(j,i)=>{ const k=j*(nx+1)+i; let q=vid.get(k); if(q===undefined){ q=J.length; vid.set(k,q); J.push(j); I.push(i); } return q; };
+    for(let c=0;c<cells.length;c+=2){ const j=cells[c], i=cells[c+1];
+      const a=v(j,i), b=v(j,i+st), cc=v(j+st,i), d=v(j+st,i+st);
+      idx[o++]=a; idx[o++]=cc; idx[o++]=b; idx[o++]=b; idx[o++]=cc; idx[o++]=d; }
+    const nv=J.length, pos=new Float32Array(nv*3), uv=new Float32Array(nv*2), nrm=new Float32Array(nv*3), sp=2*st*g.step;
+    for(let q=0;q<nv;q++){ const j=J[q], i=I[q], x=g.x0+i*g.step, z=g.z0+j*g.step;
+      pos[q*3]=x; pos[q*3+1]=h(j,i); pos[q*3+2]=z; uv[q*2]=U(x); uv[q*2+1]=V(z);
+      const dx=(hs(j,i+st)-hs(j,i-st))/sp, dz=(hs(j+st,i)-hs(j-st,i))/sp, l=Math.hypot(dx,1,dz); nrm[q*3]=-dx/l; nrm[q*3+1]=1/l; nrm[q*3+2]=-dz/l; }
     const geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
     geo.setAttribute("uv",new THREE.BufferAttribute(uv,2));
-    geo.setAttribute("normal",new THREE.BufferAttribute(smoothNormals(cells, st),3));   // v35: 4m の格子の面ごとの法線（面が見えるギザギザ）をやめ、標高の勾配からなめらかな法線に
+    geo.setAttribute("normal",new THREE.BufferAttribute(nrm,3));   // v35: 標高の勾配からなめらかな法線
+    geo.setIndex(new THREE.BufferAttribute(nv<65536 ? Uint16Array.from(idx) : idx, 1));
     return geo;
   };
   const mk = (cells_, U, V, st)=>{
@@ -4957,15 +5113,15 @@ function buildGroundOV(g, buf){
   }
   function dropHi(T){ for(const m of T.hi){ world.remove(m); m.geometry.dispose(); OrthoPages.unreg(m); } T.hi=null; }
   _gb = { buildHi, dropHi };
-  // 水面（v11）: buildGround と同じ
-  buildWater(g, buf);
+  // 水面（v11）: buildGround と同じ（v81: 近づいたタイルだけ作る。groundTick）
+  buildWater(g, buf, !(NEED.hmax || PAGE==="all"));
 }
 /* v29: 近くのタイルの細かい地面を作る・捨てる（budget: 1 回に作るタイルの数） */
 function groundTick(c, heli, gy, budget){
   if(!_gb) return;
   const lift = heli ? (c.y-gy)*0.7 : 0;
   const L = GROUND_TILES.map(T=>{ const dx=Math.max(T.x0-c.x,0,c.x-(T.x0+T.size)), dz=Math.max(T.z0-c.z,0,c.z-(T.z0+T.size)); return [T, Math.hypot(dx,dz,lift)]; }).sort((a,b)=>a[1]-b[1]);
-  const loR = heli ? 1e9 : camera.far + 400, lazy = !(NEED.hmax || PAGE==="all");
+  const loR = heli ? 1e9 : LITE ? LITE_VIEW : camera.far + 400, lazy = !(NEED.hmax || PAGE==="all");
   for(const [T,d] of L){
     if(d<GROUND_NEAR && !T.hi && budget>0){ _gb.buildHi(T); budget--; }
     if(T.hi && d>GROUND_DROP){ _gb.dropHi(T); }
@@ -4976,6 +5132,10 @@ function groundTick(c, heli, gy, budget){
     if(T.hi) for(const m of T.hi) m.visible=near;
     for(const m of T.lo) m.visible=!near;
   }
+  // v81: 水面も同じ距離（粗い地面と同じ loR）の中だけ
+  for(const W of WATER_TILES){ if(!W.lazy) continue;
+    const dx=Math.max(W.x0-c.x,0,c.x-(W.x0+W.size)), dz=Math.max(W.z0-c.z,0,c.z-(W.z0+W.size)), d=Math.hypot(dx,dz,lift);
+    if(!W.mesh && d<loR) W.mk(); else if(W.mesh && d>loR+1200) W.drop(); }
 }
 function buildGround(g, buf, ortho){
   const nx=g.nx, nz=g.nz, N=nx*nz;
@@ -5017,37 +5177,38 @@ function buildGround(g, buf, ortho){
   world.children.forEach(o=>{ if(o.name==="ground") o.receiveShadow=true; });
   buildWater(g, buf);
 }
-function buildWater(g, buf){
+const WATER_TILES = [];   // v81: 水面は 800m 四方ごと（地面と同じ）。見える距離の中だけ形を持つ（以前は範囲全体で 1 つ、GPU に約 120MB）
+function buildWater(g, buf, lazy){
   const nx=g.nx, nz=g.nz, N=nx*nz;
   // 水面（v11）: 川・池。水位は OSM の水域内の地形を平滑化した値（ビルド時）
   if(buf.byteLength >= N*7){
     const WL = (N*5) % 2 === 0 ? new Int16Array(buf, N*5, N) : new Int16Array(buf.slice(N*5, N*7));   // v29: 升目の数が奇数だと位置が 2 の倍数にならない
     S._WL = { x0:g.x0, z0:g.z0, step:g.step, nx, nz, A:WL };   // v17: ヘリが水面に降りないように
-    const cells=[]; for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){ const k=j*nx+i; if(WL[k]!==-32768) cells.push(j,i); }
-    if(cells.length){
-      const n=cells.length/2, pos=new Float32Array(n*18); let o=0;
+    const TS=800, per=Math.round(TS/g.step), byT=new Map();
+    for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){ const k=j*nx+i; if(WL[k]===-32768) continue;
+      const tk=Math.floor(j/per)*10000+Math.floor(i/per); let a=byT.get(tk); if(!a){ a=[]; byT.set(tk,a); } a.push(j,i); }
+    if(byT.size){
       const lv=(j,i,f)=>{ const k=j*nx+i; return WL[k]!==-32768 ? WL[k]/100 : f; };
-      for(let c=0;c<cells.length;c+=2){ const j=cells[c], i=cells[c+1], y=WL[j*nx+i]/100;
-        const x0=g.x0+i*g.step, z0=g.z0+j*g.step, x1=x0+g.step, z1=z0+g.step;
-        pos.set([x0,lv(j,i,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j,i+1,y),z0, x1,lv(j,i+1,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j+1,i+1,y),z1], o); o+=18; }
-      const geo=new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos,3));
-      const uv=new Float32Array(n*12); for(let q=0;q<n*6;q++){ uv[q*2]=pos[q*3]/18; uv[q*2+1]=pos[q*3+2]/18; } geo.setAttribute("uv", new THREE.BufferAttribute(uv,2));
-      geo.computeVertexNormals();
-      { // v31: GPU に送った後に配列を捨てる（WebGL が戻った時は同じ計算で作り直す）
-        const wc = Int32Array.from(cells);
-        const wgen = ()=>{ const n=wc.length/2, pos=new Float32Array(n*18); let o=0;
-          for(let c=0;c<wc.length;c+=2){ const j=wc[c], i=wc[c+1], y=WL[j*nx+i]/100;
-            const x0=g.x0+i*g.step, z0=g.z0+j*g.step, x1=x0+g.step, z1=z0+g.step;
-            pos.set([x0,lv(j,i,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j,i+1,y),z0, x1,lv(j,i+1,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j+1,i+1,y),z1], o); o+=18; }
-          const t=new THREE.BufferGeometry(); t.setAttribute("position", new THREE.BufferAttribute(pos,3));
-          const uv=new Float32Array(n*12); for(let q=0;q<n*6;q++){ uv[q*2]=pos[q*3]/18; uv[q*2+1]=pos[q*3+2]/18; } t.setAttribute("uv", new THREE.BufferAttribute(uv,2));
-          t.computeVertexNormals(); return { position: pos, uv, normal: t.attributes.normal.array }; };
-        GeoMem.release(geo, ["position", "uv", "normal"], wgen);
-      }
+      // 升目ごとの 2 つの三角形（頂点は共有しない・面の法線。v11 と同じ形）
+      const gen = wc=>{ const n=wc.length/2, pos=new Float32Array(n*18); let o=0;
+        for(let c=0;c<wc.length;c+=2){ const j=wc[c], i=wc[c+1], y=WL[j*nx+i]/100;
+          const x0=g.x0+i*g.step, z0=g.z0+j*g.step, x1=x0+g.step, z1=z0+g.step;
+          pos.set([x0,lv(j,i,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j,i+1,y),z0, x1,lv(j,i+1,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j+1,i+1,y),z1], o); o+=18; }
+        const t=new THREE.BufferGeometry(); t.setAttribute("position", new THREE.BufferAttribute(pos,3));
+        const uv=new Float32Array(n*12); for(let q=0;q<n*6;q++){ uv[q*2]=pos[q*3]/18; uv[q*2+1]=pos[q*3+2]/18; } t.setAttribute("uv", new THREE.BufferAttribute(uv,2));
+        t.computeVertexNormals(); return t; };
       const nrm=canvasTex(256,256,(gg,w,h)=>{ const im=gg.createImageData(w,h); for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const a=Math.sin(x*0.19+Math.sin(y*0.07)*2.0)*0.5+Math.sin((x+y)*0.11)*0.3+Math.sin(y*0.23-x*0.05)*0.2;
           const b=Math.cos(y*0.17+Math.sin(x*0.09)*1.7)*0.5+Math.cos((x-y)*0.13)*0.3; const k=(y*w+x)*4; im.data[k]=128+a*40; im.data[k+1]=128+b*40; im.data[k+2]=255; im.data[k+3]=255; } gg.putImageData(im,0,0); });
       const wm=new THREE.MeshPhongMaterial({color:0x33545c, specular:0xb8c8d0, shininess:120, normalMap:nrm, normalScale:new THREE.Vector2(0.35,0.35), transparent:true, opacity:0.9, depthWrite:true});
-      const water=new THREE.Mesh(geo, wm); water.name="water"; water.receiveShadow=true; world.add(water); S._waterTex=nrm;
+      S._waterTex=nrm;
+      for(const [tk,cells] of byT){ const tj=Math.floor(tk/10000), ti=tk%10000, wc=Int32Array.from(cells);
+        const W={ x0:g.x0+ti*per*g.step, z0:g.z0+tj*per*g.step, size:TS, mesh:null, lazy:!!lazy };
+        W.mk=()=>{ const geo=gen(wc); geo.computeBoundingSphere();
+          // v31: GPU に送った後に配列を捨てる（WebGL が戻った時は同じ計算で作り直す）
+          GeoMem.release(geo, ["position", "uv", "normal"], ()=>{ const t=gen(wc); return { position:t.attributes.position.array, uv:t.attributes.uv.array, normal:t.attributes.normal.array }; });
+          const m=new THREE.Mesh(geo, wm); m.name="water"; m.receiveShadow=true; world.add(m); W.mesh=m; };
+        W.drop=()=>{ world.remove(W.mesh); W.mesh.geometry.dispose(); W.mesh=null; };
+        WATER_TILES.push(W); if(!W.lazy) W.mk(); }
     }
   }
 }
@@ -5268,6 +5429,23 @@ function facadeGroundV1(c, buf, q){
 /* v55: 屋上の作り込み。平らな屋根（航空写真の屋根）の外周に立ち上がり（パラペット: 高さ 0.6〜1.1m・厚さ 0.25m、上に笠木）、
    中層以上の屋上に室外機・キュービクル・塔屋（エレベーターの機械室）・高置水槽を置く。読み込んだ屋根の三角形から画面側で作る（データは変えない）。
    置く場所は、屋根の縁から 1.5m 以上内側。建物ごと・場所ごとの乱数は座標から決めるので、読み直しても同じ */
+/* v81: スマホ（LITE）では、屋上の縁・設備（RoofProps）を近くのタイル（700m）に入った時に作り、離れたら捨てる。
+   地上からは遠くの屋上は見えない。ヘリ（屋上が見える）と PC では今まで通り最初から全部作る */
+const RoofLazy = (() => {
+  const E = new Map(); let lastT = 0;
+  const on = LITE && !(NEED.hmax || PAGE === "all");
+  function add(file, mk){ let e = E.get(file); if(!e){ e = { mk: [], meshes: null }; E.set(file, e); } e.mk.push(mk); if(e.meshes){ const m = mk(); if(m) e.meshes.push(m); } }
+  function dropFile(file){ const e = E.get(file); if(!e) return; if(e.meshes) for(const m of e.meshes){ world.remove(m); m.geometry.dispose(); } E.delete(file); }
+  function tick(){
+    if(!on || !S.scene || !S.scene.tiles) return; const now = performance.now(); if(now - lastT < 1000) return; lastT = now;
+    const c = camera.position;
+    for(const [f, e] of E){ const T = S.scene.tiles[f.split("@")[1]]; if(!T) continue;
+      const d = Math.hypot(Math.max(T.x0 - c.x, 0, c.x - (T.x0 + T.size)), Math.max(T.z0 - c.z, 0, c.z - (T.z0 + T.size)));
+      if(d < 700 && !e.meshes){ e.meshes = []; for(const mk of e.mk){ const m = mk(); if(m) e.meshes.push(m); } }
+      else if(d > 950 && e.meshes){ for(const m of e.meshes){ world.remove(m); m.geometry.dispose(); } e.meshes = null; } }
+  }
+  return { on, add, dropFile, tick };
+})();
 const RoofProps = (() => {
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   let mtl = null;
@@ -5501,8 +5679,9 @@ function buildChunks(chunks, bufs, atlas, ortho){
     mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name=c.layer; mesh.userData.file=c.file;
     mesh.receiveShadow = true; mesh.castShadow = /^(bldg|veg|frn|bridge|signal|stop|wire)$/.test(c.layer);
     world.add(mesh);
-    if(c.layer==="bldg" && c.mat==="ortho" && Car.G){ const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; world.add(rp);
-        const rg = rp.geometry; if(rg && rg.attributes && rg.attributes.position){ const nm = Object.keys(rg.attributes); GeoMem.release(rg, nm, () => { const t = RoofProps.build(c, q), o = {}; for(const k of nm) o[k] = t.geometry.attributes[k].array; t.geometry.dispose(); return o; }); } } }   // v80: 屋上の設備も GPU に送った後は配列を捨てる   // v55: 屋上の縁・設備
+    if(c.layer==="bldg" && c.mat==="ortho" && Car.G){ const mkRP = () => { const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; world.add(rp);
+        const rg = rp.geometry; if(rg && rg.attributes && rg.attributes.position){ const nm = Object.keys(rg.attributes); GeoMem.release(rg, nm, () => { const t = RoofProps.build(c, q), o = {}; for(const k of nm) o[k] = t.geometry.attributes[k].array; t.geometry.dispose(); return o; }); } } return rp; };
+      if(RoofLazy.on) RoofLazy.add(c.file, mkRP); else mkRP(); }   // v80: 屋上の設備も GPU に送った後は配列を捨てる   // v55: 屋上の縁・設備
   }
 }
 /* 自動販売機の前面（4 種） */
@@ -11527,14 +11706,14 @@ const JR = (() => {
     for(const [ck, G] of Gm){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for(const k in G){ const a = G[k]; for(let i = 0; i < a.length; i += 3){ const x = a[i], z = a[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; } }
       bnd.set(ck, { x0, x1, z0, z1 }); }
-    const want = (ck, c) => { const b = bnd.get(ck); if(!b || b.x0 > b.x1) return false; const dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); return Math.hypot(dx, dz) < camera.far + 600; };
+    const want = (ck, c) => { const b = bnd.get(ck); if(!b || b.x0 > b.x1) return false; const dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); return Math.hypot(dx, dz) < (LITE ? LITE_VIEW : camera.far + 600); };
     const c0 = camera.position.lengthSq() > 1 ? camera.position : { x:0, z:0 };
     for(const [ck, G] of (LAZY ? [] : Gm)) one(ck, G);
     if(LAZY){ for(const [ck, G] of Gm) if(want(ck, c0)) one(ck, G);
       setInterval(() => { const c = camera.position; let G2 = null;
         for(const ck of bnd.keys()){ const w = want(ck, c), have = built.has(ck);
           if(w && !have){ G2 = G2 || gen().G; const G = G2.get(ck); if(G) one(ck, G); }
-          else if(!w && have){ const b = bnd.get(ck), dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); if(Math.hypot(dx, dz) < camera.far + 1800) continue;
+          else if(!w && have){ const b = bnd.get(ck), dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); if(Math.hypot(dx, dz) < (LITE ? LITE_VIEW + 800 : camera.far + 1800)) continue;
             for(const m of built.get(ck)){ root.remove(m); m.geometry.dispose(); } built.delete(ck); } } }, 1500); }
     // 橋脚
     if(D.piers && D.piers.length){
