@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8">
+<!-- v94: 車両の確認用（街を読まずに vehicles.js の車だけを撮る）。tools/tests/repl.js で URL=…/tools/tests/garage.html を開き、window.__studio で撮影する -->
+<body style="margin:0;background:#888">
+<script src="../../vendor/three.r128.min.js"></script>
+<script src="../app/vehicles.js"></script>
+<script>
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(640, 400); renderer.outputEncoding = THREE.sRGBEncoding; document.body.appendChild(renderer.domElement);
+window.__renderer = renderer; window.Veh = Veh;
+window.__playReady = true;
+</script>
+</body>
