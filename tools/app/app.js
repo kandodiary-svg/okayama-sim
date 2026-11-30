@@ -15924,7 +15924,7 @@ const Walk=(()=>{
     const zA=-e+0.12, zB=lead?e-cabLen:e-0.12;
     ib.box(floor,wx*2,0.04,zB-zA,0,F-0.02,(zA+zB)/2);
     ib.box(ceilM,wx*2,0.03,zB-zA,0,C,(zA+zB)/2);
-    ib.box(mat("u227Duct",()=>lam(0xdfe1e0,0.22)),0.8,0.05,zB-zA-0.4,0,C-0.03,(zA+zB)/2);
+    ib.box(mat("u227Duct",()=>lam(0xe8eae8,0.8)),0.8,0.05,zB-zA-0.4,0,C-0.03,(zA+zB)/2);
     for(const side of [1,-1]){
       wall(ib,white,side*wx,0.05,zA,lead?e-0.3:zB,F,C,open[side]);
       for(const o of open[side]) if(o.win) ib.box(glassMat(),0.01,o.y1-o.y0,o.z1-o.z0,side*(hw-0.03),(o.y0+o.y1)/2,(o.z0+o.z1)/2);
