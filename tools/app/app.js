@@ -2556,7 +2556,7 @@ async function loadAll(){
   RoadFix.ready = getJSON("data/roadfix.json").then(j => { RoadFix.J = j; }).catch(e => { console.warn("roadfix", e); });   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
-  const JP = { traffic: jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: jget("peds.json"), jr: jget("jr.json"), dia: jget("jr_dia.json"), bus: jget("bus.json"), places: jget("places.json") };
+  const JP = { traffic: jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: jget("peds.json"), jr: jget("jr.json"), dia: jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json").catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
   // v16: "@" の付いたファイル（建物・植生のタイル）は Stream が近くの分だけ読み込む。それ以外は最初に全部読む
   const core = Object.entries(sc.files).filter(([k])=>!k.includes("@") && (NEED.hmax || k !== "hmax"));   // v46: 屋上の高さ（hmax）はヘリだけ
   const OVM = !!sc.ortho_ov;   // v29: 縮小写真＋近くのページだけ（範囲拡大版）
@@ -2601,7 +2601,7 @@ async function loadAll(){
   try { const jj = await JP.jr; if(jj){ JR.init(jj); try { JRT.init(await JP.dia); } catch(e){ console.warn("jr dia", e); } buildJRPicker(); } } catch(e){ console.warn("jr", e); }
   await _memlog("jr");
   try { const [bj, pj] = await Promise.all([JP.bus, JP.places]);
-    Loc.init(pj, tj); if(bj) Bus.init(bj); } catch(e){ console.warn("bus/places", e); }
+    Loc.init(pj, tj); if(bj) Bus.init(bj); const br = await JP.busRoutes; if(br && br.routes) Bus.setRoutes(br.routes); } catch(e){ console.warn("bus/places", e); }
   if(tj){ for(const l of tj.lanes) l.p=null; for(const c of tj.conns) c.p=null; tj.PTS=null; }   // v29: 車線の形は Traffic・Loc の中に作り終えたので、元の JSON の点は捨てる（メモリ）
   buildRoutePicker(); setupRoute(S.key, true);
   S._bufs = null;   // v80: 読み込んだ元のファイル（地面・電線など）への参照を手放す（使う所は自分で持っている）
@@ -4845,13 +4845,20 @@ function exteriorLettering(c,label,x,y,size,color,max){
 // v84: 車体の絵（側面・前面）は、同じ絵になる車両どうしで 1 つを使い回す（車両ごとに作り直していた）
 const CARBODY_MAT=new Map();
 const carBodyMat=(key,make)=>{ let m=CARBODY_MAT.get(key); if(!m){ m=make(); CARBODY_MAT.set(key,m); } return m; };
+/* v93: 2 車体連接の低床車の塗り分け。9200形 MOMO（9201・9202）と 1000形 MOMO2（色は雰囲気に寄せた簡略な表現） */
+const MOMO_LV = {
+  momo:  { key:"momo",  body:"#c7cdd1", nose:"#c5cacf", band:"#244d86", band2:"#536f92", nband:"#254f90", name:"MOMO",  num:"9201" },
+  momo9202: { key:"momo9202", body:"#c7cdd1", nose:"#c5cacf", band:"#244d86", band2:"#536f92", nband:"#254f90", name:"MOMO", num:"9202" },
+  momo2: { key:"momo2", body:"#cfcac0", nose:"#cbc6bb", band:"#5a4332", band2:"#9a7b52", nband:"#5a4332", name:"MOMO2", num:"1011" },
+};
+let CUR_MOMO = MOMO_LV.momo;
 function makeCarBody(withPanto,dest){
-  const g=new THREE.Group(), width=2.4, length=8.54, half=length/2;
+  const g=new THREE.Group(), width=2.4, length=8.54, half=length/2, LV=CUR_MOMO;
   const roof=exteriorFinish(null,0xc3c9cc), dark=new THREE.MeshLambertMaterial({color:0x31363c});
-  const side=(left)=>carBodyMat("side|"+left+"|"+withPanto,()=>exteriorFinish(canvasTex(1024,384,(c,w,h)=>{
-    exteriorPanel(c,0,0,w,h,"#c7cdd1");
-    exteriorPanel(c,0,294,w,90,"#244d86");
-    exteriorPanel(c,0,287,w,7,"#536f92");
+  const side=(left)=>carBodyMat("side|"+left+"|"+withPanto+"|"+LV.key,()=>exteriorFinish(canvasTex(1024,384,(c,w,h)=>{
+    exteriorPanel(c,0,0,w,h,LV.body);
+    exteriorPanel(c,0,294,w,90,LV.band);
+    exteriorPanel(c,0,287,w,7,LV.band2);
     for(const [x,ww] of [[49,111],[177,145],[338,148],[497,145],[658,141],[816,154]]){
       exteriorWindow(c,left?x:w-x-ww,71,ww,144);
     }
@@ -4860,21 +4867,21 @@ function makeCarBody(withPanto,dest){
     exteriorPanel(c,x+4,67,138,298,"#bcc4cb");
     exteriorWindow(c,x+10,77,59,172); exteriorWindow(c,x+77,77,59,172);
     exteriorPanel(c,x+70,67,4,298,"#303b42");
-    exteriorPanel(c,x+4,294,138,69,"#244d86");
-    exteriorLettering(c,"MOMO",left?759:265,266,32,"#244d86");
-    exteriorLettering(c,withPanto?"9201A":"9201B",left?100:924,324,23,"#edf0ec");
+    exteriorPanel(c,x+4,294,138,69,LV.band);
+    exteriorLettering(c,LV.name,left?759:265,266,32,LV.band);
+    exteriorLettering(c,LV.num+(withPanto?"A":"B"),left?100:924,324,23,"#edf0ec");
   })));
-  const nose=carBodyMat("nose|"+(dest||"")+"|"+withPanto,()=>exteriorFinish(canvasTex(384,448,(c,w,h)=>{
-    exteriorPanel(c,0,0,w,h,"#c5cacf");
-    exteriorPanel(c,0,334,w,114,"#254f90");
+  const nose=carBodyMat("nose|"+(dest||"")+"|"+withPanto+"|"+LV.key,()=>exteriorFinish(canvasTex(384,448,(c,w,h)=>{
+    exteriorPanel(c,0,0,w,h,LV.nose);
+    exteriorPanel(c,0,334,w,114,LV.nband);
     c.fillStyle="#283236"; c.beginPath(); c.moveTo(44,46); c.quadraticCurveTo(192,20,340,46);
     c.lineTo(328,235); c.quadraticCurveTo(192,255,56,235); c.closePath(); c.fill();
     exteriorWindow(c,49,50,286,183);
     exteriorPanel(c,86,55,212,42,"#111619");
     exteriorLettering(c,dest||"東山",192,76,27,"#ffc766",194);
     c.strokeStyle="#181d21"; c.lineWidth=4; c.beginPath(); c.moveTo(183,226); c.lineTo(260,162); c.stroke();
-    exteriorLettering(c,"MOMO",192,281,29,"#264e82");
-    exteriorLettering(c,withPanto?"9201A":"9201B",192,367,18,"#f4f4eb");
+    exteriorLettering(c,LV.name,192,281,29,LV.nband);
+    exteriorLettering(c,LV.num+(withPanto?"A":"B"),192,367,18,"#f4f4eb");
     for(const x of [42,274]){
       exteriorPanel(c,x,294,68,36,"#334650");
       exteriorPanel(c,x+5,298,58,27,withPanto?"#f1e3bd":"#9b3038");
@@ -4904,10 +4911,11 @@ function makeCarBody(withPanto,dest){
   }
   return g;
 }
-function makeTram(dest){
+function makeTram(dest, lv){
+  CUR_MOMO = MOMO_LV[lv] || MOMO_LV.momo;
   const g = new THREE.Group();
   const a = makeCarBody(true,dest);                        // A車（前・集電装置）
-  const bInner = makeCarBody(false,"岡山駅前"); bInner.rotation.y = Math.PI;
+  const bInner = makeCarBody(false,"岡山駅前"); bInner.rotation.y = Math.PI; CUR_MOMO = MOMO_LV.momo;
   const b = new THREE.Group(); b.add(bInner);          // B車（後ろ向き）
   const j = new THREE.Group(), bellows = new THREE.MeshLambertMaterial({color:0x34383b});
   for(let i=0;i<10;i++){
@@ -4936,6 +4944,14 @@ const VEHICLES = {
   momo:  { name:"9200形 MOMO", len:18.0, front:8.54, acc:[0,0.9,1.7,2.4,3.0], vmax:50, motor:"vvvf", oneH:true },
   t3005: { name:"3000形 3005号（東武日光軌道線 復元塗装）", len:12.0, front:12.0, acc:[0,0.6,1.1,1.6,2.0], vmax:40, motor:"dc" },
   t3007: { name:"3000形 3007号 KURO", len:12.0, front:12.0, acc:[0,0.6,1.1,1.6,2.0], vmax:40, motor:"dc" },
+  // v93: 1000形 MOMO2（MOMO と同じ 2 車体連接の低床車）と、7000形系列の単車（12.5m・高床。塗装は車両ごと＝広告塗装などを簡略化）
+  momo2: { name:"1000形 MOMO2", len:18.0, front:8.54, acc:[0,0.9,1.7,2.4,3.0], vmax:50, motor:"vvvf", oneH:true, lv:"momo2" },
+  t7101: { name:"7100形 7101号「たま電車」", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:0 },
+  t7301: { name:"7300形 7301号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:1 },
+  t7701: { name:"7700形 7701号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:2 },
+  t8101: { name:"8100形 8101号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:3 },
+  t7401: { name:"7400形 7401号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:4 },
+  t7901: { name:"7900形 7901号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:5 },
 };
 function tram3000Textures(kind, dest){
   const L = kind==="t3007" ? {
@@ -5008,7 +5024,9 @@ function makeTram3000(kind, dest){
 function makeVehicle(kind, dest){
   if(VEHICLES[kind] && VEHICLES[kind].jr) return JR.makePlayer(kind);
   if(kind==="t3005" || kind==="t3007"){ const outer=new THREE.Group(); const inner=makeTram3000(kind, dest); outer.add(inner); outer.userData={single:true, a:inner, len:12.0, kind}; return outer; }
-  const g = makeTram(dest); g.userData.kind="momo"; g.userData.len=18.0; return g;
+  if(VEHICLES[kind] && VEHICLES[kind].lv7!=null){ const outer=new THREE.Group(), inner=makeTram7000(LIVERIES_7000[VEHICLES[kind].lv7], dest); outer.add(inner); outer.userData={single:true, a:inner, len:12.5, kind, t7:true}; return outer; }
+  const lv = VEHICLES[kind] && VEHICLES[kind].lv || (kind==="momo9202" ? "momo9202" : "momo");
+  const g = makeTram(dest, lv); g.userData.kind=kind==="momo2"?"momo2":"momo"; g.userData.len=18.0; return g;
 }
 
 window.__setVehicle=(k)=>setVehicle(k);
@@ -5023,9 +5041,9 @@ function VEH(){ return VEHICLES[S.vehicle||"momo"]; }
 
 /* ---------- 一般車（7000形・8000形相当の 12.5m 級単車。塗装は広告ラッピング風の単色＝架空） ---------- */
 const LIVERIES_7000 = [
-  { body:"#eeede8", band:"#e5a766", num:"7001", tama:true }, { body:"#c8372d", band:"#f2ede0", num:"7301" },
+  { body:"#eeede8", band:"#e5a766", num:"7101", tama:true }, { body:"#c8372d", band:"#f2ede0", num:"7301" },
   { body:"#4d8fd1", band:"#ffffff", num:"7701" }, { body:"#3f9a5c", band:"#f4f1e6", num:"8101" },
-  { body:"#f0efe8", band:"#d85a2a", num:"7401" }, { body:"#8a4fb0", band:"#ffffff", num:"8501" },
+  { body:"#f0efe8", band:"#d85a2a", num:"7401" }, { body:"#f3f1ea", band:"#2f6fb5", num:"7901" },
 ];
 function tram7000Textures(lv, dest){
   const side = canvasTex(1024, 240, (g,w,h)=>{
@@ -5959,13 +5977,21 @@ const AEROSTAR_DOORS = [
   {z:4.60,width:0.99,top:2.73},
   {z:-0.12,width:1.14,top:2.56}
 ];
+/* v93: 路線バスの会社ごとの塗装（各社の雰囲気に寄せた簡略な表現。ロゴは文字だけ） */
+const BUS_OPS = {
+  ryobi:    { name:"両備バス", en:"Ryobi", EN:"RYOBI", band:"#214780", band2:"#355c93", skirt:"#203855", txt:"#1f477e", front:"#294c82", front2:"#3f679c", line:"#c8202c" },
+  okaden:   { name:"岡電バス", en:"Okaden", EN:"OKADEN", band:"#c62f2b", band2:"#e2783a", skirt:"#5a1f1c", txt:"#b4282a", front:"#c62f2b", front2:"#e2783a", line:"#e8a33a" },
+  uno:      { name:"宇野バス", en:"Uno Bus", EN:"UNOBUS", band:"#2f7d4a", band2:"#7fbf54", skirt:"#1f4a30", txt:"#25673c", front:"#2f7d4a", front2:"#7fbf54", line:"#d2b43a" },
+  chutetsu: { name:"中鉄バス", en:"Chutetsu", EN:"CHUTETSU", band:"#e07b1f", band2:"#2d5fa8", skirt:"#6b3a10", txt:"#c96b14", front:"#e07b1f", front2:"#2d5fa8", line:"#2d5fa8" },
+};
+let BUS_OP = BUS_OPS.ryobi, BUS_NO = "314";
 function ryobiTex(dest, left){
   return canvasTex(1536,448,(c,w,h)=>{
     const X=z=>w*(0.5+(left?-z:z)/10.5), Y=y=>h*(3.10-y)/2.8;
     const r=(z0,z1,y0,y1,color)=>exteriorPanel(c,Math.min(X(z0),X(z1)),Y(y1),Math.abs(X(z1)-X(z0)),Y(y0)-Y(y1),color);
     exteriorPanel(c,0,0,w,h,"#f1f1ed");
-    r(-5.25,5.25,0.30,0.86,"#214780"); r(-5.25,5.25,0.86,0.96,"#355c93");
-    r(-5.25,5.25,0.31,0.39,"#203855"); r(-5.25,5.25,2.86,2.90,"#d7d9d7");
+    const O=BUS_OP; r(-5.25,5.25,0.30,0.86,O.band); r(-5.25,5.25,0.86,0.96,O.band2);
+    r(-5.25,5.25,0.31,0.39,O.skirt); r(-5.25,5.25,2.86,2.90,"#d7d9d7");
     const windows=left ? [[-4.88,-3.47],[-3.41,-2.06],[-2.00,-0.75],[0.49,1.58],[1.64,2.98],[3.04,4.04]] :
       [[-4.88,-3.47],[-3.41,-2.06],[-2.00,-0.64],[-0.58,0.78],[0.84,2.18],[2.24,3.48],[3.54,4.96]];
     for(const [a,b] of windows){
@@ -5977,8 +6003,8 @@ function ryobiTex(dest, left){
       c.strokeRect(Math.min(X(a),X(b)),Y(y1),Math.abs(X(b)-X(a)),Y(y0)-Y(y1));
       r(a+0.21,a+0.37,y1-0.13,y1-0.10,"#535e65");
     }
-    exteriorLettering(c,"両備バス",X(left?1.72:-1.25),Y(1.12),30,"#1f477e");
-    exteriorLettering(c,"Ryobi",X(left?-2.30:1.79),Y(0.67),30,"#e9eff5");
+    exteriorLettering(c,O.name,X(left?1.72:-1.25),Y(1.12),30,O.txt);
+    exteriorLettering(c,O.en,X(left?-2.30:1.79),Y(0.67),30,"#e9eff5");
     if(left){
       r(2.07,3.48,2.22,2.60,"#121718");
       exteriorLettering(c,dest||"西大寺BC",X(2.775),Y(2.42),35,"#ffc36b",194);
@@ -5987,8 +6013,8 @@ function ryobiTex(dest, left){
         r(z-width/2-0.024,z+width/2+0.024,0.31,top+0.026,"#373f43");
         c.clearRect(x,Y(top),ww,Y(0.33)-Y(top));
       }
-      exteriorLettering(c,"入口",X(-0.92),Y(1.28),17,"#1a4678");
-      exteriorLettering(c,"出口",X(3.90),Y(1.22),17,"#1a4678");
+      exteriorLettering(c,"入口",X(-0.92),Y(1.28),17,O.txt);
+      exteriorLettering(c,"出口",X(3.90),Y(1.22),17,O.txt);
     }
   });
 }
@@ -5998,12 +6024,12 @@ function ryobiFrontTex(dest){
     exteriorWindow(c,47,124,418,242);
     exteriorPanel(c,90,43,332,67,"#1d2325");
     exteriorPanel(c,99,49,314,55,"#111718");
-    exteriorLettering(c,"314",139,77,30,"#ffc869");
+    exteriorLettering(c,BUS_NO,139,77,30,"#ffc869");
     exteriorLettering(c,dest||"西大寺BC",286,77,38,"#ffbb60",216);
     exteriorPanel(c,250,128,5,234,"#222a2f");
-    exteriorPanel(c,0,401,w,159,"#294c82");
-    exteriorPanel(c,0,401,w,12,"#3f679c");
-    exteriorLettering(c,"RYOBI",256,388,23,"#294c82");
+    exteriorPanel(c,0,401,w,159,BUS_OP.front);
+    exteriorPanel(c,0,401,w,12,BUS_OP.front2);
+    exteriorLettering(c,BUS_OP.EN,256,388,23,BUS_OP.front);
     for(const x of [44,365]){
       exteriorPanel(c,x,432,103,33,"#263644");
       exteriorPanel(c,x+5,436,62,24,"#dddcd5");
@@ -6134,19 +6160,27 @@ function dressAeroStar(hu) {
     }
   };
 }
-function makeRyobiBus(dest){
+function makeRyobiBus(dest, op, no){
+  BUS_OP = BUS_OPS[op] || BUS_OPS.ryobi; BUS_NO = no || "314";
+  try { return makeRyobiBus0(dest); } finally { BUS_OP = BUS_OPS.ryobi; BUS_NO = "314"; }
+}
+const BUS_TEXC={};
+function halfTex(t){ if(!LITE) return t; const a=t.image, c=document.createElement("canvas"); c.width=a.width>>1; c.height=a.height>>1; c.getContext("2d").drawImage(a,0,0,c.width,c.height); t.image=c; t.needsUpdate=true; return t; }   // v93: スマホ（軽量）はバスの絵を半分の解像度に
+function makeRyobiBus0(dest){
   const g = new THREE.Group();
   const Lb=10.5, W=2.49, y0=0.3, y1=3.1;
-  const sideL=new THREE.MeshPhongMaterial({map:ryobiTex(dest,true), alphaTest:0.5, shininess:50, specular:0x555555});
-  const sideR=new THREE.MeshPhongMaterial({map:ryobiTex(dest,false), shininess:50, specular:0x555555});
-  const front=new THREE.MeshPhongMaterial({map:ryobiFrontTex(dest), shininess:70, specular:0x777777});
+  // v93: 系統が増えて台数が多いので、同じ会社・行先・番号の絵は使い回す（テクスチャのメモリ）
+  const ck=(BUS_OP.name||"")+"|"+BUS_NO+"|"+dest, tc=BUS_TEXC[ck]||(BUS_TEXC[ck]={l:halfTex(ryobiTex(dest,true)),r:halfTex(ryobiTex(dest,false)),f:halfTex(ryobiFrontTex(dest))});
+  const sideL=new THREE.MeshPhongMaterial({map:tc.l, alphaTest:0.5, shininess:50, specular:0x555555});
+  const sideR=new THREE.MeshPhongMaterial({map:tc.r, shininess:50, specular:0x555555});
+  const front=new THREE.MeshPhongMaterial({map:tc.f, shininess:70, specular:0x777777});
   const white=new THREE.MeshPhongMaterial({color:0xf2f3f1, shininess:40, specular:0x444444});
   const dark=new THREE.MeshLambertMaterial({color:0x202326});
   // 車体: +x=左（扉側）、+z=前。BoxGeometry の面順 [+x,-x,+y,-y,+z,-z]
   const rear=new THREE.MeshPhongMaterial({map:canvasTex(256,320,(g,w,h)=>{ g.fillStyle="#f4f5f3"; g.fillRect(0,0,w,h);
-      g.fillStyle="#141a20"; g.fillRect(30,h*0.22,w-60,h*0.3); g.fillStyle="#0c0c0c"; g.fillRect(60,h*0.05,w-120,h*0.1); g.fillStyle="#7dff7a"; g.font="bold 22px Arial"; g.textAlign="center"; g.textBaseline="middle"; g.fillText("314",w/2,h*0.1);
-      g.fillStyle="#1d3f86"; g.fillRect(0,h*0.8,w,h*0.2); g.fillStyle="#c8202c"; g.fillRect(0,h*0.77,w,h*0.025);
-      g.fillStyle="#9a1010"; g.fillRect(14,h*0.56,26,h*0.16); g.fillRect(w-40,h*0.56,26,h*0.16); g.fillStyle="#1d3f86"; g.font="bold 20px sans-serif"; g.fillText("両備バス",w/2,h*0.66); }), shininess:40});
+      g.fillStyle="#141a20"; g.fillRect(30,h*0.22,w-60,h*0.3); g.fillStyle="#0c0c0c"; g.fillRect(60,h*0.05,w-120,h*0.1); g.fillStyle="#7dff7a"; g.font="bold 22px Arial"; g.textAlign="center"; g.textBaseline="middle"; g.fillText(BUS_NO,w/2,h*0.1);
+      g.fillStyle=BUS_OP.band; g.fillRect(0,h*0.8,w,h*0.2); g.fillStyle=BUS_OP.line; g.fillRect(0,h*0.77,w,h*0.025);
+      g.fillStyle="#9a1010"; g.fillRect(14,h*0.56,26,h*0.16); g.fillRect(w-40,h*0.56,26,h*0.16); g.fillStyle=BUS_OP.txt; g.font="bold 20px sans-serif"; g.fillText(BUS_OP.name,w/2,h*0.66); }), shininess:40});
   // v41.9: 角をまるめ、車輪のところをアーチ状にくりぬいた車体（模様は箱のときと同じ向き）
   const body=new THREE.Mesh(Veh.busBody({W:W, L:Lb, y0:y0, y1:y1}), [sideL, sideR, white, dark, front, rear]); g.add(body);
   // 前面ガラスのつや・屋根上の冷房装置
@@ -6232,15 +6266,17 @@ function backFlip(m){
     #endif`); };
   m.customProgramCacheKey = () => "backflip"; return m;
 }
-function stopPoleTex(name){
-  return canvasTex(256, 256, (g,w,h)=>{
+function stopPoleTex(name, op, k){
+  // v93: 会社ごとの色・名前。k（0.5 など）で小さい絵にする（徒歩の街なかの標柱用）
+  k = k || 1; const O = BUS_OPS[op] || BUS_OPS.ryobi;
+  return canvasTex(256*k, 256*k, (g0)=>{ g0.scale(k,k); const g=g0, w=256, h=256;
     g.fillStyle="#ffffff"; g.beginPath(); g.arc(w/2,h/2,120,0,7); g.fill();
-    g.strokeStyle="#1d3f86"; g.lineWidth=14; g.stroke();
-    g.fillStyle="#1d3f86"; g.font="bold 22px 'Hiragino Sans','Noto Sans JP',sans-serif"; g.textAlign="center"; g.textBaseline="middle";
-    g.fillText("両備バス", w/2, h*0.3);
+    g.strokeStyle=O.band; g.lineWidth=14; g.stroke();
+    g.fillStyle=O.band; g.font="bold 22px 'Hiragino Sans','Noto Sans JP',sans-serif"; g.textAlign="center"; g.textBaseline="middle";
+    g.fillText(O.name, w/2, h*0.3);
     let fs=40; do{ g.font="bold "+fs+"px 'Hiragino Sans','Noto Sans JP',sans-serif"; fs--; }while(g.measureText(name).width>196 && fs>14);
     g.fillStyle="#111"; g.fillText(name, w/2, h*0.55);
-    g.fillStyle="#1d3f86"; g.font="bold 18px Arial"; g.fillText("BUS STOP", w/2, h*0.78);
+    g.fillStyle=O.band; g.font="bold 18px Arial"; g.fillText("BUS STOP", w/2, h*0.78);
   });
 }
 function bayTex(num, lines){
@@ -6273,10 +6309,41 @@ const Bus = (() => {
   let D=null, P=null, active=false, model=null, furn=null, ribbon=null;
   const st = { idx:0, s:0, stopI:1, doors:false, doorT:0, dwell:0, dwellNeed:0, score:1000, pax:12, req:false, reqT:0, done:false,
                sigI:0, off:false, offT:0, annNext:false, comfortHits:0, lastWarn:0, waiting:[], alight:[] };
+  /* v93: 系統（data/bus.json の西大寺線 ＋ data/bus_routes.json の各社の系統）。select(key) で運転する系統を替える */
+  let BASE=null; const ROUTES=[];
+  function setRoutes(list){
+    for(const r of list||[]){ if(ROUTES.some(q=>q.key===r.key)) continue; r.bays=BASE&&BASE.bays; r.signals=r.signals||[]; ROUTES.push(r); }
+  }
+  function routeOf(key){ return key==="ryobi_saidaiji"||!key ? BASE : ROUTES.find(r=>r.key===key)||null; }
+  function select(key){
+    const R=routeOf(key); if(!R || R===D) return !!R;
+    if(furn){ scene.remove(furn); furn=null; } if(ribbon){ scene.remove(ribbon); ribbon=null; }
+    CEIL.length=1; init(R); return true;   // 最初の 1 つ（岡山駅東口の上屋）は残す
+  }
+  /* v93: 徒歩で、西大寺線のほかの系統の停留所にも標柱を立てる（同じ名前・近い所の標柱は 1 本にまとめる。絵は小さめ） */
+  let wpoles=null;
+  function walkPoles(){
+    if(wpoles) return wpoles; wpoles=new THREE.Group(); scene.add(wpoles);
+    const have=[]; for(const s of (BASE&&BASE.stops)||[]) if(s.pole) have.push(s.pole);
+    const poleM=new THREE.MeshLambertMaterial({color:0x9aa0a6}), boxM=new THREE.MeshLambertMaterial({color:0xf2f2ef}), texC=new Map();
+    const poleG=new THREE.CylinderGeometry(0.05,0.05,2.6,6), plateG=new THREE.CircleGeometry(0.34,20), boxG=new THREE.BoxGeometry(0.4,0.55,0.08);
+    for(const R of ROUTES){ const RP=mkPath(R.path);
+      for(const s of R.stops){ if(s.bay || !s.pole) continue; const [x,z]=s.pole; if(have.some(p=>Math.hypot(p[0]-x,p[1]-z)<3)) continue; have.push(s.pole);
+        const y=Car.hAt(x,z)+0.15, q=pathPt(RP,s.arc), a=Math.atan2(q.x-x,q.z-z)+Math.PI/2, key=s.name+"|"+R.op;
+        let tx=texC.get(key); if(!tx){ tx=stopPoleTex(s.name,R.op,0.5); texC.set(key,tx); }
+        const pole=new THREE.Mesh(poleG,poleM); pole.position.set(x,y+1.3,z); wpoles.add(pole);
+        const plate=new THREE.Mesh(plateG,backFlip(new THREE.MeshLambertMaterial({map:tx,side:THREE.DoubleSide}))); plate.position.set(x,y+2.45,z); plate.rotation.y=a; wpoles.add(plate);
+        const box=new THREE.Mesh(boxG,boxM); box.position.set(x,y+1.45,z); box.rotation.y=a; wpoles.add(box); } }
+    return wpoles;
+  }
+  function prep(R){ if(!R._smoothed){ AvenueFix.fixPath(R.path); for(const s of R.stops||[]) if(s.pole) AvenueFix.fixPole(s.pole); } smoothBusPath(R); return R; }
   function init(data){
+    if(!BASE){ BASE=data; BASE.key="ryobi_saidaiji"; BASE.op="ryobi"; BASE.no="314"; BASE.name=BASE.name||"両備バス 西大寺線"; }
     D=data; if(!D._smoothed){ AvenueFix.fixPath(D.path); for(const s of D.stops||[]) if(s.pole) AvenueFix.fixPole(s.pole); } smoothBusPath(D); P=mkPath(data.path);
     // 標柱の真後ろに、データ由来の高い電柱（架線柱）が重なって看板を半分隠す停留所は、柱ごと進行方向へずらす（岡山駅前: 柱どうしの距離 0.02m だった）
     for(const [nm, m] of [["岡山駅前", 1.2]]){ const s0 = D.stops.find(q => q.name === nm); if(s0 && !s0._nudged){ const t = pathTan(P, s0.arc); s0.pole = [s0.pole[0] + t.x * m, s0.pole[1] + t.z * m]; s0.arc += m; s0._nudged = true; } }
+    if(D!==BASE){ const via=(D.via||"").replace(/経由$/,"").split("・").join("、"); D.ann={ start:"ご乗車ありがとうございます。このバスは、"+(via?via+"経由、":"")+D.dest+"行きです。",
+      terminal:D.stops.at(-1).name+"です。"+(D.dir==="out"&&D.stops.at(-1).name!==D.dest?"このバスはこの先、再現範囲の外へ向かいます。":"")+"ご乗車ありがとうございました。お忘れ物のないよう、ご注意ください。" }; }
     D.stops.forEach((s,i)=>{ if(i>0) BUS_ANN["next_"+i]={ text: i===D.stops.length-1 ? "次は、終点、"+s.name+"です。" : "次は、"+s.name+"です。お降りの方は、お近くのボタンでお知らせください。" }; });
     buildFurniture();
   }
@@ -6289,7 +6356,7 @@ const Bus = (() => {
       if(s.bay) return;                                    // のりば（ターミナル）は別に作る
       const [x,z]=s.pole, y=hAt(x,z)+0.15;
       const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,2.6,8), poleM); pole.position.set(x,y+1.3,z); furn.add(pole);
-      const plate=new THREE.Mesh(new THREE.CircleGeometry(0.34,24), backFlip(new THREE.MeshLambertMaterial({map:stopPoleTex(s.name.replace(/・高校前$/,"・高校前")), side:THREE.DoubleSide})));
+      const plate=new THREE.Mesh(new THREE.CircleGeometry(0.34,24), backFlip(new THREE.MeshLambertMaterial({map:stopPoleTex(s.name, D.op), side:THREE.DoubleSide})));
       plate.position.set(x,y+2.45,z); plate.userData.face=true; furn.add(plate); s._plate=plate;
       const box=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.55,0.08), new THREE.MeshLambertMaterial({color:0xf2f2ef})); box.position.set(x,y+1.45,z); furn.add(box); s._box=box;
       const base=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.3,0.12,12), new THREE.MeshLambertMaterial({color:0x6d7176})); base.position.set(x,y+0.06,z); furn.add(base);
@@ -6355,7 +6422,7 @@ const Bus = (() => {
   /* ---- 開始 ---- */
   function begin(){
     if(!D) return false;
-    model=makeRyobiBus(D.dest.replace("バスセンター","BC")); model.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+    model=makeRyobiBus(D.dest.replace("バスセンター","BC"), D.op, D.no); model.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
     Car.C.onDriverView=(drv)=>{
       if (!model) return;
       const u = model.userData;
@@ -6446,7 +6513,7 @@ const Bus = (() => {
   }
   /* ---- 放送（録音があれば再生、無ければ字幕のみ） ---- */
   function busAnn(id, delay=0, stop=st.stopI){
-    const key="bus_"+id, txt=BUS_ANN[id]?.text;
+    const key="bus_"+id+(D!==BASE && id!=="depart" && id!=="request" ? "_"+D.key : ""), txt=(D!==BASE && D.ann && D.ann[id]) || BUS_ANN[id]?.text;   // v93: ほかの系統は録音（西大寺線の声）を使わず、読み上げ
     const valid=()=>active && (id==="terminal" || (!st.done && stop===st.stopI &&
       (id==="start" || !st.doors)));
     if(txt && valid()) busSay("（放送）"+txt);
@@ -6555,7 +6622,7 @@ const Bus = (() => {
     const s=Math.round(st.score);
     $("finish-score").textContent=s;
     { const R=Prefs.record("bus", s); setTimeout(()=>{ if(R.newBest && R.n>1) $("finish-text").textContent+="　自己ベスト更新！"; if(R.xp) $("finish-text").textContent+="\n"+Career.text(R.xp); }, 0); }
-    $("finish-text").textContent="両備バス 西大寺線 岡山駅 → 東山　ランク "+(s>=950?"S":s>=850?"A":s>=700?"B":"C")+"　乗り心地 "+Math.max(0,100-st.comfortHits*5)+"%";
+    $("finish-text").textContent=(D.name||"両備バス 西大寺線")+" "+D.stops[0].name+" → "+D.stops.at(-1).name+"　ランク "+(s>=950?"S":s>=850?"A":s>=700?"B":"C")+"　乗り心地 "+Math.max(0,100-st.comfortHits*5)+"%";
     { const r=bdSummary(); if(r){ $("finish-text").textContent+="\nダイヤ運行: 定時点 "+r.dia+" / 1000（"+r.g+"）・定刻どおりの到着 "+r.ok+"/"+r.n+" 停留所・最大遅れ "+r.late+" 秒"+(r.passed?"・通過 "+r.passed+" 停留所":"")+(r.early?"・早発 "+r.early+" 回":"");
         const R2=Prefs.record("dia:bus", r.dia); setTimeout(()=>{ if(R2.newBest && R2.n>1) $("finish-text").textContent+="\nダイヤ自己ベスト更新！"; }, 0); } }
     TT.fillFinish(bdModel()); $("finish-overlay").classList.add("on"); $("turnback").style.display="none";
@@ -6661,7 +6728,7 @@ const Bus = (() => {
     const q=pathPt(P,s), t=pathTan(P,s); st.idx=Math.max(0,bi-2); return {x:q.x, z:q.z, yaw:Math.atan2(t.x,t.z)};
   }
   function onRoute(){ return !st.off; }
-  return { init, begin, end, tick, doorKey, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
+  return { init, prep, walkPoles, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
 })();
 
 /* 放送文（バス）。読み仮名は tts に */
@@ -8528,7 +8595,7 @@ const Cab = (() => {
   }
   function setNotches(np, nb, hs, kind) {   // np: 力行ノッチ数、nb: 常用ブレーキ段数（非常はその次）、hs: 新幹線配置（マスコン右・ブレーキ弁左）、kind: 9200形・227系・223系・国鉄形の区別
     MC_N = np; BV_N = nb + 1; MC_STEP = -1.44 / np; BV_STEP = -1.8 / BV_N;
-    isHS = !!hs; isJC = kind === "commuter" || kind === "urara"; isLC = kind === "momo";
+    isHS = !!hs; isJC = kind === "commuter" || kind === "urara"; isLC = kind === "momo" || kind === "momo2";
     urara.visible = kind === "urara"; jcAnalog.forEach(m => m.visible = !urara.visible);
     for (const ch of root.children) ch.visible = !isHS && !isJC && !isLC;
     HS.visible = isHS; JC.visible = isJC; LC.visible = isLC;
@@ -9672,7 +9739,7 @@ function beginJR(){
   Trams.populate(null, 0, "none"); Traffic.reset(); }
 $("start").addEventListener("click",()=>{ if($("start").disabled) return; applyMenu(); const sel=document.querySelector(".mode-opt.on"); const m=sel ? sel.dataset.mode : S.mode;
   if(PAGE==="menu"){ try { Prefs.save(); } catch(e){} $("start").disabled=true; $("start-label").textContent="開始の準備中…";
-    const params=new URLSearchParams({m}); if(DriveView.focused) params.set("cab","1"); if(PAGE_VERSION) params.set("v",PAGE_VERSION); if(m==="walk") params.set("start",$("walk-start").value);
+    const params=new URLSearchParams({m}); if(DriveView.focused) params.set("cab","1"); if(PAGE_VERSION) params.set("v",PAGE_VERSION); if(m==="walk") params.set("start",$("walk-start").value); if(m==="bus" && S.busKey) params.set("br",S.busKey);
     location.href="play.html?"+params; return; }
   if(m==="walk") Walk.start(); else if(m==="car") beginCar(); else if(m==="bus") beginBus(); else if(m==="heli") beginHeli(); else if(m==="jr") beginJR(); else beginRide(); });
 function beginHeli(){
@@ -9711,7 +9778,8 @@ function beginBus(){
   leaveJR(); Clock.reset();
   if(!Bus.data){ alert("バスの経路データを読み込めませんでした。"); return; }
   S.mode="bus"; S.running=false; $("menu").style.display="none"; $("ui").classList.remove("on"); $("carui").classList.add("on");
-  $("car-mode-lbl").textContent="両備バス 西大寺線"; $("finish-overlay").classList.remove("on");
+  { const br=new URLSearchParams(location.search).get("br")||S.busKey; if(br) Bus.select(br); }
+  $("car-mode-lbl").textContent=(Bus.data.name||"両備バス 西大寺線")+"（"+Bus.data.dest+"行き）"; $("finish-overlay").classList.remove("on");
   setupRoute("higashi", true); S.pos=S.cum[0]+60;
   Snd.init(); Snd.hush();
   Bus.begin();
@@ -9734,6 +9802,21 @@ const MENU = {
   heli:{ ic:"heli", go:{ mission:"ミッションに出発", free:"飛び立つ" },
     play:{ mission:["空のミッション","荷物や患者さんを運ぶ・名所をめぐる。着陸も採点"], free:["自由に飛ぶ","出発地を選んで、好きなように飛びます"] } },
 };
+/* v93: バスの系統（メニュー）。data/bus_menu.json（各社の系統の名前・行き先・停留所）から並べる。最初は西大寺線 */
+S.busKey = (() => { try { return localStorage.getItem("oka_busKey") || "ryobi_saidaiji"; } catch(e){ return "ryobi_saidaiji"; } })();
+(function busMenu(){
+  const wrap = $("bus-routes"); if(!wrap) return;
+  const OPC = { ryobi:["#1d3f86","両"], okaden:["#c62f2b","岡"], uno:["#2f7d4a","宇"], chutetsu:["#e07b1f","中"] };
+  const add = (r) => { const b = document.createElement("button"); b.type = "button"; b.className = "route-opt" + (r.key === S.busKey ? " on" : ""); b.dataset.key = r.key;
+    const [c, ch] = OPC[r.op] || OPC.ryobi, st = r.stops, chain = st.length > 6 ? [st[0], st[1], "…", st[st.length - 2], st[st.length - 1]] : st;
+    b.dataset.l1 = r.name.replace(/線$/, "") + " " + r.no; b.dataset.l2 = r.dest + "行き　" + st[0] + " → " + st[st.length - 1];
+    b.innerHTML = '<span class="rcode" style="background:' + c + ';color:#fff">' + ch + '</span><span><strong>' + r.name + '（' + r.no + '）' + (r.dir === "in" ? " 岡山駅方面" : " " + r.dest + "行き") + '</strong><span class="dir">' + chain.join(" <i>→</i> ") + "（" + st.length + "停留所・約" + (r.len / 1000).toFixed(1) + "km）</span></span>";
+    b.addEventListener("click", () => { wrap.querySelectorAll(".route-opt").forEach(x => x.classList.remove("on")); b.classList.add("on"); S.busKey = r.key; try { localStorage.setItem("oka_busKey", r.key); } catch(e){} setTimeout(applyMenu, 0); });
+    wrap.appendChild(b); };
+  add({ key:"ryobi_saidaiji", op:"ryobi", no:"314", name:"両備バス 西大寺線", dest:"西大寺BC", dir:"out", len:3890, stops:["岡山駅東口 13番のりば","岡山駅前","NTT岡山前","天満屋","中銀前","県庁前","古京","門田屋敷","山陽学園中学・高校前","東山電停前","東山"] });
+  fetch("data/bus_menu.json").then(r => r.ok ? r.json() : null).catch(() => null).then(j => { if(!j) return; for(const r of j.routes) add(r);
+    if(!wrap.querySelector(".route-opt.on")){ const f = wrap.querySelector(".route-opt"); if(f){ f.classList.add("on"); S.busKey = f.dataset.key; } } applyMenu(); });
+})();
 let _bd = "";
 function applyMenu(){
   const o = document.querySelector(".mode-opt.on"), m = o ? o.dataset.mode : "tram", C = MENU[m] || MENU.tram, menu = $("menu");
@@ -9756,7 +9839,7 @@ function applyMenu(){
   let l1 = "", l2 = "", ic = C.ic;
   if(m === "tram"){ l1 = "路面電車 " + txt(q("#routes .route-opt.on strong")); l2 = txt(q("#routes .route-opt.on .dir")).replace(/（.*$/, ""); }
   else if(m === "jr"){ l1 = txt(q("#jr-routes .route-opt.on strong")) || "JR・新幹線"; l2 = txt(q("#jr-vehs .veh-opt.on b")); }
-  else if(m === "bus"){ l1 = "両備バス 314"; l2 = "西大寺線 岡山駅東口 → 東山"; }
+  else if(m === "bus"){ const o = q("#bus-routes .route-opt.on"); l1 = o ? o.dataset.l1 : "両備バス 314"; l2 = o ? o.dataset.l2 : "西大寺線 岡山駅東口 → 東山"; }
   else if(m==="walk"){ l1="徒歩"; l2="岡山駅前から出発"; }
   else if(car){ ic = truck ? "truck" : bike ? "bike" : "car"; const vl = truck ? "トラック" : bike ? "バイク" : "乗用車", qd = mis ? Quest.def(Quest.sel.car) : null;
     if(mis && qd){ l1 = qd.name; l2 = vl + "　" + "★".repeat(qd.star) + "☆".repeat(3 - qd.star); }
@@ -14972,6 +15055,72 @@ const Walk=(()=>{
     const places=doors.map(d=>doorLeaves(body,d,{outer:leafOut,inner:leafIn,edge:trim,x:hw+0.004,plug:true}));
     return { obj:body, kind:"tram", hw, wx, len:L, zMin:-hz, zMax:hz-0.4, gangMin:true, gangMax:false, gangExt:1.08, floor:()=>F, ceil:C, doors, seats, blocks, places, eye:1.6 };
   }
+  /* v93: 単車（7000形系列 12.5m・3000形 12m。高床で、扉の所に 1 段のステップ）。両運転台、ロングシート。
+     外の殻（railShell）の側面の絵から窓・扉を抜き、内装を車体の子として作る。扉は各側 2 か所（絵の位置） */
+  const SINGLE_SPEC={
+    t7:{ L:12.5, hw:1.175, bot:0.72, ht:2.73, cw:1024, ch:240, F:0.95, step:0.58, C:3.12, doors:[[40,86],[563,86]], win:[[150,74],[236,74],[322,74],[408,74],[666,74],[752,74],[838,74],[904,90]], wr:[0.16,0.60], seat:0x3f6fa8 },
+    t3:{ L:12.0, hw:1.15, bot:0.62, ht:2.73, cw:1024, ch:240, F:0.88, step:0.52, C:3.02, doors:[[70,80],[874,80]], win:[[171,72],[247,72],[323,72],[399,72],[475,72],[551,72],[627,72],[703,72],[779,72]], wr:[0.18,0.58], seat:0x7a3b2e },
+  };
+  function furnishSingle(body, kind, color){
+    const P=SINGLE_SPEC[kind], L=P.L, hz=L/2, hw=P.hw, F=P.F, C=P.C, wx=hw-0.07, ib=IB(), shell=body.children[0];
+    const yOf=r=>P.bot+P.ht*(1-r), zr=(side,x,ww)=>side>0?[(0.5-(x+ww)/P.cw)*L,(0.5-x/P.cw)*L]:[(x/P.cw-0.5)*L,((x+ww)/P.cw-0.5)*L];
+    const doors=[], open={1:[],[-1]:[]};
+    for(const side of [1,-1]){
+      for(const [x,ww] of P.win){ const [z0,z1]=zr(side,x,ww); open[side].push({z0,z1,y0:yOf(P.wr[1]),y1:yOf(P.wr[0]),win:true}); }
+      for(const [x,ww] of P.doors){ const [z0,z1]=zr(side,x,ww); open[side].push({z0,z1,y0:P.bot-0.02,y1:yOf(0.15)}); doors.push({z:(z0+z1)/2,w:z1-z0,side,y0:P.step,y1:yOf(0.15)}); }
+      cutSide(shell,side>0?0:1,sideRects(side,L,P.bot,P.ht,P.cw,P.ch,open[side].map(o=>({...o,y0:Math.max(P.bot,o.y0)}))));
+    }
+    const floorM=mat("t7Floor",()=>lam(0x6d6a64,0.12)), wallM=mat("t7Wall",()=>lam(0xe9e6dc,0.22)), trim=mat("momoTrim",()=>phong(0x4d5358,40)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
+    const ceil=mat("momoCeil",()=>lam(0xffffff,0.25)), seatM=mat("t7Seat"+P.seat,()=>lam(P.seat,0.18)), dark=mat("cabDark",()=>phong(0x2c3135,30,0.08)), lampM=mat("lamp",()=>basic(0xfff6e2)), orange=mat("fareOrange",()=>phong(0xd9531e,50,0.2));
+    const blocks=[], seats=[];
+    const inDoorZ=(side,z,m=0)=>doors.some(d=>d.side===side && Math.abs(z-d.z)<d.w/2+m);
+    // 床（扉の所は 1 段下がったステップ）
+    ib.box(floorM,(wx-0.5)*2,0.04,L-0.3,0,F-0.02,0);
+    for(const side of [1,-1]){
+      const cuts=[-hz+0.15,hz-0.15]; for(const d of doors) if(d.side===side){ cuts.push(d.z-d.w/2,d.z+d.w/2); } cuts.sort((a,b)=>a-b);
+      for(let i=0;i<cuts.length-1;i++){ const z0=cuts[i], z1=cuts[i+1], zm=(z0+z1)/2; if(z1-z0<0.02) continue;
+        if(inDoorZ(side,zm)){ ib.box(floorM,0.55,0.04,z1-z0,side*(wx-0.25),P.step-0.02,zm); ib.box(trim,0.04,F-P.step,z1-z0,side*(wx-0.52),(F+P.step)/2,zm); ib.box(mat("stepEdge",()=>lam(0xd8b43a,0.2)),0.05,0.012,z1-z0,side*(wx-0.52),F+0.002,zm); }
+        else ib.box(floorM,0.5,0.04,z1-z0,side*(wx-0.25),F-0.02,zm); }
+    }
+    ib.box(ceil,wx*2,0.03,L-0.3,0,C,0);
+    for(const side of [1,-1]){
+      wall(ib,wallM,side*wx,0.05,-hz+0.15,hz-0.15,P.step,C,open[side]);
+      for(const o of open[side]) if(o.win){ ib.box(glassMat(),0.01,o.y1-o.y0,o.z1-o.z0,side*(hw-0.02),(o.y0+o.y1)/2,(o.z0+o.z1)/2); ib.box(trim,0.08,0.035,o.z1-o.z0,side*(wx-0.02),o.y0-0.012,(o.z0+o.z1)/2); }
+      ib.box(lampM,0.10,0.012,L-1.6,side*0.42,C-0.02,0);
+    }
+    // 両端の運転台（腰の高さの仕切り・机・運賃箱）
+    const cabZ=hz-0.78;
+    for(const e of [1,-1]){
+      ib.box(wallM,wx*2,C-F,0.05,0,(F+C)/2,e*(hz-0.16));
+      ib.box(glassMat(),wx*2-0.2,1.2,0.01,0,F+1.55,e*(hz-0.13));
+      ib.box(dark,wx*2-0.2,0.8,0.42,0,F+0.4,e*(hz-0.4));
+      ib.box(wallM,wx*2-0.9,0.95,0.05,-e*0.0,F+0.47,e*cabZ);
+      ib.box(steel,wx*2-0.9,0.03,0.03,0,F+0.96,e*cabZ);
+      ib.box(orange,0.36,0.95,0.34,-e*0.55,F+0.47,e*(cabZ-0.25)); ib.box(dark,0.34,0.04,0.32,-e*0.55,F+0.96,e*(cabZ-0.25));   // 運賃箱は扉と反対の側（扉からの通り道をふさがない）
+      blocks.push({x0:-hw,x1:hw,z0:e>0?cabZ-0.03:-hz,z1:e>0?hz:-cabZ+0.03});
+      blocks.push({x0:e>0?-0.74:0.36,x1:e>0?-0.36:0.74,z0:e*(cabZ-0.25)-0.2,z1:e*(cabZ-0.25)+0.2});
+    }
+    // ロングシート（扉・運転台を除く壁ぞい）
+    const sh=F+0.42;
+    for(const side of [1,-1]){
+      const cuts=[-cabZ+0.05,cabZ-0.05]; for(const d of doors) if(d.side===side){ cuts.push(d.z-d.w/2-0.18,d.z+d.w/2+0.18); } cuts.sort((a,b)=>a-b);
+      for(let i=0;i<cuts.length-1;i++){ const z0=Math.max(-cabZ+0.05,cuts[i]), z1=Math.min(cabZ-0.05,cuts[i+1]), zm=(z0+z1)/2; if(z1-z0<0.8 || inDoorZ(side,zm,0.15)) continue;
+        const xb=side*(wx-0.24);
+        ib.box(seatM,0.46,0.09,z1-z0,xb,sh-0.03,zm); ib.box(dark,0.42,0.36,z1-z0,xb,F+0.18,zm); ib.box(seatM,0.08,0.5,z1-z0,side*(wx-0.04),sh+0.3,zm);
+        for(let z=z0+0.28;z<z1-0.2;z+=0.5) seats.push({x:xb+side*0.03,z,yaw:Math.atan2(-side,0),h:sh,sx:side*0.4,sz:z});
+        blocks.push({x0:side>0?wx-0.48:-wx,x1:side>0?wx:-wx+0.48,z0,z1}); }
+      for(const d of doors) if(d.side===side) for(const e of [-1,1]) ib.cyl(steel,0.018,C-P.step,side*(wx-0.08),(P.step+C)/2,d.z+e*(d.w/2+0.06));
+    }
+    ib.cyl(steel,0.015,L-2.2,0.5,F+1.92,0,Math.PI/2); ib.cyl(steel,0.015,L-2.2,-0.5,F+1.92,0,Math.PI/2);
+    for(let z=-hz+1.4;z<hz-1.3;z+=0.62) for(const x of [-0.5,0.5]) ib.geo(mat("strapW",()=>lam(0xf2f0e8,0.2)),new THREE.TorusGeometry(0.06,0.011,5,12),x,F+1.68,z,Math.PI/2);
+    ib.build(body);
+    const col=color||"#e9e6dc";
+    const leafOut=mat("leafS"+col,()=>exteriorFinish(leafTex("s"+col,(c,w,h)=>{ exteriorPanel(c,0,0,w,h,"#3a4046"); exteriorPanel(c,4,4,w-8,h-8,col); exteriorWindow(c,12,34,w-24,230); })));
+    const leafIn=mat("momoLeafIn",()=>exteriorFinish(leafTex("momoIn",(c,w,h)=>{ exteriorPanel(c,0,0,w,h,"#9aa0a4"); exteriorPanel(c,4,4,w-8,h-8,"#d9dcd8"); exteriorWindow(c,12,34,w-24,280); })));
+    const places=doors.map(d=>doorLeaves(body,d,{outer:leafOut,inner:leafIn,edge:trim,x:hw+0.004,plug:false}));
+    const floorAt=(x,z)=>{ const side=x>=0?1:-1; return Math.abs(x)>wx-0.5 && inDoorZ(side,z) ? P.step : F; };
+    return { obj:body, kind:"tram", hw, wx, len:L, zMin:-cabZ, zMax:cabZ, gangMin:false, gangMax:false, gangExt:0, floor:floorAt, ceil:C, doors, seats, blocks, places, eye:1.6, single:true };
+  }
   /* v72: 運転席視点用の運転席まわり（vehicles.js の殻）は、前 3.25m の床・側面の内張り・後ろの仕切り（車体を横切る壁）まで含む。
      乗客として乗ると、その仕切りが車内の真ん中で前をふさぎ、0.9m の高さの床が浮いて見えていた。
      車内（furnishBus）に壁・床・天井があるので、殻からはダッシュボード・前の柱・前面の上だけを残す（三角形を位置で選ぶ）。 */
@@ -15421,7 +15570,8 @@ const Walk=(()=>{
     model.visible=true;
     scene.add(model);
     // 内装（外の車体の子）
-    if(kind==="tram"){ const u=model.userData; line.cars=[furnishMomo(u.a,true,line),furnishMomo(u.b.children[0],false,line)];
+    if(kind==="tram" && model.userData.single){ const u=model.userData; line.cars=[furnishSingle(u.a,u.t7?"t7":"t3",u.color)]; }
+    else if(kind==="tram"){ const u=model.userData; line.cars=[furnishMomo(u.a,true,line),furnishMomo(u.b.children[0],false,line)];
       // 連接部: 中を通れるよう、ほろを枠だけにし、床を張る
       const j=u.j; while(j.children.length) j.remove(j.children[0]);
       const bel=new THREE.MeshLambertMaterial({color:0x34383b}), ib=IB();
@@ -15461,37 +15611,48 @@ const Walk=(()=>{
   function buildServices(){
     trackCells=null;
     if(Bus.data?.stops?.length){
-      const b=Bus.data;
-      add("bus",{track:b.path,stops:b.stops,signals:b.signals,speed:b.speed,label:"両備バス 314 西大寺線",dest:b.dest},makeRyobiBus(b.dest.replace("バスセンター","BC")));
+      /* v93: 西大寺線（往路）に加えて、各社の系統（往復）を走らせる。始めに全部が始発に並ばないよう、系統ごとに途中から走らせておく */
+      const list=Bus.routes; let bi=0;
+      for(const b0 of list){
+        const b=Bus.prep(b0), first=b===list[0], lbl=first?"両備バス 314 西大寺線":b.name;
+        const len=b.stops.at(-1).arc-b.stops[0].arc, off=first?0:Math.max(0,((bi++*0.37)%1)*Math.min(len-60,BUS_V*busHeadway(b.key)));
+        add("bus",{track:b.path,stops:b.stops,signals:b.signals,speed:b.speed,label:lbl,dest:b.dest,op:b.op||"ryobi",no:b.no||"314",key:b.key},makeRyobiBus(b.dest.replace("バスセンター","BC"),b.op,b.no),off);
+      }
     }
     for(const [key,offset] of [["higashi",0],["higashi_r",0],["seiki",1220],["seiki_r",0]]){
       const r=S.routes[key];
-      if(r) add("tram",{...r,label:"岡電 "+(key.startsWith("higashi")?"東山線":"清輝橋線")},makeVehicle("momo",r.dest),offset);
+      if(r){ const vk=tramKind(); add("tram",{...r,label:"岡電 "+(key.startsWith("higashi")?"東山線":"清輝橋線"),vk},makeVehicle(vk,r.dest),offset); }
     }
     jwInit();   // v92: JR は時刻表どおり（JW）。便ごとに経路へ割り当てるので、ここでは作らない
     scheduleCopies();
   }
   /* v74: 時刻表どおりの間隔で走らせる。昼間の運転間隔（秒）: 岡電 東山線 6 分・清輝橋線 8 分、両備バス 西大寺線 12 分、
      JR 山陽本線 10 分・宇野線 15 分（夜は 1.7 倍）。同じ系統の車両を間隔ぶんずつ離して置き、終点に着いた車両は次の発車時刻まで車庫で待つ */
+  /* v93: バスの運転間隔（秒、昼間）。西大寺線 12 分・大学病院線 10 分・ほかは 15〜20 分（同じ道を通る系統が重なるので、街なかの本数はもっと多い） */
+  const BUS_V=5.0, BUS_H={ryobi_saidaiji:720,ryobi_saidaiji_r:720,okaden_daigaku:600,okaden_daigaku_r:600,ryobi_konan:900,ryobi_konan_r:900,ryobi_tsushima:900,ryobi_tsushima_r:900,okaden_rikadai:900,okaden_rikadai_r:900};
+  function busHeadway(key){ return BUS_H[key]||1200; }
   function headwayOf(l){
     if(l.kind==="tram") return /清輝橋/.test(l.label)?480:360;
-    if(l.kind==="bus") return 720;
+    if(l.kind==="bus") return busHeadway(l.src?.data?.key);
     if(/津山|吉備/.test(l.label)) return 1200;
     return /宇野|瀬戸大橋/.test(l.label)||l.src?.data?.vkey==="jr_u227_4"?900:600;
   }
+  /* v93: 電車は MOMO だけでなく、MOMO2・7000 系列の単車・3000 形を順に回す（どれも乗れる） */
+  const TRAM_POOL=["momo","t7101","momo2","t7301","t3005","t7401","momo","t7701","t7901","t3007","momo2","t8101","t7301","momo","t7101","t7401","t7701","momo2","t8101","t7901"];
+  let tramN=0; const tramKind=()=>TRAM_POOL[tramN++%TRAM_POOL.length];
   function modelFor(l){
-    if(l.kind==="tram") return makeVehicle("momo",l.src.data.dest);
-    if(l.kind==="bus") return makeRyobiBus(l.src.data.dest.replace("バスセンター","BC"));
+    if(l.kind==="tram") return makeVehicle(tramKind(),l.src.data.dest);
+    if(l.kind==="bus") return makeRyobiBus(l.src.data.dest.replace("バスセンター","BC"),l.src.data.op,l.src.data.no);
     return JR.makePlayer(l.src.data.vkey);
   }
   function scheduleCopies(){
-    const v={tram:4.0,bus:5.0,jr:11}, base=services.slice();
+    const v={tram:4.0,bus:BUS_V,jr:11}, base=services.slice();
     for(const l of base){
       const H=headwayOf(l), len=l.stops.at(-1).arc-l.stops[0].arc;
       const R={H,slot:(W.clock||0)+H}; l.route=R;
       const K=l.loop?0:Math.min(l.kind==="jr"?(LITE?0:2):4, Math.floor(len/(v[l.kind]*H)));   // v90: 単線の往復は 1 編成（すれ違えない）
       for(let k=1;k<=K;k++){
-        const off=((l.src.offset||0)+k*H*v[l.kind])%Math.max(1,len-30);
+        const off=((l.src.offset||0)+k*len/(K+1))%Math.max(1,len-30);   // v93: 系統の長さを等分（以前は 間隔×速さ ずつで、端で折り返すと前の車両と重なることがあった）
         const c=add(l.kind,l.src.data,modelFor(l),Math.max(1,off)); if(c){ c.route=R; c.copy=k; }
       }
     }
@@ -15813,7 +15974,7 @@ const Walk=(()=>{
         if(Math.abs(p.x)>c.hw+0.18 && !(d && doorOpen(c,d)>=0.7)) continue;   // 車体の外 0.18〜0.5m: 開いた扉の前だけ、ホームとの隙間をまたげる
         if(!d) return {block:true};
         if(doorOpen(c,d)<0.7) return {block:true,closed:true};
-        if(c.bus && d.bus==="out"){ return {block:true,msg:"両備バスは中扉（入口）から乗ります"}; }
+        if(c.bus && d.bus==="out"){ return {block:true,msg:"バスは中扉（入口）から乗ります"}; }
         const step=c.floor(p.x,p.z)-p.y;
         if(step>0.5 || step<-0.5) return {block:true};
         if(Math.abs(p.x)<c.wx-0.02) return {enter:c,lx:p.x,lz:p.z};
@@ -16350,7 +16511,7 @@ const Walk=(()=>{
   }
   const hhmm=t=>{ t=Math.floor(t); return String(Math.floor(t/3600)%24).padStart(2,"0")+":"+String(Math.floor(t/60)%60).padStart(2,"0"); };
   const escB=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  const lineName=l=>l.label.replace(/^岡電 /,"").replace(/^両備バス /,"両備 ").replace(/（.*?）/g,"");
+  const lineName=l=>l.label.replace(/^岡電 /,"").replace(/^(両備|岡電|宇野|中鉄)バス /,"$1 ").replace(/（.*?）/g,"");
   // 自分のいる停留所（のりば）: いちばん近い停留所と、同じ名前・すぐ隣ののりば（反対向き・別の系統）をまとめる
   function boardStops(){
     let best=null;
@@ -16457,11 +16618,12 @@ const Walk=(()=>{
     if(touchUI() && nearby.textContent) nearby.textContent=tk(nearby.textContent);
     syncQuick();
   }
-  function tick(dt){
+  function tick(dt,sdt){
     if(!W.active) return;
-    hudT-=dt; toastT-=dt; W.clock=(W.clock||0)+dt;
-    jwUpdate(dt);
-    for(const l of services) service(l,dt);
+    if(!(sdt>0)) sdt=dt;
+    hudT-=dt; toastT-=dt; W.clock=(W.clock||0)+sdt;
+    jwUpdate(sdt);
+    { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of services) service(l,h); }
     emUpdate(); taxiTick(dt); if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
     Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
@@ -16481,7 +16643,7 @@ const Walk=(()=>{
       const front=l.pose, t=l.dir;
       l.type=l.kind==="bus"?{name:"bus",l:10.5,w:2.49}:null;
       l.x=front.x; l.z=front.z; l.dx=t.x; l.dz=t.z;
-      Obs.addBody(front.x,front.z,t.x,t.z,l.kind==="bus"?10.5:18,l.kind==="bus"?1.24:1.15,l,front.y);
+      Obs.addBody(front.x,front.z,t.x,t.z,l.kind==="bus"?10.5:(l.model.userData.len||18),l.kind==="bus"?1.24:1.15,l,front.y);
     }
   }
 
@@ -16492,7 +16654,7 @@ const Walk=(()=>{
     Trams.clearAll(); Traffic.reset();
     Station.build();
     crowd=Peds.crowd(160); SC.mesh=Peds.crowd(SC_N); avatar=Peds.crowd(1); avatar.look(0,{top:"#2f4c6e",bot:"#2a2d33",hair:"#1a1512",ext:"#333"});
-    buildServices();
+    buildServices(); Bus.walkPoles();
     const startKind=new URLSearchParams(location.search).get("start");
     const departing=services.find(l=>l.kind===startKind && l.stops[0].entry)||
       services.find(l=>l.kind==="tram" && l.dest.startsWith("東山"));
@@ -16651,7 +16813,7 @@ function loop(now){
   Stream.tick(); HiStream.tick(); Env.tick(dt);
   updateSun(); if(S._waterTex){ S._waterTex.offset.x=(S.t*0.012)%1; S._waterTex.offset.y=(S.t*0.007)%1; }
   if(S.mode==="car"||S.mode==="bus"){ S.t+=dt; advanceDriving(Car.tick,dt); Stuck.tick(dt); if(S.car) S.car.visible=false; Car.updateCam(dt); Car.hud();
-    if(S.mode==="bus"){ Bus.tick(dt, S.t); S.clock=Bus.bd.clk; const L=Loc.update(dt, Car.C.x, Car.C.z, "西大寺線"); if(L && L.v) Bus.setLimit(L.v); }
+    if(S.mode==="bus"){ Bus.tick(dt, S.t); S.clock=Bus.bd.clk; const L=Loc.update(dt, Car.C.x, Car.C.z, (Bus.data&&Bus.data.short)||"西大寺線"); if(L && L.v) Bus.setLimit(L.v); }
     else { S.clock+=dt; Loc.update(dt, Car.C.x, Car.C.z, ""); }
     Snd.carSound(Car.C); }
   if(S.mode!=="car" && S.mode!=="bus") Snd.carSound(Car.C);   // 他のモードでは車・バスの音を止めておく
@@ -16662,7 +16824,9 @@ function loop(now){
   Stamps.tick(dt);   // v41.15: 岡山めぐり
   if(S.mode!=="heli") Snd.heliSound(Heli.H);
   Snd.audioSpace(); Snd.ambience(dt);
-  if(Walk.active){ S.t+=dt; S.clock+=dt; Walk.tick(dt); }
+  /* v93: 徒歩では、時計と電車・バスの運行は実際に過ぎた時間で進める（描画が遅い端末で 1 コマ 0.05 秒に切り詰めていたため、
+     時刻表の「あと 3 分」が実際には 6〜10 分かかり、電車・バスが来ないように感じられた）。運行は 0.05 秒ずつに分けて進める */
+  if(Walk.active){ const wdt=Math.min(0.5, elapsed); S.t+=wdt; S.clock+=wdt; Walk.tick(dt, wdt); }
   else if(S.mode==="car"||S.mode==="bus"){}
   else if(S.mode==="heli"){ S.t+=dt; S.clock+=dt; Heli.tick(dt); if(S.car) S.car.visible=false; Heli.updateCam(dt); Heli.hud(); Loc.update(dt, Heli.H.x, Heli.H.z, ""); Snd.heliSound(Heli.H); }
   else if(S.running){ advanceDriving(tick,dt); if(S.track){ const p=pointAt(S.pos); Loc.update(dt, p.x, p.z, S.route && S.route.name ? S.route.name.replace(/（.*$/,"") : ""); } } else { S.t+=dt; if(S.track && $("menu").style.display!=="none"){ S.pos=S.cum[0]+40+((S.t*5)%Math.max(1,S.endArc-120)); } }

@@ -751,6 +751,13 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
               <div class="mn-sub"><span>車両</span><small>形式を選べます</small></div>
               <div class="vehs">
                 <button type="button" class="veh-opt on" data-veh="momo"><i class="sw" style="background:linear-gradient(#c9ced3 55%,#1f4fa0 55%)"></i><b>9200形 MOMO</b><small>2車体連接 18.0m・低床・VVVF</small></button>
+                <button type="button" class="veh-opt" data-veh="momo2"><i class="sw" style="background:linear-gradient(#cfcac0 55%,#5a4332 55%)"></i><b>1000形 MOMO2</b><small>2車体連接 18.0m・低床・VVVF</small></button>
+                <button type="button" class="veh-opt" data-veh="t7101"><i class="sw" style="background:linear-gradient(#eeede8 58%,#e5a766 58%)"></i><b>7100形 7101号「たま電車」</b><small>12.5m 単車・VVVF</small></button>
+                <button type="button" class="veh-opt" data-veh="t7301"><i class="sw" style="background:linear-gradient(#c8372d 58%,#f2ede0 58%)"></i><b>7300形 7301号</b><small>12.5m 単車・VVVF</small></button>
+                <button type="button" class="veh-opt" data-veh="t7401"><i class="sw" style="background:linear-gradient(#f0efe8 58%,#d85a2a 58%)"></i><b>7400形 7401号</b><small>12.5m 単車・VVVF</small></button>
+                <button type="button" class="veh-opt" data-veh="t7701"><i class="sw" style="background:linear-gradient(#4d8fd1 58%,#ffffff 58%)"></i><b>7700形 7701号</b><small>12.5m 単車・VVVF</small></button>
+                <button type="button" class="veh-opt" data-veh="t7901"><i class="sw" style="background:linear-gradient(#f3f1ea 58%,#2f6fb5 58%)"></i><b>7900形 7901号</b><small>12.5m 単車・VVVF</small></button>
+                <button type="button" class="veh-opt" data-veh="t8101"><i class="sw" style="background:linear-gradient(#3f9a5c 58%,#f4f1e6 58%)"></i><b>8100形 8101号</b><small>12.5m 単車・VVVF</small></button>
                 <button type="button" class="veh-opt" data-veh="t3005"><i class="sw" style="background:linear-gradient(#a9cfb4 58%,#e2772e 58%)"></i><b>3000形 3005号</b><small>東武日光軌道線 復元塗装・12m 単車</small></button>
                 <button type="button" class="veh-opt" data-veh="t3007"><i class="sw" style="background:linear-gradient(#141414 57%,#c9a54a 57%,#c9a54a 61%,#141414 61%)"></i><b>3000形 3007号 KURO</b><small>黒に金帯・赤いパンタ・12m 単車</small></button>
               </div>
@@ -765,8 +772,9 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
             </div>
 
             <div id="bus-note" style="display:none">
-              <div class="route-opt on" style="cursor:default"><div class="rcode" style="background:#1d3f86;color:#fff">両</div><div><strong>両備バス 西大寺線（314系統）</strong><div class="dir">岡山駅東口 13番のりば<i>→</i>天満屋<i>→</i>県庁前<i>→</i>古京<i>→</i>東山（11停留所・約4.4km）</div></div></div>
-              <details class="mn-help"><summary>操作方法とデータの出どころ</summary><p class="foot">道路・一方通行は OpenStreetMap、停留所の順序と位置は晴れバスナビ（岡山の時刻表検索）の経路ページと OSM の標柱による。天満屋バスステーションは県庁通りから西側の構内へ入り、駅舎の南を回って東側 4番のりばへ（両備バスは 2〜6番。4番は推定）。<br>操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効く）　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって滑りにくい）　Space 急ブレーキ　Shift を押している間は従来の鋭い操作　F 扉の開閉　V 視点（運転席／後ろ）　H 警笛。前扉を停留所の標柱に合わせ、歩道に寄せて止めてから扉を開けます。降車ボタンが押されたり、待っている人がいる停留所は必ず停車。</p></details>
+              <div class="mn-sub"><span>系統</span><small>両備・岡電・宇野・中鉄の 8 系統（往復）</small></div>
+              <div class="routes" id="bus-routes"></div>
+              <details class="mn-help"><summary>操作方法とデータの出どころ</summary><p class="foot">道路・一方通行は OpenStreetMap、西大寺線の停留所の順序と位置は晴れバスナビ（岡山の時刻表検索）の経路ページと OSM の標柱による。ほかの系統（v93）は各社の主な系統を参考に再現範囲の中を簡略化した停車順で、経路は OSM の道路と標柱から作っています（実際の経路・停留所と違う所があります。塗装は各社の雰囲気に寄せた簡略な表現）。天満屋バスステーションは県庁通りから西側の構内へ入り、駅舎の南を回って東側 4番のりばへ（両備バスは 2〜6番。4番は推定）。<br>操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効く）　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって滑りにくい）　Space 急ブレーキ　Shift を押している間は従来の鋭い操作　F 扉の開閉　V 視点（運転席／後ろ）　H 警笛。前扉を停留所の標柱に合わせ、歩道に寄せて止めてから扉を開けます。降車ボタンが押されたり、待っている人がいる停留所は必ず停車。</p></details>
             </div>
 
             <div id="car-wrap" style="display:none">
@@ -1225,4 +1233,4 @@ body.walk-active #world{touch-action:none}
 </div>
 
 <script>window.OKA_PAGE="play";</script>
-<script src="okaden.js?v=0a50fd1373"></script>
+<script src="okaden.js?v=de8f6bc534"></script>
