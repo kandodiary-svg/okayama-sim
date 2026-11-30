@@ -11311,7 +11311,7 @@ const JR = (() => {
   }
   const HS_STYLE = {
     n700:  { body: "#f4f5f3", stripe: "#1d4f9e", thin: "#1d4f9e", logo: "N700A", logoC: "#1d4f9e", nose: "#f4f5f3" },
-    n700k: { body: "#dce8ea", stripe: "#1b2a4b", thin: "#c4a55a", logo: "N700", logoC: "#a88a44", nose: "#dce8ea", sy: [1.88, 2.06], ty: [1.80, 1.84], slim: true },
+    n700k: { body: "#e6eef0", stripe: "#1d2b5c", thin: "#c4a55a", logo: "N700", logoC: "#a88a44", nose: "#e6eef0", sy: [1.78, 2.07], ty: [1.70, 1.74], slim: true },
     rs700: { body: "#b4b8bc", band: "#3f454c", line: "#f0a000", logo: "RailStar", logoC: "#2a2d30", nose: "#b4b8bc" },
   };
   function shinkansenBody(mk, lead, pan){
@@ -11703,9 +11703,9 @@ const JR = (() => {
     return P;
   }
   /* 形式ごとの塗り分け（側面）。doors: 扉の中心 z の配列、dw: 扉の幅 */
-  const STAIN = "#c3c8cc", STAIN2 = "#aeb4b9";
+  const STAIN = "#aeb4b9", STAIN2 = "#9aa1a6";
   function stainless(P, L){   // ステンレスの縦の筋（ビード）をうっすら
-    const c = P.c; c.fillStyle = "rgba(255,255,255,.08)"; for(let z = -L / 2; z < L / 2; z += 0.12){ c.fillRect(P.X(z), 0, 1, 448); }
+    const c = P.c; for(let z = -L / 2; z < L / 2; z += 0.12){ c.fillStyle = "rgba(255,255,255,.10)"; c.fillRect(P.X(z), 0, 1, 448); c.fillStyle = "rgba(0,0,0,.07)"; c.fillRect(P.X(z) + 2, 0, 1, 448); }
   }
   function rbSide(mk, lead, L, left){
     const M = MODELS[mk], end = L / 2, doors = doorsOf(mk, lead, end), dw = doorW(mk);
@@ -11841,7 +11841,7 @@ const JR = (() => {
     },
     /* 273 系（やくも、2024 年）: やくもブロンズ（赤みの銅色）、窓まわりはアイボリー、運転台の窓は鼻の上の方で小さめ。側面に白い「やくも」 */
     k273: {
-      side(P, o){ const B = "#a65236"; P.rect(-o.end, 0.99, o.end, 3.75, B);
+      side(P, o){ const B = "#a8532f"; P.rect(-o.end, 0.99, o.end, 3.75, B);
         { const ws = winsOf(o.mk, o.lead, o.end); let g0 = null, prev = null;   // 窓のまとまりごとに角の丸いアイボリーの枠
           const flush = () => { if(g0) P.rect(g0.z0 - 0.16, g0.y0 - 0.16, prev.z1 + 0.16, prev.y1 + 0.14, "#e8dfcc"); };
           for(const w of ws){ if(prev && w.z0 - prev.z1 < 0.6){ prev = w; continue; } flush(); g0 = w; prev = w; } flush(); }
@@ -11858,7 +11858,7 @@ const JR = (() => {
         for(const s of [-1, 1]){ P.poly([[s * (hw - 0.04), 1.22], [s * (hw - 0.62), 1.26], [s * (hw - 0.62), 1.40], [s * (hw - 0.04), 1.40]], "#141618"); P.lamp(s * (hw - 0.38), 1.32, 0.18, 0.05, "#fbf6e8", "#141618"); P.lamp(s * (hw - 0.13), 1.31, 0.07, 0.04, "#9c1828", "#141618"); }
         P.text(0, 2.20, 0.17, "やくも", "#fff4e8");
         P.rect(-hw, 0.99, hw, 1.16, "#3b2c25"); },
-      rear(P, o){ rbRearEnd(P, o, "#a65236"); },
+      rear(P, o){ rbRearEnd(P, o, "#a8532f"); },
     },
     /* 2700 系（JR 四国、南風）: ステンレス、前面は黒地で中央に貫通扉（LED のヘッドマーク）、左右の角を赤い帯が縁取り、下に黄色と緑 */
     s2700: {
@@ -11891,7 +11891,7 @@ const JR = (() => {
         if(o.lead) cabSide(P, o, STAIN, { dz: 3.7, wz1: 3.0, wz0: 2.3 });
         P.rect(-o.end, 0.99, o.end, 1.07, "#5e6468"); },
       front(P, o){ const hw = o.W / 2;
-        P.rect(-hw, 0.99, hw, o.top, "#d3d7da");
+        P.rect(-hw, 0.99, hw, o.top, "#b4b8bc");
         P.poly([[-hw + 0.1, 2.0], [hw - 0.1, 2.0], [hw - 0.35, 3.45], [-hw + 0.35, 3.45]], "#121517"); P.glass(-hw + 0.35, 2.12, hw - 0.35, 3.28, 0.2);
         P.poly([[-hw, 2.02], [-hw * 0.5, 1.78], [0, 1.72], [hw * 0.5, 1.78], [hw, 2.02], [hw, 1.86], [hw * 0.5, 1.64], [0, 1.58], [-hw * 0.5, 1.64], [-hw, 1.86]], "#f08a00");   // 下へ弧を描く橙の帯
         for(const s of [-1, 1]){ P.lamp(s * (hw - 0.55), 1.70, 0.4, 0.09, "#fbf6e8", "#202326"); }
@@ -11920,7 +11920,7 @@ const JR = (() => {
     },
     /* 285 系（サンライズ）: 上はベージュ、下はワインレッド、境に金色の線 2 本。2 階建ての窓（下の窓は赤い所） */
     k285: {
-      side(P, o){ const BE = "#e8dcc2", WI = "#b0203a"; P.rect(-o.end, 0.99, o.end, 3.75, BE); P.rect(-o.end, 0.99, o.end, 2.05, WI);
+      side(P, o){ const BE = "#e8dcc2", WI = "#8a1f2c"; P.rect(-o.end, 0.99, o.end, 3.75, BE); P.rect(-o.end, 0.99, o.end, 2.05, WI);
         P.rect(-o.end, 2.06, o.end, 2.09, "#c79b4a"); P.rect(-o.end, 2.12, o.end, 2.15, "#c79b4a");
         const { end, lead } = o; for(const w of winsOf(o.mk, lead, end)) P.glass(w.z0, w.y0, w.z1, w.y1, false, "#2e2424");
         doorSet(P, o, BE, { frame: "#a28d72", single: true, y1: 3.0 });
@@ -11928,7 +11928,7 @@ const JR = (() => {
         if(lead) cabSide(P, o, BE, { dz: 2.8, wz1: 2.0, wz0: 1.3, wy0: 2.4, wy1: 3.1 });
         P.text(lead ? end - 4.6 : 3.2, 3.46, 0.12, "SUNRISE EXPRESS", "#8e2834");
         P.rect(-end, 0.99, end, 1.07, "#3a2a2c"); },
-      front(P, o){ const hw = o.W / 2, BE = "#e8dcc2", WI = "#b0203a";
+      front(P, o){ const hw = o.W / 2, BE = "#e8dcc2", WI = "#8a1f2c";
         P.rect(-hw, 0.99, hw, o.top, BE);
         P.rect(-hw, 0.99, hw, 2.0, WI); P.rect(-hw, 2.01, hw, 2.04, "#c79b4a"); P.rect(-hw, 2.07, hw, 2.10, "#c79b4a");
         P.rect(-hw, 2.72, hw, 3.56, "#101315"); P.glass(-hw + 0.28, 2.80, hw - 0.28, 3.48, 0.2);
@@ -15910,7 +15910,7 @@ const Walk=(()=>{
       cutSide(shell,side>0?0:1,sideRects(side,L,0.99,2.76,2048,448,open[side]));
     }
     const floor=mat("rf:"+RI.floor,()=>{ const t=tex("rfl:"+RI.floor,128,128,(c,w,h)=>{ noise(c,w,h,RI.floor,RI.carpet?0.2:0.1,RI.carpet?4000:1500); if(!RI.carpet){ c.fillStyle="rgba(0,0,0,.05)"; for(let i=0;i<w;i+=32) c.fillRect(i,0,1,h); } },true); const mm=lam(0xffffff,0.12,t); mm.userData.wuv=1.2; return mm; });
-    const white=mat("rw:"+RI.wall,()=>lam(RI.wall,0.22)), ceilM=mat("u227Ceil",()=>lam(0xf6f6f4,0.25)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
+    const white=mat("rw:"+RI.wall,()=>lam(RI.wall,0.22)), ceilM=mat("u227Ceil",()=>lam(0xf6f6f4,0.55)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
     const M={ moq:mat("moq94:"+RI.moq[0],()=>lam(0xffffff,0.16,moquette94(...RI.moq))), cover:RI.cover?mat("cov:"+RI.cover,()=>lam(RI.cover,0.22)):null,
       shell:mat("shell94:"+mk,()=>phong(RI.seat==="exp"?0x6e6a66:0x8a8f92,40,0.1)), pole:mat("pole:"+RI.pole,()=>phong(RI.pole,60,0.2)) };
     if(RI.seat==="turn") M.back=mat("back94:"+mk,()=>lam(0xb8b0b0,0.16,moquette94(...RI.moq)));
@@ -15958,6 +15958,16 @@ const Walk=(()=>{
       blocks.push({x0:side>0?wx-0.54:-wx,x1:side>0?wx:-wx+0.54,z0:z0-0.04,z1:z1+0.04}); } };
     if(RI.seat==="exp"){   // 特急: 扉と扉の間に前向きの座席（デッキ・仕切りは空ける）
       const a=doorsZ[0]+dw/2+1.0, b=(lead?Math.min(dLast-dw/2-0.6,zB-0.3):dLast-dw/2-1.0), pitch=0.98, n=Math.floor((b-a)/pitch), s0=(a+b)/2-(n-1)*pitch/2;
+      if(mk==="k285"){   // v94: 285 系の「ノビノビ座席」: 座席はなく、通路の両側にじゅうたん敷きの上下 2 段の寝台（1 人ずつ低い仕切り）
+        const carpet=mat("k285carpet",()=>lam(0xffffff,0.14,moquette94("k285c","#6b4a3a","#7d5947","#5a3d30"))), wood=mat("k285wood",()=>phong(0x8a6a4a,30,0.1)), pw=wx-0.55;
+        for(const side of [1,-1]){ const xc=side*(wx-pw/2);
+          ib.box(carpet,pw,0.12,b-a,xc,F+0.06,(a+b)/2); ib.box(carpet,pw,0.08,b-a,xc,F+1.22,(a+b)/2);   // 下の段・上の段
+          ib.box(wood,0.04,0.30,b-a,side*(wx-pw)-side*0.02,F+1.36,(a+b)/2);   // 上の段の落下防止の板
+          for(let z=a;z<=b+0.01;z+=0.95){ ib.box(wood,pw,0.32,0.03,xc,F+0.28,z); ib.box(wood,pw,0.30,0.03,xc,F+1.41,z); }
+          for(let z=a+0.4;z<b;z+=1.9) ib.box(wood,0.3,0.05,0.4,side*(wx-pw-0.15),F+0.62,z);   // 上の段へのステップ
+          blocks.push({x0:side>0?wx-pw:-wx,x1:side>0?wx:-wx+pw,z0:a,z1:b}); }
+        ib.box(mat("lamp",()=>basic(0xfff6e2)),0.1,0.012,b-a,0,C-0.02,(a+b)/2);
+      } else
       for(let k=0;k<n;k++) turnRow(s0+k*pitch,1);
       for(const z of [doorsZ[0]+dw/2+0.55, b+0.45]) if(z<zB-0.1){ for(const x of [-1,1]) ib.box(white,wx-0.6,C-F,0.05,x*(wx+0.6)/2,(F+C)/2,z); ib.box(white,1.2,C-F-2.05,0.05,0,F+2.05+(C-F-2.05)/2,z); ib.box(glassMat(),1.1,2.0,0.01,0,F+1.0,z); }   // デッキの仕切り（自動ドアの枠）
     } else if(RI.seat==="box"){   // ボックスシート: 向かい合わせ（扉の近くはロングシート）
@@ -15991,9 +16001,9 @@ const Walk=(()=>{
   }
   // v94: モケット（座席の布）。細かい織り目と柄
   function moquette94(key,base,dots,dot2){
-    return tex("m94:"+key,128,128,(c,w,h)=>{ noise(c,w,h,base,0.18,3000);
+    return tex("m94:"+key,128,128,(c,w,h)=>{ noise(c,w,h,base,0.08,2000);   // v94: 柄を細かく（四角が目立たないように）
       for(let i=0;i<w;i+=2){ c.fillStyle=i%4?"rgba(0,0,0,.05)":"rgba(255,255,255,.04)"; c.fillRect(i,0,1,h); }
-      for(let i=0;i<w;i+=16) for(let j=((i/16)%2)*8;j<h;j+=16){ c.fillStyle=dots; c.fillRect(i+3,j+3,6,6); c.fillStyle=dot2; c.fillRect(i+5,j+5,2,2); } },true);
+      for(let i=0;i<w;i+=6) for(let j=((i/6)%2)*3;j<h;j+=6){ c.fillStyle=dots; c.fillRect(i+1,j+1,2,2); c.fillStyle=dot2; c.fillRect(i+2,j+2,1,1); } },true);
   }
 
   /* v92: 新幹線（N700系・700系）の車内。車体（shinkansenBody）は 1 枚の絵を両側に貼った形なので、窓・扉の所を絵ごと抜く。
@@ -16020,10 +16030,10 @@ const Walk=(()=>{
       for(const z of doorsZ){ open[side].push({z0:z-dw/2,z1:z+dw/2,y0:F,y1:3.0}); doors.push({z,w:dw-0.04,side,y0:F,y1:3.0}); }
     }
     const floor=mat("hsFloor",()=>lam(0xffffff,0.12,tex("hsFloor",128,128,(c,w,h)=>{ noise(c,w,h,"#7d7f86",0.10,1500); },true))); floor.map.repeat.set(2,10);
-    const white=mat("hsWall",()=>lam(0xeceeec,0.22)), ceilM=mat("hsCeil",()=>lam(0xf5f5f2,0.3)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
+    const white=mat("hsWall",()=>lam(0xeceeec,0.22)), ceilM=mat("hsCeil",()=>lam(0xf5f5f2,0.55)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
     /* v94: 形式ごとの座席。N700A の普通車は 3+2 の青いモケット、N700 系 7000 番台（さくら・みずほの指定席）は 2+2 で
        金茶のモケットと木目の肘掛け、700 系レールスターの指定席は 2+2 の「サルーンシート」（こげ茶に橙の柄、木目の肘掛け） */
-    const HSI = mk === "n700k" ? { k:"k", lay:[[-wx+0.10,2,0.5],[0.36,2,0.5]], base:"#8c6a32", d1:"#a8823f", d2:"#6e5024", shell:0x6b5a48, arm:0x8a5a32 }
+    const HSI = mk === "n700k" ? { k:"k", lay:[[-wx+0.10,2,0.5],[0.36,2,0.5]], base:"#8a7a3c", d1:"#a2924c", d2:"#6c5e2c", shell:0x6b5a48, arm:0x8a5a32 }
       : mk === "rs700" ? { k:"r", lay:[[-wx+0.10,2,0.5],[0.36,2,0.5]], base:"#4a3a33", d1:"#c97a2a", d2:"#2e2420", shell:0x5b5552, arm:0x7a5232 }
       : { k:"a", lay:[[-wx+0.06,3,0.44],[0.58,2,0.44]], base:"#3b5b9a", d1:"#4d6db0", d2:"#2b447a", shell:0x6d7378, arm:0x6d7378 };
     const moq=mat("moq:hs"+HSI.k,()=>lam(0xffffff,0.16,moquette("hs"+HSI.k,HSI.base,HSI.d1,HSI.d2))), shellG=mat("hsSeatShell"+HSI.k,()=>phong(HSI.shell,40,0.1)), cover=mat("headCover",()=>lam(0xf2f1ec,0.22)), armM=mat("hsArm"+HSI.k,()=>phong(HSI.arm,45,0.1));
