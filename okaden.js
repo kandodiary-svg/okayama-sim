@@ -13177,12 +13177,12 @@ const JR = (() => {
     },
     /* 115系（岡山の濃黄色、体質改善車）: 鋼製・3 扉。側窓は 2 段のユニット窓（銀色の枠）、前面は窓に黒いゴム、上の中央に前照灯 2 灯 */
     y115: {
-      side(P, o){ const Y = "#d9b84a"; P.rect(-o.end, 0.99, o.end, 3.75, Y);
+      side(P, o){ const Y = "#d6b044"; P.rect(-o.end, 0.99, o.end, 3.75, Y);
         for(const w of winsOf(o.mk, o.lead, o.end)){ P.rect(w.z0 - 0.03, w.y0 - 0.03, w.z1 + 0.03, w.y1 + 0.03, "#c8ccd0"); P.glass(w.z0, w.y0, w.z1, w.y1, false, "#9ea4a8"); P.rect(w.z0, (w.y0 + w.y1) / 2 - 0.02, w.z1, (w.y0 + w.y1) / 2 + 0.02, "#c8ccd0"); P.rect((w.z0 + w.z1) / 2 - 0.015, w.y0, (w.z0 + w.z1) / 2 + 0.015, w.y1, "#c8ccd0"); }
         doorSet(P, o, Y, { frame: "#8f7418", wy0: 2.1, wy1: 2.88 });
         cabSide(P, o, Y, { wy0: 2.1, wy1: 2.9 }); P.rect(-o.end, 0.99, o.end, 1.06, "#57544a");
         P.rect(-o.end, 3.36, o.end, 3.40, "#8d7408"); },
-      front(P, o){ const hw = o.W / 2, Y = "#d9b84a";
+      front(P, o){ const hw = o.W / 2, Y = "#d6b044";
         P.rect(-hw, 0.99, hw, o.top, Y);
         P.rrect(-hw + 0.16, 2.08, -0.46, 3.00, 0.06, "#1d1d1b"); P.glass(-hw + 0.22, 2.14, -0.52, 2.94, 0.04);
         P.rrect(0.46, 2.08, hw - 0.16, 3.00, 0.06, "#1d1d1b"); P.glass(0.52, 2.14, hw - 0.22, 2.94, 0.04);
@@ -13190,11 +13190,11 @@ const JR = (() => {
         P.rrect(-0.36, 3.24, 0.36, 3.50, 0.03, "#1d1d1b"); P.led(-0.32, 3.27, 0.32, 3.47, "普通", "#ffffff");   // おでこは行先表示だけ（体質改善車）
         for(const s of [-1, 1]){ P.round(s * (hw - 0.42), 1.84, 0.10, "#f5f0d8", "#2c2d2a"); P.round(s * (hw - 0.42), 1.56, 0.075, "#a01d2b", "#2c2d2a"); }   // 前照灯の下に尾灯（縦に並ぶ）
         P.rect(-hw, 0.99, hw, 1.17, "#57544a"); },
-      rear(P, o){ rbRearEnd(P, o, "#d9b84a"); },
+      rear(P, o){ rbRearEnd(P, o, "#d6b044"); },
     },
     /* キハ47 形（岡山の朱色 5 号）: 両開き扉（窓 2 つ）、2 段窓、前面は平らで中央に貫通扉、窓は黒いゴム、上の中央に行先の窓 */
     kiha47: {
-      side(P, o){ const R = "#ec7444"; P.rect(-o.end, 0.99, o.end, 3.75, R);
+      side(P, o){ const R = "#e8603a"; P.rect(-o.end, 0.99, o.end, 3.75, R);
         for(const w of winsOf(o.mk, o.lead, o.end)){ P.rect(w.z0 - 0.03, w.y0 - 0.03, w.z1 + 0.03, w.y1 + 0.03, "#c8ccd0"); P.glass(w.z0, w.y0, w.z1, w.y1, false, "#9ea4a8"); P.rect(w.z0, w.y0 + (w.y1 - w.y0) * 0.45, w.z1, w.y0 + (w.y1 - w.y0) * 0.45 + 0.04, "#c8ccd0"); }
         doorSet(P, o, R, { frame: "#8a3a1c", y0: 1.08, wy0: 2.05, wy1: 2.85 });
         if(o.lead) cabSide(P, o, R, { dz: 1.55, w: 0.55 });
@@ -13207,11 +13207,11 @@ const JR = (() => {
         P.rrect(-0.36, 3.26, 0.36, 3.52, 0.04, "#1d1b1a"); P.led(-0.32, 3.29, 0.32, 3.49, "津山", "#ffffff");
         for(const s of [-1, 1]){ P.round(s * 0.66, 3.39, 0.12, "#f6f1d6", "#2e2b28"); P.round(s * (hw - 0.40), 1.64, 0.08, "#a01d2b", "#2e2b28"); }   // 前照灯は上の行先表示の左右、尾灯は下
         P.rect(-hw, 0.99, hw, 1.10, "#3b3734"); },
-      rear(P, o){ rbRearEnd(P, o, "#ec7444"); },
+      rear(P, o){ rbRearEnd(P, o, "#e8603a"); },
     },
     /* 273 系（やくも、2024 年）: やくもブロンズ（赤みの銅色）、窓まわりはアイボリー、運転台の窓は鼻の上の方で小さめ。側面に白い「やくも」 */
     k273: {
-      side(P, o){ const B = "#b86a40"; P.rect(-o.end, 0.99, o.end, 3.75, B);
+      side(P, o){ const B = "#b85a30"; P.rect(-o.end, 0.99, o.end, 3.75, B);
         { const ws = winsOf(o.mk, o.lead, o.end); let g0 = null, prev = null;   // 窓のまとまりごとに角の丸いアイボリーの枠
           const flush = () => { if(g0) P.rect(g0.z0 - 0.16, g0.y0 - 0.16, prev.z1 + 0.16, prev.y1 + 0.14, "#e8dfcc"); };
           for(const w of ws){ if(prev && w.z0 - prev.z1 < 0.6){ prev = w; continue; } flush(); g0 = w; prev = w; } flush(); }
@@ -13228,7 +13228,7 @@ const JR = (() => {
         for(const s of [-1, 1]){ P.poly([[s * (hw - 0.04), 1.22], [s * (hw - 0.62), 1.26], [s * (hw - 0.62), 1.40], [s * (hw - 0.04), 1.40]], "#141618"); P.lamp(s * (hw - 0.38), 1.32, 0.18, 0.05, "#fbf6e8", "#141618"); P.lamp(s * (hw - 0.13), 1.31, 0.07, 0.04, "#9c1828", "#141618"); }
         P.text(0, 2.20, 0.17, "やくも", "#fff4e8");
         P.rect(-hw, 0.99, hw, 1.16, "#3b2c25"); },
-      rear(P, o){ rbRearEnd(P, o, "#b86a40"); },
+      rear(P, o){ rbRearEnd(P, o, "#b85a30"); },
     },
     /* 2700 系（JR 四国、南風）: ステンレス、前面は黒地で中央に貫通扉（LED のヘッドマーク）、左右の角を赤い帯が縁取り、下に黄色と緑 */
     s2700: {
