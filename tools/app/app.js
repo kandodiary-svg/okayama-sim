@@ -11290,7 +11290,7 @@ const JR = (() => {
       can:  [[0, 0], [0.10, 0.06], [0.22, 0.26], [0.34, 0.34], [0.46, 0.20], [0.56, 0.04], [1, 0]],
       wing: [[0, 0], [1, 0]],
       wx: 0.7, canW: 0.34,
-      scr: [0.13, 0.42], scrA: [0.10, 0.05], lamp: [0.43, 0.50], lampA: 0.045,
+      scr: [0.13, 0.42], scrA: [0.10, 0.05], lamp: [0.38, 0.47], lampA: 0.10,
     },
   };
   function hsLerp(tab, t){ if(t <= tab[0][0]) return tab[0][1]; for(let i = 1; i < tab.length; i++) if(t <= tab[i][0]){ const a = tab[i - 1], b = tab[i], u = (t - a[0]) / (b[0] - a[0]), s = u * u * (3 - 2 * u); return a[1] + (b[1] - a[1]) * (0.3 * u + 0.7 * s); } return tab[tab.length - 1][1]; }
@@ -11392,7 +11392,7 @@ const JR = (() => {
         const [s0, s1] = N.scr, [w0, w1] = N.scrA;
         if(mk === "rs700"){   // 窓から下へ黒い帯（バイザー）を伸ばし、その下の縁に横長の前照灯 2 つ
           const [l0, l1] = N.lamp, la = N.lampA + 0.035; c.fillStyle = "#14191c"; c.beginPath(); c.moveTo(X(s0 - 0.04), Y(0.5 - w0)); c.lineTo(X(s1), Y(0.5 - w1)); c.lineTo(X(s1), Y(0.5 + w1)); c.lineTo(X(s0 - 0.04), Y(0.5 + w0)); c.lineTo(X(l0 - 0.02), Y(0.5 + la)); c.lineTo(X(l1 + 0.02), Y(0.5 + la)); c.lineTo(X(l1 + 0.02), Y(0.5 - la)); c.lineTo(X(l0 - 0.02), Y(0.5 - la)); c.closePath(); c.fill();
-          for(const sd of [1, -1]){ const a = 0.5 - sd * (la - 0.012); c.fillStyle = "#eef2ea"; c.fillRect(X(l0), Y(Math.min(a, a + sd * 0.012)) - 2, X(l1) - X(l0), h * 0.012); }
+          for(const sd of [1, -1]){ const a0 = 0.5 - sd * (la - 0.008), a1 = 0.5 - sd * (la - 0.075); c.fillStyle = "#eef2ea"; c.fillRect(X(l0 + (l1 - l0) * 0.45), Y(Math.min(a0, a1)), X(l1) - X(l0 + (l1 - l0) * 0.45), Math.abs(Y(a1) - Y(a0))); }
         }
         c.fillStyle = "#0f1417"; c.beginPath();
         c.moveTo(X(s0), Y(0.5 - w0)); c.quadraticCurveTo(X((s0 + s1) / 2), Y(0.5 - w0 - 0.012), X(s1), Y(0.5 - w1)); c.lineTo(X(s1 + 0.01), Y(0.5)); c.lineTo(X(s1), Y(0.5 + w1)); c.quadraticCurveTo(X((s0 + s1) / 2), Y(0.5 + w0 + 0.012), X(s0), Y(0.5 + w0)); c.closePath(); c.fill();
