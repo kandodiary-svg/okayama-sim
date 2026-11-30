@@ -5980,9 +5980,9 @@ const AEROSTAR_DOORS = [
 /* v93: 路線バスの会社ごとの塗装（各社の雰囲気に寄せた簡略な表現。ロゴは文字だけ） */
 const BUS_OPS = {
   ryobi:    { name:"両備バス", en:"Ryobi", EN:"RYOBI", band:"#214780", band2:"#355c93", skirt:"#203855", txt:"#1f477e", front:"#294c82", front2:"#3f679c", line:"#c8202c" },
-  okaden:   { name:"岡電バス", en:"Okaden", EN:"OKADEN", band:"#c62f2b", band2:"#e2783a", skirt:"#5a1f1c", txt:"#b4282a", front:"#c62f2b", front2:"#e2783a", line:"#e8a33a" },
+  okaden:   { name:"岡電バス", en:"Okaden", EN:"OKADEN", band:"#1f3a8c", band2:"#3a74c4", skirt:"#16285e", txt:"#1f3a8c", front:"#1f3a8c", front2:"#3a74c4", line:"#5aa0e0" },      // v94: 実車は白地に紺・青の裾
   uno:      { name:"宇野バス", en:"Uno Bus", EN:"UNOBUS", band:"#2f7d4a", band2:"#7fbf54", skirt:"#1f4a30", txt:"#25673c", front:"#2f7d4a", front2:"#7fbf54", line:"#d2b43a" },
-  chutetsu: { name:"中鉄バス", en:"Chutetsu", EN:"CHUTETSU", band:"#e07b1f", band2:"#2d5fa8", skirt:"#6b3a10", txt:"#c96b14", front:"#e07b1f", front2:"#2d5fa8", line:"#2d5fa8" },
+  chutetsu: { name:"中鉄バス", en:"Chutetsu", EN:"CHUTETSU", band:"#2d5fa8", band2:"#d23a4e", skirt:"#1d3a6b", txt:"#c8304a", front:"#2d5fa8", front2:"#d23a4e", line:"#d23a4e" },      // v94: 実車は白地に赤（桃）の帯と青
 };
 let BUS_OP = BUS_OPS.ryobi, BUS_NO = "314";
 function ryobiTex(dest, left){
@@ -9769,7 +9769,7 @@ function beginCar(){
   Trams.populate(null, 0, "none"); Traffic.reset(); if(S.car) S.car.visible=false;
   if(mission) Quest.begin(mission.id); }
 let TRUCK = null;
-/* v41.19: 自分のバイク（vehicles.js の Veh.bike。400cc クラスのネイキッド＋ライダー）。車体は Car の extBody として差し込み、userData.hiU が視点・更新の窓口 */
+/* v41.19: 自分のバイク（vehicles.js の Veh.bike。400cc クラスのネイキッド＋ライダー。v94: ホンダ CB400 スーパーフォア（丸目・二連メーター・直列 4 気筒）をもとにする）。車体は Car の extBody として差し込み、userData.hiU が視点・更新の窓口 */
 function makeBike(){ const b = Veh.bike({ color: new THREE.Color(0x2b58b0) }); b.userData.hiU = b.userData; return b; }
 const truckDV = (drv) => { if(!TRUCK) return; TRUCK.userData.hiU.update(Car.C); };       // v41.9: 運転席は常にある（窓ごしに見える）。計器・ハンドルの動きだけ更新
 // 出発点: 桃太郎大通りの東行き車線（左側通行）
