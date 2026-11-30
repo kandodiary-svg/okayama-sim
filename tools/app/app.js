@@ -11841,7 +11841,7 @@ const JR = (() => {
     k273: {
       side(P, o){ const B = "#b86a40"; P.rect(-o.end, 0.99, o.end, 3.75, B);
         { const ws = winsOf(o.mk, o.lead, o.end); let g0 = null, prev = null;   // 窓のまとまりごとに角の丸いアイボリーの枠
-          const flush = () => { if(g0) P.rrect(g0.z0 - 0.16, g0.y0 - 0.16, prev.z1 + 0.16, prev.y1 + 0.14, 0.14, "#e8dfcc"); };
+          const flush = () => { if(g0) P.rect(g0.z0 - 0.16, g0.y0 - 0.16, prev.z1 + 0.16, prev.y1 + 0.14, "#e8dfcc"); };
           for(const w of ws){ if(prev && w.z0 - prev.z1 < 0.6){ prev = w; continue; } flush(); g0 = w; prev = w; } flush(); }
         rbWins(P, o);
         doorSet(P, o, B, { frame: "#7a3c1f", single: true, y0: 1.12, wy0: 2.12, wy1: 2.85 });
