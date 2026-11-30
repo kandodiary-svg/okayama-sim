@@ -6517,7 +6517,7 @@ const MOMO_BELLOWS=(()=>{ let geo=null, m=null; return ()=>{
   if(!geo){
     const gap=2.12-MOMO_EXT*2, parts=[new THREE.BoxGeometry(2.33,2.86,gap+0.1)];   // 細い帯（扉の柱ほどの幅）に細かいひだ
     for(let i=0;i<7;i++){ const b=new THREE.BoxGeometry(2.39,2.90,0.035); b.translate(0,0,(i-3)*(gap/7)); parts.push(b); }
-    const P=[], Nn=[]; for(const p of parts){ const q=p.toNonIndexed(); P.push(...q.attributes.position.array); Nn.push(...q.attributes.normal.array); p.dispose(); q.dispose(); }
+    const P=[], Nn=[]; for(const p of parts){ const q=p.index?p.toNonIndexed():p; P.push(...q.attributes.position.array); Nn.push(...q.attributes.normal.array); p.dispose(); if(q!==p) q.dispose(); }
     geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); geo.setAttribute("normal",new THREE.Float32BufferAttribute(Nn,3));
     m=new THREE.MeshLambertMaterial({color:0xa9aeb2});
   }
@@ -8383,10 +8383,10 @@ const Bus = (() => {
     st.done=true;
     const s=Math.round(st.score);
     $("finish-score").textContent=s;
-    { const R=Prefs.record("bus", s); setTimeout(()=>{ if(R.newBest && R.n>1) $("finish-text").textContent+="　自己ベスト更新！"; if(R.xp) $("finish-text").textContent+="\n"+Career.text(R.xp); }, 0); }
+    { const R=Prefs.record(D===BASE?"bus":"bus:"+D.key, s, D.name); setTimeout(()=>{ if(R.newBest && R.n>1) $("finish-text").textContent+="　自己ベスト更新！"; if(R.xp) $("finish-text").textContent+="\n"+Career.text(R.xp); }, 0); }
     $("finish-text").textContent=(D.name||"両備バス 西大寺線")+" "+D.stops[0].name+" → "+D.stops.at(-1).name+"　ランク "+(s>=950?"S":s>=850?"A":s>=700?"B":"C")+"　乗り心地 "+Math.max(0,100-st.comfortHits*5)+"%";
     { const r=bdSummary(); if(r){ $("finish-text").textContent+="\nダイヤ運行: 定時点 "+r.dia+" / 1000（"+r.g+"）・定刻どおりの到着 "+r.ok+"/"+r.n+" 停留所・最大遅れ "+r.late+" 秒"+(r.passed?"・通過 "+r.passed+" 停留所":"")+(r.early?"・早発 "+r.early+" 回":"");
-        const R2=Prefs.record("dia:bus", r.dia); setTimeout(()=>{ if(R2.newBest && R2.n>1) $("finish-text").textContent+="\nダイヤ自己ベスト更新！"; }, 0); } }
+        const R2=Prefs.record(D===BASE?"dia:bus":"dia:bus:"+D.key, r.dia, "ダイヤ運行 "+(D.name||"バス")); setTimeout(()=>{ if(R2.newBest && R2.n>1) $("finish-text").textContent+="\nダイヤ自己ベスト更新！"; }, 0); } }
     TT.fillFinish(bdModel()); $("finish-overlay").classList.add("on"); $("turnback").style.display="none";
     busAnn("terminal");
   }
@@ -8868,7 +8868,7 @@ const Snd = (() => {
       try { const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch(e){}   // 古い iOS は無音を 1 つ鳴らすと開く
     }
     for(const ev of ["pointerdown", "touchend", "click", "keydown"]) document.addEventListener(ev, unlock, true);
-    document.addEventListener("visibilitychange", () => { if(!document.hidden && ctx.state !== "running") ctx.resume().catch(()=>{}); });
+    document.addEventListener("visibilitychange", () => { if(!document.hidden && ctx.state !== "running" && !(window.__Pause && window.__Pause.on)) ctx.resume().catch(()=>{}); });
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -7; comp.ratio.value = 3; comp.attack.value = 0.008; comp.release.value = 0.26;
     master.connect(comp).connect(ctx.destination);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 1.30;
@@ -9635,7 +9635,8 @@ const Snd = (() => {
     if(ce){ ce.g.gain.setTargetAtTime(inTaxi?0.15+Math.min(0.15,v/50):0,t,0.3); ce.src.playbackRate.setTargetAtTime(0.8+Math.min(0.5,v/22),t,0.3); }
     if(cr) cr.g.gain.setTargetAtTime(inTaxi?Math.min(0.3,v/35):0,t,0.3);
   }
-  return {init, walkStep, walkVoice, walkIC, walkDoor, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, wiper, get on(){ return on; }};
+  function pause(p){ if(!ctx) return; try { if(p) ctx.suspend(); else ctx.resume(); } catch(e){} }
+  return {init, pause, walkStep, walkVoice, walkIC, walkDoor, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, wiper, get on(){ return on; }};
 })();
 
 /* 放送文は audio/ann.json（提供の書き起こしを整えた文面。広告は除外、運賃は改定があるため入れていない）。 */
@@ -9968,9 +9969,10 @@ const Cab = (() => {
     for (let i = 1; i <= nb; i++) { g.fillStyle = (-n >= i) ? "#f0b030" : "#1c262c"; g.fillRect(x0 + (i - 1) * (bw + 4), 78, bw + 3, 20); }
     g.fillStyle = "#1a232a"; g.fillRect(8, 112, 240, 1.5);
     g.fillStyle = "#8aa0ad"; g.font = "13px sans-serif"; g.fillText("次の停車駅", 8, 132);
-    g.fillStyle = "#f2f5f7"; g.font = "bold 28px sans-serif"; g.fillText(nxt ? nxt.name : "--", 8, 162);
-    g.textAlign = "right"; g.font = "bold 22px sans-serif"; g.fillStyle = "#f0b030"; g.fillText(dist >= 1000 ? (dist / 1000).toFixed(1) + " km" : dist + " m", 248, 162);
-    g.font = "bold 13px sans-serif"; g.fillStyle = S.doorOpen ? "#f0b030" : "#37c46a"; g.fillText("ドア " + (S.doorOpen ? "開" : "閉"), 248, 186);
+    const dTxt = dist >= 1000 ? (dist / 1000).toFixed(1) + " km" : dist + " m";
+    g.textAlign = "right"; g.font = "bold 22px sans-serif"; const dW = g.measureText(dTxt).width; g.fillStyle = "#f0b030"; g.fillText(dTxt, 248, 162);
+    g.textAlign = "left"; g.fillStyle = "#f2f5f7"; g.font = "bold 28px sans-serif"; g.fillText(nxt ? nxt.name : "--", 8, 162, Math.max(60, 240 - dW - 14));   // v96: 長い駅名が距離の数字に重なっていた → 幅に収める
+    g.textAlign = "right"; g.font = "bold 13px sans-serif"; g.fillStyle = S.doorOpen ? "#f0b030" : "#37c46a"; g.fillText("ドア " + (S.doorOpen ? "開" : "閉"), 248, 186);
     dMon.t.needsUpdate = true;
   }
   function updateHS(dt, S) {
@@ -10989,7 +10991,7 @@ function tick(dt){
     if(old<=sg.stop && S.pos>sg.stop){ if(st===2){ S.score=Math.max(0,S.score-50); setSubtitle("赤信号を越えました（-50点）。"); } S.sigIndex++; }
   }
   $("siglamp").className="siglamp "+stCls; $("signal-text").textContent=stTxt; $("signal-distance").textContent=dTxt;
-  const ds=S.cum[S.stopIndex]-S.pos; $("distance").textContent=ds<50?Math.max(-9.9,ds).toFixed(1):Math.round(ds);
+  const ds=S.cum[S.stopIndex]-S.pos; $("distance").textContent=ds<50?Math.max(-9.9,ds).toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
   { const sg=$("stopguide"); const z=doorZone(); const inZone=ds>=z[0] && ds<=z[1];
     $("sgtxt").textContent = S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?"ホーム内です。ドアを開けられます（D）"+(Math.abs(ds)>1?"　目標まで "+ds.toFixed(1)+" m":""):"ホーム内（停止目標まで "+ds.toFixed(1)+" m）") : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m" : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ";
     sg.classList.toggle("ok", inZone && !S.doorOpen);
@@ -11046,8 +11048,8 @@ function doorAction(){
 function finishRide(){ S.running=false; const tn=S.routes.turn && S.routes.turn[S.baseKey||S.key];
   $("turnback").style.display = tn ? "" : "none";
   $("turnback-label").textContent = tn ? (tn.deadhead ? "折り返し運転（回送で乗り場を移って出発）" : (tn.pull.length ? "折り返し運転（引上線で運転台を交換）" : "折り返し運転（運転台を交換）")) : ""; $("finish-score").textContent=Math.round(S.score); const g=S.score>900?"S":S.score>750?"A":S.score>550?"B":"C";
-  { const R=Prefs.record("tram:"+(S.baseKey||S.key), Math.round(S.score)); setTimeout(()=>{ if(R.newBest && R.n>1) $("finish-text").textContent+="\n自己ベスト更新！"; if(R.xp) $("finish-text").textContent+="\n"+Career.text(R.xp); }, 0); }
-  $("finish-text").textContent=S.route.name+" "+S.stops[0].name.replace(/・.*$/,"")+" → "+S.stops[S.stops.length-1].name.replace(/・.*$/,"")+"（"+Math.round(S.endArc-S.cum[0])+" m）\n評価: "+g+"（快適スコア "+Math.round(S.score)+" / 1000）\n衝撃減点回数: "+S.comfortHits+"回"; { const dr=Dia.result(); if(dr){ $("finish-text").textContent+=Dia.summary(); const R2=Prefs.record("dia:"+(S.baseKey||S.key), dr.dia); if(R2.newBest && R2.n>1) $("finish-text").textContent+="（ダイヤ自己ベスト更新！）"; } }
+  { const R=Prefs.record((VEH().jr?"jr:":"tram:")+(S.baseKey||S.key), Math.round(S.score), (VEH().jr?"JR ":"路面電車 ")+S.route.name); setTimeout(()=>{ if(R.newBest && R.n>1) $("finish-text").textContent+="\n自己ベスト更新！"; if(R.xp) $("finish-text").textContent+="\n"+Career.text(R.xp); }, 0); }
+  $("finish-text").textContent=S.route.name+" "+S.stops[0].name.replace(/・.*$/,"")+" → "+S.stops[S.stops.length-1].name.replace(/・.*$/,"")+"（"+Math.round(S.endArc-S.cum[0])+" m）\n評価: "+g+"（快適スコア "+Math.round(S.score)+" / 1000）\n衝撃減点回数: "+S.comfortHits+"回"; { const dr=Dia.result(); if(dr){ $("finish-text").textContent+=Dia.summary(); const R2=Prefs.record((VEH().jr?"dia:jr:":"dia:")+(S.baseKey||S.key), dr.dia, "ダイヤ運行 "+(VEH().jr?"JR ":"")+S.route.name); if(R2.newBest && R2.n>1) $("finish-text").textContent+="（ダイヤ自己ベスト更新！）"; } }
   TT.fillFinish(Dia.model(true)); $("finish-overlay").classList.add("on"); }
 
 /* マスコン(S.mc: 切・1〜4) とブレーキ弁(S.bv: 運転・1〜5・非常=6) を別々に持ち、実際の指令(S.notch)を合成する。
@@ -11476,18 +11478,25 @@ function buildJRPicker(){
   for(const c of JRCAT){ const b=document.createElement("button"); b.type="button"; b.className="hstart-opt"; b.dataset.cat=c.id; b.textContent=c.name; b.style.borderColor=c.col; b.addEventListener("click",()=>pickCat(c,b)); head.appendChild(b); }
   head.querySelector(".hstart-opt").click();
 }
+/* v96: alert() は全画面表示やスマホのアプリ内ブラウザで操作を止めてしまうので、画面の中に出す */
+function uiNotice(msg){ let el=$("ui-notice"); if(!el){ el=document.createElement("div"); el.id="ui-notice"; el.setAttribute("role","alert");
+    el.style.cssText="position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:70;max-width:min(440px,calc(100% - 32px));padding:16px 20px;border-radius:12px;background:#1b2421f2;border:1px solid #ffffff30;color:#f4ecd8;font-size:14px;line-height:1.6;text-align:center;cursor:pointer;box-shadow:0 10px 30px #0008";
+    el.addEventListener("click",()=>{ el.style.display="none"; }); document.body.appendChild(el); }
+  el.textContent=msg+"（タップで閉じる）"; el.style.display="block"; }
 // v92: 前回の選択に戻す（路線・種類・時刻・車両）
 function restoreJRPick(o){ if(!o || !JRSEL) return; const w=$("jr-routes"); if(!w) return;
   if(o.t!=null) JRSEL.wantT=o.t; if(o.typ) JRSEL.wantTyp=o.typ;
   const cb=o.cat && w.querySelector('.hstart-opt[data-cat="'+o.cat+'"]'); if(cb) cb.click();
   if(o.veh){ const vb=document.querySelector('#jr-vehs .veh-opt[data-veh="'+o.veh+'"]'); if(vb) vb.click(); } }
 function beginJR(){
-  if(!JRSEL || !JRSEL.def){ alert("JR の線路データを読み込めませんでした。"); return; }
+  if(!JRSEL || !JRSEL.def){ uiNotice("JR の線路データを読み込めませんでした。ページを読み込み直してください。"); return; }
   Clock.reset(); const def=JRSEL.def, vk=JRSEL.vkey, r=JR.buildRoute(def, vk), dp=JRSEL.dep;
   /* v92: 時刻表の列車を選んだときは、その列車の停車駅だけに止まり（特急・快速は通過）、時計を岡山の発車の 30 秒前に合わせる */
   if(dp && typeof JRT!=="undefined" && JRT.ready){
     const keep=r.stops.filter((q,i)=>i===0 || i===r.stops.length-1 || q.virt || JRT.stopsAt(dp.sub,dp.kind,q.name,dp.ln));
     if(keep.length>=2) r.stops=keep;
+    /* v96: 運転範囲の終わり（相生など）に止まらない列車（のぞみ・みずほ等）で「次の停車駅 相生」と出ていた → 範囲の終点と分かる名前に */
+    { const L=r.stops.length-1, q=r.stops[L]; if(L>0 && q && !q.virt && !JRT.stopsAt(dp.sub,dp.kind,q.name,dp.ln)) r.stops[L]=Object.assign({},q,{name:q.name+"（通過・運転終了）"}); }
     const nm=(dp.name||"").replace(/（.*?）/g,"").trim(); r.name=(nm.startsWith(dp.kind)?"":dp.kind+" ")+(nm?nm+" ":"")+dp.dest+"行き（岡山 "+JRT.hhmm(dp.t)+"発）";
     r.run=JRT.runs.find(q=>q.dep===dp)||null;
     const h=dp.t/3600, tm=h<5.5||h>=19.5?"night":h<9.5?"morning":h>=16.5?"evening":"noon"; if(Env.st.time!==tm) Env.set(tm,!!Env.st.rain);   // 明るさも発車の時刻に合わせる
@@ -11542,7 +11551,7 @@ const truckDV = (drv) => { if(!TRUCK) return; TRUCK.userData.hiU.update(Car.C); 
 function placeCar(){ Car.start(); const sp = Traffic.ready ? Traffic.startPose(40, -12, 1, 0) : null; if(sp){ Car.C.x=sp.x; Car.C.z=sp.z; Car.C.yaw=sp.yaw; Car.C.h=Car.hAt(sp.x, sp.z); } }
 function beginBus(){
   leaveJR(); Clock.reset();
-  if(!Bus.data){ alert("バスの経路データを読み込めませんでした。"); return; }
+  if(!Bus.data){ uiNotice("バスの経路データを読み込めませんでした。ページを読み込み直してください。"); return; }
   S.mode="bus"; S.running=false; $("menu").style.display="none"; $("ui").classList.remove("on"); $("carui").classList.add("on");
   { const br=new URLSearchParams(location.search).get("br")||S.busKey; if(br) Bus.select(br); }
   $("car-mode-lbl").textContent=(Bus.data.name||"両備バス 西大寺線")+"（"+Bus.data.dest+"行き）"; $("finish-overlay").classList.remove("on");
@@ -11568,6 +11577,18 @@ const MENU = {
   heli:{ ic:"heli", go:{ mission:"ミッションに出発", free:"飛び立つ" },
     play:{ mission:["空のミッション","荷物や患者さんを運ぶ・名所をめぐる。着陸も採点"], free:["自由に飛ぶ","出発地を選んで、好きなように飛びます"] } },
 };
+/* v96: 徒歩の操作方法: 一度読んだら（40 秒たったら）たたむ。開け閉めは覚えておく */
+(function walkKeys(){ const d = document.getElementById("walk-keys"); if(!d) return; let seen = false; try { seen = localStorage.getItem("okaden.wkeys") === "1"; } catch(e){}
+  if(seen) d.open = false;
+  d.addEventListener("toggle", () => { try { localStorage.setItem("okaden.wkeys", d.open ? "0" : "1"); } catch(e){} });
+  if(!seen){ let vis = 0; const iv = setInterval(() => { const ui = document.getElementById("walk-ui"); if(!ui || ui.hidden || !d.open) return; vis += 2; if(vis >= 40){ d.open = false; clearInterval(iv); } }, 2000); } })();
+/* v96: スマホ縦のメニュー: 乗り物の列が横にスクロールする。右端まで来たらぼかしを消し、選んでいる乗り物を見える位置へ */
+(function modeRail(){ const l = document.querySelector(".mlist"); if(!l) return;
+  const upd = () => l.classList.toggle("atend", l.scrollLeft + l.clientWidth >= l.scrollWidth - 4);
+  l.addEventListener("scroll", upd, { passive: true }); addEventListener("resize", upd);
+  setTimeout(() => { const o = l.querySelector(".mode-opt.on"); if(o && l.scrollWidth > l.clientWidth + 4) l.scrollLeft = Math.max(0, o.offsetLeft - l.clientWidth / 2 + o.offsetWidth / 2); upd(); }, 300); })();
+/* v96: タブの題名に乗り物の名前を出す（いくつも開いていても分かる） */
+try { if(typeof PAGE !== "undefined" && PAGE === "play"){ const T = { tram: "路面電車", jr: "JR・新幹線", bus: "路線バス", car: "車・トラック・バイク", heli: "ヘリコプター", walk: "徒歩" }; document.title = (T[PMODE] || "運転") + " — OKADEN 岡山シミュレーター"; } } catch(e){}
 /* v93: バスの系統（メニュー）。data/bus_menu.json（各社の系統の名前・行き先・停留所）から並べる。最初は西大寺線 */
 S.busKey = (() => { try { return localStorage.getItem("oka_busKey") || "ryobi_saidaiji"; } catch(e){ return "ryobi_saidaiji"; } })();
 (function busMenu(){
@@ -11662,7 +11683,7 @@ function layoutHud(){
   if(!S.running || performance.now()-_hudT<250) return; _hudT=performance.now();
   $("subtitle").parentElement.classList.toggle("caption-stale",_hudT-(S._captionT||0)>9000);
   const m=document.querySelector("#ui .mission"), r=document.querySelector("#ui .rack"), mm=document.querySelector("#ui .minimap");
-  if(!m||!r) return; const top=m.offsetTop+m.offsetHeight+8; r.style.top=((S.view==="cab" && VEH().hs && !Mobile.phone()) ? 64 : top)+"px";   // 新幹線の運転台: 情報カードは上の段へ（ミラーに重ねない）
+  if(!m||!r) return; const top=m.offsetTop+m.offsetHeight+8; r.style.top=((S.view==="cab" && VEH().hs && !Mobile.phone()) ? 94 : top)+"px";   /* v96: 64 → 94（上の「場所」の札が信号の札の見出しに重なっていた） */   // 新幹線の運転台: 情報カードは上の段へ（ミラーに重ねない）
   if(mm) mm.style.top = S.view==="cab" ? "64px" : top+"px";
 }
 function onResize(){ renderer.setSize(innerWidth,innerHeight); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); }
@@ -11785,7 +11806,7 @@ const Peds = (() => {
   /* ---- 形 ---- aPart: 0 肌 1 上着 2 下 3 靴・タイヤ 4 髪 5 傘 6 自転車の車体 7 金属。aLimb: 1 左脚 2 右脚 3 左腕 4 右腕 */
   function geo(kind){
     const pos = [], nrm = [], part = [], limb = [];
-    const add = (g, p, l) => { g = g.toNonIndexed(); const pa = g.attributes.position.array, na = g.attributes.normal.array;
+    const add = (g, p, l) => { g = g.index ? g.toNonIndexed() : g; const pa = g.attributes.position.array, na = g.attributes.normal.array;
       for(let i = 0; i < pa.length; i++){ pos.push(pa[i]); nrm.push(na[i]); } for(let i = 0; i < pa.length / 3; i++){ part.push(p); limb.push(l); } g.dispose(); };
     const box = (w, h, d, x, y, z, p, l, rx) => { const g = new THREE.BoxGeometry(w, h, d); if(rx) g.rotateX(rx); g.translate(x, y, z); add(g, p, l || 0); };
     if(kind === "ped"){
@@ -14175,7 +14196,7 @@ const Career = (() => {
   function title(L){ let t = TITLES[0][1]; for(const [l, n] of TITLES) if(L >= l) t = n; return t; }
   function cat(key){
     if(key.startsWith("quest:")){ const d = Quest.def(key.slice(6)) || {}; return d.mode === "heli" ? "heli" : d.veh === "bike" ? "bike" : d.veh === "truck" ? "truck" : "car"; }
-    if(key === "bus" || key === "dia:bus") return "bus";
+    if(key === "bus" || key.startsWith("bus:") || key.startsWith("dia:bus")) return "bus"; if(key.startsWith("jr:") || key.startsWith("dia:jr:")) return "jr";
     if(key.startsWith("tram:") || key.startsWith("dia:")){ try { if(VEH().jr) return "jr"; } catch(e){} return "tram"; } if(key.startsWith("taxi")) return "taxi"; if(key.startsWith("jr")) return "jr"; return "other";
   }
   const CAT = { tram: "路面電車", bus: "路線バス", car: "乗用車", truck: "トラック", bike: "バイク", heli: "ヘリ", taxi: "タクシー営業", jr: "JR", stamp: "スタンプ" };
@@ -14214,6 +14235,8 @@ const Career = (() => {
   function text(g){ if(!g || !g.xp) return ""; return "+" + g.xp + " 経験値（" + g.lines.join("・") + "）" + (g.to > g.from ? "　レベルアップ！ Lv." + g.to + "「" + title(g.to) + "」" : "　Lv." + g.to + "「" + title(g.to) + "」あと " + (g.step - g.cur)); }
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   function recName(k){
+    { const r = Prefs.recs()[k]; if(r && r.name) return r.name; }   // v96: 記録に名前を持たせる（バスの各系統・JR を正しく出す）
+    if(k.startsWith("jr:")) return "JR " + k.slice(3); if(k.startsWith("dia:jr:")) return "ダイヤ運行 JR " + k.slice(7);
     if(k.startsWith("quest:")) return "ミッション " + ((Quest.def(k.slice(6)) || {}).name || k.slice(6));
     if(k === "bus") return "バス 西大寺線"; if(k === "dia:bus") return "ダイヤ運行 バス 西大寺線";
     const rk = k.startsWith("dia:") ? k.slice(4) : k.slice(5), rn = (S.routes && S.routes[rk]) ? S.routes[rk].name + (k.endsWith("_r") ? "（逆方向）" : "") : rk;
@@ -14295,9 +14318,9 @@ const Prefs = (() => {
     } catch(e){ console.warn("prefs", e); }
     restoring = false; applyMenu(); render();
   }
-  const RANK = (k, s) => k === "bus" ? (s >= 950 ? "S" : s >= 850 ? "A" : s >= 700 ? "B" : "C") : (s > 900 ? "S" : s > 750 ? "A" : s > 550 ? "B" : "C");
-  function record(key, score){
-    const r = st.rec[key] || { best: 0, n: 0 }; r.n++; const newBest = score > r.best; if(newBest){ r.best = Math.round(score); r.at = new Date().toISOString().slice(0, 10); }
+  const RANK = (k, s) => (k === "bus" || k.startsWith("bus:")) ? (s >= 950 ? "S" : s >= 850 ? "A" : s >= 700 ? "B" : "C") : (s > 900 ? "S" : s > 750 ? "A" : s > 550 ? "B" : "C");
+  function record(key, score, name){
+    const r = st.rec[key] || { best: 0, n: 0 }; r.n++; if(name) r.name = String(name).slice(0, 80); const newBest = score > r.best; if(newBest){ r.best = Math.round(score); r.at = new Date().toISOString().slice(0, 10); }
     st.rec[key] = r; write();
     let xp = null; try { xp = Career.gain(key, score, { newBest, n: r.n }); } catch(e){ console.warn("career", e); }
     render(); return { newBest, best: r.best, n: r.n, xp };
@@ -15141,11 +15164,12 @@ const Stamps = (() => {
     try { Prefs.setM(KEY, got); } catch(e){}
     pop(s, count()); renderAll(); for(const f of subs){ try{ f(s); }catch(e){ console.warn("stamp", e); } }
   }
-  let acc = 0;
+  let acc = 0, live = 0;
   function tick(dt){
     if(popT > 0){ popT -= dt; if(popT <= 0){ const el = $s("stpop"); if(el) el.classList.remove("on"); } }
     acc += dt; if(acc < 0.25) return; acc = 0;
-    const w = where(); if(!w) return;
+    const w = where(); if(!w){ live = 0; return; }
+    live += 0.25; if(live < 9) return;   // v96: 始めてすぐ（出発地点のスタンプ）だと、運転の始め方の字幕や案内の上にかぶって読めなかった → 9 秒待ってから押す
     for(const s of LIST){ if(got[s.id]) continue; if(Math.hypot(s.x - w.x, s.z - w.z) <= s.r * w.k){ collect(s); break; } }
   }
   /* タクシーのお客さんが話す名所（そばにあって、一言があるもの） */
@@ -17657,7 +17681,7 @@ const Walk=(()=>{
     r=Math.min(r,w/2-0.002,h/2-0.002,d/2-0.002); const s=new THREE.Shape(), x=-w/2+r, y=-h/2+r, W=w-2*r, H=h-2*r;
     s.moveTo(x,y-r); s.lineTo(x+W,y-r); s.quadraticCurveTo(x+W+r,y-r,x+W+r,y); s.lineTo(x+W+r,y+H); s.quadraticCurveTo(x+W+r,y+H+r,x+W,y+H+r); s.lineTo(x,y+H+r); s.quadraticCurveTo(x-r,y+H+r,x-r,y+H); s.lineTo(x-r,y); s.quadraticCurveTo(x-r,y-r,x,y-r);
     g=new THREE.ExtrudeGeometry(s,{depth:Math.max(0.001,d-2*r),bevelEnabled:true,bevelThickness:r,bevelSize:r*0.9,bevelSegments:2,curveSegments:3});
-    g.translate(0,0,-(d-2*r)/2); g=g.toNonIndexed(); g.computeVertexNormals(); const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*4,uv.getY(i)*4); RBOX.set(k,g); return g.clone();
+    g.translate(0,0,-(d-2*r)/2); if(g.index) g=g.toNonIndexed(); g.computeVertexNormals(); const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*4,uv.getY(i)*4); RBOX.set(k,g); return g.clone();
   }
   /* 座席 1 組（2 人掛け）を置く。x: 中心、z: 座面の中心、face: +1 = +z を向く。aisle: 通路側の x の符号 */
   function seatPair(ib,M,kind,x,z,face,aisle,F,wide=0.92){
@@ -18785,7 +18809,7 @@ const Walk=(()=>{
     if(camera.fov!==68){camera.fov=68;camera.updateProjectionMatrix();}
   }
   txQ.addEventListener("input",()=>listDest(txQ.value));
-  txQ.addEventListener("keydown",e=>e.stopPropagation());
+  txQ.addEventListener("keydown",e=>{ e.stopPropagation(); if(e.key==="Enter"){ const b=txList.querySelector("button"); if(b){ e.preventDefault(); b.click(); } } else if(e.key==="Escape"){ txQ.blur(); } });   // v96: Enter で一番上の行き先に決める・Esc で入力をやめて歩く操作に戻る
   $("walk-taxi-out").addEventListener("click",()=>{ if(W.taxi) alight(); });
   txBtn.addEventListener("click",()=>{ if(!taxiInteract()) hail(); });
 
@@ -19312,7 +19336,24 @@ const Walk=(()=>{
 })();
 
 
+/* v96: 一時停止（P キー）。止めている間は時計・運行・物理を進めず、音も止める。画面は描き続ける（運転台も） */
+const Pause = (() => { let on = false, el = null;
+  function ui(){ if(el) return el; el = document.createElement("div"); el.id = "pause-ov"; el.innerHTML = '<div><b>一時停止中</b><small>P キー（またはここをタップ）で再開</small></div>';
+    el.style.cssText = "position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(8,12,10,.38);cursor:pointer;font-family:inherit";
+    const d = el.firstChild; d.style.cssText = "display:grid;gap:6px;text-align:center;padding:18px 28px;border-radius:14px;background:rgba(20,26,22,.9);border:1px solid #ffffff2a;color:#f4ecd8";
+    d.querySelector("b").style.cssText = "font-size:22px;letter-spacing:.08em"; d.querySelector("small").style.cssText = "font-size:13px;color:#cfc6ae";
+    el.addEventListener("click", () => set(false)); document.body.appendChild(el); return el; }
+  const playing = () => PAGE !== "menu" && $("menu").style.display === "none";
+  function set(v){ v = !!v && playing(); if(v === on) return; on = v; ui().style.display = on ? "grid" : "none"; try { Snd.pause(on); } catch(e){} if(on && document.pointerLockElement) try { document.exitPointerLock(); } catch(e){} }
+  addEventListener("keydown", (e) => { if(e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing()) return; if(e.key === "p" || e.key === "P" || e.key === "Pause"){ e.preventDefault(); set(!on); } }, true);
+  for(const b of document.querySelectorAll("[data-pause]")) b.addEventListener("click", (e) => { e.stopPropagation(); set(true); });
+  /* 別のアプリ・タブへ切り替えたら自動で止める（スマホで電話や通知を見て戻ったら、ダイヤが進んで遅れになっていた） */
+  document.addEventListener("visibilitychange", () => { if(document.hidden) set(true); });
+  return { get on(){ return on; }, set }; })();
+window.__Pause = Pause;
+let _skyObj = null;
 function loop(now){
+  if(Pause.on){ last=now; Post.render(scene,camera); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   const driving=S.mode==="bus" || (S.mode==="tram" && S.running);
   // 描画が遅れても物理の刻みを維持する。長いタブ中断からの復帰で一度に進めない。
@@ -19346,7 +19387,8 @@ function loop(now){
   { const hk = S.mode==="heli" && Heli.H.active ? Heli.fogK : 1;   // v17: 高い所では霧・描画距離を遠く
     scene.fog.near = FOG_BASE.near*hk; scene.fog.far = FOG_BASE.far*hk; const cf = hk>1 ? 14000 : 3500; if(camera.far!==cf){ camera.far=cf; camera.updateProjectionMatrix(); } }
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
-  const sky=scene.getObjectByName("sky"); if(sky) sky.position.copy(camera.position);
+  if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
+  const sky=_skyObj; if(sky) sky.position.copy(camera.position);
   Post.render(scene,camera);   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
