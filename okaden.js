@@ -13228,14 +13228,14 @@ const JR = (() => {
     /* 227系 500番台 Urara: 無塗装ステンレス。前面は窓まわりが黒、窓の下に桃色（珊瑚色）の帯、その下はステンレスで前照灯は黒い切り込みの中。
        側面は車端（運転室の後ろ・連結側）に桃色の縦の帯と丸いマーク（写真: Wikimedia Commons「JR West 227 Series Urara R6 set」ほか） */
     u227: {
-      side(P, o){ const PK = "#e8909a"; P.rect(-o.end, 0.99, o.end, 3.75, STAIN); stainless(P, o.L);
+      side(P, o){ const PK = "#e0707a"; P.rect(-o.end, 0.99, o.end, 3.75, STAIN); stainless(P, o.L);
         rbWins(P, o); doorSet(P, o, STAIN2, { frame: "#7d8589" });
         const panel = (z0, z1) => { P.rect(z0, 1.08, z1, 3.38, PK); P.rect(z0, 2.13, z1, 3.02, "#1c2023"); P.rect(z0, 1.98, z1, 2.10, "#f0a020"); P.rect(z0, 1.86, z1, 1.98, "#1c2023"); P.c.fillStyle = "#fff"; P.c.beginPath(); P.c.arc(P.X((z0 + z1) / 2), P.Y(1.92), 0.12 * 448 / 2.76, 0, 7); P.c.fill(); P.c.fillStyle = PK; P.c.beginPath(); P.c.arc(P.X((z0 + z1) / 2), P.Y(1.92), 0.08 * 448 / 2.76, 0, 7); P.c.fill(); P.text((z0 + z1) / 2, 3.2, 0.13, "Urara", "#ffffff", "italic bold"); };
         if(o.lead){ panel(o.end - 3.3, o.end - 2.2); } else panel(o.end - 1.35, o.end - 0.25);
         panel(-o.end + 0.25, -o.end + 1.35);
         cabSide(P, o, STAIN); if(o.lead){ P.led(o.end - 3.6, 3.08, o.end - 2.98, 3.24, "普通", "#ffb03a"); }
         P.rect(-o.end, 0.99, o.end, 1.08, "#6b7276"); },
-      front(P, o){ const W = o.W, hw = W / 2, PK = "#e8909a";
+      front(P, o){ const W = o.W, hw = W / 2, PK = "#e0707a";
         P.rect(-hw, 0.99, hw, o.top, STAIN);
         P.rrect(-hw + 0.04, 2.28, hw - 0.04, 3.48, 0.12, "#15191c");
         P.glass(-hw + 0.12, 2.36, -0.44, 3.30, 0.08); P.glass(0.44, 2.36, hw - 0.12, 3.30, 0.08);
@@ -13288,12 +13288,12 @@ const JR = (() => {
     },
     /* 115系（岡山の濃黄色、体質改善車）: 鋼製・3 扉。側窓は 2 段のユニット窓（銀色の枠）、前面は窓に黒いゴム、上の中央に前照灯 2 灯 */
     y115: {
-      side(P, o){ const Y = "#d6b044"; P.rect(-o.end, 0.99, o.end, 3.75, Y);
+      side(P, o){ const Y = "#e8b10c"; P.rect(-o.end, 0.99, o.end, 3.75, Y);
         for(const w of winsOf(o.mk, o.lead, o.end)){ P.rect(w.z0 - 0.03, w.y0 - 0.03, w.z1 + 0.03, w.y1 + 0.03, "#c8ccd0"); P.glass(w.z0, w.y0, w.z1, w.y1, false, "#9ea4a8"); P.rect(w.z0, (w.y0 + w.y1) / 2 - 0.02, w.z1, (w.y0 + w.y1) / 2 + 0.02, "#c8ccd0"); P.rect((w.z0 + w.z1) / 2 - 0.015, w.y0, (w.z0 + w.z1) / 2 + 0.015, w.y1, "#c8ccd0"); }
         doorSet(P, o, Y, { frame: "#8f7418", wy0: 2.1, wy1: 2.88 });
         cabSide(P, o, Y, { wy0: 2.1, wy1: 2.9 }); P.rect(-o.end, 0.99, o.end, 1.06, "#57544a");
         P.rect(-o.end, 3.36, o.end, 3.40, "#8d7408"); },
-      front(P, o){ const hw = o.W / 2, Y = "#d6b044";
+      front(P, o){ const hw = o.W / 2, Y = "#e8b10c";
         P.rect(-hw, 0.99, hw, o.top, Y);
         P.rrect(-hw + 0.16, 2.08, -0.46, 3.00, 0.06, "#1d1d1b"); P.glass(-hw + 0.22, 2.14, -0.52, 2.94, 0.04);
         P.rrect(0.46, 2.08, hw - 0.16, 3.00, 0.06, "#1d1d1b"); P.glass(0.52, 2.14, hw - 0.22, 2.94, 0.04);
@@ -13301,7 +13301,7 @@ const JR = (() => {
         P.rrect(-0.36, 3.24, 0.36, 3.50, 0.03, "#1d1d1b"); P.led(-0.32, 3.27, 0.32, 3.47, "普通", "#ffffff");   // おでこは行先表示だけ（体質改善車）
         for(const s of [-1, 1]){ P.round(s * (hw - 0.42), 1.84, 0.10, "#f5f0d8", "#2c2d2a"); P.round(s * (hw - 0.42), 1.56, 0.075, "#a01d2b", "#2c2d2a"); }   // 前照灯の下に尾灯（縦に並ぶ）
         P.rect(-hw, 0.99, hw, 1.17, "#57544a"); },
-      rear(P, o){ rbRearEnd(P, o, "#d6b044"); },
+      rear(P, o){ rbRearEnd(P, o, "#e8b10c"); },
     },
     /* キハ47 形（岡山の朱色 5 号）: 両開き扉（窓 2 つ）、2 段窓、前面は平らで中央に貫通扉、窓は黒いゴム、上の中央に行先の窓 */
     kiha47: {
@@ -13394,7 +13394,7 @@ const JR = (() => {
         P.rect(-hw + 0.08, 2.05, hw - 0.08, o.top - 0.05, "#15181a");
         P.glass(-hw + 0.16, 2.14, -0.44, 3.20, 0.08); P.glass(0.44, 2.14, hw - 0.16, 3.20, 0.08);
         P.rect(-0.40, 1.25, 0.40, 3.40, "#c79f00"); P.rect(-0.37, 1.27, 0.37, 3.38, "#f2c200"); P.glass(-0.25, 2.30, 0.25, 3.2, 0.05);
-        for(const s of [-1, 1]){ P.rrect(s * (hw - 0.36) - 0.26, 3.24, s * (hw - 0.36) + 0.26, 3.50, 0.03, "#0a0c0d"); P.lamp(s * (hw - 0.36), 3.37, 0.22, 0.10, "#fffbe8", "#0a0c0d"); P.lamp(s * (hw - 0.40), 1.50, 0.16, 0.08, "#b01d2a", "#202326"); }
+        for(const s of [-1, 1]){ P.rrect(s * (hw - 0.36) - 0.26, 3.24, s * (hw - 0.36) + 0.26, 3.50, 0.03, "#0a0c0d"); P.lamp(s * (hw - 0.36), 3.37, 0.24, 0.12, "#ffffff", "#0a0c0d"); P.lamp(s * (hw - 0.40), 1.50, 0.16, 0.08, "#b01d2a", "#202326"); }
         P.led(-hw + 0.25, 3.26, -0.5, 3.36, "スーパーいなば", "#ffffff");
         P.rect(-hw, 0.99, hw, 1.2, "#2e3336"); },
       rear(P, o){ rbRearEnd(P, o, STAIN); },
@@ -13414,7 +13414,7 @@ const JR = (() => {
         P.rect(-hw, 0.99, hw, 2.0, WI); P.rect(-hw, 2.01, hw, 2.04, "#c79b4a"); P.rect(-hw, 2.07, hw, 2.10, "#c79b4a");
         P.rect(-hw, 2.72, hw, 3.56, "#101315"); P.glass(-hw + 0.28, 2.80, hw - 0.28, 3.48, 0.2);
         for(const s of [-1, 1]){ P.rrect(s * (hw - 0.45) - 0.33, 1.70, s * (hw - 0.45) + 0.33, 1.98, 0.12, "#1b1d1f"); P.round(s * (hw - 0.62), 1.84, 0.09, "#fbf6e8", "#1b1d1f"); P.round(s * (hw - 0.40), 1.84, 0.09, "#fbf6e8", "#1b1d1f"); P.round(s * (hw - 0.19), 1.84, 0.06, "#b01d2a", "#1b1d1f"); }
-        P.c.fillStyle = "#d84860"; P.c.beginPath(); P.c.arc(P.X(0), P.Y(2.36), 0.17 * 512 / o.W, 0, 7); P.c.fill();
+        P.c.fillStyle = "#c79b4a"; P.c.beginPath(); P.c.arc(P.X(0), P.Y(2.36), 0.07 * 512 / o.W, 0, 7); P.c.fill();   // 小さな金色の太陽のマーク
         P.rect(-hw, 0.99, hw, 1.12, "#3a2a2c"); },
       rear(P, o){ rbRearEnd(P, o, "#e8dcc2", "#8e2834"); },
     },
@@ -17309,7 +17309,7 @@ const Walk=(()=>{
      seat: turn = 転換クロス（227・223・213）、box = ボックスシート（115・キハ47）、exp = 特急の回転リクライニング（2+2）
      色は実車の写真（Wikimedia Commons）に合わせた。227 系 = 茶色系の柄・橙色の手すりとつり革、115 系 = 茶色の柄に白い枕カバー、キハ47 = 青いボックス */
   const RAIL_IN={
-    u227:  {seat:"turn", moq:["u227m","#5f4b4c","#7d6667","#45363a"], cover:null,     pole:0xf0a020, wall:0xeeefed, floor:"#a3a5a2", rack:true,  lcd:2, cab:"modern", strapTri:true},
+    u227:  {seat:"turn", moq:["u227m","#7a6462","#957d7b","#5a4848"], cover:null,     pole:0xf0a020, wall:0xeeefed, floor:"#a3a5a2", rack:true,  lcd:2, cab:"modern", strapTri:true},
     ml223: {seat:"turn", moq:["ml223m","#6e5a49","#8b7562","#4f4035"], cover:0xeef0e6, pole:0xc9ced2, wall:0xebecea, floor:"#9fa19d", rack:true,  lcd:1, cab:"modern"},
     k213:  {seat:"turn", moq:["k213m","#3d4d84","#55679d","#2b3762"], cover:0xeef0e6, pole:0xc9ced2, wall:0xe9eae6, floor:"#a19f98", rack:true,  lcd:0, cab:"modern"},
     y115:  {seat:"box",  moq:["y115m","#6d4a3b","#8a6452","#503427"], cover:0xf3f1ea, pole:0xc9ced2, wall:0xe9e4d6, floor:"#b6ab93", rack:true,  lcd:0, cab:"jnr"},
@@ -17391,7 +17391,7 @@ const Walk=(()=>{
       cutSide(shell,side>0?0:1,sideRects(side,L,0.99,2.76,2048,448,open[side]));
     }
     const floor=mat("rf:"+RI.floor,()=>{ const t=tex("rfl:"+RI.floor,128,128,(c,w,h)=>{ noise(c,w,h,RI.floor,RI.carpet?0.2:0.1,RI.carpet?4000:1500); if(!RI.carpet){ c.fillStyle="rgba(0,0,0,.05)"; for(let i=0;i<w;i+=32) c.fillRect(i,0,1,h); } },true); const mm=lam(0xffffff,0.12,t); mm.userData.wuv=1.2; return mm; });
-    const white=mat("rw:"+RI.wall,()=>lam(RI.wall,0.22)), ceilM=mat("u227Ceil",()=>lam(0xf6f6f4,0.55)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
+    const white=mat("rw:"+RI.wall,()=>lam(RI.wall,0.22)), ceilM=mat("u227Ceil",()=>lam(0xf6f6f4,0.85)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
     const M={ moq:mat("moq94:"+RI.moq[0],()=>lam(0xffffff,0.16,moquette94(...RI.moq))), cover:RI.cover?mat("cov:"+RI.cover,()=>lam(RI.cover,0.22)):null,
       shell:mat("shell94:"+mk,()=>phong(RI.seat==="exp"?0x6e6a66:0x8a8f92,40,0.1)), pole:mat("pole:"+RI.pole,()=>phong(RI.pole,60,0.2)) };
     if(RI.seat==="turn") M.back=mat("back94:"+mk,()=>lam(0xb8b0b0,0.16,moquette94(...RI.moq)));
@@ -17511,7 +17511,7 @@ const Walk=(()=>{
       for(const z of doorsZ){ open[side].push({z0:z-dw/2,z1:z+dw/2,y0:F,y1:3.0}); doors.push({z,w:dw-0.04,side,y0:F,y1:3.0}); }
     }
     const floor=mat("hsFloor",()=>lam(0xffffff,0.12,tex("hsFloor",128,128,(c,w,h)=>{ noise(c,w,h,"#7d7f86",0.10,1500); },true))); floor.map.repeat.set(2,10);
-    const white=mat("hsWall",()=>lam(0xeceeec,0.22)), ceilM=mat("hsCeil",()=>lam(0xf5f5f2,0.55)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
+    const white=mat("hsWall",()=>lam(0xeceeec,0.22)), ceilM=mat("hsCeil",()=>lam(0xf5f5f2,0.85)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
     /* v94: 形式ごとの座席。N700A の普通車は 3+2 の青いモケット、N700 系 7000 番台（さくら・みずほの指定席）は 2+2 で
        金茶のモケットと木目の肘掛け、700 系レールスターの指定席は 2+2 の「サルーンシート」（こげ茶に橙の柄、木目の肘掛け） */
     const HSI = mk === "n700k" ? { k:"k", lay:[[-wx+0.10,2,0.5],[0.36,2,0.5]], base:"#8a7a3c", d1:"#a2924c", d2:"#6c5e2c", shell:0x6b5a48, arm:0x8a5a32 }
