@@ -1101,7 +1101,7 @@ const Plaza = (() => {
     let k = 0; for(const o of [4.5, 7.5]) for(let s = -4; s < 30; s += 5.6){ if((k++ % 5) === 3) continue; const p = at(T0, tD, s, tIn, o); L.push({ t: k % 4 === 0 ? "taxi2" : "taxi", x: p[0], z: p[1], yaw: Math.atan2(tD[0], tD[1]), c: k % 4 === 0 ? "#f2f2ef" : TXC[k % 4] }); }
     for(const s of [41.25, 47.75]){ const p = at(T0, tD, s, tIn, 1.5); L.push({ t: "taxi", x: p[0], z: p[1], yaw: Math.atan2(-tD[0], -tD[1]), c: TXC[0] }); }
     // 降車場の島の駐車場に数台
-    const PC = ["#f2f2f0", "#c9ccd0", "#1c1d20", "#6b6f75", "#8a1d1d", "#1f3f78"], PT = ["sedan", "kei", "minivan", "suv", "kei2"];
+    const PC = ["#e8eaec", "#c9ccd0", "#1c1d20", "#6b6f75", "#8a1d1d", "#1f3f78"], PT = ["sedan", "kei", "minivan", "suv", "kei2"];
     for(const s of [35.25, 40.25, 47.75, 55.25, 60.25]){ const p = R(s, 14.0); L.push({ t: PT[Math.floor(s) % 5], x: p[0], z: p[1], yaw: Math.atan2(AN[0], AN[1]) + Math.PI, c: PC[Math.floor(s * 7) % 6] }); }
     // v62b: バスモードの経路（data/bus.json の path: 13 番のりば → 南の U 字 → 西の乗り場 → 市役所筋）の上には置かない（自分のバスが停まっているバスに重なって始まっていた）
     const place = (RP) => {
@@ -5605,7 +5605,7 @@ const Traffic = (()=>{
     {name:"bus", w:2.49, l:10.5, p:0.0125, tl:0.9, bus:1}, {name:"busOk", w:2.49, l:10.5, p:0.0125, tl:0.9, bus:1}, {name:"busCh", w:2.49, l:10.5, p:0.0125, tl:0.9, bus:1}, {name:"busUn", w:2.49, l:10.5, p:0.0125, tl:0.9, bus:1},   // v94b: 両備・岡電・中鉄・宇野の塗装
     {name:"taxi", w:1.7, l:4.4, p:0.04, tl:0.95}, {name:"taxi2", w:1.7, l:4.6, p:0.02, tl:0.85},
     {name:"moto", w:0.75, l:1.9, p:0.05, tl:0.8} ];
-  const PAINT = [["#f2f2f0",28],["#e9e7e1",8],["#c9ccd0",16],["#1c1d20",15],["#6b6f75",9],["#8a1d1d",4],["#1f3f78",5],["#5b4a3a",3],["#dfd6c0",4],["#2f5a3a",2],["#9fb7c9",3],["#e0c24a",1],["#b8a88a",2]];
+  const PAINT = [["#e8eaec",28],["#e9e7e1",8],["#c9ccd0",16],["#1c1d20",15],["#6b6f75",9],["#8a1d1d",4],["#1f3f78",5],["#5b4a3a",3],["#dfd6c0",4],["#2f5a3a",2],["#9fb7c9",3],["#e0c24a",1],["#b8a88a",2]];
   function paint(){ let r=Math.random()*PAINT.reduce((a,b)=>a+b[1],0); for(const [c,w] of PAINT){ if((r-=w)<=0) return c; } return PAINT[0][0]; }
   // v41.9: 車の形は vehicles.js（曲面の車体・ホイール・灯火・ナンバー。遠い車は軽い形）。ブレーキランプは車体の尾灯が光る
   const LOD_NEAR = 60;
@@ -5732,7 +5732,7 @@ const Traffic = (()=>{
       if(Obs.hit(p.x,p.z,7,null,null,p.y)) continue;
       if(cars.some(o=>o!==c && o.type && o.x!==undefined && Math.hypot(o.x-p.x,o.z-p.z)<9)) continue;
       const T=pickType(); c.type=T; c.plan=[seg.i]; c.history=[]; c.junctionWait=0; c.junctionHold=false; c.s=s; c.v=Math.min(seg.v/3.6*0.9, nearSig?1.5:12); c.passedG=undefined; c.passedT=0; c.stopT=0; c.v0=(0.98+Math.random()*0.2)*(T.bus||T.name==="truck4"?0.88:T.name==="truck"?0.95:1); /* v41.11: 流れに乗る速さ（制限の 98〜118%。以前は 72〜90%） */ c.dead=false; c.deadT=0; c.blockedBy=null; c.honkT=0; c.honkDly=0; c.nd=0; c.spImp=seg.imp;
-      c.color=new THREE.Color(T.bus ? ["#f3f3ef","#eef1f2","#f4f4f1"][Math.floor(Math.random()*3)] : T.name==="taxi" ? (Math.random()<0.85?"#1f2440":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#f2d21a":"#f2f2ef") : T.name==="kei2" ? (Math.random()<0.3?"#7fc4d6":paint()) : T.name==="moto" ? ["#c8303a","#c8303a","#2f5a9a","#3a3d42"][Math.floor(Math.random()*4)] : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#f2f2f0":paint()) : T.name==="truck4" ? (Math.random()<0.85?"#f2f2f0":["#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*3)]) : T.name==="truck" ? ["#f2f2f0","#f2f2f0","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
+      c.color=new THREE.Color(T.bus ? ["#f3f3ef","#eef1f2","#f4f4f1"][Math.floor(Math.random()*3)] : T.name==="taxi" ? (Math.random()<0.85?"#1f2440":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#f0c419":"#f2f2ef") : T.name==="kei2" ? (Math.random()<0.3?"#6fa9b5":paint()) : T.name==="moto" ? ["#c8303a","#c8303a","#2f5a9a","#3a3d42"][Math.floor(Math.random()*4)] : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#e8eaec":paint()) : T.name==="truck4" ? (Math.random()<0.85?"#e8eaec":["#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*3)]) : T.name==="truck" ? ["#e8eaec","#e8eaec","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
       c.occ=(T.name==="taxi"||T.name==="taxi2") && Math.random()<0.4; c.keep=false; c.route=null; c.stopRem=null; c.hideInst=false; c.lat=0; c.latT=null; c.dlat=0; c.dlatT=0;   // v75: 4 割は実車（手を上げても止まらない）
       planAhead(c); pose(c); return true;
     }
@@ -6113,7 +6113,7 @@ const AEROSTAR_DOORS = [
 const BUS_OPS = {
   ryobi:    { name:"両備バス", en:"Ryobi", EN:"RYOBI", band:"#284a8c", band2:"#6fb7d8", skirt:"#203855", txt:"#284a8c", front:"#284a8c", front2:"#6fb7d8", line:"#3cc3e2", bands:[["#3cc3e2",1.285,1.315]], wave:["#284a8c","#6fb7d8"] },      // v94c: 白地に裾の紺と水色の波・細い水色の腰の線・後ろの斜めの払い
   okaden:   { name:"岡電バス", en:"Okaden", EN:"OKADEN", band:"#1b2c66", band2:"#2c5cc0", skirt:"#16285e", txt:"#1f3a8c", front:"#1f3a8c", front2:"#3a74c4", line:"#5aa0e0", bands:[["#1b2c66",0.3,0.84],["#2c5cc0",0.84,0.93]], checker:1, chevron:"#2c5cc0" },      // v94b: 白地に紺・青の裾、いちばん下に青白の市松、扉の後ろに青い山形
-  uno:      { name:"宇野バス", en:"Uno Bus", EN:"UNOBUS", band:"#3f9a55", band2:"#5ab8e6", skirt:"#1f4a30", txt:"#25673c", front:"#3f9a55", front2:"#5ab8e6", line:"#5ab8e6", bands:[["#3f9a55",0.3,0.66],["#5ab8e6",0.7,0.84],["#3f9a55",0.86,0.89]] },      // v94b: 白地に緑と水色の帯（簡略）
+  uno:      { name:"宇野バス", en:"Uno Bus", EN:"UNOBUS", band:"#2d5fa8", band2:"#1f9fb0", skirt:"#2d5fa8", txt:"#2d5fa8", front:"#2d5fa8", front2:"#1f9fb0", line:"#1f9fb0", bands:[["#2d5fa8",0.3,0.62],["#1f9fb0",0.68,0.76],["#1f9fb0",0.8,0.84]] },      // v94d: 白地に青の裾と青緑の線
   chutetsu: { name:"中鉄バス", en:"Chutetsu", EN:"CHUTETSU", band:"#2f4f9a", band2:"#d9668a", skirt:"#2f4f9a", txt:"#f4f4f1", front:"#2f4f9a", front2:"#d9668a", line:"#d9668a", bands:[["#2f4f9a",0.3,1.0],["#d9668a",1.03,1.33]] },      // v94c: 窓の下に幅の広い桃色・その下にもっと広い青
 };
 let BUS_OP = BUS_OPS.ryobi, BUS_NO = "314";
@@ -6138,12 +6138,12 @@ function busDecalMat(t){
   const op=BUS_AI_OP[t]||"ryobi"; if(BUS_DECAL_MAT[op]) return BUS_DECAL_MAT[op];
   const O=BUS_OPS[op], D=BUS_AI_DEST[op];
   const tex=halfTex(canvasTex(512,256,(c,w,h)=>{ c.clearRect(0,0,w,h);
-    exteriorPanel(c,0,0,w,64,"#0b0f10"); exteriorLettering(c,D[0],62,33,40,"#ffb347"); exteriorLettering(c,D[1],300,33,44,"#ffa940",360);
+    exteriorPanel(c,0,0,w,64,"#0b0f10"); exteriorLettering(c,D[0],62,33,40,"#ffc860"); exteriorLettering(c,D[1],300,33,46,"#ffc040",360);
     exteriorLettering(c,O.name,256,96,56,O.txt);
     exteriorLettering(c,O.en,256,160,48,"#e9eff5");
     exteriorPanel(c,0,192,256,64,"#0b0f10"); exteriorLettering(c,D[0]+" "+D[1],128,225,30,"#ffa940",236); }));
   tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
-  return BUS_DECAL_MAT[op]=new THREE.MeshLambertMaterial({map:tex, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2});
+  return BUS_DECAL_MAT[op]=new THREE.MeshLambertMaterial({map:tex, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:0.35, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2});
 }
 function ryobiTex(dest, left){
   return canvasTex(1536,448,(c,w,h)=>{
@@ -14373,7 +14373,7 @@ const Quest = (() => {
   function paveM(w, d, x, y, z, c, parent){ const t = TEX.asphalt.clone(); t.needsUpdate = true; t.repeat.set(w / 4, d / 4);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), NightL.patch(new THREE.MeshLambertMaterial({ color: c, map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; parent.add(m); return m; }
   // v42: 停まっている車は、走っている車と同じ形（vehicles.js）。以前は箱を 3 つ重ねた形だった
-  const PARK_T = ["sedan", "sedan", "kei", "kei2", "minivan", "suv", "van"], PARK_C = ["#f2f2f0", "#e9e7e1", "#c9ccd0", "#1c1d20", "#6b6f75", "#8a1d1d", "#1f3f78", "#dfd6c0", "#9fb7c9"];
+  const PARK_T = ["sedan", "sedan", "kei", "kei2", "minivan", "suv", "van"], PARK_C = ["#e8eaec", "#e9e7e1", "#c9ccd0", "#1c1d20", "#6b6f75", "#8a1d1d", "#1f3f78", "#dfd6c0", "#9fb7c9"];
   let parkMat = null;
   function parkedCars(list, parent){
     if(!list.length) return; if(!parkMat) parkMat = Veh.makeMat();
