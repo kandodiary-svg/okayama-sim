@@ -4822,7 +4822,9 @@ function rollingGear(root, centers, gauge, radius, frameWidth, wheelbase){
 function exteriorFinish(map, color=0xffffff){
   if(map){
     map.wrapS=map.wrapT=THREE.ClampToEdgeWrapping;
-    map.encoding=THREE.sRGBEncoding;
+    // v94: 描画先は線形のまま（outputEncoding を変えていない）なので、絵を sRGB として読むと色が暗く・濃くなり、
+    //      実車の色（例: やくもの銅色が真っ赤に）と違って見えていた。描いた色がそのまま出るよう線形のまま使う
+    map.encoding=THREE.LinearEncoding;
   }
   return new THREE.MeshPhongMaterial({map,color,shininess:35,specular:0x424950});
 }
