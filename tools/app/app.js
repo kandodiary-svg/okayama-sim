@@ -16017,7 +16017,12 @@ const Walk=(()=>{
     }
     const floor=mat("hsFloor",()=>lam(0xffffff,0.12,tex("hsFloor",128,128,(c,w,h)=>{ noise(c,w,h,"#7d7f86",0.10,1500); },true))); floor.map.repeat.set(2,10);
     const white=mat("hsWall",()=>lam(0xeceeec,0.22)), ceilM=mat("hsCeil",()=>lam(0xf5f5f2,0.3)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
-    const moq=mat("moq:hs",()=>lam(0xffffff,0.16,moquette("hs","#3b5b9a","#4d6db0","#2b447a"))), shellG=mat("hsSeatShell",()=>phong(0x6d7378,40,0.1)), cover=mat("headCover",()=>lam(0xf2f1ec,0.22));
+    /* v94: 形式ごとの座席。N700A の普通車は 3+2 の青いモケット、N700 系 7000 番台（さくら・みずほの指定席）は 2+2 で
+       金茶のモケットと木目の肘掛け、700 系レールスターの指定席は 2+2 の「サルーンシート」（こげ茶に橙の柄、木目の肘掛け） */
+    const HSI = mk === "n700k" ? { k:"k", lay:[[-wx+0.10,2,0.5],[0.36,2,0.5]], base:"#8c6a32", d1:"#a8823f", d2:"#6e5024", shell:0x6b5a48, arm:0x8a5a32 }
+      : mk === "rs700" ? { k:"r", lay:[[-wx+0.10,2,0.5],[0.36,2,0.5]], base:"#4a3a33", d1:"#c97a2a", d2:"#2e2420", shell:0x5b5552, arm:0x7a5232 }
+      : { k:"a", lay:[[-wx+0.06,3,0.44],[0.58,2,0.44]], base:"#3b5b9a", d1:"#4d6db0", d2:"#2b447a", shell:0x6d7378, arm:0x6d7378 };
+    const moq=mat("moq:hs"+HSI.k,()=>lam(0xffffff,0.16,moquette("hs"+HSI.k,HSI.base,HSI.d1,HSI.d2))), shellG=mat("hsSeatShell"+HSI.k,()=>phong(HSI.shell,40,0.1)), cover=mat("headCover",()=>lam(0xf2f1ec,0.22)), armM=mat("hsArm"+HSI.k,()=>phong(HSI.arm,45,0.1));
     const lampM=mat("lamp",()=>basic(0xfff6e2)), dark=mat("cabDark",()=>phong(0x2c3135,30,0.08)), rack=mat("hsRack",()=>phong(0xb9bec2,70,0.2)), vest=mat("hsVest",()=>lam(0xd8d4cc,0.2));
     const blocks=[], seats=[];
     const zA=-e+0.12, zB=lead?start+0.45:e-0.12;
@@ -16038,11 +16043,11 @@ const Walk=(()=>{
     endWall(-e+0.1); if(!lead) endWall(e-0.1);
     if(lead){ ib.box(vest,wx*2,C-F,0.08,0,(F+C)/2,start+0.45); blocks.push({x0:-hw,x1:hw,z0:start+0.4,z1:e}); }
     // 座席: 3+2（通路は 0.78m）。face=+1 で +z（車両の前）向き
-    const sh=F+0.44, row=(z)=>{ for(const [x0,n] of [[-wx+0.06,3],[0.58,2]]){ const w=n*0.44, xc=x0+w/2;
+    const sh=F+0.44, row=(z)=>{ for(const [x0,n,sw] of HSI.lay){ const w=n*sw, xc=x0+w/2;
         ib.box(moq,w,0.13,0.48,xc,sh-0.065,z); ib.box(shellG,w,0.36,0.42,xc,F+0.2,z);
         ib.box(moq,w,0.78,0.1,xc,sh+0.42,z-face*0.25); ib.box(shellG,w+0.02,0.8,0.04,xc,sh+0.42,z-face*0.31);
-        for(let k=0;k<n;k++){ const xs=x0+0.22+k*0.44; ib.box(cover,0.34,0.18,0.11,xs,sh+0.7,z-face*0.245); seats.push({x:xs,z,yaw:face>0?0:Math.PI,h:sh,sx:(xs>0?1:-1)*0.18,sz:z}); }
-        for(let k=0;k<=n;k++) ib.box(shellG,0.05,0.2,0.4,x0+k*0.44,sh+0.15,z);
+        for(let k=0;k<n;k++){ const xs=x0+sw/2+k*sw; ib.box(cover,0.34,0.18,0.11,xs,sh+0.7,z-face*0.245); seats.push({x:xs,z,yaw:face>0?0:Math.PI,h:sh,sx:(xs>0?1:-1)*0.18,sz:z}); }
+        for(let k=0;k<=n;k++) ib.box(armM,0.06,0.05,0.42,x0+k*sw,sh+0.22,z-face*0.02), ib.box(shellG,0.05,0.2,0.4,x0+k*sw,sh+0.1,z);
         blocks.push({x0:x0-0.02,x1:x0+w+0.02,z0:z-0.34,z1:z+0.3}); } };
     const ra=zP1+0.75, rb=zP2-0.6, nr=Math.max(1,Math.floor((rb-ra)/1.04)+1);
     for(let k=0;k<nr;k++) row(face>0?rb-k*1.04:ra+k*1.04);
