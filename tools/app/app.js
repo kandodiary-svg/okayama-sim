@@ -11841,7 +11841,7 @@ const JR = (() => {
     },
     /* 273 系（やくも、2024 年）: やくもブロンズ（赤みの銅色）、窓まわりはアイボリー、運転台の窓は鼻の上の方で小さめ。側面に白い「やくも」 */
     k273: {
-      side(P, o){ const B = "#b85a30"; P.rect(-o.end, 0.99, o.end, 3.75, B);
+      side(P, o){ const B = "#a65236"; P.rect(-o.end, 0.99, o.end, 3.75, B);
         { const ws = winsOf(o.mk, o.lead, o.end); let g0 = null, prev = null;   // 窓のまとまりごとに角の丸いアイボリーの枠
           const flush = () => { if(g0) P.rect(g0.z0 - 0.16, g0.y0 - 0.16, prev.z1 + 0.16, prev.y1 + 0.14, "#e8dfcc"); };
           for(const w of ws){ if(prev && w.z0 - prev.z1 < 0.6){ prev = w; continue; } flush(); g0 = w; prev = w; } flush(); }
@@ -11858,7 +11858,7 @@ const JR = (() => {
         for(const s of [-1, 1]){ P.poly([[s * (hw - 0.04), 1.22], [s * (hw - 0.62), 1.26], [s * (hw - 0.62), 1.40], [s * (hw - 0.04), 1.40]], "#141618"); P.lamp(s * (hw - 0.38), 1.32, 0.18, 0.05, "#fbf6e8", "#141618"); P.lamp(s * (hw - 0.13), 1.31, 0.07, 0.04, "#9c1828", "#141618"); }
         P.text(0, 2.20, 0.17, "やくも", "#fff4e8");
         P.rect(-hw, 0.99, hw, 1.16, "#3b2c25"); },
-      rear(P, o){ rbRearEnd(P, o, "#b85a30"); },
+      rear(P, o){ rbRearEnd(P, o, "#a65236"); },
     },
     /* 2700 系（JR 四国、南風）: ステンレス、前面は黒地で中央に貫通扉（LED のヘッドマーク）、左右の角を赤い帯が縁取り、下に黄色と緑 */
     s2700: {
