@@ -12867,7 +12867,7 @@ const JR = (() => {
   const HS_STYLE = {
     n700:  { body: "#f4f5f3", stripe: "#1d4f9e", thin: "#1d4f9e", logo: "N700A", logoC: "#1d4f9e", nose: "#f4f5f3" },
     n700k: { body: "#e6eef0", stripe: "#1d2b5c", thin: "#c4a55a", logo: "N700", logoC: "#a88a44", nose: "#e6eef0", sy: [1.78, 2.07], ty: [1.70, 1.74], slim: true },
-    rs700: { body: "#b4b8bc", band: "#3f454c", line: "#f0a000", logo: "RailStar", logoC: "#2a2d30", nose: "#b4b8bc" },
+    rs700: { body: "#c8cbce", band: "#3f454c", line: "#f0a000", logo: "RailStar", logoC: "#2a2d30", nose: "#c8cbce" },
   };
   function shinkansenBody(mk, lead, pan){
     const train = MODELS[mk], length = lead ? train.lead : train.len, end = length / 2, half = train.w / 2;
@@ -12935,8 +12935,8 @@ const JR = (() => {
             band(0, 0.22, t => A(0.310 + t * 0.10), t => A(0.306 + t * 0.10), ST.thin);
           } else {
             const fade = t => Math.max(0, 1 - t / 0.55);
-            band(0, 0.55, t => A(0.222 + t * 0.09 + 0.032 * fade(t)), t => A(0.222 + t * 0.09), ST.stripe);
-            band(0, 0.40, t => A(0.212 + t * 0.09), t => A(0.207 + t * 0.09), ST.thin);
+            band(0, 0.50, t => A(0.222 + t * 0.10 + 0.016 * fade(t)), t => A(0.222 + t * 0.10), ST.stripe);   // N700A: 太い線と、その上の細い線が後ろへ跳ね上がる
+            band(0, 0.32, t => A(0.250 + t * 0.16), t => A(0.244 + t * 0.16), ST.thin);
           }
           // 前照灯（細長い）
           const [l0, l1] = N.lamp;
@@ -13362,12 +13362,12 @@ const JR = (() => {
     },
     /* 115系（岡山の濃黄色、体質改善車）: 鋼製・3 扉。側窓は 2 段のユニット窓（銀色の枠）、前面は窓に黒いゴム、上の中央に前照灯 2 灯 */
     y115: {
-      side(P, o){ const Y = "#e8b10c"; P.rect(-o.end, 0.99, o.end, 3.75, Y);
+      side(P, o){ const Y = "#f2be00"; P.rect(-o.end, 0.99, o.end, 3.75, Y);
         for(const w of winsOf(o.mk, o.lead, o.end)){ P.rect(w.z0 - 0.03, w.y0 - 0.03, w.z1 + 0.03, w.y1 + 0.03, "#c8ccd0"); P.glass(w.z0, w.y0, w.z1, w.y1, false, "#9ea4a8"); P.rect(w.z0, (w.y0 + w.y1) / 2 - 0.02, w.z1, (w.y0 + w.y1) / 2 + 0.02, "#c8ccd0"); P.rect((w.z0 + w.z1) / 2 - 0.015, w.y0, (w.z0 + w.z1) / 2 + 0.015, w.y1, "#c8ccd0"); }
         doorSet(P, o, Y, { frame: "#8f7418", wy0: 2.1, wy1: 2.88 });
         cabSide(P, o, Y, { wy0: 2.1, wy1: 2.9 }); P.rect(-o.end, 0.99, o.end, 1.06, "#57544a");
         P.rect(-o.end, 3.36, o.end, 3.40, "#8d7408"); },
-      front(P, o){ const hw = o.W / 2, Y = "#e8b10c";
+      front(P, o){ const hw = o.W / 2, Y = "#f2be00";
         P.rect(-hw, 0.99, hw, o.top, Y);
         P.rrect(-hw + 0.16, 2.08, -0.46, 3.00, 0.06, "#1d1d1b"); P.glass(-hw + 0.22, 2.14, -0.52, 2.94, 0.04);
         P.rrect(0.46, 2.08, hw - 0.16, 3.00, 0.06, "#1d1d1b"); P.glass(0.52, 2.14, hw - 0.22, 2.94, 0.04);
@@ -13375,11 +13375,11 @@ const JR = (() => {
         P.rrect(-0.36, 3.24, 0.36, 3.50, 0.03, "#1d1d1b"); P.led(-0.32, 3.27, 0.32, 3.47, "普通", "#ffffff");   // おでこは行先表示だけ（体質改善車）
         for(const s of [-1, 1]){ P.round(s * (hw - 0.42), 1.84, 0.10, "#f5f0d8", "#2c2d2a"); P.round(s * (hw - 0.42), 1.56, 0.075, "#a01d2b", "#2c2d2a"); }   // 前照灯の下に尾灯（縦に並ぶ）
         P.rect(-hw, 0.99, hw, 1.17, "#57544a"); },
-      rear(P, o){ rbRearEnd(P, o, "#e8b10c"); },
+      rear(P, o){ rbRearEnd(P, o, "#f2be00"); },
     },
     /* キハ47 形（岡山の朱色 5 号）: 両開き扉（窓 2 つ）、2 段窓、前面は平らで中央に貫通扉、窓は黒いゴム、上の中央に行先の窓 */
     kiha47: {
-      side(P, o){ const R = "#e8603a"; P.rect(-o.end, 0.99, o.end, 3.75, R);
+      side(P, o){ const R = "#e45a2a"; P.rect(-o.end, 0.99, o.end, 3.75, R);
         for(const w of winsOf(o.mk, o.lead, o.end)){ P.rect(w.z0 - 0.03, w.y0 - 0.03, w.z1 + 0.03, w.y1 + 0.03, "#c8ccd0"); P.glass(w.z0, w.y0, w.z1, w.y1, false, "#9ea4a8"); P.rect(w.z0, w.y0 + (w.y1 - w.y0) * 0.45, w.z1, w.y0 + (w.y1 - w.y0) * 0.45 + 0.04, "#c8ccd0"); }
         doorSet(P, o, R, { frame: "#8a3a1c", y0: 1.08, wy0: 2.05, wy1: 2.85 });
         if(o.lead) cabSide(P, o, R, { dz: 1.55, w: 0.55 });
@@ -13392,18 +13392,18 @@ const JR = (() => {
         P.rrect(-0.36, 3.26, 0.36, 3.52, 0.04, "#1d1b1a"); P.led(-0.32, 3.29, 0.32, 3.49, "津山", "#ffffff");
         for(const s of [-1, 1]){ P.round(s * 0.66, 3.39, 0.12, "#f6f1d6", "#2e2b28"); P.round(s * (hw - 0.40), 1.64, 0.08, "#a01d2b", "#2e2b28"); }   // 前照灯は上の行先表示の左右、尾灯は下
         P.rect(-hw, 0.99, hw, 1.10, "#3b3734"); },
-      rear(P, o){ rbRearEnd(P, o, "#e8603a"); },
+      rear(P, o){ rbRearEnd(P, o, "#e45a2a"); },
     },
     /* 273 系（やくも、2024 年）: やくもブロンズ（赤みの銅色）、窓まわりはアイボリー、運転台の窓は鼻の上の方で小さめ。側面に白い「やくも」 */
     k273: {
-      side(P, o){ const B = "#a8532f"; P.rect(-o.end, 0.99, o.end, 3.75, B);
+      side(P, o){ const B = "#a5502f"; P.rect(-o.end, 0.99, o.end, 3.75, B);
         { const ws = winsOf(o.mk, o.lead, o.end); let g0 = null, prev = null;   // 窓のまとまりごとに角の丸いアイボリーの枠
           const flush = () => { if(g0) P.rect(g0.z0 - 0.16, g0.y0 - 0.16, prev.z1 + 0.16, prev.y1 + 0.14, "#e8dfcc"); };
           for(const w of ws){ if(prev && w.z0 - prev.z1 < 0.6){ prev = w; continue; } flush(); g0 = w; prev = w; } flush(); }
         rbWins(P, o);
         doorSet(P, o, B, { frame: "#7a3c1f", single: true, y0: 1.12, wy0: 2.12, wy1: 2.85 });
         if(o.lead) cabSide(P, o, B, { dz: 2.9, wz1: 2.0, wz0: 1.6, wy0: 2.55, wy1: 3.05 });
-        const zl = o.lead ? o.end - 4.6 : -o.end + 2.6; P.c.fillStyle = "#fff6ea"; P.c.globalAlpha = 0.9; for(const [dz, dy, r] of [[0, 1.55, 0.5], [0.55, 1.7, 0.42], [-0.5, 1.62, 0.38], [0.25, 1.35, 0.3]]){ P.c.beginPath(); P.c.arc(P.X(zl + dz), P.Y(dy), r * 448 / 2.76, Math.PI, 0); P.c.fill(); } P.c.globalAlpha = 1; P.text(zl, 1.25, 0.22, "やくも", B, "bold"); P.c.strokeStyle = "#fff6ea"; P.c.lineWidth = 4; P.c.beginPath(); P.c.arc(P.X(zl + 1.0), P.Y(1.80), 22, Math.PI, 0); P.c.arc(P.X(zl + 1.35), P.Y(1.80), 16, Math.PI, 0); P.c.stroke();
+        const zl = o.lead ? o.end - 5.2 : 0; P.c.fillStyle = "#fff6ea"; for(const [dz, dy, r] of [[0, 2.62, 0.42], [0.62, 2.78, 0.36], [-0.6, 2.70, 0.32], [0.3, 2.42, 0.26], [-0.25, 2.44, 0.22]]){ P.c.beginPath(); P.c.arc(P.X(zl + dz), P.Y(dy), r * 448 / 2.76, Math.PI, 0); P.c.fill(); } P.c.fillRect(P.X(zl - 0.92), P.Y(2.62), P.X(zl + 0.98) - P.X(zl - 0.92), 3); P.text(zl, 2.12, 0.30, "やくも", "#fff6ea", "bold");   // 車体の中ほどの大きな白い雲と「やくも」 P.c.strokeStyle = "#fff6ea"; P.c.lineWidth = 4; P.c.beginPath(); P.c.arc(P.X(zl + 1.0), P.Y(1.80), 22, Math.PI, 0); P.c.arc(P.X(zl + 1.35), P.Y(1.80), 16, Math.PI, 0); P.c.stroke();
         P.rect(-o.end, 0.99, o.end, 1.07, "#3b2c25"); },
       front(P, o){ const hw = o.W / 2, B = "#ad532e";
         P.rect(-hw, 0.99, hw, o.top, B);
@@ -13413,7 +13413,7 @@ const JR = (() => {
         for(const s of [-1, 1]){ P.poly([[s * (hw - 0.04), 1.22], [s * (hw - 0.62), 1.26], [s * (hw - 0.62), 1.40], [s * (hw - 0.04), 1.40]], "#141618"); P.lamp(s * (hw - 0.38), 1.32, 0.18, 0.05, "#fbf6e8", "#141618"); P.lamp(s * (hw - 0.13), 1.31, 0.07, 0.04, "#9c1828", "#141618"); }
         P.text(0, 2.20, 0.17, "やくも", "#fff4e8");
         P.rect(-hw, 0.99, hw, 1.16, "#3b2c25"); },
-      rear(P, o){ rbRearEnd(P, o, "#a8532f"); },
+      rear(P, o){ rbRearEnd(P, o, "#a5502f"); },
     },
     /* 2700 系（JR 四国、南風）: ステンレス、前面は黒地で中央に貫通扉（LED のヘッドマーク）、左右の角を赤い帯が縁取り、下に黄色と緑 */
     s2700: {
@@ -13475,7 +13475,7 @@ const JR = (() => {
     },
     /* 285 系（サンライズ）: 上はベージュ、下はワインレッド、境に金色の線 2 本。2 階建ての窓（下の窓は赤い所） */
     k285: {
-      side(P, o){ const BE = "#e8dcc2", WI = "#8a1f2c"; P.rect(-o.end, 0.99, o.end, 3.75, BE); P.rect(-o.end, 0.99, o.end, 2.05, WI);
+      side(P, o){ const BE = "#e6d8b8", WI = "#8a1f2c"; P.rect(-o.end, 0.99, o.end, 3.75, BE); P.rect(-o.end, 0.99, o.end, 2.05, WI);
         P.rect(-o.end, 2.06, o.end, 2.09, "#c79b4a"); P.rect(-o.end, 2.12, o.end, 2.15, "#c79b4a");
         const { end, lead } = o; for(const w of winsOf(o.mk, lead, end)) P.glass(w.z0, w.y0, w.z1, w.y1, false, "#2e2424");
         doorSet(P, o, BE, { frame: "#a28d72", single: true, y1: 3.0 });
@@ -13483,7 +13483,7 @@ const JR = (() => {
         if(lead) cabSide(P, o, BE, { dz: 2.8, wz1: 2.0, wz0: 1.3, wy0: 2.4, wy1: 3.1 });
         P.text(lead ? end - 4.6 : 3.2, 3.46, 0.12, "SUNRISE EXPRESS", "#8e2834");
         P.rect(-end, 0.99, end, 1.07, "#3a2a2c"); },
-      front(P, o){ const hw = o.W / 2, BE = "#e8dcc2", WI = "#8a1f2c";
+      front(P, o){ const hw = o.W / 2, BE = "#e6d8b8", WI = "#8a1f2c";
         P.rect(-hw, 0.99, hw, o.top, BE);
         P.rect(-hw, 0.99, hw, 2.0, WI); P.rect(-hw, 2.01, hw, 2.04, "#c79b4a"); P.rect(-hw, 2.07, hw, 2.10, "#c79b4a");
         P.rect(-hw, 2.72, hw, 3.56, "#101315"); P.glass(-hw + 0.28, 2.80, hw - 0.28, 3.48, 0.2);
