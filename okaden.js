@@ -13396,14 +13396,14 @@ const JR = (() => {
     },
     /* 273 系（やくも、2024 年）: やくもブロンズ（赤みの銅色）、窓まわりはアイボリー、運転台の窓は鼻の上の方で小さめ。側面に白い「やくも」 */
     k273: {
-      side(P, o){ const B = "#a5502f"; P.rect(-o.end, 0.99, o.end, 3.75, B);
+      side(P, o){ const B = "#8f4b36"; P.rect(-o.end, 0.99, o.end, 3.75, B);
         { const ws = winsOf(o.mk, o.lead, o.end); let g0 = null, prev = null;   // 窓のまとまりごとに角の丸いアイボリーの枠
           const flush = () => { if(g0) P.rect(g0.z0 - 0.16, g0.y0 - 0.16, prev.z1 + 0.16, prev.y1 + 0.14, "#e8dfcc"); };
           for(const w of ws){ if(prev && w.z0 - prev.z1 < 0.6){ prev = w; continue; } flush(); g0 = w; prev = w; } flush(); }
         rbWins(P, o);
         doorSet(P, o, B, { frame: "#7a3c1f", single: true, y0: 1.12, wy0: 2.12, wy1: 2.85 });
         if(o.lead) cabSide(P, o, B, { dz: 2.9, wz1: 2.0, wz0: 1.6, wy0: 2.55, wy1: 3.05 });
-        const zl = o.lead ? o.end - 5.2 : 0; P.c.fillStyle = "#fff6ea"; for(const [dz, dy, r] of [[0, 2.62, 0.42], [0.62, 2.78, 0.36], [-0.6, 2.70, 0.32], [0.3, 2.42, 0.26], [-0.25, 2.44, 0.22]]){ P.c.beginPath(); P.c.arc(P.X(zl + dz), P.Y(dy), r * 448 / 2.76, Math.PI, 0); P.c.fill(); } P.c.fillRect(P.X(zl - 0.92), P.Y(2.62), P.X(zl + 0.98) - P.X(zl - 0.92), 3); P.text(zl, 2.12, 0.30, "やくも", "#fff6ea", "bold");   // 車体の中ほどの大きな白い雲と「やくも」 P.c.strokeStyle = "#fff6ea"; P.c.lineWidth = 4; P.c.beginPath(); P.c.arc(P.X(zl + 1.0), P.Y(1.80), 22, Math.PI, 0); P.c.arc(P.X(zl + 1.35), P.Y(1.80), 16, Math.PI, 0); P.c.stroke();
+        const zl = o.lead ? o.end - 5.2 : 0; P.c.fillStyle = "#fff6ea"; for(const [dz, dy, r] of [[0, 1.62, 0.36], [0.55, 1.74, 0.30], [-0.52, 1.68, 0.27], [0.28, 1.46, 0.22], [-0.22, 1.47, 0.19]]){ P.c.beginPath(); P.c.arc(P.X(zl + dz), P.Y(dy), r * 448 / 2.76, Math.PI, 0); P.c.fill(); } P.c.fillRect(P.X(zl - 0.80), P.Y(1.62), P.X(zl + 0.85) - P.X(zl - 0.80), 3); P.text(zl + 1.9, 1.55, 0.26, "やくも", "#fff6ea", "bold");   // 車体の中ほどの大きな白い雲と「やくも」 P.c.strokeStyle = "#fff6ea"; P.c.lineWidth = 4; P.c.beginPath(); P.c.arc(P.X(zl + 1.0), P.Y(1.80), 22, Math.PI, 0); P.c.arc(P.X(zl + 1.35), P.Y(1.80), 16, Math.PI, 0); P.c.stroke();
         P.rect(-o.end, 0.99, o.end, 1.07, "#3b2c25"); },
       front(P, o){ const hw = o.W / 2, B = "#ad532e";
         P.rect(-hw, 0.99, hw, o.top, B);
@@ -13413,7 +13413,7 @@ const JR = (() => {
         for(const s of [-1, 1]){ P.poly([[s * (hw - 0.04), 1.22], [s * (hw - 0.62), 1.26], [s * (hw - 0.62), 1.40], [s * (hw - 0.04), 1.40]], "#141618"); P.lamp(s * (hw - 0.38), 1.32, 0.18, 0.05, "#fbf6e8", "#141618"); P.lamp(s * (hw - 0.13), 1.31, 0.07, 0.04, "#9c1828", "#141618"); }
         P.text(0, 2.20, 0.17, "やくも", "#fff4e8");
         P.rect(-hw, 0.99, hw, 1.16, "#3b2c25"); },
-      rear(P, o){ rbRearEnd(P, o, "#a5502f"); },
+      rear(P, o){ rbRearEnd(P, o, "#8f4b36"); },
     },
     /* 2700 系（JR 四国、南風）: ステンレス、前面は黒地で中央に貫通扉（LED のヘッドマーク）、左右の角を赤い帯が縁取り、下に黄色と緑 */
     s2700: {
