@@ -1,0 +1,68 @@
+# v95: 岡山市内の路線バスの定義（停留所の順・通る道）。tools/pipeline/bus_routes_v95.py が読む。
+# 停留所 = OpenStreetMap の同じ名前の標柱（highway=bus_stop）。進行方向の左側（歩道側）にある標柱だけを使う
+#   （道の反対側の標柱にしか合わないときは誤り＝作り直さずにエラーにする。v93 は反対側に寄せて U ターン・回り道をしていた）。
+#   hint = 同じ名前の標柱が何本もあるとき、その近く（40m 以内）の標柱を選ぶ目安。
+# via = 通る道の目安 [x, z, 向き]（向き: 度。0 = 東 (+x)、90 = 南 (+z)、180 = 西、270 = 北）。その点の 30m 以内で向きの合う車道を必ず通る。
+# start: "station" = 岡山駅東口ののりば（bay）から西大寺線（data/bus.json）の構内の経路で出る（upto = その経路の何 m まで借りるか）、
+#        "main"    = 西大寺線の経路を upto m まで借りる（途中の停留所 take もそのまま使う。天満屋バスステーションを通る系統）、
+#        "west"    = 岡山駅西口（最初の停留所から）、None = 最初の停留所から。
+# 終点の「岡山駅」（帰り）は東口の降車場（岡山停車場線から構内に入る道の左の標柱）。
+E, S, W, N = 0, 90, 180, 270
+ROUTES = [
+  dict(id="ryobi_saidaiji", op="ryobi", no="314", short="西大寺線", name="両備バス 西大寺線", dir="in", dest="岡山駅", via="県庁前・中電前経由",
+       stops=[("東山", None), ("東山電停前", (2077, 1018)), ("山陽学園 中学・高校前", None, "山陽学園中学・高校前"), ("門田屋敷", (1777, 857)), ("古京", (1910, 576)),
+              ("県庁前", None), ("中電前", None), ("栄町", None), ("NTT岡山前", (584, 252)), ("岡山駅前", (121, 13)), ("岡山駅", (-82, 38), "岡山駅東口")],
+       via_pts=[(608, 150, N), (300, 8, W)]),
+  dict(id="okaden_shinokayamako", op="okaden", no="20", short="新岡山港線", name="岡電バス 新岡山港線", dir="out", dest="新岡山港", via="天満屋・清輝橋経由", bay="12",
+       start=("main", 1700), take=["岡山駅前", "NTT岡山前", "天満屋"],
+       stops=[("西大寺町", (1001, 648)), ("新京橋西詰", None), ("千日前", None), ("東中央町", None), ("清輝橋", None), ("岡南営業所", None), ("岡南小学校前", None)],
+       via_pts=[]),
+  dict(id="okaden_shinokayamako", op="okaden", no="20", short="新岡山港線", name="岡電バス 新岡山港線", dir="in", dest="岡山駅", via="清輝橋・県庁通り経由",
+       stops=[("岡南小学校前", None), ("岡南営業所", None), ("清輝橋", None), ("東中央町", None), ("千日前", None), ("新京橋西詰", None), ("西大寺町", (978, 626)),
+              ("NTT岡山前", (584, 252)), ("岡山駅前", (121, 13)), ("岡山駅", (-82, 38), "岡山駅東口")],
+       via_pts=[(608, 150, N), (300, 8, W)]),
+  dict(id="okaden_daigaku", op="okaden", no="12", short="大学病院線", name="岡電バス 大学病院線", dir="out", dest="大学病院", via="市役所前経由", bay="11",
+       start=("station", 200),
+       stops=[("錦町", None), ("源吉兆庵本社前・イオンモール岡山前", None), ("山陽新聞社・TSC前", None), ("市役所前", None), ("大学病院入口", None), ("大学病院", None)],
+       via_pts=[(-43, 40, S)]),
+  dict(id="okaden_daigaku", op="okaden", no="12", short="大学病院線", name="岡電バス 大学病院線", dir="in", dest="岡山駅", via="市役所前経由",
+       stops=[("大学病院", None), ("大学病院入口", None), ("市役所前", None), ("山陽新聞社・TSC前", None), ("イオンモール岡山前・源吉兆庵本社前", None), ("錦町", None), ("岡山駅", (-82, 38), "岡山駅東口")],
+       via_pts=[]),
+  dict(id="okaden_kourakuen", op="okaden", no="18", short="後楽園・浜線", name="岡電バス 後楽園・浜線", dir="out", dest="岡山中央警察署前", via="城下・天神町経由", bay="10",
+       start=("main", 300), take=["岡山駅前"],
+       stops=[("柳川西", None), ("柳川", (716, -37)), ("表町入口", None), ("美術館前", None), ("天神町", None), ("浜（岡山プラザホテル前）", None), ("岡山中央警察署前", None)],
+       via_pts=[(995, -40, N)]),
+  dict(id="okaden_kourakuen", op="okaden", no="18", short="後楽園・浜線", name="岡電バス 後楽園・浜線", dir="in", dest="岡山駅", via="天神町・城下経由",
+       stops=[("岡山中央警察署前", None), ("浜（岡山プラザホテル前）", None), ("天神町", None), ("美術館前", None), ("表町入口", None), ("柳川", (733, 6)),
+              ("柳川西", None), ("西川緑道公園前", None), ("岡山駅前", (121, 13)), ("岡山駅", (-82, 38), "岡山駅東口")],
+       via_pts=[]),
+  dict(id="okaden_rikadai", op="okaden", no="47", short="岡山理大線", name="岡電バス 岡山理大線", dir="out", dest="岡山理大", via="伊福町・京山入口経由",
+       start=("west", 0),
+       stops=[("岡山駅西口", (-225, -138)), ("済生会病院前", None), ("伊福町1丁目", None), ("岡工口", None), ("岡工前", None), ("京山入口", None)],
+       via_pts=[]),
+  dict(id="okaden_rikadai", op="okaden", no="47", short="岡山理大線", name="岡電バス 岡山理大線", dir="in", dest="岡山駅", via="京山入口・伊福町経由",
+       stops=[("京山入口", None), ("岡工前", None), ("岡工口", None), ("伊福町1丁目", None), ("済生会病院前", None), ("岡山駅西口", None)],
+       via_pts=[]),
+  dict(id="uno_shinonomi", op="uno", no="4", short="四御神線", name="宇野バス 四御神・瀬戸線", dir="out", dest="瀬戸駅", via="天満屋・県庁前・国富経由", bay="9",
+       start=("main", 2240), take=["岡山駅前", "NTT岡山前", "天満屋", "中銀前", "県庁前"],
+       stops=[("朝日高前", None), ("国富", None), ("国富東", None), ("原東・東郵便局前", None), ("原尾島住宅前", None)],
+       via_pts=[]),
+  dict(id="uno_shinonomi", op="uno", no="4", short="四御神線", name="宇野バス 四御神・瀬戸線", dir="in", dest="岡山駅", via="国富・県庁前経由",
+       stops=[("原尾島住宅前", None), ("原東・東郵便局前", None), ("国富東", None), ("国富", None), ("朝日高前", None), ("県庁前", None), ("中電前", None), ("栄町", None),
+              ("NTT岡山前", (584, 252)), ("岡山駅前", (121, 13)), ("岡山駅", (-82, 38), "岡山駅東口")],
+       via_pts=[(608, 150, N), (300, 8, W)]),
+  dict(id="chutetsu_oomoto", op="chutetsu", no="2", short="大元・西古松線", name="中鉄バス 大元・西古松線", dir="out", dest="妹尾", via="市役所前・大元駅前経由", bay="8",
+       start=("station", 200),
+       stops=[("錦町", None), ("山陽新聞社・TSC前", None), ("市役所前", None), ("水道局前", None), ("大元駅前", None), ("西古松", None)],
+       via_pts=[(-43, 40, S)]),
+  dict(id="chutetsu_oomoto", op="chutetsu", no="2", short="大元・西古松線", name="中鉄バス 大元・西古松線", dir="in", dest="岡山駅", via="大元駅前・市役所前経由",
+       stops=[("西古松", None), ("大元駅前", None), ("水道局前", None), ("市役所前", None), ("山陽新聞社・TSC前", None), ("錦町", None), ("岡山駅", (-82, 38), "岡山駅東口")],
+       via_pts=[]),
+  dict(id="ryobi_tsushima", op="ryobi", no="36", short="岡大・津島線", name="両備バス 岡山大学線", dir="out", dest="岡山大学", via="柳川・南方経由", bay="3",
+       start=("main", 300), take=["岡山駅前"],
+       stops=[("柳川西", None), ("柳川", (585, -153)), ("南方交番前", None)],
+       via_pts=[(600, -400, N)]),
+  dict(id="ryobi_tsushima", op="ryobi", no="36", short="岡大・津島線", name="両備バス 岡山大学線", dir="in", dest="岡山駅", via="南方・柳川経由",
+       stops=[("南方交番前", None), ("柳川", (616, -89)), ("柳川西", (474, 4)), ("西川緑道公園前", None), ("岡山駅前", (121, 13)), ("岡山駅", (-82, 38), "岡山駅東口")],
+       via_pts=[(610, -400, S)]),
+]
