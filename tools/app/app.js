@@ -6120,12 +6120,19 @@ const AEROSTAR_DOORS = [
   {z:-0.12,width:1.14,top:2.56}
 ];
 /* v93: 路線バスの会社ごとの塗装（各社の雰囲気に寄せた簡略な表現。ロゴは文字だけ） */
+/* v95: 会社ごとに実際に多く走っている車種の車体（外形・顔・窓・屋根の冷房）。
+   両備 = いすゞ エルガ（2015〜 の 3 代目。乗降扉側だけ下がった前面ガラス・角の縦長の前照灯・屋根の前寄りの低く幅広い冷房）
+   岡電 = 三菱ふそう エアロスター（大きな 1 枚ガラス・黒い帯の LED 行先・バンパーの 2 灯ずつの前照灯）
+   宇野 = 三菱ふそう エアロスター ワンステップ（宇野バスは 2018 年に全車ワンステップ。屋根と前の 5 つの橙色の車幅灯・床が高く窓の下が高い）
+   中鉄 = 日野 ブルーリボンシティ（中鉄は日野が主。関東バスからの移籍車も多い。中央の柱で 2 枚に分かれた前面ガラス・扉側が下がる・丸い 4 灯）*/
+const BUS_MODEL = { ryobi:"erga", okaden:"aerostar", uno:"aerostar1", chutetsu:"brc" };
 const BUS_OPS = {
   ryobi:    { name:"両備バス", en:"Ryobi", EN:"RYOBI", band:"#284a8c", band2:"#6fb7d8", skirt:"#203855", txt:"#284a8c", front:"#284a8c", front2:"#6fb7d8", line:"#3cc3e2", bands:[["#3cc3e2",1.285,1.315]], wave:["#284a8c","#6fb7d8"] },      // v94c: 白地に裾の紺と水色の波・細い水色の腰の線・後ろの斜めの払い
   okaden:   { name:"岡電バス", en:"Okaden", EN:"OKADEN", band:"#1b2c66", band2:"#2c5cc0", skirt:"#16285e", txt:"#1f3a8c", front:"#1f3a8c", front2:"#3a74c4", line:"#5aa0e0", bands:[["#1b2c66",0.3,0.84],["#2c5cc0",0.84,0.93]], checker:1, chevron:"#2c5cc0" },      // v94b: 白地に紺・青の裾、いちばん下に青白の市松、扉の後ろに青い山形
   uno:      { name:"宇野バス", en:"Uno Bus", EN:"UNOBUS", band:"#2d5fa8", band2:"#1f9fb0", skirt:"#2d5fa8", txt:"#2d5fa8", front:"#2d5fa8", front2:"#1f9fb0", line:"#1f9fb0", bands:[["#2d5fa8",0.3,0.62],["#1f9fb0",0.68,0.76],["#1f9fb0",0.8,0.84]] },      // v94d: 白地に青の裾と青緑の線
   chutetsu: { name:"中鉄バス", en:"Chutetsu", EN:"CHUTETSU", band:"#2f4f9a", band2:"#d9668a", skirt:"#2f4f9a", txt:"#f4f4f1", front:"#2f4f9a", front2:"#d9668a", line:"#d9668a", bands:[["#2f4f9a",0.3,1.0],["#d9668a",1.03,1.33]] },      // v94c: 窓の下に幅の広い桃色・その下にもっと広い青
 };
+for (const k in BUS_OPS) BUS_OPS[k].model = BUS_MODEL[k];
 let BUS_OP = BUS_OPS.ryobi, BUS_NO = "314";
 /* v94c: 街を走る AI のバス（vehicles.js の頂点色の形）に、運転するバスと同じ文字（前の LED 行先・側面の社名・後ろの番号）を貼る。
    会社ごとに 512×256 の絵 1 枚（LITE は半分）と、全社で共通の板の形 1 つ。インスタンスの行列は車体と同じ */
@@ -6168,9 +6175,12 @@ function ryobiTex(dest, left){
     if(O.chevron){ c.fillStyle=O.chevron; for(const zc of [3.85,-0.95]) for(let i=0;i<3;i++){ const z0=zc-i*0.22; c.beginPath(); c.moveTo(X(z0),Y(0.95)); c.lineTo(X(z0-0.12),Y(0.95)); c.lineTo(X(z0-0.3),Y(1.32)); c.lineTo(X(z0-0.18),Y(1.32)); c.closePath(); c.fill(); } }
     const windows=left ? [[-4.88,-3.47],[-3.41,-2.06],[-2.00,-0.75],[0.49,1.58],[1.64,2.98],[3.04,4.04]] :
       [[-4.88,-3.47],[-3.41,-2.06],[-2.00,-0.64],[-0.58,0.78],[0.84,2.18],[2.24,3.48],[3.54,4.96]];
+    const M=O.model||"aerostar", lift = M==="aerostar1" ? 0.14 : 0;      // v95: ワンステップ（宇野）は床が高く、窓の下も高い
+    if (M==="erga") r(-4.95,4.6,1.3,2.74,"#15191b");                       // エルガ: 窓の帯は黒く 1 本につながる（柱が見えない）
     for(const [a,b] of windows){
-      const top = a < -2.1 ? 2.61 : 2.68, bottom = a < -2.1 ? 1.52 : 1.36;
-      exteriorWindow(c,Math.min(X(a),X(b)),Y(top),Math.abs(X(b)-X(a)),Y(bottom)-Y(top),true);
+      const top = a < -2.1 ? 2.61 : 2.68, bottom = (a < -2.1 ? 1.52 : 1.36) + lift;
+      exteriorWindow(c,Math.min(X(a),X(b)),Y(top),Math.abs(X(b)-X(a)),Y(bottom)-Y(top),M!=="erga");
+      if (M==="brc"){ c.strokeStyle="#c9cfd3"; c.lineWidth=4; c.strokeRect(Math.min(X(a),X(b))+1,Y(top)+1,Math.abs(X(b)-X(a))-2,Y(bottom)-Y(top)-2); }   // ブルーリボンシティ: 銀の窓枠
     }
     for(const [a,b,y0,y1] of [[-4.78,-3.45,0.51,1.23],[-1.92,-0.9,0.56,1.15],[0.62,1.90,0.59,1.20]]){
       c.strokeStyle="#64717a"; c.lineWidth=1.5;
@@ -6193,6 +6203,50 @@ function ryobiTex(dest, left){
   });
 }
 function ryobiFrontTex(dest){
+  const M = BUS_OP.model || "aerostar";
+  if (M === "erga" || M === "brc") return busFrontTex2(dest, M);
+  return aeroFrontTex(dest, M === "aerostar1");
+}
+/* v95: いすゞ エルガ（両備）と 日野 ブルーリボンシティ（中鉄）の顔 */
+function busFrontTex2(dest, M){
+  return canvasTex(512,560,(c,w,h)=>{
+    const Y=y=>(3.1-y)*200, O=BUS_OP;
+    exteriorPanel(c,0,0,w,h,"#f1f1ed");
+    if (M === "erga") {
+      // 上の黒い帯（LED 行先）とつながる大きなガラス。運転席側（絵の左）は 1.22m まで、乗降扉側（絵の右 42%）は 0.98m まで下がる
+      c.fillStyle="#15191b"; c.beginPath(); c.moveTo(34,40); c.lineTo(w-34,40); c.lineTo(w-34,Y(0.94)); c.lineTo(w*0.56,Y(0.94)); c.lineTo(w*0.5,Y(1.18)); c.lineTo(34,Y(1.18)); c.closePath(); c.fill();
+      const gl=c.createLinearGradient(0,Y(2.5),0,Y(1.0)); gl.addColorStop(0,"#27373f"); gl.addColorStop(0.46,"#60717a"); gl.addColorStop(1,"#29363c");
+      c.fillStyle=gl; c.beginPath(); c.moveTo(44,Y(2.52)); c.lineTo(w-44,Y(2.52)); c.lineTo(w-44,Y(1.0)); c.lineTo(w*0.565,Y(1.0)); c.lineTo(w*0.505,Y(1.24)); c.lineTo(44,Y(1.24)); c.closePath(); c.fill();
+      exteriorPanel(c,48,Y(2.5)+3,w-96,2,"#a3b5bb");
+    } else {
+      // ブルーリボンシティ: 中央の黒い柱で 2 枚。乗降扉側（右）のガラスは 0.25m 低くまで
+      exteriorPanel(c,34,40,w-68,Y(1.16)-40,"#15191b"); exteriorPanel(c,w*0.5,Y(1.16)-2,w*0.5-34,Y(0.92)-Y(1.16)+2,"#15191b");
+      exteriorWindow(c,44,Y(2.48),w*0.5-52,Y(1.24)-Y(2.48)); exteriorWindow(c,w*0.5+8,Y(2.48),w*0.5-52,Y(0.99)-Y(2.48));
+    }
+    exteriorPanel(c,74,52,364,46,"#0b0f10");
+    exteriorLettering(c,BUS_NO,116,76,28,"#ffb347");
+    exteriorLettering(c,dest||"西大寺BC",284,76,34,"#ffa940",230);
+    for(const [col,y0,y1] of O.bands) if(y0<0.92) exteriorPanel(c,0,Y(Math.min(y1,0.92)),w,Y(y0)-Y(Math.min(y1,0.92)),col);
+    if(O.wave){ exteriorPanel(c,0,Y(0.62),w,Y(0.3)-Y(0.62),O.wave[0]); exteriorPanel(c,0,Y(0.8),w,Y(0.62)-Y(0.8),O.wave[1]); }
+    exteriorPanel(c,0,Y(0.4),w,Y(0.3)-Y(0.4),"#30353a");                     // バンパーの下の黒い縁
+    if (M === "erga") {
+      // 角の縦長の黒い囲いに上下 2 灯（LED）と橙の方向指示器
+      for(const x of [10, w-74]){ exteriorPanel(c,x,Y(1.12),64,Y(0.46)-Y(1.12),"#1a1e21");
+        for(const y of [0.98,0.78]){ c.fillStyle="#f6f4ea"; c.fillRect(x+10,Y(y)-12,44,24); c.fillStyle="#c9d3da"; c.fillRect(x+12,Y(y)-9,40,4); }
+        exteriorPanel(c,x+12,Y(0.62),40,12,"#e89a20"); }
+      exteriorLettering(c,O.EN,256,Y(0.52),20,"#e9eff5");
+    } else {
+      // 丸い 4 灯（2 灯ずつ黒い角の囲い）・中央の黒い格子
+      for(const x of [24, w-152]){ exteriorPanel(c,x,Y(0.82),128,Y(0.54)-Y(0.82),"#1a1e21");
+        for(const dx of [32,94]){ c.fillStyle="#9aa0a6"; c.beginPath(); c.arc(x+dx,Y(0.68),19,0,7); c.fill(); c.fillStyle="#f3f1e6"; c.beginPath(); c.arc(x+dx,Y(0.68),15,0,7); c.fill(); } }
+      exteriorPanel(c,186,Y(0.8),140,Y(0.56)-Y(0.8),"#22272a"); for(let k=0;k<4;k++) exteriorPanel(c,192,Y(0.77)+k*12,128,4,"#3a4045");
+      exteriorPanel(c,24,Y(0.5),26,12,"#e89a20"); exteriorPanel(c,w-50,Y(0.5),26,12,"#e89a20");
+    }
+    c.strokeStyle="#202527"; c.lineWidth=5; c.lineCap="round";
+    for(const x of [94,270]){ c.beginPath(); c.moveTo(x+51,Y(1.22)); c.lineTo(x+123,Y(1.52)); c.lineTo(x+123,Y(1.86)); c.stroke(); }
+  });
+}
+function aeroFrontTex(dest, oneStep){
   // v94b: エアロスターの顔。左右の柱まで回り込む 1 枚の大きなガラス（中央の柱なし）・上の黒い帯に橙色の LED 行先・会社の帯・黒いバンパーに 2 灯ずつの前照灯
   return canvasTex(512,560,(c,w,h)=>{
     const Y=y=>(3.1-y)*200;
@@ -6216,6 +6270,7 @@ function ryobiFrontTex(dest){
     for(const x of [94,270]){
       c.beginPath(); c.moveTo(x+51,Y(1.18)); c.lineTo(x+123,Y(1.5)); c.lineTo(x+123,Y(1.85)); c.stroke();
     }
+    if (oneStep) for (let k=0;k<5;k++){ const x=96+k*80; c.fillStyle="#ff9b2a"; c.beginPath(); c.arc(x,24,11,0,7); c.fill(); c.fillStyle="#ffd38a"; c.beginPath(); c.arc(x-3,21,4,0,7); c.fill(); }   // 宇野バス: 前の上の 5 つの橙色の灯
   });
 }
 /* ---------------- v41.7: トラック（2t 級・キャブオーバー・箱型の荷台）----------------
@@ -6361,7 +6416,10 @@ function makeRyobiBus0(dest){
   // v41.9: 角をまるめ、車輪のところをアーチ状にくりぬいた車体（模様は箱のときと同じ向き）
   const body=new THREE.Mesh(Veh.busBody({W:W, L:Lb, y0:y0, y1:y1}), [sideL, sideR, white, dark, front, rear]); g.add(body);
   // 前面ガラスのつや・屋根上の冷房装置
-  const ac=new THREE.Mesh(new THREE.BoxGeometry(1.9,0.28,2.6), white); ac.position.set(0,y1+0.14,-0.5); g.add(ac);
+  // v95: 屋根の冷房装置は車種ごと（エルガ: 前寄りの低く幅広い箱、ブルーリボンシティ: 後ろ寄りの高い箱、エアロスター: 中ほど）
+  const M=BUS_OP.model||"aerostar", AC={ erga:[2.2,0.22,3.6,0.9], brc:[1.95,0.34,2.3,-2.0], aerostar:[1.9,0.28,2.6,-0.5], aerostar1:[1.9,0.28,2.6,-0.5] }[M];
+  const ac=new THREE.Mesh(new THREE.BoxGeometry(AC[0],AC[1],AC[2]), white); ac.position.set(0,y1+AC[1]/2,AC[3]); g.add(ac);
+  if (M==="aerostar1") for (let k=0;k<5;k++){ const mk=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.06,0.08), new THREE.MeshBasicMaterial({color:0xff9b2a})); mk.position.set(-0.8+k*0.4,y1+0.04,Lb/2-0.12); ac.add(mk); mk.position.y-=y1+AC[1]/2; mk.position.z-=AC[3]; }
   // バンパー・ミラー
   const trim=new THREE.MeshPhongMaterial({color:0x263b59,shininess:30});
   const details=new THREE.Group(), bumper=new THREE.Mesh(new THREE.BoxGeometry(W-0.44,0.16,0.10),trim);
@@ -9075,7 +9133,10 @@ const Car = (() => {
     //     止まる直前はやわらげる（ガクッとならない）。離して 0.35 秒以内に押し直せば続きから（踏み替え・こまめな加減がしやすい）。
     //   アクセル: 最初 30% → 約 0.45 秒で全開。Shift を押している間は従来どおり最初から全開（スポーツ）。ゲームパッドのアナログ入力・自動運転・Space（急ブレーキ）は変えない
     const sport = !!key.shift; C.sport = sport;
-    const dT = Math.max(C.gear === "R" ? dn : up, touch.thr), dB = Math.max(C.gear === "R" ? up : dn, touch.brk);
+    // v95: バスは ↓ 長押しで R に入ったとき、いったん ↓ を離すまで後退のアクセルにしない（押しっぱなしで急に下がらない）
+    if (C._rLatch && (!dn || C.gear !== "R")) C._rLatch = false;
+    const dnR = C._rLatch ? 0 : dn;
+    const dT = Math.max(C.gear === "R" ? dnR : up, touch.thr), dB = Math.max(C.gear === "R" ? up : dn, touch.brk);
     C.kT = dT ? (C.kT || 0) + dt : 0; C.kB = dB ? (C.kB || 0) + dt : Math.max(0, Math.min(C.kB || 0, 0.7) - dt * 2);
     const bp = Math.min(0.62, Math.max(0.3, (0.92 * (P.cmf ? P.cmf.acc : 4.6) - 0.8) / P.brake)), bt = C.kB;   // 0.8 = 転がり・空気・エンジンブレーキの目安
     const kT = !dT ? 0 : sport ? 1 : Math.min(1, 0.3 + 1.6 * C.kT);
@@ -9100,10 +9161,11 @@ const Car = (() => {
     C.thr += (thrIn - C.thr) * (bus ? 1-Math.exp(-dt*(thrIn>C.thr ? 3.7 : 8)) : Math.min(1, dt*5));
     C.brk += (brkIn - C.brk) * (bus ? 1-Math.exp(-dt*(brkIn>C.brk ? 5.5 : 8)) : Math.min(1, dt*7));
     // 停止中にブレーキを押し続けると R、アクセルで D（AT 車の操作に近い簡易版）
-    if (!bus && Math.abs(C.v) < 0.3) {
-      if (C.gear === "D" && dn && !up) { C._rT = (C._rT || 0) + dt; if (C._rT > 0.35) { C._rT = 0; setGear("R"); } } else C._rT = 0;
+    //   v95: バスも同じ（扉が閉まっていて止まっているとき。停留所や信号で ↓ を押して待つことがあるので、R に入るのは 1 秒押し続けたとき。入ったらいったん ↓ を離す）
+    if (Math.abs(C.v) < 0.3 && !(busDoorLock)) {
+      if (C.gear === "D" && dn && !up) { C._rT = (C._rT || 0) + dt; if (C._rT > (bus ? 1.0 : 0.35)) { C._rT = 0; setGear("R"); if (bus && C.gear === "R") { C._rLatch = true; C.msgT = 3; C.msg = "R（後退）に入れました — ↓ をいったん離し、もう一度 ↓ で下がります（↑ で D に戻る）"; } } } else C._rT = 0;
       if (C.gear === "R" && up && !dn) setGear("D");
-    }
+    } else C._rT = 0;
     // ハンドル
     const kSteer = kb("arrowleft") || kb("a") ? 1 : (kb("arrowright") || kb("d") ? -1 : 0);
     // v10.1: キーは「押している間その向きへ切る・離すと素早く真っすぐに戻る」。
@@ -16550,7 +16612,7 @@ const Walk=(()=>{
   /* v74: 時刻表どおりの間隔で走らせる。昼間の運転間隔（秒）: 岡電 東山線 6 分・清輝橋線 8 分、両備バス 西大寺線 12 分、
      JR 山陽本線 10 分・宇野線 15 分（夜は 1.7 倍）。同じ系統の車両を間隔ぶんずつ離して置き、終点に着いた車両は次の発車時刻まで車庫で待つ */
   /* v93: バスの運転間隔（秒、昼間）。西大寺線 12 分・大学病院線 10 分・ほかは 15〜20 分（同じ道を通る系統が重なるので、街なかの本数はもっと多い） */
-  const BUS_V=5.0, BUS_H={ryobi_saidaiji:720,ryobi_saidaiji_r:720,okaden_daigaku:600,okaden_daigaku_r:600,ryobi_konan:900,ryobi_konan_r:900,ryobi_tsushima:900,ryobi_tsushima_r:900,okaden_rikadai:900,okaden_rikadai_r:900};
+  const BUS_V=5.0, BUS_H={ryobi_saidaiji:720,ryobi_saidaiji_r:720,okaden_daigaku:600,okaden_daigaku_r:600,okaden_shinokayamako:900,okaden_shinokayamako_r:900,ryobi_tsushima:900,ryobi_tsushima_r:900,okaden_rikadai:900,okaden_rikadai_r:900};
   function busHeadway(key){ return BUS_H[key]||1200; }
   function headwayOf(l){
     if(l.kind==="tram") return /清輝橋/.test(l.label)?480:360;
@@ -18014,6 +18076,6 @@ if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのペー
 applyMenu();
 (PAGE==="menu" ? menuBoot() : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
-window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules;   // v29: 試験用
+window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
 window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns;
 })();

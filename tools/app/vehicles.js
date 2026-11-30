@@ -267,13 +267,13 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
      側面: 明るい枠の窓（上下に分かれる）と黒い柱・地面近くまでガラスの前扉・四角いタイヤハウス・8 穴の鉄ホイールにメッキのハブ（外径 0.95m）。
      塗装（lv）: 会社ごとの帯（街を走る AI のバス。運転・徒歩のバスは app.js の絵）。 */
   const BUS_LV = {
-    ryobi:    { bands: [["lvCyan", 1.285, 1.315]], wave: 1 },      // v94c: 裾に水色と紺の波・細い水色の腰の線・後ろに斜めの払い
-    okaden:   { bands: [["lvNavy", 0.3, 0.84], ["lvRoyal", 0.84, 0.93]], checker: 1, chevron: 1 },
-    chutetsu: { bands: [["lvBlue3", 0.3, 1.0], ["lvPink2", 1.03, 1.33]] },      // v94c: 窓の下に幅の広い桃色・その下にもっと広い青
-    uno:      { bands: [["lvBlue", 0.3, 0.62], ["lvTeal", 0.68, 0.76], ["lvTeal", 0.8, 0.84]] },      // v94d: 白地に青の裾と青緑の線
+    ryobi:    { bands: [["lvCyan", 1.285, 1.315]], wave: 1, model: "erga" },      // v94c: 裾に水色と紺の波・細い水色の腰の線・後ろに斜めの払い
+    okaden:   { bands: [["lvNavy", 0.3, 0.84], ["lvRoyal", 0.84, 0.93]], checker: 1, chevron: 1, model: "aerostar" },
+    chutetsu: { bands: [["lvBlue3", 0.3, 1.0], ["lvPink2", 1.03, 1.33]], model: "brc" },      // v94c: 窓の下に幅の広い桃色・その下にもっと広い青
+    uno:      { bands: [["lvBlue", 0.3, 0.62], ["lvTeal", 0.68, 0.76], ["lvTeal", 0.8, 0.84]], model: "aerostar1" },      // v94d: 白地に青の裾と青緑の線
   };
   function aeroStar(B, q, lv){
-    const W = 2.49, L = 10.5, hx = W / 2, F = L / 2, wr = 0.475;
+    const W = 2.49, L = 10.5, hx = W / 2, F = L / 2, wr = 0.475, M = lv.model || "aerostar";   // v95: 車種（erga = いすゞ エルガ、brc = 日野 ブルーリボンシティ、aerostar1 = エアロスター ワンステップ）
     B.wstyle = "bus";
     B.rbox("paint", W, 2.8, L, 0.2, 0, 1.7, 0);                                             // 車体（y 0.3〜3.1）
     B.box("under", 2.2, 0.12, L - 0.4, 0, 0.3, 0);
@@ -300,7 +300,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     const winR = [[-4.88, -3.47], [-3.41, -2.06], [-2.0, -0.64], [-0.58, 0.78], [0.84, 2.18], [2.24, 3.48], [3.54, 4.38]];
     for(const sg of [1, -1]){
       if(q >= 1){ B.box("dark", 0.02, 1.2, 2.96, sg * (hx + 0.003), 2.07, -3.47); B.box("dark", 0.02, 1.38, sg > 0 ? 4.8 : 6.95, sg * (hx + 0.003), 2.02, sg > 0 ? 1.65 : 0.6); }
-      for(const [a, b] of (sg > 0 ? winL : winR)){ const top = a < -2.1 ? 2.61 : 2.68, bot = a < -2.1 ? 1.52 : 1.36, ym = (top + bot) / 2, zm = (a + b) / 2;
+      for(const [a, b] of (sg > 0 ? winL : winR)){ const top = a < -2.1 ? 2.61 : 2.68, bot = (a < -2.1 ? 1.52 : 1.36) + (M === "aerostar1" ? 0.14 : 0), ym = (top + bot) / 2, zm = (a + b) / 2;
         if(q === 0){ B.box("glass", 0.02, top - bot, b - a, sg * (hx + 0.006), ym, zm); continue; }
         B.box("chrome", 0.02, top - bot + 0.05, b - a + 0.03, sg * (hx + 0.006), ym, zm);
         B.box("glass", 0.02, top - bot - 0.03, b - a - 0.04, sg * (hx + 0.009), ym, zm);
@@ -313,15 +313,24 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
           B.box("glass", 0.02, top - 1.08, ww, hx + 0.013, (top + 1.02) / 2, zz); B.box("glass", 0.02, 0.56, ww, hx + 0.013, 0.7, zz); B.box("chrome", 0.022, 0.02, ww, hx + 0.014, 1.0, zz); }
         B.box("chrome", 0.022, top - 0.36, 0.025, hx + 0.014, (top + 0.33) / 2, z); } }
     // 前面: 大きな 1 枚のガラス（角は黒い柱に回り込む）・上の黒い帯に LED の行先表示
-    B.box("dark", W - 0.3, 2.06, 0.03, 0, 2.06, F + 0.004);
-    B.box("glass", W - 0.36, 1.56, 0.03, 0, 1.92, F + 0.016, 0, -0.03);
+    if(M === "erga"){        // エルガ: 大きなガラス（運転席側は 1.22m まで）と、乗降扉側（+x）だけ 0.98m まで下がる部分
+      B.box("dark", W - 0.3, 2.12, 0.03, 0, 2.03, F + 0.004); B.box("glass", W - 0.36, 1.3, 0.03, 0, 1.87, F + 0.016, 0, -0.03); B.box("glass", hx - 0.22, 0.26, 0.03, (hx - 0.22) / 2 + 0.04, 1.11, F + 0.016);
+    } else if(M === "brc"){  // ブルーリボンシティ: 中央の柱で 2 枚・乗降扉側が低い
+      B.box("dark", W - 0.3, 2.12, 0.03, 0, 2.03, F + 0.004); B.box("glass", hx - 0.22, 1.24, 0.03, -(hx - 0.22) / 2 - 0.04, 1.86, F + 0.016); B.box("glass", hx - 0.22, 1.49, 0.03, (hx - 0.22) / 2 + 0.04, 1.735, F + 0.016);
+    } else {
+      B.box("dark", W - 0.3, 2.06, 0.03, 0, 2.06, F + 0.004);
+      B.box("glass", W - 0.36, 1.56, 0.03, 0, 1.92, F + 0.016, 0, -0.03);
+    }
+    if(M === "aerostar1") for(let k = 0; k < 5; k++) B.box("amber", 0.12, 0.06, 0.05, -0.8 + k * 0.4, 3.12, F - 0.08);   // 宇野バス: 屋根の前の 5 つの橙色の灯
     for(const sg of [1, -1]){ B.box("dark", 0.02, 2.0, 0.2, sg * (hx + 0.002), 2.06, F - 0.09); if(q >= 1) B.box("glass", 0.02, 1.5, 0.14, sg * (hx + 0.006), 1.92, F - 0.1); }
     if(q >= 1){ B.box("led", 1.34, 0.2, 0.04, 0.12, 2.9, F + 0.012); B.box("led", 0.3, 0.2, 0.04, -0.82, 2.9, F + 0.012); }
     // v94c: 前の下: バンパーまで 1 つの黒い面（上の縁は中央が低く角で上がる曲線）・その上は車体色の帯・角の 2 灯ずつの前照灯
     // v94d: 前の下は白い板（運転するバスの絵と同じ）・角に黒い前照灯の囲い・銀のバンパーの帯・下に黒い縁
     B.rbox("steel", W - 0.06, 0.2, 0.16, 0.04, 0, 0.46, F - 0.02); B.box("dark", W - 0.1, 0.08, 0.17, 0, 0.33, F - 0.02);
-    for(const s of [1, -1]) B.rbox("dark", 0.56, 0.2, 0.05, 0.06, s * 0.85, 0.7, F + 0.006);
-    for(const s of [1, -1]){ for(const dx of [0.13, -0.11]){ B.cyl("lamp", 0.062, 0.062, 0.04, 10, s * (0.86 + dx), 0.7, F + 0.03, "z"); if(q >= 1) B.cyl("chrome", 0.072, 0.072, 0.03, 10, s * (0.86 + dx), 0.7, F + 0.022, "z"); }
+    if(M === "erga"){ for(const s of [1, -1]){ B.rbox("dark", 0.3, 0.64, 0.05, 0.05, s * 1.05, 0.8, F + 0.006); for(const y of [0.98, 0.78]) B.box("lamp", 0.22, 0.11, 0.04, s * 1.05, y, F + 0.03); } }
+    else for(const s of [1, -1]) B.rbox("dark", 0.56, 0.2, 0.05, 0.06, s * 0.85, 0.7, F + 0.006);
+    if(M === "brc") B.box("dark", 0.7, 0.24, 0.04, 0, 0.68, F + 0.012);      // 中央の黒い格子
+    for(const s of [1, -1]){ if(M !== "erga") for(const dx of [0.13, -0.11]){ B.cyl("lamp", 0.062, 0.062, 0.04, 10, s * (0.86 + dx), 0.7, F + 0.03, "z"); if(q >= 1) B.cyl("chrome", 0.072, 0.072, 0.03, 10, s * (0.86 + dx), 0.7, F + 0.022, "z"); }
       B.box("amber", 0.09, 0.06, 0.04, s * 0.56, 0.62, F + 0.03); B.box("tail", 0.06, 0.05, 0.03, s * 1.12, 3.02, F + 0.006); }
     B.box("plate", 0.33, 0.17, 0.02, 0, 0.45, F + 0.065);
     if(q >= 1) for(const s of [1, -1]) B.box("dark", 0.85, 0.02, 0.02, s * 0.45, 1.2, F + 0.035, 0, 0, s * 0.35);       // ワイパー
@@ -331,8 +340,9 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     for(const s of [1, -1]){ B.box("tail", 0.14, 0.62, 0.04, s * 1.06, 1.15, -F - 0.012); B.box("amber", 0.14, 0.12, 0.042, s * 1.06, 1.53, -F - 0.012); }
     B.box("trim", 2.34, 0.26, 0.12, 0, 0.44, -F + 0.02); B.box("plate", 0.33, 0.17, 0.02, 0, 0.72, -F - 0.07);
     // 屋根の冷房装置（上に 2 つの格子）
-    B.rbox("white", 1.9, 0.28, 2.6, 0.08, 0, 3.24, -0.5);
-    if(q >= 1) for(const zc of [0.1, -1.1]){ B.box("dark", 1.3, 0.012, 0.9, 0, 3.383, zc); for(let k = 0; k < 6; k++) B.box("gray", 1.26, 0.016, 0.035, 0, 3.39, zc - 0.38 + k * 0.152); }
+    const AC = { erga: [2.2, 0.22, 3.6, 0.9], brc: [1.95, 0.34, 2.3, -2.0] }[M] || [1.9, 0.28, 2.6, -0.5];
+    B.rbox("white", AC[0], AC[1], AC[2], 0.08, 0, 3.1 + AC[1] / 2, AC[3]);
+    if(q >= 1) for(const zc of [AC[3] + 0.6, AC[3] - 0.6]){ B.box("dark", 1.3, 0.012, 0.9, 0, 3.103 + AC[1], zc); for(let k = 0; k < 6; k++) B.box("gray", 1.26, 0.016, 0.035, 0, 3.11 + AC[1], zc - 0.38 + k * 0.152); }
     // うさぎの耳のミラー: 屋根の前の角から前へ出て、下へ垂れる腕の先
     if(q >= 1) for(const s of [1, -1]){ const ax = s * 1.12, ex = s * 1.3;
       tubeB(B, "dark", [ax, 3.06, F - 0.25], [ex, 3.05, F + 0.08], 0.022, 6); tubeB(B, "dark", [ex, 3.05, F + 0.08], [ex, 2.7, F + 0.34], 0.022, 6);
