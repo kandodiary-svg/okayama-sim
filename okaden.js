@@ -198,7 +198,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   return on * step(0.001, gr) * smoothstep(r, r * 0.55, length(dv));
 }
 #endif`)
-        .replace("#include <specularmap_fragment>", "float kc = floor(vK + 0.5); float specularStrength = kc < 0.5 ? 0.04 : (kc < 1.5 ? 0.8 : (kc < 2.5 ? 0.06 : (kc < 3.5 ? 1.0 : (kc < 4.5 ? 0.5 : (kc < 5.5 ? 0.25 : (kc < 6.5 ? 0.5 : 0.16))))));")
+        .replace("#include <specularmap_fragment>", "float kc = floor(vK + 0.5); float specularStrength = kc < 0.5 ? 0.04 : (kc < 1.5 ? 0.45 : (kc < 2.5 ? 0.06 : (kc < 3.5 ? 1.0 : (kc < 4.5 ? 0.5 : (kc < 5.5 ? 0.25 : (kc < 6.5 ? 0.5 : 0.16))))));")
         .replace("#include <aomap_fragment>", `#include <aomap_fragment>
           #ifdef CABIN
             { vec3 ambS = vec3(0.7), ambG = vec3(0.3); float upn = 0.0;
@@ -270,7 +270,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     ryobi:    { bands: [["lvCyan", 1.285, 1.315]], wave: 1 },      // v94c: 裾に水色と紺の波・細い水色の腰の線・後ろに斜めの払い
     okaden:   { bands: [["lvNavy", 0.3, 0.84], ["lvRoyal", 0.84, 0.93]], checker: 1, chevron: 1 },
     chutetsu: { bands: [["lvBlue3", 0.3, 1.0], ["lvPink2", 1.03, 1.33]] },      // v94c: 窓の下に幅の広い桃色・その下にもっと広い青
-    uno:      { bands: [["lvGreen", 0.3, 0.66], ["lvSky", 0.7, 0.84], ["lvGreen", 0.86, 0.89]] },
+    uno:      { bands: [["lvBlue", 0.3, 0.62], ["lvTeal", 0.68, 0.76], ["lvTeal", 0.8, 0.84]] },      // v94d: 白地に青の裾と青緑の線
   };
   function aeroStar(B, q, lv){
     const W = 2.49, L = 10.5, hx = W / 2, F = L / 2, wr = 0.475;
@@ -316,12 +316,11 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     B.box("dark", W - 0.3, 2.06, 0.03, 0, 2.06, F + 0.004);
     B.box("glass", W - 0.36, 1.56, 0.03, 0, 1.92, F + 0.016, 0, -0.03);
     for(const sg of [1, -1]){ B.box("dark", 0.02, 2.0, 0.2, sg * (hx + 0.002), 2.06, F - 0.09); if(q >= 1) B.box("glass", 0.02, 1.5, 0.14, sg * (hx + 0.006), 1.92, F - 0.1); }
-    if(q >= 1){ B.box("amber", 1.34, 0.2, 0.04, 0.12, 2.9, F + 0.012); B.box("amber", 0.3, 0.2, 0.04, -0.82, 2.9, F + 0.012); }
+    if(q >= 1){ B.box("led", 1.34, 0.2, 0.04, 0.12, 2.9, F + 0.012); B.box("led", 0.3, 0.2, 0.04, -0.82, 2.9, F + 0.012); }
     // v94c: 前の下: バンパーまで 1 つの黒い面（上の縁は中央が低く角で上がる曲線）・その上は車体色の帯・角の 2 灯ずつの前照灯
-    { const sh = new THREE.Shape(), xm = hx - 0.05, top = (x) => 0.58 + 0.38 * Math.pow(Math.abs(x) / xm, 1.2), ns = q >= 1 ? 16 : 6;
-      sh.moveTo(-xm, 0.3); sh.lineTo(xm, 0.3); for(let i = 0; i <= ns; i++){ const x = xm - 2 * xm * i / ns; sh.lineTo(x, top(x)); }
-      const sg = new THREE.ShapeGeometry(sh); sg.translate(0, 0, F + 0.014); B.geo("dark", sg, null); }
-    B.rbox("dark", W - 0.06, 0.26, 0.16, 0.05, 0, 0.43, F - 0.02);
+    // v94d: 前の下は白い板（運転するバスの絵と同じ）・角に黒い前照灯の囲い・銀のバンパーの帯・下に黒い縁
+    B.rbox("steel", W - 0.06, 0.2, 0.16, 0.04, 0, 0.46, F - 0.02); B.box("dark", W - 0.1, 0.08, 0.17, 0, 0.33, F - 0.02);
+    for(const s of [1, -1]) B.rbox("dark", 0.56, 0.2, 0.05, 0.06, s * 0.85, 0.7, F + 0.006);
     for(const s of [1, -1]){ for(const dx of [0.13, -0.11]){ B.cyl("lamp", 0.062, 0.062, 0.04, 10, s * (0.86 + dx), 0.7, F + 0.03, "z"); if(q >= 1) B.cyl("chrome", 0.072, 0.072, 0.03, 10, s * (0.86 + dx), 0.7, F + 0.022, "z"); }
       B.box("amber", 0.09, 0.06, 0.04, s * 0.56, 0.62, F + 0.03); B.box("tail", 0.06, 0.05, 0.03, s * 1.12, 3.02, F + 0.006); }
     B.box("plate", 0.33, 0.17, 0.02, 0, 0.45, F + 0.065);
@@ -355,21 +354,21 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
          低く尖った鼻先・寝たフロントガラス（約 21°）・ファストバック・細い「ハンマーヘッド」の前照灯・後ろは横一文字の尾灯・後席ドアの取っ手は C ピラーの中 */
     sedan: { L: 4.6, W: 1.78, rcF: 0.78, rcR: 0.5, nF: 2.3, nR: 2.6, endF: 0.42, endR: 0.62, trimFr: 0.17,
       yb: [[-2.3, 0.36], [-1.95, 0.2], [-1.4, 0.16], [1.4, 0.16], [1.95, 0.2], [2.3, 0.3]],
-      top: [[-2.3, 0.9], [-2.21, 0.975], [-1.95, 0.985], [-1.4, 0.995], [-0.5, 1.0], [0.4, 0.99], [1.1, 0.95], [1.5, 0.86], [1.9, 0.75], [2.2, 0.66], [2.3, 0.56]], topR: { 1: 0.06, 2: 0.2, 6: 0.25, 7: 0.3, 8: 0.3, 9: 0.15 },
+      top: [[-2.3, 0.95], [-2.21, 1.0], [-1.95, 1.0], [-1.4, 1.0], [-0.5, 1.0], [0.4, 0.99], [1.1, 0.95], [1.5, 0.86], [1.9, 0.75], [2.2, 0.66], [2.3, 0.56]], topR: { 1: 0.06, 2: 0.2, 6: 0.25, 7: 0.3, 8: 0.3, 9: 0.15 },
       crown: 0.045, wheels: { style: "two", zf: 1.37, zr: -1.38, r: 0.335, tw: 0.195 },
-      gh: { z1: -1.86, zr2: -0.5, zr1: -0.08, z0: 1.12, yRoof: 1.43, roofR: { 1: 0.75, 2: 0.55 }, tumble: 0.22, taperF: 0.86, taperR: 0.8, crownR: 0.035,
-            roofCurve: [[-1.86, 0], [-1.55, 1.17], [-1.1, 1.345], [-0.6, 1.415], [-0.1, 1.432], [0.3, 1.415], [0.62, 1.32], [1.12, 0]],      // v94c: 屋根の頂点は B ピラーの上（クーペではない）・フロントガラスの根もとを前へ
+      gh: { z1: -2.12, zr2: -0.95, zr1: -0.08, z0: 1.12, yRoof: 1.43, roofR: { 1: 0.75, 2: 0.55 }, tumble: 0.22, taperF: 0.86, taperR: 0.8, crownR: 0.035,
+            roofCurve: [[-2.12, 0], [-1.75, 1.15], [-1.25, 1.32], [-0.65, 1.412], [-0.1, 1.432], [0.3, 1.415], [0.62, 1.32], [1.12, 0]],      // v94d: 屋根から短く高い尾まで 1 本の傾斜（ファストバック）      // v94c: 屋根の頂点は B ピラーの上（クーペではない）・フロントガラスの根もとを前へ
             win: [[0.0, -0.12, 1.04, 0.56], [-1.2, -0.78, -0.08, -0.16]], seams: [1.06, -0.06, -1.12], handles: [0.42] },
       fx: [ { at: "F", k: "dark", x: 0.6, y: 0.585, w: 0.18, h: 0.036, r: 0.014, sh: 0.5, m: 1 }, { at: "F", k: "lamp", x: 0.6, y: 0.585, w: 0.16, h: 0.016, r: 0.007, sh: 0.5, m: 1 },        // 細い前照灯（ハンマーヘッド）
-            { at: "F", k: "lamp", x: 0.745, y: 0.555, w: 0.012, h: 0.045, r: 0.006, m: 1 },              // コの字の外側（下へ曲がる）
+            { at: "F", k: "lamp", x: 0.745, y: 0.56, w: 0.012, h: 0.06, r: 0.006, m: 1 }, { at: "F", k: "lamp", x: 0.7, y: 0.515, w: 0.05, h: 0.006, r: 0.003, m: 1 },      // v94d: 角の C の字              // コの字の外側（下へ曲がる）
             { at: "F", k: "lamp", x: 0.51, y: 0.548, w: 0.06, h: 0.006, r: 0.003, m: 1 },                // コの字の下の線
             { at: "F", k: "lamp", x: 0.24, y: 0.6, w: 0.22, h: 0.008, r: 0.004, m: 1 },                 // 鼻先へ伸びる昼間灯
             { at: "F", k: "trim", x: 0, y: 0.585, w: 0.03, h: 0.006, r: 0.003 },
             { at: "F", k: "dark", x: 0, y: 0.285, w: 0.74, h: 0.022, r: 0.011 },                           // v94c: 幅いっぱいの細い下の吸気口
             { at: "F", k: "dark", x: 0.7, y: 0.36, w: 0.05, h: 0.05, r: 0.02, m: 1 },
             { at: "F", k: "plate", x: 0, y: 0.42, w: 0.165, h: 0.083, r: 0.008 },
-            { at: "R", k: "tail", x: 0, y: 0.81, w: 0.66, h: 0.016, r: 0.008 },                            // 横一文字の尾灯（v94c: 荷室のふちの下に貼る）
-            { at: "R", k: "tail", x: 0.56, y: 0.803, w: 0.12, h: 0.03, r: 0.012, m: 1 },
+            { at: "R", k: "tail", x: 0, y: 0.86, w: 0.66, h: 0.016, r: 0.008 },                            // 横一文字の尾灯（v94c: 荷室のふちの下に貼る）
+            { at: "R", k: "tail", x: 0.56, y: 0.853, w: 0.12, h: 0.03, r: 0.012, m: 1 },
             { at: "R", k: "dark", x: 0, y: 0.38, w: 0.58, h: 0.06, r: 0.02 },
             { at: "R", k: "plate", x: 0, y: 0.56, w: 0.165, h: 0.083, r: 0.008 } ],
       cab: { digital: 1, bigScreen: [0.31, 0.17, 0.1] },      // 7 インチの液晶メーター（奥・上）と 12.3 インチの大きな画面
@@ -382,36 +381,35 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       crown: 0.045, wheels: { style: "cap", zf: 1.26, zr: -1.26, r: 0.28, tw: 0.155 },
       gh: { z1: -1.68, zr2: -1.6, zr1: 0.86, z0: 1.14, yRoof: 1.79, roofR: { 1: 0.05, 2: 0.08 }, tumble: 0.04, taperF: 0.97, taperR: 0.99, crownR: 0.015,
             win: [[0.08, 0.06, 1.06, 0.84], [-0.78, -0.78, -0.04, -0.04], [-1.56, -1.52, -0.86, -0.86]], seams: [1.08, 0.0, -0.82], handles: [0.36, -0.12] },
-      fx: [ { at: "F", k: "dark", x: 0.49, y: 0.75, w: 0.1, h: 0.1, r: 0.1, seg: 4, m: 1 }, { at: "F", k: "lamp", x: 0.49, y: 0.75, w: 0.086, h: 0.086, r: 0.086, seg: 4, m: 1 },     // v94c: 外側の丸い LED の輪の前照灯
-            { at: "F", k: "dark", x: 0.49, y: 0.75, w: 0.058, h: 0.058, r: 0.058, seg: 4, m: 1, o: 1.8 }, { at: "F", k: "lamp", x: 0.49, y: 0.75, w: 0.03, h: 0.026, r: 0.026, seg: 3, m: 1, o: 2.1 },
-            { at: "F", k: "chrome", x: 0, y: 0.745, w: 0.4, h: 0.007, r: 0.0035, o: 1.3 },               // 灯火のあいだは車体色の板とメッキの棒
+      fx: [ { at: "F", k: "dark", x: 0.47, y: 0.74, w: 0.12, h: 0.12, r: 0.12, seg: 4, m: 1 }, { at: "F", k: "lamp", x: 0.47, y: 0.74, w: 0.105, h: 0.105, r: 0.105, seg: 4, m: 1 },     // v94c: 外側の丸い LED の輪の前照灯
+            { at: "F", k: "dark", x: 0.47, y: 0.74, w: 0.07, h: 0.07, r: 0.07, seg: 4, m: 1, o: 1.8 }, { at: "F", k: "lamp", x: 0.47, y: 0.74, w: 0.04, h: 0.026, r: 0.026, seg: 3, m: 1, o: 2.1 },
+            { at: "F", k: "dark", x: 0, y: 0.82, w: 0.4, h: 0.014, r: 0.007 }, { at: "F", k: "chrome", x: 0, y: 0.745, w: 0.36, h: 0.007, r: 0.0035, o: 1.3 },      // v94d: 灯火をつなぐ細い上のグリル               // 灯火のあいだは車体色の板とメッキの棒
             { at: "F", k: "dark", x: 0, y: 0.68, w: 0.26, h: 0.012, r: 0.006 },                           // 細いグリルの溝
             { at: "F", k: "dark", x: 0, y: 0.36, w: 0.32, h: 0.03, r: 0.015 },
             { at: "F", k: "plate", x: 0, y: 0.52, w: 0.165, h: 0.083, r: 0.008 },
             { at: "R", k: "plate", x: 0, y: 0.6, w: 0.165, h: 0.083, r: 0.008 },
             { at: "R", k: "dark", x: 0, y: 0.34, w: 0.48, h: 0.025, r: 0.012 } ],
-      extra: (B, q) => { for(const s of [1, -1]){ B.box("tail", 0.06, 0.26, 0.03, s * 0.5, 1.0, -1.686); B.box("tail", 0.06, 0.24, 0.03, s * 0.5, 1.24, -1.668); if(q >= 1) B.box("amber", 0.061, 0.06, 0.031, s * 0.5, 0.92, -1.687); } } },     // v94c: 尾灯は D ピラーの内側（車体の角から出ない）
+      extra: (B, q) => { for(const s of [1, -1]){ B.box("tail", 0.08, 0.34, 0.03, s * 0.5, 0.98, -1.686); B.box("tail", 0.08, 0.3, 0.03, s * 0.5, 1.3, -1.664); if(q >= 1) B.box("amber", 0.061, 0.06, 0.031, s * 0.5, 0.92, -1.687); } } },     // v94c: 尾灯は D ピラーの内側（車体の角から出ない）
     /* kei2 = スズキ アルト（9 代目 HA37S・2021〜）全長 3395・全幅 1475・全高 1525・軸距 2460・155/65R14。丸みのある箱・丸い前照灯 */
-    kei2: { L: 3.395, W: 1.475, rcF: 0.36, rcR: 0.2, nF: 2.8, nR: 3.4, endF: 0.66, endR: 0.84, trimFr: 0.18, kei: 1,
+    kei2: { L: 3.395, W: 1.475, rcF: 0.36, rcR: 0.2, nF: 2.8, nR: 3.4, endF: 0.66, endR: 0.84, trimFr: 0.08, kei: 1,
       yb: [[-1.7, 0.3], [-1.38, 0.17], [-1.0, 0.15], [1.0, 0.15], [1.38, 0.17], [1.7, 0.3]],
-      top: [[-1.7, 0.82], [-1.64, 0.88], [-1.4, 0.9], [-0.5, 0.89], [0.65, 0.86], [0.86, 0.85], [1.4, 0.79], [1.6, 0.75], [1.7, 0.69]], topR: { 1: 0.05, 2: 0.2, 4: 0.2, 5: 0.3, 6: 0.15, 7: 0.1 },
+      top: [[-1.7, 0.76], [-1.64, 0.82], [-1.4, 0.87], [-0.5, 0.88], [0.65, 0.86], [0.86, 0.85], [1.4, 0.79], [1.6, 0.75], [1.7, 0.69]], topR: { 1: 0.05, 2: 0.2, 4: 0.2, 5: 0.3, 6: 0.15, 7: 0.1 },
       crown: 0.035, wheels: { style: "cap", zf: 1.23, zr: -1.23, r: 0.28, tw: 0.155 },
-      gh: { z1: -1.62, zr2: -1.38, zr1: 0.02, z0: 0.9, yRoof: 1.46, roofR: { 1: 0.14, 2: 0.45 }, tumble: 0.12, taperF: 0.93, taperR: 0.92, crownR: 0.03,
-            win: [[0.05, 0.0, 0.84, 0.2], [-1.06, -1.0, -0.08, -0.1], [-1.5, -1.34, -1.14, -1.08]], seams: [0.87, -0.05, -1.09], handles: [0.3, -0.56] },      // v94c: 低く（1.46m）・フロントガラスを寝かせる
+      gh: { z1: -1.66, zr2: -1.12, zr1: 0.02, z0: 0.9, yRoof: 1.46, roofR: { 1: 0.14, 2: 0.45 }, tumble: 0.12, taperF: 0.93, taperR: 0.92, crownR: 0.03,
+            win: [[0.05, 0.0, 0.84, 0.2], [-1.06, -1.0, -0.08, -0.1], [-1.42, -1.1, -1.14, -1.04]], seams: [0.87, -0.05, -1.09], handles: [0.3, -0.56] },      // v94c: 低く（1.46m）・フロントガラスを寝かせる
       fx: [ { at: "F", k: "dark", x: 0.5, y: 0.645, w: 0.14, h: 0.075, r: 0.07, m: 1 }, { at: "F", k: "lamp", x: 0.5, y: 0.647, w: 0.095, h: 0.05, r: 0.05, m: 1 },                  // 丸みのある前照灯
             { at: "F", k: "dark", x: 0, y: 0.615, w: 0.2, h: 0.03, r: 0.015 },
-            ...[-0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3].map((x) => ({ at: "F", k: "trim", x, y: 0.36 + 0.5 * x * x, w: 0.056, h: 0.04, r: 0.02 })),      // v94c: 笑った口の形の丸いバンパーの開口
-            { at: "F", k: "trim", x: 0, y: 0.3, w: 0.6, h: 0.025, r: 0.012 },
+            { at: "F", k: "dark", x: 0, y: 0.39, w: 0.26, h: 0.022, r: 0.011 },      // v94d: 車体色のバンパーに細いグリル
             { at: "F", k: "plate", x: 0, y: 0.52, w: 0.165, h: 0.083, r: 0.008 },
             { at: "R", k: "tail", x: 0.6, y: 0.83, w: 0.06, h: 0.1, r: 0.03, m: 1 }, { at: "R", k: "plate", x: 0, y: 0.56, w: 0.165, h: 0.083, r: 0.008 },
-            { at: "R", k: "trim", x: 0, y: 0.34, w: 0.68, h: 0.07, r: 0.03 } ] },
+            { at: "R", k: "dark", x: 0, y: 0.34, w: 0.4, h: 0.02, r: 0.01 } ] },
     /* minivan = トヨタ ノア（4 代目 90 系・2022〜）全長 4695・全幅 1730・全高 1895・軸距 2850・205/60R16（外径 0.65m）。背の高い箱・大きなグリル・両側スライドドア・縦長の尾灯 */
     minivan: { L: 4.695, W: 1.73, rcF: 0.34, rcR: 0.3, nF: 3.6, nR: 4, endF: 0.74, endR: 0.82, trimFr: 0.17,
       yb: [[-2.35, 0.34], [-1.98, 0.2], [-1.5, 0.17], [1.5, 0.17], [2.0, 0.2], [2.35, 0.34]],
       top: [[-2.35, 1.04], [-2.33, 1.1], [-2.0, 1.11], [-0.8, 1.1], [0.95, 1.1], [1.3, 1.1], [1.95, 1.1], [2.3, 1.09], [2.35, 1.06]], topR: { 1: 0.03, 2: 0.12, 4: 0.15, 5: 0.15, 6: 0.08, 7: 0.03 },
       crown: 0.025, wheels: { zf: 1.42, zr: -1.43, r: 0.325, tw: 0.205 },
-      gh: { z1: -2.33, zr2: -2.26, zr1: 0.36, z0: 1.33, yRoof: 1.895, roofR: { 1: 0.06, 2: 0.4 }, tumble: 0.06, taperF: 0.92, taperR: 0.97, crownR: 0.02,
-            win: [[0.18, 0.32, 1.1, 0.66], [-0.92, -0.88, 0.08, 0.1], [-2.08, -2.02, -1.0, -0.96]], seams: [1.12, 0.12, -0.96], handles: [0.56, 0.02] },
+      gh: { z1: -2.33, zr2: -2.26, zr1: 0.58, z0: 1.52, yRoof: 1.95, roofR: { 1: 0.06, 2: 0.4 }, tumble: 0.06, taperF: 0.92, taperR: 0.97, crownR: 0.02,
+            win: [[0.18, 0.32, 1.3, 0.84], [-0.92, -0.88, 0.08, 0.1], [-2.08, -2.02, -1.0, -0.96]], seams: [1.32, 0.12, -0.96], handles: [0.56, 0.02] },      // v94d: 背を高く・ボンネットを短く
       fx: [ { at: "F", k: "chrome", x: 0, y: 0.68, w: 0.46, h: 0.27, r: 0.06, o: 0.7 },                          // v94b: 全面の大きなグリル（メッキの枠・黒い格子）
             { at: "F", k: "dark", x: 0, y: 0.68, w: 0.43, h: 0.245, r: 0.05 },
             ...[0.47, 0.54, 0.61, 0.68, 0.75, 0.82, 0.89].map((y) => ({ at: "F", k: "bar", x: 0, y, w: 0.42, h: 0.008, r: 0.003 })),      // v94c: 黒地にメッキの格子
@@ -420,16 +418,17 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
             { at: "F", k: "dark", x: 0.66, y: 0.86, w: 0.13, h: 0.05, r: 0.015, m: 1 }, { at: "F", k: "lamp", x: 0.66, y: 0.86, w: 0.05, h: 0.03, r: 0.012, m: 1, o: 1.6 }, { at: "F", k: "lamp", x: 0.56, y: 0.86, w: 0.03, h: 0.025, r: 0.01, m: 1, o: 1.6 },      // その下の本当の前照灯
             { at: "F", k: "trim", x: 0.7, y: 0.42, w: 0.12, h: 0.12, r: 0.03, m: 1 },
             { at: "F", k: "plate", x: 0, y: 0.56, w: 0.165, h: 0.083, r: 0.008 },
-            { at: "R", k: "tail", x: 0.72, y: 1.12, w: 0.05, h: 0.27, r: 0.03, m: 1 }, { at: "R", k: "plate", x: 0, y: 0.74, w: 0.165, h: 0.083, r: 0.008 },
+            { at: "R", k: "tail", x: 0.72, y: 0.9, w: 0.05, h: 0.17, r: 0.02, m: 1 }, { at: "R", k: "plate", x: 0, y: 0.74, w: 0.165, h: 0.083, r: 0.008 },
             { at: "R", k: "dark", x: 0, y: 0.38, w: 0.62, h: 0.05, r: 0.02 } ],
-      extra: (B, q, P) => { if(q >= 1) for(const sg of [1, -1]){ const z = -1.5; B.box("dark", 0.01, 0.018, 1.08, sg * (P.hw(z) * 0.996 + 0.004), 1.06, z); } } },     // v94b: スライドドアのレール
+      extra: (B, q, P) => { if(q >= 1) for(const sg of [1, -1]){ const z = -1.5; B.box("dark", 0.014, 0.028, 1.08, sg * (P.hw(z) * 0.996 + 0.006), 1.06, z); }
+        for(const s of [1, -1]) B.box("tail", 0.06, 0.5, 0.03, s * 0.6, 1.33, -2.335); } },      // v94d: D ピラーの縦長の尾灯     // v94b: スライドドアのレール
     /* suv = トヨタ RAV4（5 代目 XA50・2019〜）全長 4600・全幅 1855・全高 1690・軸距 2690・225/60R18（外径 0.73m）。角ばった形・八角形の大きなグリル・黒い樹脂のフェンダー */
     suv: { L: 4.6, W: 1.855, rcF: 0.52, rcR: 0.4, nF: 3.2, nR: 3.2, endF: 0.64, endR: 0.74, trimFr: 0.3,
       yb: [[-2.3, 0.46], [-1.9, 0.29], [-1.5, 0.22], [1.5, 0.22], [1.95, 0.3], [2.3, 0.44]],
-      top: [[-2.3, 1.1], [-2.25, 1.16], [-1.9, 1.17], [-0.5, 1.13], [0.9, 1.1], [1.15, 1.1], [1.9, 1.07], [2.22, 1.04], [2.3, 0.94]], topR: { 1: 0.04, 2: 0.12, 4: 0.12, 5: 0.12, 6: 0.08, 7: 0.05 },
-      crown: 0.035, wheels: { zf: 1.37, zr: -1.32, r: 0.365, tw: 0.225 },
+      top: [[-2.3, 1.12], [-2.25, 1.19], [-1.9, 1.21], [-1.2, 1.15], [-0.5, 1.13], [0.9, 1.1], [1.15, 1.1], [1.9, 1.07], [2.22, 1.04], [2.3, 0.94]], topR: { 1: 0.04, 2: 0.12, 3: 0.2, 5: 0.12, 6: 0.12, 7: 0.08, 8: 0.05 },
+      crown: 0.035, wheels: { zf: 1.28, zr: -1.41, r: 0.365, tw: 0.225 },
       gh: { z1: -2.18, zr2: -1.86, zr1: 0.3, z0: 1.15, yRoof: 1.69, roofR: { 1: 0.14, 2: 0.24 }, tumble: 0.1, taperF: 0.95, taperR: 0.95, crownR: 0.02,
-            win: [[0.05, 0.08, 0.95, 0.46], [-1.26, -1.08, -0.05, -0.1], [-1.96, -1.74, -1.32, -1.14]], seams: [0.97, -0.04, -1.28], handles: [0.36, -0.76] },
+            win: [[0.05, 0.08, 0.95, 0.46], [-1.26, -1.08, -0.05, -0.1], [-1.84, -1.6, -1.32, -1.14]], seams: [0.97, -0.04, -1.28], handles: [0.36, -0.76] },      // v94d: C ピラーで上がる窓・太い D ピラー
       fx: [ { at: "F", k: "dark", x: 0.64, y: 0.95, w: 0.21, h: 0.05, r: 0.02, sh: 0.45, seg: 1, m: 1 }, { at: "F", k: "lamp", x: 0.62, y: 0.975, w: 0.17, h: 0.008, r: 0.004, sh: 0.45, m: 1 },      // v94c: C の字の前照灯（上の線・外の縦・下の線）
             { at: "F", k: "lamp", x: 0.79, y: 0.95, w: 0.01, h: 0.03, r: 0.005, m: 1 }, { at: "F", k: "lamp", x: 0.67, y: 0.925, w: 0.11, h: 0.007, r: 0.0035, sh: 0.45, m: 1 }, { at: "F", k: "lamp", x: 0.6, y: 0.95, w: 0.04, h: 0.016, r: 0.008, m: 1, o: 1.7 },
             { at: "F", k: "dark", x: 0, y: 0.94, w: 0.36, h: 0.035, r: 0.015, seg: 1 },
@@ -438,7 +437,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
             ...[0.48, 0.55, 0.62, 0.69, 0.76].map((y) => ({ at: "F", k: "trim", x: 0, y, w: 0.42, h: 0.008, r: 0.003, o: 1.4 })),
             { at: "F", k: "trim", x: 0.68, y: 0.5, w: 0.12, h: 0.1, r: 0.04, seg: 1, m: 1 },
             { at: "F", k: "plate", x: 0, y: 0.6, w: 0.165, h: 0.083, r: 0.008 },
-            { at: "R", k: "dark", x: 0.66, y: 1.0, w: 0.17, h: 0.06, r: 0.015, sh: -0.25, m: 1 }, { at: "R", k: "tail", x: 0.66, y: 1.045, w: 0.15, h: 0.01, r: 0.005, sh: -0.25, m: 1 }, { at: "R", k: "tail", x: 0.66, y: 0.955, w: 0.15, h: 0.01, r: 0.005, sh: -0.25, m: 1 }, { at: "R", k: "tail", x: 0.52, y: 1.0, w: 0.012, h: 0.05, r: 0.006, m: 1 },      // v94c: C の字の尾灯 { at: "R", k: "plate", x: 0, y: 0.8, w: 0.165, h: 0.083, r: 0.008 },
+            { at: "R", k: "dark", x: 0.66, y: 1.0, w: 0.17, h: 0.06, r: 0.015, sh: -0.25, m: 1 }, { at: "R", k: "tail", x: 0.66, y: 1.045, w: 0.15, h: 0.01, r: 0.005, sh: -0.25, m: 1 }, { at: "R", k: "tail", x: 0.66, y: 0.955, w: 0.15, h: 0.01, r: 0.005, sh: -0.25, m: 1 }, { at: "R", k: "tail", x: 0.52, y: 1.0, w: 0.012, h: 0.05, r: 0.006, m: 1 }, { at: "R", k: "dark", x: 0, y: 1.0, w: 0.5, h: 0.022, r: 0.008 }, { at: "R", k: "tail", x: 0, y: 1.0, w: 0.48, h: 0.006, r: 0.003, o: 1.6 },      // v94d: 尾灯をつなぐ線      // v94c: C の字の尾灯 { at: "R", k: "plate", x: 0, y: 0.8, w: 0.165, h: 0.083, r: 0.008 },
             { at: "R", k: "trim", x: 0, y: 0.48, w: 0.82, h: 0.1, r: 0.02 } ],
       extra: (B, q, P) => {       // v94b: 黒い樹脂の角ばったフェンダー・屋根のレール
         const W = Veh.SPEC.suv.wheels; for(const z of [W.zf, W.zr]) for(const sg of [1, -1]) archTrim(B, "trim", sg * (P.hw(z) * 0.99 + 0.03), sg, W.r, z, W.r + 0.06, W.r + 0.16, q >= 1 ? 6 : 3);
@@ -450,9 +449,9 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       top: [[-2.35, 1.04], [-2.33, 1.1], [-2.0, 1.11], [-0.8, 1.1], [1.4, 1.08], [1.95, 1.05], [2.2, 0.96], [2.32, 0.9], [2.35, 0.84]], topR: { 1: 0.02, 2: 0.08, 4: 0.15, 5: 0.15, 6: 0.1, 7: 0.05 },
       crown: 0.025, wheels: { style: "steel", zf: 1.43, zr: -1.14, r: 0.345, tw: 0.195 },
       gh: { z1: -2.34, zr2: -2.24, zr1: 1.4, z0: 1.95, yRoof: 1.98, roofR: { 1: 0.05, 2: 0.14 }, tumble: 0.035, taperF: 0.95, taperR: 0.99, crownR: 0.02,
-            win: [[1.06, 1.14, 1.86, 1.56], [-0.12, -0.12, 0.88, 0.88], [-1.92, -1.92, -0.22, -0.22, "glassD"]], seams: [1.92, 0.96, -0.2], handles: [1.5, 0.82] },      // v94c: 短く寝た鼻（約 40cm）・後ろの窓は濃い色
+            win: [[1.06, 1.14, 1.86, 1.56], [-0.12, -0.12, 0.88, 0.88], [-1.92, -1.92, -0.22, -0.22]], seams: [1.92, 0.96, -0.2], handles: [1.5, 0.82] },      // v94c: 短く寝た鼻（約 40cm）・後ろの窓は濃い色
       fx: [ { at: "F", k: "dark", x: 0, y: 0.76, w: 0.8, h: 0.05, r: 0.02 },                               // v94c: 前照灯まで回り込む 1 本の黒いグリル
-            { at: "F", k: "lamp", x: 0.62, y: 0.765, w: 0.12, h: 0.036, r: 0.016, sh: 0.15, m: 1, o: 1.6 }, { at: "F", k: "amber", x: 0.77, y: 0.765, w: 0.025, h: 0.03, r: 0.01, m: 1, o: 1.6 },
+            { at: "F", k: "lamp", x: 0.66, y: 0.765, w: 0.15, h: 0.036, r: 0.016, sh: 0.15, m: 1, o: 1.6 }, { at: "F", k: "amber", x: 0.83, y: 0.765, w: 0.03, h: 0.03, r: 0.01, m: 1, o: 1.6 },      // v94d: 角へ回り込む前照灯
             { at: "F", k: "trim", x: 0, y: 0.46, w: 0.84, h: 0.1, r: 0.03 },                               // 黒いバンパー
             { at: "F", k: "plate", x: 0, y: 0.6, w: 0.165, h: 0.083, r: 0.008 },
             { at: "R", k: "tail", x: 0.765, y: 0.86, w: 0.05, h: 0.26, r: 0.015, m: 1 }, { at: "R", k: "amber", x: 0.765, y: 0.62, w: 0.05, h: 0.04, r: 0.01, m: 1 }, { at: "R", k: "plate", x: 0, y: 0.72, w: 0.165, h: 0.083, r: 0.008 },
@@ -470,14 +469,15 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
             ...[0.52, 0.58, 0.64, 0.7].map((y) => ({ at: "F", k: "trim", x: 0, y, w: 0.3, h: 0.006, r: 0.003, o: 1.3 })),
             { at: "F", k: "chrome", x: 0, y: 0.78, w: 0.36, h: 0.01, r: 0.005 },
             { at: "F", k: "gloss", x: 0.6, y: 0.75, w: 0.16, h: 0.095, r: 0.09, m: 1 },                  // v94c: 黒いケースに大きな丸い前照灯
-            { at: "F", k: "lamp", x: 0.6, y: 0.75, w: 0.075, h: 0.075, r: 0.075, seg: 4, m: 1, o: 1.6 }, { at: "F", k: "dark", x: 0.6, y: 0.75, w: 0.035, h: 0.035, r: 0.035, seg: 3, m: 1, o: 1.9 },
+            { at: "F", k: "lamp", x: 0.6, y: 0.75, w: 0.078, h: 0.078, r: 0.078, seg: 4, m: 1, o: 1.6 },
             { at: "F", k: "amber", x: 0.71, y: 0.75, w: 0.018, h: 0.04, r: 0.009, m: 1, o: 1.6 },
             { at: "F", k: "plate", x: 0, y: 0.47, w: 0.165, h: 0.083, r: 0.008 },
             { at: "R", k: "tail", x: 0.7, y: 1.06, w: 0.05, h: 0.2, r: 0.025, m: 1 }, { at: "R", k: "plate", x: 0, y: 0.72, w: 0.165, h: 0.083, r: 0.008 },
             { at: "R", k: "dark", x: 0, y: 0.38, w: 0.6, h: 0.05, r: 0.02 } ],
       extra: (B, q) => {       // v94b: 屋根の行灯（あんどん）: 台・上へすぼまる灯の箱・屋根形のふた
         B.box("dark", 0.36, 0.04, 0.14, 0, 1.8, 0.0); B.box("andon", 0.4, 0.13, 0.12, 0, 1.885, 0.0); B.box("andon", 0.32, 0.06, 0.1, 0, 1.975, 0.0); B.rbox("white", 0.34, 0.03, 0.13, 0.012, 0, 2.015, 0.0);
-        if(q >= 1) for(const s of [1, -1]) B.box("red", 0.22, 0.05, 0.004, 0, 1.88, s * 0.061); } },
+        if(q >= 1) for(const s of [1, -1]) B.box("red", 0.22, 0.05, 0.004, 0, 1.88, s * 0.061);
+        if(q >= 1) for(const sg of [1, -1]) B.box("chrome", 0.012, 0.014, 3.05, sg * 0.775, 1.085, -0.45); } },      // v94d: 窓の下のメッキの線
 
     /* taxi2 = トヨタ クラウン コンフォート（1995〜2017。今も岡山の街で走っている）全長 4695・全幅 1695・全高 1525・軸距 2680。箱形の 3 ボックス・角形の前照灯・フェンダーミラー */
     taxi2: { L: 4.6, W: 1.695, rcF: 0.12, rcR: 0.14, nF: 5, nR: 5, endF: 0.9, endR: 0.9, trimFr: 0.15,
@@ -507,7 +507,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
             win: [[-0.5, -0.47, 0.76, 0.6]], seams: [0.76, -0.58], handles: [0.3] },
       mir: { z: 0.66, y: 1.22, dx: 0.1, mid: 1 },
       fx: [ { at: "F", k: "dark", x: 0.54, y: 0.66, w: 0.13, h: 0.07, r: 0.01, m: 1 }, { at: "F", k: "lamp", x: 0.53, y: 0.66, w: 0.105, h: 0.05, r: 0.008, m: 1, o: 1.6 }, { at: "F", k: "amber", x: 0.655, y: 0.66, w: 0.022, h: 0.05, r: 0.005, m: 1, o: 1.6 },      // v94c: バンパーの上の角の前照灯
-            { at: "F", k: "dark", x: 0, y: 0.66, w: 0.36, h: 0.05, r: 0.008 }, { at: "F", k: "chrome", x: 0, y: 0.665, w: 0.34, h: 0.009, r: 0.004, o: 1.5 },       // 黒いグリルとメッキの棒
+            { at: "F", k: "dark", x: 0, y: 0.66, w: 0.2, h: 0.045, r: 0.008 }, { at: "F", k: "chrome", x: 0, y: 0.665, w: 0.18, h: 0.008, r: 0.004, o: 1.5 }, { at: "F", k: "amber", x: 0.5, y: 0.585, w: 0.06, h: 0.016, r: 0.006, m: 1 },      // v94d: 小さなグリルと方向指示器       // 黒いグリルとメッキの棒
             { at: "F", k: "trim", x: 0, y: 0.48, w: 0.73, h: 0.1, r: 0.012 }, { at: "F", k: "plate", x: 0, y: 0.47, w: 0.165, h: 0.083, r: 0.008 } ],
       extra: (B, q) => {
         const xs = 0.74; for(const sg of [1, -1]) wheelAt(B, q, -0.95, xs, 0.27, 0.165, sg, false);
@@ -526,7 +526,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       yb: [[-0.85, 0.56], [0, 0.5], [0.85, 0.46]],
       top: [[-0.85, 1.35], [0.0, 1.35], [0.8, 1.34], [0.85, 1.3]], topR: { 1: 0.1, 2: 0.03 },
       crown: 0.03, wheels: { style: "steel", zf: 0.3, r: 0.38, tw: 0.205 },
-      gh: { z1: -0.82, zr2: -0.78, zr1: 0.62, z0: 0.835, yRoof: 2.12, roofR: { 1: 0.1, 2: 0.12 }, tumble: 0.1, taperF: 0.96, taperR: 1.0, crownR: 0.02,
+      gh: { z1: -0.82, zr2: -0.78, zr1: 0.62, z0: 0.835, yRoof: 2.2, roofR: { 1: 0.1, 2: 0.12 }, tumble: 0.1, taperF: 0.96, taperR: 1.0, crownR: 0.02,
             win: [[-0.5, -0.45, 0.72, 0.6]], seams: [0.78, -0.58], handles: [0.3] },
       mir: { z: 0.66, y: 1.7, dx: 0.24, big: 1 },
       fx: [ { at: "F", k: "dark", x: 0, y: 0.800, w: 0.6, h: 0.17, r: 0.07, seg: 1 }, ...[0.740, 0.800, 0.860].map((y) => ({ at: "F", k: "trim", x: 0, y, w: 0.52, h: 0.007, r: 0.003 })), { at: "F", k: "chrome", x: 0, y: 0.960, w: 0.42, h: 0.008, r: 0.003 },      // v94b: 大きな黒いグリル
@@ -536,7 +536,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
         const xs = 0.95; for(const sg of [1, -1]) wheelAt(B, q, -1.95, xs, 0.38, 0.205, sg, true);
         B.rbox("box", 1.86, 2.05, 4.45, 0.05, 0, 1.98, -0.9);                              // 荷箱（アルミ）
         boxFrame(B, q, 0.93, 0.955, 3.005, -3.125, 1.325);
-        B.box("blue", 1.875, 0.22, 4.4, 0, 1.45, -0.9);                                    // 荷箱の帯
+        B.box("blue", 1.892, 0.22, 4.4, 0, 1.45, -0.9);                                    // 荷箱の帯
         B.box("trim", 1.0, 0.26, 5.6, 0, 0.62, -0.4);                                      // フレーム
         B.box("dark", 1.8, 0.14, 0.12, 0, 0.5, -3.12);                                     // 後ろのバンパー
         for(const s of [1, -1]) B.box("tail", 0.12, 0.2, 0.03, s * 0.82, 0.8, -3.12);
@@ -547,7 +547,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     truck4: { L: 2.0, zo: 3.2, W: 2.2, rcF: 0.32, rcR: 0.08, nF: 3, nR: 3, endF: 0.78, endR: 1.0, trimFr: 0.12,
       yb: [[-1, 0.66], [0, 0.58], [1, 0.52]],
       top: [[-1, 1.84], [0.0, 1.84], [0.95, 1.83], [1, 1.79]], topR: { 1: 0.1, 2: 0.03 },
-      crown: 0.03, wheels: { style: "steel", zf: 0.1, r: 0.45, tw: 0.235 },
+      crown: 0.03, wheels: { style: "steel", zf: 0.1, r: 0.5, tw: 0.245 },
       gh: { z1: -0.96, zr2: -0.92, zr1: 0.7, z0: 0.94, yRoof: 3.2, roofR: { 1: 0.1, 2: 0.12 }, tumble: 0.1, taperF: 0.96, taperR: 1.0, crownR: 0.02,
             win: [[-0.55, -0.5, 0.8, 0.76]], seams: [0.86, -0.64], handles: [0.3] },
       mir: { z: 0.8, y: 2.2, dx: 0.28, big: 1 },
@@ -556,12 +556,12 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
             { at: "F", k: "dark", x: 0.78, y: 0.98, w: 0.2, h: 0.07, r: 0.02, sh: -0.6, m: 1 }, { at: "F", k: "lamp", x: 0.79, y: 0.985, w: 0.17, h: 0.042, r: 0.015, sh: -0.6, m: 1, o: 1.6 }, { at: "F", k: "amber", x: 0.92, y: 1.05, w: 0.04, h: 0.025, r: 0.008, m: 1, o: 1.6 },      // 外へはね上がる前照灯
             { at: "F", k: "trim", x: 0, y: 0.66, w: 1.05, h: 0.1, r: 0.02 }, { at: "F", k: "plate", x: 0, y: 0.66, w: 0.165, h: 0.083, r: 0.008 } ],
       extra: (B, q) => {
-        const xs = 1.09; for(const sg of [1, -1]) wheelAt(B, q, -2.35, xs, 0.45, 0.235, sg, true);
-        B.box("dark", 1.96, 0.035, 0.2, 0, 3.07, 3.99, 0, 0.18);                                 // v94c: 日よけ（フロントガラスの上）
+        const xs = 1.09; for(const sg of [1, -1]) wheelAt(B, q, -2.35, xs, 0.5, 0.245, sg, true);
+        B.box("paint", 2.0, 0.07, 0.26, 0, 3.12, 3.98, 0, 0.12); B.box("dark", 1.96, 0.02, 0.22, 0, 3.08, 3.99, 0, 0.12);                                 // v94c: 日よけ（フロントガラスの上）
         for(const sg of [1, -1]) for(const [y, d] of [[0.5, 0.0], [0.86, -0.04]]) B.box("dark", 0.26, 0.04, 0.5, sg * (1.0 + d), y, 3.62);      // 乗り降りのステップ
         B.rbox("box", 2.14, 2.5, 6.4, 0.06, 0, 2.4, -1.0);
         boxFrame(B, q, 1.07, 1.15, 3.65, -4.2, 2.2);
-        B.box("blue", 2.155, 0.26, 6.35, 0, 1.78, -1.0);
+        B.box("blue", 2.172, 0.26, 6.35, 0, 1.78, -1.0);
         B.box("trim", 1.1, 0.3, 7.6, 0, 0.72, -0.4);
         B.box("dark", 2.0, 0.16, 0.14, 0, 0.58, -4.22);
         for(const s of [1, -1]) B.box("tail", 0.14, 0.22, 0.03, s * 0.95, 0.95, -4.22);
@@ -617,8 +617,8 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
         B.cyl("rim", 0.055, 0.055, 0.09, 10, 0, r, z, "x"); }
       // 前: ボトムリンクのフォーク・泥よけ・ハンドルの覆い（丸い前照灯）
       for(const s of [1, -1]) tubeB(B, "dark", [s * 0.06, r + 0.02, zF - 0.06], [s * 0.06, 0.92, 0.45], 0.018, 6);
-      arcB(B, "paint", 0, r, zF, r + 0.03, 0.1, -1.0, 1.25, q >= 1 ? 7 : 4, 0.01);
-      B.rbox("paint", 0.27, 0.17, 0.22, 0.08, 0, 1.02, 0.48); B.cyl("paint", 0.09, 0.09, 0.06, 14, 0, 1.0, 0.57, "z");      // v94c: ハンドルの覆いに丸い前照灯
+      arcB(B, "frameR", 0, r, zF, r + 0.03, 0.1, -1.0, 1.25, q >= 1 ? 7 : 4, 0.01);
+      B.rbox("paint", 0.27, 0.17, 0.22, 0.08, 0, 1.02, 0.48); B.cyl("chrome", 0.095, 0.095, 0.07, 14, 0, 1.0, 0.57, "z");      // v94c: ハンドルの覆いに丸い前照灯
       B.cyl("chrome", 0.085, 0.085, 0.02, 14, 0, 1.0, 0.6, "z"); B.cyl("lamp", 0.072, 0.072, 0.022, 14, 0, 1.0, 0.605, "z");
       tubeB(B, "chrome", [-0.33, 1.06, 0.42], [0.33, 1.06, 0.42], 0.011, 6); for(const s of [1, -1]){ B.cyl("tire", 0.016, 0.016, 0.1, 6, s * 0.29, 1.06, 0.42, "x"); B.box("amber", 0.05, 0.03, 0.04, s * 0.15, 1.0, 0.56); tubeB(B, "chrome", [s * 0.24, 1.07, 0.42], [s * 0.27, 1.3, 0.38], 0.006, 3); B.rbox("dark", 0.09, 0.06, 0.02, 0.01, s * 0.28, 1.32, 0.38); }
       // レッグシールド（明るい色の板・少し巻いた形）と、足を通す低い骨組
@@ -633,7 +633,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       // 人（ヘルメット・ジャケット・手と足。座って背すじを伸ばす）
       B.rbox("jacket", 0.36, 0.5, 0.24, 0.1, 0, 1.13, -0.27, 0, 0.12);
       B.geo("white", new THREE.SphereGeometry(0.13, q >= 1 ? 12 : 6, q >= 1 ? 8 : 4), new THREE.Matrix4().makeTranslation(0, 1.52, -0.2));
-      if(q >= 1) B.box("dark", 0.18, 0.06, 0.02, 0, 1.5, -0.075);
+      if(q >= 1) B.box("dark", 0.13, 0.04, 0.02, 0, 1.51, -0.075);
       for(const s of [1, -1]){ tubeB(B, "jacket", [s * 0.17, 1.3, -0.22], [s * 0.21, 1.12, 0.06], 0.045, 6); tubeB(B, "jacket", [s * 0.21, 1.12, 0.06], [s * 0.28, 1.07, 0.38], 0.04, 6);
         tubeB(B, "jeans", [s * 0.1, 0.86, -0.27], [s * 0.15, 0.78, 0.08], 0.06, 6); tubeB(B, "jeans", [s * 0.15, 0.78, 0.08], [s * 0.15, 0.4, 0.1], 0.05, 6); B.rbox("dark", 0.08, 0.06, 0.2, 0.02, s * 0.15, 0.36, 0.14); }
     } },
@@ -890,7 +890,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     for(const sg of [1, -1]){ const hb = P.hbAt(z), dx = m.dx || 0.14, x = sg * (hb + dx), y = m.y !== undefined ? m.y : P.yT(z) + 0.1;
       if(m.mid){ B.box("dark", 0.05, 0.16, 0.1, x, y, z); B.box("dark", dx, 0.025, 0.03, sg * (hb + dx / 2), y - 0.05, z); if(q >= 1) B.box("mirror", 0.04, 0.13, 0.004, x, y, z - 0.052); continue; }      // v94b: 軽トラの小さなミラー
       if(q >= 1){ if(m.big) B.box("mirror", 0.06, 0.26, 0.004, x, y, z - 0.082); else B.box("mirror", 0.085, 0.058, 0.004, x, y + 0.004, z - 0.101); }
-      if(m.big){ B.box("dark", 0.07, 0.3, 0.16, x, y, z); B.box("dark", dx, 0.03, 0.04, sg * (hb + dx / 2), y + 0.1, z); B.box("dark", dx, 0.03, 0.04, sg * (hb + dx / 2), y - 0.1, z); }
+      if(m.big){ B.box("dark", 0.07, 0.3, 0.16, x, y, z); B.box("dark", dx, 0.016, 0.02, sg * (hb + dx / 2), y + 0.1, z); B.box("dark", dx, 0.016, 0.02, sg * (hb + dx / 2), y - 0.1, z); }
       else { B.rbox("paint", 0.1, 0.08, 0.2, 0.03, x, y, z, sg * 0.2); B.box("dark", dx, 0.03, 0.045, sg * (hb + dx / 2), y - 0.035, z); } }
   }
   /* ドアの合わせ目・取っ手（側面に貼る） */
@@ -908,7 +908,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   }
 
   /* ---------- 出力 ---------- */
-  const AIPAL = { paint: [0xffffff, 1], glass: [0x2c353d, 2], trim: [0x232527, 0], under: [0x161616, 0], tire: [0x141414, 0], rim: [0xa8acb0, 3], lamp: [0xf4f0e2, 4], tail: [0xb3160f, 6], plate: [0xf4f4ee, 0], plateK: [0xf2d84a, 0], chrome: [0xc4c8cc, 3], dark: [0x0f1012, 0], red: [0xc02018, 0], amber: [0xe89a20, 0], white: [0xe6e6e0, 0], body2: [0xd8dadc, 1], green: [0x2b6c3f, 0], blue: [0x1f4d8c, 0], blue2: [0x4a86cc, 0], gray: [0x8d9094, 0], box: [0xe6e8ea, 0], steel: [0xc3c6c9, 1.0], gun: [0x2b2d31, 3], lvNavy: [0x1b2c66, 0], lvRoyal: [0x2c5cc0, 0], lvTeal: [0x1f9fb0, 0], lvBlue: [0x2d5fa8, 0], lvPink: [0xd83a58, 0], lvGreen: [0x3f9a55, 0], lvSky: [0x5ab8e6, 0], jacket: [0x2a2c30, 0], jeans: [0x2a2f3a, 0], mirror: [0x7d8b97, 3], andon: [0xf3ecd2, 4], plateTx: [0x1f5a3a, 0], lvLB: [0x6fb7d8, 0], lvNavy2: [0x284a8c, 0], lvCyan: [0x3cc3e2, 0], lvPink2: [0xd9668a, 0], lvBlue3: [0x2f4f9a, 0], bar: [0xc0c4c8, 0], gloss: [0x0d0e11, 2], glassD: [0x10151a, 2], ivory: [0xefe8d6, 0], frameR: [0xc8303a, 0], green2: [0x2e8b57, 0], plateTxK: [0x202020, 0], glassT: [0x46525c, 2] };
+  const AIPAL = { paint: [0xffffff, 1], glass: [0x2c353d, 2], trim: [0x232527, 0], under: [0x161616, 0], tire: [0x141414, 0], rim: [0xa8acb0, 3], lamp: [0xf4f0e2, 4], tail: [0xb3160f, 6], plate: [0xf4f4ee, 0], plateK: [0xf2d84a, 0], chrome: [0xc4c8cc, 3], dark: [0x0f1012, 0], red: [0xc02018, 0], amber: [0xe89a20, 0], white: [0xe6e6e0, 0], body2: [0xd8dadc, 1], green: [0x2b6c3f, 0], blue: [0x1f4d8c, 0], blue2: [0x4a86cc, 0], gray: [0x8d9094, 0], box: [0xe6e8ea, 0], steel: [0xc3c6c9, 1.0], gun: [0x2b2d31, 3], lvNavy: [0x1b2c66, 0], lvRoyal: [0x2c5cc0, 0], lvTeal: [0x1f9fb0, 0], lvBlue: [0x2d5fa8, 0], lvPink: [0xd83a58, 0], lvGreen: [0x3f9a55, 0], lvSky: [0x5ab8e6, 0], jacket: [0x2a2c30, 0], jeans: [0x2a2f3a, 0], mirror: [0x7d8b97, 3], andon: [0xf3ecd2, 4], plateTx: [0x1f5a3a, 0], led: [0xffb030, 4], lvLB: [0x6fb7d8, 0], lvNavy2: [0x284a8c, 0], lvCyan: [0x3cc3e2, 0], lvPink2: [0xd9668a, 0], lvBlue3: [0x2f4f9a, 0], bar: [0xc0c4c8, 0], gloss: [0x0d0e11, 2], glassD: [0x10151a, 2], ivory: [0xefe8d6, 0], frameR: [0xc8303a, 0], green2: [0x2e8b57, 0], plateTxK: [0x202020, 0], glassT: [0x46525c, 2] };
   function toMerged(B, pal){
     const pos = [], nrm = [], col = [], pnt = [];
     for(const [k, g] of Object.entries(B.g)){ const pp = (pal && pal[k]) || AIPAL[k] || [0x888888, 0], c = new THREE.Color(pp[0]);
@@ -1376,7 +1376,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     Bs.cyl("exhD", 0.05, 0.05, 0.012, 14, -0.206, 0.355, -0.805, "z"); Bs.cyl("exh", 0.066, 0.066, 0.04, 14, -0.20, 0.34, -0.72, "z");
     tubeB(Bs, "exh", [-0.17, 0.24, -0.1], [-0.215, 0.33, -0.66], 0.072, 14); Bs.cyl("exh", 0.078, 0.078, 0.03, 14, -0.214, 0.33, -0.66, "z");      // v94c: 太いメッキのマフラーと遮熱板
     // タンク・カバー・テール・シート
-    Bs.rbox("paint", 0.32, 0.17, 0.43, 0.075, 0, 1.00, 0.17, 0, 0.11);
+    Bs.rbox("paint", 0.32, 0.17, 0.43, 0.075, 0, 1.00, 0.17, 0, 0.11); Bs.rbox("white", 0.324, 0.06, 0.3, 0.025, 0, 0.99, 0.15, 0, 0.11);      // v94d: 赤と白のタンク
     Bs.rbox("paint", 0.25, 0.15, 0.20, 0.06, 0, 0.975, 0.36, 0, 0.30);
     Bs.cyl("exh", 0.045, 0.045, 0.012, 16, 0, 1.092, 0.12, "y");
     for(const sx of [1, -1]) Bs.rbox("rubber", 0.018, 0.09, 0.20, 0.008, sx * 0.165, 0.97, 0.12, 0, 0.11);       // タンクの膝あて
@@ -1425,7 +1425,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     Bf.rbox("frame", 0.21, 0.04, 0.075, 0.015, 0, -0.105, -0.005);                                 // アンダーブラケット
     Bf.rbox("frame", 0.07, 0.035, 0.07, 0.012, 0, 0.068, -0.01);                                   // ハンドルホルダー
     // ヘッドライト（丸形）
-    Bf.cyl("exhD", 0.092, 0.075, 0.13, 24, 0, -0.07, 0.115, "z"); Bf.cyl("exh", 0.098, 0.098, 0.022, 26, 0, -0.07, 0.185, "z"); Bf.cyl("lamp", 0.083, 0.083, 0.012, 26, 0, -0.07, 0.198, "z");
+    Bf.cyl("exh", 0.092, 0.075, 0.13, 24, 0, -0.07, 0.115, "z"); Bf.cyl("exh", 0.098, 0.098, 0.022, 26, 0, -0.07, 0.185, "z"); Bf.cyl("lamp", 0.083, 0.083, 0.012, 26, 0, -0.07, 0.198, "z");
     tubeB(Bf, "frame", [-0.095, -0.07, 0.0], [-0.095, -0.07, 0.06], 0.012); tubeB(Bf, "frame", [0.095, -0.07, 0.0], [0.095, -0.07, 0.06], 0.012);
     // 前輪の泥除け
     arcB(Bf, "paint", 0, -0.70, 0, 0.342, 0.145, -0.55, 1.22, 12);
@@ -2617,7 +2617,7 @@ const Plaza = (() => {
     let k = 0; for(const o of [4.5, 7.5]) for(let s = -4; s < 30; s += 5.6){ if((k++ % 5) === 3) continue; const p = at(T0, tD, s, tIn, o); L.push({ t: k % 4 === 0 ? "taxi2" : "taxi", x: p[0], z: p[1], yaw: Math.atan2(tD[0], tD[1]), c: k % 4 === 0 ? "#f2f2ef" : TXC[k % 4] }); }
     for(const s of [41.25, 47.75]){ const p = at(T0, tD, s, tIn, 1.5); L.push({ t: "taxi", x: p[0], z: p[1], yaw: Math.atan2(-tD[0], -tD[1]), c: TXC[0] }); }
     // 降車場の島の駐車場に数台
-    const PC = ["#f2f2f0", "#c9ccd0", "#1c1d20", "#6b6f75", "#8a1d1d", "#1f3f78"], PT = ["sedan", "kei", "minivan", "suv", "kei2"];
+    const PC = ["#e8eaec", "#c9ccd0", "#1c1d20", "#6b6f75", "#8a1d1d", "#1f3f78"], PT = ["sedan", "kei", "minivan", "suv", "kei2"];
     for(const s of [35.25, 40.25, 47.75, 55.25, 60.25]){ const p = R(s, 14.0); L.push({ t: PT[Math.floor(s) % 5], x: p[0], z: p[1], yaw: Math.atan2(AN[0], AN[1]) + Math.PI, c: PC[Math.floor(s * 7) % 6] }); }
     // v62b: バスモードの経路（data/bus.json の path: 13 番のりば → 南の U 字 → 西の乗り場 → 市役所筋）の上には置かない（自分のバスが停まっているバスに重なって始まっていた）
     const place = (RP) => {
@@ -7011,7 +7011,7 @@ const Traffic = (()=>{
     {name:"bus", w:2.49, l:10.5, p:0.0125, tl:0.9, bus:1}, {name:"busOk", w:2.49, l:10.5, p:0.0125, tl:0.9, bus:1}, {name:"busCh", w:2.49, l:10.5, p:0.0125, tl:0.9, bus:1}, {name:"busUn", w:2.49, l:10.5, p:0.0125, tl:0.9, bus:1},   // v94b: 両備・岡電・中鉄・宇野の塗装
     {name:"taxi", w:1.7, l:4.4, p:0.04, tl:0.95}, {name:"taxi2", w:1.7, l:4.6, p:0.02, tl:0.85},
     {name:"moto", w:0.75, l:1.9, p:0.05, tl:0.8} ];
-  const PAINT = [["#f2f2f0",28],["#e9e7e1",8],["#c9ccd0",16],["#1c1d20",15],["#6b6f75",9],["#8a1d1d",4],["#1f3f78",5],["#5b4a3a",3],["#dfd6c0",4],["#2f5a3a",2],["#9fb7c9",3],["#e0c24a",1],["#b8a88a",2]];
+  const PAINT = [["#e8eaec",28],["#e9e7e1",8],["#c9ccd0",16],["#1c1d20",15],["#6b6f75",9],["#8a1d1d",4],["#1f3f78",5],["#5b4a3a",3],["#dfd6c0",4],["#2f5a3a",2],["#9fb7c9",3],["#e0c24a",1],["#b8a88a",2]];
   function paint(){ let r=Math.random()*PAINT.reduce((a,b)=>a+b[1],0); for(const [c,w] of PAINT){ if((r-=w)<=0) return c; } return PAINT[0][0]; }
   // v41.9: 車の形は vehicles.js（曲面の車体・ホイール・灯火・ナンバー。遠い車は軽い形）。ブレーキランプは車体の尾灯が光る
   const LOD_NEAR = 60;
@@ -7138,7 +7138,7 @@ const Traffic = (()=>{
       if(Obs.hit(p.x,p.z,7,null,null,p.y)) continue;
       if(cars.some(o=>o!==c && o.type && o.x!==undefined && Math.hypot(o.x-p.x,o.z-p.z)<9)) continue;
       const T=pickType(); c.type=T; c.plan=[seg.i]; c.history=[]; c.junctionWait=0; c.junctionHold=false; c.s=s; c.v=Math.min(seg.v/3.6*0.9, nearSig?1.5:12); c.passedG=undefined; c.passedT=0; c.stopT=0; c.v0=(0.98+Math.random()*0.2)*(T.bus||T.name==="truck4"?0.88:T.name==="truck"?0.95:1); /* v41.11: 流れに乗る速さ（制限の 98〜118%。以前は 72〜90%） */ c.dead=false; c.deadT=0; c.blockedBy=null; c.honkT=0; c.honkDly=0; c.nd=0; c.spImp=seg.imp;
-      c.color=new THREE.Color(T.bus ? ["#f3f3ef","#eef1f2","#f4f4f1"][Math.floor(Math.random()*3)] : T.name==="taxi" ? (Math.random()<0.85?"#1f2440":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#f2d21a":"#f2f2ef") : T.name==="kei2" ? (Math.random()<0.3?"#7fc4d6":paint()) : T.name==="moto" ? ["#c8303a","#c8303a","#2f5a9a","#3a3d42"][Math.floor(Math.random()*4)] : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#f2f2f0":paint()) : T.name==="truck4" ? (Math.random()<0.85?"#f2f2f0":["#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*3)]) : T.name==="truck" ? ["#f2f2f0","#f2f2f0","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
+      c.color=new THREE.Color(T.bus ? ["#f3f3ef","#eef1f2","#f4f4f1"][Math.floor(Math.random()*3)] : T.name==="taxi" ? (Math.random()<0.85?"#1f2440":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#f0c419":"#f2f2ef") : T.name==="kei2" ? (Math.random()<0.3?"#6fa9b5":paint()) : T.name==="moto" ? ["#c8303a","#c8303a","#2f5a9a","#3a3d42"][Math.floor(Math.random()*4)] : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#e8eaec":paint()) : T.name==="truck4" ? (Math.random()<0.85?"#e8eaec":["#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*3)]) : T.name==="truck" ? ["#e8eaec","#e8eaec","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
       c.occ=(T.name==="taxi"||T.name==="taxi2") && Math.random()<0.4; c.keep=false; c.route=null; c.stopRem=null; c.hideInst=false; c.lat=0; c.latT=null; c.dlat=0; c.dlatT=0;   // v75: 4 割は実車（手を上げても止まらない）
       planAhead(c); pose(c); return true;
     }
@@ -7519,7 +7519,7 @@ const AEROSTAR_DOORS = [
 const BUS_OPS = {
   ryobi:    { name:"両備バス", en:"Ryobi", EN:"RYOBI", band:"#284a8c", band2:"#6fb7d8", skirt:"#203855", txt:"#284a8c", front:"#284a8c", front2:"#6fb7d8", line:"#3cc3e2", bands:[["#3cc3e2",1.285,1.315]], wave:["#284a8c","#6fb7d8"] },      // v94c: 白地に裾の紺と水色の波・細い水色の腰の線・後ろの斜めの払い
   okaden:   { name:"岡電バス", en:"Okaden", EN:"OKADEN", band:"#1b2c66", band2:"#2c5cc0", skirt:"#16285e", txt:"#1f3a8c", front:"#1f3a8c", front2:"#3a74c4", line:"#5aa0e0", bands:[["#1b2c66",0.3,0.84],["#2c5cc0",0.84,0.93]], checker:1, chevron:"#2c5cc0" },      // v94b: 白地に紺・青の裾、いちばん下に青白の市松、扉の後ろに青い山形
-  uno:      { name:"宇野バス", en:"Uno Bus", EN:"UNOBUS", band:"#3f9a55", band2:"#5ab8e6", skirt:"#1f4a30", txt:"#25673c", front:"#3f9a55", front2:"#5ab8e6", line:"#5ab8e6", bands:[["#3f9a55",0.3,0.66],["#5ab8e6",0.7,0.84],["#3f9a55",0.86,0.89]] },      // v94b: 白地に緑と水色の帯（簡略）
+  uno:      { name:"宇野バス", en:"Uno Bus", EN:"UNOBUS", band:"#2d5fa8", band2:"#1f9fb0", skirt:"#2d5fa8", txt:"#2d5fa8", front:"#2d5fa8", front2:"#1f9fb0", line:"#1f9fb0", bands:[["#2d5fa8",0.3,0.62],["#1f9fb0",0.68,0.76],["#1f9fb0",0.8,0.84]] },      // v94d: 白地に青の裾と青緑の線
   chutetsu: { name:"中鉄バス", en:"Chutetsu", EN:"CHUTETSU", band:"#2f4f9a", band2:"#d9668a", skirt:"#2f4f9a", txt:"#f4f4f1", front:"#2f4f9a", front2:"#d9668a", line:"#d9668a", bands:[["#2f4f9a",0.3,1.0],["#d9668a",1.03,1.33]] },      // v94c: 窓の下に幅の広い桃色・その下にもっと広い青
 };
 let BUS_OP = BUS_OPS.ryobi, BUS_NO = "314";
@@ -7544,12 +7544,12 @@ function busDecalMat(t){
   const op=BUS_AI_OP[t]||"ryobi"; if(BUS_DECAL_MAT[op]) return BUS_DECAL_MAT[op];
   const O=BUS_OPS[op], D=BUS_AI_DEST[op];
   const tex=halfTex(canvasTex(512,256,(c,w,h)=>{ c.clearRect(0,0,w,h);
-    exteriorPanel(c,0,0,w,64,"#0b0f10"); exteriorLettering(c,D[0],62,33,40,"#ffb347"); exteriorLettering(c,D[1],300,33,44,"#ffa940",360);
+    exteriorPanel(c,0,0,w,64,"#0b0f10"); exteriorLettering(c,D[0],62,33,40,"#ffc860"); exteriorLettering(c,D[1],300,33,46,"#ffc040",360);
     exteriorLettering(c,O.name,256,96,56,O.txt);
     exteriorLettering(c,O.en,256,160,48,"#e9eff5");
     exteriorPanel(c,0,192,256,64,"#0b0f10"); exteriorLettering(c,D[0]+" "+D[1],128,225,30,"#ffa940",236); }));
   tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
-  return BUS_DECAL_MAT[op]=new THREE.MeshLambertMaterial({map:tex, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2});
+  return BUS_DECAL_MAT[op]=new THREE.MeshLambertMaterial({map:tex, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:0.35, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2});
 }
 function ryobiTex(dest, left){
   return canvasTex(1536,448,(c,w,h)=>{
@@ -15779,7 +15779,7 @@ const Quest = (() => {
   function paveM(w, d, x, y, z, c, parent){ const t = TEX.asphalt.clone(); t.needsUpdate = true; t.repeat.set(w / 4, d / 4);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), NightL.patch(new THREE.MeshLambertMaterial({ color: c, map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))); m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; parent.add(m); return m; }
   // v42: 停まっている車は、走っている車と同じ形（vehicles.js）。以前は箱を 3 つ重ねた形だった
-  const PARK_T = ["sedan", "sedan", "kei", "kei2", "minivan", "suv", "van"], PARK_C = ["#f2f2f0", "#e9e7e1", "#c9ccd0", "#1c1d20", "#6b6f75", "#8a1d1d", "#1f3f78", "#dfd6c0", "#9fb7c9"];
+  const PARK_T = ["sedan", "sedan", "kei", "kei2", "minivan", "suv", "van"], PARK_C = ["#e8eaec", "#e9e7e1", "#c9ccd0", "#1c1d20", "#6b6f75", "#8a1d1d", "#1f3f78", "#dfd6c0", "#9fb7c9"];
   let parkMat = null;
   function parkedCars(list, parent){
     if(!list.length) return; if(!parkMat) parkMat = Veh.makeMat();
