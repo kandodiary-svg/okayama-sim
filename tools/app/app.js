@@ -1089,7 +1089,7 @@ const Plaza = (() => {
         const gg = new THREE.BoxGeometry(1.0, 0.75, L + 0.05); const cc = new Float32Array(gg.attributes.position.count * 3).fill(0.7); gg.setAttribute("color", new THREE.BufferAttribute(cc, 3));
         const h = new THREE.Mesh(gg, hedgeMat()); h.position.set(c[0], y + 0.37, c[1]); h.rotation.y = Math.atan2(d[0], d[1]); h.castShadow = true; G.add(h); } }
     // 停まっているバス（乗り場に 4 台、分離帯の脇で待つ 3 台）とタクシー（プールに 13 台、乗車枠に 2 台）。進む方向 d → yaw = atan2(dx, dz)
-    const BUST = ["bus", "busOk", "busCh", "busUn"], BUSC = ["#f3f3ef", "#eef1f2", "#f4f4f1", "#f4f4f1"], TXC = ["#1c2033", "#1c1d20", "#1c2033", "#2a2d33"], L = [];
+    const BUST = ["bus", "busOk", "busCh", "busUn"], BUSC = ["#f3f3ef", "#eef1f2", "#f4f4f1", "#f4f4f1"], TXC = ["#1f2440", "#1c1d20", "#1f2440", "#2a2d33"], L = [];
     const at = (a, d, s, nIn, o) => add(add(a, mul(d, s)), mul(nIn, o));
     const eD = nrm(sub(EP1, EP0)), eIn = [-eD[1], eD[0]][0] < 0 ? [-eD[1], eD[0]] : [eD[1], -eD[0]];
     const wD = nrm(sub(WP1, WP0)), wIn = [-wD[1], wD[0]][0] > 0 ? [-wD[1], wD[0]] : [wD[1], -wD[0]];
@@ -1115,7 +1115,8 @@ const Plaza = (() => {
         const im = new THREE.InstancedMesh(g, mat, A.length); im.castShadow = true; im.name = "plaza_veh_" + t;
         A.forEach((c, i) => { q.setFromAxisAngle(up, c.yaw); pv.set(c.x, Car.hAt(c.x, c.z), c.z); m4.compose(pv, q, one); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(c.c));
           const ux = Math.sin(c.yaw), uz = Math.cos(c.yaw), half = /^bus/.test(t) ? 4.6 : 1.6; for(let b = -half; b <= half + 0.01; b += 1.6) try { Car.addBlock(c.x + ux * b, c.z + uz * b, 1); } catch(e){} });
-        G.add(im); }
+        G.add(im);
+        if(/^bus/.test(t)){ const d = new THREE.InstancedMesh(busDecalGeo(), busDecalMat(t), A.length); for(let i = 0; i < A.length; i++){ im.getMatrixAt(i, m4); d.setMatrixAt(i, m4); } G.add(d); } }      // v94c: バスの文字
     } };
     fetch("data/bus.json").then(r => r.ok ? r.json() : null).catch(() => null).then(j => {
       const RP = []; if(j && j.path) for(const p of j.path){ const x = p[0], z = p[p.length - 1]; if(x > -210 && x < -20 && z > -175 && z < 110) RP.push([x, z]); }
@@ -5502,7 +5503,8 @@ const Traffic = (()=>{
     meshes={}; const mat=Veh.makeMat();
     for(const T of TYPES) for(const lod of [0,1]){
       const g=Veh.ai(T.name, lod); g.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(MAXN),1));
-      const m=new THREE.InstancedMesh(g, mat, MAXN); m.setColorAt(0, new THREE.Color(1,1,1)); m.count=0; m.frustumCulled=false; m.castShadow=true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); meshes[T.name+lod]=m; }
+      const m=new THREE.InstancedMesh(g, mat, MAXN); m.setColorAt(0, new THREE.Color(1,1,1)); m.count=0; m.frustumCulled=false; m.castShadow=true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); meshes[T.name+lod]=m;
+      if(T.bus && lod===1){ const d=new THREE.InstancedMesh(busDecalGeo(), busDecalMat(T.name), MAXN); d.count=0; d.frustumCulled=false; d.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(d); m.userData.decal=d; } }      // v94c: バスの文字
   }
   function init(data){
     D=data; NL=D.lanes.length; segs=[];
@@ -5620,7 +5622,7 @@ const Traffic = (()=>{
       if(Obs.hit(p.x,p.z,7,null,null,p.y)) continue;
       if(cars.some(o=>o!==c && o.type && o.x!==undefined && Math.hypot(o.x-p.x,o.z-p.z)<9)) continue;
       const T=pickType(); c.type=T; c.plan=[seg.i]; c.history=[]; c.junctionWait=0; c.junctionHold=false; c.s=s; c.v=Math.min(seg.v/3.6*0.9, nearSig?1.5:12); c.passedG=undefined; c.passedT=0; c.stopT=0; c.v0=(0.98+Math.random()*0.2)*(T.bus||T.name==="truck4"?0.88:T.name==="truck"?0.95:1); /* v41.11: 流れに乗る速さ（制限の 98〜118%。以前は 72〜90%） */ c.dead=false; c.deadT=0; c.blockedBy=null; c.honkT=0; c.honkDly=0; c.nd=0; c.spImp=seg.imp;
-      c.color=new THREE.Color(T.bus ? ["#f3f3ef","#eef1f2","#f4f4f1"][Math.floor(Math.random()*3)] : T.name==="taxi" ? (Math.random()<0.85?"#1c2033":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#e9d23c":"#f2f2ef") : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#f2f2f0":paint()) : T.name==="truck4" ? (Math.random()<0.85?"#f2f2f0":["#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*3)]) : T.name==="truck" ? ["#f2f2f0","#f2f2f0","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
+      c.color=new THREE.Color(T.bus ? ["#f3f3ef","#eef1f2","#f4f4f1"][Math.floor(Math.random()*3)] : T.name==="taxi" ? (Math.random()<0.85?"#1f2440":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#f2d21a":"#f2f2ef") : T.name==="kei2" ? (Math.random()<0.3?"#7fc4d6":paint()) : T.name==="moto" ? ["#c8303a","#c8303a","#2f5a9a","#3a3d42"][Math.floor(Math.random()*4)] : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#f2f2f0":paint()) : T.name==="truck4" ? (Math.random()<0.85?"#f2f2f0":["#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*3)]) : T.name==="truck" ? ["#f2f2f0","#f2f2f0","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
       c.occ=(T.name==="taxi"||T.name==="taxi2") && Math.random()<0.4; c.keep=false; c.route=null; c.stopRem=null; c.hideInst=false; c.lat=0; c.latT=null; c.dlat=0; c.dlatT=0;   // v75: 4 割は実車（手を上げても止まらない）
       planAhead(c); pose(c); return true;
     }
@@ -5837,9 +5839,9 @@ const Traffic = (()=>{
     const cnt={}; for(const T of TYPES){ cnt[T.name+"0"]=0; cnt[T.name+"1"]=0; }
     const cx=camera.position.x, cz=camera.position.z, n2=LOD_NEAR*LOD_NEAR;
     for(const c of cars){ if(!c.type || c.hideInst) continue; const dx=c.x-cx, dz=c.z-cz, key=c.type.name+((dx*dx+dz*dz<n2)?"1":"0"); const m=meshes[key]; const i=cnt[key]++;
-      _e.set(-c.pitch, Math.atan2(c.dx,c.dz), 0); _qt.setFromEuler(_e); _v.set(c.x, c.y, c.z); _m.compose(_v,_qt,_s); m.setMatrixAt(i,_m); m.setColorAt(i,c.color);
+      _e.set(-c.pitch, Math.atan2(c.dx,c.dz), 0); _qt.setFromEuler(_e); _v.set(c.x, c.y, c.z); _m.compose(_v,_qt,_s); m.setMatrixAt(i,_m); m.setColorAt(i,c.color); if(m.userData.decal) m.userData.decal.setMatrixAt(i,_m);
       m.geometry.attributes.aBrake.array[i]=c.brake?1:0; }
-    for(const T of TYPES) for(const lod of [0,1]){ const key=T.name+lod, m=meshes[key]; m.count=cnt[key]; m.instanceMatrix.needsUpdate=true; if(m.instanceColor) m.instanceColor.needsUpdate=true; m.geometry.attributes.aBrake.needsUpdate=true; }
+    for(const T of TYPES) for(const lod of [0,1]){ const key=T.name+lod, m=meshes[key]; m.count=cnt[key]; m.instanceMatrix.needsUpdate=true; if(m.instanceColor) m.instanceColor.needsUpdate=true; m.geometry.attributes.aBrake.needsUpdate=true; const d=m.userData.decal; if(d){ d.count=cnt[key]; d.instanceMatrix.needsUpdate=true; } }
   }
   /* v41.8: 利用者のクラクション。前方（左右 4.5m＋距離×0.12 の扇形・55m 以内）で、同じ向きに止まっている・遅い車が聞く。
      対向車・横切る車は対象外。赤信号で止まっている車は動かない（update 側で信号は守る） */
@@ -5880,7 +5882,7 @@ const Traffic = (()=>{
     if(!c) return null;
     const T=TYPES.find(t=>t.name==="taxi"), seg=segs[best.i];
     Object.assign(c,{type:T,plan:[best.i],history:[],junctionWait:0,junctionHold:false,s:best.s,v:0,passedG:undefined,passedT:0,stopT:0,v0:1.05,dead:false,deadT:0,blockedBy:null,honkT:0,honkDly:0,nd:0,spImp:seg.imp,
-      color:new THREE.Color("#1c2033"),keep:true,occ:false,stopRem:0,waitT:0,route:null,hideInst:false,lat:0,latT:null});
+      color:new THREE.Color("#1f2440"),keep:true,occ:false,stopRem:0,waitT:0,route:null,hideInst:false,lat:0,latT:null});
     planAhead(c); pose(c);
     for(const o of cars){ if(o!==c && o.type && !o.keep && Math.hypot(o.x-c.x,o.z-c.z)<7) o.type=null; }   // 重なる車はどける
     return c;
@@ -5892,7 +5894,7 @@ const Traffic = (()=>{
     if(!c) return null;
     const T=TYPES.find(t=>t.name==="taxi");
     Object.assign(c,{type:T,plan:[q0.i],history:[],junctionWait:0,junctionHold:false,s:q0.s,v:0,passedG:undefined,passedT:0,stopT:0,v0:1.05,dead:false,deadT:0,blockedBy:null,honkT:0,honkDly:0,nd:0,spImp:1,
-      color:new THREE.Color("#1c2033"),keep:true,occ:false,stopRem:0,waitT:0,route:null,hideInst:false,brake:true,lat:0,latT:null});
+      color:new THREE.Color("#1f2440"),keep:true,occ:false,stopRem:0,waitT:0,route:null,hideInst:false,brake:true,lat:0,latT:null});
     c.free={pts,P:mkPath(pts.map(p=>[p[0],Car.hAt(p[0],p[1]),p[1]])),s:0,go:false};
     freePose(c); return c;
   }
@@ -5999,18 +6001,49 @@ const AEROSTAR_DOORS = [
 ];
 /* v93: 路線バスの会社ごとの塗装（各社の雰囲気に寄せた簡略な表現。ロゴは文字だけ） */
 const BUS_OPS = {
-  ryobi:    { name:"両備バス", en:"Ryobi", EN:"RYOBI", band:"#1b2c66", band2:"#1f9fb0", skirt:"#203855", txt:"#1f477e", front:"#294c82", front2:"#3f679c", line:"#1f9fb0", bands:[["#1b2c66",0.3,0.78],["#1f9fb0",0.84,0.93],["#1f9fb0",2.78,2.82]] },      // v94b: 白地に紺の裾と青緑の線
+  ryobi:    { name:"両備バス", en:"Ryobi", EN:"RYOBI", band:"#284a8c", band2:"#6fb7d8", skirt:"#203855", txt:"#284a8c", front:"#284a8c", front2:"#6fb7d8", line:"#3cc3e2", bands:[["#3cc3e2",1.285,1.315]], wave:["#284a8c","#6fb7d8"] },      // v94c: 白地に裾の紺と水色の波・細い水色の腰の線・後ろの斜めの払い
   okaden:   { name:"岡電バス", en:"Okaden", EN:"OKADEN", band:"#1b2c66", band2:"#2c5cc0", skirt:"#16285e", txt:"#1f3a8c", front:"#1f3a8c", front2:"#3a74c4", line:"#5aa0e0", bands:[["#1b2c66",0.3,0.84],["#2c5cc0",0.84,0.93]], checker:1, chevron:"#2c5cc0" },      // v94b: 白地に紺・青の裾、いちばん下に青白の市松、扉の後ろに青い山形
   uno:      { name:"宇野バス", en:"Uno Bus", EN:"UNOBUS", band:"#3f9a55", band2:"#5ab8e6", skirt:"#1f4a30", txt:"#25673c", front:"#3f9a55", front2:"#5ab8e6", line:"#5ab8e6", bands:[["#3f9a55",0.3,0.66],["#5ab8e6",0.7,0.84],["#3f9a55",0.86,0.89]] },      // v94b: 白地に緑と水色の帯（簡略）
-  chutetsu: { name:"中鉄バス", en:"Chutetsu", EN:"CHUTETSU", band:"#1b2c66", band2:"#d83a58", skirt:"#1d3a6b", txt:"#c8304a", front:"#2d5fa8", front2:"#d83a58", line:"#d83a58", bands:[["#1b2c66",0.3,0.56],["#2d5fa8",0.63,0.72],["#d83a58",0.75,0.98]] },      // v94b: 白地に桃赤の腰帯・その下に細い青・紺の裾
+  chutetsu: { name:"中鉄バス", en:"Chutetsu", EN:"CHUTETSU", band:"#2f4f9a", band2:"#d9668a", skirt:"#2f4f9a", txt:"#f4f4f1", front:"#2f4f9a", front2:"#d9668a", line:"#d9668a", bands:[["#2f4f9a",0.3,1.0],["#d9668a",1.03,1.33]] },      // v94c: 窓の下に幅の広い桃色・その下にもっと広い青
 };
 let BUS_OP = BUS_OPS.ryobi, BUS_NO = "314";
+/* v94c: 街を走る AI のバス（vehicles.js の頂点色の形）に、運転するバスと同じ文字（前の LED 行先・側面の社名・後ろの番号）を貼る。
+   会社ごとに 512×256 の絵 1 枚（LITE は半分）と、全社で共通の板の形 1 つ。インスタンスの行列は車体と同じ */
+const BUS_AI_OP = { bus:"ryobi", busOk:"okaden", busCh:"chutetsu", busUn:"uno" }, BUS_AI_DEST = { ryobi:["314","西大寺BC"], okaden:["21","岡山駅"], chutetsu:["2","岡山駅"], uno:["7","岡山駅"] };
+let BUS_DECAL_GEO = null; const BUS_DECAL_MAT = {};
+function busDecalGeo(){
+  if(BUS_DECAL_GEO) return BUS_DECAL_GEO;
+  const P=[], N=[], U=[], I=[], F=5.25, hx=1.245;
+  // c: 中心, u: 文字の右向き, n: 法線, w h: 大きさ, r: 絵の中の [u0, v0, u1, v1]（v は上が 1）
+  const quad=(c,u,n,w,h,r)=>{ const b=P.length/3; for(const [su,sv,uu,vv] of [[-1,-1,r[0],r[1]],[1,-1,r[2],r[1]],[1,1,r[2],r[3]],[-1,1,r[0],r[3]]]){ P.push(c[0]+u[0]*su*w/2, c[1]+sv*h/2, c[2]+u[2]*su*w/2); N.push(...n); U.push(uu,vv); } I.push(b,b+1,b+2,b,b+2,b+3); };
+  quad([-0.1,2.9,F+0.036],[1,0,0],[0,0,1],1.9,0.2,[0,0.76,1,1]);                                   // 前の行先
+  for(const sg of [1,-1]){ const x=sg*(hx+0.014), u=[0,0,-sg], n=[sg,0,0];
+    quad([x,1.13,sg>0?1.72:-1.25],u,n,1.7,0.26,[0,0.51,1,0.74]);                                        // 社名
+    quad([x,0.45,sg>0?-2.3:1.79],u,n,1.3,0.2,[0,0.26,1,0.49]); }                                      // 英字
+  quad([0,2.95,-F-0.03],[-1,0,0],[0,0,-1],1.28,0.15,[0,0,0.5,0.24]);                               // 後ろの番号
+  const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(N,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(U,2)); g.setIndex(I);
+  return BUS_DECAL_GEO=g;
+}
+function busDecalMat(t){
+  const op=BUS_AI_OP[t]||"ryobi"; if(BUS_DECAL_MAT[op]) return BUS_DECAL_MAT[op];
+  const O=BUS_OPS[op], D=BUS_AI_DEST[op];
+  const tex=halfTex(canvasTex(512,256,(c,w,h)=>{ c.clearRect(0,0,w,h);
+    exteriorPanel(c,0,0,w,64,"#0b0f10"); exteriorLettering(c,D[0],62,33,40,"#ffb347"); exteriorLettering(c,D[1],300,33,44,"#ffa940",360);
+    exteriorLettering(c,O.name,256,96,56,O.txt);
+    exteriorLettering(c,O.en,256,160,48,"#e9eff5");
+    exteriorPanel(c,0,192,256,64,"#0b0f10"); exteriorLettering(c,D[0]+" "+D[1],128,225,30,"#ffa940",236); }));
+  tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
+  return BUS_DECAL_MAT[op]=new THREE.MeshLambertMaterial({map:tex, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2});
+}
 function ryobiTex(dest, left){
   return canvasTex(1536,448,(c,w,h)=>{
     const X=z=>w*(0.5+(left?-z:z)/10.5), Y=y=>h*(3.10-y)/2.8;
     const r=(z0,z1,y0,y1,color)=>exteriorPanel(c,Math.min(X(z0),X(z1)),Y(y1),Math.abs(X(z1)-X(z0)),Y(y0)-Y(y1),color);
     exteriorPanel(c,0,0,w,h,"#f1f1ed");
     const O=BUS_OP; for(const [col,y0,y1] of O.bands) r(-5.25,5.25,y0,y1,col);
+    if(O.wave){ const wN=z=>0.6+0.1*Math.sin(z*0.85), wL=z=>0.8+0.12*Math.sin(z*0.85-0.7), band=(lo,hi,col)=>{ c.fillStyle=col; c.beginPath(); c.moveTo(X(-5.25),Y(lo(-5.25))); for(let z=-5.25;z<=5.26;z+=0.1) c.lineTo(X(z),Y(lo(z))); for(let z=5.25;z>=-5.26;z-=0.1) c.lineTo(X(z),Y(hi(z))); c.closePath(); c.fill(); };
+      band(()=>0.3,wN,O.wave[0]); band(wN,wL,O.wave[1]);
+      for(const [col,d] of [[O.wave[1],0],[O.wave[0],0.3]]){ c.fillStyle=col; c.beginPath(); c.moveTo(X(-4.0-d),Y(0.75)); c.lineTo(X(-4.25-d),Y(0.75)); c.lineTo(X(-4.95-d*0.4),Y(1.32)); c.lineTo(X(-4.7-d*0.4),Y(1.32)); c.closePath(); c.fill(); } }
     if(O.checker){ const cs=0.09; for(let z=-5.2,k=0;z<5.2;z+=cs,k++) for(let q=0;q<2;q++) if((k+q)%2===0) r(z,z+cs,0.32+q*cs,0.32+(q+1)*cs,"#f1f1ed"); }
     if(O.chevron){ c.fillStyle=O.chevron; for(const zc of [3.85,-0.95]) for(let i=0;i<3;i++){ const z0=zc-i*0.22; c.beginPath(); c.moveTo(X(z0),Y(0.95)); c.lineTo(X(z0-0.12),Y(0.95)); c.lineTo(X(z0-0.3),Y(1.32)); c.lineTo(X(z0-0.18),Y(1.32)); c.closePath(); c.fill(); } }
     const windows=left ? [[-4.88,-3.47],[-3.41,-2.06],[-2.00,-0.75],[0.49,1.58],[1.64,2.98],[3.04,4.04]] :
@@ -6049,14 +6082,16 @@ function ryobiFrontTex(dest){
     exteriorPanel(c,84,54,344,46,"#0b0f10");
     exteriorLettering(c,BUS_NO,124,78,28,"#ffb347");
     exteriorLettering(c,dest||"西大寺BC",286,78,34,"#ffa940",220);
-    for(const [col,y0,y1] of BUS_OP.bands) if(y1<1.1) exteriorPanel(c,0,Y(y1),w,Y(y0)-Y(y1),col);
-    exteriorLettering(c,BUS_OP.EN,256,Y(1.0),20,BUS_OP.front);
-    exteriorPanel(c,0,Y(0.64),w,h-Y(0.64),"#16191b");
+    for(const [col,y0,y1] of BUS_OP.bands) if(y0<1.0) exteriorPanel(c,0,Y(Math.min(y1,1.0)),w,Y(y0)-Y(Math.min(y1,1.0)),col);
+    if(BUS_OP.wave){ exteriorPanel(c,0,Y(0.62),w,Y(0.3)-Y(0.62),BUS_OP.wave[0]); exteriorPanel(c,0,Y(0.82),w,Y(0.62)-Y(0.82),BUS_OP.wave[1]); }
+    // v94c: バンパーまで 1 つの黒い面（上の縁は中央が低く、角の前照灯のところで上がる曲線）。その上は車体色の帯
+    { const xm=256-0.05*512/2.49; c.fillStyle="#16191b"; c.beginPath(); c.moveTo(256-xm,h); c.lineTo(256+xm,h);
+      for(let i=0;i<=24;i++){ const t=1-2*i/24, x=256+t*xm; c.lineTo(x,Y(0.58+0.38*Math.pow(Math.abs(t),1.2))); } c.closePath(); c.fill(); }
+    exteriorLettering(c,BUS_OP.EN,256,Y(0.47),20,"#e9eff5");
     for(const x of [40,352]){
-      exteriorPanel(c,x,Y(0.86),120,40,"#1d2124");
-      for(const dx of [30,88]){ c.fillStyle="#f3f1e6"; c.beginPath(); c.arc(x+dx,Y(0.76),14,0,7); c.fill(); }
+      for(const dx of [30,88]){ c.fillStyle="#9aa0a6"; c.beginPath(); c.arc(x+dx,Y(0.7),16,0,7); c.fill(); c.fillStyle="#f3f1e6"; c.beginPath(); c.arc(x+dx,Y(0.7),13,0,7); c.fill(); }
     }
-    exteriorPanel(c,180,Y(0.8),18,16,"#e89a20"); exteriorPanel(c,314,Y(0.8),18,16,"#e89a20");
+    exteriorPanel(c,138,Y(0.65),18,12,"#e89a20"); exteriorPanel(c,356,Y(0.65),18,12,"#e89a20");
     c.strokeStyle="#202527"; c.lineWidth=5; c.lineCap="round";
     for(const x of [94,270]){
       c.beginPath(); c.moveTo(x+51,Y(1.18)); c.lineTo(x+123,Y(1.5)); c.lineTo(x+123,Y(1.85)); c.stroke();
@@ -16863,7 +16898,7 @@ const Walk=(()=>{
     TX.c=c; TX.phase="come"; TX.waitT=0; TX.stand=null; toast("空車のタクシーが気づきました。止まるまで待ってください"); refresh(true);
   }
   function txModel(c){
-    if(!TX.g){ const hi=Veh.hi("taxi",{color:new THREE.Color(0x1c2033)}), u=hi.userData, g=new THREE.Group(); g.add(u.body); for(const w of u.wheels) g.add(w.steer); scene.add(g); TX.g=g; TX.u=u; }
+    if(!TX.g){ const hi=Veh.hi("taxi",{color:new THREE.Color(0x1f2440)}), u=hi.userData, g=new THREE.Group(); g.add(u.body); for(const w of u.wheels) g.add(w.steer); scene.add(g); TX.g=g; TX.u=u; }
     TX.u.setPaint(c.color); TX.g.visible=true;
     if(!TX.driver){ TX.driver={car:{obj:TX.g,line:{model:TX.g}},s:{x:-0.38,z:-0.24,yaw:0,h:0.52,driver:true},look:{top:"#eeeeea",bot:"#22262e",hair:"#2a2724",ext:"#333"}}; }
     if(!riders.includes(TX.driver)) riders.push(TX.driver);
