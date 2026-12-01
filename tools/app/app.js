@@ -4650,6 +4650,106 @@ const PlatCut = (() => {
   }
   return { set, apply, mark(g){ done.add(g); }, get n(){ return n; } };
 })();
+/* v100: 駅のホーム・線路に立つ「謎の建物の壁」を消す。
+   PLATEAU の建物（LOD1 の箱）は地面から立ち上げた形なので、駅舎・跨線橋・駅ビル（実物は線路の上にまたがる・線路の脇にある）や、
+   位置が数 m ずれた隣の建物が、線路の上・ホームの真ん中に壁として立っていた（岡山駅の新幹線ホーム、北長瀬、法界院など全域）。
+   1) 建物を三角形のつながり（頂点の共有）で 1 棟ずつに分け、真上から見た輪郭の中に線路（中心と左右 1.4m、2m ごと）・路面電車の線路（中心と左右 1.1m）・ホームの内側の点が
+      2 つ以上入っていて、高さがレールの所（レール面 +0.8〜+4m）にかかっている建物は丸ごと消す（トンネルの中の線路は除く）。
+   2) 岡山駅は駅舎の外観（東口の正面）を残したいので丸ごとは消さず、新幹線ホーム 2 面と線路の範囲だけ、ホームの床（3 階）より上を切り取る
+      （壁は上の端をホームの床の下まで下げ、屋根は潰す）。駅のホーム・上屋・柱は駅の形（Station）が作る */
+const RailCut = (() => {
+  const CS = 8; let G = null, n = 0, nb = 0; const done = new WeakSet(), log = [];
+  const SO = { x: -150, z: -50 }, ST = { x: -0.4843, z: 0.8749 }, SN = { x: 0.8749, z: 0.4843 };   // 岡山駅の座標（Station と同じ）
+  const uvOf = (x, z) => [(x - SO.x) * ST.x + (z - SO.z) * ST.z, (x - SO.x) * SN.x + (z - SO.z) * SN.z];
+  let HS = null;   // 岡山駅の新幹線ホームの範囲: u ごと（5m）の [v の下限, 上限]
+  const HS_U0 = -305, HS_U1 = 125, HS_Y = 16.1 - 0.7;
+  const key = (x, z) => Math.floor(x / CS) * 100000 + Math.floor(z / CS);
+  const inPoly = (Q, x, z) => { let c = false; for(let i = 0, j = Q.length - 1; i < Q.length; j = i++){ const a = Q[i], b = Q[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const edgeD = (Q, x, z) => { let m = 1e9; for(let i = 0, j = Q.length - 1; i < Q.length; j = i++){ const a = Q[j], b = Q[i], dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = L > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L)) : 0; m = Math.min(m, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)); } return m; };
+  function set(platforms, lines){
+    G = new Map(); const add = (x, z, y) => { const k = key(x, z); let a = G.get(k); if(!a) G.set(k, a = []); a.push(x, z, y); };
+    for(const l of lines || []){ const p = l.p;   // 線路の中心と、左右 1.4m（車体の幅の内側）
+      for(let i = 0; i < l.n; i++){ if(l.tun && l.tun[i]) continue; const i0 = Math.max(0, i - 1), i1 = Math.min(l.n - 1, i + 1), dx = p[i1 * 3] - p[i0 * 3], dz = p[i1 * 3 + 2] - p[i0 * 3 + 2], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+        for(const o of [-1.4, 0, 1.4]) add(p[i * 3] + nx * o, p[i * 3 + 2] + nz * o, p[i * 3 + 1]); } }
+    // 路面電車の線路（中心と左右 1.1m）
+    try { for(const k of ["higashi", "seiki", "higashi_r", "seiki_r"]){ const T = S.routes && S.routes[k] && S.routes[k].track; if(!T) continue;
+      for(let i = 0; i < T.length; i++){ const a = T[Math.max(0, i - 1)], b = T[Math.min(T.length - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+        for(const o of [-1.1, 0, 1.1]) add(T[i][0] + nx * o, T[i][2] + nz * o, T[i][1]); } } } catch(e){}
+    for(const P of platforms || []){ if(!P.xy || P.xy.length < 3) continue; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const q of P.xy){ x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+      for(let x = x0; x <= x1; x += 1.5) for(let z = z0; z <= z1; z += 1.5) if(inPoly(P.xy, x, z) && edgeD(P.xy, x, z) > 0.3) add(x, z, P.y - 0.9); }
+    // 岡山駅の新幹線ホーム: 上り線の西 16.8m 〜 下り線の東 10.8m（25.6m まで）
+    const nU = Math.ceil((HS_U1 - HS_U0) / 5) + 1, lo = new Float32Array(nU).fill(1e9), hi = new Float32Array(nU).fill(-1e9);
+    for(const l of lines || []){ if(l.key !== "shinkansen") continue; const p = l.p;
+      for(let i = 0; i < l.n; i++){ const [u, v] = uvOf(p[i * 3], p[i * 3 + 2]); if(u < HS_U0 - 5 || u > HS_U1 + 5 || Math.abs(v) > 60) continue; const k = Math.round((u - HS_U0) / 5); if(k < 0 || k >= nU) continue;
+        if(l.ti === 0) lo[k] = Math.min(lo[k], v - 16.8 - 0.5); else hi[k] = Math.max(hi[k], Math.min(v + 10.8, 25.6) + 0.5); } }
+    HS = (lo.some(v => v < 1e8) && hi.some(v => v > -1e8)) ? { lo, hi, nU } : null;
+    world.traverse(o => { if(o.isMesh && o.name === "bldg") applyMesh(o); });
+  }
+  const inHS = (x, z) => { if(!HS) return false; const [u, v] = uvOf(x, z); if(u < HS_U0 || u > HS_U1) return false; const k = Math.round((u - HS_U0) / 5); return v > HS.lo[k] && v < HS.hi[k]; };
+  // 岡山駅の駅舎（外観を残す建物）: 駅の中心（u −11, v −26）から 330m × 120m の範囲
+  const inStationArea = (x, z) => { const [u, v] = uvOf(x, z); return u > -330 && u < 150 && v > -95 && v < 32; };
+  function apply(c, q){
+    if(!G || c.layer !== "bldg") return 0;
+    const o = c.origin, sc = c.scale, nv = c.count; if(nv < 3) return 0;
+    let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
+    for(let v = 0; v < nv; v++){ const x = o[0] + q[v * 3] * sc, z = o[2] + q[v * 3 + 2] * sc; if(x < bx0) bx0 = x; if(x > bx1) bx1 = x; if(z < bz0) bz0 = z; if(z > bz1) bz1 = z; }
+    let any = false; for(let i = Math.floor(bx0 / CS); i <= Math.floor(bx1 / CS) && !any; i++) for(let j = Math.floor(bz0 / CS); j <= Math.floor(bz1 / CS); j++) if(G.has(i * 100000 + j)){ any = true; break; }
+    if(!any) return 0;
+    // 1 棟ずつに分ける（同じ位置の頂点でつながる三角形）
+    const id = new Map(), par = [], vid = new Int32Array(nv);
+    const f = i => { while(par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; };
+    for(let v = 0; v < nv; v++){ const k = ((q[v * 3] + 32768) * 65536 + (q[v * 3 + 1] + 32768)) * 65536 + (q[v * 3 + 2] + 32768); let j = id.get(k); if(j === undefined){ j = par.length; par.push(j); id.set(k, j); } vid[v] = j; }
+    for(let t = 0; t + 2 < nv; t += 3){ const a = f(vid[t]); par[f(vid[t + 1])] = a; par[f(vid[t + 2])] = a; }
+    const C = new Map();
+    for(let t = 0; t + 2 < nv; t += 3){ const r = f(vid[t]); let cc = C.get(r); if(!cc) C.set(r, cc = { tris: [], x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9 }); cc.tris.push(t);
+      for(let d = 0; d < 3; d++){ const x = o[0] + q[(t + d) * 3] * sc, y = o[1] + q[(t + d) * 3 + 1] * sc, z = o[2] + q[(t + d) * 3 + 2] * sc; if(x < cc.x0) cc.x0 = x; if(x > cc.x1) cc.x1 = x; if(z < cc.z0) cc.z0 = z; if(z > cc.z1) cc.z1 = z; if(y < cc.y0) cc.y0 = y; if(y > cc.y1) cc.y1 = y; } }
+    let k = 0; const X = [0, 0, 0], Y = [0, 0, 0], Z = [0, 0, 0];
+    const P = t => { for(let d = 0; d < 3; d++){ X[d] = o[0] + q[(t + d) * 3] * sc; Y[d] = o[1] + q[(t + d) * 3 + 1] * sc; Z[d] = o[2] + q[(t + d) * 3 + 2] * sc; } };
+    const kill = t => { for(let d = 3; d < 9; d++) q[t * 3 + d] = q[t * 3 + (d % 3)]; };
+    for(const cc of C.values()){
+      const cx = (cc.x0 + cc.x1) / 2, cz = (cc.z0 + cc.z1) / 2;
+      if(inStationArea(cx, cz)){
+        // 岡山駅: 新幹線ホームの範囲だけ、ホームの床より上を切る
+        if(!HS || cc.y1 <= HS_Y) continue;
+        for(const t of cc.tris){ P(t); const mx = (X[0] + X[1] + X[2]) / 3, mz = (Z[0] + Z[1] + Z[2]) / 3; if(Math.max(Y[0], Y[1], Y[2]) <= HS_Y + 0.05) continue;
+          if(!inHS(mx, mz)) continue;
+          const flat = Math.max(Y[0], Y[1], Y[2]) - Math.min(Y[0], Y[1], Y[2]) < 0.5;
+          if(flat || Math.min(Y[0], Y[1], Y[2]) >= HS_Y - 0.05) kill(t);
+          else for(let d = 0; d < 3; d++) if(Y[d] > HS_Y) q[(t + d) * 3 + 1] = Math.round((HS_Y - o[1]) / sc);
+          k++; }
+        continue;
+      }
+      // 輪郭の中に入る線路・ホームの点
+      let roofOnly = true; for(const t of cc.tris){ P(t); if(Math.max(Y[0], Y[1], Y[2]) - Math.min(Y[0], Y[1], Y[2]) > 0.5){ roofOnly = false; break; } }   // 屋根だけの部品（壁は別の部品）は高さを問わない
+      const pts = [];
+      for(let i = Math.floor(cc.x0 / CS); i <= Math.floor(cc.x1 / CS); i++) for(let j = Math.floor(cc.z0 / CS); j <= Math.floor(cc.z1 / CS); j++){ const g = G.get(i * 100000 + j); if(!g) continue;
+        for(let m = 0; m < g.length; m += 3){ const x = g[m], z = g[m + 1], y = g[m + 2]; if(x < cc.x0 || x > cc.x1 || z < cc.z0 || z > cc.z1) continue; if(cc.y1 > y + 0.8 && (cc.y0 < y + 4 || roofOnly)) pts.push(x, z); } }
+      if(pts.length < 4) continue;
+      const flat = [], seg = new Map();
+      for(const t of cc.tris){ P(t); const ar = Math.abs((X[1] - X[0]) * (Z[2] - Z[0]) - (X[2] - X[0]) * (Z[1] - Z[0]));
+        if(ar > 0.01){ flat.push(X[0], Z[0], X[1], Z[1], X[2], Z[2]); continue; }
+        let bi = 0, bj = 1, bl = -1; for(const [i, j] of [[0, 1], [0, 2], [1, 2]]){ const l = Math.hypot(X[i] - X[j], Z[i] - Z[j]); if(l > bl){ bl = l; bi = i; bj = j; } }
+        if(bl < 0.05) continue; const a = [Math.round(X[bi] * 10), Math.round(Z[bi] * 10)], b = [Math.round(X[bj] * 10), Math.round(Z[bj] * 10)];
+        const sk = (a[0] < b[0] || (a[0] === b[0] && a[1] < b[1])) ? a.concat(b).join(",") : b.concat(a).join(","); if(!seg.has(sk)) seg.set(sk, [X[bi], Z[bi], X[bj], Z[bj]]); }
+      const inside = (x, z) => {
+        for(let m = 0; m < flat.length; m += 6){ const x0 = flat[m], z0 = flat[m + 1], x1 = flat[m + 2], z1 = flat[m + 3], x2 = flat[m + 4], z2 = flat[m + 5];
+          const d = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2); if(Math.abs(d) < 1e-9) continue;
+          const l1 = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / d, l2 = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / d; if(l1 >= 0 && l2 >= 0 && l1 + l2 <= 1) return true; }
+        if(!seg.size) return false; let cr = 0; for(const s of seg.values()){ const ax = s[0], az = s[1], bx = s[2], bz = s[3]; if((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) cr++; } return (cr & 1) === 1; };
+      let hit = 0; for(let m = 0; m < pts.length; m += 2) if(inside(pts[m], pts[m + 1])) hit++;
+      if(hit < 2) continue;
+      for(const t of cc.tris) kill(t);
+      k += cc.tris.length; nb++; if(log.length < 2000) log.push([Math.round(cx), Math.round(cz), Math.round(cc.x1 - cc.x0), Math.round(cc.z1 - cc.z0), +cc.y0.toFixed(1), +cc.y1.toFixed(1), hit, cc.tris.length, roofOnly ? 1 : 0]);
+    }
+    n += k; return k;
+  }
+  function applyMesh(m){
+    if(done.has(m.geometry)) return; const a = m.geometry.attributes.position; if(!a || !a.array || !(a.array instanceof Int16Array) || m.geometry.index) return;
+    const c = { layer: "bldg", origin: [m.position.x, m.position.y, m.position.z], scale: m.scale.x, count: a.count };
+    if(apply(c, a.array)){ a.needsUpdate = true; m.geometry.computeBoundingSphere(); } done.add(m.geometry);
+  }
+  return { set, apply, mark(g){ done.add(g); }, get n(){ return n; }, get nb(){ return nb; }, log };
+})();
 function buildChunks(chunks, bufs, atlas, ortho){
   const cutIx = {};
   for(const c of chunks){
@@ -4660,7 +4760,11 @@ function buildChunks(chunks, bufs, atlas, ortho){
     const buf=bufs[c.file]; if(!buf) continue; const geo=new THREE.BufferGeometry();
     const q=new Int16Array(buf, c.pos, c.count*3);
     if(c.layer==="road") AvenueFix.collapse(c, q);
-    if(c.layer==="bldg") PlatCut.apply(c, q);   // v90
+    if(c.layer==="bldg"){ RailCut.apply(c, q); PlatCut.apply(c, q); }   // v90・v100
+    // v100: 東口の「岡山駅」の看板（1 枚の板）は、駅の内側（新幹線 21・22番のりば）を向いた面を消す（ホームから裏返しの文字が見えていた）
+    if(c.mat === "stationsign"){ const o = c.origin, sc = c.scale; for(let t = 0; t + 8 < c.count * 3; t += 9){ const P = k => [o[0] + q[t + k] * sc, o[1] + q[t + k + 1] * sc, o[2] + q[t + k + 2] * sc], A = P(0), B = P(3), C = P(6);
+      const ux = B[0] - A[0], uz = B[2] - A[2], uy = B[1] - A[1], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2], nx = uy * vz - uz * vy, nz = ux * vy - uy * vx;
+      if(nx * 0.8749 + nz * 0.4843 < 0) for(let k = 3; k < 9; k++) q[t + k] = q[t + (k % 3)]; } }
     if(c.layer==="cutface"){ const ix = cutIx[c.file] || (cutIx[c.file] = CutFix.index(chunks, bufs, c.file)); CutFix.apply(c, q, ix); }   // v72: 柳川筋の歩道・縁石を作り直す所
     // v43: 路面の標示（白線など）で、頂点の一部が上の段（立体交差の上の道・トンネルの上の地面）の高さを拾って
     //      縦に立った三角形（坑口の道の真ん中に立つ白い板）は潰す。標示は路面に沿うので、縦の差は横の長さの 15%＋0.3m まで
@@ -11226,6 +11330,7 @@ const JR = (() => {
     try { adjustLines(); } catch(e){ console.warn("adjustLines", e); }
     try { fitPlatforms(J.platforms || []); } catch(e){ console.warn("fitPlatforms", e); }
     buildStatic(); try{ buildStations(); }catch(e){ console.warn("jr stations", e); } scene.add(root);
+    try { RailCut.set(J.platforms || [], lines); console.log("railcut", RailCut.n, RailCut.nb); } catch(e){ console.warn("railcut", e); }   // v100: 線路・ホームに立つ建物を消す
     try { PlatCut.set(J.platforms || []); console.log("platcut", PlatCut.n); } catch(e){ console.warn("platcut", e); }
     ready = true; console.log("jr lines", lines.length);
   }
@@ -18663,5 +18768,5 @@ applyMenu();
 (PAGE==="menu" ? menuBoot() : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
-window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns;
+window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns;
 })();
