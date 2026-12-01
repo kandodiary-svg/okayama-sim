@@ -676,11 +676,331 @@ def merge_conflict_nodes(T, log=print, TH=1.3, SPAN=90.0):
     return T
 
 
-def straighten(T, K=None, log=print):
+# ---------------------------------------------------------------- 白線に合わせる（v101 の続き）
+def load_paint(data):
+    """画面に描く路面標示（scene.json の mat=paint のチャンク）から、道に沿った細い線（車線境界・中央線・外側線）の点と向きを取り出す。
+    横断歩道・停止線は向きが道に直交するので、使う側で向きを見て除く"""
+    s = json.load(open(os.path.join(data, "scene.json")))
+    bufs = {}; P = []; Dd = []
+    for c in s["chunks"]:
+        if c.get("mat") != "paint": continue
+        f = c["file"]
+        if f not in bufs:
+            fn = s["files"][f]["file"]; raw = open(os.path.join(data, fn), "rb").read()
+            bufs[f] = zlib.decompress(base64.b64decode(raw.strip())) if fn.endswith(".txt") else zlib.decompress(raw)
+        q = np.frombuffer(bufs[f], np.int16, c["count"] * 3, c["pos"]).reshape(-1, 3).astype(float) * c["scale"] + np.array(c["origin"])
+        n = len(q) // 3 * 3; T_ = q[:n].reshape(-1, 3, 3)
+        a = T_[:, 1] - T_[:, 0]; b = T_[:, 2] - T_[:, 0]; cc = T_[:, 2] - T_[:, 1]
+        E = np.stack([a, b, cc], 1)[:, :, [0, 2]]; L = np.linalg.norm(E, axis=2)
+        area = 0.5 * np.abs(a[:, 0] * b[:, 2] - a[:, 2] * b[:, 0])
+        k = L.argmax(1); Lm = L[np.arange(len(T_)), k]; h = 2 * area / np.maximum(Lm, 1e-6)
+        for i in np.where((h < 0.3) & (Lm > 0.8))[0]:
+            e = E[i, k[i]]; p0 = T_[i, 1 if k[i] == 2 else 0][[0, 2]]; m = max(1, int(Lm[i] / 0.5)); d = e / Lm[i]
+            for t in np.linspace(0, 1, m + 1): P.append(p0 + e * t); Dd.append(d)
+    return np.array(P), np.array(Dd)
+
+
+DBG = [float(v) for v in os.environ["LS_DBG"].split(",")] if os.environ.get("LS_DBG") else None
+
+def align_to_paint(T, PL, log=print, K=None):
+    """車の走る線（車線の中心）を、画面の白線で挟まれた車線の真ん中へ寄せる。
+    v101 で車線をなめらかにした時、白線（markings.py が OSM の車線数と車道幅から別に作ったもの）を見ていなかったので、
+    車列が破線の上を走る所が多かった（車の半幅 0.9m 以内に白線がある所: 元 5.4% → v101 10.2%）。
+    2m おきに、左右 4.6m・前後 0.6m にある道に沿った白線を集め、隣り合う 2 本（間 1.6〜4.6m）の真ん中のうち今の位置に近いものへ寄せる。
+    片側しか無く近すぎる（1.5m 未満）時は 1.65m 離す。ずらし量はなめらかにし（中央値 5 点・ガウス 8m）、2.2m までにする"""
+    from scipy.ndimage import median_filter, gaussian_filter1d, maximum_filter1d
+    lanes, conns = T["lanes"], T["conns"]
+    P, Dd = PL; kd = cKDTree(P); prof = {}
+    live = set()
+    for c in conns: live.add(c["a"]); live.add(c["b"])
+    nmv = 0; dsum = []
+    OP = []; OD = []
+    for i in live:
+        p = lanes[i]["p"]
+        if len(p) < 2: continue
+        r_, _ = resample(p, 2.0); q_ = r_[:, [0, 2]]
+        if len(q_) < 2: continue
+        t_ = np.gradient(q_, axis=0); t_ /= np.maximum(np.linalg.norm(t_, axis=1), 1e-9)[:, None]; OP.append(q_); OD.append(t_)
+    OP = np.concatenate(OP); OD = np.concatenate(OD); kdo = cKDTree(OP)
+    for i in live:
+        p = lanes[i]["p"]
+        if len(p) < 2: continue
+        r, rs = resample(p, 1.0)
+        if len(r) < 3: continue
+        q = r[:, [0, 2]]; tg = np.gradient(q, axis=0); tg /= np.maximum(np.linalg.norm(tg, axis=1), 1e-9)[:, None]
+        un = np.c_[tg[:, 1], -tg[:, 0]]
+        idx = np.arange(0, len(q), 2); tgt = np.full(len(idx), np.nan)
+        # 反対向きの車線がどちら側（un の +/-）にあるか（5m 以内）
+        oppside = {}; oppoff = {}
+        for j in idx:
+            js_ = kdo.query_ball_point(q[j], 5.0)
+            if not js_: continue
+            js_ = np.array(js_); m_o = (OD[js_] @ tg[j]) < -0.9
+            if m_o.any():
+                lo_ = (OP[js_[m_o]] - q[j]) @ un[j]; oppside[j] = float(np.sign(np.median(lo_)))
+                lo_ = lo_[np.sign(lo_) == oppside[j]]
+                if len(lo_): oppoff[j] = float(lo_[np.argmin(np.abs(lo_))])
+        for kk, j in enumerate(idx):
+            js = kd.query_ball_point(q[j], 4.6)
+            if not js: continue
+            v = P[js] - q[j]; al = np.abs(Dd[js] @ tg[j]) > 0.94; lon = np.abs(v @ tg[j]) <= 0.6
+            o = np.sort((v @ un[j])[al & lon])
+            if not len(o): continue
+            # 0.4m 以内の点を 1 本の線にまとめる
+            grp = [[o[0]]]
+            for x in o[1:]:
+                if x - grp[-1][-1] < 0.4: grp[-1].append(x)
+                else: grp.append([x])
+            ln = [float(np.mean(g_)) for g_ in grp]
+            best = None
+            oo = oppoff.get(j)
+            if oo is not None and abs(oo) > 1.0:
+                # v104: 中央線の反対側（反対向きの車線と同じ側）に入り込んだ車線。反対向きの車線との間に線が無く、
+                #   すぐ外（1.5m 以内）に線があり、その先にも線がある（=中央線で、向こうにも車線がある）時は、中央線の向こうの車線の真ん中へ移す
+                so = math.copysign(1.0, oo)
+                between_ = [x for x in ln if x * so > 0.3 and x * so < abs(oo) - 0.3]
+                far = [x for x in ln if x * so < 0 and abs(x) < 1.5]
+                if not between_ and far:
+                    x = max(far, key=lambda v_: v_ * so)
+                    bey = [y for y in ln if (x - y) * so >= 2.6 and (x - y) * so <= 7.5]
+                    if bey:
+                        y = max(bey, key=lambda v_: v_ * so)
+                        m_ = (x + y) / 2 if (x - y) * so <= 4.6 else x - so * 1.65
+                        if abs(m_) < 3.3: tgt[kk] = m_; continue
+            for a_, b_ in zip(ln[:-1], ln[1:]):
+                if oo is not None and a_ + 0.3 < oo < b_ - 0.3: continue   # 反対向きの車線が入っている区間は自分の車線ではない
+                if 1.6 <= b_ - a_ <= 4.6:   # 細い道（片側 1.6〜2.5m）は中央線と外側線の真ん中
+                    m_ = (a_ + b_) / 2
+                    if abs(m_) < 2.0 and (best is None or abs(m_) < abs(best)): best = m_
+            if best is None:
+                near = [x for x in ln if abs(x) < 1.5]
+                if near:
+                    x = min(near, key=abs)
+                    sg = math.copysign(1.0, x)
+                    if abs(x) < 0.5 and j in oppside: sg = oppside[j]   # 線の真上: 反対向きの車線との間の線（中央線）とみて、反対向きの車線から離れる側へ（v104: 符号が逆で中央線の向こうへ寄せていた）
+                    m_ = x - sg * 1.65
+                    if abs(m_) < 1.8: best = m_
+            if best is not None: tgt[kk] = best
+            if DBG is not None and abs(q[j, 0] - DBG[0]) < 6 and abs(q[j, 1] - DBG[1]) < 6:
+                log("DBG lane", i, "pt", q[j].round(1), "lines", np.round(ln, 2), "opp", oppoff.get(j), "tgt", tgt[kk])
+        ok = np.isfinite(tgt)
+        if ok.sum() < 2: prof[i] = (r, un, None); continue
+        # 白線の無い所（交差点の近く）は、いちばん近い有効な値をそのまま使う（端の位置が接続線とそろう）
+        f = np.interp(np.arange(len(idx)), np.where(ok)[0], tgt[ok])
+        f = median_filter(f, 5, mode="nearest"); f = gaussian_filter1d(f, 4.0, mode="nearest")
+        f = np.clip(f, -3.3, 3.3)
+        prof[i] = (r, un, np.interp(np.arange(len(q)), idx, f))
+    # 白線の無い車線は、直進でつながる前後の車線の端のずらし量を引き継ぐ（そのままだと、つなぎ目で横に跳ぶ）
+    nxt = collections.defaultdict(list); prv = collections.defaultdict(list)
+    for c in conns:
+        if c["k"] == "s": nxt[c["a"]].append(c["b"]); prv[c["b"]].append(c["a"])
+    for it in range(6):
+        ch = 0
+        for i, (r, un, d) in list(prof.items()):
+            if d is not None: continue
+            a = [prof[j][2][-1] for j in prv[i] if j in prof and prof[j][2] is not None]
+            b = [prof[j][2][0] for j in nxt[i] if j in prof and prof[j][2] is not None]
+            if not a and not b: continue
+            va = float(np.mean(a)) if a else float(np.mean(b)); vb = float(np.mean(b)) if b else va
+            prof[i] = (r, un, np.linspace(va, vb, len(r)) * 1.0); ch += 1
+        if not ch: break
+    # 建物に入る所・隣の車線に近づきすぎる所は寄せない（元の位置へなだらかに戻す）
+    #   同じ向きの隣の車線とは min(元の間隔, 2.9m)、反対向きとは min(元の間隔, 2.5m) より近づけない（v102: 二重の破線に合わせて 1.5m まで寄った所があった）
+    nb = 0; ns = 0
+    W = {i: np.zeros(len(r)) for i, (r, un, d) in prof.items() if d is not None and np.abs(d).max() >= 0.05}
+    def cur(i):
+        r, un, d = prof[i]; dd = d * (1 - W[i]) if i in W else (d if d is not None else np.zeros(len(r)))
+        new = r.copy(); new[:, 0] += un[:, 0] * dd; new[:, 2] += un[:, 1] * dd
+        return new
+    if K is not None:
+        for i in W:
+            r, un, d = prof[i]; new = cur(i)
+            ko = kinds_K(K, r); kn = kinds_K(K, new); bad = (kn == 9) & (ko != 9)
+            if bad.any():
+                W[i] = np.maximum(W[i], np.clip(gaussian_filter1d(maximum_filter1d(bad.astype(float), 15), 6.0) * 1.6, 0, 1)); nb += 1
+    allp = [i for i, v in prof.items()]
+    for it in range(4):
+        NP = []; OP = []; DD = []; II = []; KK = []
+        for i in allp:
+            r, un, d = prof[i]; new = cur(i)
+            NP.append(new[:, [0, 2]]); OP.append(r[:, [0, 2]]); DD.append(np.c_[-un[:, 1], un[:, 0]]); II.append(np.full(len(r), i)); KK.append(np.arange(len(r)))
+        NP = np.concatenate(NP); OP = np.concatenate(OP); DD = np.concatenate(DD); II = np.concatenate(II); KK = np.concatenate(KK)
+        kd2 = cKDTree(NP); pr = kd2.query_pairs(2.95, output_type="ndarray")
+        if not len(pr): break
+        a, b = pr[:, 0], pr[:, 1]; m = II[a] != II[b]; a, b = a[m], b[m]
+        dot = (DD[a] * DD[b]).sum(1); same = dot > 0.94; opp = dot < -0.94
+        def lat(X, ia, ib):
+            v = X[ib] - X[ia]; return np.abs(v[:, 0] * DD[ia, 1] - v[:, 1] * DD[ia, 0]), np.abs((v * DD[ia]).sum(1))
+        ln, lo = lat(NP, a, b); lo_old, _ = lat(OP, a, b)
+        lim = np.where(same, np.minimum(lo_old, 2.2), np.minimum(lo_old, 2.5))   # 同じ向きは後で separate_opposing(same=True) が 2.8m まで離す
+        viol = (same | opp) & (lo < 1.0) & (ln < lim - 0.05)
+        if not viol.any(): break
+        hitk = collections.defaultdict(set)
+        for x in np.r_[a[viol], b[viol]]: hitk[int(II[x])].add(int(KK[x]))
+        for i, ks in hitk.items():
+            if i not in W: continue
+            bad = np.zeros(len(W[i])); bad[list(ks)] = 1
+            W[i] = np.maximum(W[i], np.clip(gaussian_filter1d(maximum_filter1d(bad, 15), 6.0) * 1.6 + bad, 0, 1)); ns += 1
+    for i in W:
+        r, un, d = prof[i]
+        if DBG is not None and np.hypot(r[:, 0] - DBG[0], r[:, 2] - DBG[1]).min() < 6:
+            k_ = int(np.argmin(np.hypot(r[:, 0] - DBG[0], r[:, 2] - DBG[1]))); log("DBG W lane", i, "d", round(float(d[k_]), 2), "W", round(float(W[i][k_]), 2))
+        lanes[i]["p"] = cur(i); nmv += 1; dsum.append(float(np.abs(d * (1 - W[i])).mean()))
+    # 白線が無く、前後から引き継ぐものも無い車線はそのまま
+    log("aligned to painted lane lines", nmv, "lanes; mean shift", round(float(np.mean(dsum)) if dsum else 0, 2), "held back at buildings", nb, "spacing", ns)
+    return T
+
+
+def separate_opposing(T, K=None, log=print, MIN=2.4, same=False):
+    """反対向きの車線が横に MIN より近い所は、両方を外へずらす（最大 0.7m ずつ）。
+    v104: 岡山駅の東の道などで上り下りの車線が 1.6m まで近づき、すれ違う車どうしが互いを「前の車」とみて動けなくなった"""
+    from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+    lanes, conns = T["lanes"], T["conns"]
+    live = sorted(set(c["a"] for c in conns) | set(c["b"] for c in conns))
+    R = {}
+    for i in live:
+        p = lanes[i]["p"]
+        if len(p) < 2: continue
+        r, _ = resample(p, 1.0)
+        if len(r) < 3: continue
+        q = r[:, [0, 2]]; tg = np.gradient(q, axis=0); tg /= np.maximum(np.linalg.norm(tg, axis=1), 1e-9)[:, None]
+        R[i] = [r, np.c_[tg[:, 1], -tg[:, 0]], tg]
+    nmv = 0
+    for it in range(4):
+        ids = list(R); NP = np.concatenate([R[i][0][:, [0, 2]] for i in ids]); TG = np.concatenate([R[i][2] for i in ids])
+        Y = np.concatenate([R[i][0][:, 1] for i in ids])
+        II = np.concatenate([np.full(len(R[i][0]), i) for i in ids]); KK = np.concatenate([np.arange(len(R[i][0])) for i in ids])
+        kd_ = cKDTree(NP); pr = kd_.query_pairs(MIN, output_type="ndarray")
+        if not len(pr): break
+        a, b = pr[:, 0], pr[:, 1]
+        if same:
+            NL = np.array([len(R[i][0]) for i in ids]); NLL = np.concatenate([np.full(n, n) for n in NL])
+            m = (II[a] != II[b]) & ((TG[a] * TG[b]).sum(1) > 0.94) & (np.abs(Y[a] - Y[b]) < 2.0)
+            m &= (KK[a] > 10) & (KK[b] > 10) & (NLL[a] - KK[a] > 10) & (NLL[b] - KK[b] > 10)   # 合流・分岐する車線の端は除く
+        else:
+            m = (II[a] != II[b]) & ((TG[a] * TG[b]).sum(1) < -0.94) & (np.abs(Y[a] - Y[b]) < 2.0)
+        a, b = a[m], b[m]
+        v = NP[b] - NP[a]; lon = np.abs((v * TG[a]).sum(1)); lat = v[:, 0] * TG[a, 1] - v[:, 1] * TG[a, 0]   # + は a の un 側
+        m = (lon < 1.0) & (np.abs(lat) < MIN - 0.05) & (np.abs(lat) > (0.0 if same else 0.3))
+        a, b, lat = a[m], b[m], lat[m]
+        if not len(a): break
+        need = (MIN - np.abs(lat)) / 2
+        push = {}
+        if same:
+            # 重なった同じ向きの車線: 区間全体の中央値で左右を決め、途中で入れ替わる（交差する）所もそろえる。
+            #   反対向きの車線が片側にある時は、そちら側（中央線側）の車線は動かさず、もう 1 本を外側（路肩側）へ MIN 離す
+            #   （両方を外へ広げると、2+2 車線で上り下りが互い違いになった: v104 レビュー p04）
+            lo_, hi_ = np.minimum(II[a], II[b]), np.maximum(II[a], II[b])
+            alo = II[a] == lo_
+            sl_ = np.where(alo, lat, -lat)            # lo 車線から見た hi 車線の横位置（lo の un 側が +）
+            plo = np.where(alo, a, b)
+            TGl = TG[plo]; unl = np.c_[TGl[:, 1], -TGl[:, 0]]
+            so_ = np.zeros(len(a)); oo_ = np.full(len(a), 9.0)
+            for n, (pp, nb) in enumerate(zip(plo, kd_.query_ball_point(NP[plo], 6.0))):
+                if not nb: continue
+                nb = np.array(nb); mo = (TG[nb] @ TG[pp]) < -0.9
+                if mo.any():
+                    off_ = (NP[nb[mo]] - NP[pp]) @ unl[n]; so_[n] = np.sign(np.median(off_))
+                    off_ = np.abs(off_[np.sign(off_) == so_[n]])
+                    if len(off_): oo_[n] = float(off_.min())
+            keys = lo_.astype(np.int64) * 10000000 + hi_
+            for kv in np.unique(keys):
+                mm = np.where(keys == kv)[0]; md = float(np.median(sl_[mm]))
+                so = float(np.sign(np.median(so_[mm]))) if (so_[mm] != 0).any() else 0.0
+                if so != 0:
+                    outer = -so
+                    hi_moves = md * outer > -0.3
+                    for n in mm:
+                        # 内側（反対向きの車線の側）の車線も、反対向きの車線まで 2.5m（2 回目からは 2.0m）残る分だけは内へ寄せてよい
+                        tot = MIN - outer * sl_[n] if hi_moves else MIN + outer * sl_[n]   # 動く車線と動かない車線の、合わせた移動量
+                        d_in = oo_[n] - (sl_[n] * so if not hi_moves else 0.0)
+                        inner = float(np.clip(d_in - (2.5 if it == 0 else 2.0), 0.0, tot / 2))
+                        if hi_moves:   # hi を外へ、lo を内へ
+                            xo = b[n] if alo[n] else a[n]; xi = a[n] if alo[n] else b[n]
+                        else:
+                            xo = a[n] if alo[n] else b[n]; xi = b[n] if alo[n] else a[n]
+                        for x, val in ((xo, outer * (tot - inner)), (xi, -outer * inner)):
+                            ii, kk = int(II[x]), int(KK[x])
+                            arr = push.setdefault(ii, np.zeros(len(R[ii][0])))
+                            if abs(val) > abs(arr[kk]): arr[kk] = val
+                else:
+                    sgp = math.copysign(1.0, md) if abs(md) >= 0.3 else 1.0
+                    for n in mm:
+                        for x, sg_ in ((a[n], -1.0), (b[n], 1.0)):
+                            s2 = sgp * (1.0 if alo[n] else -1.0) * sg_
+                            arr = push.setdefault(int(II[x]), np.zeros(len(R[int(II[x])][0])))
+                            val = s2 * need[n]
+                            if abs(val) > abs(arr[KK[x]]): arr[KK[x]] = val
+        for x, sgn in (() if same else ((a, -np.sign(lat)), (b, -np.sign(lat)))):   # a は un の逆へ、b は（反対向きなので b の un は a と逆）同じ式で外へ
+            for n, (ii, kk) in enumerate(zip(II[x], KK[x])):
+                arr = push.setdefault(int(ii), np.zeros(len(R[int(ii)][0])))
+                val = sgn[n] * need[n]
+                if abs(val) > abs(arr[kk]): arr[kk] = val
+        for i, arr in push.items():
+            r, un, tg = R[i]
+            if same:
+                # 端の 12m 以内まで離した所は、端まで同じだけ離す（端で急に戻すと段差になる。交差点の線は後で作り直す）
+                nz = np.nonzero(arr)[0]
+                if len(nz):
+                    if nz[0] <= 12: arr[:nz[0]] = arr[nz[0]]
+                    if len(arr) - 1 - nz[-1] <= 12: arr[nz[-1] + 1:] = arr[nz[-1]]
+            w = gaussian_filter1d(arr, 3.0); big = maximum_filter1d(np.abs(arr), 7) * np.sign(w)
+            cl = 3.0 if same else 0.7
+            d = np.clip(np.where(np.abs(big) > np.abs(w), big, w), -cl, cl)
+            new = r.copy(); new[:, 0] += un[:, 0] * d; new[:, 2] += un[:, 1] * d
+            if K is not None:
+                kn_, ko_ = kinds_K(K, new), kinds_K(K, r)
+                bad = ((kn_ == 9) & (ko_ != 9)) | ((kn_ != 1) & (ko_ == 1))   # 建物・車道の外へ出る所は動かさない
+                if same: bad = ((kn_ == 9) & (ko_ != 9)) | ((kn_ == 2) & (ko_ != 2))   # 同じ向きの重なり: 車道マップは OSM の線の周りだけなので、建物と歩道だけ避ける
+                if bad.any():
+                    d = d * (1 - np.clip(gaussian_filter1d(maximum_filter1d(bad.astype(float), 15), 6.0) * 1.6 + bad, 0, 1))
+                    new = r.copy(); new[:, 0] += un[:, 0] * d; new[:, 2] += un[:, 1] * d
+            R[i].append(new)
+        # 同じ向きの隣の車線に min(元の間隔, 2.9m) より近づく所は動かさない（v104 レビュー: 2.5m → 1.7m になった所があった）
+        ids2 = list(R)
+        OLDP = np.concatenate([R[i][0][:, [0, 2]] for i in ids2]); NEWP = np.concatenate([(R[i][3] if len(R[i]) > 3 else R[i][0])[:, [0, 2]] for i in ids2])
+        TG2 = np.concatenate([R[i][2] for i in ids2]); II2 = np.concatenate([np.full(len(R[i][0]), i) for i in ids2]); KK2 = np.concatenate([np.arange(len(R[i][0])) for i in ids2])
+        pr2 = cKDTree(NEWP).query_pairs(2.95, output_type="ndarray")
+        if len(pr2):
+            a2, b2 = pr2[:, 0], pr2[:, 1]
+            m2 = (II2[a2] != II2[b2]) & ((TG2[a2] * TG2[b2]).sum(1) > 0.94)
+            a2, b2 = a2[m2], b2[m2]
+            def lat2(X):
+                v = X[b2] - X[a2]; return np.abs(v[:, 0] * TG2[a2, 1] - v[:, 1] * TG2[a2, 0]), np.abs((v * TG2[a2]).sum(1))
+            ln2, lo2 = lat2(NEWP); lold, _ = lat2(OLDP)
+            viol = (lo2 < 1.0) & (ln2 < np.minimum(lold, 2.9) - 0.05)
+            if same: viol &= lold > MIN - 0.1   # 離そうとしている組そのものは除く
+            hit = collections.defaultdict(set)
+            for x in np.r_[a2[viol], b2[viol]]: hit[int(II2[x])].add(int(KK2[x]))
+            for i, ks in hit.items():
+                if len(R[i]) < 4: continue
+                r, un, tg, new = R[i]
+                bad = np.zeros(len(r)); bad[list(ks)] = 1
+                w = np.clip(gaussian_filter1d(maximum_filter1d(bad, 15), 6.0) * 1.6 + bad, 0, 1)
+                R[i][3] = r + (new - r) * (1 - w)[:, None]
+        for i in list(R):
+            if len(R[i]) > 3: R[i] = [R[i][3], R[i][1], R[i][2]]
+        nmv += len(push)
+    for i, (r, un, tg) in R.items(): lanes[i]["p"] = r
+    log("same-direction" if same else "opposing", "lanes pushed apart to", MIN, "m:", nmv, "lane updates")
+    return T
+
+
+def kinds_K(K, p):
+    ix = np.floor((p[:, 0] - K["x0"]) / K["step"]).astype(int); iz = np.floor((p[:, 2] - K["z0"]) / K["step"]).astype(int)
+    ok = (ix >= 0) & (iz >= 0) & (ix < K["nx"]) & (iz < K["nz"])
+    kk = np.zeros(len(p), np.uint8); kk[ok] = K["K"][iz[ok], ix[ok]]
+    return kk
+
+def straighten(T, K=None, log=print, PL=None):
     rebuild_topology(T, log)
     newp = smooth_corridors(T, K, log, commit=False)
     push = {} if os.environ.get('LS_NOSEP') else separation(T, newp, log, K)
     smooth_corridors(T, K, log, push=push)
+    if PL is not None: align_to_paint(T, PL, log, K)
+    if DBG is not None and os.environ.get("LS_DBG_STOP"): sys.exit(0)
+    if not os.environ.get('LS_NOSAME'): separate_opposing(T, K, log, MIN=2.8, same=True)   # v104: 同じ向きの2車線が重なっている所（2+2車線のカーブなど）
+    if not os.environ.get('LS_NOOPP'): separate_opposing(T, K, log)
     fix_movements(T, log, K)
     conn_geometry(T, log, K)
     merge_conflict_nodes(T, log)
@@ -699,6 +1019,7 @@ if __name__ == "__main__":
     OUT = os.environ.get("LS_OUT", DATA)
     T = load(DATA)
     K = load_K(DATA)
-    straighten(T, K)
+    PL = None if os.environ.get('LS_NOPAINT') else load_paint(DATA)
+    straighten(T, K, PL=PL)
     save(T, OUT)
     print("written", OUT)
