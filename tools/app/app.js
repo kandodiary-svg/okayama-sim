@@ -1532,6 +1532,85 @@ function hedgeMat(){
   };
   Env.patch(m, "leaf"); return (_hedgeM = m);
 }
+/* ---------------- v99: 電停のホームへ上がる緩やかなスロープ（東山線・清輝橋線の全電停） ----------------
+   実際の岡山の電停は、ホームの端が横断歩道へ向かって下がるスロープになっている。データのホームは四角い台で、端は段（約 0.2〜0.6m）と柵だった。
+   ホームの端（線路の向き）から外へ、勾配 1/12（場所が無ければ 1/7 まで）・長さ 1.5〜7m の坂を足す。線路・建物・別のホームにかかる端には作らない。
+   表はホームのデータ（StopTops）から求めた: [始点 x, z（ホームの端の幅の中心）, 坂の向き ax, az（下る向き）, 幅の半分, 長さ, 上端の高さ, 下端の高さ]
+   ・坂の上のホームの端の柵は、データの形から消す（cut。StopTops の手すりにも入らない）
+   ・徒歩の足もとの高さは at()。電停のデータが無い所（小橋・中納言・田町・新西大寺町筋）は道路から乗る */
+const TramRamps = (() => {
+  const R = [
+    [-112.44, -16.5, -0.9769, -0.2139, 1.2, 4.33, 3.96, 3.6],   // 岡山駅前
+    [-78.7, -9.72, 0.9771, 0.2126, 0.6, 7, 3.96, 3.36],   // 岡山駅前
+    [305.43, -4.87, -0.9997, 0.0228, 0.42, 4.7, 3.36, 2.97],   // 西川緑道公園
+    [331.52, -5.49, 0.9997, -0.0231, 0.42, 4, 3.36, 3.03],   // 西川緑道公園
+    [544.13, -13.05, -0.9994, 0.035, 0.65, 3.9, 4.03, 3.66],   // 柳川
+    [576.22, -13.82, 0.9995, -0.0325, 0.32, 4.03, 4.03, 3.66],   // 柳川
+    [908.7, -14.95, -1, -0.0025, 0.57, 2.75, 5.29, 5.06],   // 城下
+    [940.01, -14.33, 1, 0.0002, 1.15, 4.88, 5.29, 4.89],   // 城下
+    [986.1, 310.94, -0.005, -1, 0.47, 4.5, 4.61, 4.23],   // 県庁通り
+    [986.22, 331.54, 0.005, 1, 0.47, 4.74, 4.61, 4.21],   // 県庁通り
+    [993.48, 759.15, -0.02, -0.9998, 0.5, 6.39, 5.11, 4.58],   // 西大寺町・岡山芸術創造劇場ハレノワ前
+    [993.95, 778.04, 0.0689, 0.9976, 0.5, 3.51, 5.11, 4.72],   // 西大寺町・岡山芸術創造劇場ハレノワ前
+    [1756.9, 1024.65, -1, 0.0025, 0.51, 2.28, 3.99, 3.8],   // 門田屋敷
+    [1788.59, 1024.88, 1, -0.0025, 1.02, 2, 3.99, 3.83],   // 門田屋敷
+    [2094.67, 1021.49, -1, 0.005, 0.62, 4.77, 3.95, 3.55],   // 東山・おかでんミュージアム駅
+    [2123.37, 1021.39, 1, -0.0033, 0.62, 2.43, 3.95, 3.75],   // 東山・おかでんミュージアム駅
+    [2123.62, 1029.34, 1, -0.0028, 0.72, 2.44, 3.97, 3.77],   // 東山・おかでんミュージアム駅
+    [2094.82, 1029.44, -1, 0.005, 0.72, 4.44, 3.97, 3.6],   // 東山・おかでんミュージアム駅
+    [986.88, 393.24, 0.0072, 1, 0.47, 4.91, 4.57, 4.16],   // 県庁通り
+    [986.77, 372.64, -0.005, -1, 0.47, 4.31, 4.57, 4.21],   // 県庁通り
+    [-107.11, -25.96, -0.9771, -0.2127, 1.07, 4.33, 3.96, 3.6],   // 岡山駅前
+    [-76.63, -19.33, 0.9774, 0.2114, 1.07, 7, 3.96, 3.36],   // 岡山駅前
+    [600.45, 283.01, 0.01, -1, 0.6, 2.85, 3.52, 3.28],   // 郵便局前
+    [600.33, 320.44, 0.0015, 1, 0.6, 6.2, 3.52, 3],   // 郵便局前
+    [604.64, 995.65, -0.0625, 0.998, 0.47, 3.1, 3.46, 3.2],   // 大雲寺前
+    [596.66, 1188.57, 0.0175, -0.9998, 0.42, 3.48, 3, 2.71],   // 東中央町
+    [596.15, 1216.26, -0.0175, 0.9998, 0.42, 3.45, 3, 2.72],   // 東中央町
+    [567.36, 1509.23, 0.4231, -0.9061, 1.2, 4.08, 2.98, 2.64],   // 清輝橋
+    [548.22, 1550.18, -0.4232, 0.906, 1.2, 1.5, 2.98, 2.88],   // 清輝橋
+  ];
+  // (x,z) が坂の上なら [坂, s（始点からの距離）]。始点の少し手前（ホームの中）から
+  const find = (x, z, pad) => { for(const r of R){ const dx = x - r[0], dz = z - r[1]; if(dx * dx + dz * dz > (r[5] + 3) * (r[5] + 3)) continue;
+    const s = dx * r[2] + dz * r[3], l = -dx * r[3] + dz * r[2]; if(s >= -0.15 && s <= r[5] + 0.05 && Math.abs(l) <= r[4] + (pad || 0)) return [r, s]; } return null; };
+  function at(x, z, y){
+    const f = find(x, z); if(!f) return null; const [r, s] = f, h = r[6] - (r[6] - r[7]) * Math.max(0, Math.min(1, s / r[5]));
+    return (y === undefined || Math.abs(h - y) < 0.5) ? h : null;
+  }
+  // ホームの端の柵（坂の始点の前後、坂の幅の中の縦の面・ホーム面より上）を潰す。電停（stop）と街の小物（frn）の形
+  function cut(c, q){
+    const o = c.origin, sc = c.scale; let n = 0;
+    for(let t = 0; t + 8 < c.count * 3; t += 9){
+      const X = [o[0] + q[t] * sc, o[0] + q[t + 3] * sc, o[0] + q[t + 6] * sc], Y = [o[1] + q[t + 1] * sc, o[1] + q[t + 4] * sc, o[1] + q[t + 7] * sc], Z = [o[2] + q[t + 2] * sc, o[2] + q[t + 5] * sc, o[2] + q[t + 8] * sc];
+      const cx = (X[0] + X[1] + X[2]) / 3, cy = (Y[0] + Y[1] + Y[2]) / 3, cz = (Z[0] + Z[1] + Z[2]) / 3;
+      for(const r of R){ const dx = cx - r[0], dz = cz - r[1]; if(dx * dx + dz * dz > 16) continue;
+        const s = dx * r[2] + dz * r[3], l = -dx * r[3] + dz * r[2];
+        if(s < -0.8 || s > 0.6 || Math.abs(l) > r[4] + 0.25 || cy < r[6] + 0.04 || Math.min(...Y) > r[6] + 1.6) continue;
+        for(let k = 3; k < 9; k++) q[t + k] = q[t + (k % 3)]; n++; break; }
+    }
+    return n;
+  }
+  // 坂の形: 上面（滑り止めの溝のある灰色）・両側の面・下端の点字ブロック（黄色）
+  function build(G){
+    if(!Car.G) return;
+    const pos = [], col = [], quad = (a, b, c, d, cl) => { for(const v of [a, b, c, a, c, d]){ pos.push(...v); col.push(...cl); } };
+    for(const r of R){
+      const [x0, z0, ax, az, hw, L, yT, yB] = r, px = -az, pz = ax, N = Math.max(2, Math.ceil(L / 0.5));
+      const P = (s, l, up) => { const x = x0 + ax * s + px * l, z = z0 + az * s + pz * l, h = yT - (yT - yB) * s / L; return [x, up ? h : Math.min(h, Car.hAt(x, z, h)) - 0.05, z]; };
+      for(let i = 0; i < N; i++){ const s0 = L * i / N, s1 = L * (i + 1) / N, g = (i % 2) ? [0.60, 0.60, 0.58] : [0.64, 0.64, 0.62];
+        const tile = i === N - 1 ? [0.86, 0.70, 0.18] : g;   // 下端は警告の点字ブロック
+        quad(P(s0, -hw, 1), P(s1, -hw, 1), P(s1, hw, 1), P(s0, hw, 1), tile);
+        quad(P(s0, -hw, 0), P(s1, -hw, 0), P(s1, -hw, 1), P(s0, -hw, 1), [0.52, 0.52, 0.50]);
+        quad(P(s0, hw, 1), P(s1, hw, 1), P(s1, hw, 0), P(s0, hw, 0), [0.52, 0.52, 0.50]); }
+      // 上の端（ホームとのつなぎ目）の黄色い線
+      const e = 0.3, a = P(0.02, -hw, 1), b = P(e, -hw, 1), c = P(e, hw, 1), d = P(0.02, hw, 1); for(const v of [a, b, c, d]) v[1] += 0.004; quad(a, b, c, d, [0.86, 0.70, 0.18]);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); Env.patch(m, "color");
+    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.name = "tramramps"; G.add(mesh);
+  }
+  return { at, cut, build, R };
+})();
 /* ---------------- v51: 駅前の通りの小物（街の写真を参考に、見て形を合わせた。写真そのものは使っていない） ----------------
    ・旧 岡山駅前電停（大通りの中央、x −6.8〜27.7）の上屋: 赤いアーチの屋根と「路面電車 Street Car」の帯（以前の茶色の平らな屋根は buildChunks で消す）
    ・その東の端の中央分離帯の花壇（石の縁・刈り込みの植え込み・ツツジ・オレンジの木の枠の植木鉢）
@@ -1548,7 +1627,8 @@ const StreetProps = (() => {
       const cx = o[0] + (q[t] + q[t + 3] + q[t + 6]) / 3 * sc, cy = o[1] + (q[t + 1] + q[t + 4] + q[t + 7]) / 3 * sc, cz = o[2] + (q[t + 2] + q[t + 5] + q[t + 8]) / 3 * sc;
       const inA = cx > SHEL.x0 - 0.5 && cx < SHEL.x1 + 0.5;   // アーチの外では柱も消す（屋根の無いホーム）
       if(cx > -8 && cx < 29 && cz > -5.6 && cz < -0.6 && cy < SHEL.top + 4 && (cy > SHEL.top + 2.3 || (!inA && cy > SHEL.top + 1.3))){ for(let k = 3; k < 9; k++) q[t + k] = q[t + (k % 3)]; n++; }
-      else if(inShel(SHEL2, cx, cz, 0.6) && ((cy > SHEL2.top + 2.3 && cy < SHEL2.top + 4) || (cy > SHEL2.top + 0.4 && Math.abs(cz - (SHEL2.z0 + SHEL2.z1) / 2) < 0.35 && cy < SHEL2.top + 4))){ /* 屋根と、ホームの真ん中の古い柱 */ for(let k = 3; k < 9; k++) q[t + k] = q[t + (k % 3)]; n++; }
+      else if(cx > -116 && cx < -72 && cz > -31 && cz < -3 && cy > 4.1 && cy < 14){ /* v99: 駅前広場の電停の大屋根と柱（バスターミナルの上屋と同じ高さで線路の上までせり出していた）と、広場からホームへ入れなくしていた柵（ホーム面 3.96m より上の物）を消す */ for(let k = 3; k < 9; k++) q[t + k] = q[t + (k % 3)]; n++; }
+      else if(inShel(SHEL2, cx, cz, 0.6) &&((cy > SHEL2.top + 2.3 && cy < SHEL2.top + 4) || (cy > SHEL2.top + 0.4 && Math.abs(cz - (SHEL2.z0 + SHEL2.z1) / 2) < 0.35 && cy < SHEL2.top + 4))){ /* 屋根と、ホームの真ん中の古い柱 */ for(let k = 3; k < 9; k++) q[t + k] = q[t + (k % 3)]; n++; }
     }
     // v60: 柱・柵は写真では銀色に近い灰色（以前は焦げ茶）。ホーム面より上の茶色の頂点だけ灰色に
     if(buf && c.col !== undefined){ const cl = new Uint8Array(buf, c.col, c.count * 4);
@@ -1747,6 +1827,7 @@ const StreetProps = (() => {
     try { lamps(G); shelters(G); } catch(e){ console.warn("lamps", e); }
     try { aeon(G); } catch(e){ console.warn("aeon", e); }
     try { Plaza.build3D(G); } catch(e){ console.warn("plaza", e); }
+    try { TramRamps.build(G); } catch(e){ console.warn("ramps", e); }   // v99
     scene.add(G);
   }
   return { build, hideOldRoof };
@@ -4556,6 +4637,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
         if(dy>0.3+0.15*L){ for(let k=3;k<9;k++) q[t+k]=q[t+(k%3)]; nb++; }
       }
       if(nb) MarkFix.n+=nb; }
+    if(c.layer==="stop"||c.layer==="frn") TramRamps.cut(c, q);   // v99: スロープの上のホームの端の柵
     if((c.layer==="stop"||c.layer==="frn") && Car.G) StopTops.add(c, q);   // v71: 電停のホームの上面（歩く高さ）
     geo.setAttribute("position", new THREE.BufferAttribute(q,3));
     if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined) facadeGroundV(c, buf, q);   // v48
@@ -15069,6 +15151,7 @@ const Walk=(()=>{
     if(pl && (y===undefined || Math.abs(pl.y-y)<0.72)) return pl.y;
     if((x>=-6 && x<=27 && z>=-4.45 && z<=-1.75 || x>=57.4 && x<=84.1 && z>=-5 && z<=-2.75) &&
       (y===undefined || Math.abs(y-3.16)<0.72)) return 3.16;
+    { const rp=TramRamps.at(x,z,y); if(rp!==null){ const t2=StopTops.at(x,z,rp); return t2!==null && t2>rp && t2-rp<0.62 ? t2 : rp; } }   // v99: 電停のスロープ（ホームと重なる所はホームの高さ）
     const g=Car.hAt(x,z,y), tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
     if(tp!==null && tp>g+0.05 && (y===undefined || tp-y<(Math.abs(y-g)<0.1?0.62:0.45))) return tp;   // 0.45m までの段は上がる。v85: 道路から電停のホーム（約 0.5m）へは 0.62m まで
     return g;
