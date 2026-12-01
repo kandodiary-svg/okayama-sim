@@ -4596,18 +4596,24 @@ const Lift = { R: [], ready: null, n: 0, walls: null,
     for(const r of (j && j.rasters) || []){
       const N = r.nx * r.nz, D = new Int16Array(N), Y = new Int16Array(N), G = new Int16Array(N), A = new Uint8Array(N);
       for(const [jj, i0, d, y, g, a] of r.rows) for(let k = 0; k < d.length; k++){ const q = jj * r.nx + i0 + k; D[q] = d[k]; Y[q] = y[k]; G[q] = g[k]; A[q] = a[k]; }
+      // 小さな飛び地（30 升未満）の持ち上げは捨てる（線路脇に浮いた壁・路面のこぶになっていた）
+      { const nx = r.nx, nz = r.nz, seen = new Uint8Array(N), st = [];
+        for(let q0 = 0; q0 < N; q0++){ if(!D[q0] || seen[q0]) continue; const comp = []; st.push(q0); seen[q0] = 1;
+          while(st.length){ const q = st.pop(); comp.push(q); const i = q % nx, j = (q / nx) | 0;
+            for(const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){ const ii = i + di, jj = j + dj; if(ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue; const qq = jj * nx + ii; if(D[qq] && !seen[qq]){ seen[qq] = 1; st.push(qq); } } }
+          if(comp.length < 30) for(const q of comp) D[q] = 0; } }
       this.R.push({ x0: r.x0, z0: r.z0, nx: r.nx, nz: r.nz, x1: r.x0 + r.nx, z1: r.z0 + r.nz, D, Y, G, A });
     }
   },
   // (x,z) の升: [raster, index]。無ければ null
   cell(x, z){ for(const r of this.R){ if(x < r.x0 || z < r.z0 || x >= r.x1 || z >= r.z1) continue; const k = Math.floor(z - r.z0) * r.nx + Math.floor(x - r.x0); if(r.D[k]) return [r, k]; } return null; },
   // 頂点 (x,y,z) を上げる量
-  dy(x, y, z){
+  dy(x, y, z, deep){
     const c = this.cell(x, z); if(!c) return 0; const [r, k] = c, d = r.D[k] / 100, y0 = r.Y[k] / 100, g = r.G[k] / 100;
     if(y > y0 + 12) return 0;
     // 路面の高さ（車線の高さ Y0 の 0.8m 下より上）は全部上げる。路面の網と車線の高さが少し違うだけで上げ量が減り、路面が波打っていた
     // 橋（地面から離れた道）は桁の厚さ（2.2m）まで一緒に上げる（桁の下面だけ少ししか上がらず、橋の下に面が垂れていた）
-    const top = y0 - (r.A[k] ? 0.8 : 2.2); if(y >= top) return d;
+    const top = y0 - (deep && !r.A[k] ? 2.2 : 0.8); if(y >= top) return d;   // deep: 橋の桁（bridge・brail 層）だけ。路面の層は 0.8m（下の段の道を巻き込まない）
     if(r.A[k] || top - g < 0.7){ const t = (y - (top - 0.5)) / 0.5; return t <= 0 ? 0 : d * t; }
     const t = (y - g) / (top - g); return t <= 0 ? 0 : d * t;
   },
@@ -4621,13 +4627,17 @@ const Lift = { R: [], ready: null, n: 0, walls: null,
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, z = o[2] + q[i + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
     if(!this.hit(x0, x1, z0, z1)) return q;
     // ファイルの中の配列は書き換えない（区画を読み直すたびに二重に上がっていた）。上げる頂点がある時だけ写しを作る
-    let out = null, m = 0;
-    for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc, d = this.dy(x, y, z); if(!d) continue;
+    let out = null, m = 0; const deep = c.layer === "bridge" || c.layer === "brail";
+    for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc, d = this.dy(x, y, z, deep); if(!d) continue;
       const v = q[i + 1] + d / sc;
       if(!out) out = Int16Array.from(q);
       if(out instanceof Int16Array && (v > 32767 || v < -32768)) out = Float32Array.from(out);
       out[i + 1] = out instanceof Int16Array ? Math.round(v) : v; m++; }
     if(!out) return q;
+    // 橋の横の幕（skirt）・法面（cutface）は、持ち上げた所では消す（引き伸ばされて橋の下に垂れた幕・壁になっていた。縁は擁壁が受け持つ）
+    if(c.layer === "skirt" || c.layer === "cutface"){
+      for(let t = 0; t + 8 < n * 3; t += 9){ let lift = false; for(let v = 0; v < 9; v += 3){ if(out[t + v + 1] - q[t + v + 1] > 0.3 / sc){ lift = true; break; } }
+        if(lift) for(let v = 3; v < 9; v++) out[t + v] = out[t + (v % 3)]; } }
     if(m) this.n += m;
     return out;
   },
@@ -4672,14 +4682,15 @@ const Lift = { R: [], ready: null, n: 0, walls: null,
     const wallC = [0.74, 0.73, 0.70], railC = [0.62, 0.63, 0.64];
     // 壁は 1m 升の持ち上げた範囲の輪郭（升の中心を結ぶ marching squares）に沿って立てる。升の辺に沿うと階段状にぎざぎざした
     for(const r of this.R){
-      const nx = r.nx, nz = r.nz, In = k => r.D[k] > 0, Wl = k => r.D[k] >= 30 && (r.A[k] || r.Y[k] - r.G[k] < 150);
+      const nx = r.nx, nz = r.nz, In = k => r.D[k] > 0;
+      // 地上の道を持ち上げた升（A）の近く 3 升も壁の対象（縁の升は A でないことが多く、壁が途切れて板が並んで見えた）
+      const A3 = new Uint8Array(nx * nz); for(let j = 0; j < nz; j++) for(let i = 0; i < nx; i++){ if(!r.A[j * nx + i]) continue; for(let dj = -3; dj <= 3; dj++) for(let di = -3; di <= 3; di++){ const ii = i + di, jj = j + dj; if(ii >= 0 && jj >= 0 && ii < nx && jj < nz) A3[jj * nx + ii] = 1; } }
+      const Wl = k => r.D[k] >= 30 && (A3[k] || r.Y[k] - r.G[k] < 150);
       const P_ = (i, j) => [r.x0 + i + 0.5, r.z0 + j + 0.5];
       for(let j = 0; j < nz - 1; j++) for(let i = 0; i < nx - 1; i++){
         const k00 = j * nx + i, k10 = k00 + 1, k01 = k00 + nx, k11 = k01 + 1, ks = [k00, k10, k11, k01];
         const c = (In(k00) ? 1 : 0) | (In(k10) ? 2 : 0) | (In(k11) ? 4 : 0) | (In(k01) ? 8 : 0); if(c === 0 || c === 15) continue;
         const ins = ks.filter(k => In(k) && Wl(k)); if(!ins.length) continue;
-        // 外側が持ち上げた範囲の外でも、同じくらいの高さの面（隣の橋・高い地面）なら壁は要らない
-        const outs = ks.filter(k => !In(k)); if(outs.length && outs.every(k => r.G[k] / 100 > Math.max(...ins.map(q => (r.Y[q] + r.D[q]) / 100)) - 0.8)) continue;
         const [x, z] = P_(i, j);
         const E = [[x + 0.5, z], [x + 1, z + 0.5], [x + 0.5, z + 1], [x, z + 0.5]];   // 下・右・上・左の辺の中点
         const SEG = { 1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]], 5: [[3, 0], [1, 2]], 6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[2, 0]], 10: [[0, 1], [2, 3]], 11: [[2, 1]], 12: [[1, 3]], 13: [[1, 0]], 14: [[0, 3]] }[c];
