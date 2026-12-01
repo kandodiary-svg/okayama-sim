@@ -90,6 +90,8 @@ def protected(l, i):
 
 
 # ---------------------------------------------------------------- 道路の持ち上げ
+# 持ち上げない所: 上下 2 段の道が重なる立体交差（上の段に下の段への開口部がある）。持ち上げると開口部が埋まり、路面が山のように盛り上がって壊れた
+SKIP_AREAS = [(-3561.0, 1582.0, 45.0, "西バイパス（山陽本線の上、下の道への開口部がある交差点）")]
 SRC = {}   # 持ち上げの元の点（線路の真上・踏切）: 点の番号 → 必要な高さ
 
 
@@ -118,6 +120,7 @@ def road_lift(T, JR, log=print):
             req = ry - 0.03; nlev += 1          # 踏切: 道路をレール面へ
         else:
             continue
+        if any(math.hypot(P[j, 0] - ax, P[j, 2] - az) < ar for ax, az, ar, _ in SKIP_AREAS): continue
         if req > P[j, 1] + 0.05: src[j] = max(src.get(j, -1e9), req)
     log("road over rail / level-crossing points", nover, nlev, "need lift", len(src))
     SRC.clear(); SRC.update(src)
@@ -283,7 +286,7 @@ def fix_piers(JR, raised, log=print):
 
 
 # ---------------------------------------------------------------- 格子（走行・画面）
-def rasters(D, dl, P, log=print):
+def rasters(D, dl, P, log=print, JR=None):
     s = D["s"]; m = dl > 0.02
     if not m.any(): return [], 0
     pts = P[m]
@@ -340,6 +343,10 @@ def rasters(D, dl, P, log=print):
             edge = ~road & np.isfinite(d2)
             Dr[edge] = Dr[rt[j2[edge]]]; Y0 = np.where(edge, Y0[rt[np.minimum(j2, len(rt) - 1)]], Y0)
         Dr = np.where(Dr > 0.02, Dr, 0.0)
+        # 地上の道を持ち上げた升（擁壁が立つ）は、線路の中心から 3.2m 以内には広げない（擁壁が線路の砂利・架線柱に食い込んでいた）
+        if JR is not None:
+            RP_ = rails(JR)[0]; dr_, _ = cKDTree(RP_[:, [0, 2]]).query(np.c_[X, Z], distance_upper_bound=3.2)
+            Dr = np.where(np.isfinite(dr_) & ~road & ~use_up & (Y0 - G < 0.8), 0.0, Dr)   # 道の升そのもの（踏切）は残す
         # 升の値をならす（同じ段の隣の升 3x3 の平均を 8 回、σ≈2m）。車線ごとの持ち上げ量の違い（交差点の中の線どうしなど）で
         # 路面に 15〜30cm の段ができ、白線が折れて見えた。車線の点もならした値に合わせる（下の pts_fix）
         Dg = Dr.reshape(nz, nx); Yg = np.nan_to_num(Y0, nan=-99).reshape(nz, nx); M = Dg > 0
@@ -428,7 +435,7 @@ def main():
     JR = json.load(open(os.path.join(DATA, "jr.json")))
     D = load_drive()
     dl, P, segs, off = road_lift(T, JR)
-    R, nc = rasters(D, dl, P)          # dl を升の値に合わせてから道に当てる
+    R, nc = rasters(D, dl, P, JR=JR)          # dl を升の値に合わせてから道に当てる
     apply_road(T, dl, P, segs, off)
     raised, blocked = rail_lift(T, JR)
     fix_piers(JR, raised)

@@ -6127,7 +6127,17 @@ const Lift = { R: [], ready: null, n: 0, walls: null,
         for(let q0 = 0; q0 < N; q0++){ if(!D[q0] || seen[q0]) continue; const comp = []; st.push(q0); seen[q0] = 1;
           while(st.length){ const q = st.pop(); comp.push(q); const i = q % nx, j = (q / nx) | 0;
             for(const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){ const ii = i + di, jj = j + dj; if(ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue; const qq = jj * nx + ii; if(D[qq] && !seen[qq]){ seen[qq] = 1; st.push(qq); } } }
-          if(comp.length < 30) for(const q of comp) D[q] = 0; } }
+          if(comp.length < 30) for(const q of comp) D[q] = 0; }
+        // 持ち上げた範囲の中の小さな穴（60 升未満、外につながらない）は周りの値で埋める（穴の周りに輪の形の擁壁が立っていた）
+        seen.fill(0);
+        for(let q0 = 0; q0 < N; q0++){ if(D[q0] || seen[q0]) continue; const comp = []; let edge = false; st.push(q0); seen[q0] = 1;
+          while(st.length){ const q = st.pop(); comp.push(q); const i = q % nx, j = (q / nx) | 0; if(i === 0 || j === 0 || i === nx - 1 || j === nz - 1) edge = true;
+            for(const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){ const ii = i + di, jj = j + dj; if(ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue; const qq = jj * nx + ii; if(!D[qq] && !seen[qq]){ seen[qq] = 1; st.push(qq); } } }
+          if(edge || comp.length >= 60) continue;
+          for(let it = 0; it < 30; it++){ let left = 0; for(const q of comp){ if(D[q]) continue; const i = q % nx, j = (q / nx) | 0; let sd = 0, sy = 0, sg = 0, sa = 0, c = 0;
+              for(const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){ const qq = (j + dj) * nx + i + di; if(D[qq]){ sd += D[qq]; sy += Y[qq]; sg += G[qq]; sa += A[qq]; c++; } }
+              if(c){ D[q] = Math.max(1, Math.round(sd / c)); Y[q] = Math.round(sy / c); G[q] = Math.round(sg / c); A[q] = sa * 2 >= c ? 1 : 0; } else left++; }
+            if(!left) break; } } }
       this.R.push({ x0: r.x0, z0: r.z0, nx: r.nx, nz: r.nz, x1: r.x0 + r.nx, z1: r.z0 + r.nz, D, Y, G, A });
     }
   },
@@ -6221,9 +6231,12 @@ const Lift = { R: [], ready: null, n: 0, walls: null,
         const E = [[x + 0.5, z], [x + 1, z + 0.5], [x + 0.5, z + 1], [x, z + 0.5]];   // 下・右・上・左の辺の中点
         const SEG = { 1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]], 5: [[3, 0], [1, 2]], 6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[2, 0]], 10: [[0, 1], [2, 3]], 11: [[2, 1]], 12: [[1, 3]], 13: [[1, 0]], 14: [[0, 3]] }[c];
         let top = -1e9, bot = 1e9, dm = 0; for(const k of ins){ top = Math.max(top, (r.Y[k] + r.D[k]) / 100); bot = Math.min(bot, Math.min(r.G[k], r.Y[k]) / 100 - 0.3); dm = Math.max(dm, r.D[k] / 100); }
-        for(const [ea, eb] of SEG){ const a = E[ea], b = E[eb];
-          quad([a[0], bot, a[1]], [b[0], bot, b[1]], [b[0], top + 0.05, b[1]], [a[0], top + 0.05, a[1]], wallC);
-          if(dm > 1.2) quad([a[0], top + 0.05, a[1]], [b[0], top + 0.05, b[1]], [b[0], top + 1.0, b[1]], [a[0], top + 1.0, a[1]], railC); }
+        // 壁の上端は辺ごとに、その辺の内側の升の路面の高さ（升ごとの最大にすると階段状になった）
+        const EK = [[k00, k10], [k10, k11], [k11, k01], [k01, k00]];
+        const tAt = e => { const [p, q] = EK[e], kk = In(p) ? p : q; return In(kk) ? (r.Y[kk] + r.D[kk]) / 100 : top; };
+        for(const [ea, eb] of SEG){ const a = E[ea], b = E[eb], ta = tAt(ea), tb = tAt(eb);
+          quad([a[0], bot, a[1]], [b[0], bot, b[1]], [b[0], tb + 0.05, b[1]], [a[0], ta + 0.05, a[1]], wallC);
+          if(dm > 1.2) quad([a[0], ta + 0.05, a[1]], [b[0], tb + 0.05, b[1]], [b[0], tb + 1.0, b[1]], [a[0], ta + 1.0, a[1]], railC); }
       }
       // 車の落ちる縁（外側の升）には見えない壁
       for(let j = 0; j < nz; j++) for(let i = 0; i < nx; i++){ const k = j * nx + i; if(!(r.D[k] >= 120 && (r.A[k] || r.Y[k] - r.G[k] < 80))) continue;
