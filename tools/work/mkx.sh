@@ -9,5 +9,5 @@ cat $A/vehicles.js $A/app.js > $O/okaden.js
 H=$(md5sum $O/okaden.js | cut -c1-10)
 tail -n1 $A/head.html | grep -q '^<script>$' || { echo "head.html の最後の行が <script> ではない"; exit 1; }
 for pg in menu play; do f=$O/index.html; [ $pg = play ] && f=$O/play.html
-  { printf '<!doctype html><meta charset="utf-8">\n'; head -n -1 $A/head.html; printf '<script>window.OKA_PAGE="%s";</script>\n<script src="okaden.js?v=%s"></script>\n' $pg $H; } > $f; done
+  { printf '<!doctype html><html lang="ja"><meta charset="utf-8">\n'; head -n -1 $A/head.html; printf '<script>window.OKA_PAGE="%s";</script>\n<script src="okaden.js?v=%s"></script>\n' $pg $H; } > $f; done
 echo "built $O (okaden.js v=$H)"

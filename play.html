@@ -1,8 +1,8 @@
-<!doctype html><meta charset="utf-8">
+<!doctype html><html lang="ja"><meta charset="utf-8">
 <title>OKADEN 岡山シミュレーター</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23c4391b'/%3E%3Crect x='12' y='20' width='40' height='22' rx='5' fill='%23fff'/%3E%3Crect x='17' y='25' width='8' height='7' fill='%23c4391b'/%3E%3Crect x='28' y='25' width='8' height='7' fill='%23c4391b'/%3E%3Crect x='39' y='25' width='8' height='7' fill='%23c4391b'/%3E%3Ccircle cx='21' cy='46' r='3.5' fill='%23fff'/%3E%3Ccircle cx='43' cy='46' r='3.5' fill='%23fff'/%3E%3Cpath d='M24 20 L32 12 L40 20' stroke='%23fff' stroke-width='3' fill='none'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0c110d"><meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0c110d"><meta name="format-detection" content="telephone=no"><meta name="description" content="岡山の街を、路面電車・JR・新幹線・路線バス・車・ヘリ・徒歩で走り回れるブラウザのシミュレーター（実際の時刻表・街並み）"><meta property="og:title" content="OKADEN 岡山シミュレーター"><meta property="og:description" content="岡山の街を、路面電車・JR・新幹線・路線バス・車・ヘリ・徒歩で走り回れるブラウザのシミュレーター"><meta property="og:type" content="website">
 <script>
 /* v41.13: 起動の失敗を画面に出す。以前は three.js を外部サイトから読み込む間ページが真っ白で、読み込みに失敗すると「読み込み中…」のまま何も出なかった。
    three.js は自サイト（vendor/）から読み、画面（メニュー）を先に描く。画質・データは変えない */
@@ -84,7 +84,7 @@ body.page-play #menu{ visibility:hidden; }
 .busui{ display:none; } .busui.on{ display:block; }
 .busui .bpanel{ position:absolute; left:12px; top:calc(58px + env(safe-area-inset-top,0px)); width:min(300px, calc(100% - 24px)); background:rgba(23,20,15,.86); border:1px solid var(--line); border-radius:2px; padding:10px 12px; }
 .busui .bpanel h2{ margin:2px 0 0; font-size:18px; } .busui .bpanel .row{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
-.busui .bpanel .dist b{ font-size:22px; color:var(--amber); font-variant-numeric:tabular-nums; }
+.busui .bpanel .dist b{ font-size:22px; color:var(--amber); font-variant-numeric:tabular-nums; } .busui .bpanel .dist{ white-space:nowrap; flex:0 0 auto; }
 .busui .req{ display:inline-block; margin-top:6px; padding:2px 10px; border-radius:3px; background:#2a2418; color:#6d624c; font-weight:900; letter-spacing:.1em; }
 .busui .req.on{ background:#b3261e; color:#fff; box-shadow:0 0 10px #e6503e; }
 .busui .small{ font-size:11.5px; color:#a99f88; margin-top:4px; }
@@ -191,7 +191,7 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
 .navi-bar button{ width:30px; height:30px; border-radius:6px; border:1px solid var(--line); background:rgba(23,20,15,.9); color:var(--cream); font-size:16px; font-weight:700; font-family:inherit; cursor:pointer; line-height:1; }
 .navi-bar button.on{ background:#3a2f18; color:var(--amber); border-color:var(--amber); }
 .navi-info{ margin-top:6px; background:rgba(23,20,15,.88); border:1px solid var(--line); border-radius:3px; padding:5px 9px; text-align:center; }
-.navi-info #navi-rd{ font-size:12.5px; color:#f1ead9; font-weight:700; min-height:16px; } .navi-info #navi-ll{ font-size:11px; color:#a99f88; font-variant-numeric:tabular-nums; }
+.navi-info #navi-rd{ font-size:12.5px; color:#f1ead9; font-weight:700; min-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .navi-info #navi-ll{ font-size:11px; color:#a99f88; font-variant-numeric:tabular-nums; }
 /* ---------- GAME UI ---------- */
 .ui{ position:fixed; inset:0; z-index:10; pointer-events:none; display:none; }
 .ui.on{ display:block; }
@@ -228,7 +228,7 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
 .kicker{ font-size:10.5px; letter-spacing:.14em; color:var(--brass); }
 .mrow{ display:flex; justify-content:space-between; align-items:baseline; margin-top:2px; }
 .mrow h2{ margin:0; font-size:19px; }
-.mrow .dist{ font-size:13px; color:#cfc5ac; }
+.mrow .dist{ font-size:13px; color:#cfc5ac; white-space:nowrap; flex:0 0 auto; margin-left:8px; } .mrow h2{ min-width:0; overflow-wrap:anywhere; }
 .mrow .dist b{ font-size:20px; color:var(--amber); }
 .progtrack{ height:4px; background:rgba(255,255,255,.12); border-radius:2px; margin-top:8px; overflow:hidden; }
 .progtrack i{ display:block; height:100%; width:0%; background:var(--amber); }
@@ -295,7 +295,7 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
   background:rgba(23,20,15,.94); border:1px solid var(--line); border-radius:2px;
   color:var(--cream); padding:9px 2px; font-size:10.5px; line-height:1.5; cursor:pointer; font-family:inherit;
 }
-.touch button .sym{ display:block; font-size:14px; font-weight:900; }
+.touch button .sym{ display:block; font-size:14px; font-weight:900; } .touch button .sym i{ font-style:normal; } body.touchui .touch button .sym .kk, body:not(.touchui) .touch button .sym .ti{ display:none; }
 .touch button.brake{ color:#f2b3a6; } .touch button.power{ color:#bfe0b4; }
 .touch button.emergency{ color:#f2b3a6; border-color:rgba(214,84,63,.5); }
 
@@ -447,6 +447,7 @@ body.nav-on .stpop{ top:calc(210px + env(safe-area-inset-top,0px)); }   /* v42: 
 #menu[data-mode="car"]{ --lc:var(--c-car); } #menu[data-mode="heli"]{ --lc:var(--c-heli); }
 #menu button, #menu select{ font-family:inherit; }
 #menu button:focus-visible, #menu a:focus-visible, #menu summary:focus-visible, #menu select:focus-visible{ outline:3px solid var(--led); outline-offset:2px; }
+.overlay button:focus-visible, #home-confirm button:focus-visible, .iconbtn:focus-visible, .touch button:focus-visible, .carui button:focus-visible{ outline:3px solid #ffd27a; outline-offset:2px; }
 #menu .ic{ display:block; width:100%; height:100%; }
 
 .mn{ width:min(1180px,100%); height:min(760px,100%); display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; background:var(--navy); border-radius:16px; overflow:hidden; box-shadow:0 30px 90px rgba(3,6,12,.6); }
@@ -550,6 +551,7 @@ body.nav-on .stpop{ top:calc(210px + env(safe-area-inset-top,0px)); }   /* v42: 
 #menu .hstart-opt.on, #menu .cstart-opt.on, #menu .cstart-dir.on, #menu .time-opt.on, #menu .rain-opt.on, #menu .look-opt.on, #menu .shadow-opt.on, #menu .post-opt.on{ background:var(--lc); border-color:var(--lc); color:#fff; }
 #mw-start-sel{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; }
 #mw-place{ min-width:240px; padding:9px 12px; border:2px solid var(--rule); border-radius:12px; background:#fff; color:var(--ink); font-size:14px; }
+#walk-start{ min-width:220px; margin-left:6px; padding:9px 12px; border:2px solid var(--rule); border-radius:12px; background:#fff; color:var(--ink); font-size:14px; } #walk-note label{ display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px; font-weight:700; }
 
 /* 補足（開いて読む） */
 .mn-help{ margin:16px 0 4px; font-size:13px; color:var(--ink-2); }
@@ -666,6 +668,8 @@ body.nav-on .stpop{ top:calc(210px + env(safe-area-inset-top,0px)); }   /* v42: 
    viewport の指定が無かったため、スマホでは 980px 幅の画面を縮めて表示していた（文字が小さく、横向きでは下が切れていた）。
    ここでは 横向きの低い画面（高さ 520px 以下）用の並べ方と、補足（操作方法など）を画面いっぱいの板で開くことを足す */
 html,body{ -webkit-text-size-adjust:100%; text-size-adjust:100%; overscroll-behavior:none; }
+/* v97: スマホの運転・散策の画面では、長押しで計器や案内の文字が選ばれて青くなり、虫めがね・コピーのメニューが出ていた（入力欄はそのまま） */
+body.touchui.page-play *:not(input):not(textarea):not(select){ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
 @media (max-width:900px), (max-height:520px){
   #menu .mdet[open] > .mdet-body{ position:fixed; left:calc(10px + env(safe-area-inset-left,0px)); right:calc(10px + env(safe-area-inset-right,0px)); top:calc(10px + env(safe-area-inset-top,0px)); bottom:calc(64px + env(safe-area-inset-bottom,0px)); width:auto; max-height:none; z-index:30; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
@@ -701,7 +705,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
 </style>
 
 <canvas id="world"></canvas>
-<div id="boot-err" role="alert" hidden><span id="boot-err-msg"></span><button type="button" id="boot-retry" hidden>再読み込み</button></div>
+<noscript><p style="position:fixed;inset:auto 0 0 0;z-index:99;margin:0;padding:14px;background:#7a1d10;color:#fff;font-size:15px;text-align:center">このシミュレーターは JavaScript を使います。ブラウザの設定で JavaScript を有効にしてください。</p></noscript><div id="boot-err" role="alert" hidden><span id="boot-err-msg"></span><button type="button" id="boot-retry" hidden>再読み込み</button></div>
 <div class="veil"></div>
 
 <!-- MENU -->
@@ -756,7 +760,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
           <section class="mn-sec" id="sec-course">
             <h2 class="mn-step"><span id="course-title">路線と車両</span></h2>
 
-            <div id="walk-note" style="display:none"><p>岡山駅前から街を自由に散策できます。停車中の路面電車・バス・JR（在来線・新幹線）には乗客として乗れ、道ばたで H を押して手を上げればタクシーも止まります。P で一時停止。</p><label>出発地点 <select id="walk-start"><option value="tram">岡山駅前電停</option><option value="bus">岡山駅東口 バスのりば</option><option value="jr">岡山駅 JR乗車口</option></select></label></div>
+            <div id="walk-note" style="display:none"><p>岡山駅前から街を自由に散策できます。停車中の路面電車・バス・JR（在来線・新幹線）には乗客として乗れ、道ばたで手を上げれば（H キー・スマホは「タクシーを呼ぶ」）タクシーも止まります。歩いて名所に近づくと「岡山めぐり」のスタンプも集まります。</p><label>出発地点 <select id="walk-start"><option value="tram">岡山駅前電停</option><option value="bus">岡山駅東口 バスのりば</option><option value="jr">岡山駅 JR乗車口</option></select></label></div>
 <div id="routes-wrap">
               <div class="mn-sub"><span>路線</span><small>往復とも選べます</small></div>
               <div class="routes" id="routes"></div>
@@ -874,15 +878,15 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
     <footer class="mn-foot">
       <div class="mn-foot-l">
         <div class="mn-links">
-          <details class="mdet"><summary>操作方法</summary><div class="mdet-body">マスコン W 進める・S 戻す　ブレーキ ↓ 強める・↑ 緩める　C 両方を戻す　D ドア　V 視点切替　Space 非常制動　J スタンプ帳（岡山めぐり）　P 一時停止（どのモードでも。別のアプリに切り替えたときも自動で止まります）<br>ゲームパッド（Xbox・PlayStation 系の標準配置）にも対応: 電車 RB/LB マスコン・RT/LT ブレーキ・A ドア、車とバス 左スティック ハンドル・RT アクセル・LT ブレーキ・A 扉・Back ギア、ヘリ 左右のスティックと RT/LT。選んだ設定と最高記録はこのブラウザに保存されます</div></details>
-          <details class="mdet"><summary>データについて</summary><div class="mdet-body">国土交通省 PLATEAU（岡山市2025）の建物約2.9万棟（うち約9千棟は外壁写真付き。近くの建物は元の解像度の写真で表示）・車道/歩道/交通島・街路樹・地形と旭川に、OpenStreetMap の上下線別の線路・電停・車線数・横断歩道・信号・バス停、国土地理院の航空写真を重ねて再現。線路・軌道敷は路面の実測高さに合わせて敷設しています。<br>出典：国土交通省 Project PLATEAU 岡山市（2025年度）CC BY 4.0／© OpenStreetMap contributors（ODbL）／国土地理院 シームレス空中写真・標高タイル。効果音（車・バス・ヘリ・マスコンのノッチ音）は Freesound の CC0 素材（AndrewAlexander・Dmitry_mansurev64・priesjensen・RutgerMuller・Logicogonist・DuranBurrus・qubodup・florianreichelt・am7・okpato123・LaurenPonder・UnderlinedDesigns・schots・xkeril・Mihacappy・BlondPanda）を切り出して使用。開始画面の行先表示器のドット文字は DotGothic16（© The DotGothic16 Project Authors、SIL Open Font License 1.1）。JR の列車（山陽新幹線・山陽本線・宇野線・津山線・吉備線）は OSM の線路に沿って走り、岡山駅に停車します（本数は昼間の平均的な値、車両の形・色と新幹線の高架の高さは簡略・仮定）。歩行者・自転車は OSM の歩道・横断歩道・商店街に沿って歩き、歩行者用信号に従います（人数・歩く速さ・信号の秒数は一般的な値による仮定）。周りの電車・車は信号・前の車両に従って自動で走ります（車線は OSM の道路と PLATEAU の車道範囲から推定、交通量は仮定）。単線区間（引上線・終端）は閉そく信号で1編成ずつ。加減速度は一般的な路面電車の性能値、信号の現示は幹線道路の標準的な周期（120秒）による仮定、架線柱の位置（センターポール区間以外）は推定です。車両は9200形の公表諸元（2車体連接・全長18.0m・幅2.4m）と、3000形（元 東武日光軌道線100形・12m級単車・45kW×2 直接制御・石津式パンタグラフ）の資料に基づく簡略モデルです。</div></details>
+          <details class="mdet"><summary>操作方法</summary><div class="mdet-body"><b>電車・JR</b>　マスコン W 進める・S 戻す　ブレーキ ↓ 強める・↑ 緩める　C 両方を戻す　D ドア　H 警笛　V 視点切替　Q/E 左右の確認（運転台）　Space 非常制動　I 時刻表　F2 運転補助を隠す<br><b>車・バス</b>　↑/W アクセル　↓/S ブレーキ（止まって長押しで後退）　←→/A D ハンドル　Space 急ブレーキ　R ギア　C 定速走行（＋/− で調整）　H クラクション　F 扉（バス）　T 道路に戻る　V 視点　Q/E・Z 左右・後ろを見る　Shift スポーツ<br><b>ヘリ</b>　W/S 前後　A/D 旋回　Q/E 横移動　R・Space 上昇　F・C 下降　Shift 速く　V 視点　O 自動周回<br><b>徒歩</b>　W/S 前後　A/D 左右　Q/E・←→ 向き（クリックでマウス）　Shift 走る　C 座る・立つ　F 乗る・降りる　H タクシーを呼ぶ　B 降車ボタン　I 時刻表　V 視点　M 音<br><b>どのモードでも</b>　J スタンプ帳（岡山めぐり）　N 時間帯　M 雨（徒歩以外）　P 一時停止（別のアプリに切り替えたときも自動で止まります）　Esc 画面を閉じる<br>ゲームパッド（Xbox・PlayStation 系の標準配置）にも対応: 電車 RB/LB マスコン・RT/LT ブレーキ・A ドア、車とバス 左スティック ハンドル・RT アクセル・LT ブレーキ・A 扉・Back ギア、ヘリ 左右のスティックと RT/LT、徒歩 左スティック 歩く・右スティック 見回す・RT 走る・A 乗る/座る・X タクシー。Start で一時停止（車・バスは道路に戻る）。選んだ設定と最高記録はこのブラウザに保存されます</div></details>
+          <details class="mdet"><summary>データについて</summary><div class="mdet-body">国土交通省 PLATEAU（岡山市2025）の建物約2.9万棟（うち約9千棟は外壁写真付き。近くの建物は元の解像度の写真で表示）・車道/歩道/交通島・街路樹・地形と旭川に、OpenStreetMap の上下線別の線路・電停・車線数・横断歩道・信号・バス停、国土地理院の航空写真を重ねて再現。線路・軌道敷は路面の実測高さに合わせて敷設しています。<br>出典：国土交通省 Project PLATEAU 岡山市（2025年度）CC BY 4.0／© OpenStreetMap contributors（ODbL）／国土地理院 シームレス空中写真・標高タイル。効果音（車・バス・ヘリ・マスコンのノッチ音）は Freesound の CC0 素材（AndrewAlexander・Dmitry_mansurev64・priesjensen・RutgerMuller・Logicogonist・DuranBurrus・qubodup・florianreichelt・am7・okpato123・LaurenPonder・UnderlinedDesigns・schots・xkeril・Mihacappy・BlondPanda）を切り出して使用。開始画面の行先表示器のドット文字は DotGothic16（© The DotGothic16 Project Authors、SIL Open Font License 1.1）。JR の列車（山陽新幹線・山陽本線・宇野線・津山線・吉備線）は OSM の線路に沿って走り、岡山駅の実際の時刻表（岡山の発車・到着の時刻とのりば）に合わせて発着します（途中駅の時刻は走り方からの推定、車両の形・色と新幹線の高架の高さは簡略・仮定）。歩行者・自転車は OSM の歩道・横断歩道・商店街に沿って歩き、歩行者用信号に従います（人数・歩く速さ・信号の秒数は一般的な値による仮定）。周りの電車・車は信号・前の車両に従って自動で走ります（車線は OSM の道路と PLATEAU の車道範囲から推定、交通量は仮定）。単線区間（引上線・終端）は閉そく信号で1編成ずつ。加減速度は一般的な路面電車の性能値、信号の現示は幹線道路の標準的な周期（120秒）による仮定、架線柱の位置（センターポール区間以外）は推定です。車両は9200形の公表諸元（2車体連接・全長18.0m・幅2.4m）と、3000形（元 東武日光軌道線100形・12m級単車・45kW×2 直接制御・石津式パンタグラフ）の資料に基づく簡略モデルです。</div></details>
           <details class="mdet"><summary id="stp-sum">岡山めぐり</summary><div class="mdet-body" id="stp-menu"></div></details>
           <details class="mdet"><summary id="cr-sum">運転手帳</summary><div class="mdet-body" id="cr-menu"></div></details>
         </div>
         <p class="foot" id="records"></p>
         <div class="loadbar"><i id="loadbar"></i></div>
       </div>
-      <button id="start" class="startbtn mn-go" disabled><span id="start-label">3D都市モデルを読み込み中…</span></button>
+      <button id="start" type="button" class="startbtn mn-go" disabled><span id="start-label">3D都市モデルを読み込み中…</span></button>
     </footer>
   </div>
 </section>
@@ -895,10 +899,10 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
       <button class="iconbtn" type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button>
       <button class="iconbtn stbtn" type="button" title="スタンプ帳（J）">スタンプ<small>J</small></button>
       <button class="iconbtn ttbtn" id="tt-btn" type="button" title="時刻表（I）" style="display:none">時刻表<small>I</small></button>
-      <button class="iconbtn" id="view-toggle" title="視点切替">⟲</button>
+      <button class="iconbtn" id="view-toggle" type="button" title="視点切替（V）" aria-label="視点切替">⟲</button>
       <button class="iconbtn" type="button" data-drive-focus aria-label="運転席に集中" aria-pressed="false"><span class="focus-full">運転席に集中</span><span class="focus-short" aria-hidden="true">集中</span></button>
       <button class="iconbtn" id="sound-btn" type="button" data-sound-toggle title="音を消す" aria-label="音を消す" aria-pressed="false">音</button>
-      <button class="iconbtn" id="help-btn">?</button>
+      <button class="iconbtn" id="help-btn" type="button" title="運転のしかた" aria-label="運転のしかた">?</button>
       <button class="iconbtn homebtn" id="ui-menu" type="button" title="メニューに戻る">メニュー</button>
     </div>
   </header>
@@ -934,7 +938,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
 
   <div class="cabhint" id="cabhint">左のマスコン・右のブレーキハンドルをドラッグ。Q/E で左右を確認できます。</div>
   <div class="cabspeed"><b id="cabspd">0</b> km/h</div>
-  <section class="subtitle"><span id="subtitle">停車中です。ドアを閉めて、力行ノッチを入れてください。</span></section>
+  <section class="subtitle"><span id="subtitle" role="status" aria-live="polite">停車中です。ドアを閉めて、力行ノッチを入れてください。</span></section>
 
   <section class="console">
     <div class="state-block">
@@ -957,12 +961,12 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
       <div class="notchbar" id="notch-bar"></div>
       <div class="legend"><span>制動</span><span>惰行</span><span>力行</span></div>
       <div class="touch">
-        <button data-action="brake" class="brake" type="button"><span class="sym">B</span>制動</button>
-        <button data-action="coast" type="button"><span class="sym">N</span>惰行</button>
-        <button data-action="power" class="power" type="button"><span class="sym">P</span>力行</button>
-        <button data-action="door" type="button"><span class="sym">↔</span>ドア</button>
-        <button data-action="horn" type="button"><span class="sym">♪</span>警笛</button>
-        <button data-action="emergency" class="emergency" type="button"><span class="sym">E</span>非常</button>
+        <button data-action="brake" class="brake" type="button" title="制動を強める（↓）"><span class="sym"><i class="kk">↓</i><i class="ti">▼</i></span>制動</button>
+        <button data-action="coast" type="button" title="マスコン・ブレーキを両方戻す（C）"><span class="sym"><i class="kk">C</i><i class="ti">‖</i></span>惰行</button>
+        <button data-action="power" class="power" type="button" title="力行（W）"><span class="sym"><i class="kk">W</i><i class="ti">▲</i></span>力行</button>
+        <button data-action="door" type="button" title="ドアの開閉（D）"><span class="sym"><i class="kk">D</i><i class="ti">↔</i></span>ドア</button>
+        <button data-action="horn" type="button" title="警笛（H）"><span class="sym"><i class="kk">H</i><i class="ti">♪</i></span>警笛</button>
+        <button data-action="emergency" class="emergency" type="button" title="非常ブレーキ（Space）"><span class="sym"><i class="kk">␣</i><i class="ti">■</i></span>非常</button>
       </div>
     </div>
   </section>
@@ -981,8 +985,8 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
       <button class="iconbtn" type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button>
       <button class="iconbtn stbtn" type="button" title="スタンプ帳（J）">スタンプ<small>J</small></button>
       <button class="iconbtn ttbtn" id="tt-btn2" type="button" title="時刻表（I）" style="display:none">時刻表<small>I</small></button>
-      <button class="iconbtn rescue" id="rescue-btn" title="すぐそばの道路へ戻る（T）">道路に戻る <small>T</small></button>
-      <button class="iconbtn" id="car-view" title="視点切替">⟲</button>
+      <button class="iconbtn rescue" id="rescue-btn" type="button" title="すぐそばの道路へ戻る（T）">道路に戻る <small>T</small></button>
+      <button class="iconbtn" id="car-view" type="button" title="視点切替（V）" aria-label="視点切替">⟲</button>
       <button class="iconbtn" type="button" data-drive-focus aria-label="運転席に集中" aria-pressed="false"><span class="focus-full">運転席に集中</span><span class="focus-short" aria-hidden="true">集中</span></button>
       <button class="iconbtn" type="button" data-sound-toggle title="音を消す" aria-label="音を消す" aria-pressed="false">音</button>
       <button class="iconbtn homebtn" id="car-menu" type="button" title="メニューに戻る">メニュー</button>
@@ -1006,7 +1010,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
       <div class="icard"><div class="lbl">スコア</div><div class="val"><strong id="bus-score">1000</strong><span>点</span></div><div class="lbl">乗客 <span id="bus-pax">0人</span></div></div>
     </section>
     <canvas id="bus-map" width="150" height="110" style="position:absolute;right:12px;top:calc(58px + env(safe-area-inset-top,0px));width:150px;height:110px;background:rgba(23,20,15,.86);border:1px solid var(--line);border-radius:2px"></canvas>
-    <button class="doorbtn" id="bus-doorbtn" type="button">扉 <span id="bus-door">開</span>（F）</button>
+    <button class="doorbtn" id="bus-doorbtn" type="button">扉<span id="bus-door">を閉める</span>（F）</button>
     <div class="bmsg" id="bus-msg"></div>
   </div>
   <svg id="car-wheel" viewBox="-100 -100 200 200" aria-label="ハンドル">
@@ -1030,8 +1034,8 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
     <div class="topright">
       <button class="iconbtn" type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button>
       <button class="iconbtn stbtn" type="button" title="スタンプ帳（J）">スタンプ<small>J</small></button>
-      <button class="iconbtn" id="heli-auto" title="自動で街を周回（O）">自動周回 <small>O</small></button>
-      <button class="iconbtn" id="heli-view" title="視点切替（V）">⟲</button>
+      <button class="iconbtn" id="heli-auto" type="button" title="自動で街を周回（O）">自動周回 <small>O</small></button>
+      <button class="iconbtn" id="heli-view" type="button" title="視点切替（V）" aria-label="視点切替">⟲</button>
       <button class="iconbtn" type="button" data-sound-toggle title="音を消す" aria-label="音を消す" aria-pressed="false">音</button>
       <button class="iconbtn homebtn" id="heli-menu" type="button" title="メニューに戻る">メニュー</button>
     </div>
@@ -1073,7 +1077,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
 <div class="qtoast" id="qtoast" role="status" aria-live="polite"></div>
 <div class="txtalk" id="txtalk" role="status" aria-live="polite"><small>お客さん</small><span id="txtalk-t"></span></div>
 <div class="stpop" id="stpop" role="status" aria-live="polite"><div class="stpop-mark">岡</div><div class="stpop-t"><small id="stpop-n"></small><b id="stpop-name"></b><span id="stpop-fact"></span></div></div>
-<div class="overlay" id="stp" role="dialog" aria-label="岡山めぐり">
+<div class="overlay" id="stp" role="dialog" aria-modal="true" aria-label="岡山めぐり">
   <div class="ocard stp-card">
     <span class="kicker">OKAYAMA STAMP RALLY</span>
     <h2 style="margin:2px 0 0;font-size:19px;">岡山めぐり<small id="stp-cnt"></small></h2>
@@ -1109,7 +1113,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
 <!-- HELP -->
 <div class="overlay" id="src-overlay">
   <div class="ocard" style="width:min(640px,100%);max-height:88vh;overflow-y:auto">
-    <div class="ohead"><div><div class="kicker">SOURCES &amp; ASSUMPTIONS</div><h2 style="margin:4px 0 0;font-size:19px;">基準時点・出典・推定している所</h2></div><button class="closebtn" id="close-src" type="button">×</button></div>
+    <div class="ohead"><div><div class="kicker">SOURCES &amp; ASSUMPTIONS</div><h2 style="margin:4px 0 0;font-size:19px;">基準時点・出典・推定している所</h2></div><button class="closebtn" id="close-src" type="button" aria-label="閉じる">×</button></div>
     <div class="srcbody" style="font-size:12.5px;line-height:1.75;color:#d9d0b8">
       <p style="margin:0 0 10px"><b style="color:#e6a94d">基準時点:</b> 2027年春を想定しています（岡山駅前広場への路面電車の乗り入れが完成した後の姿。岡山市の公表では完成予定は 令和9年3月）。建物はそれより前（PLATEAU 2025年度）のデータなので、その後に建った・無くなった建物は反映されていません。</p>
       <p style="margin:0 0 10px"><b style="color:#e6a94d">地図の範囲:</b> 東西 約11.4km × 南北 約9.1km（約104km²。PLATEAU の 3 次メッシュ 10×10 区画の範囲で、PLATEAU の地形データ（DEM）のある所いっぱいまで）。北は津高台・宿（岡山大学の北）、南は泉田・洲崎、西は北長瀬・西長瀬、東は百間川を越えて米田・中川町まで。範囲の外は、国土地理院の標高と空中写真による遠景（建物・道路なし）です。</p>
@@ -1152,7 +1156,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
 </div>
 <div class="overlay" id="help-overlay">
   <div class="ocard">
-    <div class="ohead"><div><div class="kicker">HOW TO DRIVE</div><h2 style="margin:4px 0 0;font-size:19px;">運転のしかた</h2></div><button class="closebtn" id="close-help" type="button">×</button></div>
+    <div class="ohead"><div><div class="kicker">HOW TO DRIVE</div><h2 style="margin:4px 0 0;font-size:19px;">運転のしかた</h2></div><button class="closebtn" id="close-help" type="button" aria-label="閉じる">×</button></div>
     <div class="steps">
       <div><b>1</b><span><strong>ドアを閉める</strong><small>停車中に「ドア」ボタンまたは D キー</small></span></div>
       <div><b>2</b><span><strong>力行する</strong><small>ブレーキを ↑ で運転位置まで緩め、マスコンを W で進める（S で戻す）</small></span></div>
@@ -1160,7 +1164,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
       <div><b>4</b><span><strong>ドアを開ける</strong><small>車両の先頭をホーム先端（白い停止目標線・標識）に合わせて止め、「ドア」または D キー（±3.5m 以内）。運転席視点では、左のマスコンと右のブレーキハンドルをドラッグして回せます。</small></span></div>
     </div>
     <p class="foot" style="margin:8px 0 0">JR・新幹線: 高速からは止まるまでに長い距離が要ります（新幹線 300km/h からは約 4.5km）。画面の「ブレーキ目安」より速度が高いときは、早めにブレーキを。制限速度の先の低い値は「160→140」のように表示されます。</p>
-    <div class="shortcuts"><span>マスコン W/S</span><span>ブレーキ ↓/↑</span><span>両方戻す C</span><span>警笛 H</span><span>音 右上の「音」</span><span>非常 Space</span><span>視点 V</span><span>一時停止 P</span></div>
+    <div class="shortcuts"><span>マスコン W/S</span><span>ブレーキ ↓/↑</span><span>両方戻す C</span><span>ドア D</span><span>警笛 H</span><span>非常 Space</span><span>視点 V</span><span>左右を見る Q/E（運転台）</span><span>運転補助を隠す F2</span><span>時刻表 I</span><span>スタンプ帳 J</span><span>時間帯 N</span><span>雨 M</span><span>一時停止 P</span><span>音 右上の「音」</span><span>閉じる Esc</span></div>
   </div>
 </div>
 
@@ -1227,13 +1231,14 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
 #walk-taxi-list p{margin:4px 0;color:#dae8dc}
 #walk-taxi-btn{justify-self:start;background:#6b5a1d!important;border-color:#e8c55c99!important}
 #walk-ui header strong{max-width:55vw}
+#walk-ui header .wclk{color:#ffe08a;font-variant-numeric:tabular-nums;font-size:15px;letter-spacing:.04em} @media (max-width:619px){ #walk-ui header .wclk{display:none} }
 body.walk-active #world{touch-action:none}
 #walk-touch{position:absolute;bottom:18px;right:16px;display:none;grid-template-columns:repeat(3,42px);gap:5px}
 #walk-touch button{padding:7px}
 @media(pointer:coarse){#walk-touch{display:grid}#walk-panel{bottom:126px}#walk-panel small{display:none}}
 </style>
 <div id="walk-ui" hidden>
-<header><strong id="walk-title">徒歩</strong><button type="button" id="walk-sound" aria-pressed="true">音: オン</button><button type="button" id="walk-audio" aria-pressed="false">放送オン</button><button type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button><button type="button" id="walk-menu">メニュー</button></header>
+<header><strong id="walk-title">徒歩</strong><span class="wclk" aria-label="いまの時刻"><b class="ckt">12:00</b></span><button type="button" id="walk-sound" aria-pressed="true">音: オン</button><button type="button" id="walk-audio" aria-pressed="false">放送オン</button><button type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button><button type="button" id="walk-menu">メニュー</button></header>
 <section id="walk-panel" aria-label="乗車案内">
 <div id="walk-status" role="status"></div><div id="walk-nearby"></div>
 <div id="walk-board" hidden aria-label="発車案内"></div>
@@ -1244,11 +1249,12 @@ body.walk-active #world{touch-action:none}
 <button type="button" id="walk-action" disabled hidden>座る [C]</button>
 <button type="button" id="walk-taxi-btn" hidden>タクシーを呼ぶ [H]</button>
 <button type="button" id="walk-view">視点: 一人称 [V]</button>
-<details class="keys" id="walk-keys" open><summary>操作方法</summary><small>W/S 前後 · A/D 左右 · Shift を押している間は走る · クリックしてマウスで見回す（Esc で解除）／Q・E · V 視点切替 · ホイールで距離 · C 座る/立つ · H 手を上げてタクシーを止める · F 乗る/降りる · M 音のオン/オフ · P 一時停止</small></details>
+<button type="button" class="stbtn" id="walk-stamp" title="スタンプ帳（J）">スタンプ帳 [J]</button>
+<details class="keys" id="walk-keys" open><summary>操作方法</summary><small>W/S 前後 · A/D 左右 · Shift を押している間は走る · クリックしてマウスで見回す（Esc で解除）／Q・E · V 視点切替 · ホイールで距離 · C 座る/立つ · H 手を上げてタクシーを止める · F 乗る/降りる · B 降車ボタン（バス） · I 時刻表 · J スタンプ帳 · N 時間帯 · M 音のオン/オフ · P 一時停止</small></details>
 </section>
-<section id="walk-taxi" hidden aria-label="タクシーの行き先"><b>どちらまで行きますか？</b><input id="walk-taxi-q" type="search" placeholder="行き先を検索（例: 後楽園・県庁）" autocomplete="off"><div id="walk-taxi-list"></div><button type="button" id="walk-taxi-out">やめて降りる</button></section>
+<section id="walk-taxi" hidden aria-label="タクシーの行き先"><b>どちらまで行きますか？</b><input id="walk-taxi-q" type="search" aria-label="タクシーの行き先を検索" enterkeyhint="go" autocapitalize="off" spellcheck="false" placeholder="行き先を検索（例: 後楽園・県庁）" autocomplete="off"><div id="walk-taxi-list"></div><button type="button" id="walk-taxi-out">やめて降りる</button></section>
 <div id="walk-touch" aria-label="徒歩操作"><button type="button" data-walk="q" aria-label="左を見る">↶</button><button type="button" data-walk="w" aria-label="前に進む">↑</button><button type="button" data-walk="e" aria-label="右を見る">↷</button><button type="button" data-walk="a" aria-label="左に移動">←</button><button type="button" data-walk="s" aria-label="後ろに移動">↓</button><button type="button" data-walk="d" aria-label="右に移動">→</button></div>
 </div>
 
 <script>window.OKA_PAGE="play";</script>
-<script src="okaden.js?v=f42fc53d51"></script>
+<script src="okaden.js?v=d52b4f55c5"></script>
