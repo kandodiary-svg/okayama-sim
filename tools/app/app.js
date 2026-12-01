@@ -2443,6 +2443,7 @@ const Env = (() => {
   //  1階は店・ロビーが明るい。カーテン越しの窓はやや暗く暖色。遠くは格子の平均に切り替えてちらつきを防ぐ
   const NWIN_GLSL = `
     float nH(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+    float stZone(vec2 p){ vec2 q = p - vec2(-34.0, -212.0); float s = dot(q, vec2(-0.522, 0.853)), t = dot(q, vec2(0.853, 0.522)); return step(-12.0, s) * step(s, 420.0) * step(-95.0, t) * step(t, 4.0); }
     vec3 nWin(float typ, float r1, float r2, float r3){
       vec3 c;
       if(typ < 0.5){ c = mix(vec3(0.86,0.95,1.0), vec3(1.0,0.93,0.78), step(0.72,r2)); }
@@ -2451,7 +2452,11 @@ const Env = (() => {
       return c * (0.38 + 0.62*r1);
     }`;
   const NWIN_GRID = `
-        if(uNight > 0.01 && abs(vWN.y) < 0.4 && !(vWP.x > 1476.0 && vWP.x < 1521.0 && vWP.z > 19.0 && vWP.z < 49.0)){   // 岡山城の天守は窓明かりでなくライトアップ
+        float stz = stZone(vWP.xz);
+        if(uNight > 0.01 && abs(vWN.y) < 0.4 && stz > 0.5){   // v99: 岡山駅（写真の外壁）は窓の格子でなく、駅の中の明かりが外壁全体にほんのり
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.95, 0.86) * uNight * 0.55 * (1.0 - smoothstep(14.0, 26.0, vWP.y));
+        }
+        if(uNight > 0.01 && abs(vWN.y) < 0.4 && stz < 0.5 && !(vWP.x > 1476.0 && vWP.x < 1521.0 && vWP.z > 19.0 && vWP.z < 49.0)){   // 岡山城の天守は窓明かりでなくライトアップ
           float n = uNight;
           vec2 zone = floor(vWP.xz / 14.0) + floor(vWN.xz * 1.5) * 7.0;
           float s = nH(zone);
@@ -2484,7 +2489,8 @@ const Env = (() => {
           float r1 = fract(hh*37.7), r2 = fract(hh*91.3 + 0.31), r3 = fract(hh*53.9 + 0.77);
           float rowh = nH(vec2(cell.y, rowKey));
           float typ = uTyp, lit;
-          if(flr < 0.5){                                            // 1階: 店・ロビー
+          if(stZone(vSW.xz) > 0.5){ lit = 1.0; typ = 0.0; r1 = 0.85 + 0.15 * r1; }   // v99: 岡山駅の棟（新幹線ホーム側など）は部屋ごとの点灯でなく、駅の照明が通しで灯る
+          else if(flr < 0.5){                                            // 1階: 店・ロビー
             lit = step(r3, typ < 1.5 && typ > 0.5 ? 0.30 : 0.82); typ = typ > 0.5 && typ < 1.5 ? 1.0 : 2.0;
           } else if(typ < 0.5){ lit = step(rowh, mix(0.72, 0.42, n)) * step(0.08, r1); }
           else if(typ < 1.5){ lit = step(r3, mix(0.52, 0.30, n)); }
@@ -2493,6 +2499,34 @@ const Env = (() => {
           col *= mix(1.0, 0.72, step(0.86, hh));                      // カーテン・ブラインド越し
           col = mix(col, col * vec3(1.0, 0.82, 0.60), step(0.86, hh));
           totalEmissiveRadiance += col * lit * glassF * n * 0.95 * clamp(rmShade, 0.45, 1.5);   // v55: 部屋の天井・奥の壁ほど明るく
+        }`;
+  /* v99: 岡山駅の東口の駅舎（専用の外壁 stationTex）の夜。以前は一般のビルと同じ「窓の格子をばらばらに灯す」明かりで、事務所ビルのように見えた。
+     外壁の絵（UV: u = 柱間 6.3m、v = 下からの高さの割合）に合わせて、駅らしく通しで灯す:
+     最上部のガラス面（コンコースの天井の明かり・暖かい白、方立と無目は暗い）/ 中層の窓の列（駅の施設・白）/ 1 階の店のガラス（明るい暖色）/ 白い外壁は足もとからの照らし */
+  const NWIN_STATION = `
+        if(uNight > 0.01 && abs(vWN.y) < 0.4){
+          float n = uNight, fx = fract(vUv.x), fy = vUv.y;
+          float aa = clamp(fwidth(vUv.x) * 6.0, 0.0, 1.0);
+          float bayK = nH(vec2(floor(vUv.x), 3.7));
+          // 最上部のガラス面（0.61〜0.95）
+          float gb = smoothstep(0.612, 0.622, fy) * (1.0 - smoothstep(0.940, 0.950, fy));
+          float mul = mix(step(0.05, abs(fract(fx * 5.0 + 0.5) - 0.5) * 2.0) * step(0.012, abs(fy - 0.78)), 0.88, aa);
+          float hi = mix(1.15, 0.75, smoothstep(0.62, 0.95, fy));   // 下ほど明るい（天井の照明の下）
+          float tl = clamp(dot(diffuseColor.rgb, vec3(0.333)) / 0.55, 0.55, 1.1);   // 奥の屋根の骨組み（外壁の絵の濃い線）は暗く
+          vec3 e = vec3(1.0, 0.91, 0.76) * gb * mul * hi * tl * (0.80 + 0.14 * bayK);
+          // 中層の窓の列（0.33〜0.50、柱間に 4 つ）
+          float wb = step(0.335, fy) * step(fy, 0.49);
+          float wx = mix(step(0.11, fract(fx * 4.0)) * step(fract(fx * 4.0), 0.89), 0.78, aa);
+          float wk = nH(vec2(floor(vUv.x * 4.0), 9.1));
+          e += vec3(0.86, 0.93, 1.0) * wb * wx * (wk < 0.12 ? 0.35 : 0.80);
+          // 1 階の店・改札口のガラス（0.02〜0.19、柱間に 6 つ）
+          float sb = step(0.025, fy) * step(fy, 0.185);
+          float sx = mix(step(0.07, fract(fx * 6.0)) * step(fract(fx * 6.0), 0.93), 0.86, aa);
+          e += vec3(1.0, 0.88, 0.70) * sb * sx * 1.25;
+          // 白い外壁・帯: 足もとからの照らし（上ほど弱い）
+          float wall = 1.0 - clamp(gb + wb + sb, 0.0, 1.0);
+          e += diffuseColor.rgb * vec3(1.0, 0.96, 0.9) * wall * mix(0.30, 0.10, smoothstep(0.2, 0.6, fy));
+          totalEmissiveRadiance += e * n;
         }`;
   function addWindows(m, kind){
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
@@ -2508,7 +2542,7 @@ const Env = (() => {
         sh.fragmentShader = "uniform float uNight; uniform float uTyp;\n" + NWIN_GLSL + "\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + NWIN_FAC);
       } else {
         sh.vertexShader = "varying vec3 vWP; varying vec3 vWN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed,1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
-        sh.fragmentShader = "uniform float uNight; varying vec3 vWP; varying vec3 vWN;\n" + NWIN_GLSL + "\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + NWIN_GRID);
+        sh.fragmentShader = "uniform float uNight; varying vec3 vWP; varying vec3 vWN;\n" + NWIN_GLSL + "\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + (fk==="station" ? NWIN_STATION : NWIN_GRID));
         if(fk==="station"){   // v71: 東口の入口（徒歩で駅に入る所）だけ外壁を抜く
           sh.uniforms.uStCut = STCUT.m; sh.uniforms.uStOn = STCUT.on;
           sh.fragmentShader = "uniform mat4 uStCut; uniform float uStOn;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n if(uStOn>0.5){ vec3 stq=(uStCut*vec4(vWP,1.0)).xyz; if(all(lessThan(abs(stq),vec3(1.0)))) discard; }");
@@ -2527,6 +2561,7 @@ const Env = (() => {
     const p = P[st.time];
     if(kind==="asphalt" || kind==="trackbed") m.color.copy(m.userData.baseColor).multiplyScalar(st.rain ? 0.72 : 1.0);
     if(kind==="tex" || kind==="texhi"){ m.emissive && m.emissive.setHex(p.night>0.5 ? 0x080808 : 0x161616); }
+    if(kind==="stationsign"){ if(!m.emissiveMap && m.map){ m.emissiveMap = m.map; m.needsUpdate = true; } m.emissive.setHex(p.night>0.5 ? 0xf2f2f2 : 0x000000); }   // v99: 「岡山駅」の看板は夜は内側から光る
     if(kind==="vend" || kind==="signs"){ m.emissive && m.emissive.setHex(p.night>0.5 ? 0xdddddd : (kind==="vend"?0x555555:0x2a2a2a)); }
   }
   // ---- 街灯の光（夜・夕方）: 車線に沿って 30m おきの光の粒 ----
@@ -11495,7 +11530,8 @@ const JR = (() => {
     mk(G.white, new THREE.MeshLambertMaterial({ color: 0xf2f2ee, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     mk(G.yellow, new THREE.MeshLambertMaterial({ map: yel, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), (x, y, z) => [(x + z) / 0.3, (x - z) / 0.3]);
     mk(G.roof, new THREE.MeshLambertMaterial({ color: 0x6b7075, side: THREE.DoubleSide }), null, true);
-    mk(G.roofU, new THREE.MeshLambertMaterial({ color: 0xd9dbdc, side: THREE.DoubleSide }));
+    mk(G.roofU, (() => { const m = new THREE.MeshLambertMaterial({ color: 0xd9dbdc, side: THREE.DoubleSide });   // v99: 夜は上屋の裏（天井）が照明で明るい
+      m.onBeforeCompile = (sh) => { sh.uniforms.uNightC = Env.NIGHT_U; sh.fragmentShader = "uniform float uNightC;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.97, 0.92) * uNightC * 0.55;"); }; return m; })());
     mk(G.col, new THREE.MeshLambertMaterial({ color: 0x8a9096 }), null, true);
     mk(G.lamp, new THREE.MeshBasicMaterial({ color: 0xf4f7ff }));
     mk(G.bench, new THREE.MeshLambertMaterial({ color: 0x3f6fb0 }), null, true);
