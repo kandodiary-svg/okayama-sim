@@ -13,6 +13,7 @@ AI の車が正面から向かい合って止まる・対向車線を走る（�
   4. 車線の各点の移動量は、近くの横断面で求めた量をなめらかに混ぜる（区間の外へは約 20m で 0 に戻す）。
      道の区切り（OSM の点）をまたいで続く車線も同じ横断面に入るので、つなぎ目で食い違わない。
   5. 交差点の中の線（conns）は両端の車線の移動量を弧長で混ぜて動かす。
+v106: 並べ直すのは重なっている点を含む車線のかたまり（隣との間 4.5m 未満で続く範囲）だけ。分離帯の向こうの車線や側道は動かさない。
 使い方: python3 lane_oppfix.py <data_dir>   （LO_OUT=出力先。既定は同じ所）
 """
 import json, os, sys, collections, numpy as np
@@ -23,6 +24,9 @@ from lane_straighten import load, save
 
 DATA = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "../../data")
 W_MIN, W_MAX, GAP = 2.75, 3.3, 2.4
+CLUSTER = float(os.environ.get("LO_CLUSTER", 4.5))      # v106: これ以上離れた車線は別のかたまり
+OK_GAP = float(os.environ.get("LO_OKGAP", 2.4))
+MAX_MOVE = float(os.environ.get("LO_MAXMOVE", 0.0))
 
 
 def lane_dirs(p):
@@ -61,7 +65,7 @@ def run(T, log=print):
     log("conflict points", len(cp))
     tree = cKDTree(P[:, [0, 2]])
     acc = collections.defaultdict(lambda: [0.0, 0.0, 0.0])    # (lane, idx) -> [dx, dz, n]
-    nsec = nfix = 0
+    nsec = nfix = nskip = 0
     # 横断面は重なる点から 2m おき（同じ所を何度も測らない）
     seen = set()
     for i in cp:
@@ -83,19 +87,31 @@ def run(T, log=print):
             if l not in best or abs(lon) < best[l][0]: best[l] = (abs(lon), o, dt > 0, j)
         if len(best) < 3: continue
         items = sorted(best.items(), key=lambda kv: kv[1][1])
+        # v106: 重なっている点を含む「ひとかたまり」（隣との間が CLUSTER 未満で続く車線）だけを並べ直す。
+        # 中央分離帯・植え込みの向こうの車線や側道まで横断面に入れて等間隔に並べ直すと、交差点の出口などで
+        # きれいに並んでいた車線が大きく動いてジグザグ・交差になる（岡山市南西の大きな交差点など）。
+        if CLUSTER:
+            o_ = np.array([it[1][1] for it in items]); k0 = [it[0] for it in items].index(LI[i])
+            a_ = k0; b_ = k0
+            while a_ > 0 and o_[a_] - o_[a_ - 1] < CLUSTER: a_ -= 1
+            while b_ < len(items) - 1 and o_[b_ + 1] - o_[b_] < CLUSTER: b_ += 1
+            items = items[a_:b_ + 1]
+            if len(items) < 2: continue
         offs = np.array([it[1][1] for it in items]); same = np.array([it[1][2] for it in items])
         if same.all() or (~same).all(): continue
-        ok = (not any(same[k] and not same[k + 1] for k in range(len(same) - 1))) and np.all(np.diff(offs) >= GAP)
+        ok = (not any(same[k] and not same[k + 1] for k in range(len(same) - 1))) and np.all(np.diff(offs) >= OK_GAP)
         if ok: continue
         N = len(items); lo, hi = offs.min(), offs.max()
         w = float(np.clip((hi - lo) / max(1, N - 1), W_MIN, W_MAX)); c = (lo + hi) / 2
         opp = [it for it in items if not it[1][2]]; own = [it for it in items if it[1][2]]
         tgt = {}
         for r_, it in enumerate(opp + own): tgt[it[0]] = c + w * (r_ - (N - 1) / 2)
+        # v106: 1 本でも MAX_MOVE を超えて動かす必要がある横断面は並べ直さない（別の道の車線を拾っている）
+        if MAX_MOVE and max(abs(tgt[it[0]] - it[1][1]) for it in items) > MAX_MOVE: nskip += 1; continue
         nfix += 1
-        for l, (_, o, _, j) in best.items():
+        for l, (_, o, _, j) in items:
             dl = tgt[l] - o; a = acc[(l, int(PI[j]))]; a[0] += u[0] * dl; a[1] += u[1] * dl; a[2] += 1
-    log("sections", nsec, "rearranged", nfix)
+    log("sections", nsec, "rearranged", nfix, "skipped (too far to move)", nskip)
     # 車線ごとに、測った点の移動量をなめらかに広げる（正規化した畳み込み）
     per = collections.defaultdict(list)
     for (l, k), a in acc.items(): per[l].append((k, a[0] / a[2], a[1] / a[2]))
