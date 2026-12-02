@@ -182,6 +182,9 @@ def main(data):
     csz = np.bincount(comp)
     fr = np.bincount(comp, weights=flag.astype(float)) / np.maximum(csz, 1)
     rm = np.where(csz[comp] <= 16, fr[comp] >= 0.3, flag)   # 短いかたまり（破線 1 本）は丸ごと、長い線は当たった所だけ
+    # v106: 長い線でも 3 割以上が車線の下・片寄りに当たるものは、線そのものが道からずれて描かれている。丸ごと消す
+    #   （残りが切れ切れの線・カーブを斜めに横切る線になった: v105 レビュー (5895,1922)）。中央線は後で真ん中に引き直す
+    rm |= (csz[comp] > 16) & (fr[comp] >= 0.3)
     # 消した後に残った切れ端（元は 4m 以上の破線だったのに、残りが 2.5m 未満）も消す
     keepP = P
     for it in range(2):
@@ -361,7 +364,17 @@ def main(data):
     cand = alive[tiny[cmp2]]
     dl_, _ = kl.query(TR[cand].mean(1)[:, [0, 2]], distance_upper_bound=3.0)
     rm_tiny = cand[np.isfinite(dl_)]
-    rm_small = np.r_[rm_small, rm_tiny]
+    # v106: 一部を消した長い線（中央線など）の残りの短い切れ端（長さ 5m 未満）も消す。真ん中の線は引き直すので、
+    # 残すと引き直した線の脇に 1.5〜4m の線が浮いて見える（レビュー R13/R14）
+    compT = np.full(len(TR), -1); compT[thin] = comp
+    hadrm = np.bincount(comp, weights=rm.astype(float), minlength=comp.max() + 1) > 0
+    ca = compT[alive]; hit = np.zeros(cmp2.max() + 1, bool)
+    np.logical_or.at(hit, cmp2[ca >= 0], hadrm[ca[ca >= 0]])
+    left_ = alive[(hit & (ext < 5.0))[cmp2]]
+    dl2, _ = kl.query(TR[left_].mean(1)[:, [0, 2]], distance_upper_bound=4.0)
+    rm_left = left_[np.isfinite(dl2)]
+    print("short leftovers of partly removed lines", len(rm_left), flush=True)
+    rm_small = np.unique(np.r_[rm_small, rm_tiny, rm_left]).astype(int)
     print("tiny leftover pieces near lanes", len(rm_tiny), flush=True)
     if DRY: return dict(TR=TR, rm=thin[rm], quads=quads)
 

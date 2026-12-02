@@ -1048,6 +1048,142 @@ def separate_opposing(T, K=None, log=print, MIN=2.4, same=False, PL=None):
     return T
 
 
+def fix_sides(T, K=None, log=print, MIN=2.4, it_n=2, A=None):
+    """v106: 1+1 車線の道で、上り下りの車線が左右逆（右側通行の向き）になっていたり、MIN より近い所は、
+    2 本の真ん中の線から左側通行の側へ MIN/2 ずつに置き直す（元の OSM で 2 本が重なり、途中で左右が入れ替わって交差していた。
+    separate_opposing は今の左右のまま離すので、逆のままだと逆のまま広げた）。
+    すぐ横（4.5m 以内）に同じ向きの別の車線がある所（2 車線以上の道）は触らない。建物には入れない"""
+    from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+    lanes, conns = T["lanes"], T["conns"]
+    live = sorted(set(c["a"] for c in conns) | set(c["b"] for c in conns))
+    R = {}
+    for i in live:
+        p = lanes[i]["p"]
+        if len(p) < 2: continue
+        r, _ = resample(p, 1.0)
+        if len(r) < 4: continue
+        q = r[:, [0, 2]]; tg = np.gradient(q, axis=0); tg /= np.maximum(np.linalg.norm(tg, axis=1), 1e-9)[:, None]
+        R[i] = [r, np.c_[tg[:, 1], -tg[:, 0]], tg]
+    sstar = None; nfix = 0
+    for it in range(it_n):
+        ids = list(R); NP = np.concatenate([R[i][0][:, [0, 2]] for i in ids]); TG = np.concatenate([R[i][2] for i in ids])
+        Y = np.concatenate([R[i][0][:, 1] for i in ids]); II = np.concatenate([np.full(len(R[i][0]), i) for i in ids])
+        KK = np.concatenate([np.arange(len(R[i][0])) for i in ids])
+        kd_ = cKDTree(NP)
+        pr = kd_.query_pairs(6.0, output_type="ndarray")
+        a, b = pr[:, 0], pr[:, 1]
+        dt = (TG[a] * TG[b]).sum(1)
+        m = (II[a] != II[b]) & (np.abs(dt) > 0.94) & (np.abs(Y[a] - Y[b]) < 2.0)
+        a, b, dt = a[m], b[m], dt[m]
+        v = NP[b] - NP[a]; lon = np.abs((v * TG[a]).sum(1)); lat = v[:, 0] * TG[a, 1] - v[:, 1] * TG[a, 0]
+        m = lon < 1.0; a, b, dt, lat = a[m], b[m], dt[m], lat[m]
+        opp = dt < 0
+        if sstar is None:
+            w = opp & (np.abs(lat) > 2.6) & (np.abs(lat) < 6.0)
+            sstar = float(np.sign(np.median(np.sign(lat[w]))))
+            log("left-hand traffic: opposing lane is on side", sstar, "of un (from", int(w.sum()), "pairs)")
+        # 4.5m 以内に同じ向きの別の車線がある点（2 車線以上）
+        multi = np.zeros(len(NP), bool)
+        sm = (~opp) & (np.abs(lat) < 4.5); multi[a[sm]] = True; multi[b[sm]] = True
+        # 反対向きで 3m 以内のいちばん近い相手
+        la = lat[opp]; aa = a[opp]; bb = b[opp]
+        # b から見た a の横位置: 反対向きなので un_b = -un_a、v は逆 → lat_b = lat_a
+        X = np.r_[aa, bb]; L_ = np.r_[la, la]; Yo = np.r_[bb, aa]
+        o = np.argsort(np.abs(L_)); X, L_, Yo = X[o], L_[o], Yo[o]
+        seen = np.zeros(len(NP), bool); push = {}
+        for x, l, y in zip(X, L_, Yo):
+            if seen[x] or abs(l) > 3.0: continue
+            seen[x] = True
+            if multi[x] or multi[y]: continue
+            if l * sstar >= MIN - 0.05: continue
+            sh = (l - sstar * MIN) / 2   # un 方向へのずらし（相手も同じだけ反対へ）
+            ii = int(II[x]); arr = push.setdefault(ii, np.full(len(R[ii][0]), np.nan)); arr[KK[x]] = sh
+        if not push: break
+        for i, arr in push.items():
+            r, un, tg = R[i]
+            ok = np.isfinite(arr)
+            if ok.sum() < 3: continue
+            # 相手のある区間の中の切れ目は前後から補う（0 にするとそこでこぶになった: v106 レビュー p30）
+            iv = np.where(ok)[0]; d = np.zeros(len(arr)); d[iv[0]:iv[-1] + 1] = np.interp(np.arange(iv[0], iv[-1] + 1), iv, arr[iv])
+            d = np.clip(gaussian_filter1d(taper(np.clip(d, -2.5, 2.5), 0.06), 4.0, mode="nearest"), -2.5, 2.5)
+            d = rate_limit(d, 0.06)
+            new = r.copy(); new[:, 0] += un[:, 0] * d; new[:, 2] += un[:, 1] * d
+            if K is not None:
+                kn_, ko_ = kinds_K(K, new), kinds_K(K, r)
+                bad = (kn_ == 9) & (ko_ != 9)   # 建物へは入れない
+                if A is not None:   # 画面の車道（アスファルト）の外へは出さない
+                    an_, ao_ = kinds_K(A, new), kinds_K(A, r); bad |= (an_ == 0) & (ao_ == 1)
+                if bad.any():
+                    w = np.clip(gaussian_filter1d(maximum_filter1d(bad.astype(float), 9), 3.0) * 2 + bad, 0, 1)
+                    d = d * (1 - w); new = r.copy(); new[:, 0] += un[:, 0] * d; new[:, 2] += un[:, 1] * d
+            R[i][0] = new; nfix += 1
+    for i, (r, un, tg) in R.items(): lanes[i]["p"] = r
+    log("1+1 roads: opposing lanes put on the correct (left-hand) side", MIN, "m apart:", nfix, "lane updates")
+    return T
+
+
+def fix_order(T, K=None, log=print, MIN=2.8, it_n=2, A=None):
+    """v106: 同じ OSM の道の 2 車線（n=2・同じ向き）が途中で左右入れ替わって交差している所・MIN より近い所は、
+    2 本の真ん中の線から、車線番号の順（道全体で多い向き）に MIN/2 ずつ置き直す。建物・道の外へは出さない"""
+    from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+    lanes, conns = T["lanes"], T["conns"]
+    live = sorted(set(c["a"] for c in conns) | set(c["b"] for c in conns))
+    R = {}
+    for i in live:
+        e = lanes[i]; p = e["p"]
+        if e.get("n") != 2 or len(p) < 2: continue
+        r, _ = resample(p, 1.0)
+        if len(r) < 6: continue
+        q = r[:, [0, 2]]; tg = np.gradient(q, axis=0); tg /= np.maximum(np.linalg.norm(tg, axis=1), 1e-9)[:, None]
+        R[i] = [r, np.c_[tg[:, 1], -tg[:, 0]], tg]
+    if not R: return T
+    way = {i: (lanes[i].get("fr"), lanes[i].get("to")) for i in R}
+    sk = None; nfix = 0
+    for it in range(it_n):
+        ids = list(R); NP = np.concatenate([R[i][0][:, [0, 2]] for i in ids]); TG = np.concatenate([R[i][2] for i in ids])
+        II = np.concatenate([np.full(len(R[i][0]), i) for i in ids]); KK = np.concatenate([np.arange(len(R[i][0])) for i in ids])
+        pr = cKDTree(NP).query_pairs(6.0, output_type="ndarray"); a, b = pr[:, 0], pr[:, 1]
+        m = np.array([II[x] != II[y] and way[II[x]] == way[II[y]] and lanes[II[x]].get("k") != lanes[II[y]].get("k") for x, y in zip(a, b)], bool) if len(a) else np.zeros(0, bool)
+        a, b = a[m], b[m]
+        if not len(a): break
+        m = (TG[a] * TG[b]).sum(1) > 0.94; a, b = a[m], b[m]
+        v = NP[b] - NP[a]; lon = np.abs((v * TG[a]).sum(1)); lat = v[:, 0] * TG[a, 1] - v[:, 1] * TG[a, 0]
+        m = lon < 1.0; a, b, lat = a[m], b[m], lat[m]
+        dk = np.array([np.sign(lanes[II[y]]["k"] - lanes[II[x]]["k"]) for x, y in zip(a, b)])
+        if sk is None:
+            w = (np.abs(lat) > 2.6) & (np.abs(lat) < 5.0)
+            sk = float(np.sign(np.median(np.sign(lat[w] * dk[w]))))
+            log("lane order: higher lane index is on side", sk, "of un (from", int(w.sum()), "pairs)")
+        tgt = sk * dk * MIN
+        need = (lat * sk * dk < MIN - 0.05) & (np.abs(lat) < 3.0)
+        push = {}
+        for x, y, l, t_ in zip(a[need], b[need], lat[need], tgt[need]):
+            sh = (l - t_) / 2      # x を un_x へ sh、y を反対へ（同じ向きなので y の un は x と同じ → y は -sh）
+            for z_, val in ((x, sh), (y, -sh)):
+                ii = int(II[z_]); arr = push.setdefault(ii, np.full(len(R[ii][0]), np.nan))
+                if not np.isfinite(arr[KK[z_]]) or abs(val) > abs(arr[KK[z_]]): arr[KK[z_]] = val
+        if not push: break
+        for i, arr in push.items():
+            r, un, tg = R[i]
+            ok = np.isfinite(arr)
+            if ok.sum() < 3: continue
+            iv = np.where(ok)[0]; d = np.zeros(len(arr)); d[iv[0]:iv[-1] + 1] = np.interp(np.arange(iv[0], iv[-1] + 1), iv, arr[iv])
+            d = rate_limit(np.clip(gaussian_filter1d(taper(np.clip(d, -3.0, 3.0), 0.06), 4.0, mode="nearest"), -3.0, 3.0), 0.06)
+            new = r.copy(); new[:, 0] += un[:, 0] * d; new[:, 2] += un[:, 1] * d
+            if K is not None:
+                kn_, ko_ = kinds_K(K, new), kinds_K(K, r)
+                bad = ((kn_ == 9) & (ko_ != 9)) | ((kn_ == 2) & (ko_ != 2))
+                if A is not None:
+                    an_, ao_ = kinds_K(A, new), kinds_K(A, r); bad |= (an_ == 0) & (ao_ == 1)
+                if bad.any():
+                    w = np.clip(gaussian_filter1d(maximum_filter1d(bad.astype(float), 9), 3.0) * 2 + bad, 0, 1)
+                    d = d * (1 - w); new = r.copy(); new[:, 0] += un[:, 0] * d; new[:, 2] += un[:, 1] * d
+            R[i][0] = new; nfix += 1
+    for i, (r, un, tg) in R.items(): lanes[i]["p"] = r
+    log("2-lane roads: same-direction lanes put in lane order", MIN, "m apart:", nfix, "lane updates")
+    return T
+
+
 def taper(a, s):
     """正・負それぞれ、値を前後へ 1 点あたり s ずつ減らしながら広げる（ずらしの両端をなだらかにする）"""
     out = np.zeros(len(a))
@@ -1100,7 +1236,7 @@ def dewiggle(T, K=None, log=print, SIG=4.0, MAXM=0.5):
     log("small lane bumps / S-shapes eased on", nmv, "lanes")
 
 
-def straighten(T, K=None, log=print, PL=None):
+def straighten(T, K=None, log=print, PL=None, A=None):
     rebuild_topology(T, log)
     newp = smooth_corridors(T, K, log, commit=False)
     push = {} if os.environ.get('LS_NOSEP') else separation(T, newp, log, K)
@@ -1108,6 +1244,8 @@ def straighten(T, K=None, log=print, PL=None):
     if PL is not None: align_to_paint(T, PL, log, K)
     if DBG is not None and os.environ.get("LS_DBG_STOP"): sys.exit(0)
     if not os.environ.get('LS_NOSAME'): separate_opposing(T, K, log, MIN=2.8, same=True)   # （白線で止めると重なった車線が残る: v105 で試して戻した）v104: 同じ向きの2車線が重なっている所（2+2車線のカーブなど）
+    if not os.environ.get('LS_NOSIDE'): fix_sides(T, K, log, A=A)
+    if not os.environ.get('LS_NOORDER'): fix_order(T, K, log, A=A)
     if not os.environ.get('LS_NOOPP'): separate_opposing(T, K, log, PL=PL)
     if not os.environ.get('LS_NODW'): dewiggle(T, K, log)
     fix_movements(T, log, K)
@@ -1115,6 +1253,26 @@ def straighten(T, K=None, log=print, PL=None):
     merge_conflict_nodes(T, log)
     for k in ("_internal", "_mvs", "_old", "_cl", "_dbg"): T.pop(k, None)
     return T
+
+
+def load_asphalt(data, step=1.0):
+    """v106: 画面の車道（road/asphalt の三角形）を 1m 格子に塗る。走行マップ K は OSM の線の周りしか車道にしていないので、
+    狭い道で車線を離す時の「道の外」の判定にはこちらを使う"""
+    from PIL import Image, ImageDraw
+    s = json.load(open(os.path.join(data, "scene.json"))); dr = s["drive"]
+    x0, z0 = dr["x0"], dr["z0"]; nx = int(dr["nx"] * dr["step"] / step); nz = int(dr["nz"] * dr["step"] / step)
+    img = Image.new("L", (nx, nz), 0); dw = ImageDraw.Draw(img); bufs = {}
+    for c in s["chunks"]:
+        if c.get("layer") != "road" or c.get("mat") != "asphalt": continue
+        f = c["file"]
+        if f not in bufs:
+            fn = s["files"][f]["file"]; raw = open(os.path.join(data, fn), "rb").read()
+            bufs[f] = zlib.decompress(base64.b64decode(raw.strip())) if fn.endswith(".txt") else zlib.decompress(raw)
+        q = np.frombuffer(bufs[f], np.int16, c["count"] * 3, c["pos"]).reshape(-1, 3).astype(float) * c["scale"] + np.array(c["origin"])
+        n = len(q) // 3 * 3; T_ = q[:n].reshape(-1, 3, 3)[:, :, [0, 2]]
+        T_ = (T_ - [x0, z0]) / step
+        for t in T_: dw.polygon([tuple(t[0]), tuple(t[1]), tuple(t[2])], fill=1)
+    return dict(K=np.asarray(img, np.uint8), x0=x0, z0=z0, step=step, nx=nx, nz=nz)
 
 
 def load_K(data):
@@ -1128,7 +1286,8 @@ if __name__ == "__main__":
     OUT = os.environ.get("LS_OUT", DATA)
     T = load(DATA)
     K = load_K(DATA)
+    ASPH = None if os.environ.get('LS_NOASPH') else load_asphalt(DATA)
     PL = None if os.environ.get('LS_NOPAINT') else load_paint(DATA)
-    straighten(T, K, PL=PL)
+    straighten(T, K, PL=PL, A=ASPH)
     save(T, OUT)
     print("written", OUT)
