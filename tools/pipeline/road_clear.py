@@ -2,7 +2,7 @@
 
 症状: 車線の真ん中に街路樹・植え込みの木・謎の電柱が立っている所が無数にあった（車が突き抜ける）。
 見つけ方: 車線・交差点の中の線（traffic）の中心から R 以内で、車の高さ（路面 +0.25〜+3.0m）に掛かる物。
-  ・木（trees.json。PLATEAU の街路樹と航空写真から推定した木）: 幹が車線の中心から 1.7m 以内で、
+  ・木（trees.json。PLATEAU の街路樹と航空写真から推定した木）: 幹が車線の中心から 1.7m 以内（幹が歩道・水路の上なら 1.0m 以内）で、
     根元が路面 +2.5m より下、木の頂が路面 −0.3m より上（高架の床版を突き抜ける木も）。→ trees.json から除く
   ・PLATEAU の街の小物（frn: 電柱・標識・柵・自販機）、路面電車の架線柱（cat）、植え込み（veg の cover）:
     三角形を頂点のつながりで物ごとにまとめ、どれかの頂点が車線の中心から 1.2m 以内・車の高さにある物。
@@ -18,7 +18,7 @@ from lane_straighten import load
 from surface_lib import Geo
 
 DATA = sys.argv[1]
-R_TREE = 1.7; R_OBJ = 1.2; R_BAND = 1.7
+R_TREE = 1.7; R_TREE_SIDE = 1.0; R_OBJ = 1.2; R_BAND = 1.7
 
 
 def lane_points(T, step=0.5):
@@ -36,21 +36,25 @@ def lane_points(T, step=0.5):
 def ground_fn(data):
     sys.argv = [sys.argv[0], data]
     import rail_clearance as RC
-    RC.DATA = data; Dd = RC.load_drive()
-    return lambda x, z: RC.ground_at(Dd, x, z)
+    RC.DATA = data; Dd = RC.load_drive(); s = Dd["s"]
+    def kind(x, z):
+        i = int((x - s["x0"]) // s["step"]); j = int((z - s["z0"]) // s["step"])
+        return int(Dd["K"][j, i]) if 0 <= i < s["nx"] and 0 <= j < s["nz"] else 0
+    return (lambda x, z: RC.ground_at(Dd, x, z)), kind
 
 
 def main():
     T = load(DATA); P = lane_points(T); tr = cKDTree(P[:, [0, 2]])
     print("lane pts", len(P))
     # ---- 木
-    J = json.load(open(os.path.join(DATA, "trees.json"))); gnd = ground_fn(DATA)
+    J = json.load(open(os.path.join(DATA, "trees.json"))); gnd, kind = ground_fn(DATA)
     removed = collections.Counter(); kept = 0; log = []
     for tk, arr in J["tiles"].items():
         out = []
         for t in arr:
             x, z = t[0] / 10, t[1] / 10
-            idx = tr.query_ball_point([x, z], R_TREE)
+            # 幹が車道の升（走行格子の種類 1）なら 1.7m、歩道・水路などの上なら 1.0m 以内（歩道の街路樹・水路の木は、車線の位置の誤差で消さない）
+            idx = tr.query_ball_point([x, z], R_TREE if kind(x, z) == 1 else R_TREE_SIDE)
             hit = False
             if idx:
                 yb = t[2] / 100 if t[2] > -99999 else float(gnd(x, z))

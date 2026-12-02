@@ -6136,7 +6136,9 @@ const Traffic = (()=>{
     buildMeshes(); ready=true;
   }
   function chooseNext(seg,type){
-    let nx=seg.next.filter(i=>!type || !Number.isFinite(segs[i].P.radius) || segs[i].P.radius>=type.l*0.43); if(!nx.length) return -1;
+    let nx=seg.next.filter(i=>!type || !Number.isFinite(segs[i].P.radius) || segs[i].P.radius>=type.l*0.43);
+    if(!nx.length) nx=seg.next.slice();   // v107: 曲がりが急すぎる所しか無くても止まらずに曲がる（行き止まり扱いで道の真ん中に止まったままになっていた）
+    if(!nx.length) return -1;
     const good=nx.filter(j=>segs[j].reach>=250); if(good.length) nx=good;     // 行き止まりの方へは曲がらない
     if(seg.lane){ let tot=0; const w=nx.map(j=>{ const k=segs[j].kind; let x = k==="s"?4:1.2;
       // v41.11: 道の大きさ（imp）で行き先を偏らせる。大きな道→細い道へは入りにくく、細い道→大きな道へは出やすく（細い道に車がたまらないように）
@@ -6278,7 +6280,10 @@ const Traffic = (()=>{
       for(const e of J.waiting){
         /* v107: 交差点の中の車が、こちらの車体にふさがれて止まっている（blockedBy）時は待たない。待つと互いに待ち合って動かなくなる
            （国道53号の跨線橋の東: 隣の車線の終わりで待つ車が、交差点の中の線をふさいでいた） */
-        const conflict=J.active.some(o=>o.c!==e.c && o.c.blockedBy!==e.c && pathsConflict(J,o.turn,e.turn)) ||
+        /* v107: 8 秒以上待っていて、相手（交差点の中の車）も止まったまま別の何かを待っている（次の交差点・前の車）時も待たない。
+           国道2号バイパスの立体交差のように短い車線で交差点が続く所で、交差点どうしが待ち合って動かなくなっていた。ぶつからないかは車体の判定（blockedBy）が見る */
+        const stalled=o=>e.c.junctionWait>8 && o.c.v<0.3 && (o.c.junctionHold || !!o.c.blockedBy);
+        const conflict=J.active.some(o=>o.c!==e.c && o.c.blockedBy!==e.c && !stalled(o) && pathsConflict(J,o.turn,e.turn)) ||
           J.waiting.some(o=>o!==e && o.turn.from!==e.turn.from &&
             e.turn.kind==="r" && o.turn.kind==="s" && o.d<14 && o.c.v>2 &&
             pathsConflict(J,o.turn,e.turn) && order(o)<order(e)+2.0);
@@ -6578,7 +6583,7 @@ const Traffic = (()=>{
   /* 救済: いちばん近い車線（周りに車がいない所）。yaw に近い向きを優先 */
   /* v107: 車線（交差点の中の線も）の中心線までの水平距離（高さ y から ±3.5m の線だけ）。道路上に柱・街灯・信号を立てないための確認 */
   let LH=null;
-  function laneDist(x, z, y, rmax){
+  function laneDist(x, z, y, rmax, band){
     if(!segs.length) return 1e9;
     if(!LH){ LH=new Map(); for(const g of segs){ if(g.kind==="u") continue; const P=g.P.P, n=g.P.n; for(let i=0;i<n-1;i++){ const ax=P[i*3], az=P[i*3+2], bx=P[i*3+3], bz=P[i*3+5];
       const x0=Math.floor(Math.min(ax,bx)/4), x1=Math.floor(Math.max(ax,bx)/4), z0=Math.floor(Math.min(az,bz)/4), z1=Math.floor(Math.max(az,bz)/4);
@@ -6588,7 +6593,7 @@ const Traffic = (()=>{
     for(let a=ix-r;a<=ix+r;a++) for(let b=iz-r;b<=iz+r;b++){ const L=LH.get(a*100003+b); if(!L) continue;
       for(let j=0;j<L.length;j+=2){ const P=L[j], i=L[j+1]*3, ax=P[i], ay=P[i+1], az=P[i+2], dx=P[i+3]-ax, dz=P[i+5]-az, l2=dx*dx+dz*dz;
         let t=l2>0?((x-ax)*dx+(z-az)*dz)/l2:0; t=t<0?0:t>1?1:t; const ly=ay+(P[i+4]-ay)*t;
-        if(y!==undefined && y!==null && Math.abs(ly-y)>3.5) continue;
+        if(y!==undefined && y!==null && Math.abs(ly-y)>(band||3.5)) continue;
         const d=Math.hypot(ax+dx*t-x, az+dz*t-z); if(d<best) best=d; } }
     return best;
   }
@@ -12045,7 +12050,7 @@ const JR = (() => {
             for(const m of built.get(ck)){ root.remove(m); m.geometry.dispose(); } built.delete(ck); } } }, 1500); }
     // 橋脚
     // v107: 道路（車線の中心から 1.95m 以内・地面の高さの車線）に立つ橋脚は描かない（実際は道路をまたぐ桁で、道の中に柱は無い）
-    if(D.piers && D.piers.length && Traffic.ready){ const n0 = D.piers.length; D.piers = D.piers.filter(q => Traffic.laneDist(q[0], q[1], q[2] + 0.5, 3) >= 1.95); if(D.piers.length < n0) console.log("v107 piers on lanes removed", n0 - D.piers.length); }
+    if(D.piers && D.piers.length && Traffic.ready){ const n0 = D.piers.length; D.piers = D.piers.filter(q => Traffic.laneDist(q[0], q[1], (q[2] + q[3]) / 2, 3, Math.max(3.5, (q[3] - q[2]) / 2 - 1)) >= 1.95); if(D.piers.length < n0) console.log("v107 piers on lanes removed", n0 - D.piers.length); }
     if(D.piers && D.piers.length){
       const N = D.piers.length, g = new THREE.BoxGeometry(1.3, 1, 1.5); g.translate(0, 0.5, 0);
       const cap = new THREE.BoxGeometry(4.2, 1.0, 1.7); cap.translate(0, -0.5, 0);
