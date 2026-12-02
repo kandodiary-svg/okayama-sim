@@ -1,0 +1,186 @@
+"""v107: 画面に描く路面の高さ（道路・橋・標示の三角形＋lift.json の持ち上げ）を Python で求める道具と、
+車線 → OSM の道（階層 layer・橋・トンネル）の対応。lane_surface.py・grade_sep.py・tools/tests/surface_check.py が使う。"""
+import json, os, zlib, base64, collections, tarfile, io, math
+import numpy as np
+from scipy import ndimage
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Geo:
+    def __init__(s, data):
+        s.D = data; s.S = json.load(open(os.path.join(data, "scene.json"))); s._c = collections.OrderedDict()
+    def buf(s, f):
+        if f not in s._c:
+            fn = s.S["files"][f]["file"]
+            s._c[f] = zlib.decompress(base64.b64decode(open(os.path.join(s.D, fn)).read().strip()))
+            if len(s._c) > 24: s._c.popitem(last=False)
+        return s._c[f]
+    def pos(s, c):
+        q = np.frombuffer(s.buf(c["file"]), np.int16, c["count"] * 3, c["pos"]).reshape(-1, 3).astype(np.float64)
+        return q * c["scale"] + np.array(c["origin"])
+
+
+class Lift:
+    """app.js の Lift.init / Lift.dy と同じ計算"""
+    def __init__(s, path):
+        s.R = []; s.U = None; s.decks = []
+        if not os.path.exists(path): return
+        j = json.load(open(path))
+        # v107: くぐる道の帯（線分 ax,ay,az,bx,by,bz,hw）と床版
+        us = []
+        for u in j.get("under", []):
+            a = np.array(u["p"]).reshape(-1, 3)
+            for k in range(len(a) - 1): us.append(list(a[k]) + list(a[k + 1]) + [u.get("hw", 2.6)])
+        if us: s.U = np.array(us)
+        s.decks = [(np.array(d["p"]).reshape(-1, 3), d.get("hw", 1.9)) for d in j.get("decks", [])]
+        for r in j.get("rasters", []):
+            nx, nz = r["nx"], r["nz"]; D = np.zeros((nz, nx), np.int32); Y = D.copy(); G = D.copy(); A = np.zeros((nz, nx), np.uint8)
+            for jj, i0, d, y, g, a in r["rows"]:
+                n = len(d); D[jj, i0:i0 + n] = d; Y[jj, i0:i0 + n] = y; G[jj, i0:i0 + n] = g; A[jj, i0:i0 + n] = a
+            lab, n = ndimage.label(D != 0)
+            if n:
+                sz = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1)); D[np.isin(lab, np.where(sz < 30)[0] + 1)] = 0
+            lab, n = ndimage.label(D == 0)
+            if n:
+                sz = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
+                edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]])).tolist())
+                for c in range(1, n + 1):
+                    if c in edge or sz[c - 1] >= 60: continue
+                    m = lab == c
+                    for _ in range(30):
+                        todo = m & (D == 0)
+                        if not todo.any(): break
+                        for jj, ii in zip(*np.where(todo)):
+                            sd = sy = sg = sa = cnt = 0
+                            for dj, di in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                                q = (jj + dj, ii + di)
+                                if 0 <= q[0] < nz and 0 <= q[1] < nx and D[q]:
+                                    sd += D[q]; sy += Y[q]; sg += G[q]; sa += A[q]; cnt += 1
+                            if cnt: D[jj, ii] = max(1, round(sd / cnt)); Y[jj, ii] = round(sy / cnt); G[jj, ii] = round(sg / cnt); A[jj, ii] = 1 if sa * 2 >= cnt else 0
+            s.R.append(dict(x0=r["x0"], z0=r["z0"], nx=nx, nz=nz, D=D, Y=Y, G=G, A=A))
+    def under_near(s, x, z):
+        """(距離−半幅, 道の高さ) 一番近いくぐる道の線分。無ければ (inf, nan)"""
+        if s.U is None: return np.inf, np.nan
+        U = s.U; ax, ay, az, bx, by, bz, hw = U.T
+        vx = bx - ax; vz = bz - az; L2 = np.maximum(1e-9, vx * vx + vz * vz)
+        t = np.clip(((x - ax) * vx + (z - az) * vz) / L2, 0, 1); d = np.hypot(x - ax - vx * t, z - az - vz * t) - hw
+        k = int(np.argmin(d)); return d[k], ay[k] + (by[k] - ay[k]) * t[k]
+    def dy(s, x, y, z, deep):
+        x = np.asarray(x, float); y = np.asarray(y, float); z = np.asarray(z, float); deep = np.asarray(deep, bool)
+        out = np.zeros(x.shape); done = np.zeros(x.shape, bool)
+        if s.U is not None and x.size:
+            d, yl = s.under_near(float(x.flat[0]), float(z.flat[0]))
+            if d <= 0: done |= np.abs(y - yl) < 1.2
+        if not hasattr(s, "_bb"):
+            s._bb = np.array([[r["x0"], r["x0"] + r["nx"], r["z0"], r["z0"] + r["nz"]] for r in s.R]) if s.R else np.zeros((0, 4))
+        if not x.size: return out
+        bb = s._bb; sel = np.where((bb[:, 0] <= x.max()) & (bb[:, 1] > x.min()) & (bb[:, 2] <= z.max()) & (bb[:, 3] > z.min()))[0]
+        for r in (s.R[k] for k in sel):
+            i = np.floor(x - r["x0"]).astype(int); j = np.floor(z - r["z0"]).astype(int)
+            m = (~done) & (i >= 0) & (j >= 0) & (i < r["nx"]) & (j < r["nz"])
+            if not m.any(): continue
+            ii = i[m]; jj = j[m]; d = r["D"][jj, ii] / 100; y0 = r["Y"][jj, ii] / 100; g = r["G"][jj, ii] / 100; a = r["A"][jj, ii]
+            has = d != 0; yy = y[m]; dp = deep[m]
+            top = y0 - np.where(dp & (a == 0), 2.2, 0.8)
+            ramp = np.where((a != 0) | (top - g < 0.7), np.clip((yy - (top - 0.5)) / 0.5, 0, None) * d,
+                            np.clip((yy - g) / np.maximum(1e-6, top - g), 0, None) * d)
+            res = np.where(yy > y0 + 12, 0, np.where(yy >= top, d, ramp))
+            idx = np.where(m)[0]; out[idx[has]] = res[has]; done[idx[has]] = True
+        return out
+
+
+class Surf:
+    """(x,z) の路面の段（m、低い順）"""
+    LAYERS = {"road", "bridge", "mark"}
+    def __init__(s, data, lift=True):
+        s.G = Geo(data); s.LF = Lift(os.path.join(data, "lift.json")) if lift else None; s.cache = collections.OrderedDict()
+    def tile(s, tk):
+        if tk in s.cache: return s.cache[tk]
+        f = "road@" + tk; tris = []; deep = []
+        if f in s.G.S["files"]:
+            for c in s.G.S["chunks"]:
+                if c["file"] != f or c["layer"] not in s.LAYERS: continue
+                V = s.G.pos(c); V = V[:len(V) // 3 * 3].reshape(-1, 3, 3)
+                if c["layer"] == "bridge":
+                    n = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]); ny = np.abs(n[:, 1]) / np.maximum(1e-9, np.linalg.norm(n, axis=1)); V = V[ny > 0.7]
+                tris.append(V); deep.append(np.full(len(V), c["layer"] == "bridge"))
+        if not tris: s.cache[tk] = None; return None
+        V = np.concatenate(tris); dp = np.concatenate(deep)
+        mn = np.floor(V[:, :, [0, 2]].min(1) / 2).astype(int); mx = np.floor(V[:, :, [0, 2]].max(1) / 2).astype(int)
+        idx = collections.defaultdict(list)
+        for t in range(len(V)):
+            if (mx[t] - mn[t]).max() > 60: continue
+            for a in range(mn[t, 0], mx[t, 0] + 1):
+                for b in range(mn[t, 1], mx[t, 1] + 1): idx[(a, b)].append(t)
+        idx = {k: np.array(v) for k, v in idx.items()}
+        s.cache[tk] = (V, dp, idx)
+        if len(s.cache) > 10: s.cache.popitem(last=False)
+        return s.cache[tk]
+    def levels(s, x, z, raw=False):
+        tk = f"{int(np.floor(x / 800))}_{int(np.floor(z / 800))}"; t = s.tile(tk)
+        if t is None: return np.zeros(0)
+        V, dp, idx = t; cand = idx.get((int(np.floor(x / 2)), int(np.floor(z / 2))))
+        if cand is None: return np.zeros(0)
+        T = V[cand]; a = T[:, 0]; b = T[:, 1]; c = T[:, 2]
+        v0 = c[:, [0, 2]] - a[:, [0, 2]]; v1 = b[:, [0, 2]] - a[:, [0, 2]]; v2 = np.array([x, z]) - a[:, [0, 2]]
+        d00 = (v0 * v0).sum(1); d01 = (v0 * v1).sum(1); d11 = (v1 * v1).sum(1); d20 = (v2 * v0).sum(1); d21 = (v2 * v1).sum(1)
+        den = d00 * d11 - d01 * d01; den = np.where(np.abs(den) < 1e-12, 1e-12, den)
+        u = (d11 * d20 - d01 * d21) / den; v = (d00 * d21 - d01 * d20) / den
+        ins = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6)
+        if not ins.any(): return np.zeros(0)
+        yo = a[ins, 1] + u[ins] * (c[ins, 1] - a[ins, 1]) + v[ins] * (b[ins, 1] - a[ins, 1])
+        if s.LF is not None and s.LF.R: yo = yo + s.LF.dy(np.full(len(yo), x), yo, np.full(len(yo), z), dp[cand[ins]])
+        yo = np.sort(yo)
+        if s.LF is not None and s.LF.decks:
+            ex = []
+            for q, hw in s.LF.decks:
+                if not (q[:, 0].min() - 3 < x < q[:, 0].max() + 3 and q[:, 2].min() - 3 < z < q[:, 2].max() + 3): continue
+                for k in range(len(q) - 1):
+                    a, b = q[k], q[k + 1]; v = b - a; L2 = max(1e-9, v[0] ** 2 + v[2] ** 2)
+                    t = np.clip(((x - a[0]) * v[0] + (z - a[2]) * v[2]) / L2, 0, 1)
+                    if math.hypot(x - a[0] - v[0] * t, z - a[2] - v[2] * t) <= hw: ex.append(a[1] + v[1] * t + 0.02)
+            if ex: yo = np.sort(np.r_[yo, ex])
+        if raw: return yo
+        out = [yo[0]]
+        for y in yo[1:]:
+            if y - out[-1] > 0.25: out.append(y)
+            else: out[-1] = max(out[-1], y)
+        return np.array(out)
+
+
+class Waymap:
+    """traffic.json の車線（fr/to の OSM ノード）→ OSM の道。ways.json が無ければ tools/osm の圧縮ファイルから作る"""
+    def __init__(s, path=None):
+        path = path or "/tmp/osm_ways_v107.json"
+        if not os.path.exists(path): s.build(path)
+        W = json.load(open(path))
+        s.n2w = collections.defaultdict(set); s.T = {}
+        for w in W:
+            s.T[w["id"]] = w["tags"]
+            for n in w["nodes"]: s.n2w[str(n)].add(w["id"])
+    @staticmethod
+    def build(path):
+        ways = {}
+        for fn in ("osm_v30_fetch.tar.xz", "osm_core.tar.xz"):
+            with tarfile.open(os.path.join(HERE, "../osm", fn)) as tf:
+                for m in tf.getmembers():
+                    if not m.name.endswith(".json"): continue
+                    try: d = json.load(tf.extractfile(m))
+                    except Exception: continue
+                    for e in (d.get("elements", []) if isinstance(d, dict) else []):
+                        if e.get("type") != "way" or "nodes" not in e: continue
+                        t = e.get("tags", {})
+                        if "highway" not in t: continue
+                        k = int(e["id"])
+                        if k not in ways: ways[k] = dict(id=k, nodes=[int(n) for n in e["nodes"]], tags=t, geometry=e.get("geometry"))
+        json.dump(list(ways.values()), open(path, "w"))
+    def lane_ways(s, e):
+        return {w for w in (s.n2w.get(e["fr"], set()) & s.n2w.get(e["to"], set()))}
+    def layer(s, w):
+        t = s.T[w]; l = t.get("layer")
+        try: return int(l)
+        except Exception: pass
+        if t.get("bridge") and t.get("bridge") != "no": return 1
+        if t.get("tunnel") and t.get("tunnel") != "no": return -1
+        return 0
