@@ -6211,6 +6211,8 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null,
     // 橋の横の幕（skirt）・法面（cutface）は、持ち上げた所では消す（引き伸ばされて橋の下に垂れた幕・壁になっていた。縁は擁壁が受け持つ）
     if(c.layer === "skirt" || c.layer === "cutface"){
       for(let t = 0; t + 8 < n * 3; t += 9){ let lift = false; for(let v = 0; v < 9; v += 3){ if(out[t + v + 1] - q[t + v + 1] > 0.3 / sc){ lift = true; break; } }
+        // v107: くぐる道の帯の中の幕・法面も消す（持ち上げないので、くぐる道の上に元の高さの斜めの幕が残っていた）
+        if(!lift && this.U){ const un = this.underNear(o[0] + (q[t] + q[t + 3] + q[t + 6]) * sc / 3, o[2] + (q[t + 2] + q[t + 5] + q[t + 8]) * sc / 3); if(un && un[0] <= 0.5 && Math.abs(o[1] + (q[t + 1] + q[t + 4] + q[t + 7]) * sc / 3 - un[1]) < 2) lift = true; }
         if(lift) for(let v = 3; v < 9; v++) out[t + v] = out[t + (v % 3)]; } }
     // v107: 路面・標示で、持ち上げた頂点と持ち上げない頂点がまたがって急な坂（勾配 0.4 以上・高さの差 0.6m 以上）になった三角形は消す
     //       （持ち上げの縁・くぐる道の帯の縁で、路面が斜めの壁やトゲのように伸びていた。縁は擁壁と床版が受け持つ）

@@ -2,7 +2,8 @@
 
 症状: 車線の真ん中に街路樹・植え込みの木・謎の電柱が立っている所が無数にあった（車が突き抜ける）。
 見つけ方: 車線・交差点の中の線（traffic）の中心から R 以内で、車の高さ（路面 +0.25〜+3.0m）に掛かる物。
-  ・木（trees.json。PLATEAU の街路樹と航空写真から推定した木）: 幹が車線の中心から 1.7m 以内（幹が歩道・水路の上なら 1.0m 以内）で、
+  ・木（trees.json。PLATEAU の街路樹と航空写真から推定した木）: 幹が車線の中心から 2.1m 以内（車線の間の白線の上も。幹が歩道・水路の上なら 1.0m 以内）か、
+    幹が画面の車道（アスファルト）の縁から 1m 以上内側（車線のモデルが無い広い道の端の車線など）で、
     根元が路面 +2.5m より下、木の頂が路面 −0.3m より上（高架の床版を突き抜ける木も）。→ trees.json から除く
   ・PLATEAU の街の小物（frn: 電柱・標識・柵・自販機）、路面電車の架線柱（cat）、植え込み（veg の cover）:
     三角形を頂点のつながりで物ごとにまとめ、どれかの頂点が車線の中心から 1.2m 以内・車の高さにある物。
@@ -18,7 +19,7 @@ from lane_straighten import load
 from surface_lib import Geo
 
 DATA = sys.argv[1]
-R_TREE = 1.7; R_TREE_SIDE = 1.0; R_OBJ = 1.2; R_BAND = 1.7
+R_TREE = 2.1; R_TREE_SIDE = 1.0; R_OBJ = 1.2; R_BAND = 1.7
 
 
 def lane_points(T, step=0.5):
@@ -49,12 +50,20 @@ def main():
     # ---- 木
     J = json.load(open(os.path.join(DATA, "trees.json"))); gnd, kind = ground_fn(DATA)
     removed = collections.Counter(); kept = 0; log = []
+    # 画面の車道（アスファルト）の内側（縁から 1m 以上）: 車線が通らない広い道の端の車線・右左折の車線などの上の木も除く
+    from lane_straighten import load_asphalt
+    from scipy.ndimage import binary_erosion
+    AS = load_asphalt(DATA); AK = binary_erosion(AS["K"] > 0, np.ones((3, 3), bool))
+    def on_asphalt(x, z):
+        i = int((x - AS["x0"]) // AS["step"]); j = int((z - AS["z0"]) // AS["step"])
+        return 0 <= i < AS["nx"] and 0 <= j < AS["nz"] and bool(AK[j, i])
     for tk, arr in J["tiles"].items():
         out = []
         for t in arr:
             x, z = t[0] / 10, t[1] / 10
             # 幹が車道の升（走行格子の種類 1）なら 1.7m、歩道・水路などの上なら 1.0m 以内（歩道の街路樹・水路の木は、車線の位置の誤差で消さない）
             idx = tr.query_ball_point([x, z], R_TREE if kind(x, z) == 1 else R_TREE_SIDE)
+            if not idx and on_asphalt(x, z): idx = tr.query_ball_point([x, z], 15.0)
             hit = False
             if idx:
                 yb = t[2] / 100 if t[2] > -99999 else float(gnd(x, z))
