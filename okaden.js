@@ -6207,8 +6207,18 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null,
       if(!out) out = Int16Array.from(q);
       if(out instanceof Int16Array && (v > 32767 || v < -32768)) out = Float32Array.from(out);
       out[i + 1] = out instanceof Int16Array ? Math.round(v) : v; m++; }
+    if(!out && this.U && (c.layer === "bridge" || c.layer === "brail" || c.layer === "skirt" || c.layer === "cutface")){
+      const B = this.U.B; let near = false;
+      for(let ii = Math.floor(x0 / B); ii <= Math.floor(x1 / B) && !near; ii++) for(let jj = Math.floor(z0 / B); jj <= Math.floor(z1 / B); jj++) if(this.U.map.has(ii * 65536 + jj)){ near = true; break; }
+      if(near) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
+    }
     if(!out) return q;
     // 橋の横の幕（skirt）・法面（cutface）は、持ち上げた所では消す（引き伸ばされて橋の下に垂れた幕・壁になっていた。縁は擁壁が受け持つ）
+    // v107: 橋の桁の側面（bridge・brail）も、くぐる道の帯の中で道の高さにあるものは消す（くぐる道の上に元の高さの桁の側面が残っていた）
+    if(this.U && (c.layer === "bridge" || c.layer === "brail")){
+      for(let t = 0; t + 8 < n * 3; t += 9){ const cx = o[0] + (q[t] + q[t + 3] + q[t + 6]) * sc / 3, cz = o[2] + (q[t + 2] + q[t + 5] + q[t + 8]) * sc / 3, cy = o[1] + (out[t + 1] + out[t + 4] + out[t + 7]) * sc / 3;
+        const un = this.underNear(cx, cz); if(!un || un[0] > 0.3 || Math.abs(cy - un[1]) > 2.5) continue;
+        for(let v = 3; v < 9; v++) out[t + v] = out[t + (v % 3)]; } }
     if(c.layer === "skirt" || c.layer === "cutface"){
       for(let t = 0; t + 8 < n * 3; t += 9){ let lift = false; for(let v = 0; v < 9; v += 3){ if(out[t + v + 1] - q[t + v + 1] > 0.3 / sc){ lift = true; break; } }
         // v107: くぐる道の帯の中の幕・法面も消す（持ち上げないので、くぐる道の上に元の高さの斜めの幕が残っていた）
@@ -6217,12 +6227,13 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null,
     // v107: 路面・標示で、持ち上げた頂点と持ち上げない頂点がまたがって急な坂（勾配 0.4 以上・高さの差 0.6m 以上）になった三角形は消す
     //       （持ち上げの縁・くぐる道の帯の縁で、路面が斜めの壁やトゲのように伸びていた。縁は擁壁と床版が受け持つ）
     if(c.layer === "road" || c.layer === "mark" || c.layer === "bridge"){
+      const mk = c.layer === "mark";
       for(let t = 0; t + 8 < n * 3; t += 9){ let lo = 1e9, hi = -1e9;
         for(let v = 0; v < 9; v += 3){ const d = (out[t + v + 1] - q[t + v + 1]) * sc; if(d < lo) lo = d; if(d > hi) hi = d; }
-        if(hi - lo < 0.6) continue;
+        if(hi - lo < (mk ? 0.25 : 0.6)) continue;   // 標示（横断歩道など）は小さな傾きでも目立つ
         const ax = q[t] * sc, az = q[t + 2] * sc, bx = q[t + 3] * sc, bz = q[t + 5] * sc, cx = q[t + 6] * sc, cz = q[t + 8] * sc;
         const e = Math.max(Math.hypot(ax - bx, az - bz), Math.hypot(bx - cx, bz - cz), Math.hypot(cx - ax, cz - az));
-        if(hi - lo < e * 0.4) continue;
+        if(hi - lo < e * (mk ? 0.2 : 0.4)) continue;
         for(let v = 3; v < 9; v++) out[t + v] = out[t + (v % 3)]; this.cut = (this.cut || 0) + 1; } }
     if(m) this.n += m;
     return out;
