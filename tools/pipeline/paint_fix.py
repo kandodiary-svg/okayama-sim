@@ -16,6 +16,9 @@ markings.py は OSM の道 1 本ごとに、その道の車線数と「中心線
    横断歩道・停止線は消さない。
 2. 同じ向きで隣り合う車線（間 2.3〜4.8m）の真ん中に、幅 0.15m・5m おきの破線を引く。
    高さは車道（road/asphalt）の三角形から取り、横断歩道・停止線などの 1.2m 以内と車道の外には引かない。
+3. v105: 消した線があった所で、反対向きの 2 本の車線（間 2.3〜5.5m）の真ん中に中央線（実線）を引き直す。
+   反対向きの車線の間の線でも、片方の車線に 1.15m より近く真ん中から 0.8m 以上ずれたものは消して引き直す。
+   2 本の車線の間隔が急に変わる所（傾き 0.15 より急）には破線を引かない。消した後に残った小さなかけらも消す。
 新しい線は各 geo_road@*.txt の後ろに足し、scene.json に mark チャンクを加える。
 
 使い方: python3 tools/pipeline/paint_fix.py <data_dir>
@@ -131,7 +134,7 @@ def main(data):
     T = LS.load(data)
     LP, LD, LI, LK = lane_samples(T, 0.5)
     kl = cKDTree(LP[:, [0, 2]])
-    under = np.zeros(len(thin), bool); under_t = np.zeros(len(thin), bool); between = np.zeros(len(thin), bool); stray = np.zeros(len(thin), bool)
+    under = np.zeros(len(thin), bool); under_t = np.zeros(len(thin), bool); between = np.zeros(len(thin), bool); stray = np.zeros(len(thin), bool); offc = np.zeros(len(thin), bool)
     for j, nb in enumerate(kl.query_ball_point(cen[:, [0, 2]], 3.0)):
         if not nb: continue
         nb = np.array(nb)
@@ -146,7 +149,11 @@ def main(data):
         if len(L_) and len(R_):
             sl = np.sign(LD[L_] @ D[j]); sr = np.sign(LD[R_] @ D[j])
             if (np.isin(sl, sr)).any(): between[j] = True      # 同じ向きの車線の間 → 引き直す（二重の破線が重なって実線に見える所も）
-            # 反対向きの車線の間は中央線なので残す
+            else:
+                # 反対向きの車線の間は中央線なので残す。ただし片側の車線に 1.15m より近く、反対側より 0.8m 以上近い（真ん中から外れた）時は
+                #   消して、後で 2 本の真ん中に引き直す（v105 レビュー p27: 4 車線の真ん中の破線が片方の車線の 1.0m 横に残った）
+                dl_ = float(np.abs(lat[near & (lat < -0.75) & (lat > -3.0)]).min()); dr_ = float(lat[near & (lat > 0.75) & (lat < 3.0)].min())
+                if min(dl_, dr_) < 1.15 and abs(dl_ - dr_) > 0.8: offc[j] = True
         elif dashed[j] and (np.abs(lat[near]) < 1.3).any():
             stray[j] = True                                    # 片側にだけ車線があり、車のすぐ横（1.3m 未満）を通る破線
     # 長い三角形（実線の長い一片）は重心だけでなく 0.5m おきの点で「車の下」を調べる
@@ -161,7 +168,7 @@ def main(data):
             hit_ = ok_ & (np.abs((LD[j_] * D[ow]).sum(1)) > 0.94) & (lat_ < LAT) & (np.abs(LP[j_, 1] - yc[ow]) < 2.5)
             under[np.unique(ow[hit_])] = True
             under_t[np.unique(ow[hit_ & (lat_ < 0.45)])] = True
-    flag = (under & dashed) | between | stray | (under_t & ~dashed)   # v104: 車線の真上（0.45m 以内）の実線も消す（車線をどちらへも動かせない所。車が線の上を走って見える）   # 実線（外側線・中央線）は、同じ向きの車線の間にある時だけ消す
+    flag = (under & dashed) | between | stray | (under_t & ~dashed) | offc   # v104: 車線の真上（0.45m 以内）の実線も消す（車線をどちらへも動かせない所。車が線の上を走って見える）   # 実線（外側線・中央線）は、同じ向きの車線の間にある時だけ消す
     # 1 本の破線（つながった三角形のかたまり）ごとに、3 割以上が当たれば丸ごと消す（切れ端を残さない）
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -217,25 +224,60 @@ def main(data):
     kl1 = cKDTree(LP1[:, [0, 2]])
     probe = LP1[:, [0, 2]] + un * 3.2
     dd, jj = kl1.query(probe, k=6, distance_upper_bound=1.7)
-    mid = np.full((len(LP1), 3), np.nan)
+    mid = np.full((len(LP1), 3), np.nan); gap = np.full(len(LP1), np.nan)
     for c in range(6):
         j = jj[:, c]; okj = np.isfinite(dd[:, c]); j = np.where(okj, j, 0)
         v = LP1[j][:, [0, 2]] - LP1[:, [0, 2]]
         lat = (v * un).sum(1); lon = np.abs((v * LD1).sum(1))
         good = okj & (LI1[j] != LI1) & ((LD1[j] * LD1).sum(1) > 0.985) & (lat > 2.3) & (lat < 4.8) & (lon < 0.6) & (np.abs(LP1[j, 1] - LP1[:, 1]) < 1.0) & np.isnan(mid[:, 0])
-        mid[good] = (LP1[good] + LP1[j[good]]) / 2
+        mid[good] = (LP1[good] + LP1[j[good]]) / 2; gap[good] = lat[good]
     # 走る線ごとに続いている所を 1 本の線にする
     nonthin = np.where(~isthin & (h >= 0.3) & (area >= 0.2))[0]   # 横断歩道・停止線・矢印など（破線のかけらは除く）
     kn = cKDTree(TR[nonthin].mean(1)[:, [0, 2]])
     runs = []
     for i in np.unique(LI1):
         ix = np.where(LI1 == i)[0]; ix = ix[np.argsort(LK1[ix])]
+        # v105: 2 本の車線の間隔が 1m あたり 0.15m（約 8.5°）より速く変わる所（合流・分かれで斜めに寄る所）には引かない（破線が斜めに並んだ）
+        g_ = gap[ix]; ok_ = np.isfinite(g_)
+        if ok_.sum() >= 3:
+            gi = np.interp(np.arange(len(g_)), np.where(ok_)[0], g_[ok_])
+            from scipy.ndimage import uniform_filter1d as _u
+            sl_ = np.abs(np.gradient(_u(gi, 5, mode="nearest")))
+            bad_ = sl_ > 0.15
+            mid[ix[bad_]] = np.nan
         cur = []
         for n in ix:
             if np.isnan(mid[n, 0]): (runs.append(cur) if len(cur) >= 3 else None); cur = []; continue
             cur.append(mid[n])
         if len(cur) >= 3: runs.append(cur)
     print("divider runs", len(runs), "length", round(sum(len(r) for r in runs)), "m", flush=True)
+    # v105: 車線の真上にあって消した実線（ずれた中央線）は、反対向きの 2 本の車線（間 2.3〜5.5m）の真ん中に実線で引き直す
+    #   （消しただけで中央線の無い道が残った: v105 レビュー p11/p16/p19）
+    nsolid = len(runs)
+    rms = rm.copy()   # 消した線（実線・破線とも）があった所。反対向きの車線の間なので中央線
+    if rms.any():
+        krs = cKDTree(P[rms[own]])
+        midc = np.full((len(LP1), 3), np.nan)
+        for side in (1.0, -1.0):
+            probe = LP1[:, [0, 2]] + un * 3.5 * side
+            dd, jj = kl1.query(probe, k=6, distance_upper_bound=2.2)
+            for c in range(6):
+                j = jj[:, c]; okj = np.isfinite(dd[:, c]); j = np.where(okj, j, 0)
+                v = LP1[j][:, [0, 2]] - LP1[:, [0, 2]]
+                lat = (v * un).sum(1) * side; lon = np.abs((v * LD1).sum(1))
+                good = okj & (LI1[j] > LI1) & ((LD1[j] * LD1).sum(1) < -0.985) & (lat > 2.3) & (lat < 5.5) & (lon < 0.6) & (np.abs(LP1[j, 1] - LP1[:, 1]) < 1.0) & np.isnan(midc[:, 0])
+                midc[good] = (LP1[good] + LP1[j[good]]) / 2
+        okm = np.isfinite(midc[:, 0])
+        dr, _ = krs.query(midc[okm][:, [0, 2]], distance_upper_bound=2.0)
+        t_ = np.where(okm)[0][~np.isfinite(dr)]; midc[t_] = np.nan
+        for i in np.unique(LI1):
+            ix = np.where(LI1 == i)[0]; ix = ix[np.argsort(LK1[ix])]
+            cur = []
+            for n in ix:
+                if np.isnan(midc[n, 0]): (runs.append(cur) if len(cur) >= 4 else None); cur = []; continue
+                cur.append(midc[n])
+            if len(cur) >= 4: runs.append(cur)
+    print("centre-line runs redrawn", len(runs) - nsolid, "length", round(sum(len(r) for r in runs[nsolid:])), "m", flush=True)
     HT, _ = tris_of(s, buf, lambda c: c.get("layer") == "road" and c.get("mat") == "asphalt")
     H = Height(HT)
     K = LS.load_K(data)
@@ -250,6 +292,7 @@ def main(data):
         q = rr[:, [0, 2]]; tg = np.gradient(q, axis=0); tg /= np.maximum(np.linalg.norm(tg, axis=1), 1e-9)[:, None]
         nv = np.c_[tg[:, 1], -tg[:, 0]]
         on = (s_ % (DASH + GAP)) < DASH
+        if ri >= nsolid: on[:] = True   # 中央線は実線
         # 標示（横断歩道など）の近く・車道の外は引かない
         dn, _ = kn.query(q, distance_upper_bound=1.2); on &= ~np.isfinite(dn)
         on &= LS.kinds_K(K, rr) == 1
@@ -258,7 +301,7 @@ def main(data):
         on &= np.isfinite(yA) & np.isfinite(yB)
         for n in range(len(rr) - 1):
             if not (on[n] and on[n + 1]): continue
-            if (s_[n + 1] % (DASH + GAP)) < (s_[n] % (DASH + GAP)): continue
+            if ri < nsolid and (s_[n + 1] % (DASH + GAP)) < (s_[n] % (DASH + GAP)): continue
             p0 = [A[n, 0], yA[n] + LIFT, A[n, 1]]; p1 = [B[n, 0], yB[n] + LIFT, B[n, 1]]
             p2 = [A[n + 1, 0], yA[n + 1] + LIFT, A[n + 1, 1]]; p3 = [B[n + 1, 0], yB[n + 1] + LIFT, B[n + 1, 1]]
             quads.append((p0, p1, p2, p3)); qrun_l.append(ri)
@@ -301,6 +344,25 @@ def main(data):
     quads = list(quads[keep])
     quads = np.array(quads)
     print("new divider quads", len(quads), "(", round(len(quads) * 0.5), "m of paint )", flush=True)
+    # v105: 消した後に残った小さなかけら（つながった三角形のかたまりで、面積 0.12m² 未満・長さ 1.2m 未満、車線から 3m 以内）も消す
+    gone = np.zeros(len(TR), bool); gone[thin[rm]] = True; gone[rm_small] = True
+    alive = np.where(~gone)[0]
+    V = TR[alive][:, :, [0, 2]].reshape(-1, 2); vo = np.repeat(np.arange(len(alive)), 3)
+    prv_ = cKDTree(V).query_pairs(0.05, output_type="ndarray")
+    from scipy.sparse import coo_matrix as _coo
+    from scipy.sparse.csgraph import connected_components as _cc
+    G2 = _coo((np.ones(len(prv_)), (vo[prv_[:, 0]], vo[prv_[:, 1]])), shape=(len(alive), len(alive)))
+    _, cmp2 = _cc(G2, directed=False)
+    car = np.bincount(cmp2, weights=area[alive])
+    mn = np.full((cmp2.max() + 1, 2), np.inf); mx = np.full((cmp2.max() + 1, 2), -np.inf)
+    np.minimum.at(mn, cmp2, TR[alive][:, :, [0, 2]].min(1)); np.maximum.at(mx, cmp2, TR[alive][:, :, [0, 2]].max(1))
+    ext = np.hypot(*(mx - mn).T)
+    tiny = (car < 0.12) & (ext < 1.2)
+    cand = alive[tiny[cmp2]]
+    dl_, _ = kl.query(TR[cand].mean(1)[:, [0, 2]], distance_upper_bound=3.0)
+    rm_tiny = cand[np.isfinite(dl_)]
+    rm_small = np.r_[rm_small, rm_tiny]
+    print("tiny leftover pieces near lanes", len(rm_tiny), flush=True)
     if DRY: return dict(TR=TR, rm=thin[rm], quads=quads)
 
     for i in np.r_[thin[rm], rm_small]:
