@@ -39,7 +39,11 @@ def drive(data):
         fx = (x - s["x0"]) / s["step"] - 0.5; fz = (z - s["z0"]) / s["step"] - 0.5
         i = int(min(max(0, np.floor(fx)), nx - 2)); j = int(min(max(0, np.floor(fz)), s["nz"] - 2))
         tx = min(1, max(0, fx - i)); tz = min(1, max(0, fz - j))
-        return ((hk(j, i, yref) * (1 - tx) + hk(j, i + 1, yref) * tx) * (1 - tz) + (hk(j + 1, i, yref) * (1 - tx) + hk(j + 1, i + 1, yref) * tx) * tz) / 100
+        hs = np.array([hk(j, i, yref), hk(j, i + 1, yref), hk(j + 1, i, yref), hk(j + 1, i + 1, yref)])
+        w = np.array([(1 - tx) * (1 - tz), tx * (1 - tz), (1 - tx) * tz, tx * tz])
+        near = np.abs(hs - yref * 100) < 120   # v108: 画面と同じく、yref から 1.2m 以上離れた隅は除く
+        if near.any() and not near.all() and w[near].sum() > 1e-3: return float((hs[near] * w[near]).sum() / w[near].sum()) / 100
+        return float((hs * w).sum()) / 100
     return hat
 
 

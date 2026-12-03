@@ -4,7 +4,7 @@
       0.3m 以上違う点が車線沿いに 2.5 万点あった（車線を路面に合わせた後）。
 やり方: 各升の中心から 3m 以内の車線・交差点の中の線の点（1m おき）を、升の段（下の段 H・上の段 up）のうち近い方
       （差 2m 未満）に振り分け、距離の重み付きの平均の高さをその段の高さにする。
-      上の段が無い升で、車線が下の段より 2.4m 以上高い所を通る時は上の段を足す（橋の上の道）。
+      上の段が無い升で、車線が下の段より 2.0m 以上高い所を通る時は上の段を足す（橋の上の道）。
       下の段より低い所を通る車線（地下・切り通し）は扱わない（段は 2 つまで）。
 使い方: python3 drive_fit.py <data_dir>
 """
@@ -14,7 +14,7 @@ from scipy.spatial import cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lane_straighten import load
 
-R = 3.0; LEV = 2.0; UPMIN = 2.4
+R = 3.0; LEV = 2.0; UPMIN = 2.0
 
 
 def dens(p, step=1.0):
@@ -48,7 +48,7 @@ def main():
     nlo = nup = nadd = 0; dlo = []; add = []
     for q, x, z, idx in zip(cells, cx, cz, nb):
         if not idx: continue
-        idx = np.array(idx); y = P[idx, 1]; w = 1.0 / (np.hypot(P[idx, 0] - x, P[idx, 2] - z) + 0.5)
+        idx = np.array(idx); y = P[idx, 1]; w = 1.0 / (np.hypot(P[idx, 0] - x, P[idx, 2] - z) ** 3 + 0.05)   # 近い車線の点ほど強く（平均で隣の車線の高さが混ざらないよう）
         j, i = divmod(int(q), nx)
         h = H[j, i] / 100.0; u = UM.get(int(q)); hu = uh[u] / 100.0 if u is not None else None
         to_lo = np.abs(y - h) < LEV
@@ -56,14 +56,14 @@ def main():
             to_up = (np.abs(y - hu) < np.abs(y - h)) & (np.abs(y - hu) < LEV); to_lo &= ~to_up
             if to_up.any():
                 v = float((y[to_up] * w[to_up]).sum() / w[to_up].sum())
-                if abs(v - hu) > 0.05: uh[u] = int(round(v * 100)); nup += 1
+                if abs(v - hu) > 0.02: uh[u] = int(round(v * 100)); nup += 1
         else:
             hi = y > h + UPMIN
             if hi.any():
                 v = float((y[hi] * w[hi]).sum() / w[hi].sum()); add.append((int(q), int(round(v * 100)))); nadd += 1
         if to_lo.any():
             v = float((y[to_lo] * w[to_lo]).sum() / w[to_lo].sum())
-            if abs(v - h) > 0.05: dlo.append(v - h); H[j, i] = int(round(v * 100)); nlo += 1
+            if abs(v - h) > 0.02: dlo.append(v - h); H[j, i] = int(round(v * 100)); nlo += 1
     print("cells", len(cells), "lower level changed", nlo, "upper changed", nup, "upper added", nadd,
           "lower |change| >0.3:", int((np.abs(np.array(dlo)) > 0.3).sum()) if dlo else 0)
     D["H"] = H; D["uh"] = uh
