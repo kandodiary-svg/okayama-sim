@@ -4569,13 +4569,15 @@ const AvenueFix = (() => {
 const RoadFix = { J: null, ready: null, n: 0, _c: {},
   tris(file){
     if(this._c[file] !== undefined) return this._c[file];
-    const L = this.J && this.J.files && this.J.files[file]; if(!L){ this._c[file] = null; return null; }
+    const L = (this.J && this.J.files && this.J.files[file]) || [], TR = this.J && this.J.tri && this.J.tri[file];   // v109: tri = 消した路面の穴を埋めた三角形（hole_fill.py、画面の高さ）
+    if(!L.length && !TR){ this._c[file] = null; return null; }
     const hw = this.J.hw || 1.6, out = [];
     for(const a of L){ const n = a.length / 3; if(n < 2) continue; const lx = [], lz = [], rx = [], rz = [], y = [];
       for(let i = 0; i < n; i++){ const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1); let tx = a[i1 * 3] - a[i0 * 3], tz = a[i1 * 3 + 2] - a[i0 * 3 + 2]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
         lx.push(a[i * 3] - tz * hw); lz.push(a[i * 3 + 2] + tx * hw); rx.push(a[i * 3] + tz * hw); rz.push(a[i * 3 + 2] - tx * hw); y.push(a[i * 3 + 1]); }
       for(let i = 0; i + 1 < n; i++){ out.push(lx[i], y[i], lz[i], rx[i], y[i], rz[i], rx[i + 1], y[i + 1], rz[i + 1],  lx[i], y[i], lz[i], rx[i + 1], y[i + 1], rz[i + 1], lx[i + 1], y[i + 1], lz[i + 1]); } }
-    return this._c[file] = out.length ? Lift.applyWorld(new Float32Array(out)) : null;   // v102
+    if(TR){ for(const v of TR) out.push(v); }
+    return this._c[file] = out.length ? (this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))) : null;   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
   },
   build(file, atlas, ortho){
     const T = this.tris(file); if(!T) return; delete this._c[file];
@@ -4799,13 +4801,23 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null,
     const TP = [], TU = [], BP = [], BC = [], TH = 1.2, sc = (typeof TEX_SCALE !== "undefined" && TEX_SCALE.asphalt) || 8;
     const col = [0.70, 0.69, 0.66];
     const q4 = (Pa, a, b, c, d, C) => { Pa.push(...a, ...b, ...c, ...a, ...c, ...d); if(C) for(let k = 0; k < 6; k++) C.push(...col); };
-    for(const D of this.decks){ const a = D.p, n = a.length / 3, hw = D.hw || 1.9; if(n < 2) continue; const L = [], R = [];
-      for(let i = 0; i < n; i++){ const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1); let tx = a[i1 * 3] - a[i0 * 3], tz = a[i1 * 3 + 2] - a[i0 * 3 + 2]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    for(const D of this.decks){ const a = D.p, n = a.length / 3; if(n < 2) continue; const L = [], R = [];
+      for(let i = 0; i < n; i++){ const hw = D.w ? D.w[i] : (D.hw || 1.9); const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1); let tx = a[i1 * 3] - a[i0 * 3], tz = a[i1 * 3 + 2] - a[i0 * 3 + 2]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
         L.push([a[i * 3] - tz * hw, a[i * 3 + 1] + 0.02, a[i * 3 + 2] + tx * hw]); R.push([a[i * 3] + tz * hw, a[i * 3 + 1] + 0.02, a[i * 3 + 2] - tx * hw]); }
-      for(let i = 0; i + 1 < n; i++){ const l0 = L[i], r0 = R[i], l1 = L[i + 1], r1 = R[i + 1], d = v => [v[0], v[1] - TH, v[2]];
+      // v109: 舗装の帯（t=1。折れた坂の面を消した所に車線に沿って敷く）は上面だけ、車線より 5cm 下（隣の車線を覆わない）
+      const low = D.g && !D.z && D.g.every((g, i) => a[i * 3 + 1] - g < 1.8);   // v109: 地面近くの deck_add の床版は板にせず舗装の上面だけ（縁の黒い壁がまだらに見えた）
+      if(D.t || low){ for(let i = 0; i + 1 < n; i++){ const Q = [L[i], R[i], R[i + 1], L[i + 1]].map(v => [v[0], v[1] - 0.07, v[2]]);
+          q4(TP, ...Q); for(const v of [Q[0], Q[1], Q[2], Q[0], Q[2], Q[3]]) TU.push(v[0] / sc, v[2] / sc); } continue; }
+      // v109: g（点ごとの下面の高さ）があれば下面をそこまで下げる（下に道の無い浮いた車線は地面まで。宙に浮いた箱に見えない）
+      const GB = D.g ? D.g.map((g, i) => D.z ? Math.min(a[i * 3 + 1] - TH, g) : a[i * 3 + 1] - 0.6) : null;   // deck_add の床版（z 無し）は薄い板（0.6m）。地面まで下ろすと段々の箱に見えた
+      for(let i = 0; i + 1 < n; i++){ const l0 = L[i], r0 = R[i], l1 = L[i + 1], r1 = R[i + 1], d = GB ? (v => [v[0], GB[v === l0 || v === r0 ? i : i + 1], v[2]]) : (v => [v[0], v[1] - TH, v[2]]);
         q4(TP, l0, r0, r1, l1); for(const v of [l0, r0, r1, l0, r1, l1]) TU.push(v[0] / sc, v[2] / sc);
-        q4(BP, d(l0), d(l1), d(r1), d(r0), BC); q4(BP, d(l0), l0, l1, d(l1), BC); q4(BP, d(r0), d(r1), r1, r0, BC); }
-      for(const [v0, v1] of [[L[0], R[0]], [L[n - 1], R[n - 1]]]) q4(BP, [v0[0], v0[1] - TH, v0[2]], [v1[0], v1[1] - TH, v1[2]], v1, v0, BC); }
+        q4(BP, d(l0), d(l1), d(r1), d(r0), BC); q4(BP, d(l0), l0, l1, d(l1), BC); q4(BP, d(r0), d(r1), r1, r0, BC);
+        // v109: 外側の縁の高欄（rl / rr。zone_rebuild.py）
+        const up = v => [v[0], v[1] + 0.9, v[2]];
+        if(D.rl && D.rl[i] && D.rl[i + 1]) q4(BP, l0, l1, up(l1), up(l0), BC);
+        if(D.rr && D.rr[i] && D.rr[i + 1]) q4(BP, r0, up(r0), up(r1), r1, BC); }
+      for(const [v0, v1, k] of [[L[0], R[0], 0], [L[n - 1], R[n - 1], n - 1]]){ const b0 = GB ? GB[k] : v0[1] - TH, b1 = GB ? GB[k] : v1[1] - TH; q4(BP, [v0[0], b0, v0[2]], [v1[0], b1, v1[2]], v1, v0, BC); } }
     if(!TP.length) return;
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(TP, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(TU, 2));
     g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(TP.length).fill(0.97), 3)); g.computeVertexNormals();
