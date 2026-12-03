@@ -90,11 +90,40 @@ class Lift:
         return out
 
 
+class Conform:
+    """v108: app.js の Conform と同じ（data/conform.bin。conform.py）"""
+    def __init__(s, path):
+        s.M = {}
+        if not os.path.exists(path): return
+        import struct
+        raw = zlib.decompress(open(path, "rb").read()); n, m = struct.unpack("<ii", raw[:8]); o = 8
+        keys = np.frombuffer(raw, "<i4", n, o); o += 4 * n
+        lv = np.frombuffer(raw, "<i2", m, o); o += 2 * m
+        dl = np.frombuffer(raw, "<i2", m, o); o += 2 * m
+        cnt = np.frombuffer(raw, "u1", n, o); o += n
+        w = np.frombuffer(raw, "u1", m, o)
+        off = np.r_[0, np.cumsum(cnt)]
+        for k in range(n): s.M[int(keys[k])] = [(lv[e] / 100, dl[e] / 100, w[e] / 100) for e in range(off[k], off[k + 1])]
+    def adj(s, x, z, y, surface=True):
+        e = s.M.get((int(np.floor(z)) + 16384) * 32768 + int(np.floor(x)) + 16384)
+        if not e: return y
+        best = None
+        for lv, dl, w in e:
+            if lv - 3.2 <= y <= lv + 1.5 and (best is None or abs(y - lv) < abs(y - best[0])): best = (lv, dl, w)
+        if best is None: return y
+        lv, dl, w = best
+        if not surface: return y + w * dl
+        f = min(1.0, max(0.0, (abs(y - lv) - 0.3) / 0.5))
+        return y + w * ((1 - f) * dl + f * (lv + dl - y))
+
+
 class Surf:
     """(x,z) の路面の段（m、低い順）"""
     LAYERS = {"road", "bridge", "mark"}
-    def __init__(s, data, lift=True):
+    def __init__(s, data, lift=True, conform=True):
         s.G = Geo(data); s.LF = Lift(os.path.join(data, "lift.json")) if lift else None; s.cache = collections.OrderedDict()
+        s.CF = Conform(os.path.join(data, "conform.bin")) if conform else None
+        if s.CF is not None and not s.CF.M: s.CF = None
     def tile(s, tk):
         if tk in s.cache: return s.cache[tk]
         f = "road@" + tk; tris = []; deep = []
@@ -131,6 +160,7 @@ class Surf:
         if not ins.any(): return np.zeros(0)
         yo = a[ins, 1] + u[ins] * (c[ins, 1] - a[ins, 1]) + v[ins] * (b[ins, 1] - a[ins, 1])
         if s.LF is not None and s.LF.R: yo = yo + s.LF.dy(np.full(len(yo), x), yo, np.full(len(yo), z), dp[cand[ins]])
+        if s.CF is not None: yo = np.array([s.CF.adj(x, z, v) for v in yo])
         yo = np.sort(yo)
         if s.LF is not None and s.LF.decks:
             ex = []
