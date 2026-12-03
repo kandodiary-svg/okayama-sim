@@ -41,14 +41,15 @@ def main():
         if s[-1] < 2: continue
         if only is not None and not np.isfinite(only.query(p[:, [0, 2]], distance_upper_bound=20)[0]).any(): continue
         t = np.arange(0, s[-1] + 1e-6, STEP); q = np.c_[np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1]), np.interp(t, s, p[:, 2])]
-        fl = np.zeros(len(q), bool)
+        fl = np.zeros(len(q), bool); gb = q[:, 1] - 1.2
         for k, (x, y, z) in enumerate(q):
             lv = S.levels(x, z)
             if len(lv) and np.abs(lv - y).min() <= TOL: continue
             below = lv[lv < y]
             if len(below) == 0:
                 # 路面の三角形が無い所（郊外の道・穴を埋めた帯など）は、地面から 1m 以上浮いている時だけ
-                if y - float(RC.ground_at(Dg, x, z)) > 1.0: fl[k] = True
+                g = float(RC.ground_at(Dg, x, z))
+                if y - g > 1.0: fl[k] = True; gb[k] = min(y - 1.2, g - 0.3)   # v109: 下に道の無い所は地面まで（盛土・擁壁に見える）
             elif y - below.max() > GAP: fl[k] = True
             else: sink += 1
         if not fl.any(): continue
@@ -56,7 +57,7 @@ def main():
         for r in np.split(idx, np.where(np.diff(idx) > 1)[0] + 1):
             # v108: 短い所（1 点）も床版に（前後 1 点を足すので 2m 以上になる）
             a = max(0, r[0] - 1); b = min(len(q) - 1, r[-1] + 1)
-            decks.append(dict(p=[round(float(v), 2) for v in q[a:b + 1].ravel()], hw=HW)); added += 1; npts += len(r)
+            decks.append(dict(p=[round(float(v), 2) for v in q[a:b + 1].ravel()], hw=HW, g=[round(float(v), 2) for v in gb[a:b + 1]])); added += 1; npts += len(r)
     J["decks"] = decks
     J["note"] = J.get("note", "") + " / v108: decks に宙に浮いた車線の床版を追加（deck_add.py）"
     json.dump(J, open(os.path.join(DATA, "lift.json"), "w"), ensure_ascii=False, separators=(",", ":"))

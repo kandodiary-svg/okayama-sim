@@ -33,14 +33,15 @@ class Lift:
             a = np.array(u["p"]).reshape(-1, 3)
             for k in range(len(a) - 1): us.append(list(a[k]) + list(a[k + 1]) + [u.get("hw", 2.6)])
         if us: s.U = np.array(us)
-        s.decks = [(np.array(d["p"]).reshape(-1, 3), d.get("hw", 1.9)) for d in j.get("decks", [])]
+        # t=1 は舗装の帯（上面だけ、車線より 5cm 下。app.js の buildDecks と同じ）
+        s.decks = [(np.array(d["p"]).reshape(-1, 3) + (np.array([0, -0.07, 0]) if d.get("t") else 0), np.array(d["w"]) if d.get("w") else d.get("hw", 1.9)) for d in j.get("decks", [])]
         # v108: 床版の線分を 20m 升に（床版が数千本になると全部を調べるのが遅い）
         s.DG = collections.defaultdict(list)
         for q, hw in s.decks:
             for k in range(len(q) - 1):
-                a, b = q[k], q[k + 1]
-                for i in range(int((min(a[0], b[0]) - hw) // 20), int((max(a[0], b[0]) + hw) // 20) + 1):
-                    for jz in range(int((min(a[2], b[2]) - hw) // 20), int((max(a[2], b[2]) + hw) // 20) + 1): s.DG[(i, jz)].append((a, b, hw))
+                a, b = q[k], q[k + 1]; hk = float(min(hw[k], hw[k + 1])) if isinstance(hw, np.ndarray) else hw
+                for i in range(int((min(a[0], b[0]) - hk) // 20), int((max(a[0], b[0]) + hk) // 20) + 1):
+                    for jz in range(int((min(a[2], b[2]) - hk) // 20), int((max(a[2], b[2]) + hk) // 20) + 1): s.DG[(i, jz)].append((a, b, hk))
         for r in j.get("rasters", []):
             nx, nz = r["nx"], r["nz"]; D = np.zeros((nz, nx), np.int32); Y = D.copy(); G = D.copy(); A = np.zeros((nz, nx), np.uint8)
             for jj, i0, d, y, g, a in r["rows"]:
@@ -111,6 +112,23 @@ class Conform:
         w = np.frombuffer(raw, "u1", m, o)
         off = np.r_[0, np.cumsum(cnt)]
         for k in range(n): s.M[int(keys[k])] = [(lv[e] / 100, dl[e] / 100, w[e] / 100) for e in range(off[k], off[k + 1])]
+        s.K = keys.astype(np.int64); s.OFF = off.astype(np.int64); s.CNT = cnt.astype(int); s.LV = lv / 100; s.DL = dl / 100; s.W = w / 100
+    def adj_many(s, x, z, y, surface=True):
+        """adj を配列で（同じ計算）"""
+        x = np.asarray(x, float); z = np.asarray(z, float); y = np.asarray(y, float).copy()
+        if not s.M or not x.size: return y
+        key = (np.floor(z).astype(np.int64) + 16384) * 32768 + np.floor(x).astype(np.int64) + 16384
+        pos = np.searchsorted(s.K, key); pos = np.minimum(pos, len(s.K) - 1); hit = s.K[pos] == key
+        best = np.full(len(x), -1); bd = np.full(len(x), np.inf)
+        for e in range(3):
+            m = hit & (s.CNT[pos] > e); ei = s.OFF[pos] + e
+            ei = np.where(m, ei, 0); lv = s.LV[ei]
+            ok = m & (lv - 3.2 <= y) & (y <= lv + 1.5) & (np.abs(y - lv) < bd)
+            best = np.where(ok, ei, best).astype(np.int64); bd = np.where(ok, np.abs(y - lv), bd)
+        h = best >= 0; b = best[h]; lv = s.LV[b]; dl = s.DL[b]; w = s.W[b]; yy = y[h]
+        if not surface: y[h] = yy + w * dl; return y
+        f = np.clip((np.abs(yy - lv) - 0.15) / 0.2, 0, 1)
+        y[h] = yy + w * ((1 - f) * dl + f * (lv + dl - yy)); return y
     def adj(s, x, z, y, surface=True):
         e = s.M.get((int(np.floor(z)) + 16384) * 32768 + int(np.floor(x)) + 16384)
         if not e: return y
@@ -133,6 +151,7 @@ class Surf:
         if s.CF is not None and not s.CF.M: s.CF = None
         # v108: 画面と同じく clear.json で消した三角形は除く
         cp = os.path.join(data, "clear.json"); s.CL = json.load(open(cp)).get("chunks", {}) if os.path.exists(cp) else {}
+        rp = os.path.join(data, "roadfix.json"); s.RF = json.load(open(rp)) if os.path.exists(rp) else None
     def tile(s, tk):
         if tk in s.cache: return s.cache[tk]
         f = "road@" + tk; tris = []; deep = []
@@ -144,7 +163,23 @@ class Surf:
                 if kl: keep = np.ones(len(V), bool); kl = np.array(kl); keep[kl[kl < len(V)]] = False; V = V[keep]
                 if c["layer"] == "bridge":
                     n = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]); ny = np.abs(n[:, 1]) / np.maximum(1e-9, np.linalg.norm(n, axis=1)); V = V[ny > 0.7]
-                tris.append(V); deep.append(np.full(len(V), c["layer"] == "bridge"))
+                tris.append(V); deep.append(np.full(len(V), 1 if c["layer"] == "bridge" else 0))
+        # v109: 穴埋めの帯（roadfix.json、screen=1 は画面の高さそのもの）も画面の路面
+        if s.RF and f in s.RF.get("files", {}):
+            hw = s.RF.get("hw", 1.6); out = []
+            for a in s.RF["files"][f]:
+                q = np.array(a, float).reshape(-1, 3); n = len(q)
+                if n < 2: continue
+                t = np.gradient(q[:, [0, 2]], axis=0); t /= np.maximum(1e-9, np.linalg.norm(t, axis=1))[:, None]
+                Lp = q.copy(); Rp = q.copy(); Lp[:, 0] -= t[:, 1] * hw; Lp[:, 2] += t[:, 0] * hw; Rp[:, 0] += t[:, 1] * hw; Rp[:, 2] -= t[:, 0] * hw
+                for i in range(n - 1): out += [[Lp[i], Rp[i], Rp[i + 1]], [Lp[i], Rp[i + 1], Lp[i + 1]]]
+            if out:
+                W = np.array(out)
+                if not s.RF.get("screen") and s.LF is not None and s.LF.R:
+                    W = W.reshape(-1, 3); W[:, 1] += s.LF.dy(W[:, 0], W[:, 1], W[:, 2], np.zeros(len(W), bool)); W = W.reshape(-1, 3, 3)
+                tris.append(W); deep.append(np.full(len(W), 2))
+        if s.RF and f in s.RF.get("tri", {}):   # v109: 穴埋めの三角形（hole_fill.py、画面の高さ）
+            W = np.array(s.RF["tri"][f], float).reshape(-1, 3, 3); tris.append(W); deep.append(np.full(len(W), 2))
         if not tris: s.cache[tk] = None; return None
         V = np.concatenate(tris); dp = np.concatenate(deep)
         mn = np.floor(V[:, :, [0, 2]].min(1) / 2).astype(int); mx = np.floor(V[:, :, [0, 2]].max(1) / 2).astype(int)
@@ -170,8 +205,9 @@ class Surf:
         ins = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6)
         if not ins.any(): return np.zeros(0)
         yo = a[ins, 1] + u[ins] * (c[ins, 1] - a[ins, 1]) + v[ins] * (b[ins, 1] - a[ins, 1])
-        if s.LF is not None and s.LF.R: yo = yo + s.LF.dy(np.full(len(yo), x), yo, np.full(len(yo), z), dp[cand[ins]])
-        if s.CF is not None: yo = np.array([s.CF.adj(x, z, v) for v in yo])
+        kd = dp[cand[ins]]; rf = kd == 2   # 2: 穴埋めの帯（持ち上げ・合わせ込みをしない）
+        if s.LF is not None and s.LF.R: yo = np.where(rf, yo, yo + s.LF.dy(np.full(len(yo), x), yo, np.full(len(yo), z), kd == 1))
+        if s.CF is not None: yo = np.array([v if r else s.CF.adj(x, z, v) for v, r in zip(yo, rf)])
         yo = np.sort(yo)
         if s.LF is not None and s.LF.decks:
             ex = []
