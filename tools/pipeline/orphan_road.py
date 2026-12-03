@@ -5,7 +5,7 @@
 見つけ方: 道路・標示・橋の層の三角形で、画面の高さ（lift.json の持ち上げ＋conform.bin の合わせ込み後）で
       面の傾きが 0.36 より急（法線の上向き成分 0.15〜0.94。垂直の壁・桁の側面は除く）で高さの差が 0.6m 以上（縁石は残す）、かつ、
       中心の 3.5m 以内に、高さの差 2.5m 未満の車線・交差点の中の線の点が無いもの。
-      v108: 車線がある時も、その車線の 2m 以内か、車線の高さより 0.4m 以上突き出ているもの（坂の面の折れた切れ端）。
+      v108: 車線がある時も、車線の高さより 0.4m 以上突き出ているものと、車線の外（中心から 2m 超）にあるもの（坂の面の折れた切れ端）。
 使い方: python3 orphan_road.py <data_dir>   （road_clear.py の後。clear.json に追記する）
 """
 import json, os, sys, collections
@@ -71,9 +71,9 @@ def main():
             if not ii: kill.append(int(t)); continue
             ii = np.array(ii); near = ii[np.abs(P[ii, 1] - cen[t, 1]) < DY]
             if not len(near): kill.append(int(t)); continue
-            # v108: 車線のすぐ脇（2m 以内）の急な面、または車線の高さより 0.4m 以上突き出た急な面は、坂の面の折れた切れ端（本物の坂は 0.36 より急にならない）
+            # v108: 車線の高さより 0.4m 以上突き出た急な面は、坂の面の折れた切れ端（本物の坂は 0.36 より急にならない。車線の高さ近くの折れ目は Conform が平らにする）
             dh = np.hypot(P[near, 0] - cen[t, 0], P[near, 2] - cen[t, 2]); ly = P[near[np.argmin(dh)], 1]
-            if dh.min() < 2.0 or Tr[t, :, 1].max() > ly + 0.4: kill.append(int(t))
+            if Tr[t, :, 1].max() > ly + 0.4 or dh.min() > 2.0: kill.append(int(t))   # 突き出た面と、車線の外（中心から 2m 超）の急な面
         if not kill: continue
         key = c["file"] + ":" + str(c["pos"])
         CH[key] = sorted(set(CH.get(key, [])) | set(kill)); st[lay] += len(kill)

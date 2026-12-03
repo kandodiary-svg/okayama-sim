@@ -4634,7 +4634,7 @@ const Conform = { K: null, n: 0, T: null,
     if(b < 0) return y;
     const lv = this.LV[b] / 100, dl = this.DL[b] / 100, w = this.W[b] / 100;
     if(!surface) return y + w * dl;
-    const f = Math.min(1, Math.max(0, (Math.abs(y - lv) - 0.3) / 0.5));
+    const f = Math.min(1, Math.max(0, (Math.abs(y - lv) - 0.15) / 0.2));
     return y + w * ((1 - f) * dl + f * (lv + dl - y));
   },
   LAYERS: new Set(["road", "mark", "bridge", "brail", "skirt", "cutface", "frn", "cat"]),

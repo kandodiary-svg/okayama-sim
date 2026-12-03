@@ -34,6 +34,13 @@ class Lift:
             for k in range(len(a) - 1): us.append(list(a[k]) + list(a[k + 1]) + [u.get("hw", 2.6)])
         if us: s.U = np.array(us)
         s.decks = [(np.array(d["p"]).reshape(-1, 3), d.get("hw", 1.9)) for d in j.get("decks", [])]
+        # v108: 床版の線分を 20m 升に（床版が数千本になると全部を調べるのが遅い）
+        s.DG = collections.defaultdict(list)
+        for q, hw in s.decks:
+            for k in range(len(q) - 1):
+                a, b = q[k], q[k + 1]
+                for i in range(int((min(a[0], b[0]) - hw) // 20), int((max(a[0], b[0]) + hw) // 20) + 1):
+                    for jz in range(int((min(a[2], b[2]) - hw) // 20), int((max(a[2], b[2]) + hw) // 20) + 1): s.DG[(i, jz)].append((a, b, hw))
         for r in j.get("rasters", []):
             nx, nz = r["nx"], r["nz"]; D = np.zeros((nz, nx), np.int32); Y = D.copy(); G = D.copy(); A = np.zeros((nz, nx), np.uint8)
             for jj, i0, d, y, g, a in r["rows"]:
@@ -113,7 +120,7 @@ class Conform:
         if best is None: return y
         lv, dl, w = best
         if not surface: return y + w * dl
-        f = min(1.0, max(0.0, (abs(y - lv) - 0.3) / 0.5))
+        f = min(1.0, max(0.0, (abs(y - lv) - 0.15) / 0.2))
         return y + w * ((1 - f) * dl + f * (lv + dl - y))
 
 
@@ -124,6 +131,8 @@ class Surf:
         s.G = Geo(data); s.LF = Lift(os.path.join(data, "lift.json")) if lift else None; s.cache = collections.OrderedDict()
         s.CF = Conform(os.path.join(data, "conform.bin")) if conform else None
         if s.CF is not None and not s.CF.M: s.CF = None
+        # v108: 画面と同じく clear.json で消した三角形は除く
+        cp = os.path.join(data, "clear.json"); s.CL = json.load(open(cp)).get("chunks", {}) if os.path.exists(cp) else {}
     def tile(s, tk):
         if tk in s.cache: return s.cache[tk]
         f = "road@" + tk; tris = []; deep = []
@@ -131,6 +140,8 @@ class Surf:
             for c in s.G.S["chunks"]:
                 if c["file"] != f or c["layer"] not in s.LAYERS: continue
                 V = s.G.pos(c); V = V[:len(V) // 3 * 3].reshape(-1, 3, 3)
+                kl = s.CL.get(c["file"] + ":" + str(c["pos"]))
+                if kl: keep = np.ones(len(V), bool); kl = np.array(kl); keep[kl[kl < len(V)]] = False; V = V[keep]
                 if c["layer"] == "bridge":
                     n = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]); ny = np.abs(n[:, 1]) / np.maximum(1e-9, np.linalg.norm(n, axis=1)); V = V[ny > 0.7]
                 tris.append(V); deep.append(np.full(len(V), c["layer"] == "bridge"))
@@ -164,12 +175,10 @@ class Surf:
         yo = np.sort(yo)
         if s.LF is not None and s.LF.decks:
             ex = []
-            for q, hw in s.LF.decks:
-                if not (q[:, 0].min() - 3 < x < q[:, 0].max() + 3 and q[:, 2].min() - 3 < z < q[:, 2].max() + 3): continue
-                for k in range(len(q) - 1):
-                    a, b = q[k], q[k + 1]; v = b - a; L2 = max(1e-9, v[0] ** 2 + v[2] ** 2)
-                    t = np.clip(((x - a[0]) * v[0] + (z - a[2]) * v[2]) / L2, 0, 1)
-                    if math.hypot(x - a[0] - v[0] * t, z - a[2] - v[2] * t) <= hw: ex.append(a[1] + v[1] * t + 0.02)
+            for a, b, hw in s.LF.DG.get((int(x // 20), int(z // 20)), ()):
+                v = b - a; L2 = max(1e-9, v[0] ** 2 + v[2] ** 2)
+                t = min(1.0, max(0.0, ((x - a[0]) * v[0] + (z - a[2]) * v[2]) / L2))
+                if math.hypot(x - a[0] - v[0] * t, z - a[2] - v[2] * t) <= hw: ex.append(a[1] + v[1] * t + 0.02)
             if ex: yo = np.sort(np.r_[yo, ex])
         if raw: return yo
         out = [yo[0]]

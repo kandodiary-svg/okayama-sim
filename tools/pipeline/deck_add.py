@@ -2,7 +2,7 @@
 
 症状: PLATEAU に坂・橋の路面が無い（または途中で切れている）所で、車線だけが地面より 1〜6m 高く、車が宙を走って見えた。
 見つけ方: 車線・交差点の中の線を 1m おきに調べ、画面の路面（持ち上げ・conform の後）のどの段とも 0.3m 以上離れていて、
-      車線より下の一番高い段から 4m 以上浮いている点（それより近い段は conform.py が車線に寄せる）（路面の三角形が下に無い点は、地面から 1m 以上浮いている時）。2m 以上続く所。
+      車線より下の一番高い段から 1m 以上浮いている点（それより近い段は conform.py が車線に寄せる）（路面の三角形が下に無い点は、地面から 1m 以上浮いている時）。
 直し方: その区間（前後 1 点を足す）を、車線の中心線と半幅 1.9m の床版（Lift.buildDecks: 上面の舗装・下面・両側面、厚さ 1.2m）にする。
 使い方: python3 deck_add.py <data_dir>   （conn_level.py → conform.py → orphan_road.py の後）
 """
@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lane_straighten import load
 from surface_lib import Surf
 
-STEP = 1.0; TOL = 0.3; HW = 1.9; GAP = 4.0   # 下の段が GAP 以内なら conform.py（路面を車線に寄せる）で直るので床版は足さない
+STEP = 1.0; TOL = 0.3; HW = 1.9; GAP = 1.0   # 下の段が GAP 以内なら conform.py（路面を車線に寄せる）で直るので床版は足さない
 
 
 def main():
@@ -54,7 +54,7 @@ def main():
         if not fl.any(): continue
         idx = np.where(fl)[0]
         for r in np.split(idx, np.where(np.diff(idx) > 1)[0] + 1):
-            if (len(r) - 1) * STEP < 2.0: continue
+            # v108: 短い所（1 点）も床版に（前後 1 点を足すので 2m 以上になる）
             a = max(0, r[0] - 1); b = min(len(q) - 1, r[-1] + 1)
             decks.append(dict(p=[round(float(v), 2) for v in q[a:b + 1].ravel()], hw=HW)); added += 1; npts += len(r)
     J["decks"] = decks
