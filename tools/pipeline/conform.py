@@ -22,12 +22,24 @@ FLAG = 0.1; R_IN = 2.4; R_OUT = 6.0; MAXD = 4.0
 
 def samples(T, step):
     P = []
+    # v110: 高架と地上を直接つなぐ急な交差点の中の線（元データの誤り）の周り 30m だけ、急坂の点で路面を引っ張らない
+    X = []
+    for c in T["conns"]:
+        q = np.asarray(c["p"], float); sl = np.hypot(*np.diff(q[:, [0, 2]], axis=0).T).sum(); dy = abs(q[-1, 1] - q[0, 1])
+        if dy > 2.5 and dy / max(sl, 1.0) > 0.09: X.append(q)
+    xt = cKDTree(np.vstack(X)[:, [0, 2]]) if X else None
     for L in (T["lanes"], T["conns"]):
         for e in L:
             p = np.asarray(e["p"], float); s = np.r_[0, np.cumsum(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 2])))]
             if s[-1] < 0.1: continue
             t = np.arange(0, s[-1] + 1e-6, step)
-            P.append(np.c_[np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1]), np.interp(t, s, p[:, 2])])
+            Q = np.c_[np.interp(t, s, p[:, 0]), np.interp(t, s, p[:, 1]), np.interp(t, s, p[:, 2])]
+            # v110: 急すぎる坂（前後 2.5m で 9% 超）の点のうち、上の線の周りのものでは路面を引っ張らない（路面が折れて切れ端に見えた）
+            ya = np.interp(t - 2.5, s, p[:, 1]); yb = np.interp(t + 2.5, s, p[:, 1]); sp = np.minimum(t + 2.5, s[-1]) - np.maximum(t - 2.5, 0)
+            steep = np.abs(yb - ya) / np.maximum(sp, 0.5) > 0.09
+            if xt is not None and steep.any(): steep &= np.isfinite(xt.query(Q[:, [0, 2]], distance_upper_bound=30.0)[0])
+            else: steep[:] = False
+            P.append(Q[~steep])
     return np.vstack(P)
 
 
