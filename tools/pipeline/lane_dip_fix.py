@@ -120,8 +120,20 @@ def main():
                 ext = y[a0:a1 + 1]; flat = ((np.abs(ext - (ext.min() if kind_ == 'dip' else ext.max())) < 0.3).sum()); skip[a0:a1 + 1] = True   # 谷底・こぶの頂の平らな長さ (m)
                 hx, hz = x[min(n - 1, i + 2)] - x[max(0, i - 2)], z[min(n - 1, i + 2)] - z[max(0, i - 2)]; hl = np.hypot(hx, hz) or 1
                 if dbg: print("DBG", kind_, round(x[i]), round(z[i]), a0, a1, flat, lv, parallel_at(x[i], z[i], hx / hl, hz / hl, lv + (0.2 if kind_ == "dip" else -0.2), kind_ == "dip"))
-                if flat >= 15 and not parallel_at(x[i], z[i], hx / hl, hz / hl, lv + (0.2 if kind_ == "dip" else -0.2), kind_ == "dip"): continue   # 平らな地上区間・高架区間は本物
-                if g10[a0:a1 + 1].max() <= GMAX: continue                       # 緩い坂の谷・こぶは本物（立体交差の坂は 7% 以下）
+                steepflat = False
+                if flat >= 15 and not parallel_at(x[i], z[i], hx / hl, hz / hl, lv + (0.2 if kind_ == "dip" else -0.2), kind_ == "dip"):   # 平らな地上区間・高架区間は本物
+                    # ただし谷底が平らでも、両側が 10% を超える急な坂で、外側 25m が元の高さのまま続く谷は誤り
+                    #（高架の本線の両方向の車線が同じ所で地面まで落ちていた R2×岡山児島線。こぶの間の地上区間はこの条件に入らない）
+                    if kind_ != "dip" or g10[a0:a1 + 1].max() <= 12.0: continue
+                    ext = y[a0:a1 + 1]; ex = ext.min(); on = np.where(np.abs(ext - ex) < 0.3)[0]
+                    fl = abs(y[a0] - ex) / max(1.0, on[0]); fr = abs(y[a1] - ex) / max(1.0, (a1 - a0) - on[-1])
+                    def plat(k, d):
+                        j = k + d * 25
+                        if not (0 <= j < n): return True
+                        seg = y[min(k, j):max(k, j) + 1]; return np.abs(seg - y[k]).max() < 1.0
+                    if not (min(fl, fr) > 0.10 and plat(a0, -1) and plat(a1, 1)): continue
+                    steepflat = True
+                if g10[a0:a1 + 1].max() <= GMAX: continue
                 rd = (min(r[a0], r[a1]) - r[i]) if kind_ == "dip" else (r[i] - max(r[a0], r[a1]))
                 if rd < TH: continue
                 if np.ptp(g[a0:a1 + 1]) > 2.0: continue                          # 起伏のある所（山道）は地形に従っているので触らない                                             # 地面に沿った山道の谷・峠
