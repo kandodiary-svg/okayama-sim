@@ -6396,6 +6396,11 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       const v = (y + (r[0] + up - y) * w - o[1]) / sc; if(out instanceof Int16Array && (v > 32767 || v < -32768)) out = Float32Array.from(out);
       out[i + 1] = out instanceof Int16Array ? Math.round(v) : v; }
     return out || q; },
+  // v113e: (x,z) から R m 以内（高さの差 2m 以内）に踏切のレールの点があるか
+  lcNear(x, z, y, R){ if(!this.LR || !this.LR.size) return false; const i0 = Math.floor(x / 4), j0 = Math.floor(z / 4), n = Math.ceil(R / 4);
+    for(let i = i0 - n; i <= i0 + n; i++) for(let j = j0 - n; j <= j0 + n; j++){ const l = this.LR.get(i * 65536 + j); if(!l) continue;
+      for(let k = 0; k < l.length; k += 3) if((l[k] - x) ** 2 + (l[k + 1] - z) ** 2 < R * R && Math.abs(l[k + 2] - y) < 2.0) return true; }
+    return false; },
   // 踏切: (x,z) から 7m 以内で一番近いレールの点 [高さ, 距離]（y から 0.8m 以内）。無ければ null
   lcAt(x, z, y){ if(!this.LR || !this.LR.size) return null; const i0 = Math.floor(x / 4), j0 = Math.floor(z / 4); let bd = 49, by = NaN, bl = null, bk = 0;
     for(let i = i0 - 2; i <= i0 + 2; i++) for(let j = j0 - 2; j <= j0 + 2; j++){ const l = this.LR.get(i * 65536 + j); if(!l) continue;
@@ -6929,6 +6934,7 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0,
       const ba = Math.min(ga - 0.05, A[1] - 0.05), bb = Math.min(gb - 0.05, B[1] - 0.05);
       if(A[1] - ba < 0.08 && B[1] - bb < 0.08) continue; if(A[1] - ba > this.MAXD || B[1] - bb > this.MAXD) continue;
       if(BridgeKit.B.length && (BridgeKit.covers(A[0], A[2], A[1], 0.5) || BridgeKit.covers(B[0], B[2], B[1], 0.5))) continue;
+      if(A[1] - ba < 0.6 && B[1] - bb < 0.6 && BridgeKit.lcNear && (BridgeKit.lcNear(A[0], A[2], A[1], 9) || BridgeKit.lcNear(B[0], B[2], B[1], 9))) continue;   // v113e: 踏切の 9m 以内の 0.6m 未満の壁は作らない（線路の脇は地面をレール面の下へ下げてあり、路面の縁に灰色の段が並んで見えた）
       P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], bb, B[2], A[0], A[1] - 0.01, A[2], B[0], bb, B[2], A[0], ba, A[2]);
       for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; C.push(0.66 * v, 0.65 * v, 0.62 * v); } }
     if(!P.length) return null;
