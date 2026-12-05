@@ -21,8 +21,26 @@ d, j = RK.query(P[:, [0, 2]], distance_upper_bound=25)
 ok = np.isfinite(d)
 ok[ok] &= np.abs(P[ok, 1] - R[j[ok], 2]) < 1.0
 Q = P[ok]
-# 2m おきに間引く
-key = np.round(Q[:, [0, 2]] / 2).astype(int); _, u = np.unique(key, axis=0, return_index=True); Q = Q[np.sort(u)]
+# v113c: 車線の無い路面（路肩・歩道・広い踏切の脇）も。PLATEAU の路面の三角形の頂点・辺の中点・重心（津山線 (2260,-4308) で、
+#        車線の外の路面が地面に埋もれ、踏切板だけが土の上に出ていた）
+from surface_lib import Geo
+G = Geo(D); S = []
+for c in G.S["chunks"]:
+    if c["layer"] != "road": continue
+    V = G.pos(c).reshape(-1, 3, 3)
+    dd, _ = RK.query(V.mean(1)[:, [0, 2]], distance_upper_bound=30); V = V[np.isfinite(dd)]
+    if len(V): S.append(np.vstack([V.reshape(-1, 3), (V[:, 0] + V[:, 1]) / 2, (V[:, 1] + V[:, 2]) / 2, (V[:, 2] + V[:, 0]) / 2, V.mean(1)]))
+if S:
+    S = np.vstack(S); d2, j2 = RK.query(S[:, [0, 2]], distance_upper_bound=25); k2 = np.isfinite(d2); k2[k2] &= np.abs(S[k2, 1] - R[j2[k2], 2]) < 1.0
+    Q = np.vstack([Q, S[k2]])
+# 1.5m の升ごとに、いちばん低い点だけ残す
+key = np.floor(Q[:, [0, 2]] / 1.5).astype(int); o = np.lexsort((Q[:, 1], key[:, 1], key[:, 0])); Q = Q[o]; key = key[o]
+_, u = np.unique(key, axis=0, return_index=True); Q = Q[u]
 BJ["lcroad"] = [round(float(v), 2) for q in Q[:, [0, 2, 1]] for v in q]
+# v113d: 路面の三角形から取った点だけ（画面側で踏切のまわりの低い地面を路面の下まで上げる基準。車線の点は路面より高い所がある）
+if len(S):
+    Qr = S[k2]; key = np.floor(Qr[:, [0, 2]] / 1.5).astype(int); o = np.lexsort((Qr[:, 1], key[:, 1], key[:, 0])); Qr = Qr[o]; key = key[o]
+    _, u = np.unique(key, axis=0, return_index=True); Qr = Qr[u]
+    BJ["lcroadr"] = [round(float(v), 2) for q in Qr[:, [0, 2, 1]] for v in q]; print("lcroadr points", len(Qr))
 json.dump(BJ, open(os.path.join(D, "bridges.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 print("lcroad points", len(Q))

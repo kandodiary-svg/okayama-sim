@@ -119,6 +119,21 @@ def main():
         if c["layer"] not in ("road", "mark"): continue
         V = GS.pos(c).reshape(-1, 3, 3); d, _ = XK.query(V.mean(1)[:, [0, 2]], distance_upper_bound=40); m = np.isfinite(d)
         if m.any(): RT.append(V[m])
+    # v113c: 穴埋めの帯・三角形（roadfix.json。PLATEAU の路面が欠けた所を画面で埋めている）も路面
+    rfp = os.path.join(DATA, "roadfix.json")
+    if os.path.exists(rfp):
+        RF = json.load(open(rfp)); hw = RF.get("hw", 1.6); ex = []
+        for L_ in RF.get("files", {}).values():
+            for a_ in L_:
+                q = np.asarray(a_, float).reshape(-1, 3)
+                if len(q) < 2: continue
+                t_ = np.gradient(q[:, [0, 2]], axis=0); t_ /= np.maximum(1e-9, np.linalg.norm(t_, axis=1))[:, None]; n_ = np.c_[-t_[:, 1], t_[:, 0]]
+                Lq = np.c_[q[:, 0] + n_[:, 0] * hw, q[:, 1], q[:, 2] + n_[:, 1] * hw]; Rq = np.c_[q[:, 0] - n_[:, 0] * hw, q[:, 1], q[:, 2] - n_[:, 1] * hw]
+                for k in range(len(q) - 1): ex += [[Lq[k], Rq[k], Rq[k + 1]], [Lq[k], Rq[k + 1], Lq[k + 1]]]
+        for T_ in RF.get("tri", {}).values(): ex += list(np.asarray(T_, float).reshape(-1, 3, 3))
+        if ex:
+            ex = np.array(ex); d, _ = XK.query(ex.mean(1)[:, [0, 2]], distance_upper_bound=40); ex = ex[np.isfinite(d)]
+            if len(ex): RT.append(ex); print("roadfix tris near crossings", len(ex))
     RT = np.vstack(RT); RTK = cKDTree(RT.mean(1)[:, [0, 2]])
     # 線路の脇の地面を下げる時に避ける路面（線路に沿う道・歩道の縁の幕が見えて溝になる。踏切の 400m 以内）
     RW = []
@@ -128,6 +143,7 @@ def main():
         if m.any(): RW.append(V[m].reshape(-1, 3))
     RW = np.vstack(RW); RWK = cKDTree(RW[:, [0, 2]])
     LA = np.vstack([np.asarray(e["p"], float).reshape(-1, 3) for kind in ("lanes", "conns") for e in T[kind] if len(e["p"])]); LAK = cKDTree(LA[:, [0, 2]])
+    LO = [(kind, li) for kind in ("lanes", "conns") for li, e in enumerate(T[kind]) if len(e["p"]) for _ in range(len(np.asarray(e["p"], float).reshape(-1, 3)))]
     def road_extent(X):
         # 線路の中心線（la=0）が路面の三角形を通る区間を集め、踏切の中心から続く所まで
         P = lines[X["line"]]; s = arclen(P); ri = X["ri"]; sc = s[ri]
@@ -146,6 +162,7 @@ def main():
             ry = np.interp(sc + (a0 + a1) / 2, s, P[:, 1])
             if abs(tri[:, 1].mean() - ry) > 1.5: continue
             iv.append((a0, a1))
+        ivp = list(iv); ivl = []
         # v113c: 踏切を渡る車線（半幅 1.9m）も路面とみなす（PLATEAU の路面が欠けて穴埋めの帯で描く交差点では、
         #        踏切板が 2m ほどしか無く、その先の帯の上にバラストの塊が出ていた。津山線 (1068,-2759) など）
         for kind, li, k in X["lanes"]:
@@ -157,32 +174,168 @@ def main():
                 f = l0 / (l0 - l1); al = (v0 @ t) + ((v1 - v0) @ t) * f
                 if abs(al) > 25 or abs(q[i, 1] - np.interp(sc + al, s, P[:, 1])) > 1.5: continue
                 dv = (v1 - v0) / max(1e-6, np.linalg.norm(v1 - v0)); sn = max(0.3, abs(dv @ nrm))
-                iv.append((al - 1.9 / sn, al + 1.9 / sn))
+                ivl.append((al - 1.9 / sn, al + 1.9 / sn))
         # 線路の点のうち、車線の点（全車線・交差点の中の線）が 2.2m 以内・高さ ±1m にある所も路面（線路に浅い角度で沿う道）
         for i in range(len(P)):
             al = s[i] - sc
             if abs(al) > 25: continue
-            for j in LAK.query_ball_point(P[i, [0, 2]], 2.2):
-                if abs(LA[j, 1] - P[i, 1]) < 1.0: iv.append((al - 1.2, al + 1.2)); break
-        ext = []
+            for j in LAK.query_ball_point(P[i, [0, 2]], 1.0):
+                if abs(LA[j, 1] - P[i, 1]) < 1.0: ivl.append((al - 0.6, al + 0.6)); break
+        # 車線の分（画面では PLATEAU にない地面の模様の路面もある）。線路に沿う車線は線路から 1m 以内の所だけ（2.2m だと交差する車線の脇まで拾った）
+        for a0, a1 in ivl:
+            c_ = (a0 + a1) / 2
+            c_ = (a0 + a1) / 2
+            iv.append((a0, a1))
+            if os.environ.get("LC_DEBUG2") and abs(X["x"] - float(os.environ["LC_DEBUG2"])) < 1: print("    ivl", round(a0, 1), round(a1, 1), "ivp", [(round(p0, 1), round(p1, 1)) for p0, p1 in ivp if abs(p0 - c_) < 12])
+        ext = []; extra = []
         for sg in (1, -1):
-            J2 = sorted((min(a * sg, b * sg), max(a * sg, b * sg)) for a, b in iv); e = 0.0
+            J2 = sorted((min(a * sg, b * sg), max(a * sg, b * sg)) for a, b in iv); e = 0.0; br = None
             for a0, a1 in J2:
                 if a1 < 0: continue
-                if a0 > e + 2.0: break   # 縁石・歩道とのすき間（〜2m）も続きとみなす
+                if a0 > e + 5.0: br = a0; break   # 縁石・歩道・植え込みとのすき間（v113d: 〜5m。2m だと交差点の 2 本の路面の間に砂利の塊が出た）も続きとみなす
                 e = max(e, a1)
             ext.append(min(e, 25.0))
-        return ext[0], ext[1]
-    cores = collections.defaultdict(list); xg = collections.defaultdict(list)
+            # v113d: 続きの先で線路を覆う路面（踏切の中心から 25m 以内）も、別の踏切板の範囲にする（板が無く、路面が線路を隠していた。津山線 (262,-1058)）
+            if br is not None:
+                f0 = f1 = None
+                for a0, a1 in J2:
+                    if a0 < br or a0 > 25.0: continue
+                    if f0 is None: f0, f1 = a0, a1
+                    elif a0 <= f1 + 5.0: f1 = max(f1, a1)
+                    else: extra.append((f0 * sg, min(f1, 25.0) * sg)); f0, f1 = a0, a1
+                if f0 is not None: extra.append((f0 * sg, min(f1, 25.0) * sg))
+        return ext[0], ext[1], extra
+    RTV = RT.reshape(-1, 3); RTVK = cKDTree(RTV[:, [0, 2]])
+    def road_h(x, z, y0):
+        # v113d: (x, z) の路面（PLATEAU・穴埋め）の高さ（y0 ±1m の三角形で一番低いもの。無ければ 4m 以内の頂点の距離の重み平均、それも無ければ y0）
+        best = None
+        for tri in RT[RTK.query_ball_point([x, z], 30.0)]:
+            a_, b_, c_ = tri[0, [0, 2]], tri[1, [0, 2]], tri[2, [0, 2]]; d = (b_[1] - c_[1]) * (a_[0] - c_[0]) + (c_[0] - b_[0]) * (a_[1] - c_[1])
+            if abs(d) < 1e-9: continue
+            l1 = ((b_[1] - c_[1]) * (x - c_[0]) + (c_[0] - b_[0]) * (z - c_[1])) / d; l2 = ((c_[1] - a_[1]) * (x - c_[0]) + (a_[0] - c_[0]) * (z - c_[1])) / d; l3 = 1 - l1 - l2
+            if min(l1, l2, l3) < -0.01: continue
+            h = l1 * tri[0, 1] + l2 * tri[1, 1] + l3 * tri[2, 1]
+            if abs(h - y0) < 1.0 and (best is None or h < best): best = h
+        if best is not None: return float(best)
+        ids = [j for j in RTVK.query_ball_point([x, z], 4.0) if abs(RTV[j, 1] - y0) < 1.0]
+        if ids:
+            w = 1.0 / np.maximum(0.3, np.hypot(RTV[ids, 0] - x, RTV[ids, 2] - z)); return float((RTV[ids, 1] * w).sum() / w.sum())
+        return float(y0)
+    def lc_bands():
+        # v113d: 踏切を渡る車線に沿うアスファルトの帯（踏切の中心から 14m まで。画面側で路面の 4.5cm 下に敷く。
+        #        PLATEAU の路面が欠けた所（高架の下など）で、踏切のそばの路面の穴から草の地面が見えていた。山陽線 (280,-1048)）
+        out = []; seen = set()
+        for X in xings:
+            ids = set()   # 踏切の 22m 以内を通る全部の車線（渡る車線・交差点の中の線・沿う道）
+            for j in LAK.query_ball_point([X["x"], X["z"]], 22.0): ids.add(LO[j])
+            for kind, li in sorted(ids):
+                if (kind, li, X["x"]) in seen: continue
+                seen.add((kind, li, X["x"]))
+                q = np.asarray(T[kind][li]["p"], float); d = np.hypot(q[:, 0] - X["x"], q[:, 2] - X["z"])
+                m = (d < 22.0) & (np.abs(q[:, 1] - X["H"]) < 1.0)
+                idx = np.where(m)[0]
+                if len(idx) < 2: continue
+                # 連続した点の並びごと
+                runs = np.split(idx, np.where(np.diff(idx) != 1)[0] + 1)
+                for r in runs:
+                    if len(r) < 2: continue
+                    qq = q[r].copy(); qq[:, 1] = [min(qq[t_, 1], road_h(qq[t_, 0], qq[t_, 2], qq[t_, 1])) for t_ in range(len(qq))]   # 車線より低い路面の上に出ない
+                    out.append([round(float(v), 2) for v in qq.ravel()])
+        return out
+    def lc_fill():
+        # v113d: 踏切のまわり（中心から 14m）の路面の穴を埋める三角形（画面側で lcband と同じく路面の 6cm 下）。0.5m 升で、
+        #        路面（PLATEAU・穴埋め）・車線の帯（2m）・踏切板（線路の中心から 2.2m）を「路面」とし、路面でない升のうち
+        #        4 方向（6m 以内）のうち 3 方向以上に路面がある所を穴とする。踏切板の外の線路の 2.4m 以内（砂利）と、地面が路面より
+        #        0.8m 以上低い所（水路）は埋めない。穴と、そのまわり 1.5m の路面を marching squares で縁をなめらかにして三角形に
+        D0_ = RC.load_drive(); tris = []; W = 14; st_ = 0.5; hc = {}
+        for X in xings:
+            cx, cz, H = round(X["x"]), round(X["z"]), X["H"]; n = int(2 * W / st_) + 1
+            gx = cx - W + st_ * np.arange(n); gz = cz - W + st_ * np.arange(n); GX, GZ = np.meshgrid(gx, gz)   # [j, i] 格子点
+            road = np.zeros((n, n), bool); keep = np.zeros((n, n), bool)
+            for tri in RT[RTK.query_ball_point([X["x"], X["z"]], W * 1.6 + 30)]:
+                if abs(tri[:, 1].mean() - H) > 1.0: continue
+                a_, b_, c_ = tri[0, [0, 2]], tri[1, [0, 2]], tri[2, [0, 2]]
+                i0 = int(max(0, math.floor((min(a_[0], b_[0], c_[0]) - (cx - W)) / st_))); i1 = int(min(n - 1, math.ceil((max(a_[0], b_[0], c_[0]) - (cx - W)) / st_)))
+                j0 = int(max(0, math.floor((min(a_[1], b_[1], c_[1]) - (cz - W)) / st_))); j1 = int(min(n - 1, math.ceil((max(a_[1], b_[1], c_[1]) - (cz - W)) / st_)))
+                if i0 > i1 or j0 > j1: continue
+                px = GX[j0:j1 + 1, i0:i1 + 1]; pz = GZ[j0:j1 + 1, i0:i1 + 1]
+                d = (b_[1] - c_[1]) * (a_[0] - c_[0]) + (c_[0] - b_[0]) * (a_[1] - c_[1])
+                if abs(d) < 1e-9: continue
+                l1 = ((b_[1] - c_[1]) * (px - c_[0]) + (c_[0] - b_[0]) * (pz - c_[1])) / d; l2 = ((c_[1] - a_[1]) * (px - c_[0]) + (a_[0] - c_[0]) * (pz - c_[1])) / d
+                road[j0:j1 + 1, i0:i1 + 1] |= (l1 >= -0.02) & (l2 >= -0.02) & (1 - l1 - l2 >= -0.02)
+            for j in LAK.query_ball_point([X["x"], X["z"]], W * 1.5):
+                if abs(LA[j, 1] - H) > 1.0: continue
+                road |= (GX - LA[j, 0]) ** 2 + (GZ - LA[j, 2]) ** 2 < 4.0
+            pts = np.c_[GX.ravel(), GZ.ravel()]
+            for ln2, P2 in enumerate(lines):
+                dd = np.hypot(P2[:, 0] - X["x"], P2[:, 2] - X["z"]); near = np.where(dd < W * 1.5 + 5)[0]
+                if not len(near): continue
+                rngs = xf.get(ln2, [])
+                for k in range(max(0, near.min() - 1), min(len(P2) - 1, near.max() + 1)):
+                    if abs(P2[k, 1] - H) > 1.5: continue
+                    a_, b_ = P2[k, [0, 2]], P2[k + 1, [0, 2]]; ab = b_ - a_; L2 = max(1e-9, ab @ ab)
+                    u = np.clip(((pts - a_) @ ab) / L2, 0, 1); q_ = a_ + u[:, None] * ab; dl = np.hypot(*(pts - q_).T).reshape(n, n); uu = (k + u).reshape(n, n)
+                    inp = np.zeros((n, n), bool)
+                    for r0, r1 in rngs: inp |= (uu >= r0) & (uu <= r1)
+                    road |= (dl < 2.2) & inp; keep |= (dl < 2.4) & ~inp
+            g = RC.ground_at(D0_, GX, GZ); keep |= g < H - 0.8
+            def shift(M, di, dj):
+                o = np.zeros_like(M); ys = slice(max(0, dj), n + min(0, dj)); yd = slice(max(0, -dj), n + min(0, -dj))
+                xs = slice(max(0, di), n + min(0, di)); xd = slice(max(0, -di), n + min(0, -di)); o[yd, xd] = M[ys, xs]; return o
+            cnt = np.zeros((n, n), int)
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                hit = np.zeros((n, n), bool)
+                for k in range(1, int(6 / st_) + 1): hit |= shift(road, di * k, dj * k)
+                cnt += hit
+            hole = ~road & ~keep & (cnt >= 3)
+            if not hole.any(): continue
+            nearh = hole.copy()
+            for k in range(1, 4):
+                for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)): nearh |= shift(hole, di * k, dj * k)
+            M = (hole | (road & nearh)) & ~keep
+            # marching squares（升の 4 隅の内外から、内側の多角形を作って扇に割る）
+            for j in range(n - 1):
+                for i in range(n - 1):
+                    c4 = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]; v4 = [M[jj, ii] for ii, jj in c4]
+                    if not any(v4): continue
+                    poly = []
+                    for e in range(4):
+                        (ia, ja), (ib, jb) = c4[e], c4[(e + 1) % 4]
+                        if v4[e]: poly.append((gx[ia], gz[ja]))
+                        if v4[e] != v4[(e + 1) % 4]: poly.append(((gx[ia] + gx[ib]) / 2, (gz[ja] + gz[jb]) / 2))
+                    for t in range(1, len(poly) - 1):
+                        for q2 in (poly[0], poly[t], poly[t + 1]):
+                            kk = (round(q2[0], 2), round(q2[1], 2))
+                            if kk not in hc: hc[kk] = road_h(q2[0], q2[1], H)
+                            tris += [q2[0], hc[kk], q2[1]]
+        return [round(float(v), 2) for v in tris]
+    cores = collections.defaultdict(list); xg = collections.defaultdict(list); xf = collections.defaultdict(list)
     for X in xings:
         ln = X["line"]; P = lines[ln]; s = arclen(P); d = X["T"] - P[X["ri"], 1]
-        ef, eb = road_extent(X)
+        ef, eb, extra = road_extent(X)
         sc = s[X["ri"]]; hw = max(4.0, (s[X["ri1"]] - s[X["ri0"]]) / 2 + 4.0, max(ef, eb) + 1.0); Lt = max(30.0, abs(d) / RAIL_G)
         X["hw"] = hw
         # 踏切板の範囲: 路面のある所だけ（前後で別々。路面の外の地面の上に板を伸ばさない）
         xa, xb = (sc - eb - 0.4, sc + ef + 0.4) if max(ef, eb) > 0 else (sc - hw + 2.0, sc + hw - 2.0)
         cores[ln].append([sc - hw, sc + hw, d, Lt]); X["d"] = d; X["Lt"] = Lt
-        xg[ln].append([int(np.searchsorted(s, xa)), max(int(np.searchsorted(s, xa)), int(np.searchsorted(s, xb)) - 1)])
+        # v113c: xf = 板の範囲を点の番号の小数で（画面側で区間の途中で切る。2m の区間ごとだと最大 2m、路面の外の土の上に板がはみ出した）
+        ix = np.arange(len(s), dtype=float); fa, fb = float(np.interp(xa, s, ix)), float(np.interp(xb, s, ix))
+        xg[ln].append([int(math.floor(fa)), max(int(math.floor(fa)), int(math.ceil(fb)))]); xf[ln].append([round(fa, 3), round(max(fa, fb), 3)])
+        if os.environ.get("LC_DEBUG"): print(f"   xg {J['lines'][ln]['key']} ({X['x']:.0f},{X['z']:.0f}) ef {ef:.1f} eb {eb:.1f} xf {fa:.2f}-{fb:.2f}")
+        for a0, a1 in extra:
+            ea, eb_ = sc + min(a0, a1) - 0.4, sc + max(a0, a1) + 0.4; fa, fb = float(np.interp(ea, s, ix)), float(np.interp(eb_, s, ix))
+            xg[ln].append([int(math.floor(fa)), max(int(math.floor(fa)), int(math.ceil(fb)))]); xf[ln].append([round(fa, 3), round(max(fa, fb), 3)])
+            if os.environ.get("LC_DEBUG"): print(f"   xg+ {J['lines'][ln]['key']} ({X['x']:.0f},{X['z']:.0f}) extra {a0:.1f}..{a1:.1f} xf {fa:.2f}-{fb:.2f}")
+    if os.environ.get("XG_ONLY"):   # 踏切板の範囲だけを今のデータで作り直す（線路・車線・升は変えない）
+        for ln in xf: J["lines"][ln]["xg"] = sorted(xg[ln]); J["lines"][ln]["xf"] = sorted(xf[ln])
+        json.dump(J, open(os.path.join(DATA, "jr.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+        BJ = json.load(open(os.path.join(DATA, "bridges.json"))); LR = []   # lcrail も板の範囲で作り直す（線路の高さは今のまま）
+        for ln, rng in xg.items():
+            P = lines[ln]
+            for i0, i1 in rng:
+                for i in range(max(0, i0 - 1), min(len(P), i1 + 2)): LR += [round(float(P[i, 0]), 2), round(float(P[i, 2]), 2), round(float(P[i, 1]), 2)]
+        BJ["lcrail"] = LR; BJ["lcband"] = lc_bands(); BJ["lcfill"] = lc_fill(); json.dump(BJ, open(os.path.join(DATA, "bridges.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+        print("xg/xf/lcrail only", len(LR) // 3, "lcband", len(BJ["lcband"]), "lcfill cells", len(BJ["lcfill"]) // 18); return
     D0g = {}
     LG = []
     for ln, P in enumerate(lines):
@@ -224,7 +377,7 @@ def main():
             el = l["el"]
             for i0, i1 in xg[ln]:
                 for i in range(max(0, i0 - 3), min(len(el), i1 + 4)): el[i] = 0
-            l["xg"] = sorted(xg[ln])
+            l["xg"] = sorted(xg[ln]); l["xf"] = sorted(xf[ln])
         # ホーム・橋脚
         if np.abs(o).max() > 0.01:
             K = cKDTree(P[:, [0, 2]])
@@ -306,7 +459,7 @@ def main():
         for i0, i1 in rng:
             for i in range(max(0, i0 - 1), min(len(P), i1 + 2)): LR += [round(float(P[i, 0]), 2), round(float(P[i, 2]), 2), round(float(P[i, 1]), 2)]
     BJ["lcground"] = [round(v, 2) for q in LG for v in q]; print("lcground points", len(LG))
-    BJ["lcrail"] = LR; json.dump(BJ, open(os.path.join(DATA, "bridges.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    BJ["lcrail"] = LR; BJ["lcband"] = lc_bands(); BJ["lcfill"] = lc_fill(); json.dump(BJ, open(os.path.join(DATA, "bridges.json"), "w"), ensure_ascii=False, separators=(",", ":"))
     print("lcrail points", len(LR) // 3)
     J["note"] = J["note"].split(" / v113")[0] + " / v113: 踏切のレール面を路面の高さへ（level_crossing.py）。xg = 踏切の範囲"
     json.dump(J, open(os.path.join(DATA, "jr.json"), "w"), ensure_ascii=False, separators=(",", ":"))
