@@ -127,6 +127,7 @@ def main():
         V = GS.pos(c).reshape(-1, 3, 3); d, _ = XK.query(V.mean(1)[:, [0, 2]], distance_upper_bound=400); m = np.isfinite(d)
         if m.any(): RW.append(V[m].reshape(-1, 3))
     RW = np.vstack(RW); RWK = cKDTree(RW[:, [0, 2]])
+    LA = np.vstack([np.asarray(e["p"], float).reshape(-1, 3) for kind in ("lanes", "conns") for e in T[kind] if len(e["p"])]); LAK = cKDTree(LA[:, [0, 2]])
     def road_extent(X):
         # 線路の中心線（la=0）が路面の三角形を通る区間を集め、踏切の中心から続く所まで
         P = lines[X["line"]]; s = arclen(P); ri = X["ri"]; sc = s[ri]
@@ -145,6 +146,24 @@ def main():
             ry = np.interp(sc + (a0 + a1) / 2, s, P[:, 1])
             if abs(tri[:, 1].mean() - ry) > 1.5: continue
             iv.append((a0, a1))
+        # v113c: 踏切を渡る車線（半幅 1.9m）も路面とみなす（PLATEAU の路面が欠けて穴埋めの帯で描く交差点では、
+        #        踏切板が 2m ほどしか無く、その先の帯の上にバラストの塊が出ていた。津山線 (1068,-2759) など）
+        for kind, li, k in X["lanes"]:
+            q = np.asarray(T[kind][li]["p"], float)
+            for i in range(max(0, k - 6), min(len(q) - 1, k + 6)):
+                v0 = q[i, [0, 2]] - np.array([X["x"], X["z"]]); v1 = q[i + 1, [0, 2]] - np.array([X["x"], X["z"]])
+                l0, l1 = v0 @ nrm, v1 @ nrm
+                if (l0 > 0) == (l1 > 0) or abs(l1 - l0) < 1e-9: continue
+                f = l0 / (l0 - l1); al = (v0 @ t) + ((v1 - v0) @ t) * f
+                if abs(al) > 25 or abs(q[i, 1] - np.interp(sc + al, s, P[:, 1])) > 1.5: continue
+                dv = (v1 - v0) / max(1e-6, np.linalg.norm(v1 - v0)); sn = max(0.3, abs(dv @ nrm))
+                iv.append((al - 1.9 / sn, al + 1.9 / sn))
+        # 線路の点のうち、車線の点（全車線・交差点の中の線）が 2.2m 以内・高さ ±1m にある所も路面（線路に浅い角度で沿う道）
+        for i in range(len(P)):
+            al = s[i] - sc
+            if abs(al) > 25: continue
+            for j in LAK.query_ball_point(P[i, [0, 2]], 2.2):
+                if abs(LA[j, 1] - P[i, 1]) < 1.0: iv.append((al - 1.2, al + 1.2)); break
         ext = []
         for sg in (1, -1):
             J2 = sorted((min(a * sg, b * sg), max(a * sg, b * sg)) for a, b in iv); e = 0.0

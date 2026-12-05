@@ -4805,6 +4805,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     this.xcut = (j && j.xcut) || {};
     // v113: 踏切の所のレールの点（level_crossing.py）。路面・白線をレール面の高さへそろえる（踏切板・レールが路面に埋もれない）
     this.lcground = (j && j.lcground) || [];
+    this.lcroad = (j && j.lcroad) || [];
     this.LR = new Map(); const lr = (j && j.lcrail) || [];
     for(let k = 0; k + 2 < lr.length; k += 3){ const key = Math.floor(lr[k] / 4) * 65536 + Math.floor(lr[k + 1] / 4); let l = this.LR.get(key); if(!l) this.LR.set(key, l = []); l.push(lr[k], lr[k + 1], lr[k + 2]); }   // 古い橋脚のうち床版の外へはみ出す部品（bridge_pier_cut.py）: "file:pos" → [開始, 個数, ...]
     for(const b of (j && j.b) || []){
@@ -4849,7 +4850,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     const o = c.origin, sc = c.scale, n = c.count; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, z = o[2] + q[i + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
     let hit = false; for(let i = Math.floor((x0 - 8) / 4); i <= Math.floor((x1 + 8) / 4) && !hit; i++) for(let j = Math.floor((z0 - 8) / 4); j <= Math.floor((z1 + 8) / 4); j++) if(this.LR.has(i * 65536 + j)){ hit = true; break; }
-    if(!hit) return q;
+    if(!hit || /[?&]nolc=1/.test(location.search)) return q;
     // レールから 2.8m 以内はレール面へ。7m までなめらかに元の高さへ戻す（頂点ごとに同じ式なので、となりの三角形とすき間ができない）
     let out = null; const up = c.layer === "mark" ? 0.005 : (c.mat === "paving" || c.mat === "island" ? -0.025 : -0.02);
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc, r = this.lcAt(x, z, y); if(!r) continue;
@@ -4911,7 +4912,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     if(!this.B.length) return T; for(let i = 0; i + 2 < T.length; i += 3){ const a = this.at(T[i], T[i + 2], 0.1, T[i + 1], 2.5); if(a) T[i + 1] = a[0] + dy; } return T; },
   // v112: 地面（4m 格子、cm）のうち、橋の範囲（＋2m、両端 3m を除く）で桁の下面より高い所を下面の 0.3m 下へ（堤防が橋の路面を突き抜けていた）
   clampGround(g, buf){
-    const H = new Int16Array(buf, 0, g.nx * g.nz); let m = 0;
+    const H = new Int16Array(buf, 0, g.nx * g.nz); let m = 0; this.G = { g, H };   // 確認用（地面の高さ: gAt）
     for(const b of this.B){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 0; i < b.n; i++){ x0 = Math.min(x0, b.X[i]); x1 = Math.max(x1, b.X[i]); z0 = Math.min(z0, b.Z[i]); z1 = Math.max(z1, b.Z[i]); }
       const r = b.wm + 6, i0 = Math.max(0, Math.floor((x0 - r - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((x1 + r - g.x0) / g.step)), j0 = Math.max(0, Math.floor((z0 - r - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((z1 + r - g.z0) / g.step));
       const Lb = b.S[b.n - 1];
@@ -4932,8 +4933,16 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
         const lim = Math.round((py - 0.5 + Math.max(0, d - 2.2) * 0.4) * 100), k = j * g.nx + i;
         if(H[k] > lim && H[k] < py * 100 + 300){ H[k] = lim; m++; } } }
+    // v113c: 踏切の前後で路面より高い地面（路面がくぼみの底に見えた）を、路面の 0.12m 下（外へ 1:2）へ（bridges.json lcroad）
+    const lr = this.lcroad || [];
+    for(let q = 0; q + 2 < lr.length; q += 3){ const px = lr[q], pz = lr[q + 1], py = lr[q + 2], R = 5;
+      const i0 = Math.max(0, Math.floor((px - R - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((px + R - g.x0) / g.step)), j0 = Math.max(0, Math.floor((pz - R - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((pz + R - g.z0) / g.step));
+      for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
+        const lim = Math.round((py - 0.12 + Math.max(0, d - 3.0) * 0.5) * 100), k = j * g.nx + i;
+        if(H[k] > lim && H[k] < py * 100 + 150){ H[k] = lim; m++; } } }
     this.gcut = m;
   },
+  gAt(x, z){ const G = this.G; if(!G) return NaN; const i = Math.round((x - G.g.x0) / G.g.step), j = Math.round((z - G.g.z0) / G.g.step); return G.H[j * G.g.nx + i] / 100; },
   // Lift の擁壁・床版を橋の範囲で作らない
   covers(x, z, y, m = 1.5){ return !!this.at(x, z, m, y, 3.0); },
   build(){
@@ -5158,7 +5167,10 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null,
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, z = o[2] + q[i + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
     if(!hitF(x0, x1, z0, z1)) return null;
-    const A = [[q, 3, Int16Array]];
+    // v113c: 法線つきの区画は、割る前に持ち上げ（Lift）と車線への寄せ（Conform）を済ませる（Conform は 1m 升ごとの値なので、
+    //        割って増えた頂点に別々にかけると路面が升ごとに ±0.2m ずつ凸凹になり、白線が路面に埋もれて折れて見えた）
+    let qs = q; if(lcOnly){ qs = Conform.apply(c, Lift.apply(c, q)); if(!(qs instanceof Int16Array)) return null; }
+    const A = [[qs, 3, Int16Array]];
     if(lcOnly) A.push([new Int8Array(buf, c.nrm, n * 4), 4, Int8Array, "nrm"]);
     if(c.uvi !== undefined) A.push([new Int16Array(buf, c.uvi, n * 2), 2, Int16Array, "uvi"]); else if(c.uv !== undefined) A.push([new Uint16Array(buf, c.uv, n * 2), 2, Uint16Array, "uv"]);
     if(c.col !== undefined) A.push([new Uint8Array(buf, c.col, n * 4), 4, Uint8Array, "col"]);
@@ -5178,7 +5190,7 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null,
         if(j < m - i - 1){ put(i + 1, j); put(i + 1, j + 1); put(i, j + 1); } } }
     let size = 0; const off = []; for(const a of out){ size = (size + 7) & ~7; off.push(size); size += a.byteLength; }
     const nb = new ArrayBuffer((size + 7) & ~7); out.forEach((a, s) => new a.constructor(nb, off[s], a.length).set(a));
-    const c2 = Object.assign({}, c, { count: nv, pos: off[0] }); A.forEach((a, s) => { if(a[3]) c2[a[3]] = off[s]; });
+    const c2 = Object.assign({}, c, { count: nv, pos: off[0], pre: lcOnly }); A.forEach((a, s) => { if(a[3]) c2[a[3]] = off[s]; });
     this.tn += nv - n; return { c: c2, buf: nb };
   },
   /* v107: くぐる道の上の床版。橋の上の道の車線（decks: 中心線 x,y,z と半幅）に沿って、上面（舗装）・下面・両側面の板（厚さ 1.2m）を作る。
@@ -5513,8 +5525,8 @@ function buildChunks(chunks, bufs, atlas, ortho){
     BridgeKit.preCut(c, buf);   // v112: 床版の外へはみ出す古い橋脚
     { const t = Lift.tess(c, buf); if(t){ c = t.c; buf = t.buf; } }   // v102: 持ち上げる所の路面・標示を細かく割る
     let q=new Int16Array(buf, c.pos, c.count*3);
-    q = Lift.apply(c, q);   // v102: 立体交差の高さ
-    q = Conform.apply(c, q);   // v108: 路面を車線の高さに合わせる
+    if(!c.pre){ q = Lift.apply(c, q);   // v102: 立体交差の高さ（c.pre: Lift.tess で済ませた）
+    q = Conform.apply(c, q); }   // v108: 路面を車線の高さに合わせる
     q = BridgeKit.apply(c, q);   // v112: 橋の路面を縦断へ・古い桁を消す
     try{ q = GroundDrape.apply(c, q); }catch(e){ if(!GroundDrape.err){ GroundDrape.err = 1; console.warn("GroundDrape", e); } }   // v114: 路面をなめらかな面へ（失敗しても路面は描く）
     try{ q = GroundDrape.shard(c, q); }catch(e){ if(!GroundDrape.err2){ GroundDrape.err2 = 1; console.warn("GroundDrape.shard", e); } }   // v115: 折れた切れ端を潰す
