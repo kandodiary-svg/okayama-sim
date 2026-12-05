@@ -25,6 +25,7 @@ from lane_straighten import load, save
 from surface_lib import Geo, Lift
 import rail_clearance as RC
 
+MASK = os.environ.get("DEM_MASK", "grad")
 GH = 2.5; STEEP = 0.15; BAND = 1.2; LAM = 30.0; TILE = 200; OV = 16; BLEND = 8.0
 NEARS = {"G": 10, "A": 8, "B": 8}
 OUTP = os.environ.get("DEM_OUT", "/tmp/w/road_dem.npz")
@@ -106,6 +107,9 @@ def main():
     DATA = sys.argv[1]; G = Geo(DATA)
     T, cls = level_ctx(DATA); L, C = T["lanes"], T["conns"]
     PS = lane_points(T, cls); print({s: len(v) for s, v in PS.items()}, flush=True)
+    ROI = [float(v) for v in os.environ["ROI"].split(",")] if os.environ.get("ROI") else None   # 試験用: 範囲だけ解く（traffic は書かない）
+    if ROI:
+        for s in list(PS): q = PS[s]; PS[s] = q[(q[:, 0] > ROI[0] - 40) & (q[:, 0] < ROI[2] + 40) & (q[:, 2] > ROI[1] - 40) & (q[:, 2] < ROI[3] + 40)]
     allp = np.vstack([PS[s] for s in "GAB"]); NM = max(NEARS.values())
     x0 = int(np.floor(allp[:, 0].min())) - NM - 2; z0 = int(np.floor(allp[:, 2].min())) - NM - 2
     nx = int(np.ceil(allp[:, 0].max())) - x0 + NM + 3; nz = int(np.ceil(allp[:, 2].max())) - z0 + NM + 3
@@ -140,6 +144,7 @@ def main():
     QG = np.vstack(QG)
     def lane_grade(s):
         q = QG[QG[:, 4] == " GAB".index(s)]; g = np.full((nz, nx), -1.0, np.float32)
+        q = q[(q[:, 0] >= x0) & (q[:, 0] < x0 + nx) & (q[:, 2] >= z0) & (q[:, 2] < z0 + nz)]
         np.maximum.at(g, (np.floor(q[:, 2]).astype(int) - z0, np.floor(q[:, 0]).astype(int) - x0), q[:, 3].astype(np.float32))
         g = ndimage.grey_dilation(g, size=(17, 17)); g[g < 0] = np.nan; return g
     out = {}
@@ -172,18 +177,25 @@ def main():
         OBS = np.full((nz, nx), np.nan, np.float32); WT = np.zeros((nz, nx), np.float32)
         OBS.flat[uk] = YS[st0 + cnt // 2]; WT.flat[uk] = 1.0; del KEY, YS
         lm = np.isnan(OBS) & ~np.isnan(LV); OBS[lm] = LV[lm]; WT[lm] = 0.3; del LV
-        H = solve(M, OBS, WT, nz, nx); del OBS, WT, M
+        H = solve(M, OBS, WT, nz, nx); del M
+        RES = np.where(WT >= 1.0, np.abs(H - OBS), 0); RES = np.nan_to_num(RES, nan=0); del OBS, WT
         # 勾配が 15% を超える所（高さの違う道が隣り合い、面が段をなめらかにつないだ所）は面を使わない（2m 広げる）
         gx = np.zeros(H.shape, np.float32); gz = np.zeros(H.shape, np.float32)
         gx[:, 2:-2] = (H[:, 4:] - H[:, :-4]) / 4; gz[2:-2, :] = (H[4:, :] - H[:-4, :]) / 4
         # 車線そのものが急な所（山道の坂）は、車線の勾配 ×1.3＋3% までは使う
         LGs = lane_grade(s); lim = np.where(np.isfinite(LGs), np.maximum(STEEP, LGs * 1.3 + 0.03), STEEP)
-        steep = ndimage.binary_dilation(np.nan_to_num(np.hypot(gx, gz), nan=0) > lim, iterations=2); del gx, gz, lim, LGs
+        if MASK == "res":   # v116: 面が観測（PLATEAU の路面）から 0.25m 以上離れた所（高さの違う道の境目）と、とても急な所だけ使わない。
+            #               勾配だけで決めると、橋の取り付けの坂の横の平らな道まで広く抜けて、たもとの舗装が浮いたまま残った
+            steep = ndimage.binary_dilation(RES > 0.25, iterations=1) | ndimage.binary_dilation(np.nan_to_num(np.hypot(gx, gz), nan=0) > np.maximum(lim, 0.30), iterations=1)
+        else:
+            steep = ndimage.binary_dilation(np.nan_to_num(np.hypot(gx, gz), nan=0) > lim, iterations=2)
+        del gx, gz, lim, LGs, RES
         print(s, "steep cells", int((steep & np.isfinite(H)).sum()), flush=True); H[steep] = np.nan; del steep
         out["H_" + s] = np.where(np.isnan(H), -32768, np.round(H * 100)).astype(np.int16); del H
         print(s, "solved", flush=True)
     np.savez_compressed(OUTP, x0=x0, z0=z0, nx=nx, nz=nz, **out)
     print("dem saved", OUTP, flush=True)
+    if ROI: return
     # 4. 車線を段ごとの H へ
     def Hat(s, x, z):
         i = np.floor(x).astype(int) - x0; j = np.floor(z).astype(int) - z0
