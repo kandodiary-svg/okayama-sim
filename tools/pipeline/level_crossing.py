@@ -1,0 +1,314 @@
+"""v113: 踏切（道路と線路が同じ高さで交わる所）を平らにする。
+
+症状: 踏切で道路が線路を「乗り越える」ように盛り上がり、縁に擁壁と高欄まで立っていた（v102 rail_clearance.py が
+      レール面の方が高い踏切で道路をレール面まで持ち上げた）。白線も一緒に山なりに折れていた。逆に、線路の方が道路より
+      2m 以上高く浮いて、道路の上を高架の箱が横切っている踏切もあった（吉備線）。踏切の砂利・枕木が路面から突き出ていた。
+直し方: 道路の高さを正とする（PLATEAU の道路の面の方が確か。現実の踏切ではレール面＝路面）。
+  1. 踏切を見つける: 車線・交差点の中の線が線路の 2.5m 以内を通り、高さの差が 2.5m 未満の所。OSM の範囲の中では
+     OSM の railway=level_crossing が 15m 以内にある所だけ（これより低い跨線橋・ガードは
+     車が通れないので無い。OSM の railway=level_crossing の点と合うことを確かめた）。線ごと・レールの点 15 個（30m）ごとにまとめる。
+  2. 踏切の路面の高さ H（= レール面の目標 T。道路は持ち上げない）: 踏切を通る車線の、前後 40m の点の高さを結んだ直線の、踏切の所の値（盛り上がりを除いた道の高さ）。
+  3. 車線: 踏切を通る車線は前後 40m を直線（＋H への小さな寄せ）にする。持ち上げた升（lift.json の踏切の分）の中の
+     他の車線は持ち上げ量 D を引いて戻す。交差点の中の線は両端の車線の高さを結ぶ。
+  4. 線路: 踏切でレール面を H にする。前後へ cos でなめらかに戻す（長さ max(30m, 差/0.8%)）。踏切の所は高架の印 el を外し、
+     jr.json の線に xg（踏切の範囲のレールの点の番号 [i0, i1]。線路の中心線が通る路面・歩道の幅）を書く（画面側は砂利・枕木の
+     代わりに踏切板とレール・溝を描く）。
+     ホームの高さ・橋脚も同じだけ動かす。
+  5. lift.json: 踏切の持ち上げの升（踏切を含み、上げ量 1.5m 以下）を消す（擁壁・高欄が立たない）。走行格子は D を戻してから
+     drive_fit.py をかける。バスの経路は近い車線の高さへ。
+使い方: python3 tools/pipeline/level_crossing.py <data>   → この後 drive_fit.py <data>、conform.py <data>
+"""
+import json, os, sys, math, collections, tarfile, io
+import numpy as np
+from scipy.spatial import cKDTree
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lane_straighten import load, save
+import rail_clearance as RC
+
+DATA = sys.argv[1]
+RC.DATA = DATA
+R_LANE = 40.0; NEAR = 2.5; DYMAX = 2.5; RAIL_G = 0.008
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def osm_lc():
+    tf = tarfile.open(os.path.join(HERE, "../osm/osm_v30_fetch.tar.xz"))
+    J = json.load(tf.extractfile("osm_cur.json"))
+    return np.array([[(e["lon"] - 133.91968) * 91545, (34.66551 - e["lat"]) * 110540] for e in J["elements"]
+                     if e["type"] == "node" and e.get("tags", {}).get("railway") == "level_crossing"])
+
+
+def arclen(p): return np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, [0, 2]], axis=0).T))]
+
+
+def main():
+    T = load(DATA); J = json.load(open(os.path.join(DATA, "jr.json"))); LJ = json.load(open(os.path.join(DATA, "lift.json")))
+    lines = [np.array(l["p"], float).reshape(-1, 3) for l in J["lines"]]
+    RP = np.vstack(lines); RL = np.concatenate([np.full(len(p), li) for li, p in enumerate(lines)]); RI = np.concatenate([np.arange(len(p)) for p in lines])
+    RK = cKDTree(RP[:, [0, 2]])
+    LC = osm_lc(); LK = cKDTree(LC)
+    # ---- 1. 踏切の点
+    hits = []   # (kind, idx, k, line, ri)
+    for kind in ("lanes", "conns"):
+        for li, e in enumerate(T[kind]):
+            p = np.asarray(e["p"], float)
+            if len(p) < 2: continue
+            d, j = RK.query(p[:, [0, 2]])
+            for k in np.where(d < NEAR)[0]:
+                if (k > 0 and d[k - 1] < d[k]) or (k + 1 < len(p) and d[k + 1] < d[k]): continue
+                dy = p[k, 1] - RP[j[k], 1]; dl, _ = LK.query(p[k, [0, 2]])
+                if abs(dy) < DYMAX: hits.append((kind, li, int(k), int(RL[j[k]]), int(RI[j[k]])))
+    cl = collections.defaultdict(list)
+    for h in hits: cl[(h[3], h[4] // 15)].append(h)
+    # OSM の踏切で車線の無いもの
+    used = set()
+    for (ln, b), v in cl.items():
+        for h in v: used.add((ln, h[4]))
+    xings = []; bx0, bx1, bz0, bz1 = LC[:, 0].min() - 50, LC[:, 0].max() + 50, LC[:, 1].min() - 50, LC[:, 1].max() + 50
+    for (ln, b), v in cl.items():
+        ris = [h[4] for h in v]; ri = int(np.median(ris)); P = lines[ln]
+        # OSM の範囲の中では、OSM の踏切（15m 以内）がある所だけ（道路が線路の下をくぐる所を踏切と取り違えない）
+        if bx0 <= P[ri, 0] <= bx1 and bz0 <= P[ri, 2] <= bz1 and LK.query(P[ri, [0, 2]])[0] > 15:
+            print("  skip (no OSM level crossing)", J["lines"][ln]["key"], round(P[ri, 0]), round(P[ri, 2])); continue
+        # 2. H
+        hs = []; laneset = []
+        for kind, li, k, _, _ in v:
+            p = np.asarray(T[kind][li]["p"], float); s = arclen(p)
+            if kind == "lanes":
+                a = np.searchsorted(s, s[k] - R_LANE); bb = min(len(p) - 1, np.searchsorted(s, s[k] + R_LANE))
+                if a >= k: a = 0
+                if bb <= k: bb = len(p) - 1
+                if a < k < bb: hs.append(p[a, 1] + (p[bb, 1] - p[a, 1]) * (s[k] - s[a]) / max(1e-6, s[bb] - s[a]))
+                else: hs.append(p[k, 1])
+            laneset.append((kind, li, k))
+        H = float(np.median(hs)) if hs else float(P[ri, 1])
+        xings.append(dict(line=ln, ri=ri, ri0=min(ris), ri1=max(ris), H=H, rail=float(P[ri, 1]), lanes=laneset, x=float(P[ri, 0]), z=float(P[ri, 2])))
+    # 2b. レール面の目標 T = 路面の高さ H（道路は持ち上げない）。線路が地面＋0.55m より低くなる所は、画面側で線路の脇の
+    #     地面を下げて砂利を見せる（bridges.json lcground。路面から 5m 以内は下げない）
+    D0 = RC.load_drive()
+    for X in xings:
+        P = lines[X["line"]]; s = arclen(P); sc = s[X["ri"]]
+        m = (np.abs(s - sc) > 6) & (np.abs(s - sc) < 30)
+        g = RC.ground_at(D0, P[m, 0], P[m, 2]) if m.any() else np.array([X["H"]])
+        X["g"] = float(np.median(g)); X["T"] = X["H"]   # v113b: 道路は持ち上げない（盛り上がりを作らない）。線路の方を路面へ下げ、画面側で線路の脇の地面を下げる
+    print("crossings", len(xings), "from", len(hits), "lane hits")
+    # ---- 5a. 踏切の持ち上げの升
+    lc_r = []
+    for r in LJ["rasters"]:
+        mx = max((max(row[2]) for row in r["rows"]), default=0)
+        if mx > 150: continue
+        if any(r["x0"] - 2 <= x["x"] <= r["x0"] + r["nx"] + 2 and r["z0"] - 2 <= x["z"] <= r["z0"] + r["nz"] + 2 for x in xings): lc_r.append(r)
+    print("level-crossing lift rasters", len(lc_r), "of", len(LJ["rasters"]))
+    def rD(x, z):
+        for r in lc_r:
+            i = int(math.floor(x - r["x0"])); j = int(math.floor(z - r["z0"]))
+            if 0 <= i < r["nx"] and 0 <= j < r["nz"]:
+                for row in r["rows"]:
+                    if row[0] == j and row[1] <= i < row[1] + len(row[2]): return row[2][i - row[1]] / 100.0, row[3][i - row[1]] / 100.0
+        return 0.0, None
+    # ---- 4. 線路
+    # 踏切ごとの区間 [a, b]（レール面を T にする所）。前後は max(30m, 差/0.8%) でなめらかに 0 へ。となりの踏切の
+    # なめらかな区間と重なる時は、2 つの踏切の値を直接つなぐ（重みの平均だと、どちらの踏切でも T にならなかった）
+    # 踏切の範囲は車線だけでなく、線路をまたぐ PLATEAU の路面（歩道の舗装を含む）の幅全体（v113b: 歩道が線路の砂利の上に
+    # 浮いて段になっていた）。線路の中心線が通る路面の三角形（レール面から ±1.5m）を、踏切の中心から 2m 以下の
+    # すき間で続く所まで集める
+    from surface_lib import Geo
+    GS = Geo(DATA); XK = cKDTree(np.array([[X["x"], X["z"]] for X in xings]))
+    RT = []   # 路面の三角形（踏切の 40m 以内）
+    for c in GS.S["chunks"]:
+        if c["layer"] not in ("road", "mark"): continue
+        V = GS.pos(c).reshape(-1, 3, 3); d, _ = XK.query(V.mean(1)[:, [0, 2]], distance_upper_bound=40); m = np.isfinite(d)
+        if m.any(): RT.append(V[m])
+    RT = np.vstack(RT); RTK = cKDTree(RT.mean(1)[:, [0, 2]])
+    # 線路の脇の地面を下げる時に避ける路面（線路に沿う道・歩道の縁の幕が見えて溝になる。踏切の 400m 以内）
+    RW = []
+    for c in GS.S["chunks"]:
+        if c["layer"] not in ("road",): continue
+        V = GS.pos(c).reshape(-1, 3, 3); d, _ = XK.query(V.mean(1)[:, [0, 2]], distance_upper_bound=400); m = np.isfinite(d)
+        if m.any(): RW.append(V[m].reshape(-1, 3))
+    RW = np.vstack(RW); RWK = cKDTree(RW[:, [0, 2]])
+    def road_extent(X):
+        # 線路の中心線（la=0）が路面の三角形を通る区間を集め、踏切の中心から続く所まで
+        P = lines[X["line"]]; s = arclen(P); ri = X["ri"]; sc = s[ri]
+        t = P[min(len(P) - 1, ri + 3), [0, 2]] - P[max(0, ri - 3), [0, 2]]; t /= np.linalg.norm(t); nrm = np.array([-t[1], t[0]])
+        ids = RTK.query_ball_point([X["x"], X["z"]], 40)
+        iv = []
+        for tri in RT[ids]:
+            v = tri[:, [0, 2]] - np.array([X["x"], X["z"]]); al = v @ t; la = v @ nrm; xs = []
+            for e0, e1 in ((0, 1), (1, 2), (2, 0)):
+                if (la[e0] <= 0 <= la[e1]) or (la[e1] <= 0 <= la[e0]):
+                    if abs(la[e1] - la[e0]) < 1e-9: xs += [al[e0], al[e1]]
+                    else: xs.append(al[e0] + (al[e1] - al[e0]) * (0 - la[e0]) / (la[e1] - la[e0]))
+            if not xs: continue
+            a0, a1 = min(xs), max(xs)
+            if a1 - a0 > 30: continue
+            ry = np.interp(sc + (a0 + a1) / 2, s, P[:, 1])
+            if abs(tri[:, 1].mean() - ry) > 1.5: continue
+            iv.append((a0, a1))
+        ext = []
+        for sg in (1, -1):
+            J2 = sorted((min(a * sg, b * sg), max(a * sg, b * sg)) for a, b in iv); e = 0.0
+            for a0, a1 in J2:
+                if a1 < 0: continue
+                if a0 > e + 2.0: break   # 縁石・歩道とのすき間（〜2m）も続きとみなす
+                e = max(e, a1)
+            ext.append(min(e, 25.0))
+        return ext[0], ext[1]
+    cores = collections.defaultdict(list); xg = collections.defaultdict(list)
+    for X in xings:
+        ln = X["line"]; P = lines[ln]; s = arclen(P); d = X["T"] - P[X["ri"], 1]
+        ef, eb = road_extent(X)
+        sc = s[X["ri"]]; hw = max(4.0, (s[X["ri1"]] - s[X["ri0"]]) / 2 + 4.0, max(ef, eb) + 1.0); Lt = max(30.0, abs(d) / RAIL_G)
+        X["hw"] = hw
+        # 踏切板の範囲: 路面のある所だけ（前後で別々。路面の外の地面の上に板を伸ばさない）
+        xa, xb = (sc - eb - 0.4, sc + ef + 0.4) if max(ef, eb) > 0 else (sc - hw + 2.0, sc + hw - 2.0)
+        cores[ln].append([sc - hw, sc + hw, d, Lt]); X["d"] = d; X["Lt"] = Lt
+        xg[ln].append([int(np.searchsorted(s, xa)), max(int(np.searchsorted(s, xa)), int(np.searchsorted(s, xb)) - 1)])
+    D0g = {}
+    LG = []
+    for ln, P in enumerate(lines):
+        o = np.zeros(len(P))
+        if ln in cores:
+            s = arclen(P); cs = sorted(cores[ln])
+            m = [cs[0]]
+            for c in cs[1:]:
+                if c[0] <= m[-1][1]: m[-1] = [m[-1][0], max(m[-1][1], c[1]), (m[-1][2] + c[2]) / 2, max(m[-1][3], c[3])]
+                else: m.append(c)
+            ctrl = []   # (s, 値)
+            for k, (a, b, d, Lt) in enumerate(m):
+                if k == 0 or m[k - 1][1] + m[k - 1][3] < a - Lt: ctrl.append((a - Lt, 0.0))
+                ctrl += [(a, d), (b, d)]
+                if k == len(m) - 1 or b + Lt < m[k + 1][0] - m[k + 1][3]: ctrl.append((b + Lt, 0.0))
+            cx = np.array([c[0] for c in ctrl]); cy = np.array([c[1] for c in ctrl])
+            j = np.clip(np.searchsorted(cx, s) - 1, 0, len(cx) - 2)
+            t = np.clip((s - cx[j]) / np.maximum(1e-6, cx[j + 1] - cx[j]), 0, 1); t = t * t * (3 - 2 * t)
+            o = np.where((s < cx[0]) | (s > cx[-1]), 0.0, cy[j] + (cy[j + 1] - cy[j]) * t)
+            # 下げた所でも地面＋0.45m より下げない
+            low = np.where(o < -0.01)[0]
+            if len(low):   # 地面＋0.5m より下がった所は、画面側で線路の脇の地面を下げる（bridges.json lcground）
+                g = RC.ground_at(D0, P[low, 0], P[low, 2]); y = P[low, 1] + o[low]
+                for i_, y_, g_ in zip(low, y, g):
+                    if y_ >= g_ + 0.55: continue
+                    near = RWK.query_ball_point([P[i_, 0], P[i_, 2]], 5.0)
+                    if near and (np.abs(RW[near, 1] - y_) < 1.2).any(): continue   # 路面のそば（踏切・沿う道）は下げない
+                    LG.append((float(P[i_, 0]), float(P[i_, 2]), float(y_)))
+        P[:, 1] += o
+        l = J["lines"][ln]; l["p"] = [round(float(v), 2) for v in P.ravel()]
+        # 下げた所で地面から 1.8m 未満になった高架の印は外す（地上の線路。白い箱の高架にしない）
+        mv = np.where(np.abs(o) > 0.05)[0]
+        if len(mv):
+            gg = RC.ground_at(D0, P[mv, 0], P[mv, 2]); nel = 0
+            for i, g_ in zip(mv, gg):
+                if l["el"][i] and P[i, 1] - g_ < 1.8: l["el"][i] = 0; nel += 1
+            if nel: print("  ", l["key"], "elevated flag removed", nel)
+        if ln in xg:
+            el = l["el"]
+            for i0, i1 in xg[ln]:
+                for i in range(max(0, i0 - 3), min(len(el), i1 + 4)): el[i] = 0
+            l["xg"] = sorted(xg[ln])
+        # ホーム・橋脚
+        if np.abs(o).max() > 0.01:
+            K = cKDTree(P[:, [0, 2]])
+            for pf in J["platforms"]:
+                if pf["line"] != l["key"]: continue
+                c = np.mean(np.array(pf["xy"]), axis=0); dd, j = K.query(c)
+                if dd < 8 and abs(o[j]) > 0.01: pf["y"] = round(pf["y"] + float(o[j]), 2); print("  platform", pf["st"], "moved", round(float(o[j]), 2))
+    # 踏切の路面の高さは、できたレール面に合わせる（となりの踏切とつないだ所で T から少しずれる）
+    for X in xings: X["T"] = float(lines[X["line"]][X["ri"], 1])
+    # ---- 3. 車線
+    nback = 0
+    for kind in ("lanes", "conns"):
+        for e in T[kind]:
+            p = e["p"]
+            for k in range(len(p)):
+                d, y0 = rD(p[k][0], p[k][2])
+                if d > 0.02 and y0 is not None and abs(p[k][1] - (y0 + d)) < 0.5: p[k][1] -= d; nback += 1
+    print("lane points un-lifted", nback)
+    nflat = 0; touched = set()
+    for X in xings:
+        for kind, li, k in X["lanes"]:
+            if kind != "lanes": continue
+            p = T[kind][li]["p"]; pa = np.array(p, float); s = arclen(pa)
+            a = int(np.searchsorted(s, s[k] - R_LANE)); bb = int(min(len(p) - 1, np.searchsorted(s, s[k] + R_LANE)))
+            for q in range(a, bb + 1):
+                if a < bb: lin = pa[a, 1] + (pa[bb, 1] - pa[a, 1]) * (s[q] - s[a]) / max(1e-6, s[bb] - s[a])
+                else: lin = X["T"]
+                lin0 = pa[a, 1] + (pa[bb, 1] - pa[a, 1]) * (s[k] - s[a]) / max(1e-6, s[bb] - s[a]) if a < bb else X["T"]
+                w = 0.5 * (1 + math.cos(math.pi * min(1.0, abs(s[q] - s[k]) / R_LANE)))
+                p[q][1] = float(lin + (X["T"] - lin0) * w); nflat += 1
+            touched.add(li)
+    # 交差点の中の線: 踏切の 60m 以内のものは、両端の車線の高さを結ぶ（なめらかに）
+    xp = np.array([[X["x"], X["z"]] for X in xings]); XK = cKDTree(xp); nconn = 0
+    for c in T["conns"]:
+        p = c["p"]
+        if len(p) < 2: continue
+        if XK.query([p[0][0], p[0][2]])[0] > 60 and XK.query([p[-1][0], p[-1][2]])[0] > 60: continue
+        ya = T["lanes"][c["a"]]["p"][-1][1]; yb = T["lanes"][c["b"]]["p"][0][1]
+        s = arclen(np.asarray(p, float)); L = s[-1] or 1.0
+        for q in range(len(p)): t = s[q] / L; p[q][1] = float(ya + (yb - ya) * (3 * t * t - 2 * t * t * t)); nconn += 1
+    print("lane points flattened", nflat, "conn points", nconn)
+    # 橋脚: 踏切のまわり（el を外した所）のものは消す
+    xa = np.array([[lines[X["line"]][X["ri"], 0], lines[X["line"]][X["ri"], 2]] for X in xings])
+    keep = []; nrm = 0
+    for pr in J["piers"]:
+        if cKDTree(xa).query([pr[0], pr[1]])[0] < 14: nrm += 1; continue
+        keep.append(pr)
+    J["piers"] = keep
+    print("piers removed", nrm)
+    for X in sorted(xings, key=lambda X: -abs(X["d"])):
+        print(f"  {J['lines'][X['line']]['key']:10s} ({X['x']:.0f},{X['z']:.0f}) rail {X['rail']:.2f} road {X['H']:.2f} ground {X['g']:.2f} -> {X['T']:.2f}  d={X['d']:+.2f}  hw {X["hw"]:.0f} taper {X["Lt"]:.0f}m lanes {len(X['lanes'])}")
+    # ---- 5. lift.json・走行格子
+    D = RC.load_drive(); s_ = D["s"]; U = {int(k): i for i, k in enumerate(D["ui"])}; nd = 0
+    for r in lc_r:
+        acc = collections.defaultdict(list)
+        for row in r["rows"]:
+            j = row[0]
+            for t, dv in enumerate(row[2]):
+                if dv <= 2: continue
+                x = r["x0"] + row[1] + t + 0.5; z = r["z0"] + j + 0.5; y0 = row[3][t] / 100.0
+                di = int((x - s_["x0"]) // s_["step"]); dj = int((z - s_["z0"]) // s_["step"])
+                acc[(dj, di)].append((dv, y0))
+        for (dj, di), lst in acc.items():
+            dv = int(round(np.mean([a for a, _ in lst]))); y0 = np.mean([b for _, b in lst]); k = dj * s_["nx"] + di
+            hb = D["H"][dj, di] / 100.0
+            if k in U and abs(D["uh"][U[k]] / 100.0 - (y0 + dv / 100)) < abs(hb - (y0 + dv / 100)): D["uh"][U[k]] -= dv
+            elif abs(hb - (y0 + dv / 100)) < 0.6: D["H"][dj, di] -= dv
+            else: continue
+            nd += 1
+    RC.OUT = DATA; RC.save_drive(D)
+    LJ["rasters"] = [r for r in LJ["rasters"] if r not in lc_r]
+    LJ["note"] += " / v113: 踏切の持ち上げの升を外した（level_crossing.py）"
+    json.dump(LJ, open(os.path.join(DATA, "lift.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    print("drive cells restored", nd)
+    # 画面側で踏切の所の路面をレール面へそろえる点（bridges.json の lcrail: x, z, y の並び。踏切板の範囲のレールの点）
+    BJ = json.load(open(os.path.join(DATA, "bridges.json"))); LR = []
+    for ln, rng in xg.items():
+        P = lines[ln]
+        for i0, i1 in rng:
+            for i in range(max(0, i0 - 1), min(len(P), i1 + 2)): LR += [round(float(P[i, 0]), 2), round(float(P[i, 2]), 2), round(float(P[i, 1]), 2)]
+    BJ["lcground"] = [round(v, 2) for q in LG for v in q]; print("lcground points", len(LG))
+    BJ["lcrail"] = LR; json.dump(BJ, open(os.path.join(DATA, "bridges.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    print("lcrail points", len(LR) // 3)
+    J["note"] = J["note"].split(" / v113")[0] + " / v113: 踏切のレール面を路面の高さへ（level_crossing.py）。xg = 踏切の範囲"
+    json.dump(J, open(os.path.join(DATA, "jr.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    save(T, DATA); T = load(DATA)
+    # バスの経路
+    P = np.vstack([np.asarray(e["p"], float) for L in (T["lanes"], T["conns"]) for e in L if len(e["p"])]); PK = cKDTree(P[:, [0, 2]]); nb = 0
+    def fix(path):
+        nonlocal nb
+        for q in path:
+            if XK.query([q[0], q[2]])[0] > 80: continue
+            d, j = PK.query([q[0], q[2]], k=6, distance_upper_bound=4.0)
+            ok = np.isfinite(d)
+            if not ok.any(): continue
+            js = j[ok]; sel = np.abs(P[js, 1] - q[1]) < 2.0
+            if sel.any(): q[1] = round(float(P[js[sel][0], 1]), 2); nb += 1
+    b = json.load(open(os.path.join(DATA, "bus.json"))); fix(b["path"]); json.dump(b, open(os.path.join(DATA, "bus.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    br = json.load(open(os.path.join(DATA, "bus_routes.json")))
+    for r in br["routes"]: fix(r["path"])
+    json.dump(br, open(os.path.join(DATA, "bus_routes.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+    print("bus path points", nb)
+
+
+if __name__ == "__main__":
+    main()
