@@ -41,6 +41,20 @@ def osm_lc():
 def arclen(p): return np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, [0, 2]], axis=0).T))]
 
 
+def app_smooth(P):
+    """v113e: 画面（JR.init の smoothLine, [4, 6]）と同じガウス窓でならした線路の点。lcrail の高さを画面のレール面とそろえる
+    （ならす前の点の高さだと、凸の坂の踏切で画面のレールが数 cm 低くなり、路面に踏切板・レールが隠れていた。山陽線 (1058,-1433)）"""
+    P = np.asarray(P, float); n = len(P); out = np.empty_like(P)
+    out[:, 1] = P[:, 1]   # 高さは踏切の前後では画面でもならさない（JR.init）
+    for c in (0, 2):
+        sd = 4.0; hw = int(math.ceil(sd * 3)); ker = np.exp(-0.5 * (np.arange(hw + 1) / sd) ** 2)
+        for i in range(n):
+            m = min(hw, i, n - 1 - i); a = P[i, c] * ker[0]; w = ker[0]
+            if m: a += ((P[i - m:i, c][::-1] + P[i + 1:i + m + 1, c]) * ker[1:m + 1]).sum(); w += 2 * ker[1:m + 1].sum()
+            out[i, c] = a / w
+    return out
+
+
 def main():
     T = load(DATA); J = json.load(open(os.path.join(DATA, "jr.json"))); LJ = json.load(open(os.path.join(DATA, "lift.json")))
     lines = [np.array(l["p"], float).reshape(-1, 3) for l in J["lines"]]
@@ -221,7 +235,20 @@ def main():
         if ids:
             w = 1.0 / np.maximum(0.3, np.hypot(RTV[ids, 0] - x, RTV[ids, 2] - z)); return float((RTV[ids, 1] * w).sum() / w.sum())
         return float(y0)
+    def xf_width():
+        # v113d: 板の半幅。となりの線路（6m 以内・高さ ±0.6m）がある所は中間まで（複線の板の間の穴をふさぐ）、無ければ 0 = 画面の既定（レールの外 0.55m）
+        for ln, rng in xf.items():
+            P = lines[ln]; ix = np.arange(len(P), dtype=float)
+            for r in rng:
+                fm = (r[0] + r[1]) / 2; q = np.array([np.interp(fm, ix, P[:, 0]), np.interp(fm, ix, P[:, 1]), np.interp(fm, ix, P[:, 2])]); best = 99.0
+                for ln2, P2 in enumerate(lines):
+                    if ln2 == ln: continue
+                    d = np.hypot(P2[:, 0] - q[0], P2[:, 2] - q[2]); k = int(d.argmin())
+                    if d[k] < best and abs(P2[k, 1] - q[1]) < 0.6: best = float(d[k])
+                w = round(best / 2 + 0.05, 2) if 2.6 < best < 6.0 else 0
+                del r[2:]; r.append(w)
     def lc_bands():
+        return []   # v113d: 車線の帯はやめた（狭い道で路面の縁の外にはみ出した）。穴埋めは lc_fill だけ
         # v113d: 踏切を渡る車線に沿うアスファルトの帯（踏切の中心から 14m まで。画面側で路面の 4.5cm 下に敷く。
         #        PLATEAU の路面が欠けた所（高架の下など）で、踏切のそばの路面の穴から草の地面が見えていた。山陽線 (280,-1048)）
         out = []; seen = set()
@@ -263,9 +290,7 @@ def main():
                 if abs(d) < 1e-9: continue
                 l1 = ((b_[1] - c_[1]) * (px - c_[0]) + (c_[0] - b_[0]) * (pz - c_[1])) / d; l2 = ((c_[1] - a_[1]) * (px - c_[0]) + (a_[0] - c_[0]) * (pz - c_[1])) / d
                 road[j0:j1 + 1, i0:i1 + 1] |= (l1 >= -0.02) & (l2 >= -0.02) & (1 - l1 - l2 >= -0.02)
-            for j in LAK.query_ball_point([X["x"], X["z"]], W * 1.5):
-                if abs(LA[j, 1] - H) > 1.0: continue
-                road |= (GX - LA[j, 0]) ** 2 + (GZ - LA[j, 2]) ** 2 < 4.0
+            # v113d: 車線の円は路面に数えない（狭い道で路面の縁の外に帯がはみ出した）
             pts = np.c_[GX.ravel(), GZ.ravel()]
             for ln2, P2 in enumerate(lines):
                 dd = np.hypot(P2[:, 0] - X["x"], P2[:, 2] - X["z"]); near = np.where(dd < W * 1.5 + 5)[0]
@@ -276,8 +301,10 @@ def main():
                     a_, b_ = P2[k, [0, 2]], P2[k + 1, [0, 2]]; ab = b_ - a_; L2 = max(1e-9, ab @ ab)
                     u = np.clip(((pts - a_) @ ab) / L2, 0, 1); q_ = a_ + u[:, None] * ab; dl = np.hypot(*(pts - q_).T).reshape(n, n); uu = (k + u).reshape(n, n)
                     inp = np.zeros((n, n), bool)
-                    for r0, r1 in rngs: inp |= (uu >= r0) & (uu <= r1)
-                    road |= (dl < 2.2) & inp; keep |= (dl < 2.4) & ~inp
+                    for r_ in rngs:
+                        m_ = (uu >= r_[0]) & (uu <= r_[1]); inp |= m_
+                        road |= (dl < ((r_[2] if len(r_) > 2 and r_[2] > 0 else 1.3) - 0.02)) & m_
+                    keep |= (dl < 2.4) & ~inp
             g = RC.ground_at(D0_, GX, GZ); keep |= g < H - 0.8
             def shift(M, di, dj):
                 o = np.zeros_like(M); ys = slice(max(0, dj), n + min(0, dj)); yd = slice(max(0, -dj), n + min(0, -dj))
@@ -327,11 +354,12 @@ def main():
             xg[ln].append([int(math.floor(fa)), max(int(math.floor(fa)), int(math.ceil(fb)))]); xf[ln].append([round(fa, 3), round(max(fa, fb), 3)])
             if os.environ.get("LC_DEBUG"): print(f"   xg+ {J['lines'][ln]['key']} ({X['x']:.0f},{X['z']:.0f}) extra {a0:.1f}..{a1:.1f} xf {fa:.2f}-{fb:.2f}")
     if os.environ.get("XG_ONLY"):   # 踏切板の範囲だけを今のデータで作り直す（線路・車線・升は変えない）
+        xf_width()
         for ln in xf: J["lines"][ln]["xg"] = sorted(xg[ln]); J["lines"][ln]["xf"] = sorted(xf[ln])
         json.dump(J, open(os.path.join(DATA, "jr.json"), "w"), ensure_ascii=False, separators=(",", ":"))
         BJ = json.load(open(os.path.join(DATA, "bridges.json"))); LR = []   # lcrail も板の範囲で作り直す（線路の高さは今のまま）
         for ln, rng in xg.items():
-            P = lines[ln]
+            P = app_smooth(lines[ln])
             for i0, i1 in rng:
                 for i in range(max(0, i0 - 1), min(len(P), i1 + 2)): LR += [round(float(P[i, 0]), 2), round(float(P[i, 2]), 2), round(float(P[i, 1]), 2)]
         BJ["lcrail"] = LR; BJ["lcband"] = lc_bands(); BJ["lcfill"] = lc_fill(); json.dump(BJ, open(os.path.join(DATA, "bridges.json"), "w"), ensure_ascii=False, separators=(",", ":"))
@@ -374,6 +402,7 @@ def main():
                 if l["el"][i] and P[i, 1] - g_ < 1.8: l["el"][i] = 0; nel += 1
             if nel: print("  ", l["key"], "elevated flag removed", nel)
         if ln in xg:
+            if not getattr(main, "_xfw", 0): xf_width(); main._xfw = 1
             el = l["el"]
             for i0, i1 in xg[ln]:
                 for i in range(max(0, i0 - 3), min(len(el), i1 + 4)): el[i] = 0
@@ -455,7 +484,7 @@ def main():
     # 画面側で踏切の所の路面をレール面へそろえる点（bridges.json の lcrail: x, z, y の並び。踏切板の範囲のレールの点）
     BJ = json.load(open(os.path.join(DATA, "bridges.json"))); LR = []
     for ln, rng in xg.items():
-        P = lines[ln]
+        P = app_smooth(lines[ln])
         for i0, i1 in rng:
             for i in range(max(0, i0 - 1), min(len(P), i1 + 2)): LR += [round(float(P[i, 0]), 2), round(float(P[i, 2]), 2), round(float(P[i, 1]), 2)]
     BJ["lcground"] = [round(v, 2) for q in LG for v in q]; print("lcground points", len(LG))

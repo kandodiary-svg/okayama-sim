@@ -44,3 +44,15 @@ if len(S):
     BJ["lcroadr"] = [round(float(v), 2) for q in Qr[:, [0, 2, 1]] for v in q]; print("lcroadr points", len(Qr))
 json.dump(BJ, open(os.path.join(D, "bridges.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 print("lcroad points", len(Q))
+# v113e: 踏切の上・近くの床版（lift.json decks）を床版の幅（±2m）の中で最も低いレール面の 10cm 下まで下げる（下げるだけ。何度流しても同じ）。
+#        山陽線 (1057,-1433) で、線路の間の水路を渡る床版がレールより 1.7m 高く、踏切の上に灰色の箱が乗っていた
+LJ = json.load(open(os.path.join(D, "lift.json"))); nd = 0
+for Dk in LJ.get("decks", []):
+    a = np.array(Dk["p"], float).reshape(-1, 3); dd, jj = RK.query(a[:, [0, 2]])
+    if dd.min() > 10: continue
+    w = np.where(dd < 4, 1.0, np.where(dd < 10, 0.5 + 0.5 * np.cos(np.pi * (dd - 4) / 6), 0.0))
+    tgt = np.array([R[RK.query_ball_point(q, 4.0), 2].min() if len(RK.query_ball_point(q, 4.0)) else R[j_, 2] for q, j_ in zip(a[:, [0, 2]], jj)]) - 0.10; y2 = np.where(a[:, 1] > tgt, a[:, 1] + w * (tgt - a[:, 1]), a[:, 1])
+    if np.abs(y2 - a[:, 1]).max() > 0.005:
+        a[:, 1] = y2; Dk["p"] = [round(float(v), 2) for v in a.ravel()]; nd += 1
+json.dump(LJ, open(os.path.join(D, "lift.json"), "w"), ensure_ascii=False, separators=(",", ":"))
+print("decks lowered at crossings", nd)
