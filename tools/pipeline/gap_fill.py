@@ -6,7 +6,7 @@
       画面の路面（持ち上げ・合わせ込み・穴埋めの後）に車線の高さから 0.35m 以内の段が無く、周り（8 方向、18m 以内）の 4 方向以上に
       同じ高さの路面がある升（PLATEAU の道の無い郊外の道は埋めない）。
 直し方: その升を 2 枚の三角形にし、各頂点の高さを 15m 以内の地上の車線の点に当てはめた平面の高さ − 0.08m にする（hole_fill.py と同じ）。
-使い方: python3 gap_fill.py <data_dir>   （hole_fill.py の後）
+使い方: [GAP_ALL=1] python3 gap_fill.py <data_dir>   （hole_fill.py の後。GAP_ALL=1: v115 高架の下に限らず、道の中の車線の下の抜け（向かい合う 4 組のうち 3 組で両側 6m 以内に路面）も埋める（橋の床版・踏切 8m 以内は除く））
 """
 import os, sys, json, collections
 import numpy as np
@@ -41,6 +41,14 @@ def main():
     P = np.vstack([dens(np.asarray(e["p"], float)) for e in list(T["lanes"]) + list(T["conns"]) if len(e["p"]) > 1])
     gl = P[:, 1] - RC.ground_at(D, P[:, 0], P[:, 2]) < GLV
     GP = P[gl]; tr = cKDTree(GP[:, [0, 2]])
+    # v115: GAP_ALL=1 なら高架の下に限らず、周りを路面に囲まれた車線の下の抜け（PLATEAU の道の面の間の溝・切れ目）も埋める
+    ALL = os.environ.get("GAP_ALL") == "1"
+    BJ = json.load(open(os.path.join(DATA, "bridges.json")))["b"] if os.path.exists(os.path.join(DATA, "bridges.json")) else []
+    BP = np.vstack([np.array(b["p"]).reshape(-1, 3) for b in BJ]) if BJ else np.zeros((1, 3)) + 1e9; bt = cKDTree(BP[:, [0, 2]])
+    BR = np.concatenate([np.maximum(np.array(b["wl"], float), np.array(b["wr"], float)) / 100 + 1.0 for b in BJ]) if BJ else np.zeros(1)
+    def onbr(x, z):
+        d, i = bt.query([x, z], distance_upper_bound=14); return bool(np.isfinite(d) and d < BR[min(i, len(BR) - 1)])
+    RP, _ = RC.rails(json.load(open(os.path.join(DATA, "jr.json")))); rt = cKDTree(RP[:, [0, 2]])
     # 候補の升（車線の点から RW 以内）
     cells = {}
     r = int(np.ceil(RW / CELL))
@@ -62,16 +70,21 @@ def main():
         cx, cz = (i + 0.5) * CELL, (j + 0.5) * CELL
         lv = S.levels(cx, cz); y = cells[(i, j)]
         if len(lv) and np.abs(lv - y).min() < TOL: continue
-        if not len(lv) or lv.max() < y + 2.5: continue   # 頭の上に高架がある所だけ（道の縁の外・郊外の道は埋めない）
+        if not ALL and (not len(lv) or lv.max() < y + 2.5): continue   # 頭の上に高架がある所だけ（道の縁の外・郊外の道は埋めない）
+        if ALL and (onbr(cx, cz) or rt.query([cx, cz])[0] < 8.0): st["bridge/rail"] += 1; continue   # 橋の床版（BridgeKit）・踏切は別の仕組み
         f = "road@" + f"{int(np.floor(cx / 800))}_{int(np.floor(cz / 800))}"
         if f not in S.G.S["files"]: st["no tile"] += 1; continue
         # 周りに同じ高さの路面がある所の穴だけ（PLATEAU の道が無い郊外の道は埋めない）
-        nb = 0
+        nb = 0; hit = []
         for ang in np.arange(8) * np.pi / 4:
-            for rr in (6.0, 12.0, 18.0):
+            h_ = False
+            for rr in ((2.0, 4.0, 6.0) if ALL else (6.0, 12.0, 18.0)):
                 l2 = S.levels(cx + rr * np.cos(ang), cz + rr * np.sin(ang))
-                if len(l2) and np.abs(l2 - y).min() < 0.5: nb += 1; break
+                if len(l2) and np.abs(l2 - y).min() < 0.5: nb += 1; h_ = True; break
+            hit.append(h_)
         if nb < 4: st["isolated"] += 1; continue
+        # GAP_ALL: 道の中のすき間だけ（向かい合う 4 組のうち 3 組以上で、両側 6m 以内に路面）。道の縁の外へは広げない
+        if ALL and sum(hit[k] and hit[k + 4] for k in range(4)) < 3: st["edge"] += 1; continue
         # 下に車線の高さの路面がある（地上の路面より高い段だけの所は埋める）
         hs = [H(i, j), H(i + 1, j), H(i + 1, j + 1), H(i, j + 1)]
         if DEM is not None:

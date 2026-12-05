@@ -2,7 +2,7 @@
 
 画面（app.js の GroundDrape）は、道路の面・白線・舗装の帯・穴埋めの頂点のうち、いずれかの段の面から 1.2m 以内のものを
 いちばん近い段の面の高さへ置く（0.5m 以内はそのまま面へ、0.5〜1.2m は少しずつ）。PLATEAU の路面の小さな折れ・段・浮き沈みした白線が消える。
-段ごとに使える格子点: H がある・その段の車線の点から NEAR m 以内・ほかの段（橋の上・踏切の前後を含む）の車線の点で
+段ごとに使える格子点: H がある・その段の車線の点から NEAR m 以内・ほかの段の車線の点で
   格子点の高さから 2.5m 以内のものが 6m 以内に無い（高さの違う段どうしをつなぐ坂のあたりは置かない。真上の高架・真下の道は関係ない）
 形式（deflate）: int32 段の数 → 段ごとに int32 x0, z0, nx, nz, step(m)・int16 の高さ（cm。行ごとに x 方向の差。使えない点は差 0）・使える点のビット列（packbits）
 使い方: python3 dem_pack.py <data_dir>   （road_dem.py の後。ROAD_DEM= で H の場所）
@@ -33,7 +33,7 @@ def main():
         v = H[j[inn], i[inn]].astype(float); v[v == -32768] = np.nan; hv[inn] = v / 100
         ok = np.isfinite(hv); P = np.c_[X.ravel(), Z.ravel()][ok]
         dg, _ = cKDTree(PA[s][:, [0, 2]]).query(P, distance_upper_bound=NEARS[s])
-        OT = np.vstack([PL[t] for t in "GABS" if t != s])
+        OT = np.vstack([PL[t] for t in "GAB" if t != s])   # 橋の床版の上（S）は画面側で BridgeKit.covers を見て避ける
         db, ib = cKDTree(OT[:, [0, 2]]).query(P, k=24, distance_upper_bound=BAD)
         hb = np.where(np.isfinite(db), OT[np.minimum(ib, len(OT) - 1), 1], np.inf)
         bad = (np.abs(hb - hv[ok][:, None]) < BADH).any(1)

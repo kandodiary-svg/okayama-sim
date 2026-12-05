@@ -8,11 +8,12 @@
       1. 点の NEAR m 以内の 1m 升を「その段の路面の升」とする。
       2. 各升の観測: PLATEAU の道路の面（消していない平らな三角形）の点のうち、近い車線の高さ ±1.2m の中央値（重み 1）、無ければ車線の点の中央値（重み 0.3）。
       3. 200m の区画ごとに（16m 重ねて）、観測との差の二乗＋λ×（2 階差分）² を最小にする高さ H を解く（λ=30。波長 10m 以下の凸凹を消す）。
-         勾配が 15% を超える所（高さの違う道が隣り合う所。面が段を坂でつないでしまう）は H を使わない。
+         勾配が 15%（8m 以内の車線の勾配 ×1.3＋3% の方が大きければそれ）を超える所（高さの違う道が隣り合う所。面が段を坂でつないでしまう）は H を使わない。
       4. その段の車線・交差点の中の線の点を H へ（|y−H| < 1.2m の点だけ。区間の端は 8m かけてなめらかに）。
 出力: data の traffic を書き換え、H を DEM_OUT（既定 /tmp/w/road_dem.npz。x0, z0, nx, nz, H_G / H_A / H_B（cm, int16, 無い升は -32768））に保存。
       dem_pack.py が画面用の data/road_dem.bin にする。hole_fill.py・gap_fill.py は H_G を使う。
-使い方: python3 road_dem.py <data_dir>   （bridge_kit.py・level_crossing.py の後。続けて dem_pack.py → drive_fit.py → conform.py → unkill_draped.py → mark_hidden_kill.py → hole_fill.py → gap_fill.py）
+使い方: python3 road_dem.py <data_dir>   （bridge_kit.py・level_crossing.py の後。続けて dem_pack.py → drive_fit.py → conform.py → unkill_draped.py → mark_hidden_kill.py → hole_fill.py → gap_fill.py
+      → mark_align_kill.py → GAP_ALL=1 gap_fill.py（v115））
 """
 import os, sys, json, collections
 import numpy as np
@@ -128,6 +129,19 @@ def main():
     MM = np.minimum(40, np.maximum(1, np.ceil(E))).astype(int)
     cx = np.floor(TRS[:, :, 0].mean(1)).astype(np.int64) - x0; cz = np.floor(TRS[:, :, 2].mean(1)).astype(np.int64) - z0
     inb = (cx >= 0) & (cz >= 0) & (cx < nx) & (cz < nz)
+    # 車線の縦断勾配（点の前後 3m）の、8m 以内の最大（段 s）
+    QG = []
+    for e in L:
+        if len(e["p"]) < 2: continue
+        q, t = dens(np.asarray(e["p"], float))
+        if len(q) < 7: continue
+        gr = np.abs(q[6:, 1] - q[:-6, 1]) / np.maximum(1e-6, t[6:] - t[:-6]); q = q[3:-3]
+        c = cls(q); QG.append(np.c_[q, gr, (c == "G") * 1 + (c == "A") * 2 + (c == "B") * 3])
+    QG = np.vstack(QG)
+    def lane_grade(s):
+        q = QG[QG[:, 4] == " GAB".index(s)]; g = np.full((nz, nx), -1.0, np.float32)
+        np.maximum.at(g, (np.floor(q[:, 2]).astype(int) - z0, np.floor(q[:, 0]).astype(int) - x0), q[:, 3].astype(np.float32))
+        g = ndimage.grey_dilation(g, size=(17, 17)); g[g < 0] = np.nan; return g
     out = {}
     for s in "GAB":
         GP = PS[s]; NEAR = NEARS[s]
@@ -162,7 +176,9 @@ def main():
         # 勾配が 15% を超える所（高さの違う道が隣り合い、面が段をなめらかにつないだ所）は面を使わない（2m 広げる）
         gx = np.zeros(H.shape, np.float32); gz = np.zeros(H.shape, np.float32)
         gx[:, 2:-2] = (H[:, 4:] - H[:, :-4]) / 4; gz[2:-2, :] = (H[4:, :] - H[:-4, :]) / 4
-        steep = ndimage.binary_dilation(np.nan_to_num(np.hypot(gx, gz), nan=0) > STEEP, iterations=2); del gx, gz
+        # 車線そのものが急な所（山道の坂）は、車線の勾配 ×1.3＋3% までは使う
+        LGs = lane_grade(s); lim = np.where(np.isfinite(LGs), np.maximum(STEEP, LGs * 1.3 + 0.03), STEEP)
+        steep = ndimage.binary_dilation(np.nan_to_num(np.hypot(gx, gz), nan=0) > lim, iterations=2); del gx, gz, lim, LGs
         print(s, "steep cells", int((steep & np.isfinite(H)).sum()), flush=True); H[steep] = np.nan; del steep
         out["H_" + s] = np.where(np.isnan(H), -32768, np.round(H * 100)).astype(np.int16); del H
         print(s, "solved", flush=True)
