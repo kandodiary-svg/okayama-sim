@@ -310,16 +310,21 @@ def main():
                 o = np.zeros_like(M); ys = slice(max(0, dj), n + min(0, dj)); yd = slice(max(0, -dj), n + min(0, -dj))
                 xs = slice(max(0, di), n + min(0, di)); xd = slice(max(0, -di), n + min(0, -di)); o[yd, xd] = M[ys, xs]; return o
             cnt = np.zeros((n, n), int)
-            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                hit = np.zeros((n, n), bool)
-                for k in range(1, int(6 / st_) + 1): hit |= shift(road, di * k, dj * k)
-                cnt += hit
-            hole = ~road & ~keep & (cnt >= 3)
+            # v113e: 路面の升を半径 2.5m の円で閉じた（膨らませて縮めた）所のうち路面でない升＝路面の穴・幅 5m 未満の切れ込み。
+            #        まっすぐな縁の外へは広がらない（4 方向のうち 3 方向に路面、だと斜めの道の縁の外・踏切板の脇が穴とみなされ、
+            #        路面の縁からぎざぎざの出っ張りがはみ出していた。津山線 c07）
+            from scipy import ndimage as NDI
+            rr = int(round(2.5 / st_)); yy_, xx_ = np.mgrid[-rr:rr + 1, -rr:rr + 1]; disk = xx_ ** 2 + yy_ ** 2 <= rr * rr
+            pad = np.pad(road, rr + 1, mode="edge"); cl = NDI.binary_erosion(NDI.binary_dilation(pad, disk), disk, border_value=1)[rr + 1:-rr - 1, rr + 1:-rr - 1]
+            hole = cl & ~road & ~keep
             if not hole.any(): continue
             nearh = hole.copy()
             for k in range(1, 4):
                 for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)): nearh |= shift(hole, di * k, dj * k)
             M = (hole | (road & nearh)) & ~keep
+            if os.environ.get("LC_DBG"):
+                dx_, dz_ = map(float, os.environ["LC_DBG"].split(","))
+                if math.hypot(dx_ - X["x"], dz_ - X["z"]) < 20: np.savez("/tmp/w/lcdbg_%d_%d.npz" % (cx, cz), road=road, keep=keep, hole=hole, M=M, x0=cx - W, z0=cz - W)
             # marching squares（升の 4 隅の内外から、内側の多角形を作って扇に割る）
             for j in range(n - 1):
                 for i in range(n - 1):

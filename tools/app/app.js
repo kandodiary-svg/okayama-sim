@@ -4601,7 +4601,7 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {},
       for(let i = 0; i + 1 < n; i++){ out.push(lx[i], y[i], lz[i], rx[i], y[i], rz[i], rx[i + 1], y[i + 1], rz[i + 1],  lx[i], y[i], lz[i], rx[i + 1], y[i + 1], rz[i + 1], lx[i + 1], y[i + 1], lz[i + 1]); } }
     if(TR){ for(const v of TR) out.push(v); }
     if(file === "lcband" && out.length){ const T0 = Lift.applyWorld(new Float32Array(out)); if(Conform.K) for(let i = 0; i + 2 < T0.length; i += 3) T0[i + 1] = Conform.adj(T0[i], T0[i + 1], T0[i + 2], true);   // 路面と同じ順に（持ち上げ・車線へ合わせ・なめらかな面・踏切）
-      const T = BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.lcWorld(T0, -0.02)), -0.02); for(let i = 1; i < T.length; i += 3) T[i] -= 0.11; return this._c[file] = T; }   // v113d: 踏切の帯は路面の 11cm 下（歩道の舗装の上に出ない。穴の所の標示が元の低い高さのまま残っていて、帯に隠れて切れて見えた）
+      const T = BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.lcWorld(T0, -0.02)), -0.02); for(let i = 1; i < T.length; i += 3) T[i] -= 0.05; return this._c[file] = T; }   // v113e: 埋め物は路面の 5cm 下（11cm 下だと、路面の 0.17m 下まで上げた地面と重なり、高架下の踏切で地面がまだらに出た）  // v113d: 踏切の帯は路面の 11cm 下（歩道の舗装の上に出ない。穴の所の標示が元の低い高さのまま残っていて、帯に隠れて切れて見えた）
     return this._c[file] = out.length ? BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))))) : null;   // v113d: 置いた後にもう一度踏切のレール面へ   // v114: 地上はなめらかな面へ   // v112: 橋の上は縦断へ   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
   },
   build(file, atlas, ortho){
@@ -4955,13 +4955,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
         const lim = Math.round((py - 0.5 + Math.max(0, d - 2.2) * 0.4) * 100), k = j * g.nx + i;
         if(H[k] > lim && H[k] < py * 100 + 300){ H[k] = lim; m++; } } }
-    // v113c: 踏切の前後で路面より高い地面（路面がくぼみの底に見えた）を、路面の 0.12m 下（外へ 1:2）へ（bridges.json lcroad）
     const lr = this.lcroad || [];
-    for(let q = 0; q + 2 < lr.length; q += 3){ const px = lr[q], pz = lr[q + 1], py = lr[q + 2], R = 5;
-      const i0 = Math.max(0, Math.floor((px - R - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((px + R - g.x0) / g.step)), j0 = Math.max(0, Math.floor((pz - R - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((pz + R - g.z0) / g.step));
-      for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
-        const lim = Math.round((py - 0.12 + Math.max(0, d - 3.0) * 0.5) * 100), k = j * g.nx + i;
-        if(H[k] > lim && H[k] < py * 100 + 150){ H[k] = lim; m++; } } }
     // v113d: 踏切の前後で路面より低い地面（路面・歩道の縁の幕が 0.2〜0.5m の壁に見えた）を、路面の 0.17m 下（外へ 1:2 で下がる）まで上げる。
     //        元の地面が路面 −0.8m より低い所（水路・川）は上げない。この後の線路の脇の下げが勝つ（砂利・レールは埋めない）
     const lrr = this.lcroadr && this.lcroadr.length ? this.lcroadr : lr;   // 路面の三角形から取った点だけ（車線の点は路面より 0.2m 高い所があり、地面が路面の上に出た）
@@ -4970,6 +4964,13 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
         const lim = Math.round((py - 0.17 - Math.max(0, d - 2.5) * 0.5) * 100), k = j * g.nx + i;
         if(H[k] < lim && H[k] > py * 100 - 80){ H[k] = lim; m++; } } }
+    // v113e: 下げる方を後に（上げた地面が画面の路面より上に出た。高架下の踏切 (255,-1054)）
+    // v113c: 踏切の前後で路面より高い地面（路面がくぼみの底に見えた）を、路面の 0.12m 下（外へ 1:2）へ（bridges.json lcroad）
+    for(let q = 0; q + 2 < lr.length; q += 3){ const px = lr[q], pz = lr[q + 1], py = lr[q + 2], R = 5;
+      const i0 = Math.max(0, Math.floor((px - R - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((px + R - g.x0) / g.step)), j0 = Math.max(0, Math.floor((pz - R - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((pz + R - g.z0) / g.step));
+      for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
+        const lim = Math.round((py - 0.12 + Math.max(0, d - 3.0) * 0.5) * 100), k = j * g.nx + i;
+        if(H[k] > lim && H[k] < py * 100 + 150){ H[k] = lim; m++; } } }
     // v113d: 地上の線路（高架・トンネル以外）の脇で、レール面 −0.12m より高い地面（レール面 +1.2m まで）を下げる（4m 格子の地面が
     //        線路を覆い、レールと砂利が地面に潜って途切れて見えた。全線で約 430 点。山陽線・津山線 (262,-1058) など）。3m まで平ら、外へ 1:2
     let mt = 0;

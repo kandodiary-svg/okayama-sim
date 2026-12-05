@@ -33,6 +33,22 @@ for c in G.S["chunks"]:
 if S:
     S = np.vstack(S); d2, j2 = RK.query(S[:, [0, 2]], distance_upper_bound=25); k2 = np.isfinite(d2); k2[k2] &= np.abs(S[k2, 1] - R[j2[k2], 2]) < 1.0
     Q = np.vstack([Q, S[k2]])
+# v113e: 路面の穴を埋めた三角形（lcfill。画面では 0.11m 下げて敷く）の下の地面も下げる（高架下の踏切 (264,-1046) で地面が埋め物の上に出ていた）
+LF = np.array(BJ.get("lcfill", []), float).reshape(-1, 3)
+if len(LF): LF = LF[::3].copy(); LF[:, 1] -= 0.15; Q = np.vstack([Q, LF])
+# v113e: 画面の路面は、なめらかな面へ置く（GroundDrape）・踏切のレール面へ寄せる（lcSnap）ので元の高さより低い所がある。
+#        3 つのうち一番低い高さを使う（高架下の踏切 (255,-1054) で、地面が画面の路面より 0.1〜0.16m 高く出ていた）
+from surface_lib import Drape
+_DR = Drape(os.path.join(D, "road_dem.bin"))
+def screen_low(P):
+    P = P.copy(); y = P[:, 1].copy()
+    if _DR.H is not None:
+        y1 = _DR.adj_many(P[:, 0], P[:, 2], y); y = np.minimum(y, np.where(np.isfinite(y1), y1, y))
+    d, j = RK.query(P[:, [0, 2]]); ok = np.isfinite(d) & (np.abs(R[np.minimum(j, len(R) - 1), 2] - P[:, 1]) < 0.8)
+    w = np.where(d <= 2.8, 1.0, np.where(d < 7, 0.5 + 0.5 * np.cos(np.pi * (d - 2.8) / 4.2), 0.0)) * ok
+    y2 = P[:, 1] + w * (R[np.minimum(j, len(R) - 1), 2] - 0.02 - P[:, 1]); P[:, 1] = np.minimum(y, y2); return P
+Q = screen_low(Q)
+if len(S): S = screen_low(S)
 # 1.5m の升ごとに、いちばん低い点だけ残す
 key = np.floor(Q[:, [0, 2]] / 1.5).astype(int); o = np.lexsort((Q[:, 1], key[:, 1], key[:, 0])); Q = Q[o]; key = key[o]
 _, u = np.unique(key, axis=0, return_index=True); Q = Q[u]
