@@ -3,8 +3,16 @@
 1m 升に描き、升ごとの一番低い路面の高さ BOT を出す。
   ・道の下の節点（周り 4 升のうち 2 升以上が路面）: 地面を BOT − 0.3m まで上げる（上げる幅 3m まで）
   ・その周り 8m の節点: 一番近い路面の縁から 1:3 で下る面まで上げる（建物の中・水面・線路の 4m 以内・橋の床版の下は上げない）
-  ・2.5m 以内に 1m 以上低い路面（別の低い道）がある節点は、その 0.25m 下より上には上げない（低い道の上へ地面が出ない）
-地面の格子（geo_ground.txt）を書き直し、走行格子（geo_drive.txt。地面からの予測との差で持つ）は高さを変えずに符号化し直す。
+  ・5m 以内に 1m 以上低い路面（別の低い道）がある節点は、その 0.25m 下より上には上げない（低い道の上へ地面が出ない）
+v117:
+  ・山の斜面の道（12m 以内に道の高さ −1m 以上の地面がある）は 8m まで上げる（GR_HILL）
+  ・道より高い地面は道の下まで下げる（3m まで。それより深い道はトンネルとして触らない）
+  ・道の周り 12m の地面は、道の下の節点と外の元の地面を両端にした膜（ラプラス）でつなぐ（つづら折りの道の間の溝をなくす）
+  ・低い道を見る頭打ちの範囲を 5m に、橋の下でも床版より 1m 以上低い道の所は合わせる
+  ・道でない升（種類 0・9）の走行格子は地面の上げ下げに合わせる（木・人が埋もれない）。道（1）・歩道（2）は高さを変えない
+  ・data/road_mask.bin（節点の周り 4m 四方の路面の割合。app の RoadTint が道の下の地面をアスファルトの色にする）
+  必ず v116 より前の地面・走行格子から流す（上げ下げの量を元の地面から測るため）。GR_CACHE=npz で路面の集計を再利用
+地面の格子（geo_ground.txt）を書き直し、走行格子（geo_drive.txt。地面からの予測との差で持つ）は符号化し直す。
 使い方: python3 ground_raise.py <data_dir>   （hole_fill・gap_fill・mark_align_kill の後。上げるだけなので、もう一度流しても変わらない）
 """
 import os, sys, json, zlib, base64, collections
@@ -37,7 +45,8 @@ def grad_encode(H):
     u = E.astype(np.int16).view(np.uint16)
     return (u & 255).astype(np.uint8).tobytes() + (u >> 8).astype(np.uint8).tobytes()
 
-LIFT_MAX = 3.0; GAP = 0.30; CAPR = 2.5; CAPG = 0.25; SLOPE = 0.34; NR = 2; LOWER = 1.0
+LIFT_MAX = float(os.environ.get("GR_LIFT", "3.0")); GAP = 0.30; CAPR = 5.0; CAPG = 0.25; SLOPE = 0.34; NR = 2; LOWER = 1.0
+CUT_MAX = float(os.environ.get("GR_CUT", "3.0")); CUTSLOPE = 0.8; HILL_MAX = float(os.environ.get("GR_HILL", "8.0")); MEMB_R = 12.0; MEMB_IT = 200
 
 
 def subdiv(T, lim=0.8):
@@ -66,12 +75,15 @@ def main():
     G = Geo(DATA); LF = Lift(os.path.join(DATA, "lift.json")); CF = Conform(os.path.join(DATA, "conform.bin"))
     CL = json.load(open(os.path.join(DATA, "clear.json")))["chunks"]; RF = json.load(open(os.path.join(DATA, "roadfix.json")))["tri"]
     BJ = json.load(open(os.path.join(DATA, "bridges.json")))["b"]
-    BP = np.vstack([np.c_[np.array(b["p"]).reshape(-1, 3)[:, [0, 2]], np.maximum(np.array(b["wl"]), np.array(b["wr"])) / 100 + 1.0] for b in BJ])
+    BP = np.vstack([np.c_[np.array(b["p"]).reshape(-1, 3)[:, [0, 2]], np.maximum(np.array(b["wl"]), np.array(b["wr"])) / 100 + 1.0, np.array(b["p"]).reshape(-1, 3)[:, 1]] for b in BJ])
     btree = cKDTree(BP[:, :2])
     RP, _ = RC.rails(json.load(open(os.path.join(DATA, "jr.json")))); rtree = cKDTree(RP[:, [0, 2]])
     NODEB = np.full((gnz, gnx), np.inf); COVN = np.zeros((gnz, gnx), np.int8); CAP = np.full((gnz, gnx), np.inf)
-    EDGED = np.full((gnz, gnx), np.inf); EDGEH = np.full((gnz, gnx), np.nan)
+    EDGED = np.full((gnz, gnx), np.inf); EDGEH = np.full((gnz, gnx), np.nan); RFR = np.zeros((gnz, gnx), np.float32)
     files = sorted(set(c["file"] for c in sc["chunks"] if c["layer"] == "road"))
+    CACHE = os.environ.get("GR_CACHE")   # 路面の升の集計を保存・再利用（同じ路面で定数だけ変えて試す時）
+    if CACHE and os.path.exists(CACHE):
+        z_ = np.load(CACHE); NODEB, COVN, CAP, EDGED, EDGEH, RFR = (z_[k] for k in ("NODEB", "COVN", "CAP", "EDGED", "EDGEH", "RFR")); files = []
     if os.environ.get("GR_FILES"): files = [f for f in files if f in os.environ["GR_FILES"].split(",")]
     for f in files:
         tris = []
@@ -100,6 +112,8 @@ def main():
         ci = (g["x0"] + GI * st - x0).astype(int); cj = (g["z0"] + GJ * st - z0).astype(int)
         q4 = np.stack([BOT[cj - 1, ci - 1], BOT[cj - 1, ci], BOT[cj, ci - 1], BOT[cj, ci]])
         cov = np.isfinite(q4).sum(0); nb = np.where(np.isfinite(q4), q4, np.inf).min(0)
+        FR = ndimage.uniform_filter(np.isfinite(BOT).astype(np.float32), size=4)   # 節点の周り 4m 四方のうち路面の割合（道の下の地面の色 road_mask.bin）
+        RFR[GJ, GI] = np.maximum(RFR[GJ, GI], FR[cj, ci])
         upd = cov > COVN[GJ, GI]
         COVN[GJ[upd], GI[upd]] = cov[upd]; NODEB[GJ, GI] = np.minimum(NODEB[GJ, GI], nb)
         CAP[GJ, GI] = np.minimum(CAP[GJ, GI], BOTc[cj, ci])
@@ -107,12 +121,18 @@ def main():
         dn = dd[cj, ci]; hn = BOT[ej[cj, ci], ei[cj, ci]]; better = (dn < EDGED[GJ, GI]) & np.isfinite(hn)
         EDGED[GJ[better], GI[better]] = dn[better]; EDGEH[GJ[better], GI[better]] = hn[better]
         print(f, "nodes", int((cov >= 2).sum()), flush=True)
+    if CACHE and not os.path.exists(CACHE): np.savez(CACHE, NODEB=NODEB, COVN=COVN, CAP=CAP, EDGED=EDGED, EDGEH=EDGEH, RFR=RFR)
+    # v117: 道の下の地面をアスファルトの色にする濃さ（4m 節点、0〜255。app の RoadTint）
+    open(os.path.join(DATA, "road_mask.bin"), "wb").write(zlib.compress(np.array([gnx, gnz], "<i4").tobytes() + np.round(RFR * 255).astype(np.uint8).tobytes(), 9))
     X = g["x0"] + st * np.arange(gnx)[None, :] + 0 * np.arange(gnz)[:, None]; Z = g["z0"] + st * np.arange(gnz)[:, None] + 0 * np.arange(gnx)[None, :]
     GS0 = H0 / 100.0 - 0.12
     # 上げない所: 水面・橋の床版の下・線路の 4m 以内
     cand = ndimage.binary_dilation(COVN >= 2, np.ones((2 * NR + 1, 2 * NR + 1)))
     cj_, ci_ = np.nonzero(cand & ~W); px = X[cj_, ci_]; pz = Z[cj_, ci_]
-    d, k = btree.query(np.c_[px, pz], distance_upper_bound=40); onb = np.isfinite(d) & (d < BP[np.minimum(k, len(BP) - 1), 2])
+    d, k = btree.query(np.c_[px, pz], distance_upper_bound=40); kk = np.minimum(k, len(BP) - 1); onb = np.isfinite(d) & (d < BP[kk, 2])
+    # v117: 橋の下でも、橋の床版より 1m 以上低い道（橋の下をくぐる道・たもとの横の低い道）の所は地面を合わせる（地面がまだらに透けていた）
+    lowr = np.minimum(NODEB[cj_, ci_], EDGEH[cj_, ci_]) < BP[kk, 3] - 1.0
+    onb &= ~lowr
     dr, _ = rtree.query(np.c_[px, pz], distance_upper_bound=4.0); nearr = np.isfinite(dr)
     OK = np.zeros((gnz, gnx), bool); OK[cj_[~onb & ~nearr], ci_[~onb & ~nearr]] = True
     # 建物（走行格子の 1m の「通れない」ビット）
@@ -123,25 +143,59 @@ def main():
     # 2.5m 以内の路面の一番低い所が、この節点の路面より 1m 以上低い（別の低い道）時だけ、その 0.25m 下で頭を抑える（同じ坂道の下り側では抑えない）
     capr = np.where(NODEB - CAP > LOWER, CAP - CAPG, np.inf)
     tgt = np.where(road, np.minimum(NODEB - GAP, capr), -np.inf)
-    rise = road & (tgt > GS0 + 0.05) & (tgt - GS0 < LIFT_MAX)
+    # v117: 山の斜面の道（12m 以内に道の高さ −1m 以上の地面がある）は 8m まで上げる（谷側の地面が 4m 格子で低く、道が崖の上の板に見えた）。
+    #       平らな所で高い道（高架・橋）は今まで通り 3m まで
+    HILLG = ndimage.maximum_filter(np.where(W, -1e9, GS0), size=7)
+    HILL = HILLG >= NODEB - 1.0
+    LM = np.where(HILL, HILL_MAX, LIFT_MAX)
+    rise = road & (tgt > GS0 + 0.05) & (tgt - GS0 < LM)
     NEW = GS0.copy(); NEW[rise] = tgt[rise]
+    big = road & (tgt - GS0 >= LM)
+    if big.any(): print("over LIFT_MAX", int(big.sum()), "p50/p95/max", np.percentile((tgt - GS0)[big], [50, 95, 100]).round(2))
+    if big.any() and os.environ.get("GR_BIG"): np.save(os.environ["GR_BIG"], np.c_[X[big], Z[big], (tgt - GS0)[big], GS0[big]])
     print("road nodes", int(road.sum()), "raised", int(rise.sum()), "rise p50/p95", np.percentile((tgt - GS0)[rise], [50, 95]).round(2) if rise.any() else None)
     # 周りの法（1:3）: 道の縁（一番近い路面の升）から測った距離で下る面まで上げる。縁のすぐ外の地面が縁の高さに近づき、道が浮いて見えない
     t = EDGEH - GAP - SLOPE * EDGED
     t = np.minimum(t, np.where(EDGEH - CAP > LOWER, CAP - CAPG, np.inf))
-    m = (COVN < 2) & (EDGED <= 4 * NR) & np.isfinite(t) & OK & ~BLD & ~W & (t > GS0 + 0.05) & (t - GS0 < LIFT_MAX)
+    LMS = np.where(HILLG >= EDGEH - 1.0, HILL_MAX, LIFT_MAX)
+    m = (COVN < 2) & (EDGED <= 4 * NR) & np.isfinite(t) & OK & ~BLD & ~W & (t > GS0 + 0.05) & (t - GS0 < LMS)
     NEW[m] = np.maximum(NEW[m], t[m]); nsl = int(m.sum())
+    # v117: 道より高い地面（山の切り通し側・道に埋もれた所）を道の下まで下げる。路面の縁から 1:1.25 で上る面より上の周りの地面も下げる。
+    #       4m より深く埋もれた道（トンネル）・建物・水面・線路の近く・橋の下は触らない。上げた所は下げない
+    unt = np.abs(NEW - GS0) < 0.004
+    ctgt = NODEB - GAP
+    cut = road & unt & (GS0 > ctgt + 0.05) & (GS0 - ctgt < CUT_MAX)
+    NEW[cut] = ctgt[cut]
+    tc = EDGEH - GAP + CUTSLOPE * EDGED
+    mc = (COVN < 2) & unt & (EDGED <= 4 * NR) & np.isfinite(tc) & OK & ~BLD & ~W & (GS0 > tc + 0.05) & (GS0 - tc < CUT_MAX)
+    NEW[mc] = np.minimum(NEW[mc], tc[mc])
+    print("cut road nodes", int(cut.sum()), "cut slope nodes", int(mc.sum()), "cut p50/p95", np.percentile((GS0 - NEW)[cut | mc], [50, 95]).round(2) if (cut | mc).any() else None)
+    # v117: 道の周り 12m の地面は、道の下の高さ（道の節点）とその外の元の地面を両端にした膜（ラプラス方程式）にする。
+    #       ヘアピン・つづら折りの道の間が谷（溝）になり、道が尾根の上の板に見えていた。2.5m 以内に路面がある節点は路面の 0.25m 下を超えない
+    nmb = 0
+    if os.environ.get("GR_MEMB", "1") == "1":
+        UNK = (COVN < 2) & (EDGED <= MEMB_R) & np.isfinite(EDGEH) & OK & ~BLD & ~W
+        CAPM = np.where(np.isfinite(CAP), CAP - CAPG, np.inf)
+        M = NEW.copy()
+        for it in range(MEMB_IT):
+            A = M.copy(); A[1:-1, 1:-1] = 0.25 * (M[:-2, 1:-1] + M[2:, 1:-1] + M[1:-1, :-2] + M[1:-1, 2:])
+            M = np.where(UNK, np.clip(np.minimum(A, CAPM), GS0 - CUT_MAX, GS0 + LMS), M)
+        nmb = int((UNK & (np.abs(M - NEW) > 0.004)).sum()); NEW = np.where(UNK, M, NEW)
+        print("membrane nodes", int(UNK.sum()), "changed", nmb, "d p5/p50/p95", np.percentile((NEW - GS0)[UNK], [5, 50, 95]).round(2) if UNK.any() else None)
     if os.environ.get("GR_DBG"):
         qx, qz = map(float, os.environ["GR_DBG"].split(",")); i = int(round((qx - g["x0"]) / st)); j = int(round((qz - g["z0"]) / st)); sl = (slice(j - 3, j + 4), slice(i - 3, i + 4))
         for nm, A in (("GS0", GS0), ("NODEB", NODEB), ("COVN", COVN), ("CAP", CAP), ("OK", OK), ("rise", rise), ("EDGED", EDGED), ("EDGEH", EDGEH), ("NEW-GS0", NEW - GS0)): print(nm); print(np.round(np.asarray(A[sl], float), 2))
     if os.environ.get("GR_DRY"): return
-    H1 = np.where(NEW > GS0 + 0.004, np.round((NEW + 0.12) * 100), H0).astype(np.int64)
+    H1 = np.where(np.abs(NEW - GS0) > 0.004, np.round((NEW + 0.12) * 100), H0).astype(np.int64)
     ch = H1 != H0
     print("changed nodes", int(ch.sum()), "slope updates", nsl, "max rise", float(((H1 - H0) / 100).max()))
     # 書き出し: 地面（grad2）・走行格子（gres、高さは変えない）
     out = grad_encode(H1.astype(np.int16)) + graw[2 * N:]
     open(gfile, "w").write(base64.b64encode(zlib.compress(out, 9)).decode())
-    D["Hc"] = H1; D["pred"] = ground_pred(H1, s["nx"], s["nz"]); D["H"] = Hdrive
+    # v117: 道でない升（歩道・空き地・木や柱の立つ所）の走行格子は地面の上げ下げに合わせる（地面に埋もれない・浮かない）。道の升は高さを変えない
+    P0 = D["pred"]; P1 = ground_pred(H1, s["nx"], s["nz"]); K = D["K"]
+    D["Hc"] = H1; D["pred"] = P1; D["H"] = np.where((K == 1) | (K == 2), Hdrive, Hdrive + (P1 - P0))
+    print("drive off-road cells moved", int(((K != 1) & (K != 2) & (P1 != P0)).sum()))
     RC.save_drive(D)
     for k, fn in (("ground", gfile), ("drive", os.path.join(DATA, "geo_drive.txt"))):
         sf = sc["files"].get(k)
