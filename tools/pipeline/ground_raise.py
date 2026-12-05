@@ -46,6 +46,8 @@ def grad_encode(H):
     return (u & 255).astype(np.uint8).tobytes() + (u >> 8).astype(np.uint8).tobytes()
 
 LIFT_MAX = float(os.environ.get("GR_LIFT", "3.0")); GAP = 0.30; CAPR = 5.0; CAPR1 = 2.5; CAPG = 0.25; SLOPE = 0.34; NR = 2; LOWER = 1.0; LOWER2 = 2.0
+CONE_K = float(os.environ.get("GR_CONE", "1.0"))
+_yy, _xx = np.mgrid[-5:6, -5:6]; _d = np.hypot(_yy, _xx); CONE5 = np.where(_d <= 5.0, _d, 1e3); CONE25 = np.where(_d <= 2.5, _d, 1e3)[2:9, 2:9]
 CUT_MAX = float(os.environ.get("GR_CUT", "3.0")); CUTSLOPE = 0.8; HILL_MAX = float(os.environ.get("GR_HILL", "8.0")); MEMB_R = 12.0; MEMB_IT = 200
 
 
@@ -73,7 +75,7 @@ def main():
     D = RC.load_drive(); Hdrive = D["H"].copy()
     s = D["s"]; B = np.unpackbits(np.frombuffer(D["raw"][3 * D["n"]:3 * D["n"] + s["brow"] * s["bnz"]], np.uint8)).reshape(s["bnz"], s["brow"] * 8)[:, :s["bnx"]]
     # 走行格子の高さ（app の Car.hAt0 と同じ: 升の中心で双線形、上の段があれば y に近い段）
-    DH = Hdrive.astype(np.float32) / 100.0; UPH = np.full(DH.shape, np.nan, np.float32); UPH.ravel()[D["ui"]] = D["uh"] / 100.0
+    KD = np.asarray(D["K"]).reshape(s["nz"], s["nx"]); DH = Hdrive.astype(np.float32) / 100.0; UPH = np.full(DH.shape, np.nan, np.float32); UPH.ravel()[D["ui"]] = D["uh"] / 100.0
     def drive_at(x, z, y):
         fx = (x - s["x0"]) / s["step"] - 0.5; fz = (z - s["z0"]) / s["step"] - 0.5
         i = np.clip(np.floor(fx).astype(int), 0, s["nx"] - 2); j = np.clip(np.floor(fz).astype(int), 0, s["nz"] - 2); tx = np.clip(fx - i, 0, 1); tz = np.clip(fz - j, 0, 1)
@@ -87,11 +89,12 @@ def main():
     btree = cKDTree(BP[:, :2])
     RP, _ = RC.rails(json.load(open(os.path.join(DATA, "jr.json")))); rtree = cKDTree(RP[:, [0, 2]])
     NODEB = np.full((gnz, gnx), np.inf); COVN = np.zeros((gnz, gnx), np.int8); CAP = np.full((gnz, gnx), np.inf); CAP1 = np.full((gnz, gnx), np.inf)
+    CAPK = np.full((gnz, gnx), np.inf); CAPK1 = np.full((gnz, gnx), np.inf)   # v118: 低い道から 1:1 で上る頭の面（円錐）
     EDGED = np.full((gnz, gnx), np.inf); EDGEH = np.full((gnz, gnx), np.nan); RFR = np.zeros((gnz, gnx), np.float32)
     files = sorted(set(c["file"] for c in sc["chunks"] if c["layer"] == "road"))
     CACHE = os.environ.get("GR_CACHE")   # 路面の升の集計を保存・再利用（同じ路面で定数だけ変えて試す時）
     if CACHE and os.path.exists(CACHE):
-        z_ = np.load(CACHE); NODEB, COVN, CAP, CAP1, EDGED, EDGEH, RFR = (z_[k] for k in ("NODEB", "COVN", "CAP", "CAP1", "EDGED", "EDGEH", "RFR")); files = []
+        z_ = np.load(CACHE); NODEB, COVN, CAP, CAP1, EDGED, EDGEH, RFR, CAPK, CAPK1 = (z_[k] for k in ("NODEB", "COVN", "CAP", "CAP1", "EDGED", "EDGEH", "RFR", "CAPK", "CAPK1")); files = []
     if os.environ.get("GR_FILES"): files = [f for f in files if f in os.environ["GR_FILES"].split(",")]
     for f in files:
         tris = []
@@ -112,7 +115,10 @@ def main():
         fb = ~np.isfinite(Dd)
         if fb.any():
             Dv = drive_at(P[fb, 0], P[fb, 2], P[fb, 1]); a = np.abs(P[fb, 1] - Dv)
-            w = np.where(a <= 1.0, 1.0, np.clip((1.5 - a) / 0.5, 0, 1)); w = np.where(np.isfinite(Dv), w, 0)
+            # v118: app と同じく、車道の升目（上の段なし）では 2.2m 以内はそのまま、2.8m まで少しずつ（急な山道の折れた路面）
+            ci_ = np.clip(np.floor((P[fb, 0] - s["x0"]) / s["step"]).astype(int), 0, s["nx"] - 1); cj_ = np.clip(np.floor((P[fb, 2] - s["z0"]) / s["step"]).astype(int), 0, s["nz"] - 1)
+            hill = (KD[cj_, ci_] == 1) & ~np.isfinite(UPH[cj_, ci_]); r0 = np.where(hill, 2.2, 1.0); r1 = np.where(hill, 2.8, 1.5)
+            w = np.where(a <= r0, 1.0, np.clip((r1 - a) / (r1 - r0), 0, 1)); w = np.where(np.isfinite(Dv), w, 0)
             P[fb, 1] = P[fb, 1] + w * (np.nan_to_num(Dv) - P[fb, 1])
         T = subdiv(P.reshape(-1, 3, 3))
         S = np.concatenate([T.reshape(-1, 3), T.mean(1)])
@@ -120,6 +126,7 @@ def main():
         nx = int(np.ceil(S[:, 0].max())) - x0 + 5; nz = int(np.ceil(S[:, 2].max())) - z0 + 5
         BOT = np.full((nz, nx), np.inf); np.minimum.at(BOT, (np.floor(S[:, 2] - z0).astype(int), np.floor(S[:, 0] - x0).astype(int)), S[:, 1])
         BOTc = ndimage.minimum_filter(BOT, int(2 * CAPR) + 1); BOTc1 = ndimage.minimum_filter(BOT, int(2 * CAPR1) + 1)
+        BOTk = ndimage.grey_erosion(BOT, structure=-CONE_K * CONE5); BOTk1 = ndimage.grey_erosion(BOT, structure=-CONE_K * CONE25)
         # この升の範囲の地面の節点
         gi0 = max(0, int(np.ceil((x0 + 1 - g["x0"]) / st))); gi1 = min(gnx - 1, int(np.floor((x0 + nx - 2 - g["x0"]) / st)))
         gj0 = max(0, int(np.ceil((z0 + 1 - g["z0"]) / st))); gj1 = min(gnz - 1, int(np.floor((z0 + nz - 2 - g["z0"]) / st)))
@@ -133,11 +140,12 @@ def main():
         upd = cov > COVN[GJ, GI]
         COVN[GJ[upd], GI[upd]] = cov[upd]; NODEB[GJ, GI] = np.minimum(NODEB[GJ, GI], nb)
         CAP[GJ, GI] = np.minimum(CAP[GJ, GI], BOTc[cj, ci]); CAP1[GJ, GI] = np.minimum(CAP1[GJ, GI], BOTc1[cj, ci])
+        CAPK[GJ, GI] = np.minimum(CAPK[GJ, GI], BOTk[cj, ci]); CAPK1[GJ, GI] = np.minimum(CAPK1[GJ, GI], BOTk1[cj, ci])
         dd, (ej, ei) = ndimage.distance_transform_edt(~np.isfinite(BOT), return_indices=True)
         dn = dd[cj, ci]; hn = BOT[ej[cj, ci], ei[cj, ci]]; better = (dn < EDGED[GJ, GI]) & np.isfinite(hn)
         EDGED[GJ[better], GI[better]] = dn[better]; EDGEH[GJ[better], GI[better]] = hn[better]
         print(f, "nodes", int((cov >= 2).sum()), flush=True)
-    if CACHE and not os.path.exists(CACHE): np.savez(CACHE, NODEB=NODEB, COVN=COVN, CAP=CAP, CAP1=CAP1, EDGED=EDGED, EDGEH=EDGEH, RFR=RFR)
+    if CACHE and not os.path.exists(CACHE): np.savez(CACHE, NODEB=NODEB, COVN=COVN, CAP=CAP, CAP1=CAP1, EDGED=EDGED, EDGEH=EDGEH, RFR=RFR, CAPK=CAPK, CAPK1=CAPK1)
     # v117: 道の下の地面をアスファルトの色にする濃さ（4m 節点、0〜255。app の RoadTint）
     open(os.path.join(DATA, "road_mask.bin"), "wb").write(zlib.compress(np.array([gnx, gnz], "<i4").tobytes() + np.round(RFR * 255).astype(np.uint8).tobytes(), 9))
     X = g["x0"] + st * np.arange(gnx)[None, :] + 0 * np.arange(gnz)[:, None]; Z = g["z0"] + st * np.arange(gnz)[:, None] + 0 * np.arange(gnx)[None, :]
@@ -158,7 +166,8 @@ def main():
     road = (COVN >= 2) & OK & np.isfinite(NODEB)
     # 2.5m 以内の路面の一番低い所が、この節点の路面より 1m 以上低い（別の低い道）時だけ、その 0.25m 下で頭を抑える（同じ坂道の下り側では抑えない）
     # 2.5m 以内に 1m 以上低い路面、または 5m 以内に 2m 以上低い路面（別の低い道）がある時だけ頭を抑える（急な坂道の下り側では抑えない）
-    def capf(h): return np.minimum(np.where(h - CAP1 > LOWER, CAP1 - CAPG, np.inf), np.where(h - CAP > LOWER2, CAP - CAPG, np.inf))
+    # v118: 頭の高さは低い道から 1:1 で上る面（ヘアピンの内側で、高い方の道の縁が低い方の道の高さまで切り落とされ、6m の壁の板に見えた）
+    def capf(h): return np.minimum(np.where(h - CAP1 > LOWER, CAPK1 - CAPG, np.inf), np.where(h - CAP > LOWER2, CAPK - CAPG, np.inf))
     capr = capf(NODEB)
     tgt = np.where(road, np.minimum(NODEB - GAP, capr), -np.inf)
     # v117: 山の斜面の道（12m 以内に道の高さ −1m 以上の地面がある）は 8m まで上げる（谷側の地面が 4m 格子で低く、道が崖の上の板に見えた）。
@@ -193,7 +202,7 @@ def main():
     nmb = 0
     if os.environ.get("GR_MEMB", "1") == "1":
         UNK = (COVN < 2) & (EDGED <= MEMB_R) & np.isfinite(EDGEH) & OK & ~BLD & ~W
-        CAPM = np.minimum(np.where(np.isfinite(CAP1), CAP1 - CAPG, np.inf), np.where(EDGEH - CAP > LOWER2, CAP - CAPG, np.inf))
+        CAPM = np.minimum(np.where(np.isfinite(CAP1), CAP1 - CAPG, np.inf), np.where(EDGEH - CAP > LOWER2, CAPK - CAPG, np.inf))
         M = NEW.copy()
         for it in range(MEMB_IT):
             A = M.copy(); A[1:-1, 1:-1] = 0.25 * (M[:-2, 1:-1] + M[2:, 1:-1] + M[1:-1, :-2] + M[1:-1, 2:])
