@@ -2716,7 +2716,7 @@ async function loadAll(){
     bufs.drive = gresDecode(bufs.drive, sc.drive.nx, sc.drive.nz, new Int16Array(bufs.ground, 0, sc.ground.nx * sc.ground.nz), sc.ground.nx, sc.ground.nz);
   const ortho = await texP;
   await _memlog("core");
-  try { await Lift.ready; if(sc.ground && bufs.ground) BridgeKit.clampGround(sc.ground, bufs.ground); } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
+  try { await Lift.ready; const jrj = await JP.jr.catch(() => null); if(sc.ground && bufs.ground) BridgeKit.clampGround(sc.ground, bufs.ground, jrj); } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   try { if(sc.ground && bufs.ground) GroundSurf.set(sc.ground, bufs.ground); } catch(e){ console.warn("ground surf", e); }   // v116
   S._bufs = bufs; S._ortho = ortho;
   if(OrthoPages.active){ await OrthoPages.prime({x:0, z:0}); buildGroundOV(sc.ground, bufs.ground); groundTick({x:0, y:0, z:0}, false, 0, 99); }
@@ -4593,14 +4593,16 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {},
   tris(file){
     if(this._c[file] !== undefined) return this._c[file];
     const L = (this.J && this.J.files && this.J.files[file]) || [], TR = this.J && this.J.tri && this.J.tri[file];   // v109: tri = 消した路面の穴を埋めた三角形（hole_fill.py、画面の高さ）
-    if(!L.length && !TR){ this._c[file] = null; return null; }
-    const hw = this.J.hw || 1.6, out = [];
+    if(!L.length && !(TR && TR.length)){ this._c[file] = null; return null; }
+    const hw = file === "lcband" ? 2.0 : (this.J.hw || 1.6), out = [];
     for(const a of L){ const n = a.length / 3; if(n < 2) continue; const lx = [], lz = [], rx = [], rz = [], y = [];
       for(let i = 0; i < n; i++){ const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1); let tx = a[i1 * 3] - a[i0 * 3], tz = a[i1 * 3 + 2] - a[i0 * 3 + 2]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
         lx.push(a[i * 3] - tz * hw); lz.push(a[i * 3 + 2] + tx * hw); rx.push(a[i * 3] + tz * hw); rz.push(a[i * 3 + 2] - tx * hw); y.push(a[i * 3 + 1]); }
       for(let i = 0; i + 1 < n; i++){ out.push(lx[i], y[i], lz[i], rx[i], y[i], rz[i], rx[i + 1], y[i + 1], rz[i + 1],  lx[i], y[i], lz[i], rx[i + 1], y[i + 1], rz[i + 1], lx[i + 1], y[i + 1], lz[i + 1]); } }
     if(TR){ for(const v of TR) out.push(v); }
-    return this._c[file] = out.length ? GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out)))) : null;   // v114: 地上はなめらかな面へ   // v112: 橋の上は縦断へ   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
+    if(file === "lcband" && out.length){ const T0 = Lift.applyWorld(new Float32Array(out)); if(Conform.K) for(let i = 0; i + 2 < T0.length; i += 3) T0[i + 1] = Conform.adj(T0[i], T0[i + 1], T0[i + 2], true);   // 路面と同じ順に（持ち上げ・車線へ合わせ・なめらかな面・踏切）
+      const T = BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.lcWorld(T0, -0.02)), -0.02); for(let i = 1; i < T.length; i += 3) T[i] -= 0.05; return this._c[file] = T; }   // v113e: 埋め物は路面の 5cm 下（11cm 下だと、路面の 0.17m 下まで上げた地面と重なり、高架下の踏切で地面がまだらに出た）  // v113d: 踏切の帯は路面の 11cm 下（歩道の舗装の上に出ない。穴の所の標示が元の低い高さのまま残っていて、帯に隠れて切れて見えた）
+    return this._c[file] = out.length ? BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))))) : null;   // v113d: 置いた後にもう一度踏切のレール面へ   // v114: 地上はなめらかな面へ   // v112: 橋の上は縦断へ   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
   },
   build(file, atlas, ortho){
     const T = this.tris(file); if(!T) return; delete this._c[file];
@@ -4805,6 +4807,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     this.xcut = (j && j.xcut) || {};
     // v113: 踏切の所のレールの点（level_crossing.py）。路面・白線をレール面の高さへそろえる（踏切板・レールが路面に埋もれない）
     this.lcground = (j && j.lcground) || [];
+    this.lcroad = (j && j.lcroad) || []; this.lcband = (j && j.lcband) || []; this.lcfill = (j && j.lcfill) || []; this.lcroadr = (j && j.lcroadr) || [];
     this.LR = new Map(); const lr = (j && j.lcrail) || [];
     for(let k = 0; k + 2 < lr.length; k += 3){ const key = Math.floor(lr[k] / 4) * 65536 + Math.floor(lr[k + 1] / 4); let l = this.LR.get(key); if(!l) this.LR.set(key, l = []); l.push(lr[k], lr[k + 1], lr[k + 2]); }   // 古い橋脚のうち床版の外へはみ出す部品（bridge_pier_cut.py）: "file:pos" → [開始, 個数, ...]
     for(const b of (j && j.b) || []){
@@ -4849,20 +4852,42 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     const o = c.origin, sc = c.scale, n = c.count; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, z = o[2] + q[i + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
     let hit = false; for(let i = Math.floor((x0 - 8) / 4); i <= Math.floor((x1 + 8) / 4) && !hit; i++) for(let j = Math.floor((z0 - 8) / 4); j <= Math.floor((z1 + 8) / 4); j++) if(this.LR.has(i * 65536 + j)){ hit = true; break; }
-    if(!hit) return q;
+    if(!hit || /[?&]nolc=1/.test(location.search)) return q;
+    // v113d: 路肩の幕は踏切の 9m 以内で潰す（路面をレール面へ下げた後、幕の板が路面の上にオリーブ色の板・壁として残っていた。地面は路面の下まで上げてある）
+    if(c.layer === "skirt"){ let out = null;
+      for(let t = 0; t + 8 < n * 3; t += 9){ let near = false;
+        for(let v = 0; v < 9 && !near; v += 3){ const x = o[0] + q[t + v] * sc, y = o[1] + q[t + v + 1] * sc, z = o[2] + q[t + v + 2] * sc, i0 = Math.floor(x / 4), j0 = Math.floor(z / 4);
+          for(let i = i0 - 3; i <= i0 + 3 && !near; i++) for(let j = j0 - 3; j <= j0 + 3 && !near; j++){ const l = this.LR.get(i * 65536 + j); if(!l) continue;
+            for(let k = 0; k < l.length; k += 3) if((l[k] - x) ** 2 + (l[k + 1] - z) ** 2 < 81 && Math.abs(l[k + 2] - y) < 2.0){ near = true; break; } } }
+        if(!near) continue; if(!out) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
+        for(let v = 3; v < 9; v++) out[t + v] = out[t + (v % 3)]; this.lcSk = (this.lcSk || 0) + 1; }
+      return out || q; }
     // レールから 2.8m 以内はレール面へ。7m までなめらかに元の高さへ戻す（頂点ごとに同じ式なので、となりの三角形とすき間ができない）
-    let out = null; const up = c.layer === "mark" ? 0.005 : (c.mat === "paving" || c.mat === "island" ? -0.025 : -0.02);
+    let out = null; const up = c.layer === "mark" ? 0.005 : c.layer === "skirt" ? -0.07 : (c.mat === "paving" || c.mat === "island" ? -0.025 : -0.02);   // v113d: 幕は平たくなっても路面・帯の下
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc, r = this.lcAt(x, z, y); if(!r) continue;
       const w = r[1] <= 2.8 ? 1 : 0.5 + 0.5 * Math.cos(Math.PI * (r[1] - 2.8) / 4.2); if(w < 0.002) continue;
       if(!out) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
       const v = (y + (r[0] + up - y) * w - o[1]) / sc; if(out instanceof Int16Array && (v > 32767 || v < -32768)) out = Float32Array.from(out);
       out[i + 1] = out instanceof Int16Array ? Math.round(v) : v; }
     return out || q; },
+  // v113e: (x,z) から R m 以内（高さの差 2m 以内）に踏切のレールの点があるか
+  lcNear(x, z, y, R){ if(!this.LR || !this.LR.size) return false; const i0 = Math.floor(x / 4), j0 = Math.floor(z / 4), n = Math.ceil(R / 4);
+    for(let i = i0 - n; i <= i0 + n; i++) for(let j = j0 - n; j <= j0 + n; j++){ const l = this.LR.get(i * 65536 + j); if(!l) continue;
+      for(let k = 0; k < l.length; k += 3) if((l[k] - x) ** 2 + (l[k + 1] - z) ** 2 < R * R && Math.abs(l[k + 2] - y) < 2.0) return true; }
+    return false; },
   // 踏切: (x,z) から 7m 以内で一番近いレールの点 [高さ, 距離]（y から 0.8m 以内）。無ければ null
-  lcAt(x, z, y){ if(!this.LR || !this.LR.size) return null; const i0 = Math.floor(x / 4), j0 = Math.floor(z / 4); let bd = 49, by = NaN;
+  lcAt(x, z, y){ if(!this.LR || !this.LR.size) return null; const i0 = Math.floor(x / 4), j0 = Math.floor(z / 4); let bd = 49, by = NaN, bl = null, bk = 0;
     for(let i = i0 - 2; i <= i0 + 2; i++) for(let j = j0 - 2; j <= j0 + 2; j++){ const l = this.LR.get(i * 65536 + j); if(!l) continue;
-      for(let k = 0; k < l.length; k += 3){ const d = (l[k] - x) ** 2 + (l[k + 1] - z) ** 2; if(d < bd && Math.abs(l[k + 2] - y) < 0.8){ bd = d; by = l[k + 2]; } } }
-    return by === by ? [by, Math.sqrt(bd)] : null; },
+      for(let k = 0; k < l.length; k += 3){ const d = (l[k] - x) ** 2 + (l[k + 1] - z) ** 2; if(d < bd && Math.abs(l[k + 2] - y) < 0.8){ bd = d; by = l[k + 2]; bl = l; bk = k; } } }
+    if(by !== by) return null;
+    // v113e: 2m おきの点の高さそのままでなく、となりの点との間の線分へ投影して高さを補間する（坂の踏切で路面が最寄りの点の高さになり、
+    //        レールより最大 7cm 高くなって踏切板・レールが路面に隠れていた。山陽線 (1058,-1433)）
+    const px = bl[bk], pz = bl[bk + 1], py = bl[bk + 2]; let sd = bd, sy = by;
+    for(let i = Math.floor(px / 4) - 1; i <= Math.floor(px / 4) + 1; i++) for(let j = Math.floor(pz / 4) - 1; j <= Math.floor(pz / 4) + 1; j++){ const l = this.LR.get(i * 65536 + j); if(!l) continue;
+      for(let k = 0; k < l.length; k += 3){ const ex = l[k] - px, ez = l[k + 1] - pz, e2 = ex * ex + ez * ez; if(e2 < 0.09 || e2 > 6.76 || Math.abs(l[k + 2] - py) > 0.5) continue;
+        const t = Math.max(0, Math.min(1, ((x - px) * ex + (z - pz) * ez) / e2)), d = (px + ex * t - x) ** 2 + (pz + ez * t - z) ** 2;
+        if(d < sd - 1e-9 || (t > 0 && d <= sd + 1e-9 && sy === by)){ sd = d; sy = py + (l[k + 2] - py) * t; } } }
+    return [sy, Math.sqrt(sd)]; },
   // 古い橋脚の部品を潰す（細かく割る Lift.tess の前に、元の並びの三角形の番号で）
   preCut(c, buf){
     const xr = c.layer === "bridge" && this.xcut && this.xcut[c.file + ":" + c.pos]; if(!xr) return;
@@ -4872,7 +4897,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
   SURF: { asphalt: 0, paint: 0.025, paving: 0.15, island: 0.15, grass: 0.15 },
   LAYERS: new Set(["road", "mark", "bridge", "brail", "skirt", "cutface"]),
   apply(c, q){
-    if((c.layer === "road" || c.layer === "mark") && this.LR && this.LR.size) q = this.lcSnap(c, q);
+    if((c.layer === "road" || c.layer === "mark" || c.layer === "skirt") && this.LR && this.LR.size) q = this.lcSnap(c, q);   // v113d: 路肩の幕も（幕の上の縁が元の高さに残り、踏切の手前でレールを隠す壁になっていた）
     if(!this.B.length || !this.LAYERS.has(c.layer)) return q;
     const o = c.origin, sc = c.scale, n = c.count; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, z = o[2] + q[i + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
@@ -4906,12 +4931,15 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
   },
   // 世界座標の頂点列（穴埋めの帯など）を縦断の高さへ。dy: 縦断からのずれ
   applyWorld(T, dy = -0.02){ if(!T) return T;
+    this.lcWorld(T, dy);
+    if(!this.B.length) return T; for(let i = 0; i + 2 < T.length; i += 3){ const a = this.at(T[i], T[i + 2], 0.1, T[i + 1], 2.5); if(a) T[i + 1] = a[0] + dy; } return T; },
+  lcWorld(T, dy = -0.02){ if(!T) return T;
     if(this.LR && this.LR.size) for(let i = 0; i + 2 < T.length; i += 3){ const r = this.lcAt(T[i], T[i + 2], T[i + 1]); if(!r) continue;   // v113: 踏切の前後の穴埋めの帯もレール面へ（lcSnap と同じ重み）
       const w = r[1] <= 2.8 ? 1 : 0.5 + 0.5 * Math.cos(Math.PI * (r[1] - 2.8) / 4.2); T[i + 1] += (r[0] + dy - T[i + 1]) * w; }
-    if(!this.B.length) return T; for(let i = 0; i + 2 < T.length; i += 3){ const a = this.at(T[i], T[i + 2], 0.1, T[i + 1], 2.5); if(a) T[i + 1] = a[0] + dy; } return T; },
+    return T; },
   // v112: 地面（4m 格子、cm）のうち、橋の範囲（＋2m、両端 3m を除く）で桁の下面より高い所を下面の 0.3m 下へ（堤防が橋の路面を突き抜けていた）
-  clampGround(g, buf){
-    const H = new Int16Array(buf, 0, g.nx * g.nz); let m = 0;
+  clampGround(g, buf, jrj){
+    const H = new Int16Array(buf, 0, g.nx * g.nz); let m = 0; this.G = { g, H };   // 確認用（地面の高さ: gAt）
     for(const b of this.B){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 0; i < b.n; i++){ x0 = Math.min(x0, b.X[i]); x1 = Math.max(x1, b.X[i]); z0 = Math.min(z0, b.Z[i]); z1 = Math.max(z1, b.Z[i]); }
       const r = b.wm + 6, i0 = Math.max(0, Math.floor((x0 - r - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((x1 + r - g.x0) / g.step)), j0 = Math.max(0, Math.floor((z0 - r - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((z1 + r - g.z0) / g.step));
       const Lb = b.S[b.n - 1];
@@ -4932,8 +4960,38 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
         const lim = Math.round((py - 0.5 + Math.max(0, d - 2.2) * 0.4) * 100), k = j * g.nx + i;
         if(H[k] > lim && H[k] < py * 100 + 300){ H[k] = lim; m++; } } }
-    this.gcut = m;
+    const lr = this.lcroad || [];
+    // v113d: 踏切の前後で路面より低い地面（路面・歩道の縁の幕が 0.2〜0.5m の壁に見えた）を、路面の 0.17m 下（外へ 1:2 で下がる）まで上げる。
+    //        元の地面が路面 −0.8m より低い所（水路・川）は上げない。この後の線路の脇の下げが勝つ（砂利・レールは埋めない）
+    const lrr = this.lcroadr && this.lcroadr.length ? this.lcroadr : lr;   // 路面の三角形から取った点だけ（車線の点は路面より 0.2m 高い所があり、地面が路面の上に出た）
+    for(let q = 0; q + 2 < lrr.length; q += 3){ const px = lrr[q], pz = lrr[q + 1], py = lrr[q + 2], R = 4.5;
+      const i0 = Math.max(0, Math.floor((px - R - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((px + R - g.x0) / g.step)), j0 = Math.max(0, Math.floor((pz - R - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((pz + R - g.z0) / g.step));
+      for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
+        const lim = Math.round((py - 0.17 - Math.max(0, d - 2.5) * 0.5) * 100), k = j * g.nx + i;
+        if(H[k] < lim && H[k] > py * 100 - 80){ H[k] = lim; m++; } } }
+    // v113e: 下げる方を後に（上げた地面が画面の路面より上に出た。高架下の踏切 (255,-1054)）
+    // v113c: 踏切の前後で路面より高い地面（路面がくぼみの底に見えた）を、路面の 0.12m 下（外へ 1:2）へ（bridges.json lcroad）
+    for(let q = 0; q + 2 < lr.length; q += 3){ const px = lr[q], pz = lr[q + 1], py = lr[q + 2], R = 5;
+      const i0 = Math.max(0, Math.floor((px - R - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((px + R - g.x0) / g.step)), j0 = Math.max(0, Math.floor((pz - R - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((pz + R - g.z0) / g.step));
+      for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
+        const lim = Math.round((py - 0.12 + Math.max(0, d - 3.0) * 0.5) * 100), k = j * g.nx + i;
+        if(H[k] > lim && H[k] < py * 100 + 150){ H[k] = lim; m++; } } }
+    // v113d: 地上の線路（高架・トンネル以外）の脇で、レール面 −0.12m より高い地面（レール面 +1.2m まで）を下げる（4m 格子の地面が
+    //        線路を覆い、レールと砂利が地面に潜って途切れて見えた。全線で約 430 点。山陽線・津山線 (262,-1058) など）。3m まで平ら、外へ 1:2
+    let mt = 0;
+    if(jrj && jrj.lines) for(const l of jrj.lines){ const p = l.p, el = l.el || [], tun = l.tun || [], n = (p || []).length / 3;
+      for(let q = 0; q < n; q++){ if(el[q] || tun[q]) continue; const px = p[3 * q], py = p[3 * q + 1], pz = p[3 * q + 2], R = 4.5;
+        const i0 = Math.max(0, Math.floor((px - R - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((px + R - g.x0) / g.step)), j0 = Math.max(0, Math.floor((pz - R - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((pz + R - g.z0) / g.step));
+        for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const d = Math.hypot(g.x0 + i * g.step - px, g.z0 + j * g.step - pz); if(d > R) continue;
+          const lim = Math.round((py - 0.12 + Math.max(0, d - 3.0) * 0.5) * 100), k = j * g.nx + i;
+          if(H[k] > lim && H[k] < py * 100 + 120){ H[k] = lim; m++; mt++; } } } }
+    this.gcut = m; this.tcut = mt;
   },
+  // v113d: 地面（4m 格子・頂点 x0+i*step）の高さを双一次で（線路の砂利の上面を地面より上へ）
+  gH(x, z){ const G = this.G; if(!G) return NaN; const g = G.g, fx = (x - g.x0) / g.step, fz = (z - g.z0) / g.step, i = Math.floor(fx), j = Math.floor(fz);
+    if(i < 0 || j < 0 || i >= g.nx - 1 || j >= g.nz - 1) return NaN; const tx = fx - i, tz = fz - j, k = j * g.nx + i, H = G.H;
+    return ((H[k] * (1 - tx) + H[k + 1] * tx) * (1 - tz) + (H[k + g.nx] * (1 - tx) + H[k + g.nx + 1] * tx) * tz) / 100; },
+  gAt(x, z){ const G = this.G; if(!G) return NaN; const i = Math.round((x - G.g.x0) / G.g.step), j = Math.round((z - G.g.z0) / G.g.step); return G.H[j * G.g.nx + i] / 100; },
   // Lift の擁壁・床版を橋の範囲で作らない
   covers(x, z, y, m = 1.5){ return !!this.at(x, z, m, y, 3.0); },
   build(){
@@ -5158,7 +5216,10 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null,
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, z = o[2] + q[i + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
     if(!hitF(x0, x1, z0, z1)) return null;
-    const A = [[q, 3, Int16Array]];
+    // v113c: 法線つきの区画は、割る前に持ち上げ（Lift）と車線への寄せ（Conform）を済ませる（Conform は 1m 升ごとの値なので、
+    //        割って増えた頂点に別々にかけると路面が升ごとに ±0.2m ずつ凸凹になり、白線が路面に埋もれて折れて見えた）
+    let qs = q; if(lcOnly){ qs = Conform.apply(c, Lift.apply(c, q)); if(!(qs instanceof Int16Array)) return null; }
+    const A = [[qs, 3, Int16Array]];
     if(lcOnly) A.push([new Int8Array(buf, c.nrm, n * 4), 4, Int8Array, "nrm"]);
     if(c.uvi !== undefined) A.push([new Int16Array(buf, c.uvi, n * 2), 2, Int16Array, "uvi"]); else if(c.uv !== undefined) A.push([new Uint16Array(buf, c.uv, n * 2), 2, Uint16Array, "uv"]);
     if(c.col !== undefined) A.push([new Uint8Array(buf, c.col, n * 4), 4, Uint8Array, "col"]);
@@ -5178,7 +5239,7 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null,
         if(j < m - i - 1){ put(i + 1, j); put(i + 1, j + 1); put(i, j + 1); } } }
     let size = 0; const off = []; for(const a of out){ size = (size + 7) & ~7; off.push(size); size += a.byteLength; }
     const nb = new ArrayBuffer((size + 7) & ~7); out.forEach((a, s) => new a.constructor(nb, off[s], a.length).set(a));
-    const c2 = Object.assign({}, c, { count: nv, pos: off[0] }); A.forEach((a, s) => { if(a[3]) c2[a[3]] = off[s]; });
+    const c2 = Object.assign({}, c, { count: nv, pos: off[0], pre: lcOnly }); A.forEach((a, s) => { if(a[3]) c2[a[3]] = off[s]; });
     this.tn += nv - n; return { c: c2, buf: nb };
   },
   /* v107: くぐる道の上の床版。橋の上の道の車線（decks: 中心線 x,y,z と半幅）に沿って、上面（舗装）・下面・両側面の板（厚さ 1.2m）を作る。
@@ -5347,6 +5408,7 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0,
       const ba = Math.min(ga - 0.05, A[1] - 0.05), bb = Math.min(gb - 0.05, B[1] - 0.05);
       if(A[1] - ba < 0.08 && B[1] - bb < 0.08) continue; if(A[1] - ba > this.MAXD || B[1] - bb > this.MAXD) continue;
       if(BridgeKit.B.length && (BridgeKit.covers(A[0], A[2], A[1], 0.5) || BridgeKit.covers(B[0], B[2], B[1], 0.5))) continue;
+      if(A[1] - ba < 0.6 && B[1] - bb < 0.6 && BridgeKit.lcNear && (BridgeKit.lcNear(A[0], A[2], A[1], 9) || BridgeKit.lcNear(B[0], B[2], B[1], 9))) continue;   // v113e: 踏切の 9m 以内の 0.6m 未満の壁は作らない（線路の脇は地面をレール面の下へ下げてあり、路面の縁に灰色の段が並んで見えた）
       P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], bb, B[2], A[0], A[1] - 0.01, A[2], B[0], bb, B[2], A[0], ba, A[2]);
       for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; C.push(0.66 * v, 0.65 * v, 0.62 * v); } }
     if(!P.length) return null;
@@ -5513,11 +5575,12 @@ function buildChunks(chunks, bufs, atlas, ortho){
     BridgeKit.preCut(c, buf);   // v112: 床版の外へはみ出す古い橋脚
     { const t = Lift.tess(c, buf); if(t){ c = t.c; buf = t.buf; } }   // v102: 持ち上げる所の路面・標示を細かく割る
     let q=new Int16Array(buf, c.pos, c.count*3);
-    q = Lift.apply(c, q);   // v102: 立体交差の高さ
-    q = Conform.apply(c, q);   // v108: 路面を車線の高さに合わせる
+    if(!c.pre){ q = Lift.apply(c, q);   // v102: 立体交差の高さ（c.pre: Lift.tess で済ませた）
+    q = Conform.apply(c, q); }   // v108: 路面を車線の高さに合わせる
     q = BridgeKit.apply(c, q);   // v112: 橋の路面を縦断へ・古い桁を消す
     try{ q = GroundDrape.apply(c, q); }catch(e){ if(!GroundDrape.err){ GroundDrape.err = 1; console.warn("GroundDrape", e); } }   // v114: 路面をなめらかな面へ（失敗しても路面は描く）
     try{ q = GroundDrape.shard(c, q); }catch(e){ if(!GroundDrape.err2){ GroundDrape.err2 = 1; console.warn("GroundDrape.shard", e); } }   // v115: 折れた切れ端を潰す
+    if(GroundDrape.H && (c.layer === "road" || c.layer === "mark" || c.layer === "skirt") && BridgeKit.LR && BridgeKit.LR.size) q = BridgeKit.lcSnap(c, q);   // v113d: なめらかな面へ置いた後にもう一度踏切のレール面へ（置く時に戻され、坂の線路が路面の下に潜っていた。山陽線 (280,-1048)）
     if(c.layer==="road") AvenueFix.collapse(c, q);
     if(c.layer==="bldg"){ RailCut.apply(c, q); PlatCut.apply(c, q); }   // v90・v100
     // v100: 東口の「岡山駅」の看板（1 枚の板）は、駅の内側（新幹線 21・22番のりば）を向いた面を消す（ホームから裏返しの文字が見えていた）
@@ -5575,6 +5638,8 @@ function buildChunks(chunks, bufs, atlas, ortho){
       if(RoofLazy.on) RoofLazy.add(c.file, mkRP); else mkRP(); }   // v80: 屋上の設備も GPU に送った後は配列を捨てる   // v55: 屋上の縁・設備
   }
   for(const f of new Set(chunks.filter(c => c.layer === "road" && bufs[c.file]).map(c => c.file))) RoadFix.build(f, atlas, ortho);   // v86
+  // v113d: 踏切を渡る車線に沿うアスファルトの帯（bridges.json lcband。路面の 4.5cm 下。踏切のそばの路面の穴から草の地面が見えていた）。一度だけ作る
+  if(!RoadFix.lcb && RoadFix.J && ((BridgeKit.lcband && BridgeKit.lcband.length) || (BridgeKit.lcfill && BridgeKit.lcfill.length))){ RoadFix.lcb = 1; RoadFix.J.files = RoadFix.J.files || {}; RoadFix.J.files["lcband"] = BridgeKit.lcband; RoadFix.J.tri = RoadFix.J.tri || {}; RoadFix.J.tri["lcband"] = BridgeKit.lcfill; RoadFix.build("lcband", atlas, ortho); }   // lcfill: 踏切のまわりの路面の穴を 1m 升で埋めた三角形
 }
 /* 自動販売機の前面（4 種） */
 let _vendT=null;
@@ -12206,6 +12271,12 @@ const JR = (() => {
       const L = { key: l.key, ti: l.ti, p, n, len: (n - 1) * 2, stop: l.stop, el: l.el, tun: l.tun || null, inner: l.inner, mate: l.mate, hs: l.key === "shinkansen", i0: l.i0 != null ? l.i0 : 0, i1: l.i1 != null ? l.i1 : n - 1, stops: l.stops || [], lim: l.lim || null, xg: null };
       // v113: 踏切の範囲（level_crossing.py）。砂利・枕木・架線柱を作らず、路面と同じ高さの踏切板を敷く
       if(l.xg){ L.xg = new Uint8Array(n); for(const [a, b] of l.xg) for(let k = Math.max(0, a); k <= Math.min(n - 1, b); k++) L.xg[k] = 1; }
+      if(l.xf) L.xf = l.xf;   // v113c: 踏切板の正確な範囲（点の番号の小数）
+      // v113e: 踏切の前後は高さをならさない（level_crossing.py がレールを路面の高さへなめらかに下げてある。12m 幅のガウス窓で
+      //        ならすと凸の坂の踏切でレール面が最大 30cm 下がり、踏切板・レールが路面に隠れていた。山陽線 (1058,-1433)）
+      if(l.xg){ const raw = l.p, wv = new Float32Array(n);
+        for(const [a, b] of l.xg) for(let k = Math.max(0, a - 14); k <= Math.min(n - 1, b + 14); k++){ const d = k < a - 2 ? a - 2 - k : k > b + 2 ? k - b - 2 : 0; wv[k] = Math.max(wv[k], d >= 12 ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * d / 12)); }
+        for(let k = 0; k < n; k++) if(wv[k] > 0) p[3 * k + 1] += (raw[3 * k + 1] - p[3 * k + 1]) * wv[k]; }
       // v36: 新幹線の岡山以外の駅（新倉敷・福山・相生）: ホームの前後の点に印（簡易ホーム・屋根を作る）
       if(L.hs && L.stops.length){ L.stn = new Uint8Array(n); for(const q of L.stops){ if(q.name === "岡山" || !(q.plat > 0)) continue; const c = Math.round(q.s / 2), w = Math.round(q.plat / 4); for(let k = Math.max(0, c - w); k <= Math.min(n - 1, c + w); k++) L.stn[k] = 1; } }
       // 走る向き: 左側通行（相手の線が進む向きの右にある向き）。単線の線は両方向
@@ -12618,12 +12689,21 @@ const JR = (() => {
         // 軌道: 新幹線はスラブ、在来線はバラスト
         const bw = L.hs ? 1.4 : 1.55, by = el ? -0.3 : -0.28;
         const T = L.hs || el ? G.slab : G.ballast;
+        // v113c: 踏切板は xf（点の番号の小数）で区間の途中で切る（2m 区間ごとだと路面の外の土の上へ最大 2m はみ出した）
         const xgs = !!(L.xg && (L.xg[i] || L.xg[i + str]));
+        const track = (_a, _b, ya, yb, xgs) => {
         if(xgs){   // v113: 踏切板（レールの外 0.55m まで。レール面＝路面）
-          const w = gauge / 2 + 0.55; quad(G.xing, P(_a, -w, ya - 0.012), P(_a, w, ya - 0.012), P(_b, w, yb - 0.012), P(_b, -w, yb - 0.012));
-        } else quad(T, P(_a, -bw, ya + by), P(_a, bw, ya + by), P(_b, bw, yb + by), P(_b, -bw, yb + by));
-        if(!el && !L.hs && !xgs){ quad(T, P(_a, -bw - 0.6, ya - 0.5), P(_a, -bw, ya + by), P(_b, -bw, yb + by), P(_b, -bw - 0.6, yb - 0.5));
-                          quad(T, P(_a, bw, ya + by), P(_a, bw + 0.6, ya - 0.5), P(_b, bw + 0.6, yb - 0.5), P(_b, bw, yb + by)); }
+          // v113d: 板は線路の中心から 2.2m まで（複線の 2 本の板の間に路面の穴・地面が細く見えていた。外側は路面の上に重なる）
+          const w = (xgs && xgs.length > 2 && xgs[2] > 0) ? xgs[2] : gauge / 2 + 0.55; quad(G.xing, P(_a, -w, ya - 0.012), P(_a, w, ya - 0.012), P(_b, w, yb - 0.012), P(_b, -w, yb - 0.012));
+        } else {
+          // v113d: 地面が砂利の上面（レール −0.28m）よりわずかに高い所では砂利が地面に埋まり、4m 格子の地面のくぼみだけに砂利の塊が見えた
+          //        （津山線 (1068,-2759) など）。砂利の上面を地面の 3cm 上へ（レール −0.10m まで）上げ、いつも同じように見せる
+          let ba = by, bb = by;
+          if(!el && !L.hs){ const gq = (q, y) => { let m = -1e9; for(const o of [-bw, 0, bw]){ const v = P(q, o, y), h = BridgeKit.gH(v[0], v[2]); if(h === h && h > m) m = h; } return m; };
+            ba = Math.min(-0.10, Math.max(by, gq(_a, ya) - ya + 0.03)); bb = Math.min(-0.10, Math.max(by, gq(_b, yb) - yb + 0.03)); }
+          quad(T, P(_a, -bw, ya + ba), P(_a, bw, ya + ba), P(_b, bw, yb + bb), P(_b, -bw, yb + bb));
+          if(!el && !L.hs){ quad(T, P(_a, -bw - 0.6, ya - 0.5), P(_a, -bw, ya + ba), P(_b, -bw, yb + bb), P(_b, -bw - 0.6, yb - 0.5));
+                            quad(T, P(_a, bw, ya + ba), P(_a, bw + 0.6, ya - 0.5), P(_b, bw + 0.6, yb - 0.5), P(_b, bw, yb + bb)); } }
         if(xgs) for(const s of [-1, 1]){ const o = s * gauge / 2, w = 0.035;   // v113b: 踏切の中のレール（踏切板・路面より上に見せる。内側に溝）
           quad(G.xrail, P(_a, o - w, ya + 0.008), P(_a, o + w, ya + 0.008), P(_b, o + w, yb + 0.008), P(_b, o - w, yb + 0.008));
           const gi = o - s * (w + 0.06), go = o - s * w;
@@ -12632,6 +12712,13 @@ const JR = (() => {
           quad(G.rail, P(_a, o - w, ya), P(_a, o + w, ya), P(_b, o + w, yb), P(_b, o - w, yb));
           quad(G.rail, P(_a, o - w, ya - 0.15), P(_a, o - w, ya), P(_b, o - w, yb), P(_b, o - w, yb - 0.15));
           quad(G.rail, P(_a, o + w, ya), P(_a, o + w, ya - 0.15), P(_b, o + w, yb - 0.15), P(_b, o + w, yb)); }
+        };
+        { const cuts = [0, 1], on = u => { const k = i + u * str; for(const r of L.xf) if(k >= r[0] && k <= r[1]) return r; return null; };
+          if(L.xf && xgs){ for(const r of L.xf){ for(const e of [r[0], r[1]]){ const u = (e - i) / str; if(u > 0.001 && u < 0.999) cuts.push(u); } } cuts.sort((p_, q_) => p_ - q_); }
+          if(cuts.length === 2) track(_a, _b, ya, yb, L.xf ? xgs && on(0.5) : xgs);
+          else for(let k = 0; k + 1 < cuts.length; k++){ const u0 = cuts[k], u1 = cuts[k + 1]; if(u1 - u0 < 1e-4) continue;
+            const qa = { x: _a.x + (_b.x - _a.x) * u0, y: ya + (yb - ya) * u0, z: _a.z + (_b.z - _a.z) * u0 }, qb = { x: _a.x + (_b.x - _a.x) * u1, y: ya + (yb - ya) * u1, z: _a.z + (_b.z - _a.z) * u1 };
+            track(qa, qb, qa.y, qb.y, on((u0 + u1) / 2)); } }
         // 架線柱（電化: 津山線・吉備線は非電化）: 50m おき、線の外側（粗い区間は区間の中の 25 点目ごとの点）
         if(L.key !== "tsuyama" && L.key !== "kibi" && !tn && !xgs){
           const j0 = Math.ceil(i / 25) * 25;
