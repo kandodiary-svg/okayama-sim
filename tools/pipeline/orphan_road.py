@@ -62,6 +62,7 @@ def screen_y(LF, CF, V, deep1):
             saveU = LF.U; LF.U = None; dy = LF.dy(V[:, 0], V[:, 1], V[:, 2], deep); LF.U = saveU
         y = y + dy
     if CF.M: y = CF.adj_many(V[:, 0], V[:, 2], y, True)
+    if CF.DR.H is not None and not deep1: y = CF.DR.adj_many(V[:, 0], V[:, 2], y)   # v114: 地上の路面をなめらかな面へ
     return y
 
 

@@ -4204,7 +4204,7 @@ async function loadAll(){
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
   RoadFix.ready = getJSON("data/roadfix.json").then(j => { RoadFix.J = j; }).catch(e => { console.warn("roadfix", e); });
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
-  Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
+  Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
   const JP = { traffic: jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: jget("peds.json"), jr: jget("jr.json"), dia: jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json").catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
@@ -6105,7 +6105,7 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {},
         lx.push(a[i * 3] - tz * hw); lz.push(a[i * 3 + 2] + tx * hw); rx.push(a[i * 3] + tz * hw); rz.push(a[i * 3 + 2] - tx * hw); y.push(a[i * 3 + 1]); }
       for(let i = 0; i + 1 < n; i++){ out.push(lx[i], y[i], lz[i], rx[i], y[i], rz[i], rx[i + 1], y[i + 1], rz[i + 1],  lx[i], y[i], lz[i], rx[i + 1], y[i + 1], rz[i + 1], lx[i + 1], y[i + 1], lz[i + 1]); } }
     if(TR){ for(const v of TR) out.push(v); }
-    return this._c[file] = out.length ? BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))) : null;   // v112: 橋の上は縦断へ   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
+    return this._c[file] = out.length ? GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out)))) : null;   // v114: 地上はなめらかな面へ   // v112: 橋の上は縦断へ   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
   },
   build(file, atlas, ortho){
     const T = this.tris(file); if(!T) return; delete this._c[file];
@@ -6182,6 +6182,78 @@ const Conform = { K: null, n: 0, T: null,
       out[i + 1] = out instanceof Int16Array ? Math.round(v) : v; m++; }
     this.n += m; return out || q;
   } };
+/* v114: 道路のなめらかな高さの面（data/road_dem.bin。tools/pipeline/road_dem.py → dem_pack.py、段（地上・高架・地下）ごとの 4m 格子）。
+   利用者の報告「粗さがひとつも残らないように」。交差点・坂・高架の路面が、PLATEAU の面の小さな折れ・段・浮き沈みした白線・舗装の帯との重なりで
+   くしゃくしゃ・まだらに見えていた。道路の面・白線・舗装の帯・穴埋めの頂点のうち、いちばん近い段の面から 1.2m 以内のものを面の高さへ置く
+   （0.5m 以内はそのまま、0.5〜1.2m は少しずつ。歩道・中央帯は +0.15m、白線は +0.03m）。橋・踏切の前後・くぐる道の坂・高架へ上る坂は面が無い */
+const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
+  async load(){
+    if(/[?&]nodrape=1/.test(location.search)) return;   // 確認用: 置く前の路面
+    try{
+      const ab = await fetchPacked("road_dem.bin"), dv = new DataView(ab), nl = dv.getInt32(0, true); let o = 4; const T = new Set(), L = [];
+      for(let l = 0; l < nl; l++){   // 段（地上・高架・地下）ごと
+        const x0 = dv.getInt32(o, true), z0 = dv.getInt32(o + 4, true), nx = dv.getInt32(o + 8, true), nz = dv.getInt32(o + 12, true), st = dv.getInt32(o + 16, true), n = nx * nz; o += 20;
+        const D = new Int16Array(ab.slice(o, o + 2 * n)), H = new Int16Array(n); o += 2 * n;
+        for(let j = 0; j < nz; j++){ let a = 0; for(let i = 0, k = j * nx; i < nx; i++, k++){ a += D[k]; H[k] = a; } }
+        const V = new Uint8Array(ab.slice(o, o + ((n + 7) >> 3))); o += (n + 7) >> 3;
+        for(let k = 0; k < n; k++) if(V[k >> 3] & (128 >> (k & 7))) T.add(Math.floor((x0 + (k % nx) * st) / 64) * 4096 + Math.floor((z0 + Math.floor(k / nx) * st) / 64));
+        L.push({ x0, z0, nx, nz, st, H, V }); }
+      Object.assign(this, { L, T, H: L.length ? true : null });
+    }catch(e){ console.warn("road_dem", e); }
+  },
+  // 段 l の (x,z) の高さ（4 隅のどれかが使えない所は NaN）
+  atL(l, x, z){ const fx = (x - l.x0) / l.st, fz = (z - l.z0) / l.st, i = Math.floor(fx), j = Math.floor(fz);
+    if(i < 0 || j < 0 || i >= l.nx - 1 || j >= l.nz - 1) return NaN;
+    const nx = l.nx, k = j * nx + i, V = l.V, b = q => (V[q >> 3] & (128 >> (q & 7))) !== 0;
+    if(!b(k) || !b(k + 1) || !b(k + nx) || !b(k + nx + 1)) return NaN;
+    const tx = fx - i, tz = fz - j, H = l.H;
+    return ((H[k] * (1 - tx) + H[k + 1] * tx) * (1 - tz) + (H[k + nx] * (1 - tx) + H[k + nx + 1] * tx) * tz) / 100; },
+  // 高さ y にいちばん近い段の面の高さ（無ければ NaN）
+  at(x, z, y = 0){ let best = NaN, bd = 1e9; for(const l of this.L){ const D = this.atL(l, x, z); if(D === D && Math.abs(y - D) < bd){ bd = Math.abs(y - D); best = D; } } return best; },
+  y(x, y, z, up){ if(!this.H) return y; const D = this.at(x, z, y); if(D !== D) return y; const a = Math.abs(y - D); if(a >= this.R1) return y;
+    const w = a <= this.R0 ? 1 : (this.R1 - a) / (this.R1 - this.R0); return y + w * (D + up - y); },
+  R0: 1.6, R1: 2.2,
+  hit(x0, x1, z0, z1){ const T = this.T; if(!T) return false;
+    for(let i = Math.floor(x0 / 64); i <= Math.floor(x1 / 64); i++) for(let j = Math.floor(z0 / 64); j <= Math.floor(z1 / 64); j++) if(T.has(i * 4096 + j)) return true; return false; },
+  SURF: { asphalt: 0, paint: 0.03, paving: 0.15, island: 0.15, grass: 0.15 },
+  apply(c, q){
+    if(!this.H || (c.layer !== "road" && c.layer !== "mark" && c.layer !== "skirt")) return q;   // skirt: 路肩の幕
+    const o = c.origin, sc = c.scale, n = c.count; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, z = o[2] + q[i + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
+    if(!this.hit(x0, x1, z0, z1)) return q;
+    if(c.layer === "skirt"){   // 路肩の幕: 3 頂点とも路面の面から R0 以内の三角形（路面の高さでしわになった幕）は潰す
+      let out = null;
+      for(let t = 0; t + 8 < n * 3; t += 9){ let all = true;
+        for(let v = 0; v < 9 && all; v += 3){ const x = o[0] + q[t + v] * sc, y = o[1] + q[t + v + 1] * sc, z = o[2] + q[t + v + 2] * sc, D = this.at(x, z, y); if(!(D === D && Math.abs(y - D) < this.R0)) all = false; }
+        if(!all) continue; if(!out) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
+        for(let v = 3; v < 9; v++) out[t + v] = out[t + (v % 3)]; this.cut++; }
+      return out || q; }
+    if(c.layer === "mark") return this.applyMark(c, q, n);
+    const up = this.SURF[c.mat] !== undefined ? this.SURF[c.mat] : 0; let out = null, m = 0;
+    for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc;
+      const ny = this.y(x, y, z, up); if(Math.abs(ny - y) < 0.005) continue;
+      const v = (ny - o[1]) / sc;
+      if(!out) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
+      if(out instanceof Int16Array && (v > 32767 || v < -32768)) out = Float32Array.from(out);
+      out[i + 1] = out instanceof Int16Array ? Math.round(v) : v; m++; }
+    this.n += m; return out || q;
+  },
+  // 白線: 3 頂点とも面から ±0.4m 以内なら面の 3cm 上へ。面より上に浮いた（0.4m〜）ものは潰す。下に沈んだものは隠れているのでそのまま
+  //       （沈んだ切れ端を面へ持ち上げると、散らばった白い棒が路面に出た）
+  applyMark(c, q, n){
+    const o = c.origin, sc = c.scale; let out = null;
+    for(let t = 0; t + 8 < n * 3; t += 9){ let mx = -1e9, mn = 1e9; const Ds = [0, 0, 0];
+      for(let v = 0; v < 3; v++){ const x = o[0] + q[t + v * 3] * sc, y = o[1] + q[t + v * 3 + 1] * sc, z = o[2] + q[t + v * 3 + 2] * sc, D = this.at(x, z, y);
+        if(D !== D){ mx = NaN; break; } Ds[v] = D; mx = Math.max(mx, y - D); mn = Math.min(mn, y - D); }
+      if(mx !== mx || mn < -0.4 && mx < 0.4) continue;
+      if(!out) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
+      if(mx > 0.4){ for(let k = 3; k < 9; k++) out[t + k] = out[t + (k % 3)]; this.cut++; continue; }
+      if(mn < -0.4) continue;
+      for(let v = 0; v < 3; v++){ const nv = (Ds[v] + 0.03 - o[1]) / sc; if(out instanceof Int16Array && (nv > 32767 || nv < -32768)) out = Float32Array.from(out); out[t + v * 3 + 1] = out instanceof Int16Array ? Math.round(nv) : nv; this.n++; } }
+    return out || q;
+  },
+  // 世界座標の頂点列（穴埋めの帯・三角形）。面の 2cm 下
+  applyWorld(T){ if(!T || !this.H) return T; for(let i = 0; i + 2 < T.length; i += 3) T[i + 1] = this.y(T[i], T[i + 1], T[i + 2], -0.02); return T; } };
 /* v112: 橋を作り直す（data/bridges.json。tools/pipeline/bridge_kit.py）。
    利用者の報告「橋の表現が何度言っても改善されていない。凸凹で違和感しかない」。橋の上の路面は PLATEAU の面・持ち上げ・合わせ込み・穴埋めの帯・床版の
    重ね合わせで、数十 cm の段・ねじれ（片側が 2m 下がる）・欠けがあり、桁は輪郭を下へ伸ばしただけの板、欄干の無い橋もあった。
@@ -6522,7 +6594,8 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null,
         L.push([a[i * 3] - tz * hw, a[i * 3 + 1] + 0.02, a[i * 3 + 2] + tx * hw]); R.push([a[i * 3] + tz * hw, a[i * 3 + 1] + 0.02, a[i * 3 + 2] - tx * hw]); }
       // v109: 舗装の帯（t=1。折れた坂の面を消した所に車線に沿って敷く）は上面だけ、車線より 5cm 下（隣の車線を覆わない）
       const low = D.g && !D.z && D.g.every((g, i) => a[i * 3 + 1] - g < 1.8);   // v109: 地面近くの deck_add の床版は板にせず舗装の上面だけ（縁の黒い壁がまだらに見えた）
-      if(D.t || low){ for(let i = 0; i + 1 < n; i++){ const Q = [L[i], R[i], R[i + 1], L[i + 1]].map(v => [v[0], v[1] - 0.07, v[2]]);
+      if(D.t || low){ for(let i = 0; i + 1 < n; i++){ if(BridgeKit.covers(a[i * 3], a[i * 3 + 2], a[i * 3 + 1], 1.0) || BridgeKit.covers(a[i * 3 + 3], a[i * 3 + 5], a[i * 3 + 4], 1.0)) continue;   // v114: 橋の上は BridgeKit の舗装（帯が橋の路面から透けてまだらに見えた）
+          const Q = [L[i], R[i], R[i + 1], L[i + 1]].map(v => [v[0], GroundDrape.y(v[0], v[1] - 0.07, v[2], -0.05), v[2]]);   // v114: なめらかな面の 5cm 下
           q4(TP, ...Q); for(const v of [Q[0], Q[1], Q[2], Q[0], Q[2], Q[3]]) TU.push(v[0] / sc, v[2] / sc); } continue; }
       // v109: g（点ごとの下面の高さ）があれば下面をそこまで下げる（下に道の無い浮いた車線は地面まで。宙に浮いた箱に見えない）
       const GB = D.g ? D.g.map((g, i) => D.z ? Math.min(a[i * 3 + 1] - TH, g) : a[i * 3 + 1] - 0.6) : null;   // deck_add の床版（z 無し）は薄い板（0.6m）。地面まで下ろすと段々の箱に見えた
@@ -6779,6 +6852,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
     q = Lift.apply(c, q);   // v102: 立体交差の高さ
     q = Conform.apply(c, q);   // v108: 路面を車線の高さに合わせる
     q = BridgeKit.apply(c, q);   // v112: 橋の路面を縦断へ・古い桁を消す
+    q = GroundDrape.apply(c, q);   // v114: 地上の路面をなめらかな面へ
     if(c.layer==="road") AvenueFix.collapse(c, q);
     if(c.layer==="bldg"){ RailCut.apply(c, q); PlatCut.apply(c, q); }   // v90・v100
     // v100: 東口の「岡山駅」の看板（1 枚の板）は、駅の内側（新幹線 21・22番のりば）を向いた面を消す（ホームから裏返しの文字が見えていた）
@@ -21184,5 +21258,5 @@ applyMenu();
 (PAGE==="menu" ? menuBoot() : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__Lift = Lift; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
-window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns;
+window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape;
 })();

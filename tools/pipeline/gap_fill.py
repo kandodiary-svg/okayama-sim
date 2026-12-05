@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lane_straighten import load
 from surface_lib import Surf
 import rail_clearance as RC
-from hole_fill import dens, GLV, DROP
+from hole_fill import dens, GLV, DROP, load_dem
 
 CELL = 2.0; RW = 2.6; TOL = 0.35; PR = 15.0
 
@@ -37,7 +37,7 @@ def plane_h(GP, tr, x, z):
 
 
 def main():
-    DATA = sys.argv[1]; RC.DATA = DATA; D = RC.load_drive(); T = load(DATA); S = Surf(DATA)
+    DATA = sys.argv[1]; DEM = load_dem(); RC.DATA = DATA; D = RC.load_drive(); T = load(DATA); S = Surf(DATA)
     P = np.vstack([dens(np.asarray(e["p"], float)) for e in list(T["lanes"]) + list(T["conns"]) if len(e["p"]) > 1])
     gl = P[:, 1] - RC.ground_at(D, P[:, 0], P[:, 2]) < GLV
     GP = P[gl]; tr = cKDTree(GP[:, [0, 2]])
@@ -74,6 +74,9 @@ def main():
         if nb < 4: st["isolated"] += 1; continue
         # 下に車線の高さの路面がある（地上の路面より高い段だけの所は埋める）
         hs = [H(i, j), H(i + 1, j), H(i + 1, j + 1), H(i, j + 1)]
+        if DEM is not None:
+            hd = DEM(np.array([i, i + 1, i + 1, i]) * CELL, np.array([j, j, j + 1, j + 1]) * CELL)
+            hs = [float(a) if np.isfinite(a) else b for a, b in zip(hd, hs)]
         if any(h is None for h in hs): st["no plane"] += 1; continue
         if len(lv) and np.abs(lv - np.mean(hs)).min() < TOL: continue
         a = [i * CELL, hs[0] - DROP, j * CELL]; b = [(i + 1) * CELL, hs[1] - DROP, j * CELL]

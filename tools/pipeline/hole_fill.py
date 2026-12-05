@@ -18,6 +18,19 @@ import rail_clearance as RC
 R = 10.0; PR = 15.0; NEAR = 2.5; GLV = 1.5; DROP = 0.08
 
 
+def load_dem():
+    """v114: road_dem.py の地上の路面 DEM（無ければ None）。dem(x, z) → 高さ（m、無い所は nan）"""
+    p = os.environ.get("ROAD_DEM", "/tmp/w/road_dem.npz")
+    if not os.path.exists(p): return None
+    Z = np.load(p); k = "H_G" if "H_G" in Z.files else "H"; H = Z[k].astype(np.float32) / 100; H[Z[k] == -32768] = np.nan; x0, z0 = int(Z["x0"]), int(Z["z0"]); nz, nx = H.shape
+    def dem(x, z):
+        x = np.asarray(x, float) - x0 - 0.5; z = np.asarray(z, float) - z0 - 0.5
+        i = np.clip(np.floor(x).astype(int), 0, nx - 2); j = np.clip(np.floor(z).astype(int), 0, nz - 2); tx = np.clip(x - i, 0, 1); tz = np.clip(z - j, 0, 1)
+        return (H[j, i] * (1 - tx) + H[j, i + 1] * tx) * (1 - tz) + (H[j + 1, i] * (1 - tx) + H[j + 1, i + 1] * tx) * tz
+    print("road dem", p, flush=True)
+    return dem
+
+
 def dens(p, step=1.0):
     out = [p[:1]]
     for a, b in zip(p[:-1], p[1:]):
@@ -27,7 +40,7 @@ def dens(p, step=1.0):
 
 def main():
     DATA = sys.argv[1]; base = json.load(open(sys.argv[2]))["chunks"] if len(sys.argv) > 2 else {}
-    RC.DATA = DATA; D = RC.load_drive(); G = Geo(DATA); T = load(DATA)
+    RC.DATA = DATA; D = RC.load_drive(); G = Geo(DATA); T = load(DATA); DEM = load_dem()
     CL = json.load(open(os.path.join(DATA, "clear.json")))["chunks"]
     P = np.vstack([dens(np.asarray(e["p"], float)) for e in list(T["lanes"]) + list(T["conns"]) if len(e["p"]) > 1])
     gl = P[:, 1] - RC.ground_at(D, P[:, 0], P[:, 2]) < GLV
@@ -73,6 +86,8 @@ def main():
                 h[q] = hv; ok[q] = True
             # 近くに地上の車線が無い頂点は地面の高さ（消した面の下に何も無いと空が透ける）
             if not ok.all(): gq = RC.ground_at(D, Q[~ok, 0], Q[~ok, 2]); h[~ok] = gq; ok[:] = True; st["ground used"] += 1
+            if DEM is not None:   # v114: 地上の路面 DEM のある所は DEM の高さ（なめらか）
+                hd = DEM(Q[:, 0], Q[:, 2]); m_ = np.isfinite(hd) & (np.abs(hd - h) < 2.5); h[m_] = hd[m_]; st["dem"] += int(m_.sum())
             hm = dict(zip(keys, h - DROP)); okm = dict(zip(keys, ok))
             for i in range(m):
                 for j in range(m - i):

@@ -98,10 +98,48 @@ class Lift:
         return out
 
 
+R0, R1 = 1.6, 2.2   # v114: 面からこの範囲の頂点を置く（R0 まではそのまま、R1 まで少しずつ）
+
+
+class Drape:
+    """v114: app.js の GroundDrape と同じ（data/road_dem.bin。dem_pack.py）。路面の頂点を、いちばん近い段のなめらかな面から 1.2m 以内なら面へ"""
+    def __init__(s, path):
+        s.H = None; s.L = []
+        if not os.path.exists(path): return
+        import struct
+        raw = zlib.decompress(open(path, "rb").read()); nl = struct.unpack("<i", raw[:4])[0]; o = 4
+        for _ in range(nl):
+            x0, z0, nx, nz, st = struct.unpack("<5i", raw[o:o + 20]); o += 20; n = nx * nz
+            d = np.frombuffer(raw, "<i2", n, o).reshape(nz, nx).astype(np.int32); o += 2 * n
+            V = np.unpackbits(np.frombuffer(raw, "u1", (n + 7) // 8, o))[:n].reshape(nz, nx).astype(bool); o += (n + 7) // 8
+            s.L.append((x0, z0, nx, nz, st, np.cumsum(d, axis=1) / 100.0, V))
+        s.H = True if s.L else None
+    def _at(s, l, x, z):
+        x0, z0, nx, nz, st, H, V = l; out = np.full(x.shape, np.nan)
+        fx = (x - x0) / st; fz = (z - z0) / st; i = np.floor(fx).astype(int); j = np.floor(fz).astype(int)
+        ok = (i >= 0) & (j >= 0) & (i < nx - 1) & (j < nz - 1); i = np.where(ok, i, 0); j = np.where(ok, j, 0)
+        ok &= V[j, i] & V[j, i + 1] & V[j + 1, i] & V[j + 1, i + 1]
+        tx = fx - i; tz = fz - j
+        h = (H[j, i] * (1 - tx) + H[j, i + 1] * tx) * (1 - tz) + (H[j + 1, i] * (1 - tx) + H[j + 1, i + 1] * tx) * tz
+        out[ok] = h[ok]; return out
+    def at(s, x, z, y=None):
+        x = np.atleast_1d(np.asarray(x, float)); z = np.atleast_1d(np.asarray(z, float))
+        y = np.zeros(x.shape) if y is None else np.atleast_1d(np.asarray(y, float))
+        best = np.full(x.shape, np.nan); bd = np.full(x.shape, np.inf)
+        for l in s.L:
+            D = s._at(l, x, z); m = np.isfinite(D) & (np.abs(y - D) < bd); best[m] = D[m]; bd[m] = np.abs(y - D)[m]
+        return best
+    def adj_many(s, x, z, y, up=0.0):
+        y = np.asarray(y, float).copy()
+        if s.H is None or not y.size: return y
+        D = s.at(x, z, y); a = np.abs(y - D); w = np.where(a <= R0, 1.0, np.clip((R1 - a) / (R1 - R0), 0, 1)); w = np.where(np.isfinite(D), w, 0)
+        return y + w * (np.nan_to_num(D) + up - y)
+
+
 class Conform:
     """v108: app.js の Conform と同じ（data/conform.bin。conform.py）"""
     def __init__(s, path):
-        s.M = {}
+        s.M = {}; s.DR = Drape(os.path.join(os.path.dirname(path), "road_dem.bin"))
         if not os.path.exists(path): return
         import struct
         raw = zlib.decompress(open(path, "rb").read()); n, m = struct.unpack("<ii", raw[:8]); o = 8
@@ -208,6 +246,8 @@ class Surf:
         kd = dp[cand[ins]]; rf = kd == 2   # 2: 穴埋めの帯（持ち上げ・合わせ込みをしない）
         if s.LF is not None and s.LF.R: yo = np.where(rf, yo, yo + s.LF.dy(np.full(len(yo), x), yo, np.full(len(yo), z), kd == 1))
         if s.CF is not None: yo = np.array([v if r else s.CF.adj(x, z, v) for v, r in zip(yo, rf)])
+        if s.CF is not None and s.CF.DR.H is not None:   # v114: 地上の路面をなめらかな面へ（橋は除く。穴埋めは 2cm 下）
+            nb = kd != 1; yo[nb] = s.CF.DR.adj_many(np.full(nb.sum(), x), np.full(nb.sum(), z), yo[nb]) - np.where(rf[nb], 0.02, 0)
         yo = np.sort(yo)
         if s.LF is not None and s.LF.decks:
             ex = []
