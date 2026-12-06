@@ -6133,6 +6133,28 @@ const AvenueFix = (() => {
 })();
 /* v86: 車線が通るのに路面（PLATEAU の道路の面）が欠けている所（坂道・橋のたもと・面のすき間）を、車線に沿ったアスファルトの帯で埋める。
    data/roadfix.json（tools/work/roadfix/ で、車線を 1m おきに調べて路面が無い所を探した結果）。帯は周りの路面の 3cm 下（重なる所は元の路面が見える） */
+/* v121b: 上下に分かれていく 2 本の車道の間の中央帯・歩道（舗装・島・植え込みの面）。PLATEAU の三角形が高い道と低い道の高さにまたがって斜めになり、
+   切れ端として潰されて穴・段々の壁になっていた（-499,-3455）。頂点を、まわりの高い方の車道の高さ（+舗装の厚み）まで上げる
+   （低い側の縁には EdgeWall の擁壁が立つ）。?nomedtop=1 で前のまま */
+const MedTop = { M: new Set(["paving", "island", "grass"]), n: 0, off: /[?&]nomedtop=1/.test(location.search), R: 1.5,
+  // 頂点ごと: まわり 1.5m の走行格子の車道（この頂点より 0.3〜2.5m 高い段）の一番高い所 + 舗装の厚み まで上げる（同じ位置の頂点は同じ高さ＝段にならない）
+  //       反対側（高い車道と逆向き）に、この頂点の高さ以下の車道がある時だけ（2 本の車道の間）。建物の脇の歩道などは上げない（s2 で箱になった）
+  hmax(x, z, y){ if(!Car.G || !Car.inG(x, z)) return NaN; const R = this.R, S = [];
+    for(const [dx, dz] of [[R, 0], [-R, 0], [0, R], [0, -R], [R * 0.7, R * 0.7], [-R * 0.7, R * 0.7], [R * 0.7, -R * 0.7], [-R * 0.7, -R * 0.7], [2 * R, 0], [-2 * R, 0], [0, 2 * R], [0, -2 * R]]){
+      const X = x + dx, Z = z + dz; if(Car.kindAt(X, Z) !== 1) continue; const h = Car.hAt(X, Z, y + 1.5); if(h === h && h < y + 2.5) S.push([dx, dz, h]); }
+    let m = -1e9, mx = 0, mz = 0; for(const [dx, dz, h] of S) if(h > m && Math.hypot(dx, dz) <= R + 0.01){ m = h; mx = dx; mz = dz; }
+    if(m < -1e8) return NaN;
+    for(const [dx, dz, h] of S) if(dx * mx + dz * mz < 0 && Car.hAt(x + dx, z + dz, y - 0.5) <= y + 0.15) return m;
+    return NaN; },
+  apply(c, q){ const o = c.origin, sc = c.scale, n = c.count, up = GroundDrape.SURF[c.mat] || 0.15; let out = null;
+    for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc, H = this.hmax(x, z, y);
+      if(!(H === H)) continue; const d = H + up - y; if(d <= 0.3 || d > 2.5) continue;
+      if(BridgeKit.B.length && (BridgeKit.covers(x, z, y, 0.5) || BridgeKit.covers(x, z, H, 0.5))) continue;   // 橋の床版の上・脇は BridgeKit の縦断（首部大橋の導流帯が板になった）
+      const w = Math.min(1, (d - 0.3) / 0.2), nv = (y + d * w - o[1]) / sc;
+      if(!out) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
+      if(out instanceof Int16Array && (nv > 32767 || nv < -32768)) out = Float32Array.from(out);
+      out[i + 1] = out instanceof Int16Array ? Math.round(nv) : nv; this.n++; }
+    return out || q; } };
 const RoadFix = { J: null, ready: null, n: 0, _c: {}, noshard: /[?&]norfshard=1/.test(location.search),
   tris(file){
     if(this._c[file] !== undefined) return this._c[file];
@@ -7606,6 +7628,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
     q = BridgeKit.apply(c, q);   // v112: 橋の路面を縦断へ・古い桁を消す
     if(c.layer === "bridge"){ try{ q = Soffit.cutBridge(c, q); }catch(e){ if(!Soffit.err){ Soffit.err = 1; console.warn("Soffit.cutBridge", e); } } }   // 高架下 v119c
     try{ q = GroundDrape.apply(c, q); }catch(e){ if(!GroundDrape.err){ GroundDrape.err = 1; console.warn("GroundDrape", e); } }   // v114: 路面をなめらかな面へ（失敗しても路面は描く）
+    if(c.layer === "road" && !MedTop.off && MedTop.M.has(c.mat)) q = MedTop.apply(c, q);   // v121b: 上下に分かれる車道の間の中央帯・歩道の斜めの三角形は上の高さで平らに
     try{ q = GroundDrape.shard(c, q); }catch(e){ if(!GroundDrape.err2){ GroundDrape.err2 = 1; console.warn("GroundDrape.shard", e); } }   // v115: 折れた切れ端を潰す
     if(GroundDrape.H && (c.layer === "road" || c.layer === "mark" || c.layer === "skirt") && BridgeKit.LR && BridgeKit.LR.size) q = BridgeKit.lcSnap(c, q);   // v113d: なめらかな面へ置いた後にもう一度踏切のレール面へ（置く時に戻され、坂の線路が路面の下に潜っていた。山陽線 (280,-1048)）
     if(c.layer==="road") AvenueFix.collapse(c, q);
