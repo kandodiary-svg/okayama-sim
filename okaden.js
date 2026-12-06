@@ -6544,6 +6544,17 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
           if(!(D === D) || D > deck - 2.0 || D - 0.1 <= gy || D - 0.1 - gy > 1.0) continue;
           H[k] = Math.round((D - 0.1 + off) * 100); nr++; } }
       this.graise = nr; }
+    // 高架下 v119: 橋・高架の範囲（床版＋15m）で 1〜2 節点だけ突き出た地面のとがり（4m 格子のピラミッド状の山。路面に覆われず、高架下の
+    //       アスファルト色の山に見えた。赤穂線・国道53号の高架下 (576,-1824) +2.2m など）を周りの高さへ均す。とがりの上 0.6m 以内に
+    //       地上の道の面がある所（路面の下を埋めている所）は残す。`?nodespike=1` で無効
+    if(!/[?&]nodespike=1/.test(location.search)){ const nx = g.nx, nz = g.nz; let nd = 0;
+      for(let it = 0; it < 3; it++) for(let j = 1; j < nz - 1; j++) for(let i = 1; i < nx - 1; i++){ const k = j * nx + i, h = H[k];
+        const mean = (H[k - 1] + H[k + 1] + H[k - nx] + H[k + nx] + H[k - nx - 1] + H[k - nx + 1] + H[k + nx - 1] + H[k + nx + 1]) / 8; if(h - mean <= 50) continue;
+        const N8 = [H[k - 1], H[k + 1], H[k - nx], H[k + nx], H[k - nx - 1], H[k - nx + 1], H[k + nx - 1], H[k + nx + 1]].sort((a, b) => a - b); if(h - N8[5] <= 30) continue;   // 8 近傍の上から 3 番目より 0.3m 超・平均より 0.5m 超
+        const x = g.x0 + i * g.step, z = g.z0 + j * g.step; if(!this.at(x, z, 15)) continue;
+        const gy = h / 100, D = GroundDrape.H ? GroundDrape.at(x, z, gy) : NaN; if(D === D && D > gy - 0.2 && D < gy + 0.6) continue;
+        const lim = Math.round((N8[0] + N8[1] + N8[2] + N8[3] + N8[4] + N8[5]) / 6 + 5); if(lim < h){ H[k] = lim; nd++; } }
+      this.despike = nd; }
     // v113b: 踏切の前後で路面の高さへ下げた線路の脇の地面を、砂利の下（レール面 −0.5m、外へ 1:2.5 の法）へ下げる（bridges.json lcground）
     const lg = this.lcground || [];
     for(let q = 0; q + 2 < lg.length; q += 3){ const px = lg[q], pz = lg[q + 1], py = lg[q + 2], R = 4.5;
@@ -6734,11 +6745,17 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
             const kk = key(a, c); if(inc.has(kk) || !isK(a, c)) continue;
             if(!(isK(a - 1, c) && isK(a + 1, c) && isK(a, c - 1) && isK(a, c + 1))) continue;
             const hb = G.H[kk] / 100; if(hb > b.Y[k] - 1.5) continue;   // 橋の高さの道（床版・取り付け）は除く
-            inc.set(kk, hb); } } }
-      const hv = (a, c) => { let s = 0, w = 0; for(const [da, dc] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]){ const h = inc.get(key(a + da, c + dc)); if(h !== undefined){ s += h; w++; } } return w ? s / w : NaN; };
+            // 高架下 v119: 周り 8 升の高さが 0.3m 以内でそろう所だけ（取り付けの坂・上の段の升と平均して、黒い斜めのヒレ・山ができていた。
+            //       岡山西バイパス (-3125,3755)、富浜町 (2007,4371)）。地上の道のなめらかな面（road_dem）があればその高さ
+            let ok = true; for(let da = -1; da <= 1 && ok; da++) for(let dc = -1; dc <= 1; dc++){ if(!da && !dc) continue; const h2 = G.H[key(a + da, c + dc)] / 100; if(!(Math.abs(h2 - hb) <= 0.3)){ ok = false; break; } }
+            if(!ok) continue;
+            const D = GroundDrape.H ? GroundDrape.at(G.x0 + (a + 0.5) * st, G.z0 + (c + 0.5) * st, hb) : NaN;
+            inc.set(kk, D === D && Math.abs(D - hb) < 0.5 ? D : hb); } } }
+      const hv = (a, c, h0) => { let s = 0, w = 0; for(const [da, dc] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]){ const h = inc.get(key(a + da, c + dc)); if(h !== undefined && Math.abs(h - h0) < 0.3){ s += h; w++; } } return w ? s / w : NaN; };
       for(const [kk, hb] of inc){ const a = kk % G.nx, c = Math.floor(kk / G.nx), x0 = G.x0 + a * st, z0 = G.z0 + c * st;
-        const P = [[x0, hv(a, c), z0], [x0 + st, hv(a + 1, c), z0], [x0 + st, hv(a + 1, c + 1), z0 + st], [x0, hv(a, c + 1), z0 + st]];
+        const P = [[x0, hv(a, c, hb), z0], [x0 + st, hv(a + 1, c, hb), z0], [x0 + st, hv(a + 1, c + 1, hb), z0 + st], [x0, hv(a, c + 1, hb), z0 + st]];
         for(const v of P){ if(!(v[1] === v[1])) v[1] = hb; v[1] -= 0.07; }
+        if(Math.max(P[0][1], P[1][1], P[2][1], P[3][1]) - Math.min(P[0][1], P[1][1], P[2][1], P[3][1]) > 0.35) continue;
         quad(AP, null, P[0], P[3], P[2], P[1]); for(const v of [P[0], P[3], P[2], P[0], P[2], P[1]]) AU.push(v[0] / sa, v[2] / sa); nu++; }
       this.nunder = nu; }
     const grp = new THREE.Group(); grp.name = "bridgekit";
