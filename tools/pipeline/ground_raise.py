@@ -213,6 +213,15 @@ def main():
         qx, qz = map(float, os.environ["GR_DBG"].split(",")); i = int(round((qx - g["x0"]) / st)); j = int(round((qz - g["z0"]) / st)); sl = (slice(j - 3, j + 4), slice(i - 3, i + 4))
         for nm, A in (("GS0", GS0), ("NODEB", NODEB), ("COVN", COVN), ("CAP", CAP), ("OK", OK), ("rise", rise), ("EDGED", EDGED), ("EDGEH", EDGEH), ("NEW-GS0", NEW - GS0)): print(nm); print(np.round(np.asarray(A[sl], float), 2))
     if os.environ.get("GR_DRY"): return
+    # v119: 1 節点だけ突き出た上げ（高架・陸橋の床版や高い段の路面へ向けて上げた 4m 格子のとがり）を、周りの高さまで下げる（元の地面より下げない）
+    nsp = 0
+    for _ in range(3):
+        P_ = np.pad(NEW, 1, mode="edge"); n4 = np.stack([P_[:-2, 1:-1], P_[2:, 1:-1], P_[1:-1, :-2], P_[1:-1, 2:]])
+        n8 = np.concatenate([n4, np.stack([P_[:-2, :-2], P_[:-2, 2:], P_[2:, :-2], P_[2:, 2:]])])
+        sp = (NEW > GS0 + 0.05) & (NEW > n4.max(0) + 0.3) & (NEW > n8.mean(0) + 0.5)
+        if not sp.any(): break
+        NEW = np.where(sp, np.maximum(GS0, n4.max(0)), NEW); nsp += int(sp.sum())
+    print("despiked", nsp)
     H1 = np.where(np.abs(NEW - GS0) > 0.004, np.round((NEW + 0.12) * 100), H0).astype(np.int64)
     ch = H1 != H0
     print("changed nodes", int(ch.sum()), "slope updates", nsl, "max rise", float(((H1 - H0) / 100).max()))
