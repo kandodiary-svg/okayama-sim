@@ -189,7 +189,7 @@ class Surf:
         if s.CF is not None and not s.CF.M: s.CF = None
         # v108: 画面と同じく clear.json で消した三角形は除く
         cp = os.path.join(data, "clear.json"); s.CL = json.load(open(cp)).get("chunks", {}) if os.path.exists(cp) else {}
-        rp = os.path.join(data, "roadfix.json"); s.RF = json.load(open(rp)) if os.path.exists(rp) else None
+        import sys; sys.path.insert(0, HERE); import rfpack; s.RF = rfpack.load(data)   # v120: tri は roadfix_tri.bin
     def tile(s, tk):
         if tk in s.cache: return s.cache[tk]
         f = "road@" + tk; tris = []; deep = []

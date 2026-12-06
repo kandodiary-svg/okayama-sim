@@ -83,7 +83,7 @@ def main():
             b = DH[jj, ii]; u = UPH[jj, ii]; return np.where(np.isfinite(u) & (np.abs(y - u) < np.abs(y - b)), u, b)
         return (hk(j, i) * (1 - tx) + hk(j, i + 1) * tx) * (1 - tz) + (hk(j + 1, i) * (1 - tx) + hk(j + 1, i + 1) * tx) * tz
     G = Geo(DATA); LF = Lift(os.path.join(DATA, "lift.json")); CF = Conform(os.path.join(DATA, "conform.bin"))
-    CL = json.load(open(os.path.join(DATA, "clear.json")))["chunks"]; RF = json.load(open(os.path.join(DATA, "roadfix.json")))["tri"]
+    CL = json.load(open(os.path.join(DATA, "clear.json")))["chunks"]; RF = __import__("rfpack").load(DATA)["tri"]   # v120: tri は roadfix_tri.bin
     BJ = json.load(open(os.path.join(DATA, "bridges.json")))["b"]
     BP = np.vstack([np.c_[np.array(b["p"]).reshape(-1, 3)[:, [0, 2]], np.maximum(np.array(b["wl"]), np.array(b["wr"])) / 100 + 1.0, np.array(b["p"]).reshape(-1, 3)[:, 1]] for b in BJ])
     btree = cKDTree(BP[:, :2])
