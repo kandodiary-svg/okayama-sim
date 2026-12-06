@@ -6773,8 +6773,8 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     }
     // v118: 陸橋の下・脇の地上の道の舗装の下敷き（走行格子の車道の升、下の段の高さの 7cm 下）。PLATEAU の路面が段の境で消された・
     //       引き上げられた所の穴（地面とその縁の小さな壁がのこぎり歯に見えた。b8 中島竹田橋の東）を同じ舗装でふさぐ。周りが全部車道の升だけ
-    this.nounderg = /[?&]nounderg=1/.test(location.search); this.noufl = /[?&]noundfloat=1/.test(location.search);
-    if(Car.G && !/[?&]nobkunder=1/.test(location.search)){ const G = Car.G, st = G.step, inc = new Map(); let nu = 0;
+    this.nounderg = /[?&]nounderg=1/.test(location.search); this.noufl = /[?&]noundfloat=1/.test(location.search); this.noudeck = /[?&]noundeck=1/.test(location.search);
+    if(Car.G && !/[?&]nobkunder=1/.test(location.search)){ const G = Car.G, st = G.step, inc = new Map(), FL = new Set(); let nu = 0, nfl = 0;
       const key = (i, j) => j * G.nx + i, isK = (i, j) => i >= 0 && j >= 0 && i < G.nx && j < G.nz && G.K[key(i, j)] === 1;
       // 高架下 v119: 1 升を下敷きに入れるか調べる（lim: 下の道がこれより高い升は除く = 床版・取り付けの高さの道）
       const tryCell = (a, c, lim) => {
@@ -6792,8 +6792,8 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
         // 高架下 v119e: 地面が既に道の高さ（±0.2m。clampGround の uraise が道の 0.1m 下へそろえた所）なら張らない。地面の道の色（RoadTint）と
         //       下敷きの黒い色の境が 2m 升のギザギザの縁に見えていた（国道2号の高架下 (3345,3820)）。?nounderg=1 で元のまま
         if(!this.nounderg && GroundSurf.H){ const g0 = GroundSurf.at(G.x0 + (a + 0.5) * st, G.z0 + (c + 0.5) * st); if(g0 === g0 && Math.abs(g0 - (hh - 0.1)) < 0.2) return;
-          // v119f: 地面より 2m 以上高く、その高さの路面（road_dem）も無い所（路面の無い中段の取り付け道）には張らない。宙に浮いた黒い板に見えた（山陽道の下 (-1957,-4600) で地面 8m の上 14.6m）。?noundfloat=1 で元のまま
-          if(!this.noufl && g0 === g0 && hh - g0 > 2.0 && !(D === D && Math.abs(D - hb) < 0.5)) return; }
+          // v119f: 地面より 2m 以上高く、その高さの路面（road_dem）も無い所（路面の無い中段の取り付け道）は床版にする（下の v119h）。?noundfloat=1 で張らない
+          if(g0 === g0 && hh - g0 > 2.0 && !(D === D && Math.abs(D - hb) < 0.5)){ if(this.noufl) return; FL.add(kk); } }
         inc.set(kk, hh); };
       for(const b of this.B){ if(b.kind === "ramp") continue; const r = b.wm + 12;
         for(let i = -4; i < b.n + 4; i++){ const k = Math.max(0, Math.min(b.n - 1, i)), ex = i < 0 ? i * 2 : i >= b.n ? (i - b.n + 1) * 2 : 0;
@@ -6812,8 +6812,14 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
         const P = [[x0, hv(a, c, hb), z0], [x0 + st, hv(a + 1, c, hb), z0], [x0 + st, hv(a + 1, c + 1, hb), z0 + st], [x0, hv(a, c + 1, hb), z0 + st]];
         for(const v of P){ if(!(v[1] === v[1])) v[1] = hb; v[1] -= 0.07; }
         if(Math.max(P[0][1], P[1][1], P[2][1], P[3][1]) - Math.min(P[0][1], P[1][1], P[2][1], P[3][1]) > 0.35) continue;
-        quad(AP, null, P[0], P[3], P[2], P[1]); for(const v of [P[0], P[3], P[2], P[0], P[2], P[1]]) AU.push(v[0] / sa, v[2] / sa); nu++; }
-      this.nunder = nu; }
+        quad(AP, null, P[0], P[3], P[2], P[1]); for(const v of [P[0], P[3], P[2], P[0], P[2], P[1]]) AU.push(v[0] / sa, v[2] / sa); nu++;
+        // v119h: 地面より 2m 以上高く路面（road_dem）の無い升（PLATEAU に路面の無い取り付け道・中段。富浜町 (2081,4356)・青江 (-2310,4035)・山陽道の下）は、
+        //        下敷きを床版にする: 0.8m 下に裏面、外周（隣が下敷きでない・高さが 0.35m 超ちがう辺）に縁の壁。薄い板が宙に浮いた黒い板に見えていた。?noundeck=1 で板のまま
+        if(FL.has(kk) && !this.noudeck){ const D8 = 0.8, Q = P.map(v => [v[0], v[1] - D8, v[2]]); quad(CP, CC, Q[0], Q[1], Q[2], Q[3], concD); nfl++;
+          const nb = [[a, c - 1, 0, 1], [a + 1, c, 1, 2], [a, c + 1, 2, 3], [a - 1, c, 3, 0]];
+          for(const [na, nc, e0, e1] of nb){ const h2 = inc.get(key(na, nc)); if(h2 !== undefined && Math.abs(h2 - hb) <= 0.35 && FL.has(key(na, nc))) continue;
+            const A = P[e0], B = P[e1], A2 = Q[e0], B2 = Q[e1]; quad(CP, CC, A, B, B2, A2, conc); quad(CP, CC, A, A2, B2, B, conc); } } }
+      this.nunder = nu; this.nundeck = nfl; }
     const grp = new THREE.Group(); grp.name = "bridgekit";
     const g1 = new THREE.BufferGeometry(); g1.setAttribute("position", new THREE.Float32BufferAttribute(CP, 3)); g1.setAttribute("color", new THREE.Float32BufferAttribute(CC, 3)); g1.computeVertexNormals();
     const m1 = new THREE.Mesh(g1, mat({ mat: "color", layer: "bridge" })); m1.castShadow = true; m1.receiveShadow = true; grp.add(m1);
