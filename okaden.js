@@ -6166,7 +6166,7 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {},
 const Clear = { M: null, ready: null, n: 0,
   init(j){ this.M = (j && j.chunks) || null; },
   apply(c, buf){
-    const L = this.M && this.M[c.file + ":" + c.pos]; if(!L) return;
+    const L = this.M && this.M[c.file + ":" + c.pos]; if(!L || /[?&]noclear=1/.test(location.search)) return;
     const q = new Int16Array(buf, c.pos, c.count * 3), keepFlat = c.layer === "road" && !this.noflat, sc = c.scale;
     for(const t of L){ const b = t * 9; if(b + 8 >= q.length) continue;
       // v118: 元の形で平らな路面（高さの差 10cm 未満）は消さない。v108 の orphan_road は持ち上げ（lift.json）の後の傾きで選んだため、
@@ -6551,6 +6551,10 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     if(Car.G && Car.G.UM && !/[?&]nougraise=1/.test(location.search)){ const C = Car.G, RD = new Uint8Array(buf, g.nx * g.nz * 3, g.nx * g.nz), WW = new Uint8Array(buf, g.nx * g.nz * 2, g.nx * g.nz); let nr = 0;
       const cand = [];   // [x, z, 下の道の高さ, 上の段の高さ]
       for(const [kk, u] of C.UM){ if(C.K[kk] !== 1) continue; const lo = C.H[kk] / 100, up = C.UH[u] / 100; if(up - lo < 2.5) continue; cand.push(C.x0 + (kk % C.nx + 0.5) * C.step, C.z0 + (Math.floor(kk / C.nx) + 0.5) * C.step, lo, up); }
+      // 高架下 v119d: 作り直した橋（BridgeKit）の床版の下の地上の道の升も（東中島の国道250号の橋の下 (1408,1050) で、路面の無い道の升の地面が波打っていた）
+      if(this.B.length && !/[?&]noubk=1/.test(location.search)) for(const b of this.B){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 0; i < b.n; i++){ x0 = Math.min(x0, b.X[i]); x1 = Math.max(x1, b.X[i]); z0 = Math.min(z0, b.Z[i]); z1 = Math.max(z1, b.Z[i]); }
+        const r = b.wm + 2; for(let i = Math.max(0, Math.floor((x0 - r - C.x0) / C.step)); i <= Math.min(C.nx - 1, Math.floor((x1 + r - C.x0) / C.step)); i++) for(let j = Math.max(0, Math.floor((z0 - r - C.z0) / C.step)); j <= Math.min(C.nz - 1, Math.floor((z1 + r - C.z0) / C.step)); j++){
+          const kk = j * C.nx + i; if(C.K[kk] !== 1 || C.UM.has(kk)) continue; const x = C.x0 + (i + 0.5) * C.step, z = C.z0 + (j + 0.5) * C.step, lo = C.H[kk] / 100, a = this.at(x, z, 0.5); if(!a || a[0] - lo < 2.5) continue; cand.push(x, z, lo, a[0]); } }
       for(const l of (jrj && jrj.lines) || []){ const p = l.p || [], el = l.el || [], n = p.length / 3;
         for(let q = 0; q < n; q++){ if(!el[q]) continue; const px = p[3 * q], py = p[3 * q + 1], pz = p[3 * q + 2];
           for(let dx = -6; dx <= 6; dx += C.step) for(let dz = -6; dz <= 6; dz += C.step){ if(dx * dx + dz * dz > 36) continue; const x = px + dx, z = pz + dz, i = Math.floor((x - C.x0) / C.step), j = Math.floor((z - C.z0) / C.step);
@@ -6560,7 +6564,10 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
         for(let i = Math.max(0, Math.floor((cx - 3 - g.x0) / g.step)); i <= Math.min(g.nx - 1, Math.ceil((cx + 3 - g.x0) / g.step)); i++) for(let j = Math.max(0, Math.floor((cz - 3 - g.z0) / g.step)); j <= Math.min(g.nz - 1, Math.ceil((cz + 3 - g.z0) / g.step)); j++){
           const k = j * g.nx + i; if(seen.has(k)) continue; const x = g.x0 + i * g.step, z = g.z0 + j * g.step; if(Math.abs(x - cx) > 3 || Math.abs(z - cz) > 3) continue; seen.add(k);
           if(WW[k]) continue; const off = RD[k] ? 0.35 : 0.12, gy = H[k] / 100 - off; let D = GroundDrape.H ? GroundDrape.at(x, z, lo) : NaN; if(!(D === D) || Math.abs(D - lo) > 0.6) D = lo;
-          if(D > up - 2.0 || D - 0.1 <= gy || D - 0.1 - gy > 1.0) continue;
+          if(D > up - 2.0 || Math.abs(D - 0.1 - gy) < 0.03 || Math.abs(D - 0.1 - gy) > 1.0) continue;
+          if(gy > D - 0.1){   // v119d: 道より高い地面（波・山）は道の面の 0.1m 下へ下げる。その節点の升に地面の高さの別の道がある所は下げない
+            if(/[?&]noulow=1/.test(location.search)) continue; const kq = Math.floor((z - C.z0) / C.step) * C.nx + Math.floor((x - C.x0) / C.step); if(C.K[kq] === 1 && Math.abs(C.H[kq] / 100 - gy) < 0.4 && C.H[kq] / 100 > D + 0.3) continue;
+            H[k] = Math.round((D - 0.1 + off) * 100); nr++; this.ulow = (this.ulow || 0) + 1; continue; }
           let low = false; for(let a = -1; a <= 1 && !low; a++) for(let b = -1; b <= 1; b++){ const ii = Math.floor((x - C.x0) / C.step) + a, jj = Math.floor((z - C.z0) / C.step) + b; if(ii < 0 || jj < 0 || ii >= C.nx || jj >= C.nz) continue;
             const kq = jj * C.nx + ii; if(C.K[kq] === 1 && C.H[kq] / 100 < D - 0.3){ low = true; break; } }   // すぐ横に低い道（掘り下げ）がある所は上げない
           if(low) continue;
@@ -6915,7 +6922,7 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
         for(let v = 1; v < 9; v += 3) out[t + v] = q[t + v]; this.unlift = (this.unlift || 0) + 1; } }
     // v107: 路面・標示で、持ち上げた頂点と持ち上げない頂点がまたがって急な坂（勾配 0.4 以上・高さの差 0.6m 以上）になった三角形は消す
     //       （持ち上げの縁・くぐる道の帯の縁で、路面が斜めの壁やトゲのように伸びていた。縁は擁壁と床版が受け持つ）
-    if(c.layer === "road" || c.layer === "mark" || c.layer === "bridge"){
+    if((c.layer === "road" || c.layer === "mark" || c.layer === "bridge") && !/[?&]nolcut=1/.test(location.search)){
       const mk = c.layer === "mark";
       for(let t = 0; t + 8 < n * 3; t += 9){ let lo = 1e9, hi = -1e9;
         for(let v = 0; v < 9; v += 3){ const d = (out[t + v + 1] - q[t + v + 1]) * sc; if(d < lo) lo = d; if(d > hi) hi = d; }
