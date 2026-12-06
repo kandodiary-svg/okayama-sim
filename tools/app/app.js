@@ -4861,6 +4861,9 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
      下を道が通る所は柱＋梁）、橋台。上下線が別の橋でつながっている側（rl / rr = 0）は欄干・外面を付けない。
    ・走行格子の高さ（Car.hAt）も橋の上は縦断の高さ（車線は bridge_kit.py で縦断へ置き直してある） */
 const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
+  // v121: 床版の中（縁 +0.1m）の路面・白線・穴埋めは、合流の所（tol 0.8m）でも縦断から 1.5m 以内なら床版の高さへ置く。首部大橋（-1932,-1816）の
+  //       分かれ目で、車線（走行格子）の高さのまま 1m 上に残った路面の切れ端の周りに縁の壁が立ち、車道の真ん中に板が並んでいた（?nobktol=1 で前のまま）
+  TMIN: /[?&]nobktol=1/.test(location.search) ? 0 : 1.5, noopen3: /[?&]noopen3=1/.test(location.search),
   init(j){
     if(/[?&]nobk=1/.test(location.search)) return;   // 確認用: 作り直す前の橋
     this.xcut = (j && j.xcut) || {};
@@ -4892,7 +4895,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     return true;
   },
   // (x,z) が橋の範囲（半幅＋m）の中なら [縦断の高さ, 橋, 左が正の横の位置 d, 半幅 wl, wr, s]。y があれば縦断に近い橋（ytol 以内）だけ。無ければ null
-  at(x, z, m = 0, y, ytol = 2.5){
+  at(x, z, m = 0, y, ytol = 2.5, tmin = 0){
     const l = this.map.get(Math.floor(x / this.C) * 65536 + Math.floor(z / this.C)); if(!l) return null;
     let best = null, bd = 1e9;
     for(const v of l){ const b = this.B[v >> 16], i = v & 65535, ax = b.X[i], az = b.Z[i], vx = b.X[i + 1] - ax, vz = b.Z[i + 1] - az, L2 = vx * vx + vz * vz || 1e-9;
@@ -4903,7 +4906,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       const wl = b.WL[i] + (b.WL[i + 1] - b.WL[i]) * t, wr = b.WR[i] + (b.WR[i + 1] - b.WR[i]) * t;
       if(d > wl + m || d < -wr - m) continue;
       const yy = b.Y[i] + (b.Y[i + 1] - b.Y[i]) * t;
-      if(y !== undefined && Math.abs(y - yy) > Math.min(ytol, b.tol)) continue;   // tol: 立体交差の合流の所は 0.8m（別の段の路面を巻き込まない）
+      if(y !== undefined && Math.abs(y - yy) > Math.max(tmin, Math.min(ytol, b.tol))) continue;   // tol: 立体交差の合流の所は 0.8m（別の段の路面を巻き込まない）。tmin: 床版の中の路面は 1.5m まで（v121）
       const e = Math.abs(d) + (y !== undefined ? Math.abs(y - yy) * 2 : 0); if(e < bd){ bd = e; best = [yy, b, d, wl, wr, b.S[i] + L * t]; } }
     return best;
   },
@@ -4981,7 +4984,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       const up = c.layer === "mark" ? 0.025 : (this.SURF[c.mat] !== undefined ? this.SURF[c.mat] : 0);
       const RY = this.nramp ? new Float32Array(n).fill(NaN) : null;   // v118: 坂へ置いた頂点の高さ
       for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc;
-        const a = this.at(x, z, 0.1, y, 2.5); if(!a) continue;   // 床版の外（欄干の外）の頂点は動かさない（はみ出した歩道がしわになる）
+        const a = this.at(x, z, 0.1, y, 2.5, this.TMIN); if(!a) continue;   // 床版の外（欄干の外）の頂点は動かさない（はみ出した歩道がしわになる）
         const v = (a[0] + up - o[1]) / sc;
         if(out instanceof Int16Array && (v > 32767 || v < -32768)) out = Float32Array.from(out);
         out[i + 1] = out instanceof Int16Array ? Math.round(v) : v; m++;
@@ -5004,7 +5007,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
   // 世界座標の頂点列（穴埋めの帯など）を縦断の高さへ。dy: 縦断からのずれ
   applyWorld(T, dy = -0.02){ if(!T) return T;
     this.lcWorld(T, dy);
-    if(!this.B.length) return T; for(let i = 0; i + 2 < T.length; i += 3){ const a = this.at(T[i], T[i + 2], 0.1, T[i + 1], 2.5); if(a) T[i + 1] = a[0] + dy; } return T; },
+    if(!this.B.length) return T; for(let i = 0; i + 2 < T.length; i += 3){ const a = this.at(T[i], T[i + 2], 0.1, T[i + 1], 2.5, this.TMIN); if(a) T[i + 1] = a[0] + dy; } return T; },
   lcWorld(T, dy = -0.02){ if(!T) return T;
     if(this.LR && this.LR.size) for(let i = 0; i + 2 < T.length; i += 3){ const r = this.lcAt(T[i], T[i + 2], T[i + 1]); if(!r) continue;   // v113: 踏切の前後の穴埋めの帯もレール面へ（lcSnap と同じ重み）
       const w = r[1] <= 2.8 ? 1 : 0.5 + 0.5 * Math.cos(Math.PI * (r[1] - 2.8) / 4.2); T[i + 1] += (r[0] + dy - T[i + 1]) * w; }
@@ -5268,7 +5271,9 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
             RP.push(...f0, ...f1, ...t(f1, 0.8), ...f0, ...t(f1, 0.8), ...t(f0, 0.8)); RU.push(s0, 1, s1, 1, s1, 0, s0, 1, s1, 0, s0, 0);
             for(let k = 0; k < 6; k++) RC.push(...steel);
           } else {
-            const lo0 = [o0[0], o0[1] - D + 0.55, o0[2]], lo1 = [o1[0], o1[1] - D + 0.55, o1[2]], hi0 = [o0[0], o0[1] - 0.05, o0[2]], hi1 = [o1[0], o1[1] - 0.05, o1[2]];
+            // v121: 欄干の無い側の外面は縦断の 0.3m 下から（となりと 0.1m ずれた所で、車道を横切る黒い筋に見えた。首部大橋）
+            const ht = this.noopen3 ? 0.05 : 0.3;
+            const lo0 = [o0[0], o0[1] - D + 0.55, o0[2]], lo1 = [o1[0], o1[1] - D + 0.55, o1[2]], hi0 = [o0[0], o0[1] - ht, o0[2]], hi1 = [o1[0], o1[1] - ht, o1[2]];
             if(side > 0) quad(CP, CC, hi0, lo0, lo1, hi1, concD); else quad(CP, CC, hi0, hi1, lo1, lo0, concD);
           }
         }
