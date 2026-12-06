@@ -4255,12 +4255,13 @@ async function loadAll(){
     bufs.drive = gresDecode(bufs.drive, sc.drive.nx, sc.drive.nz, new Int16Array(bufs.ground, 0, sc.ground.nx * sc.ground.nz), sc.ground.nx, sc.ground.nz);
   const ortho = await texP;
   await _memlog("core");
+  if(sc.drive && bufs.drive) Car.setGrid(sc.drive, bufs.drive);   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
   try { await Lift.ready; const jrj = await JP.jr.catch(() => null); if(sc.ground && bufs.ground) BridgeKit.clampGround(sc.ground, bufs.ground, jrj); } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   try { if(sc.ground && bufs.ground) GroundSurf.set(sc.ground, bufs.ground); } catch(e){ console.warn("ground surf", e); }   // v116
   S._bufs = bufs; S._ortho = ortho;
   if(OrthoPages.active){ await OrthoPages.prime({x:0, z:0}); buildGroundOV(sc.ground, bufs.ground); groundTick({x:0, y:0, z:0}, false, 0, 99); }
   else buildGround(sc.ground, bufs.ground, ortho);
-  if(sc.drive && bufs.drive){ Car.setGrid(sc.drive, bufs.drive); RoadTint.load(sc.ground); try { AvenueFix.apply(); } catch(e){ console.warn("avenue", e); } }
+  if(sc.drive && bufs.drive){ RoadTint.load(sc.ground); try { AvenueFix.apply(); } catch(e){ console.warn("avenue", e); } }
   if(Clear.ready) await Clear.ready;   // v107
   await Lift.ready; try { Lift.build(); } catch(e){ console.warn("lift walls", e); }   // v102
   try { BridgeKit.build(); } catch(e){ console.warn("bridgekit", e); }   // v112
@@ -6519,7 +6520,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     return T; },
   // v112: 地面（4m 格子、cm）のうち、橋の範囲（＋2m、両端 3m を除く）で桁の下面より高い所を下面の 0.3m 下へ（堤防が橋の路面を突き抜けていた）
   clampGround(g, buf, jrj){
-    const H = new Int16Array(buf, 0, g.nx * g.nz); let m = 0; this.G = { g, H };   // 確認用（地面の高さ: gAt）
+    const H = new Int16Array(buf, 0, g.nx * g.nz); let m = 0; this.G = { g, H }; this.jrj = jrj;   // 確認用（地面の高さ: gAt）
     for(const b of this.B){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 0; i < b.n; i++){ x0 = Math.min(x0, b.X[i]); x1 = Math.max(x1, b.X[i]); z0 = Math.min(z0, b.Z[i]); z1 = Math.max(z1, b.Z[i]); }
       const r = b.wm + 6, i0 = Math.max(0, Math.floor((x0 - r - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((x1 + r - g.x0) / g.step)), j0 = Math.max(0, Math.floor((z0 - r - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((z1 + r - g.z0) / g.step));
       const Lb = b.S[b.n - 1];
@@ -6544,6 +6545,27 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
           if(!(D === D) || D > deck - 2.0 || D - 0.1 <= gy || D - 0.1 - gy > 1.0) continue;
           H[k] = Math.round((D - 0.1 + off) * 100); nr++; } }
       this.graise = nr; }
+    // 高架下 v119: 高架道路・陸橋（上に 2.5m 以上高い別の段がある車道の升）と線路の高架の下の、地上の道の 3m 以内の地面を、その道の
+    //       なめらかな面（無ければ走行の高さ）の 0.1m 下まで上げる（1m まで）。PLATEAU の路面の切れ目・縁から 0.3〜1m 下の地面が見え、
+    //       路面の縁の段・のこぎり歯になっていた（青江 (292,4094)、岡山駅北の線路沿い (-397,167) など）。`?nougraise=1` で無効
+    if(Car.G && Car.G.UM && !/[?&]nougraise=1/.test(location.search)){ const C = Car.G, RD = new Uint8Array(buf, g.nx * g.nz * 3, g.nx * g.nz), WW = new Uint8Array(buf, g.nx * g.nz * 2, g.nx * g.nz); let nr = 0;
+      const cand = [];   // [x, z, 下の道の高さ, 上の段の高さ]
+      for(const [kk, u] of C.UM){ if(C.K[kk] !== 1) continue; const lo = C.H[kk] / 100, up = C.UH[u] / 100; if(up - lo < 2.5) continue; cand.push(C.x0 + (kk % C.nx + 0.5) * C.step, C.z0 + (Math.floor(kk / C.nx) + 0.5) * C.step, lo, up); }
+      for(const l of (jrj && jrj.lines) || []){ const p = l.p || [], el = l.el || [], n = p.length / 3;
+        for(let q = 0; q < n; q++){ if(!el[q]) continue; const px = p[3 * q], py = p[3 * q + 1], pz = p[3 * q + 2];
+          for(let dx = -6; dx <= 6; dx += C.step) for(let dz = -6; dz <= 6; dz += C.step){ if(dx * dx + dz * dz > 36) continue; const x = px + dx, z = pz + dz, i = Math.floor((x - C.x0) / C.step), j = Math.floor((z - C.z0) / C.step);
+            if(i < 0 || j < 0 || i >= C.nx || j >= C.nz) continue; const kk = j * C.nx + i; if(C.K[kk] !== 1 || C.UM.has(kk)) continue; const lo = C.H[kk] / 100; if(py - lo < 4) continue; cand.push(C.x0 + (i + 0.5) * C.step, C.z0 + (j + 0.5) * C.step, lo, py - 1.5); } } }
+      const seen = new Set();
+      for(let q = 0; q < cand.length; q += 4){ const cx = cand[q], cz = cand[q + 1], lo = cand[q + 2], up = cand[q + 3];
+        for(let i = Math.max(0, Math.floor((cx - 3 - g.x0) / g.step)); i <= Math.min(g.nx - 1, Math.ceil((cx + 3 - g.x0) / g.step)); i++) for(let j = Math.max(0, Math.floor((cz - 3 - g.z0) / g.step)); j <= Math.min(g.nz - 1, Math.ceil((cz + 3 - g.z0) / g.step)); j++){
+          const k = j * g.nx + i; if(seen.has(k)) continue; const x = g.x0 + i * g.step, z = g.z0 + j * g.step; if(Math.abs(x - cx) > 3 || Math.abs(z - cz) > 3) continue; seen.add(k);
+          if(WW[k]) continue; const off = RD[k] ? 0.35 : 0.12, gy = H[k] / 100 - off; let D = GroundDrape.H ? GroundDrape.at(x, z, lo) : NaN; if(!(D === D) || Math.abs(D - lo) > 0.6) D = lo;
+          if(D > up - 2.0 || D - 0.1 <= gy || D - 0.1 - gy > 1.0) continue;
+          let low = false; for(let a = -1; a <= 1 && !low; a++) for(let b = -1; b <= 1; b++){ const ii = Math.floor((x - C.x0) / C.step) + a, jj = Math.floor((z - C.z0) / C.step) + b; if(ii < 0 || jj < 0 || ii >= C.nx || jj >= C.nz) continue;
+            const kq = jj * C.nx + ii; if(C.K[kq] === 1 && C.H[kq] / 100 < D - 0.3){ low = true; break; } }   // すぐ横に低い道（掘り下げ）がある所は上げない
+          if(low) continue;
+          H[k] = Math.round((D - 0.1 + off) * 100); nr++; } }
+      this.uraise = nr; }
     // 高架下 v119: 橋・高架の範囲（床版＋15m）で 1〜2 節点だけ突き出た地面のとがり（4m 格子のピラミッド状の山。路面に覆われず、高架下の
     //       アスファルト色の山に見えた。赤穂線・国道53号の高架下 (576,-1824) +2.2m など）を周りの高さへ均す。とがりの上 0.6m 以内に
     //       地上の道の面がある所（路面の下を埋めている所）は残す。`?nodespike=1` で無効
@@ -6738,20 +6760,32 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     //       引き上げられた所の穴（地面とその縁の小さな壁がのこぎり歯に見えた。b8 中島竹田橋の東）を同じ舗装でふさぐ。周りが全部車道の升だけ
     if(Car.G && !/[?&]nobkunder=1/.test(location.search)){ const G = Car.G, st = G.step, inc = new Map(); let nu = 0;
       const key = (i, j) => j * G.nx + i, isK = (i, j) => i >= 0 && j >= 0 && i < G.nx && j < G.nz && G.K[key(i, j)] === 1;
+      // 高架下 v119: 1 升を下敷きに入れるか調べる（lim: 下の道がこれより高い升は除く = 床版・取り付けの高さの道）
+      const tryCell = (a, c, lim) => {
+        const kk = key(a, c); if(inc.has(kk) || !isK(a, c)) return;
+        if(!(isK(a - 1, c) && isK(a + 1, c) && isK(a, c - 1) && isK(a, c + 1))) return;
+        const hb = G.H[kk] / 100; if(hb > lim) return;   // 橋の高さの道（床版・取り付け）は除く
+        // 高架下 v119: 周り 8 升のうち 3 升以上が 0.3m 以内の高さの所だけ（ひとつだけ高さの違う升は使わない）。角の高さは高さのそろう升だけで
+        //       平均し、角の高さの差が 0.35m を超える四角は作らない（取り付けの坂・上の段の升と平均して、黒い斜めのヒレ・山ができていた。
+        //       岡山西バイパス (-3125,3755)、富浜町 (2007,4371)、国道2号 (971,4259)）。地上の道のなめらかな面（road_dem）があればその高さ
+        let nok = 0; for(let da = -1; da <= 1; da++) for(let dc = -1; dc <= 1; dc++){ if(!da && !dc) continue; const h2 = G.H[key(a + da, c + dc)] / 100; if(Math.abs(h2 - hb) <= 0.3) nok++; }
+        if(nok < 3) return;
+        { const GS = GroundSurf; if(GS.W){ const x = G.x0 + (a + 0.5) * st, z = G.z0 + (c + 0.5) * st, i = Math.round((x - GS.g.x0) / GS.g.st), j = Math.round((z - GS.g.z0) / GS.g.st);
+            if(i >= 0 && j >= 0 && i < GS.g.nx && j < GS.g.nz && GS.W[j * GS.g.nx + i]) return; } }   // 川・水路の上（橋の下の走行格子の段）には張らない
+        const D = GroundDrape.H ? GroundDrape.at(G.x0 + (a + 0.5) * st, G.z0 + (c + 0.5) * st, hb) : NaN;
+        inc.set(kk, D === D && Math.abs(D - hb) < 0.5 ? D : hb); };
       for(const b of this.B){ if(b.kind === "ramp") continue; const r = b.wm + 12;
         for(let i = -4; i < b.n + 4; i++){ const k = Math.max(0, Math.min(b.n - 1, i)), ex = i < 0 ? i * 2 : i >= b.n ? (i - b.n + 1) * 2 : 0;
           const cx = b.X[k] + b.TX[k] * ex, cz = b.Z[k] + b.TZ[k] * ex;
-          for(let a = Math.floor((cx - r - G.x0) / st); a <= Math.floor((cx + r - G.x0) / st); a++) for(let c = Math.floor((cz - r - G.z0) / st); c <= Math.floor((cz + r - G.z0) / st); c++){
-            const kk = key(a, c); if(inc.has(kk) || !isK(a, c)) continue;
-            if(!(isK(a - 1, c) && isK(a + 1, c) && isK(a, c - 1) && isK(a, c + 1))) continue;
-            const hb = G.H[kk] / 100; if(hb > b.Y[k] - 1.5) continue;   // 橋の高さの道（床版・取り付け）は除く
-            // 高架下 v119: 周り 8 升のうち 3 升以上が 0.3m 以内の高さの所だけ（ひとつだけ高さの違う升は使わない）。角の高さは高さのそろう升だけで
-            //       平均し、角の高さの差が 0.35m を超える四角は作らない（取り付けの坂・上の段の升と平均して、黒い斜めのヒレ・山ができていた。
-            //       岡山西バイパス (-3125,3755)、富浜町 (2007,4371)、国道2号 (971,4259)）。地上の道のなめらかな面（road_dem）があればその高さ
-            let nok = 0; for(let da = -1; da <= 1; da++) for(let dc = -1; dc <= 1; dc++){ if(!da && !dc) continue; const h2 = G.H[key(a + da, c + dc)] / 100; if(Math.abs(h2 - hb) <= 0.3) nok++; }
-            if(nok < 3) continue;
-            const D = GroundDrape.H ? GroundDrape.at(G.x0 + (a + 0.5) * st, G.z0 + (c + 0.5) * st, hb) : NaN;
-            inc.set(kk, D === D && Math.abs(D - hb) < 0.5 ? D : hb); } } }
+          for(let a = Math.floor((cx - r - G.x0) / st); a <= Math.floor((cx + r - G.x0) / st); a++) for(let c = Math.floor((cz - r - G.z0) / st); c <= Math.floor((cz + r - G.z0) / st); c++) tryCell(a, c, b.Y[k] - 1.5); } }
+      // 高架下 v119: 作り直した橋の外でも、上に別の段の道（高架・陸橋。2.5m 以上上）がある車道の升（PLATEAU の高架の下）
+      if(G.UM && !/[?&]noumunder=1/.test(location.search)) for(const [kk, u] of G.UM){ const up = G.UH[u] / 100; if(up - G.H[kk] / 100 < 2.5) continue; tryCell(kk % G.nx, Math.floor(kk / G.nx), up - 1.5); }
+      // 高架下 v119: 線路の高架（JR の el の点）の下 7m 以内で、レールより 4m 以上低い車道の升
+      const jl = (this.jrj && this.jrj.lines) || [];
+      if(!/[?&]nojrunder=1/.test(location.search)) for(const l of jl){ const p = l.p || [], el = l.el || [], n = p.length / 3;
+        for(let q = 0; q < n; q++){ if(!el[q]) continue; const px = p[3 * q], py = p[3 * q + 1], pz = p[3 * q + 2];
+          for(let a = Math.floor((px - 7 - G.x0) / st); a <= Math.floor((px + 7 - G.x0) / st); a++) for(let c = Math.floor((pz - 7 - G.z0) / st); c <= Math.floor((pz + 7 - G.z0) / st); c++){
+            const x = G.x0 + (a + 0.5) * st, z = G.z0 + (c + 0.5) * st; if((x - px) ** 2 + (z - pz) ** 2 > 49) continue; tryCell(a, c, py - 4.0); } } }
       const hv = (a, c, h0) => { let s = 0, w = 0; for(const [da, dc] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]){ const h = inc.get(key(a + da, c + dc)); if(h !== undefined && Math.abs(h - h0) < 0.3){ s += h; w++; } } return w ? s / w : NaN; };
       for(const [kk, hb] of inc){ const a = kk % G.nx, c = Math.floor(kk / G.nx), x0 = G.x0 + a * st, z0 = G.z0 + c * st;
         const P = [[x0, hv(a, c, hb), z0], [x0 + st, hv(a + 1, c, hb), z0], [x0 + st, hv(a + 1, c + 1, hb), z0 + st], [x0, hv(a, c + 1, hb), z0 + st]];
@@ -11828,6 +11862,16 @@ const Car = (() => {
     if (meta.up) { const o = n * 3 + meta.brow * meta.bnz, c = meta.up;
       const ui = new Int32Array(buf.slice(o, o + 4 * c)), uh = new Int16Array(buf.slice(o + 4 * c, o + 6 * c)), uk = new Uint8Array(buf.slice(o + 6 * c, o + 7 * c));
       G.UM = new Map(); for (let i = 0; i < c; i++) G.UM.set(ui[i], i); G.UH = uh; G.UK = uk; }
+    // 高架下 v119: 上の段のある車道の升で、下の段の高さだけが周りの車道の升（中央値）から 0.4m 超ずれて、近い高さの升が 1 つ以下の所
+    //       （下の道の高さに上の段・取り付けの高さが混じった升。富浜町 (1806,4413) 1.8→3.6m など約 440 升）を中央値へ。
+    //       高架の下を走る車が跳ね、地面の面の代わりの高さ・下敷きが山になっていた。`?nodrivespike=1` で無効
+    if (G.UM && !/[?&]nodrivespike=1/.test(location.search)) { const nx = G.nx, H = G.H, K = G.K; let nfix = 0; const N = [];
+      for (const [k] of G.UM) { if (K[k] !== 1 || k < nx + 1 || k >= H.length - nx - 1) continue; const h = H[k]; N.length = 0;
+        for (const d of [-1, 1, -nx, nx, -nx - 1, -nx + 1, nx - 1, nx + 1]) if (K[k + d] === 1) N.push(H[k + d]);
+        if (N.length < 5) continue; N.sort((a, b) => a - b); const med = N[N.length >> 1]; if (Math.abs(h - med) <= 40) continue;
+        let near = 0; for (const v of N) if (Math.abs(v - h) <= 30) near++; if (near >= 2) continue;
+        H[k] = med; nfix++; }
+      G.dspike = nfix; }
   }
   // v32: 升目 k の高さ（cm）。yref（m）があり上の段がある時は、yref に近い方の段
   function hk(k, yref) {
