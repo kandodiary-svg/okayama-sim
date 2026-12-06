@@ -6642,6 +6642,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     return best; },
   build(){
     if(this.mesh || !this.B.length) return;
+    const PIERS = [];   // v119f: 柱の [cx, cz, ux, uz, W, g, 頂点の始め, 終わり]（山陽道の上の柱を後で消す）
     const CP = [], CC = [], AP = [], AU = [], RP = [], RU = [], RC = [], SP = [], SU = [];
     const conc = [0.72, 0.71, 0.68], concD = [0.60, 0.60, 0.58], girder = [0.66, 0.65, 0.62], pierC = [0.68, 0.67, 0.64], steel = [0.50, 0.54, 0.58];
     const tri = (P, C, a, b, c, col) => { P.push(...a, ...b, ...c); if(C) for(let k = 0; k < 3; k++) C.push(...col); };
@@ -6765,8 +6766,10 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
         const l = Lp(i), r = Rp(i), cx = (l[0] + r[0]) / 2, cz = (l[2] + r[2]) / 2, W = b.WL[i] + b.WR[i], top = b.Y[i] - D, ux = -b.TZ[i], uz = b.TX[i];
         // 梁（橋脚の上、床版の幅の 9 割）
         box(cx, cz, ux, uz, W * 0.46, 0.9, top - 1.1, top + 0.02, pierC, false);
+        const pv0 = CP.length;
         if(b.kind !== "road" || W < 9){ box(cx, cz, ux, uz, Math.max(1.6, W * 0.33), 0.75, g - 1.5, top - 1.0, pierC, true); if(Car.addBlock){ for(let e = -W * 0.33; e <= W * 0.33; e += 1){ Car.addBlock(cx + ux * e, cz + uz * e, 0, g - 1.5, top - 1.0); blocks++; } } }
-        else for(const f of [-0.28, 0.28]){ const px = cx + ux * W * f, pz = cz + uz * W * f; box(px, pz, ux, uz, 0.8, 0.8, g - 1.0, top - 1.0, pierC, true); if(Car.addBlock){ Car.addBlock(px, pz, 1, g - 1.0, top - 1.0); blocks++; } } }
+        else for(const f of [-0.28, 0.28]){ const px = cx + ux * W * f, pz = cz + uz * W * f; box(px, pz, ux, uz, 0.8, 0.8, g - 1.0, top - 1.0, pierC, true); if(Car.addBlock){ Car.addBlock(px, pz, 1, g - 1.0, top - 1.0); blocks++; } }
+        PIERS.push(cx, cz, ux, uz, W, g, pv0, CP.length); }
     }
     // v118: 陸橋の下・脇の地上の道の舗装の下敷き（走行格子の車道の升、下の段の高さの 7cm 下）。PLATEAU の路面が段の境で消された・
     //       引き上げられた所の穴（地面とその縁の小さな壁がのこぎり歯に見えた。b8 中島竹田橋の東）を同じ舗装でふさぐ。周りが全部車道の升だけ
@@ -6824,7 +6827,17 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       const m3 = new THREE.Mesh(g3, mat({ mat: "railing", layer: "brail" })); m3.castShadow = true; grp.add(m3); }
     grp.traverse(o => { o.matrixAutoUpdate = false; o.updateMatrix(); });
     world.add(grp); this.mesh = grp; this.blocks = blocks;
-  } };
+    // v119f: 山陽道（MW）の路面の上（±4m）に足もとがある柱は、山陽道が読めた後で消す。高速の車線の上に立つ柱は、山陽道の路面の上下 2.6m の街の面を
+    //        抜く MWMASK で下が消え、宙で途切れて見えていた（(-2559,-4309)）。?nopiercut=1 で以前どおり
+    if(PIERS.length && !/[?&]nopiercut=1/.test(location.search)){ this.PIERS = PIERS; const t0 = performance.now(), iv = setInterval(() => {
+      if(MW.ready){ clearInterval(iv); try { this.pierFix(); } catch(e){ console.warn("pierFix", e); } } else if(performance.now() - t0 > 600000) clearInterval(iv); }, 2000); }
+  },
+  pierFix(){ const P = this.PIERS, g0 = this.mesh && this.mesh.children[0]; if(!P || !g0) return; const A = g0.geometry.attributes.position; let n = 0;
+    for(let k = 0; k < P.length; k += 8){ const [cx, cz, ux, uz, W, g, v0, v1] = P.slice(k, k + 8); let on = false;
+      for(let e = -W * 0.4; e <= W * 0.4 && !on; e += 1){ const r = MW.roadAt(cx + ux * e, cz + uz * e, g); if(r && Math.abs(r.y - g) < 4) on = true; }
+      if(!on) continue; for(let v = v0 / 3; v < v1 / 3; v++) A.setXYZ(v, A.getX(v0 / 3), A.getY(v0 / 3), A.getZ(v0 / 3)); n++;
+      if(Car.clearBlock) for(let e = -W * 0.4; e <= W * 0.4; e += 1) Car.clearBlock(cx + ux * e, cz + uz * e, 1); }   // 消した柱の当たり（高さつきの印）も消す
+    if(n){ A.needsUpdate = true; g0.geometry.computeBoundingSphere(); } this.pskip = n; } };
 window.__BK = BridgeKit;   // 確認用
 const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, nounlift: /[?&]nounlift=1/.test(location.search),
   SKIP: new Set(["bldg", "track", "tunnel", "lmcap"]),
