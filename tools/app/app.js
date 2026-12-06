@@ -4621,7 +4621,12 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {},
     return this._c[file] = out.length ? BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))))) : null;   // v113d: 置いた後にもう一度踏切のレール面へ   // v114: 地上はなめらかな面へ   // v112: 橋の上は縦断へ   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
   },
   build(file, atlas, ortho){
-    const T = this.tris(file); if(!T) return; delete this._c[file];
+    let T = this.tris(file); if(!T) return; delete this._c[file];
+    // 高架下 v119k: 傾き 32° を超え高さ 0.8m を超える帯の三角形は捨てる（上下 2 段を行き来する車線に沿った帯が、陸橋の下で立った黒いとげになっていた (2531,-1622)）。?norfsteep=1 で無効
+    if(!/[?&]norfsteep=1/.test(location.search)){ const K = []; for(let t = 0; t + 8 < T.length; t += 9){ const ux = T[t + 3] - T[t], uy = T[t + 4] - T[t + 1], uz = T[t + 5] - T[t + 2], vx = T[t + 6] - T[t], vy = T[t + 7] - T[t + 1], vz = T[t + 8] - T[t + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz), ptp = Math.max(T[t + 1], T[t + 4], T[t + 7]) - Math.min(T[t + 1], T[t + 4], T[t + 7]);
+        if(L > 1e-9 && Math.abs(ny) < 0.85 * L && ptp > 0.8){ this.steep = (this.steep || 0) + 1; continue; } for(let k = 0; k < 9; k++) K.push(T[t + k]); }
+      if(K.length < T.length){ if(!K.length) return; T = new Float32Array(K); } }
     const n = T.length / 3, geo = new THREE.BufferGeometry(); let up = 0;
     for(let t = 0; t < n; t += 3){ const ax = T[t * 3 + 3] - T[t * 3], az = T[t * 3 + 5] - T[t * 3 + 2], bx = T[t * 3 + 6] - T[t * 3], bz = T[t * 3 + 8] - T[t * 3 + 2]; if(ax * bz - az * bx > 0){ for(let k = 0; k < 3; k++){ const q = T[t * 3 + 3 + k]; T[t * 3 + 3 + k] = T[t * 3 + 6 + k]; T[t * 3 + 6 + k] = q; } } }   // 上向きの面に
     geo.setAttribute("position", new THREE.BufferAttribute(T, 3));
@@ -5720,7 +5725,16 @@ const Soffit = { on: !/[?&]nosoffit=1/.test(location.search), nowall: /[?&]nosof
     for(let dj = -1; dj <= 1; dj++) for(let di = -1; di <= 1; di++){ const kk = (j0 + dj) * G.nx + (i0 + di), u = G.UM.get(kk); if(u === undefined || G.K[kk] !== 1) continue;
       const U = G.UH[u] / 100, L = G.H[kk] / 100; if(U - L < 2.5 || U < y0 || U > y1) continue; if(L < bl){ bl = L; best = L; } }
     return best; },
-  elev(x, z, y){ if(!this.on || !Car.G) return false; const L = this.low(x, z, y - 0.7, y + 0.7); if(!(L === L) || y - L < 2.5) return false;
+  // v119k: 走行の格子に下の段が無くても（上の道の升だけ）、路面の真下の地面が 2.5m 以上低く、6m 以内に地面の高さの車道がある所は、下を道がくぐる
+  //        床版とみなす（(2537,-1623) で、上の道 10m の縁から 6m の地面まで壁が下がり、くぐる道の上にコンクリートの箱の塊ができていた）。?nosofopen=1 で無効
+  open(x, z, y){ const G = Car.G; if(this.noopen || !GroundSurf.H) return false; const g = GroundSurf.at(x, z); if(!(g === g) || y - g < 2.5) return false;
+    const i0 = Math.floor((x - G.x0) / G.step), j0 = Math.floor((z - G.z0) / G.step), k0 = j0 * G.nx + i0; if(G.K[k0] !== 1 || Math.abs(G.H[k0] / 100 - y) > 0.7) return false;
+    for(let dj = -3; dj <= 3; dj++) for(let di = -3; di <= 3; di++){ const kk = (j0 + dj) * G.nx + (i0 + di); if(kk < 0 || kk >= G.K.length || G.K[kk] !== 1) continue;
+      const L = G.H[kk] / 100, u = G.UM.get(kk), L2 = u !== undefined ? Math.min(L, G.UH[u] / 100) : L; if(y - L2 >= 2.5 && Math.abs(L2 - GroundSurf.at(G.x0 + (i0 + di + 0.5) * G.step, G.z0 + (j0 + dj + 0.5) * G.step)) < 1.0) return true; }
+    return false; },
+  noopen: /[?&]nosofopen=1/.test(location.search), nopen: 0,
+  elev(x, z, y){ if(!this.on || !Car.G) return false; const L = this.low(x, z, y - 0.7, y + 0.7);
+    if(!(L === L) || y - L < 2.5){ if(!this.open(x, z, y)) return false; if(BridgeKit.B.length && BridgeKit.covers(x, z, y, 0.5)) return false; this.nopen++; return true; }
     if(GroundSurf.H){ const g = GroundSurf.at(x, z); if(g === g && y - g < 2.0) return false; }
     if(BridgeKit.B.length && BridgeKit.covers(x, z, y, 0.5)) return false; return true; },
   build(c, q, W, K, P, C){
@@ -5746,7 +5760,10 @@ const Soffit = { on: !/[?&]nosoffit=1/.test(location.search), nowall: /[?&]nosof
       const cx = o[0] + (q[t] + q[t + 3] + q[t + 6]) * sc / 3, cy = o[1] + (q[t + 1] + q[t + 4] + q[t + 7]) * sc / 3, cz = o[2] + (q[t + 2] + q[t + 5] + q[t + 8]) * sc / 3;
       const y0 = o[1] + Math.min(q[t + 1], q[t + 4], q[t + 7]) * sc, y1 = o[1] + Math.max(q[t + 1], q[t + 4], q[t + 7]) * sc;
       // 下向きの面（下面）は上の路面の 0.1〜4m 下。横・上向きの面（桁の側面・段の切れ端）は上の路面より 0.5m 以上下で、高さ 2.2m 以内（橋脚は残す）、下の道より 0.5m 以上上
-      const down = ny < -0.3 * L, lo = this.low(cx, cz, cy + (down ? 0.1 : 0.5), cy + 4.0); if(!(lo === lo) || cy < lo + 0.3) continue;
+      const down = ny < -0.3 * L; let lo = this.low(cx, cz, cy + (down ? 0.1 : 0.5), cy + 4.0);
+      if(!(lo === lo) && !this.noopen){ const G = Car.G, k0 = Math.floor((cz - G.z0) / G.step) * G.nx + Math.floor((cx - G.x0) / G.step), Hu = k0 >= 0 && k0 < G.K.length && G.K[k0] === 1 ? G.H[k0] / 100 : NaN;   // v119k: 下の段の無い陸橋（open）も
+        if(Hu === Hu && Hu - cy >= (down ? 0.1 : 0.5) && Hu - cy <= 4.0 && this.open(cx, cz, Hu)) lo = GroundSurf.at(cx, cz); }
+      if(!(lo === lo) || cy < lo + 0.3) continue;
       if(!down && (y1 - y0 > 2.2 || y0 < lo + 0.5)) continue;
       // v119f: 縦の面で下の端が地面（0.6m 以内）に届くものは擁壁・桁の側面の壁（下をくぐる道の脇の壁）。消すと壁の下にのこぎり歯の穴が開いた（浦安 (3591,-1966)）。?nosofwall=1 で以前どおり
       if(!down && !this.nowall && Math.abs(ny) < 0.2 * L && GroundSurf.H){ const g = Math.min(GroundSurf.at(o[0] + q[t] * sc, o[2] + q[t + 2] * sc), GroundSurf.at(o[0] + q[t + 3] * sc, o[2] + q[t + 5] * sc), GroundSurf.at(o[0] + q[t + 6] * sc, o[2] + q[t + 8] * sc)); if(g === g && y0 < g + 0.6) continue; }
