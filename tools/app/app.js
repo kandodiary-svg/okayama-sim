@@ -1223,14 +1223,16 @@ function groundDetail(m, scale){
 const CityTun = (() => {
   const N = 64, U = { uCT: { value: Array.from({ length: N }, () => new THREE.Vector4(0, 0, 0, -1)) }, uCTN: { value: 0 }, uCTB: { value: new THREE.Vector4(0, 0, 0, 0) } };
   let T = [];
-  fetch("data/tunnels_v.json").then(r => r.ok ? r.json() : []).then(a => { T = (a || []).map(t => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for(const q of t.p){ x0 = Math.min(x0, q[0] - q[3]); x1 = Math.max(x1, q[0] + q[3]); z0 = Math.min(z0, q[1] - q[3]); z1 = Math.max(z1, q[1] + q[3]); } return { p: t.p, b: [x0, z0, x1, z1] }; }); }).catch(() => {});
+  const ready = fetch("data/tunnels_v.json").then(r => r.ok ? r.json() : []).then(a => { T = (a || []).map(t => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for(const q of t.p){ x0 = Math.min(x0, q[0] - q[3]); x1 = Math.max(x1, q[0] + q[3]); z0 = Math.min(z0, q[1] - q[3]); z1 = Math.max(z1, q[1] + q[3]); } return { p: t.p, b: [x0, z0, x1, z1] }; }); }).catch(() => {});
+  const off = /[?&]noct=1/.test(location.search), nocut = /[?&]noctcut=1/.test(location.search);
   function tick(c){
+    if(off){ U.uCTN.value = 0; return; }
     let n = 0; const B = [1e9, 1e9, -1e9, -1e9];
     for(const t of T){
       const dx = Math.max(t.b[0] - c.x, 0, c.x - t.b[2]), dz = Math.max(t.b[1] - c.z, 0, c.z - t.b[3]);
       if(Math.hypot(dx, dz) > 400 || n + t.p.length + 1 > N) continue;
       if(n) U.uCT.value[n++].set(0, 0, 0, -1);
-      for(const q of t.p) U.uCT.value[n++].set(q[0], q[1], q[2], q[3] + 100 * Math.round(Math.max(0, Math.min(99, q[4] - q[2])) * 10));
+      for(const q of t.p) U.uCT.value[n++].set(q[0], q[1], q[2], q[3] + 100 * Math.round(Math.max(0, Math.min(99, q[4] - q[2] >= 8 && !nocut ? 0.3 : q[4] - q[2])) * 10));   // 高架下 v119o: 坑口の外の切り通し（床 +9m）は描かない範囲にしない（半幅 8.8m の筒が地上の地面まで消し、空が白い穴に見えた）。代わりに clampGround が切り通しの車線の地面を下げる
       B[0] = Math.min(B[0], t.b[0]); B[1] = Math.min(B[1], t.b[1]); B[2] = Math.max(B[2], t.b[2]); B[3] = Math.max(B[3], t.b[3]);
     }
     U.uCTN.value = n; if(n) U.uCTB.value.set(B[0], B[1], B[2], B[3]);
@@ -1257,7 +1259,7 @@ const CityTun = (() => {
     };
     m.needsUpdate = true; return m;
   }
-  return { tick, patch, U };
+  return { tick, patch, U, ready, get T(){ return T; } };
 })();
 /* v43: 山の地形（遠景・山陽道沿いの地形）を、山陽道のトンネルの管の中だけ描かない（地形の山が管の中へ入り込んで「トンネルの中に緑の山」が見えていた）。
    カメラに近いトンネルの中心線（最大 64 点。w = 管の半幅、w<0 は区切り）を毎フレーム渡し、その管の中（中心線から w 以内・路面の 1.5m 下〜9.5m 上）の地形の画素を捨てる */
@@ -2732,7 +2734,7 @@ async function loadAll(){
   const ortho = await texP;
   await _memlog("core");
   if(sc.drive && bufs.drive) Car.setGrid(sc.drive, bufs.drive);   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
-  try { await Lift.ready; const jrj = await JP.jr.catch(() => null); if(sc.ground && bufs.ground) BridgeKit.clampGround(sc.ground, bufs.ground, jrj); } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
+  try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground && bufs.ground) BridgeKit.clampGround(sc.ground, bufs.ground, jrj); } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   try { if(sc.ground && bufs.ground) GroundSurf.set(sc.ground, bufs.ground); } catch(e){ console.warn("ground surf", e); }   // v116
   S._bufs = bufs; S._ortho = ortho;
   if(OrthoPages.active){ await OrthoPages.prime({x:0, z:0}); buildGroundOV(sc.ground, bufs.ground); groundTick({x:0, y:0, z:0}, false, 0, 99); }
@@ -5112,7 +5114,16 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
               if(!(Dv === Dv) || Math.abs(Dv - lv) > 1.0){ Dv = GroundDrape.at(sx, sz, gv); if(!(Dv === Dv) || Math.abs(Dv - gv) > 2.0 || Dv > lv + 1.0) continue; }   // その点で地面に一番近い段の道（2m 以内）
               const e = gv - (Dv - 0.05); if(e > 0){ need = Math.max(need, e / w); lmin = Math.min(lmin, Dv); } } }
           const fl = Math.round((Math.min(lv, lmin) - (this.ucf || 0.1) + Hof(k)) * 100); if(need > 0.01 && H[k] > fl){ H[k] = Math.max(fl, H[k] - Math.ceil(Math.min(need * (it < 5 ? 0.5 : 1.0), 2.0) * 100)); ncap++; } }
-        this.ucap = ncap; } }
+        this.ucap = ncap; }
+      // 高架下 v119o: 道路トンネルの坑口の外の切り通し（tunnels_v の床 +9m の点）では、筒の中で車線の升（床 ±1.2m）の上にある地面の節点を車線の 0.1m 下へ下げる（?noctcut=1 で前のまま＝描かない範囲で隠す）
+      if(!/[?&]noctcut=1/.test(location.search) && CityTun.T && CityTun.T.length){ const nx = g.nx, st = g.step, Hof = k => (RD[k] ? 0.35 : 0.12) + (WW[k] ? 0.25 : 0); let nc = 0;
+        for(const t of CityTun.T){ const P = t.p; for(let s = 0; s + 1 < P.length; s++){ const a = P[s], b = P[s + 1]; if(a[4] - a[2] < 8 && b[4] - b[2] < 8) continue;
+          const r = Math.max(a[3], b[3]), i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - r - g.x0) / st)), i1 = Math.min(nx - 1, Math.ceil((Math.max(a[0], b[0]) + r - g.x0) / st)), j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - r - g.z0) / st)), j1 = Math.min(g.nz - 1, Math.ceil((Math.max(a[1], b[1]) + r - g.z0) / st));
+          const ax = b[0] - a[0], az = b[1] - a[1], L2 = Math.max(ax * ax + az * az, 1e-4);
+          for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const x = g.x0 + i * st, z = g.z0 + j * st, u = Math.max(0, Math.min(1, ((x - a[0]) * ax + (z - a[1]) * az) / L2)), d = Math.hypot(x - a[0] - ax * u, z - a[1] - az * u), hw = a[3] + (b[3] - a[3]) * u, fl = a[2] + (b[2] - a[2]) * u;
+            if(d > hw) continue; const kq = Math.floor((z - C.z0) / C.step) * C.nx + Math.floor((x - C.x0) / C.step); if(kq < 0 || kq >= C.K.length || C.K[kq] !== 1) continue; const h = C.H[kq] / 100; if(Math.abs(h - fl) > 1.2) continue;
+            const k = j * nx + i, tg = Math.round((h - 0.1 + Hof(k)) * 100); if(H[k] > tg){ H[k] = tg; nc++; } } } }
+        this.ctcut = nc; } }
     // 高架下 v119: 橋・高架の範囲（床版＋15m）で 1〜2 節点だけ突き出た地面のとがり（4m 格子のピラミッド状の山。路面に覆われず、高架下の
     //       アスファルト色の山に見えた。赤穂線・国道53号の高架下 (576,-1824) +2.2m など）を周りの高さへ均す。とがりの上 0.6m 以内に
     //       地上の道の面がある所（路面の下を埋めている所）は残す。`?nodespike=1` で無効
