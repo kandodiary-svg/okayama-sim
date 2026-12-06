@@ -7159,7 +7159,9 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
     const P = [], C = [];
     const W = (i) => [o[0] + q[i * 3] * sc, o[1] + q[i * 3 + 1] * sc, o[2] + q[i * 3 + 2] * sc];
     const filled = this.holes(c, q, E, W, K, rmesh);
+    const sof = Soffit.build(c, q, W, K, P, C);   // 高架下 v119c: 下を道がくぐる高い路面の裏（天井）と縁の幕。その縁には地面までの壁を立てない
     for(const [i, j, m, st] of E.values()){ if(m !== 1 || st || filled.has(i * 1048576 + j)) continue;
+      if(sof && (sof.has(i) || sof.has(j))) continue;
       const A = W(i), B = W(j), ga = GroundSurf.at(A[0], A[2]), gb = GroundSurf.at(B[0], B[2]); if(!(ga === ga) || !(gb === gb)) continue;
       const ba = Math.min(ga - 0.05, A[1] - 0.05), bb = Math.min(gb - 0.05, B[1] - 0.05);
       if(A[1] - ba < 0.08 && B[1] - bb < 0.08) continue; if(A[1] - ba > this.MAXD || B[1] - bb > this.MAXD) continue;
@@ -7173,6 +7175,48 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
     if(!this.M){ this.M = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); try { Env.patch(this.M, "color"); } catch(e){} }
     const m = new THREE.Mesh(g, this.M); m.name = "edgewall"; m.receiveShadow = true; m.castShadow = true; m.matrixAutoUpdate = false; this.n += P.length / 18; return m; } };
+/* 高架下 v119c: 作り直していない（BridgeKit でない）高架・ランプの裏。PLATEAU の橋の下面は向きも高さもばらばらの三角形で、
+   下の道から見上げると黒い破片がぶら下がって見えた（青江の国道2号のランプ (-2310,4035)）。
+   走行格子で下を道（2.5m 以上低い車道）がくぐる升の上の路面の三角形について、1.0m 下に同じ形の天井を張り、天井の縁には
+   路面から天井までの幕を立てる（地面までの壁は立てない）。PLATEAU の橋の下向きの面で、その天井の上の段の下にあるものは消す。?nosoffit=1 で無効 */
+const Soffit = { on: !/[?&]nosoffit=1/.test(location.search), D: 1.0, n: 0, cut: 0,
+  // (x,z) で高さ y（±tol）の上の段があり、その下を 2.5m 以上低い車道がくぐるなら下の道の高さ。無ければ NaN
+  low(x, z, y0, y1){ const G = Car.G; if(!G || !G.UM) return NaN; const i0 = Math.floor((x - G.x0) / G.step), j0 = Math.floor((z - G.z0) / G.step); let best = NaN, bl = 1e9;
+    for(let dj = -1; dj <= 1; dj++) for(let di = -1; di <= 1; di++){ const kk = (j0 + dj) * G.nx + (i0 + di), u = G.UM.get(kk); if(u === undefined || G.K[kk] !== 1) continue;
+      const U = G.UH[u] / 100, L = G.H[kk] / 100; if(U - L < 2.5 || U < y0 || U > y1) continue; if(L < bl){ bl = L; best = L; } }
+    return best; },
+  elev(x, z, y){ if(!this.on || !Car.G) return false; const L = this.low(x, z, y - 0.7, y + 0.7); if(!(L === L) || y - L < 2.5) return false;
+    if(GroundSurf.H){ const g = GroundSurf.at(x, z); if(g === g && y - g < 2.0) return false; }
+    if(BridgeKit.B.length && BridgeKit.covers(x, z, y, 0.5)) return false; return true; },
+  build(c, q, W, K, P, C){
+    if(!this.on || !Car.G || !Car.G.UM) return null; const nt = (c.count / 3) | 0, el = new Uint8Array(nt); let any = 0;
+    for(let t = 0; t < nt; t++){ const a = t * 3, A = W(a), B = W(a + 1), D = W(a + 2);
+      if(Math.abs((B[0] - A[0]) * (D[2] - A[2]) - (B[2] - A[2]) * (D[0] - A[0])) < 1e-4) continue;
+      const cy = (A[1] + B[1] + D[1]) / 3; if(Math.max(A[1], B[1], D[1]) - Math.min(A[1], B[1], D[1]) > 1.2) continue;
+      if(this.elev((A[0] + B[0] + D[0]) / 3, (A[2] + B[2] + D[2]) / 3, cy)){ el[t] = 1; any++; } }
+    if(!any) return null; const vs = new Set(), EE = new Map(), d = this.D;
+    for(let t = 0; t < nt; t++){ for(let e = 0; e < 3; e++){ const i = t * 3 + e, j = t * 3 + (e + 1) % 3, ki = K(i), kj = K(j); if(ki === kj) continue;
+      const k = ki < kj ? ki + "|" + kj : kj + "|" + ki, v = EE.get(k); if(v){ v[2] += el[t]; v[3]++; } else EE.set(k, [i, j, el[t], 1]); } }
+    for(let t = 0; t < nt; t++){ if(!el[t]) continue; const a = t * 3, A = W(a), B = W(a + 1), D = W(a + 2);
+      P.push(A[0], A[1] - d, A[2], D[0], D[1] - d, D[2], B[0], B[1] - d, B[2]); for(let k = 0; k < 3; k++) C.push(0.52, 0.51, 0.49); vs.add(a); vs.add(a + 1); vs.add(a + 2); this.n++; }
+    for(const [i, j, ne, nn] of EE.values()){ if(!ne || (nn === 2 && ne === 2)) continue; const A = W(i), B = W(j);
+      P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], B[1] - d, B[2], A[0], A[1] - 0.01, A[2], B[0], B[1] - d, B[2], A[0], A[1] - d, A[2]);
+      for(let k = 0; k < 6; k++) C.push(0.64, 0.63, 0.60); }
+    return vs; },
+  // PLATEAU の橋（bridge 層）の下向きの面で、上に路面（下を道がくぐる段）があるものを潰す
+  cutBridge(c, q){
+    if(!this.on || c.layer !== "bridge" || !Car.G || !Car.G.UM) return q; const o = c.origin, sc = c.scale, n = c.count; let out = null;
+    for(let t = 0; t + 8 < n * 3; t += 9){ const ax = q[t] * sc, ay = q[t + 1] * sc, az = q[t + 2] * sc, ux = q[t + 3] * sc - ax, uy = q[t + 4] * sc - ay, uz = q[t + 5] * sc - az, vx = q[t + 6] * sc - ax, vy = q[t + 7] * sc - ay, vz = q[t + 8] * sc - az;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz); if(L < 1e-6) continue;
+      const cx = o[0] + (q[t] + q[t + 3] + q[t + 6]) * sc / 3, cy = o[1] + (q[t + 1] + q[t + 4] + q[t + 7]) * sc / 3, cz = o[2] + (q[t + 2] + q[t + 5] + q[t + 8]) * sc / 3;
+      const y0 = o[1] + Math.min(q[t + 1], q[t + 4], q[t + 7]) * sc, y1 = o[1] + Math.max(q[t + 1], q[t + 4], q[t + 7]) * sc;
+      // 下向きの面（下面）は上の路面の 0.1〜4m 下。横・上向きの面（桁の側面・段の切れ端）は上の路面より 0.5m 以上下で、高さ 2.2m 以内（橋脚は残す）、下の道より 0.5m 以上上
+      const down = ny < -0.3 * L, lo = this.low(cx, cz, cy + (down ? 0.1 : 0.5), cy + 4.0); if(!(lo === lo) || cy < lo + 0.3) continue;
+      if(!down && (y1 - y0 > 2.2 || y0 < lo + 0.5)) continue;
+      if(BridgeKit.B.length && BridgeKit.covers(cx, cz, cy + 1.5, 1.0)) continue;
+      if(!out) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
+      for(let v = 3; v < 9; v++) out[t + v] = out[t + (v % 3)]; this.cut++; }
+    return out || q; } };
 // v116: 地面の高さ（描く地面と同じ 4m 格子の三角形。buildGround の h と同じ下げ幅）。法面を地面へ寄せるのに使う
 const GroundSurf = { H: null,
   set(g, buf){ const n = g.nx * g.nz; this.H = Int16Array.from(new Int16Array(buf, 0, n)); this.RD = Uint8Array.from(new Uint8Array(buf, n * 3, n)); this.W = Uint8Array.from(new Uint8Array(buf, n * 2, n)); this.g = { nx: g.nx, nz: g.nz, x0: g.x0, z0: g.z0, st: g.step }; },
@@ -7336,6 +7380,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
     if(!c.pre){ q = Lift.apply(c, q);   // v102: 立体交差の高さ（c.pre: Lift.tess で済ませた）
     q = Conform.apply(c, q); }   // v108: 路面を車線の高さに合わせる
     q = BridgeKit.apply(c, q);   // v112: 橋の路面を縦断へ・古い桁を消す
+    if(c.layer === "bridge"){ try{ q = Soffit.cutBridge(c, q); }catch(e){ if(!Soffit.err){ Soffit.err = 1; console.warn("Soffit.cutBridge", e); } } }   // 高架下 v119c
     try{ q = GroundDrape.apply(c, q); }catch(e){ if(!GroundDrape.err){ GroundDrape.err = 1; console.warn("GroundDrape", e); } }   // v114: 路面をなめらかな面へ（失敗しても路面は描く）
     try{ q = GroundDrape.shard(c, q); }catch(e){ if(!GroundDrape.err2){ GroundDrape.err2 = 1; console.warn("GroundDrape.shard", e); } }   // v115: 折れた切れ端を潰す
     if(GroundDrape.H && (c.layer === "road" || c.layer === "mark" || c.layer === "skirt") && BridgeKit.LR && BridgeKit.LR.size) q = BridgeKit.lcSnap(c, q);   // v113d: なめらかな面へ置いた後にもう一度踏切のレール面へ（置く時に戻され、坂の線路が路面の下に潜っていた。山陽線 (280,-1048)）
@@ -21859,5 +21904,5 @@ applyMenu();
 (PAGE==="menu" ? menuBoot() : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__Lift = Lift; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
-window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall;
+window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit;
 })();
