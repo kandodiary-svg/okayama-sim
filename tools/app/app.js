@@ -5022,7 +5022,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     // 高架下 v119: 高架道路・陸橋（上に 2.5m 以上高い別の段がある車道の升）と線路の高架の下の、地上の道の 3m 以内の地面を、その道の
     //       なめらかな面（無ければ走行の高さ）の 0.1m 下まで上げる（1m まで）。PLATEAU の路面の切れ目・縁から 0.3〜1m 下の地面が見え、
     //       路面の縁の段・のこぎり歯になっていた（青江 (292,4094)、岡山駅北の線路沿い (-397,167) など）。`?nougraise=1` で無効
-    this.nouown = /[?&]nouown=1/.test(location.search);
+    this.nouown = /[?&]nouown=1/.test(location.search); this.noucap = /[?&]noucap=1/.test(location.search);
     if(Car.G && Car.G.UM && !/[?&]nougraise=1/.test(location.search)){ const C = Car.G, RD = new Uint8Array(buf, g.nx * g.nz * 3, g.nx * g.nz), WW = new Uint8Array(buf, g.nx * g.nz * 2, g.nx * g.nz); let nr = 0;
       const cand = [];   // [x, z, 下の道の高さ, 上の段の高さ]
       for(const [kk, u] of C.UM){ if(C.K[kk] !== 1) continue; const lo = C.H[kk] / 100, up = C.UH[u] / 100; if(up - lo < 2.5) continue; cand.push(C.x0 + (kk % C.nx + 0.5) * C.step, C.z0 + (Math.floor(kk / C.nx) + 0.5) * C.step, lo, up); }
@@ -5034,16 +5034,17 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
         for(let q = 0; q < n; q++){ if(!el[q]) continue; const px = p[3 * q], py = p[3 * q + 1], pz = p[3 * q + 2];
           for(let dx = -6; dx <= 6; dx += C.step) for(let dz = -6; dz <= 6; dz += C.step){ if(dx * dx + dz * dz > 36) continue; const x = px + dx, z = pz + dz, i = Math.floor((x - C.x0) / C.step), j = Math.floor((z - C.z0) / C.step);
             if(i < 0 || j < 0 || i >= C.nx || j >= C.nz) continue; const kk = j * C.nx + i; if(C.K[kk] !== 1 || C.UM.has(kk)) continue; const lo = C.H[kk] / 100; if(py - lo < 4) continue; cand.push(C.x0 + (i + 0.5) * C.step, C.z0 + (j + 0.5) * C.step, lo, py - 1.5); } } }
-      const seen = new Set();
+      const seen = new Set(), TL = new Map();   // v119i: 見た節点 → その道の高さ
       for(let q = 0; q < cand.length; q += 4){ const cx = cand[q], cz = cand[q + 1], lo = cand[q + 2], up = cand[q + 3];
         for(let i = Math.max(0, Math.floor((cx - 3 - g.x0) / g.step)); i <= Math.min(g.nx - 1, Math.ceil((cx + 3 - g.x0) / g.step)); i++) for(let j = Math.max(0, Math.floor((cz - 3 - g.z0) / g.step)); j <= Math.min(g.nz - 1, Math.ceil((cz + 3 - g.z0) / g.step)); j++){
           const k = j * g.nx + i; if(seen.has(k)) continue; const x = g.x0 + i * g.step, z = g.z0 + j * g.step; if(Math.abs(x - cx) > 3 || Math.abs(z - cz) > 3) continue; seen.add(k);
-          if(WW[k]) continue; const off = RD[k] ? 0.35 : 0.12, gy = H[k] / 100 - off; let D = GroundDrape.H ? GroundDrape.at(x, z, lo) : NaN; if(!(D === D) || Math.abs(D - lo) > 0.6) D = lo;
+          if(WW[k]) continue; const off = RD[k] ? 0.35 : 0.12, gy = H[k] / 100 - off; let D = GroundDrape.H ? GroundDrape.at(x, z, lo) : NaN; const dv = D === D && Math.abs(D - lo) <= 0.6; if(!dv) D = lo; TL.set(k, D);
           // v119f: 節点の升そのものがこの道（±0.3m）なら、路面の真下の地面なので（その升の高さの 0.1m 下へ）2m まで上げ、横の低い道の見張りもしない（浦安の線路下 (3596,-1968) で
           //        地面が道の 1〜1.4m 下にあり、路面の縁から地面までの壁が箱のように並んでいた）。`?nouown=1` で無効
           const ko = Math.floor((z - C.z0) / C.step) * C.nx + Math.floor((x - C.x0) / C.step), hc = ko >= 0 && ko < C.K.length && C.K[ko] === 1 ? C.H[ko] / 100 : NaN;
           const own = !this.nouown && hc === hc && Math.abs(hc - D) < 1.0 && gy < hc - 0.1 && hc < up - 2.0; if(own) D = hc;
-          if(D > up - 2.0 || Math.abs(D - 0.1 - gy) < 0.03 || Math.abs(D - 0.1 - gy) > (own ? 2.0 : 1.0)) continue;
+          // v119i: 節点そのものが道のなめらかな面の上にあれば、道より高い地面は 2m まで下げる（山陽道の下の山道 (-3604,-3472) で 1.5m 高い節点が路面を突き抜けていた）
+          if(D > up - 2.0 || Math.abs(D - 0.1 - gy) < 0.03 || Math.abs(D - 0.1 - gy) > (own || (dv && !this.noucap && gy > D) ? 2.0 : 1.0)) continue;
           if(gy > D - 0.1){   // v119d: 道より高い地面（波・山）は道の面の 0.1m 下へ下げる。その節点の升に地面の高さの別の道がある所は下げない
             if(/[?&]noulow=1/.test(location.search)) continue; const kq = Math.floor((z - C.z0) / C.step) * C.nx + Math.floor((x - C.x0) / C.step); if(C.K[kq] === 1 && Math.abs(C.H[kq] / 100 - gy) < 0.4 && C.H[kq] / 100 > D + 0.3) continue;
             H[k] = Math.round((D - 0.1 + off) * 100); nr++; this.ulow = (this.ulow || 0) + 1; continue; }
@@ -5051,7 +5052,21 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
             const kq = jj * C.nx + ii; if(C.K[kq] === 1 && C.H[kq] / 100 < D - 0.3){ low = true; break; } }   // すぐ横に低い道（掘り下げ）がある所は上げない
           if(low && !own) continue;
           H[k] = Math.round((D - 0.1 + off) * 100); nr++; } }
-      this.uraise = nr; }
+      this.uraise = nr;
+      // v119i: 4m 格子の地面は節点の間を斜めの三角形でつなぐので、上げた節点の横で坂・曲がった路面を地面が突き抜けることがあった（(-760,3860)、(140,-640)、
+      //        山陽道の下の山道 (-3604,-3472) など市内 3k 点）。見た節点のまわり 4 升の中で、地面が同じ段の道のなめらかな面 −0.05m より上に出る所があれば、
+      //        その節点だけを出た分だけ下げる（2 回、その道の 0.5m 下まで。隣の高い節点のせいで突き抜ける所を深く掘らない）。`?noucap=1` で無効
+      if(!this.noucap && GroundDrape.H){ const nx = g.nx, st = g.step, Hof = k => (RD[k] ? 0.35 : 0.12) + (WW[k] ? 0.25 : 0); let ncap = 0;
+        for(let it = 0; it < 2; it++) for(const [k, lv] of TL){ const i = k % nx, j = (k - i) / nx; let need = 0;
+          for(const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]){ if(ci < 0 || cj < 0 || ci >= nx - 1 || cj >= g.nz - 1) continue;
+            const ka = cj * nx + ci, kb = ka + 1, kc = ka + nx, kd = kc + 1, ha = H[ka] / 100 - Hof(ka), hb = H[kb] / 100 - Hof(kb), hc2 = H[kc] / 100 - Hof(kc), hd = H[kd] / 100 - Hof(kd);
+            for(let tx = 0.125; tx < 1; tx += 0.25) for(let tz = 0.125; tz < 1; tz += 0.25){ let gv, w;
+              if(tx + tz <= 1){ gv = ha + (hb - ha) * tx + (hc2 - ha) * tz; w = k === ka ? 1 - tx - tz : k === kb ? tx : k === kc ? tz : 0; }
+              else { gv = hd + (hc2 - hd) * (1 - tx) + (hb - hd) * (1 - tz); w = k === kd ? tx + tz - 1 : k === kc ? 1 - tx : k === kb ? 1 - tz : 0; }
+              if(w < 0.3) continue; const Dv = GroundDrape.at(g.x0 + (ci + tx) * st, g.z0 + (cj + tz) * st, lv); if(!(Dv === Dv) || Math.abs(Dv - lv) > 1.0) continue;
+              const e = gv - (Dv - 0.05); if(e > 0) need = Math.max(need, e / w); } }
+          const fl = Math.round((lv - 0.5 + Hof(k)) * 100); if(need > 0.01 && H[k] > fl){ H[k] = Math.max(fl, H[k] - Math.ceil(Math.min(need, 2.0) * 100)); ncap++; } }
+        this.ucap = ncap; } }
     // 高架下 v119: 橋・高架の範囲（床版＋15m）で 1〜2 節点だけ突き出た地面のとがり（4m 格子のピラミッド状の山。路面に覆われず、高架下の
     //       アスファルト色の山に見えた。赤穂線・国道53号の高架下 (576,-1824) +2.2m など）を周りの高さへ均す。とがりの上 0.6m 以内に
     //       地上の道の面がある所（路面の下を埋めている所）は残す。`?nodespike=1` で無効
