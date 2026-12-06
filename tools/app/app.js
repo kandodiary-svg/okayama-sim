@@ -5219,10 +5219,11 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
             const kk = key(a, c); if(inc.has(kk) || !isK(a, c)) continue;
             if(!(isK(a - 1, c) && isK(a + 1, c) && isK(a, c - 1) && isK(a, c + 1))) continue;
             const hb = G.H[kk] / 100; if(hb > b.Y[k] - 1.5) continue;   // 橋の高さの道（床版・取り付け）は除く
-            // 高架下 v119: 周り 8 升の高さが 0.3m 以内でそろう所だけ（取り付けの坂・上の段の升と平均して、黒い斜めのヒレ・山ができていた。
-            //       岡山西バイパス (-3125,3755)、富浜町 (2007,4371)）。地上の道のなめらかな面（road_dem）があればその高さ
-            let ok = true; for(let da = -1; da <= 1 && ok; da++) for(let dc = -1; dc <= 1; dc++){ if(!da && !dc) continue; const h2 = G.H[key(a + da, c + dc)] / 100; if(!(Math.abs(h2 - hb) <= 0.3)){ ok = false; break; } }
-            if(!ok) continue;
+            // 高架下 v119: 周り 8 升のうち 3 升以上が 0.3m 以内の高さの所だけ（ひとつだけ高さの違う升は使わない）。角の高さは高さのそろう升だけで
+            //       平均し、角の高さの差が 0.35m を超える四角は作らない（取り付けの坂・上の段の升と平均して、黒い斜めのヒレ・山ができていた。
+            //       岡山西バイパス (-3125,3755)、富浜町 (2007,4371)、国道2号 (971,4259)）。地上の道のなめらかな面（road_dem）があればその高さ
+            let nok = 0; for(let da = -1; da <= 1; da++) for(let dc = -1; dc <= 1; dc++){ if(!da && !dc) continue; const h2 = G.H[key(a + da, c + dc)] / 100; if(Math.abs(h2 - hb) <= 0.3) nok++; }
+            if(nok < 3) continue;
             const D = GroundDrape.H ? GroundDrape.at(G.x0 + (a + 0.5) * st, G.z0 + (c + 0.5) * st, hb) : NaN;
             inc.set(kk, D === D && Math.abs(D - hb) < 0.5 ? D : hb); } } }
       const hv = (a, c, h0) => { let s = 0, w = 0; for(const [da, dc] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]){ const h = inc.get(key(a + da, c + dc)); if(h !== undefined && Math.abs(h - h0) < 0.3){ s += h; w++; } } return w ? s / w : NaN; };
@@ -5554,7 +5555,7 @@ const CutFix = { n: 0,
 const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, lowok: /[?&]ewlow=1/.test(location.search),
   // v118: 路面の中の小さな穴（車道の升目の上・外周 40m 以内・広さ 60m² 以内）を穴の縁の頂点で張って埋める。穴の縁に壁は立てない
   //       （急な山道の交差点などで PLATEAU の路面が欠け、穴の縁の壁が板の山に見えた）。?nohole=1 で無効
-  noh: /[?&]nohole=1/.test(location.search), nh: 0,
+  noh: /[?&]nohole=1/.test(location.search), noub: /[?&]noubhole=1/.test(location.search), nh: 0,
   holes(c, q, E, W, K, rmesh){
     const done = new Set(); if(this.noh || !rmesh || !Car.G) return done;
     const nt = (c.count / 3) | 0; let sg = 0;
@@ -5573,6 +5574,9 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       ar /= 2; if(Math.sign(ar) === sg || Math.abs(ar) > 60 || per > 40 || ymx - ymn > 3) continue;   // 外周（三角形と同じ向き）・大きい穴は埋めない
       if(Car.kindAt(cx, cz) !== 1 || !(Math.abs(Car.hAt(cx, cz, (ymn + ymx) / 2) - (ymn + ymx) / 2) < 1.0)) continue;   // 穴の真ん中に同じ高さの車道がある時だけ
       if(BridgeKit.B.length && BridgeKit.covers(cx, cz, ymx, 0.5)) continue;
+      // 高架下 v119: 陸橋・高架の下と脇（床版＋15m、上の段のある升）では、縁の高さの差が 0.4m を超える穴は埋めない（高さの違う縁を
+      //       つないだ斜めの三角形が黒いとげになっていた。中島竹田橋の東の陸橋 (2133,-2253)）
+      if(ymx - ymn > 0.4 && !this.noub && ((BridgeKit.B.length && BridgeKit.at(cx, cz, 15)) || Car.G.UM && Car.G.UM.has(Math.floor((cz - Car.G.z0) / Car.G.step) * Car.G.nx + Math.floor((cx - Car.G.x0) / Car.G.step)))) continue;
       let T; try { T = THREE.ShapeUtils.triangulateShape(V.map(v => new THREE.Vector2(v[0], v[2])), []); } catch(e){ continue; }
       if(!T || !T.length) continue;
       for(const t of T) for(const a of (sg > 0 ? [t[0], t[1], t[2]] : [t[0], t[2], t[1]])){ const v = V[a], vi = L[a][0]; FP.push(v[0], v[1] - 0.02, v[2]);
