@@ -4237,7 +4237,7 @@ async function loadAll(){
   if(/[?&]garage=1/.test(location.search)){ window.__playReady = true; PlayOv.hide(); return; }   // v94: 車両の確認用（街を読まない）
   const [sc, rt] = await Promise.all([getJSON("data/scene.json"), getJSON("data/routes.json")]);
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
-  RoadFix.ready = getJSON("data/roadfix.json").then(j => { RoadFix.J = j; }).catch(e => { console.warn("roadfix", e); });
+  RoadFix.ready = getJSON("data/roadfix.json").then(async j => { if(j && j.trib) j.tribuf = await withRetry(() => fetchOK("data/roadfix_tri.bin").then(r => r.arrayBuffer()), "roadfix_tri"); RoadFix.J = j; })   // v120: 埋めた三角形は roadfix_tri.bin（Int16）.catch(e => { console.warn("roadfix", e); });
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
   Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => getJSON("data/ramps.json").then(j => BridgeKit.addRamps(j)).catch(e => { console.warn("ramps", e); })).catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
@@ -6131,10 +6131,13 @@ const AvenueFix = (() => {
 })();
 /* v86: 車線が通るのに路面（PLATEAU の道路の面）が欠けている所（坂道・橋のたもと・面のすき間）を、車線に沿ったアスファルトの帯で埋める。
    data/roadfix.json（tools/work/roadfix/ で、車線を 1m おきに調べて路面が無い所を探した結果）。帯は周りの路面の 3cm 下（重なる所は元の路面が見える） */
-const RoadFix = { J: null, ready: null, n: 0, _c: {},
+const RoadFix = { J: null, ready: null, n: 0, _c: {}, noshard: /[?&]norfshard=1/.test(location.search),
   tris(file){
     if(this._c[file] !== undefined) return this._c[file];
-    const L = (this.J && this.J.files && this.J.files[file]) || [], TR = this.J && this.J.tri && this.J.tri[file];   // v109: tri = 消した路面の穴を埋めた三角形（hole_fill.py、画面の高さ）
+    const L = (this.J && this.J.files && this.J.files[file]) || []; let TR = this.J && this.J.tri && this.J.tri[file];
+    // v120: roadfix_tri.bin（x・z は 800m 区画の真ん中から 2.5cm 単位、y は cm。tools/pipeline/rfpack.py）
+    if(!TR && this.J && this.J.trib && this.J.trib[file] && this.J.tribuf){ const [off, n] = this.J.trib[file], a = new Int16Array(this.J.tribuf, off, n * 3), m = /@(-?\d+)_(-?\d+)/.exec(file);
+      const ox = m ? +m[1] * 800 + 400 : 0, oz = m ? +m[2] * 800 + 400 : 0; TR = new Float32Array(n * 3); for(let i = 0; i < n; i++){ TR[i * 3] = a[i * 3] * 0.025 + ox; TR[i * 3 + 1] = a[i * 3 + 1] / 100; TR[i * 3 + 2] = a[i * 3 + 2] * 0.025 + oz; } }   // v109: tri = 消した路面の穴を埋めた三角形（hole_fill.py、画面の高さ）
     if(!L.length && !(TR && TR.length)){ this._c[file] = null; return null; }
     const hw = file === "lcband" ? 2.0 : (this.J.hw || 1.6), out = [];
     for(const a of L){ const n = a.length / 3; if(n < 2) continue; const lx = [], lz = [], rx = [], rz = [], y = [];
@@ -6144,7 +6147,14 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {},
     if(TR){ for(const v of TR) out.push(v); }
     if(file === "lcband" && out.length){ const T0 = Lift.applyWorld(new Float32Array(out)); if(Conform.K) for(let i = 0; i + 2 < T0.length; i += 3) T0[i + 1] = Conform.adj(T0[i], T0[i + 1], T0[i + 2], true);   // 路面と同じ順に（持ち上げ・車線へ合わせ・なめらかな面・踏切）
       const T = BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.lcWorld(T0, -0.02)), -0.02); for(let i = 1; i < T.length; i += 3) T[i] -= 0.05; return this._c[file] = T; }   // v113e: 埋め物は路面の 5cm 下（11cm 下だと、路面の 0.17m 下まで上げた地面と重なり、高架下の踏切で地面がまだらに出た）  // v113d: 踏切の帯は路面の 11cm 下（歩道の舗装の上に出ない。穴の所の標示が元の低い高さのまま残っていて、帯に隠れて切れて見えた）
-    return this._c[file] = out.length ? BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))))) : null;   // v113d: 置いた後にもう一度踏切のレール面へ   // v114: 地上はなめらかな面へ   // v112: 橋の上は縦断へ   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
+    const T = out.length ? BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))))) : null;
+    // v120: 埋め物の三角形も路面と同じように、26° より急で高さの差 0.4m を超えるもの（高さの違う 2 本の道の間をまたいだ埋め物）は潰す
+    //       （坂の途中で並ぶ上下の道の間に、黒いとがった板が立っていた (-490,-3446)）。?norfshard=1 で無効
+    if(T && !this.noshard) for(let t = 0; t + 8 < T.length; t += 9){ const ay = T[t + 1], by = T[t + 4], cy = T[t + 7]; if(Math.max(ay, by, cy) - Math.min(ay, by, cy) <= 0.4) continue;
+      const ux = T[t + 3] - T[t], uy = by - ay, uz = T[t + 5] - T[t + 2], vx = T[t + 6] - T[t], vy = cy - ay, vz = T[t + 8] - T[t + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz); if(L < 1e-9 || Math.abs(ny) / L > 0.9) continue;
+      for(let k = 3; k < 9; k++) T[t + k] = T[t + (k % 3)]; this.nshard = (this.nshard || 0) + 1; }
+    return this._c[file] = T;   // v113d: 置いた後にもう一度踏切のレール面へ   // v114: 地上はなめらかな面へ   // v112: 橋の上は縦断へ   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
   },
   build(file, atlas, ortho){
     let T = this.tris(file); if(!T) return; delete this._c[file];
@@ -7186,7 +7196,7 @@ const CutFix = { n: 0,
 const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, lowok: /[?&]ewlow=1/.test(location.search),
   // v118: 路面の中の小さな穴（車道の升目の上・外周 40m 以内・広さ 60m² 以内）を穴の縁の頂点で張って埋める。穴の縁に壁は立てない
   //       （急な山道の交差点などで PLATEAU の路面が欠け、穴の縁の壁が板の山に見えた）。?nohole=1 で無効
-  noh: /[?&]nohole=1/.test(location.search), noub: /[?&]noubhole=1/.test(location.search), nh: 0,
+  noh: /[?&]nohole=1/.test(location.search), noplane: /[?&]nohplane=1/.test(location.search), noub: /[?&]noubhole=1/.test(location.search), nh: 0,
   holes(c, q, E, W, K, rmesh){
     const done = new Set(); if(this.noh || !rmesh || !Car.G) return done;
     const nt = (c.count / 3) | 0; let sg = 0;
@@ -7208,6 +7218,12 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       // 高架下 v119: 陸橋・高架の下と脇（床版＋15m、上の段のある升）では、縁の高さの差が 0.4m を超える穴は埋めない（高さの違う縁を
       //       つないだ斜めの三角形が黒いとげになっていた。中島竹田橋の東の陸橋 (2133,-2253)）
       if(ymx - ymn > 0.4 && !this.noub && ((BridgeKit.B.length && BridgeKit.at(cx, cz, 15)) || Car.G.UM && Car.G.UM.has(Math.floor((cz - Car.G.z0) / Car.G.step) * Car.G.nx + Math.floor((cx - Car.G.x0) / Car.G.step)))) continue;
+      // v120: 縁の点に平面を当て、平面から 0.3m を超えて離れた点がある（ねじれた・折れた縁の）穴は埋めない（埋めると折れた板になる）
+      if(ymx - ymn > 0.3 && !this.noplane){ let sxx = 0, sxz = 0, szz = 0, sx = 0, sz = 0, sy = 0, sxy = 0, szy = 0; const nn = V.length;
+        for(const v of V){ const x = v[0] - cx, z = v[2] - cz; sxx += x * x; sxz += x * z; szz += z * z; sx += x; sz += z; sy += v[1]; sxy += x * v[1]; szy += z * v[1]; }
+        const M = [[sxx, sxz, sx], [sxz, szz, sz], [sx, sz, nn]], r = [sxy, szy, sy], det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        const D = det(M); if(Math.abs(D) > 1e-9){ const cf = [0, 1, 2].map(k => det(M.map((row, ii) => row.map((v, jj) => jj === k ? r[ii] : v))) / D);
+          let mxr = 0; for(const v of V) mxr = Math.max(mxr, Math.abs(cf[0] * (v[0] - cx) + cf[1] * (v[2] - cz) + cf[2] - v[1])); if(mxr > 0.3){ this.npl = (this.npl || 0) + 1; continue; } } }
       let T; try { T = THREE.ShapeUtils.triangulateShape(V.map(v => new THREE.Vector2(v[0], v[2])), []); } catch(e){ continue; }
       if(!T || !T.length) continue;
       for(const t of T) for(const a of (sg > 0 ? [t[0], t[1], t[2]] : [t[0], t[2], t[1]])){ const v = V[a], vi = L[a][0]; FP.push(v[0], v[1] - 0.02, v[2]);
@@ -7216,6 +7232,87 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
     if(FP.length){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(FP, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(FC, 3));
       const tm = TEX_SCALE[c.mat]; if(tm){ const uv = []; for(let i = 0; i < FP.length; i += 3) uv.push(FP[i] / tm, FP[i + 2] / tm); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); }
       g.computeVertexNormals(); const m = new THREE.Mesh(g, rmesh.material); m.name = "roadhole"; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.file = c.file; world.add(m); }
+    return done; },
+  // v120: 高い縁（地面から 0.5m 以上）の壁を、縁の折れ線を間引いた（横 0.7m・高さ 0.12m 以内の）まっすぐな線の上に立てる。縁のぎざぎざ
+  //       （細かく割った路面の升目の段・潰した切れ端の欠け）は外側のまっすぐな線まで路面の色の面で埋める（段々の壁・のこぎり歯の壁が並んで見えた
+  //       (-1981,3933) (-499,-3455) (-3675,1215)）。?noewstr=1 で無効
+  nostr: /[?&]noewstr=1/.test(location.search), ns: 0,
+  straighten(c, q, E, W, K, rmesh, filled, elig, wall){
+    const done = new Set(); if(!rmesh) return done;
+    const Ed = [], adj = new Map(), add = (k, e) => { let l = adj.get(k); if(!l) adj.set(k, l = []); l.push(e); };
+    for(const [i, j, m, st, t3] of E.values()){ if(m !== 1 || st || filled.has(i * 1048576 + j)) continue; const r = elig(i, j); if(!r) continue;
+      if(r[0][1] - r[2] < 0.5 || r[1][1] - r[3] < 0.5) continue;
+      const e = Ed.length; Ed.push({ i, j, t3, ki: K(i), kj: K(j) }); add(Ed[e].ki, e); add(Ed[e].kj, e); }
+    if(!Ed.length) return done;
+    const seen = new Uint8Array(Ed.length), FP = [], FC = [], col = rmesh.geometry.getAttribute("color"), cn = v => v > 1.001 ? v / 255 : v;
+    const other = (e, k) => Ed[e].ki === k ? Ed[e].kj : Ed[e].ki, vid = (e, k) => Ed[e].ki === k ? Ed[e].i : Ed[e].j;
+    for(let e0 = 0; e0 < Ed.length; e0++){ if(seen[e0]) continue; seen[e0] = 1;
+      // 次数 2 の頂点を通って両方へのばす（向きは三角形の向きによらない）
+      const fw = [e0], bw = []; let closed = false;
+      for(const [lst, k0] of [[fw, Ed[e0].kj], [bw, Ed[e0].ki]]){ let k = k0, e = e0;
+        for(let g = 0; g < 4000; g++){ const l = adj.get(k); if(!l || l.length !== 2) break; const n = l[0] === e ? l[1] : l[0]; if(n === e0){ closed = true; break; } if(seen[n]) break; seen[n] = 1; lst.push(n); e = n; k = other(n, k); }
+        if(closed) break; }
+      const es = bw.reverse().concat(fw); if(es.length < 3) continue;
+      // 点の並び
+      let k = es.length > 1 ? (Ed[es[0]].ki === Ed[es[1]].ki || Ed[es[0]].ki === Ed[es[1]].kj ? Ed[es[0]].kj : Ed[es[0]].ki) : Ed[es[0]].ki;
+      const vi = [vid(es[0], k)]; for(const e of es){ k = other(e, k); vi.push(vid(e, k)); }
+      const V = vi.map(i => W(i)), n = V.length;
+      // 間引き（Douglas–Peucker、横 0.7m・高さ 0.12m）
+      const keep = new Uint8Array(n); keep[0] = keep[n - 1] = 1; const st = [[0, n - 1]];
+      while(st.length){ const [a, b] = st.pop(); if(b - a < 2) continue; const A = V[a], B = V[b], dx = B[0] - A[0], dz = B[2] - A[2], L2 = dx * dx + dz * dz; let bi = -1, bd = 0;
+        for(let m = a + 1; m < b; m++){ const p = V[m]; let t = L2 > 1e-9 ? ((p[0] - A[0]) * dx + (p[2] - A[2]) * dz) / L2 : 0; t = Math.max(0, Math.min(1, t));
+          const d = Math.max(Math.hypot(p[0] - A[0] - dx * t, p[2] - A[2] - dz * t) / 0.7, Math.abs(p[1] - (A[1] + (B[1] - A[1]) * t)) / 0.12); if(d > bd){ bd = d; bi = m; } }
+        if(bd > 1){ keep[bi] = 1; st.push([a, bi], [bi, b]); } }
+      const R = []; for(let m = 0; m < n; m++) if(keep[m]) R.push(m);
+      if(R.length >= n - 1) continue;   // 間引けない（もともとまっすぐ）
+      // 区間ごとの外向きと、外へいちばん出た点までのずらし
+      const S = []; let bad = false;
+      for(let s = 0; s + 1 < R.length; s++){ const a = R[s], b = R[s + 1], A = V[a], B = V[b], L = Math.hypot(B[0] - A[0], B[2] - A[2]); if(L < 0.05){ bad = true; break; }
+        let nx = -(B[2] - A[2]) / L, nz = (B[0] - A[0]) / L, sg = 0;
+        for(let m = a; m < b; m++){ const T = W(Ed[es[m]].t3), M0 = V[m], M1 = V[m + 1]; sg += Math.sign((T[0] - (M0[0] + M1[0]) / 2) * nx + (T[2] - (M0[2] + M1[2]) / 2) * nz); }
+        if(sg > 0){ nx = -nx; nz = -nz; } else if(sg === 0){ bad = true; break; }
+        let off = 0; for(let m = a; m <= b; m++) off = Math.max(off, (V[m][0] - A[0]) * nx + (V[m][2] - A[2]) * nz);
+        S.push({ a, b, nx, nz, off }); }
+      if(bad || !S.length) continue;
+      // 折れ点: 隣り合う区間のずらした線の交点（遠すぎる時は平均）
+      const Q = [], pt = (s, m) => [V[m][0] + S[s].nx * S[s].off, V[m][2] + S[s].nz * S[s].off];
+      Q.push(pt(0, S[0].a));
+      for(let s = 0; s + 1 < S.length; s++){ const m = S[s].b, p1 = pt(s, m), p2 = pt(s + 1, m);
+        const d1x = V[S[s].b][0] - V[S[s].a][0], d1z = V[S[s].b][2] - V[S[s].a][2], d2x = V[S[s + 1].b][0] - V[S[s + 1].a][0], d2z = V[S[s + 1].b][2] - V[S[s + 1].a][2], den = d1x * d2z - d1z * d2x;
+        let X = null; if(Math.abs(den) > 1e-6){ const t = ((p2[0] - p1[0]) * d2z - (p2[1] - p1[1]) * d2x) / den; X = [p1[0] + d1x * t, p1[1] + d1z * t]; }
+        if(!X || Math.hypot(X[0] - V[m][0], X[1] - V[m][2]) > 1.5) X = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
+        Q.push(X); }
+      Q.push(pt(S.length - 1, S[S.length - 1].b));
+      // 埋める面（区間ごと: 元の縁の点 a..b と、ずらした線の Q[s+1]・Q[s]）
+      const CP = [], CC = []; let okc = true;
+      for(let s = 0; s < S.length && okc; s++){ const { a, b } = S[s], poly = [];
+        for(let m = a; m <= b; m++) poly.push([V[m][0], V[m][1], V[m][2], vi[m]]);
+        poly.push([Q[s + 1][0], V[b][1], Q[s + 1][1], vi[b]], [Q[s][0], V[a][1], Q[s][1], vi[a]]);
+        let ar = 0; for(let u = 0; u < poly.length; u++){ const A = poly[u], B = poly[(u + 1) % poly.length]; ar += A[0] * B[2] - B[0] * A[2]; }
+        if(Math.abs(ar) < 0.02) continue;
+        let T; try { T = THREE.ShapeUtils.triangulateShape(poly.map(v => new THREE.Vector2(v[0], v[2])), []); } catch(e){ okc = false; break; }
+        if(!T || !T.length){ okc = false; break; }
+        let ta = 0; for(const t of T){ const A = poly[t[0]], B = poly[t[1]], D = poly[t[2]]; ta += Math.abs((B[0] - A[0]) * (D[2] - A[2]) - (B[2] - A[2]) * (D[0] - A[0])); }
+        if(Math.abs(ta - Math.abs(ar)) > 0.05 * Math.abs(ar) + 0.05){ okc = false; break; }   // 自己交差した多角形
+        for(const t of T){ const A = poly[t[0]], B = poly[t[1]], D = poly[t[2]], up = (B[0] - A[0]) * (D[2] - A[2]) - (B[2] - A[2]) * (D[0] - A[0]) < 0;
+          for(const v of (up ? [A, B, D] : [A, D, B])){ CP.push(v[0], v[1] - 0.02, v[2]); CC.push(cn(col ? col.getX(v[3]) : 0.4), cn(col ? col.getY(v[3]) : 0.4), cn(col ? col.getZ(v[3]) : 0.4)); } } }
+      if(!okc) continue;
+      // 壁（ずらした線の上、2m 以下に分けて、上は縁の高さを線形に）
+      const WS = []; let okw = true;
+      const seg = (x0, y0, z0, x1, y1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), m = Math.max(1, Math.ceil(L / 2));
+        for(let u = 0; u < m; u++){ const t0 = u / m, t1 = (u + 1) / m, A = [x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0, z0 + (z1 - z0) * t0], B = [x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1, z0 + (z1 - z0) * t1];
+          const ga = GroundSurf.at(A[0], A[2]), gb = GroundSurf.at(B[0], B[2]); if(!(ga === ga) || !(gb === gb)){ okw = false; return; }
+          WS.push([A, B, Math.min(ga - 0.05, A[1] - 0.05), Math.min(gb - 0.05, B[1] - 0.05)]); } };
+      seg(V[0][0], V[0][1], V[0][2], Q[0][0], V[0][1], Q[0][1]);
+      for(let s = 0; s < S.length; s++) seg(Q[s][0], V[S[s].a][1], Q[s][1], Q[s + 1][0], V[S[s].b][1], Q[s + 1][1]);
+      seg(Q[S.length][0], V[n - 1][1], Q[S.length][1], V[n - 1][0], V[n - 1][1], V[n - 1][2]);
+      if(!okw) continue;
+      for(const w of WS){ const L = Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]); if(L > 0.01 && w[0][1] - w[2] <= this.MAXD + 1 && w[1][1] - w[3] <= this.MAXD + 1) wall(w[0], w[1], w[2], w[3], vi[0]); }
+      for(let u = 0; u < CP.length; u++) FP.push(CP[u]); for(let u = 0; u < CC.length; u++) FC.push(CC[u]);
+      for(const e of es){ const E0 = Ed[e]; done.add(E0.i * 1048576 + E0.j); } this.ns++; }
+    if(FP.length){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(FP, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(FC, 3));
+      const tm = TEX_SCALE[c.mat]; if(tm){ const uv = []; for(let i = 0; i < FP.length; i += 3) uv.push(FP[i] / tm, FP[i + 2] / tm); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); }
+      g.computeVertexNormals(); const m = new THREE.Mesh(g, rmesh.material); m.name = "roadcap"; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.file = c.file; world.add(m); }
     return done; },
   build(c, q, rmesh){
     if(!GroundSurf.H) return null;
@@ -7226,22 +7323,26 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       const ux = bx - ax, uy = q[a * 3 + 4] - q[a * 3 + 1], uz = bz - az, vx = cx - ax, vy = q[a * 3 + 7] - q[a * 3 + 1], vz = cz - az;
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, steep = Math.abs(ny) < 0.94 * Math.hypot(nx, ny, nz);   // 折れて傾いた路面の縁には壁を立てない（柵のようなぎざぎざになる）
       for(let e = 0; e < 3; e++){ const i = a + e, j = a + (e + 1) % 3, ki = K(i), kj = K(j); if(ki === kj) continue;
-        const k = ki < kj ? ki + "|" + kj : kj + "|" + ki, v = E.get(k); if(v){ v[2]++; v[3] = v[3] || steep; } else E.set(k, [i, j, 1, steep]); } }
+        const k = ki < kj ? ki + "|" + kj : kj + "|" + ki, v = E.get(k); if(v){ v[2]++; v[3] = v[3] || steep; } else E.set(k, [i, j, 1, steep, a + (e + 2) % 3]); } }
     const P = [], C = [];
     const W = (i) => [o[0] + q[i * 3] * sc, o[1] + q[i * 3 + 1] * sc, o[2] + q[i * 3 + 2] * sc];
     const filled = this.holes(c, q, E, W, K, rmesh);
     const sof = Soffit.build(c, q, W, K, P, C);   // 高架下 v119c: 下を道がくぐる高い路面の裏（天井）と縁の幕。その縁には地面までの壁を立てない
-    for(const [i, j, m, st] of E.values()){ if(m !== 1 || st || filled.has(i * 1048576 + j)) continue;
-      if(sof && (sof.has(i) || sof.has(j))) continue;
-      const A = W(i), B = W(j), ga = GroundSurf.at(A[0], A[2]), gb = GroundSurf.at(B[0], B[2]); if(!(ga === ga) || !(gb === gb)) continue;
+    const elig = (i, j) => {
+      if(sof && (sof.has(i) || sof.has(j))) return null;
+      const A = W(i), B = W(j), ga = GroundSurf.at(A[0], A[2]), gb = GroundSurf.at(B[0], B[2]); if(!(ga === ga) || !(gb === gb)) return null;
       const ba = Math.min(ga - 0.05, A[1] - 0.05), bb = Math.min(gb - 0.05, B[1] - 0.05);
-      if(A[1] - ba < 0.08 && B[1] - bb < 0.08) continue; if(A[1] - ba > this.MAXD || B[1] - bb > this.MAXD) continue;
+      if(A[1] - ba < 0.08 && B[1] - bb < 0.08) return null; if(A[1] - ba > this.MAXD || B[1] - bb > this.MAXD) return null;
       // v118: 道の色に塗った地面（路面のすき間・陸橋の下）の上の低い縁（0.35m 未満）には壁を立てない（穴の縁の小さな壁がのこぎり歯に見えた）
-      if(A[1] - ba < 0.35 && B[1] - bb < 0.35 && !this.lowok && RoadTint.at((A[0] + B[0]) / 2, (A[2] + B[2]) / 2) > 0.5) continue;
-      if(BridgeKit.B.length && (BridgeKit.covers(A[0], A[2], A[1], 0.5) || BridgeKit.covers(B[0], B[2], B[1], 0.5))) continue;
-      if(A[1] - ba < 0.6 && B[1] - bb < 0.6 && BridgeKit.lcNear && (BridgeKit.lcNear(A[0], A[2], A[1], 9) || BridgeKit.lcNear(B[0], B[2], B[1], 9))) continue;   // v113e: 踏切の 9m 以内の 0.6m 未満の壁は作らない（線路の脇は地面をレール面の下へ下げてあり、路面の縁に灰色の段が並んで見えた）
-      P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], bb, B[2], A[0], A[1] - 0.01, A[2], B[0], bb, B[2], A[0], ba, A[2]);
-      for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; C.push(0.66 * v, 0.65 * v, 0.62 * v); } }
+      if(A[1] - ba < 0.35 && B[1] - bb < 0.35 && !this.lowok && RoadTint.at((A[0] + B[0]) / 2, (A[2] + B[2]) / 2) > 0.5) return null;
+      if(BridgeKit.B.length && (BridgeKit.covers(A[0], A[2], A[1], 0.5) || BridgeKit.covers(B[0], B[2], B[1], 0.5))) return null;
+      if(A[1] - ba < 0.6 && B[1] - bb < 0.6 && BridgeKit.lcNear && (BridgeKit.lcNear(A[0], A[2], A[1], 9) || BridgeKit.lcNear(B[0], B[2], B[1], 9))) return null;   // v113e: 踏切の 9m 以内の 0.6m 未満の壁は作らない（線路の脇は地面をレール面の下へ下げてあり、路面の縁に灰色の段が並んで見えた）
+      return [A, B, ba, bb]; };
+    const wall = (A, B, ba, bb, i) => { P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], bb, B[2], A[0], A[1] - 0.01, A[2], B[0], bb, B[2], A[0], ba, A[2]);
+      for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; C.push(0.66 * v, 0.65 * v, 0.62 * v); } };
+    const straight = this.nostr ? null : this.straighten(c, q, E, W, K, rmesh, filled, elig, wall);
+    for(const [i, j, m, st] of E.values()){ if(m !== 1 || st || filled.has(i * 1048576 + j) || straight && straight.has(i * 1048576 + j)) continue;
+      const r = elig(i, j); if(!r) continue; wall(r[0], r[1], r[2], r[3], i); }
     if(!P.length) return null;
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
     if(!this.M){ this.M = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); try { Env.patch(this.M, "color"); } catch(e){}

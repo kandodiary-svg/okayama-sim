@@ -96,11 +96,11 @@ def main():
         c = [(i + 1) * CELL, hs[2] - DROP, (j + 1) * CELL]; d = [i * CELL, hs[3] - DROP, (j + 1) * CELL]
         for v in (a, b, c, a, c, d): out[f] += [round(v[0], 1), round(v[1], 2), round(v[2], 1)]
         st["cells filled"] += 1
-    p = os.path.join(DATA, "roadfix.json"); J = json.load(open(p)); tri = J.get("tri", {})
+    import rfpack; J = rfpack.load(DATA); tri = J.get("tri", {})   # v120: tri は roadfix_tri.bin
     for f, v in out.items(): tri[f] = tri.get(f, []) + v
     J["tri"] = tri
     J["note"] = J.get("note", "") + " / v111: 地上の車線の下に路面が無い所（高架の下など）を埋めた三角形も tri に追記（gap_fill.py）"
-    json.dump(J, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
+    rfpack.save(DATA, J)
     print(dict(st), "files", len(out))
 
 

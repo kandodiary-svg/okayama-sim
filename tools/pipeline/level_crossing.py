@@ -136,7 +136,7 @@ def main():
     # v113c: 穴埋めの帯・三角形（roadfix.json。PLATEAU の路面が欠けた所を画面で埋めている）も路面
     rfp = os.path.join(DATA, "roadfix.json")
     if os.path.exists(rfp):
-        RF = json.load(open(rfp)); hw = RF.get("hw", 1.6); ex = []
+        RF = __import__("rfpack").load(DATA); hw = RF.get("hw", 1.6); ex = []   # v120: tri は roadfix_tri.bin
         for L_ in RF.get("files", {}).values():
             for a_ in L_:
                 q = np.asarray(a_, float).reshape(-1, 3)
