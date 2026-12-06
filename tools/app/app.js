@@ -204,8 +204,8 @@ const Post = (() => {
   const DEPTH = `uniform sampler2D tDepth; uniform float uNear, uFar; uniform vec2 uTan;
     float vZ(vec2 uv){ float d = texture2D(tDepth, uv).x; return (uNear * uFar) / ((uFar - uNear) * d - uFar); }
     vec3 vP(vec2 uv, float z){ return vec3((uv * 2.0 - 1.0) * uTan * (-z), z); }`;
-  const aoM = mk({ tDepth: { value: null }, uNear: { value: 0.3 }, uFar: { value: 3500 }, uTan: { value: new THREE.Vector2(1, 1) }, uPx: { value: new THREE.Vector2(1, 1) }, uR: { value: 2.2 }, uF0: { value: 120 }, uF1: { value: 330 } },
-    DEPTH + `uniform vec2 uPx; uniform float uR, uF0, uF1; varying vec2 vUv;
+  const aoM = mk({ tDepth: { value: null }, uNear: { value: 0.3 }, uFar: { value: 3500 }, uTan: { value: new THREE.Vector2(1, 1) }, uPx: { value: new THREE.Vector2(1, 1) }, uR: { value: 2.2 }, uF0: { value: 120 }, uF1: { value: 330 }, uH: { value: /[?&]aoh=0/.test(location.search) ? 0.0 : 0.12 } },
+    DEPTH + `uniform vec2 uPx; uniform float uR, uF0, uF1, uH; varying vec2 vUv;
     void main(){
       vec2 uv0 = (floor(vUv / uPx) + 0.5) * uPx;   // v78: 半分の解像度の画素の中心は全体の画素の境目にあり、隣の画素が同じ画素になって法線が壊れ、縞になっていた
       float d = texture2D(tDepth, uv0).x; if(d >= 0.99999){ gl_FragColor = vec4(1.0); return; }
@@ -220,14 +220,16 @@ const Post = (() => {
       float R = uR * (1.0 + dist * 0.004);
       float sr = min(R / (dist * uTan.y * 2.0), 0.10); float asp = uTan.x / uTan.y;
       float ang = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      float occ = 0.0, bias = 0.06 + dist * 0.0006;
+      // v119j: 面から 0.12m 未満しか高くない物は陰りにしない（重なった路面の 0.1m の食い違いが、高架下の山道 (-3607,-3470) などで暗い割れ目の筋に見えていた。
+      //        縁石・壁・建物の陰りはそのまま）。?aoh=0 で前のまま
+      float occ = 0.0, bias = 0.06 + dist * 0.0006, hmin = uH * (1.0 + dist * 0.004);
       for(int i = 0; i < 12; i++){
         float t = (float(i) + 0.5) / 12.0; float a = ang + float(i) * 2.3999632;
         vec2 suv = uv0 + vec2(cos(a) / asp, sin(a)) * (t * t * 0.85 + 0.15) * sr;
         if(suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
         vec3 v = vP(suv, vZ(suv)) - P; float vv = dot(v, v);
         float fo = max(0.0, 1.0 - vv / (R * R));
-        occ += fo * max(0.0, dot(v, N) * inversesqrt(vv + 1e-4) - bias);
+        occ += fo * max(0.0, (dot(v, N) - hmin) * inversesqrt(vv + 1e-4) - bias);
       }
       float ao = clamp(1.0 - occ / 12.0 * 1.8, 0.0, 1.0);
       gl_FragColor = vec4(mix(1.0, ao, fade), 1.0, 1.0, 1.0);
@@ -5055,17 +5057,24 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       this.uraise = nr;
       // v119i: 4m 格子の地面は節点の間を斜めの三角形でつなぐので、上げた節点の横で坂・曲がった路面を地面が突き抜けることがあった（(-760,3860)、(140,-640)、
       //        山陽道の下の山道 (-3604,-3472) など市内 3k 点）。見た節点のまわり 4 升の中で、地面が同じ段の道のなめらかな面 −0.05m より上に出る所があれば、
-      //        その節点だけを出た分だけ下げる（2 回、その道の 0.5m 下まで。隣の高い節点のせいで突き抜ける所を深く掘らない）。`?noucap=1` で無効
+      //        その節点だけを出た分だけ下げる（下げすぎないよう半分ずつ 5 回＋仕上げ 1 回、その道の 0.5m 下まで。隣の高い節点のせいで突き抜ける所を深く掘らない）。`?noucap=1` で無効
       if(!this.noucap && GroundDrape.H){ const nx = g.nx, st = g.step, Hof = k => (RD[k] ? 0.35 : 0.12) + (WW[k] ? 0.25 : 0); let ncap = 0;
-        for(let it = 0; it < 2; it++) for(const [k, lv] of TL){ const i = k % nx, j = (k - i) / nx; let need = 0;
+        // 見た節点の隣 3 周（下の段の走行の升が抜けていて見なかった節点。山陽道の下の山道 (-3600,-3472) で 1.5m 高い節点が残り、路面の色の地面が山になっていた）も、
+        // その道のなめらかな面がある所なら調べる
+        for(let ring = 0, F = [...TL]; ring < 3 && F.length; ring++){ const F2 = []; for(const [k, lv] of F){ const i = k % nx, j = (k - i) / nx; for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const ii = i + a, jj = j + b; if(ii < 0 || jj < 0 || ii >= nx || jj >= g.nz) continue; const kn = jj * nx + ii; if(TL.has(kn) || WW[kn]) continue;
+          const Dn = GroundDrape.at(g.x0 + ii * st, g.z0 + jj * st, lv); if(Dn === Dn && Math.abs(Dn - lv) < 1.0){ TL.set(kn, Dn); F2.push([kn, Dn]); } } } F = F2; }
+        for(let it = 0; it < 6; it++) for(const [k, lv0] of TL){ const i = k % nx, j = (k - i) / nx; let need = 0, lmin = 1e9;
+          // 3 段重なる所では、最初に見た道が中段（23m）で、地面（15m）のすぐ下の地上の道（13m）を見逃していた → 地面に一番近い段の道で調べる
+          const hk = H[k] / 100 - Hof(k), lvN = GroundDrape.at(g.x0 + i * st, g.z0 + j * st, hk), lv = Math.abs(lv0 - hk) > 2.0 && lvN === lvN && Math.abs(lvN - hk) < 2.0 ? lvN : lv0;
           for(const [ci, cj] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]){ if(ci < 0 || cj < 0 || ci >= nx - 1 || cj >= g.nz - 1) continue;
             const ka = cj * nx + ci, kb = ka + 1, kc = ka + nx, kd = kc + 1, ha = H[ka] / 100 - Hof(ka), hb = H[kb] / 100 - Hof(kb), hc2 = H[kc] / 100 - Hof(kc), hd = H[kd] / 100 - Hof(kd);
             for(let tx = 0.125; tx < 1; tx += 0.25) for(let tz = 0.125; tz < 1; tz += 0.25){ let gv, w;
               if(tx + tz <= 1){ gv = ha + (hb - ha) * tx + (hc2 - ha) * tz; w = k === ka ? 1 - tx - tz : k === kb ? tx : k === kc ? tz : 0; }
               else { gv = hd + (hc2 - hd) * (1 - tx) + (hb - hd) * (1 - tz); w = k === kd ? tx + tz - 1 : k === kc ? 1 - tx : k === kb ? 1 - tz : 0; }
-              if(w < 0.3) continue; const Dv = GroundDrape.at(g.x0 + (ci + tx) * st, g.z0 + (cj + tz) * st, lv); if(!(Dv === Dv) || Math.abs(Dv - lv) > 1.0) continue;
-              const e = gv - (Dv - 0.05); if(e > 0) need = Math.max(need, e / w); } }
-          const fl = Math.round((lv - 0.5 + Hof(k)) * 100); if(need > 0.01 && H[k] > fl){ H[k] = Math.max(fl, H[k] - Math.ceil(Math.min(need, 2.0) * 100)); ncap++; } }
+              if(w < 0.3) continue; const sx = g.x0 + (ci + tx) * st, sz = g.z0 + (cj + tz) * st; let Dv = GroundDrape.at(sx, sz, lv);
+              if(!(Dv === Dv) || Math.abs(Dv - lv) > 1.0){ Dv = GroundDrape.at(sx, sz, gv); if(!(Dv === Dv) || Math.abs(Dv - gv) > 2.0 || Dv > lv + 1.0) continue; }   // その点で地面に一番近い段の道（2m 以内）
+              const e = gv - (Dv - 0.05); if(e > 0){ need = Math.max(need, e / w); lmin = Math.min(lmin, Dv); } } }
+          const fl = Math.round((Math.min(lv, lmin) - 0.5 + Hof(k)) * 100); if(need > 0.01 && H[k] > fl){ H[k] = Math.max(fl, H[k] - Math.ceil(Math.min(need * (it < 5 ? 0.5 : 1.0), 2.0) * 100)); ncap++; } }
         this.ucap = ncap; } }
     // 高架下 v119: 橋・高架の範囲（床版＋15m）で 1〜2 節点だけ突き出た地面のとがり（4m 格子のピラミッド状の山。路面に覆われず、高架下の
     //       アスファルト色の山に見えた。赤穂線・国道53号の高架下 (576,-1824) +2.2m など）を周りの高さへ均す。とがりの上 0.6m 以内に
