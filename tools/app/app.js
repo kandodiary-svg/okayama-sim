@@ -1130,7 +1130,7 @@ const Plaza = (() => {
 })();
 /* v117: 道の下の地面の色。見える路面（PLATEAU の道路＋穴埋め）の 1m 升が節点の周り 4m 四方に占める割合（data/road_mask.bin、pipeline/ground_raise.py）。
    路面の三角形のすき間・橋の下に、航空写真の橋の床・車・白線のまだらが見えていたので、道の中の地面はアスファルトの色にする。?nortint=1 で元の写真 */
-const RoadTint = { U: { uRdM: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.LuminanceFormat) }, uRdB: { value: new THREE.Vector4(0, 0, 1, 1) }, uRdOn: { value: 0 } },
+const RoadTint = { U: { uRdM: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.LuminanceFormat) }, uRdB: { value: new THREE.Vector4(0, 0, 1, 1) }, uRdOn: { value: 0 }, uRdK: { value: (() => { const m = /[?&]rtk=([\d.]+)/.exec(location.search); return m ? +m[1] : 1.12; })() } },   // 高架下 v119e: 道の色を PLATEAU の路面の明るさへ（12% 暗く、路面の島の縁がギザギザに見えた）
   async load(g){
     if(!g || /[?&]nortint=1/.test(location.search)) return;
     try{ const ab = await fetchPacked("road_mask.bin"), dv = new DataView(ab), nx = dv.getInt32(0, true), nz = dv.getInt32(4, true);
@@ -1162,7 +1162,7 @@ function groundDetail(m, scale){
     for(const k in RoadTint.U) sh.uniforms[k] = RoadTint.U[k];
     sh.uniforms.uDetail = DETAIL_U.uDetail; sh.uniforms.uDetailOn = DETAIL_U.uDetailOn; sh.uniforms.uCamP = DETAIL_U.uCamP; sh.uniforms.uPave = DETAIL_U.uPave; sh.uniforms.uPlazaOn = DETAIL_U.uPlazaOn; sh.uniforms.uPlz = DETAIL_U.uPlz;
     sh.vertexShader = "varying vec3 vGW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    sh.fragmentShader = "uniform sampler2D uRdM; uniform vec4 uRdB; uniform float uRdOn; uniform sampler2D uDetail; uniform float uDetailOn; uniform vec3 uCamP; uniform sampler2D uPave; uniform float uPlazaOn; uniform sampler2D uPlz; varying vec3 vGW;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+    sh.fragmentShader = "uniform sampler2D uRdM; uniform vec4 uRdB; uniform float uRdOn; uniform float uRdK; uniform sampler2D uDetail; uniform float uDetailOn; uniform vec3 uCamP; uniform sampler2D uPave; uniform float uPlazaOn; uniform sampler2D uPlz; varying vec3 vGW;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
       #ifdef USE_MAP
       { float dd = distance(vGW, uCamP), up = uCamP.y - vGW.y;
         float fade = uDetailOn * (1.0 - smoothstep(60.0, 170.0, dd)) * (1.0 - smoothstep(60.0, 140.0, up));
@@ -1212,7 +1212,7 @@ function groundDetail(m, scale){
           float r = smoothstep(0.55, 0.95, texture2D(uRdM, mu).r);
           if(r > 0.002){ vec3 D = texture2D(uDetail, p / 3.0).rgb, D2 = texture2D(uDetail, p * 0.093 + vec2(0.31, 0.57)).rgb;
             float n = 0.92 + (D.r - 0.47) * 0.55 + (D2.g - 0.5) * 0.3;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.265, 0.268, 0.275) * n, r); } } }`);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.265, 0.268, 0.275) * n * uRdK, r); } } }`);
   };
   m.needsUpdate = true; return m;
 }
@@ -5239,6 +5239,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     }
     // v118: 陸橋の下・脇の地上の道の舗装の下敷き（走行格子の車道の升、下の段の高さの 7cm 下）。PLATEAU の路面が段の境で消された・
     //       引き上げられた所の穴（地面とその縁の小さな壁がのこぎり歯に見えた。b8 中島竹田橋の東）を同じ舗装でふさぐ。周りが全部車道の升だけ
+    this.nounderg = /[?&]nounderg=1/.test(location.search);
     if(Car.G && !/[?&]nobkunder=1/.test(location.search)){ const G = Car.G, st = G.step, inc = new Map(); let nu = 0;
       const key = (i, j) => j * G.nx + i, isK = (i, j) => i >= 0 && j >= 0 && i < G.nx && j < G.nz && G.K[key(i, j)] === 1;
       // 高架下 v119: 1 升を下敷きに入れるか調べる（lim: 下の道がこれより高い升は除く = 床版・取り付けの高さの道）
@@ -5253,8 +5254,11 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
         if(nok < 3) return;
         { const GS = GroundSurf; if(GS.W){ const x = G.x0 + (a + 0.5) * st, z = G.z0 + (c + 0.5) * st, i = Math.round((x - GS.g.x0) / GS.g.st), j = Math.round((z - GS.g.z0) / GS.g.st);
             if(i >= 0 && j >= 0 && i < GS.g.nx && j < GS.g.nz && GS.W[j * GS.g.nx + i]) return; } }   // 川・水路の上（橋の下の走行格子の段）には張らない
-        const D = GroundDrape.H ? GroundDrape.at(G.x0 + (a + 0.5) * st, G.z0 + (c + 0.5) * st, hb) : NaN;
-        inc.set(kk, D === D && Math.abs(D - hb) < 0.5 ? D : hb); };
+        const D = GroundDrape.H ? GroundDrape.at(G.x0 + (a + 0.5) * st, G.z0 + (c + 0.5) * st, hb) : NaN, hh = D === D && Math.abs(D - hb) < 0.5 ? D : hb;
+        // 高架下 v119e: 地面が既に道の高さ（±0.2m。clampGround の uraise が道の 0.1m 下へそろえた所）なら張らない。地面の道の色（RoadTint）と
+        //       下敷きの黒い色の境が 2m 升のギザギザの縁に見えていた（国道2号の高架下 (3345,3820)）。?nounderg=1 で元のまま
+        if(!this.nounderg && GroundSurf.H){ const g0 = GroundSurf.at(G.x0 + (a + 0.5) * st, G.z0 + (c + 0.5) * st); if(g0 === g0 && Math.abs(g0 - (hh - 0.1)) < 0.2) return; }
+        inc.set(kk, hh); };
       for(const b of this.B){ if(b.kind === "ramp") continue; const r = b.wm + 12;
         for(let i = -4; i < b.n + 4; i++){ const k = Math.max(0, Math.min(b.n - 1, i)), ex = i < 0 ? i * 2 : i >= b.n ? (i - b.n + 1) * 2 : 0;
           const cx = b.X[k] + b.TX[k] * ex, cz = b.Z[k] + b.TZ[k] * ex;
