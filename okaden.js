@@ -6555,7 +6555,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
     // 高架下 v119: 高架道路・陸橋（上に 2.5m 以上高い別の段がある車道の升）と線路の高架の下の、地上の道の 3m 以内の地面を、その道の
     //       なめらかな面（無ければ走行の高さ）の 0.1m 下まで上げる（1m まで）。PLATEAU の路面の切れ目・縁から 0.3〜1m 下の地面が見え、
     //       路面の縁の段・のこぎり歯になっていた（青江 (292,4094)、岡山駅北の線路沿い (-397,167) など）。`?nougraise=1` で無効
-    this.nouown = /[?&]nouown=1/.test(location.search); this.noucap = /[?&]noucap=1/.test(location.search);
+    this.nouown = /[?&]nouown=1/.test(location.search); this.noucap = /[?&]noucap=1/.test(location.search); { const m = location.search.match(/[?&]ucf=([\d.]+)/); if(m) this.ucf = +m[1]; }
     if(Car.G && Car.G.UM && !/[?&]nougraise=1/.test(location.search)){ const C = Car.G, RD = new Uint8Array(buf, g.nx * g.nz * 3, g.nx * g.nz), WW = new Uint8Array(buf, g.nx * g.nz * 2, g.nx * g.nz); let nr = 0;
       const cand = [];   // [x, z, 下の道の高さ, 上の段の高さ]
       for(const [kk, u] of C.UM){ if(C.K[kk] !== 1) continue; const lo = C.H[kk] / 100, up = C.UH[u] / 100; if(up - lo < 2.5) continue; cand.push(C.x0 + (kk % C.nx + 0.5) * C.step, C.z0 + (Math.floor(kk / C.nx) + 0.5) * C.step, lo, up); }
@@ -6588,12 +6588,17 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       this.uraise = nr;
       // v119i: 4m 格子の地面は節点の間を斜めの三角形でつなぐので、上げた節点の横で坂・曲がった路面を地面が突き抜けることがあった（(-760,3860)、(140,-640)、
       //        山陽道の下の山道 (-3604,-3472) など市内 3k 点）。見た節点のまわり 4 升の中で、地面が同じ段の道のなめらかな面 −0.05m より上に出る所があれば、
-      //        その節点だけを出た分だけ下げる（下げすぎないよう半分ずつ 5 回＋仕上げ 1 回、その道の 0.5m 下まで。隣の高い節点のせいで突き抜ける所を深く掘らない）。`?noucap=1` で無効
+      //        その節点だけを出た分だけ下げる（下げすぎないよう半分ずつ 5 回＋仕上げ 1 回、v119l: その道の 0.1m 下まで〔0.5m だと路面のすき間の穴が増えた〕。隣の高い節点のせいで突き抜ける所を深く掘らない）。`?noucap=1` で無効
       if(!this.noucap && GroundDrape.H){ const nx = g.nx, st = g.step, Hof = k => (RD[k] ? 0.35 : 0.12) + (WW[k] ? 0.25 : 0); let ncap = 0;
         // 見た節点の隣 3 周（下の段の走行の升が抜けていて見なかった節点。山陽道の下の山道 (-3600,-3472) で 1.5m 高い節点が残り、路面の色の地面が山になっていた）も、
         // その道のなめらかな面がある所なら調べる
         for(let ring = 0, F = [...TL]; ring < 3 && F.length; ring++){ const F2 = []; for(const [k, lv] of F){ const i = k % nx, j = (k - i) / nx; for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const ii = i + a, jj = j + b; if(ii < 0 || jj < 0 || ii >= nx || jj >= g.nz) continue; const kn = jj * nx + ii; if(TL.has(kn) || WW[kn]) continue;
           const Dn = GroundDrape.at(g.x0 + ii * st, g.z0 + jj * st, lv); if(Dn === Dn && Math.abs(Dn - lv) < 1.0){ TL.set(kn, Dn); F2.push([kn, Dn]); } } } F = F2; }
+        // v119l: 路面の中（±2m の 8 点と節点がすべて同じ段の道のなめらかな面）の低すぎる節点（道 −0.15m より下）は道の 0.1m 下まで上げる（1m まで）。
+        //        路面のすき間から見える低い地面が、陰りで暗い割れ目に見えていた（山陽道の下の山道 (-3607,-3470)）。?noufill=1 で無効
+        if(!/[?&]noufill=1/.test(location.search)) for(const [k, lv] of TL){ if(WW[k]) continue; const i = k % nx, j = (k - i) / nx, x = g.x0 + i * st, z = g.z0 + j * st, hk = H[k] / 100 - Hof(k); let mn = 1e9, ok = true;
+          for(let a = -2; a <= 2 && ok; a += 2) for(let b = -2; b <= 2; b += 2){ const v = GroundDrape.at(x + a, z + b, lv); if(!(v === v) || Math.abs(v - lv) > 0.6){ ok = false; break; } mn = Math.min(mn, v); }
+          if(ok && hk < mn - 0.15 && mn - 0.1 - hk <= 1.0){ H[k] = Math.round((mn - 0.1 + Hof(k)) * 100); this.ufill = (this.ufill || 0) + 1; } }
         for(let it = 0; it < 6; it++) for(const [k, lv0] of TL){ const i = k % nx, j = (k - i) / nx; let need = 0, lmin = 1e9;
           // 3 段重なる所では、最初に見た道が中段（23m）で、地面（15m）のすぐ下の地上の道（13m）を見逃していた → 地面に一番近い段の道で調べる
           const hk = H[k] / 100 - Hof(k), lvN = GroundDrape.at(g.x0 + i * st, g.z0 + j * st, hk), lv = Math.abs(lv0 - hk) > 2.0 && lvN === lvN && Math.abs(lvN - hk) < 2.0 ? lvN : lv0;
@@ -6605,7 +6610,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
               if(w < 0.3) continue; const sx = g.x0 + (ci + tx) * st, sz = g.z0 + (cj + tz) * st; let Dv = GroundDrape.at(sx, sz, lv);
               if(!(Dv === Dv) || Math.abs(Dv - lv) > 1.0){ Dv = GroundDrape.at(sx, sz, gv); if(!(Dv === Dv) || Math.abs(Dv - gv) > 2.0 || Dv > lv + 1.0) continue; }   // その点で地面に一番近い段の道（2m 以内）
               const e = gv - (Dv - 0.05); if(e > 0){ need = Math.max(need, e / w); lmin = Math.min(lmin, Dv); } } }
-          const fl = Math.round((Math.min(lv, lmin) - 0.5 + Hof(k)) * 100); if(need > 0.01 && H[k] > fl){ H[k] = Math.max(fl, H[k] - Math.ceil(Math.min(need * (it < 5 ? 0.5 : 1.0), 2.0) * 100)); ncap++; } }
+          const fl = Math.round((Math.min(lv, lmin) - (this.ucf || 0.1) + Hof(k)) * 100); if(need > 0.01 && H[k] > fl){ H[k] = Math.max(fl, H[k] - Math.ceil(Math.min(need * (it < 5 ? 0.5 : 1.0), 2.0) * 100)); ncap++; } }
         this.ucap = ncap; } }
     // 高架下 v119: 橋・高架の範囲（床版＋15m）で 1〜2 節点だけ突き出た地面のとがり（4m 格子のピラミッド状の山。路面に覆われず、高架下の
     //       アスファルト色の山に見えた。赤穂線・国道53号の高架下 (576,-1824) +2.2m など）を周りの高さへ均す。とがりの上 0.6m 以内に
