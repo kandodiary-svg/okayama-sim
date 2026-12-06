@@ -17,7 +17,7 @@ R = 2.5; DYMAX = 2.0; GMAX = 0.12
 
 
 def main():
-    DATA = sys.argv[1]; p = os.path.join(DATA, "roadfix.json"); J = json.load(open(p))
+    DATA = sys.argv[1]; p = os.path.join(DATA, "roadfix.json"); J = __import__("rfpack").load(DATA)   # v120: tri は roadfix_tri.bin
     if J.get("screen"): print("already releveled"); return
     T = load(DATA); P = lane_points(T, 0.5); tr = cKDTree(P[:, [0, 2]])
     from surface_lib import Lift
@@ -50,7 +50,7 @@ def main():
         if res: out[f] = res
     J["files"] = out; J["screen"] = 1
     J["note"] = J.get("note", "") + " / v109: 高さを今の車線に合わせた（画面の高さ。持ち上げは足さない。roadfix_relevel.py）"
-    json.dump(J, open(p, "w"), separators=(",", ":"))
+    __import__("rfpack").save(DATA, J)
     print("segments kept", kept, "dropped", drop)
 
 

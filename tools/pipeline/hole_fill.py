@@ -97,10 +97,10 @@ def main():
                         for q in tri: out[c["file"]] += [round(float(pts[q][0]), 1), round(hm[q], 2), round(float(pts[q][2]), 1)]
                         st["pieces"] += 1
             st["filled"] += 1
-    p = os.path.join(DATA, "roadfix.json"); J = json.load(open(p))
+    import rfpack; J = rfpack.load(DATA)   # v120: tri は roadfix_tri.bin
     J["tri"] = dict(out)
     J["note"] = J.get("note", "") + " / v109: tri は消した路面の穴を地上の車線の高さで埋めた三角形（hole_fill.py、画面の高さそのもの）"
-    json.dump(J, open(p, "w"), ensure_ascii=False, separators=(",", ":"))
+    rfpack.save(DATA, J)
     print(dict(st), "files", len(out))
 
 
