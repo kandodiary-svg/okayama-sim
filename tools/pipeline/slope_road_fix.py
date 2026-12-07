@@ -8,6 +8,7 @@
            ほかの段で同じ点が T から 2.5m 以内なら使えない点にする（別の板へ引かれないように）。
         3. 車線から FW m 以内で、T から 1.2m 以内の路面（消していない元の路面・穴埋め）が無く、まわりを路面に囲まれた（閉じ演算 CK 升）0.25m 升を、T − 0.02m の穴埋め（roadfix）でふさぐ。
 使い方: python3 slope_road_fix.py <data_dir> x0 z0 x1 z1 車線番号... [W=5] [FW=2.6]（W・FW は環境変数 SR_W・SR_FW）
+        SR_NOCLOSE=1: 囲まれていない切れ目も（車線から FW m 以内なら）埋める。
 """
 import os, sys, json, zlib, struct
 import numpy as np
@@ -103,7 +104,7 @@ def main():
         y = l1 * a_[1] + l2 * b_[1] + l3 * c_[1]
         m = (l1 >= -0.01) & (l2 >= -0.01) & (l3 >= -0.01) & (np.abs(y - Tg[J, I]) < 1.2); cov[J[m], I[m]] = True
     from scipy.ndimage import binary_closing
-    need = binary_closing(cov, np.ones((CK, CK))) & (Dg <= FW) & ~cov; add = {}; e = Sg / 2 + 0.03   # 道の外側の縁は伸ばさない（升の段々になる）
+    need = (binary_closing(cov, np.ones((CK, CK))) if not os.environ.get("SR_NOCLOSE") else True) & (Dg <= FW) & ~cov; add = {}; e = Sg / 2 + 0.03   # 道の外側の縁は伸ばさない（升の段々になる）。v134 SR_NOCLOSE=1: 車線の FW m 以内なら囲まれていなくても埋める（路面と持ち上げた床の間の切れ目 e1 南）
     for j, i in zip(*np.where(need)):
         x = Xc[i]; z = Zc[j]; f = "road@" + f"{int(np.floor(x / 800))}_{int(np.floor(z / 800))}"
         ys = [float(tgt(x + dx, z + dz)[0][0]) - 0.02 for dx, dz in ((-e, -e), (e, -e), (e, e), (-e, e))]
