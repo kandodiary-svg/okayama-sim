@@ -4631,7 +4631,7 @@ const MedTop = { M: new Set(["paving", "island", "grass"]), n: 0, off: /[?&]nome
       if(out instanceof Int16Array && (nv > 32767 || nv < -32768)) out = Float32Array.from(out);
       out[i + 1] = out instanceof Int16Array ? Math.round(nv) : nv; this.n++; }
     return out || q; } };
-const RoadFix = { J: null, ready: null, n: 0, _c: {}, noshard: /[?&]norfshard=1/.test(location.search),
+const RoadFix = { J: null, ready: null, n: 0, _c: {}, noshard: /[?&]norfshard=1/.test(location.search), nokeep: /[?&]norfkeep=1/.test(location.search),
   tris(file){
     if(this._c[file] !== undefined) return this._c[file];
     const L = (this.J && this.J.files && this.J.files[file]) || []; let TR = this.J && this.J.tri && this.J.tri[file];
@@ -4647,7 +4647,9 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {}, noshard: /[?&]norfshard=1/
     if(TR){ for(const v of TR) out.push(v); }
     if(file === "lcband" && out.length){ const T0 = Lift.applyWorld(new Float32Array(out)); if(Conform.K) for(let i = 0; i + 2 < T0.length; i += 3) T0[i + 1] = Conform.adj(T0[i], T0[i + 1], T0[i + 2], true);   // 路面と同じ順に（持ち上げ・車線へ合わせ・なめらかな面・踏切）
       const T = BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.lcWorld(T0, -0.02)), -0.02); for(let i = 1; i < T.length; i += 3) T[i] -= 0.05; return this._c[file] = T; }   // v113e: 埋め物は路面の 5cm 下（11cm 下だと、路面の 0.17m 下まで上げた地面と重なり、高架下の踏切で地面がまだらに出た）  // v113d: 踏切の帯は路面の 11cm 下（歩道の舗装の上に出ない。穴の所の標示が元の低い高さのまま残っていて、帯に隠れて切れて見えた）
+    GroundDrape.keepStep = !this.nokeep;
     const T = out.length ? BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))))) : null;
+    GroundDrape.keepStep = false;
     // v120: 埋め物の三角形も路面と同じように、26° より急で高さの差 0.4m を超えるもの（高さの違う 2 本の道の間をまたいだ埋め物）は潰す
     //       （坂の途中で並ぶ上下の道の間に、黒いとがった板が立っていた (-490,-3446)）。?norfshard=1 で無効
     if(T && !this.noshard) for(let t = 0; t + 8 < T.length; t += 9){ const ay = T[t + 1], by = T[t + 4], cy = T[t + 7]; if(Math.max(ay, by, cy) - Math.min(ay, by, cy) <= 0.4) continue;
@@ -4780,6 +4782,8 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
   y(x, y, z, up){ if(!this.H) return y; let D = this.at(x, z, y), r0 = this.R0, r1 = this.R1;
     // v116: 面の無い所（坂と平らな道が並ぶ橋のたもと・高さの違う段の近く）は走行格子の高さ（車線に合わせてある）へ。範囲は狭め
     if(D !== D){ if(this.nofb || !Car.G || !Car.inG(x, z)) return y; D = Car.hAt(x, z, y); if(!(D === D)) return y; r0 = this.F0; r1 = this.F1;
+      // v123: 走行格子が 2 本の道の段差（堤防の上の道と法面の道など）にかかる所は寄せない（升の境で頂点が上下の道へ交互に寄り、路面がくしゃくしゃの板になっていた (1542,-2352)）。?nofbstep=1 で無効
+      if(!this.nofbstep && this.fbStep(x, z, y, D)){ this.fbstep = (this.fbstep || 0) + 1; return y; }
       // v118: 急な山道（面が坂で外された所）は、車道の升目で上の段が無く橋から離れていれば広め（PLATEAU の路面の 1〜2m の折れを走行の高さへ）
       if(!this.nohill && Car.kindAt(x, z) === 1 && !this.bnear(x, z)){ const G = Car.G, k = Math.floor((z - G.z0) / G.step) * G.nx + Math.floor((x - G.x0) / G.step);
         if(!(G.UM && G.UM.has(k))){ r0 = this.FH0; r1 = this.FH1; } } }
@@ -4789,7 +4793,16 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
     if(a >= r1) return y;
     if(BridgeKit.B.length && BridgeKit.covers(x, z, y, 0.3)) return y;   // 橋の床版の上は BridgeKit の縦断
     const w = a <= r0 ? 1 : (r1 - a) / (r1 - r0); return y + w * (D + up - y); },
-  nonb: /[?&]nogdnb=1/.test(location.search),
+  nonb: /[?&]nogdnb=1/.test(location.search), nofbstep: /[?&]nofbstep=1/.test(location.search),
+  // 段差の近くで、元の頂点がまわりの走行格子のどれかの高さ（±0.3m）に既にある時だけ true（元の路面が隣の道の高さに合っている。崩れた路面は今まで通り寄せる）
+  //       坂の道（山の交差点など）では使わない: どれかの向きに平らな（3m で 0.15m 以内）道が続く所だけ（堤防の道は道に沿って平ら）
+  fbStep(x, z, y, D){ let e = 0, near = Math.abs(y - D), flat = false;
+    for(const [dx, dz] of [[1.5, 0], [0, 1.5], [3, 0], [0, 3], [2.1, 2.1], [2.1, -2.1]]){ const a = Car.hAt(x + dx, z + dz, y), b = Car.hAt(x - dx, z - dz, y);
+      if(a === a) near = Math.min(near, Math.abs(y - a)); if(b === b) near = Math.min(near, Math.abs(y - b));
+      if(a === a && b === b){ e = Math.max(e, Math.abs(a + b - 2 * D)); if(Math.abs(a - b) < 0.15 * Math.hypot(dx, dz) / 1.5 && Math.abs(a + b - 2 * y) < 0.6) flat = true; } else if(a === a) e = Math.max(e, Math.abs(a - D) - 0.3); else if(b === b) e = Math.max(e, Math.abs(b - D) - 0.3); }
+    return e > 0.45 && near < this.NEAR && (this.keepStep || Math.abs(y - D) > 0.3); },
+  NEAR: +((/[?&]fbnear=([\d.]+)/.exec(location.search) || [])[1] || 0.12),
+  keepStep: false,   // v123: 埋め物（RoadFix）・舗装の帯（Lift.buildDecks）は元の高さ（車線の高さ）が正しいので、段差の近くでは常に寄せない
   nb(x, z, y){ const P = []; for(const r of [2, 4]) for(let i = 0; i < 8; i++){ const t = i * Math.PI / 4, dx = Math.cos(t) * r, dz = Math.sin(t) * r; let D = this.at(x + dx, z + dz, y); if(!(D === D) && Car.G && Car.inG(x + dx, z + dz) && Car.kindAt(x + dx, z + dz, y) === 1) D = Car.hAt(x + dx, z + dz, y); if(D === D && Math.abs(D - y) < 1.2) P.push([dx, dz, D]); }
     if(P.length < 4) return NaN; { const S = P.map(p => p[2]).sort((a, b) => a - b), med = S[S.length >> 1]; const Q = P.filter(p => Math.abs(p[2] - med) < 0.5); if(Q.length < 4) return NaN; P.length = 0; P.push(...Q); }   // 外れ値（別の段・段の境目）を除く
     let n = P.length, sx = 0, sz = 0, sd = 0, xx = 0, zz = 0, xz = 0, xd = 0, zd = 0;
@@ -5598,7 +5611,7 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
       //   川の上の橋の脇で宙に浮いた黒い板になっていた (-2187,-3770)）。?nodeckfl2=1 で前のまま
       if(D.t && !this.nodeckfl && !this.nodeckfl2 && GroundSurf.H && n >= 3){ let nf = 0; for(let i = 0; i + 1 < n; i++){ const A = [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]], B = [a[i * 3 + 3], a[i * 3 + 4], a[i * 3 + 5]]; if(this.flt(A, true) || this.flt(B, true)) nf++; } if(nf * 2 >= n - 1){ this.deckfl2 = (this.deckfl2 || 0) + 1; if(this.fl2L) this.fl2L.push([a[0] | 0, a[2] | 0, +a[1].toFixed(1), n]); continue; } }
       if(D.t || low){ for(let i = 0; i + 1 < n; i++){ if(BridgeKit.covers(a[i * 3], a[i * 3 + 2], a[i * 3 + 1], 1.0) || BridgeKit.covers(a[i * 3 + 3], a[i * 3 + 5], a[i * 3 + 4], 1.0)) continue;   // v114: 橋の上は BridgeKit の舗装（帯が橋の路面から透けてまだらに見えた）
-          const Q = [L[i], R[i], R[i + 1], L[i + 1]].map(v => [v[0], GroundDrape.y(v[0], v[1] - 0.07, v[2], -0.05), v[2]]);   // v114: なめらかな面の 5cm 下
+          GroundDrape.keepStep = !RoadFix.nokeep; const Q = [L[i], R[i], R[i + 1], L[i + 1]].map(v => [v[0], GroundDrape.y(v[0], v[1] - 0.07, v[2], -0.05), v[2]]); GroundDrape.keepStep = false;   // v114: なめらかな面の 5cm 下
           if(!this.nodeckfl && !/[?&]nodecksl=1/.test(location.search) && (Math.abs(Q[0][1] - Q[1][1]) > 0.6 || Math.abs(Q[3][1] - Q[2][1]) > 0.6)){ this.deckfl = (this.deckfl || 0) + 1; this.decksl = (this.decksl || 0) + 1; continue; }   // 置いた後に幅の方向へ 0.6m 以上傾いた帯（段の境目で片側だけ下の段へ置かれた）も敷かない
           if(!this.nodeckfl && GroundSurf.H && Q.some(v => this.flt(v))){ this.deckfl = (this.deckfl || 0) + 1; continue; }   // 高架下 v119n: 下の段の車線の上に 0.5m 以上浮き、その高さに車線の無い舗装の帯は敷かない（切り通しの道の上を斜めに横切る黒い板になっていた）
           q4(TP, ...Q); for(const v of [Q[0], Q[1], Q[2], Q[0], Q[2], Q[3]]) TU.push(v[0] / sc, v[2] / sc); } continue; }
