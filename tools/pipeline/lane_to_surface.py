@@ -47,16 +47,19 @@ def surf_at(T, x, z):
 
 
 def main():
-    DATA = sys.argv[1]; ids = [int(v) for v in sys.argv[2:]]
+    DATA = sys.argv[1]; ids = sys.argv[2:]
     T = load(DATA); LJ = json.load(open(os.path.join(DATA, "lift.json")))
-    allp = np.vstack([T["lanes"][i]["p"] for i in ids]); box = (allp[:, 0].min() - 5, allp[:, 2].min() - 5, allp[:, 0].max() + 5, allp[:, 2].max() + 5)
+    # v130: "c123" は交差点の中の線（conns）。LT_MAXD=m: 今の高さから m を超えて離れた面は使わない（高架の下の道の面へ落とさない）
+    MAXD = float(os.environ.get("LT_MAXD", 1e9))
+    def L(i): return T["conns"][int(i[1:])] if str(i).startswith("c") else T["lanes"][int(i)]
+    allp = np.vstack([L(i)["p"] for i in ids]); box = (allp[:, 0].min() - 5, allp[:, 2].min() - 5, allp[:, 0].max() + 5, allp[:, 2].max() + 5)
     RT, CL = raw_tris(DATA, box)
     RTr = [t for t in RT if t[0] == "road" and abs(np.cross(t[4][1] - t[4][0], t[4][2] - t[4][0])[1]) > 0.7 * np.linalg.norm(np.cross(t[4][1] - t[4][0], t[4][2] - t[4][0])) + 1e-9]
     old_new = []
     for i in ids:
-        p = T["lanes"][i]["p"]; y0 = p[:, 1].copy(); ys = np.full(len(p), np.nan)
+        p = L(i)["p"]; y0 = p[:, 1].copy(); ys = np.full(len(p), np.nan)
         for k in range(len(p)):
-            c = surf_at(RTr, p[k, 0], p[k, 2])
+            c = [v for v in surf_at(RTr, p[k, 0], p[k, 2]) if abs(v - y0[k]) <= MAXD]
             if c: ys[k] = min(c, key=lambda v: abs(v - y0[k]) if abs(v - y0[k]) < 0.3 else 100 + abs(v - y0[k]))
         s = np.r_[0, np.cumsum(np.hypot(*np.diff(p[:, [0, 2]], axis=0).T))]
         ok = np.isfinite(ys)
@@ -68,8 +71,8 @@ def main():
         w = np.clip(np.minimum(s - (sa - BLEND), (sb + BLEND) - s) / BLEND, 0, 1)
         w = np.where((s >= sa) & (s <= sb), 1.0, w)
         ny = y0 + (ys - y0) * w
-        print("lane %d: %d pts changed, max drop %.2f (s %.0f..%.0f)" % (i, int((w > 0).sum()), float(np.max(np.abs(ny - y0))), sa, sb))
-        T["lanes"][i]["p"][:, 1] = ny; old_new.append(np.c_[p[:, 0], y0, p[:, 2], ny])
+        print("lane %s: %d pts changed, max drop %.2f (s %.0f..%.0f)" % (i, int((w > 0).sum()), float(np.max(np.abs(ny - y0))), sa, sb))
+        L(i)["p"][:, 1] = ny; old_new.append(np.c_[p[:, 0], y0, p[:, 2], ny])
     if not old_new: return
     ON = np.vstack(old_new); ON = ON[np.abs(ON[:, 3] - ON[:, 1]) > 0.02]; tr = cKDTree(ON[:, [0, 2]])
     # 消した三角形を戻す
