@@ -5590,6 +5590,7 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
   },
   /* v107: くぐる道の上の床版。橋の上の道の車線（decks: 中心線 x,y,z と半幅）に沿って、上面（舗装）・下面・両側面の板（厚さ 1.2m）を作る。
      PLATEAU の路面は交差の所で 1 枚（下の道と同じ高さ）なので、くぐる道の帯の中の路面は地上に残し、橋の路面はこの板で描く */
+  nogfl: /[?&]nogfl=1/.test(location.search),   // 高架下 v119s: deck_add の床版（g）も、地面の高さの車線の 0.5m 以上上に浮き、自分の高さに車線が無ければ作らない（国道2号の高架の下 (3350,3824) で、車線の 1.3m 上に 2.6m の平らな床版が箱のように置かれていた）。?nogfl=1 で以前どおり
   nodeckfl: /[?&]nodeckfl=1/.test(location.search), nodeckfl2: /[?&]nodeckfl2=1/.test(location.search), fl2L: /[?&]psdbg=1/.test(location.search) ? [] : null,
   // 舗装の帯の点 v が、下の段の車線の上に 0.5m 以上浮き、その高さに車線が無いか。any: 下の車線は地面の上でなくてもよい（橋の上の車線）
   flt(v, any){ const g = GroundSurf.at(v[0], v[2]); if(!(g === g) || v[1] - g < 0.5) return false;
@@ -5611,7 +5612,7 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
       const low = D.g && !D.z && D.g.every((g, i) => a[i * 3 + 1] - g < 1.8);   // v109: 地面近くの deck_add の床版は板にせず舗装の上面だけ（縁の黒い壁がまだらに見えた）
       // 高架下 v119p: 帯の半分以上の区間が浮いている（下の車線は地面の上でなく橋の上でも）なら帯ごと敷かない（山陽道のランプへつながる偽の車線に沿った帯が、
       //   川の上の橋の脇で宙に浮いた黒い板になっていた (-2187,-3770)）。?nodeckfl2=1 で前のまま
-      if(D.t && !this.nodeckfl && !this.nodeckfl2 && GroundSurf.H && n >= 3){ let nf = 0; for(let i = 0; i + 1 < n; i++){ const A = [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]], B = [a[i * 3 + 3], a[i * 3 + 4], a[i * 3 + 5]]; if(this.flt(A, true) || this.flt(B, true)) nf++; } if(nf * 2 >= n - 1){ this.deckfl2 = (this.deckfl2 || 0) + 1; if(this.fl2L) this.fl2L.push([a[0] | 0, a[2] | 0, +a[1].toFixed(1), n]); continue; } }
+      if((D.t && n >= 3 || D.g && !D.z && !this.nogfl && n >= 2) && !this.nodeckfl && !this.nodeckfl2 && GroundSurf.H){ let nf = 0; for(let i = 0; i + 1 < n; i++){ const A = [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]], B = [a[i * 3 + 3], a[i * 3 + 4], a[i * 3 + 5]]; if(this.flt(A, true) || this.flt(B, true)) nf++; } if(nf * 2 >= n - 1){ this.deckfl2 = (this.deckfl2 || 0) + 1; if(this.fl2L) this.fl2L.push([a[0] | 0, a[2] | 0, +a[1].toFixed(1), n]); continue; } }
       if(D.t || low){ for(let i = 0; i + 1 < n; i++){ if(BridgeKit.covers(a[i * 3], a[i * 3 + 2], a[i * 3 + 1], 1.0) || BridgeKit.covers(a[i * 3 + 3], a[i * 3 + 5], a[i * 3 + 4], 1.0)) continue;   // v114: 橋の上は BridgeKit の舗装（帯が橋の路面から透けてまだらに見えた）
           GroundDrape.keepStep = !RoadFix.nokeep; const Q = [L[i], R[i], R[i + 1], L[i + 1]].map(v => [v[0], GroundDrape.y(v[0], v[1] - 0.07, v[2], -0.05), v[2]]); GroundDrape.keepStep = false;   // v114: なめらかな面の 5cm 下
           if(!this.nodeckfl && !/[?&]nodecksl=1/.test(location.search) && (Math.abs(Q[0][1] - Q[1][1]) > 0.6 || Math.abs(Q[3][1] - Q[2][1]) > 0.6)){ this.deckfl = (this.deckfl || 0) + 1; this.decksl = (this.decksl || 0) + 1; continue; }   // 置いた後に幅の方向へ 0.6m 以上傾いた帯（段の境目で片側だけ下の段へ置かれた）も敷かない
