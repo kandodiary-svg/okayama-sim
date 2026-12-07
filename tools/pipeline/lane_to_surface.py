@@ -20,11 +20,11 @@ import rail_clearance as RC
 DMIN = 0.4; BLEND = 10.0
 
 
-def raw_tris(DATA, box):
+def raw_tris(DATA, box, layers=("road", "mark")):
     sc = json.load(open(os.path.join(DATA, "scene.json"))); G = Geo(DATA); CL = json.load(open(os.path.join(DATA, "clear.json")))
     x0, z0, x1, z1 = box; out = []
     for c in sc["chunks"]:
-        if c["layer"] not in ("road", "mark"): continue
+        if c["layer"] not in layers: continue
         V = G.pos(c); n = len(V) // 3
         if not n: continue
         Tr = V[:n * 3].reshape(-1, 3, 3); cx = Tr[:, :, 0].mean(1); cz = Tr[:, :, 2].mean(1)
