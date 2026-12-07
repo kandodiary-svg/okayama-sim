@@ -69,6 +69,16 @@ def main():
         out.append(struct.pack("<5i", x0, z0, nx, nz, st) + np.diff(fill, axis=1, prepend=0).astype("<i2").tobytes() + np.packbits(V.ravel()).tobytes())
     open(dp, "wb").write(zlib.compress(b"".join(out), 9)); print("road_dem set", ns, "other levels off", no)
 
+    # 2b. SR_UNKILL=1: 車線から FW m 以内で、T から 1.5m 以内（なめらかな面へ置ける）の消した路面・標示の三角形を戻す
+    #     （枝道の路面が車線より 1m 高く、交差点の中の三角形が「車線より高い」として消され穴になっていた s1）
+    if os.environ.get("SR_UNKILL"):
+        RK, CL0 = LT.raw_tris(DATA, box, layers=("road", "mark")); nu = 0
+        for lay, key, k, killed, Pt in RK:
+            if not killed: continue
+            c = Pt.mean(0); t, d = tgt(c[0], c[2])
+            if d[0] > FW or np.abs(Pt[:, 1] - t[0]).max() > 1.5 or np.ptp(Pt[:, 1]) > 0.4: continue
+            CL0["chunks"][key] = [v for v in CL0["chunks"][key] if v != k]; nu += 1
+        json.dump(CL0, open(os.path.join(DATA, "clear.json"), "w"), separators=(",", ":")); print("unkilled", nu)
     # 3. すき間
     RT, CL = LT.raw_tris(DATA, (box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3), layers=("road",))
     RF = rfpack.load(DATA); tris = [t[4] for t in RT if not t[3]]
