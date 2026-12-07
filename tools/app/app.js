@@ -5752,7 +5752,18 @@ const CutFix = { n: 0,
    描く路面（道路の三角形を置き直した後）の外周の辺から、真下の地面（GroundSurf）の 5cm 下まで、まっすぐな壁を下ろす（コンクリート色）。
    路面より高い地面の所・壁が 8cm 未満の所は作らない。8m より深い所（高架）は作らない。?noewall=1 で元の幕 */
 const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, lowok: /[?&]ewlow=1/.test(location.search),
-  nolane: /[?&]noewlane=1/.test(location.search),
+  nolane: /[?&]noewlane=1/.test(location.search), noslope: /[?&]noewslope=1/.test(location.search), slopeAll: /[?&]ewslopeall=1/.test(location.search), nslope: 0, nodeck: /[?&]noewdeck=1/.test(location.search), ndeck: 0, dbg: /[?&]ewdbg=1/.test(location.search), dL: [],
+  // 高架下 v119q: 壁の足元の地面がまだ下り坂の途中で、すぐ外（1〜3m）に足元より低い車線がある縁（低い道へ下りる斜面の上の路面の縁）。
+  //   地面までの壁は斜面の上で止まった箱になるので立てない（G1 (3592,-1960) の掘割の脇で、走る車線の目の前に灰色の箱が並んでいた）
+  slopeFoot(A, B, ba, bb){ const top = Math.max(A[1] - ba, B[1] - bb); if(top < 0.3 || top > 1.6) return false;
+    const dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz); if(L < 0.05) return false;
+    if(!this.slopeAll){ const G = Car.G, i0 = Math.floor(((A[0] + B[0]) / 2 - G.x0) / G.step), j0 = Math.floor(((A[2] + B[2]) / 2 - G.z0) / G.step); let up = false;   // 高架・陸橋の下（上に走行の段がある所）だけ
+      for(let dj = -2; dj <= 2 && !up; dj++) for(let di = -2; di <= 2; di++){ const u = G.UM.get((j0 + dj) * G.nx + i0 + di); if(u !== undefined && G.UH[u] / 100 > Math.max(A[1], B[1]) + 0.8){ up = true; break; } }
+      if(!up) return false; }
+    const nx = -dz / L, nz = dx / L, mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2, f = (ba + bb) / 2;
+    for(const s of [1, -1]) for(const d of [1.2, 2.0, 3.0]){ const x = mx + nx * s * d, z = mz + nz * s * d; if(!Car.inG(x, z)) continue;
+      for(const y of [f - 0.6, f - 1.2]){ if(Car.kindAt(x, z, y) !== 1) continue; const h = Car.hAt(x, z, y); if(h === h && h < f - 0.25 && h > f - 1.8){ const g = GroundSurf.at(x, z); if(g === g && g < f + 0.3) return true; } } }
+    return false; },
   onLane(x, z, b){ if(!Car.inG(x, z) || Car.kindAt(x, z, b + 0.05) !== 1) return false; const h = Car.hAt(x, z, b + 0.05); return h === h && Math.abs(h - (b + 0.05)) < 0.6; },
   // v118: 路面の中の小さな穴（車道の升目の上・外周 40m 以内・広さ 60m² 以内）を穴の縁の頂点で張って埋める。穴の縁に壁は立てない
   //       （急な山道の交差点などで PLATEAU の路面が欠け、穴の縁の壁が板の山に見えた）。?nohole=1 で無効
@@ -5897,7 +5908,12 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       if(A[1] - ba < 0.35 && B[1] - bb < 0.35 && !this.lowok && RoadTint.at((A[0] + B[0]) / 2, (A[2] + B[2]) / 2) > 0.5) return null;
       if(BridgeKit.B.length && (BridgeKit.covers(A[0], A[2], A[1], 0.5) || BridgeKit.covers(B[0], B[2], B[1], 0.5))) return null;
       if(A[1] - ba < 0.6 && B[1] - bb < 0.6 && BridgeKit.lcNear && (BridgeKit.lcNear(A[0], A[2], A[1], 9) || BridgeKit.lcNear(B[0], B[2], B[1], 9))) return null;   // v113e: 踏切の 9m 以内の 0.6m 未満の壁は作らない（線路の脇は地面をレール面の下へ下げてあり、路面の縁に灰色の段が並んで見えた）
-      if(!this.nolane && Car.G && (A[1] - ba > 1.0 || B[1] - bb > 1.0) && (this.onLane(A[0], A[2], ba) || this.onLane(B[0], B[2], bb)) && this.onLane((A[0] + B[0]) / 2, (A[2] + B[2]) / 2, (ba + bb) / 2)){ this.nlane = (this.nlane || 0) + 1; return null; }   // 高架下 v119n: 壁の足元が下の段の車線の上なら立てない（切り通しの道の上へはみ出した地上の路面の縁から、車線をふさぐ壁が立っていた）
+      if(!this.nolane && Car.G && (A[1] - ba > 1.0 || B[1] - bb > 1.0) && (this.onLane(A[0], A[2], ba) || this.onLane(B[0], B[2], bb)) && this.onLane((A[0] + B[0]) / 2, (A[2] + B[2]) / 2, (ba + bb) / 2)){ this.nlane = (this.nlane || 0) + 1; return null; }
+      if(!this.noslope && Car.G && this.slopeFoot(A, B, ba, bb)){ this.nslope++; if(this.dbg) this.dL.push([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2, 0]); return null; }
+      // 高架下 v119q: 縁の長い辺の途中が下を道がくぐる床版（Soffit.elev）なら、地面までの壁ではなく 1m の幕だけ（三角形の重心で床版と判定されなかった長い三角形の縁から、
+      //   くぐる道の上へ高さ 3m の板が下りていた G1 (3592,-1964)）。?noewdeck=1 で無効
+      if(!this.nodeck && Soffit.on && (A[1] - ba > 2.0 || B[1] - bb > 2.0)){ let ne = 0; for(const t of [0.2, 0.4, 0.6, 0.8]){ if(Soffit.elev(A[0] + (B[0] - A[0]) * t, A[2] + (B[2] - A[2]) * t, A[1] + (B[1] - A[1]) * t)) ne++; }
+        if(ne >= 2){ this.ndeck++; if(this.dbg) this.dL.push([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2, 1]); return [A, B, Math.max(ba, A[1] - Soffit.D), Math.max(bb, B[1] - Soffit.D)]; } }   // 高架下 v119n: 壁の足元が下の段の車線の上なら立てない（切り通しの道の上へはみ出した地上の路面の縁から、車線をふさぐ壁が立っていた）
       return [A, B, ba, bb]; };
     const wall = (A, B, ba, bb, i) => { P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], bb, B[2], A[0], A[1] - 0.01, A[2], B[0], bb, B[2], A[0], ba, A[2]);
       for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; C.push(0.66 * v, 0.65 * v, 0.62 * v); } };
@@ -20665,6 +20681,6 @@ if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのペー
 applyMenu();
 (PAGE==="menu" ? menuBoot() : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
-window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
+window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
 window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit;
 })();
