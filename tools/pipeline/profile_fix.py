@@ -13,7 +13,7 @@
      （宙に浮いた中途半端な）三角形は消す。穴埋め（roadfix）・舗装の帯（t=1）の点、路面の合わせ込み（conform.bin）、
      走行格子（2m、上の段の表も）を、Y の 1.6m 以内なら Y へ。道路のなめらかな面（road_dem.bin）は、地上の段が使えないか
      Y の 1.5m 以内なら地上の段に、下の道があれば高架の段に Y を入れる。
-  5. 車線から FW m 以内で、Y の 1.2m 以内の路面が無く、まわりを路面に囲まれた 0.25m 升を Y − 0.02m の穴埋めでふさぐ（橋の床の上は除く）。
+  5. 車線から FW m 以内で、Y の 1.2m 以内の路面が無く、まわりを路面に囲まれた 0.25m 升を Y − 0.02m の穴埋めでふさぐ（橋の床 BK の範囲 deck_a0..deck_a1 は除く）。
 使い方: python3 profile_fix.py <data_dir> <site>
 """
 import os, sys, json, zlib, struct
@@ -38,8 +38,8 @@ SITES = {
         prof_a=(-24.0, 6.0),             # この範囲の車線の点は縦断に使わない（くぼみ・跳ね上がりのある所）。ただし s>0 の側は使う
         prof_keep_s=0.0,
         bk=[133, 134],
-        a_fit=(-45.0, 32.0), A0=-24.0, A1=16.0, BLEND=8.0,
-        s_range=(-15.0, 13.0), deck_a0=-3.3, FW=2.6, lam=40.0,
+        a_fit=(-45.0, 36.0), A0=-24.0, A1=26.0, BLEND=6.0,
+        s_range=(-15.0, 13.0), deck_a0=-3.3, deck_a1=13.6, kill_bridge=(-30.0, 32.0), FW=2.6, lam=40.0,
     ),
 }
 S = 0.5
@@ -133,7 +133,16 @@ def main():
         if killed: continue
         c = P.mean(0); d, j = trl.query(c[[0, 2]])
         if d < 2.2 and -0.5 < c[1] - ON[j, 3] < 2.0: CL["chunks"].setdefault(key, []).append(kk); kb += 1
-    print("unkilled", un, "killed (between levels)", kl, "railings on the road", kb)
+    # PLATEAU の橋の部品（bridge）は BridgeKit の橋に置き換わっている。範囲の中（kill_bridge の a、s0..s1）に残った物は、
+    # 床の下の重なった梁・垂れた板に見えるので、路面より 1.2m 以上下にある物だけ消す（路面まで届く縁の壁は残す）
+    kbr = 0
+    if C.get("kill_bridge"):
+        RBr, _ = LT.raw_tris(DATA, box, layers=("bridge",))
+        for lay, key, kk, killed, P in RBr:
+            if killed: continue
+            a, s_ = AS(*P.mean(0)[[0, 2]])
+            if C["kill_bridge"][0] < a[0] < C["kill_bridge"][1] and s0 <= s_[0] <= s1 and P[:, 1].max() < float(Yat(a[0])) - 1.2: CL["chunks"].setdefault(key, []).append(kk); kbr += 1
+    print("unkilled", un, "killed (between levels)", kl, "railings on the road", kb, "PLATEAU bridge parts", kbr)
     json.dump(CL, open(os.path.join(DATA, "clear.json"), "w"), separators=(",", ":"))
 
     # 4b. 帯
@@ -144,7 +153,7 @@ def main():
         a, s = AS(q[:, 0], q[:, 2]); y = Yat(a); w = wt(a)
         if not d.get("t"):
             print("lift deck (box) in footprint: y %.2f..%.2f, Y %.2f" % (q[:, 1].min(), q[:, 1].max(), y.mean())); keep.append(d); continue
-        mm = m & (np.abs(q[:, 1] - y) < 1.6)
+        dq, _ = trl.query(q[:, [0, 2]]); mm = m & ((np.abs(q[:, 1] - y) < 1.6) | (dq < 2.0))   # 上の道の車線に沿う帯は、古い車線の高さ（2m 下など）のままでも Y へ
         if mm.any(): q[mm, 1] = q[mm, 1] + (y[mm] - 0.05 - q[mm, 1]) * w[mm]; d["p"] = [round(float(v), 2) for v in q.ravel()]; nd += 1
         keep.append(d)
     LJ["decks"] = keep; print("ribbons levelled", nd)
@@ -257,7 +266,7 @@ def main():
         out.append(struct.pack("<5i", x0, z0, nx_, nz_, st) + np.diff(fill, axis=1, prepend=0).astype("<i2").tobytes() + np.packbits(V.ravel()).tobytes())
     open(dp, "wb").write(zlib.compress(b"".join(out), 9)); print("road_dem ground level", n0, "upper level", n1)
 
-    # 5. すき間（橋の床の手前だけ）
+    # 5. すき間（橋の床 deck_a0..deck_a1 の外）
     RT2, _ = LT.raw_tris(DATA, box, layers=("road",)); tris = [t[4] for t in RT2 if not t[3]]
     for f, arr in RF["tri"].items():
         q = np.asarray(arr, float).reshape(-1, 3, 3)
@@ -280,8 +289,24 @@ def main():
         l1 = ((b_[2] - c_[2]) * (X - c_[0]) + (c_[0] - b_[0]) * (Z - c_[2])) / d; l2 = ((c_[2] - a_[2]) * (X - c_[0]) + (a_[0] - c_[0]) * (Z - c_[2])) / d; l3 = 1 - l1 - l2
         y = l1 * a_[1] + l2 * b_[1] + l3 * c_[1]
         m = (l1 >= -0.01) & (l2 >= -0.01) & (l3 >= -0.01) & (np.abs(y - Y2[J, I]) < 1.6); cov[J[m], I[m]] = True
-    zone = (a2 >= C["A0"]) & (a2 <= C["deck_a0"]) & (s2 >= s0) & (s2 <= s1)
-    need = binary_closing(cov, np.ones((13, 13))) & (D2l <= C["FW"]) & ~cov & zone; add = {}; e = Sg / 2 + 0.03
+    zone = (a2 >= C["A0"]) & (a2 <= C["A1"]) & ~((a2 > C["deck_a0"]) & (a2 < C["deck_a1"])) & (s2 >= s0) & (s2 <= s1)
+    # 舗装の帯（t=1）だけが覆っている所（元の面の穴）も埋める。帯は薄い板なので、下の道から見上げると黒い板が浮いて見えるが、
+    # 穴埋め（道路）なら縁から地面まで壁（EdgeWall）が立つ
+    rib = np.zeros((gz, gx), bool)
+    for d in LJ["decks"]:
+        if not d.get("t"): continue
+        q = np.array(d["p"], float).reshape(-1, 3)
+        if q[:, 0].max() < box[0] or q[:, 0].min() > box[2] or q[:, 2].max() < box[1] or q[:, 2].min() > box[3]: continue
+        hw = np.array(d.get("w") or [d.get("hw", 2.0)] * len(q), float)
+        for k in range(len(q) - 1):
+            A_, B_ = q[k, [0, 2]], q[k + 1, [0, 2]]; t = B_ - A_; L2 = max(t @ t, 1e-9)
+            i0 = max(0, int((min(A_[0], B_[0]) - 3 - box[0]) / Sg)); i1 = min(gx, int((max(A_[0], B_[0]) + 3 - box[0]) / Sg) + 1)
+            j0 = max(0, int((min(A_[1], B_[1]) - 3 - box[1]) / Sg)); j1 = min(gz, int((max(A_[1], B_[1]) + 3 - box[1]) / Sg) + 1)
+            if i0 >= i1 or j0 >= j1: continue
+            PX = X2.reshape(gz, gx)[j0:j1, i0:i1] - A_[0]; PZ = Z2.reshape(gz, gx)[j0:j1, i0:i1] - A_[1]
+            tt = np.clip((PX * t[0] + PZ * t[1]) / L2, 0, 1); dd = np.hypot(PX - tt * t[0], PZ - tt * t[1])
+            rib[j0:j1, i0:i1] |= dd <= hw[k] + (hw[k + 1] - hw[k]) * tt - 0.1
+    need = ((binary_closing(cov, np.ones((13, 13))) & (D2l <= C["FW"])) | (rib & (D2l <= C["FW"] + 1.0))) & ~cov & zone; add = {}; e = Sg / 2 + 0.03
     for j, i in zip(*np.where(need)):
         x = Xc[i]; z = Zc[j]; f = "road@" + f"{int(np.floor(x / 800))}_{int(np.floor(z / 800))}"
         q4 = [(x + dx, float(Yat(AS(x + dx, z + dz)[0])[0]) - 0.02, z + dz) for dx, dz in ((-e, -e), (e, -e), (e, e), (-e, e))]
