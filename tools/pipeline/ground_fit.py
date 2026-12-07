@@ -49,8 +49,21 @@ def main():
         m = (l1 >= 0) & (l2 >= 0) & (l3 >= 0)
         y = l1 * a[1] + l2 * b[1] + l3 * c[1]
         sub = R[j0:j1 + 1, i0:i1 + 1]; sub[m] = np.maximum(sub[m], y[m])
+    # v128: GF_PAD=m … 路面の外側 m 以内の路面の無い升も、近い路面の 0.5m 下まで地面を上げる（道の脇の溝で、縁の壁が 1m 以上見えていた s9）。
+    #       すぐ近く（4m 以内）に GF_PADLOW（2m）以上低い路面がある升（隣の低い道との間）は上げない。上の限りは付けない（PADS の升）
+    PADS = None
+    if os.environ.get("GF_PAD"):
+        from scipy import ndimage
+        pad = float(os.environ["GF_PAD"]); fin = np.isfinite(R)
+        dist, (jj, ii) = ndimage.distance_transform_edt(~fin, return_indices=True); near = R[jj, ii]
+        Rmin = -ndimage.maximum_filter(np.where(fin, -R, -1e9), size=int(4 / CELL) * 2 + 1)
+        cand = ~fin & (dist * CELL <= pad) & (Rmin > near - float(os.environ.get("GF_PADLOW", 2.0)))
+        PADS = (np.nonzero(cand), near[cand] - 0.5); print("pad cells", int(cand.sum()))
     J, I = np.nonzero(np.isfinite(R)); X = cx[I]; Z = cz[J]; Ry = R[J, I]
     print("road cells", len(Ry))
+    if PADS is not None:
+        (pj, pi), py = PADS; J = np.r_[J, pj]; I = np.r_[I, pi]; X = cx[I]; Z = cz[J]; Ry = np.r_[Ry, py + 0.3]; NPAD = len(py)
+    else: NPAD = 0
     # （升ごとに一番上の路面。路面の下に隠れた切れ端は数えない）
     # セルが乗る地面の三角形（GroundSurf.at と同じ分け方）
     fx = (X - g["x0"]) / st; fz = (Z - g["z0"]) / st; gi = np.floor(fx).astype(int); gj = np.floor(fz).astype(int); tx = fx - gi; tz = fz - gj
@@ -65,6 +78,7 @@ def main():
     allN = np.unique(np.concatenate([n for n in NODES]), axis=0); allN = allN[~W[allN[:, 0], allN[:, 1]]]
     vid = -np.ones(E.shape, int); vid[allN[:, 0], allN[:, 1]] = np.arange(len(allN))
     U = Ry - HI; Lb = Ry - LO
+    if NPAD: U[-NPAD:] = 1e9
     if os.environ.get("GF_LANES"):   # 浮きを直すのは、この車線の 2.5m 以内（高さ ±0.6m）の路面の升だけ（隣の高い道・橋の下は上げない）
         from lane_straighten import load
         TT = load(DATA); P = np.vstack([TT["lanes"][int(k)]["p"] for k in os.environ["GF_LANES"].split(",")])
