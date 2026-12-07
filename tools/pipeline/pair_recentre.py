@@ -62,8 +62,51 @@ def smooth(v, n=9):
     k = np.ones(n) / n; p = np.pad(v, n // 2, mode="edge"); return np.convolve(p, k, "valid")
 
 
+def conform_drop(DATA, MV):
+    import zlib, struct
+    from scipy.spatial import cKDTree
+    Old = np.vstack([o for o, n in MV]); New = np.vstack([n for o, n in MV])
+    far = np.hypot(*(Old - New)[:, [0, 2]].T) > 1.5
+    if not far.any(): return
+    tro = cKDTree(Old[far][:, [0, 2]]); trn = cKDTree(New[:, [0, 2]]); OF = Old[far]
+    cp = os.path.join(DATA, "conform.bin"); raw = zlib.decompress(open(cp, "rb").read()); n, m = struct.unpack("<ii", raw[:8]); o = 8
+    keys = np.frombuffer(raw, "<i4", n, o).copy(); o += 4 * n
+    lv = np.frombuffer(raw, "<i2", m, o).copy(); o += 2 * m
+    dl = np.frombuffer(raw, "<i2", m, o).copy(); o += 2 * m
+    cnt = np.frombuffer(raw, "u1", n, o).copy(); o += n
+    wv = np.frombuffer(raw, "u1", m, o).copy(); off = np.r_[0, np.cumsum(cnt.astype(np.int64))]
+    kz = keys.astype(np.int64) // 32768 - 16384; kx = keys.astype(np.int64) % 32768 - 16384
+    bx = (OF[:, 0].min() - 3, OF[:, 2].min() - 3, OF[:, 0].max() + 3, OF[:, 2].max() + 3); nd = 0
+    for k in np.where((kx >= bx[0]) & (kx <= bx[2]) & (kz >= bx[1]) & (kz <= bx[3]))[0]:
+        q = [kx[k] + 0.5, kz[k] + 0.5]; d, j = tro.query(q)
+        if d > 2.0 or trn.query(q)[0] < 1.5: continue
+        for e in range(off[k], off[k + 1]):
+            if dl[e] and abs((lv[e] + dl[e]) / 100 - OF[j, 1]) < 0.4: dl[e] = 0; nd += 1
+    open(cp, "wb").write(zlib.compress(struct.pack("<ii", n, m) + keys.astype("<i4").tobytes() + lv.astype("<i2").tobytes() + dl.astype("<i2").tobytes() + cnt.astype("u1").tobytes() + wv.astype("u1").tobytes(), 9))
+    print("  conform entries dropped (old lane path)", nd)
+    # 走行格子（2m）の道の升で、古い車線の高さ（±0.4m）のまま新しい車線から 1.5m 以上離れた所は、真下の路面（元の面・穴埋め）の高さへ
+    import lane_to_surface as LT, rfpack, rail_clearance as RC
+    RT, _ = LT.raw_tris(DATA, bx, layers=("road",)); RF = rfpack.load(DATA); Q = []
+    for f, arr in RF["tri"].items():
+        q = np.asarray(arr, float).reshape(-1, 3, 3)
+        if len(q):
+            c = q.mean(1); mm = (c[:, 0] > bx[0]) & (c[:, 0] < bx[2]) & (c[:, 2] > bx[1]) & (c[:, 2] < bx[3]); Q += [(0, 0, 0, 0, t) for t in q[mm]]
+    RC.DATA = DATA; RC.OUT = DATA; D = RC.load_drive(); sd = D["s"]; H = D["H"]; K = D["K"]; nc = 0
+    for j in range(int((bx[1] - sd["z0"]) / sd["step"]), int((bx[3] - sd["z0"]) / sd["step"]) + 1):
+        for i in range(int((bx[0] - sd["x0"]) / sd["step"]), int((bx[2] - sd["x0"]) / sd["step"]) + 1):
+            if K[j, i] != 1: continue
+            q = [sd["x0"] + (i + 0.5) * sd["step"], sd["z0"] + (j + 0.5) * sd["step"]]; d, jj = tro.query(q)
+            if d > 2.0 or trn.query(q)[0] < 1.5 or abs(H[j, i] / 100 - OF[jj, 1]) > 0.4: continue
+            ys = [v for v in LT.surf_at(RT + Q, q[0], q[1]) if abs(v - H[j, i] / 100) < 2.5 and abs(v - H[j, i] / 100) > 0.3]
+            if ys: H[j, i] = int(round(min(ys, key=lambda v: abs(v - H[j, i] / 100)) * 100)); nc += 1
+    RC.save_drive(D); print("  drive cells reset to surface (old lane path)", nc)
+    sc = json.load(open(os.path.join(DATA, "scene.json"))); sf = sc["files"].get("drive")
+    if sf: sf["size"] = os.path.getsize(os.path.join(DATA, "geo_drive.txt")); json.dump(sc, open(os.path.join(DATA, "scene.json"), "w"), ensure_ascii=False)
+
+
 def main():
     DATA = sys.argv[1]; pairs = [(int(a), int(b)) for a, b in zip(sys.argv[2::2], sys.argv[3::2])]
+    MV = []
     T = load(DATA); L = T["lanes"]; LJ = json.load(open(os.path.join(DATA, "lift.json")))
     for a, b in pairs:
         A = L[a]["p"].copy(); B = L[b]["p"].copy()
@@ -119,7 +162,10 @@ def main():
             d["w"] = ww
             d["p"] = [round(float(v), 2) for v in q.ravel()]; nd += 1
         print("  ribbons moved", nd)
-        L[a]["p"] = newA; L[b]["p"] = newB
+        L[a]["p"] = newA; L[b]["p"] = newB; MV.append((np.vstack([A, B]), np.vstack([newA, newB])))
+    # v132: 路面の合わせ込み（conform.bin）が古い車線の高さへ路面を持ち上げていた所（車線が 1.5m 以上横へ移った所）は合わせ込みをやめる
+    #       （新中島竹田橋の東 b12 で、移した車線の跡の地上の路面が 8.0m の中途半端な段に残った）
+    conform_drop(DATA, MV)
     save(T, DATA)
     json.dump(LJ, open(os.path.join(DATA, "lift.json"), "w"), ensure_ascii=False, separators=(",", ":"))
 
