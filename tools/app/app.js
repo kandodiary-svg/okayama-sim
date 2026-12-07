@@ -109,12 +109,14 @@ canvas.addEventListener("webglcontextrestored", () => { Boot.hide(); }, false);
    WebGL が失われて戻った時は、元のデータから同じ計算で配列を作り直して送り直す（regen）。一度も表示していない形は写しを持ったまま */
 const GeoMem = (() => {
   const live = new Set();
+  const KEEPGEO = /[?&]keepgeo=1/.test(location.search);
   function drop(){ this.array = null; }
   // geo: BufferGeometry, names: 捨てる属性の名前, regen(): {名前: 同じ値の配列}
   function release(geo, names, regen){
     if(!geo.boundingSphere) geo.computeBoundingSphere();
     const e = { geo, names, regen }; live.add(e);
     geo.addEventListener("dispose", () => live.delete(e));
+    if(KEEPGEO) return;   // 試験用: ?keepgeo=1 で写しを捨てない（raycast で形を調べる時）
     for(const n of names){ const a = geo.attributes[n]; if(a) a.onUpload(drop); }
   }
   function restore(){
@@ -4235,14 +4237,14 @@ function sharpFacade(m, far){
    MWMASK: 山陽道の路面（縁 +1m まで）の 2m 格子（R・G = 高さ ×10 +1000 の 16 bit、B = 覆う）。高さが ±2.6m 以内の街の面は描かない */
 const MWMASK = { tex: null, b: new THREE.Vector4(0, 0, 0, 0) };
 const MWMASK_KINDS = new Set(["asphalt", "paving", "island", "grass", "paint", "fence", "railing", "color_bridge", "color_skirt"]);
-function mwMaskPatch(m){
+function mwMaskPatch(m, below){
   if(!m || m.userData.mwm) return m; m.userData.mwm = 1;
   const prev = m.onBeforeCompile, pk = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
-  m.customProgramCacheKey = () => (pk ? pk() : "") + "|mwm44";
+  m.customProgramCacheKey = () => (pk ? pk() : "") + "|mwm44" + (below ? "b" : "");
   m.onBeforeCompile = (sh, r) => { if(prev) prev.call(m, sh, r); sh.uniforms.uMWm = { get value(){ return MWMASK.tex; } }; sh.uniforms.uMWb = { value: MWMASK.b };
     sh.vertexShader = "varying vec3 vMWp;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vMWp = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     sh.fragmentShader = "uniform sampler2D uMWm; uniform vec4 uMWb; varying vec3 vMWp;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-      { vec2 mu = (vMWp.xz - uMWb.xy) * uMWb.zw; if(uMWb.z > 0.0 && mu.x > 0.0 && mu.y > 0.0 && mu.x < 1.0 && mu.y < 1.0){ vec4 t = texture2D(uMWm, mu); if(t.b > 0.5){ float h = (t.r * 255.0 * 256.0 + t.g * 255.0) / 10.0 - 1000.0; if(abs(vMWp.y - h) < 2.6) discard; } } }`); };
+      { vec2 mu = (vMWp.xz - uMWb.xy) * uMWb.zw; if(uMWb.z > 0.0 && mu.x > 0.0 && mu.y > 0.0 && mu.x < 1.0 && mu.y < 1.0){ vec4 t = texture2D(uMWm, mu); if(t.b > 0.5){ float h = (t.r * 255.0 * 256.0 + t.g * 255.0) / 10.0 - 1000.0; if(${below ? "vMWp.y - h < 2.6" : "abs(vMWp.y - h) < 2.6"}) discard; } } }`); };
   m.needsUpdate = true; return m;
 }
 const MATS = {};
@@ -5573,7 +5575,14 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
   },
   /* v107: くぐる道の上の床版。橋の上の道の車線（decks: 中心線 x,y,z と半幅）に沿って、上面（舗装）・下面・両側面の板（厚さ 1.2m）を作る。
      PLATEAU の路面は交差の所で 1 枚（下の道と同じ高さ）なので、くぐる道の帯の中の路面は地上に残し、橋の路面はこの板で描く */
-  nodeckfl: /[?&]nodeckfl=1/.test(location.search),
+  nodeckfl: /[?&]nodeckfl=1/.test(location.search), nodeckfl2: /[?&]nodeckfl2=1/.test(location.search), fl2L: /[?&]psdbg=1/.test(location.search) ? [] : null,
+  // 舗装の帯の点 v が、下の段の車線の上に 0.5m 以上浮き、その高さに車線が無いか。any: 下の車線は地面の上でなくてもよい（橋の上の車線）
+  flt(v, any){ const g = GroundSurf.at(v[0], v[2]); if(!(g === g) || v[1] - g < 0.5) return false;
+    let h; if(any && !this.nodeckfl2){ if(Car.kindAt(v[0], v[2], v[1] - 2) !== 1) return false; h = Car.hAt(v[0], v[2], v[1] - 2); if(!(h === h) || v[1] - h < 0.5 || v[1] - h > 6) return false; const D = GroundDrape.at(v[0], v[2], v[1]); if(Math.abs(D - v[1]) < 0.8) return false; }
+    else { if(!EdgeWall.onLane(v[0], v[2], g - 0.05)) return false; h = Car.hAt(v[0], v[2], g); if(v[1] - h < 0.5) return false; }
+    const hu = Car.hAt(v[0], v[2], v[1]); return Car.kindAt(v[0], v[2], v[1]) !== 1 || !(Math.abs(hu - v[1]) < 0.5); },
+  rebuildDecks(){ const old = this.deckMesh; if(!old) return; this.deckMesh = null; this.deckfl = 0; this.deckfl2 = 0; this.decksl = 0; this.buildDecks();
+    if(this.deckMesh){ world.remove(old); old.traverse(o => { if(o.geometry) o.geometry.dispose(); }); } else this.deckMesh = old; },
   buildDecks(){
     if(!this.decks || this.deckMesh) return;
     const TP = [], TU = [], BP = [], BC = [], TH = 1.2, sc = (typeof TEX_SCALE !== "undefined" && TEX_SCALE.asphalt) || 8;
@@ -5585,10 +5594,13 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
         L.push([a[i * 3] - tz * hw, a[i * 3 + 1] + 0.02, a[i * 3 + 2] + tx * hw]); R.push([a[i * 3] + tz * hw, a[i * 3 + 1] + 0.02, a[i * 3 + 2] - tx * hw]); }
       // v109: 舗装の帯（t=1。折れた坂の面を消した所に車線に沿って敷く）は上面だけ、車線より 5cm 下（隣の車線を覆わない）
       const low = D.g && !D.z && D.g.every((g, i) => a[i * 3 + 1] - g < 1.8);   // v109: 地面近くの deck_add の床版は板にせず舗装の上面だけ（縁の黒い壁がまだらに見えた）
+      // 高架下 v119p: 帯の半分以上の区間が浮いている（下の車線は地面の上でなく橋の上でも）なら帯ごと敷かない（山陽道のランプへつながる偽の車線に沿った帯が、
+      //   川の上の橋の脇で宙に浮いた黒い板になっていた (-2187,-3770)）。?nodeckfl2=1 で前のまま
+      if(D.t && !this.nodeckfl && !this.nodeckfl2 && GroundSurf.H && n >= 3){ let nf = 0; for(let i = 0; i + 1 < n; i++){ const A = [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]], B = [a[i * 3 + 3], a[i * 3 + 4], a[i * 3 + 5]]; if(this.flt(A, true) || this.flt(B, true)) nf++; } if(nf * 2 >= n - 1){ this.deckfl2 = (this.deckfl2 || 0) + 1; if(this.fl2L) this.fl2L.push([a[0] | 0, a[2] | 0, +a[1].toFixed(1), n]); continue; } }
       if(D.t || low){ for(let i = 0; i + 1 < n; i++){ if(BridgeKit.covers(a[i * 3], a[i * 3 + 2], a[i * 3 + 1], 1.0) || BridgeKit.covers(a[i * 3 + 3], a[i * 3 + 5], a[i * 3 + 4], 1.0)) continue;   // v114: 橋の上は BridgeKit の舗装（帯が橋の路面から透けてまだらに見えた）
           const Q = [L[i], R[i], R[i + 1], L[i + 1]].map(v => [v[0], GroundDrape.y(v[0], v[1] - 0.07, v[2], -0.05), v[2]]);   // v114: なめらかな面の 5cm 下
           if(!this.nodeckfl && !/[?&]nodecksl=1/.test(location.search) && (Math.abs(Q[0][1] - Q[1][1]) > 0.6 || Math.abs(Q[3][1] - Q[2][1]) > 0.6)){ this.deckfl = (this.deckfl || 0) + 1; this.decksl = (this.decksl || 0) + 1; continue; }   // 置いた後に幅の方向へ 0.6m 以上傾いた帯（段の境目で片側だけ下の段へ置かれた）も敷かない
-          if(!this.nodeckfl && GroundSurf.H && Q.some(v => { const g = GroundSurf.at(v[0], v[2]); if(!(g === g) || v[1] - g < 0.5 || !EdgeWall.onLane(v[0], v[2], g - 0.05)) return false; const h = Car.hAt(v[0], v[2], g); if(v[1] - h < 0.5) return false; const hu = Car.hAt(v[0], v[2], v[1]); return Car.kindAt(v[0], v[2], v[1]) !== 1 || !(Math.abs(hu - v[1]) < 0.5); })){ this.deckfl = (this.deckfl || 0) + 1; continue; }   // 高架下 v119n: 下の段の車線の上に 0.5m 以上浮き、その高さに車線の無い舗装の帯は敷かない（切り通しの道の上を斜めに横切る黒い板になっていた）
+          if(!this.nodeckfl && GroundSurf.H && Q.some(v => this.flt(v))){ this.deckfl = (this.deckfl || 0) + 1; continue; }   // 高架下 v119n: 下の段の車線の上に 0.5m 以上浮き、その高さに車線の無い舗装の帯は敷かない（切り通しの道の上を斜めに横切る黒い板になっていた）
           q4(TP, ...Q); for(const v of [Q[0], Q[1], Q[2], Q[0], Q[2], Q[3]]) TU.push(v[0] / sc, v[2] / sc); } continue; }
       // v109: g（点ごとの下面の高さ）があれば下面をそこまで下げる（下に道の無い浮いた車線は地面まで。宙に浮いた箱に見えない）
       const GB = D.g ? D.g.map((g, i) => D.z ? Math.min(a[i * 3 + 1] - TH, g) : a[i * 3 + 1] - 0.6) : null;   // deck_add の床版（z 無し）は薄い板（0.6m）。地面まで下ろすと段々の箱に見えた
@@ -5650,6 +5662,8 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
           blocks.push([r.x0 + i + 0.5 + di, r.z0 + j + 0.5 + dj, Math.min(r.G[k], r.Y[k]) / 100 - 0.3, (r.Y[k] + r.D[k]) / 100 + 1.0]); } }
     }
     this.buildDecks();
+    // 高架下 v119p: 山陽道（MW）が読めた後で床版・舗装の帯を作り直す（走行格子に山陽道の路面が入ると、山陽道のランプへつながる街の偽の車線の帯が浮いているのが分かる (-2186,-3777)）
+    if(!this.nodeckfl2 && !this.nodeckfl && typeof MW !== "undefined"){ const t0 = performance.now(), iv = setInterval(() => { if(MW.ready){ clearInterval(iv); try { this.rebuildDecks(); } catch(e){ console.warn("rebuildDecks", e); } } else if(performance.now() - t0 > 600000) clearInterval(iv); }, 2000); }
     if(!P.length) return;
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.name = "liftwall"; m.castShadow = true; m.receiveShadow = true; world.add(m); this.walls = m;
@@ -5879,7 +5893,7 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
     if(!this.M){ this.M = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); try { Env.patch(this.M, "color"); } catch(e){}
       // 高架下 v119m: 山陽道の路面（MWMASK）の ±2.6m の壁・天井・幕は描かない（山陽道に消された街の路面の切れ端に付いた天井の幕が、山陽道の下に黒いとげとしてぶら下がっていた (-2050,-4540)）。?noewmw=1 で無効
-      if(!/[?&]noewmw=1/.test(location.search)) mwMaskPatch(this.M); }
+      if(!/[?&]noewmw=1/.test(location.search)) mwMaskPatch(this.M, !/[?&]noewmwb=1/.test(location.search)); }   // 高架下 v119p: 山陽道の路面の型の中では、路面より下の壁・天井・幕も描かない（山陽道に消された街の路面の縁から地面まで下ろした壁が、山陽道の下にぎざぎざのコンクリートの塊として残っていた (-3864,-3282)）。?noewmwb=1 で ±2.6m だけ
     const m = new THREE.Mesh(g, this.M); m.name = "edgewall"; m.receiveShadow = true; m.castShadow = true; m.matrixAutoUpdate = false; this.n += P.length / 18; return m; } };
 /* 高架下 v119c: 作り直していない（BridgeKit でない）高架・ランプの裏。PLATEAU の橋の下面は向きも高さもばらばらの三角形で、
    下の道から見上げると黒い破片がぶら下がって見えた（青江の国道2号のランプ (-2310,4035)）。
@@ -20636,6 +20650,6 @@ if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのペー
 applyMenu();
 (PAGE==="menu" ? menuBoot() : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
-window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__Lift = Lift; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
+window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
 window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit;
 })();
