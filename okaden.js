@@ -6159,14 +6159,18 @@ const MedTop = { M: new Set(["paving", "island", "grass"]), n: 0, off: /[?&]nome
       if(out instanceof Int16Array && (nv > 32767 || nv < -32768)) out = Float32Array.from(out);
       out[i + 1] = out instanceof Int16Array ? Math.round(nv) : nv; this.n++; }
     return out || q; } };
-const RoadFix = { J: null, ready: null, n: 0, _c: {}, noshard: /[?&]norfshard=1/.test(location.search), nokeep: /[?&]norfkeep=1/.test(location.search),
+const RoadFix = { J: null, ready: null, n: 0, _c: {},
+  // v135: keep の埋め物の 0.25m 升（最も高い y）。(x,z) の 0.3m 以内に y−0.4 より高い板があれば true
+  keepNear(x, z, y){ if(!this.J || !this.J.keep) return false; if(!this.KG){ this.KG = new Map(); for(const f in this.J.keep){ const a = this.J.keep[f]; for(let i = 0; i + 2 < a.length; i += 3){ const k = Math.floor(a[i] / 0.25) * 65536 + Math.floor(a[i + 2] / 0.25); this.KG.set(k, Math.max(this.KG.get(k) ?? -1e9, a[i + 1])); } } }
+    for(const dx of [-0.3, 0, 0.3]) for(const dz of [-0.3, 0, 0.3]){ const v = this.KG.get(Math.floor((x + dx) / 0.25) * 65536 + Math.floor((z + dz) / 0.25)); if(v !== undefined && v > y - 0.4) return true; } return false; }, noshard: /[?&]norfshard=1/.test(location.search), nokeep: /[?&]norfkeep=1/.test(location.search),
   tris(file){
     if(this._c[file] !== undefined) return this._c[file];
     const L = (this.J && this.J.files && this.J.files[file]) || []; let TR = this.J && this.J.tri && this.J.tri[file];
     // v120: roadfix_tri.bin（x・z は 800m 区画の真ん中から 2.5cm 単位、y は cm。tools/pipeline/rfpack.py）
     if(!TR && this.J && this.J.trib && this.J.trib[file] && this.J.tribuf){ const [off, n] = this.J.trib[file], a = new Int16Array(this.J.tribuf, off, n * 3), m = /@(-?\d+)_(-?\d+)/.exec(file);
       const ox = m ? +m[1] * 800 + 400 : 0, oz = m ? +m[2] * 800 + 400 : 0; TR = new Float32Array(n * 3); for(let i = 0; i < n; i++){ TR[i * 3] = a[i * 3] * 0.025 + ox; TR[i * 3 + 1] = a[i * 3 + 1] / 100; TR[i * 3 + 2] = a[i * 3 + 2] * 0.025 + oz; } }   // v109: tri = 消した路面の穴を埋めた三角形（hole_fill.py、画面の高さ）
-    if(!L.length && !(TR && TR.length)){ this._c[file] = null; return null; }
+    const KP = this.J && this.J.keep && this.J.keep[file];   // v135: keep = 画面の高さそのままの埋め物（持ち上げ・橋・なめらかな面へ寄せない。keep_fill.py）
+    if(!L.length && !(TR && TR.length) && !(KP && KP.length)){ this._c[file] = null; return null; }
     const hw = file === "lcband" ? 2.0 : (this.J.hw || 1.6), out = [];
     for(const a of L){ const n = a.length / 3; if(n < 2) continue; const lx = [], lz = [], rx = [], rz = [], y = [];
       for(let i = 0; i < n; i++){ const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1); let tx = a[i1 * 3] - a[i0 * 3], tz = a[i1 * 3 + 2] - a[i0 * 3 + 2]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
@@ -6176,7 +6180,7 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {}, noshard: /[?&]norfshard=1/
     if(file === "lcband" && out.length){ const T0 = Lift.applyWorld(new Float32Array(out)); if(Conform.K) for(let i = 0; i + 2 < T0.length; i += 3) T0[i + 1] = Conform.adj(T0[i], T0[i + 1], T0[i + 2], true);   // 路面と同じ順に（持ち上げ・車線へ合わせ・なめらかな面・踏切）
       const T = BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.lcWorld(T0, -0.02)), -0.02); for(let i = 1; i < T.length; i += 3) T[i] -= 0.05; return this._c[file] = T; }   // v113e: 埋め物は路面の 5cm 下（11cm 下だと、路面の 0.17m 下まで上げた地面と重なり、高架下の踏切で地面がまだらに出た）  // v113d: 踏切の帯は路面の 11cm 下（歩道の舗装の上に出ない。穴の所の標示が元の低い高さのまま残っていて、帯に隠れて切れて見えた）
     GroundDrape.keepStep = !this.nokeep;
-    const T = out.length ? BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))))) : null;
+    let T = out.length ? BridgeKit.lcWorld(GroundDrape.applyWorld(BridgeKit.applyWorld(this.J.screen ? new Float32Array(out) : Lift.applyWorld(new Float32Array(out))))) : null;
     GroundDrape.keepStep = false;
     // v120: 埋め物の三角形も路面と同じように、26° より急で高さの差 0.4m を超えるもの（高さの違う 2 本の道の間をまたいだ埋め物）は潰す
     //       （坂の途中で並ぶ上下の道の間に、黒いとがった板が立っていた (-490,-3446)）。?norfshard=1 で無効
@@ -6184,6 +6188,7 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {}, noshard: /[?&]norfshard=1/
       const ux = T[t + 3] - T[t], uy = by - ay, uz = T[t + 5] - T[t + 2], vx = T[t + 6] - T[t], vy = cy - ay, vz = T[t + 8] - T[t + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz); if(L < 1e-9 || Math.abs(ny) / L > 0.9) continue;
       for(let k = 3; k < 9; k++) T[t + k] = T[t + (k % 3)]; this.nshard = (this.nshard || 0) + 1; }
+    if(KP && KP.length && !/[?&]norfkeepfill=1/.test(location.search)){ const A = new Float32Array((T ? T.length : 0) + KP.length); if(T) A.set(T); A.set(KP, T ? T.length : 0); T = A; }   // v135: 上下線の間の穴などを、両側の見えている路面の高さに合わせた板でふさぐ（なめらかな面へ寄せると片側に段・縁の壁が出た 首部大橋 (-2001,-1908)）。?norfkeepfill=1 で無効
     return this._c[file] = T;   // v113d: 置いた後にもう一度踏切のレール面へ   // v114: 地上はなめらかな面へ   // v112: 橋の上は縦断へ   // v102 / v109: screen=1 は画面の高さそのもの（roadfix_relevel.py）
   },
   build(file, atlas, ortho){
@@ -7434,6 +7439,7 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       // v118: 道の色に塗った地面（路面のすき間・陸橋の下）の上の低い縁（0.35m 未満）には壁を立てない（穴の縁の小さな壁がのこぎり歯に見えた）
       if(A[1] - ba < 0.35 && B[1] - bb < 0.35 && !this.lowok && RoadTint.at((A[0] + B[0]) / 2, (A[2] + B[2]) / 2) > 0.5) return null;
       if(BridgeKit.B.length && (BridgeKit.covers(A[0], A[2], A[1], 0.5) || BridgeKit.covers(B[0], B[2], B[1], 0.5))) return null;
+      if(RoadFix.keepNear((A[0] + B[0]) / 2, (A[2] + B[2]) / 2, Math.min(A[1], B[1]))){ this.nkeep = (this.nkeep || 0) + 1; return null; }   // v135: 縁の外側を keep の埋め物（両側の路面に高さを合わせた板）でふさいだ所には壁を立てない（板を突き抜けて灰色のとがった板が見えた 首部大橋 (-2001,-1908)）
       if(A[1] - ba < 0.6 && B[1] - bb < 0.6 && BridgeKit.lcNear && (BridgeKit.lcNear(A[0], A[2], A[1], 9) || BridgeKit.lcNear(B[0], B[2], B[1], 9))) return null;   // v113e: 踏切の 9m 以内の 0.6m 未満の壁は作らない（線路の脇は地面をレール面の下へ下げてあり、路面の縁に灰色の段が並んで見えた）
       if(!this.nolane && Car.G && (A[1] - ba > 1.0 || B[1] - bb > 1.0) && (this.onLane(A[0], A[2], ba) || this.onLane(B[0], B[2], bb)) && this.onLane((A[0] + B[0]) / 2, (A[2] + B[2]) / 2, (ba + bb) / 2)){ this.nlane = (this.nlane || 0) + 1; return null; }
       if(!this.noslope && Car.G && this.slopeFoot(A, B, ba, bb)){ this.nslope++; if(this.dbg) this.dL.push([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2, 0]); return null; }
