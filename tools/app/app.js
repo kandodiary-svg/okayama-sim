@@ -4612,7 +4612,7 @@ const AvenueFix = (() => {
 /* v121b: 上下に分かれていく 2 本の車道の間の中央帯・歩道（舗装・島・植え込みの面）。PLATEAU の三角形が高い道と低い道の高さにまたがって斜めになり、
    切れ端として潰されて穴・段々の壁になっていた（-499,-3455）。頂点を、まわりの高い方の車道の高さ（+舗装の厚み）まで上げる
    （低い側の縁には EdgeWall の擁壁が立つ）。?nomedtop=1 で前のまま */
-const MedTop = { M: new Set(["paving", "island", "grass"]), n: 0, off: /[?&]nomedtop=1/.test(location.search), R: 1.5,
+const MedTop = { M: new Set(["paving", "island", "grass"]), n: 0, off: /[?&]nomedtop=1/.test(location.search), nolane: /[?&]nomtlane=1/.test(location.search), R: 1.5,
   // 頂点ごと: まわり 1.5m の走行格子の車道（この頂点より 0.3〜2.5m 高い段）の一番高い所 + 舗装の厚み まで上げる（同じ位置の頂点は同じ高さ＝段にならない）
   //       反対側（高い車道と逆向き）に、この頂点の高さ以下の車道がある時だけ（2 本の車道の間）。建物の脇の歩道などは上げない（s2 で箱になった）
   hmax(x, z, y){ if(!Car.G || !Car.inG(x, z)) return NaN; const R = this.R, S = [];
@@ -4620,6 +4620,8 @@ const MedTop = { M: new Set(["paving", "island", "grass"]), n: 0, off: /[?&]nome
       const X = x + dx, Z = z + dz; if(Car.kindAt(X, Z) !== 1) continue; const h = Car.hAt(X, Z, y + 1.5); if(h === h && h < y + 2.5) S.push([dx, dz, h]); }
     let m = -1e9, mx = 0, mz = 0; for(const [dx, dz, h] of S) if(h > m && Math.hypot(dx, dz) <= R + 0.01){ m = h; mx = dx; mz = dz; }
     if(m < -1e8) return NaN;
+    // v124: 高い方は車線の通る車道だけ（車線の無い高架下の歩道だけの道の升で、低い方の歩道が 0.6m 上がり板になった (2870,-982)）。?nomtlane=1 で無効
+    if(!this.nolane && typeof Traffic !== "undefined" && Traffic.ready && !(Traffic.laneDist(x + mx, z + mz, m, 3, 1.0) < 3)){ this.nl = (this.nl || 0) + 1; return NaN; }
     for(const [dx, dz, h] of S) if(dx * mx + dz * mz < 0 && Car.hAt(x + dx, z + dz, y - 0.5) <= y + 0.15) return m;
     return NaN; },
   apply(c, q){ const o = c.origin, sc = c.scale, n = c.count, up = GroundDrape.SURF[c.mat] || 0.15; let out = null;
