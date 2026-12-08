@@ -9079,59 +9079,127 @@ const BusX = (() => {
   }
   /* 停留ブレーキ・インターロック: 扉が開いている・ニーリング中・パーキングブレーキ中 */
   function hold(){ return X.on && (X.kneel > 0.05 || X.kneelTgt > 0); }
-  /* v136b: 次の操作（ガイド）。t: 短い案内、k: [キー, 押し方]、d: くわしい説明 */
   const G_ = (t, k, d, alt) => ({ t, k: k || [], d: d || "", alt: !!alt });
-  function guide(){
-    const st = Bus.st, D = Bus.data, C = Car.C; if(!D) return G_("");
-    if(st.done) return G_("おつかれさまでした");
-    if(!X.belt) return G_("シートベルトを締める", [["U", "押す"]], "運転を始める前に、まずシートベルトを締めます。締めずに走り出すと減点です。");
-    if(!X.key && !X.eng) return X.termOk && !st.doors && X.pb && X.gear === 0 ? G_("終業です", [], "このままで終わります。") : G_("キーを ON にする", [["O", "短く押す"]], "キーを ON にすると計器と表示灯が点きます（まだエンジンはかかっていません）。");
-    if(!X.eng){ if(X.termOk) return X.key ? G_("キーを OFF にして終業", [["O", "短く押す"]], "これで 1 本の運行が終わります。") : G_("");
-      if(X.crank) return G_("エンジンがかかるまで押し続ける", [["O", "押したまま"]], "セルが回っています。エンジンがかかって回転が上がったら離します。");
-      if(X.gear !== 0 && X.clutch < 0.85) return G_("ギアを N に戻す", [["0", "押す"]], "ギアが入ったままだとセルは回りません。N（ニュートラル）に戻してから始動します。");
-      return G_("エンジンを始動する", [["O", "長押し"]], "O を押し続けるとセルが回り、1 秒ほどでエンジンがかかります。かかったら離します。"); }
-    if(X.termOk && !st.doors) return !X.pb ? G_("終点: パーキングブレーキをかける", [["B", "押す"]], "全員降りたので、駐車の準備をします。")
-      : X.gear !== 0 ? G_("終点: ギアを N にする", [["Shift", "押したまま"], ["0", "押す"]], "クラッチを踏んでから N に入れます。") : G_("終点: エンジンを止める", [["O", "短く押す"]], "エンジンを止めます。もう一度 O でキー OFF にすると終業です。");
-    if(st.doors && st.atStop >= 0){ const i = st.atStop, a = st.alight[i] || 0, b = st.waiting[i] || 0;
-      if(a - (st.nA || 0) > 0 && !st.fd) return G_("前扉を開けて、降りるお客様を降ろす", [["F", "押す"]], "降りる人は前扉から。運賃箱で運賃を払って降ります。");
-      if(b - (st.nB || 0) > 0 && !st.md) return G_("中扉を開けて、お客様を乗せる", [["G", "押す"]], "乗る人は中扉から。警報音が鳴ってから扉が開きます。");
-      if(a - (st.nA || 0) > 0 || b - (st.nB || 0) > 0) return G_("乗り降りが終わるまで待つ", [], "降りる人 " + Math.max(0, a - (st.nA || 0)) + " 人・乗る人 " + Math.max(0, b - (st.nB || 0)) + " 人。途中で閉めると減点です。");
-      const ks = []; if(st.fd) ks.push(["F", "押す"]); if(st.md) ks.push(["G", "押す"]); if(X.kneelTgt) ks.push(["L", "押す"]);
-      return G_((st.fd && st.md ? "前扉と中扉を閉める" : st.md ? "中扉を閉める" : "前扉を閉める") + (X.kneelTgt ? "・車高を戻す" : ""), ks, "扉が閉まりきると、発車の準備ができます。"); }
-    if(X.air < AIR_OK) return G_("空気がたまるまで待つ", [], "空気圧計が " + AIR_OK + " を超えるとブザーが止まります（今 " + X.air.toFixed(1) + "）。空気が足りないとブレーキが解除できません。");
-    if(Math.abs(C.v) < 0.3 && !st.doors){ const i = st.stopI, s = D.stops[i];
-      if(s && atPole(s) && st.atStop < 0 && ((st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || i === D.stops.length - 1)){
-        if(X.gear !== 0) return G_("ギアを N にする", [["Shift", "押したまま"], ["0", "押す"]], "停留所に着きました。扉を開ける前に N に入れます。");
-        const a = st.alight[i] || 0, b = st.waiting[i] || 0, ks = []; if(a > 0 || i === D.stops.length - 1) ks.push(["F", "押す"]); if(b > 0) ks.push(["G", "押す"]);
-        return G_((a > 0 || i === D.stops.length - 1 ? "前扉" : "") + (ks.length > 1 ? "と" : "") + (b > 0 ? "中扉" : "") + "を開ける", ks, (a ? "降りる人 " + a + " 人（前扉）" : "") + (a && b ? "・" : "") + (b ? "乗る人 " + b + " 人（中扉）" : "") + "。"); } }
-    { const bd = Bus.bd; if(bd && bd.hold != null && bd.sc && bd.sc[bd.hold] && Math.abs(C.v) < 0.3 && !st.doors){ const rem = Math.ceil(bd.sc[bd.hold].dep - bd.clk); if(rem > 0) return G_("発車定刻まで待つ（あと " + rem + " 秒）", [], "定刻より早く出ると減点です。待っている間に、ギアと合図の準備をしておけます。"); } }
-    if(Math.abs(C.v) < 0.3){
-      if(X.kneelTgt) return G_("車高を戻す", [["L", "押す"]], "ニーリング（車体を傾けた状態）のままでは発車できません。");
-      if(X.gear === 0) return G_("クラッチを踏んで 2 速に入れる", [["Shift", "押したまま"], ["2", "押す"]], "Shift がクラッチです。押している間は踏んだまま。発進は 2 速（坂や重いときは 1 速）で。");
-      if(X.fromStop && !(X.wink > 0)) return G_("右ウインカーで発車の合図", [["．", "押す（ピリオド）"]], "発車する 3 秒前までに右ウインカーを出します。");
-      if(X.pb) return G_("パーキングブレーキを解除する", [["B", "押す"]], "クラッチは踏んだまま（Shift は押したまま）で解除します。");
-      if(X.clutch > 0.8) return G_("アクセルを少し踏みながらクラッチを離す", [["↑", "少し押したまま"], ["Shift", "離す"]], "Shift を離すと、クラッチは途中（半クラッチ）でゆっくりつながります。アクセルを踏まないとエンストします。");
-      return G_("アクセルを少し踏む", [["↑", "少し押したまま"]], "クラッチがつながっていきます。回転計が下がりすぎたらアクセルを足します。");
-    }
-    if(X.gear !== 0 && X.clutch < 0.8 && Math.abs(C.v) < 2.2 && (C.brk > 0.05 || Car.C.busStopHold)) return G_("止まる前にクラッチを踏む", [["Shift", "押したまま"]], "クラッチを踏まずに止まるとエンストします。");
-    if(X.clutch > 0.8 && Math.abs(C.v) > 2 && X.gear !== 0 && now() - X._lastShiftAt < 4) return G_("Shift（クラッチ）を離す", [["Shift", "離す"]], "ギアが入りました。クラッチを離してつなぎます。");
-    if(X.gear > 0 && X.gear < 6 && X.rpm > 1850) return G_("シフトアップ（" + (X.gear + 1) + " 速へ）", [["↑", "離す"], ["Shift", "押したまま"], [String(X.gear + 1), "押す"]], "アクセルを離し、クラッチを踏んで " + (X.gear + 1) + " に入れたら Shift を離します。回転計 1,800 回転くらいが目安。");
-    if(X.gear > 2 && X.rpm < 800 && X.locked) return G_("シフトダウン（" + (X.gear - 1) + " 速へ）", [["Shift", "押したまま"], [String(X.gear - 1), "押す"]], "回転が下がりすぎています。クラッチを踏んで一つ下のギアへ。");
-    { const i = st.stopI, s = D.stops[i]; if(s){ const ds = s.arc - (st.s + 4.6), need = (st.waiting[i] || 0) > 0 || st.req || i === D.stops.length - 1;
-      if(need && ds < 90 && ds > 5 && X.wink >= 0) return G_("左ウインカーで停留所に寄せる合図", [["，", "押す（カンマ）"]], "次は " + s.name + "（あと " + Math.round(ds) + " m）。寄せる前に左の合図を。");
-      if(need && ds < 40 && ds > 0) return G_("ブレーキで減速して、停留所に止める", [["↓", "押す"]], s.name + " まであと " + Math.round(ds) + " m。前扉を標柱の横に。止まる直前に Shift（クラッチ）を踏みます。"); } }
-    return G_("そのまま走る", [["↑", "アクセル"], ["↓", "ブレーキ"], ["← →", "ハンドル"]], "回転計 1,800 回転くらいでシフトアップ、800 回転を下回ったらシフトダウン。", true);
-  }
   /* 前扉が停留所の標柱の横（前後 ±3.5 m・横 4 m 以内）にあるか（始発は経路の始まりより手前に止まっているので、経路上の距離では判定できない） */
   function atPole(s){ if(!s.pole) return false; const C = Car.C, fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), lx = Math.cos(C.yaw), lz = -Math.sin(C.yaw);
     const dx = s.pole[0] - (C.x + fx * 4.6 + lx * 1.25), dz = s.pole[1] - (C.z + fz * 4.6 + lz * 1.25), al = dx * fx + dz * fz, gp = dx * lx + dz * lz; return Math.abs(al) < 3.5 && gp > -1.5 && gp < 4; }
+  /* v136c: 次の操作（くわしいガイド）。場面ごとの手順の一覧（済んだ所に ✓・今の所を ▶）、変速や発進の途中の段階、今の回転数・速さ・クラッチの状態と助言
+     戻り値 { t: 短い案内, k: [[キー, 押し方]], d: 説明, alt: キーを「／」で並べる（どれか）, seq: { name, steps: [{ t, done }] }, live: [文, 色] } */
+  const S_ = (t, done, k, d, alt) => ({ t, done: !!done, k: k || [], d: d || "", alt: !!alt });
+  /* lk: この手順の間（同じ停留所・同じ変速）は、一度済んだ段は済んだままにする（速さや回転のゆれで ✓ が付いたり消えたりしない） */
+  function seqOf(name, steps, lk){
+    if(lk){ if(X._lk !== lk){ X._lk = lk; X._ld = []; } steps.forEach((q, n) => { if(!q) return; if(q.done) X._ld[n] = true; else if(X._ld[n]) q.done = true; }); }
+    const L = steps.filter(Boolean), i = L.findIndex(s => !s.done); return { name, steps: L, cur: i < 0 ? L.length - 1 : i }; }
+  function fromSeq(q, extra){ const c = q.steps[q.cur]; return Object.assign({ t: c.t, k: c.k, d: c.d, alt: c.alt, seq: q }, extra || {}); }
+  const rpmS = () => Math.round(X.rpm).toLocaleString("ja-JP") + " 回転";
+  function clutchS(){ return X.clutch > 0.8 ? "切れている（踏んでいる）" : X.clutch > 0.25 ? "半クラッチ" : X.locked ? "つながっている" : "つながり始め"; }
+  function live(){
+    const C = Car.C, v = Math.abs(C.v) * 3.6, gs = X.gear < 0 ? "R" : X.gear ? X.gear + " 速" : "N";
+    let tip = "", col = "";
+    if(X.eng && X.gear !== 0 && X.clutch > 0.25 && X.clutch < 0.8 && !X.locked){
+      if(X.rpm < 760){ tip = "回転が落ちています → ↑ を少し強く（このままだとエンスト）"; col = "red"; }
+      else if(X.rpm > 1500){ tip = "回転が高すぎます → ↑ を少し戻す"; col = "amb"; }
+      else { tip = "ちょうどよい回転です。このまま Shift を離していく"; col = "grn"; } }
+    else if(X.eng && X.locked && X.gear > 0){
+      if(X.rpm > 2400){ tip = "回りすぎ → シフトアップ"; col = "red"; } else if(X.rpm > 1850 && X.gear < 6){ tip = "シフトアップの時期（目安 1,800 回転）"; col = "amb"; }
+      else if(X.rpm < 760){ tip = X.gear <= 2 ? "回転が低い → ↑ を踏んで回転を上げる" : "回転が低すぎ（ガクガクする）→ シフトダウン"; col = "red"; } else { tip = "よい回転（1,000〜1,800 回転）"; col = "grn"; } }
+    return { txt: "今: " + gs + "・" + (X.eng ? rpmS() : "エンジン停止") + "・" + Math.round(v) + " km/h・クラッチ " + clutchS() + "・空気圧 " + X.air.toFixed(1), tip, col };
+  }
+  function guide(){
+    const st = Bus.st, D = Bus.data, C = Car.C; if(!D) return G_("");
+    if(st.done) return G_("おつかれさまでした");
+    const v = Math.abs(C.v), stopped = v < 0.3, last = D.stops.length - 1, bd = Bus.bd; if(stopped) X._sh = null; if(stopped && !X._stp){ X._stp = true; X._depN = (X._depN || 0) + 1; } else if(v > 2) X._stp = false;
+    const hold = bd && bd.hold != null && bd.sc && bd.sc[bd.hold] ? Math.ceil(bd.sc[bd.hold].dep - bd.clk) : 0;
+    const nTo = (k) => S_("ギアを N にする", X.gear === 0, [["Shift", "押したまま"], ["0", "押す"]], k || "クラッチを踏んでから 0 で N（ニュートラル）に。");
+    /* 終業 */
+    if(X.termOk && !(st.doors && st.atStop >= 0 && ((st.alight[st.atStop] || 0) - (st.nA || 0) > 0))){
+      return fromSeq(seqOf("終業の手順", [
+        S_("扉を閉める", !st.doors, st.fd && st.md ? [["F", "押す"], ["G", "押す"]] : [[st.md ? "G" : "F", "押す"]], "全員降りたら扉を閉めます。"),
+        S_("パーキングブレーキをかける", X.pb, [["B", "押す"]], "止まったまま動かないように、ばねブレーキをかけます。"),
+        nTo(),
+        S_("エンジンを止める", !X.eng, [["O", "短く押す"]], "N でパーキングブレーキがかかっていることを確かめてから。"),
+        S_("キーを OFF にする", !X.key && !X.eng, [["O", "短く押す"]], "これで 1 本の運行が終わり、結果が出ます。") ]));
+    }
+    /* 始業（エンジンをかけて空気をためる） */
+    if(!X.belt || !X.eng || (X.air < AIR_OK && stopped)){
+      const q = seqOf("始業の手順", [
+        S_("シートベルトを締める", X.belt, [["U", "押す"]], "運転を始める前に、まずシートベルト。締めずに走り出すと減点です。"),
+        S_("キーを ON にする", X.key || X.eng, [["O", "短く押す"]], "計器と表示灯が点きます。空気圧が低いと警報ブザーが鳴ります（まだエンジンはかかっていません）。"),
+        X.gear !== 0 && !X.eng && X.clutch < 0.85 ? nTo("ギアが入ったままではセルが回りません。") : null,
+        S_(X.crank ? "エンジンがかかるまで O を押し続ける" : "O を長押ししてエンジン始動", X.eng, [["O", X.crank ? "押したまま" : "長押し"]], X.crank ? "セルが回っています。「ブルン」とかかって回転計が 600 回転あたりに落ち着いたら離します。" : "O を押し続けるとセルが回り、1 秒ほどでかかります。かかったら離します。"),
+        S_("空気圧が " + AIR_OK + " を超えるまで待つ", X.air >= AIR_OK, [], "コンプレッサーが空気をためています（今 " + X.air.toFixed(1) + "）。ブザーが止まれば OK。空気が足りないとブレーキと扉が使えません。") ]);
+      if(q.cur >= 0) return fromSeq(q);
+    }
+    /* 乗り降り */
+    const i = st.stopI, s = D.stops[i], need = s && ((st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || st.req || i === last);
+    if((st.doors && st.atStop >= 0) || (stopped && !st.doors && s && need && atPole(s) && st.atStop < 0)){
+      const j = st.atStop >= 0 ? st.atStop : i, a = st.alight[j] || 0, b = st.waiting[j] || 0, nA = st.atStop >= 0 ? (st.nA || 0) : 0, nB = st.atStop >= 0 ? (st.nB || 0) : 0, open = st.atStop >= 0;
+      const flowDone = open && nA >= a && nB >= b;
+      return fromSeq(seqOf(D.stops[j].name + " での乗り降り", [
+        S_("ギアを N にする", X.gear === 0 || open, [["Shift", "押したまま"], ["0", "押す"]], "止まったら、扉を開ける前に N に。ギアが入ったままクラッチを離すとエンストします。"),
+        a > 0 || j === last ? S_("前扉を開ける（降りる人 " + a + " 人）", st.fd || flowDone, [["F", "押す"]], "降りる人は前扉から。運賃箱で硬貨か IC で払って降ります。") : null,
+        b > 0 ? S_("中扉を開ける（乗る人 " + b + " 人）", st.md || flowDone, [["G", "押す"]], "乗る人は中扉から。警報音が鳴ってから扉が開きます。") : null,
+        S_("乗り降りが終わるまで待つ（降り " + nA + "/" + a + "・乗り " + nB + "/" + b + "）", flowDone, [], "途中で扉を閉めると減点です。お年寄りが多いときは L でニーリング（車体を歩道側へ傾ける）もできます。"),
+        S_("扉を閉める", flowDone && !st.doors, st.fd && st.md ? [["F", "押す"], ["G", "押す"]] : [[st.md ? "G" : "F", "押す"]], "開いている扉を閉めます。閉まりきると発車の準備ができます。" + (X.kneelTgt ? "ニーリング中なら L で車高を戻します。" : "")) ]));
+    }
+    /* 発車 */
+    if(stopped && !st.doors){
+      const dep = X.fromStop;
+      return fromSeq(seqOf(dep ? "発車の手順" : "発進の手順", [
+        X.kneelTgt || X.kneel > 0.05 ? S_("車高を戻す", false, [["L", "押す"]], "ニーリングのままでは発車できません。") : null,
+        S_("クラッチを踏む", X.clutch > 0.85 || X.gear > 0 || X.gear < 0, [["Shift", "押したまま"]], "Shift がクラッチです。押している間は踏んだまま。このあと Shift は離さずに。"),
+        S_("2 速に入れる", X.gear === 1 || X.gear === 2 || X.gear < 0, [["2", "押す"]], "Shift を押したまま 2 を押します（坂や満員のときは 1 速）。下がるときは R。"),
+        dep ? S_("右ウインカーで発車の合図", X.wink > 0, [["．", "押す（ピリオド）"]], "発車する 3 秒前までに右の合図を出します。") : null,
+        S_("パーキングブレーキを解除する", !X.pb, [["B", "押す"]], "Shift は押したまま（クラッチを踏んだまま）で解除します。"),
+        hold > 0 ? S_("発車定刻まで待つ（あと " + hold + " 秒）", false, [], "定刻より早く出ると減点です。") : null,
+        S_("アクセルを少し踏む", C.thr > 0.08 || v > 0.3, [["↑", "少し押したまま"]], "回転計が 900〜1,200 回転くらいになるように。"),
+        S_("Shift を離す（半クラッチでゆっくりつながる）", v > 0.3 || (X.locked && X.gear !== 0 && !X.pb), [["↑", "押したまま"], ["Shift", "離す"]], "離すとクラッチは途中でゆっくりつながり、バスが動き出します。回転が落ちたら ↑ を足します。"),
+        S_("走り出したらアクセルで加速", v > 1.5, [["↑", "押す"]], "") ], "dep" + st.stopI + ":" + (X._depN || 0)), { live: true });
+    }
+    /* 走行中の変速（停留所に止めに行く途中は、止める手順の方を出す。ブレーキ中にクラッチを踏むのは止まるため） */
+    const apr = !stopped && s && need && (s.arc - (st.s + 4.6)) < 110 && (s.arc - (st.s + 4.6)) > -3;
+    if(X._sh && C.brk > 0.05 && X.gear !== X._sh.tgt) X._sh = null;
+    if(!stopped && X.gear > 0){
+      if(!X._sh && !apr && C.brk < 0.05){ if(X.locked && X.gear < 6 && X.rpm > 1750) X._sh = { tgt: X.gear + 1, up: true, t: now() }; else if(X.locked && X.gear > 2 && X.rpm < 800) X._sh = { tgt: X.gear - 1, up: false, t: now() };
+        else if(X.clutch > 0.85 && v > 2){ const up = X.rpm > 1300; X._sh = { tgt: Math.max(1, Math.min(6, X.gear + (up ? 1 : -1))), up, t: now() }; } }
+      const sh = X._sh;
+      if(sh){ const inG = X.gear === sh.tgt, fin = inG && X.locked && X.clutch < 0.25;
+        if(fin || (!inG && X.clutch < 0.5 && (sh.up ? X.rpm < 1650 : X.rpm > 950) && now() - sh.t > 1)) X._sh = null;
+        else return fromSeq(seqOf((sh.up ? "シフトアップ" : "シフトダウン") + "（" + sh.tgt + " 速へ）", [
+          sh.up ? S_("アクセルを離す", C.thr < 0.05 || X.clutch > 0.85 || inG, [["↑", "離す"]], "変速の前に、まずアクセルを戻します。") : null,
+          S_("クラッチを踏む", X.clutch > 0.85 || inG, [["Shift", "押したまま"]], "Shift を奥まで押します（押している間踏んだまま）。"),
+          S_(sh.tgt + " 速に入れる", inG, [[String(sh.tgt), "押す"]], "Shift を押したまま " + sh.tgt + " を押します。クラッチを踏まずに入れるとギア鳴り。"),
+          S_("Shift を離す", inG && X.clutch < 0.25, [["Shift", "離す"]], sh.up ? "クラッチをつなぎます。" : "クラッチをつなぎます（回転が少し上がります）。"),
+          S_("アクセルを踏み直す", false, [["↑", "押す"]], "") ], "sh" + sh.t), { live: true });
+      }
+    }
+    /* 停留所に止める */
+    if(!stopped && s && need){ const ds = s.arc - (st.s + 4.6);
+      if(ds < 110 && ds > -3){ const vt = Math.sqrt(Math.max(0, 2 * 0.9 * Math.max(0, ds - 1))) * 3.6;
+        return fromSeq(seqOf(s.name + " に止める（あと " + Math.max(0, Math.round(ds)) + " m）", [
+          S_("左ウインカーで寄せる合図", X.wink < 0 || now() - X.leftAt < 40, [["，", "押す（カンマ）"]], "停留所に寄せる前に左の合図。"),
+          S_("ブレーキで減速（目安 " + Math.round(Math.min(40, vt)) + " km/h 以下）", v * 3.6 <= Math.max(8, vt + 3) || v < 2.5, [["↓", "押す"]], "前扉が標柱の横に来るように、歩道に寄せて止めます。回転が 800 を下回ったらシフトダウンか、クラッチを踏みます。"),
+          S_("止まる直前にクラッチを踏む", X.clutch > 0.85 || X.gear === 0, [["Shift", "押したまま"]], "クラッチを踏まずに止まるとエンストします。"),
+          S_("標柱の横で止まる", false, [["↓", "押したまま"]], "止まったら N に入れて扉を開けます。") ], "stop" + i), { live: true }); } }
+    if(!stopped && X.gear !== 0 && X.clutch < 0.8 && v < 2.2 && (C.brk > 0.05 || C.busStopHold)) return Object.assign(G_("止まる前にクラッチを踏む", [["Shift", "押したまま"]], "クラッチを踏まずに止まるとエンストします。"), { live: true });
+    if(!stopped && X.gear === 0) return Object.assign(G_("走行中は N のまま惰性で走らない", [["Shift", "押したまま"], [String(Math.max(2, Math.min(6, bestGear()))), "押す"]], "速さに合うギアに入れてから Shift を離します。"), { live: true });
+    const nx = s ? s.name + " まであと " + Math.max(0, Math.round(s.arc - (st.s + 4.6))) + " m" + (need ? "（止まる）" : "（通過してよい）") + "。" : "";
+    return Object.assign(G_("そのまま走る", [["↑", "アクセル"], ["↓", "ブレーキ"], ["← →", "ハンドル"]], nx + "回転計 1,800 回転くらいでシフトアップ、800 回転を下回ったらシフトダウン。", true), { live: true });
+  }
+  function bestGear(){ const v = Math.abs(Car.C.v); for(let k = 6; k >= 1; k--) if(rpmOf(v / RW * GR[k] * FD) >= 1050) return k; return 1; }
   function nextHint(){ return guide().t; }
   const KTOUCH = { U: "ベルト", O: "キー", B: "P ブレーキ", F: "前扉", G: "中扉", "．": "右 ▶", "，": "◀ 左", Shift: "クラッチ", "↑": "アクセル", "↓": "ブレーキ", "← →": "ハンドル", L: "ニーリング", "0": "N" };
   function drawGuide(){
     const box = $("bx-guide"); if(!box) return; box.hidden = !guideOn; if(!guideOn) return;
-    const g = guide(), key = g.t + "|" + g.d + "|" + g.k.join(";") + (document.body.classList.contains("touchui") ? "t" : ""); if(key === X._gk) return; X._gk = key;
-    const tu = document.body.classList.contains("touchui"), esc = (t) => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-    box.innerHTML = '<div class="bg-t">次の操作: <b>' + esc(g.t || "—") + '</b></div>' + (g.k.length ? '<div class="bg-k">' + g.k.map(([k, h]) => '<span class="bg-c"><kbd>' + esc(k) + '</kbd><small>' + esc(h) + (tu && KTOUCH[k] ? "（" + esc(KTOUCH[k]) + "）" : "") + '</small></span>').join(g.alt ? '<i>／</i>' : '<i>＋</i>') + '</div>' : "") + (g.d ? '<div class="bg-d">' + esc(g.d) + '</div>' : "");
+    const g = guide(), tu = document.body.classList.contains("touchui"), L = g.live ? live() : null;
+    const key = g.t + "|" + g.d + "|" + g.k.join(";") + (tu ? "t" : "") + (g.seq ? g.seq.cur + g.seq.steps.map(q => q.t + q.done).join() : "") + (L ? L.txt + L.tip : ""); if(key === X._gk) return; X._gk = key;
+    const esc = (t) => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+    let h = '<div class="bg-t">次の操作: <b>' + esc(g.t || "—") + '</b></div>';
+    if(g.k.length) h += '<div class="bg-k">' + g.k.map(([k, w]) => '<span class="bg-c"><kbd>' + esc(k) + '</kbd><small>' + esc(w) + (tu && KTOUCH[k] ? "（" + esc(KTOUCH[k]) + "）" : "") + '</small></span>').join(g.alt ? '<i>／</i>' : '<i>＋</i>') + '</div>';
+    if(g.d) h += '<div class="bg-d">' + esc(g.d) + '</div>';
+    if(L) h += '<div class="bg-l"><span>' + esc(L.txt) + '</span>' + (L.tip ? '<b class="' + L.col + '">' + esc(L.tip) + '</b>' : "") + '</div>';
+    if(g.seq && g.seq.steps.length > 1) h += '<div class="bg-s"><em>' + esc(g.seq.name) + ' ' + (g.seq.cur + 1) + '/' + g.seq.steps.length + '</em><ol>' + g.seq.steps.map((q, n) => '<li class="' + (n === g.seq.cur ? "cur" : q.done ? "ok" : "") + '">' + (q.done && n !== g.seq.cur ? "✓ " : n === g.seq.cur ? "▶ " : "") + esc(q.t) + '</li>').join("") + '</ol></div>';
+    box.innerHTML = h;
   }
   /* ---- 画面（計器・表示灯・案内） ---- */
   let cv = null, hT = 0, lastLamp = "";

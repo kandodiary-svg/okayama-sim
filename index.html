@@ -117,8 +117,14 @@ body.page-play #menu{ visibility:hidden; }
 .bx-guide kbd{ display:inline-block; min-width:30px; padding:4px 8px; border-radius:5px; background:linear-gradient(#f4f1e8,#d7d2c4); color:#222; border:1px solid #8d8778; box-shadow:0 3px 0 #77715f; font:700 16px/1.1 system-ui,sans-serif; text-align:center; }
 .bx-guide .bg-c small{ color:#f1ead9; font-size:12px; font-weight:700; }
 .bx-guide .bg-d{ margin-top:6px; font-size:12px; color:#cfc7b2; line-height:1.45; }
+.bx-guide .bg-l{ margin-top:5px; font-size:11.5px; color:#b9c3bf; display:flex; flex-wrap:wrap; gap:2px 8px; } .bx-guide .bg-l b{ font-weight:700; } .bx-guide .bg-l b.red{ color:#ff8a7a; } .bx-guide .bg-l b.amb{ color:#ffcf6a; } .bx-guide .bg-l b.grn{ color:#8be89a; }
+.bx-guide .bg-s{ margin-top:6px; padding-top:5px; border-top:1px solid #4a3f22; font-size:11.5px; color:#8f8673; } .bx-guide .bg-s em{ font-style:normal; color:#d8cfb8; font-weight:700; margin-right:4px; }
+.bx-guide .bg-s ol{ display:inline; margin:0; padding:0; list-style:none; } .bx-guide .bg-s li{ display:inline-block; margin:2px 4px 0 0; padding:1px 6px; border-radius:9px; background:#26221a; white-space:nowrap; }
+.bx-guide .bg-s li.ok{ color:#8be89a; background:#1a2a1c; } .bx-guide .bg-s li.cur{ color:#1d1a12; background:#ffcf6a; font-weight:700; }
 @media (max-height:520px), (max-width:640px){ .bx-guide{ padding:4px 6px; margin-bottom:4px; } .bx-guide .bg-t b{ font-size:13px; } .bx-guide kbd{ font-size:13px; padding:2px 6px; min-width:24px; } .bx-guide .bg-d{ font-size:11px; margin-top:3px; } }
-@media (max-height:520px){ .bx-guide .bg-d{ display:none; } }
+@media (max-height:520px){ .bx-guide .bg-d, .bx-guide .bg-l span{ display:none; } .bx-guide .bg-s li:not(.cur){ display:none; } .bx-guide .bg-s{ margin-top:3px; padding-top:3px; } }
+@media (max-width:640px), (max-height:760px){ .bx-guide .bg-s li.ok{ display:none; } }
+@media (max-width:640px){ .bx-guide .bg-s li:not(.cur){ display:none; } .bx-guide .bg-l span{ font-size:10.5px; } }
 .bx-hint{ margin-top:5px; min-height:16px; font-size:13px; font-weight:700; color:#ffcf6a; }
 .bx-pad summary{ cursor:pointer; color:#a99f88; font-size:11.5px; margin-top:3px; }
 .bx-btns{ display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
@@ -1340,4 +1346,4 @@ body.walk-active #world{touch-action:none}
 </div>
 
 <script>window.OKA_PAGE="menu";</script>
-<script src="okaden.js?v=717da0fd0e"></script>
+<script src="okaden.js?v=922869bf10"></script>
