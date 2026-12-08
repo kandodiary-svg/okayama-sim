@@ -10,7 +10,7 @@
         4. 穴と、その 1 升外側（縁の下に隠れる）に、升の角の高さ − 0.015m の板を置く。roadfix.json の "keep"（ファイルごとの x,y,z の並び）。
            アプリは keep を持ち上げ・橋・なめらかな面のどれにも寄せず、そのままの高さで描く（RoadFix.tris、?norfkeepfill=1 で無効）。
 使い方: python3 keep_fill.py <data_dir> <scan.json> x0 z0 x1 z1 step [R=3]（scan は同じ x0 z0 x1 z1 step で取ったもの。
-        穴を探す範囲は KF_BOX=x0,z0,x1,z1 で狭められる。KF_BOX は ; で複数。KF_UNK=範囲 では名前の無い面（床版の中央帯）も低ければ穴にする。KF_PIT=範囲 では路面に囲まれた 0.3m 以上のくぼみを穴にする。
+        穴を探す範囲は KF_BOX=x0,z0,x1,z1 で狭められる。KF_BOX は ; で複数。KF_UNK=範囲 では名前の無い面（床版の中央帯）も低ければ穴にする。KF_PIT=範囲 では路面に囲まれた 0.3m（KF_DEPTH）以上のくぼみを穴にする。
         KF_ROADN=名前,... で路面として扱う名前を足す（scan.js は名前の無い面を p:親の名前 と書く））
 """
 import os, sys, json
@@ -44,6 +44,7 @@ def main():
     unk = boxes(os.environ.get("KF_UNK", ""), None); ground = ground | ((N == "?") & unk); inb = inb | unk
     # KF_PIT=範囲: その中のどの升も、縦・横・斜めの 2 方向以上で両側 R m 以内に 0.3m 以上高い路面があれば穴（路面のくぼみに見えた橋の端の箱 R53 (134,-631)）
     pit = boxes(os.environ.get("KF_PIT", ""), None)
+    DEP = float(os.environ.get("KF_DEPTH", 0.3))   # くぼみの深さの下限（b71 は 0.27m）
     k = int(round(R / st)); hole = np.zeros_like(road)
     for j, i in zip(*np.where(pit)):
         pairs = 0
@@ -53,12 +54,12 @@ def main():
                 for t in range(1, k + 1):
                     ii, jj = i + sgn * di * t, j + sgn * dj * t
                     if not (0 <= ii < nx and 0 <= jj < nz): break
-                    if road[jj, ii] and Yr[jj, ii] > Y[j, i] + 0.3: nh += 1; break
+                    if road[jj, ii] and Yr[jj, ii] > Y[j, i] + DEP: nh += 1; break
             pairs += nh == 2
         if pairs >= 2: hole[j, i] = True
     from scipy.ndimage import maximum_filter
     hmax = maximum_filter(np.where(road, Yr, -1e9), size=5)
-    for _ in range(4): hole |= binary_dilation(hole, np.ones((3, 3))) & pit & (Y < hmax - 0.3)   # くぼみの縁の升（判定に漏れた低い升が境界になり、板が下へ引かれた）
+    for _ in range(4): hole |= binary_dilation(hole, np.ones((3, 3))) & pit & (Y < hmax - DEP)   # くぼみの縁の升（判定に漏れた低い升が境界になり、板が下へ引かれた）
     for j, i in zip(*np.where(ground & inb & ~pit)):
         pairs = 0; ys = []
         for di, dj in ((1, 0), (0, 1), (1, 1), (1, -1)):
