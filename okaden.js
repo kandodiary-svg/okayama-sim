@@ -6875,7 +6875,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
       }
       // 端の面（桁の断面。橋台に隠れない所）
       for(const [i, s] of [[0, -1], [n - 1, 1]]){ const l = Lp(i), r = Rp(i), a = [l[0], l[1] - 0.05, l[2]], c = [r[0], r[1] - 0.05, r[2]], al = [l[0], l[1] - D + 0.55, l[2]], cl = [r[0], r[1] - D + 0.55, r[2]];
-        if(s < 0) quad(CP, CC, a, al, cl, c, concD); else quad(CP, CC, a, c, cl, al, concD);
+        if(s < 0) quad(CP, CC, a, c, cl, al, concD); else quad(CP, CC, a, al, cl, c, concD);   // v135: 外向きに（前は内向きで外から見ると消え、橋台の頭が「箱」に見えた b14 (-515,3904)）
         // 橋台: 下面より地面が 1m 以上低ければ、端に壁（厚さ 1.2m、幅は床版いっぱい）
         const g = b.G[i]; if(g === g && b.Y[i] - D - g > 1.0){ const cx = (l[0] + r[0]) / 2 - b.TX[i] * s * 0.6, cz = (l[2] + r[2]) / 2 - b.TZ[i] * s * 0.6, hw = (b.WL[i] + b.WR[i]) / 2 + 0.1;
           box(cx + b.TX[i] * 0, cz, -b.TZ[i], b.TX[i], hw, 0.6, g - 1.0, b.Y[i] - D + 0.55, pierC, false); } }
