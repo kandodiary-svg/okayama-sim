@@ -103,6 +103,21 @@ body.page-play #menu{ visibility:hidden; }
 .bx-lamps i.red.on{ background:#5a1814; color:#ffd6d0; border-color:#e6503e; }
 .bx-lamps i.amb.on{ background:#5a3a10; color:#ffe2a8; border-color:#ffb020; }
 .bx-lamps i.grn.on{ background:#164a1c; color:#b8ffb8; border-color:#3fdc56; }
+.bus-krow{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:3px 6px; } .bus-krow #bus-route{ flex:1 1 150px; min-width:0; } .bus-krow .pmini-tag{ float:none; flex:0 0 auto; white-space:nowrap; margin-left:0; }
+.lvlbtn{ flex:0 0 auto; padding:2px 8px; border-radius:10px; border:1px solid var(--amber); background:rgba(58,47,24,.9); color:var(--amber); font:inherit; font-size:11px; font-weight:700; cursor:pointer; letter-spacing:0; text-transform:none; }
+.bx-hrow{ display:flex; align-items:flex-end; gap:6px; } .bx-hrow .bx-hint{ flex:1 1 auto; }
+.bx-gbtn{ flex:0 0 auto; padding:2px 8px; border-radius:10px; border:1px solid #4e5657; background:#1b1f20; color:#8f9894; font:inherit; font-size:11px; font-weight:700; cursor:pointer; }
+.bx-gbtn.on{ border-color:#ffcf6a; color:#ffcf6a; background:#3a2f18; }
+.bx-guide{ margin:0 0 6px; padding:7px 9px; border-radius:4px; background:#1d1a12; border:1px solid #6b5a2c; }
+.bx-guide[hidden]{ display:none; }
+.bx-guide .bg-t{ font-size:13px; color:#d8cfb8; } .bx-guide .bg-t b{ color:#ffcf6a; font-size:15px; }
+.bx-guide .bg-k{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; } .bx-guide .bg-k i{ font-style:normal; color:#a99f88; font-weight:700; }
+.bx-guide .bg-c{ display:inline-flex; align-items:center; gap:5px; }
+.bx-guide kbd{ display:inline-block; min-width:30px; padding:4px 8px; border-radius:5px; background:linear-gradient(#f4f1e8,#d7d2c4); color:#222; border:1px solid #8d8778; box-shadow:0 3px 0 #77715f; font:700 16px/1.1 system-ui,sans-serif; text-align:center; }
+.bx-guide .bg-c small{ color:#f1ead9; font-size:12px; font-weight:700; }
+.bx-guide .bg-d{ margin-top:6px; font-size:12px; color:#cfc7b2; line-height:1.45; }
+@media (max-height:520px), (max-width:640px){ .bx-guide{ padding:4px 6px; margin-bottom:4px; } .bx-guide .bg-t b{ font-size:13px; } .bx-guide kbd{ font-size:13px; padding:2px 6px; min-width:24px; } .bx-guide .bg-d{ font-size:11px; margin-top:3px; } }
+@media (max-height:520px){ .bx-guide .bg-d{ display:none; } }
 .bx-hint{ margin-top:5px; min-height:16px; font-size:13px; font-weight:700; color:#ffcf6a; }
 .bx-pad summary{ cursor:pointer; color:#a99f88; font-size:11.5px; margin-top:3px; }
 .bx-btns{ display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
@@ -120,7 +135,7 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 .bx-gear .bx-spd{ color:#cfd3cc; font-size:10.5px; white-space:nowrap; } body.bx-on .car-meter{ display:none; }
 /* スマホ横向き: ハンドルとペダルの間に収め、持ち上げない */
 @media (min-width:700px) and (max-height:520px){ body.bx-on.touchui .pedals, body.bx-on.touchui #car-wheel{ bottom:calc(18px + env(safe-area-inset-bottom,0px)); }
-  body.bx-on.touchui .bx{ left:50%; transform:translateX(-50%); width:min(500px, calc(100% - 370px)); padding:4px 6px; } body.bx-on.touchui .bx-btns{ max-height:118px; overflow-y:auto; }
+  body.bx-on.touchui .bx{ left:max(255px, calc(50% - 250px)); right:auto; transform:none; width:min(500px, calc(100% - 255px - 150px)); padding:4px 6px; } body.bx-on.touchui .bx-btns{ max-height:118px; overflow-y:auto; }
    }
 @media (max-height:520px){ .bx-top canvas{ width:150px; height:69px; } .bx-gear{ flex-basis:50px; } .bx-gear b{ font-size:26px; } .bx-lamps{ grid-template-columns:repeat(3,1fr); gap:2px; } .bx-lamps i{ font-size:9px; padding:2px 1px; } .bx-hint{ font-size:11.5px; margin-top:3px; } }
 .drive-focus body.bx-on .bx, body.bx-on.drive-focus .bx{ opacity:.92; }
@@ -832,7 +847,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
               </div>
               <div class="mn-sub"><span>系統</span><small>両備・岡電・宇野・中鉄の 8 系統（往復）</small></div>
               <div class="routes" id="bus-routes"></div>
-              <details class="mn-help"><summary>操作方法とデータの出どころ</summary><p class="foot">道路・一方通行は OpenStreetMap、西大寺線の停留所の順序と位置は晴れバスナビ（岡山の時刻表検索）の経路ページと OSM の標柱による。ほかの系統（v95 で作り直し）は各社の主な系統を参考に再現範囲の中を簡略化した停車順で、停留所は OpenStreetMap の実際の標柱の位置（進行方向の左側の標柱。その向きの標柱が地図に無い停留所だけ、反対側の標柱の向かいの歩道に立てています）、経路は OSM の車道を一方通行・右左折を守ってつないでいます（U ターンや街区を回る経路は作らない）。車体は各社に多い車種: 両備＝いすゞ エルガ、岡電＝三菱ふそう エアロスター、宇野＝エアロスター（ワンステップ・橙色の車幅灯）、中鉄＝日野 ブルーリボンシティ。天満屋バスステーションは県庁通りから西側の構内へ入り、駅舎の南を回って東側 4番のりばへ（両備バスは 2〜6番。4番は推定）。<br>操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効く）　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって滑りにくい）　Space 急ブレーキ　R 後退（R ギア。扉を閉めて止まったまま ↓ を 1 秒押し続けても R に入る。R では ↓ で下がり ↑ で止まる・↑ を押すと D に戻る）　Shift を押している間は従来の鋭い操作　F 扉の開閉　V 視点（運転席／後ろ）　H 警笛。前扉を停留所の標柱に合わせ、歩道に寄せて止めてから扉を開けます。降車ボタンが押されたり、待っている人がいる停留所は必ず停車。<br><b>上級者</b>: エンジンを止めて扉を閉めた状態から始まります。U シートベルト　O キー（短く押すと ON／OFF、ON で長押しするとセルが回ってエンジン始動。N かクラッチを踏んでいるときだけ）　Shift クラッチ（押している間踏む。離すと「つながり始める所」はゆっくり戻る＝半クラッチ）　1〜6 変速・R 後退・0 ニュートラル（クラッチを踏まずに入れるとギア鳴り）　B パーキングブレーキ（空気圧 5.5 以上で解除）　F 前扉（降車口）・G 中扉（乗車口）　, 左ウインカー・. 右ウインカー・/ ハザード　X 排気ブレーキ　L ニーリング（車体を歩道側へ傾ける）。岡山の路線バスは中扉から乗って前扉から降ります（降りる人は運賃箱で硬貨か IC、乗る人は IC か整理券）。扉が開いている間・ニーリング中・パーキングブレーキ中は止まったまま動きません。ギアを入れてクラッチをつないだまま止まるとエンスト。停留所に寄せる前は左、発車の前は右のウインカー。終点では扉を閉め、パーキングブレーキ・N・エンジン停止で終業です。エンジン・変速比・空気圧は大型路線バスの一般的な値の近似。効果音は Freesound の CC0 素材（下の注記）。</p></details>
+              <details class="mn-help"><summary>操作方法とデータの出どころ</summary><p class="foot">道路・一方通行は OpenStreetMap、西大寺線の停留所の順序と位置は晴れバスナビ（岡山の時刻表検索）の経路ページと OSM の標柱による。ほかの系統（v95 で作り直し）は各社の主な系統を参考に再現範囲の中を簡略化した停車順で、停留所は OpenStreetMap の実際の標柱の位置（進行方向の左側の標柱。その向きの標柱が地図に無い停留所だけ、反対側の標柱の向かいの歩道に立てています）、経路は OSM の車道を一方通行・右左折を守ってつないでいます（U ターンや街区を回る経路は作らない）。車体は各社に多い車種: 両備＝いすゞ エルガ、岡電＝三菱ふそう エアロスター、宇野＝エアロスター（ワンステップ・橙色の車幅灯）、中鉄＝日野 ブルーリボンシティ。天満屋バスステーションは県庁通りから西側の構内へ入り、駅舎の南を回って東側 4番のりばへ（両備バスは 2〜6番。4番は推定）。<br>操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効く）　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって滑りにくい）　Space 急ブレーキ　R 後退（R ギア。扉を閉めて止まったまま ↓ を 1 秒押し続けても R に入る。R では ↓ で下がり ↑ で止まる・↑ を押すと D に戻る）　Shift を押している間は従来の鋭い操作　F 扉の開閉　V 視点（運転席／後ろ）　H 警笛。前扉を停留所の標柱に合わせ、歩道に寄せて止めてから扉を開けます。降車ボタンが押されたり、待っている人がいる停留所は必ず停車。<br><b>上級者</b>: エンジンを止めて扉を閉めた状態から始まります。U シートベルト　O キー（短く押すと ON／OFF、ON で長押しするとセルが回ってエンジン始動。N かクラッチを踏んでいるときだけ）　Shift クラッチ（押している間踏む。離すと「つながり始める所」はゆっくり戻る＝半クラッチ）　1〜6 変速・R 後退・0 ニュートラル（クラッチを踏まずに入れるとギア鳴り）　B パーキングブレーキ（空気圧 5.5 以上で解除）　F 前扉（降車口）・G 中扉（乗車口）　, 左ウインカー・. 右ウインカー・/ ハザード　X 排気ブレーキ　L ニーリング（車体を歩道側へ傾ける）。岡山の路線バスは中扉から乗って前扉から降ります（降りる人は運賃箱で硬貨か IC、乗る人は IC か整理券）。扉が開いている間・ニーリング中・パーキングブレーキ中は止まったまま動きません。ギアを入れてクラッチをつないだまま止まるとエンスト。停留所に寄せる前は左、発車の前は右のウインカー。終点では扉を閉め、パーキングブレーキ・N・エンジン停止で終業です。運転中も、左上の停留所の欄の「上級者モードにする／標準モードにする」でいつでも切り替えられます（速さ・扉・乗り降りはそのまま。上級者へはエンジンがかかり速さに合うギアに入った状態で）。上級者の計器の「ガイド ON」で、次に押すキーと押し方（押す・長押し・押したまま・離す）と説明を大きく表示します。エンジン・変速比・空気圧は大型路線バスの一般的な値の近似。効果音は Freesound の CC0 素材（下の注記）。</p></details>
             </div>
 
             <div id="car-wrap" style="display:none">
@@ -1039,7 +1054,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
   <div class="car-msg" id="car-msg"></div>
   <div class="busui" id="busui">
     <section class="bpanel">
-      <div class="kicker" id="bus-route">西大寺線</div>
+      <div class="kicker bus-krow"><span id="bus-route">西大寺線</span><button type="button" class="lvlbtn" id="bus-lvl" title="運転中に 標準 ⇄ 上級者 を切り替え">上級者モードにする</button></div>
       <div class="row"><h2 id="bus-next">天満屋</h2><div class="dist"><b id="bus-dist">0</b> m</div></div>
       <div class="progtrack"><i id="bus-progress"></i></div>
       <div class="row small"><span>停留所</span><span id="bus-seq">1 / 10</span></div>
@@ -1058,6 +1073,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
     <div class="bmsg" id="bus-msg"></div>
     <!-- v136: 上級者モードの計器・表示灯・次の操作・操作ボタン -->
     <section class="bx" id="bx" hidden>
+      <div class="bx-guide" id="bx-guide"></div>
       <div class="bx-top">
         <canvas id="bx-cv" width="210" height="96" aria-label="回転計・空気圧計・クラッチ"></canvas>
         <div class="bx-gear"><small>ギア</small><b id="bx-gear">N</b><small class="bx-spd"><span id="bx-spd">0</span> km/h</small></div>
@@ -1067,7 +1083,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
           <i id="bxl-wl" class="grn">◀ 左</i><i id="bxl-haz" class="red">ハザード</i><i id="bxl-wr" class="grn">右 ▶</i>
         </div>
       </div>
-      <div class="bx-hint" id="bx-hint"></div>
+      <div class="bx-hrow"><div class="bx-hint" id="bx-hint"></div><button type="button" class="bx-gbtn on" id="bx-gbtn" title="次に押すキーと押し方を大きく表示">ガイド ON</button></div>
       <details class="bx-pad" id="bx-pad"><summary>操作ボタン</summary>
         <div class="bx-btns">
           <button type="button" data-bx="belt">ベルト<small>U</small></button><button type="button" data-bx="key">キー<small>O 長押しで始動</small></button><button type="button" data-bx="pb">P ブレーキ<small>B</small></button><button type="button" data-bx="exb">排気<small>X</small></button><button type="button" data-bx="kneel">ニーリング<small>L</small></button>

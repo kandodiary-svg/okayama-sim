@@ -10368,8 +10368,8 @@ const BusX = (() => {
     exb: false, kneel: 0, kneelTgt: 0, t: 0, moving: false, fromStop: false, stopT: 0,
     stalls: 0, grinds: 0, revs: 0, noSig: 0, noLeft: 0, pbDrive: 0, beltMiss: 0, left: 0, short: 0,
     _beltWarn: false, _pbWarn: false, _revT: 0, _lugT: 0, _brkPeak: 0, _hint: "", _oDown: -1, _oHold: null, _lastShiftAt: 0, termOk: false };
-  let enabled = false;
-  try { enabled = localStorage.getItem("oka_busExpert") === "1"; } catch(e){}
+  let enabled = false, guideOn = true;
+  try { enabled = localStorage.getItem("oka_busExpert") === "1"; guideOn = localStorage.getItem("oka_busGuide") !== "0"; } catch(e){}
   { const q = new URLSearchParams(location.search).get("bx"); if(q === "1" || q === "0") enabled = q === "1"; }   // 試験用: ?bx=1 で上級者
   const rpmOf = (w) => w * 30 / Math.PI, wOf = (r) => r * Math.PI / 30;
   const now = () => X.t;
@@ -10385,13 +10385,50 @@ const BusX = (() => {
     if(!X.on) return;
     Object.assign(X, { key: 0, eng: false, crank: false, crankT: 0, w: 0, rpm: 0, gear: 0, clutch: 0, clIn: false, clTouch: false, locked: false, pb: true, air: 5.2, comp: true, belt: false,
       wink: 0, haz: false, blink: 0, blinkOn: false, winkPeak: 0, winkAt: -99, leftAt: -99, exb: false, kneel: 0, kneelTgt: 0, t: 0, moving: false, fromStop: false, stopT: 0,
-      stalls: 0, grinds: 0, revs: 0, noSig: 0, noLeft: 0, pbDrive: 0, beltMiss: 0, left: 0, short: 0, _beltWarn: false, _pbWarn: false, termOk: false, _hint: "" });
+      stalls: 0, grinds: 0, revs: 0, noSig: 0, noLeft: 0, pbDrive: 0, beltMiss: 0, left: 0, short: 0, _beltWarn: false, _pbWarn: false, termOk: false, _hint: "", _gk: "", _used: true });
     Snd.bxWant();
     say("上級者モード: シートベルト（U）→ キー ON（O）→ O 長押しでエンジン始動 → 空気圧が上がったら中扉（G）を開けてお客様を乗せます", 9);
     Bus.say("上級者モード。エンジンは止まっています。手順はハンドルの右の案内のとおりに。");
     hud(true);
   }
   function end(){ if(X.on){ Snd.bxLoop("bx_crank", 0); Snd.bxLoop("bx_buzzer", 0); } X.on = false; document.body.classList.remove("bx-on"); const el = $("bx"); if(el) el.hidden = true; }
+  /* v136b: 運転中に 標準 ⇄ 上級者 を切り替える。今の速さ・扉・停留所の乗り降りをそのまま引き継ぐ
+     上級者へ: エンジンがかかった状態・空気圧は満タン近く・走っていれば速さに合うギア（1,000〜1,900 回転）でクラッチがつながった状態から
+     標準へ: 自動変速（前進 D／後退中なら R）。開いている扉は両方開いた扱い、乗り降りの進み具合は停車時間へ */
+  function switchTo(on){
+    setEnabled(on); syncLvl();
+    if(!Bus.active || !!on === X.on) return;
+    const C = Car.C, st = Bus.st, D = Bus.data, last = D ? D.stops.length - 1 : -1;
+    if(on){
+      Object.assign(X, { key: 1, eng: true, crank: false, crankT: 0, comp: true, air: Math.max(X.air || 0, 7.8), belt: true, pb: false, clutch: 0, clIn: false, clTouch: false,
+        wink: 0, haz: false, blink: 0, blinkOn: false, exb: false, kneel: 0, kneelTgt: 0, moving: Math.abs(C.v) > 0.5, fromStop: !!st.doors, stopT: 0, termOk: st.atStop === last && last >= 0,
+        _beltWarn: true, _pbWarn: false, _hint: "", _gk: "" });
+      if(!X._used){ Object.assign(X, { t: 0, stalls: 0, grinds: 0, revs: 0, noSig: 0, noLeft: 0, pbDrive: 0, beltMiss: 0, left: 0, short: 0, winkAt: -99, leftAt: -99 }); X._used = true; }
+      const v = C.v;
+      if(v < -0.3){ X.gear = -1; X.locked = true; X.w = Math.max(wOf(IDLE), Math.abs(v) / RW * GRR * FD); }
+      else if(v > 0.5){ let g = 1; for(let k = 6; k >= 1; k--){ if(rpmOf(v / RW * GR[k] * FD) >= 1050){ g = k; break; } }
+        X.gear = g; X.locked = true; X.w = Math.max(wOf(IDLE), v / RW * GR[g] * FD); }
+      else { X.gear = 0; X.locked = false; X.w = wOf(IDLE); }
+      X.rpm = rpmOf(X.w); X.idleT = IDLE;
+      st.fd = st.md = !!st.doors; st.fdT = st.mdT = st.doorT; st.fdW = st.mdW = 0;
+      if(st.doors && st.atStop >= 0){ const i = st.atStop, a = st.alight[i] || 0, b = st.waiting[i] || 0, f = Math.min(1, st.dwell / Math.max(0.1, st.dwellNeed));
+        st.nA = Math.min(a, Math.floor(a * f)); st.nB = Math.min(b, Math.floor(b * f)); st.tA = st.tB = 0; st._flowDone = false; }
+      X.on = true; document.body.classList.add("bx-on"); const el = $("bx"); if(el) el.hidden = false;
+      Snd.bxWant(); hud(true);
+      say("上級者モードに切り替えました（エンジン始動済み・" + (X.gear < 0 ? "R" : X.gear ? X.gear + " 速" : "N") + "）。次の操作は画面の案内のとおりに", 5);
+    } else {
+      Snd.bxLoop("bx_crank", 0); Snd.bxLoop("bx_buzzer", 0);
+      C.gear = X.gear < 0 ? "R" : "D";
+      if(st.doors){ st.fd = st.md = true; st.doorT = Math.max(st.fdT, st.mdT);
+        if(st.atStop >= 0){ const i = st.atStop, a = st.alight[i] || 0, b = st.waiting[i] || 0; st.dwell = st.dwellNeed * (a + b ? Math.min(1, ((st.nA || 0) + (st.nB || 0)) / (a + b)) : 1);
+          if(i === last) setTimeout(() => { if(Bus.active && !st.done && st.doors && st.atStop === last && !X.on) Bus.finishX(); }, 2500); } }
+      X.on = false; document.body.classList.remove("bx-on"); const el = $("bx"); if(el) el.hidden = true;
+      say("標準モードに切り替えました（自動変速・扉は F でまとめて開け閉め）", 4);
+    }
+  }
+  function syncLvl(){ const b = $("bus-lvl"); if(b) b.textContent = enabled ? "標準モードにする" : "上級者モードにする";
+    document.querySelectorAll(".lvl-opt").forEach(o => o.classList.toggle("on", (o.dataset.bxlv === "1") === enabled)); }
+  function setGuide(v){ guideOn = !!v; try { localStorage.setItem("oka_busGuide", guideOn ? "1" : "0"); } catch(e){} X._gk = ""; X._hint = null; const b = $("bx-gbtn"); if(b){ b.classList.toggle("on", guideOn); b.textContent = guideOn ? "ガイド ON" : "ガイド OFF"; } const g = $("bx-guide"); if(g) g.hidden = !guideOn; hud(true); }
   /* ---- 駆動（Car.tick から呼ぶ）: 車体の前向きの加速度 m/s² を返す ---- */
   function drive(dt, C){
     const G = Gs(), m = MB + Bus.st.pax * 60, thr = X.eng ? (C.thr || 0) : 0;
@@ -10568,34 +10605,59 @@ const BusX = (() => {
   }
   /* 停留ブレーキ・インターロック: 扉が開いている・ニーリング中・パーキングブレーキ中 */
   function hold(){ return X.on && (X.kneel > 0.05 || X.kneelTgt > 0); }
-  function nextHint(){
-    const st = Bus.st, D = Bus.data, C = Car.C; if(!D) return "";
-    if(st.done) return "おつかれさまでした";
-    if(!X.belt) return "U: シートベルトを締める";
-    if(!X.key && !X.eng) return X.termOk && !st.doors && X.pb && X.gear === 0 ? "終業: このまま（キー OFF）で終わります" : "O: キーを ON に";
-    if(!X.eng) return X.termOk ? (X.key ? "O: キーを OFF に（終業）" : "") : X.gear !== 0 && X.clutch < 0.85 ? "0 で N に入れてから、O を長押しでエンジン始動" : "O を長押し: セルを回してエンジン始動";
-    if(X.termOk && !st.doors) return !X.pb ? "終点: B でパーキングブレーキ" : X.gear !== 0 ? "終点: 0 で N に" : "終点: O でエンジン停止";
+  /* v136b: 次の操作（ガイド）。t: 短い案内、k: [キー, 押し方]、d: くわしい説明 */
+  const G_ = (t, k, d, alt) => ({ t, k: k || [], d: d || "", alt: !!alt });
+  function guide(){
+    const st = Bus.st, D = Bus.data, C = Car.C; if(!D) return G_("");
+    if(st.done) return G_("おつかれさまでした");
+    if(!X.belt) return G_("シートベルトを締める", [["U", "押す"]], "運転を始める前に、まずシートベルトを締めます。締めずに走り出すと減点です。");
+    if(!X.key && !X.eng) return X.termOk && !st.doors && X.pb && X.gear === 0 ? G_("終業です", [], "このままで終わります。") : G_("キーを ON にする", [["O", "短く押す"]], "キーを ON にすると計器と表示灯が点きます（まだエンジンはかかっていません）。");
+    if(!X.eng){ if(X.termOk) return X.key ? G_("キーを OFF にして終業", [["O", "短く押す"]], "これで 1 本の運行が終わります。") : G_("");
+      if(X.crank) return G_("エンジンがかかるまで押し続ける", [["O", "押したまま"]], "セルが回っています。エンジンがかかって回転が上がったら離します。");
+      if(X.gear !== 0 && X.clutch < 0.85) return G_("ギアを N に戻す", [["0", "押す"]], "ギアが入ったままだとセルは回りません。N（ニュートラル）に戻してから始動します。");
+      return G_("エンジンを始動する", [["O", "長押し"]], "O を押し続けるとセルが回り、1 秒ほどでエンジンがかかります。かかったら離します。"); }
+    if(X.termOk && !st.doors) return !X.pb ? G_("終点: パーキングブレーキをかける", [["B", "押す"]], "全員降りたので、駐車の準備をします。")
+      : X.gear !== 0 ? G_("終点: ギアを N にする", [["Shift", "押したまま"], ["0", "押す"]], "クラッチを踏んでから N に入れます。") : G_("終点: エンジンを止める", [["O", "短く押す"]], "エンジンを止めます。もう一度 O でキー OFF にすると終業です。");
     if(st.doors && st.atStop >= 0){ const i = st.atStop, a = st.alight[i] || 0, b = st.waiting[i] || 0;
-      if(a - (st.nA || 0) > 0 && !st.fd) return "F: 前扉を開けて、降りるお客様を降ろす";
-      if(b - (st.nB || 0) > 0 && !st.md) return "G: 中扉を開けて、お客様を乗せる";
-      if(a - (st.nA || 0) > 0 || b - (st.nB || 0) > 0) return "乗り降りが終わるまで待つ";
-      return (st.md ? "G: 中扉を閉める" : "F: 前扉を閉める") + (X.kneelTgt ? "・L: 車高を戻す" : ""); }
-    if(X.air < AIR_OK) return "空気圧が " + AIR_OK + " に上がるまで待つ（ブザーが止まる）";
-    if(Math.abs(C.v) < 0.3 && !st.doors){ const i = st.stopI, s = D.stops[i];   // 停留所に止まっている: 扉を開ける
-      if(s && Math.abs(s.arc - (st.s + 4.6)) < 3.5 && st.atStop < 0 && ((st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || i === D.stops.length - 1))
-        return ((st.alight[i] || 0) > 0 ? "F: 前扉を開けて降ろす" : "") + ((st.alight[i] || 0) > 0 && (st.waiting[i] || 0) > 0 ? "・" : "") + ((st.waiting[i] || 0) > 0 ? "G: 中扉を開けて乗せる" : "") + (X.gear !== 0 ? "（先に 0 で N に）" : ""); }
-    { const bd = Bus.bd; if(bd && bd.hold != null && bd.sc && bd.sc[bd.hold] && Math.abs(C.v) < 0.3 && !st.doors){ const rem = Math.ceil(bd.sc[bd.hold].dep - bd.clk); if(rem > 0) return "発車定刻まで待つ（あと " + rem + " 秒）"; } }
+      if(a - (st.nA || 0) > 0 && !st.fd) return G_("前扉を開けて、降りるお客様を降ろす", [["F", "押す"]], "降りる人は前扉から。運賃箱で運賃を払って降ります。");
+      if(b - (st.nB || 0) > 0 && !st.md) return G_("中扉を開けて、お客様を乗せる", [["G", "押す"]], "乗る人は中扉から。警報音が鳴ってから扉が開きます。");
+      if(a - (st.nA || 0) > 0 || b - (st.nB || 0) > 0) return G_("乗り降りが終わるまで待つ", [], "降りる人 " + Math.max(0, a - (st.nA || 0)) + " 人・乗る人 " + Math.max(0, b - (st.nB || 0)) + " 人。途中で閉めると減点です。");
+      const ks = []; if(st.fd) ks.push(["F", "押す"]); if(st.md) ks.push(["G", "押す"]); if(X.kneelTgt) ks.push(["L", "押す"]);
+      return G_((st.fd && st.md ? "前扉と中扉を閉める" : st.md ? "中扉を閉める" : "前扉を閉める") + (X.kneelTgt ? "・車高を戻す" : ""), ks, "扉が閉まりきると、発車の準備ができます。"); }
+    if(X.air < AIR_OK) return G_("空気がたまるまで待つ", [], "空気圧計が " + AIR_OK + " を超えるとブザーが止まります（今 " + X.air.toFixed(1) + "）。空気が足りないとブレーキが解除できません。");
+    if(Math.abs(C.v) < 0.3 && !st.doors){ const i = st.stopI, s = D.stops[i];
+      if(s && atPole(s) && st.atStop < 0 && ((st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || i === D.stops.length - 1)){
+        if(X.gear !== 0) return G_("ギアを N にする", [["Shift", "押したまま"], ["0", "押す"]], "停留所に着きました。扉を開ける前に N に入れます。");
+        const a = st.alight[i] || 0, b = st.waiting[i] || 0, ks = []; if(a > 0 || i === D.stops.length - 1) ks.push(["F", "押す"]); if(b > 0) ks.push(["G", "押す"]);
+        return G_((a > 0 || i === D.stops.length - 1 ? "前扉" : "") + (ks.length > 1 ? "と" : "") + (b > 0 ? "中扉" : "") + "を開ける", ks, (a ? "降りる人 " + a + " 人（前扉）" : "") + (a && b ? "・" : "") + (b ? "乗る人 " + b + " 人（中扉）" : "") + "。"); } }
+    { const bd = Bus.bd; if(bd && bd.hold != null && bd.sc && bd.sc[bd.hold] && Math.abs(C.v) < 0.3 && !st.doors){ const rem = Math.ceil(bd.sc[bd.hold].dep - bd.clk); if(rem > 0) return G_("発車定刻まで待つ（あと " + rem + " 秒）", [], "定刻より早く出ると減点です。待っている間に、ギアと合図の準備をしておけます。"); } }
     if(Math.abs(C.v) < 0.3){
-      if(X.kneelTgt) return "L: 車高を戻す";
-      if(X.gear === 0) return "Shift（クラッチ）を踏んで 1 か 2 でギアを入れる";
-      if(X.fromStop && !(X.wink > 0)) return ". : 右ウインカーで発車の合図";
-      if(X.pb) return "B: パーキングブレーキを解除";
-      return "アクセル（↑）を少し踏みながら Shift（クラッチ）をゆっくり離す";
+      if(X.kneelTgt) return G_("車高を戻す", [["L", "押す"]], "ニーリング（車体を傾けた状態）のままでは発車できません。");
+      if(X.gear === 0) return G_("クラッチを踏んで 2 速に入れる", [["Shift", "押したまま"], ["2", "押す"]], "Shift がクラッチです。押している間は踏んだまま。発進は 2 速（坂や重いときは 1 速）で。");
+      if(X.fromStop && !(X.wink > 0)) return G_("右ウインカーで発車の合図", [["．", "押す（ピリオド）"]], "発車する 3 秒前までに右ウインカーを出します。");
+      if(X.pb) return G_("パーキングブレーキを解除する", [["B", "押す"]], "クラッチは踏んだまま（Shift は押したまま）で解除します。");
+      if(X.clutch > 0.8) return G_("アクセルを少し踏みながらクラッチを離す", [["↑", "少し押したまま"], ["Shift", "離す"]], "Shift を離すと、クラッチは途中（半クラッチ）でゆっくりつながります。アクセルを踏まないとエンストします。");
+      return G_("アクセルを少し踏む", [["↑", "少し押したまま"]], "クラッチがつながっていきます。回転計が下がりすぎたらアクセルを足します。");
     }
-    if(X.gear > 0 && X.gear < 6 && X.rpm > 1900) return "Shift を踏んで " + (X.gear + 1) + " にシフトアップ";
-    if(X.gear > 2 && X.rpm < 800 && X.locked) return "Shift を踏んで " + (X.gear - 1) + " にシフトダウン";
-    { const i = st.stopI, s = D.stops[i]; if(s){ const ds = s.arc - (st.s + 4.6); if(ds < 90 && ds > 5 && X.wink >= 0) return ", : 左ウインカーで停留所へ寄せる合図"; if(ds < 30 && ds > 0) return "減速して、止まる前に Shift（クラッチ）を踏む"; } }
-    return "";
+    if(X.gear !== 0 && X.clutch < 0.8 && Math.abs(C.v) < 2.2 && (C.brk > 0.05 || Car.C.busStopHold)) return G_("止まる前にクラッチを踏む", [["Shift", "押したまま"]], "クラッチを踏まずに止まるとエンストします。");
+    if(X.clutch > 0.8 && Math.abs(C.v) > 2 && X.gear !== 0 && now() - X._lastShiftAt < 4) return G_("Shift（クラッチ）を離す", [["Shift", "離す"]], "ギアが入りました。クラッチを離してつなぎます。");
+    if(X.gear > 0 && X.gear < 6 && X.rpm > 1850) return G_("シフトアップ（" + (X.gear + 1) + " 速へ）", [["↑", "離す"], ["Shift", "押したまま"], [String(X.gear + 1), "押す"]], "アクセルを離し、クラッチを踏んで " + (X.gear + 1) + " に入れたら Shift を離します。回転計 1,800 回転くらいが目安。");
+    if(X.gear > 2 && X.rpm < 800 && X.locked) return G_("シフトダウン（" + (X.gear - 1) + " 速へ）", [["Shift", "押したまま"], [String(X.gear - 1), "押す"]], "回転が下がりすぎています。クラッチを踏んで一つ下のギアへ。");
+    { const i = st.stopI, s = D.stops[i]; if(s){ const ds = s.arc - (st.s + 4.6), need = (st.waiting[i] || 0) > 0 || st.req || i === D.stops.length - 1;
+      if(need && ds < 90 && ds > 5 && X.wink >= 0) return G_("左ウインカーで停留所に寄せる合図", [["，", "押す（カンマ）"]], "次は " + s.name + "（あと " + Math.round(ds) + " m）。寄せる前に左の合図を。");
+      if(need && ds < 40 && ds > 0) return G_("ブレーキで減速して、停留所に止める", [["↓", "押す"]], s.name + " まであと " + Math.round(ds) + " m。前扉を標柱の横に。止まる直前に Shift（クラッチ）を踏みます。"); } }
+    return G_("そのまま走る", [["↑", "アクセル"], ["↓", "ブレーキ"], ["← →", "ハンドル"]], "回転計 1,800 回転くらいでシフトアップ、800 回転を下回ったらシフトダウン。", true);
+  }
+  /* 前扉が停留所の標柱の横（前後 ±3.5 m・横 4 m 以内）にあるか（始発は経路の始まりより手前に止まっているので、経路上の距離では判定できない） */
+  function atPole(s){ if(!s.pole) return false; const C = Car.C, fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), lx = Math.cos(C.yaw), lz = -Math.sin(C.yaw);
+    const dx = s.pole[0] - (C.x + fx * 4.6 + lx * 1.25), dz = s.pole[1] - (C.z + fz * 4.6 + lz * 1.25), al = dx * fx + dz * fz, gp = dx * lx + dz * lz; return Math.abs(al) < 3.5 && gp > -1.5 && gp < 4; }
+  function nextHint(){ return guide().t; }
+  const KTOUCH = { U: "ベルト", O: "キー", B: "P ブレーキ", F: "前扉", G: "中扉", "．": "右 ▶", "，": "◀ 左", Shift: "クラッチ", "↑": "アクセル", "↓": "ブレーキ", "← →": "ハンドル", L: "ニーリング", "0": "N" };
+  function drawGuide(){
+    const box = $("bx-guide"); if(!box) return; box.hidden = !guideOn; if(!guideOn) return;
+    const g = guide(), key = g.t + "|" + g.d + "|" + g.k.join(";") + (document.body.classList.contains("touchui") ? "t" : ""); if(key === X._gk) return; X._gk = key;
+    const tu = document.body.classList.contains("touchui"), esc = (t) => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+    box.innerHTML = '<div class="bg-t">次の操作: <b>' + esc(g.t || "—") + '</b></div>' + (g.k.length ? '<div class="bg-k">' + g.k.map(([k, h]) => '<span class="bg-c"><kbd>' + esc(k) + '</kbd><small>' + esc(h) + (tu && KTOUCH[k] ? "（" + esc(KTOUCH[k]) + "）" : "") + '</small></span>').join(g.alt ? '<i>／</i>' : '<i>＋</i>') + '</div>' : "") + (g.d ? '<div class="bg-d">' + esc(g.d) + '</div>' : "");
   }
   /* ---- 画面（計器・表示灯・案内） ---- */
   let cv = null, hT = 0, lastLamp = "";
@@ -10629,7 +10691,8 @@ const BusX = (() => {
     L("bxl-pb", X.pb && (X.key || X.eng)); L("bxl-air", (X.key || X.eng) && X.air < AIR_OK);
     L("bxl-fd", Bus.st.fd); L("bxl-md", Bus.st.md); L("bxl-wl", (X.wink < 0 || X.haz) && blink); L("bxl-wr", (X.wink > 0 || X.haz) && blink);
     L("bxl-exb", X.exb && X.eng); L("bxl-kn", X.kneel > 0.05 || X.kneelTgt); L("bxl-belt", !X.belt && (X.key || X.eng)); L("bxl-haz", X.haz);
-    const hint = nextHint(); if(hint !== X._hint){ X._hint = hint; setT("bx-hint", hint ? "▶ " + hint : ""); }
+    const hint = guideOn ? "" : nextHint(); if(hint !== X._hint){ X._hint = hint; setT("bx-hint", hint ? "▶ " + hint : ""); }
+    drawGuide();
     // 画面のボタンの状態
     for(const b of el.querySelectorAll("[data-bx]")){ const k = b.dataset.bx;
       const on = k === "pb" ? X.pb : k === "fd" ? Bus.st.fd : k === "md" ? Bus.st.md : k === "wl" ? X.wink < 0 : k === "wr" ? X.wink > 0 : k === "haz" ? X.haz : k === "exb" ? X.exb : k === "kneel" ? !!X.kneelTgt : k === "belt" ? X.belt : k === "key" ? !!(X.key || X.eng) : k === "cl" ? X.clutch > 0.5 :
@@ -10666,6 +10729,7 @@ const BusX = (() => {
   addEventListener("blur", () => { if(X.on){ clutchSet(false); if(X._oDown >= 0) oUp(); } });
   function bindButtons(){
     const el = $("bx"); if(!el || el._b) return; el._b = 1;
+    { const b = $("bus-lvl"); if(b) b.addEventListener("click", () => { switchTo(!enabled); b.blur(); }); const g = $("bx-gbtn"); if(g) g.addEventListener("click", () => { setGuide(!guideOn); g.blur(); }); syncLvl(); setGuide(guideOn); }
     for(const b of el.querySelectorAll("[data-bx]")){ const k = b.dataset.bx;
       if(k === "cl"){ const dn = (e) => { e.preventDefault(); X.clTouch = true; clutchSet(true); }, up = () => { X.clTouch = false; clutchSet(false); };
         b.addEventListener("pointerdown", dn); b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("pointerleave", up); continue; }
@@ -10676,7 +10740,7 @@ const BusX = (() => {
         else if(k === "gn") shift(0); else if(k === "gr") shift(-1); else if(k[0] === "g") shift(+k.slice(1)); }); }
   }
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindButtons); else setTimeout(bindButtons, 0);
-  return { X, get on(){ return X.on; }, get enabled(){ return enabled; }, setEnabled, begin, end, drive, post, tick, hold, doorSound, doorDelay, airOk, payOut, payIn, onArrive, summary, shift, setPB, setWink, setBelt, crankStart, crankStop, keyTap, clutchSet };
+  return { X, get on(){ return X.on; }, get enabled(){ return enabled; }, setEnabled, switchTo, setGuide, guide, begin, end, drive, post, tick, hold, doorSound, doorDelay, airOk, payOut, payIn, onArrive, summary, shift, setPB, setWink, setBelt, crankStart, crankStop, keyTap, clutchSet };
 })();
 
 /* 放送文（バス）。読み仮名は tts に */
