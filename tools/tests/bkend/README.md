@@ -8,3 +8,5 @@
 - `pick.js`: `window.__PK=[[x,y],...]`（1100×700 の画面の点）の先にある面の名前・高さ。
 - `hideui.js`: 画面の表示（HUD）を隠す。
 修正前と比べる時は、修正前の作業ツリーを `repo/base` に置き（シンボリックリンク）、`URL=http://localhost:8806/base/play.html?m=heli` で REPL を開く。
+- `scan.js`: `window.__SB=[x0,z0,x1,z1,升,上限y]` の範囲で、上から見た一番上の面の名前と高さ（`keep_fill.py` の入力。ページは `?keepgeo=1` で開く。開かないと頂点の配列が捨てられて当たらない）。
+- `shotxy.js` / `sx.sh 名前 x z dx 上 dz`: 任意の地点を斜め上から撮る。`tri_q.js`: `window.__TQ=[x0,z0,x1,z1,名前]` の範囲の三角形の頂点。
