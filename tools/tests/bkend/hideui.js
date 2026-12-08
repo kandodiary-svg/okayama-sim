@@ -1,0 +1,1 @@
+(()=>{ let s=document.getElementById('__hideui'); if(!s){ s=document.createElement('style'); s.id='__hideui'; s.textContent='body > *:not(canvas){visibility:hidden !important} canvas{visibility:visible !important}'; document.head.appendChild(s);} return 'ok'; })()
