@@ -6446,7 +6446,7 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
    ・新しく作る: 舗装の下敷き（欠けの穴埋め）、地覆（コンクリート、高さ 0.3m）、鋼製の高欄（1.1m）、桁の外面・下面・主桁、橋脚（川は小判形の壁、
      下を道が通る所は柱＋梁）、橋台。上下線が別の橋でつながっている側（rl / rr = 0）は欄干・外面を付けない。
    ・走行格子の高さ（Car.hAt）も橋の上は縦断の高さ（車線は bridge_kit.py で縦断へ置き直してある） */
-const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
+const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi: /[?&]nouhi=1/.test(location.search),
   // v121: 床版の中（縁 +0.1m）の路面・白線・穴埋めは、合流の所（tol 0.8m）でも縦断から 1.5m 以内なら床版の高さへ置く。首部大橋（-1932,-1816）の
   //       分かれ目で、車線（走行格子）の高さのまま 1m 上に残った路面の切れ端の周りに縁の壁が立ち、車道の真ん中に板が並んでいた（?nobktol=1 で前のまま）
   TMIN: /[?&]nobktol=1/.test(location.search) ? 0 : 1.5, noopen3: /[?&]noopen3=1/.test(location.search),
@@ -6930,6 +6930,9 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
         const P = [[x0, hv(a, c, hb), z0], [x0 + st, hv(a + 1, c, hb), z0], [x0 + st, hv(a + 1, c + 1, hb), z0 + st], [x0, hv(a, c + 1, hb), z0 + st]];
         for(const v of P){ if(!(v[1] === v[1])) v[1] = hb; v[1] -= 0.07; }
         if(Math.max(P[0][1], P[1][1], P[2][1], P[3][1]) - Math.min(P[0][1], P[1][1], P[2][1], P[3][1]) > 0.35) continue;
+        // v135g: 角のどれかが走行の高さ（同じ段、1.2m 以内）より 0.05m 以上高い升は張らない。横に傾いた路面（道の端で下がる所）の上に下敷きの
+        //        黒い 2m 升の板が出ていた（b77 の東の端の先 (-1650.5,10.45,-4457)、路面 10.2m）。?nouhi=1 で前のまま
+        if(!this.nouhi && !FL.has(kk)){ let hi = false; for(const v of P){ const h = Car.hAt(v[0], v[2], v[1]); if(h === h && Math.abs(h - v[1]) < 1.2 && v[1] > h + 0.05){ hi = true; break; } } if(hi){ this.nuhi = (this.nuhi || 0) + 1; (this.uhiL || (this.uhiL = [])).push(Math.round(x0), Math.round(z0)); continue; } }
         quad(AP, null, P[0], P[3], P[2], P[1]); for(const v of [P[0], P[3], P[2], P[0], P[2], P[1]]) AU.push(v[0] / sa, v[2] / sa); nu++;
         // v119h: 地面より 2m 以上高く路面（road_dem）の無い升（PLATEAU に路面の無い取り付け道・中段。富浜町 (2081,4356)・青江 (-2310,4035)・山陽道の下）は、
         //        下敷きを床版にする: 0.8m 下に裏面、外周（隣が下敷きでない・高さが 0.35m 超ちがう辺）に縁の壁。薄い板が宙に浮いた黒い板に見えていた。?noundeck=1 で板のまま
