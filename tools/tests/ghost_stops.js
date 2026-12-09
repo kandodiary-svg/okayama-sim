@@ -6,6 +6,8 @@
 //   使い方: window.__gcfg={spots:[[x,z],...],warm:600,run:3000,seed:1} を先に置くと場所と長さを変えられる。
 //   注意: 同じ RD で repl.js を 2 つ動かさない（両方が命令を実行して結果が混ざる）。Chromium 3 つ同時はメモリ不足で落ちることがある。
 //   v137 の結果（旧 v136c → v137）: 理由なき停止 365/329 → 54/87 回/km、止まっていた時間 3120/2806 → 467/1097 秒/km、重なり 360/412 → 68/102。
+//   v138（tools/pipeline/opp_sep.py で逆向きの車線・線を離す。乱数 1〜5 の合計）: 理由なき停止 95.5 → 74.8 回/km、止まっていた時間 1378 → 911 秒/km、重なり 975 → 66。
+//   1 回ごとのばらつきが大きい（1 か所が詰まるだけで数百回増える）ので、乱数を 3〜5 通り変えて合計で比べること。window.__gev（停止）・__ovlEx（重なり）は最大 6000/3000 件。
 window.__gcfg=window.__gcfg||{spots:[[-300,0],[-797,4014],[-1090,1793],[-1500,-500],[1200,1000],[-200,-1500],[300,2500],[-100,250],[800,-400],[-600,1200],[400,800],[-900,600]],warm:600,run:3000,seed:1};
 (()=>{
   const T=__Traffic, S=__S, segs=T.segs, Cr=__Car, C=Cr.C, cam=__cam, PC=Cr.P;
@@ -36,7 +38,7 @@ window.__gcfg=window.__gcfg||{spots:[[-300,0],[-797,4014],[-1090,1793],[-1500,-5
       if(i%5===0){ const near=T.cars.filter(c=>c.type&&Math.hypot(c.x-C.x,c.z-C.z)<150);
         for(let a=0;a<near.length;a++) for(let b=a+1;b<near.length;b++){ const A=near[a],B=near[b]; if(Math.abs(A.y-B.y)>2) continue; if(Math.hypot(A.x-B.x,A.z-B.z)>(A.type.l+B.type.l)/2) continue;
           let pen=false; for(let u=-0.5;u<=0.5&&!pen;u+=0.25){ const ax=A.x+A.dx*u*(A.type.l-A.type.w), az=A.z+A.dz*u*(A.type.l-A.type.w); for(let v=-0.5;v<=0.5;v+=0.25){ const bx=B.x+B.dx*v*(B.type.l-B.type.w), bz=B.z+B.dz*v*(B.type.l-B.type.w); if(Math.hypot(ax-bx,az-bz)<(A.type.w+B.type.w)/2-0.35){ pen=true; break; } } }
-          if(pen){ if(ovlEx.length<400) ovlEx.push([i,A.id,B.id,Math.round(A.x),Math.round(A.z),Math.round(Math.atan2(A.dx,A.dz)*57.3),Math.round(Math.atan2(B.dx,B.dz)*57.3),A.plan[0],B.plan[0],+A.v.toFixed(1),+B.v.toFixed(1),A.ign===B?'Aign':B.ign===A?'Bign':'',A.gsrc,B.gsrc,+(A.dlk||0).toFixed(0),+(B.dlk||0).toFixed(0),A.junctionHold?1:0,B.junctionHold?1:0, A.forceT>__S.t?'Af':'', B.forceT>__S.t?'Bf':'', +(A.dlat||0).toFixed(1), +(B.dlat||0).toFixed(1), A.ign?(A.ign.id??'p'):'', B.ign?(B.ign.id??'p'):'', A.blockedBy===B?'A>B':B.blockedBy===A?'B>A':'']); ovl++; const kk=Math.round(A.x/20)*20+','+Math.round(A.z/20)*20; ovlAt[kk]=(ovlAt[kk]||0)+1; } } }
+          if(pen){ if(ovlEx.length<3000) ovlEx.push([i,A.id,B.id,Math.round(A.x),Math.round(A.z),Math.round(Math.atan2(A.dx,A.dz)*57.3),Math.round(Math.atan2(B.dx,B.dz)*57.3),A.plan[0],B.plan[0],+A.v.toFixed(1),+B.v.toFixed(1),A.ign===B?'Aign':B.ign===A?'Bign':'',A.gsrc,B.gsrc,+(A.dlk||0).toFixed(0),+(B.dlk||0).toFixed(0),A.junctionHold?1:0,B.junctionHold?1:0, A.forceT>__S.t?'Af':'', B.forceT>__S.t?'Bf':'', +(A.dlat||0).toFixed(1), +(B.dlat||0).toFixed(1), A.ign?(A.ign.id??'p'):'', B.ign?(B.ign.id??'p'):'', A.blockedBy===B?'A>B':B.blockedBy===A?'B>A':'']); ovl++; const kk=Math.round(A.x/20)*20+','+Math.round(A.z/20)*20; ovlAt[kk]=(ovlAt[kk]||0)+1; } } }
       for(const c of T.cars){ if(!c.type||c===ghost) continue; const d=Math.hypot(c.x-C.x,c.z-C.z); if(d>CFG.near) { st.delete(c); continue; }
         let e=st.get(c);
         if(c.v<0.3){ if(!e){ e={t:0,done:false}; st.set(c,e);} e.t+=0.1; if(e.why){ const kk=e.why.split(' ')[0]; dur[kk]=(dur[kk]||0)+0.1; }
@@ -49,8 +51,8 @@ window.__gcfg=window.__gcfg||{spots:[[-300,0],[-797,4014],[-1090,1793],[-1500,-5
             if(why==='jn'){ const tn=segs[h.plan[1]], J=tn&&T.jnode.get(tn.node); let rel='?';
               if(J){ const rs=[]; for(const o of J.active){ if(o.c===h) continue; const r=(o.turn.from===tn.from?'F':'')+(o.turn.next[0]===tn.next[0]?'N':'')+(o.turn===tn?'=':'')||'g'; rs.push(r+(o.c.v<0.3?'s':'m')+Math.round(Math.hypot(o.c.x-h.x,o.c.z-h.z))+(o.c.blockedBy?'b':'')); } rel=rs.slice(0,3).join(','); }
               const kk='jn:'+rel.replace(/\d+/g,'').split(',')[0]; cnt[kk]=(cnt[kk]||0)+1; why='jn '+rel; }
-            if(cyc){ const mem=[]; let q=h; for(let j=0;j<8;j++){ mem.push([Math.round(q.x),Math.round(q.z),Math.round(Math.atan2(q.dx,q.dz)*57.3),segs[q.plan[0]].lane?'L':'C',q.gsrc,+q.v.toFixed(1),+(q.dlk||0).toFixed(0),q.avT!=null?+q.avT.toFixed(1):null,q.ign?1:0]); q=q.blockedBy; if(q===h||!q||!q.type) break; } why='CYCLE'; if(ev.length<400) ev.push({why,mem,t:i,sp:sp.join(',')}); }
-            else if(!/^sig|^ped/.test(why) && ev.length<400) ev.push({why, vl:+(h.vlimD||0).toFixed(1), pn:h.pedNear, av:h.avT, ign:!!h.ign, end:!!h.endAhead, sr:h.stopRem, x:Math.round(h.x), z:Math.round(h.z), d:Math.round(Math.hypot(h.x-C.x,h.z-C.z)), self:h===c, chain:k, seg:h.plan[0], gp:+(h.gp||0).toFixed(1), plx:Math.round(C.x), plz:Math.round(C.z), pyaw:Math.round(C.yaw*57.3), cyaw:Math.round(Math.atan2(h.dx,h.dz)*57.3), t:i});
+            if(cyc){ const mem=[]; let q=h; for(let j=0;j<8;j++){ mem.push([Math.round(q.x),Math.round(q.z),Math.round(Math.atan2(q.dx,q.dz)*57.3),segs[q.plan[0]].lane?'L':'C',q.gsrc,+q.v.toFixed(1),+(q.dlk||0).toFixed(0),q.avT!=null?+q.avT.toFixed(1):null,q.ign?1:0]); q=q.blockedBy; if(q===h||!q||!q.type) break; } why='CYCLE'; if(ev.length<6000) ev.push({why,mem,t:i,sp:sp.join(',')}); }
+            else if(!/^sig|^ped/.test(why) && ev.length<6000) ev.push({why, vl:+(h.vlimD||0).toFixed(1), pn:h.pedNear, av:h.avT, ign:!!h.ign, end:!!h.endAhead, sr:h.stopRem, x:Math.round(h.x), z:Math.round(h.z), d:Math.round(Math.hypot(h.x-C.x,h.z-C.z)), self:h===c, chain:k, seg:h.plan[0], gp:+(h.gp||0).toFixed(1), plx:Math.round(C.x), plz:Math.round(C.z), pyaw:Math.round(C.yaw*57.3), cyaw:Math.round(Math.atan2(h.dx,h.dz)*57.3), t:i});
           } }
         else st.delete(c);
       }
