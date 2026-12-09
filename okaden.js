@@ -8855,12 +8855,29 @@ const Traffic = (()=>{
     for(const [node,from] of approaches) if(from.size>1) jnode.set(node,{active:[], waiting:[], pairs:new Map()});
     for(const g of segs) g.reach=g.P.len;
     for(let it=0; it<40; it++){ let ch=false; for(const g of segs){ let m=0; for(const j of g.next) m=Math.max(m, segs[j].reach); const r=Math.min(400, g.P.len+m); if(r>g.reach+0.01){ g.reach=r; ch=true; } } if(!ch) break; }
+    /* v137: 抜け出せない輪（出口の無い車線のまとまり。データで出口の線が切れている所が 306 か所・計 56km）に印を付ける（g.trap）。
+       入った車は同じ輪をいつまでも回り、輪が車でいっぱいになると全部が止まったまま動かなくなっていた（例 (990,790) の高架の上の輪）。
+       「輪」= 車線の合計 1.5km 以上の強連結のまとまりへ行けない線（行き止まりの線そのものは除く）
+       そこには出さない・分かれ道ではそちらへ曲がらない・入った車は 250m 走ったら見えない所で入れ替える */
+    { const N=segs.length, idx=new Int32Array(N).fill(-1), low=new Int32Array(N), onS=new Uint8Array(N), comp=new Int32Array(N).fill(-1), S=[]; let ix=0, nc=0;
+      for(let r=0;r<N;r++){ if(idx[r]>=0) continue; const st=[[r,0]]; idx[r]=low[r]=ix++; S.push(r); onS[r]=1;
+        while(st.length){ const fr=st[st.length-1], v=fr[0], nx=segs[v].next;
+          if(fr[1]<nx.length){ const w=nx[fr[1]++]; if(idx[w]<0){ idx[w]=low[w]=ix++; S.push(w); onS[w]=1; st.push([w,0]); } else if(onS[w]) low[v]=Math.min(low[v],idx[w]); }
+          else { st.pop(); if(st.length){ const u=st[st.length-1][0]; low[u]=Math.min(low[u],low[v]); } if(low[v]===idx[v]){ let w; do{ w=S.pop(); onS[w]=0; comp[w]=nc; }while(w!==v); nc++; } } } }
+      const cl=new Float64Array(nc); for(let i=0;i<N;i++) if(segs[i].lane) cl[comp[i]]+=segs[i].P.len;
+      // 大きなまとまり（車線 1.5km 以上の輪: 街の道のほとんど・郊外の道）へ行けない線ぜんぶ（小さな輪へ入るだけの線も含む）
+      const rev=Array.from({length:N},()=>[]); for(let i=0;i<N;i++) for(const j of segs[i].next) rev[j].push(i);
+      const ok=new Uint8Array(N), q=[]; for(let i=0;i<N;i++) if(cl[comp[i]]>=1500){ ok[i]=1; q.push(i); }
+      while(q.length){ const v=q.pop(); for(const u of rev[v]) if(!ok[u]){ ok[u]=1; q.push(u); } }
+      let nT=0; for(let i=0;i<N;i++){ segs[i].trap = !ok[i] && segs[i].next.length>0; if(segs[i].trap) nT++; }
+      console.log("traffic: trap loops (no exit)", nT); }
     buildMeshes(); ready=true;
   }
   function chooseNext(seg,type){
     let nx=seg.next.filter(i=>!type || !Number.isFinite(segs[i].P.radius) || segs[i].P.radius>=type.l*0.43);
     if(!nx.length) nx=seg.next.slice();   // v107: 曲がりが急すぎる所しか無くても止まらずに曲がる（行き止まり扱いで道の真ん中に止まったままになっていた）
     if(!nx.length) return -1;
+    { const nt=nx.filter(j=>!segs[j].trap); if(nt.length) nx=nt; }   // v137: 抜け出せない輪の方へは曲がらない
     const good=nx.filter(j=>segs[j].reach>=250); if(good.length) nx=good;     // 行き止まりの方へは曲がらない
     if(seg.lane){ let tot=0; const w=nx.map(j=>{ const k=segs[j].kind; let x = k==="s"?4:1.2;
       // v41.11: 道の大きさ（imp）で行き先を偏らせる。大きな道→細い道へは入りにくく、細い道→大きな道へは出やすく（細い道に車がたまらないように）
@@ -8903,7 +8920,7 @@ const Traffic = (()=>{
     const key = Math.round(center.x/40)+","+Math.round(center.z/40)+","+rmin+","+rmax; let t = _spTabs.get(key); if(t) return t;
     if(_spTabs.size>6) _spTabs.clear();
     const idx=[], cum=[]; let W=0; const cand = BK ? nearLanes(center, rmax) : [];
-    for(const i of cand){ const g=segs[i]; if(!g.lane || g.P.len<20 || g.reach<250) continue; const m=(g.P.n>>1)*3, d=Math.hypot(g.P.P[m]-center.x, g.P.P[m+2]-center.z);
+    for(const i of cand){ const g=segs[i]; if(!g.lane || g.P.len<20 || g.reach<250 || g.trap) continue; const m=(g.P.n>>1)*3, d=Math.hypot(g.P.P[m]-center.x, g.P.P[m+2]-center.z);
       if(d<rmin-g.P.len*0.5 || d>rmax+g.P.len*0.5) continue; W+=g.sw*Math.min(1,g.P.len/90); idx.push(i); cum.push(W); }
     t={idx,cum,W}; _spTabs.set(key,t); return t;
   }
@@ -8948,9 +8965,12 @@ const Traffic = (()=>{
     return pathPt(path,Math.max(0,s),out);
   }
   function pathsConflict(J,a,b){
-    if(a===b || a.from===b.from || a.next[0]===b.next[0]) return true;
+    /* v137: 同じ車線から入る 2 台（同じ線をたどる・別の向きへ曲がる）は、後ろの車が前の車を車体の判定で追うだけでよい。
+       以前は「ぶつかる」とし、前の車が交差点を出るまで、後ろの車が停止線で止まって待っていた（青信号の大通りでも、前の車について行かずに
+       交差点の手前で 1 台ずつ止まる＝何もない所で止まって見える。止まった車の 1/3 がこれだった） */
+    if(a===b || a.from===b.from) return false;
     const key=Math.min(a.i,b.i)+":"+Math.max(a.i,b.i);
-    if(J.pairs.has(key)) return J.pairs.get(key);
+    if(J.pairs.has(key)){ const r=J.pairs.get(key); return !r ? r : r.i===a.i ? r : {i:a.i, ra:r.rb, rb:r.ra, head:r.head}; }
     const p=new THREE.Vector3(), q=new THREE.Vector3();
     let spans=false;
     /* v97: 同じ向きに並んで進む 2 本（隣の車線の直進どうし）は、近づいても交わらなければぶつからない。
@@ -8962,18 +8982,71 @@ const Traffic = (()=>{
         const cr=ax*(q.z-p.z)-az*(q.x-p.x), sd=Math.sign(cr);
         if(ax*bx+az*bz<0.9 || Math.abs(cr)<1.6) ok=false; else if(!side) side=sd; else if(sd!==side) ok=false; }
       if(ok){ J.pairs.set(key,false); return false; } }
+    /* v137: 交わる所の範囲（a・b それぞれの線の上の距離 ra=[始め,終わり]、rb）も覚える。交差点の中の車が交わる所を通り過ぎたあとや、
+       交わる所の手前で止まっている時は待たない（queueJunctions）。同じ出口へ入る 2 本（合流）は出口までずっと重なる */
     const n=Math.max(1,Math.ceil(a.P.len/1.25)), m=Math.max(1,Math.ceil(b.P.len/1.25));
-    for(let i=0;i<=n && !spans;i++){
-      pathPt(a.P,a.P.len*i/n,p);
+    const ra=[Infinity,-Infinity], rb=[Infinity,-Infinity], p2=new THREE.Vector3(), q2=new THREE.Vector3(); let head=false;   // head: 向かい合って重なる（逆向きの線が 2.5m 未満）
+    for(let i=0;i<=n;i++){
+      const ta=a.P.len*i/n; pathPt(a.P,ta,p);
       for(let j=0;j<=m;j++){
-        pathPt(b.P,b.P.len*j/m,q);
-        if(Math.abs(p.y-q.y)<2.4 && (p.x-q.x)**2+(p.z-q.z)**2<2.5**2){ spans=true; break; }
+        const tb=b.P.len*j/m; pathPt(b.P,tb,q);
+        if(Math.abs(p.y-q.y)<2.4 && (p.x-q.x)**2+(p.z-q.z)**2<2.5**2){ spans=true; ra[0]=Math.min(ra[0],ta); ra[1]=Math.max(ra[1],ta); rb[0]=Math.min(rb[0],tb); rb[1]=Math.max(rb[1],tb);
+          if(!head){ pathTan(a.P,ta,p2); pathTan(b.P,tb,q2); if(p2.x*q2.x+p2.z*q2.z<-0.3) head=true; pathPt(a.P,ta,p); } }
       }
     }
-    J.pairs.set(key,spans);
-    return spans;
+    if(a.next[0]===b.next[0]){ spans=true; ra[0]=Math.min(ra[0],a.P.len); ra[1]=a.P.len+2; rb[0]=Math.min(rb[0],b.P.len); rb[1]=b.P.len+2; }
+    /* v137: 出口の車線の始め（JEXT m）も見る。向かい合って重なる所だけ。交差点の箱の大きさが向きによって違い、片方の向きの出口の車線が
+       もう片方の向きの交差点の中の線の上を逆向きに通る所（例 (-955,1632): 東へ向かう線 29m の後ろ半分の上を、西へ向かう出口の車線が通る）で、
+       交差点を出た車と交差点に入った車が鼻先を合わせて動けなくなっていた */
+    else { const ea=extLane(a), eb=extLane(b), la=a.P.len+ea, lb=b.P.len+eb;
+      if(ea>0 || eb>0){ const na=Math.ceil(la/1.5), nb=Math.ceil(lb/1.5);
+        for(let i=0;i<=na;i++){ const ta=la*i/na; extPt(a,ta,p,p2);
+          for(let j=0;j<=nb;j++){ const tb=lb*j/nb; if(ta<=a.P.len && tb<=b.P.len) continue; extPt(b,tb,q,q2);
+            if(Math.abs(p.y-q.y)<2.4 && (p.x-q.x)**2+(p.z-q.z)**2<2.5**2 && p2.x*q2.x+p2.z*q2.z<-0.3){ spans=true; head=true; ra[0]=Math.min(ra[0],ta); ra[1]=Math.max(ra[1],ta); rb[0]=Math.min(rb[0],tb); rb[1]=Math.max(rb[1],tb); } } } } }
+    const res=spans?{i:a.i, ra, rb, head}:false;
+    J.pairs.set(key, res && (a.i<b.i ? res : {i:b.i, ra:rb, rb:ra, head}));
+    return res;
   }
+  /* v137: 向かい合う・斜めに交わる 2 台がよける向き（w = cur − 返り値×量）。2 台が同じ軸（向きの差 c.d − o.d）で左右を決めるので、必ず互いに離れる向きへ寄る。
+     以前はそれぞれが「相手は自分の左か右か」で決めていたので、斜めに向き合うと 2 台が同じ側へ寄り、鼻先を合わせたまま止まっていた（国道2号バイパス (-860,3845)） */
+  function hoSide(c,o){ let ux=c.dx-o.dx, uz=c.dz-o.dz; const L=Math.hypot(ux,uz)||1; ux/=L; uz/=L; const nx=uz, nz=-ux;
+    let sd=(o.x-c.x)*nx+(o.z-c.z)*nz; sd=Math.abs(sd)<0.05?1:Math.sign(sd);
+    const nl=nx*c.dz-nz*c.dx; return nl>=0?sd:-sd; }
+  const JEXT=22;   // v137: 交差点の順番待ちで、出口の車線の始めのどこまでを「交差点の中」として見るか（m）
+  function extLane(t){ const nx=segs[t.next[0]]; return nx && nx.lane ? Math.min(JEXT, nx.P.len) : 0; }
+  function extPt(t, s, out, tan){ if(s<=t.P.len){ pathPt(t.P,s,out); pathTan(t.P,s,tan); } else { const nx=segs[t.next[0]].P; pathPt(nx,s-t.P.len,out); pathTan(nx,s-t.P.len,tan); } }
   let simNow=0;
+  const _oq=new THREE.Vector3(), _ot=new THREE.Vector3();
+  function oncomingOn(c, turn){
+    const r=c.type.w/2+0.2, L=turn.P.len+extLane(turn);
+    for(let s=1; s<=L; s+=2){ extPt(turn,s,_oq,_ot);
+      // 自分の線の上で止まって順番を待っている車（こちらを待っている）は数えない（待ち合いになる）
+      const e=Obs.hit(_oq.x,_oq.z,r,c,o=>!o.type || (o.dx*_ot.x+o.dz*_ot.z)>-0.5 || (o.v<0.3 && (o.stopT||0)>3 && (o.junctionHold || o.blockedBy===c)),_oq.y); if(e) return true; }
+    return false;
+  }
+  // v137: この交差点の中の線のうち、出口の車線の始めが別の線と向かい合って重なるもの（一度だけ調べて覚える）
+  /* v137: 待つ位置を下げる量（m）。データの不具合で、入る車線の終わり（停止線）が、同じ交差点を反対向きに通る線（交差点の中の線・その出口の車線の始め）の
+     上にある所では、停止線で待つ車の車体が相手の通り道をふさぎ、相手はこちらを、こちらは相手を待って動けなくなる（例 (-930,1635)）。
+     そういう所では、反対向きの交差点の中の線から 2.6m 離れる所まで下がって待つ（最大 12m） */
+  const _hp=new THREE.Vector3(), _ht=new THREE.Vector3(), _hq=new THREE.Vector3(), _hu=new THREE.Vector3();
+  function holdBack(turn){
+    if(turn._hb!==undefined) return turn._hb;
+    let hb=0; const A=segs[turn.from];
+    if(!_nodeConns){ _nodeConns=new Map(); for(const q of segs){ if(q.lane) continue; let a=_nodeConns.get(q.node); if(!a){ a=[]; _nodeConns.set(q.node,a); } a.push(q); } }
+    const others=(_nodeConns.get(turn.node)||[]).filter(q=>q.from!==turn.from);
+    if(A && A.lane && others.length){
+      for(let b=0; b<=13 && b<A.P.len-2; b+=1){ const s=A.P.len-b; pathPt(A.P,s,_hp); pathTan(A.P,s,_ht); let hit=false;
+        for(const q of others){ const L=q.P.len; for(let t=0;t<=L && !hit;t+=1.5){ extPt(q,t,_hq,_hu);
+            if(Math.abs(_hq.y-_hp.y)<2.4 && (_hq.x-_hp.x)**2+(_hq.z-_hp.z)**2<2.6**2 && _hu.x*_ht.x+_hu.z*_ht.z<-0.3) hit=true; } if(hit) break; }
+        if(!hit){ hb=b; break; } hb=b+1; }
+      if(hb>12) hb=0; }   // 12m より長く重なる所（狭い道で車線どうしが寄っている）では下げない
+    return turn._hb=hb;
+  }
+  let _nodeConns=null;
+  function J_EXTA(turn){ if(turn._xa!==undefined) return turn._xa; const J=jnode.get(turn.node); let x=false;
+    if(!_nodeConns){ _nodeConns=new Map(); for(const q of segs){ if(q.lane) continue; let a=_nodeConns.get(q.node); if(!a){ a=[]; _nodeConns.set(q.node,a); } a.push(q); } }
+    if(J && extLane(turn)>0) for(const o of _nodeConns.get(turn.node)||[]){ const r=pathsConflict(J,turn,o); if(r && r.head && r.ra[1]>turn.P.len){ x=true; break; } }
+    return turn._xa=x; }
   function queueJunctions(dt,t){ simNow=t;
     for(const J of busyJunctions){ J.active.length=0; J.waiting.length=0; }
     busyJunctions.clear();
@@ -8982,14 +9055,14 @@ const Traffic = (()=>{
       if(!c.type || c.free) continue;
       const seg=segs[c.plan[0]], previous=c.history.at(-1);
       const prev=previous===undefined?null:segs[previous], half=c.type.l/2;
-      const active=!seg.lane?seg:prev && !prev.lane && c.s<half+1?prev:null;
+      const active=!seg.lane?seg:prev && !prev.lane && c.s<half+(J_EXTA(prev)?JEXT:1)?prev:null;   // v137: 出口の車線が別の向きの線と向かい合って重なる交差点では、出口の始め JEXT m までは交差点の中
       if(active){
         const J=jnode.get(active.node);
         if(J){ busyJunctions.add(J); J.active.push({c,turn:active}); }
       }
       if(!seg.lane || c.plan.length<2){ c.junctionWait=0; continue; }
       const turn=segs[c.plan[1]], J=jnode.get(turn.node);
-      const d=seg.P.len-c.s-half, stop=seg.sig?seg.sig.s-c.s-half:Infinity;
+      const d=seg.P.len-c.s-half-(turn.kind?holdBack(turn):0), stop=seg.sig?seg.sig.s-c.s-half:Infinity;
       const sig=seg.sig?phaseState(seg.sig.g,seg.sig.ph,t):0;
       if(!J || d>27 || (stop>0.15 && (sig===2 || (sig===1 && stop>c.v*c.v/7)))){ c.junctionWait=0; continue; }
       busyJunctions.add(J);
@@ -9012,13 +9085,36 @@ const Traffic = (()=>{
         /* v116: 15 秒以上待っていたら、遠く（15m より先）の車や、ゆっくり（時速 4km 未満）の車も待たない。30 秒を過ぎたら交差点の順番待ちはしない
            （前に車体があれば車体の判定で止まるので、ぶつかることはない）。何も来ていないのに交差点の手前で止まったままの車をなくす */
         const far=o=>e.c.junctionWait>15 && (o.c.v<1.1 || Math.hypot(o.c.x-e.c.x,o.c.z-e.c.z)>15);
-        const conflict=e.c.junctionWait<=30 && (J.active.some(o=>o.c!==e.c && o.c.blockedBy!==e.c && !stalled(o) && !far(o) && pathsConflict(J,o.turn,e.turn)) ||
+        /* v137: 交差点の中の車が、交わる所をもう通り過ぎた（車の後ろの端が交わる所の先）・交わる所の手前で 1.5 秒以上止まっている時は待たない。
+           以前は交差点の中にいるだけで、出口へ向かって離れていく車や、まだ遠くで止まっている車を、停止線で止まって待っていた */
+        const clash=o=>{ const r=pathsConflict(J,o.turn,e.turn); if(!r) return false; const oc=o.c, hl_=oc.type.l/2;
+          const fa=oc.plan[0]===o.turn.i ? oc.s+hl_ : oc.history.at(-1)===o.turn.i ? o.turn.P.len+oc.s+hl_ : -Math.max(0,o.d||0);
+          if(fa-oc.type.l > r.ra[1]+0.5) return false;
+          /* 向かい合って重なる線（逆向きの線が 2.5m 未満に寄っている所）では、相手が通り過ぎるまで待つ（先に入ると鼻先を合わせて動けなくなる） */
+          const hd=r.head;
+          if(fa < r.ra[0]-1.0 && !hd){
+            if(oc.v<0.3 && (oc.stopT||0)>1.5) return false;
+            /* v137: 相手がまだ交わる所の手前なら、相手が着くまでに、こちらが交わる所を抜けきれるか（間合い）で決める。
+               こちらは止まっていても 2.4m/s² で出られる。間に合えば待たない（相手は車体の判定でこちらを見て速さを落とす） */
+            const ec=e.c, D=Math.max(0,e.d)+r.rb[1]+ec.type.l, v0=Math.max(0,ec.v);
+            const tE=(-v0+Math.sqrt(v0*v0+2*2.0*D))/2.0, tO=(r.ra[0]-fa)/Math.max(0.5,oc.v);
+            if(tO > tE+2.0) return false; }
+          return hd ? 2 : 1; };
+        /* v137: 向かい合って重なる相手（clash が 2）は、止まっていても・遠くても・長く待っていても、通り過ぎるまで待つ（相手が何かに止められて 6 秒・理由を問わず 20 秒以上止まったままの時は待たない。待ち合って動けなくなるため）。
+           見張り（20 秒）・30 秒の打ち切りで先に入ると、交差点の中で鼻先を合わせて動けなくなり、最後は車どうしが重なって抜けていた */
+        const headC=J.active.some(o=>o.c!==e.c && o.c.blockedBy!==e.c && !((o.c.stopT||0)>6 && o.c.blockedBy) && !((o.c.stopT||0)>20) && clash(o)===2);
+        const conflict=headC || e.c.junctionWait<=30 && (J.active.some(o=>o.c!==e.c && o.c.blockedBy!==e.c && !stalled(o) && !far(o) && clash(o)) ||
           J.waiting.some(o=>o!==e && o.turn.from!==e.turn.from &&
             e.turn.kind==="r" && o.turn.kind==="s" && o.d<14 && o.c.v>2 &&
             pathsConflict(J,o.turn,e.turn) && order(o)<order(e)+2.0));
-        const forced=e.c.forceT>simNow;   // v116: 見張りで進ませている車は順番待ちをしない（他の車がこの車を待つ）
-        e.c.junctionHold=conflict && !forced;
-        if((!conflict || forced) && e.d<5.0) J.active.push(e);
+        /* v137: これから通る交差点の中の線の上を、向かってくる車（逆向き）がいたら入らない。データで交差点の中の線が反対向きの車線に重なっている所
+           （例 (500,2880): 北へ向かう線が南へ向かう車線の上を 25m 通る）で、車線を来る車と交差点の中で鼻先を合わせ、動けなくなっていた。
+           向かってくる車は交差点の順番待ちの外（まだ車線の上）にいるので、今までの判定では見えなかった */
+        const onc = !conflict && e.c.junctionWait<=60 && e.d<8 && oncomingOn(e.c, e.turn);
+        e.c.jhHead = headC || onc;   // 向かい合う相手を待っている（見張りで進ませない）
+        const forced=e.c.forceT>simNow && !e.c.jhHead;   // v116: 見張りで進ませている車は順番待ちをしない（他の車がこの車を待つ）
+        e.c.junctionHold=(conflict || onc) && !forced;
+        if((!(conflict || onc) || forced) && e.d<5.0) J.active.push(e);
       }
     }
   }
@@ -9070,8 +9166,8 @@ const Traffic = (()=>{
             if(st===2 || (st===1 && d > c.v*c.v/2/3.5)) { if(d<gap){ gap=d; gsrc=1; } sigHold=true; break; } } }
         // 信号の無い交差点: 空くまで車線の終わりで待つ
 
-        if(i===0 && c.junctionHold && !(c.forceT>simT)){
-          const d=q.P.len-c.s-hl;
+        if(i===0 && c.junctionHold && !(c.forceT>simT && !c.jhHead)){
+          const d=q.P.len-c.s-hl-(c.plan.length>1?holdBack(segs[c.plan[1]]):0);   // v137: 反対向きの線の上では待たない（holdBack）
           if(d<gap){ gap=d; gsrc=2; }
         }
         acc += i===0 ? q.P.len-c.s : q.P.len;
@@ -9114,9 +9210,11 @@ const Traffic = (()=>{
         else if(c.avO!==o || (c.dlk>3 && simT-c.avS>2)){ aheadPt(c,hl,_q);   // 寄っても足りずに 3 秒動けなければ、もう一度（もっと）寄る
           const tx=c.dx, tz=c.dz, lp=(o.x-_q.x)*tz-(o.z-_q.z)*tx, cur=c.dlat||0, rel=lp-cur;
           const need=c.type.w/2+o.type.w/2+0.55, mutual=o.blockedBy===c;
-          if(Math.abs(rel)<need){ const sh=mutual ? (need-Math.abs(rel))/2+0.2 : need-Math.abs(rel)+0.1, sg=rel>0?1:rel<0?-1:-1;
+          if(Math.abs(rel)<need){ const sh=mutual ? (need-Math.abs(rel))/2+0.2 : need-Math.abs(rel)+0.1, sg=hoSide(c,o);
             const w_=cur-sg*sh;
             if(Math.abs(w_)<=(c.dlk>3?1.0:0.6) || (Math.abs(w_)<=1.6 && dodgeRoom(c,w_,hl+8))){ c.avT=w_; c.avO=o; c.avS=simT; } } }
+        /* v137: 見えていない所の行き詰まりは、重なって抜けさせずに 6 秒で入れ替える（見えている所だけ従来どおり 10〜16 秒で片方が抜ける） */
+        if(c.dlk>6 && !c.keep && !inView(c.x,c.z)){ c.dead=true; c.deadT=99; }
         if(!c.ign && ((c.dlk>10 && c.id<o.id) || c.dlk>16)){ c.ign=o; c.ignT=simT; } }
       if(c.avT!=null){ c.dlatT=c.avT; if(Math.abs((c.dlat||0)-c.avT)>0.15) vlim=Math.min(vlim,5.5); }   // 寄り終わるまでは 20km/h ほどに落とす
       const latN=(c.lat||0)+(c.dlat||0);
@@ -9129,7 +9227,7 @@ const Traffic = (()=>{
              上り・下りの線が 2m 未満に寄っている所（細い道・交差点の中・立体交差の取り付け）で、2 台が正面で向き合って止まっていた */
           const o=e.o; if(o.type && o!==c.avO && d<30 && c.dx*o.dx+c.dz*o.dz<-0.5){
             const lp=(o.x-_q.x)*c.dz-(o.z-_q.z)*c.dx, cur=c.dlat||0, rel=lp-cur, need=c.type.w/2+o.type.w/2+0.4;
-            if(Math.abs(rel)<need){ const sh=Math.min(1.5,(need-Math.abs(rel))/2+0.15), sg=rel>0.2?1:rel<-0.2?-1:-1, w_=cur-sg*sh;
+            if(Math.abs(rel)<need){ const sh=Math.min(1.5,(need-Math.abs(rel))/2+0.15), sg=hoSide(c,o), w_=cur-sg*sh;
               if(Math.abs(w_)<=0.6 || (Math.abs(w_)<=1.6 && dodgeRoom(c,w_,hl+d+4))){ c.avT=w_; c.avO=o; c.avS=simT; }   // 0.6m までは車線の中で寄れる
               else { const w2=cur-sg*Math.min(1.6,need-Math.abs(rel)+0.1); if(Math.abs(w2)<=1.6 && dodgeRoom(c,w2,hl+d+4)){ c.avT=w2; c.avO=o; c.avS=simT; } } } }
           const g=d-0.38;
@@ -9155,15 +9253,21 @@ const Traffic = (()=>{
       // 利用者の車・バス: 進路の前方（左右 3.2m・扇形）にいれば止まる（割り込み・横切りにも対応）
       /* v116: 高さも見る。以前は平面だけで判定し、利用者が橋・高架の上を走ると、真下の道の車が「前に利用者がいる」と止まっていた（逆に高架の上の車も下を走る利用者で止まった） */
       if(PLAYER_POS.on && Math.hypot(PLAYER_POS.x-c.x, PLAYER_POS.z-c.z)<110 && !(Math.abs(PLAYER_POS.y-(c.y||0))>2.6)){
-        for(const q of PLAYER_POS.pts){ const px=q[0]-c.x, pz=q[1]-c.z, fwd=px*c.dx+pz*c.dz, lat=Math.abs(px*c.dz-pz*c.dx);
-          // 自分の車線の幅（左右 1.1m＋相手の半幅）に入っていれば、その手前で止まる
-          if(fwd>0 && fwd<Math.max(40, c.v*3.2+12) && lat<1.1+PLAYER_POS.r){ const g_=fwd-hl-PLAYER_POS.r-1.5; if(g_<gap){ gap=g_; gsrc=9; } } } }
+        /* v137: 前方の判定は、これから走る線（曲がる道・交差点で曲がる先）に沿って見る。以前は車の向きのまっすぐ先（左右 2m）だけを見ていたので、
+           カーブの先の対向車線・隣の車線にいる利用者や、交差点の横の道で待つ利用者を「前にいる」と取り違え、何もない所で止まっていた */
+        const Lf=Math.max(40, c.v*3.2+12), wl=1.1+PLAYER_POS.r; let ax=c.x, az=c.z, ad=0;
+        for(let d=2; d<=Lf+0.01 && ad<Lf; d+=2){ aheadPt(c,d,_q); const bx=_q.x, bz=_q.z, sx=bx-ax, sz=bz-az, sl=Math.hypot(sx,sz);
+          if(sl>0.05){ const ux=sx/sl, uz=sz/sl;
+            for(const q of PLAYER_POS.pts){ const px=q[0]-ax, pz=q[1]-az, t=px*ux+pz*uz; if(t<(ad===0?0:-0.05) || t>sl+0.05) continue;
+              // 自分の線から左右 1.1m＋相手の半幅に入っていれば、その手前で止まる
+              if(Math.abs(px*uz-pz*ux)<wl){ const g_=ad+t-hl-PLAYER_POS.r-1.5; if(g_<gap){ gap=g_; gsrc=9; } } } }
+          ad+=sl; ax=bx; az=bz; if(ad+2>=gap+hl+PLAYER_POS.r+1.5) break; } }
       // v75: 徒歩モードのタクシー（手を上げた人の前・乗り場・行き先）で止まる。stopRem = 車の真ん中から止まる点までの道のり
       if(c.stopRem!=null){ const g_=c.stopRem+3.0; if(g_<gap){ gap=g_; gsrc=10; } }
       /* v116: 見張り。前に車・人・電車・利用者がいない（信号待ちでも行き止まりでもない）のに 20 秒以上止まっていたら、
          交差点の順番待ち・出口のつまり待ちを 8 秒だけ無視して進む（前に車体があれば車体の判定で止まるので、ぶつかることはない）。
          理由が何であれ「何もない所で止まったまま」を残さない */
-      { const g_=gap<8?gsrc:0; if(c.v<0.3 && (g_===2 || g_===7 || g_===0 || g_===6)) c.clrT=(c.clrT||0)+dt; else c.clrT=0;
+      { const g_=gap<8?gsrc:0; if(c.v<0.3 && (g_===2 || g_===7 || g_===0 || g_===6) && !(g_===2 && c.jhHead)) c.clrT=(c.clrT||0)+dt; else c.clrT=0;
         if(c.clrT>20){ c.forceT=simT+8; c.clrT=0; } }
       c.gp = gap; c.vlimD = vlim;   // 試験用: 前方の空き・速度の上限
       c.gsrc = gap<8 ? gsrc : 0;   // 何で止まっているか（1 信号 2 交差点の持ち主 3 歩行者 4 車 5 電車 6 他 7 出口がつまっている 8 行き止まり 9 利用者）
@@ -9179,10 +9283,12 @@ const Traffic = (()=>{
 
       c.stopT = c.v<0.3 ? (c.stopT||0)+dt : 0;
       if(c.stopT>35 && !inView(c.x,c.z) && !c.keep) { c.dead=true; c.deadT=99; }
+      if(c.jhHead && c.junctionHold && c.stopT>20 && !inView(c.x,c.z) && !c.keep) { c.dead=true; c.deadT=99; }   // v137: 見えない所で向かい合う相手を長く待つ車も入れ替える
       // v75: 客を乗せたタクシーが、長く動かない車の後ろで 30 秒以上止まったら、その車を入れ替える（渋滞の輪で動けなくなるのを防ぐ）
       if(c.keep && c.occ && c.stopT>30 && c.blockedBy && c.blockedBy.type && !c.blockedBy.keep && (c.blockedBy.stopT||0)>20){ c.blockedBy.dead=true; c.blockedBy.deadT=Math.max(c.blockedBy.deadT||0,60); c.stopT=18; }   // v88: 見えている間は 30 秒待ってから入れ替える（目の前で消えていた）
       if(c.endAhead && c.stopT>3) { c.dead=true; c.deadT=(c.deadT||0)+dt; }
       // v41.11: 細い道を 150m 以上走った車は、見えない所で（大通りに）入れ替える。細い道は数が多く、いったん入るとなかなか大通りへ出てこないため、車がたまってしまう
+      if(seg.trap){ c.tpd=(c.tpd||0)+c.v*dt; if(c.tpd>250 && !c.dead && !c.keep && !inView(c.x,c.z)){ c.dead=true; c.deadT=99; c.tpd=0; } } else c.tpd=0;   // v137: 抜け出せない輪の中の車は見えない所で入れ替える
       if(seg.lane){ if(seg.imp<2.0){ c.nd=(c.nd||0)+c.v*dt; if(c.nd>(seg.imp<1.4?150:300) && !c.dead && !inView(c.x,c.z)){ c.dead=true; c.deadT=99; c.nd=0; } } else c.nd=0; }
       // 進める
       const room=gsrc===0?Infinity:Math.max(0,gap-(gsrc===3?1.0:0.42));
@@ -9410,7 +9516,7 @@ const Traffic = (()=>{
   }
   // 街灯の位置（車線の左 3.2m・高さ 8m・30m おき）
   function segsForLamps(){ const out=[]; for(const g of segs){ if(!g.lane) continue; for(let s=10; s<g.P.len; s+=30){ const q=pathPt(g.P,s), t=pathTan(g.P,s); out.push(q.x+t.z*3.2, q.y+8.0, q.z-t.x*3.2); } } return out; }
-  return {init, update, register, reset, startPose, hail, spawnTaxi, dispatchTaxi, curbAt, relocate, routeTaxi, freeTaxi, freeGo, release, isTaxi, spawnW(x,z){ return spawnTable({x,z},0,450).W; }, nearestLane, laneDist, laneNear, locate, segsForLamps, honk, get cars(){ return cars; }, get names(){ return D ? D.names : []; }, get NL(){ return NL; }, get ready(){ return ready; }, get segs(){ return segs; }, get jnode(){ return jnode; }};
+  return {holdBack, init, update, register, reset, startPose, hail, spawnTaxi, dispatchTaxi, curbAt, relocate, routeTaxi, freeTaxi, freeGo, release, isTaxi, spawnW(x,z){ return spawnTable({x,z},0,450).W; }, nearestLane, laneDist, laneNear, locate, segsForLamps, honk, get cars(){ return cars; }, get names(){ return D ? D.names : []; }, get NL(){ return NL; }, get ready(){ return ready; }, get segs(){ return segs; }, get jnode(){ return jnode; }};
 })();
 /* ================= バスモード（v11）: 両備バス 西大寺線 岡山駅 → 天満屋 → 県庁前 → 東山 =================
    経路: data/bus.json（OSM の道路・一方通行・停留所の標柱、晴れバスナビの停車順から作成）
