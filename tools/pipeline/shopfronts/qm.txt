@@ -1,0 +1,7 @@
+[out:json][timeout:120];
+(
+ way["shop"~"^(mall|department_store)$"](34.6545,133.9120,34.6740,133.9420);
+ relation["shop"~"^(mall|department_store)$"](34.6545,133.9120,34.6740,133.9420);
+ way["building"]["name"~"さんすて|ビックカメラ|イオン|ドン|天満屋|高島屋|ロッツ|LOTZ|ICOT|クレド|シンフォニー|ビブレ|ルネスホール|OHK|杜の街|ラウンドワン"](34.6545,133.9120,34.6740,133.9420);
+);
+out geom tags;

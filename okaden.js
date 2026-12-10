@@ -3484,6 +3484,297 @@ const ShopSigns = (() => {
   }
   return { build };
 })();
+/* v139: 岡山中心部（岡山駅〜桃太郎大通り〜県庁通り〜表町〜後楽園）の店・施設の看板と店構え。
+   店名と位置は OpenStreetMap（© OpenStreetMap contributors, ODbL）。tools/pipeline/shopfronts.py が PLATEAU の建物の壁（通りに面した面）へ割り当てて data/shopfronts.json を作る。
+   色・書体は一般的な表現（チェーン店は会社の色、その他は業種ごとの推定）。ロゴのマーク・独自の字形は描かない。
+   種類: f = 1 階の看板（＋日よけ aw・のれん nr・提灯 ln）/ t = 上の階のテナントの袖看板（縦に積む）/ l = 壁の切り文字（公共施設など）/ v = ホテルの縦の看板。
+   120m 四方の区画ごとに、近づいた時だけ看板の文字の画像（区画ごとに 1 枚のアトラス）と形を作り、離れたら捨てる。 */
+const ShopFronts = (() => {
+  const CELL = 120; let NEAR = 260, FAR = 380, PPM = 64;   // LITE はこの後で決まるので init で入れる
+  const FONT_JA = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo',sans-serif";
+  const FONT_MIN = "'Hiragino Mincho ProN','Yu Mincho','Noto Serif JP','Noto Serif CJK JP','MS PMincho',serif";
+  const FONT_LAT = "'Helvetica Neue',Arial," + FONT_JA;
+  let cells = null, grp = null, lastT = 0, busy = false; const built = new Map();
+  async function init(){
+    let J = null; try { J = await getJSON("data/shopfronts.json" + (PAGE_VERSION ? "?v=" + PAGE_VERSION : "")); } catch(e){ return; }
+    if(!J || !J.items) return;
+    if(LITE){ NEAR = 170; FAR = 270; PPM = 46; }
+    cells = new Map();
+    for(const it of J.items){ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
+  }
+  const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;
+  // 1 行の文字を枠 (x,y,w,h) に収めて描く
+  function fitText(g, t, x, y, w, h, font, weight){
+    let fs = h; g.font = weight + Math.floor(fs) + "px " + font; const mw = g.measureText(t).width;
+    if(mw > w) { fs *= w / mw; g.font = weight + Math.floor(fs) + "px " + font; }
+    g.fillText(t, x + w / 2, y + h / 2 + fs * 0.04);
+  }
+  function vertText(g, t, x, y, w, h, font){
+    const ch = [...t], n = ch.length, fs = Math.min(w * 0.72, h * 0.92 / (n * 1.06));
+    g.font = "bold " + Math.floor(fs) + "px " + font;
+    ch.forEach((c, i) => {
+      const cy = y + h / 2 + (i - (n - 1) / 2) * fs * 1.06;
+      if(/[ー\-－〜~]/.test(c)){ g.save(); g.translate(x + w / 2, cy); g.rotate(Math.PI / 2); g.fillText(c, 0, 0); g.restore(); }
+      else g.fillText(c, x + w / 2, cy);
+    });
+  }
+  function board(g, x, y, w, h, s){   // 看板の地（色・帯・木目）と文字
+    g.fillStyle = s.bg; g.fillRect(x, y, w, h);
+    if(s.wd){ for(let i = 0; i < 9; i++){ const yy = y + h * (i + 0.5) / 9; g.strokeStyle = i % 3 ? "rgba(255,220,170,0.06)" : "rgba(0,0,0,0.16)"; g.lineWidth = Math.max(1, h / 40); g.beginPath(); g.moveTo(x, yy); g.lineTo(x + w, yy + Math.sin(i * 1.7) * h * 0.02); g.stroke(); } }
+    let ty = y, th = h;
+    if(s.st && s.st.length){   // 上下の色の帯（コンビニ・銀行など）
+      const bh = h * 0.11, n = s.st.length;
+      s.st.forEach((c, i) => { g.fillStyle = c; g.fillRect(x, y + h - bh * (n - i), w, bh); });
+      if(n === 1){ g.fillStyle = s.st[0]; g.fillRect(x, y, w, bh * 0.7); ty += bh * 0.7; th -= bh * 0.7; }
+      th -= bh * n;
+    }
+    g.fillStyle = "rgba(0,0,0,0.10)"; g.fillRect(x, y + h - Math.max(2, h * 0.03), w, Math.max(2, h * 0.03));
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = s.fg;
+    if(s.ne){ g.shadowColor = s.fg; g.shadowBlur = h * 0.18; }
+    const f = fam(s.fs), wt = s.fs === "m" ? "bold " : "bold ";
+    if(s.sb){ fitText(g, s.tx, x + w * 0.05, ty + th * 0.08, w * 0.9, th * 0.56, f, wt); g.globalAlpha = 0.85; fitText(g, s.sb, x + w * 0.1, ty + th * 0.66, w * 0.8, th * 0.26, s.fs === "m" ? FONT_JA : f, ""); g.globalAlpha = 1; }
+    else fitText(g, s.tx, x + w * 0.05, ty + th * 0.14, w * 0.9, th * 0.72, f, wt);
+    g.shadowBlur = 0;
+  }
+  // ---- 形（三角形の配列）----
+  function Geo(){ return { p: [], n: [], uv: [], c: [] }; }
+  function quad(G, C, r, up, nn, w, h, rect, col){   // C 中心、r 右、up 上、nn 法線
+    const hw = w / 2, hh = h / 2;
+    const P = (a, b) => [C[0] + r[0] * a + up[0] * b, C[1] + r[1] * a + up[1] * b, C[2] + r[2] * a + up[2] * b];
+    const BL = P(-hw, -hh), BR = P(hw, -hh), TR = P(hw, hh), TL = P(-hw, hh);
+    G.p.push(...BL, ...BR, ...TR, ...BL, ...TR, ...TL);
+    for(let i = 0; i < 6; i++) G.n.push(nn[0], nn[1], nn[2]);
+    if(rect){ const [u0, v0, u1, v1] = rect; G.uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1); }
+    if(col){ for(let i = 0; i < 6; i++) G.c.push(col.r, col.g, col.b); }
+  }
+  function box(G, C, r, nn, w, h, d, col){   // 壁に沿った箱（r 幅・上 高さ・nn 奥行き）
+    const up = [0, 1, 0], c2 = col.clone().multiplyScalar(0.8), c3 = col.clone().multiplyScalar(0.62);
+    const off = (v, k) => [C[0] + v[0] * k, C[1] + v[1] * k, C[2] + v[2] * k];
+    const neg = v => [-v[0], -v[1], -v[2]];
+    quad(G, off(nn, d / 2), r, up, nn, w, h, null, col);
+    quad(G, off(nn, -d / 2), neg(r), up, neg(nn), w, h, null, c3);
+    quad(G, off(r, w / 2), neg(nn), up, r, d, h, null, c2);
+    quad(G, off(r, -w / 2), nn, up, neg(r), d, h, null, c2);
+    quad(G, off(up, h / 2), r, neg(nn), up, w, d, null, c2);
+    quad(G, off(up, -h / 2), r, nn, neg(up), w, d, null, c3);
+  }
+  function mesh(G, mat, uv){
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(G.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(G.n, 3));
+    if(uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(G.uv, 2)); else g.setAttribute("color", new THREE.Float32BufferAttribute(G.c, 3));
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
+  }
+  const _col = {}; const col = h => _col[h] || (_col[h] = new THREE.Color(h));
+  let boxMat = null, lantMat = null;
+  function shared(){
+    if(boxMat) return;
+    boxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const lt = canvasTex(8, 8, (g, w, h) => { g.fillStyle = "#ff5a2a"; g.fillRect(0, 0, w, h); });
+    lantMat = new THREE.MeshLambertMaterial({ color: 0xc8261c, emissive: 0x2a2a2a, emissiveMap: lt }); Env.patch(lantMat, "signs");
+  }
+  // ---- 1 階の店先（ガラス越しの店内）: 業種ごとの 7 種類。1 枚 = 幅 3m の柱間、横に繰り返す ----
+  const SV = {};
+  function rnd(seed){ let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+  function storeTex(key){
+    if(SV[key]) return SV[key];
+    const kind = key.split(":")[0], vv = Number(key.split(":")[1] || 0);
+    const W = 512, Hh = 512, R = rnd(kind.charCodeAt(0) * 977 + 13 + vv * 7919);
+    const t = canvasTex(W, Hh, (g, w, h) => {
+      const glass = (x, y, ww, hh) => {   // ガラス: 少し暗く青みがかり、上は空の映り込み、斜めの反射
+        g.fillStyle = "rgba(28,40,52,0.30)"; g.fillRect(x, y, ww, hh);
+        let gr = g.createLinearGradient(0, y, 0, y + hh * 0.55); gr.addColorStop(0, "rgba(200,220,235,0.42)"); gr.addColorStop(1, "rgba(200,220,235,0)"); g.fillStyle = gr; g.fillRect(x, y, ww, hh * 0.55);
+        gr = g.createLinearGradient(x, y + hh, x + ww, y); gr.addColorStop(0.30, "rgba(255,255,255,0)"); gr.addColorStop(0.38, "rgba(255,255,255,0.13)"); gr.addColorStop(0.46, "rgba(255,255,255,0)"); gr.addColorStop(0.62, "rgba(255,255,255,0.07)"); gr.addColorStop(0.68, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(x, y, ww, hh); };
+      const frame = c => { g.fillStyle = c; g.fillRect(0, 0, w, 14); g.fillRect(0, h - 22, w, 22); g.fillRect(0, 0, 10, h); g.fillRect(w - 10, 0, 10, h); g.fillRect(w * 0.5 - 5, 14, 10, h - 36); g.fillRect(10, h * 0.18, w - 20, 6); };
+      if(kind === "jp"){   // 木の格子と引き戸、奥は暖かい明かり
+        g.fillStyle = "#3a2618"; g.fillRect(0, 0, w, h);
+        const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#f6c98a"); gr.addColorStop(1, "#b97a45"); g.fillStyle = gr; g.fillRect(24, 40, w - 48, h - 90);
+        g.fillStyle = "#4a3020"; for(let x = 24; x < w - 24; x += 13) g.fillRect(x, 40, 6, h - 90);
+        g.fillRect(24, 40 + (h - 90) * 0.45, w - 48, 8);
+        g.fillStyle = "#2a1a10"; g.fillRect(0, h - 50, w, 50); g.fillRect(w * 0.5 - 6, 30, 12, h - 70);
+        g.fillStyle = "#6b6b6b"; g.fillRect(0, h - 12, w, 12);
+        return; }
+      if(kind === "bar"){   // 窓の無い濃い壁と扉、小さな明かり
+        g.fillStyle = "#2a2725"; g.fillRect(0, 0, w, h);
+        for(let y = 0; y < h; y += 32) { g.fillStyle = "rgba(255,255,255,0.035)"; g.fillRect(0, y, w, 2); }
+        g.fillStyle = "#151311"; g.fillRect(w * 0.36, h * 0.22, w * 0.28, h * 0.78);
+        g.fillStyle = "#5a3a22"; g.fillRect(w * 0.38, h * 0.25, w * 0.24, h * 0.73);
+        g.fillStyle = "#d8b25a"; g.fillRect(w * 0.585, h * 0.6, 6, 26);
+        g.fillStyle = "#ffd89a"; g.beginPath(); g.arc(w * 0.28, h * 0.32, 10, 0, 7); g.fill();
+        return; }
+      // ガラス張りの店先: 奥の壁・床・照明・品物
+      const warm = kind === "food", bright = kind === "conv" || kind === "retail" || kind === "hair";
+      const back = warm ? ["#e8c9a0", "#d9b48a", "#efe0c8"][vv % 3] : bright ? ["#ecebe7", "#e6e2da", "#eef0f2"][vv % 3] : ["#d9dcdf", "#d4d0c8", "#dde2e4"][vv % 3];
+      g.fillStyle = back; g.fillRect(0, 0, w, h);
+      g.fillStyle = warm ? "#fff1d6" : "#ffffff"; g.fillRect(0, 0, w, h * 0.12);   // 天井の明かり
+      for(let i = 0; i < 4; i++){ g.fillStyle = "rgba(255,255,240,0.9)"; g.fillRect(w * (0.1 + i * 0.22), h * 0.13, w * 0.12, 6); }
+      g.fillStyle = warm ? "#8a5a3a" : "#b9b4aa"; g.fillRect(0, h * 0.80, w, h * 0.20);   // 床
+      if(kind === "conv"){   // 棚の列と色とりどりの品物
+        for(let r = 0; r < 4; r++){ const y = h * (0.30 + r * 0.12); g.fillStyle = "#c9ccd0"; g.fillRect(0, y + h * 0.09, w, 5);
+          for(let x = 4; x < w; x += 16 + R() * 14){ const ww = 12 + R() * 12, hh = 12 + R() * 22; g.fillStyle = `hsl(${R() * 360},${30 + R() * 35}%,${50 + R() * 25}%)`; g.fillRect(x, y + h * 0.09 - hh, ww, hh); } }
+        g.fillStyle = "rgba(255,255,255,0.85)"; g.fillRect(w * 0.06, h * 0.55, w * 0.16, h * 0.2); g.fillStyle = "#e60012"; g.fillRect(w * 0.08, h * 0.58, w * 0.12, h * 0.05);
+      } else if(kind === "retail"){   // ハンガーの服・台の品物・人形
+        g.fillStyle = "#7a7a7a"; g.fillRect(w * 0.05, h * 0.36, w * 0.9, 4);
+        for(let x = w * 0.08; x < w * 0.9; x += 30 + R() * 16){   // 肩のある服の形（くすんだ色）
+          const ww = 26 + R() * 8, hh = h * (0.16 + R() * 0.14); g.fillStyle = `hsl(${R() * 360},${8 + R() * 30}%,${22 + R() * 50}%)`;
+          g.beginPath(); g.moveTo(x + ww * 0.3, h * 0.37); g.lineTo(x + ww * 0.7, h * 0.37); g.lineTo(x + ww, h * 0.40); g.lineTo(x + ww * 0.9, h * 0.37 + hh); g.lineTo(x + ww * 0.1, h * 0.37 + hh); g.lineTo(x, h * 0.40); g.closePath(); g.fill(); }
+        g.fillStyle = "#d8d2c8"; g.fillRect(w * 0.3, h * 0.66, w * 0.4, h * 0.14);
+        for(const x of [0.16, 0.84]){ g.fillStyle = "#e9e6e0"; g.beginPath(); g.arc(w * x, h * 0.34, 14, 0, 7); g.fill(); g.fillStyle = `hsl(${R() * 360},40%,40%)`; g.fillRect(w * x - 20, h * 0.37, 40, h * 0.3); }
+      } else if(kind === "food"){   // テーブルと椅子・吊り下げの照明・カウンター
+        for(const x of [0.18, 0.5, 0.82]){ g.strokeStyle = "#3a2a1e"; g.lineWidth = 2; g.beginPath(); g.moveTo(w * x, 0); g.lineTo(w * x, h * 0.3); g.stroke(); g.fillStyle = "#ffe2a8"; g.beginPath(); g.arc(w * x, h * 0.32, 14, Math.PI, 0); g.fill();
+          g.fillStyle = "#5a3a26"; g.fillRect(w * x - 40, h * 0.62, 80, 8); g.fillRect(w * x - 4, h * 0.62, 8, h * 0.18); g.fillStyle = "#3a2a1e"; g.fillRect(w * x - 60, h * 0.66, 14, h * 0.14); g.fillRect(w * x + 46, h * 0.66, 14, h * 0.14); }
+        g.fillStyle = "#6b4a32"; g.fillRect(0, h * 0.50, w * 0.12, h * 0.3);
+      } else if(kind === "hair"){   // 鏡と椅子
+        for(const x of [0.2, 0.5, 0.8]){ g.fillStyle = "#c8d6de"; g.fillRect(w * x - 30, h * 0.28, 60, h * 0.3); g.fillStyle = "#2a2a2a"; g.fillRect(w * x - 22, h * 0.6, 44, h * 0.08); g.fillRect(w * x - 4, h * 0.68, 8, h * 0.12); }
+      } else {   // 事務所・医院・銀行: 下半分はすりガラス、上はブラインド
+        for(let y = h * 0.18; y < h * 0.5; y += 7){ g.fillStyle = "rgba(160,165,170,0.55)"; g.fillRect(0, y, w, 3); }
+        g.fillStyle = "rgba(235,240,242,0.92)"; g.fillRect(0, h * 0.52, w, h * 0.3);
+        g.fillStyle = "rgba(0,0,0,0.08)"; g.fillRect(0, h * 0.52, w, 3);
+      }
+      glass(0, 0, w, h);
+      frame(kind === "food" ? "#2b2520" : kind === "conv" ? "#9aa0a6" : "#3a3f44");
+      if(R() < 0.7){ g.fillStyle = "rgba(40,40,40,0.55)"; g.fillRect(w * 0.5 - 5, h * 0.45, 10, h * 0.08); }   // 扉の取っ手
+    }, true);
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+    const m = new THREE.MeshLambertMaterial({ map: t, emissive: 0x2a2a2a, emissiveMap: t }); Env.patch(m, "signs");
+    return (SV[kind] = { t, m });
+  }
+  function baseAt(it){
+    let b = it.b; try { const h = Car.hAt(it.x + it.nx * 1.2, it.z + it.nz * 1.2, b + 2); if(h === h && Math.abs(h - b) < 1.6) b = Math.max(b, h); } catch(e){}
+    return b;
+  }
+  function build(key){
+    shared();
+    const L = cells.get(key); if(!L) return null;
+    // 1) アトラスの区画を決める（棚詰め）
+    const req = [];
+    for(const it of L){
+      if(it.k === "f"){ req.push([it, "f", it.w, it.h]); if(it.nr) req.push([it, "n", 1.4, 0.8]); }
+      else if(it.k === "t") req.push([it, "t", it.w, it.e.length * 0.78]);
+      else req.push([it, it.k, it.w, it.h]);
+    }
+    const AW = 2048, pad = 6; let x = 0, y = 0, rowH = 0; const R = [];
+    for(const q of req){
+      let pw = Math.min(AW - 2 * pad, Math.max(8, Math.round(q[2] * PPM))), ph = Math.max(8, Math.round(q[3] * PPM));
+      if(ph > 1200){ const s = 1200 / ph; ph = 1200; pw = Math.max(8, Math.round(pw * s)); }
+      if(x + pw + 2 * pad > AW){ x = 0; y += rowH; rowH = 0; }
+      R.push([x + pad, y + pad, pw, ph]); x += pw + 2 * pad; rowH = Math.max(rowH, ph + 2 * pad);
+    }
+    const AH = renderer.capabilities.isWebGL2 ? Math.min(4096, Math.ceil(Math.max(64, y + rowH) / 4) * 4) : Math.min(4096, Math.pow(2, Math.ceil(Math.log2(Math.max(64, y + rowH)))));   // WebGL2 は 2 の累乗でなくてもミップマップを作れる
+    const cv = document.createElement("canvas"); cv.width = AW; cv.height = AH; const g = cv.getContext("2d");
+    g.clearRect(0, 0, AW, AH);
+    req.forEach((q, i) => {
+      const [it, kind] = q, [rx, ry, rw, rh] = R[i];
+      g.save(); g.beginPath(); g.rect(rx - pad, ry - pad, rw + 2 * pad, rh + 2 * pad); g.clip();
+      if(kind === "f"){ g.fillStyle = it.bg; g.fillRect(rx - pad, ry - pad, rw + 2 * pad, rh + 2 * pad); board(g, rx, ry, rw, rh, it); }
+      else if(kind === "n"){   // のれん（3 本の切れ目、店名）
+        g.fillStyle = it.nr; g.fillRect(rx, ry, rw, rh);
+        const dark = col(it.nr).getHSL({}).l < 0.5; g.fillStyle = dark ? "#f4efe4" : "#1d2a4a"; g.textAlign = "center"; g.textBaseline = "middle";
+        const t = [...it.tx.replace(/\s.*$/, "")].slice(0, 6).join("");
+        fitText(g, t, rx + rw * 0.06, ry + rh * 0.2, rw * 0.88, rh * 0.5, fam(it.fs === "l" ? "l" : "m"), "bold ");
+        g.clearRect(rx - pad, ry + rh * 0.24 + rh * 0.76, rw + 2 * pad, pad);
+        for(const k of [1, 2, 3]){ g.clearRect(rx + rw * k / 4 - rw * 0.012, ry + rh * 0.24, rw * 0.024, rh * 0.76 + pad); }
+      }
+      else if(kind === "t"){   // テナントの袖看板（上から高い階）
+        const n = it.e.length, eh = rh / n;
+        g.fillStyle = "#3c3f42"; g.fillRect(rx - pad, ry - pad, rw + 2 * pad, rh + 2 * pad);
+        it.e.forEach((e, j) => board(g, rx + rw * 0.04, ry + eh * j + eh * 0.05, rw * 0.92, eh * 0.9, e));
+      }
+      else if(kind === "v"){ g.fillStyle = it.bg; g.fillRect(rx - pad, ry - pad, rw + 2 * pad, rh + 2 * pad); g.fillStyle = it.fg; g.textAlign = "center"; g.textBaseline = "middle"; vertText(g, it.tx, rx, ry + rh * 0.03, rw, rh * 0.94, fam(it.fs)); }
+      else if(kind === "l"){   // 切り文字（地は透明）
+        g.fillStyle = it.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowOffsetY = Math.max(1, rh * 0.04);
+        fitText(g, it.tx, rx, ry + rh * 0.05, rw, rh * 0.9, fam(it.fs), "bold ");
+      }
+      g.restore();
+    });
+    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const uvr = i => { const [rx, ry, rw, rh] = R[i]; return [rx / AW, 1 - (ry + rh) / AH, (rx + rw) / AW, 1 - ry / AH]; };
+    // 2) 形
+    const GL = Geo(), GP = Geo(), GA = Geo(), GB = Geo(), LG = [], GS = {};
+    const up = [0, 1, 0];
+    req.forEach((q, i) => {
+      const [it, kind] = q, nn = [it.nx, 0, it.nz], r = [it.nz, 0, -it.nx], b = baseAt(it), rect = uvr(i);
+      const at = (o, yy) => [it.x + it.nx * o, b + yy, it.z + it.nz * o];
+      if(kind === "f"){
+        const D = 0.16, cy = it.y + it.h / 2;
+        if(it.sv){ const hh = it.y - 0.09, sk = it.sv + ":" + (LITE ? 0 : (it.id ? it.id.length + it.id.charCodeAt(it.id.length - 1) : 0) % 3); if(!GS[sk]) GS[sk] = Geo(); quad(GS[sk], at(0.035, 0.03 + hh / 2), r, up, nn, it.w, hh, [0, 0, Math.max(1, Math.round(it.w / 2.8)), 1]); }
+        box(GB, at(0.02 + D / 2, cy), r, nn, it.w + 0.06, it.h + 0.06, D, col(it.bg).clone().multiplyScalar(0.75));
+        quad(it.gl ? GL : GP, at(0.02 + D + 0.006, cy), r, up, nn, it.w, it.h, rect);
+        if(it.aw){   // 日よけ（壁から 0.95m、0.42m 下がる斜めの布と前の垂れ）
+          const aw = col(it.aw), w = Math.min(it.w * 0.94, it.w - 0.1), y0 = it.y - 0.08, dep = 0.95, drop = 0.42;
+          const n2 = [it.nx, 0, it.nz];
+          const slope = [it.nx * dep, -drop, it.nz * dep], len = Math.hypot(dep, drop), sn = [it.nx * drop / len, dep / len, it.nz * drop / len];
+          const C = at(0.02 + dep / 2, y0 - drop / 2);
+          quad(GA, C, r, [slope[0] / len, slope[1] / len, slope[2] / len], sn, w, len, null, aw);
+          quad(GA, C, [-r[0], 0, -r[2]], [slope[0] / len, slope[1] / len, slope[2] / len], [-sn[0], -sn[1], -sn[2]], w, len, null, aw.clone().multiplyScalar(0.55));
+          const V = at(0.02 + dep, y0 - drop - 0.11);
+          quad(GA, V, r, up, n2, w, 0.22, null, aw.clone().multiplyScalar(0.9));
+          quad(GA, V, [-r[0], 0, -r[2]], up, [-n2[0], 0, -n2[2]], w, 0.22, null, aw.clone().multiplyScalar(0.5));
+        }
+        if(it.ln){ for(const s of [-1, 1]){ const off = Math.min(it.w / 2 - 0.35, 1.15) * s; LG.push([it.x + it.nx * 0.42 + r[0] * off, b + it.y - 0.55, it.z + it.nz * 0.42 + r[2] * off]); } }
+      } else if(kind === "n"){
+        const top = it.y - 0.1, C = at(0.16, top - 0.4);
+        quad(GP, C, r, up, nn, 1.4, 0.8, rect); quad(GP, C, [-r[0], 0, -r[2]], up, [-it.nx, 0, -it.nz], 1.4, 0.8, [rect[2], rect[1], rect[0], rect[3]]);
+        box(GB, at(0.16, top + 0.02), r, nn, 1.55, 0.04, 0.04, col("#2a2522"));
+      } else if(kind === "t"){
+        const H = it.e.length * 0.78, cy = it.y + H / 2, u = [it.ux, 0, it.uz], off = 0.32 + it.w / 2;
+        const C = [it.x + it.nx * off, b + cy, it.z + it.nz * off];
+        // 面は通りに沿って両側を向く（u と -u）。右は (mz, -mx)
+        const ru = [u[2], 0, -u[0]], rv = [-u[2], 0, u[0]];
+        box(GB, C, nn, u, it.w + 0.1, H + 0.1, 0.16, col("#5c6064"));
+        quad(GL, [C[0] + u[0] * 0.083, C[1], C[2] + u[2] * 0.083], ru, up, u, it.w, H, rect);
+        quad(GL, [C[0] - u[0] * 0.083, C[1], C[2] - u[2] * 0.083], rv, up, [-u[0], 0, -u[2]], it.w, H, rect);
+        for(const dy of [-H / 2 + 0.25, H / 2 - 0.25]) box(GB, at(0.17, cy + dy), r, nn, 0.08, 0.08, 0.32, col("#55585b"));
+      } else if(kind === "v"){
+        box(GB, at(0.12, it.y), r, nn, it.w + 0.08, it.h + 0.08, 0.2, col(it.bg).clone().multiplyScalar(0.75));
+        quad(GL, at(0.226, it.y), r, up, nn, it.w, it.h, rect);
+      } else if(kind === "l"){
+        quad(GP, at(0.05, it.y), r, up, nn, it.w, it.h, rect);
+      }
+    });
+    const g2 = new THREE.Group(); g2.name = "shopfronts_" + key;
+    const mats = [];
+    const mGlow = new THREE.MeshLambertMaterial({ map: tex, emissive: 0x2a2a2a, emissiveMap: tex, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); Env.patch(mGlow, "signs");
+    const mPlain = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    mats.push(mGlow, mPlain);
+    if(GL.p.length) g2.add(mesh(GL, mGlow, true));
+    if(GP.p.length) g2.add(mesh(GP, mPlain, true));
+    if(GB.p.length) g2.add(mesh(GB, boxMat, false));
+    for(const k in GS) g2.add(mesh(GS[k], storeTex(k).m, true));
+    if(GA.p.length){ const m = mesh(GA, boxMat, false); m.castShadow = !LITE; g2.add(m); }
+    if(LG.length){
+      const cg = new THREE.CylinderGeometry(0.2, 0.2, 0.52, 12), im = new THREE.InstancedMesh(cg, lantMat, LG.length), M = new THREE.Matrix4();
+      LG.forEach((p, i) => { M.makeTranslation(p[0], p[1], p[2]); im.setMatrixAt(i, M); }); im.instanceMatrix.needsUpdate = true; g2.add(im);
+    }
+    g2.userData = { tex, mats };
+    return g2;
+  }
+  function dispose(g2){
+    g2.traverse(o => { if(o.isMesh && o.geometry) o.geometry.dispose(); });
+    g2.userData.tex.dispose(); g2.userData.mats.forEach(m => m.dispose());
+  }
+  function tick(){
+    if(!cells || busy) return;
+    const now = performance.now(); if(now - lastT < 350) return; lastT = now;
+    const c = camera.position;
+    const dist = k => { const [i, j] = k.split("_").map(Number); const dx = Math.max(i * CELL - c.x, 0, c.x - (i + 1) * CELL), dz = Math.max(j * CELL - c.z, 0, c.z - (j + 1) * CELL); return Math.hypot(dx, dz); };
+    const high = S.mode === "heli" && Heli.H.active && Heli.H.agl > 150;
+    for(const [k, g2] of [...built]) if(high || dist(k) > FAR){ grp.remove(g2); dispose(g2); built.delete(k); }
+    if(high) return;
+    let best = null, bd = 1e9;
+    for(const k of cells.keys()){ if(built.has(k)) continue; const d = dist(k); if(d < NEAR && d < bd){ bd = d; best = k; } }
+    if(best){ busy = true; try { const g2 = build(best); if(g2){ grp.add(g2); built.set(best, g2); } } catch(e){ console.warn("shopfronts", best, e); cells.delete(best); } busy = false; }
+  }
+  async function reload(q){   // テスト用: 作り直す
+    for(const [k, g2] of [...built]){ grp.remove(g2); dispose(g2); built.delete(k); }
+    const J = await getJSON("data/shopfronts.json?r=" + (q || Date.now())); cells = new Map();
+    for(const it of J.items){ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    lastT = 0; return J.items.length;
+  }
+  return { init, tick, reload, get built(){ return built; }, get cells(){ return cells; } };
+})();
+window.__ShopFronts = ShopFronts;
 /* 中納言の正面。撮影資料から確認した瓦庇・木枠・腰板を、実測モデルの壁面に合わせる。 */
 function buildChunagonStorefront(){
   const front=new THREE.Group();
@@ -4291,6 +4582,7 @@ async function loadAll(){
   await _memlog("signals");
   try { const pj = await JP.peds; if(pj) Peds.init(pj); } catch(e){ console.warn("peds", e); }
   ShopSigns.build().catch(e => console.warn("signs", e));   // v50: 店名・看板
+  ShopFronts.init().catch(e => console.warn("shopfronts", e));   // v139: 中心部の店・施設の看板（OpenStreetMap）
   buildChunagonStorefront();
   try { StreetProps.build(); } catch(e){ console.warn("props", e); }   // v51: 電停の上屋・花壇・屋上の鉄骨・大型ビジョン
   await _memlog("peds");
@@ -22619,7 +22911,7 @@ function loop(now){
   const dt=Math.min(driving ? 0.20 : 0.05, elapsed);
   Pad.poll(dt);
   if(Trams.ready) simTraffic(Math.min(dt,0.075));
-  Stream.tick(); HiStream.tick(); Env.tick(dt);
+  Stream.tick(); HiStream.tick(); ShopFronts.tick(); Env.tick(dt);
   updateSun(); if(S._waterTex){ S._waterTex.offset.x=(S.t*0.012)%1; S._waterTex.offset.y=(S.t*0.007)%1; }
   if(S.mode==="car"||S.mode==="bus"){ S.t+=dt; advanceDriving(Car.tick,dt); Stuck.tick(dt); if(S.car) S.car.visible=false; Car.updateCam(dt); Car.hud();
     if(S.mode==="bus"){ Bus.tick(dt, S.t); S.clock=Bus.bd.clk; const L=Loc.update(dt, Car.C.x, Car.C.z, (Bus.data&&Bus.data.short)||"西大寺線"); if(L && L.v) Bus.setLimit(L.v); }
