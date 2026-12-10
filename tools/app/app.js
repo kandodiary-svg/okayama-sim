@@ -680,15 +680,20 @@ function facadeMaterial(kind){
           if(rnd<uStorefront){
             float finish=fract(rnd*11.3+bk*3.16);
             vec3 metal=finish<0.22 ? vec3(0.28,0.31,0.31) : finish<0.55 ? vec3(0.50,0.46,0.41) : vec3(0.65,0.64,0.60);
-            float inset=smoothstep(0.04,0.075,part)*(1.0-smoothstep(0.92,0.97,part));
-            float fascia=inset*smoothstep(0.76,0.80,frc.y)*(1.0-smoothstep(0.91,0.96,frc.y));
-            float sill=inset*(1.0-smoothstep(0.11,0.17,frc.y));
-            float soffit=inset*smoothstep(0.70,0.73,frc.y)*(1.0-smoothstep(0.75,0.81,frc.y));
+            vec3 panel=finish<0.30 ? vec3(0.86,0.86,0.84) : finish<0.50 ? vec3(0.80,0.78,0.72) : finish<0.74 ? vec3(0.62,0.63,0.62) : vec3(0.30,0.31,0.32);   // 空き看板の箱（白・アイボリー・銀・濃い灰）
+            // v139b: 部材の境はアンチエイリアスの幅（画素 1 つ分）だけでぼかす（以前は 15cm 前後のぼけた帯に見えた）
+            float ey=max(fwidth(frc.y),1e-4), ep=max(fwidth(part),1e-4);
+            float inset=smoothstep(0.055-ep,0.055+ep,part)*(1.0-smoothstep(0.945-ep,0.945+ep,part));
+            float fascia=inset*smoothstep(0.78-ey,0.78+ey,frc.y)*(1.0-smoothstep(0.935-ey,0.935+ey,frc.y));
+            float sill=inset*(1.0-smoothstep(0.14-ey,0.14+ey,frc.y));
+            float soffit=inset*smoothstep(0.735-ey,0.735+ey,frc.y)*(1.0-smoothstep(0.78-ey,0.78+ey,frc.y));
+            float fEdge=fascia*(1.0-smoothstep(0.0,ey*1.5+0.006,min(frc.y-0.78,0.935-frc.y)));   // 看板の箱の上下の縁
             float door=1.0-smoothstep(0.02,0.06,abs(part-0.51));
             float shutter=inset*(1.0-smoothstep(0.70,0.77,frc.y))*step(0.74,finish);
             float rows=frc.y*39.0;
             float slats=(0.91+0.09*smoothstep(0.17,0.57,fract(rows)))*(1.0-smoothstep(0.21,0.78,fwidth(rows)))+0.94*smoothstep(0.21,0.78,fwidth(rows));
-            diffuseColor.rgb=mix(diffuseColor.rgb,metal*(1.0-0.28*soffit),max(fascia,max(sill,soffit)));
+            diffuseColor.rgb=mix(diffuseColor.rgb,metal*(1.0-0.45*soffit),max(sill,soffit));
+            diffuseColor.rgb=mix(diffuseColor.rgb,mix(panel,metal*0.8,fEdge),fascia);
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.66,0.65,0.62)*slats,shutter);
             diffuseColor.rgb=mix(diffuseColor.rgb,metal*0.76,door*glassF*(1.0-shutter));
             glassF*=1.0-max(shutter,max(fascia,max(sill,soffit)));
@@ -1963,6 +1968,28 @@ const ShopSigns = (() => {
    色・書体は一般的な表現（チェーン店は会社の色、その他は業種ごとの推定）。ロゴのマーク・独自の字形は描かない。
    種類: f = 1 階の看板（＋日よけ aw・のれん nr・提灯 ln）/ t = 上の階のテナントの袖看板（縦に積む）/ l = 壁の切り文字（公共施設など）/ v = ホテルの縦の看板。
    120m 四方の区画ごとに、近づいた時だけ看板の文字の画像（区画ごとに 1 枚のアトラス）と形を作り、離れたら捨てる。 */
+/* v139b: スクランブル交差点（斜めの横断歩道）の縞を描き直す（data/markadd.json。tools/pipeline/scramble_marks.py）。
+   元の白線は clear.json で消してある（OSM の 4 辺・斜め 2 本と信号の点から作った横断歩道が重なり、縞が切れ切れ・何重にもなっていた）。
+   縞は路面（走行格子の高さ）の 3.5cm 上。材質は元の白線と同じ（無ければ白の Lambert） */
+const MarkAdd = { J: null, done: false, t: 0, n: 0,
+  init(){ getJSON("data/markadd.json" + (PAGE_VERSION ? "?v=" + PAGE_VERSION : "")).then(j => { this.J = j; }).catch(() => {}); },
+  tick(){
+    if(this.done || !this.J || !Car.G) return; const now = performance.now(); if(now - this.t < 1000) return; this.t = now;
+    let mm = null; world.traverse(o => { if(!mm && o.isMesh && o.name === "mark" && o.material && !Array.isArray(o.material)) mm = o.material; });
+    if(!mm) return;
+    const P = []; let skip = 0;
+    for(const j of this.J.j){ const h0 = Car.hAt(j.c[0], j.c[1], 30); if(!(h0 === h0)){ skip++; continue; }
+      for(const s of j.s){ const V = s.map(([x, z]) => { const h = Car.hAt(x, z, h0 + 1.0); return [x, (h === h && Math.abs(h - h0) < 1.5 ? h : h0) + 0.035, z]; });
+        for(let i = 1; i + 1 < V.length; i++){ const a = V[0], b = V[i], c = V[i + 1], up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);   // 上向きの面（三角形の向きを揃える）
+          if(up > 0) P.push(...a, ...b, ...c); else P.push(...a, ...c, ...b); } } }
+    if(skip === this.J.j.length) return;   // 走行格子がまだ無い
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    const n = P.length / 3, col = new Float32Array(n * 3).fill(0.92), uv = new Float32Array(n * 2), nr = new Float32Array(n * 3);
+    for(let i = 0; i < n; i++){ nr[i * 3 + 1] = 1; uv[i * 2] = P[i * 3] / 4; uv[i * 2 + 1] = P[i * 3 + 2] / 4; }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); geo.setAttribute("normal", new THREE.BufferAttribute(nr, 3)); geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, mm); m.name = "markadd"; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); world.add(m);
+    this.n = n / 3; this.done = true; }
+};
 const ShopFronts = (() => {
   const CELL = 120; let NEAR = 260, FAR = 380, PPM = 64;   // LITE はこの後で決まるので init で入れる
   const FONT_JA = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo',sans-serif";
@@ -2288,7 +2315,7 @@ const ShopFronts = (() => {
   }
   return { init, tick, reload, get built(){ return built; }, get cells(){ return cells; } };
 })();
-window.__ShopFronts = ShopFronts;
+window.__ShopFronts = ShopFronts; window.__MarkAdd = MarkAdd;
 /* 中納言の正面。撮影資料から確認した瓦庇・木枠・腰板を、実測モデルの壁面に合わせる。 */
 function buildChunagonStorefront(){
   const front=new THREE.Group();
@@ -3096,7 +3123,8 @@ async function loadAll(){
   await _memlog("signals");
   try { const pj = await JP.peds; if(pj) Peds.init(pj); } catch(e){ console.warn("peds", e); }
   ShopSigns.build().catch(e => console.warn("signs", e));   // v50: 店名・看板
-  ShopFronts.init().catch(e => console.warn("shopfronts", e));   // v139: 中心部の店・施設の看板（OpenStreetMap）
+  ShopFronts.init().catch(e => console.warn("shopfronts", e));
+  MarkAdd.init();   // v139b: スクランブル交差点の縞   // v139: 中心部の店・施設の看板（OpenStreetMap）
   buildChunagonStorefront();
   try { StreetProps.build(); } catch(e){ console.warn("props", e); }   // v51: 電停の上屋・花壇・屋上の鉄骨・大型ビジョン
   await _memlog("peds");
@@ -21425,7 +21453,7 @@ function loop(now){
   const dt=Math.min(driving ? 0.20 : 0.05, elapsed);
   Pad.poll(dt);
   if(Trams.ready) simTraffic(Math.min(dt,0.075));
-  Stream.tick(); HiStream.tick(); ShopFronts.tick(); Env.tick(dt);
+  Stream.tick(); HiStream.tick(); ShopFronts.tick(); MarkAdd.tick(); Env.tick(dt);
   updateSun(); if(S._waterTex){ S._waterTex.offset.x=(S.t*0.012)%1; S._waterTex.offset.y=(S.t*0.007)%1; }
   if(S.mode==="car"||S.mode==="bus"){ S.t+=dt; advanceDriving(Car.tick,dt); Stuck.tick(dt); if(S.car) S.car.visible=false; Car.updateCam(dt); Car.hud();
     if(S.mode==="bus"){ Bus.tick(dt, S.t); S.clock=Bus.bd.clk; const L=Loc.update(dt, Car.C.x, Car.C.z, (Bus.data&&Bus.data.short)||"西大寺線"); if(L && L.v) Bus.setLimit(L.v); }
