@@ -51,7 +51,7 @@ def load(osm):
         n=nm(e['name'])
         if len(n)<1: continue
         if re.fullmatch(r'[\x20-\x7e]+',e['name']) and len(e['name'].split())>=4: continue   # ローマ字に直した長い名前（看板とちがう）
-        if re.search(r"[〜~～][^〜~～]*フェス|^特急\s", e["name"]): continue   # 催し物・列車名（店の名前ではない）
+        if re.search(r"[〜~～][^〜~～]*フェス|^特急\s|Castle|Korakuen|Kōrakuen|^岡山城$|^岡山後楽園$", e["name"]): continue   # 催し物・列車名（店の名前ではない）
         if re.search(r"\s{3,}", e["name"]):   # 店名＋説明文 → 説明に / があれば店名だけ、無ければ空白を 1 つに
             a = re.split(r"\s{3,}", e["name"].strip(), 1); e["name"] = a[0] if "/" in a[1] else a[0] + " " + a[1]
         e["name"] = re.sub(r"\s*[〜～][^〜～]+[〜～]\s*$", "", e["name"]).strip()   # 末尾の 〜副題〜

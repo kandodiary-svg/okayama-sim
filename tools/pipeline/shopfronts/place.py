@@ -18,7 +18,9 @@ for e in json.load(open(os.path.join(SFD,'malls.json')))['elements']:
     pts=[((p['lon']-133.91968)*91545,(34.66551-p['lat'])*110540) for p in e['geometry']]
     MP.append((Polygon(pts).buffer(1.0),'w'+str(e['id']),e['tags'].get('name')))
 EX=json.load(open(os.path.join(REPO,'data/signs.json')))
-def norm(s): return re.sub(r'[\s・\-ー_.,!！&＆]','',s).lower()
+VAR=str.maketrans('證會國髙﨑邊邉澤濱齋齊廣瀨眞櫻','証会国高崎辺辺沢浜斎斎広瀬真桜')
+def norm(s): return re.sub(r'[\s・\-ー_.,!！&＆]','',s).lower().translate(VAR)
+def samen(a,b): return a==b or (len(a)>=3 and len(b)>=3 and (a in b or b in a))
 def level(t):
     for k in ('level','addr:floor'):
         v=t.get(k)
@@ -31,13 +33,18 @@ stats={'mall':0,'dup':0,'nof':0,'ok':0}
 # 同じ名前が 30m 以内に 2 つ（点と建物など）→ 1 つ
 P.sort(key=lambda p:(p['way'], -len(p['tags'])))
 keep=[]
+from style import display as _disp
+for p in P: p['_dn']=norm(_disp(p)[0]['tx'])
 for p in P:
     nn=norm(p['name'])
-    if any(norm(q['name'])==nn and math.hypot(q['x']-p['x'],q['z']-p['z'])<30 for q in keep): stats['samename']=stats.get('samename',0)+1; continue
+    if any(((samen(norm(q['name']),nn) or (len(p['_dn'])>=2 and q['_dn']==p['_dn'])) and math.hypot(q['x']-p['x'],q['z']-p['z'])<30 or (min(len(p['_dn']),len(q['_dn']))>=2 and (p['_dn'] in q['_dn'] or q['_dn'] in p['_dn']) and math.hypot(q['x']-p['x'],q['z']-p['z'])<15)) for q in keep): stats['samename']=stats.get('samename',0)+1; continue
     keep.append(p)
 P=keep
 A=[]
 for p in P:
+    if 1380<p['x']<1545 and -20<p['z']<120: stats['skipname']=stats.get('skipname',0)+1; continue   # 岡山城の城内（天守・櫓に店の看板は付けない）
+    if re.match(r'^(唯心山|慈眼堂|観射亭|延養亭|流店|廉池軒|鶴鳴館|沢の池|花葉の池)$',p['name']): stats['skipname']=stats.get('skipname',0)+1; continue   # 後楽園の中の山・堂・亭（看板は無い）
+    if re.match(r'ももちゃり',p['name']): stats['skipname']=stats.get('skipname',0)+1; continue   # 貸し自転車の置き場（建物の看板ではない）
     pt=Point(p['x'],p['z'])
     inm=[m for m in MP if m[0].contains(pt) and m[1]!=p['id']]
     if inm and p['cat'][1] not in('mall','department_store'): stats['mall']+=1; continue
@@ -46,6 +53,7 @@ for p in P:
         stats['dup']+=1; continue
     lv=level(p['tags'])
     if p.get('src')=='ovt' and p['cat'] in UPPER_OVT: lv=1
+    if lv>0 and re.search(r'(神社|寺)$',p['name']): stats['skipname']=stats.get('skipname',0)+1; continue   # 上の階の袖看板にしない
     best=None
     for k in FT.query(pt.buffer(22)):
         f=F[k]; 

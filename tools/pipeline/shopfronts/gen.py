@@ -76,8 +76,9 @@ for fi,L in byf.items():
             it['sv']=storev(a['p'],ex)
             it['id']=a['p']['id']; out.append(it); stats['fascia']+=1
     for a in letters:
-        d=a['d']; tpar=min(max(a['t'],2),Lf-2); pos=p0+u*tpar
+        d=a['d']
         e=em(d['tx']); lh=0.55 if wallH>8 else 0.4; w=min(e*lh*1.05+0.2, Lf-0.6, 16)
+        hw=max(w,1.5)/2+0.3; tpar=min(max(a['t'],hw),Lf-hw) if Lf>2*hw else Lf/2; pos=p0+u*tpar   # 文字が壁の端からはみ出さない
         y=min(4.2, wallH-0.8) if a['p']['cat'][0]!='tourism' else max(4.2,wallH-2.2)
         if a['p']['cat'][0]=='tourism':
             # hotel: vertical letters near the top corner
