@@ -14,6 +14,7 @@
 - 建物・道路・植生・地形（`data/` の建物・道路などの形と外壁写真）: 国土交通省 Project PLATEAU 岡山市（2025年度）— CC BY 4.0
 - 線路・電停・道路網・信号・横断歩道・歩道・バス停・JR の線路: © OpenStreetMap contributors — ODbL（中心部は 2026年9月26日時点、v29 で広げた所は 9月28日時点、v30 で広げた所は 9月29日時点、山陽自動車道と山陽新幹線の福山〜相生は 10月1日時点のデータ）
 - 山陽自動車道の路面の高さ・山陽新幹線の縦断: 国土地理院の標高から推定した値（実際の設計値ではありません）。道路・線路の線形は上の OpenStreetMap
+- 中心部の店の看板・店構え（`data/shopfronts.json`）: 店名・位置は © OpenStreetMap contributors（ODbL、2026年12月10日取得）と Overture Maps Foundation Places（CDLA Permissive 2.0、2026-11-18 リリース）。色・書体・店構えは推定
 - 航空写真・遠景・山陽道沿いの地形: 国土地理院（シームレス空中写真・標高タイル）— 国土地理院コンテンツ利用規約
 - 効果音（`sfx/`）: Freesound の CC0 素材
 - 3D 表示: three.js r128（MIT License。`vendor/three.r128.min.js` に同梱して読み込む。同梱ファイルが読めない時だけ cdnjs から読む）

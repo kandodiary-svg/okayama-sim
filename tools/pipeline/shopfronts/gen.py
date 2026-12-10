@@ -24,11 +24,14 @@ def r2(v): return round(float(v),2)
 for fi,L in byf.items():
     f=F[fi]; p0=np.array(f['p0']); p1=np.array(f['p1']); n=np.array(f['n']); Lf=f['len']; u=(p1-p0)/Lf
     wallH=f['y1']-max(f['y0'],f['g'])
-    ground=[]; upper=[]; letters=[]
+    ground=[]; upper=[]; letters=[]; roofn=[]
     for a in L:
         p=a['p']; k,v=p['cat']
         d,ex=style(p); a['d']=d; a['ex']=ex
         if a['lv']>=1: upper.append(a); continue
+        if k=='building':
+            if wallH>9: roofn.append(a)
+            continue
         if (k=='amenity' and v in INST) or (k=='tourism' and v in('museum','gallery')): letters.append(a); continue
         if k in OFF and not (p['way'] and len(L)==1): upper.append(a); continue
         if k=='tourism' and v in('hotel','hostel','motel','guest_house') and wallH>12: letters.append(a); continue
@@ -84,6 +87,12 @@ for fi,L in byf.items():
         else:
             it=dict(k='l',x=r2(pos[0]),z=r2(pos[1]),nx=r2(n[0]),nz=r2(n[1]),b=r2(max(f['y0'],f['g'])),y=r2(y),w=r2(max(w,1.5)),h=lh,tx=d['tx'],fg='#2b2b2b' if H(a['p']['id'])%2 else '#5a4632',fs='m' if H(a['p']['id'])%3==0 else 'g',gl=0,id=a['p']['id'])
         out.append(it); stats['letters']+=1
+    for a in roofn[:1]:   # ビル名: 壁の上の方に切り文字
+        d=a['d']; e=em(d['tx']); lh=min(1.1,max(0.55,wallH*0.035)); w=min(e*lh*1.02+0.2, Lf-1.0)
+        if w<1.5: continue
+        pos=p0+u*(Lf/2)
+        out.append(dict(k='l',x=r2(pos[0]),z=r2(pos[1]),nx=r2(n[0]),nz=r2(n[1]),b=r2(max(f['y0'],f['g'])),y=r2(min(wallH,45)-lh/2-0.9),w=r2(w),h=r2(lh),tx=d['tx'],fg='#c9ced2' if H(a['p']['id'])%2 else '#3a3a3a',fs='g',gl=0,id=a['p']['id']))
+        stats['bldg_names']+=1
     if upper:
         # tenant stack(s): blade near facade end closest to members' mean
         maxn=max(1,int((min(wallH,30)-4.2)/0.82))
@@ -134,4 +143,4 @@ for i,a in enumerate(FA):
                 if k not in('x','z','nx','nz','b','id'): del b[k]
             b.update(k='t',ux=r2(-b['nz']),uz=r2(b['nx']),y=3.9,w=1.25,h=0.72,e=[e]); stats['overlap_to_blade']+=1
 print(dict(stats), len(out))
-json.dump(dict(src='© OpenStreetMap contributors (ODbL) — 店名・位置。色・書体は一般的な表現で推定（ロゴは描かない）',items=out),open(os.path.join(SFD,'shopfronts.json'),'w'),ensure_ascii=False,separators=(',',':'))
+json.dump(dict(src='© OpenStreetMap contributors (ODbL) ・ Overture Maps Foundation Places (CDLA Permissive 2.0) — 店名・位置。色・書体は一般的な表現で推定（ロゴは描かない）',items=out),open(os.path.join(SFD,'shopfronts.json'),'w'),ensure_ascii=False,separators=(',',':'))

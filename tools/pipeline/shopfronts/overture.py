@@ -51,6 +51,11 @@ def load(osm):
         n=nm(e['name'])
         if len(n)<1: continue
         if re.fullmatch(r'[\x20-\x7e]+',e['name']) and len(e['name'].split())>=4: continue   # ローマ字に直した長い名前（看板とちがう）
+        if re.search(r"[〜~～][^〜~～]*フェス|^特急\s", e["name"]): continue   # 催し物・列車名（店の名前ではない）
+        if re.search(r"\s{3,}", e["name"]):   # 店名＋説明文 → 説明に / があれば店名だけ、無ければ空白を 1 つに
+            a = re.split(r"\s{3,}", e["name"].strip(), 1); e["name"] = a[0] if "/" in a[1] else a[0] + " " + a[1]
+        e["name"] = re.sub(r"\s*[〜～][^〜～]+[〜～]\s*$", "", e["name"]).strip()   # 末尾の 〜副題〜
+        n=nm(e["name"])
         def same(a,b): return a==b or (len(a)>=3 and len(b)>=3 and (a in b or b in a))
         if any(same(n,o[0]) and math.hypot(o[1]-x,o[2]-z)<70 for o in O): continue
         if any(same(n,s[0]) and math.hypot(s[1]-x,s[2]-z)<40 for s in seen): continue

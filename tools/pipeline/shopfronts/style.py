@@ -106,8 +106,37 @@ PAL_FG_ON_LIGHT=['#1a1a1a','#8b1e1e','#1d3557','#2d6a4f','#7a4b2a','#5b3a7a','#b
 PAL_BRIGHT=['#e63946','#f4a261','#2a9d8f','#e9c46a','#d62828','#0077b6','#ff006e','#3a86ff','#fb8500','#8ac926']
 PAL_AWN=['#7a1f1f','#1d3557','#2d6a4f','#3d2b1f','#b5651d','#5b3a7a','#264653','#9b2226','#386641','#6d597a']
 def isjp(s): return bool(re.search(r'[぀-ヿ一-鿿]',s))
+def clean(nm):
+    """看板に出る名前に寄せる: 検索向けの説明・読み仮名・英訳を落とす"""
+    s=nm.strip()
+    m=re.search(r'「([^」]{2,})」',s)
+    if m: return m.group(1)
+    m=re.match(r'^【([^】]+)】\s*(.+)$',s)
+    if m: s=m.group(2) if re.search(r'[・、]',m.group(1)) else m.group(1)
+    s=re.sub(r'[【〔][^】〕]*[】〕]','',s).strip(' &＆') or s
+    s=re.sub(r'^[〜～][^〜～]+[〜～]\s*','',s) or s
+    s=re.sub(r'\s*[〜～][^〜～]+[〜～]\s*$','',s) or s
+    s=re.sub(r'^(特定非営利活動法人|一般社団法人|公益社団法人|一般財団法人|公益財団法人|社会福祉法人|医療法人(社団|財団)?|学校法人|株式会社|有限会社|[(（]株[)）])\s*','',s) or s
+    a=s.split('　')
+    if len(a)==2 and min(len(a[0]),len(a[1]))>=2:
+        j=[isjp(x) for x in a]
+        if j[0]!=j[1]: s=a[0] if j[0] else a[1]
+    r=re.sub(r'\s*[（(][^）)]*[）)]\s*',' ',s).strip()
+    if len(r)>=2: s=re.sub(r'\s+',' ',r)
+    a=re.split(r'\s+[-－|｜]\s*|\s*[|｜]\s*',s)
+    if len(a)>1 and len(a[0].strip())>=2: s=a[0].strip()
+    s=re.sub(r'(?<=[A-Za-z])\s*[-－][゠-ヿ]{2,}[-－]?$','',s).strip()
+    s=re.sub(r'(?<=[぀-ヿ一-鿿])[-－][A-Za-z][A-Za-z .]*$','',s).strip()
+    m=re.match(r'^((?:[A-Za-z0-9\'&.]+ ){0,4}[A-Za-z0-9\'&.]+)\s+(\S+)$',s)
+    if m and (re.fullmatch(r'[゠-ヿ&＆]+',m.group(2)) or ('岡山' in m.group(2) and not re.search(r'(店|支店)$',m.group(2)))): s=m.group(1)
+    if len(s)>18:
+        a=s.split(' ')
+        if len(a)==2 and all(len(x)>=2 and isjp(x) for x in a):
+            b=sorted(a,key=len)
+            if not b[0].startswith('岡山'): s=b[0]
+    return s.strip()
 def display(p):
-    t=p['tags']; nm=p['name']
+    t=p['tags']; nm=clean(p['name'])
     for rx,d in BR:
         if re.search(rx, (t.get('brand','')+' '+t.get('brand:ja','')+' '+nm)):
             d=dict(d); d.setdefault('tx', nm); 

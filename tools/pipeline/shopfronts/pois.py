@@ -1,6 +1,6 @@
 import os
 SFD=os.environ.get('SFW','/tmp/sf'); REPO=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../..'))
-import json
+import json, re
 SKIP_AM={'parking','bench','vending_machine','bicycle_parking','bicycle_rental','post_box','telephone','toilets','shelter','waste_basket','waste_disposal','recycling','drinking_water','fountain','clock','parking_entrance','motorcycle_parking','car_sharing','atm','taxi','smoking_area','loading_dock','parking_space','charging_station','grit_bin','fire_hydrant','public_bookcase','water_point','bus_station','ticket_validator','give_box','letter_box','lounger','dog_toilet','table','sanitary_dump_station','photo_booth','car_rental','luggage_locker','street_lamp','compressed_air','emergency_phone','grave_yard','check_in','money_transfer','payment_terminal','kneipp_water_cure','hunting_stand','animal_training','baby_hatch','post_depot','food_sharing'}
 def xy(e):
     lat=e.get('lat') or e['center']['lat']; lon=e.get('lon') or e['center']['lon']
@@ -15,6 +15,7 @@ def load(p=os.path.join(SFD,'poi.json')):
         cat=None
         for k in ('shop','amenity','office','craft','healthcare','tourism','leisure'):
             if k in t: cat=(k,t[k]); break
+        if not cat and t.get('building') and re.search(r'(ビル|ビルディング|会館|センター|プラザ|タワー|ホール|BLDG|Bldg|ビル[0-9０-９]*号館)$', nm): cat=('building','name')
         if not cat: continue
         if cat[0]=='amenity' and cat[1] in SKIP_AM: continue
         if cat[0]=='tourism' and cat[1] not in('hotel','hostel','guest_house','museum','gallery','motel','apartment'): continue
