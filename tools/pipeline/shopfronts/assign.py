@@ -7,6 +7,35 @@ from shapely.geometry import Point, LineString, Polygon
 from shapely.strtree import STRtree
 F=pickle.load(open(os.path.join(SFD,'facades.pkl'),'rb'))
 F=[f for f in F if f['cov']>=1.5]
+# 同じ壁が少しずれた面として何本もある（建物の種類違い・ビンの境目）→ 向き 3° 以内・前後 0.6m 以内で重なる・つながる面を 1 本にまとめる（いちばん手前の面に置く）
+def _merge(F):
+    n=len(F); par=list(range(n))
+    def fd(i):
+        while par[i]!=i: par[i]=par[par[i]]; i=par[i]
+        return i
+    G=[np.array(f['n']) for f in F]; M=[(np.array(f['p0'])+np.array(f['p1']))/2 for f in F]
+    T=STRtree([LineString([f['p0'],f['p1']]).buffer(0.7) for f in F])
+    for i,f in enumerate(F):
+        for j in T.query(LineString([f['p0'],f['p1']])):
+            if j<=i or G[i]@G[j]<0.9986: continue
+            u=np.array([-G[i][1],G[i][0]]); dc=abs((M[j]-M[i])@G[i])
+            if dc>0.6: continue
+            a0,a1=sorted([np.array(f['p0'])@u,np.array(f['p1'])@u]); b0,b1=sorted([np.array(F[j]['p0'])@u,np.array(F[j]['p1'])@u])
+            if min(a1,b1)-max(a0,b0)<-0.4: continue
+            par[fd(j)]=fd(i)
+    from collections import defaultdict
+    grp=defaultdict(list)
+    for i in range(n): grp[fd(i)].append(i)
+    out=[]
+    for L in grp.values():
+        if len(L)==1: out.append(F[L[0]]); continue
+        nn=np.mean([G[i] for i in L],0); nn/=np.linalg.norm(nn); u=np.array([-nn[1],nn[0]])
+        c=max(M[i]@nn for i in L)   # いちばん手前
+        ts=[np.array(F[i][k])@u for i in L for k in ('p0','p1')]
+        t0,t1=min(ts),max(ts)
+        out.append(dict(p0=list(u*t0+nn*c),p1=list(u*t1+nn*c),n=list(nn),y0=min(F[i]['y0'] for i in L),y1=max(F[i]['y1'] for i in L),cov=max(F[i]['cov'] for i in L)))
+    return out
+_n0=len(F); F=_merge(F); print('merged facades',_n0,'->',len(F))
 FL=[LineString([f['p0'],f['p1']]) for f in F]; FT=STRtree(FL)
 # roads
 R=[]; RI=[]

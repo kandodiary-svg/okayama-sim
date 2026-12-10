@@ -8,6 +8,9 @@ from shapely.strtree import STRtree
 F=pickle.load(open(os.path.join(SFD,'facades2.pkl'),'rb'))
 FL=[LineString([f['p0'],f['p1']]) for f in F]; FT=STRtree(FL)
 P=loadp()
+import overture
+if os.path.exists(os.path.join(SFD,'places.json')): P=P+overture.load(P)
+UPPER_OVT={('amenity','bar'),('amenity','nightclub'),('office','company'),('shop','beauty'),('amenity','doctors'),('amenity','prep_school'),('amenity','townhall'),('leisure','fitness_centre'),('amenity','dentist')}
 # malls
 MP=[]
 for e in json.load(open(os.path.join(SFD,'malls.json')))['elements']:
@@ -42,6 +45,7 @@ for p in P:
     if any((norm(s['text']) in nn or nn in norm(s['text'])) and math.hypot(s['c'][0]-p['x'],s['c'][2]-p['z'])<40 for s in EX if len(norm(s['text']))>=2):
         stats['dup']+=1; continue
     lv=level(p['tags'])
+    if p.get('src')=='ovt' and p['cat'] in UPPER_OVT: lv=1
     best=None
     for k in FT.query(pt.buffer(22)):
         f=F[k]; 

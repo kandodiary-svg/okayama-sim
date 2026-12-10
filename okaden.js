@@ -3402,7 +3402,7 @@ const StreetProps = (() => {
    内容は写真資料（Wikimedia Commons のライセンス写真・調査ガイド）で確かめられたものだけ。文字は一般の書体で書く（ロゴのマーク・独自の字形は写さない）。
    bg の無い看板は壁に付けた切り文字（透明の地）。glow の看板は夜に内側から光る（Env の "signs" と同じ扱い）。袖看板（blade）は両面 */
 const ShopSigns = (() => {
-  let made = false;
+  let made = false, _signN = 0;
   const FONT_JA = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo',sans-serif";
   function tex(S){
     const ppm = 96, W = Math.max(64, Math.min(2048, Math.round(S.w * ppm))), H = Math.max(64, Math.min(2048, Math.round(S.h * ppm)));
@@ -3459,7 +3459,7 @@ const ShopSigns = (() => {
       const t = tex(S);
       const m = new THREE.MeshLambertMaterial({ map: t, transparent: !S.bg, alphaTest: S.bg ? 0 : 0.36, side:THREE.FrontSide,
         emissive: S.glow ? 0x2a2a2a : 0x000000, emissiveMap: S.glow ? t : null, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      if(S.glow) Env.patch(m, "signs");
+      if(S.glow){ Env.patch(m, "signs"); MATS["signs_" + (++_signN)] = m; }   // v139: 時間帯の切り替えで明るさを更新
       const panel=new THREE.PlaneGeometry(S.w,S.h);
       const mesh = new THREE.Mesh(panel, m);
       mesh.position.set(S.c[0], S.c[1], S.c[2]); mesh.rotation.y = Math.atan2(S.n[0], S.n[1]);
@@ -3614,6 +3614,17 @@ const ShopFronts = (() => {
         for(let r = 0; r < 4; r++){ const y = h * (0.30 + r * 0.12); g.fillStyle = "#c9ccd0"; g.fillRect(0, y + h * 0.09, w, 5);
           for(let x = 4; x < w; x += 16 + R() * 14){ const ww = 12 + R() * 12, hh = 12 + R() * 22; g.fillStyle = `hsl(${R() * 360},${30 + R() * 35}%,${50 + R() * 25}%)`; g.fillRect(x, y + h * 0.09 - hh, ww, hh); } }
         g.fillStyle = "rgba(255,255,255,0.85)"; g.fillRect(w * 0.06, h * 0.55, w * 0.16, h * 0.2); g.fillStyle = "#e60012"; g.fillRect(w * 0.08, h * 0.58, w * 0.12, h * 0.05);
+      } else if(kind === "retail" && vv === 1){   // 棚に並んだ箱・雑貨と壁の大きな写真
+        g.fillStyle = `hsl(${R() * 360},18%,${55 + R() * 20}%)`; g.fillRect(w * 0.08, h * 0.2, w * 0.36, h * 0.3);
+        g.fillStyle = "rgba(255,255,255,0.5)"; g.fillRect(w * 0.1, h * 0.43, w * 0.2, h * 0.03);
+        for(let r = 0; r < 3; r++){ const y = h * (0.32 + r * 0.14); g.fillStyle = "#b9a58a"; g.fillRect(w * 0.52, y + h * 0.1, w * 0.42, 6);
+          for(let x = w * 0.53; x < w * 0.93; x += 22 + R() * 14){ const ww = 16 + R() * 12, hh = 14 + R() * 24; g.fillStyle = `hsl(${R() * 360},${15 + R() * 30}%,${45 + R() * 35}%)`; g.fillRect(x, y + h * 0.1 - hh, ww, hh); } }
+        g.fillStyle = "#cfc6b8"; g.fillRect(w * 0.12, h * 0.66, w * 0.3, h * 0.14);
+      } else if(kind === "retail" && vv === 2){   // 台の上の品物と吊り下げの照明、奥の棚
+        g.fillStyle = "#d8d0c2"; g.fillRect(0, h * 0.24, w, h * 0.36);
+        for(let x = 10; x < w; x += 40 + R() * 20){ g.fillStyle = `hsl(${R() * 360},${10 + R() * 25}%,${40 + R() * 35}%)`; g.fillRect(x, h * (0.3 + R() * 0.15), 26 + R() * 10, h * 0.12); }
+        for(const x of [0.25, 0.7]){ g.fillStyle = "#6b5a48"; g.fillRect(w * x - 60, h * 0.64, 120, 10); g.fillRect(w * x - 50, h * 0.66, 10, h * 0.14); g.fillRect(w * x + 40, h * 0.66, 10, h * 0.14);
+          for(let i = 0; i < 4; i++){ g.fillStyle = `hsl(${R() * 360},${20 + R() * 30}%,${45 + R() * 30}%)`; g.fillRect(w * x - 52 + i * 27, h * 0.64 - 14 - R() * 10, 20, 14 + R() * 10); } }
       } else if(kind === "retail"){   // ハンガーの服・台の品物・人形
         g.fillStyle = "#7a7a7a"; g.fillRect(w * 0.05, h * 0.36, w * 0.9, 4);
         for(let x = w * 0.08; x < w * 0.9; x += 30 + R() * 16){   // 肩のある服の形（くすんだ色）
@@ -3640,6 +3651,7 @@ const ShopFronts = (() => {
     const m = new THREE.MeshLambertMaterial({ map: t, emissive: 0x2a2a2a, emissiveMap: t }); Env.patch(m, "signs");
     return (SV[kind] = { t, m });
   }
+  function hashS(t){ let h = 2166136261; for(let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function baseAt(it){
     let b = it.b; try { const h = Car.hAt(it.x + it.nx * 1.2, it.z + it.nz * 1.2, b + 2); if(h === h && Math.abs(h - b) < 1.6) b = Math.max(b, h); } catch(e){}
     return b;
@@ -3650,7 +3662,8 @@ const ShopFronts = (() => {
     // 1) アトラスの区画を決める（棚詰め）
     const req = [];
     for(const it of L){
-      if(it.k === "f"){ req.push([it, "f", it.w, it.h]); if(it.nr) req.push([it, "n", 1.4, 0.8]); }
+      if(it.k === "f"){ req.push([it, "f", it.w, it.h]); if(it.nr) req.push([it, "n", 1.4, 0.8]);
+        if(it.sv && it.w > 2.6 && /^(food|jp|bar|hair)$/.test(it.sv) && hashS(it.id || it.tx) % 10 < 6) req.push([it, "s", 0.46, 0.72]); }   // 置き看板
       else if(it.k === "t") req.push([it, "t", it.w, it.e.length * 0.78]);
       else req.push([it, it.k, it.w, it.h]);
     }
@@ -3682,6 +3695,16 @@ const ShopFronts = (() => {
         it.e.forEach((e, j) => board(g, rx + rw * 0.04, ry + eh * j + eh * 0.05, rw * 0.92, eh * 0.9, e));
       }
       else if(kind === "v"){ g.fillStyle = it.bg; g.fillRect(rx - pad, ry - pad, rw + 2 * pad, rh + 2 * pad); g.fillStyle = it.fg; g.textAlign = "center"; g.textBaseline = "middle"; vertText(g, it.tx, rx, ry + rh * 0.03, rw, rh * 0.94, fam(it.fs)); }
+      else if(kind === "s"){   // 置き看板: 黒板か店の色の板に店名を縦書き、下に小さな線
+        const chalk = it.sv === "food" || it.sv === "bar";
+        g.fillStyle = chalk ? "#1f2a24" : it.bg; g.fillRect(rx - pad, ry - pad, rw + 2 * pad, rh + 2 * pad);
+        g.strokeStyle = chalk ? "#8a6a48" : "rgba(0,0,0,0.25)"; g.lineWidth = Math.max(2, rw * 0.07); g.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+        g.fillStyle = chalk ? "#f2efe6" : it.fg; g.textAlign = "center"; g.textBaseline = "middle";
+        const t = [...it.tx.replace(/\s.*$/, "")].slice(0, 7).join("");
+        if(/^[\x20-\x7e]+$/.test(t)) fitText(g, t, rx + rw * 0.08, ry + rh * 0.12, rw * 0.84, rh * 0.22, fam(it.fs), "bold ");
+        else vertText(g, t, rx + rw * 0.1, ry + rh * 0.06, rw * 0.8, rh * 0.62, fam(it.fs));
+        if(chalk){ g.strokeStyle = "rgba(242,239,230,0.55)"; g.lineWidth = Math.max(1, rh * 0.008); for(let i = 0; i < 3; i++){ const yy = ry + rh * (0.74 + i * 0.07); g.beginPath(); g.moveTo(rx + rw * 0.18, yy); g.lineTo(rx + rw * (0.5 + 0.3 * ((i * 7) % 3) / 2), yy); g.stroke(); } }
+      }
       else if(kind === "l"){   // 切り文字（地は透明）
         g.fillStyle = it.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowOffsetY = Math.max(1, rh * 0.04);
         fitText(g, it.tx, rx, ry + rh * 0.05, rw, rh * 0.9, fam(it.fs), "bold ");
@@ -3689,6 +3712,7 @@ const ShopFronts = (() => {
       g.restore();
     });
     const tex = new THREE.CanvasTexture(cv); tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    tex.onUpdate = () => { tex.onUpdate = null; cv.width = 1; cv.height = 1; };   // GPU へ送ったら canvas のメモリを放す（文脈が失われたらページを読み直すので再送は不要）
     const uvr = i => { const [rx, ry, rw, rh] = R[i]; return [rx / AW, 1 - (ry + rh) / AH, (rx + rw) / AW, 1 - ry / AH]; };
     // 2) 形
     const GL = Geo(), GP = Geo(), GA = Geo(), GB = Geo(), LG = [], GS = {};
@@ -3713,6 +3737,12 @@ const ShopFronts = (() => {
           quad(GA, V, [-r[0], 0, -r[2]], up, [-n2[0], 0, -n2[2]], w, 0.22, null, aw.clone().multiplyScalar(0.5));
         }
         if(it.ln){ for(const s of [-1, 1]){ const off = Math.min(it.w / 2 - 0.35, 1.15) * s; LG.push([it.x + it.nx * 0.42 + r[0] * off, b + it.y - 0.55, it.z + it.nz * 0.42 + r[2] * off]); } }
+      } else if(kind === "s"){   // 置き看板（壁から 0.75m、戸口の脇、少し斜め）
+        const side = (hashS(it.id || it.tx) % 2) ? 1 : -1, off = Math.max(0, it.w / 2 - 0.55) * side;
+        const P0 = [it.x + it.nx * 0.75 + r[0] * off, b + 0.46, it.z + it.nz * 0.75 + r[2] * off];
+        const tilt = 0.17, fu = [it.nx * Math.sin(tilt) * -1, Math.cos(tilt), it.nz * Math.sin(tilt) * -1], fn = [it.nx * Math.cos(tilt), Math.sin(tilt), it.nz * Math.cos(tilt)];
+        quad(GP, [P0[0] + it.nx * 0.06, P0[1], P0[2] + it.nz * 0.06], r, fu, fn, 0.46, 0.72, rect);
+        box(GB, [P0[0] - it.nx * 0.09, P0[1] - 0.02, P0[2] - it.nz * 0.09], r, nn, 0.52, 0.88, 0.09, col(it.sv === "food" || it.sv === "bar" ? "#6b4f35" : "#3a3f44"));
       } else if(kind === "n"){
         const top = it.y - 0.1, C = at(0.16, top - 0.4);
         quad(GP, C, r, up, nn, 1.4, 0.8, rect); quad(GP, C, [-r[0], 0, -r[2]], up, [-it.nx, 0, -it.nz], 1.4, 0.8, [rect[2], rect[1], rect[0], rect[3]]);
@@ -3754,8 +3784,16 @@ const ShopFronts = (() => {
     g2.traverse(o => { if(o.isMesh && o.geometry) o.geometry.dispose(); });
     g2.userData.tex.dispose(); g2.userData.mats.forEach(m => m.dispose());
   }
+  let litT = null;
+  function relight(){   // 時間帯が変わったら作り済みの看板・店先・提灯の明るさを合わせる（Env.apply は MATS の材質だけを更新する）
+    const e = Env.st.time === "night" ? 0xdddddd : 0x2a2a2a;
+    for(const g2 of built.values()) g2.userData.mats[0].emissive.setHex(e);
+    for(const k in SV) SV[k].m.emissive.setHex(e);
+    if(lantMat) lantMat.emissive.setHex(e);
+  }
   function tick(){
     if(!cells || busy) return;
+    if(litT !== Env.st.time){ litT = Env.st.time; relight(); }
     const now = performance.now(); if(now - lastT < 350) return; lastT = now;
     const c = camera.position;
     const dist = k => { const [i, j] = k.split("_").map(Number); const dx = Math.max(i * CELL - c.x, 0, c.x - (i + 1) * CELL), dz = Math.max(j * CELL - c.z, 0, c.z - (j + 1) * CELL); return Math.hypot(dx, dz); };
@@ -3767,8 +3805,10 @@ const ShopFronts = (() => {
     if(best){ busy = true; try { const g2 = build(best); if(g2){ grp.add(g2); built.set(best, g2); } } catch(e){ console.warn("shopfronts", best, e); cells.delete(best); } busy = false; }
   }
   async function reload(q){   // テスト用: 作り直す
+    cells = null;
+    const J = await getJSON("data/shopfronts.json?r=" + (q || Date.now()));
     for(const [k, g2] of [...built]){ grp.remove(g2); dispose(g2); built.delete(k); }
-    const J = await getJSON("data/shopfronts.json?r=" + (q || Date.now())); cells = new Map();
+    cells = new Map();
     for(const it of J.items){ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     lastT = 0; return J.items.length;
   }

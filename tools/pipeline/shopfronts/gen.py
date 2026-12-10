@@ -93,8 +93,45 @@ for fi,L in byf.items():
             e2=end+(gi*1.6 if end<Lf/2 else -gi*1.6)
             pos=p0+u*e2
             ents=[dict(tx=a['d']['tx'],bg=a['d']['bg'],fg=a['d']['fg'],fs=a['d']['fs']) for a in sorted(g,key=lambda a:-a['lv'])]
-            out.append(dict(k='t',x=r2(pos[0]),z=r2(pos[1]),nx=r2(n[0]),nz=r2(n[1]),ux=r2(u[0]),uz=r2(u[1]),b=r2(max(f['y0'],f['g'])),y=3.9,w=1.25,h=0.72,e=ents,id=','.join(a['p']['id'] for a in g)))
+            out.append(dict(_fi=int(fi),_t=float(e2),k='t',x=r2(pos[0]),z=r2(pos[1]),nx=r2(n[0]),nz=r2(n[1]),ux=r2(u[0]),uz=r2(u[1]),b=r2(max(f['y0'],f['g'])),y=3.9,w=1.25,h=0.72,e=ents,id=','.join(a['p']['id'] for a in g)))
             stats['tenant_entries']+=len(g); stats['stacks']+=1
         for g in groups[2:]: stats['dropped']+=len(g)
+# 袖看板が隣の建物の壁・ほかの袖看板に刺さらないよう、壁に沿って動かす（だめなら外す）
+from shapely.geometry import LineString as _LS
+from shapely.strtree import STRtree as _ST
+_FL=[_LS([f['p0'],f['p1']]) for f in F]; _FT=_ST(_FL)
+_placed=[]
+def _blade_ok(x,z,nx,nz,w,own):
+    seg=_LS([(x+nx*0.15,z+nz*0.15),(x+nx*(0.4+w),z+nz*(0.4+w))])
+    for k in _FT.query(seg.buffer(0.25)):
+        if k!=own and _FL[k].distance(seg)<0.25: return False
+    for (px,pz) in _placed:
+        if math.hypot(px-x,pz-z)<1.3: return False
+    return True
+keep=[]
+for it in out:
+    if it['k']!='t': keep.append(it); continue
+    ok=False
+    Lf=F[it['_fi']]['len']
+    for sh in [0,0.5,-0.5,1.0,-1.0,1.5,-1.5,2.0,-2.0,3.0,-3.0]:
+        if not(0.45<=it['_t']+sh<=Lf-0.45): continue
+        x=it['x']+it['ux']*sh; z=it['z']+it['uz']*sh
+        if _blade_ok(x,z,it['nx'],it['nz'],it['w'],it['_fi']): it['x']=r2(x); it['z']=r2(z); ok=True; break
+    if ok: _placed.append((it['x'],it['z'])); keep.append(it)
+    else: stats['blade_dropped']+=len(it['e'])
+out=keep
+for it in out:
+    it.pop('_fi',None); it.pop('_t',None)
+# 別の面に置いた看板どうしが重なる時は、後の方を袖看板にする
+FA=[it for it in out if it['k']=='f']
+for i,a in enumerate(FA):
+    for b in FA[i+1:]:
+        if b['k']!='f' or abs(a['x']-b['x'])>12 or abs(a['z']-b['z'])>12: continue
+        na=np.array([a['nx'],a['nz']]); nb=np.array([b['nx'],b['nz']]); v=np.array([b['x']-a['x'],b['z']-a['z']])
+        if (na@nb>0.9 and abs(v@na)<1.5 and abs(v@np.array([-na[1],na[0]]))<(a['w']+b['w'])/2-0.05) or (na@nb<0.3 and np.linalg.norm(v)<1.0):
+            e=dict(tx=b['tx'],bg=b['bg'],fg=b['fg'],fs=b['fs'])
+            for k in list(b.keys()):
+                if k not in('x','z','nx','nz','b','id'): del b[k]
+            b.update(k='t',ux=r2(-b['nz']),uz=r2(b['nx']),y=3.9,w=1.25,h=0.72,e=[e]); stats['overlap_to_blade']+=1
 print(dict(stats), len(out))
 json.dump(dict(src='© OpenStreetMap contributors (ODbL) — 店名・位置。色・書体は一般的な表現で推定（ロゴは描かない）',items=out),open(os.path.join(SFD,'shopfronts.json'),'w'),ensure_ascii=False,separators=(',',':'))
