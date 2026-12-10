@@ -1,0 +1,1 @@
+(async()=>{ const P=await (await fetch('/__gpts.json')).json(); const out=new Float32Array(P.length); for(let i=0;i<P.length;i++){ let h; try{ h=__Car.hAt(P[i][0],P[i][1],P[i][2]);}catch(e){h=NaN} out[i]=h; } let s=''; const u=new Uint8Array(out.buffer); for(let i=0;i<u.length;i+=32768) s+=String.fromCharCode.apply(null,u.subarray(i,i+32768)); return btoa(s); })()
