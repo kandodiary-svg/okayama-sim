@@ -459,6 +459,8 @@ function facadeTex(kind){
 }
 /* 外壁の材質: 1階と上の階を描き分け、ガラスには空の映り込み・窓ごとに少し違う色（カーテン・ブラインド） */
 const FACADE_UNIFORMS = { uSkyTop:{value:new THREE.Color(0x7fa7cf)}, uSkyHor:{value:new THREE.Color(0xd9e4ea)} };
+const REAL_GAIN = {value: 1.0};   // v141: 写真の壁の色の明るさの倍率（?rg=1.3 で試す）
+if(/[?&]rg=([\d.]+)/.test(location.search)) REAL_GAIN.value = parseFloat(RegExp.$1);
 /* v49: 駅前〜西川の主な建物の外観（写真資料: ユーザー提供の資料集。Wikimedia Commons の CC BY / CC BY-SA / パブリックドメインの写真を見て、形・色・窓割りを合わせた。写真そのものは貼っていない）。
    建物の特定は住所 → 国土地理院の住所検索 → PLATEAU の建物の平面形（+1.2m）。小さい建物から順に判定（大きい平面形が隣の建物を含むため）。
    type: 1 色の違うガラス板のカーテンウォール / 2 反射ガラスのカーテンウォール / 3 横ルーバー / 4 壁に四角い窓 / 5 バルコニーの住宅の塔。
@@ -563,10 +565,10 @@ function facadeMaterial(kind){
   const m=new THREE.MeshPhongMaterial({map:t, vertexColors:true, shininess:28, specular:0x1a1a1a});
   m.onBeforeCompile=(sh)=>{
     sh.uniforms.uSkyTop=FACADE_UNIFORMS.uSkyTop; sh.uniforms.uSkyHor=FACADE_UNIFORMS.uSkyHor; sh.uniforms.uLM = LANDMARK_U;
-    sh.vertexShader = "attribute float aSpec; attribute float aGH; varying float vSpec; varying float vGH; varying vec3 vSW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vSpec = aSpec; vGH = aGH; vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.vertexShader = "attribute float aSpec; attribute float aGH; varying float vSpec; varying float vGH; varying vec3 vSW; attribute float aReal; varying float vReal;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vSpec = aSpec; vGH = aGH; vReal = aReal; vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     const storefront={shop:0.82,office:0.32,curtain:0.27,apt:0.15,house:0.07,house_old:0.13}[kind]||0;
-    sh.uniforms.uStorefront={value:storefront};
-    sh.fragmentShader = "uniform float uStorefront; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW;\n" + FROOM_GLSL + sh.fragmentShader
+    sh.uniforms.uStorefront={value:storefront}; sh.uniforms.uRealGain=REAL_GAIN;
+    sh.fragmentShader = "uniform float uStorefront; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
       .replace("#include <map_fragment>", `
         vec2 fuv = vUv; float flr = floor(fuv.y); vec2 frc = fract(fuv);
         vec2 tuv = vec2(frc.x, flr < 0.5 ? frc.y*0.5 : 0.5 + frc.y*0.5);
@@ -664,6 +666,8 @@ function facadeMaterial(kind){
                   : pk < 0.52 ? vec3(0.60, 0.36, 0.29) : pk < 0.61 ? vec3(0.79, 0.75, 0.70) : pk < 0.68 ? vec3(0.52, 0.53, 0.54) : pk < 0.75 ? vec3(0.83, 0.86, 0.88)
                   : pk < 0.82 ? vec3(0.91, 0.86, 0.72) : pk < 0.87 ? vec3(0.73, 0.78, 0.73) : pk < 0.93 ? vec3(0.67, 0.49, 0.39) : vec3(0.87, 0.87, 0.86);
           float isTile = step(pk, 0.52) + step(0.87, pk) * step(pk, 0.93);
+          // v141: PLATEAU の外壁写真から取り出した、その建物の実際の壁の色（頂点の色・4 バイト目の印）。推定の色の割合は使わない
+          if(vReal > 0.35 && vReal < 0.85){ pc = clamp(vq * uRealGain, 0.0, 1.0); isTile = 0.0; }
           vec3 L3 = vec3(0.30, 0.59, 0.11); vec3 vcN = vq / max(dot(vq, L3), 0.05), pcN = pc / dot(pc, L3);
           vec3 fac = pcN / max(vcN, vec3(0.05)) * mix(1.0, dot(pc, L3) / 0.78, 0.7);
           vec3 wN3 = normalize(cross(dFdx(vSW), dFdy(vSW))); float alw3 = dot(vSW.xz, normalize(vec2(-wN3.z, wN3.x) + 1e-5));
@@ -6564,7 +6568,8 @@ function buildChunks(chunks, bufs, atlas, ortho){
     if(c.col!==undefined){ let cb = new Uint8Array(buf,c.col,c.count*4);
       // v117: 路肩の幕（高さの違う道の間・斜面の道の縁）はコンクリートの擁壁の色に（土色の幕が崖のひだのように見えた）。?noskc=1 で元の色
       if(c.layer==="skirt" && !/[?&]noskc=1/.test(location.search)){ cb = Uint8Array.from(cb); for(let i=0;i<c.count;i++){ const v = 0.92 + 0.08 * ((i * 7919) % 13) / 12; cb[i*4]=Math.round(168*v); cb[i*4+1]=Math.round(166*v); cb[i*4+2]=Math.round(158*v); } }
-      const ib=new THREE.InterleavedBuffer(cb,4); geo.setAttribute("color", new THREE.InterleavedBufferAttribute(ib,3,0,true)); }
+      const ib=new THREE.InterleavedBuffer(cb,4); geo.setAttribute("color", new THREE.InterleavedBufferAttribute(ib,3,0,true));
+      if(c.mat.startsWith("facade_")) geo.setAttribute("aReal", new THREE.InterleavedBufferAttribute(ib,1,3,true)); }   // v141: 実際の壁の色の印（100〜200。255 は印なし）
     if(c.nrm!==undefined){ const ib=new THREE.InterleavedBuffer(new Int8Array(buf,c.nrm,c.count*4),4); geo.setAttribute("normal", new THREE.InterleavedBufferAttribute(ib,3,0,true)); }
     else geo.computeVertexNormals();
     geo.computeBoundingSphere();
