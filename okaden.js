@@ -3539,6 +3539,7 @@ const ShopFronts = (() => {
   function fitText(g, t, x, y, w, h, font, weight){
     let fs = h; g.font = weight + Math.floor(fs) + "px " + font; const mw = g.measureText(t).width;
     if(mw > w) { fs *= w / mw; g.font = weight + Math.floor(fs) + "px " + font; }
+    if(g._edge){ g.save(); g.shadowColor = "transparent"; g.lineJoin = "round"; g.lineWidth = Math.max(1.5, fs * 0.09); g.strokeStyle = g._edge; g.strokeText(t, x + w / 2, y + h / 2 + fs * 0.04); g.restore(); }
     g.fillText(t, x + w / 2, y + h / 2 + fs * 0.04);
   }
   function vertText(g, t, x, y, w, h, font){
@@ -3738,7 +3739,9 @@ const ShopFronts = (() => {
       }
       else if(kind === "l"){   // 切り文字（地は透明）
         g.fillStyle = it.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowOffsetY = Math.max(1, rh * 0.04);
-        fitText(g, it.tx, rx, ry + rh * 0.05, rw, rh * 0.9, fam(it.fs), "bold ");
+        // v142: 切り文字の縁（金属の文字の側面の光り）。壁と同じような暗さの文字でも読めるように、文字と反対の明るさの細い縁
+        { const c = new THREE.Color(it.fg); g._edge = (c.r * 0.3 + c.g * 0.59 + c.b * 0.11) < 0.45 ? "rgba(236,233,226,0.85)" : "rgba(28,28,30,0.75)"; }
+        fitText(g, it.tx, rx, ry + rh * 0.05, rw, rh * 0.9, fam(it.fs), "bold "); g._edge = null;
       }
       g.restore();
     });
