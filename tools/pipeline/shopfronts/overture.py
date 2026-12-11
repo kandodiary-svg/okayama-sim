@@ -1,5 +1,6 @@
 """Overture Maps Places（CDLA Permissive 2.0）を OSM の POI と同じ形にして足す。OSM に同じ名前が 60m 以内にあれば OSM を使う。
 取得: overture_fetch.py（DuckDB で公開の parquet を範囲だけ読む）-> $SFW/places.json"""
+from pois import inreg
 import os, json, re, math
 SFD=os.environ.get('SFW','/tmp/sf')
 SKIP={'parking','atm','park','bridge','train_station','bus_station','historic_site','monument','rental_kiosk','package_locker','christian_place_of_worship','buddhist_place_of_worship','shinto_shrine','landmark_and_historical_building','river','lake','structure_and_geography','public_toilet','parking_lot','bicycle_sharing_location','travel_and_transportation','transportation','taxi_service','car_rental_service','charging_station','gas_station','auto_dealer','plaza','public_plaza','playground','residential_building','apartment_building','office_building','building','community_and_government'}
@@ -41,13 +42,17 @@ def load(osm):
     def nm(s): return re.sub(r'[\s・\-ー_.,!！&＆\'’()（）]','',s or '').lower()
     out=[]; seen=[]
     O=[(nm(p['name']),p['x'],p['z']) for p in osm]
+    import collections
+    HOT=collections.Counter((round(e['lon'],3),round(e['lat'],3)) for e in d)   # v140: 住所の地区の代表点に集まった点（区役所の位置などに数十件が重なる）は位置が分からないので使わない
+    HOT2=collections.Counter((round(e['lon'],4),round(e['lat'],4)) for e in d)
     for e in sorted(d,key=lambda e:-e['confidence']):
         if e['confidence']<0.6 or not e.get('name'): continue
+        if HOT2[(round(e['lon'],4),round(e['lat'],4))]>=12: continue
         if e.get('operating_status') in('permanently_closed','temporarily_closed','closed'): continue
         t=(e.get('taxonomy') or {}).get('primary'); b=e.get('basic_category')
         if (t or b) in SKIP or b in SKIP: continue
         x=(e['lon']-133.91968)*91545; z=(34.66551-e['lat'])*110540
-        if not(-130<x<1700 and -460<z<980): continue
+        if not inreg(x,z): continue
         n=nm(e['name'])
         if len(n)<1: continue
         if re.fullmatch(r'[\x20-\x7e]+',e['name']) and len(e['name'].split())>=4: continue   # ローマ字に直した長い名前（看板とちがう）
