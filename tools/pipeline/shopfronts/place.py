@@ -21,6 +21,9 @@ EX=json.load(open(os.path.join(REPO,'data/signs.json')))
 VAR=str.maketrans('證會國髙﨑邊邉澤濱齋齊廣瀨眞櫻','証会国高崎辺辺沢浜斎斎広瀬真桜')
 def norm(s): return re.sub(r'[\s・\-ー_.,!！&＆]','',s).lower().translate(VAR)
 def samen(a,b): return a==b or (len(a)>=3 and len(b)>=3 and (a in b or b in a))
+def near1(a,b):
+    """v144: 同じ長さで 1 文字だけ違う（OSM と Overture の誤字・読み違い。例 遠藤医院／清藤医院）"""
+    return len(a)==len(b)>=3 and sum(x!=y for x,y in zip(a,b))==1
 def level(t):
     for k in ('level','addr:floor'):
         v=t.get(k)
@@ -37,7 +40,7 @@ from style import display as _disp
 for p in P: p['_dn']=norm(_disp(p)[0]['tx'])
 for p in P:
     nn=norm(p['name'])
-    if any(((samen(norm(q['name']),nn) or (len(p['_dn'])>=2 and q['_dn']==p['_dn'])) and math.hypot(q['x']-p['x'],q['z']-p['z'])<30 or (min(len(p['_dn']),len(q['_dn']))>=2 and (p['_dn'] in q['_dn'] or q['_dn'] in p['_dn']) and math.hypot(q['x']-p['x'],q['z']-p['z'])<15)) for q in keep): stats['samename']=stats.get('samename',0)+1; continue
+    if any(((samen(norm(q['name']),nn) or (len(p['_dn'])>=2 and q['_dn']==p['_dn'])) and math.hypot(q['x']-p['x'],q['z']-p['z'])<30 or (near1(norm(q['name']),nn) and math.hypot(q['x']-p['x'],q['z']-p['z'])<10) or (min(len(p['_dn']),len(q['_dn']))>=2 and (p['_dn'] in q['_dn'] or q['_dn'] in p['_dn']) and math.hypot(q['x']-p['x'],q['z']-p['z'])<15)) for q in keep): stats['samename']=stats.get('samename',0)+1; continue
     keep.append(p)
 P=keep
 # unblock.py --ban: この店をこの壁に付けると前を建物にふさがれる → その壁は使わない
