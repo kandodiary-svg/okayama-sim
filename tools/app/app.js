@@ -39,7 +39,9 @@ const DriveView = (() => {
     e.preventDefault(); toggle();
   });
   apply();
-  return { get focused(){ return enabled; }, get motion(){ return reduced.matches ? 0.26 : 1; } };
+  // v143: 揺れの強さ（設定の「揺れ」: 弱め 0.45・標準 1・強め 1.6）。OS の「視差効果を減らす」ではさらに 0.26 倍
+  let shake = 1;
+  return { get focused(){ return enabled; }, get motion(){ return (reduced.matches ? 0.26 : 1) * shake; }, setShake(k){ shake = k; } };
 })();
 
 function dampedMotion(){ return { value:0, speed:0 }; }
@@ -9871,7 +9873,12 @@ function limitAt(s){ return S.speedLim[Math.min(S.speedLim.length-1, idxAt(s))];
 
 /* ---------------- カメラ ---------------- */
 const railCab = { pitch:dampedMotion(), roll:dampedMotion(), bounce:dampedMotion(), lastV:0, ready:false, glance:0, left:false, right:false };
+/* v143: レールの継目・分岐を車輪が通るたびに運転台が「ゴトン」と揺れる（Snd が継目の音を鳴らす時刻に合わせて呼ぶ）。
+   d: 何秒後か、v: 強さ 0〜1 */
+const railKicks=[];
+function railJointKick(d, v){ if(railKicks.length<24) railKicks.push({t:performance.now()+d*1000, v}); }
 function resetRailCab(){
+  railKicks.length=0;
   resetMotion(railCab.pitch); resetMotion(railCab.roll); resetMotion(railCab.bounce);
   railCab.lastV=0; railCab.ready=false; railCab.glance=0; railCab.left=false; railCab.right=false; S._headYaw=0; S._cabLight=null;
 }
@@ -9901,10 +9908,14 @@ function updateRailCab(dt){
   if(stopped && railCab.pitch.value < -0.001) railCab.pitch.speed += Math.min(0.035, -railCab.pitch.value*3);
   railCab.lastV=v;
   const lateral=Math.max(-2.1,Math.min(2.1,v*v*curvature));
-  const pitch=dampMotion(railCab.pitch, S.acc/3.6*(V.hs ? 0.006 : V.jr ? 0.012 : 0.017), V.hs ? 4 : 6, dt)*motion;
-  const roll=dampMotion(railCab.roll, lateral*(V.hs ? 0.005 : V.jr ? 0.009 : 0.014), V.hs ? 3.5 : 5, dt)*motion;
-  const gain=Math.min(1,v/(V.hs ? 38 : 8))*(V.hs ? 0.007 : V.oneH ? 0.010 : 0.016);
-  const buzz=gain*(0.61*Math.sin(pos*0.78)+0.39*Math.sin(pos*1.83+0.8));
+  const pitch=dampMotion(railCab.pitch, S.acc/3.6*(V.hs ? 0.007 : V.jr ? 0.015 : 0.021), V.hs ? 4 : 6, dt)*motion;
+  const swayR=Math.min(1,v/(V.hs?50:12))*(V.hs?0.0018:V.jr?0.0045:0.006)*(0.6*Math.sin(pos*0.21+0.4)+0.4*Math.sin(pos*0.57+1.9));   // v143: 左右のゆっくりした揺れ
+  const roll=dampMotion(railCab.roll, lateral*(V.hs ? 0.006 : V.jr ? 0.011 : 0.017)+swayR, V.hs ? 3.5 : 5, dt)*motion;
+  // v143: 揺れを強めに。路面電車は併用軌道の凹凸で細かく、在来線はゆったりした上下と左右の揺れ（蛇行）、新幹線は小さく
+  const gain=Math.min(1,v/(V.hs ? 38 : 8))*(V.hs ? 0.010 : V.oneH ? 0.016 : V.jr ? 0.020 : 0.024);
+  const buzz=gain*(0.5*Math.sin(pos*0.78)+0.3*Math.sin(pos*1.83+0.8)+0.2*Math.sin(pos*3.71+2.1));
+  { const now=performance.now(); for(let i=railKicks.length-1;i>=0;i--){ const k=railKicks[i]; if(k.t>now) continue; railKicks.splice(i,1);
+      railCab.bounce.speed+=k.v*(V.hs?0.10:V.jr?0.30:0.38); railCab.roll.speed+=(Math.random()-0.5)*k.v*(V.hs?0.01:0.05); railCab.pitch.speed+=k.v*(V.jr?0.004:0.008); } }
   const bounce=dampMotion(railCab.bounce,buzz,V.hs ? 9 : 13,dt)*motion;
   railCab.glance+=(((railCab.left?1:0)-(railCab.right?1:0))*0.24-railCab.glance)*(1-Math.exp(-dt*8));
   S._headYaw=railCab.glance;
@@ -10098,7 +10109,7 @@ const Dia = (() => {
          読み込めない場合のみブラウザの音声合成で代替。 */
 Veh.wipeCb = (up) => { if(typeof Snd !== "undefined") Snd.wiper(up); };   // v41.14: ワイパーが払うたびに音（vehicles.js から呼ばれる）
 const Snd = (() => {
-  let ctx = null, master = null, sfxBus = null, annBus = null, on = true;
+  let ctx = null, master = null, sfxBus = null, annBus = null, on = true, outG = null, meter = null, vol = 1.0;   // v143: vol = 設定「効果音」の大きさ（FeelUI）
   let cabFilter, paHP, paLP, paPresence, paAudience, paEcho, paDucker;
   const buf = {};
   let rollLo = null, rollHi = null, gLo, gHi, motorG, motorO1, motorO2, motorF, hsL = null;   // v39: 新幹線の車内録音（アイドル・巡航・轟音の3層）
@@ -10150,8 +10161,12 @@ const Snd = (() => {
     }
     for(const ev of ["pointerdown", "touchend", "click", "keydown"]) document.addEventListener(ev, unlock, true);
     document.addEventListener("visibilitychange", () => { if(!document.hidden && ctx.state !== "running" && !(window.__Pause && window.__Pause.on)) ctx.resume().catch(()=>{}); });
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -7; comp.ratio.value = 3; comp.attack.value = 0.008; comp.release.value = 0.26;
-    master.connect(comp).connect(ctx.destination);
+    // v143: 全体を大きく。ゆるい圧縮（まとまり）→ 音量（設定「効果音」）→ 速いリミッター（割れないように頭を抑える）
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 2.6; comp.attack.value = 0.006; comp.release.value = 0.22;
+    outG = ctx.createGain(); outG.gain.value = vol;
+    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.0015; lim.release.value = 0.09;
+    meter = ctx.createAnalyser(); meter.fftSize = 2048;
+    master.connect(comp).connect(outG).connect(lim).connect(ctx.destination); lim.connect(meter);
     sfxBus = ctx.createGain(); sfxBus.gain.value = 1.30;
     cabFilter = ctx.createBiquadFilter(); cabFilter.type = "highshelf"; cabFilter.frequency.value = 2300;
     paDucker = ctx.createGain(); paDucker.gain.value = 1; sfxBus.connect(cabFilter).connect(paDucker).connect(master);
@@ -10210,11 +10225,14 @@ const Snd = (() => {
     s.start(ctx.currentTime + (opt.delay || 0), Math.min(opt.offset || 0, Math.max(0, s.buffer.duration-0.01)), opt.dur);
     return {s, g};
   }
-  function thump(t, v){                           // レール継目（録音にも含まれるため控えめに）
-    const o = ctx.createOscillator(); o.type="sine"; o.frequency.setValueAtTime(80, t); o.frequency.exponentialRampToValueAtTime(40, t+0.12);
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.45*v, t+0.006); g.gain.exponentialRampToValueAtTime(0.0001, t+0.18);
+  function thump(t, v){                           // レール継目: 低い「ドン」＋車輪がレールの切れ目を叩く金属の「カタン」（v143: 大きく・金属音を足す）
+    const o = ctx.createOscillator(); o.type="sine"; o.frequency.setValueAtTime(85, t); o.frequency.exponentialRampToValueAtTime(38, t+0.12);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.62*v, t+0.005); g.gain.exponentialRampToValueAtTime(0.0001, t+0.2);
     o.connect(g).connect(sfxBus); transients.add(o);
-    o.onended=()=>{transients.delete(o);o.disconnect();g.disconnect();}; o.start(t); o.stop(t+0.2);
+    o.onended=()=>{transients.delete(o);o.disconnect();g.disconnect();}; o.start(t); o.stop(t+0.22);
+    if(noiseBuf){ const n = ctx.createBufferSource(); n.buffer = noiseBuf; const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 900 + Math.random() * 500; f.Q.value = 1.6; const h = ctx.createGain();
+      h.gain.setValueAtTime(0.0001, t); h.gain.exponentialRampToValueAtTime(0.5 * v, t + 0.003); h.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      n.connect(f).connect(h).connect(sfxBus); transients.add(n); n.onended = () => { transients.delete(n); n.disconnect(); f.disconnect(); h.disconnect(); }; n.start(t, Math.random() * 2, 0.08); }
   }
   const sm = (a,b,x) => { const t = Math.min(1, Math.max(0, (x-a)/(b-a))); return t*t*(3-2*t); };
   let noiseBuf = null, windN = null, rumbN = null, hissN = null, lastTun = false, atcTimer = null, railN = null, floorN = null, dslO1 = null, dslO2 = null, dslF = null, dslG = null, dslLfo = null, dslRpm = 600;
@@ -10299,7 +10317,7 @@ const Snd = (() => {
     const iv = (lineK === "tsuyama" || lineK === "kibi") ? 25 : 200;
     if(vk > 3){
       if(st.pos - jrJointAt >= iv){ jrJointAt = st.pos; const ms = vk / 3.6, vol = Math.min(1, 0.20 + vk / 105) * (iv > 100 ? 0.53 : 0.74);
-        for(const d of [1.2, 3.3, 15.1, 17.2]) thump(t + d / ms, vol); }
+        for(const d of [1.2, 3.3, 15.1, 17.2]){ thump(t + d / ms, vol); railJointKick(d / ms, vol * (iv > 100 ? 1.3 : 1)); } }
     } else jrJointAt = st.pos;
   }
   function jrHorn(){   // 在来線の空気笛（2 音の和音）
@@ -10402,7 +10420,7 @@ const Snd = (() => {
       if(st.pos - lastJoint >= 25){
         lastJoint=st.pos; const ms=v/3.6, vol=Math.min(0.64,0.16+v/75)*(old?1:0.66);
         const axles=old ? [0,1.7,6.7,8.4] : [0,1.8,8.6,10.4];
-        for(const d of axles) if(d/ms<5) thump(t+d/ms,vol);
+        for(const d of axles) if(d/ms<5){ thump(t+d/ms,vol); railJointKick(d/ms,vol*1.2); }
       }
     } else lastJoint = st.pos;
   }
@@ -10689,6 +10707,41 @@ const Snd = (() => {
     return (bkv = b);
   }
   function bikeOff(t){ if(!bkv) return; for(const g of [bkv.g, bkv.ng, bkv.wg]) g.gain.setTargetAtTime(0, t, 0.03); }
+  /* v143: 車・バス・トラック・バイクの音を足す（合成。録音ではない）
+       ・エンジンの爆発の基音と倍音（4 気筒: 回転数/30 Hz）: 録音のループの下に重ねて、回転の高さがはっきり分かるように。軽く歪ませて荒さを出す
+       ・吸気の「ゴー」（踏み込みと回転で大きく）
+       ・風切り音（速さの 2 乗。車内ではこもらせる）、タイヤが路面から拾う低い「ゴー」（ロードノイズの低音・路面が粗いと大きい）
+       ・段差の「ゴトン」（rideBump。車体の揺れと同じ時刻）: 低い衝撃＋サスペンションの「コトッ」、バス・トラックは車内の物がカタカタ */
+  let dx = null, carGear = 1, carShiftAt = -9;
+  function driveLayer(){
+    if(dx || !noiseBuf) return dx;
+    const x = {}, N = 20, re = new Float32Array(N), im = new Float32Array(N);
+    for(let k = 1; k < N; k++) im[k] = (k === 1 ? 1 : k === 2 ? 0.55 : k === 4 ? 0.35 : 0.5 / k) * (k % 2 ? 1 : 0.8);
+    x.eo = ctx.createOscillator(); x.eo.setPeriodicWave(ctx.createPeriodicWave(re, im)); x.eh = ctx.createOscillator(); x.eh.type = "triangle";
+    const hg = ctx.createGain(); hg.gain.value = 0.4;
+    x.ws = ctx.createWaveShaper(); { const c = new Float32Array(1024); for(let i = 0; i < 1024; i++){ const u = i / 511.5 - 1; c[i] = Math.tanh(u * 2.2) / Math.tanh(2.2); } x.ws.curve = c; }
+    x.elp = ctx.createBiquadFilter(); x.elp.type = "lowpass"; x.elp.frequency.value = 500; x.elp.Q.value = 0.9;
+    x.eg = ctx.createGain(); x.eg.gain.value = 0;
+    x.eo.connect(x.ws); x.eh.connect(hg).connect(x.ws); x.ws.connect(x.elp).connect(x.eg).connect(sfxBus); x.eo.start(); x.eh.start();
+    const nz = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; s.start(0, Math.random() * 2.5); const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(sfxBus); return { fl, g }; };
+    x.in = nz("bandpass", 500, 0.8); x.wind = nz("lowpass", 900, 0.5); x.rum = nz("lowpass", 110, 0.8);
+    return (dx = x);
+  }
+  function rideBump(s, front, sp){
+    if(!ctx || !on || !eng || (S.mode !== "car" && S.mode !== "bus")) return;
+    const C = Car.C, t = ctx.currentTime, inside = C.view === "driver", big = S.mode === "bus" || C.profile === "truck", bike = C.profile === "bike";
+    const k = Math.min(1.6, s) * (inside ? 1 : 0.6) * (big ? 1.15 : bike ? 0.7 : 1);
+    if(k < 0.02) return;
+    const o = ctx.createOscillator(); o.type = "sine"; o.frequency.setValueAtTime(front ? 74 : 62, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.16);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * k, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+    o.connect(g).connect(sfxBus); transients.add(o); o.onended = () => { transients.delete(o); o.disconnect(); g.disconnect(); }; o.start(t); o.stop(t + 0.26);
+    const burst = (f, type, q, gain, len, at) => { if(!noiseBuf) return; const n = ctx.createBufferSource(); n.buffer = noiseBuf; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const h = ctx.createGain(); const t0 = t + (at || 0);
+      h.gain.setValueAtTime(0.0001, t0); h.gain.exponentialRampToValueAtTime(gain, t0 + 0.004); h.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      n.connect(fl).connect(h).connect(sfxBus); transients.add(n); n.onended = () => { transients.delete(n); n.disconnect(); fl.disconnect(); h.disconnect(); }; n.start(t0, Math.random() * 2, len + 0.02); };
+    burst(320, "lowpass", 0.7, 0.55 * k, 0.11);                 // タイヤが段を叩く「ドッ」
+    burst(190 + Math.random() * 80, "bandpass", 2.5, 0.3 * k, 0.06, 0.02);   // サスペンションの「コトッ」
+    if(big && inside) for(let i = 0, n = 2 + Math.floor(Math.random() * 4); i < n; i++) burst(2200 + Math.random() * 1800, "bandpass", 3, 0.09 * k * (0.5 + Math.random()), 0.025, 0.03 + Math.random() * 0.28);   // 車内の物・窓のカタカタ
+  }
   function carSound(C){
     if(!ctx) return;
     if(!eng){
@@ -10707,7 +10760,9 @@ const Snd = (() => {
     const t = ctx.currentTime, set = (n, v, tc) => { if(n) n.g.gain.setTargetAtTime(v, t, tc || 0.1); };
     if(!on || !C.active || (S.mode!=="bus" && S.mode!=="car")){
       for(const k of ["car","bus","road","cabin","sq"]) set(eng[k],0);
-      eng.dieselGain.gain.setTargetAtTime(0,t,0.05); eng.bp.gain.setTargetAtTime(0,t,0.02); bikeOff(t); return;
+      eng.dieselGain.gain.setTargetAtTime(0,t,0.05); eng.bp.gain.setTargetAtTime(0,t,0.02); bikeOff(t);
+      if(dx) for(const n of [dx.eg, dx.in.g, dx.wind.g, dx.rum.g]) n.gain.setTargetAtTime(0, t, 0.05);
+      return;
     }
     const bus = S.mode === "bus" || C.profile === "truck", sp = Math.abs(C.v), inside = C.view === "driver", bike = C.profile === "bike" && S.mode === "car";
     const r = Math.max(0, Math.min(1, (C.rpm - 800) / 5200));
@@ -10764,6 +10819,31 @@ const Snd = (() => {
     // 後退時の警告音: 約 1kHz を 0.4 秒ごとに断続
     const beepOn = bus && C.gear === "R" && (ctx.currentTime % 0.86) < 0.36;
     eng.bp.gain.setTargetAtTime(beepOn ? 0.06 : 0, t, 0.01);
+    // v143: 合成の層（エンジンの爆発音・吸気・風切り・路面の低い唸り）
+    const x = driveLayer();
+    if(x){
+      const rough = C.rough || 1, wet = Env.st.rain ? 1.15 : 1, thr = C.fall ? 0 : (C.thr || 0);
+      // 風切り: 速さの 2 乗。車内はこもって小さく、外は明るく大きく。バイクは bikeVoice の風があるので控えめ
+      const w = Math.min(1.3, (sp / 30) * (sp / 30));
+      x.wind.g.gain.setTargetAtTime((bike ? 0.08 : inside ? (bus ? 0.13 : 0.2) : 0.16) * w, t, 0.2);
+      x.wind.fl.frequency.setTargetAtTime(inside ? 500 + sp * 18 : 1100 + sp * 45, t, 0.3);
+      // 路面の低い唸り: 速さと路面の粗さ
+      x.rum.g.gain.setTargetAtTime((inside ? (bus ? 0.28 : 0.32) : 0.16) * sm(0, 22, sp) * Math.min(1.8, 0.7 + 0.3 * rough) * wet * (bike ? 0.6 : 1), t, 0.15);
+      x.rum.fl.frequency.setTargetAtTime(70 + sp * 2.2, t, 0.3);
+      if(bike || bus){ x.eg.gain.setTargetAtTime(0, t, 0.06); x.in.g.gain.setTargetAtTime(0, t, 0.06); }
+      else {
+        // 4 気筒: 基音 = 回転数/30。0.5 次（気筒ごとのばらつき）を少し。変速の瞬間は一瞬抜ける
+        const f = Math.max(20, C.rpm / 30), gN = C.gearN || 1;
+        if(gN > carGear && thr > 0.15) carShiftAt = t; carGear = gN;
+        const cut = 1 - 0.55 * Math.max(0, 1 - (t - carShiftAt) / 0.22);
+        x.eo.frequency.setTargetAtTime(f, t, 0.03); x.eh.frequency.setTargetAtTime(f * 0.5 * 1.003, t, 0.03);
+        x.elp.frequency.setTargetAtTime((inside ? 220 : 320) + thr * (inside ? 900 : 1600) + r * (inside ? 700 : 1400), t, 0.06);
+        x.eg.gain.setTargetAtTime((inside ? 0.032 : 0.042) * (0.4 + 0.8 * thr + 0.3 * r) * cut, t, 0.05);
+        x.in.fl.frequency.setTargetAtTime(300 + C.rpm * 0.22, t, 0.08);
+        x.in.g.gain.setTargetAtTime((inside ? 0.11 : 0.08) * thr * (0.3 + r) * cut, t, 0.08);
+        if(eng.car) eng.car.g.gain.setTargetAtTime((inside ? 0.3 : 0.42) * (0.5 + thr * 0.7) * cut, t, 0.05);
+      }
+    }
   }
   /* v136: バスの上級者モードの音。bx: 1 回鳴らす（まだ読み込んでいなければ読み込みだけ）/ bxLoop: ループ（セル・警報ブザー）の音量 / bxDoor: 前扉（折戸）の音 */
   const BXN = Object.keys(FILES2).filter(k => k.startsWith("bx_"));
@@ -10778,7 +10858,13 @@ const Snd = (() => {
   function bxDoor(open, g, delay){ const inside = Car.C.view === "driver";
     play(open ? "bus_door_open" : "bus_door_close", { gain: (inside ? 0.76 : 0.49) * (g || 1), rate: 0.96 + Math.random() * 0.07, delay: delay || 0 });
     if(open) play("bus_air", { gain: (inside ? 0.17 : 0.29) * (g || 1), rate: 1.35, delay: (delay || 0) + 0.12, dur: 0.32 }); }
-  function carHit(v){ play("car_crash", {gain: Math.min(1, 0.3 + v / 12), rate: S.mode === "bus" ? 0.75 : 1}); }
+  function carHit(v){ play("car_crash", {gain: Math.min(1.2, 0.35 + v / 10), rate: S.mode === "bus" ? 0.75 : 1});
+    if(ctx && on){ const t = ctx.currentTime, k = Math.min(1, 0.3 + v / 14), o = ctx.createOscillator(); o.type = "sine"; o.frequency.setValueAtTime(64, t); o.frequency.exponentialRampToValueAtTime(26, t + 0.35);   // v143: 車体が受ける低い衝撃
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.8 * k, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(g).connect(sfxBus); o.start(t); o.stop(t + 0.55); } }
+  // v143: 効果音の大きさ（設定）。level() = 出口の音の大きさ（dBFS の実効値・ピーク。試験用）
+  function setVol(k){ vol = k; if(outG && ctx) outG.gain.setTargetAtTime(k, ctx.currentTime, 0.05); }
+  function level(){ if(!meter) return null; const a = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(a); let s2 = 0, pk = 0; for(const v of a){ s2 += v * v; pk = Math.max(pk, Math.abs(v)); }
+    return { rms: +(10 * Math.log10(s2 / a.length + 1e-12)).toFixed(1), peak: +(20 * Math.log10(pk + 1e-9)).toFixed(1) }; }
     // 試験用: 読み込んだ音・ループの音量
   let plays = 0; const _play = play; play = function(n, o){ plays++; Snd._last = n; return _play(n, o); };
   function debug(){ const g = o => o ? +o.g.gain.value.toFixed(3) : null; return { ctx: ctx && ctx.state, bufs: Object.keys(buf).length, plays, last: Snd._last,
@@ -10933,7 +11019,7 @@ const Snd = (() => {
   }
   function pause(p){ try { if("speechSynthesis" in window){ if(p) speechSynthesis.pause(); else speechSynthesis.resume(); } } catch(e){}   // v97: 一時停止中は読み上げ（放送）も止める
     if(!ctx) return; try { if(p) ctx.suspend(); else ctx.resume(); } catch(e){} }
-  return {bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, wiper, get on(){ return on; }};
+  return {rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, wiper, get on(){ return on; }};
 })();
 
 /* 放送文は audio/ann.json（提供の書き起こしを整えた文面。広告は除外、運賃は改定があるため入れていない）。 */
@@ -11697,8 +11783,79 @@ const Car = (() => {
               lean: 0, leanV: 0, dCur: 0, kS: 0, kSd: 0, fall: false, fallT: 0, absK: 1, tcK: 1, shT: 0, gearN: 1, loT: 0, util: 0 };   // v41.19: バイクの状態（傾き・長押し・転倒・ABS・ギア）
   const busRide = { pitch:dampedMotion(), roll:dampedMotion(), heave:dampedMotion() };
   function resetBusRide(){
-    resetMotion(busRide.pitch); resetMotion(busRide.roll); resetMotion(busRide.heave);
+    resetMotion(busRide.pitch); resetMotion(busRide.roll); resetMotion(busRide.heave); resetRide();
     C.pitch=C.roll=C.acc=C.accF=C.latF=C.thr=C.brk=C.kT=C.kB=C._rT=0; C._pv=0; C.busStopHold=true;
+  }
+  /* v143: 走行中の揺れ（乗り心地）。車体を「ばね＋ダンパー」（少し行き過ぎて戻る）で支える:
+       ・加速で後ろが沈み（スクォート）ブレーキで前が沈む（ノーズダイブ）。止まった瞬間に揺り戻す。曲がると外へロール
+       ・路面の細かな凹凸（速さに比例。歩道・路面の外はもっと粗い）と、ゆっくりしたうねり
+       ・マンホール・舗装の継ぎ目・継ぎ当て（数十 m ごとにランダム）: 前輪→後輪の順に「ゴトン」（音も鳴らす）
+       ・路面の高さの折れ（橋の取り付け・坂の始まりと終わり）で沈み込み・浮き上がり
+       ・変速のショック、アイドリングの微振動（ディーゼルのバス・トラックは大きめ）、衝突の衝撃
+     運転席の視点は車体に固定なので、そのまま視界が揺れる。さらに頭が慣性で前後・左右に振られる（headX/headZ）。
+     強さ = 設定「揺れ」×（OS の「視差効果を減らす」では 0.26）＝ DriveView.motion。以前の揺れ（v41 まで）は乗用車でブレーキの向きが逆だった */
+  const RIDE = {   // f: ばねの固有振動数 Hz / z: 減衰比 / tex: 路面の凹凸の拾いやすさ / eng: エンジンの微振動 / bump: 段差の効き
+    sedan: { f: 1.35, z: 0.30, pf: 1.25, pz: 0.34, rf: 1.05, rz: 0.36, pK: 0.0047, rK: 0.0076, tex: 1.0, eng: 0.35, bump: 1.0, head: 1.0 },
+    truck: { f: 1.75, z: 0.26, pf: 1.5, pz: 0.30, rf: 1.15, rz: 0.30, pK: 0.006, rK: 0.0115, tex: 1.55, eng: 0.8, bump: 1.35, head: 1.15 },
+    bus:   { f: 1.0, z: 0.24, pf: 0.85, pz: 0.28, rf: 0.8, rz: 0.30, pK: 0.0078, rK: 0.0135, tex: 1.25, eng: 1.0, bump: 1.25, head: 1.25 },
+    bike:  { f: 1.9, z: 0.36, pf: 1.7, pz: 0.38, rf: 1, rz: 1, pK: 0.0105, rK: 0, tex: 0.9, eng: 0.55, bump: 0.9, head: 0.8 } };
+  const R = { hv: 0, hs: 0, pv: 0, ps: 0, rv: 0, rs: 0, hx: 0, hxs: 0, hz: 0, hzs: 0, bumpAt: 30, q: [], vh: 0, h0: NaN, ph: 0, eph: 0, shk: 0, lastV: 0, lastA: 0, gear: 1, jit: [0, 0, 0], t: 0 };
+  function resetRide(){ for (const k of ["hv", "hs", "pv", "ps", "rv", "rs", "hx", "hxs", "hz", "hzs", "vh", "shk", "lastV", "lastA"]) R[k] = 0; R.q.length = 0; R.h0 = NaN; R.bumpAt = C.odo + 20 + Math.random() * 40; }
+  const hsh = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; };
+  const vnoise = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hsh(i) * (1 - u) + hsh(i + 1) * u; };
+  function rideStep(dt, grade, bank, corner, sp, hit) {
+    const Q = P.bike ? RIDE.bike : P === PROFILES.bus ? RIDE.bus : P === PROFILES.truck ? RIDE.truck : RIDE.sedan, K = DriveView.motion;
+    R.t += dt;
+    // 体に感じる前後の加速度（坂の成分を除く）と横の加速度
+    const big = P === PROFILES.bus || P === PROFILES.truck, along = Math.max(big ? -5.5 : -8, Math.min(big ? 3 : 5.5, C.acc + 9.8 * grade)), lat = Math.max(-8, Math.min(8, corner));
+    // 路面の粗さ: 車道 1・歩道や交通島 1.9・道の外 2.6。雨は少しだけ増す
+    const kd = kindAt(C.x, C.z, C.h), rough = (kd === 1 ? 1 : kd === 2 ? 1.9 : 2.6) * Q.tex, vf = Math.min(1, sp / 14), vf2 = Math.min(1, sp / 4); C.rough = rough / Q.tex;
+    // 段差（前輪 → 後輪）。数十 m ごと。速いほど強く当たる
+    if (C.odo >= R.bumpAt) {
+      const s = (0.3 + 0.7 * Math.random() * Math.random() + (Math.random() < 0.12 ? 0.6 : 0)) * Math.sqrt(rough / Q.tex) * Q.bump;
+      R.bumpAt = C.odo + (kd === 1 ? 14 + Math.random() * 60 : 5 + Math.random() * 18);
+      if (sp > 1.2 && !C.fall) { R.q.push({ t: R.t, s, w: 1 }); R.q.push({ t: R.t + P.L / Math.max(1.2, sp), s: s * 0.85, w: -1 }); }
+    }
+    for (let i = R.q.length - 1; i >= 0; i--) { const b = R.q[i]; if (b.t > R.t) continue; R.q.splice(i, 1);
+      const I = b.s * 0.11 * Math.pow(Math.min(1, sp / 13), 0.7);           // 上向きの速度の衝撃 m/s
+      R.hs += I; R.ps += b.w * I / (P.L * 0.5) * 0.7; R.rs += (Math.random() - 0.5) * 2 * I / (P.wid * 0.5) * 0.35;
+      R.shk = Math.max(R.shk, 0.18 * b.s * Math.min(1, sp / 12));
+      if (Snd.rideBump) Snd.rideBump(b.s * Math.min(1, 0.25 + sp / 16), b.w > 0, sp); }
+    // 路面の高さの折れ: 車の上下の速さが変わった分だけ車体は遅れる（坂の上り始め・下り終わりで沈み、峠で浮く）
+    if (R.h0 === R.h0) { const vh = (C.h - R.h0) / Math.max(1e-3, dt); const dv = Math.max(-0.35, Math.min(0.35, vh - R.vh)); R.hs -= dv * 0.55; R.ps -= dv * 0.12 * Math.sign(C.v || 1); R.vh = vh; }
+    R.h0 = C.h;
+    // 止まった瞬間の揺り戻し・変速のショック・衝突
+    if (R.lastV > 0.6 && sp < 0.05 && R.lastA < -0.8) { R.ps += Math.min(0.05, -R.lastA * 0.008); if (Snd.rideBump) Snd.rideBump(0.18, true, 0); }
+    if (!P.bike && C.gearN !== R.gear) { if (C.gearN > R.gear && C.thr > 0.2) { R.ps -= 0.018 * C.thr; R.hzs += 0.05 * C.thr; } R.gear = C.gearN; }
+    if (C._impact) { const s = Math.min(1, C._impact / 11); R.hs -= 0.45 * s; R.ps -= 0.5 * s * Math.sign(C._impact); R.rs += (Math.random() - 0.5) * 0.5 * s; R.hzs += 0.9 * s; R.shk = Math.max(R.shk, 0.5 + 0.5 * s); C._impact = 0; }
+    R.lastV = sp; R.lastA = along;
+    // 路面のうねり（ゆっくり）と細かな凹凸（ばねに入れる）
+    const o = C.odo, undul = (vnoise(o / 7.5) * 0.011 + vnoise(o / 2.1 + 40) * 0.0045 * rough) * vf2;
+    const rTex = (vnoise(o / 1.6 + 90) * 0.0055 + vnoise(o / 4.7 + 17) * 0.004) * rough * vf2 / P.wid * 1.8;
+    // ばねの目標: 縦 = うねり、前後 = 坂 + 加減速、横 = 路面の傾き + 遠心力
+    const pT = Math.atan(grade) + along * (along > 0 ? (P.bike ? 0.45 : 0.75) : 1) * Q.pK * K,   // 加速の沈み（スクォート）はブレーキの沈みより小さい
+      rT = P.bike ? 0 : (Math.max(-0.045, Math.min(0.045, bank)) * 0.55 + lat * Q.rK * K) + rTex * K;
+    const steps = Math.max(1, Math.ceil(dt / 0.012)), h = dt / steps, W = 2 * Math.PI;
+    for (let i = 0; i < steps; i++) {
+      const wh = W * Q.f, wp = W * Q.pf, wr = W * Q.rf, wd = W * 1.6;
+      R.hs += (-wh * wh * (R.hv - undul * K) - 2 * Q.z * wh * R.hs) * h; R.hv += R.hs * h;
+      R.ps += (-wp * wp * (R.pv - pT) - 2 * Q.pz * wp * R.ps) * h; R.pv += R.ps * h;
+      R.rs += (-wr * wr * (R.rv - rT) - 2 * Q.rz * wr * R.rs) * h; R.rv += R.rs * h;
+      // 頭の慣性（運転席の視点）: ブレーキで前へ・曲がると外へ。首の筋肉 = 柔らかいばね
+      R.hzs += (-wd * wd * (R.hz + along * 0.0055 * Q.head * K) - 2 * 0.55 * wd * R.hzs) * h; R.hz += R.hzs * h;
+      R.hxs += (-wd * wd * (R.hx + lat * 0.0042 * Q.head * K) - 2 * 0.55 * wd * R.hxs) * h; R.hx += R.hxs * h;
+    }
+    R.hv = Math.max(-0.12, Math.min(0.12, R.hv)); R.pv = Math.max(-0.2, Math.min(0.2, R.pv)); R.rv = Math.max(-0.2, Math.min(0.2, R.rv));
+    R.hz = Math.max(-0.12, Math.min(0.12, R.hz)); R.hx = Math.max(-0.1, Math.min(0.1, R.hx));
+    // 細かな振動（ばねを通さず車体に直接）: タイヤが拾う路面のざらつき（速さで周波数が上がり 14Hz まで）＋エンジンの微振動
+    R.ph += dt * Math.min(14, 2 + sp * 1.3); R.eph += dt * (P === PROFILES.bus || P === PROFILES.truck ? 11 : 16);
+    const eng = Q.eng * (C.rpm > 300 && !(BusX.on && P === PROFILES.bus && !BusX.X.eng) ? 1 : 0) * (0.6 + 0.6 * (C.thr || 0)) * (1 - 0.6 * vf);
+    const ta = 0.0022 * rough * vf * K, ea = 0.0011 * eng * K;
+    R.jit[0] = vnoise(R.ph) * ta + vnoise(R.eph + 50) * ea;                        // 上下 m
+    R.jit[1] = vnoise(R.ph * 1.13 + 200) * ta * 0.55 + vnoise(R.eph * 0.9 + 70) * ea * 0.9;   // 前後の傾き rad
+    R.jit[2] = vnoise(R.ph * 0.87 + 400) * ta * 0.75 + vnoise(R.eph * 1.1 + 90) * ea * 1.2;   // 横の傾き rad
+    R.shk *= Math.exp(-dt * 6);
+    C.pitch = R.pv * (P.bike ? 1 : 1) + R.jit[1]; C.roll = P.bike ? C.roll : R.rv + R.jit[2]; C.heave = R.hv + R.jit[0];
   }
   let G = null;           // {nx,nz,x0,z0,step,H(Int16),K(Uint8)}
   // 車種ごとの諸元（v11: バスを追加）
@@ -12125,7 +12282,7 @@ const Car = (() => {
       if (inB(px, pz) && !inB(C.x + f0x * u + sx0 * w, C.z + f0z * u + sz0 * w)) hit = true; }
     C.hitWhat = "建物";
     if (!hit && C.obst) { const w = C.obst(nx, nz, f2x, f2z, Math.sign(C.v)); if (w) { hit = true; C.hitWhat = w; } }
-    if (hit) { const bf = P.bike && C.fall;
+    if (hit) { const bf = P.bike && C.fall; if (Math.abs(C.v) > 1.5 && !bf) C._impact = Math.abs(C.v);
       if (Math.abs(C.v) > 3 && !bf) { C.hitT = 1.2; Snd.carHit && Snd.carHit(Math.abs(C.v)); }
       if (P.bike && !bf && Math.abs(C.v) > 5.5) bikeFall(C.lean >= 0 ? 1 : -1, "壁や障害物にぶつかって転倒しました", true);
       C.v = -C.v * (bf ? 0 : 0.15); C.yaw = yaw0; }
@@ -12139,18 +12296,7 @@ const Car = (() => {
       const vmax = (3 + 0.2 * Math.abs(C.v)) * dt;   // 上下は秒速 3m + 速度×0.2 まで（段差でも瞬間移動しない）
       C.h = Math.abs(hn - C.h) > 4 ? hn : C.h + Math.max(-vmax, Math.min(vmax, hn - C.h)); }
     const bank = Math.atan((lz-rz)/(P.wid*0.9)), corner = yawRate*C.v;
-    if(bus){
-      const motion=DriveView.motion;
-      const load=Math.max(-5,Math.min(3,C.acc+9.8*grade));
-      C.pitch=dampMotion(busRide.pitch, Math.atan(grade)+0.0105*load*motion, 6.6, dt);
-      C.roll=dampMotion(busRide.roll, Math.max(-0.032,Math.min(0.032,bank))*0.45+0.016*corner*motion, 5.4, dt);
-      const roadRipple=Math.min(1,sp/7)*(0.013*Math.sin(C.odo*0.91)+0.008*Math.sin(C.odo*2.62+0.5));
-      dampMotion(busRide.heave,roadRipple*motion,11,dt);
-    } else {
-      const pitchT=Math.atan(grade)-(a-Math.sign(C.v)*brakeA)*(P.pitchK||0.004);
-      C.pitch+=(pitchT-C.pitch)*Math.min(1,dt*6);
-      C.roll+=(bank+corner*(P.rollK||0.006)-C.roll)*Math.min(1,dt*6);
-    }
+    rideStep(dt, grade, bank, corner, sp, hit);
     if (P.bike) C.roll = -C.lean;   // バイクは傾き＝車体のロール
     // エンジン回転（6速 AT の簡易シフト）
     const kmh = sp * 3.6;
@@ -12166,7 +12312,7 @@ const Car = (() => {
   function place(dt) {
     car.position.set(C.x, C.h, C.z);
     car.rotation.set(0, 0, 0); car.rotateY(C.yaw); body.rotation.set(-C.pitch, 0, C.roll); if (extBody) extBody.rotation.set(-C.pitch, 0, C.roll);
-    if(P===PROFILES.bus && extBody) extBody.position.y=busRide.heave.value;
+    body.position.y = C.heave || 0; if (extBody) { if (extBody.userData._y0 === undefined) extBody.userData._y0 = extBody.position.y; extBody.position.y = extBody.userData._y0 + (C.heave || 0); }   // v143: 車体の上下の揺れ
     if (P === PROFILES.sedan) { hiU.drive(C.v, dt || 0.016, C.steer); hiU.update(C); }
     else if (P === PROFILES.truck && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C);   // v41.14: トラックのワイパー・水滴
     else if (P.bike && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C, dt || 0.016);   // v41.19: バイクの車輪・ハンドル・ライダーの腕・計器
@@ -12182,7 +12328,9 @@ const Car = (() => {
       if (rigB) {   // 乗用車・トラック: 車体に固定した目の位置（車体の傾き・ゆれがそのまま視界に入る）
         car.updateMatrixWorld(true);
         lookUpdate(dt);
-        const e = rigU.eye; eyeV.set(e.x, e.y, e.z); rigB.localToWorld(eyeV); tgtV.set(e.x + Math.sin(look.yaw) * 20, e.y - Math.tan(e.pitch * Math.PI / 180) * 20 + Math.tan(look.pitch) * 20, e.z + Math.cos(look.yaw) * 20); rigB.localToWorld(tgtV);
+        // v143: 頭の慣性（ブレーキで前へ・曲がると外へ。前へ振られると少しうつむく）と衝突・段差の衝撃のぶれ
+        const e = rigU.eye, sk = R.shk, jx = vnoise(R.t * 19 + 3) * sk * 0.45, jy = vnoise(R.t * 23 + 9) * sk * 0.35;
+        eyeV.set(e.x + R.hx, e.y, e.z + R.hz); rigB.localToWorld(eyeV); tgtV.set(e.x + R.hx * 0.6 + Math.sin(look.yaw) * 20 + jx, e.y - Math.tan(e.pitch * Math.PI / 180) * 20 + Math.tan(look.pitch) * 20 - R.hz * 3.5 + jy, e.z + R.hz + Math.cos(look.yaw) * 20); rigB.localToWorld(tgtV);
         camera.up.set(0, 1, 0).transformDirection(rigB.matrixWorld);
         if (P.bike || P===PROFILES.bus) camera.up.lerp(UP0, P.bike ? 0.45 : 0.23).normalize();
         camera.position.copy(eyeV); camera.lookAt(tgtV);
@@ -12191,8 +12339,9 @@ const Car = (() => {
       } else {
         const sx = Math.cos(C.yaw), sz = -Math.sin(C.yaw), d = P.drv;
         lookUpdate(dt); const cy = Math.cos(look.yaw), sy = Math.sin(look.yaw);
-        camera.position.set(C.x + sx * d.x + fx * d.f, C.h + d.y, C.z + sz * d.x + fz * d.f);
-        camera.lookAt(C.x + (fx * cy + sx * sy) * 20 + fx * d.f + sx * d.x, C.h + d.y - 0.22 + Math.sin(-C.pitch) * 20 + Math.tan(look.pitch) * 20, C.z + (fz * cy + sz * sy) * 20 + fz * d.f + sz * d.x);
+        const hy = (C.heave || 0) + vnoise(R.t * 23 + 9) * R.shk * 0.02;
+        camera.position.set(C.x + sx * (d.x + R.hx) + fx * (d.f + R.hz), C.h + d.y + hy, C.z + sz * (d.x + R.hx) + fz * (d.f + R.hz));
+        camera.lookAt(C.x + (fx * cy + sx * sy) * 20 + fx * d.f + sx * d.x, C.h + d.y + hy - 0.22 + Math.sin(-C.pitch) * 20 + Math.tan(look.pitch) * 20 - R.hz * 3.5, C.z + (fz * cy + sz * sy) * 20 + fz * d.f + sz * d.x);
       }
       // 画角: 横が見えるように広く（横の画角が約 100°。縦長の画面でも縦 88° まで）。車の外から見る視点では元の 56° に戻す
       { const fv = Math.max(62, Math.min(88, 2 * Math.atan(Math.tan(50 * Math.PI / 180) / camera.aspect) * 180 / Math.PI)) + (P.bike ? 10 : 0); if (Math.abs(camera.fov - fv) > 0.05) { camera.fov = fv; camera.updateProjectionMatrix(); } }
@@ -12216,7 +12365,10 @@ const Car = (() => {
       C._camYr = (C._camYr || 0) + (yr - (C._camYr || 0)) * Math.min(1, dt * 3);
       const side = C._camYr * P.cam.look * 0.9 * Math.min(1, sp / 6);
       camLook.set(C.x + fx * P.cam.look + sxL * side, C.h + (P.cam.lookH || (isBus ? 2.0 : 1.0)), C.z + fz * P.cam.look + szL * side);
-      camera.position.copy(camPos); camera.lookAt(camLook);
+      // v143: 追いかける視点も段差・衝突で少しぶれる（車体の上下の半分＋衝撃）
+      const ck = R.shk; camera.position.set(camPos.x, camPos.y + (C.heave || 0) * 0.5 + vnoise(R.t * 21 + 5) * ck * 0.12, camPos.z);
+      camLook.y += (C.heave || 0) * 0.7 + vnoise(R.t * 17 + 1) * ck * 0.25; camLook.x += vnoise(R.t * 19 + 7) * ck * 0.2;
+      camera.lookAt(camLook);
     }
   }
   function hud() {
@@ -12246,6 +12398,7 @@ const Car = (() => {
   function setProfile(name, ext) {
     P = PROFILES[name] || PROFILES.sedan; C.profile = name;
     if(P===PROFILES.bus) resetBusRide();
+    resetRide();
     C.lean = C.leanV = C.dCur = C.kS = C.kSd = C.fallT = C.loT = 0; C.fall = false; C.absK = C.tcK = 1; C.shT = 0; C.gearN = 1; C.roll = 0; C.fallYaw = 0;
     if (extBody) { car.remove(extBody); extBody = null; }
     const own = name === "sedan";
@@ -12258,7 +12411,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  return { C, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, setView, setExt, setTaxi, inG, resetBusRide, get G() { return G; }, get P() { return P; } };
+  return { C, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
 
 /* ---------------- 運転 ---------------- */
@@ -15728,6 +15881,23 @@ const CtlUI = (() => {
   addEventListener("pointerdown", e => { if(e.pointerType === "touch") document.body.classList.add("touchui"); }, true);
   return { set, apply, get mode(){ return mode; }, next(){ set(order[(order.indexOf(mode) + 1) % order.length]); return mode; } };
 })();
+/* v143: 設定「効果音」（大きさ）と「揺れ」（運転中の車体・視点の揺れの強さ）。メニューの表示設定のボタンで順に切り替え、このブラウザに覚える */
+const FeelUI = (() => {
+  const SND = [["low", "効果音: 小さめ", 0.35], ["mid", "効果音: 標準", 0.6], ["big", "効果音: 大きめ", 1.0], ["max", "効果音: 最大", 1.45]];   // 大きめ（既定）= 以前より 車 +5〜6dB・電車 +3dB（計測）
+  const SHK = [["weak", "揺れ: 弱め", 0.45], ["std", "揺れ: 標準", 1], ["strong", "揺れ: 強め", 1.6]];
+  let snd = "big", shk = "std";
+  const row = (L, k) => L.find(r => r[0] === k) || null;
+  function apply(){
+    const a = row(SND, snd), b = row(SHK, shk);
+    Snd.setVol(a[2]); DriveView.setShake(b[2]);
+    const e1 = document.querySelector(".snd-opt"), e2 = document.querySelector(".shake-opt");
+    if(e1){ e1.textContent = a[1]; e1.classList.toggle("on", snd !== "big"); }
+    if(e2){ e2.textContent = b[1]; e2.classList.toggle("on", shk !== "std"); }
+  }
+  function set(a, b){ if(row(SND, a)) snd = a; if(row(SHK, b)) shk = b; apply(); }
+  const nxt = (L, k) => L[(L.findIndex(r => r[0] === k) + 1) % L.length][0];
+  return { set, apply, get snd(){ return snd; }, get shk(){ return shk; }, nextSnd(){ snd = nxt(SND, snd); apply(); return snd; }, nextShk(){ shk = nxt(SHK, shk); apply(); return shk; } };
+})();
 /* ---------------- v25: 設定・記録の保存（このブラウザの中だけ）とゲームパッド ----------------
    保存: モード・路線・車両・建物の表示・影・時間帯・天気・ヘリの出発地・音、電車（路線ごと）とバスの最高点・評価・回数。
    ブラウザの保存領域が使えない時（プライベートウィンドウなど）は保存しないだけで、動きは変わらない */
@@ -15753,6 +15923,9 @@ const Prefs = (() => {
   function restore(){
     CtlUI.set(getM("ctl", "auto"));
     { const b = document.querySelector(".ctl-opt"); if(b && !b._ctl){ b._ctl = 1; b.addEventListener("click", () => setM("ctl", CtlUI.next())); } }
+    FeelUI.set(getM("snd", "big"), getM("shake", "std"));
+    { const b = document.querySelector(".snd-opt"); if(b && !b._f){ b._f = 1; b.addEventListener("click", () => { setM("snd", FeelUI.nextSnd()); try { Snd.blip && Snd.blip(); } catch(e){} }); } }
+    { const b = document.querySelector(".shake-opt"); if(b && !b._f){ b._f = 1; b.addEventListener("click", () => setM("shake", FeelUI.nextShk())); } }
     const s = st.set; if(!s || !s.mode) { applyMenu(); render(); return; }
     restoring = true;
     try {
