@@ -7,4 +7,4 @@ urls=[B+k for k in re.findall(r'<Key>([^<]*parquet)</Key>',x)]
 con=duckdb.connect(); con.execute("INSTALL httpfs; LOAD httpfs;")
 lst="["+",".join("'"+u+"'" for u in urls)+"]"
 con.execute(f"""COPY (SELECT id, names.primary AS name, taxonomy, basic_category, confidence, bbox.xmin lon, bbox.ymin lat, addresses, brand, operating_status
-FROM read_parquet({lst}) WHERE bbox.xmin BETWEEN 133.912 AND 133.942 AND bbox.ymin BETWEEN 34.6545 AND 34.674) TO '{os.path.join(SFD,'places.json')}' (FORMAT JSON, ARRAY true)""")
+FROM read_parquet({lst}) WHERE bbox.xmin BETWEEN 133.906 AND 133.942 AND bbox.ymin BETWEEN 34.6545 AND 34.676) TO '{os.path.join(SFD,'places.json')}' (FORMAT JSON, ARRAY true)""")

@@ -36,15 +36,23 @@ G=defaultdict(list)
 for i,(a,b) in enumerate(zip(thb,cb)): G[(a,b)].append(i)
 walls=[]
 for (a,b),L in G.items():
-    L=sorted(L,key=lambda i:S[i,2]); cur=None
+    # a bin of (angle, offset) can hold parallel lines up to ~2 m apart far from the origin
+    # (0.6 deg bins * distance), so a segment joins a wall only when it lies on that wall's line
+    L=sorted(L,key=lambda i:S[i,2]); act=[]
     for i in L:
         th,c,t0,t1,y0,y1=S[i]
-        if cur and t0<=cur[3]+0.25:
-            cur[3]=max(cur[3],t1); cur[4]=min(cur[4],y0); cur[5]=max(cur[5],y1); cur[6].append((t0,t1,y0,y1))
+        u=np.array([np.cos(th),np.sin(th)]); nn=np.array([-u[1],u[0]]); pa=u*t0+nn*c; pb=u*t1+nn*c
+        hit=None
+        for cur in act:
+            cu=np.array([np.cos(cur[0]),np.sin(cur[0])]); cn=np.array([-cu[1],cu[0]])
+            if abs(cn@pa-cur[1])<0.3 and abs(cn@pb-cur[1])<0.3:
+                ta,tb=sorted((float(cu@pa),float(cu@pb)))
+                if ta<=cur[3]+0.25: hit=(cur,ta,tb); break
+        if hit:
+            cur,ta,tb=hit; cur[3]=max(cur[3],tb); cur[4]=min(cur[4],y0); cur[5]=max(cur[5],y1); cur[6].append((ta,tb,y0,y1))
         else:
-            if cur: walls.append(cur)
-            cur=[th,c,t0,t1,y0,y1,[(t0,t1,y0,y1)]]
-    walls.append(cur)
+            act.append([th,c,t0,t1,y0,y1,[(t0,t1,y0,y1)]])
+    walls+=act
 print('walls',len(walls))
 out=[]
 for th,c,t0,t1,y0,y1,parts in walls:

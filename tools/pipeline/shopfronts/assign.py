@@ -18,6 +18,7 @@ def _merge(F):
     for i,f in enumerate(F):
         for j in T.query(LineString([f['p0'],f['p1']])):
             if j<=i or G[i]@G[j]<0.9986: continue
+            if abs(F[i]['y0']-F[j]['y0'])>1.5: continue   # 低層の壁と、手前の低い棟の上に立つ高層の壁はつなげない
             u=np.array([-G[i][1],G[i][0]]); dc=abs((M[j]-M[i])@G[i])
             if dc>0.6: continue
             a0,a1=sorted([np.array(f['p0'])@u,np.array(f['p1'])@u]); b0,b1=sorted([np.array(F[j]['p0'])@u,np.array(F[j]['p1'])@u])
