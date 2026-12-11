@@ -1594,7 +1594,7 @@ const Boot = window.OkadenBoot || { box(){}, hide(){}, fail(m, e){ console.error
    OKA_PAGE が無い時（古い 1 ページの版・試験）は今まで通り全部読む */
 const PAGE = window.OKA_PAGE || "all";
 const PAGE_VERSION = document.currentScript?.getAttribute("src")?.match(/[?&]v=([0-9a-f]{10})\b/)?.[1];
-// v144: data/ の外壁の色（Mapillary）と看板（半径5km）を入れ替えたので、読み込みの版（?v=）を変えるための印: v144
+// v144: data/ の外壁の色（Mapillary）と看板（半径5km）を入れ替えたので、読み込みの版（?v=）を変えるための印: v144b
 const PMODE = (() => { try { const m = new URLSearchParams(location.search).get("m"); return ["tram", "jr", "bus", "car", "heli", "walk"].includes(m) ? m : "tram"; } catch(e){ return "tram"; } })();
 const NEED = PAGE === "all" ? { outer: true, mw: true, hmax: true } : PAGE === "menu" ? { outer: false, mw: false, hmax: false }
   : { outer: ["car", "heli", "jr", "walk"].includes(PMODE), mw: ["car", "heli"].includes(PMODE), hmax: PMODE === "heli" };   // 遠景の地形タイル・山陽道・屋上の高さ
