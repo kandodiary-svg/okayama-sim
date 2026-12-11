@@ -9,7 +9,7 @@ app.js の外壁シェーダーは印のある頂点では推定の色（v64 の
 import sys, os, json, zlib, base64, pickle, numpy as np
 from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
-COL = pickle.load(open(sys.argv[1], 'rb'))
+COL = [b for b in pickle.load(open(sys.argv[1], 'rb')) if b['nv'] >= 2]   # 写真 1 枚だけの色は使わない（ストリートビューとの見比べで外れが多かった）
 # 写真（上空からの斜め写真・もや・日陰を含む）の色 → 壁の地の色: 全体の中央値が暖かい白（日本の街の外壁で多いタイル・吹付け）になるよう
 # 色ごとの倍率で白を合わせ、もやで薄まった色みを 1.4 倍に戻す。明るさの順（どの建物が明るい/暗いか）は写真のまま
 # 色合わせ: v141 と同じ考え方（全体の中央値が暖かい白になるよう色ごとの倍率）。路上写真は青空で白の基準が青に寄るので、これで黄みを戻す。
@@ -17,8 +17,12 @@ COL = pickle.load(open(sys.argv[1], 'rb'))
 _W = np.array([b['wall'] for b in COL]); _med = np.median(_W, 0)
 _GAIN = np.array([0.78, 0.765, 0.735]) / _med
 print('gain', _GAIN, flush=True)
+_WB = _GAIN / (_GAIN @ np.array([0.30, 0.59, 0.11]))   # 色の釣り合いだけ直す（明るさは写真のまま。倍率で明るくすると 1 を超えて色みが消える）
+print('wb', _WB, flush=True)
 def albedo(w):
-    return np.clip(np.array(w) * _GAIN, 0.10, 0.95)
+    c = np.array(w) * _WB; m = c.max()
+    if m > 0.95: c = c * (0.95 / m)   # 白飛びは色みを保ったまま下げる
+    return np.clip(c, 0.10, 0.95)
 REPO = sys.argv[2] if len(sys.argv) > 2 else os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../..'))
 D = os.path.join(REPO, 'data')
 S = json.load(open(os.path.join(D, 'scene.json')))
