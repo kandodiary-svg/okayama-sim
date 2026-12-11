@@ -37,6 +37,16 @@ def _merge(F):
         out.append(dict(p0=list(u*t0+nn*c),p1=list(u*t1+nn*c),n=list(nn),y0=min(F[i]['y0'] for i in L),y1=max(F[i]['y1'] for i in L),cov=max(F[i]['cov'] for i in L)))
     return out
 _n0=len(F); F=_merge(F); print('merged facades',_n0,'->',len(F))
+# 前を別の建物の壁がふさいでいる面（低い棟の奥に立つ高層棟の壁など）は店の面にしない
+from block import blocked as _blk
+def _hidden(f):
+    p0=np.array(f['p0']); p1=np.array(f['p1']); D=np.array([f['n'][0],0,f['n'][1]])
+    k=0
+    for s in (0.2,0.5,0.8):
+        m=p0+(p1-p0)*s
+        if _blk(m[0],m[1],f['y0']+2.6,D): k+=1
+    return k>=2
+_n0=len(F); F=[f for f in F if not _hidden(f)]; print('hidden facades',_n0-len(F))
 FL=[LineString([f['p0'],f['p1']]) for f in F]; FT=STRtree(FL)
 # roads
 R=[]; RI=[]

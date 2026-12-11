@@ -40,6 +40,11 @@ for p in P:
     if any(((samen(norm(q['name']),nn) or (len(p['_dn'])>=2 and q['_dn']==p['_dn'])) and math.hypot(q['x']-p['x'],q['z']-p['z'])<30 or (min(len(p['_dn']),len(q['_dn']))>=2 and (p['_dn'] in q['_dn'] or q['_dn'] in p['_dn']) and math.hypot(q['x']-p['x'],q['z']-p['z'])<15)) for q in keep): stats['samename']=stats.get('samename',0)+1; continue
     keep.append(p)
 P=keep
+# unblock.py --ban: この店をこの壁に付けると前を建物にふさがれる → その壁は使わない
+_BP=os.path.join(SFD,'banned.json')
+import collections as _co; BAN=_co.defaultdict(list)
+if os.path.exists(_BP):
+    for i,x,z in json.load(open(_BP)): BAN[i].append(Point(x,z))
 A=[]
 for p in P:
     if 1380<p['x']<1545 and -20<p['z']<120: stats['skipname']=stats.get('skipname',0)+1; continue   # 岡山城の城内（天守・櫓に店の看板は付けない）
@@ -60,6 +65,7 @@ for p in P:
         if not f['road'] or f['clr']<2.2 or abs(f['y0']-f['g'])>1.2: continue
         d=FL[k].distance(pt)
         if d>22: continue
+        if any(FL[k].distance(b)<0.6 for b in BAN.get(p['id'],())): continue
         tpar=FL[k].project(pt); q=FL[k].interpolate(tpar)
         n=np.array(f['n']); behind=(np.array([p['x']-q.x,p['z']-q.y])@n)<0.6
         sc=d+(0 if behind else 7)+(-1.5 if f['road'][1] in('primary','secondary','tertiary','trunk','pedestrian','living_street','unclassified') else 0)+(3 if f['len']<3 else 0)
