@@ -1,7 +1,7 @@
 """v142: 建物の面を data/ のファイルから直接取り出す（ヘリで区画ごとに読み込む export_walls.js の代わり。広い範囲向け）。
 画面側でだけ作る形（駅前の個別の建物 LANDMARKS など）は入らないので、export_walls.js で取った範囲（OLD の bexp・export_cells.txt）は
 そちらを使い、その外だけをここで足す。
-使い方: SFW=/tmp/sf3 python3 export_offline.py OLD_BEXP  → SFW/bexp.txt（load.py と同じ形: int16 ×10 の三角形 | int32 の id、id>0 建物）
+使い方: SFW=/tmp/sf3 python3 export_offline.py OLD_BEXP  → SFW/bexp.txt（load.py と同じ形: int32 ×10 の三角形（先頭 i32:） | int32 の id、id>0 建物）
 """
 import os, sys, json, zlib, base64, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,6 +29,6 @@ print('offline tris', len(T))
 o = open(sys.argv[1]).read().strip().split('|')
 A0 = np.frombuffer(base64.b64decode(o[0]), np.int16).reshape(-1, 3, 3); I0 = np.frombuffer(base64.b64decode(o[1]), np.int32)
 print('browser-export tris', len(A0))
-A = np.concatenate([A0, np.round(T * 10).clip(-32767, 32767).astype(np.int16)]); II = np.concatenate([I0, I + 1000000])
-open(os.path.join(SFD, 'bexp.txt'), 'w').write(base64.b64encode(A.tobytes()).decode() + '|' + base64.b64encode(II.astype(np.int32).tobytes()).decode())
+A = np.concatenate([A0.astype(np.int32), np.round(T * 10).astype(np.int32)]); II = np.concatenate([I0, I + 1000000])
+open(os.path.join(SFD, 'bexp.txt'), 'w').write('i32:' + base64.b64encode(A.tobytes()).decode() + '|' + base64.b64encode(II.astype(np.int32).tobytes()).decode())
 print('total', len(A))
