@@ -1,6 +1,6 @@
 def inreg(x,z):
-    """v140: 範囲 = 中心部の箱（岡山駅〜表町〜後楽園）＋岡山駅 (-181,-87) から半径 1km"""
-    return (-130<x<1700 and -460<z<980) or (x+181)**2+(z+87)**2<1000**2
+    """v142: 範囲 = 中心部の箱（岡山駅〜表町〜後楽園）＋岡山駅 (-181,-87) から半径 3km（v140 は 1km）"""
+    return (-130<x<1700 and -460<z<980) or (x+181)**2+(z+87)**2<3000**2
 import os
 SFD=os.environ.get('SFW','/tmp/sf'); REPO=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../..'))
 import json, re

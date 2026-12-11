@@ -49,6 +49,7 @@ A=[]
 for p in P:
     if 1380<p['x']<1545 and -20<p['z']<120: stats['skipname']=stats.get('skipname',0)+1; continue   # 岡山城の城内（天守・櫓に店の看板は付けない）
     if re.match(r'^(唯心山|慈眼堂|観射亭|延養亭|流店|廉池軒|鶴鳴館|沢の池|花葉の池)$',p['name']): stats['skipname']=stats.get('skipname',0)+1; continue   # 後楽園の中の山・堂・亭（看板は無い）
+    if re.search(r'(駐車場|駐輪場|置き場|ちびっこ広場|児童遊園|^.{0,12}公園$|ゴミ|ごみ)',p['name']) or re.match(r'^(岡山県)?岡山市[^ 　]*?([町区]|丁目|\d+([-－]\d+)*)$',p['name']): stats['skipname']=stats.get('skipname',0)+1; continue   # v142: 駐車場・広場・住所そのもの（看板ではない）
     if re.match(r'ももちゃり',p['name']): stats['skipname']=stats.get('skipname',0)+1; continue   # 貸し自転車の置き場（建物の看板ではない）
     pt=Point(p['x'],p['z'])
     inm=[m for m in MP if m[0].contains(pt) and m[1]!=p['id']]

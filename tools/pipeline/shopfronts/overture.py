@@ -51,6 +51,8 @@ def load(osm):
         if e.get('operating_status') in('permanently_closed','temporarily_closed','closed'): continue
         t=(e.get('taxonomy') or {}).get('primary'); b=e.get('basic_category')
         if (t or b) in SKIP or b in SKIP: continue
+        ff=' '.join((ad.get('freeform') or '') for ad in (e.get('addresses') or []))
+        if re.search(r'(玉野|倉敷|総社|赤磐|備前|瀬戸内|津山|笠岡|井原|高梁|新見|真庭|美作|浅口)市', ff): continue   # v142: 住所が岡山市の外（位置が間違っている）
         x=(e['lon']-133.91968)*91545; z=(34.66551-e['lat'])*110540
         if not inreg(x,z): continue
         n=nm(e['name'])
