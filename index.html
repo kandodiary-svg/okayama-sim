@@ -1229,6 +1229,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
         <li>運転席の参考写真: <a href="https://www.fusobus.com/product/aero-star.html" target="_blank" rel="noopener noreferrer">エアロスター</a>、<a href="https://commons.wikimedia.org/wiki/File:Okayama_Electric_Tramway_1011_driving_cab.jpg" target="_blank" rel="noopener noreferrer">岡電9200形1011号（継之助氏）</a>、<a href="https://tetsudo-shimbun.com/article/topic/entry-3436.html" target="_blank" rel="noopener noreferrer">JR西日本227系500番代</a>、<a href="https://travel.watch.impress.co.jp/docs/news/1025762.html" target="_blank" rel="noopener noreferrer">N700系</a>。写真を見ながら3Dで作成し、目線の高さ、寸法、表示内容、ノッチ段数はシミュレーター用に調整しています。バスは西大寺線の特定車両の装備まで特定していません。</li>
         <li>乗用車・トラック・バイク・バスは実在の車種（プリウス・N-BOX・アルト・ノア・RAV4・ハイエース・JPN TAXI・クラウン コンフォート・キャリイ・エルフ・レンジャー・エアロスター・スーパーカブ・CB400 スーパーフォア）の寸法と形をもとにした簡略モデル（ロゴは付けていません）。バスでは車体側のミラーに後方を映し、路面電車・乗用車などでは画面の端に表示します。</li>
         <li>JR 運転モード: 駅は OSM の railway=stop（停車位置）。制限速度（新幹線 300・山陽本線 120・宇野線 95・津山線/吉備線 85km/h と、岡山駅・各駅の前後の減速）、カーブの制限（曲率から算出）、加速・減速の数値は各形式の公表値に近い簡略モデルによる仮定（実際の線区の速度表・運転曲線ではない）。踏切は再現していない（周りの車は走行中の列車の手前で止まる）</li>
+        <li>自動販売機・電柱（腕金・がいし）の 3D モデル: Free Game 3D Assets（3d.freegameui.net）の「屋外飲料自動販売機」「日本の電柱キット」（CC0 1.0）を軽くして使用。置き場所は以前と同じ推定。自販機の窓の中の見本の飲み物・柱上変圧器はこのシミュレーターで描いたもの（実在の商品ではありません）</li>
         <li>岡山駅から半径 5km の店の看板・のれん・テナント看板・店構え（約 10,800 件）: 店名と位置は © OpenStreetMap contributors（ODbL）と Overture Maps Foundation Places（CDLA Permissive 2.0、2026-11-18 リリース）。看板の色・書体・店構えは業種ごとの一般的な表現で推定（実際のロゴは描いていません）</li>
         <li>ナビの目的地（駅・病院・学校・店・観光地など約 1,260 地点）とタクシー乗り場（30 か所）: © OpenStreetMap contributors（ODbL。2026年10月6日取得）。町名の代表点は PLATEAU の町丁界から計算。タクシー運賃の基準: 岡山県の普通車運賃の改定（2025年11月27日から。初乗り 1.1km で 700 円・250m ごとに 100 円）の報道（KSB）</li>
         <li>山陽自動車道（福山東〜兵庫県境）: 線形・IC/JCT・SA/PA・料金所の位置・橋とトンネルの区間は OpenStreetMap（2026年10月1日時点）。道路面の高さ（縦断）は国土地理院の標高から推定した値で、勾配 3.2% 以下・橋とトンネルは OSM の区分による（実際の設計縦断ではない）。車線数・幅・路肩・中央帯・ガードレール・照明・視線誘導標・本線の制限速度 100km/h は標準的な断面からの推定。山陽道沿いの掘割・盛土と地形は、国土地理院の標高（10m 格子。遠景は 80m 格子）と空中写真による。山陽道の他の車の台数・速度は仮定。SA/PA・料金所・標識・立体交差の細部は未再現（行き止まりは OSM の道路が途切れる所）</li>
@@ -1350,4 +1351,4 @@ body.walk-active #world{touch-action:none}
 </div>
 
 <script>window.OKA_PAGE="menu";</script>
-<script src="okaden.js?v=6e0afee3e4"></script>
+<script src="okaden.js?v=1e34deef46"></script>

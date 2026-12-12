@@ -31,5 +31,6 @@
 - 山陽自動車道の路面の高さ・山陽新幹線の縦断: 国土地理院の標高から推定した値（実際の設計値ではありません）。道路・線路の線形は上の OpenStreetMap
 - 岡山駅から半径 5km の店の看板・店構え（`data/shopfronts.json`）: 店名・位置は © OpenStreetMap contributors（ODbL、2026年12月11日取得）と Overture Maps Foundation Places（CDLA Permissive 2.0、2026-11-18 リリース）。色・書体・店構えは推定
 - 航空写真・遠景・山陽道沿いの地形: 国土地理院（シームレス空中写真・標高タイル）— 国土地理院コンテンツ利用規約
+- 自動販売機・電柱の 3D モデル（`data/fgp/`）: Free Game 3D Assets（https://3d.freegameui.net/ ）の `model/town-vending-machine`・`model/japan-town-utility-pole-kit-astra-v001`（CC0 1.0）を `tools/pipeline/fgprops/bake.mjs` で軽量化
 - 効果音（`sfx/`）: Freesound の CC0 素材
 - 3D 表示: three.js r128（MIT License。`vendor/three.r128.min.js` に同梱して読み込む。同梱ファイルが読めない時だけ cdnjs から読む）
