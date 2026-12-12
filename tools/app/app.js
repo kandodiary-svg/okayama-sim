@@ -20591,6 +20591,26 @@ const Walk=(()=>{
       for(let i=0;i<c.doors.length;i++){ const d=c.doors[i]; c.places[i]?.(doorSide(c,d) ? open : 0); }
     }
   }
+  // 坂出でマリンライナーから乗り継ぐ予讃線の普通。運行間隔はシミュレーター用。
+  function addYosanLocals(){
+    const branch=JX.BR.get("sb");
+    if(!branch) return;
+    const list=branch.stations.slice(branch.stations.findIndex(q=>q.name==="坂出"));
+    if(list[0]?.name!=="坂出" || list.at(-1)?.name!=="高松") return;
+    const vkey="jr_k213_2", len=VEHICLES[vkey].len;
+    for(const dir of [1,-1]){
+      const stations=dir>0?list:list.slice().reverse();
+      const a=stations[0].s-dir*140, b=stations.at(-1).s+dir*140;
+      const track=JX.trackPts("sb",a,b,8), path=mkPath(track), dest=stations.at(-1).name;
+      const stops=stations.map(s=>{
+        const f=(s.s-a)/(b-a)*(track.length-1), i=Math.floor(f), cen=path.C[i]+(path.C[i+1]-path.C[i])*(f-i);
+        return {name:s.name,cen,arc:cen+len/2,dest,ext:"sb"};
+      });
+      const speed=track.map((_,i)=>JX.speedAt("sb",a+(b-a)*i/(track.length-1)));
+      const line=add("jr",{track,stops,speed,dest,vkey,label:"予讃線 普通",key:"yosan_local_"+dir},JR.makePlayer(vkey));
+      if(line) line.vmax=25;
+    }
+  }
   function buildServices(){
     trackCells=null;
     if(Bus.data?.stops?.length){
@@ -20606,8 +20626,10 @@ const Walk=(()=>{
       const r=S.routes[key];
       if(r){ const vk=tramKind(); add("tram",{...r,label:"岡電 "+(key.startsWith("higashi")?"東山線":"清輝橋線"),vk},makeVehicle(vk,r.dest),offset); }
     }
-    jwInit();   // v92: JR は時刻表どおり（JW）。便ごとに経路へ割り当てるので、ここでは作らない
+    jwInit();   // 岡山を通る JR の時刻表
+    addYosanLocals();
     scheduleCopies();
+    watchJXBoards();
   }
   /* v74: 時刻表どおりの間隔で走らせる。昼間の運転間隔（秒）: 岡電 東山線 6 分・清輝橋線 8 分、両備バス 西大寺線 12 分、
      JR 山陽本線 10 分・宇野線 15 分（夜は 1.7 倍）。同じ系統の車両を間隔ぶんずつ離して置き、終点に着いた車両は次の発車時刻まで車庫で待つ */
@@ -20615,6 +20637,7 @@ const Walk=(()=>{
   const BUS_V=5.0, BUS_H={ryobi_saidaiji:720,ryobi_saidaiji_r:720,okaden_daigaku:600,okaden_daigaku_r:600,okaden_shinokayamako:900,okaden_shinokayamako_r:900,ryobi_tsushima:900,ryobi_tsushima_r:900,okaden_rikadai:900,okaden_rikadai_r:900};
   function busHeadway(key){ return BUS_H[key]||1200; }
   function headwayOf(l){
+    if(l.src?.data?.key?.startsWith("yosan_local_")) return 2100;
     if(l.kind==="tram") return /清輝橋/.test(l.label)?480:360;
     if(l.kind==="bus") return busHeadway(l.src?.data?.key);
     if(/津山|吉備/.test(l.label)) return 1200;
@@ -20832,6 +20855,10 @@ const Walk=(()=>{
     return line;
   }
   function jwSpawn(tl,now){
+    if(jrBerthBusy(tl.P.path,jwArcAt(tl,now),tl.len)){
+      JW.delay[tl.k]=tl.dl+2;
+      return null;
+    }
     const run=tl.run, pool=JW.pool[run.veh]||(JW.pool[run.veh]=[]), line=pool.pop()||jwMake(run.veh), P=tl.P;
     line.path=P.path; line.speed=P.speed; line.vmax=tl.vmax; line.route={};
     line.stops=tl.stops.map(s=>{ const q={...s}; if(!s.virt){ const ek=(s.ok?"ok":s.name)+"|"+Math.round(s.cen); if(!P.entry[ek]) P.entry[ek]=stopPoint(line,q); q.entry=P.entry[ek]; } return q; });
@@ -20874,9 +20901,20 @@ const Walk=(()=>{
   // 岡山に着いたとき: 発車時刻まで停車（遅れて着いたら 25 秒は止まる）。岡山止まりは 50 秒で回送
   function jwOkDwell(line){ const tl=line.jw.tl, now=jwNow(); return tl.dep!=null?Math.max(25,tl.dep-now):50; }
   // 前の列車（同じ線路・同じ向き）の最後尾まで: 30m 手前で止まる
+  function jrBerthBusy(path,arc,len,except){
+    const p=pathPt(path,arc-len/2), dir=pathTan(path,arc-len/2);
+    for(const l of services){
+      if(l===except || l.kind!=="jr" || l.done || l.jwFree || !l.model.visible) continue;
+      const otherLen=l.model.userData.len||40, q=pathPt(l.path,l.travel-otherLen/2);
+      const dx=q.x-p.x, dz=q.z-p.z;
+      if(Math.abs(q.y-p.y)<1.5 && Math.abs(dx*dir.z-dz*dir.x)<2.3 &&
+        Math.abs(dx*dir.x+dz*dir.z)<(len+otherLen)/2+8) return true;
+    }
+    return false;
+  }
   function jwGap(line){
     let g=1e9; const p=line.pose, d=line.dir;
-    for(const o of services){ if(o===line || !o.jw || o.done || o.jwFree) continue; if(d.x*o.dir.x+d.z*o.dir.z<0.5) continue;
+    for(const o of services){ if(o===line || o.kind!=="jr" || o.done || o.jwFree || !o.model.visible) continue; if(d.x*o.dir.x+d.z*o.dir.z<0.5) continue;
       const dx=o.pose.x-p.x, dz=o.pose.z-p.z, al=dx*d.x+dz*d.z; if(al<=0 || al>900) continue;
       if(Math.abs(dx*d.z-dz*d.x)>2.2 || Math.abs(o.pose.y-p.y)>3) continue;
       g=Math.min(g,al-(o.model.userData.len||100)-30); }
@@ -20902,12 +20940,28 @@ const Walk=(()=>{
         const sp={name:s.name,entry:e,ln,face:f,leg:s.leg,ext:s.ext,P}; JW.spots.push(sp); pst.push({name:s.name,entry:e}); }
       JW.pseudo.push({kind:"jr",pseudo:true,done:true,label:JRT.LNAME[ln],dest:PDEST[ln].replace(/方面$/,""),stops:pst,model:{visible:false},cars:[],pose:{x:1e9,y:0,z:1e9}}); }
     JW.ready=true; JW.lastNow=null; console.log("JW ready", Object.keys(JW.pats).length, "patterns", JW.spots.length, "spots");
+  }
+  function watchJXBoards(){
     // v102: 範囲の外の駅の発車標（そのホームから出る列車を早い順に 2 本）
     if(JX.ready) JX.setBoardHook((st,side)=>{ const br=JX.BR.get(st.br), c=JX.at(br,st.s,{}), now=jwNow(), out=[], seen=new Set();
       for(const sp of JW.spots){ if(sp.name!==st.name || !sp.entry) continue; const lat=(sp.entry.x-c.x)*c.rx+(sp.entry.z-c.z)*c.rz; if(Math.sign(lat)!==side || Math.abs(lat)>14) continue;
         for(const e of jwDepsAt(sp,now,3600)){ const k=e.run.id+"@"+Math.round(e.t); if(seen.has(k)) continue; seen.add(k); const kind=e.label.split(" ").slice(1).join(" ")||"普通";
           if(/回送/.test(kind)) continue; out.push({t:e.t,r:[kind.replace(/\s.*$/,""),e.dest||"",hhmm(e.t),e.here?"停車中":""]}); } }
-      out.sort((a,b)=>a.t-b.t); return out.slice(0,2).map(o=>o.r); });
+      for(const l of services){
+      if(l.copy || !l.src?.data?.key?.startsWith("yosan_local_")) continue;
+      for(let j=0;j<l.stops.length-1;j++){
+        const stop=l.stops[j];
+        if(stop.name!==st.name || !stop.entry) continue;
+        const lat=(stop.entry.x-c.x)*c.rx+(stop.entry.z-c.z)*c.rz;
+        if(Math.sign(lat)!==side || Math.abs(lat)>14) continue;
+        for(const e of arrivals(l,j,3600).slice(0,2)){
+          if(e.dep<0 || e.dep>3600) continue;
+          const t=now+e.dep;
+          out.push({t,r:["普通",stop.dest,hhmm(t),e.here?"停車中":""]});
+        }
+      }
+    }
+    out.sort((a,b)=>a.t-b.t); return out.slice(0,2).map(o=>o.r); });
   }
   function jwUpdate(dt){
     if(!JW.ready) return;
@@ -21546,7 +21600,9 @@ const Walk=(()=>{
     if(line.done){
       line.wait-=dt;
       if(line.wait>0 || aboard) return;
+      if(line.kind==="jr" && jrBerthBusy(line.path,line.stops[0].arc,line.model.userData.len,line)){ line.wait=2; return; }
       line.index=0; line.travel=line.stops[0].arc; line.done=false; line.dwell=line.dwellLength=ORIGIN_DW[line.kind]; line.runOK=false; line.dest=line.stops[0].dest||line.dest;
+      line.held=0; line.openSide=0; line.doors=0; line.hinted=false; line.greeted=false;
       // v90: 山陽本線は範囲の外（最初の駅の 600m 手前）から走ってきて停まる
       if(line.runIn && line.stops[0].arc>150){ line.travel=Math.max(0,line.stops[0].arc-600); line.dwell=0; line.v=12; line.acc=0; }
       line.model.visible=true; place(line);return;
@@ -21587,7 +21643,7 @@ const Walk=(()=>{
       }
     }else{
       let gap=stop.exit?1e9:Math.min(stop.arc-line.travel,tramClearance(line));
-      if(line.jw) gap=Math.min(gap,jwGap(line));
+      if(line.kind==="jr") gap=Math.min(gap,jwGap(line));
       for(const sg of line.signals){
         const distance=(sg.stop??sg.s)-line.travel;
         if(distance>=0 && distance<gap && sg.g!=null && phaseState(sg.g,sg.ph,S.t)===2) gap=distance;
@@ -21711,11 +21767,14 @@ const Walk=(()=>{
     for(const l of services){ if(l.copy || l.jw) continue; for(let j=0;j<l.stops.length-1;j++){ const s=l.stops[j]; if(!s.entry || s.turn) continue; const d=near(W,s.entry); if(Math.abs((W.y||0)-(s.entry.y||0))>12) continue; if(!best||d<best.d) best={d,s}; } }
     // v92: JR の駅ののりば（時刻表どおりの便）
     for(const sp of JW.spots){ const d=near(W,sp.entry); if(Math.abs((W.y||0)-(sp.entry.y||0))>(sp.name==="岡山"?4:12)) continue; if(!best||d<best.d) best={d,s:sp,jr:true}; }
-    if(best && best.jr) return best.d>(best.s.name==="岡山"?30:45)?null:{name:best.s.name+(best.s.name==="岡山"?"（"+[...new Set(JW.spots.filter(q=>q.name==="岡山" && ISL[q.face]===ISL[best.s.face]).map(q=>({A1:"1・2",B3:"3",B4:"4",C7:"7",C8:"8",D9:"9",D10:"10",E22:"21・22",W23:"23・24"})[q.face]))].sort((a,b)=>parseInt(a)-parseInt(b)).join("・")+"番のりば）":""),d:best.d,jr:best.s,groups:[]};
-    if(!best || best.d>45) return null;
+    if(!best || best.d>(best.jr&&best.s.name==="岡山"?30:45)) return null;
+    const extra=!best.jr && JW.spots.filter(s=>s.name===best.s.name && near(s.entry,best.s.entry)<16 && Math.abs(s.entry.y-best.s.entry.y)<3)
+      .sort((a,b)=>near(W,a.entry)-near(W,b.entry))[0];
+    if(extra) best={s:extra,jr:true,d:near(W,extra.entry)};
     const groups=[];
     for(const l of services){ if(l.copy || l.jw) continue; for(let j=0;j<l.stops.length-1;j++){ const s=l.stops[j]; if(!s.entry || s.turn) continue;
       const d=near(s.entry,best.s.entry); if(d<35 || (s.name===best.s.name && d<160)){ if(groups.some(g=>g.l===l && (g.l.stops[g.j].dest===s.dest))) continue; groups.push({l,j}); if(!l.loop) break; } } }
+    if(best && best.jr) return {name:best.s.name+(best.s.name==="岡山"?"（"+[...new Set(JW.spots.filter(q=>q.name==="岡山" && ISL[q.face]===ISL[best.s.face]).map(q=>({A1:"1・2",B3:"3",B4:"4",C7:"7",C8:"8",D9:"9",D10:"10",E22:"21・22",W23:"23・24"})[q.face]))].sort((a,b)=>parseInt(a)-parseInt(b)).join("・")+"番のりば）":""),d:best.d,jr:best.s,groups};
     return {name:best.s.name,d:best.d,groups};
   }
   // v90: 「あと何分」は表示している時刻（分）どうしの差（以前は秒を切り上げて、18:03発が「あと4分」になっていた）
@@ -21732,17 +21791,12 @@ const Walk=(()=>{
     let html="<div class=wb-h><b>"+escB(B.name)+"</b><span>"+hhmm(now)+" 現在</span></div>";
     if(B.jr){   // v92: JR は時刻表（JRT）どおり。駅の発車標と同じ便・同じ時刻
       const lst=jwDepsAt(B.jr,now,ttOpen?3600:2700).slice(0,ttOpen?16:5);
-      if(!lst.length) rows.push("<div class=wb-row><span class=wb-line>JR</span><span class=wb-dest>しばらく発車する列車はありません</span></div>");
+      if(!lst.length && !B.groups.length) rows.push("<div class=wb-row><span class=wb-line>JR</span><span class=wb-dest>しばらく発車する列車はありません</span></div>");
       for(const e of lst){ const sec=e.t-now, act=services.find(l=>l.jw && !l.jwFree && l.jw.run===e.run);
         const here=e.here || (act && act.dwell>0 && act.stops[act.index]?.name===B.jr.name);
         const kind=e.row?e.row[0]:e.label.replace(/^\S+\s/,""), dest=e.row?e.row[1]:e.dest, num=e.row?e.row[3]:"";
         const state=here?"停車中":sec<60?"まもなく":"あと"+minOf(sec)+"分";
         rows.push("<div class=wb-row"+(here||sec<90?" data-hot":"")+"><span class=wb-line>"+escB(kind)+"</span><span class=wb-dest>"+escB(dest)+(num?"  "+escB(num)+"番":"")+"</span><span class=wb-t>"+hhmm(e.t)+"発</span><span class=wb-min>"+state+"</span></div>"); }
-      html+=rows.join("")+(ttOpen?"<p class=wb-note>JR の時刻は JR西日本の時刻表（平日）のとおりです。駅の発車標と同じです。"+(touchUI()?"":"I キーでも閉じます")+"</p>":"");
-      if(html!==boardKey){ boardEl.innerHTML=html; boardKey=html; }
-      boardEl.hidden=false; boardEl.classList.toggle("open",ttOpen);
-      if(ttBtn) ttBtn.textContent=tk(ttOpen?"時刻表を閉じる [I]":"時刻表 [I]");
-      return;
     }
     for(const {l,j} of B.groups){
       const list=arrivals(l,j,ttOpen?3600:1800), origin=j===0;
@@ -21759,7 +21813,8 @@ const Walk=(()=>{
         rows.push("<div class=wb-tt>"+[...by].map(([h,m])=>"<span><b>"+h+"時</b> "+m.join(" ")+"</span>").join("")+(H?"<small>"+H+"分ごと</small>":"")+"</div>");
       }
     }
-    html+=rows.join("")+(ttOpen?"<p class=wb-note>時刻は街の中の運行から予測しています（実際の時刻表ではありません）。"+(touchUI()?"":"I キーでも閉じます")+"</p>":"");
+    const note=B.jr?(B.groups.length?"岡山方面は収録した時刻表、予讃線の普通はシミュレーター内の発車予定です。":"収録した JR の時刻表をもとに表示しています。"):"時刻はシミュレーター内の運行から予測しています。";
+    html+=rows.join("")+(ttOpen?"<p class=wb-note>"+note+(touchUI()?"":" I キーでも閉じます")+"</p>":"");
     const key=html; if(key!==boardKey){ boardEl.innerHTML=html; boardKey=key; }
     boardEl.hidden=false; boardEl.classList.toggle("open",ttOpen);
     if(ttBtn) ttBtn.textContent=tk(ttOpen?"時刻表を閉じる [I]":"時刻表 [I]");
