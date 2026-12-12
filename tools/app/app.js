@@ -10031,7 +10031,7 @@ function applyRoute(r, key, preview){
   const n=S.track.length; S.arc=new Float64Array(n);
   for(let i=1;i<n;i++){ const a=S.track[i-1], b=S.track[i]; S.arc[i]=S.arc[i-1]+Math.hypot(b[0]-a[0],b[2]-a[2]); }
   S.total=S.arc[n-1];
-  S.stops=r.stops; S.cum=r.stops.map(s=>s.arc); S.endArc=S.cum[S.cum.length-1];
+  S.stops=r.stops; S.cum=r.stops.map(s=>s.arc); S.endArc=S.cum[S.cum.length-1]; try{ CabPA.reset(); }catch(e){}
   // 同じ停止位置（6m以内）に複数の交差点が掛かる場合は、最初の交差点の信号に従う
   S.signals=r.signals.filter((g,i,arr)=>i===0 || g.stop-arr[i-1].stop>6);
   // 単線区間（行き止まり線・引上線）の閉そく信号
@@ -10311,6 +10311,9 @@ const Snd = (() => {
                    buzz_long:"sfx/buzz_long.wav", buzz_short:"sfx/buzz_short.wav", pass1:"sfx/pass1.wav", pass2:"sfx/pass2.wav", pass3:"sfx/pass3.wav",
                    // v136: バスの上級者モード（Freesound の CC0 素材を tools/sound_proc_v136.py で切り出し。出典は画面の注記）。上級者モードを始めたときに読み込む
                    bx_key_on:"sfx/bx_key_on.wav", bx_key_off:"sfx/bx_key_off.wav", bx_crank:"sfx/bx_crank.wav", bx_catch:"sfx/bx_catch.wav", bx_shutdown:"sfx/bx_shutdown.wav", bx_pb_on:"sfx/bx_pb_on.wav", bx_pb_off:"sfx/bx_pb_off.wav", bx_purge:"sfx/bx_purge.wav", bx_kneel_dn:"sfx/bx_kneel_dn.wav", bx_kneel_up:"sfx/bx_kneel_up.wav", bx_lever1:"sfx/bx_lever1.wav", bx_lever2:"sfx/bx_lever2.wav", bx_grind:"sfx/bx_grind.wav", bx_clutch:"sfx/bx_clutch.wav", bx_tick:"sfx/bx_tick.wav", bx_belt:"sfx/bx_belt.wav", bx_sw_on:"sfx/bx_sw_on.wav", bx_sw_off:"sfx/bx_sw_off.wav", bx_relay:"sfx/bx_relay.wav", bx_mdoor_open:"sfx/bx_mdoor_open.wav", bx_mdoor_close:"sfx/bx_mdoor_close.wav", bx_door_warn:"sfx/bx_door_warn.wav", bx_buzzer:"sfx/bx_buzzer.wav", bx_coin:"sfx/bx_coin.wav", bx_ic:"sfx/bx_ic.wav", bx_ticket:"sfx/bx_ticket.wav", bx_chime:"sfx/bx_chime.wav" };
+  // v149: 駅の放送の音（接近メロディ・発車メロディ・発車ベル・ブザー）。tools/sound_station_v149.py で合成（桃太郎・線路は続くよどこまでもは著作権の切れた旋律、ほかはオリジナル）
+  const STF = ["st_hs_dep_dn","st_hs_dep_up","st_hs_app","st_app_momotaro","st_app_senro","st_app_p1","st_app_seto","st_arr_loop","st_app_small","st_bell","st_hs_buzz","st_hs_doorbz","st_psd"];
+  for(const k of STF) FILES2[k] = "sfx/" + k + ".mp3";
   const want2 = {};
   function want(){ if(!ctx) return; for(const k of arguments) if(!want2[k] && FILES2[k]){ want2[k] = 1; load(k, FILES2[k]); } }
   async function load(name, url){
@@ -11200,9 +11203,24 @@ const Snd = (() => {
     if(ce){ ce.g.gain.setTargetAtTime(inTaxi?0.15+Math.min(0.15,v/50):0,t,0.3); ce.src.playbackRate.setTargetAtTime(0.8+Math.min(0.5,v/22),t,0.3); }
     if(cr) cr.g.gain.setTargetAtTime(inTaxi?Math.min(0.3,v/35):0,t,0.3);
   }
+  /* v149: 駅の放送の音を 1 つ鳴らす。戻り値の set(音量, こもり) で距離に合わせて変え、stop(秒) で消す。読み込み前なら null */
+  function stWant(){ if(ctx) want(...STF); }
+  function stDur(name){ return buf[name] ? buf[name].duration : 0; }
+  function stPlay(name, opt){
+    opt = opt || {}; if(!ctx || !on || !buf[name]) return null;
+    const t = ctx.currentTime, s = ctx.createBufferSource(); s.buffer = buf[name]; s.loop = !!opt.loop;
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = opt.muffle ? 1300 : 15000; lp.Q.value = 0.5;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.setTargetAtTime(Math.max(0.0001, opt.gain ?? 1), t, 0.015);
+    s.connect(lp).connect(g).connect(sfxBus); transients.add(s);
+    const h = { name, s, g, lp, done: false, t0: t,
+      set(gain, muffle){ if(h.done) return; const n = ctx.currentTime; g.gain.setTargetAtTime(Math.max(0.0001, gain), n, 0.12); lp.frequency.setTargetAtTime(muffle ? 1300 : 15000, n, 0.12); },
+      stop(fade){ if(h.done) return; h.done = true; const n = ctx.currentTime, f = fade ?? 0.3; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, Math.max(0.01, f / 3)); try{ s.stop(n + f + 0.05); }catch(e){} } };
+    s.onended = () => { h.done = true; transients.delete(s); s.disconnect(); lp.disconnect(); g.disconnect(); };
+    s.start(t, opt.offset || 0); return h;
+  }
   function pause(p){ try { if("speechSynthesis" in window){ if(p) speechSynthesis.pause(); else speechSynthesis.resume(); } } catch(e){}   // v97: 一時停止中は読み上げ（放送）も止める
     if(!ctx) return; try { if(p) ctx.suspend(); else ctx.resume(); } catch(e){} }
-  return {rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, wiper, get on(){ return on; }};
+  return {stWant, stPlay, stDur, rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, wiper, get on(){ return on; }};
 })();
 
 /* 放送文は audio/ann.json（提供の書き起こしを整えた文面。広告は除外、運賃は改定があるため入れていない）。 */
@@ -12687,6 +12705,7 @@ function tick(dt){
   const approachDistance=VEH().hs ? Math.max(350,S.speed/3.6*32) : VEH().jr ?
     Math.max(135,S.speed/3.6*19) : Math.max(42,S.speed/3.6*10);
   if(!S.doorOpen && !S._appr && ds < approachDistance && ds > 12 && S.speed > 3){ S._appr=true; annApproach(); }
+  CabPA.tick(ds);
   const s0=S.cum[S.stopIndex-1]||0, s1=S.cum[S.stopIndex]; $("stop-progress").style.width=(Math.min(1,Math.max(0,(S.pos-s0)/(s1-s0||1)))*100).toFixed(1)+"%";
   const p=pointAt(S.pos);
   for(const lm of (S.routes.landmarks||[])){ if(S.announced.has(lm.name)) continue; if(Math.hypot(lm.x-p.x,lm.z-p.z)<60&&S.speed>1){ S.announced.add(lm.name); setSubtitle("「"+lm.name+"」付近を通過します。"); } }
@@ -12695,6 +12714,52 @@ function tick(dt){
   S.clock+=dt; Dia.tick(); const hh=Math.floor(S.clock/3600)%24, mm=Math.floor(S.clock/60)%60; setT("clock", String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0"));
   if(_lastSub){ drawSpeedo(); drawMiniMap(); }
 }
+/* v149: JR を運転しているときの駅の放送の音（運転台の窓越し）。岡山駅に入るときの接近メロディ・入線ブザー、
+   岡山駅でドアを閉めるときの発車メロディ（新幹線）・発車ベル（在来線）→「ドアが閉まります」→ ドアが閉まる。
+   ほかの駅は車掌がそのまま閉める（ワンマン・小さな駅は発車ベルなし） */
+const CabPA = (() => {
+  let seq = null, appFor = -1, h = null, bz = null, force = false;
+  const here = () => S._openedAt === S.stopIndex ? S.stops[S.stopIndex] : S.stops[S.stopIndex - 1];
+  const isOk = (st) => !!st && /^岡山/.test(st.name) && !/駅前/.test(st.name);
+  const east = () => /東行|上り/.test((S.route && S.route.name) || "") || (S.route && S.route.run && S.route.run.dep && S.route.run.dep.ln === "hs_e");
+  function face(){ const k = (S.baseKey || "").split("_")[1] || "";
+    return k === "uno" ? "st_app_seto" : k === "kibi" || k === "tsuyama" ? "st_app_momotaro" : k === "sanyo" ? (east() ? "st_app_senro" : "st_app_p1") : "st_app_p1"; }
+  function stopAll(){ if(h){ h.stop(0.4); h = null; } if(bz){ bz.stop(0.2); bz = null; } }
+  function tick(ds){
+    if(!(S.mode === "tram" && S.running && VEH().jr)){ if(h || bz) stopAll(); return; }
+    Snd.stWant();
+    const st = S.stops[S.stopIndex], hs = !!VEH().hs;
+    if(S.doorOpen){ if(bz){ bz.stop(0.15); bz = null; } if(h && h.name !== "st_hs_dep_dn" && h.name !== "st_hs_dep_up" && h.name !== "st_bell"){ h.stop(0.8); h = null; } return; }
+    if(isOk(st) && appFor !== S.stopIndex && ds < (hs ? 900 : 330) && ds > 20 && S.speed > 3){
+      appFor = S.stopIndex; if(h) h.stop(0.2);
+      h = Snd.stPlay(hs ? "st_hs_app" : face(), { gain: 0.2, muffle: S.view === "cab" });
+    }
+    if(hs && isOk(st) && appFor === S.stopIndex && !bz && ds < 420 && ds > 0) bz = Snd.stPlay("st_hs_buzz", { gain: 0.1, loop: true, muffle: S.view === "cab" });
+  }
+  // D でドアを閉めようとしたとき: 岡山なら放送の流れを先に。true を返したら閉めるのはあとで
+  function beforeClose(){
+    if(force || !(S.mode === "tram" && VEH().jr) || S.phase === "pull") return false;
+    if(seq){ clearTimeout(seq.t); seq = null; if(h){ h.stop(0.15); h = null; } return false; }   // 2 回目の D: すぐ閉める
+    const st = here(); if(!isOk(st) || !Snd.on) return false;
+    const hs = !!VEH().hs, name = hs ? (east() ? "st_hs_dep_up" : "st_hs_dep_dn") : "st_bell";
+    Snd.stWant(); if(h){ h.stop(0.1); h = null; }
+    h = Snd.stPlay(name, { gain: hs ? 0.42 : 0.38 });
+    const len = hs ? Math.min(Snd.stDur(name) || 15, 15.5) : 5.5;
+    const route = S.route, idx = S.stopIndex;
+    setSubtitle(hs ? "（発車メロディ）ホームで発車メロディが流れています。終わるとドアが閉まります（もう一度 D ですぐ閉めます）。" : "（発車ベル）ホームで発車ベルが鳴っています。鳴り終わるとドアが閉まります（もう一度 D ですぐ閉めます）。");
+    const go = () => { seq = null; if(!S.running || S.route !== route || S.stopIndex !== idx || !S.doorOpen) return;
+      if(h){ h.stop(0.15); h = null; }
+      setSubtitle("（放送）ドアが閉まります。ご注意ください。");
+      if(hs){ const d = Snd.stPlay("st_hs_doorbz", { gain: 0.3 }); }
+      seq = { t: setTimeout(() => { seq = null; if(S.running && S.route === route && S.doorOpen){ force = true; try{ doorAction(); } finally { force = false; } } }, hs ? 3400 : 1500) };
+    };
+    seq = { t: setTimeout(go, len * 1000) };
+    return true;
+  }
+  function reset(){ if(seq){ clearTimeout(seq.t); seq = null; } stopAll(); appFor = -1; }
+  return { tick, beforeClose, reset };
+})();
+window.__cab={ get S(){ return S; }, VEH:()=>VEH(), doorAction:()=>doorAction(), CabPA };   // テスト用
 /* ドアを開けられる範囲: 先頭が停止目標の 3.5m 先から、ホーム長−4m 手前まで（ホームの無い電停は 12m 区間） */
 function doorZone(){ const st=S.stops[S.stopIndex]; const pl=(st && st.plat) || 12; return [-3.5, Math.max(6, pl-4)]; }
 function doorAction(){
@@ -12718,6 +12783,7 @@ function doorAction(){
     } else if(S.speed<0.4) setSubtitle(ds>0?"停止位置の手前です（あと"+Math.round(ds)+"m）。":"停止位置を"+Math.round(-ds)+"m 行き過ぎました。");
     else setSubtitle("走行中はドアを開けられません。");
   } else {
+    if(CabPA.beforeClose()) return;   // v149: 岡山では、発車メロディ・発車ベルが鳴ってからドアが閉まる（もう一度 D ですぐ閉める）
     S.doorOpen=false; $("door").textContent="閉"; Snd.door(false);
     if(S.phase==="pull"){ setSubtitle("奥の線路（引上線）へ進み、停止目標で止まったら D（ドア）で運転台を交換します。"); return; }
     Dia.onClose(S._openedAt===S.stopIndex ? S.stopIndex : S.stopIndex-1);
@@ -20848,6 +20914,127 @@ const Walk=(()=>{
     }
     Snd.walkSound(dt, sndSt);
   }
+  /* ================= v149: 駅のホームの放送（接近メロディ・発車メロディ・発車ベル・ブザー・ホーム放送） =================
+     実際の流れ（岡山駅。JR西日本の発表・駅メロの記録・利用者の録画の音の分析から）:
+     ・在来線の接近: のりばごとの接近メロディ（9・10 番 桃太郎、3・4 番 線路は続くよどこまでも ほか）に接近放送が重なり、
+       放送が終わるとメロディは切れて、列車が止まるまで短い入線メロディをくり返す。発車は駅員の発車ベル → 「ドアが閉まります」→ 車両のチャイム
+     ・新幹線の接近: チャイム → 接近放送 → 入線の警告ブザー（列車が止まるまで）。発車は発車メロディ（2016 年から 岡山など 5 駅は曲。
+       下り 21・22 番と上り 23・24 番で曲の場所が違う）→ 切って「ドアが閉まります」→ 車両の戸閉めブザー（約 3.6 秒）→ ホーム柵の合図 → 発車
+     ・岡山以外の新幹線の駅は発車予告もブザー。小さな在来線の駅は接近チャイムと放送だけ、発車は車両の「ドアが閉まります」
+     曲は tools/sound_station_v149.py で作ったもの（桃太郎・線路は続くよどこまでもは著作権の切れた旋律。ほかはオリジナル）。録音は使っていない */
+  const PA={t:0,ready:false,q:[],qBusy:0};
+  const PA_G=0.62;   // 構内放送の音の大きさ（ホームの真ん中・すぐ近くで）
+  function paMel(L,num){
+    const n=parseInt(num,10), face=L.jw?L.jw.run.face:"";
+    if(n===9||n===10||/^D/.test(face)) return "st_app_momotaro";
+    if(n===3||n===4||/^B/.test(face)) return "st_app_senro";
+    if(n>=5&&n<=8||/^C/.test(face)) return "st_app_seto";
+    return "st_app_p1";
+  }
+  // 列車の名前（放送用）: 「普通、姫路行き」「特急 やくも 15号、出雲市行き」「のぞみ 23号、博多行き」
+  function paName(L,st){
+    const r=L.jw?.run, ok=!!st.ok;
+    if(r){ const term=ok&&(r.type==="term"||!!st.turn), o=term||(!ok&&!L.jw.outPart&&!(st.leg===1))?r.inL:r.outL;
+      const nm=(o.name||"").replace(/（.*?）/g,"").replace(/\s+/g," ").trim();
+      const head=isHS(r.ln)?(nm||o.kind):(o.kind==="普通"?"普通":o.kind+(nm?" "+nm.replace(/^(特急|快速)\s*/,""):""));
+      const dest=st.dest||o.dest||L.dest||"";
+      return {head, dest:dest==="回送"?"":dest, num:ok?String(r.num||""):"", cars:r.cars||0, term}; }
+    const k=(L.label||"").split(" ").slice(1).join(" ")||"普通";
+    return {head:k, dest:L.dest||"", num:"", cars:0, term:false};
+  }
+  // ホームのどこにいるか: 停車位置（stop.entry）から、列車の向きに沿った距離と横の距離・高さの差で音量を決める
+  function paGain(L,st,p){
+    const e=st.entry; if(!e) return 0;
+    const dx=p.x-e.x, dz=p.z-e.z, dy=Math.abs((p.y??e.y)-e.y), d=L.dir, dl=Math.hypot(d.x,d.z)||1;
+    const al=Math.abs((dx*d.x+dz*d.z)/dl), lat=Math.abs((dx*d.z-dz*d.x)/dl), half=(L.model.userData.len||60)/2+25;
+    if(dy>12) return 0;
+    const eff=Math.max(0,al-half)+Math.max(0,lat-5)*4+Math.max(0,dy-1.5)*4;   // 隣のホームの放送は小さく
+    return bound(1-eff/120,0,1);
+  }
+  // ホーム放送の読み上げ（車内放送とは別の順番待ち。前の放送が終わってから）
+  function paSay(text,vol,rate){
+    if(!(spoken || navigator.userActivation?.hasBeenActive) || vol<0.04) return;   // 読み上げは利用者が一度でも操作してから
+    if(vol<0.28) return;   // 遠くのホームの放送は聞き取れないので読まない（ざわめきとメロディだけ）
+    const u=jaUtter(text,rate||1.0,bound(vol,0.05,1)); if(!u) return;
+    u.pitch=1.08;
+    try{ if(speechSynthesis.speaking && PA.vol!=null && vol>PA.vol+0.25) speechSynthesis.cancel();   // 近くのホームの放送を優先
+      PA.vol=vol; u.onend=()=>{ PA.vol=null; }; speechSynthesis.speak(u); }catch(e){}
+  }
+  function paStop(P,k,f){ if(P.h[k]){ P.h[k].stop(f); P.h[k]=null; } }
+  function paStopAll(P){ if(P) for(const k in P.h) paStop(P,k,0.4); }
+  function stationPA(dt){
+    PA.t+=dt;
+    if(!Snd.on){ for(const L of services) if(L.pa) paStopAll(L.pa); return; }
+    Snd.stWant();   // 読み込みは 1 回だけ（音の準備ができる前に呼ばれても、あとで読み込む）
+    const pos=W.car?toWorld(W.car,W.lx,0,W.lz):W, p={x:pos.x,y:W.car?pos.y:W.y,z:pos.z};
+    for(const L of services){
+      if(L.kind!=="jr") continue;
+      if(L.done || L.jwFree || !L.model.visible){ if(L.pa){ paStopAll(L.pa); L.pa=null; } continue; }
+      const st=L.stops[L.index];
+      if(!st || st.exit || st.virt || !st.entry){ if(L.pa){ paStopAll(L.pa); L.pa=null; } continue; }
+      const key=L.index+"|"+Math.round(st.arc)+"|"+(L.jw?L.jw.k:L.label);
+      if(!L.pa || L.pa.key!==key){ if(L.pa) for(const k in L.pa.h){ const h=L.pa.h[k]; if(h && h.s.loop) h.stop(0.3); } L.pa={key,f:{},h:{},at:{}}; }   // 鳴り終わる音（ホーム柵の合図など）は最後まで
+      const P=L.pa, hs=!!(L.jw && isHS(L.jw.run.ln)), ok=!!st.ok, aboard=!!(W.car && W.car.line===L);
+      // 聞こえる大きさ: 乗っていれば扉が開いている間だけ（閉まっていればこもった小さな音）
+      let g=paGain(L,st,p), muf=false;
+      if(aboard){ g=L.doors>0.3?0.6:0.12; muf=L.doors<=0.3; } else if(W.car){ g*=0.3; muf=true; }
+      const G=g*PA_G;
+      for(const k in P.h){ const h=P.h[k]; if(!h) continue; if(h.done){ P.h[k]=null; continue; } h.set(G*(h.k||1),muf); }
+      const now=PA.t, nm=()=>P.nm||(P.nm=paName(L,st)), sayAt=(k,t,txt,vol)=>{ if(!P.at[k]){ P.at[k]={t,txt,vol}; } };
+      const play=(k,name,opt)=>{ paStop(P,k,0.05); const h=Snd.stPlay(name,{gain:G*((opt&&opt.k)||1),loop:opt&&opt.loop,muffle:muf,offset:opt&&opt.offset}); if(h){ h.k=(opt&&opt.k)||1; P.h[k]=h; } return h; };
+      if(L.dwell<=0){
+        // ---- 接近 ----
+        const rem=st.arc-L.travel;
+        const far=hs?(ok?2600:2000):ok?900:520;
+        if(!P.f.app && rem<far && rem>(hs?250:60) && g>0.03){
+          P.f.app=true; P.tApp=now; const n=nm();
+          const where=n.num?n.num+"番のりばに、":"", cars=n.cars?"、"+n.cars+"両"+(hs?"編成":"")+"で":"";
+          const what=n.term?"当駅止まりの、"+n.head+"が":n.head+(n.dest?"、"+n.dest+"行き":"")+"が";
+          if(hs){
+            if(ok) play("app","st_hs_app");
+            sayAt("app",now+(ok?3.0:0.6),"まもなく、"+where+what+cars+"参ります。ホーム柵から離れて、お待ちください。",1);
+          }else if(ok){
+            play("app",paMel(L,n.num));
+            sayAt("app",now+2.2,"まもなく、"+where+what+cars+"参ります。危ないですから、黄色い点字ブロックまで、お下がりください。",1);
+            P.f.loopAt=now+11.5;   // 放送が終わるとメロディを切り、入線メロディへ
+          }else{
+            play("app","st_app_small");
+            sayAt("app",now+2.4,"まもなく、"+n.head+(n.dest?"、"+n.dest+"行き":"")+"が参ります。危ないですから、黄色い点字ブロックまで、お下がりください。",0.9);
+          }
+        }
+        if(P.f.app && !hs && ok && P.f.loopAt && now>=P.f.loopAt){ P.f.loopAt=0; paStop(P,"app",0.6); play("loop","st_arr_loop",{loop:true,k:0.8}); }
+        if(P.f.app && hs && !P.f.buzz && rem<650){ P.f.buzz=true; play("buzz","st_hs_buzz",{loop:true,k:0.55}); }
+      }else{
+        // ---- 到着・停車中・発車 ----
+        if(!P.f.arr){ P.f.arr=true; const fresh=(L.dwellLength||0)-L.dwell<4; paStop(P,"loop",0.5); paStop(P,"buzz",0.15); if(P.h.app && !ok) paStop(P,"app",1.0);
+          if(fresh && ok && !aboard && g>0.15) sayAt("arr",now+1.2,hs?"岡山、岡山です。":"岡山、岡山です。ご乗車、ありがとうございました。",0.9); }
+        const Td=L.dwell, DL=L.dwellLength||Td, open=DL-Td, n=nm();
+        const dest=n.dest?"、"+n.dest+"行き":"";
+        if(n.term){ /* 当駅止まり・折り返し: この停車では発車の放送はしない（回送・折り返しの便で） */ }
+        else if(hs && ok){
+          const mel=(L.jw.run.ln==="hs_e")?"st_hs_dep_up":"st_hs_dep_dn", mL=Snd.stDur(mel)||16, startAt=mL+9;
+          if(!P.f.mel && open>=3 && Td<=startAt && Td>9.6 && g>0.02){ P.f.mel=true;
+            const off=(Td<startAt-0.5 && DL>=startAt+3)?startAt-Td:0; play("mel",mel,{offset:off}); }
+          if(!P.f.cut && Td<=9){ P.f.cut=true; paStop(P,"mel",0.2);
+            if(g>0.02) sayAt("dep",now+0.3,(n.num?n.num+"番のりばから、":"")+n.head+dest+"が、発車いたします。ドアが閉まります。ご注意ください。",1); }
+          if(!P.f.dbz && Td<=6.0){ P.f.dbz=true; if(g>0.02) play("dbz","st_hs_doorbz",{k:0.7}); }
+          if(!P.f.psd && Td<=2.2){ P.f.psd=true; if(g>0.02) play("psd","st_psd",{k:0.6}); }
+        }else if(hs){
+          if(!P.f.bz && Td<=9 && open>=3){ P.f.bz=true; if(g>0.02) play("bz","st_hs_buzz",{loop:true,k:0.55}); }
+          if(!P.f.cut && Td<=6.6){ P.f.cut=true; paStop(P,"bz",0.1); if(g>0.02) sayAt("dep",now+0.2,"ドアが閉まります。ご注意ください。",0.9); }
+          if(!P.f.dbz && Td<=4.6){ P.f.dbz=true; if(g>0.02) play("dbz","st_hs_doorbz",{k:0.7}); }
+        }else if(ok){
+          if(!P.f.bell && Td<=13 && Td>7.5 && open>=3){ P.f.bell=true; if(g>0.02) play("bell","st_bell",{k:0.75}); }
+          if(!P.f.cut && Td<=7){ P.f.cut=true; paStop(P,"bell",0.08);
+            if(g>0.02) sayAt("dep",now+0.3,(n.num?n.num+"番のりばから、":"")+n.head+dest+"が、発車します。ドアが閉まります。ご注意ください。",1); }
+        }else{
+          if(!P.f.cut && Td<=4.8 && open>=3){ P.f.cut=true; if(g>0.05 && !aboard) sayAt("dep",now,"ドアが閉まります。ご注意ください。",0.6); }   // 車両の外のスピーカー
+        }
+      }
+      // 予定した読み上げ（その時の聞こえる大きさで）
+      for(const k in P.at){ const a=P.at[k]; if(!a || a.done || now<a.t) continue; a.done=true; if(g>0.04) paSay(a.txt,Math.min(1,g*1.1)*a.vol*(muf?0.4:1)); }
+    }
+  }
   function doorSound(line){
     const was=line._dp||0, now=line.doors; line._dp=now;
     if(!(was<0.02 && now>=0.02) && !(was>0.98 && now<=0.98)) return;
@@ -21472,7 +21659,7 @@ const Walk=(()=>{
     hudT-=dt; toastT-=dt; W.clock=(W.clock||0)+sdt;
     jwUpdate(sdt);
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of services) service(l,h); }
-    emUpdate(); taxiTick(dt); if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt);
+    emUpdate(); taxiTick(dt); if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt); stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
     Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
   }
@@ -21646,7 +21833,7 @@ const Walk=(()=>{
   });
   window.__furnish={furnish227,furnishHS,furnishMomo,furnishSingle,furnishBus}; window.__Walk=W; window.__walkServices=services; window.__TX=TX; window.__Snd=Snd; window.__walkSounds=sounds; window.__Nav=Nav; window.__Traffic=Traffic; window.__taxiDo=(f,a)=>f==="hail"?hail():f==="board"?taxiInteract():f==="dest"?chooseDest(a):f==="try"?hailTry():null;
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
-  window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; S.clock=(S.clock||0)+0.05; S.t+=0.05; jwUpdate(0.05); for(const l of services) service(l,0.05); } taxiTick(0.05); if(!W.taxi) movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
+  window.__PA=PA; window.__stationPA=stationPA; window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; S.clock=(S.clock||0)+0.05; S.t+=0.05; jwUpdate(0.05); for(const l of services) service(l,0.05); stationPA(0.05); } taxiTick(0.05); if(!W.taxi) movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
   window.__walkETA=(l,j,h)=>arrivals(l,j,h||3600); window.__walkReg=register; window.__walkBoard=()=>boardStops();
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
   window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__trackDist=trackDist; window.__accFloor=accFloor; window.__wdbg=(x,z,y)=>({u:usable(x,z,y),d:deck(x,z,y),pl:!!platformAt(x,z),acc:accFloor(x,z,y),sol:accSolid(x,z,y),sd:stepDownOk(x,z,deck(x,z,y))}); window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
