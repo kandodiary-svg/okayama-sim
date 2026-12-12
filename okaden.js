@@ -1594,7 +1594,7 @@ const Boot = window.OkadenBoot || { box(){}, hide(){}, fail(m, e){ console.error
    OKA_PAGE が無い時（古い 1 ページの版・試験）は今まで通り全部読む */
 const PAGE = window.OKA_PAGE || "all";
 const PAGE_VERSION = document.currentScript?.getAttribute("src")?.match(/[?&]v=([0-9a-f]{10})\b/)?.[1];
-// v144: data/ の外壁の色（Mapillary）と看板（半径5km）を入れ替えたので、読み込みの版（?v=）を変えるための印: v144b
+// v144: data/ の外壁の色（Mapillary）と看板（半径5km）を入れ替えたので、読み込みの版（?v=）を変えるための印: v145
 const PMODE = (() => { try { const m = new URLSearchParams(location.search).get("m"); return ["tram", "jr", "bus", "car", "heli", "walk"].includes(m) ? m : "tram"; } catch(e){ return "tram"; } })();
 const NEED = PAGE === "all" ? { outer: true, mw: true, hmax: true } : PAGE === "menu" ? { outer: false, mw: false, hmax: false }
   : { outer: ["car", "heli", "jr", "walk"].includes(PMODE), mw: ["car", "heli"].includes(PMODE), hmax: PMODE === "heli" };   // 遠景の地形タイル・山陽道・屋上の高さ
@@ -1939,18 +1939,20 @@ function facadeTex(kind){
       glass(0,0,w,440); for(let x=0;x<=w;x+=128) box(x-4,0,8,440,"#2d3238"); box(0,210,w,6,"#2d3238");
       box(0,440,w,72,"#39424c"); box(0,436,w,6,"#1f2328");
     } else if(kind==="office"){
-      box(0,120,w,8,"rgba(0,0,0,.18)"); glass(0,130,w,250); for(let x=0;x<=w;x+=256) box(x-6,130,12,250,"#40464d"); box(0,126,w,8,"#40464d"); box(0,378,w,10,"#40464d");
-      box(0,388,w,10,"rgba(255,255,255,.6)"); box(0,398,w,6,"rgba(0,0,0,.18)");
+      // v145: 窓を小さく（以前は階の高さの半分×柱間いっぱいの横長の帯。写真で測った窓の割合は壁の 2 割前後）。柱間 3.6m に幅 2.6m・高さ 0.95m の窓
+      box(66,154,380,8,"rgba(0,0,0,.18)"); glass(66,164,380,180); box(252,164,8,180,"#40464d"); box(60,158,392,8,"#40464d"); box(60,344,392,10,"#40464d"); box(60,164,8,180,"#40464d"); box(444,164,8,180,"#40464d");
+      box(60,354,392,8,"rgba(255,255,255,.6)"); box(60,362,392,5,"rgba(0,0,0,.18)");
     } else if(kind==="apt"){
-      glass(70,70,372,330); box(70,64,372,8,"#555b60"); box(250,70,10,330,"#555b60"); box(70,70,8,330,"#555b60"); box(434,70,8,330,"#555b60");
+      // v145: 窓を小さく（幅 2.6m×高さ 1.7m → 幅 1.9m×高さ 1.35m。ベランダの手すりで下が隠れる）
+      glass(122,120,268,256); box(122,114,268,8,"#555b60"); box(252,120,8,256,"#555b60"); box(122,120,8,256,"#555b60"); box(382,120,8,256,"#555b60");
       box(0,300,w,170,"#f4f4f2"); box(0,300,w,6,"rgba(0,0,0,.12)"); for(let x=20;x<w;x+=24) box(x,300,3,170,"rgba(0,0,0,.05)");
       box(0,470,w,42,"#e3e3df"); box(0,470,w,5,"rgba(0,0,0,.2)"); box(0,0,16,512,"#dcdcd7"); box(496,0,16,512,"#dcdcd7");
       box(120,330,70,60,"#c9c9c4"); // 室外機
     } else if(kind==="shop"){
-      for(const x0 of [60,300]){ glass(x0,130,150,230); box(x0-8,122,166,10,"#50565c"); box(x0-8,360,166,14,"#b9b7b0"); box(x0+71,130,8,230,"#50565c"); }
+      for(const x0 of [86,306]){ glass(x0,160,120,180); box(x0-8,152,136,10,"#50565c"); box(x0-8,340,136,14,"#b9b7b0"); box(x0+56,160,8,180,"#50565c"); }   // v145: 窓を小さく（0.63m×0.95m）
       box(0,500,w,12,"rgba(0,0,0,.12)");
     } else if(kind==="house"){
-      glass(150,150,220,190); box(144,144,232,8,"#4c5257"); box(256,150,8,190,"#4c5257"); box(140,340,240,12,"#d6d3cc");
+      glass(170,170,176,156); box(164,164,188,8,"#4c5257"); box(254,170,8,156,"#4c5257"); box(160,326,196,12,"#d6d3cc");   // v145: 窓を小さく（0.93m×0.82m）
       for(let y=0;y<T;y+=22) box(0,y,w,2,"rgba(0,0,0,.06)");
     } else if(kind==="house_old"){
       g.fillStyle="#d9ccb4"; g.fillRect(0,0,w,T); for(let y=6;y<T;y+=18) box(0,y,w,4,"rgba(60,40,20,.35)");
@@ -1960,18 +1962,19 @@ function facadeTex(kind){
     } else if(kind==="temple"){
       g.fillStyle="#f1ece2"; g.fillRect(0,0,w,T); box(0,0,w,36,"#5a4332"); box(0,476,w,36,"#5a4332"); box(0,0,36,T,"#5a4332"); box(476,0,36,T,"#5a4332");
     } else {
-      glass(100,140,312,220); box(100,134,312,8,"#4a5057"); box(100,360,312,12,"#c8c6c0");
+      glass(136,160,240,190); box(136,154,240,8,"#4a5057"); box(136,350,240,12,"#c8c6c0");   // v145: 窓を小さく
     }
     // --- 1階 (512..1024) ---
     const Y=512; wall(Y); grain(Y,0.04);
     if(kind==="curtain"||kind==="office"){
       box(0,Y,w,70,"#ffffff"); box(0,Y+62,w,8,"rgba(0,0,0,.25)");
-      glass(0,Y+80,w,400); for(let x=0;x<=w;x+=170) box(x-6,Y+80,12,400,"#30363c"); box(0,Y+76,w,10,"#30363c"); box(0,Y+478,w,34,"#6c6f72");
+      if(kind==="curtain"){ glass(0,Y+80,w,400); for(let x=0;x<=w;x+=170) box(x-6,Y+80,12,400,"#30363c"); box(0,Y+76,w,10,"#30363c"); box(0,Y+478,w,34,"#6c6f72"); }
+      else { glass(86,Y+190,340,230); box(80,Y+184,352,8,"#30363c"); box(252,Y+190,8,230,"#30363c"); box(80,Y+420,352,12,"#6c6f72"); }   // v145: 事務所の 1 階は柱間ごとの窓（以前は 1 階じゅうガラス）
     } else if(kind==="shop"||kind==="apt"&&false){
       box(0,Y,w,90,"#ffffff"); box(20,Y+18,w-40,54,"rgba(0,0,0,.10)"); box(0,Y+88,w,10,"#3a3f44");
       glass(0,Y+98,w,340); for(let x=0;x<=w;x+=256) box(x-6,Y+98,12,340,"#3a3f44"); box(0,Y+438,w,74,"#7b7e80"); box(0,Y+438,w,6,"#3a3f44");
     } else if(kind==="apt"){
-      box(0,Y,w,T,"#e9e8e4"); box(40,Y+120,432,392,"#34383c"); glass(80,Y+160,160,300); box(76,Y+156,168,8,"#1f2226"); box(300,Y+200,130,220,"#5c6064");
+      box(0,Y,w,T,"#e9e8e4"); glass(110,Y+200,150,190); box(104,Y+194,162,8,"#1f2226"); box(320,Y+190,110,322,"#5c6064"); box(316,Y+186,118,6,"#2c3034");   // v145: マンションの 1 階は小さな窓と扉（以前は大きな暗い開口）
     } else if(kind==="house"){
       glass(80,Y+150,180,190); box(74,Y+144,192,8,"#4c5257"); box(330,Y+120,110,392,"#6a5846"); box(330,Y+120,110,8,"#3b3027");
       for(let y=0;y<T;y+=22) box(0,Y+y,w,2,"rgba(0,0,0,.06)");
@@ -1982,7 +1985,7 @@ function facadeTex(kind){
     } else if(kind==="temple"){
       g.fillStyle="#f1ece2"; g.fillRect(0,Y,w,T); box(0,Y,36,T,"#5a4332"); box(476,Y,36,T,"#5a4332"); box(160,Y+160,192,352,"#6a4e38");
     } else {
-      glass(60,Y+140,392,300); box(54,Y+134,404,8,"#3a3f44"); box(0,Y+440,w,72,"#8a8c8e");
+      glass(136,Y+190,240,210); box(130,Y+184,252,8,"#3a3f44"); box(130,Y+400,252,12,"#c8c6c0");   // v145: 1 階の窓も小さく（以前は 1 階じゅう大きなガラス）
     }
   });
 }
