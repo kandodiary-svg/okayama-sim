@@ -3191,6 +3191,140 @@ const TramRamps = (() => {
   }
   return { at, cut, build, R };
 })();
+/* ---------------- v146: 岡山駅前（駅前広場の新停留場）の電停の屋根 ----------------
+   v99 でデータの古い大屋根（バスターミナルの上屋と同じ高さで線路の上までせり出していた）を消してから、ホームに屋根が無かった。
+   岡山市「路面電車乗り入れを含めた岡山駅前広場のあり方検討について 修正デザイン案」（資料3-2・3-3、完成イメージ図）の形に合わせる:
+   ・ホームごとに 1 枚の片流れ屋根（2 枚の組み合わせ）。軒先（低い側）の高さはそろえ、棟（高い側）は岡山市街側（東）ほど少し高い → ゆるやかなねじれた曲面
+   ・2 枚は内側（2 本のホームの間の線路側）が低い、外へ開く形。北のホームの屋根は広場側へ張り出し、駅側ほど幅が広い（ホームの平面形に合わせる）
+   ・上面は濃い灰色の金属屋根（立ちはぜ）、縁は黒い鼻隠し、天井（下面）は県産材の木の板張り、柱は黒く細い丸柱 1 列と、天井の下の梁
+   ・透けない（上面・天井・縁を別々の面で閉じた厚み 0.2m の板）。軒の下端はホーム面 +3.49m（電車の屋根の冷房装置より約 0.2m 上）、架線の上には出さない
+   ・ホームの座標系: 原点 o、u = 線路の向き D（東が岡山市街）、l = 横 P（南が +）。ホームの縁は StopTops から測った（少し斜めなので u に比例してずれる） */
+const TramRoof = (() => {
+  const D = [0.9771, 0.2127], P = [-0.2127, 0.9771], Y = 3.96, EAVE = 3.75, TH = 0.2;
+  const ROOFS = [
+    // 北のホーム（南側の線路から乗る。北は広場）: 低い軒は南（線路側）、高い棟は北（広場側へ 1.4m → 0.5m 張り出す）
+    { o: [-107.11, -25.96], u0: -2.9, u1: 31.4, low: (u) => 1.70 - 0.0097 * u + 0.35, high: (u, s) => -1.0 - 0.0097 * u - (1.4 - 0.9 * s), h0: 4.3, h1: 4.9 },
+    // 南のホーム（両側に線路）: 低い軒は北（2 本のホームの間の線路側）、高い棟は南
+    { o: [-112.44, -16.5], u0: -0.4, u1: 34.8, low: (u) => -2.30 - 0.0118 * u - 0.35, high: (u, s) => 1.60 - 0.0118 * u + 0.35, h0: 4.4, h1: 5.2 },
+  ];
+  // ホームの縁（l）。StopTops で測った値
+  const EDGE = [(u) => [-1.0 - 0.0097 * u, 1.7 - 0.0097 * u], (u) => [-2.3 - 0.0118 * u, 1.6 - 0.0118 * u]];
+  ROOFS.forEach((R, i) => { R.edge = EDGE[i]; });
+  const W = (R, u, l) => [R.o[0] + D[0] * u + P[0] * l, R.o[1] + D[1] * u + P[1] * l];
+  // 屋根の上面の点（t: 0 = 低い軒、1 = 高い棟）
+  function pt(R, u, t, dy){
+    const s = (u - R.u0) / (R.u1 - R.u0), a = R.low(u), b = R.high(u, s), l = a + (b - a) * t, [x, z] = W(R, u, l);
+    const y = Y + EAVE + ((R.h0 + (R.h1 - R.h0) * s) - EAVE) * t;
+    return [x, y + (dy || 0), z, u, l];
+  }
+  // ホームの幅の中ほどの、屋根の横の割合 t
+  const tMid = (R, u) => { const s = (u - R.u0) / (R.u1 - R.u0), a = R.low(u), b = R.high(u, s), [lo, hi] = R.edge(u); return ((lo + hi) / 2 - a) / (b - a); };
+  let made = false;
+  function build(G){
+    if(made) return; made = true;
+    const rnd = (() => { let s = 146; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+    // 木の天井（板の向きは線路の向き。幅 10cm の板、木目と継ぎ目）
+    const WOOD = canvasTex(512, 512, (g, w, h) => {
+      const n = 16;
+      for(let i = 0; i < n; i++){ const y0 = i * h / n;
+        g.fillStyle = `hsl(${26 + rnd() * 7},${40 + rnd() * 12}%,${50 + rnd() * 9}%)`; g.fillRect(0, y0, w, h / n);
+        for(let k = 0; k < 26; k++){ const yy = y0 + 2 + rnd() * (h / n - 4), j = (rnd() - 0.5) * 3; g.strokeStyle = `rgba(110,62,28,${0.06 + rnd() * 0.10})`; g.lineWidth = 0.6 + rnd() * 1.2;
+          g.beginPath(); g.moveTo(0, yy); g.bezierCurveTo(w * 0.33, yy + j, w * 0.66, yy - j, w, yy); g.stroke(); }
+        for(let k = 0; k < 2; k++){ const x = rnd() * w; g.fillStyle = "rgba(48,26,12,0.45)"; g.fillRect(x, y0, 2, h / n); }
+        g.fillStyle = "rgba(36,20,9,0.7)"; g.fillRect(0, y0, w, 2); }
+    });
+    // 金属屋根（立ちはぜ。はぜは流れの向き = l の向き、45cm おき）
+    const METAL = canvasTex(256, 64, (g, w, h) => {
+      g.fillStyle = "#4b4f54"; g.fillRect(0, 0, w, h);
+      for(let i = 0; i < 600; i++){ g.fillStyle = `rgba(${rnd() > 0.5 ? 255 : 0},${rnd() > 0.5 ? 255 : 0},${rnd() > 0.5 ? 255 : 0},${rnd() * 0.05})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); }
+      for(let i = 0; i < 4; i++){ const x = i * w / 4; g.fillStyle = "#6c7177"; g.fillRect(x, 0, 3, h); g.fillStyle = "#33363a"; g.fillRect(x + 3, 0, 3, h); }
+    });
+    const topM = new THREE.MeshLambertMaterial({ map: METAL, side: THREE.DoubleSide }); Env.patch(topM, "color");
+    const woodM = new THREE.MeshLambertMaterial({ map: WOOD, emissiveMap: WOOD, emissive: 0x2a1d12, side: THREE.DoubleSide }); Env.patch(woodM, "color");
+    const darkM = new THREE.MeshLambertMaterial({ color: 0x232528, side: THREE.DoubleSide }); Env.patch(darkM, "color");
+    const NU = 28, NT = 6;
+    const top = [], tuv = [], bot = [], buv = [], fas = [];
+    const push = (A, U, p, uu, vv) => { A.push(p[0], p[1], p[2]); if(U) U.push(uu, vv); };
+    for(const R of ROOFS){
+      const T = (i, j, dy) => pt(R, R.u0 + (R.u1 - R.u0) * i / NU, j / NT, dy);
+      // 面の向き（上面は上向き）: 低い軒がホームの南側か北側かで u・t の回りが逆になる
+      const a0 = T(0, 0), a1 = T(1, 0), a2 = T(0, 1), up = (a1[2] - a0[2]) * (a2[0] - a0[0]) - (a1[0] - a0[0]) * (a2[2] - a0[2]) > 0;
+      const OT = up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2], OB = up ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
+      for(let i = 0; i < NU; i++) for(let j = 0; j < NT; j++){
+        const q = [T(i, j), T(i + 1, j), T(i + 1, j + 1), T(i, j + 1)], b = [T(i, j, -TH), T(i + 1, j, -TH), T(i + 1, j + 1, -TH), T(i, j + 1, -TH)];
+        for(const k of OT) push(top, tuv, q[k], q[k][3] / 1.8, q[k][4] / 2);
+        for(const k of OB) push(bot, buv, b[k], b[k][3] / 3.2, b[k][4] / 1.6);
+      }
+      // 縁（鼻隠し）: 外周を上面から天井までの帯で閉じる。軒・棟は少し深く
+      const ring = []; for(let i = 0; i <= NU; i++) ring.push([i, 0]); for(let j = 1; j <= NT; j++) ring.push([NU, j]); for(let i = NU - 1; i >= 0; i--) ring.push([i, NT]); for(let j = NT - 1; j >= 1; j--) ring.push([0, j]); ring.push([0, 0]);
+      for(let k = 0; k + 1 < ring.length; k++){ const [i0, j0] = ring[k], [i1, j1] = ring[k + 1];
+        const a = T(i0, j0, 0.02), b = T(i1, j1, 0.02), c = T(i1, j1, -TH - 0.06), d = T(i0, j0, -TH - 0.06);
+        for(const p of [a, b, c, a, c, d]) push(fas, null, p); }
+    }
+    const mk = (pos, uv, mat, name) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); if(uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; m.name = name; G.add(m); return m; };
+    const topMesh = mk(top, tuv, topM, "tramroof_top"); const soff = mk(bot, buv, woodM, "tramroof_wood"); mk(fas, null, darkM, "tramroof_edge");
+    // 夜は天井のダウンライトで木の天井が明るく見える
+    soff.onBeforeRender = () => { const n = Env.NIGHT_U.value; woodM.emissive.setRGB(0.165 + n * 0.13, 0.114 + n * 0.10, 0.07 + n * 0.07); };
+    // 柱（黒い細い丸柱、ホームの中ほどに 1 列）と、天井の下の梁
+    const posts = [], beam = [];
+    for(const R of ROOFS){
+      // 柱の列の位置: ホームの幅の中ほど（屋根の横の割合 t を、ホームの縁の中点から求める）
+      const tAt = (u) => tMid(R, u);
+      const ua = R.u0 + 2.6, ub = R.u1 - 2.6, n = Math.max(2, Math.round((ub - ua) / 6.2));
+      for(let i = 0; i <= n; i++){ const u = ua + (ub - ua) * i / n, p = pt(R, u, tAt(u), -TH - 0.32); posts.push([p[0], Y, p[2], p[1] - Y]); }
+      const NB = 40, bw = 0.11, bh = 0.3, e0 = R.u0 + 0.9, e1 = R.u1 - 0.9;
+      const B = (k, side, dy) => { const u = e0 + (e1 - e0) * k / NB, p = pt(R, u, tAt(u), -TH + dy), [x, z] = [p[0] + P[0] * side * bw, p[2] + P[1] * side * bw]; return [x, p[1], z]; };
+      for(let k = 0; k < NB; k++){
+        for(const side of [-1, 1]){ const a = B(k, side, 0), b = B(k + 1, side, 0), c = B(k + 1, side, -bh), d = B(k, side, -bh); for(const v of [a, b, c, a, c, d]) beam.push(...v); }
+        const a = B(k, -1, -bh), b = B(k + 1, -1, -bh), c = B(k + 1, 1, -bh), d = B(k, 1, -bh); for(const v of [a, b, c, a, c, d]) beam.push(...v);
+      }
+      for(const k of [0, NB]){ const a = B(k, -1, 0), b = B(k, 1, 0), c = B(k, 1, -bh), d = B(k, -1, -bh); for(const v of [a, b, c, a, c, d]) beam.push(...v); }
+    }
+    mk(beam, null, darkM, "tramroof_beam");
+    { const pg = new THREE.CylinderGeometry(0.085, 0.095, 1, 14); pg.translate(0, 0.5, 0);
+      const bg = new THREE.BoxGeometry(0.34, 0.04, 0.34); bg.translate(0, 0.02, 0);
+      const im = new THREE.InstancedMesh(pg, darkM, posts.length), ib = new THREE.InstancedMesh(bg, darkM, posts.length), _m = new THREE.Matrix4();
+      posts.forEach(([x, y, z, h], i) => { _m.makeScale(1, h + 0.05, 1).setPosition(x, y, z); im.setMatrixAt(i, _m); _m.makeTranslation(x, y, z); ib.setMatrixAt(i, _m);
+        if(StopTops.addPost) StopTops.addPost(x, z, 0.12, y, y + h); });
+      im.castShadow = true; im.receiveShadow = true; im.name = "tramroof_posts"; ib.name = "tramroof_postbase"; G.add(im); G.add(ib); }
+    // ダウンライト（天井に 2 列、約 3m おき。昼は乳白のカバー、夜は光る）
+    { const lg = new THREE.CircleGeometry(0.11, 14); lg.rotateX(Math.PI / 2);
+      const lm = new THREE.MeshBasicMaterial({ color: 0xd9d6cf }), L = [];
+      for(const R of ROOFS) for(let u = R.u0 + 1.6; u < R.u1 - 1.0; u += 3.0) for(const t of [0.24, 0.76]){ const p = pt(R, u, t, -TH - 0.006); L.push(p); }
+      const im = new THREE.InstancedMesh(lg, lm, L.length), _m = new THREE.Matrix4(); L.forEach((p, i) => { _m.makeTranslation(p[0], p[1], p[2]); im.setMatrixAt(i, _m); });
+      im.onBeforeRender = () => { const n = Env.NIGHT_U.value; lm.color.setRGB(0.85 + n * 0.15, 0.84 + n * 0.12, 0.81 + n * 0.05); };
+      im.name = "tramroof_lights"; G.add(im); }
+    // 夜: ダウンライトに照らされたホームの床（光の溜まり。夜だけ見える加算の薄い面）
+    { const lt = canvasTex(128, 64, (g, w, h) => { g.fillStyle = "#000"; g.fillRect(0, 0, w, h);
+        for(const cy of [0.27, 0.73]){ const gr = g.createRadialGradient(w / 2, h * cy, 0, w / 2, h * cy, w * 0.55); gr.addColorStop(0, "rgba(255,226,180,0.85)"); gr.addColorStop(0.5, "rgba(255,214,160,0.35)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, h); } });
+      const pm = new THREE.MeshBasicMaterial({ map: lt, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 });
+      const pos = [], uv = [];
+      for(const R of ROOFS){ const N = 24, a = R.u0 + 1.0, b = R.u1 - 0.6;
+        for(let i = 0; i < N; i++){ const ua = a + (b - a) * i / N, ub = a + (b - a) * (i + 1) / N, [la0, ha0] = R.edge(ua), [lb0, hb0] = R.edge(ub);
+          const q = [[...W(R, ua, la0 + 0.15), ua, 0], [...W(R, ub, lb0 + 0.15), ub, 0], [...W(R, ub, hb0 - 0.15), ub, 1], [...W(R, ua, ha0 - 0.15), ua, 1]];
+          for(const k of [0, 2, 1, 0, 3, 2]){ const v = q[k]; pos.push(v[0], Y + 0.02, v[1]); uv.push((v[2] - R.u0 - 0.1) / 3.0, v[3]); } } }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      const pool = new THREE.Mesh(g, pm); pool.name = "tramroof_pool"; pool.renderOrder = 2;
+      pool.onBeforeRender = () => { pm.opacity = Math.max(0, Env.NIGHT_U.value - 0.2) * 0.55; }; G.add(pool); }
+    // 屋根から吊った電停名の案内板（駅前広場の案内サインの方針: 濃い灰色の地に白い文字）。各ホームの中ほど、線路の向きに読める向きで両面
+    { const tex = canvasTex(1024, 256, (g, w, h) => { g.fillStyle = "#2e3135"; g.fillRect(0, 0, w, h); g.fillStyle = "#f2f2f0"; g.textAlign = "left"; g.textBaseline = "middle";
+        const F = "'Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Yu Gothic',Arial,sans-serif";
+        g.fillStyle = "#e08a2a"; g.fillRect(40, 58, 140, 140); g.fillStyle = "#2e3135"; g.font = "bold 96px " + F; g.textAlign = "center"; g.fillText("電", 110, 132);
+        g.fillStyle = "#f2f2f0"; g.textAlign = "left"; g.font = "bold 104px " + F; g.fillText("岡山駅前", 220, 108); g.font = "bold 44px " + F; g.fillText("Okayama-Ekimae  路面電車のりば", 224, 196); });
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      const sm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0x2a2a2a, emissiveMap: tex }); Env.patch(sm, "signs");
+      const rods = [];
+      for(const R of ROOFS){ const u = (R.u0 + R.u1) / 2 + 3.1, t = tMid(R, u);
+        const p = pt(R, u, t, -TH - 0.3), yb = Y + 2.45, hS = 0.42, wS = 1.68, yaw = Math.atan2(D[0], D[1]);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(wS, hS, 0.06), [darkM, darkM, darkM, darkM, sm, sm]);
+        box.position.set(p[0], yb + hS / 2, p[2]); box.rotation.y = yaw; box.castShadow = true; box.name = "tramroof_sign"; G.add(box);
+        for(const sx of [-0.6, 0.6]){ const x = p[0] + P[0] * sx, z = p[2] + P[1] * sx; rods.push([x, yb + hS, z, p[1] - (yb + hS)]); } }
+      const rg = new THREE.CylinderGeometry(0.012, 0.012, 1, 6); rg.translate(0, 0.5, 0); const ri = new THREE.InstancedMesh(rg, darkM, rods.length), _m = new THREE.Matrix4();
+      rods.forEach(([x, y, z, h], i) => { _m.makeScale(1, h, 1).setPosition(x, y, z); ri.setMatrixAt(i, _m); }); G.add(ri); }
+  }
+  return { build, ROOFS, pt };
+})();
 /* ---------------- v51: 駅前の通りの小物（街の写真を参考に、見て形を合わせた。写真そのものは使っていない） ----------------
    ・旧 岡山駅前電停（大通りの中央、x −6.8〜27.7）の上屋: 赤いアーチの屋根と「路面電車 Street Car」の帯（以前の茶色の平らな屋根は buildChunks で消す）
    ・その東の端の中央分離帯の花壇（石の縁・刈り込みの植え込み・ツツジ・オレンジの木の枠の植木鉢）
@@ -3409,6 +3543,7 @@ const StreetProps = (() => {
     try { aeon(G); } catch(e){ console.warn("aeon", e); }
     try { Plaza.build3D(G); } catch(e){ console.warn("plaza", e); }
     try { TramRamps.build(G); } catch(e){ console.warn("ramps", e); }   // v99
+    try { TramRoof.build(G); } catch(e){ console.warn("tramroof", e); }   // v146
     scene.add(G);
   }
   return { build, hideOldRoof };
@@ -4362,7 +4497,14 @@ const StopTops = (() => {
     }
     return best;
   }
-  return { add, at, crossRail, rails, get n(){ return n; }, get nr(){ return nr; } };
+  // v146: 屋根の柱など、決まった位置の細い柱（徒歩で通り抜けない。半径 r の四角を 4 本の線分で）
+  function addPost(x, z, r, y0, y1){
+    const P4 = [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+    for(let k = 0; k < 4; k++){ const a = P4[k], b = P4[(k + 1) % 4], s = [a[0], a[1], b[0], b[1], y0, y1, 0];
+      const i = Math.floor(Math.min(a[0], b[0]) / C), j = Math.floor(Math.min(a[1], b[1]) / C), i1 = Math.floor(Math.max(a[0], b[0]) / C), j1 = Math.floor(Math.max(a[1], b[1]) / C);
+      for(let ii = i; ii <= i1; ii++) for(let jj = j; jj <= j1; jj++){ const kk = key(ii, jj); let A = rails.get(kk); if(!A) rails.set(kk, A = []); A.push(s); } nr++; }
+  }
+  return { add, at, crossRail, addPost, rails, get n(){ return n; }, get nr(){ return nr; } };
 })();
 const STCUT={box:new THREE.Matrix4(), m:{value:new THREE.Matrix4()}, on:{value:0}};   // v71: 駅舎の東口の抜き
 const Env = (() => {
