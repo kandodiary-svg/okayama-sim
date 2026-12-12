@@ -68,7 +68,7 @@ const Boot = window.OkadenBoot || { box(){}, hide(){}, fail(m, e){ console.error
    OKA_PAGE が無い時（古い 1 ページの版・試験）は今まで通り全部読む */
 const PAGE = window.OKA_PAGE || "all";
 const PAGE_VERSION = document.currentScript?.getAttribute("src")?.match(/[?&]v=([0-9a-f]{10})\b/)?.[1];
-// v144: data/ の外壁の色（Mapillary）と看板（半径5km）を入れ替えたので、読み込みの版（?v=）を変えるための印: v145
+// v144: data/ の外壁の色（Mapillary）と看板（半径5km）を入れ替えたので、読み込みの版（?v=）を変えるための印: v147
 const PMODE = (() => { try { const m = new URLSearchParams(location.search).get("m"); return ["tram", "jr", "bus", "car", "heli", "walk"].includes(m) ? m : "tram"; } catch(e){ return "tram"; } })();
 const NEED = PAGE === "all" ? { outer: true, mw: true, hmax: true } : PAGE === "menu" ? { outer: false, mw: false, hmax: false }
   : { outer: ["car", "heli", "jr", "walk"].includes(PMODE), mw: ["car", "heli"].includes(PMODE), hmax: PMODE === "heli" };   // 遠景の地形タイル・山陽道・屋上の高さ
@@ -410,8 +410,9 @@ function facadeTex(kind){
     // --- 上の階 (0..512) ---
     wall(0); grain(0);
     if(kind==="curtain"){
-      glass(0,0,w,440); for(let x=0;x<=w;x+=128) box(x-4,0,8,440,"#2d3238"); box(0,210,w,6,"#2d3238");
-      box(0,440,w,72,"#39424c"); box(0,436,w,6,"#1f2328");
+      // v147: 階ごとに腰壁（スパンドレル）の帯を厚く（以前は階の 86% がガラス。写真の窓の割合に寄せて 55%）
+      glass(0,96,w,284); for(let x=0;x<=w;x+=128) box(x-4,96,8,284,"#2d3238"); box(0,236,w,6,"#2d3238");
+      box(0,380,w,132,"#39424c"); box(0,0,w,96,"#39424c"); box(0,376,w,6,"#1f2328"); box(0,92,w,6,"#1f2328");
     } else if(kind==="office"){
       // v145: 窓を小さく（以前は階の高さの半分×柱間いっぱいの横長の帯。写真で測った窓の割合は壁の 2 割前後）。柱間 3.6m に幅 2.6m・高さ 0.95m の窓
       box(66,154,380,8,"rgba(0,0,0,.18)"); glass(66,164,380,180); box(252,164,8,180,"#40464d"); box(60,158,392,8,"#40464d"); box(60,344,392,10,"#40464d"); box(60,164,8,180,"#40464d"); box(444,164,8,180,"#40464d");
@@ -453,7 +454,7 @@ function facadeTex(kind){
       glass(80,Y+150,180,190); box(74,Y+144,192,8,"#4c5257"); box(330,Y+120,110,392,"#6a5846"); box(330,Y+120,110,8,"#3b3027");
       for(let y=0;y<T;y+=22) box(0,Y+y,w,2,"rgba(0,0,0,.06)");
     } else if(kind==="house_old"){
-      g.fillStyle="#d2c3a8"; g.fillRect(0,Y,w,T); box(40,Y+110,432,402,"#5b4630"); glass(56,Y+126,400,380); for(let x=56;x<=456;x+=20) box(x,Y+126,5,380,"#6d5638"); box(40,Y+100,432,12,"#3b2d1f");
+      g.fillStyle="#d2c3a8"; g.fillRect(0,Y,w,T); box(90,Y+150,332,362,"#5b4630"); glass(106,Y+166,300,250); for(let x=106;x<=406;x+=20) box(x,Y+166,5,250,"#6d5638"); box(90,Y+140,332,12,"#3b2d1f");   // v146: 1 階の格子の開口を小さく
     } else if(kind==="warehouse"){
       for(let x=0;x<w;x+=32) box(x,Y,12,T,"rgba(0,0,0,.10)"); box(60,Y+120,392,392,"#a9adb0"); for(let y=Y+124;y<Y+512;y+=14) box(60,y,392,3,"rgba(0,0,0,.14)");
     } else if(kind==="temple"){
@@ -6738,7 +6739,8 @@ function buildChunks(chunks, bufs, atlas, ortho){
     mesh.receiveShadow = true; mesh.castShadow = /^(bldg|veg|frn|bridge|signal|stop|wire)$/.test(c.layer);
     world.add(mesh);
     if(c.layer==="road" && EdgeWall.on){ try{ const w = EdgeWall.build(c, q, mesh); if(w){ w.userData.file = c.file; world.add(w); } }catch(e){ if(!EdgeWall.err){ EdgeWall.err = 1; console.warn("EdgeWall", e); } } }   // v117b
-    if(c.layer==="bldg" && c.mat==="ortho" && Car.G){ const mkRP = () => { const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; world.add(rp);
+    if(c.layer==="bldg" && c.mat==="ortho" && !c.roof && Car.G){   // v147: 傾いた屋根の区画（roof）には縁・設備を付けない
+      const mkRP = () => { const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; world.add(rp);
         const rg = rp.geometry; if(rg && rg.attributes && rg.attributes.position){ const nm = Object.keys(rg.attributes); GeoMem.release(rg, nm, () => { const t = RoofProps.build(c, q), o = {}; for(const k of nm) o[k] = t.geometry.attributes[k].array; t.geometry.dispose(); return o; }); } } return rp; };
       if(RoofLazy.on) RoofLazy.add(c.file, mkRP); else mkRP(); }   // v80: 屋上の設備も GPU に送った後は配列を捨てる   // v55: 屋上の縁・設備
   }
