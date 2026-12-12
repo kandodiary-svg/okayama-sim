@@ -68,7 +68,7 @@ const Boot = window.OkadenBoot || { box(){}, hide(){}, fail(m, e){ console.error
    OKA_PAGE が無い時（古い 1 ページの版・試験）は今まで通り全部読む */
 const PAGE = window.OKA_PAGE || "all";
 const PAGE_VERSION = document.currentScript?.getAttribute("src")?.match(/[?&]v=([0-9a-f]{10})\b/)?.[1];
-// v144: data/ の外壁の色（Mapillary）と看板（半径5km）を入れ替えたので、読み込みの版（?v=）を変えるための印: v147
+// v144: data/ の外壁の色（Mapillary）と看板（半径5km）を入れ替えたので、読み込みの版（?v=）を変えるための印: v148
 const PMODE = (() => { try { const m = new URLSearchParams(location.search).get("m"); return ["tram", "jr", "bus", "car", "heli", "walk"].includes(m) ? m : "tram"; } catch(e){ return "tram"; } })();
 const NEED = PAGE === "all" ? { outer: true, mw: true, hmax: true } : PAGE === "menu" ? { outer: false, mw: false, hmax: false }
   : { outer: ["car", "heli", "jr", "walk"].includes(PMODE), mw: ["car", "heli"].includes(PMODE), hmax: PMODE === "heli" };   // 遠景の地形タイル・山陽道・屋上の高さ
@@ -4938,6 +4938,40 @@ const RoofLazy = (() => {
   }
   return { on, add, dropFile, tick };
 })();
+/* v148: 屋根（航空写真の区画: 傾いた屋根と平らな屋上）の色。航空写真を貼るとぼやけて白っぽく、木や影の色が混ざっていたので、
+   建物ごとに航空写真から決めた 1 色（頂点の色。tools/pipeline/roofcolor.py）に、瓦・スレートの段（軒と平行、働き長さ約 0.3m）と
+   瓦の波（横 0.3m）・1 枚ごとのわずかな明暗を画面側で描く。遠くでは筋がちらつかないよう細かさに応じて消す */
+const RoofTile = (() => {
+  let m = null;
+  function mat(){
+    if(m) return m;
+    m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    m.customProgramCacheKey = () => "rooftile148";
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = "varying vec3 vRtP; varying vec3 vRtN;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vRtP = (modelMatrix * vec4(transformed, 1.0)).xyz; vRtN = normal;");
+      sh.fragmentShader = "varying vec3 vRtP; varying vec3 vRtN;\nfloat rtH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n" + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+ { vec3 n = normalize(vRtN); float fl = length(n.xz);
+   if(n.y > 0.2 && n.y < 0.995 && fl > 0.05){
+     vec2 d = n.xz / fl, t = vec2(-d.y, d.x);
+     float r = dot(vRtP.xz, d) / max(n.y, 0.3) / 0.30, w = dot(vRtP.xz, t) / 0.30;
+     float fr = fwidth(r), fa = 1.0 - smoothstep(0.25, 0.6, fr);
+     float row = floor(r), fy = fract(r);
+     float band = mix(1.0, 0.78, smoothstep(0.82, 0.97, fy)) * mix(1.0, 1.05, smoothstep(0.0, 0.25, fy) * (1.0 - smoothstep(0.25, 0.8, fy)));
+     float wave = 0.94 + 0.06 * sin((w + row * 0.5) * 6.2832);
+     float tv = 0.94 + 0.12 * rtH(vec2(floor(w + row * 0.5), row));
+     diffuseColor.rgb *= mix(1.0, band * wave * tv, fa) * mix(1.0, 0.97, 1.0 - fa);
+   } else if(n.y >= 0.995){   // 平らな屋上: 防水の面のむら（2m・0.5m）と、シートの継ぎ目（1.8m おき）。遠くでは細かい方を消す
+     vec2 p = vRtP.xz; float a = rtH(floor(p / 2.0)), b = rtH(floor(p / 0.5) + 7.0);
+     vec2 g = abs(fract(p / 1.8) - 0.5); float fw = fwidth(p.x / 1.8) + fwidth(p.y / 1.8), near = 1.0 - smoothstep(0.05, 0.2, fw);
+     float seam = smoothstep(0.47, 0.49, max(g.x, g.y)) * near;
+     diffuseColor.rgb *= (0.96 + 0.06 * a + 0.03 * b * near) * (1.0 - 0.07 * seam);
+   } }`);
+    };
+    try { NightL.patch(m); } catch(e){}
+    return m;
+  }
+  return { mat };
+})();
 const RoofProps = (() => {
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   let mtl = null;
@@ -6731,8 +6765,9 @@ function buildChunks(chunks, bufs, atlas, ortho){
         if(names.includes("normal")){ const t = new THREE.BufferGeometry(); t.setAttribute("position", new THREE.BufferAttribute(q,3)); t.computeVertexNormals(); out.normal = t.attributes.normal.array; }
         if(names.includes("uv")){ const uv=new Float32Array(c.count*2); for(let i=0;i<c.count;i++){ uv[i*2]=(c.origin[0]+q[i*3]*c.scale)/tm; uv[i*2+1]=(c.origin[2]+q[i*3+2]*c.scale)/tm; } out.uv = uv; }
         return out; }); }
-    const OPG = c.mat==="ortho" && OrthoPages.active;   // v29: 屋根の写真はページの読み込みに合わせて差し替える
-    const mesh=new THREE.Mesh(geo, OPG ? OrthoPages.mat(c.page, "roof") : (c.layer==="veg" && c.mat==="leaf" && c.nrm===undefined && Trees.active) ? hedgeMat() : mat(c,atlas,ortho));   // v48: 植え込みは葉の絵の材質
+    const RTL = c.layer==="bldg" && c.mat==="ortho" && c.col!==undefined && !/[?&]rtphoto=1/.test(location.search);   // v148: 屋根は建物ごとの色＋瓦の筋・屋上のむら（?rtphoto=1 で航空写真）
+    const OPG = !RTL && c.mat==="ortho" && OrthoPages.active;   // v29: 屋根の写真はページの読み込みに合わせて差し替える
+    const mesh=new THREE.Mesh(geo, RTL ? RoofTile.mat() : OPG ? OrthoPages.mat(c.page, "roof") : (c.layer==="veg" && c.mat==="leaf" && c.nrm===undefined && Trees.active) ? hedgeMat() : mat(c,atlas,ortho));   // v48: 植え込みは葉の絵の材質
     if(OPG) OrthoPages.reg(mesh, c.page, "roof");
     mesh.position.set(c.origin[0],c.origin[1],c.origin[2]); mesh.scale.setScalar(c.scale);
     mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name=c.layer; mesh.userData.file=c.file;
