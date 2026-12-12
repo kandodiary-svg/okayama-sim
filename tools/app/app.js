@@ -13460,6 +13460,9 @@ function beginRide(){ leaveJR(); Clock.reset(); setupRoute(S.key,false); if(S.ve
   Trams.populate(S.key, S.pos, S.vehicle); Traffic.reset(); }
 /* ---------------- v35: JR・新幹線を運転する ---------------- */
 let JRSEL = null;
+/* v151: 路線一覧を自動で作り直すとき（play.html の読み込み中など）の既定の選択（先頭 = 山陽新幹線）のクリックを、利用者の選択として保存しない。
+   以前は読み込み中にこの保存がメニューで選んだ路線を上書きし、JR は何を選んでも新幹線で始まっていた */
+let JR_AUTO = 0;
 function leaveJR(){
   JR.end(); Cab.setDial(60, 6); Cab.setNotches(4, 5, false);
   if(VEHICLES[S.vehicle] && VEHICLES[S.vehicle].jr){ const o=document.querySelector(".veh-opt.on"); S.vehicle=o?o.dataset.veh:"momo"; setVehicle(S.vehicle); }
@@ -13572,9 +13575,15 @@ function buildJRPicker(){
       b.addEventListener("click",()=>pickType(T,b)); list.appendChild(b); });
     const first=list.querySelector(".route-opt"); const want=JRSEL.wantTyp&&list.querySelector('.route-opt[data-key="'+JRSEL.wantTyp+'"]'); JRSEL.wantTyp=null;
     const bt=want||first; if(bt) bt.click(); };
+  const prev=JRSEL&&JRSEL.cat?{cat:JRSEL.cat.id,typ:JRSEL.typ&&JRSEL.typ.k,t:JRSEL.dep?JRSEL.dep.t:null,veh:JRSEL.vkey}:null;   // v151: 作り直す前の選択を引き継ぐ
   JRSEL={def:defs[0],vkey:defs[0].veh[0],cat:null,typ:null,dep:null};
   for(const c of JRCAT){ const b=document.createElement("button"); b.type="button"; b.className="hstart-opt"; b.dataset.cat=c.id; b.textContent=c.name; b.style.borderColor=c.col; b.addEventListener("click",()=>pickCat(c,b)); head.appendChild(b); }
-  head.querySelector(".hstart-opt").click();
+  JR_AUTO++; try {
+    const pb=prev&&head.querySelector('.hstart-opt[data-cat="'+prev.cat+'"]');
+    if(pb){ if(prev.typ) JRSEL.wantTyp=prev.typ; if(prev.t!=null) JRSEL.wantT=prev.t; pb.click();
+      const vb=prev.veh&&vw.querySelector('.veh-opt[data-veh="'+prev.veh+'"]'); if(vb) vb.click(); }
+    else head.querySelector(".hstart-opt").click();
+  } finally { JR_AUTO--; }
 }
 /* v96: alert() は全画面表示やスマホのアプリ内ブラウザで操作を止めてしまうので、画面の中に出す */
 function uiNotice(msg){ let el=$("ui-notice"); if(!el){ el=document.createElement("div"); el.id="ui-notice"; el.setAttribute("role","alert");
@@ -16591,7 +16600,7 @@ const Prefs = (() => {
     try { Career.render(); } catch(e){}
   }
   const recs = () => st.rec;
-  document.addEventListener("click", (e) => { if(e.target.closest(".mode-opt,.route-opt,.veh-opt,.look-opt,.shadow-opt,.dia-opt,.time-opt,.rain-opt,.hstart-opt,.play-opt,.cveh-opt,.quest-opt")) setTimeout(save, 0); });
+  document.addEventListener("click", (e) => { if(JR_AUTO) return; if(e.target.closest(".mode-opt,.route-opt,.veh-opt,.look-opt,.shadow-opt,.dia-opt,.time-opt,.rain-opt,.hstart-opt,.play-opt,.cveh-opt,.quest-opt")) setTimeout(save, 0); });
   { const ws = $("walk-start"); if(ws) ws.addEventListener("change", () => { save(); try { applyMenu(); } catch(e){} }); }
   document.addEventListener("keydown", (e) => { if(e.key === "n" || e.key === "N" || e.key === "m" || e.key === "M") setTimeout(save, 0); });
   return { save, restore, record, render, setSound, best, getM, setM, recs, get soundOn(){ return st.set.sound !== false; } };
