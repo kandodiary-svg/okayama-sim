@@ -3265,6 +3265,7 @@ async function loadAll(){
   if(sc.far && bufs.far){ Heli.setFar(sc.far, bufs.far); try { await buildFarTerrain(sc.far, bufs.far); } catch(e){ console.warn("far", e); } }
   buildChunks(sc.chunks.filter(c=>!c.file.includes("@")), bufs, S._atlas, ortho);
   await _memlog("chunks");
+  await FgProps.start();   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
   buildWires(sc.wires); if(bufs.pwires) buildPowerWires(sc.pwires_enc === "sd" ? pwDecode(bufs.pwires) : new Float32Array(bufs.pwires));
   setVehicle(S.vehicle||"momo");
   // 出発地点（岡山駅前）の周りのタイルを先に読む
@@ -3420,6 +3421,7 @@ const Stream = (() => {
     if(fk.startsWith("road@") && RoadFix.ready) await RoadFix.ready;   // v86
     if(Lift.ready) await Lift.ready;   // v102
     if(Clear.ready) await Clear.ready;   // v107
+    if(fk.startsWith("detail@") && FgProps.ready) await FgProps.ready;   // v150
     if(fk.startsWith("veg@") && Trees.active) await Trees.data();   // v48: 街路樹の一覧（画面側で木を作る）
     const chunks = S.scene.chunks.filter(c=>c.file===fk);
     const pages = [...new Set(chunks.filter(c=>c.page!==undefined && c.mat==="tex").map(c=>c.page))];
@@ -6740,6 +6742,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
       if(nb) MarkFix.n+=nb; }
     if(c.layer==="stop"||c.layer==="frn") TramRamps.cut(c, q);   // v99: スロープの上のホームの端の柵
     if((c.layer==="stop"||c.layer==="frn") && Car.G) StopTops.add(c, q);   // v71: 電停のホームの上面（歩く高さ）
+    if(c.layer==="frn" && FgProps.ok && FgProps.take(c, q, buf)) continue;   // v150: 自販機・電柱は写実モデル（FgProps）
     geo.setAttribute("position", new THREE.BufferAttribute(q,3));
     if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined) facadeGroundV(c, buf, q);   // v48
     if(c.mat.startsWith("facade_") && c.mat !== "facade_station" && Car.G) landmarkAttr(c, q, geo);   // v49
@@ -6779,6 +6782,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
         const rg = rp.geometry; if(rg && rg.attributes && rg.attributes.position){ const nm = Object.keys(rg.attributes); GeoMem.release(rg, nm, () => { const t = RoofProps.build(c, q), o = {}; for(const k of nm) o[k] = t.geometry.attributes[k].array; t.geometry.dispose(); return o; }); } } return rp; };
       if(RoofLazy.on) RoofLazy.add(c.file, mkRP); else mkRP(); }   // v80: 屋上の設備も GPU に送った後は配列を捨てる   // v55: 屋上の縁・設備
   }
+  FgProps.flush();   // v150
   for(const f of new Set(chunks.filter(c => c.layer === "road" && bufs[c.file]).map(c => c.file))) RoadFix.build(f, atlas, ortho);   // v86
   // v113d: 踏切を渡る車線に沿うアスファルトの帯（bridges.json lcband。路面の 4.5cm 下。踏切のそばの路面の穴から草の地面が見えていた）。一度だけ作る
   if(!RoadFix.lcb && RoadFix.J && ((BridgeKit.lcband && BridgeKit.lcband.length) || (BridgeKit.lcfill && BridgeKit.lcfill.length))){ RoadFix.lcb = 1; RoadFix.J.files = RoadFix.J.files || {}; RoadFix.J.files["lcband"] = BridgeKit.lcband; RoadFix.J.tri = RoadFix.J.tri || {}; RoadFix.J.tri["lcband"] = BridgeKit.lcfill; RoadFix.build("lcband", atlas, ortho); }   // lcfill: 踏切のまわりの路面の穴を 1m 升で埋めた三角形
@@ -6800,6 +6804,256 @@ function vendTex(){
     } });
   _vendT.wrapS=_vendT.wrapT=THREE.ClampToEdgeWrapping; return _vendT;
 }
+/* v150: 無料の 3D 素材（3d.freegameui.net・CC0）の写実モデルで、街の自販機と電柱を置き換える。
+   以前は自販機 = 白い箱＋前面の絵、電柱 = 六角柱＋角材の腕金＋円柱の変圧器（build_v5.py の detail@ の frn 区画）。
+   場所・向きはその区画の形から読み取り（区画そのものは描かない）、近くは細かいモデル・遠くは軽いモデルを 1 つの InstancedMesh ずつで描く。
+   データ: data/fgp/props.json・props.bin（tools/pipeline/fgprops/bake.mjs）、vend.jpg（白・赤・青＋広告の 4 区画）・pole.jpg。?nofgp=1 で以前の形 */
+const FgProps = (() => {
+  const on = !/[?&]nofgp=1/.test(location.search);
+  const PS = 1.15;   // 電柱の大きさ（素材は 10m。以前の電柱は 11m で、電線は 10.3m・9.0m に付く）
+  const INS_X = 0.875 * PS, INS_TOP = 9.02 * PS, INS_LOW = 7.85 * PS;   // がいし（腕金の両端）の位置
+  const R_HI = { vend: LITE ? 45 : 75, pole: LITE ? 80 : 140 };
+  let ok = false, P = null, ready = null;
+  const files = new Map();   // file -> { vend:[{x,y,z,a,k}], pole:[{x,y,z,a,tr}] }
+  const pend = new Map();    // file -> 区画ごとの読み取り結果（腕金・変圧器は電柱より後の区画）
+  const kinds = {};          // vend / vendLit / pole / tr -> { hi, lo } InstancedMesh
+  let dirty = true, lastX = 1e9, lastZ = 1e9, lastT = 0;
+  function start(){
+    if(!on) return Promise.resolve(false);
+    if(ready) return ready;
+    ready = (async () => {
+      try {
+        const [meta, bin] = await Promise.all([fetch("data/fgp/props.json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }),
+          fetch("data/fgp/props.bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); })]);
+        const tl = new THREE.TextureLoader();
+        const tex = f => new Promise((res, rej) => tl.load("data/fgp/" + f, t => { t.flipY = false; t.encoding = THREE.LinearEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); res(t); }, undefined, rej));
+        const [tv, tp] = await Promise.all([tex(LITE ? "vend_s.jpg" : "vend.jpg"), tex(LITE ? "pole_s.jpg" : "pole.jpg")]);
+        const G = {};
+        for(const p of meta.parts){
+          const g = new THREE.BufferGeometry();
+          g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bin, p.pos, p.n * 3), 3));
+          const nb = new THREE.InterleavedBuffer(new Int8Array(bin, p.nrm, p.n * 4), 4);
+          g.setAttribute("normal", new THREE.InterleavedBufferAttribute(nb, 3, 0, true));
+          g.setAttribute("aAd", new THREE.InterleavedBufferAttribute(nb, 1, 3, true));
+          g.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(bin, p.uv, p.n * 2), 2, true));
+          g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, p.idx, p.ni), 1));
+          g.computeBoundingSphere(); G[p.name] = g;
+        }
+        // 色違い（白・赤・青）は 1 体ごとの UV のずらし（aQ）。広告の面（aAd=1）はずらさない
+        const qPatch = m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aQ; attribute float aAd;")
+          .replace("#include <uv_vertex>", "#ifdef USE_UV\n vUv = ( uvTransform * vec3( uv + aQ * (1.0 - step(0.5, aAd)), 1 ) ).xy;\n#endif"); };
+          m.customProgramCacheKey = () => "fgpQ"; return m; };
+        const mBody = qPatch(new THREE.MeshLambertMaterial({ map: tv })); Env.patch(mBody, "color");
+        const mLit = qPatch(new THREE.MeshLambertMaterial({ map: tv, emissiveMap: tv, emissive: 0x555555 })); Env.patch(mLit, "vend");   // 夜は見本の棚・照明が光る
+        const mPole = new THREE.MeshLambertMaterial({ map: tp }); mPole.color.setScalar(1.3); Env.patch(mPole, "color");   // 素材の色は AO を掛けると暗い（コンクリートの明るい灰色に）
+        const mTr = new THREE.MeshLambertMaterial({ color: 0x8e9893 }); Env.patch(mTr, "color");
+        const mk = (name, gh, gl, mat, uvq, shadow = true) => {
+          const K = kinds[name] = { mat, uvq, shadow, geo: { hi: gh, lo: gl } };
+          for(const lod of ["hi", "lo"]) make(K, lod, 64);
+        };
+        mk("vend", G.vend_hi, G.vend_lo, mBody, true); mk("vendLit", G.vend_lit_hi, G.vend_lit_lo, mLit, true);
+        mk("pole", G.pole_hi, G.pole_lo, mPole, false);
+        mk("tr", trGeo(false), trGeo(true), mTr, false);
+        const bt = bottleTex(), mBt = new THREE.MeshLambertMaterial({ map: bt, emissiveMap: bt, emissive: 0x555555, alphaTest: 0.5, side: THREE.DoubleSide }); Env.patch(mBt, "vend");
+        const bg = bottleGeo(); mk("bottle", bg, bg, mBt, false, false);
+        ok = true; return true;
+      } catch(e){ console.warn("fgprops", e); return false; }
+    })();
+    return ready;
+  }
+  function make(K, lod, cap){
+    const old = K[lod]; if(old){ world.remove(old); old.dispose && old.dispose(); }
+    const g = new THREE.BufferGeometry(), src = K.geo[lod];
+    for(const n of Object.keys(src.attributes)) g.setAttribute(n, src.attributes[n]);
+    g.setIndex(src.index); g.boundingSphere = src.boundingSphere;
+    if(K.uvq) g.setAttribute("aQ", new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2));
+    const m = new THREE.InstancedMesh(g, K.mat, cap); m.count = 0; m.frustumCulled = false; m.castShadow = K.shadow; m.receiveShadow = true;
+    m.name = "fgp"; m.userData.cap = cap; m.matrixAutoUpdate = false; world.add(m); K[lod] = m;
+  }
+  // 見本の飲み物（素材の自販機の窓の中は空の棚だけ）: 棚 3 段の手前に、缶・ペットボトルを描いた板（透明の所は抜く）
+  function bottleTex(){
+    return canvasTex(512, 512, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      const LB = ["#c8102e", "#0a5fb4", "#f5f5f0", "#1d8f3a", "#f2a900", "#6b3e26", "#e85d9a", "#111111", "#7fc8f8", "#ff7a00", "#2f2f8f", "#d9d9d9"];
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for(let r = 0; r < 3; r++){ const y0 = r * 128, n = 9 + (r === 2 ? 1 : 0), cw = w / n;
+        for(let i = 0; i < n; i++){ const cx = cw * (i + 0.5), col = LB[Math.floor(rnd() * LB.length)], col2 = LB[Math.floor(rnd() * LB.length)], pet = r === 2 ? rnd() < 0.3 : rnd() < 0.55;
+          if(pet){   // ペットボトル: 首・キャップ・ラベル・透けた中身
+            const bw = cw * 0.62, top = y0 + 8, bot = y0 + 124;
+            g.fillStyle = "rgba(200,225,235,0.95)"; g.beginPath(); g.moveTo(cx - bw / 2, bot); g.lineTo(cx - bw / 2, top + 44); g.quadraticCurveTo(cx - bw / 2, top + 24, cx - bw * 0.18, top + 18); g.lineTo(cx - bw * 0.18, top + 8);
+            g.lineTo(cx + bw * 0.18, top + 8); g.lineTo(cx + bw * 0.18, top + 18); g.quadraticCurveTo(cx + bw / 2, top + 24, cx + bw / 2, top + 44); g.lineTo(cx + bw / 2, bot); g.closePath(); g.fill();
+            g.fillStyle = rnd() < 0.5 ? "#e8f3f0" : (rnd() < 0.5 ? "#f2d27a" : "#9b5a2c"); g.fillRect(cx - bw / 2 + 2, top + 48, bw - 4, bot - top - 50);   // 中身
+            g.fillStyle = col; g.fillRect(cx - bw / 2, top + 58, bw, 36); g.fillStyle = col2; g.fillRect(cx - bw / 2, top + 70, bw, 10);
+            g.fillStyle = "#ffffff"; g.fillRect(cx - bw * 0.3, top + 62, bw * 0.6, 4);
+            g.fillStyle = rnd() < 0.5 ? "#f4f4f4" : col2; g.fillRect(cx - bw * 0.2, top, bw * 0.4, 10);   // キャップ
+            g.fillStyle = "rgba(255,255,255,0.55)"; g.fillRect(cx - bw * 0.36, top + 48, 3, bot - top - 54);
+          } else {   // 缶
+            const bw = cw * 0.66, top = y0 + 36, bot = y0 + 124;
+            g.fillStyle = col; g.fillRect(cx - bw / 2, top + 6, bw, bot - top - 6);
+            g.fillStyle = "#bfc3c6"; g.fillRect(cx - bw / 2 + 2, top, bw - 4, 7); g.fillRect(cx - bw / 2, bot - 4, bw, 4);
+            g.fillStyle = col2; g.fillRect(cx - bw / 2, top + 30, bw, 16);
+            g.fillStyle = "rgba(255,255,255,0.85)"; g.fillRect(cx - bw * 0.3, top + 52, bw * 0.6, 5);
+            g.fillStyle = "rgba(255,255,255,0.35)"; g.fillRect(cx - bw * 0.36, top + 8, 4, bot - top - 14);
+          }
+        } }
+    }); }
+  function bottleGeo(){
+    const pos = [], nrm = [], uv = [];
+    for(let r = 0; r < 3; r++){ const y0 = 0.985 + r * 0.232, y1 = y0 + 0.2, z = 0.29, v0 = r * 0.25, v1 = v0 + 0.25;   // canvasTex は上下を反す（flipY）: v=0 が下の段
+      const vv0 = 1 - v1, vv1 = 1 - v0;
+      for(const [x, y, u, v] of [[-0.44, y0, 0, vv0], [0.44, y0, 1, vv0], [0.44, y1, 1, vv1], [-0.44, y0, 0, vv0], [0.44, y1, 1, vv1], [-0.44, y1, 0, vv1]]){ pos.push(x, y, z); nrm.push(0, 0, 1); uv.push(u, v); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeBoundingSphere(); return g;
+  }
+  // 柱上変圧器: 灰色の円筒（ふた・底・上の端子 3 つ）。素材の電柱の変圧器の受け金具（+x 側 約 1.07m・高さ 約 6m）に掛ける
+  function trGeo(lo){
+    const pos = [], nrm = [];
+    const cyl = (cx, cz, r, y0, y1, n, cap) => { for(let k = 0; k < n; k++){ const a0 = 2 * Math.PI * k / n, a1 = 2 * Math.PI * (k + 1) / n, am = (a0 + a1) / 2;
+        const A = [cx + r * Math.cos(a0), cz + r * Math.sin(a0)], B = [cx + r * Math.cos(a1), cz + r * Math.sin(a1)], N = [Math.cos(am), 0, Math.sin(am)];
+        for(const v of [[A, y0], [B, y1], [B, y0], [A, y0], [A, y1], [B, y1]]){ pos.push(v[0][0], v[1], v[0][1]); nrm.push(...N); }
+        if(cap){ for(const [y, ny] of [[y1, 1], [y0, -1]]){ const tri = ny > 0 ? [[cx, cz], B, A] : [[cx, cz], A, B]; for(const p of tri){ pos.push(p[0], y, p[1]); nrm.push(0, ny, 0); } } } } };
+    const x = 0.93 * PS, y0 = 5.05 * PS;
+    if(lo) cyl(x, 0, 0.26, y0, y0 + 1.0, 6, true);   // 遠く: 六角の筒だけ
+    else { cyl(x, 0, 0.25, y0, y0 + 0.95, 12, true);          // 本体
+      cyl(x, 0, 0.27, y0 + 0.95, y0 + 1.0, 12, true);    // ふた
+      for(const dz of [-0.12, 0, 0.12]) cyl(x - 0.05, dz, 0.035, y0 + 1.0, y0 + 1.18, 6, true); }   // 端子（がいし）
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3)); g.computeBoundingSphere(); return g;
+  }
+  // ---- 区画の読み取り（buildChunks から。最終の頂点 q で）。描かない区画なら true ----
+  function take(c, q, buf){
+    if(!ok || c.layer !== "frn" || !c.file.startsWith("detail@")) return false;
+    const o = c.origin, sc = c.scale, n = c.count;
+    const V = i => [o[0] + q[i * 3] * sc, o[1] + q[i * 3 + 1] * sc, o[2] + q[i * 3 + 2] * sc];
+    const F = pend.get(c.file) || (pend.set(c.file, { vend: [], pole: [], arm: [], tr: [], pg: new Map() }), pend.get(c.file));
+    if(c.mat === "vend"){
+      if(n % 6) return false;
+      const U = c.uv !== undefined ? new Uint16Array(buf, c.uv, n * 2) : null;
+      for(let t = 0; t < n; t += 6){
+        const A = V(t), B = V(t + 1); const sx = B[0] - A[0], sz = B[2] - A[2], L = Math.hypot(sx, sz); if(L < 0.5) continue;   // 潰れた面
+        const fx = -sz / L, fz = sx / L;   // 道の方（前）
+        const k = U ? Math.round(U[t * 2] / 65535 * 4) % 4 : 0;
+        F.vend.push({ x: (A[0] + B[0]) / 2 - fx * 0.376, z: (A[2] + B[2]) / 2 - fz * 0.376, y: Math.min(A[1], B[1]) - 0.1, a: Math.atan2(fx, fz), k: k === 3 ? (t / 6) % 3 : k });
+      }
+      return true;
+    }
+    if(c.mat !== "color") return false;
+    // 区画の種類は 1 つ目の（潰れていない）組の形で決め、全部の組が同じ形のときだけ置き換える
+    for(const grp of [72, 54]) if(n % grp === 0 && takeGrp(c, n, grp, V, F)) return true;
+    // 腕金（角材の頂点の数は 1 本ごとに違う）: どの頂点も、同じファイルの電柱の 1.5m 以内・高さ 9.5〜11m（電柱の区画が先に来る）
+    if(F.pole.length && n % 3 === 0){
+      const near = (x, y, z) => { const a = F.pg.get(Math.floor(x / 4) + "," + Math.floor(z / 4)); if(a) for(const p of a){ if(Math.hypot(p.x - x, p.z - z) < 1.5 && y - p.y > 9.5 && y - p.y < 11) return p; } return null; };
+      let miss = 0; for(let i = 0; i < n; i += 3){ const v = V(i); if(!near(v[0], v[1], v[2])) miss++; }
+      if(miss > n / 3 * 0.2) return false;   // 8 割以上が電柱の腕金の高さ（電柱が車線の上で消された腕金は宙に浮くので一緒に消す）
+      for(let i = 0; i < n; i++){ const v = V(i), p = near(v[0], v[1], v[2]); if(p){ p.ax = (p.ax || 0) + v[0]; p.az = (p.az || 0) + v[2]; p.an = (p.an || 0) + 1; } }
+      return true;
+    }
+    return false;
+  }
+  function takeGrp(c, n, grp, V, F){
+    const ext = s => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = s; i < s + grp; i++){ const p = V(i); if(p[0] < x0) x0 = p[0]; if(p[0] > x1) x1 = p[0]; if(p[1] < y0) y0 = p[1]; if(p[1] > y1) y1 = p[1]; if(p[2] < z0) z0 = p[2]; if(p[2] > z1) z1 = p[2]; } return { x0, x1, y0, y1, z0, z1, h: y1 - y0, w: Math.hypot(x1 - x0, z1 - z0) }; };
+    const typeOf = e => grp === 72 ? (e.w < 0.45 && e.h > 6 ? "pole" : e.w < 0.9 && e.h > 0.95 && e.h < 1.3 ? "tr" : null)
+                                   : (e.h > 1.75 && e.h < 1.95 && e.w > 1.2 && e.w < 1.8 ? "vbody" : null);
+    let type = null; const E = [];
+    for(let s = 0; s < n; s += grp){ const e = ext(s); E.push(e); if(e.w < 0.05 && e.h < 0.05) continue;   // 潰された組（車線の上の電柱など: Clear）
+      const t = typeOf(e); if(!t) return false; if(type && t !== type) return false; type = t; }
+    if(!type) return false;
+    for(let s = 0, j = 0; s < n; s += grp, j++){ const e = E[j]; if(e.w < 0.05 && e.h < 0.05) continue;
+      if(type === "pole"){ const p = { x: (e.x0 + e.x1) / 2, z: (e.z0 + e.z1) / 2, y: e.y0 + 0.1 }; F.pole.push(p);
+        for(let dx = -1; dx <= 1; dx++) for(let dz = -1; dz <= 1; dz++){ const k = (Math.floor(p.x / 4) + dx) + "," + (Math.floor(p.z / 4) + dz); let a = F.pg.get(k); if(!a) F.pg.set(k, a = []); a.push(p); } }
+      else if(type === "tr") F.tr.push({ x: (e.x0 + e.x1) / 2, z: (e.z0 + e.z1) / 2 });
+    }
+    return true;   // 自販機の箱（vbody）も描かない
+  }
+  // ---- buildChunks の終わり: その回に読んだ区画から電柱・自販機の一覧を作る ----
+  function flush(){
+    if(!ok || !pend.size) return;
+    for(const [file, F] of pend){
+      const vend = F.vend, pole = [];
+      for(const p of F.pole){
+        // 腕金: 中心が電柱から 0.4m（道の方）にある 1.8m の角材。向き r = 電柱 → 腕金の中心（道の方）
+        let r = null;
+        if(p.an){ const dx = p.ax / p.an - p.x, dz = p.az / p.an - p.z, d = Math.hypot(dx, dz); if(d > 0.1) r = [dx / d, dz / d]; }
+        if(!r && p.r) r = p.r;   // 電線から（rewire）
+        if(!r) r = [1, 0];
+        // 変圧器（以前は家の側 0.45m）
+        const tr = F.tr.some(t => Math.hypot(t.x - p.x, t.z - p.z) < 0.8);
+        // 素材の +x（変圧器の金具の側）を家の側（-r）へ
+        pole.push({ x: p.x, z: p.z, y: p.y, a: Math.atan2(r[1], -r[0]), tr });
+      }
+      files.set(file, { vend, pole });
+      const mk = new THREE.Object3D(); mk.name = "fgp_file"; mk.userData.shared = 1; mk.matrixAutoUpdate = false;
+      mk.addEventListener("removed", () => { if(files.get(file) && files.get(file).mk === mk){ files.delete(file); dirty = true; } });
+      files.get(file).mk = mk; world.add(mk);   // 区画のメッシュと一緒に Stream が外す
+    }
+    pend.clear(); dirty = true;
+  }
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
+  function put(K, lod, i, x, y, z, a, s, q){
+    const m = K[lod];
+    _p.set(x, y, z); _q.setFromAxisAngle(_Y, a); _s.set(s, s, s); _m.compose(_p, _q, _s); _m.toArray(m.instanceMatrix.array, i * 16);
+    if(q !== undefined){ const at = m.geometry.attributes.aQ; at.array[i * 2] = q === 1 ? 0.5 : 0; at.array[i * 2 + 1] = q === 2 ? 0.5 : 0; }
+  }
+  const fit = (K, lod, n) => { if(n > K[lod].userData.cap) make(K, lod, 1 << Math.ceil(Math.log2(n + 1))); };
+  // 毎コマ: カメラが 4m 以上動いたら、近い物を細かいモデルへ
+  function tick(cam){
+    if(!ok) return;
+    const now = performance.now();
+    if(!dirty && Math.hypot(cam.x - lastX, cam.z - lastZ) < 4) return;
+    if(!dirty && now - lastT < 150) return;
+    dirty = false; lastX = cam.x; lastZ = cam.z; lastT = now;
+    const N = { vend: { hi: 0, lo: 0 }, pole: { hi: 0, lo: 0 }, tr: { hi: 0, lo: 0 } };
+    const r2v = R_HI.vend * R_HI.vend, r2p = R_HI.pole * R_HI.pole;
+    { const c = { vend: { hi: 0, lo: 0 }, pole: { hi: 0, lo: 0 }, tr: { hi: 0, lo: 0 } };   // 先に数えて、入れ物が足りなければ大きくする
+      for(const F of files.values()){ for(const v of F.vend) c.vend[(v.x - cam.x) ** 2 + (v.z - cam.z) ** 2 < r2v ? "hi" : "lo"]++;
+        for(const p of F.pole){ const l = (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 < r2p ? "hi" : "lo"; c.pole[l]++; if(p.tr) c.tr[l]++; } }
+      for(const lod of ["hi", "lo"]){ fit(kinds.vend, lod, c.vend[lod]); fit(kinds.vendLit, lod, c.vend[lod]); fit(kinds.bottle, lod, c.vend[lod]); fit(kinds.pole, lod, c.pole[lod]); fit(kinds.tr, lod, c.tr[lod]); } }
+    for(const F of files.values()){
+      for(const v of F.vend){ const d2 = (v.x - cam.x) ** 2 + (v.z - cam.z) ** 2, lod = d2 < r2v ? "hi" : "lo", i = N.vend[lod]++;
+        put(kinds.vend, lod, i, v.x, v.y, v.z, v.a, 1, v.k); put(kinds.vendLit, lod, i, v.x, v.y, v.z, v.a, 1, v.k); put(kinds.bottle, lod, i, v.x, v.y, v.z, v.a, 1); }
+      for(const p of F.pole){ const d2 = (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2, lod = d2 < r2p ? "hi" : "lo";
+        put(kinds.pole, lod, N.pole[lod]++, p.x, p.y, p.z, p.a, PS);
+        if(p.tr) put(kinds.tr, lod, N.tr[lod]++, p.x, p.y, p.z, p.a, 1); }
+    }
+    for(const [k, src] of [["vend", "vend"], ["vendLit", "vend"], ["bottle", "vend"], ["pole", "pole"], ["tr", "tr"]]) for(const lod of ["hi", "lo"]){
+      const m = kinds[k][lod]; m.count = N[src][lod]; m.instanceMatrix.needsUpdate = true; if(m.geometry.attributes.aQ) m.geometry.attributes.aQ.needsUpdate = true; }
+  }
+  // ---- 電線（build_v5.py: 電柱ごとに 3 本。道の方 0.3m・1.0m の高さ 10.3m と柱の中心 9.0m。1 本 = 6 つの線分）を、素材のがいしへ付け替える ----
+  function rewire(pos){
+    if(!on || !pos || pos.length % 36) return 0;
+    const NW = pos.length / 36, ends = [];
+    for(let w = 0; w < NW; w++){ const b = w * 36; for(let s = 0; s < 5; s++){ const e = b + s * 6; if(Math.abs(pos[e + 3] - pos[e + 6]) + Math.abs(pos[e + 4] - pos[e + 7]) + Math.abs(pos[e + 5] - pos[e + 8]) > 0.02) return 0; }   // 6 本続きでなければやめる
+      ends.push([b, 0], [b + 33, 1]); }
+    const C = 2, cell = new Map(), key = (x, z) => Math.floor(x / C) + "," + Math.floor(z / C);
+    for(const e of ends){ const i = e[0]; const k = key(pos[i], pos[i + 2]); let a = cell.get(k); if(!a) cell.set(k, a = []); a.push(e); }
+    const near = (x, z) => { const out = [], ix = Math.floor(x / C), iz = Math.floor(z / C); for(let dx = -1; dx <= 1; dx++) for(let dz = -1; dz <= 1; dz++){ const a = cell.get((ix + dx) + "," + (iz + dz)); if(a) out.push(...a); } return out; };
+    const dst = new Map(); let nm = 0;
+    for(const e of ends){
+      const i = e[0], x = pos[i], y = pos[i + 1], z = pos[i + 2];
+      // 同じ電柱の 3 つの留め点: 柱の中心（低い方）を探す
+      let base = null;
+      for(const f of near(x, z)){ const j = f[0]; const h = Math.hypot(pos[j] - x, pos[j + 2] - z); if(h > 1.3) continue;
+        const dy = y - pos[j + 1];
+        if(Math.abs(dy) < 0.03 && h < 0.03){ /* 自分と同じ点 */ }
+        if(Math.abs(dy - 1.3) < 0.06){ base = [pos[j], pos[j + 1], pos[j + 2]]; break; } }
+      let kind = null, r = null;
+      if(base){ const h = Math.hypot(x - base[0], z - base[2]); if(h > 0.15){ r = [(x - base[0]) / h, (z - base[2]) / h]; kind = Math.abs(h - 0.3) < 0.12 ? "a" : Math.abs(h - 1.0) < 0.12 ? "b" : null; } }
+      else {   // 自分が柱の中心の点か: 1.3m 上・0.3m/1.0m 先に留め点がある
+        for(const f of near(x, z)){ const j = f[0]; const h = Math.hypot(pos[j] - x, pos[j + 2] - z); if(Math.abs(pos[j + 1] - y - 1.3) < 0.06 && h > 0.15 && h < 1.3){ r = [(pos[j] - x) / h, (pos[j + 2] - z) / h]; kind = "c"; base = [x, y, z]; break; } }
+      }
+      if(!kind || !r) continue;
+      const y0 = base[1] - 9.0;
+      const t = kind === "a" ? [base[0] - r[0] * INS_X, y0 + INS_TOP, base[2] - r[1] * INS_X]
+              : kind === "b" ? [base[0] + r[0] * INS_X, y0 + INS_TOP, base[2] + r[1] * INS_X]
+              :                [base[0] + r[0] * INS_X, y0 + INS_LOW, base[2] + r[1] * INS_X];
+      dst.set(i, [t[0] - x, t[1] - y, t[2] - z]);
+    }
+    for(let w = 0; w < NW; w++){ const b = w * 36, d0 = dst.get(b), d1 = dst.get(b + 33); if(!d0 && !d1) continue; nm++;
+      for(let s = 0; s < 6; s++) for(const end of [0, 1]){ const k = (s + end) / 6, i = b + s * 6 + end * 3;
+        for(let c = 0; c < 3; c++) pos[i + c] += (d0 ? d0[c] : 0) * (1 - k) + (d1 ? d1[c] : 0) * k; } }
+    return nm;
+  }
+  return { start, get ready(){ return ready; }, get ok(){ return ok; }, on, take, flush, tick, rewire, files, kinds };
+})();
+window.__FgProps = FgProps;
 /* アーケードの屋根: 半透明のパネル（乳白）と鉄骨の枠 */
 /* v17: 和風の建物（後楽園）・瓦・石垣の手続き的テクスチャ。UV は 100 倍の整数 */
 function wafuTex(){
@@ -6859,6 +7113,7 @@ function arcRoofTex(){
 const PWIRES = [];   // v17: 200m 四方ごとに分けて、近くだけ表示
 function buildPowerWires(pos){
   if(!pos || !pos.length) return;
+  if(FgProps.ok){ try { FgProps.rewire(pos); } catch(err){ console.warn("rewire", err); } }   // v150: 電線を写実の電柱のがいしへ
   Lift.applyWorld(pos);   // v102: 持ち上げた道路沿いの電線
   const T=200, groups=new Map(), m=new THREE.LineBasicMaterial({color:0x2a2a2a, transparent:true, opacity:0.85});
   for(let i=0;i<pos.length;i+=6){ const mx=(pos[i]+pos[i+3])/2, mz=(pos[i+2]+pos[i+5])/2, k=Math.floor(mx/T)+","+Math.floor(mz/T);
@@ -22033,6 +22288,7 @@ function loop(now){
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky) sky.position.copy(camera.position);
+  FgProps.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   Post.render(scene,camera);   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
