@@ -19565,7 +19565,12 @@ const Walk=(()=>{
     const LIVE=[]; let liveT=0;
     const liveRows=(tpl)=>{
       // v92: のりば（faces）を指定した発車標は、実際の時刻表（JRT）の次の 3 本
-      if(tpl && tpl.faces){ if(typeof JRT==="undefined" || !JRT.ready) return []; return JRT.next(tpl.faces,S.clock||46800,3).map(r=>[r[0],r[1],r[2],r[3],r[4]]); }
+      if(tpl && tpl.faces){
+        if(typeof JRT==="undefined" || !JRT.ready) return [];
+        const now=S.clock??46800;
+        if(!JW.ready) return JRT.next(tpl.faces,now,3).map(r=>r.slice(0,5));
+        return jwOkayamaDeps(tpl.faces,now,DAY).slice(0,3).map(({row,t})=>[row[0],row[1],hhmm(t),row[3],row[4]]);
+      }
       const now=Math.floor((S.clock||W.clock||46800)/60), out=[];
       for(const r of tpl){ const m=+(String(r[2]).split(":")[1]||0), per=r[0]==="新幹線"||/のぞみ|さくら|みずほ|こだま/.test(r[0])?20:30;
         let t=now-((now-m)%per+per)%per; if(t<=now) t+=per; for(let k=0;k<2;k++) out.push([r[0],r[1],t+k*per,r[3],r[4]]); }
@@ -21196,10 +21201,16 @@ const Walk=(()=>{
     line.jw={k:tl.k,tl,run,outPart:false,inLabel:jwLabel(run,run.inL),outLabel:jwLabel(run,run.outL)};
     line.label=line.jw.inLabel; line.dest=line.stops[0].dest||run.outL.dest;
     for(const c of line.cars){ c.openSide=undefined; for(const d of c.doors) d.ok=undefined; }
-    // 途中から: 時刻表のその時刻にいるはずの位置へ
+    // 途中から: 停車中の便は、停車開始からの扉の開き具合も引き継ぐ。
     if(now>tl.tS+1){ let i=0; while(i<tl.stops.length-1 && now>=tl.td[i]) i++;
       const st=line.stops[i];
-      if(now>=tl.ta[i] && !st.exit){ line.index=i; line.travel=st.arc; line.v=0; line.dwell=line.dwellLength=Math.max(1,tl.td[i]-now); line.held=0.06; if(st.ok && !st.turn){ line.jw.outPart=true; if(run.type!=="term") line.label=line.jw.outLabel; } }
+      if(now>=tl.ta[i] && !st.exit){
+        line.index=i; line.travel=st.arc; line.v=0;
+        line.dwell=tl.td[i]-now;
+        line.dwellLength=tl.td[i]-tl.ta[i];
+        line.held=now-tl.ta[i];
+        if(st.ok && !st.turn){ line.jw.outPart=true; if(run.type!=="term") line.label=line.jw.outLabel; }
+      }
       else { const seg=tl.pr.segs[i], t0=tl.ta[i]-seg.T, e=now-t0, sm=seg.smp; let a=0; while(a<sm.length-2 && sm[a+1][0]<e) a++;
         const A=sm[a], Bq=sm[Math.min(a+1,sm.length-1)], f=Bq[0]>A[0]?bound((e-A[0])/(Bq[0]-A[0]),0,1):0;
         line.index=i; line.travel=A[1]+(Bq[1]-A[1])*f; line.v=A[2]+(Bq[2]-A[2])*f; }
@@ -21313,21 +21324,43 @@ const Walk=(()=>{
       jwSpawn(tl,now);
     }
   }
-  // 掲示用: 停留所 sp（JW.spots）に来る便を早い順に（[時刻, 便, 行先, 種別ラベル]）
-  function jwDepsAt(sp,now,horizon){
+  function jwOkayamaDeps(faces,now,horizon){
     const out=[];
-    if(sp.name==="岡山"){ const faces=new Set(JW.spots.filter(q=>q.name==="岡山" && ISL[q.face]===ISL[sp.face]).map(q=>q.face));
-      for(const w of JRT.next(faces,now,40)){ if(w.t>now+horizon) break; out.push({t:w.t,row:w,run:w[5]}); }
-      return out; }
+    for(const row of JRT.next(faces,now-7200,JRT.runs.length)){
+      if(row.t>now+horizon) break;
+      const run=row[5], day=Math.round((row.t-run.depT-(run.late||0))/DAY)*DAY, k=run.id+"@"+day;
+      const tl=JW.delay[k] ? jwTimeline(run,day) : null;
+      const dep=jwDeparture(k,undefined,tl?.td[tl.okI]??row.t,now);
+      if(dep && dep.t<=now+horizon) out.push({...dep,row,run});
+    }
+    return out.sort((a,b)=>a.t-b.t);
+  }
+  // 掲示用: 停留所 sp（JW.spots）に来る便を早い順に。
+  function jwDepsAt(sp,now,horizon){
+    if(sp.name==="岡山"){
+      const faces=new Set(JW.spots.filter(q=>q.name==="岡山" && ISL[q.face]===ISL[sp.face]).map(q=>q.face));
+      return jwOkayamaDeps(faces,now,horizon);
+    }
+    const out=[];
     const day=Math.floor(now/DAY)*DAY;
     for(const d of [day-DAY,day,day+DAY]) for(const r of JRT.runs){ if(r.ln!==sp.ln) continue; if(d+r.arrT>now+horizon+7200 || d+(r.depT??r.arrT)<now-7200) continue;
       const tl=jwTimeline(r,d); if(!tl) continue; const i=tl.stops.findIndex(s=>s.name===sp.name && s.leg===sp.leg && !s.virt && !s.term && JX.sameBranch(sp.ext,s.ext,s.name)); if(i<0) continue;
-      const act=JW.act.get(tl.k); let t=tl.td[i];
-      if(act && !act.done){ if(act.index>i) continue; }
-      if(t<now-20 || t>now+horizon) continue;
+      const dep=jwDeparture(tl.k,i,tl.td[i],now);
+      if(!dep || dep.t>now+horizon) continue;
       const st=tl.stops[i], L=(tl.P.turn?st.leg===1:i>tl.okI)?r.outL:r.inL;
-      out.push({t,run:r,dest:st.dest,label:jwLabel(r,L),here:!!(act && act.index===i && act.dwell>0)}); }
+      out.push({...dep,run:r,dest:st.dest,label:jwLabel(r,L)}); }
     out.sort((a,b)=>a.t-b.t); return out;
+  }
+  function jwDeparture(key,stopIndex,scheduled,now){
+    const act=JW.act.get(key);
+    if(!act || act.done) return !JW.done.has(key) && scheduled>=now?{t:scheduled,here:false}:null;
+    const i=stopIndex??act.jw.tl.okI;
+    if(act.index>i) return null;
+    if(act.index===i && act.dwell>0) return {t:now+act.dwell,here:true};
+    // 走行中の列車は、遅れても駅に到着するまで案内に残す。
+    const tl=act.jw.tl;
+    const late=Math.max(0,act.dwell>0?now+act.dwell-tl.td[act.index]:now-tl.ta[act.index]);
+    return {t:Math.max(now,scheduled+late),here:false};
   }
   // 停車中、ホーム（停留所）のある側の扉を開ける
   function sideToward(line,p){
@@ -21390,9 +21423,13 @@ const Walk=(()=>{
   function stepInside(c,lx,lz){
     const r=R_IN, d=inDoor(c,lx,lz,0.12), lim=c.wx-r;
     if(Math.abs(lx)>lim){
-      if(!d || doorOpen(c,d)<0.7) return false;
+      if(!d) return false;
+      // 戸口で扉が閉まっても、車内側へ下がって通路に戻れる。
+      const retreat=c.kind==="jr" && W.car===c && d===inDoor(c,W.lx,W.lz,0.12) &&
+        Math.abs(lx)<Math.abs(W.lx) && Math.abs(lx-W.lx)>=Math.abs(lz-W.lz);
+      if(!retreat && doorOpen(c,d)<0.7) return false;
       if(Math.abs(lz-d.z)>d.w/2-r) return false;
-      if(Math.abs(lx)>c.hw+0.12) return "exit";
+      if(Math.abs(lx)>c.hw+0.12) return retreat?false:"exit";
     }
     const gangOk=Math.abs(lx)<0.42;
     if(lz<c.zMin+r){ if(!(c.gangMin && gangOk)) return false; if(lz<c.zMin-c.gangExt) return "gang"; }
@@ -22243,8 +22280,7 @@ const Walk=(()=>{
     if(B.jr){   // v92: JR は時刻表（JRT）どおり。駅の発車標と同じ便・同じ時刻
       const lst=jwDepsAt(B.jr,now,ttOpen?3600:2700).slice(0,ttOpen?16:5);
       if(!lst.length && !B.groups.length) rows.push("<div class=wb-row><span class=wb-line>JR</span><span class=wb-dest>しばらく発車する列車はありません</span></div>");
-      for(const e of lst){ const sec=e.t-now, act=services.find(l=>l.jw && !l.jwFree && l.jw.run===e.run);
-        const here=e.here || (act && act.dwell>0 && act.stops[act.index]?.name===B.jr.name);
+      for(const e of lst){ const sec=e.t-now, here=e.here;
         const kind=e.row?e.row[0]:e.label.replace(/^\S+\s/,""), dest=e.row?e.row[1]:e.dest, num=e.row?e.row[3]:"";
         const state=here?"停車中":sec<60?"まもなく":"あと"+minOf(sec)+"分";
         rows.push("<div class=wb-row"+(here||sec<90?" data-hot":"")+"><span class=wb-line>"+escB(kind)+"</span><span class=wb-dest>"+escB(dest)+(num?"  "+escB(num)+"番":"")+"</span><span class=wb-t>"+hhmm(e.t)+"発</span><span class=wb-min>"+state+"</span></div>"); }
@@ -22490,18 +22526,21 @@ const Walk=(()=>{
     if(platform?.jx && Math.abs(platform.y-W.y)<0.48){
       const mode=platform.hs?"新幹線":"在来線";
       const here=platform.station?.sides.find(s=>s.side===platform.side)?.pieces||[];
-      const options=JW.spots.filter(s=>s.name===platform.st && (isHS(s.ln)===!!platform.hs) && s.entry &&
-        Math.abs(s.entry.y-W.y)<4 && !here.includes(JX.platformAt(s.entry.x,s.entry.z,s.name,s.entry.y,s.ext)));
-      const currentSide=platform.side;
-      const other=options.find(s=>{
-        const d=JX.platformAt(s.entry.x,s.entry.z,s.name,s.entry.y,s.ext);
-        return d && (currentSide?d.side!==currentSide:Math.hypot(s.entry.x-W.x,s.entry.z-W.z)>4);
-      });
-      if(other && (here.length===0 || Math.hypot(W.x-platform.station.x,W.z-platform.station.z)<22)){
-        const q=other.entry;
-        if(usable(q.x,q.z,q.y)&&WCol.depth(q.x,q.z,q.y,R_BODY)<=0.004) return {spot:q,name:mode+"の反対側のホームへ（連絡通路）"};
+      if(here.length && Math.hypot(W.x-platform.station.x,W.z-platform.station.z)>=22) return null;
+      let other=null;
+      for(const s of JW.spots){
+        const q=s.entry;
+        if(s.name!==platform.st || isHS(s.ln)!==!!platform.hs || !q || Math.abs(q.y-W.y)>=4) continue;
+        const d=JX.platformAt(q.x,q.z,s.name,q.y,s.ext), distance=near(W,q);
+        if(!d || here.includes(d) || (platform.side?d.side===platform.side:distance<=4)) continue;
+        if(!usable(q.x,q.z,q.y) || WCol.depth(q.x,q.z,q.y,R_BODY)>0.004) continue;
+        // 総社など、別路線も停車する駅では同じ路線の向かい側を優先する。
+        const sameLine=d.br===platform.br;
+        if(!other || (sameLine && !other.sameLine) || (sameLine===other.sameLine && distance<other.distance)){
+          other={spot:q,sameLine,distance};
+        }
       }
-      return null;
+      return other?{spot:other.spot,name:mode+"の反対側のホームへ（連絡通路）"}:null;
     }
     if(platform && Math.abs(platform.y-W.y)<0.48 && platform.st!=="岡山"){
       const dep=services.concat(JW.pseudo).flatMap(l=>l.kind==="jr"?l.stops:[]).find(s=>s.name===platform.st && s.entry?.station);
