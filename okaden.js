@@ -28321,6 +28321,12 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
 @media ${L}{
   .topbar, .car-top{ top:calc(6px + env(safe-area-inset-top,0px)); left:10px; right:10px; max-width:none; transform:none; }
   .iconbtn{ height:34px; min-width:34px; } .chip{ padding:5px 10px; }
+  /* 点検: 横向きのスマホ（844×390 など）では上のボタンが 10 個並び、左の札の時計（時刻）が隠れていた。縦向きと同じく、よく使わないボタンは「⋯」にまとめる */
+  .topright{ gap:6px; position:relative; }
+  .morebtn{ display:inline-block; font-size:18px; letter-spacing:-1px; }
+  .topright:not(.open) > .iconbtn:not(.homebtn):not(.morebtn):not(#view-toggle):not(#car-view):not(#heli-view):not([data-sound-toggle]):not(.rescue.hint):not(.navbtn){ display:none; }
+  .topright.open{ position:absolute; right:0; top:0; z-index:6; flex-wrap:wrap; justify-content:flex-end; width:min(360px, calc(100vw - 20px)); padding:6px; background:rgba(16,13,9,.94); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  .topright.open .morebtn{ color:var(--amber); border-color:var(--amber); }
   .ck-in b{ font-size:15px; }
   .locchip{ top:calc(46px + env(safe-area-inset-top,0px)); font-size:11.5px; padding:2px 10px; }
   body:has(#ui.on) .locchip, body:has(#busui.on) .locchip, body:has(#qhud.on) .locchip, body.nav-on .locchip, body.walk-active .locchip{ display:none; }
@@ -28346,7 +28352,7 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   .busui .diarow{ gap:6px; font-size:11px; margin-top:4px; padding-top:4px; } .busui .diarow .dk{ white-space:nowrap; } .busui .diarow b{ font-size:13px; white-space:nowrap; } .busui .stopguide{ font-size:10.5px; margin-top:4px; }
   .bus-driver .car-msg{ bottom:calc(124px + env(safe-area-inset-bottom,0px)); }
   .busui .brack{ top:calc(48px + env(safe-area-inset-top,0px)); left:auto; right:10px; gap:5px; } .busui .brack .icard{ min-width:0; width:82px; padding:4px 6px; } .busui .brack .icard .val strong{ font-size:14px; }
-  #bus-map{ top:calc(104px + env(safe-area-inset-top,0px)) !important; right:10px !important; width:116px !important; height:72px !important; }
+  #bus-map{ top:calc(114px + env(safe-area-inset-top,0px)) !important; right:10px !important; width:116px !important; height:72px !important; }
   .busui .doorbtn{ right:10px; bottom:calc(150px + env(safe-area-inset-bottom,0px)); width:116px; height:38px; font-size:13px; }
   .busui .bmsg{ bottom:calc(50px + env(safe-area-inset-bottom,0px)); width:min(460px, calc(100% - 420px)); font-size:12px; }
   .bus-driver .car-meter{ right:auto; left:50%; transform:translateX(-50%); bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
