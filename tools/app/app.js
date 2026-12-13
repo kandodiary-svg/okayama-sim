@@ -5696,7 +5696,7 @@ const WallDetail = (() => {
       if(back) quad(a, b, cc, dd, [-nN[0], 0, -nN[2]], c);
     };
     // 抜けのある板（0: 縦格子の手すり（抜き）・1: すりガラス（半透明））。両面、u = 壁に沿う m / 0.11
-    const pp = [[], []], pc = [[], []], pu = [[], []];
+    const pp = [[], [], []], pc = [[], [], []], pu = [[], [], []];
     const panel = (t, s0, s1, y0, y1, d, c) => { const a = pt(s0, y0, d), b = pt(s1, y0, d), e = pt(s1, y1, d), f = pt(s0, y1, d), u0 = s0 / 0.11, u1 = s1 / 0.11;
       pp[t].push(...a, ...b, ...e, ...a, ...e, ...f); pu[t].push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1); for(let k = 0; k < 6; k++) pc[t].push(c[0], c[1], c[2]); };
     const mix = (c, d, t) => [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t, c[2] + (d[2] - c[2]) * t];
@@ -5760,6 +5760,10 @@ const WallDetail = (() => {
             for(const [b0, b1, u] of bays){
               if(b1 < s0 + 0.5 || b0 > s1 - 0.5) continue;
               const r = H(u * 1.7 + f * 3.1, hb * 10 + f);
+              { // ベランダに出る掃き出し窓（床から 2.2m。外壁の絵の小さな窓に重ねる）。4 種の絵（レース・カーテン・開けた・ブラインド）
+                const dm = (b0 + b1) / 2, dw = Math.min(bayW * 0.74, 2.7), v = Math.floor(fr(r * 7.31) * 4), ua = (v % 2) * 0.5, va = Math.floor(v / 2) * 0.5;
+                const a = pt(dm - dw / 2, yf, 0.012), b = pt(dm + dw / 2, yf, 0.012), e = pt(dm + dw / 2, yf + 2.2, 0.012), g2 = pt(dm - dw / 2, yf + 2.2, 0.012);
+                pp[2].push(...a, ...b, ...e, ...a, ...e, ...g2); pu[2].push(ua, va, ua + 0.5, va, ua + 0.5, va + 0.5, ua, va, ua + 0.5, va + 0.5, ua, va + 0.5); for(let k = 0; k < 6; k++) pc[2].push(1, 1, 1); }
               if(b1 < s1 - 0.3) box(b1 - 0.015, b1 + 0.015, yf, yf + 1.85, 0.02, Dp - 0.14, [0.88, 0.87, 0.82], false);   // 隔て板
               if(r < 0.4) acUnit(Math.max(b0 + 0.6, Math.min(b1 - 0.6, b0 + bayW * (r < 0.2 ? 0.25 : 0.78))), yf, 0.02, r * 2.5, 0);   // 室外機
               if(r > 0.72){   // 物干し竿と洗濯物
@@ -5830,6 +5834,7 @@ const WallDetail = (() => {
     mk(pos, col, null, material(), true);
     if(pp[0].length) mk(pp[0], pc[0], pu[0], railMat(), true);
     if(pp[1].length) mk(pp[1], pc[1], pu[1], glassMat(), false);
+    if(pp[2].length) mk(pp[2], pc[2], pu[2], doorMat(), false);
     grp2.matrixAutoUpdate = false;
     return grp2;
   }
@@ -5840,6 +5845,26 @@ const WallDetail = (() => {
     t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(1, 1);
     railM = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }); try { NightL.patch(railM); } catch(e){}
     return railM;
+  }
+  let doorM = null;
+  function doorMat(){   // 掃き出し窓の絵（2×2: レース・柄のカーテン・半分開けたカーテン・ブラインド）。アルミの枠・2 枚の引き違い・部屋の暗がり・空の映り
+    if(doorM) return doorM;
+    const t = canvasTex(256, 256, (g) => {
+      for(let v = 0; v < 4; v++){ const x0 = (v % 2) * 128, y0 = (1 - Math.floor(v / 2)) * 128;   // v は下から（uv の v）
+        g.fillStyle = "#8d9297"; g.fillRect(x0, y0, 128, 128);
+        for(let k = 0; k < 2; k++){ const px = x0 + 5 + k * 59, pw = 59, py = y0 + 5, ph = 118;
+          const gr = g.createLinearGradient(0, py, 0, py + ph); gr.addColorStop(0, "#5d6a73"); gr.addColorStop(0.45, "#2f3a40"); gr.addColorStop(1, "#1d2326"); g.fillStyle = gr; g.fillRect(px + 2, py + 2, pw - 4, ph - 4);
+          if(v === 0){ g.fillStyle = "rgba(236,234,226,0.78)"; g.fillRect(px + 2, py + 2, pw - 4, ph - 4); g.fillStyle = "rgba(0,0,0,0.06)"; for(let i = px + 4; i < px + pw - 4; i += 5) g.fillRect(i, py + 2, 2, ph - 4); }
+          if(v === 1){ g.fillStyle = k ? "rgba(214,196,160,0.95)" : "rgba(232,228,214,0.7)"; g.fillRect(px + 2, py + 2, pw - 4, ph - 4); g.fillStyle = "rgba(0,0,0,0.10)"; for(let i = px + 4; i < px + pw - 4; i += 7) g.fillRect(i, py + 2, 3, ph - 4); }
+          if(v === 2){ g.fillStyle = "rgba(160,178,190,0.92)"; g.fillRect(k ? px + 2 : px + pw - 22, py + 2, 20, ph - 4); }
+          if(v === 3){ g.fillStyle = "rgba(220,218,210,0.9)"; g.fillRect(px + 2, py + 2, pw - 4, (ph - 4) * 0.72); g.fillStyle = "rgba(0,0,0,0.12)"; for(let i = py + 2; i < py + (ph - 4) * 0.72; i += 3) g.fillRect(px + 2, i, pw - 4, 1); }
+          g.fillStyle = "rgba(255,255,255,0.10)"; g.beginPath(); g.moveTo(px + 2, py + ph * 0.55); g.lineTo(px + pw - 2, py + ph * 0.25); g.lineTo(px + pw - 2, py + ph * 0.35); g.lineTo(px + 2, py + ph * 0.65); g.fill();   // 空の映り
+          g.strokeStyle = "#b8bcbf"; g.lineWidth = 3; g.strokeRect(px + 1.5, py + 1.5, pw - 3, ph - 3); }
+        g.fillStyle = "#6f7478"; g.fillRect(x0, y0 + 122, 128, 6); }
+    });
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    doorM = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); try { NightL.patch(doorM); } catch(e){}
+    return doorM;
   }
   function glassMat(){
     if(glassM) return glassM;
