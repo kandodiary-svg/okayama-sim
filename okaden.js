@@ -2527,12 +2527,13 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1.0, 0.985, 0.95) * lit * uLamp * mix(1.0, ao, 0.5);
   }
   #endif`)
-        .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", `#ifdef VP_LAMPUV
-  for(int i = 0; i < 6; i++){ vec2 d = (vUv - uLmp[i].xy) / uLmp[i].zw; if(uLmpC[i].x < 0.0){ if(abs(d.x) < 1.0 && abs(d.y) < 1.0) { float lm = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); outgoingLight = max(outgoingLight, diffuseColor.rgb * -uLmpC[i].x * mix(0.8, 1.6, uNightV) * smoothstep(0.12, 0.35, lm)); } } else { float q = dot(d, d); if(q < 1.0) outgoingLight = max(outgoingLight, uLmpC[i] * (1.0 - 0.35 * q)); } }   /* v168: 負の色 = 絵の色のまま光る四角（LED 行先表示） */
+        .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", `float vpLE = 0.0;
+  #ifdef VP_LAMPUV
+  for(int i = 0; i < 6; i++){ vec2 d = (vUv - uLmp[i].xy) / uLmp[i].zw; if(uLmpC[i].x < 0.0){ if(abs(d.x) < 1.0 && abs(d.y) < 1.0) { vpLE = 1.0; float lm = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); outgoingLight = max(outgoingLight, diffuseColor.rgb * -uLmpC[i].x * mix(0.8, 1.6, uNightV) * smoothstep(0.12, 0.35, lm)); } } else { float q = dot(d, d); if(q < 1.0) outgoingLight = max(outgoingLight, uLmpC[i] * (1.0 - 0.35 * q)); } }   /* v168: 負の色 = 絵の色のまま光る四角（LED 行先表示） */
   #endif
   #ifdef VP_ROOM
   { vec3 vn = normalize(vVN); float sd = sign(vn.x), yr = vVP.y - VP_ROOM.x;
-    float m = smoothstep(0.5, 0.8, abs(vn.x)) * vpInWin(vVP, vUv);
+    float m = smoothstep(0.5, 0.8, abs(vn.x)) * vpInWin(vVP, vUv) * (1.0 - vpLE);   // v173: LED の行先表示の所は車内を描かない
     { float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); m *= smoothstep(0.035, 0.06, mx) * (1.0 - smoothstep(0.55, 0.7, mx)); }   // 窓枠（ほぼ黒）・車体の地（明るい）には描かない
     if(m > 0.0){ vec3 d = normalize(vDirO); float ok; vec3 rc = vpRoom(vVP, d, sd, ok);
       float fr = 0.04 + 0.96 * pow(1.0 - clamp(abs(d.x), 0.0, 1.0), 5.0);
@@ -11824,6 +11825,7 @@ function ryobiTex(dest, left){
     for(const [a,b] of windows){
       const top = a < -2.1 ? 2.61 : 2.68, bottom = (a < -2.1 ? 1.52 : 1.36) + lift;
       exteriorWindow(c,Math.min(X(a),X(b)),Y(top),Math.abs(X(b)-X(a)),Y(bottom)-Y(top),M!=="erga");
+      { const x0=Math.min(X(a),X(b)), x1=Math.max(X(a),X(b)); (c.canvas.__wins||(c.canvas.__wins=[])).push([x0/w,1-Y(bottom)/h,x1/w,1-Y(top)/h]); }   // v173: 窓の位置（絵の UV）。外から窓ごしに車内を描く
       if (M==="brc"){ c.strokeStyle="#c9cfd3"; c.lineWidth=4; c.strokeRect(Math.min(X(a),X(b))+1,Y(top)+1,Math.abs(X(b)-X(a))-2,Y(bottom)-Y(top)-2); }   // ブルーリボンシティ: 銀の窓枠
     }
     for(const [a,b,y0,y1] of [[-4.78,-3.45,0.51,1.23],[-1.92,-0.9,0.56,1.15],[0.62,1.90,0.59,1.20]]){
@@ -11836,6 +11838,7 @@ function ryobiTex(dest, left){
     if(left){
       r(2.07,3.48,2.22,2.60,"#121718");
       exteriorLettering(c,dest||"西大寺BC",X(2.775),Y(2.42),35,"#ffc36b",194);
+      lampRec(c,X(2.775),(Y(2.22)+Y(2.60))/2,Math.abs(X(3.48)-X(2.07))/2,(Y(2.22)-Y(2.60))/2,"e");   // v173: 側面の LED 行先も光る
       for(const {z,width,top} of AEROSTAR_DOORS){
         const x=Math.min(X(z-width/2),X(z+width/2)), ww=Math.abs(X(z-width/2)-X(z+width/2));
         r(z-width/2-0.024,z+width/2+0.024,0.31,top+0.026,"#373f43");
@@ -12065,7 +12068,7 @@ function dressAeroStar(hu) {
     }
   };
 }
-function makeRyobiBus(dest, op, no){ return VehPBR.apply(makeRyobiBus_0(dest,op,no), { zone: "ext" }); }   // v156: 写実的な材質に
+function makeRyobiBus(dest, op, no){ return VehPBR.apply(makeRyobiBus_0(dest,op,no), { zone: "ext", room: [0.36, 2.8] }); }   // v173: 窓ごしの車内（床 0.36・天井 2.8）   // v156: 写実的な材質に
 function makeRyobiBus_0(dest, op, no){
   BUS_OP = BUS_OPS[op] || BUS_OPS.ryobi; BUS_NO = no || "314";
   try { return makeRyobiBus0(dest); } finally { BUS_OP = BUS_OPS.ryobi; BUS_NO = "314"; }
