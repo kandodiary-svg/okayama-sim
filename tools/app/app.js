@@ -1044,7 +1044,8 @@ function facadeMaterial(kind){
             // v181: 写真の色は日陰・曇りで暗く青みに寄る（紺・黒の家が多すぎた）。暗い色の青み（青が赤・緑より強い分）を弱め、暗すぎる色は少し持ち上げる
             float lr = dot(pc, vec3(0.30, 0.59, 0.11)), bx = pc.b - max(pc.r, pc.g);
             pc = mix(vec3(lr), pc, bx > 0.02 ? mix(mix(0.3, 0.7, smoothstep(0.5, 0.8, lr)), 0.12, uBlueK) : 1.0);
-            float ln = lr < 0.42 ? 0.42 - (0.42 - lr) * 0.55 : lr; pc = clamp(pc * ln / max(lr, 0.02), 0.0, 1.0); }
+            float fl = mix(0.42, 0.47, uBlueK), ln = lr < fl ? fl - (fl - lr) * 0.55 : lr;   // v201: 戸建ては暗すぎる色をもう少し持ち上げる（日陰で黒く沈んだ）
+            pc = clamp(pc * ln / max(lr, 0.02), 0.0, 1.0); }
           vec3 L3 = vec3(0.30, 0.59, 0.11); vec3 vcN = vq / max(dot(vq, L3), 0.05), pcN = pc / dot(pc, L3);
           vec3 fac = pcN / max(vcN, vec3(0.05)) * mix(1.0, dot(pc, L3) / 0.78, 0.7);
           vec3 wN3 = normalize(cross(dFdx(vSW), dFdy(vSW))); float alw3 = dot(vSW.xz, normalize(vec2(-wN3.z, wN3.x) + 1e-5));
@@ -1054,6 +1055,12 @@ function facadeMaterial(kind){
            float seam=1.0-smoothstep(0.024,0.024+max(0.04,length(fwidth(tc))),min(grout.x,grout.y));
            fac *= 1.0 + isTile * near * ((tN-0.5)*0.10-seam*0.13);
           diffuseColor.rgb *= mix(vec3(1.0), fac, wallF * 0.85); }
+        // v201: 戸建て・古い家などは地面から 0.4m のコンクリートの基礎と、その上の細い水切りの影
+        if(uBlueK > 0.5 && vSpec < 0.5){ float hgF = fuv.y * 2.7, eF = max(fwidth(hgF), 1e-3);
+          float fnd = 1.0 - smoothstep(0.40 - eF, 0.40 + eF, hgF), lip = smoothstep(0.40 - eF, 0.40 + eF, hgF) * (1.0 - smoothstep(0.46 - eF, 0.46 + eF, hgF));
+          float fN = fract(sin(dot(floor(vSW.xz * 6.0 + vSW.y * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.60, 0.59, 0.56) * (0.94 + 0.06 * fN) * (0.8 + 0.2 * smoothstep(0.0, 0.25, hgF)), fnd * (1.0 - glassF));
+          diffuseColor.rgb *= 1.0 - 0.35 * lip * (1.0 - glassF); }
         // 店名が確認できない区画は、入口・腰壁・シャッターなどの部材で表現する。
         if(flr<0.5 && vSpec<0.5){
           float bay=floor(cell.x*0.5), part=(2.0*fract(cell.x*0.5)+frc.x)*0.5;
@@ -6044,7 +6051,7 @@ const WallDetail = (() => {
   function wallColor(r, g, b, a, kind){ const HOUSEK = ["house", "house_old", "temple", "warehouse"].includes(kind);
     if(a > 89 && a < 217){ let c = [r / 255, g / 255, b / 255]; const lr = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, bx = c[2] - Math.max(c[0], c[1]);   // シェーダーと同じ補正（暗い青みを弱め、暗すぎる色を持ち上げる）
       const k = bx > 0.02 ? (HOUSEK ? 0.12 : 0.3 + 0.4 * Math.min(1, Math.max(0, (lr - 0.5) / 0.3))) : 1; c = c.map(v => lr + (v - lr) * k);
-      const ln = lr < 0.42 ? 0.42 - (0.42 - lr) * 0.55 : lr; return c.map(v => Math.min(1, v * ln / Math.max(lr, 0.02))); }
+      const fl = HOUSEK ? 0.47 : 0.42, ln = lr < fl ? fl - (fl - lr) * 0.55 : lr; return c.map(v => Math.min(1, v * ln / Math.max(lr, 0.02))); }
     const bk = fr(Math.sin((r / 255 * 91.7 + g / 255 * 13.1) * 12.9898 + (b / 255 * 57.3) * 78.233) * 43758.5453), pk = fr(bk * 13.37 + 0.21);
     for(const [t, cc] of PAL) if(pk < t) return cc.slice();
     return [0.85, 0.85, 0.84];
