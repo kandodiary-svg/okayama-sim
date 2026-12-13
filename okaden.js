@@ -146,7 +146,7 @@ const Veh = (() => {
       uWB: { value: new THREE.Vector3(0, 1, 0) }, uWN: { value: new THREE.Vector3(0, 0, 1) }, uWP1: { value: new THREE.Vector4() }, uWP2: { value: new THREE.Vector4() }, uWS: { value: new THREE.Vector3(1.45, 1.3, 2.6) } } : null;
     mat.userData.RU = RU;
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uPaint = U.uPaint; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uBrake = U.uBrake; sh.uniforms.uCabin = U.uCabin;
+      { const SE = window.__SkyEnv; sh.uniforms.uSkyCube = SE ? SE.U.uSkyCube : { value: null }; sh.uniforms.uSkyK = SE ? SE.U.uSkyK : { value: 0 }; } sh.uniforms.uPaint = U.uPaint; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uBrake = U.uBrake; sh.uniforms.uCabin = U.uCabin;
       if(RU) for(const k in RU) sh.uniforms[k] = RU[k];
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute float aPaint;\nattribute float aBrake;\nvarying float vK;\nvarying float vBr;\nuniform vec3 uPaint;\nuniform float uBrake;\n#ifdef RAINGLASS\nvarying vec3 vLoc;\nvarying vec3 vNL;\n#endif")
@@ -169,6 +169,7 @@ const Veh = (() => {
 varying float vK;
 varying float vBr;
 uniform float uLamp;
+uniform samplerCube uSkyCube; uniform float uSkyK;
 uniform vec2 uCabin;
 #ifdef RAINGLASS
 varying vec3 vLoc; varying vec3 vNL;
@@ -220,6 +221,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
           #endif
           float up = smoothstep(-0.10, 0.32, rw.y);
           vec3 env = mix(grdC * 0.7, skyC * 1.1, up) + skyC * 0.30 * exp(-pow(rw.y * 5.0, 2.0));
+          if(uSkyK > 0.5){ vec3 se = min(textureCube(uSkyCube, rw, kc < 1.5 ? 2.5 : 1.0).rgb, vec3(1.5)); env = mix(env, se * (rw.y < 0.0 ? 0.8 : 1.05), 0.85); }   // v156: 実際の空（雲・時間帯）を映す（SkyEnv）
           float fr = pow(1.0 - ndv, 4.0);
           float k = kc < 0.5 ? 0.0 : (kc < 1.5 ? (0.04 + 0.32 * fr) * (0.4 + 0.6 * clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 2.5, 0.0, 1.0)) : (kc < 2.5 ? 0.14 + 0.55 * fr : (kc < 3.5 ? 0.42 : (kc < 4.5 ? 0.10 + 0.25 * fr : (kc < 5.5 ? 0.06 : (kc < 6.5 ? 0.10 + 0.25 * fr : 0.02 + 0.07 * fr))))));
           if(kc > 1.5 && kc < 2.5) outgoingLight += min(env * (0.05 + 0.30 * fr), vec3(0.16)); else outgoingLight += env * k;      // v94c: ガラスの映り込みは弱く・上限つき（白い鏡に見えない）
@@ -2000,6 +2002,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
       P.color.lerp(new THREE.Color(1, 1, 1), 0.08); gs = 30; gc = 0.02; gr = 0.35; }
     else if(kind === "gloss"){ Object.assign(P, { roughness: dark ? 0.32 : Math.max(0.22, Math.min(0.62, Math.sqrt(2 / (sh + 2)) * 2.2)), metalness: 0.0, envMapIntensity: zone === "ext" ? 0.9 : 0.75 }); }
     else { Object.assign(P, { roughness: zone === "ext" ? (m.map ? 0.5 : 0.72) : zone === "cab" ? 0.62 : 0.78, metalness: 0.0, envMapIntensity: zone === "ext" ? 0.7 : 0.55 }); gc = zone === "ext" ? 0.025 : 0.05; gr = 0.3; }
+    if(zone === "cab" && kind !== "glass" && kind !== "metal"){ gs = 16; gc = 0.06; gr = 0.4; }   // 運転台の塗装面: 使い込まれたムラ
     if(zone === "int" && floorK){ P.roughness = 0.34; P.envMapIntensity = 0.9; gc = 0.06; gr = 0.45; }   // 車内の床: 天井の照明がにじんで映る
     if(zone === "int" && fabric){ P.roughness = 0.95; P.envMapIntensity = 0.3; gs = 40; gc = 0.07; gr = 0.1; }   // 座席の生地
     if(coat){ n = new THREE.MeshPhysicalMaterial(P); n.clearcoat = m.map ? 0.55 : 0.8; n.clearcoatRoughness = 0.09; }
@@ -13798,6 +13801,10 @@ const Cab = (() => {
   const addHsGauge = (th, y, rad, label, unit, max, ticks, red) => { { const b = bezel(th, y, 0.01, 0.01); b.geometry = new THREE.CircleGeometry(rad + 0.007, 32); } const cm = mkCanvasMat(256, 256); const m = new THREE.Mesh(new THREE.CircleGeometry(rad, 32), cm.m);
     const r = bandR(y) - 0.013; m.position.set(r * Math.sin(th), y, r * Math.cos(th) + HB.cz); m.rotation.order = "YXZ"; m.rotation.y = th - Math.PI; m.rotation.x = -HB.tilt; HS.add(m);
     const o = Object.assign(cm, { label, unit, max, ticks, red, last: null }); hsG.push(o); return o; };
+  if(VehPBR.on){ // v156: 計器盤の上の黒いひさし（映り込みよけ）と、その縁のゴム
+    const cw = new THREE.RingGeometry(HB.r1 - 0.075, HB.r1 + 0.012, 48, 1, -Math.PI / 2 - HB.L / 2, HB.L); cw.rotateX(Math.PI / 2);
+    const cm = new THREE.Mesh(cw, new THREE.MeshPhongMaterial({ color: 0x15191c, shininess: 15, specular: 0x202428, side: THREE.DoubleSide })); cm.position.set(0, HB.y0 + HB.h + 0.016, HB.cz); HS.add(cm);
+    const lipG = new THREE.CylinderGeometry(HB.r1 - 0.075, HB.r1 - 0.075, 0.022, 48, 1, true, Math.PI - HB.L / 2, HB.L); const lp = new THREE.Mesh(lipG, new THREE.MeshPhongMaterial({ color: 0x0d0f11, shininess: 25, side: THREE.DoubleSide })); lp.position.set(0, HB.y0 + HB.h + 0.006, HB.cz); HS.add(lp); }
   const gHS = addHsGauge(Math.PI + 0.31, -0.17, 0.097, "速度計", "km/h", 320, 8, false);
   const gMRh = addHsGauge(Math.PI + 0.485, -0.225, 0.043, "元空気溜", "kPa", 1000, 5, false);
   const gBCh = addHsGauge(Math.PI + 0.485, -0.118, 0.043, "ブレーキシリンダ", "kPa", 500, 5, true);
@@ -13960,7 +13967,7 @@ const Cab = (() => {
   // 右側: 逆転器・警笛・戸閉のボタン、机の上の時刻表（行路表）差し
   jbox(0.12, 0.05, 0.14, JM.dark, 0.55, -0.305, -0.70); { const k = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.05, 10), JM.metal); k.position.set(0.55, -0.26, -0.70); JC.add(k); }
   for(const [x, c] of [[0.42, JM.red], [0.47, jm(0x1c62c4)], [0.66, jm(0xd8b21c)]]){ const b = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.018, 14), c); b.position.set(x, -0.322, -0.56); JC.add(b); }
-  const ttJ = jcMat(256, 360); { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.18), ttJ.m); m.rotation.x = -1.2; m.position.set(0.86, -0.29, -0.66); JC.add(m); jbox(0.14, 0.19, 0.006, JM.dark, 0.86, -0.292, -0.663, -1.2); }
+  const ttJ = jcMat(256, 360); { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.18), ttJ.m); m.userData.paper = true; m.rotation.x = -1.2; m.position.set(0.86, -0.29, -0.66); JC.add(m); jbox(0.14, 0.19, 0.006, JM.dark, 0.86, -0.292, -0.663, -1.2); }
   // 窓まわり: 柱・上の枠・巻き上げ式の日よけ・天井・側壁
   for(const sx of [-1, 1]) jbox(0.07, 1.1, 0.07, JM.pillar, sx * 0.93, 0.15, -1.02, 0, 0, sx * 0.08);
   jbox(2.4, 0.06, 0.07, JM.pillar, 0, 0.66, -1.0);
@@ -14246,7 +14253,7 @@ const Cab = (() => {
     mats: { wall: JM.wall, post: JM.pillar, ceil: JM.ceil, floor: JM.dark, trim: RM.trim, metal: RM.metal, kick: JM.desk, lamp: RM.lamp }, kick: [-0.46, -0.70], lamp: [0.3, 0.12, 0.3], seat: RM.seatBlue, panelBox: [0.74, 0.28],
     rear: [["jr", { wall: "#bfc3c5", wall2: "#a9aeb1", door: "#c9cdce", cabin: CABIN_ST.jr }]] });
   /* v156: 227系・223系の運転台の作り込み（参考: tokyo-subway-simulator の運転台の密度）。机の手前のゴムの縁、計器の棚、ATS 確認ボタン、
-     列車無線の操作器、前面ガラス上の放送用スピーカーと日よけ */
+     列車無線の操作器、前面ガラス上の放送用スピーカー */
   if(VehPBR.on){
     const XM = { rub: jm(0x15181a, { shininess: 12 }), shelf: jm(0x2b3035, { shininess: 35 }), body: jm(0x3a4046, { shininess: 30 }), ivory: jm(0xcfd2cf, { shininess: 20 }),
       key: jm(0x6a7076, { shininess: 40 }), yel: jm(0xd8b020, { shininess: 50 }), blk: jm(0x101214, { shininess: 60, specular: 0x50555a }), grill: jm(0x22262a, { shininess: 10 }),
@@ -14265,11 +14272,9 @@ const Cab = (() => {
       for(let i = 0; i < 12; i++) jbox(0.017, 0.012, 0.008, i === 11 ? JM.red : XM.key, 0.025 + (i % 4) * 0.024, 0.03 - Math.floor(i / 4) * 0.02, 0.027, 0, 0, 0, R);
       for(let i = 0; i < 3; i++) jbox(0.026, 0.012, 0.008, XM.key, -0.09 + i * 0.03, -0.028, 0.027, 0, 0, 0, R);
       textPlate(R, -0.06, -0.006, 0.09, 0.014, "列車無線"); }
-    // 前面ガラスの上: 放送用スピーカーの網と、運転士側に少し下ろした日よけ
+    // 前面ガラスの上: 放送用スピーカーの網
     jbox(1.9, 0.07, 0.10, XM.ivory, 0, 0.60, -1.0);
     for(let i = 0; i < 14; i++) jbox(0.005, 0.04, 0.004, XM.grill, 0.35 + i * 0.012, 0.60, -0.948);
-    { const v = new THREE.Mesh(new THREE.PlaneGeometry(0.80, 0.16), new THREE.MeshBasicMaterial({ color: 0x1e2a33, transparent: true, opacity: 0.55, depthWrite: false })); v.position.set(-0.40, 0.495, -1.015); JC.add(v);
-      jbox(0.80, 0.014, 0.018, XM.rub, -0.40, 0.414, -1.012); jbox(0.04, 0.025, 0.012, XM.yel, -0.40, 0.400, -1.006); }
   }
   // 9200形 MOMO（側面も大きな窓）
   const lcRoom = cabRoom(LC, { hw: 1.10, zF: -1.31, zB: 1.05, yF: -1.30, yC: 0.74, yTop: 0.69, yBot: -0.30, xP: 0.99,
@@ -14319,7 +14324,7 @@ const Cab = (() => {
     for(const sx of [-1, 1]) box(0.007, 0.272, 0.014, KM.rail, sx * 0.0745, 0, 0.004, g);
     box(0.152, 0.010, 0.016, KM.rail, 0, -0.132, 0.005, g);
     box(0.056, 0.020, 0.014, M.steel, 0, 0.128, 0.009, g);
-    const cm = mkCanvasMat(288, 512), p = new THREE.Mesh(new THREE.PlaneGeometry(0.138, 0.245), cm.m); p.position.set(0, -0.006, 0.0052); g.add(p);
+    const cm = mkCanvasMat(288, 512), p = new THREE.Mesh(new THREE.PlaneGeometry(0.138, 0.245), cm.m); p.position.set(0, -0.006, 0.0052); g.add(p); p.userData.paper = true;
     KIT.staffs.push({ cm, g }); return g;
   }
   function drawStaff(cm, S) {
@@ -14547,7 +14552,7 @@ const Cab = (() => {
 
   function update(dt, S) {
     const light=S._cabLight??1;
-    cabSky.intensity=0.23+0.72*light; dl.intensity=0.10+0.45*light;
+    if(VehPBR.on){ cabSky.intensity=0.18+0.47*light; dl.intensity=0.10+0.95*light; } else { cabSky.intensity=0.23+0.72*light; dl.intensity=0.10+0.45*light; }   /* v156: 窓からの光を強く・まわりの光を弱く（影がはっきりし、立体感が出る） */
     kitUpdate(S);
     if (isHS) { hsWipe(S.t, Env.st.rain); updateHS(dt, S); return; }
     if (isJC) { jcWipe(S.t, Env.st.rain); updateJC(dt, S); if (urara.visible) drawUrara(S); return; }
@@ -14616,14 +14621,14 @@ const Cab = (() => {
   if(VehPBR.on){
     // 画面・計器の前にガラス（部屋の明かりが映る）
     const scrGlass = VehPBR.conv(new THREE.MeshPhongMaterial({ color: 0x0b0d0f, transparent: true, opacity: 0.04, depthWrite: false }), { zone: "cab" });
-    const scr = []; sceneC.traverse(o => { if(!o.isMesh || !o.material || !o.material.isMeshBasicMaterial || !o.material.map || o.material.transparent) return;
+    const scr = []; sceneC.traverse(o => { if(!o.isMesh || !o.material || !o.material.isMeshBasicMaterial || !o.material.map || o.material.transparent) return; const housing = !o.userData.paper;
       const pa = o.geometry.parameters || {}, area = o.geometry.type === "PlaneGeometry" ? pa.width * pa.height : o.geometry.type === "CircleGeometry" ? Math.PI * pa.radius * pa.radius : 0;
-      if(area > 0.0035) scr.push(o); });
+      if(area > 0.0035){ o.userData.housing = housing; scr.push(o); } });
     for(const o of scr){ const gm = new THREE.Mesh(o.geometry, scrGlass); o.updateWorldMatrix(true, false); { const wp = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), wn = new THREE.Vector3(0, 0, 1).transformDirection(o.matrixWorld); gm.position.z = wn.dot(wp.negate()) < 0 ? -0.0025 : 0.0025; } gm.renderOrder = 2; gm.userData.noPBR = true; o.add(gm); }
     // 液晶の画面は厚みのある枠（筐体）に収め、下に操作ボタンの列・四隅にねじ（参考: 実車のモニタ装置）
     const hsM = new THREE.MeshPhongMaterial({ color: 0x1a1d20, shininess: 30, specular: 0x30363c }), btM = new THREE.MeshPhongMaterial({ color: 0x5b6166, shininess: 40, specular: 0x30363c }),
       btA = new THREE.MeshPhongMaterial({ color: 0xc8963e, shininess: 40 }), scM = new THREE.MeshPhongMaterial({ color: 0xb9bbb5, shininess: 90, specular: 0x8a8a8a });
-    for(const o of scr){ if(o.geometry.type !== "PlaneGeometry") continue; const pa = o.geometry.parameters, w = pa.width, h = pa.height; if(w * h < 0.012 || w > 0.7) continue;
+    for(const o of scr){ if(o.geometry.type !== "PlaneGeometry" || !o.userData.housing) continue; const pa = o.geometry.parameters, w = pa.width, h = pa.height; if(w * h < 0.012 || w > 0.7) continue;
       o.updateWorldMatrix(true, false); const wp = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), wn = new THREE.Vector3(0, 0, 1).transformDirection(o.matrixWorld), fz = wn.dot(wp.clone().negate()) < 0 ? -1 : 1;   // 画面の表の向き（運転士の目の側）
       const hb = new THREE.Mesh(VehPBR.rbox(w + 0.046, h + 0.07, 0.032, 0.009), hsM); hb.position.set(0, -0.012, -0.0175 * fz); o.add(hb);
       const lip = new THREE.Mesh(VehPBR.rbox(w + 0.014, h + 0.014, 0.004, 0.002), new THREE.MeshPhongMaterial({ color: 0x0c0e10, shininess: 60 })); lip.position.set(0, 0, -0.0026 * fz); o.add(lip);
@@ -23208,7 +23213,14 @@ const Walk=(()=>{
         for(const zz of [o.z0-0.008,o.z1+0.008]) ib.box(sash,0.05,yh+0.04,0.028,xf,yc,zz);
         if(WN.split && !o.cab){ ib.box(sash,0.045,0.03,zw,side*(hw-0.05),o.y0+yh*0.62,zc); }
         if(!o.cab) ib.box(blind,0.035,0.05,zw+0.02,side*(wx-0.045),o.y1-0.03,zc); }
-      ib.box(lampM,0.12,0.012,zB-zA-0.6,side*0.6,C-0.035,(zA+zB)/2);
+      // v156: 天井の照明は、乳白のカバー（丸みのある帯）と枠。以前は細い板だった
+      ib.box(mat("lampHouse",()=>phong(0xe9ebea,40,0.3)),0.30,0.022,zB-zA-0.55,side*0.6,C-0.012,(zA+zB)/2);
+      ib.geo(lampM,VehPBR.rbox(0.23,0.034,zB-zA-0.62,0.014),side*0.6,C-0.035,(zA+zB)/2);
+      // v156: 窓の上の広告枠（棚の下に入る所だけ）
+      for(const o of open[side]) if(o.win && !o.cab){ const y0=o.y1+0.07, y1=Math.min(RI.rack?C-0.40:C-0.12, y0+0.30); if(y1-y0<0.18) continue;
+        const zw=Math.min(o.z1-o.z0-0.1, (y1-y0)*3.0), zc=(o.z0+o.z1)/2, ai=Math.abs(Math.round(zc*7+side*3))%AD_N;
+        ib.box(trim,0.012,y1-y0+0.03,zw+0.03,side*(wx-0.006),(y0+y1)/2,zc);
+        ib.geo(adMat(),adGeo(ai,zw,y1-y0),side*(wx-0.014),(y0+y1)/2,zc,side>0?-Math.PI/2:Math.PI/2); }
       if(RI.rack){ for(const k of [0,1]) ib.cyl(steel,0.011,zB-zA-1.0,side*(wx-0.12-k*0.16),C-0.36,(zA+zB)/2,Math.PI/2); ib.box(mat("rackPlate",()=>phong(0xb0b6ba,60,0.12)),0.34,0.01,zB-zA-1.0,side*(wx-0.2),C-0.38,(zA+zB)/2); }
       for(const z of doorsZ){
         ib.box(yellow,0.55,0.006,dw,side*(wx-0.3),F+0.004,z);                                   // 扉の前の黄色い床
@@ -23274,6 +23286,12 @@ const Walk=(()=>{
       bench(-e+0.35,doorsZ[0]-dw/2-0.22);
       if(!lead) bench(dLast+dw/2+0.22,e-0.35); else if(doorsZ.length===2) { const a=dLast+dw/2+0.22, b=zB-0.15, n=Math.floor((b-a-0.95)/0.9); bench(a,a+0.88); for(let k=0;k<n;k++) turnRow(a+1.4+k*0.9,1); }
     }
+    // v156: 中づり広告（通路の真上に前後 2 枚、扉と扉の間ごと）。特急には無い
+    if(RI.seat!=="exp") for(let i=0;i<doorsZ.length-1;i++){ const zc=(doorsZ[i]+doorsZ[i+1])/2;
+      for(const dz of [-0.9,0.9]){ const z=zc+dz, ai=(i*3+(dz>0?1:0)+(lead?5:0))%AD_N;
+        ib.cyl(M.pole,0.005,1.15,0,C-0.06,z,0,Math.PI/2);
+        for(const sx of [-0.3,0.3]) ib.cyl(M.pole,0.003,0.05,sx,C-0.09,z);
+        ib.geo(adMat(),adGeo(ai,0.72,0.51),0,C-0.37,z+0.004,0); ib.geo(adMat(),adGeo((ai+4)%AD_N,0.72,0.51),0,C-0.37,z-0.004,Math.PI); } }
     // つり革・手すり（特急には無い）
     if(RI.seat!=="exp") for(const x of [-0.62,0.62]){ ib.cyl(M.pole,0.016,zB-zA-0.4,x,C-0.14,(zA+zB)/2,Math.PI/2);
       for(let z=zA+0.4;z<zB-0.3;z+=0.38){ if(RI.strapTri){ const tg=new THREE.TorusGeometry(0.058,0.011,4,3); ib.geo(M.pole,tg,x,C-0.5,z,0,Math.PI/2,Math.PI/2); } else ib.geo(mat("strapW",()=>lam(0xf2f0e8,0.2)),new THREE.TorusGeometry(0.056,0.01,5,12),x,C-0.5,z,Math.PI/2); ib.box(M.pole,0.026,0.26,0.01,x,C-0.3,z); } }
@@ -23295,6 +23313,27 @@ const Walk=(()=>{
     const places=doors.map(d=>doorLeaves(m,d,{outer:leafOut,inner:leafIn,edge:trim,x:hw-0.06,plug:RI.seat==="exp"}));
     return { obj:m, kind:"jr", hw, wx, len:L, zMin:-e+0.05, zMax:lead?e-cabLen-0.04:e-0.05, gangMin:true, gangMax:!lead, gangExt:0.35, floor:()=>F, ceil:C, doors, seats, blocks, places, eye:1.6 };
   }
+  /* v156: 車内の広告（架空。岡山の観光・地元の店の雰囲気。実在の会社名は使わない）。1 枚の絵に 16 枚並べ、UV で切り分ける */
+  const AD_N=16;
+  const AD_LIST=[["岡山後楽園","夜の庭園 特別公開","#14361f","#d9b45a"],["倉敷 美観地区","白壁と柳の町をあるく","#f1ece0","#2f3a4c"],["白桃 狩り","夏の果物 収穫体験","#f6c6c3","#a8323c"],["瀬戸大橋","海の上を渡る旅","#1f5f9f","#ffffff"],
+    ["備前焼まつり","土と炎の器 千点","#6b3e24","#f0d9b0"],["英会話スクール","春の入会 受付中","#ffffff","#e2422f"],["駅前 歯科クリニック","土日も診療","#e8f4f6","#1c6f86"],["マスカット ゼリー","新発売","#cfe6a8","#3a6b20"],
+    ["吉備路 サイクリング","レンタサイクル あります","#f4e7b8","#7a4a12"],["中古車 買取","査定 無料","#ffd400","#1c1c1c"],["学習塾","夏期講習 申込受付","#2b3e8f","#ffffff"],["温泉 日帰りプラン","湯郷・湯原","#5b2c2c","#f6e3c4"],
+    ["住宅 展示場","週末 見学会","#ffffff","#2f6d3a"],["きびだんご","おみやげに","#f3e2c8","#8c2d1c"],["市民 マラソン","ランナー募集","#e94e1b","#ffffff"],["美術館 特別展","日本の名品","#121212","#e6d8a8"]];
+  let AD_TEX=null;
+  function adAtlas(){ if(AD_TEX) return AD_TEX; const W=1024, cw=256, ch=181, cv=document.createElement("canvas"); cv.width=W; cv.height=1024; const c=cv.getContext("2d");
+    AD_LIST.forEach(([t,sub,bg,fg],i)=>{ const x=(i%4)*cw, y=Math.floor(i/4)*256; c.save(); c.beginPath(); c.rect(x,y,cw,ch); c.clip();
+      c.fillStyle=bg; c.fillRect(x,y,cw,ch);
+      const k=i%4; c.globalAlpha=0.18; c.fillStyle=fg; if(k===0){ c.beginPath(); c.arc(x+cw*0.82,y+ch*0.2,60,0,7); c.fill(); } else if(k===1){ c.fillRect(x,y+ch*0.72,cw,ch*0.28); } else if(k===2){ for(let j=0;j<6;j++) c.fillRect(x+j*46,y,18,ch); } else { c.beginPath(); c.moveTo(x,y+ch); c.lineTo(x+cw,y+ch*0.35); c.lineTo(x+cw,y+ch); c.fill(); }
+      c.globalAlpha=1; c.fillStyle=fg; c.textAlign="left"; c.textBaseline="alphabetic";
+      c.font="bold "+(t.length>7?24:30)+"px 'Noto Sans JP','Meiryo',sans-serif"; c.fillText(t,x+14,y+58,cw-28);
+      c.font="16px 'Noto Sans JP','Meiryo',sans-serif"; c.fillText(sub,x+14,y+88,cw-28);
+      c.globalAlpha=0.85; c.fillRect(x+14,y+ch-38,86,24); c.globalAlpha=1; c.fillStyle=bg; c.font="bold 12px sans-serif"; c.fillText("くわしくは駅で",x+20,y+ch-21);
+      c.fillStyle=fg; c.globalAlpha=0.6; c.font="11px sans-serif"; c.fillText("広告",x+cw-40,y+ch-12); c.globalAlpha=1;
+      c.restore(); c.strokeStyle="#ffffff"; c.lineWidth=3; c.strokeRect(x+1.5,y+1.5,cw-3,ch-3); });
+    AD_TEX=new THREE.CanvasTexture(cv); AD_TEX.anisotropy=4; return AD_TEX; }
+  const adMat=()=>mat("ads",()=>lam(0xffffff,0.3,adAtlas()));
+  function adGeo(i,w,h){ const g=new THREE.PlaneGeometry(w,h), uv=g.attributes.uv, u0=(i%4)/4, v1=1-Math.floor(i/4)*0.25, v0=v1-181/1024;
+    for(let k=0;k<uv.count;k++){ uv.setXY(k, u0+uv.getX(k)*0.25, v0+uv.getY(k)*(v1-v0)); } return g; }
   // v94: モケット（座席の布）。細かい織り目と柄
   function moquette94(key,base,dots,dot2){
     return tex("m94:"+key,128,128,(c,w,h)=>{ noise(c,w,h,base,0.08,2000);   // v94: 柄を細かく（四角が目立たないように）
@@ -25247,6 +25286,7 @@ const Walk=(()=>{
   { // v156: 車内の材質を写実的に（床のつや・手すりの金属・座席の生地・部屋の映り込み）。昼夜で変わる自発光（emReg）は差し替えた材質にも掛ける
     const inEMS=new Set(EMS), W2=(f)=>function(...a){ const r=f.apply(this,a); if(VehPBR.on && a[0]){ VehPBR.apply(a[0],{zone:"int"});
       a[0].traverse(o=>{ const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[]; for(const q of ms) if(q.userData && q.userData.em0 && !inEMS.has(q)){ inEMS.add(q); q.emissive.copy(q.userData.em0).multiplyScalar(emK); EMS.push(q); } }); } return r; };
+    { const lm=mat("lamp",()=>basic(0xfff6e2)); lm.color.setRGB(1.75,1.70,1.58); }   // 天井の照明は明るさが 1 を超え、にじむ（後処理のブルーム）
     furnish227=W2(furnish227); furnishHS=W2(furnishHS); furnishMomo=W2(furnishMomo); furnishSingle=W2(furnishSingle); furnishBus=W2(furnishBus); }
   window.__furnish={furnish227,furnishHS,furnishMomo,furnishSingle,furnishBus}; window.__Walk=W; window.__walkServices=services; window.__TX=TX; window.__Snd=Snd; window.__walkSounds=sounds; window.__Nav=Nav; window.__Traffic=Traffic; window.__taxiDo=(f,a)=>f==="hail"?hail():f==="board"?taxiInteract():f==="dest"?chooseDest(a):f==="try"?hailTry():null;
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
