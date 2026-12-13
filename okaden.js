@@ -19281,7 +19281,7 @@ const JR = (() => {
     return pts;
   }
   const HS_STYLE = {
-    n700:  { body: "#f4f5f3", stripe: "#1d4f9e", thin: "#1d4f9e", logo: "N700A", logoC: "#1d4f9e", nose: "#f4f5f3" },
+    n700:  { body: "#e6e8e5", stripe: "#1d4f9e", thin: "#1d4f9e", logo: "N700A", logoC: "#1d4f9e", nose: "#e6e8e5" },   // v177: 白は少し落とす（日の当たる鼻が白飛びして胴と別の色に見えた）
     n700k: { body: "#e6eef0", stripe: "#1d2b5c", thin: "#c4a55a", logo: "N700", logoC: "#a88a44", nose: "#e6eef0", sy: [1.78, 2.07], ty: [1.70, 1.74], slim: true },
     rs700: { body: "#c8cbce", band: "#3f454c", line: "#f0a000", logo: "RailStar", logoC: "#2a2d30", nose: "#c8cbce" },
   };
@@ -19341,24 +19341,29 @@ const JR = (() => {
       const tip = P.length / 3; P.push(0, 1.16, end + 0.01); U.push(1, 0.5);
       for(let j = 0; j < HS_NA; j++){ const a = NT * R + j; I.push(a, a + 1, tip); }
       const ng = new THREE.BufferGeometry(); ng.setIndex(I); ng.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); ng.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); ng.computeVertexNormals();
-      const noseM = carBodyMat("hs94n:" + mk, () => exteriorFinish(canvasTex(1024, 512, (c, w, h) => {
+      const noseM = carBodyMat("hs177n:" + mk, () => exteriorFinish(canvasTex(2048, 1024, (c, w, h) => {
         // u = t（鼻の付け根 → 先端）、v = 断面の位置（上から: 0 = 下の中心 → 0.25 = 右 → 0.5 = 上 → 0.75 = 左）
         const X = t => t * w, Y = a => a * h;
         c.fillStyle = ST.nose; c.fillRect(0, 0, w, h);
-        const band = (t0, t1, a0f, a1f, col) => { c.fillStyle = col; c.beginPath(); const n = 24;
+        const band = (t0, t1, a0f, a1f, col) => { c.fillStyle = col; c.beginPath(); const n = 64;
           for(let k = 0; k <= n; k++){ const t = t0 + (t1 - t0) * k / n; c.lineTo(X(t), Y(a0f(t))); } for(let k = n; k >= 0; k--){ const t = t0 + (t1 - t0) * k / n; c.lineTo(X(t), Y(a1f(t))); } c.closePath(); c.fill(); };
+        // v177: 鼻の帯は胴の帯と同じ高さ・太さで始める（前は断面の割合で描いていて、つなぎ目で高さも太さも食い違っていた）。yA(t, y) = 高さ y の断面上の位置
+        const yA = (t, y) => { const rg = hsRing(N, Math.min(1, Math.max(0, t)), half), n2 = HS_NA / 2; for(let i = 0; i < n2; i++){ const a = rg[i][1], b = rg[i + 1][1]; if((y - a) * (y - b) <= 0 && a !== b) return (i + (y - a) / (b - a)) / HS_NA; } return y < rg[0][1] ? 0 : 0.5; };
+        const sstep = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
         for(const sd of [1, -1]){
           const A = a => sd > 0 ? a : 1 - a;
           if(ST.band){   // v94: レールスターは窓の帯も橙の線も、運転台の手前でまっすぐ終わる
-            band(0, 0.10, t => A(0.395), t => A(0.335), ST.band);
-            band(0, 0.10, t => A(0.300), t => A(0.288), ST.line);
+            band(0, 0.10, t => A(yA(t, 2.82)), t => A(yA(t, 2.02)), ST.band);
+            band(0, 0.10, t => A(yA(t, 1.78)), t => A(yA(t, 1.70)), ST.line);
           } else if(ST.slim){   // N700 系 7000 番台: 細い藍の線と金の線が、鼻の付け根で少し上がって消える
-            band(0, 0.30, t => A(0.330 + t * 0.10), t => A(0.318 + t * 0.10), ST.stripe);
-            band(0, 0.22, t => A(0.310 + t * 0.10), t => A(0.306 + t * 0.10), ST.thin);
+            const rs = t => 0.55 * Math.pow(t / 0.3, 1.5), wk = (t, t1) => 1 - sstep(t1 * 0.7, t1, t);
+            band(0, 0.30, t => A(yA(t, ST.sy[0] + rs(t) + (ST.sy[1] - ST.sy[0]) * wk(t, 0.30))), t => A(yA(t, ST.sy[0] + rs(t))), ST.stripe);
+            band(0, 0.22, t => A(yA(t, ST.ty[0] + rs(t) + (ST.ty[1] - ST.ty[0]) * wk(t, 0.22))), t => A(yA(t, ST.ty[0] + rs(t))), ST.thin);
           } else {
-            const fade = t => Math.max(0, 1 - t / 0.55);
-            band(0, 0.50, t => A(0.222 + t * 0.10 + 0.016 * fade(t)), t => A(0.222 + t * 0.10), ST.stripe);   // N700A: 太い線と、その上の細い線が後ろへ跳ね上がる
-            band(0, 0.32, t => A(0.250 + t * 0.16), t => A(0.244 + t * 0.16), ST.thin);
+            // N700A: 胴の太い線（1.62〜1.76m）と下の細い線（1.52〜1.55m）が、鼻で上へ跳ね上がりながら細くなって消える
+            const rs = t => 0.80 * Math.pow(t / 0.5, 1.6), wk = (t, t1) => 1 - sstep(t1 * 0.55, t1, t);
+            band(0, 0.50, t => A(yA(t, 1.62 + rs(t) + 0.14 * wk(t, 0.50))), t => A(yA(t, 1.62 + rs(t))), ST.stripe);
+            band(0, 0.36, t => A(yA(t, 1.52 + rs(t) * 1.05 + 0.03 * wk(t, 0.36))), t => A(yA(t, 1.52 + rs(t) * 1.05)), ST.thin);
           }
           // 前照灯（細長い）
           const [l0, l1] = N.lamp;
@@ -19388,8 +19393,10 @@ const JR = (() => {
     // 床下のカバー（新幹線は床下を覆う）と台車
     box(train.w - 0.5, 0.36, (lead ? start : end) + end - 6.2, 0, 0.84, ((lead ? start : end) - end) / 2, carBodyMat("hs94skirt", () => exteriorFinish(null, 0x9ea4a8)));
     rbBogies(group, [-end + 3.0, lead ? start + 0.58 : end - 3.0], mk);
-    const covM = carBodyMat("hs94cov:" + mk, () => exteriorFinish(null, new THREE.Color(ST.body).getHex()));
-    for(const zc of [-end + 3.0, lead ? start + 0.58 : end - 3.0]) for(const sx of [-1, 1]) box(0.04, 0.34, 3.4, sx * (half - 0.06), 0.62, zc, covM);   // 台車カバー
+    // v177: 台車カバーは車体の裾の線に沿わせる（前は車体の幅いっぱいの所に白い板が立ち、裾から外へ張り出して浮いた板に見えた）。色は陰になる裾と同じ少し暗い色
+    const covM = carBodyMat("hs177cov:" + mk, () => exteriorFinish(null, new THREE.Color(ST.body).multiplyScalar(0.78).getHex()));
+    { const near = r0.filter(p => p[0] > 0 && p[1] > 0.7 && p[1] < 1.0), xr = near.length ? Math.min(...near.map(p => p[0])) : half - 0.2;
+      for(const zc of [-end + 3.0, lead ? start + 0.58 : end - 3.0]) for(const sx of [-1, 1]) box(0.03, 0.30, 3.3, sx * (xr - 0.04), 0.66, zc, covM); }   // 台車カバー
     box(1.2, 2.2, 0.36, 0, 2.15, -(end + 0.1));
     if(!lead) box(1.2, 2.2, 0.36, 0, 2.15, end + 0.1);
     if(pan){
@@ -20362,7 +20369,7 @@ const JR = (() => {
     }
   }
   if(/[?&]dbg=1/.test(location.search)) window.__jev=(src)=>eval(src);
-  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, playerEl, playerTun, aheadGap, _spawn: spawn, doorsOf, doorW, winsOf, glassRec, WIN, pt, STF, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
+  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, playerEl, playerTun, aheadGap, _spawn: spawn, doorsOf, doorW, winsOf, glassRec, WIN, pt, STF, HS_STYLE, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
     for(const [dx, yy] of RB_PROF[R.prof]){ const x = dx === "c" ? 0 : hw + dx; if(y <= yy) return pv ? pv[0] + (x - pv[0]) * (y - pv[1]) / (yy - pv[1]) : x; pv = [x, yy]; } return 0; },
     noseIn: (mk, x, y) => { const R = RB[mk]; if(!R) return 0; const e = MODELS[mk].lead / 2; return e - rbFaceZ(R, x, y, 1, MODELS[mk].w / 2, e); }, get trains(){ return trains; }, get lines(){ return lines; }, get ready(){ return ready; }, get playing(){ return !!PL; }, MODELS, access: ACC, get platforms(){ return D?.platforms || []; } };
 })();
@@ -24956,7 +24963,12 @@ const Walk=(()=>{
     for(const d of doors) ib.box(mat("doorSill",()=>phong(0xa7adb1,70,0.12)),0.2,0.035,d.w+0.10,d.side*(hw-0.07),F-0.016,d.z);   // v154: 扉の敷居
     ib.build(m);
     const base=new THREE.Color(MD.body).getStyle(), band=new THREE.Color(MD.band).getStyle();
-    const leafOut=mat("hsLeafOut:"+mk,()=>exteriorFinish(leafTex("hs:"+mk,(c,w,h)=>{ exteriorPanel(c,0,0,w,h,base); const yy=y=>h*(1-(y-F)/(3.0-F)); exteriorPanel(c,0,yy(1.78),w,yy(1.56)-yy(1.78),band); exteriorWindow(c,26,yy(2.68),w-52,yy(2.22)-yy(2.68)); })));
+    // v177: 扉の外側は胴の絵と同じ色・同じ高さの帯（前は MODELS の色・別の高さの帯で、車内の照明の材質にもなって色が違って見えた）
+    const ST=(JR.HS_STYLE&&JR.HS_STYLE[mk])||{body:base,stripe:band,thin:band};
+    const leafOut=mat("hsLeafOut177:"+mk,()=>VehPBR.conv(exteriorFinish(leafTex("hs177:"+mk,(c,w,h)=>{ const yy=y=>h*(1-(y-F)/(3.0-F)), st=(y0,y1,col)=>exteriorPanel(c,0,yy(y1),w,yy(y0)-yy(y1),col);
+      exteriorPanel(c,0,0,w,h,ST.body);
+      if(ST.band){ st(2.02,2.82,ST.band); st(1.70,1.78,ST.line); } else if(ST.sy){ st(ST.sy[0],ST.sy[1],ST.stripe); st(ST.ty[0],ST.ty[1],ST.thin); } else { st(1.62,1.76,ST.stripe); st(1.52,1.55,ST.thin); }
+      exteriorWindow(c,26,yy(2.68),w-52,yy(2.22)-yy(2.68)); })),{zone:"ext"}));
     const leafIn=mat("hsLeafIn",()=>exteriorFinish(leafTex("hsin",(c,w,h)=>{ exteriorPanel(c,0,0,w,h,"#c3c7c9"); exteriorWindow(c,26,90,w-52,120); })));
     const places=doors.map(d=>doorLeaves(m,d,{outer:leafOut,inner:leafIn,edge:trim,x:hw-0.05,plug:true}));
     return { obj:m, kind:"jr", hw, wx, len:L, zMin:-e+0.05, zMax:lead?start+0.35:e-0.05, gangMin:true, gangMax:!lead, gangExt:0.35, floor:()=>F, ceil:C, doors, seats, blocks, places, eye:1.6, hs:true };
@@ -24969,7 +24981,10 @@ const Walk=(()=>{
     for(const car of line.cars){
       for(const s of car.seats){ if(Math.random()<(line.kind==="jr"?0.2:0.24)){ s.npc=true; riders.push({car,s,look:crowd.rand()}); } }
     }
-    if(line.kind!=="bus"){ const c=line.cars[0]; riders.push({car:c,s:{x:0,z:line.kind==="jr"?c.len/2-1.5:3.55,yaw:0,h:c.floor(0,0)+0.5,driver:true},look:{top:"#2b3a55",bot:"#23293a",hair:"#15110e",ext:"#222",want:{tag:"suit",sex:"m"}}}); }
+    if(line.kind!=="bus"){ const c=line.cars[0], MDh=line.kind==="jr"&&line.model&&line.model.userData&&JR.MODELS[line.model.userData.mk];
+      // v177: 新幹線は鼻が長く低いので、先端の手前 1.5m では頭が鼻から外へ出ていた → 運転台の窓（鼻の付け根から 27%）の下に座らせる
+      const nose=MDh&&MDh.nose>=3 ? MDh.nose : (c.hs ? 10.7 : 0), dz=nose ? (c.len/2-nose)+nose*0.27 : (line.kind==="jr"?c.len/2-1.5:3.55);
+      riders.push({car:c,s:{x:0,z:dz,yaw:0,h:c.floor(0,0)+0.5,driver:true},look:{top:"#2b3a55",bot:"#23293a",hair:"#15110e",ext:"#222",want:{tag:"suit",sex:"m"}}}); }
     else { const c=line.cars[0]; riders.push({car:c,s:{x:-0.72,z:3.98,yaw:0,h:1.3,driver:true},look:{top:"#d9dde2",bot:"#2a3346",hair:"#15110e",ext:"#222",want:{tag:"suit",sex:"m"}}}); }
   }
   function drawPeople(){
