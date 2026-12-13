@@ -567,6 +567,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if(zone === "int" && kind !== "glass") n.defines.VP_INT = "";
     if(zone === "ext" && m.map && kind !== "glass") n.defines.VP_PAINTWIN = "";
     if(zone === "ext" && kind !== "glass") n.defines.VP_KNEE = "";
+    n.defines.NO_SNOW = "";   /* v192: 車両には雪を積もらせない（走る列車の鼻・屋根が雪で白く覆われ、運転台の窓が消え、帯が途中でかすれて見えた） */
     const uvW = m.map && m.map.image && m.map.image.__wins;
     if(zone === "ext" && m.map && kind !== "glass" && ctx.room && !lite && (ctx.wins || uvW)) n.defines.VP_ROOM = "vec2(" + ctx.room[0].toFixed(2) + "," + ctx.room[1].toFixed(2) + ")";
     if(n.defines.VP_ROOM && uvW) n.defines.VP_WINUV = "";
