@@ -589,7 +589,7 @@ const StaKit = (() => {
     let built = 0, builtT = 0, cut = false;
     // 近い順に作る（走っている電車からでも前のタイルが先にできる）
     const order = LAZY.map(it => [Math.hypot(cam.x - it.x, cam.z - it.z), it]).sort((a, b) => a[0] - b[0]);
-    let kL = 1; try { kL = [1, 1, 0.6, 0.4, 0.3][LITE_LV] || 1; } catch(e){}   // v194: スマホの軽さの段で作る距離を縮める
+    let kL = 1; try { kL = [1, 1, 0.6, 0, 0][LITE_LV]; if(kL === undefined) kL = 1; } catch(e){}   // v209: 軽さ 3・4 は作り込みを作らない   // v194: スマホの軽さの段で作る距離を縮める
     for(const [d, it] of order){ const near = (it.near || 650) * kL, far = (it.far || 900) * kL;
       if(!it.mesh && d < near && (it.track ? builtT < 2 : built < 1)){ try { const K = Kit(); it.build(K); const g = new THREE.Group(); g.name = "stakitLazy"; K.build(g, Object.assign({ name: "stakit" }, it.opt || {})); it.parent.add(g); it.mesh = g; } catch(e){ console.warn("stakit lazy", e); it.mesh = new THREE.Group(); }
         if(it.track){ builtT++; cut = true; } else built++; }
