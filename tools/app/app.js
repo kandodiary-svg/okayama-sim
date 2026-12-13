@@ -6393,13 +6393,16 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
     return T; },
   // v112: 地面（4m 格子、cm）のうち、橋の範囲（＋2m、両端 3m を除く）で桁の下面より高い所を下面の 0.3m 下へ（堤防が橋の路面を突き抜けていた）
   clampGround(g, buf, jrj){
-    const H = new Int16Array(buf, 0, g.nx * g.nz); let m = 0; this.G = { g, H }; this.jrj = jrj;   // 確認用（地面の高さ: gAt）
+    const H = new Int16Array(buf, 0, g.nx * g.nz); let m = 0; this.G = { g, H }; this.jrj = jrj; this.nobkedge = /[?&]nobkedge=1/.test(location.search);   // 確認用（地面の高さ: gAt）
     for(const b of this.B){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 0; i < b.n; i++){ x0 = Math.min(x0, b.X[i]); x1 = Math.max(x1, b.X[i]); z0 = Math.min(z0, b.Z[i]); z1 = Math.max(z1, b.Z[i]); }
       const r = b.wm + 6, i0 = Math.max(0, Math.floor((x0 - r - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((x1 + r - g.x0) / g.step)), j0 = Math.max(0, Math.floor((z0 - r - g.z0) / g.step)), j1 = Math.min(g.nz - 1, Math.ceil((z1 + r - g.z0) / g.step));
       const Lb = b.S[b.n - 1];
       for(let j = j0; j <= j1; j++) for(let i = i0; i <= i1; i++){ const x = g.x0 + i * g.step, z = g.z0 + j * g.step, a = this.at(x, z, 2.0);
         if(!a || a[1] !== b || a[5] < 3 || a[5] > Lb - 3) continue;
-        const lim = Math.round((a[0] - (b.fill === 3 ? 0 : b.d) - 0.3) * 100), k = j * g.nx + i;   // v159: fill = 盛土の坂（地面は路面のすぐ下まで。床版の厚みぶん掘り下げない）
+        // v174: 床版の縁の外（横 2m 以内）の節点は、桁の厚みぶん掘り下げず路面の 0.3m 下まで（低い橋の脇の地面が 0.5〜1.2m の溝・穴になり、
+        //       側道との間や橋のたもとで暗い溝と壁の箱に見えた。b78 南端 (-3664,1294)）。`?nobkedge=1` で無効
+        const out = !this.nobkedge && (a[2] > a[3] || a[2] < -a[4]);
+        const lim = Math.round((a[0] - (b.fill === 3 || out ? 0 : b.d) - 0.3) * 100), k = j * g.nx + i;   // v159: fill = 盛土の坂（地面は路面のすぐ下まで。床版の厚みぶん掘り下げない）
         if(H[k] > lim && H[k] < a[0] * 100 + 400){ H[k] = lim; m++; } }
       // たもと（両端の先 12m、路面の幅＋1m）: 路面より高い地面（堤防の肩など）は路面の 0.25m 下へ
       for(const [e, sg] of [[0, -1], [b.n - 1, 1]]){ const ex = b.X[e], ez = b.Z[e], tx = b.TX[e] * sg, tz = b.TZ[e] * sg, f = sg > 0 ? b.n - 2 : 1, gr = (b.Y[e] - b.Y[f]) / Math.max(0.5, Math.abs(b.S[e] - b.S[f]));
