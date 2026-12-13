@@ -34,4 +34,6 @@
 - 自動販売機・電柱の 3D モデル（`data/fgp/`）: Free Game 3D Assets（https://3d.freegameui.net/ ）の `model/town-vending-machine`・`model/japan-town-utility-pole-kit-astra-v001`（CC0 1.0）を `tools/pipeline/fgprops/bake.mjs` で軽量化
 - 信号機・歩行者信号・「止まれ」標識・郵便ポスト・駐輪中の自転車・駐輪ラックの 3D モデル（`data/fgp/street.*`・`st_*.jpg`）: Free Game 3D Assets の `tokyo-vehicle-signal-kit`・`japan-pedestrian-signal-kit`・`japan-road-sign-kit`・`town-street-post-box-kit`・`town-parked-bicycle-kit`・`japan-bicycle-parking-rack-kit`（CC0 1.0）を `tools/pipeline/fgprops/bake2.mjs` で軽量化。郵便ポスト・一時停止・駐輪場の場所（`data/streetprops.json`）は © OpenStreetMap contributors（ODbL）から `tools/pipeline/fgprops/street_osm.py` で作成
 - 効果音（`sfx/`）: Freesound の CC0 素材
+- 駅の部品キット（`tools/app/stakit.js`）: 作り方・寸法の多くと、成形ベンチの座面・自動販売機・広告板・上屋の骨組み・床の目地と面取りの描き方は tokyo-platform（https://github.com/norio/tokyo-platform ）を書き換えて使用。MIT License, Copyright (c) 2026 norio。全文は `textures/pbr/NOTICE.md`
+- 駅の床・屋根の質感写真（`textures/pbr/`）: Poly Haven（https://polyhaven.com/ ）の `concrete_floor`・`concrete_floor_worn_001`・`corrugated_iron`（CC0）
 - 3D 表示: three.js r128（MIT License。`vendor/three.r128.min.js` に同梱して読み込む。同梱ファイルが読めない時だけ cdnjs から読む）

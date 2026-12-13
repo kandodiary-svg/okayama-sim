@@ -1,4 +1,4 @@
-/* v156: 駅の部品キット（StaKit）
+/* v166: 駅の部品キット（StaKit）
    ホーム・上屋・ベンチ・自販機・看板などを、細かい部品（数 cm 単位）と PBR の材質（MeshStandardMaterial）で作る。
    作り方・寸法の多くは tokyo-platform（https://github.com/norio/tokyo-platform, MIT License, Copyright (c) 2026 norio）を参考にし、
    一部の形（成形ベンチの座面・自販機・広告の掲示板・上屋の骨組み）はそこから書き換えて使っている（README のクレジット参照）。
@@ -142,9 +142,12 @@ const StaKit = (() => {
       block(F, x, z, w, d){ const p = new THREE.Vector3(x, 0, z).applyMatrix4((F || root).M); const ax = new THREE.Vector3(1, 0, 0).transformDirection((F || root).M); K.blocks.push({ x: p.x, z: p.z, ax: ax.x, az: ax.z, w: w / 2, d: d / 2 }); },
       // 空の見える割合（屋根: {x0,x1,z0,z1,y} キットの座標）
       skyAt(x, y, z, ny){ let occ = 0;
-        for(const r of K.roofs){ const h = r.y - y; if(h < 0.02) continue;
+        const lp = new THREE.Vector3();
+        for(const r of K.roofs){ let px = x, py = y, pz = z; if(r.inv){ lp.set(x, y, z).applyMatrix4(r.inv); px = lp.x; py = lp.y; pz = lp.z; }
+          if(Math.abs(px - (r.x0 + r.x1) / 2) > (r.x1 - r.x0) / 2 + 40 || Math.abs(pz - (r.z0 + r.z1) / 2) > (r.z1 - r.z0) / 2 + 40) continue;
+          const h = r.y - py; if(h < 0.02) continue;
           const f = (a, b) => { const A = a / h, B = b / h, sa = Math.sqrt(1 + A * A), sb = Math.sqrt(1 + B * B); return (A / sa * Math.atan(B / sa) + B / sb * Math.atan(A / sb)) / (2 * Math.PI); };
-          const F = f(r.x1 - x, r.z1 - z) - f(r.x0 - x, r.z1 - z) - f(r.x1 - x, r.z0 - z) + f(r.x0 - x, r.z0 - z);
+          const F = f(r.x1 - px, r.z1 - pz) - f(r.x0 - px, r.z1 - pz) - f(r.x1 - px, r.z0 - pz) + f(r.x0 - px, r.z0 - pz);
           occ += Math.max(0, F); }
         occ = Math.min(1, occ);
         // 横・下向きの面は、屋根より地面・まわりを見ている分だけ陰りを弱く
@@ -186,11 +189,11 @@ const StaKit = (() => {
   const C = {};   // 共通の色
   function cols(){ if(C.ok) return C; C.ok = true;
     C.steel = paint(0x575b59, .55, .53, 0, "aged"); C.metal = paint(0x989c9a, .34, .72); C.silver = paint(0xb2b8b7, .28, .7); C.trim = paint(0x494d4e, .49, .46);
-    C.rubber = paint(0x282928, .6, .12); C.dark = paint(0x1f2424, .4, .18); C.cream = paint(0xd9d8cc, .6, .22, 0, "aged"); C.web = paint(0xb4b5ab, .66, .3, 0, "aged");
+    C.rubber = paint(0x282928, .6, .12); C.dark = paint(0x1f2424, .4, .18); C.cream = paint(0xc9c8bc, .6, .22, 0, "aged"); C.web = paint(0xb4b5ab, .66, .3, 0, "aged");
     C.iron = paint(0x77766b, .63, .42, 0, "aged"); C.galv = paint(0x8c9190, .37, .69); C.oxide = paint(0x68503f, .89, .24); C.milk = paint(0xe0e3dd, .53, .02);
     C.tube = paint(0xeef8ff, .29, .07, 3.2); C.chalk = paint(0xe2e1d8, .37, .25); C.white = paint(0xf2f2ee, .5, 0); C.offwhite = paint(0xdddacb, .7, 0);
     C.concrete = surface("concrete_floor", 0x8d929a, .92, .8, "", 2.2);
-    C.deck = surface("concrete_floor", 0xe4e6e8, .72, .5, "floor", 3.5); C.deck.userData.tile = .3; C.deck.userData.tileZ = .6;
+    C.deck = surface("concrete_floor", 0xcfd2d4, .72, .5, "floor", 3.5); C.deck.userData.tile = .3; C.deck.userData.tileZ = .6;
     C.edge = surface("concrete_floor_worn_001", 0xfbf8ef, .8, .7, "edge", 2.3); C.edge.userData.tile = .45;
     C.tactile = paint(0xe9b31f, .52, .06, 0, "tactile");
     C.roof = surface("corrugated_iron", 0x9a9d94, .7, 1, "", 1.6); C.roof.metalness = .24;
@@ -211,6 +214,7 @@ const StaKit = (() => {
     if(o.trackA){ bands.push([L(0), L(0.35), c.edge, 0.004], [L(0.35), L(0.8), c.deck, 0], [L(0.8), L(1.1), c.tactile, 0.006]); inA = L(1.1); }
     if(o.trackB){ bands.push([R(0.35), R(0), c.edge, 0.004], [R(0.8), R(0.35), c.deck, 0], [R(1.1), R(0.8), c.tactile, 0.006]); inB = R(1.1); }
     bands.push([inA, inB, c.deck, 0]);
+    if(o.ends) for(const [zE, s] of [[o.z0, -1], [o.z1, 1]]){ const a = A(zE), b = B(zE); if(s > 0) K.quad(F, c.concrete, [a, yb, zE], [b, yb, zE], [b, y, zE], [a, y, zE]); else K.quad(F, c.concrete, [b, yb, zE], [a, yb, zE], [a, y, zE], [b, y, zE]); }
     for(let i = 0; i + 1 < zs.length; i++){ const z0 = zs[i], z1 = zs[i + 1];
       for(const [f0, f1, m, h] of bands){ const yy = y + h, a0 = f0(z0), a1 = f0(z1), b0 = f1(z0), b1 = f1(z1);
         const pcs = cut((z0 + z1) / 2, Math.min(a0, a1), Math.max(b0, b1));
@@ -242,7 +246,8 @@ const StaKit = (() => {
     const yE = y + H, yR = (x, xc) => yE + 0.55 - slope * Math.abs(x - xc);   // 屋根の下面（中央が高い切妻）
     const SEG = 4;
     for(let z = o.z0; z < o.z1 - 1e-6; z += SEG){ const z2 = Math.min(o.z1, z + SEG), zm = (z + z2) / 2, w = z2 - z, xc = XC(zm), h = HW(zm);
-      K.roofs.push({ x0: xc - h - 0.15, x1: xc + h + 0.15, z0: z, z1: z2, y: yE + 0.3 });
+      if(!(o.skipSeg && o.skipSeg(z, z2))) K.roofs.push({ x0: xc - h - 0.15, x1: xc + h + 0.15, z0: z, z1: z2, y: yE + 0.3, inv: F ? new THREE.Matrix4().copy(F.M).invert() : null });
+      if(o.skipSeg && o.skipSeg(z, z2)) continue;
       for(const s of [-1, 1]){ const cx = xc + s * h / 2, ang = s * Math.atan(slope);
         K.box(F, c.roof, cx, (yR(xc, xc) + yR(xc + s * h, xc)) / 2 + 0.14, zm, h + 0.04, 0.05, w + 0.01, 0, 0, -ang);   // 波板
         for(const zp of [z + w / 2, z2]) K.box(F, c.web, cx, (yR(xc, xc) + yR(xc + s * h, xc)) / 2 - 0.06, zp, h, 0.12, 0.05, 0, 0, -ang);   // 母屋（横・2m おき）
@@ -259,7 +264,8 @@ const StaKit = (() => {
         for(const zp of [z + 1, z + 3]) if(zp < z2){ K.box(F, c.galv, xt, yt - 0.04, zp, 0.38, 0.025, 0.04); K.box(F, c.iron, xt, (yt + yR(xt, xc)) / 2, zp, 0.016, yR(xt, xc) - yt, 0.016); } }
     }
     // 柱ごとの骨組み（梁・方杖）と柱
-    for(let z = o.z0 + (o.off ?? 2); z <= o.z1 - 1 + 1e-6; z += P){ if(o.skip && o.skip(z)) continue; const xr = XC(z), h = HW(z), xc = xr + (o.colX || 0);
+    const CZ = o.colZ || (() => { const a = []; for(let z = o.z0 + (o.off ?? 2); z <= o.z1 - 1 + 1e-6; z += P) a.push(z); return a; })();
+    for(const z of CZ){ if(o.skip && o.skip(z)) continue; const xr = XC(z), h = HW(z), xc = o.colAt ? o.colAt(z) : xr + (o.colX || 0);
       for(const s of [-1, 1]){ const x1 = xr + s * (h + 0.05), mid = (xr + x1) / 2, L = Math.abs(x1 - xr), ang = s * Math.atan(slope), ym = (yR(xr, xr) + yR(x1, xr)) / 2;
         K.box(F, c.web, mid, ym - 0.17, z, L, 0.34, 0.035, 0, 0, -ang);   // 梁の腹
         for(const hh of [0, -0.34]) K.box(F, c.cream, mid, ym + hh, z, L, 0.035, 0.17, 0, 0, -ang);   // フランジ
@@ -278,7 +284,7 @@ const StaKit = (() => {
       K.block(F, xc, z, 0.5, 0.5);
     }
     // 照明（2 列の蛍光灯。長さ 2.7m の器具を 4m おき）
-    for(let z = o.z0 + 2; z < o.z1 - 1.3; z += 4){ if(o.skipLamp && o.skipLamp(z)) continue; const xc = XC(z), h = HW(z);
+    for(let z = o.z0 + 2; z < o.z1 - 1.3; z += 4){ if(o.skipLamp && o.skipLamp(z)) continue; if(o.skipSeg && o.skipSeg(z - 1.4, z + 1.4)) continue; const xc = XC(z), h = HW(z);
       for(const s of [-1, 1]){ const x = xc + s * h * 0.55, yl = yR(x, xc) - 0.38;
         for(const t of [-1, 1]) K.box(F, c.iron, x, (yl + yR(x, xc) - 0.05) / 2, z + t * 1.05, 0.02, yR(x, xc) - 0.1 - yl, 0.02);
         K.box(F, c.iron, x, yl + 0.05, z, 0.13, 0.09, 2.72); K.box(F, c.milk, x, yl, z, 0.2, 0.03, 2.74);
@@ -475,6 +481,14 @@ const StaKit = (() => {
   function exitSign(){
     return label(1280, 357, (c) => { rect(c, "#ffd400", 0, 0, 1280, 357); rect(c, ink, 37, 37, 275, 275, 24); txt(c, "↑", 174, 168, 240, "#ffd400");
       txt(c, "出口", 563, 116, 134); txt(c, "Exit", 562, 253, 83, ink, 700, "Arial"); rect(c, ink, 786, 38, 5, 277); txt(c, "東口 ・ 西口", 1028, 110, 64); txt(c, "East / West", 1028, 200, 52, ink, 700, "Arial"); txt(c, "のりかえ口", 1028, 285, 50); }, .8, "exit"); }
-  return { Kit, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
+  /* 近くに来た駅だけ細かい部品を作る（遠くは元の簡単な形）。items: {x,z,build(K)} */
+  const LAZY = []; let lazyT = 0;
+  function lazy(item, parent){ item.parent = parent; item.mesh = null; LAZY.push(item); }
+  function tick(cam){ if(!LAZY.length || !cam) return; const now = performance.now(); if(now - lazyT < 700) return; lazyT = now;
+    let built = 0;
+    for(const it of LAZY){ const d = Math.hypot(cam.x - it.x, cam.z - it.z);
+      if(!it.mesh && d < 650 && built < 1){ try { const K = Kit(); it.build(K); const g = new THREE.Group(); g.name = "stakitLazy"; K.build(g, { name: "stakit" }); it.parent.add(g); it.mesh = g; built++; } catch(e){ console.warn("stakit lazy", e); it.mesh = new THREE.Group(); } }
+      else if(it.mesh && d > 900){ it.parent.remove(it.mesh); it.mesh.traverse(o => { if(o.geometry) o.geometry.dispose(); }); it.mesh = null; } } }
+  return { lazy, tick, LAZY, Kit, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
 })();
 window.__StaKit = StaKit;
