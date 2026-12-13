@@ -20984,7 +20984,7 @@ const Walk=(()=>{
       const wallW=mat("stWall",()=>lam(0xecebe6,0.2)), wallG=mat("stWallG",()=>lam(0xc9cbc9,0.16)), ceilM=mat("stCeil",()=>wuv(lam(0xffffff,0.55,tex("stCeil2",256,256,(c,w,h)=>{ c.fillStyle="#f1f1ee"; c.fillRect(0,0,w,h); c.strokeStyle="#cfcfca"; c.lineWidth=3; for(let i=0;i<=2;i++){ c.beginPath(); c.moveTo(i*w/2,0); c.lineTo(i*w/2,h); c.moveTo(0,i*h/2); c.lineTo(w,i*h/2); c.stroke(); }
         for(let i=0;i<2;i++) for(let j=0;j<2;j++){ c.fillStyle="#d8d8d3"; for(let t=0;t<40;t++) c.fillRect(i*w/2+8+Math.random()*(w/2-16),j*h/2+8+Math.random()*(h/2-16),2,2); } c.fillStyle="#fffef6"; c.beginPath(); c.arc(w/2,h/2,10,0,7); c.fill(); c.strokeStyle="#bdbdb8"; c.lineWidth=2; c.stroke(); },true)),1.2));
       const slab=mat("stSlab",()=>lam(0xc4c5c1,0.42)), col=mat("stCol",()=>lam(0xe6e6e2,0.18)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
-      const navy=mat("stNavy",()=>lam(0x1d2a4a,0.15)), yellowM=mat("yellowEdge",()=>lam(0xe8c21b,0.25)), lampM=mat("lamp",()=>basic(0xfff6e2));
+      const navy=mat("stNavy",()=>lam(0x1d2a4a,0.15)), yellowM=mat("yellowEdge",()=>lam(0xc9a414,0.12)), lampM=mat("lamp",()=>basic(0xfff6e2));
       const plat=mat("stPlat",()=>wuv(lam(0xffffff,0.1,tex("stPlat2",256,256,(c,w,h)=>{ noise(c,w,h,"#a9a8a2",0.16,6000); c.strokeStyle="rgba(60,60,58,.35)"; c.lineWidth=2; c.strokeRect(0,0,w,h); c.beginPath(); c.moveTo(w/2,0); c.lineTo(w/2,h); c.stroke(); },true)),1.2));
 
       const tactile=mat("stTactile",()=>wuv(lam(0xffffff,0.2,tex("stTactile",64,64,(c,w,h)=>{ c.fillStyle="#e8c21b"; c.fillRect(0,0,w,h); c.fillStyle="rgba(120,90,0,.45)"; for(let i=0;i<4;i++) for(let j=0;j<4;j++){ c.beginPath(); c.arc(8+i*16,8+j*16,4.2,0,7); c.fill(); } },true)),0.3));
@@ -21740,7 +21740,7 @@ const Walk=(()=>{
     floor.map.repeat.set(2,8);
     const white=mat("busWall",()=>lam(0xe9ebe9,0.2)), ceilM=mat("busCeil",()=>lam(0xf4f5f3,0.25)), grey=mat("busShell",()=>phong(0x8d9296,30,0.1)), trim=mat("busTrim",()=>phong(0x3f4549,30,0.08));
     const blue=mat("busMoq",()=>lam(0xffffff,0.16,moquette("ryobi","#1c4fa8","#5f8fd6","#13306b")));
-    const pole=mat("busPole",()=>phong(0xe0731f,50,0.2)), yellow=mat("yellowEdge",()=>lam(0xe8c21b,0.25)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
+    const pole=mat("busPole",()=>phong(0xe0731f,50,0.2)), yellow=mat("yellowEdge",()=>lam(0xc9a414,0.12)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
     const purple=mat("bellPurple",()=>phong(0x7a3fa0,40,0.35)), lampM=mat("lamp",()=>basic(0xfff6e2)), dark=mat("cabDark",()=>phong(0x2c3135,30,0.08));
     const blocks=[], seats=[];
     // 床（前の低い所・2 段・後ろの高い所）
@@ -21830,8 +21830,12 @@ const Walk=(()=>{
     //   bk(…, s, n): 座面の後ろの端 (z0, y0) を軸に、背もたれに沿って上へ s、背もたれの前へ n 進んだ所に置く
     const bk=(mat,g,dx,z0,y0,a,s,n)=>put(mat,g,dx,y0+s*Math.cos(a)+n*Math.sin(a),z0-s*Math.sin(a)+n*Math.cos(a),-a);
     if(kind==="turn"){
-      put(M.moq,rbox(wide-0.02,0.13,0.47,0.045),0,0.42,0.02,-0.06);                // 座面（前が少し上がる）
-      bk(M.moq,rbox(wide-0.04,0.62,0.11,0.045),0,-0.21,0.48,0.20,0.31,0);         // 背もたれ（後ろへ傾く）
+      // v165: 座面・背もたれは 1 人ずつ分かれたふくらみのあるクッション（以前は 2 人分で 1 枚の箱）。背の上は頭の当たる所が少し前へ出る
+      for(const k of [-1,1]){ const cw=wide/2-0.012;
+        put(M.moq,rbox(cw,0.13,0.47,0.06),k*wide/4,0.42,0.02,-0.06);
+        bk(M.moq,rbox(cw-0.01,0.60,0.11,0.055),k*wide/4,-0.21,0.48,0.20,0.31,0);
+        bk(M.moq,rbox(cw-0.05,0.17,0.05,0.025),k*wide/4,-0.21,0.48,0.20,0.52,0.065); }
+      put(M.shell,rbox(wide-0.02,0.04,0.44,0.01),0,0.355,0.02,-0.06);             // 座面の下の板
       bk(M.back||M.shell,rbox(wide,0.66,0.05,0.02),0,-0.21,0.48,0.20,0.31,-0.08);  // 背の殻（227・223 は背面もモケット）
       if(M.cover) bk(M.cover,rbox(wide-0.08,0.16,0.04,0.015),0,-0.21,0.48,0.20,0.53,0.07);  // 枕カバー
       put(M.shell,rbox(0.05,0.36,0.52,0.015),aisle*face*(wide/2+0.005),0.50,0.0);  // 通路側の肘掛けの板
@@ -21839,8 +21843,7 @@ const Walk=(()=>{
       put(M.pole,new THREE.CylinderGeometry(0.014,0.014,0.3,8).rotateZ(Math.PI/2),aisle*face*(wide/2-0.18),1.18,-0.30);   // 背の上の握り
       put(M.pole,new THREE.CylinderGeometry(0.014,0.014,0.1,8),aisle*face*(wide/2-0.04),1.13,-0.30);
     } else if(kind==="box"){
-      put(M.moq,rbox(wide-0.02,0.14,0.48,0.05),0,0.43,0.02,-0.04);
-      bk(M.moq,rbox(wide-0.02,0.56,0.12,0.05),0,-0.22,0.50,0.06,0.28,0);
+      for(const k of [-1,1]){ const cw=wide/2-0.012; put(M.moq,rbox(cw,0.14,0.48,0.06),k*wide/4,0.43,0.02,-0.04); bk(M.moq,rbox(cw-0.01,0.56,0.12,0.055),k*wide/4,-0.22,0.50,0.06,0.28,0); }   // v165: 1 人ずつのクッション
       if(M.cover) bk(M.cover,rbox(wide-0.14,0.18,0.03,0.01),0,-0.22,0.50,0.06,0.44,0.07);
       put(M.shell,rbox(wide,0.32,0.46,0.02),0,0.18,0.0);
       put(M.shell,rbox(wide,1.14,0.06,0.015),0,0.57,-0.315);                       // 背中合わせの仕切り
@@ -21917,7 +21920,7 @@ const Walk=(()=>{
     const M={ moq:mat("moq94:"+RI.moq[0],()=>lam(0xffffff,0.16,moquette94(...RI.moq))), cover:RI.cover?mat("cov:"+RI.cover,()=>lam(RI.cover,0.22)):null,
       shell:mat("shell94:"+mk,()=>phong(RI.seat==="exp"?0x6e6a66:0x8a8f92,40,0.1)), pole:mat("pole:"+RI.pole,()=>phong(RI.pole,60,0.2)) };
     if(RI.seat==="turn") M.back=mat("back94:"+mk,()=>lam(0xb8b0b0,0.16,moquette94(...RI.moq)));
-    const yellow=mat("yellowEdge",()=>lam(0xe8c21b,0.25)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
+    const yellow=mat("yellowEdge",()=>lam(0xc9a414,0.12)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
     const lampM=mat("lamp",()=>basic(0xfff6e2)), sash=mat("winSash",()=>phong(0xb4babd,70,0.14)), blind=mat("winBlind",()=>lam(0xd9d6cc,0.2));
     const blocks=[], seats=[];
     const zA=-e+0.12, zB=lead?e-cabLen:e-0.12;
@@ -21971,8 +21974,9 @@ const Walk=(()=>{
       for(const k of [-1,1]) seats.push({x:xc+k*0.22,z,yaw:face>0?0:Math.PI,h:F+0.47,sx:side*0.18,sz:z});
       blocks.push({x0:side>0?xc-0.47:-wx,x1:side>0?wx:xc+0.47,z0:face>0?z-0.34:z-0.28,z1:face>0?z+0.28:z+0.34}); } };
     const bench=(z0,z1)=>{ if(z1-z0<0.4) return; for(const side of [1,-1]){ const xb=side*(wx-0.27);
-      ib.geo(M.moq,rbox(0.50,0.12,z1-z0,0.04),xb,F+0.40,(z0+z1)/2); ib.geo(M.shell,rbox(0.46,0.3,z1-z0,0.02),xb,F+0.17,(z0+z1)/2);
-      ib.geo(M.moq,rbox(0.10,0.52,z1-z0,0.04).rotateZ(-side*0.12),side*(wx-0.07),F+0.76,(z0+z1)/2);
+      { const nn=Math.max(1,Math.round((z1-z0)/0.46)), cl=(z1-z0)/nn;   // v165: ロングシートも 1 人ずつのふくらみ
+        for(let k=0;k<nn;k++){ const zc=z0+cl*(k+0.5); ib.geo(M.moq,rbox(0.50,0.12,cl-0.012,0.05),xb,F+0.40,zc); ib.geo(M.moq,rbox(0.10,0.52,cl-0.012,0.045).rotateZ(-side*0.12),side*(wx-0.07),F+0.76,zc); } }
+      ib.geo(M.shell,rbox(0.46,0.3,z1-z0,0.02),xb,F+0.17,(z0+z1)/2);
       const n=Math.max(1,Math.floor((z1-z0)/0.46)); for(let k=0;k<n;k++){ const zc=z0+(z1-z0)*(k+0.5)/n; seats.push({x:xb+side*0.04,z:zc,yaw:Math.atan2(-side,0),h:F+0.46,sx:side*0.4,sz:zc}); }
       for(const zz of [z0-0.03,z1+0.03]){ ib.box(M.shell,0.5,0.9,0.03,side*(wx-0.27),F+0.6,zz); ib.cyl(M.pole,0.016,0.9,side*(wx-0.52),F+0.95,zz); }   // 袖仕切り
       blocks.push({x0:side>0?wx-0.54:-wx,x1:side>0?wx:-wx+0.54,z0:z0-0.04,z1:z1+0.04}); } };
