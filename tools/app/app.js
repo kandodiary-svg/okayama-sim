@@ -16644,7 +16644,17 @@ const JR = (() => {
      西川原の下りホームはレールより 0.23m しか高くなかった。ホームの長さの間で線路の高さが 0.3m 以上変わるなら線路をホームに合わせて平らにし
      （前後 60m でなめらかに戻す）、そうでなければホームの高さを「レール面 + 0.95m」にする */
   function fitPlatforms(PLS){
-    const RAIL = 0.95, log = [];
+    // v181: ホームの高さ = レール面 + 1.12m（車両の床 1.15m・新幹線は 1.25m / 床 1.28m）。以前は 0.95m で、どの駅でも床とホームに 20cm 前後の段があった
+    const RAIL = 1.12, log = [];
+    // v181: 岡山駅はホームの長さの間レールの高さを一定にする（在来線は u −40〜40 の平均、新幹線はホーム 16.1m − 1.28m）。前後はなめらかに戻す
+    { const SO = { x: -150, z: -50 }, ST = { x: -0.4843, z: 0.8749 }, SN = { x: 0.8749, z: 0.4843 }, uvO = (x, z) => [(x - SO.x) * ST.x + (z - SO.z) * ST.z, (x - SO.x) * SN.x + (z - SO.z) * SN.z];
+      for(const L of lines){ const hs = !!L.hs, A = hs ? -312 : -108, Bq = hs ? 132 : 88, R = hs ? 120 : 60;
+        const us = []; for(let i = 0; i < L.n; i++){ const [u, v] = uvO(L.p[3*i], L.p[3*i+2]); us.push(Math.abs(v) < 120 ? u : NaN); }
+        let ty; if(hs) ty = 16.1 - 1.28; else { let a = 0, n = 0; for(let i = 0; i < L.n; i++) if(us[i] >= -40 && us[i] <= 40){ a += L.p[3*i+1]; n++; } if(!n) continue; ty = a / n; }
+        let m = 0; for(let i = 0; i < L.n; i++){ const u = us[i]; if(!(u === u) || u < A - R || u > Bq + R) continue;
+          const w = u < A ? 0.5 - 0.5 * Math.cos(Math.PI * (u - (A - R)) / R) : u > Bq ? 0.5 - 0.5 * Math.cos(Math.PI * ((Bq + R) - u) / R) : 1;
+          m = Math.max(m, Math.abs(ty - L.p[3*i+1]) * w); L.p[3*i+1] += (ty - L.p[3*i+1]) * w; }
+        if(m > 0) log.push("岡山:" + L.key + L.ti + " flat " + ty.toFixed(2) + " (max " + m.toFixed(2) + ")"); } }
     for(const pf of PLS){
       if(!pf.st || pf.st === "岡山" || !pf.xy || pf.xy.length < 3) continue;
       let cx = 0, cz = 0; for(const q of pf.xy){ cx += q[0]; cz += q[1]; } cx /= pf.xy.length; cz /= pf.xy.length;
@@ -16662,11 +16672,14 @@ const JR = (() => {
           else if(dmin < 1.5){ let n = 0; pf.xy.forEach((q, i) => { const o = L2[i]; if(o.d < dmin + band){ const mv = 1.58 - o.d; q[0] += o.nx * mv; q[1] += o.nz * mv; n++; } }); log.push(pf.st + ":" + L.key + " edge " + dmin.toFixed(2) + " (" + n + " pts)→1.58 out"); } }
         let i0 = ci, i1 = ci; for(const q of pf.xy){ const [k, d] = near(L, q[0], q[1], ci - 200, ci + 200); if(d > 14) continue; i0 = Math.min(i0, k); i1 = Math.max(i1, k); }
         let lo = 1e9, hi = -1e9; for(let i = i0; i <= i1; i++){ const y = L.p[3*i+1]; lo = Math.min(lo, y); hi = Math.max(hi, y); }
-        if(hi - lo > 0.3){ const ty = pf.y - RAIL, B = 30;
-          for(let i = Math.max(0, i0 - B); i <= Math.min(L.n - 1, i1 + B); i++){ const w = i < i0 ? 0.5 - 0.5 * Math.cos(Math.PI * (i - (i0 - B)) / B) : i > i1 ? 0.5 - 0.5 * Math.cos(Math.PI * ((i1 + B) - i) / B) : 1;
-            L.p[3*i+1] += (ty - L.p[3*i+1]) * w; }
-          log.push(pf.st + ":" + L.key + " track " + lo.toFixed(1) + "-" + hi.toFixed(1) + "→" + ty.toFixed(1)); }
-        else { const ry = L.p[3*ci+1]; if(Math.abs(pf.y - ry - RAIL) > 0.25){ log.push(pf.st + ":" + L.key + " plat " + pf.y.toFixed(2) + "→" + (ry + RAIL).toFixed(2)); pf.y = ry + RAIL; } }
+        { let mean = 0; for(let i = i0; i <= i1; i++) mean += L.p[3*i+1]; mean /= (i1 - i0 + 1);
+          const ty = pf._fit ? pf.y - RAIL : mean, B = 30;   // v181: 平均の高さで平らにし、ホームをそれに合わせる（島式ホームの 2 本目は 1 本目に合わせる）
+          if(hi - lo > 0.06 || Math.abs(mean - ty) > 0.01){
+            for(let i = Math.max(0, i0 - B); i <= Math.min(L.n - 1, i1 + B); i++){ const w = i < i0 ? 0.5 - 0.5 * Math.cos(Math.PI * (i - (i0 - B)) / B) : i > i1 ? 0.5 - 0.5 * Math.cos(Math.PI * ((i1 + B) - i) / B) : 1;
+              L.p[3*i+1] += (ty - L.p[3*i+1]) * w; }
+            log.push(pf.st + ":" + L.key + " track " + lo.toFixed(2) + "-" + hi.toFixed(2) + "→" + ty.toFixed(2)); }
+          if(Math.abs(pf.y - ty - RAIL) > 0.01) log.push(pf.st + ":" + L.key + " plat " + pf.y.toFixed(2) + "→" + (ty + RAIL).toFixed(2));
+          pf.y = ty + RAIL; pf._fit = true; }
       }
     }
     console.log("fitPlatforms", log.join(" / "));
@@ -17117,6 +17130,13 @@ const JR = (() => {
   function genStatic(){
     // v36: 2km（1000 点）ごとのまとまり（見えない所は描かない）
     const Gm = new Map(); let G = null; const poles = [];
+    // v181: 駅のホームの上（岡山駅の在来線・新幹線ホーム、OSM のホームの形の中）には架線柱・高架の防音壁を作らない
+    //       （新幹線ホームの縁に高架の壁が 0.4m 突き出し、ホームの真ん中・屋根の上に架線柱が立っていた）
+    const okUV = (x, z) => [(x + 150) * -0.4843 + (z + 50) * 0.8749, (x + 150) * 0.8749 + (z + 50) * 0.4843];
+    const PLQ = (D && D.platforms || []).filter(q => q.xy && q.xy.length > 2).map(q => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const v of q.xy){ x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); z0 = Math.min(z0, v[1]); z1 = Math.max(z1, v[1]); } return { xy: q.xy, x0: x0 - 1, x1: x1 + 1, z0: z0 - 1, z1: z1 + 1 }; });
+    const inPq = (Q, x, z) => { let c = false; for(let i = 0, j = Q.length - 1; i < Q.length; j = i++){ const a = Q[i], b = Q[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+    const onPlat = (x, z, hs) => { const [u, v] = okUV(x, z); if(hs ? (u > -312 && u < 130 && v > -30 && v < 34) : (u > -112 && u < 92 && v > -90 && v < 14)) return true;
+      for(const q of PLQ){ if(x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) continue; if(inPq(q.xy, x, z)) return true; for(const [dx, dz] of [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if(inPq(q.xy, x + dx, z + dz)) return true; } return false; };
     const chunkG = (L, i) => { const k = L.key + L.ti + "_" + Math.floor(i / 1000); let g = Gm.get(k); if(!g){ g = { deck: [], wall: [], slab: [], ballast: [], rail: [], tube: [], lamp: [], xing: [], xrail: [], xgroove: [] }; Gm.set(k, g); } return g; };
     const push = (A, ...v) => { for(const q of v) A.push(q[0], q[1], q[2]); };
     const quad = (A, a, b, c, d) => { push(A, a, b, c); push(A, a, c, d); };
@@ -17159,9 +17179,10 @@ const JR = (() => {
           const wh = L.hs ? 2.0 : 1.1;
           for(const [oA, oB, s] of [[rA, rB, 1], [lA, lB, -1]]){
             if((s > 0 && ms > 0) || (s < 0 && ms < 0)) continue;
+            if(L.hs && onPlat(_a.x, _a.z, true) && onPlat(_b.x, _b.z, true)) continue;   // v181: 岡山駅の新幹線ホームの所は壁なし（ホームの縁から突き出していた）
             if(L.stn && L.stn[i] && L.stn[i + str]){
               // v36: 駅（新倉敷・福山・相生）の簡易ホーム: 線路の外側にホーム（レール面から 1.1m 上・幅約 4m）と屋根・柱
-              const o1 = s * 1.75, o2 = s * 5.7, pA = ya + 1.1, pB = yb + 1.1, dA = tA - 1.6, dB = tB - 1.6;
+              const o1 = s * 1.75, o2 = s * 5.7, pA = ya + 1.28, pB = yb + 1.28,   /* v181: 車両の床（1.28m）に合わせる */ dA = tA - 1.6, dB = tB - 1.6;
               quad(G.deck, P(_a, o1, pA), P(_a, o2, pA), P(_b, o2, pB), P(_b, o1, pB));
               quad(G.deck, P(_a, o2, pA), P(_a, o2, dA), P(_b, o2, dB), P(_b, o2, pB));
               quad(G.deck, P(_a, o1, dA), P(_a, o1, pA), P(_b, o1, pB), P(_b, o1, dB));
@@ -17219,7 +17240,7 @@ const JR = (() => {
           if(j0 < i + str){
             pt(L, j0 * 2, _qp);
             const ms = L.mate[i] || 0, side = ms > 0 ? -1 : 1, off = el ? (L.hs ? 3.2 : 2.1) * side : 2.6 * side;
-            if(!(typeof Lift !== "undefined" && Lift.under(_qp.x + rx * off, _qp.z + rz * off, _qp.y)))   // v102: 跨線橋の下には立てない
+            if(!(typeof Lift !== "undefined" && Lift.under(_qp.x + rx * off, _qp.z + rz * off, _qp.y)) && !onPlat(_qp.x + rx * off, _qp.z + rz * off, L.hs) && !onPlat(_qp.x, _qp.z, L.hs))   // v102: 跨線橋の下には立てない / v181: ホームの上にも
             poles.push({ x: _qp.x + rx * off, z: _qp.z + rz * off, y0: el ? _qp.y - 0.35 : _qp.y - 0.4, y1: _qp.y + (L.hs ? 7.2 : 6.2), arm: -side * (Math.abs(off) + 0.4), rx, rz });
           }
         }
@@ -17248,6 +17269,7 @@ const JR = (() => {
     // バラスト＋枕木（手続き的テクスチャ。線路方向に 0.6m おきの枕木）
     const bt = canvasTex(64, 128, (g, w, h) => { noise(g, w, h, "#6d665d", 0.25, 2500); for(let y = 0; y < h; y += 32){ g.fillStyle = "#57534e"; g.fillRect(4, y + 4, w - 8, 12); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(4, y + 15, w - 8, 2); } });
     const BM = new THREE.MeshLambertMaterial({ map: bt });
+    if(typeof StaKit !== "undefined"){ StaKit.cutMat(BM); StaKit.cutMat(MT.rail); }   // v181: 近くは立体の線路（StaKit の線路タイル）に置き換える
     // v80: 線路・高架の形は、見える距離に入った区間（約 2km ごと）だけ持つ。以前は県内の全区間を最初に作り、見えない所の配列だけで約 70MB あった。
     //      作り直しは genStatic（同じ入力なので同じ形）。ヘリ・全部のページは遠くまで見えるので今まで通り全部作る
     const LAZY = !(NEED.hmax || PAGE === "all"), built = new Map(), bnd = new Map();
@@ -21864,6 +21886,11 @@ const Walk=(()=>{
       // v167: 駅の部品キット（?stakit=0 で前のまま）。コンコース（2階）の床は上の屋根として扱う（屋根の下の陰り）
       const KS=(/[?&]stakit=0/.test(location.search)||typeof StaKit==="undefined")?null:StaKit.Kit(), SK_BAND=KS?StaKit.paint(0x0a62b4,.45,.2):null;
       if(KS) KS.roofs.push({x0:-90,x1:30,z0:-31,z1:9,y:YC-0.75});
+      // v181: 在来線ホームの間（線路の間）の地面に砂利を敷く（地面の写真の石畳が線路の横に見えていた）。高さは近い線路のレール − 0.31m（地面が高い所は地面の上）
+      if(KS){ const TS=[["sanyo",0],["sanyo",1],["uno",0],["uno",1],["kibi",0]].map(([k,t])=>trackFn(k,t)).filter(Boolean), gm=StaKit.trkCols().bal;
+        if(TS.length){ const hAt=(u,v)=>{ let bt=null,bd=1e9; for(const t of TS){ const d=Math.abs(t.v(u)-v); if(d<bd){bd=d;bt=t;} } const ry=bt.y(u); let gy=-1e9; try{ gy=BridgeKit.gH(...xzOf(u,v)); }catch(e){} return Math.min(ry-0.19,Math.max(ry-0.31,gy===gy?gy+0.03:-1e9)); };
+          for(let u=-150;u<130;u+=2){ const u2=u+2, vs=TS.map(t=>t.v(u)), v0=Math.min(...vs)-3.2, v1=Math.max(...vs)+3.2;
+            for(let v=v0;v<v1;v+=2){ const w=Math.min(v1,v+2); KS.quad(null,gm,[v,hAt(u,v),u],[v,hAt(u2,v),u2],[w,hAt(u2,w),u2],[w,hAt(u,w),u]); } } } }
       for(const p of PL){
         const tr=trackFn(p.key,p.ti); if(!tr) continue;
         let ys=0,n=0; for(let u=-40;u<=40;u+=5){ ys+=tr.y(u); n++; }
@@ -22208,7 +22235,7 @@ const Walk=(()=>{
       if(GK){ passage.blocks.push(...gkBlk); conc.blocks.push(...gkBlk); shinC.blocks.push(...gkBlk); }   // v184: 通れない向きから入ると閉まる扉
       // 駅舎の東の壁を入口の所だけ消す（PLATEAU の外壁）
       setCut(false); STCUT.on.value=1;
-      ib.build(root); if(KS) StaKit.Kit && KS.build(root,{name:"stakit"}); if(GK){ GKK.build(root,{name:"gatekit"}); for(const R of GK) GateKit.attach(R,root); gates=GK; } escFinish(); scene.add(root); built=true;
+      ib.build(root); if(KS){ StaKit.worldRoofs(root,KS.roofs.slice()); KS.build(root,{name:"stakit"}); } if(GK){ GKK.build(root,{name:"gatekit"}); for(const R of GK) GateKit.attach(R,root); gates=GK; } escFinish(); scene.add(root); built=true;
       try { jrBlocks(); } catch(e){ console.warn("jrBlocks", e); }
       // v78: 島式ホームの反対側の線路に、発車を待っている電車（動かない）
       for(const pk of parkList.slice(0,0)){ try {   // v90: 動かない・扉の開かない電車は置かない（在来線はぜんぶ乗れる列車が走る）
