@@ -2979,7 +2979,7 @@ function facadeMaterial(kind){
           float rw = fract(sin(dot(cell + vec2(bk * 31.0, 3.7), vec2(12.9898, 78.233))) * 43758.5453);
           float fall = smoothstep(0.0, 0.015, yb) * (1.0 - smoothstep(0.04, 0.30 + 0.25 * rw, yb));
           float ex = min(abs(xf - uWinS.x), abs(xf - uWinS.y));
-          float edge = exp(-ex / (0.010 + 0.012 * rw)) + 0.30 * step(uWinS.x, xf) * step(xf, uWinS.y) * fract(sin(floor(xf * 40.0) * 12.9898 + rw * 7.0) * 43758.5453);
+          float edge = exp(-ex / (0.010 + 0.012 * rw)) + 0.15 * step(uWinS.x, xf) * step(xf, uWinS.y) * fract(sin(floor(xf * 40.0) * 12.9898 + rw * 7.0) * 43758.5453);
           float farF = 1.0 - smoothstep(0.015, 0.05, fwidth(frc.x));
           diffuseColor.rgb *= 1.0 - wallF * farF * fall * clamp(edge, 0.0, 1.0) * (0.10 + 0.12 * rw); }
         // v64: 一般の建物の外壁の色と素材（ストリートビューで多い順: 白・ベージュ・薄茶・焦げ茶のタイル、煉瓦色、暖かい灰・濃い灰の吹付け、クリーム、青みの白いパネル）。
@@ -7606,6 +7606,26 @@ const WallDetail = (() => {
     for(const [t, cc] of PAL) if(pk < t) return cc.slice();
     return [0.85, 0.85, 0.84];
   }
+  // 屋根（航空写真の屋根の面）の三角形: 壁の外側の判定に使う
+  const roofs = [], rGrid = new Map(), RG = 8; let roofDone = new WeakSet();
+  function regRoof(c, q, mesh){ if(c.layer === "bldg" && c.mat === "ortho") roofs.push({ c, q, mesh }); }
+  function indexRoofs(cx, cz, R){
+    for(const e of roofs){ if(roofDone.has(e.c) || !e.mesh.parent) continue; const bs = e.mesh.geometry.boundingSphere; if(!bs) continue;
+      const c = e.c, sc = c.scale, o = c.origin; if(Math.hypot(o[0] + bs.center.x * sc - cx, o[2] + bs.center.z * sc - cz) - bs.radius * sc > R) continue;
+      roofDone.add(c); const q = e.q;
+      for(let t = 0; t + 2 < c.count; t += 3){
+        const T = new Float32Array(9); for(let k = 0; k < 9; k++) T[k] = o[k % 3] + q[t * 3 + k] * sc;
+        const ux = T[3] - T[0], uz = T[5] - T[2], vx = T[6] - T[0], vz = T[8] - T[2]; if(Math.abs(ux * vz - uz * vx) < 1e-4) continue;
+        const gx0 = Math.floor(Math.min(T[0], T[3], T[6]) / RG), gx1 = Math.floor(Math.max(T[0], T[3], T[6]) / RG), gz0 = Math.floor(Math.min(T[2], T[5], T[8]) / RG), gz1 = Math.floor(Math.max(T[2], T[5], T[8]) / RG);
+        for(let gx = gx0; gx <= gx1; gx++) for(let gz = gz0; gz <= gz1; gz++){ const k = gx + "_" + gz; let L = rGrid.get(k); if(!L) rGrid.set(k, L = []); L.push(T); } } }
+  }
+  function roofOver(x, z, y){
+    const L = rGrid.get(Math.floor(x / RG) + "_" + Math.floor(z / RG)); if(!L) return false;
+    for(const T of L){ const ux = T[3] - T[0], uz = T[5] - T[2], vx = T[6] - T[0], vz = T[8] - T[2], d = ux * vz - uz * vx, px = x - T[0], pz = z - T[2];
+      const a = (px * vz - pz * vx) / d, b = (ux * pz - uz * px) / d; if(a < 0 || b < 0 || a + b > 1) continue;
+      if(T[1] + a * (T[4] - T[1]) + b * (T[7] - T[1]) > y) return true; }
+    return false;
+  }
   // 1 つのチャンクの外壁の四角形を取り出す
   function extract(e){
     const { c, q, buf } = e, sc = c.scale, o = c.origin, n = c.count;
@@ -7646,6 +7666,10 @@ const WallDetail = (() => {
         const mx = (w.ax + w.bx) / 2 + nx * 0.3, mz = (w.az + w.bz) / 2 + nz * 0.3;
         let cr = 0; for(const v of ws){ if((v.az > mz) !== (v.bz > mz)){ const xi = v.ax + (mz - v.az) / (v.bz - v.az) * (v.bx - v.ax); if(xi > mx) cr++; } }
         if(cr % 2 === 1){ nx = -nx; nz = -nz; }
+        // 屋根で確かめる: 外へ 0.4m の点の上に（壁の高さの中ほどより上に）屋根があれば建物の内側（LOD2 の段の壁で輪の判定が外れる）
+        const ym = w.y0 + 0.55 * (w.y1 - w.y0), m0x = (w.ax + w.bx) / 2, m0z = (w.az + w.bz) / 2;
+        const inF = roofOver(m0x + nx * 0.4, m0z + nz * 0.4, ym), inB = roofOver(m0x - nx * 0.4, m0z - nz * 0.4, ym);
+        if(inF && !inB){ nx = -nx; nz = -nz; }
         w.nx = nx; w.nz = nz;
       }
     }
@@ -7727,11 +7751,20 @@ const WallDetail = (() => {
       }
       if(kind === "apt"){
         const balc = L >= 5 && nF >= 3 && L >= 0.55 * w.maxLen && hbld < 0.9;
-        let free = balc;
+        let free = balc, shallow = false;
         if(balc) for(const f of [0.2, 0.5, 0.8]){ const x = w.ax + A[0] * L * f, z = w.az + A[1] * L * f; if(blocked(w, x, z, 3.0, base + fh * 1.5)){ free = false; break; } }
+        // 狭い面・短い面: 外壁の絵に描いた手すりの帯の所に、浅い（0.5m）手すり壁を立体で（前 1.2m が空いている時）
+        if(!free && L >= 3 && nF >= 2 && hbld < 0.9){ shallow = true; for(const f of [0.25, 0.75]){ const x = w.ax + A[0] * L * f, z = w.az + A[1] * L * f; if(blocked(w, x, z, 1.2, base + fh * 1.5)){ shallow = false; break; } } }
+        if(shallow){ const slabC = mix(wc, [0.93, 0.93, 0.91], 0.55), panC = mix(wc, [0.95, 0.95, 0.93], 0.35), Dp = 0.5;
+          for(let f = 1; f < nF; f++){ const yf = base + f * fh; if(yf + 1.3 > top) break;
+            box(0.1, L - 0.1, yf - 0.15, yf, 0, Dp, slabC, false); box(0.1, L - 0.1, yf, yf + 1.02, Dp - 0.1, Dp, panC, true); box(0.1, L - 0.1, yf + 1.02, yf + 1.08, Dp - 0.09, Dp - 0.01, METAL, true);
+            for(const x of [0.1, L - 0.1]) box(x - 0.06, x + 0.06, yf, yf + 1.02, 0, Dp, slabC, false); }
+          continue; }
         if(free){
           // 手すりの種類（建物ごと）: すりガラスの板・縦格子のアルミ手すり・コンクリートの手すり壁
-          const rType = hbld < 0.28 ? 0 : hbld < 0.55 ? 1 : 2, Dp = 1.0 + 0.3 * fr(hbld * 7.1), slabC = mix(wc, [0.93, 0.93, 0.91], 0.55), panC = mix(wc, [0.95, 0.95, 0.93], 0.35);
+          // 北向きの長い面は外廊下（手すり壁だけ・天井の照明。隔て板・室外機・洗濯物は無い）
+          const corr = w.nz < -0.6;
+          const rType = corr ? 2 : hbld < 0.28 ? 0 : hbld < 0.55 ? 1 : 2, Dp = 1.0 + 0.3 * fr(hbld * 7.1), slabC = mix(wc, [0.93, 0.93, 0.91], 0.55), panC = mix(wc, [0.95, 0.95, 0.93], 0.35);
           const railC = fr(hbld * 11.3) < 0.6 ? [0.70, 0.71, 0.72] : [0.30, 0.26, 0.22];
           const s0 = 0.15, s1 = L - 0.15;
           for(let f = 1; f < nF; f++){
@@ -7745,6 +7778,7 @@ const WallDetail = (() => {
             else { box(s0, s1, yf, yf + 1.02, Dp - 0.12, Dp, panC, true); box(s0, s1, yf + 1.02, yf + 1.1, Dp - 0.1, Dp - 0.02, METAL, true); }
             box(s0 - 0.08, s0 + 0.08, yf, Math.min(yf + fh - 0.18, top), 0, Dp, slabC, false);   // 妻壁
             box(s1 - 0.08, s1 + 0.08, yf, Math.min(yf + fh - 0.18, top), 0, Dp, slabC, false);
+            if(corr){ for(const [b0, b1] of bays){ const m2 = (b0 + b1) / 2; if(m2 < s0 + 0.5 || m2 > s1 - 0.5) continue; const yc = Math.min(yf + fh - 0.18, top) - 0.06; box(m2 - 0.15, m2 + 0.15, yc, yc + 0.06, Dp * 0.45 - 0.08, Dp * 0.45 + 0.08, [0.97, 0.96, 0.92], false); } continue; }
             for(const [b0, b1, u] of bays){
               if(b1 < s0 + 0.5 || b0 > s1 - 0.5) continue;
               const r = H(u * 1.7 + f * 3.1, hb * 10 + f);
@@ -7773,8 +7807,19 @@ const WallDetail = (() => {
         continue;
       }
       if(kind === "house" || kind === "shop" || kind === "apt" || kind === "house_old"){
-        for(let f = 0; f < nF; f++){
-          const yf = base + f * fh; if(yf + fh * 0.75 > top + 0.2) break;
+        // 戸建ての 2 階のベランダ（南向きの長い面、前が 2.2m 空いている所）: 床・縦格子の手すり・両端の柱
+        if(kind === "house" && top - base >= 1.45 * fh && w.nz > 0.35 && L >= 4 && L >= 0.5 * w.maxLen && hb < 0.75){
+          const yf = base + fh; let ok = yf + 1.1 < top;
+          for(const t of [0.25, 0.5, 0.75]) if(ok && blocked(w, w.ax + A[0] * L * t, w.az + A[1] * L * t, 2.2, yf - 1)) ok = false;
+          if(ok){ const s0 = L * (hb < 0.3 ? 0.08 : 0.3), s1 = L - 0.12, Dp = 0.9, rc = fr(hb * 9.1) < 0.5 ? [0.66, 0.67, 0.68] : [0.28, 0.25, 0.22], sc3 = [0.74, 0.74, 0.72];
+            box(s0, s1, yf - 0.15, yf, 0, Dp, sc3, false); box(s0, s1, yf - 0.16, yf - 0.13, Dp - 0.06, Dp - 0.03, [0.45, 0.45, 0.44], false);
+            panel(0, s0 + 0.05, s1 - 0.05, yf, yf + 1.0, Dp - 0.04, rc); box(s0, s1, yf + 0.98, yf + 1.04, Dp - 0.07, Dp - 0.01, rc, true);
+            box(s0, s1, yf + 0.0, yf + 0.04, Dp - 0.07, Dp - 0.01, rc, true);
+            for(const x of [s0 + 0.04, s1 - 0.04]) box(x - 0.04, x + 0.04, yf - 0.15, yf + 1.04, Dp - 0.08, Dp, rc, true);
+            for(const x of [s0, s1]) box(x - 0.02, x + 0.02, yf, yf + 1.0, 0.02, Dp - 0.06, rc, true); }
+        }
+        for(let f = 0; f < nF + 1; f++){
+          const yf = base + f * fh; if(yf + fh * 0.7 > top + 0.3) break;
           for(const [b0, b1, u] of bays){
             const r = H(u * 2.3 + f * 5.7, hb * 13 + f), bw = b1 - b0, mid = (b0 + b1) / 2;
             // 窓の位置（外壁の絵と同じ: house は柱間の中央、shop は 2 つ）
@@ -7782,6 +7827,9 @@ const WallDetail = (() => {
               if(r < 0.75) box(mid - 0.6, mid + 0.6, yf + fh * 0.69, yf + fh * 0.69 + 0.05, 0, 0.32, [0.50, 0.51, 0.52], false);   // 窓の庇
               box(mid - 0.52, mid + 0.52, yf + fh * 0.34 - 0.05, yf + fh * 0.34, 0, 0.07, [0.70, 0.70, 0.68], false);              // 窓台
             }
+            // 面格子（1 階の窓の 6 割・2 階の小窓の一部）
+            if(kind === "house" && ((f === 0 && r > 0.4) || (f > 0 && r > 0.9)) && bw > 1.8){ const g0 = f === 0 ? b0 + bw * 0.15 : b0 + bw * 0.325, g1 = f === 0 ? b0 + bw * 0.515 : b0 + bw * 0.685, y0 = yf + fh * (f === 0 ? 0.33 : 0.355), y1 = yf + fh * (f === 0 ? 0.71 : 0.67), gc = [0.62, 0.63, 0.63];
+              panel(0, g0, g1, y0, y1, 0.07, gc); box(g0, g1, y1, y1 + 0.03, 0, 0.09, gc, false); box(g0, g1, y0 - 0.03, y0, 0, 0.09, gc, false); }
             if(kind === "house" && f === 0 && r < 0.5) box(b0 + bw * 0.62, b0 + bw * 0.88, yf + fh * 0.77, yf + fh * 0.77 + 0.06, 0, 0.55, [0.48, 0.49, 0.50], false);   // 玄関の庇
             if(kind === "shop" && f > 0) for(const cx of [0.285, 0.715]){ const sc2 = b0 + bw * cx; box(sc2 - 0.36, sc2 + 0.36, yf + fh * 0.31, yf + fh * 0.31 + 0.06, 0, 0.08, mix(wc, [1, 1, 1], 0.3), false); }
             // 室外機: 2 階以上は壁掛け（金具の上）、1 階は地面
@@ -7829,7 +7877,7 @@ const WallDetail = (() => {
     // 消えたチャンク（読み直し・捨てた区画）の壁は忘れる
     let gone = false;
     for(const [c, e] of chunks){ if(e.mesh && !e.mesh.parent){ chunks.delete(c); if(e.walls) gone = true; } }
-    if(gone){ cells.clear(); segGrid.clear(); for(const [k, m] of built){ if(m){ grp.remove(m); dispose(m); } } built.clear(); for(const e of chunks.values()) e.walls = null; }
+    if(gone){ cells.clear(); segGrid.clear(); for(const [k, m] of built){ if(m){ grp.remove(m); dispose(m); } } built.clear(); for(const e of chunks.values()) e.walls = null; rGrid.clear(); roofDone = new WeakSet(); for(let i = roofs.length - 1; i >= 0; i--) if(!roofs[i].mesh.parent) roofs.splice(i, 1); }
     // 近くのチャンクの壁を取り出す
     let t0 = performance.now();
     for(const e of chunks.values()){
@@ -7837,7 +7885,7 @@ const WallDetail = (() => {
       const bs = e.mesh.geometry.boundingSphere; if(!bs) continue;
       if(!e.bs){ const c = e.c; e.bs = [c.origin[0] + bs.center.x * c.scale, c.origin[2] + bs.center.z * c.scale, bs.radius * c.scale]; }
       if(Math.hypot(e.bs[0] - cam.x, e.bs[1] - cam.z) - e.bs[2] > NEAR + 40) continue;
-      extract(e); for(const [k, m] of built) if(m === null) built.delete(k);   // 壁が増えたので空だった区画は作り直す
+      indexRoofs(e.bs[0], e.bs[1], e.bs[2] + 20); extract(e); for(const [k, m] of built) if(m === null) built.delete(k);   // 壁が増えたので空だった区画は作り直す
       if(performance.now() - t0 > 30) return;
     }
     if(OFF) return;   // ?wd=0: 壁は取り出す（撮影の位置決め用）が、形は作らない
@@ -7854,7 +7902,7 @@ const WallDetail = (() => {
   function stats(){ let tris = 0; for(const m of built.values()) if(m) m.traverse(o => { if(o.geometry) tris += o.geometry.attributes.position.count / 3; }); return { chunks: chunks.size, extracted: [...chunks.values()].filter(e => e.walls).length, cells: cells.size, built: built.size, tris }; }
   // 撮影・確認用: 壁 w の中央から外へ d m の間に、ほかの壁が無いか
   function clear(w, d, f){ const t = f === undefined ? 0.5 : f; return !blocked(w, w.ax + (w.bx - w.ax) * t, w.az + (w.bz - w.az) * t, d, w.y0 + 1.5); }
-  return { reg, tick, stats, built, cells, clear };
+  return { reg, regRoof, tick, stats, built, cells, clear };
 })();
 /* v61: ストリートビューでは、柳川より東（城下・内山下・県庁通り・東山）の電車の架線柱は茶色（桃太郎大通りは灰色のまま） */
 function catPoleColor(c, q, cl){
@@ -9574,7 +9622,8 @@ function buildChunks(chunks, bufs, atlas, ortho){
     mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name=c.layer; mesh.userData.file=c.file;
     mesh.receiveShadow = true; mesh.castShadow = /^(bldg|veg|frn|bridge|signal|stop|wire)$/.test(c.layer);
     world.add(mesh);
-    if(c.layer==="bldg" && c.mat.startsWith("facade_")) WallDetail.reg(c, q, buf, mesh);   // v156: 外壁の立体の作り込み
+    if(c.layer==="bldg" && c.mat.startsWith("facade_")) WallDetail.reg(c, q, buf, mesh);
+    if(c.layer==="bldg" && c.mat==="ortho") WallDetail.regRoof(c, q, mesh);   // v156: 外壁の立体の作り込み
     if(c.layer==="road" && EdgeWall.on){ try{ const w = EdgeWall.build(c, q, mesh); if(w){ w.userData.file = c.file; world.add(w); } }catch(e){ if(!EdgeWall.err){ EdgeWall.err = 1; console.warn("EdgeWall", e); } } }   // v117b
     if(c.layer==="bldg" && c.mat==="ortho" && !c.roof && Car.G){   // v147: 傾いた屋根の区画（roof）には縁・設備を付けない
       const mkRP = () => { const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; world.add(rp);
