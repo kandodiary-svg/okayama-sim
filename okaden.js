@@ -28270,8 +28270,9 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   .ui .icard{ padding:5px 7px; } .ui .icard .val strong{ font-size:15px; } .ui .icard .lbl{ font-size:9.5px; }
   .ui .minimap, .ui.cab .minimap{ top:calc(56px + env(safe-area-inset-top,0px)) !important; right:8px; width:78px; }
   .ui .subtitle, .ui.cab .subtitle, .ui.cab.hs .subtitle{ top:auto; left:8px; right:8px; width:auto; transform:none; bottom:calc(112px + env(safe-area-inset-bottom,0px)); font-size:12px; padding:6px 9px; }
-  .ui.cab .subtitle, .ui.cab.hs .subtitle{ bottom:calc(108px + env(safe-area-inset-bottom,0px)); }
-  .ui .cabspeed{ bottom:calc(62px + env(safe-area-inset-bottom,0px)); right:8px; }
+  .ui.cab .subtitle, .ui.cab.hs .subtitle{ bottom:calc(116px + env(safe-area-inset-bottom,0px)); }   /* 点検: 速度の箱を上げたぶん、字幕も少し上へ */
+  .ui .cabspeed{ bottom:calc(66px + env(safe-area-inset-bottom,0px)); right:8px; }   /* 点検: 62px では下のボタン列の上端に速度の箱がかかっていた */
+  .ui.cab .cabhint{ display:none; }   /* 点検: キー操作の案内（548px の 1 行）が狭い画面からはみ出し、ボタン列に重なっていた。キーは「操作方法」に載っている */
   .ui.cab .ctrl{ max-width:none; margin:0 4px; }
   .ui.cab .touch{ gap:5px; } .ui.cab .touch button{ padding:9px 2px 8px; font-size:10.5px; } .ui.cab .touch button .sym{ font-size:15px; }
   .ui:not(.cab) .console{ grid-template-columns:auto minmax(0,1fr); gap:8px; padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px)); }
