@@ -3731,7 +3731,7 @@ async function loadAll(){
   if(sc.far && bufs.far){ Heli.setFar(sc.far, bufs.far); try { await buildFarTerrain(sc.far, bufs.far); } catch(e){ console.warn("far", e); } }
   buildChunks(sc.chunks.filter(c=>!c.file.includes("@")), bufs, S._atlas, ortho);
   await _memlog("chunks");
-  await Promise.all([FgProps.start(), FgStreet.start()]);   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
+  await Promise.all([FgProps.start(), FgStreet.start(), HumanKit.start()]);   // v175: 写実の人（HumanKit）も先に読む   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
   buildWires(sc.wires); if(bufs.pwires) buildPowerWires(sc.pwires_enc === "sd" ? pwDecode(bufs.pwires) : new Float32Array(bufs.pwires));
   setVehicle(S.vehicle||"momo");
   // 出発地点（岡山駅前）の周りのタイルを先に読む
@@ -7937,7 +7937,24 @@ const FgStreet = (() => {
       for(let k = 0; k < 6; k++){ if((k * 7 + Math.round(x0)) % 3 === 0) continue; const o = -1.5 + k * 0.6, x = p[0] + ux * o, z = p[1] + uz * o; if(free(x, z)){ add("bikeP", x, Car.hAt(x, z), z, a); n.bike++; } } }
     console.log("streetprops", JSON.stringify(n));
   }
-  return { start, get ready(){ return ready; }, get ok(){ return ok; }, add, sig, lamp, tick, place, groups };
+  /* v175: 走る自転車用の形（止めてある自転車と同じ素材から、下ろしたスタンドを外したもの）。v = "B","K","R","P" */
+  const rideGeo = {};
+  function bikeRide(v){
+    if(rideGeo[v]) return rideGeo[v];
+    const g0 = geo["bike" + v + "_bike" + v]; if(!g0) return null;
+    const P = g0.attributes.position, I = g0.index.array, n = P.count, par = new Int32Array(n).map((_, i) => i);
+    const f = x => { while(par[x] !== x){ par[x] = par[par[x]]; x = par[x]; } return x; };
+    for(let t = 0; t < I.length; t += 3){ const a = f(I[t]); par[f(I[t + 1])] = a; par[f(I[t + 2])] = a; }
+    const bb = new Map();
+    for(let i = 0; i < n; i++){ const r = f(i), x = P.getX(i), y = P.getY(i), z = P.getZ(i); let B = bb.get(r); if(!B){ B = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; bb.set(r, B); }
+      B[0] = Math.min(B[0], x); B[1] = Math.min(B[1], y); B[2] = Math.min(B[2], z); B[3] = Math.max(B[3], x); B[4] = Math.max(B[4], y); B[5] = Math.max(B[5], z); }
+    const stand = B => B[2] > 0.48 && B[5] < 0.67 && B[4] < 0.36 && (Math.max(-B[0], B[3]) > 0.1 || B[1] < 0.05);   // 後輪の下へ開いたスタンド
+    const keep = [];
+    for(let t = 0; t < I.length; t += 3) if(!stand(bb.get(f(I[t])))) keep.push(I[t], I[t + 1], I[t + 2]);
+    const g = g0.clone(); g.setIndex(keep); g.computeBoundingSphere();
+    return rideGeo[v] = { geo: g, mat: mats[g0.userData.tex] };
+  }
+  return { start, get ready(){ return ready; }, get ok(){ return ok; }, add, sig, lamp, tick, place, groups, bikeRide };
 })();
 window.__FgStreet = FgStreet;
 /* アーケードの屋根: 半透明のパネル（乳白）と鉄骨の枠 */
@@ -15444,6 +15461,251 @@ const Stuck=(()=>{ let t=0, hits=0, lastHit=0, off=0;
    ・自分の車・バスの前では立ち止まる。自分の車が人に当たると「衝突（歩行者）」
    ・雨の日は傘をさす。夜は少なく
    人の多さ・速さ・信号の秒数は一般的な値による仮定 */
+/* v175: 写実の人（HumanKit）。体・服・髪は MakeHuman（MPFB2、CC0）、動きは Quaternius Universal Animation Library 1/2（CC0）。
+   tools/pipeline/human/ で Blender（bpy）を使って作る: 骨（UE 形式 53 本）へ動きを移し替え、近く用（約 7,000 三角形）と遠く用（約 1,600）の形、
+   骨の動き（1 コマごとの回転＋移動を半精度で）を data/human/ に書き出す。
+   描き方: 人の種類 × 細かさごとの InstancedMesh。頂点シェーダーで骨の動きの表（DataTexture）を読んで体を曲げる（GPU スキニング）。
+   1 体ごとの値: 動き A（表の行・コマ数・コマ位置）と動き B（混ぜる相手）と混ぜる割合、服と髪の色合い。?hk=0 = 以前の人の形 */
+const HumanKit = (() => {
+  const on = !/[?&]hk=0/.test(location.search);
+  let ok = false, ready = null, J = null;
+  const chars = [];          // { name, sex, tags, height, geo:[lod0, lod1], tex, animTex, anim(Float32Array), clips, rest }
+  const U = { uTime: { value: 0 } };
+  const LOD_D = LITE ? 18 : 30;     // これより近いと細かい形
+  const BONES = 53;
+  const half = (() => { const f = new Float32Array(1), u = new Uint32Array(f.buffer);
+    return h => { const s = (h & 0x8000) << 16, e = (h >> 10) & 0x1f, m = h & 0x3ff;
+      if(e === 0) return (s ? -1 : 1) * m * 5.960464477539063e-8; if(e === 31) return m ? NaN : (s ? -Infinity : Infinity);
+      u[0] = s | ((e + 112) << 23) | (m << 13); return f[0]; }; })();
+  function start(){
+    if(!on) return Promise.resolve(false);
+    if(ready) return ready;
+    ready = (async () => {
+      try {
+        J = await fetch("data/human/humans.json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
+        if(LITE){ const keep = new Set(["m1", "m2", "m3", "m4", "m6", "m7", "m8", "f1", "f2", "f3", "f4", "f6", "f7", "f8"]); const k = J.chars.filter(c => keep.has(c.name)); if(k.length >= 8) J.chars = k; }   // スマホは 14 人（絵の量を減らす）
+        const tl = new THREE.TextureLoader();
+        await Promise.all(J.chars.map(async (c, ci) => {
+          const [bin, tex] = await Promise.all([
+            fetch("data/human/h_" + c.name + ".bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
+            new Promise((res, rej) => tl.load("data/human/h_" + c.name + "_s.webp", t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); res(t); }, undefined, rej))]);   // 街の人は半分の大きさの絵（自分の姿だけ細かい絵）
+          const geo = c.lods.map(L => {
+            const g = new THREE.BufferGeometry();
+            g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bin, L.pos, L.v * 3), 3));
+            const nb = new THREE.InterleavedBuffer(new Int8Array(bin, L.nrm, L.v * 4), 4);
+            g.setAttribute("normal", new THREE.InterleavedBufferAttribute(nb, 3, 0, true));
+            g.setAttribute("aPartH", new THREE.InterleavedBufferAttribute(nb, 1, 3, false));
+            g.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(bin, L.uv, L.v * 2), 2, true));
+            g.setAttribute("aJ", new THREE.BufferAttribute(new Uint8Array(bin, L.j, L.v * 4), 4, false));
+            g.setAttribute("aW", new THREE.BufferAttribute(new Uint8Array(bin, L.w, L.v * 4), 4, true));
+            g.setIndex(new THREE.BufferAttribute(L.i32 ? new Uint32Array(bin, L.idx, L.i) : new Uint16Array(bin, L.idx, L.i), 1));
+            g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.2);
+            return g;
+          });
+          const rows = J.rows, raw = new Uint16Array(bin, c.anim, rows * BONES * 8);
+          const animTex = new THREE.DataTexture(raw, BONES * 2, rows, THREE.RGBAFormat, THREE.HalfFloatType);
+          animTex.magFilter = animTex.minFilter = THREE.NearestFilter; animTex.generateMipmaps = false; animTex.flipY = false; animTex.needsUpdate = true;
+          chars[ci] = { tintable: !!c.tintable, name: c.name, sex: c.sex, tags: c.tags || [], height: c.height, geo, tex, animTex, raw, clips: c.clips, rest: c.rest, mats: {} };
+        }));
+        ok = true; console.log("humankit", chars.length, "characters");
+        return true;
+      } catch(e){ console.warn("humankit", e); ok = false; return false; }
+    })();
+    return ready;
+  }
+  /* ---- 頂点シェーダー: 骨 4 本で体を曲げる ---- */
+  const HEAD = [
+    "attribute vec4 aJ; attribute vec4 aW; attribute float aPartH;",
+    "attribute vec4 iA; attribute vec4 iB; attribute vec4 iTint;",
+    "uniform sampler2D uAnimT; uniform vec2 uAnimS;",
+    "varying float vPartH; varying vec4 vTint;",
+    "mat4 hkBone(float row, float b){",
+    "  vec2 px = vec2(1.0 / uAnimS.x, 1.0 / uAnimS.y);",
+    "  float y = (row + 0.5) * px.y;",
+    "  vec4 q = texture2D(uAnimT, vec2((b * 2.0 + 0.5) * px.x, y));",
+    "  vec4 t = texture2D(uAnimT, vec2((b * 2.0 + 1.5) * px.x, y));",
+    "  float x2=q.x+q.x, y2=q.y+q.y, z2=q.z+q.z, xx=q.x*x2, xy=q.x*y2, xz=q.x*z2, yy=q.y*y2, yz=q.y*z2, zz=q.z*z2, wx=q.w*x2, wy=q.w*y2, wz=q.w*z2;",
+    "  return mat4(1.0-(yy+zz), xy+wz, xz-wy, 0.0,  xy-wz, 1.0-(xx+zz), yz+wx, 0.0,  xz+wy, yz-wx, 1.0-(xx+yy), 0.0,  t.x, t.y, t.z, 1.0);",
+    "}",
+    "mat4 hkSkinAt(float row){",
+    "  return aW.x * hkBone(row, aJ.x) + aW.y * hkBone(row, aJ.y) + aW.z * hkBone(row, aJ.z) + aW.w * hkBone(row, aJ.w);",
+    "}",
+    // 動き A のコマ（HQ: 次のコマと混ぜる）と、動き B を割合 iB.w で混ぜる
+    "mat4 hkSkin(){",
+    "  float fa = mod(iA.z, iA.y), fb = mod(iB.z, iB.y);",
+    "#ifdef HK_HQ",
+    "  float a0 = floor(fa), a1 = mod(a0 + 1.0, iA.y);",
+    "  mat4 m = hkSkinAt(iA.x + a0) * (1.0 - fract(fa)) + hkSkinAt(iA.x + a1) * fract(fa);",
+    "  if(iB.w > 0.001){ float b0 = floor(fb), b1 = mod(b0 + 1.0, iB.y); mat4 n = hkSkinAt(iB.x + b0) * (1.0 - fract(fb)) + hkSkinAt(iB.x + b1) * fract(fb); m = m * (1.0 - iB.w) + n * iB.w; }",
+    "#else",
+    "  mat4 m = hkSkinAt(iA.x + floor(fa));",
+    "  if(iB.w > 0.001) m = m * (1.0 - iB.w) + hkSkinAt(iB.x + floor(fb)) * iB.w;",
+    "#endif",
+    "  return m;",
+    "}"
+  ].join("\n");
+  function patchMat(m, hq, depth){
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uAnimT = m.userData.uAnimT; sh.uniforms.uAnimS = m.userData.uAnimS;
+      let v = sh.vertexShader.replace("#include <common>", "#include <common>\n" + (hq ? "#define HK_HQ\n" : "") + HEAD + "\nmat4 hkM;");
+      if(v.includes("#include <beginnormal_vertex>"))
+        v = v.replace("#include <beginnormal_vertex>", "hkM = hkSkin();\nvec3 objectNormal = normalize(mat3(hkM) * normal);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3( tangent.xyz );\n#endif");
+      else v = v.replace("#include <begin_vertex>", "hkM = hkSkin();\n#include <begin_vertex>");
+      v = v.replace("#include <begin_vertex>", "vec3 transformed = (hkM * vec4(position, 1.0)).xyz;\nvPartH = aPartH; vTint = iTint;");
+      sh.vertexShader = v;
+      let f = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vPartH; varying vec4 vTint;");
+      if(!depth) f = f.replace("#include <map_fragment>", [
+        "#include <map_fragment>",
+        // 服（1）は色合いを掛ける。髪（3）は明るさ。肌（0）は少しだけ個人差
+        "if(vPartH > 0.5 && vPartH < 1.5) diffuseColor.rgb *= vTint.rgb;\nelse if(vPartH > 5.5 && vPartH < 6.5) diffuseColor.rgb *= mix(vec3(1.0), vTint.rgb, 0.35);",
+        "else if(vPartH > 2.5 && vPartH < 3.5) diffuseColor.rgb *= vTint.a;",
+        "else if(vPartH < 0.5) diffuseColor.rgb *= mix(1.0, vTint.a, 0.25) * 1.04;"
+      ].join("\n"));
+      sh.fragmentShader = f;
+    };
+    m.customProgramCacheKey = () => "hk" + (hq ? "hq" : "") + (depth ? "d" : "");
+    return m;
+  }
+  function material(ch, hq, hi){
+    const k = (hq ? "hq" : "n") + (hi ? "h" : ""); if(ch.mats[k]) return ch.mats[k];
+    const ud = { uAnimT: { value: ch.animTex }, uAnimS: { value: new THREE.Vector2(BONES * 2, J.rows) } };
+    const m = new THREE.MeshLambertMaterial({ map: ch.tex, alphaTest: 0.5, side: THREE.FrontSide }); m.userData = ud; patchMat(m, hq, false);
+    const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: ch.tex, alphaTest: 0.5 }); d.userData = ud; patchMat(d, hq, true);
+    if(hi && !LITE) new THREE.TextureLoader().load("data/human/h_" + ch.name + ".webp", t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); m.map = t; m.needsUpdate = true; });   // 自分の姿は細かい絵
+    return ch.mats[k] = { m, d };
+  }
+  /* ---- 1 体ぶんの動きの決め方（以前の iAnim の約束: walk 0 立つ・1 歩く・2 走る、-1 座る、-3 手を上げる） ---- */
+  const TAU = Math.PI * 2;
+  function clipRow(ch, k){ return ch.clips[k]; }
+  function hash(s){ const x = Math.sin(s * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+  // out: [rowA, nA, frameA, rowB, nB, frameB, wB]
+  function animParams(ch, phase, walk, seed, t, o, rain, plain){
+    const fps = J.fps, C = ch.clips;
+    const set = (A, fa, B, fb, w) => { o[0] = A.row; o[1] = A.n; o[2] = fa; o[3] = B ? B.row : A.row; o[4] = B ? B.n : A.n; o[5] = B ? fb : fa; o[6] = B ? w : 0; };
+    const off = hash(seed) * 97;
+    if(walk < -2.5){ set(C.hail, (t + off) * fps); return; }
+    if(walk < -1.25 && walk > -1.75){ set(C.drive, (t + off) * fps); return; }   // -1.5 = 運転席
+    if(walk < -1.75 && C.ride){ set(C.ride, (phase / TAU) * C.ride.n); return; }   // -2 = 自転車をこぐ（phase 1 周 = ペダル 1 回転）
+    if(walk < -0.5){ const k = C.sit; set(k, (t + off) * fps); return; }
+    const pw = phase / TAU;
+    const idleK = rain ? C.umbidle : plain ? C.idle : (() => { const h = hash(seed + 7); return h < 0.66 ? C.idle : h < 0.86 ? C.phone : C.fold; })();   // 立っている人: ふつう・スマホで話す・腕組み
+    const walkK = rain ? C.umb : C.walk;
+    if(walk <= 0.02){ set(idleK, (t + off) * fps); return; }
+    if(walk <= 1){
+      const w = Math.min(1, walk * 1.25);
+      if(w >= 0.999){ set(walkK, pw * walkK.n); return; }
+      set(walkK, pw * walkK.n, idleK, (t + off) * fps, 1 - w); return;
+    }
+    const w = Math.min(1, (walk - 1) / 0.85);
+    if(rain || w <= 0.001){ set(walkK, pw * walkK.n); return; }
+    set(walkK, pw * walkK.n, C.jog, pw * C.jog.n, w);
+  }
+  /* ---- 骨 1 本の位置（傘を持つ手）: CPU で表を読む ---- */
+  const _q = new THREE.Quaternion(), _p = new THREE.Vector3();
+  function bonePoint(ch, row, b, x, y, z, out){
+    const i = (row * BONES + b) * 8, r = ch.raw;
+    _q.set(half(r[i]), half(r[i + 1]), half(r[i + 2]), half(r[i + 3]));
+    _p.set(x, y, z).applyQuaternion(_q); out.set(_p.x + half(r[i + 4]), _p.y + half(r[i + 5]), _p.z + half(r[i + 6])); return out;
+  }
+  const _sm = new THREE.Matrix4(), _sm2 = new THREE.Matrix4();
+  function sitPelvis(ch, row){
+    const k = "sp" + row; if(ch[k]) return ch[k];
+    const b = J.bones.indexOf("pelvis"), r = ch.rest[b]; return ch[k] = bonePoint(ch, row, b, r[0], r[1], r[2], new THREE.Vector3());
+  }
+  /* ---- 描く組（呼び出し元ごと）: 人の種類 × 細かさの InstancedMesh を必要になったときに作る ---- */
+  function group(cap, opts){
+    opts = opts || {};
+    const hq = !!opts.hq, shadow = opts.shadow !== false;
+    const sets = new Map();   // key ci*2+lod -> { mesh, n, iA, iB, iT, cap }
+    const pa = new Float32Array(7), _v = new THREE.Vector3(), _w = new THREE.Vector3();
+    let umb = null, umbN = 0;
+    function get(ci, lod){
+      const key = ci * 2 + lod; let s = sets.get(key); if(s) return s;
+      const ch = chars[ci], g = ch.geo[Math.min(lod, ch.geo.length - 1)].clone();
+      const c = lod ? cap : Math.min(cap, opts.capNear || 48);
+      const iA = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      const iB = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      const iT = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute("iA", iA); g.setAttribute("iB", iB); g.setAttribute("iTint", iT);
+      const M = material(ch, hq || lod === 0, !!opts.hiTex);
+      const mesh = new THREE.InstancedMesh(g, M.m, c); mesh.customDepthMaterial = M.d;
+      mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = shadow; mesh.receiveShadow = false; mesh.visible = false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if(opts.layer != null) mesh.layers.set(opts.layer);
+      scene.add(mesh);
+      s = { mesh, n: 0, iA, iB, iT, cap: c }; sets.set(key, s); return s;
+    }
+    function umbrellaMesh(){
+      if(umb) return umb;
+      const can = new THREE.ConeGeometry(0.52, 0.2, 10, 1, true); can.translate(0, 0.86, 0);
+      const sh = new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4); sh.translate(0, 0.45, 0);
+      const a = can.toNonIndexed(), b = sh.toNonIndexed(), gg = new THREE.BufferGeometry();
+      for(const k of ["position", "normal"]){ const A = a.attributes[k].array, B = b.attributes[k].array, C = new Float32Array(A.length + B.length); C.set(A); C.set(B, A.length); gg.setAttribute(k, new THREE.BufferAttribute(C, 3)); }
+      umb = new THREE.InstancedMesh(gg, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), cap);
+      umb.count = 0; umb.frustumCulled = false; umb.castShadow = true; umb.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      umb.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(umb); return umb;
+    }
+    const _m = new THREE.Matrix4(), _c = new THREE.Color();
+    return {
+      get ok(){ return ok; },
+      begin(){ for(const s of sets.values()) s.n = 0; umbN = 0; },
+      /* ci: 人の種類、mat: 位置と向き（Matrix4）、phase/walk: 歩きの位相と強さ、seed: 1 人ごとの数、tint: [r,g,b,髪], umbrella: 傘の色（null = 持たない） */
+      add(ci, mat, phase, walk, seed, tint, umbrella, lodHint){
+        if(!ok) return;
+        const e = mat.elements, dx = e[12] - camera.position.x, dy = e[13] - camera.position.y, dz = e[14] - camera.position.z;
+        const lod = lodHint != null ? lodHint : (dx * dx + dy * dy + dz * dz < LOD_D * LOD_D ? 0 : 1);
+        const s = get(ci, lod); if(s.n >= s.cap) return;
+        const ch = chars[ci], rain = !!umbrella && walk > -0.5;
+        animParams(ch, phase, walk, seed, U.uTime.value, pa, rain, !!opts.plainIdle);
+        const i = s.n++;
+        if(walk < -0.5 && walk > -1.75){
+          // 座る: 以前の約束（足もと = 座面の高さ − 0.79 m、腰 = 原点の真上）に合わせて、この人の座った腰が座面の 9cm 上・原点の上に来るようずらす
+          const sp = sitPelvis(ch, pa[0]);
+          _sm.makeTranslation(0, 0.88 - sp.y, -sp.z); _sm2.multiplyMatrices(mat, _sm); s.mesh.setMatrixAt(i, _sm2);
+        } else s.mesh.setMatrixAt(i, mat);
+        s.iA.setXYZW(i, pa[0], pa[1], pa[2], 0); s.iB.setXYZW(i, pa[3], pa[4], pa[5], pa[6]);
+        s.iT.setXYZW(i, tint ? tint[0] : 1, tint ? tint[1] : 1, tint ? tint[2] : 1, tint ? tint[3] : 1);
+        if(rain && umbN < cap){
+          const hb = J.bones.indexOf("hand_r"), r0 = ch.rest[hb], r1 = ch.rest[J.bones.indexOf("middle_01_r")];   // 柄は握りこぶしの中（手首と指の付け根の間）を通す
+          const fa = ((pa[2] % pa[1]) + pa[1]) % pa[1];
+          bonePoint(ch, pa[0] + Math.floor(fa), hb, r0[0] * 0.35 + r1[0] * 0.65, r0[1] * 0.35 + r1[1] * 0.65, r0[2] * 0.35 + r1[2] * 0.65, _v);
+          _v.applyMatrix4(mat); _w.setFromMatrixScale(mat);
+          _m.extractRotation(mat); _m.scale(_w); _m.setPosition(_v.x, _v.y - 0.12 * _w.y, _v.z);
+          const u = umbrellaMesh(); u.setMatrixAt(umbN, _m); _c.set(umbrella); u.setColorAt(umbN, _c); umbN++;
+        }
+      },
+      end(){
+        for(const s of sets.values()){ s.mesh.count = s.n; s.mesh.visible = s.n > 0;
+          if(s.n){ s.mesh.instanceMatrix.needsUpdate = true; s.iA.needsUpdate = true; s.iB.needsUpdate = true; s.iT.needsUpdate = true; } }
+        if(umb){ umb.count = umbN; umb.visible = umbN > 0; if(umbN){ umb.instanceMatrix.needsUpdate = true; umb.instanceColor.needsUpdate = true; } }
+      },
+      hide(){ this.begin(); this.end(); }
+    };
+  }
+  /* ---- 人の種類を選ぶ: 見た目の希望（性別・年齢層・服）から ---- */
+  function pickChar(seed, want){
+    const n = chars.length; if(!n) return 0;
+    let list = chars.map((c, i) => i);
+    if(want && want.sex) { const l = list.filter(i => chars[i].sex === want.sex); if(l.length) list = l; }
+    if(want && want.tag) { const l = list.filter(i => chars[i].tags.includes(want.tag)); if(l.length) list = l; }
+    return list[Math.floor(hash(seed + 11) * list.length) % list.length];
+  }
+  // 服の色合い（掛ける色）: 素材の色を活かしつつ少しずらす。髪はほぼ黒〜茶
+  const TINTS = [[1, 1, 1], [1, 1, 1], [0.82, 0.86, 1.0], [1.0, 0.92, 0.84], [0.78, 0.8, 0.82], [1.05, 1.02, 0.95], [0.9, 1.0, 0.92], [0.62, 0.64, 0.7], [1.08, 1.04, 1.0]];
+  function tintOf(seed, out, ci){
+    const ch = chars[ci];
+    if(ch && ch.tintable){ const t = TINTS2[Math.floor(hash(seed + 5) * TINTS2.length)]; out[0] = t[0]; out[1] = t[1]; out[2] = t[2]; }
+    else { const k = 0.86 + hash(seed + 5) * 0.22; out[0] = out[1] = out[2] = k; }
+    out[3] = 0.8 + hash(seed + 9) * 0.35; return out; }
+  // 白・灰の服に掛ける色（白・黒・紺・灰・ベージュ・茶・えんじ・深緑・水色）
+  const TINTS2 = [[1, 1, 1], [1, 1, 1], [0.22, 0.22, 0.24], [0.25, 0.3, 0.45], [0.6, 0.62, 0.66], [0.92, 0.84, 0.7], [0.5, 0.38, 0.3], [0.55, 0.22, 0.24], [0.3, 0.42, 0.34], [0.7, 0.8, 0.92], [0.85, 0.85, 0.82]];
+  function tick(dt){ U.uTime.value += dt; }
+  // 1 歩きの周期（2 歩）で進む距離（m）。walk 1→2 で歩き→駆け足
+  function cycle(ci, walk){ const ch = chars[ci]; if(!ch) return 1.26; const w = Math.max(0, Math.min(1, (walk - 1) / 0.85)); return ch.clips.walk.cycle * (1 - w) + ch.clips.jog.cycle * w; }
+  return { start, group, pickChar, tintOf, tick, cycle, get ok(){ return ok; }, get chars(){ return chars; }, get J(){ return J; }, get time(){ return U.uTime.value; } };
+})();
+window.__HumanKit = HumanKit;
+
 const Peds = (() => {
   let E = [], NODE = null, ADJ = [], CELLS = new Map(), ready = false;
   const CS = 60;       // 出現位置を探す升目（m）
@@ -15451,6 +15713,9 @@ const Peds = (() => {
   const peds = [], bikes = [];
   const U = { uRain: { value: 0 } };
   let meshP = null, meshB = null, sigMesh = null, sigData = [];
+  let hkG = null, bikeHK = null;   // v175
+  const hash01 = x => { const v = Math.sin(x * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+  const hkScale = o => o.sc < 0.8 ? 0.86 : 0.97 + (o.sc - 0.92) * 0.45;   // 写実の人は実寸の背の高さなので、大きさの幅は小さく
   const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   function pedState(g, ph, t){      // 0 青 1 点滅 2 赤
     const I = S.scene && S.scene.isects && S.scene.isects[g]; if(!I) return 0;
@@ -15723,6 +15988,7 @@ const Peds = (() => {
       if(!ground) continue;
       o.x=ground.x; o.z=ground.z; o._y=Car.hAt(o.x,o.z);
       o.top = pick(TOPS); o.bot = pick(BOTS); o.hair = old ? (Math.random() < 0.6 ? "#b8b3ad" : "#7a7672") : pick(HAIR); o.ext = bike ? pick(FRAME) : pick(UMB); o.skin = Math.random();
+      if(!bike && HumanKit.ok){ o.seed = Math.random() * 1000; o.ci = HumanKit.pickChar(o.seed, old ? { tag: "old" } : kid ? { tag: "young" } : null); o.tint = HumanKit.tintOf(o.seed, [1, 1, 1, 1], o.ci); }   // v175
       o.ped = true; o.dirty = true; o.on = true; return true;
     }
     return false;
@@ -15840,7 +16106,7 @@ const Peds = (() => {
     const h=Car.hAt(x,z,o._y);
     o._y+=(h-o._y)*Math.min(1,dt*(e.k===4?18:14));
     o.walk+=(Math.min(1,(moving?speed:0)/0.75)-o.walk)*Math.min(1,dt*11);
-    o.ph=(o.ph+Math.min(distance,Math.max(0.03,o.v*dt*1.65))*(o.bike?2.4:6.2831853/(1.26*o.sc)))%6.2831853;
+    o.ph=(o.ph+Math.min(distance,Math.max(0.03,o.v*dt*1.65))*(o.bike?(HumanKit.ok?1.43:2.4):6.2831853/((o.ci!=null&&HumanKit.ok?HumanKit.cycle(o.ci,o.walk)*hkScale(o):1.26*o.sc))))%6.2831853;   // v175: 人の種類ごとの歩幅
     return true;
   }
   /* v35: 横断歩道の現示を、車線側（信号の停止線）から決め直す。
@@ -15941,7 +16207,37 @@ const Peds = (() => {
       }
     }
     const vis = !hi;
-    for(const [L, mesh] of [[peds, meshP], [bikes, meshB]]){
+    const hk = HumanKit.ok;
+    if(hk){   // v175: 歩く人は写実の人（HumanKit）。自転車は今までの形
+      if(!hkG) hkG = HumanKit.group(MAXP + MAXB, { capNear: 90 });
+      hkG.begin();
+      if(vis) for(const o of peds){
+        if(!o.on) continue;
+        const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > 260 * 260) continue;
+        if(o.ci == null){ o.seed = Math.random() * 1000; o.ci = HumanKit.pickChar(o.seed, o.sc < 0.8 ? { tag: "young" } : null); o.tint = HumanKit.tintOf(o.seed, [1, 1, 1, 1], o.ci); }
+        const k = hkScale(o); _q.setFromAxisAngle(_up, o.yaw); _v.set(o.x, o._y, o.z); _s.set(k, k, k); _m.compose(_v, _q, _s);
+        hkG.add(o.ci, _m, o.ph, o.walk, o.seed, o.tint, Env.st.rain ? o.ext : null);
+      }
+      // v175: 自転車も写実に: 自転車は止めてある自転車と同じ素材（スタンドは上げる）、乗る人は HumanKit の「こぐ」動き（phase 1 周 = ペダル 1 回転）
+      const bkOK = FgStreet.ok && HumanKit.chars[0] && HumanKit.chars[0].clips.ride;
+      if(bkOK){
+        if(!bikeHK){ bikeHK = {}; for(const v of "BKRP"){ const r = FgStreet.bikeRide(v); if(!r) continue; const m = new THREE.InstancedMesh(r.geo, r.mat, MAXB); m.count = 0; m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); bikeHK[v] = m; } }
+        for(const v in bikeHK) bikeHK[v].count = 0;
+        if(vis) for(const o of bikes){
+          if(!o.on) continue;
+          const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > 260 * 260) continue;
+          if(o.ci == null){ o.seed = Math.random() * 1000; o.ci = HumanKit.pickChar(o.seed, null); o.tint = HumanKit.tintOf(o.seed, [1, 1, 1, 1], o.ci); o.bv = "BKRP"[Math.floor(hash01(o.seed * 3.1) * 4)]; }
+          const bm = bikeHK[o.bv] || bikeHK.B; if(!bm || bm.count >= MAXB) continue;
+          _q.setFromAxisAngle(_up, o.yaw + Math.PI); _v.set(o.x, o._y, o.z); _s.set(1, 1, 1); _m.compose(_v, _q, _s); bm.setMatrixAt(bm.count++, _m);
+          _q.setFromAxisAngle(_up, o.yaw); _m.compose(_v, _q, _s);
+          hkG.add(o.ci, _m, o.ph, -2, o.seed, o.tint, null);
+        }
+        for(const v in bikeHK) bikeHK[v].instanceMatrix.needsUpdate = true;
+      }
+      hkG.end(); meshP.count = 0;
+      if(bkOK){ meshB.count = 0; updateSignals(t); return; }
+    }
+    for(const [L, mesh] of (hk ? [[bikes, meshB]] : [[peds, meshP], [bikes, meshB]])){
       const an = mesh.geometry.attributes.iAnim; let n = 0;
       if(vis) for(const o of L){
         if(!o.on) continue;
@@ -16020,7 +16316,20 @@ const Peds = (() => {
     return n;
   }
   /* v70: 徒歩モードの自分・車内の乗客・運転士（同じ人の形。iAnim.y<0 で座った姿勢） */
-  function crowd(n){
+  function crowd(n, opts){
+    if(HumanKit.ok){   // v175: 写実の人（乗客・駅の人・自分の姿）
+      const G = HumanKit.group(n, opts || {}), mats = [], an = new Float32Array(n * 2), looks = [];
+      for(let i = 0; i < n; i++) mats.push(new THREE.Matrix4());
+      const mk = o => { const seed = o && o.seed != null ? o.seed : Math.random() * 1000; const ci = o && o.ci != null ? o.ci : HumanKit.pickChar(seed, o && o.want);
+        return Object.assign(o || {}, { seed, ci, tint: (o && o.tint) || HumanKit.tintOf(seed, [1, 1, 1, 1], ci), umb: (o && o.ext) || pick(UMB) }); };
+      return { mesh: null, hk: true,
+        set(i, mat, ph, walk){ mats[i].copy(mat); an[i * 2] = ph; an[i * 2 + 1] = walk; },
+        look(i, o){ if(o && o.ci != null && o.umb == null) o.umb = o.ext || pick(UMB); looks[i] = (o && o.ci != null) ? o : mk(o || {}); },
+        rand(){ return mk({ top: pick(TOPS), bot: pick(BOTS), hair: pick(HAIR), ext: pick(UMB) }); },
+        commit(k){ G.begin(); for(let i = 0; i < k; i++){ const L = looks[i] || (looks[i] = mk({})); G.add(L.ci, mats[i], an[i * 2], an[i * 2 + 1], L.seed, L.tint, Env.st.rain && !(opts && opts.indoor) && an[i * 2 + 1] > -0.5 && L.outdoor ? L.umb : null, opts && opts.lod); } G.end(); },
+        cycle(i, walk){ const L = looks[i]; return L ? HumanKit.cycle(L.ci, walk) : 1.26; },
+        height(i){ const L = looks[i], c = L && HumanKit.chars[L.ci]; return c ? c.height : 1.72; } };
+    }
     const g=geo("ped");
     g.setAttribute("iAnim", new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage));
     for(const a of ["iTop", "iBot", "iHair", "iExtra"]) g.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3));
@@ -20884,7 +21193,7 @@ const JX = (() => {
 window.__JX = JX;
 
 const Walk=(()=>{
-  const W={active:false,x:0,y:0,z:0,yaw:0,pitch:0,vx:0,vz:0,ride:null,car:null,lx:0,lz:0,seat:null,feet:0,speed:0,view:"fp",dist:7,camY:NaN,turnV:0,muted:false};
+  const W={active:false,x:0,y:0,z:0,yaw:0,pitch:0,vx:0,vz:0,ride:null,car:null,lx:0,lz:0,seat:null,feet:0,speed:0,view:"tp",dist:3.4,camY:NaN,turnV:0,muted:false};   // v175: 後ろから見る視点（3.4 m）で始める
   const services=[], keys=new Set(), own={ped:true};
   const ui=$("walk-ui"), status=$("walk-status"), action=$("walk-action"), nearby=$("walk-nearby"), gate=$("walk-gate");
   let drag=null, press=new Map(), lastText="", toastT=0, toastMsg="";
@@ -22589,8 +22898,8 @@ const Walk=(()=>{
     for(const car of line.cars){
       for(const s of car.seats){ if(Math.random()<(line.kind==="jr"?0.2:0.24)){ s.npc=true; riders.push({car,s,look:crowd.rand()}); } }
     }
-    if(line.kind!=="bus"){ const c=line.cars[0]; riders.push({car:c,s:{x:0,z:line.kind==="jr"?c.len/2-1.5:3.55,yaw:0,h:c.floor(0,0)+0.5,driver:true},look:{top:"#2b3a55",bot:"#23293a",hair:"#15110e",ext:"#222"}}); }
-    else { const c=line.cars[0]; riders.push({car:c,s:{x:-0.72,z:3.98,yaw:0,h:1.3,driver:true},look:{top:"#d9dde2",bot:"#2a3346",hair:"#15110e",ext:"#222"}}); }
+    if(line.kind!=="bus"){ const c=line.cars[0]; riders.push({car:c,s:{x:0,z:line.kind==="jr"?c.len/2-1.5:3.55,yaw:0,h:c.floor(0,0)+0.5,driver:true},look:{top:"#2b3a55",bot:"#23293a",hair:"#15110e",ext:"#222",want:{tag:"suit",sex:"m"}}}); }
+    else { const c=line.cars[0]; riders.push({car:c,s:{x:-0.72,z:3.98,yaw:0,h:1.3,driver:true},look:{top:"#d9dde2",bot:"#2a3346",hair:"#15110e",ext:"#222",want:{tag:"suit",sex:"m"}}}); }
   }
   function drawPeople(){
     if(!crowd) return;
@@ -22600,7 +22909,7 @@ const Walk=(()=>{
       _v.set(r.s.x,r.s.h-0.79,r.s.z); c.obj.localToWorld(_v);
       if(_v.distanceToSquared(camera.position)>140*140){ r.slot=-1; continue; }
       _q.setFromAxisAngle(_up,r.s.yaw); c.obj.getWorldQuaternion(_q2); _q.premultiply(_q2);
-      _m.compose(_v,_q,_s); crowd.set(n,_m,0,-1);
+      _m.compose(_v,_q,_s); crowd.set(n,_m,0,r.s.driver&&c.line.kind==="bus"?-1.5:-1);   // v175: バスの運転士はハンドルを持つ
       if(r.slot!==n){ crowd.look(n,r.look); r.slot=n; }
       n++;
     }
@@ -23344,21 +23653,28 @@ const Walk=(()=>{
   /* ================= 操作 ================= */
   function has(k){ return keys.has(k)||[...press.values()].includes(k); }
   function movement(dt){
-    let f=Number(has("w")||has("arrowup"))-Number(has("s")||has("arrowdown"));
+    // v175: W/S 前後・A/D 左右へ歩く。矢印キーは視点: ←→ 向きを変える・↑↓ 見上げる／見下ろす（同時に押せる。押し始めはゆっくり、押し続けると速く、離すとなめらかに止まる）
+    let f=Number(has("w"))-Number(has("s"));
     let st=Number(has("d"))-Number(has("a"));        // + = 右へ
     const jm=Math.hypot(joy.x,joy.y); let mag=1;     // v79: スマホのスティック（倒した量で速さ、いっぱいに倒すと早足）
     if(jm>0.15){ f=bound(f+joy.y,-1,1); st=bound(st+joy.x,-1,1); mag=Math.min(1,(jm-0.15)/0.6); }
     else if(Pad.WALK.on){ const pm=Math.hypot(Pad.WALK.x,Pad.WALK.y); if(pm>0.05){ f=bound(f+Pad.WALK.y,-1,1); st=bound(st+Pad.WALK.x,-1,1); mag=Math.min(1,pm); } }   // v97: ゲームパッドの左スティック
     const turnIn=Number(has("arrowright")||has("e"))-Number(has("arrowleft")||has("q"));   // + = 右を向く
-    W.turnV+=(turnIn*1.9-W.turnV)*Math.min(1,dt*9);
+    const tiltIn=Number(has("arrowup"))-Number(has("arrowdown"));                         // + = 見上げる
+    W.turnHold=turnIn?(W.turnHold||0)+dt:0; W.tiltHold=tiltIn?(W.tiltHold||0)+dt:0;
+    const tMax=1.25+Math.min(1,W.turnHold/0.7)*1.15, pMax=0.6+Math.min(1,W.tiltHold/0.7)*0.5;   // rad/s: 向きは押し始め 1.25 → 0.7 秒で 2.4、上下は 0.6 → 1.1
+    const ease=(k)=>1-Math.exp(-dt*k);
+    W.turnV+=(turnIn*tMax-W.turnV)*ease(turnIn?8:13);
+    W.tiltV=(W.tiltV||0)+(tiltIn*pMax-(W.tiltV||0))*ease(tiltIn?9:14);
     W.yaw-=W.turnV*dt;                                   // yaw が増えると左を向く（前 = (sin, cos)、右 = (−cos, sin)）
+    { const lo=-1.2, hi=1.15; let pv=W.tiltV; if(pv>0) pv*=Math.min(1,(hi-W.pitch)/0.25); else pv*=Math.min(1,(W.pitch-lo)/0.25); W.pitch=bound(W.pitch+pv*dt,lo,hi); }   // 端では柔らかく止まる
     if(Pad.WALK.on){ W.yaw-=Pad.WALK.lx*2.4*dt; W.pitch=bound(W.pitch-Pad.WALK.ly*1.6*dt,-1.2,1.15); }   // v97: 右スティックで見回す
     if(W.seat){
       if(f>0 || st || has("c_up")){ standUp(); }
       W.vx=W.vz=0; W.speed=0; return;
     }
     // v90: 走る（Shift を押している間・スマホは「走る」ボタン）。歩く 1.4 m/s、走る 4.2 m/s。スティックをいっぱいに倒すと早歩き 2.0 m/s
-    //      車内は 1.8 m/s、階段・エスカレーターは 2.5 m/s まで。加速は 3.5 m/s²・減速は 6 m/s² まで
+    //      車内は 1.8 m/s、階段・エスカレーターは 2.5 m/s まで
     const run=has("shift")||W.runLatch||(Pad.WALK.on&&Pad.WALK.run), len=Math.hypot(f,st);
     let vmax=run?4.2:(jm>0.93?2.0:1.4); vmax*=mag;
     if(f<-0.3) vmax=Math.min(vmax,2.0);   // 後ろ向きには走れない
@@ -23367,11 +23683,20 @@ const Walk=(()=>{
     W.running=run && len>0 && vmax>2.6;
     const fx=Math.sin(W.yaw), fz=Math.cos(W.yaw), rx=-Math.cos(W.yaw), rz=Math.sin(W.yaw);
     let tvx=0,tvz=0; if(len){ tvx=(fx*f+rx*st)/len*vmax; tvz=(fz*f+rz*st)/len*vmax; }
-    { const ex=tvx-W.vx, ez=tvz-W.vz, e=Math.hypot(ex,ez), speeding=Math.hypot(tvx,tvz)>Math.hypot(W.vx,W.vz)-0.01;
-      const lim=(len && speeding?3.5:6)*dt, k1=Math.min(1,dt*(len?7.5:9.5));
-      let sx=ex*k1, sz=ez*k1; const sl=Math.hypot(sx,sz); if(sl>lim && e>0){ sx*=lim/sl; sz*=lim/sl; }
-      if(Math.hypot(sx,sz)<Math.min(e,0.25*dt)){ const m=Math.min(e,0.25*dt)/(e||1); sx=ex*m; sz=ez*m; }
-      W.vx+=sx; W.vz+=sz; }
+    /* v175: 速さと向きを分けて動かす（小回り）。歩く速さなら向きは素早く（10 rad/s）変わり、走っていると大回り（5 rad/s）。
+       ほぼ逆向きへ切り返すときは、いったん減速してから向きを変える。加速 4 m/s²（走り出し 5.5）、減速 7 m/s² */
+    { const cur=Math.hypot(W.vx,W.vz), tgt=Math.hypot(tvx,tvz);
+      let dir=cur>0.05?Math.atan2(W.vx,W.vz):(tgt?Math.atan2(tvx,tvz):0), mag2=cur;
+      if(tgt>0.01){
+        const dT=Math.atan2(tvx,tvz); let d=dT-dir; d=Math.atan2(Math.sin(d),Math.cos(d));
+        if(Math.abs(d)>2.4 && cur>0.7){ mag2=Math.max(0,cur-9*dt); }
+        else {
+          const rate=cur<2.3?10:5.2; dir+=bound(d,-rate*dt,rate*dt);
+          const want=tgt*(1-(cur>2.3?0.3:0.12)*Math.min(1,Math.abs(d)/1.4));
+          mag2=want>cur?Math.min(want,cur+(want>2.3?5.5:4.0)*dt):Math.max(want,cur-7*dt);
+        }
+      } else mag2=Math.max(0,cur-7*dt);
+      W.vx=Math.sin(dir)*mag2; W.vz=Math.cos(dir)*mag2; }
     if(Math.hypot(W.vx,W.vz)<0.02 && !len){ W.vx=W.vz=0; }
     { const sp=Math.hypot(W.vx,W.vz); if(sp>vmax+0.15 && vmax<=2.5){ W.vx*=(vmax+0.15)/sp; W.vz*=(vmax+0.15)/sp; } }   // 車内・階段に入ったらすぐ落とす
     // 1 回に進むのは 0.1m まで（速く走っても薄い壁を抜けないように）
@@ -23380,7 +23705,8 @@ const Walk=(()=>{
     for(let sub=0; sub<nSub; sub++){ const carBefore=W.car; moved+=moveStep(fullX/nSub,fullZ/nSub,dt/nSub); if(W.car!==carBefore) break; }
     W.speed+=(moved/Math.max(dt,0.001)-W.speed)*Math.min(1,dt*8);
     const stride=bound(0.72+0.26*(W.speed-1.4),0.72,1.6);   // 歩幅（m）: 歩く 0.72・走る 1.45 くらい
-    W.feet=(W.feet+moved*Math.PI/stride)%(Math.PI*2);
+    const cyc=avatar&&avatar.hk?avatar.cycle(0,avWalk()):stride*2;   // v175: 自分の姿の 1 周期（2 歩）の長さ
+    W.feet=(W.feet+moved*Math.PI*2/cyc)%(Math.PI*2);
   }
   function moveStep(dx,dz,dt){
     let moved=0;
@@ -23884,49 +24210,83 @@ const Walk=(()=>{
     let fx,fy,fz;
     if(c){ const fl=c.floor(W.lx,W.lz); const q=toWorld(c,W.lx,fl,W.lz); fx=q.x; fy=q.y; fz=q.z; yaw+=carYaw(c); }
     else { fx=W.x; fy=W.y; fz=W.z; }
-    const eye=sitting?(W.seat.h-(c?c.floor(W.lx,W.lz):0)+0.74):1.62;
+    const ht=avatar&&avatar.hk?avatar.height(0):1.72;   // v175: 自分の姿の背の高さ（目の高さ = 背 − 0.11 m）
+    const eye=sitting?(W.seat.h-(c?c.floor(W.lx,W.lz):0)+0.74):ht-0.11;
     const target=fy+eye;
     if(!Number.isFinite(W.camY) || Math.abs(W.camY-target)>3) W.camY=target;
     W.camY+=(target-W.camY)*Math.min(1,dt*(c?20:9));
     const amp=Math.min(1.6,W.speed/1.4*(W.speed>2.2?0.55:1))*(sitting?0:1);   // 走ると少し大きく揺れる
-    const bob=(Math.cos(W.feet*2)*-0.024)*amp, sway=Math.sin(W.feet)*0.012*amp;
+    const bob=(Math.cos(W.feet*2)*-0.02)*amp, sway=Math.sin(W.feet)*0.01*amp;
     const p=W.pitch;
     const dirX=Math.sin(yaw)*Math.cos(p), dirY=Math.sin(p), dirZ=Math.cos(yaw)*Math.cos(p);
+    // v175: 曲がるときに少し傾く（体の傾き。走っているほど大きい）
+    const sp0=Math.hypot(W.vx,W.vz);
     if(W.view==="fp"){
+      const roll=bound(-(W.turnV||0)*0.006*(1+sp0*0.4),-0.025,0.025);
       ex=fx-Math.cos(yaw)*sway; ey=W.camY+bob; ez=fz+Math.sin(yaw)*sway;
       camera.position.set(ex,ey,ez);
-      camera.lookAt(ex+dirX,ey+dirY,ez+dirZ);
+      camera.up.set(Math.cos(yaw)*Math.sin(roll),Math.cos(roll),-Math.sin(yaw)*Math.sin(roll));
+      camera.lookAt(ex+dirX,ey+dirY,ez+dirZ); camera.up.set(0,1,0);
     }else{
-      const tp=Math.max(0.15,Math.min(1.35,0.55-p)), dist=W.dist;
-      let px=fx-Math.sin(yaw)*Math.cos(tp)*dist, py=fy+1.5+Math.sin(tp)*dist, pz=fz-Math.cos(yaw)*Math.cos(tp)*dist;
-      if(c){   // 車内では天井と壁の内側に
-        const q=toLocal(c,px,py,pz), fl=c.floor(W.lx,W.lz);
-        const k=Math.min(1, Math.max(0.05,(c.ceil-0.2-fl-1.5)/Math.max(0.01,q.y-fl-1.5)));
-        let lx=W.lx+(q.x-W.lx)*k, ly=fl+1.5+(q.y-fl-1.5)*k, lz=W.lz+(q.z-W.lz)*k;
-        lx=bound(lx,-c.wx+0.22,c.wx-0.22); lz=bound(lz,c.zMin+0.2,c.zMax-0.2);   /* v155: 手前の切り取り面が壁を削らない距離 */
-        const w=toWorld(c,lx,ly,lz); px=w.x; py=w.y; pz=w.z;
+      /* v175: 後ろから見る視点: 頭の少し上を中心に、見ている向き（矢印キー・マウス）に合わせて回る。見上げるとカメラは下へ回り込み、地面より下には行かない。
+         カメラの位置はばねで追う（向きを変えたときに急に飛ばない） */
+      const dist=W.dist, pv={x:fx,y:fy+(sitting?1.0:ht*0.9),z:fz};
+      let px=pv.x-dirX*dist, py=pv.y-dirY*dist+0.25, pz=pv.z-dirZ*dist;
+      if(c){   // 車内: 頭の位置からカメラへの線を、床・天井・壁の内側の箱で切る（見上げても床の下や屋根の外に出ない）
+        const fl=c.floor(W.lx,W.lz), a=toLocal(c,pv.x,pv.y,pv.z).clone(), q=toLocal(c,px,py,pz).clone();
+        const lo=[-c.wx+0.22,fl+0.3,c.zMin+0.2], hi=[c.wx-0.22,c.ceil-0.18,c.zMax-0.2], A=[a.x,a.y,a.z], Q=[q.x,q.y,q.z];
+        let t1=1; for(let i=0;i<3;i++){ const d=Q[i]-A[i]; if(Math.abs(d)<1e-6) continue; const ta=(lo[i]-A[i])/d, tb=(hi[i]-A[i])/d; t1=Math.min(t1,Math.max(ta,tb)); }
+        t1=Math.max(0.04,t1);
+        const w=toWorld(c,A[0]+(Q[0]-A[0])*t1,bound(A[1]+(Q[1]-A[1])*t1,lo[1],hi[1]),A[2]+(Q[2]-A[2])*t1); px=w.x; py=w.y; pz=w.z;
       }else{
         const roof=Station.ceil(fx,fz,fy);
         if(roof!==null && py>roof-0.25) py=roof-0.25;
-        const g=Car.hAt(px,pz,py); if(Number.isFinite(g) && py<g+0.4) py=g+0.4;
+        const g=Car.hAt(px,pz,py); if(Number.isFinite(g) && py<g+0.35) py=g+0.35;
+        if(py<fy+0.45) py=fy+0.45;   // 見上げても足もと（ホーム・歩道の段）より下には回り込まない
       }
-      camera.position.set(px,py,pz);
-      camera.lookAt(fx,fy+1.25,fz);
+      const cp=W.camP||(W.camP={x:px,y:py,z:pz,ok:false});
+      if(!cp.ok || c || Math.hypot(cp.x-px,cp.z-pz)>6){ cp.x=px; cp.y=py; cp.z=pz; cp.ok=true; }
+      else { const k=1-Math.exp(-dt*16); cp.x+=(px-cp.x)*k; cp.y+=(py-cp.y)*k; cp.z+=(pz-cp.z)*k; }
+      camera.position.set(cp.x,cp.y,cp.z);
+      camera.lookAt(cp.x+dirX,cp.y+dirY,cp.z+dirZ);
     }
+    if(W.view==="fp" && W.camP) W.camP.ok=false;
     /* v155: 徒歩モードは手前の切り取り面を近くする。0.3 m のままだと、壁ぎわに立ったとき（体の半径 0.18 m）に内装の壁と車体が画面の端で削れて外が見えていた */
     { const nr=c?0.08:0.12; if(camera.fov!==68 || camera.near!==nr){ camera.fov=68; camera.near=nr; camera.updateProjectionMatrix(); } }
-    // 自分の姿（上から見る視点のとき）
+    // 自分の姿（後ろから見る視点のとき）
     if(avatar){
       if(W.view==="tp"){
-        let ay=W.avYaw??yaw; const sp=Math.hypot(W.vx,W.vz);
-        if(sitting) ay=yaw; else if(sp>0.15){ let tgt=Math.atan2(W.vx,W.vz)+(c?carYaw(c):0); let d=tgt-ay; d=Math.atan2(Math.sin(d),Math.cos(d)); ay+=d*Math.min(1,dt*10); }
+        /* v175: 体の向きは進む向きへ（歩く速さなら素早く・走っていると少しゆっくり）。止まっているときは見ている向きへゆっくり。曲がると内側に傾く */
+        let ay=W.avYaw??yaw; const sp=sp0;
+        { const ax=c?W.lx:fx, az=c?W.lz:fz;   // 瞬間移動（駅前へ・乗り降り等）のあとは見ている向きにそろえる（乗り物の中は車内の位置で比べる）
+          if(W.avP && (W.avP.c!==c || Math.hypot(W.avP.x-ax,W.avP.z-az)>3)) ay=yaw;
+          W.avP=W.avP||{}; W.avP.x=ax; W.avP.z=az; W.avP.c=c; }
+        if(sitting) ay=yaw;
+        else { let tgt=sp>0.15?Math.atan2(W.vx,W.vz)+(c?carYaw(c):0):ay; let d=tgt-ay; d=Math.atan2(Math.sin(d),Math.cos(d));
+          const rate=sp<2.3?11:7.5, step=bound(d*Math.min(1,dt*12),-rate*dt,rate*dt); ay+=step; W.avTurn=(W.avTurn||0)+((step/Math.max(dt,1e-3))-(W.avTurn||0))*Math.min(1,dt*8); }
         W.avYaw=ay;
+        const lean=sitting?0:bound(-(W.avTurn||0)*sp*0.028,-0.16,0.16);
         const h=sitting?W.seat.h-0.79-(c?c.floor(W.lx,W.lz):0)+fy:fy;
-        _q.setFromAxisAngle(_up,ay); _v.set(fx,h,fz); _m.compose(_v,_q,_s);
-        avatar.set(0,_m,W.feet,sitting?-1:W.hailT>0&&W.speed<0.4?-3:W.speed<1.5?Math.min(1,W.speed/1.25):Math.min(2,1+(W.speed-1.5)/1.6)); avatar.commit(1);   // 2 = 走る
+        _e.set(0,ay,lean,"YXZ"); _q.setFromEuler(_e); _v.set(fx,h,fz); _m.compose(_v,_q,_s);
+        if(W.avLook) W.avLook.outdoor=!c && Station.ceil(fx,fz,fy)===null;   // 雨の日は外を歩くときだけ傘
+        avatar.set(0,_m,W.feet,avWalk()); avatar.commit(1);
       }else avatar.commit(0);
     }
   }
+  const _e=new THREE.Euler();
+  /* v175: 自分の姿（G キーで次の人へ。選んだ人はこのブラウザに保存） */
+  const AV_KEY="okaden.walkAv";
+  function avatarLook(){ const L=HumanKit.chars; if(!L.length) return {top:"#2f4c6e",bot:"#2a2d33",hair:"#1a1512",ext:"#333"};
+    let name=null; try{ name=localStorage.getItem(AV_KEY); }catch(_){}
+    let ci=L.findIndex(c=>c.name===name); if(ci<0) ci=Math.max(0,L.findIndex(c=>c.name==="m2"));
+    return W.avLook={ci,seed:3,tint:[1,1,1,1],ext:"#1c1c1e",outdoor:true}; }
+  const AV_DESC={suit:"スーツ",casual:"普段着",work:"作業着",sport:"運動着"};
+  function nextAvatar(){ const L=HumanKit.chars; if(!avatar||!avatar.hk||!L.length) return; const cur=avatarLook().ci, ci=(cur+1)%L.length;
+    try{ localStorage.setItem(AV_KEY,L[ci].name); }catch(_){}
+    avatar.look(0,W.avLook={ci,seed:3,tint:[1,1,1,1],ext:"#1c1c1e",outdoor:true});
+    const c=L[ci], t=c.tags.find(x=>AV_DESC[x]); toast("自分の姿: "+(ci+1)+"/"+L.length+"（"+(c.sex==="f"?"女性":"男性")+(c.tags.includes("old")?"・高齢":c.tags.includes("middle")?"・中年":"")+(t?"・"+AV_DESC[t]:"")+"）"+(W.view==="fp"?" — V で後ろから見られます":"")); }
+  // 自分の姿の動き: 0 立つ・1 歩く・2 走る、-1 座る、-3 手を上げる（タクシー）
+  function avWalk(){ if(W.seat) return -1; if(W.hailT>0&&W.speed<0.4) return -3; return W.speed<1.5?Math.min(1,W.speed/1.25):Math.min(2,1+(W.speed-1.5)/1.6); }
   let spoken=false;
   function announce(s){
     if(!spoken) return; const u=jaUtter(s,0.94,0.65); if(!u) return;
@@ -24244,7 +24604,7 @@ const Walk=(()=>{
     action.hidden=!W.car;
     nearby.textContent=W.taxi?(TX.phase==="drive"?"後ろの席に座っています · V で視点切替":""):TX.standNow&&!TX.c?TX.standNow.name+" · H でタクシーを呼べます":W.car?(W.seat?"座っています · W か C で立ちます":r.dwell>0?"扉から外へ歩くと降ります"+(r.kind==="bus"?"（前の扉）":""):seat?"近くの席に座れます":"走行中 · 空いている席に近づくと座れます"):
       boardable?(boardable.kind==="bus"?"中の扉から乗ります · 座席に近づくと C で座れます":"扉に向かって歩くと乗れます"):shown?shown.l.label+" · "+shown.l.dest+"行き":"";   // v97: 乗れる便の名前を 2 行続けて出していた → 2 行目は乗り方
-    $("walk-view").textContent=tk(W.view==="fp"?"視点: 一人称 [V]":"視点: 見下ろし [V]");
+    $("walk-view").textContent=tk(W.view==="fp"?"視点: 一人称 [V]":"視点: 後ろから [V]");
     board(r);
     if(touchUI() && nearby.textContent) nearby.textContent=tk(nearby.textContent);
     syncQuick();
@@ -24284,7 +24644,7 @@ const Walk=(()=>{
     if(S.car) S.car.visible=false;
     Trams.clearAll(); Traffic.reset();
     Station.build();
-    crowd=Peds.crowd(160); SC.mesh=Peds.crowd(SC_N); avatar=Peds.crowd(1); avatar.look(0,{top:"#2f4c6e",bot:"#2a2d33",hair:"#1a1512",ext:"#333"});
+    crowd=Peds.crowd(160); SC.mesh=Peds.crowd(SC_N); avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true}); avatar.look(0,avatarLook());
     buildServices(); Bus.walkPoles();
     const startKind=new URLSearchParams(location.search).get("start");
     const departing=services.find(l=>l.kind===startKind && l.stops[0].entry)||
@@ -24323,6 +24683,7 @@ const Walk=(()=>{
     if(k==="h"){ if(!e.repeat) hail(); e.preventDefault(); return; }
     if(k==="m"){ if(!e.repeat) toggleSound(); e.preventDefault(); return; }
     if(k==="i"){ if(!e.repeat) toggleTT(); e.preventDefault(); return; }   // v87: 停留所の時刻表
+    if(k==="g"){ if(!e.repeat) nextAvatar(); e.preventDefault(); return; }   // v175: 自分の姿を変える
     if(["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright","q","e","shift"].includes(k)){
       keys.add(k);e.preventDefault();
     }
@@ -24380,7 +24741,7 @@ const Walk=(()=>{
     if(!qView) return;
     const t=$("walk-taxi-btn"); qTaxi.hidden=t.hidden; qTaxi.textContent=tk(t.textContent); qTaxi.classList.add("hot");
     qAct.hidden=action.hidden; qAct.disabled=action.disabled; qAct.textContent=tk(action.textContent);
-    qView.textContent=W.view==="fp"?"視点: 一人称":"視点: 見下ろし";
+    qView.textContent=W.view==="fp"?"視点: 一人称":"視点: 後ろから";
     syncRun();
   }
   function stationExit(stop,platform){
@@ -24636,7 +24997,7 @@ function loop(now){
   const dt=Math.min(driving ? 0.20 : 0.05, elapsed);
   Pad.poll(dt);
   if(Trams.ready) simTraffic(Math.min(dt,0.075));
-  Stream.tick(); HiStream.tick(); ShopFronts.tick(); WallDetail.tick(); MarkAdd.tick(); Env.tick(dt);
+  Stream.tick(); HiStream.tick(); ShopFronts.tick(); WallDetail.tick(); MarkAdd.tick(); Env.tick(dt); HumanKit.tick(dt);
   updateSun(); if(S._waterTex){ S._waterTex.offset.x=(S.t*0.012)%1; S._waterTex.offset.y=(S.t*0.007)%1; }
   if(S.mode==="car"||S.mode==="bus"){ S.t+=dt; advanceDriving(Car.tick,dt); Stuck.tick(dt); if(S.car) S.car.visible=false; Car.updateCam(dt); Car.hud();
     if(S.mode==="bus"){ Bus.tick(dt, S.t); S.clock=Bus.bd.clk; const L=Loc.update(dt, Car.C.x, Car.C.z, (Bus.data&&Bus.data.short)||"西大寺線"); if(L && L.v) Bus.setLimit(L.v); }
