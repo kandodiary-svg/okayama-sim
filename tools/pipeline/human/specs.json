@@ -1,0 +1,474 @@
+[
+{
+"name": "m1",
+"sex": "m",
+"tags": [
+"casual",
+"young"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.42,
+"height": 0.55
+},
+"skin": "young_asian_male",
+"clothes": [
+"male_casualsuit03"
+],
+"shoes": [
+"shoes02"
+],
+"hair": "short02",
+"brow": "eyebrow001",
+"hairCol": "dark"
+},
+{
+"name": "m2",
+"sex": "m",
+"tags": [
+"casual"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.5,
+"height": 0.5,
+"weight": 0.45
+},
+"skin": "young_asian_male",
+"clothes": [
+"toigo_fisherman_sweater"
+],
+"bottom": [
+"toigo_wool_pants"
+],
+"shoes": [
+"toigo_ankle_boots_male"
+],
+"glasses": [
+"kwnet_at_optical_glasses"
+],
+"hair": "culturalibre_hair_02",
+"brow": "eyebrow002",
+"hairCol": "black"
+},
+{
+"name": "m3",
+"sex": "m",
+"tags": [
+"casual"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.55,
+"weight": 0.6,
+"height": 0.45
+},
+"skin": "young_asian_male",
+"clothes": [
+"namuhekam_male_polo_shirt"
+],
+"bottom": [
+"cortu_cargo_pants"
+],
+"shoes": [
+"shoes01"
+],
+"hair": "short04",
+"brow": "eyebrow003",
+"hairCol": "dark"
+},
+{
+"name": "m4",
+"sex": "m",
+"tags": [
+"suit"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.52,
+"height": 0.55
+},
+"skin": "young_asian_male",
+"clothes": [
+"toigo_male_suit_3"
+],
+"shoes": [
+"shoes04"
+],
+"hair": "short03",
+"brow": "eyebrow001",
+"hairCol": "black"
+},
+{
+"name": "m5",
+"sex": "m",
+"tags": [
+"suit",
+"middle"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.72,
+"weight": 0.62,
+"height": 0.42
+},
+"skin": "middleage_asian_male",
+"clothes": [
+"toigo_male_suit_tie_and_jacket"
+],
+"shoes": [
+"shoes04"
+],
+"glasses": [
+"kwnet_at_optical_glasses"
+],
+"hair": "short02",
+"brow": "eyebrow004",
+"hairCol": "dark"
+},
+{
+"name": "m6",
+"sex": "m",
+"tags": [
+"work",
+"middle"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.66,
+"muscle": 0.6,
+"height": 0.5
+},
+"skin": "middleage_asian_male",
+"clothes": [
+"male_worksuit01"
+],
+"shoes": [
+"shoes03"
+],
+"hair": "short01",
+"brow": "eyebrow002",
+"hairCol": "dark"
+},
+{
+"name": "m7",
+"sex": "m",
+"tags": [
+"casual",
+"old"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.9,
+"weight": 0.55,
+"height": 0.35
+},
+"skin": "old_asian_male",
+"clothes": [
+"male_casualsuit05"
+],
+"shoes": [
+"shoes01"
+],
+"hair": "short03",
+"brow": "eyebrow004",
+"hairCol": "grey"
+},
+{
+"name": "m8",
+"sex": "m",
+"tags": [
+"casual",
+"young"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.36,
+"weight": 0.4,
+"height": 0.6
+},
+"skin": "young_asian_male",
+"clothes": [
+"elvs_crude_t-shirt_male"
+],
+"bottom": [
+"cortu_cargo_pants"
+],
+"shoes": [
+"shoes02"
+],
+"hair": "cortu_short_messy_hair",
+"brow": "eyebrow003",
+"hairCol": "dark"
+},
+{
+"name": "m9",
+"sex": "m",
+"tags": [
+"suit",
+"middle"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.62,
+"height": 0.5,
+"weight": 0.55
+},
+"skin": "middleage_asian_male",
+"clothes": [
+"toigo_male_double-breasted_suit"
+],
+"shoes": [
+"shoes04"
+],
+"hair": "short01",
+"brow": "eyebrow001",
+"hairCol": "black"
+},
+{
+"name": "m10",
+"sex": "m",
+"tags": [
+"casual",
+"young"
+],
+"macro": {
+"gender": 1.0,
+"age": 0.45,
+"height": 0.5
+},
+"skin": "young_asian_male",
+"clothes": [
+"male_casualsuit06"
+],
+"shoes": [
+"shoes06"
+],
+"hair": "short04",
+"brow": "eyebrow002",
+"hairCol": "brown"
+},
+{
+"name": "f1",
+"sex": "f",
+"tags": [
+"suit"
+],
+"macro": {
+"gender": 0.0,
+"age": 0.45,
+"height": 0.45
+},
+"skin": "young_asian_female",
+"clothes": [
+"toigo_female_suit"
+],
+"shoes": [
+"toigo_ballet_flats"
+],
+"hair": "toigo_blunt_bob",
+"brow": "eyebrow010",
+"hairCol": "dark"
+},
+{
+"name": "f2",
+"sex": "f",
+"tags": [
+"casual",
+"young"
+],
+"macro": {
+"gender": 0.0,
+"age": 0.4,
+"height": 0.5,
+"weight": 0.42
+},
+"skin": "young_asian_female",
+"clothes": [
+"toigo_fisherman_sweater"
+],
+"bottom": [
+"toigo_long_full_skirt"
+],
+"shoes": [
+"toigo_ankle_boots_female"
+],
+"hair": "o4saken_long01",
+"brow": "eyebrow011",
+"hairCol": "dark"
+},
+{
+"name": "f3",
+"sex": "f",
+"tags": [
+"casual",
+"young"
+],
+"macro": {
+"gender": 0.0,
+"age": 0.38,
+"height": 0.45
+},
+"skin": "young_asian_female",
+"clothes": [
+"joepal_crude_t-shirt_female"
+],
+"bottom": [
+"toigo_skirt_with_lace_ruffle"
+],
+"shoes": [
+"toigo_ballet_flats"
+],
+"hair": "rehmanpolanski_hair_bun_brown",
+"brow": "eyebrow010",
+"hairCol": "brown"
+},
+{
+"name": "f4",
+"sex": "f",
+"tags": [
+"casual"
+],
+"macro": {
+"gender": 0.0,
+"age": 0.5,
+"height": 0.5
+},
+"skin": "young_asian_female",
+"clothes": [
+"toigo_shift_dress"
+],
+"shoes": [
+"toigo_mj_cloth_shoes"
+],
+"hair": "toigo_curled_under_bob_with_bangs",
+"brow": "eyebrow012",
+"hairCol": "dark"
+},
+{
+"name": "f5",
+"sex": "f",
+"tags": [
+"suit",
+"middle"
+],
+"macro": {
+"gender": 0.0,
+"age": 0.68,
+"weight": 0.58,
+"height": 0.4
+},
+"skin": "middleage_asian_female",
+"clothes": [
+"female_elegantsuit01"
+],
+"shoes": [
+"toigo_ballet_flats"
+],
+"hair": "bob02",
+"brow": "eyebrow011",
+"hairCol": "dark"
+},
+{
+"name": "f6",
+"sex": "f",
+"tags": [
+"casual",
+"old"
+],
+"macro": {
+"gender": 0.0,
+"age": 0.9,
+"weight": 0.58,
+"height": 0.28
+},
+"skin": "old_asian_female",
+"clothes": [
+"toigo_fisherman_sweater"
+],
+"bottom": [
+"toigo_wool_pants"
+],
+"shoes": [
+"toigo_mj_cloth_shoes"
+],
+"hair": "bob01",
+"brow": "eyebrow010",
+"hairCol": "grey"
+},
+{
+"name": "f7",
+"sex": "f",
+"tags": [
+"casual",
+"young"
+],
+"macro": {
+"gender": 0.0,
+"age": 0.36,
+"height": 0.5,
+"muscle": 0.55
+},
+"skin": "young_asian_female",
+"clothes": [
+"joepal_crude_t-shirt_female"
+],
+"shoes": [
+"toigo_ballet_flats"
+],
+"hair": "ponytail01",
+"brow": "eyebrow012",
+"hairCol": "dark",
+"bottom": [
+"toigo_long_full_skirt"
+]
+},
+{
+"name": "f8",
+"sex": "f",
+"tags": [
+"suit"
+],
+"macro": {
+"gender": 0.0,
+"age": 0.5,
+"height": 0.5
+},
+"skin": "young_asian_female",
+"clothes": [
+"toigo_female_double-breasted_suit"
+],
+"shoes": [
+"toigo_ballet_flats"
+],
+"hair": "littleright_bobcut_hair",
+"brow": "eyebrow010",
+"hairCol": "black"
+},
+{
+"name": "f9",
+"sex": "f",
+"tags": [
+"casual",
+"young"
+],
+"macro": {
+"gender": 0.0,
+"age": 0.42,
+"height": 0.48
+},
+"skin": "young_asian_female",
+"clothes": [
+"joepal_crude_t-shirt_female"
+],
+"bottom": [
+"toigo_wool_pants"
+],
+"shoes": [
+"toigo_mj_cloth_shoes"
+],
+"hair": "long01",
+"brow": "eyebrow011",
+"hairCol": "dark"
+}
+]
