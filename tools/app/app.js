@@ -7841,25 +7841,47 @@ function railShell(sections, width, length, materials){
   geo.computeVertexNormals();
   return new THREE.Mesh(geo,materials);
 }
-function rollingGear(root, centers, gauge, radius, frameWidth, wheelbase){
-  const dark=new THREE.MeshLambertMaterial({color:0x282a2c});
-  const steel=new THREE.MeshPhongMaterial({color:0x4a4e51,shininess:38});
-  const box=(w,h,d,x,y,z)=>{
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),dark);
-    mesh.position.set(x,y,z); root.add(mesh);
-  };
-  const treads=new THREE.InstancedMesh(new THREE.CylinderGeometry(radius,radius,0.12,16),steel,centers.length*4);
-  const hubs=new THREE.InstancedMesh(new THREE.CylinderGeometry(radius*0.48,radius*0.48,0.15,12),dark,centers.length*4);
-  const wheel=new THREE.Object3D(); wheel.rotation.z=Math.PI/2;
-  let i=0;
-  for(const center of centers){
-    box(frameWidth*0.66,radius*0.75,wheelbase+0.32,0,radius,center);
-    for(const dz of [-wheelbase/2,wheelbase/2]) for(const s of [-1,1]){
-      wheel.position.set(s*gauge/2,radius,center+dz); wheel.updateMatrix();
-      treads.setMatrixAt(i,wheel.matrix); hubs.setMatrixAt(i++,wheel.matrix);
+// v170: 台車を作り直す。側梁（車輪の間が下がった形）・軸箱・軸ばね・横梁・制輪子・車軸・フランジつき車輪。部品は 2 つの形（鋼・黒）にまとめて共有する（描画の数を増やさない）
+const RG_CACHE=new Map();
+function rgMerge(parts){
+  let n=0; const P=[]; for(const [geo,m] of parts){ const g=(geo.index?geo.toNonIndexed():geo.clone()); g.applyMatrix4(m); P.push(g); n+=g.attributes.position.count; }
+  const pos=new Float32Array(n*3), nor=new Float32Array(n*3); let o=0;
+  for(const g of P){ pos.set(g.attributes.position.array,o*3); nor.set(g.attributes.normal.array,o*3); o+=g.attributes.position.count; g.dispose(); }
+  const out=new THREE.BufferGeometry(); out.setAttribute("position",new THREE.BufferAttribute(pos,3)); out.setAttribute("normal",new THREE.BufferAttribute(nor,3)); out.computeBoundingSphere(); return out;
+}
+function rgBogie(gauge, r, fw, wb, top){
+  const key=[gauge,r,fw,wb,top].join("|"); if(RG_CACHE.has(key)) return RG_CACHE.get(key);
+  const M=(x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1)=>new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),new THREE.Vector3(sx,sy,sz));
+  const steel=[], dark=[], B=(w,h,d)=>new THREE.BoxGeometry(w,h,d), C=(r1,r2,h,s=16,open=false)=>new THREE.CylinderGeometry(r1,r2,h,s,1,open);
+  const hz=wb/2, xs=gauge/2, xf=Math.min(fw/2, xs+0.17);
+  for(const dz of [-hz,hz]){
+    dark.push([C(r*0.13,r*0.13,gauge+0.2,10),M(0,r,dz,0,0,Math.PI/2)]);                       // 車軸
+    for(const s of [-1,1]){
+      steel.push([C(r,r,0.1,20,true),M(s*xs,r,dz,0,0,Math.PI/2)]);                              // 踏面（磨かれた輪だけ）
+      dark.push([C(r*1.07,r*1.07,0.025,20),M(s*(xs-0.06),r,dz,0,0,Math.PI/2)]);                 // フランジ（内側）
+      dark.push([C(r*0.985,r*0.985,0.096,20),M(s*xs,r,dz,0,0,Math.PI/2)]);                      // 車輪の板部（黒く見える）
+      dark.push([C(r*0.26,r*0.3,0.08,12),M(s*(xs+0.08),r,dz,0,0,Math.PI/2)]);                   // ボス
+      dark.push([B(0.16,r*0.46,0.24),M(s*xf,top?Math.min(r,top-0.24):r,dz)]);                                            // 軸箱
+      if(!top) for(let k=0;k<3;k++) dark.push([new THREE.TorusGeometry(0.055,0.016,5,10),M(s*xf,r+r*0.3+k*0.045,dz,Math.PI/2)]);   // 軸ばね
+      dark.push([B(0.07,r*0.5,0.1),M(s*xs*0.98,r*1.05,dz+(dz>0?-1:1)*(r+0.06))]);               // 制輪子（車輪の内側の面）
     }
   }
-  root.add(treads,hubs);
+  // 側梁: 軸箱の上は高く、車輪の間は下へ張り出す
+  const sh=new THREE.Shape(), L=hz+0.22, yt=top?top:r*1.72, yb=top?top-0.12:r*1.18, yl=top?Math.max(0.1,top-0.26):r*0.62;
+  sh.moveTo(-L,yt); sh.lineTo(L,yt); sh.lineTo(L,yb); sh.lineTo(hz-0.15,yb); sh.quadraticCurveTo(hz-0.35,yl,hz-0.55,yl); sh.lineTo(-hz+0.55,yl); sh.quadraticCurveTo(-hz+0.35,yl,-hz+0.15,yb); sh.lineTo(-L,yb); sh.closePath();
+  const sg=new THREE.ExtrudeGeometry(sh,{depth:0.08,bevelEnabled:false});
+  for(const s of [-1,1]) dark.push([sg,M(s*xf-0.04,0,0,0,Math.PI/2,0)]);
+  dark.push([B(xf*2,top?0.12:r*0.42,0.34),M(0,top?top-0.07:r*1.3,0)]);                                                // 横梁
+  if(!top) dark.push([C(0.2,0.2,0.16,14),M(0,r*1.62,0)]);                                                // 心皿
+  const out={steel:rgMerge(steel),dark:rgMerge(dark)}; sg.dispose(); RG_CACHE.set(key,out); return out;
+}
+const RG_STEEL=new THREE.MeshPhongMaterial({color:0x6a6e71,shininess:60,specular:0x555555}), RG_DARK=new THREE.MeshLambertMaterial({color:0x26282a});
+function rollingGear(root, centers, gauge, radius, frameWidth, wheelbase, top){
+  const b=rgBogie(gauge,radius,frameWidth,wheelbase,top||0), out=[];
+  for(const center of centers){
+    const g=new THREE.Group(); g.position.z=center; g.add(new THREE.Mesh(b.steel,RG_STEEL), new THREE.Mesh(b.dark,RG_DARK)); g.userData.bogie=true; root.add(g); out.push(g);
+  }
+  return out;
 }
 function exteriorFinish(map, color=0xffffff){
   if(map){
@@ -8011,8 +8033,7 @@ function makeCarBody(withPanto,dest){
     [2.30,1.20,half-0.24,-half-MOMO_EXT,0.92,0.30,0.24], [2.92,1.17,half-0.42,-half-MOMO_EXT,0.92,0.30,0.22],
     [3.20,1.08,half-0.53,-half-MOMO_EXT,0.86,0.28,0.18], [3.34,0.96,half-0.62,-half-MOMO_EXT,0.76,0.24,0.16]
   ],width,length,[side(true),side(false),roof,dark,nose,dark]));
-  rollingGear(g,[1.62],1.067,0.31,1.44,1.72);
-  { const fr=g.children[g.children.length-3]; fr.scale.y=0.5; fr.position.y=0.18; }   // 台車枠は低床の床（0.36m）より下に収める
+  rollingGear(g,[1.62],1.067,0.31,1.44,1.72,0.34);   // v170: 低床車の台車の枠は床（0.36m）より下に収める
   // 屋根の上: 長さの 7 割にわたる丸い機器カバー
   g.add(roundShell([
     [3.22,0.90,2.55,-3.45,0.55,0.50,0.45], [3.46,0.86,2.47,-3.37,0.55,0.45,0.40],
