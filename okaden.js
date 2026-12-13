@@ -1786,8 +1786,9 @@ const Post = (() => {
       s += texture2D(t, vUv + uPx * vec2(-2.0, 0.0)).rgb + texture2D(t, vUv + uPx * vec2(2.0, 0.0)).rgb + texture2D(t, vUv + uPx * vec2(0.0, -2.0)).rgb + texture2D(t, vUv + uPx * vec2(0.0, 2.0)).rgb;
       s += (texture2D(t, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(t, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(t, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(t, vUv + uPx * vec2(1.0, 1.0)).rgb) * 2.0;
       gl_FragColor = vec4(s / 12.0 * 1.15 + texture2D(tAdd, vUv).rgb * uW, 1.0); }`);
-  const compM = mk({ tColor: { value: null }, tAO: { value: null }, tBloom: { value: null }, uPx: { value: new THREE.Vector2() }, uAO: { value: 0.85 }, uBloom: { value: 0.2 }, uSharp: { value: 0.22 }, uVig: { value: 0.16 }, uSat: { value: 1.18 }, uDbg: { value: 0 } },
-    `uniform sampler2D tColor, tAO, tBloom; uniform vec2 uPx; uniform float uAO, uBloom, uSharp, uVig, uSat, uDbg; varying vec2 vUv;
+  const HZ = { c: new THREE.Color(0xc9dcee), s: new THREE.Color(0xf4f0e4), d: 0, m: 0, dir: new THREE.Vector3(0, 1, 0) };
+  const compM = mk({ tColor: { value: null }, tAO: { value: null }, tBloom: { value: null }, uPx: { value: new THREE.Vector2() }, tDepth: { value: null }, uNear: { value: 0.3 }, uFar: { value: 3500 }, uTan: { value: new THREE.Vector2(1, 1) }, uHzC: { value: HZ.c }, uHzS: { value: HZ.s }, uHzD: { value: 0 }, uHzM: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uAO: { value: 0.85 }, uBloom: { value: 0.2 }, uSharp: { value: 0.22 }, uVig: { value: 0.16 }, uSat: { value: 1.18 }, uDbg: { value: 0 } },
+    DEPTH + `uniform sampler2D tColor, tAO, tBloom; uniform vec2 uPx; uniform float uAO, uBloom, uSharp, uVig, uSat, uDbg; varying vec2 vUv; uniform vec3 uHzC, uHzS, uSunV; uniform float uHzD, uHzM;
     const float TK = 0.66, TA = 0.975;   // v90: 白飛びしない肩（0.66 までは元のまま、明るい所はゆるやかに 0.975 に近づく。色相を保つ）
     float shT(float x){ if(x <= TK) return x; float r = TA - TK, t = (x - TK) / r; return TK + r * t * inversesqrt(1.0 + t * t); }
     vec3 tone(vec3 c){ vec3 pc = vec3(shT(c.r), shT(c.g), shT(c.b)); float m = max(c.r, max(c.g, c.b)); vec3 hc = c * (shT(m) / max(m, 1e-4)); return mix(pc, hc, 0.5); }
@@ -1796,6 +1797,11 @@ const Post = (() => {
       vec3 nb = (texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
       vec3 dif = c - nb; c += clamp(dif, -0.08, 0.08) * uSharp * 4.0 * (1.0 - smoothstep(0.08, 0.3, length(dif)));
       c *= mix(1.0, texture2D(tAO, vUv).r, uAO);
+      if(uHzM > 0.0){   /* v154: 霞（空気遠近）。遠いほど空気の色に寄り、太陽の方向は明るく暖かい。空（一番奥）は元のまま */
+        float hd = texture2D(tDepth, vUv).x;
+        if(hd < 0.99999){ float hz = vZ(vUv); vec3 ray = normalize(vP(vUv, hz)); float dist = length(vP(vUv, hz));
+          float sg = max(dot(ray, uSunV), 0.0); float f = (1.0 - exp(-dist * uHzD)) * uHzM;
+          vec3 hc = mix(uHzC, uHzS, sg * sg * sg * 0.85); c = mix(c, hc, f) + uHzS * (f * sg * sg * sg * sg * 0.10); } }
       c += texture2D(tBloom, vUv).rgb * uBloom;
       c = max(c, 0.0); c = tone(c);
       { vec3 cc = clamp(c, 0.0, 1.0); c += (cc * cc * (3.0 - 2.0 * cc) - cc) * 0.28 * (1.0 - smoothstep(0.62, 0.92, cc)); }   // v58: 日なたと日陰の差を写真に近く（ゆるい S 字）。v90: 明るい所では弱める
@@ -1846,6 +1852,7 @@ const Post = (() => {
       for(let i = 1; i < bl.length; i++){ downM.uniforms.t.value = bl[i - 1].d.texture; downM.uniforms.uPx.value.set(0.5 / bl[i - 1].w, 0.5 / bl[i - 1].h); pass(downM, bl[i].d); }
       let src = bl[bl.length - 1].d;
       for(let i = bl.length - 2; i >= 0; i--){ upM.uniforms.t.value = src.texture; upM.uniforms.tAdd.value = bl[i].d.texture; upM.uniforms.uPx.value.set(0.5 / bl[i + 1].w, 0.5 / bl[i + 1].h); pass(upM, bl[i].u); src = bl[i].u; }
+      { const u = compM.uniforms; u.tDepth.value = rt.depthTexture; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uTan.value.set(tanX, tanY); u.uHzD.value = HZ.d; u.uHzM.value = HZ.m; u.uSunV.value.copy(HZ.dir).transformDirection(cam.matrixWorldInverse); }
       compM.uniforms.tColor.value = rt.texture; compM.uniforms.tAO.value = aoA.texture; compM.uniforms.tBloom.value = src.texture; compM.uniforms.uPx.value.set(1 / W, 1 / H);
       compM.uniforms.uAO.value = aoOn ? (inV ? 1.0 : night > 0.5 ? 0.6 : 0.85) : 0; compM.uniforms.uBloom.value = night > 0.5 ? 0.75 : night > 0.2 ? 0.35 : 0.12;
       pass(compM, null);
@@ -1853,7 +1860,8 @@ const Post = (() => {
   }
   function set(on){ want = !!on; if(!want) free(); W = H = 0; try { Prefs.setM("post", want); } catch(e){} syncBtn(); }
   function syncBtn(){ document.querySelectorAll(".post-opt").forEach(b => { b.classList.toggle("on", want); b.textContent = "画質: " + (want ? "最高" : "標準"); }); }
-  return { render, set, syncBtn, get on(){ return want && ok && !failed; }, setAO(v){ aoOn = !!v; }, get rt(){ return rt; }, _m: { aoM, compM, brightM } };
+  function haze(hz, wet, dir){ HZ.c.setHex(hz[0]); HZ.s.setHex(hz[1]); HZ.d = hz[2] * (wet ? 2.2 : 1); HZ.m = hz[3] ? Math.min(0.8, hz[3] * (wet ? 1.35 : 1)) : 0; if(wet){ const g = new THREE.Color(0x9aa2aa); HZ.c.lerp(g, 0.6); HZ.s.lerp(g, 0.75); } HZ.dir.copy(dir); }
+  return { haze, render, set, syncBtn, get on(){ return want && ok && !failed; }, setAO(v){ aoOn = !!v; }, get rt(){ return rt; }, _m: { aoM, compM, brightM } };
 })();
 window.__Post = Post;
 /* v153: 空の映り込み（SkyEnv）。いま画面に出ている空（時間帯・天気・雲・太陽）を 6 面の画像に写し、
@@ -4683,6 +4691,85 @@ const NightL = (() => {
   }
   return { setLamps, tick, head, patch, U };
 })();
+/* v161: 路面・歩道・軌道敷の質感（Poly Haven の CC0 素材）。もとの色はそのまま、近くでは実物の粒・ひび・むらを重ね、
+   法線の凹凸で日なたの陰影、太陽の照り返し、空の映り込み（雨では水たまり）を足す。スマホの軽量版と ?gpbr=0 では使わない */
+const GroundPBR = (() => {
+  const OFF = /[?&]gpbr=0/.test(location.search);
+  const one = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
+  const SETS = {
+    asphalt: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: 1 / 1.5, k: 0.5, nk: 0.8, g: 0 },
+    mixed: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: 1 / 1.5, k: 0.3, nk: 0.6, g: 1 },
+    concrete: { file: "concrete_floor_worn_001", mean: [0.337, 0.339, 0.330], sc: 1 / 3.2, k: 1.0, nk: 0.9, g: 0 } };
+  const KIND = { asphalt: "asphalt", trackbed: "asphalt", paving: "concrete", island: "concrete", ortho: "mixed" };
+  const C = { uGpSun: { value: new THREE.Vector3(0, 1, 0) }, uGpSunC: { value: new THREE.Color(0) }, uGpWet: { value: 0 } };
+  let started = false;
+  function load(){
+    if(started) return; started = true;
+    const L = new THREE.TextureLoader(), an = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    for(const k in SETS){ const S = SETS[k]; let n = 0; if(S.share) continue;
+      for(const [u, suf] of [["d", "diff"], ["n", "nor"], ["r", "rough"]]) L.load("textures/pbr/" + S.file + "_" + suf + "_1k.jpg", (t) => {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = an; S.U["uGp" + u.toUpperCase()].value = t; if(++n === 3) S.U.uGpK.value = 1;
+        for(const j in SETS) if(SETS[j].share === S){ SETS[j].U["uGp" + u.toUpperCase()].value = t; if(n === 3) SETS[j].U.uGpK.value = 1; } }); }
+  }
+  for(const k in SETS){ const S = SETS[k]; S.U = { uGpD: { value: one(128, 128, 128) }, uGpN: { value: one(128, 128, 255) }, uGpR: { value: one(200, 200, 200) }, uGpK: { value: 0 }, uGpMean: { value: new THREE.Vector3(...S.mean) }, uGpP: { value: new THREE.Vector4(S.sc, S.k, S.nk, S.g) } }; }
+  SETS.mixed.share = SETS.asphalt;
+  function patch(m, kind){
+    const S = SETS[KIND[kind] || kind]; if(OFF || LITE || !S) return m;
+    load();
+    const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
+    m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|gp1";
+    m.extensions = Object.assign(m.extensions || {}, { derivatives: true });
+    m.onBeforeCompile = (sh, r) => {
+      if(prev) prev(sh, r);
+      if(sh.fragmentShader.indexOf("* getShadowMask();") < 0 || sh.fragmentShader.indexOf("#include <envmap_fragment>") < 0) return;
+      for(const k in S.U) sh.uniforms[k] = S.U[k]; for(const k in C) sh.uniforms[k] = C[k];
+      sh.uniforms.uSkyCube = SkyEnv.U.uSkyCube; sh.uniforms.uSkyK = SkyEnv.U.uSkyK;
+      sh.vertexShader = "varying vec3 vGpW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vGpW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = "uniform sampler2D uGpD; uniform sampler2D uGpN; uniform sampler2D uGpR; uniform float uGpK; uniform vec3 uGpMean; uniform vec4 uGpP; uniform vec3 uGpSun; uniform vec3 uGpSunC; uniform float uGpWet; uniform samplerCube uSkyCube; uniform float uSkyK; varying vec3 vGpW;\n" + sh.fragmentShader
+        .replace("#include <color_fragment>", `#include <color_fragment>
+        vec3 gpN = vec3(0.0, 1.0, 0.0); float gpR = 0.85, gpF = 0.0, gpSh = 1.0, gpWet = 0.0;
+        { float gdd = distance(vGpW, cameraPosition);
+          vec3 gG = normalize(cross(dFdx(vGpW), dFdy(vGpW))); if(gG.y < 0.0) gG = -gG;
+          gpF = uGpK * (1.0 - smoothstep(110.0, 300.0, gdd)) * smoothstep(0.72, 0.9, gG.y);
+          if(uGpP.w > 0.5) gpF *= 1.0 - smoothstep(0.012, 0.05, diffuseColor.g - 0.5 * (diffuseColor.r + diffuseColor.b));
+          if(gpF > 0.001){
+            vec2 tp = vGpW.xz * uGpP.x;
+            float fa = smoothstep(18.0, 70.0, gdd);
+            vec3 d1 = texture2D(uGpD, tp).rgb, d2 = texture2D(uGpD, tp * 0.19 + vec2(0.37, 0.11)).rgb;
+            float mac = texture2D(uGpD, tp * 0.043 + vec2(0.61, 0.27)).g / uGpMean.g, mac2 = texture2D(uGpD, tp.yx * 0.0131 + vec2(0.2, 0.8)).g / uGpMean.g;
+            vec3 det = mix(d1 / uGpMean, vec3(1.0) + (d2 / uGpMean - 1.0) * 0.35, fa);
+            det = mix(vec3(1.0), det, uGpP.y) * (1.0 + (mac - 1.0) * 0.55 + (mac2 - 1.0) * 0.5);
+            diffuseColor.rgb *= mix(vec3(1.0), clamp(det, 0.35, 1.9), gpF);
+            vec3 n1 = texture2D(uGpN, tp).xyz * 2.0 - 1.0, n2 = texture2D(uGpN, tp * 0.19 + vec2(0.37, 0.11)).xyz * 2.0 - 1.0;
+            vec2 nxy = mix(n1.xy, n2.xy, fa) * uGpP.z * (1.0 - 0.6 * smoothstep(60.0, 200.0, gdd));
+            gpR = clamp(mix(texture2D(uGpR, tp).g, texture2D(uGpR, tp * 0.19 + vec2(0.37, 0.11)).g, fa) - (mac - 1.0) * 0.25, 0.3, 1.0);
+            gpWet = uGpWet * smoothstep(0.86, 1.12, 0.5 * (mac + mac2) + (1.0 - d2.g / uGpMean.g) * 0.25);
+            nxy *= 1.0 - 0.9 * gpWet;
+            gpN = normalize(gG + vec3(nxy.x, 0.0, nxy.y) * gpF);
+            diffuseColor.rgb *= 1.0 - 0.38 * gpWet;
+          }
+        }`)
+        .replace("* getShadowMask();", "* (gpSh = getShadowMask()) * mix(1.0, clamp(dot(gpN, uGpSun) / max(uGpSun.y, 0.16), 0.3, 1.8), gpF * step(0.02, uGpSun.y));")
+        .replace("#include <envmap_fragment>", `#include <envmap_fragment>
+        if(gpF > 0.001){
+          vec3 gV = normalize(cameraPosition - vGpW), gH = normalize(gV + uGpSun);
+          float rgh = mix(gpR, 0.07, gpWet), ga = rgh * rgh, ga2 = ga * ga;
+          float NH = max(dot(gpN, gH), 0.0), dn = NH * NH * (ga2 - 1.0) + 1.0, gD = ga2 / (3.14159 * dn * dn);
+          float VH = max(dot(gV, gH), 0.0), NV = max(dot(gpN, gV), 0.0), NL = max(dot(gpN, uGpSun), 0.0);
+          float gFr = 0.04 + 0.96 * pow(1.0 - VH, 5.0);
+          vec3 spec = uGpSunC * min(gD * gFr * NL * 0.785 / max(VH * VH, 0.08), 2.2) * gpSh;
+          float fs = 0.04 + 0.96 * pow(1.0 - NV, 5.0);
+          float amt = fs * mix(0.30 * (1.0 - rgh), 1.0, gpWet) * uSkyK * gpF;
+          vec3 sky = textureCube(uSkyCube, reflect(-gV, mix(gpN, vec3(0.0, 1.0, 0.0), 0.5 * gpWet)), rgh * 5.0).rgb;
+          outgoingLight = mix(outgoingLight, sky, clamp(amt, 0.0, 0.85)) + spec * gpF;
+        }`);
+    };
+    m.needsUpdate = true; return m;
+  }
+  function env(dir, col, wet){ C.uGpSun.value.copy(dir); C.uGpSunC.value.copy(col); C.uGpWet.value = wet ? 1 : 0; }
+  return { patch, env, C, SETS, enabled: !OFF };
+})();
+window.__GroundPBR = GroundPBR;
 /* v71: 電停・駅前の台（ホーム）の上面。地面の高さのデータには入っていないので、データの三角形のうち
    上を向き、地面より 8cm〜1.3m 高い面を集めて徒歩の足もとの高さに使う */
 const StopTops = (() => {
@@ -4761,11 +4848,12 @@ const StopTops = (() => {
 })();
 const STCUT={box:new THREE.Matrix4(), m:{value:new THREE.Matrix4()}, on:{value:0}};   // v71: 駅舎の東口の抜き
 const Env = (() => {
+  const LOOK0 = /[?&]look=0/.test(location.search);   // v154: ?look=0 で前の光（太陽と日陰の差が小さい・霞なし）
   const P = {
-    morning: { sun:[0.78,0.32,0.30], sunC:0xffd9a8, sunI:1.0, hemi:[0xf4ead8,0x5b5448,0.56], skyL:0xe6d8c8, skyH:0x4a86d0, fog:0xdcd8d2, near:420, far:2400, exp:1.0, night:0 },
-    noon:    { sun:[-0.45,0.82,0.38], sunC:0xfff2de, sunI:1.02, hemi:[0xe4eef8,0x5d574b,0.58], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 },
-    evening: { sun:[-0.86,0.2,0.1], sunC:0xffa15a, sunI:0.98, hemi:[0xf2c8a8,0x4a3d36,0.47], skyL:0xf3b98a, skyH:0x6d7fa6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 },
-    night:   { sun:[-0.3,0.7,0.5], sunC:0x8da6d6, sunI:0.12, hemi:[0x40506e,0x14161c,0.32], skyL:0x1a2438, skyH:0x05080f, fog:0x141a26, near:150, far:1100, exp:0.9, night:1 },
+    morning: LOOK0 ? { sun:[0.78,0.32,0.30], sunC:0xffd9a8, sunI:1.0, hemi:[0xf4ead8,0x5b5448,0.56], hz:[0,0,0,0], skyL:0xe6d8c8, skyH:0x4a86d0, fog:0xdcd8d2, near:420, far:2400, exp:1.0, night:0 } : { sun:[0.78,0.32,0.30], sunC:0xffd2a0, sunI:1.22, hemi:[0xe6dcd6,0x7a6a58,0.70], hz:[0xe9d6c4,0xffdcb0,0.0020,0.42], skyL:0xe6d8c8, skyH:0x4a86d0, fog:0xdcd8d2, near:420, far:2400, exp:1.0, night:0 },
+    noon:    LOOK0 ? { sun:[-0.45,0.82,0.38], sunC:0xfff2de, sunI:1.02, hemi:[0xe4eef8,0x5d574b,0.58], hz:[0,0,0,0], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 } : { sun:[-0.45,0.82,0.38], sunC:0xfff1da, sunI:1.14, hemi:[0xd6e4f6,0x6e665a,0.62], hz:[0xc9dcee,0xf4f0e4,0.0011,0.30], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 },
+    evening: LOOK0 ? { sun:[-0.86,0.2,0.1], sunC:0xffa15a, sunI:0.98, hemi:[0xf2c8a8,0x4a3d36,0.47], hz:[0,0,0,0], skyL:0xf3b98a, skyH:0x6d7fa6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 } : { sun:[-0.86,0.2,0.1], sunC:0xffac68, sunI:1.26, hemi:[0xe2c8c0,0x8a6c56,0.74], hz:[0xe8bfa0,0xffc88c,0.0030,0.55], skyL:0xf3b98a, skyH:0x6d7fa6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 },
+    night:   { sun:[-0.3,0.7,0.5], sunC:0x8da6d6, sunI:0.12, hemi:[0x40506e,0x14161c,0.32], hz:[0x182030,0x202838,0.0012,0.25], skyL:0x1a2438, skyH:0x05080f, fog:0x141a26, near:150, far:1100, exp:0.9, night:1 },
   };
   const st = { time:"noon", rain:false };
   const NIGHT_U = { value:0 }, WET_U = { value:0 };
@@ -4942,6 +5030,8 @@ const Env = (() => {
       SKY_U.uCloudC.value.setHex(CL[0]); SKY_U.uCloudS.value.setHex(CL[1]); SKY_U.uCloud.value = wet ? 0.95 : (st.time === "evening" ? 0.5 : 0.36); SKY_U.uStar.value = wet ? 0 : (p.night > 0.5 ? 1 : 0);
       if(wet){ SKY_U.uCloudC.value.lerp(new THREE.Color(p.night > 0.5 ? 0x161a22 : 0xa4abb3), 0.6); SKY_U.uCloudS.value.lerp(new THREE.Color(p.night > 0.5 ? 0x0b0d12 : 0x7c838c), 0.6); } }
     SkyEnv.update();   // v152: 空の映り込みを撮り直す
+    GroundPBR.env(SUN_DIR, sun.color.clone().multiplyScalar(sun.intensity * (p.night > 0.5 ? 0.15 : 1)), wet);
+    Post.haze(p.hz, wet, SUN_DIR);   // v161: 太陽の方向へ明るい霞（空気遠近）
     NIGHT_U.value = p.night; Veh.setNight(p.night); Veh.setRain(wet);   // v41.14: 雨の日は車の窓に水滴・ワイパー
     for(const [k, m] of Object.entries(MATS)){ const kind = k.replace(/_\d+$/,""); apply1(m, kind); }
     buildLamps(); if(lamps){ lamps.visible = p.night > 0.3; lamps.material.opacity = p.night; }
@@ -6727,9 +6817,9 @@ function mat(c, atlas, ortho){
   switch(c.mat){
     case "tex": m = new THREE.MeshLambertMaterial({map:atlas[c.page], emissive:0x161616, emissiveMap:atlas[c.page]}); sharpFacade(m, true); break;
     case "texhi": m = new THREE.MeshLambertMaterial({map:atlas[c.page], emissive:0x161616, emissiveMap:atlas[c.page]}); sharpFacade(m, false); break;
-    case "ortho": m = new THREE.MeshLambertMaterial({map:ortho[c.page], emissive:0x1c1c1c, emissiveMap:ortho[c.page]}); groundDetail(m); NightL.patch(m); break;
+    case "ortho": m = new THREE.MeshLambertMaterial({map:ortho[c.page], emissive:0x1c1c1c, emissiveMap:ortho[c.page]}); groundDetail(m); NightL.patch(m); GroundPBR.patch(m, "ortho"); break;
     case "asphalt": case "paving": case "island": case "grass": case "trackbed":
-      m = NightL.patch(new THREE.MeshLambertMaterial({map:TEX[c.mat], vertexColors:true})); break;
+      m = NightL.patch(new THREE.MeshLambertMaterial({map:TEX[c.mat], vertexColors:true})); if(c.mat !== "grass") GroundPBR.patch(m, c.mat); break;
     case "paint": m = NightL.patch(new THREE.MeshLambertMaterial({vertexColors:true, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-8})); break;
     case "rail": m = new THREE.MeshPhongMaterial({vertexColors:true, shininess:60, specular:0x666666, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-6}); break;
     case "fence": m = new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide}); break;
@@ -7857,10 +7947,10 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
     const m1 = new THREE.Mesh(g1, mat({ mat: "color", layer: "bridge" })); m1.castShadow = true; m1.receiveShadow = true; grp.add(m1);
     if(SP.length){ const g4 = new THREE.BufferGeometry(); g4.setAttribute("position", new THREE.Float32BufferAttribute(SP, 3)); g4.setAttribute("uv", new THREE.Float32BufferAttribute(SU, 2));
       g4.setAttribute("color", new THREE.Float32BufferAttribute(new Array(SP.length).fill(0.95), 3)); g4.computeVertexNormals();
-      const m4 = new THREE.Mesh(g4, new THREE.MeshLambertMaterial({ map: (typeof TEX !== "undefined" && TEX.paving) || null, vertexColors: true, side: THREE.DoubleSide })); NightL.patch(m4); m4.receiveShadow = true; grp.add(m4); }
+      const m4 = new THREE.Mesh(g4, new THREE.MeshLambertMaterial({ map: (typeof TEX !== "undefined" && TEX.paving) || null, vertexColors: true, side: THREE.DoubleSide })); NightL.patch(m4.material); GroundPBR.patch(m4.material, "paving"); m4.receiveShadow = true; grp.add(m4); }
     if(AP.length){ const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(AP, 3)); g2.setAttribute("uv", new THREE.Float32BufferAttribute(AU, 2));
       g2.setAttribute("color", new THREE.Float32BufferAttribute(new Array(AP.length).fill(0.97), 3)); g2.computeVertexNormals();
-      const m2 = new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ map: (typeof TEX !== "undefined" && TEX.asphalt) || null, vertexColors: true, side: THREE.DoubleSide })); NightL.patch(m2); m2.receiveShadow = true; grp.add(m2); }
+      const m2 = new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ map: (typeof TEX !== "undefined" && TEX.asphalt) || null, vertexColors: true, side: THREE.DoubleSide })); NightL.patch(m2.material); GroundPBR.patch(m2.material, "asphalt"); m2.receiveShadow = true; grp.add(m2); }
     if(RP.length){ const g3 = new THREE.BufferGeometry(); g3.setAttribute("position", new THREE.Float32BufferAttribute(RP, 3)); g3.setAttribute("uv", new THREE.Float32BufferAttribute(RU, 2)); g3.setAttribute("color", new THREE.Float32BufferAttribute(RC, 3)); g3.computeVertexNormals();
       const m3 = new THREE.Mesh(g3, mat({ mat: "railing", layer: "brail" })); m3.castShadow = true; grp.add(m3); }
     grp.traverse(o => { o.matrixAutoUpdate = false; o.updateMatrix(); });
