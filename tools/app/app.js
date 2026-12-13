@@ -22049,23 +22049,30 @@ const Walk=(()=>{
       passage.blocks.push(...colB); conc.blocks.push(...colB); shinC.blocks.push(...colB);   // v90: 柱は通り抜けない
       for(let v=-74;v<10;v+=6){ ib.box(lampM,0.18,0.02,14,v,YC+CH-0.02,0); if(v>wH.v0-0.5 && v<wH.v1+0.5) ib.box(lampM,0.18,0.02,7,v,YC+CH-0.02,-25.5); else ib.box(lampM,0.18,0.02,20,v,YC+CH-0.02,-19); }
       // 改札の列（中央改札口: 通路と在来線コンコースの境 u=−8。新幹線のりかえ口: v=12）
-      const gateRow=(axis,fixed,a0,n,step0)=>{ const blocks=[];
+      const GK=(KS&&typeof GateKit!=="undefined")?[]:null, gkBlk=[], GKK=GK?StaKit.Kit():null;   // v184: 自動改札機は GateKit（?stakit=0 で前の箱）。屋内なので天井を屋根として陰りを付ける
+      if(GKK) GKK.roofs.push({x0:-80,x1:27,z0:-31,z1:10,y:YC+CH});
+      const gateRow=(axis,fixed,a0,n,step0,mode,name,wide)=>{ const blocks=[];   // wide: 端の通路を車いす用に広げる
+        if(GK){ const cabs=[]; for(let k=0;k<n;k++){ const c=a0+k*step0+(k===n-1?(wide||0):0); cabs.push(axis==="v"?[c,fixed]:[fixed,c]);
+            blocks.push(axis==="v"?{u0:fixed-0.93,u1:fixed+0.93,v0:c-0.14,v1:c+0.14}:{u0:c-0.14,u1:c+0.14,v0:fixed-0.93,v1:fixed+0.93}); }
+          const R=GateKit.row(GKK,null,{cabs,ry:axis==="v"?0:Math.PI/2,y:YC,mode,name}); GK.push(R);
+          for(const a of R.aisles){ const b=a.blk; gkBlk.push({get u0(){return b.z0;},get u1(){return b.z1;},get v0(){return b.x0;},get v1(){return b.x1;}}); }
+          return blocks; }
         for(let k=0;k<n;k++){ const c=a0+k*step0;
           if(axis==="v"){ B(gateM,fixed-0.8,fixed+0.8,c-0.11,c+0.11,YC,YC+0.98); B(gateTop,fixed-0.8,fixed+0.8,c-0.12,c+0.12,YC+0.98,YC+1.02); B(icM,fixed+0.35,fixed+0.6,c-0.1,c+0.1,YC+1.02,YC+1.03); ib.box(k%3?greenM:redM,0.06,0.05,0.04,c,YC+1.05,fixed+0.75);
             blocks.push({u0:fixed-0.85,u1:fixed+0.85,v0:c-0.14,v1:c+0.14}); }
           else { B(gateM,c-0.11,c+0.11,fixed-0.8,fixed+0.8,YC,YC+0.98); B(gateTop,c-0.12,c+0.12,fixed-0.8,fixed+0.8,YC+0.98,YC+1.02); B(icM,c-0.1,c+0.1,fixed+0.35,fixed+0.6,YC+1.02,YC+1.03);
             blocks.push({u0:c-0.14,u1:c+0.14,v0:fixed-0.85,v1:fixed+0.85}); } }
         return blocks; };
-      const cg=gateRow("v",-8,-6,13,1.0);
-      const wallsU=[{u0:-8.12,u1:-7.88,v0:-78,v1:-6.2},{u0:-8.12,u1:-7.88,v0:6.2,v1:12.2}];
+      const cg=gateRow("v",-8,-6,13,1.0,j=>({p:j===11||j%4!==3,m:j===11||j%4!==1}),"中央改札口",0.35);   // v184: 通路ごとに入場だけ・出場だけ・両方（端の表示が緑の矢印／赤）
+      const wallsU=[{u0:-8.12,u1:-7.88,v0:-78,v1:-6.2},{u0:-8.12,u1:-7.88,v0:GK?6.55:6.2,v1:12.2}];
       for(const w of wallsU){ B(glassMat(),w.u0+0.1,w.u1-0.1,w.v0,w.v1,YC,YC+2.2); B(steel,w.u0,w.u1,w.v0,w.v1,YC,YC+0.12); B(steel,w.u0,w.u1,w.v0,w.v1,YC+2.2,YC+2.3); }
-      B(wallW,-8.15,-7.85,-6.2,6.2,YC+2.4,YC+CH);
+      B(wallW,-8.15,-7.85,-6.2,GK?6.55:6.2,YC+2.4,YC+CH);
       sign(["JR中央改札口","Central Gate"],{},-7.75,0,YC+2.7,3.6,0.62,FACE_U);
       sign(["在来線 のりば  1〜10","新幹線のりかえ口  →"],{},-8.25,0,YC+2.7,3.6,0.62,FACE_MU);
       const bt=boardTex({faces:new Set(["A1","B3","B4","C7","C8","D9","D10"])},"在来線  発車時刻"); bt.encoding=THREE.sRGBEncoding;
       for(const v of [-4,4]){ const m=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.75),new THREE.MeshBasicMaterial({map:bt})); m.position.set(v,YC+2.05,-7.7); root.add(m); }
-      const sg=gateRow("u",12,-26,13,1.0);
-      const wallsV=[{u0:-30,u1:-26.2,v0:11.88,v1:12.12},{u0:-13.8,u1:-8,v0:11.88,v1:12.12}];
+      const sg=gateRow("u",12,-26,13,1.0,j=>({p:j%5!==2,m:j%5!==4}),"新幹線のりかえ口",0.3);
+      const wallsV=[{u0:-30,u1:-26.2,v0:11.88,v1:12.12},{u0:GK?-13.45:-13.8,u1:-8,v0:11.88,v1:12.12}];
       for(const w of wallsV){ B(glassMat(),w.u0,w.u1,w.v0+0.1,w.v1-0.1,YC,YC+2.2); B(steel,w.u0,w.u1,w.v0,w.v1,YC,YC+0.12); B(steel,w.u0,w.u1,w.v0,w.v1,YC+2.2,YC+2.3); }
       sign(["新幹線のりかえ口","Shinkansen Transfer Gate"],{bg:"#1d4f8a"},-20,11.7,YC+2.5,4.2,0.7,FACE_MV);
       sign(["新幹線 21〜24番のりば","新大阪・東京 / 広島・博多 方面"],{bg:"#1d4f8a"},-12.6,20,YC+2.6,3.4,0.6,FACE_U);
@@ -22198,9 +22205,10 @@ const Walk=(()=>{
       passage.blocks.push(...cg, ...wallsU, ...shopsP.flat());
       conc.blocks.push(...cg, ...wallsU, ...sg, ...wallsV, ...shopsC.flat());
       shinC.blocks.push(...sg, ...wallsV);
+      if(GK){ passage.blocks.push(...gkBlk); conc.blocks.push(...gkBlk); shinC.blocks.push(...gkBlk); }   // v184: 通れない向きから入ると閉まる扉
       // 駅舎の東の壁を入口の所だけ消す（PLATEAU の外壁）
       setCut(false); STCUT.on.value=1;
-      ib.build(root); if(KS) StaKit.Kit && KS.build(root,{name:"stakit"}); escFinish(); scene.add(root); built=true;
+      ib.build(root); if(KS) StaKit.Kit && KS.build(root,{name:"stakit"}); if(GK){ GKK.build(root,{name:"gatekit"}); for(const R of GK) GateKit.attach(R,root); gates=GK; } escFinish(); scene.add(root); built=true;
       try { jrBlocks(); } catch(e){ console.warn("jrBlocks", e); }
       // v78: 島式ホームの反対側の線路に、発車を待っている電車（動かない）
       for(const pk of parkList.slice(0,0)){ try {   // v90: 動かない・扉の開かない電車は置かない（在来線はぜんぶ乗れる列車が走る）
@@ -22368,11 +22376,13 @@ const Walk=(()=>{
       STCUT.box.makeBasis(new THREE.Vector3(N.x,0,N.z),new THREE.Vector3(0,1,0),new THREE.Vector3(T.x,0,T.z)).setPosition(x,c.y,z);
       STCUT.box.scale(new THREE.Vector3(c.hv,c.hy,c.hu)); STCUT.m.value.copy(STCUT.box).invert();
     }
-    let escT=0;
+    let escT=0, gates=null, gateT=0;
+    const gateSnd=k=>{ try{ if(k==="ok") Snd.walkIC(); else Snd.chime(); }catch(e){} };
     function update(x,z,y){ if(!built) return; liveUpdate(1/30); const [u,v]=uvOf(x,z);
+      if(gates){ const t=performance.now()/1000, dt=Math.min(0.1,gateT?t-gateT:0); gateT=t; const on=Math.abs(y-YC)<0.8; for(const R of gates) GateKit.update(R,dt,v,u,on,gateSnd); }   // v184: 改札の扉・表示器
       if(escMesh && Math.hypot(u+11,v+26)<140){ escT=performance.now()/1000; escAnim(escT); } setCut(u>-33 && u<11 && v>-81 && v<27.0 && y>YG-1.5); const t=performance.now(); if(cutIn && t-jrT>1000){ jrT=t; jrScan(); } }
     function eastEntrance(){ build(); if(!built) return null; const [x,z]=xzOf(0,31); return {x,z,y:Car.hAt(x,z),yaw:Math.atan2(-N.x,-N.z)}; }
-    return { build, floor, walk, ceil, belt, platformFor, faceTrack, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;}, get parked(){return parked;}, get floors(){return floors;}, parkTrack, stairAt(x,z,y){ const p=pick(x,z,y); return !!(p&&p.f&&typeof p.f.y==="function"); } };
+    return { build, floor, walk, ceil, belt, platformFor, faceTrack, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;}, get parked(){return parked;}, get floors(){return floors;}, get gates(){return gates;}, parkTrack, stairAt(x,z,y){ const p=pick(x,z,y); return !!(p&&p.f&&typeof p.f.y==="function"); } };
   })();
 
 
