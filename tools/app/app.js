@@ -600,7 +600,12 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
       if(Array.isArray(o.material)) o.material = o.material.map(x => conv(x, ctx)); else o.material = conv(o.material, ctx); });
     return root;
   }
-  return { apply, conv, setNight, rbox: (w, h, d, r) => OFF ? new THREE.BoxGeometry(w, h, d) : rbox(w, h, d, r), U, get on(){ return !OFF; }, roomTex, _cache: cache };
+  // v172: 絵の前照灯（VP_LAMPUV）を尾灯（赤）にした材質。編成の後ろ向きの先頭車（新幹線の鼻）に使う
+  const TAIL = new Map();
+  function tail(m){ if(!m || !m.userData || !m.userData.vpLmp) return m; if(TAIL.has(m.uuid)) return TAIL.get(m.uuid);
+    const n = m.clone(); n.defines = Object.assign({}, m.defines); n.userData = Object.assign({}, m.userData, { vpLmp: m.userData.vpLmp.map(v => v.clone()), vpLmpC: m.userData.vpLmpC.map(c => c.x < 0 || c.lengthSq() === 0 ? c.clone() : new THREE.Vector3(2.0, 0.12, 0.1)) });
+    patch(n, n.userData.pbrKind); TAIL.set(m.uuid, n); return n; }
+  return { apply, conv, setNight, tail, rbox: (w, h, d, r) => OFF ? new THREE.BoxGeometry(w, h, d) : rbox(w, h, d, r), U, get on(){ return !OFF; }, roomTex, _cache: cache };
 })();
 window.__VehPBR = VehPBR;
 const world = new THREE.Group(); scene.add(world);
@@ -16673,15 +16678,15 @@ const JR = (() => {
           // 前照灯（細長い）
           const [l0, l1] = N.lamp;
           if(mk === "rs700"){ }   // レールスターの前照灯は窓の下の黒い「バイザー」の中（下で描く）
-          else if(ST.slim){ c.fillStyle = "#1c2226"; c.beginPath(); c.ellipse(X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4, h * 0.016, 0, 0, 7); c.fill(); c.fillStyle = "#fbfcf4"; c.beginPath(); c.ellipse(X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4 - 1, h * 0.014, 0, 0, 7); c.fill(); }
+          else if(ST.slim){ c.fillStyle = "#1c2226"; c.beginPath(); c.ellipse(X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4, h * 0.016, 0, 0, 7); c.fill(); c.fillStyle = "#fbfcf4"; c.beginPath(); c.ellipse(X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4 - 1, h * 0.014, 0, 0, 7); c.fill(); lampRec(c, X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4 - 1, h * 0.014, "h"); }
           else { c.fillStyle = "#1c2226"; c.beginPath(); c.ellipse(X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2, h * 0.018, -sd * 0.12, 0, 7); c.fill();
-            c.fillStyle = "#fbfcf4"; c.beginPath(); c.ellipse(X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2 - 2, h * 0.015, -sd * 0.12, 0, 7); c.fill(); }
+            c.fillStyle = "#fbfcf4"; c.beginPath(); c.ellipse(X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2 - 2, h * 0.015, -sd * 0.12, 0, 7); c.fill(); lampRec(c, X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2 - 4, h * 0.012, "h"); }
         }
         // 運転台の窓（上の中心）
         const [s0, s1] = N.scr, [w0, w1] = N.scrA;
         if(mk === "rs700"){   // 窓から下へ黒い帯（バイザー）を伸ばし、その下の縁に横長の前照灯 2 つ
           const [l0, l1] = N.lamp, la = N.lampA + 0.035; c.fillStyle = "#14191c"; c.beginPath(); c.moveTo(X(s0 - 0.04), Y(0.5 - w0)); c.lineTo(X(s1), Y(0.5 - w1)); c.lineTo(X(s1), Y(0.5 + w1)); c.lineTo(X(s0 - 0.04), Y(0.5 + w0)); c.lineTo(X(l0 - 0.02), Y(0.5 + la)); c.lineTo(X(l1 + 0.02), Y(0.5 + la)); c.lineTo(X(l1 + 0.02), Y(0.5 - la)); c.lineTo(X(l0 - 0.02), Y(0.5 - la)); c.closePath(); c.fill();
-          for(const sd of [1, -1]){ const a0 = 0.5 - sd * (la - 0.008), a1 = 0.5 - sd * (la - 0.075); c.fillStyle = "#eef2ea"; c.fillRect(X(l0 + (l1 - l0) * 0.45), Y(Math.min(a0, a1)), X(l1) - X(l0 + (l1 - l0) * 0.45), Math.abs(Y(a1) - Y(a0))); }
+          for(const sd of [1, -1]){ const a0 = 0.5 - sd * (la - 0.008), a1 = 0.5 - sd * (la - 0.075); c.fillStyle = "#eef2ea"; c.fillRect(X(l0 + (l1 - l0) * 0.45), Y(Math.min(a0, a1)), X(l1) - X(l0 + (l1 - l0) * 0.45), Math.abs(Y(a1) - Y(a0))); { const x0 = X(l0 + (l1 - l0) * 0.45), ww = X(l1) - x0, hh = Math.abs(Y(a1) - Y(a0)); lampRec(c, x0 + ww / 2, Y(Math.min(a0, a1)) + hh / 2, ww / 2 + 3, hh / 2 + 2, "h"); } }
         }
         c.fillStyle = "#0f1417"; c.beginPath();
         c.moveTo(X(s0), Y(0.5 - w0)); c.quadraticCurveTo(X((s0 + s1) / 2), Y(0.5 - w0 - 0.012), X(s1), Y(0.5 - w1)); c.lineTo(X(s1 + 0.01), Y(0.5)); c.lineTo(X(s1), Y(0.5 + w1)); c.quadraticCurveTo(X((s0 + s1) / 2), Y(0.5 + w0 + 0.012), X(s0), Y(0.5 + w0)); c.closePath(); c.fill();
@@ -17440,7 +17445,8 @@ const JR = (() => {
       const z = fz(l.y), z2 = fz(l.y + 0.05), tilt = Math.atan2(z - z2, 0.05);
       const g = l.r != null ? new THREE.CylinderGeometry(l.r * 0.92, l.r * 0.92, 0.03, 24).rotateX(Math.PI / 2) : VehPBR.rbox(l.w * 0.96, l.h * 0.92, 0.03, Math.min(l.w, l.h) * 0.42);
       const m = new THREE.Mesh(g, head ? LMP.hOff : LMP.tOff); m.position.set(x, l.y, z + 0.004); m.rotation.x = tilt; m.userData.lampK = head ? "h" : "t"; m.userData.noPBR = true; o.add(m); } }
-  function litLamps(o){ const f = !!o.userData.flip; for(const m of o.children) if(m.userData.lampK){ const h = m.userData.lampK === "h"; m.material = h ? (f ? LMP.hOff : LMP.hOn) : (f ? LMP.tOn : LMP.tOff); } }   // v159: room = 車内の床・天井の高さ（描かれた窓の奥に車内を描く）
+  function litLamps(o){ const f = !!o.userData.flip; for(const m of o.children) if(m.userData.lampK){ const h = m.userData.lampK === "h"; m.material = h ? (f ? LMP.hOff : LMP.hOn) : (f ? LMP.tOn : LMP.tOff); }
+    if(f) o.traverse(m => { if(m.isMesh && !Array.isArray(m.material) && m.material.userData && m.material.userData.vpLmp) m.material = VehPBR.tail(m.material); }); }   // v172: 新幹線の鼻の絵の灯火は後ろ向きなら赤   // v159: room = 車内の床・天井の高さ（描かれた窓の奥に車内を描く）
   function buildRailCar0(mk,lead,pan){
     if(MODELS[mk].nose<3) return RB[mk] ? railBody(mk,lead,pan) : commuterBody(mk,lead,pan);
     const key=mk+"/"+lead+"/"+pan;
