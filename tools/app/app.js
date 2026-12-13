@@ -102,7 +102,7 @@ const LQ = (i => ({ lv: i,
 const Crumb = (() => {
   const K = "okaden.crumb"; let prev = null;
   try { prev = JSON.parse(localStorage.getItem(K) || "null"); } catch(e){}
-  const NAME = { boot:"起動", core:"地形・道路の格子", ground:"地面", chunks:"建物", stream:"周りの街", traffic:"車の通り道", signals:"信号", peds:"歩行者", jr:"JR", bus_loc_free:"バス・地名", end:"仕上げ", ready:"開始の直後", play:"遊んでいる途中" };
+  const NAME = { boot:"起動", fetch:"データの取り寄せ", core:"地形・道路の格子", ground:"地面", chunks:"建物", stream:"周りの街", traffic:"車の通り道", signals:"信号", peds:"歩行者", jr:"JR", bus_loc_free:"バス・地名", end:"仕上げ", ready:"開始の直後", play:"遊んでいる途中" };
   let last = null;
   function set(stage, extra){ last = [stage, extra]; try { localStorage.setItem(K, JSON.stringify({ stage, extra: extra || "", mode: PMODE, page: PAGE, v: PAGE_VERSION, lv: LITE_LV, t: Date.now(), clean: false })); } catch(e){} }
   function clean(){ try { const o = JSON.parse(localStorage.getItem(K) || "null"); if(o && !o.clean){ o.clean = true; localStorage.setItem(K, JSON.stringify(o)); } } catch(e){} }
@@ -128,9 +128,13 @@ const LiteNote = (() => {
   const d = document.createElement("div"); d.id = "lite-note";
   d.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;background:rgba(24,32,44,.94);color:#fff;font:13px/1.5 system-ui,sans-serif;padding:8px 10px 8px 12px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.4);display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px";
   let msg = "📱 スマートフォンのため画質を下げて表示しています（軽さ " + LITE_LV + "/4）";
-  if(LITE_DROPPED) msg = "📱 前回は" + (prev ? "「" + (MODE[prev.mode] || prev.mode) + "」の読み込み・表示の途中で" : "") + "止まったので、画質をさらに下げました（軽さ " + LITE_LV + "/4）";
-  else if(PAGE === "play" && LITE_LV === 4 && prev && !prev.clean && prev.page === "play" && (prev.lv || 0) === 4 && Date.now() - prev.t < 3 * 3600e3)
-    msg = "📱 一番軽い画質でも止まりました。ほかのアプリ・タブを閉じてから開き直してください（軽さ 4/4）";
+  const NAME = { boot:"起動", fetch:"データの取り寄せ", core:"地形・道路の格子", ground:"地面", chunks:"建物", stream:"周りの街", traffic:"車の通り道", signals:"信号", peds:"歩行者", jr:"JR", bus_loc_free:"バス・地名", end:"仕上げ", ready:"開始の直後", play:"遊んでいる途中" };
+  const where = prev ? "「" + (MODE[prev.mode] || prev.mode) + "」の「" + (NAME[prev.stage] || prev.stage) + (prev.extra ? " " + prev.extra : "") + "」（軽さ " + (prev.lv || "?") + "・" + (prev.v || "?") + "）" : "";
+  const crashed = PAGE === "play" && prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3;
+  if(LITE_DROPPED) msg = "📱 前回は " + where + " で止まったので、画質をさらに下げました（軽さ " + LITE_LV + "/4）";
+  else if(crashed && LITE_LV >= 4) msg = "📱 前回は " + where + " で止まりました。一番軽い画質です。ほかのアプリ・タブを閉じてから開き直してください（軽さ 4/4）";
+  else if(crashed) msg = "📱 前回は " + where + " で止まりました。また止まる時は「もっと軽く」を押してください（軽さ " + LITE_LV + "/4）";
+  if(crashed) d.style.background = "rgba(70,30,30,.95)";
   const t = document.createElement("span"); t.textContent = msg; t.style.flex = "1 1 200px"; d.appendChild(t);
   const btn = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label;
     b.style.cssText = "font:600 12px system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 10px;cursor:pointer";
@@ -142,8 +146,13 @@ const LiteNote = (() => {
   const add = () => document.body.appendChild(d); document.body ? add() : addEventListener("DOMContentLoaded", add);
   const hide = ms => setTimeout(() => { if(d.isConnected) d.remove(); }, ms);
   if(PAGE !== "play") hide(10000);
-  return { done(){ hide(LITE_DROPPED ? 15000 : 8000); } };
+  return { done(){ hide(crashed ? 30000 : 8000); } };
 })();
+/* v194: スマホの軽さ 3・4 は、絵（画像・canvas）を GPU に送る時の最大の大きさを 1024 / 512 画素にする（three.js が送る前に縮める）。
+   three.js は起動時に MAX_TEXTURE_SIZE を読むので、レンダラを作る前に WebGL の答えを小さくする。圧縮形式・データの絵はそのまま */
+if(LITE_LV >= 3) try { const CAP = LITE_LV >= 4 ? 512 : 1024;
+  for(const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]){ if(!C) continue; const gp = C.prototype.getParameter;
+    C.prototype.getParameter = function(p){ const v = gp.call(this, p); return (p === 0x0D33 || p === 0x851C) && typeof v === "number" ? Math.min(v, CAP) : v; }; } } catch(e){}
 const renderer = (() => {
   try { return new THREE.WebGLRenderer({canvas, antialias:LQ.aa, powerPreference:"high-performance", logarithmicDepthBuffer:false}); }
   catch(e){ Boot.fail("この端末・ブラウザでは 3D 表示（WebGL）を始められませんでした。ブラウザを最新にするか、「ハードウェアアクセラレーション」を有効にして、もう一度開いてください。", e, false); throw e; }
@@ -2959,16 +2968,30 @@ function b64Decoder(onBytes){
     if(o) ctl.enqueue(o === out.length ? out : out.subarray(0, o));
   } });
 }
+/* v194: 展開後の大きさ（scene.json の raw）が分かっているファイルは、最初からその大きさの配列に受け取る。
+   new Response(stream).arrayBuffer() は受け取った断片を全部持ってから 1 つにつなぐので、一時的に 2 倍のメモリを使っていた（走行格子は 91MB → 182MB） */
+let _rawMap = null, _rawSc = null;
+function rawSize(fn){ try { if(!S.scene || !S.scene.files) return 0; if(_rawSc !== S.scene){ _rawSc = S.scene; _rawMap = new Map(); for(const f of Object.values(S.scene.files)) if(f && f.file && f.raw) _rawMap.set(f.file, f.raw); } return _rawMap.get(fn) || 0; } catch(e){ return 0; } }
+async function streamToBuf(st, raw){
+  if(!raw || !st.getReader) return await new Response(st).arrayBuffer();
+  const rd = st.getReader(); let out = new Uint8Array(raw), o = 0;
+  for(;;){ const { done, value } = await rd.read(); if(done) break;
+    if(o + value.length > out.length){ const g = new Uint8Array(Math.max(out.length * 1.25, o + value.length) | 0); g.set(out.subarray(0, o)); out = g; }
+    out.set(value, o); o += value.length; }
+  if(o === out.length) return out.buffer;
+  try { if(out.buffer.transfer) return out.buffer.transfer(o); } catch(e){}   // 写さずに縮める（対応するブラウザ）
+  return out.buffer.slice(0, o);
+}
 async function fetchPackedOnce(fn){
   const res = await fetchOK("data/"+fn);
   let got = 0;
   try {
     if(fn.endsWith(".bin")){ const u8 = new Uint8Array(await res.arrayBuffer()); got = u8.length * 1.33; loaded += got; progress();   // v26: deflate のバイナリ（base64 をやめて約 25% 小さく）
-      return await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer(); }
+      return await streamToBuf(new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate")), rawSize(fn)); }
     if(res.body && typeof TransformStream !== "undefined"){
       // v41.13: 受け取りながら base64 を戻し、そのまま展開する（途中の巨大な文字列・配列を持たない。出来上がる ArrayBuffer は同じ）。バーも受信に合わせて滑らかに進む
       const ds = res.body.pipeThrough(b64Decoder(n => { got += n; loaded += n; progress(); })).pipeThrough(new DecompressionStream("deflate"));
-      return await new Response(ds).arrayBuffer();
+      return await streamToBuf(ds, rawSize(fn));
     }
     const txt = await res.text(); got = txt.length; loaded += got; const bin = atob(txt.trim()); const u8 = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
     progress();
@@ -2978,19 +3001,19 @@ async function fetchPackedOnce(fn){
 const fetchPacked = fn => withRetry(() => fetchPackedOnce(fn), fn);
 /* v30: 高さの格子（ground・drive の enc=grad2）を戻す。2 次元の差分（左＋上−左上 との差）の下位・上位バイトの面 → int16 の高さ。
    残り（区分・ビット列など）はそのまま後ろに付け、以前と同じ並びの ArrayBuffer を返す */
+// v194: 同じ ArrayBuffer の上で戻す（以前は同じ大きさの配列をもう 1 つ作り、読み込みの途中で一時的にメモリが 2 倍になっていた）。前の 2n バイトだけ写しを取る
 function gradDecode(buf, nx, nz){
-  const n = nx * nz, src = new Uint8Array(buf), out = new ArrayBuffer(buf.byteLength), H = new Int16Array(out, 0, n);
+  const n = nx * nz, src = new Uint8Array(buf.slice(0, 2 * n)), out = buf, H = new Int16Array(out, 0, n);
   for(let j = 0, k = 0; j < nz; j++) for(let i = 0; i < nx; i++, k++){
     const e = ((src[k] | (src[n + k] << 8)) << 16) >> 16;
     H[k] = e + (i ? H[k - 1] : 0) + (j ? H[k - nx] : 0) - (i && j ? H[k - nx - 1] : 0);
   }
-  new Uint8Array(out, 2 * n).set(src.subarray(2 * n));
   return out;
 }
 /* v30: 走行格子（drive, enc=gres）の高さ = 地面の格子（ground・4m 節点・cm）からの予測（双線形補間 − 12cm、重みは 1/4 単位の整数計算）＋差。
    build_v5.ground_pred と同じ整数の計算。gH は戻した後の地面の高さ（Int16Array） */
 function gresDecode(buf, nx, nz, gH, gnx, gnz){
-  const n = nx * nz, src = new Uint8Array(buf), out = new ArrayBuffer(buf.byteLength), H = new Int16Array(out, 0, n);
+  const n = nx * nz, src = new Uint8Array(buf.slice(0, 2 * n)), out = buf, H = new Int16Array(out, 0, n);   // v194: 同じ ArrayBuffer の上で戻す
   const I0 = new Int32Array(nx), A = new Int32Array(nx);
   for(let i = 0; i < nx; i++){ const f = 2 * i + 1, i0 = Math.min(f >> 2, gnx - 2); I0[i] = i0; A[i] = Math.min(f - 4 * i0, 4); }
   for(let j = 0, k = 0; j < nz; j++){
@@ -3001,7 +3024,6 @@ function gresDecode(buf, nx, nz, gH, gnx, gnz){
       H[k] = (((src[k] | (src[n + k] << 8)) << 16) >> 16) + Math.floor((P16 + 8) / 16) - 12;
     }
   }
-  new Uint8Array(out, 2 * n).set(src.subarray(2 * n));
   return out;
 }
 /* v30: 電線の線分（pwires_enc=sd）: cm の整数、始点は前の線分の始点との差・終点は始点との差、バイトの面 → float32 の x,y,z ×2 */
@@ -3070,7 +3092,11 @@ function loadTex(fn){
       写真は端末の中で 4×4 画素ずつ圧縮する（全体の縮小写真だけは前もって圧縮したファイル ortho_ov_etc.bin を読む）。
    ② 遠くの建物・道路・地面の写真を読む範囲を狭め、その分だけ霧を少し手前にする（近くの建物・写真の細かさは PC と同じ）。
    ?lite=1 / ?lite=0 で強制できる（試験用）。圧縮形式が使えない端末では ① をせず、今まで通りの画像で読む */
-const LITE = LITE_LV > 0;   // v194: 判定は上の LITE_LV（軽さの段）
+const LITE = LITE_LV > 0;
+/* v194: スマホだけ。GPU に送った後、形の頂点の配列（JS 側の写し）を捨てる。描画が一度止まって戻った時はページを読み直す（下の webglcontextrestored） */
+function liteDropGeo(root){ if(!LITE) return; root.traverse(o => { const g = o.geometry; if(!g || g.__liteDrop) return; g.__liteDrop = true; if(!g.boundingSphere) g.computeBoundingSphere(); if(!g.boundingBox) g.computeBoundingBox();
+  for(const k in g.attributes){ const a = g.attributes[k]; if(a.isInterleavedBufferAttribute) continue; a.onUpload(function(){ this.array = null; }); } if(g.index) g.index.onUpload(function(){ this.array = null; }); }); }
+if(LITE) canvas.addEventListener("webglcontextrestored", () => location.reload(), false);   // v194: 判定は上の LITE_LV（軽さの段）
 if(LITE) document.body.classList.add("lite");
 const LITE_VIEW = LQ.view;   // v194: 軽さの段で 1350 → 500m   // スマホで形を持つ距離（霧で完全に見えなくなる 1200m の少し先まで。ヘリは別）
 const ETC = (() => {
@@ -4098,7 +4124,7 @@ async function loadAll(){
   const core = Object.entries(sc.files).filter(([k])=>!k.includes("@") && (NEED.hmax || k !== "hmax"));   // v46: 屋上の高さ（hmax）はヘリだけ
   const OVM = !!sc.ortho_ov;   // v29: 縮小写真＋近くのページだけ（範囲拡大版）
   toLoad = core.reduce((a,[k,f])=>a+(f.size||f.raw*0.9),0) + (OVM ? 12*900e3 + 4e6 : sc.ortho.length*900e3) + 6e7;   // v30: size = 送る大きさ
-  const bufs = {};
+  const bufs = {}; Crumb.set("fetch");
   const texP = OVM ? (ETC ? ETC.loadPre(sc.ortho_ov.file.replace(/\.jpg$/, "_etc.bin")).then(t => t || loadTex(sc.ortho_ov.file)) : loadTex(sc.ortho_ov.file)).then(t=>{ if(!t) throw new Error("航空写真（"+sc.ortho_ov.file+"）を読み込めませんでした"); t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy()); OrthoPages.setOverview(t, sc.ortho_ov); return []; })
                    : Promise.all(sc.ortho.map(o=>loadTex(o.file)));
   texP.catch(()=>{});   // 失敗は下の await texP で拾う（先に落ちても未処理扱いにしない）
@@ -4157,6 +4183,7 @@ async function loadAll(){
     Loc.init(pj, tj); if(bj) Bus.init(bj); const br = await JP.busRoutes; if(br && br.routes) Bus.setRoutes(br.routes); } catch(e){ console.warn("bus/places", e); }
   if(tj){ for(const l of tj.lanes) l.p=null; for(const c of tj.conns) c.p=null; tj.PTS=null; }   // v29: 車線の形は Traffic・Loc の中に作り終えたので、元の JSON の点は捨てる（メモリ）
   buildRoutePicker(); setupRoute(S.key, true);
+  for(const k of Object.keys(bufs)) delete bufs[k];   // v194: loadAll の中の関数（後で走るもの）が bufs を抱えたままで、電線・線路などの元のファイル（約 27MB）が残っていた
   S._bufs = null;   // v80: 読み込んだ元のファイル（地面・電線など）への参照を手放す（使う所は自分で持っている）
   await _memlog("bus_loc_free");
   Prefs.restore();
@@ -5836,6 +5863,7 @@ function facadeContU(c, buf, q){
 const RoofLazy = (() => {
   const E = new Map(); let lastT = 0;
   const on = LITE && !(NEED.hmax || PAGE === "all");
+  const ROOF_IN = [500, 500, 250, -1, -1][LITE_LV];   // v194: スマホの軽さ 2 は 250m、3 以上は屋上の設備を作らない
   function add(file, mk){ let e = E.get(file); if(!e){ e = { mk: [], meshes: null }; E.set(file, e); } e.mk.push(mk); if(e.meshes){ const m = mk(); if(m) e.meshes.push(m); } }
   function dropFile(file){ const e = E.get(file); if(!e) return; if(e.meshes) for(const m of e.meshes){ world.remove(m); m.geometry.dispose(); } E.delete(file); }
   function tick(){
@@ -5843,8 +5871,8 @@ const RoofLazy = (() => {
     const c = camera.position;
     for(const [f, e] of E){ const T = S.scene.tiles[f.split("@")[1]]; if(!T) continue;
       const d = Math.hypot(Math.max(T.x0 - c.x, 0, c.x - (T.x0 + T.size)), Math.max(T.z0 - c.z, 0, c.z - (T.z0 + T.size)));
-      if(d < 500 && !e.meshes){ e.meshes = []; for(const mk of e.mk){ const m = mk(); if(m) e.meshes.push(m); } }
-      else if(d > 700 && e.meshes){ for(const m of e.meshes){ world.remove(m); m.geometry.dispose(); } e.meshes = null; } }
+      if(d < ROOF_IN && !e.meshes){ e.meshes = []; for(const mk of e.mk){ const m = mk(); if(m) e.meshes.push(m); } }
+      else if(d > ROOF_IN + 200 && e.meshes){ for(const m of e.meshes){ world.remove(m); m.geometry.dispose(); } e.meshes = null; } }
   }
   return { on, add, dropFile, tick };
 })();
@@ -7301,6 +7329,8 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
       const m3 = new THREE.Mesh(g3, mat({ mat: "railing", layer: "brail" })); m3.castShadow = true; grp.add(m3); }
     grp.traverse(o => { o.matrixAutoUpdate = false; o.updateMatrix(); });
     world.add(grp); this.mesh = grp; this.blocks = blocks;
+    for(const A of [CP, CC, AP, AU, RP, RU, RC, SP, SU]) A.length = 0;
+    if(LITE && !(NEED.mw && PIERS.length)) liteDropGeo(grp);   // v194: スマホは GPU に送った後の形の写しを捨てる（約 60MB）   // v194: 形を作った後の JS の配列を空に（下の setInterval が同じ関数の中の変数を抱え続け、路面電車などでは約 90MB が 10 分残っていた）
     // v119f: 山陽道（MW）の路面の上（±4m）に足もとがある柱は、山陽道が読めた後で消す。高速の車線の上に立つ柱は、山陽道の路面の上下 2.6m の街の面を
     //        抜く MWMASK で下が消え、宙で途切れて見えていた（(-2559,-4309)）。?nopiercut=1 で以前どおり
     if(PIERS.length && !/[?&]nopiercut=1/.test(location.search)){ this.PIERS = PIERS; const t0 = performance.now(), iv = setInterval(() => {
@@ -10255,27 +10285,44 @@ const Traffic = (()=>{
   const _ln=[1e9,NaN];
   function laneNear(x, z, y, rmax, band){
     _ln[0]=1e9; _ln[1]=NaN; if(!segs.length) return _ln;
-    if(!LH) laneDist(0,0);
-    rmax=rmax||3; const r=Math.ceil(rmax/4), ix=Math.floor(x/4), iz=Math.floor(z/4);
-    for(let a=ix-r;a<=ix+r;a++) for(let b=iz-r;b<=iz+r;b++){ const L=LH.get(a*100003+b); if(!L) continue;
-      for(let j=0;j<L.length;j+=2){ const P=L[j], i=L[j+1]*3, ax=P[i], ay=P[i+1], az=P[i+2], dx=P[i+3]-ax, dz=P[i+5]-az, l2=dx*dx+dz*dz;
+    if(!LH) buildLH();
+    rmax=rmax||3; const r=Math.ceil(rmax/LHC), ix=Math.floor(x/LHC), iz=Math.floor(z/LHC), bd=band||1.5;
+    for(let a=ix-r;a<=ix+r;a++) for(let b=iz-r;b<=iz+r;b++) lhCell(a, b, (P, i)=>{ const ax=P[i], ay=P[i+1], az=P[i+2], dx=P[i+3]-ax, dz=P[i+5]-az, l2=dx*dx+dz*dz;
         let t=l2>0?((x-ax)*dx+(z-az)*dz)/l2:0; t=t<0?0:t>1?1:t; const ly=ay+(P[i+4]-ay)*t;
-        if(Math.abs(ly-y)>(band||1.5)) continue;
-        const d=Math.hypot(ax+dx*t-x, az+dz*t-z); if(d<_ln[0]){ _ln[0]=d; _ln[1]=ly; } } }
+        if(Math.abs(ly-y)>bd) return;
+        const d=Math.hypot(ax+dx*t-x, az+dz*t-z); if(d<_ln[0]){ _ln[0]=d; _ln[1]=ly; } });
     return _ln;
   }
+  /* v194: 車線の線分の升目索引（LH）。以前は 4m 升目ごとの Map＋配列（約 100MB）。同じ升目を型付き配列の並べ替えで持つ。
+     探す範囲（rmax）は同じなので、見つかる線と距離は以前と同じ */
+  const LHC=4;
+  function buildLH(){
+    let n=0, a0=1e9, a1=-1e9, b0=1e9, b1=-1e9;
+    const each=(fn)=>{ for(let si=0;si<segs.length;si++){ const g=segs[si]; if(g.kind==="u") continue; const P=g.P.P, np=g.P.n; for(let i=0;i<np-1;i++){ const ax=P[i*3], az=P[i*3+2], bx=P[i*3+3], bz=P[i*3+5];
+      const x0=Math.floor(Math.min(ax,bx)/LHC), x1=Math.floor(Math.max(ax,bx)/LHC), z0=Math.floor(Math.min(az,bz)/LHC), z1=Math.floor(Math.max(az,bz)/LHC);
+      if((x1-x0+1)*(z1-z0+1)>400) continue; fn(si, i, x0, x1, z0, z1); } } };
+    each((si,i,x0,x1,z0,z1)=>{ n+=(x1-x0+1)*(z1-z0+1); if(x0<a0)a0=x0; if(x1>a1)a1=x1; if(z0<b0)b0=z0; if(z1>b1)b1=z1; });
+    const W=b1-b0+1, M=Math.pow(2, Math.ceil(Math.log2(n+2))), KV=new Float64Array(n), ES=new Int32Array(n), EI=new Int32Array(n); let e=0;
+    each((si,i,x0,x1,z0,z1)=>{ for(let a=x0;a<=x1;a++) for(let b=z0;b<=z1;b++){ KV[e]=((a-a0)*W+(b-b0))*M+e; ES[e]=si; EI[e]=i; e++; } });
+    KV.sort();
+    let nk=0; for(let j=0;j<n;j++){ const k=Math.floor(KV[j]/M); if(j===0 || k!==Math.floor(KV[j-1]/M)) nk++; }
+    let mxS=0, mxI=0; for(let j=0;j<n;j++){ if(ES[j]>mxS) mxS=ES[j]; if(EI[j]>mxI) mxI=EI[j]; }
+    const K=new Uint32Array(nk), ST=new Int32Array(nk+1), S2=mxS<65536?new Uint16Array(n):new Int32Array(n), I2=mxI<65536?new Uint16Array(n):new Int32Array(n); let q=-1;
+    for(let j=0;j<n;j++){ const k=Math.floor(KV[j]/M), src=KV[j]-k*M; if(q<0 || K[q]!==k){ q++; K[q]=k; ST[q]=j; } S2[j]=ES[src]; I2[j]=EI[src]; }
+    ST[nk]=n;
+    LH={ a0, b0, W, A1:a1, B1:b1, K, ST, S2, I2 };
+  }
+  // 升目 (a,b) の中の線分を fn(P, i) で回す
+  function lhCell(a, b, fn){ const H=LH; if(a<H.a0 || a>H.A1 || b<H.b0 || b>H.B1) return; const k=(a-H.a0)*H.W+(b-H.b0), K=H.K; let lo=0, hi=K.length-1;
+    while(lo<=hi){ const m=(lo+hi)>>1, v=K[m]; if(v<k) lo=m+1; else if(v>k) hi=m-1; else { for(let j=H.ST[m];j<H.ST[m+1];j++) fn(segs[H.S2[j]].P.P, H.I2[j]*3); return; } } }
   function laneDist(x, z, y, rmax, band){
     if(!segs.length) return 1e9;
-    if(!LH){ LH=new Map(); for(const g of segs){ if(g.kind==="u") continue; const P=g.P.P, n=g.P.n; for(let i=0;i<n-1;i++){ const ax=P[i*3], az=P[i*3+2], bx=P[i*3+3], bz=P[i*3+5];
-      const x0=Math.floor(Math.min(ax,bx)/4), x1=Math.floor(Math.max(ax,bx)/4), z0=Math.floor(Math.min(az,bz)/4), z1=Math.floor(Math.max(az,bz)/4);
-      if((x1-x0+1)*(z1-z0+1)>400) continue;
-      for(let a=x0;a<=x1;a++) for(let b=z0;b<=z1;b++){ const k=a*100003+b; let L=LH.get(k); if(!L) LH.set(k,L=[]); L.push(P, i); } } } }
-    rmax=rmax||3; let best=1e9; const r=Math.ceil(rmax/4), ix=Math.floor(x/4), iz=Math.floor(z/4);
-    for(let a=ix-r;a<=ix+r;a++) for(let b=iz-r;b<=iz+r;b++){ const L=LH.get(a*100003+b); if(!L) continue;
-      for(let j=0;j<L.length;j+=2){ const P=L[j], i=L[j+1]*3, ax=P[i], ay=P[i+1], az=P[i+2], dx=P[i+3]-ax, dz=P[i+5]-az, l2=dx*dx+dz*dz;
+    if(!LH) buildLH();
+    rmax=rmax||3; let best=1e9; const r=Math.ceil(rmax/LHC), ix=Math.floor(x/LHC), iz=Math.floor(z/LHC), hasY=y!==undefined && y!==null, bd=band||3.5;
+    for(let a=ix-r;a<=ix+r;a++) for(let b=iz-r;b<=iz+r;b++) lhCell(a, b, (P, i)=>{ const ax=P[i], ay=P[i+1], az=P[i+2], dx=P[i+3]-ax, dz=P[i+5]-az, l2=dx*dx+dz*dz;
         let t=l2>0?((x-ax)*dx+(z-az)*dz)/l2:0; t=t<0?0:t>1?1:t; const ly=ay+(P[i+4]-ay)*t;
-        if(y!==undefined && y!==null && Math.abs(ly-y)>(band||3.5)) continue;
-        const d=Math.hypot(ax+dx*t-x, az+dz*t-z); if(d<best) best=d; } }
+        if(hasY && Math.abs(ly-y)>bd) return;
+        const d=Math.hypot(ax+dx*t-x, az+dz*t-z); if(d<best) best=d; });
     return best;
   }
   function nearestLane(x, z, yaw){
