@@ -364,6 +364,159 @@ const SkyEnv = (() => {
   return { U, update, tick, enabled: !OFF, get on(){ return !OFF && !failed && !!rt; }, get tex(){ return cubeRT && cubeRT.texture; } };
 })();
 window.__SkyEnv = SkyEnv;
+/* v156: 車両の材質を写実的に（VehPBR）。電車・新幹線・路面電車・バスの外装・車内・運転台は、ほとんどが古い Lambert/Phong の材質で、
+   光沢・映り込みのない「塗っただけ」の見た目だった。ここで物理ベースの材質（MeshStandard/Physical）に置き換える。
+   ・外装（ext）: 塗装はクリア層つき（太陽の照り返し・空の映り込み）、無塗装のステンレス車体は金属（ヘアライン）、描かれた窓は鏡のように映る
+   ・車内（int）・運転台（cab）: 部屋の映り込み（天井の照明の帯・窓の明るさ）を写した環境で、床・手すり・机がつやを持つ
+   ・どの材質にも物の表面の細かなムラ（粗さ・色のゆらぎ）を加える
+   空の映り込み（SkyEnv）の光は、街の半球ライトと二重にならないよう拡散分を弱める（uEnvD）。?vpbr=0 で前と同じ材質 */
+const VehPBR = (() => {
+  const OFF = /[?&]vpbr=0/.test(location.search);
+  const cache = new Map();
+  const U = { uEnvD: { value: 0.3 } };
+  const lumOf = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const satOf = c => { const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return mx > 1e-3 ? (mx - mn) / mx : 0; };
+  // 車内・運転台の映り込み用の部屋（白い壁・暗い床・天井の照明の帯・左右と前の窓）を PMREM に写す。昼と夜の 2 つ
+  let roomEnv = null;
+  function room(night){
+    const s = new THREE.Scene(), B = (w, h, d, col, x, y, z, k) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k || 1), side: THREE.BackSide })); m.position.set(x, y, z); s.add(m); return m; };
+    const F = (w, h, col, k, x, y, z, rx, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); s.add(m); };
+    B(2.8, 2.4, 20, 0xd8d6cf, 0, 0, 0, night ? 0.32 : 0.42);
+    F(2.6, 1.0, 0x2a2b2d, 1, 0, -1.18, 0, -Math.PI / 2); F(2.6, 20, 0x323336, 1, 0, -1.19, 0, -Math.PI / 2);
+    for(const x of [-0.75, 0.75]) F(0.16, 19, 0xfff8ec, night ? 2.6 : 1.9, x, 1.18, 0, Math.PI / 2);
+    const sky = night ? 0x1a2230 : 0xc8d8ea, sk = night ? 0.5 : 2.2, gr = night ? 0x10141a : 0x8a8676;
+    for(const x of [-1.39, 1.39]) for(let z = -8; z <= 8; z += 3.2){ F(2.2, 0.55, sky, sk, x, 0.55, z, 0, Math.PI / 2); F(2.2, 0.45, gr, night ? 0.4 : 1.2, x, 0.05, z, 0, Math.PI / 2); }
+    F(2.2, 1.1, sky, sk * 1.1, 0, 0.45, -9.98, 0, 0); F(2.2, 0.5, gr, night ? 0.4 : 1.3, 0, -0.35, -9.98, 0, 0);
+    const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(s, 0, 0.05, 50); pm.dispose(); return rt.texture;
+  }
+  function roomTex(){
+    if(!roomEnv){ try { const e = renderer.toneMappingExposure; renderer.toneMappingExposure = -1; roomEnv = { day: room(false), night: room(true) }; renderer.toneMappingExposure = e; } catch(e){ console.warn("VehPBR room", e); roomEnv = { day: null, night: null }; } }
+    return roomEnv;
+  }
+  const ROOM = new Set();   // 部屋の映り込みを使う材質（昼夜で差し替え）
+  let nightNow = false;
+  function setNight(n){ const on = n > 0.5; if(on === nightNow || !roomEnv) return; nightNow = on; const t = on ? roomEnv.night : roomEnv.day; for(const m of ROOM) m.envMap = t; }
+  // 空の映り込みは太陽の円盤（とても明るい）をぼかしたものも含むので、上限で抑える（塗装が白っぽく浮かないよう）。ステンレスの地肌は強く映す。
+  //   onBeforeCompile の時点では #include は展開前なので、チャンクの中身を書き換えたものと差し替える
+  const LFM = THREE.ShaderChunk.lights_fragment_maps
+    .replace("iblIrradiance += getLightProbeIndirectIrradiance( geometry, maxMipLevel );", "iblIrradiance += min( getLightProbeIndirectIrradiance( geometry, maxMipLevel ), vec3( 1.2 ) ) * uEnvD;")
+    .replace("radiance += getLightProbeIndirectRadiance( geometry.viewDir, geometry.normal, material.specularRoughness, maxMipLevel );", "radiance += min( getLightProbeIndirectRadiance( geometry.viewDir, geometry.normal, material.specularRoughness, maxMipLevel ), vec3( VP_ENVC * envMapIntensity ) ) * mix( 1.0, VP_STK, vpSt );")
+    .replace("clearcoatRadiance += getLightProbeIndirectRadiance( geometry.viewDir, geometry.clearcoatNormal, material.clearcoatRoughness, maxMipLevel );", "clearcoatRadiance += min( getLightProbeIndirectRadiance( geometry.viewDir, geometry.clearcoatNormal, material.clearcoatRoughness, maxMipLevel ), vec3( VP_ENVC * envMapIntensity ) );");
+  if((LFM.match(/VP_ENVC|uEnvD/g) || []).length < 3) console.warn("VehPBR: lights_fragment_maps の書き換えができませんでした");
+  // 表面のムラ・ガラスの映り込みの濃さ・描かれた窓・ステンレスの地肌（材質ごとに defines で切り替え）
+  function patch(m, kind){
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uEnvD = U.uEnvD;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vVP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvVP = position;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>
+varying vec3 vVP; uniform float uEnvD;
+float vpH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(vpH(i), vpH(i + vec3(1,0,0)), f.x), mix(vpH(i + vec3(0,1,0)), vpH(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(vpH(i + vec3(0,0,1)), vpH(i + vec3(1,0,1)), f.x), mix(vpH(i + vec3(0,1,1)), vpH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace("#include <map_fragment>", `#include <map_fragment>
+  float vpGl = 0.0, vpSt = 0.0;
+  #ifdef VP_PAINTWIN
+  { float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), mn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+    vpGl = (1.0 - smoothstep(0.10, 0.20, mx)) * (1.0 - smoothstep(0.10, 0.25, mx - mn)); }
+  #endif
+  #ifdef VP_STAINLESS
+  { float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), mn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+    vpSt = smoothstep(0.30, 0.45, mx) * (1.0 - smoothstep(0.06, 0.14, (mx - mn) / max(mx, 0.01)));
+    float hl = vpN(vec3(vVP.x * 3.0, vVP.y * 260.0, vVP.z * 0.7)) - 0.5;
+    diffuseColor.rgb *= 1.0 + hl * 0.035 * vpSt; }
+  #endif
+  { float n1 = vpN(vVP * VP_GS) - 0.5; diffuseColor.rgb *= 1.0 + n1 * VP_GC; }`)
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+  { float n2 = vpN(vVP * VP_GS * 2.7 + 7.0) - 0.5; roughnessFactor = clamp(roughnessFactor * (1.0 + n2 * VP_GR), 0.03, 1.0); }
+  roughnessFactor = mix(roughnessFactor, 0.06, vpGl);
+  #ifdef VP_STAINLESS
+  roughnessFactor = mix(roughnessFactor, 0.3 + (vpN(vec3(vVP.x * 3.0, vVP.y * 200.0, vVP.z * 0.5)) - 0.5) * 0.1, vpSt);
+  #endif`)
+        .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+  #ifdef VP_STAINLESS
+  metalnessFactor = mix(metalnessFactor, 0.6, vpSt);
+  #endif`)
+        // 空の映り込みは太陽の円盤（とても明るい）をぼかしたものも含むので、上限で抑える（塗装がピンクに白っぽく浮かないよう）。ステンレスの地肌は強く映す
+        .replace("#include <lights_fragment_maps>", LFM)
+        .replace("#include <output_fragment>", `#ifdef VP_GLASS
+  diffuseColor.a = clamp(diffuseColor.a + dot(reflectedLight.indirectSpecular + reflectedLight.directSpecular, vec3(0.3333)) * 1.4, 0.0, 1.0);
+  #endif
+  #include <output_fragment>`);
+    };
+    m.customProgramCacheKey = () => "vpbr:" + kind + ":" + Object.keys(m.defines || {}).join(",");
+  }
+  function conv(m, ctx){
+    if(!m || m.isMeshStandardMaterial || m.isMeshBasicMaterial || m.isShaderMaterial || m.isPointsMaterial || m.isLineBasicMaterial || m.isSpriteMaterial) return m;
+    if(!(m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return m;
+    if(m.userData && m.userData.noPBR) return m;
+    if(m.onBeforeCompile && m.onBeforeCompile.toString().indexOf("onBeforeCompile") < 0 && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return m;   // 独自の描き方を持つ材質はそのまま
+    const zone = ctx.zone || "ext", key = m.uuid + "|" + zone + "|" + (ctx.metal ? 1 : 0);
+    let n = cache.get(key); if(n) return n;
+    const c = m.color ? m.color : new THREE.Color(1, 1, 1), L = lumOf(c), sat = satOf(c);
+    const phong = !!m.isMeshPhongMaterial, sh = phong ? m.shininess : 0, specL = phong && m.specular ? lumOf(m.specular) : 0;
+    const glass = m.transparent && m.opacity < 0.9 && !m.map;
+    const metal = phong && sh >= 60 && sat < 0.35 && specL > 0.25 && L > 0.18 && !m.map;
+    const dark = L < 0.06 && !m.map;
+    const nm = m.name || "";
+    let kind = glass ? "glass" : metal ? "metal" : phong ? "gloss" : "matte";
+    if(!glass && /pole|steel|strap|rail|grab|手すり/i.test(nm) && L > 0.25) kind = "metal";
+    const floorK = /^rf:|floor|^fl:/i.test(nm), fabric = /moq|seat|back94|cov:/i.test(nm);
+    const lite = typeof LITE !== "undefined" && LITE;
+    const coat = zone === "ext" && !lite && (kind === "gloss" || (kind === "matte" && m.map));
+    const P = { color: c.clone(), map: m.map || null, alphaMap: m.alphaMap || null, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side,
+      vertexColors: m.vertexColors, depthWrite: m.depthWrite, depthTest: m.depthTest, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits,
+      emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0), emissiveMap: m.emissiveMap || null, emissiveIntensity: m.emissiveIntensity != null ? m.emissiveIntensity : 1, fog: m.fog, flatShading: !!m.flatShading };
+    let gs = 9.0, gc = 0.025, gr = 0.25;
+    if(kind === "glass"){ Object.assign(P, { roughness: 0.03, metalness: 0.0, envMapIntensity: zone === "ext" ? 1.2 : 0.9 }); gc = 0; gr = 0; }
+    else if(kind === "metal"){ Object.assign(P, { roughness: Math.max(0.16, Math.min(0.42, Math.sqrt(2 / (sh + 2)) * 1.6)), metalness: 0.85, envMapIntensity: 1.0 });
+      P.color.lerp(new THREE.Color(1, 1, 1), 0.08); gs = 30; gc = 0.02; gr = 0.35; }
+    else if(kind === "gloss"){ Object.assign(P, { roughness: dark ? 0.32 : Math.max(0.22, Math.min(0.62, Math.sqrt(2 / (sh + 2)) * 2.2)), metalness: 0.0, envMapIntensity: zone === "ext" ? 0.9 : 0.75 }); }
+    else { Object.assign(P, { roughness: zone === "ext" ? (m.map ? 0.5 : 0.72) : zone === "cab" ? 0.62 : 0.78, metalness: 0.0, envMapIntensity: zone === "ext" ? 0.7 : 0.55 }); gc = zone === "ext" ? 0.025 : 0.05; gr = 0.3; }
+    if(zone === "int" && floorK){ P.roughness = 0.34; P.envMapIntensity = 0.9; gc = 0.06; gr = 0.45; }   // 車内の床: 天井の照明がにじんで映る
+    if(zone === "int" && fabric){ P.roughness = 0.95; P.envMapIntensity = 0.3; gs = 40; gc = 0.07; gr = 0.1; }   // 座席の生地
+    if(coat){ n = new THREE.MeshPhysicalMaterial(P); n.clearcoat = m.map ? 0.55 : 0.8; n.clearcoatRoughness = 0.09; }
+    else n = new THREE.MeshStandardMaterial(P);
+    n.name = (m.name || "") + "~pbr"; n.userData = Object.assign({}, m.userData, { pbrFrom: m.type, pbrKind: kind });
+    n.defines = Object.assign({}, n.defines || {}, { VP_GS: gs.toFixed(2), VP_GC: gc.toFixed(3), VP_GR: gr.toFixed(3), VP_ENVC: (kind === "glass" || kind === "metal" ? 1.6 : 0.9).toFixed(2), VP_STK: "1.5" });
+    if(kind === "glass") n.defines.VP_GLASS = "";
+    if(zone === "ext" && m.map && kind !== "glass") n.defines.VP_PAINTWIN = "";
+    if(zone === "ext" && ctx.metal && m.map && kind !== "glass") n.defines.VP_STAINLESS = "";
+    if(zone !== "ext"){ const r = roomTex(); if(r.day){ n.envMap = nightNow ? r.night : r.day; ROOM.add(n); } }
+    patch(n, kind);
+    cache.set(key, n);
+    return n;
+  }
+  /* 角の丸い箱（運転台・車内の部品用）。箱の角を半径 r で丸め、角の光の筋（ハイライト）が出るようにする。同じ寸法は使い回す */
+  const RB = new Map();
+  function rbox(w, h, d, r){
+    w = Math.max(w, 1e-4); h = Math.max(h, 1e-4); d = Math.max(d, 1e-4);
+    if(r == null) r = Math.min(0.012, Math.min(w, h, d) * 0.3);
+    if(r < 0.0006) return new THREE.BoxGeometry(w, h, d);
+    const key = w.toFixed(4) + "," + h.toFixed(4) + "," + d.toFixed(4) + "," + r.toFixed(4); let g = RB.get(key); if(g) return g;
+    const k = 3, sN = 2 + 2 * k, H = [w / 2, h / 2, d / 2];
+    g = new THREE.BoxGeometry(1, 1, 1, sN, sN, sN);
+    const P = g.attributes.position, N = g.attributes.normal, v = [0, 0, 0], inn = [0, 0, 0];
+    for(let i = 0; i < P.count; i++){
+      for(let a = 0; a < 3; a++){ const u = P.array[i * 3 + a], j = Math.round((u + 0.5) * sN), hh = H[a], e = hh - r;
+        v[a] = j <= k ? -e - r * (k - j) / k : j >= sN - k ? e + r * (j - (sN - k)) / k : -e + 2 * e * (j - k) / (sN - 2 * k);
+        inn[a] = Math.max(-e, Math.min(e, v[a])); }
+      const dx = v[0] - inn[0], dy = v[1] - inn[1], dz = v[2] - inn[2], dl = Math.hypot(dx, dy, dz);
+      if(dl > 1e-7){ P.setXYZ(i, inn[0] + dx / dl * r, inn[1] + dy / dl * r, inn[2] + dz / dl * r); N.setXYZ(i, dx / dl, dy / dl, dz / dl); }
+      else P.setXYZ(i, v[0], v[1], v[2]);
+    }
+    P.needsUpdate = N.needsUpdate = true; g.computeBoundingSphere(); g.computeBoundingBox(); RB.set(key, g); return g;
+  }
+  function apply(root, ctx){
+    if(OFF || !root) return root; ctx = ctx || {};
+    root.traverse(o => { if(!(o.isMesh || o.isInstancedMesh) || o.userData.noPBR) return;
+      if(Array.isArray(o.material)) o.material = o.material.map(x => conv(x, ctx)); else o.material = conv(o.material, ctx); });
+    return root;
+  }
+  return { apply, conv, setNight, rbox: (w, h, d, r) => OFF ? new THREE.BoxGeometry(w, h, d) : rbox(w, h, d, r), U, get on(){ return !OFF; }, roomTex, _cache: cache };
+})();
+window.__VehPBR = VehPBR;
 const world = new THREE.Group(); scene.add(world);
 
 /* ---------------- 手続き的テクスチャ（路面材質） ---------------- */
@@ -7704,7 +7857,8 @@ const MOMO_BELLOWS=(()=>{ let geo=null, m=null; return ()=>{
     m=new THREE.MeshLambertMaterial({color:0xa9aeb2});
   }
   return new THREE.Mesh(geo,m); }; })();
-function makeTram(dest, lv){
+function makeTram(dest, lv){ return VehPBR.apply(makeTram_0(dest,lv), { zone: "ext" }); }   // v156: 写実的な材質に
+function makeTram_0(dest, lv){
   CUR_MOMO = MOMO_LV[lv] || MOMO_LV.momo;
   const g = new THREE.Group();
   const a = makeCarBody(true,dest);                        // A車（前・集電装置）
@@ -7779,7 +7933,8 @@ function tram3000Textures(kind, dest){
   }));
   return {side, front, L};
 }
-function makeTram3000(kind, dest){
+function makeTram3000(kind, dest){ return VehPBR.apply(makeTram3000_0(kind,dest), { zone: "ext" }); }   // v156: 写実的な材質に
+function makeTram3000_0(kind, dest){
   const g = new THREE.Group();
   const T = tram3000Textures(kind, dest), L = T.L;
   const len = 12.0, W = 2.3, y0 = 0.62, y1 = 3.35;
@@ -7933,7 +8088,8 @@ function tram7000Textures(lv, dest){
   }));
   return {side, front};
 }
-function makeTram7000(lv, dest){
+function makeTram7000(lv, dest){ return VehPBR.apply(makeTram7000_0(lv,dest), { zone: "ext" }); }   // v156: 写実的な材質に
+function makeTram7000_0(lv, dest){
   const g = new THREE.Group();
   const T = tram7000Textures(lv, dest);
   const len = 12.5, W = 2.35, y0 = 0.72, y1 = 3.45;
@@ -9366,7 +9522,8 @@ function dressAeroStar(hu) {
     }
   };
 }
-function makeRyobiBus(dest, op, no){
+function makeRyobiBus(dest, op, no){ return VehPBR.apply(makeRyobiBus_0(dest,op,no), { zone: "ext" }); }   // v156: 写実的な材質に
+function makeRyobiBus_0(dest, op, no){
   BUS_OP = BUS_OPS[op] || BUS_OPS.ryobi; BUS_NO = no || "314";
   try { return makeRyobiBus0(dest); } finally { BUS_OP = BUS_OPS.ryobi; BUS_NO = "314"; }
 }
@@ -11976,7 +12133,7 @@ const Cab = (() => {
     frame: new THREE.MeshLambertMaterial({ color: 0x4a4038 }),
     dark: new THREE.MeshLambertMaterial({ color: 0x2b2b2b }),
   };
-  const box = (w, h, d, m, x, y, z, parent) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); (parent || root).add(o); return o; };
+  const box = (w, h, d, m, x, y, z, parent) => { const o = new THREE.Mesh(VehPBR.rbox(w, h, d), m); o.position.set(x, y, z); (parent || root).add(o); return o; };
   const cyl = (r0, r1, h, m, x, y, z, parent, seg) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg || 20), m); o.position.set(x, y, z); (parent || root).add(o); return o; };
 
   // ---- 運転台の机・前面パネル（木目）----
@@ -12091,7 +12248,7 @@ const Cab = (() => {
   const HM = { slate: pm(0x3f5766), slate2: pm(0x344855), top: pm(0x58788c, { shininess: 55 }), trim: pm(0x2c6e49), pillar: pm(0x2c3943), ceil: pm(0x27333b),
     black: pm(0x0e1012, { shininess: 70, specular: 0x555a60 }), metal: pm(0xb9c0c6, { shininess: 90, specular: 0x8a8a8a }), seat: pm(0x6f7b82, { shininess: 10 }), dark: pm(0x1b2127),
     lamp: new THREE.MeshBasicMaterial({ color: 0xfff4d6 }) };
-  const hbox = (w, h, d, m, x, y, z, rx, ry, rz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); HS.add(o); return o; };
+  const hbox = (w, h, d, m, x, y, z, rx, ry, rz) => { const o = new THREE.Mesh(VehPBR.rbox(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); HS.add(o); return o; };
   // 机の天板
   hbox(2.4, 0.03, 0.66, HM.top, 0, -0.335, -0.78);
   hbox(2.4, 0.016, 0.022, HM.trim, 0, -0.325, -0.455);                       // 手前の縁の緑の帯
@@ -12234,7 +12391,7 @@ const Cab = (() => {
   const jm = (c, o) => new THREE.MeshPhongMaterial(Object.assign({ color: c, shininess: 28, specular: 0x202428 }, o || {}));
   const JM = { top: jm(0x34393e, { shininess: 45 }), desk: jm(0x41474d), face: jm(0x4d555c), hood: jm(0x24282c), pillar: jm(0x3a3f44), ceil: jm(0xd5d7d8, { shininess: 8 }),
     black: jm(0x0f1113, { shininess: 70, specular: 0x555a60 }), metal: jm(0xb7bec4, { shininess: 90, specular: 0x8a8a8a }), dark: jm(0x1a1d20), red: jm(0xc0261c, { shininess: 60 }), wall: jm(0xbfc3c5, { shininess: 10 }) };
-  const jbox = (w, h, d, m, x, y, z, rx, ry, rz, par) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); (par || JC).add(o); return o; };
+  const jbox = (w, h, d, m, x, y, z, rx, ry, rz, par) => { const o = new THREE.Mesh(VehPBR.rbox(w, h, d), m); o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); (par || JC).add(o); return o; };
   jbox(2.4, 0.035, 0.72, JM.top, 0, -0.345, -0.80);                 // 机の天板
   jbox(2.4, 0.36, 0.03, JM.desk, 0, -0.53, -0.445);                 // 机の手前の面
   jbox(2.4, 0.012, 0.02, JM.metal, 0, -0.327, -0.448);              // 手前の縁の金属
@@ -12525,7 +12682,10 @@ const Cab = (() => {
     const glass = (w, h, top) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex(64, 128, (c, pw, ph) => { c.clearRect(0, 0, pw, ph);
       const gr = c.createLinearGradient(0, 0, 0, ph); gr.addColorStop(0, top ? "rgba(60,95,110,.42)" : "rgba(150,180,190,.10)"); gr.addColorStop(top ? 0.16 : 0.5, top ? "rgba(120,160,170,.10)" : "rgba(150,180,190,.05)"); gr.addColorStop(1, "rgba(150,180,190,.07)"); c.fillStyle = gr; c.fillRect(0, 0, pw, ph);
       c.fillStyle = "rgba(255,255,255,.05)"; c.beginPath(); c.moveTo(pw * 0.15, ph); c.lineTo(pw * 0.42, 0); c.lineTo(pw * 0.62, 0); c.lineTo(pw * 0.35, ph); c.closePath(); c.fill(); }), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    { const p = glass(2 * xP, yTop - yBot, true); p.position.set(0, (yTop + yBot) / 2, zF + 0.012); p.renderOrder = -1; g.add(p); }
+    { const p = glass(2 * xP, yTop - yBot, true); p.position.set(0, (yTop + yBot) / 2, zF + 0.012); p.renderOrder = -1; g.add(p);
+      // v156: 前面ガラスに運転台の中がうっすら映る（斜めから見るほど強い）
+      if(VehPBR.on){ const r = new THREE.Mesh(new THREE.PlaneGeometry(2 * xP, yTop - yBot), VehPBR.conv(new THREE.MeshPhongMaterial({ color: 0x050607, transparent: true, opacity: 0.0, depthWrite: false }), { zone: "cab" }));
+        r.position.set(0, (yTop + yBot) / 2, zF + 0.014); r.renderOrder = -1; r.userData.noPBR = true; g.add(r); } }
     for(const sx of [-1, 1]) for(const w of (o.wins || [])){ const p = glass(w.z1 - w.z0, w.y1 - w.y0, false); p.rotation.y = Math.PI / 2; p.position.set(sx * (hw + 0.03), (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2); g.add(p); }
     // 運転士の椅子（座面は目の 0.78m 下、背もたれは後ろ）・消火器・配電箱
     if(o.seat){ const sm = o.seat; add(0.46, 0.09, 0.44, sm, 0, -0.80, 0.10); add(0.44, 0.52, 0.08, sm, 0, -0.50, 0.36); add(0.07, 0.40, 0.07, m.trim, 0, -1.06, 0.12); add(0.34, 0.03, 0.34, m.trim, 0, -1.27, 0.12); }
@@ -12559,6 +12719,32 @@ const Cab = (() => {
     wins: [{ z0: -0.90, z1: -0.34, y0: -0.12, y1: 0.50 }, { z0: -0.14, z1: 0.42, y0: -0.08, y1: 0.50, door: true }],
     mats: { wall: JM.wall, post: JM.pillar, ceil: JM.ceil, floor: JM.dark, trim: RM.trim, metal: RM.metal, kick: JM.desk, lamp: RM.lamp }, kick: [-0.46, -0.70], lamp: [0.3, 0.12, 0.3], seat: RM.seatBlue, panelBox: [0.74, 0.28],
     rear: [["jr", { wall: "#bfc3c5", wall2: "#a9aeb1", door: "#c9cdce", cabin: CABIN_ST.jr }]] });
+  /* v156: 227系・223系の運転台の作り込み（参考: tokyo-subway-simulator の運転台の密度）。机の手前のゴムの縁、計器の棚、ATS 確認ボタン、
+     列車無線の操作器、前面ガラス上の放送用スピーカーと日よけ */
+  if(VehPBR.on){
+    const XM = { rub: jm(0x15181a, { shininess: 12 }), shelf: jm(0x2b3035, { shininess: 35 }), body: jm(0x3a4046, { shininess: 30 }), ivory: jm(0xcfd2cf, { shininess: 20 }),
+      key: jm(0x6a7076, { shininess: 40 }), yel: jm(0xd8b020, { shininess: 50 }), blk: jm(0x101214, { shininess: 60, specular: 0x50555a }), grill: jm(0x22262a, { shininess: 10 }),
+      lcd: new THREE.MeshBasicMaterial({ color: 0x7fb39a }) };
+    jbox(2.36, 0.042, 0.05, XM.rub, 0, -0.343, -0.452);                       // 机の手前のゴムの縁（腕を置く所）
+    jbox(2.10, 0.014, 0.17, XM.shelf, 0, -0.322, -0.985);                     // 計器盤の手前の棚
+    for(const x of [-0.98, 0.98]) jbox(0.05, 0.05, 0.60, XM.body, x, -0.31, -0.78);   // 机の左右の縁
+    // ATS 確認・警報持続（左手）
+    for(const [x, c] of [[-0.335, XM.yel], [-0.265, XM.blk]]){ const b = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.012, 24), XM.body); b.position.set(x, -0.322, -0.62); JC.add(b);
+      const k = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.022, 24), c); k.position.set(x, -0.306, -0.62); JC.add(k); }
+    { const pl = new THREE.Group(); pl.position.set(-0.30, -0.3265, -0.665); pl.rotation.x = -Math.PI / 2; JC.add(pl); textPlate(pl, 0, 0, 0.16, 0.022, "確認　　警報持続"); }
+    // 列車無線の操作器（右奥・傾けて置く）
+    { const R = new THREE.Group(); R.position.set(-0.84, -0.29, -0.97); R.rotation.set(-0.55, 0.25, 0, "YXZ"); JC.add(R);
+      jbox(0.25, 0.10, 0.05, XM.body, 0, 0, 0, 0, 0, 0, R);
+      const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 0.035), XM.lcd); sc.position.set(-0.06, 0.02, 0.0255); R.add(sc);
+      for(let i = 0; i < 12; i++) jbox(0.017, 0.012, 0.008, i === 11 ? JM.red : XM.key, 0.025 + (i % 4) * 0.024, 0.03 - Math.floor(i / 4) * 0.02, 0.027, 0, 0, 0, R);
+      for(let i = 0; i < 3; i++) jbox(0.026, 0.012, 0.008, XM.key, -0.09 + i * 0.03, -0.028, 0.027, 0, 0, 0, R);
+      textPlate(R, -0.06, -0.006, 0.09, 0.014, "列車無線"); }
+    // 前面ガラスの上: 放送用スピーカーの網と、運転士側に少し下ろした日よけ
+    jbox(1.9, 0.07, 0.10, XM.ivory, 0, 0.60, -1.0);
+    for(let i = 0; i < 14; i++) jbox(0.005, 0.04, 0.004, XM.grill, 0.35 + i * 0.012, 0.60, -0.948);
+    { const v = new THREE.Mesh(new THREE.PlaneGeometry(0.80, 0.16), new THREE.MeshBasicMaterial({ color: 0x1e2a33, transparent: true, opacity: 0.55, depthWrite: false })); v.position.set(-0.40, 0.495, -1.015); JC.add(v);
+      jbox(0.80, 0.014, 0.018, XM.rub, -0.40, 0.414, -1.012); jbox(0.04, 0.025, 0.012, XM.yel, -0.40, 0.400, -1.006); }
+  }
   // 9200形 MOMO（側面も大きな窓）
   const lcRoom = cabRoom(LC, { hw: 1.10, zF: -1.31, zB: 1.05, yF: -1.30, yC: 0.74, yTop: 0.69, yBot: -0.30, xP: 0.99,
     wins: [{ z0: -1.20, z1: -0.30, y0: -0.24, y1: 0.60 }, { z0: -0.14, z1: 0.50, y0: -0.24, y1: 0.60 }],
@@ -12900,6 +13086,31 @@ const Cab = (() => {
     }
     st.mcAng = Math.max(MC_N * MC_STEP, st.mcAng); st.bvAng = Math.max(BV_N * BV_STEP, st.bvAng);
   }
+  /* v156: 運転台の材質を写実的に（机・計器盤のつや、金属の手すり・ハンドル、部屋の映り込み）。setNotches で色を変える M の材質も差し替え後のものを指す */
+  if(VehPBR.on){
+    // 画面・計器の前にガラス（部屋の明かりが映る）
+    const scrGlass = VehPBR.conv(new THREE.MeshPhongMaterial({ color: 0x0b0d0f, transparent: true, opacity: 0.04, depthWrite: false }), { zone: "cab" });
+    const scr = []; sceneC.traverse(o => { if(!o.isMesh || !o.material || !o.material.isMeshBasicMaterial || !o.material.map || o.material.transparent) return;
+      const pa = o.geometry.parameters || {}, area = o.geometry.type === "PlaneGeometry" ? pa.width * pa.height : o.geometry.type === "CircleGeometry" ? Math.PI * pa.radius * pa.radius : 0;
+      if(area > 0.0035) scr.push(o); });
+    for(const o of scr){ const gm = new THREE.Mesh(o.geometry, scrGlass); o.updateWorldMatrix(true, false); { const wp = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), wn = new THREE.Vector3(0, 0, 1).transformDirection(o.matrixWorld); gm.position.z = wn.dot(wp.negate()) < 0 ? -0.0025 : 0.0025; } gm.renderOrder = 2; gm.userData.noPBR = true; o.add(gm); }
+    // 液晶の画面は厚みのある枠（筐体）に収め、下に操作ボタンの列・四隅にねじ（参考: 実車のモニタ装置）
+    const hsM = new THREE.MeshPhongMaterial({ color: 0x1a1d20, shininess: 30, specular: 0x30363c }), btM = new THREE.MeshPhongMaterial({ color: 0x5b6166, shininess: 40, specular: 0x30363c }),
+      btA = new THREE.MeshPhongMaterial({ color: 0xc8963e, shininess: 40 }), scM = new THREE.MeshPhongMaterial({ color: 0xb9bbb5, shininess: 90, specular: 0x8a8a8a });
+    for(const o of scr){ if(o.geometry.type !== "PlaneGeometry") continue; const pa = o.geometry.parameters, w = pa.width, h = pa.height; if(w * h < 0.012 || w > 0.7) continue;
+      o.updateWorldMatrix(true, false); const wp = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), wn = new THREE.Vector3(0, 0, 1).transformDirection(o.matrixWorld), fz = wn.dot(wp.clone().negate()) < 0 ? -1 : 1;   // 画面の表の向き（運転士の目の側）
+      const hb = new THREE.Mesh(VehPBR.rbox(w + 0.046, h + 0.07, 0.032, 0.009), hsM); hb.position.set(0, -0.012, -0.0175 * fz); o.add(hb);
+      const lip = new THREE.Mesh(VehPBR.rbox(w + 0.014, h + 0.014, 0.004, 0.002), new THREE.MeshPhongMaterial({ color: 0x0c0e10, shininess: 60 })); lip.position.set(0, 0, -0.0026 * fz); o.add(lip);
+      const nb = Math.max(4, Math.min(8, Math.round(w / 0.05))); for(let i = 0; i < nb; i++){ const b = new THREE.Mesh(VehPBR.rbox(0.024, 0.011, 0.008, 0.0025), i === 1 ? btA : btM); b.position.set((i - (nb - 1) / 2) * (w * 0.86 / nb), -h / 2 - 0.026, -0.001 * fz); o.add(b); }
+      for(const sx of [-1, 1]) for(const sy of [-1, 1]){ const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.0042, 0.0042, 0.003, 10), scM); sc.rotation.x = Math.PI / 2; sc.position.set(sx * (w / 2 + 0.012), -0.012 + sy * (h / 2 + 0.024), -0.0005 * fz); o.add(sc); }
+      const led = new THREE.Mesh(new THREE.CircleGeometry(0.0035, 10), new THREE.MeshBasicMaterial({ color: 0x46e07a })); led.position.set(w / 2 - 0.004, -h / 2 - 0.026, 0.0); if(fz < 0) led.rotation.y = Math.PI; o.add(led); }
+    // 窓から入る光で、ハンドル・計器盤・机の部品が机に影を落とす（接する所が締まって見える）
+    dl.castShadow = true; dl.shadow.mapSize.set(1024, 1024); dl.shadow.bias = -0.0006; dl.shadow.normalBias = 0.004; dl.shadow.radius = 3;
+    Object.assign(dl.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 0.1, far: 6 }); dl.shadow.camera.updateProjectionMatrix();
+    dl.position.set(0.35, 1.5, -1.9); sceneC.add(dl.target); dl.target.position.set(0, -0.35, -0.6);
+    sceneC.traverse(o => { if(o.isMesh && o.material && !o.material.isMeshBasicMaterial && !o.material.transparent){ o.castShadow = true; o.receiveShadow = true; } });
+  }
+  VehPBR.apply(sceneC, { zone: "cab" }); for(const k of Object.keys(M)) if(M[k] && M[k].isMaterial) M[k] = VehPBR.conv(M[k], { zone: "cab" });
   return { update, render, kStaff, updateStaff, setNotches, setTramMirrors, bind(a) { api = a; }, setDial(max, ticks) { gSpeed.max = max; gSpeed.ticks = ticks; gSpeed.last = -1; }, active: false, dragging: () => !!st.drag, screenPos, _scene: sceneC, _cam: camC };
 })();
 
@@ -16900,7 +17111,9 @@ const JR = (() => {
     railBodies.set(key, g); return g.clone(true);
   }
   const shinkansenBodies = new Map();
-  function buildRailCar(mk,lead,pan){
+  const STAINLESS = new Set(["u227", "ml223", "k213", "s8000"]);   // v156: 無塗装のステンレス車体（地肌を金属に）
+  function buildRailCar(mk,lead,pan){ return VehPBR.apply(buildRailCar0(mk,lead,pan), { zone: "ext", metal: STAINLESS.has(mk) }); }
+  function buildRailCar0(mk,lead,pan){
     if(MODELS[mk].nose<3) return RB[mk] ? railBody(mk,lead,pan) : commuterBody(mk,lead,pan);
     const key=mk+"/"+lead+"/"+pan;
     if(!shinkansenBodies.has(key)) shinkansenBodies.set(key,shinkansenBody(mk,lead,pan));
@@ -20215,7 +20428,7 @@ const Walk=(()=>{
   }
   // 材質（車種ごと）。影は受けない（屋根の影で車内が真っ暗にならないように）。明るさは車内灯の分だけ少し自発光
   const MT={};
-  function mat(key,make){ return MT[key]||(MT[key]=make()); }
+  function mat(key,make){ return MT[key]||(MT[key]=(m=>{ if(m && !m.name) m.name=key; return m; })(make())); }   // v156: 名前（床・座席など）で写実材質の種類を決める
   // v90: 自発光（車内灯・駅の照明の分）は昼は弱める。日の当たる白い壁が 太陽＋空＋自発光 で真っ白になっていた
   const EMS=[]; let emK=1;
   const emReg=(m,color,em)=>{ m.userData.em0=new THREE.Color(color).multiplyScalar(em); m.emissive=m.userData.em0.clone().multiplyScalar(emK); EMS.push(m); return m; };
@@ -23505,6 +23718,10 @@ const Walk=(()=>{
     if(W.muted && "speechSynthesis" in window) speechSynthesis.cancel();
     toast(W.muted?"放送の読み上げを止めました":"放送を読み上げます");
   });
+  { // v156: 車内の材質を写実的に（床のつや・手すりの金属・座席の生地・部屋の映り込み）。昼夜で変わる自発光（emReg）は差し替えた材質にも掛ける
+    const inEMS=new Set(EMS), W2=(f)=>function(...a){ const r=f.apply(this,a); if(VehPBR.on && a[0]){ VehPBR.apply(a[0],{zone:"int"});
+      a[0].traverse(o=>{ const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[]; for(const q of ms) if(q.userData && q.userData.em0 && !inEMS.has(q)){ inEMS.add(q); q.emissive.copy(q.userData.em0).multiplyScalar(emK); EMS.push(q); } }); } return r; };
+    furnish227=W2(furnish227); furnishHS=W2(furnishHS); furnishMomo=W2(furnishMomo); furnishSingle=W2(furnishSingle); furnishBus=W2(furnishBus); }
   window.__furnish={furnish227,furnishHS,furnishMomo,furnishSingle,furnishBus}; window.__Walk=W; window.__walkServices=services; window.__TX=TX; window.__Snd=Snd; window.__walkSounds=sounds; window.__Nav=Nav; window.__Traffic=Traffic; window.__taxiDo=(f,a)=>f==="hail"?hail():f==="board"?taxiInteract():f==="dest"?chooseDest(a):f==="try"?hailTry():null;
   // 試験用: キーを押したまま sec 秒ぶん進める（描画なし）
   window.__PA=PA; window.__stationPA=stationPA; window.__walkSim=(ks,sec,noService)=>{ for(const k of ks) keys.add(k); for(let t=0;t<sec;t+=0.05){ if(!noService){ W.clock=(W.clock||0)+0.05; S.clock=(S.clock||0)+0.05; S.t+=0.05; jwUpdate(0.05); for(const l of services) service(l,0.05); stationPA(0.05); } taxiTick(0.05); if(!W.taxi) movement(0.05); } for(const k of ks) keys.delete(k); updateCam(0.05); drawPeople(); refresh(true); return [W.car?W.car.line.label:null,W.lx,W.lz,W.x,W.z,W.y,status.textContent]; };
