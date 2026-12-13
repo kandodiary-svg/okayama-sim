@@ -2117,7 +2117,7 @@ const StaKit = (() => {
     let built = 0, builtT = 0, cut = false;
     // 近い順に作る（走っている電車からでも前のタイルが先にできる）
     const order = LAZY.map(it => [Math.hypot(cam.x - it.x, cam.z - it.z), it]).sort((a, b) => a[0] - b[0]);
-    let kL = 1; try { kL = [1, 1, 0.6, 0.4, 0.3][LITE_LV] || 1; } catch(e){}   // v194: スマホの軽さの段で作る距離を縮める
+    let kL = 1; try { kL = [1, 1, 0.6, 0, 0][LITE_LV]; if(kL === undefined) kL = 1; } catch(e){}   // v209: 軽さ 3・4 は作り込みを作らない   // v194: スマホの軽さの段で作る距離を縮める
     for(const [d, it] of order){ const near = (it.near || 650) * kL, far = (it.far || 900) * kL;
       if(!it.mesh && d < near && (it.track ? builtT < 2 : built < 1)){ try { const K = Kit(); it.build(K); const g = new THREE.Group(); g.name = "stakitLazy"; K.build(g, Object.assign({ name: "stakit" }, it.opt || {})); it.parent.add(g); it.mesh = g; } catch(e){ console.warn("stakit lazy", e); it.mesh = new THREE.Group(); }
         if(it.track){ builtT++; cut = true; } else built++; }
@@ -2385,14 +2385,14 @@ const NEED = PAGE === "all" ? { outer: true, mw: true, hmax: true } : PAGE === "
   : { outer: ["car", "heli", "jr", "walk"].includes(PMODE), mw: ["car", "heli"].includes(PMODE), hmax: PMODE === "heli" };   // 遠景の地形タイル・山陽道・屋上の高さ
 if(PAGE !== "all") document.body.classList.add("page-" + PAGE);
 /* v194: スマホの軽さの段（LITE_LV）。0 = PC（何も変えない）、1 = v81 の軽量化（今までのスマホ）、2〜4 = さらに軽く（4 が最も軽い）。
-   スマホは 2 から始め、前回 play.html を開いて途中で止まった（メモリ不足でブラウザに落とされた）時は、次に開く時に自動で 1 段ずつ下げる（開けるまで下げ続ける）。
+   スマホは 3 から始め（v209）、前回 play.html を開いて途中で止まった（メモリ不足でブラウザに落とされた）時は、次に開く時に自動で 1 段ずつ下げる（開けるまで下げ続ける）。
    段は端末に保存（okaden.litelv）。画面上の案内の「もっと軽く／画質を上げる」で手でも変えられる。?lite=0..4 で強制（試験用。保存はしない） */
 let LITE_DROPPED = false, LITE_FORCED = false;
 const LITE_LV = (() => { try {
   const q = new URLSearchParams(location.search).get("lite");
   if(q !== null){ LITE_FORCED = true; if(q === "0") return 0; const n = parseInt(q, 10); return n >= 1 && n <= 4 ? n : 1; }
   if(!(matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600)) return 0;
-  let lv = parseInt(localStorage.getItem("okaden.litelv") || "2", 10); if(!(lv >= 1 && lv <= 4)) lv = 2;
+  let lv = parseInt(localStorage.getItem("okaden.litelv") || "3", 10); if(!(lv >= 1 && lv <= 4)) lv = 3;   // v209: 初めては 3 から（2 では多くのスマホで開けなかった）
   if(PAGE === "play"){ let prev = null; try { prev = JSON.parse(localStorage.getItem("okaden.crumb") || "null"); } catch(e){}
     if(prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3 && (prev.lv || 0) === lv && lv < 4){ lv++; LITE_DROPPED = true; }
     localStorage.setItem("okaden.litelv", String(lv)); }
@@ -2407,6 +2407,7 @@ const LQ = (i => ({ lv: i,
   near:  [650,  650,  450,  330,  240 ][i], farL: [750, 750, 520, 400, 300][i],   // 建物を読む距離（写真の建物・遠くの建物）
   gNear: [550,  550,  420,  320,  240 ][i], gDrop: [750, 750, 600, 470, 360][i], orthoP: [6, 6, 5, 4, 3][i],   // 細かい地面・地面の写真
   tex:   [0,    0,    0,    1,    2   ][i],   // 写真の縮小（1 = 縦横半分、2 = 4 分の 1）
+  camF:  [3500, 3500, 1050, 820,  640 ][i],   // v209: カメラの奥行き（霧で見えなくなる少し先）
   car:   [1,    1,    0.6,  0.4,  0.25][i], ped: [36, 36, 24, 14, 8][i], hi: i < 3 }))(LITE_LV);
 /* v83: 止まった場所の記録。読み込みの段階ごと・遊んでいる間は 15 秒ごとに端末へ書き、普通にページを離れた時は「正常」と印を付ける。
    ブラウザがメモリ不足でページを落とすと印が付かないので、次に開いた時に「前回は○○の途中で止まりました」と画面の上に出す（原因を探すため） */
@@ -2511,7 +2512,7 @@ const SKY_H = new THREE.Color(0x8fb4d6), SKY_L = new THREE.Color(0xdfe6e8);
 scene.background = SKY_L.clone();
 scene.fog = new THREE.Fog(0xd6dfe2, 280, 1700);
 const FOG_BASE = { near:280, far:1700 };   // v17: ヘリで高く上がると霧を遠ざける
-const camera = new THREE.PerspectiveCamera(56, innerWidth/innerHeight, 0.3, 3500);
+const camera = new THREE.PerspectiveCamera(56, innerWidth/innerHeight, 0.3, LQ.camF);   // v209: スマホは霧の少し先まで（PC は 3500 のまま）
 /* v42: 空に太陽（夜は月）の光と、ゆっくり流れる雲。雲の量は天気（雨は一面の雲）、色は時間帯で変える */
 const SKY_U = { uSun: { value: new THREE.Vector3(-0.45, 0.82, 0.38).normalize() }, uSunC: { value: new THREE.Color(0xfff0d8) }, uCloud: { value: 0.4 }, uCloudC: { value: new THREE.Color(0xf6f7f8) }, uCloudS: { value: new THREE.Color(0xb4bcc8) }, uT: { value: 0 }, uStar: { value: 0 } };
 (function(){
@@ -6461,7 +6462,11 @@ async function loadAll(){
   Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => getJSON("data/ramps.json").then(j => BridgeKit.addRamps(j)).catch(e => { console.warn("ramps", e); })).catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
-  const JP = { traffic: jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: jget("peds.json"), jr: jget("jr.json"), dia: jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json").catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
+  /* v209: スマホの軽さ 3・4 は、そのモードで要らない大きなデータを読まない（PC と軽さ 1・2 は今まで通り）。
+     軽さ 3 以上: JR の列車・ダイヤ（JR・徒歩モード以外）。軽さ 4: 路面電車モードの車の流れ、徒歩以外の歩行者 */
+  const SKIP = { jr: LITE_LV >= 3 && !["jr", "walk"].includes(PMODE), traffic: LITE_LV >= 4 && PMODE === "tram", peds: LITE_LV >= 4 && PMODE !== "walk" };
+  if(SKIP.jr || SKIP.traffic || SKIP.peds) console.log("lite skip", JSON.stringify(SKIP));
+  const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json").catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
   // v16: "@" の付いたファイル（建物・植生のタイル）は Stream が近くの分だけ読み込む。それ以外は最初に全部読む
   const core = Object.entries(sc.files).filter(([k])=>!k.includes("@") && (NEED.hmax || k !== "hmax"));   // v46: 屋上の高さ（hmax）はヘリだけ
   const OVM = !!sc.ortho_ov;   // v29: 縮小写真＋近くのページだけ（範囲拡大版）
@@ -6513,6 +6518,7 @@ async function loadAll(){
   buildChunagonStorefront();
   try { StreetProps.build(); } catch(e){ console.warn("props", e); }   // v51: 電停の上屋・花壇・屋上の鉄骨・大型ビジョン
   await _memlog("peds");
+  if(SKIP.jr) JP.jr = Promise.resolve(null);   // 地面の調整（clampGround）にだけ使い、列車は作らない
   try { const jj = await JP.jr; if(jj){ JR.init(jj); try { JRT.init(await JP.dia); } catch(e){ console.warn("jr dia", e); } buildJRPicker(); } } catch(e){ console.warn("jr", e); }
   if(["walk", "jr"].includes(PMODE) || PAGE === "all") try {
     const [ext,hs]=await Promise.all([jget("jr_ext.json"),jget("jr_himeji.json").catch(()=>null)]);
@@ -28190,10 +28196,10 @@ function loop(now){
   lampT+=dt; if(lampT>0.25){ lampT=0; updateLamps(S.t); }
   if(S.mode!=="car" && S.mode!=="bus" && S.mode!=="heli" && !Walk.active) updateCamera(dt);
   { const hk = S.mode==="heli" && Heli.H.active ? Heli.fogK : 1;   // v17: 高い所では霧・描画距離を遠く
-    scene.fog.near = FOG_BASE.near*hk; scene.fog.far = FOG_BASE.far*hk; const cf = hk>1 ? 14000 : 3500; if(camera.far!==cf){ camera.far=cf; camera.updateProjectionMatrix(); } }
+    scene.fog.near = FOG_BASE.near*hk; scene.fog.far = FOG_BASE.far*hk; const cf = hk>1 ? 14000 : LITE ? LQ.camF : 3500; if(camera.far!==cf){ camera.far=cf; camera.updateProjectionMatrix(); } }   // v209: スマホは霧の少し先までしか描かない（その先の形は GPU に送らない）
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
-  const sky=_skyObj; if(sky) sky.position.copy(camera.position);
+  const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
   FgProps.tick(camera.position); FgStreet.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   Post.render(scene,camera);   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
