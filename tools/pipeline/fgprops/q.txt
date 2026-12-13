@@ -1,0 +1,1 @@
+[out:json][timeout:60];(nwr["amenity"="bicycle_parking"](34.6221,133.8672,34.7089,134.0071);node["amenity"="post_box"](34.6221,133.8672,34.7089,134.0071););out geom tags;node["highway"="stop"](34.6221,133.8672,34.7089,134.0071)->.s;.s out;way(bn.s)["highway"];out geom tags;
