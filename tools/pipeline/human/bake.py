@@ -259,9 +259,6 @@ for key, nm in CLIPS:
     RELAX = 0.6 if key in ("idle", "walk", "jog", "sit") else 0.0
     baked[key] = bake_clip(nm)
 NARROW["leg"] = 0.55; NARROW["arm"] = 1.0; RELAX = 0.0
-baked["umb"] = bake_clip("Walk_Loop", arm_from="Idle_Torch_Loop")
-NARROW["leg"] = 0.35
-baked["umbidle"] = bake_clip("Idle_Loop", arm_from="Idle_Torch_Loop")
 # hail: idle with the right arm raised (procedural, from rest A-pose)
 def hail_seq(base):
     out = []
@@ -335,6 +332,19 @@ def ride_seq(base):
             aim(f, "hand_" + side, f["middle_01_" + side].translation, Vector((0.25 if G.x > 0 else -0.25, -1, -0.35)))
         out.append(f)
     return out
+# 傘: 右手を胸の前（肩から内へ 7cm・前へ 27cm・下へ 25cm）に。胸の動きについていく。肘は下・外・後ろへ
+def umb_seq(base):
+    out = []
+    S0 = trest["upperarm_r"].translation; off = Vector((0.07 if S0.x < 0 else -0.07, -0.27, -0.25))
+    for fr in base:
+        f = {k: v.copy() for k, v in fr.items()}
+        Pw = f["spine_03"] @ (trest["spine_03"].inverted() @ (S0 + off))
+        two_bone(f, "upperarm_r", "lowerarm_r", "hand_r", Pw, Vector((-1.0 if S0.x < 0 else 1.0, 0.5, -1.0)))
+        aim(f, "hand_r", f["middle_01_r"].translation, Vector((0.25 if S0.x < 0 else -0.25, -1.0, 0.15)))
+        out.append(f)
+    return out
+baked["umb"] = umb_seq(baked["walk"])
+baked["umbidle"] = umb_seq(baked["idle"])
 NARROW["leg"] = 1.0; NARROW["arm"] = 1.0; RELAX = 0.25
 baked["ride"] = ride_seq(bake_clip("Idle_Loop"))
 RELAX = 0.0

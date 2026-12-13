@@ -15666,9 +15666,9 @@ const HumanKit = (() => {
         s.iA.setXYZW(i, pa[0], pa[1], pa[2], 0); s.iB.setXYZW(i, pa[3], pa[4], pa[5], pa[6]);
         s.iT.setXYZW(i, tint ? tint[0] : 1, tint ? tint[1] : 1, tint ? tint[2] : 1, tint ? tint[3] : 1);
         if(rain && umbN < cap){
-          const hb = J.bones.indexOf("hand_r"), r0 = ch.rest[hb];
+          const hb = J.bones.indexOf("hand_r"), r0 = ch.rest[hb], r1 = ch.rest[J.bones.indexOf("middle_01_r")];   // 柄は握りこぶしの中（手首と指の付け根の間）を通す
           const fa = ((pa[2] % pa[1]) + pa[1]) % pa[1];
-          bonePoint(ch, pa[0] + Math.floor(fa), hb, r0[0], r0[1], r0[2], _v);
+          bonePoint(ch, pa[0] + Math.floor(fa), hb, r0[0] * 0.35 + r1[0] * 0.65, r0[1] * 0.35 + r1[1] * 0.65, r0[2] * 0.35 + r1[2] * 0.65, _v);
           _v.applyMatrix4(mat); _w.setFromMatrixScale(mat);
           _m.extractRotation(mat); _m.scale(_w); _m.setPosition(_v.x, _v.y - 0.12 * _w.y, _v.z);
           const u = umbrellaMesh(); u.setMatrixAt(umbN, _m); _c.set(umbrella); u.setColorAt(umbN, _c); umbN++;
@@ -16324,7 +16324,7 @@ const Peds = (() => {
         return Object.assign(o || {}, { seed, ci, tint: (o && o.tint) || HumanKit.tintOf(seed, [1, 1, 1, 1], ci), umb: (o && o.ext) || pick(UMB) }); };
       return { mesh: null, hk: true,
         set(i, mat, ph, walk){ mats[i].copy(mat); an[i * 2] = ph; an[i * 2 + 1] = walk; },
-        look(i, o){ looks[i] = (o && o.ci != null) ? o : mk(o || {}); },
+        look(i, o){ if(o && o.ci != null && o.umb == null) o.umb = o.ext || pick(UMB); looks[i] = (o && o.ci != null) ? o : mk(o || {}); },
         rand(){ return mk({ top: pick(TOPS), bot: pick(BOTS), hair: pick(HAIR), ext: pick(UMB) }); },
         commit(k){ G.begin(); for(let i = 0; i < k; i++){ const L = looks[i] || (looks[i] = mk({})); G.add(L.ci, mats[i], an[i * 2], an[i * 2 + 1], L.seed, L.tint, Env.st.rain && !(opts && opts.indoor) && an[i * 2 + 1] > -0.5 && L.outdoor ? L.umb : null, opts && opts.lod); } G.end(); },
         cycle(i, walk){ const L = looks[i]; return L ? HumanKit.cycle(L.ci, walk) : 1.26; },
