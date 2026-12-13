@@ -8691,7 +8691,8 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
       for(let i = 0; i + 1 < n; i++){
         const l0 = Lp(i), l1 = Lp(i + 1), r0 = Rp(i), r1 = Rp(i + 1);
         const A = [off(l0, i, 1, 0.05, -0.06), off(r0, i, -1, 0.05, -0.06), off(r1, i + 1, -1, 0.05, -0.06), off(l1, i + 1, 1, 0.05, -0.06)];
-        quad(AP, null, A[0], A[1], A[2], A[3]); for(const v of [A[0], A[1], A[2], A[0], A[2], A[3]]) AU.push(v[0] / sa, v[2] / sa);
+        // v182: 上向きに（前は A0→A3 の順で下向きの面になり、路面の欠けから見えると裏から照らされて暗いまだらに見えた。新中島竹田橋の東 (2154,-2186)）
+        quad(AP, null, A[0], A[3], A[2], A[1]); for(const v of [A[0], A[3], A[2], A[0], A[2], A[1]]) AU.push(v[0] / sa, v[2] / sa);
         for(const [side, P0, P1, wall, LO] of [[1, l0, l1, b.rl, b.LL], [-1, r0, r1, b.rr, b.LRo]]){
           if(!wall) continue;
           const o0 = off(P0, i, side, 0.05, 0), o1 = off(P1, i + 1, side, 0.05, 0);
@@ -8735,7 +8736,8 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
         const l0 = Lp(i), l1 = Lp(i + 1), r0 = Rp(i), r1 = Rp(i + 1);
         // 舗装の下敷き（PLATEAU の路面の欠けの穴埋め）: 縦断の 6cm 下
         const A = [off(l0, i, 1, 0.05, -0.06), off(r0, i, -1, 0.05, -0.06), off(r1, i + 1, -1, 0.05, -0.06), off(l1, i + 1, 1, 0.05, -0.06)];
-        quad(AP, null, A[0], A[1], A[2], A[3]); for(const v of [A[0], A[1], A[2], A[0], A[2], A[3]]) AU.push(v[0] / sa, v[2] / sa);
+        // v182: 上向きに（前は A0→A3 の順で下向きの面になり、路面の欠けから見えると裏から照らされて暗いまだらに見えた。新中島竹田橋の東 (2154,-2186)）
+        quad(AP, null, A[0], A[3], A[2], A[1]); for(const v of [A[0], A[3], A[2], A[0], A[2], A[1]]) AU.push(v[0] / sa, v[2] / sa);
         // 下面（床版の下）と主桁
         const sl0 = off(l0, i, 1, 0.05, -D + 0.55), sl1 = off(l1, i + 1, 1, 0.05, -D + 0.55), sr0 = off(r0, i, -1, 0.05, -D + 0.55), sr1 = off(r1, i + 1, -1, 0.05, -D + 0.55);
         quad(CP, CC, sl0, sl1, sr1, sr0, concD);
