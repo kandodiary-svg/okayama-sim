@@ -3459,7 +3459,7 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
   vec3 snCol = vec3(0.80, 0.82, 0.86) * (0.92 + 0.12 * n3 + 0.06 * (n2 - 0.5)) * mix(1.0, 0.9, smoothstep(0.98, 0.55, snUp));
   vec3 slush = mix(diffuseColor.rgb, vec3(0.50, 0.50, 0.49), 0.55);
   float snPart = smoothstep(0.0, 0.5, snC) * (1.0 - smoothstep(0.5, 1.0, snC)) * snRd;
-  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - ${LITE ? 0.3 : 0.62} * snWet), snCol, snC);   /* スマホ（LITE）は路面の空の映り込みが無いので暗くしすぎない */
+  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - ${LITE ? 0.3 : 0.48} * snWet), snCol, snC);   /* スマホ（LITE）は路面の空の映り込みが無いので暗くしすぎない */
   diffuseColor.rgb = mix(diffuseColor.rgb, slush, snPart * 0.6);
   // 日の当たる雪のきらめき
   if(uSnowP[2] > 0.01 && snC > 0.5 && snD < 45.0){
@@ -3530,13 +3530,37 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; tScene = new THREE.Scene(); tScene.add(mesh); tScene.userData.m = m;
     console.log("snow tracks", pos.length / 18);
   }
+  // 車線データの無い車道（駅前のバスターミナル・タクシー乗り場・細い道）: 走行の升目（2m、区分 1 = 車道）から窓の中の路面を描く。
+  // 駅前広場の車路は車の出入りが多いので車線並みに溶け、ほかの細い道は半分ほど（轍の跡が残る程度）
+  let gScene = null, gTex = null, gBuf = null, gN = 0;
+  function gridLayer(cx, cz, W){
+    const G = Car.G; if(!G || !G.K) return false;
+    const n = Math.min(1024, Math.ceil(W / G.step)), res = W / n;
+    if(n !== gN){ gN = n; gBuf = new Uint8Array(n * n * 4); if(gTex) gTex.dispose(); gTex = new THREE.DataTexture(gBuf, n, n, THREE.RGBAFormat); gTex.magFilter = gTex.minFilter = THREE.LinearFilter; gTex.generateMipmaps = false;
+      if(gScene) gScene.children[0].material.uniforms.uT.value = gTex; }
+    gBuf.fill(0);
+    for(let j = 0; j < n; j++){ const z = cz + W / 2 - (j + 0.5) * res, gj = Math.floor((z - G.z0) / G.step); if(gj < 0 || gj >= G.nz) continue;
+      for(let i = 0; i < n; i++){ const x = cx - W / 2 + (i + 0.5) * res, gi = Math.floor((x - G.x0) / G.step); if(gi < 0 || gi >= G.nx) continue;
+        const k = gj * G.nx + gi, pr = Plaza.isRoad(x, z); if(G.K[k] !== 1 && !pr) continue;   // 駅前広場の車路は升目では広場（区分 2）のことがある
+        const o = (j * n + i) * 4; gBuf[o + 1] = pr ? 255 : 140; gBuf[o + 2] = Math.max(0, Math.min(255, Math.round((G.H[k] / 100 + 50) / 250 * 255))); gBuf[o + 3] = 255; } }
+    gTex.needsUpdate = true;
+    if(!gScene){ const m = new THREE.ShaderMaterial({ uniforms: { uT: { value: gTex } }, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+        blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+        vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: "uniform sampler2D uT; varying vec2 vUv; void main(){ vec4 t = texture2D(uT, vUv); gl_FragColor = vec4(0.0, t.g, t.b / max(t.a, 0.004), 1.0) * step(0.02, t.a); }" });
+      m.toneMapped = false; const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); const q = new THREE.Mesh(g, m); q.frustumCulled = false; gScene = new THREE.Scene(); gScene.add(q); }
+    const q = gScene.children[0]; q.scale.set(W, 1, W); q.position.set(cx, 0, cz); q.updateMatrixWorld();
+    return true;
+  }
   function tpass(rt, cx, cz, W){
     ocam.left = -W / 2; ocam.right = W / 2; ocam.top = W / 2; ocam.bottom = -W / 2; ocam.updateProjectionMatrix();
     ocam.position.set(cx, 650, cz); ocam.lookAt(cx, 0, cz); ocam.updateMatrixWorld();
     const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), prev = renderer.getRenderTarget(), ex = renderer.toneMappingExposure;
     renderer.toneMappingExposure = 1;
     tScene.userData.m.uniforms.uSig.value = Math.max(0.3, W / rt.width * 0.9);   // 遠い地図（0.75m 刻み）では轍を太らせて消えないように
-    try { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, false); renderer.render(tScene, ocam); }
+    const gl = gridLayer(cx, cz, W);
+    try { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, false); const ac = renderer.autoClear; renderer.autoClear = false;
+      try { if(gl) renderer.render(gScene, ocam); renderer.render(tScene, ocam); } finally { renderer.autoClear = ac; } }
     finally { renderer.setClearColor(cc, ca); renderer.setRenderTarget(prev); renderer.toneMappingExposure = ex; }
   }
 
@@ -3840,7 +3864,7 @@ const Env = (() => {
     if(!head){ head = new THREE.SpotLight(0xfff2d8, 0, 90, 0.45, 0.6, 1.2); head.castShadow=false; scene.add(head); scene.add(head.target); }
     head.intensity = (p.night > 0.3 || wet) ? 1.6 : 0;   // v177: 昼の雪では前照灯の光だまりを出さない（白い雪の上で白く飛ぶ）
     const sb=document.querySelectorAll(".time-opt"); sb.forEach(b=>b.classList.toggle("on", b.dataset.time===st.time));
-    document.querySelectorAll(".rain-opt").forEach(b=>{ b.classList.toggle("on", st.rain); b.textContent = "天気: " + wxName(); });
+    document.querySelectorAll(".wx-opt").forEach(b=>b.classList.toggle("on", b.dataset.wx === wx()));   // v188: メニューで 4 つから選ぶ
   }
   const _v = new THREE.Vector3(), _f = new THREE.Vector3();
   function tick(dt){
@@ -15183,9 +15207,9 @@ function emergency(){ S.mc=0; setBV(NB()+1); }
 function toggleView(){ S.view=S.view==="cab"?"chase":"cab"; resetRailCab(); $("view-toggle").textContent=S.view==="cab"?"⟲":"⌂"; $("ui").classList.toggle("cab", S.view==="cab"); }
 document.addEventListener("keydown",e=>{ if(typing() || e.ctrlKey || e.metaKey || e.altKey) return; if((S.mode==="car"||S.mode==="bus") && !e.repeat && (e.key==="t"||e.key==="T")){ rescue(); return; } }, true);
 // 時間帯（N）・天気（M）の切り替え（どのモードでも）
-document.addEventListener("keydown",e=>{ if(e.repeat || typing() || e.ctrlKey || e.metaKey || e.altKey) return; if(e.key==="n"||e.key==="N"){ if(Clock.inSession()?!Clock.serviceLocked:!$("menu")?.classList.contains("scheduled")) Env.cycle(); } else if((e.key==="m"||e.key==="M") && !(typeof Walk!=="undefined" && Walk.active)){ Env.cycleWx(); } });   // v79: 徒歩では M は音のオン/オフ（雨は切り替えない）
+document.addEventListener("keydown",e=>{ if(e.repeat || typing() || e.ctrlKey || e.metaKey || e.altKey) return; if(e.key==="n"||e.key==="N"){ if(Clock.inSession()?!Clock.serviceLocked:!$("menu")?.classList.contains("scheduled")) Env.cycle(); } else if((e.key==="m"||e.key==="M") && !(typeof Walk!=="undefined" && Walk.active)){ if(Clock.inSession() && Clock.serviceLocked){ try { uiNotice("時刻表どおりの運転中は天気を変えられません（出発前のメニューで選びます）"); } catch(_){} } else Env.cycleWx(); } });   // v188: 時刻と同じく、ダイヤの運転中は天気も固定。自由モード（ヘリ・車・徒歩以外の自由運転）は M で 晴れ→雨→雪→積雪   // v79: 徒歩では M は音のオン/オフ（雨は切り替えない）
 document.querySelectorAll(".time-opt").forEach(b=>b.addEventListener("click",()=>{ if(!Clock.inSession() && !$("menu").classList.contains("scheduled")) Env.set(b.dataset.time); }));
-document.querySelectorAll(".rain-opt").forEach(b=>b.addEventListener("click",()=>Env.cycleWx()));
+document.querySelectorAll(".wx-opt").forEach(b=>b.addEventListener("click",()=>{ if(!Clock.inSession()) Env.setWx(b.dataset.wx); }));
 /* v41.8: クラクション。音に加えて、前方の止まっている車・道をふさぐ人に聞こえる（車・バス・路面電車・JR 共通） */
 function doHorn(){
   Snd.horn();
@@ -15820,7 +15844,7 @@ setTimeout(syncPressed,0);
     if(j<0) return; e.preventDefault(); opts[j].focus(); opts[j].click(); }); }
 document.querySelectorAll(".play-opt").forEach(b=>b.addEventListener("click",()=>{ const o=document.querySelector(".mode-opt.on"); if(o) S.playBy[o.dataset.mode]=b.dataset.play; applyMenu(); }));
 document.querySelectorAll(".cveh-opt").forEach(b=>b.addEventListener("click",()=>{ S.cveh=b.dataset.cveh; applyMenu(); }));
-$("menu").addEventListener("click",(e)=>{ if(e.target.closest(".route-opt,.veh-opt,.hstart-opt,.cstart-opt,.cstart-dir,.time-opt,.rain-opt")) setTimeout(applyMenu,0); });
+$("menu").addEventListener("click",(e)=>{ if(e.target.closest(".route-opt,.veh-opt,.hstart-opt,.cstart-opt,.cstart-dir,.time-opt,.wx-opt")) setTimeout(applyMenu,0); });
 $("mw-place").addEventListener("change",applyMenu);
 document.querySelectorAll(".cstart-opt").forEach(b=>b.addEventListener("click",()=>{ document.querySelectorAll(".cstart-opt").forEach(x=>x.classList.remove("on")); b.classList.add("on"); S.carStart=b.dataset.cs; $("mw-start-sel").style.display=S.carStart==="mw"?"":"none"; }));
 document.querySelectorAll(".cstart-dir").forEach(b=>b.addEventListener("click",()=>{ document.querySelectorAll(".cstart-dir").forEach(x=>x.classList.remove("on")); b.classList.add("on"); S.mwDir=b.dataset.dir; }));
@@ -19102,7 +19126,7 @@ const Prefs = (() => {
     try { Career.render(); } catch(e){}
   }
   const recs = () => st.rec;
-  document.addEventListener("click", (e) => { if(JR_AUTO) return; if(e.target.closest(".mode-opt,.route-opt,.veh-opt,.look-opt,.shadow-opt,.dia-opt,.time-opt,.rain-opt,.hstart-opt,.play-opt,.cveh-opt,.quest-opt")) setTimeout(save, 0); });
+  document.addEventListener("click", (e) => { if(JR_AUTO) return; if(e.target.closest(".mode-opt,.route-opt,.veh-opt,.look-opt,.shadow-opt,.dia-opt,.time-opt,.wx-opt,.hstart-opt,.play-opt,.cveh-opt,.quest-opt")) setTimeout(save, 0); });
   { const ws = $("walk-start"); if(ws) ws.addEventListener("change", () => { save(); try { applyMenu(); } catch(e){} }); }
   document.addEventListener("keydown", (e) => { if(e.key === "n" || e.key === "N" || e.key === "m" || e.key === "M") setTimeout(save, 0); });
   return { save, restore, record, render, setSound, best, getM, setM, recs, get soundOn(){ return st.set.sound !== false; } };

@@ -609,9 +609,9 @@ body.nav-on .stpop{ top:calc(210px + env(safe-area-inset-top,0px)); }   /* v42: 
 
 /* 出発地・選択肢（小さいボタン） */
 .hstarts{ display:flex; flex-wrap:wrap; gap:8px; }
-#menu .hstart-opt, #menu .cstart-opt, #menu .cstart-dir, #menu .time-opt, #menu .rain-opt, #menu .look-opt, #menu .shadow-opt, #menu .post-opt, #menu .snd-opt, #menu .shake-opt, #menu .ctl-opt{ padding:9px 15px; border:2px solid var(--rule); border-radius:999px; background:#fff; color:var(--ink); font-size:14px; font-weight:700; cursor:pointer; }
-#menu .hstart-opt:hover, #menu .cstart-opt:hover, #menu .cstart-dir:hover, #menu .time-opt:hover, #menu .rain-opt:hover, #menu .look-opt:hover, #menu .shadow-opt:hover, #menu .post-opt:hover, #menu .snd-opt:hover, #menu .shake-opt:hover, #menu .ctl-opt:hover{ border-color:#aeb8c6; }
-#menu .hstart-opt.on, #menu .cstart-opt.on, #menu .cstart-dir.on, #menu .time-opt.on, #menu .rain-opt.on, #menu .look-opt.on, #menu .shadow-opt.on, #menu .post-opt.on, #menu .snd-opt.on, #menu .shake-opt.on, #menu .ctl-opt.on{ background:var(--lc); border-color:var(--lc); color:#fff; }
+#menu .hstart-opt, #menu .cstart-opt, #menu .cstart-dir, #menu .time-opt, #menu .rain-opt, #menu .wx-opt, #menu .look-opt, #menu .shadow-opt, #menu .post-opt, #menu .snd-opt, #menu .shake-opt, #menu .ctl-opt{ padding:9px 15px; border:2px solid var(--rule); border-radius:999px; background:#fff; color:var(--ink); font-size:14px; font-weight:700; cursor:pointer; }
+#menu .hstart-opt:hover, #menu .cstart-opt:hover, #menu .cstart-dir:hover, #menu .time-opt:hover, #menu .rain-opt:hover, #menu .wx-opt:hover, #menu .look-opt:hover, #menu .shadow-opt:hover, #menu .post-opt:hover, #menu .snd-opt:hover, #menu .shake-opt:hover, #menu .ctl-opt:hover{ border-color:#aeb8c6; }
+#menu .hstart-opt.on, #menu .cstart-opt.on, #menu .cstart-dir.on, #menu .time-opt.on, #menu .rain-opt.on, #menu .wx-opt.on, #menu .look-opt.on, #menu .shadow-opt.on, #menu .post-opt.on, #menu .snd-opt.on, #menu .shake-opt.on, #menu .ctl-opt.on{ background:var(--lc); border-color:var(--lc); color:#fff; }
 #mw-start-sel{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; }
 #mw-place{ min-width:240px; padding:9px 12px; border:2px solid var(--rule); border-radius:12px; background:#fff; color:var(--ink); font-size:14px; }
 #walk-start{ min-width:220px; margin-left:6px; padding:9px 12px; border:2px solid var(--rule); border-radius:12px; background:#fff; color:var(--ink); font-size:14px; } #walk-note label{ display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px; font-weight:700; }
@@ -939,7 +939,12 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
             <button type="button" class="time-opt on" data-time="noon">昼 12:00</button>
             <button type="button" class="time-opt" data-time="evening">夕方 17:30</button>
             <button type="button" class="time-opt" data-time="night">夜 20:00</button>
-            <button type="button" class="rain-opt">天気: 晴れ</button>
+          </div></div>
+          <div class="mset"><span class="ml">天気</span><div class="chips">
+            <button type="button" class="wx-opt on" data-wx="clear">晴れ</button>
+            <button type="button" class="wx-opt" data-wx="rain">雨</button>
+            <button type="button" class="wx-opt" data-wx="snow">雪</button>
+            <button type="button" class="wx-opt" data-wx="snowy" title="雪がやんだ翌日。街は雪に覆われ、車道は轍が溶けて濡れています">積雪（晴れ）</button>
           </div></div>
           <details class="dset"><summary>表示設定</summary><div class="dset-pop"><span class="ml">PC の性能・好みに合わせて切り替えられます</span>
             <button type="button" class="look-opt on" data-look="auto" title="地上では窓割りのくっきりした外壁、ヘリで高く上がると実際の外壁写真に自動で切り替えます">建物: 自動（おすすめ）</button>
