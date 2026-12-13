@@ -15,9 +15,9 @@ const { chromium } = require('playwright');
     await p.evaluate(([x,z])=>{ const H=__Heli.H; Object.assign(H,{x,z,y:60,vF:0,vS:0,vY:0}); const g=__Car.hAt(x,z); window.__camfix={pos:[x,g+3,z],look:[x+10,g+3,z]}; }, [nx,nz]);
     await tick(40, nx, nz); await tick(6);
     const r = await p.evaluate((sp)=>{
-      const WD=__WallDetail, L=[]; for(const ws of WD.cells.values()) for(const w of ws){ if(sp.kind && w.kind!==sp.kind) continue; if(w.len<(sp.minL||8) || w.y1-w.y0<(sp.minH||8)) continue; const mx=(w.ax+w.bx)/2, mz=(w.az+w.bz)/2; const d=Math.hypot(mx-sp.near[0],mz-sp.near[1]); if(d>150) continue;
+      const WD=__WallDetail, L=[]; for(const ws of WD.cells.values()) for(const w of ws){ if(sp.kind && w.kind!==sp.kind) continue; if(sp.nzMin!==undefined && w.nz<sp.nzMin) continue; if(sp.nzMax!==undefined && w.nz>sp.nzMax) continue; if(w.len<(sp.minL||8) || w.y1-w.y0<(sp.minH||8)) continue; if(sp.hb && !(w.y1-w.base>=1.45*w.fh && w.nz>0.35 && w.len>=0.5*w.maxLen)) continue; const mx=(w.ax+w.bx)/2, mz=(w.az+w.bz)/2; const d=Math.hypot(mx-sp.near[0],mz-sp.near[1]); if(d>150) continue;
         // 道の上の撮影点（外へ 12〜35m、横にずらす）
-        for(const dd of [16,20,24,28,13,32]) for(const off of [sp.off===undefined?0.35:sp.off,0.15,0.5,0]){ const sx=w.ax+(w.bx-w.ax)*0.5+(w.bx-w.ax)*off*0.6+w.nx*dd, sz=w.az+(w.bz-w.az)*0.5+(w.bz-w.az)*off*0.6+w.nz*dd; if(__Car.kindAt(sx,sz)===1 && WD.clear(w, dd, 0.5+off*0.6)){ L.push([d,w,sx,sz]); break; } if(L.length&&L[L.length-1][1]===w) break; }
+        for(const dd of [16,20,24,28,13,32]) for(const off of [sp.off===undefined?0.35:sp.off,0.15,0.5,0]){ const sx=w.ax+(w.bx-w.ax)*0.5+(w.bx-w.ax)*off*0.6+w.nx*dd, sz=w.az+(w.bz-w.az)*0.5+(w.bz-w.az)*off*0.6+w.nz*dd; if((sp.any || __Car.kindAt(sx,sz)===1) && WD.clear(w, dd, 0.5+off*0.6)){ L.push([d,w,sx,sz]); break; } if(L.length&&L[L.length-1][1]===w) break; }
       }
       L.sort((a,b)=>a[0]-b[0]); const e=L[sp.skip||0]; if(!e) return null; const [d,w,sx,sz]=e; const g=__Car.hAt(sx,sz);
       const lx=(w.ax+w.bx)/2, lz=(w.az+w.bz)/2, lookY = g + (sp.eh||1.7) + (Math.min(w.y1, g+30)-g)*0.35;
