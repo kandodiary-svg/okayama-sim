@@ -146,7 +146,7 @@ const Veh = (() => {
       uWB: { value: new THREE.Vector3(0, 1, 0) }, uWN: { value: new THREE.Vector3(0, 0, 1) }, uWP1: { value: new THREE.Vector4() }, uWP2: { value: new THREE.Vector4() }, uWS: { value: new THREE.Vector3(1.45, 1.3, 2.6) } } : null;
     mat.userData.RU = RU;
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uPaint = U.uPaint; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uBrake = U.uBrake; sh.uniforms.uCabin = U.uCabin;
+      { const SE = window.__SkyEnv; sh.uniforms.uSkyCube = SE ? SE.U.uSkyCube : { value: null }; sh.uniforms.uSkyK = SE ? SE.U.uSkyK : { value: 0 }; } sh.uniforms.uPaint = U.uPaint; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uBrake = U.uBrake; sh.uniforms.uCabin = U.uCabin;
       if(RU) for(const k in RU) sh.uniforms[k] = RU[k];
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute float aPaint;\nattribute float aBrake;\nvarying float vK;\nvarying float vBr;\nuniform vec3 uPaint;\nuniform float uBrake;\n#ifdef RAINGLASS\nvarying vec3 vLoc;\nvarying vec3 vNL;\n#endif")
@@ -169,6 +169,7 @@ const Veh = (() => {
 varying float vK;
 varying float vBr;
 uniform float uLamp;
+uniform samplerCube uSkyCube; uniform float uSkyK;
 uniform vec2 uCabin;
 #ifdef RAINGLASS
 varying vec3 vLoc; varying vec3 vNL;
@@ -220,6 +221,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
           #endif
           float up = smoothstep(-0.10, 0.32, rw.y);
           vec3 env = mix(grdC * 0.7, skyC * 1.1, up) + skyC * 0.30 * exp(-pow(rw.y * 5.0, 2.0));
+          if(uSkyK > 0.5){ vec3 se = min(textureCube(uSkyCube, rw, kc < 1.5 ? 2.5 : 1.0).rgb, vec3(1.5)); env = mix(env, se * (rw.y < 0.0 ? 0.8 : 1.05), 0.85); }   // v156: 実際の空（雲・時間帯）を映す（SkyEnv）
           float fr = pow(1.0 - ndv, 4.0);
           float k = kc < 0.5 ? 0.0 : (kc < 1.5 ? (0.04 + 0.32 * fr) * (0.4 + 0.6 * clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 2.5, 0.0, 1.0)) : (kc < 2.5 ? 0.14 + 0.55 * fr : (kc < 3.5 ? 0.42 : (kc < 4.5 ? 0.10 + 0.25 * fr : (kc < 5.5 ? 0.06 : (kc < 6.5 ? 0.10 + 0.25 * fr : 0.02 + 0.07 * fr))))));
           if(kc > 1.5 && kc < 2.5) outgoingLight += min(env * (0.05 + 0.30 * fr), vec3(0.16)); else outgoingLight += env * k;      // v94c: ガラスの映り込みは弱く・上限つき（白い鏡に見えない）
