@@ -27690,9 +27690,9 @@ const Walk=(()=>{
   const look=(dx,dy)=>{ W.yaw-=dx*0.0042; W.pitch=bound(W.pitch-dy*0.0038,-1.2,1.15); };
   canvas.addEventListener("pointerdown",e=>{
     if(!W.active || e.button!==0)return;
-    if(e.pointerType==="mouse" && canvas.requestPointerLock && document.pointerLockElement!==canvas){ try{ canvas.requestPointerLock(); }catch(_){} }
+    if(e.pointerType==="mouse" && canvas.requestPointerLock && document.pointerLockElement!==canvas){ try{ const pl=canvas.requestPointerLock(); if(pl && pl.catch) pl.catch(()=>{}); }catch(_){} }
     drag={id:e.pointerId,x:e.clientX,y:e.clientY};
-    canvas.setPointerCapture(e.pointerId);
+    try{ canvas.setPointerCapture(e.pointerId); }catch(_){}   // 点検: マウスを固定（pointer lock）している間は setPointerCapture が例外を出し、クリックのたびにエラーになっていた。固定の失敗（Promise）も拾う
   });
   canvas.addEventListener("pointermove",e=>{
     if(!W.active) return;
@@ -27704,7 +27704,7 @@ const Walk=(()=>{
   canvas.addEventListener("wheel",e=>{ if(!W.active) return; W.dist=bound(W.dist*(e.deltaY>0?1.12:0.89),2.2,40); if(W.view==="fp" && e.deltaY>0){ W.view="tp"; refresh(true); } else if(W.view==="tp" && W.dist<=2.25 && e.deltaY<0){ W.view="fp"; refresh(true); } e.preventDefault(); },{passive:false});
   for(const id of ["pointerup","pointercancel","lostpointercapture"]) canvas.addEventListener(id,()=>{drag=null;});
   for(const b of ui.querySelectorAll("[data-walk]")){
-    b.addEventListener("pointerdown",e=>{press.set(e.pointerId,b.dataset.walk);b.setPointerCapture(e.pointerId);e.preventDefault();});
+    b.addEventListener("pointerdown",e=>{press.set(e.pointerId,b.dataset.walk);try{ b.setPointerCapture(e.pointerId); }catch(_){} e.preventDefault();});
     for(const event of ["pointerup","pointercancel","lostpointercapture"]) b.addEventListener(event,e=>press.delete(e.pointerId));
   }
   /* v79: スマホ: 左下のスティックで歩く（いっぱいに倒すと早足）、2 本の指でつまむと視点の距離、右下に 視点・座る・タクシー のボタン */
