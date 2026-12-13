@@ -416,6 +416,7 @@ const VehPBR = (() => {
   function patch(m, kind){
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uEnvD = U.uEnvD; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uAmb = U.uAmb; sh.uniforms.uNightV = (typeof Env !== "undefined" && Env.NIGHT_U) || { value: 0 };
+      if(m.userData.vpLmp){ sh.uniforms.uLmp = { value: m.userData.vpLmp }; sh.uniforms.uLmpC = { value: m.userData.vpLmpC }; }
       if(m.userData.vpWin){ sh.uniforms.uWin = { value: m.userData.vpWin }; sh.uniforms.uWinN = { value: m.userData.vpWinN }; }
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vVP; varying vec3 vVN;\n#ifdef VP_INT\nattribute vec4 vpCar; varying vec4 vCar;\n#endif\n#ifdef VP_ROOM\nvarying vec3 vDirO;\n#endif").replace("#include <begin_vertex>", "#include <begin_vertex>\nvVP = position; vVN = objectNormal;\n#ifdef VP_INT\nvCar = vpCar;\n#endif\n#ifdef VP_ROOM\n{ vec3 dw = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition; vDirO = vec3(dot(dw, normalize(modelMatrix[0].xyz)), dot(dw, normalize(modelMatrix[1].xyz)), dot(dw, normalize(modelMatrix[2].xyz))); }\n#endif");
       sh.fragmentShader = sh.fragmentShader
@@ -423,6 +424,9 @@ const VehPBR = (() => {
 varying vec3 vVP; varying vec3 vVN; uniform float uEnvD, uLamp, uAmb, uNightV;
 #ifdef VP_INT
 varying vec4 vCar;
+#endif
+#ifdef VP_LAMPUV
+uniform vec4 uLmp[4]; uniform vec3 uLmpC[4];
 #endif
 #ifdef VP_ROOM
 varying vec3 vDirO; uniform vec4 uWin[32]; uniform int uWinN;
@@ -499,7 +503,10 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1.0, 0.985, 0.95) * lit * uLamp * mix(1.0, ao, 0.5);
   }
   #endif`)
-        .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", `#ifdef VP_ROOM
+        .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", `#ifdef VP_LAMPUV
+  for(int i = 0; i < 4; i++){ vec2 d = (vUv - uLmp[i].xy) / uLmp[i].zw; float q = dot(d, d); if(q < 1.0) outgoingLight = max(outgoingLight, uLmpC[i] * (1.0 - 0.35 * q)); }
+  #endif
+  #ifdef VP_ROOM
   { vec3 vn = normalize(vVN); float sd = sign(vn.x), yr = vVP.y - VP_ROOM.x;
     float m = smoothstep(0.5, 0.8, abs(vn.x)) * vpInWin(vVP, vUv);
     { float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); m *= smoothstep(0.035, 0.06, mx) * (1.0 - smoothstep(0.55, 0.7, mx)); }   // 窓枠（ほぼ黒）・車体の地（明るい）には描かない
@@ -554,7 +561,10 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if(zone === "ext" && m.map && kind !== "glass") n.defines.VP_PAINTWIN = "";
     const uvW = m.map && m.map.image && m.map.image.__wins;
     if(zone === "ext" && m.map && kind !== "glass" && ctx.room && !lite && (ctx.wins || uvW)) n.defines.VP_ROOM = "vec2(" + ctx.room[0].toFixed(2) + "," + ctx.room[1].toFixed(2) + ")";
-    if(n.defines.VP_ROOM && uvW) n.defines.VP_WINUV = "";   // v162: 窓の位置を絵の UV で持つ（MOMO）
+    if(n.defines.VP_ROOM && uvW) n.defines.VP_WINUV = "";
+    const lmp = zone === "ext" && m.map && m.map.image && m.map.image.__lamps;
+    if(lmp && kind !== "glass"){ n.defines.VP_LAMPUV = ""; n.userData.vpLmp = [0, 1, 2, 3].map(i => { const l = lmp[i]; return l ? new THREE.Vector4(l[0], l[1], l[2], l[3]) : new THREE.Vector4(-9, -9, 0.001, 0.001); });
+      n.userData.vpLmpC = [0, 1, 2, 3].map(i => { const l = lmp[i]; return !l ? new THREE.Vector3() : l[4] === "t" ? new THREE.Vector3(2.0, 0.12, 0.1) : new THREE.Vector3(3.2, 3.1, 2.7); }); }   // v162: 窓の位置を絵の UV で持つ（MOMO）
     if(zone === "ext" && ctx.metal && m.map && kind !== "glass") n.defines.VP_STAINLESS = "";
     if(zone !== "ext"){ const r = roomTex(); if(r.day){ n.envMap = nightNow ? r.night : r.day; ROOM.add(n); } }
     if(n.defines.VP_ROOM){ const A = [], LS = uvW ? uvW.map(r => [r[0], r[2], r[1], r[3]]) : ctx.wins.list; for(let i = 0; i < 32; i++){ const w = LS[i]; A.push(w ? new THREE.Vector4(w[0], w[1], w[2], w[3]) : new THREE.Vector4(0, 0, -9, -9)); } n.userData.vpWin = A; n.userData.vpWinN = Math.min(32, LS.length); }
@@ -7931,6 +7941,8 @@ function roundShell(sections, width, length, materials, nArc=5){
 /* v94: MOMO の車体の高さ（裾 0.24m 〜 屋根 3.34m）と絵の画素の対応。側面 1024×384・前面 384×448 */
 const MOMO_Y0=0.24, MOMO_H=3.10, MOMO_WIN=[1.02,2.66], MOMO_DOOR=[0.50,2.80], MOMO_SK=0.62, MOMO_EXT=0.75;   // v94: 窓は大きく低く、裾の青帯は太く（高さの 12%）。車体の連接部側は 0.75m 延ばす（ほろは細い帯）
 const momoPx=(y,h)=>(1-(y-MOMO_Y0)/MOMO_H)*h;
+// v166: 絵に描いた前照灯・尾灯の位置（UV の楕円）を記録する。VehPBR が光る灯火にする（VP_LAMPUV）
+function lampRec(c,x,y,rx,ry,col){ const W=c.canvas.width, H=c.canvas.height; (c.canvas.__lamps||(c.canvas.__lamps=[])).push([x/W,1-y/H,rx/W,ry/H,col]); }
 function momoGlass(c,x,y,w,h,dark){
   { const W=c.canvas.width, H=c.canvas.height; (c.canvas.__wins||(c.canvas.__wins=[])).push([x/W,1-(y+h)/H,(x+w)/W,1-y/H]); }   // v162: 窓の位置（絵の UV）。外から窓ごしに車内を描く VP_ROOM 用
   const g=c.createLinearGradient(0,y,0,y+h);
@@ -7987,7 +7999,7 @@ function makeCarBody(withPanto,dest){
     exteriorLettering(c,LV.num+(withPanto?"A":"B"),192,Fp(0.78),14,"#3a4048");
     for(const x of [84,300]){
       c.fillStyle="#1e252b"; c.beginPath(); c.ellipse(x,ly,24,17,0,0,Math.PI*2); c.fill();
-      c.fillStyle=withPanto?"#fff3d0":"#8c2a30"; c.beginPath(); c.ellipse(x,ly,17,12,0,0,Math.PI*2); c.fill();
+      c.fillStyle=withPanto?"#fff3d0":"#8c2a30"; c.beginPath(); c.ellipse(x,ly,17,12,0,0,Math.PI*2); c.fill(); lampRec(c,x,ly,17,12,withPanto?"h":"t");
     }
   })));
   // 鼻: 平面で丸く（楕円の角）、窓の所で約 15° 後ろへ傾く
@@ -8253,7 +8265,7 @@ function tram7000Textures(lv, dest){
       g.canvas.__glass=[[18/w,1-0.58,123/w,1-0.15,0.01],[133/w,1-0.58,238/w,1-0.15,0.01]];   // v154
     }
     g.strokeStyle="#22272b"; g.lineWidth=3; g.beginPath(); g.moveTo(40,h*0.54); g.lineTo(110,h*0.36); g.stroke();
-    for(const cx of [30,w-30]){ g.fillStyle="#2b3034"; g.fillRect(cx-24,h*0.75,48,22); g.fillStyle="#fff7da"; g.beginPath(); g.arc(cx-11,h*0.75+11,8,0,7); g.arc(cx+11,h*0.75+11,8,0,7); g.fill(); g.fillStyle="#b0262b"; g.fillRect(cx-8,h*0.75+26,16,7); }
+    for(const cx of [30,w-30]){ g.fillStyle="#2b3034"; g.fillRect(cx-24,h*0.75,48,22); g.fillStyle="#fff7da"; g.beginPath(); g.arc(cx-11,h*0.75+11,8,0,7); g.arc(cx+11,h*0.75+11,8,0,7); g.fill(); lampRec(g,cx-11,h*0.75+11,8,8,"h"); lampRec(g,cx+11,h*0.75+11,8,8,"h"); g.fillStyle="#b0262b"; g.fillRect(cx-8,h*0.75+26,16,7); }
     g.fillStyle=lv.raked?"#0b0b0b":"#0b0b0b"; g.fillRect(60,dy,136,h*0.09);
     g.fillStyle=lv.destWhite?"#ffffff":"#ffb13a"; g.textAlign="center"; g.textBaseline="middle";
     const dt=(dest||"東山").replace(/・.*$/,"")+(lv.destWhite?"":" 行"); let fs=22; do { g.font="bold "+fs+"px 'Hiragino Sans','Noto Sans JP',sans-serif"; fs--; } while(g.measureText(dt).width>126 && fs>12);
@@ -9515,13 +9527,13 @@ function busFrontTex2(dest, M){
     if (M === "erga") {
       // 角の縦長の黒い囲いに上下 2 灯（LED）と橙の方向指示器
       for(const x of [10, w-74]){ exteriorPanel(c,x,Y(1.12),64,Y(0.46)-Y(1.12),"#1a1e21");
-        for(const y of [0.98,0.78]){ c.fillStyle="#f6f4ea"; c.fillRect(x+10,Y(y)-12,44,24); c.fillStyle="#c9d3da"; c.fillRect(x+12,Y(y)-9,40,4); }
+        for(const y of [0.98,0.78]){ c.fillStyle="#f6f4ea"; c.fillRect(x+10,Y(y)-12,44,24); lampRec(c,x+32,Y(y),23,13,"h"); c.fillStyle="#c9d3da"; c.fillRect(x+12,Y(y)-9,40,4); }
         exteriorPanel(c,x+12,Y(0.62),40,12,"#e89a20"); }
       exteriorLettering(c,O.EN,256,Y(0.52),20,"#e9eff5");
     } else {
       // 丸い 4 灯（2 灯ずつ黒い角の囲い）・中央の黒い格子
       for(const x of [24, w-152]){ exteriorPanel(c,x,Y(0.82),128,Y(0.54)-Y(0.82),"#1a1e21");
-        for(const dx of [32,94]){ c.fillStyle="#9aa0a6"; c.beginPath(); c.arc(x+dx,Y(0.68),19,0,7); c.fill(); c.fillStyle="#f3f1e6"; c.beginPath(); c.arc(x+dx,Y(0.68),15,0,7); c.fill(); } }
+        for(const dx of [32,94]){ c.fillStyle="#9aa0a6"; c.beginPath(); c.arc(x+dx,Y(0.68),19,0,7); c.fill(); c.fillStyle="#f3f1e6"; c.beginPath(); c.arc(x+dx,Y(0.68),15,0,7); c.fill(); lampRec(c,x+dx,Y(0.68),15,15,"h"); } }
       exteriorPanel(c,186,Y(0.8),140,Y(0.56)-Y(0.8),"#22272a"); for(let k=0;k<4;k++) exteriorPanel(c,192,Y(0.77)+k*12,128,4,"#3a4045");
       exteriorPanel(c,24,Y(0.5),26,12,"#e89a20"); exteriorPanel(c,w-50,Y(0.5),26,12,"#e89a20");
     }
@@ -9546,7 +9558,7 @@ function aeroFrontTex(dest, oneStep){
       for(let i=0;i<=24;i++){ const t=1-2*i/24, x=256+t*xm; c.lineTo(x,Y(0.58+0.38*Math.pow(Math.abs(t),1.2))); } c.closePath(); c.fill(); }
     exteriorLettering(c,BUS_OP.EN,256,Y(0.47),20,"#e9eff5");
     for(const x of [40,352]){
-      for(const dx of [30,88]){ c.fillStyle="#9aa0a6"; c.beginPath(); c.arc(x+dx,Y(0.7),16,0,7); c.fill(); c.fillStyle="#f3f1e6"; c.beginPath(); c.arc(x+dx,Y(0.7),13,0,7); c.fill(); }
+      for(const dx of [30,88]){ c.fillStyle="#9aa0a6"; c.beginPath(); c.arc(x+dx,Y(0.7),16,0,7); c.fill(); c.fillStyle="#f3f1e6"; c.beginPath(); c.arc(x+dx,Y(0.7),13,0,7); c.fill(); lampRec(c,x+dx,Y(0.7),13,13,"h"); }
     }
     exteriorPanel(c,138,Y(0.65),18,12,"#e89a20"); exteriorPanel(c,356,Y(0.65),18,12,"#e89a20");
     c.strokeStyle="#202527"; c.lineWidth=5; c.lineCap="round";

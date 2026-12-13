@@ -20,7 +20,7 @@
     for(const it of items) g.remove(it); items.length = 0;
     for(const d of list){ let o;
       if(__VEHICLES[d.k]?.jr){ o = __JR.makePlayer(d.k); let z = 0; for(const c of o.userData.cars){ c.m.position.set(0, 0, -c.off); if(c.m.userData.flip) c.m.rotation.y = Math.PI; } }
-      else if(__VEHICLES[d.k]) { o = __tram.mk(d.k, "東山"); }
+      else if(__VEHICLES[d.k]) { o = __tram.mk(d.k, "東山"); const u = o.userData; if(u.b){ u.a.position.z = 4.87; u.b.position.z = -4.87; u.j.position.set(0, 1.75, 0); } }   /* 連接車は各車体を軌道上の位置へ */
       else if(d.make) o = d.make();
       o.position.set(d.x || 0, d.y != null ? d.y : (__VEHICLES[d.k]?.jr ? 0.0 : 0), d.z || 0); o.rotation.y = d.yaw || 0; g.add(o); items.push(o); }
     return items.length;
