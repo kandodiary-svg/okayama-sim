@@ -1853,6 +1853,43 @@ const Post = (() => {
   return { render, set, syncBtn, get on(){ return want && ok && !failed; }, setAO(v){ aoOn = !!v; }, get rt(){ return rt; }, _m: { aoM, compM, brightM } };
 })();
 window.__Post = Post;
+/* v153: 空の映り込み（SkyEnv）。いま画面に出ている空（時間帯・天気・雲・太陽）を 6 面の画像に写し、
+   ・scene.environment（MeshStandardMaterial の材質すべてに、空からの光と映り込みが自動で掛かる）
+   ・uSkyCube（ビルの窓ガラス・水面など、専用シェーダーの材質が実際の空を映す）
+   の両方に使う。時間帯・天気が変わった時と、雲が流れるのに合わせて 40 秒ごとに撮り直す（1 回 数十ミリ秒）。?skyenv=0 で無効（前と同じ 2 色の空） */
+const SkyEnv = (() => {
+  const OFF = /[?&]skyenv=0/.test(location.search);
+  const U = { uSkyCube: { value: null }, uSkyK: { value: 0 } };
+  let es = null, gnd = null, pm = null, rt = null, cubeRT = null, cubeCam = null, lastT = -1e9, failed = false;
+  function build(){
+    const sky = scene.getObjectByName("sky"); if(!sky) return false;
+    es = new THREE.Scene(); const m = new THREE.Mesh(sky.geometry, sky.material); m.frustumCulled = false; es.add(m);
+    gnd = new THREE.Mesh(new THREE.CircleGeometry(2950, 32), new THREE.MeshBasicMaterial({ color: 0x5d574b, fog: false })); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -40; es.add(gnd);
+    pm = new THREE.PMREMGenerator(renderer);
+    const half = renderer.capabilities.isWebGL2 && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"));
+    cubeRT = new THREE.WebGLCubeRenderTarget(128, { format: THREE.RGBAFormat, type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    cubeCam = new THREE.CubeCamera(1, 4000, cubeRT);
+    return true;
+  }
+  function update(){
+    if(OFF || failed) return;
+    try {
+      if(!es && !build()) return;
+      // 地面の側（地平より下）は、街の平均的な明るさ（地面の色 × 空と太陽の光）
+      const g = hemi.groundColor.clone().multiplyScalar(1.15).lerp(hemi.color.clone().multiplyScalar(0.42), 0.5).multiplyScalar(0.55 + 0.75 * hemi.intensity + 0.35 * sun.intensity * Math.max(0, SUN_DIR.y));
+      gnd.material.color.copy(g);
+      const prevRT = renderer.getRenderTarget(), prevExp = renderer.toneMappingExposure, prevSh = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false; renderer.toneMappingExposure = -1;   // 肩（白飛び防止）を掛けずに、空の明るさをそのまま写す
+      const old = rt; rt = pm.fromScene(es, 0, 1, 4000); scene.environment = rt.texture; if(old) old.dispose();
+      renderer.toneMappingExposure = -1; cubeCam.update(renderer, es);
+      renderer.toneMappingExposure = prevExp; renderer.shadowMap.autoUpdate = prevSh; renderer.setRenderTarget(prevRT);
+      U.uSkyCube.value = cubeRT.texture; U.uSkyK.value = 1; lastT = performance.now();
+    } catch(e){ failed = true; U.uSkyK.value = 0; scene.environment = null; console.warn("SkyEnv off", e); }
+  }
+  function tick(){ if(!OFF && !failed && performance.now() - lastT > 40000){ lastT = performance.now(); update(); } }
+  return { U, update, tick, enabled: !OFF, get on(){ return !OFF && !failed && !!rt; }, get tex(){ return cubeRT && cubeRT.texture; } };
+})();
+window.__SkyEnv = SkyEnv;
 const world = new THREE.Group(); scene.add(world);
 
 /* ---------------- 手続き的テクスチャ（路面材質） ---------------- */
@@ -2097,11 +2134,11 @@ function facadeMaterial(kind){
   t.repeat.set(0.01,0.01); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter;
   const m=new THREE.MeshPhongMaterial({map:t, vertexColors:true, shininess:28, specular:0x1a1a1a});
   m.onBeforeCompile=(sh)=>{
-    sh.uniforms.uSkyTop=FACADE_UNIFORMS.uSkyTop; sh.uniforms.uSkyHor=FACADE_UNIFORMS.uSkyHor; sh.uniforms.uLM = LANDMARK_U;
+    sh.uniforms.uSkyTop=FACADE_UNIFORMS.uSkyTop; sh.uniforms.uSkyHor=FACADE_UNIFORMS.uSkyHor; sh.uniforms.uLM = LANDMARK_U; sh.uniforms.uSkyCube=SkyEnv.U.uSkyCube; sh.uniforms.uSkyK=SkyEnv.U.uSkyK;
     sh.vertexShader = "attribute float aSpec; attribute float aGH; varying float vSpec; varying float vGH; varying vec3 vSW; attribute float aReal; varying float vReal;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vSpec = aSpec; vGH = aGH; vReal = aReal; vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     const storefront={shop:0.82,office:0.32,curtain:0.27,apt:0.15,house:0.07,house_old:0.13}[kind]||0;
     sh.uniforms.uStorefront={value:storefront}; sh.uniforms.uRealGain=REAL_GAIN;
-    sh.fragmentShader = "uniform float uStorefront; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
+    sh.fragmentShader = "uniform float uStorefront; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
       .replace("#include <map_fragment>", `
         vec2 fuv = vUv; float flr = floor(fuv.y); vec2 frc = fract(fuv);
         vec2 tuv = vec2(frc.x, flr < 0.5 ? frc.y*0.5 : 0.5 + frc.y*0.5);
@@ -2436,11 +2473,13 @@ function facadeMaterial(kind){
         { vec3 vd = normalize(vViewPosition); vec3 rv = reflect(vd, normal);
           vec3 upv = normalize((viewMatrix * vec4(0.0,1.0,0.0,0.0)).xyz);
           float e = dot(rv, upv);
-          vec3 sky = mix(uSkyHor, uSkyTop, clamp(e,0.0,1.0)); sky = mix(mix(vec3(0.42,0.44,0.46), uSkyHor * 0.8, mirF * 0.5), sky, smoothstep(-0.45,0.02,e)); sky *= mirT;   // v58: 地平より下は向かいの街並み（暗すぎない灰色）
+          vec3 sky = mix(uSkyHor, uSkyTop, clamp(e,0.0,1.0));
+          if(uSkyK > 0.5){ vec3 rw = inverseTransformDirection(rv, viewMatrix); sky = textureCube(uSkyCube, vec3(rw.x, max(rw.y, 0.03), rw.z), 1.0).rgb; }   /* v152: 実際の空（雲・太陽の周りの明るさ）を映す */
+          sky = mix(mix(vec3(0.42,0.44,0.46), uSkyHor * 0.8, mirF * 0.5), sky, smoothstep(-0.45,0.02,e)); sky *= mirT;   // v58: 地平より下は向かいの街並み（暗すぎない灰色）
           float fres = 0.28 + 0.55*pow(1.0 - clamp(dot(-vd, normal),0.0,1.0), 3.0);
           outgoingLight = mix(outgoingLight, sky, glassF * (1.0 - frameF) * (flr < 0.5 ? 0.4 * fres : mix(fres * (lmOn > 0.5 ? 0.85 : 0.68), 0.55 + 0.4 * fres, mirF))) + gEm * glassF; }`);
   };
-  m.customProgramCacheKey = () => "fac67_" + kind;
+  m.customProgramCacheKey = () => "fac152_" + kind;
   return m;
 }
 
@@ -4689,6 +4728,7 @@ const Env = (() => {
       SKY_U.uSun.value.copy(SUN_DIR); SKY_U.uSunC.value.setHex(p.sunC); if(p.night > 0.5) SKY_U.uSunC.value.multiplyScalar(0.55);
       SKY_U.uCloudC.value.setHex(CL[0]); SKY_U.uCloudS.value.setHex(CL[1]); SKY_U.uCloud.value = wet ? 0.95 : (st.time === "evening" ? 0.5 : 0.36); SKY_U.uStar.value = wet ? 0 : (p.night > 0.5 ? 1 : 0);
       if(wet){ SKY_U.uCloudC.value.lerp(new THREE.Color(p.night > 0.5 ? 0x161a22 : 0xa4abb3), 0.6); SKY_U.uCloudS.value.lerp(new THREE.Color(p.night > 0.5 ? 0x0b0d12 : 0x7c838c), 0.6); } }
+    SkyEnv.update();   // v152: 空の映り込みを撮り直す
     NIGHT_U.value = p.night; Veh.setNight(p.night); Veh.setRain(wet);   // v41.14: 雨の日は車の窓に水滴・ワイパー
     for(const [k, m] of Object.entries(MATS)){ const kind = k.replace(/_\d+$/,""); apply1(m, kind); }
     buildLamps(); if(lamps){ lamps.visible = p.night > 0.3; lamps.material.opacity = p.night; }
@@ -4701,7 +4741,7 @@ const Env = (() => {
   }
   const _v = new THREE.Vector3(), _f = new THREE.Vector3();
   function tick(dt){
-    SKY_U.uT.value = performance.now() / 1000;
+    SKY_U.uT.value = performance.now() / 1000; SkyEnv.tick();
     NightL.tick(P[st.time].night);
     if(head && head.intensity > 0) NightL.head(1, head.position.x, head.position.y, head.position.z, head.target.position.x, head.target.position.y, head.target.position.z); else NightL.head(0);
     if(rain && rain.visible){ rain.position.copy(camera.position); rain.position.y = camera.position.y - 20 - ((performance.now()/1000*22) % 20); }
@@ -6225,7 +6265,8 @@ function buildWater(g, buf, lazy){
         t.computeVertexNormals(); return t; };
       const nrm=canvasTex(256,256,(gg,w,h)=>{ const im=gg.createImageData(w,h); for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const a=Math.sin(x*0.19+Math.sin(y*0.07)*2.0)*0.5+Math.sin((x+y)*0.11)*0.3+Math.sin(y*0.23-x*0.05)*0.2;
           const b=Math.cos(y*0.17+Math.sin(x*0.09)*1.7)*0.5+Math.cos((x-y)*0.13)*0.3; const k=(y*w+x)*4; im.data[k]=128+a*40; im.data[k+1]=128+b*40; im.data[k+2]=255; im.data[k+3]=255; } gg.putImageData(im,0,0); });
-      const wm=new THREE.MeshPhongMaterial({color:0x33545c, specular:0xb8c8d0, shininess:120, normalMap:nrm, normalScale:new THREE.Vector2(0.35,0.35), transparent:true, opacity:0.9, depthWrite:true});
+      const wm = SkyEnv.enabled ? new THREE.MeshStandardMaterial({color:0x13282c, roughness:0.07, metalness:0.0, envMapIntensity:1.25, normalMap:nrm, normalScale:new THREE.Vector2(0.22,0.22), transparent:true, opacity:0.92, depthWrite:true})   /* v152: 水面に実際の空が映る（斜めから見るほど強く） */
+        : new THREE.MeshPhongMaterial({color:0x33545c, specular:0xb8c8d0, shininess:120, normalMap:nrm, normalScale:new THREE.Vector2(0.35,0.35), transparent:true, opacity:0.9, depthWrite:true});
       S._waterTex=nrm;
       for(const [tk,cells] of byT){ const tj=Math.floor(tk/10000), ti=tk%10000, wc=Int32Array.from(cells);
         const W={ x0:g.x0+ti*per*g.step, z0:g.z0+tj*per*g.step, size:TS, mesh:null, lazy:!!lazy };
@@ -11940,7 +11981,7 @@ function applyRoute(r, key, preview){
   S.P=mkPath(S.track); S.blockIv = !r.jr && Trams.ready ? Trams.intervals(S.P) : [];
   for(const q of S.blockIv) if(q.s0>8) S.signals.push({stop:q.s0-4, center:q.s0, block:q.b});
   S.signals.sort((a,b)=>a.stop-b.stop);
-  if(!preview){ S.pos=S.cum[0]; S.speed=0; S.acc=0; S.emergency=false; S.notch=0; S.mc=0; S.bv=0; S.doorOpen=true; S.stopIndex=1; S.sigIndex=0; S.score=1000; S.comfortHits=0; S.announced=new Set(); }
+  if(!preview){ DriveR.reset(); S.pos=S.cum[0]; S.speed=0; S.acc=0; S.emergency=false; S.notch=0; S.mc=0; S.bv=0; S.doorOpen=true; S.stopIndex=1; S.sigIndex=0; S.score=1000; S.comfortHits=0; S.announced=new Set(); }
   else S.pos = S.cum[0]+40;
 }
 function idxAt(s){ let lo=0, hi=S.arc.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(S.arc[m]<=s) lo=m; else hi=m; } return lo; }
@@ -11993,7 +12034,7 @@ function updateRailCab(dt){
   if(stopped && railCab.pitch.value < -0.001) railCab.pitch.speed += Math.min(0.035, -railCab.pitch.value*3);
   railCab.lastV=v;
   const lateral=Math.max(-2.1,Math.min(2.1,v*v*curvature));
-  const pitch=dampMotion(railCab.pitch, S.acc/3.6*(V.hs ? 0.007 : V.jr ? 0.015 : 0.021), V.hs ? 4 : 6, dt)*motion;
+  const pitch=dampMotion(railCab.pitch, (S.acc/3.6 + DriveR.st.jolt*Math.cos(S.t*9.0)*1.1)*(V.hs ? 0.007 : V.jr ? 0.015 : 0.021), V.hs ? 4 : 6, dt)*motion;
   const swayR=Math.min(1,v/(V.hs?50:12))*(V.hs?0.0018:V.jr?0.0045:0.006)*(0.6*Math.sin(pos*0.21+0.4)+0.4*Math.sin(pos*0.57+1.9));   // v143: 左右のゆっくりした揺れ
   const roll=dampMotion(railCab.roll, lateral*(V.hs ? 0.006 : V.jr ? 0.011 : 0.017)+swayR, V.hs ? 3.5 : 5, dt)*motion;
   // v143: 揺れを強めに。路面電車は併用軌道の凹凸で細かく、在来線はゆったりした上下と左右の揺れ（蛇行）、新幹線は小さく
@@ -14524,17 +14565,92 @@ const Car = (() => {
 const P_ACC = [0, 0.9, 1.7, 2.4, 3.0];
 const B_DEC = [0, 0.8, 1.6, 2.4, 3.2, 4.0];
 const _sndS = { speed:0, acc:0, notch:0, emergency:false, motor:"vvvf", pos:0 };
-function targetAccel(){
+/* v153: 運転の挙動を実車に近づける（DriveR）。
+   ・ブレーキは空気が込められるまで遅れる: ハンドルを動かしてから効き始めるまでの「空走」（電気指令式 0.25 秒・旧式 0.55 秒）＋ なだらかな立ち上がり。緩めるときはさらに遅い
+   ・115系・気動車（鋳鉄の制輪子）は、速度が落ちるほどよく効く → 止まる直前に緩めないと「ガクン」と止まる。高速では効きが甘い
+   ・停止の瞬間に減速度が残っていると「停止衝動」（運転台が前後に揺れ、快適スコアが減る）。直前に B1 まで段階的に緩めると滑らかに止まる
+   ・雨の日はレールが滑る: 強いブレーキで滑走（制動距離が延びる）、発車で強く力行すると空転
+   ・在来線の ATS-P: 前方の制限・前の列車・線路終端に対する速度パターンを超えると常用最大ブレーキが自動でかかる。手前で「パターン接近」の警報
+   ?driver=0 で前の挙動（すぐ効くブレーキ・衝動なし・ATS なし） */
+const DriveR = (() => {
+  const OFF = /[?&]driver=0/.test(location.search);
+  const q = [];           // ブレーキ指令の履歴 [時刻, 減速度]（空走の分だけ遅らせる）
+  let ba = 0, tr = 0;     // 実際に効いているブレーキの減速度・力行の加速度（km/h/s）
+  let slide = false, spin = false, msgT = -99;
+  const st = { jolt: 0, slide: false, spin: false, ats: false, near: false, allow: 999, lastStop: null, smooth: 0, rough: 0 };
+  function reset(){ q.length = 0; ba = 0; tr = 0; slide = spin = false; st.jolt = 0; st.slide = st.spin = st.ats = st.near = false; st.allow = 999; st.lastStop = null; st.smooth = st.rough = 0; }
+  const old = (V) => V.motor === "dc";
+  // ブレーキ: 指令 cmd（km/h/s・正）→ 実際の減速度
+  function brake(dt, cmd, V, v, eb){
+    const dead = eb ? 0.15 : old(V) ? 0.55 : V.hs ? 0.35 : V.jr ? 0.25 : 0.2;
+    q.push(S.t, cmd); while(q.length >= 4 && q[2] <= S.t - dead) q.splice(0, 2);
+    const want = q[0] <= S.t - dead ? q[1] : 0;
+    const tau = want > ba ? (eb ? 0.35 : old(V) ? 0.9 : V.hs ? 0.8 : 0.5) : (old(V) ? 1.3 : V.hs ? 1.0 : 0.7);
+    ba += (want - ba) * (1 - Math.exp(-dt / tau)); if(ba < 0.01 && want === 0) ba = 0;
+    let e = ba;
+    if(old(V) && !eb){ const k = Math.max(0, Math.min(1, v / 25)), hi = Math.max(0, Math.min(1, (v - 60) / 40)); e *= 1 + 0.28 * (1 - k * k * (3 - 2 * k)) - 0.10 * hi; }
+    // 雨: 粘着の限界を超えると滑走（効きが落ちる。緩めると再粘着）
+    const lim = Env.st.rain ? (V.hs ? 2.3 : 3.4) - 0.004 * v : 99;
+    if(e > lim){ slide = true; e = lim * (0.80 + 0.05 * Math.sin(S.t * 23)); } else if(slide && e < lim * 0.93) slide = false;
+    st.slide = slide && v > 1;
+    if(st.slide && S.t - msgT > 9){ msgT = S.t; setSubtitle("滑走: 雨でレールが滑っています。ブレーキを 1〜2 段緩めると効きが戻ります。"); }
+    return e;
+  }
+  // 力行: 指令 cmd → 実際の加速度（立ち上がりはなだらか、切るとすぐ抜ける。雨は空転）
+  function power(dt, cmd, V, v){
+    const rate = cmd > tr ? (V.hs ? 1.5 : old(V) ? 2.45 : 3.0) : 7.0;
+    tr += Math.max(-rate * dt, Math.min(rate * dt, cmd - tr));
+    let e = tr; const lim = Env.st.rain && !V.hs ? 2.25 - 0.01 * v : 99;
+    if(e > lim){ spin = true; e = lim * (0.72 + 0.06 * Math.sin(S.t * 31)); } else if(spin && e < lim * 0.93) spin = false;
+    st.spin = spin && cmd > 0;
+    if(st.spin && S.t - msgT > 9){ msgT = S.t; setSubtitle("空転: 雨で車輪が滑っています。ノッチを 1 段戻してください。"); }
+    return e;
+  }
+  // 停止の瞬間: 残っていた減速度で衝動を判定（d: km/h/s）
+  function stopped(d, V){
+    if(OFF || !(d > 0.05)) return;
+    const th = V.hs ? 1.7 : V.jr ? 2.1 : 2.6; st.lastStop = d;
+    if(d > th){ const pen = Math.min(30, Math.round(5 + (d - th) * 14)); st.jolt = Math.min(1.6, d / 2.5); st.rough++;
+      if(!S.emergency){ S.score = Math.max(0, S.score - pen); setSubtitle("停止時に衝動がありました（-" + pen + "点）。止まる直前に B1 まで段階的に緩めると、滑らかに止まれます。"); } }
+    else { st.jolt = d / 6; if(d < th * 0.55){ st.smooth++; const ds = S.cum[S.stopIndex] - S.pos, z = doorZone(); if(ds >= z[0] && ds <= z[1] && Math.abs(ds) < 1.0) setSubtitle("停止位置ぴったり・衝動のない、良い停車です。"); } }
+  }
+  // 在来線の ATS-P（新幹線は ATC）。pattern: 減速 2.5km/h/s（0.69m/s²）で止まれる・制限まで落とせる速度
+  let warnT = -99;
+  function ats(V){
+    if(OFF || !V.jr || V.hs || !S.running || S.doorOpen){ if(st.ats){ st.ats = false; Snd.atc(false); } st.near = false; st.allow = 999; return; }
+    const B = 0.69, lim = limitAt(S.pos); let allow = lim + 5;
+    const i0 = idxAt(S.pos), mi = Math.min(S.speedLim.length - 1, i0 + 1500);
+    for(let i = i0 + 5; i <= mi; i += 5){ const m = S.speedLim[i]; if(m + 5 >= allow) continue; const d = Math.max(0, S.arc[i] - S.pos - 15); allow = Math.min(allow, Math.sqrt(((m + 5) / 3.6) ** 2 + 2 * B * d) * 3.6); }
+    const stopAt = (d) => { allow = Math.min(allow, Math.sqrt(2 * B * Math.max(0, d)) * 3.6); };
+    stopAt(S.total - 0.8 - S.pos - 12);                                   // 線路終端（車止めの 12m 手前に止まれる速度）
+    const jg = JR.aheadGap(); if(jg != null) stopAt(jg - 25);            // 前の列車の 25m 手前
+    st.allow = allow;
+    if(!st.ats && S.speed > allow + 1 && S.speed > 5){ st.ats = true; S.score = Math.max(0, S.score - 15); Snd.atc(true);
+      setSubtitle("ATS-P 作動: 速度パターン（" + Math.round(allow) + " km/h）を超えたため、自動でブレーキがかかります（-15点）。"); }
+    else if(st.ats && (S.speed <= Math.max(0, allow - 5) || S.speed < 0.5)){ st.ats = false; Snd.atc(false); }
+    const near = !st.ats && S.speed > allow - 8 && S.speed > 10 && allow < lim + 4;
+    if(near && !st.near && S.t - warnT > 6){ warnT = S.t; Snd.blip("load"); setSubtitle("パターン接近: この先の制限に向けて減速してください（許容 " + Math.round(allow) + " km/h）。"); }
+    st.near = near;
+  }
+  function tick(dt){ st.jolt *= Math.exp(-dt / 0.35); }
+  return { OFF, st, reset, brake, power, stopped, ats, tick, get ba(){ return ba; } };
+})();
+window.__DriveR = DriveR;
+function targetAccel(dt){
   const v = S.speed;
   let a = 0;
   const V=VEH(), kn=V.knee||20;
-  if(S.emergency) a = -(V.ebk||5.0);
-  else if(V.hs && S.atc) a = -2.2;                                   // ATC の自動ブレーキ（指示速度を超えたとき）
+  let pw = 0, bk = 0, eb = false;
+  if(S.emergency){ bk = (V.ebk||5.0); eb = true; }
+  else if(V.hs && S.atc) bk = 2.2;                                   // ATC の自動ブレーキ（指示速度を超えたとき）
+  else if(DriveR.st.ats){ const T = V.bdec||B_DEC; bk = Math.max(T[Math.min(NB(), T.length-1)] || 0, S.notch < 0 ? (T[Math.min(-S.notch, T.length-1)] || 0) : 0); }   // v152: ATS-P の自動ブレーキ（常用最大）
   else if(S.notch > 0 && V.hs){                                       // 新幹線: 全ノッチの力 × ノッチ/段数。定トルク→定出力→(高速で)自然特性
     const k1 = V.hsK[0], k2 = V.hsK[1], F = V.hsA * (v <= k1 ? 1 : v <= k2 ? k1 / v : k1 * k2 / (v * v));
-    a = F * (S.notch / V.np) * Math.max(0, Math.min(1, (V.vmax - v) / 4)); }
-  else if(S.notch > 0){ a = V.acc[S.notch] * (v > kn ? kn / v : 1) * Math.max(0, Math.min(1, (V.vmax - v) / 4)); }
-  else if(S.notch < 0){ const T = V.bdec||B_DEC; a = -(T[Math.min(-S.notch, T.length-1)] || 0); }   // 非常位置（段数+1）は表の範囲外 → 最大値で頭打ち（undefined→NaN で動かなくなるのを防ぐ）
+    pw = F * (S.notch / V.np) * Math.max(0, Math.min(1, (V.vmax - v) / 4)); }
+  else if(S.notch > 0){ pw = V.acc[S.notch] * (v > kn ? kn / v : 1) * Math.max(0, Math.min(1, (V.vmax - v) / 4)); }
+  else if(S.notch < 0){ const T = V.bdec||B_DEC; bk = (T[Math.min(-S.notch, T.length-1)] || 0); }   // 非常位置（段数+1）は表の範囲外 → 最大値で頭打ち（undefined→NaN で動かなくなるのを防ぐ）
+  if(DriveR.OFF || dt === undefined) a = pw - bk;
+  else a = DriveR.power(dt, pw, V, v) - DriveR.brake(dt, bk, V, v, eb);
   if(v > 0.05){ const dg=V.drag; a -= dg ? dg[0] + dg[1]*v + dg[2]*v*v : 0.05 + 0.0012*v + 0.00003*v*v; }
   const g = (pointAt(S.pos+15).y - pointAt(S.pos-15).y) / 30;   // 勾配は ±15m で平均（路線高さデータの 0.6m の段差が ±4m だと 7% の急坂になり、電車が動けなくなっていた）
   if(v > 0.05 || a > 0) a -= 35.3 * g;
@@ -14554,16 +14670,20 @@ function tick(dt){
   S.t += dt;
   if(VEH().hs && S.running) atcUpdate(); else if(S.atc){ S.atc = false; Snd.atc(false); }
   if(!Number.isFinite(S.acc)) S.acc = 0; if(!Number.isFinite(S.speed)) S.speed = 0;
-  let tgt = targetAccel(); if(!Number.isFinite(tgt)) tgt = 0;
+  DriveR.ats(VEH()); DriveR.tick(dt);
+  let tgt = targetAccel(dt); if(!Number.isFinite(tgt)) tgt = 0;
   const VJ=VEH(), fromV=S.speed;
+  if(DriveR.OFF){
   // 力行・常用制動・非常制動の立ち上がりを分ける（単位 km/h/s²）。
   const takingBrake=tgt<S.acc;
   const rate=S.emergency ? (VJ.hs ? 4.0 : 6.0) : VJ.hs ? (takingBrake ? 2.4 : 1.5) :
     (takingBrake ? 4.5 : VJ.motor==="dc" ? 2.45 : 3.0);
   S.acc+=Math.max(-rate*dt,Math.min(rate*dt,tgt-S.acc));
+  } else { const rate = 14; S.acc += Math.max(-rate*dt, Math.min(rate*dt, tgt - S.acc)); }   // v152: 遅れは DriveR（ブレーキの空気・力行の立ち上がり）が作る。ここは急な段差をならすだけ
   const toV=fromV+S.acc*dt, motionTime=toV<0 && fromV>0 ? dt*fromV/(fromV-toV) : dt;
   S.speed=S.doorOpen ? 0 : Math.max(0,Math.min(VJ.jr ? VJ.vmax+2 : 50,toV));
   if(S.doorOpen) S.acc=0;
+  if(fromV > 0 && S.speed === 0 && !S.doorOpen) DriveR.stopped(-S.acc, VJ);   // v152: 停止の瞬間の衝動
   if(S.speed === 0 && S.acc < 0) S.acc = 0;
   if(S.speed===0 && S.emergency && S.bv<NB()+1) applyHandles();
   setT("accel", (S.acc>=0?"+":"") + S.acc.toFixed(1));
