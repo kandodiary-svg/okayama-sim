@@ -3265,7 +3265,7 @@ async function loadAll(){
   if(sc.far && bufs.far){ Heli.setFar(sc.far, bufs.far); try { await buildFarTerrain(sc.far, bufs.far); } catch(e){ console.warn("far", e); } }
   buildChunks(sc.chunks.filter(c=>!c.file.includes("@")), bufs, S._atlas, ortho);
   await _memlog("chunks");
-  await FgProps.start();   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
+  await Promise.all([FgProps.start(), FgStreet.start()]);   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
   buildWires(sc.wires); if(bufs.pwires) buildPowerWires(sc.pwires_enc === "sd" ? pwDecode(bufs.pwires) : new Float32Array(bufs.pwires));
   setVehicle(S.vehicle||"momo");
   // 出発地点（岡山駅前）の周りのタイルを先に読む
@@ -3277,6 +3277,7 @@ async function loadAll(){
   try { Trams.init(rt); tj = await JP.traffic; if(tj){ raiseLimits(tj); Traffic.init(tj); } } catch(e){ console.warn("traffic", e); }
   await _memlog("traffic");
   try { const sj = await JP.signals; buildSignals(sj, rt); } catch(e){ console.warn("signals", e); }
+  FgStreet.place().catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
   await _memlog("signals");
   try { const pj = await JP.peds; if(pj) Peds.init(pj); } catch(e){ console.warn("peds", e); }
   ShopSigns.build().catch(e => console.warn("signs", e));   // v50: 店名・看板
@@ -7059,6 +7060,115 @@ const FgProps = (() => {
   return { start, get ready(){ return ready; }, get ok(){ return ok; }, on, take, flush, tick, rewire, files, kinds };
 })();
 window.__FgProps = FgProps;
+/* v152: 無料の 3D 素材（3d.freegameui.net・CC0）の街の小物 第 2 弾: 車の信号機（柱・腕・灯器）、歩行者用信号、
+   一時停止の標識・郵便ポスト・駐輪場の自転車（場所は OpenStreetMap: data/streetprops.json）。
+   データ: data/fgp/street.json・street.bin・st_*.jpg（tools/pipeline/fgprops/bake2.mjs）。近くは細かい形・遠くは軽い形・その先は描かない。
+   ?nofgp=1 で以前の形（信号は灰色の柱と箱。標識・ポスト・自転車は無し） */
+const FgStreet = (() => {
+  const on = !/[?&]nofgp=1/.test(location.search);
+  let ok = false, ready = null, dirty = true, lastX = 1e9, lastZ = 1e9, lastT = 0;
+  const geo = {}, mats = {}, groups = {};
+  function start(){
+    if(!on) return Promise.resolve(false);
+    if(ready) return ready;
+    ready = (async () => {
+      try {
+        const [meta, bin] = await Promise.all([fetch("data/fgp/street.json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }),
+          fetch("data/fgp/street.bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); })]);
+        const tl = new THREE.TextureLoader();
+        const tex = f => new Promise((res, rej) => tl.load("data/fgp/st_" + f + (LITE ? "_s" : "") + ".jpg", t => { t.flipY = false; t.encoding = THREE.LinearEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); res(t); }, undefined, rej));
+        const names = [...new Set(meta.parts.map(p => p.tex))], T = await Promise.all(names.map(tex));
+        const BR = { sigp: 1.25, sigh: 1.15, ped: 1.15, signpost: 1.2, rack: 1.15 };   // AO を掛けた絵は暗めなので少し明るく
+        names.forEach((n, i) => { const m = new THREE.MeshLambertMaterial({ map: T[i] }); if(BR[n]) m.color.setScalar(BR[n]); Env.patch(m, "color"); mats[n] = m; });
+        for(const p of meta.parts){
+          const g = new THREE.BufferGeometry();
+          g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bin, p.pos, p.n * 3), 3));
+          g.setAttribute("normal", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(bin, p.nrm, p.n * 4), 4), 3, 0, true));
+          g.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(bin, p.uv, p.n * 2), 2, true));
+          g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, p.idx, p.ni), 1));
+          g.computeBoundingSphere(); g.userData.tex = p.tex; geo[p.name] = g;
+        }
+        // 組: 部品の名前・細かい形で描く距離・描く限りの距離（PC / スマホ）
+        const G = (name, parts, rHi, rMax, shadow = true) => { groups[name] = { parts: parts.map(n => ({ hi: geo[n], lo: geo[n + "_lo"] || null, mat: mats[geo[n].userData.tex], mh: null, ml: null })), rHi: LITE ? rHi * 0.6 : rHi, rMax: LITE ? rMax * 0.6 : rMax, shadow, items: [] }; };
+        G("sigpole", ["sigpole_sigp"], 90, 700); G("sigarm", ["sigarm_sigp"], 90, 700); G("sighead", ["sighead_sigh"], 90, 700);
+        G("ped", ["ped_ped"], 60, 320);
+        G("stop", ["stoppole_signpost", "stop_stop", "stop_signpost"].filter(n => geo[n]), 400, 400);
+        G("post", ["post_post"], 300, 300);
+        for(const v of "BKRP") G("bike" + v, ["bike" + v + "_bike" + v], 28, 220);
+        G("rack", ["rack_rack"], 120, 120, false);
+        ok = true; return true;
+      } catch(e){ console.warn("fgstreet", e); return false; }
+    })();
+    return ready;
+  }
+  function add(name, x, y, z, a, sx){ const g = groups[name]; if(!g) return; g.items.push(x, y, z, a, sx === undefined ? 1 : sx); dirty = true; }
+  // 車の信号機 1 基: 柱（bx,bz）から腕が右（-左）へ reach、その先に灯器。a = 灯器の向き（進入してくる車の方）
+  function sig(bx, yb, bz, a, reach, tx, tz){ add("sigpole", bx, yb, bz, a); add("sigarm", bx, yb, bz, a, (reach + 0.75) / 4.2); add("sighead", tx, yb, tz, a); }
+  // 灯（歩行者用信号の人の形）: 色を 1 つずつ変える InstancedMesh（呼ぶ側が位置と色を入れる）
+  function lamp(part, n){ const m = new THREE.InstancedMesh(geo[part], new THREE.MeshBasicMaterial({ color: 0xffffff }), n); m.frustumCulled = false; return m; }
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
+  function mesh(g, P, lod, cap){
+    const key = lod === "hi" ? "mh" : "ml", old = P[key]; if(old){ world.remove(old); old.dispose && old.dispose(); }
+    const m = new THREE.InstancedMesh(lod === "hi" ? P.hi : P.lo, P.mat, cap); m.count = 0; m.frustumCulled = false; m.castShadow = g.shadow && lod === "hi"; m.receiveShadow = true; m.name = "fgs"; m.userData.cap = cap; m.matrixAutoUpdate = false;
+    world.add(m); P[key] = m; return m;
+  }
+  function tick(cam){
+    if(!ok) return;
+    const now = performance.now();
+    if(!dirty && (Math.hypot(cam.x - lastX, cam.z - lastZ) < 3 || now - lastT < 150)) return;
+    dirty = false; lastX = cam.x; lastZ = cam.z; lastT = now;
+    for(const k in groups){ const g = groups[k], it = g.items, n = it.length / 5; if(!n) continue;
+      const r2h = g.rHi * g.rHi, r2m = g.rMax * g.rMax; let nh = 0, nl = 0;
+      const sel = g.sel || (g.sel = new Uint8Array(n)); if(sel.length < n){ g.sel = new Uint8Array(n); }
+      for(let i = 0; i < n; i++){ const dx = it[i * 5] - cam.x, dz = it[i * 5 + 2] - cam.z, d2 = dx * dx + dz * dz; const s = d2 < r2h ? 1 : d2 < r2m ? 2 : 0; g.sel[i] = s; if(s === 1) nh++; else if(s === 2) nl++; }
+      for(const P of g.parts){
+        const lo = !!P.lo, wantH = lo ? nh : nh + nl;
+        if(!P.mh || P.mh.userData.cap < wantH) mesh(g, P, "hi", Math.max(16, 1 << Math.ceil(Math.log2(wantH + 1))));
+        if(lo && (!P.ml || P.ml.userData.cap < nl)) mesh(g, P, "lo", Math.max(16, 1 << Math.ceil(Math.log2(nl + 1))));
+        let ih = 0, il = 0;
+        for(let i = 0; i < n; i++){ const s = g.sel[i]; if(!s) continue; const o = i * 5;
+          _p.set(it[o], it[o + 1], it[o + 2]); _q.setFromAxisAngle(_Y, it[o + 3]); _s.set(it[o + 4], 1, 1); _m.compose(_p, _q, _s);
+          if(s === 1 || !lo) _m.toArray(P.mh.instanceMatrix.array, (ih++) * 16); else _m.toArray(P.ml.instanceMatrix.array, (il++) * 16); }
+        P.mh.count = ih; P.mh.instanceMatrix.needsUpdate = true; if(lo){ P.ml.count = il; P.ml.instanceMatrix.needsUpdate = true; }
+      }
+    }
+  }
+  // ---- OpenStreetMap の郵便ポスト・一時停止・駐輪場を置く（車線・路面の区分が読めてから） ----
+  const free = (x, z) => { const k = Car.kindAt(x, z); if(k === 1 || k === 9 || Car.blocked(x, z)) return false; const y = Car.hAt(x, z); if(!(y === y)) return false;
+    return !(Traffic.ready && Traffic.laneDist(x, z, y, 3) < 1.5); };
+  function spot(x, z, rmax){ if(free(x, z)) return [x, z];
+    for(let r = 0.5; r <= rmax; r += 0.5) for(let k = 0; k < 16; k++){ const a = k / 16 * 6.2832, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if(free(px, pz)) return [px, pz]; }
+    return null; }
+  function roadDir(x, z, max){ let best = null, bd = max;   // いちばん近い車道の方向
+    for(let k = 0; k < 24; k++){ const a = k / 24 * 6.2832, dx = Math.cos(a), dz = Math.sin(a); for(let d = 0.4; d < bd; d += 0.4) if(Car.kindAt(x + dx * d, z + dz * d) === 1){ bd = d; best = [dx, dz]; break; } }
+    return best; }
+  // 車の通る線（車線）にいちばん近い方向（路面の区分だけでは、広場・敷地の舗装を車道と取り違える所がある）
+  function laneDir(x, z){ if(!Traffic.ready) return roadDir(x, z, 20); const y = Car.hAt(x, z); let best = null, bd = 1e9;
+    for(let k = 0; k < 24; k++){ const a = k / 24 * 6.2832, dx = Math.cos(a), dz = Math.sin(a), d = Traffic.laneDist(x + dx * 1.5, z + dz * 1.5, y, 30); if(d < bd){ bd = d; best = [dx, dz]; } }
+    return bd < 28 ? best : roadDir(x, z, 20); }
+  let placed = false;
+  async function place(){
+    if(!ok || placed) return; placed = true;
+    let J; try { J = await fetch("data/streetprops.json").then(r => r.json()); } catch(e){ console.warn("streetprops", e); return; }
+    const n = { post: 0, stop: 0, bike: 0, rack: 0 };
+    for(const [x0, z0] of J.post){ const p = spot(x0, z0, 6); if(!p) continue; const f = laneDir(p[0], p[1]) || [0, 1];
+      add("post", p[0], Car.hAt(p[0], p[1]), p[1], Math.atan2(f[0], f[1])); n.post++; }
+    for(const [x0, z0, dx, dz] of J.stop){ const lx = dz, lz = -dx; let p = null;   // 進行方向の左の路肩
+      for(let t = 1; t <= 9 && !p; t += 0.5){ const x = x0 + lx * t, z = z0 + lz * t; if(free(x, z)){ const x2 = x + lx * 0.3, z2 = z + lz * 0.3; p = free(x2, z2) ? [x2, z2] : [x, z]; } }
+      if(!p) continue; add("stop", p[0], Car.hAt(p[0], p[1]), p[1], Math.atan2(-dx, -dz)); n.stop++; }
+    for(const [x, z, a, v] of J.bikes){ if(!free(x, z)) continue; add("bike" + v, x, Car.hAt(x, z), z, a); n.bike++; }
+    for(const [x0, z0] of J.racks){ let p = spot(x0, z0, 5); if(!p) continue; const f = laneDir(p[0], p[1]) || [0, 1];
+      { const y = Car.hAt(p[0], p[1]); let q = null;   // 車線の中心から 5.2m 以上離す（路肩の舗装の上に置かない。後輪が車道へはみ出さないように）
+        for(let b = 0; b <= 7 && !q; b += 0.4){ const x = p[0] - f[0] * b, z = p[1] - f[1] * b; if(free(x, z) && free(x - f[0] * 0.9, z - f[1] * 0.9) && Traffic.laneDist(x, z, y, 12) >= 5.2) q = [x, z]; }
+        if(!q) continue; p = q; }
+      const a = Math.atan2(f[0], f[1]), ux = f[1], uz = -f[0];   // 前輪は道と反対の方（素材の前 = -z → -f）。列は道に沿う
+      for(const o of [-0.9, 0.9]){ const x = p[0] + ux * o - f[0] * 0.56, z = p[1] + uz * o - f[1] * 0.56; if(free(x, z)){ add("rack", x, Car.hAt(x, z), z, a); n.rack++; } }
+      for(let k = 0; k < 6; k++){ if((k * 7 + Math.round(x0)) % 3 === 0) continue; const o = -1.5 + k * 0.6, x = p[0] + ux * o, z = p[1] + uz * o; if(free(x, z)){ add("bikeP", x, Car.hAt(x, z), z, a); n.bike++; } } }
+    console.log("streetprops", JSON.stringify(n));
+  }
+  return { start, get ready(){ return ready; }, get ok(){ return ok; }, add, sig, lamp, tick, place, groups };
+})();
+window.__FgStreet = FgStreet;
 /* アーケードの屋根: 半透明のパネル（乳白）と鉄骨の枠 */
 /* v17: 和風の建物（後楽園）・瓦・石垣の手続き的テクスチャ。UV は 100 倍の整数 */
 function wafuTex(){
@@ -7197,11 +7307,17 @@ function buildSignals(list, routes){
     const lat = (bx - A.fx) * lx + (bz - A.fz) * lz;
     const reach = Math.max(2.5, Math.min(6.5, lat + Math.min(A.n_in, 3) * 3.25 * 0.5));
     const tx = bx - lx * reach, tz = bz - lz * reach;
+    if(FgStreet.ok){   // v152: 写実の信号機（柱 7m・腕・ひさし付きの横型 3 灯）
+      FgStreet.sig(bx, yb, bz, Math.atan2(-dx, -dz), reach, tx, tz);
+      for(let k = 0; k < 3; k++){ const off = 0.42 - 0.42 * k;
+        lamps.push({ p: [tx + lx * off - dx * 0.095, yb + 5.48, tz + lz * off - dz * 0.095], k, f: [-dx, -dz], g: A.g, ph: A.ph }); }
+    } else {
     cyl(bx, bz, yb - 0.1, yb + 5.6, 0.11);
     box((bx + tx) / 2, yb + 5.25, (bz + tz) / 2, -lx, -lz, reach, 0.1, 0.1);
     box(tx, yb + 5.2, tz, dx, dz, 0.36, 0.45, 1.4);
     for(let k = 0; k < 3; k++){ const off = 0.45 - 0.45 * k;   // 運転者から見て左から 青・黄・赤
       lamps.push({ p: [tx + lx * off - dx * 0.19, yb + 5.22, tz + lz * off - dz * 0.19], k, f: [-dx, -dz], g: A.g, ph: A.ph }); }
+    }
     n++;
   }
   const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
@@ -14391,6 +14507,13 @@ const Peds = (() => {
       }
     }
     const N = sigData.length; if(!N) return;
+    if(FgStreet.ok){   // v152: 写実の歩行者用信号（柱・押しボタン箱・ひさし付きの灯器。灯は人の形）
+      figStop = FgStreet.lamp("pedstop_ped", N); figWalk = FgStreet.lamp("pedwalk_ped", N);
+      const tmp = new THREE.Object3D();
+      sigData.forEach((s, i) => { tmp.position.set(s.x, s.y, s.z); tmp.rotation.set(0, s.yaw + Math.PI, 0); tmp.updateMatrix();
+        FgStreet.add("ped", s.x, s.y, s.z, s.yaw + Math.PI); figStop.setMatrixAt(i, tmp.matrix); figWalk.setMatrixAt(i, tmp.matrix); figStop.setColorAt(i, figOff); figWalk.setColorAt(i, figOff); });
+      scene.add(figStop, figWalk); console.log("ped signals", N); return;
+    }
     const pole = new THREE.CylinderGeometry(0.05, 0.05, 2.9, 6); pole.translate(0, 1.45, 0);
     const head = new THREE.BoxGeometry(0.3, 0.62, 0.2); head.translate(0, 2.55, 0.08);
     const lampG = new THREE.PlaneGeometry(0.22, 0.22);
@@ -14407,8 +14530,11 @@ const Peds = (() => {
     console.log("ped signals", N);
   }
   const PR = new THREE.Color(0xff3b2b), PG = new THREE.Color(0x3fe0b0);
-  let sigT = 0;
+  let sigT = 0; let figStop = null, figWalk = null; const figOff = new THREE.Color(0x2a2f33);
   function updateSignals(t){
+    if(figStop){ sigT += 1; if(sigT % 8) return; const blink = Math.floor(t * 2.5) % 2 === 0;
+      for(let i = 0; i < sigData.length; i++){ const s = sigData[i], st = pedState(s.g, s.e.ph, t); figStop.setColorAt(i, st === 2 ? PR : figOff); figWalk.setColorAt(i, st === 0 || (st === 1 && blink) ? PG : figOff); }
+      figStop.instanceColor.needsUpdate = true; figWalk.instanceColor.needsUpdate = true; return; }
     if(!sigMesh) return; sigT += 1; if(sigT % 8) return;
     const blink = Math.floor(t * 2.5) % 2 === 0;
     for(let i = 0; i < sigData.length; i++){ const s = sigData[i], st = pedState(s.g, s.e.ph, t);
@@ -22743,7 +22869,7 @@ function loop(now){
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky) sky.position.copy(camera.position);
-  FgProps.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  FgProps.tick(camera.position); FgStreet.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   Post.render(scene,camera);   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
