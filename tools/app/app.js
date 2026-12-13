@@ -25923,7 +25923,7 @@ body.touchui #walk-quick{ display:flex; }
 #walk-quick button{ min-width:64px; min-height:48px; border-radius:24px !important; font-size:14px !important; background:rgba(51,71,65,.9) !important; }
 #walk-quick button.hot{ background:#6b5a1d !important; border-color:#e8c55c !important; }
 body.touchui #walk-panel #walk-view, body.touchui #walk-panel #walk-action, body.touchui #walk-panel #walk-taxi-btn{ display:none; }
-body.touchui #walk-panel{ bottom:auto; top:calc(70px + env(safe-area-inset-top,0px)); }
+body.touchui #walk-panel{ bottom:auto; top:var(--wh-b, calc(70px + env(safe-area-inset-top,0px))); }   /* 点検: 上の札が 2 段に折り返すと、2 段目（メニューなど）が板の下に隠れていた。札の下端に合わせる（下の setInterval） */
 body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
 
 @media ${P}, ${L}{
@@ -26033,6 +26033,7 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   .ui .minimap, .ui.cab .minimap{ top:calc(48px + env(safe-area-inset-top,0px)) !important; right:10px; width:80px; }
   .ui .subtitle, .ui.cab .subtitle, .ui.cab.hs .subtitle{ top:auto; left:50%; right:auto; transform:translateX(-50%); width:min(520px, calc(100% - 300px)); bottom:calc(60px + env(safe-area-inset-bottom,0px)); font-size:11.5px; padding:5px 9px; }
   .ui .cabspeed{ bottom:calc(10px + env(safe-area-inset-bottom,0px)); right:10px; }
+  .ui.cab .cabhint{ display:none; }   /* 点検: 低い横長の画面ではキー操作の案内が字幕とボタン列に重なっていた（タッチの画面ではもともと出ない） */
   .ui.cab .ctrl{ max-width:440px; } .ui.cab .touch button{ padding:7px 2px 6px; font-size:10.5px; } .ui.cab .touch button .sym{ font-size:15px; }
   .ui:not(.cab) .console{ grid-template-columns:auto minmax(0,440px); justify-content:center; max-width:none; padding:4px 10px calc(4px + env(safe-area-inset-bottom,0px)); }
   .ui:not(.cab) .state-block{ display:none; }
@@ -26078,7 +26079,7 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   /* 徒歩 */
   #walk-ui header{ left:10px; max-width:calc(100% - 20px); }
   #walk-panel{ left:10px; max-width:min(380px, calc(100% - 200px)); }
-  body.touchui #walk-panel{ top:calc(58px + env(safe-area-inset-top,0px)); }
+  body.touchui #walk-panel{ top:var(--wh-b, calc(58px + env(safe-area-inset-top,0px))); }
   #walk-stick{ width:118px; height:118px; }
 }
 `;
@@ -26145,6 +26146,9 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   // 縦向きのバス: 計器カードと路線図を案内パネルのすぐ下に
   setInterval(() => { if(phone() !== "P") return; const bp = document.querySelector("#busui .bpanel"), bu = $("busui"); if(!bp || !bu || !bu.classList.contains("on")) return;
     const b = Math.round(bp.getBoundingClientRect().bottom - bu.getBoundingClientRect().top + 6) + "px"; if(bu.style.getPropertyValue("--bp-b") !== b) bu.style.setProperty("--bp-b", b); }, 300);
+  // 点検: 徒歩の上の札が折り返して 2 段になっても、案内の板をその下から始める（縦向きのスマホでメニューのボタンが板に隠れていた）
+  setInterval(() => { if(!phone()) return; const wu = $("walk-ui"), hd = wu && wu.querySelector("header"); if(!hd || !hd.offsetParent) return;
+    const b = Math.round(hd.getBoundingClientRect().bottom - wu.getBoundingClientRect().top + 8) + "px"; if(wu.style.getPropertyValue("--wh-b") !== b) wu.style.setProperty("--wh-b", b); }, 300);
   return { phone, touch };
 })();
 if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのページは 3D を描かない
