@@ -842,6 +842,13 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
               <div class="routes" id="jr-routes"></div>
               <div class="mn-sub"><span>車両</span><small>路線に合う形式</small></div>
               <div class="vehs" id="jr-vehs"></div>
+              <details class="mn-help">
+                <summary>新幹線のホーム音源</summary>
+                <p class="foot">約74秒の山陽新幹線チャイムの参考録画を選ぶと、この端末でホームの音に使えます。</p>
+                <input id="sanyo-audio-file" type="file" accept=".mp4,.m4a,.wav" aria-label="新幹線の参考音源">
+                <button id="sanyo-audio-clear" type="button" hidden>付属音に戻す</button>
+                <p id="sanyo-audio-status" class="foot" role="status"></p>
+              </details>
               <details class="mn-help"><summary>操作方法とデータの出どころ</summary><p class="foot" id="jr-foot">線形は OpenStreetMap の本線、駅の位置は OSM の停車位置（railway=stop）。新幹線は高架橋（レール面は地面＋10.5m と仮定）、在来線の橋・高架は地面＋6.5m と仮定。制限速度（新幹線 300・山陽本線 120・宇野線 95・津山線/吉備線 85km/h、岡山駅構内や駅の前後の減速）とカーブの制限（曲率から算出）は仮定で、実際の線区の速度表ではありません。加速・減速の数値は各形式の公表値に近い簡略モデルです。<br>操作は路面電車と同じ: マスコン（在来線は力行 1〜4・新幹線は P1〜P13）・ブレーキ弁（在来線は B1〜B5・新幹線は B1〜B7、どちらも非常あり）・D でドア。停止位置に車両の先頭を合わせて停め、ドアを開けると到着。新幹線は 285km/h からの制動に約 4km 要るので、画面の「ブレーキ目安」より速度が高ければブレーキを。</p></details>
             </div>
 
