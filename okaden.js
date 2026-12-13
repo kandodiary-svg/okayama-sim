@@ -13293,7 +13293,7 @@ const Cab = (() => {
   box(2.4, 0.05, 0.62, M.wood, 0, -0.385, DZ + 0.02);            // 机の天板
   box(2.4, 0.5, 0.05, M.wood, 0, -0.6, DZ + 0.33);                // 手前の立ち上がり
   // 計器盤（天板の奥で少し起きている）
-  const gp = new THREE.Group(); gp.position.set(0, -0.33, DZ - 0.24); gp.scale.setScalar(0.85); gp.rotation.x = -0.35; root.add(gp);
+  const gp = new THREE.Group(); gp.position.set(0, -0.272, DZ - 0.24);   /* v155: 計器の下が机に沈んでいたので上げる */ gp.scale.setScalar(0.85); gp.rotation.x = -0.35; root.add(gp);
   box(0.78, 0.2, 0.03, M.panel, 0, 0, 0, gp);
   // 窓枠（左右の柱と下枠）
   box(0.09, 1.6, 0.09, M.frame, -0.98, 0.25, DZ - 0.35);
@@ -13306,20 +13306,27 @@ const Cab = (() => {
 
   // ---- 計器（キャンバスで描画し、速度計は毎フレーム更新）----
   function gaugeCanvas() { const c = document.createElement("canvas"); c.width = c.height = 256; return c; }
-  function drawGauge(c, val, max, label, unit, red, ticks, dark=false) {
+  function drawGauge(c, val, max, label, unit, red, ticks, dark=false) {   /* v155: 細かい目盛り・面の陰影・先の細い針・ガラスの映り込み */
     const g = c.getContext("2d"), r = 118; g.clearRect(0, 0, 256, 256); g.save(); g.translate(128, 128);
-    g.fillStyle = "#1c1c1c"; g.beginPath(); g.arc(0, 0, 127, 0, 7); g.fill();
-    g.fillStyle = dark ? "#232827" : "#f4f1e6"; g.beginPath(); g.arc(0, 0, r - 6, 0, 7); g.fill();
-    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
-    g.strokeStyle = g.fillStyle = dark ? "#e2e5d9" : "#222"; g.font = "bold 20px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    for (let k = 0; k <= ticks; k++) { const v = max * k / ticks, a = a0 + (a1 - a0) * k / ticks;
-      g.lineWidth = 3; g.beginPath(); g.moveTo(Math.cos(a) * (r - 10), Math.sin(a) * (r - 10)); g.lineTo(Math.cos(a) * (r - 26), Math.sin(a) * (r - 26)); g.stroke();
-      g.fillText(Number.isInteger(v) ? v : v.toFixed(1), Math.cos(a) * (r - 46), Math.sin(a) * (r - 46)); }
-    g.font = "14px sans-serif"; g.fillText(label, 0, 38); g.fillText(unit, 0, 58);
+    g.fillStyle = "#141414"; g.beginPath(); g.arc(0, 0, 127, 0, 7); g.fill();
+    const fg = g.createRadialGradient(-20, -30, 10, 0, 0, r); if(dark){ fg.addColorStop(0, "#2b3130"); fg.addColorStop(1, "#1b1f1e"); } else { fg.addColorStop(0, "#fbf9f0"); fg.addColorStop(0.8, "#f1eee2"); fg.addColorStop(1, "#d9d5c6"); }
+    g.fillStyle = fg; g.beginPath(); g.arc(0, 0, r - 6, 0, 7); g.fill();
+    const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, ink = dark ? "#e2e5d9" : "#1c1c1c";
+    g.strokeStyle = g.fillStyle = ink; g.font = "bold " + (ticks > 7 ? 17 : 20) + "px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    const sub = 5;
+    for (let k = 0; k <= ticks * sub; k++) { const a = a0 + (a1 - a0) * k / (ticks * sub), big = k % sub === 0;
+      g.lineWidth = big ? 3.2 : 1.4; g.beginPath(); g.moveTo(Math.cos(a) * (r - 10), Math.sin(a) * (r - 10)); g.lineTo(Math.cos(a) * (r - (big ? 27 : 18)), Math.sin(a) * (r - (big ? 27 : 18))); g.stroke(); }
+    g.lineWidth = 1.4; g.beginPath(); g.arc(0, 0, r - 10, a0, a1); g.stroke();
+    if (red) { g.strokeStyle = "#c8261c"; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, r - 14, a0 + (a1 - a0) * 0.88, a1); g.stroke(); g.strokeStyle = ink; }
+    for (let k = 0; k <= ticks; k++) { const v = max * k / ticks, a = a0 + (a1 - a0) * k / ticks; g.fillText(Number.isInteger(v) ? v : v.toFixed(1), Math.cos(a) * (r - 46), Math.sin(a) * (r - 46)); }
+    g.font = "13px sans-serif"; g.fillStyle = dark ? "#aeb4a8" : "#444"; g.fillText(label, 0, 40); g.fillText(unit, 0, 58);
     const a = a0 + (a1 - a0) * Math.min(1, Math.max(0, val / max));
-    g.strokeStyle = dark ? "#e3e4c9" : red ? "#c8261c" : "#111"; g.lineWidth = 6; g.lineCap = "round";
-    g.beginPath(); g.moveTo(-Math.cos(a) * 16, -Math.sin(a) * 16); g.lineTo(Math.cos(a) * (r - 22), Math.sin(a) * (r - 22)); g.stroke();
-    g.fillStyle = "#333"; g.beginPath(); g.arc(0, 0, 10, 0, 7); g.fill(); g.restore();
+    g.save(); g.rotate(a); g.shadowColor = "rgba(0,0,0,.35)"; g.shadowBlur = 4; g.shadowOffsetX = 2; g.shadowOffsetY = 3;
+    g.fillStyle = dark ? "#e9e6c4" : red ? "#c8261c" : "#141414"; g.beginPath(); g.moveTo(-22, -4.5); g.lineTo(r - 30, -1.6); g.lineTo(r - 20, 0); g.lineTo(r - 30, 1.6); g.lineTo(-22, 4.5); g.closePath(); g.fill(); g.restore();
+    const hg = g.createRadialGradient(-3, -3, 1, 0, 0, 12); hg.addColorStop(0, "#8a8a8a"); hg.addColorStop(1, "#1a1a1a"); g.fillStyle = hg; g.beginPath(); g.arc(0, 0, 11, 0, 7); g.fill();
+    const gl = g.createLinearGradient(-80, -110, 40, 30); gl.addColorStop(0, "rgba(255,255,255,.30)"); gl.addColorStop(0.45, "rgba(255,255,255,.04)"); gl.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gl; g.beginPath(); g.arc(0, 0, r - 6, Math.PI * 0.95, Math.PI * 1.75); g.arc(0, 40, r + 10, Math.PI * 1.62, Math.PI * 1.12, true); g.closePath(); g.fill();
+    g.restore();
   }
   const gauges = [];
   function addGauge(x, label, unit, max, red, ticks) {
@@ -13565,7 +13572,9 @@ const Cab = (() => {
     const pivot = new THREE.Group();
     pivot.position.set(x,-0.308,-0.76); JC.add(pivot);
     cyl(0.012,0.016,0.121,JM.metal,0,0.058,0,pivot);
-    box(brake ? 0.127 : 0.106,0.043,0.051,JM.black,0,0.129,0,pivot);
+    { const L = brake ? 0.127 : 0.106, h = cyl(0.024,0.024,L-0.04,JM.black,0,0.129,0,pivot,18); h.rotation.z = Math.PI/2; h.scale.z = 1.12;
+      for (const sx of [-1,1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.024,16,12),JM.black); e.scale.set(1,1,1.12); e.position.set(sx*(L/2-0.02),0.129,0); pivot.add(e); }
+      cyl(0.017,0.020,0.03,JM.black,0,0.108,0,pivot,14); }   /* v155: 握りを丸い T 形に */
     box(0.049,0.015,0.016,JM.metal,0,0.124,-0.032,pivot);
     const hit = cyl(0.079,0.079,0.29,hitM,0,0.098,0,pivot);
     const plate = new THREE.Group();
@@ -13612,7 +13621,7 @@ const Cab = (() => {
       if (!st.drag || st.drag.w !== key) jcFrac[key] += (value / max - jcFrac[key]) * Math.min(1, dt * 14);
       lever.pivot.rotation.x = key === "mc" ? -0.24 + jcFrac[key] * 0.54 : 0.25 - jcFrac[key] * 0.54;
     }
-    const bc = S.emergency ? 450 : Math.max(0, -S.notch) * (380 / Math.max(1, BV_N - 1)), mr = 820 + Math.sin(S.t * 0.2) * 8 - bc * 0.05;
+    const bc = kBrakeFrac(S) * 450, mr = 820 + Math.sin(S.t * 0.2) * 8 - bc * 0.05;
     for(const [o, v] of [[gJS, S.speed], [gJP, mr]]){ const q = Math.round(v / (o.max / 280)); if(q !== o.last){ o.last = q; drawGauge(o.c, v, o.max, o.label, o.unit, o.red, o.ticks);
         if(o === gJP){ const g = o.c.getContext("2d"), a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, a = a0 + (a1 - a0) * Math.min(1, bc / o.max); g.save(); g.translate(128, 128); g.strokeStyle = "#c8261c"; g.lineWidth = 5; g.lineCap = "round"; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 90, Math.sin(a) * 90); g.stroke(); g.restore(); }
         o.t.needsUpdate = true; } }
@@ -13864,6 +13873,140 @@ const Cab = (() => {
     wins: [{ z0: -1.20, z1: -0.30, y0: -0.24, y1: 0.60 }, { z0: -0.14, z1: 0.50, y0: -0.24, y1: 0.60 }],
     mats: { wall: pm(0xdedbd2, { shininess: 10 }), post: LM.shell, ceil: pm(0xeceae4, { shininess: 8 }), floor: LM.edge, trim: RM.trim, metal: RM.metal, kick: LM.edge, lamp: RM.lamp }, kick: [-0.57, -0.64], lamp: [0.3, 0.12, 0.2], seat: RM.seatGrey,
     rear: [["momo", { wall: "#3b4146", wall2: "#5d646a", floor: "#6a5038", cabin: CABIN_ST.momo }]] });
+  /* ================= v155: 運転台の機器（懐中時計・運転時刻表・表示灯・スイッチ・送話器） =================
+     実車の運転台にある小物を共通の部品にして、各運転台に置く。時計はゲーム内の時刻、時刻表は実際の停車駅、
+     表示灯は実際の状態（戸閉・ATS-P の動作・パターン接近・滑走・空転）を表示する。 */
+  const KIT = { watches: [], staffs: [], anns: [], sec: -1 };
+  const KM = { black: pm(0x101214, { shininess: 70, specular: 0x50555a }), plate: pm(0x25292c), holder: pm(0x353a3e, { shininess: 50 }), cord: new THREE.MeshLambertMaterial({ color: 0x0c0d0e }),
+    rail: pm(0x9aa1a6, { shininess: 80, specular: 0x777777 }), red: pm(0xb02a20, { shininess: 60 }),
+    glass: new THREE.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: 0.08, shininess: 140, specular: 0xffffff, depthWrite: false }) };
+  const kGroup = (par, x, y, z, rx, ry, s) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.order = "YXZ"; g.rotation.set(rx || 0, ry || 0, 0); g.scale.setScalar(s || 1); par.add(g); return g; };
+  const kVis = (o) => { for(; o; o = o.parent) if(!o.visible) return false; return true; };
+  function kWatch(par, x, y, z, rx, ry, s) {
+    const g = kGroup(par, x, y, z, rx, ry, s);
+    box(0.080, 0.094, 0.008, KM.holder, 0, 0.004, 0, g);
+    box(0.084, 0.010, 0.016, KM.holder, 0, -0.041, 0.006, g);
+    for(const sx of [-1, 1]) box(0.008, 0.050, 0.016, KM.holder, sx * 0.038, -0.016, 0.006, g);
+    const cs = cyl(0.0288, 0.0288, 0.011, M.steel, 0, 0, 0.0095, g, 36); cs.rotation.x = Math.PI / 2;
+    cyl(0.0042, 0.0042, 0.011, M.steel, 0, 0.0335, 0.0095, g, 12);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0062, 0.0012, 6, 16), M.steel); ring.position.set(0, 0.0445, 0.0095); g.add(ring);
+    const cm = mkCanvasMat(256, 256), face = new THREE.Mesh(new THREE.CircleGeometry(0.0258, 40), cm.m); face.position.set(0, 0, 0.0153); g.add(face);
+    const gl = new THREE.Mesh(new THREE.CircleGeometry(0.0258, 40), KM.glass); gl.position.set(0, 0, 0.0158); g.add(gl);
+    KIT.watches.push({ cm, g }); return g;
+  }
+  function drawWatch(cm, t) {
+    const g = cm.c.getContext("2d"); g.save(); g.clearRect(0, 0, 256, 256); g.translate(128, 128);
+    g.fillStyle = "#f7f5ee"; g.beginPath(); g.arc(0, 0, 128, 0, 7); g.fill();
+    g.strokeStyle = "#111"; g.fillStyle = "#111";
+    for(let i = 0; i < 60; i++){ const a = i * Math.PI / 30, r0 = i % 5 ? 112 : 106; g.lineWidth = i % 5 ? 2 : 5; g.beginPath(); g.moveTo(Math.sin(a) * r0, -Math.cos(a) * r0); g.lineTo(Math.sin(a) * 120, -Math.cos(a) * 120); g.stroke(); }
+    g.font = "bold 30px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    for(let i = 1; i <= 12; i++){ if(i === 6) continue; const a = i * Math.PI / 6; g.fillText(String(i), Math.sin(a) * 84, -Math.cos(a) * 84 + 2); }
+    g.lineWidth = 1.5; g.beginPath(); g.arc(0, 62, 27, 0, 7); g.stroke();
+    for(let i = 0; i < 12; i++){ const a = i * Math.PI / 6; g.beginPath(); g.moveTo(Math.sin(a) * 22, 62 - Math.cos(a) * 22); g.lineTo(Math.sin(a) * 27, 62 - Math.cos(a) * 27); g.stroke(); }
+    const s = t % 60, m = (t / 60) % 60, h = (t / 3600) % 12;
+    const hand = (a, len, w, cy) => { g.lineWidth = w; g.lineCap = "round"; g.beginPath(); g.moveTo(-Math.sin(a) * len * 0.14, (cy || 0) + Math.cos(a) * len * 0.14); g.lineTo(Math.sin(a) * len, (cy || 0) - Math.cos(a) * len); g.stroke(); };
+    hand(s * Math.PI / 30, 22, 2.5, 62);
+    hand(h * Math.PI / 6, 62, 9); hand(m * Math.PI / 30, 98, 6);
+    g.beginPath(); g.arc(0, 0, 7, 0, 7); g.fill();
+    g.restore(); cm.t.needsUpdate = true;
+  }
+  function kStaff(par, x, y, z, rx, ry, s) {
+    const g = kGroup(par, x, y, z, rx, ry, s);
+    box(0.152, 0.272, 0.008, KM.holder, 0, 0, 0, g);
+    for(const sx of [-1, 1]) box(0.007, 0.272, 0.014, KM.rail, sx * 0.0745, 0, 0.004, g);
+    box(0.152, 0.010, 0.016, KM.rail, 0, -0.132, 0.005, g);
+    box(0.056, 0.020, 0.014, M.steel, 0, 0.128, 0.009, g);
+    const cm = mkCanvasMat(288, 512), p = new THREE.Mesh(new THREE.PlaneGeometry(0.138, 0.245), cm.m); p.position.set(0, -0.006, 0.0052); g.add(p);
+    KIT.staffs.push({ cm, g }); return g;
+  }
+  function drawStaff(cm, S) {
+    const st = S.stops || [], sc = (typeof Dia !== "undefined" && Dia.on && Dia.D.sc && Dia.D.sc.length === st.length) ? Dia.D.sc : null, cur = Math.min(st.length - 1, Math.max(0, S.stopIndex || 0));
+    const key = ((S.route && S.route.name) || "") + "|" + st.length + "|" + (st[0] ? st[0].name : "") + "|" + cur + "|" + (sc ? Math.round(sc[sc.length - 1].arr) : "-"); if(key === cm.key) return; cm.key = key;
+    const g = cm.c.getContext("2d"), W = 288, H = 512, rows = 15, rh = 27, y0 = 96;
+    g.fillStyle = "#f4f2e9"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#15181a"; g.textBaseline = "middle"; g.textAlign = "center"; g.font = "bold 22px sans-serif"; g.fillText("運 転 時 刻 表", W / 2, 20);
+    g.font = "bold 17px sans-serif"; g.fillText((S.route && S.route.name) || "", W / 2, 48, W - 16);
+    g.fillStyle = "#15181a"; g.fillRect(8, 64, W - 16, 2); g.fillRect(8, y0 - 6, W - 16, 1);
+    g.font = "bold 14px sans-serif"; g.textAlign = "left"; g.fillText("停車場", 14, 78); g.textAlign = "right"; if(sc){ g.fillText("着", 196, 78); g.fillText("発", 274, 78); } else g.fillText("粁程", 274, 78);
+    const i0 = Math.max(0, Math.min(st.length - rows, cur - 4)), a0 = st[0] ? st[0].arc : 0;
+    const tm = (t) => { if(t == null) return "・・"; const s = Dia.hms(t); return s.slice(0, 5) + "." + s.slice(6); };
+    for(let k = 0; k < rows && i0 + k < st.length; k++){ const i = i0 + k, q = st[i], y = y0 + k * rh + rh / 2;
+      if(i === cur){ g.fillStyle = "rgba(245,200,40,.55)"; g.fillRect(8, y - rh / 2 + 1, W - 16, rh - 2); }
+      g.fillStyle = "#15181a"; g.textAlign = "left"; g.font = "bold 18px sans-serif"; g.fillText(q.name, 14, y, sc ? 118 : 190);
+      g.textAlign = "right"; g.font = "15px 'Courier New',monospace";
+      if(sc){ const e = sc[i] || {}; g.fillText(i === 0 ? "" : tm(e.arr), 200, y); g.fillText(i === st.length - 1 ? "" : tm(e.dep), 278, y); }
+      else g.fillText(((q.arc - a0) / 1000).toFixed(1), 274, y);
+      g.fillStyle = "rgba(0,0,0,.22)"; g.fillRect(8, y + rh / 2, W - 16, 1); }
+    cm.t.needsUpdate = true;
+  }
+  function kAnn(par, x, y, z, rx, ry, s, cols, items) {   /* items: [名前, 色, 点灯の条件(S, R)] */
+    const g = kGroup(par, x, y, z, rx, ry, s), w = 0.058, h = 0.030, gx = 0.064, gy = 0.036, rows = Math.ceil(items.length / cols);
+    box(cols * gx + 0.010, rows * gy + 0.010, 0.010, KM.black, 0, 0, 0, g);
+    items.forEach((it, i) => { const c = i % cols, r = Math.floor(i / cols), n = it[0].length;
+      const t = tex(128, 64, (q, W, H) => { q.fillStyle = it[1]; q.fillRect(0, 0, W, H); const gr = q.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "rgba(255,255,255,.35)"); gr.addColorStop(0.5, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(0,0,0,.18)"); q.fillStyle = gr; q.fillRect(0, 0, W, H);
+        q.fillStyle = "#0e0e0e"; q.font = "bold " + (n > 4 ? 22 : n > 2 ? 28 : 36) + "px sans-serif"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(it[0], W / 2, H / 2 + 1, W - 8); });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, color: 0x34332f })); m.position.set((c - (cols - 1) / 2) * gx, ((rows - 1) / 2 - r) * gy, 0.0056); g.add(m); KIT.anns.push({ m, fn: it[2], g }); });
+    return g;
+  }
+  function kSwitches(par, x, y, z, rx, ry, s, labels) {
+    const g = kGroup(par, x, y, z, rx, ry, s), n = labels.length, gx = 0.05;
+    box(n * gx + 0.02, 0.078, 0.008, KM.plate, 0, 0, 0, g);
+    const t = tex(64 * n, 36, (q, W, H) => { q.fillStyle = "#dcd9cb"; q.fillRect(0, 0, W, H); q.font = "bold 15px sans-serif"; q.textAlign = "center"; q.textBaseline = "middle";
+      labels.forEach((l, i) => { q.fillStyle = "#777"; if(i) q.fillRect(64 * i - 1, 0, 2, H); q.fillStyle = "#111"; q.fillText(l, 32 + 64 * i, H / 2 + 1, 58); }); });
+    const np = new THREE.Mesh(new THREE.PlaneGeometry(n * gx - 0.004, 0.017), new THREE.MeshBasicMaterial({ map: t })); np.position.set(0, -0.024, 0.0045); g.add(np);
+    labels.forEach((l, i) => { const xx = (i - (n - 1) / 2) * gx, up = i % 3 !== 1;
+      const b = cyl(0.0085, 0.0085, 0.006, M.steel, xx, 0.010, 0.007, g, 12); b.rotation.x = Math.PI / 2;
+      const lv = cyl(0.0030, 0.0042, 0.026, M.steel, xx, 0.010 + (up ? 0.006 : -0.006), 0.019, g, 10); lv.rotation.x = Math.PI / 2 + (up ? -0.45 : 0.45); });
+    return g;
+  }
+  function kHandset(par, x, y, z, rx, ry, s) {
+    const g = kGroup(par, x, y, z, rx, ry, s);
+    box(0.052, 0.115, 0.018, KM.plate, 0, 0, 0, g);
+    box(0.034, 0.190, 0.028, KM.black, 0, 0, 0.026, g);
+    for(const sy of [-1, 1]) box(0.046, 0.052, 0.038, KM.black, 0, sy * 0.086, 0.030, g);
+    box(0.012, 0.030, 0.008, KM.red, 0, 0.018, 0.042, g);
+    const pts = []; for(let i = 0; i <= 90; i++){ const u = i / 90, a = u * Math.PI * 2 * 15, r = 0.008; pts.push(new THREE.Vector3(0.10 * u * u + Math.cos(a) * r, -0.112 - 0.20 * u - 0.05 * Math.sin(Math.PI * u), 0.03 + Math.sin(a) * r)); }
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 270, 0.0024, 5, false), KM.cord));
+    return g;
+  }
+  const kBrakeFrac = (S) => { const ba = (typeof DriveR !== "undefined" && !DriveR.OFF) ? DriveR.ba : NaN; return Number.isFinite(ba) && !S.emergency ? Math.min(1, Math.max(0, ba / 4.6)) : S.emergency ? 1 : Math.max(0, -S.notch) / Math.max(1, BV_N - 1) * 0.85; };
+  function kitUpdate(S) {
+    const t = Math.floor(S.clock || 0);
+    if(t !== KIT.sec){ KIT.sec = t; for(const w of KIT.watches) if(kVis(w.g)) drawWatch(w.cm, t); }
+    for(const p of KIT.staffs) if(kVis(p.g)) drawStaff(p.cm, S);
+    const R = (typeof DriveR !== "undefined" && !DriveR.OFF) ? DriveR.st : {};
+    for(const a of KIT.anns) a.m.material.color.setHex(a.fn(S, R) ? 0xffffff : 0x34332f);
+  }
+  const blink = (S) => (S.t * 2.2) % 1 < 0.6;
+  const ANN = { door: ["戸閉", "#f0a830", (S) => !S.doorOpen], pow: ["力行", "#58d27a", (S) => S.notch > 0], brk: ["制動", "#f0b640", (S) => S.notch < 0], emg: ["非常", "#f0483a", (S) => !!S.emergency],
+    src: ["電源", "#e8e8e0", () => true], atsp: ["P電源", "#58d27a", () => true], near: ["パターン接近", "#f0a830", (S, R) => !!R.near && blink(S)], atsb: ["ブレーキ動作", "#f0483a", (S, R) => !!R.ats],
+    slide: ["滑走", "#f0a830", (S, R) => !!R.slide], spin: ["空転", "#f0a830", (S, R) => !!R.spin], atc: ["ATC", "#58d27a", () => true] };
+  /* ---- 路面電車・国鉄形（2 ハンドル） ---- */
+  const LK = new THREE.Group(); root.add(LK);
+  lampBar.visible = false; lamps.forEach(l => l.m.visible = false);
+  kAnn(gp, 0, 0.14, 0.012, 0, 0, 1.25, 6, [ANN.door, ANN.pow, ANN.brk, ANN.src, ANN.slide, ANN.emg]);
+  const lkATS = kAnn(LK, -0.80, -0.30, DZ - 0.16, -0.75, 0.30, 1.0, 1, [ANN.atsp, ANN.near, ANN.atsb]);
+  kWatch(LK, -0.045, -0.335, DZ + 0.02, -1.05, 0, 1.15);
+  kStaff(LK, 0.80, -0.275, DZ - 0.04, -1.0, -0.32, 0.92);
+  kSwitches(LK, 0.015, -0.356, DZ + 0.278, -1.5, 0, 1.0, ["前照灯", "室内灯", "ワイパ", "砂まき"]);
+  kHandset(LK, -1.085, -0.02, DZ + 0.10, 0, Math.PI / 2, 1.0);
+  /* ---- 通勤形・Urara ---- */
+  kAnn(JP, -0.665, 0.0, 0.006, 0, 0, 1.15, 2, [ANN.atsp, ANN.near, ANN.atsb, ANN.slide, ANN.spin, ANN.src]);
+  kWatch(JC, -0.135, -0.300, -0.60, -1.15, 0, 1.1);
+  { const ix = JC.children.findIndex(ch => ch.material === ttJ.m); if(ix >= 0){ JC.children[ix].visible = false; JC.children[ix + 1].visible = false; } }
+  kStaff(JC, 0.86, -0.255, -0.70, -1.05, -0.30, 0.9);
+  kSwitches(JC, -0.88, -0.323, -0.60, -1.5, 0.25, 1.0, ["前照灯", "減光", "ワイパ", "乗務員灯"]);
+  kHandset(JC, 1.085, 0.02, -0.72, 0, -Math.PI / 2, 1.0);
+  /* ---- 9200形 MOMO ---- */
+  kWatch(LC, -0.47, -0.325, -0.74, -1.15, 0.1, 1.1);
+  kStaff(LC, -0.76, -0.285, -0.82, -1.05, 0.30, 0.86);
+  kSwitches(LC, 0.145, -0.345, -0.655, -1.5, 0, 0.9, ["前照灯", "室内灯", "ワイパ"]);
+  kHandset(LC, 0.905, 0.0, -0.80, 0, -Math.PI / 2, 0.95);
+  /* ---- 新幹線 ---- */
+  kWatch(HS, -0.17, -0.300, -0.60, -1.2, 0, 1.1);
+  kStaff(HS, 0.12, -0.292, -0.615, -1.36, 0, 0.82);
+  kHandset(HS, -1.02, 0.02, -0.62, 0, Math.PI / 2, 0.95);
+
   let isLC = false;
   let lcPosition = 0;
 
@@ -13988,6 +14131,7 @@ const Cab = (() => {
   function update(dt, S) {
     const light=S._cabLight??1;
     cabSky.intensity=0.23+0.72*light; dl.intensity=0.10+0.45*light;
+    kitUpdate(S);
     if (isHS) { hsWipe(S.t, Env.st.rain); updateHS(dt, S); return; }
     if (isJC) { jcWipe(S.t, Env.st.rain); updateJC(dt, S); if (urara.visible) drawUrara(S); return; }
     if (isLC) { lcWipe(S.t, Env.st.rain); updateLC(dt, S); return; }
@@ -13997,7 +14141,7 @@ const Cab = (() => {
     if (!st.drag || st.drag.w !== "bv") st.bvAng += (api.getBV() * BV_STEP - st.bvAng) * Math.min(1, dt * 14);
     mcRot.rotation.y = st.mcAng; bvRot.rotation.y = st.bvAng;
     // 計器
-    const bc = S.emergency ? 4.2 : Math.max(0, -S.notch) * (3.5 / Math.max(1, BV_N - 1));
+    const bc = kBrakeFrac(S) * 4.2;   /* v155: 実際に効いているブレーキ（空走・立ち上がり込み） */
     const vals = [S.speed, 7.6 + Math.sin(S.t * 0.2) * 0.3 - bc * 0.08, bc];
     gauges.forEach((g, i) => { const v = Math.round(vals[i] * 10) / 10; if (v !== g.last) { g.last = v; drawGauge(g.c, v, g.max, g.label, g.unit, g.red, g.ticks); g.t.needsUpdate = true; } });
     // 表示灯: 戸閉・力行・制動・非常・電源・ATS風
@@ -14028,9 +14172,11 @@ const Cab = (() => {
     legacyRoom.userData.rear[0].visible = kind !== "jr2"; legacyRoom.userData.rear[1].visible = kind === "jr2";
     legacyPillars.visible = !isHS && !isJC && !isLC && kind !== "jr2";
     tramMirrors.visible = !isHS && !isJC && kind !== "jr2";
+    lkATS.visible = kind === "jr2";
     const ui = document.getElementById("ui");
     if (ui) ui.classList.toggle("hs", isHS || isJC || isLC);
     root.position.set(0, 0, 0); lcPosition = 0; onUp();
+    KIT.sec = -1; KIT.staffs.forEach(p => p.cm.key = "");
     if (isJC){ dJM.key = ""; ttJ.key = ""; jcG.forEach(o => o.last = null); jcFrac.mc = 0; jcFrac.bv = 0; }
     // v44: 在来線の 2 ハンドル（115系・キハ47）は、路面電車の木目の机ではなく国鉄形の淡い緑灰色の塗装に
     if (kind === "jr2"){ if (!M._woodMap) M._woodMap = M.wood.map; M.wood.map = null; M.wood.color.setHex(0x8fa197); M.panel.color.setHex(0xc9d2cc); M.frame.color.setHex(0x55625b); }
@@ -23960,7 +24106,7 @@ const Walk=(()=>{
       TX.u.setInside(false);
       if(avatar){ _v.set(0.4,0.52-0.79,-0.74).applyMatrix4(g.matrixWorld); g.getWorldQuaternion(_q); _m.compose(_v,_q,_s); avatar.set(0,_m,0,-1); avatar.commit(1); }
     }
-    if(camera.fov!==68){camera.fov=68;camera.updateProjectionMatrix();}
+    if(camera.fov!==68 || camera.near!==0.08){camera.fov=68;camera.near=0.08;camera.updateProjectionMatrix();}
   }
   txQ.addEventListener("input",()=>listDest(txQ.value));
   txQ.addEventListener("keydown",e=>{ e.stopPropagation(); if(e.key==="Enter"){ const b=txList.querySelector("button"); if(b){ e.preventDefault(); b.click(); } } else if(e.key==="Escape"){ txQ.blur(); } });   // v96: Enter で一番上の行き先に決める・Esc で入力をやめて歩く操作に戻る
@@ -23994,9 +24140,9 @@ const Walk=(()=>{
       let px=fx-Math.sin(yaw)*Math.cos(tp)*dist, py=fy+1.5+Math.sin(tp)*dist, pz=fz-Math.cos(yaw)*Math.cos(tp)*dist;
       if(c){   // 車内では天井と壁の内側に
         const q=toLocal(c,px,py,pz), fl=c.floor(W.lx,W.lz);
-        const k=Math.min(1, Math.max(0.05,(c.ceil-0.12-fl-1.5)/Math.max(0.01,q.y-fl-1.5)));
+        const k=Math.min(1, Math.max(0.05,(c.ceil-0.2-fl-1.5)/Math.max(0.01,q.y-fl-1.5)));
         let lx=W.lx+(q.x-W.lx)*k, ly=fl+1.5+(q.y-fl-1.5)*k, lz=W.lz+(q.z-W.lz)*k;
-        lx=bound(lx,-c.wx+0.12,c.wx-0.12); lz=bound(lz,c.zMin+0.1,c.zMax-0.1);
+        lx=bound(lx,-c.wx+0.22,c.wx-0.22); lz=bound(lz,c.zMin+0.2,c.zMax-0.2);   /* v155: 手前の切り取り面が壁を削らない距離 */
         const w=toWorld(c,lx,ly,lz); px=w.x; py=w.y; pz=w.z;
       }else{
         const roof=Station.ceil(fx,fz,fy);
@@ -24006,7 +24152,8 @@ const Walk=(()=>{
       camera.position.set(px,py,pz);
       camera.lookAt(fx,fy+1.25,fz);
     }
-    if(camera.fov!==68){camera.fov=68;camera.updateProjectionMatrix();}
+    /* v155: 徒歩モードは手前の切り取り面を近くする。0.3 m のままだと、壁ぎわに立ったとき（体の半径 0.18 m）に内装の壁と車体が画面の端で削れて外が見えていた */
+    { const nr=c?0.08:0.12; if(camera.fov!==68 || camera.near!==nr){ camera.fov=68; camera.near=nr; camera.updateProjectionMatrix(); } }
     // 自分の姿（上から見る視点のとき）
     if(avatar){
       if(W.view==="tp"){
