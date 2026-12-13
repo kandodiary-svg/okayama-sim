@@ -386,6 +386,11 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
   *{ transition:none !important; }
 }
 
+#menu.scheduled .time-opt,#menu.scheduled #time-preset-label{display:none}
+#service-time{gap:12px;align-items:center;margin:12px 0}
+#service-time:not([hidden]){display:flex;flex-wrap:wrap}
+#service-departure{font:inherit;color:#f9f2de;background:#26313a;border:1px solid #667783;border-radius:7px;padding:7px 10px}
+#service-source{color:#dfd8c7}
 /* ---------- v41.7: 時計・ダイヤの帯・時刻表パネル ---------- */
 .ck-in{ display:inline-flex; align-items:baseline; gap:5px; margin-left:10px; padding-left:10px; border-left:1px solid var(--line); font-variant-numeric:tabular-nums; vertical-align:baseline; }
 .ck-in .ckg{ font-style:normal; font-size:10.5px; letter-spacing:.1em; color:var(--brass); }
@@ -925,8 +930,12 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
           <details class="mn-help" id="car-note" style="display:none"><summary>操作方法とデータの出どころ</summary><p class="foot">出発地で「山陽自動車道」を選ぶと、県内の山陽道（福山東〜兵庫県境の約 100km）を走れます（上り・下り、IC・SA/PA から出発）。線形・IC・橋・トンネルは OpenStreetMap、道路面の高さは国土地理院の標高から推定した縦断です（実際の設計値ではありません）。他の車は走行車線を守り、前の車に追いつくと減速します。<br>岡山駅前の桃太郎大通りから出発します。道路は PLATEAU の車道・歩道の実測形状、建物や他の車・電車に当たると衝突します。道路には左側通行で車線を守り信号に従う車・バス（約300台）が、軌道には東山線・清輝橋線の電車が走っています。<br>操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効きます。止まってから少し押し続けると R＝バックに入り、そのまま ↓ で下がる。↑ で止まって D に戻る）　R キー／画面の D・R でもギア切替　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって、押しっぱなしでも滑りにくい）　R ギア切替　V 視点（運転席視点では Q／E で左右・Z で後ろを見られ、画面のドラッグでも見回せます。曲がる向きへは自動で視線が動きます）　Space 急ブレーキ（サイドブレーキ）　Shift を押している間は従来の鋭い操作（ハンドルもブレーキも最初から全開。急な回避や練習用）　H 警笛。画面のハンドルは指で回せます。制限速度は幹線 60・準幹線と市道 50・細い道 40 または 30 km/h で、制限を 20 km/h 超えるまでは減点・注意しません。<br>バイク: ←→/A D は<b>長押しするほど深く傾いて、しっかり曲がります</b>（ちょん押しは車線の微修正、約 0.7 秒押し続けると最大に傾く。離すと起き上がる）。低速ではハンドルを切って小回り、速度が上がるほど車体を傾けて曲がり、傾けられる角度は高速ほど浅くなります（雨ではさらに浅く）。ブレーキは前後輪（ABS つき）で、傾いたままだとタイヤの限界に合わせて自動で弱まります。<b>ただし Space の急ブレーキは ABS なし。深く傾けたまま踏むと前輪がロックして転倒します</b>。壁や車に強くぶつかっても転倒（約 3 秒で起こして再開、衝突として減点）。ギアは 6 速の自動で、画面の速度の下に「3速」のように出ます。R は押し歩き（歩く速さで後ろへ）。運転席視点はヘルメットの目線で、傾くと水平線も傾きます（ミラーは左右）。Shift で傾きの上限と立ち上がりが大きくなりますが、滑りやすくなります。エンジン音は合成です。<br>ナビ: G キー（画面の「ナビ」ボタン）で目的地を地名・施設名で探すか、地図で選ぶと、ミニマップと大きな地図の青い線（これから走る所は青・通過ずみは灰色）・画面上部の案内・音声で案内します。ルートは大きな道を優先して探します（道路の上の青い帯は、ナビ画面の「道路の線」で ON にできます）（ミッションでは次の目的地が自動で入ります）。タクシー営業（ミッションの「タクシー営業」）: 配車依頼は Y（または画面の「受ける」）で受け、乗り場の光の柱の円の中で止まるとお客さんが乗ります。終わる時は「営業終了」。</p></details>
         </main>
 
+        <div class="mset" id="service-time" hidden>
+          <label class="ml" for="service-departure">発車時刻</label>
+          <select id="service-departure"></select><small id="service-source"></small>
+        </div>
         <div class="mn-set">
-          <div class="mset"><span class="ml">出発の時刻</span><div class="chips">
+          <div class="mset"><span class="ml" id="time-preset-label">出発の時刻</span><div class="chips">
             <button type="button" class="time-opt" data-time="morning">朝 7:30</button>
             <button type="button" class="time-opt on" data-time="noon">昼 12:00</button>
             <button type="button" class="time-opt" data-time="evening">夕方 17:30</button>
@@ -1131,6 +1140,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
     <div class="topright">
       <button class="iconbtn" type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button>
       <button class="iconbtn stbtn" type="button" title="スタンプ帳（J）">スタンプ<small>J</small></button>
+      <button class="iconbtn ttbtn" id="tt-btn3" type="button" title="時刻表（I）">時刻表<small>I</small></button>
       <button class="iconbtn ttfbtn" type="button" data-ttf title="時刻表を調べる（K）">時刻表検索<small>K</small></button>
       <button class="iconbtn" id="heli-auto" type="button" title="自動で街を周回（O）">自動周回 <small>O</small></button>
       <button class="iconbtn" id="heli-view" type="button" title="視点切替（V）" aria-label="視点切替">⟲</button>
@@ -1221,6 +1231,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
         <li>建物（外壁写真・形）・車道・歩道・交通島・植生・地形: 国土交通省 Project PLATEAU 岡山市（2025年度）CC BY 4.0。建物の外壁写真と、車道・歩道を分けた道路データは中心部（岡山駅〜表町〜岡山城の周り）だけで、その外の建物は箱形（高さは実測）、道路は道路の範囲だけのデータです</li>
         <li>線路・電停・道路網・一方通行・車線数・信号の位置・横断歩道・歩道・バス停・JR の線路: © OpenStreetMap contributors（ODbL。中心部〔v28 の範囲〕は 2026年9月26日時点、v29 で広げた所は 9月28日時点、v30 で広げた所は 9月29日時点のデータ）</li>
         <li>地面・屋根の航空写真: 国土地理院 シームレス空中写真（撮影時期は場所によって異なります）。遠景: 国土地理院 標高タイル・空中写真</li>
+        <li>運転時刻表の一部は <a href="https://loc.bus-vision.jp/ryobi/view/opendata.html" target="_blank" rel="noopener">Bus-Vision 岡山の公開GTFS</a> を使用。<a href="https://www.ryobi-holdings.jp/bus/" target="_blank" rel="noopener">両備バス</a>、<a href="https://www.okayama-kido.co.jp/bus/" target="_blank" rel="noopener">岡電バス</a>、<a href="https://www.okayama-kido.co.jp/tramway/" target="_blank" rel="noopener">岡山電気軌道</a>の 2026年12月14日（月）の便から、運転コースに対応する区間を抜き出して表示しています。※は再現上の目安です。JRは <a href="https://timetable.jr-odekake.net/" target="_blank" rel="noopener">JRおでかけネット</a> の収録ダイヤを参照しています。</li>
         <li>バスの停留所の順序: 晴れバスナビ（岡山の時刻表検索）。岡山駅東口ののりば: 岡山駅東口バスのりば行き先案内</li>
         <li>車両の寸法: 9200形・3000形・路線バスの公表諸元。効果音: Freesound の CC0 素材（バスの上級者モードの操作音は kyles・Caitlin_100・13FPanska_Sychra_Petr・okpato123・buzkill・rabbydaw・brunoboselli・mincedbeats・trainyourworld・j1987・alaskajf・15HPanska_Ruttner_Jan・cookies+policy・bassmosphere・am7・fnakez・RutgerMuller・IndigoRay・micadoe・Aleksanterisuuri 各氏の素材。新幹線の停車中の車内音は Freesound の KoimeMatsuchiya 氏 #872228・#872230（Hikari Green Car 車内）、mycompasstv 氏 #474615（高速列車の車内）のうち使用分、いずれも CC0）。新幹線の走行音・高速時の轟音・「まもなく到着」のチャイムは制作者が用意した音源（出典・ライセンスを確認中）。在来線の車内の走行音・発車と停車の音・近くを通る列車の音・在来線のドア・路面電車のブザーは制作者が用意したフリー音源。駅前〜西川緑道公園の主な建物（成通岡山ビル・新光ビル岡山・ICOTNICOT・明治安田生命岡山ビル・ワシントンホテルプラザ・リベールタワー・朝日生命ビル）と岡山駅東口の外観、グレースタワー・NTT クレド岡山（v56）、住友生命岡山ビル・アークホテル・天満屋・シンフォニービル・ライオンズタワー岡山表町・ユニバーサルホテル・アパホテル（v57）は、Wikimedia Commons の写真（DVMG・K.F.・ほっきー・ノボホショコロトソ・663highland（Grace tower01s3200.jpg、CC BY 2.5）ほか、CC BY / CC BY-SA。NTT クレドは「Okayama CRED.JPG」、v57 は「Sumitomo Life Okayama Building.jpg」「Ark Hotel Okayama.JPG」「Tenmaya Okayama.JPG」「Okayama Symphony Hall - panoramio.jpg」「Lions Tower Okayama Omotecho.jpg」「Okayama Ekimae Universal Hotel.JPG」「APA Hotel Okayama Eki Higashi-guchi.JPG」、v59 は「ANA Hotel Okayama - panoramio (1).jpg」）を参考に形・色・窓割りを合わせた（写真そのものは使っていない）。店名・看板は同じ写真資料と調査ガイドで確かめられたものだけを一般の書体の文字で入れた（ロゴのマークや独自の字形は写していない。写真の撮影年が古いものは現在と違う場合がある）</li>
       </ul>
@@ -1359,4 +1370,4 @@ body.walk-active #world{touch-action:none}
 </div>
 
 <script>window.OKA_PAGE="play";</script>
-<script src="okaden.js?v=edaf7bff23"></script>
+<script src="okaden.js?v=31ae1a3a66"></script>

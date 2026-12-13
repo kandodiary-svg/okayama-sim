@@ -4774,9 +4774,20 @@ const Clock = (() => {
   const menuEl = () => document.getElementById("menu");
   const inSession = () => { const m = menuEl(); return !!m && m.style.display === "none"; };
   const startT = () => PRESET[Env.st.time] || PRESET.noon;
-  function reset(){ S.clock = startT(); }
+  let serviceLocked = false;
+  const period = t => {
+    const h=((t%86400)+86400)%86400/3600;
+    return h<5.5 || h>=19.5 ? "night" : h<9.5 ? "morning" : h>=16.5 ? "evening" : "noon";
+  };
+  function reset(){ serviceLocked=false; S.clock = startT(); }
+  function startService(t){
+    if(!Number.isFinite(t)) return;
+    serviceLocked=true;
+    Env.set(period(t));
+    S.clock=t;
+  }
   function jump(t){ const d = t - S.clock; if(!d) return; S.clock = t; for(const f of shifts) f(d); }
-  Env.setTimeHook(() => { if(inSession()) jump(startT()); });
+  Env.setTimeHook(() => { if(inSession() && !serviceLocked) jump(startT()); });
   const eT = document.querySelectorAll(".ckt"), eS = document.querySelectorAll(".cks"), eG = document.querySelectorAll(".ckg"); let lastKey = "";
   function render(){
     if(!inSession()) return;
@@ -4785,13 +4796,89 @@ const Clock = (() => {
     eT.forEach((e) => { e.textContent = hhmm; }); eS.forEach((e) => { e.textContent = sec; }); eG.forEach((e) => { e.textContent = tag; });
   }
   const hms = () => { const t = Math.floor(S.clock || 0); return pad(Math.floor(t / 3600) % 24) + ":" + pad(Math.floor(t / 60) % 60) + ":" + pad(t % 60); };   // v44: 運転台のモニタ用
-  return { PRESET, TAGS, startT, reset, jump, onShift(f){ shifts.push(f); }, render, inSession, hms };
+  return { PRESET, TAGS, startT, reset, startService, period, get serviceLocked(){ return serviceLocked; }, jump, onShift(f){ shifts.push(f); }, render, inSession, hms };
+})();
+
+// 公開ダイヤの便を、採点・運転台・画面の時刻表で共有する。
+const ServiceTimes = (() => {
+  let data={}, ready;
+  const selected={};
+  try{ Object.assign(selected,JSON.parse(localStorage.getItem("oka.service-times")||"{}")); }catch(e){}
+  const routes={tram:()=>S.key,bus:()=>S.busKey};
+  const label={tram:"岡山電気軌道の平日ダイヤ",bus:"事業者公開の平日ダイヤ"};
+  function load(){
+    if(!ready) ready=fetch("data/driving_times.json").then(r=>r.ok?r.json():{}).then(j=>{data=j;index=null;}).catch(()=>{});
+    return ready;
+  }
+  const trips=(mode,key)=>data[mode]?.[key]||[];
+  const first=trip=>trip[0][1];
+  function choice(mode,key){
+    const list=trips(mode,key);
+    const want=selected[key];
+    if(!list.length) return null;
+    return list.find(row=>first(row)===want)||list.find(row=>first(row)>=Clock.startT())||list[0];
+  }
+  function menu(mode){
+    const wrap=$("service-time"), sel=$("service-departure");
+    if(!wrap||!sel) return null;
+    const key=routes[mode]?.(), list=trips(mode,key), trip=choice(mode,key);
+    wrap.hidden=!trip;
+    if(!trip) return null;
+    const opts=list.map(row=>first(row));
+    if(sel.dataset.route!==key || sel.options.length!==opts.length){
+      sel.dataset.route=key;
+      sel.replaceChildren(...opts.map(t=>new Option(Dia.hms(t).slice(0,5),String(t))));
+    }
+    sel.value=String(first(trip));
+    sel.onchange=()=>{
+      selected[key]=Number(sel.value);
+      try{ localStorage.setItem("oka.service-times",JSON.stringify(selected)); }catch(e){}
+      applyMenu();
+    };
+    $("service-source").textContent=label[mode];
+    return first(trip);
+  }
+  function prepare(mode,key,stops){
+    const trip=choice(mode,key);
+    if(!trip || trip.length!==stops.length) return null;
+    Clock.startService(first(trip));
+    let before=0, after=0;
+    return trip.map((row,i)=>{
+      if(row){ before=i; return {arr:row[0],dep:row[1]}; }
+      if(after<=i) after=trip.findIndex((value,j)=>j>i && value);
+      const a=trip[before][1], b=trip[after][0];
+      const ratio=(stops[i].arc-stops[before].arc)/Math.max(1,stops[after].arc-stops[before].arc);
+      const t=Math.round(a+(b-a)*Math.max(0,Math.min(1,ratio)));
+      return {arr:t,dep:t,estimated:true};
+    });
+  }
+  function jr(dp){
+    const official=data.jr?.[dp?.ln]?.[dp?.t]?.[dp?.name||dp?.dest];
+    return official||null;
+  }
+  function nearbyTimes(){
+    const index=new Map();
+    for(const kind of ["tram","bus"]) for(const [key,services] of Object.entries(data[kind]||{})){
+      if(!services.length) continue;
+      const [line,stops]=data.stops[key]; const dest=stops.at(-1)+"行き";
+      stops.forEach((name,i)=>{
+        if(i===stops.length-1) return;
+        if(!index.has(name)) index.set(name,{name,kinds:new Set(),lines:new Set(),services:[]});
+        const station=index.get(name); station.kinds.add(kind); station.lines.add(line);
+        station.services.push({kind,line,dest,times:services.map(trip=>trip[i]?.[1]).filter(t=>t!=null)});
+      });
+    }
+    return index;
+  }
+  let index;
+  return {load, menu, prepare, jr,label,get localTimes(){ return index||(index=nearbyTimes()); }};
 })();
 
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
 async function _memlog(name){ Crumb.set(name); if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
   window.__MEMLOG.push([name, performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : -1, window.__cdpmem ? await window.__cdpmem() : null]); }
 async function loadAll(){
+  const serviceTimesReady=ServiceTimes.load();
   if(/[?&]garage=1/.test(location.search)){ window.__playReady = true; PlayOv.hide(); return; }   // v94: 車両の確認用（街を読まない）
   const [sc, rt] = await Promise.all([getJSON("data/scene.json"), getJSON("data/routes.json")]);
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
@@ -4868,6 +4955,7 @@ async function loadAll(){
   await _memlog("bus_loc_free");
   Prefs.restore();
   Trams.populate(S.key, S.cum[0]+40, S.vehicle);
+  await serviceTimesReady;
   await _memlog("end");
   $("loadbar").style.width="100%"; startGate();
 }
@@ -10865,6 +10953,7 @@ function makeRyobiBus0(dest){
   const wipers = hu.body.children.slice(3);
   for (const item of [glass, ...wipers]) cab.add(item);
   const updateDash = dressAeroStar(hu);
+  Cab.kStaff(cab,0.48,1.22,Lb/2-0.78,1.33,Math.PI,0.9);
   cab.visible=false; g.add(cab);
   hu.body.children[0].geometry.dispose();
   const wheels=[], spin=[];
@@ -11179,7 +11268,8 @@ const Bus = (() => {
   const bdOn = () => active && Dia.on && bd.sc && !st.done;
   function bdBuild(){
     bd.sc = null; bd.pen = 0; bd.rec = []; bd.early = []; bd.passed = 0; bd.passedList = []; bd.hold = null; bd.stopClk = 0; bd.moving = false; bd._ding = -1;
-    const n = D.stops.length; if(!Dia.on || n < 3) return;
+    const n = D.stops.length; if(n < 3) return;
+    if(S.drivingBusTimes){ bd.sc=S.drivingBusTimes; bdHud(); return; }
     const sc = []; let t = bd.clk + Math.max(30, st.dwellNeed + 15); sc[0] = { arr: null, dep: t };
     for(let i = 1; i < n; i++){ const arr = sc[i - 1].dep + (D.stops[i].arc - D.stops[i - 1].arc) / 6.2 + 12; sc[i] = { arr, dep: i < n - 1 ? arr + 20 : arr }; }
     bd.sc = sc; bdHud();
@@ -11221,11 +11311,11 @@ const Bus = (() => {
   }
   function bdShift(d){ bd.clk += d; if(bd.stopClk > 0) bd.stopClk += d; if(bd.sc) for(const c of bd.sc){ if(!c) continue; if(c.arr != null) c.arr += d; if(c.dep != null) c.dep += d; } }
   function bdModel(){
-    if(!(active && Dia.on && bd.sc)) return { on: false, kind: "bus", title: D.short + "（" + D.via + "）", rows: D.stops.map((s, i) => ({ name: s.name, arc: s.arc - D.stops[0].arc, cur: i === st.stopI })) };
+    if(!(active && bd.sc)) return { on: false, kind: "bus", title: D.short + "（" + D.via + "）", rows: D.stops.map((s, i) => ({ name: s.name, arc: s.arc - D.stops[0].arc, cur: i === st.stopI })) };
     const rows = [];
     for(let i = 0; i < D.stops.length; i++){ const c = bd.sc[i]; if(!c) continue; const rec = bd.rec.find(q => q.i === i);
-      rows.push({ name: D.stops[i].name, arr: c.arr, dep: c.dep, dev: rec ? rec.dev : null, passed: bd.passedList.includes(i), cur: i === ((st.doors && st.atStop >= 0) ? st.atStop : st.stopI), here: st.doors && st.atStop === i }); }
-    return { on: true, kind: "bus", title: D.short + "（" + D.via + "）時刻表", rows, pen: bd.pen, ok: true };
+      rows.push({ name: D.stops[i].name, arr: c.arr, dep: c.dep, estimated:c.estimated, dev: rec ? rec.dev : null, passed: bd.passedList.includes(i), cur: i === ((st.doors && st.atStop >= 0) ? st.atStop : st.stopI), here: st.doors && st.atStop === i }); }
+    return { on: true, kind: "bus", title: D.short + "（" + D.via + "）時刻表", rows, pen: Dia.on?bd.pen:null, note:S.drivingBusTimes?ServiceTimes.label.bus+(bd.sc.some(row=>row.estimated)?"。※は再現上の停留所の目安です。":""):"シミュレーター内の運転予定", minute:!!S.drivingBusTimes, ok: true };
   }
   function bdSummary(){
     if(!bd.sc || !(bd.rec.length || bd.passed)) return null;
@@ -12140,7 +12230,10 @@ const Dia = (() => {
   function active(){ return D.on && S.mode === "tram" && !VEH().jr && S.running && D.sc; }
   function build(){
     D.sc = null; D.pen = 0; D.rec = []; D.early = []; D.passed = []; D.hold = null; D.moving = false;
-    if(!D.on || S.mode !== "tram" || !S.stops || VEH().jr) return;
+    if(S.mode !== "tram" || !S.stops || VEH().jr) return;
+    if(S.drivingTramTimes?.length===S.stops.length && S.drivingTramTimes===S.route.serviceTimes){
+      D.sc=S.drivingTramTimes; D.i0=0; D.stopClock=0; D._ding=-1; show(D.on); return;
+    }
     const key = (S.baseKey || S.key || "").replace(/_r$/, ""), tot = cfg.TOTAL[key]; if(!tot) return;
     const st = S.stops, n = st.length, i0 = /引上線/.test(st[0].name) ? 1 : 0;
     if(n - i0 < 3) return;
@@ -12155,7 +12248,7 @@ const Dia = (() => {
     const sc = []; let t = S.clock + cfg.START_WAIT; sc[i0] = { arr: null, dep: t };
     for(let i = i0 + 1; i < n; i++){ const arr = sc[i - 1].dep + ideal[i - i0 - 1] * k; sc[i] = { arr, dep: i < n - 1 ? arr + cfg.DWELL : arr }; }
     D.sc = sc; D.i0 = i0; D.key = key; D.total = sc[n - 1].arr - sc[i0].dep;
-    show(true);
+    show(D.on);
   }
   function atStop(){ return S.doorOpen ? (S._openedAt === S.stopIndex ? S.stopIndex : S.stopIndex - 1) : -1; }
   // 時刻 t0→t1 を距離 u(0..1)に割り付ける（加速・減速でなめらか: 距離 = 3τ²−2τ³ の逆）
@@ -12223,16 +12316,16 @@ const Dia = (() => {
     const r = result(); if(!r) return "";
     return "\nダイヤ運行: 定時点 " + r.dia + " / 1000（" + r.g + "）・定刻どおりの到着 " + r.ok + "/" + r.n + " 停留所・最大遅れ " + r.late + " 秒" + (r.passed ? "・通過 " + r.passed + " 停留所（-" + r.passed * cfg.PASS_PEN + "点）" : "") + (r.early ? "・早発 " + r.early + " 回" : "");
   }
-  function setOn(v){ D.on = !!v; if(!v){ D.sc = null; show(false); } else if(S.running && S.mode === "tram") build(); }
+  function setOn(v){ D.on = !!v; if(!v) show(false); else if(S.running && S.mode === "tram") build(); }
   // v41.7: 時計を d 秒進めた（時間帯の切り替え）ぶん、定刻も同じだけずらす
   function shift(d){ if(D.sc) for(const c of D.sc){ if(!c) continue; if(c.arr != null) c.arr += d; if(c.dep != null) c.dep += d; } if(D.stopClock > 0) D.stopClock += d; }
   // v41.7: 時刻表パネル用（停留場ごとの定刻と実績）
   function model(force){
-    if(!(D.on && S.mode === "tram" && !VEH().jr && (S.running || force) && D.sc)) return null;
+    if(!(S.mode === "tram" && !VEH().jr && (S.running || force) && D.sc)) return null;
     const rows = [], a = atStop();
     for(let i = D.i0; i < S.stops.length; i++){ const c = D.sc[i]; if(!c) continue; const rec = D.rec.find(q => q.i === i);
       rows.push({ name: S.stops[i].name.replace(/・.*$/, ""), arr: c.arr, dep: c.dep, dev: rec ? rec.dev : null, passed: D.passed.includes(i), cur: i === (a >= 0 ? a : S.stopIndex), here: i === a }); }
-    return { title: (S.route && S.route.name || "路面電車") + " 時刻表", rows, pen: D.pen, ok: true, kind: "tram" };
+    return { title: (S.route && S.route.name || "路面電車") + " 時刻表", rows, pen: D.on?D.pen:null, note:S.route.serviceTimes ? ServiceTimes.label.tram+"（途中の電停は掲載時刻）" : "シミュレーター内の運転予定", minute:!!S.route.serviceTimes, ok: true, kind: "tram" };
   }
   return { build, tick, onOpen, onPass, onClose, summary, result, setOn, shift, model, cfg, D, get on(){ return D.on; }, hms };
 })();
@@ -14044,23 +14137,36 @@ const Cab = (() => {
     KIT.staffs.push({ cm, g }); return g;
   }
   function drawStaff(cm, S) {
-    const st = S.stops || [], sc = (typeof Dia !== "undefined" && Dia.on && Dia.D.sc && Dia.D.sc.length === st.length) ? Dia.D.sc : null, cur = Math.min(st.length - 1, Math.max(0, S.stopIndex || 0));
-    const key = ((S.route && S.route.name) || "") + "|" + st.length + "|" + (st[0] ? st[0].name : "") + "|" + cur + "|" + (sc ? Math.round(sc[sc.length - 1].arr) : "-"); if(key === cm.key) return; cm.key = key;
-    const g = cm.c.getContext("2d"), W = 288, H = 512, rows = 15, rh = 27, y0 = 96;
-    g.fillStyle = "#f4f2e9"; g.fillRect(0, 0, W, H);
-    g.fillStyle = "#15181a"; g.textBaseline = "middle"; g.textAlign = "center"; g.font = "bold 22px sans-serif"; g.fillText("運 転 時 刻 表", W / 2, 20);
-    g.font = "bold 17px sans-serif"; g.fillText((S.route && S.route.name) || "", W / 2, 48, W - 16);
-    g.fillStyle = "#15181a"; g.fillRect(8, 64, W - 16, 2); g.fillRect(8, y0 - 6, W - 16, 1);
-    g.font = "bold 14px sans-serif"; g.textAlign = "left"; g.fillText("停車場", 14, 78); g.textAlign = "right"; if(sc){ g.fillText("着", 196, 78); g.fillText("発", 274, 78); } else g.fillText("粁程", 274, 78);
-    const i0 = Math.max(0, Math.min(st.length - rows, cur - 4)), a0 = st[0] ? st[0].arc : 0;
-    const tm = (t) => { if(t == null) return "・・"; const s = Dia.hms(t); return s.slice(0, 5) + "." + s.slice(6); };
-    for(let k = 0; k < rows && i0 + k < st.length; k++){ const i = i0 + k, q = st[i], y = y0 + k * rh + rh / 2;
-      if(i === cur){ g.fillStyle = "rgba(245,200,40,.55)"; g.fillRect(8, y - rh / 2 + 1, W - 16, rh - 2); }
-      g.fillStyle = "#15181a"; g.textAlign = "left"; g.font = "bold 18px sans-serif"; g.fillText(q.name, 14, y, sc ? 118 : 190);
-      g.textAlign = "right"; g.font = "15px 'Courier New',monospace";
-      if(sc){ const e = sc[i] || {}; g.fillText(i === 0 ? "" : tm(e.arr), 200, y); g.fillText(i === st.length - 1 ? "" : tm(e.dep), 278, y); }
-      else g.fillText(((q.arc - a0) / 1000).toFixed(1), 274, y);
-      g.fillStyle = "rgba(0,0,0,.22)"; g.fillRect(8, y + rh / 2, W - 16, 1); }
+    const tickKey=[S.mode,S.stopIndex,S._openedAt,S.doorOpen,Bus.st.stopI,Bus.st.atStop,Bus.st.doors].join("|");
+    if(cm.route===S.route && cm.busRoute===Bus.data && cm.tickKey===tickKey) return;
+    cm.route=S.route; cm.busRoute=Bus.data; cm.tickKey=tickKey;
+    const model=TT.model(), rows=model?.rows||[], cur=Math.max(0,rows.findIndex(row=>row.cur));
+    const key=JSON.stringify([model?.title,rows[0]?.dep,rows.length,cur,model?.note]);
+    if(key===cm.key) return; cm.key=key;
+    const g=cm.c.getContext("2d"), W=288, H=512, count=13, rh=28, y0=108;
+    g.fillStyle="#f2efdf"; g.fillRect(0,0,W,H);
+    g.fillStyle="#15201c"; g.strokeStyle="#526057"; g.strokeRect(6,7,276,498);
+    g.textBaseline="middle"; g.textAlign="center"; g.font="bold 23px sans-serif";
+    g.fillText("運 転 時 刻 表",W/2,26);
+    g.font="bold 17px sans-serif"; g.fillText(model?.title||"",W/2,54,260);
+    g.fillRect(9,72,270,1); g.fillRect(9,99,270,1);
+    g.font="bold 13px sans-serif"; g.textAlign="left"; g.fillText("停車場",15,86);
+    g.textAlign="center"; g.fillText("到 着",171,86); g.fillText("出 発",242,86);
+    g.strokeStyle="#859087"; for(const x of [133,209]){g.beginPath();g.moveTo(x,73);g.lineTo(x,475);g.stroke();}
+    const i0=Math.max(0,Math.min(rows.length-count,cur-4));
+    const tm=(t,guess)=>t==null?"—":Dia.hms(t).slice(0,(model.minute&&t%60===0?5:8))+(guess?"※":"");
+    rows.slice(i0,i0+count).forEach((row,k)=>{
+      const y=y0+k*rh+rh/2;
+      if(row.cur){g.fillStyle="#f6db79";g.fillRect(9,y-rh/2,270,rh);}
+      g.fillStyle="#18231e";g.textAlign="left";g.font="bold 16px sans-serif";
+      g.fillText(row.name,14,y,115);
+      g.textAlign="center";g.font="bold 14px monospace";
+      g.fillText(tm(row.arr,row.estimated),171,y,72);
+      g.fillText(tm(row.dep,row.estimated),242,y,66);
+      g.fillStyle="#a6aa9c";g.fillRect(9,y+rh/2,270,1);
+    });
+    g.fillStyle="#303f35";g.textAlign="left";g.font="11px sans-serif";
+    g.fillText(model?.note||"",13,493,262);
     cm.t.needsUpdate = true;
   }
   function kAnn(par, x, y, z, rx, ry, s, cols, items) {   /* items: [名前, 色, 点灯の条件(S, R)] */
@@ -14094,10 +14200,11 @@ const Cab = (() => {
     return g;
   }
   const kBrakeFrac = (S) => { const ba = (typeof DriveR !== "undefined" && !DriveR.OFF) ? DriveR.ba : NaN; return Number.isFinite(ba) && !S.emergency ? Math.min(1, Math.max(0, ba / 4.6)) : S.emergency ? 1 : Math.max(0, -S.notch) / Math.max(1, BV_N - 1) * 0.85; };
+  function updateStaff(){ for(const p of KIT.staffs) if(kVis(p.g)) drawStaff(p.cm,S); }
   function kitUpdate(S) {
     const t = Math.floor(S.clock || 0);
     if(t !== KIT.sec){ KIT.sec = t; for(const w of KIT.watches) if(kVis(w.g)) drawWatch(w.cm, t); }
-    for(const p of KIT.staffs) if(kVis(p.g)) drawStaff(p.cm, S);
+    updateStaff();
     const R = (typeof DriveR !== "undefined" && !DriveR.OFF) ? DriveR.st : {};
     for(const a of KIT.anns) a.m.material.color.setHex(a.fn(S, R) ? 0xffffff : 0x34332f);
   }
@@ -14319,7 +14426,7 @@ const Cab = (() => {
     }
     st.mcAng = Math.max(MC_N * MC_STEP, st.mcAng); st.bvAng = Math.max(BV_N * BV_STEP, st.bvAng);
   }
-  return { update, render, setNotches, setTramMirrors, bind(a) { api = a; }, setDial(max, ticks) { gSpeed.max = max; gSpeed.ticks = ticks; gSpeed.last = -1; }, active: false, dragging: () => !!st.drag, screenPos, _scene: sceneC, _cam: camC };
+  return { update, render, kStaff, updateStaff, setNotches, setTramMirrors, bind(a) { api = a; }, setDial(max, ticks) { gSpeed.max = max; gSpeed.ticks = ticks; gSpeed.last = -1; }, active: false, dragging: () => !!st.drag, screenPos, _scene: sceneC, _cam: camC };
 })();
 
 /* ---------------- 車モード: 岡山の道路を自由に運転 ----------------
@@ -15376,8 +15483,8 @@ function emergency(){ S.mc=0; setBV(NB()+1); }
 function toggleView(){ S.view=S.view==="cab"?"chase":"cab"; resetRailCab(); $("view-toggle").textContent=S.view==="cab"?"⟲":"⌂"; $("ui").classList.toggle("cab", S.view==="cab"); }
 document.addEventListener("keydown",e=>{ if(typing() || e.ctrlKey || e.metaKey || e.altKey) return; if((S.mode==="car"||S.mode==="bus") && !e.repeat && (e.key==="t"||e.key==="T")){ rescue(); return; } }, true);
 // 時間帯（N）・天気（M）の切り替え（どのモードでも）
-document.addEventListener("keydown",e=>{ if(e.repeat || typing() || e.ctrlKey || e.metaKey || e.altKey) return; if(e.key==="n"||e.key==="N"){ Env.cycle(); } else if((e.key==="m"||e.key==="M") && !(typeof Walk!=="undefined" && Walk.active)){ Env.set(null, !Env.st.rain); } });   // v79: 徒歩では M は音のオン/オフ（雨は切り替えない）
-document.querySelectorAll(".time-opt").forEach(b=>b.addEventListener("click",()=>Env.set(b.dataset.time)));
+document.addEventListener("keydown",e=>{ if(e.repeat || typing() || e.ctrlKey || e.metaKey || e.altKey) return; if(e.key==="n"||e.key==="N"){ if(Clock.inSession()?!Clock.serviceLocked:!$("menu")?.classList.contains("scheduled")) Env.cycle(); } else if((e.key==="m"||e.key==="M") && !(typeof Walk!=="undefined" && Walk.active)){ Env.set(null, !Env.st.rain); } });   // v79: 徒歩では M は音のオン/オフ（雨は切り替えない）
+document.querySelectorAll(".time-opt").forEach(b=>b.addEventListener("click",()=>{ if(!Clock.inSession() && !$("menu").classList.contains("scheduled")) Env.set(b.dataset.time); }));
 document.querySelectorAll(".rain-opt").forEach(b=>b.addEventListener("click",()=>Env.set(null, !Env.st.rain)));
 /* v41.8: クラクション。音に加えて、前方の止まっている車・道をふさぐ人に聞こえる（車・バス・路面電車・JR 共通） */
 function doHorn(){
@@ -15676,6 +15783,8 @@ function beginRide(){ leaveJR(); Clock.reset(); setupRoute(S.key,false); if(S.ve
   Cab.setNotches(NP(), NB(), false, VEH().oneH ? "momo" : null);
   buildNotchBar(); S.mc=0; S.bv=0; applyHandles();
   $("ui").classList.toggle("cab", S.view==="cab");
+  S.drivingTramTimes=ServiceTimes.prepare("tram",S.key,S.stops);
+  S.route.serviceTimes=S.drivingTramTimes;
   S.running=true; buildNotchBar(); updateNotchBar(); Dia.build();
   const departure = VEH().oneH ? "ドアを閉めて、ハンドルを手前の力行側へ。" :
     "ドアを閉めて、ブレーキハンドルを運転位置に戻し、マスコンを入れてください。";
@@ -15743,8 +15852,10 @@ function buildCorridor(def,vkey,dep=null,target=def.to){
   const last=usable.findIndex((s,i)=>i>first && s.name===target);
   const end=last<0?usable.findIndex((s,i)=>i>first && s.name===def.to):last;
   if(first<0 || end<=first) return null;
-  const boundary=dep && !JRT.stopsAt(dep.sub,dep.kind,usable[end].name,dep.ln) && usable[end].name!==dep.dest;
-  const stops=usable.slice(first,end+1).filter((s,i)=>!dep || i===0 || s===usable[end] || JRT.stopsAt(dep.sub,dep.kind,s.name,dep.ln))
+  const official=ServiceTimes.jr(dep);
+  const served=st=>!!official?.[st.name]||JRT.stopsAt(dep.sub,dep.kind,st.name,dep.ln);
+  const boundary=dep && !served(usable[end]) && usable[end].name!==dep.dest;
+  const stops=usable.slice(first,end+1).filter((s,i)=>!dep || i===0 || s===usable[end] || served(s))
     .map((s,i,list)=>{
       const cen=Math.max(len/2+2,Math.min(path.len-len/2-2,s.cen));
       return {...s,cen,arc:cen+len/2,plat:12,boundary:!!boundary&&i===list.length-1};
@@ -15777,9 +15888,9 @@ function buildJRPicker(){
       b.innerHTML='<i class="sw" style="background:linear-gradient(#'+M.body.toString(16).padStart(6,"0")+' 55%,#'+M.band.toString(16).padStart(6,"0")+' 55%)"></i><b>'+V.name+(i===0&&first?'<small style="display:inline;margin-left:6px;color:var(--lc)">この列車の車両</small>':'')+'</b><small>'+V.desc+'・全長 約'+Math.round(V.len)+'m</small>';
       b.addEventListener("click",()=>{ JRSEL.vkey=vk; vw.querySelectorAll(".veh-opt").forEach(x=>x.classList.toggle("on",x===b)); }); vw.appendChild(b); });
     JRSEL.vkey=list[0]; };
-  const pickTime=()=>{ const T=JRSEL.typ; if(!T || !T.deps) return; const d=T.deps[+sel.value]||T.deps[0]; JRSEL.dep=d; JRSEL.def=outDef(d.ln)||JRSEL.def; JRSEL.t=d.t; fillVeh(JRSEL.cat.line,d.veh); };
+  const pickTime=()=>{ const T=JRSEL.typ; if(!T || !T.deps) return; const d=T.deps[+sel.value]||T.deps[0]; JRSEL.dep=d; JRSEL.def=outDef(d.ln)||JRSEL.def; JRSEL.t=d.t; fillVeh(JRSEL.cat.line,d.veh); applyMenu(); };
   const pickType=(T,b)=>{ list.querySelectorAll(".route-opt").forEach(x=>x.classList.toggle("on",x===b)); JRSEL.typ=T;
-    if(T.inbound){ tbox.style.display="none"; JRSEL.dep=null; JRSEL.def=T.def; fillVeh(T.def.line,T.def.branch?T.def.veh[0]:null); return; }
+    if(T.inbound){ tbox.style.display="none"; JRSEL.dep=null; JRSEL.def=T.def; fillVeh(T.def.line,T.def.branch?T.def.veh[0]:null); applyMenu(); return; }
     tbox.style.display=""; sel.innerHTML=""; const n=now(); let k=0, best=-1;
     T.deps.forEach((d,i)=>{ const o=document.createElement("option"); o.value=i; o.textContent=hhmm(d.t)+"  "+(d.name||d.kind)+"  "+d.dest+"行き"+(d.plat?"（"+d.plat+"番のりば）":""); sel.appendChild(o); if(best<0 && d.t>=n) best=i; });
     k=best<0?0:best; if(JRSEL.wantT!=null){ const j=T.deps.findIndex(d=>d.t===JRSEL.wantT); if(j>=0) k=j; JRSEL.wantT=null; } sel.value=String(k); pickTime(); };
@@ -15837,9 +15948,10 @@ function beginJR(){
     { const L=r.stops.length-1, q=r.stops[L]; if(!r.corridor && L>0 && q && !JRT.stopsAt(dp.sub,dp.kind,q.name,dp.ln)) r.stops[L]={...q,boundary:true}; }
     const nm=(dp.name||"").replace(/（.*?）/g,"").trim(); r.name=(nm.startsWith(dp.kind)?"":dp.kind+" ")+(nm?nm+" ":"")+dp.dest+"行き（岡山 "+JRT.hhmm(dp.t)+"発）";
     r.run=JRT.runs.find(q=>q.dep===dp)||null;
-    const h=dp.t/3600, tm=h<5.5||h>=19.5?"night":h<9.5?"morning":h>=16.5?"evening":"noon"; if(Env.st.time!==tm) Env.set(tm,!!Env.st.rain);   // 明るさも発車の時刻に合わせる
-    S.clock=dp.t-30;
+    Clock.startService(dp.t);
+    r.serviceDeparture=dp;
   }
+  r.timetable=jrDrivingTable(r,S.clock);
   S.routes[key]=r; S.vehicle=vk; S.mode="tram"; Car.stop(); $("carui").classList.remove("on");
   setupRoute(key,false); setVehicle(vk); S.baseKey=key; S._camD=null; mapCache=null; JR.begin(r); Cab.setDial(VEH().dial, Math.round(VEH().dial/VEH().dstep)); Cab.setNotches(NP(), NB(), !!VEH().hs, VEH().mk === "u227" ? "urara" : VEH().mk === "ml223" ? "commuter" : "jr2"); buildNotchBar(); S.mc=0; S.bv=0; applyHandles();
   $("route-name").textContent=S.route.name; $("next-stop").textContent=S.stops[1]?S.stops[1].name:S.stops[0].name; $("stop-seq").textContent="1 / "+Math.max(1,S.stops.length-1);
@@ -15895,6 +16007,7 @@ function beginBus(){
   $("car-mode-lbl").textContent=(Bus.data.name||"両備バス 西大寺線")+"（"+Bus.data.dest+"行き）"; $("finish-overlay").classList.remove("on");
   setupRoute("higashi", true); S.pos=S.cum[0]+60;
   Snd.init(); Snd.hush();
+  S.drivingBusTimes=ServiceTimes.prepare("bus",new URLSearchParams(location.search).get("br")||S.busKey,Bus.data.stops);
   Bus.begin();
   Trams.populate(null, 0, "none"); Traffic.reset(); if(S.car) S.car.visible=false; }
 $("car-menu").addEventListener("click",()=>{ Quest.end(); if(Bus.active) Bus.end(); else { Car.setProfile("sedan"); Car.C.onDriverView=null; TRUCK=null; } Car.stop(); Snd.carSound(Car.C); S.mode="menu"; Loc.hide(); $("carui").classList.remove("on"); $("menu").style.display="flex"; applyMenu(); });
@@ -15980,16 +16093,23 @@ function applyMenu(){
     if(mis && qd){ l1 = qd.name; l2 = "ヘリコプター　" + "★".repeat(qd.star) + "☆".repeat(3 - qd.star); }
     else { l1 = "ヘリで自由に飛ぶ"; l2 = "出発地　" + txt(q(".hstart-opt.on")); } }
   const tag = (C.noplay ? "" : mis ? (car || heli ? "ミッション" : "ダイヤ運行") : "自由") + (m === "bus" && BusX.enabled ? "・上級者" : "");
-  const tm = Clock.PRESET[Env.st.time] || Clock.PRESET.noon, hh = String(Math.floor(tm / 3600)).padStart(2, "0") + ":" + String(Math.floor(tm / 60) % 60).padStart(2, "0");
+  const otherServiceTime=ServiceTimes.menu(m);
+  const serviceTime=m==="jr" ? JRSEL?.dep?.t : otherServiceTime;
+  const scheduled=Number.isFinite(serviceTime);
+  menu.classList.toggle("scheduled",scheduled);
+  menu.querySelectorAll(".time-opt").forEach(button=>{button.disabled=scheduled;});
+  const period=scheduled ? Clock.period(serviceTime) : Env.st.time;
+  const tm = scheduled ? serviceTime : Clock.startT(), hh = String(Math.floor(tm / 3600)).padStart(2, "0") + ":" + String(Math.floor(tm / 60) % 60).padStart(2, "0");
   const key = [m, l1, l2, tag, ic, hh, Env.st.rain].join("|");
   $("dest-1").textContent = l1; $("dest-2").textContent = l2; const te = $("dest-tag"); te.textContent = tag; te.style.display = tag ? "" : "none";
-  $("dest-ic").setAttribute("href", "#ic-" + ic); $("dest-clock").textContent = hh; $("dest-wx").textContent = (Clock.TAGS[Env.st.time] || "") + "・" + (Env.st.rain ? "雨" : "晴れ");
+  $("dest-ic").setAttribute("href", "#ic-" + ic); $("dest-clock").textContent = hh; $("dest-wx").textContent = (Clock.TAGS[period] || "") + "・" + (Env.st.rain ? "雨" : "晴れ");
   if(key !== _bd){ if(_bd){ const bd = $("dest"); bd.classList.remove("flip"); void bd.offsetWidth; bd.classList.add("flip"); } _bd = key; }
   if(!$("start").disabled) $("start-label").textContent = m === "walk" ? ({ tram: "岡山駅前電停から歩く", bus: "東口バスのりばから歩く", jr: "JR 岡山駅から歩く" }[($("walk-start") || {}).value] || C.go.free) : (C.go[play] || C.go.free);
 }
 document.querySelectorAll(".mode-opt").forEach(b=>b.addEventListener("click",()=>{ document.querySelectorAll(".mode-opt").forEach(x=>x.classList.remove("on")); b.classList.add("on");
   S.mode=["car","bus","heli","walk"].includes(b.dataset.mode)?b.dataset.mode:"tram"; applyMenu(); }));
 /* v97: メニューの選択ボタン（乗り物・遊び方・路線・車両・時刻…）に「選ばれているか」を読み上げ用に付ける（見た目の色だけだった） */
+if(PAGE==="menu") ServiceTimes.load().then(applyMenu);
 function syncPressed(){ document.querySelectorAll("#menu .mode-opt,#menu .play-opt,#menu .cveh-opt,#menu .time-opt,#menu .route-opt,#menu .veh-opt,#menu .hstart-opt,#menu .cstart-opt,#menu .cstart-dir,#menu .look-opt,#menu .shadow-opt,#menu .post-opt").forEach(b=>b.setAttribute("aria-pressed",b.classList.contains("on")?"true":"false")); }
 document.addEventListener("click",(e)=>{ if(e.target.closest && e.target.closest("#menu")) setTimeout(syncPressed,0); });
 setTimeout(syncPressed,0);
@@ -20867,6 +20987,25 @@ function questAgain(same){ if(Taxi.pending){ Taxi.again(); return; } const d = Q
   Quest.begin(d.id, sd); }
 $("qf-retry").addEventListener("click", () => questAgain(true));
 $("qf-new").addEventListener("click", () => questAgain(false));
+// 公式の着発時刻がある駅を優先し、収録のない区間では見積もりを明示する。
+function jrDrivingTable(route,start){
+  const dp=route.serviceDeparture, published=ServiceTimes.jr(dp);
+  const stops=route.stops.filter(st=>!st.virt && !st.boundary);
+  let t=start, prev=null, estimated=false;
+  const rows=stops.map((st,i)=>{
+    const actual=published?.[st.name], last=i===stops.length-1;
+    if(i && prev) t+=Math.max(60,(st.arc-prev.arc)/(route.line==="shinkansen"?48:19)+30);
+    const arr=i ? actual?.[0]??(actual?.[1]==null?t:null) : null;
+    const dep=i===0 ? start : last ? actual?.[1]??null : actual?.[1]??(actual?.[0]==null?t+40:null);
+    const guess=(i===0 ? !dp : !actual);
+    if(guess) estimated=true;
+    t=dep??arr??t; prev=st;
+    return {name:st.name,arr:arr==null?null:(guess?Math.round(arr/60)*60:arr),dep:dep==null?null:(guess&&i?Math.round(dep/60)*60:dep),
+      i:route.stops.indexOf(st),estimated:guess,plat:actual?.[2]||(i===0?dp?.plat:null)};
+  });
+  return {kind:"jr",title:route.name+" 運転時刻表",rows,minute:true,
+    note:estimated ? (dp?"岡山発は収録した平日ダイヤ。※は運転区間から計算した目安です。":"区間運転の運転予定です。※は計算した目安です。") : "収録した平日ダイヤ。着・発の区分は公表資料に準拠。"};
+}
 /* ---------------- v41.7: 時刻表パネル（電車・バス）----------------
    I キー（または「時刻表」ボタン）で開閉。停留場ごとの 着・発の定刻と、実際の到着のずれ。ダイヤ運行をオフにしている時は停留場の一覧と距離だけ。 */
 const TT = (() => {
@@ -20876,7 +21015,12 @@ const TT = (() => {
   const hm = (t) => (t == null ? "" : Dia.hms(t));
   function model(){
     if(S.mode === "bus" && Bus.active) return Bus.bdModel();
-    if(S.mode === "tram" && S.running && !VEH().jr){
+    if(S.mode === "tram" && S.running){
+      if(VEH().jr){
+        const table=S.route.timetable||(S.route.timetable=jrDrivingTable(S.route,S.clock));
+        const here=S.doorOpen?(S._openedAt===S.stopIndex?S.stopIndex:S.stopIndex-1):-1;
+        return {...table,rows:table.rows.map(row=>({...row,cur:row.i===(here>=0?here:S.stopIndex),here:row.i===here}))};
+      }
       const m = Dia.model(); if(m) return m;
       return { on: false, kind: "tram", title: (S.route && S.route.name || "路面電車"), rows: S.stops.map((s, i) => ({ name: s.name.replace(/・.*$/, ""), arc: S.cum[i] - S.cum[0], cur: i === S.stopIndex })) };
     }
@@ -20885,26 +21029,31 @@ const TT = (() => {
   const resCell = (r) => r.passed ? ["通過", "pass"] : r.dev == null ? ["", ""] : r.dev > 20 ? ["+" + r.dev + "秒", "late"] : r.dev > 5 ? ["+" + r.dev + "秒", "warn"] : r.dev < -5 ? [r.dev + "秒", "early"] : ["定刻", "ok"];
   function render(){
     const m = model(); if(!m){ setOpen(false); return; }
-    ttl.textContent = m.title; clk.textContent = hm(S.clock); tag.textContent = m.on === false ? "ダイヤ運行なし" : m.kind === "bus" ? "バス" : "路面電車";
+    ttl.textContent = m.title; clk.textContent = hm(S.clock); tag.textContent = m.kind === "jr" ? "JR・新幹線" : m.kind === "bus" ? "路線バス" : "路面電車";
+    const stamp=(t)=>m.minute&&t%60===0?hm(t).slice(0,5):hm(t);
     el.classList.toggle("plain", m.on === false);
     let h = "", cur = -1;
     m.rows.forEach((r, i) => { if(r.cur) cur = i;
       if(m.on === false){ h += '<li class="row' + (r.cur ? " cur" : "") + '"><span class="nm">' + esc(r.name) + '</span><span class="t arc">' + (r.arc < 1000 ? Math.round(r.arc) + " m" : (r.arc / 1000).toFixed(2) + " km") + '</span></li>'; return; }
       const [rt, rc] = resCell(r);
-      h += '<li class="row' + (r.cur ? " cur" : "") + (r.here ? " here" : "") + (r.passed ? " passed" : "") + '"><span class="nm">' + esc(r.name) + '</span><span class="t">' + (r.arr != null ? hm(r.arr) : "—") + '</span><span class="t d">' + (r.dep != null && r.dep !== r.arr ? hm(r.dep) : "") + '</span><span class="res ' + rc + '">' + rt + '</span></li>'; });
+      h += '<li class="row' + (r.cur ? " cur" : "") + (r.here ? " here" : "") + (r.passed ? " passed" : "") + '"><span class="nm">' + esc(r.name) + (r.plat ? " · "+esc(r.plat)+"番" : "") + (r.estimated?" ※":"") + '</span><span class="t">' + (r.arr != null ? stamp(r.arr) : "—") + '</span><span class="t d">' + (r.dep != null && r.dep !== r.arr ? stamp(r.dep) : "") + '</span><span class="res ' + rc + '">' + rt + '</span></li>'; });
     rowsEl.innerHTML = h;
     if(cur >= 0 && cur !== lastCur){ lastCur = cur; const e = rowsEl.children[cur]; if(e && e.scrollIntoView) e.scrollIntoView({ block: "nearest" }); }
     if(m.on === false){ sub.textContent = "走った距離の目安です。ダイヤ運行（定刻・採点）はメニューの「あそびかた」で選べます。"; foot.textContent = ""; }
+    else if(m.pen==null){ sub.textContent=m.note||""; foot.textContent=""; }
     else { const score = Math.max(0, Math.round(1000 - m.pen)), g = score > 900 ? "S" : score > 750 ? "A" : score > 550 ? "B" : "C";
-      sub.textContent = "着 = 到着の定刻　発 = 発車の定刻（定刻前に出ると減点）　実績 = 実際の到着のずれ";
+      sub.textContent = (m.note ? m.note+"　" : "")+"着・発は定刻。実績は到着時のずれです。";
       foot.innerHTML = '定時点 <b>' + score + '</b> / 1000　<b class="g">' + g + '</b><span>遅れは ' + Dia.cfg.GRACE + ' 秒までは減点なし・通過は −' + Dia.cfg.PASS_PEN + ' 点</span>'; }
   }
   function setOpen(v){ open = !!v; el.classList.toggle("on", open); if(open){ lastCur = -1; render(); } const b = $("tt-btn"), b2 = $("tt-btn2"); if(b) b.classList.toggle("on", open); if(b2) b2.classList.toggle("on", open); }
-  function toggle(){ if(!model()){ if(S.mode === "tram" && S.running && VEH().jr) setSubtitle("JR の運転では時刻表の画面はありません（岡山の発車時刻は列車名に出ています）。"); return; } setOpen(!open); }   // v97: JR で I を押しても何も起きなかった
+  function toggle(){
+    if(model()){ TTFind.setOpen(false); setOpen(!open); }
+    else if(S.mode==="car" || S.mode==="heli") TTFind.setOpen(!TTFind.open);
+  }
   function tick(dt){
     const t1 = $("tt-btn"), t2 = $("tt-btn2");
-    if(t1) t1.style.display = (S.mode === "tram" && S.running && !VEH().jr) ? "" : "none";
-    if(t2) t2.style.display = (S.mode === "bus" && Bus.active) ? "" : "none";
+    if(t1) t1.style.display = (S.mode === "tram" && S.running) ? "" : "none";
+    if(t2) t2.style.display = (S.mode === "bus" && Bus.active) || (S.mode==="car" && Car.C.active) ? "" : "none";
     if(!open) return; acc += dt; if(acc < 0.25) return; acc = 0; render();
   }
   // 運転終了の画面に、停留場ごとの結果を表で出す
@@ -20916,8 +21065,8 @@ const TT = (() => {
     c.innerHTML = h; c.style.display = "";
   }
   $("ttp-x").addEventListener("click", () => setOpen(false));
-  { const b1 = $("tt-btn"), b2 = $("tt-btn2"); if(b1) b1.addEventListener("click", toggle); if(b2) b2.addEventListener("click", toggle); }
-  document.addEventListener("keydown", (e) => { if(e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing()) return; if((e.key === "i" || e.key === "I") && Clock.inSession()) toggle(); });
+  { for(const id of ["tt-btn","tt-btn2","tt-btn3"]) $(id)?.addEventListener("click",toggle); }
+  document.addEventListener("keydown", (e) => { if(e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing()) return; if((e.key === "i" || e.key === "I") && Clock.inSession() && S.mode!=="walk") toggle(); });
   Clock.onShift((d) => { Dia.shift(d); Bus.bdShift(d); });
   return { toggle, setOpen, tick, render, fillFinish, model, get open(){ return open; } };
 })();
@@ -24942,20 +25091,28 @@ const TTFind = (() => {
   // 駅・停留所の一覧
   function index(){
     if(walk()) return Walk.ttIndex();
-    if(typeof JRT !== "undefined" && JRT.ready){ const ks = new Set(["jr"]), ls = new Set(); for(const r of JRT.runs){ if(r.depT == null) continue; if(/^hs/.test(r.ln)){ ks.add("hs"); ls.add("山陽新幹線"); } else ls.add(JRT.LNAME[r.ln]); } return [{ name: "岡山", kinds: ks, lines: ls, x: -150, z: -50 }]; }
-    return [];
+    const local=[...ServiceTimes.localTimes.values()];
+    if(typeof JRT !== "undefined" && JRT.ready){ const ks = new Set(["jr"]), ls = new Set(); for(const r of JRT.runs){ if(r.depT == null) continue; if(/^hs/.test(r.ln)){ ks.add("hs"); ls.add("山陽新幹線"); } else ls.add(JRT.LNAME[r.ln]); } return [{ name: "岡山", kinds: ks, lines: ls, x: -150, z: -50 },...local]; }
+    return local;
   }
   function deps(name, horizon){
     if(walk()) return Walk.ttDeps(name, horizon);
+    const now = S.clock || 0;
+    const local=ServiceTimes.localTimes.get(name);
+    if(local){
+      const day=Math.floor(now/86400)*86400;
+      return local.services.flatMap(row=>[day-86400,day,day+86400].flatMap(d=>row.times.map(t=>({...row,t:d+t}))))
+        .filter(row=>row.t>=now && row.t<=now+horizon).sort((a,b)=>a.t-b.t);
+    }
     if(name !== "岡山" || typeof JRT === "undefined" || !JRT.ready) return [];
-    const now = S.clock || 0, out = [];
+    const out = [];
     for(const w of JRT.next(null, now, 160)){ if(w.t > now + horizon) break; const r = w[5], hs = /^hs/.test(r.ln);
       out.push({ kind: hs ? "hs" : "jr", line: hs ? "山陽新幹線" : JRT.LNAME[r.ln], type: w[0], dest: w[1] + "行き", num: w[3], t: w.t }); }
     return out;
   }
   const norm = (t) => String(t || "").replace(/\s+/g, "").replace(/駅$/, "").replace(/[ァ-ン]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase();
   function listView(){
-    const where = (typeof Walk !== "undefined" && Walk.where) || null, qs = norm(q.value);
+    const where = (typeof Walk !== "undefined" && Walk.active && Walk.where) || null, qs = norm(q.value);
     let L = index().filter(o => kind === "all" || o.kinds.has(kind));
     if(qs) L = L.filter(o => norm(o.name).includes(qs) || [...o.lines].some(l => norm(l).includes(qs)));
     for(const o of L) o.d = where ? Math.hypot(o.x - where.x, o.z - where.z) : 0;
@@ -24965,7 +25122,7 @@ const TTFind = (() => {
     for(const o of L.slice(0, 80)){
       h += '<button type="button" class="tf-st" data-n="' + esc(o.name) + '"><span class="nm">' + esc(o.name) + '</span><span>' + ["hs", "jr", "tram", "bus"].filter(k => o.kinds.has(k)).map(k => '<i class="tg ' + k + '">' + TAG[k] + "</i>").join("") + "</span>" +
         '<span class="d">' + (where ? (o.d >= 1000 ? (o.d / 1000).toFixed(1) + " km" : Math.round(o.d / 10) * 10 + " m") : "") + "</span></button>"; }
-    if(!walk()) h += '<p class="note">いまのモードでは JR 岡山駅の時刻表（JR西日本の平日ダイヤ）を見られます。路面電車・バス・ほかの駅の時刻は、徒歩モードで調べられます（街の中を走っている便と同じ時刻です）。</p>';
+    if(!walk()) h += '<p class="note">岡山駅のJR・新幹線と、収録した路面電車・路線バスの平日時刻を調べられます。</p>';
     else h += '<p class="note">近い順に並んでいます。名前を押すと、そこから出る便の時刻（これから 3 時間）が出ます。</p>';
     return h;
   }
@@ -24984,7 +25141,7 @@ const TTFind = (() => {
       for(const [hr, L] of g.by) h += '<div class="gr"><b>' + hr + "時</b><span>" + L.map(d => (d.type && !/^(普通|各停)$/.test(d.type) && d.kind !== "tram" && d.kind !== "bus" ? "<i>" + esc(d.type.slice(0, 3)) + "</i>" : "") + pad(Math.floor(d.t / 60) % 60)).join(" ") + "</span></div>";
       h += "</div>"; }
     const jr = D.some(d => d.kind === "jr" || d.kind === "hs"), rd = D.some(d => d.kind === "tram" || d.kind === "bus");
-    h += '<p class="note">' + (jr ? "JR の時刻は JR西日本の時刻表（平日）のとおりです。" : "") + (rd ? "路面電車・バスの時刻は、街の中を走っている便と運転間隔から計算しています（実際の時刻表ではありません）。" : "") + "</p>";
+    h += '<p class="note">' + (jr ? "JR の時刻は JR西日本の時刻表（平日）のとおりです。" : "") + (rd ? (walk()?"路面電車・バスはシミュレーター内の発車予定です。":"路面電車・バスは事業者公開の平日ダイヤです。") : "") + "</p>";
     return h;
   }
   function render(force){
@@ -24998,7 +25155,8 @@ const TTFind = (() => {
   q.addEventListener("keydown", (e) => { e.stopPropagation(); if(e.key === "Enter"){ const b = body.querySelector(".tf-st"); if(b && !sel){ e.preventDefault(); b.click(); q.blur(); } } else if(e.key === "Escape"){ e.preventDefault(); setOpen(false); } });
   el.querySelector(".tf-x").addEventListener("click", () => setOpen(false));
   el.addEventListener("click", (e) => { if(e.target === el) setOpen(false); });
-  function setOpen(v){ open = !!v; el.hidden = !open; for(const b of document.querySelectorAll("[data-ttf]")) b.classList.toggle("on", open);
+  function setOpen(v){ open = !!v; el.hidden = !open; for(const b of document.querySelectorAll("[data-ttf], #tt-btn3")) b.classList.toggle("on", open);
+    if(S.mode==="car") $("tt-btn2")?.classList.toggle("on",open);
     if(open){ if(document.pointerLockElement) try { document.exitPointerLock(); } catch(e){} render(true); } else q.blur(); }
   for(const b of document.querySelectorAll("[data-ttf]")) b.addEventListener("click", (e) => { e.stopPropagation(); setOpen(!open); });
   document.addEventListener("keydown", (e) => { if(e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if(open && e.key === "Escape"){ setOpen(false); return; } if(typing()) return; if((e.key === "k" || e.key === "K") && Clock.inSession()){ e.preventDefault(); setOpen(!open); } });
@@ -25089,7 +25247,7 @@ function loop(now){
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
   if(Cab.active){ Mirrors.renderTram(renderer, scene); Cab.update(dt,S); renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; }
-  layoutHud(); Clock.render(); TT.tick(dt); TTFind.tick(Math.max(dt,elapsed||0));
+  layoutHud(); Clock.render(); if(S.mode==="bus" && Bus.active) Cab.updateStaff(); TT.tick(dt); TTFind.tick(Math.max(dt,elapsed||0));
   requestAnimationFrame(loop);
 }
 /* ---------------- v79: スマートフォン対応（画面の並べ方・タッチ操作） ----------------
