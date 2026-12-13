@@ -173,7 +173,7 @@ const StaKit = (() => {
             o += c; }
           if(kuv){ for(let i = 0; i < n; i++){ const nx = Math.abs(N[i * 3]), ny = Math.abs(N[i * 3 + 1]), x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
             if(ny > 0.5){ UV[i * 2] = x / kuv; UV[i * 2 + 1] = z / kuv; } else if(nx > 0.5){ UV[i * 2] = z / kuv; UV[i * 2 + 1] = y / kuv; } else { UV[i * 2] = x / kuv; UV[i * 2 + 1] = y / kuv; } } }
-          const sq = opt.skyQ, sc = sq ? new Map() : null;   // v181: 線路は 1m ごとに同じ値を使う（頂点が多い）
+          const sq = opt.skyQ, sc = sq ? new Map() : null;   // v185: 線路は 1m ごとに同じ値を使う（頂点が多い）
           for(let i = 0; i < n; i++){ const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ny = N[i * 3 + 1];
             if(!K.roofs.length) SK[i] = 1;
             else if(sc){ const key = Math.round(x / sq) + "," + Math.round(z / sq) + "," + Math.round(y * 2) + (ny > 0.5 ? "u" : "s"); let v = sc.get(key); if(v === undefined){ v = K.skyAt(x, y, z, ny); sc.set(key, v); } SK[i] = v; }
@@ -467,7 +467,7 @@ const StaKit = (() => {
   function screenFence(K, F, o){
     const c = cols(), y = o.y, ivory = paint(0xdcded8, .45, .15), inox = paint(0xc6cbc6, .32, .69), blue = paint(0x1d4f8a, .45, .1), light = paint(0xa1fdb6, .18, .15, 1.4), yel = paint(0xfab620, .47, .05);
     const note = label(512, 128, (cx) => { rect(cx, "#fbfbf6", 0, 0, 512, 128); rect(cx, "#e60012", 0, 0, 128, 128); txt(cx, "!", 64, 66, 100, "#fff", 900, "Arial"); txt(cx, "柵から身を乗り出さないで", 320, 44, 34); txt(cx, "ください", 320, 92, 34); }, 0, "psdnote");
-    // v181: 曲線のホームでも柵が段々（ギザギザ）にならないよう、1m ごとの区間を縁の向きに回して並べる
+    // v185: 曲線のホームでも柵が段々（ギザギザ）にならないよう、1m ごとの区間を縁の向きに回して並べる
     const seg = (z, z2) => { const x0 = o.x(z), x1 = o.x(z2), dx = x1 - x0, dz = z2 - z, L = Math.hypot(dx, dz), ry = Math.atan2(dx, dz);
       const cx = (x0 + x1) / 2, cz = (z + z2) / 2, ca = Math.cos(ry), sa = Math.sin(ry);
       return { L, ry, at: (off) => [cx + ca * off, cz - sa * off] }; };
@@ -495,7 +495,7 @@ const StaKit = (() => {
     return label(1280, 357, (c) => { rect(c, "#ffd400", 0, 0, 1280, 357); rect(c, ink, 37, 37, 275, 275, 24); txt(c, "↑", 174, 168, 240, "#ffd400");
       txt(c, "出口", 563, 116, 134); txt(c, "Exit", 562, 253, 83, ink, 700, "Arial"); rect(c, ink, 786, 38, 5, 277); txt(c, "東口 ・ 西口", 1028, 110, 64); txt(c, "East / West", 1028, 200, 52, ink, 700, "Arial"); txt(c, "のりかえ口", 1028, 285, 50); }, .8, "exit"); }
   /* 近くに来た駅だけ細かい部品を作る（遠くは元の簡単な形）。items: {x,z,build(K)} */
-  // ---- v181: 線路（レール・枕木・締結装置・砂利）。tokyo-platform の railsTrack.ts（MIT）の寸法・色を書き換えて使う ----
+  // ---- v185: 線路（レール・枕木・締結装置・砂利）。tokyo-platform の railsTrack.ts（MIT）の寸法・色を書き換えて使う ----
   //  JR の線（__JR.lines, 2m ごとの点）を 150m 角のタイルに分け、近く（200m 以内）のタイルだけ立体の線路を作る。
   //  作ったタイルの中では、遠景用の平らな砂利・箱のレールを材質の中で消す（cutMat / CUT）
   const TRK = { S: 150, near: 200, far: 300, init: false, tries: 0 };
