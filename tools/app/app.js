@@ -407,13 +407,39 @@ const VehPBR = (() => {
   // 表面のムラ・ガラスの映り込みの濃さ・描かれた窓・ステンレスの地肌（材質ごとに defines で切り替え）
   function patch(m, kind){
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uEnvD = U.uEnvD; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uAmb = U.uAmb;
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vVP;\n#ifdef VP_INT\nattribute vec4 vpCar; varying vec4 vCar; varying vec3 vVN;\n#endif").replace("#include <begin_vertex>", "#include <begin_vertex>\nvVP = position;\n#ifdef VP_INT\nvCar = vpCar; vVN = objectNormal;\n#endif");
+      sh.uniforms.uEnvD = U.uEnvD; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uAmb = U.uAmb; sh.uniforms.uNightV = (typeof Env !== "undefined" && Env.NIGHT_U) || { value: 0 };
+      if(m.userData.vpWin){ sh.uniforms.uWin = { value: m.userData.vpWin }; sh.uniforms.uWinN = { value: m.userData.vpWinN }; }
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vVP; varying vec3 vVN;\n#ifdef VP_INT\nattribute vec4 vpCar; varying vec4 vCar;\n#endif\n#ifdef VP_ROOM\nvarying vec3 vDirO;\n#endif").replace("#include <begin_vertex>", "#include <begin_vertex>\nvVP = position; vVN = objectNormal;\n#ifdef VP_INT\nvCar = vpCar;\n#endif\n#ifdef VP_ROOM\n{ vec3 dw = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition; vDirO = vec3(dot(dw, normalize(modelMatrix[0].xyz)), dot(dw, normalize(modelMatrix[1].xyz)), dot(dw, normalize(modelMatrix[2].xyz))); }\n#endif");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>
-varying vec3 vVP; uniform float uEnvD, uLamp, uAmb;
+varying vec3 vVP; varying vec3 vVN; uniform float uEnvD, uLamp, uAmb, uNightV;
 #ifdef VP_INT
-varying vec4 vCar; varying vec3 vVN;
+varying vec4 vCar;
+#endif
+#ifdef VP_ROOM
+varying vec3 vDirO; uniform vec4 uWin[32]; uniform int uWinN;
+float vpInWin(vec3 p){ for(int i = 0; i < 32; i++){ if(i >= uWinN) break; vec4 w = uWin[i]; if(p.z > w.x + 0.015 && p.z < w.y - 0.015 && p.y > w.z + 0.015 && p.y < w.w - 0.015) return 1.0; } return 0.0; }
+// v159: 描かれた窓の奥の車内（向かいの壁と窓・天井の照明の帯・床・座席）を、視線と箱の交わりで描く。夜は明るく光る
+vec3 vpRoom(vec3 p, vec3 d, float side, out float ok){
+  ok = 0.0; vec3 c = vec3(0.0); float rin = -side * d.x; if(rin < 0.02) return c; ok = 1.0;
+  float W = abs(p.x); float t = (W * 1.92) / rin; float hit = 0.0;
+  if(d.y < 0.0){ float tf = (VP_ROOM.x - p.y) / d.y; if(tf < t){ t = tf; hit = 1.0; } }
+  if(d.y > 0.0){ float tc = (VP_ROOM.y - p.y) / d.y; if(tc < t){ t = tc; hit = 2.0; } }
+  vec3 h = p + d * max(t, 0.0); float yr = h.y - VP_ROOM.x;
+  if(hit < 0.5){
+    c = vec3(0.78, 0.79, 0.78);
+    if(yr > 0.85 && yr < 1.95) c = mix(vec3(0.55, 0.62, 0.70), vec3(0.26, 0.27, 0.29), uNightV) * (fract(h.z * 0.42) < 0.9 ? 1.0 : 0.4);
+    if(yr > 1.97 && yr < 2.03) c = vec3(0.30);
+    if(yr > 2.07 && yr < 2.30){ float k = fract(sin(floor(h.z * 1.6) * 12.9898) * 43758.5); c = fract(h.z * 1.6) < 0.06 ? vec3(0.8) : mix(vec3(0.75, 0.35, 0.25), vec3(0.25, 0.45, 0.75), k) * (0.7 + 0.5 * fract(k * 7.0)); }
+    if(yr < 0.47) c = vec3(0.32, 0.12, 0.13) * (yr < 0.40 ? 0.55 : 1.0);
+  } else if(hit < 1.5){
+    c = vec3(0.34, 0.35, 0.34) * (0.6 + 0.4 * smoothstep(W * 1.9, W * 0.9, abs(h.x - side * W) ));
+  } else {
+    float lx = abs(abs(h.x) - 0.6); c = vec3(0.56, 0.57, 0.56) + vec3(2.4, 2.35, 2.2) * (1.0 - smoothstep(0.05, 0.10, lx));
+  }
+  { float pz = fract(h.z * 0.27 + 0.3); if(pz < 0.012 && hit < 1.5) c = vec3(0.75, 0.55, 0.15); }   // 握り棒
+  return c * exp(-t * 0.05);
+}
 #endif
 float vpH(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -461,10 +487,17 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1.0, 0.985, 0.95) * lit * uLamp * mix(1.0, ao, 0.5);
   }
   #endif`)
-        .replace("#include <output_fragment>", `#ifdef VP_GLASS
+        .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", `#ifdef VP_ROOM
+  { vec3 vn = normalize(vVN); float sd = sign(vn.x), yr = vVP.y - VP_ROOM.x;
+    float m = smoothstep(0.5, 0.8, abs(vn.x)) * vpInWin(vVP);
+    if(m > 0.0){ vec3 d = normalize(vDirO); float ok; vec3 rc = vpRoom(vVP, d, sd, ok);
+      float fr = 0.04 + 0.96 * pow(1.0 - clamp(abs(d.x), 0.0, 1.0), 5.0);
+      outgoingLight += rc * m * ok * (1.0 - fr) * mix(0.30, 1.15, uNightV); } }
+  #endif
+  #ifdef VP_GLASS
   diffuseColor.a = clamp(diffuseColor.a + dot(reflectedLight.indirectSpecular + reflectedLight.directSpecular, vec3(0.3333)) * 1.4, 0.0, 1.0);
   #endif
-  #include <output_fragment>`);
+  gl_FragColor = vec4( outgoingLight, diffuseColor.a );`);   /* v159: r128 には output_fragment が無い（以前の VP_GLASS は効いていなかった） */
     };
     m.customProgramCacheKey = () => "vpbr:" + kind + ":" + Object.keys(m.defines || {}).join(",");
   }
@@ -473,7 +506,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if(!(m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return m;
     if(m.userData && m.userData.noPBR) return m;
     if(m.onBeforeCompile && m.onBeforeCompile.toString().indexOf("onBeforeCompile") < 0 && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return m;   // 独自の描き方を持つ材質はそのまま
-    const zone = ctx.zone || "ext", key = m.uuid + "|" + zone + "|" + (ctx.metal ? 1 : 0);
+    const zone = ctx.zone || "ext", key = m.uuid + "|" + zone + "|" + (ctx.metal ? 1 : 0) + "|" + (ctx.room || "") + "|" + (ctx.wins ? ctx.wins.key : "");
     let n = cache.get(key); if(n) return n;
     const c = m.color ? m.color : new THREE.Color(1, 1, 1), L = lumOf(c), sat = satOf(c);
     const phong = !!m.isMeshPhongMaterial, sh = phong ? m.shininess : 0, specL = phong && m.specular ? lumOf(m.specular) : 0;
@@ -505,8 +538,10 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if(kind === "glass") n.defines.VP_GLASS = "";
     if(zone === "int" && kind !== "glass") n.defines.VP_INT = "";
     if(zone === "ext" && m.map && kind !== "glass") n.defines.VP_PAINTWIN = "";
+    if(zone === "ext" && m.map && kind !== "glass" && ctx.room && !lite) n.defines.VP_ROOM = "vec2(" + ctx.room[0].toFixed(2) + "," + ctx.room[1].toFixed(2) + ")";
     if(zone === "ext" && ctx.metal && m.map && kind !== "glass") n.defines.VP_STAINLESS = "";
     if(zone !== "ext"){ const r = roomTex(); if(r.day){ n.envMap = nightNow ? r.night : r.day; ROOM.add(n); } }
+    if(n.defines.VP_ROOM){ const A = []; for(let i = 0; i < 32; i++){ const w = ctx.wins.list[i]; A.push(w ? new THREE.Vector4(w[0], w[1], w[2], w[3]) : new THREE.Vector4(0, 0, -9, -9)); } n.userData.vpWin = A; n.userData.vpWinN = ctx.wins.list.length; }
     patch(n, kind);
     cache.set(key, n);
     return n;
@@ -17030,7 +17065,9 @@ const JR = (() => {
     if(!RB[mk]){ rbGlassCache.set(key, out); return out; }
     const ctx = () => document.createElement("canvas").getContext("2d");
     try {
-      if(lead){ const P = rbFrontPainter(ctx(), M.w, top); P.glass = (x0, y0, x1, y1, r = 0.06) => out.front.push([Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), r]); F.front(P, { W: M.w, top, mk }); }
+      if(lead){ const P = rbFrontPainter(ctx(), M.w, top); P.glass = (x0, y0, x1, y1, r = 0.06) => out.front.push([Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), r]);
+        out.lamps = []; P.lamp = (x, y, w, h, col) => out.lamps.push({ x, y, w, h, col }); P.round = (x, y, r, col) => out.lamps.push({ x, y, r, col });   // v159: 前照灯・尾灯の位置（立体のレンズを付ける）
+        F.front(P, { W: M.w, top, mk }); }
       const P = rbSidePainter(ctx(), L, true), end = L / 2; P.glass = (z0, y0, z1, y1) => out.side.push({ z0: Math.min(z0, z1), y0: Math.min(y0, y1), z1: Math.max(z0, z1), y1: Math.max(y0, y1) });
       F.side(P, { L, end, lead, doors: doorsOf(mk, lead, end), dw: doorW(mk), mk, left: true });
     } catch(e){ console.warn("glassRec", mk, e.message); }
@@ -17154,7 +17191,22 @@ const JR = (() => {
   }
   const shinkansenBodies = new Map();
   const STAINLESS = new Set(["u227", "ml223", "k213", "s8000"]);   // v156: 無塗装のステンレス車体（地肌を金属に）
-  function buildRailCar(mk,lead,pan){ return VehPBR.apply(buildRailCar0(mk,lead,pan), { zone: "ext", metal: STAINLESS.has(mk) }); }
+  function buildRailCar(mk,lead,pan){ const hs=MODELS[mk].nose>=3, o=buildRailCar0(mk,lead,pan);
+    let wins=null; if(!hs && RB[mk]){ const L=lead?MODELS[mk].lead:MODELS[mk].len, top=(o.children[0]&&o.children[0].userData.top)||3.7, GR=glassRec(mk,lead,L,top), gs=GR.side; if(gs.length) wins={ key:mk+"/"+lead, list:gs.slice(0,32).map(g=>[g.z0,g.z1,g.y0,g.y1]) };
+      if(lead && GR.lamps && VehPBR.on) lampLens(o, mk, L, GR.lamps); }
+    const r = VehPBR.apply(o, { zone: "ext", metal: STAINLESS.has(mk), room: wins?[1.15,MODELS[mk].h>3.85?3.55:3.37]:null, wins }); litLamps(r); return r; }
+  /* v159: 前照灯・尾灯に立体のレンズ（絵の上に少し出す）。先頭の車（flip なし）は前照灯が光り、最後の車（flip）は尾灯が光る。昼も前照灯は点けて走る */
+  const LMP = { hOn: new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 3.3, 2.9) }), tOn: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.16, 0.12) }),
+    hOff: new THREE.MeshStandardMaterial({ color: 0x9a9a94, roughness: 0.06, metalness: 0.4 }), tOff: new THREE.MeshStandardMaterial({ color: 0x4a1216, roughness: 0.08, metalness: 0.1 }) };
+  LMP.hOn.userData.noPBR = LMP.tOn.userData.noPBR = true;
+  const LRC = new THREE.Raycaster();
+  function lampLens(o, mk, L, lamps){ const R = RB[mk], M = MODELS[mk], e = L / 2; o.updateMatrixWorld(true);
+    for(const l of lamps){ const c = new THREE.Color(l.col), head = c.r > 0.6 && c.g > 0.6, tail = c.r > 0.45 && c.g < 0.3; if(!head && !tail) continue;
+      const x = -l.x, fz = (y) => { LRC.set(new THREE.Vector3(x, y, e + 3), new THREE.Vector3(0, 0, -1)); const h = LRC.intersectObjects(o.children, true).find(h => !h.object.userData.lampK); return h ? h.point.z : rbFaceZ(R, Math.abs(x), y, 1, M.w / 2, e); };
+      const z = fz(l.y), z2 = fz(l.y + 0.05), tilt = Math.atan2(z - z2, 0.05);
+      const g = l.r != null ? new THREE.CylinderGeometry(l.r * 0.92, l.r * 0.92, 0.03, 24).rotateX(Math.PI / 2) : VehPBR.rbox(l.w * 0.96, l.h * 0.92, 0.03, Math.min(l.w, l.h) * 0.42);
+      const m = new THREE.Mesh(g, head ? LMP.hOff : LMP.tOff); m.position.set(x, l.y, z + 0.004); m.rotation.x = tilt; m.userData.lampK = head ? "h" : "t"; m.userData.noPBR = true; o.add(m); } }
+  function litLamps(o){ const f = !!o.userData.flip; for(const m of o.children) if(m.userData.lampK){ const h = m.userData.lampK === "h"; m.material = h ? (f ? LMP.hOff : LMP.hOn) : (f ? LMP.tOn : LMP.tOff); } }   // v159: room = 車内の床・天井の高さ（描かれた窓の奥に車内を描く）
   function buildRailCar0(mk,lead,pan){
     if(MODELS[mk].nose<3) return RB[mk] ? railBody(mk,lead,pan) : commuterBody(mk,lead,pan);
     const key=mk+"/"+lead+"/"+pan;
@@ -17168,7 +17220,7 @@ const JR = (() => {
       const lead = i === 0 || i === ncar - 1, len = lead ? M.lead : M.len;
       const pan = M.pan.includes(i);
       const m = buildRailCar(mk, lead, pan);
-      m.userData.flip = i === ncar - 1 && ncar > 1; cars.push({ m, len, off: total + len / 2 }); total += len + 0.6; g.add(m);
+      m.userData.flip = i === ncar - 1 && ncar > 1; litLamps(m); cars.push({ m, len, off: total + len / 2 }); total += len + 0.6; g.add(m);
     }
     g.visible = false; root.add(g);
     return { L, dir, mk, cars, g, len: total, sv, v: 0, s: 0, state: "run", dwell: 0, stopped: false, turned: false };
@@ -17333,7 +17385,7 @@ const JR = (() => {
     const V = VEHICLES[vkey], M = MODELS[V.mk], g = new THREE.Group(), cars = []; let total = 0;
     for(let i = 0; i < V.n; i++){
       const lead = i === 0 || i === V.n - 1, len = lead ? M.lead : M.len, pan = M.pan.includes(i);
-      const m = buildRailCar(V.mk, lead, pan); m.userData.flip = i === V.n - 1 && V.n > 1;
+      const m = buildRailCar(V.mk, lead, pan); m.userData.flip = i === V.n - 1 && V.n > 1; litLamps(m);
       cars.push({ m, len, off: total + len / 2 }); total += len + 0.6; g.add(m);
     }
     g.userData = { jr: true, cars, len: total, mk: V.mk }; return g;
