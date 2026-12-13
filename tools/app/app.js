@@ -7155,7 +7155,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
     }
     // v118: 陸橋の下・脇の地上の道の舗装の下敷き（走行格子の車道の升、下の段の高さの 7cm 下）。PLATEAU の路面が段の境で消された・
     //       引き上げられた所の穴（地面とその縁の小さな壁がのこぎり歯に見えた。b8 中島竹田橋の東）を同じ舗装でふさぐ。周りが全部車道の升だけ
-    this.nounderg = /[?&]nounderg=1/.test(location.search); this.noufl = /[?&]noundfloat=1/.test(location.search); this.noudeck = /[?&]noundeck=1/.test(location.search); this.noulow = /[?&]noulow=1/.test(location.search);
+    this.nounderg = /[?&]nounderg=1/.test(location.search); this.noufl = /[?&]noundfloat=1/.test(location.search); this.noudeck = /[?&]noundeck=1/.test(location.search); this.noulow = /[?&]noulow=1/.test(location.search); this.ulowD = +((location.search.match(/[?&]ulowd=([\d.]+)/) || [])[1] || 0.12);
     if(Car.G && !/[?&]nobkunder=1/.test(location.search)){ const G = Car.G, st = G.step, inc = new Map(), FL = new Set(); let nu = 0, nfl = 0;
       const key = (i, j) => j * G.nx + i, isK = (i, j) => i >= 0 && j >= 0 && i < G.nx && j < G.nz && G.K[key(i, j)] === 1;
       // 高架下 v119: 1 升を下敷きに入れるか調べる（lim: 下の道がこれより高い升は除く = 床版・取り付けの高さの道）
@@ -7196,9 +7196,9 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
         if(Math.max(P[0][1], P[1][1], P[2][1], P[3][1]) - Math.min(P[0][1], P[1][1], P[2][1], P[3][1]) > 0.35) continue;
         // v135g: 角のどれかが走行の高さ（同じ段、1.2m 以内）より 0.05m 以上高い升は張らない。横に傾いた路面（道の端で下がる所）の上に下敷きの
         //        黒い 2m 升の板が出ていた（b77 の東の端の先 (-1650.5,10.45,-4457)、路面 10.2m）。?nouhi=1 で前のまま
-        // v186: 1 升の真ん中で、この高さより 0.3〜1.6m 下に別の走れる面（作り直した橋の床版など）がある升は張らない。走行格子に古い高さの段が
+        // v186/v191: 1 升の真ん中か角で、その高さより 0.12（?ulowd=）〜1.6m 下に別の走れる面（作り直した橋の床版など）がある升は張らない。走行格子に古い高さの段が
         //       残っていて、首部大橋の北東の取り付け (-1903,5.05,-1781) で床版の 0.9m 上に下敷きの箱（床版にした v119h の板と縁の壁）が並んでいた。?noulow=1 で前のまま
-        if(!this.noulow){ const h2 = Car.hAt(x0 + st / 2, z0 + st / 2, hb - 1.0); if(h2 === h2 && h2 < hb - 0.3 && h2 > hb - 1.6){ this.nulow = (this.nulow || 0) + 1; (this.ulowL || (this.ulowL = [])).push(Math.round(x0), Math.round(z0)); continue; } }
+        if(!this.noulow && [[x0 + st / 2, hb + 0.07, z0 + st / 2], ...P].some(v => { const h2 = Car.hAt(v[0], v[2], v[1] - 1.0); return h2 === h2 && h2 < v[1] - this.ulowD && h2 > v[1] - 1.6; })){ this.nulow = (this.nulow || 0) + 1; (this.ulowL || (this.ulowL = [])).push(Math.round(x0), Math.round(z0)); continue; }
         if(!this.nouhi && !FL.has(kk)){ let hi = false; for(const v of P){ const h = Car.hAt(v[0], v[2], v[1]); if(h === h && Math.abs(h - v[1]) < 1.2 && v[1] > h + 0.05){ hi = true; break; } } if(hi){ this.nuhi = (this.nuhi || 0) + 1; (this.uhiL || (this.uhiL = [])).push(Math.round(x0), Math.round(z0)); continue; } }
         quad(AP, null, P[0], P[3], P[2], P[1]); for(const v of [P[0], P[3], P[2], P[0], P[2], P[1]]) AU.push(v[0] / sa, v[2] / sa); nu++;
         // v119h: 地面より 2m 以上高く路面（road_dem）の無い升（PLATEAU に路面の無い取り付け道・中段。富浜町 (2081,4356)・青江 (-2310,4035)・山陽道の下）は、
