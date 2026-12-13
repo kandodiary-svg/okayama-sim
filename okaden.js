@@ -5573,6 +5573,7 @@ const GroundPBR = (() => {
             diffuseColor.rgb *= 1.0 - 0.38 * gpWet;
           }
         }`)
+        .replace("#include <alphamap_fragment>", "#include <alphamap_fragment>\n#ifdef SNOW_ON\n if(gpF > 0.001){ gpWet = max(gpWet, snWet); gpF *= 1.0 - snC; }\n#endif\n")   // v177: 雪の下は路面の質感・照り返しを消し、轍の濡れた所は濡れた路面に
         .replace("* getShadowMask();", "* (gpSh = getShadowMask()) * mix(1.0, clamp(dot(gpN, uGpSun) / max(uGpSun.y, 0.16), 0.3, 1.8), gpF * step(0.02, uGpSun.y));")
         .replace("#include <envmap_fragment>", `#include <envmap_fragment>
         if(gpF > 0.001){
@@ -5671,6 +5672,282 @@ const StopTops = (() => {
   return { add, at, crossRail, addPost, rails, get n(){ return n; }, get nr(){ return nr; } };
 })();
 const STCUT={box:new THREE.Matrix4(), m:{value:new THREE.Matrix4()}, on:{value:0}};   // v71: 駅舎の東口の抜き
+/* ---------------- v177: 雪（降る雪・積もった雪） ----------------
+   天気は 晴れ / 雨 / 雪（降っている・積もっていく）/ 積雪（雪の翌日の晴れ。降ってはいない）。
+   ・積もる雪は、ほぼすべての材質（three.js の標準の材質）に共通の部品（ShaderChunk）として入れる: 上を向いた面ほど白く、
+     ゆるい傾きの屋根・地面・木の上・車の屋根に積もる。世界座標の揺らぎで縁をまだらにし、薄い時は草や土がのぞく。
+   ・屋根・高架・アーケード・車両の屋根の下には積もらない: カメラの周りを真上から見下ろした「いちばん上の面の高さの地図」を描き
+     （近く 64m・0.125m 刻み と 遠く 1km・1m 刻み）、それより低い面には積もらない。降る雪も同じ地図で屋根の下には落ちない。
+   ・車の通る車線（Traffic の車線と交差点の通り道）は、タイヤの通る 2 本の轍が溶けて濡れた黒い路面、その間と縁はシャーベット状。
+     車線の地図もカメラの周りに描く（近く 160m・0.16m 刻み、遠く 1.5km・0.75m 刻み）。高さも持たせ、高架の下の車線が上の道に写らない。
+   ・値は 1 つの共有の配列 uSnowP（Float32Array）で全材質へ渡す（three r128 は uniform の複製で型付き配列を写さず同じものを指す）。
+     描画先が街のシーン以外（運転台の別シーン・地図）の時は 0 にする。?snow=0 で無効（前と同じ）。 */
+const Snow = (() => {
+  const OFF = /[?&]snow=0/.test(location.search);
+  const P = new Float32Array(20);   // 0 積雪の量 1 車線の融雪 2 きらめき 3 濡れ 4-6 近い高さ地図(cx,cz,1/W) 7-9 遠い高さ地図 10-12 近い車線地図 13-15 遠い車線地図 16-18 カメラの位置（r128 は Lambert に cameraPosition を送らない）
+  const RT = (n, lin) => { const t = new THREE.WebGLRenderTarget(n, n, { minFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, magFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false }); t.texture.generateMipmaps = false; return t; };
+  const NO = LITE ? [256, 512] : [512, 1024], NT = LITE ? [512, 1024] : [1024, 2048];
+  const occ = [RT(NO[0]), RT(NO[1])], trk = [RT(NT[0], true), RT(NT[1], true)];
+  const WO = [64, 1024], WT = [160, 1536];
+  const TEX = [occ[0].texture, occ[1].texture, trk[0].texture, trk[1].texture];
+  const st = { amt: 0, want: 0, melt: 0, spark: 0, wet: 0, falling: false, night: 0 };
+  if(!OFF){
+    // ---- 全材質に入れる部品 ----
+    const C = THREE.ShaderChunk;
+    C.common += `
+uniform float uSnowP[20]; uniform sampler2D uSnowT[4]; varying vec3 vSnW; varying vec3 vSnN;
+float snwH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float snwN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snwH(i), snwH(i + vec2(1.0, 0.0)), f.x), mix(snwH(i + vec2(0.0, 1.0)), snwH(i + vec2(1.0, 1.0)), f.x), f.y); }
+float snwHd(vec4 t){ return (t.r * 65280.0 + t.g * 255.0) / 65535.0 * 400.0 - 50.0; }
+float snwOcc1(sampler2D T, vec2 uv, float px, float y, float tol){
+  float o = 0.0;
+  o += step(tol, snwHd(texture2D(T, uv + vec2(-0.5, -0.5) * px)) - y);
+  o += step(tol, snwHd(texture2D(T, uv + vec2( 0.5, -0.5) * px)) - y);
+  o += step(tol, snwHd(texture2D(T, uv + vec2(-0.5,  0.5) * px)) - y);
+  o += step(tol, snwHd(texture2D(T, uv + vec2( 0.5,  0.5) * px)) - y);
+  return o * 0.25; }
+float snwOcc(vec3 w){
+  vec2 u0 = vec2(w.x - uSnowP[4], uSnowP[5] - w.z) * uSnowP[6] + 0.5;
+  if(all(greaterThan(u0, vec2(0.03))) && all(lessThan(u0, vec2(0.97)))) return snwOcc1(uSnowT[0], u0, 1.0 / ${NO[0]}.0, w.y, 0.22);
+  vec2 u1 = vec2(w.x - uSnowP[7], uSnowP[8] - w.z) * uSnowP[9] + 0.5;
+  if(all(greaterThan(u1, vec2(0.01))) && all(lessThan(u1, vec2(0.99)))) return snwOcc1(uSnowT[1], u1, 1.0 / ${NO[1]}.0, w.y, 1.1);
+  return 0.0; }
+`;
+    C.uv2_vertex = "vSnN = vec3(0.0);\n" + C.uv2_vertex;
+    // 世界座標は modelMatrix から（r128 は Lambert・Basic に viewMatrix・cameraPosition を送らないことがある）
+    C.defaultnormal_vertex += "\n{ vec3 snn = objectNormal;\n#ifdef USE_INSTANCING\n snn = mat3(instanceMatrix) * snn;\n#endif\n vSnN = mat3(modelMatrix) * snn; }\n";
+    C.project_vertex += "\n{ vec4 snp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n snp = instanceMatrix * snp;\n#endif\n vSnW = (modelMatrix * snp).xyz; }\n";
+    C.alphamap_fragment = `
+#define SNOW_ON
+float snC = 0.0, snWet = 0.0, snSp = 0.0;
+#if defined(USE_FOG) && !defined(NO_SNOW) && __VERSION__ >= 300
+if(uSnowP[0] > 0.001 && opacity > 0.75){
+  vec3 snw = vSnW, snCam = vec3(uSnowP[16], uSnowP[17], uSnowP[18]);
+  vec3 snG = cross(dFdx(snw), dFdy(snw)); float snGl = length(snG);
+  snG = snGl > 1e-9 ? snG / snGl : vec3(0.0, 1.0, 0.0);
+  if(dot(snG, snCam - snw) < 0.0) snG = -snG;
+  float snUp = snG.y;
+  if(dot(vSnN, vSnN) > 0.04){ vec3 snV = normalize(vSnN); if(dot(snV, snG) < 0.0) snV = -snV;   // 法線の向きが面の向きと逆のデータもあるので、見えている側にそろえる
+    #ifdef DOUBLE_SIDED
+      snUp = max(snG.y, snV.y);   // 木の葉の板: 樹冠の外向きの法線で上の葉に積もる
+    #else
+      snUp = 0.5 * (snG.y + snV.y);
+    #endif
+  }
+  float snD = distance(snw, snCam);
+  float snA = uSnowP[0];
+  float n1 = snwN(snw.xz * 0.21), n2 = snwN(snw.xz * 1.3 + 7.1);
+  float n3 = mix(snwN(snw.xz * 7.0 + 3.3), 0.5, smoothstep(25.0, 60.0, snD));
+  float snNs = (n1 - 0.5) * 0.55 + (n2 - 0.5) * 0.3 + (n3 - 0.5) * 0.16;
+  float snS = smoothstep(0.42, 0.80, snUp + snNs * 0.25);
+  float cov = snS * smoothstep(0.0, 0.22, snA * 1.25 - 0.18 + snNs);
+  cov *= 1.0 - snwOcc(snw);
+  // 車線: 轍は溶けて濡れ、間と縁はシャーベット
+  float snRd = 0.0, snTk = 0.0;
+  if(uSnowP[1] > 0.001 && snUp > 0.8){
+    vec2 t0 = vec2(snw.x - uSnowP[10], uSnowP[11] - snw.z) * uSnowP[12] + 0.5;
+    vec2 t1 = vec2(snw.x - uSnowP[13], uSnowP[14] - snw.z) * uSnowP[15] + 0.5;
+    vec4 tk = vec4(0.0); float fa = smoothstep(45.0, 70.0, snD);
+    bool in0 = all(greaterThan(t0, vec2(0.01))) && all(lessThan(t0, vec2(0.99)));
+    bool in1 = all(greaterThan(t1, vec2(0.003))) && all(lessThan(t1, vec2(0.997)));
+    if(in0 && fa < 0.999) tk = texture2D(uSnowT[2], t0);
+    if(in1 && (fa > 0.001 || !in0)){ vec4 tf = texture2D(uSnowT[3], t1); tk = in0 ? mix(tk, tf, fa) : tf; }
+    float snLh = tk.b * 250.0 - 50.0;
+    float onL = tk.g * (1.0 - smoothstep(1.2, 2.6, abs(snw.y - snLh)));
+    snTk = tk.r * onL; snRd = onL;
+    float ln = snwN(vec2(dot(snw.xz, vec2(0.7071)), dot(snw.xz, vec2(-0.7071, 0.7071))) * vec2(0.35, 2.2));
+    float melt = uSnowP[1] * clamp(snRd * (0.66 + 0.3 * (n2 - 0.5) + 0.25 * (ln - 0.5)) + snTk * 1.3, 0.0, 1.2);
+    cov *= 1.0 - smoothstep(0.38, 0.86, melt + (n3 - 0.5) * 0.22);
+    snWet = uSnowP[3] * onL * (1.0 - cov);
+  }
+  snWet = max(snWet, uSnowP[3] * 0.45 * snS * (1.0 - cov));
+  snC = clamp(cov, 0.0, 1.0);
+  vec3 snCol = vec3(0.80, 0.82, 0.86) * (0.92 + 0.12 * n3 + 0.06 * (n2 - 0.5)) * mix(1.0, 0.9, smoothstep(0.98, 0.55, snUp));
+  vec3 slush = mix(diffuseColor.rgb, vec3(0.50, 0.50, 0.49), 0.55);
+  float snPart = smoothstep(0.0, 0.5, snC) * (1.0 - smoothstep(0.5, 1.0, snC)) * snRd;
+  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - ${LITE ? 0.3 : 0.62} * snWet), snCol, snC);   /* スマホ（LITE）は路面の空の映り込みが無いので暗くしすぎない */
+  diffuseColor.rgb = mix(diffuseColor.rgb, slush, snPart * 0.6);
+  // 日の当たる雪のきらめき
+  if(uSnowP[2] > 0.01 && snC > 0.5 && snD < 45.0){
+    vec2 cg = floor(snw.xz * 38.0); float h = snwH(cg + floor(snCam.xz * 2.0) * 0.0);
+    vec3 vd = normalize(snCam - snw); float vw = snwH(cg + floor(vd.xz * 9.0) * 17.0);
+    snSp = step(0.996, h * 0.5 + vw * 0.5 + 0.002) * uSnowP[2] * (1.0 - smoothstep(15.0, 45.0, snD)) * snC;
+  }
+}
+#endif
+` + C.alphamap_fragment;
+    C.emissivemap_fragment += "\n#ifdef SNOW_ON\n totalEmissiveRadiance += vec3(snSp * 1.6);\n#endif\n";
+    C.roughnessmap_fragment += "\n#ifdef SNOW_ON\n roughnessFactor = mix(mix(roughnessFactor, 0.12, snWet), 0.82, snC);\n#endif\n";
+    C.metalnessmap_fragment += "\n#ifdef SNOW_ON\n metalnessFactor *= 1.0 - snC;\n#endif\n";
+    for(const k of ["basic", "lambert", "phong", "standard", "physical", "toon", "matcap"]){ const L = THREE.ShaderLib[k]; if(L){ L.uniforms.uSnowP = { value: P }; L.uniforms.uSnowT = { value: TEX }; } }
+    // 描画先が街のシーンの時だけ雪を出す（運転台の別シーン・地図・後処理の板には出さない）
+    const r0 = renderer.render.bind(renderer);
+    renderer.render = function(s, c){ const a = P[0]; if(s !== scene) P[0] = 0; else if(c){ c.updateMatrixWorld(); P[16] = c.matrixWorld.elements[12]; P[17] = c.matrixWorld.elements[13]; P[18] = c.matrixWorld.elements[14]; } try { r0(s, c); } finally { P[0] = a; } };
+  }
+
+  // ---- 真上からの高さの地図 ----
+  const ocam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900); ocam.up.set(0, 0, -1);
+  const hMat = new THREE.ShaderMaterial({
+    vertexShader: "#include <common>\nvarying float vH;\nvoid main(){\n#include <begin_vertex>\n#include <project_vertex>\nvH = vSnW.y; }",
+    fragmentShader: "varying float vH;\nvoid main(){ float v = floor(clamp((vH + 50.0) / 400.0, 0.0, 1.0) * 65535.0); float hi = floor(v / 256.0); gl_FragColor = vec4(hi / 255.0, (v - hi * 256.0) / 255.0, 0.0, 1.0); }",
+    side: THREE.DoubleSide });
+  hMat.toneMapped = false;
+  let hide = [], hideT = -99;
+  function collectHide(){
+    hide = [];
+    scene.traverse(o => { if(!o.visible) return;
+      if(o.isPoints || o.isLine || o.isSprite || o === flakes) { hide.push(o); return; }
+      const m = o.material; if(o.isMesh && m && !Array.isArray(m) && (o.name === "sky" || m.fog === false || m.depthWrite === false || m.colorWrite === false)) hide.push(o); });   // 空の球・霧のかからない物（画面の飾り）・奥行きを書かない光の板は高さに入れない（ガラスの屋根は入れる）
+  }
+  function pass(rt, cx, cz, W){
+    ocam.left = -W / 2; ocam.right = W / 2; ocam.top = W / 2; ocam.bottom = -W / 2; ocam.updateProjectionMatrix();
+    ocam.position.set(cx, 650, cz); ocam.lookAt(cx, 0, cz); ocam.updateMatrixWorld();
+    const bg = scene.background, fog = scene.fog, sa = renderer.shadowMap.autoUpdate, ex = renderer.toneMappingExposure, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), prev = renderer.getRenderTarget();
+    const vis = hide.map(o => o.visible); hide.forEach(o => o.visible = false);
+    scene.background = null; scene.fog = null; scene.overrideMaterial = hMat; renderer.shadowMap.autoUpdate = false; renderer.toneMappingExposure = 1;
+    try { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, false); renderer.render(scene, ocam); }
+    finally { scene.background = bg; scene.fog = fog; scene.overrideMaterial = null; renderer.shadowMap.autoUpdate = sa; renderer.toneMappingExposure = ex; renderer.setClearColor(cc, ca); renderer.setRenderTarget(prev); hide.forEach((o, i) => o.visible = vis[i]); }
+  }
+  // ---- 車線の地図（轍 R・車線の幅 G・高さ B） ----
+  let tScene = null, tBuilt = false;
+  function buildTracks(){
+    if(tBuilt || !Traffic.ready) return; tBuilt = true;
+    const pos = [], uu = [];
+    for(const g of Traffic.segs){ if(!g.lane && g.kind === "u") continue; const A = g.P.P, n = g.P.n; if(!A || n < 2) continue;
+      // 点は細かい（0.5m ほど）ので、2.5m 以上・向きが 4 度以上変わる所だけ残す
+      const K = [0]; for(let i = 1; i < n - 1; i++){ const j = K[K.length - 1]; const d = Math.hypot(A[i * 3] - A[j * 3], A[i * 3 + 2] - A[j * 3 + 2]); if(d < 0.8) continue;
+        const t1 = Math.atan2(A[i * 3 + 2] - A[j * 3 + 2], A[i * 3] - A[j * 3]), t2 = Math.atan2(A[i * 3 + 5] - A[i * 3 + 2], A[i * 3 + 3] - A[i * 3]); let da = Math.abs(t1 - t2); if(da > Math.PI) da = 2 * Math.PI - da;
+        if(d >= 2.5 || da > 0.07 || Math.abs(A[i * 3 + 1] - A[j * 3 + 1]) > 0.4) K.push(i); }
+      K.push(n - 1);
+      for(let q2 = 0; q2 < K.length - 1; q2++){ const i = K[q2], i2 = K[q2 + 1];
+        const ax = A[i * 3], ay = A[i * 3 + 1], az = A[i * 3 + 2], bx = A[i2 * 3], by = A[i2 * 3 + 1], bz = A[i2 * 3 + 2];
+        let dx = bx - ax, dz = bz - az; const L = Math.hypot(dx, dz); if(L < 0.05) continue; dx /= L; dz /= L;
+        const ex = 0.3 * dx, ez = 0.3 * dz, nx = -dz * 1.75, nz = dx * 1.75;   // 少し前後に伸ばして継ぎ目をなくす
+        const q = [[ax - ex + nx, ay, az - ez + nz, 1.75], [ax - ex - nx, ay, az - ez - nz, -1.75], [bx + ex + nx, by, bz + ez + nz, 1.75], [bx + ex - nx, by, bz + ez - nz, -1.75]];
+        for(const k of [0, 1, 2, 2, 1, 3]){ pos.push(q[k][0], q[k][1], q[k][2]); uu.push(q[k][3]); }
+      } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("aU", new THREE.Float32BufferAttribute(uu, 1));
+    const m = new THREE.ShaderMaterial({
+      vertexShader: "attribute float aU; varying float vU; varying float vY; void main(){ vU = aU; vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      uniforms: { uSig: { value: 0.24 } },
+      fragmentShader: "uniform float uSig; varying float vU; varying float vY; void main(){ float a = abs(vU); float tr = exp(-pow((a - 0.82) / uSig, 2.0)) * mix(1.0, 0.75, step(0.3, uSig)); float band = 1.0 - smoothstep(1.15, 1.72, a); gl_FragColor = vec4(tr, band, clamp((vY + 50.0) / 250.0, 0.0, 1.0), 1.0); }",
+      side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+    m.toneMapped = false;
+    const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; tScene = new THREE.Scene(); tScene.add(mesh); tScene.userData.m = m;
+    console.log("snow tracks", pos.length / 18);
+  }
+  function tpass(rt, cx, cz, W){
+    ocam.left = -W / 2; ocam.right = W / 2; ocam.top = W / 2; ocam.bottom = -W / 2; ocam.updateProjectionMatrix();
+    ocam.position.set(cx, 650, cz); ocam.lookAt(cx, 0, cz); ocam.updateMatrixWorld();
+    const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), prev = renderer.getRenderTarget(), ex = renderer.toneMappingExposure;
+    renderer.toneMappingExposure = 1;
+    tScene.userData.m.uniforms.uSig.value = Math.max(0.3, W / rt.width * 0.9);   // 遠い地図（0.75m 刻み）では轍を太らせて消えないように
+    try { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, false); renderer.render(tScene, ocam); }
+    finally { renderer.setClearColor(cc, ca); renderer.setRenderTarget(prev); renderer.toneMappingExposure = ex; }
+  }
+
+  // ---- 降る雪（光の粒）: カメラの周りの箱の中を、世界の座標で落ちてくる。箱の外へ出た粒は反対側から入る ----
+  let flakes = null; const FU = { uT: { value: 0 }, uCam: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2(0.5, 0.2) }, uCol: { value: new THREE.Color(0xeef2f6) }, uPx: { value: 800 }, uK: { value: 1 },
+    uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uFar: { value: 400 }, uSnowP: { value: P }, uSnowT: { value: TEX } };
+  function buildFlakes(){
+    const L = [[LITE ? 16000 : 45000, 18, 14], [LITE ? 16000 : 40000, 80, 40]], N = L[0][0] + L[1][0];
+    const a = new Float32Array(N * 4), b = new Float32Array(N * 3); let k = 0;
+    for(const [n, box, h] of L) for(let i = 0; i < n; i++, k++){ a.set([Math.random(), Math.random(), Math.random(), Math.random()], k * 4); b.set([box, h, i / n], k * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute("aR", new THREE.Float32BufferAttribute(a, 4)); g.setAttribute("aB", new THREE.Float32BufferAttribute(b, 3));
+    const m = new THREE.ShaderMaterial({ uniforms: FU, transparent: true, depthWrite: false, depthTest: true,
+      vertexShader: `uniform float uT; uniform vec3 uCam; uniform vec2 uWind; uniform float uPx; uniform float uK; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uFar;
+        uniform float uSnowP[20]; uniform sampler2D uSnowT[4];
+        attribute vec4 aR; attribute vec3 aB; varying float vA; varying float vL; varying float vSoft;
+        float hd(vec4 t){ return (t.r * 65280.0 + t.g * 255.0) / 65535.0 * 400.0 - 50.0; }
+        void main(){
+          float box = aB.x, hh = aB.y;
+          float big = step(0.93, aR.w);
+          float sp = mix(0.75, 1.35, fract(aR.w * 7.3)) * mix(1.0, 1.25, big);
+          vec3 p = aR.xyz * vec3(box, hh, box);
+          float ph = aR.w * 61.0;
+          p.y -= uT * sp;
+          p.xz += uWind * uT * mix(0.8, 1.2, fract(aR.w * 3.1)) + vec2(sin(uT * 0.9 + ph), cos(uT * 0.7 + ph * 1.3)) * 0.35 + vec2(sin(uT * 2.3 + ph * 2.0), 0.0) * 0.08;
+          vec3 org = uCam - vec3(box * 0.5, hh * 0.45, box * 0.5);
+          p = org + mod(p - org, vec3(box, hh, box));
+          vA = step(aB.z, uK);
+          // 屋根・高架・車両の下には降らない
+          vec2 u0 = vec2(p.x - uSnowP[4], uSnowP[5] - p.z) * uSnowP[6] + 0.5;
+          vec2 u1 = vec2(p.x - uSnowP[7], uSnowP[8] - p.z) * uSnowP[9] + 0.5;
+          float top = -999.0;
+          if(all(greaterThan(u0, vec2(0.0))) && all(lessThan(u0, vec2(1.0)))) top = hd(texture2D(uSnowT[0], u0));
+          else if(all(greaterThan(u1, vec2(0.0))) && all(lessThan(u1, vec2(1.0)))) top = hd(texture2D(uSnowT[1], u1));
+          vA *= step(top - 0.1, p.y);
+          vec4 mv = viewMatrix * vec4(p, 1.0);
+          float d = -mv.z;
+          float sz = mix(0.013, 0.024, fract(aR.w * 13.7)) * mix(1.0, 2.0, big);
+          float px = sz * uPx / max(d, 0.05);
+          float blur = 1.0 + 3.0 * smoothstep(1.5, 0.3, d);     // ごく近い粒はぼけて大きく薄い
+          vSoft = smoothstep(0.6, 3.0, px);
+          vA *= clamp(px / 1.6, 0.0, 1.0) * smoothstep(0.25, 0.8, d) * (1.0 - smoothstep(uFar * 0.6, uFar, d)) / blur;
+          // 前照灯に照らされる粒
+          vec3 hv = p - uHead.xyz; float hl = length(hv);
+          vL = uHead.w * smoothstep(0.82, 0.95, dot(hv / max(hl, 0.01), uHeadD)) * smoothstep(2.0, 4.0, hl) * (1.0 - smoothstep(10.0, 45.0, hl));   // 夜の前照灯の中の粒（ぼけた手前の粒は光らせない）
+          gl_PointSize = clamp(max(px, 1.6) * blur, 1.0, 72.0);
+          gl_Position = projectionMatrix * mv;
+          if(vA < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        }`,
+      fragmentShader: `uniform vec3 uCol; varying float vA; varying float vL; varying float vSoft;
+        void main(){ vec2 q = gl_PointCoord - 0.5; float r = length(q) * 2.0; float a = mix(1.0 - smoothstep(0.55, 1.0, r), (1.0 - smoothstep(0.15, 1.0, r)) * 0.9, vSoft) * vA;
+          if(a < 0.003) discard; gl_FragColor = vec4(uCol * (1.0 + vL * 1.6), a * 0.92); }` });
+    m.toneMapped = true;
+    flakes = new THREE.Points(g, m); flakes.frustumCulled = false; flakes.renderOrder = 5; flakes.visible = false; flakes.name = "snowflakes"; scene.add(flakes);
+  }
+
+  const last = { o0: null, o1: null, t0: null, t1: null, tm: 0 };
+  let tA = 0, frameN = 0;
+  // 天気が変わった時（Env.apply）
+  function set(mode, time){   // mode: 0 なし 1 降っている 2 積もって晴れ
+    const p = time; st.night = p.night;
+    if(OFF){ return; }
+    const was = st.want; st.falling = mode === 1; st.want = mode ? 1 : 0;
+    if(!mode){ st.amt = 0; }
+    else if(!was || st.amt <= 0){ st.amt = mode === 2 ? 1 : 0.62; }
+    if(mode === 2) st.amt = 1;
+    st.melt = mode === 1 ? 0.8 : mode ? 1.35 : 0;   // 降っている間は車線にも薄く積もる、翌日は轍が黒く出る st.spark = mode === 2 ? (p.night > 0.5 ? 0 : 1) : (mode === 1 && p.night < 0.5 ? 0.12 : 0);
+    st.wet = mode ? (mode === 1 ? 1 : 0.8) : 0;
+    if(mode && !flakes) buildFlakes();
+    if(flakes) flakes.visible = mode === 1;
+    if(mode){ last.o0 = last.o1 = last.t0 = last.t1 = null; hideT = -99; }
+    FU.uCol.value.setRGB(...(p.night > 0.5 ? [0.30, 0.32, 0.36] : time.time === "evening" ? [0.86, 0.80, 0.78] : [0.93, 0.95, 0.97]));
+    P[0] = st.amt; P[1] = st.melt; P[2] = st.spark; P[3] = st.wet;
+  }
+  const _d = new THREE.Vector3();
+  function frame(dt, head){
+    if(OFF || !st.want){ P[0] = 0; return; }
+    frameN++;
+    // 降っている間は少しずつ深くなる（4 分ほどで最大）
+    if(st.falling && st.amt < 1) st.amt = Math.min(1, st.amt + dt / 240);
+    P[0] = st.amt; P[1] = st.melt; P[2] = st.spark; P[3] = st.wet;
+    const cp = camera.position, now = performance.now() / 1000;
+    if(now - hideT > 3){ hideT = now; collectHide(); }
+    // 地図: 遠いものは動いた時だけ、近い高さの地図は車両に乗っている間は 2 コマに 1 回（自分の車両の床に積もらないよう）
+    const snap = (v, W, n) => Math.round(v / (W / n)) * (W / n);
+    const moving = (typeof Walk !== "undefined" && Walk.active) || S.running || (typeof Car !== "undefined" && Car.C.active);
+    const need = (k, x, z, lim) => !last[k] || Math.hypot(x - last[k][0], z - last[k][1]) > lim;
+    { const x = snap(cp.x, WO[1], NO[1]), z = snap(cp.z, WO[1], NO[1]); if(need("o1", x, z, 220)){ pass(occ[1], x, z, WO[1]); last.o1 = [x, z]; P[7] = x; P[8] = z; P[9] = 1 / WO[1]; } }
+    { const x = snap(cp.x, WO[0], NO[0]), z = snap(cp.z, WO[0], NO[0]);
+      const dyn = moving && !LITE ? frameN % 2 === 0 : false;
+      if(dyn || need("o0", x, z, 6) || now - last.tm > 1.5){ pass(occ[0], x, z, WO[0]); last.o0 = [x, z]; last.tm = now; P[4] = x; P[5] = z; P[6] = 1 / WO[0]; } }
+    buildTracks();
+    if(tScene){
+      { const x = snap(cp.x, WT[1], NT[1]), z = snap(cp.z, WT[1], NT[1]); if(need("t1", x, z, 300)){ tpass(trk[1], x, z, WT[1]); last.t1 = [x, z]; P[13] = x; P[14] = z; P[15] = 1 / WT[1]; } }
+      { const x = snap(cp.x, WT[0], NT[0]), z = snap(cp.z, WT[0], NT[0]); if(need("t0", x, z, 30)){ tpass(trk[0], x, z, WT[0]); last.t0 = [x, z]; P[10] = x; P[11] = z; P[12] = 1 / WT[0]; } }
+    } else P[1] = 0;
+    if(flakes && flakes.visible){
+      tA += dt; FU.uT.value = tA % 3600; FU.uCam.value.copy(cp);
+      FU.uPx.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+      FU.uFar.value = Math.max(60, Math.min(160, scene.fog.far * 0.5));
+      if(head && head.intensity > 0){ FU.uHead.value.set(head.position.x, head.position.y, head.position.z, st.night > 0.3 ? 0.8 : 0); _d.copy(head.target.position).sub(head.position).normalize(); FU.uHeadD.value.copy(_d); } else FU.uHead.value.w = 0;
+    }
+  }
+  window.__Snow = { st, P, occ, trk, get flakes(){ return flakes; } };
+  return { set, frame, st, P, enabled: !OFF };
+})();
 const Env = (() => {
   const LOOK0 = /[?&]look=0/.test(location.search);   // v154: ?look=0 で前の光（太陽と日陰の差が小さい・霞なし）
   const P = {
@@ -5679,7 +5956,7 @@ const Env = (() => {
     evening: LOOK0 ? { sun:[-0.86,0.2,0.1], sunC:0xffa15a, sunI:0.98, hemi:[0xf2c8a8,0x4a3d36,0.47], hz:[0,0,0,0], skyL:0xf3b98a, skyH:0x6d7fa6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 } : { sun:[-0.86,0.2,0.1], sunC:0xffac68, sunI:1.26, hemi:[0xe2c8c0,0x8a6c56,0.74], hz:[0xe8bfa0,0xffc88c,0.0030,0.55], skyL:0xf3b98a, skyH:0x6d7fa6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 },
     night:   { sun:[-0.3,0.7,0.5], sunC:0x8da6d6, sunI:0.12, hemi:[0x40506e,0x14161c,0.32], hz:[0x182030,0x202838,0.0012,0.25], skyL:0x1a2438, skyH:0x05080f, fog:0x141a26, near:150, far:1100, exp:0.9, night:1 },
   };
-  const st = { time:"noon", rain:false };
+  const st = { time:"noon", rain:false, snow:0, wet:false };   // v177: snow 0 なし / 1 降っている / 2 積もって晴れ。wet = 雨か雪が降っている
   const NIGHT_U = { value:0 }, WET_U = { value:0 };
   const patched = new WeakSet();   // v29: 読み込み・解放をくり返すので、捨てた材質を持ち続けない
   // 窓明かり（v36）: 実際の窓（外壁材質はガラス部分、写真の外壁は世界座標の窓格子）だけが灯る。
@@ -5836,35 +6113,40 @@ const Env = (() => {
     rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color:0xb8c4d0, transparent:true, opacity:0.45 })); rain.frustumCulled=false; rain.visible=false; scene.add(rain);
   }
   function apply(){
-    const p = P[st.time], wet = st.rain;
+    const p = P[st.time], wet = st.rain, sn = st.snow, fall = sn === 1, nt = p.night > 0.5;
     SUN_DIR = new THREE.Vector3(...p.sun).normalize();
-    sun.color.setHex(p.sunC); sun.intensity = p.sunI * (wet ? 0.35 : 1);
-    hemi.color.setHex(p.hemi[0]); hemi.groundColor.setHex(p.hemi[1]); hemi.intensity = p.hemi[2] * (wet ? 0.85 : 1);
+    sun.color.setHex(p.sunC); sun.intensity = p.sunI * (wet ? 0.35 : fall ? 0.13 : 1);
+    hemi.color.setHex(p.hemi[0]); hemi.groundColor.setHex(p.hemi[1]); hemi.intensity = p.hemi[2] * (wet ? 0.85 : fall ? 1.18 : 1);
+    if(sn){ hemi.groundColor.lerp(new THREE.Color(nt ? 0x39414e : 0xdfe4ea), 0.6); if(fall) hemi.color.lerp(new THREE.Color(nt ? 0x3a4250 : 0xe8ecf0), 0.5); }   // v177: 雪の照り返し・雪空の一様な光
     const L = new THREE.Color(p.skyL), H = new THREE.Color(p.skyH);
     if(wet){ const grey = new THREE.Color(p.night>0.5 ? 0x121620 : 0x9aa2aa); L.lerp(grey, 0.7); H.lerp(grey, 0.75); }
+    if(fall){ L.lerp(new THREE.Color(nt ? 0x1c2029 : st.time === "evening" ? 0xb9b4b4 : 0xc6cbd1), 0.85); H.lerp(new THREE.Color(nt ? 0x0f1218 : st.time === "evening" ? 0x8e8f99 : 0xa9b0b9), 0.85); }
     const sky = scene.getObjectByName("sky");
     if(sky){ const g=sky.geometry, pp=g.attributes.position, col=g.attributes.color; for(let i=0;i<pp.count;i++){ const t=Math.max(0,pp.getY(i)/3000); const c=L.clone().lerp(H,Math.pow(t,0.38)); col.setXYZ(i,c.r,c.g,c.b); } col.needsUpdate=true; }
     const fogC = new THREE.Color(p.fog); if(wet) fogC.lerp(new THREE.Color(p.night>0.5?0x10141c:0xa3aab0), 0.6);
-    scene.fog.color.copy(fogC); scene.fog.near = wet ? p.near*0.45 : p.near; scene.fog.far = wet ? p.far*0.55 : p.far; scene.background.copy(fogC);
+    if(fall) fogC.lerp(new THREE.Color(nt ? 0x1b1f27 : st.time === "evening" ? 0xbdb6b4 : 0xcacfd4), 0.8); else if(sn) fogC.lerp(new THREE.Color(nt ? 0x161b25 : 0xdde3ea), 0.3);
+    scene.fog.color.copy(fogC); scene.fog.near = wet ? p.near*0.45 : fall ? p.near*0.16 : p.near; scene.fog.far = wet ? p.far*0.55 : fall ? p.far*0.30 : p.far; scene.background.copy(fogC);   // v177: 降雪の見通しは雨よりずっと短い
     if(LITE){ scene.fog.near = Math.min(scene.fog.near, 260); scene.fog.far = Math.min(scene.fog.far, 1200); }   // v81: スマホは遠くを読む範囲が狭いので、霧を少し手前に
     FOG_BASE.near = scene.fog.near; FOG_BASE.far = scene.fog.far;
     FACADE_UNIFORMS.uSkyTop.value.copy(H); FACADE_UNIFORMS.uSkyHor.value.copy(L);
     { const CL = { morning: [0xfbeee2, 0xa9a9b6], noon: [0xf7f8fa, 0xb3bcc9], evening: [0xffc89a, 0x6e5a66], night: [0x2a3242, 0x0d1118] }[st.time] || [0xf7f8fa, 0xb3bcc9];   // v42: 雲
       SKY_U.uSun.value.copy(SUN_DIR); SKY_U.uSunC.value.setHex(p.sunC); if(p.night > 0.5) SKY_U.uSunC.value.multiplyScalar(0.55);
-      SKY_U.uCloudC.value.setHex(CL[0]); SKY_U.uCloudS.value.setHex(CL[1]); SKY_U.uCloud.value = wet ? 0.95 : (st.time === "evening" ? 0.5 : 0.36); SKY_U.uStar.value = wet ? 0 : (p.night > 0.5 ? 1 : 0);
+      SKY_U.uCloudC.value.setHex(CL[0]); SKY_U.uCloudS.value.setHex(CL[1]); SKY_U.uCloud.value = (wet || fall) ? (fall ? 1.0 : 0.95) : (st.time === "evening" ? 0.5 : 0.36); SKY_U.uStar.value = (wet || fall) ? 0 : (p.night > 0.5 ? 1 : 0);
+      if(fall){ SKY_U.uCloudC.value.lerp(new THREE.Color(p.night > 0.5 ? 0x1a1e26 : 0xcdd2d8), 0.8); SKY_U.uCloudS.value.lerp(new THREE.Color(p.night > 0.5 ? 0x0d1015 : 0xa2a9b2), 0.8); }
       if(wet){ SKY_U.uCloudC.value.lerp(new THREE.Color(p.night > 0.5 ? 0x161a22 : 0xa4abb3), 0.6); SKY_U.uCloudS.value.lerp(new THREE.Color(p.night > 0.5 ? 0x0b0d12 : 0x7c838c), 0.6); } }
     SkyEnv.update();   // v152: 空の映り込みを撮り直す
     GroundPBR.env(SUN_DIR, sun.color.clone().multiplyScalar(sun.intensity * (p.night > 0.5 ? 0.15 : 1)), wet);
-    Post.haze(p.hz, wet, SUN_DIR);   // v161: 太陽の方向へ明るい霞（空気遠近）
-    NIGHT_U.value = p.night; Veh.setNight(p.night); Veh.setRain(wet);   // v41.14: 雨の日は車の窓に水滴・ワイパー
+    Post.haze(p.hz, wet || fall, SUN_DIR);   // v161: 太陽の方向へ明るい霞（空気遠近）
+    NIGHT_U.value = p.night; Veh.setNight(p.night); Veh.setRain(wet || fall);   // v177: 雪も窓に溶けた雪の水滴・ワイパー
+    Snow.set(sn, Object.assign({ time: st.time }, p));   // v41.14: 雨の日は車の窓に水滴・ワイパー
     for(const [k, m] of Object.entries(MATS)){ const kind = k.replace(/_\d+$/,""); apply1(m, kind); }
     buildLamps(); if(lamps){ lamps.visible = p.night > 0.3; lamps.material.opacity = p.night; }
     if(!rain) buildRain(); rain.visible = wet;
     // 自分の車・電車の前照灯（夜・雨）
     if(!head){ head = new THREE.SpotLight(0xfff2d8, 0, 90, 0.45, 0.6, 1.2); head.castShadow=false; scene.add(head); scene.add(head.target); }
-    head.intensity = (p.night > 0.3 || wet) ? 1.6 : 0;
+    head.intensity = (p.night > 0.3 || wet) ? 1.6 : 0;   // v177: 昼の雪では前照灯の光だまりを出さない（白い雪の上で白く飛ぶ）
     const sb=document.querySelectorAll(".time-opt"); sb.forEach(b=>b.classList.toggle("on", b.dataset.time===st.time));
-    document.querySelectorAll(".rain-opt").forEach(b=>{ b.classList.toggle("on", st.rain); b.textContent = st.rain ? "天気: 雨" : "天気: 晴れ"; });
+    document.querySelectorAll(".rain-opt").forEach(b=>{ b.classList.toggle("on", st.rain); b.textContent = "天気: " + wxName(); });
   }
   const _v = new THREE.Vector3(), _f = new THREE.Vector3();
   function tick(dt){
@@ -5884,10 +6166,17 @@ const Env = (() => {
     }
   }
   let timeHook = null;   // v41.7: 時間帯が変わったら時計も合わせる（Clock が登録）
-  function set(time, rainOn){ const prev = st.time; if(time) st.time=time; if(rainOn!==undefined) st.rain=rainOn; apply(); if(time && time!==prev && timeHook) timeHook(time); }
+  function set(time, rainOn, snow){ const prev = st.time; if(time) st.time=time; if(rainOn!==undefined) st.rain=rainOn; if(snow!==undefined) st.snow = snow | 0; else if(rainOn) st.snow = 0;
+    if(st.snow) st.rain = false; st.wet = st.rain || st.snow === 1; apply(); if(time && time!==prev && timeHook) timeHook(time); }
+  // v177: 天気の切り替え（M・メニュー）: 晴れ → 雨 → 雪 → 積雪（晴れ）→ 晴れ
+  const WX = ["clear", "rain", "snow", "snowy"];
+  function wx(){ return st.rain ? "rain" : st.snow === 1 ? "snow" : st.snow === 2 ? "snowy" : "clear"; }
+  function wxName(){ return { clear: "晴れ", rain: "雨", snow: "雪", snowy: "積雪（晴れ）" }[wx()]; }
+  function setWx(w){ set(null, w === "rain", w === "snow" ? 1 : w === "snowy" ? 2 : 0); }
+  function cycleWx(){ setWx(WX[(WX.indexOf(wx()) + 1) % WX.length]); }
   const order=["morning","noon","evening","night"];
   function cycle(){ set(order[(order.indexOf(st.time)+1)%order.length]); }
-  return { patch, set, tick, cycle, st, apply, NIGHT_U, setTimeHook(f){ timeHook = f; } };
+  return { patch, set, tick, cycle, st, apply, NIGHT_U, wx, wxName, setWx, cycleWx, get head(){ return head; }, setTimeHook(f){ timeHook = f; } };
 })();
 
 /* ---------------- v41.7: 時計（どのモードでも、画面に「今の時刻」を出す） ----------------
@@ -7488,7 +7777,7 @@ function buildWater(g, buf, lazy){
         W.mk=()=>{ const geo=gen(wc); geo.computeBoundingSphere();
           // v31: GPU に送った後に配列を捨てる（WebGL が戻った時は同じ計算で作り直す）
           GeoMem.release(geo, ["position", "uv", "normal"], ()=>{ const t=gen(wc); return { position:t.attributes.position.array, uv:t.attributes.uv.array, normal:t.attributes.normal.array }; });
-          const m=new THREE.Mesh(geo, wm); m.name="water"; m.receiveShadow=true; world.add(m); W.mesh=m; };
+          wm.defines = Object.assign(wm.defines || {}, { NO_SNOW: "" }); const m=new THREE.Mesh(geo, wm); m.name="water"; m.receiveShadow=true; world.add(m); W.mesh=m; };
         W.drop=()=>{ world.remove(W.mesh); W.mesh.geometry.dispose(); W.mesh=null; };
         WATER_TILES.push(W); if(!W.lazy) W.mk(); }
     }
@@ -11829,7 +12118,7 @@ const Traffic = (()=>{
           if((nAct-(had?1:0))>=cap || !spawnCar(c, center, 200, 450, true)){ if(had) nAct--; c.type=null; } else if(!had) nAct++; } }
       let add=0; while(cars.length<MAXN && nAct<cap && add++<30){ const c={id:cars.length}; if(spawnCar(c, center, 20, 420, false)){ cars.push(c); nAct++; } else break; }
     }
-    const wetK = Env.st.rain ? 0.86 : 1, gapK = Env.st.rain ? 1.3 : 1;   // v41.14: 雨は車間を 3 割広く、強いブレーキを控える
+    const wetK = Env.st.snow ? 0.74 : Env.st.rain ? 0.86 : 1, gapK = Env.st.snow ? 1.6 : Env.st.rain ? 1.3 : 1;   // v177: 雪道はさらにゆっくり・車間を広く   // v41.14: 雨は車間を 3 割広く、強いブレーキを控える
     queueJunctions(dt,simT);
     for(const c of cars){
       if(!c.type) continue;
@@ -14757,7 +15046,7 @@ const Snd = (() => {
         b.nb.frequency.setTargetAtTime(350 + C.rpm * 0.28, t, 0.08); b.ng.gain.setTargetAtTime((C.fall ? 0 : (inside ? 0.05 : 0.07)) * (0.15 + thr * 0.9) * (0.4 + rr), t, 0.08);
         b.wf.frequency.setTargetAtTime(600 + sp * 45, t, 0.2); b.wg.gain.setTargetAtTime((inside ? 0.22 : 0.10) * Math.min(1, (sp / 38) * (sp / 38)), t, 0.15);
       }
-      set(eng.road, (inside ? 0.3 : 0.22) * Math.min(1, sp / 18) * (Env.st.rain ? 1.35 : 1));
+      set(eng.road, (inside ? 0.3 : 0.22) * Math.min(1, sp / 18) * (Env.st.wet ? 1.35 : 1));
     } else if(bus){
       set(eng.car, 0);
       const BXo=S.mode==="bus"&&BusX.on, run=BXo?(BusX.X.eng?1:0):1;   // v136: 上級者モードは実際の回転数（アイドル 600〜2,800 r/min）。エンジンが止まっていれば鳴らさない
@@ -14774,7 +15063,7 @@ const Snd = (() => {
       if(eng.bus) eng.bus.src.playbackRate.setTargetAtTime(0.78+load*0.69,t,0.16);
       set(eng.bus,(inside?0.27+(door?0.10:0):0.51)*(0.55+throttle*0.64+(exb?0.18:0))*shift*run, run?0.1:0.06);
       set(eng.cabin, inside ? Math.min(0.44,0.13+sp*0.017) : 0);
-      set(eng.road,(inside?0.22:0.43)*sm(0,19,sp)*(Env.st.rain?1.20:1));
+      set(eng.road,(inside?0.22:0.43)*sm(0,19,sp)*(Env.st.wet?1.20:1));
       eng.lp.frequency.setTargetAtTime(exb?(inside?520:760):(inside?880:1630)+(door?300:0)+throttle*1300+load*490,t,0.13);
       const brake=C.brk||0;
       if(brake>=0.10) busBrakePeak=Math.max(busBrakePeak,brake);
@@ -14789,7 +15078,7 @@ const Snd = (() => {
       set(eng.bus, 0); set(eng.cabin, 0);
       if(eng.car) eng.car.src.playbackRate.setTargetAtTime(0.8 + r * 1.7, t, 0.06);
       set(eng.car, (inside ? 0.3 : 0.42) * (0.5 + C.thr * 0.7));
-      set(eng.road, (inside ? 0.55 : 0.4) * Math.min(1, sp / 18) * (Env.st.rain ? 1.35 : 1));   // v41.14: 濡れた路面は「シャー」と大きい
+      set(eng.road, (inside ? 0.55 : 0.4) * Math.min(1, sp / 18) * (Env.st.wet ? 1.35 : 1));   // v41.14: 濡れた路面は「シャー」と大きい
       eng.lp.frequency.setTargetAtTime(1100 + C.thr * 4000 + r * 2500, t, 0.08);
     }
     if(eng.road) eng.road.src.playbackRate.setTargetAtTime(0.7 + Math.min(sp, 30) / 30 * 0.6, t, 0.2);
@@ -14800,7 +15089,7 @@ const Snd = (() => {
     // v143: 合成の層（エンジンの爆発音・吸気・風切り・路面の低い唸り）
     const x = driveLayer();
     if(x){
-      const rough = C.rough || 1, wet = Env.st.rain ? 1.15 : 1, thr = C.fall ? 0 : (C.thr || 0);
+      const rough = C.rough || 1, wet = Env.st.wet ? 1.15 : 1, thr = C.fall ? 0 : (C.thr || 0);
       // 風切り: 速さの 2 乗。車内はこもって小さく、外は明るく大きく。バイクは bikeVoice の風があるので控えめ
       const w = Math.min(1.3, (sp / 30) * (sp / 30));
       x.wind.g.gain.setTargetAtTime((bike ? 0.08 : inside ? (bus ? 0.13 : 0.2) : 0.16) * w, t, 0.2);
@@ -16054,10 +16343,10 @@ const Cab = (() => {
     const light=S._cabLight??1;
     if(VehPBR.on){ cabSky.intensity=0.18+0.47*light; dl.intensity=0.10+0.95*light; } else { cabSky.intensity=0.23+0.72*light; dl.intensity=0.10+0.45*light; }   /* v156: 窓からの光を強く・まわりの光を弱く（影がはっきりし、立体感が出る） */
     kitUpdate(S);
-    if (isHS) { hsWipe(S.t, Env.st.rain); updateHS(dt, S); return; }
-    if (isJC) { jcWipe(S.t, Env.st.rain); updateJC(dt, S); if (urara.visible) drawUrara(S); return; }
-    if (isLC) { lcWipe(S.t, Env.st.rain); updateLC(dt, S); return; }
-    legacyWipe(S.t, Env.st.rain);
+    if (isHS) { hsWipe(S.t, Env.st.wet); updateHS(dt, S); return; }
+    if (isJC) { jcWipe(S.t, Env.st.wet); updateJC(dt, S); if (urara.visible) drawUrara(S); return; }
+    if (isLC) { lcWipe(S.t, Env.st.wet); updateLC(dt, S); return; }
+    legacyWipe(S.t, Env.st.wet);
     // ハンドル角: ドラッグ中は指に追従、それ以外はノッチ位置へ滑らかに
     if (!st.drag || st.drag.w !== "mc") st.mcAng += (api.getMC() * MC_STEP - st.mcAng) * Math.min(1, dt * 14);
     if (!st.drag || st.drag.w !== "bv") st.bvAng += (api.getBV() * BV_STEP - st.bvAng) * Math.min(1, dt * 14);
@@ -16572,7 +16861,7 @@ const Car = (() => {
     // v41.17→18: キー・パッドの切れ角の上限を「横加速度」で決める（横加速度 = v²·tan(舵角)/軸距 なので、上限 g から 舵角 = atan(g·軸距/v²)・ハンドル角 = 舵角×ギア比）。
     //   g は速度で変える: 50 km/h 以下は滑る寸前（グリップの 0.95 倍＝交差点の角や街なかのカーブを曲がれる強さ）、そこから 90 km/h にかけてなめらかに kbLat（乗り心地の判定を超えない強さ）まで下げる。
     //   → 高速は押しっぱなしでも滑らず、低〜中速は従来どおり曲がれる（v41.17 は全速度を kbLat にしたため、30 km/h 付近の角や 45 km/h 付近のカーブを曲がり切れなかった）。雨は ×0.8（雨の路面のグリップ 0.78 に合わせる）。パッドはアナログなので ×1.3。Shift（スポーツ）は従来の上限
-    const tpr = Math.max(0, Math.min(1, (vv - 13.9) / 11.1)), tp = tpr * tpr * (3 - 2 * tpr), gv = (P.grip * 9.8 * 0.95 + (P.kbLat - P.grip * 9.8 * 0.95) * tp) * (Env.st.rain ? 0.8 : 1);
+    const tpr = Math.max(0, Math.min(1, (vv - 13.9) / 11.1)), tp = tpr * tpr * (3 - 2 * tpr), gv = (P.grip * 9.8 * 0.95 + (P.kbLat - P.grip * 9.8 * 0.95) * tp) * (Env.st.snow ? 0.55 : Env.st.rain ? 0.8 : 1);   // v177: 雪道（スタッドレス）は横のグリップ ×0.55
     const latCap = (k) => vv > 1.5 ? Math.min(oldMax, Math.atan(k * gv * P.L / (vv * vv)) * P.ratio) : oldMax;
     const maxW = sport ? oldMax : latCap(1), maxWp = sport ? oldMax : latCap(1.3);
     // 切るスピードも横加速度の増え方（ジャーク）で決める: 押し始め 24 m/s³・切り返し 36 m/s³ 相当（高速ほど遅くして 7・14 m/s³ まで。低速は従来の 11／18 rad/s が上限。従来は 50 km/h で 54・100 km/h で 220 m/s³ 相当と、ほぼ一瞬）。手を離したときの戻りは 36→14 m/s³ 相当（上限 16 rad/s）
@@ -16601,11 +16890,11 @@ const Car = (() => {
     else {
     a += fwd * C.thr * drive;
     if (C.thr < 0.05 && sp < 1.8 && !brkIn && !C.fall) a += fwd * (bus ? 0.48 : P.bike ? 0.25 : 0.35) * (1 - sp / 1.8); }
-    const wet = Env.st.rain;
-    let brakeA = (C.brk * P.brake + (key[" "] ? 6 : 0) + (BX && BusX.X.pb ? 6.5 : 0)) * (wet ? 0.85 : 1);   // v136: パーキングブレーキ（ばねブレーキ）   // v41.14: 雨の路面は止まりにくい（ブレーキ ×0.85・横のグリップ ×0.78）
-    if(bus) brakeA=Math.min(brakeA,P.grip*9.8*(wet ? 0.78 : 1));
+    const wet = Env.st.rain || !!Env.st.snow, icy = !!Env.st.snow;
+    let brakeA = (C.brk * P.brake + (key[" "] ? 6 : 0) + (BX && BusX.X.pb ? 6.5 : 0)) * (icy ? 0.6 : wet ? 0.85 : 1);   // v177: 雪道はブレーキ ×0.6   // v136: パーキングブレーキ（ばねブレーキ）   // v41.14: 雨の路面は止まりにくい（ブレーキ ×0.85・横のグリップ ×0.78）
+    if(bus) brakeA=Math.min(brakeA,P.grip*9.8*(icy ? 0.5 : wet ? 0.78 : 1));
     // v41.19: バイクは前後のタイヤの力（ブレーキ＋横）の合計がグリップの円を超えないように ABS が絞る（Space の急ブレーキだけは ABS なし＝傾いたまま踏むと転ぶ）。転倒中は路面を滑って止まる
-    const brakeRaw = Math.min(brakeA, P.grip * 9.8 * (wet ? 0.78 : 1));   // バイクの最大の減速はタイヤのグリップまで（ABS 前の値）
+    const brakeRaw = Math.min(brakeA, P.grip * 9.8 * (icy ? 0.5 : wet ? 0.78 : 1));   // バイクの最大の減速はタイヤのグリップまで（ABS 前の値）
     if (P.bike) { brakeA = brakeRaw; if (!key[" "]) brakeA *= C.absK === undefined ? 1 : C.absK; if (C.fall) brakeA = 4.6 * (wet ? 0.85 : 1); }
     const resist = (P.bike ? 0.12 + 0.00052 * sp * sp : 0.12 + 0.00045 * sp * sp) + (C.thr < 0.05 && !BX ? 0.25 : 0);   // v136: 上級者モードのエンジンブレーキは BusX.drive の中           // 転がり・空気・エンジンブレーキ
     // 勾配
@@ -16762,7 +17051,8 @@ const Car = (() => {
     // 桃太郎大通り（岡山駅前〜）の東行き車線が見つからない場合は近くの車道へ
     if (G && kindAt(C.x, C.z) !== 1) { outer: for (let r = 1; r < 40; r++) for (let a = 0; a < 16; a++) { const x = 60 + Math.cos(a / 16 * 6.283) * r, z = 6.5 + Math.sin(a / 16 * 6.283) * r; if (kindAt(x, z) === 1) { C.x = x; C.z = z; break outer; } } }
     C.h = hAt(C.x, C.z); camPos.set(0, 0, 0);
-    if (P.bike) { C.msg = Env.st.rain ? "雨です。路面が滑りやすいので、浅めに傾けて。←→ は長押しするほど深く傾きます" : "バイクです。←→ を長押しするほど深く傾いて、しっかり曲がります（Space の急ブレーキは傾いたままだと転倒）"; C.msgT = 7; }
+    if (P.bike) { C.msg = Env.st.snow ? "雪道です。タイヤが滑りやすいので、ほとんど傾けずにゆっくり。急ブレーキは転倒します" : Env.st.rain ? "雨です。路面が滑りやすいので、浅めに傾けて。←→ は長押しするほど深く傾きます" : "バイクです。←→ を長押しするほど深く傾いて、しっかり曲がります（Space の急ブレーキは傾いたままだと転倒）"; C.msgT = 7; }
+    else if (Env.st.snow) { C.msg = Env.st.snow === 1 ? "雪です。路面が滑りやすく、見通しも悪いので、ゆっくり・車間を大きく。ブレーキは早めにやさしく" : "雪が積もっています。日陰や橋の上は凍っています。ゆっくり・ブレーキは早めに"; C.msgT = 6; }
     else if (Env.st.rain) { C.msg = "雨です。路面が滑りやすいので、車間を広めに。ワイパーが動いています"; C.msgT = 5; }
   }
   function stop() { C.active = false; car.visible = false; camera.up.set(0, 1, 0); lookEnd(); if (camera.near < 0.2 || camera.fov !== 56) { camera.near = 0.3; camera.fov = 56; camera.updateProjectionMatrix(); } }
@@ -16819,7 +17109,7 @@ const DriveR = (() => {
     let e = ba;
     if(old(V) && !eb){ const k = Math.max(0, Math.min(1, v / 25)), hi = Math.max(0, Math.min(1, (v - 60) / 40)); e *= 1 + 0.28 * (1 - k * k * (3 - 2 * k)) - 0.10 * hi; }
     // 雨: 粘着の限界を超えると滑走（効きが落ちる。緩めると再粘着）
-    const lim = Env.st.rain ? (V.hs ? 2.3 : 3.4) - 0.004 * v : 99;
+    const lim = Env.st.snow ? (V.hs ? 2.0 : 2.8) - 0.004 * v : Env.st.rain ? (V.hs ? 2.3 : 3.4) - 0.004 * v : 99;
     if(e > lim){ slide = true; e = lim * (0.80 + 0.05 * Math.sin(S.t * 23)); } else if(slide && e < lim * 0.93) slide = false;
     st.slide = slide && v > 1;
     if(st.slide && S.t - msgT > 9){ msgT = S.t; setSubtitle("滑走: 雨でレールが滑っています。ブレーキを 1〜2 段緩めると効きが戻ります。"); }
@@ -16829,7 +17119,7 @@ const DriveR = (() => {
   function power(dt, cmd, V, v){
     const rate = cmd > tr ? (V.hs ? 1.5 : old(V) ? 2.45 : 3.0) : 7.0;
     tr += Math.max(-rate * dt, Math.min(rate * dt, cmd - tr));
-    let e = tr; const lim = Env.st.rain && !V.hs ? 2.25 - 0.01 * v : 99;
+    let e = tr; const lim = Env.st.snow && !V.hs ? 1.9 - 0.01 * v : Env.st.rain && !V.hs ? 2.25 - 0.01 * v : 99;
     if(e > lim){ spin = true; e = lim * (0.72 + 0.06 * Math.sin(S.t * 31)); } else if(spin && e < lim * 0.93) spin = false;
     st.spin = spin && cmd > 0;
     if(st.spin && S.t - msgT > 9){ msgT = S.t; setSubtitle("空転: 雨で車輪が滑っています。ノッチを 1 段戻してください。"); }
@@ -17199,9 +17489,9 @@ function emergency(){ S.mc=0; setBV(NB()+1); }
 function toggleView(){ S.view=S.view==="cab"?"chase":"cab"; resetRailCab(); $("view-toggle").textContent=S.view==="cab"?"⟲":"⌂"; $("ui").classList.toggle("cab", S.view==="cab"); }
 document.addEventListener("keydown",e=>{ if(typing() || e.ctrlKey || e.metaKey || e.altKey) return; if((S.mode==="car"||S.mode==="bus") && !e.repeat && (e.key==="t"||e.key==="T")){ rescue(); return; } }, true);
 // 時間帯（N）・天気（M）の切り替え（どのモードでも）
-document.addEventListener("keydown",e=>{ if(e.repeat || typing() || e.ctrlKey || e.metaKey || e.altKey) return; if(e.key==="n"||e.key==="N"){ if(Clock.inSession()?!Clock.serviceLocked:!$("menu")?.classList.contains("scheduled")) Env.cycle(); } else if((e.key==="m"||e.key==="M") && !(typeof Walk!=="undefined" && Walk.active)){ Env.set(null, !Env.st.rain); } });   // v79: 徒歩では M は音のオン/オフ（雨は切り替えない）
+document.addEventListener("keydown",e=>{ if(e.repeat || typing() || e.ctrlKey || e.metaKey || e.altKey) return; if(e.key==="n"||e.key==="N"){ if(Clock.inSession()?!Clock.serviceLocked:!$("menu")?.classList.contains("scheduled")) Env.cycle(); } else if((e.key==="m"||e.key==="M") && !(typeof Walk!=="undefined" && Walk.active)){ Env.cycleWx(); } });   // v79: 徒歩では M は音のオン/オフ（雨は切り替えない）
 document.querySelectorAll(".time-opt").forEach(b=>b.addEventListener("click",()=>{ if(!Clock.inSession() && !$("menu").classList.contains("scheduled")) Env.set(b.dataset.time); }));
-document.querySelectorAll(".rain-opt").forEach(b=>b.addEventListener("click",()=>Env.set(null, !Env.st.rain)));
+document.querySelectorAll(".rain-opt").forEach(b=>b.addEventListener("click",()=>Env.cycleWx()));
 /* v41.8: クラクション。音に加えて、前方の止まっている車・道をふさぐ人に聞こえる（車・バス・路面電車・JR 共通） */
 function doHorn(){
   Snd.horn();
@@ -17816,9 +18106,9 @@ function applyMenu(){
   menu.querySelectorAll(".time-opt").forEach(button=>{button.disabled=scheduled;});
   const period=scheduled ? Clock.period(serviceTime) : Env.st.time;
   const tm = scheduled ? serviceTime : Clock.startT(), hh = String(Math.floor(tm / 3600)).padStart(2, "0") + ":" + String(Math.floor(tm / 60) % 60).padStart(2, "0");
-  const key = [m, l1, l2, tag, ic, hh, Env.st.rain].join("|");
+  const key = [m, l1, l2, tag, ic, hh, Env.wx()].join("|");
   $("dest-1").textContent = l1; $("dest-2").textContent = l2; const te = $("dest-tag"); te.textContent = tag; te.style.display = tag ? "" : "none";
-  $("dest-ic").setAttribute("href", "#ic-" + ic); $("dest-clock").textContent = hh; $("dest-wx").textContent = (Clock.TAGS[period] || "") + "・" + (Env.st.rain ? "雨" : "晴れ");
+  $("dest-ic").setAttribute("href", "#ic-" + ic); $("dest-clock").textContent = hh; $("dest-wx").textContent = (Clock.TAGS[period] || "") + "・" + Env.wxName();
   if(key !== _bd){ if(_bd){ const bd = $("dest"); bd.classList.remove("flip"); void bd.offsetWidth; bd.classList.add("flip"); } _bd = key; }
   if(!$("start").disabled) $("start-label").textContent = m === "walk" ? ({ tram: "岡山駅前電停から歩く", bus: "東口バスのりばから歩く", jr: "JR 岡山駅から歩く" }[($("walk-start") || {}).value] || C.go.free) : (C.go[play] || C.go.free);
 }
@@ -18405,7 +18695,7 @@ const Peds = (() => {
     for(const a of ["iTop", "iBot", "iHair", "iExtra"]) at[a].needsUpdate = true;
   }
   /* ---- 人の多さ ---- */
-  function timeK(){ const t = Env.st.time; return (t === "night" ? 0.3 : t === "morning" ? 0.8 : t === "evening" ? 1.1 : 1.0) * (Env.st.rain ? 0.6 : 1.0); }
+  function timeK(){ const t = Env.st.time; return (t === "night" ? 0.3 : t === "morning" ? 0.8 : t === "evening" ? 1.1 : 1.0) * (Env.st.rain ? 0.6 : Env.st.snow === 1 ? 0.5 : Env.st.snow ? 0.75 : 1.0); }
   const NARROW_K = 0.35;   // v35: 車と共用の細い道を歩く人は少なく
   const DENS = 1 / 22;   // 人の多さ 1.0 の歩道で 22m に 1 人（両側の合計）
   function nearCells(cx, cz, r){ const out = []; const i0 = Math.floor((cx - r) / CS), i1 = Math.floor((cx + r) / CS), j0 = Math.floor((cz - r) / CS), j1 = Math.floor((cz + r) / CS);
@@ -18596,7 +18886,7 @@ const Peds = (() => {
   function update(dt, t, center){
     if(!ready) return; fixPhases();
     const hi = S.mode === "heli" && Heli.H.active && Heli.H.agl > 160;
-    U.uRain.value = Env.st.rain ? 1 : 0;
+    U.uRain.value = Env.st.wet ? 1 : 0;   // v177: 雪の日も傘
     poolT -= dt; if(!pool || poolT <= 0 || Math.hypot(center.x - poolAt.x, center.z - poolAt.z) > 40){ rebuildPool(center.x, center.z); poolT = 3; }
     const nb = Math.min(MAXB, Math.round(target * 0.12)), np = Math.min(MAXP, target - nb);
     respT -= dt;
@@ -18674,7 +18964,7 @@ const Peds = (() => {
         const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > 260 * 260) continue;
         if(o.ci == null){ o.seed = Math.random() * 1000; o.ci = HumanKit.pickChar(o.seed, o.sc < 0.8 ? { tag: "young" } : null); o.tint = HumanKit.tintOf(o.seed, [1, 1, 1, 1], o.ci); }
         const k = hkScale(o); _q.setFromAxisAngle(_up, o.yaw); _v.set(o.x, o._y, o.z); _s.set(k, k, k); _m.compose(_v, _q, _s);
-        hkG.add(o.ci, _m, o.ph, o.walk, o.seed, o.tint, Env.st.rain ? o.ext : null);
+        hkG.add(o.ci, _m, o.ph, o.walk, o.seed, o.tint, Env.st.wet ? o.ext : null);
       }
       // v175: 自転車も写実に: 自転車は止めてある自転車と同じ素材（スタンドは上げる）、乗る人は HumanKit の「こぐ」動き（phase 1 周 = ペダル 1 回転）
       const bkOK = FgStreet.ok && HumanKit.chars[0] && HumanKit.chars[0].clips.ride;
@@ -18784,7 +19074,7 @@ const Peds = (() => {
         set(i, mat, ph, walk){ mats[i].copy(mat); an[i * 2] = ph; an[i * 2 + 1] = walk; },
         look(i, o){ if(o && o.ci != null && o.umb == null) o.umb = o.ext || pick(UMB); looks[i] = (o && o.ci != null) ? o : mk(o || {}); },
         rand(){ return mk({ top: pick(TOPS), bot: pick(BOTS), hair: pick(HAIR), ext: pick(UMB) }); },
-        commit(k){ G.begin(); for(let i = 0; i < k; i++){ const L = looks[i] || (looks[i] = mk({})); G.add(L.ci, mats[i], an[i * 2], an[i * 2 + 1], L.seed, L.tint, Env.st.rain && !(opts && opts.indoor) && an[i * 2 + 1] > -0.5 && L.outdoor ? L.umb : null, opts && opts.lod); } G.end(); },
+        commit(k){ G.begin(); for(let i = 0; i < k; i++){ const L = looks[i] || (looks[i] = mk({})); G.add(L.ci, mats[i], an[i * 2], an[i * 2 + 1], L.seed, L.tint, Env.st.wet && !(opts && opts.indoor) && an[i * 2 + 1] > -0.5 && L.outdoor ? L.umb : null, opts && opts.lod); } G.end(); },
         cycle(i, walk){ const L = looks[i]; return L ? HumanKit.cycle(L.ci, walk) : 1.26; },
         height(i){ const L = looks[i], c = L && HumanKit.chars[L.ci]; return c ? c.height : 1.72; } };
     }
@@ -21033,7 +21323,7 @@ const Prefs = (() => {
     const q = (s) => document.querySelector(s);
     const m = q(".mode-opt.on"), l = q(".look-opt.on"), h = q(".hstart-opt.on"), sh = q(".shadow-opt"), dp = q(".dia-opt");
     st.set = { mode: m && m.dataset.mode, route: S.key, veh: S.vehicle, look: l && l.dataset.look, shadow: sh ? sh.classList.contains("on") : true, dia: dp ? dp.classList.contains("on") : true,
-               lookV: 2, time: Env.st.time, rain: Env.st.rain, hstart: h && h.dataset.start, sound: st.set.sound !== false,
+               lookV: 2, time: Env.st.time, rain: Env.st.rain, snow: Env.st.snow, hstart: h && h.dataset.start, sound: st.set.sound !== false,
                play: Object.assign({}, S.playBy), cveh: S.cveh, qsel: { heli: Quest.sel.heli, car: Quest.sel.car },
                jr: JRSEL && JRSEL.def ? { key: JRSEL.def.key, veh: JRSEL.vkey, cat: JRSEL.cat && JRSEL.cat.id, typ: JRSEL.typ && JRSEL.typ.k, t: JRSEL.dep ? JRSEL.dep.t : null } : (st.set.jr || null),   // v46: ページを移っても同じ選択で始めるため、JR の路線・車両、車の出発地（山陽道の場所・向き）も覚える
                cstart: S.carStart, mwPlace: ($("mw-place") || {}).value, mwDir: S.mwDir, wstart: ($("walk-start") || {}).value };
@@ -21061,7 +21351,7 @@ const Prefs = (() => {
       else if(s.dia === false){ S.playBy.tram = "free"; S.playBy.bus = "free"; }   // v41.6 までの「ダイヤ運行: なし」
       if(s.cveh === "sedan" || s.cveh === "truck" || s.cveh === "bike") S.cveh = s.cveh;
       if(s.qsel){ if(typeof s.qsel.heli === "string") Quest.sel.heli = s.qsel.heli; if(typeof s.qsel.car === "string") Quest.sel.car = s.qsel.car; }
-      if(s.time || s.rain != null) Env.set(s.time || null, !!s.rain);
+      if(s.time || s.rain != null) Env.set(s.time || null, !!s.rain, s.snow | 0);
       if(s.hstart) click('.hstart-opt[data-start="' + s.hstart + '"]');
       if(s.jr && (s.jr.cat || s.jr.key)) restoreJRPick(s.jr);
       if(s.cstart) click('.cstart-opt[data-cs="' + s.cstart + '"]');
@@ -22250,6 +22540,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
      乗ってしばらくのあいさつ → 走っている間は 25〜50 秒おきに、そばの名所・遅れ・なめらかな運転・世間話。ぶつかる・急ブレーキなどは、その場で声が出る */
   const TALK = {
     hello: { d: ["よろしゅうお願いします。", "お願いしますけぇな。急がんでもええけぇ、安全にな。"], s: ["よろしくお願いします。", "お願いします。急がなくて大丈夫ですよ。"] },
+    snow: { d: ["雪じゃなぁ。岡山の街中で積もるんは珍しいで。", "雪道じゃけぇ、ゆっくりでええよ。"], s: ["雪ですね。岡山の街なかで積もるのは珍しいですね。", "雪道ですから、ゆっくりで大丈夫ですよ。"] },
     rain: { d: ["雨じゃなぁ。晴れの国いうても、降る時は降るんじゃなぁ。", "雨の日は運転しにくかろう。気ぃつけてな。"], s: ["雨ですね。晴れの国といっても、降るときは降りますね。", "雨の日の運転は大変でしょう。気をつけてくださいね。"] },
     night: { d: ["こねぇな遅うにすみません。", "夜遅うまで、ご苦労さんじゃなぁ。"], s: ["遅い時間にすみません。", "遅くまでお疲れさまです。"] },
     morn: { d: ["朝から忙しいなぁ。", "朝は道が混むけぇなぁ。"], s: ["朝は道が混みますね。", "朝から忙しいですね。"] },
@@ -22288,7 +22579,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
   }
   function openingLine(R){
     if(R.tour) return ["初めての岡山なんです。楽しみです。", "観光で来ました。道中、よろしくお願いします。"][Math.floor(rnd() * 2)];
-    const h = hr(); const k = Env.st.rain ? "rain" : (h >= 22 || h < 5) ? "night" : (h >= 7 && h < 9.5) ? "morn" : (h >= 10 && h < 16 && !Env.st.rain) ? "fine" : "hello";
+    const h = hr(); const k = Env.st.rain ? "rain" : Env.st.snow ? "snow" : (h >= 22 || h < 5) ? "night" : (h >= 7 && h < 9.5) ? "morn" : (h >= 10 && h < 16 && !Env.st.rain) ? "fine" : "hello";
     return tkPick(R, TALK[k]);
   }
   function talkTick(dt, m){
@@ -22563,7 +22854,7 @@ const NaviMap = (() => {
     g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 2); g.lineTo(0, 8); g.lineTo(lpx, 8); g.lineTo(lpx, 2); g.stroke(); g.fillStyle = "#fff"; g.font = "bold " + Math.round(D * 0.052) + "px sans-serif"; g.textAlign = "center"; g.fillText(len >= 1000 ? (len / 1000) + " km" : len + " m", lpx / 2, -3); g.restore();
   }
   function update(dt){
-    const act = (S.mode === "car" && Car.C.active) || (S.mode === "heli" && Heli.H.active);
+    const act = (S.mode === "car" && Car.C.active);
     if(act !== on){ on = act; root.classList.toggle("on", on); if(on) cache = null; }
     if(!on) return;
     if(S.mode !== lastMode){ lastMode = S.mode; zi = S.mode === "heli" ? 3 : 1; cache = null; }
@@ -27500,7 +27791,7 @@ const Pause = (() => { let on = false, el = null;
 window.__Pause = Pause;
 let _skyObj = null;
 function loop(now){
-  if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now)){ Post.render(scene,camera); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
+  if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now)){ Snow.frame(0, Env.head); Post.render(scene,camera); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   const driving=S.mode==="bus" || (S.mode==="tram" && S.running);
   // 描画が遅れても物理の刻みを維持する。長いタブ中断からの復帰で一度に進めない。
@@ -27537,6 +27828,7 @@ function loop(now){
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky) sky.position.copy(camera.position);
   FgProps.tick(camera.position); FgStreet.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   Post.render(scene,camera);   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
