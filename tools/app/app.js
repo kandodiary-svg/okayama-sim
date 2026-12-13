@@ -7566,6 +7566,7 @@ function makeCarBody(withPanto,dest){
     // 角まで回り込む大きな前面窓（高さの上 60%）
     const wy=Fp(3.08), wb=Fp(LV.lampBand?1.50:1.46);
     exteriorPanel(c,0,wy-4,w,wb-wy+8,"#14191c");
+    c.canvas.__glass=[[-0.01,1-(wb-2)/h,1.01,1-(wy+44)/h,0]];   // v154: 徒歩モードの内張りで抜く窓（行先表示の下から）
     momoGlass(c,LV.lampBand?10:0,wy,LV.lampBand?w-20:w,wb-wy,true);
     exteriorPanel(c,112,wy+8,160,34,"#0d1113");
     exteriorLettering(c,dest||"東山",192,wy+26,24,"#ffc766",150);
@@ -7680,6 +7681,7 @@ function tram3000Textures(kind, dest){
     g.fillStyle=L.sash; g.fillRect(4,h*0.13,w-8,h*0.47);
     // ほぼ同じ幅の 3 枚窓（中央は平らな面 u 0.34〜0.66、左右は折れ面）。窓の間に柱
     glass(10,h*0.15,72,h*0.43); glass(92,h*0.15,72,h*0.43); glass(174,h*0.15,72,h*0.43);
+    g.canvas.__glass=[10,92,174].map(x=>[(x+2)/w,1-0.575,(x+70)/w,1-0.155,0.01]);   // v154
     g.fillStyle=L.sash; for(const x of [10,92,174]) g.fillRect(x,h*0.27,72,3);
     if(kind==="t3007"){ g.fillStyle=L.line; g.fillRect(0,h*0.125,w,2); g.fillRect(8,h*0.13,2,h*0.47); g.fillRect(w-10,h*0.13,2,h*0.47); }   // 窓回りの細い金の線
     g.fillStyle="#f4f1e6"; g.fillRect(70,h*0.02,116,h*0.1); g.fillStyle="#111"; g.textAlign="center"; g.textBaseline="middle";
@@ -7819,9 +7821,11 @@ function tram7000Textures(lv, dest){
     if(lv.raked){   // 上の角が丸い 1 枚の大きな窓（前面の高さの上 55%）
       g.fillStyle="#2a3034"; g.beginPath(); g.roundRect ? g.roundRect(10,h*0.04,w-20,h*0.45,[26,26,4,4]) : g.rect(10,h*0.04,w-20,h*0.45); g.fill();
       const gr=g.createLinearGradient(0,h*0.06,0,h*0.47); gr.addColorStop(0,"#5b6d76"); gr.addColorStop(0.5,"#93a6ae"); gr.addColorStop(1,"#62747c"); g.fillStyle=gr; g.fillRect(15,h*0.06,w-30,h*0.41); dy=h*0.08;
+      g.canvas.__glass=[[17/w,1-0.465,(w-17)/w,1-0.18,0.04]];   // v154: 内張りで抜く窓（行先表示の下）
     } else {        // 2 枚窓（細い中柱、幅の 2%）
       g.fillStyle="#1a1d20"; g.fillRect(12,h*0.13,w-24,h*0.47);
       glass(16,h*0.145,109,h*0.44); glass(131,h*0.145,109,h*0.44); dy=h*0.02;
+      g.canvas.__glass=[[18/w,1-0.58,123/w,1-0.15,0.01],[133/w,1-0.58,238/w,1-0.15,0.01]];   // v154
     }
     g.strokeStyle="#22272b"; g.lineWidth=3; g.beginPath(); g.moveTo(40,h*0.54); g.lineTo(110,h*0.36); g.stroke();
     for(const cx of [30,w-30]){ g.fillStyle="#2b3034"; g.fillRect(cx-24,h*0.75,48,22); g.fillStyle="#fff7da"; g.beginPath(); g.arc(cx-11,h*0.75+11,8,0,7); g.arc(cx+11,h*0.75+11,8,0,7); g.fill(); g.fillStyle="#b0262b"; g.fillRect(cx-8,h*0.75+26,16,7); }
@@ -10480,17 +10484,23 @@ function railJointKick(d, v){ if(railKicks.length<24) railKicks.push({t:performa
 function resetRailCab(){
   railKicks.length=0;
   resetMotion(railCab.pitch); resetMotion(railCab.roll); resetMotion(railCab.bounce);
-  railCab.lastV=0; railCab.ready=false; railCab.glance=0; railCab.left=false; railCab.right=false; S._headYaw=0; S._cabLight=null;
+  railCab.lastV=0; railCab.ready=false; railCab.glance=0; railCab.left=false; railCab.right=false; railCab.back=false; railCab.drag=null; S._headYaw=0; S._cabLight=null;
 }
 function railGlance(e, down){
   const k=e.key.toLowerCase();
-  if(k!=="q" && k!=="e") return;
+  if(k!=="q" && k!=="e" && k!=="z") return;
   if(down && (!S.running || S.mode!=="tram" || S.view!=="cab" || typing() || e.altKey || e.ctrlKey || e.metaKey)) return;
-  railCab[k==="q"?"left":"right"]=down;
+  railCab[k==="q"?"left":k==="e"?"right":"back"]=down;
 }
 addEventListener("keydown", e=>railGlance(e,true));
 addEventListener("keyup", e=>railGlance(e,false));
-addEventListener("blur", ()=>{ railCab.left=false; railCab.right=false; });
+addEventListener("blur", ()=>{ railCab.left=false; railCab.right=false; railCab.back=false; railCab.drag=null; });
+/* v154: 運転台の画面（ハンドル以外の所）を指・マウスでドラッグすると、その分だけ左右・後ろを見回せる。離すと正面へ戻る（車・バスの運転席と同じ） */
+{ const cv=renderer.domElement;
+  cv.addEventListener("pointerdown", e=>{ if(!S.running || S.mode!=="tram" || S.view!=="cab" || Cab.dragging() || (e.pointerType==="mouse" && e.button!==0) || railCab.drag) return; railCab.drag={id:e.pointerId,x0:e.clientX,yaw:0}; });
+  cv.addEventListener("pointermove", e=>{ const d=railCab.drag; if(!d || d.id!==e.pointerId) return; if(Cab.dragging()){ railCab.drag=null; return; } const dx=e.clientX-d.x0; d.yaw=Math.abs(dx)<6?0:Math.max(-3.05,Math.min(3.05,dx*0.0075)); });
+  const end=e=>{ if(railCab.drag && railCab.drag.id===e.pointerId) railCab.drag=null; };
+  addEventListener("pointerup", end); addEventListener("pointercancel", end); }
 function updateRailCab(dt){
   const V=VEH(), lead=V.jr && S.car?.userData.cars?.[0];
   const offset=lead ? lead.off : V.jr ? V.eyeBack + 8 : V.front/2 - 0.6;
@@ -10517,7 +10527,8 @@ function updateRailCab(dt){
   { const now=performance.now(); for(let i=railKicks.length-1;i>=0;i--){ const k=railKicks[i]; if(k.t>now) continue; railKicks.splice(i,1);
       railCab.bounce.speed+=k.v*(V.hs?0.10:V.jr?0.30:0.38); railCab.roll.speed+=(Math.random()-0.5)*k.v*(V.hs?0.01:0.05); railCab.pitch.speed+=k.v*(V.jr?0.004:0.008); } }
   const bounce=dampMotion(railCab.bounce,buzz,V.hs ? 9 : 13,dt)*motion;
-  railCab.glance+=(((railCab.left?1:0)-(railCab.right?1:0))*0.24-railCab.glance)*(1-Math.exp(-dt*8));
+  // v154: 左右は真横の窓の外まで、Z で後ろ（仕切り）まで見回せる（運転室を閉じた部屋にしたので、どこを向いても外が透けない）
+  railCab.glance+=(Math.max(-3.05,Math.min(3.05,((railCab.left?1:0)-(railCab.right?1:0))*1.05+(railCab.back?3.05:0)+(railCab.drag?railCab.drag.yaw:0)))-railCab.glance)*(1-Math.exp(-dt*8));
   S._headYaw=railCab.glance;
   const light=V.hs && JR.playerTun(pos) ? 0.32 : Math.max(0.29, Math.min(1, (hemi.intensity+sun.intensity*0.3)/0.9));
   S._cabLight=S._cabLight==null ? light : S._cabLight+(light-S._cabLight)*(1-Math.exp(-dt*3));
@@ -12047,7 +12058,6 @@ const Cab = (() => {
   jbox(1.3, 0.05, 0.05, jm(0x2c3a4a), -0.25, 0.60, -0.99);           // 日よけ（巻き上げた状態）
   jbox(2.4, 0.06, 0.8, JM.ceil, 0, 0.72, -0.6);
   jbox(0.4, 0.015, 0.14, new THREE.MeshBasicMaterial({ color: 0xf6f3ea }), 0, 0.685, -0.55);
-  for(const sx of [-1, 1]) jbox(0.04, 1.4, 1.0, JM.wall, sx * 1.15, 0.0, -0.5);
   // 計器・モニタ・時刻表の描画
   function drawJMON(S){
     const c = dJM.c, g = c.getContext("2d"), n = S.notch, nxt = S.stops && S.stops[S.stopIndex], dist = nxt ? Math.max(0, Math.round(nxt.arc - S.pos)) : 0, tm = (typeof Clock !== "undefined" && Clock.hms) ? Clock.hms() : "";
@@ -12203,6 +12213,131 @@ const Cab = (() => {
       m.map=texture; m.needsUpdate=true;
     });
   }
+
+  /* ================= v154: 運転室を閉じた部屋にする =================
+     これまでの運転台は前の机・窓枠だけで、横の壁は途中まで、天井・後ろは無かった。左右を見ると柱の外側のすき間から外がそのまま見え、
+     縦長の画面では窓の上からも外が見えていた。側壁（側窓・乗務員扉の窓つき）・天井・床・前面の窓の上下と角・後ろの仕切りを足して、
+     どちらを向いても窓以外から外が見えないようにする。後ろの仕切りは絵（仕切りの窓ごしの客室・扉）。 */
+  function paintCabin(g, x, y, w, h, st){   // 仕切りの窓ごしに見える客室（1 点透視）
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+    const cx = x + w / 2, cy = y + h * 0.46, fw = w * 0.16, fh = h * 0.24, L = x, R = x + w, T = y, B = y + h;
+    const quad = (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill(); };
+    const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const fl = [cx - fw, cy + fh], fr = [cx + fw, cy + fh], tl = [cx - fw, cy - fh], tr = [cx + fw, cy - fh];
+    quad([[L, T], [R, T], tr, tl], st.ceil); quad([[L, B], [R, B], fr, fl], st.floor);
+    for(const sd of [0, 1]){ const o0 = sd ? [R, T] : [L, T], o1 = sd ? [R, B] : [L, B], i0 = sd ? tr : tl, i1 = sd ? fr : fl;
+      quad([o0, o1, i1, i0], st.wall);
+      const band = (a, b, col) => quad([lerp(o0, o1, a), lerp(o0, o1, b), lerp(i0, i1, b), lerp(i0, i1, a)], col);
+      band(0.30, 0.62, st.sky || "#b9cdd6");                                   // 窓の帯
+      for(let k = 1; k < 7; k++){ const t = 1 - Math.pow(0.62, k), a = lerp(lerp(o0, o1, 0.28), lerp(i0, i1, 0.28), t), b = lerp(lerp(o0, o1, 0.64), lerp(i0, i1, 0.64), t); g.strokeStyle = st.wall; g.lineWidth = Math.max(2, w * 0.022 * (1 - t)); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }   // 窓の柱
+      band(0.70, 0.90, st.seat); band(0.66, 0.705, st.seat2 || st.seat);    // 座席
+      if(st.strap){ g.strokeStyle = "rgba(240,240,232,.85)"; for(let k = 1; k < 8; k++){ const t = 1 - Math.pow(0.7, k), p = lerp(lerp(o0, o1, 0.10), lerp(i0, i1, 0.10), t), xx = p[0] + (sd ? -1 : 1) * w * 0.10 * (1 - t), r = h * 0.022 * (1 - t) + 1; g.lineWidth = Math.max(1, r * 0.35); g.beginPath(); g.moveTo(xx, p[1]); g.lineTo(xx, p[1] + r * 2.2); g.stroke(); g.beginPath(); g.arc(xx, p[1] + r * 3.2, r, 0, 7); g.stroke(); } } }
+    quad([lerp([L, T], tl, 0.0), lerp([L, T], tl, 1), lerp([cx - w * 0.06, T], [cx - fw * 0.35, cy - fh], 1), [cx - w * 0.06, T]], "rgba(255,250,235,.0)");
+    g.fillStyle = st.lamp || "rgba(255,250,236,.92)"; for(const sx of [-1, 1]){ g.beginPath(); g.moveTo(cx + sx * w * 0.20, T); g.lineTo(cx + sx * w * 0.26, T); g.lineTo(cx + sx * fw * 0.55, cy - fh); g.lineTo(cx + sx * fw * 0.42, cy - fh); g.closePath(); g.fill(); }
+    quad([tl, tr, fr, fl], st.end || "#c9cbc8"); g.fillStyle = st.endDoor || "#3a4044"; g.fillRect(cx - fw * 0.42, cy - fh * 0.72, fw * 0.84, fh * 1.72);
+    const sh = g.createLinearGradient(0, T, 0, B); sh.addColorStop(0, "rgba(0,0,0,.10)"); sh.addColorStop(0.5, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,.22)"); g.fillStyle = sh; g.fillRect(x, y, w, h);
+    g.fillStyle = "rgba(190,215,225,.10)"; g.fillRect(x, y, w, h);              // ガラスの反射
+    g.restore();
+  }
+  function rearTex(kind, W, H, col){
+    return tex(512, Math.round(512 * H / W), (g, w, h) => {
+      const X = v => v * w, Y = v => v * h;
+      g.fillStyle = col.wall; g.fillRect(0, 0, w, h);
+      const frame = (x0, y0, x1, y1, c, lw = 6) => { g.strokeStyle = c; g.lineWidth = lw; g.strokeRect(X(x0), Y(y0), X(x1 - x0), Y(y1 - y0)); };
+      if(kind === "hs"){   // 新幹線: 窓の無い仕切り。中央に扉、機器箱・消火器・時刻表差し
+        g.fillStyle = col.wall2; g.fillRect(0, Y(0.62), w, Y(0.38));
+        g.fillStyle = "#59666e"; g.fillRect(X(0.36), Y(0.10), X(0.28), Y(0.86)); frame(0.36, 0.10, 0.64, 0.96, "#2a3238", 5);
+        g.fillStyle = "#b9c0c6"; g.fillRect(X(0.585), Y(0.52), X(0.03), Y(0.035)); g.fillStyle = "#222a30"; g.fillRect(X(0.44), Y(0.16), X(0.12), Y(0.05));
+        g.fillStyle = "#3fb04f"; g.fillRect(X(0.455), Y(0.172), X(0.09), Y(0.026));
+        g.fillStyle = "#39444b"; g.fillRect(X(0.06), Y(0.18), X(0.22), Y(0.40)); frame(0.06, 0.18, 0.28, 0.58, "#222a30", 4); for(let i = 0; i < 4; i++){ g.fillStyle = ["#3fb04f", "#e0a030", "#d04030", "#9aa4aa"][i]; g.fillRect(X(0.09 + i * 0.045), Y(0.23), X(0.022), Y(0.022)); }
+        g.fillStyle = "#c22a22"; g.fillRect(X(0.74), Y(0.60), X(0.07), Y(0.26)); g.fillStyle = "#1c1f22"; g.fillRect(X(0.755), Y(0.56), X(0.04), Y(0.05));
+        g.fillStyle = "#d8dcd6"; g.fillRect(X(0.72), Y(0.20), X(0.18), Y(0.24)); frame(0.72, 0.20, 0.90, 0.44, "#4a555c", 3); g.fillStyle = "#59666e"; for(let i = 0; i < 7; i++) g.fillRect(X(0.735), Y(0.225 + i * 0.03), X(0.15), 2);
+        return; }
+      if(kind === "tram" || kind === "momo"){   // 路面電車: 腰までの仕切りと握り棒。その上は客室がそのまま見える
+        paintCabin(g, 0, 0, w, Y(0.60), col.cabin);
+        g.fillStyle = col.wall; g.fillRect(0, Y(0.60), w, Y(0.40)); g.fillStyle = col.wall2; g.fillRect(0, Y(0.60), w, Y(0.025)); g.fillRect(X(0.40), Y(0.60), X(0.012), Y(0.4)); g.fillRect(X(0.60), Y(0.60), X(0.012), Y(0.4));
+        g.fillStyle = col.floor; g.fillRect(X(0.412), Y(0.625), X(0.188), Y(0.375));
+        g.strokeStyle = "#c9ced2"; g.lineWidth = 7; for(const x of [0.40, 0.606]){ g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), Y(0.62)); g.stroke(); }
+        g.fillStyle = "#d9531e"; g.fillRect(X(0.66), Y(0.50), X(0.10), Y(0.50)); g.fillStyle = "#2c3135"; g.fillRect(X(0.665), Y(0.47), X(0.09), Y(0.04));   // 運賃箱
+        return; }
+      // 在来線: 仕切りの大きな窓（左）と扉（右）
+      g.fillStyle = col.wall2; g.fillRect(0, Y(0.60), w, Y(0.40));
+      paintCabin(g, X(0.07), Y(0.14), X(0.50), Y(0.40), col.cabin); frame(0.07, 0.14, 0.57, 0.54, "#3a4044", 8);
+      g.fillStyle = col.door; g.fillRect(X(0.64), Y(0.08), X(0.27), Y(0.90)); frame(0.64, 0.08, 0.91, 0.98, "#3a4044", 6);
+      paintCabin(g, X(0.68), Y(0.14), X(0.19), Y(0.40), col.cabin); frame(0.68, 0.14, 0.87, 0.54, "#3a4044", 5);
+      g.fillStyle = "#b9c0c6"; g.fillRect(X(0.655), Y(0.62), X(0.035), Y(0.03));
+      g.fillStyle = "#e8e4d2"; g.fillRect(X(0.10), Y(0.66), X(0.16), Y(0.20)); frame(0.10, 0.66, 0.26, 0.86, "#6a7074", 3); g.fillStyle = "#7a8084"; for(let i = 0; i < 6; i++) g.fillRect(X(0.115), Y(0.685 + i * 0.027), X(0.13), 2);   // 掲示（行路表）
+      g.fillStyle = "#c22a22"; g.fillRect(X(0.36), Y(0.70), X(0.06), Y(0.24)); g.fillStyle = "#1c1f22"; g.fillRect(X(0.372), Y(0.66), X(0.035), Y(0.05));   // 消火器
+    });
+  }
+  function cabRoom(parent, o){
+    const g = new THREE.Group(); parent.add(g);
+    const { hw, zF, zB, yF, yC, yTop, yBot, xP, mats: m } = o, H = yC - yF, th = 0.05;
+    const add = (w, h, d, mat, x, y, z) => { if(w > 0.002 && h > 0.002 && d > 0.002) box(w, h, d, mat, x, y, z, g); };
+    for(const sx of [-1, 1]){
+      // 側壁: 窓（開口）をよけて板でふさぐ
+      const wins = (o.wins || []).slice().sort((a, b) => a.z0 - b.z0); let z = zF;
+      for(const w of wins){ add(th, H, w.z0 - z, m.wall, sx * (hw + th / 2), (yF + yC) / 2, (z + w.z0) / 2);
+        add(th, w.y0 - yF, w.z1 - w.z0, m.wall, sx * (hw + th / 2), (yF + w.y0) / 2, (w.z0 + w.z1) / 2); add(th, yC - w.y1, w.z1 - w.z0, m.wall, sx * (hw + th / 2), (w.y1 + yC) / 2, (w.z0 + w.z1) / 2);
+        // 窓枠（黒いゴム・下の桟）
+        for(const yy of [w.y0, w.y1]) add(0.035, 0.022, w.z1 - w.z0 + 0.03, m.trim, sx * (hw - 0.005), yy, (w.z0 + w.z1) / 2);
+        for(const zz of [w.z0, w.z1]) add(0.035, w.y1 - w.y0 + 0.03, 0.022, m.trim, sx * (hw - 0.005), (w.y0 + w.y1) / 2, zz);
+        if(w.split) add(0.03, 0.018, w.z1 - w.z0, m.trim, sx * (hw - 0.005), w.y0 + (w.y1 - w.y0) * w.split, (w.z0 + w.z1) / 2);
+        if(w.door){ add(0.02, w.y0 - yF - 0.04, 0.012, m.trim, sx * (hw - 0.012), (yF + w.y0) / 2, w.z0 - 0.04); add(0.02, w.y0 - yF - 0.04, 0.012, m.trim, sx * (hw - 0.012), (yF + w.y0) / 2, w.z1 + 0.04);
+          add(0.04, 0.03, 0.14, m.metal, sx * (hw - 0.03), w.y0 - 0.16, w.z0 + 0.10); }                                   // 乗務員扉の筋と取っ手
+        z = w.z1; }
+      add(th, H, zB - z, m.wall, sx * (hw + th / 2), (yF + yC) / 2, (z + zB) / 2);
+      add(hw - xP + th, H, th, m.post || m.wall, sx * (hw + xP + th) / 2, (yF + yC) / 2, zF - th / 2);              // 前の角（柱の外側）
+    }
+    add(2 * hw + 2 * th, th, zB - zF + th, m.ceil, 0, yC + th / 2, (zF + zB) / 2);                                    // 天井
+    add(2 * hw + 2 * th, th, zB - zF + th, m.floor, 0, yF - th / 2, (zF + zB) / 2);                                   // 床
+    add(2 * hw, yC - yTop, th, m.post || m.wall, 0, (yTop + yC) / 2, zF - th / 2);                                    // 前面の窓の上
+    add(2 * hw, yBot - yF, th, m.wall, 0, (yF + yBot) / 2, zF - th / 2);                                              // 前面の窓の下（机の奥）
+    if(o.kick) add(2 * hw, o.kick[1] - yF, th, m.kick || m.wall, 0, (yF + o.kick[1]) / 2, o.kick[0]);                 // 机の下
+    if(o.lamp) add(o.lamp[0], 0.012, o.lamp[1], m.lamp, 0, yC - 0.008, o.lamp[2]);
+    // ガラス: 前面は上の端に日よけの色帯（上ほど濃い）、側窓はうっすら。ガラスが入っているのが分かる
+    const glass = (w, h, top) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex(64, 128, (c, pw, ph) => { c.clearRect(0, 0, pw, ph);
+      const gr = c.createLinearGradient(0, 0, 0, ph); gr.addColorStop(0, top ? "rgba(60,95,110,.42)" : "rgba(150,180,190,.10)"); gr.addColorStop(top ? 0.16 : 0.5, top ? "rgba(120,160,170,.10)" : "rgba(150,180,190,.05)"); gr.addColorStop(1, "rgba(150,180,190,.07)"); c.fillStyle = gr; c.fillRect(0, 0, pw, ph);
+      c.fillStyle = "rgba(255,255,255,.05)"; c.beginPath(); c.moveTo(pw * 0.15, ph); c.lineTo(pw * 0.42, 0); c.lineTo(pw * 0.62, 0); c.lineTo(pw * 0.35, ph); c.closePath(); c.fill(); }), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    { const p = glass(2 * xP, yTop - yBot, true); p.position.set(0, (yTop + yBot) / 2, zF + 0.012); p.renderOrder = -1; g.add(p); }
+    for(const sx of [-1, 1]) for(const w of (o.wins || [])){ const p = glass(w.z1 - w.z0, w.y1 - w.y0, false); p.rotation.y = Math.PI / 2; p.position.set(sx * (hw + 0.03), (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2); g.add(p); }
+    // 運転士の椅子（座面は目の 0.78m 下、背もたれは後ろ）・消火器・配電箱
+    if(o.seat){ const sm = o.seat; add(0.46, 0.09, 0.44, sm, 0, -0.80, 0.10); add(0.44, 0.52, 0.08, sm, 0, -0.50, 0.36); add(0.07, 0.40, 0.07, m.trim, 0, -1.06, 0.12); add(0.34, 0.03, 0.34, m.trim, 0, -1.27, 0.12); }
+    { const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.36, 12), RM.red); ex.position.set(-(hw - 0.12), yF + 0.20, zB - 0.16); g.add(ex); const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.08, 8), RM.trim); nz.position.set(-(hw - 0.12), yF + 0.42, zB - 0.16); g.add(nz); }
+    if(o.panelBox){ const [pz, py] = o.panelBox, bx = hw - 0.035; add(0.07, 0.30, 0.42, m.box || m.post || m.wall, bx, py, pz);
+      for(let i = 0; i < 5; i++){ add(0.02, 0.05, 0.03, RM.trim, bx - 0.04, py + 0.06, pz - 0.14 + i * 0.07); add(0.012, 0.022, 0.022, i === 1 ? RM.red : RM.metal, bx - 0.04, py - 0.07, pz - 0.14 + i * 0.07); } }
+    const rear = (kind, col) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(2 * hw, H), new THREE.MeshLambertMaterial({ map: rearTex(kind, 2 * hw, H, col) })); p.rotation.y = Math.PI; p.position.set(0, (yF + yC) / 2, zB); g.add(p); return p; };
+    g.userData.rear = o.rear.map(([kind, col]) => rear(kind, col));
+    return g;
+  }
+  const CABIN_ST = {
+    tram: { ceil: "#e9e4d2", floor: "#8a6a48", wall: "#d8d2c0", seat: "#8f2430", seat2: "#6e1a24", sky: "#bcd0d8", strap: true, end: "#cfc8b4", endDoor: "#6b7a80" },
+    momo: { ceil: "#f1f0ea", floor: "#6a5038", wall: "#e6e3da", seat: "#5a3f2a", seat2: "#3a302b", sky: "#bcd0d8", end: "#dcd9d0", endDoor: "#55606a" },
+    jr:   { ceil: "#f2f2ee", floor: "#9a9c98", wall: "#e6e7e3", seat: "#6e5a58", seat2: "#8a8f92", sky: "#bcd0d8", strap: true, end: "#dfe0dc", endDoor: "#3a4044" },
+    jnr:  { ceil: "#eee9d8", floor: "#a79c84", wall: "#e2dcc8", seat: "#3b4e86", seat2: "#293761", sky: "#bcd0d8", strap: true, end: "#d8d2bc", endDoor: "#4a5a50" },
+  };
+  const RM = { trim: pm(0x16181a, { shininess: 20 }), metal: pm(0xb7bec4, { shininess: 90, specular: 0x8a8a8a }), lamp: new THREE.MeshBasicMaterial({ color: 0xfff4d6 }), red: pm(0xc22a22, { shininess: 50 }),
+    seatBlue: pm(0x34466e, { shininess: 6 }), seatGrey: pm(0x596268, { shininess: 6 }), seatBrown: pm(0x6a4a34, { shininess: 6 }) };
+  // 在来形の路面電車（木目）・国鉄形（115系・キハ47。setNotches で色を塗り替える）
+  const legacyRoom = cabRoom(root, { hw: 1.145, zF: -1.34, zB: 1.05, yF: -1.32, yC: 0.80, yTop: 0.70, yBot: -0.36, xP: 0.98,
+    wins: [{ z0: -1.22, z1: -0.50, y0: -0.14, y1: 0.62, split: 0.62 }, { z0: -0.30, z1: 0.34, y0: -0.10, y1: 0.62, door: true }],
+    mats: { wall: M.wood, post: M.frame, ceil: M.panel, floor: M.dark, trim: M.frame, metal: M.brass, kick: M.wood, lamp: RM.lamp }, kick: [-0.60, -0.84], lamp: [0.16, 0.16, -0.2], seat: RM.seatBrown, panelBox: [0.70, 0.30],
+    rear: [["tram", { wall: "#a57c4c", wall2: "#6f4d2a", floor: "#8a6a48", cabin: CABIN_ST.tram }], ["jr", { wall: "#8fa197", wall2: "#7d9086", door: "#9aaba1", cabin: CABIN_ST.jnr }]] });
+  // 新幹線
+  const hsRoom = cabRoom(HS, { hw: 1.20, zF: -1.02, zB: 1.05, yF: -1.28, yC: 0.365, yTop: 0.33, yBot: -0.34, xP: 1.12,
+    wins: [{ z0: -0.80, z1: -0.22, y0: -0.06, y1: 0.24 }],
+    mats: { wall: HM.slate2, post: HM.ceil, ceil: HM.ceil, floor: HM.dark, trim: RM.trim, metal: RM.metal, kick: HM.slate, lamp: RM.lamp }, kick: [-0.47, -0.36], lamp: [0.26, 0.10, 0.25], seat: RM.seatGrey, panelBox: [0.45, 0.05],
+    rear: [["hs", { wall: "#4a6272", wall2: "#3c5260" }]] });
+  // 在来線（227系・223系など）
+  const jcRoom = cabRoom(JC, { hw: 1.15, zF: -1.04, zB: 1.05, yF: -1.30, yC: 0.69, yTop: 0.63, yBot: -0.36, xP: 0.965,
+    wins: [{ z0: -0.90, z1: -0.34, y0: -0.12, y1: 0.50 }, { z0: -0.14, z1: 0.42, y0: -0.08, y1: 0.50, door: true }],
+    mats: { wall: JM.wall, post: JM.pillar, ceil: JM.ceil, floor: JM.dark, trim: RM.trim, metal: RM.metal, kick: JM.desk, lamp: RM.lamp }, kick: [-0.46, -0.70], lamp: [0.3, 0.12, 0.3], seat: RM.seatBlue, panelBox: [0.74, 0.28],
+    rear: [["jr", { wall: "#bfc3c5", wall2: "#a9aeb1", door: "#c9cdce", cabin: CABIN_ST.jr }]] });
+  // 9200形 MOMO（側面も大きな窓）
+  const lcRoom = cabRoom(LC, { hw: 1.10, zF: -1.31, zB: 1.05, yF: -1.30, yC: 0.74, yTop: 0.69, yBot: -0.30, xP: 0.99,
+    wins: [{ z0: -1.20, z1: -0.30, y0: -0.24, y1: 0.60 }, { z0: -0.14, z1: 0.50, y0: -0.24, y1: 0.60 }],
+    mats: { wall: pm(0xdedbd2, { shininess: 10 }), post: LM.shell, ceil: pm(0xeceae4, { shininess: 8 }), floor: LM.edge, trim: RM.trim, metal: RM.metal, kick: LM.edge, lamp: RM.lamp }, kick: [-0.57, -0.64], lamp: [0.3, 0.12, 0.2], seat: RM.seatGrey,
+    rear: [["momo", { wall: "#3b4146", wall2: "#5d646a", floor: "#6a5038", cabin: CABIN_ST.momo }]] });
   let isLC = false;
   let lcPosition = 0;
 
@@ -12364,6 +12499,7 @@ const Cab = (() => {
     urara.visible = kind === "urara"; jcAnalog.forEach(m => m.visible = !urara.visible);
     for (const ch of root.children) ch.visible = !isHS && !isJC && !isLC;
     HS.visible = isHS; JC.visible = isJC; LC.visible = isLC;
+    legacyRoom.userData.rear[0].visible = kind !== "jr2"; legacyRoom.userData.rear[1].visible = kind === "jr2";
     legacyPillars.visible = !isHS && !isJC && !isLC && kind !== "jr2";
     tramMirrors.visible = !isHS && !isJC && kind !== "jr2";
     const ui = document.getElementById("ui");
@@ -12383,11 +12519,11 @@ const Cab = (() => {
       const levers=isJC ? "左はマスコン（手前で力行）、右はブレーキ（奥で制動）。" :
         isLC ? "右のハンドルを手前に引くと力行、奥へ押すと制動。" :
         hs ? "右はマスコン、左はブレーキ。手前へのドラッグで強めます。" : "左はマスコン、右はブレーキ。左右にドラッグして回します。";
-      hint.textContent=levers+"　W/S・↑/↓で操作、Q/Eで左右確認、Spaceで非常。";
+      hint.textContent=levers+"　W/S・↑/↓で操作、Q/Eで左右確認、Zで後ろ、Spaceで非常。";
     }
     st.mcAng = Math.max(MC_N * MC_STEP, st.mcAng); st.bvAng = Math.max(BV_N * BV_STEP, st.bvAng);
   }
-  return { update, render, setNotches, setTramMirrors, bind(a) { api = a; }, setDial(max, ticks) { gSpeed.max = max; gSpeed.ticks = ticks; gSpeed.last = -1; }, active: false, dragging: () => !!st.drag, screenPos };
+  return { update, render, setNotches, setTramMirrors, bind(a) { api = a; }, setDial(max, ticks) { gSpeed.max = max; gSpeed.ticks = ticks; gSpeed.last = -1; }, active: false, dragging: () => !!st.drag, screenPos, _scene: sceneC, _cam: camC };
 })();
 
 /* ---------------- 車モード: 岡山の道路を自由に運転 ----------------
@@ -13255,7 +13391,7 @@ const CabPA = (() => {
   function reset(){ if(seq){ clearTimeout(seq.t); seq = null; } stopAll(); appFor = -1; }
   return { tick, beforeClose, reset };
 })();
-window.__cab={ get S(){ return S; }, VEH:()=>VEH(), doorAction:()=>doorAction(), CabPA };   // テスト用
+window.__cab={ get S(){ return S; }, VEH:()=>VEH(), doorAction:()=>doorAction(), CabPA, Cab };   // テスト用
 /* ドアを開けられる範囲: 先頭が停止目標の 3.5m 先から、ホーム長−4m 手前まで（ホームの無い電停は 12m 区間） */
 function doorZone(){ const st=S.stops[S.stopIndex]; const pl=(st && st.plat) || 12; return [-3.5, Math.max(6, pl-4)]; }
 function doorAction(){
@@ -16186,6 +16322,21 @@ const JR = (() => {
     P.rect(-0.55, 1.12, 0.55, 3.25, "#2b2f31"); P.rect(-0.47, 1.16, 0.47, 3.2, "#5d6467"); P.glass(-0.22, 2.25, 0.22, 2.95, 0.03);
     P.rect(-hw, 0.99, hw, 1.08, "#3b3f42");
   }
+  /* v154: 絵に描いたガラスの位置（前面の窓・側面の窓）を調べる。徒歩モードで車体の内側に張る内張りの、窓の所を抜くために使う。
+     前面は [x0, y0, x1, y1, 角の丸み]、側面は {z0, y0, z1, y1}（どちらも車の座標・メートル） */
+  const rbGlassCache = new Map();
+  function glassRec(mk, lead, L, top){
+    const key = mk + "/" + lead, hit = rbGlassCache.get(key); if(hit) return hit;
+    const F = RBF[mk] || RBF.u227, M = MODELS[mk], out = { front: [], side: [] };
+    if(!RB[mk]){ rbGlassCache.set(key, out); return out; }
+    const ctx = () => document.createElement("canvas").getContext("2d");
+    try {
+      if(lead){ const P = rbFrontPainter(ctx(), M.w, top); P.glass = (x0, y0, x1, y1, r = 0.06) => out.front.push([Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1), r]); F.front(P, { W: M.w, top, mk }); }
+      const P = rbSidePainter(ctx(), L, true), end = L / 2; P.glass = (z0, y0, z1, y1) => out.side.push({ z0: Math.min(z0, z1), y0: Math.min(y0, y1), z1: Math.max(z0, z1), y1: Math.max(y0, y1) });
+      F.side(P, { L, end, lead, doors: doorsOf(mk, lead, end), dw: doorW(mk), mk, left: true });
+    } catch(e){ console.warn("glassRec", mk, e.message); }
+    rbGlassCache.set(key, out); return out;
+  }
   /* 屋根の上の機器・床下・台車・スカート */
   function rbExtras(g, mk, lead, pan, L, top){
     const M = MODELS[mk], R = RB[mk], hw = M.w / 2, end = L / 2;
@@ -16251,7 +16402,7 @@ const JR = (() => {
     }
     // 貫通幌（連結側）
     const ends = lead ? [-1] : [-1, 1];
-    for(const s of ends) box(1.15, 2.15, 0.32, 0, 2.18, s * (end + 0.12), darkM);
+    for(const s of ends){ const zb = s * (end + 0.12); for(const sx of [-1, 1]) box(0.07, 2.17, 0.32, sx * 0.555, 2.175, zb, darkM); box(1.18, 0.05, 0.32, 0, 3.235, zb, darkM); box(1.18, 0.04, 0.32, 0, 1.11, zb, darkM); }   /* v154: 幌は筒（中を通して隣の車両が見える） */
   }
   function rbMerge(parts){   // 索引なしにして位置・法線をつなぐ
     const pos = [], nor = [];
@@ -16533,7 +16684,7 @@ const JR = (() => {
     }
   }
   if(/[?&]dbg=1/.test(location.search)) window.__jev=(src)=>eval(src);
-  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, playerEl, playerTun, aheadGap, _spawn: spawn, doorsOf, doorW, winsOf, WIN, pt, STF, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
+  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, playerEl, playerTun, aheadGap, _spawn: spawn, doorsOf, doorW, winsOf, glassRec, WIN, pt, STF, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
     for(const [dx, yy] of RB_PROF[R.prof]){ const x = dx === "c" ? 0 : hw + dx; if(y <= yy) return pv ? pv[0] + (x - pv[0]) * (y - pv[1]) / (yy - pv[1]) : x; pv = [x, yy]; } return 0; },
     noseIn: (mk, x, y) => { const R = RB[mk]; if(!R) return 0; const e = MODELS[mk].lead / 2; return e - rbFaceZ(R, x, y, 1, MODELS[mk].w / 2, e); }, get trains(){ return trains; }, get lines(){ return lines; }, get ready(){ return ready; }, get playing(){ return !!PL; }, MODELS, access: ACC, get platforms(){ return D?.platforms || []; } };
 })();
@@ -19597,7 +19748,7 @@ const Walk=(()=>{
   const lam=(color,em=0.18,map)=>{ const m=new THREE.MeshLambertMaterial({color,map:map||null}); emReg(m,color,em); if(map) m.emissiveMap=map; return m; };
   const phong=(color,sh=60,em=0.12)=>{ const m=new THREE.MeshPhongMaterial({color,shininess:sh,specular:0x666666}); emReg(m,color,em); return m; };
   const basic=(color)=>new THREE.MeshBasicMaterial({color});
-  const glassMat=()=>mat("glass",()=>new THREE.MeshPhongMaterial({color:0x9db4bc,transparent:true,opacity:0.16,shininess:100,specular:0xbbbbbb,depthWrite:false,side:THREE.DoubleSide}));
+  const glassMat=()=>mat("glass",()=>new THREE.MeshPhongMaterial({color:0x8fa9b0,transparent:true,opacity:0.22,shininess:120,specular:0xdddddd,depthWrite:false,side:THREE.DoubleSide}));   // v154: 少し濃く・つやを強く（ガラスが入っているのが分かるように）
   function tex(key,w,h,draw,rep){ return mat("tex:"+key,()=>{ const t=canvasTex(w,h,draw); t.encoding=THREE.sRGBEncoding; if(rep){ t.wrapS=t.wrapT=THREE.RepeatWrapping; } return t; }); }
   function moquette(key,base,dots,dot2){
     return tex(key,128,128,(c,w,h)=>{ noise(c,w,h,base,0.22,2200);
@@ -19635,6 +19786,48 @@ const Walk=(()=>{
       return [u0*cw+inset,r0+inset,(u1-u0)*cw-inset*2,r1-r0-inset*2];
     });
   }
+  /* v154: 内張り。車体の殻は外側だけに面があるので、車内から見ると殻が描かれず、内装の板と板のすき間や、内装の無い所（前面・妻・屋根の肩）で
+     外がそのまま見えていた（壁の隙間から外が見える・後ろを向くと透ける）。殻と同じ形を「内側だけ描く面」としてもう 1 枚重ね、内装の色で塗る。
+     窓・扉の所は外の絵の切り抜きをそのまま使い、前面の窓・貫通路は holes（絵の中の割合 [u0, v0, u1, v1, 角の丸み]）で抜く */
+  const LINER=new Map();
+  function linerMat(src,color,holes,em){
+    if(src && src.visible===false) return src;
+    if(!holes && src && src.map && src.map.image && src.map.image.__glass) holes=src.map.image.__glass;
+    const hk=holes?holes.map(h=>h.map(v=>Math.round(v*500)).join(",")).join(";"):"", key=(src?src.uuid:"-")+"|"+color+"|"+hk+"|"+em, hit=LINER.get(key); if(hit) return hit;
+    const img=src&&src.alphaTest>0&&src.map&&src.map.image; let m;
+    if(img||holes){
+      const c=document.createElement("canvas"); const sh=LITE?2:1; /* スマホ（LITE）はさらに小さく */ c.width=img?Math.max(64,img.width>>sh):256; c.height=img?Math.max(64,img.height>>sh):256; const g=c.getContext("2d");
+      g.fillStyle=new THREE.Color(color).getStyle(); g.fillRect(0,0,c.width,c.height);
+      if(img){ g.globalCompositeOperation="destination-in"; g.drawImage(img,0,0,c.width,c.height); g.globalCompositeOperation="source-over"; }
+      if(holes) for(const [u0,v0,u1,v1,r=0] of holes){ const x=u0*c.width, y=(1-v1)*c.height, w=(u1-u0)*c.width, h=(v1-v0)*c.height, rr=Math.min(r*c.width,w/2,h/2);
+        const path=(d)=>{ g.beginPath(); g.moveTo(x+rr-d,y-d); g.arcTo(x+w+d,y-d,x+w+d,y+h+d,rr+d); g.arcTo(x+w+d,y+h+d,x-d,y+h+d,rr+d); g.arcTo(x-d,y+h+d,x-d,y-d,rr+d); g.arcTo(x-d,y-d,x+w+d,y-d,rr+d); g.closePath(); };
+        g.fillStyle="#1b1d1f"; path(3); g.fill();                                     // 窓のまわりの黒いゴム
+        g.globalCompositeOperation="destination-out"; g.fillStyle="#000"; path(0); g.fill(); g.globalCompositeOperation="source-over"; }
+      const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; t.anisotropy=4;
+      m=new THREE.MeshLambertMaterial({color:0xffffff,map:t,alphaTest:0.5,side:THREE.BackSide}); emReg(m,color,em); m.emissiveMap=t;
+    } else { m=new THREE.MeshLambertMaterial({color,side:THREE.BackSide}); emReg(m,color,em); }
+    LINER.set(key,m); return m;
+  }
+  /* v154: 外の絵のガラス（前面の窓）を半透明にする。外から運転室の中（机・運転士）が透けて見える。holes は絵の中の割合 [u0, v0, u1, v1, 角の丸み] */
+  function tintFace(mesh,idx,holes,alpha=0.5){
+    const arr=Array.isArray(mesh.material), mats=arr?mesh.material:[mesh.material], src=mats[idx]; if(!src||!src.map||!src.map.image||!holes||!holes.length) return;
+    const ck=src.uuid+"|tint|"+alpha+"|"+holes.map(h=>h.map(v=>Math.round(v*500)).join(",")).join(";"); let m=CUT_CACHE.get(ck);
+    if(!m){ const img=src.map.image, c=document.createElement("canvas"); c.width=img.width; c.height=img.height; const g=c.getContext("2d"); g.drawImage(img,0,0);
+      g.globalCompositeOperation="destination-out"; g.fillStyle="rgba(0,0,0,"+(1-alpha)+")";
+      for(const [u0,v0,u1,v1,r=0] of holes){ const x=u0*c.width+2, y=(1-v1)*c.height+2, w=(u1-u0)*c.width-4, h=(v1-v0)*c.height-4, rr=Math.max(0,Math.min(r*c.width,w/2,h/2));
+        g.beginPath(); g.moveTo(x+rr,y); g.arcTo(x+w,y,x+w,y+h,rr); g.arcTo(x+w,y+h,x,y+h,rr); g.arcTo(x,y+h,x,y,rr); g.arcTo(x,y,x+w,y,rr); g.closePath(); g.fill(); }
+      const t=new THREE.CanvasTexture(c); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+      m=src.clone(); m.map=t; m.transparent=true; m.alphaTest=0.05; m.needsUpdate=true; CUT_CACHE.set(ck,m); }
+    if(arr){ const list=mats.slice(); list[idx]=m; mesh.material=list; } else mesh.material=m;
+  }
+  // shell: 車体の殻。o.color: 既定の色、o.colors[i]: 材質の番号ごとの色、o.holes[i]: 番号ごとの穴、o.em: 明るさ
+  function addLiner(shell,o){
+    if(!shell||!shell.geometry||!shell.parent) return null;
+    const arr=Array.isArray(shell.material), src=arr?shell.material:[shell.material];
+    const mats=src.map((s,i)=>linerMat(s,(o.colors&&o.colors[i])??o.color,o.holes&&o.holes[i],i===2?0.8:(o.em??0.22)));   // 屋根の内側（天井）は下向きで光が当たらないので、天井の板と同じく明るめに
+    const m=new THREE.Mesh(shell.geometry,arr?mats:mats[0]); m.name="interior"; m.userData.liner=true; m.position.copy(shell.position); m.quaternion.copy(shell.quaternion); m.scale.copy(shell.scale);
+    m.castShadow=false; m.receiveShadow=false; shell.parent.add(m); return m;
+  }
   function leafTex(key,draw){ return tex("leaf:"+key,128,512,draw); }
   // v94: ガラス入りの扉の板。上から g0〜g1（高さの割合）がガラス（半透明）、その下は low の色。枠は細く
   function glazedLeaf(key,frame,g0,g1,low){
@@ -19648,18 +19841,21 @@ const Walk=(()=>{
   }
   // 扉: 左右 2 枚。外側は車体の色の絵、内側はステンレス。open(t) で開ける
   function doorLeaves(obj,d,o){
-    const leaves=[], half=d.w/2, h=d.y1-d.y0, outer=o.outer, inner=o.inner;
+    const leaves=[], half=d.w/2, h=d.y1-d.y0, outer=o.outer, inner=o.inner, lap=o.lap??0.035;
     for(const s of [-1,1]){
       const mats=[0,1,2,3,4,5].map(i=>i===(d.side>0?0:1)?outer:i===(d.side>0?1:0)?inner:o.edge);
-      const m=new THREE.Mesh(new THREE.BoxGeometry(0.035,h,half-0.01),mats); m.name="interior";
+      const m=new THREE.Mesh(new THREE.BoxGeometry(0.035,h+0.04,half+lap),mats); m.name="interior";   // v154: 扉の板は口より少し大きく（板と枠の間の細いすき間から外が見えていた）
       obj.add(m); leaves.push({m,s});
     }
     const place=(t)=>{ for(const l of leaves){
       const plug=o.plug? Math.min(1,t*3)*0.07 : 0;
       const x=d.side*(o.x + (o.plug?plug:0)) ;
-      l.m.position.set(x,(d.y0+d.y1)/2,d.z+l.s*(half/2+t*half*0.98)); } };
+      l.m.position.set(x,(d.y0+d.y1)/2+0.02,d.z+l.s*((half+lap)/2+t*half*0.98)); } };
     place(0); return place;
   }
+  // v154: 貫通路のほろ（内側だけ見える筒）。以前は箱で、先が板でふさがって隣の車両が見えなかった
+  const tubeGeo=(w,h,d)=>{ const b=new THREE.BoxGeometry(w,h,d).toNonIndexed(), g=new THREE.BufferGeometry(); for(const k of ["position","normal","uv"]){ const a=b.attributes[k]; g.setAttribute(k,new THREE.BufferAttribute(a.array.slice(0,24*a.itemSize),a.itemSize)); } return g; };
+  const bellowsMat=()=>mat("bellows",()=>new THREE.MeshLambertMaterial({color:0x2c2f31,side:THREE.BackSide}));
   const seatList=(car)=>car.seats;
 
   /* ---------- 9200形 MOMO（車体 1 つ分。+z 側に運転台、−z 側は連接部） ---------- */
@@ -20378,6 +20574,8 @@ const Walk=(()=>{
     { // v72: 連接部側（−z）の妻の外板は消す（隣の車両から見ると壁になって通り抜けられないように見えた）
       const g=shell.geometry, n=g.attributes.normal; if(n && n.array && Array.isArray(shell.material)) for(const gr of g.groups){ let nz=0; for(let i=gr.start;i<gr.start+Math.min(gr.count,12);i++) nz+=n.getZ(g.index?g.index.getX(i):i);
         if(nz<-6){ shell.material=shell.material.slice(); shell.material[gr.materialIndex]=mat("hidden",()=>new THREE.MeshBasicMaterial({visible:false})); } } }
+    addLiner(shell,{color:0xeeece5,colors:{2:0xf6f6f2,3:0x34383b}});   // v154: 内張り（前面は窓の所だけ抜く）
+    { const fm=shell.material[4], gl=fm&&fm.map&&fm.map.image&&fm.map.image.__glass; if(gl) tintFace(shell,4,gl.map(h=>[Math.max(0,h[0]),h[1],Math.min(1,h[2]),h[3],h[4]]),0.55); }
     // v94: 実車の写真に合わせ、座席の木は濃いくるみ色、床は中くらいの茶色のヘリンボーン（矢筈張り）、天井は平らな白に中央の空調の吹き出し
     const wood=mat("momoWalnut",()=>lam(0xffffff,0.14,tex("walnut2",256,64,(c,w,h)=>{ c.fillStyle="#7a5638"; c.fillRect(0,0,w,h); for(let i=0;i<70;i++){ c.strokeStyle=`rgba(${78+Math.random()*40|0},${54+Math.random()*22|0},${36+Math.random()*12|0},.45)`; c.lineWidth=1+Math.random(); c.beginPath(); const y=Math.random()*h; c.moveTo(0,y); c.bezierCurveTo(w*.3,y+Math.random()*6-3,w*.6,y+Math.random()*6-3,w,y+Math.random()*4-2); c.stroke(); } },true)));
     const floor=mat("momoHerring",()=>lam(0xffffff,0.12,tex("herring3",256,256,(c,w,h)=>{ c.fillStyle="#6a5038"; c.fillRect(0,0,w,h);
@@ -20490,6 +20688,8 @@ const Walk=(()=>{
       for(const [x,ww] of P.doors){ const [z0,z1]=zr(side,x,ww); open[side].push({z0,z1,y0:P.bot-0.02,y1:yOf(0.15)}); doors.push({z:(z0+z1)/2,w:z1-z0,side,y0:P.step,y1:yOf(0.15)}); }
       cutSide(shell,side>0?0:1,sideRects(side,L,P.bot,P.ht,P.cw,P.ch,open[side].map(o=>({...o,y0:Math.max(P.bot,o.y0)}))));
     }
+    addLiner(shell,{color:P.vintage?0x86512a:0xe9e6dc,colors:{2:P.vintage?0xe8dcbc:0xf3f3ef,3:0x34383b}});   // v154: 内張り（前後の妻は窓の所だけ抜く）
+    for(const f of [4,5]){ const fm=shell.material[f], gl=fm&&fm.map&&fm.map.image&&fm.map.image.__glass; if(gl) tintFace(shell,f,gl,0.5); }
     // v94: 7000形は明るい木の床。3000形はニス塗りの木の板張りの壁・板の床・クリーム色の天井（電球がむき出し）
     const plank=(key,base,line)=>tex(key,128,256,(c,w,h)=>{ c.fillStyle=base; c.fillRect(0,0,w,h); for(let x=0;x<w;x+=16){ const t=0.9+Math.random()*0.2; c.fillStyle=`rgba(${t>1?255:0},${t>1?255:0},${t>1?255:0},${Math.abs(t-1)*0.6})`; c.fillRect(x,0,16,h); c.fillStyle=line; c.fillRect(x,0,1.5,h); for(let y=(x*13)%120;y<h;y+=120+(x%48)) c.fillRect(x,y,16,1.5); for(let k=0;k<5;k++){ c.fillStyle="rgba(90,60,30,.15)"; c.fillRect(x+2+Math.random()*12,0,1,h); } } },true);
     const floorM=P.vintage ? mat("t3Floor",()=>{ const m=lam(0xffffff,0.12,plank("t3plank","#7a5534","#3e2a18")); m.map.repeat.set(1.5,6); return m; })
@@ -20745,7 +20945,7 @@ const Walk=(()=>{
     else { ib.box(blk,0.12,0.16,0.24,0.85,F+0.98,dz-0.2); ib.box(blk,0.22,0.04,0.04,0.85,F+1.12,dz-0.26); }
     // 運転士の椅子（左側、+x）
     ib.box(seatM,0.48,0.10,0.46,0.55,F+0.58,dz-0.72); ib.box(seatM,0.46,0.56,0.09,0.55,F+0.92,dz-0.97,0,0.12); ib.cyl(dark,0.04,0.48,0.55,F+0.28,dz-0.72);
-    ib.box(desk,dw,0.03,e-pz,0,C,(e+pz)/2);
+    ib.box(mat("u227Ceil",()=>lam(0xf6f6f4,0.85)),dw,0.03,e-pz,0,C,(e+pz)/2);   // v154: 運転室の天井は客室と同じ白
   }
   function furnish227(m, lead, mk="u227", fdir=1){   // fdir: 進行方向（+1 = この車の +z）。回転できる座席はそちらを向ける
     const MD=JR.MODELS[mk]||JR.MODELS.u227, RI=RAIL_IN[mk]||RAIL_IN.u227, WN=JR.WIN[mk]||JR.WIN.u227;
@@ -20754,10 +20954,21 @@ const Walk=(()=>{
     const doorsZ=JR.doorsOf(mk,lead,L/2), dw=JR.doorW(mk), dLast=doorsZ[doorsZ.length-1];
     const cabLen=lead?WN.cab:0, wins=JR.winsOf(mk,lead,e).filter(w=>!w.low);
     const open={1:[],[-1]:[]}, doors=[];
+    // v154: 運転室の横の窓（乗務員扉の窓・側窓）も抜く。外の絵に描いたガラスの位置をそのまま使う
+    const top=shell.userData.top||3.7, GR=JR.glassRec(mk,lead,L,top), cabWins=lead?GR.side.filter(g=>g.z0>e-cabLen-0.02 && g.z1-g.z0>0.2 && !doorsZ.some(z=>g.z0<z+dw/2&&g.z1>z-dw/2)):[];
     for(const side of [1,-1]){
       for(const w of wins) open[side].push({z0:w.z0,z1:w.z1,y0:w.y0+0.04,y1:w.y1-0.04,win:true});
+      for(const w of cabWins) open[side].push({z0:w.z0+0.03,z1:w.z1-0.03,y0:w.y0+0.03,y1:w.y1-0.03,win:true,cab:true});
       for(const z of doorsZ){ open[side].push({z0:z-dw/2+0.02,z1:z+dw/2-0.02,y0:1.12,y1:3.0}); doors.push({z,w:dw-0.04,side,y0:F,y1:3.0}); }
       cutSide(shell,side>0?0:1,sideRects(side,L,0.99,2.76,2048,448,open[side]));
+    }
+    { // v154: 妻（連結側）の貫通路の口を外の絵からも抜く（隣の車の妻の絵が通路をふさいでいた）。内張りは前面の窓と貫通路だけ抜く
+      const fu=(x)=>0.5+x/MD.w, fv=(y)=>(y-0.99)/(top-0.99), gang=[fu(-0.47),fv(1.11),fu(0.47),fv(F+2.02),0.01];
+      const px=(h)=>[h[0]*512,(1-h[3])*512,(h[2]-h[0])*512,(h[3]-h[1])*512];
+      cutSide(shell,5,[px(gang)]); if(!lead) cutSide(shell,4,[px(gang)]);
+      const fh=lead?GR.front.map(([x0,y0,x1,y1,r])=>[fu(x0+0.02),fv(y0+0.02),fu(x1-0.02),fv(y1-0.02),r/MD.w]):[gang];
+      addLiner(shell,{color:RI.wall,colors:{2:0xf1f1ee,3:0x3a3d40},holes:{4:fh,5:[gang]}});
+      if(lead) tintFace(shell,4,fh,0.55);
     }
     const floor=mat("rf:"+RI.floor,()=>{ const t=tex("rfl:"+RI.floor,128,128,(c,w,h)=>{ noise(c,w,h,RI.floor,RI.carpet?0.2:0.1,RI.carpet?4000:1500); if(!RI.carpet){ c.fillStyle="rgba(0,0,0,.05)"; for(let i=0;i<w;i+=32) c.fillRect(i,0,1,h); } },true); const mm=lam(0xffffff,0.12,t); mm.userData.wuv=1.2; return mm; });
     const white=mat("rw:"+RI.wall,()=>lam(RI.wall,0.22)), ceilM=mat("u227Ceil",()=>lam(0xf6f6f4,0.85)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
@@ -20765,7 +20976,7 @@ const Walk=(()=>{
       shell:mat("shell94:"+mk,()=>phong(RI.seat==="exp"?0x6e6a66:0x8a8f92,40,0.1)), pole:mat("pole:"+RI.pole,()=>phong(RI.pole,60,0.2)) };
     if(RI.seat==="turn") M.back=mat("back94:"+mk,()=>lam(0xb8b0b0,0.16,moquette94(...RI.moq)));
     const yellow=mat("yellowEdge",()=>lam(0xe8c21b,0.25)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
-    const lampM=mat("lamp",()=>basic(0xfff6e2));
+    const lampM=mat("lamp",()=>basic(0xfff6e2)), sash=mat("winSash",()=>phong(0xb4babd,70,0.14)), blind=mat("winBlind",()=>lam(0xd9d6cc,0.2));
     const blocks=[], seats=[];
     const zA=-e+0.12, zB=lead?e-cabLen:e-0.12;
     ib.box(floor,wx*2,0.04,zB-zA,0,F-0.02,(zA+zB)/2);
@@ -20777,6 +20988,12 @@ const Walk=(()=>{
         for(let y=F;y<C-0.01;y+=0.2){ const y1=Math.min(C,y+0.2), z1=Math.min(e-0.3,e-JR.noseIn(mk,wx,y1)-0.08,e-JR.noseIn(mk,wx,y)-0.08); if(z1>zW+0.02) ib.box(white,0.05,y1-y,z1-zW,side*wx,(y+y1)/2,(zW+z1)/2); } }
       else wall(ib,white,side*wx,0.05,zA,zB,F,C,open[side]);
       for(const o of open[side]) if(o.win) ib.box(glassMat(),0.01,o.y1-o.y0,o.z1-o.z0,side*(hw-0.03),(o.y0+o.y1)/2,(o.z0+o.z1)/2);
+      // v154: 窓枠（内側のアルミの枠・下の桟・上の巻き上げカーテンの箱）。国鉄形は上下 2 段の窓
+      for(const o of open[side]) if(o.win){ const zc=(o.z0+o.z1)/2, zw=o.z1-o.z0, yc=(o.y0+o.y1)/2, yh=o.y1-o.y0, xf=side*(wx-0.012);
+        ib.box(sash,0.05,0.028,zw+0.05,xf,o.y0-0.008,zc); ib.box(sash,0.05,0.028,zw+0.05,xf,o.y1+0.008,zc);
+        for(const zz of [o.z0-0.008,o.z1+0.008]) ib.box(sash,0.05,yh+0.04,0.028,xf,yc,zz);
+        if(WN.split && !o.cab){ ib.box(sash,0.045,0.03,zw,side*(hw-0.05),o.y0+yh*0.62,zc); }
+        if(!o.cab) ib.box(blind,0.035,0.05,zw+0.02,side*(wx-0.045),o.y1-0.03,zc); }
       ib.box(lampM,0.12,0.012,zB-zA-0.6,side*0.6,C-0.035,(zA+zB)/2);
       if(RI.rack){ for(const k of [0,1]) ib.cyl(steel,0.011,zB-zA-1.0,side*(wx-0.12-k*0.16),C-0.36,(zA+zB)/2,Math.PI/2); ib.box(mat("rackPlate",()=>phong(0xb0b6ba,60,0.12)),0.34,0.01,zB-zA-1.0,side*(wx-0.2),C-0.38,(zA+zB)/2); }
       for(const z of doorsZ){
@@ -20788,7 +21005,7 @@ const Walk=(()=>{
     // 妻（貫通路）・運転台の仕切り
     const endWall=(z)=>{ for(const x of [-1,1]) ib.box(white,wx-0.46,C-F,0.06,x*(wx+0.46)/2,(F+C)/2,z);
       ib.box(white,0.92,C-F-2.0,0.06,0,F+2.0+(C-F-2.0)/2,z); ib.box(trim,0.05,2.0,0.08,-0.47,F+1.0,z); ib.box(trim,0.05,2.0,0.08,0.47,F+1.0,z);
-      const s=Math.sign(z); ib.box(mat("bellows",()=>new THREE.MeshLambertMaterial({color:0x2c2f31,side:THREE.BackSide})),1.04,2.08,0.42,0,F+1.02,z+s*0.22);
+      const s=Math.sign(z); ib.geo(bellowsMat(),tubeGeo(1.04,2.08,0.44),0,F+1.02,z+s*0.22);
       ib.box(floor,0.98,0.04,0.42,0,F-0.02,z+s*0.21); };
     endWall(-e+0.1); if(!lead) endWall(e-0.1);
     if(lead){
@@ -20854,6 +21071,10 @@ const Walk=(()=>{
         const lim=Math.max(0.05,JR.profX(mk,Math.min(y,3.9))-0.035); if(Math.abs(x)>lim){ a[i]=Math.sign(x)*lim-ch.position.x; hit=true; }
         if(lead && z>e-4.5){ const zl=e-JR.noseIn(mk,Math.min(Math.abs(a[i]+ch.position.x),hw-0.01),y)-0.04; if(z>zl){ a[i+2]=zl-ch.position.z; hit=true; } } }
       if(hit){ P.needsUpdate=true; ch.geometry.computeVertexNormals(); ch.geometry.computeBoundingSphere(); } }
+    { // v154: 扉の敷居（床の端から扉の板の下まで）。車体の断面が下ですぼまる形式で、床と扉の間から下が見えていた。車体の内側へ寄せる処理の後で付ける
+      const ib2=IB(), sill=mat("doorSill",()=>phong(0xa7adb1,70,0.12));
+      for(const d of doors) ib2.box(sill,0.16,0.035,d.w+0.10,d.side*(hw-0.065),F-0.016,d.z);
+      ib2.build(m); }
     const body=new THREE.Color(MD.body).getStyle();
     const leafOut=mat("leafOut94:"+mk,()=>exteriorFinish(leafTex("lo94"+mk,(c,w,h)=>{ const st=/u227|ml223|k213|s2700|s8000|kiha187/.test(mk); exteriorPanel(c,0,0,w,h,st?"#b9bfc3":body); exteriorWindow(c,20,70,w-40,170); if(mk==="u227"){ exteriorPanel(c,0,355,w,26,"#d9709a"); } })));
     const leafIn=mat("leafIn94:"+mk,()=>exteriorFinish(leafTex("li94"+mk,(c,w,h)=>{ exteriorPanel(c,0,0,w,h,"#b9bec1"); exteriorWindow(c,20,70,w-40,170); exteriorPanel(c,0,0,10,h,"#e0a62a"); })));
@@ -20885,6 +21106,7 @@ const Walk=(()=>{
         const t=new THREE.CanvasTexture(c); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
         const mm=src.clone(); mm.map=t; mm.alphaTest=0.5; mm.transparent=false; mm.needsUpdate=true; CUT_CACHE.set(ck,mm); shell.material=mm; }
     }
+    addLiner(shell,{color:0xeceeec});   // v154: 内張り
     const open={1:[],[-1]:[]}, doors=[];
     for(const side of [1,-1]){
       for(const [a,b] of wins) open[side].push({z0:a,z1:b,y0:2.12,y1:2.70,win:true});
@@ -20907,6 +21129,11 @@ const Walk=(()=>{
       wall(ib,white,side*wx,0.05,zA,zB,F,C,open[side]);
       for(const o of open[side]) if(o.win) ib.box(glassMat(),0.01,o.y1-o.y0,o.z1-o.z0,side*(hw-0.08),(o.y0+o.y1)/2,(o.z0+o.z1)/2);
       for(const z of doorsZ) for(const s2 of [-1,1]) ib.box(trim,0.06,3.0-F,0.04,side*(wx+0.03),(F+3.0)/2,z+s2*(dw/2+0.02));   // 扉の枠
+      // v154: 窓枠（内側の枠）と、上の巻き上げ式の日よけ
+      { const sash=mat("winSash",()=>phong(0xb4babd,70,0.14)), blind=mat("winBlind",()=>lam(0xd9d6cc,0.2));
+        for(const o of open[side]) if(o.win){ const zc=(o.z0+o.z1)/2, zw=o.z1-o.z0, yc=(o.y0+o.y1)/2, yh=o.y1-o.y0, xf=side*(wx-0.012);
+          ib.box(sash,0.05,0.026,zw+0.05,xf,o.y0-0.008,zc); ib.box(sash,0.05,0.026,zw+0.05,xf,o.y1+0.008,zc); for(const zz of [o.z0-0.008,o.z1+0.008]) ib.box(sash,0.05,yh+0.04,0.026,xf,yc,zz);
+          ib.box(blind,0.03,0.07,zw+0.02,side*(wx-0.05),o.y1-0.04,zc); } }
     }
     // デッキの仕切り（真ん中に自動ドアの口）と、車端の貫通路
     const zP1=-e+2.1, zP2=lead?start-1.0:e-2.1;
@@ -20914,7 +21141,7 @@ const Walk=(()=>{
       ib.box(vest,0.9,C-F-2.05,0.06,0,F+2.05+(C-F-2.05)/2,z); ib.box(glassMat(),0.88,1.9,0.01,0,F+1.0,z+0.18); };
     part(zP1); part(zP2);
     const endWall=(z)=>{ for(const x of [-1,1]) ib.box(vest,wx-0.46,C-F,0.06,x*(wx+0.46)/2,(F+C)/2,z); ib.box(vest,0.92,C-F-2.0,0.06,0,F+2.0+(C-F-2.0)/2,z);
-      const s=Math.sign(z); ib.box(mat("bellows",()=>new THREE.MeshLambertMaterial({color:0x2c2f31,side:THREE.BackSide})),1.04,2.08,0.42,0,F+1.02,z+s*0.22); ib.box(floor,0.98,0.04,0.42,0,F-0.02,z+s*0.21); };
+      const s=Math.sign(z); ib.geo(bellowsMat(),tubeGeo(1.04,2.08,0.44),0,F+1.02,z+s*0.22); ib.box(floor,0.98,0.04,0.42,0,F-0.02,z+s*0.21); };
     endWall(-e+0.1); if(!lead) endWall(e-0.1);
     if(lead){ ib.box(vest,wx*2,C-F,0.08,0,(F+C)/2,start+0.45); blocks.push({x0:-hw,x1:hw,z0:start+0.4,z1:e}); }
     // 座席: 3+2（通路は 0.78m）。face=+1 で +z（車両の前）向き
@@ -20927,6 +21154,7 @@ const Walk=(()=>{
     const ra=zP1+0.75, rb=zP2-0.6, nr=Math.max(1,Math.floor((rb-ra)/1.04)+1);
     for(let k=0;k<nr;k++) row(face>0?rb-k*1.04:ra+k*1.04);
     for(const side of [1,-1]){ ib.box(rack,0.42,0.03,zP2-zP1-0.2,side*(wx-0.22),C-0.42,(zP1+zP2)/2); ib.box(lampM,0.10,0.012,zP2-zP1-0.4,side*0.55,C-0.02,(zP1+zP2)/2); }
+    for(const d of doors) ib.box(mat("doorSill",()=>phong(0xa7adb1,70,0.12)),0.2,0.035,d.w+0.10,d.side*(hw-0.07),F-0.016,d.z);   // v154: 扉の敷居
     ib.build(m);
     const base=new THREE.Color(MD.body).getStyle(), band=new THREE.Color(MD.band).getStyle();
     const leafOut=mat("hsLeafOut:"+mk,()=>exteriorFinish(leafTex("hs:"+mk,(c,w,h)=>{ exteriorPanel(c,0,0,w,h,base); const yy=y=>h*(1-(y-F)/(3.0-F)); exteriorPanel(c,0,yy(1.78),w,yy(1.56)-yy(1.78),band); exteriorWindow(c,26,yy(2.68),w-52,yy(2.22)-yy(2.68)); })));
@@ -23238,7 +23466,7 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   // 操作方法: タッチの説明を足す
   { const st2 = document.querySelector("#help-overlay .shortcuts"); if(st2){ st2.classList.add("keys");
       const p = document.createElement("div"); p.className = "touch-only foot"; p.style.cssText = "margin:12px 0 0;font-size:12.5px;line-height:1.75;color:#cfc5ac";
-      p.innerHTML = "<b>タッチ操作</b><br>電車: 下の「▲ 力行」で 1 段ずつ進め、「▼ 制動」で 1 段ずつブレーキ、「‖ 惰行」で戻す。「↔ ドア」「♪ 警笛」「■ 非常」。運転台の視点では画面のマスコン・ブレーキハンドルを指でドラッグしても動かせ、左右の「◀左」「右▶」を押している間は横を確認できます。<br>車・バス: 左のハンドルを指で回す（真ん中をタップで警笛）、右のアクセル・ブレーキを押す。D/R でギア、バスは「扉」ボタン。<br>ヘリ: 左の十字で前後・旋回、右で上昇・下降。画面をドラッグで見回す。<br>徒歩: 左下のスティックで歩く（大きく倒すと早足）、画面をドラッグで見回す、2 本の指でつまむと視点の距離。右下のボタンで視点・座る・乗る。<br>縦向きでは右上の「⋯」にほかのボタン（スタンプ・時刻表など）があります。案内のパネルはタップで小さくたためます。";
+      p.innerHTML = "<b>タッチ操作</b><br>電車: 下の「▲ 力行」で 1 段ずつ進め、「▼ 制動」で 1 段ずつブレーキ、「‖ 惰行」で戻す。「↔ ドア」「♪ 警笛」「■ 非常」。運転台の視点では画面のマスコン・ブレーキハンドルを指でドラッグしても動かせ、左右の「◀左」「右▶」を押している間は横を確認できます。画面（ハンドル以外の所）を横にドラッグすると、真横や後ろまで見回せます。<br>車・バス: 左のハンドルを指で回す（真ん中をタップで警笛）、右のアクセル・ブレーキを押す。D/R でギア、バスは「扉」ボタン。<br>ヘリ: 左の十字で前後・旋回、右で上昇・下降。画面をドラッグで見回す。<br>徒歩: 左下のスティックで歩く（大きく倒すと早足）、画面をドラッグで見回す、2 本の指でつまむと視点の距離。右下のボタンで視点・座る・乗る。<br>縦向きでは右上の「⋯」にほかのボタン（スタンプ・時刻表など）があります。案内のパネルはタップで小さくたためます。";
       st2.parentNode.insertBefore(p, st2); } }
 
   // 縦向きのバス: 計器カードと路線図を案内パネルのすぐ下に
