@@ -968,7 +968,11 @@ function facadeMaterial(kind){
                   : pk < 0.82 ? vec3(0.91, 0.86, 0.72) : pk < 0.87 ? vec3(0.73, 0.78, 0.73) : pk < 0.93 ? vec3(0.67, 0.49, 0.39) : vec3(0.87, 0.87, 0.86);
           float isTile = step(pk, 0.52) + step(0.87, pk) * step(pk, 0.93);
           // v141: PLATEAU の外壁写真から取り出した、その建物の実際の壁の色（頂点の色・4 バイト目の印）。推定の色の割合は使わない
-          if(vReal > 0.35 && vReal < 0.85){ pc = clamp(vq * uRealGain, 0.0, 1.0); isTile = 0.0; }
+          if(vReal > 0.35 && vReal < 0.85){ pc = clamp(vq * uRealGain, 0.0, 1.0); isTile = 0.0;
+            // v181: 写真の色は日陰・曇りで暗く青みに寄る（紺・黒の家が多すぎた）。暗い色の青み（青が赤・緑より強い分）を弱め、暗すぎる色は少し持ち上げる
+            float lr = dot(pc, vec3(0.30, 0.59, 0.11)), bx = pc.b - max(pc.r, pc.g);
+            pc = mix(vec3(lr), pc, bx > 0.02 ? mix(0.3, 0.7, smoothstep(0.5, 0.8, lr)) : 1.0);
+            float ln = lr < 0.42 ? 0.42 - (0.42 - lr) * 0.55 : lr; pc = clamp(pc * ln / max(lr, 0.02), 0.0, 1.0); }
           vec3 L3 = vec3(0.30, 0.59, 0.11); vec3 vcN = vq / max(dot(vq, L3), 0.05), pcN = pc / dot(pc, L3);
           vec3 fac = pcN / max(vcN, vec3(0.05)) * mix(1.0, dot(pc, L3) / 0.78, 0.7);
           vec3 wN3 = normalize(cross(dFdx(vSW), dFdy(vSW))); float alw3 = dot(vSW.xz, normalize(vec2(-wN3.z, wN3.x) + 1e-5));
@@ -5579,7 +5583,9 @@ const WallDetail = (() => {
   const PAL = [[0.15, [0.92, 0.90, 0.85]], [0.28, [0.86, 0.78, 0.63]], [0.38, [0.74, 0.58, 0.43]], [0.46, [0.50, 0.35, 0.29]], [0.52, [0.60, 0.36, 0.29]], [0.61, [0.79, 0.75, 0.70]],
     [0.68, [0.52, 0.53, 0.54]], [0.75, [0.83, 0.86, 0.88]], [0.82, [0.91, 0.86, 0.72]], [0.87, [0.73, 0.78, 0.73]], [0.93, [0.67, 0.49, 0.39]], [2, [0.87, 0.87, 0.86]]];
   function wallColor(r, g, b, a){
-    if(a > 89 && a < 217) return [r / 255, g / 255, b / 255];
+    if(a > 89 && a < 217){ let c = [r / 255, g / 255, b / 255]; const lr = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, bx = c[2] - Math.max(c[0], c[1]);   // シェーダーと同じ補正（暗い青みを弱め、暗すぎる色を持ち上げる）
+      const k = bx > 0.02 ? 0.3 + 0.4 * Math.min(1, Math.max(0, (lr - 0.5) / 0.3)) : 1; c = c.map(v => lr + (v - lr) * k);
+      const ln = lr < 0.42 ? 0.42 - (0.42 - lr) * 0.55 : lr; return c.map(v => Math.min(1, v * ln / Math.max(lr, 0.02))); }
     const bk = fr(Math.sin((r / 255 * 91.7 + g / 255 * 13.1) * 12.9898 + (b / 255 * 57.3) * 78.233) * 43758.5453), pk = fr(bk * 13.37 + 0.21);
     for(const [t, cc] of PAL) if(pk < t) return cc.slice();
     return [0.85, 0.85, 0.84];
@@ -5843,7 +5849,14 @@ const WallDetail = (() => {
     if(railM) return railM;
     const t = canvasTex(32, 8, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = "#ffffff"; g.fillRect(12, 0, 8, h); });
     t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(1, 1);
-    railM = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }); try { NightL.patch(railM); } catch(e){}
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    railM = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+    // v181: 遠くでは縦桟が画素より細くなり、ちらついて縞（モアレ）に見えた → 細かさに応じて縦桟を半透明の面（平均の濃さ）に置き換える
+    railM.transparent = false;
+    railM.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <alphatest_fragment>", `
+      { float far = smoothstep(0.25, 0.6, fwidth(vUv.x)); vec2 sp = mod(floor(gl_FragCoord.xy), 2.0); float dith = (sp.x + sp.y * 2.0 + 0.5) / 4.0;   // 2x2 の網目（遠くは 3 割の画素だけ描く）
+        float cov = mix(step(0.5, diffuseColor.a), 0.3, far); if(dith > cov) discard; }`); };
+    railM.customProgramCacheKey = () => "wdRail"; try { NightL.patch(railM); } catch(e){}
     return railM;
   }
   let doorM = null;
