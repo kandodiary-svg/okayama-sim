@@ -428,7 +428,7 @@ varying vec3 vVP; varying vec3 vVN; uniform float uEnvD, uLamp, uAmb, uNightV;
 varying vec4 vCar;
 #endif
 #ifdef VP_LAMPUV
-uniform vec4 uLmp[4]; uniform vec3 uLmpC[4];
+uniform vec4 uLmp[6]; uniform vec3 uLmpC[6];
 #endif
 #ifdef VP_ROOM
 varying vec3 vDirO; uniform vec4 uWin[32]; uniform int uWinN;
@@ -506,7 +506,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
   #endif`)
         .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", `#ifdef VP_LAMPUV
-  for(int i = 0; i < 4; i++){ vec2 d = (vUv - uLmp[i].xy) / uLmp[i].zw; float q = dot(d, d); if(q < 1.0) outgoingLight = max(outgoingLight, uLmpC[i] * (1.0 - 0.35 * q)); }
+  for(int i = 0; i < 6; i++){ vec2 d = (vUv - uLmp[i].xy) / uLmp[i].zw; if(uLmpC[i].x < 0.0){ if(abs(d.x) < 1.0 && abs(d.y) < 1.0) { float lm = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); outgoingLight = max(outgoingLight, diffuseColor.rgb * -uLmpC[i].x * mix(0.8, 1.6, uNightV) * smoothstep(0.12, 0.35, lm)); } } else { float q = dot(d, d); if(q < 1.0) outgoingLight = max(outgoingLight, uLmpC[i] * (1.0 - 0.35 * q)); } }   /* v168: 負の色 = 絵の色のまま光る四角（LED 行先表示） */
   #endif
   #ifdef VP_ROOM
   { vec3 vn = normalize(vVN); float sd = sign(vn.x), yr = vVP.y - VP_ROOM.x;
@@ -565,8 +565,8 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if(zone === "ext" && m.map && kind !== "glass" && ctx.room && !lite && (ctx.wins || uvW)) n.defines.VP_ROOM = "vec2(" + ctx.room[0].toFixed(2) + "," + ctx.room[1].toFixed(2) + ")";
     if(n.defines.VP_ROOM && uvW) n.defines.VP_WINUV = "";
     const lmp = zone === "ext" && m.map && m.map.image && m.map.image.__lamps;
-    if(lmp && kind !== "glass"){ n.defines.VP_LAMPUV = ""; n.userData.vpLmp = [0, 1, 2, 3].map(i => { const l = lmp[i]; return l ? new THREE.Vector4(l[0], l[1], l[2], l[3]) : new THREE.Vector4(-9, -9, 0.001, 0.001); });
-      n.userData.vpLmpC = [0, 1, 2, 3].map(i => { const l = lmp[i]; return !l ? new THREE.Vector3() : l[4] === "t" ? new THREE.Vector3(2.0, 0.12, 0.1) : new THREE.Vector3(3.2, 3.1, 2.7); }); }   // v162: 窓の位置を絵の UV で持つ（MOMO）
+    if(lmp && kind !== "glass"){ n.defines.VP_LAMPUV = ""; n.userData.vpLmp = [0, 1, 2, 3, 4, 5].map(i => { const l = lmp[i]; return l ? new THREE.Vector4(l[0], l[1], l[2], l[3]) : new THREE.Vector4(-9, -9, 0.001, 0.001); });
+      n.userData.vpLmpC = [0, 1, 2, 3, 4, 5].map(i => { const l = lmp[i]; return !l ? new THREE.Vector3() : l[4] === "e" ? new THREE.Vector3(-2.2, 0, 0) : l[4] === "t" ? new THREE.Vector3(2.0, 0.12, 0.1) : new THREE.Vector3(3.2, 3.1, 2.7); }); }   // v162: 窓の位置を絵の UV で持つ（MOMO）
     if(zone === "ext" && ctx.metal && m.map && kind !== "glass") n.defines.VP_STAINLESS = "";
     if(zone !== "ext"){ const r = roomTex(); if(r.day){ n.envMap = nightNow ? r.night : r.day; ROOM.add(n); } }
     if(n.defines.VP_ROOM){ const A = [], LS = uvW ? uvW.map(r => [r[0], r[2], r[1], r[3]]) : ctx.wins.list; for(let i = 0; i < 32; i++){ const w = LS[i]; A.push(w ? new THREE.Vector4(w[0], w[1], w[2], w[3]) : new THREE.Vector4(0, 0, -9, -9)); } n.userData.vpWin = A; n.userData.vpWinN = Math.min(32, LS.length); }
@@ -7993,7 +7993,7 @@ function makeCarBody(withPanto,dest){
     exteriorPanel(c,0,wy-4,w,wb-wy+8,"#14191c");
     c.canvas.__glass=[[-0.01,1-(wb-2)/h,1.01,1-(wy+44)/h,0]];   // v154: 徒歩モードの内張りで抜く窓（行先表示の下から）
     momoGlass(c,LV.lampBand?10:0,wy,LV.lampBand?w-20:w,wb-wy,true);
-    exteriorPanel(c,112,wy+8,160,34,"#0d1113");
+    exteriorPanel(c,112,wy+8,160,34,"#0d1113"); lampRec(c,192,wy+25,80,17,"e");
     exteriorLettering(c,dest||"東山",192,wy+26,24,"#ffc766",150);
     c.strokeStyle="#0f1316"; c.lineWidth=4; c.beginPath(); c.moveTo(150,wb-6); c.lineTo(245,wb-80); c.stroke();
     const ly=LV.lampBand?Fp(1.19):Fp(1.27);                                // 前照灯は窓のすぐ下
@@ -8268,7 +8268,7 @@ function tram7000Textures(lv, dest){
     }
     g.strokeStyle="#22272b"; g.lineWidth=3; g.beginPath(); g.moveTo(40,h*0.54); g.lineTo(110,h*0.36); g.stroke();
     for(const cx of [30,w-30]){ g.fillStyle="#2b3034"; g.fillRect(cx-24,h*0.75,48,22); g.fillStyle="#fff7da"; g.beginPath(); g.arc(cx-11,h*0.75+11,8,0,7); g.arc(cx+11,h*0.75+11,8,0,7); g.fill(); lampRec(g,cx-11,h*0.75+11,8,8,"h"); lampRec(g,cx+11,h*0.75+11,8,8,"h"); g.fillStyle="#b0262b"; g.fillRect(cx-8,h*0.75+26,16,7); }
-    g.fillStyle=lv.raked?"#0b0b0b":"#0b0b0b"; g.fillRect(60,dy,136,h*0.09);
+    g.fillStyle=lv.raked?"#0b0b0b":"#0b0b0b"; g.fillRect(60,dy,136,h*0.09); lampRec(g,128,dy+h*0.045,68,h*0.045,"e");
     g.fillStyle=lv.destWhite?"#ffffff":"#ffb13a"; g.textAlign="center"; g.textBaseline="middle";
     const dt=(dest||"東山").replace(/・.*$/,"")+(lv.destWhite?"":" 行"); let fs=22; do { g.font="bold "+fs+"px 'Hiragino Sans','Noto Sans JP',sans-serif"; fs--; } while(g.measureText(dt).width>126 && fs>12);
     g.fillText(dt, w/2, dy+h*0.045);
@@ -9520,7 +9520,7 @@ function busFrontTex2(dest, M){
       exteriorPanel(c,34,40,w-68,Y(1.16)-40,"#15191b"); exteriorPanel(c,w*0.5,Y(1.16)-2,w*0.5-34,Y(0.92)-Y(1.16)+2,"#15191b");
       exteriorWindow(c,44,Y(2.48),w*0.5-52,Y(1.24)-Y(2.48)); exteriorWindow(c,w*0.5+8,Y(2.48),w*0.5-52,Y(0.99)-Y(2.48));
     }
-    exteriorPanel(c,74,52,364,46,"#0b0f10");
+    exteriorPanel(c,74,52,364,46,"#0b0f10"); lampRec(c,256,75,182,23,"e");   /* v168: LED の行先が光る */
     exteriorLettering(c,BUS_NO,116,76,28,"#ffb347");
     exteriorLettering(c,dest||"西大寺BC",284,76,34,"#ffa940",230);
     for(const [col,y0,y1] of O.bands) if(y0<0.92) exteriorPanel(c,0,Y(Math.min(y1,0.92)),w,Y(y0)-Y(Math.min(y1,0.92)),col);
@@ -9550,7 +9550,7 @@ function aeroFrontTex(dest, oneStep){
     exteriorPanel(c,0,0,w,h,"#f1f1ed");
     exteriorPanel(c,40,40,w-80,Y(1.08)-40,"#15191b");      // 前の面の角は丸い（上 0.24m・左右 0.24m は側面と屋根に回る）
     exteriorWindow(c,50,Y(2.5),w-100,Y(1.14)-Y(2.5));
-    exteriorPanel(c,84,54,344,46,"#0b0f10");
+    exteriorPanel(c,84,54,344,46,"#0b0f10"); lampRec(c,256,77,172,23,"e");
     exteriorLettering(c,BUS_NO,124,78,28,"#ffb347");
     exteriorLettering(c,dest||"西大寺BC",286,78,34,"#ffa940",220);
     for(const [col,y0,y1] of BUS_OP.bands) if(y0<1.0) exteriorPanel(c,0,Y(Math.min(y1,1.0)),w,Y(y0)-Y(Math.min(y1,1.0)),col);
