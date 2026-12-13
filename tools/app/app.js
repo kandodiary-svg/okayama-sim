@@ -5564,6 +5564,7 @@ const RoofProps = (() => {
       for(const [a, b, d, area] of tris){
         const y = a[1], cxm = (a[0] + b[0] + d[0]) / 3, czm = (a[2] + b[2] + d[2]) / 3;
         const hgt = y - gy(cxm, czm); if(hgt < 8) continue;
+        try { if(RailCut.inHS(cxm, czm) || [a, b, d].some(q => RailCut.near(q[0], q[2], 3, -1e9, y + 1))) continue; } catch(e){}   // v181: 線路の上で消した建物の屋上の設備が宙に浮いていた
         const nItems = area / 70 + H(cxm, czm); let k = 0;
         for(; k < Math.floor(nItems); k++){
           let u = H(cxm + k * 3.1, czm - k * 1.7), v = H(czm + k * 2.3, cxm + k * 0.9); if(u + v > 1){ u = 1 - u; v = 1 - v; }
@@ -5757,6 +5758,9 @@ const WallDetail = (() => {
     };
     for(const w of ws){
       const L = w.len; if(L < 1.2) continue;
+      // v181: 線路・ホームに掛かって消した建物（RailCut）の壁には付けない（新幹線ホームの横に柱型・庇だけが浮いて残っていた）
+      try { let hit = false; for(let t = 0; t <= 1.0001 && !hit; t += Math.min(1, 2 / L)){ const px = w.ax + (w.bx - w.ax) * t, pz = w.az + (w.bz - w.az) * t;
+          if(RailCut.inHS(px, pz) || RailCut.near(px, pz, 2.5, w.base - 6, w.y1 + 1) || RailCut.near(px, pz, 5, w.base + 3, w.y1 + 1)) hit = true; } if(hit) continue; } catch(e){}
       O = [w.ax, w.az]; A = [(w.bx - w.ax) / L, (w.bz - w.az) / L]; N = [w.nx, w.nz];
       const wc = wallColor(w.r, w.g, w.b, w.a), kind = w.kind, fh = w.fh;
       const hb = H(Math.round(w.ax * 3) + w.r * 0.37, Math.round(w.az * 3) + w.b * 0.53);   // 壁ごとの乱数
@@ -5934,7 +5938,7 @@ const WallDetail = (() => {
     // 消えたチャンク（読み直し・捨てた区画）の壁は忘れる
     let gone = false;
     for(const [c, e] of chunks){ if(e.mesh && !e.mesh.parent){ chunks.delete(c); if(e.walls) gone = true; } }
-    if(gone){ cells.clear(); segGrid.clear(); for(const [k, m] of built){ if(m){ grp.remove(m); dispose(m); } } built.clear(); for(const e of chunks.values()) e.walls = null; rGrid.clear(); roofDone = new WeakSet(); for(let i = roofs.length - 1; i >= 0; i--) if(!roofs[i].mesh.parent) roofs.splice(i, 1); }
+    if(gone || resetReq){ resetReq = false; cells.clear(); segGrid.clear(); for(const [k, m] of built){ if(m){ grp.remove(m); dispose(m); } } built.clear(); for(const e of chunks.values()) e.walls = null; rGrid.clear(); roofDone = new WeakSet(); for(let i = roofs.length - 1; i >= 0; i--) if(!roofs[i].mesh.parent) roofs.splice(i, 1); }
     // 近くのチャンクの壁を取り出す
     let t0 = performance.now();
     for(const e of chunks.values()){
@@ -5959,7 +5963,8 @@ const WallDetail = (() => {
   function stats(){ let tris = 0; for(const m of built.values()) if(m) m.traverse(o => { if(o.geometry) tris += o.geometry.attributes.position.count / 3; }); return { chunks: chunks.size, extracted: [...chunks.values()].filter(e => e.walls).length, cells: cells.size, built: built.size, tris }; }
   // 撮影・確認用: 壁 w の中央から外へ d m の間に、ほかの壁が無いか
   function clear(w, d, f){ const t = f === undefined ? 0.5 : f; return !blocked(w, w.ax + (w.bx - w.ax) * t, w.az + (w.bz - w.az) * t, d, w.y0 + 1.5); }
-  return { reg, regRoof, tick, stats, built, cells, clear };
+  let resetReq = false;   // v181: 建物の形が後から変わった時（RailCut が線路の上の建物を消した）に壁を取り出し直す
+  return { reg, regRoof, tick, stats, built, cells, clear, reset(){ resetReq = true; } };
 })();
 /* v61: ストリートビューでは、柳川より東（城下・内山下・県庁通り・東山）の電車の架線柱は茶色（桃太郎大通りは灰色のまま） */
 function catPoleColor(c, q, cl){
@@ -7518,7 +7523,7 @@ const RailCut = (() => {
   const SO = { x: -150, z: -50 }, ST = { x: -0.4843, z: 0.8749 }, SN = { x: 0.8749, z: 0.4843 };   // 岡山駅の座標（Station と同じ）
   const uvOf = (x, z) => [(x - SO.x) * ST.x + (z - SO.z) * ST.z, (x - SO.x) * SN.x + (z - SO.z) * SN.z];
   let HS = null;   // 岡山駅の新幹線ホームの範囲: u ごと（5m）の [v の下限, 上限]
-  const HS_U0 = -305, HS_U1 = 125, HS_Y = 16.1 - 0.7;
+  const HS_U0 = -305, HS_U1 = 175, HS_Y = 16.1 - 0.7;   // v181: 北端は 125 → 175（ホームの先で駅ビルの壁の切れ端が線路の横に立っていた）
   const key = (x, z) => Math.floor(x / CS) * 100000 + Math.floor(z / CS);
   const inPoly = (Q, x, z) => { let c = false; for(let i = 0, j = Q.length - 1; i < Q.length; j = i++){ const a = Q[i], b = Q[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   const edgeD = (Q, x, z) => { let m = 1e9; for(let i = 0, j = Q.length - 1; i < Q.length; j = i++){ const a = Q[j], b = Q[i], dx = b[0] - a[0], dz = b[1] - a[1], L = dx * dx + dz * dz, t = L > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L)) : 0; m = Math.min(m, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)); } return m; };
@@ -7540,6 +7545,10 @@ const RailCut = (() => {
         if(l.ti === 0) lo[k] = Math.min(lo[k], v - 16.8 - 0.5); else hi[k] = Math.max(hi[k], Math.min(v + 10.8, 25.6) + 0.5); } }
     HS = (lo.some(v => v < 1e8) && hi.some(v => v > -1e8)) ? { lo, hi, nU } : null;
     world.traverse(o => { if(o.isMesh && o.name === "bldg") applyMesh(o); });
+    try { WallDetail.reset(); } catch(e){}
+    // v181: 先に作った屋上の設備も作り直す（線路の上で消した建物の分が宙に残っていた）
+    try { const rps = []; world.traverse(o => { if(o.isMesh && o.name === "roofprops" && o.userData.rebuild) rps.push(o); });
+      for(const o of rps){ const t = o.userData.rebuild(); if(t){ o.geometry.dispose(); o.geometry = t.geometry; } else o.visible = false; } } catch(e){ console.warn("roofprops rebuild", e); }
   }
   const inHS = (x, z) => { if(!HS) return false; const [u, v] = uvOf(x, z); if(u < HS_U0 || u > HS_U1) return false; const k = Math.round((u - HS_U0) / 5); return v > HS.lo[k] && v < HS.hi[k]; };
   // 岡山駅の駅舎（外観を残す建物）: 駅の中心（u −11, v −26）から 330m × 120m の範囲
@@ -7604,7 +7613,12 @@ const RailCut = (() => {
     const c = { layer: "bldg", origin: [m.position.x, m.position.y, m.position.z], scale: m.scale.x, count: a.count };
     if(apply(c, a.array)){ a.needsUpdate = true; m.geometry.computeBoundingSphere(); } done.add(m.geometry);
   }
-  return { set, apply, mark(g){ done.add(g); }, get n(){ return n; }, get nb(){ return nb; }, log };
+  // v181: 点 (x,z) の r m 以内に線路・ホームの点があるか（高さ y0..y1 の範囲）。外壁の作り込み（WallDetail）が、線路の上で消した建物の柱型・庇だけを残していた
+  function near(x, z, r, y0 = -1e9, y1 = 1e9){ if(!G) return false; const r2 = r * r;
+    for(let i = Math.floor((x - r) / CS); i <= Math.floor((x + r) / CS); i++) for(let j = Math.floor((z - r) / CS); j <= Math.floor((z + r) / CS); j++){ const a = G.get(i * 100000 + j); if(!a) continue;
+      for(let k = 0; k < a.length; k += 3){ const dx = a[k] - x, dz = a[k + 1] - z; if(dx * dx + dz * dz < r2 && a[k + 2] > y0 && a[k + 2] < y1) return true; } }
+    return false; }
+  return { set, apply, near, inHS, mark(g){ done.add(g); }, get n(){ return n; }, get nb(){ return nb; }, log };
 })();
 function buildChunks(chunks, bufs, atlas, ortho){
   const cutIx = {};
@@ -7686,7 +7700,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
     if(c.layer==="bldg" && c.mat==="ortho") WallDetail.regRoof(c, q, mesh);   // v156: 外壁の立体の作り込み
     if(c.layer==="road" && EdgeWall.on){ try{ const w = EdgeWall.build(c, q, mesh); if(w){ w.userData.file = c.file; world.add(w); } }catch(e){ if(!EdgeWall.err){ EdgeWall.err = 1; console.warn("EdgeWall", e); } } }   // v117b
     if(c.layer==="bldg" && c.mat==="ortho" && !c.roof && Car.G){   // v147: 傾いた屋根の区画（roof）には縁・設備を付けない
-      const mkRP = () => { const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; world.add(rp);
+      const mkRP = () => { const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; rp.userData.rebuild = () => RoofProps.build(c, q); world.add(rp);
         const rg = rp.geometry; if(rg && rg.attributes && rg.attributes.position){ const nm = Object.keys(rg.attributes); GeoMem.release(rg, nm, () => { const t = RoofProps.build(c, q), o = {}; for(const k of nm) o[k] = t.geometry.attributes[k].array; t.geometry.dispose(); return o; }); } } return rp; };
       if(RoofLazy.on) RoofLazy.add(c.file, mkRP); else mkRP(); }   // v80: 屋上の設備も GPU に送った後は配列を捨てる   // v55: 屋上の縁・設備
   }
