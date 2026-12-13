@@ -12963,6 +12963,17 @@ const Cab = (() => {
     for(const x of [-0.72, -0.02, 0.70]) jbox(0.004, 0.003, 0.70, XM.grill, x, -0.3268, -0.80);
     jbox(2.38, 0.003, 0.004, XM.grill, 0, -0.3268, -0.905);
     jbox(2.36, 0.042, 0.05, XM.rub, 0, -0.343, -0.452);                       // 机の手前のゴムの縁（腕を置く所）
+    /* v171: 机の手前の面（ひざの前）: 板の継ぎ目、点検ぶた（通風口・取っ手・ねじ）、足かけの金属の棒、警笛ペダル */
+    for(const x of [-0.62, 0.62]) jbox(0.004, 0.30, 0.004, XM.grill, x, -0.53, -0.428);
+    jbox(2.36, 0.004, 0.004, XM.grill, 0, -0.415, -0.428);
+    for(const lx of [-0.95, 0.30]){ jbox(0.42, 0.17, 0.008, XM.shelf, lx, -0.55, -0.427);
+      for(let k = 0; k < 7; k++) jbox(0.26, 0.006, 0.004, XM.rub, lx - 0.04, -0.50 - k * 0.014, -0.4225);
+      jbox(0.05, 0.014, 0.018, XM.key, lx + 0.15, -0.55, -0.418);
+      for(const dx of [-0.19, 0.19]) for(const dy of [-0.07, 0.07]){ const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.004, 8), JM.metal); sc.rotation.x = Math.PI / 2; sc.position.set(lx + dx, -0.55 + dy, -0.4225); JC.add(sc); } }
+    { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1.3, 12), JM.metal); t.rotation.z = Math.PI / 2; t.position.set(-0.15, -0.665, -0.39); JC.add(t);
+      for(const x of [-0.78, 0.48]) jbox(0.02, 0.02, 0.06, JM.metal, x, -0.665, -0.415); }
+    { const pd = new THREE.Group(); pd.position.set(0.12, -0.69, -0.37); pd.rotation.x = -0.5; JC.add(pd); jbox(0.12, 0.012, 0.16, XM.rub, 0, 0, 0, 0, 0, 0, pd);
+      for(let k = 0; k < 4; k++) jbox(0.10, 0.004, 0.006, XM.key, 0, 0.008, -0.06 + k * 0.04, 0, 0, 0, pd); }
     jbox(2.10, 0.014, 0.17, XM.shelf, 0, -0.322, -0.985);                     // 計器盤の手前の棚
     for(const x of [-0.98, 0.98]) jbox(0.05, 0.05, 0.60, XM.body, x, -0.31, -0.78);   // 机の左右の縁
     // ATS 確認・警報持続（左手）
