@@ -1038,7 +1038,7 @@ function facadeMaterial(kind){
           vec3 pc = pk < 0.15 ? vec3(0.92, 0.90, 0.85) : pk < 0.28 ? vec3(0.86, 0.78, 0.63) : pk < 0.38 ? vec3(0.74, 0.58, 0.43) : pk < 0.46 ? vec3(0.50, 0.35, 0.29)
                   : pk < 0.52 ? vec3(0.60, 0.36, 0.29) : pk < 0.61 ? vec3(0.79, 0.75, 0.70) : pk < 0.68 ? vec3(0.52, 0.53, 0.54) : pk < 0.75 ? vec3(0.83, 0.86, 0.88)
                   : pk < 0.82 ? vec3(0.91, 0.86, 0.72) : pk < 0.87 ? vec3(0.73, 0.78, 0.73) : pk < 0.93 ? vec3(0.67, 0.49, 0.39) : vec3(0.87, 0.87, 0.86);
-          float isTile = step(pk, 0.52) + step(0.87, pk) * step(pk, 0.93);
+          float isTile = (step(pk, 0.52) + step(0.87, pk) * step(pk, 0.93)) * (1.0 - uBlueK);   // v206: 戸建て・古い家などはタイル貼りにしない（細かいタイルの目地が遠目にざらついた。実際はサイディング・モルタルが大半）
           // v141: PLATEAU の外壁写真から取り出した、その建物の実際の壁の色（頂点の色・4 バイト目の印）。推定の色の割合は使わない
           if(vReal > 0.35 && vReal < 0.85){ pc = clamp(vq * uRealGain, 0.0, 1.0); isTile = 0.0;
             // v181: 写真の色は日陰・曇りで暗く青みに寄る（紺・黒の家が多すぎた）。暗い色の青み（青が赤・緑より強い分）を弱め、暗すぎる色は少し持ち上げる
@@ -1054,6 +1054,11 @@ function facadeMaterial(kind){
           vec2 grout=min(fract(tc),1.0-fract(tc));
            float seam=1.0-smoothstep(0.024,0.024+max(0.04,length(fwidth(tc))),min(grout.x,grout.y));
            fac *= 1.0 + isTile * near * ((tN-0.5)*0.10-seam*0.13);
+           // v206: 戸建ての半分は窯業系サイディング（45.5cm ごとの横目地と板ごとのわずかな明暗）、残りはモルタル（無地）
+           if(uBlueK > 0.5){ float sdY = vSW.y / 0.455, eS = max(fwidth(sdY), 1e-3), sid = step(0.5, fract(bk * 7.31 + 0.17));
+             float jt = 1.0 - smoothstep(0.0, 0.035 + eS, min(fract(sdY), 1.0 - fract(sdY))), nearS = 1.0 - smoothstep(0.08, 0.3, eS);
+             float bN = fract(sin(floor(sdY) * 91.7 + bk * 37.0) * 43758.5453);
+             fac *= 1.0 + sid * nearS * ((bN - 0.5) * 0.04 - jt * 0.16); }
           diffuseColor.rgb *= mix(vec3(1.0), fac, wallF * 0.85); }
         // v201: 戸建て・古い家などは地面から 0.4m のコンクリートの基礎と、その上の細い水切りの影
         if(uBlueK > 0.5 && vSpec < 0.5){ float hgF = fuv.y * 2.7, eF = max(fwidth(hgF), 1e-3);
