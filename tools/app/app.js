@@ -73,16 +73,43 @@ const PMODE = (() => { try { const m = new URLSearchParams(location.search).get(
 const NEED = PAGE === "all" ? { outer: true, mw: true, hmax: true } : PAGE === "menu" ? { outer: false, mw: false, hmax: false }
   : { outer: ["car", "heli", "jr", "walk"].includes(PMODE), mw: ["car", "heli"].includes(PMODE), hmax: PMODE === "heli" };   // 遠景の地形タイル・山陽道・屋上の高さ
 if(PAGE !== "all") document.body.classList.add("page-" + PAGE);
+/* v194: スマホの軽さの段（LITE_LV）。0 = PC（何も変えない）、1 = v81 の軽量化（今までのスマホ）、2〜4 = さらに軽く（4 が最も軽い）。
+   スマホは 2 から始め、前回 play.html を開いて途中で止まった（メモリ不足でブラウザに落とされた）時は、次に開く時に自動で 1 段ずつ下げる（開けるまで下げ続ける）。
+   段は端末に保存（okaden.litelv）。画面上の案内の「もっと軽く／画質を上げる」で手でも変えられる。?lite=0..4 で強制（試験用。保存はしない） */
+let LITE_DROPPED = false, LITE_FORCED = false;
+const LITE_LV = (() => { try {
+  const q = new URLSearchParams(location.search).get("lite");
+  if(q !== null){ LITE_FORCED = true; if(q === "0") return 0; const n = parseInt(q, 10); return n >= 1 && n <= 4 ? n : 1; }
+  if(!(matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600)) return 0;
+  let lv = parseInt(localStorage.getItem("okaden.litelv") || "2", 10); if(!(lv >= 1 && lv <= 4)) lv = 2;
+  if(PAGE === "play"){ let prev = null; try { prev = JSON.parse(localStorage.getItem("okaden.crumb") || "null"); } catch(e){}
+    if(prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3 && (prev.lv || 0) === lv && lv < 4){ lv++; LITE_DROPPED = true; }
+    localStorage.setItem("okaden.litelv", String(lv)); }
+  return lv; } catch(e){ return 0; } })();
+//            PC    lv1   lv2   lv3   lv4
+const LQ = (i => ({ lv: i,
+  pr:    [1.75, 1.75, 1.0,  0.8,  0.6 ][i],   // 画面の解像度（端末の画素の何倍で描くか。上限）
+  aa:    i < 3,                                // 輪郭のギザギザ消し
+  post:  i < 2, shadow: i < 2, skyenv: i < 2,  // 映像の仕上げ・影・空の映り込み
+  view:  [1350, 1350, 950,  700,  500 ][i],   // 形を持つ距離（LITE_VIEW）
+  fogN:  [260,  260,  170,  120,  90  ][i], fogF: [1200, 1200, 850, 620, 440][i],
+  near:  [650,  650,  450,  330,  240 ][i], farL: [750, 750, 520, 400, 300][i],   // 建物を読む距離（写真の建物・遠くの建物）
+  gNear: [550,  550,  420,  320,  240 ][i], gDrop: [750, 750, 600, 470, 360][i], orthoP: [6, 6, 5, 4, 3][i],   // 細かい地面・地面の写真
+  tex:   [0,    0,    0,    1,    2   ][i],   // 写真の縮小（1 = 縦横半分、2 = 4 分の 1）
+  car:   [1,    1,    0.6,  0.4,  0.25][i], ped: [36, 36, 24, 14, 8][i], hi: i < 3 }))(LITE_LV);
 /* v83: 止まった場所の記録。読み込みの段階ごと・遊んでいる間は 15 秒ごとに端末へ書き、普通にページを離れた時は「正常」と印を付ける。
    ブラウザがメモリ不足でページを落とすと印が付かないので、次に開いた時に「前回は○○の途中で止まりました」と画面の上に出す（原因を探すため） */
 const Crumb = (() => {
   const K = "okaden.crumb"; let prev = null;
   try { prev = JSON.parse(localStorage.getItem(K) || "null"); } catch(e){}
   const NAME = { boot:"起動", core:"地形・道路の格子", ground:"地面", chunks:"建物", stream:"周りの街", traffic:"車の通り道", signals:"信号", peds:"歩行者", jr:"JR", bus_loc_free:"バス・地名", end:"仕上げ", ready:"開始の直後", play:"遊んでいる途中" };
-  function set(stage, extra){ try { localStorage.setItem(K, JSON.stringify({ stage, extra: extra || "", mode: PMODE, page: PAGE, v: PAGE_VERSION, t: Date.now(), clean: false })); } catch(e){} }
+  let last = null;
+  function set(stage, extra){ last = [stage, extra]; try { localStorage.setItem(K, JSON.stringify({ stage, extra: extra || "", mode: PMODE, page: PAGE, v: PAGE_VERSION, lv: LITE_LV, t: Date.now(), clean: false })); } catch(e){} }
   function clean(){ try { const o = JSON.parse(localStorage.getItem(K) || "null"); if(o && !o.clean){ o.clean = true; localStorage.setItem(K, JSON.stringify(o)); } } catch(e){} }
   addEventListener("pagehide", clean);
-  if(prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3){
+  // v194: 別のアプリへ切り替えている間に OS がページを捨てても「止まった」と数えない（戻ったら印を付け直す）
+  addEventListener("visibilitychange", () => { if(document.hidden) clean(); else if(last && PAGE === "play") set(last[0], last[1]); });
+  if(prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3 && !(LITE_LV && !LITE_FORCED)){   // スマホは下の画質の案内（LiteNote）に出す
     const MODE = { tram:"路面電車", jr:"JR", bus:"バス", car:"車", heli:"ヘリ", walk:"徒歩" };
     const d = document.createElement("div"); d.id = "crumb-note";
     d.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;background:#3a1f1f;color:#fff;font:13px/1.5 system-ui,sans-serif;padding:8px 12px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.4)";
@@ -92,10 +119,33 @@ const Crumb = (() => {
   }
   if(PAGE === "play") set("boot");
   let t0 = 0;
-  return { set, clean, prev, ready(){ set("ready"); t0 = Date.now(); setInterval(() => set("play", Math.round((Date.now() - t0) / 1000) + "秒"), 15000); } };
+  return { set, clean, prev, ready(){ set("ready"); t0 = Date.now(); setInterval(() => { if(!document.hidden) set("play", Math.round((Date.now() - t0) / 1000) + "秒"); }, 15000); } };
+})();
+/* v194: スマホの画質の案内。「スマートフォンのため画質を下げています（軽さ N/4）」を画面の上に出し、もっと軽く／画質を上げる で段を変えて開き直す */
+const LiteNote = (() => {
+  if(!LITE_LV || LITE_FORCED || PAGE === "all") return { done(){} };
+  const prev = Crumb.prev, MODE = { tram:"路面電車", jr:"JR", bus:"バス", car:"車", heli:"ヘリ", walk:"徒歩" };
+  const d = document.createElement("div"); d.id = "lite-note";
+  d.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;background:rgba(24,32,44,.94);color:#fff;font:13px/1.5 system-ui,sans-serif;padding:8px 10px 8px 12px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.4);display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px";
+  let msg = "📱 スマートフォンのため画質を下げて表示しています（軽さ " + LITE_LV + "/4）";
+  if(LITE_DROPPED) msg = "📱 前回は" + (prev ? "「" + (MODE[prev.mode] || prev.mode) + "」の読み込み・表示の途中で" : "") + "止まったので、画質をさらに下げました（軽さ " + LITE_LV + "/4）";
+  else if(PAGE === "play" && LITE_LV === 4 && prev && !prev.clean && prev.page === "play" && (prev.lv || 0) === 4 && Date.now() - prev.t < 3 * 3600e3)
+    msg = "📱 一番軽い画質でも止まりました。ほかのアプリ・タブを閉じてから開き直してください（軽さ 4/4）";
+  const t = document.createElement("span"); t.textContent = msg; t.style.flex = "1 1 200px"; d.appendChild(t);
+  const btn = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.style.cssText = "font:600 12px system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 10px;cursor:pointer";
+    b.onclick = e => { e.stopPropagation(); fn(); }; d.appendChild(b); };
+  const go = lv => { try { localStorage.setItem("okaden.litelv", String(lv)); } catch(e){} Crumb.clean(); location.reload(); };
+  if(LITE_LV < 4) btn("もっと軽く", () => go(LITE_LV + 1));
+  if(LITE_LV > 1) btn("画質を上げる", () => go(LITE_LV - 1));
+  btn("✕", () => d.remove());
+  const add = () => document.body.appendChild(d); document.body ? add() : addEventListener("DOMContentLoaded", add);
+  const hide = ms => setTimeout(() => { if(d.isConnected) d.remove(); }, ms);
+  if(PAGE !== "play") hide(10000);
+  return { done(){ hide(LITE_DROPPED ? 15000 : 8000); } };
 })();
 const renderer = (() => {
-  try { return new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:"high-performance", logarithmicDepthBuffer:false}); }
+  try { return new THREE.WebGLRenderer({canvas, antialias:LQ.aa, powerPreference:"high-performance", logarithmicDepthBuffer:false}); }
   catch(e){ Boot.fail("この端末・ブラウザでは 3D 表示（WebGL）を始められませんでした。ブラウザを最新にするか、「ハードウェアアクセラレーション」を有効にして、もう一度開いてください。", e, false); throw e; }
 })();
 window.__renderer = renderer;
@@ -106,7 +156,11 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   "vec3 CustomToneMapping( vec3 color ){ if( toneMappingExposure < 0.0 ) return color * -toneMappingExposure; color *= toneMappingExposure; float m = max( max( color.r, color.g ), color.b ); if( m <= 0.66 ) return color; return color * ( v90sh( m ) / m ); }");
 renderer.toneMapping = THREE.CustomToneMapping;
 /* 描画が止まった（メモリ不足・GPU の切替など）時は案内を出し、戻ったら消す。three.js が戻す処理（preventDefault）はそのまま */
-canvas.addEventListener("webglcontextlost", () => { Boot.box("描画が止まりました。自動で戻るのを待っています。戻らない時は「再読み込み」を押してください。（ほかのタブやアプリを閉じるとメモリが空きます）", true); }, false);
+canvas.addEventListener("webglcontextlost", () => {
+  // v194: スマホで描画が止まった（メモリ不足）時は、軽さを 1 段下げて自動で開き直す（別のアプリに切り替えて止まった時は下げない）
+  if(LITE_LV && !LITE_FORCED && LITE_LV < 4 && !document.hidden && PAGE === "play"){ try { localStorage.setItem("okaden.litelv", String(LITE_LV + 1)); } catch(e){} Crumb.clean();
+    Boot.box("メモリが足りなくなったので、画質をさらに下げて開き直します（軽さ " + (LITE_LV + 1) + "/4）", false); setTimeout(() => location.reload(), 1500); return; }
+  Boot.box("描画が止まりました。自動で戻るのを待っています。戻らない時は「再読み込み」を押してください。（ほかのタブやアプリを閉じるとメモリが空きます）", true); }, false);
 canvas.addEventListener("webglcontextrestored", () => { Boot.hide(); }, false);
 /* v31: 形の頂点の配列（位置・法線・UV）は GPU に送った後、JS 側の写しを捨てる（GPU の中の形は同じなので表示は変わらない。メモリだけ減る）。
    WebGL が失われて戻った時は、元のデータから同じ計算で配列を作り直して送り直す（regen）。一度も表示していない形は写しを持ったまま */
@@ -131,7 +185,7 @@ const GeoMem = (() => {
   canvas.addEventListener("webglcontextrestored", restore, false);
   return { release, restore, get count(){ return live.size; } };
 })();
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, LQ.pr));   // v194: スマホの軽さの段で下げる（PC は 1.75 のまま）
 const scene = new THREE.Scene();
 const SKY_H = new THREE.Color(0x8fb4d6), SKY_L = new THREE.Color(0xdfe6e8);
 scene.background = SKY_L.clone();
@@ -177,6 +231,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 { const c=sun.shadow.camera; c.left=-170; c.right=170; c.top=170; c.bottom=-170; c.near=50; c.far=2600; }
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.35;
+if(!LQ.shadow){ renderer.shadowMap.enabled = false; sun.castShadow = false; }   // v194: スマホの軽さ 2 以上は影なし（影の画像 2048×2048 を作らない）
 let SHADOW_SPAN = 340;
 function updateSun(){
   if(!renderer.shadowMap.enabled) return;
@@ -203,6 +258,7 @@ THREE.ShaderChunk.lights_fragment_end += "\n reflectedLight.directSpecular /= 1.
 const Post = (() => {
   const gl2 = renderer.capabilities.isWebGL2;
   let want = true; try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j && j.misc && j.misc.post === false) want = false; } catch(e){}
+  if(!LQ.post) want = false;   // v194: スマホの軽さ 2 以上は仕上げなし（画面の 4 倍の画像などを作らない。ボタンで手で入れることはできる）
   let ok = gl2, rt = null, aoA = null, aoB = null, bl = [], W = 0, H = 0, failed = false;
   const qcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), qscene = new THREE.Scene();
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); quad.frustumCulled = false; qscene.add(quad);
@@ -344,7 +400,7 @@ window.__Post = Post;
    ・uSkyCube（ビルの窓ガラス・水面など、専用シェーダーの材質が実際の空を映す）
    の両方に使う。時間帯・天気が変わった時と、雲が流れるのに合わせて 40 秒ごとに撮り直す（1 回 数十ミリ秒）。?skyenv=0 で無効（前と同じ 2 色の空） */
 const SkyEnv = (() => {
-  const OFF = /[?&]skyenv=0/.test(location.search);
+  const OFF = /[?&]skyenv=0/.test(location.search) || !LQ.skyenv;   // v194: スマホの軽さ 2 以上は無し
   const U = { uSkyCube: { value: null }, uSkyK: { value: 0 } };
   let es = null, gnd = null, pm = null, rt = null, cubeRT = null, cubeCam = null, lastT = -1e9, failed = false;
   function build(){
@@ -2836,8 +2892,8 @@ const OrthoPages = (() => {
   function swap(p){ const s = regs.get(p); if(s) for(const m of s) m.material = mat(p, m.userData.ok); }
   function dist(p, c, lift){ const P = S.scene.ortho[p]; const dx = Math.max(P.x0 - c.x, 0, c.x - (P.x0 + P.size)), dz = Math.max(P.z0 - c.z, 0, c.z - (P.z0 + P.size)); return Math.hypot(dx, dz, lift); }
   // 読む範囲: 地面の細かい面（GROUND_NEAR）より広く。ヘリで高く上がると広げる（最大 MAXP 枚。v28 までは全部で 12 枚を常に持っていた）
-  const MAXP = 20, MAXP_L = 6;   // v81: スマホ（LITE）は近くの細かい地面（GROUND_NEAR）に合わせて狭く
-  function radius(agl){ return LITE ? 750 + Math.min(700, agl * 1.5) : 1300 + Math.min(1500, agl * 2.5); }
+  const MAXP = 20, MAXP_L = LQ.orthoP;   // v81: スマホ（LITE）は近くの細かい地面（GROUND_NEAR）に合わせて狭く
+  function radius(agl){ return LITE ? LQ.gNear + 200 + Math.min(700, agl * 1.5) : 1300 + Math.min(1500, agl * 2.5); }
   function tick(c, lift, agl){
     if(!active) return;
     const now = performance.now(); if(now - lastT < 400) return; lastT = now;
@@ -3013,10 +3069,9 @@ function loadTex(fn){
       写真は端末の中で 4×4 画素ずつ圧縮する（全体の縮小写真だけは前もって圧縮したファイル ortho_ov_etc.bin を読む）。
    ② 遠くの建物・道路・地面の写真を読む範囲を狭め、その分だけ霧を少し手前にする（近くの建物・写真の細かさは PC と同じ）。
    ?lite=1 / ?lite=0 で強制できる（試験用）。圧縮形式が使えない端末では ① をせず、今まで通りの画像で読む */
-const LITE = (() => { try { const q = new URLSearchParams(location.search).get("lite"); if(q !== null) return q !== "0";
-  return matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600; } catch(e){ return false; } })();
+const LITE = LITE_LV > 0;   // v194: 判定は上の LITE_LV（軽さの段）
 if(LITE) document.body.classList.add("lite");
-const LITE_VIEW = 1350;   // スマホで形を持つ距離（霧で完全に見えなくなる 1200m の少し先まで。ヘリは別）
+const LITE_VIEW = LQ.view;   // v194: 軽さの段で 1350 → 500m   // スマホで形を持つ距離（霧で完全に見えなくなる 1200m の少し先まで。ヘリは別）
 const ETC = (() => {
   if(!LITE) return null;
   try { const q = new URLSearchParams(location.search).get("etc"); if(q === "0") return null; } catch(e){}
@@ -3086,10 +3141,10 @@ const ETC = (() => {
     return out;
   }
   // 縮小の段（mipmap）: 2×2 画素の平均で半分にする（GPU の generateMipmap と同じ考え方）。1×1 まで全部
-  function mipChain(px, w, h, ITER){
+  function mipChain(px, w, h, ITER, SKIP){
     const L = [];
-    for(;;){
-      L.push({ data: etcEncode(px, w, h, ITER), width: w, height: h });
+    for(let sk = SKIP || 0;; sk--){
+      if(sk <= 0 || (w === 1 && h === 1)) L.push({ data: etcEncode(px, w, h, ITER), width: w, height: h });   // v194: SKIP 段だけ縮小してから圧縮（スマホの軽さ 3・4）
       if(w === 1 && h === 1) break;
       const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1), o = new Uint8Array(nw * nh * 4);
       for(let y = 0; y < nh; y++){ const y0 = Math.min(h - 1, y * 2), y1 = Math.min(h - 1, y * 2 + 1);
@@ -3110,8 +3165,8 @@ const ETC = (() => {
         let px = m.px, w = m.w, h = m.h;
         if(m.blob){ if(typeof OffscreenCanvas === "undefined"){ self.postMessage({ id: m.id, needPx: true }); return; }
           try { ({ px, w, h } = await getPx(m.blob)); } catch(e){ self.postMessage({ id: m.id, needPx: true }); return; } }
-        const L = mipChain(px, w, h, m.iter || 2);
-        self.postMessage({ id: m.id, w, h, levels: L }, L.map(l => l.data.buffer));
+        const L = mipChain(px, w, h, m.iter || 2, m.skip || 0);
+        self.postMessage({ id: m.id, w: L[0].width, h: L[0].height, levels: L }, L.map(l => l.data.buffer));
       } catch(e){ self.postMessage({ id: m.id, err: String(e) }); }
     };
   }
@@ -3141,8 +3196,8 @@ const ETC = (() => {
   async function load(fn, iter){
     try {
       const blob = await withRetry(() => fetchOK("data/" + fn).then(r => r.blob()), fn);
-      let r = await run({ blob, iter });
-      if(r.needPx){ const p = await mainPx(blob); r = await run({ px: p.px, w: p.w, h: p.h, iter }, [p.px.buffer]); }
+      let r = await run({ blob, iter, skip: LQ.tex });
+      if(r.needPx){ const p = await mainPx(blob); r = await run({ px: p.px, w: p.w, h: p.h, iter, skip: LQ.tex }, [p.px.buffer]); }
       if(r.err || !r.levels) throw new Error(r.err || "etc");
       loaded += 900e3; progress();
       return makeTex(r.levels, r.w, r.h);
@@ -3156,7 +3211,8 @@ const ETC = (() => {
       const w = v.getUint32(4, true), h = v.getUint32(8, true), n = v.getUint32(12, true), L = [];
       let o = 16, lw = w, lh = h;
       for(let i = 0; i < n; i++){ const sz = ((lw + 3) >> 2) * ((lh + 3) >> 2) * 8; L.push({ data: new Uint8Array(buf, o, sz), width: lw, height: lh }); o += sz; lw = Math.max(1, lw >> 1); lh = Math.max(1, lh >> 1); }
-      return makeTex(L, w, h);
+      const sk = Math.min(LQ.tex, L.length - 1), L2 = sk ? L.slice(sk).map(l => ({ data: l.data.slice(), width: l.width, height: l.height })) : L;   // v194: 軽さ 3・4 は細かい段を捨てる（元の大きな配列を残さない）
+      return makeTex(L2, L2[0].width, L2[0].height);
     } catch(e){ console.warn("etc pre", fn, e); return null; }
   }
   canvas.addEventListener("webglcontextrestored", () => location.reload(), false);
@@ -3164,7 +3220,8 @@ const ETC = (() => {
 })();
 window.__ETC = ETC; window.__LITE = LITE;
 // 写真の読み込み: スマホで圧縮形式が使えれば圧縮して、駄目なら今まで通り
-async function loadPhoto(fn, iter){ if(ETC){ const t = await ETC.load(fn, iter); if(t) return t; } return loadTex(fn); }
+async function loadPhoto(fn, iter){ if(ETC){ const t = await ETC.load(fn, iter); if(t) return t; } const t = await loadTex(fn); if(t && LITE && LQ.tex) shrinkTex(t, LQ.tex); return t; }
+function shrinkTex(t, sk){ try { const a = t.image; if(!a || !a.width) return; const c = document.createElement("canvas"); c.width = Math.max(4, a.width >> sk); c.height = Math.max(4, a.height >> sk); c.getContext("2d").drawImage(a, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; } catch(e){} }   // v194: 圧縮形式が使えないスマホの軽さ 3・4
 /* ---------------- 時間帯・天気（v16） ----------------
    朝（7時・東から低い日差し）/ 昼 / 夕方（17時半・西日）/ 夜（街灯・窓明かり・前照灯）。天気は 晴れ / 雨（雨筋・路面が濡れて暗く・霧が近い）。
    建物の窓明かりは、写真の外壁でも壁面を 2.6m×3.2m の格子に分けて乱数で一部を灯す（窓の位置は実際とは一致しない）。 */
@@ -3858,7 +3915,7 @@ const Env = (() => {
     const fogC = new THREE.Color(p.fog); if(wet) fogC.lerp(new THREE.Color(p.night>0.5?0x10141c:0xa3aab0), 0.6);
     if(fall) fogC.lerp(new THREE.Color(nt ? 0x1b1f27 : st.time === "evening" ? 0xbdb6b4 : 0xcacfd4), 0.8); else if(sn) fogC.lerp(new THREE.Color(nt ? 0x161b25 : 0xdde3ea), 0.3);
     scene.fog.color.copy(fogC); scene.fog.near = wet ? p.near*0.45 : fall ? p.near*0.16 : p.near; scene.fog.far = wet ? p.far*0.55 : fall ? p.far*0.30 : p.far; scene.background.copy(fogC);   // v177: 降雪の見通しは雨よりずっと短い
-    if(LITE){ scene.fog.near = Math.min(scene.fog.near, 260); scene.fog.far = Math.min(scene.fog.far, 1200); }   // v81: スマホは遠くを読む範囲が狭いので、霧を少し手前に
+    if(LITE){ scene.fog.near = Math.min(scene.fog.near, LQ.fogN); scene.fog.far = Math.min(scene.fog.far, LQ.fogF); }   // v81: スマホは遠くを読む範囲が狭いので、霧を少し手前に
     FOG_BASE.near = scene.fog.near; FOG_BASE.far = scene.fog.far;
     FACADE_UNIFORMS.uSkyTop.value.copy(H); FACADE_UNIFORMS.uSkyHor.value.copy(L);
     { const CL = { morning: [0xfbeee2, 0xa9a9b6], noon: [0xf7f8fa, 0xb3bcc9], evening: [0xffc89a, 0x6e5a66], night: [0x2a3242, 0x0d1118] }[st.time] || [0xf7f8fa, 0xb3bcc9];   // v42: 雲
@@ -4125,7 +4182,7 @@ const PlayOv = (() => {
 if(PAGE === "play") PlayOv.mk();
 function playLaunch(){
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
-  applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready();
+  applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done();
 }
 function goMenuPage(){ try { Prefs.save(); } catch(e){} location.href = "./"; }
 if(PAGE === "play") document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("#restart,#qf-menu"); if(!b) return; e.preventDefault(); e.stopImmediatePropagation(); try { Snd.hush(); } catch(x){} goMenuPage(); }, true);
@@ -4188,7 +4245,7 @@ function photoNow(){
   return _photoAir;
 }
 const Stream = (() => {
-  const NEAR = 650, FAR = 1600, HYST = 250, FAR_L = 750;   // v81/v83: スマホ（LITE）は遠くの建物・道路を 750m まで（近くの写真の建物 NEAR は同じ）
+  const NEAR = LITE ? LQ.near : 650, FAR = 1600, HYST = 250, FAR_L = LQ.farL;   // v81/v83: スマホ（LITE）は遠くの建物・道路を 750m まで（近くの写真の建物 NEAR は同じ）
   const loaded = new Map();    // fileKey -> {meshes:[], tile}
   const loading = new Map();   // fileKey -> Promise
   const pageRef = new Map();   // atlas page -> 参照数
@@ -5354,7 +5411,7 @@ const MWT = (() => {
 /* ---------------- 地面（標高 + 航空写真） ---------------- */
 const GROUND_TILES = [];   // v16: 地面は 800m 四方ごと・細かい(4m)と粗い(16m)の 2 段。近くだけ細かい方を表示
 /* v29: 範囲拡大版の地面。粗い(16m)面は最初に全部（範囲全体の縮小写真）、細かい(4m)面は近づいたタイルだけ作り、離れたら捨てる */
-const GROUND_NEAR = LITE ? 550 : 1100, GROUND_DROP = LITE ? 750 : 1450;   // v81: スマホは細かい地面（4m）を 700m まで
+const GROUND_NEAR = LITE ? LQ.gNear : 1100, GROUND_DROP = LITE ? LQ.gDrop : 1450;   // v81: スマホは細かい地面（4m）を 700m まで
 let _gb = null;
 function buildGroundOV(g, buf){
   const nx=g.nx, nz=g.nz, N=nx*nz;
@@ -5577,7 +5634,7 @@ function mwMaskPatch(m, below){
 const MATS = {};
 /* v26: 近景の外壁写真（元の解像度）の読み込み: カメラから 140m 以内の 200m 升目（高い所では読まない）。遠ざかったら解放 */
 const HiStream = (() => {
-  const loaded = new Map(), loading = new Set(); let lastT = 0, enabled = true; const R_IN = 140, R_OUT = 230;
+  const loaded = new Map(), loading = new Set(); let lastT = 0, enabled = LQ.hi; const R_IN = 140, R_OUT = 230;   // v194: スマホの軽さ 3 以上は近くの元の解像度の外壁写真を読まない
   function dist(c, x, z){ const dx = Math.max(c.x0 - x, 0, x - (c.x0 + c.size)), dz = Math.max(c.z0 - z, 0, z - (c.z0 + c.size)); return Math.hypot(dx, dz); }
   function setMask(key, on){ const [i, j] = key.split("_").map(Number); if(i < 0 || j < 0 || i >= 64 || j >= 64) return; HIMASK.d[(j * 64 + i) * 4] = on ? 255 : 0; HIMASK.t.needsUpdate = true; }
   const bufs = new Map();     // 形のファイル（800m のタイルごと）→ 読み込んだ中身
@@ -9844,7 +9901,7 @@ const Traffic = (()=>{
     respT-=dt;
     if(respT<=0){ respT=0.4;
       let nAct=0; for(const c of cars) if(c.type) nAct++;
-      const cap = Math.min(MAXN, Math.round(spawnTable(center,0,450).W*CAR_PER_W));   // v41.11: 台数は道の多さ・大きさに比例（大通りは混みすぎず、細い道だけの郊外には少なく）
+      const cap = Math.min(MAXN, Math.round(spawnTable(center,0,450).W*CAR_PER_W*LQ.car));   // v41.11: 台数は道の多さ・大きさに比例（大通りは混みすぎず、細い道だけの郊外には少なく）
       for(const c of cars){ const far = c.type && Math.hypot(c.x-center.x, c.z-center.z)>(c.keep?900:480);
         if(!c.type || far || (c.dead && (!inView(c.x,c.z) || c.deadT>90))){ const had=!!c.type;
           if((nAct-(had?1:0))>=cap || !spawnCar(c, center, 200, 450, true)){ if(had) nAct--; c.type=null; } else if(!had) nAct++; } }
@@ -15866,6 +15923,7 @@ document.querySelectorAll(".look-opt").forEach(b=>b.addEventListener("click",()=
 document.querySelectorAll(".dia-opt").forEach(b=>b.addEventListener("click",()=>{ const on=!b.classList.contains("on"); b.classList.toggle("on",on); b.textContent="ダイヤ運行: "+(on?"あり":"なし"); Dia.setOn(on); }));
 document.querySelectorAll(".post-opt").forEach(b=>b.addEventListener("click",()=>Post.set(!b.classList.contains("on")))); Post.syncBtn();
 document.querySelectorAll(".shadow-opt").forEach(b=>b.addEventListener("click",()=>{ const on=!b.classList.contains("on"); b.classList.toggle("on",on); b.textContent="影: "+(on?"あり":"なし"); setShadows(on); }));
+if(!LQ.shadow) document.querySelectorAll(".shadow-opt").forEach(b=>{ b.classList.remove("on"); b.textContent="影: なし"; });
 Car.bindUI();
 // 車モード: 他の車・電車との接触（進む先の車体の範囲に何かあれば止める）
 const CAR_OBST = (x, z, fx, fz, dir) => { if (!Trams.ready) return null; const hl = Car.P.len / 2 - 0.3, sx = fz, sz = -fx, hw = Car.P.wid / 2 - 0.35;
@@ -15899,7 +15957,7 @@ function layoutHud(){
   if(mm) mm.style.top = S.view==="cab" ? "64px" : top+"px";
 }
 /* v97: 画面の倍率が変わったら（ウィンドウを別のモニターへ移す・ブラウザの拡大縮小）描く解像度も合わせる。以前は最初の倍率のままで、ぼやける／重くなった */
-function onResize(){ const pr=Math.min(window.devicePixelRatio||1, 1.75); if(Math.abs(renderer.getPixelRatio()-pr)>1e-3) renderer.setPixelRatio(pr); renderer.setSize(innerWidth,innerHeight); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); }
+function onResize(){ const pr=Math.min(window.devicePixelRatio||1, LQ.pr); if(Math.abs(renderer.getPixelRatio()-pr)>1e-3) renderer.setPixelRatio(pr); renderer.setSize(innerWidth,innerHeight); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); }
 addEventListener("resize",onResize); onResize();
 let last=performance.now(), lampT=0;
 const PCAR={kind:"playercar"}; PCAR_REF.o=PCAR;
@@ -23479,7 +23537,7 @@ const Walk=(()=>{
   /* ================= v90: 駅の中の人（ホームで待つ・歩く・ベンチに座る・電車に乗り降りする） =================
      いちばん近い駅（自分から 220m 以内）だけ。場所は駅の床から拾った「立てる点」。歩くのは、間に柱・ベンチ・柵が無く、
      同じ高さの床が続く 2 点の間だけ（壁を通り抜けない）。新しく出る人・帰る人は、自分から見えない所で出入りする */
-  const SC={st:null,spots:[],agents:[],list:null,mesh:null,pend:0,cache:new Map()}, SC_N=LITE?36:110;
+  const SC={st:null,spots:[],agents:[],list:null,mesh:null,pend:0,cache:new Map()}, SC_N=LITE?LQ.ped:110;
   function scList(){
     if(SC.list) return SC.list;
     const by=new Map(), L=[];
