@@ -922,7 +922,8 @@ function facadeMaterial(kind){
     // v156: 窓の下の雨だれ（窓台の両端から下へ流れる汚れの筋）。窓の左右の位置と窓台の高さ（柱間・階の中の位置）は外壁の絵と同じ。z = 1 柱間に 1 つ、2 = 左右対称に 2 つ
     const winS={office:[0.117,0.883,0.293,1],apt:[0.238,0.762,0.266,1],shop:[0.17,0.40,0.31,2],house:[0.332,0.676,0.34,1]}[kind]||(["curtain","warehouse","temple","house_old"].includes(kind)?[0,0,0,0]:[0.266,0.734,0.293,1]);
     sh.uniforms.uWinS={value:new THREE.Vector4(...winS)};
-    sh.fragmentShader = "uniform float uStorefront; uniform vec4 uWinS; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
+    sh.uniforms.uBlueK={value:["house","house_old","temple","warehouse"].includes(kind)?1.0:0.0};   // v196: 戸建てなどは写真の色の青みをほぼ消す（実際は灰・白・ベージュ・茶が大半）
+    sh.fragmentShader = "uniform float uStorefront; uniform vec4 uWinS; uniform float uBlueK; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
       .replace("#include <map_fragment>", `
         vec2 fuv = vUv; float flr = floor(fuv.y); vec2 frc = fract(fuv);
         vec2 tuv = vec2(frc.x, flr < 0.5 ? frc.y*0.5 : 0.5 + frc.y*0.5);
@@ -1033,7 +1034,7 @@ function facadeMaterial(kind){
           if(vReal > 0.35 && vReal < 0.85){ pc = clamp(vq * uRealGain, 0.0, 1.0); isTile = 0.0;
             // v181: 写真の色は日陰・曇りで暗く青みに寄る（紺・黒の家が多すぎた）。暗い色の青み（青が赤・緑より強い分）を弱め、暗すぎる色は少し持ち上げる
             float lr = dot(pc, vec3(0.30, 0.59, 0.11)), bx = pc.b - max(pc.r, pc.g);
-            pc = mix(vec3(lr), pc, bx > 0.02 ? mix(0.3, 0.7, smoothstep(0.5, 0.8, lr)) : 1.0);
+            pc = mix(vec3(lr), pc, bx > 0.02 ? mix(mix(0.3, 0.7, smoothstep(0.5, 0.8, lr)), 0.12, uBlueK) : 1.0);
             float ln = lr < 0.42 ? 0.42 - (0.42 - lr) * 0.55 : lr; pc = clamp(pc * ln / max(lr, 0.02), 0.0, 1.0); }
           vec3 L3 = vec3(0.30, 0.59, 0.11); vec3 vcN = vq / max(dot(vq, L3), 0.05), pcN = pc / dot(pc, L3);
           vec3 fac = pcN / max(vcN, vec3(0.05)) * mix(1.0, dot(pc, L3) / 0.78, 0.7);
@@ -6012,9 +6013,9 @@ const WallDetail = (() => {
   // 壁の色（シェーダーの色の割合と同じ: 実際の色の印があればその色、無ければ建物ごとの色の割合）
   const PAL = [[0.15, [0.92, 0.90, 0.85]], [0.28, [0.86, 0.78, 0.63]], [0.38, [0.74, 0.58, 0.43]], [0.46, [0.50, 0.35, 0.29]], [0.52, [0.60, 0.36, 0.29]], [0.61, [0.79, 0.75, 0.70]],
     [0.68, [0.52, 0.53, 0.54]], [0.75, [0.83, 0.86, 0.88]], [0.82, [0.91, 0.86, 0.72]], [0.87, [0.73, 0.78, 0.73]], [0.93, [0.67, 0.49, 0.39]], [2, [0.87, 0.87, 0.86]]];
-  function wallColor(r, g, b, a){
+  function wallColor(r, g, b, a, kind){ const HOUSEK = ["house", "house_old", "temple", "warehouse"].includes(kind);
     if(a > 89 && a < 217){ let c = [r / 255, g / 255, b / 255]; const lr = c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, bx = c[2] - Math.max(c[0], c[1]);   // シェーダーと同じ補正（暗い青みを弱め、暗すぎる色を持ち上げる）
-      const k = bx > 0.02 ? 0.3 + 0.4 * Math.min(1, Math.max(0, (lr - 0.5) / 0.3)) : 1; c = c.map(v => lr + (v - lr) * k);
+      const k = bx > 0.02 ? (HOUSEK ? 0.12 : 0.3 + 0.4 * Math.min(1, Math.max(0, (lr - 0.5) / 0.3))) : 1; c = c.map(v => lr + (v - lr) * k);
       const ln = lr < 0.42 ? 0.42 - (0.42 - lr) * 0.55 : lr; return c.map(v => Math.min(1, v * ln / Math.max(lr, 0.02))); }
     const bk = fr(Math.sin((r / 255 * 91.7 + g / 255 * 13.1) * 12.9898 + (b / 255 * 57.3) * 78.233) * 43758.5453), pk = fr(bk * 13.37 + 0.21);
     for(const [t, cc] of PAL) if(pk < t) return cc.slice();
@@ -6132,7 +6133,7 @@ const WallDetail = (() => {
       if(back) quad(a, b, cc, dd, [-nN[0], 0, -nN[2]], c);
     };
     // 抜けのある板（0: 縦格子の手すり（抜き）・1: すりガラス（半透明））。両面、u = 壁に沿う m / 0.11
-    const pp = [[], [], []], pc = [[], [], []], pu = [[], [], []];
+    const pp = [[], [], [], []], pc = [[], [], [], []], pu = [[], [], [], []];
     const panel = (t, s0, s1, y0, y1, d, c) => { const a = pt(s0, y0, d), b = pt(s1, y0, d), e = pt(s1, y1, d), f = pt(s0, y1, d), u0 = s0 / 0.11, u1 = s1 / 0.11;
       pp[t].push(...a, ...b, ...e, ...a, ...e, ...f); pu[t].push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1); for(let k = 0; k < 6; k++) pc[t].push(c[0], c[1], c[2]); };
     const mix = (c, d, t) => [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t, c[2] + (d[2] - c[2]) * t];
@@ -6150,7 +6151,7 @@ const WallDetail = (() => {
       try { let hit = false; for(let t = 0; t <= 1.0001 && !hit; t += Math.min(1, 2 / L)){ const px = w.ax + (w.bx - w.ax) * t, pz = w.az + (w.bz - w.az) * t;
           if(RailCut.inHS(px, pz) || RailCut.near(px, pz, 2.5, w.base - 6, w.y1 + 1) || RailCut.near(px, pz, 5, w.base + 3, w.y1 + 1)) hit = true; } if(hit) continue; } catch(e){}
       O = [w.ax, w.az]; A = [(w.bx - w.ax) / L, (w.bz - w.az) / L]; N = [w.nx, w.nz];
-      const wc = wallColor(w.r, w.g, w.b, w.a), kind = w.kind, fh = w.fh;
+      const wc = wallColor(w.r, w.g, w.b, w.a, w.kind), kind = w.kind, fh = w.fh;
       const hb = H(Math.round(w.ax * 3) + w.r * 0.37, Math.round(w.az * 3) + w.b * 0.53);   // 壁ごとの乱数
       const hbld = H(w.r * 1.3 + w.g * 0.7, w.b * 2.1 + Math.round(w.y1));                 // 建物ごと（同じ色・高さ）
       const top = w.y1, base = w.base, nF = Math.floor((top - base) / fh + 0.15);
@@ -6215,6 +6216,12 @@ const WallDetail = (() => {
           continue;
         }
       }
+      // テナント募集の横断幕（店・事務所ビルの 2〜4 階の空いた階。店名は作らない）
+      if((kind === "shop" || kind === "office") && nF >= 3 && L >= 4 && fr(hb * 17.7) < 0.07){
+        const f = 1 + Math.floor(fr(hb * 5.3) * Math.min(3, nF - 2)), yf = base + f * fh, bw2 = Math.min(L * 0.7, 3.6), sm = L * (0.3 + 0.4 * fr(hb * 3.1)), v = fr(hb * 9.7) < 0.5 ? 0 : 0.5;
+        if(yf + 1.0 < top){ const a = pt(sm - bw2 / 2, yf + 0.12, 0.05), b = pt(sm + bw2 / 2, yf + 0.12, 0.05), e = pt(sm + bw2 / 2, yf + 0.12 + bw2 * 0.25, 0.05), g2 = pt(sm - bw2 / 2, yf + 0.12 + bw2 * 0.25, 0.05);
+          pp[3].push(...a, ...b, ...e, ...a, ...e, ...g2); pu[3].push(0, v, 1, v, 1, v + 0.5, 0, v, 1, v + 0.5, 0, v + 0.5); for(let k = 0; k < 6; k++) pc[3].push(1, 1, 1); }
+      }
       if(kind === "office" || kind === "curtain"){
         if(nF < 2 || L < 4) continue;
         const fins = kind === "curtain" ? hbld < 0.5 : hbld < 0.45, y0 = base + fh * (kind === "office" ? 1 : 1) - 0.1;
@@ -6274,6 +6281,7 @@ const WallDetail = (() => {
     if(pp[0].length) mk(pp[0], pc[0], pu[0], railMat(), true);
     if(pp[1].length) mk(pp[1], pc[1], pu[1], glassMat(), false);
     if(pp[2].length) mk(pp[2], pc[2], pu[2], doorMat(), false);
+    if(pp[3].length) mk(pp[3], pc[3], pu[3], bannerMat(), false);
     grp2.matrixAutoUpdate = false;
     return grp2;
   }
@@ -6291,6 +6299,20 @@ const WallDetail = (() => {
         float cov = mix(step(0.5, diffuseColor.a), 0.3, far); if(dith > cov) discard; }`); };
     railM.customProgramCacheKey = () => "wdRail"; try { NightL.patch(railM); } catch(e){}
     return railM;
+  }
+  let bannerM = null;
+  function bannerMat(){   // 横断幕 2 種（白地に赤・青の文字）。両面
+    if(bannerM) return bannerM;
+    const t = canvasTex(512, 256, (g) => {
+      const F = "'Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo',sans-serif";
+      for(const [y0, fg, t1, t2] of [[0, "#c8202a", "テナント募集", "空室あり　店舗・事務所"], [128, "#1d4f9c", "貸店舗・貸事務所", "入居者募集中"]]){
+        g.fillStyle = "#f6f4ee"; g.fillRect(0, y0, 512, 128); g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(6, y0 + 6, 500, 116);
+        g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "900 58px " + F; g.fillText(t1, 256, y0 + 50, 470); g.font = "bold 26px " + F; g.fillText(t2, 256, y0 + 100, 470);
+        g.fillStyle = "#aaa"; for(const x of [14, 498]) for(const y of [y0 + 14, y0 + 114]){ g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); } }
+    });
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    bannerM = new THREE.MeshLambertMaterial({ map: t, vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); try { NightL.patch(bannerM); } catch(e){}
+    return bannerM;
   }
   let doorM = null;
   function doorMat(){   // 掃き出し窓の絵（2×2: レース・柄のカーテン・半分開けたカーテン・ブラインド）。アルミの枠・2 枚の引き違い・部屋の暗がり・空の映り
