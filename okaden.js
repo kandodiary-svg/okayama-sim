@@ -19274,13 +19274,29 @@ const JR = (() => {
     const cyl = (r, h, x, y, z, m, rz = 0, rx = 0, seg = 10) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m); o.position.set(x, y, z); o.rotation.z = rz; o.rotation.x = rx; g.add(o); return o; };
     const diesel = mk === "kiha47" || mk === "kiha187" || mk === "s2700";
     // 屋根: 冷房装置（形式ごと）
-    const ac = R.ac, zc = lead ? -1.2 : 0;
+    const ac = R.ac, zc = lead ? -1.2 : pan ? -3.0 : 0;   // v169: パンタグラフのある中間車は冷房装置を前へずらす（重なっていた）
     if(ac === "one"){ const o = box(2.05, 0.30, 3.9, 0, top + 0.12, zc, roofM); for(const dz of [-1.2, 0, 1.2]) cyl(0.32, 0.04, 0, top + 0.28, zc + dz, darkM, 0, 0, 16); }
     else if(ac === "au75"){ box(2.0, 0.42, 4.6, 0, top + 0.18, zc, roofM); for(const dz of [-1.5, -0.5, 0.5, 1.5]) box(1.6, 0.04, 0.5, 0, top + 0.41, zc + dz, darkM); }
     else if(ac === "kiha"){ for(const dz of [-6.5, -2.2, 2.2, 6.5]) box(1.1, 0.26, 1.3, 0, top + 0.08, dz, roofM); cyl(0.09, 0.45, 0.5, top + 0.15, 0.6, darkM); cyl(0.09, 0.45, -0.5, top + 0.15, -0.6, darkM); }
     else if(ac === "kiha187"){ box(1.6, 0.18, 3.0, 0, top + 0.06, -end + 3, roofM); box(1.6, 0.18, 3.0, 0, top + 0.06, end - 5, roofM); }
     else { box(1.7, 0.16, 3.4, 0, top + 0.05, -end + 3.2, roofM); if(!lead) box(1.7, 0.16, 3.4, 0, top + 0.05, end - 3.2, roofM); }
     if(diesel && mk !== "kiha47"){ cyl(0.08, 0.35, 0.45, top + 0.1, -end + 5.5, darkM); }
+    // v169: 屋根の細部。断面から屋根の高さ roofY(x) を求めて、雨どい（肩の線）・列車無線アンテナ（先頭車）・冷房装置の側面のよろい戸・パンタグラフからの配管を載せる
+    { const rp = rbRing(mk).filter(p => p[0] >= 0 && p[1] > top - 0.9).sort((a, b) => a[0] - b[0]);
+      const roofY = x => { x = Math.abs(x); for(let i = 0; i + 1 < rp.length; i++){ const [x0, y0] = rp[i], [x1, y1] = rp[i + 1]; if(x >= x0 && x <= x1) return x1 - x0 < 1e-4 ? Math.max(y0, y1) : y0 + (y1 - y0) * (x - x0) / (x1 - x0); } return rp.length ? rp[rp.length - 1][1] : top; };
+      const gutM = carBodyMat("rb169gut", () => new THREE.MeshPhongMaterial({ color: 0x6a7074, shininess: 30, specular: 0x222222 }));
+      const xg = hw * 0.9, gz0 = -end + 0.35, gz1 = end - (lead ? 1.6 : 0.35); for(const sx of [-1, 1]) box(0.03, 0.04, gz1 - gz0, sx * xg, roofY(xg) + 0.005, (gz0 + gz1) / 2, gutM);
+      if(lead && !diesel){ const az = end - 2.4, ax = 0.42, ay = roofY(ax); box(0.36, 0.03, 0.9, ax, ay + 0.01, az, darkM);
+        for(const dz of [-0.3, 0.3]) cyl(0.018, 0.26, ax, ay + 0.14, az + dz, ins, 0, 0, 8); box(0.03, 0.03, 0.75, ax, ay + 0.27, az, greyM); }
+      if(ac === "one"){ const louM = carBodyMat("rb169lou", () => new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 25, specular: 0x222222, map: canvasTex(256, 32, (c, w, h) => {
+          c.fillStyle = "#9aa0a4"; c.fillRect(0, 0, w, h); for(let k = 0; k < 6; k++){ const x0 = 8 + k * 41; c.fillStyle = "#3e4448"; for(let j = 0; j < 9; j++) c.fillRect(x0 + j * 4, 6, 2, h - 12); c.strokeStyle = "#6e7478"; c.lineWidth = 1; c.strokeRect(x0 - 3, 4, 40, h - 8); } }) }));
+        for(const sx of [-1, 1]){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 0.24), louM); pl.position.set(sx * 1.031, top + 0.12, zc); pl.rotation.y = sx * Math.PI / 2; g.add(pl); } }
+      if(pan){ const pz = lead ? -end + 4.2 : 0.8, dir = lead ? -1 : 1, ln = Math.min(3.2, end - Math.abs(pz) - 0.6);
+        for(const sx of [-1, 1]){ const x = sx * 0.34, y = roofY(x) + 0.07; cyl(0.024, ln, x, y, pz + dir * (0.85 + ln / 2), greyM, 0, Math.PI / 2, 8);
+          for(let k = 0; k <= ln / 0.6; k++) box(0.06, 0.07, 0.03, x, y - 0.035, pz + dir * (0.85 + k * 0.6), darkM); }
+        const wk = carBodyMat("rb169walk", () => new THREE.MeshLambertMaterial({ color: 0x4a4f52 }));
+        for(const sx of [-1, 1]) box(0.32, 0.02, 2.6, sx * 0.78, roofY(0.78) + 0.01, pz, wk); }
+    }
     // パンタグラフ（シングルアーム）
     if(pan){
       const pz = lead ? -end + 4.2 : 0.8;
