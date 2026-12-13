@@ -5398,6 +5398,47 @@ function facadeGroundV1(c, buf, q){
   if(!off.size) return;
   for(let i = 0; i < c.count; i++){ const m = off.get(keys[i]); if(m !== undefined) U[i * 2 + 1] = U[i * 2 + 1] - m; }
 }
+/* v182: 多角形・曲面の建物（細い面がつながる塔）で、面ごとに窓の割り付けがやり直され、面の境で窓が切れて斜めにゆがんで見えた
+   （パイプラインは三角形ごとに u から整数を引いている）。同じ建物の、向きが 35°未満しか変わらない面の連なりは、周の長さで u を続けて付け直す */
+const _fcuDone = new WeakMap();
+function facadeContU(c, buf, q){
+  let done = _fcuDone.get(buf); if(!done){ done = new Set(); _fcuDone.set(buf, done); } if(done.has(c.uvi)) return; done.add(c.uvi);
+  const mod = { office: 3.6, apt: 3.6, warehouse: 6.0, temple: 3.0, house_old: 1.8, station: 6.3 }[c.mat.slice(7)] || 2.7;
+  const U = new Int16Array(buf, c.uvi, c.count * 2), C = new Uint8Array(buf, c.col, c.count * 4), sc = c.scale, o = c.origin;
+  const segs = new Map(), ends = new Map();
+  const kp = (x, z) => Math.round(x * 5) + "," + Math.round(z * 5);
+  for(let t = 0; t + 2 < c.count; t += 3){
+    const P = [0, 1, 2].map(k => [o[0] + q[(t + k) * 3] * sc, o[1] + q[(t + k) * 3 + 1] * sc, o[2] + q[(t + k) * 3 + 2] * sc]);
+    let ia = 0, ib = 0, d = -1; for(let i = 0; i < 3; i++) for(let j = i + 1; j < 3; j++){ const e = Math.hypot(P[i][0] - P[j][0], P[i][2] - P[j][2]); if(e > d){ d = e; ia = i; ib = j; } }
+    if(d < 0.3) continue;
+    let A = P[ia], B = P[ib]; if(A[0] > B[0] || (A[0] === B[0] && A[2] > B[2])){ const T = A; A = B; B = T; }
+    const col = C[t * 4] + "," + C[t * 4 + 1] + "," + C[t * 4 + 2], ka = kp(A[0], A[2]) + "," + col, kb = kp(B[0], B[2]) + "," + col, key = ka + "|" + kb;
+    let sg = segs.get(key); if(!sg){ sg = { ka, kb, A, B, len: d, tris: [] }; segs.set(key, sg); for(const k of [ka, kb]){ if(!ends.has(k)) ends.set(k, []); ends.get(k).push(sg); } }
+    sg.tris.push(t);
+  }
+  // 細い面（2 柱間未満）を含む連なりだけ直す
+  const dirOf = (sg, fromK) => { const s = fromK === sg.ka ? sg.A : sg.B, e = fromK === sg.ka ? sg.B : sg.A; return [(e[0] - s[0]) / sg.len, (e[2] - s[2]) / sg.len]; };
+  const seen = new Set();
+  for(const sg0 of segs.values()){
+    if(seen.has(sg0)) continue;
+    // 連なりの端まで戻る
+    let cur = sg0, fromK = sg0.ka, guard = 0;
+    while(guard++ < 500){ const L = ends.get(fromK); if(!L || L.length !== 2) break; const prev = L[0] === cur ? L[1] : L[0]; if(prev === sg0 && guard > 1) break;
+      const dc = dirOf(cur, fromK), dp = dirOf(prev, fromK); if(-(dc[0] * dp[0] + dc[1] * dp[1]) < Math.cos(35 * Math.PI / 180)) break;
+      fromK = fromK === prev.ka ? prev.kb : prev.ka; cur = prev; if(cur === sg0) break; }
+    // 端から進みながら周の長さを数える
+    const chain = []; let k = fromK, g = cur; guard = 0;
+    while(g && !seen.has(g) && guard++ < 500){ seen.add(g); const startK = k; chain.push([g, startK]); const nk = startK === g.ka ? g.kb : g.ka; const L = ends.get(nk); k = nk;
+      if(!L || L.length !== 2){ g = null; break; } const nx = L[0] === g ? L[1] : L[0]; const d1 = dirOf(g, startK), d2 = dirOf(nx, nk); if(d1[0] * d2[0] + d1[1] * d2[1] < Math.cos(35 * Math.PI / 180)) { g = null; break; } g = nx; }
+    if(chain.length < 3 || !chain.some(([s]) => s.len < 2 * mod)) continue;
+    let cum = 0;
+    for(const [s, startK] of chain){
+      const S0 = startK === s.ka ? s.A : s.B;
+      for(const t of s.tris) for(let kk = 0; kk < 3; kk++){ const i = t + kk, x = o[0] + q[i * 3] * sc, z = o[2] + q[i * 3 + 2] * sc;
+        U[i * 2] = Math.max(-32767, Math.min(32767, Math.round((cum + Math.hypot(x - S0[0], z - S0[2])) / mod * 100))); }
+      cum += s.len; }
+  }
+}
 /* v55: 屋上の作り込み。平らな屋根（航空写真の屋根）の外周に立ち上がり（パラペット: 高さ 0.6〜1.1m・厚さ 0.25m、上に笠木）、
    中層以上の屋上に室外機・キュービクル・塔屋（エレベーターの機械室）・高置水槽を置く。読み込んだ屋根の三角形から画面側で作る（データは変えない）。
    置く場所は、屋根の縁から 1.5m 以上内側。建物ごと・場所ごとの乱数は座標から決めるので、読み直しても同じ */
@@ -7609,6 +7650,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
     if(c.layer==="frn" && FgProps.ok && FgProps.take(c, q, buf)) continue;   // v150: 自販機・電柱は写実モデル（FgProps）
     geo.setAttribute("position", new THREE.BufferAttribute(q,3));
     if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined) facadeGroundV(c, buf, q);   // v48
+    if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined && !/[?&]fcu=0/.test(location.search)) facadeContU(c, buf, q);   // v182
     if(c.mat.startsWith("facade_") && c.mat !== "facade_station" && Car.G) landmarkAttr(c, q, geo);   // v49
     const tm = TEX_SCALE[c.mat];
     if(c.uvi!==undefined) geo.setAttribute("uv", new THREE.BufferAttribute(new Int16Array(buf,c.uvi,c.count*2),2,false));
