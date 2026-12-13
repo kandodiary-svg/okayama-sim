@@ -2076,7 +2076,8 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     else n = new THREE.MeshStandardMaterial(P);
     n.name = (m.name || "") + "~pbr"; n.userData = Object.assign({}, m.userData, { pbrFrom: m.type, pbrKind: kind });
     n.defines = Object.assign({}, n.defines || {}, { VP_GS: gs.toFixed(2), VP_GC: gc.toFixed(3), VP_GR: gr.toFixed(3), VP_ENVC: (kind === "glass" || kind === "metal" ? 1.6 : 0.9).toFixed(2), VP_STK: "1.5" });
-    if(kind === "glass") n.defines.VP_GLASS = "";
+    if(kind === "glass" && zone !== "cab") n.defines.VP_GLASS = "";   // v163: 運転台のガラスは部屋の映り込み（低解像の箱）が階段状に濃く出るので濃くしない
+    if(kind === "glass" && zone === "cab") n.envMapIntensity = 0.35;
     if(zone === "int" && kind !== "glass") n.defines.VP_INT = "";
     if(zone === "ext" && m.map && kind !== "glass") n.defines.VP_PAINTWIN = "";
     const uvW = m.map && m.map.image && m.map.image.__wins;
@@ -14405,6 +14406,18 @@ const Cab = (() => {
     { const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.36, 12), RM.red); ex.position.set(-(hw - 0.12), yF + 0.20, zB - 0.16); g.add(ex); const nz = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.08, 8), RM.trim); nz.position.set(-(hw - 0.12), yF + 0.42, zB - 0.16); g.add(nz); }
     if(o.panelBox){ const [pz, py] = o.panelBox, bx = hw - 0.035; add(0.07, 0.30, 0.42, m.box || m.post || m.wall, bx, py, pz);
       for(let i = 0; i < 5; i++){ add(0.02, 0.05, 0.03, RM.trim, bx - 0.04, py + 0.06, pz - 0.14 + i * 0.07); add(0.012, 0.022, 0.022, i === 1 ? RM.red : RM.metal, bx - 0.04, py - 0.07, pz - 0.14 + i * 0.07); } }
+    // v163: 側壁の窓と窓の間に、縦書きの名札つきスイッチの列（片側）と「指差確認」の札（反対側）。壁の板の継ぎ目
+    if(VehPBR.on && (o.wins || []).length >= 2){ const ws = o.wins.slice().sort((a, b) => a.z0 - b.z0), z0 = ws[0].z1 + 0.02, z1 = ws[1].z0 - 0.02, gw = z1 - z0;
+      if(gw > 0.12){ const zc = (z0 + z1) / 2;
+        const vt = (labels, red) => tex(256, 512, (c, pw, ph) => { c.fillStyle = red ? "#f4f2ec" : "#e8e8e2"; c.fillRect(0, 0, pw, ph); c.strokeStyle = "#3a3d40"; c.lineWidth = 6; c.strokeRect(3, 3, pw - 6, ph - 6);
+          c.textAlign = "center"; c.textBaseline = "middle";
+          if(red){ c.fillStyle = "#c8281e"; c.font = "bold 54px 'Noto Sans JP',sans-serif"; "指差確認".split("").forEach((ch, i) => c.fillText(ch, pw * 0.62, 70 + i * 66)); c.fillStyle = "#222"; c.font = "bold 34px 'Noto Sans JP',sans-serif"; "戸閉よし".split("").forEach((ch, i) => c.fillText(ch, pw * 0.3, 90 + i * 44)); "進路よし".split("").forEach((ch, i) => c.fillText(ch, pw * 0.3, 300 + i * 44)); }
+          else { const n = labels.length, cw = pw / n; c.fillStyle = "#1c1e20"; c.font = "bold 50px 'Noto Sans JP',sans-serif"; labels.forEach((l, k) => { l.split("").forEach((ch, i) => c.fillText(ch, cw * (k + 0.5), (ph - l.length * 62) / 2 + 31 + i * 62)); if(k) c.fillRect(cw * k - 1, 12, 2, ph - 24); }); } });
+        const sxS = 1, sxR = -1, pw = Math.min(0.22, gw - 0.02), ph = 0.36, py = (o.wins[0].y0 + o.wins[0].y1) / 2 + 0.05;
+        { const lab = ["室内灯", "前照灯", "標識灯", "放送"], p = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshLambertMaterial({ map: vt(lab) })); p.userData.paper = true; p.rotation.y = -sxS * Math.PI / 2; p.position.set(sxS * (hw - 0.004), py + 0.08, zc); g.add(p);
+          for(let k = 0; k < lab.length; k++){ const zz = zc + (sxS > 0 ? 1 : -1) * (-(pw / 2) + pw * (k + 0.5) / lab.length); add(0.025, 0.03, 0.03, RM.trim, sxS * (hw - 0.012), py - ph / 2 + 0.03, zz);
+            const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 12), new THREE.MeshPhongMaterial({ color: 0xf2f2ee, shininess: 40 })); cap.rotation.z = Math.PI / 2 + sxS * (k === 1 ? -0.35 : 0.35); cap.position.set(sxS * (hw - 0.035), py - ph / 2 + 0.035, zz); g.add(cap); } }
+        { const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshLambertMaterial({ map: vt(null, true) })); p.userData.paper = true; p.rotation.y = -sxR * Math.PI / 2; p.position.set(sxR * (hw - 0.004), py + 0.04, zc); g.add(p); } } }
     const rear = (kind, col) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(2 * hw, H), new THREE.MeshLambertMaterial({ map: rearTex(kind, 2 * hw, H, col) })); p.rotation.y = Math.PI; p.position.set(0, (yF + yC) / 2, zB); g.add(p); return p; };
     g.userData.rear = o.rear.map(([kind, col]) => rear(kind, col));
     return g;
