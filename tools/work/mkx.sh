@@ -6,7 +6,8 @@ set -e
 R=$(cd "$(dirname "$0")/../.." && pwd); A=$R/tools/app; O=${1:-$R}
 node --check $A/app.js
 node --check $A/stakit.js
-cat $A/vehicles.js $A/stakit.js $A/app.js > $O/okaden.js
+node --check $A/gatekit.js
+cat $A/vehicles.js $A/stakit.js $A/gatekit.js $A/app.js > $O/okaden.js
 H=$(md5sum $O/okaden.js | cut -c1-10)
 tail -n1 $A/head.html | grep -q '^<script>$' || { echo "head.html の最後の行が <script> ではない"; exit 1; }
 for pg in menu play; do f=$O/index.html; [ $pg = play ] && f=$O/play.html
