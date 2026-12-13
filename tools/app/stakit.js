@@ -1,4 +1,4 @@
-/* v166: 駅の部品キット（StaKit）
+/* v167: 駅の部品キット（StaKit）
    ホーム・上屋・ベンチ・自販機・看板などを、細かい部品（数 cm 単位）と PBR の材質（MeshStandardMaterial）で作る。
    作り方・寸法の多くは tokyo-platform（https://github.com/norio/tokyo-platform, MIT License, Copyright (c) 2026 norio）を参考にし、
    一部の形（成形ベンチの座面・自販機・広告の掲示板・上屋の骨組み）はそこから書き換えて使っている（README のクレジット参照）。

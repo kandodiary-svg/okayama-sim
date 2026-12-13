@@ -1526,7 +1526,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   V._u = { pchip, fillet, linear, clamp, sstep, Builder, rboxGeo, gridMesh };
   return V;
 })();
-/* v166: 駅の部品キット（StaKit）
+/* v167: 駅の部品キット（StaKit）
    ホーム・上屋・ベンチ・自販機・看板などを、細かい部品（数 cm 単位）と PBR の材質（MeshStandardMaterial）で作る。
    作り方・寸法の多くは tokyo-platform（https://github.com/norio/tokyo-platform, MIT License, Copyright (c) 2026 norio）を参考にし、
    一部の形（成形ベンチの座面・自販機・広告の掲示板・上屋の骨組み）はそこから書き換えて使っている（README のクレジット参照）。
@@ -2205,7 +2205,7 @@ function updateSun(){
   const f=new THREE.Vector3(); camera.getWorldDirection(f); f.y=0; if(f.lengthSq()>0) f.normalize();
   // v17: ヘリで高い所からは影の範囲を広げる（そのぶん粗くなる）
   const heli = S.mode==="heli" && Heli.H.active;
-  // v166: 歩くときは影の範囲を 100m 四方に絞り、細かく（上屋の骨組み・柵の影が床に落ちる）
+  // v167: 歩くときは影の範囲を 100m 四方に絞り、細かく（上屋の骨組み・柵の影が床に落ちる）
   const walkS = S.mode==="walk" && !/[?&]walkshadow=0/.test(location.search);
   const span = heli ? Math.min(1400, Math.max(340, Math.round((340 + Math.max(0,Heli.H.agl)*1.6)/60)*60)) : walkS ? 100 : 340;
   if(span!==SHADOW_SPAN){ SHADOW_SPAN=span; sun.shadow.normalBias = span<=100 ? 0.07 : 0.35; const sc=sun.shadow.camera; sc.left=-span/2; sc.right=span/2; sc.top=span/2; sc.bottom=-span/2; sc.far=2600+span; sc.updateProjectionMatrix(); }
@@ -18202,7 +18202,7 @@ const JR = (() => {
     const G = { top: [], side: [], white: [], yellow: [], roof: [], roofU: [], col: [], fence: [], fenceUV: [], lamp: [], bench: [] };
     const push = (A, ...v) => { for(const q of v) A.push(q[0], q[1], q[2]); };
     const quad = (A, a, b, c, d) => { push(A, a, b, c); push(A, a, c, d); };
-    let boxRec = null;   // v166: 部品キットで作るホームの柱・ベンチ・照明は、当たり判定だけ残して形はキットで作る
+    let boxRec = null;   // v167: 部品キットで作るホームの柱・ベンチ・照明は、当たり判定だけ残して形はキットで作る
     const boxA = (A, cx, cy, cz, ax, az, hl, hw, hh) => { // 向き (ax,az) の箱。hl: 長さの半分・hw: 幅の半分・hh: 高さ（cy は底）
       if(A === G.col || A === G.bench) WCol.add(cx, cz, ax, az, hl, hw, cy, cy + hh, "jrst");   // v90: 柱・ベンチ・看板の脚は当たる
       if(A === G.bench) ACC.benches.push({ x: cx, z: cz, ax, az, y: cy + hh });   // v90: 駅の人が座る
@@ -18225,7 +18225,7 @@ const JR = (() => {
       const th = 0.5 * Math.atan2(2 * sxz, sxx - szz), ax = Math.cos(th), az = Math.sin(th), bx = -az, bz = ax;
       let u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9; for(const q of P){ const u = (q[0] - mx) * ax + (q[1] - mz) * az, w = (q[0] - mx) * bx + (q[1] - mz) * bz; u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w); }
       const Lp = u1 - u0, Wp = w1 - w0, um = (u0 + u1) / 2, wm = (w0 + w1) / 2, cx = mx + ax * um + bx * wm, cz = mz + az * um + bz * wm;
-      let KREC = null;   // v166: 長方形に近いホームは、近くに来たら部品キット（StaKit）で作る
+      let KREC = null;   // v167: 長方形に近いホームは、近くに来たら部品キット（StaKit）で作る
       if(KSL){ let ar = 0; for(let i = 0; i < n; i++){ const a = P[i], b = P[(i + 1) % n]; ar += a[0] * b[1] - b[0] * a[1]; } if(Math.abs(ar) / 2 > 0.5 * Lp * Wp && Lp > 8 && Wp > 1.5) KREC = { cols: [], benches: [], skip: [], sg0: signs.length, top0: G.top.length, side0: G.side.length, white0: G.white.length, yellow0: G.yellow.length, roof0: G.roof.length, roofU0: G.roofU.length }; }
       boxRec = KREC;
       // 床（上面）
@@ -23077,7 +23077,7 @@ const Walk=(()=>{
       const PFACES={sanyo0:["A1"],sanyo1:["B3","B4"],uno0:["C7","C8"],kibi0:["D9","D10"]};
       const U0=-100, U1=80;   // v92: 7 両（マリンライナー・サンライズ）が収まる長さ（以前は 108m）
       const parkList=[];
-      // v166: 駅の部品キット（?stakit=0 で前のまま）。コンコース（2階）の床は上の屋根として扱う（屋根の下の陰り）
+      // v167: 駅の部品キット（?stakit=0 で前のまま）。コンコース（2階）の床は上の屋根として扱う（屋根の下の陰り）
       const KS=(/[?&]stakit=0/.test(location.search)||typeof StaKit==="undefined")?null:StaKit.Kit(), SK_BAND=KS?StaKit.paint(0x0a62b4,.45,.2):null;
       if(KS) KS.roofs.push({x0:-90,x1:30,z0:-31,z1:9,y:YC-0.75});
       for(const p of PL){
@@ -23085,7 +23085,7 @@ const Walk=(()=>{
         let ys=0,n=0; for(let u=-40;u<=40;u+=5){ ys+=tr.y(u); n++; }
         const y=ys/n+1.12, vf=u=>[tr.v(u)+1.55,tr.v(u)+8.35];
         const f=F({u0:U0,u1:U1,vf,y,ceil:y+3.1,plat:true}); Object.assign(p,{tr,y,vf,f,u0:U0,u1:U1}); plats.push(p);
-        // v166: 床・縁石・点字ブロック・柵は駅の部品キット（StaKit.platform）で 1m ずつ
+        // v167: 床・縁石・点字ブロック・柵は駅の部品キット（StaKit.platform）で 1m ずつ
         if(KS) StaKit.platform(KS,null,{z0:U0,z1:U1,a:u=>vf(u)[0],b:u=>vf(u)[1],y,trackA:true,trackB:!!p.park,fenceB:!p.park,step:1});
         else for(let u=U0;u<U1;u+=5){ const um=u+2.5, [a,b]=vf(um), u2=Math.min(U1,u+5);
           B(plat,u,u2,a,b,y-1.0,y); B(mat("lineW",()=>lam(0xf2f2ee,0.2)),u,u2,a+0.06,a+0.16,y,y+0.012); B(tactile,u,u2,a+0.8,a+1.1,y,y+0.014);
@@ -23098,7 +23098,7 @@ const Walk=(()=>{
         f.blocks.push({u0:-21.5+9.2*0.6/Math.max(1,YC-y),u1:-12.3,v0:vc-2.75,v1:vc+2.75});
         for(const ue of [U0,U1]){ const [a,b]=vf(ue), uu=ue===U0?ue+0.15:ue-0.15; B(mat("stFence",()=>lam(0x8d969e,0.15)),uu-0.04,uu+0.04,a+0.2,b-0.1,y,y+1.15); f.blocks.push({u0:uu-0.1,u1:uu+0.1,v0:a,v1:b}); }
         // 上屋（コンコースの外）と柱・ベンチ・駅名標・のりば番号
-        if(KS){   // v166: 鉄骨の上屋・成形ベンチ・自販機・ごみ箱・広告板・駅名標（StaKit）
+        if(KS){   // v167: 鉄骨の上屋・成形ベンチ・自販機・ごみ箱・広告板・駅名標（StaKit）
           const nb0=KS.blocks.length, xcF=u=>(vf(u)[0]+vf(u)[1])/2, hwF=u=>(vf(u)[1]-vf(u)[0])/2-0.3;
           for(const [a0,a1] of [[U0,-31],[9,U1]]) StaKit.canopy(KS,null,{z0:a0,z1:a1,y,H:3.25,xc:xcF,hw:hwF,pitch:8,off:a0===U0?4:3,band:SK_BAND});
           // 柱と柱の間（中心線）: ベンチ・自販機・ごみ箱・広告板を順に。柱は西が −96+8k、東が 12+8k
@@ -23161,7 +23161,7 @@ const Walk=(()=>{
         ops.sort((a,b)=>a-b); const gaps=[]; for(const o of ops){ const g=[o-1.15,o+1.15]; if(gaps.length && gaps.at(-1)[1]>=g[0]) gaps.at(-1)[1]=Math.max(gaps.at(-1)[1],g[1]); else gaps.push(g); }
         const psdM=mat("stPSD",()=>lam(0xd8dcdc,0.2)), psd=(u0,u1)=>{ let u=u0; for(const g of gaps){ if(g[1]<=u || g[0]>=u1) continue; if(g[0]>u){ const e0=edge((u+g[0])/2)+side*0.35; B(psdM,u,g[0],Math.min(e0,e0+side*0.15),Math.max(e0,e0+side*0.15),YS,YS+1.25); f.blocks.push({u0:u,u1:g[0],v0:Math.min(e0-side*0.95,e0+side*0.17),v1:Math.max(e0-side*0.95,e0+side*0.17)}); } u=Math.max(u,g[1]); }
           if(u<u1){ const e0=edge((u+u1)/2)+side*0.35; B(psdM,u,u1,Math.min(e0,e0+side*0.15),Math.max(e0,e0+side*0.15),YS,YS+1.25); f.blocks.push({u0:u,u1,v0:Math.min(e0-side*0.95,e0+side*0.17),v1:Math.max(e0-side*0.95,e0+side*0.17)}); } };
-        if(KS){   // v166: 新幹線ホームの床・柵・可動柵・上屋（StaKit）
+        if(KS){   // v167: 新幹線ホームの床・柵・可動柵・上屋（StaKit）
           StaKit.platform(KS,null,{z0:su0,z1:su1,a:u=>vf(u)[0],b:u=>vf(u)[1],y:YS,yb:YS-0.6,trackA:side>0,trackB:side<0,fenceA:side<0,fenceB:side>0,step:1,holes:[{z0:hole.u0,z1:hole.u1,x0:hole.v0,x1:hole.v1}]});
           const spans=[]; { let u=su0; for(const g of gaps){ if(g[1]<=u||g[0]>=su1) continue; if(g[0]>u) spans.push([u,g[0]]); u=Math.max(u,g[1]); } if(u<su1) spans.push([u,su1]); }
           StaKit.screenFence(KS,null,{spans,x:u=>edge(u)+side*0.42,s:side,y:YS});
