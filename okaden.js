@@ -6388,10 +6388,10 @@ const ServiceTimes = (() => {
     $("service-source").textContent=label[mode];
     return first(trip);
   }
-  function prepare(mode,key,stops){
+  function prepare(mode,key,stops,lead=0){
     const trip=choice(mode,key);
     if(!trip || trip.length!==stops.length) return null;
-    Clock.startService(first(trip));
+    Clock.startService(first(trip)-lead);   // v195: 路面電車は発車の 1 分前から（以前は発車時刻ちょうどに始まり、扉を閉めるあいだにもう遅れていた）
     let before=0, after=0;
     return trip.map((row,i)=>{
       if(row){ before=i; return {arr:row[0],dep:row[1]}; }
@@ -6421,7 +6421,7 @@ const ServiceTimes = (() => {
     return index;
   }
   let index;
-  return {load, menu, prepare, jr,label,get localTimes(){ return index||(index=nearbyTimes()); }};
+  return {load, menu, prepare, jr,label,trips,get localTimes(){ return index||(index=nearbyTimes()); }};
 })();
 
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
@@ -6505,8 +6505,8 @@ async function loadAll(){
   S._bufs = null;   // v80: 読み込んだ元のファイル（地面・電線など）への参照を手放す（使う所は自分で持っている）
   await _memlog("bus_loc_free");
   Prefs.restore();
-  Trams.populate(S.key, S.cum[0]+40, S.vehicle);
   await serviceTimesReady;
+  Trams.populate(S.key, S.cum[0]+40, S.vehicle);
   await _memlog("end");
   $("loadbar").style.width="100%"; startGate();
 }
@@ -11839,12 +11839,12 @@ const Trams = (()=>{
     t.iv=intervals(leg.P);
     makeBody(t); list.push(t); return t;
   }
-  function clearAll(){ for(const t of list){ if(t.obj) scene.remove(t.obj); } list.length=0; for(const b of blocks) b.owner=null; }
+  function clearAll(){ for(const t of list) disposeBody(t); list.length=0; for(const b of blocks) b.owner=null; if(TT) for(const k of KEYS) for(const tr of TT[k]) tr.t=null; }
   /* 走らせ始める: プレイヤーの電車（key, pos）とかぶらない位置に各系統2編成 */
   function populate(playerKey, playerPos, playerKind){
-    if(!ready) return; clearAll();
-    const pool=kinds(playerKind||"none"); let pi=0;
-    const pick=()=> pi<pool.length && Math.random()<0.55 ? pool[pi++] : "t7000";
+    if(!ready) return; clearAll(); popArgs=[playerKey, playerPos, playerKind];
+    pool=kinds(playerKind||"none"); pi=0;
+    if(schedule()){ startTT(playerKey, playerPos); return; }   // v195: 時刻表どおり（読めなかったときだけ、下の以前の置き方）
     const pp = playerKey ? pathPt(routeLeg(playerKey.replace(/^back_/,"")).P, playerPos||0) : null;
     for(const key of ["higashi","higashi_r","seiki","seiki_r"]){
       const L=routeLeg(key), n=2;
@@ -11861,6 +11861,93 @@ const Trams = (()=>{
     }
   }
   function init(routes){ R=routes; findBlocks(); ready=true; }
+
+  /* ---- v195: 時刻表どおりに走らせる（岡山電気軌道の平日ダイヤ = data/driving_times.json。運転モードの時刻表と同じもの） ----
+     以前は各系統 2 編成を線路の適当な所（自分の電車の 700m 先など）に置き、時刻と関係なく往復させていた。そのため
+     ・自分の電車のすぐ先を、ダイヤより遅い電車が走っていて、定刻どおりに運転すると追いついてしまう
+     ・最終便のあとも岡山駅前へ向かう電車とすれ違う、などが起きた。
+     今は 1 便ずつ（各電停の着・発の時刻）を受け持つ。電停では発車時刻まで待ち、遅れているときは停車を短く・速度を上げて取り戻す。
+     終点に着いたら、そこから出るまだ誰も受け持っていない次の便（岡山駅前は東山線・清輝橋線のうち先に出る便）を受け持つ。
+     15 分以内に出る便が無ければ、その日（その時間帯）の運転は終わりで車庫へ入る（見えない所・しばらくして消す）。
+     受け持つ電車の無い便は、見えない所で時刻表どおりの位置に出す。自分が運転している便は走らせない */
+  const KEYS=["higashi","higashi_r","seiki","seiki_r"], _v=new THREE.Vector3(), _w=new THREE.Vector3();
+  let TT=null, popArgs=null, lastT=null, fillT=0, pool=[], pi=0;
+  const pick=()=> pi<pool.length && Math.random()<0.55 ? pool[pi++] : "t7000";
+  function schedule(){
+    if(TT) return TT;
+    if(typeof ServiceTimes==="undefined" || !ServiceTimes.trips) return null;
+    const out={}; let n=0;
+    for(const key of KEYS){
+      const st=R[key] && R[key].stops; out[key]=[]; if(!st) continue;
+      for(const row of ServiceTimes.trips("tram",key)){
+        if(!row || row.length!==st.length || !row[0] || !row[row.length-1]) continue;
+        const arr=[], dep=[]; let before=0, after=0;
+        for(let i=0;i<row.length;i++){
+          if(row[i]){ before=i; arr[i]=row[i][0]; dep[i]=row[i][1]; continue; }
+          if(after<=i) after=row.findIndex((v,j)=>j>i && v);
+          const a=row[before][1], b=row[after][0], r=(st[i].arc-st[before].arc)/Math.max(1,st[after].arc-st[before].arc);
+          arr[i]=dep[i]=Math.round(a+(b-a)*Math.max(0,Math.min(1,r)));
+        }
+        const m=row.length-1; arr[0]=dep[0]; dep[m]=arr[m];
+        out[key].push({key, arr, dep, d0:dep[0], aN:arr[m], t:null, done:false, mine:false}); n++;
+      }
+      out[key].sort((a,b)=>a.d0-b.d0);
+    }
+    return n ? (TT=out) : null;
+  }
+  const tIdx=(t,i)=> t.leg.viaBack ? i-1 : i;          // 経路の電停の番号 → 便の電停の番号（引上線から出る経路は 1 つずれる）
+  /* 便 tr の時刻 T での位置（時刻表から）: {pos, stopI, dwell?} / 終点に着いていれば null */
+  function schedPos(tr, T){
+    const st=routeLeg(tr.key).stops, n=tr.arr.length;
+    if(T<tr.d0) return {pos:st[0].arc+0.4, stopI:0, dwell:tr.d0-T};
+    for(let j=0;j<n-1;j++){
+      if(j>0 && T<tr.dep[j]) return {pos:st[j].arc+0.4, stopI:j, dwell:tr.dep[j]-T};
+      if(T<tr.arr[j+1]){ const f=(T-tr.dep[j])/Math.max(1,tr.arr[j+1]-tr.dep[j]); return {pos:st[j].arc+(st[j+1].arc-st[j].arc)*f, stopI:j+1}; }
+    }
+    return null;
+  }
+  function playerPt(out){
+    if(S.mode==="tram" && S.running && S.P) return pathPt(S.P, S.pos, out);
+    if(Walk.active){ const p=Walk.position; return out.set(p.x, p.y||0, p.z); }
+    if((S.mode==="car"||S.mode==="bus") && Car.C.active) return out.set(Car.C.x, Car.C.h||0, Car.C.z);
+    return null;
+  }
+  /* 受け持つ電車の無い便を、時刻表どおりの位置に出す（init: 始めるときはカメラから見えていても出す。自分の電車とは重ねない） */
+  function fill(T, init){
+    const cam=camera.position, me=playerPt(_w);
+    for(const k of KEYS) for(const tr of TT[k]){
+      if(tr.t || tr.mine || tr.done) continue;
+      if(tr.d0 > T+60) break;                              // 発車 1 分前から（便は発車順）
+      const sp=schedPos(tr, T); if(!sp){ tr.done=true; continue; }
+      const L=routeLeg(k); pathPt(L.P, sp.pos, _v);
+      if(!init && _v.distanceTo(cam) < 170) continue;      // 目の前に急に出さない（見えなくなってから）
+      if(me && _v.distanceTo(me) < (init ? 45 : 170)) continue;
+      if(list.some(o=>pathPt(o.leg.P, o.pos, _p).distanceTo(_v) < 40)) continue;
+      const t=spawn(k, sp.pos, pick()); t.trip=tr; tr.t=t; t.stopI=sp.stopI;
+      while(t.sigI<L.signals.length && L.signals[t.sigI].stop < sp.pos-1) t.sigI++;
+      if(sp.dwell!=null) t.dwell=Math.max(0.01, sp.dwell);
+      else t.v=Math.min(limit(L, sp.pos)*0.8/3.6, Math.sqrt(2*0.9*Math.max(0, L.stops[sp.stopI].arc-sp.pos)));
+      placeOn(t.obj, L.P, t.pos);
+    }
+  }
+  function startTT(playerKey, playerPos){
+    for(const k of KEYS) for(const tr of TT[k]){ tr.t=null; tr.done=false; tr.mine=false; }
+    const pt=S.playerTrip;
+    if(playerKey && S.mode==="tram" && pt && TT[pt.key]){ const m=TT[pt.key].find(tr=>tr.d0===pt.dep); if(m) m.mine=true; }
+    lastT=S.clock; fillT=0; fill(S.clock, true);
+  }
+  /* 終点で次に受け持つ便（まだ誰も受け持っていない、1 分前（遅れ）〜 15 分後に出る便のうち最も早い便） */
+  function startBusy(self, place){
+    for(const o of list){ if(o===self || o.retire!=null || o.leg.viaBack || o.leg.stops[0].name!==place) continue; if(o.pos < (o.len||18) + 10) return true; }
+    return S.mode==="tram" && S.running && !!S.stops && S.stops[0] && S.stops[0].name===place && S.stopIndex<=1 && S.pos < (VEH().len||18) + 10;
+  }
+  function nextTrip(keys, T){
+    let b=null;
+    for(const k of keys) for(const tr of TT[k]){ if(tr.t || tr.mine || tr.done || tr.d0 < T-60 || tr.d0 > T+900) continue; if(!b || tr.d0 < b.d0) b=tr; }
+    return b;
+  }
+  function disposeBody(t){ if(!t.obj) return; scene.remove(t.obj); t.obj.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material) (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ if(m.map) m.map.dispose(); m.dispose(); }); }); t.obj=null; }
+  function removeTram(t){ const i=list.indexOf(t); if(i>=0) list.splice(i,1); disposeBody(t); for(const b of blocks) if(b.owner===t) b.owner=null; if(t.trip && t.trip.t===t) t.trip.t=null; }
 
   const _p=new THREE.Vector3(), _t=new THREE.Vector3();
   function registerAll(){
@@ -11880,25 +11967,49 @@ const Trams = (()=>{
     let nl;
     if(t.leg.viaBack===undefined && tn && tn.pull && tn.pull.length && t.leg.stops[t.leg.stops.length-1].name==="引上線") nl=backLeg(key);
     else nl=routeLeg(tn ? tn.next : key);
+    let tr=null;
+    if(TT){   // v195: 次の便を受け持つ。無ければその日の運転を終えて車庫へ
+      const keys = nl.viaBack ? [nl.key] : nl.stops[0].name==="岡山駅前" ? ["higashi","seiki"] : [nl.key];
+      // 折り返しの発車ホームに、まだ発車を待つ電車（自分の電車も）がいれば、着いたホームで待つ（重ねて置かない。出た順に次の便）
+      if(!nl.viaBack && startBusy(t, nl.stops[0].name)){ t.dwell=2; return; }
+      if(t.trip && t.trip.t===t) t.trip.t=null;
+      tr=nextTrip(keys, S.clock);
+      if(!tr){ t.trip=null; t.retire=S.clock; t.v=0; return; }
+      if(!nl.viaBack && tr.key!==nl.key) nl=routeLeg(tr.key);
+      t.trip=tr; tr.t=t;
+    }
     let best=0, bd=1e18; const lim=Math.min(nl.P.n, 260);
     for(let i=0;i<lim;i++){ const d=(nl.P.P[i*3]-rear.x)**2+(nl.P.P[i*3+2]-rear.z)**2; if(d<bd){ bd=d; best=i; } }
     t.leg=nl; t.pos=nl.P.C[best]+0.6; t.v=0; t.stopI=0; t.sigI=0; t.iv=intervals(nl.P);
     while(t.stopI<nl.stops.length && nl.stops[t.stopI].arc < t.pos-3) t.stopI++;
     while(t.sigI<nl.signals.length && nl.signals[t.sigI].stop < t.pos-1) t.sigI++;
+    if(tr && !nl.viaBack) t.hold=tr.d0;   // 岡山駅前・清輝橋: 折り返して発車時刻まで待つ（東山は引上線から出て東山の電停で待つ）
     makeBody(t);
   }
   function update(dt, simT){
+    const T=S.clock;
+    if(TT && popArgs){
+      if(lastT!=null && Math.abs(T-lastT) > 90 + dt*3){ populate(...popArgs); }   // 時間帯を切り替えた（時計が飛んだ）→ その時刻の運行に置き直す
+      lastT=T; if((fillT+=dt) >= 1){ fillT=0; fill(T, false); }
+      for(let i=list.length-1;i>=0;i--){ const t=list[i]; if(t.retire==null) continue;   // 車庫へ入る電車: 見えなくなるか 40 秒で消す
+        if(t.obj && (pathPt(t.leg.P, t.pos, _v).distanceTo(camera.position) > 120 || T - t.retire > 40)) removeTram(t); }
+    }
     for(const t of list){
       const L=t.leg;
+      if(t.retire!=null){ t.v=0; continue; }
+      if(t.hold!=null){ if(T < t.hold){ t.v=0; placeOn(t.obj, L.P, t.pos); continue; } t.hold=null; }
       // 閉そく: 区間に掛かっていれば確保、抜けたら解放
       for(const q of t.iv){ const near = t.pos > q.s0-30 && t.pos-t.len < q.s1+1; const B=blocks[q.b];
         if(near && B.owner===null) B.owner=t; }
       for(const b of blocks) if(b.owner===t && !t.iv.some(q=>blocks[q.b]===b && t.pos > q.s0-30 && t.pos-t.len < q.s1+1)) b.owner=null;
       if(t.dwell>0){ t.dwell-=dt; t.v=0; if(t.dwell<=0){ const st=L.stops[t.stopI]; if(st && st.turn){ flip(t); continue; } t.stopI++; } placeOn(t.obj, L.P, t.pos); continue; }
       // 目標速度
-      let vmax = limit(L, t.pos) * 0.9 / 3.6, gap = 1e9;
+      const tr=t.trip, tj=tr ? tIdx(t, t.stopI) : -1, late = tr && tj>0 && tj<tr.arr.length && T > tr.arr[tj] + 15;
+      let vmax = limit(L, t.pos) * (late ? 1.0 : 0.9) / 3.6, gap = 1e9;   // v195: 遅れているときは制限速度いっぱいまで
       const st=L.stops[t.stopI];
-      if(st){ const d=st.arc-t.pos; gap=Math.min(gap, d+0.4); if(d<0.6 && t.v<0.4){ t.dwell = st.dwell>0 ? st.dwell*(0.8+Math.random()*0.4) : 0.01; } }
+      if(st){ const d=st.arc-t.pos; gap=Math.min(gap, d+0.4); if(d<0.6 && t.v<0.4){ t.dwell = st.dwell>0 ? st.dwell*(0.8+Math.random()*0.4) : 0.01;
+        if(tr && tj>=0 && tj<tr.dep.length-1) t.dwell = Math.max(T > tr.arr[tj] + 15 ? 10 : t.dwell, tr.dep[tj] - T + Math.random()*4);   // v195: 発車時刻まで待つ（遅れていれば停車を短く）
+        else if(tr && tj===tr.arr.length-1) tr.done=true; } }
       while(t.sigI<L.signals.length && L.signals[t.sigI].stop < t.pos-1) t.sigI++;
       const sg=L.signals[t.sigI];
       if(sg && sg.g!=null){ const d=sg.stop-t.pos, s=phaseState(sg.g, sg.ph, simT);
@@ -14326,6 +14437,10 @@ const Dia = (() => {
   const D = { on: true, sc: null, i0: 0, pen: 0, rec: [], early: [], passed: [], hold: null, moving: false, stopClock: 0, key: "" };
   const hms = (t) => { t = Math.round(t); const h = Math.floor(t / 3600) % 24, m = Math.floor(t / 60) % 60, s = t % 60; return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0"); };
   function active(){ return D.on && S.mode === "tram" && !VEH().jr && S.running && D.sc; }
+  /* v195: 岡電の時刻表（分単位）で走るときは、着時刻の「分」のあいだ（+59 秒まで）に着けば定刻とする。
+     時刻表の 6:17 着は 6:17:00〜6:17:59 の到着のこと。以前は 6:17:20 を過ぎると遅れ・減点で、ほとんど余裕が無かった */
+  const minuteTT = () => !!(S.route && S.route.serviceTimes && D.sc === S.route.serviceTimes);
+  const grace = () => minuteTT() ? 59 : cfg.GRACE;
   function build(){
     D.sc = null; D.pen = 0; D.rec = []; D.early = []; D.passed = []; D.hold = null; D.moving = false;
     if(S.mode !== "tram" || !S.stops || VEH().jr) return;
@@ -14369,7 +14484,8 @@ const Dia = (() => {
           if(rem < -5){ txt = "遅れ " + Math.round(-rem) + " 秒"; cls = "late"; } } }
     } else {
       const i = S.stopIndex; if(!D.sc[i] || D.sc[i].arr == null || i - 1 < D.i0){ r.style.display = "none"; paceSet("pace", 0, false); return; }
-      d = S.clock - expAt(i); L.textContent = "到着定刻 " + hms(D.sc[i].arr);
+      d = S.clock - expAt(i); L.textContent = "到着定刻 " + (minuteTT() ? hms(D.sc[i].arr).slice(0, 5) : hms(D.sc[i].arr));
+      if(minuteTT()) d = d > 0 ? Math.max(0, d - 59) : d;   // 分のあいだは定刻
       if(d > 5){ txt = "遅れ " + Math.round(d) + " 秒"; cls = "late"; } else if(d < -5){ txt = "進み " + Math.round(-d) + " 秒"; cls = "early"; } else txt = "定刻";
     }
     V.textContent = txt; V.className = cls; paceSet("pace", d, showBar);
@@ -14387,12 +14503,12 @@ const Dia = (() => {
   }
   function onOpen(i){
     if(!active() || !D.sc[i] || D.sc[i].arr == null || D.rec.some(r => r.i === i)) return;   // 同じ停留所で開け閉めを繰り返しても 1 回だけ数える
-    const at = (S.clock - D.stopClock < 180 && D.stopClock > 0) ? D.stopClock : S.clock, dev = Math.round(at - D.sc[i].arr);
-    const pen = dev > cfg.GRACE ? Math.min(cfg.LATE_MAX, (dev - cfg.GRACE) * cfg.LATE_K) : 0; D.pen += pen; D.rec.push({ i, dev, pen });
+    const at = (S.clock - D.stopClock < 180 && D.stopClock > 0) ? D.stopClock : S.clock, g = grace(), mt = minuteTT(), dev = Math.round(at - D.sc[i].arr) - (mt ? Math.min(59, Math.max(0, Math.round(at - D.sc[i].arr))) : 0);   // 分単位の時刻表は、その分の終わりから数えた遅れ
+    const pen = dev > (mt ? 0 : g) ? Math.min(cfg.LATE_MAX, (dev - (mt ? 0 : g)) * cfg.LATE_K) : 0; D.pen += pen; D.rec.push({ i, dev, pen });
     let m;
-    if(dev > cfg.GRACE) m = "定刻 " + hms(D.sc[i].arr) + " より " + dev + " 秒の遅れ（-" + Math.round(pen) + "点）。";
+    if(pen > 0) m = "定刻 " + (mt ? hms(D.sc[i].arr).slice(0, 5) : hms(D.sc[i].arr)) + " より " + dev + " 秒の遅れ（-" + Math.round(pen) + "点）。";
     else if(dev < -5) m = "定刻より " + (-dev) + " 秒早い到着です。" + (i < S.stops.length - 1 ? "発車は " + hms(D.sc[i].dep) + " まで待ちます。" : "");
-    else m = "定刻どおりの到着です（" + (dev >= 0 ? "+" : "") + dev + " 秒）。";
+    else m = mt ? "定刻どおりの到着です（" + hms(D.sc[i].arr).slice(0, 5) + " 着）。" : "定刻どおりの到着です（" + (dev >= 0 ? "+" : "") + dev + " 秒）。";
     $("subtitle").textContent += "　" + m;
   }
   function onPass(i){   // 停まらずに通過した停留所（ダイヤ上は停車駅）
@@ -14407,7 +14523,7 @@ const Dia = (() => {
   function grade(v){ return v > 900 ? "S" : v > 750 ? "A" : v > 550 ? "B" : "C"; }
   function result(){
     if(!D.sc || !(D.rec.length || D.passed.length)) return null;
-    const dia = Math.max(0, Math.round(1000 - D.pen)), ok = D.rec.filter(r => r.dev <= cfg.GRACE).length, late = Math.max(0, ...D.rec.map(r => r.dev));
+    const dia = Math.max(0, Math.round(1000 - D.pen)), ok = D.rec.filter(r => r.pen === 0).length, late = Math.max(0, ...D.rec.map(r => r.dev));
     return { dia, g: grade(dia), ok, n: D.rec.length + D.passed.length, late, early: D.early.length, passed: D.passed.length };
   }
   function summary(){
@@ -17965,8 +18081,9 @@ function beginRide(){ leaveJR(); Clock.reset(); setupRoute(S.key,false); if(S.ve
   Cab.setNotches(NP(), NB(), false, VEH().oneH ? "momo" : null);
   buildNotchBar(); S.mc=0; S.bv=0; applyHandles();
   $("ui").classList.toggle("cab", S.view==="cab");
-  S.drivingTramTimes=ServiceTimes.prepare("tram",S.key,S.stops);
+  S.drivingTramTimes=ServiceTimes.prepare("tram",S.key,S.stops,60);
   S.route.serviceTimes=S.drivingTramTimes;
+  S.playerTrip=S.drivingTramTimes ? {key:S.key, dep:S.drivingTramTimes[0].dep} : null;   // v195: 自分が運転する便（AI の電車はこの便を走らせない）
   S.running=true; buildNotchBar(); updateNotchBar(); Dia.build();
   const departure = VEH().oneH ? "ドアを閉めて、ハンドルを手前の力行側へ。" :
     "ドアを閉めて、ブレーキハンドルを運転位置に戻し、マスコンを入れてください。";
@@ -26161,11 +26278,12 @@ const Walk=(()=>{
     }
     for(const [key,offset] of [["higashi",0],["higashi_r",0],["seiki",1220],["seiki_r",0]]){
       const r=S.routes[key];
-      if(r){ const vk=tramKind(); add("tram",{...r,label:"岡電 "+(key.startsWith("higashi")?"東山線":"清輝橋線"),vk},makeVehicle(vk,r.dest),offset); }
+      if(r){ const vk=tramKind(); add("tram",{...r,tk:key,label:"岡電 "+(key.startsWith("higashi")?"東山線":"清輝橋線"),vk},makeVehicle(vk,r.dest),offset); }
     }
     jwInit();   // 岡山を通る JR の時刻表
     addYosanLocals();
     scheduleCopies();
+    tramParkOff();
     watchJXBoards();
   }
   /* v74: 時刻表どおりの間隔で走らせる。昼間の運転間隔（秒）: 岡電 東山線 6 分・清輝橋線 8 分、両備バス 西大寺線 12 分、
@@ -27412,9 +27530,29 @@ const Walk=(()=>{
     doorSound(line);
     place(line);
   }
+  /* v195: 路面電車は岡電の時刻表（data/driving_times.json）の始発〜最終の時間だけ走らせる。以前は夜中も運転間隔どおりに走っていた */
+  function tramHours(l){
+    const k=l.kind==="tram" && l.src && l.src.data && l.src.data.tk; if(!k || !ServiceTimes.trips) return null;
+    const list=ServiceTimes.trips("tram",k); if(!list.length) return null; let a=1e9, b=-1e9, c=-1e9;
+    for(const r of list){ const d=r[0] && r[0][1], e=r.at(-1) && r.at(-1)[0]; if(d!=null){ a=Math.min(a,d); b=Math.max(b,d); } if(e!=null) c=Math.max(c,e); }
+    return a<1e9 ? {first:a, last:b, end:c} : null;
+  }
+  // W.clock の秒 depW に出ようとしている → 運転時間の外なら、次の始発の時刻（W.clock の秒）
+  function tramOff(l, depW){
+    const h=tramHours(l); if(!h) return null; const now=S.clock||0, abs=now+(depW-(W.clock||0)), day=((abs%86400)+86400)%86400;
+    if(day>=h.first-60 && day<=h.last+60) return null;
+    return depW + (day<h.first ? h.first-day : 86400-day+h.first);
+  }
+  function tramParkOff(){   // 歩き始めた時刻が運転時間の外（最終便が終点に着いたあと〜始発の前）なら、全部車庫に入れておく
+    for(const l of services){ const h=tramHours(l); if(!h) continue; const day=(((S.clock||0)%86400)+86400)%86400;
+      if(day>=h.first-60 && day<=h.end) continue;
+      l.done=true; l.model.visible=false; l.wait=(day<h.first ? h.first-day : 86400-day+h.first) + (l.copy||0)*(l.route?l.route.H:360);
+      for(const b of Trams.blocks) if(b.owner===l) b.owner=null; }
+  }
   function finish(line){
     line.done=true; line.wait=56;
     if(line.route){ const R=line.route, nk=Env.st.time==="night"?1.7:1, dep=Math.max((W.clock||0)+25,R.slot); R.slot=dep+R.H*nk; line.wait=dep-(W.clock||0); }
+    { const off=tramOff(line,(W.clock||0)+line.wait); if(off!=null){ line.wait=off-(W.clock||0); if(line.route) line.route.slot=off+line.route.H; } }
     line.model.visible=false; for(const b of Trams.blocks) if(b.owner===line) b.owner=null;
   }
   /* v90: 往復の線は岡山に着いたら、その場で折り返しの発車を待つ（扉は開いたまま）。編成の真ん中は同じ所なので、
