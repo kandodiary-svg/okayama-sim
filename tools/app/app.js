@@ -506,8 +506,11 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
   #endif`)
         .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", `float vpLE = 0.0;
+  #ifdef VP_KNEE
+  { vec3 o = outgoingLight - 0.82; outgoingLight = mix(outgoingLight, 0.82 + o / (1.0 + o * 3.0), step(0.0, o)); }   /* v188: 白い車体（新幹線の鼻）が白飛び＋ブルームでぼやけないよう、塗装の明るさの上限を柔らかく抑える */
+  #endif
   #ifdef VP_LAMPUV
-  for(int i = 0; i < 6; i++){ vec2 d = (vUv - uLmp[i].xy) / uLmp[i].zw; if(uLmpC[i].x < 0.0){ if(abs(d.x) < 1.0 && abs(d.y) < 1.0) { vpLE = 1.0; float lm = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); outgoingLight = max(outgoingLight, diffuseColor.rgb * -uLmpC[i].x * mix(0.8, 1.6, uNightV) * smoothstep(0.12, 0.35, lm)); } } else { float q = dot(d, d); if(q < 1.0) outgoingLight = max(outgoingLight, uLmpC[i] * (1.0 - 0.35 * q)); } }   /* v168: 負の色 = 絵の色のまま光る四角（LED 行先表示） */
+  for(int i = 0; i < 6; i++){ vec2 d = (vUv - uLmp[i].xy) / uLmp[i].zw; if(uLmpC[i].x < 0.0){ if(abs(d.x) < 1.0 && abs(d.y) < 1.0) { vpLE = 1.0; float lm = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); outgoingLight = max(outgoingLight, diffuseColor.rgb * -uLmpC[i].x * mix(0.8, 1.6, uNightV) * smoothstep(0.12, 0.35, lm)); } } else { float q = dot(d, d); if(q < 1.0) outgoingLight = max(outgoingLight, uLmpC[i] * (1.0 - 0.35 * q) * mix(0.5, 1.0, uNightV)); }   /* v188: 昼は灯火の光を半分に（昼の鼻で前照灯がにじんで見えた） */ }   /* v168: 負の色 = 絵の色のまま光る四角（LED 行先表示） */
   #endif
   #ifdef VP_ROOM
   { vec3 vn = normalize(vVN); float sd = sign(vn.x), yr = vVP.y - VP_ROOM.x;
@@ -562,6 +565,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if(kind === "glass" && zone === "cab") n.envMapIntensity = 0.35;
     if(zone === "int" && kind !== "glass") n.defines.VP_INT = "";
     if(zone === "ext" && m.map && kind !== "glass") n.defines.VP_PAINTWIN = "";
+    if(zone === "ext" && kind !== "glass") n.defines.VP_KNEE = "";
     const uvW = m.map && m.map.image && m.map.image.__wins;
     if(zone === "ext" && m.map && kind !== "glass" && ctx.room && !lite && (ctx.wins || uvW)) n.defines.VP_ROOM = "vec2(" + ctx.room[0].toFixed(2) + "," + ctx.room[1].toFixed(2) + ")";
     if(n.defines.VP_ROOM && uvW) n.defines.VP_WINUV = "";
@@ -17655,19 +17659,36 @@ const JR = (() => {
       scr: [0.13, 0.42], scrA: [0.10, 0.05], lamp: [0.38, 0.47], lampA: 0.10,
     },
   };
-  function hsLerp(tab, t){ if(t <= tab[0][0]) return tab[0][1]; for(let i = 1; i < tab.length; i++) if(t <= tab[i][0]){ const a = tab[i - 1], b = tab[i], u = (t - a[0]) / (b[0] - a[0]), s = u * u * (3 - 2 * u); return a[1] + (b[1] - a[1]) * (0.3 * u + 0.7 * s); } return tab[tab.length - 1][1]; }
+  /* v188: 表の点の間は単調な 3 次曲線（Fritsch–Carlson）でつなぐ。前の「区間ごとの smoothstep」は点ごとに傾きが 0 になり、
+     鼻を細かい網にしたら運転台の窓のまわりが波打って見えた */
+  const HS_TAN = new WeakMap();
+  function hsLerp(tab, t){ if(t <= tab[0][0]) return tab[0][1]; const n = tab.length; if(t >= tab[n - 1][0]) return tab[n - 1][1];
+    let m = HS_TAN.get(tab);
+    if(!m){ const d = []; for(let i = 0; i + 1 < n; i++) d.push((tab[i + 1][1] - tab[i][1]) / (tab[i + 1][0] - tab[i][0]));
+      m = [d[0]]; for(let i = 1; i + 1 < n; i++) m.push(d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2); m.push(d[n - 2]);
+      for(let i = 0; i + 1 < n; i++){ if(d[i] === 0){ m[i] = m[i + 1] = 0; continue; } const al = m[i] / d[i], be = m[i + 1] / d[i], q = al * al + be * be; if(q > 9){ const k = 3 / Math.sqrt(q); m[i] = k * al * d[i]; m[i + 1] = k * be * d[i]; } }
+      HS_TAN.set(tab, m); }
+    for(let i = 1; i < n; i++) if(t <= tab[i][0]){ const a = tab[i - 1], b = tab[i], hh = b[0] - a[0], u = (t - a[0]) / hh, u2 = u * u, u3 = u2 * u;
+      return (2 * u3 - 3 * u2 + 1) * a[1] + (u3 - 2 * u2 + u) * hh * m[i - 1] + (-2 * u3 + 3 * u2) * b[1] + (u3 - u2) * hh * m[i]; }
+    return tab[n - 1][1]; }
   const HS_NA = 40;   // 断面の点の数
-  function hsRing(N, t, half){   // 断面（下の中心から反時計回り: 右 → 上 → 左）
+  function hsRing(N, t, half, na = HS_NA){   // 断面（下の中心から反時計回り: 右 → 上 → 左）
     const top = hsLerp(N.top, t), low = hsLerp(N.low, t), w = half * hsLerp(N.wid, t), n = hsLerp(N.sq, t), mid = (top + low) / 2, hh = (top - low) / 2;
     const can = hsLerp(N.can, t), wing = hsLerp(N.wing, t), pts = [];
-    for(let i = 0; i < HS_NA; i++){
-      const th = -Math.PI / 2 + i / HS_NA * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);
+    for(let i = 0; i < na; i++){
+      const th = -Math.PI / 2 + i / na * Math.PI * 2, c = Math.cos(th), s = Math.sin(th);
       const x = w * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), yn = Math.sign(s) * Math.pow(Math.abs(s), 2 / (s < 0 ? n + 1.6 : n));
       let y = mid + yn * hh;
       if(yn > 0 && w > 0.05){ const r = Math.abs(x) / w; y += wing * Math.exp(-Math.pow((r - N.wx) / 0.2, 2)) * yn + can * Math.exp(-Math.pow(r / N.canW, 2)) * yn; }
       pts.push([x, y]);
     }
     return pts;
+  }
+  /* v188: 鼻は細かい網（断面 160 点 × 長さ 120）で作る。粗い網（40 点）だと、帯の絵が三角形ごとにゆがんで階段状にギザギザ・ぼやけて見えた。
+     胴の断面も同じ 160 点にして、付け根で形も帯もぴったり合わせる */
+  const HS_NF = 160;
+  function hsRingF(N, t, half){
+    return hsRing(N, t, half, HS_NF);
   }
   const HS_STYLE = {
     n700:  { body: "#e6e8e5", stripe: "#1d4f9e", thin: "#1d4f9e", logo: "N700A", logoC: "#1d4f9e", nose: "#e6e8e5" },   // v177: 白は少し落とす（日の当たる鼻が白飛びして胴と別の色に見えた）
@@ -17703,12 +17724,12 @@ const JR = (() => {
     })));
     const group = new THREE.Group();
     // 胴: 断面を前後 2 か所に置いた筒（端は板でふさぐ）
-    const r0 = hsRing(N, 0, half), pos = [], uv = [], idx = [];
+    const r0 = hsRing(N, 0, half, HS_NF), pos = [], uv = [], idx = [];
     const zs = [-end, lead ? start : end];
     for(const z of zs) for(const [px, py] of r0){ pos.push(px, py, z); uv.push(0.5 + z / length, Math.min(0.999, Math.max(0.001, (py - 0.66) / 3.05))); }
-    for(let j = 0; j < HS_NA; j++){ const a = j, b = (j + 1) % HS_NA; idx.push(a, b, b + HS_NA, a, b + HS_NA, a + HS_NA); }
+    for(let j = 0; j < HS_NF; j++){ const a = j, b = (j + 1) % HS_NF; idx.push(a, b, b + HS_NF, a, b + HS_NF, a + HS_NF); }
     const capAt = (k, flip) => { const base = pos.length / 3, z = zs[k]; pos.push(0, 2.2, z); uv.push(0.5 + z / length, 0.5);
-      for(let j = 0; j < HS_NA; j++){ const a = k * HS_NA + j, b = k * HS_NA + (j + 1) % HS_NA; if(flip) idx.push(base, a, b); else idx.push(base, b, a); } };
+      for(let j = 0; j < HS_NF; j++){ const a = k * HS_NF + j, b = k * HS_NF + (j + 1) % HS_NF; if(flip) idx.push(base, a, b); else idx.push(base, b, a); } };
     capAt(0, false); if(!lead) capAt(1, true);
     const geo = new THREE.BufferGeometry(); geo.setIndex(idx); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
     group.add(new THREE.Mesh(geo, finish));
@@ -17720,24 +17741,34 @@ const JR = (() => {
       for(const sd of [1, -1]){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.325), lm); pl.position.set(sd * (p0[0] + 0.012), p0[1], start - 2.0); pl.rotation.set(0, sd * Math.PI / 2, 0, "YXZ"); group.add(pl); } }
     // 鼻
     if(lead){
-      const NT = 30, len = end - start, P = [], U = [], I = [];
+      const NT = 120, NF = HS_NF, len = end - start, P = [], U = [], I = [];
+      /* v188: 絵の縦（v）は断面の「点の番号」ではなく「周りの長さ」に比例させる。番号のままだと、断面の横（帯のある所）は点がまばらで、
+         0.14 m の帯が絵の数ピクセルにしかならず、ぼやけて階段状になっていた。NW(a) = 番号の割合 a → 長さの割合 */
+      const NW = (() => { const r = hsRingF(N, 0, half), cum = [0]; for(let j = 1; j <= NF; j++){ const a = r[j - 1], b = r[j % NF]; cum.push(cum[j - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+        const L = cum[NF]; return a => { const x = Math.min(NF, Math.max(0, a * NF)), i = Math.min(NF - 1, Math.floor(x)); return (cum[i] + (cum[i + 1] - cum[i]) * (x - i)) / L; }; })();
       for(let i = 0; i <= NT; i++){
-        const t = 1 - Math.pow(1 - i / NT, 1.35), z = start + t * len, ring = hsRing(N, t, half);
-        for(let j = 0; j <= HS_NA; j++){ const [px, py] = ring[j % HS_NA]; P.push(px, py, z); U.push(t, 1 - j / HS_NA); }
+        const t = 1 - Math.pow(1 - i / NT, 1.35), z = start + t * len, ring = hsRingF(N, t, half);
+        for(let j = 0; j <= NF; j++){ const [px, py] = ring[j % NF]; P.push(px, py, z); U.push(t, 1 - NW(j / NF)); }
       }
-      const R = HS_NA + 1;
-      for(let i = 0; i < NT; i++) for(let j = 0; j < HS_NA; j++){ const a = i * R + j, b = a + 1; I.push(a, b, b + R, a, b + R, a + R); }
-      const tip = P.length / 3; P.push(0, 1.16, end + 0.01); U.push(1, 0.5);
-      for(let j = 0; j < HS_NA; j++){ const a = NT * R + j; I.push(a, a + 1, tip); }
+      const R = NF + 1;
+      for(let i = 0; i < NT; i++) for(let j = 0; j < NF; j++){ const a = i * R + j, b = a + 1; I.push(a, b, b + R, a, b + R, a + R); }
+      /* v188: 先端は平たい円盤だった（正面から丸い板が見えた）→ 最後の断面から丸く閉じる（半球のふた） */
+      { const last = hsRingF(N, 1, half), cy = (hsLerp(N.top, 1) + hsLerp(N.low, 1)) / 2, KC = 5, rz = 0.13;
+        for(let k = 1; k <= KC; k++){ const an = k / (KC + 1) * Math.PI / 2, sc = Math.cos(an), dz = Math.sin(an) * rz;
+          for(let j = 0; j <= NF; j++){ const [px, py] = last[j % NF]; P.push(px * sc, cy + (py - cy) * sc, end + dz); U.push(1, 1 - NW(j / NF)); }
+          const b0 = (NT + k - 1) * R; for(let j = 0; j < NF; j++){ const a = b0 + j, b = a + 1; I.push(a, b, b + R, a, b + R, a + R); } }
+        const tip = P.length / 3; P.push(0, cy, end + rz); U.push(1, 0.5);
+        for(let j = 0; j < NF; j++){ const a = (NT + KC) * R + j; I.push(a, a + 1, tip); } }
       const ng = new THREE.BufferGeometry(); ng.setIndex(I); ng.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); ng.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); ng.computeVertexNormals();
       const noseM = carBodyMat("hs177n:" + mk, () => exteriorFinish(canvasTex(2048, 1024, (c, w, h) => {
         // u = t（鼻の付け根 → 先端）、v = 断面の位置（上から: 0 = 下の中心 → 0.25 = 右 → 0.5 = 上 → 0.75 = 左）
-        const X = t => t * w, Y = a => a * h;
+        const X = t => t * w, Y = a => NW(a) * h;
+        const DW = a => (NW(a + 0.004) - NW(a - 0.004)) / 0.008;   // 長さの割合にした分、灯火の縦の大きさを合わせる
         c.fillStyle = ST.nose; c.fillRect(0, 0, w, h);
         const band = (t0, t1, a0f, a1f, col) => { c.fillStyle = col; c.beginPath(); const n = 64;
           for(let k = 0; k <= n; k++){ const t = t0 + (t1 - t0) * k / n; c.lineTo(X(t), Y(a0f(t))); } for(let k = n; k >= 0; k--){ const t = t0 + (t1 - t0) * k / n; c.lineTo(X(t), Y(a1f(t))); } c.closePath(); c.fill(); };
         // v177: 鼻の帯は胴の帯と同じ高さ・太さで始める（前は断面の割合で描いていて、つなぎ目で高さも太さも食い違っていた）。yA(t, y) = 高さ y の断面上の位置
-        const yA = (t, y) => { const rg = hsRing(N, Math.min(1, Math.max(0, t)), half), n2 = HS_NA / 2; for(let i = 0; i < n2; i++){ const a = rg[i][1], b = rg[i + 1][1]; if((y - a) * (y - b) <= 0 && a !== b) return (i + (y - a) / (b - a)) / HS_NA; } return y < rg[0][1] ? 0 : 0.5; };
+        const yA = (t, y) => { const rg = hsRingF(N, Math.min(1, Math.max(0, t)), half), n2 = HS_NF / 2; for(let i = 0; i < n2; i++){ const a = rg[i][1], b = rg[i + 1][1]; if((y - a) * (y - b) <= 0 && a !== b) return (i + (y - a) / (b - a)) / HS_NF; } return y < rg[0][1] ? 0 : 0.5; };
         const sstep = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
         for(const sd of [1, -1]){
           const A = a => sd > 0 ? a : 1 - a;
@@ -17757,9 +17788,9 @@ const JR = (() => {
           // 前照灯（細長い）
           const [l0, l1] = N.lamp;
           if(mk === "rs700"){ }   // レールスターの前照灯は窓の下の黒い「バイザー」の中（下で描く）
-          else if(ST.slim){ c.fillStyle = "#1c2226"; c.beginPath(); c.ellipse(X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4, h * 0.016, 0, 0, 7); c.fill(); c.fillStyle = "#fbfcf4"; c.beginPath(); c.ellipse(X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4 - 1, h * 0.014, 0, 0, 7); c.fill(); lampRec(c, X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4 - 1, h * 0.014, "h"); }
-          else { c.fillStyle = "#1c2226"; c.beginPath(); c.ellipse(X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2, h * 0.018, -sd * 0.12, 0, 7); c.fill();
-            c.fillStyle = "#fbfcf4"; c.beginPath(); c.ellipse(X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2 - 2, h * 0.015, -sd * 0.12, 0, 7); c.fill(); lampRec(c, X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2 - 4, h * 0.012, "h"); }
+          else if(ST.slim){ c.fillStyle = "#1c2226"; c.beginPath(); c.ellipse(X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4, h * 0.016 * DW(0.5 - N.lampA), 0, 0, 7); c.fill(); c.fillStyle = "#fbfcf4"; c.beginPath(); c.ellipse(X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4 - 1, h * 0.014 * DW(0.5 - N.lampA), 0, 0, 7); c.fill(); lampRec(c, X(l0 + 0.02), Y(A(0.5 - N.lampA - 0.02)), (X(l1) - X(l0)) / 4 - 1, h * 0.014 * DW(0.5 - N.lampA), "h"); }
+          else { c.fillStyle = "#1c2226"; c.beginPath(); c.ellipse(X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2, h * 0.018 * DW(0.5 - N.lampA), 0, 0, 7); c.fill();
+            c.fillStyle = "#fbfcf4"; c.beginPath(); c.ellipse(X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2 - 2, h * 0.015 * DW(0.5 - N.lampA), 0, 0, 7); c.fill(); lampRec(c, X((l0 + l1) / 2), Y(A(0.5 - N.lampA)), (X(l1) - X(l0)) / 2 - 4, h * 0.012 * DW(0.5 - N.lampA), "h"); }
         }
         // 運転台の窓（上の中心）
         const [s0, s1] = N.scr, [w0, w1] = N.scrA;
