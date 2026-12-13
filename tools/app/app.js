@@ -17233,7 +17233,18 @@ const JR = (() => {
     }
     // 床下の機器（箱の並び）
     const under = diesel ? [[-4.5, 2.4, 0.55], [-1.2, 1.6, 0.6], [1.6, 2.0, 0.5], [4.6, 1.8, 0.45]] : [[-4.6, 1.8, 0.45], [-2.1, 2.4, 0.55], [0.8, 2.2, 0.5], [3.7, 1.6, 0.42]];
-    for(const [z, d, h] of under) box(M.w - 0.9 - (z % 2 ? 0.2 : 0), h, d, 0, 0.99 - h / 2 - 0.02, z, greyM);
+    // v164: 床下の機器箱は暗い灰色で、ふたの継ぎ目・通風口・取っ手・注意書きを描いた絵を貼る。箱の間に空気だめ（円筒）、車体の下に配管・配線の管
+    const ufM = carBodyMat("rb164under", () => new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 18, specular: 0x1a1a1a, map: canvasTex(512, 128, (c, w, h) => {
+      c.fillStyle = "#3b4044"; c.fillRect(0, 0, w, h); for(let i = 0; i < 1500; i++){ const v = Math.random() * 40 | 0; c.fillStyle = `rgba(${v},${v},${v},.25)`; c.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+      const pan = [[6, 150], [162, 190], [358, 148]]; for(const [x, ww] of pan){ c.strokeStyle = "#1c1f21"; c.lineWidth = 3; c.strokeRect(x, 8, ww, h - 16);
+        c.fillStyle = "#2a2e31"; for(let k = 0; k < 7; k++) c.fillRect(x + 14, 22 + k * 11, ww * 0.45, 5);   // 通風口
+        c.fillStyle = "#8a9094"; c.fillRect(x + ww - 26, h / 2 - 10, 8, 20); c.fillStyle = "#d8c23a"; c.fillRect(x + ww * 0.6, 16, 28, 14); }
+      const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "rgba(0,0,0,.25)"); g.addColorStop(0.3, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(60,45,30,.35)"); c.fillStyle = g; c.fillRect(0, 0, w, h); }) }));
+    const tankM = carBodyMat("rb164tank", () => new THREE.MeshPhongMaterial({ color: 0x5b6165, shininess: 40, specular: 0x333333 }));
+    for(const [z, d, h] of under){ const bw = M.w - 0.9 - (z % 2 ? 0.2 : 0); box(bw, h, d, 0, 0.99 - h / 2 - 0.02, z, ufM); box(bw + 0.04, 0.04, d + 0.04, 0, 0.99 - 0.02, z, darkM); }
+    for(let i = 0; i + 1 < under.length; i++){ const za = under[i][0] + under[i][1] / 2, zb2 = under[i + 1][0] - under[i + 1][1] / 2; if(zb2 - za > 0.5){ const zm = (za + zb2) / 2, ln = Math.min(1.2, zb2 - za - 0.15);
+      cyl(0.17, ln, 0.55, 0.72, zm, tankM, 0, Math.PI / 2, 16); for(const dz of [-ln / 2 + 0.1, ln / 2 - 0.1]) box(0.06, 0.28, 0.04, 0.55, 0.85, zm + dz, darkM); } }
+    for(const x of [-1.05, -0.98, 1.02]) cyl(x < 0 ? 0.022 : 0.03, Math.min(2 * end - 6.4, 14), x, 0.93, 0, darkM, 0, Math.PI / 2, 8);
     if(diesel){ box(1.2, 0.5, 1.6, 0, 0.72, 0.2, darkM); }
     // 台車（ボルスタレス: 側梁・軸箱・ばね）
     const zb = lead && R.prof === "tilt" ? [-end + 2.7, end - 3.0] : [-end + 2.65, end - 2.65];
@@ -17281,12 +17292,18 @@ const JR = (() => {
     if(!geo){
       const parts = [];
       const add = (w, h, d, x, y, z) => { const b = new THREE.BoxGeometry(w, h, d); b.translate(x, y, z); parts.push(b); };
+      const cy = (r, h, x, y, z, rx, rz, seg) => { const c = new THREE.CylinderGeometry(r, r, h, seg || 14); if(rx) c.rotateX(rx); if(rz) c.rotateZ(rz); c.translate(x, y, z); parts.push(c); };
       for(const s of [-1, 1]){
-        add(0.14, 0.24, 2.0, s * fx, 0.62, 0);           // 側梁
-        add(0.16, 0.18, 0.5, s * fx, 0.47, 0);           // 側梁の下のふくらみ
-        for(const dz of [-1.05, 1.05]){ add(0.2, 0.26, 0.36, s * (fx + 0.02), 0.45, dz); add(0.08, 0.2, 0.08, s * (fx + 0.08), 0.68, dz); }   // 軸箱・ばね
-        add(0.34, 0.3, 0.34, s * (fx + 0.04), 0.86, 0);           // 空気ばね
+        // v164: 側梁は中央が低い魚腹形（3 つの箱で段を付ける）、軸箱の上にコイルばね（円筒を重ねる）、空気ばねは丸いゴム、車輪の後ろに踏面ブレーキ
+        add(0.14, 0.20, 1.1, s * fx, 0.60, 0); for(const dz of [-0.78, 0.78]) add(0.14, 0.16, 0.5, s * fx, 0.66, dz); add(0.15, 0.08, 2.2, s * fx, 0.73, 0);
+        add(0.16, 0.14, 0.6, s * fx, 0.47, 0);
+        for(const dz of [-1.05, 1.05]){ add(0.22, 0.2, 0.3, s * (fx + 0.02), 0.45, dz); cy(0.05, 0.22, s * (fx + 0.02), 0.45, dz, 0, Math.PI / 2, 12);
+          for(let k = 0; k < 5; k++) cy(0.075 - (k % 2) * 0.012, 0.035, s * (fx + 0.02), 0.58 + k * 0.035, dz, 0, 0, 12);   // コイルばね
+          add(0.12, 0.16, 0.14, s * (fx - 0.12), 0.52, dz + (dz > 0 ? -0.36 : 0.36)); }   // 踏面ブレーキ
+        cy(0.19, 0.16, s * (fx + 0.04), 0.88, 0, 0, 0, 18); cy(0.16, 0.06, s * (fx + 0.04), 0.98, 0, 0, 0, 18);   // 空気ばね
+        add(0.08, 0.08, 0.9, s * (fx - 0.2), 0.70, 0);   // ブレーキの管
       }
+      for(const dz of [-0.45, 0.45]) add(0.5, 0.36, 0.42, 0, 0.55, dz);   // 主電動機・歯車箱
       add(fx * 1.94, 0.18, 0.4, 0, 0.62, 0);                     // 横梁
       for(const dz of [-1.05, 1.05]) add(1.6, 0.14, 0.14, 0, 0.43, dz);   // 車軸
       geo = rbMerge(parts);
