@@ -365,7 +365,7 @@ const Post = (() => {
     try {
       alloc();
       renderer.setRenderTarget(rt); renderer.clear(); renderer.toneMappingExposure = -1; renderer.render(scene, cam); renderer.toneMappingExposure = 1;
-      const night = (typeof NIGHT_U !== "undefined") ? NIGHT_U.value : 0;
+      const night = Env.NIGHT_U.value;   // 点検: 以前は Env の中だけの NIGHT_U を見ていて常に 0（夜も昼のにじみ・陰りのまま）だった
       const tanY = Math.tan(cam.fov * Math.PI / 360), tanX = tanY * cam.aspect;
       for(const m of [aoM, blurM]){ m.uniforms.tDepth.value = rt.depthTexture; m.uniforms.uNear.value = cam.near; m.uniforms.uFar.value = cam.far; m.uniforms.uTan.value.set(tanX, tanY); }
       const hk = cam.far > 4000 ? 3 : 1;   // ヘリで高く上がった時は遠くまで
