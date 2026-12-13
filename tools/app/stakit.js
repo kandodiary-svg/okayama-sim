@@ -102,7 +102,7 @@ const StaKit = (() => {
   // 写真の質感（床・屋根の波板）
   function surface(name, tone, rough, nrm, finish, scale){
     const k = "s/" + [name, tone, rough, nrm, finish, scale].join("/"); if(MATS.has(k)) return MATS.get(k);
-    const m = new THREE.MeshStandardMaterial({ color: tone, roughness: rough, metalness: 0, map: pbr(name, "diff"), roughnessMap: pbr(name, "rough"), normalMap: pbr(name, "nor_gl"), normalScale: new THREE.Vector2(nrm, nrm) });
+    const m = new THREE.MeshStandardMaterial({ color: tone, roughness: rough, metalness: 0, map: pbr(name, "diff"), roughnessMap: pbr(name, "rough"), normalMap: pbr(name, "nor"), normalScale: new THREE.Vector2(nrm, nrm) });
     m.userData.kuv = scale || 2; patch(m, finish); MATS.set(k, m); return m;
   }
   // 文字・絵の板（キャンバス）。glow は自発光の強さ（看板の照明）
@@ -193,7 +193,7 @@ const StaKit = (() => {
     C.iron = paint(0x77766b, .63, .42, 0, "aged"); C.galv = paint(0x8c9190, .37, .69); C.oxide = paint(0x68503f, .89, .24); C.milk = paint(0xe0e3dd, .53, .02);
     C.tube = paint(0xeef8ff, .29, .07, 3.2); C.chalk = paint(0xe2e1d8, .37, .25); C.white = paint(0xf2f2ee, .5, 0); C.offwhite = paint(0xdddacb, .7, 0);
     C.concrete = surface("concrete_floor", 0x8d929a, .92, .8, "", 2.2);
-    C.deck = surface("concrete_floor", 0xcfd2d4, .72, .5, "floor", 3.5); C.deck.userData.tile = .3; C.deck.userData.tileZ = .6;
+    C.deck = surface("concrete_floor", 0xdcdfe1, .72, .5, "floor", 3.5); C.deck.userData.tile = .3; C.deck.userData.tileZ = .6;
     C.edge = surface("concrete_floor_worn_001", 0xfbf8ef, .8, .7, "edge", 2.3); C.edge.userData.tile = .45;
     C.tactile = paint(0xe9b31f, .52, .06, 0, "tactile");
     C.roof = surface("corrugated_iron", 0x9a9d94, .7, 1, "", 1.6); C.roof.metalness = .24;
