@@ -679,7 +679,10 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   function tail(m){ if(!m || !m.userData || !m.userData.vpLmp) return m; if(TAIL.has(m.uuid)) return TAIL.get(m.uuid);
     const n = m.clone(); n.defines = Object.assign({}, m.defines); n.userData = Object.assign({}, m.userData, { vpLmp: m.userData.vpLmp.map(v => v.clone()), vpLmpC: m.userData.vpLmpC.map(c => c.x < 0 || c.lengthSq() === 0 ? c.clone() : new THREE.Vector3(2.0, 0.12, 0.1)) });
     patch(n, n.userData.pbrKind); TAIL.set(m.uuid, n); return n; }
-  return { apply, conv, setNight, tail, rbox: (w, h, d, r) => OFF ? new THREE.BoxGeometry(w, h, d) : rbox(w, h, d, r), U, get on(){ return !OFF; }, roomTex, _cache: cache };
+  /* v215: 写実材質の写し。three の clone() は defines（VP_KNEE・NO_SNOW など）と onBeforeCompile を写さず、userData も JSON で写す。
+     徒歩モードで窓・扉を抜いた車体（cutSide など）はこれで、塗装の描き方が外の列車・扉の板と違い（新幹線で扉だけ色が違って見えた）、雪も積もっていた */
+  function copy(m){ const n = m.clone(); if(m.userData && m.userData.pbrKind){ n.defines = Object.assign({}, m.defines); n.userData = Object.assign({}, m.userData); patch(n, m.userData.pbrKind); } return n; }
+  return { apply, conv, copy, setNight, tail, rbox: (w, h, d, r) => OFF ? new THREE.BoxGeometry(w, h, d) : rbox(w, h, d, r), U, get on(){ return !OFF; }, roomTex, _cache: cache };
 })();
 window.__VehPBR = VehPBR;
 const world = new THREE.Group(); scene.add(world);
@@ -18056,6 +18059,16 @@ const JR = (() => {
     n700k: { body: "#e6eef0", stripe: "#1d2b5c", thin: "#c4a55a", logo: "N700", logoC: "#a88a44", nose: "#e6eef0", sy: [1.78, 2.07], ty: [1.70, 1.74], slim: true },
     rs700: { body: "#c8cbce", band: "#3f454c", line: "#f0a000", logo: "RailStar", logoC: "#2a2d30", nose: "#c8cbce" },
   };
+  /* v215: 新幹線の扉・仕切り・座席の列・窓の並び（外の絵・窓ごしの車内・徒歩モードの車内で共通）。
+     前は窓を「車端の扉から 1.08m おき・鼻の手前まで」並べていて、反対側の車端の扉（デッキ）の上にも窓が描かれ、扉と窓が重なっていた。
+     窓は客室（デッキの仕切りの間）だけに、座席の列と同じ 1.04m おきで並べる（1 列に 1 枚。実車の N700 と同じ） */
+  function hsLayout(mk, lead){
+    const T = MODELS[mk], L = lead ? T.lead : T.len, e = L / 2, start = lead ? e - T.nose : e;
+    const doors = [-e + 1.35, lead ? start - 0.25 : e - 1.35], zP1 = -e + 2.1, zP2 = lead ? start - 1.0 : e - 2.1;
+    const ra = zP1 + 0.75, rb = zP2 - 0.6, nr = Math.max(1, Math.floor((rb - ra) / 1.04) + 1), zc = (ra + rb) / 2, rows = [];
+    for(let k = 0; k < nr; k++) rows.push(zc + (k - (nr - 1) / 2) * 1.04);
+    return { L, e, start, doors, dw: 0.92, zP1, zP2, rows, wins: rows.map(z => [z - 0.31, z + 0.31]) };
+  }
   function shinkansenBody(mk, lead, pan){
     const train = MODELS[mk], length = lead ? train.lead : train.len, end = length / 2, half = train.w / 2;
     const ST = HS_STYLE[mk] || HS_STYLE.n700, N = HS_NOSE[mk === "rs700" ? "rs700" : "n700"];
@@ -18069,16 +18082,17 @@ const JR = (() => {
       if(ST.band){ stroke(-end, zEnd, 2.02, 2.82, ST.band); stroke(-end, zEnd, 1.70, 1.78, ST.line); }
       else if(ST.sy){ stroke(-end, zEnd, ST.sy[0], ST.sy[1], ST.stripe); stroke(-end, zEnd, ST.ty[0], ST.ty[1], ST.thin); }
       else { stroke(-end, zEnd, 1.62, 1.76, ST.stripe); stroke(-end, zEnd, 1.52, 1.55, ST.thin); }
-      for(let z = -end + 2.67; z < start - 0.58; z += 1.08){
+      const HL = hsLayout(mk, lead);
+      for(const [z0, z1] of HL.wins){ const z = (z0 + z1) / 2;
         const a = x(z - 0.31), b = y(2.70), ww = x(0.62) - x(0), hh = y(2.12) - y(2.70);
         c.fillStyle = "#1b2226"; c.beginPath(); c.roundRect ? c.roundRect(a, b, ww, hh, 9) : c.rect(a, b, ww, hh); c.fill();
         const gr = c.createLinearGradient(0, b, 0, b + hh); gr.addColorStop(0, "#2e3d45"); gr.addColorStop(0.5, "#5d6f78"); gr.addColorStop(1, "#27333a"); c.fillStyle = gr; c.beginPath(); c.roundRect ? c.roundRect(a + 3, b + 3, ww - 6, hh - 6, 7) : c.rect(a + 3, b + 3, ww - 6, hh - 6); c.fill();
       }
-      for(const z of lead ? [-end + 1.35, start - 0.25] : [-end + 1.35, end - 1.35]){
+      for(const z of HL.doors){
         const a = x(z - 0.46), ww = x(0.92) - x(0);
         c.strokeStyle = "#8a9296"; c.lineWidth = 2; c.strokeRect(a, y(3.07), ww, y(1.06) - y(3.07));
-        exteriorWindow(c, a + ww * 0.26, y(2.68), ww * 0.48, y(2.22) - y(2.68));
-        exteriorPanel(c, a + ww * 0.70, y(1.87), ww * 0.16, 4, "#6d7578");
+        exteriorWindow(c, x(z - 0.165), y(2.72), x(0.33) - x(0), y(2.08) - y(2.72));   // v215: 扉の窓は縦長の 1 枚（徒歩モードの扉の板と同じ）
+        exteriorPanel(c, a + ww * 0.78, y(1.87), ww * 0.10, 4, "#6d7578");
       }
       /* v161: ロゴは胴の絵に描くと片側で裏返しになっていた → 左右それぞれに貼る（下） */
       c.fillStyle = "rgba(0,0,0,.16)"; c.fillRect(0, y(0.72), w, y(0.66) - y(0.72));
@@ -18905,7 +18919,7 @@ const JR = (() => {
   function buildRailCar(mk,lead,pan){ const hs=MODELS[mk].nose>=3, o=buildRailCar0(mk,lead,pan);
     let wins=null; if(!hs && RB[mk]){ const L=lead?MODELS[mk].lead:MODELS[mk].len, top=(o.children[0]&&o.children[0].userData.top)||3.7, GR=glassRec(mk,lead,L,top), gs=GR.side; if(gs.length) wins={ key:mk+"/"+lead, list:gs.slice(0,32).map(g=>[g.z0,g.z1,g.y0,g.y1]) };
       if(lead && GR.lamps && VehPBR.on) lampLens(o, mk, L, GR.lamps); }
-    if(hs){ const T=MODELS[mk], L=lead?T.lead:T.len, end=L/2, start=lead?end-T.nose:end, list=[]; for(let z=-end+2.67; z<start-0.58 && list.length<32; z+=1.08) list.push([z-0.31,z+0.31,2.12,2.70]); wins={ key:mk+"/"+lead, list }; }   // v161: 新幹線の窓（胴の絵と同じ並び）
+    if(hs){ const list=hsLayout(mk,lead).wins.slice(0,32).map(([a,b])=>[a,b,2.12,2.70]); wins={ key:mk+"/"+lead, list }; }   // v161: 新幹線の窓（胴の絵と同じ並び）
     const r = VehPBR.apply(o, { zone: "ext", metal: STAINLESS.has(mk), room: wins?(hs?[1.28,3.22]:[1.15,MODELS[mk].h>3.85?3.55:3.37]):null, wins }); litLamps(r); return r; }
   /* v159: 前照灯・尾灯に立体のレンズ（絵の上に少し出す）。先頭の車（flip なし）は前照灯が光り、最後の車（flip）は尾灯が光る。昼も前照灯は点けて走る */
   const LMP = { hOn: new THREE.MeshBasicMaterial({ color: new THREE.Color(3.4, 3.3, 2.9) }), tOn: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.16, 0.12) }),
@@ -19150,7 +19164,7 @@ const JR = (() => {
     }
   }
   if(/[?&]dbg=1/.test(location.search)) window.__jev=(src)=>eval(src);
-  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, playerEl, playerTun, aheadGap, _spawn: spawn, doorsOf, doorW, winsOf, glassRec, WIN, pt, STF, HS_STYLE, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
+  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, playerEl, playerTun, aheadGap, _spawn: spawn, doorsOf, doorW, winsOf, glassRec, WIN, pt, STF, HS_STYLE, hsLayout, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
     for(const [dx, yy] of RB_PROF[R.prof]){ const x = dx === "c" ? 0 : hw + dx; if(y <= yy) return pv ? pv[0] + (x - pv[0]) * (y - pv[1]) / (yy - pv[1]) : x; pv = [x, yy]; } return 0; },
     noseIn: (mk, x, y) => { const R = RB[mk]; if(!R) return 0; const e = MODELS[mk].lead / 2; return e - rbFaceZ(R, x, y, 1, MODELS[mk].w / 2, e); }, get trains(){ return trains; }, get lines(){ return lines; }, get ready(){ return ready; }, get playing(){ return !!PL; }, MODELS, access: ACC, get platforms(){ return D?.platforms || []; } };
 })();
@@ -22274,7 +22288,7 @@ const Walk=(()=>{
     const img=src.map.image, c=document.createElement("canvas"); c.width=img.width; c.height=img.height;
     const g=c.getContext("2d"); g.drawImage(img,0,0); for(const [x,y,w,h] of rects) g.clearRect(x,y,w,h);
     const t=new THREE.CanvasTexture(c); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
-    const m=src.clone(); m.map=t; m.alphaTest=0.5; m.transparent=false; m.needsUpdate=true; CUT_CACHE.set(ck,m);
+    const m=VehPBR.copy(src); m.map=t; m.alphaTest=0.5; m.transparent=false; m.needsUpdate=true; CUT_CACHE.set(ck,m);
     const list=mats.slice(); list[idx]=m; mesh.material=list;
   }
   // 側面の座標（z, y）→ 絵の画素。face 0 = +x 側（u = 0.5 − z/L）、face 1 = −x 側（u = 0.5 + z/L）
@@ -22316,7 +22330,7 @@ const Walk=(()=>{
       for(const [u0,v0,u1,v1,r=0] of holes){ const x=u0*c.width+2, y=(1-v1)*c.height+2, w=(u1-u0)*c.width-4, h=(v1-v0)*c.height-4, rr=Math.max(0,Math.min(r*c.width,w/2,h/2));
         g.beginPath(); g.moveTo(x+rr,y); g.arcTo(x+w,y,x+w,y+h,rr); g.arcTo(x+w,y+h,x,y+h,rr); g.arcTo(x,y+h,x,y,rr); g.arcTo(x,y,x+w,y,rr); g.closePath(); g.fill(); }
       const t=new THREE.CanvasTexture(c); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
-      m=src.clone(); m.map=t; m.transparent=true; m.alphaTest=0.05; m.needsUpdate=true; CUT_CACHE.set(ck,m); }
+      m=VehPBR.copy(src); m.map=t; m.transparent=true; m.alphaTest=0.05; m.needsUpdate=true; CUT_CACHE.set(ck,m); }
     if(arr){ const list=mats.slice(); list[idx]=m; mesh.material=list; } else mesh.material=m;
   }
   // shell: 車体の殻。o.color: 既定の色、o.colors[i]: 材質の番号ごとの色、o.holes[i]: 番号ごとの穴、o.em: 明るさ
@@ -22341,15 +22355,16 @@ const Walk=(()=>{
   // 扉: 左右 2 枚。外側は車体の色の絵、内側はステンレス。open(t) で開ける
   function doorLeaves(obj,d,o){
     const leaves=[], half=d.w/2, h=d.y1-d.y0, outer=o.outer, inner=o.inner, lap=o.lap??0.035;
-    for(const s of [-1,1]){
+    const one=!!o.single, dir=d.z<0?-1:1;   // v215: single = 1 枚の扉（新幹線のプラグドア）。近い車端の側へ開く
+    for(const s of one?[dir]:[-1,1]){
       const mats=[0,1,2,3,4,5].map(i=>i===(d.side>0?0:1)?outer:i===(d.side>0?1:0)?inner:o.edge);
-      const m=new THREE.Mesh(new THREE.BoxGeometry(0.035,h+0.04,half+lap),mats); m.name="interior";   // v154: 扉の板は口より少し大きく（板と枠の間の細いすき間から外が見えていた）
+      const m=new THREE.Mesh(new THREE.BoxGeometry(0.035,h+0.04,one?d.w+2*lap:half+lap),mats); m.name="interior";   // v154: 扉の板は口より少し大きく（板と枠の間の細いすき間から外が見えていた）
       obj.add(m); leaves.push({m,s});
     }
     const place=(t)=>{ for(const l of leaves){
       const plug=o.plug? Math.min(1,t*3)*0.07 : 0;
       const x=d.side*(o.x + (o.plug?plug:0)) ;
-      l.m.position.set(x,(d.y0+d.y1)/2+0.02,d.z+l.s*((half+lap)/2+t*half*0.98)); } };
+      l.m.position.set(x,(d.y0+d.y1)/2+0.02,one?d.z+l.s*t*d.w*0.98:d.z+l.s*((half+lap)/2+t*half*0.98)); } };
     place(0); return place;
   }
   // v154: 貫通路のほろ（内側だけ見える筒）。以前は箱で、先が板でふさがって隣の車両が見えなかった
@@ -23693,11 +23708,18 @@ const Walk=(()=>{
 
   /* v92: 新幹線（N700系・700系）の車内。車体（shinkansenBody）は 1 枚の絵を両側に貼った形なので、窓・扉の所を絵ごと抜く。
      普通車: 3+2 の前向きの座席（進行方向を向く）、両端にデッキ（扉・仕切りの自動ドア）、荷物棚。先頭車は運転室の後ろに扉 */
+  /* v215: 新幹線の扉の窓（縦長の 1 枚。外の絵の扉の窓と同じ位置・大きさ）。ガラスの所は絵を抜いて薄い色だけ残す（前は絵に描いた窓で、車内から外が見えなかった） */
+  function hsDoorGlass(c,w,yy,inner){
+    const ww=w*0.33/0.97, x0=(w-ww)/2, y0=yy(2.72), y1=yy(2.08);
+    c.fillStyle=inner?"#9ea4a7":"#20272b"; c.fillRect(x0-4,y0-4,ww+8,y1-y0+8);   // 窓のゴム
+    c.clearRect(x0,y0,ww,y1-y0);
+    const gr=c.createLinearGradient(0,y0,0,y1); gr.addColorStop(0,"rgba(60,82,92,.40)"); gr.addColorStop(0.5,"rgba(120,140,148,.20)"); gr.addColorStop(1,"rgba(55,74,84,.38)");
+    c.fillStyle=gr; c.fillRect(x0,y0,ww,y1-y0); c.fillStyle="rgba(230,240,245,.45)"; c.fillRect(x0+2,y0+4,ww-4,2);
+  }
   function furnishHS(m, lead, mk, face){
     const MD=JR.MODELS[mk], L=lead?MD.lead:MD.len, e=L/2, hw=MD.w/2, wx=hw-0.14, F=1.28, C=3.22, ib=IB([F,C,wx,0.55]), start=lead?e-MD.nose:e;
     const shell=m.children[0];
-    const doorsZ=[-e+1.35, lead?start-0.25:e-1.35], dw=0.9;
-    const wins=[]; for(let z=-e+2.67;z<start-0.58;z+=1.08) wins.push([z-0.31,z+0.31]);
+    const HL=JR.hsLayout(mk,lead), doorsZ=HL.doors, dw=0.9, wins=HL.wins;   // v215: 外の絵と同じ並び（窓は客室だけ。デッキの扉に窓が重なっていた）
     // 外の絵を抜く（両側とも同じ絵・同じ uv）
     if(shell && shell.material && shell.material.map && shell.material.map.image){
       const src=shell.material, ck=src.uuid+"|hs|"+lead, hit=CUT_CACHE.get(ck);
@@ -23707,7 +23729,7 @@ const Walk=(()=>{
         for(const [a,b] of wins) g.clearRect(X(a)+1,Y(2.70)+1,X(b)-X(a)-2,Y(2.12)-Y(2.70)-2);
         for(const z of doorsZ) g.clearRect(X(z-dw/2),Y(3.0),X(z+dw/2)-X(z-dw/2),Y(F)-Y(3.0));
         const t=new THREE.CanvasTexture(c); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
-        const mm=src.clone(); mm.map=t; mm.alphaTest=0.5; mm.transparent=false; mm.needsUpdate=true; CUT_CACHE.set(ck,mm); shell.material=mm; }
+        const mm=VehPBR.copy(src); mm.map=t; mm.alphaTest=0.5; mm.transparent=false; mm.needsUpdate=true; CUT_CACHE.set(ck,mm); shell.material=mm; }
     }
     addLiner(shell,{color:0xeceeec});   // v154: 内張り
     const open={1:[],[-1]:[]}, doors=[];
@@ -23739,7 +23761,7 @@ const Walk=(()=>{
           ib.box(blind,0.03,0.07,zw+0.02,side*(wx-0.05),o.y1-0.04,zc); } }
     }
     // デッキの仕切り（真ん中に自動ドアの口）と、車端の貫通路
-    const zP1=-e+2.1, zP2=lead?start-1.0:e-2.1;
+    const zP1=HL.zP1, zP2=HL.zP2;
     const part=(z)=>{ for(const x of [-1,1]){ ib.box(vest,wx-0.45,C-F,0.06,x*(wx+0.45)/2,(F+C)/2,z); blocks.push({x0:x>0?0.45:-wx,x1:x>0?wx:-0.45,z0:z-0.06,z1:z+0.06}); }
       ib.box(vest,0.9,C-F-2.05,0.06,0,F+2.05+(C-F-2.05)/2,z); ib.box(glassMat(),0.88,1.9,0.01,0,F+1.0,z+0.18); };
     part(zP1); part(zP2);
@@ -23748,14 +23770,23 @@ const Walk=(()=>{
     endWall(-e+0.1); if(!lead) endWall(e-0.1);
     if(lead){ ib.box(vest,wx*2,C-F,0.08,0,(F+C)/2,start+0.45); blocks.push({x0:-hw,x1:hw,z0:start+0.4,z1:e}); }
     // 座席: 3+2（通路は 0.78m）。face=+1 で +z（車両の前）向き
-    const sh=F+0.44, row=(z)=>{ for(const [x0,n,sw] of HSI.lay){ const w=n*sw, xc=x0+w/2;
-        ib.box(moq,w,0.13,0.48,xc,sh-0.065,z); ib.box(shellG,w,0.36,0.42,xc,F+0.2,z);
-        ib.box(moq,w,0.78,0.1,xc,sh+0.42,z-face*0.25); ib.box(shellG,w+0.02,0.8,0.04,xc,sh+0.42,z-face*0.31);
-        for(let k=0;k<n;k++){ const xs=x0+sw/2+k*sw; ib.box(cover,0.34,0.18,0.11,xs,sh+0.7,z-face*0.245); seats.push({x:xs,z,yaw:face>0?0:Math.PI,h:sh,sx:(xs>0?1:-1)*0.18,sz:z}); }
-        for(let k=0;k<=n;k++) ib.box(armM,0.06,0.05,0.42,x0+k*sw,sh+0.22,z-face*0.02), ib.box(shellG,0.05,0.2,0.4,x0+k*sw,sh+0.1,z);
+    /* v215: 座席を角の丸いクッションで作る（前は 2〜3 人分を 1 枚の四角い箱にしていて、角ばって段々に見えた）。
+       1 人ずつ: 座面・後ろへ倒れた背もたれ（リクライニング）・枕カバー・背の殻・背面のテーブル。肘掛けは丸い棒、足元は台 */
+    const sh=F+0.44, row=(z)=>{
+      const put=(m2,g,x,dy,dz,rx)=>ib.geo(m2,g,x,F+dy,z+face*dz,face>0?0:Math.PI,rx||0);
+      const bk=(m2,g,x,a,s,n)=>put(m2,g,x,0.49+s*Math.cos(a)+n*Math.sin(a),-0.20-s*Math.sin(a)+n*Math.cos(a),-a);   // 座面の後ろの端を軸に、背に沿って s・前へ n
+      for(const [x0,n,sw] of HSI.lay){ const w=n*sw, cw=sw-0.035, A=0.24;
+        for(let k=0;k<n;k++){ const xs=x0+sw/2+k*sw;
+          put(moq,rbox(cw,0.13,0.49,0.055),xs,0.425,0.035,-0.06);          // 座面
+          bk(moq,rbox(cw-0.01,0.80,0.12,0.055),xs,A,0.40,0);             // 背もたれ
+          bk(cover,rbox(cw-0.10,0.19,0.03,0.012),xs,A,0.69,0.072);       // 枕カバー
+          bk(shellG,rbox(cw+0.014,0.86,0.05,0.02),xs,A,0.40,-0.083);     // 背の殻
+          bk(shellG,rbox(cw-0.15,0.25,0.02,0.006),xs,A,0.38,-0.118);     // 背面のテーブル（たたんだ所）
+          seats.push({x:xs,z,yaw:face>0?0:Math.PI,h:sh,sx:(xs>0?1:-1)*0.18,sz:z}); }
+        for(let k=0;k<=n;k++) put(armM,rbox(0.055,0.05,0.46,0.022),x0+k*sw,0.665,0.0);   // 肘掛け
+        put(shellG,rbox(w-0.04,0.28,0.40,0.03),x0+w/2,0.16,0.0);                           // 台
         blocks.push({x0:x0-0.02,x1:x0+w+0.02,z0:z-0.34,z1:z+0.3}); } };
-    const ra=zP1+0.75, rb=zP2-0.6, nr=Math.max(1,Math.floor((rb-ra)/1.04)+1);
-    for(let k=0;k<nr;k++) row(face>0?rb-k*1.04:ra+k*1.04);
+    for(const z of HL.rows) row(z);   // v215: 列は窓と同じ所（向きが変わっても窓と座席がずれない）
     for(const side of [1,-1]){ ib.box(rack,0.42,0.03,zP2-zP1-0.2,side*(wx-0.22),C-0.42,(zP1+zP2)/2); ib.box(lampM,0.10,0.012,zP2-zP1-0.4,side*0.55,C-0.02,(zP1+zP2)/2); }
     for(const d of doors) ib.box(mat("doorSill",()=>phong(0xa7adb1,70,0.12)),0.2,0.035,d.w+0.10,d.side*(hw-0.07),F-0.016,d.z);   // v154: 扉の敷居
     ib.build(m);
@@ -23765,9 +23796,10 @@ const Walk=(()=>{
     const leafOut=mat("hsLeafOut177:"+mk,()=>VehPBR.conv(exteriorFinish(leafTex("hs177:"+mk,(c,w,h)=>{ const yy=y=>h*(1-(y-F)/(3.0-F)), st=(y0,y1,col)=>exteriorPanel(c,0,yy(y1),w,yy(y0)-yy(y1),col);
       exteriorPanel(c,0,0,w,h,ST.body);
       if(ST.band){ st(2.02,2.82,ST.band); st(1.70,1.78,ST.line); } else if(ST.sy){ st(ST.sy[0],ST.sy[1],ST.stripe); st(ST.ty[0],ST.ty[1],ST.thin); } else { st(1.62,1.76,ST.stripe); st(1.52,1.55,ST.thin); }
-      exteriorWindow(c,26,yy(2.68),w-52,yy(2.22)-yy(2.68)); })),{zone:"ext"}));
-    const leafIn=mat("hsLeafIn",()=>exteriorFinish(leafTex("hsin",(c,w,h)=>{ exteriorPanel(c,0,0,w,h,"#c3c7c9"); exteriorWindow(c,26,90,w-52,120); })));
-    const places=doors.map(d=>doorLeaves(m,d,{outer:leafOut,inner:leafIn,edge:trim,x:hw-0.05,plug:true}));
+      hsDoorGlass(c,w,yy); })),{zone:"ext"}));
+    leafOut.transparent=true;
+    const leafIn=mat("hsLeafIn214",()=>{ const m2=exteriorFinish(leafTex("hsin214",(c,w,h)=>{ const yy=y=>h*(1-(y-F)/(3.0-F)); exteriorPanel(c,0,0,w,h,"#d4d7d6"); exteriorPanel(c,0,yy(1.40),w,3,"#b9bdbe"); hsDoorGlass(c,w,yy,true); })); m2.transparent=true; return m2; });
+    const places=doors.map(d=>doorLeaves(m,d,{outer:leafOut,inner:leafIn,edge:trim,x:hw-0.05,plug:true,single:true}));
     return { obj:m, kind:"jr", hw, wx, len:L, zMin:-e+0.05, zMax:lead?start+0.35:e-0.05, gangMin:true, gangMax:!lead, gangExt:0.35, floor:()=>F, ceil:C, doors, seats, blocks, places, eye:1.6, hs:true };
   }
 
