@@ -25,3 +25,17 @@ python3 street_osm.py osm.json ../../../data/streetprops.json   # post / stop / 
 
 信号機の場所は従来どおり（`buildSignals`）。車道にはみ出す駐輪ラックは車線から 5.2 m 離れる所まで下げ、置けなければ置かない。
 ガードレール（曲がった道路に沿わせている）とバス停の標柱（実際の停留所名を描いている）は従来のまま。`?nofgp=1` で以前の見た目。
+
+## バス停の屋根・ベンチ（v214、アプリの `FgStreet` の shelter / shglass / bench / bwa / bwd / bra）
+
+素材は `town-bus-stop-kit`（上屋の柱・屋根・梁・背板のガラス・天井の照明、上屋の下のベンチ。停留所名の板は作り物の名前なので使わない）と
+`town-sidewalk-standalone-bench`（屋根の無い停留所のベンチ: 木の背付き・仕切り付き・樹脂の背なし）。
+
+```
+node bake3.mjs <glb を置いたフォルダ> <出力先>          # glb 名はスラッグ。出力 bstop.json / bstop.bin / st_<名前>.jpg → data/fgp/
+python3 bstop_osm.py osm.json bstop_osm.json            # q_bstop.txt を Overpass に投げた結果（osm_bstop_20261214.json.xz）。shelter=yes → 上屋、bench=yes だけ → ベンチ
+# 置き場所: サーバー（リポジトリの一番上を :8806）と MODE=heli の tools/tests/repl.js（URL に &keepgeo=1。形の配列を残さないと光線が当たらない）で
+#   bstop_place.js を読み、(async()=>{ await __BSP.run(0, 200); return JSON.stringify(__BSitems); })() → data/busstopfurn.json の items
+```
+
+置き場所の決め方は `bstop_place.js` の先頭に書いた。どこにも置けない停留所（歩道が狭い・建物の中・屋根の下など）には置かない。
