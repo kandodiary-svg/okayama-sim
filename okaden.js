@@ -6539,9 +6539,10 @@ async function loadAll(){
   if(SKIP.jr) JP.jr = Promise.resolve(null);   // 地面の調整（clampGround）にだけ使い、列車は作らない
   try { const jj = await JP.jr; if(jj){ JR.init(jj); try { JRT.init(await JP.dia); } catch(e){ console.warn("jr dia", e); } buildJRPicker(); } } catch(e){ console.warn("jr", e); }
   if(["walk", "jr"].includes(PMODE) || PAGE === "all") try {
-    const [ext,hs]=await Promise.all([jget("jr_ext.json"),jget("jr_himeji.json").catch(()=>null)]);
-    if(ext && hs?.branches) ext.branches.push(...hs.branches.map(b=>({...b,lanes:hs.lanes})));
-    JX.init(ext);
+    const [ext,himeji,hs]=await Promise.all([jget("jr_ext.json"),
+      jget("jr_himeji.json").catch(()=>null),jget("jr_shinkansen_extension.json").catch(()=>null)]);
+    const branches=hs?.branches || himeji?.branches?.map(b=>({...b,lanes:himeji.lanes})) || [];
+    JX.init({branches:[...(ext?.branches||[]),...branches]});
     if(JR.ready) buildJRPicker();
   } catch(e){ console.warn("jr ext", e); }   // v102: 再現範囲の外の在来線
   await _memlog("jr");
@@ -6723,7 +6724,12 @@ const Stream = (() => {
     R.near = heli ? Math.min(250, agl*0.5) : 0; R.far = heli ? Math.min(LITE ? 1400 : 3200, agl*4) : 0;
     R.veg = heli ? Math.min(350, agl*0.8) : 0; R.detail = heli ? -Math.min(400, agl*2) : 0;
     const p = heli ? Heli.focus(_fp) : c;
-    update(p.x, p.z, false); RoofLazy.tick(); if(NEED.outer){ if(LITE_LV < 3) Outer.tick(c); JX.tick(c); }   /* v212: スマホの軽さ 3・4 は遠景の地形を読まない（霧で見えない） */ if(NEED.mw) MW.tick(c); CityTun.tick(c);   // v46: 要らないモードでは遠景の地形タイル・山陽道を読まない
+    update(p.x, p.z, false); RoofLazy.tick(); if(NEED.outer){
+      // 最軽量でも新幹線の遠方の区間では、霧の手前の地形だけ読む。
+      const hsFar=(PMODE==="jr" && VEH().hs || PMODE==="walk") && Math.hypot(c.x,c.z)>47000 && JX.BR.has("hw");
+      if(LITE_LV < 3 || hsFar) Outer.tick(c);
+      JX.tick(c);
+    }    if(NEED.mw) MW.tick(c); CityTun.tick(c);   // v46: 要らないモードでは遠景の地形タイル・山陽道を読まない
     const gy = heli ? Heli.H.ground : 0;
     if(OrthoPages.active){ OrthoPages.tick(c, heli ? (c.y-gy)*0.7 : 0, agl); groundTick(c, heli, gy, 1); }
     else for(const T of GROUND_TILES){ const dx=Math.max(T.x0-c.x,0,c.x-(T.x0+T.size)), dz=Math.max(T.z0-c.z,0,c.z-(T.z0+T.size)); const near=Math.hypot(dx,dz, heli ? (c.y-gy)*0.7 : 0)<700;
@@ -6773,7 +6779,11 @@ const Outer = (() => {
   let man = null, A0 = null, ready = false, failed = false, busy = 0, lastT = 0, manP = null;
   const idxW = new Map(), idxF = new Map(), live = new Map(), loading = new Set(), R_LOAD = 3300, R_DROP = 4600;
   // v37: 目録は遠景の地形（buildFarTerrain）からも使う（山陽道沿いの細かいブロックの下に遠景を沈める）
-  function loadMan(){ if(!manP) manP = getJSON("data/outer.json").catch(() => null); return manP; }
+  function loadMan(){ if(!manP) manP = getJSON("data/outer.json").then(async m=>{
+    if(PAGE!=="all" && PMODE!=="jr" && PMODE!=="walk") return m;
+    const hs=await getJSON("data/jr_shinkansen_terrain.json").catch(()=>[]);
+    return {...m,tiles:[...m.tiles,...hs]};
+  }).catch(() => null); return manP; }
   async function init(){
     try{
       man = await loadMan(); if(!man){ failed = true; return; }
@@ -6812,8 +6822,32 @@ const Outer = (() => {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
     const m = new THREE.Mesh(g, terrainFX(groundDetail(new THREE.MeshLambertMaterial({ map: tex }), 8))); m.name = "outer_" + t.key; m.renderOrder = -0.5; return m;   // v43: 近くは質感（山の木々）・トンネルの管の中は描かない
   }
+  const hsPacks=new Map();
+  function loadHsPack(name){
+    if(hsPacks.has(name)){
+      const p=hsPacks.get(name); hsPacks.delete(name); hsPacks.set(name,p); return p;
+    }
+    const p=fetchOK("data/outer/"+name).then(r=>r.arrayBuffer()).catch(e=>{ hsPacks.delete(name); throw e; });
+    hsPacks.set(name,p);
+    if(hsPacks.size>8) hsPacks.delete(hsPacks.keys().next().value);
+    return p;
+  }
   function load(t){
     const key = t.key; loading.add(key); busy++;
+    if(t.pack){
+      loadHsPack(t.pack).then(bytes=>{
+        const end=t.hoff+2*t.nh*t.nh, jpegEnd=t.aoff+t.alen;
+        if(end!==t.aoff || jpegEnd>bytes.byteLength) throw new Error("Incomplete railway terrain tile: "+key);
+        t.H=new Int16Array(bytes.slice(t.hoff,end));
+        const url=URL.createObjectURL(new Blob([bytes.slice(t.aoff,jpegEnd)],{type:"image/jpeg"}));
+        new THREE.TextureLoader().load(url,tex=>{
+          URL.revokeObjectURL(url); loading.delete(key); busy--; tex.anisotropy=4;
+          if(!live.has(key) && ready){ const m=build(t,tex); live.set(key,m||false); if(m) scene.add(m); }
+          else tex.dispose();
+        },undefined,()=>{ URL.revokeObjectURL(url); loading.delete(key); busy--; live.set(key,false); });
+      }).catch(()=>{ loading.delete(key); busy--; live.set(key,false); });
+      return;
+    }
     if(t.hf && !t.H){   // v102: 高さのファイルを先に
       fetchOK("data/outer/" + key + ".h").then(r => r.arrayBuffer()).then(b => { t.H = new Int16Array(b); busy--; loading.delete(key); if(ready) load(t); })
         .catch(() => { busy--; loading.delete(key); live.set(key, false); });
@@ -18208,12 +18242,17 @@ const JR_CORRIDORS=[
   ["hb","sanyo","sanyo_w","sanyo_e","伯備線","新見","jr_k273_4"], ["ak","sanyo","sanyo_e","sanyo_w","赤穂線","播州赤穂","jr_k213_2"],
   ["un","uno","uno","uno","宇野みなと線","宇野","jr_u227_2"], ["sb","uno","uno","uno","瀬戸大橋線","高松","jr_ml223"],
   ["ut","uno","uno","uno","瀬戸大橋線","宇多津","jr_s8000_5"], ["kb","kibi","kibi","kibi","桃太郎線（吉備線）","総社","jr_kiha47"],
-  ["ts","tsuyama","tsuyama","tsuyama","津山線","津山","jr_kiha47"], ["hw","hs","hs_w","hs_e","山陽新幹線","福山","jr_rs700"],
-  ["he","hs","hs_e","hs_w","山陽新幹線","姫路","jr_rs700"],
+  ["ts","tsuyama","tsuyama","tsuyama","津山線","津山","jr_kiha47"], ["hw","hs","hs_w","hs_e","山陽新幹線","広島","jr_rs700"],
+  ["he","hs","hs_e","hs_w","山陽新幹線","新神戸","jr_rs700"],
 ];
 const JR_CITY_IN={uno:"jr_uno_0_f",kibi:"jr_kibi_0_f",tsuyama:"jr_tsuyama_0_f"};
+function corridorEnd(key,preferred){
+  if(PAGE==="menu") return preferred;
+  return JX.BR.get(key)?.stations.at(-1)?.name || (key==="hw"?"福山":preferred);
+}
 function corridorDefs(){
-  return JR_CORRIDORS.filter(([k])=>k==="hw" || PAGE==="menu" || JX.BR.has(k)).flatMap(([branch,cat,,,label,terminal,vkey])=>[false,true].map(inward=>{
+  return JR_CORRIDORS.filter(([k])=>k==="hw" || PAGE==="menu" || JX.BR.has(k)).flatMap(([branch,cat,,,label,preferred,vkey])=>[false,true].map(inward=>{
+    const terminal=corridorEnd(branch,preferred);
     const from=inward?terminal:"岡山", to=inward?"岡山":terminal;
     return {key:"jr_corridor_"+branch+(inward?"_in":"_out"),branch,cat,inward,from,to,name:label+" "+to+"行き",line:JRCAT.find(c=>c.id===cat).line,veh:[vkey],stops:[{name:from},{name:to}]};
   }));
@@ -18229,12 +18268,13 @@ function departureCorridor(dp){
 function buildCorridor(def,vkey,dep=null,target=def.to){
   const cfg=JR_CORRIDORS.find(row=>row[0]===def.branch);
   if(!cfg) return null;
-  const [key,,out,inDir,label,terminal]=cfg;
+  const [key,,out,inDir,label,preferred]=cfg;
+  const terminal=corridorEnd(key,preferred);
   const baseKey=def.inward?(JR_CITY_IN[inDir]||JR_OUT[inDir]):JR_OUT[out];
   const source=JR.routeDefs().find(d=>d.key===baseKey);
   if(!source) return null;
-  const core=JR.buildRoute(source,vkey), len=core.jr.len, extension=key!=="hw";
-  if(extension && !JX.BR.has(key)) return null;
+  const core=JR.buildRoute(source,vkey), len=core.jr.len, extension=JX.BR.has(key);
+  if(!extension && key!=="hw") return null;
   const route=extension?JX.attach({...core,nominalStops:true},def.inward?key:null,def.inward?null:key):core;
   const path=route.path||mkPath(route.track);
   const pos2=c=>{ const i=Math.max(0,Math.min(path.n-2,Math.floor(c/2))); return path.C[i]+(path.C[i+1]-path.C[i])*(c/2-i); };
@@ -19536,7 +19576,12 @@ const JRT = (() => {
   const ALT = { B3: "B4", B4: "B3", C7: "C8", C8: "C7" };
   // 範囲の中の駅に止まるか（岡山は別）。新幹線は範囲の外の駅（新倉敷・福山・相生）
   function stopsAt(sub, kind, st, ln){
-    if(/^hs/.test(ln)){ if(sub === "kodama") return true; if(st === "姫路" && sub === "hikari") return true; if(st === "福山" && (sub === "hikari" || sub === "sakura")) return true; return false; }
+    if(/^hs/.test(ln)){
+      if(sub==="kodama" || st==="広島" || st==="新神戸") return true;
+      if(st==="姫路" && sub==="hikari") return true;
+      if(st==="福山" && (sub==="hikari" || sub==="sakura")) return true;
+      return false;
+    }
     // v102: 範囲の外の駅も。特急・快速の停車駅（主な駅だけ。実際の停車駅に近い簡略）
     if(EXTSTOP[sub]) return EXTSTOP[sub].includes(st);
     if(kind === "快速") return !RAPID_SKIP.has(st);
@@ -24028,7 +24073,7 @@ const JX = (() => {
   function trackPts(key, s0, s1, step){ const br = BR.get(key); if(!br) return []; const dir = s1 >= s0 ? 1 : -1, out = [];
     const N = Math.max(1, Math.ceil(Math.abs(s1 - s0) / step)); for(let k = 0; k <= N; k++){ const s = s0 + (s1 - s0) * k / N; out.push(trackAt(br, s, dir)); } return out; }
   // 曲線の半径から制限速度（km/h）
-  const VMAX = { he: 285, sw: 110, se: 110, hb: 110, ak: 95, un: 95, sb: 120, ut: 120, kb: 85, ts: 85 };
+  const VMAX = { he: 285, hw: 285, sw: 110, se: 110, hb: 110, ak: 95, un: 95, sb: 120, ut: 120, kb: 85, ts: 85 };
   function speedAt(key,s){
     const br=BR.get(key); if(!br) return 60;
     const index=Math.max(0,Math.round(s/12));
@@ -26513,7 +26558,17 @@ const Walk=(()=>{
       const hb=run.ln==="sanyo_e" && jwHash(run.id)<30, ak=run.ln==="sanyo_w" && jwHash(run.id)<37;
       run.inL={kind:"普通",name:"",dest:"岡山",sub:hb?"hakubi":ak?"ako":"sanyo"}; }
     const ln=run.ln, o=run.outL, i=run.inL, X=JX.ready?JX.BR:null, R={bi:null,bo:null,org:null,term:null,start:null};
-    if(!X || /^hs/.test(ln)){ if(/^hs/.test(ln)){ const he=X?.has("he"); R.bi=he && ln==="hs_w"?"he":null; R.bo=he && ln==="hs_e"?"he":null; R.term=ln==="hs_w"?"福山":he?"姫路":"相生"; R.simTerminal=!JRT.stopsAt(o.sub,o.kind,R.term,ln); } return run.jx=R; }   // 止まらない新幹線（のぞみ等）は範囲の端を通り過ぎて消える
+    if(/^hs/.test(ln)){
+      const branch=ln==="hs_w"?"hw":"he", opposite=ln==="hs_w"?"he":"hw";
+      const out=X?.get(branch), stations=out?.stations||[];
+      R.bi=X?.has(opposite)?opposite:null;
+      R.bo=out?branch:null;
+      R.term=stations.some(s=>s.name===o.dest && s.s>=out.join)?o.dest:
+        stations.at(-1)?.name || (ln==="hs_w"?"福山":"相生");
+      R.simTerminal=!JRT.stopsAt(o.sub,o.kind,R.term,ln);
+      return run.jx=R;
+    }
+    if(!X) return run.jx=R;
     const dS=(d,sub)=>ln==="sanyo_w"?(["新見","備中高梁","出雲市"].includes(d)||sub==="yakumo"?"hb":"sw"):ln==="sanyo_e"?(["播州赤穂","日生","長船","西大寺"].includes(d)?"ak":"se")
       :ln==="uno"?(sub==="nanpu"||sub==="shiokaze"?"ut":sub==="ml"||d==="高松"||d==="児島"?"sb":"un"):ln==="kibi"?"kb":"ts";
     const has=(k,nm)=>!!(k && X.get(k) && X.get(k).stations.some(q=>q.name===nm && q.s>X.get(k).join+40));
@@ -26713,8 +26768,8 @@ const Walk=(()=>{
     // 駅ののりば（掲示・案内用）: 系統ごとの停車駅の乗り場の点
     const seen=new Set(); JW.spots=[]; JW.pseudo=[];
     const faces={hs_w:["E22"],hs_e:["W23"],sanyo_w:["A1"],sanyo_e:["B3","B4"],uno:["C7","C8"],kibi:["D10"],tsuyama:["D9"]};
-    const hsExt=JX.BR.has("he")?"he":null;
-    const CMB=JX.ready?{hs_e:[[null,hsExt]],hs_w:[[hsExt,null]],sanyo_w:[["se","sw"],["ak","hb"]],sanyo_e:[["sw","se"],["hb","ak"]],uno:[["un","un"],["sb","sb"],["ut","ut"]],kibi:[["kb","kb"]],tsuyama:[["ts","ts"]]}:{};
+    const hsE=JX.BR.has("he")?"he":null, hsW=JX.BR.has("hw")?"hw":null;
+    const CMB=JX.ready?{hs_e:[[hsW,hsE]],hs_w:[[hsE,hsW]],sanyo_w:[["se","sw"],["ak","hb"]],sanyo_e:[["sw","se"],["hb","ak"]],uno:[["un","un"],["sb","sb"],["ut","ut"]],kibi:[["kb","kb"]],tsuyama:[["ts","ts"]]}:{};
     for(const ln in faces) for(const f of faces[ln]) for(const [bi,bo] of (CMB[ln]||[[null,null]])){ const P=jwPat(ln,f,bi,bo); if(!P) continue;
       const dummy={kind:"jr",path:P.path}, pst=[];
       for(const s of P.stops){ const len=P.hs?414:60, cen=s.name==="岡山"?jwOkCen(P,s,len):s.cen, q={...s,cen,arc:cen+len/2}; const e=stopPoint(dummy,q); if(!e) continue;
