@@ -1544,7 +1544,7 @@ const StaKit = (() => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch(e){}
     TEX.set(k, t); return t;
   }
-  const lite = () => typeof LITE !== "undefined" && !!LITE;   // スマホ（軽い表示）では細かい部品を減らす
+  const lite = () => !!window.__LITE_LV;   // スマホ（軽い表示）では細かい部品を減らす
   const rnd = (seed) => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const U = { uNight: { value: 0 } };
   let nightBound = false;
@@ -2117,7 +2117,7 @@ const StaKit = (() => {
     let built = 0, builtT = 0, cut = false;
     // 近い順に作る（走っている電車からでも前のタイルが先にできる）
     const order = LAZY.map(it => [Math.hypot(cam.x - it.x, cam.z - it.z), it]).sort((a, b) => a[0] - b[0]);
-    let kL = 1; try { kL = [1, 1, 0.6, 0, 0][LITE_LV]; if(kL === undefined) kL = 1; } catch(e){}   // v209: 軽さ 3・4 は作り込みを作らない   // v194: スマホの軽さの段で作る距離を縮める
+    let kL = [1, 1, 0.6, 0, 0][window.__LITE_LV | 0]; if(kL === undefined) kL = 1;   // v212: LITE_LV は app.js の包みの中なので window から読む（以前は読めず、効いていなかった）   // v209: 軽さ 3・4 は作り込みを作らない   // v194: スマホの軽さの段で作る距離を縮める
     for(const [d, it] of order){ const near = (it.near || 650) * kL, far = (it.far || 900) * kL;
       if(!it.mesh && d < near && (it.track ? builtT < 2 : built < 1)){ try { const K = Kit(); it.build(K); const g = new THREE.Group(); g.name = "stakitLazy"; K.build(g, Object.assign({ name: "stakit" }, it.opt || {})); it.parent.add(g); it.mesh = g; } catch(e){ console.warn("stakit lazy", e); it.mesh = new THREE.Group(); }
         if(it.track){ builtT++; cut = true; } else built++; }
@@ -2397,6 +2397,7 @@ const LITE_LV = (() => { try {
     if(prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3 && (prev.lv || 0) === lv && lv < 4){ lv++; LITE_DROPPED = true; }
     localStorage.setItem("okaden.litelv", String(lv)); }
   return lv; } catch(e){ return 0; } })();
+window.__LITE_LV = LITE_LV;   // v212: stakit.js など別の包みの中からも読めるように
 //            PC    lv1   lv2   lv3   lv4
 const LQ = (i => ({ lv: i,
   pr:    [1.75, 1.75, 1.0,  0.8,  0.6 ][i],   // 画面の解像度（端末の画素の何倍で描くか。上限）
@@ -5418,8 +5419,9 @@ function loadTex(fn){
    ?lite=1 / ?lite=0 で強制できる（試験用）。圧縮形式が使えない端末では ① をせず、今まで通りの画像で読む */
 const LITE = LITE_LV > 0;
 /* v194: スマホだけ。GPU に送った後、形の頂点の配列（JS 側の写し）を捨てる。描画が一度止まって戻った時はページを読み直す（下の webglcontextrestored） */
-function liteDropGeo(root){ if(!LITE) return; root.traverse(o => { const g = o.geometry; if(!g || g.__liteDrop) return; g.__liteDrop = true; if(!g.boundingSphere) g.computeBoundingSphere(); if(!g.boundingBox) g.computeBoundingBox();
-  for(const k in g.attributes){ const a = g.attributes[k]; if(a.isInterleavedBufferAttribute) continue; a.onUpload(function(){ this.array = null; }); } if(g.index) g.index.onUpload(function(){ this.array = null; }); }); }
+function liteDropOne(g){ if(!LITE || !g || g.__liteDrop) return; g.__liteDrop = true; if(!g.boundingSphere) g.computeBoundingSphere(); if(!g.boundingBox) g.computeBoundingBox();
+  for(const k in g.attributes){ const a = g.attributes[k]; if(a.isInterleavedBufferAttribute) continue; a.onUpload(function(){ this.array = null; }); } if(g.index) g.index.onUpload(function(){ this.array = null; }); }
+function liteDropGeo(root){ if(!LITE) return; root.traverse(o => { if(o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) liteDropOne(o.geometry); }); }
 if(LITE) canvas.addEventListener("webglcontextrestored", () => location.reload(), false);   // v194: 判定は上の LITE_LV（軽さの段）
 if(LITE) document.body.classList.add("lite");
 const LITE_VIEW = LQ.view;   // v194: 軽さの段で 1350 → 500m   // スマホで形を持つ距離（霧で完全に見えなくなる 1200m の少し先まで。ヘリは別）
@@ -6463,8 +6465,8 @@ async function loadAll(){
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
   /* v209: スマホの軽さ 3・4 は、そのモードで要らない大きなデータを読まない（PC と軽さ 1・2 は今まで通り）。
-     軽さ 3 以上: JR の列車・ダイヤ（JR・徒歩モード以外）。軽さ 4: 路面電車モードの車の流れ、徒歩以外の歩行者 */
-  const SKIP = { jr: LITE_LV >= 3 && !["jr", "walk"].includes(PMODE), traffic: LITE_LV >= 4 && PMODE === "tram", peds: LITE_LV >= 4 && PMODE !== "walk" };
+     軽さ 3 以上: JR の列車・ダイヤ（JR・徒歩モード以外）。軽さ 4: 路面電車・徒歩モードの車の流れ（v212: 徒歩も）、徒歩以外の歩行者 */
+  const SKIP = { jr: (LITE_LV >= 3 && !["jr", "walk"].includes(PMODE)) || (LITE_LV >= 4 && PMODE === "walk"), traffic: LITE_LV >= 4 && ["tram", "walk"].includes(PMODE), peds: LITE_LV >= 4 && PMODE !== "walk" };   // v212: 徒歩の軽さ 4 も JR の列車を作らない
   if(SKIP.jr || SKIP.traffic || SKIP.peds) console.log("lite skip", JSON.stringify(SKIP));
   const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json").catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
   // v16: "@" の付いたファイル（建物・植生のタイル）は Stream が近くの分だけ読み込む。それ以外は最初に全部読む
@@ -6592,7 +6594,7 @@ function startGate(){
   const t0 = performance.now(), btn = $("start"), lab = $("start-label"), bar = $("loadbar");
   const items = () => { const p = camera.position, np = Stream.pending(p.x, p.z);
     const it = [["周りの建物・道路", np === 0, np ? "残り " + np : ""]];
-    if(NEED.outer) it.push(["遠景の地形", Outer.ready || Outer.failed, ""]); if(NEED.mw) it.push(["山陽自動車道", MW.prepared || MW.failed, MW.ready ? "整え中" : ""]);
+    if(NEED.outer && LITE_LV < 3) it.push(["遠景の地形", Outer.ready || Outer.failed, ""]); if(NEED.mw) it.push(["山陽自動車道", MW.prepared || MW.failed, MW.ready ? "整え中" : ""]);
     return it; };
   const step = () => {
     const it = items(), done = it.filter(x => x[1]).length, all = done === it.length, late = performance.now() - t0 > 90000;
@@ -6705,7 +6707,7 @@ const Stream = (() => {
     R.near = heli ? Math.min(250, agl*0.5) : 0; R.far = heli ? Math.min(LITE ? 1400 : 3200, agl*4) : 0;
     R.veg = heli ? Math.min(350, agl*0.8) : 0; R.detail = heli ? -Math.min(400, agl*2) : 0;
     const p = heli ? Heli.focus(_fp) : c;
-    update(p.x, p.z, false); RoofLazy.tick(); if(NEED.outer){ Outer.tick(c); JX.tick(c); } if(NEED.mw) MW.tick(c); CityTun.tick(c);   // v46: 要らないモードでは遠景の地形タイル・山陽道を読まない
+    update(p.x, p.z, false); RoofLazy.tick(); if(NEED.outer){ if(LITE_LV < 3) Outer.tick(c); JX.tick(c); }   /* v212: スマホの軽さ 3・4 は遠景の地形を読まない（霧で見えない） */ if(NEED.mw) MW.tick(c); CityTun.tick(c);   // v46: 要らないモードでは遠景の地形タイル・山陽道を読まない
     const gy = heli ? Heli.H.ground : 0;
     if(OrthoPages.active){ OrthoPages.tick(c, heli ? (c.y-gy)*0.7 : 0, agl); groundTick(c, heli, gy, 1); }
     else for(const T of GROUND_TILES){ const dx=Math.max(T.x0-c.x,0,c.x-(T.x0+T.size)), dz=Math.max(T.z0-c.z,0,c.z-(T.z0+T.size)); const near=Math.hypot(dx,dz, heli ? (c.y-gy)*0.7 : 0)<700;
@@ -14262,7 +14264,7 @@ const Loc = (() => {
       const cnt = new Map();
       traffic.lanes.forEach((ln,i)=>{ const p=trafficPts(traffic, ln); for(let k=0;k<p.length;k+=2){ const key=Math.floor(p[k][0]/20)*100003+Math.floor(p[k][2]/20); cnt.set(key, (cnt.get(key)||0)+1); } });
       LG = new Map(); const fill = new Map();
-      for(const [key, n] of cnt){ LG.set(key, new Float64Array(n*4)); fill.set(key, 0); }
+      for(const [key, n] of cnt){ LG.set(key, LITE ? new Float32Array(n*4) : new Float64Array(n*4)); fill.set(key, 0); }   // v212: スマホは半分の大きさ（座標の差は 1mm 未満）
       traffic.lanes.forEach((ln,i)=>{ const p=trafficPts(traffic, ln); for(let k=0;k<p.length;k+=2){ const key=Math.floor(p[k][0]/20)*100003+Math.floor(p[k][2]/20); const a=LG.get(key), o=fill.get(key);
         a[o]=p[k][0]; a[o+1]=p[k][2]; a[o+2]=ln.nm; a[o+3]=ln.v; fill.set(key, o+4); } });
     }
@@ -24511,7 +24513,7 @@ const Walk=(()=>{
           let geo=IB_GEO.get(key2);
           if(!geo){ geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.BufferAttribute(P,3)); geo.setAttribute("normal",new THREE.BufferAttribute(N,3)); geo.setAttribute("uv",new THREE.BufferAttribute(U,2));
             if(car){ const A=new Float32Array(n*4); for(let i=0;i<n;i++) A.set(car,i*4); geo.setAttribute("vpCar",new THREE.BufferAttribute(A,4)); }
-            IB_GEO.set(key2,geo); }
+            IB_GEO.set(key2,geo); liteDropOne(geo); }   // v212: スマホは GPU に送った後の車内の形の写しを捨てる
           const m=new THREE.Mesh(geo,mat); m.name="interior"; m.receiveShadow=false; m.castShadow=false; parent.add(m);
         }
       }
@@ -25215,7 +25217,7 @@ const Walk=(()=>{
       if(GK){ passage.blocks.push(...gkBlk); conc.blocks.push(...gkBlk); shinC.blocks.push(...gkBlk); }   // v184: 通れない向きから入ると閉まる扉
       // 駅舎の東の壁を入口の所だけ消す（PLATEAU の外壁）
       setCut(false); STCUT.on.value=1;
-      ib.build(root); if(KS){ StaKit.worldRoofs(root,KS.roofs.slice()); KS.build(root,{name:"stakit"}); } if(GK){ GKK.build(root,{name:"gatekit"}); for(const R of GK) GateKit.attach(R,root); gates=GK; } escFinish(); scene.add(root); built=true;
+      ib.build(root); if(KS){ StaKit.worldRoofs(root,KS.roofs.slice()); KS.build(root,{name:"stakit"}); } if(GK){ GKK.build(root,{name:"gatekit"}); for(const R of GK) GateKit.attach(R,root); gates=GK; } escFinish(); scene.add(root); built=true; liteDropGeo(root);   // v212: スマホは駅の中の形の写しを GPU に送った後に捨てる
       try { jrBlocks(); } catch(e){ console.warn("jrBlocks", e); }
       // v78: 島式ホームの反対側の線路に、発車を待っている電車（動かない）
       for(const pk of parkList.slice(0,0)){ try {   // v90: 動かない・扉の開かない電車は置かない（在来線はぜんぶ乗れる列車が走る）
@@ -26310,7 +26312,7 @@ const Walk=(()=>{
     trackCells=null;
     if(Bus.data?.stops?.length){
       /* v93: 西大寺線（往路）に加えて、各社の系統（往復）を走らせる。始めに全部が始発に並ばないよう、系統ごとに途中から走らせておく */
-      const list=Bus.routes; let bi=0;
+      const list=LITE_LV>=3?Bus.routes.slice(0,LITE_LV>=4?2:4):Bus.routes; let bi=0;   // v212: スマホの軽さ 3・4 は徒歩で走らせるバスの系統を減らす（1 台ごとに車内まで作るので重い）
       for(const b0 of list){
         const b=Bus.prep(b0), first=b===list[0], lbl=first?"両備バス 314 西大寺線":b.name;
         const len=b.stops.at(-1).arc-b.stops[0].arc, off=first?0:Math.max(0,((bi++*0.37)%1)*Math.min(len-60,BUS_V*busHeadway(b.key)));
@@ -26352,7 +26354,7 @@ const Walk=(()=>{
     for(const l of base){
       const H=headwayOf(l), len=l.stops.at(-1).arc-l.stops[0].arc;
       const R={H,slot:(W.clock||0)+H}; l.route=R;
-      const K=l.loop?0:Math.min(l.kind==="jr"?(LITE?0:2):4, Math.floor(len/(v[l.kind]*H)));   // v90: 単線の往復は 1 編成（すれ違えない）
+      const K=l.loop?0:Math.min(l.kind==="jr"?(LITE?0:2):(LITE_LV>=4?0:LITE_LV>=3?1:4), Math.floor(len/(v[l.kind]*H)));   // v212: スマホは同じ系統の 2 台目以降を 軽さ 3 は 1 台まで、軽さ 4 は無し   // v90: 単線の往復は 1 編成（すれ違えない）
       for(let k=1;k<=K;k++){
         const off=((l.src.offset||0)+k*len/(K+1))%Math.max(1,len-30);   // v93: 系統の長さを等分（以前は 間隔×速さ ずつで、端で折り返すと前の車両と重なることがあった）
         const c=add(l.kind,l.src.data,modelFor(l),Math.max(1,off)); if(c){ c.route=R; c.copy=k; }
