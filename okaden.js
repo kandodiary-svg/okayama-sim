@@ -27701,12 +27701,14 @@ const Walk=(()=>{
         const state=here?"停車中":sec<60?"まもなく":"あと"+minOf(sec)+"分";
         rows.push("<div class=wb-row"+(here||sec<90?" data-hot":"")+"><span class=wb-line>"+escB(kind)+"</span><span class=wb-dest>"+escB(dest)+(num?"  "+escB(num)+"番":"")+"</span><span class=wb-t>"+hhmm(e.t)+"発</span><span class=wb-min>"+state+"</span></div>"); }
     }
-    for(const {l,j} of B.groups){
+    /* 点検: 系統ごとに見つけた順で並べていたため、12:15 発の下に 12:10 発が来ることがあった。次の発車の早い順に並べる（時刻表を開いたときは各系統の表も一緒に動かす） */
+    const grows=[];
+    for(const {l,j} of B.groups){ const rows=[]; let key=1e9;
       const list=arrivals(l,j,ttOpen?3600:1800), origin=j===0;
       const nm=lineName(l), dest=(l.stops[j].dest||l.dest)+"行き";
       if(!list.length){ const far=arrivals(l,j,3*3600);   // v97: 30 分先までに無いだけで「本日の運転は終了」と出していた（1 時間に 1 本の線など）→ 3 時間先まで探して次の時刻を出す
-        rows.push("<div class=wb-row><span class=wb-line>"+escB(nm)+"</span><span class=wb-dest>"+escB(dest)+"</span>"+(far.length?"<span class=wb-t>"+hhmm(now+far[0].dep)+"発</span><span class=wb-min>発車まで"+minOf(far[0].dep)+"分</span>":"<span class=wb-min>本日の運転は終了</span>")+"</div>"); continue; }
-      const a=list[0], cnt=origin?a.dep:a.arr;
+        rows.push("<div class=wb-row><span class=wb-line>"+escB(nm)+"</span><span class=wb-dest>"+escB(dest)+"</span>"+(far.length?"<span class=wb-t>"+hhmm(now+far[0].dep)+"発</span><span class=wb-min>発車まで"+minOf(far[0].dep)+"分</span>":"<span class=wb-min>本日の運転は終了</span>")+"</div>"); grows.push({key:far.length?far[0].dep:2e9, rows}); continue; }
+      const a=list[0], cnt=origin?a.dep:a.arr; key=a.dep;
       const state=a.here?(origin?"発車まで"+(a.dep<60?"まもなく":minOf(a.dep)+"分"):"停車中"):origin?"発車まで"+(cnt<60?"まもなく":minOf(cnt)+"分"):minTxt(cnt);
       const nxt=list[1]?"次 "+hhmm(now+list[1].dep):"";
       rows.push("<div class=wb-row"+(a.here||cnt<60?" data-hot":"")+"><span class=wb-line>"+escB(nm)+"</span><span class=wb-dest>"+escB(dest)+"</span><span class=wb-t>"+hhmm(now+a.dep)+"発</span><span class=wb-min>"+state+"</span><span class=wb-nx>"+nxt+"</span></div>");
@@ -27715,7 +27717,9 @@ const Walk=(()=>{
         const H=l.route?.H?Math.round(l.route.H*(Env.st.time==="night"?1.7:1)/60):0;
         rows.push("<div class=wb-tt>"+[...by].map(([h,m])=>"<span><b>"+h+"時</b> "+m.join(" ")+"</span>").join("")+(H?"<small>"+H+"分ごと</small>":"")+"</div>");
       }
+      grows.push({key, rows});
     }
+    grows.sort((p,q)=>p.key-q.key); for(const g of grows) rows.push(...g.rows);
     const note=B.jr?(B.groups.length?"岡山方面は収録した時刻表、予讃線の普通はシミュレーター内の発車予定です。":"収録した JR の時刻表をもとに表示しています。"):"時刻はシミュレーター内の運行から予測しています。";
     html+=rows.join("")+(ttOpen?"<p class=wb-note>"+note+(touchUI()?"":" I キーでも閉じます")+"</p>":"");
     const key=html; if(key!==boardKey){ boardEl.innerHTML=html; boardKey=key; }
