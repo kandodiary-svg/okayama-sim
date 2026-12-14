@@ -1,0 +1,1 @@
+[out:json][timeout:90];(node["highway"="bus_stop"](34.6221,133.8672,34.7089,134.0071);nwr["amenity"="shelter"](34.6221,133.8672,34.7089,134.0071);nwr["amenity"="bench"](34.6221,133.8672,34.7089,134.0071););out geom tags;
