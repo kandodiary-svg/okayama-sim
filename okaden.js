@@ -11006,12 +11006,15 @@ const CYCLE=120, MAIN_G=62, CROSS_G=48, Y_T=3, AR=2;
 /* 現示: 交差点ごとの2現示（主道路=軌道方向 ph0、交差方向 ph1）。1周期120秒:
    ph0 青62・黄3・全赤2 → ph1 青48・黄3・全赤2。交差点ごとのずれ(off)はビルド時に固定。
    ※実際の秒数・系統オフセットは公開データが無いため、幹線道路で一般的な値による仮定 */
+/* v218: 3 つ以上の現示。5 叉路などは 2 現示では交わる向きが同時に青になるので、交差点ごとに
+   scene.isects[g].phs = 現示ごとの青の秒数（各現示のあとに黄 3・全赤 2 秒、合計 120 秒）。phs が無い交差点は今まで通り [62, 48] */
+const PH2=[MAIN_G, CROSS_G];
+function phaseWin(I, ph){ const P=I.phs||PH2; let b=0; for(let k=0;k<ph&&k<P.length;k++) b+=P[k]+Y_T+AR; return [b, P[ph]!=null?P[ph]:0]; }   // [青の始まり, 青の秒数]
 function phaseState(g, ph, t){
   const I = S.scene && S.scene.isects && S.scene.isects[g]; if(!I) return 0;
   const tt = ((t + I.off) % CYCLE + CYCLE) % CYCLE;
-  if(ph===0) return tt<MAIN_G?0:(tt<MAIN_G+Y_T?1:2);
-  const u = tt - (MAIN_G+Y_T+AR); if(u<0) return 2;
-  return u<CROSS_G?0:(u<CROSS_G+Y_T?1:2);
+  const W = phaseWin(I, ph), u = tt - W[0]; if(u<0) return 2;
+  return u<W[1]?0:(u<W[1]+Y_T?1:2);
 }
 function lampState(x,z,fx,fz,t,main){ return 0; }   // 旧方式（未使用）
 const lampOn = [new THREE.Color(0x28e0a0), new THREE.Color(0xffc320), new THREE.Color(0xff3b2b)];
@@ -18839,7 +18842,7 @@ const Peds = (() => {
   function pedState(g, ph, t){      // 0 青 1 点滅 2 赤
     const I = S.scene && S.scene.isects && S.scene.isects[g]; if(!I) return 0;
     const tt = ((t + I.off) % CYCLE + CYCLE) % CYCLE;
-    const u = ph === 0 ? tt : tt - (MAIN_G + Y_T + AR), G = ph === 0 ? MAIN_G : CROSS_G;
+    const W = phaseWin(I, ph), u = tt - W[0], G = W[1];   // v218: 3 現示以上にも対応
     if(u < 0 || u >= G) return 2;
     return u < G - 14 ? 0 : u < G - 8 ? 1 : 2;
   }
@@ -19182,9 +19185,9 @@ const Peds = (() => {
     const forward=e.a===node?1:-1;
     if(e.g>=0){
       const signal=S.scene?.isects?.[e.g];
-      const begin=e.ph===0?0:MAIN_G+Y_T+AR;
+      const W=signal?phaseWin(signal,e.ph):[0,e.ph===0?MAIN_G:CROSS_G], begin=W[0];   // v218: 3 現示以上にも対応
       const elapsed=signal?((t+signal.off)%CYCLE+CYCLE)%CYCLE-begin:0;
-      const end=e.ph===0?MAIN_G:CROSS_G;
+      const end=W[1];
       if(pedState(e.g,e.ph,t)!==0 || end-elapsed<e.L/speed+1.4) return false;
     }
     const p=at(e,forward>0?0:e.L,{});
@@ -19236,7 +19239,8 @@ const Peds = (() => {
     if(phFixed || !Traffic.ready) return; phFixed = true;
     const segs = Traffic.segs; let ch = 0, tot = 0;
     const byG = new Map(); for(const g of segs){ if(g.lane && g.sig){ let a = byG.get(g.sig.g); if(!a){ a = []; byG.set(g.sig.g, a); } a.push(g); } }
-    for(const e of E){ if(e.k !== 1 || e.g < 0) continue; const L = byG.get(e.g); if(!L) continue;
+    for(const e of E){ if(e.k !== 1 || e.g < 0) continue; if(S.scene?.isects?.[e.g]?.phs) continue;   // v218: 3 現示以上の交差点はデータの現示のまま（下の多数決は 2 現示用）
+      const L = byG.get(e.g); if(!L) continue;
       const n = e.P.length / 2, mx = (e.P[0] + e.P[2*n-2]) / 2, mz = (e.P[1] + e.P[2*n-1]) / 2, vx = e.P[2*n-2] - e.P[0], vz = e.P[2*n-1] - e.P[1], vl = Math.hypot(vx, vz) || 1;
       const votes = [0, 0];
       for(const g of L){ const sp = pathPt(g.P, g.sig.s), tg = pathTan(g.P, g.sig.s); const dx = mx - sp.x, dz = mz - sp.z;
