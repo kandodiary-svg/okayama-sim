@@ -14883,7 +14883,9 @@ const Car = (() => {
     C.kT = dT ? (C.kT || 0) + dt : 0; C.kB = dB ? (C.kB || 0) + dt : Math.max(0, Math.min(C.kB || 0, 0.7) - dt * 2);
     const bp = Math.min(0.62, Math.max(0.3, (0.92 * (P.cmf ? P.cmf.acc : 4.6) - 0.8) / P.brake)), bt = C.kB;   // 0.8 = 転がり・空気・エンジンブレーキの目安
     const kT = !dT ? 0 : sport ? 1 : Math.min(1, 0.3 + 1.6 * C.kT);
-    const kB = !dB ? 0 : sport ? 1 : Math.min(1, bt < 0.7 ? 0.15 + (bp - 0.15) * bt / 0.7 : bp + 0.12 * Math.max(0, bt - 2.5)) * (0.3 + 0.7 * Math.min(1, Math.abs(C.v) / 3));
+    // v216: バスは踏み始め 30%・0.5 秒で常用の強さ・1.2 秒から 0.35/秒 で強める（以前は 15% から始まり 2.5 秒たってから 0.12/秒 で、止まり切るまで 7 秒かかり甘かった）
+    const b0 = bus ? 0.3 : 0.15, bR = bus ? 0.5 : 0.7, bE = bus ? 1.2 : 2.5, bS = bus ? 0.35 : 0.12;
+    const kB = !dB ? 0 : sport ? 1 : Math.min(1, bt < bR ? b0 + (bp - b0) * bt / bR : bp + bS * Math.max(0, bt - bE)) * (0.3 + 0.7 * Math.min(1, Math.abs(C.v) / 3));
     const APp = AP && AP.thr !== undefined;   // 試験用: 自動運転がペダルも操作するか（ハンドルだけなら運転者のペダル・定速走行が効く）
     let thrIn = APp ? AP.thr : Math.max(kT, PI_ ? PI_.thr : 0), brkIn = APp ? AP.brk : Math.max(kB, PI_ ? PI_.brk : 0);
     // v44: 定速走行。ブレーキ（ペダル・Space・パッド）で解除。アクセルを踏んでいる間は運転者の操作が優先（離すと設定速度へ戻る）
