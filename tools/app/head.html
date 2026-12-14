@@ -609,9 +609,9 @@ body.nav-on .stpop{ top:calc(210px + env(safe-area-inset-top,0px)); }   /* v42: 
 
 /* 出発地・選択肢（小さいボタン） */
 .hstarts{ display:flex; flex-wrap:wrap; gap:8px; }
-#menu .hstart-opt, #menu .cstart-opt, #menu .cstart-dir, #menu .time-opt, #menu .rain-opt, #menu .wx-opt, #menu .look-opt, #menu .shadow-opt, #menu .post-opt, #menu .snd-opt, #menu .shake-opt, #menu .ctl-opt{ padding:9px 15px; border:2px solid var(--rule); border-radius:999px; background:#fff; color:var(--ink); font-size:14px; font-weight:700; cursor:pointer; }
-#menu .hstart-opt:hover, #menu .cstart-opt:hover, #menu .cstart-dir:hover, #menu .time-opt:hover, #menu .rain-opt:hover, #menu .wx-opt:hover, #menu .look-opt:hover, #menu .shadow-opt:hover, #menu .post-opt:hover, #menu .snd-opt:hover, #menu .shake-opt:hover, #menu .ctl-opt:hover{ border-color:#aeb8c6; }
-#menu .hstart-opt.on, #menu .cstart-opt.on, #menu .cstart-dir.on, #menu .time-opt.on, #menu .rain-opt.on, #menu .wx-opt.on, #menu .look-opt.on, #menu .shadow-opt.on, #menu .post-opt.on, #menu .snd-opt.on, #menu .shake-opt.on, #menu .ctl-opt.on{ background:var(--lc); border-color:var(--lc); color:#fff; }
+#menu .hstart-opt, #menu .cstart-opt, #menu .cstart-dir, #menu .time-opt, #menu .rain-opt, #menu .wx-opt, #menu .look-opt, #menu .shadow-opt, #menu .lite-opt, #menu .post-opt, #menu .snd-opt, #menu .shake-opt, #menu .ctl-opt{ padding:9px 15px; border:2px solid var(--rule); border-radius:999px; background:#fff; color:var(--ink); font-size:14px; font-weight:700; cursor:pointer; }
+#menu .hstart-opt:hover, #menu .cstart-opt:hover, #menu .cstart-dir:hover, #menu .time-opt:hover, #menu .rain-opt:hover, #menu .wx-opt:hover, #menu .look-opt:hover, #menu .shadow-opt:hover, #menu .lite-opt:hover, #menu .post-opt:hover, #menu .snd-opt:hover, #menu .shake-opt:hover, #menu .ctl-opt:hover{ border-color:#aeb8c6; }
+#menu .hstart-opt.on, #menu .cstart-opt.on, #menu .cstart-dir.on, #menu .time-opt.on, #menu .rain-opt.on, #menu .wx-opt.on, #menu .look-opt.on, #menu .shadow-opt.on, #menu .lite-opt.on, #menu .post-opt.on, #menu .snd-opt.on, #menu .shake-opt.on, #menu .ctl-opt.on{ background:var(--lc); border-color:var(--lc); color:#fff; }
 #mw-start-sel{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; }
 #mw-place{ min-width:240px; padding:9px 12px; border:2px solid var(--rule); border-radius:12px; background:#fff; color:var(--ink); font-size:14px; }
 #walk-start{ min-width:220px; margin-left:6px; padding:9px 12px; border:2px solid var(--rule); border-radius:12px; background:#fff; color:var(--ink); font-size:14px; } #walk-note label{ display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px; font-weight:700; }
@@ -952,6 +952,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
             <button type="button" class="look-opt" data-look="crisp" title="窓割りのある外壁（色は写真から推定）。軽い">建物: 窓割り</button>
             <button type="button" class="shadow-opt on" data-shadow="1">影: あり</button>
             <button type="button" class="post-opt on" title="最高 = 物が接する所の陰り・夜の光のにじみ・色の仕上げを足す（PC 向け）。標準 = 以前の描き方（軽い）">画質: 最高</button>
+            <button type="button" class="lite-opt" title="開けない・重い時に。数字が大きいほど軽い（画質・見える距離・車や人の数を減らす）。次に開く時から効きます。途中で止まった時は自動で 1 段ずつ軽くなります">軽さ: 標準</button>
             <button type="button" class="ctl-opt" data-ctl="auto" title="画面のハンドル・ペダル・操作ボタン。自動 = タッチ画面のときだけ出す">操作ボタン: 自動</button>
             <button type="button" class="snd-opt" title="効果音の大きさ（小さめ → 標準 → 大きめ → 最大）">効果音: 大きめ</button>
             <button type="button" class="shake-opt" title="運転中の車体・視点の揺れ（段差・路面の凹凸・加減速・カーブ・レールの継目）の強さ">揺れ: 標準</button>

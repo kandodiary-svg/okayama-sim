@@ -2388,14 +2388,20 @@ if(PAGE !== "all") document.body.classList.add("page-" + PAGE);
    スマホは 3 から始め（v209）、前回 play.html を開いて途中で止まった（メモリ不足でブラウザに落とされた）時は、次に開く時に自動で 1 段ずつ下げる（開けるまで下げ続ける）。
    段は端末に保存（okaden.litelv）。画面上の案内の「もっと軽く／画質を上げる」で手でも変えられる。?lite=0..4 で強制（試験用。保存はしない） */
 let LITE_DROPPED = false, LITE_FORCED = false;
+/* v219: 性能の低いパソコンも、スマホと同じく前回途中で止まった時（・描画が止まって戻らない時）だけ自動で軽くする。普通に開ける PC は 0 のまま何も変えない。
+   PC の段は 0 → 2 → 3 → 4（1 は PC とほぼ同じなので飛ばす）。設定の「軽さ」でも選べる */
+const LITE_PHONE = (() => { try { return matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600; } catch(e){ return false; } })();
+const liteDown = lv => lv >= 4 ? 4 : (!LITE_PHONE && lv === 0) ? 2 : lv + 1;
+const liteUp = lv => LITE_PHONE ? Math.max(1, lv - 1) : (lv <= 2 ? 0 : lv - 1);
 const LITE_LV = (() => { try {
   const q = new URLSearchParams(location.search).get("lite");
   if(q !== null){ LITE_FORCED = true; if(q === "0") return 0; const n = parseInt(q, 10); return n >= 1 && n <= 4 ? n : 1; }
-  if(!(matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600)) return 0;
-  let lv = parseInt(localStorage.getItem("okaden.litelv") || "3", 10); if(!(lv >= 1 && lv <= 4)) lv = 3;   // v209: 初めては 3 から（2 では多くのスマホで開けなかった）
+  let lv;
+  if(LITE_PHONE){ lv = parseInt(localStorage.getItem("okaden.litelv") || "3", 10); if(!(lv >= 1 && lv <= 4)) lv = 3; }   // v209: 初めては 3 から（2 では多くのスマホで開けなかった）
+  else { lv = parseInt(localStorage.getItem("okaden.litelv") || "0", 10); if(!(lv >= 0 && lv <= 4) || lv === 1) lv = 0; }   // v219: パソコンは 0（何も変えない）。止まった時だけ下げる
   if(PAGE === "play"){ let prev = null; try { prev = JSON.parse(localStorage.getItem("okaden.crumb") || "null"); } catch(e){}
-    if(prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3 && (prev.lv || 0) === lv && lv < 4){ lv++; LITE_DROPPED = true; }
-    localStorage.setItem("okaden.litelv", String(lv)); }
+    if(prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3 && (prev.lv || 0) === lv && lv < 4){ lv = liteDown(lv); LITE_DROPPED = true; }
+    if(LITE_PHONE || lv || localStorage.getItem("okaden.litelv") !== null) localStorage.setItem("okaden.litelv", String(lv)); }
   return lv; } catch(e){ return 0; } })();
 window.__LITE_LV = LITE_LV;   // v212: stakit.js など別の包みの中からも読めるように
 //            PC    lv1   lv2   lv3   lv4
@@ -2440,21 +2446,22 @@ const LiteNote = (() => {
   const prev = Crumb.prev, MODE = { tram:"路面電車", jr:"JR", bus:"バス", car:"車", heli:"ヘリ", walk:"徒歩" };
   const d = document.createElement("div"); d.id = "lite-note";
   d.style.cssText = "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:99999;background:rgba(24,32,44,.94);color:#fff;font:13px/1.5 system-ui,sans-serif;padding:8px 10px 8px 12px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.4);display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px";
-  let msg = "📱 スマートフォンのため画質を下げて表示しています（軽さ " + LITE_LV + "/4）";
+  const IC = LITE_PHONE ? "📱 " : "💻 ";
+  let msg = LITE_PHONE ? "📱 スマートフォンのため画質を下げて表示しています（軽さ " + LITE_LV + "/4）" : "💻 このパソコンで開けるよう画質を下げて表示しています（軽さ " + LITE_LV + "/4）";
   const NAME = { boot:"起動", fetch:"データの取り寄せ", core:"地形・道路の格子", ground:"地面", chunks:"建物", stream:"周りの街", traffic:"車の通り道", signals:"信号", peds:"歩行者", jr:"JR", bus_loc_free:"バス・地名", end:"仕上げ", ready:"開始の直後", play:"遊んでいる途中" };
-  const where = prev ? "「" + (MODE[prev.mode] || prev.mode) + "」の「" + (NAME[prev.stage] || prev.stage) + (prev.extra ? " " + prev.extra : "") + "」（軽さ " + (prev.lv || "?") + "・" + (prev.v || "?") + "）" : "";
+  const where = prev ? "「" + (MODE[prev.mode] || prev.mode) + "」の「" + (NAME[prev.stage] || prev.stage) + (prev.extra ? " " + prev.extra : "") + "」（軽さ " + (prev.lv ? prev.lv : prev.lv === 0 ? "標準" : "?") + "・" + (prev.v || "?") + "）" : "";
   const crashed = PAGE === "play" && prev && !prev.clean && prev.page === "play" && Date.now() - prev.t < 3 * 3600e3;
-  if(LITE_DROPPED) msg = "📱 前回は " + where + " で止まったので、画質をさらに下げました（軽さ " + LITE_LV + "/4）";
-  else if(crashed && LITE_LV >= 4) msg = "📱 前回は " + where + " で止まりました。一番軽い画質です。ほかのアプリ・タブを閉じてから開き直してください（軽さ 4/4）";
-  else if(crashed) msg = "📱 前回は " + where + " で止まりました。また止まる時は「もっと軽く」を押してください（軽さ " + LITE_LV + "/4）";
+  if(LITE_DROPPED) msg = IC + "前回は " + where + " で止まったので、画質を" + (prev && prev.lv ? "さらに" : "") + "下げました（軽さ " + LITE_LV + "/4）";
+  else if(crashed && LITE_LV >= 4) msg = IC + "前回は " + where + " で止まりました。一番軽い画質です。ほかのアプリ・タブを閉じてから開き直してください（軽さ 4/4）";
+  else if(crashed) msg = IC + "前回は " + where + " で止まりました。また止まる時は「もっと軽く」を押してください（軽さ " + LITE_LV + "/4）";
   if(crashed) d.style.background = "rgba(70,30,30,.95)";
   const t = document.createElement("span"); t.textContent = msg; t.style.flex = "1 1 200px"; d.appendChild(t);
   const btn = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label;
     b.style.cssText = "font:600 12px system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 10px;cursor:pointer";
     b.onclick = e => { e.stopPropagation(); fn(); }; d.appendChild(b); };
   const go = lv => { try { localStorage.setItem("okaden.litelv", String(lv)); } catch(e){} Crumb.clean(); location.reload(); };
-  if(LITE_LV < 4) btn("もっと軽く", () => go(LITE_LV + 1));
-  if(LITE_LV > 1) btn("画質を上げる", () => go(LITE_LV - 1));
+  if(LITE_LV < 4) btn("もっと軽く", () => go(liteDown(LITE_LV)));
+  if(LITE_LV > 1 || !LITE_PHONE) btn(!LITE_PHONE && LITE_LV <= 2 ? "元の画質に戻す" : "画質を上げる", () => go(liteUp(LITE_LV)));
   btn("✕", () => d.remove());
   const add = () => document.body.appendChild(d); document.body ? add() : addEventListener("DOMContentLoaded", add);
   const hide = ms => setTimeout(() => { if(d.isConnected) d.remove(); }, ms);
@@ -2477,13 +2484,18 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   "float v90sh( float x ){ if( x <= 0.66 ) return x; float r = 0.975 - 0.66, t = ( x - 0.66 ) / r; return 0.66 + r * t * inversesqrt( 1.0 + t * t ); }\n" +
   "vec3 CustomToneMapping( vec3 color ){ if( toneMappingExposure < 0.0 ) return color * -toneMappingExposure; color *= toneMappingExposure; float m = max( max( color.r, color.g ), color.b ); if( m <= 0.66 ) return color; return color * ( v90sh( m ) / m ); }");
 renderer.toneMapping = THREE.CustomToneMapping;
+let CTX_LOST = 0;
 /* 描画が止まった（メモリ不足・GPU の切替など）時は案内を出し、戻ったら消す。three.js が戻す処理（preventDefault）はそのまま */
 canvas.addEventListener("webglcontextlost", () => {
   // v194: スマホで描画が止まった（メモリ不足）時は、軽さを 1 段下げて自動で開き直す（別のアプリに切り替えて止まった時は下げない）
-  if(LITE_LV && !LITE_FORCED && LITE_LV < 4 && !document.hidden && PAGE === "play"){ try { localStorage.setItem("okaden.litelv", String(LITE_LV + 1)); } catch(e){} Crumb.clean();
-    Boot.box("メモリが足りなくなったので、画質をさらに下げて開き直します（軽さ " + (LITE_LV + 1) + "/4）", false); setTimeout(() => location.reload(), 1500); return; }
+  if(LITE_LV && !LITE_FORCED && LITE_LV < 4 && !document.hidden && PAGE === "play"){ try { localStorage.setItem("okaden.litelv", String(liteDown(LITE_LV))); } catch(e){} Crumb.clean();
+    Boot.box("メモリが足りなくなったので、画質をさらに下げて開き直します（軽さ " + liteDown(LITE_LV) + "/4）", false); setTimeout(() => location.reload(), 1500); return; }
+  // v219: パソコン（軽さ 0）は 8 秒待っても戻らない時だけ、軽さ 2 で開き直す（GPU の切替などで一瞬止まっただけなら戻るのを待つ）
+  if(!LITE_LV && !LITE_FORCED && !document.hidden && PAGE === "play"){ const lost = ++CTX_LOST;
+    setTimeout(() => { if(CTX_LOST !== lost || !renderer.getContext().isContextLost()) return; try { localStorage.setItem("okaden.litelv", String(liteDown(0))); } catch(e){} Crumb.clean();
+      Boot.box("描画が戻らないので、画質を下げて開き直します（軽さ " + liteDown(0) + "/4）", false); setTimeout(() => location.reload(), 1500); }, 8000); }
   Boot.box("描画が止まりました。自動で戻るのを待っています。戻らない時は「再読み込み」を押してください。（ほかのタブやアプリを閉じるとメモリが空きます）", true); }, false);
-canvas.addEventListener("webglcontextrestored", () => { Boot.hide(); }, false);
+canvas.addEventListener("webglcontextrestored", () => { CTX_LOST++; Boot.hide(); }, false);
 /* v31: 形の頂点の配列（位置・法線・UV）は GPU に送った後、JS 側の写しを捨てる（GPU の中の形は同じなので表示は変わらない。メモリだけ減る）。
    WebGL が失われて戻った時は、元のデータから同じ計算で配列を作り直して送り直す（regen）。一度も表示していない形は写しを持ったまま */
 const GeoMem = (() => {
@@ -18506,6 +18518,11 @@ document.querySelectorAll(".cstart-dir").forEach(b=>b.addEventListener("click",(
 document.querySelectorAll(".look-opt").forEach(b=>b.addEventListener("click",()=>{ document.querySelectorAll(".look-opt").forEach(x=>x.classList.remove("on")); b.classList.add("on"); setLook(b.dataset.look); }));
 document.querySelectorAll(".dia-opt").forEach(b=>b.addEventListener("click",()=>{ const on=!b.classList.contains("on"); b.classList.toggle("on",on); b.textContent="ダイヤ運行: "+(on?"あり":"なし"); Dia.setOn(on); }));
 document.querySelectorAll(".post-opt").forEach(b=>b.addEventListener("click",()=>Post.set(!b.classList.contains("on")))); Post.syncBtn();
+{ /* v219: 設定の「軽さ」。次に開く時から効く（PC: 標準 → 2 → 3 → 4、スマホ: 1〜4） */
+  const cur = () => { const v = parseInt(localStorage.getItem("okaden.litelv") || (LITE_PHONE ? "3" : "0"), 10); return v >= 0 && v <= 4 && (LITE_PHONE || v !== 1) ? v : 0; };
+  const sync = () => { const v = cur(); document.querySelectorAll(".lite-opt").forEach(b => { b.classList.toggle("on", v > 0); b.textContent = "軽さ: " + (v ? v + "/4" : "標準"); }); };
+  document.querySelectorAll(".lite-opt").forEach(b => b.addEventListener("click", () => { const v = cur(); try { localStorage.setItem("okaden.litelv", String(v >= 4 ? (LITE_PHONE ? 1 : 0) : liteDown(v))); } catch(e){} sync(); }));
+  sync(); }
 document.querySelectorAll(".shadow-opt").forEach(b=>b.addEventListener("click",()=>{ const on=!b.classList.contains("on"); b.classList.toggle("on",on); b.textContent="影: "+(on?"あり":"なし"); setShadows(on); }));
 if(!LQ.shadow) document.querySelectorAll(".shadow-opt").forEach(b=>{ b.classList.remove("on"); b.textContent="影: なし"; });
 Car.bindUI();
