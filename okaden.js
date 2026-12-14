@@ -10792,21 +10792,28 @@ const FgStreet = (() => {
     if(ready) return ready;
     ready = (async () => {
       try {
-        const [meta, bin] = await Promise.all([fetch("data/fgp/street.json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }),
-          fetch("data/fgp/street.bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); })]);
         const tl = new THREE.TextureLoader();
         const tex = f => new Promise((res, rej) => tl.load("data/fgp/st_" + f + (LITE ? "_s" : "") + ".jpg", t => { t.flipY = false; t.encoding = THREE.LinearEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); res(t); }, undefined, rej));
-        const names = [...new Set(meta.parts.map(p => p.tex))], T = await Promise.all(names.map(tex));
-        const BR = { sigp: 1.25, sigh: 1.15, ped: 1.15, signpost: 1.2, rack: 1.15 };   // AO を掛けた絵は暗めなので少し明るく
-        names.forEach((n, i) => { const m = new THREE.MeshLambertMaterial({ map: T[i] }); if(BR[n]) m.color.setScalar(BR[n]); Env.patch(m, "color"); mats[n] = m; });
-        for(const p of meta.parts){
-          const g = new THREE.BufferGeometry();
-          g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bin, p.pos, p.n * 3), 3));
-          g.setAttribute("normal", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(bin, p.nrm, p.n * 4), 4), 3, 0, true));
-          g.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(bin, p.uv, p.n * 2), 2, true));
-          g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, p.idx, p.ni), 1));
-          g.computeBoundingSphere(); g.userData.tex = p.tex; geo[p.name] = g;
+        const BR = { sigp: 1.25, sigh: 1.15, ped: 1.15, signpost: 1.2, rack: 1.15, shelter: 1.12, bench: 1.06, bwa: 1.08, bwd: 1.08 };   // AO を掛けた絵は暗めなので少し明るく
+        // v214: 絵の無い材質（バス停の上屋の背板のガラス・天井の照明）
+        const PLAIN = { "=glass": () => new THREE.MeshPhongMaterial({ color: 0xb9cfd4, specular: 0x8a9496, shininess: 90, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
+          "=light": () => { const m = new THREE.MeshLambertMaterial({ color: 0xe9ecdf, emissive: 0x2a2a2a }); Env.patch(m, "signs"); return m; } };
+        async function load(base){
+          const [meta, bin] = await Promise.all([fetch("data/fgp/" + base + ".json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }),
+            fetch("data/fgp/" + base + ".bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); })]);
+          const names = [...new Set(meta.parts.map(p => p.tex))].filter(n => !mats[n]), T = await Promise.all(names.map(n => PLAIN[n] ? null : tex(n)));
+          names.forEach((n, i) => { if(PLAIN[n]){ mats[n] = PLAIN[n](); return; } const m = new THREE.MeshLambertMaterial({ map: T[i] }); if(BR[n]) m.color.setScalar(BR[n]); Env.patch(m, "color"); mats[n] = m; });
+          for(const p of meta.parts){
+            const g = new THREE.BufferGeometry();
+            g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bin, p.pos, p.n * 3), 3));
+            g.setAttribute("normal", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(bin, p.nrm, p.n * 4), 4), 3, 0, true));
+            g.setAttribute("uv", new THREE.BufferAttribute(new Uint16Array(bin, p.uv, p.n * 2), 2, true));
+            g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, p.idx, p.ni), 1));
+            g.computeBoundingSphere(); g.userData.tex = p.tex; geo[p.name] = g;
+          }
         }
+        await load("street");
+        const bsOK = await load("bstop").then(() => true, e => { console.warn("bstop", e); return false; });   // v214: バス停の上屋・ベンチ（無くても街の小物は出す）
         // 組: 部品の名前・細かい形で描く距離・描く限りの距離（PC / スマホ）
         const G = (name, parts, rHi, rMax, shadow = true) => { groups[name] = { parts: parts.map(n => ({ hi: geo[n], lo: geo[n + "_lo"] || null, mat: mats[geo[n].userData.tex], mh: null, ml: null })), rHi: LITE ? rHi * 0.6 : rHi, rMax: LITE ? rMax * 0.6 : rMax, shadow, items: [] }; };
         G("sigpole", ["sigpole_sigp"], 90, 700); G("sigarm", ["sigarm_sigp"], 90, 700); G("sighead", ["sighead_sigh"], 90, 700);
@@ -10815,6 +10822,8 @@ const FgStreet = (() => {
         G("post", ["post_post"], 300, 300);
         for(const v of "BKRP") G("bike" + v, ["bike" + v + "_bike" + v], 28, 220);
         G("rack", ["rack_rack"], 120, 120, false);
+        if(bsOK){ G("shelter", ["shelter_shelter", "shelter_light"], 260, 260); G("shglass", ["shelter_glass"], 160, 160, false);
+          for(const b of ["bench", "bwa", "bwd"]) G(b, [b + "_" + b], 140, 140); }
         ok = true; return true;
       } catch(e){ console.warn("fgstreet", e); return false; }
     })();
@@ -10884,6 +10893,16 @@ const FgStreet = (() => {
       for(const o of [-0.9, 0.9]){ const x = p[0] + ux * o - f[0] * 0.56, z = p[1] + uz * o - f[1] * 0.56; if(free(x, z)){ add("rack", x, Car.hAt(x, z), z, a); n.rack++; } }
       for(let k = 0; k < 6; k++){ if((k * 7 + Math.round(x0)) % 3 === 0) continue; const o = -1.5 + k * 0.6, x = p[0] + ux * o, z = p[1] + uz * o; if(free(x, z)){ add("bikeP", x, Car.hAt(x, z), z, a); n.bike++; } } }
     console.log("streetprops", JSON.stringify(n));
+    placeBusStops().catch(e => console.warn("busstopfurn", e));
+  }
+  /* v214: 屋根（上屋）・ベンチのあるバス停（OpenStreetMap の shelter=yes / bench=yes）。置く所（歩道の上で、車道・建物・木・電柱などに当たらない所）は
+     tools/pipeline/fgprops/bstop_place.js で街を読み込んで決めたもの: items = [種類, x, z, 向き, 地面の高さ, 停留所の番号]（種類 shelter = 上屋 ＋ 背板のガラス、bench・bwa・bwd = ベンチ） */
+  async function placeBusStops(){
+    if(!groups.shelter) return;
+    const J = await fetch("data/busstopfurn.json").then(r => r.json()); let n = 0;
+    for(const [k, x, z, a, y0] of J.items){ if(!groups[k]) continue; let y = Car.hAt(x, z, y0); if(!(Math.abs(y - y0) < 0.5)) y = y0;   // 決めた時の地面の高さ（高架の下などで上の段を拾わない）
+      add(k, x, y, z, a); if(k === "shelter") add("shglass", x, y, z, a); n++; }
+    console.log("busstopfurn", n);
   }
   /* v175: 走る自転車用の形（止めてある自転車と同じ素材から、下ろしたスタンドを外したもの）。v = "B","K","R","P" */
   const rideGeo = {};
@@ -10902,7 +10921,7 @@ const FgStreet = (() => {
     const g = g0.clone(); g.setIndex(keep); g.computeBoundingSphere();
     return rideGeo[v] = { geo: g, mat: mats[g0.userData.tex] };
   }
-  return { start, get ready(){ return ready; }, get ok(){ return ok; }, add, sig, lamp, tick, place, groups, bikeRide };
+  return { start, get ready(){ return ready; }, get ok(){ return ok; }, add, sig, lamp, tick, place, groups, bikeRide, free, laneDir };
 })();
 window.__FgStreet = FgStreet;
 /* アーケードの屋根: 半透明のパネル（乳白）と鉄骨の枠 */
