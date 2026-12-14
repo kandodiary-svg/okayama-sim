@@ -4726,7 +4726,7 @@ const ShopSigns = (() => {
   let made = false, _signN = 0;
   const FONT_JA = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo',sans-serif";
   function tex(S){
-    const ppm = 96, W = Math.max(64, Math.min(2048, Math.round(S.w * ppm))), H = Math.max(64, Math.min(2048, Math.round(S.h * ppm)));
+    const ppm = LITE_LV >= 3 ? 48 : 96, W = Math.max(64, Math.min(2048, Math.round(S.w * ppm))), H = Math.max(64, Math.min(2048, Math.round(S.h * ppm)));   // v210: スマホの軽さ 3・4 は看板の絵を縦横半分
     return canvasTex(W, H, (g, w, h) => {
       g.clearRect(0, 0, w, h);
       if(S.bg){
@@ -4993,7 +4993,7 @@ const ShopFronts = (() => {
     }, true);
     t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
     const m = new THREE.MeshLambertMaterial({ map: t, emissive: 0x2a2a2a, emissiveMap: t }); Env.patch(m, "signs");
-    return (SV[kind] = { t, m });
+    return (SV[key] = { t, m });   // v210: 以前は SV[kind] に入れて SV[key] で探していたので、毎回 512×512 の絵を新しく作り、捨てずに増え続けていた（走るほど GPU・canvas のメモリが増え、スマホは約 1 分で落ちた）
   }
   function hashS(t){ let h = 2166136261; for(let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function baseAt(it){
