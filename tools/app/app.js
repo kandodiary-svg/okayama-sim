@@ -9990,6 +9990,15 @@ const Traffic = (()=>{
     t={idx,cum,W}; _spTabs.set(key,t); return t;
   }
   const CAR_PER_W=3.0;   // 出す台数の上限 = 範囲内の重みの合計 × 3.0（大通り 1km あたり 18 台前後）。MAXN が上限
+  /* v220: AI の車の台数を時刻で変える（以前は深夜 3 時も朝のラッシュと同じ台数だった）。
+     値は 令和3年度 全国道路・街路交通情勢調査（国土交通省）の時間帯別交通量表 岡山県分から、岡山市内の一般道で 24 時間観測した 35 地点の
+     上下・車種の合計を時刻ごとに足し、最も多い 7 時台を 1 として並べたもの（0 時台から順）。出典: 国土交通省ウェブサイト
+     https://www.mlit.go.jp/road/census/r3/index.html （時刻ごとの比に加工）。
+     昼（10〜16 時の平均 0.85）を今までの台数とし、朝 7 時台は 1.18 倍（MAXN まで）、深夜 3 時台は約 0.16 倍 */
+  const HOUR_K=[0.152,0.129,0.123,0.135,0.178,0.323,0.769,1,0.936,0.906,0.862,0.848,0.841,0.836,0.841,0.865,0.897,0.955,0.916,0.772,0.571,0.422,0.28,0.194];
+  function hourK(){ const t=S.clock; if(!Number.isFinite(t)) return 1;
+    const h=((t%86400)+86400)%86400/3600, i=Math.floor(h)%24, f=h-Math.floor(h);
+    return (HOUR_K[i]*(1-f)+HOUR_K[(i+1)%24]*f)/0.85; }
   function spawnCar(c, center, rmin, rmax, avoidView){
     const tab = spawnTable(center, rmin, rmax); if(!(tab.W>0)) return false;
     for(let tries=0;tries<40;tries++){
@@ -10196,7 +10205,12 @@ const Traffic = (()=>{
     respT-=dt;
     if(respT<=0){ respT=0.4;
       let nAct=0; for(const c of cars) if(c.type) nAct++;
-      const cap = Math.min(MAXN, Math.round(spawnTable(center,0,450).W*CAR_PER_W*LQ.car));   // v41.11: 台数は道の多さ・大きさに比例（大通りは混みすぎず、細い道だけの郊外には少なく）
+      const cap = Math.min(MAXN, Math.round(spawnTable(center,0,450).W*CAR_PER_W*LQ.car*hourK()));   // v41.11: 台数は道の多さ・大きさに比例（大通りは混みすぎず、細い道だけの郊外には少なく）。v220: 時刻で増減
+      /* v220: 時刻が進んで上限が下がった時（夜が更けた・時間帯を切り替えた）は、見えていない車から 1 回に 2 台まで減らす（目の前では消さない） */
+      if(nAct>cap+2){ let cut=Math.min(2,nAct-cap);
+        for(const c of cars){ if(cut<=0) break; if(!c.type || c.keep || c.free || c.route) continue;
+          if(Math.hypot(c.x-camera.position.x, c.z-camera.position.z)<60 || inView(c.x,c.z)) continue;
+          c.type=null; nAct--; cut--; } }
       for(const c of cars){ const far = c.type && Math.hypot(c.x-center.x, c.z-center.z)>(c.keep?900:480);
         if(!c.type || far || (c.dead && (!inView(c.x,c.z) || c.deadT>90))){ const had=!!c.type;
           if((nAct-(had?1:0))>=cap || !spawnCar(c, center, 200, 450, true)){ if(had) nAct--; c.type=null; } else if(!had) nAct++; } }
