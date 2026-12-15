@@ -134,6 +134,7 @@ const Veh = (() => {
     opt = opt || {};       // cabin: 車内（直射を弱める）  glass: 窓（外からは暗く・中からは透ける）  side: THREE.DoubleSide など
     const mat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xffffff, shininess: opt.shininess || 70 });
     mat.defines = {};
+    if(!opt.snow) mat.defines.NO_SNOW = "";   /* v221: 走る車（自分の車・周りの車）には雪を積もらせない。雪の模様は世界に貼ってあるので、動く車の屋根の上を雪が流れて見えた（v192 の電車と同じ）。停めてある車は opt.snow で積もらせる */
     if(opt.cabin) mat.defines.CABIN = "";
     if(opt.side) mat.side = opt.side;
     if(opt.glass){ mat.defines.GLASS = ""; mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide; }
@@ -3845,7 +3846,7 @@ const Plaza = (() => {
       for(let b = -half; b <= half + 0.01; b += 1.2){ const x = c.x + ux * b, z = c.z + uz * b; for(let i = 0; i + 1 < RP.length; i++){ if(Math.hypot(RP[i + 1][0] - RP[i][0], RP[i + 1][1] - RP[i][1]) > 6) continue; if(segD([x, z], RP[i], RP[i + 1]) < need) return false; } } return true; };
     for(let i = L.length - 1; i >= 0; i--) if(!clear(L[i])) L.splice(i, 1);
     if(typeof Veh !== "undefined"){
-      const mat = Veh.makeMat(), byT = {}; for(const c of L) (byT[c.t] = byT[c.t] || []).push(c);
+      const mat = Veh.makeMat({ snow: true }), byT = {}; for(const c of L) (byT[c.t] = byT[c.t] || []).push(c);
       const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), pv = new THREE.Vector3(), col = new THREE.Color();
       for(const t in byT){ const A = byT[t], g = Veh.ai(t, 1); g.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(A.length), 1));
         const im = new THREE.InstancedMesh(g, mat, A.length); im.castShadow = true; im.name = "plaza_veh_" + t;
@@ -5836,7 +5837,7 @@ const STCUT={box:new THREE.Matrix4(), m:{value:new THREE.Matrix4()}, on:{value:0
      描画先が街のシーン以外（運転台の別シーン・地図）の時は 0 にする。?snow=0 で無効（前と同じ）。 */
 const Snow = (() => {
   const OFF = /[?&]snow=0/.test(location.search);
-  const P = new Float32Array(20);   // 0 積雪の量 1 車線の融雪 2 きらめき 3 濡れ 4-6 近い高さ地図(cx,cz,1/W) 7-9 遠い高さ地図 10-12 近い車線地図 13-15 遠い車線地図 16-18 カメラの位置（r128 は Lambert に cameraPosition を送らない）
+  const P = new Float32Array(28);   // v221: 20-27 自分の乗り物の箱（中心 xyz・横の向き xz・半分の幅・高さ・長さ。幅 0 で無し）。0 積雪の量 1 車線の融雪 2 きらめき 3 濡れ 4-6 近い高さ地図(cx,cz,1/W) 7-9 遠い高さ地図 10-12 近い車線地図 13-15 遠い車線地図 16-18 カメラの位置（r128 は Lambert に cameraPosition を送らない）
   const RT = (n, lin) => { const t = new THREE.WebGLRenderTarget(n, n, { minFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, magFilter: lin ? THREE.LinearFilter : THREE.NearestFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false }); t.texture.generateMipmaps = false; return t; };
   const NO = LITE ? [256, 512] : [512, 1024], NT = LITE ? [512, 1024] : [1024, 2048];
   const occ = [RT(NO[0]), RT(NO[1])], trk = [RT(NT[0], true), RT(NT[1], true)];
@@ -5847,7 +5848,7 @@ const Snow = (() => {
     // ---- 全材質に入れる部品 ----
     const C = THREE.ShaderChunk;
     C.common += `
-uniform float uSnowP[20]; uniform sampler2D uSnowT[4]; varying vec3 vSnW; varying vec3 vSnN;
+uniform float uSnowP[28]; uniform sampler2D uSnowT[4]; varying vec3 vSnW; varying vec3 vSnN;
 float snwH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float snwN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(snwH(i), snwH(i + vec2(1.0, 0.0)), f.x), mix(snwH(i + vec2(0.0, 1.0)), snwH(i + vec2(1.0, 1.0)), f.x), f.y); }
 float snwHd(vec4 t){ return (t.r * 65280.0 + t.g * 255.0) / 65535.0 * 400.0 - 50.0; }
@@ -5949,16 +5950,20 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     hide = [];
     scene.traverse(o => { if(!o.visible) return;
       if(o.isPoints || o.isLine || o.isSprite || o === flakes) { hide.push(o); return; }
-      const m = o.material; if(o.isMesh && m && !Array.isArray(m) && (o.name === "sky" || m.fog === false || m.depthWrite === false || m.colorWrite === false)) hide.push(o); });   // 空の球・霧のかからない物（画面の飾り）・奥行きを書かない光の板は高さに入れない（ガラスの屋根は入れる）
+      const m = o.material; if(!o.isMesh || !m || Array.isArray(m)) return;
+      if(m.userData && m.userData.snowMapSkip){ hide.push(o); return; }   // v221: 歩く人・自転車・傘は入れない（足もとの雪が四角く消えて、人と一緒に動いていた）
+      const glass = (m.defines && ("GLASS" in m.defines || "VP_GLASS" in m.defines)) || (m.userData && m.userData.pbrKind === "glass");   // v221: 車・電車の窓ガラスは入れる（入れないと車内に雪が降った）
+      if(o.name === "sky" || m.fog === false || (m.depthWrite === false && !glass) || m.colorWrite === false) hide.push(o); });   // 空の球・霧のかからない物（画面の飾り）・奥行きを書かない光の板は高さに入れない（ガラスの屋根は入れる）
   }
   function pass(rt, cx, cz, W){
     ocam.left = -W / 2; ocam.right = W / 2; ocam.top = W / 2; ocam.bottom = -W / 2; ocam.updateProjectionMatrix();
     ocam.position.set(cx, 650, cz); ocam.lookAt(cx, 0, cz); ocam.updateMatrixWorld();
     const bg = scene.background, fog = scene.fog, sa = renderer.shadowMap.autoUpdate, ex = renderer.toneMappingExposure, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), prev = renderer.getRenderTarget();
     const vis = hide.map(o => o.visible); hide.forEach(o => o.visible = false);
+    const shV = shObj && shHide ? shObj.visible : null; if(shV !== null) shObj.visible = false;   // v221: 自分の車は地図に入れない（地図が 1〜2 コマ遅れるので、車の後ろの雪が車の形に消えて付いてきた）
     scene.background = null; scene.fog = null; scene.overrideMaterial = hMat; renderer.shadowMap.autoUpdate = false; renderer.toneMappingExposure = 1;
     try { renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, false); renderer.render(scene, ocam); }
-    finally { scene.background = bg; scene.fog = fog; scene.overrideMaterial = null; renderer.shadowMap.autoUpdate = sa; renderer.toneMappingExposure = ex; renderer.setClearColor(cc, ca); renderer.setRenderTarget(prev); hide.forEach((o, i) => o.visible = vis[i]); }
+    finally { scene.background = bg; scene.fog = fog; scene.overrideMaterial = null; renderer.shadowMap.autoUpdate = sa; renderer.toneMappingExposure = ex; renderer.setClearColor(cc, ca); renderer.setRenderTarget(prev); hide.forEach((o, i) => o.visible = vis[i]); if(shV !== null) shObj.visible = shV; }
   }
   // ---- 車線の地図（轍 R・車線の幅 G・高さ B） ----
   let tScene = null, tBuilt = false;
@@ -6032,7 +6037,7 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute("aR", new THREE.Float32BufferAttribute(a, 4)); g.setAttribute("aB", new THREE.Float32BufferAttribute(b, 3));
     const m = new THREE.ShaderMaterial({ uniforms: FU, transparent: true, depthWrite: false, depthTest: true,
       vertexShader: `uniform float uT; uniform vec3 uCam; uniform vec2 uWind; uniform float uPx; uniform float uK; uniform vec4 uHead; uniform vec3 uHeadD; uniform float uFar;
-        uniform float uSnowP[20]; uniform sampler2D uSnowT[4];
+        uniform float uSnowP[28]; uniform sampler2D uSnowT[4];
         attribute vec4 aR; attribute vec3 aB; varying float vA; varying float vL; varying float vSoft;
         float hd(vec4 t){ return (t.r * 65280.0 + t.g * 255.0) / 65535.0 * 400.0 - 50.0; }
         void main(){
@@ -6053,6 +6058,10 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
           if(all(greaterThan(u0, vec2(0.0))) && all(lessThan(u0, vec2(1.0)))) top = hd(texture2D(uSnowT[0], u0));
           else if(all(greaterThan(u1, vec2(0.0))) && all(lessThan(u1, vec2(1.0)))) top = hd(texture2D(uSnowT[1], u1));
           vA *= step(top - 0.1, p.y);
+          // v221: 自分の乗り物（運転している車・乗っている電車やバス）の箱の中には降らない（高さの地図は動きに遅れ、車の窓ガラスも地図に入っていなかったので、運転席の頭の上に雪が透けて降っていた）
+          if(uSnowP[25] > 0.0){ vec3 sd = p - vec3(uSnowP[20], uSnowP[21], uSnowP[22]); vec2 sx = vec2(uSnowP[23], uSnowP[24]);
+            vec3 sl = abs(vec3(dot(sd.xz, sx), sd.y, dot(sd.xz, vec2(-sx.y, sx.x))));
+            if(sl.x < uSnowP[25] && sl.y < uSnowP[26] && sl.z < uSnowP[27]) vA = 0.0; }
           vec4 mv = viewMatrix * vec4(p, 1.0);
           float d = -mv.z;
           float sz = mix(0.013, 0.024, fract(aR.w * 13.7)) * mix(1.0, 2.0, big);
@@ -6092,6 +6101,30 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     FU.uCol.value.setRGB(...(p.night > 0.5 ? [0.30, 0.32, 0.36] : time.time === "evening" ? [0.86, 0.80, 0.78] : [0.93, 0.95, 0.97]));
     P[0] = st.amt; P[1] = st.melt; P[2] = st.spark; P[3] = st.wet;
   }
+  /* v221: 自分の乗り物の箱。運転している車（Car）は高さの地図から外し、箱の中に降る雪を出さない。徒歩で乗っている電車・バスは箱の中に降らせないだけ */
+  let shObj = null, shHide = false, shBox = null, shKey = "", shT = -99;
+  const _sm = new THREE.Matrix4(), _sm2 = new THREE.Matrix4(), _sb = new THREE.Box3(), _sv = new THREE.Vector3();
+  function shieldBox(o){
+    _sm.copy(o.matrixWorld).invert(); const box = new THREE.Box3();
+    o.traverseVisible(c => { if(!c.isMesh || c.isInstancedMesh) return; const g = c.geometry; if(!g || !g.attributes || !g.attributes.position) return;
+      if(!g.boundingBox) g.computeBoundingBox(); if(!g.boundingBox || g.boundingBox.isEmpty()) return;
+      box.union(_sb.copy(g.boundingBox).applyMatrix4(_sm2.multiplyMatrices(_sm, c.matrixWorld))); });
+    return box.isEmpty() ? null : box;
+  }
+  function shield(now){
+    let o = null, hideIt = false;
+    if(typeof Car !== "undefined" && Car.C.active && Car.obj && Car.obj.visible){ o = Car.obj; hideIt = true; }
+    else if(typeof Walk !== "undefined" && Walk.active && Walk.rideObj) o = Walk.rideObj;
+    shObj = o; shHide = hideIt;
+    if(!o){ P[25] = P[26] = P[27] = 0; return; }
+    o.updateMatrixWorld(true);
+    const key = o.uuid + ":" + o.children.map(c => c.id + (c.visible ? "v" : "h")).join(",");
+    if(key !== shKey || now - shT > 2){ shKey = key; shT = now; shBox = shieldBox(o); }
+    if(!shBox){ P[25] = P[26] = P[27] = 0; return; }
+    const e = o.matrixWorld.elements, L = Math.hypot(e[0], e[2]) || 1;
+    shBox.getCenter(_sv).applyMatrix4(o.matrixWorld); P[20] = _sv.x; P[21] = _sv.y; P[22] = _sv.z; P[23] = e[0] / L; P[24] = e[2] / L;
+    shBox.getSize(_sv); P[25] = _sv.x / 2 + 0.1; P[26] = _sv.y / 2 + 0.1; P[27] = _sv.z / 2 + 0.1;
+  }
   const _d = new THREE.Vector3();
   function frame(dt, head){
     if(OFF || !st.want){ P[0] = 0; return; }
@@ -6101,6 +6134,7 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     P[0] = st.amt; P[1] = st.melt; P[2] = st.spark; P[3] = st.wet;
     const cp = camera.position, now = performance.now() / 1000;
     if(now - hideT > 3){ hideT = now; collectHide(); }
+    shield(now);
     // 地図: 遠いものは動いた時だけ、近い高さの地図は車両に乗っている間は 2 コマに 1 回（自分の車両の床に積もらないよう）
     const snap = (v, W, n) => Math.round(v / (W / n)) * (W / n);
     const moving = (typeof Walk !== "undefined" && Walk.active) || S.running || (typeof Car !== "undefined" && Car.C.active);
@@ -17507,7 +17541,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  return { C, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
+  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
 
 /* ---------------- 運転 ---------------- */
@@ -19089,6 +19123,7 @@ const HumanKit = (() => {
     const k = (hq ? "hq" : "n") + (hi ? "h" : ""); if(ch.mats[k]) return ch.mats[k];
     const ud = { uAnimT: { value: ch.animTex }, uAnimS: { value: new THREE.Vector2(BONES * 2, J.rows) } };
     const m = new THREE.MeshLambertMaterial({ map: ch.tex, alphaTest: 0.5, side: THREE.FrontSide }); m.userData = ud; patchMat(m, hq, false);
+    m.defines = { NO_SNOW: "" }; ud.snowMapSkip = true;   // v221: 歩く人には雪を積もらせない（頭・肩の雪の模様が歩くと流れて見えた）。雪の高さの地図にも入れない
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: ch.tex, alphaTest: 0.5 }); d.userData = ud; patchMat(d, hq, true);
     if(hi && !LITE) new THREE.TextureLoader().load("data/human/h_" + ch.name + ".webp", t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); m.map = t; m.needsUpdate = true; });   // 自分の姿は細かい絵
     return ch.mats[k] = { m, d };
@@ -19160,7 +19195,8 @@ const HumanKit = (() => {
       const sh = new THREE.CylinderGeometry(0.008, 0.008, 0.9, 4); sh.translate(0, 0.45, 0);
       const a = can.toNonIndexed(), b = sh.toNonIndexed(), gg = new THREE.BufferGeometry();
       for(const k of ["position", "normal"]){ const A = a.attributes[k].array, B = b.attributes[k].array, C = new Float32Array(A.length + B.length); C.set(A); C.set(B, A.length); gg.setAttribute(k, new THREE.BufferAttribute(C, 3)); }
-      umb = new THREE.InstancedMesh(gg, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), cap);
+      const um = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); um.defines = { NO_SNOW: "" }; um.userData.snowMapSkip = true;   // v221: 傘の上の雪の模様が歩くと流れ、傘の下の地面の雪が四角く消えて付いてきた
+      umb = new THREE.InstancedMesh(gg, um, cap);
       umb.count = 0; umb.frustumCulled = false; umb.castShadow = true; umb.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       umb.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(umb); return umb;
     }
@@ -19369,6 +19405,7 @@ const Peds = (() => {
   }
 
   function animateMaterial(m,bike,color){
+    if(color){ m.defines=Object.assign(m.defines||{},{NO_SNOW:""}); m.userData.snowMapSkip=true; }   // v221: 歩く人・自転車（傘を含む）に雪を積もらせず、雪の高さの地図にも入れない
     m.customProgramCacheKey=()=>bike?"bicycle-gait":"pedestrian-gait";
     m.onBeforeCompile=(sh)=>{
       sh.uniforms.uRain=U.uRain;
@@ -23887,7 +23924,7 @@ const Quest = (() => {
   const PARK_T = ["sedan", "sedan", "kei", "kei2", "minivan", "suv", "van"], PARK_C = ["#e8eaec", "#e9e7e1", "#c9ccd0", "#1c1d20", "#6b6f75", "#8a1d1d", "#1f3f78", "#dfd6c0", "#9fb7c9"];
   let parkMat = null;
   function parkedCars(list, parent){
-    if(!list.length) return; if(!parkMat) parkMat = Veh.makeMat();
+    if(!list.length) return; if(!parkMat) parkMat = Veh.makeMat({ snow: true });
     const byT = {}; for(const c of list) (byT[c.t] = byT[c.t] || []).push(c);
     const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), pv = new THREE.Vector3(), col = new THREE.Color();
     for(const t in byT){ const L = byT[t], g = Veh.ai(t, 1); g.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(L.length), 1));
@@ -28491,7 +28528,7 @@ const Walk=(()=>{
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
   window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__trackDist=trackDist; window.__accFloor=accFloor; window.__wdbg=(x,z,y)=>({u:usable(x,z,y),d:deck(x,z,y),pl:!!platformAt(x,z),acc:accFloor(x,z,y),sol:accSolid(x,z,y),sd:stepDownOk(x,z,deck(x,z,y))}); window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   if(/[?&]dbg=1/.test(location.search)) window.__wev=(src)=>eval(src);   // 試験用（?dbg=1 のときだけ）: 徒歩の中の変数を調べる
-  return {start,tick,register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
+  return {start,tick,register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){ return (W.car && W.car.obj) || null; },get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
 })();
 
 /* ---------------- v98: 時刻表を調べる（K キー・「時刻表検索」ボタン。どのモードでも） ----------------
