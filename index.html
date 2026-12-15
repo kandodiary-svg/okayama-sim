@@ -1238,6 +1238,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
         <li>線路・電停・道路網・一方通行・車線数・信号の位置・横断歩道・歩道・バス停・JR の線路: © OpenStreetMap contributors（ODbL。中心部〔v28 の範囲〕は 2026年9月26日時点、v29 で広げた所は 9月28日時点、v30 で広げた所は 9月29日時点のデータ）</li>
         <li>地面・屋根の航空写真: 国土地理院 シームレス空中写真（撮影時期は場所によって異なります）。遠景: 国土地理院 標高タイル・空中写真</li>
         <li>運転時刻表の一部は <a href="https://loc.bus-vision.jp/ryobi/view/opendata.html" target="_blank" rel="noopener">Bus-Vision 岡山の公開GTFS</a> を使用。<a href="https://www.ryobi-holdings.jp/bus/" target="_blank" rel="noopener">両備バス</a>、<a href="https://www.okayama-kido.co.jp/bus/" target="_blank" rel="noopener">岡電バス</a>、<a href="https://www.okayama-kido.co.jp/tramway/" target="_blank" rel="noopener">岡山電気軌道</a>の 2026年12月14日（月）の便から、運転コースに対応する区間を抜き出して表示しています。※は再現上の目安です。JRは <a href="https://timetable.jr-odekake.net/" target="_blank" rel="noopener">JRおでかけネット</a> の収録ダイヤを参照しています。</li>
+        <li>周りの車の時刻ごとの増減: 「令和3年度 全国道路・街路交通情勢調査」時間帯別交通量表（<a href="https://www.mlit.go.jp/road/census/r3/index.html" target="_blank" rel="noopener">国土交通省ウェブサイト</a>）の岡山市内の一般道 35 地点を、時刻ごとの比に加工して使用</li>
         <li>バスの停留所の順序: 晴れバスナビ（岡山の時刻表検索）。岡山駅東口ののりば: 岡山駅東口バスのりば行き先案内</li>
         <li>車両の寸法: 9200形・3000形・路線バスの公表諸元。効果音: Freesound の CC0 素材（バスの上級者モードの操作音は kyles・Caitlin_100・13FPanska_Sychra_Petr・okpato123・buzkill・rabbydaw・brunoboselli・mincedbeats・trainyourworld・j1987・alaskajf・15HPanska_Ruttner_Jan・cookies+policy・bassmosphere・am7・fnakez・RutgerMuller・IndigoRay・micadoe・Aleksanterisuuri 各氏の素材。新幹線の停車中の車内音は Freesound の KoimeMatsuchiya 氏 #872228・#872230（Hikari Green Car 車内）、mycompasstv 氏 #474615（高速列車の車内）のうち使用分、いずれも CC0）。新幹線の走行音・高速時の轟音・「まもなく到着」のチャイムは制作者が用意した音源（出典・ライセンスを確認中）。在来線の車内の走行音・発車と停車の音・近くを通る列車の音・在来線のドア・路面電車のブザーは制作者が用意したフリー音源。駅前〜西川緑道公園の主な建物（成通岡山ビル・新光ビル岡山・ICOTNICOT・明治安田生命岡山ビル・ワシントンホテルプラザ・リベールタワー・朝日生命ビル）と岡山駅東口の外観、グレースタワー・NTT クレド岡山（v56）、住友生命岡山ビル・アークホテル・天満屋・シンフォニービル・ライオンズタワー岡山表町・ユニバーサルホテル・アパホテル（v57）は、Wikimedia Commons の写真（DVMG・K.F.・ほっきー・ノボホショコロトソ・663highland（Grace tower01s3200.jpg、CC BY 2.5）ほか、CC BY / CC BY-SA。NTT クレドは「Okayama CRED.JPG」、v57 は「Sumitomo Life Okayama Building.jpg」「Ark Hotel Okayama.JPG」「Tenmaya Okayama.JPG」「Okayama Symphony Hall - panoramio.jpg」「Lions Tower Okayama Omotecho.jpg」「Okayama Ekimae Universal Hotel.JPG」「APA Hotel Okayama Eki Higashi-guchi.JPG」、v59 は「ANA Hotel Okayama - panoramio (1).jpg」）を参考に形・色・窓割りを合わせた（写真そのものは使っていない）。店名・看板は同じ写真資料と調査ガイドで確かめられたものだけを一般の書体の文字で入れた（ロゴのマークや独自の字形は写していない。写真の撮影年が古いものは現在と違う場合がある）</li>
       </ul>
@@ -1248,7 +1249,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
         <li>桃太郎大通りの旧 岡山駅前電停のホーム: 残したまま（電車は通過）。完成後の扱いは未確認</li>
         <li>信号の周期（120秒）・青の秒数・交差点ごとのずれ、歩行者用信号の点滅の秒数: 幹線道路で一般的な値による仮定</li>
         <li>信号機・歩行者用信号・電柱・電線の位置と向き: 日本の標準的な配置から推定</li>
-        <li>周りの車の台数・車種の割合、歩行者・自転車の人数と歩く速さ: 仮定</li>
+        <li>周りの車の昼の台数・車種の割合、歩行者・自転車の人数と歩く速さ: 仮定（車の時刻ごとの増減は実測の比）</li>
         <li>JR の列車の本数（昼間の平均的な値）・車両の形と色・新幹線の高架の高さ（地面＋10.5m）・在来線のホーム（上屋の範囲から推定）: 仮定・簡略</li>
         <li>運転席の参考写真: <a href="https://www.fusobus.com/product/aero-star.html" target="_blank" rel="noopener noreferrer">エアロスター</a>、<a href="https://commons.wikimedia.org/wiki/File:Okayama_Electric_Tramway_1011_driving_cab.jpg" target="_blank" rel="noopener noreferrer">岡電9200形1011号（継之助氏）</a>、<a href="https://tetsudo-shimbun.com/article/topic/entry-3436.html" target="_blank" rel="noopener noreferrer">JR西日本227系500番代</a>、<a href="https://travel.watch.impress.co.jp/docs/news/1025762.html" target="_blank" rel="noopener noreferrer">N700系</a>。写真を見ながら3Dで作成し、目線の高さ、寸法、表示内容、ノッチ段数はシミュレーター用に調整しています。バスは西大寺線の特定車両の装備まで特定していません。</li>
         <li>乗用車・トラック・バイク・バスは実在の車種（プリウス・N-BOX・アルト・ノア・RAV4・ハイエース・JPN TAXI・クラウン コンフォート・キャリイ・エルフ・レンジャー・エアロスター・スーパーカブ・CB400 スーパーフォア）の寸法と形をもとにした簡略モデル（ロゴは付けていません）。バスでは車体側のミラーに後方を映し、路面電車・乗用車などでは画面の端に表示します。</li>
@@ -1379,4 +1380,4 @@ body.walk-active #world{touch-action:none}
 </div>
 
 <script>window.OKA_PAGE="menu";</script>
-<script src="okaden.js?v=226b02dbf1"></script>
+<script src="okaden.js?v=4bc9c78570"></script>
