@@ -5,6 +5,9 @@
 <script>
 /* v41.13: 起動の失敗を画面に出す。以前は three.js を外部サイトから読み込む間ページが真っ白で、読み込みに失敗すると「読み込み中…」のまま何も出なかった。
    three.js は自サイト（vendor/）から読み、画面（メニュー）を先に描く。画質・データは変えない */
+/* v222: 表示の言語（ja / en）。?lang=en で英語、?lang=ja で日本語にして覚える。英語の時だけ最後に i18n_en.js を読む（音声は日本語のまま） */
+window.OKA_LANG=(function(){ var l=null; try{ l=new URLSearchParams(location.search).get("lang"); if(l==="en"||l==="ja") localStorage.setItem("okaden.lang",l); l=localStorage.getItem("okaden.lang"); }catch(e){} return l==="en"?"en":"ja"; })();
+if(window.OKA_LANG==="en"){ document.documentElement.lang="en"; document.documentElement.setAttribute("translate","no"); document.write('<meta name="google" content="notranslate">'); }
 window.OkadenBoot=(function(){
   var KEY="okaden.autoreload";
   function el(i){ return document.getElementById(i); }
@@ -523,6 +526,9 @@ body.nav-on .stpop{ top:calc(210px + env(safe-area-inset-top,0px)); }   /* v42: 
 .mn-lead{ flex:1; margin:0; font-size:13px; color:var(--navy-sub); }
 .mn-info{ display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border:1px solid var(--navy-line); border-radius:999px; background:transparent; color:var(--navy-ink); font-size:13px; cursor:pointer; white-space:nowrap; }
 .mn-info .s{ display:none; }
+.mn-lang{ font-weight:700; letter-spacing:.02em; }   /* v222: 言語の切り替え（English ⇄ 日本語） */
+/* v222 英語表示: 英語は日本語より横に長いので、1 文字ぶんの幅のボタンと路線名の欄を広げる */
+html[lang=en] .iconbtn{ width:auto; min-width:38px; padding:0 8px; white-space:nowrap; } html[lang=en] .chip .rname{ min-width:min(11em, 34vw); }
 .mn-info:hover{ border-color:var(--navy-sub); background:rgba(255,255,255,.06); } .mn-info i{ font-style:normal; color:var(--navy-sub); }
 
 .mn-body{ display:grid; grid-template-columns:308px minmax(0,1fr); min-height:0; }
@@ -788,6 +794,10 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
       <div class="mn-brand"><b>OKADEN</b><span>岡山シミュレーター</span></div>
       <p class="mn-lead">PLATEAU・OpenStreetMap・国土地理院のデータで再現した岡山の街を、運転できます。</p>
       <button type="button" id="src-btn" class="mn-info"><span class="l">出典・基準時点・推定について</span><span class="s">出典</span><i>ⓘ</i></button>
+      <button type="button" id="lang-btn" class="mn-info mn-lang" data-noi18n aria-label="Language"><span lang="en">English</span></button>
+      <script>(function(){ var b=document.getElementById("lang-btn"), en=window.OKA_LANG==="en", t=b.firstChild;
+        t.textContent=en?"日本語":"English"; t.lang=en?"ja":"en";
+        b.onclick=function(){ try{ localStorage.setItem("okaden.lang",en?"ja":"en"); }catch(e){} var u=new URL(location.href); u.searchParams.delete("lang"); location.replace(u.href); }; })();</script>
     </header>
 
     <div class="mn-body">
