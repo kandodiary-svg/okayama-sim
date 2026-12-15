@@ -4416,8 +4416,9 @@ const Stream = (() => {
     update(p.x, p.z, false); RoofLazy.tick(); if(NEED.outer){
       // 最軽量でも新幹線の遠方の区間では、霧の手前の地形だけ読む。
       const hsFar=(PMODE==="jr" && VEH().hs || PMODE==="walk") && Math.hypot(c.x,c.z)>47000 && JX.BR.has("hw");
-      if(LITE_LV < 3 || hsFar) Outer.tick(c);
-      JX.tick(c);
+      if(!S.route?.west && (LITE_LV < 3 || hsFar)) Outer.tick(c);
+      if(S.route?.west) JRWest.tick(c);
+      else JX.tick(c);
     }    if(NEED.mw) MW.tick(c); CityTun.tick(c);   // v46: 要らないモードでは遠景の地形タイル・山陽道を読まない
     const gy = heli ? Heli.H.ground : 0;
     if(OrthoPages.active){ OrthoPages.tick(c, heli ? (c.y-gy)*0.7 : 0, agl); groundTick(c, heli, gy, 1); }
@@ -15516,6 +15517,7 @@ function finishRide(){ S.running=false; const tn=S.routes.turn && S.routes.turn[
 function routeFromTrack(track, speed, stops, signals, name, dest){ return {name, dest, track, speed, stops, signals:signals||[]}; }
 function trackTail(r, len){ const T=r.track; let acc=0, i=T.length-1; while(i>0 && acc<len){ acc+=Math.hypot(T[i][0]-T[i-1][0],T[i][2]-T[i-1][2]); i--; } return {pts:T.slice(i), len:acc}; }
 function turnBack(){
+  if(S.route?.west){ turnBackWest(); return; }
   const c=S.route?.corridor;
   if(c){
     const d=corridorDefs().find(q=>q.branch===c.key && q.inward!==c.inward);
@@ -15905,13 +15907,299 @@ function beginRide(){ leaveJR(); Clock.reset(); setupRoute(S.key,false); if(S.ve
   setSubtitle((S.key.endsWith("_r") ? S.stops[0].name : "岡山駅前（駅前広場の新停留場）") + "。" + departure);
   Snd.init(); Snd.hush(); S._appr=false; scheduleRailPA(annStart,600,true);
   Trams.populate(S.key, S.pos, S.vehicle); Traffic.reset(); }
+/* JR West extended conventional driving from the N02-25 physical network.
+   It is separate from the surveyed/hand-tuned Okayama routes and services. */
+const JRWest = (() => {
+  const base="data/jr_west/", root=new THREE.Group(), world=new THREE.Group();
+  const projection={lat:34.66551000032155,lon:133.91967999999633};
+  const kx=Math.cos(projection.lat*Math.PI/180)*111320, kz=110540;
+  const files=new Map(), terrainTiles=new Map(), groundMeshes=new Map(), trackMeshes=new Map();
+  let index=null, loadIndex=null, active=null, tickAt=-Infinity, far=null;
+  const railGrid=new Map();
+  const saveKey="okaden.jrwest";
+  const len=(a,b)=>Math.hypot(b[0]-a[0],b[2]-a[2]);
+  const validId=n=>/^\d{1,3}$/.test(String(n));
+  const e=(tag,text)=>{ const a=document.createElement(tag); if(text!=null) a.textContent=text; return a; };
+  const getIndex=()=>loadIndex || (loadIndex=getJSON(base+"index.json").then(v=>index=v).catch(err=>{loadIndex=null;throw err;}));
+  function selection(){
+    try { const q=new URLSearchParams(location.search); if(PAGE==="play"){if(!q.has("west"))return null;
+      return {id:q.get("west"),a:q.get("wa"),b:q.get("wb"),loop:q.get("wl")==="1",vk:q.get("wv")}; }
+      return JSON.parse(localStorage.getItem(saveKey)||"null");
+    } catch { return null; }
+  }
+  function clearSelection(){ if(PAGE!=="play") try{localStorage.removeItem(saveKey);}catch{} }
+  function addMenu(head,list,time,fillVeh){
+    const button=e("button","JR西日本・在来線（広域）"); button.type="button"; button.className="hstart-opt"; button.dataset.cat="west";
+    button.style.borderColor="#266995"; head.appendChild(button);
+    function show(){
+      head.querySelectorAll(".hstart-opt").forEach(x=>x.classList.toggle("on",x===button));
+      list.replaceChildren(e("p","広域路線を読み込み中…")); time.style.display="none";
+      JRSEL.west=null; JRSEL.dep=null; JRSEL.cat={id:"west"}; JRSEL.typ=null;
+      const panel=e("div"); panel.style.cssText="grid-column:1/-1;display:grid;gap:9px;max-width:680px";
+      const info=e("p","国の線路データに基づく簡易運転。地形・駅・車両・ダイヤは近似です。");
+      const line=e("select"), a=e("select"), b=e("select"), loop=e("input");
+      loop.type="checkbox"; line.id="west-line"; a.id="west-from"; b.id="west-to"; loop.id="west-loop";
+      const row=(label,input)=>{const r=e("label"); r.style.cssText="display:grid;grid-template-columns:6.5em minmax(0,1fr);align-items:center;gap:5px";
+        r.append(e("span",label),input); input.style.cssText="min-width:0;font:inherit;padding:7px;border:1px solid #888;border-radius:7px";return r;};
+      const lr=row("環状線を一周",loop), swap=e("button","出発駅と到着駅を入れ替え"); swap.type="button"; swap.className="hstart-opt";
+      panel.append(info,row("路線",line),row("出発駅",a),row("到着駅",b),lr,swap);
+      getIndex().then(I=>{
+        if(!button.isConnected || !button.classList.contains("on"))return;
+        const prev=selection();
+        const options=(s,items)=>s.replaceChildren(...items.map(([id,txt])=>{let o=e("option",txt);o.value=id;return o;}));
+        const choice=()=>I.lines.find(x=>String(x.id)===line.value);
+        function save(){
+          const L=choice(), p={id:line.value,a:a.value,b:b.value,loop:loop.checked&&L.source==="大阪環状線"};
+          JRSEL.west=p; JRSEL.dep=null; if(PAGE!=="play") try{localStorage.setItem(saveKey, JSON.stringify(p));}catch{}
+          fillVeh(L.diesel?"tsuyama":"sanyo",L.diesel?"jr_kiha47":"jr_u227_2");
+          applyMenu();
+        }
+        function ends(want){
+          const L=choice(), grp=L.stations.find(([n])=>n===a.value)?.[1]||[];
+          const names=L.stations.filter(([n,g])=>n!==a.value&&g.some(c=>grp.includes(c)));
+          options(b,names.map(([n])=>[n,n]));
+          if(names.some(([n])=>n===want)) b.value=want;
+          lr.hidden=L.source!=="大阪環状線"; lr.style.display=lr.hidden?"none":"grid";
+          if(lr.hidden) loop.checked=false;
+          b.disabled=loop.checked; swap.disabled=loop.checked;
+          save();
+        }
+        function stations(from,to){
+          const L=choice(); options(a,L.stations.map(([n])=>[n,n]));
+          if(L.stations.some(([n])=>n===from)) a.value=from;
+          ends(to);
+        }
+        options(line,I.lines.map(L=>[L.id,L.name]));
+        line.value=I.lines.some(L=>String(L.id)===String(prev?.id))?String(prev.id):String(I.lines.find(L=>L.source==="山陽線").id);
+        loop.checked=!!prev?.loop&&choice().source==="大阪環状線";
+        stations(prev?.a||"岡山",prev?.b||"広島");
+        line.onchange=()=>{loop.checked=false;stations();}; a.onchange=()=>ends(b.value);
+        b.onchange=save; loop.onchange=()=>ends(b.value);
+        swap.onclick=()=>{const old=a.value;a.value=b.value;ends(old);};
+        list.replaceChildren(panel);
+      }).catch(()=>{ if(button.isConnected&&button.classList.contains("on")) list.replaceChildren(e("p","広域路線のデータを読み込めません。別の路線を開いてから選び直してください。")); });
+    }
+    button.addEventListener("click",show);
+    // Restore only on a page rebuild or play-page navigation, not on regular route changes.
+    if(selection()) button.click();
+  }
+  function addParams(q){const p=JRSEL?.west;if(!p)return; q.set("wv",JRSEL.vkey||"");q.set("west",p.id);q.set("wa",p.a);q.set("wb",p.b); if(p.loop)q.set("wl","1");}
+  function graph(id){
+    if(!validId(id)) return Promise.reject(new Error("Invalid line"));
+    if(!files.has(id)) files.set(id,getJSON(base+id+".json").then(g=>{
+      const p=g.nodes.map(([x,z,y])=>[x/10,y/10,z/10]), adj=p.map(()=>[]);
+      for(const [a,b] of g.edges){const w=len(p[a],p[b]);if(w<.005)continue;adj[a].push([b,w]);adj[b].push([a,w]);}
+      return {p,adj,stations:new Map(g.stations.map(([s,n])=>[s,n]))};
+    }).catch(err=>{files.delete(id);throw err;}));
+    return files.get(id);
+  }
+  function walkGraph(g,from,to,exclude=-1,reverse=false){
+    const targets=new Set(to), prev=new Int32Array(g.p.length).fill(-1), dist=new Float64Array(g.p.length).fill(Infinity), heap=[];
+    const push=(u,d)=>{let i=heap.length;heap.push([u,d]);while(i){const v=(i-1)>>1;if(heap[v][1]<=d)break;heap[i]=heap[v];i=v;}heap[i]=[u,d];};
+    const pop=()=>{const v=heap[0], tail=heap.pop();if(!heap.length)return v;let i=0;for(;;){let j=i*2+1;if(j>=heap.length)break;if(j+1<heap.length&&heap[j+1][1]<heap[j][1])j++;if(heap[j][1]>=tail[1])break;heap[i]=heap[j];i=j;}heap[i]=tail;return v;};
+    for(const u of from){dist[u]=0;push(u,0);}
+    while(heap.length){
+      const [u,d]=pop();if(d!==dist[u])continue;
+      if(targets.has(u)){const out=[u];while(prev[out.at(-1)]>=0)out.push(prev[out.at(-1)]);return out.reverse();}
+      const edges=reverse?[...g.adj[u]].reverse():g.adj[u];
+      for(const [v,w] of edges){if(v===exclude||d+w>=dist[v])continue;dist[v]=d+w;prev[v]=u;push(v,d+w);}
+    }
+    return null;
+  }
+  function path(g,pick,flip){
+    const from=g.stations.get(pick.a),to=g.stations.get(pick.b);
+    if(!from||!to||(!pick.loop&&pick.a===pick.b))return null;
+    if(!pick.loop)return walkGraph(g,from,to);
+    for(const u of from){
+      const choices=g.adj[u].map(([a])=>a);
+      for(let i=0;i<choices.length;i++){
+        const a=choices[i], b=choices[(i+1)%choices.length];if(a===b)continue;
+        const p=walkGraph(g,[a],[b],u); if(p&&p.reduce((sum,q,j)=>sum+(j?len(g.p[q],g.p[p[j-1]]):0),0)>8000)
+          return flip?[u,...p.reverse(),u]:[u,...p,u];
+      }
+    }
+    return null;
+  }
+  function pixels(x,z){
+    const t=2**index.zoom*256, phi=(projection.lat-z/kz)*Math.PI/180;
+    return [(projection.lon+x/kx+180)*t/360-.5,(1-Math.asinh(Math.tan(phi))/Math.PI)*t/2-.5];
+  }
+  const tileKey=(a,b)=>a+"_"+b;
+  function demGet(k){
+    if(!terrainTiles.has(k)){ const p=fetchOK(base+"dem/"+k+".bin").then(r=>r.arrayBuffer()).then(buf=>{
+      if(buf.byteLength!==131072)throw new Error("Invalid DEM "+k);
+      const data=new Int16Array(buf); terrainTiles.set(k,data);return data;
+    }).catch(()=>{terrainTiles.delete(k);return null;}); terrainTiles.set(k,p); }
+    return terrainTiles.get(k);
+  }
+  function demHeight(x,z){
+    const [px,py]=pixels(x,z), ix=Math.floor(px),iy=Math.floor(py),u=px-ix,v=py-iy;
+    let h=0,w=0;
+    for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+      const X=ix+i,Y=iy+j,A=Math.floor(X/256),B=Math.floor(Y/256),q=terrainTiles.get(tileKey(A,B)), wt=(i?u:1-u)*(j?v:1-v);
+      if(q instanceof Int16Array){h+=q[(Y-B*256)*256+X-A*256]*wt;w+=wt;}
+    }
+    return w?h/w:null;
+  }
+  async function loadTerrain(points){
+    const available=new Set(index.dem.map(([x,y])=>tileKey(x,y))), needed=new Set();
+    for(const [x,y,z] of points)for(const [dx,dz] of [[0,0],[4500,4500],[-4500,4500],[4500,-4500],[-4500,-4500]]){
+      const [px,py]=pixels(x+dx,z+dz), k=tileKey(Math.floor(px/256),Math.floor(py/256));
+      if(available.has(k))needed.add(k);
+    }
+    // Keep a bounded request fan-out; only the selected route's corridor loads.
+    const all=[...needed];for(let i=0;i<all.length;i+=8) await Promise.all(all.slice(i,i+8).map(demGet));
+    for(const k of terrainTiles.keys())if(!needed.has(k))terrainTiles.delete(k);
+  }
+  function mix(a,b,t){return a.map((v,i)=>v+(b[i]-v)*t);}
+  function routeTrack(g,nodes,from,to,vkey,flip){
+    const raw=nodes.map(i=>g.p[i].slice()), speedMax=VEHICLES[vkey].vmax;
+    if(raw.length<2||len(raw[0],raw[1])<.005)return null;
+    const a=raw[0],b=raw.at(-1), pad=VEHICLES[vkey].len/2+19;
+    const tail=(p,q)=>{const d=len(p,q);return [p[0]+(p[0]-q[0])/d*pad,p[1],p[2]+(p[2]-q[2])/d*pad];};
+    raw.unshift(tail(a,raw[1])); raw.push(tail(b,raw.at(-2)));
+    const arc=[0]; for(let j=1;j<raw.length;j++)arc.push(arc.at(-1)+len(raw[j-1],raw[j]));
+    const n=Math.ceil(arc.at(-1)/8),track=[],position=[],ground=[];
+    for(let j=0,k=0;j<=n;j++){
+      const s=j*arc.at(-1)/n;while(k<raw.length-2&&arc[k+1]<s)k++;
+      const p=mix(raw[k],raw[k+1],(s-arc[k])/(arc[k+1]-arc[k]));
+      position.push(s);let y=demHeight(p[0],p[2])??p[1];
+      if(dataIn(p[0],p[2],10)&&Car.G){const gy=Car.hAt(p[0],p[2],y);if(Number.isFinite(gy))y=gy;}
+      ground.push(y);track.push(p);
+    }
+    const smoothed=ground.map((v,j)=>{let sum=0, w=0;for(let k=Math.max(0,j-5);k<=Math.min(j+5,n);k++){const f=6-Math.abs(k-j);sum+=ground[k]*f;w+=f;}return Math.min(sum/w, v+7)+1.1;});
+    for(let i=1;i<=n;i++)smoothed[i]=Math.min(smoothed[i],smoothed[i-1]+.032*(position[i]-position[i-1]));
+    for(let i=n-1;i>=0;i--)smoothed[i]=Math.min(smoothed[i],smoothed[i+1]+.032*(position[i+1]-position[i]));
+    for(let i=0;i<=n;i++)track[i][1]=smoothed[i];
+    const physical=[0];for(let i=1;i<=n;i++)physical.push(physical.at(-1)+len(track[i],track[i-1]));
+    const actual=s=>{const i=Math.max(0,Math.min(n-1,Math.floor(s*n/arc.at(-1)))); const f=(s-position[i])/(position[i+1]-position[i]);return physical[i]+f*(physical[i+1]-physical[i]);};
+    const labels=new Map();for(const [name,ns] of g.stations)for(const id of ns)if(!labels.has(id))labels.set(id,name);
+    const defs=[[from,actual(arc[1])]], used=new Set([from,to]);let last=defs[0][1], end=actual(arc.at(-2));
+    for(let i=1;i<nodes.length-1;i++){
+      const name=labels.get(nodes[i]),s=actual(arc[i+1]);
+      if(name&&!used.has(name)&&s-last>60&&end-s>60){defs.push([name,s]);used.add(name);last=s;}
+    }
+    defs.push([to,end]);
+    const length=VEHICLES[vkey].len, byStop=defs.map(([name,cen])=>({name,cen,arc:cen+length/2,plat:15}));
+    if(byStop.at(-1).arc>=physical.at(-1))return null;
+    let nextStop=0;
+    const speed=track.map((p,i)=>{
+      const A=track[Math.max(0,i-4)],B=track[Math.min(n,i+4)];
+      const cross=Math.abs((p[0]-A[0])*(B[2]-p[2])-(p[2]-A[2])*(B[0]-p[0]));
+      const radius=cross>.01?len(A,p)*len(p,B)*len(A,B)/(2*cross):1e9;
+      while(nextStop<byStop.length&&byStop[nextStop].cen<physical[i]-180)nextStop++;
+      const inStation=nextStop<byStop.length&&byStop[nextStop].cen<physical[i]+180;
+      return Math.max(25,Math.floor(Math.min(speedMax,inStation?65:105,3.6*Math.sqrt(1.1*radius))/5)*5);
+    });
+    return {track,stops:byStop,speed,physical,refs:null};
+  }
+  async function prepare(pick,vkey,turn=false,existing=null){
+    await getIndex();
+    const L=index.lines.find(l=>String(l.id)===String(pick.id));
+    if(!L || !validId(pick.id))throw new Error("Unknown route");
+    const g=await graph(String(pick.id)), nodes=path(g,pick,turn);
+    if(!nodes || nodes.length<2)throw new Error("No rail connection");
+    if(!existing)await loadTerrain(nodes.map(i=>g.p[i]));
+    const def=routeTrack(g,nodes,pick.a,pick.loop?pick.a:pick.b,vkey,turn);
+    if(!def)throw new Error("Invalid station limits");
+    const key="jr_west_"+L.id+"_"+pick.a+"_"+(pick.loop?"loop":pick.b), tag=turn?"r":"f";
+    const Lfake={key:"west",el:new Uint8Array(1),n:1,dir:0};
+    const to=def.stops.at(-1).name;
+    return {...def,name:L.name+" "+(pick.loop?"環状運転":to+"行き"),dest:to,signals:[],line:"sanyo",vkey,key:key+"_"+tag,
+      jr:{L:Lfake,dir:1,a0:0,len:VEHICLES[vkey].len}, west:{pick,turn}, corridor:{key:"west",inward:turn,from:pick.a,to,terminal:to}};
+  }
+  const mats={rail:new THREE.MeshLambertMaterial({color:0x909092,side:THREE.DoubleSide}),ballast:new THREE.MeshLambertMaterial({color:0x635e54,side:THREE.DoubleSide}),
+    plat:new THREE.MeshLambertMaterial({color:0x777773,side:THREE.DoubleSide}),line:new THREE.MeshLambertMaterial({color:0xe2c058,side:THREE.DoubleSide}),
+    grass:new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})};
+  scene.add(root,world);
+  function dispose(group,m){group.remove(m);m.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.userData.ownMaterial){o.material.map?.dispose();o.material.dispose();}});}
+  function reset(){
+    active=null;tickAt=-Infinity;railGrid.clear();if(far){far.visible=true;far=null;}
+    for(const [i,m] of trackMeshes){dispose(root,m);trackMeshes.delete(i);}
+    for(const [i,m] of groundMeshes){dispose(world,m);groundMeshes.delete(i);}
+  }
+  function mount(route){
+    reset();active=route;far=scene.getObjectByName("farTerrain");if(far)far.visible=false;
+    for(const p of route.track){const k=tileKey(Math.floor(p[0]/128),Math.floor(p[2]/128));if(!railGrid.has(k))railGrid.set(k,[]);railGrid.get(k).push(p);}
+    const p=route.track[0];tick({x:p[0],z:p[2]},true);
+  }
+  function terrainLevel(x,z,h){
+    const ix=Math.floor(x/128),iz=Math.floor(z/128);let distance=90**2,y=h;
+    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)for(const p of railGrid.get(tileKey(ix+i,iz+j))||[]){
+      const d=(p[0]-x)**2+(p[2]-z)**2;if(d<distance){distance=d;y=p[1];}
+    }
+    const t=Math.min(1,Math.max(0,(Math.sqrt(distance)-36)/54));return Math.min(h,y-.55+(h-y+.55)*t);
+  }
+  function point(i,off,h){const t=active.track,p=t[i],a=t[Math.max(0,i-1)],b=t[Math.min(t.length-1,i+1)],d=len(a,b)||1;return [p[0]-(b[2]-a[2])/d*off,p[1]+h,p[2]+(b[0]-a[0])/d*off];}
+  function strip(group,begin,end,offA,offB,h,mat){
+    const p=[];for(let i=begin;i<end;i++){ const a=point(i,offA,h),b=point(i,offB,h),c=point(i+1,offA,h),d=point(i+1,offB,h);p.push(...a,...c,...b,...b,...c,...d); }
+    if(!p.length)return;const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p,3));g.computeVertexNormals();
+    const m=new THREE.Mesh(g,mat);group.add(m);
+  }
+  function stopSign(group,i,name){
+    const c=document.createElement("canvas");c.width=512;c.height=96;const ctx=c.getContext("2d");ctx.fillStyle="#fbfcfa";ctx.fillRect(0,0,512,96);
+    ctx.fillStyle="#1665a3";ctx.fillRect(0,70,512,20);ctx.font="bold 53px sans-serif";ctx.textAlign="center";ctx.fillStyle="#1d292f";ctx.fillText(name,256,63,490);
+    const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(4.5,.85),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));
+    const t=active.track,a=t[Math.max(0,i-1)],b=t[Math.min(t.length-1,i+1)];
+    m.position.set(...point(i,3.5,2.35));m.rotation.y=Math.atan2(-(b[2]-a[2]),b[0]-a[0]);m.userData.ownMaterial=true;group.add(m);
+  }
+  function makeTrack(k){
+    const a=k*72,b=Math.min(active.track.length-1,a+72), group=new THREE.Group();
+    strip(group,a,b,-2,2,-.09,mats.ballast);
+    for(const f of [-.54,.54])strip(group,a,b,f-.036,f+.036,.1,mats.rail);
+    for(const st of active.stops){
+      const c=active.physical, start=st.cen-55,end=st.cen+55;let i=a,j=b;
+      if(c[b]<start||c[a]>end)continue;
+      while(i<b&&c[i]<start)i++;while(j>i&&c[j]>end)j--;
+      strip(group,i,j,1.51,5.6,1.05,mats.plat);strip(group,i,j,1.78,1.9,1.053,mats.line);
+      for(let m=i;m<j;m++)if(c[m]<=st.cen&&c[m+1]>st.cen){stopSign(group,m,st.name);break;}
+    }
+    root.add(group);trackMeshes.set(k,group);
+  }
+  function land(tx,tz){
+    const side=1152, cells=24, g=new THREE.BufferGeometry(), pos=[], colors=[], ind=[];
+    const color=new THREE.Color(), x0=tx*side,z0=tz*side;
+    for(let j=0;j<=cells;j++)for(let i=0;i<=cells;i++){
+      const x=x0+i*side/cells,z=z0+j*side/cells,h=demHeight(x,z)??0;
+      pos.push(x,terrainLevel(x,z,h>0?h-.45:-.14),z);
+      if(h<=0)color.set(0x527d95);else color.setHSL(.25,.17+Math.min(.16,h*.001),.38-Math.min(.14,h*.00032)+(Math.sin(x*.017+z*.013)+Math.cos(x*.011-z*.019))*.018);
+      colors.push(color.r,color.g,color.b);
+    }
+    for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){
+      const a=j*(cells+1)+i,b=a+cells+1;
+      if(dataIn(x0+(i+.5)*side/cells,z0+(j+.5)*side/cells,28))continue;
+      ind.push(a,b,a+1,b,b+1,a+1);
+    }
+    g.setIndex(ind);g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));g.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();
+    const m=new THREE.Mesh(g,mats.grass);m.name="westTerrain";world.add(m);return m;
+  }
+  function tick(c,force=false){
+    if(!active||(!force&&performance.now()-tickAt<250))return;
+    tickAt=performance.now();
+    const chunks=Math.ceil((active.track.length-1)/72),near=new Set();
+    for(let k=0;k<chunks;k++){
+      const p=active.track[Math.min(active.track.length-1,k*72+36)];
+      if(Math.hypot(p[0]-c.x,p[2]-c.z)<2700){near.add(k);if(!trackMeshes.has(k))makeTrack(k);}
+    }
+    for(const [k,m] of trackMeshes)if(!near.has(k)){dispose(root,m);trackMeshes.delete(k);}
+    const ax=Math.floor(c.x/1152),az=Math.floor(c.z/1152),keep=new Set();
+    for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
+      const k=tileKey(ax+i,az+j);keep.add(k);if(!groundMeshes.has(k))groundMeshes.set(k,land(ax+i,az+j));
+    }
+    for(const [k,m] of groundMeshes)if(!keep.has(k)){dispose(world,m);groundMeshes.delete(k);}
+  }
+  const defaultVehicle=async p=>(await getIndex()).lines.find(r=>String(r.id)===String(p.id))?.diesel?"jr_kiha47":"jr_u227_2";
+  return {addMenu,clearSelection,addParams,selection,prepare,mount,tick,reset,defaultVehicle};
+})();
+
 /* ---------------- v35: JR・新幹線を運転する ---------------- */
 let JRSEL = null;
 /* v151: 路線一覧を自動で作り直すとき（play.html の読み込み中など）の既定の選択（先頭 = 山陽新幹線）のクリックを、利用者の選択として保存しない。
    以前は読み込み中にこの保存がメニューで選んだ路線を上書きし、JR は何を選んでも新幹線で始まっていた */
 let JR_AUTO = 0;
 function leaveJR(){
-  JR.end(); Cab.setDial(60, 6); Cab.setNotches(4, 5, false);
+  JRWest.reset(); JR.end(); Cab.setDial(60, 6); Cab.setNotches(4, 5, false);
   if(VEHICLES[S.vehicle] && VEHICLES[S.vehicle].jr){ const o=document.querySelector(".veh-opt.on"); S.vehicle=o?o.dataset.veh:"momo"; setVehicle(S.vehicle); }
   if(/^jr_/.test(S.key||"")){ const r=document.querySelector("#routes .route-opt.on"); S.key=r?r.dataset.key:"higashi"; }
 }
@@ -16015,7 +16303,7 @@ function buildJRPicker(){
     T.deps.forEach((d,i)=>{ const o=document.createElement("option"); o.value=i; o.textContent=hhmm(d.t)+"  "+(d.name||d.kind)+"  "+d.dest+"行き"+(d.plat?"（"+d.plat+"番のりば）":""); sel.appendChild(o); if(best<0 && d.t>=n) best=i; });
     k=best<0?0:best; if(JRSEL.wantT!=null){ const j=T.deps.findIndex(d=>d.t===JRSEL.wantT); if(j>=0) k=j; JRSEL.wantT=null; } sel.value=String(k); pickTime(); };
   sel.addEventListener("change",pickTime);
-  const pickCat=(c,b)=>{ head.querySelectorAll(".hstart-opt").forEach(x=>x.classList.toggle("on",x===b)); JRSEL.cat=c; list.innerHTML="";
+  const pickCat=(c,b)=>{ if(!JR_AUTO) JRWest.clearSelection(); JRSEL.west=null; head.querySelectorAll(".hstart-opt").forEach(x=>x.classList.toggle("on",x===b)); JRSEL.cat=c; list.innerHTML="";
     const ts=types[c.id].slice();
     for(const def of corridorDefs().filter(d=>d.cat===c.id)) ts.push({inbound:true,def,k:"in|"+def.key});
     for(const k of JR_IN[c.id]){ const d=byKey(k); if(d) ts.push({inbound:true,def:d,k:"in|"+k}); }
@@ -16039,6 +16327,7 @@ function buildJRPicker(){
       const vb=prev.veh&&vw.querySelector('.veh-opt[data-veh="'+prev.veh+'"]'); if(vb) vb.click(); }
     else head.querySelector(".hstart-opt").click();
   } finally { JR_AUTO--; }
+  JRWest.addMenu(head,list,tbox,fillVeh);
 }
 /* v96: alert() は全画面表示やスマホのアプリ内ブラウザで操作を止めてしまうので、画面の中に出す */
 function uiNotice(msg){ let el=$("ui-notice"); if(!el){ el=document.createElement("div"); el.id="ui-notice"; el.setAttribute("role","alert");
@@ -16051,6 +16340,8 @@ function restoreJRPick(o){ if(!o || !JRSEL) return; const w=$("jr-routes"); if(!
   const cb=o.cat && w.querySelector('.hstart-opt[data-cat="'+o.cat+'"]'); if(cb) cb.click();
   if(o.veh){ const vb=document.querySelector('#jr-vehs .veh-opt[data-veh="'+o.veh+'"]'); if(vb) vb.click(); } }
 function beginJR(){
+  const west=PAGE==="play"?JRWest.selection():JRSEL?.west;
+  if(west){ beginJRWest(west); return; }
   if(!JRSEL || !JRSEL.def){ uiNotice("JR の線路データを読み込めませんでした。ページを読み込み直してください。"); return; }
   Clock.reset(); const def=JRSEL.def, vk=JRSEL.vkey, dp=JRSEL.dep;
   const branch=def.branch||(dp&&departureCorridor(dp));
@@ -16071,7 +16362,11 @@ function beginJR(){
     Clock.startService(dp.t);
     r.serviceDeparture=dp;
   }
+  startJRRoute(r,key,vk);
+}
+function startJRRoute(r,key,vk){
   r.timetable=jrDrivingTable(r,S.clock);
+  if(r.west) JRWest.mount(r); else JRWest.reset();
   S.routes[key]=r; S.vehicle=vk; S.mode="tram"; Car.stop(); $("carui").classList.remove("on");
   setupRoute(key,false); setVehicle(vk); S.baseKey=key; S._camD=null; mapCache=null; JR.begin(r); Cab.setDial(VEH().dial, Math.round(VEH().dial/VEH().dstep)); Cab.setNotches(NP(), NB(), !!VEH().hs, VEH().mk === "u227" ? "urara" : VEH().mk === "ml223" ? "commuter" : "jr2"); buildNotchBar(); S.mc=0; S.bv=0; applyHandles();
   $("route-name").textContent=S.route.name; $("next-stop").textContent=S.stops[1]?S.stops[1].name:S.stops[0].name; $("stop-seq").textContent="1 / "+Math.max(1,S.stops.length-1);
@@ -16082,9 +16377,40 @@ function beginJR(){
   Snd.init(); Snd.hush(); S._appr=false;
   scheduleRailPA(annStart,850,true);
   Trams.populate(null, 0, "none"); Traffic.reset(); }
+let westStarting=false;
+async function beginJRWest(pick){
+  if(westStarting) return;
+  westStarting=true;
+  const btn=$("start"),lab=$("start-label"), old=lab.textContent;
+  btn.disabled=true; lab.textContent="広域の線路・地形を準備中…";
+  try{
+    const vk=VEHICLES[pick.vk]?.jr&&!VEHICLES[pick.vk].hs?pick.vk:(await JRWest.defaultVehicle(pick));
+    const r=await JRWest.prepare(pick,vk);
+    Clock.reset(); startJRRoute(r,r.key,vk);
+  }catch(err){console.warn("JR West",err);uiNotice("この広域区間の線路データを読み込めませんでした。");}
+  finally{westStarting=false;btn.disabled=false;lab.textContent=old;}
+}
+async function turnBackWest(){
+  if(westStarting) return;
+  westStarting=true;
+  try{
+    const r=S.route, w=r.west, p=w.pick, vk=S.vehicle;
+    const d=await JRWest.prepare({...p,a:p.loop?p.a:p.b,b:p.loop?p.b:p.a},vk,!w.turn,r);
+    const score=S.score,hits=S.comfortHits;
+    $("finish-overlay").classList.remove("on");
+    fadeMsg("運転台を交換します…",()=>{
+      delete S.routes[r.key]; JRWest.mount(d); S.routes[d.key]=d; setupRoute(d.key,false); S.baseKey=d.key;
+      S.score=score; S.comfortHits=hits; S._openedAt=-1;
+      S.bv=2; applyHandles(); JR.begin(d); S.running=true;
+      $("door").textContent="開"; afterTurn();
+    });
+  }catch(err){console.warn("JR West turnback",err);uiNotice("折り返しの線路を読み込めませんでした。");}
+  finally{westStarting=false;}
+}
 $("start").addEventListener("click",()=>{ if($("start").disabled) return; applyMenu(); const sel=document.querySelector(".mode-opt.on"); const m=sel ? sel.dataset.mode : S.mode;
+  if(m==="jr" && PAGE!=="play" && document.querySelector('.hstart-opt.on[data-cat="west"]') && !JRSEL?.west){ uiNotice("広域の路線データを読み込み中です。"); return; }
   if(PAGE==="menu"){ try { Prefs.save(); } catch(e){} $("start").disabled=true; $("start-label").textContent="開始の準備中…";
-    const params=new URLSearchParams({m}); if(DriveView.focused) params.set("cab","1"); if(PAGE_VERSION) params.set("v",PAGE_VERSION); if(m==="walk") params.set("start",$("walk-start").value); if(m==="bus" && S.busKey) params.set("br",S.busKey);
+    const params=new URLSearchParams({m}); if(DriveView.focused) params.set("cab","1"); if(PAGE_VERSION) params.set("v",PAGE_VERSION); if(m==="walk") params.set("start",$("walk-start").value); if(m==="bus" && S.busKey) params.set("br",S.busKey); if(m==="jr") JRWest.addParams(params);
     location.href="play.html?"+params; return; }
   if(m==="walk") Walk.start(); else if(m==="car") beginCar(); else if(m==="bus") beginBus(); else if(m==="heli") beginHeli(); else if(m==="jr") beginJR(); else beginRide(); });
 function beginHeli(){
@@ -16203,7 +16529,7 @@ function applyMenu(){
   const q = (s) => document.querySelector(s), txt = (e) => e ? e.textContent.trim() : "";
   let l1 = "", l2 = "", ic = C.ic;
   if(m === "tram"){ l1 = "路面電車 " + txt(q("#routes .route-opt.on strong")); l2 = txt(q("#routes .route-opt.on .dir")).replace(/（.*$/, ""); }
-  else if(m === "jr"){ l1 = txt(q("#jr-routes .route-opt.on strong")) || "JR・新幹線"; l2 = txt(q("#jr-vehs .veh-opt.on b")); }
+  else if(m === "jr"){ l1 = JRSEL?.west ? JRSEL.west.a+" → "+(JRSEL.west.loop?"環状運転":JRSEL.west.b) : txt(q("#jr-routes .route-opt.on strong")) || "JR・新幹線"; l2 = txt(q("#jr-vehs .veh-opt.on b")); }
   else if(m === "bus"){ const o = q("#bus-routes .route-opt.on"); l1 = o ? o.dataset.l1 : "両備バス 314"; l2 = o ? o.dataset.l2 : "西大寺線 岡山駅東口 → 東山"; }
   else if(m==="walk"){ const ws=$("walk-start"); l1="徒歩"; l2=(ws && ws.selectedOptions[0] ? ws.selectedOptions[0].textContent : "岡山駅前電停")+"から出発"; }   // v97: 選んだ出発地点を行先表示に
   else if(car){ ic = truck ? "truck" : bike ? "bike" : "car"; const vl = truck ? "トラック" : bike ? "バイク" : "乗用車", qd = mis ? Quest.def(Quest.sel.car) : null;
