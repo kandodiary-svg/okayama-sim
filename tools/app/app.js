@@ -23,15 +23,21 @@ const S = {
 const DriveView = (() => {
   const controls = document.querySelectorAll("[data-drive-focus]");
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  // v224: 「補助を隠す」の状態をこのブラウザに保存し、次に開いたときも同じにする（?cab=1 なら常に隠す）
+  const KEY = "oka_driveFocus";
   let enabled = new URLSearchParams(location.search).get("cab") === "1";
+  if(!enabled){ try { enabled = localStorage.getItem(KEY) === "1"; } catch(e){} }
   function apply(){
     document.body.classList.toggle("drive-focus", enabled);
     for(const b of controls){
       b.setAttribute("aria-pressed", String(enabled));
-      b.title = enabled ? "運転補助を表示（F2）" : "画面の運転補助を隠す（F2）";
+      b.setAttribute("aria-label", enabled ? "運転補助を表示" : "運転補助を隠す");
+      b.title = enabled ? "隠した運転補助（案内・計器の板・地図）をもう一度表示（F2）" : "画面の運転補助（案内・計器の板・地図）を隠す（F2）。設定は保存されます";
+      const f = b.querySelector(".focus-full");
+      if(f) f.textContent = enabled ? "補助を表示" : "補助を隠す";
     }
   }
-  function toggle(){ enabled = !enabled; apply(); }
+  function toggle(){ enabled = !enabled; try { localStorage.setItem(KEY, enabled ? "1" : "0"); } catch(e){} apply(); }
   for(const b of controls) b.addEventListener("click", toggle);
   addEventListener("keydown", e => {
     if(e.key !== "F2" || e.repeat || typing()) return;
@@ -4248,7 +4254,7 @@ async function loadAll(){
   let tj=null;
   try { Trams.init(rt); tj = await JP.traffic; if(tj){ raiseLimits(tj); Traffic.init(tj); } } catch(e){ console.warn("traffic", e); }
   await _memlog("traffic");
-  try { const sj = await JP.signals; buildSignals(sj, rt); } catch(e){ console.warn("signals", e); }
+  try { const sj = await JP.signals; S._sigLamps = sj; buildSignals(sj, rt); } catch(e){ console.warn("signals", e); }
   FgStreet.place().catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
   await _memlog("signals");
   try { const pj = await JP.peds; if(pj) Peds.init(pj); } catch(e){ console.warn("peds", e); }
@@ -8787,6 +8793,18 @@ function phaseState(g, ph, t){
   return u<W[1]?0:(u<W[1]+Y_T?1:2);
 }
 function lampState(x,z,fx,fz,t,main){ return 0; }   // 旧方式（未使用）
+/* v224: 路面電車の線路の中心から約 2m 以内か（車体の幅 2.4m＋余裕）。歩行者用信号の柱が電停の島の端で線路の上に立ち、
+   電車に乗っていると柱が車内をすり抜けていた（市内で 14 本）。0.5m 升で持つ */
+let _tramNear = null;
+function nearTramTrack(x, z){
+  if(!_tramNear){ const rt = S.routes; if(!rt) return false; const M = new Set(), C = 0.5, R = 2.2;
+    for(const k of ["higashi", "seiki", "higashi_r", "seiki_r"]){ const T = rt[k] && rt[k].track; if(!T) continue;
+      for(let i = 1; i < T.length; i++){ const a = T[i - 1], b = T[i], L = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.max(1, Math.ceil(L / 0.4));
+        for(let j = 0; j <= n; j++){ const px = a[0] + (b[0] - a[0]) * j / n, pz = a[2] + (b[2] - a[2]) * j / n, i0 = Math.floor((px - R) / C), i1 = Math.floor((px + R) / C), k0 = Math.floor((pz - R) / C), k1 = Math.floor((pz + R) / C);
+          for(let u = i0; u <= i1; u++) for(let v = k0; v <= k1; v++) if(Math.hypot((u + 0.5) * C - px, (v + 0.5) * C - pz) < R) M.add(u * 65536 + v); } } }
+    _tramNear = M; }
+  return _tramNear.has(Math.floor(x / 0.5) * 65536 + Math.floor(z / 0.5));
+}
 const lampOn = [new THREE.Color(0x28e0a0), new THREE.Color(0xffc320), new THREE.Color(0xff3b2b)];
 const lampOff = new THREE.Color(0x202326);
 let lampMesh=null, lampData=[];
@@ -10198,6 +10216,7 @@ const Traffic = (()=>{
       c.junctionWait = d<10 && c.v<2 ? c.junctionWait+dt : 0;
       J.waiting.push({c,turn,d});
     }
+    const PJ=playerJunction(t);
     for(const J of busyJunctions){
       const order=q=>Math.max(0,q.d)/Math.max(2.3,q.c.v)+(q.turn.kind==="r"?1.8:q.turn.kind==="l"?0.65:0)-Math.min(9,q.c.junctionWait)*0.4;
       J.waiting.sort((a,b)=>order(a)-order(b)||a.c.id-b.c.id);
@@ -10238,15 +10257,43 @@ const Traffic = (()=>{
         /* v137: これから通る交差点の中の線の上を、向かってくる車（逆向き）がいたら入らない。データで交差点の中の線が反対向きの車線に重なっている所
            （例 (500,2880): 北へ向かう線が南へ向かう車線の上を 25m 通る）で、車線を来る車と交差点の中で鼻先を合わせ、動けなくなっていた。
            向かってくる車は交差点の順番待ちの外（まだ車線の上）にいるので、今までの判定では見えなかった */
-        const onc = !conflict && e.c.junctionWait<=60 && e.d<8 && oncomingOn(e.c, e.turn);
+        /* v224: 自分の車（利用者）も見る。以前は交差点の順番待ちに入っていなかったので、青で直進して来る自分の車の前へ、
+           右折のバス・車が曲がって来て「突っ込んで来る」ように見えた。自分の車が交差点に向かって走っていて（止まっていない）、
+           着くまでにこちらが交わる所を抜けきれない時は待つ */
+        const yP = !conflict && PJ && PJ.J===J && yieldToPlayer(J, PJ, e);
+        const onc = !conflict && !yP && e.c.junctionWait<=60 && e.d<8 && oncomingOn(e.c, e.turn);
         e.c.jhHead = headC || onc;   // 向かい合う相手を待っている（見張りで進ませない）
         const forced=e.c.forceT>simNow && !e.c.jhHead;   // v116: 見張りで進ませている車は順番待ちをしない（他の車がこの車を待つ）
-        e.c.junctionHold=(conflict || onc) && !forced;
-        if((!(conflict || onc) || forced) && e.d<5.0) J.active.push(e);
+        e.c.junctionHold=(conflict || onc || yP) && !(forced && !yP);
+        if((!(conflict || onc || yP) || (forced && !yP)) && e.d<5.0) J.active.push(e);
       }
     }
   }
   const busyJunctions=new Set();
+  /* v224: 自分の車が向かっている（中にいる）交差点と、通るかもしれない交差点の中の線。速い時（時速 30km 超）は直進だけ */
+  function playerJunction(t){
+    if(!PLAYER_POS.on || !Car.C.active) return null;
+    const C=Car.C, v=C.v, bl=Car.P.len; if(C.gear==="R" || v<1.5) return null;
+    const h=locate(C.x, C.z, C.yaw, 5, 3).find(q=>q.dot>0.7 && q.d<3 && !(Math.abs(q.y-C.h)>2.6)); if(!h) return null;
+    const pl=segs[h.i], front=h.s+bl/2;
+    if(!pl.lane){ const J=jnode.get(pl.node); return J ? {J, turns:[pl], inside:true, fa:front, v} : null; }
+    if(!pl.next || !pl.next.length) return null;
+    const d=pl.P.len-front; if(d>40 || d/v>6) return null;
+    if(pl.sig){ const stop=pl.sig.s-front, st=phaseState(pl.sig.g, pl.sig.ph, t); if(stop>0.15 && (st===2 || (st===1 && stop>v*v/7))) return null; }
+    let turns=pl.next.map(i=>segs[i]).filter(q=>q && !q.lane && q.kind!=="u"); if(!turns.length) return null;
+    const J=jnode.get(turns[0].node); if(!J) return null;
+    if(v>8.3){ const st=turns.filter(q=>q.kind==="s" || !q.kind); if(st.length) turns=st; }
+    return {J, turns, inside:false, d, v};
+  }
+  function yieldToPlayer(J, PJ, e){
+    for(const tp of PJ.turns){ const r=pathsConflict(J, tp, e.turn); if(!r) continue;
+      if(PJ.inside){ if(PJ.fa-Car.P.len > r.ra[1]+0.5) continue; return true; }
+      const ec=e.c, D=Math.max(0,e.d)+r.rb[1]+ec.type.l, v0=Math.max(0,ec.v);
+      const tE=(-v0+Math.sqrt(v0*v0+2*2.0*D))/2.0, tO=(PJ.d+r.ra[0])/Math.max(0.5,PJ.v);
+      if(tO > tE+2.5) continue;
+      return true; }
+    return false;
+  }
   function register(){
     for(const c of cars){ if(!c.type) continue; Obs.addBody(c.x+c.dx*c.type.l/2, c.z+c.dz*c.type.l/2, c.dx, c.dz, c.type.l, c.type.w/2+0.1, c, c.y); }
   }
@@ -17849,6 +17896,7 @@ const Peds = (() => {
         const x = p.x - fx * 0.9 + rx * side, z = p.z - fz * 0.9 + rz * side;
         if(Car.blocked(x, z) || Car.kindAt(x, z) === 1) continue;
         if(Traffic.laneDist && Traffic.laneDist(x, z, Car.hAt(x, z), 3) < 1.7) continue;   // v107: 車の通る線の上には立てない
+        if(nearTramTrack(x, z)) continue;   // v224: 路面電車の線路の上（電停の島の端）には立てない
         // 灯器は向こう側（渡ってくる人の方）を向く。ここの柱には、向こう側から渡って来る人に見せる灯器
         sigData.push({ x, z, y: Car.hAt(x, z), yaw: Math.atan2(fx, fz), g: e.g, e });
       }
@@ -21092,19 +21140,46 @@ const Rules = (() => {
   const on = (fn) => subs.push(fn);
   const emit = (kind, info) => { for(const f of subs){ try{ f(kind, info); }catch(e){ console.warn("rules", e); } } };
   function reset(){ prev = new Map(); wrongT = 0; cdRed = 0; cdWrong = 0; acc = 0; }
+  /* v224: 判定するのは「自分の車線」（前端にいちばん近い、同じ向きで同じ高さの車線）の信号だけ。以前は 3.4m 以内の車線をすべて見ていたので、
+     隣の右折車線や交差する道の信号で赤信号判定されることがあった。また、その車線の方を向いた灯器（data/signals.json）が無い信号は判定しない
+     （見えない信号で減点しない）。前方の信号は速度計の上に出す（どの信号を見ればよいか分かるように）。 */
+  const vis = new Map(); let lampsByG = null;
+  function seen(i){
+    let v = vis.get(i); if(v !== undefined) return v;
+    const g = Traffic.segs[i], L = S._sigLamps; v = true;
+    if(L && L.length){
+      if(!lampsByG){ lampsByG = new Map(); for(const a of L){ let q = lampsByG.get(a.g); if(!q){ q = []; lampsByG.set(a.g, q); } q.push(a); } }
+      const tg = pathTan(g.P, g.sig.s), q = lampsByG.get(g.sig.g); v = false;
+      if(q) for(const a of q){ const al = Math.hypot(a.dx, a.dz) || 1; if((a.dx * tg.x + a.dz * tg.z) / al >= 0.7){ v = true; break; } }
+    }
+    vis.set(i, v); return v;
+  }
+  let hudK = "";
+  function hud(txt, cls){ const k = txt + "|" + cls; if(k === hudK) return; hudK = k; const e = $("car-sig"); if(!e) return;
+    e.style.display = txt ? "" : "none"; if(!txt) return; e.firstChild.className = "siglamp " + cls; e.lastChild.textContent = txt; }
   function tick(dt){
-    if(!(S.mode === "car" && Car.C.active) || !Traffic.ready){ if(prev.size) prev = new Map(); return; }
+    if(!(S.mode === "car" && Car.C.active) || !Traffic.ready){ if(prev.size) prev = new Map(); if(hudK) hud("", ""); return; }
     acc += dt; if(acc < 0.08) return; const step = acc; acc = 0; cdRed -= step; cdWrong -= step;
     const C = Car.C, v = Math.abs(C.v), fwd = C.gear !== "R" && C.v > 0.3;
-    if(!fwd){ prev = new Map(); wrongT = Math.max(0, wrongT - step * 2); return; }
     const fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), segs = Traffic.segs;
     const hits = Traffic.locate(C.x + fx * 2.2, C.z + fz * 2.2, C.yaw, 9, 4), cur = new Map();
+    let own = null;
     for(const h of hits){
-      if(h.d > 3.4 || h.dot < 0.75) continue; const g = segs[h.i]; if(!g.lane || !g.sig) continue;
-      const p = prev.get(h.i); cur.set(h.i, h.s);
-      if(p !== undefined && p < g.sig.s && h.s >= g.sig.s && h.s - p < 14){
+      if(h.d > 3.4 || h.dot < 0.75 || !segs[h.i].lane || Math.abs(h.y - C.h) > 3) continue;
+      cur.set(h.i, h.s); if(!own || h.d < own.d) own = h;
+    }
+    if(own && own.d > 2.4) own = null;
+    // 前方の信号（自分の車線の停止線まで 150m 以内）
+    const og = own && segs[own.i], os = og && og.sig;
+    if(os && seen(own.i) && os.s - own.s > -2 && os.s - own.s < 150){
+      const st = phaseState(os.g, os.ph, S.t); hud(["青", "黄", "赤"][st] + " " + Math.max(0, Math.round(os.s - own.s)) + "m", ["green", "yellow", "red"][st]);
+    } else hud("", "");
+    if(!fwd){ prev = new Map(); wrongT = Math.max(0, wrongT - step * 2); return; }
+    if(own && os && seen(own.i)){
+      const p = prev.get(own.i);
+      if(p !== undefined && p < os.s && own.s >= os.s && own.s - p < 14){
         const t = S.t;
-        if(phaseState(g.sig.g, g.sig.ph, t) === 2 && phaseState(g.sig.g, g.sig.ph, t - 1.0) === 2 && v > 2.2 && cdRed <= 0){ cdRed = 6; emit("red", { x: C.x, z: C.z }); }
+        if(phaseState(os.g, os.ph, t) === 2 && phaseState(os.g, os.ph, t - 1.0) === 2 && v > 2.2 && cdRed <= 0){ cdRed = 6; emit("red", { x: C.x, z: C.z }); }
       }
     }
     prev = cur;
