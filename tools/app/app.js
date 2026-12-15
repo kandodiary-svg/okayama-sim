@@ -9970,7 +9970,27 @@ const Traffic = (()=>{
       while(q.length){ const v=q.pop(); for(const u of rev[v]) if(!ok[u]){ ok[u]=1; q.push(u); } }
       let nT=0; for(let i=0;i<N;i++){ segs[i].trap = !ok[i] && segs[i].next.length>0; if(segs[i].trap) nT++; }
       console.log("traffic: trap loops (no exit)", nT); }
+    /* v223: 路面電車の線路を横切る交差点の線に印を付ける（g.trk = 線路の上の点）。
+       道交法 44 条で軌道敷の中は停車禁止。出口がつまっているのに交差点へ入ると、線路の上で止まって電車をふさぐ（下の「出口のつまり待ち」で使う） */
+    try { const rt=S.routes, TG=new Map(), C=4, tk=(x,z)=>Math.floor(x/C)*73856093 ^ Math.floor(z/C)*19349663;
+      if(rt) for(const k of ["higashi","seiki","higashi_r","seiki_r"]){ const T=rt[k] && rt[k].track; if(!T) continue;
+        for(let i=0;i+1<T.length;i++){ const a=T[i], b=T[i+1], n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])));
+          for(let j=0;j<n;j++){ const f=j/n, x=a[0]+(b[0]-a[0])*f, z=a[2]+(b[2]-a[2])*f, kk=tk(x,z); let A=TG.get(kk); if(!A){ A=[]; TG.set(kk,A); } A.push(x, a[1]+(b[1]-a[1])*f, z); } } }
+      let nTrk=0; const v=new THREE.Vector3();
+      if(TG.size) for(const g of segs){ if(g.lane) continue;
+        for(let s=0; s<=g.P.len && !g.trk; s+=1.0){ pathPt(g.P,s,v); const ix=Math.floor(v.x/C), iz=Math.floor(v.z/C);
+          for(let dx=-1;dx<=1 && !g.trk;dx++) for(let dz=-1;dz<=1 && !g.trk;dz++){ const A=TG.get((ix+dx)*73856093 ^ (iz+dz)*19349663); if(!A) continue;
+            for(let m=0;m<A.length;m+=3) if(Math.abs(A[m+1]-v.y)<2.6 && Math.hypot(A[m]-v.x,A[m+2]-v.z)<2.0){ g.trk={x:v.x,y:v.y,z:v.z}; nTrk++; break; } } } }
+      console.log("traffic: junction paths across tram track", nTrk); } catch(e){ console.warn("traffic trk", e); }
     buildMeshes(); ready=true;
+  }
+  /* v223: 線路の上の点 p から 100m 以内に電車（AI の電車・利用者が運転する電車）がいるか */
+  const _tn=new THREE.Vector3();
+  function tramNear(p){
+    for(const t of Trams.list){ if(!t.leg || t.retire!=null || t.hold!=null) continue;   // 車庫へ入る電車・発車を待つ電車は数えない pathPt(t.leg.P,t.pos,_tn);
+      if(Math.abs(_tn.y-p.y)<3 && Math.hypot(_tn.x-p.x,_tn.z-p.z)<100) return true; }
+    if(S.mode==="tram" && S.track && !Walk.active){ const q=pointAt(S.pos); if(Math.abs(q.y-p.y)<3 && Math.hypot(q.x-p.x,q.z-p.z)<100) return true; }
+    return false;
   }
   function chooseNext(seg,type){
     let nx=seg.next.filter(i=>!type || !Number.isFinite(segs[i].P.radius) || segs[i].P.radius>=type.l*0.43);
@@ -10353,7 +10373,10 @@ const Traffic = (()=>{
       /* v116: 出口の先がつまっているので交差点の手前で待つのは 12 秒まで。それより長いと、交差点の先の車が見えない所で止まっていても
          手前で何もない所に止まって見える（高架下の交差点が続く所で、輪になって動かなくなる元にもなっていた）。過ぎたら交差点に入り、前の車の後ろにつく */
       if(c.gsrc===7 && c.v<0.3) c.exT=(c.exT||0)+dt; else if(c.v>1) c.exT=0;
-      if(c.plan.length>=3 && seg.lane && !(c.exT>12) && !(c.forceT>simT)){ const cn=segs[c.plan[1]], ex=segs[c.plan[2]]; if(cn && !cn.lane && ex){
+      /* v223: 交差点の中で電車の線路を横切るときは、近くに電車がいる間は 12 秒・見張りで入らず、60 秒まで手前で待つ（線路の上で止まって電車をふさがない） */
+      const trkP = c.plan.length>=3 && seg.lane && segs[c.plan[1]] && segs[c.plan[1]].trk;
+      const trkHold = !!trkP && !(c.exT>60) && seg.P.len-c.s-hl<22 && tramNear(trkP);
+      if(c.plan.length>=3 && seg.lane && ((!(c.exT>12) && !(c.forceT>simT)) || trkHold)){ const cn=segs[c.plan[1]], ex=segs[c.plan[2]]; if(cn && !cn.lane && ex){
           const dEnd=seg.P.len-c.s-hl; if(dEnd<22 && dEnd>-0.5){
             for(const s of [1.4,c.type.l*0.6,c.type.l+1.8]){
               pathPt(ex.P,Math.min(ex.P.len,s),_q);
