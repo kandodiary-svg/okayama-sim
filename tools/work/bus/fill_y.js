@@ -3,8 +3,8 @@
 (()=>{
 const D=window.__BUSXZ, segs=__Traffic.segs;
 const mk=(tr)=>{ const n=tr.length, P=new Float32Array(n*3), C=new Float32Array(n); for(let i=0;i<n;i++){ P[i*3]=tr[i][0]; P[i*3+1]=tr[i][1]; P[i*3+2]=tr[i][2]; if(i) C[i]=C[i-1]+Math.hypot(tr[i][0]-tr[i-1][0],tr[i][2]-tr[i-1][2]); } return {P,C,n,len:C[n-1]}; };
-// 信号の停止線: 信号のある車線の終わり − sig.s の点と向き
-const SL=[]; for(const g of segs){ if(!g.lane||!g.sig) continue; const s=Math.max(0,g.P.len-g.sig.s), p=__pathPt(g.P,s), t=__pathTan(g.P,s); SL.push({x:p.x,z:p.z,tx:t.x,tz:t.z,g:g.sig.g,ph:g.sig.ph}); }
+// 信号の停止線: 信号のある車線の始まりから sig.s の点と向き（v224: 以前は「終わり − sig.s」で 20〜200m ずれていた）
+const SL=[]; for(const g of segs){ if(!g.lane||!g.sig) continue; const s=Math.min(g.P.len,Math.max(0,g.sig.s)), p=__pathPt(g.P,s), t=__pathTan(g.P,s); SL.push({x:p.x,z:p.z,tx:t.x,tz:t.z,g:g.sig.g,ph:g.sig.ph}); }
 const GS=30, grid=new Map(); for(const q of SL){ const k=Math.floor(q.x/GS)+","+Math.floor(q.z/GS); if(!grid.has(k)) grid.set(k,[]); grid.get(k).push(q); }
 const out={note:"v95 路線バス（tools/pipeline/bus_routes_v95.py → tools/work/bus/fill_y.js）。道路・停留所の標柱: OpenStreetMap (ODbL)。停車順は各社の主な系統を参考に簡略化",routes:[]};
 const log=[];

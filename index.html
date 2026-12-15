@@ -189,6 +189,7 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 .car-meter{ position:absolute; left:50%; transform:translateX(-50%); bottom:calc(18px + env(safe-area-inset-bottom,0px)); background:rgba(23,20,15,.86); border:1px solid var(--line); border-radius:2px; padding:8px 16px; text-align:center; min-width:150px; }
 .car-meter b{ font-size:34px; font-variant-numeric:tabular-nums; display:block; line-height:1; }
 .car-meter small{ color:#a99f88; font-size:11px; }
+.car-meter .carsig{ font-size:12px; color:#e8e2d2; margin:-2px 0 5px; white-space:nowrap; } .car-meter .carsig em{ font-style:normal; font-variant-numeric:tabular-nums; } .car-meter .carsig .siglamp{ vertical-align:-1px; }
 .car-meter .rpm{ height:4px; background:rgba(255,255,255,.12); margin-top:6px; border-radius:2px; overflow:hidden; } .car-meter .rpm i{ display:block; height:100%; width:10%; background:var(--amber); }
 .bus-driver .car-meter{ left:auto; right:12px; transform:none; min-width:0; padding:5px 8px; }
 .bus-driver .car-meter b{ display:inline; font-size:17px; margin-right:4px; }
@@ -999,7 +1000,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
       <button class="iconbtn ttfbtn" type="button" data-ttf title="時刻表を調べる（K）">時刻表検索<small>K</small></button>
       <button class="iconbtn ttbtn" id="tt-btn" type="button" title="時刻表（I）" style="display:none">時刻表<small>I</small></button>
       <button class="iconbtn" id="view-toggle" type="button" title="視点切替（V）" aria-label="視点切替">⟲</button>
-      <button class="iconbtn" type="button" data-drive-focus aria-label="運転席に集中" aria-pressed="false"><span class="focus-full">運転席に集中</span><span class="focus-short" aria-hidden="true">集中</span></button>
+      <button class="iconbtn" type="button" data-drive-focus aria-label="運転補助を隠す" aria-pressed="false"><span class="focus-full">補助を隠す</span><span class="focus-short" aria-hidden="true">補助</span></button>
       <button class="iconbtn" id="sound-btn" type="button" data-sound-toggle title="音を消す" aria-label="音を消す" aria-pressed="false">音</button>
       <button class="iconbtn" id="help-btn" type="button" title="運転のしかた" aria-label="運転のしかた">?</button>
       <button class="iconbtn homebtn" id="ui-menu" type="button" title="メニューに戻る">メニュー</button>
@@ -1087,7 +1088,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
       <button class="iconbtn ttbtn" id="tt-btn2" type="button" title="時刻表（I）" style="display:none">時刻表<small>I</small></button>
       <button class="iconbtn rescue" id="rescue-btn" type="button" title="すぐそばの道路へ戻る（T）">道路に戻る <small>T</small></button>
       <button class="iconbtn" id="car-view" type="button" title="視点切替（V）" aria-label="視点切替">⟲</button>
-      <button class="iconbtn" type="button" data-drive-focus aria-label="運転席に集中" aria-pressed="false"><span class="focus-full">運転席に集中</span><span class="focus-short" aria-hidden="true">集中</span></button>
+      <button class="iconbtn" type="button" data-drive-focus aria-label="運転補助を隠す" aria-pressed="false"><span class="focus-full">補助を隠す</span><span class="focus-short" aria-hidden="true">補助</span></button>
       <button class="iconbtn" type="button" data-sound-toggle title="音を消す" aria-label="音を消す" aria-pressed="false">音</button>
       <button class="iconbtn homebtn" id="car-menu" type="button" title="メニューに戻る">メニュー</button>
     </div>
@@ -1140,7 +1141,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
     <path d="M-80 10 Q0 -10 80 10 L60 30 Q0 20 -60 30 Z" fill="#2a2a2a"/><rect x="-10" y="10" width="20" height="70" fill="#2a2a2a"/>
     <circle r="26" fill="#333"/><rect x="-4" y="-98" width="8" height="18" fill="#e6a94d"/>
   </svg>
-  <div class="car-meter"><b id="car-speed">0</b><small>km/h<span class="gearlbl" id="car-gearlbl">D 前進</span><span class="cclbl" id="car-cc-lbl"></span>　<span id="car-place"></span></small><div class="rpm"><i id="car-rpm"></i></div></div>
+  <div class="car-meter"><div class="carsig" id="car-sig" title="前方の信号（自分の車線）" style="display:none"><i class="siglamp"></i><em>--</em></div><b id="car-speed">0</b><small>km/h<span class="gearlbl" id="car-gearlbl">D 前進</span><span class="cclbl" id="car-cc-lbl"></span>　<span id="car-place"></span></small><div class="rpm"><i id="car-rpm"></i></div></div>
   <div class="pedals">
     <div class="gearsel"><button type="button" id="car-gd" class="on">D</button><button type="button" id="car-gr">R</button></div>
     <button class="pedal brk" id="car-brk" type="button">ブレーキ</button>
@@ -1396,5 +1397,5 @@ body.walk-active #world{touch-action:none}
 </div>
 
 <script>window.OKA_PAGE="menu";</script>
-<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=f860ef0e7d"><\/script>')</script>
-<script src="okaden.js?v=06f35ed0d6"></script>
+<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=9011976f76"><\/script>')</script>
+<script src="okaden.js?v=b6e3c6dc2b"></script>
