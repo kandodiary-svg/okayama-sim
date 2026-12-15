@@ -4324,10 +4324,11 @@ const HomeBtn = (() => {
 })();
 /* v46: メニューのページ（index.html）の起動。路線の一覧（routes.json）と JR の路線の一覧（jr_menu.json: 小さな要約）だけ読み、すぐに開始を押せる */
 async function menuBoot(){
+  const showWide=WestWalk.setupMenu();
   try { const rt = await getJSON("data/routes.json"); S.routes = rt; buildRoutePicker(); setupRoute(S.key, true); } catch(e){ console.warn("routes", e); }
   try { try { JRT.init(await getJSON("data/jr_dia.json")); } catch(e){ console.warn("jr_dia", e); }   // v92: 運転する列車を時刻表から選ぶ
     const jm = await getJSON("data/jr_menu.json"); buildJRPicker(jm); } catch(e){ console.warn("jr_menu", e); }
-  Prefs.restore(); $("loadbar").style.width = "100%"; $("start").disabled = false; applyMenu();
+  Prefs.restore(); showWide?.(); $("loadbar").style.width = "100%"; $("start").disabled = false; applyMenu();
 }
 function startGate(){
   const t0 = performance.now(), btn = $("start"), lab = $("start-label"), bar = $("loadbar");
@@ -15998,7 +15999,8 @@ const JRWest = (() => {
         function save(){
           const L=choice(), p={id:line.value,a:a.value,b:b.value,loop:loop.checked&&L.source==="大阪環状線"};
           JRSEL.west=p; JRSEL.dep=null; if(PAGE!=="play") try{localStorage.setItem(saveKey, JSON.stringify(p));}catch{}
-          fillVeh(L.diesel?"tsuyama":"sanyo",L.diesel?"jr_kiha47":"jr_u227_2");
+          const pick=typeof JRWestStock!=="undefined"?JRWestStock.pick(L.source,p.a,p.b):null;
+          fillVeh(L.diesel?"tsuyama":"sanyo",pick?.key||(L.diesel?"jr_kiha47":"jr_u227_2"));
           applyMenu();
         }
         function ends(want){
@@ -16195,7 +16197,7 @@ const JRWest = (() => {
     const a=k*72,b=Math.min(active.track.length-1,a+72), group=new THREE.Group();
     strip(group,a,b,-2,2,-.09,mats.ballast);
     for(const f of [-.54,.54])strip(group,a,b,f-.036,f+.036,.1,mats.rail);
-    for(const st of active.stops){
+    if(!active.wideWalking) for(const st of active.stops){
       const c=active.physical, start=st.cen-55,end=st.cen+55;let i=a,j=b;
       if(c[b]<start||c[a]>end)continue;
       while(i<b&&c[i]<start)i++;while(j>i&&c[j]>end)j--;
@@ -16209,7 +16211,7 @@ const JRWest = (() => {
     const color=new THREE.Color(), x0=tx*side,z0=tz*side;
     for(let j=0;j<=cells;j++)for(let i=0;i<=cells;i++){
       const x=x0+i*side/cells,z=z0+j*side/cells,h=demHeight(x,z)??0;
-      pos.push(x,terrainLevel(x,z,h>0?h-.45:-.14),z);
+      {const yy=terrainLevel(x,z,h>0?h-.45:-.14);pos.push(x,active.wideWalking?WestWalk.terrainCut(x,z,yy):yy,z);}
       if(h<=0)color.set(0x527d95);else color.setHSL(.25,.17+Math.min(.16,h*.001),.38-Math.min(.14,h*.00032)+(Math.sin(x*.017+z*.013)+Math.cos(x*.011-z*.019))*.018);
       colors.push(color.r,color.g,color.b);
     }
@@ -16237,7 +16239,319 @@ const JRWest = (() => {
     for(const [k,m] of groundMeshes)if(!keep.has(k)){dispose(world,m);groundMeshes.delete(k);}
   }
   const defaultVehicle=async p=>(await getIndex()).lines.find(r=>String(r.id)===String(p.id))?.diesel?"jr_kiha47":"jr_u227_2";
-  return {addMenu,clearSelection,addParams,selection,prepare,mount,tick,reset,defaultVehicle};
+  return {addMenu,clearSelection,addParams,selection,prepare,mount,tick,reset,defaultVehicle,async preloadTerrain(points){await getIndex(); await loadTerrain(points);} };
+})();
+
+/* Selectable JR West passenger journeys. Real rail centres; station dimensions are first-pass estimates. */
+const WestWalk = (() => {
+  const base='data/jr_west/', source='https://eki.jr-odekake.net/premises?id=';
+  const known={
+    '岡山':['0650608','over','中央改札口',[1,2],[3,4]],'倉敷':['0650612','over','改札口',[1],[3]],
+    '福山':['0650620','under','1階改札口',[3,4],[5,6,7]],'広島':['0800613','over','中央口',[1,2,3,4],[3,4,5,7]],
+    '神戸':['0610145','under','中央口',[4,5],[1,2,3]],'下関':['0800658','over','改札口',[],[6,7,8]],
+    '新倉敷':['0650614',null,null,[3],[4,5]],'三原':['0800601','under',null,[2],[3,4]],'相生':['0610623',null,null,[1],[2,3]],
+    '姫路':['0610619','under',null,[7,8],[5,6]],'西明石':['0610609',null,null,[2,4,5,6],[1,3,4,5]]
+  };
+  // Endpoints and equipment are based on the operator's schematic / accessible route table.
+  // The 3D measurements and precise side/spacing are gameplay estimates, not a survey.
+  const detail={
+    '岡山':{gate:'2F 中央改札口',hs:'2F 新幹線乗降口',concourse:'東西連絡通路',east:'後楽園口（東口）',west:'運動公園口（西口）',lift:true,theme:'granite'},
+    '倉敷':{gate:'2F 改札口',concourse:'南北自由通路',east:'南口・美観地区方面',west:'北口',lift:true,theme:'white'},
+    '福山':{gate:'1F 在来線改札',hs:'1F 新幹線改札',concourse:'1F コンコース',east:'ばら公園口（南口）',west:'福山城口（北口）',lift:true,theme:'granite'},
+    '広島':{gate:'2F 中央口',hs:'2F 新幹線口',concourse:'南北連絡通路',east:'南口',west:'新幹線口',lift:true,theme:'white'},
+    '神戸':{gate:'1F 中央口',concourse:'改札・コンコース',east:'南口',west:'北口',lift:true,theme:'brick'},
+    '下関':{gate:'2F 改札口',concourse:'東西連絡通路',east:'東口',west:'西口',lift:true,theme:'white'}
+  };
+  const hsNames=['広島','東広島','三原','新尾道','福山','新倉敷','岡山','相生','姫路','西明石','新神戸'];
+  const hsLabels={'広島':['0800613','under','新幹線改札口',[11,12],[13,14]],'岡山':['0650608','under','新幹線改札口',[21,22],[23,24]],
+    '福山':['0650620','under','新幹線改札口',[1],[2]],'三原':['0800601','under','新幹線改札口',[6],[7]],
+    '新尾道':['0650650',null,null,[1],[2]],'新倉敷':['0650614',null,null,[1],[2]],'東広島':['0800666',null,null,[1],[2]],
+    '相生':['0610623',null,null,[11],[12]],'姫路':['0610619','under',null,[12,13],[11]],'西明石':['0610609',null,null,[11],[12]],
+    '新神戸':['0610156','under','新幹線改札口',[1],[2]]};
+  const hsLine={id:'hs',source:'山陽新幹線',name:'山陽新幹線',stations:hsNames.map(s=>[s,[0]])};
+  let opt, selection, manifest, busy, err, current=null;
+  const mk=(tag,label)=>{const e=document.createElement(tag);if(label!=null)e.textContent=label;return e;};
+  function fill(select,items){select.replaceChildren(...items.map(([k,t])=>{const o=mk('option',t);o.value=k;return o;}));}
+  function setupMenu(){
+    const start=$('walk-start'), wrap=$('walk-note'); if(!start||!wrap)return;
+    const o=mk('option','広域鉄道の駅から歩く・乗車する');o.value='wide';start.append(o);
+    const card=mk('div');card.id='west-walk-menu';card.style.cssText='margin:10px 0;display:none;gap:7px;max-width:660px';
+    const label=(text,id)=>{const row=mk('label',text), s=mk('select');s.id=id;s.style.cssText='font:inherit;padding:7px;max-width:100%;min-width:0';row.append(s);card.append(row);return s;};
+    const line=label('路線 ','west-walk-line'), from=label('出発駅 ','west-walk-from'), to=label('到着駅 ','west-walk-to');
+    const info=mk('small','駅入口からホームへ歩き、開いた扉から乗車。広域便はシミュレーター専用の区間運転です。');card.append(info);wrap.append(card);
+    const choose=(pref)=>{const r=manifest.lines.find(x=>String(x.id)===line.value);
+      if(!r)return;fill(from,r.stations.map(([a])=>[a,a]));const a=pref?.a;if(a && r.stations.some(([n])=>n===a))from.value=a;
+      ends(pref?.b);
+    };
+    const ends=(old)=>{const r=manifest.lines.find(x=>String(x.id)===line.value), groups=r.stations.find(([a])=>a===from.value)[1];
+      const matches=r.stations.filter(([a,g])=>a!==from.value&&g.some(x=>groups.includes(x)));
+      fill(to,matches.map(([a])=>[a,a]));if(matches.some(([a])=>a===old))to.value=old;save();
+    };
+    const save=()=>{selection={id:line.value,a:from.value,b:to.value};try{localStorage.setItem('okaden.widewalk',JSON.stringify(selection));}catch{} applyMenu();};
+    opt={start,card,info,line,from,to};
+    line.onchange=()=>choose();from.onchange=()=>ends();to.onchange=save;
+    function show(){
+      card.style.display=start.value==='wide'?'grid':'none';
+      if(start.value!=='wide'||manifest||busy)return;
+      busy=true;err=false;info.textContent='路線と駅を読み込み中…';
+      getJSON(base+'index.json').then(m=>{
+        manifest={...m,lines:[...m.lines,hsLine]};const pref=(()=>{try{return JSON.parse(localStorage.getItem('okaden.widewalk'));}catch{return null;}})()||{id:m.lines.find(l=>l.source==='山陽線').id,a:'岡山',b:'倉敷'};
+        fill(line,manifest.lines.map(l=>[l.id,l.name]));if(manifest.lines.some(l=>String(l.id)===String(pref.id)))line.value=pref.id;
+        choose(pref);info.textContent='駅入口からホームへ歩き、開いた扉から乗車。広域便はシミュレーター専用の区間運転です。';
+      }).catch(()=>{err=true;info.textContent='広域の駅を読み込めません。出発地点を選び直してください。';}).finally(()=>busy=false);
+    }
+    start.addEventListener('change',show);
+    show(); // Prefs.restore may restore the previous entry without a change event.
+    return show;
+  }
+  function requested(){const p=new URLSearchParams(location.search);return p.get('start')==='wide'?{id:p.get('ww'),a:p.get('wa'),b:p.get('wb')}:null;}
+  function write(q){if(opt?.start.value!=='wide')return true;if(!selection?.a||!selection.b)return false;q.set('ww',selection.id);q.set('wa',selection.a);q.set('wb',selection.b);return true;}
+  const getLabel=()=>selection?.a&&selection?.b?selection.a+' → '+selection.b:'広域鉄道';
+  const boxMat={stone:new THREE.MeshLambertMaterial({color:0xa2a49f}),edge:new THREE.MeshLambertMaterial({color:0xbda52e}),
+    cream:new THREE.MeshLambertMaterial({color:0xebe9e2}),blue:new THREE.MeshLambertMaterial({color:0x295476}),
+    dark:new THREE.MeshLambertMaterial({color:0x474e50}), roof:new THREE.MeshLambertMaterial({color:0x646c6e}),
+    tile:new THREE.MeshLambertMaterial({color:0xbcbab0}),
+    warm:new THREE.MeshLambertMaterial({color:0x996b55}),
+    tactile:new THREE.MeshLambertMaterial({color:0xe0b62f}),
+    light:new THREE.MeshBasicMaterial({color:0xffefcb}), glass:new THREE.MeshLambertMaterial({color:0x8da8b6,transparent:true,opacity:.45})};
+  function cub(parent,m,x,y,z,w,h,l){
+    const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,l),boxMat[m]);b.position.set(x,y,z);parent.add(b);return b;
+  }
+  function sign(text,x,y,z,rot,width,group,color='#113d6b'){
+    const c=document.createElement('canvas');c.width=512;c.height=96;const ctx=c.getContext('2d');
+    ctx.fillStyle=color;ctx.fillRect(0,0,512,96);ctx.fillStyle='#fff';ctx.font='bold 46px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,49,478);
+    const tex=new THREE.CanvasTexture(c);tex.encoding=THREE.sRGBEncoding;const mat=new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide});
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,width*.1875),mat);mesh.position.set(x,y,z);mesh.rotation.y=rot;mesh.userData.sign=true;group.add(mesh);
+  }
+  const xy=(d,u,v,y)=>({x:d.x+d.vx*u+d.tx*v,z:d.z+d.vz*u+d.tz*v,y:d.y+y});
+  function key(x,z){return Math.floor(x/256)+','+Math.floor(z/256);}
+  function shape(route,line,pick){
+    const path=mkPath(route.track), maxTrain=VEHICLES[route.vkey].len;
+    const flat=new Map(), grid=new Map(), docks=[], labels=line.source==='山陽線';
+    for(const st of route.stops){
+      const p=pathPt(path,st.cen), t=pathTan(path,st.cen), l=Math.hypot(t.x,t.z)||1;
+      const raw=labels?known[st.name]:line.id==='hs'?hsLabels[st.name]:null, h=raw?.[1]==='under'?-3.2:raw?.[1]==='over'?4.1:0,
+            half=Math.max(54,maxTrain/2+18), w=raw?7.4:5.7, sx=(t.z/l), sz=(-t.x/l);
+      const spec=raw?detail[st.name]:null;
+      const d={x:p.x,z:p.z,y:p.y+1.02,tx:t.x/l,tz:t.z/l,vx:sx,vz:sz,st:st.name,half,w,h,raw,spec,arc:st.cen,
+        stepCount:spec&&h?Math.ceil(Math.abs(h)/.175):0, floorName:line.id==='hs'&&spec?.hs?spec.hs:spec?.gate};
+      if(spec?.lift&&h){
+        d.lift={u:w+1.89,v:6.2,plat:xy(d,w-.75,6.2,0),gate:xy(d,w+3.6,6.2,h)};
+      }
+      d.floors=[{a:1.72,b:w,c:-half,d:half},{a:w-.1,b:w+17,c:-3.7,d:3.7,slope:h,steps:d.stepCount},
+        {a:w+16.8,b:w+29,c:-7.4,d:7.4,y:h}];
+      if(d.lift){
+        d.floors.push({a:w+2.7,b:w+17.1,c:4.45,d:7.35,y:h});
+        d.floors.push({a:w-.12,b:w+1.0,c:5.0,d:7.15,y:0});
+      }
+      d.posts=[];
+      const roofLength=Math.min(half*2-10,raw?108:36);
+      for(let v=-roofLength/2+2;v<roofLength/2;v+=8){if(Math.abs(v)<4.4)continue;d.posts.push([w-.45,v,.22,.22]);}
+      d.posts.push([w+21,-2.2,.95,.32],[w+21,2.2,.95,.32]);
+      for(const v of [-half+11,-half+22,14,32].filter(v=>Math.abs(v)<half-4))d.posts.push([w-.62,v,.39,1.3]);
+      d.entry=xy(d,3.0,0,0);
+      d.start={...xy(d,w+23,0,h),yaw:Math.atan2(-sx,-sz)};
+      d.plat=1.72;
+      docks.push(d);flat.set(st.name,d);
+      for(let gx=Math.floor((d.x-half-w-35)/256);gx<=Math.floor((d.x+half+w+35)/256);gx++)
+        for(let gz=Math.floor((d.z-half-w-35)/256);gz<=Math.floor((d.z+half+w+35)/256);gz++){
+          const k=gx+','+gz;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(d);
+        }
+    }
+    return {path,flat,grid,docks,visible:new Map(),pick,line,route,lastTick:0};
+  }
+  function floor(x,z,y,name,platOnly=false){
+    if(!current)return null;
+    const spots=current.grid.get(key(x,z))||[];let best=null, distance=Infinity;
+    for(const d of spots){
+      if(name&&name!==d.st)continue;
+      const a=x-d.x,b=z-d.z,u=a*d.vx+b*d.vz,v=a*d.tx+b*d.tz;
+      for(let i=0;i<(platOnly?1:d.floors.length);i++){
+        const f=d.floors[i];
+        if(u<f.a||u>f.b||v<f.c||v>f.d)continue;
+        let t=(u-f.a)/(f.b-f.a);
+        if(f.steps)t=Math.min(1,Math.floor(t*f.steps+1e-5)/f.steps);
+        const h=d.y+(f.y??(f.slope??0)*t);
+        const dy=Number.isFinite(y)?Math.abs(y-h):0;
+        if(dy<distance && dy<.77){distance=dy;best={...d,y:h};}
+      }
+    }
+    return best;
+  }
+  function blocked(x,z,y,px,pz){
+    if(!current)return false;
+    for(const d of current.grid.get(key(x,z))||[]){
+      const local=(a,b)=>[(a-d.x)*d.vx+(b-d.z)*d.vz,(a-d.x)*d.tx+(b-d.z)*d.tz], p=local(x,z), prev=local(px,pz);
+      for(const [u,v,hx,hz] of d.posts){
+        const yy=d.y+(u>d.w+16?d.h:0);
+        if(Math.abs(y-yy)>.7)continue;
+        const f=q=>Math.min(hx-Math.abs(q[0]-u),hz-Math.abs(q[1]-v));
+        const depth=f(p);if(depth>0&&depth>=f(prev)-.001)return true;
+      }
+    }
+    return false;
+  }
+  function terrainCut(x,z,height){
+    if(!current)return height;
+    for(const d of current.grid.get(key(x,z))||[]){
+      if(d.h>=0)continue;
+      const a=x-d.x,b=z-d.z,u=a*d.vx+b*d.vz,v=a*d.tx+b*d.tz;
+      const distance=Math.hypot(Math.max(0,d.w-1-u,u-d.w-33),Math.max(0,Math.abs(v)-12));
+      if(distance<40){const h=d.y+d.h-.5; height=Math.min(height,h+(height-h)*distance/40);}
+    }
+    return height;
+  }
+  function build(d){
+    const g=new THREE.Group();g.name='westWalkStation';g.position.set(d.x,d.y,d.z);g.rotation.y=Math.atan2(d.tx,d.tz);
+    const len=d.half*2,m=(d.w+d.plat)/2;
+    cub(g,'stone',m,-.43,0,d.w-d.plat,.86,len);
+    cub(g,'edge',d.plat+.60,.013,0,.35,.026,len);
+    cub(g,'cream',d.plat+.11,.008,0,.10,.018,len);
+    for(const z of [-d.half,d.half]){
+      cub(g,'dark',m,.47,z,d.w-d.plat,.93,.12);
+    }
+    for(const z of [-d.half+11,-d.half+22,14,32].filter(z=>Math.abs(z)<d.half-4)){
+      cub(g,'blue',d.w-.65,.55,z,.5,.14,2.4);cub(g,'blue',d.w-.37,.84,z,.08,.52,2.4);
+      for(const t of [-.77,.77])cub(g,'dark',d.w-.65,.25,z+t,.12,.52,.12);
+    }
+    const roofLength=Math.min(len-10,d.raw?108:36);
+    for(let v=-roofLength/2+2;v<roofLength/2;v+=8){
+      if(Math.abs(v)<4.4)continue;
+      cub(g,'cream',d.w-.45,1.66,v,.17,3.33,.17);
+    }
+    cub(g,'roof',m,3.35,0,d.w-d.plat+.6,.23,roofLength);
+    cub(g,'cream',m,3.2,0,d.w-d.plat+.45,.09,roofLength);
+    for(const z of [-roofLength*.28,0,roofLength*.28])cub(g,'light',m,3.143,z,1.5,.025,.17);
+    for(const z of [-17,17])sign(d.st,d.w-1,2.35,z,Math.PI/2,3.8,g);
+    const h=d.h, w=d.w;
+    if(d.stepCount){
+      const run=17.1/d.stepCount;
+      for(let i=0;i<d.stepCount;i++){
+        const top=h*i/d.stepCount, base=Math.min(0,h)-.25, mid=w-.1+(i+.5)*run;
+        cub(g,'stone',mid,(top+base)/2,0,run+.005,top-base,7.4);
+        cub(g,'cream',mid-run*.40,top+.008,0,.08,.019,7.1);
+      }
+      for(const a of [w+.12,w+16.85])for(let z=-3.29;z<3.3;z+=.27)
+        cub(g,'tactile',a,a<w+1?.011:h+.011,z,.30,.024,.23);
+    } else { const ramp=cub(g,'stone',w+8.5,h/2-.18,0,Math.hypot(17,h),.36,7.4);ramp.rotation.z=Math.atan2(h,17); }
+    for(const z of [-3.7,3.7]){
+      const rail=cub(g,'blue',w+8.5,h/2+.85,z,Math.hypot(17,h),.1,.1);rail.rotation.z=Math.atan2(h,17);
+    }
+    cub(g,'stone',w+23,h-.24,0,12,.48,14.8);
+    for(const z of [-7.4,7.4]){cub(g,'cream',w+23,h+1.5,z,12,3,.16);cub(g,'glass',w+23,h+1.6,z-.025,11,1.7,.16);}
+    cub(g,'roof',w+23,h+3.25,0,12.6,.25,15.2);
+    cub(g,'cream',w+23,h+3.07,0,12.1,.13,14.8);
+    for(const z of [-4,0,4])cub(g,'light',w+23,h+2.99,z,8,.03,.16);
+    if(d.spec){
+      for(let v=-6.9;v<7.0;v+=.76)cub(g,d.spec.theme==='brick'?'warm':'tile',w+23,h+.007,v,11.8,.014,.028);
+      for(const z of [-7,7])cub(g,d.spec.theme==='brick'?'warm':'blue',w+22.5,h+1.0,z,9.3,.42,.045);
+      sign(d.spec.concourse,w+20.1,h+2.76,0,Math.PI/2,4.1,g);
+      sign(d.spec.east+' →',w+24,h+2.52,-5.4,Math.PI/2,3.35,g);
+      sign('← '+d.spec.west,w+24,h+2.52,5.4,Math.PI/2,3.35,g);
+      for(let z=-1;z<=1;z+=.24)cub(g,'tactile',w+23,h+.014,z,.26,.018,.19);
+    }
+    if(d.lift){
+      const u=d.lift.u,v=d.lift.v, low=Math.min(0,h), high=Math.max(0,h);
+      cub(g,'stone',w+10.3,h-.18,v,15.35,.36,2.9);
+      cub(g,'stone',w+.39,-.16,v,1.05,.32,2.2);
+      cub(g,'glass',u,(low+high+2.4)/2,v+.89,2.22,high-low+2.4,.11);
+      cub(g,'glass',u,(low+high+2.4)/2,v-.89,2.22,high-low+2.4,.11);
+      for(const du of [-1.11,1.11])for(const dv of [-.90,.90])
+        cub(g,'blue',u+du,(low+high+2.4)/2,v+dv,.12,high-low+2.4,.12);
+      cub(g,'roof',u,high+2.40,v,2.28,.14,1.95);
+      const cab=new THREE.Group();cab.position.set(u,0,v);g.add(cab);d.cab=cab;
+      cub(cab,'stone',0,-.10,0,2.13,.20,1.72);cub(cab,'light',0,2.09,0,1.68,.055,1.45);
+      cub(cab,'cream',0,.95,.80,2.03,1.85,.055);
+      sign('エレベーター',w+3.05,h+2.23,v,Math.PI/2,2.25,g);
+      sign('エレベーター',w-.3,2.23,v,-Math.PI/2,2.25,g);
+    }
+    const gateName=d.floorName||d.raw?.[2]||'改札';
+    sign(d.st+'駅　'+gateName,w+27,h+2.58,0,Math.PI/2,5.1,g);
+    sign((d.stepCount?'階段・ホーム':'ホームへ')+'　'+(h>0?'↓':h<0?'↑':'←'),w+17,h+2.48,0,Math.PI/2,4.1,g);
+    sign('改札・出口',w-.6,2.38,0,Math.PI/2,3.8,g);
+    for(const zz of [-2.2,2.2])cub(g,'blue',w+21,h+.46,zz,1.6,.92,.30);
+    scene.add(g);return g;
+  }
+  function tick(c,force=false){
+    if(!current)return;const now=performance.now();
+    if(!force&&now-current.lastTick<400)return;current.lastTick=now;
+    for(const d of current.docks){
+      const near=Math.hypot(d.x-c.x,d.z-c.z)<1250, old=current.visible.get(d);
+      if(near&&!old)current.visible.set(d,build(d));else if(!near&&old){scene.remove(old);old.traverse(o=>{o.geometry?.dispose();if(o.userData?.sign){o.material.map.dispose();o.material.dispose();}});current.visible.delete(d);}
+    }
+    JRWest.tick(c,force);
+  }
+  async function loadHS(pick){
+    const q=await getJSON('data/jr_west_hs_walk.json'), vkey='jr_rs700', train=VEHICLES[vkey].len;
+    const expand=a=>{let acc=0;return a.map(v=>(acc+=v)/10);};
+    const s=expand(q.s), x=expand(q.x), y=expand(q.y), z=expand(q.z);
+    const a=q.stations.find(r=>r[0]===pick.a), b=q.stations.find(r=>r[0]===pick.b);
+    if(!a||!b||a===b)throw Error('Invalid Shinkansen stations');
+    const low=Math.min(a[1],b[1]), high=Math.max(a[1],b[1]), back=a[1]>b[1];
+    const min=Math.max(0,s.findIndex(v=>v>=low-train/2-55)-1), max=s.findIndex(v=>v>=high+train/2+55);
+    const j=max<0?s.length-1:max;
+    const raw=s.slice(min,j+1).map((u,i)=>[x[min+i],y[min+i],z[min+i]]);
+    const track=back?raw.reverse():raw;
+    await JRWest.preloadTerrain(track);
+    const stations=q.stations.filter(r=>r[1]>=low&&r[1]<=high).map(([name,u])=>{
+      const cen=back?s[j]-u:u-s[min];return {name,cen,arc:cen+train/2};
+    });
+    const stops=back?stations.reverse():stations;
+    let k=0;const speed=track.map((_,i)=>{
+      const u=back?s[j]-s[j-i]:s[min+i]-s[min];
+      while(k<stops.length&&stops[k].cen<u-1100)k++;
+      return k<stops.length&&Math.abs(stops[k].cen-u)<1100?135:255;
+    });
+    const r={track,stops,vkey,speed,wideWalking:true};
+    current=shape(r,hsLine,pick);JRWest.mount(r);tick(current.docks[0].start,true);
+    return {route:r,station:current.docks[0],line:hsLine,stock:{key:vkey,approximate:true}};
+  }
+  async function load(pick){
+    if(pick.id==='hs')return loadHS(pick);
+    const idx=await getJSON(base+'index.json'), line=idx.lines.find(l=>String(l.id)===String(pick.id));if(!line)throw Error('Invalid route');
+    let stock;const route=await JRWest.prepare(pick,await JRWest.defaultVehicle(pick));
+    if(typeof JRWestStock!=='undefined'){
+      const planned=JRWestStock.pick(line.source,pick.a,pick.b,route.stops.map(s=>s.name));
+      if(planned?.key&&VEHICLES[planned.key])stock=planned;
+    }
+    const r=stock&&stock.key!==route.vkey?await JRWest.prepare(pick,stock.key,false,route):route;
+    // Keep station floors on the same physical side when the train reverses.
+    r.wideWalking=true;
+    current=shape(r,line,pick);JRWest.mount(r);tick(current.docks[0].start,true);
+    return {route:r,station:current.docks[0],line,stock};
+  }
+  function segments(data){
+    const {route,line,stock}=data, list=route.stops;
+    if(line.id==="hs")return [{i:0,stops:list,vkey:route.vkey,documented:true}];
+    function match(a,b){
+      if(typeof JRWestStock==='undefined')return null;
+      return JRWestStock.pick(line.source,list[a].name,list[b].name,list.slice(a,b+1));
+    }
+    const result=[];
+    function put(a,b,d=0){
+      const m=match(a,b), k=m?.transfer?list.findIndex((s,i)=>i>a&&i<b&&s.name===m.transfer):-1;
+      if(k>=0&&d<4){put(a,k,d+1);put(k,b,d+1);return;}
+      result.push({i:result.length,stops:list.slice(a,b+1),vkey:m?.key&&VEHICLES[m.key]?m.key:route.vkey,documented:!!m});
+    }
+    put(0,list.length-1);return result;
+  }
+  function liftAt(p){
+    const list=current?.grid.get(key(p.x,p.z))||[];
+    let best=null, dist=1.35;
+    for(const d of list)if(d.lift)for(const side of ['plat','gate']){
+      const q=d.lift[side], n=Math.hypot(p.x-q.x,p.z-q.z);
+      if(n<dist&&Math.abs(p.y-q.y)<.32){
+        dist=n;best={d,side,x:q.x,y:q.y,z:q.z,to:d.lift[side==='plat'?'gate':'plat'],cab:xy(d,d.lift.u,d.lift.v,0)};
+      }
+    }
+    return best;
+  }
+  function boardNote(stop,line){
+    const d=current?.flat.get(stop?.name);if(!d?.raw)return '';
+    const q=line?.westDirection, numbers=q==='west'?d.raw[3]:q==='east'?d.raw[4]:[];
+    return numbers?.length?'　実駅での方面別のりば：'+numbers.join('・'):'';
+  }
+  return {setupMenu,requested,write,getLabel,load,segments,floor,blocked,terrainCut,tick,boardNote,liftAt,get current(){return current;},get loading(){return busy;},get error(){return err;}};
 })();
 
 /* ---------------- v35: JR・新幹線を運転する ---------------- */
@@ -16457,7 +16771,7 @@ async function turnBackWest(){
 $("start").addEventListener("click",()=>{ if($("start").disabled) return; applyMenu(); const sel=document.querySelector(".mode-opt.on"); const m=sel ? sel.dataset.mode : S.mode;
   if(m==="jr" && PAGE!=="play" && document.querySelector('.hstart-opt.on[data-cat="west"]') && !JRSEL?.west){ uiNotice("広域の路線データを読み込み中です。"); return; }
   if(PAGE==="menu"){ try { Prefs.save(); } catch(e){} $("start").disabled=true; $("start-label").textContent="開始の準備中…";
-    const params=new URLSearchParams({m}); if(DriveView.focused) params.set("cab","1"); if(PAGE_VERSION) params.set("v",PAGE_VERSION); if(m==="walk") params.set("start",$("walk-start").value); if(m==="bus" && S.busKey) params.set("br",S.busKey); if(m==="jr") JRWest.addParams(params);
+    const params=new URLSearchParams({m}); if(DriveView.focused) params.set("cab","1"); if(PAGE_VERSION) params.set("v",PAGE_VERSION); if(m==="walk"){params.set("start",$("walk-start").value);if(!WestWalk.write(params)){ $("start").disabled=false; uiNotice("広域の駅を読み込んでから開始してください。"); applyMenu(); return; }} if(m==="bus" && S.busKey) params.set("br",S.busKey); if(m==="jr") JRWest.addParams(params);
     location.href="play.html?"+params; return; }
   if(m==="walk") Walk.start(); else if(m==="car") beginCar(); else if(m==="bus") beginBus(); else if(m==="heli") beginHeli(); else if(m==="jr") beginJR(); else beginRide(); });
 function beginHeli(){
@@ -16578,7 +16892,7 @@ function applyMenu(){
   if(m === "tram"){ l1 = "路面電車 " + txt(q("#routes .route-opt.on strong")); l2 = txt(q("#routes .route-opt.on .dir")).replace(/（.*$/, ""); }
   else if(m === "jr"){ l1 = JRSEL?.west ? JRSEL.west.a+" → "+(JRSEL.west.loop?"環状運転":JRSEL.west.b) : txt(q("#jr-routes .route-opt.on strong")) || "JR・新幹線"; l2 = txt(q("#jr-vehs .veh-opt.on b")); }
   else if(m === "bus"){ const o = q("#bus-routes .route-opt.on"); l1 = o ? o.dataset.l1 : "両備バス 314"; l2 = o ? o.dataset.l2 : "西大寺線 岡山駅東口 → 東山"; }
-  else if(m==="walk"){ const ws=$("walk-start"); l1="徒歩"; l2=(ws && ws.selectedOptions[0] ? ws.selectedOptions[0].textContent : "岡山駅前電停")+"から出発"; }   // v97: 選んだ出発地点を行先表示に
+  else if(m==="walk"){ const ws=$("walk-start"); l1="徒歩"; l2=ws?.value==="wide"?WestWalk.getLabel():(ws && ws.selectedOptions[0] ? ws.selectedOptions[0].textContent : "岡山駅前電停")+"から出発"; }   // v97: 選んだ出発地点を行先表示に
   else if(car){ ic = truck ? "truck" : bike ? "bike" : "car"; const vl = truck ? "トラック" : bike ? "バイク" : "乗用車", qd = mis ? Quest.def(Quest.sel.car) : null;
     if(mis && qd){ l1 = qd.name; l2 = vl + "　" + "★".repeat(qd.star) + "☆".repeat(3 - qd.star); }
     else { l1 = (truck ? "トラックで" : bike ? "バイクで" : "車で") + "自由に走る"; l2 = vl + "　" + (S.carStart === "mw" ? "山陽自動車道 " + txt(q("#mw-place option:checked")).replace(/（.*$/, "") : "岡山駅前"); } }
@@ -19493,6 +19807,46 @@ const JR = (() => {
   }
   /* ================= v35: JR・新幹線を運転する ================= */
   const LNAME = { shinkansen: "山陽新幹線", sanyo: "山陽本線", uno: "宇野線", tsuyama: "津山線", kibi: "吉備線" };
+
+  // Published JR West peers, sharing only closely related existing geometry.
+  // The illustrations identify classes, not individually measured units.
+  const westPeer=(id,base,colors,ledger)=>{
+    MODELS[id]={...MODELS[base],...colors};
+    RB[id]={...RB[base]};
+    WIN[id]={...WIN[base]};
+    STAINLESS.add(id);
+    const replace=(v)=>typeof v==="string"?(ledger[v]??v):v;
+    const painter=P=>new Proxy(P,{get(obj,k){
+      const f=obj[k];if(typeof f!=="function") return f;
+      return (...a)=>f.apply(obj,a.map(replace));
+    }});
+    RBF[id]=Object.fromEntries(["front","side","rear"].map(face=>[face,(P,o)=>RBF[base][face](painter(P),o)]));
+  };
+  westPeer("rw227","u227",{band:0xc61330,band2:0xc61330,ends:0xc61330},
+    {"#e0707a":"#c61330","#f0a020":"#c61330","Urara":"Red Wing","岡山":""});
+  westPeer("kiz227","u227",{band:0xc49848,band2:0x292728,ends:0x292728},
+    {"#e0707a":"#bc9044","#f0a020":"#cba962","Urara":"Kizashi","岡山":""});
+  westPeer("loop323","u227",{band:0xeb6c24,band2:0xeb6c24,ends:0xeb6c24,pan:[1,4,6]},
+    {"#e0707a":"#eb6c24","#f0a020":"#eb6c24","Urara":"323","岡山":""});
+  westPeer("urban223","ml223",{band:0x8a7566,band2:0x2f6999,pan:[1,3]},
+    {"#2050b0":"#8a7566","#70a8e0":"#2f6999","快速 高松":"快速","快速マリンライナー":"快速"});
+
+
+  RBF.kiz227.front=(P,o)=>{
+    const h=o.W/2, anth="#222428", black="#11161a", gold="#c3943b";
+    P.rect(-h,.99,h,o.top,anth);
+    P.rrect(-h+.05,2.23,h-.05,3.47,.12,black);
+    P.glass(-h+.12,2.34,-.44,3.30,.08);P.glass(.44,2.34,h-.12,3.30,.08);
+    P.rect(-.37,1.23,.37,3.45,"#292d2f");P.glass(-.25,2.34,.25,3.12,.04);
+    P.rect(-h+.08,2.01,h-.08,2.085,gold);P.rect(-h+.11,1.52,h-.11,1.56,gold);
+    P.led(-.30,3.18,.30,3.36,"普通","#ffbf55");
+    for(const side of [-1,1]){
+      P.rrect(side*(h-.40)-.27,1.66,side*(h-.40)+.27,1.86,.06,"#111416");
+      P.lamp(side*(h-.46),1.76,.20,.10,"#fbf7e6","#121416");P.lamp(side*(h-.20),1.76,.07,.07,"#9a1c2b","#121416");
+    }
+    P.text(0,2.16,.15,"Kizashi",gold,"italic bold");P.rect(-h,.99,h,1.21,"#444649");
+  };
+
   const LVEH = { shinkansen: ["jr_n700", "jr_n700k"], sanyo: ["jr_u227_3", "jr_u227_5", "jr_y115_4"], uno: ["jr_ml223", "jr_u227_4"], tsuyama: ["jr_kiha47"], kibi: ["jr_kiha47"] };
   // 線区の最高速度とカーブの横加速度は仮定（新幹線 300km/h、山陽本線 120、宇野線 95、津山線・吉備線 85）。駅の位置は OSM の停車位置
   const LLIM = { shinkansen: 300, sanyo: 120, uno: 95, tsuyama: 85, kibi: 85 }, LCURVE = { shinkansen: 2.0, sanyo: 1.1, uno: 1.0, tsuyama: 0.9, kibi: 0.9 };
@@ -19553,10 +19907,20 @@ const JR = (() => {
     return { name: def.name, dest: def.to, track, speed: Array.from(sm), stops, signals: [], jr: { L, dir: d, a0: d > 0 ? sa : sb, len }, vkey };
   }
   function makePlayer(vkey){
+
     const V = VEHICLES[vkey], M = MODELS[V.mk], g = new THREE.Group(), cars = []; let total = 0;
     for(let i = 0; i < V.n; i++){
       const lead = i === 0 || i === V.n - 1, len = lead ? M.lead : M.len, pan = M.pan.includes(i);
-      const m = buildRailCar(V.mk, lead, pan); m.userData.flip = i === V.n - 1 && V.n > 1; litLamps(m);
+      const m = buildRailCar(V.mk, lead, pan); m.userData.flip = i === V.n - 1 && V.n > 1; litLamps(m); 
+      if(lead&&V.mk==="rw227"){
+        const rubber=new THREE.MeshLambertMaterial({color:0xa9293d}), rib=new THREE.MeshLambertMaterial({color:0x7a2130});
+        for(const side of [-1,1]){
+          const f=new THREE.Group(); f.position.set(side*(M.w/2-.078),1.81,len/2-.14);f.rotation.y=side*.11;
+          const q=new THREE.Mesh(new THREE.BoxGeometry(.109,1.10,.23),rubber);q.position.z=.04;f.add(q);
+          for(let k=0;k<7;k++){const mesh=new THREE.Mesh(new THREE.BoxGeometry(.118,.036,.245),rib);mesh.position.set(0,(k-3)*.139,.048);f.add(mesh);}
+          m.add(f);
+        }
+      }
       cars.push({ m, len, off: total + len / 2 }); total += len + 0.6; g.add(m);
     }
     g.userData = { jr: true, cars, len: total, mk: V.mk }; return g;
@@ -19638,6 +20002,50 @@ const JR = (() => {
     jr_k285_7: J("285系 7両（寝台特急サンライズ）", "k285", 7, { vmax:130, knee:55, acc:[0,0.7,1.3,1.7,2.0], bdec:[0,0.7,1.5,2.3,3.0,3.8], ebk:4.4, drag:[0.064,0.0005,0.000021], dial:140, dstep:20, eyeBack:1.6, eyeH:2.8, cmf:3.6, desc:"東京へ向かう寝台電車（瀬戸・出雲の 7両ずつ）" }),
   });
 }
+
+{
+  const V=VEHICLES;
+  V.jr_rw227_3={...V.jr_u227_3,mk:"rw227",name:"227系0番台 3両（Red Wing）",snd:"u227",desc:"広島エリアの近郊電車・シミュレーター用近似モデル"};
+  V.jr_kiz227_3={...V.jr_u227_3,mk:"kiz227",name:"227系 3両（Kizashi）",snd:"u227",desc:"山口エリア・黒と金の帯とオレンジの手すりを再現した近似モデル"};
+  V.jr_loop323_8={...V.jr_u227_3,mk:"loop323",n:8,len:JR.trainLen("loop323",8),name:"323系 8両（大阪環状線）",snd:"u227",desc:"オレンジ帯、3扉、ロングシートのシミュレーター用近似モデル"};
+  V.jr_urban223_4={...V.jr_ml223,mk:"urban223",n:4,len:JR.trainLen("urban223",4),name:"223系 4両（京阪神）",snd:"ml223",desc:"京阪神の快速系統・近似モデル（マリンライナーではありません）"};
+}
+const JRWestStock=(()=>{
+  // Operators' published introductions, not a present-day diagram or an exclusive assignment.
+  const okayama=new Set("姫路 英賀保 はりま勝原 網干 竜野 相生 有年 上郡 三石 吉永 和気 熊山 万富 瀬戸 上道 東岡山 高島 西川原 岡山 北長瀬 庭瀬 中庄 倉敷 西阿知 新倉敷 金光 鴨方 里庄 笠岡 大門 東福山 福山 備後赤坂 松永 東尾道 尾道 糸崎 三原".split(" "));
+  const red=new Set("糸崎 三原 本郷 河内 入野 白市 西高屋 西条 寺家 八本松 瀬野 中野東 安芸中野 海田市 向洋 天神川 広島 新白島 横川 西広島 新井口 五日市 廿日市 宮内串戸 阿品 宮島口 前空 大野浦 玖波 大竹 和木 岩国 南岩国 藤生 通津 由宇".split(" "));
+  const yamaguchi=new Set("岩国 南岩国 藤生 通津 由宇 神代 大畠 柳井港 柳井 田布施 岩田 島田 光 下松 櫛ケ浜 徳山 新南陽 福川 戸田 富海 防府 大道 四辻 新山口 嘉川 本由良 厚東 宇部 小野田 厚狭 埴生 小月 長府 新下関 幡生 下関".split(" "));
+  const urban=new Set("神戸 兵庫 新長田 鷹取 須磨海浜公園 須磨 塩屋 垂水 舞子 朝霧 明石 西明石 大久保 魚住 土山 東加古川 加古川 宝殿 曽根 ひめじ別所 御着 東姫路 姫路".split(" "));
+  const one=(key,transfer=null)=>({key, approximate:true, transfer});
+  function pick(line,from,to,pathStops=[]){
+    if(line==="山陽本線")line="山陽線";
+    if(line==="大阪環状線"||line==="桜島線")return one("jr_loop323_8");
+    if(line==="呉線"||line==="可部線")return one("jr_rw227_3");
+    if(line==="東海道線"||line==="湖西線"||line==="草津線")return one("jr_urban223_4");
+    if(line==="津山線"||line==="吉備線")return one("jr_kiha47");
+    if(line==="宇野線")return one("jr_u227_2");
+    if(line!=="山陽線")return null;
+    const all=[from,to,...pathStops.map(n=>typeof n==="string"?n:n.name)];
+    const transfer=(st,key)=>all.includes(st)?one(key,st):null;
+    if(all.every(n=>yamaguchi.has(n)))return one("jr_kiz227_3");
+    if(yamaguchi.has(to)&&!red.has(to)&&all.includes("岩国")){
+      if(urban.has(from)&&!okayama.has(from))return transfer("姫路","jr_urban223_4");
+      if(okayama.has(from)&&!red.has(from))return transfer("糸崎","jr_u227_3");
+      if(red.has(from)&&!yamaguchi.has(from))return transfer("岩国","jr_rw227_3");
+    }
+    if(yamaguchi.has(from)&&!red.has(from)&&all.includes("岩国"))return transfer("岩国","jr_kiz227_3");
+    if(all.every(n=>red.has(n)))return one("jr_rw227_3");
+    if(all.every(n=>urban.has(n)))return one("jr_urban223_4");
+    if(all.every(n=>okayama.has(n)))return one("jr_u227_3");
+    if(okayama.has(from)&&red.has(to)&&!okayama.has(to))return one("jr_u227_3","糸崎");
+    if(red.has(from)&&okayama.has(to)&&!red.has(to))return one("jr_rw227_3","糸崎");
+    if(okayama.has(from)&&urban.has(to))return one("jr_u227_3","姫路");
+    if(urban.has(from)&&okayama.has(to))return one("jr_urban223_4","姫路");
+    return null;
+  }
+  return {pick};
+})();
+
 const _cen=new THREE.Vector3();
 function simTraffic(dt){
   MWT.update(dt); Obs.clear(); Trams.registerAll(); Traffic.register(); Peds.register(); JR.register(); MWT.register();
@@ -22513,6 +22921,7 @@ window.__JX = JX;
 const Walk=(()=>{
   const W={active:false,x:0,y:0,z:0,yaw:0,pitch:0,vx:0,vz:0,ride:null,car:null,lx:0,lz:0,seat:null,feet:0,speed:0,view:"tp",dist:3.4,camY:NaN,turnV:0,muted:false};   // v175: 後ろから見る視点（3.4 m）で始める
   const services=[], keys=new Set(), own={ped:true};
+  let wideSession=null;
   const ui=$("walk-ui"), status=$("walk-status"), action=$("walk-action"), nearby=$("walk-nearby"), gate=$("walk-gate");
   let drag=null, press=new Map(), lastText="", toastT=0, toastMsg="";
   const bound=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -22522,6 +22931,7 @@ const Walk=(()=>{
   const R_BODY=0.23, R_IN=0.18;
   function toast(t){ toastMsg=t; toastT=3.2; }
   function platformAt(x,z,name,y,branch){
+    if(wideSession) return WestWalk.floor(x,z,y,name,true);
     const provided=JR.platformAt(x,z,name);
     if(provided && (!Number.isFinite(y)||Math.abs(provided.y-y)<0.72)) return provided;
     const ext=JX.platformAt(x,z,name,y,branch); if(ext) return ext;   // v102: 再現範囲の外の駅のホーム
@@ -22563,6 +22973,7 @@ const Walk=(()=>{
       const h=p.y0+(p.y1-p.y0)*(s+p.hl)/(2*p.hl||1); if(h>y+0.72 && h<y+40) return true; }
     return false; }
   function deck(x,z,y){
+    if(wideSession) return WestWalk.floor(x,z,y)?.y??NaN;
     const st=Station.floor(x,z,y);
     if(st!==null) return st;
     const ac=accFloor(x,z,y);
@@ -22612,11 +23023,13 @@ const Walk=(()=>{
   }
   // v90: 見えている物（WCol の箱・岡山駅の柱など）にめり込むか。今すでにめり込んでいるときは、浅くなる向きなら動ける
   function solidHit(x,z,y,fromX=W.x,fromZ=W.z,fromY=W.y){
+    if(wideSession) return WestWalk.blocked(x,z,y,fromX,fromZ);
     if(Station.walk(x,z,y)!==null) return false;   // 岡山駅の中は駅の床・壁の決まりだけ（新幹線の高架の柱は中では消している）
     const dn=WCol.depth(x,z,y,R_BODY); if(dn<=0.004) return false;
     return dn>=WCol.depth(fromX,fromZ,fromY,R_BODY)-1e-4;
   }
   function usable(x,z,y){
+    if(wideSession) return !!WestWalk.floor(x,z,y);
     const st=Station.walk(x,z,y);
     if(st!==null) return st;
     if(accFloor(x,z,y)!==null) return true;
@@ -22644,6 +23057,7 @@ const Walk=(()=>{
     }
     if(stop.pole) return landing(...stop.pole);
     if(line.kind==="jr"){
+      if(wideSession) return WestWalk.current?.flat.get(stop.name)?.entry||null;
       if(stop.name==="岡山"){ const st=Station.platformFor(line, p, t); if(st) return st; }
       for(let d=1.95;d<=8;d+=0.35) for(const side of [1,-1]) for(const u of [0,1,-1,2,-2,4,-4,7,-7]){   // v90: 近い方のホーム（以前は +側を 8m まで探してから −側だったので、相対式の駅で向かいのホームを選んでいた）
         const x=p.x+t.z*side*d+t.x*u,z=p.z-t.x*side*d+t.z*u, f=platformAt(x,z,stop.name,p.y+0.95,stop.ext);
@@ -23884,7 +24298,7 @@ const Walk=(()=>{
      seat: turn = 転換クロス（227・223・213）、box = ボックスシート（115・キハ47）、exp = 特急の回転リクライニング（2+2）
      色は実車の写真（Wikimedia Commons）に合わせた。227 系 = 茶色系の柄・橙色の手すりとつり革、115 系 = 茶色の柄に白い枕カバー、キハ47 = 青いボックス */
   const RAIL_IN={
-    u227:  {seat:"turn", moq:["u227m","#7a6462","#957d7b","#5a4848"], cover:null,     pole:0xf0a020, wall:0xeeefed, floor:"#8f918f", rack:true,  lcd:2, cab:"modern", strapTri:true},
+    u227:  {seat:"turn", rows:4, moq:["u227m","#7a6462","#957d7b","#5a4848"], cover:null,     pole:0xf0a020, wall:0xeeefed, floor:"#8f918f", rack:true,  lcd:2, cab:"modern", strapTri:true},
     ml223: {seat:"turn", moq:["ml223m","#6e5a49","#8b7562","#4f4035"], cover:0xeef0e6, pole:0xc9ced2, wall:0xebecea, floor:"#9fa19d", rack:true,  lcd:1, cab:"modern"},
     k213:  {seat:"turn", moq:["k213m","#3d4d84","#55679d","#2b3762"], cover:0xeef0e6, pole:0xc9ced2, wall:0xe9eae6, floor:"#a19f98", rack:true,  lcd:0, cab:"modern"},
     y115:  {seat:"box",  moq:["y115m","#6d4a3b","#8a6452","#503427"], cover:0xf3f1ea, pole:0xc9ced2, wall:0xe9e4d6, floor:"#b6ab93", rack:true,  lcd:0, cab:"jnr"},
@@ -23895,6 +24309,12 @@ const Walk=(()=>{
     kiha187:{seat:"exp", moq:["kiha187m","#2f4b88","#4663a2","#213565"], cover:0xf3f1ea, pole:0xc9ced2, wall:0xeceae4, floor:"#55524e", rack:true, lcd:1, cab:"exp", carpet:true},
     k285:  {seat:"exp",  moq:["k285m","#8a7354","#a48d6c","#6b583f"], cover:0xf3f1ea, pole:0xb9a27a, wall:0xeee6d6, floor:"#6b5446", rack:true,  lcd:0, cab:"exp", carpet:true},
   };
+
+  RAIL_IN.loop323={...RAIL_IN.u227,seat:"long",wheel:true,priorityArm:true,moq:["loop323m","#8a513e","#a56c50","#5c392d"],pole:0xbcc2c8,strapTri:false,lcd:2};
+  RAIL_IN.kiz227={...RAIL_IN.u227,rows:4,wheel:true,moq:["kiz227m","#5a514d","#746962","#403835"],pole:0xe1832a,lcd:1};
+  RAIL_IN.rw227={...RAIL_IN.u227,rows:5,moq:["rw227m","#4d5663","#687383","#393e47"],cover:null,lcd:1};
+  RAIL_IN.urban223={...RAIL_IN.ml223,moq:["urban223m","#675744","#826d57","#48392d"],lcd:1};
+
   // 角の丸い箱（座面・背もたれ）。w×h の面を d の厚さに押し出す
   const RBOX=new Map();
   function rbox(w,h,d,r){
@@ -23974,7 +24394,7 @@ const Walk=(()=>{
     else { const st=["倉敷","中庄","庭瀬","北長瀬","岡山"]; c.strokeStyle="#1d2a44"; c.lineWidth=8; c.beginPath(); c.moveTo(40,130); c.lineTo(472,130); c.stroke();
       st.forEach((n,i)=>{ const x=40+i*108; c.fillStyle=i===3?"#e07a8c":"#1d2a44"; c.beginPath(); c.arc(x,130,i===3?14:10,0,7); c.fill(); c.font=(i===3?"bold 26px ":"22px ")+F; c.textAlign="center"; c.fillText(n,x,i%2?180:88); }); c.textAlign="left"; }
     const t=new THREE.CanvasTexture(cv); t.anisotropy=4; const m=new THREE.MeshBasicMaterial({color:new THREE.Color(0.92,0.92,0.92),map:t}); return m; }); }
-  function furnish227(m, lead, mk="u227", fdir=1){   // fdir: 進行方向（+1 = この車の +z）。回転できる座席はそちらを向ける
+  function furnish227(m, lead, mk="u227", fdir=1, display=null){   // fdir: 進行方向（+1 = この車の +z）。回転できる座席はそちらを向ける
     const MD=JR.MODELS[mk]||JR.MODELS.u227, RI=RAIL_IN[mk]||RAIL_IN.u227, WN=JR.WIN[mk]||JR.WIN.u227;
     const L=lead?MD.lead:MD.len, e=L/2, hw=MD.w/2, wx=hw-0.09, F=1.15, C=MD.h>3.85?3.55:3.37, ib=IB([F,C,wx,0.6]);
     const shell=m.children[0];
@@ -24032,7 +24452,7 @@ const Walk=(()=>{
       if(RI.rack){ for(const k of [0,1]) ib.cyl(steel,0.011,zB-zA-1.0,side*(wx-0.12-k*0.16),C-0.36,(zA+zB)/2,Math.PI/2); ib.box(mat("rackPlate",()=>phong(0xb0b6ba,60,0.12)),0.34,0.01,zB-zA-1.0,side*(wx-0.2),C-0.38,(zA+zB)/2); }
       for(const z of doorsZ){
         ib.box(yellow,0.55,0.006,dw,side*(wx-0.3),F+0.004,z);                                   // 扉の前の黄色い床
-        if(RI.lcd){ for(let k=0;k<RI.lcd;k++){ const zz=z+(RI.lcd>1?(k-0.5)*0.42:0); ib.box(mat("lcd",()=>basic(0x0d1013)),0.06,0.22,0.40,side*(wx-0.03),3.20,zz); ib.box(lcdMat(k),0.065,0.16,0.34,side*(wx-0.035),3.20,zz); } }
+        if(RI.lcd){ for(let k=0;k<RI.lcd;k++){ const zz=z+(RI.lcd>1?(k-0.5)*0.42:0); ib.box(mat("lcd",()=>basic(0x0d1013)),0.06,0.22,0.40,side*(wx-0.03),3.20,zz); ib.box(k===0&&display?display:lcdMat(k),0.065,0.16,0.34,side*(wx-0.035),3.20,zz); } }
         for(const k of [-1,1]) ib.cyl(M.pole,0.018,1.2,side*(wx-0.1),F+1.2,z+k*(dw/2+0.08));      // 扉の横の握り棒
       }
     }
@@ -24055,14 +24475,43 @@ const Walk=(()=>{
     const turnRow=(z,face0)=>{ const face=RI.seat==="box"?face0:face0*fdir; for(const side of [1,-1]){ const xc=side*(RI.seat==="exp"?0.73:0.88); seatPair(ib,M,RI.seat,xc,z,face,-side,F,RI.seat==="exp"?0.98:0.92);
       for(const k of [-1,1]) seats.push({x:xc+k*0.22,z,yaw:face>0?0:Math.PI,h:F+0.47,sx:side*0.18,sz:z});
       blocks.push({x0:side>0?xc-0.47:-wx,x1:side>0?wx:xc+0.47,z0:face>0?z-0.34:z-0.28,z1:face>0?z+0.28:z+0.34}); } };
-    const bench=(z0,z1)=>{ if(z1-z0<0.4) return; for(const side of [1,-1]){ const xb=side*(wx-0.27);
+    const bench=(z0,z1)=>{ if(z1-z0<0.4) return; for(const side of [1,-1]){
+      if(RI.wheel&&z0<-e+.7&&side>0){
+        const mid=(z0+z1)/2, clear=Math.min(1.7,z1-z0);
+        const teal=mat("accessZone",()=>lam(0x63989e,.20));
+        ib.box(teal,.63,.009,clear,wx-.37,F+.008,mid);
+        ib.cyl(M.pole,.021,clear-.13,wx-.08,F+.90,mid,Math.PI/2);
+        ib.box(teal,.021,.21,.28,wx-.032,F+1.28,mid+.31);
+        if(z1-z0>2.25){
+          const b=z1-0.49;
+          ib.geo(M.moq,rbox(.49,.12,.48,.05),wx-.25,F+.40,b);
+          ib.geo(M.moq,rbox(.10,.50,.46,.045),wx-.07,F+.75,b);
+          seats.push({x:wx-.26,z:b,yaw:-Math.PI/2,h:F+.46,sx:.35,sz:b});
+          blocks.push({x0:wx-.54,x1:wx,z0:b-.27,z1:b+.27});
+        }
+        continue;
+      }
+      const xb=side*(wx-0.27);
       { const nn=Math.max(1,Math.round((z1-z0)/0.46)), cl=(z1-z0)/nn;   // v165: ロングシートも 1 人ずつのふくらみ
         for(let k=0;k<nn;k++){ const zc=z0+cl*(k+0.5); ib.geo(M.moq,rbox(0.50,0.12,cl-0.012,0.05),xb,F+0.40,zc); ib.geo(M.moq,rbox(0.10,0.52,cl-0.012,0.045).rotateZ(-side*0.12),side*(wx-0.07),F+0.76,zc); } }
       ib.geo(M.shell,rbox(0.46,0.3,z1-z0,0.02),xb,F+0.17,(z0+z1)/2);
+      if(RI.priorityArm&&z0<-e+.7){
+        const gray=mat("priorityArm",()=>phong(0xa8aaae,35,.18));
+        for(let j=1;j<4;j++){const zz=z0+j*.46;if(zz>=z1-.18)break;
+          ib.geo(gray,rbox(.31,.055,.055,.018),xb-side*.08,F+.60,zz);
+          ib.box(gray,.06,.21,.055,side*(wx-.12),F+.53,zz);
+        }
+      }
       const n=Math.max(1,Math.floor((z1-z0)/0.46)); for(let k=0;k<n;k++){ const zc=z0+(z1-z0)*(k+0.5)/n; seats.push({x:xb+side*0.04,z:zc,yaw:Math.atan2(-side,0),h:F+0.46,sx:side*0.4,sz:zc}); }
       for(const zz of [z0-0.03,z1+0.03]){ ib.box(M.shell,0.5,0.9,0.03,side*(wx-0.27),F+0.6,zz); ib.cyl(M.pole,0.016,0.9,side*(wx-0.52),F+0.95,zz); }   // 袖仕切り
       blocks.push({x0:side>0?wx-0.54:-wx,x1:side>0?wx:-wx+0.54,z0:z0-0.04,z1:z1+0.04}); } };
-    if(RI.seat==="exp"){   // 特急: 扉と扉の間に前向きの座席（デッキ・仕切りは空ける）
+
+    if(RI.seat==="long"){
+      const ranges=[[-e+.38,doorsZ[0]-dw/2-.20]];
+      for(let i=0;i<doorsZ.length-1;i++)ranges.push([doorsZ[i]+dw/2+.22,doorsZ[i+1]-dw/2-.22]);
+      ranges.push([dLast+dw/2+.22,zB-.28]);
+      for(const [a,b] of ranges)bench(a,b);
+    } else if(RI.seat==="exp"){   // 特急: 扉と扉の間に前向きの座席（デッキ・仕切りは空ける）
       const a=doorsZ[0]+dw/2+1.0, b=(lead?Math.min(dLast-dw/2-0.6,zB-0.3):dLast-dw/2-1.0), pitch=0.98, n=Math.floor((b-a)/pitch), s0=(a+b)/2-(n-1)*pitch/2;
       if(mk==="k285"){   // v94: 285 系の「ノビノビ座席」: 座席はなく、通路の両側にじゅうたん敷きの上下 2 段の寝台（1 人ずつ低い仕切り）
         const carpet=mat("k285carpet",()=>lam(0xffffff,0.14,moquette94("k285c","#6b4a3a","#7d5947","#5a3d30"))), wood=mat("k285wood",()=>phong(0x8a6a4a,30,0.1)), pw=wx-0.55;
@@ -24088,9 +24537,9 @@ const Walk=(()=>{
     } else {
       for(let i=0;i<doorsZ.length-1;i++){
         const a=doorsZ[i]+dw/2+0.22, b=doorsZ[i+1]-dw/2-0.22;
-        bench(a,a+0.88); bench(b-0.88,b);
-        const n=Math.floor((b-a-1.9)/0.9), s0=(a+b)/2-(n-1)*0.45;
-        for(let k=0;k<n;k++) turnRow(s0+k*0.9,1);
+        if(!RI.rows){bench(a,a+0.88); bench(b-0.88,b);}
+        const n=RI.rows??Math.floor((b-a-1.9)/0.9), pitch=Math.min(.91,Math.max(.73,(b-a-1.24)/n)), s0=(a+b)/2-(n-1)*pitch/2;
+        for(let k=0;k<n;k++) turnRow(s0+k*pitch,1);
       }
       bench(-e+0.35,doorsZ[0]-dw/2-0.22);
       if(!lead) bench(dLast+dw/2+0.22,e-0.35); else if(doorsZ.length===2) { const a=dLast+dw/2+0.22, b=zB-0.15, n=Math.floor((b-a-0.95)/0.9); bench(a,a+0.88); for(let k=0;k<n;k++) turnRow(a+1.4+k*0.9,1); }
@@ -24107,7 +24556,7 @@ const Walk=(()=>{
     const n0=m.children.length; ib.build(m);
     // v97: 車内（壁・天井・仕切り・運転台）を車体の断面と前面の曲面の内側に収める。273 系などの振子式は窓の上から屋根へ大きくすぼまり、
     //   先頭は上ほど後ろへ下がるので、まっすぐな箱のままだと天井の板や壁が車体の外へ突き出していた。角の点を内側へ寄せる（断面は凸なので辺も内側に入る）
-    if(JR.profX(mk,2)!=null) for(const ch of m.children.slice(n0)){ const P=ch.geometry&&ch.geometry.attributes.position; if(!P) continue; const a=P.array; let hit=false;
+    if(JR.profX(mk,2)!=null) for(const ch of m.children.slice(n0)){ const P=ch.geometry&&ch.geometry.attributes.position; if(!P?.array) continue; const a=P.array; let hit=false;
       for(let i=0;i<a.length;i+=3){ const x=a[i]+ch.position.x, y=a[i+1]+ch.position.y, z=a[i+2]+ch.position.z;
         const lim=Math.max(0.05,JR.profX(mk,Math.min(y,3.9))-0.035); if(Math.abs(x)>lim){ a[i]=Math.sign(x)*lim-ch.position.x; hit=true; }
         if(lead && z>e-4.5){ const zl=e-JR.noseIn(mk,Math.min(Math.abs(a[i]+ch.position.x),hw-0.01),y)-0.04; if(z>zl){ a[i+2]=zl-ch.position.z; hit=true; } } }
@@ -24117,7 +24566,7 @@ const Walk=(()=>{
       for(const d of doors) ib2.box(sill,0.16,0.035,d.w+0.10,d.side*(hw-0.065),F-0.016,d.z);
       ib2.build(m); }
     const body=new THREE.Color(MD.body).getStyle();
-    const leafOut=mat("leafOut94:"+mk,()=>exteriorFinish(leafTex("lo94"+mk,(c,w,h)=>{ const st=/u227|ml223|k213|s2700|s8000|kiha187/.test(mk); exteriorPanel(c,0,0,w,h,st?"#b9bfc3":body); exteriorWindow(c,20,70,w-40,170); if(mk==="u227"){ exteriorPanel(c,0,355,w,26,"#d9709a"); } })));
+    const leafOut=mat("leafOut94:"+mk,()=>exteriorFinish(leafTex("lo94"+mk,(c,w,h)=>{ const st=/u227|ml223|k213|s2700|s8000|kiha187/.test(mk); exteriorPanel(c,0,0,w,h,st?"#b9bfc3":body); exteriorWindow(c,20,70,w-40,170); if(mk==="u227"){ exteriorPanel(c,0,355,w,26,"#d9709a"); } if(mk==="rw227"){ c.fillStyle="#9e2638";c.fillRect(9,282,w-18,27);c.fillStyle="#fff";c.textAlign="center";c.font="bold 15px sans-serif";c.fillText("出入口",w/2,302); } })));
     const leafIn=mat("leafIn94:"+mk,()=>exteriorFinish(leafTex("li94"+mk,(c,w,h)=>{ exteriorPanel(c,0,0,w,h,"#b9bec1"); exteriorWindow(c,20,70,w-40,170); exteriorPanel(c,0,0,10,h,"#e0a62a"); })));
     const places=doors.map(d=>doorLeaves(m,d,{outer:leafOut,inner:leafIn,edge:trim,x:hw-0.06,plug:RI.seat==="exp"}));
     return { obj:m, kind:"jr", hw, wx, len:L, zMin:-e+0.05, zMax:lead?e-cabLen-0.04:e-0.05, gangMin:true, gangMax:!lead, gangExt:0.35, floor:()=>F, ceil:C, doors, seats, blocks, places, eye:1.6 };
@@ -24413,6 +24862,20 @@ const Walk=(()=>{
   }
 
   /* v87: 停車時間（秒）。途中の停留所は 路面電車 約 20・バス 約 18・JR 約 30（±20%）、始発は発車前に少し長め、終点は降りるだけ */
+  function makeWestLCD(){
+    const c=document.createElement("canvas");c.width=384;c.height=192;
+    const tex=new THREE.CanvasTexture(c);tex.encoding=THREE.sRGBEncoding;
+    return {c,tex,mat:new THREE.MeshBasicMaterial({map:tex}),key:null};
+  }
+  function drawWestLCD(line){
+    const k=line.index+"|"+!!line.dwell+"|"+line.dest,d=line.westLCD;
+    if(k===d.key)return;d.key=k;
+    const ctx=d.c.getContext("2d"), here=line.stops[line.index]?.name||line.dest;
+    ctx.fillStyle="#142a43";ctx.fillRect(0,0,384,192);ctx.fillStyle="#f5f7fa";ctx.fillRect(0,48,384,144);
+    ctx.font="bold 25px sans-serif";ctx.fillText(line.dest+" 行き",20,33,340);
+    ctx.fillStyle="#254976";ctx.font="bold 21px sans-serif";ctx.fillText(line.dwell?"停車中  /  At station":"次は  /  Next stop",20,85,350);
+    ctx.fillStyle="#182935";ctx.font="bold 57px sans-serif";ctx.fillText(here,20,150,340);d.tex.needsUpdate=true;
+  }
   const DWELL={tram:20,bus:18,jr:30}, ORIGIN_DW={tram:30,bus:30,jr:60}, LAST_DW=14;
   /* ================= 乗り物（運行） ================= */
   function add(kind,data,model,offset=0){
@@ -24454,13 +24917,14 @@ const Walk=(()=>{
       { const bi=mat("bellowsIn2",()=>lam(0x3a3e41,0.25)); ib.box(bi,0.02,2.1,2.15,-0.54,0.05,0); ib.box(bi,0.02,2.1,2.15,0.54,0.05,0); ib.box(bi,1.1,0.02,2.15,0,1.1,0); }   // 通路の内張り（両端は開けておく）
       ib.box(mat("momoHerring"),1.0,0.04,2.1,0,0.36-1.75-0.02,0); ib.build(j); }
     else if(kind==="bus"){ line.cars=[furnishBus(model)]; if(model.userData.cab){ model.userData.cab.visible=true; trimBusCab(model.userData.cab); } model.traverse(o=>{ if(o.name==="busRecess") o.visible=false; }); }
-    else line.cars=model.userData.cars.map((c,i,a)=>furnish227(c.m,i===0||i===a.length-1,model.userData.mk,c.m.userData.flip?-1:1));
+    else { const f=JR.MODELS[model.userData.mk]?.hs||data.highSpeed?furnishHS:furnish227; if(data.westDisplay)line.westLCD=(wideSession.display??=makeWestLCD()); line.cars=model.userData.cars.map((c,i,a)=>f(c.m,i===0||i===a.length-1,model.userData.mk,c.m.userData.flip?-1:1,line.westLCD?.mat)); }
     for(const c of line.cars){ c.line=line; c.inv=new THREE.Matrix4(); }
     services.push(line); place(line); seatPeople(line);
     line.src={data,offset};
     return line;
   }
   function place(line){
+    if(line.westLCD)drawWestLCD(line);
     const s=line.travel, path=line.path, g=line.model;
     pathPt(path,s,line.pose); pathTan(path,s,line.dir);
     if(line.kind==="bus"){
@@ -24932,7 +25396,7 @@ const Walk=(()=>{
           for(let gap=0.38;gap<=1.16;gap+=0.12){
             const q=toWorld(c,d.side*(c.hw+gap),floor,d.z), x=q.x,z=q.z;
             const pf=platformAt(x,z,stop.name,q.y,stop.ext);
-            const stationY=stop.name==="岡山"?Station.floor(x,z,q.y):null;
+            const stationY=!wideSession&&stop.name==="岡山"?Station.floor(x,z,q.y):null;
             const y=stationY??pf?.y;
             if(!Number.isFinite(y) || Math.abs(y-q.y)>0.48 || !usable(x,z,y) || WCol.depth(x,z,y,R_BODY)>0.004) continue;
             const u=toWorld(c,d.side*(c.hw+gap+R_BODY),floor,d.z);
@@ -25154,10 +25618,11 @@ const Walk=(()=>{
   function standUp(){ const s=W.seat; if(!s) return; W.seat=null; W.lx=s.sx; W.lz=s.sz; if(blockedIn(W.car,W.lx,W.lz) && W.sitFrom){ W.lx=W.sitFrom.x; W.lz=W.sitFrom.z; } refresh(true); }
   function interact(){
     if(!W.active) return; spoken=true; Snd.init();
-    if(taxiInteract()) return;
+    if(!wideSession && taxiInteract()) return;
+    if(wideSession && (wideLift(true)||wideDoor(true))) return;
     if(W.seat){ standUp(); return; }
     if(sitDown()) return;
-    const a=stationAccess(); if(a){ Object.assign(W,a.spot,{vx:0,vz:0}); W.camY=NaN; refresh(true); }
+    const a=wideSession?null:stationAccess(); if(a){ Object.assign(W,a.spot,{vx:0,vz:0}); W.camY=NaN; refresh(true); }
   }
 
   /* ================= v76: 音 ================= */
@@ -25686,6 +26151,7 @@ const Walk=(()=>{
     const stop=line.stops[line.index], last=line.index===line.stops.length-1;
     const aboard=W.car && W.car.line===line;
     if(line.jwFree) return;
+    if(line.done && line.westTrip) return;
     if(line.done){
       line.wait-=dt;
       if(line.wait>0 || aboard) return;
@@ -25705,7 +26171,7 @@ const Walk=(()=>{
       line.held+=dt;
       if(line.held<0.05 || !line.openSide) setOpenSides(line,stop.entry);
       // v87: 始めの 1 本だけ、近くにいる自分を少し待つ（以前は遠くにいても最長 160〜240 秒待っていた）。あとは時刻表どおり
-      const offer=line.initialOffer && line.first && !aboard && stop.entry && near(W,stop.entry)<10 && line.held<75;
+      const offer=(!aboard && line.westTrip && line.first && line.held<150) || (line.initialOffer && line.first && !aboard && stop.entry && near(W,stop.entry)<10 && line.held<75);
       if(!offer || line.dwell>8) line.dwell=Math.max(0,line.dwell-dt);
       if(line.dwell<2.2 && playerAtDoor(line) && line.held<line.dwellLength+15) line.dwell=2.2;
       const holdTerminal=!!(line.jw && stop.term && aboard);
@@ -25797,6 +26263,7 @@ const Walk=(()=>{
       for(const b of Trams.blocks) if(b.owner===l) b.owner=null; }
   }
   function finish(line){
+    if(line.westTrip){ line.done=true;line.model.visible=false;wideSession.pending={trip:line.westTrip,back:line.westBack};return; }
     line.done=true; line.wait=56;
     if(line.route){ const R=line.route, nk=Env.st.time==="night"?1.7:1, dep=Math.max((W.clock||0)+25,R.slot); R.slot=dep+R.H*nk; line.wait=dep-(W.clock||0); }
     { const off=tramOff(line,(W.clock||0)+line.wait); if(off!=null){ line.wait=off-(W.clock||0); if(line.route) line.route.slot=off+line.route.H; } }
@@ -25977,12 +26444,12 @@ const Walk=(()=>{
     let boardable=null;
     if(!r) for(const l of services){ if(l.done || l.dwell<=1.5 || l.doors<0.6) continue; if(trainDist(l,W.x,W.z)<8 && Math.abs((W.y||0)-l.pose.y)<4.5) { boardable=l; break; } }
     const s=r?.stops[r.index];
-    const access=stationAccess(); gate.hidden=!access; if(access) gate.textContent=access.name;
+    const access=wideSession?(W.car||wideSession.lift?null:WestWalk.liftAt(W)?{name:"エレベーター [F]"}:null):stationAccess(); gate.hidden=!access; if(access) gate.textContent=access.name;
     $("walk-bell").hidden=r?.kind!=="bus";
     $("walk-bell").disabled=!r || r.dwell>0 || !!r.requested;
     $("walk-title").textContent=W.taxi?"タクシー"+(TX.dest?" · "+TX.dest.n+"まで":""):r?r.label+" · "+r.dest+"行き":"徒歩";
     { const st=standNear(); TX.standNow=st; const curb=!W.taxi && !W.car && !TX.c && TX.phase!=="call" && !st && Traffic.curbAt(W.x,W.z) && Station.ceil(W.x,W.z,W.y)===null && !platformAt(W.x,W.z);
-      const lab=W.taxi?(TX.phase==="drive"?"":"降りる [F]"):txCanBoard()?"タクシーに乗る [F]":TX.phase==="call"||(TX.called&&!txStopped())?"配車を取り消す [H]":TX.c&&!(TX.stand&&!st)?"":(st||curb)?"タクシーを呼ぶ [H]":""; txBtn.hidden=!lab; txBtn.textContent=tk(lab); }
+      const lab=W.taxi?(TX.phase==="drive"?"":"降りる [F]"):txCanBoard()?"タクシーに乗る [F]":TX.phase==="call"||(TX.called&&!txStopped())?"配車を取り消す [H]":TX.c&&!(TX.stand&&!st)?"":(st||curb)?"タクシーを呼ぶ [H]":""; txBtn.hidden=!!wideSession||!lab; txBtn.textContent=tk(lab); }
     let text;
     const txt=taxiText();
     if(toastT>0) text=toastMsg;
@@ -25996,6 +26463,13 @@ const Walk=(()=>{
     action.disabled=!(W.seat||seat);
     action.textContent=W.seat?"立つ [C]":"座る [C]";
     action.hidden=!W.car;
+    if(wideSession){const door=wideDoor(false);
+      if(door){action.hidden=false;action.disabled=false;action.textContent=W.car?"降りる [F]":"乗る [F]";}
+      if(!W.car){const station=shown?.s?.name;
+        if(station) status.textContent=station+"駅 · "+(boardable?boardable.dest+"行き 停車中":"改札からホームへお進みください")+
+          WestWalk.boardNote(shown.s,shown.l);
+      }
+    }
     nearby.textContent=W.taxi?(TX.phase==="drive"?"後ろの席に座っています · V で視点切替":""):TX.standNow&&!TX.c?TX.standNow.name+" · H でタクシーを呼べます":W.car?(W.seat?"座っています · W か C で立ちます":r.dwell>0?"扉から外へ歩くと降ります"+(r.kind==="bus"?"（前の扉）":""):seat?"近くの席に座れます":"走行中 · 空いている席に近づくと座れます"):
       boardable?(boardable.kind==="bus"?"中の扉から乗ります · 座席に近づくと C で座れます":"扉に向かって歩くと乗れます"):shown?shown.l.label+" · "+shown.l.dest+"行き":"";   // v97: 乗れる便の名前を 2 行続けて出していた → 2 行目は乗り方
     $("walk-view").textContent=tk(W.view==="fp"?"視点: 一人称 [V]":"視点: 後ろから [V]");
@@ -26007,11 +26481,13 @@ const Walk=(()=>{
     if(!W.active) return;
     if(!(sdt>0)) sdt=dt;
     hudT-=dt; toastT-=dt; W.clock=(W.clock||0)+sdt;
-    jwUpdate(sdt);
+    if(wideSession){
+      if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
+    }else jwUpdate(sdt);
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of services) service(l,h); }
-    emUpdate(); taxiTick(dt); if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt); stationPA(dt);
+    emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt); stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
-    Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
+    if(wideSession) WestWalk.tick(p); else Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
   }
   function register(){
     if(!W.active) return;
@@ -26032,6 +26508,92 @@ const Walk=(()=>{
     }
   }
 
+  function wideLift(start){
+    if(!wideSession||W.car)return false;
+    if(wideSession.lift)return true;
+    const q=WestWalk.liftAt(W); if(!q)return false;
+    if(start){
+      const cab=q.d.cab; if(!cab)return false;
+      wideSession.lift={...q,t:0,y0:cab.position.y};W.vx=W.vz=0;
+      toast("エレベーターを呼びました");
+    }
+    return true;
+  }
+  function liftTick(dt){
+    const l=wideSession.lift;l.t+=dt;
+    const c=l.d.cab, eased=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
+    if(l.t<.9){if(c)c.position.y=l.y0+(l.y-l.d.y-l.y0)*eased(l.t/.9);return;}
+    const u=eased((l.t-.9)/2.65), y=l.y+(l.to.y-l.y)*u;
+    if(c)c.position.y=y-l.d.y;
+    Object.assign(W,{x:l.cab.x,y,z:l.cab.z,vx:0,vz:0});
+    if(l.t>=3.55){
+      Object.assign(W,l.to,{vx:0,vz:0,camY:NaN});wideSession.lift=null;
+      toast(l.side==="gate"?"ホーム階です":"改札階です");
+    }
+  }
+  function wideDoor(doIt){
+    let best=null, bd=1.06;
+    if(W.seat)return false;
+    for(const l of services){
+      if(l.done||!l.westTrip||l.doors<.72||!l.dwell||W.car&&W.car.line!==l)continue;
+      for(const c of l.cars){
+        if(W.car&&W.car!==c)continue;
+        for(const d of c.doors){
+          if(!d.landing||doorOpen(c,d)<.72) continue;
+          const gap=W.car?Math.hypot(W.lx-d.side*(c.wx-.3),W.lz-d.z):
+            (Math.abs(W.y-d.landing.y)<.4?Math.hypot(W.x-d.landing.x,W.z-d.landing.z):Infinity);
+          if(gap<bd){best={c,d};bd=gap;}
+        }
+      }
+    }
+    if(!best||!doIt)return !!best;
+    const {c,d}=best;
+    if(W.car) leaveCar(d.landing.x,d.landing.y,d.landing.z);
+    else{
+      const u=d.side*(c.wx-.39);
+      if(blockedIn(c,u,d.z))return false;
+      enterCar(c,u,d.z);
+    }
+    W.vx=W.vz=0;W.camY=NaN;
+    return true;
+  }
+  function advanceWide(trip,back){
+    const w=wideSession, last=w.segments.length-1;
+    let next=trip?trip.i+(back?-1:1):0;
+    if(next<0||next>last){back=!back;next=next<0?0:last;}
+    const q=w.segments[next], vk=q.vkey, len=VEHICLES[vk].len;
+    const reverse=!!back, track=reverse?w.route.track.slice().reverse():w.route.track;
+    const ordered=reverse?q.stops.slice().reverse():q.stops;
+    const dest=ordered.at(-1).name, km=WestWalk.current.path.len;
+    const stops=ordered.map(st=>{const cen=reverse?km-st.cen:st.cen;return {...st,dest,cen,arc:cen+len/2};});
+    for(const l of [...services])if(l.westTrip){
+      scene.remove(l.model);services.splice(services.indexOf(l),1);
+      for(let k=riders.length-1;k>=0;k--)if(riders[k].car.line===l)riders.splice(k,1);
+    }
+    const v=VEHICLES[vk];
+    const line=add("jr",{track,stops,speed:reverse?w.route.speed.slice().reverse():w.route.speed,signals:[],highSpeed:w.line.id==="hs",westDisplay:w.line.id!=="hs",label:w.line.name+" · "+(q.documented?"":"代用車両: ")+v.name,dest},JR.makePlayer(vk));
+    if(!line)throw new Error("No safe boarding stops");
+    line.westTrip=q;line.westBack=reverse;line.initialOffer=true;line.dwell=line.dwellLength=trip?34:60;
+    line.vmax=Math.min(w.line.id==="hs"?72:28,v.vmax/3.6);line.westDirection=WestWalk.current.docks[0].x>WestWalk.current.docks.at(-1).x!==reverse?"west":"east";
+    w.service=line;
+    if(trip)toast((q.i!==trip.i?"乗り換え":"折り返し")+" · "+dest+"行きが停車しています");
+  }
+  async function startWide(pick){
+    leaveJR();Car.stop();Clock.reset();Snd.init();Snd.hush();S.mode="walk";S.running=false;
+    if(!W.active)PlayOv.set("広域鉄道・ホームと車両を読み込み中…",.88);
+    const data=await WestWalk.load(pick);
+    wideSession={...data,segments:WestWalk.segments(data)};
+    if(S.car)S.car.visible=false;Trams.clearAll();
+    crowd=Peds.crowd(160);SC.mesh=Peds.crowd(SC_N);
+    avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true});avatar.look(0,avatarLook());
+    advanceWide(null,false);
+    txDrop();W.taxi=false;txPanel.hidden=true;
+    Object.assign(W,data.station.start,{active:true,view:"fp",pitch:-.04,car:null,ride:null,seat:null,vx:0,vz:0,camY:NaN});
+    $("menu").style.display="none";$("ui").classList.remove("on");document.body.classList.add("walk-active","wide-walk");
+    ui.hidden=false;
+    if(!data.stock)toast("この路線の車両は資料未確認のため代用モデルです");
+    updateCam(.016);refresh(true);
+  }
   function start(){
     leaveJR(); Car.stop(); Clock.reset(); Snd.init(); Snd.hush();
     S.mode="walk"; Snd.init(); S.running=false; $("menu").style.display="none";   // v77: 徒歩用の音（バス・車・扉）を読み込む $("ui").classList.remove("on");
@@ -26180,6 +26742,7 @@ const Walk=(()=>{
     return null;
   }
   gate.addEventListener("click",()=>{
+    if(wideSession){wideLift(true);return;}
     const access=stationAccess();
     if(access){Object.assign(W,access.spot,{vx:0,vz:0}); W.camY=NaN; refresh(true);}
   });
@@ -26216,7 +26779,41 @@ const Walk=(()=>{
   window.__walkDo=(f)=>{ if(f==="sit") return sitDown(); if(f==="stand") return standUp(); if(f==="view") W.view=W.view==="fp"?"tp":"fp"; };
   window.__Peds=Peds; window.__walkVA=(x,z,y)=>{ const v=vehicleAt(x,z,y); return v&&{block:v.block,closed:v.closed,door:v.door,enter:!!v.enter}; }; window.__Station=Station; window.__camera=camera; window.__StopTops=StopTops; window.__trackDist=trackDist; window.__accFloor=accFloor; window.__wdbg=(x,z,y)=>({u:usable(x,z,y),d:deck(x,z,y),pl:!!platformAt(x,z),acc:accFloor(x,z,y),sol:accSolid(x,z,y),sd:stepDownOk(x,z,deck(x,z,y))}); window.__walkTo=(x,y,z,yaw)=>{ Object.assign(W,{x,y,z,yaw:yaw??W.yaw,car:null,seat:null,vx:0,vz:0,camY:NaN}); };
   if(/[?&]dbg=1/.test(location.search)) window.__wev=(src)=>eval(src);   // 試験用（?dbg=1 のときだけ）: 徒歩の中の変数を調べる
-  return {start,tick,register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){ return (W.car && W.car.obj) || null; },get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
+  if(/[?&]dbg=1/.test(location.search))window.__wwTest={
+    state(){const l=wideSession?.service;return {at:l?.stops[l.index].name,from:l?.stops[0].name,to:l?.dest,doors:l?.doors,open:l?.cars.flatMap(c=>c.doors).filter(d=>d.ok&&d.landing).length,aboard:!!W.car,x:W.x,y:W.y,z:W.z};},
+    walkToDoor(){
+      const l=wideSession.service, d=WestWalk.current.flat.get(l.stops[0].name);
+      const door=l.cars.flatMap(c=>c.doors).filter(q=>q.ok&&q.landing).sort((a,b)=>near(a.landing,d.entry)-near(b.landing,d.entry))[0];
+      if(!door)return {walked:false,note:'no door'};
+      const t=(door.landing.x-d.x)*d.tx+(door.landing.z-d.z)*d.tz;
+      const pts=[{x:d.x+d.vx*4.0,z:d.z+d.vz*4.0},{x:d.x+d.vx*4.0+d.tx*t,z:d.z+d.vz*4.0+d.tz*t},
+        {x:door.landing.x+d.vx*.57,z:door.landing.z+d.vz*.57}];
+      let steps=0;for(const p of pts)for(let i=0;i<1200&&near(W,p)>.085;i++){const dd=near(W,p),k=Math.min(.073,dd);const moved=moveStep((p.x-W.x)/dd*k,(p.z-W.z)/dd*k,.05);steps++;if(!moved)break;}
+      return {walked:wideDoor(false),steps,x:W.x,y:W.y,z:W.z,landing:door.landing, local:[(W.x-d.x)*d.vx+(W.z-d.z)*d.vz,(W.x-d.x)*d.tx+(W.z-d.z)*d.tz]};
+    },
+    station(){const l=wideSession.service,d=WestWalk.current.flat.get(l.stops[0].name);
+      return {name:d.st,steps:d.stepCount,gate:d.floorName,lift:!!d.lift,levels:[d.y,d.y+d.h]};},
+    walkToLift(){
+      const l=wideSession.service,d=WestWalk.current.flat.get(l.stops[0].name);
+      if(!d.lift)return {};
+      const pt=(u)=>({x:d.x+d.vx*(d.w+u)+d.tx*d.lift.v,z:d.z+d.vz*(d.w+u)+d.tz*d.lift.v});
+      const pts=[pt(23),pt(18),d.lift.gate];
+      let walked=0;
+      for(const p of pts)for(let i=0;i<1000&&near(W,p)>.1;i++){const dd=near(W,p),k=Math.min(.075,dd),m=moveStep((p.x-W.x)/dd*k,(p.z-W.z)/dd*k,.05);walked+=m;if(!m)break;}
+      return {walked,callable:!!WestWalk.liftAt(W),y:W.y,local:[(W.x-d.x)*d.vx+(W.z-d.z)*d.vz,(W.x-d.x)*d.tx+(W.z-d.z)*d.tz]};
+    },
+    get liftrunning(){return !!wideSession?.lift;},
+    interior(){
+      const l=wideSession.service,c=l.cars[0], ds=c.doors.filter(d=>d.side>0).map(d=>d.z).sort((a,b)=>a-b);
+      const pairs=ds.slice(1).map((v,i)=>[ds[i],v]);
+      const rows=pairs.map(([a,b])=>new Set(c.seats.filter(s=>s.z>a&&s.z<b&&Math.abs(s.x)<1.1&&Math.abs(Math.sin(s.yaw))<.25).map(s=>s.z.toFixed(2))).size);
+      return {label:l.label,rows,sideSeats:c.seats.filter(s=>Math.abs(Math.sin(s.yaw))>.9).length,bilingual:!!l.westLCD,textKey:l.westLCD?.key};
+    },
+    rideToStation(){const l=wideSession.service,start=l.index;for(let i=0;i<16000;i++){service(l,.1);if(l.index>start&&l.dwell&&l.doors>.85)break;}return this.state();},
+    approachExit(){const c=W.car;if(!c)return;const d=c.doors.find(q=>q.ok&&q.landing);if(!d)return;W.lx=d.side*(c.wx-.35);W.lz=d.z;},
+    reverse(){const l=wideSession.service;for(let i=0;i<1500&&!wideSession.pending;i++)service(l,.1);if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}return this.state();}
+  };
+  return {startWide,get wide(){return wideSession;},start,tick,register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
 })();
 
 /* ---------------- v98: 時刻表を調べる（K キー・「時刻表検索」ボタン。どのモードでも） ----------------
@@ -26692,7 +27289,13 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
 })();
 if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのページは 3D を描かない
 applyMenu();
-(PAGE==="menu" ? menuBoot() : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
+async function bootWideWalk(p){
+  S.routes=await getJSON("data/routes.json");setupRoute(S.key,true);
+  Prefs.restore();
+  try{await HumanKit.start();}catch(e){console.warn("wide walk avatar",e);}
+  await Walk.startWide(p);PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
+}
+(PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
 window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;

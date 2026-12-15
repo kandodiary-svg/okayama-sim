@@ -1326,6 +1326,12 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
 <style>
 #walk-ui{position:fixed;inset:0;pointer-events:none;z-index:26;color:#fff9ef;font-family:system-ui,sans-serif}
 #walk-ui[hidden]{display:none}
+body.wide-walk #walk-panel{max-width:min(420px,calc(100% - 22px));padding:9px 12px;gap:4px}
+body.wide-walk #walk-panel small,body.wide-walk #walk-panel details,body.wide-walk #walk-panel #walk-stamp{display:none}
+body.wide-walk #walk-panel button{width:auto;justify-self:start}
+body.wide-walk #walk-panel #walk-action:not([hidden]){background:#245b79;border-color:#aecbd3;font-weight:700}
+body.wide-walk #walk-panel #walk-nearby{font-size:12px}
+
 #walk-ui header,#walk-panel{background:#1b2525ed;border:1px solid #a3c3ac55;border-radius:13px;padding:14px 17px}
 #walk-ui header{position:absolute;top:16px;left:16px;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px)}
 #walk-ui button{pointer-events:auto;touch-action:none;background:#334741;color:#fff;border:1px solid #b2d5c67a;border-radius:8px;padding:9px 11px;font:inherit}
@@ -1391,4 +1397,4 @@ body.walk-active #world{touch-action:none}
 
 <script>window.OKA_PAGE="menu";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=f860ef0e7d"><\/script>')</script>
-<script src="okaden.js?v=c6aebf3fa3"></script>
+<script src="okaden.js?v=20e3effdd3"></script>
