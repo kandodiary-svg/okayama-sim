@@ -9,7 +9,12 @@ node --check $A/stakit.js
 node --check $A/gatekit.js
 cat $A/vehicles.js $A/stakit.js $A/gatekit.js $A/app.js > $O/okaden.js
 H=$(md5sum $O/okaden.js | cut -c1-10)
+# v222: 英語版の辞書と置き換え（英語を選んだ時だけ読む）。辞書は app/i18n/en.json、置き換えは app/i18n/core.js
+node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' $A/i18n/en.json
+{ printf 'window.OKA_I18N_EN='; tr -d '\n' < $A/i18n/en.json; printf ';\n'; cat $A/i18n/core.js; } > $O/i18n_en.js
+node --check $O/i18n_en.js
+HE=$(md5sum $O/i18n_en.js | cut -c1-10)
 tail -n1 $A/head.html | grep -q '^<script>$' || { echo "head.html の最後の行が <script> ではない"; exit 1; }
 for pg in menu play; do f=$O/index.html; [ $pg = play ] && f=$O/play.html
-  { printf '<!doctype html><html lang="ja"><meta charset="utf-8">\n'; head -n -1 $A/head.html; printf '<script>window.OKA_PAGE="%s";</script>\n<script src="okaden.js?v=%s"></script>\n' $pg $H; } > $f; done
-echo "built $O (okaden.js v=$H)"
+  { printf '<!doctype html><html lang="ja"><meta charset="utf-8">\n'; head -n -1 $A/head.html; printf '<script>window.OKA_PAGE="%s";</script>\n' $pg; printf '%s\n' "<script>window.OKA_LANG===\"en\"&&document.write('<script src=\"i18n_en.js?v=$HE\"><\\/script>')</script>"; printf '<script src="okaden.js?v=%s"></script>\n' $H; } > $f; done
+echo "built $O (okaden.js v=$H, i18n_en.js v=$HE)"
