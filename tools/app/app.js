@@ -18532,11 +18532,13 @@ const JR = (() => {
       for(let k = 0; k < 4; k++){ const [u0, v0] = c[k], [u1, v1] = c[(k + 1) % 4]; quad(A, P(u0, v0, 0), P(u1, v1, 0), P(u1, v1, hh), P(u0, v0, hh)); }
       quad(A, P(-hl, -hw, hh), P(hl, -hw, hh), P(hl, hw, hh), P(-hl, hw, hh)); };
     // 線の点（近い所だけ）: ホームの縁が線路側かどうかの判定
-    const near = (x, z) => { let best = 1e9; for(const L of lines){ if(L.hs) continue; for(let i = L.i0; i <= L.i1; i += 1){ const dx = L.p[3*i] - x, dz = L.p[3*i+2] - z; if(Math.abs(dx) > 30 || Math.abs(dz) > 30) continue; const d = Math.hypot(dx, dz); if(d < best) best = d; } } return best; };
+    const near = (x, z) => { if(window.__PERF) window.__PERF.nearCalls = (window.__PERF.nearCalls || 0) + 1; let best = 1e9; for(const L of lines){ if(L.hs) continue; for(let i = L.i0; i <= L.i1; i += 1){ const dx = L.p[3*i] - x, dz = L.p[3*i+2] - z; if(Math.abs(dx) > 30 || Math.abs(dz) > 30) continue; const d = Math.hypot(dx, dz); if(d < best) best = d; } } return best; };
     const inPoly = (P, x, z) => { let c = false; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[i], b = P[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
     const signs = [];
     const KSL = (typeof StaKit !== "undefined" && !LITE && !/[?&]stakit=0/.test(location.search)) ? true : null;
+    let _bt = performance.now(); const _bm = k => { if(window.__PERF) window.__PERF.t["JRst." + k] = performance.now() - _bt; _bt = performance.now(); };   // perf/measure
     try { buildAccess(G, boxA, quad, near, inPoly); } catch(e){ console.warn("jr access", e); }
+    _bm("buildAccess");
     for(const pl of D.platforms){
       const P = pl.xy, y = pl.y, n = P.length; if(n < 3) continue;
       // 主軸（PCA）
@@ -18640,6 +18642,7 @@ const JR = (() => {
       if(uvf){ const uv = []; for(let i = 0; i < arr.length; i += 3) uv.push(...uvf(arr[i], arr[i + 1], arr[i + 2], i / 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); }
       g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = !!cast; m.name = "jrstn"; root.add(m); return m; };
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; yel.wrapS = yel.wrapT = THREE.RepeatWrapping;
+    _bm("platforms");
     mk(G.top, NightL.patch(new THREE.MeshLambertMaterial({ map: tex })), (x, y, z) => [x / 1.5, z / 1.5]);
     mk(G.side, new THREE.MeshLambertMaterial({ color: 0x9c9a93 }), null, true);
     mk(G.white, new THREE.MeshLambertMaterial({ color: 0xf2f2ee, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -18668,6 +18671,7 @@ const JR = (() => {
       m.position.set(sg.x, sg.y + 1.95, sg.z); m.rotation.y = sg.yaw; m.name = "jrstn"; root.add(m);
       const bk = new THREE.Mesh(new THREE.PlaneGeometry(1.99, 0.68), new THREE.MeshLambertMaterial({ color: 0x55595e })); bk.position.copy(m.position); bk.rotation.y = sg.yaw + Math.PI;
       bk.translateZ(0.015); root.add(bk); }
+    _bm("meshes");
     console.log("jr stations", D.platforms.length, "signs", signs.length);
   }
   /* ---- 線路・高架橋（データの範囲の中だけ） ---- */
