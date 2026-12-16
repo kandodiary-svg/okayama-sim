@@ -12658,7 +12658,9 @@ const Snd = (() => {
                   hs_idle:"sfx/hs_idle.wav", hs_cruise:"sfx/hs_u_cruise.wav", hs_roar:"sfx/hs_u_roar.wav", hs_chime:"sfx/hs_u_chime.mp3" };   // v40: 巡航・轟音・到着チャイムは制作者が用意した音源に差し替え（元の hs_cruise.wav / hs_roar.wav は予備として残してある）   // v39: 新幹線の車内録音（Freesound・CC0。出典は画面下の注記）
   // v47: 制作者が用意したフリー音源（在来線の車内の走行音・発車・停車・近くを通る列車・ドア・ブザー）。使うモードになってから読み込む（tools/sound_proc_v47.py）
   const FILES2 = { jr_run:"sfx/jr_run.wav", jr_cruise:"sfx/jr_cruise.wav", jr_door:"sfx/jr_door.wav", depart:"sfx/depart.wav", stop2:"sfx/stop2.wav",
-                   buzz_long:"sfx/buzz_long.wav", buzz_short:"sfx/buzz_short.wav", pass1:"sfx/pass1.wav", pass2:"sfx/pass2.wav", pass3:"sfx/pass3.wav",
+                   buzz_long:"sfx/buzz_long.wav", buzz_short:"sfx/buzz_short.wav",
+                   // v225: 制作者が用意した効果音ラボの音（停車中・2 種類目の発車・空気ブレーキ）。tools/sound_proc_v225.py
+                   jr_idle:"sfx/jr_idle.wav", depart2:"sfx/depart2.wav", jr_air:"sfx/jr_air.wav", pass1:"sfx/pass1.wav", pass2:"sfx/pass2.wav", pass3:"sfx/pass3.wav",
                    // v136: バスの上級者モード（Freesound の CC0 素材を tools/sound_proc_v136.py で切り出し。出典は画面の注記）。上級者モードを始めたときに読み込む
                    bx_key_on:"sfx/bx_key_on.wav", bx_key_off:"sfx/bx_key_off.wav", bx_crank:"sfx/bx_crank.wav", bx_catch:"sfx/bx_catch.wav", bx_shutdown:"sfx/bx_shutdown.wav", bx_pb_on:"sfx/bx_pb_on.wav", bx_pb_off:"sfx/bx_pb_off.wav", bx_purge:"sfx/bx_purge.wav", bx_kneel_dn:"sfx/bx_kneel_dn.wav", bx_kneel_up:"sfx/bx_kneel_up.wav", bx_lever1:"sfx/bx_lever1.wav", bx_lever2:"sfx/bx_lever2.wav", bx_grind:"sfx/bx_grind.wav", bx_clutch:"sfx/bx_clutch.wav", bx_tick:"sfx/bx_tick.wav", bx_belt:"sfx/bx_belt.wav", bx_sw_on:"sfx/bx_sw_on.wav", bx_sw_off:"sfx/bx_sw_off.wav", bx_relay:"sfx/bx_relay.wav", bx_mdoor_open:"sfx/bx_mdoor_open.wav", bx_mdoor_close:"sfx/bx_mdoor_close.wav", bx_door_warn:"sfx/bx_door_warn.wav", bx_buzzer:"sfx/bx_buzzer.wav", bx_coin:"sfx/bx_coin.wav", bx_ic:"sfx/bx_ic.wav", bx_ticket:"sfx/bx_ticket.wav", bx_chime:"sfx/bx_chime.wav" };
   // v149: 駅の放送の音（接近メロディ・発車メロディ・発車ベル・ブザー）。tools/sound_station_v149.py で合成（桃太郎・線路は続くよどこまでもは著作権の切れた旋律、ほかはオリジナル）
@@ -12785,11 +12787,13 @@ const Snd = (() => {
   let dep = null, depArm = true, brkNew = false;
   function departSnd(t, v, power, ok, lv){
     if(v < 0.3) depArm = true;
-    if(dep && (!ok || !power || t - dep.t0 > 11)){ dep.g.gain.cancelScheduledValues(t); dep.g.gain.setTargetAtTime(0, t, power ? 0.25 : 0.35); const s = dep.s; setTimeout(() => { try{ s.stop(); }catch(e){} }, 2500); dep = null; }
+    if(dep && (!ok || !power || t - dep.t0 > (dep.te || 9) + 2)){ dep.g.gain.cancelScheduledValues(t); dep.g.gain.setTargetAtTime(0, t, power ? 0.25 : 0.35); const s = dep.s; setTimeout(() => { try{ s.stop(); }catch(e){} }, 2500); dep = null; }
     if(ok && power && !dep && depArm && v < 1.5 && buf.depart){
-      depArm = false; const p = play("depart", {gain: 0}); if(!p) return;
-      p.g.gain.setValueAtTime(0.0001, t); p.g.gain.linearRampToValueAtTime(lv, t + 0.15); p.g.gain.linearRampToValueAtTime(lv * 0.65, t + 4.5); p.g.gain.linearRampToValueAtTime(0.0001, t + 9);
-      dep = { s: p.s, g: p.g, t0: t };
+      // v225: 発車の録音を 2 種類から選ぶ（2 本目は効果音ラボ「発車1」。長いので消えるのも遅い）
+      const two = buf.depart2 && Math.random() < 0.5, nm = two ? "depart2" : "depart", te = two ? 14 : 9;
+      depArm = false; const p = play(nm, {gain: 0}); if(!p) return;
+      p.g.gain.setValueAtTime(0.0001, t); p.g.gain.linearRampToValueAtTime(lv, t + 0.15); p.g.gain.linearRampToValueAtTime(lv * 0.65, t + te * 0.5); p.g.gain.linearRampToValueAtTime(0.0001, t + te);
+      dep = { s: p.s, g: p.g, t0: t, te };
     }
   }
   // v47: 停止直前のブレーキ鳴き。停車ごとに、以前の録音（9km/h 以下で鳴る）と提供の停車音（11km/h 以下・減速の唸り＋鳴き）のどちらかを選ぶ
@@ -12801,14 +12805,17 @@ const Snd = (() => {
     if(v > 14){ if(squealed) brkNew = Math.random() < 0.5; squealed = false; }
     if(squealGain && (v < 0.2 || !braking)) { squealGain.gain.setTargetAtTime(0, t, 0.12); squealGain = null; }
   }
-  function jrLoops(on2, t){ if(!jrL) return; if(!on2){ jrL.run.g.gain.setTargetAtTime(0, t, 0.2); jrL.cruise.g.gain.setTargetAtTime(0, t, 0.2); } }
+  function jrLoops(on2, t){ if(!jrL) return; if(!on2){ jrL.run.g.gain.setTargetAtTime(0, t, 0.2); jrL.cruise.g.gain.setTargetAtTime(0, t, 0.2); if(jrL.idle) jrL.idle.g.gain.setTargetAtTime(0, t, 0.2); } }
   function jrUpdate(t, st, dt){
     const vk = Number.isFinite(st.vk) ? st.vk : 0, ins = st.inside !== false, kind = st.kind || "u227", lineK = st.line || "sanyo";
     if(windN){ windN.g.gain.setTargetAtTime(0.25 * sm(60, 130, vk) * (ins ? 0.5 : 1), t, 0.3); windN.fl.frequency.setTargetAtTime(500 + vk * 5, t, 0.3); rumbN.g.gain.setTargetAtTime(0, t, 0.3); hissN.g.gain.setTargetAtTime(0.03 * sm(70, 130, vk), t, 0.3); }
     // 走行音: 録音（低速）→ 合成の転動音へ
     const lvl = Math.pow(sm(0.3, 18, vk), 0.8);
-    want("jr_run", "jr_cruise", "jr_door", "depart", "stop2");
+    want("jr_run", "jr_cruise", "jr_door", "depart", "stop2", "jr_idle", "depart2", "jr_air");
     if(!jrL && buf.jr_run && buf.jr_cruise) jrL = { run: loopNode("jr_run", sfxBus), cruise: loopNode("jr_cruise", sfxBus) };
+    // v225: 止まっている間の床下の機器の音（効果音ラボ「停車中」）。動き出すと走行音に隠れて消える。気動車は機関の音があるので鳴らさない
+    if(jrL && !jrL.idle && buf.jr_idle){ jrL.idle = loopNode("jr_idle", sfxBus); jrL.idle.g.gain.value = 0; }
+    if(jrL && jrL.idle) jrL.idle.g.gain.setTargetAtTime(kind === "kiha47" ? 0 : 0.55 * (1 - sm(0.5, 12, vk)) * (ins ? 1 : 0.55), t, 0.4);
     const rk = jrL ? 0.35 : 1;   // v47: 提供の車内録音がある時は、路面電車の録音と合成の転動音を控えめにする
     if(jrL){ const io = ins ? 1 : 0.6;
       jrL.run.g.gain.setTargetAtTime(lvl * (1 - 0.6 * sm(60, 100, vk)) * 1.6 * io, t, 0.25); jrL.run.src.playbackRate.setTargetAtTime(0.75 + 0.4 * Math.min(vk, 80) / 80, t, 0.3);
@@ -12963,11 +12970,13 @@ const Snd = (() => {
   function notch(n, prev){
     if(!ctx || !on) return;
     const vehicle=VEH();
+    if(n<prev && n<0 && !vehicle.hs && vehicle.jr && n<=-NB() && buf.jr_air){ play("jr_air",{gain:0.55}); return; }   // v225: 在来線の非常ブレーキは効果音ラボの「プシュー」
     if(n<prev && n<0 && !vehicle.hs && (S.motor==="dc" || (vehicle.jr&&n<=-NB()))){
       play("air",{gain:n<=-NB()?0.23:0.09,rate:S.motor==="dc"?1.16:1.56,dur:0.42});
     }
   }
   function brakeRelease(){
+    if(VEH().jr && !VEH().hs && buf.jr_air){ play("jr_air",{gain:0.42,rate:0.92}); return; }   // v225: 在来線のブレーキを緩める「プシュー」
     if(S.motor==="dc" || (VEH().jr&&!VEH().hs)){
       play("air",{gain:S.motor==="dc"?0.33:0.19,rate:S.motor==="dc"?0.91:1.16,dur:0.68});
     }
