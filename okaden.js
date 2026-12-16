@@ -6507,9 +6507,44 @@ const ServiceTimes = (() => {
 })();
 
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
+/* perf/measure（計測専用・?perf=1 の時だけ）: 読み込みの各段階と、建物タイルの直し処理ごとの時間を window.__PERF に集める。動きは変えない */
+const PerfProbe = (() => {
+  const P = window.__PERF = { t: {}, n: {}, stages: [], frames: [], t0: performance.now() };
+  const add = (k, d) => { P.t[k] = (P.t[k] || 0) + d; P.n[k] = (P.n[k] || 0) + 1; };
+  const wrap = (k, f) => function(...a){ const t = performance.now(); try { return f.apply(this, a); } finally { add(k, performance.now() - t); } };
+  function obj(o, name, ms){ if(!o) return; for(const m of ms){ if(typeof o[m] === "function") o[m] = wrap(name + "." + m, o[m]); } }
+  function install(){
+    try { const s0 = Crumb.set; Crumb.set = function(st, ...a){ P.stages.push([st, Math.round(performance.now())]); return s0.call(this, st, ...a); }; } catch(e){}
+    try { obj(Clear, "Clear", ["apply"]); } catch(e){} try { obj(BridgeKit, "BridgeKit", ["preCut", "apply", "lcSnap", "build", "clampGround"]); } catch(e){}
+    try { obj(Lift, "Lift", ["tess", "apply", "build"]); } catch(e){} try { obj(Conform, "Conform", ["apply"]); } catch(e){} try { obj(Soffit, "Soffit", ["cutBridge"]); } catch(e){}
+    try { obj(GroundDrape, "GroundDrape", ["apply", "shard"]); } catch(e){} try { obj(MedTop, "MedTop", ["apply"]); } catch(e){} try { obj(AvenueFix, "AvenueFix", ["collapse", "apply"]); } catch(e){}
+    try { obj(RailCut, "RailCut", ["apply"]); } catch(e){} try { obj(PlatCut, "PlatCut", ["apply"]); } catch(e){} try { obj(CutFix, "CutFix", ["index", "apply", "toGround"]); } catch(e){}
+    try { obj(TramRamps, "TramRamps", ["cut"]); } catch(e){} try { obj(StopTops, "StopTops", ["add"]); } catch(e){} try { obj(FgProps, "FgProps", ["take", "flush"]); } catch(e){}
+    try { obj(WallDetail, "WallDetail", ["reg", "regRoof"]); } catch(e){} try { obj(EdgeWall, "EdgeWall", ["build"]); } catch(e){} try { obj(RoofProps, "RoofProps", ["build"]); } catch(e){}
+    try { obj(RoadFix, "RoadFix", ["build"]); } catch(e){} try { obj(GeoMem, "GeoMem", ["release"]); } catch(e){} try { obj(GroundSurf, "GroundSurf", ["set"]); } catch(e){}
+    try { obj(Trams, "Trams", ["init", "populate"]); } catch(e){} try { obj(Traffic, "Traffic", ["init"]); } catch(e){} try { obj(Peds, "Peds", ["init"]); } catch(e){} try { obj(JR, "JR", ["init"]); } catch(e){} try { obj(Bus, "Bus", ["init"]); } catch(e){} try { obj(Loc, "Loc", ["init"]); } catch(e){}
+    try { obj(StreetProps, "StreetProps", ["build"]); } catch(e){}
+    try { buildChunks = wrap("buildChunks", buildChunks); } catch(e){}
+    try { buildGround = wrap("buildGround", buildGround); } catch(e){}
+    try { buildGroundOV = wrap("buildGroundOV", buildGroundOV); } catch(e){}
+    try { facadeGroundV = wrap("facadeGroundV", facadeGroundV); } catch(e){}
+    try { facadeContU = wrap("facadeContU", facadeContU); } catch(e){}
+    try { landmarkAttr = wrap("landmarkAttr", landmarkAttr); } catch(e){}
+    try { mat = wrap("mat", mat); } catch(e){}
+    try { gradDecode = wrap("gradDecode", gradDecode); } catch(e){}
+    try { gresDecode = wrap("gresDecode", gresDecode); } catch(e){}
+    try { buildWires = wrap("buildWires", buildWires); } catch(e){}
+    try { buildPowerWires = wrap("buildPowerWires", buildPowerWires); } catch(e){}
+    try { buildSignals = wrap("buildSignals", buildSignals); } catch(e){}
+    try { setupRoute = wrap("setupRoute", setupRoute); } catch(e){}
+    try { const r0 = Post.render; let k = 0; Post.render = function(...a){ const t = performance.now(); try { return r0.apply(this, a); } finally { if(k++ < 400) P.frames.push([Math.round(t), Math.round(performance.now() - t), (renderer.info.programs || []).length]); } }; } catch(e){}
+  }
+  return { on: /[?&]perf=1/.test(location.search), install };
+})();
 async function _memlog(name){ Crumb.set(name); if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
   window.__MEMLOG.push([name, performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : -1, window.__cdpmem ? await window.__cdpmem() : null]); }
 async function loadAll(){
+  if(PerfProbe.on) PerfProbe.install();   // perf/measure
   const serviceTimesReady=ServiceTimes.load();
   if(/[?&]garage=1/.test(location.search)){ window.__playReady = true; PlayOv.hide(); return; }   // v94: 車両の確認用（街を読まない）
   const [sc, rt] = await Promise.all([getJSON("data/scene.json"), getJSON("data/routes.json")]);
@@ -29009,7 +29044,7 @@ const Walk=(()=>{
     S.mode="walk"; Snd.init(); S.running=false; $("menu").style.display="none";   // v77: 徒歩用の音（バス・車・扉）を読み込む $("ui").classList.remove("on");
     if(S.car) S.car.visible=false;
     Trams.clearAll(); Traffic.reset();
-    Station.build();
+    { const _t = performance.now(); Station.build(); if(window.__PERF) window.__PERF.t["Station.build"] = performance.now() - _t; }   // perf/measure
     crowd=Peds.crowd(160); SC.mesh=Peds.crowd(SC_N); avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true}); avatar.look(0,avatarLook());
     buildServices(); Bus.walkPoles();
     const startKind=new URLSearchParams(location.search).get("start");
