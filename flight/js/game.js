@@ -75,7 +75,7 @@ class Game{
   wxRain(){ const p=this.wxp; if(!p||!p.rain) return 0; const fly=(this.state==="fly"||this.state==="crashed"), y=fly?this.s.pos[1]:this.cam.y; return Math.min(1,Math.max(0,1-(y-p.base)/600)); }
   // ---------------- シナリオ ----------------
   startScenario(o){
-    this.sceneId=o; this.state="loading"; this.paused=false; this.ended=false; this.stats={}; this.log={}; this.pending=o; this.wxOpts=o.wx||{}; this.loadT=0;
+    this.sceneId=o; this.state="loading"; this.paused=false; this.ended=false; this.stats={}; this.log={}; this.prevOnG=undefined; this.pending=o; this.wxOpts=o.wx||{}; this.loadT=0;
     this.startHour=o.hour!=null?o.hour:14; this.applyWx(o.cloud||"fair"); this.sky.setHour(this.startHour);
     this.c=C.create(); this.acft.root.visible=false; this.msgQ=[]; this.setMsg("");
     // 開始地点付近の地形・空港をあらかじめ読み込ませる
