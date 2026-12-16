@@ -8852,7 +8852,7 @@ function buildSignals(list, routes){
     const [bx, bz] = best;
     // 同じ所に 2 本立たないように（上下線の重なりなど）
     const cov = placed.find(q => Math.hypot(q[0] - bx, q[1] - bz) < 1.5 && q[2] * dx + q[3] * dz > 0.9);
-    if(cov){ A._cover = cov[4]; skipped++; continue; }   // v225: 同じ所の灯器（見えているのはそちら）を覚えておく（路面電車の信号合わせ）
+    if(cov){ A._cover = cov[4]; skipped++; continue; }   // v228: 同じ所の灯器（見えているのはそちら）を覚えておく（路面電車の信号合わせ）
     placed.push([bx, bz, dx, dz, ai]); A._ok = true;
     const yb = Car.hAt(bx, bz);
     // 腕: 柱から進入車線（左側の車線群）の中ほどまで（2.5〜6.5m）
@@ -8878,7 +8878,7 @@ function buildSignals(list, routes){
   buildSignalLamps(lamps);
   S._sigLamps = lamps; S._sigPlaced = placed; S._sigApp = list; console.log("signals", n, "skipped", skipped);
 }
-/* v225: 路面電車の信号を「画面に見えている灯器」に合わせる。routes.json の信号は交差点の番号（g・ph）を線路の近くから拾っただけなので、
+/* v228: 路面電車の信号を「画面に見えている灯器」に合わせる。routes.json の信号は交差点の番号（g・ph）を線路の近くから拾っただけなので、
    同じ所に交差点が 2〜3 個重なる所（例 東山線 1843m の 198/199、逆向き 1245m の 197/198/199）では、電車と同じ向きに進む車の信号
    （画面の灯器）と違う信号で判定していた（画面は青なのに赤信号を越えた扱い・その逆）。また、電車と同じ向きの灯器が無い信号（岡山駅前の
    223 など）でも止められていた。ここで信号機の進入路（data/signals.json）のうち、電車と同じ向き（37° 以内）で、停止線が線路から 16m 以内・
@@ -12255,7 +12255,7 @@ function applyRoute(r, key, preview){
   for(let i=1;i<n;i++){ const a=S.track[i-1], b=S.track[i]; S.arc[i]=S.arc[i-1]+Math.hypot(b[0]-a[0],b[2]-a[2]); }
   S.total=S.arc[n-1];
   S.stops=r.stops; S.cum=r.stops.map(s=>s.arc); S.endArc=S.cum[S.cum.length-1]; try{ CabPA.reset(); }catch(e){}
-  // 同じ停止位置（6m以内）に複数の交差点が掛かる場合は、最初の交差点の信号に従う（v225: 信号は fixTramSignals で見えている灯器に合わせ済み）
+  // 同じ停止位置（6m以内）に複数の交差点が掛かる場合は、最初の交差点の信号に従う（v228: 信号は fixTramSignals で見えている灯器に合わせ済み）
   S.signals=r.signals.filter((g,i,arr)=>i===0 || g.stop-arr[i-1].stop>6);
   // 単線区間（行き止まり線・引上線）の閉そく信号
   S.P=mkPath(S.track); S.blockIv = !r.jr && Trams.ready ? Trams.intervals(S.P) : [];
@@ -12657,13 +12657,13 @@ const Snd = (() => {
                   mc_click:"sfx/mc_click.wav", bv_click:"sfx/bv_click.wav", lever_clunk:"sfx/lever_clunk.wav",
                   hs_idle:"sfx/hs_idle.wav", hs_cruise:"sfx/hs_u_cruise.wav", hs_roar:"sfx/hs_u_roar.wav", hs_chime:"sfx/hs_u_chime.mp3" };   // v40: 巡航・轟音・到着チャイムは制作者が用意した音源に差し替え（元の hs_cruise.wav / hs_roar.wav は予備として残してある）   // v39: 新幹線の車内録音（Freesound・CC0。出典は画面下の注記）
   // v47: 制作者が用意したフリー音源（在来線の車内の走行音・発車・停車・近くを通る列車・ドア・ブザー）。使うモードになってから読み込む（tools/sound_proc_v47.py）
-  const FILES2 = { // v225: 在来線の車内録音（月本國「てつおん素材」115系・701系 IGBT・キハ110系）。tools/sound_proc_v225_jr.py
+  const FILES2 = { // v228: 在来線の車内録音（月本國「てつおん素材」115系・701系 IGBT・キハ110系）。tools/sound_proc_v228_jr.py
                    y_30:"sfx/y_30.wav", y_60:"sfx/y_60.wav", y_70:"sfx/y_70.wav", y_80:"sfx/y_80.wav", y_90:"sfx/y_90.wav", y_100:"sfx/y_100.wav", d_60i:"sfx/d_60i.wav", d_65i:"sfx/d_65i.wav", d_70i:"sfx/d_70i.wav", d_75i:"sfx/d_75i.wav", d_80i:"sfx/d_80i.wav", d_85i:"sfx/d_85i.wav", d_90i:"sfx/d_90i.wav", d_70a:"sfx/d_70a.wav", d_80a:"sfx/d_80a.wav", d_85a:"sfx/d_85a.wav", d_90a:"sfx/d_90a.wav", y_stn:"sfx/y_stn.wav", v_mid:"sfx/v_mid.wav", v_top:"sfx/v_top.wav", d_stn:"sfx/d_stn.wav", y_0_80:"sfx/y_0_80.mp3", y_80_90:"sfx/y_80_90.mp3", y_90_100:"sfx/y_90_100.mp3", y_80_0:"sfx/y_80_0.mp3", y_90_80:"sfx/y_90_80.mp3", y_100_90:"sfx/y_100_90.mp3", y_door:"sfx/y_door.mp3", y_horn:"sfx/y_horn.mp3", v_go_mid:"sfx/v_go_mid.mp3", v_mid_top:"sfx/v_mid_top.mp3", v_mid_stop:"sfx/v_mid_stop.mp3", v_top_mid:"sfx/v_top_mid.mp3", v_door:"sfx/v_door.mp3", v_horn:"sfx/v_horn.mp3", d_go_70:"sfx/d_go_70.mp3", d_70_90:"sfx/d_70_90.mp3", d_stop:"sfx/d_stop.mp3", d_door:"sfx/d_door.mp3", d_horn:"sfx/d_horn.mp3",
                    jr_run:"sfx/jr_run.wav", jr_cruise:"sfx/jr_cruise.wav", jr_door:"sfx/jr_door.wav", depart:"sfx/depart.wav", stop2:"sfx/stop2.wav",
                    buzz_long:"sfx/buzz_long.wav", buzz_short:"sfx/buzz_short.wav",
-                   // v225: 制作者が用意した効果音ラボの音（停車中・2 種類目の発車・空気ブレーキ）。tools/sound_proc_v225.py
+                   // v228: 制作者が用意した効果音ラボの音（停車中・2 種類目の発車・空気ブレーキ）。tools/sound_proc_v228.py
                    jr_idle:"sfx/jr_idle.wav", depart2:"sfx/depart2.wav", jr_air:"sfx/jr_air.wav",
-                   // v225: 路面電車（吊り掛け駆動）の走行音・発車・停車・ベル。月本國「てつおん素材」（自由に利用・加工可）を tools/sound_proc_v225_tram.py で切り出し
+                   // v228: 路面電車（吊り掛け駆動）の走行音・発車・停車・ベル。月本國「てつおん素材」（自由に利用・加工可）を tools/sound_proc_v228_tram.py で切り出し
                    tr_coast:"sfx/tr_coast.wav", tr_slow:"sfx/tr_slow.wav", tr_mid:"sfx/tr_mid.wav", tr_top:"sfx/tr_top.wav", tr_whine:"sfx/tr_whine.wav", tr_go:"sfx/tr_go.wav", tr_stop:"sfx/tr_stop.wav", tr_bell:"sfx/tr_bell.wav", pass1:"sfx/pass1.wav", pass2:"sfx/pass2.wav", pass3:"sfx/pass3.wav",
                    // v136: バスの上級者モード（Freesound の CC0 素材を tools/sound_proc_v136.py で切り出し。出典は画面の注記）。上級者モードを始めたときに読み込む
                    bx_key_on:"sfx/bx_key_on.wav", bx_key_off:"sfx/bx_key_off.wav", bx_crank:"sfx/bx_crank.wav", bx_catch:"sfx/bx_catch.wav", bx_shutdown:"sfx/bx_shutdown.wav", bx_pb_on:"sfx/bx_pb_on.wav", bx_pb_off:"sfx/bx_pb_off.wav", bx_purge:"sfx/bx_purge.wav", bx_kneel_dn:"sfx/bx_kneel_dn.wav", bx_kneel_up:"sfx/bx_kneel_up.wav", bx_lever1:"sfx/bx_lever1.wav", bx_lever2:"sfx/bx_lever2.wav", bx_grind:"sfx/bx_grind.wav", bx_clutch:"sfx/bx_clutch.wav", bx_tick:"sfx/bx_tick.wav", bx_belt:"sfx/bx_belt.wav", bx_sw_on:"sfx/bx_sw_on.wav", bx_sw_off:"sfx/bx_sw_off.wav", bx_relay:"sfx/bx_relay.wav", bx_mdoor_open:"sfx/bx_mdoor_open.wav", bx_mdoor_close:"sfx/bx_mdoor_close.wav", bx_door_warn:"sfx/bx_door_warn.wav", bx_buzzer:"sfx/bx_buzzer.wav", bx_coin:"sfx/bx_coin.wav", bx_ic:"sfx/bx_ic.wav", bx_ticket:"sfx/bx_ticket.wav", bx_chime:"sfx/bx_chime.wav" };
@@ -12793,7 +12793,7 @@ const Snd = (() => {
     if(v < 0.3) depArm = true;
     if(dep && (!ok || !power || t - dep.t0 > (dep.te || 9) + 2)){ dep.g.gain.cancelScheduledValues(t); dep.g.gain.setTargetAtTime(0, t, power ? 0.25 : 0.35); const s = dep.s; setTimeout(() => { try{ s.stop(); }catch(e){} }, 2500); dep = null; }
     if(ok && power && !dep && depArm && v < 1.5 && buf.depart){
-      // v225: 発車の録音を 2 種類から選ぶ（2 本目は効果音ラボ「発車1」。長いので消えるのも遅い）
+      // v228: 発車の録音を 2 種類から選ぶ（2 本目は効果音ラボ「発車1」。長いので消えるのも遅い）
       const two = buf.depart2 && Math.random() < 0.5, nm = two ? "depart2" : "depart", te = two ? 14 : 9;
       depArm = false; const p = play(nm, {gain: 0}); if(!p) return;
       p.g.gain.setValueAtTime(0.0001, t); p.g.gain.linearRampToValueAtTime(lv, t + 0.15); p.g.gain.linearRampToValueAtTime(lv * 0.65, t + te * 0.5); p.g.gain.linearRampToValueAtTime(0.0001, t + te);
@@ -12802,7 +12802,7 @@ const Snd = (() => {
   }
   // v47: 停止直前のブレーキ鳴き。停車ごとに、以前の録音（9km/h 以下で鳴る）と提供の停車音（11km/h 以下・減速の唸り＋鳴き）のどちらかを選ぶ
   function brakeSqueal(t, v, braking, gOld, rOld, gNew, alt){
-    if(alt && buf[alt]){   // v225: 路面電車は録音の「止まるまで」（10km/h を下回ったら一度。止まりきるまで鳴らす）
+    if(alt && buf[alt]){   // v228: 路面電車は録音の「止まるまで」（10km/h を下回ったら一度。止まりきるまで鳴らす）
       if(braking && !squealed && v > 1.0 && v < 10){ squealed = true; const p = play(alt, {gain: gNew}); if(p){ squealSrc = p.s; squealGain = p.g; } }
       if(v > 14) squealed = false;
       if(squealGain && !braking && v > 0.5){ squealGain.gain.setTargetAtTime(0, t, 0.15); squealGain = null; }
@@ -12816,7 +12816,7 @@ const Snd = (() => {
     if(squealGain && (v < 0.2 || !braking)) { squealGain.gain.setTargetAtTime(0, t, 0.12); squealGain = null; }
   }
   function jrLoops(on2, t){ if(!on2) jrRecStop(t); if(!jrL) return; if(!on2){ jrL.run.g.gain.setTargetAtTime(0, t, 0.2); jrL.cruise.g.gain.setTargetAtTime(0, t, 0.2); if(jrL.idle) jrL.idle.g.gain.setTargetAtTime(0, t, 0.2); } }
-  // v225: 在来線の車内録音（月本國「てつおん素材」）。115系はそのまま、227系・223系は 701系 IGBT、キハ47 はキハ110系で代える。
+  // v228: 在来線の車内録音（月本國「てつおん素材」）。115系はそのまま、227系・223系は 701系 IGBT、キハ47 はキハ110系で代える。
   //   ・速さを保つ短いループ（その速さで録った音）を、いまの速さに近い 2 つで混ぜる（再生の速さも少し合わせる）
   //   ・加速・減速の最中は「A km/h → B km/h」の録音を、いまの速さに当たる位置から鳴らし、ゲームの加速の強さに合わせて再生を速め・遅める
   //     （録音の速さの変わり方はわからないので、発車は最初が強めの加速、それ以外は一定の加速と仮定）
@@ -12903,9 +12903,9 @@ const Snd = (() => {
     // 走行音: 録音（低速）→ 合成の転動音へ
     const lvl = Math.pow(sm(0.3, 18, vk), 0.8);
     want("jr_run", "jr_cruise", "jr_door", "depart", "stop2", "jr_idle", "depart2", "jr_air");
-    const rec = jrRec(t, st, dt, kind, vk, ins);   // v225: 車内録音がそろったら、合成音と効果音ラボの走行音を控える
+    const rec = jrRec(t, st, dt, kind, vk, ins);   // v228: 車内録音がそろったら、合成音と効果音ラボの走行音を控える
     if(!jrL && buf.jr_run && buf.jr_cruise) jrL = { run: loopNode("jr_run", sfxBus), cruise: loopNode("jr_cruise", sfxBus) };
-    // v225: 止まっている間の床下の機器の音（効果音ラボ「停車中」）。動き出すと走行音に隠れて消える。気動車は機関の音があるので鳴らさない
+    // v228: 止まっている間の床下の機器の音（効果音ラボ「停車中」）。動き出すと走行音に隠れて消える。気動車は機関の音があるので鳴らさない
     if(jrL && !jrL.idle && buf.jr_idle){ jrL.idle = loopNode("jr_idle", sfxBus); jrL.idle.g.gain.value = 0; }
     if(jrL && jrL.idle) jrL.idle.g.gain.setTargetAtTime(kind === "kiha47" || (rec && kind === "y115") ? 0 : 0.55 * (1 - sm(0.5, 12, vk)) * (ins ? 1 : 0.55), t, 0.4);
     const rk = (jrL ? 0.35 : 1) * (rec ? 0.4 : 1);   // v47: 提供の車内録音がある時は、路面電車の録音と合成の転動音を控えめにする
@@ -12957,7 +12957,7 @@ const Snd = (() => {
   }
   function jrHorn(){   // 在来線の空気笛（2 音の和音）
     if(!ctx || !on) return; const t = ctx.currentTime;
-    const hn = JRREC[jrFamNow].horn; if(jrR && buf[hn]){ play(hn, { gain: 0.95 }); return; }   // v225: 車両の録音
+    const hn = JRREC[jrFamNow].horn; if(jrR && buf[hn]){ play(hn, { gain: 0.95 }); return; }   // v228: 車両の録音
     for(const f of [349, 440]){ const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; const fl = ctx.createBiquadFilter(); fl.type = "bandpass"; fl.frequency.value = f * 2.2; fl.Q.value = 0.9; const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.05); g.gain.setValueAtTime(0.22, t + 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05); o.connect(fl).connect(g).connect(sfxBus); o.start(t); o.stop(t + 1.1); }
   }
@@ -13034,7 +13034,7 @@ const Snd = (() => {
     gHi.gain.setTargetAtTime(lvl*(wHi*1.04+0.15)*rollLevel,t,0.15);
     if(rollLo) rollLo.playbackRate.setTargetAtTime(0.55 + Math.min(v, 30) / 30 * 0.6, t, 0.2);
     if(rollHi) rollHi.playbackRate.setTargetAtTime(0.75 + Math.min(v, 45) / 45 * 0.4, t, 0.2);
-    // v225: 路面電車の録音（月本國・吊り掛け駆動）。低速・中速・高速のループを速度で切り替え、再生速度で音程も上下させる。
+    // v228: 路面電車の録音（月本國・吊り掛け駆動）。低速・中速・高速のループを速度で切り替え、再生速度で音程も上下させる。
     //   吊り掛けの車（3000形など）は力行のうなり・低速の力行音も録音で鳴らす。VVVF の車は転動音と惰行音だけ録音にし、モーター音は今まで通り合成
     want("tr_coast", "tr_slow", "tr_mid", "tr_top", "tr_whine", "tr_go", "tr_stop", "tr_bell");
     if(!trL && buf.tr_coast && buf.tr_slow && buf.tr_mid && buf.tr_top && buf.tr_whine)
@@ -13068,7 +13068,7 @@ const Snd = (() => {
       const f = 60 + v * 11;
       motorO1.frequency.setTargetAtTime(f, t, 0.1); motorO2.frequency.setTargetAtTime(f * 3.02, t, 0.1);
       motorF.Q.setTargetAtTime(2.5, t, 0.1); motorF.frequency.setTargetAtTime(f * 2.2, t, 0.1);
-      motorG.gain.setTargetAtTime(trL ? 0 : v > 0.5 ? (0.02 + 0.05 * Math.min(1, v / 35)) * (st.notch > 0 ? 1.6 : 0.8) : 0.0, t, 0.15);   // v225: 録音がある時は合成の歯車音を止める
+      motorG.gain.setTargetAtTime(trL ? 0 : v > 0.5 ? (0.02 + 0.05 * Math.min(1, v / 35)) * (st.notch > 0 ? 1.6 : 0.8) : 0.0, t, 0.15);   // v228: 録音がある時は合成の歯車音を止める
     } else {
       const f = v < 8 ? 515 + v * 7 : v < 25 ? 575 + (v - 8)*24 : 990 + (v - 25)*11;
       motorO1.frequency.setTargetAtTime(f, t, 0.08); motorO2.frequency.setTargetAtTime(f * 2, t, 0.08);
@@ -13091,13 +13091,13 @@ const Snd = (() => {
   function notch(n, prev){
     if(!ctx || !on) return;
     const vehicle=VEH();
-    if(n<prev && n<0 && !vehicle.hs && vehicle.jr && n<=-NB() && buf.jr_air){ play("jr_air",{gain:0.55}); return; }   // v225: 在来線の非常ブレーキは効果音ラボの「プシュー」
+    if(n<prev && n<0 && !vehicle.hs && vehicle.jr && n<=-NB() && buf.jr_air){ play("jr_air",{gain:0.55}); return; }   // v228: 在来線の非常ブレーキは効果音ラボの「プシュー」
     if(n<prev && n<0 && !vehicle.hs && (S.motor==="dc" || (vehicle.jr&&n<=-NB()))){
       play("air",{gain:n<=-NB()?0.23:0.09,rate:S.motor==="dc"?1.16:1.56,dur:0.42});
     }
   }
   function brakeRelease(){
-    if(VEH().jr && !VEH().hs && buf.jr_air){ play("jr_air",{gain:0.42,rate:0.92}); return; }   // v225: 在来線のブレーキを緩める「プシュー」
+    if(VEH().jr && !VEH().hs && buf.jr_air){ play("jr_air",{gain:0.42,rate:0.92}); return; }   // v228: 在来線のブレーキを緩める「プシュー」
     if(S.motor==="dc" || (VEH().jr&&!VEH().hs)){
       play("air",{gain:S.motor==="dc"?0.33:0.19,rate:S.motor==="dc"?0.91:1.16,dur:0.68});
     }
@@ -13125,7 +13125,7 @@ const Snd = (() => {
     }
     const v=VEH(), old=!v.jr && S.motor==="dc", inside=S.view==="cab", modern=v.jr&&!v.hs&&v.mk!=="y115"&&v.mk!=="kiha47";
     const dn = v.jr && !v.hs ? JRREC[jrFam(v.mk)].door : null;
-    if(open && dn && buf[dn]){ play(dn, {gain: inside ? 0.9 : 0.6}); return; }   // v225: 車両の録音（開く音。701系はチャイム入り）
+    if(open && dn && buf[dn]){ play(dn, {gain: inside ? 0.9 : 0.6}); return; }   // v228: 車両の録音（開く音。701系はチャイム入り）
     if(!open && modern) jrDoorChime();
     if(!open && old) play("buzz_long",{gain:inside?0.36:0.21,dur:0.48});
     const file=open?(v.jr&&!v.hs&&buf.jr_door?"jr_door":"dopen"):"dclose";
@@ -13157,7 +13157,7 @@ const Snd = (() => {
     }
   }
   function buzz(long){ return play(long ? "buzz_long" : "buzz_short", {gain: long ? 0.5 : 0.55}); }   // v47: ブザー（降車ボタンなど）
-  function trBell(){ return buf.tr_bell ? play("tr_bell", {gain: 0.9}) : buzz(false); }   // v225: 路面電車の降車ボタンのベル（月本國）
+  function trBell(){ return buf.tr_bell ? play("tr_bell", {gain: 0.9}) : buzz(false); }   // v228: 路面電車の降車ボタンのベル（月本國）
   function hsChime(){
     if(!ctx || !on || !buf.hs_chime) return 0;
     const src=ctx.createBufferSource(), g=ctx.createGain();
@@ -13295,7 +13295,7 @@ const Snd = (() => {
     if(ctx){ const t = ctx.currentTime;   // v38: モードを変える時に、新幹線の連続音（録音・風・モーター）を止める（次の update で必要なら戻る）
       for(const n of [motorG, gLo, gHi, dslG]) if(n) n.gain.setTargetAtTime(0, t, 0.05);
       for(const n of [railN, floorN]) if(n) n.g.gain.setTargetAtTime(0, t, 0.05);
-      if(trL) for(const k in trL) if(trL[k]) trL[k].g.gain.setTargetAtTime(0, t, 0.05);   // v225: 路面電車の録音のループ
+      if(trL) for(const k in trL) if(trL[k]) trL[k].g.gain.setTargetAtTime(0, t, 0.05);   // v228: 路面電車の録音のループ
       if(jrL && jrL.idle) jrL.idle.g.gain.setTargetAtTime(0, t, 0.05);
       if(hsL) for(const k in hsL) hsL[k].g.gain.setTargetAtTime(0, t, 0.05);
       jrLoops(false, t); if(dep){ dep.g.gain.cancelScheduledValues(t); dep.g.gain.setTargetAtTime(0, t, 0.05); dep = null; }
@@ -13772,7 +13772,7 @@ function annDepart(){
   Snd.preload(["app_" + S.key + "_" + AI(), "arr_" + S.key + "_" + AI(), "dep_" + S.key + "_" + (AI() + 1)]);
   const t = Snd.text(id); setSubtitle("（放送）" + (t ? t.replace(/^この電車は、[^。]+。発車します。ご注意ください。/, "") : "次は " + S.stops[S.stopIndex].name));
 }
-/* v225: 路面電車の降車ボタンと、電停で乗る人。以前はどの電停も停車しなければならず（通過するとダイヤの減点）、
+/* v228: 路面電車の降車ボタンと、電停で乗る人。以前はどの電停も停車しなければならず（通過するとダイヤの減点）、
    降車ボタンの音は接近放送のあとに鳴るだけだった。発車した時（通過した時）に次の電停について、降車ボタンを押す人がいるか・
    乗る人が何人待っているかを決める（大きな電停ほど多い）。ボタンは走り出して 4〜20 秒のうちに押され、ブザーが鳴り「次、止まります」が点く。
    ボタンが押されていない・乗る人もいない電停は通過してよい（減点なし）。どちらかがある電停を通過すると -40 点とダイヤの減点。終点は必ず停車。
@@ -15663,7 +15663,7 @@ function tick(dt){
       else if(ob.d<(JRV?Math.min(500,80+S.speed*3):45) && S.speed>6 && performance.now()-(S._obT||0)>5000){ S._obT=performance.now(); setSubtitle("前方に"+what+"がいます（約"+Math.round(ob.d)+"m）。減速してください。"); } } }
   if(S.pos>=S.total-0.8 && S.speed>0){ if(S.speed>3){ const pen=VEH().jr?Math.min(S.score, 40+S.speed*2):40; S.score=Math.max(0,S.score-pen); setSubtitle(VEH().jr?"線路の終端（再現範囲の端）に達しました（-"+Math.round(pen)+"点）。":"車止めに当たりました（-40点）。"); } S.speed=0; S.acc=0; }
   // 信号
-  /* v225: 赤信号の判定は「停止線を完全に越えた時」だけ。以前は電車の停止位置（白い停止線より 10〜15m 手前の所もある）を
+  /* v228: 赤信号の判定は「停止線を完全に越えた時」だけ。以前は電車の停止位置（白い停止線より 10〜15m 手前の所もある）を
      先頭が越えた瞬間に判定していたので、線の手前で止まっていても「赤信号を越えました」になった。
      停止線（sg.judge: 車の停止線と停止位置の先の方）を先頭が 3m 越えた時に赤で、線に掛かった時も赤だった場合だけ減点 */
   const jpOf=(g)=>(g.judge!=null?g.judge:g.stop)+3;

@@ -1,8 +1,8 @@
-# v225: 制作者が用意した効果音ラボの音（mp3 10 本。https://soundeffect-lab.info/ ・利用規約: 無料・改変可・出典表示は任意）
+# v228: 制作者が用意した効果音ラボの音（mp3 10 本。https://soundeffect-lab.info/ ・利用規約: 無料・改変可・出典表示は任意）
 # 10 本のうち 6 本（走行中2・発車2・電車のブレーキ・ドアが開く1・通過2・通過3）は v47 で入れた音と同じ録音だったので作り直さない。
 # 新しく使うのは 3 本: 停車中（止まっている間の床下の機器の音）・発車1（2 種類目の発車音）・蒸気噴出（空気ブレーキの「プシュー」）。
 # 走行中1 は途中で音量が大きく上下する（減速と再加速を含むと推定）ため使わない。中身は聞いて確かめたものではなく、波形とスペクトルから推定した
-# 使い方: python3 tools/sound_proc_v225.py <mp3 のあるフォルダ> [書き出し先]
+# 使い方: python3 tools/sound_proc_v228.py <mp3 のあるフォルダ> [書き出し先]
 import subprocess, numpy as np, wave, os, sys, math
 U = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '..', 'sfx')

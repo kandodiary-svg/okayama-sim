@@ -1,10 +1,10 @@
-# v225: 在来線の車内録音（制作者が用意した月本國「てつおん素材 ～Advance～」の 115系・701系 IGBT・キハ110系）
+# v228: 在来線の車内録音（制作者が用意した月本國「てつおん素材 ～Advance～」の 115系・701系 IGBT・キハ110系）
 #   出典: https://gepponkoku.nation.jp/tetsuon/advance.html （配布元の案内: 用途を問わず利用でき、加工・二次配布も可）
 # 115系 → ゲームの 115系、701系 IGBT → 227系・223系の代わり、キハ110系 → キハ47 の代わり。
 # 素材の作り: 「NN」= その速さを保つ短いループ（50m ぶんの長さ）、「A-B」= A km/h から B km/h へ変わる録音
 #   （末尾に B km/h のループが付いていて、配布ファイルに埋め込まれたループ開始位置で終わりがわかる）。
 #   キハ110系の a = 力行、i = 惰行。中身は聞いて確かめたものではなく、名前・長さ・ループ位置から判断した。
-# 使い方: python3 tools/sound_proc_v225_jr.py <zip を展開したフォルダ> [書き出し先]
+# 使い方: python3 tools/sound_proc_v228_jr.py <zip を展開したフォルダ> [書き出し先]
 import subprocess, numpy as np, wave, os, sys, csv, tempfile
 U = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '..', 'sfx')

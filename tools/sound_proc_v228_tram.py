@@ -1,10 +1,10 @@
-# v225: 路面電車の走行音（制作者が用意した streetcar_*.ogg。出典: 月本國「てつおん素材 ～Advance～」路面電車（吊り掛け駆動）
+# v228: 路面電車の走行音（制作者が用意した streetcar_*.ogg。出典: 月本國「てつおん素材 ～Advance～」路面電車（吊り掛け駆動）
 #   https://gepponkoku.nation.jp/tetsuon/advance.html 「用途や開発環境を問わず、誰でも御自由に御利用になれます」「加工二次配布もOKです」）
 # 素材は「止まる→ゆっくり（slow）→中速（middle）→高速（top）」の段階ごとのループと、段階の間をつなぐ録音の組。
 # 中身は聞いて確かめたものではなく、波形とスペクトルから推定した:
 #   サイトの説明: slow_a = 低速を保つ（力行）/ slow_i = 低速の惰行 / middle = 中速 / top = 高速の惰行 / top_a-i = 高速を保つ（力行）
 #   top_a-i の前半（約 810Hz のモーター音）を力行のうなりとして使う / go-slow = 発車 / slow-stop = 低速からの停車（最後に減速して止まる）
-# 使い方: python3 tools/sound_proc_v225_tram.py <ogg のあるフォルダ> [書き出し先]
+# 使い方: python3 tools/sound_proc_v228_tram.py <ogg のあるフォルダ> [書き出し先]
 import subprocess, numpy as np, wave, os, sys
 U = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '..', 'sfx')
