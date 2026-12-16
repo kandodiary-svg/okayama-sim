@@ -10051,14 +10051,14 @@ const Traffic = (()=>{
   const _tn=new THREE.Vector3();
   function tramNear(p){
     for(const t of Trams.list){ if(!t.leg || t.retire!=null || t.hold!=null) continue;   // 車庫へ入る電車・発車を待つ電車は数えない
-      pathPt(t.leg.P,t.pos,_tn);   // v229: この行がコメントの中に入っていて、電車の位置を見ていなかった（いつも「近くにいない」）
+      pathPt(t.leg.P,t.pos,_tn);   // v230: この行がコメントの中に入っていて、電車の位置を見ていなかった（いつも「近くにいない」）
       if(Math.abs(_tn.y-p.y)<3 && Math.hypot(_tn.x-p.x,_tn.z-p.z)<100) return true; }
-    if(Walk.active) for(const l of Walk.svc){ if(l.kind!=="tram" || l.done || !l.pose) continue;   // v229: 徒歩モードで乗る電車も数える
+    if(Walk.active) for(const l of Walk.svc){ if(l.kind!=="tram" || l.done || !l.pose) continue;   // v230: 徒歩モードで乗る電車も数える
       if(Math.abs(l.pose.y-p.y)<3 && Math.hypot(l.pose.x-p.x,l.pose.z-p.z)<100) return true; }
     if(S.mode==="tram" && S.track && !Walk.active){ const q=pointAt(S.pos); if(Math.abs(q.y-p.y)<3 && Math.hypot(q.x-p.x,q.z-p.z)<100) return true; }
     return false;
   }
-  /* v229: 線路の上の点 p へ向かって走ってくる電車（先頭から 35m 以内・秒速 1m より速い）がいるか。徒歩モードで乗る電車・利用者が運転する電車も数える */
+  /* v230: 線路の上の点 p へ向かって走ってくる電車（先頭から 35m 以内・秒速 1m より速い）がいるか。徒歩モードで乗る電車・利用者が運転する電車も数える */
   const _tc=new THREE.Vector3(), _td=new THREE.Vector3();
   function tramComing(p){
     const ok=(x,y,z,dx,dz,v)=>{ if(!(v>1) || Math.abs(y-p.y)>3) return false; const ax=p.x-x, az=p.z-z; return Math.hypot(ax,az)<35 && ax*dx+az*dz>-1; };
@@ -10489,7 +10489,7 @@ const Traffic = (()=>{
               if(e){ if(dEnd<gap){ gap=dEnd; gsrc=7; } if(!c.blockedBy) c.blockedBy=e.o; break; }
             }
           } } }
-      /* v229: 交差点の中で電車の線路を横切るとき、電車が近づいて来ていたら交差点の手前で待つ（右左折の車・バスが電車の前に割り込んで、電車が急に止まっていた）。
+      /* v230: 交差点の中で電車の線路を横切るとき、電車が近づいて来ていたら交差点の手前で待つ（右左折の車・バスが電車の前に割り込んで、電車が急に止まっていた）。
          止まりきれない速さ（減速 3.5m/s² で足りない）なら、そのまま渡る。電車が近づいている（数秒）間だけ待つ */
       if(trkP && !(c.exT>60)){ const dEnd=seg.P.len-c.s-hl; if(dEnd<22 && dEnd>0.3 && c.v*c.v<2*3.5*dEnd && tramComing(trkP)){ if(dEnd-0.3<gap){ gap=dEnd-0.3; gsrc=5; } } }
       // 道の終わり（行き止まり）では手前で止まる
