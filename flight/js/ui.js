@@ -96,10 +96,24 @@ function bindUI(game, hud, audio){
   const tb=$("tbtns"); for(const [t,k] of [["ギア","KeyG"],["F＋","KeyF"],["F−","KeyV"],["視点","KeyC"],["AP","Enter"],["ILS","KeyI"]]){ const b=document.createElement("button"); b.textContent=t; b.onclick=()=>game.keyDown({code:k}); tb.appendChild(b); }
   // ---------------- レイアウト ----------------
   const frame=$("frame"), fx=frame.getContext("2d"), inst=$("inst");
+  // 上の段: 自動操縦の欄は、右上のボタン帯の左に入りきればその横、入らなければ帯の下の段に置く。かんたんモードの案内はその下
+  function placeTop(){
+    const tr=$("topright"), mcp=$("mcp"), ez=$("easy"); if(tr.style.display==="none") return;
+    const W=innerWidth, L=208, t=tr.getBoundingClientRect(); let below=t.bottom;
+    if(mcp.style.display!=="none"){
+      mcp.style.maxWidth="none"; mcp.style.top="8px"; const need=Math.ceil(mcp.getBoundingClientRect().width);
+      let top=8, maxW=Math.floor(t.left-12-L);
+      if(need>maxW){ top=Math.round(t.bottom+8); maxW=W-8-L; }
+      mcp.style.top=top+"px"; mcp.style.maxWidth=maxW+"px";
+      const m=mcp.getBoundingClientRect(), ew=ez.getBoundingClientRect().width||320;
+      if(top>8 && m.right>W-8-ew-8) below=m.bottom;
+    }
+    ez.style.top=Math.round(below+10)+"px";
+  }
   function layout(){
     const W=innerWidth,H=innerHeight, dpr=Math.min(devicePixelRatio||1,2);
     // 右上のボタン帯の幅と高さに合わせて、自動操縦の欄の幅と、かんたんモードの案内の位置を決める（重ならないように）
-    const tr=$("topright"); if(tr.style.display!=="none"){ const b=tr.getBoundingClientRect(); document.documentElement.style.setProperty("--tr-w",Math.round(b.width)+"px"); $("easy").style.top=Math.round(b.bottom+10)+"px"; }
+    placeTop();
     frame.width=W*dpr; frame.height=H*dpr; fx.setTransform(dpr,0,0,dpr,0,0); fx.clearRect(0,0,W,H);
     const cockpit=document.body.classList.contains("v-cockpit"), win=document.body.classList.contains("v-window");
     // 計器の大きさ
