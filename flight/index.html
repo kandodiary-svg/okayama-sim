@@ -68,25 +68,27 @@ body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
 @media (max-width:760px){#bar{max-width:30vw}}
 </style>
 <link rel="stylesheet" href="css/menu.css?v=226.4">
+<link rel="stylesheet" href="css/hud.css?v=229.1">
 </head><body>
 <canvas id="gl"></canvas><canvas id="rainfx"></canvas><canvas id="frame"></canvas>
 <canvas id="inst"></canvas>
 <div id="dbg"></div>
-<div id="mcp">
-  <div class="win"><label id="lblspd">速度 SPD</label><div class="v" id="vspd">250</div><div class="pm"><button data-k="spd" data-d="-1">−</button><button data-k="spd" data-d="1">＋</button></div></div>
-  <div class="win"><label>方位 HDG</label><div class="v" id="vhdg">000</div><div class="pm"><button data-k="hdg" data-d="-1">−</button><button data-k="hdg" data-d="1">＋</button></div></div>
-  <div class="win"><label>高度 ALT(ft)</label><div class="v" id="valt">3000</div><div class="pm"><button data-k="alt" data-d="-1">−</button><button data-k="alt" data-d="1">＋</button></div></div>
-  <div class="win"><label>昇降率 V/S</label><div class="v" id="vvs">+0</div><div class="pm"><button data-k="vs" data-d="-1">−</button><button data-k="vs" data-d="1">＋</button></div></div>
+<div id="mcp" class="mini">
+  <button class="mcp-t" id="bMcpTog" title="自動操縦の操作を出す／しまう" aria-expanded="false">自動操縦</button>
+  <div class="win"><label id="lblspd"><span class="lj">速度 </span>SPD</label><div class="v" id="vspd">250</div><div class="pm"><button data-k="spd" data-d="-1">−</button><button data-k="spd" data-d="1">＋</button></div></div>
+  <div class="win"><label><span class="lj">方位 </span>HDG</label><div class="v" id="vhdg">000</div><div class="pm"><button data-k="hdg" data-d="-1">−</button><button data-k="hdg" data-d="1">＋</button></div></div>
+  <div class="win"><label><span class="lj">高度 </span>ALT(ft)</label><div class="v" id="valt">3000</div><div class="pm"><button data-k="alt" data-d="-1">−</button><button data-k="alt" data-d="1">＋</button></div></div>
+  <div class="win"><label><span class="lj">昇降率 </span>V/S</label><div class="v" id="vvs">+0</div><div class="pm"><button data-k="vs" data-d="-1">−</button><button data-k="vs" data-d="1">＋</button></div></div>
   <div class="btns">
     <button id="bAP" title="オートパイロット (Enter)">A/P</button><button id="bAT" title="オートスロットル">A/T</button><button id="bLNAV" title="経由地に沿って自動航行">LNAV</button><button id="bHDG">HDG</button>
     <button id="bALT">ALT</button><button id="bVS">V/S</button><button id="bFLCH" title="速度を保って上昇・降下">FLCH</button><button id="bAPPR" title="ILS進入 (I)">APPR</button><button id="bMACH" title="速度表示の切り替え">kt/M</button>
   </div>
 </div>
-<div id="topright"><span id="viewname" style="font-size:12px;opacity:.7;align-self:center"></span><button id="bEasy" title="かんたんモード：青いラインと操作ガイド (U)">かんたん (U)</button><button id="bMap" title="地図 小→大→消す (`)">地図 (`)</button><button id="bView">視点 (C)</button><button id="bTime">時間 ×1</button><button id="bSnd">音</button><button id="bHelp">操作 (?)</button><button id="bPause">メニュー</button></div>
+<div id="topright"><span id="viewname" style="font-size:12px;opacity:.7;align-self:center"></span><button id="bEasy" title="かんたんモード：青いラインと操作ガイド (U)">かんたん (U)</button><button id="bMap" title="地図 小→大→消す (`)">地図 (`)</button><button id="bView">視点 (C)</button><button id="bTime">時間 ×1</button><button id="bSnd">音</button><button id="bHelp">操作 (?)</button><button id="bPause" title="一時停止・メニュー (Esc)">一時停止</button></div>
 <div id="easy"></div>
 <div id="hint"></div><div id="bigmsg"></div>
 <div id="bar">
-  <button id="bGear">ギア (G)</button><button id="bFlapUp">フラップ− (V)</button><button id="bFlapDn">フラップ＋ (F)</button><button id="bSpoil">スポイラ (L)</button><button id="bAB">オートブレーキ (O)</button><button id="bPark">駐車ブレーキ (P)</button><button id="bBrake">ブレーキ</button><button id="bRev">逆噴射</button>
+  <button id="bGear">ギア<span class="hk">G</span></button><button id="bFlapUp">フラップ −<span class="hk">V</span></button><button id="bFlapDn">フラップ ＋<span class="hk">F</span></button><button id="bSpoil">スポイラ<span class="hk">L</span></button><button id="bAB">オートブレーキ<span class="hk">O</span></button><button id="bPark">駐車ブレーキ<span class="hk">P</span></button><button id="bBrake">ブレーキ</button><button id="bRev">逆噴射</button>
 </div>
 <div id="thr"><div class="lab">推力</div><div id="thrfill"></div></div>
 <div id="touch"><div id="stick"><div id="knob"></div></div><div id="tbtns"></div></div>
@@ -208,13 +210,13 @@ body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
 <script src="js/landmarks.js"></script>
 <script src="js/parked.js"></script>
 <script src="js/aircraft.js"></script>
-<script src="js/hud.js"></script>
+<script src="js/hud.js?v=229.1"></script>
 <script src="js/audio.js"></script>
 <script src="js/easy.js"></script>
 <script src="js/wxfx.js"></script>
 <script src="js/map.js"></script>
-<script src="js/game.js"></script>
-<script src="js/ui.js?v=226.4"></script>
+<script src="js/game.js?v=229.1"></script>
+<script src="js/ui.js?v=229.1"></script>
 <script src="js/japanmap.js?v=226.4"></script>
 <script src="js/menu.js?v=226.4"></script>
 <script src="js/main.js?v=226.4"></script>

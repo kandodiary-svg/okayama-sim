@@ -42,7 +42,7 @@ function bindUI(game, hud, audio){
   const syncTouch=()=>{ $("touch").style.display=touchWanted()?"block":"none"; };
   addEventListener("keydown",e=>{ if(!e.isTrusted||e.ctrlKey||e.metaKey||e.altKey||e.key==="Shift") return; if(!kbMode){ kbMode=true; syncTouch(); } },true);
   addEventListener("pointerdown",e=>{ if(e.pointerType==="touch"&&kbMode){ kbMode=false; syncTouch(); } },true);
-  function showPlay(on){ for(const id of ["mcp","topright","bar","thr","inst"]) $(id).style.display=on?(id==="mcp"||id==="topright"?"flex":"block"):"none"; playing=!!on; syncTouch(); if(on) layout(); }
+  function showPlay(on){ for(const id of ["mcp","topright","bar","thr","inst"]) $(id).style.display=on?(id==="mcp"||id==="topright"?"flex":id==="bar"?"grid":"block"):"none"; playing=!!on; syncTouch(); if(on) layout(); }
   // ---------------- ボタン ----------------
   $("bEasy").onclick=()=>game.keyDown({code:"KeyU"}); if(game.easy) $("bEasy").classList.toggle("on",game.easy.on);
   $("bView").onclick=()=>game.cycleView(); $("bMap").onclick=()=>{ if(game.FS&&game.FS.map) game.FS.map.cycle(); }; $("bTime").onclick=()=>{ game.keyDown({code:"KeyT"}); $("bTime").textContent="時間 ×"+game.timeScale; };
@@ -62,6 +62,10 @@ function bindUI(game, hud, audio){
     sync(); }
   const manual=()=>{ if(game.autoFlight) game.stopAutoFlight("オート航行を解除（手動の設定に切り替えました）"); };
   const need=()=>{ if(game.state!=="fly") return false; if(game.s.onGround){ game.say("離陸後に使えます","#ffb11a"); return false; } return true; };
+  // 自動操縦の欄: ふだんは1行にたたむ。開け閉めは次回も残す。
+  const mcpSet=open=>{ $("mcp").classList.toggle("mini",!open); $("bMcpTog").setAttribute("aria-expanded",open); try{ localStorage.setItem("fs.mcpOpen",open?"1":"0"); }catch(e){} };
+  try{ mcpSet(localStorage.getItem("fs.mcpOpen")==="1"); }catch(e){}
+  $("bMcpTog").onclick=()=>{ mcpSet($("mcp").classList.contains("mini")); setTimeout(layout,0); };
   $("bAP").onclick=()=>{ if(game.state==="fly") game.toggleAP(); };
   $("bAT").onclick=()=>{ if(!need()) return; manual(); const a=ap(); a.athr=!a.athr; if(a.athr&&!a.on){ /* 推力だけ自動 */ a.on=true; a.latMode="HDG"; a.hdg=game.s.psi; a.vertMode="ALT"; a.alt=Math.round(game.s.pos[1]/FT/100)*100*FT; } sync(); };
   $("bLNAV").onclick=()=>{ if(!need()) return; manual(); const a=ap(); if(!game.route.length){ game.say("経路がありません","#ffb11a"); return; } a.on=true; a.latMode="LNAV"; a.route=game.route; if(a.vertMode==="GS") a.vertMode="ALT"; if(!a.athr){ a.athr=true; a.spd=Math.max(game.s.cas,160*KT); } sync(); };
@@ -73,12 +77,12 @@ function bindUI(game, hud, audio){
   $("bMACH").onclick=()=>{ const a=ap(), s=game.s; manual(); if(a.spdIsMach){ a.spdIsMach=false; a.spd=Math.max(150*KT,s.cas); } else { a.spdIsMach=true; a.mach=clamp(s.mach,0.5,0.82); } sync(); };
   function sync(){
     const a=ap(), s=game.s; if(game.state==="menu"||game.state==="loading") return;
-    $("vspd").textContent=a.spdIsMach?"."+String(Math.round((a.mach||0.78)*100)):String(Math.round(a.spd/KT)); $("lblspd").textContent=a.spdIsMach?"マッハ MACH":"速度 SPD(kt)";
+    $("vspd").textContent=a.spdIsMach?"."+String(Math.round((a.mach||0.78)*100)):String(Math.round(a.spd/KT)); $("lblspd").innerHTML=a.spdIsMach?'<span class="lj">マッハ </span>MACH':'<span class="lj">速度 </span>SPD(kt)';
     $("vhdg").textContent=String(Math.round((a.hdg/D2R+MV()+360)%360)).padStart(3,"0"); $("valt").textContent=String(Math.round(a.alt/FT/100)*100);
     const vs=Math.round(a.vs/FT*60/100)*100; $("vvs").textContent=(vs>=0?"+":"")+vs;
     const set=(id,on,cls)=>{ const b=$(id); b.classList.toggle("on",!!on); };
     set("bAP",a.on); set("bAT",a.on&&a.athr); set("bLNAV",a.on&&a.latMode==="LNAV"); set("bHDG",a.on&&a.latMode==="HDG"); set("bALT",a.on&&a.vertMode==="ALT"); set("bVS",a.on&&a.vertMode==="VS"); set("bFLCH",a.on&&a.vertMode==="FLCH"); set("bAPPR",a.on&&a.latMode==="LOC");
-    const p=game.pilot; set("bGear",p.gearTarget>0.5); set("bSpoil",p.spoilerArm); set("bPark",p.parking); set("bAB",p.autobrake>0); $("bAB").textContent="オートブレーキ "+["OFF","1","2","3","MAX"][p.autobrake]+" (O)";
+    const p=game.pilot; set("bGear",p.gearTarget>0.5); set("bSpoil",p.spoilerArm); set("bPark",p.parking); set("bAB",p.autobrake>0); { const t="オートブレーキ "+["OFF","1","2","3","MAX"][p.autobrake]; if($("bAB").dataset.t!==t){ $("bAB").dataset.t=t; $("bAB").innerHTML=t+'<span class="hk">O</span>'; } }
     $("bFlapDn").title="フラップ "+[0,1,2,5,10,15,25,30,40][Math.round(p.flapsTarget)];
   }
   game.mcpSync=sync; setInterval(sync,200);
@@ -92,8 +96,25 @@ function bindUI(game, hud, audio){
   const tb=$("tbtns"); for(const [t,k] of [["ギア","KeyG"],["F＋","KeyF"],["F−","KeyV"],["視点","KeyC"],["AP","Enter"],["ILS","KeyI"]]){ const b=document.createElement("button"); b.textContent=t; b.onclick=()=>game.keyDown({code:k}); tb.appendChild(b); }
   // ---------------- レイアウト ----------------
   const frame=$("frame"), fx=frame.getContext("2d"), inst=$("inst");
+  // 上の段: 自動操縦の欄は、右上のボタン帯の左に入りきればその横、入らなければ帯の下の段に置く。かんたんモードの案内はその下
+  function placeTop(){
+    const tr=$("topright"), mcp=$("mcp"), ez=$("easy"); if(tr.style.display==="none") return;
+    const W=innerWidth, L=208, t=tr.getBoundingClientRect(); let below=t.bottom;
+    if(mcp.style.display!=="none"){
+      mcp.style.maxWidth="none"; mcp.style.top="8px"; const need=Math.ceil(mcp.getBoundingClientRect().width);
+      let top=8, maxW=Math.floor(t.left-12-L);
+      // たたんだ欄は1行で入るとき、広げた欄は2行に折り返して 520px 以上の幅が取れるときだけ横に置く
+      if(need>maxW && (mcp.classList.contains("mini") || maxW<520)){ top=Math.round(t.bottom+8); maxW=W-8-L; }
+      mcp.style.top=top+"px"; mcp.style.maxWidth=maxW+"px";
+      const m=mcp.getBoundingClientRect(), ew=ez.getBoundingClientRect().width||320;
+      if(top>8 && m.right>W-8-ew-8) below=m.bottom;
+    }
+    ez.style.top=Math.round(below+10)+"px";
+  }
   function layout(){
     const W=innerWidth,H=innerHeight, dpr=Math.min(devicePixelRatio||1,2);
+    // 右上のボタン帯の幅と高さに合わせて、自動操縦の欄の幅と、かんたんモードの案内の位置を決める（重ならないように）
+    placeTop();
     frame.width=W*dpr; frame.height=H*dpr; fx.setTransform(dpr,0,0,dpr,0,0); fx.clearRect(0,0,W,H);
     const cockpit=document.body.classList.contains("v-cockpit"), win=document.body.classList.contains("v-window");
     // 計器の大きさ
