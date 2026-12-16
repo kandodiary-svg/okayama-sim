@@ -66,7 +66,9 @@ button.on{background:#12432b;border-color:var(--ok);color:#caffdb} button.arm{ba
 @media (max-width:760px){#easy{font-size:11px;top:92px;width:48vw}}
 body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
 @media (max-width:760px){#bar{max-width:30vw}}
-</style></head><body>
+</style>
+<link rel="stylesheet" href="css/menu.css?v=226.4">
+</head><body>
 <canvas id="gl"></canvas><canvas id="rainfx"></canvas><canvas id="frame"></canvas>
 <canvas id="inst"></canvas>
 <div id="dbg"></div>
@@ -91,31 +93,83 @@ body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
 <div id="loadmsg"></div>
 <div id="load"><div class="t">読み込み中…</div><div class="s" id="lmsg"></div></div>
 
-<div class="panel" id="menu"><div class="card">
-  <h1>✈ 日本の空港 フライトシミュレーター</h1>
-  <p style="margin:-4px 0 10px;font-size:12.5px"><a href="../" style="color:#9fc4ff">← 岡山シミュレーター（路面電車・新幹線など）へ戻る</a></p>
-  <div class="sub">試作版 ／ 全国28空港 ／ 機体は B737-800 クラスの架空塗装機 ／ 地形・航空写真は国土地理院、空港の滑走路・誘導路・ゲートは OpenStreetMap（© OpenStreetMap contributors, ODbL）、東京23区の建物は国土交通省 PLATEAU のデータ。路線は簡略化した経路で、実在の航空路・手順ではありません。北海道・沖縄など東京から遠い空港では、地図の縮尺が実際より最大で約10%ずれます。</div>
-  <div class="scn" id="scnList">
-    <label><input type="radio" name="scn" value="gate" checked><div><b>① ゲートから出発（プッシュバック → タキシー → 離陸 → 着陸まで通して）</b><span>ターミナルのゲートからプッシュバックし、誘導路を走って（自動タキシーも可）離陸。目的地の空港まで</span></div></label>
-    <label><input type="radio" name="scn" value="rwy"><div><b>② 滑走路から離陸（地上走行を省略）</b><span>滑走路の端から。離陸〜上昇〜巡航〜進入・着陸</span></div></label>
-    <label><input type="radio" name="scn" value="cruise"><div><b>③ 巡航中から着陸</b><span>約30,000ft の巡航中から。オートパイロットで降下〜進入〜着陸を体験</span></div></label>
-    <label><input type="radio" name="scn" value="app"><div><b>④ 進入・着陸だけ</b><span>最終進入の約26km手前から。到着空港と滑走路を選べます</span></div></label>
+<div id="menu">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="fi-gate" viewBox="0 0 32 20"><rect x="1" y="2" width="9" height="16" rx="1.5" fill="#fff"/><rect x="10" y="7.5" width="7" height="4" fill="#fff"/><path d="M31 10.6c0-.6-.5-1-1.2-1h-3.6L22 4.4h-1.6l2 5.2h-3.6v1.8h3.6l-2 5.2H22l4.2-5.2h3.6c.7 0 1.2-.4 1.2-.8z" fill="#fff"/><g fill="var(--lc)"><rect x="3" y="5" width="5" height="2.2"/><rect x="3" y="9" width="5" height="2.2"/></g></symbol>
+  <symbol id="fi-rwy" viewBox="0 0 32 20"><path d="M2 19 8 11h16l6 8z" fill="#fff"/><path d="M15.4 12.5h1.2v1.6h-1.2zm-.1 2.8h1.4v1.8h-1.4z" fill="var(--lc)"/><path d="M27.6 4.6c.4-.5.3-1.1-.2-1.4s-1.1-.2-1.5.2l-2.6 2.8-6.6-1.3-1 .8 5.3 2.3-2.4 2.7-2.4-.4-.7.6 2.6 1.3 1.3 2.6.6-.7-.4-2.4 2.7-2.4 2.3 5.3.8-1-1.3-6.6z" fill="#fff"/></symbol>
+  <symbol id="fi-cruise" viewBox="0 0 32 20"><path d="M3 6.5c2-2.2 5.8-2.4 8 .2.9-1.6 3.6-2 4.8-.3 1.3-.4 2.4.6 2.4 1.7H2.6c-.6 0-.6-1 .4-1.6z" fill="#fff" opacity=".75"/><path d="M30.4 12.4c0-.8-.7-1.4-1.6-1.4h-5.7l-6.5-7.2h-2.5l3.1 7.2H9.4L6.6 7.6H4.8l1.8 4.8-1.8 4.8h1.8l2.8-3.4h7.8l-3.1 7.2h2.5l6.5-7.2h5.7c.9 0 1.6-.6 1.6-1.4z" fill="#fff"/></symbol>
+  <symbol id="fi-land" viewBox="0 0 32 20"><path d="M2 19 8 13h16l6 6z" fill="#fff"/><path d="M15.4 14.4h1.2v1.4h-1.2zm-.1 2.4h1.4v1.6h-1.4z" fill="var(--lc)"/><path d="M5.5 2.8c-.5-.2-1 0-1.2.5s0 1 .5 1.3l3.4 1.6.6 6.7 1.1.5 1.5-5.6 3.3 1.5.4 2.4.8.4.1-2.9 2-2.1-.9-.4-2.2 1.1-3.3-1.5 3.9-4.2-1.1-.5L8.6 4.4z" fill="#fff"/></symbol>
+  <symbol id="fi-plane" viewBox="0 0 32 20"><path d="M30.4 10c0-.8-.7-1.4-1.6-1.4h-5.7L16.6 1.4h-2.5l3.1 7.2H9.4L6.6 5.2H4.8l1.8 4.8-1.8 4.8h1.8l2.8-3.4h7.8l-3.1 7.2h2.5l6.5-7.2h5.7c.9 0 1.6-.6 1.6-1.4z" fill="#fff"/></symbol>
+</svg>
+<div class="fm" role="dialog" aria-label="フライトの開始メニュー">
+  <header class="fm-top">
+    <div class="fm-brand"><b>OKADEN</b><span>フライト・全国28空港</span></div>
+    <p class="fm-lead">岡山桃太郎空港から全国へ。B737-800 クラスの機体で、ゲート出発から着陸まで。</p>
+    <a class="fm-pill" href="../">← <span class="fm-pill-l">岡山シミュレーターへ</span>戻る</a>
+  </header>
+  <div class="fm-body">
+    <nav class="fm-rail" aria-label="遊び方">
+      <div class="fm-step"><i>1</i>どこから飛ぶ？</div>
+      <div class="fm-modes" id="fmModes">
+        <button class="fm-mode" data-scn="gate"><i class="fm-mi"><svg class="ic"><use href="#fi-gate"/></svg></i><span class="fm-mt"><b>ゲートから出発</b><small>プッシュバック → 地上走行 → 離陸 → 着陸まで通して</small></span></button>
+        <button class="fm-mode" data-scn="rwy"><i class="fm-mi"><svg class="ic"><use href="#fi-rwy"/></svg></i><span class="fm-mt"><b>滑走路から離陸</b><small>地上走行を省いて、滑走路の端から</small></span></button>
+        <button class="fm-mode" data-scn="cruise"><i class="fm-mi"><svg class="ic"><use href="#fi-cruise"/></svg></i><span class="fm-mt"><b>巡航中から着陸</b><small>約30,000ft の上空から、降下・進入・着陸</small></span></button>
+        <button class="fm-mode" data-scn="app"><i class="fm-mi"><svg class="ic"><use href="#fi-land"/></svg></i><span class="fm-mt"><b>着陸だけ</b><small>滑走路の約26km手前から、進入と着陸だけ</small></span></button>
+      </div>
+      <p class="fm-back">はじめてなら「滑走路から離陸」がおすすめです。飛行中に <b>U</b> キーで「かんたんモード」（青い線と押すキーの案内）が使えます。</p>
+    </nav>
+    <section class="fm-pane">
+      <div class="fm-main" id="fmMain">
+        <div class="fm-board" id="fmBoard" aria-live="polite">
+          <i class="bd-badge"><svg class="ic"><use href="#fi-plane"/></svg></i>
+          <div class="bd-txt"><div class="bd-l1" id="bdL1"></div><div class="bd-l2" id="bdL2"></div></div>
+          <div class="bd-side"><div class="bd-clock" id="bdClock"></div><div class="bd-wx" id="bdWx"></div></div>
+        </div>
+        <div class="fm-sec">
+          <div class="fm-step"><i>2</i>路線を選ぶ<small>地図の点か、ボタンで選べます</small></div>
+          <div class="fm-pick">
+            <div class="fm-map" id="fmMap"></div>
+            <div>
+              <div class="fm-ends" id="fmEnds">
+                <button class="fm-end from" data-end="from"><em>出発</em><b id="fmFromName"></b></button>
+                <button class="fm-swap" id="fmSwap" title="出発と到着を入れかえる" aria-label="出発と到着を入れかえる">⇄</button>
+                <button class="fm-end to" data-end="to"><em>到着</em><b id="fmToName"></b></button>
+              </div>
+              <p class="fm-hint" id="fmHint"></p>
+              <div class="fm-reg"><span>人気の路線</span><div class="fm-chips" id="fmRoutes"></div></div>
+              <div id="fmRegions"></div>
+              <details class="fm-rwy"><summary>滑走路を選ぶ（ふだんは自動のままで大丈夫です）</summary>
+                <div class="fm-rwy-row">
+                  <label id="rowFromRwy">出発滑走路<select id="oFromRwy"></select></label>
+                  <label id="rowRwy">到着滑走路<select id="oRwy"></select></label>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+        <details class="fm-foot-note"><summary>データの出典と注意</summary>
+          <p>地形・航空写真は国土地理院、空港の滑走路・誘導路・ゲートは OpenStreetMap（© OpenStreetMap contributors, ODbL）、東京23区の建物は国土交通省 PLATEAU のデータです。機体は B737-800 クラスの架空塗装機です。路線は簡略化した経路で、実在の航空路・手順ではありません。北海道・沖縄など東京から遠い空港では、地図の縮尺が実際より最大で約10%ずれます。このメニューの日本地図は Natural Earth（パブリックドメイン）です。</p>
+        </details>
+      </div>
+      <div class="fm-set" id="fmConds"></div>
+    </section>
   </div>
-  <div class="opts routes">
-    <div class="wide">おすすめ路線<select id="oPreset"></select></div>
-    <div id="rowFrom">出発空港<select id="oFrom"></select></div>
-    <div id="rowFromRwy">出発滑走路<select id="oFromRwy"></select></div>
-    <div id="rowDest">到着空港<select id="oDest"></select></div>
-    <div id="rowRwy">到着滑走路<select id="oRwy"></select></div>
-  </div>
-  <div class="opts">
-    <div>時刻<select id="oHour"><option value="7">朝（7:00）</option><option value="14" selected>昼（14:00）</option><option value="17.6">夕方（17:35）</option><option value="19.4">日没後（19:25）</option><option value="21">夜（21:00）</option></select></div>
-    <div>天気<select id="oCloud"><option value="clear">快晴</option><option value="fair" selected>晴れ（雲少なめ）</option><option value="cloudy">曇り（雲多め）</option><option value="rain">雨（視程 約5km・低い雲）</option><option value="fog">霧（視程 約1km・地表付近）</option></select></div>
-    <div>燃料<select id="oFuel"><option value="std" selected>標準（経路＋予備）</option><option value="full">たっぷり（約12トン）</option></select></div>
-    <div>風<select id="oWind"><option value="calm">無風</option><option value="light" selected>弱い向かい風</option><option value="cross">横風（約14kt）</option><option value="strong">強い風（約22kt）</option></select></div>
-  </div>
-  <div class="go"><button id="bHelp2" style="background:#18222d;border-color:#33465a;font-size:13px">操作方法</button><button id="bStart">▶ スタート</button></div>
-</div></div>
+  <footer class="fm-foot">
+    <div class="fm-foot-l"><button class="fm-link" id="bHelp2">操作方法</button><span>飛行中は <kbd>?</kbd> で操作方法、<kbd>Esc</kbd> で一時停止</span></div>
+    <button class="fm-go" id="bStart"><span id="fmGoTxt">出発する</span></button>
+  </footer>
+</div>
+<!-- 以前の選択欄（ui.js が読む。画面には出さない） -->
+<div hidden>
+  <div id="scnList"><input type="radio" name="scn" value="gate" checked><input type="radio" name="scn" value="rwy"><input type="radio" name="scn" value="cruise"><input type="radio" name="scn" value="app"></div>
+  <select id="oPreset"></select>
+  <div id="rowFrom"><select id="oFrom"></select></div><div id="rowDest"><select id="oDest"></select></div>
+  <select id="oHour"><option value="7">朝（7:00）</option><option value="14" selected>昼（14:00）</option><option value="17.6">夕方（17:35）</option><option value="19.4">日没後（19:25）</option><option value="21">夜（21:00）</option></select>
+  <select id="oCloud"><option value="clear">快晴</option><option value="fair" selected>晴れ（雲少なめ）</option><option value="cloudy">曇り（雲多め）</option><option value="rain">雨（視程 約5km・低い雲）</option><option value="fog">霧（視程 約1km・地表付近）</option></select>
+  <select id="oFuel"><option value="std" selected>標準（経路＋予備）</option><option value="full">たっぷり（約12トン）</option></select>
+  <select id="oWind"><option value="calm">無風</option><option value="light" selected>弱い向かい風</option><option value="cross">横風（約14kt）</option><option value="strong">強い風（約22kt）</option></select>
+</div>
+</div>
 
 <div class="panel" id="pause"><div class="card" style="min-width:min(380px,90vw)">
   <h2>一時停止</h2>
@@ -160,6 +214,8 @@ body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
 <script src="js/wxfx.js"></script>
 <script src="js/map.js"></script>
 <script src="js/game.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/main.js"></script>
+<script src="js/ui.js?v=226.4"></script>
+<script src="js/japanmap.js?v=226.4"></script>
+<script src="js/menu.js?v=226.4"></script>
+<script src="js/main.js?v=226.4"></script>
 </body></html>
