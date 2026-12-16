@@ -67,7 +67,7 @@ button.on{background:#12432b;border-color:var(--ok);color:#caffdb} button.arm{ba
 body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
 @media (max-width:760px){#bar{max-width:30vw}}
 </style>
-<link rel="stylesheet" href="css/menu.css?v=226">
+<link rel="stylesheet" href="css/menu.css?v=226.2">
 </head><body>
 <canvas id="gl"></canvas><canvas id="rainfx"></canvas><canvas id="frame"></canvas>
 <canvas id="inst"></canvas>
@@ -103,7 +103,7 @@ body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
 </svg>
 <div class="fm" role="dialog" aria-label="フライトの開始メニュー">
   <header class="fm-top">
-    <div class="fm-brand"><b>OKADEN</b><span>フライト ✈ 全国28空港</span></div>
+    <div class="fm-brand"><b>OKADEN</b><span>フライト・全国28空港</span></div>
     <p class="fm-lead">岡山桃太郎空港から全国へ。B737-800 クラスの機体で、ゲート出発から着陸まで。</p>
     <a class="fm-pill" href="../">← 岡山シミュレーターへ戻る</a>
   </header>
@@ -126,10 +126,7 @@ body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
           <div class="bd-side"><div class="bd-clock" id="bdClock"></div><div class="bd-wx" id="bdWx"></div></div>
         </div>
         <div class="fm-sec">
-          <div class="fm-step"><i>2</i>路線を選ぶ<small>地図の点か、下のボタンで選べます</small></div>
-          <div class="fm-routes" id="fmRoutes"></div>
-        </div>
-        <div class="fm-sec">
+          <div class="fm-step"><i>2</i>路線を選ぶ<small>地図の点か、右のボタンで選べます</small></div>
           <div class="fm-pick">
             <div class="fm-map" id="fmMap"></div>
             <div>
@@ -139,6 +136,7 @@ body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
                 <button class="fm-end to" data-end="to"><em>到着</em><b id="fmToName"></b></button>
               </div>
               <p class="fm-hint" id="fmHint"></p>
+              <div class="fm-reg"><span>人気の路線</span><div class="fm-chips" id="fmRoutes"></div></div>
               <div id="fmRegions"></div>
               <details class="fm-rwy"><summary>滑走路を選ぶ（ふだんは自動のままで大丈夫です）</summary>
                 <div class="fm-rwy-row">
@@ -149,14 +147,11 @@ body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
             </div>
           </div>
         </div>
-        <div class="fm-sec">
-          <div class="fm-step"><i>3</i>時間と天気</div>
-          <div class="fm-conds" id="fmConds"></div>
-        </div>
         <details class="fm-foot-note"><summary>データの出典と注意</summary>
           <p>地形・航空写真は国土地理院、空港の滑走路・誘導路・ゲートは OpenStreetMap（© OpenStreetMap contributors, ODbL）、東京23区の建物は国土交通省 PLATEAU のデータです。機体は B737-800 クラスの架空塗装機です。路線は簡略化した経路で、実在の航空路・手順ではありません。北海道・沖縄など東京から遠い空港では、地図の縮尺が実際より最大で約10%ずれます。このメニューの日本地図は Natural Earth（パブリックドメイン）です。</p>
         </details>
       </div>
+      <div class="fm-set" id="fmConds"></div>
     </section>
   </div>
   <footer class="fm-foot">
@@ -219,8 +214,8 @@ body.v-cockpit #bar,body.v-window #bar{bottom:auto;top:110px;left:8px}
 <script src="js/wxfx.js"></script>
 <script src="js/map.js"></script>
 <script src="js/game.js"></script>
-<script src="js/ui.js?v=226"></script>
-<script src="js/japanmap.js?v=226"></script>
-<script src="js/menu.js?v=226"></script>
-<script src="js/main.js?v=226"></script>
+<script src="js/ui.js?v=226.2"></script>
+<script src="js/japanmap.js?v=226.2"></script>
+<script src="js/menu.js?v=226.2"></script>
+<script src="js/main.js?v=226.2"></script>
 </body></html>

@@ -76,12 +76,12 @@ function initMenu(game){
 
   // ---- 人気の路線 ----
   const feats=FEATURED.filter(p=>has(p[0])&&has(p[1]));
-  $("fmRoutes").innerHTML=feats.map((p,i)=>"<button class='fm-route' data-i='"+i+"'><b>"+short(p[0])+"<i>→</i>"+short(p[1])+"</b><small>"+code(p[0])+" → "+code(p[1])+" ・ 約"+Math.round(distKm(p[0],p[1]))+" km</small></button>").join("");
+  $("fmRoutes").innerHTML=feats.map((p,i)=>"<button class='fm-chip fm-route' data-i='"+i+"' title='"+code(p[0])+" → "+code(p[1])+" ・ 約"+Math.round(distKm(p[0],p[1]))+" km'>"+short(p[0])+"<i>→</i>"+short(p[1])+"</button>").join("");
   $("fmRoutes").addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest(".fm-route"); if(!b) return; const p=feats[+b.dataset.i]; st.from=p[0]; st.to=p[1]; st.end="to"; apply(true); });
 
   // ---- 時間と天気 ----
-  const row=(lab,key,opts)=>"<span>"+lab+"</span><div class='fm-chips' data-key='"+key+"'>"+opts.map(o=>"<button class='fm-chip' data-v='"+o[0]+"'"+(COND_NOTE[o[0]]?" title='"+COND_NOTE[o[0]]+"'":"")+">"+o[1]+(o[2]?" "+o[2]:"")+"</button>").join("")+"</div>";
-  $("fmConds").innerHTML=row("時刻","hour",HOURS)+row("天気","cloud",CLOUDS)+row("風","wind",WINDS)+row("燃料","fuel",FUELS);
+  const row=(lab,key,opts)=>"<div class='fm-cg'><span>"+lab+"</span><div class='fm-chips' data-key='"+key+"'>"+opts.map(o=>"<button class='fm-chip' data-v='"+o[0]+"'"+(COND_NOTE[o[0]]?" title='"+COND_NOTE[o[0]]+"'":"")+">"+o[1]+(o[2]?" "+o[2]:"")+"</button>").join("")+"</div></div>";
+  $("fmConds").innerHTML="<div class='fm-step'><i>3</i>時間と天気</div>"+row("時刻","hour",HOURS)+row("天気","cloud",CLOUDS)+row("風","wind",WINDS)+row("燃料","fuel",FUELS);
   $("fmConds").addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-v]"); if(!b) return; st[b.parentNode.dataset.key]=b.dataset.v; apply(true); });
 
   // ---- 遊び方・出発/到着の切り替え ----
@@ -109,7 +109,7 @@ function initMenu(game){
     $("fmEnds").classList.toggle("nofrom",noFrom);
     $("fmFromName").innerHTML=short(st.from)+"<span>"+code(st.from)+"</span>"; $("fmToName").innerHTML=short(st.to)+"<span>"+code(st.to)+"</span>";
     document.querySelectorAll("#fmEnds .fm-end").forEach(b=>b.classList.toggle("on",!noFrom&&b.dataset.end===st.end));
-    $("fmHint").textContent=noFrom?"着陸する空港を選んでください。":(st.end==="from"?"出発する空港を選んでください（地図の点か、下のボタン）。":"到着する空港を選んでください。出発を変えるときは「出発」を押してから選びます。");
+    $("fmHint").textContent=noFrom?"着陸する空港を選んでください。":(st.end==="from"?"出発する空港を選んでください（地図の点か、下の地方ボタン）。":"到着する空港を選んでください。出発を変えるときは「出発」を押してから選びます。");
     document.querySelectorAll("#fmRegions [data-ap]").forEach(b=>{ const k=b.dataset.ap; b.classList.toggle("from",!noFrom&&k===st.from); b.classList.toggle("to",k===st.to); });
     for(const k in dots){ dots[k].classList.toggle("from",!noFrom&&k===st.from); dots[k].classList.toggle("to",k===st.to); }
     drawRoute();

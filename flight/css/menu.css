@@ -72,13 +72,9 @@
 @keyframes fmFlip{ from{ opacity:0; transform:translateY(-35%); } to{ opacity:1; transform:none; } }
 @media (prefers-reduced-motion:reduce){ .fm-board.flip .bd-l1, .fm-board.flip .bd-l2{ animation:none; } }
 
-/* 人気の路線（カード） */
-.fm-routes{ display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
-#menu .fm-route{ display:flex; flex-direction:column; align-items:flex-start; gap:1px; padding:10px 14px 11px; border:2px solid var(--rule); border-radius:12px; background:#fff; color:var(--ink); text-align:left; }
-#menu .fm-route:hover{ border-color:#aeb8c6; }
-#menu .fm-route.on{ border-color:var(--lc); box-shadow:0 0 0 3px rgba(31,106,165,.18); }
-.fm-route b{ font-size:15.5px; font-weight:800; } .fm-route b i{ font-style:normal; color:var(--lc); margin:0 5px; }
-.fm-route small{ font-size:12.5px; color:var(--ink-2); }
+/* 人気の路線（ボタン） */
+#menu .fm-route i{ font-style:normal; margin:0 4px; color:var(--lc); }
+#menu .fm-route.on{ background:var(--lc); border-color:var(--lc); color:#fff; } #menu .fm-route.on i{ color:#fff; }
 
 /* 空港を選ぶ: 地図＋地方ごとのボタン */
 .fm-pick{ display:grid; grid-template-columns:minmax(220px,330px) minmax(0,1fr); gap:18px; align-items:start; }
@@ -120,9 +116,11 @@
 .fm-rwy-row label{ display:flex; flex-direction:column; gap:3px; font-size:12.5px; font-weight:800; }
 #menu .fm-rwy select{ min-width:220px; padding:7px 10px; border:2px solid var(--rule); border-radius:10px; background:#fff; color:var(--ink); font-size:13.5px; }
 
-/* 時間と天気 */
-.fm-conds{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px 16px; align-items:center; }
-.fm-conds > span{ font-size:13px; font-weight:800; color:var(--ink-2); white-space:nowrap; }
+/* 時間と天気（紙面の下にいつも見える帯） */
+.fm-set{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 22px; padding:11px 28px 12px; border-top:2px solid var(--rule); background:var(--paper-2); }
+.fm-set .fm-step{ margin:0; font-size:15px; } .fm-set .fm-step i{ width:22px; height:22px; font-size:12.5px; }
+.fm-cg{ display:flex; align-items:center; gap:8px; } .fm-cg > span{ font-size:12.5px; font-weight:800; color:var(--ink-2); white-space:nowrap; }
+.fm-cg .fm-chips{ gap:4px; } #menu .fm-cg .fm-chip{ padding:5px 10px; font-size:13px; }
 
 .fm-foot-note{ margin:4px 0 0; font-size:12.5px; color:var(--ink-2); }
 .fm-foot-note summary{ display:inline-block; padding:4px 0; cursor:pointer; font-weight:700; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:4px; }
@@ -157,10 +155,11 @@
   .fm-board .bd-side{ grid-column:1 / -1; display:flex; justify-content:space-between; align-items:baseline; text-align:left; gap:12px; padding-top:8px; border-top:1px dashed #3a2c10; }
   .fm-board .bd-wx{ margin:0; }
   .fm-pick{ grid-template-columns:minmax(0,1fr); } .fm-map{ max-width:360px; }
+  .fm-set{ padding:10px 16px; gap:8px 14px; } .fm-cg{ flex-wrap:wrap; }
   .fm-foot{ flex-direction:column-reverse; align-items:stretch; gap:10px; padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px)); }
   #menu .fm-go{ min-width:0; width:100%; padding:13px 20px; font-size:18px; }
 }
-@media (max-height:640px) and (min-width:901px){ .fm{ height:100%; } .fm-board{ margin-bottom:14px; padding:9px 16px; } .fm-board .bd-l1{ font-size:28px; } }
+@media (max-height:640px) and (min-width:901px){ .fm{ height:100%; } .fm-board{ margin-bottom:14px; padding:9px 16px; } .fm-board .bd-l1{ font-size:28px; } .fm-set{ padding:7px 28px 8px; } }
 
 /* 操作方法・一時停止・結果の画面も同じ紙の面にそろえる */
 .panel .card{ background:var(--fm-paper,#f3f5f7); color:#18202b; border:0; border-radius:16px; box-shadow:0 30px 90px rgba(3,6,12,.6); padding:22px 26px; font-family:"BIZ UDPGothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP","Meiryo",system-ui,sans-serif; -webkit-user-select:text; user-select:text; }

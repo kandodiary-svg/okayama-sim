@@ -154,7 +154,7 @@ class Hud{
     const n1=th=>th<0.01?22:(22+78*Math.pow(th,0.9));
     const gauge=(gx,gy,val,label)=>{ x.strokeStyle="#3b4854"; x.lineWidth=5; x.beginPath(); x.arc(gx,gy,34,Math.PI*0.75,Math.PI*2.25); x.stroke(); const f=clamp(val/110,0,1); x.strokeStyle=val>104?COL.r:COL.g; x.beginPath(); x.arc(gx,gy,34,Math.PI*0.75,Math.PI*(0.75+1.5*f)); x.stroke(); const a=Math.PI*(0.75+1.5*f); x.strokeStyle="#fff"; x.lineWidth=2.5; x.beginPath(); x.moveTo(gx,gy); x.lineTo(gx+Math.cos(a)*30,gy+Math.sin(a)*30); x.stroke(); txt(x,val.toFixed(1),gx,gy+24,"#fff",13,"center","bold"); txt(x,label,gx,gy-44,COL.dim,10,"center"); };
     gauge(80,62,n1(s.thr[0]),"N1 左"); gauge(220,62,n1(s.thr[1]),"N1 右");
-    txt(x,"推力",150,62,COL.dim,10,"center"); txt(x,String(Math.round(s.thrustN/1000))+" kN",150,78,"#fff",11,"center");
+    txt(x,"推力",150,62,COL.dim,10,"center"); txt(x,(Number.isFinite(s.thrustN)?String(Math.round(s.thrustN/1000)):"0")+" kN",150,78,"#fff",11,"center");
     // 燃料
     txt(x,"燃料",14,128,COL.dim,10,"left"); x.fillStyle="#26323d"; x.fillRect(54,121,150,14); x.fillStyle=s.fuel<1200?COL.a:COL.g; x.fillRect(54,121,150*clamp(s.fuel/9000,0,1),14); txt(x,Math.round(s.fuel)+" kg",292,128,"#fff",12,"right");
     // フラップ
@@ -167,7 +167,7 @@ class Hud{
     txt(x,"ブレーキ",14,222,COL.dim,10,"left"); x.fillStyle="#26323d"; x.fillRect(64,215,90,14); x.fillStyle=s.parking?COL.r:COL.a; x.fillRect(64,215,90*(s.parking?1:s.brake),14); txt(x,s.parking?"PARK":(v.autobrake>0?"AUTO "+["","1","2","3","MAX"][v.autobrake]:"MAN"),160,222,s.parking?COL.r:"#fff",11,"left");
     txt(x,"スポイラー",14,244,COL.dim,10,"left"); x.fillStyle="#26323d"; x.fillRect(64,237,90,14); x.fillStyle=COL.g; x.fillRect(64,237,90*Math.max(s.speedbrake,s.groundSpoilers?1:0),14); txt(x,v.spoilerArm?"ARM":"",160,244,COL.g,11,"left");
     txt(x,"荷重",14,266,COL.dim,10,"left"); txt(x,s.nz.toFixed(1)+" G",64,266,"#fff",12,"left"); txt(x,"迎角",120,266,COL.dim,10,"left"); txt(x,(s.aoa/D2R).toFixed(1)+"°",156,266,"#fff",12,"left"); txt(x,"時刻",210,266,COL.dim,10,"left"); txt(x,v.clock||"",246,266,"#fff",12,"left");
-    txt(x,"機重 "+(s.mass/1000).toFixed(1)+" t",14,290,COL.dim,11,"left"); txt(x,v.msg||"",292,290,v.msgCol||COL.a,11,"right");
+    { const AC=(root.FDM&&root.FDM.AC)||null, m=Number.isFinite(s.mass)?s.mass:(AC?AC.emptyMass+AC.payload+s.fuel:NaN); txt(x,"機重 "+(Number.isFinite(m)?(m/1000).toFixed(1)+" t":"—"),14,290,COL.dim,11,"left"); } txt(x,v.msg||"",292,290,v.msgCol||COL.a,11,"right");
     x.restore();
   }
 }
