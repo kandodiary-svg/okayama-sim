@@ -18643,6 +18643,10 @@ const JR = (() => {
       g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = !!cast; m.name = "jrstn"; root.add(m); return m; };
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; yel.wrapS = yel.wrapT = THREE.RepeatWrapping;
     _bm("platforms");
+    if(window.__PERF){ const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer); let h = 2166136261 >>> 0, cnt = 0;   // perf/measure: 駅の形が同じかを確かめる指紋
+      for(const k of Object.keys(G).sort()){ for(const v of G[k]){ f32[0] = v; h = Math.imul(h ^ u32[0], 16777619) >>> 0; cnt++; } }
+      for(const q of signs){ for(const v of [q.x, q.z, q.y, q.yaw]){ f32[0] = v; h = Math.imul(h ^ u32[0], 16777619) >>> 0; } }
+      window.__PERF.jrHash = h.toString(16) + ":" + cnt + ":" + signs.length + ":" + ACC.pieces.length + ":" + ACC.open.length; }
     mk(G.top, NightL.patch(new THREE.MeshLambertMaterial({ map: tex })), (x, y, z) => [x / 1.5, z / 1.5]);
     mk(G.side, new THREE.MeshLambertMaterial({ color: 0x9c9a93 }), null, true);
     mk(G.white, new THREE.MeshLambertMaterial({ color: 0xf2f2ee, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
