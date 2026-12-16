@@ -98,6 +98,8 @@ function bindUI(game, hud, audio){
   const frame=$("frame"), fx=frame.getContext("2d"), inst=$("inst");
   function layout(){
     const W=innerWidth,H=innerHeight, dpr=Math.min(devicePixelRatio||1,2);
+    // 右上のボタン帯の幅と高さに合わせて、自動操縦の欄の幅と、かんたんモードの案内の位置を決める（重ならないように）
+    const tr=$("topright"); if(tr.style.display!=="none"){ const b=tr.getBoundingClientRect(); document.documentElement.style.setProperty("--tr-w",Math.round(b.width)+"px"); $("easy").style.top=Math.round(b.bottom+10)+"px"; }
     frame.width=W*dpr; frame.height=H*dpr; fx.setTransform(dpr,0,0,dpr,0,0); fx.clearRect(0,0,W,H);
     const cockpit=document.body.classList.contains("v-cockpit"), win=document.body.classList.contains("v-window");
     // 計器の大きさ
