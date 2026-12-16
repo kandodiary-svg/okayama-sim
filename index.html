@@ -70,6 +70,8 @@ body.page-play #menu{ visibility:hidden; }
 }
 
 .stopguide{ margin-top:8px; font-size:12px; color:#cfc5ac; }
+.treq{ margin-top:6px; font-size:12px; color:#cfc5ac; padding:3px 7px; border-radius:5px; background:rgba(241,234,217,.08); }
+.treq.on{ color:#1b1405; background:#f0b43c; font-weight:700; }   /* v228: 降車ボタン（次、止まります） */
 .stopguide .sgbar{ position:relative; height:10px; margin-top:4px; background:rgba(241,234,217,.12); border-radius:5px; overflow:hidden; }
 .stopguide .sgzone{ position:absolute; left:calc(50% - 11.6%); width:23.3%; top:0; bottom:0; background:rgba(120,200,120,.35); }
 .stopguide .sgmark{ position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; background:#e6a94d; left:0; }
@@ -1014,6 +1016,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
     <div class="mfoot"><span>駅間進行</span><span id="stop-seq">1 / 10</span></div>
     <div class="diarow" id="diarow" style="display:none"><span class="dk">ダイヤ</span><span id="dia-t">--</span><b id="dia-d" class="ok">定刻</b></div>
     <div class="pace" id="pace" style="display:none"><div class="pbar"><i class="pm" id="pace-m"></i></div><div class="plab"><span>進み</span><span>定刻</span><span>遅れ</span></div></div>
+    <div class="treq" id="treq" style="display:none"></div>
     <div class="stopguide" id="stopguide"><div class="sgtxt" id="sgtxt">停止位置: ホーム先端の標識に車両先頭を合わせる</div><div class="sgbar"><i class="sgzone"></i><i class="sgmark" id="sgmark"></i></div></div>
   </section>
 
@@ -1251,7 +1254,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
         <li>運転時刻表の一部は <a href="https://loc.bus-vision.jp/ryobi/view/opendata.html" target="_blank" rel="noopener">Bus-Vision 岡山の公開GTFS</a> を使用。<a href="https://www.ryobi-holdings.jp/bus/" target="_blank" rel="noopener">両備バス</a>、<a href="https://www.okayama-kido.co.jp/bus/" target="_blank" rel="noopener">岡電バス</a>、<a href="https://www.okayama-kido.co.jp/tramway/" target="_blank" rel="noopener">岡山電気軌道</a>の 2026年12月14日（月）の便から、運転コースに対応する区間を抜き出して表示しています。※は再現上の目安です。JRは <a href="https://timetable.jr-odekake.net/" target="_blank" rel="noopener">JRおでかけネット</a> の収録ダイヤを参照しています。</li>
         <li>周りの車の時刻ごとの増減: 「令和3年度 全国道路・街路交通情勢調査」時間帯別交通量表（<a href="https://www.mlit.go.jp/road/census/r3/index.html" target="_blank" rel="noopener">国土交通省ウェブサイト</a>）の岡山市内の一般道 35 地点を、時刻ごとの比に加工して使用</li>
         <li>バスの停留所の順序: 晴れバスナビ（岡山の時刻表検索）。岡山駅東口ののりば: 岡山駅東口バスのりば行き先案内</li>
-        <li>車両の寸法: 9200形・3000形・路線バスの公表諸元。効果音: Freesound の CC0 素材（バスの上級者モードの操作音は kyles・Caitlin_100・13FPanska_Sychra_Petr・okpato123・buzkill・rabbydaw・brunoboselli・mincedbeats・trainyourworld・j1987・alaskajf・15HPanska_Ruttner_Jan・cookies+policy・bassmosphere・am7・fnakez・RutgerMuller・IndigoRay・micadoe・Aleksanterisuuri 各氏の素材。新幹線の停車中の車内音は Freesound の KoimeMatsuchiya 氏 #872228・#872230（Hikari Green Car 車内）、mycompasstv 氏 #474615（高速列車の車内）のうち使用分、いずれも CC0）。新幹線の走行音・高速時の轟音・「まもなく到着」のチャイムは制作者が用意した音源（出典・ライセンスを確認中）。在来線の車内の走行音・発車と停車の音・近くを通る列車の音・在来線のドア・路面電車のブザーは制作者が用意したフリー音源。駅前〜西川緑道公園の主な建物（成通岡山ビル・新光ビル岡山・ICOTNICOT・明治安田生命岡山ビル・ワシントンホテルプラザ・リベールタワー・朝日生命ビル）と岡山駅東口の外観、グレースタワー・NTT クレド岡山（v56）、住友生命岡山ビル・アークホテル・天満屋・シンフォニービル・ライオンズタワー岡山表町・ユニバーサルホテル・アパホテル（v57）は、Wikimedia Commons の写真（DVMG・K.F.・ほっきー・ノボホショコロトソ・663highland（Grace tower01s3200.jpg、CC BY 2.5）ほか、CC BY / CC BY-SA。NTT クレドは「Okayama CRED.JPG」、v57 は「Sumitomo Life Okayama Building.jpg」「Ark Hotel Okayama.JPG」「Tenmaya Okayama.JPG」「Okayama Symphony Hall - panoramio.jpg」「Lions Tower Okayama Omotecho.jpg」「Okayama Ekimae Universal Hotel.JPG」「APA Hotel Okayama Eki Higashi-guchi.JPG」、v59 は「ANA Hotel Okayama - panoramio (1).jpg」）を参考に形・色・窓割りを合わせた（写真そのものは使っていない）。店名・看板は同じ写真資料と調査ガイドで確かめられたものだけを一般の書体の文字で入れた（ロゴのマークや独自の字形は写していない。写真の撮影年が古いものは現在と違う場合がある）</li>
+        <li>車両の寸法: 9200形・3000形・路線バスの公表諸元。効果音: Freesound の CC0 素材（バスの上級者モードの操作音は kyles・Caitlin_100・13FPanska_Sychra_Petr・okpato123・buzkill・rabbydaw・brunoboselli・mincedbeats・trainyourworld・j1987・alaskajf・15HPanska_Ruttner_Jan・cookies+policy・bassmosphere・am7・fnakez・RutgerMuller・IndigoRay・micadoe・Aleksanterisuuri 各氏の素材。新幹線の停車中の車内音は Freesound の KoimeMatsuchiya 氏 #872228・#872230（Hikari Green Car 車内）、mycompasstv 氏 #474615（高速列車の車内）のうち使用分、いずれも CC0）。新幹線の走行音・高速時の轟音・「まもなく到着」のチャイムは制作者が用意した音源（出典・ライセンスを確認中）。在来線の車内の走行音・発車と停車の音・停車中の音・空気ブレーキの音・近くを通る列車の音・在来線のドア・路面電車のブザーは制作者が用意したフリー音源（効果音ラボ https://soundeffect-lab.info/ の素材を含む）。路面電車の走行音・発車と停車の音・降車ボタンのベルは月本國「てつおん素材」（https://gepponkoku.nation.jp/tetsuon/ ）の路面電車（吊り掛け駆動）と在来線（115系・701系・キハ110系）の音を切り出して使用。駅前〜西川緑道公園の主な建物（成通岡山ビル・新光ビル岡山・ICOTNICOT・明治安田生命岡山ビル・ワシントンホテルプラザ・リベールタワー・朝日生命ビル）と岡山駅東口の外観、グレースタワー・NTT クレド岡山（v56）、住友生命岡山ビル・アークホテル・天満屋・シンフォニービル・ライオンズタワー岡山表町・ユニバーサルホテル・アパホテル（v57）は、Wikimedia Commons の写真（DVMG・K.F.・ほっきー・ノボホショコロトソ・663highland（Grace tower01s3200.jpg、CC BY 2.5）ほか、CC BY / CC BY-SA。NTT クレドは「Okayama CRED.JPG」、v57 は「Sumitomo Life Okayama Building.jpg」「Ark Hotel Okayama.JPG」「Tenmaya Okayama.JPG」「Okayama Symphony Hall - panoramio.jpg」「Lions Tower Okayama Omotecho.jpg」「Okayama Ekimae Universal Hotel.JPG」「APA Hotel Okayama Eki Higashi-guchi.JPG」、v59 は「ANA Hotel Okayama - panoramio (1).jpg」）を参考に形・色・窓割りを合わせた（写真そのものは使っていない）。店名・看板は同じ写真資料と調査ガイドで確かめられたものだけを一般の書体の文字で入れた（ロゴのマークや独自の字形は写していない。写真の撮影年が古いものは現在と違う場合がある）</li>
       </ul>
       <p style="margin:0 0 4px"><b style="color:#e6a94d">推定・仮定している所（実際とは異なる場合があります）</b></p>
       <ul style="margin:0;padding-left:18px">
@@ -1397,5 +1400,5 @@ body.walk-active #world{touch-action:none}
 </div>
 
 <script>window.OKA_PAGE="menu";</script>
-<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=9011976f76"><\/script>')</script>
-<script src="okaden.js?v=921f96ab2f"></script>
+<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=1db3d64911"><\/script>')</script>
+<script src="okaden.js?v=2b59fe9d68"></script>

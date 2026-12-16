@@ -377,7 +377,7 @@
 "車・バス": "Car & bus",
 "車両": "Vehicle",
 "車両の先頭をホーム先端（白い停止目標線・標識）に合わせて止め、「ドア」または D キー（±3.5m 以内）。運転席視点では、左のマスコンと右のブレーキハンドルをドラッグして回せます。": "Stop with the front of the train at the end of the platform (white stop line/sign) and press “Door” or the D key (within ±3.5m). In the driver's view you can drag the master controller on the left and the brake handle on the right.",
-"車両の寸法: 9200形・3000形・路線バスの公表諸元。効果音: Freesound の CC0 素材（バスの上級者モードの操作音は kyles・Caitlin_100・13FPanska_Sychra_Petr・okpato123・buzkill・rabbydaw・brunoboselli・mincedbeats・trainyourworld・j1987・alaskajf・15HPanska_Ruttner_Jan・cookies+policy・bassmosphere・am7・fnakez・RutgerMuller・IndigoRay・micadoe・Aleksanterisuuri 各氏の素材。新幹線の停車中の車内音は Freesound の KoimeMatsuchiya 氏 #872228・#872230（Hikari Green Car 車内）、mycompasstv 氏 #474615（高速列車の車内）のうち使用分、いずれも CC0）。新幹線の走行音・高速時の轟音・「まもなく到着」のチャイムは制作者が用意した音源（出典・ライセンスを確認中）。在来線の車内の走行音・発車と停車の音・近くを通る列車の音・在来線のドア・路面電車のブザーは制作者が用意したフリー音源。駅前〜西川緑道公園の主な建物（成通岡山ビル・新光ビル岡山・ICOTNICOT・明治安田生命岡山ビル・ワシントンホテルプラザ・リベールタワー・朝日生命ビル）と岡山駅東口の外観、グレースタワー・NTT クレド岡山（v56）、住友生命岡山ビル・アークホテル・天満屋・シンフォニービル・ライオンズタワー岡山表町・ユニバーサルホテル・アパホテル（v57）は、Wikimedia Commons の写真（DVMG・K.F.・ほっきー・ノボホショコロトソ・663highland（Grace tower01s3200.jpg、CC BY 2.5）ほか、CC BY / CC BY-SA。NTT クレドは「Okayama CRED.JPG」、v57 は「Sumitomo Life Okayama Building.jpg」「Ark Hotel Okayama.JPG」「Tenmaya Okayama.JPG」「Okayama Symphony Hall - panoramio.jpg」「Lions Tower Okayama Omotecho.jpg」「Okayama Ekimae Universal Hotel.JPG」「APA Hotel Okayama Eki Higashi-guchi.JPG」、v59 は「ANA Hotel Okayama - panoramio (1).jpg」）を参考に形・色・窓割りを合わせた（写真そのものは使っていない）。店名・看板は同じ写真資料と調査ガイドで確かめられたものだけを一般の書体の文字で入れた（ロゴのマークや独自の字形は写していない。写真の撮影年が古いものは現在と違う場合がある）": "Vehicle dimensions: published specs of the Type 9200, Type 3000 and route buses. Sound effects: CC0 material on Freesound (the bus Advanced mode control sounds are material by kyles, Caitlin_100, 13FPanska_Sychra_Petr, okpato123, buzkill, rabbydaw, brunoboselli, mincedbeats, trainyourworld, j1987, alaskajf, 15HPanska_Ruttner_Jan, cookies+policy, bassmosphere, am7, fnakez, RutgerMuller, IndigoRay, micadoe and Aleksanterisuuri; the Shinkansen interior sound while stopped uses parts of KoimeMatsuchiya's #872228 and #872230 (Hikari Green Car interior) and mycompasstv's #474615 (high-speed train interior) on Freesound, all CC0). The Shinkansen running sound, high-speed roar and “arriving shortly” chime are audio prepared by the creator (source and license being checked). Conventional-line interior running sounds, departure and stopping sounds, passing-train sounds, conventional-line doors and the tram buzzer are free audio prepared by the creator. The main buildings from the station to Nishigawa-Ryokudokoen (成通岡山ビル, Shinko Building Okayama, ICOTNICOT, Meiji Yasuda Life Okayama Building, Washington Hotel Plaza, Libere Tower, Asahi Life Building) and the Okayama Station East Exit exterior, Grace Tower and NTT Cred Okayama (v56), and Sumitomo Life Okayama Building, Ark Hotel, Tenmaya, Symphony Building, Lions Tower Okayama Omotecho, Universal Hotel and APA Hotel (v57) were matched in shape, color and window layout using Wikimedia Commons photos as reference (DVMG, K.F., ほっきー, ノボホショコロトソ, 663highland (Grace tower01s3200.jpg, CC BY 2.5) and others, CC BY / CC BY-SA. NTT Cred: “Okayama CRED.JPG”; v57: “Sumitomo Life Okayama Building.jpg”, “Ark Hotel Okayama.JPG”, “Tenmaya Okayama.JPG”, “Okayama Symphony Hall - panoramio.jpg”, “Lions Tower Okayama Omotecho.jpg”, “Okayama Ekimae Universal Hotel.JPG”, “APA Hotel Okayama Eki Higashi-guchi.JPG”; v59: “ANA Hotel Okayama - panoramio (1).jpg”) (the photos themselves are not used). Shop names and signs were added in a generic typeface only where confirmed by the same photos and survey guides (logo marks and custom lettering are not copied; where photos are old, they may differ from today)",
+"車両の寸法: 9200形・3000形・路線バスの公表諸元。効果音: Freesound の CC0 素材（バスの上級者モードの操作音は kyles・Caitlin_100・13FPanska_Sychra_Petr・okpato123・buzkill・rabbydaw・brunoboselli・mincedbeats・trainyourworld・j1987・alaskajf・15HPanska_Ruttner_Jan・cookies+policy・bassmosphere・am7・fnakez・RutgerMuller・IndigoRay・micadoe・Aleksanterisuuri 各氏の素材。新幹線の停車中の車内音は Freesound の KoimeMatsuchiya 氏 #872228・#872230（Hikari Green Car 車内）、mycompasstv 氏 #474615（高速列車の車内）のうち使用分、いずれも CC0）。新幹線の走行音・高速時の轟音・「まもなく到着」のチャイムは制作者が用意した音源（出典・ライセンスを確認中）。在来線の車内の走行音・発車と停車の音・停車中の音・空気ブレーキの音・近くを通る列車の音・在来線のドア・路面電車のブザーは制作者が用意したフリー音源（効果音ラボ https://soundeffect-lab.info/ の素材を含む）。路面電車の走行音・発車と停車の音・降車ボタンのベルは月本國「てつおん素材」（https://gepponkoku.nation.jp/tetsuon/ ）の路面電車（吊り掛け駆動）と在来線（115系・701系・キハ110系）の音を切り出して使用。駅前〜西川緑道公園の主な建物（成通岡山ビル・新光ビル岡山・ICOTNICOT・明治安田生命岡山ビル・ワシントンホテルプラザ・リベールタワー・朝日生命ビル）と岡山駅東口の外観、グレースタワー・NTT クレド岡山（v56）、住友生命岡山ビル・アークホテル・天満屋・シンフォニービル・ライオンズタワー岡山表町・ユニバーサルホテル・アパホテル（v57）は、Wikimedia Commons の写真（DVMG・K.F.・ほっきー・ノボホショコロトソ・663highland（Grace tower01s3200.jpg、CC BY 2.5）ほか、CC BY / CC BY-SA。NTT クレドは「Okayama CRED.JPG」、v57 は「Sumitomo Life Okayama Building.jpg」「Ark Hotel Okayama.JPG」「Tenmaya Okayama.JPG」「Okayama Symphony Hall - panoramio.jpg」「Lions Tower Okayama Omotecho.jpg」「Okayama Ekimae Universal Hotel.JPG」「APA Hotel Okayama Eki Higashi-guchi.JPG」、v59 は「ANA Hotel Okayama - panoramio (1).jpg」）を参考に形・色・窓割りを合わせた（写真そのものは使っていない）。店名・看板は同じ写真資料と調査ガイドで確かめられたものだけを一般の書体の文字で入れた（ロゴのマークや独自の字形は写していない。写真の撮影年が古いものは現在と違う場合がある）": "Vehicle dimensions: published specs of the Type 9200, Type 3000 and route buses. Sound effects: CC0 material on Freesound (the bus Advanced mode control sounds are material by kyles, Caitlin_100, 13FPanska_Sychra_Petr, okpato123, buzkill, rabbydaw, brunoboselli, mincedbeats, trainyourworld, j1987, alaskajf, 15HPanska_Ruttner_Jan, cookies+policy, bassmosphere, am7, fnakez, RutgerMuller, IndigoRay, micadoe and Aleksanterisuuri; the Shinkansen interior sound while stopped uses parts of KoimeMatsuchiya's #872228 and #872230 (Hikari Green Car interior) and mycompasstv's #474615 (high-speed train interior) on Freesound, all CC0). The Shinkansen running sound, high-speed roar and “arriving shortly” chime are audio prepared by the creator (source and license being checked). Conventional-line interior running sounds, departure and stopping sounds, the standing-still sound, the air-brake sound, passing-train sounds, conventional-line doors and the tram buzzer are free audio prepared by the creator (including material from Sound Effect Lab, https://soundeffect-lab.info/). The tram running, departure and stopping sounds and the stop-request bell are cut from the streetcar (nose-suspended drive) sounds in Gepponkoku’s “Tetsuon” collection, and the JR line running, door and horn sounds from its Series 115, Series 701 and KiHa 110 recordings (https://gepponkoku.nation.jp/tetsuon/). The main buildings from the station to Nishigawa-Ryokudokoen (成通岡山ビル, Shinko Building Okayama, ICOTNICOT, Meiji Yasuda Life Okayama Building, Washington Hotel Plaza, Libere Tower, Asahi Life Building) and the Okayama Station East Exit exterior, Grace Tower and NTT Cred Okayama (v56), and Sumitomo Life Okayama Building, Ark Hotel, Tenmaya, Symphony Building, Lions Tower Okayama Omotecho, Universal Hotel and APA Hotel (v57) were matched in shape, color and window layout using Wikimedia Commons photos as reference (DVMG, K.F., ほっきー, ノボホショコロトソ, 663highland (Grace tower01s3200.jpg, CC BY 2.5) and others, CC BY / CC BY-SA. NTT Cred: “Okayama CRED.JPG”; v57: “Sumitomo Life Okayama Building.jpg”, “Ark Hotel Okayama.JPG”, “Tenmaya Okayama.JPG”, “Okayama Symphony Hall - panoramio.jpg”, “Lions Tower Okayama Omotecho.jpg”, “Okayama Ekimae Universal Hotel.JPG”, “APA Hotel Okayama Eki Higashi-guchi.JPG”; v59: “ANA Hotel Okayama - panoramio (1).jpg”) (the photos themselves are not used). Shop names and signs were added in a generic typeface only where confirmed by the same photos and survey guides (logo marks and custom lettering are not copied; where photos are old, they may differ from today)",
 "車内放送はシミュレーター用の音声です。実車の聞こえ方は、": "The onboard announcements are voices made for the simulator. For how the real vehicles sound,",
 "車種": "Vehicle type",
 "軽さ: 標準": "Lite level: standard",
@@ -3227,7 +3227,11 @@
 "周りの車の時刻ごとの増減: 「令和3年度 全国道路・街路交通情勢調査」時間帯別交通量表（": "Hourly change in surrounding traffic: hourly traffic volume tables of the “FY2021 Road Traffic Census” (",
 "国土交通省ウェブサイト": "Ministry of Land, Infrastructure, Transport and Tourism website",
 "）の岡山市内の一般道 35 地点を、時刻ごとの比に加工して使用": "), using 35 points on ordinary roads in Okayama City, converted to hourly ratios",
-"周りの車の昼の台数・車種の割合、歩行者・自転車の人数と歩く速さ: 仮定（車の時刻ごとの増減は実測の比）": "Daytime number and mix of surrounding cars, number and walking speed of pedestrians and cyclists: assumed (the hourly change in cars uses measured ratios)"
+"周りの車の昼の台数・車種の割合、歩行者・自転車の人数と歩く速さ: 仮定（車の時刻ごとの増減は実測の比）": "Daytime number and mix of surrounding cars, number and walking speed of pedestrians and cyclists: assumed (the hourly change in cars uses measured ratios)",
+"（降車ボタン）次、止まります。": "(Stop button) Next stop requested.",
+"終点です。必ず停車します": "Terminus: always stop here",
+"降車ボタン: 押されていません": "Stop button: not pressed",
+"乗る人なし": "no one waiting"
 },
 "patterns": [
 [
@@ -5069,6 +5073,30 @@
 [
 "^(.+?) ?行き$",
 "for $1"
+],
+[
+"^次、止まります（降車ボタン）・(.+)$",
+"Stop requested (button) · $1"
+],
+[
+"^降車ボタン: 押されていません・(.+)$",
+"Stop button: not pressed · $1"
+],
+[
+"^(.+?)・乗る人 (\\d+)人$",
+"$1 · $2 waiting"
+],
+[
+"^乗る人 (\\d+)人$",
+"$1 waiting"
+],
+[
+"^(.+?) を通過してしまいました（降車ボタンが押されていました・-40点）。$",
+"Passed $1 although the stop button was pressed (-40 pts)."
+],
+[
+"^(.+?) を通過してしまいました（乗る人が待っていました・-40点）。$",
+"Passed $1 although people were waiting (-40 pts)."
 ]
 ]
 }
