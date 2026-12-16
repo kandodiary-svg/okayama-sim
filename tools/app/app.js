@@ -8914,7 +8914,7 @@ function fixTramSignals(rt){
       if(pick.v === last) continue;
       last = pick.v;
       if(pick.vg !== sg.g || pick.vph !== sg.ph) log.push(key + " " + sg.stop.toFixed(0) + " g" + sg.g + "/" + sg.ph + " → " + pick.vg + "/" + pick.vph);
-      out.push(Object.assign({}, sg, { g: pick.vg, ph: pick.vph }));
+      out.push(Object.assign({}, sg, { g: pick.vg, ph: pick.vph, judge: Math.max(sg.stop, pick.s) }));   // judge: 赤信号を越えたかを見る所（白い停止線が停止位置より先ならそちら）
     }
     r.signals.length = 0; r.signals.push(...out);                // 同じ配列を書き換える（AI の電車も同じ配列を見る）
   }
@@ -15528,12 +15528,18 @@ function tick(dt){
       else if(ob.d<(JRV?Math.min(500,80+S.speed*3):45) && S.speed>6 && performance.now()-(S._obT||0)>5000){ S._obT=performance.now(); setSubtitle("前方に"+what+"がいます（約"+Math.round(ob.d)+"m）。減速してください。"); } } }
   if(S.pos>=S.total-0.8 && S.speed>0){ if(S.speed>3){ const pen=VEH().jr?Math.min(S.score, 40+S.speed*2):40; S.score=Math.max(0,S.score-pen); setSubtitle(VEH().jr?"線路の終端（再現範囲の端）に達しました（-"+Math.round(pen)+"点）。":"車止めに当たりました（-40点）。"); } S.speed=0; S.acc=0; }
   // 信号
-  while(S.sigIndex<S.signals.length && S.signals[S.sigIndex].stop < old-1) S.sigIndex++;
+  /* v225: 赤信号の判定は「停止線を完全に越えた時」だけ。以前は電車の停止位置（白い停止線より 10〜15m 手前の所もある）を
+     先頭が越えた瞬間に判定していたので、線の手前で止まっていても「赤信号を越えました」になった。
+     停止線（sg.judge: 車の停止線と停止位置の先の方）を先頭が 3m 越えた時に赤で、線に掛かった時も赤だった場合だけ減点 */
+  const jpOf=(g)=>(g.judge!=null?g.judge:g.stop)+3;
+  while(S.sigIndex<S.signals.length && jpOf(S.signals[S.sigIndex]) < old-1) S.sigIndex++;
   const sg=S.signals[S.sigIndex];
   let stTxt="--", stCls="off", dTxt="--";   // v97: 250m 以内に信号が無いときは「進行」と緑ではなく、灯りを消して「--」
   if(sg){ const d=sg.stop-S.pos, st=routeSignalState(sg);
     if(d<250){ dTxt=Math.max(0,Math.round(d))+" m"; stTxt=sg.block!=null ? ["閉そく 進行","注意","閉そく 停止"][st] : ["進行","注意","停止"][st]; stCls=["green","yellow","red"][st]; }
-    if(old<=sg.stop && S.pos>sg.stop){ if(st===2){ S.score=Math.max(0,S.score-50); setSubtitle("赤信号を越えました（-50点）。"); } S.sigIndex++; }
+    const jp=jpOf(sg);
+    if(old<=jp-3 && S.pos>jp-3) S._redLine = st===2 ? sg : null;
+    if(old<=jp && S.pos>jp){ if(st===2 && S._redLine===sg){ S.score=Math.max(0,S.score-50); setSubtitle("赤信号を越えました（-50点）。"); } S._redLine=null; S.sigIndex++; }
   }
   $("siglamp").className="siglamp "+stCls; setT("signal-text", stTxt); setT("signal-distance", dTxt);
   const ds=S.cum[S.stopIndex]-S.pos; setT("distance", ds<50?Math.max(-9.9,ds).toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds)); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
@@ -15760,7 +15766,7 @@ function changeCab(){
     const nx=S.routes[tn.next], back=tn.back, lenB=back.reduce((s,p,i)=>i?s+Math.hypot(p[0]-back[i-1][0],p[2]-back[i-1][2]):0,0);
     const pts=back.concat(nx.track.slice(1));
     r=routeFromTrack(pts, back.map(()=>15).concat(nx.speed.slice(1)), [{name:"引上線", arc:0, plat:12}].concat(nx.stops.map(s=>Object.assign({},s,{arc:s.arc+lenB}))),
-                     nx.signals.map(g=>Object.assign({},g,{stop:g.stop+lenB, center:g.center+lenB})), nx.name, nx.dest);
+                     nx.signals.map(g=>Object.assign({},g,{stop:g.stop+lenB, center:g.center+lenB}, g.judge!=null?{judge:g.judge+lenB}:{})), nx.name, nx.dest);
     off=-1;
   } else r=S.routes[tn.next];
   const sc=S.score, hits=S.comfortHits;
