@@ -6567,6 +6567,7 @@ async function loadAll(){
   try { Trams.init(rt); tj = await JP.traffic; if(tj){ raiseLimits(tj); Traffic.init(tj); } } catch(e){ console.warn("traffic", e); }
   await _memlog("traffic");
   try { const sj = await JP.signals; S._sigLamps = sj; buildSignals(sj, rt); } catch(e){ console.warn("signals", e); }
+  try { fixTramSignals(rt); } catch(e){ console.warn("tram signals", e); }
   FgStreet.place().catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
   await _memlog("signals");
   try { const pj = await JP.peds; if(pj) Peds.init(pj); } catch(e){ console.warn("peds", e); }
@@ -11187,6 +11188,46 @@ function buildSignals(list, routes){
   buildSignalLamps(lamps);
   S._sigLamps = lamps; S._sigPlaced = placed; console.log("signals", n, "skipped", skipped);
 }
+/* v225: 路面電車の信号を「画面に見えている灯器」に合わせる。routes.json の信号は交差点の番号（g・ph）だけで決めていたので、
+   同じ所に交差点が 2〜3 個重なる所（例 東山線 1843m の 198/199、逆向き 1245m の 197/198/199）では、見えている灯器と違う交差点の信号で
+   判定していた（画面は青なのに赤信号を越えた扱い・その逆）。また、電車の方を向いた灯器が無い信号（岡山駅前の 223 など）でも止められていた。
+   ここで、実際に立てた灯器（S._sigLamps・同じ所に 2 本立てない）のうち、電車の方を向き（向きの差 37° 以内）、線路から 16m 以内で、
+   停止位置の 4m 手前〜60m 先にあるものを探し、その灯器の信号（g・ph）に置き換える。同じ交差点の番号の灯器を優先し、無ければいちばん手前。
+   見える灯器が無い信号は外す。同じ灯器に当たった続きの信号は最初の 1 つだけ（同じ交差点で 2 回止めない）。AI の電車も同じ表を使う。 */
+function fixTramSignals(rt){
+  const L = S._sigLamps; if(!rt || !L || !L.length || L[0].k === undefined) return;
+  const heads = []; for(let i = 0; i < L.length; i++){ const l = L[i]; if(l.k === 1) heads.push({ x: l.p[0], z: l.p[2], fx: l.f[0], fz: l.f[1], g: l.g, ph: l.ph, i }); }
+  const log = [];
+  for(const key of ["higashi", "higashi_r", "seiki", "seiki_r"]){
+    const r = rt[key]; if(!r || !r.track || !r.signals || !r.signals.length) continue;
+    const T = r.track, n = T.length, A = new Float64Array(n);
+    for(let i = 1; i < n; i++) A[i] = A[i-1] + Math.hypot(T[i][0] - T[i-1][0], T[i][2] - T[i-1][2]);
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const p of T){ x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
+    const cand = [];
+    for(const h of heads){
+      if(h.x < x0 - 20 || h.x > x1 + 20 || h.z < z0 - 20 || h.z > z1 + 20) continue;
+      let bd = 1e9, bi = -1; for(let i = 0; i < n - 1; i++){ const d = (T[i][0] - h.x) ** 2 + (T[i][2] - h.z) ** 2; if(d < bd){ bd = d; bi = i; } }
+      if(bd > 30 * 30) continue;
+      const a = T[bi], b = T[bi + 1], ex = b[0] - a[0], ez = b[2] - a[2], el = Math.hypot(ex, ez) || 1, tx = ex / el, tz = ez / el;
+      if(h.fx * tx + h.fz * tz > -0.8) continue;                 // 電車の方を向いていない
+      const u = (h.x - a[0]) * tx + (h.z - a[2]) * tz, lat = Math.abs((h.x - a[0]) * tz - (h.z - a[2]) * tx);
+      if(lat > 16) continue;
+      cand.push({ s: A[bi] + u, g: h.g, ph: h.ph, i: h.i });
+    }
+    const out = []; let lastLamp = -1;
+    for(const sg of r.signals){
+      const near = cand.filter(c => c.s - sg.stop >= -4 && c.s - sg.stop <= 60);
+      const pick = near.find(c => c.g === sg.g && c.ph === sg.ph) || near.find(c => c.g === sg.g) || near.sort((p, q) => p.s - q.s)[0];
+      if(!pick){ log.push(key + " " + sg.stop.toFixed(0) + " g" + sg.g + " 外す"); continue; }
+      if(pick.i === lastLamp) continue;
+      lastLamp = pick.i;
+      if(pick.g !== sg.g || pick.ph !== sg.ph) log.push(key + " " + sg.stop.toFixed(0) + " g" + sg.g + "/" + sg.ph + " → " + pick.g + "/" + pick.ph);
+      out.push(Object.assign({}, sg, { g: pick.g, ph: pick.ph }));
+    }
+    r.signals.length = 0; r.signals.push(...out);                // 同じ配列を書き換える（AI の電車も同じ配列を見る）
+  }
+  S._tramSigLog = log; if(log.length) console.log("tram signals", log.join(", "));
+}
 function buildSignalLamps(list){
   lampData=list; if(!list.length) return;
   const g=new THREE.CircleGeometry(0.15,12);
@@ -14522,7 +14563,7 @@ function applyRoute(r, key, preview){
   for(let i=1;i<n;i++){ const a=S.track[i-1], b=S.track[i]; S.arc[i]=S.arc[i-1]+Math.hypot(b[0]-a[0],b[2]-a[2]); }
   S.total=S.arc[n-1];
   S.stops=r.stops; S.cum=r.stops.map(s=>s.arc); S.endArc=S.cum[S.cum.length-1]; try{ CabPA.reset(); }catch(e){}
-  // 同じ停止位置（6m以内）に複数の交差点が掛かる場合は、最初の交差点の信号に従う
+  // 同じ停止位置（6m以内）に複数の交差点が掛かる場合は、最初の交差点の信号に従う（v225: 信号は fixTramSignals で見えている灯器に合わせ済み）
   S.signals=r.signals.filter((g,i,arr)=>i===0 || g.stop-arr[i-1].stop>6);
   // 単線区間（行き止まり線・引上線）の閉そく信号
   S.P=mkPath(S.track); S.blockIv = !r.jr && Trams.ready ? Trams.intervals(S.P) : [];
