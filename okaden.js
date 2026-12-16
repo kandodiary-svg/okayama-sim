@@ -12362,9 +12362,22 @@ const Traffic = (()=>{
   /* v223: 線路の上の点 p から 100m 以内に電車（AI の電車・利用者が運転する電車）がいるか */
   const _tn=new THREE.Vector3();
   function tramNear(p){
-    for(const t of Trams.list){ if(!t.leg || t.retire!=null || t.hold!=null) continue;   // 車庫へ入る電車・発車を待つ電車は数えない pathPt(t.leg.P,t.pos,_tn);
+    for(const t of Trams.list){ if(!t.leg || t.retire!=null || t.hold!=null) continue;   // 車庫へ入る電車・発車を待つ電車は数えない
+      pathPt(t.leg.P,t.pos,_tn);   // v229: この行がコメントの中に入っていて、電車の位置を見ていなかった（いつも「近くにいない」）
       if(Math.abs(_tn.y-p.y)<3 && Math.hypot(_tn.x-p.x,_tn.z-p.z)<100) return true; }
+    if(Walk.active) for(const l of Walk.svc){ if(l.kind!=="tram" || l.done || !l.pose) continue;   // v229: 徒歩モードで乗る電車も数える
+      if(Math.abs(l.pose.y-p.y)<3 && Math.hypot(l.pose.x-p.x,l.pose.z-p.z)<100) return true; }
     if(S.mode==="tram" && S.track && !Walk.active){ const q=pointAt(S.pos); if(Math.abs(q.y-p.y)<3 && Math.hypot(q.x-p.x,q.z-p.z)<100) return true; }
+    return false;
+  }
+  /* v229: 線路の上の点 p へ向かって走ってくる電車（先頭から 35m 以内・秒速 1m より速い）がいるか。徒歩モードで乗る電車・利用者が運転する電車も数える */
+  const _tc=new THREE.Vector3(), _td=new THREE.Vector3();
+  function tramComing(p){
+    const ok=(x,y,z,dx,dz,v)=>{ if(!(v>1) || Math.abs(y-p.y)>3) return false; const ax=p.x-x, az=p.z-z; return Math.hypot(ax,az)<35 && ax*dx+az*dz>-1; };
+    for(const t of Trams.list){ if(!t.leg || t.retire!=null || t.hold!=null) continue; pathPt(t.leg.P,t.pos,_tc); pathTan(t.leg.P,t.pos,_td); if(ok(_tc.x,_tc.y,_tc.z,_td.x,_td.z,t.v)) return true; }
+    if(Walk.active) for(const l of Walk.svc){ if(l.kind!=="tram" || l.done || !l.pose) continue; if(ok(l.pose.x,l.pose.y,l.pose.z,l.dir.x,l.dir.z,l.v)) return true; }
+    if(S.mode==="tram" && S.track && !Walk.active){ const q=pointAt(S.pos), x=q.x, y=q.y, z=q.z, q2=pointAt(S.pos+2), dx=q2.x-x, dz=q2.z-z, n=Math.hypot(dx,dz)||1;
+      if(ok(x,y,z,dx/n,dz/n,(S.speed||0)/3.6)) return true; }
     return false;
   }
   function chooseNext(seg,type){
@@ -12788,6 +12801,9 @@ const Traffic = (()=>{
               if(e){ if(dEnd<gap){ gap=dEnd; gsrc=7; } if(!c.blockedBy) c.blockedBy=e.o; break; }
             }
           } } }
+      /* v229: 交差点の中で電車の線路を横切るとき、電車が近づいて来ていたら交差点の手前で待つ（右左折の車・バスが電車の前に割り込んで、電車が急に止まっていた）。
+         止まりきれない速さ（減速 3.5m/s² で足りない）なら、そのまま渡る。電車が近づいている（数秒）間だけ待つ */
+      if(trkP && !(c.exT>60)){ const dEnd=seg.P.len-c.s-hl; if(dEnd<22 && dEnd>0.3 && c.v*c.v<2*3.5*dEnd && tramComing(trkP)){ if(dEnd-0.3<gap){ gap=dEnd-0.3; gsrc=5; } } }
       // 道の終わり（行き止まり）では手前で止まる
       if(c.endAhead){ let rem=segs[c.plan[0]].P.len-c.s; for(let i=1;i<c.plan.length;i++) rem+=segs[c.plan[i]].P.len; { const g_=rem-hl-1; if(g_<gap){ gap=g_; gsrc=8; } } }
       // 利用者の車・バス: 進路の前方（左右 3.2m・扇形）にいれば止まる（割り込み・横切りにも対応）
@@ -29452,7 +29468,7 @@ const Walk=(()=>{
     approachExit(){const c=W.car;if(!c)return;const d=c.doors.find(q=>q.ok&&q.landing);if(!d)return;W.lx=d.side*(c.wx-.35);W.lz=d.z;},
     reverse(){const l=wideSession.service;for(let i=0;i<1500&&!wideSession.pending;i++)service(l,.1);if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}return this.state();}
   };
-  return {startWide,get wide(){return wideSession;},start,tick,register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, _sit:sitDown};
+  return {startWide,get wide(){return wideSession;},start,tick,register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
 /* ---------------- v98: 時刻表を調べる（K キー・「時刻表検索」ボタン。どのモードでも） ----------------
