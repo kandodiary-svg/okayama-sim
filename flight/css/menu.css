@@ -18,7 +18,7 @@
 #menu button:focus-visible, #menu a:focus-visible, #menu summary:focus-visible, #menu select:focus-visible, #menu .fm-ap:focus-visible{ outline:3px solid var(--led); outline-offset:2px; }
 #menu .ic{ display:block; width:100%; height:100%; }
 
-.fm{ width:min(1180px,100%); height:min(780px,100%); display:grid; grid-template-rows:auto minmax(0,1fr) auto; background:var(--navy); border-radius:16px; overflow:hidden; box-shadow:0 30px 90px rgba(3,6,12,.6); }
+.fm{ width:min(1180px,100%); height:min(780px,100%); display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto; background:var(--navy); border-radius:16px; overflow:hidden; box-shadow:0 30px 90px rgba(3,6,12,.6); }
 
 /* 上の帯 */
 .fm-top{ display:flex; align-items:center; gap:20px; padding:14px 22px 12px 28px; color:var(--navy-ink); }
@@ -142,7 +142,7 @@
 @media (max-width:900px){
   #menu{ padding:0; align-items:stretch; }
   .fm{ width:100%; height:100%; border-radius:0; }
-  .fm-lead{ display:none; } .fm-top{ padding:12px 14px 8px 16px; } .fm-brand b{ font-size:18px; } .fm-top .fm-pill{ margin-left:auto; padding:7px 12px; }
+  .fm-lead, .fm-pill-l{ display:none; } .fm-brand{ min-width:0; } .fm-brand span{ overflow:hidden; text-overflow:ellipsis; } .fm-top{ padding:12px 14px 8px 16px; } .fm-brand b{ font-size:18px; } .fm-top .fm-pill{ margin-left:auto; padding:7px 12px; }
   .fm-body{ grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
   .fm-rail{ padding:0 0 0 12px; overflow:visible; }
   .fm-rail .fm-step{ margin:2px 12px 8px 4px; font-size:15px; }
