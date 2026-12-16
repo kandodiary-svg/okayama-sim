@@ -21024,7 +21024,13 @@ const JR = (() => {
       for(let k = 0; k < 4; k++){ const [u0, v0] = c[k], [u1, v1] = c[(k + 1) % 4]; quad(A, P(u0, v0, 0), P(u1, v1, 0), P(u1, v1, hh), P(u0, v0, hh)); }
       quad(A, P(-hl, -hw, hh), P(hl, -hw, hh), P(hl, hw, hh), P(-hl, hw, hh)); };
     // 線の点（近い所だけ）: ホームの縁が線路側かどうかの判定
-    const near = (x, z) => { let best = 1e9; for(const L of lines){ if(L.hs) continue; for(let i = L.i0; i <= L.i1; i += 1){ const dx = L.p[3*i] - x, dz = L.p[3*i+2] - z; if(Math.abs(dx) > 30 || Math.abs(dz) > 30) continue; const d = Math.hypot(dx, dz); if(d < best) best = d; } } return best; };
+    // v227: 近くの線路の点は 30m 角の升に分けて引く（結果は全部の点を見る時と同じ）。駅の階段・跨線橋の置き場所探しで約 7 万回呼ばれ、読み込みが 12 秒ほど止まっていた
+    let NEAR_G = null;
+    const nearIndex = () => { NEAR_G = new Map(); for(const L of lines){ if(L.hs) continue; for(let i = L.i0; i <= L.i1; i += 1){ const x = L.p[3*i], z = L.p[3*i+2], k = Math.floor(x / 30) * 65536 + Math.floor(z / 30); let a = NEAR_G.get(k); if(!a) NEAR_G.set(k, a = []); a.push(x, z); } } };
+    const near = (x, z) => { if(!NEAR_G) nearIndex(); let best = 1e9; const gx = Math.floor(x / 30), gz = Math.floor(z / 30);
+      for(let ix = gx - 2; ix <= gx + 2; ix++) for(let iz = gz - 2; iz <= gz + 2; iz++){ const a = NEAR_G.get(ix * 65536 + iz); if(!a) continue;
+        for(let j = 0; j < a.length; j += 2){ const dx = a[j] - x, dz = a[j+1] - z; if(Math.abs(dx) > 30 || Math.abs(dz) > 30) continue; const d = Math.hypot(dx, dz); if(d < best) best = d; } }
+      return best; };
     const inPoly = (P, x, z) => { let c = false; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[i], b = P[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
     const signs = [];
     const KSL = (typeof StaKit !== "undefined" && !LITE && !/[?&]stakit=0/.test(location.search)) ? true : null;

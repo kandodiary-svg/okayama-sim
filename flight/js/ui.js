@@ -36,7 +36,13 @@ function bindUI(game, hud, audio){
   $("pResume").onclick=()=>{ $("pause").style.display="none"; game.paused=false; };
   $("pRetry").onclick=()=>{ $("pause").style.display="none"; game.startScenario(game.sceneId); };
   $("pMenu").onclick=()=>{ $("pause").style.display="none"; game.state="menu"; game.paused=false; game.acft.root.visible=false; $("menu").style.display="flex"; showPlay(false); };
-  function showPlay(on){ for(const id of ["mcp","topright","bar","thr","inst"]) $(id).style.display=on?(id==="mcp"||id==="topright"?"flex":"block"):"none"; if(on&&matchMedia("(pointer:coarse)").matches) $("touch").style.display="block"; if(!on) $("touch").style.display="none"; if(on) layout(); }
+  // タッチ操作の棒とボタン: タッチ画面で遊んでいる間だけ出す。タッチ画面つきのパソコンでキーボードを使い始めたらしまう（画面に触れるとまた出る）。
+  let playing=false, kbMode=false;
+  const touchWanted=()=>playing&&!kbMode&&matchMedia("(pointer:coarse)").matches;
+  const syncTouch=()=>{ $("touch").style.display=touchWanted()?"block":"none"; };
+  addEventListener("keydown",e=>{ if(!e.isTrusted||e.ctrlKey||e.metaKey||e.altKey||e.key==="Shift") return; if(!kbMode){ kbMode=true; syncTouch(); } },true);
+  addEventListener("pointerdown",e=>{ if(e.pointerType==="touch"&&kbMode){ kbMode=false; syncTouch(); } },true);
+  function showPlay(on){ for(const id of ["mcp","topright","bar","thr","inst"]) $(id).style.display=on?(id==="mcp"||id==="topright"?"flex":"block"):"none"; playing=!!on; syncTouch(); if(on) layout(); }
   // ---------------- ボタン ----------------
   $("bEasy").onclick=()=>game.keyDown({code:"KeyU"}); if(game.easy) $("bEasy").classList.toggle("on",game.easy.on);
   $("bView").onclick=()=>game.cycleView(); $("bMap").onclick=()=>{ if(game.FS&&game.FS.map) game.FS.map.cycle(); }; $("bTime").onclick=()=>{ game.keyDown({code:"KeyT"}); $("bTime").textContent="時間 ×"+game.timeScale; };
