@@ -11142,8 +11142,9 @@ function buildSignals(list, routes){
     const p0 = [x + Math.cos(a0)*r, z + Math.sin(a0)*r], p1 = [x + Math.cos(a1)*r, z + Math.sin(a1)*r];
     pos.push(p0[0], y0, p0[1], p1[0], y1, p1[1], p1[0], y0, p1[1], p0[0], y0, p0[1], p0[0], y1, p0[1], p1[0], y1, p1[1]); } };
   let n = 0, skipped = 0;
-  const placed = [];
+  const placed = []; let ai = -1;
   for(const A of list){
+    ai++; A._ok = false; A._cover = -1;
     const dx = A.dx, dz = A.dz, lx = dz, lz = -dx;      // 進行方向・その左（x=東, z=南）
     // 柱の位置: 向こう側の左端のまわり（左へ −3〜+9m・前後 −5〜+4m）で、いちばん近い歩道。無ければ車道のそばの地面
     let best = null, bc = 1e9;
@@ -11162,8 +11163,9 @@ function buildSignals(list, routes){
     if(!best){ skipped++; continue; }
     const [bx, bz] = best;
     // 同じ所に 2 本立たないように（上下線の重なりなど）
-    if(placed.some(q => Math.hypot(q[0] - bx, q[1] - bz) < 1.5 && q[2] * dx + q[3] * dz > 0.9)){ skipped++; continue; }
-    placed.push([bx, bz, dx, dz]);
+    const cov = placed.find(q => Math.hypot(q[0] - bx, q[1] - bz) < 1.5 && q[2] * dx + q[3] * dz > 0.9);
+    if(cov){ A._cover = cov[4]; skipped++; continue; }   // v225: 同じ所の灯器（見えているのはそちら）を覚えておく（路面電車の信号合わせ）
+    placed.push([bx, bz, dx, dz, ai]); A._ok = true;
     const yb = Car.hAt(bx, bz);
     // 腕: 柱から進入車線（左側の車線群）の中ほどまで（2.5〜6.5m）
     const lat = (bx - A.fx) * lx + (bz - A.fz) * lz;
@@ -11186,17 +11188,18 @@ function buildSignals(list, routes){
   const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x46494c, side: THREE.DoubleSide })); m.name = "signal"; m.castShadow = true; m.receiveShadow = true;
   world.add(m);
   buildSignalLamps(lamps);
-  S._sigLamps = lamps; S._sigPlaced = placed; console.log("signals", n, "skipped", skipped);
+  S._sigLamps = lamps; S._sigPlaced = placed; S._sigApp = list; console.log("signals", n, "skipped", skipped);
 }
-/* v225: 路面電車の信号を「画面に見えている灯器」に合わせる。routes.json の信号は交差点の番号（g・ph）だけで決めていたので、
-   同じ所に交差点が 2〜3 個重なる所（例 東山線 1843m の 198/199、逆向き 1245m の 197/198/199）では、見えている灯器と違う交差点の信号で
-   判定していた（画面は青なのに赤信号を越えた扱い・その逆）。また、電車の方を向いた灯器が無い信号（岡山駅前の 223 など）でも止められていた。
-   ここで、実際に立てた灯器（S._sigLamps・同じ所に 2 本立てない）のうち、電車の方を向き（向きの差 37° 以内）、線路から 16m 以内で、
-   停止位置の 4m 手前〜60m 先にあるものを探し、その灯器の信号（g・ph）に置き換える。同じ交差点の番号の灯器を優先し、無ければいちばん手前。
-   見える灯器が無い信号は外す。同じ灯器に当たった続きの信号は最初の 1 つだけ（同じ交差点で 2 回止めない）。AI の電車も同じ表を使う。 */
+/* v225: 路面電車の信号を「画面に見えている灯器」に合わせる。routes.json の信号は交差点の番号（g・ph）を線路の近くから拾っただけなので、
+   同じ所に交差点が 2〜3 個重なる所（例 東山線 1843m の 198/199、逆向き 1245m の 197/198/199）では、電車と同じ向きに進む車の信号
+   （画面の灯器）と違う信号で判定していた（画面は青なのに赤信号を越えた扱い・その逆）。また、電車と同じ向きの灯器が無い信号（岡山駅前の
+   223 など）でも止められていた。ここで信号機の進入路（data/signals.json）のうち、電車と同じ向き（37° 以内）で、停止線が線路から 16m 以内・
+   電車の停止位置の 30m 手前〜25m 先にあるものを探し、その進入路に立っている灯器の信号（g・ph）に置き換える（同じ所に 2 本立てないので、
+   重なった進入路は実際に立てた方の灯器）。元と同じ交差点の番号を優先し、無ければ停止位置にいちばん近いもの。灯器が無い信号は外す。
+   同じ灯器に当たった続きの信号は最初の 1 つだけ（同じ交差点で 2 回止めない）。AI の電車も同じ表を使う。 */
 function fixTramSignals(rt){
-  const L = S._sigLamps; if(!rt || !L || !L.length || L[0].k === undefined) return;
-  const heads = []; for(let i = 0; i < L.length; i++){ const l = L[i]; if(l.k === 1) heads.push({ x: l.p[0], z: l.p[2], fx: l.f[0], fz: l.f[1], g: l.g, ph: l.ph, i }); }
+  const AP = S._sigApp; if(!rt || !AP || !AP.length || AP[0]._ok === undefined) return;
+  const shown = (a) => a._ok ? a : a._cover >= 0 && AP[a._cover] && AP[a._cover]._ok ? AP[a._cover] : null;
   const log = [];
   for(const key of ["higashi", "higashi_r", "seiki", "seiki_r"]){
     const r = rt[key]; if(!r || !r.track || !r.signals || !r.signals.length) continue;
@@ -11204,25 +11207,26 @@ function fixTramSignals(rt){
     for(let i = 1; i < n; i++) A[i] = A[i-1] + Math.hypot(T[i][0] - T[i-1][0], T[i][2] - T[i-1][2]);
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const p of T){ x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]); }
     const cand = [];
-    for(const h of heads){
-      if(h.x < x0 - 20 || h.x > x1 + 20 || h.z < z0 - 20 || h.z > z1 + 20) continue;
-      let bd = 1e9, bi = -1; for(let i = 0; i < n - 1; i++){ const d = (T[i][0] - h.x) ** 2 + (T[i][2] - h.z) ** 2; if(d < bd){ bd = d; bi = i; } }
-      if(bd > 30 * 30) continue;
-      const a = T[bi], b = T[bi + 1], ex = b[0] - a[0], ez = b[2] - a[2], el = Math.hypot(ex, ez) || 1, tx = ex / el, tz = ez / el;
-      if(h.fx * tx + h.fz * tz > -0.8) continue;                 // 電車の方を向いていない
-      const u = (h.x - a[0]) * tx + (h.z - a[2]) * tz, lat = Math.abs((h.x - a[0]) * tz - (h.z - a[2]) * tx);
+    for(const a of AP){
+      if(a.sx < x0 - 20 || a.sx > x1 + 20 || a.sz < z0 - 20 || a.sz > z1 + 20) continue;
+      const v = shown(a); if(!v) continue;
+      let bd = 1e9, bi = -1; for(let i = 0; i < n - 1; i++){ const d = (T[i][0] - a.sx) ** 2 + (T[i][2] - a.sz) ** 2; if(d < bd){ bd = d; bi = i; } }
+      if(bd > 20 * 20) continue;
+      const p = T[bi], q = T[bi + 1], ex = q[0] - p[0], ez = q[2] - p[2], el = Math.hypot(ex, ez) || 1, tx = ex / el, tz = ez / el, dl = Math.hypot(a.dx, a.dz) || 1;
+      if((a.dx * tx + a.dz * tz) / dl < 0.8) continue;           // 電車と同じ向きの進入路だけ
+      const u = (a.sx - p[0]) * tx + (a.sz - p[2]) * tz, lat = Math.abs((a.sx - p[0]) * tz - (a.sz - p[2]) * tx);
       if(lat > 16) continue;
-      cand.push({ s: A[bi] + u, g: h.g, ph: h.ph, i: h.i });
+      cand.push({ s: A[bi] + u, g: a.g, vg: v.g, vph: v.ph, v });
     }
-    const out = []; let lastLamp = -1;
+    const out = []; let last = null;
     for(const sg of r.signals){
-      const near = cand.filter(c => c.s - sg.stop >= -4 && c.s - sg.stop <= 60);
-      const pick = near.find(c => c.g === sg.g && c.ph === sg.ph) || near.find(c => c.g === sg.g) || near.sort((p, q) => p.s - q.s)[0];
+      const near = cand.filter(c => c.s - sg.stop >= -30 && c.s - sg.stop <= 25).sort((p, q) => Math.abs(p.s - sg.stop) - Math.abs(q.s - sg.stop));
+      const pick = near.find(c => c.g === sg.g) || near[0];
       if(!pick){ log.push(key + " " + sg.stop.toFixed(0) + " g" + sg.g + " 外す"); continue; }
-      if(pick.i === lastLamp) continue;
-      lastLamp = pick.i;
-      if(pick.g !== sg.g || pick.ph !== sg.ph) log.push(key + " " + sg.stop.toFixed(0) + " g" + sg.g + "/" + sg.ph + " → " + pick.g + "/" + pick.ph);
-      out.push(Object.assign({}, sg, { g: pick.g, ph: pick.ph }));
+      if(pick.v === last) continue;
+      last = pick.v;
+      if(pick.vg !== sg.g || pick.vph !== sg.ph) log.push(key + " " + sg.stop.toFixed(0) + " g" + sg.g + "/" + sg.ph + " → " + pick.vg + "/" + pick.vph);
+      out.push(Object.assign({}, sg, { g: pick.vg, ph: pick.vph }));
     }
     r.signals.length = 0; r.signals.push(...out);                // 同じ配列を書き換える（AI の電車も同じ配列を見る）
   }
