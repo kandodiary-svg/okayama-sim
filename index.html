@@ -70,6 +70,8 @@ body.page-play #menu{ visibility:hidden; }
 }
 
 .stopguide{ margin-top:8px; font-size:12px; color:#cfc5ac; }
+.treq{ margin-top:6px; font-size:12px; color:#cfc5ac; padding:3px 7px; border-radius:5px; background:rgba(241,234,217,.08); }
+.treq.on{ color:#1b1405; background:#f0b43c; font-weight:700; }   /* v225: 降車ボタン（次、止まります） */
 .stopguide .sgbar{ position:relative; height:10px; margin-top:4px; background:rgba(241,234,217,.12); border-radius:5px; overflow:hidden; }
 .stopguide .sgzone{ position:absolute; left:calc(50% - 11.6%); width:23.3%; top:0; bottom:0; background:rgba(120,200,120,.35); }
 .stopguide .sgmark{ position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; background:#e6a94d; left:0; }
@@ -1014,6 +1016,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
     <div class="mfoot"><span>駅間進行</span><span id="stop-seq">1 / 10</span></div>
     <div class="diarow" id="diarow" style="display:none"><span class="dk">ダイヤ</span><span id="dia-t">--</span><b id="dia-d" class="ok">定刻</b></div>
     <div class="pace" id="pace" style="display:none"><div class="pbar"><i class="pm" id="pace-m"></i></div><div class="plab"><span>進み</span><span>定刻</span><span>遅れ</span></div></div>
+    <div class="treq" id="treq" style="display:none"></div>
     <div class="stopguide" id="stopguide"><div class="sgtxt" id="sgtxt">停止位置: ホーム先端の標識に車両先頭を合わせる</div><div class="sgbar"><i class="sgzone"></i><i class="sgmark" id="sgmark"></i></div></div>
   </section>
 
@@ -1397,5 +1400,5 @@ body.walk-active #world{touch-action:none}
 </div>
 
 <script>window.OKA_PAGE="menu";</script>
-<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=9011976f76"><\/script>')</script>
-<script src="okaden.js?v=bf7731fb13"></script>
+<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=1e8bd99355"><\/script>')</script>
+<script src="okaden.js?v=5e7f82756d"></script>

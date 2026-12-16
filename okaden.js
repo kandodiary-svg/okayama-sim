@@ -15945,6 +15945,40 @@ function annDepart(){
   Snd.preload(["app_" + S.key + "_" + AI(), "arr_" + S.key + "_" + AI(), "dep_" + S.key + "_" + (AI() + 1)]);
   const t = Snd.text(id); setSubtitle("（放送）" + (t ? t.replace(/^この電車は、[^。]+。発車します。ご注意ください。/, "") : "次は " + S.stops[S.stopIndex].name));
 }
+/* v225: 路面電車の降車ボタンと、電停で乗る人。以前はどの電停も停車しなければならず（通過するとダイヤの減点）、
+   降車ボタンの音は接近放送のあとに鳴るだけだった。発車した時（通過した時）に次の電停について、降車ボタンを押す人がいるか・
+   乗る人が何人待っているかを決める（大きな電停ほど多い）。ボタンは走り出して 4〜20 秒のうちに押され、ブザーが鳴り「次、止まります」が点く。
+   ボタンが押されていない・乗る人もいない電停は通過してよい（減点なし）。どちらかがある電停を通過すると -40 点とダイヤの減点。終点は必ず停車。
+   JR・新幹線・引上線では使わない（今までどおり）。 */
+const TramReq = (() => {
+  let st = null;
+  const BIG = /駅前|城下|県庁|大雲寺|東山|清輝橋|郵便局|柳川|田町|西大寺町|中納言/;
+  const active = () => !!(S.route && !S.route.jr && !VEH().jr && S.phase !== "pull" && S.stops && S.stops.length);
+  function plan(){
+    const i = S.stopIndex, s = S.stops && S.stops[i];
+    if(!active() || !s){ st = null; show(); return; }
+    const last = i >= S.stops.length - 1 || !!s.boundary || !!s.virt, big = BIG.test(s.name);
+    const willReq = !last && Math.random() < (big ? 0.8 : 0.55);
+    const wait = last ? 0 : Math.random() < (big ? 0.75 : 0.45) ? 1 + Math.floor(Math.random() * (big ? 6 : 3)) : 0;
+    st = { i, key: S.key, last, willReq, req: last, at: 4 + Math.random() * 16, wait };
+    show();
+  }
+  const cur = () => st && st.i === S.stopIndex && st.key === S.key ? st : null;
+  function need(){ const c = cur(); return !active() || !c || c.last || c.req || c.wait > 0; }
+  function tick(dt){
+    const c = cur(); if(!c || S.doorOpen || !active()) return;
+    if(c.willReq && !c.req && S.speed > 3){ c.at -= dt; if(c.at <= 0){ c.req = true; Snd.buzz(false); setSubtitle("（降車ボタン）次、止まります。"); show(); } }
+  }
+  function show(){
+    const e = $("treq"); if(!e) return; const c = active() ? cur() : null;
+    if(!c){ e.style.display = "none"; return; }
+    e.style.display = ""; e.classList.toggle("on", !!c.req);
+    const t = c.last ? "終点です。必ず停車します" : (c.req ? "次、止まります（降車ボタン）" : "降車ボタン: 押されていません") + "・" + (c.wait > 0 ? "乗る人 " + c.wait + "人" : "乗る人なし");
+    if(e.textContent !== t) e.textContent = t;
+  }
+  function reason(){ const c = cur(); return !c ? "" : c.req ? "降車ボタンが押されていました" : c.wait > 0 ? "乗る人が待っていました" : ""; }
+  return { plan, need, tick, show, reason, active };
+})();
 function annApproach(){
   const route=S.route, stop=S.stopIndex, name=S.stops[stop].name;
   const valid=()=>S.running&&S.route===route&&S.stopIndex===stop&&!S.doorOpen;
@@ -15960,7 +15994,6 @@ function annApproach(){
   const id="app_"+S.key+"_"+AI(), fallback="まもなく、"+name+"です。";
   Snd.ann(id,0,{key:"rail-approach",valid,replace:true,fallback:{[id]:fallback}});
   setSubtitle("（放送）"+(Snd.text(id)||fallback));
-  if(S.motor==="dc" && Math.random()<0.6) Snd.after(1900+Math.random()*2100,()=>Snd.buzz(false),valid);
 }
 function annArrive(){
   if(VEH().jr) return;
@@ -17818,14 +17851,18 @@ function tick(dt){
     $("sgmark").style.left = (50 - Math.max(-15, Math.min(15, ds)) / 15 * 50) + "%"; }
   if(VEH().jr){ _sndS.jr=!VEH().hs; _sndS.kind=VEH().snd||VEH().mk; _sndS.line=(S.route&&S.route.line)||(S.baseKey||"").split("_")[1]; _sndS.speed=Math.min(S.speed,50); _sndS.acc=Math.max(-3,Math.min(3,S.acc)); _sndS.notch=S.notch; _sndS.emergency=S.emergency; _sndS.motor=S.motor; _sndS.pos=S.pos; _sndS.hs=!!VEH().hs; _sndS.vk=S.speed; _sndS.pf=S.notch>0?S.notch/NP():0; _sndS.bf=(S.notch<0&&!S.emergency)?-S.notch/NB():0; _sndS.tun=VEH().hs?JR.playerTun(S.pos):false; _sndS.atc=!!S.atc; _sndS.inside=(S.view==='cab'); Snd.update(dt, _sndS); } else Snd.update(dt, S);
   if(!S.doorOpen && S.stopIndex<S.stops.length-1 && S.pos > S.cum[S.stopIndex] + 6){
-    const passed=S.stops[S.stopIndex].name; Dia.onPass(S.stopIndex); S.stopIndex++; S._appr=false;
+    const passed=S.stops[S.stopIndex].name, tr=TramReq.active(), need=TramReq.need(), why=TramReq.reason();
+    if(need) Dia.onPass(S.stopIndex);
+    if(tr && need) S.score=Math.max(0,S.score-40);
+    S.stopIndex++; S._appr=false;
     setT("stop-seq", S.stopIndex+" / "+(S.stops.length-1)); setT("next-stop", S.stops[S.stopIndex].name);
-    setSubtitle(passed.replace(/・.*$/,"")+" を通過しました。"); scheduleRailPA(annDepart,900,false);
+    setSubtitle(!tr ? passed.replace(/・.*$/,"")+" を通過しました。" : need ? passed.replace(/・.*$/,"")+" を通過してしまいました（"+why+"・-40点）。" : passed.replace(/・.*$/,"")+" は乗り降りが無いので通過しました。");
+    TramReq.plan(); scheduleRailPA(annDepart,900,false);
   }
   const approachDistance=VEH().hs ? Math.max(350,S.speed/3.6*32) : VEH().jr ?
     Math.max(135,S.speed/3.6*19) : Math.max(42,S.speed/3.6*10);
   if(!S.doorOpen && !S._appr && ds < approachDistance && ds > 12 && S.speed > 3){ S._appr=true; annApproach(); }
-  CabPA.tick(ds,dt);
+  CabPA.tick(ds,dt); TramReq.tick(dt);
   const s0=S.cum[S.stopIndex-1]||0, s1=S.cum[S.stopIndex]; $("stop-progress").style.width=(Math.min(1,Math.max(0,(S.pos-s0)/(s1-s0||1)))*100).toFixed(1)+"%";
   const p=pointAt(S.pos);
   for(const lm of (S.routes.landmarks||[])){ if(S.announced.has(lm.name)) continue; if(Math.hypot(lm.x-p.x,lm.z-p.z)<60&&S.speed>1){ S.announced.add(lm.name); setSubtitle("「"+lm.name+"」付近を通過します。"); } }
@@ -17968,7 +18005,7 @@ function doorAction(){
     if(S.phase==="pull"){ setSubtitle("奥の線路（引上線）へ進み、停止目標で止まったら D（ドア）で運転台を交換します。"); return; }
     Dia.onClose(S._openedAt===S.stopIndex ? S.stopIndex : S.stopIndex-1);
     if(S._openedAt===S.stopIndex && S.stopIndex<S.stops.length-1) S.stopIndex++;
-    S._openedAt=-1;
+    S._openedAt=-1; TramReq.plan();
     S._appr = false; scheduleRailPA(annDepart,1400,false);
     $("stop-seq").textContent=S.stopIndex+" / "+(S.stops.length-1); $("next-stop").textContent=S.stops[S.stopIndex].name;
   }

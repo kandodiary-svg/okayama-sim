@@ -3227,7 +3227,11 @@
 "周りの車の時刻ごとの増減: 「令和3年度 全国道路・街路交通情勢調査」時間帯別交通量表（": "Hourly change in surrounding traffic: hourly traffic volume tables of the “FY2021 Road Traffic Census” (",
 "国土交通省ウェブサイト": "Ministry of Land, Infrastructure, Transport and Tourism website",
 "）の岡山市内の一般道 35 地点を、時刻ごとの比に加工して使用": "), using 35 points on ordinary roads in Okayama City, converted to hourly ratios",
-"周りの車の昼の台数・車種の割合、歩行者・自転車の人数と歩く速さ: 仮定（車の時刻ごとの増減は実測の比）": "Daytime number and mix of surrounding cars, number and walking speed of pedestrians and cyclists: assumed (the hourly change in cars uses measured ratios)"
+"周りの車の昼の台数・車種の割合、歩行者・自転車の人数と歩く速さ: 仮定（車の時刻ごとの増減は実測の比）": "Daytime number and mix of surrounding cars, number and walking speed of pedestrians and cyclists: assumed (the hourly change in cars uses measured ratios)",
+"（降車ボタン）次、止まります。": "(Stop button) Next stop requested.",
+"終点です。必ず停車します": "Terminus: always stop here",
+"降車ボタン: 押されていません": "Stop button: not pressed",
+"乗る人なし": "no one waiting"
 },
 "patterns": [
 [
@@ -5069,6 +5073,30 @@
 [
 "^(.+?) ?行き$",
 "for $1"
+],
+[
+"^次、止まります（降車ボタン）・(.+)$",
+"Stop requested (button) · $1"
+],
+[
+"^降車ボタン: 押されていません・(.+)$",
+"Stop button: not pressed · $1"
+],
+[
+"^(.+?)・乗る人 (\\d+)人$",
+"$1 · $2 waiting"
+],
+[
+"^乗る人 (\\d+)人$",
+"$1 waiting"
+],
+[
+"^(.+?) を通過してしまいました（降車ボタンが押されていました・-40点）。$",
+"Passed $1 although the stop button was pressed (-40 pts)."
+],
+[
+"^(.+?) を通過してしまいました（乗る人が待っていました・-40点）。$",
+"Passed $1 although people were waiting (-40 pts)."
 ]
 ]
 }
