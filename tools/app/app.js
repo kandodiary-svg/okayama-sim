@@ -18303,12 +18303,19 @@ const JR = (() => {
       const ms = l.mate.reduce((a, b) => a + b, 0); L.dir = Math.abs(ms) > n * 0.2 ? Math.sign(ms) : 0;
       lines.push(L);
     }
+    const _pm = (k, t) => { if(window.__PERF) window.__PERF.t["JR." + k] = performance.now() - t; }; let _t = performance.now();   // perf/measure
     try { adjustLines(); } catch(e){ console.warn("adjustLines", e); }
+    _pm("adjustLines", _t); _t = performance.now();
     for(const L of lines) smoothElevatedGrades(L);
+    _pm("smoothElevatedGrades", _t); _t = performance.now();
     try { fitPlatforms(J.platforms || []); } catch(e){ console.warn("fitPlatforms", e); }
-    buildStatic(); try{ buildStations(); }catch(e){ console.warn("jr stations", e); } scene.add(root);
+    _pm("fitPlatforms", _t); _t = performance.now();
+    buildStatic(); _pm("buildStatic", _t); _t = performance.now(); try{ buildStations(); }catch(e){ console.warn("jr stations", e); } scene.add(root);
+    _pm("buildStations", _t); _t = performance.now();
     try { RailCut.set(J.platforms || [], lines); console.log("railcut", RailCut.n, RailCut.nb); } catch(e){ console.warn("railcut", e); }   // v100: 線路・ホームに立つ建物を消す
+    _pm("RailCut.set", _t); _t = performance.now();
     try { PlatCut.set(J.platforms || []); console.log("platcut", PlatCut.n); } catch(e){ console.warn("platcut", e); }
+    _pm("PlatCut.set", _t);
     ready = true; console.log("jr lines", lines.length);
   }
   /* ---- v44: 在来線の駅（ホームの床・縁の白線・点字ブロック・柵・上屋・照明・ベンチ・駅名標） ----
@@ -18665,7 +18672,7 @@ const JR = (() => {
   /* ---- 線路・高架橋（データの範囲の中だけ） ---- */
   const _a = {x:0,y:0,z:0}, _b = {x:0,y:0,z:0}, _qp = {x:0,y:0,z:0};
   // v31: 線路・高架の頂点を作る所（genStatic）。buildStatic と、WebGL が戻った時の作り直しで同じものを作る
-  function buildStatic(){ const { G, poles } = genStatic(); buildStaticMeshes(G, poles); }
+  function buildStatic(){ let _t = performance.now(); const { G, poles } = genStatic(); if(window.__PERF) window.__PERF.t["JR.genStatic"] = performance.now() - _t; _t = performance.now(); buildStaticMeshes(G, poles); if(window.__PERF) window.__PERF.t["JR.buildStaticMeshes"] = performance.now() - _t; }   // perf/measure
   function genStatic(){
     // v36: 2km（1000 点）ごとのまとまり（見えない所は描かない）
     const Gm = new Map(); let G = null; const poles = [];
