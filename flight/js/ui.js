@@ -103,7 +103,8 @@ function bindUI(game, hud, audio){
     if(mcp.style.display!=="none"){
       mcp.style.maxWidth="none"; mcp.style.top="8px"; const need=Math.ceil(mcp.getBoundingClientRect().width);
       let top=8, maxW=Math.floor(t.left-12-L);
-      if(need>maxW){ top=Math.round(t.bottom+8); maxW=W-8-L; }
+      // たたんだ欄は1行で入るとき、広げた欄は2行に折り返して 520px 以上の幅が取れるときだけ横に置く
+      if(need>maxW && (mcp.classList.contains("mini") || maxW<520)){ top=Math.round(t.bottom+8); maxW=W-8-L; }
       mcp.style.top=top+"px"; mcp.style.maxWidth=maxW+"px";
       const m=mcp.getBoundingClientRect(), ew=ez.getBoundingClientRect().width||320;
       if(top>8 && m.right>W-8-ew-8) below=m.bottom;
