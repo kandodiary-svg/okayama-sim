@@ -1,0 +1,57 @@
+/* 飛行中の画面（v229）: ばらばらだった枠・ボタンを、くもりガラスの同じ見た目にそろえる。
+   自動操縦（MCP）は、ふだんは1行に小さくたたみ、▾ で全部の操作を出す。 */
+#mcp, #topright, #bar, #easy, #thr, #loadmsg{
+  background:rgba(13,19,27,.68); border:1px solid rgba(255,255,255,.13); border-radius:12px;
+  backdrop-filter:blur(8px) saturate(1.2); -webkit-backdrop-filter:blur(8px) saturate(1.2);
+  box-shadow:0 6px 22px rgba(0,0,0,.28);
+}
+#mcp button, #topright button, #bar button, #tbtns button{
+  background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.15); border-radius:8px; color:#e8eef5; font-weight:600;
+}
+#mcp button:hover, #topright button:hover, #bar button:hover{ background:rgba(255,255,255,.15); }
+#mcp button.on, #topright button.on, #bar button.on{ background:rgba(56,224,106,.20); border-color:#38e06a; color:#d4ffe1; }
+#mcp button.arm, #bar button.arm{ background:rgba(255,177,26,.18); border-color:#ffb11a; color:#ffe9b0; }
+.hk{ display:inline-block; min-width:15px; margin-left:5px; padding:0 4px; border:1px solid rgba(255,255,255,.28); border-bottom-width:2px; border-radius:4px; font:600 10.5px ui-monospace,Menlo,Consolas,monospace; line-height:15px; text-align:center; color:#cfe0f0; opacity:.9; }
+
+/* 右上のボタン列: ひとつの帯にまとめる */
+#topright{ padding:5px; gap:4px; align-items:center; max-width:calc(100vw - 230px); }
+@media (max-width:1600px){ #topright #viewname{ display:none; } }
+#topright #viewname{ padding:0 4px 0 6px; }
+#topright button{ padding:5px 9px; }
+#topright #bPause{ background:rgba(31,106,165,.55); border-color:#3d8fc4; }
+
+/* 自動操縦（MCP） */
+#mcp{ box-sizing:border-box; padding:6px 8px; gap:8px; left:208px; transform:none; justify-content:flex-start; width:max-content; max-width:calc(100vw - 216px); } /* 置き場所と幅は ui.js の placeTop が決める */
+#mcp .mcp-t{ align-self:stretch; display:flex; align-items:center; gap:6px; padding:0 9px; font-size:12px; white-space:nowrap; }
+#mcp .mcp-t::after{ content:"▾"; font-size:11px; opacity:.8; }
+#mcp.mini{ padding:4px 6px; gap:6px; }
+#mcp.mini .mcp-t::after{ content:"▸"; }
+#mcp.mini .win{ flex-direction:row; align-items:center; gap:5px; min-width:0; }
+#mcp.mini .win label{ font-size:10px; }
+#mcp.mini .win label .lj{ display:none; }
+#mcp.mini .win .v{ font-size:14px; min-width:44px; padding:0 5px; }
+#mcp.mini .win .pm{ display:none; }
+#mcp.mini .btns button:not(#bAP):not(#bAT):not(#bAPPR){ display:none; }
+#mcp.mini .btns button{ padding:4px 8px; }
+@media (max-width:1250px){ #mcp.mini .win:nth-child(5){ display:none; } }
+@media (max-width:1050px){ #mcp.mini .win:nth-child(4){ display:none; } }
+
+/* 左下のボタン: 2列の表にそろえる */
+#bar{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; padding:5px; max-width:none; width:auto; }
+#bar button{ display:flex; align-items:center; justify-content:space-between; gap:6px; text-align:left; white-space:nowrap; padding:3px 7px; font-size:11.5px; line-height:18px; }
+#bar .hk{ font-size:10px; line-height:13px; }
+@media (max-width:760px){ #bar{ grid-template-columns:minmax(0,1fr); } #bar .hk{ display:none; } }
+
+/* 推力レバー */
+#thr{ border-radius:12px; } #thr .lab{ color:#cfe0f0; font-weight:700; }
+
+/* かんたんモードの案内 */
+#easy{ background:rgba(9,26,44,.74); border-color:rgba(88,196,255,.45); }
+
+/* 読み込み中 */
+#loadmsg{ padding:14px 24px; font-size:14px; font-weight:600; }
+#load{ background:radial-gradient(ellipse at 50% 40%, #1a2a3d 0%, #0b1118 70%); }
+#load .t{ font-size:20px; font-weight:800; letter-spacing:.08em; }
+#load .t::before{ content:""; display:block; width:38px; height:38px; margin:0 auto 14px; border:3px solid rgba(255,255,255,.18); border-top-color:#58c4ff; border-radius:50%; animation:fsSpin .9s linear infinite; }
+@keyframes fsSpin{ to{ transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce){ #load .t::before{ animation:none; } }
