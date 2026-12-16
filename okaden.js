@@ -14969,7 +14969,9 @@ const Snd = (() => {
                   mc_click:"sfx/mc_click.wav", bv_click:"sfx/bv_click.wav", lever_clunk:"sfx/lever_clunk.wav",
                   hs_idle:"sfx/hs_idle.wav", hs_cruise:"sfx/hs_u_cruise.wav", hs_roar:"sfx/hs_u_roar.wav", hs_chime:"sfx/hs_u_chime.mp3" };   // v40: 巡航・轟音・到着チャイムは制作者が用意した音源に差し替え（元の hs_cruise.wav / hs_roar.wav は予備として残してある）   // v39: 新幹線の車内録音（Freesound・CC0。出典は画面下の注記）
   // v47: 制作者が用意したフリー音源（在来線の車内の走行音・発車・停車・近くを通る列車・ドア・ブザー）。使うモードになってから読み込む（tools/sound_proc_v47.py）
-  const FILES2 = { jr_run:"sfx/jr_run.wav", jr_cruise:"sfx/jr_cruise.wav", jr_door:"sfx/jr_door.wav", depart:"sfx/depart.wav", stop2:"sfx/stop2.wav",
+  const FILES2 = { // v225: 在来線の車内録音（月本國「てつおん素材」115系・701系 IGBT・キハ110系）。tools/sound_proc_v225_jr.py
+                   y_30:"sfx/y_30.wav", y_60:"sfx/y_60.wav", y_70:"sfx/y_70.wav", y_80:"sfx/y_80.wav", y_90:"sfx/y_90.wav", y_100:"sfx/y_100.wav", d_60i:"sfx/d_60i.wav", d_65i:"sfx/d_65i.wav", d_70i:"sfx/d_70i.wav", d_75i:"sfx/d_75i.wav", d_80i:"sfx/d_80i.wav", d_85i:"sfx/d_85i.wav", d_90i:"sfx/d_90i.wav", d_70a:"sfx/d_70a.wav", d_80a:"sfx/d_80a.wav", d_85a:"sfx/d_85a.wav", d_90a:"sfx/d_90a.wav", y_stn:"sfx/y_stn.wav", v_mid:"sfx/v_mid.wav", v_top:"sfx/v_top.wav", d_stn:"sfx/d_stn.wav", y_0_80:"sfx/y_0_80.mp3", y_80_90:"sfx/y_80_90.mp3", y_90_100:"sfx/y_90_100.mp3", y_80_0:"sfx/y_80_0.mp3", y_90_80:"sfx/y_90_80.mp3", y_100_90:"sfx/y_100_90.mp3", y_door:"sfx/y_door.mp3", y_horn:"sfx/y_horn.mp3", v_go_mid:"sfx/v_go_mid.mp3", v_mid_top:"sfx/v_mid_top.mp3", v_mid_stop:"sfx/v_mid_stop.mp3", v_top_mid:"sfx/v_top_mid.mp3", v_door:"sfx/v_door.mp3", v_horn:"sfx/v_horn.mp3", d_go_70:"sfx/d_go_70.mp3", d_70_90:"sfx/d_70_90.mp3", d_stop:"sfx/d_stop.mp3", d_door:"sfx/d_door.mp3", d_horn:"sfx/d_horn.mp3",
+                   jr_run:"sfx/jr_run.wav", jr_cruise:"sfx/jr_cruise.wav", jr_door:"sfx/jr_door.wav", depart:"sfx/depart.wav", stop2:"sfx/stop2.wav",
                    buzz_long:"sfx/buzz_long.wav", buzz_short:"sfx/buzz_short.wav",
                    // v225: 制作者が用意した効果音ラボの音（停車中・2 種類目の発車・空気ブレーキ）。tools/sound_proc_v225.py
                    jr_idle:"sfx/jr_idle.wav", depart2:"sfx/depart2.wav", jr_air:"sfx/jr_air.wav",
@@ -15125,19 +15127,101 @@ const Snd = (() => {
     if(v > 14){ if(squealed) brkNew = Math.random() < 0.5; squealed = false; }
     if(squealGain && (v < 0.2 || !braking)) { squealGain.gain.setTargetAtTime(0, t, 0.12); squealGain = null; }
   }
-  function jrLoops(on2, t){ if(!jrL) return; if(!on2){ jrL.run.g.gain.setTargetAtTime(0, t, 0.2); jrL.cruise.g.gain.setTargetAtTime(0, t, 0.2); if(jrL.idle) jrL.idle.g.gain.setTargetAtTime(0, t, 0.2); } }
+  function jrLoops(on2, t){ if(!on2) jrRecStop(t); if(!jrL) return; if(!on2){ jrL.run.g.gain.setTargetAtTime(0, t, 0.2); jrL.cruise.g.gain.setTargetAtTime(0, t, 0.2); if(jrL.idle) jrL.idle.g.gain.setTargetAtTime(0, t, 0.2); } }
+  // v225: 在来線の車内録音（月本國「てつおん素材」）。115系はそのまま、227系・223系は 701系 IGBT、キハ47 はキハ110系で代える。
+  //   ・速さを保つ短いループ（その速さで録った音）を、いまの速さに近い 2 つで混ぜる（再生の速さも少し合わせる）
+  //   ・加速・減速の最中は「A km/h → B km/h」の録音を、いまの速さに当たる位置から鳴らし、ゲームの加速の強さに合わせて再生を速め・遅める
+  //     （録音の速さの変わり方はわからないので、発車は最初が強めの加速、それ以外は一定の加速と仮定）
+  //   ・止まっている間は停車中の音。警笛とドアも各車両の録音
+  const JRREC = {
+    y: { loops:[[30,"y_30"],[60,"y_60"],[70,"y_70"],[80,"y_80"],[90,"y_90"],[100,"y_100"]],
+         acc:[["y_0_80",0,80,46.4,1.4],["y_80_90",80,90,10.5,1],["y_90_100",90,100,10.6,1]],
+         dec:[["y_80_0",80,0,42.0,1],["y_90_80",90,80,9.6,1],["y_100_90",100,90,8.3,1]], stn:"y_stn", door:"y_door", horn:"y_horn" },
+    v: { loops:[[85,"v_mid"],[100,"v_top"]],
+         acc:[["v_go_mid",0,85,42.1,1.4],["v_mid_top",85,100,11.5,1]],
+         dec:[["v_mid_stop",85,0,45.3,1],["v_top_mid",100,85,10.0,1]], stn:null, door:"v_door", horn:"v_horn" },
+    d: { loops:[[60,"d_60i"],[65,"d_65i"],[70,"d_70i"],[75,"d_75i"],[80,"d_80i"],[85,"d_85i"],[90,"d_90i"]],
+         aloops:[[70,"d_70a"],[80,"d_80a"],[85,"d_85a"],[90,"d_90a"]],
+         acc:[["d_go_70",0,70,63.0,1.3],["d_70_90",70,90,20.9,1]],
+         dec:[["d_stop",65,0,34.3,1]], stn:"d_stn", door:"d_door", horn:"d_horn" } };
+  const jrFam = (mk) => mk === "y115" ? "y" : mk === "kiha47" ? "d" : "v";
+  let jrR = null, jrFamNow = "v", jrPv = 0, jrAcc = 0, jrPm = 0;
+  const jrNmC = {};
+  function jrRecNames(F){ const k = F.horn; if(jrNmC[k]) return jrNmC[k]; return jrNmC[k] = [...F.loops, ...(F.aloops || [])].map(a => a[1]).concat(F.acc.map(a => a[0]), F.dec.map(a => a[0]), [F.stn, F.door, F.horn].filter(Boolean)); }
+  function jrRecReady(F){ return F.loops.every(a => buf[a[1]]) && (F.aloops || []).every(a => buf[a[1]]) && (!F.stn || buf[F.stn]); }
+  function jrRecStop(t, fast){
+    if(!jrR) return;
+    for(const k in jrR.L){ const n = jrR.L[k]; n.g.gain.setTargetAtTime(0, t, fast ? 0.03 : 0.2); }
+    jrTrFade(t, fast ? 0.03 : 0.2);
+  }
+  function jrTrFade(t, tc){
+    const tr = jrR && jrR.tr; if(!tr) return; jrR.tr = null;
+    tr.g.gain.cancelScheduledValues(t); tr.g.gain.setTargetAtTime(0, t, tc); const s0 = tr.s; setTimeout(() => { try{ s0.stop(); }catch(e){} }, 3000); jrR.trOff = t;
+  }
+  const recV = (r, pos) => { const u = Math.min(1, Math.max(0, pos / r[3])); return r[1] + (r[2] - r[1]) * (1 - Math.pow(1 - u, r[4])); };
+  const recPos = (r, v) => { const f = Math.min(1, Math.max(0, (v - r[1]) / (r[2] - r[1]))); return r[3] * (1 - Math.pow(1 - f, 1 / r[4])); };
+  const recSlope = (r, pos) => { const u = Math.min(0.97, Math.max(0, pos / r[3])); return Math.abs(r[2] - r[1]) * r[4] * Math.pow(1 - u, r[4] - 1) / r[3]; };
+  function loopMix(list, v, lo){   // 速さに近い 2 つのループの重み（等しいパワーで混ぜる）と再生の速さ
+    const w = {}, n = list.length;
+    for(const [, nm] of list) w[nm] = 0;
+    if(v <= list[0][0]) w[list[0][1]] = sm(lo, list[0][0] * 0.85, v);
+    else if(v >= list[n - 1][0]) w[list[n - 1][1]] = 1;
+    else for(let i = 0; i < n - 1; i++){ const a = list[i], b = list[i + 1]; if(v >= a[0] && v < b[0]){ const f = (v - a[0]) / (b[0] - a[0]); w[a[1]] = Math.cos(f * Math.PI / 2); w[b[1]] = Math.sin(f * Math.PI / 2); } }
+    return w;
+  }
+  function jrRec(t, st, dt, kind, vk, ins){   // 録音がそろっていれば true（合成音を控える）
+    const fam = jrFam(kind), F = JRREC[fam]; jrFamNow = fam;
+    want(...jrRecNames(F));
+    if(jrR && jrR.fam !== fam){ jrRecStop(t, true); const old = jrR; setTimeout(() => { for(const k in old.L) try{ old.L[k].src.stop(); }catch(e){} }, 400); jrR = null; }
+    if(!jrRecReady(F)) return false;
+    if(!jrR){ jrR = { fam, L: {}, tr: null, trOff: -9 }; for(const [, nm] of [...F.loops, ...(F.aloops || [])]) jrR.L[nm] = loopNode(nm, sfxBus); if(F.stn) jrR.L[F.stn] = loopNode(F.stn, sfxBus); }
+    // 加速の強さ（km/h/s）をならす
+    const a0 = dt > 0 ? (vk - jrPv) / dt : 0; jrPv = vk; if(Number.isFinite(a0)) jrAcc += (Math.max(-12, Math.min(12, a0)) - jrAcc) * Math.min(1, dt * 2.5);
+    const power = (st.pf || 0) > 0, brake = (st.bf || 0) > 0 || st.notch < 0 || !!st.emergency;
+    const dir = power && jrAcc > 0.15 ? 1 : brake && jrAcc < -0.15 && vk > 0.3 ? -1 : 0;
+    jrPm += ((power ? 1 : 0) - jrPm) * Math.min(1, dt * 1.5);
+    const lv = (ins ? 1 : 0.55) * 1.05;
+    // 加速・減速の録音
+    let tr = jrR.tr;
+    if(tr){
+      tr.pos += dt * tr.rate; const r = tr.r, vr = recV(r, tr.pos), sg = Math.sign(r[2] - r[1]);
+      const off = tr.dir !== dir || tr.pos >= r[3] - 0.2 || Math.abs(vk - vr) > 10 || (r[2] === 0 && vk < 0.3);
+      if(off) { jrTrFade(t, r[2] === 0 && vk < 0.3 ? 0.5 : 0.3); tr = null; }
+      else {
+        const base = Math.abs(jrAcc) / Math.max(0.2, recSlope(r, tr.pos)), err = (vk - vr) * sg;
+        tr.rate = Math.max(0.7, Math.min(1.4, base * (1 + 0.05 * err))); tr.s.playbackRate.setTargetAtTime(tr.rate, t, 0.4);
+        tr.g.gain.setTargetAtTime(lv, t, 0.25);
+      }
+    }
+    if(!tr && dir !== 0 && t - jrR.trOff > 0.8){
+      const list = dir > 0 ? F.acc : F.dec;
+      const r = list.find(r => dir > 0 ? (vk >= r[1] - 0.5 && vk < r[2] - 2) : (vk <= r[1] + 1 && vk > r[2] + (r[2] === 0 ? 0.5 : 2)));
+      if(r && buf[r[0]]){
+        const pos = recPos(r, vk), p = play(r[0], { gain: 0, offset: pos });
+        if(p){ p.g.gain.setValueAtTime(0, t); p.g.gain.setTargetAtTime(lv, t, vk < 1 ? 0.05 : 0.3); jrR.tr = tr = { r, s: p.s, g: p.g, pos, rate: 1, dir }; }
+      }
+    }
+    const trOn = tr ? 1 : 0;
+    // 速さを保つループ
+    const coast = loopMix(F.loops, vk, 1.5), pw = F.aloops ? loopMix(F.aloops, vk, 35) : null, pm = F.aloops ? jrPm : 0;
+    for(const [v0, nm] of F.loops){ const n = jrR.L[nm]; n.g.gain.setTargetAtTime(lv * coast[nm] * (1 - pm) * (1 - trOn), t, 0.35); n.src.playbackRate.setTargetAtTime(Math.max(0.75, Math.min(1.3, Math.max(vk, 1) / v0)), t, 0.3); }
+    if(pw) for(const [v0, nm] of F.aloops){ const n = jrR.L[nm]; n.g.gain.setTargetAtTime(lv * pw[nm] * pm * (1 - trOn), t, 0.35); n.src.playbackRate.setTargetAtTime(Math.max(0.75, Math.min(1.3, Math.max(vk, 1) / v0)), t, 0.3); }
+    if(F.stn) jrR.L[F.stn].g.gain.setTargetAtTime(lv * (fam === "y" ? 1.3 : 0.9) * (1 - sm(0.5, 10, vk)) * (tr && tr.r[1] === 0 ? 0.4 : 1), t, 0.5);
+    return true;
+  }
   function jrUpdate(t, st, dt){
     const vk = Number.isFinite(st.vk) ? st.vk : 0, ins = st.inside !== false, kind = st.kind || "u227", lineK = st.line || "sanyo";
     if(windN){ windN.g.gain.setTargetAtTime(0.25 * sm(60, 130, vk) * (ins ? 0.5 : 1), t, 0.3); windN.fl.frequency.setTargetAtTime(500 + vk * 5, t, 0.3); rumbN.g.gain.setTargetAtTime(0, t, 0.3); hissN.g.gain.setTargetAtTime(0.03 * sm(70, 130, vk), t, 0.3); }
     // 走行音: 録音（低速）→ 合成の転動音へ
     const lvl = Math.pow(sm(0.3, 18, vk), 0.8);
     want("jr_run", "jr_cruise", "jr_door", "depart", "stop2", "jr_idle", "depart2", "jr_air");
+    const rec = jrRec(t, st, dt, kind, vk, ins);   // v225: 車内録音がそろったら、合成音と効果音ラボの走行音を控える
     if(!jrL && buf.jr_run && buf.jr_cruise) jrL = { run: loopNode("jr_run", sfxBus), cruise: loopNode("jr_cruise", sfxBus) };
     // v225: 止まっている間の床下の機器の音（効果音ラボ「停車中」）。動き出すと走行音に隠れて消える。気動車は機関の音があるので鳴らさない
     if(jrL && !jrL.idle && buf.jr_idle){ jrL.idle = loopNode("jr_idle", sfxBus); jrL.idle.g.gain.value = 0; }
-    if(jrL && jrL.idle) jrL.idle.g.gain.setTargetAtTime(kind === "kiha47" ? 0 : 0.55 * (1 - sm(0.5, 12, vk)) * (ins ? 1 : 0.55), t, 0.4);
-    const rk = jrL ? 0.35 : 1;   // v47: 提供の車内録音がある時は、路面電車の録音と合成の転動音を控えめにする
-    if(jrL){ const io = ins ? 1 : 0.6;
+    if(jrL && jrL.idle) jrL.idle.g.gain.setTargetAtTime(kind === "kiha47" || (rec && kind === "y115") ? 0 : 0.55 * (1 - sm(0.5, 12, vk)) * (ins ? 1 : 0.55), t, 0.4);
+    const rk = (jrL ? 0.35 : 1) * (rec ? 0.4 : 1);   // v47: 提供の車内録音がある時は、路面電車の録音と合成の転動音を控えめにする
+    if(jrL){ const io = (ins ? 1 : 0.6) * (rec ? 0.25 : 1);
       jrL.run.g.gain.setTargetAtTime(lvl * (1 - 0.6 * sm(60, 100, vk)) * 1.6 * io, t, 0.25); jrL.run.src.playbackRate.setTargetAtTime(0.75 + 0.4 * Math.min(vk, 80) / 80, t, 0.3);
       jrL.cruise.g.gain.setTargetAtTime(lvl * sm(25, 75, vk) * 0.75 * io, t, 0.3); jrL.cruise.src.playbackRate.setTargetAtTime(0.85 + 0.3 * Math.min(vk, 120) / 120, t, 0.4); }
     gLo.gain.setTargetAtTime(lvl * (1 - sm(25, 60, vk)) * 0.9 * rk, t, 0.2);
@@ -15154,7 +15238,7 @@ const Snd = (() => {
       dslRpm += (tgt - dslRpm) * Math.min(1, (tgt > dslRpm ? 2.4 : 1.5) * dt);
       const fe = dslRpm / 60 * 3;
       dslO1.frequency.setTargetAtTime(fe, t, 0.08); dslO2.frequency.setTargetAtTime(fe / 2, t, 0.08); dslF.frequency.setTargetAtTime(220 + (dslRpm - 600) * 0.55, t, 0.1);
-      dslG.gain.setTargetAtTime((0.07 + 0.11 * (dslRpm - 600) / 1000) * (ins ? 1 : 0.8), t, 0.15);
+      dslG.gain.setTargetAtTime((0.07 + 0.11 * (dslRpm - 600) / 1000) * (ins ? 1 : 0.8) * (rec ? 0 : 1), t, 0.15);
     } else {
       if(dslG) dslG.gain.setTargetAtTime(0, t, 0.2);
       let f, q = 6, g = 0;
@@ -15171,11 +15255,11 @@ const Snd = (() => {
         motorO1.frequency.setTargetAtTime(step, t, 0.05); motorO2.frequency.setTargetAtTime(vk < 12 ? fm * 2 + 120 : step * 2, t, 0.05); motorF.frequency.setTargetAtTime(Math.min(step * 1.15, 2600), t, 0.08);
         g = load > 0 && vk > 0.3 ? (0.010 + 0.034 * load) * (vk < 62 ? 1 : 0.55) * (1 - 0.6 * sm(90, 125, vk)) : 0;
       }
-      motorF.Q.setTargetAtTime(q, t, 0.1); motorG.gain.setTargetAtTime(g * (ins ? 1 : 0.7) * (dep ? 0.35 : 1), t, 0.12);
+      motorF.Q.setTargetAtTime(q, t, 0.1); motorG.gain.setTargetAtTime(g * (ins ? 1 : 0.7) * (dep ? 0.35 : 1) * (rec ? 0 : 1), t, 0.12);
     }
-    departSnd(t, vk, (st.pf || 0) > 0, kind==="u227", ins ? 0.38 : 0.22);
+    departSnd(t, vk, (st.pf || 0) > 0, kind==="u227" && !rec, ins ? 0.38 : 0.22);
     // ブレーキ鳴き（停止の直前に一度）
-    brakeSqueal(t, vk, st.notch < 0 || st.emergency, 0.32, 0.85, ins ? 0.45 : 0.3);
+    brakeSqueal(t, vk, st.notch < 0 || st.emergency, 0.32 * (rec ? 0.5 : 1), 0.85, (ins ? 0.45 : 0.3) * (rec ? 0.5 : 1));
     // 継目: 線ごとの間隔。1 両目の台車 2 つ（各 2 軸）
     const iv = (lineK === "tsuyama" || lineK === "kibi") ? 25 : 200;
     if(vk > 3){
@@ -15185,6 +15269,7 @@ const Snd = (() => {
   }
   function jrHorn(){   // 在来線の空気笛（2 音の和音）
     if(!ctx || !on) return; const t = ctx.currentTime;
+    const hn = JRREC[jrFamNow].horn; if(jrR && buf[hn]){ play(hn, { gain: 0.95 }); return; }   // v225: 車両の録音
     for(const f of [349, 440]){ const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; const fl = ctx.createBiquadFilter(); fl.type = "bandpass"; fl.frequency.value = f * 2.2; fl.Q.value = 0.9; const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.05); g.gain.setValueAtTime(0.22, t + 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05); o.connect(fl).connect(g).connect(sfxBus); o.start(t); o.stop(t + 1.1); }
   }
@@ -15351,6 +15436,8 @@ const Snd = (() => {
       return;
     }
     const v=VEH(), old=!v.jr && S.motor==="dc", inside=S.view==="cab", modern=v.jr&&!v.hs&&v.mk!=="y115"&&v.mk!=="kiha47";
+    const dn = v.jr && !v.hs ? JRREC[jrFam(v.mk)].door : null;
+    if(open && dn && buf[dn]){ play(dn, {gain: inside ? 0.9 : 0.6}); return; }   // v225: 車両の録音（開く音。701系はチャイム入り）
     if(!open && modern) jrDoorChime();
     if(!open && old) play("buzz_long",{gain:inside?0.36:0.21,dur:0.48});
     const file=open?(v.jr&&!v.hs&&buf.jr_door?"jr_door":"dopen"):"dclose";
