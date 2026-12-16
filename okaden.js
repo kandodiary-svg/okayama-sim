@@ -6514,7 +6514,8 @@ const PerfProbe = (() => {
   const wrap = (k, f) => function(...a){ const t = performance.now(); try { return f.apply(this, a); } finally { add(k, performance.now() - t); } };
   function obj(o, name, ms){ if(!o) return; for(const m of ms){ if(typeof o[m] === "function") o[m] = wrap(name + "." + m, o[m]); } }
   function install(){
-    try { const s0 = Crumb.set; Crumb.set = function(st, ...a){ P.stages.push([st, Math.round(performance.now())]); return s0.call(this, st, ...a); }; } catch(e){}
+    try { if(window.Profiler) P.prof = new Profiler({ sampleInterval: 10, maxBufferSize: 1000000 }); } catch(e){ P.profErr = String(e); }
+    try { const s0 = Crumb.set; Crumb.set = function(st, ...a){ P.stages.push([st, Math.round(performance.now())]); if(st === "end" && P.prof){ const pr = P.prof; P.prof = null; pr.stop().then(t => { P.trace = t; }); } return s0.call(this, st, ...a); }; } catch(e){}
     try { obj(Clear, "Clear", ["apply"]); } catch(e){} try { obj(BridgeKit, "BridgeKit", ["preCut", "apply", "lcSnap", "build", "clampGround"]); } catch(e){}
     try { obj(Lift, "Lift", ["tess", "apply", "build"]); } catch(e){} try { obj(Conform, "Conform", ["apply"]); } catch(e){} try { obj(Soffit, "Soffit", ["cutBridge"]); } catch(e){}
     try { obj(GroundDrape, "GroundDrape", ["apply", "shard"]); } catch(e){} try { obj(MedTop, "MedTop", ["apply"]); } catch(e){} try { obj(AvenueFix, "AvenueFix", ["collapse", "apply"]); } catch(e){}
