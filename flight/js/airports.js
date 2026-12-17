@@ -185,17 +185,21 @@ class Airports{
   buildings(a,d){
     const T=this.T, P=a.ref, B=this.B; const pos=[],nrm=[],col=[],idx=[]; let nv=0;
     const H=(x,z)=>this.terrain.heightAt(x,z);
-    const add=(pts,h,color,seed,base)=>{
+    // opt: {y0: 壁の下端（省略時は base-1.5）, roof: 屋根色, noRoof: 屋根を作らない}
+    const add=(pts,h,color,seed,base,opt)=>{
+      opt=opt||{};
       let xs=pts.map(p=>p[0]-P[0]), zs=pts.map(p=>p[1]-P[1]); let n=xs.length; if(n>1&&Math.abs(xs[0]-xs[n-1])<1e-3&&Math.abs(zs[0]-zs[n-1])<1e-3){ xs.pop(); zs.pop(); n--; } if(n<3) return;
       let cx=0,cz=0; for(let i=0;i<n;i++){ cx+=xs[i]; cz+=zs[i]; } cx/=n; cz/=n;
-      let g=base!=null?base:H(pts[0][0],pts[0][1]); for(const p of pts) g=Math.max(g,H(p[0],p[1])*0+g); const y0=g-1.5, y1=g+h;
+      let g=base!=null?base:H(pts[0][0],pts[0][1]); for(const p of pts) g=Math.max(g,H(p[0],p[1])*0+g); const y0=opt.y0!=null?opt.y0:g-1.5, y1=g+h;
       for(let k=0;k<n;k++){ let ax=xs[k],az=zs[k],bx=xs[(k+1)%n],bz=zs[(k+1)%n]; const ex=bx-ax,ez=bz-az,L=Math.hypot(ex,ez); if(L<0.2) continue; let nx=-ez/L,nz=ex/L; if(((ax+bx)/2-cx)*nx+((az+bz)/2-cz)*nz<0){ let t=ax;ax=bx;bx=t; t=az;az=bz;bz=t; nx=-nx; nz=-nz; }
         for(const p of [[ax,y0,az],[bx,y0,bz],[bx,y1,bz],[ax,y1,az]]){ pos.push(p[0],p[1],p[2]); nrm.push(nx,0,nz,1); col.push(color[0],color[1],color[2],seed); } idx.push(nv,nv+1,nv+2,nv,nv+2,nv+3); nv+=4; }
-      const tri=[]; B.ear(xs,zs,n,tri); if(tri.length){ const b0=nv; for(let k=0;k<n;k++){ pos.push(xs[k],y1,zs[k]); nrm.push(0,1,0,-1); col.push(0.55,0.56,0.58,0.1); }
+      if(opt.noRoof) return; const rc=opt.roof||[0.55,0.56,0.58];
+      const tri=[]; B.ear(xs,zs,n,tri); if(tri.length){ const b0=nv; for(let k=0;k<n;k++){ pos.push(xs[k],y1,zs[k]); nrm.push(0,1,0,-1); col.push(rc[0],rc[1],rc[2],0.1); }
         const a0=tri[0],b1=tri[1],c0=tri[2]; const cy=(zs[b1]-zs[a0])*(xs[c0]-xs[a0])-(xs[b1]-xs[a0])*(zs[c0]-zs[a0]);
         for(let t=0;t<tri.length;t+=3){ if(cy>0) idx.push(b0+tri[t],b0+tri[t+1],b0+tri[t+2]); else idx.push(b0+tri[t],b0+tri[t+2],b0+tri[t+1]); } nv+=n; } };
     for(const w of d.ways){
-      if(w.t==="terminal"||w.t==="hangar"){ const pts=ring2xz(w.g); const glass=w.t==="terminal"&&!/貨物|cargo/i.test(w.name||""); const h=parseFloat(w.height)||(w.t==="terminal"?20:14); add(pts,h,glass?[0.80,0.82,0.85]:[0.74,0.75,0.77],glass?2.0:3.0); }   // 名前に「貨物」を含む棟は、ガラスでなく金属壁
+      if(w.t==="terminal"&&!/貨物|cargo/i.test(w.name||"")){ const pts=ring2xz(w.g); this.addTerminal(add,pts,this.termHeight(w,pts),H); }
+      else if(w.t==="terminal"||w.t==="hangar"){ const pts=ring2xz(w.g); const h=parseFloat(w.height)||14; add(pts,h,[0.74,0.75,0.77],3.0,null,{roof:[0.70,0.72,0.74]}); }   // 格納庫と、名前に「貨物」を含む棟は金属壁（屋根は明るい金属）
       else if(w.t==="tower"||w.t==="aircraft_control"){ this.addTower(add,ring2xz(w.g),parseFloat(w.height),H); }
     }
     for(const n of d.nodes){ if(n.t!=="tower") continue; const q=G.ll2xz(n.p[1],n.p[0]); this.addTower(add,[[q[0]-2.5,q[1]-2.5],[q[0]+2.5,q[1]-2.5],[q[0]+2.5,q[1]+2.5],[q[0]-2.5,q[1]+2.5]],NaN,H); }
@@ -214,6 +218,31 @@ class Airports{
     const g=new T.BufferGeometry(); g.setAttribute("position",new T.BufferAttribute(new Float32Array(pos),3)); g.setAttribute("nrm",new T.BufferAttribute(new Float32Array(nrm),4)); g.setAttribute("col",new T.BufferAttribute(new Float32Array(col),4));
     g.setIndex(new T.BufferAttribute(new (nv>65535?Uint32Array:Uint16Array)(idx),1));
     const m=new T.Mesh(g,this.B.floatMaterial); m.frustumCulled=false; a.group.add(m); a.bldMesh=m;
+  }
+  // ターミナルの高さ: OSM の height → 階数×4.2 m → 小さな棟（バスで乗るゲート棟など 2500 m² 未満）は 8 m → それ以外 20 m
+  termHeight(w,pts){
+    const h=parseFloat(w.height); if(isFinite(h)&&h>2) return h;
+    const lv=parseFloat(w.lv); if(isFinite(lv)&&lv>0) return lv*4.2+1.5;
+    let a=0; for(let i=0,j=pts.length-1;i<pts.length;j=i++) a+=(pts[j][0]+pts[i][0])*(pts[j][1]-pts[i][1]); a=Math.abs(a)/2;
+    return a<2500?8:20;
+  }
+  // 旅客ターミナル: 1階（明るい外壁＋窓）、2階より上（ガラスの帯）、最上部（白い帯）を積み、屋根は明るい金属。屋上に設備（室外機など）の箱を置く。
+  // 高さが低い棟（10 m 未満）は帯を作らず全面ガラス。
+  addTerminal(add,pts,h,H){
+    if(!pts||pts.length<3) return; const g=H(pts[0][0],pts[0][1]); const roof=[0.80,0.82,0.84];
+    if(h<10){ add(pts,h,[0.80,0.82,0.85],2.0,g,{roof}); }
+    else {
+      const gf=Math.min(5.0,h*0.30), fas=Math.min(2.2,Math.max(1.2,h*0.10));
+      add(pts,gf,[0.82,0.82,0.80],0.0,g,{noRoof:true});                          // 1階（到着・手荷物の階）
+      add(pts,h-fas,[0.80,0.82,0.85],2.0,g,{y0:g+gf,noRoof:true});                 // ガラスの帯（出発の階）
+      add(pts,h,[0.90,0.91,0.92],0.0,g,{y0:g+h-fas,roof});                         // 最上部の白い帯と屋根
+    }
+    // 屋上の設備: 多角形の中に、決まった並びで小さな箱を置く（毎回同じ配置）
+    let x0=1e12,x1=-1e12,z0=1e12,z1=-1e12; for(const p of pts){ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); z0=Math.min(z0,p[1]); z1=Math.max(z1,p[1]); }
+    const area=(x1-x0)*(z1-z0); const nBox=Math.min(40,Math.floor(area/1800)); let sd=(Math.abs(Math.round(x0*7+z0*13))%100000)+1; const rnd=()=>{ sd=(sd*16807)%2147483647; return sd/2147483647; };
+    for(let i=0,tries=0;i<nBox&&tries<nBox*8;tries++){ const cx=x0+rnd()*(x1-x0), cz=z0+rnd()*(z1-z0); const w=3+rnd()*5, d=2+rnd()*3;
+      const q=[[cx-w,cz-d],[cx+w,cz-d],[cx+w,cz+d],[cx-w,cz+d]]; if(!q.every(c=>pip(c[0],c[1],pts))) continue;
+      add(q,h+1.2+rnd()*1.3,[0.66,0.67,0.68],0.0,g,{y0:g+h-0.2,roof:[0.60,0.61,0.62]}); i++; }
   }
   // 管制塔: 柱 + 展望室（ガラス張り・柱より広い）+ アンテナ。高さが OSM に無いときは 45 m（概算）。
   addTower(add,pts,hh,H){
