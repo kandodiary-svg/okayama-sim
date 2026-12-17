@@ -4206,12 +4206,13 @@ async function loadAll(){
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
   Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => getJSON("data/ramps.json").then(j => BridgeKit.addRamps(j)).catch(e => { console.warn("ramps", e); })).catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
+  /* v231: 路線バスの経路（data/bus_routes.json）を直したので、版（?v=）を付けて古い控えを使わせない */
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
   /* v209: スマホの軽さ 3・4 は、そのモードで要らない大きなデータを読まない（PC と軽さ 1・2 は今まで通り）。
      軽さ 3 以上: JR の列車・ダイヤ（JR・徒歩モード以外）。軽さ 4: 路面電車・徒歩モードの車の流れ（v212: 徒歩も）、徒歩以外の歩行者 */
   const SKIP = { jr: (LITE_LV >= 3 && !["jr", "walk"].includes(PMODE)) || (LITE_LV >= 4 && PMODE === "walk"), traffic: LITE_LV >= 4 && ["tram", "walk"].includes(PMODE), peds: LITE_LV >= 4 && PMODE !== "walk" };   // v212: 徒歩の軽さ 4 も JR の列車を作らない
   if(SKIP.jr || SKIP.traffic || SKIP.peds) console.log("lite skip", JSON.stringify(SKIP));
-  const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json").catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
+  const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json"+(PAGE_VERSION ? "?v="+PAGE_VERSION : "")).catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
   // v16: "@" の付いたファイル（建物・植生のタイル）は Stream が近くの分だけ読み込む。それ以外は最初に全部読む
   const core = Object.entries(sc.files).filter(([k])=>!k.includes("@") && (NEED.hmax || k !== "hmax"));   // v46: 屋上の高さ（hmax）はヘリだけ
   const OVM = !!sc.ortho_ov;   // v29: 縮小写真＋近くのページだけ（範囲拡大版）
