@@ -17995,7 +17995,7 @@ function tick(dt){
      先頭が越えた瞬間に判定していたので、線の手前で止まっていても「赤信号を越えました」になった。
      停止線（sg.judge: 車の停止線と停止位置の先の方）を先頭が 3m 越えた時に赤で、線に掛かった時も赤だった場合だけ減点 */
   const jpOf=(g)=>(g.judge!=null?g.judge:g.stop)+3;
-  /* v236: 減点された場所が分かるよう、前後の電停の名前を添える（どこでおかしいか教えてもらうため）。開発者ツールにも信号の番号を出す */
+  /* v237: 減点された場所が分かるよう、前後の電停の名前を添える（どこでおかしいか教えてもらうため）。開発者ツールにも信号の番号を出す */
   const redPlace=(g)=>{ const a=S.stops[S.stopIndex-1], b=S.stops[S.stopIndex];
     try{ console.log("red-line", S.key, "pos", S.pos.toFixed(1), "stop", g.stop.toFixed(1), "judge", jpOf(g).toFixed(1), "g", g.g, "ph", g.ph); }catch(e){}
     return a&&b ? "場所: "+a.name+"〜"+b.name+"の間" : b ? "場所: "+b.name+"の手前" : ""; };
