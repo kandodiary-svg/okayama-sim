@@ -6732,10 +6732,7 @@ const Stream = (() => {
     const chunks = S.scene.chunks.filter(c=>c.file===fk);
     const pages = [...new Set(chunks.filter(c=>c.page!==undefined && c.mat==="tex").map(c=>c.page))];
     if(pages.length) await loadPages(pages);
-    const before = world.children.length;
-    buildChunks(chunks, {[fk]:buf}, S._atlas, S._ortho);
-    if(fk.startsWith("veg@")) Trees.addTile(fk.slice(4));
-    const meshes = world.children.slice(before);
+    const meshes = await BuildQ.run(chunks, {[fk]:buf}, S._atlas, S._ortho, () => { if(fk.startsWith("veg@")) Trees.addTile(fk.slice(4)); });   // v240
     loaded.set(fk, {meshes, pages});
   }
   function unload(fk){
@@ -8120,9 +8117,8 @@ const HiStream = (() => {
     const pages = c.pages, ps = new Set(pages); S._hiAtlas = S._hiAtlas || [];
     await Promise.all(pages.map(async p => { if(!S._hiAtlas[p]) S._hiAtlas[p] = await loadPhoto(S.scene.hiatlas[p], 2); }));
     const chunks = S.scene.chunks.filter(q => q.file === c.file && ps.has(q.page));
-    const before = world.children.length;
-    buildChunks(chunks, { [c.file]: buf }, S._hiAtlas, S._ortho);
-    loaded.set(key, { meshes: world.children.slice(before), pages });
+    const meshes = await BuildQ.run(chunks, { [c.file]: buf }, S._hiAtlas, S._ortho);   // v240
+    loaded.set(key, { meshes, pages });
     setMask(key, true);
   }
   function unload(key){
@@ -10519,15 +10515,14 @@ const RailCut = (() => {
     return false; }
   return { set, apply, near, inHS, mark(g){ done.add(g); }, get n(){ return n; }, get nb(){ return nb; }, log };
 })();
-function buildChunks(chunks, bufs, atlas, ortho){
-  const cutIx = {};
-  for(let c of chunks){
-    if(c.layer==="veg" && Trees.active && (c.nrm!==undefined || c.mat==="color")) continue;   // v48: 木の樹冠・幹は画面側で作る（Trees）。植え込み（cover）だけ使う
-    if(c.layer==="signal" || c.mat==="signs") continue;   // 合成の業種別看板は使用しない。実在の看板は ShopSigns が描画する。
+/* v240: 1 区画ずつ作れるように分けた（中身は前と同じ。遊んでいる間の読み込みで、何コマかに分けて作るため） */
+function buildChunk1(c, chunks, bufs, atlas, ortho, cutIx){
+    if(c.layer==="veg" && Trees.active && (c.nrm!==undefined || c.mat==="color")) return;   // v48: 木の樹冠・幹は画面側で作る（Trees）。植え込み（cover）だけ使う
+    if(c.layer==="signal" || c.mat==="signs") return;   // 合成の業種別看板は使用しない。実在の看板は ShopSigns が描画する。
     if(c.layer==="stop" && typeof StreetProps!=="undefined" && bufs[c.file]) StreetProps.hideOldRoof(c, new Int16Array(bufs[c.file], c.pos, c.count*3), bufs[c.file]);   // v51: 信号機は車線の信号データから画面側で作る（buildSignalsFromTraffic）
     if(c.layer==="cat" && bufs[c.file] && c.col!==undefined) catPoleColor(c, new Int16Array(bufs[c.file], c.pos, c.count*3), new Uint8Array(bufs[c.file], c.col, c.count*4));
-    if(c.layer==="skirt" && EdgeWall.on) continue;   // v117b: 路肩の幕は EdgeWall の壁に置き換える
-    let buf=bufs[c.file]; if(!buf) continue; const geo=new THREE.BufferGeometry();
+    if(c.layer==="skirt" && EdgeWall.on) return;   // v117b: 路肩の幕は EdgeWall の壁に置き換える
+    let buf=bufs[c.file]; if(!buf) return; const geo=new THREE.BufferGeometry();
     Clear.apply(c, buf);   // v107: 車道の上の電柱・柵・植え込みを潰す
     BridgeKit.preCut(c, buf);   // v112: 床版の外へはみ出す古い橋脚
     { const t = Lift.tess(c, buf); if(t){ c = t.c; buf = t.buf; } }   // v102: 持ち上げる所の路面・標示を細かく割る
@@ -10560,7 +10555,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
       if(nb) MarkFix.n+=nb; }
     if(c.layer==="stop"||c.layer==="frn") TramRamps.cut(c, q);   // v99: スロープの上のホームの端の柵
     if((c.layer==="stop"||c.layer==="frn") && Car.G) StopTops.add(c, q);   // v71: 電停のホームの上面（歩く高さ）
-    if(c.layer==="frn" && FgProps.ok && FgProps.take(c, q, buf)) continue;   // v150: 自販機・電柱は写実モデル（FgProps）
+    if(c.layer==="frn" && FgProps.ok && FgProps.take(c, q, buf)) return;   // v150: 自販機・電柱は写実モデル（FgProps）
     geo.setAttribute("position", new THREE.BufferAttribute(q,3));
     if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined) facadeGroundV(c, buf, q);   // v48
     if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined && !/[?&]fcu=0/.test(location.search)) facadeContU(c, buf, q);   // v182
@@ -10602,12 +10597,46 @@ function buildChunks(chunks, bufs, atlas, ortho){
       const mkRP = () => { const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; rp.userData.rebuild = () => RoofProps.build(c, q); world.add(rp);
         const rg = rp.geometry; if(rg && rg.attributes && rg.attributes.position){ const nm = Object.keys(rg.attributes); GeoMem.release(rg, nm, () => { const t = RoofProps.build(c, q), o = {}; for(const k of nm) o[k] = t.geometry.attributes[k].array; t.geometry.dispose(); return o; }); } } return rp; };
       if(RoofLazy.on) RoofLazy.add(c.file, mkRP); else mkRP(); }   // v80: 屋上の設備も GPU に送った後は配列を捨てる   // v55: 屋上の縁・設備
-  }
+}
+function buildChunksEnd(chunks, bufs, atlas, ortho){
   FgProps.flush();   // v150
   for(const f of new Set(chunks.filter(c => c.layer === "road" && bufs[c.file]).map(c => c.file))) RoadFix.build(f, atlas, ortho);   // v86
   // v113d: 踏切を渡る車線に沿うアスファルトの帯（bridges.json lcband。路面の 4.5cm 下。踏切のそばの路面の穴から草の地面が見えていた）。一度だけ作る
   if(!RoadFix.lcb && RoadFix.J && ((BridgeKit.lcband && BridgeKit.lcband.length) || (BridgeKit.lcfill && BridgeKit.lcfill.length))){ RoadFix.lcb = 1; RoadFix.J.files = RoadFix.J.files || {}; RoadFix.J.files["lcband"] = BridgeKit.lcband; RoadFix.J.tri = RoadFix.J.tri || {}; RoadFix.J.tri["lcband"] = BridgeKit.lcfill; RoadFix.build("lcband", atlas, ortho); }   // lcfill: 踏切のまわりの路面の穴を 1m 升で埋めた三角形
 }
+function buildChunks(chunks, bufs, atlas, ortho){
+  const cutIx = {};
+  for(const c of chunks) buildChunk1(c, chunks, bufs, atlas, ortho, cutIx);
+  buildChunksEnd(chunks, bufs, atlas, ortho);
+}
+/* v240: 遊んでいる間の地図の読み込み（Stream・HiStream）は 1 つずつ順に、1 コマ 10ms ほどずつに分けて作る。
+   以前は 1 枚のタイルを一度に作り、道のタイルでは 1〜2 秒画面が止まっていた。作る物・順番は同じで、出来上がりも同じ。
+   始める前（読み込みの画面）は今まで通り一度に作る。?noslice=1 で前の作り方 */
+const BuildQ = (() => {
+  const off = /[?&]noslice=1/.test(location.search); let col = null, tail = Promise.resolve(), n = 0, maxMs = 0;
+  { const wa = world.add.bind(world); world.add = function(...o){ if(col) col.push(...o); return wa(...o); }; }   // 作っている間に world へ足した物を、そのタイルの物として覚える
+  const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+  // chunks を作り、after() も同じ扱いで呼ぶ。足した物の一覧を返す
+  async function run1(chunks, bufs, atlas, ortho, after){
+    const out = [], sliced = !off && window.__playReady, B = 10; let t = performance.now(), t0 = t;
+    const lap = () => { const d = performance.now() - t0; if(d > maxMs) maxMs = d; };
+    col = out;
+    try {
+      const cutIx = {};
+      for(const c of chunks){
+        buildChunk1(c, chunks, bufs, atlas, ortho, cutIx);
+        if(sliced && performance.now() - t > B){ lap(); col = null; await frame(); col = out; t = t0 = performance.now(); }
+      }
+      buildChunksEnd(chunks, bufs, atlas, ortho);
+      if(after) after();
+      lap();
+    } finally { col = null; }
+    n++; return out;
+  }
+  // 順番待ち（前のタイルを作り終えてから次を作る。途中の電柱・自販機の一覧が混ざらないように）
+  function run(chunks, bufs, atlas, ortho, after){ const p = tail.then(() => run1(chunks, bufs, atlas, ortho, after)); tail = p.catch(() => {}); return p; }
+  return { run, get n(){ return n; }, get maxMs(){ return maxMs; } };
+})();
 /* 自動販売機の前面（4 種） */
 let _vendT=null;
 function vendTex(){
@@ -30025,5 +30054,5 @@ async function bootWideWalk(p){
 (PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
-window.__ShaderWarm = ShaderWarm; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
+window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
 })();
