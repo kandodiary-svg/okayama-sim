@@ -61,7 +61,7 @@ class Terrain{
         " g+=k3*cos(dot(k3,p)+wT*1.9)*0.18*(1.0-smoothstep(0.25,1.0,fp/18.6)); g+=k4*cos(dot(k4,p)+wT*2.6)*0.10*(1.0-smoothstep(0.25,1.0,fp/10.2));"+
         " vec3 N=normalize(vec3(-g.x*6.0*fade,1.0,-g.y*6.0*fade)); float ndv=max(dot(N,V),0.0); float fr=0.02+0.98*pow(1.0-ndv,5.0); vec3 R=reflect(-V,N);"+
         " vec3 sky=mix(wHor,wZen,pow(clamp(R.y,0.0,1.0),0.5)); float sp=pow(max(dot(R,normalize(wSun)),0.0),220.0)*1.6+pow(max(dot(R,normalize(wSun)),0.0),24.0)*0.08;"+
-        " vec3 wc=mix(diffuseColor.rgb, sky*0.85, clamp(fr*0.85,0.0,0.75)) + wSunCol*sp*step(0.0,wSun.y)*(1.0-wNight);"+
+        " vec3 wc=mix(diffuseColor.rgb, sky*0.85, clamp(fr*0.85,0.0,0.75)*0.4) + wSunCol*sp*step(0.0,wSun.y)*(1.0-wNight);"+
         " diffuseColor.rgb=mix(diffuseColor.rgb, wc, water); }"+
         (lt?"\n diffuseColor.rgb += texture2D(nlMap, vec2(vUv.x,1.0-vUv.y)).rgb*nlK;":""));
       sh.fragmentShader=f; };
