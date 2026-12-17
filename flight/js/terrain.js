@@ -55,7 +55,10 @@ class Terrain{
         "#ifdef USE_MAP\n float wLum=dot(texelColor.rgb,vec3(0.299,0.587,0.114)); float water=(1.0-step(1.2,vH))*max(smoothstep(0.15,0.25,texelColor.b-texelColor.r)*smoothstep(0.05,0.12,texelColor.b-texelColor.g),1.0-smoothstep(0.06,0.10,wLum));\n#else\n float water=1.0-step(1.2,vH);\n#endif\n"+
         " water*=wK; if(water>0.001){ vec3 V=cameraPosition-vWp; float dist=length(V); V/=dist; vec2 p=vWp.xz+wOff; const float K=0.0030680; float fade=1.0/(1.0+dist/2500.0);"+
         " vec2 g=vec2(0.0); vec2 k1=K*vec2(37.0,11.0), k2=K*vec2(-23.0,61.0), k3=K*vec2(97.0,-53.0), k4=K*vec2(-151.0,-131.0);"+
-        " g+=k1*cos(dot(k1,p)+wT*0.9)*0.55; g+=k2*cos(dot(k2,p)+wT*1.3)*0.35; g+=k3*cos(dot(k3,p)+wT*1.9)*0.18; g+=k4*cos(dot(k4,p)+wT*2.6)*0.10;"+
+        // 画素より細かい波は遠くでは弱めて、縞模様のちらつき（モアレ）を防ぐ
+        " float fp=2.0*dist*0.0015/max(V.y,0.06);"+
+        " g+=k1*cos(dot(k1,p)+wT*0.9)*0.55*(1.0-smoothstep(0.25,1.0,fp/53.0)); g+=k2*cos(dot(k2,p)+wT*1.3)*0.35*(1.0-smoothstep(0.25,1.0,fp/31.0));"+
+        " g+=k3*cos(dot(k3,p)+wT*1.9)*0.18*(1.0-smoothstep(0.25,1.0,fp/18.6)); g+=k4*cos(dot(k4,p)+wT*2.6)*0.10*(1.0-smoothstep(0.25,1.0,fp/10.2));"+
         " vec3 N=normalize(vec3(-g.x*6.0*fade,1.0,-g.y*6.0*fade)); float ndv=max(dot(N,V),0.0); float fr=0.02+0.98*pow(1.0-ndv,5.0); vec3 R=reflect(-V,N);"+
         " vec3 sky=mix(wHor,wZen,pow(clamp(R.y,0.0,1.0),0.5)); float sp=pow(max(dot(R,normalize(wSun)),0.0),220.0)*1.6+pow(max(dot(R,normalize(wSun)),0.0),24.0)*0.08;"+
         " vec3 wc=mix(diffuseColor.rgb, sky*0.85, clamp(fr*0.85,0.0,0.75)) + wSunCol*sp*step(0.0,wSun.y)*(1.0-wNight);"+
