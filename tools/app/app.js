@@ -15719,6 +15719,10 @@ function tick(dt){
      先頭が越えた瞬間に判定していたので、線の手前で止まっていても「赤信号を越えました」になった。
      停止線（sg.judge: 車の停止線と停止位置の先の方）を先頭が 3m 越えた時に赤で、線に掛かった時も赤だった場合だけ減点 */
   const jpOf=(g)=>(g.judge!=null?g.judge:g.stop)+3;
+  /* v237: 減点された場所が分かるよう、前後の電停の名前を添える（どこでおかしいか教えてもらうため）。開発者ツールにも信号の番号を出す */
+  const redPlace=(g)=>{ const a=S.stops[S.stopIndex-1], b=S.stops[S.stopIndex];
+    try{ console.log("red-line", S.key, "pos", S.pos.toFixed(1), "stop", g.stop.toFixed(1), "judge", jpOf(g).toFixed(1), "g", g.g, "ph", g.ph); }catch(e){}
+    return a&&b ? "場所: "+a.name+"〜"+b.name+"の間" : b ? "場所: "+b.name+"の手前" : ""; };
   while(S.sigIndex<S.signals.length && jpOf(S.signals[S.sigIndex]) < old-1) S.sigIndex++;
   const sg=S.signals[S.sigIndex];
   let stTxt="--", stCls="off", dTxt="--";   // v97: 250m 以内に信号が無いときは「進行」と緑ではなく、灯りを消して「--」
@@ -15726,7 +15730,7 @@ function tick(dt){
     if(d<250){ dTxt=Math.max(0,Math.round(d))+" m"; stTxt=sg.block!=null ? ["閉そく 進行","注意","閉そく 停止"][st] : ["進行","注意","停止"][st]; stCls=["green","yellow","red"][st]; }
     const jp=jpOf(sg);
     if(old<=jp-3 && S.pos>jp-3) S._redLine = st===2 ? sg : null;
-    if(old<=jp && S.pos>jp){ if(st===2 && S._redLine===sg){ S.score=Math.max(0,S.score-50); setSubtitle("赤信号を越えました（-50点）。"); } S._redLine=null; S.sigIndex++; }
+    if(old<=jp && S.pos>jp){ if(st===2 && S._redLine===sg){ S.score=Math.max(0,S.score-50); setSubtitle("赤信号を越えました（-50点）。"+redPlace(sg)); } S._redLine=null; S.sigIndex++; }
   }
   $("siglamp").className="siglamp "+stCls; setT("signal-text", stTxt); setT("signal-distance", dTxt);
   const ds=S.cum[S.stopIndex]-S.pos; setT("distance", ds<50?Math.max(-9.9,ds).toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds)); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
