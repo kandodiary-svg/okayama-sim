@@ -4421,9 +4421,10 @@ const Stream = (() => {
     const pages = [...new Set(chunks.filter(c=>c.page!==undefined && c.mat==="tex").map(c=>c.page))];
     if(pages.length) await loadPages(pages);
     const before = world.children.length;
-    buildChunks(chunks, {[fk]:buf}, S._atlas, S._ortho);
+    const _p0 = performance.now(); buildChunks(chunks, {[fk]:buf}, S._atlas, S._ortho); const _p1 = performance.now();
     if(fk.startsWith("veg@")) Trees.addTile(fk.slice(4));
     const meshes = world.children.slice(before);
+    (window.__PST = window.__PST || []).push(["s", fk, Math.round(_p0), Math.round(_p1 - _p0), Math.round(performance.now() - _p1), chunks.length, buf.byteLength]);   /* 計測だけ（公開しない） */
     loaded.set(fk, {meshes, pages});
   }
   function unload(fk){
@@ -5809,7 +5810,8 @@ const HiStream = (() => {
     await Promise.all(pages.map(async p => { if(!S._hiAtlas[p]) S._hiAtlas[p] = await loadPhoto(S.scene.hiatlas[p], 2); }));
     const chunks = S.scene.chunks.filter(q => q.file === c.file && ps.has(q.page));
     const before = world.children.length;
-    buildChunks(chunks, { [c.file]: buf }, S._hiAtlas, S._ortho);
+    const _p0 = performance.now(); buildChunks(chunks, { [c.file]: buf }, S._hiAtlas, S._ortho);
+    (window.__PST = window.__PST || []).push(["h", key, Math.round(_p0), Math.round(performance.now() - _p0), 0, chunks.length, 0]);   /* 計測だけ（公開しない） */
     loaded.set(key, { meshes: world.children.slice(before), pages });
     setMask(key, true);
   }
