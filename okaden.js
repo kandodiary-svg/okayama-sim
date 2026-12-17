@@ -11550,7 +11550,7 @@ const VEHICLES = {
   t3007: { name:"3000形 3007号 KURO", len:12.0, front:12.0, acc:[0,0.6,1.1,1.6,2.0], vmax:40, motor:"dc" },
   // v93: 1000形 MOMO2（MOMO と同じ 2 車体連接の低床車）と、7000形系列の単車（12.5m・高床。塗装は車両ごと＝広告塗装などを簡略化）
   momo2: { name:"1000形 MOMO2", len:18.0, front:8.54, acc:[0,0.9,1.7,2.4,3.0], vmax:50, motor:"vvvf", oneH:true, lv:"momo2" },
-  t7101: { name:"7100形 7101号「たま電車」", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:0 },
+  t7101: { name:"7000形 7001号「たま電車」", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:0 },
   t7301: { name:"7600形 7601号（ラッピング）", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:1 },
   t7701: { name:"7700形 7701号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:2 },
   t8101: { name:"8500形 8501号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:3 },
@@ -11661,7 +11661,7 @@ function VEH(){ return VEHICLES[S.vehicle||"momo"]; }
 
 /* ---------- 一般車（7000形・8000形相当の 12.5m 級単車。塗装は広告ラッピング風の単色＝架空） ---------- */
 const LIVERIES_7000 = [
-  { body:"#eeede8", band:"#e5a766", num:"7101", tama:true },
+  { body:"#eeede8", band:"#e5a766", num:"7001", tama:true },
   // v94: 7601 は桃色がかったクリームの地に、上半分へ桃色の格子と花の柄。裾の上に細い橙の線、前面中央に金の丸い紋
   { body:"#f4e2d2", band:"#e2793a", num:"7601", lattice:"#e48a98", emblem:true, destWhite:true, thin:true },
   { body:"#4d8fd1", band:"#ffffff", num:"7701" },
