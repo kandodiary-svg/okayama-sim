@@ -3991,6 +3991,8 @@ const Env = (() => {
   }
   // ---- 街灯の光（夜・夕方）: 車線に沿って 30m おきの光の粒 ----
   let lamps = null, rain = null, head = null;
+  /* v234: 前照灯の光を先に置いておけるようにする（明るさ 0 なので見た目は同じ。シェーダーの下準備で光の数を始めた後と同じにするため） */
+  function prepHead(){ if(!head){ head = new THREE.SpotLight(0xfff2d8, 0, 90, 0.45, 0.6, 1.2); head.castShadow=false; scene.add(head); scene.add(head.target); } }
   function buildLamps(){
     if(lamps || !Traffic.ready) return;
     // v36: 街灯は「小さく鋭い光源 + 弱いにじみ」。両方向の車線で重なる分は 7m 以内で1本にまとめる。色は LED の白 6割・ナトリウム灯の橙 4割
@@ -4047,7 +4049,7 @@ const Env = (() => {
     buildLamps(); if(lamps){ lamps.visible = p.night > 0.3; lamps.material.opacity = p.night; }
     if(!rain) buildRain(); rain.visible = wet;
     // 自分の車・電車の前照灯（夜・雨）
-    if(!head){ head = new THREE.SpotLight(0xfff2d8, 0, 90, 0.45, 0.6, 1.2); head.castShadow=false; scene.add(head); scene.add(head.target); }
+    prepHead();
     head.intensity = (p.night > 0.3 || wet) ? 1.6 : 0;   // v177: 昼の雪では前照灯の光だまりを出さない（白い雪の上で白く飛ぶ）
     const sb=document.querySelectorAll(".time-opt"); sb.forEach(b=>b.classList.toggle("on", b.dataset.time===st.time));
     document.querySelectorAll(".wx-opt").forEach(b=>b.classList.toggle("on", b.dataset.wx === wx()));   // v188: メニューで 4 つから選ぶ
@@ -4080,7 +4082,7 @@ const Env = (() => {
   function cycleWx(){ setWx(WX[(WX.indexOf(wx()) + 1) % WX.length]); }
   const order=["morning","noon","evening","night"];
   function cycle(){ set(order[(order.indexOf(st.time)+1)%order.length]); }
-  return { patch, set, tick, cycle, st, apply, NIGHT_U, wx, wxName, setWx, cycleWx, get head(){ return head; }, setTimeHook(f){ timeHook = f; } };
+  return { patch, set, tick, cycle, st, apply, prepHead, NIGHT_U, wx, wxName, setWx, cycleWx, get head(){ return head; }, setTimeHook(f){ timeHook = f; } };
 })();
 
 /* ---------------- v41.7: 時計（どのモードでも、画面に「今の時刻」を出す） ----------------
@@ -4195,7 +4197,7 @@ const ServiceTimes = (() => {
 })();
 
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
-async function _memlog(name){ Crumb.set(name); if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
+async function _memlog(name){ Crumb.set(name); ShaderWarm.kick(name); /* v234: 段ごとにシェーダーを前もって作る */ if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
   window.__MEMLOG.push([name, performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : -1, window.__cdpmem ? await window.__cdpmem() : null]); }
 async function loadAll(){
   const serviceTimesReady=ServiceTimes.load();
@@ -4206,12 +4208,13 @@ async function loadAll(){
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
   Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => getJSON("data/ramps.json").then(j => BridgeKit.addRamps(j)).catch(e => { console.warn("ramps", e); })).catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
+  /* v231: 路線バスの経路（data/bus_routes.json）を直したので、版（?v=）を付けて古い控えを使わせない */
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
   /* v209: スマホの軽さ 3・4 は、そのモードで要らない大きなデータを読まない（PC と軽さ 1・2 は今まで通り）。
      軽さ 3 以上: JR の列車・ダイヤ（JR・徒歩モード以外）。軽さ 4: 路面電車・徒歩モードの車の流れ（v212: 徒歩も）、徒歩以外の歩行者 */
   const SKIP = { jr: (LITE_LV >= 3 && !["jr", "walk"].includes(PMODE)) || (LITE_LV >= 4 && PMODE === "walk"), traffic: LITE_LV >= 4 && ["tram", "walk"].includes(PMODE), peds: LITE_LV >= 4 && PMODE !== "walk" };   // v212: 徒歩の軽さ 4 も JR の列車を作らない
   if(SKIP.jr || SKIP.traffic || SKIP.peds) console.log("lite skip", JSON.stringify(SKIP));
-  const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json").catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
+  const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json"+(PAGE_VERSION ? "?v="+PAGE_VERSION : "")).catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
   // v16: "@" の付いたファイル（建物・植生のタイル）は Stream が近くの分だけ読み込む。それ以外は最初に全部読む
   const core = Object.entries(sc.files).filter(([k])=>!k.includes("@") && (NEED.hmax || k !== "hmax"));   // v46: 屋上の高さ（hmax）はヘリだけ
   const OVM = !!sc.ortho_ov;   // v29: 縮小写真＋近くのページだけ（範囲拡大版）
@@ -4346,6 +4349,7 @@ function startGate(){
   const step = () => {
     const it = items(), done = it.filter(x => x[1]).length, all = done === it.length, late = performance.now() - t0 > 90000;
     window.__gate = { wait: Math.round(performance.now() - t0), boot: Math.round(t0), items: it.map(x => x[0] + ":" + (x[1] ? 1 : 0)) };
+    if((all || late) && !ShaderWarm.settled()){ lab.textContent = "表示の準備中…"; PlayOv.set(lab.textContent, 0.99); setTimeout(step, 100); return; }   // v234
     if(all || late){ btn.disabled = false; btn.classList.remove("waiting"); applyMenu(); if(!all){ lab.textContent += "（一部の読み込みが遅れています）"; } if(PAGE === "play") playLaunch(); return; }
     btn.disabled = true; btn.classList.add("waiting");
     const left = it.filter(x => !x[1]).map(x => x[0] + (x[2] ? "（" + x[2] + "）" : "")).join("・");
@@ -9237,7 +9241,7 @@ const VEHICLES = {
   t3007: { name:"3000形 3007号 KURO", len:12.0, front:12.0, acc:[0,0.6,1.1,1.6,2.0], vmax:40, motor:"dc" },
   // v93: 1000形 MOMO2（MOMO と同じ 2 車体連接の低床車）と、7000形系列の単車（12.5m・高床。塗装は車両ごと＝広告塗装などを簡略化）
   momo2: { name:"1000形 MOMO2", len:18.0, front:8.54, acc:[0,0.9,1.7,2.4,3.0], vmax:50, motor:"vvvf", oneH:true, lv:"momo2" },
-  t7101: { name:"7100形 7101号「たま電車」", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:0 },
+  t7101: { name:"7000形 7001号「たま電車」", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:0 },
   t7301: { name:"7600形 7601号（ラッピング）", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:1 },
   t7701: { name:"7700形 7701号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:2 },
   t8101: { name:"8500形 8501号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:3 },
@@ -9348,7 +9352,7 @@ function VEH(){ return VEHICLES[S.vehicle||"momo"]; }
 
 /* ---------- 一般車（7000形・8000形相当の 12.5m 級単車。塗装は広告ラッピング風の単色＝架空） ---------- */
 const LIVERIES_7000 = [
-  { body:"#eeede8", band:"#e5a766", num:"7101", tama:true },
+  { body:"#eeede8", band:"#e5a766", num:"7001", tama:true },
   // v94: 7601 は桃色がかったクリームの地に、上半分へ桃色の格子と花の柄。裾の上に細い橙の線、前面中央に金の丸い紋
   { body:"#f4e2d2", band:"#e2793a", num:"7601", lattice:"#e48a98", emblem:true, destWhite:true, thin:true },
   { body:"#4d8fd1", band:"#ffffff", num:"7701" },
@@ -9944,6 +9948,29 @@ const Trams = (()=>{
 /* ---------- 自動車（AI） ---------- */
 const PLAYER_POS={on:false,x:0,z:0,y:0,r:1,pts:[]};
 const PCAR_REF={o:null};
+/* v235: 路面電車の線路の近さを調べる（S.routes の 4 本の線路を 1m ごとに 4m 四方のます目へ入れる）。
+   車が線路の方へ横に寄らない・路線バスが線路を横切る前に近づく電車を待つ、のに使う */
+const TrackGrid=(()=>{
+  let G=null; const C=4, key=(ix,iz)=>ix*73856093 ^ iz*19349663, _v=new THREE.Vector3();
+  function build(){ const rt=S.routes; if(!rt) return false; const M=new Map();
+    for(const k of ["higashi","seiki","higashi_r","seiki_r"]){ const T=rt[k] && rt[k].track; if(!T) continue;
+      for(let i=0;i+1<T.length;i++){ const a=T[i], b=T[i+1], n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])));
+        for(let j=0;j<n;j++){ const f=j/n, x=a[0]+(b[0]-a[0])*f, z=a[2]+(b[2]-a[2])*f, kk=key(Math.floor(x/C),Math.floor(z/C)); let A=M.get(kk); if(!A){ A=[]; M.set(kk,A); } A.push(x,a[1]+(b[1]-a[1])*f,z); } } }
+    if(!M.size) return false; G=M; return true; }
+  function ready(){ return !!G || build(); }
+  /* 点 (x,y,z) から一番近い線路の中心線までの距離（4m より遠ければ Infinity） */
+  function dist(x,y,z){ if(!ready()) return Infinity; const ix=Math.floor(x/C), iz=Math.floor(z/C); let best=Infinity;
+    for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){ const A=G.get(key(ix+dx,iz+dz)); if(!A) continue;
+      for(let m=0;m<A.length;m+=3){ if(Math.abs(A[m+1]-y)>2.6) continue; const d=Math.hypot(A[m]-x,A[m+2]-z); if(d<best) best=d; } }
+    return best; }
+  /* 経路 P が線路を横切る所（線路の中心から 2.8m 以内に入る所。15m 以上沿って走る所は横切りとしない）: [{s: 入る位置, p: 線路の上の点}] */
+  function crossings(P){ const out=[]; if(!ready()) return out; let s0=-1, bd=Infinity, bp=null;
+    for(let s=0;s<=P.len;s+=1){ pathPt(P,s,_v); const d=dist(_v.x,_v.y,_v.z);
+      if(d<2.8){ if(s0<0){ s0=s; bd=Infinity; } if(d<bd){ bd=d; bp={x:_v.x,y:_v.y,z:_v.z}; } }
+      else if(s0>=0){ if(s-s0<15) out.push({s:s0,p:bp}); s0=-1; } }
+    return out; }
+  return { ready, dist, crossings };
+})();
 const Traffic = (()=>{
   let D=null, segs=[], NL=0, jnode=null, meshes=null, ready=false;
   const cars=[]; const MAXN=240;
@@ -10060,12 +10087,20 @@ const Traffic = (()=>{
   }
   /* v230: 線路の上の点 p へ向かって走ってくる電車（先頭から 35m 以内・秒速 1m より速い）がいるか。徒歩モードで乗る電車・利用者が運転する電車も数える */
   const _tc=new THREE.Vector3(), _td=new THREE.Vector3();
+  /* v235: 電車の進む先（線路の上）を見て、p を通るかで決める。見る長さは電車の速さで 7 秒ぶん（35m 以上）。
+     以前は 35m の円の中だけを見ていたので、40km/h の電車には 3 秒前にしか気づかず、車・バスが電車のすぐ前へ出ていた。
+     別の線路の電車（交差点で向きの違う電車）は、進む先が p を通らないので数えない */
   function tramComing(p){
-    const ok=(x,y,z,dx,dz,v)=>{ if(!(v>1) || Math.abs(y-p.y)>3) return false; const ax=p.x-x, az=p.z-z; return Math.hypot(ax,az)<35 && ax*dx+az*dz>-1; };
-    for(const t of Trams.list){ if(!t.leg || t.retire!=null || t.hold!=null) continue; pathPt(t.leg.P,t.pos,_tc); pathTan(t.leg.P,t.pos,_td); if(ok(_tc.x,_tc.y,_tc.z,_td.x,_td.z,t.v)) return true; }
-    if(Walk.active) for(const l of Walk.svc){ if(l.kind!=="tram" || l.done || !l.pose) continue; if(ok(l.pose.x,l.pose.y,l.pose.z,l.dir.x,l.dir.z,l.v)) return true; }
-    if(S.mode==="tram" && S.track && !Walk.active){ const q=pointAt(S.pos), x=q.x, y=q.y, z=q.z, q2=pointAt(S.pos+2), dx=q2.x-x, dz=q2.z-z, n=Math.hypot(dx,dz)||1;
-      if(ok(x,y,z,dx/n,dz/n,(S.speed||0)/3.6)) return true; }
+    const L=v=>Math.max(35,v*7);
+    const onAhead=(at,y,v,len)=>{ if(!(v>1) || Math.abs(y-p.y)>3) return false; const R=L(v);
+      for(let s=0;s<=Math.min(R,len);s+=2){ const q=at(s); if(Math.abs(q.x-p.x)<3.5 && Math.abs(q.z-p.z)<3.5 && Math.abs(q.y-p.y)<3) return true; } return false; };
+    const far=(x,z,v)=>Math.hypot(p.x-x,p.z-z)>L(v)+6;
+    for(const t of Trams.list){ if(!t.leg || t.retire!=null || t.hold!=null) continue; pathPt(t.leg.P,t.pos,_tc); if(far(_tc.x,_tc.z,t.v)) continue;
+      if(onAhead(s=>pathPt(t.leg.P,t.pos+s,_td),_tc.y,t.v,t.leg.P.len-t.pos)) return true; }
+    if(Walk.active) for(const l of Walk.svc){ if(l.kind!=="tram" || l.done || !l.pose || far(l.pose.x,l.pose.z,l.v)) continue;
+      if(onAhead(s=>pathPt(l.path,l.travel+s,_td),l.pose.y,l.v,l.path.len-l.travel)) return true; }
+    if(S.mode==="tram" && S.track && !Walk.active){ const q=pointAt(S.pos), v=(S.speed||0)/3.6;
+      if(!far(q.x,q.z,v) && onAhead(s=>pointAt(S.pos+s),q.y,v,1e9)) return true; }
     return false;
   }
   function chooseNext(seg,type){
@@ -10091,6 +10126,7 @@ const Traffic = (()=>{
   function dodgeRoom(c, w, L){
     const hw=c.type.w/2+0.15, sg=w>0?1:-1;
     for(let d=-c.type.l/2; d<=L; d+=1.5){ aheadPt(c,d,_q3); const u=w+sg*hw, x=_q3.x+c.dz*u, z=_q3.z-c.dx*u;
+      if(TrackGrid.dist(x,_q3.y,z)<2.0 && !(TrackGrid.dist(_q3.x,_q3.y,_q3.z)<2.0)) return false;   // v235: 線路の方へ寄って電車の前へはみ出さない（もともと線路の上を走る車線は除く）
       if(Car.blocked(x,z,_q3.y)) return false; const k=Car.kindAt(x,z,_q3.y); if(k!==1 && k!==2) return false; }
     return true;
   }
@@ -10777,7 +10813,7 @@ const Traffic = (()=>{
   }
   // 街灯の位置（車線の左 3.2m・高さ 8m・30m おき）
   function segsForLamps(){ const out=[]; for(const g of segs){ if(!g.lane) continue; for(let s=10; s<g.P.len; s+=30){ const q=pathPt(g.P,s), t=pathTan(g.P,s); out.push(q.x+t.z*3.2, q.y+8.0, q.z-t.x*3.2); } } return out; }
-  return {holdBack, init, update, register, reset, startPose, hail, spawnTaxi, dispatchTaxi, curbAt, relocate, routeTaxi, freeTaxi, freeGo, release, isTaxi, spawnW(x,z){ return spawnTable({x,z},0,450).W; }, nearestLane, laneDist, laneNear, locate, segsForLamps, honk, get cars(){ return cars; }, get names(){ return D ? D.names : []; }, get NL(){ return NL; }, get ready(){ return ready; }, get segs(){ return segs; }, get jnode(){ return jnode; }};
+  return {holdBack, tramComing, init, update, register, reset, startPose, hail, spawnTaxi, dispatchTaxi, curbAt, relocate, routeTaxi, freeTaxi, freeGo, release, isTaxi, spawnW(x,z){ return spawnTable({x,z},0,450).W; }, nearestLane, laneDist, laneNear, locate, segsForLamps, honk, get cars(){ return cars; }, get names(){ return D ? D.names : []; }, get NL(){ return NL; }, get ready(){ return ready; }, get segs(){ return segs; }, get jnode(){ return jnode; }};
 })();
 /* ================= バスモード（v11）: 両備バス 西大寺線 岡山駅 → 天満屋 → 県庁前 → 東山 =================
    経路: data/bus.json（OSM の道路・一方通行・停留所の標柱、晴れバスナビの停車順から作成）
@@ -26550,6 +26586,11 @@ const Walk=(()=>{
         const distance=(sg.stop??sg.s)-line.travel;
         if(distance>=0 && distance<gap && sg.g!=null && phaseState(sg.g,sg.ph,S.t)===2) gap=distance;
       }
+      /* v235: 路線バスは、線路を横切る手前で、近づく電車があれば待つ（信号が青でも、右左折で電車の前へ出ていた）。止まりきれない速さならそのまま渡る */
+      if(line.kind==="bus"){
+        if(!line.trkX && TrackGrid.ready()) line.trkX=TrackGrid.crossings(line.path);
+        if(line.trkX) for(const x of line.trkX){ const d=x.s-line.travel; if(d>0.3 && d<26 && d-0.5<gap && line.v*line.v<2*2.2*d && Traffic.tramComing(x.p)) gap=Math.max(0,d-0.5); }
+      }
       if(line.kind!=="jr"){
         const clearance=(line.kind==="bus"?1.1:0.8);
         for(let d=clearance;d<Math.min(gap,4+line.v*2.6);d+=1.3){
@@ -27327,8 +27368,35 @@ const Pause = (() => { let on = false, el = null;
   return { get on(){ return on; }, get held(){ return holds.size > 0; }, set, hold, frameDue }; })();
 window.__Pause = Pause;
 let _skyObj = null;
+/* v234: 読み込み中に、画面に出ている物のシェーダーを前もってまとめて作っておく。GPU の裏で同時に作られ、その間も読み込みは進む。
+   今までは最初の画面を出す時に 1 つずつ作っては待っていた（PC で読み込みの最後に 10〜20 秒止まる一因）。作るシェーダーと見た目は同じ。
+   作り途中の間は、読み込み画面の下の 3D を描かずに待つ（見えない）。拡張（KHR_parallel_shader_compile）の無い端末・スマホ（LITE）・?noshwarm=1 では今まで通り */
+const ShaderWarm = (() => {
+  const gl = renderer.getContext(), ext = PAGE === "play" && !LITE && !/[?&]noshwarm=1/.test(location.search) ? gl.getExtension("KHR_parallel_shader_compile") : null;
+  let pend = [], t0 = 0, n = 0, kicked = false; const WFR = new THREE.Frustum(), WPM = new THREE.Matrix4(), log = [];   // log は確認用: [時刻, 段, 新しく作った数, 光]
+  function kick(st){
+    if(!ext || window.__playReady) return; Env.prepHead(); const before = new Set(renderer.info.programs), ce = renderer.debug.checkShaderErrors, tv = scene.traverse;
+    // 描く時と同じ物だけ（見えていて、カメラの層・視野に入る物）。作るだけで、出来上がりは待たない
+    camera.updateMatrixWorld(); scene.updateMatrixWorld(); WPM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); WFR.setFromProjectionMatrix(WPM);
+    renderer.debug.checkShaderErrors = false;
+    scene.traverse = function(cb){ scene.traverseVisible(o => { if(!o.layers.test(camera.layers)) return;
+      if(o.frustumCulled && ((o.isMesh || o.isLine || o.isPoints) ? !WFR.intersectsObject(o) : o.isSprite ? !WFR.intersectsSprite(o) : false)) return; cb(o); }); };
+    try { renderer.compile(scene, camera); } catch(e){ console.warn("shader warm", e); } finally { renderer.debug.checkShaderErrors = ce; delete scene.traverse; if(scene.traverse !== tv) scene.traverse = tv; }
+    let k = 0; for(const p of renderer.info.programs) if(!before.has(p)){ pend.push(p); k++; } if(k){ n += k; t0 = performance.now(); }
+    let L = ""; scene.traverseVisible(o => { if(o.isLight) L += o.type[0] + (o.castShadow ? "s" : ""); }); log.push([Math.round(performance.now()), st || "", k, L]); }
+  // 描いてよいか（読み込み中、作り途中のシェーダーがある間だけ false。30 秒で打ち切り）
+  function ready(){
+    if(!ext || !pend.length) return true;
+    pend = pend.filter(p => { if(!p.program) return false; if(!gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) return true;
+      if(gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) console.error("THREE.WebGLProgram: shader error (warm)", p.name, gl.getProgramInfoLog(p.program)); return false; });
+    if(pend.length && (window.__playReady || performance.now() - t0 > 30000)) pend = [];
+    return !pend.length; }
+  // 始める前の最後の確認（start の前に一度作り、出来上がるまで待つ）
+  function settled(){ if(!ext) return true; if(!kicked){ kicked = true; kick("gate"); } return ready(); }
+  return { kick, ready, settled, log, get n(){ return n; }, get on(){ return !!ext; } };
+})();
 function loop(now){
-  if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now)){ Snow.frame(0, Env.head); Post.render(scene,camera); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
+  if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now)){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Post.render(scene,camera); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   /* 点検: 車とヘリも入れる。描画が 1 秒 8 コマほどの端末では 0.05 秒で切り詰めていたため、車・ヘリの動きと時計が実際の半分以下の速さになっていた（夕方の空から 8.6 コマで、時計が 10 秒に 4 秒） */
   const driving=S.mode==="bus" || S.mode==="car" || (S.mode==="tram" && S.running) || (S.mode==="heli" && Heli.H.active);
@@ -27367,7 +27435,7 @@ function loop(now){
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
   FgProps.tick(camera.position); FgStreet.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
-  Post.render(scene,camera);   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
+  if(ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
   if(Cab.active){ Mirrors.renderTram(renderer, scene); Cab.update(dt,S); renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; }
@@ -27645,5 +27713,5 @@ async function bootWideWalk(p){
 (PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
-window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
+window.__ShaderWarm = ShaderWarm; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
 })();
