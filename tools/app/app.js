@@ -4208,12 +4208,13 @@ async function loadAll(){
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
   Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => getJSON("data/ramps.json").then(j => BridgeKit.addRamps(j)).catch(e => { console.warn("ramps", e); })).catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
+  /* v231: 路線バスの経路（data/bus_routes.json）を直したので、版（?v=）を付けて古い控えを使わせない */
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
   /* v209: スマホの軽さ 3・4 は、そのモードで要らない大きなデータを読まない（PC と軽さ 1・2 は今まで通り）。
      軽さ 3 以上: JR の列車・ダイヤ（JR・徒歩モード以外）。軽さ 4: 路面電車・徒歩モードの車の流れ（v212: 徒歩も）、徒歩以外の歩行者 */
   const SKIP = { jr: (LITE_LV >= 3 && !["jr", "walk"].includes(PMODE)) || (LITE_LV >= 4 && PMODE === "walk"), traffic: LITE_LV >= 4 && ["tram", "walk"].includes(PMODE), peds: LITE_LV >= 4 && PMODE !== "walk" };   // v212: 徒歩の軽さ 4 も JR の列車を作らない
   if(SKIP.jr || SKIP.traffic || SKIP.peds) console.log("lite skip", JSON.stringify(SKIP));
-  const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json").catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
+  const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json"+(PAGE_VERSION ? "?v="+PAGE_VERSION : "")).catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
   // v16: "@" の付いたファイル（建物・植生のタイル）は Stream が近くの分だけ読み込む。それ以外は最初に全部読む
   const core = Object.entries(sc.files).filter(([k])=>!k.includes("@") && (NEED.hmax || k !== "hmax"));   // v46: 屋上の高さ（hmax）はヘリだけ
   const OVM = !!sc.ortho_ov;   // v29: 縮小写真＋近くのページだけ（範囲拡大版）
@@ -9947,6 +9948,29 @@ const Trams = (()=>{
 /* ---------- 自動車（AI） ---------- */
 const PLAYER_POS={on:false,x:0,z:0,y:0,r:1,pts:[]};
 const PCAR_REF={o:null};
+/* v235: 路面電車の線路の近さを調べる（S.routes の 4 本の線路を 1m ごとに 4m 四方のます目へ入れる）。
+   車が線路の方へ横に寄らない・路線バスが線路を横切る前に近づく電車を待つ、のに使う */
+const TrackGrid=(()=>{
+  let G=null; const C=4, key=(ix,iz)=>ix*73856093 ^ iz*19349663, _v=new THREE.Vector3();
+  function build(){ const rt=S.routes; if(!rt) return false; const M=new Map();
+    for(const k of ["higashi","seiki","higashi_r","seiki_r"]){ const T=rt[k] && rt[k].track; if(!T) continue;
+      for(let i=0;i+1<T.length;i++){ const a=T[i], b=T[i+1], n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])));
+        for(let j=0;j<n;j++){ const f=j/n, x=a[0]+(b[0]-a[0])*f, z=a[2]+(b[2]-a[2])*f, kk=key(Math.floor(x/C),Math.floor(z/C)); let A=M.get(kk); if(!A){ A=[]; M.set(kk,A); } A.push(x,a[1]+(b[1]-a[1])*f,z); } } }
+    if(!M.size) return false; G=M; return true; }
+  function ready(){ return !!G || build(); }
+  /* 点 (x,y,z) から一番近い線路の中心線までの距離（4m より遠ければ Infinity） */
+  function dist(x,y,z){ if(!ready()) return Infinity; const ix=Math.floor(x/C), iz=Math.floor(z/C); let best=Infinity;
+    for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){ const A=G.get(key(ix+dx,iz+dz)); if(!A) continue;
+      for(let m=0;m<A.length;m+=3){ if(Math.abs(A[m+1]-y)>2.6) continue; const d=Math.hypot(A[m]-x,A[m+2]-z); if(d<best) best=d; } }
+    return best; }
+  /* 経路 P が線路を横切る所（線路の中心から 2.8m 以内に入る所。15m 以上沿って走る所は横切りとしない）: [{s: 入る位置, p: 線路の上の点}] */
+  function crossings(P){ const out=[]; if(!ready()) return out; let s0=-1, bd=Infinity, bp=null;
+    for(let s=0;s<=P.len;s+=1){ pathPt(P,s,_v); const d=dist(_v.x,_v.y,_v.z);
+      if(d<2.8){ if(s0<0){ s0=s; bd=Infinity; } if(d<bd){ bd=d; bp={x:_v.x,y:_v.y,z:_v.z}; } }
+      else if(s0>=0){ if(s-s0<15) out.push({s:s0,p:bp}); s0=-1; } }
+    return out; }
+  return { ready, dist, crossings };
+})();
 const Traffic = (()=>{
   let D=null, segs=[], NL=0, jnode=null, meshes=null, ready=false;
   const cars=[]; const MAXN=240;
@@ -10063,12 +10087,20 @@ const Traffic = (()=>{
   }
   /* v230: 線路の上の点 p へ向かって走ってくる電車（先頭から 35m 以内・秒速 1m より速い）がいるか。徒歩モードで乗る電車・利用者が運転する電車も数える */
   const _tc=new THREE.Vector3(), _td=new THREE.Vector3();
+  /* v235: 電車の進む先（線路の上）を見て、p を通るかで決める。見る長さは電車の速さで 7 秒ぶん（35m 以上）。
+     以前は 35m の円の中だけを見ていたので、40km/h の電車には 3 秒前にしか気づかず、車・バスが電車のすぐ前へ出ていた。
+     別の線路の電車（交差点で向きの違う電車）は、進む先が p を通らないので数えない */
   function tramComing(p){
-    const ok=(x,y,z,dx,dz,v)=>{ if(!(v>1) || Math.abs(y-p.y)>3) return false; const ax=p.x-x, az=p.z-z; return Math.hypot(ax,az)<35 && ax*dx+az*dz>-1; };
-    for(const t of Trams.list){ if(!t.leg || t.retire!=null || t.hold!=null) continue; pathPt(t.leg.P,t.pos,_tc); pathTan(t.leg.P,t.pos,_td); if(ok(_tc.x,_tc.y,_tc.z,_td.x,_td.z,t.v)) return true; }
-    if(Walk.active) for(const l of Walk.svc){ if(l.kind!=="tram" || l.done || !l.pose) continue; if(ok(l.pose.x,l.pose.y,l.pose.z,l.dir.x,l.dir.z,l.v)) return true; }
-    if(S.mode==="tram" && S.track && !Walk.active){ const q=pointAt(S.pos), x=q.x, y=q.y, z=q.z, q2=pointAt(S.pos+2), dx=q2.x-x, dz=q2.z-z, n=Math.hypot(dx,dz)||1;
-      if(ok(x,y,z,dx/n,dz/n,(S.speed||0)/3.6)) return true; }
+    const L=v=>Math.max(35,v*7);
+    const onAhead=(at,y,v,len)=>{ if(!(v>1) || Math.abs(y-p.y)>3) return false; const R=L(v);
+      for(let s=0;s<=Math.min(R,len);s+=2){ const q=at(s); if(Math.abs(q.x-p.x)<3.5 && Math.abs(q.z-p.z)<3.5 && Math.abs(q.y-p.y)<3) return true; } return false; };
+    const far=(x,z,v)=>Math.hypot(p.x-x,p.z-z)>L(v)+6;
+    for(const t of Trams.list){ if(!t.leg || t.retire!=null || t.hold!=null) continue; pathPt(t.leg.P,t.pos,_tc); if(far(_tc.x,_tc.z,t.v)) continue;
+      if(onAhead(s=>pathPt(t.leg.P,t.pos+s,_td),_tc.y,t.v,t.leg.P.len-t.pos)) return true; }
+    if(Walk.active) for(const l of Walk.svc){ if(l.kind!=="tram" || l.done || !l.pose || far(l.pose.x,l.pose.z,l.v)) continue;
+      if(onAhead(s=>pathPt(l.path,l.travel+s,_td),l.pose.y,l.v,l.path.len-l.travel)) return true; }
+    if(S.mode==="tram" && S.track && !Walk.active){ const q=pointAt(S.pos), v=(S.speed||0)/3.6;
+      if(!far(q.x,q.z,v) && onAhead(s=>pointAt(S.pos+s),q.y,v,1e9)) return true; }
     return false;
   }
   function chooseNext(seg,type){
@@ -10094,6 +10126,7 @@ const Traffic = (()=>{
   function dodgeRoom(c, w, L){
     const hw=c.type.w/2+0.15, sg=w>0?1:-1;
     for(let d=-c.type.l/2; d<=L; d+=1.5){ aheadPt(c,d,_q3); const u=w+sg*hw, x=_q3.x+c.dz*u, z=_q3.z-c.dx*u;
+      if(TrackGrid.dist(x,_q3.y,z)<2.0 && !(TrackGrid.dist(_q3.x,_q3.y,_q3.z)<2.0)) return false;   // v235: 線路の方へ寄って電車の前へはみ出さない（もともと線路の上を走る車線は除く）
       if(Car.blocked(x,z,_q3.y)) return false; const k=Car.kindAt(x,z,_q3.y); if(k!==1 && k!==2) return false; }
     return true;
   }
@@ -10780,7 +10813,7 @@ const Traffic = (()=>{
   }
   // 街灯の位置（車線の左 3.2m・高さ 8m・30m おき）
   function segsForLamps(){ const out=[]; for(const g of segs){ if(!g.lane) continue; for(let s=10; s<g.P.len; s+=30){ const q=pathPt(g.P,s), t=pathTan(g.P,s); out.push(q.x+t.z*3.2, q.y+8.0, q.z-t.x*3.2); } } return out; }
-  return {holdBack, init, update, register, reset, startPose, hail, spawnTaxi, dispatchTaxi, curbAt, relocate, routeTaxi, freeTaxi, freeGo, release, isTaxi, spawnW(x,z){ return spawnTable({x,z},0,450).W; }, nearestLane, laneDist, laneNear, locate, segsForLamps, honk, get cars(){ return cars; }, get names(){ return D ? D.names : []; }, get NL(){ return NL; }, get ready(){ return ready; }, get segs(){ return segs; }, get jnode(){ return jnode; }};
+  return {holdBack, tramComing, init, update, register, reset, startPose, hail, spawnTaxi, dispatchTaxi, curbAt, relocate, routeTaxi, freeTaxi, freeGo, release, isTaxi, spawnW(x,z){ return spawnTable({x,z},0,450).W; }, nearestLane, laneDist, laneNear, locate, segsForLamps, honk, get cars(){ return cars; }, get names(){ return D ? D.names : []; }, get NL(){ return NL; }, get ready(){ return ready; }, get segs(){ return segs; }, get jnode(){ return jnode; }};
 })();
 /* ================= バスモード（v11）: 両備バス 西大寺線 岡山駅 → 天満屋 → 県庁前 → 東山 =================
    経路: data/bus.json（OSM の道路・一方通行・停留所の標柱、晴れバスナビの停車順から作成）
@@ -26548,6 +26581,11 @@ const Walk=(()=>{
       for(const sg of line.signals){
         const distance=(sg.stop??sg.s)-line.travel;
         if(distance>=0 && distance<gap && sg.g!=null && phaseState(sg.g,sg.ph,S.t)===2) gap=distance;
+      }
+      /* v235: 路線バスは、線路を横切る手前で、近づく電車があれば待つ（信号が青でも、右左折で電車の前へ出ていた）。止まりきれない速さならそのまま渡る */
+      if(line.kind==="bus"){
+        if(!line.trkX && TrackGrid.ready()) line.trkX=TrackGrid.crossings(line.path);
+        if(line.trkX) for(const x of line.trkX){ const d=x.s-line.travel; if(d>0.3 && d<26 && d-0.5<gap && line.v*line.v<2*2.2*d && Traffic.tramComing(x.p)) gap=Math.max(0,d-0.5); }
       }
       if(line.kind!=="jr"){
         const clearance=(line.kind==="bus"?1.1:0.8);
