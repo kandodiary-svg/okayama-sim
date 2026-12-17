@@ -18,7 +18,7 @@ class Terrain{
     this.drawn=[]; this.stat={tiles:0,loading:0,loaded:0};
     this.loader=new THREE.TextureLoader(); this.loader.crossOrigin="";
     this.mats=new Set(); this.nlK={value:0}; this.lcv=null; this.sky=null; this.lightQ=0;
-    // 海・川・湖の水面: 航空写真の「海抜ほぼ0で、青い所かとても暗い所」（写真の海は濃い青か黒に近い）に、空の映り込み・太陽の照り返し・さざ波をのせる（?water=0 で切る）
+    // 海・川・湖の水面: 航空写真の「海抜が低く（岸の近くは地形データが粗いので十数mまで徐々に）、青い所かとても暗い所」（写真の海は濃い青か黒に近い）に、空の映り込み・太陽の照り返し・さざ波をのせる（?water=0 で切る）
     const wq=(typeof location!=="undefined")?new URLSearchParams(location.search).get("water"):null;
     this.wU={ wSun:{value:new THREE.Vector3(0.4,0.7,0.3)}, wSunCol:{value:new THREE.Color(1,0.95,0.85)}, wHor:{value:new THREE.Color(0.64,0.77,0.92)}, wZen:{value:new THREE.Color(0.2,0.42,0.82)},
       wOff:{value:new THREE.Vector2()}, wT:{value:0}, wK:{value:wq==="0"?0:1}, wNight:{value:0} };
@@ -52,7 +52,7 @@ class Terrain{
         .replace("#include <begin_vertex>","#include <begin_vertex>\n vH=position.y; vWp=(modelMatrix*vec4(transformed,1.0)).xyz;");
       let f=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vWp; varying float vH; uniform vec3 wSun,wSunCol,wHor,wZen; uniform vec2 wOff; uniform float wT,wK,wNight;"+(lt?"\nuniform sampler2D nlMap; uniform float nlK;":""));
       f=f.replace("#include <map_fragment>","#include <map_fragment>\n"+
-        "#ifdef USE_MAP\n float wLum=dot(texelColor.rgb,vec3(0.299,0.587,0.114)); float water=(1.0-step(1.2,vH))*max(smoothstep(0.15,0.25,texelColor.b-texelColor.r)*smoothstep(0.05,0.12,texelColor.b-texelColor.g),1.0-smoothstep(0.06,0.10,wLum));\n#else\n float water=1.0-step(1.2,vH);\n#endif\n"+
+        "#ifdef USE_MAP\n float wLum=dot(texelColor.rgb,vec3(0.299,0.587,0.114)); float water=(1.0-smoothstep(2.0,12.0,vH))*max(smoothstep(0.15,0.25,texelColor.b-texelColor.r)*smoothstep(0.05,0.12,texelColor.b-texelColor.g),1.0-smoothstep(0.06,0.10,wLum));\n#else\n float water=1.0-step(1.2,vH);\n#endif\n"+
         " water*=wK; if(water>0.001){ vec3 V=cameraPosition-vWp; float dist=length(V); V/=dist; vec2 p=vWp.xz+wOff; const float K=0.0030680; float fade=1.0/(1.0+dist/2500.0);"+
         " vec2 g=vec2(0.0); vec2 k1=K*vec2(37.0,11.0), k2=K*vec2(-23.0,61.0), k3=K*vec2(97.0,-53.0), k4=K*vec2(-151.0,-131.0);"+
         // 画素より細かい波は遠くでは弱めて、縞模様のちらつき（モアレ）を防ぐ
