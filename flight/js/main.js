@@ -12,7 +12,7 @@ async function init(){
   const scene=new T.Scene(); const camera=new T.PerspectiveCamera(60,1,0.3,400000); scene.add(camera);
   Object.assign(FS,{renderer,scene,camera});
   msg("データ索引を読み込み中…");
-  const [tiles,bidx,apd]=await Promise.all([fetch("data/tiles.json").then(r=>r.json()),fetch("data/bld_index.json").then(r=>r.json()),fetch("data/airports.json").then(r=>r.json())]);
+  const [tiles,bidx,apd]=await Promise.all([fetch("data/tiles.json").then(r=>r.json()),fetch("data/bld_index.json").then(r=>r.json()),fetch("data/airports.json?v=239").then(r=>r.json())]);
   for(const d of Object.values(apd)){ try{ TAXI.addVirtualStands(d); }catch(e){ console.error(e); } }   // 駐機位置データが少ない空港にゲートを補う
   const sky=FS.sky=new Sky(T,scene,renderer);
   FS.wxfx=new WxFx(document.getElementById("rainfx"));
