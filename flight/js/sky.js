@@ -13,10 +13,11 @@ class Sky{
     // 天球
     const g=new THREE.SphereGeometry(1,32,20);
     this.domeMat=new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false, depthTest:false, fog:false,
-      uniforms:{ zen:{value:this.zen}, hor:{value:this.hor}, sunDir:{value:this.sunDir}, night:this.light.night, sunVis:{value:1} },
+      uniforms:{ zen:{value:this.zen}, hor:{value:this.hor}, sunDir:{value:this.sunDir}, night:this.light.night, sunVis:{value:1}, alt:{value:0} },
       vertexShader:"varying vec3 vDir; void main(){ vDir=position; vec4 p=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*p; gl_Position.z=gl_Position.w*0.99999; }",
-      fragmentShader:"varying vec3 vDir; uniform vec3 zen,hor,sunDir; uniform float night; void main(){ vec3 d=normalize(vDir); float e=d.y; "+
-        "float k=pow(clamp(e,0.0,1.0),0.42); vec3 c=mix(hor,zen,k); "+
+      fragmentShader:"varying vec3 vDir; uniform vec3 zen,hor,sunDir; uniform float night,alt; void main(){ vec3 d=normalize(vDir); float e=d.y; "+
+        // 高く上がるほど天頂は濃い青に、地平線のかすみは薄く白っぽい帯に（高度 2〜12km で変わる）
+        "vec3 z2=mix(zen,zen*vec3(0.50,0.62,0.86),alt*(1.0-night)); float k=pow(clamp(e,0.0,1.0),mix(0.42,0.28,alt)); vec3 c=mix(hor,z2,k); "+
         "float below=smoothstep(0.0,-0.12,e); c=mix(c,hor*0.92,below); "+
         "float s=max(dot(d,sunDir),0.0); vec3 sunc=vec3(1.0,0.93,0.78); "+
         "c+=sunc*(pow(s,6.0)*0.10+pow(s,64.0)*0.28)*(1.0-0.9*night); "+
@@ -117,6 +118,7 @@ class Sky{
   }
   update(cam,dt){
     this.dome.position.set(0,0,0);   // カメラ相対描画のためカメラ位置が原点
+    { const y=cam&&isFinite(cam.y)?cam.y:0; this.domeMat.uniforms.alt.value=Math.max(0,Math.min(1,(y-2000)/10000)); }
     this.updateClouds(cam,dt);
   }
 }

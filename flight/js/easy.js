@@ -226,38 +226,40 @@ class Easy{
       const st=s.gs>30?"リバース "+kc("R")+" とブレーキ "+kc("Space","B")+" を押し続ける":(s.gs>2?"ブレーキ "+kc("Space","B")+" で止まる":"停止しました。おつかれさま！");
       rows.push({ico:"🛑",lab:"減速",st:s.gs>2?"act":"ok",txt:st});
     } else if(onG&&!g.stats.liftoff){
-      rows.push({ico:"🧭",lab:"向き",st:"ok",txt:"中心線は自動で保たれます（青いラインに沿って進む）"});
+      rows.push({ico:"🧭",lab:"向き",st:"ok",txt:"中心線は自動で保たれます（青いラインに沿って進む）",chip:"向き（自動）"});
       if(g.autoTO){ const ph={roll:"加速中",rotate:"機首上げ",climb:"上昇中"}[g.autoTO.phase]||""; rows.push({ico:"🤖",lab:"オート離陸",st:"ok",txt:"自動で離陸中（"+ph+"）。止めるには ↑↓ / Space など何かを操作"}); }
-      else rows.push({ico:"🤖",lab:"かんたん離陸",st:"act",txt:kc("Enter")+" を押すと、離陸から上昇・オート航行まで全部おまかせ"});
+      else rows.push({ico:"💡",lab:"かんたん離陸",st:"info",txt:kc("Enter")+" を押すと、離陸から上昇・オート航行まで全部おまかせ"});
       const thr=pil.throttle;
       if(thr<0.85) rows.push({ico:"⚙",lab:"スロットル",st:"act",txt:"上げる "+kc("Shift","PageUp")+" 長押し（"+kc("9")+"＝最大）"});
-      else rows.push({ico:"⚙",lab:"スロットル",st:"ok",txt:"離陸推力。加速中…"});
-      const vr=g.vsp.vr; if(cas>=vr-4) rows.push({ico:"↕",lab:"高さ",st:"act",txt:"いま！ 操縦桿を引いて機首を上げる "+kc("↓","S")+"（約10°）"}); else rows.push({ico:"↕",lab:"高さ",st:"ok",txt:"VR（"+vr+" kt）になったら "+kc("↓","S")+" で引く（いま "+Math.round(cas)+" kt）"});
+      else rows.push({ico:"⚙",lab:"スロットル",st:"ok",txt:"離陸推力。加速中…",chip:"離陸推力"});
+      const vr=g.vsp.vr; if(cas>=vr-4){ const pd=Math.round(s.theta/D2R); rows.push({ico:"↕",lab:"機首上げ",st:"act",txt:"いま！ 操縦桿を引いて機首を上げる "+kc("↓","S")+"（約10°まで）",sub:"いまの機首 "+pd+"°"+(pd>=9?" ／ ちょうどいい。そのまま上昇":"")}); } else rows.push({ico:"↕",lab:"機首上げ",st:"next",txt:"VR（"+vr+" kt）になったら "+kc("↓","S")+" で引く",sub:"いま "+Math.round(cas)+" kt ／ あと "+Math.max(0,Math.round(vr-cas))+" kt"});
     } else if(apOn&&!g.landed){
       { const af=g.autoFlight&&g.af?({climb:"上昇中",cruise:"巡航中",descend:"降下中"}[g.af.phase]||""):""; rows.push({ico:"🤖",lab:g.autoFlight?"オート航行":"オートパイロット",st:"ok",txt:(g.autoFlight?"自動で目的地の滑走路まで飛んでいます"+(af?"（"+af+"）":"")+"。":"作動中（自動で飛んでいます）。")+"自分で操縦するには "+kc("Enter")+" か MCP のボタンで解除"}); }
     } else if(raFt<40&&!onG&&final&&D<3500){
-      rows.push({ico:"🛬",lab:"フレア",st:"act",txt:"操縦桿を少し引いて "+kc("↓","S")+"、スロットルを絞る "+kc("End")+"（アイドル）"});
+      { const sink=Math.round(-s.vs/FT*60); rows.push({ico:"🛬",lab:"フレア（接地の直前）",st:"act",txt:"操縦桿を少し引いて "+kc("↓","S")+"、スロットルを絞る "+kc("End")+"（アイドル）",sub:"高さ "+Math.max(0,Math.round(raFt))+" ft ／ 降下 "+Math.max(0,sink)+" ft/分"+(sink>300?"（もう少し引く）":"（いい感じ）")}); }
     } else {
       // 向き
       const maxBank=(raFt<1500?15:25)*D2R; const want=clamp(err*1.5,-maxBank,maxBank); const d=(want-s.phi)/D2R;
       const deg=Math.round(Math.abs(err)/D2R);
       if(d>6) rows.push({ico:"🧭",lab:"向き",st:"act",txt:"右へ曲がる "+kc("→","D")+"（短く押して、目標の向きになったら離す）",sub:deg>=3?"青いラインまで あと約 "+deg+"° 右":"傾きを調整"});
       else if(d<-6) rows.push({ico:"🧭",lab:"向き",st:"act",txt:"左へ曲がる "+kc("←","A")+"（短く押して、目標の向きになったら離す）",sub:deg>=3?"青いラインまで あと約 "+deg+"° 左":"傾きを調整"});
-      else rows.push({ico:"🧭",lab:"向き",st:"ok",txt:"向きOK（青いラインのほうへ飛んでいます）"});
+      else rows.push({ico:"🧭",lab:"向き",st:"ok",txt:"向きOK（青いラインのほうへ飛んでいます）",chip:"向き"});
       // 高さ
       const lim=final?[-6,6]:[-10,13]; const waitPath=final&&aimAlt>s.pos[1]+20&&raFt>120; const dvs=waitPath?0:clamp((aimAlt-s.pos[1])/Math.max(12,Lk/gs),lim[0],lim[1]); info.vsTgt=dvs/FT*60; const dv=dvs-s.vs; const tgtTxt=Math.abs(dvs)<0.6?"水平":(dvs>0?"上昇 約 ":"降下 約 ")+fmt(Math.abs(Math.round(dvs/FT*60/100)*100))+" ft/分";
       if(dv>2) rows.push({ico:"↕",lab:"高さ",st:"act",txt:"機首を上げる "+kc("↓","S")+"（短く引いて離す）",sub:"目標：" +tgtTxt});
       else if(dv<-2) rows.push({ico:"↕",lab:"高さ",st:"act",txt:"機首を下げる "+kc("↑","W")+"（短く押して離す）",sub:"目標："+tgtTxt});
-      else rows.push({ico:"↕",lab:"高さ",st:"ok",txt:"高さOK（"+tgtTxt+"）",sub:waitPath?"青いラインがこの高さまで降りてくるのを待つ":""});
+      else rows.push({ico:"↕",lab:"高さ",st:"ok",txt:"高さOK（"+tgtTxt+"）",sub:waitPath?"青いラインがこの高さまで降りてくるのを待つ":"",chip:"高さ"});
       // 速度
       const diff=tgtV.mach?(s.mach-tgtV.mach)*590:(cas-tgtV.kt); const nowTxt=tgtV.mach?"M"+s.mach.toFixed(2):Math.round(cas)+" kt"; const tg=tgtV.mach?"M"+tgtV.mach.toFixed(2):Math.round(tgtV.kt)+" kt";
       if(diff<-8) rows.push({ico:"⚙",lab:"速度",st:"act",txt:"スロットルを上げる "+kc("Shift","PageUp")+"（長押し）",sub:"いま "+nowTxt+" ／ 目標 "+tg});
       else if(diff>12) rows.push({ico:"⚙",lab:"速度",st:"act",txt:"スロットルを下げる "+kc("Ctrl","PageDown")+"（長押し）",sub:"いま "+nowTxt+" ／ 目標 "+tg});
-      else rows.push({ico:"⚙",lab:"速度",st:"ok",txt:"速度OK（"+nowTxt+"）"});
+      else rows.push({ico:"⚙",lab:"速度",st:"ok",txt:"速度OK（"+nowTxt+"）",chip:"速度 "+nowTxt});
     }
     // 設定（ギア・フラップなど）
     const cf=g.landed?null:this.config(P,D,cas,raFt,altFt,onG,final);
     if(cf) rows.push(cf);
+    // 接地の手前: フレアの予告
+    if(!apOn&&!g.landed&&final&&!onG&&raFt>=40&&raFt<160&&D<3500) rows.push({ico:"🛬",lab:"もうすぐ接地",st:"info",txt:"高さ 30 ft で "+kc("↓","S")+" を少し引き、"+kc("End")+" でアイドル",sub:"いま "+Math.round(raFt)+" ft"});
     // 進入のすすめ
     if(!apOn&&!g.landed&&P.dst&&final&&!onG&&g.findApproach&&raFt>150) rows.push({ico:"💡",lab:"らくに着陸",st:"info",txt:kc("I")+" キーで ILS 自動進入（ギア・フラップも自動）"});
     this.render(phase,nextName,dNext,err,rows,P);
@@ -294,7 +296,12 @@ class Easy{
     const deg=Math.round(err/D2R); const km=dNext/1000;
     let h='<div class="ez-h"><b>かんたんモード</b><span>'+phase+'</span></div>';
     if(P.next&&!this.game.landed) h+='<div class="ez-t"><div class="ez-arrow" style="transform:rotate('+clamp(deg,-120,120)+'deg)">▲</div><div><div class="ez-n">次の目標：'+nextName+'</div><div class="ez-d">'+(km>=10?km.toFixed(0):km.toFixed(1))+' km ／ '+(Math.abs(deg)<3?"正面":(deg>0?"右 "+deg+"°":"左 "+(-deg)+"°"))+'</div></div></div>';
-    for(const r of rows) h+='<div class="ez-r '+r.st+'"><span class="ez-i">'+r.ico+'</span><div><div class="ez-l">'+r.lab+'</div><div class="ez-x">'+r.txt+'</div>'+(r.sub?'<div class="ez-s">'+r.sub+'</div>':'')+'</div></div>';
+    const rk={act:0,next:1,ok:2,info:3}; const full=[], chips=[];
+    for(const r of rows){ if(r.st==="ok"&&r.chip&&!r.sub) chips.push(r.chip); else full.push(r); }
+    full.sort((a,b)=>(rk[a.st]??2)-(rk[b.st]??2));
+    let first=true;
+    for(const r of full){ const top=first&&r.st==="act"; first=false; h+='<div class="ez-r '+r.st+(top?' top':'')+'"><span class="ez-i">'+r.ico+'</span><div><div class="ez-l">'+(top?'いまやること：':'')+r.lab+'</div><div class="ez-x">'+r.txt+'</div>'+(r.sub?'<div class="ez-s">'+r.sub+'</div>':'')+'</div></div>'; }
+    if(chips.length) h+='<div class="ez-ok">'+chips.map(c=>'<span>✓ '+c+'</span>').join('')+'</div>';
     h+='<div class="ez-f"><kbd>U</kbd> でオン／オフ</div>';
     if(h!==this.last){ el.innerHTML=h; this.last=h; }
   }
