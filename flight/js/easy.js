@@ -260,6 +260,8 @@ class Easy{
     if(cf) rows.push(cf);
     // 接地の手前: フレアの予告
     if(!apOn&&!g.landed&&final&&!onG&&raFt>=40&&raFt<160&&D<3500) rows.push({ico:"🛬",lab:"もうすぐ接地",st:"info",txt:"高さ 30 ft で "+kc("↓","S")+" を少し引き、"+kc("End")+" でアイドル",sub:"いま "+Math.round(raFt)+" ft"});
+    // オートパイロットのまま進入コースに来たのに ILS 進入（APPR）がまだ: 押さないと今の高さのまま滑走路を通り過ぎる
+    if(apOn&&!ap.appr&&!g.autoFlight&&!g.landed&&P.dst&&final&&!onG&&g.findApproach){ const f=g.findApproach(); if(f) rows.push({ico:"🛬",lab:"ILS 進入",st:"act",txt:kc("I")+" キーか MCP の APPR を押す（自動で降下して着陸）",sub:"押さないと、いまの高さのまま飛び続けます"}); }
     // 進入のすすめ
     if(!apOn&&!g.landed&&P.dst&&final&&!onG&&g.findApproach&&raFt>150) rows.push({ico:"💡",lab:"らくに着陸",st:"info",txt:kc("I")+" キーで ILS 自動進入（ギア・フラップも自動）"});
     this.render(phase,nextName,dNext,err,rows,P);
