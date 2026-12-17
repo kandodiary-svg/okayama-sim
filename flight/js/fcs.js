@@ -96,8 +96,13 @@ function compute(c, s, pilot, env, dt){
   }
   // ---- 補助（縦） ----
   const onGround=s.onGround;
+  // 離陸直後の上昇保持: 浮いた瞬間に操縦桿を離しても、水平に戻らず上昇を続ける（約 1500 ft まで。押すと解除）
+  if(onGround){ c.toClimb=false; c.wasGround=true; }
+  else if(c.wasGround){ c.wasGround=false; c.toClimb=true; }
+  if(c.toClimb && (s.radAlt>460 || pIn<-0.03 || ap.on)) c.toClimb=false;
   if(c.assist && !onGround){
     const stickP = Math.abs(pIn)>0.03;
+    if(c.toClimb && !stickP && apGamma==null) c.gammaHold=Math.max(c.gammaHold, 0.10);
     let gdCmd;
     if(apGamma!=null && !stickP){ gdCmd = clamp((apGamma-gammaNow)*c.K.kg, -c.K.gmax, c.K.gmax); c.gammaHold=apGamma; }
     else if(stickP){ gdCmd = pIn*0.05; c.gammaHold=gammaNow; }
