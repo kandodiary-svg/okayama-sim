@@ -12257,7 +12257,7 @@ const Trams = (()=>{
 /* ---------- 自動車（AI） ---------- */
 const PLAYER_POS={on:false,x:0,z:0,y:0,r:1,pts:[]};
 const PCAR_REF={o:null};
-/* v234: 路面電車の線路の近さを調べる（S.routes の 4 本の線路を 1m ごとに 4m 四方のます目へ入れる）。
+/* v235: 路面電車の線路の近さを調べる（S.routes の 4 本の線路を 1m ごとに 4m 四方のます目へ入れる）。
    車が線路の方へ横に寄らない・路線バスが線路を横切る前に近づく電車を待つ、のに使う */
 const TrackGrid=(()=>{
   let G=null; const C=4, key=(ix,iz)=>ix*73856093 ^ iz*19349663, _v=new THREE.Vector3();
@@ -12396,7 +12396,7 @@ const Traffic = (()=>{
   }
   /* v230: 線路の上の点 p へ向かって走ってくる電車（先頭から 35m 以内・秒速 1m より速い）がいるか。徒歩モードで乗る電車・利用者が運転する電車も数える */
   const _tc=new THREE.Vector3(), _td=new THREE.Vector3();
-  /* v234: 電車の進む先（線路の上）を見て、p を通るかで決める。見る長さは電車の速さで 7 秒ぶん（35m 以上）。
+  /* v235: 電車の進む先（線路の上）を見て、p を通るかで決める。見る長さは電車の速さで 7 秒ぶん（35m 以上）。
      以前は 35m の円の中だけを見ていたので、40km/h の電車には 3 秒前にしか気づかず、車・バスが電車のすぐ前へ出ていた。
      別の線路の電車（交差点で向きの違う電車）は、進む先が p を通らないので数えない */
   function tramComing(p){
@@ -12435,7 +12435,7 @@ const Traffic = (()=>{
   function dodgeRoom(c, w, L){
     const hw=c.type.w/2+0.15, sg=w>0?1:-1;
     for(let d=-c.type.l/2; d<=L; d+=1.5){ aheadPt(c,d,_q3); const u=w+sg*hw, x=_q3.x+c.dz*u, z=_q3.z-c.dx*u;
-      if(TrackGrid.dist(x,_q3.y,z)<2.0 && !(TrackGrid.dist(_q3.x,_q3.y,_q3.z)<2.0)) return false;   // v234: 線路の方へ寄って電車の前へはみ出さない（もともと線路の上を走る車線は除く）
+      if(TrackGrid.dist(x,_q3.y,z)<2.0 && !(TrackGrid.dist(_q3.x,_q3.y,_q3.z)<2.0)) return false;   // v235: 線路の方へ寄って電車の前へはみ出さない（もともと線路の上を走る車線は除く）
       if(Car.blocked(x,z,_q3.y)) return false; const k=Car.kindAt(x,z,_q3.y); if(k!==1 && k!==2) return false; }
     return true;
   }
@@ -28891,7 +28891,7 @@ const Walk=(()=>{
         const distance=(sg.stop??sg.s)-line.travel;
         if(distance>=0 && distance<gap && sg.g!=null && phaseState(sg.g,sg.ph,S.t)===2) gap=distance;
       }
-      /* v234: 路線バスは、線路を横切る手前で、近づく電車があれば待つ（信号が青でも、右左折で電車の前へ出ていた）。止まりきれない速さならそのまま渡る */
+      /* v235: 路線バスは、線路を横切る手前で、近づく電車があれば待つ（信号が青でも、右左折で電車の前へ出ていた）。止まりきれない速さならそのまま渡る */
       if(line.kind==="bus"){
         if(!line.trkX && TrackGrid.ready()) line.trkX=TrackGrid.crossings(line.path);
         if(line.trkX) for(const x of line.trkX){ const d=x.s-line.travel; if(d>0.3 && d<26 && d-0.5<gap && line.v*line.v<2*2.2*d && Traffic.tramComing(x.p)) gap=Math.max(0,d-0.5); }
