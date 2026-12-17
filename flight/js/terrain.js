@@ -18,6 +18,10 @@ class Terrain{
     this.drawn=[]; this.stat={tiles:0,loading:0,loaded:0};
     this.loader=new THREE.TextureLoader(); this.loader.crossOrigin="";
     this.mats=new Set(); this.nlK={value:0}; this.lcv=null; this.sky=null; this.lightQ=0;
+    // 海・川・湖の水面: 航空写真の「海抜ほぼ0で青っぽく暗い所」に、空の映り込み・太陽の照り返し・さざ波をのせる（?water=0 で切る）
+    const wq=(typeof location!=="undefined")?new URLSearchParams(location.search).get("water"):null;
+    this.wU={ wSun:{value:new THREE.Vector3(0.4,0.7,0.3)}, wSunCol:{value:new THREE.Color(1,0.95,0.85)}, wHor:{value:new THREE.Color(0.64,0.77,0.92)}, wZen:{value:new THREE.Color(0.2,0.42,0.82)},
+      wOff:{value:new THREE.Vector2()}, wT:{value:0}, wK:{value:wq==="0"?0:1}, wNight:{value:0} };
   }
   // ---------- 夜の街明かり: 航空写真から「建物が多そうな所」を推定して発光テクスチャを作る ----------
   makeLights(n){
@@ -36,10 +40,33 @@ class Terrain{
     const t=new T.DataTexture(out,M,M,T.RGBAFormat); t.generateMipmaps=true; t.minFilter=T.LinearMipmapLinearFilter; t.magFilter=T.LinearFilter; t.wrapS=t.wrapT=T.ClampToEdgeWrapping; t.flipY=false; t.needsUpdate=true; return t;
   }
   attachLights(n){
-    if(!n.mat||!n.tex) return; if(n.lt===undefined){ n.lt=this.makeLights(n); } if(!n.lt||n.ltOn) return; n.ltOn=true; const m=n.mat, self=this;
-    m.onBeforeCompile=sh=>{ sh.uniforms.nlMap={value:n.lt}; sh.uniforms.nlK=this.nlK; sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nuniform sampler2D nlMap; uniform float nlK;").replace("#include <map_fragment>","#include <map_fragment>\n diffuseColor.rgb += texture2D(nlMap, vec2(vUv.x,1.0-vUv.y)).rgb*nlK;"); };
-    m.customProgramCacheKey=()=>"nl"; m.needsUpdate=true;
+    if(!n.mat||!n.tex) return; if(n.lt===undefined){ n.lt=this.makeLights(n); } if(!n.lt||n.ltOn) return; n.ltOn=true;
+    this.patchMat(n.mat,n.lt); n.mat.needsUpdate=true;
   }
+  // 地形の材質に、水面の表現と（あれば）夜の街明かりを足す
+  patchMat(m,lt){
+    const U=this.wU, nlK=this.nlK;
+    m.onBeforeCompile=sh=>{
+      Object.assign(sh.uniforms,U); if(lt){ sh.uniforms.nlMap={value:lt}; sh.uniforms.nlK=nlK; }
+      sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vWp; varying float vH;")
+        .replace("#include <begin_vertex>","#include <begin_vertex>\n vH=position.y; vWp=(modelMatrix*vec4(transformed,1.0)).xyz;");
+      let f=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vWp; varying float vH; uniform vec3 wSun,wSunCol,wHor,wZen; uniform vec2 wOff; uniform float wT,wK,wNight;"+(lt?"\nuniform sampler2D nlMap; uniform float nlK;":""));
+      f=f.replace("#include <map_fragment>","#include <map_fragment>\n"+
+        "#ifdef USE_MAP\n float wLum=dot(texelColor.rgb,vec3(0.299,0.587,0.114)); float water=(1.0-step(1.2,vH))*smoothstep(0.015,0.06,texelColor.b-texelColor.r)*(1.0-smoothstep(0.28,0.42,wLum));\n#else\n float water=1.0-step(1.2,vH);\n#endif\n"+
+        " water*=wK; if(water>0.001){ vec3 V=cameraPosition-vWp; float dist=length(V); V/=dist; vec2 p=vWp.xz+wOff; const float K=0.0030680; float fade=1.0/(1.0+dist/2500.0);"+
+        " vec2 g=vec2(0.0); vec2 k1=K*vec2(37.0,11.0), k2=K*vec2(-23.0,61.0), k3=K*vec2(97.0,-53.0), k4=K*vec2(-151.0,-131.0);"+
+        " g+=k1*cos(dot(k1,p)+wT*0.9)*0.55; g+=k2*cos(dot(k2,p)+wT*1.3)*0.35; g+=k3*cos(dot(k3,p)+wT*1.9)*0.18; g+=k4*cos(dot(k4,p)+wT*2.6)*0.10;"+
+        " vec3 N=normalize(vec3(-g.x*6.0*fade,1.0,-g.y*6.0*fade)); float ndv=max(dot(N,V),0.0); float fr=0.02+0.98*pow(1.0-ndv,5.0); vec3 R=reflect(-V,N);"+
+        " vec3 sky=mix(wHor,wZen,pow(clamp(R.y,0.0,1.0),0.5)); float sp=pow(max(dot(R,normalize(wSun)),0.0),220.0)*1.6+pow(max(dot(R,normalize(wSun)),0.0),24.0)*0.08;"+
+        " vec3 wc=mix(diffuseColor.rgb, sky*0.85, clamp(fr*0.85,0.0,0.75)) + wSunCol*sp*step(0.0,wSun.y)*(1.0-wNight);"+
+        " diffuseColor.rgb=mix(diffuseColor.rgb, wc, water); }"+
+        (lt?"\n diffuseColor.rgb += texture2D(nlMap, vec2(vUv.x,1.0-vUv.y)).rgb*nlK;":""));
+      sh.fragmentShader=f; };
+    m.customProgramCacheKey=()=>lt?"wnl":"w";
+  }
+  // 毎フレーム: 空の色・太陽・時間を水面に渡す（座標は 2048m で折り返して精度を保つ）
+  setWater(sky,cam,dt){ const U=this.wU; U.wSun.value.copy(sky.sunDir); U.wSunCol.value.copy(sky.sunCol); U.wHor.value.copy(sky.hor); U.wZen.value.copy(sky.zen); U.wNight.value=sky.night||0;
+    U.wT.value=(U.wT.value+dt)%(Math.PI*2*200); const P=2048; U.wOff.value.set(((cam.x%P)+P)%P, ((cam.z%P)+P)%P); }
   node(zz,x,y){ const key=zz+"/"+x+"/"+y; let n=this.nodes.get(key); if(n) return n;
     const info=this.byZ[zz]&&this.byZ[zz].get(x+"_"+y); if(!info) return null;
     const size=G.tileSize(zz), o=G.tileOrigin(zz,x,y);
@@ -108,7 +135,7 @@ class Terrain{
     for(let e=0;e<ne;e++){ const e2=(e+1)%ne, a=edge[e], b=edge[e2], c=base+e, d=base+e2; idx[q++]=a; idx[q++]=b; idx[q++]=c; idx[q++]=b; idx[q++]=d; idx[q++]=c; }
     const g=new T.BufferGeometry(); g.setAttribute("position",new T.BufferAttribute(pos.subarray(0,p*3),3)); g.setAttribute("uv",new T.BufferAttribute(uv.subarray(0,p*2),2)); g.setIndex(new T.BufferAttribute(idx.subarray(0,q),1));
     g.boundingSphere=new T.Sphere(new T.Vector3(0,(n.minH+n.maxH)/2,0), Math.hypot(n.size*0.71,(n.maxH-n.minH)/2+sk)+10);
-    const mat=new T.MeshBasicMaterial({map:n.tex||null,side:T.FrontSide,fog:true}); mat.color=n.tex?this.tint:new T.Color((n.maxH>2||n.hd&&n.maxH>1)?0x6d7a5a:0x0e2a40).multiply(this.tint); n.mat=mat; this.mats.add(mat);
+    const mat=new T.MeshBasicMaterial({map:n.tex||null,side:T.FrontSide,fog:true}); mat.color=n.tex?this.tint:new T.Color((n.maxH>2||n.hd&&n.maxH>1)?0x6d7a5a:0x0e2a40).multiply(this.tint); n.mat=mat; this.patchMat(mat,null); this.mats.add(mat);
     const m=new T.Mesh(g,mat); m.frustumCulled=false; m.matrixAutoUpdate=true; m.visible=false; n.mesh=m; n.hh=hh; this.group.add(m); }
   ensureDem(x,z,r){ let ready=true; const zz=this.maxZ; const t0=G.xz2tile(zz,x-r,z-r), t1=G.xz2tile(zz,x+r,z+r);
     for(let ty=t0[1];ty<=t1[1];ty++) for(let tx=t0[0];tx<=t1[0];tx++){ const n=this.node(zz,tx,ty); if(!n) continue; n.lastUsed=this.frame; if(n.demState!==2){ ready=false; this.request(n,-1e9); } } return ready; }
