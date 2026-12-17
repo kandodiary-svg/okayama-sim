@@ -198,7 +198,7 @@ class Airports{
         const a0=tri[0],b1=tri[1],c0=tri[2]; const cy=(zs[b1]-zs[a0])*(xs[c0]-xs[a0])-(xs[b1]-xs[a0])*(zs[c0]-zs[a0]);
         for(let t=0;t<tri.length;t+=3){ if(cy>0) idx.push(b0+tri[t],b0+tri[t+1],b0+tri[t+2]); else idx.push(b0+tri[t],b0+tri[t+2],b0+tri[t+1]); } nv+=n; } };
     for(const w of d.ways){
-      if(w.t==="terminal"&&!/貨物|cargo/i.test(w.name||"")){ const pts=ring2xz(w.g); const h=parseFloat(w.height)||20; this.addTerminal(add,pts,h,H); }
+      if(w.t==="terminal"&&!/貨物|cargo/i.test(w.name||"")){ const pts=ring2xz(w.g); this.addTerminal(add,pts,this.termHeight(w,pts),H); }
       else if(w.t==="terminal"||w.t==="hangar"){ const pts=ring2xz(w.g); const h=parseFloat(w.height)||14; add(pts,h,[0.74,0.75,0.77],3.0,null,{roof:[0.70,0.72,0.74]}); }   // 格納庫と、名前に「貨物」を含む棟は金属壁（屋根は明るい金属）
       else if(w.t==="tower"||w.t==="aircraft_control"){ this.addTower(add,ring2xz(w.g),parseFloat(w.height),H); }
     }
@@ -218,6 +218,13 @@ class Airports{
     const g=new T.BufferGeometry(); g.setAttribute("position",new T.BufferAttribute(new Float32Array(pos),3)); g.setAttribute("nrm",new T.BufferAttribute(new Float32Array(nrm),4)); g.setAttribute("col",new T.BufferAttribute(new Float32Array(col),4));
     g.setIndex(new T.BufferAttribute(new (nv>65535?Uint32Array:Uint16Array)(idx),1));
     const m=new T.Mesh(g,this.B.floatMaterial); m.frustumCulled=false; a.group.add(m); a.bldMesh=m;
+  }
+  // ターミナルの高さ: OSM の height → 階数×4.2 m → 小さな棟（バスで乗るゲート棟など 2500 m² 未満）は 8 m → それ以外 20 m
+  termHeight(w,pts){
+    const h=parseFloat(w.height); if(isFinite(h)&&h>2) return h;
+    const lv=parseFloat(w.lv); if(isFinite(lv)&&lv>0) return lv*4.2+1.5;
+    let a=0; for(let i=0,j=pts.length-1;i<pts.length;j=i++) a+=(pts[j][0]+pts[i][0])*(pts[j][1]-pts[i][1]); a=Math.abs(a)/2;
+    return a<2500?8:20;
   }
   // 旅客ターミナル: 1階（明るい外壁＋窓）、2階より上（ガラスの帯）、最上部（白い帯）を積み、屋根は明るい金属。屋上に設備（室外機など）の箱を置く。
   // 高さが低い棟（10 m 未満）は帯を作らず全面ガラス。
