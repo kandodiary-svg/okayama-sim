@@ -4309,7 +4309,10 @@ const PlayOv = (() => {
 if(PAGE === "play") PlayOv.mk();
 function playLaunch(){
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
-  applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done();
+  applyMenu();
+  /* v239: 始めた直後のカクつきを減らす。始めた後の画面で使うシェーダーを、読み込みの画面を出したまま作り終えてから見せる（見た目は同じ） */
+  if(ShaderWarm.on){ ShaderWarm.launch(() => $("start").click(), () => { PlayOv.hide(); window.__playReady = true; Crumb.ready(); LiteNote.done(); }); return; }
+  PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done();
 }
 function goMenuPage(){ try { Prefs.save(); } catch(e){} location.href = "./"; }
 if(PAGE === "play") document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("#restart,#qf-menu"); if(!b) return; e.preventDefault(); e.stopImmediatePropagation(); try { Snd.hush(); } catch(x){} goMenuPage(); }, true);
@@ -27373,27 +27376,41 @@ let _skyObj = null;
    作り途中の間は、読み込み画面の下の 3D を描かずに待つ（見えない）。拡張（KHR_parallel_shader_compile）の無い端末・スマホ（LITE）・?noshwarm=1 では今まで通り */
 const ShaderWarm = (() => {
   const gl = renderer.getContext(), ext = PAGE === "play" && !LITE && !/[?&]noshwarm=1/.test(location.search) ? gl.getExtension("KHR_parallel_shader_compile") : null;
-  let pend = [], t0 = 0, n = 0, kicked = false; const WFR = new THREE.Frustum(), WPM = new THREE.Matrix4(), log = [];   // log は確認用: [時刻, 段, 新しく作った数, 光]
-  function kick(st){
+  let pend = [], t0 = 0, n = 0, kicked = false, veil = false; const WFR = new THREE.Frustum(), WPM = new THREE.Matrix4(), log = [];   // log は確認用: [時刻, 段, 新しく作った数, 光]
+  function kick(st, all){
     if(!ext || window.__playReady) return; Env.prepHead(); const before = new Set(renderer.info.programs), ce = renderer.debug.checkShaderErrors, tv = scene.traverse;
     // 描く時と同じ物だけ（見えていて、カメラの層・視野に入る物）。作るだけで、出来上がりは待たない
     camera.updateMatrixWorld(); scene.updateMatrixWorld(); WPM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); WFR.setFromProjectionMatrix(WPM);
     renderer.debug.checkShaderErrors = false;
     scene.traverse = function(cb){ scene.traverseVisible(o => { if(!o.layers.test(camera.layers)) return;
-      if(o.frustumCulled && ((o.isMesh || o.isLine || o.isPoints) ? !WFR.intersectsObject(o) : o.isSprite ? !WFR.intersectsSprite(o) : false)) return; cb(o); }); };
+      if(!all && o.frustumCulled && ((o.isMesh || o.isLine || o.isPoints) ? !WFR.intersectsObject(o) : o.isSprite ? !WFR.intersectsSprite(o) : false)) return; cb(o); }); };
     try { renderer.compile(scene, camera); } catch(e){ console.warn("shader warm", e); } finally { renderer.debug.checkShaderErrors = ce; delete scene.traverse; if(scene.traverse !== tv) scene.traverse = tv; }
     let k = 0; for(const p of renderer.info.programs) if(!before.has(p)){ pend.push(p); k++; } if(k){ n += k; t0 = performance.now(); }
     let L = ""; scene.traverseVisible(o => { if(o.isLight) L += o.type[0] + (o.castShadow ? "s" : ""); }); log.push([Math.round(performance.now()), st || "", k, L]); }
   // 描いてよいか（読み込み中、作り途中のシェーダーがある間だけ false。30 秒で打ち切り）
   function ready(){
-    if(!ext || !pend.length) return true;
+    if(veil) return false; if(!ext || !pend.length) return true;
     pend = pend.filter(p => { if(!p.program) return false; if(!gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) return true;
       if(gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) console.error("THREE.WebGLProgram: shader error (warm)", p.name, gl.getProgramInfoLog(p.program)); return false; });
     if(pend.length && (window.__playReady || performance.now() - t0 > 30000)) pend = [];
     return !pend.length; }
   // 始める前の最後の確認（start の前に一度作り、出来上がるまで待つ）
   function settled(){ if(!ext) return true; if(!kicked){ kicked = true; kick("gate"); } return ready(); }
-  return { kick, ready, settled, log, get n(){ return n; }, get on(){ return !!ext; } };
+  /* v239: 始める時。読み込みの画面を出したまま、始めた後の位置で 2 コマ進めて（描かない）から止め、
+     その画面で使うシェーダーを作り、出来上がったら一度描いて（影の分もここで作られる）、読み込みの画面を消す。15 秒で打ち切り */
+  function launch(go, done){
+    const AW = /[?&]warmall=1/.test(location.search);   /* 既定は画面に入る物だけ（全部だと読み込みが長くなり、始めた後に作る数も減らなかった） */
+    PlayOv.set("表示の準備中…", 1); veil = true; const t1 = performance.now(); let f = 0, fin = false;
+    const finish = () => { if(fin) return; fin = true; veil = false; Pause.hold("warm", false); log.push([Math.round(performance.now()), "shown", 0, ""]); done(); };
+    const wait = () => { if(ready() || performance.now() - t1 > 15000){ pend = [];
+        try { Post.render(scene, camera); if(Cab.active){ renderer.autoClear = false; Cab.render(renderer); renderer.autoClear = true; } } catch(e){ console.warn("shader warm draw", e); }
+        requestAnimationFrame(finish); return; }
+      setTimeout(wait, 50); };
+    const step = () => { if(++f < 3){ requestAnimationFrame(step); return; }
+      try { Pause.hold("warm", true); veil = false; kick("launch", AW); } catch(e){ console.warn("shader warm launch", e); } wait(); };
+    try { go(); } catch(e){ veil = false; throw e; }
+    requestAnimationFrame(step); setTimeout(finish, 20000); }
+  return { kick, ready, settled, launch, log, get n(){ return n; }, get on(){ return !!ext; } };
 })();
 function loop(now){
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now)){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Post.render(scene,camera); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
