@@ -226,7 +226,7 @@ class Airports{
     if(h<10){ add(pts,h,[0.80,0.82,0.85],2.0,g,{roof}); }
     else {
       const gf=Math.min(5.0,h*0.30), fas=Math.min(2.2,Math.max(1.2,h*0.10));
-      add(pts,gf,[0.84,0.84,0.82],0.3,g,{noRoof:true});                          // 1階（到着・手荷物の階）
+      add(pts,gf,[0.82,0.82,0.80],0.0,g,{noRoof:true});                          // 1階（到着・手荷物の階）
       add(pts,h-fas,[0.80,0.82,0.85],2.0,g,{y0:g+gf,noRoof:true});                 // ガラスの帯（出発の階）
       add(pts,h,[0.90,0.91,0.92],0.0,g,{y0:g+h-fas,roof});                         // 最上部の白い帯と屋根
     }
