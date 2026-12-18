@@ -29736,6 +29736,15 @@ const ShaderWarm = (() => {
   function settled(){ if(!ext) return true; if(!kicked){ kicked = true; kick("gate"); } return ready(); }
   return { kick, ready, settled, log, get n(){ return n; }, get on(){ return !!ext; } };
 })();
+/* v242: 読み込み中（遊べるようになる前）は、読み込み画面の下でぼかして見えている 3D を 0.5 秒に 1 回だけ描く。
+   今までは 1 秒に約 10 回描いていて、その分だけ地図や建物を作る時間が削られていた。遊び始めてからの描き方と見た目は同じ。
+   動く物や地図の読み込みは毎コマ今まで通り進む。?nothrottle=1 で今まで通り毎コマ描く */
+const LoadDraw = (() => {
+  const on = PAGE === "play" && !/[?&]nothrottle=1/.test(location.search); let last = -1e9, n = 0;
+  function due(now){ if(!on || window.__playReady) return true; if(now - last < 500) return false; last = now; n++; return true; }
+  return { due, get n(){ return n; }, get on(){ return on; } };
+})();
+window.__LoadDraw = LoadDraw;
 function loop(now){
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now)){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Post.render(scene,camera); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
@@ -29776,10 +29785,11 @@ function loop(now){
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
   FgProps.tick(camera.position); FgStreet.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
-  if(ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
-  if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
+  const _drawNow = LoadDraw.due(now);   /* v242: 読み込み中は 0.5 秒に 1 回だけ描く */
+  if(_drawNow && ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
+  if(_drawNow && (S.mode==="car"||S.mode==="bus")) Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
-  if(Cab.active){ Mirrors.renderTram(renderer, scene); Cab.update(dt,S); renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; }
+  if(Cab.active){ if(_drawNow) Mirrors.renderTram(renderer, scene); Cab.update(dt,S); if(_drawNow){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } }
   layoutHud(); Clock.render(); if(S.mode==="bus" && Bus.active) Cab.updateStaff(); TT.tick(dt); TTFind.tick(Math.max(dt,elapsed||0));
   requestAnimationFrame(loop);
 }
