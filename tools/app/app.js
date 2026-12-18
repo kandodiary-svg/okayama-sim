@@ -1665,12 +1665,13 @@ const CityTun = (() => {
   function patch(m){
     if(m.userData.ct43) return m; m.userData.ct43 = 1;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
-    m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|ct43";
+    m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|ct43rt";
     m.onBeforeCompile = (sh, r) => {
       if(prev) prev(sh, r);
-      for(const k in U) sh.uniforms[k] = U[k];
+      for(const k in U) sh.uniforms[k] = U[k]; for(const k in RT_U) sh.uniforms[k] = RT_U[k];   // v242: 鉄道のトンネルの管の中も
       sh.vertexShader = "varying vec3 vCTW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vCTW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      sh.fragmentShader = "uniform vec4 uCT[" + N + "]; uniform float uCTN; uniform vec4 uCTB; varying vec3 vCTW;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+      sh.fragmentShader = "uniform vec4 uCT[" + N + "]; uniform float uCTN; uniform vec4 uCTB; varying vec3 vCTW;\n" + RT_HEAD + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+        ${RT_GLSL("vCTW")}
         if(uCTN > 1.5 && vCTW.x > uCTB.x && vCTW.x < uCTB.z && vCTW.z > uCTB.y && vCTW.z < uCTB.w){
           for(int i = 0; i < ${N - 1}; i++){
             if(float(i) >= uCTN - 1.0) break;
@@ -1695,6 +1696,12 @@ const MWCUT = { tex: null, b: new THREE.Vector4(0, 0, 0, 0) };
 /* v242: 鉄道のトンネル（新幹線・在来線）の管の中の地形を描かない（RailTun が毎フレーム渡す）。点 = [x, レール面, z, 管の半径]（w<0 は区切り）。
    形は管と同じ（下 1.5m 〜 アーチの天井 +0.4m）。区間の端より先（坑口の外）は抜かない */
 const RT_N = 40, RT_U = { uRT: { value: Array.from({ length: RT_N }, () => new THREE.Vector4(0, 0, 0, -1)) }, uRTN: { value: 0 }, uRTB: { value: new THREE.Vector4(0, 0, 0, 0) } };
+const RT_HEAD = "uniform vec4 uRT[" + RT_N + "]; uniform float uRTN; uniform vec4 uRTB;\n";
+const RT_GLSL = (v) => `if(uRTN > 1.5 && ${v}.x > uRTB.x && ${v}.x < uRTB.z && ${v}.z > uRTB.y && ${v}.z < uRTB.w){
+        for(int i = 0; i < ${RT_N - 1}; i++){ if(float(i) >= uRTN - 1.0) break; vec4 a = uRT[i], b = uRT[i + 1]; if(a.w < 0.0 || b.w < 0.0) continue;
+          vec2 ab = b.xz - a.xz; float t = dot(${v}.xz - a.xz, ab) / max(dot(ab, ab), 1e-3); if(t < -0.02 || t > 1.02) continue;
+          float d = length(${v}.xz - (a.xz + ab * t)), y = mix(a.y, b.y, t), R = mix(a.w, b.w, t) + 0.5;
+          if(d < R && ${v}.y > y - 1.5 && ${v}.y < y + 2.6 + sqrt(max(R * R - d * d, 0.0))) discard; } }`;
 function terrainFX(m){
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
   m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|tfx44rt";
@@ -1702,16 +1709,12 @@ function terrainFX(m){
     if(prev) prev(sh, r);
     sh.uniforms.uTun = TUN_U.uTun; sh.uniforms.uTunN = TUN_U.uTunN; sh.uniforms.uCutM = { get value(){ return MWCUT.tex; } }; sh.uniforms.uCutB = { value: MWCUT.b }; for(const k in RT_U) sh.uniforms[k] = RT_U[k];
     sh.vertexShader = "varying vec3 vTW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vTW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    sh.fragmentShader = "uniform vec4 uTun[64]; uniform float uTunN; uniform sampler2D uCutM; uniform vec4 uCutB; uniform vec4 uRT[" + RT_N + "]; uniform float uRTN; uniform vec4 uRTB; varying vec3 vTW;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+    sh.fragmentShader = "uniform vec4 uTun[64]; uniform float uTunN; uniform sampler2D uCutM; uniform vec4 uCutB; varying vec3 vTW;\n" + RT_HEAD + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
       { vec2 cu = (vTW.xz - uCutB.xy) * uCutB.zw; if(uCutB.z > 0.0 && cu.x > 0.0 && cu.y > 0.0 && cu.x < 1.0 && cu.y < 1.0){ vec4 t = texture2D(uCutM, cu); if(t.b > 0.5){ float h = (t.r * 255.0 * 256.0 + t.g * 255.0) / 10.0 - 1000.0; if(vTW.y > h - 0.25 && vTW.y < h + 14.0) discard; } } }
       for(int i = 0; i < 63; i++){ if(float(i) >= uTunN - 1.0) break; vec4 a = uTun[i], b = uTun[i + 1]; if(a.w < 0.0 || b.w < 0.0) continue;
         vec2 ab = b.xz - a.xz; float t = clamp(dot(vTW.xz - a.xz, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0); float d = length(vTW.xz - (a.xz + ab * t)), y = mix(a.y, b.y, t);
         if(d < a.w && vTW.y > y - 1.5 && vTW.y < y + 9.5) discard; }
-      if(uRTN > 1.5 && vTW.x > uRTB.x && vTW.x < uRTB.z && vTW.z > uRTB.y && vTW.z < uRTB.w){
-        for(int i = 0; i < ${RT_N - 1}; i++){ if(float(i) >= uRTN - 1.0) break; vec4 a = uRT[i], b = uRT[i + 1]; if(a.w < 0.0 || b.w < 0.0) continue;
-          vec2 ab = b.xz - a.xz; float t = dot(vTW.xz - a.xz, ab) / max(dot(ab, ab), 1e-3); if(t < -0.02 || t > 1.02) continue;
-          float d = length(vTW.xz - (a.xz + ab * t)), y = mix(a.y, b.y, t), R = mix(a.w, b.w, t) + 0.5;
-          if(d < R && vTW.y > y - 1.5 && vTW.y < y + 2.6 + sqrt(max(R * R - d * d, 0.0))) discard; } }`);
+      ${RT_GLSL("vTW")}`);
   };
   m.needsUpdate = true; return m;
 }
