@@ -23358,8 +23358,8 @@ const RailTun = (() => {
   function collect(){
     for(const r of runs) for(const e of r.ends) drop(e);
     runs = [];
-    const add = (kind, src, flag, n, a, b, samp) => {
-      const r = { kind, src, flag, n, a, b, samp, pts: [], b4: [1e9, 1e9, -1e9, -1e9] }, q = {};
+    const add = (kind, src, flag, n, a, b, samp, ra, rb) => {
+      const r = { kind, src, flag, n, a, b, samp, ra, rb, pts: [], b4: [1e9, 1e9, -1e9, -1e9] }, q = {};
       for(let i = a; ; i = Math.min(b, i + 10)){ samp(i, q); r.pts.push(q.x, q.z, i); r.b4[0] = Math.min(r.b4[0], q.x); r.b4[1] = Math.min(r.b4[1], q.z); r.b4[2] = Math.max(r.b4[2], q.x); r.b4[3] = Math.max(r.b4[3], q.z); if(i >= b) break; }
       r.ends = [{ r, e: a, sg: -1, ext: -1, mesh: null, t: 0 }, { r, e: b, sg: 1, ext: -1, mesh: null, t: 0 }];
       runs.push(r);
@@ -23369,16 +23369,17 @@ const RailTun = (() => {
       for(let i = 0, a = -1; i <= L.n; i++){ const t = i < L.n && L.tun[i]; if(t && a < 0) a = i; if(!t && a >= 0){ const b = i - 1;
           // 管の実際の端（データの外は 20m ごとの区間でできている）
           samp(a, q); const out = !dataIn(q.x, q.z, 2), s = out ? 10 * Math.ceil(a / 10) : a, e = out ? 10 * Math.floor(b / 10) : b;
-          if(e - s >= 2) add("hs", L, L.tun, L.n, s, e, samp); a = -1; } } }
+          if(e - s >= 2) add("hs", L, L.tun, L.n, s, e, samp, a, b); a = -1; } } }
     for(const br of (JX.ready ? JX.BR.values() : [])){ const samp = (i, o) => jxAt(br, i, o);
       for(let i = 0, a = -1; i <= br.n; i++){ const t = i < br.n && br.TN[i]; if(t && a < 0) a = i; if(!t && a >= 0){ const b = i - 1;
           // 管は 4m ごとの区間（区間の始まりの点の印）でできている
-          const s = 2 * Math.ceil(a / 2), e = 2 * Math.floor(b / 2) + 2; if(s * 2 >= br.r0 && e - s >= 2) add("jx", br, br.TN, br.n, s, Math.min(br.n - 1, e), samp); a = -1; } } }
+          const s = 2 * Math.ceil(a / 2), e = 2 * Math.floor(b / 2) + 2; if(s * 2 >= br.r0 && e - s >= 2) add("jx", br, br.TN, br.n, s, Math.min(br.n - 1, e), samp, a, b); a = -1; } } }
   }
   // 坑口の外へ、地面がレール面より上の間だけ管を延ばす（4m ごと、最長 152m。隣のトンネルに届いたらそこまで）
   function extOf(E){ const r = E.r, q = {}, F = Outer.man && Outer.man.far; let k = 0; E.merged = false;
     for(let j = 1; j <= 38; j++){ const i = E.e + E.sg * 2 * j; if(i < 1 || i > r.n - 2) break;
-      if(r.flag[i] || r.flag[i + E.sg]){ k = j; E.merged = true; break; }   // 隣のトンネルまで地面の下: 1 本につなぐ
+      const own = (x) => x >= r.ra && x <= r.rb;   // 同じトンネルの印（管は区間の切れ目でそろえて少し短い）
+      if((r.flag[i] && !own(i)) || (r.flag[i + E.sg] && !own(i + E.sg))){ k = j; E.merged = true; break; }   // 隣のトンネルまで地面の下: 1 本につなぐ
       r.samp(i, q);
       if(isNaN(Outer.h(q.x, q.z)) && !(F && q.x > F[0] && q.x < F[2] && q.z > F[1] && q.z < F[3])) break;   // 高さのタイルがまだ無い（読めたら作り直す）
       if(!(ground(q.x, q.z) - 0.3 > q.y + 0.4)) break; k = j; }
