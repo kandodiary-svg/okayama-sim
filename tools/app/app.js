@@ -23376,7 +23376,7 @@ const RailTun = (() => {
   function extOf(E){ const r = E.r, q = {}, F = Outer.man && Outer.man.far; let k = 0; E.merged = false;
     for(let j = 1; j <= 38; j++){ const i = E.e + E.sg * 2 * j; if(i < 1 || i > r.n - 2) break;
       if(r.flag[i] || r.flag[i + E.sg]){ k = j; E.merged = true; break; }   // 隣のトンネルまで地面の下: 1 本につなぐ
-      r.samp(i, q); if(dataIn(q.x, q.z, 2)) break;
+      r.samp(i, q);
       if(isNaN(Outer.h(q.x, q.z)) && !(F && q.x > F[0] && q.x < F[2] && q.z > F[1] && q.z < F[3])) break;   // 高さのタイルがまだ無い（読めたら作り直す）
       if(!(ground(q.x, q.z) - 0.3 > q.y + 0.4)) break; k = j; }
     return k; }
@@ -23416,7 +23416,7 @@ const RailTun = (() => {
         cand.push({ r, d: Math.sqrt(bd), bi });
         for(const E of r.ends){ r.samp(E.e, _p); const d = Math.hypot(_p.x - c.x, _p.z - c.z);
           if(d > BUILD + 500){ drop(E); E.ext = -1; continue; }
-          if(d < BUILD && (E.ext < 0 || (now - E.t > 3000 && built < 2))){ const k = extOf(E); E.t = now; if(k !== E.ext || !E.mesh){ drop(E); E.ext = k; if(!dataIn(_p.x, _p.z, 2)){ build(E); built++; } } } } }
+          if(d < BUILD && (E.ext < 0 || (now - E.t > 3000 && built < 2))){ const k = extOf(E); E.t = now; if(k !== E.ext || !E.mesh){ drop(E); E.ext = k; build(E); built++; } } } }
       cand.sort((p, q) => p.d - q.d); }
     // カメラが管の中にいるか
     let inR = null, inI = 0;
@@ -23439,7 +23439,7 @@ const RailTun = (() => {
         A[n++].set(0, 0, 0, -1); } }
     U.uRTN.value = n; if(n) U.uRTB.value.set(B[0], B[1], B[2], B[3]);
   }
-  return { tick, get runs(){ return runs; }, grp };
+  return { tick, get runs(){ return runs; }, grp, U: RT_U };
 })();
 window.__RailTun = RailTun;
 
