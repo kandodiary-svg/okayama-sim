@@ -717,7 +717,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     { id:"aeon", poi:"イオンモール岡山", name:"イオンモール岡山", r:110, fee:0, kind:"mall",
       hours:() => [10, 22], last:0, say:"" } ];
   const MEALS = [ { id:"udon", n:"かけうどん・天ぷら", p:690, fill:40 }, { id:"teishoku", n:"日替わり定食", p:1080, fill:60 },
-    { id:"curry", n:"カツカレー", p:1180, fill:65 }, { id:"demikatsu", n:"デミカツ丼（岡山名物）", p:1250, fill:65 }, { id:"parfait", n:"白桃パフェ", p:1380, fill:20, mood:15 } ];
+    { id:"curry", n:"カツカレー", p:1180, fill:65 }, { id:"demikatsu", n:"デミカツ丼（岡山名物）", p:1250, fill:65 }, { id:"parfait", n:"白桃パフェ", p:1380, fill:20, mood:15 }, { id:"coffee", n:"ブレンドコーヒー", p:400, fill:2, mood:5, cafe:true } ];
   const CLOTHES = [ { id:"casual", n:"普段着（シャツとパンツ）", p:6990 }, { id:"suit", n:"スーツ一式", p:29800 }, { id:"work", n:"作業着の上下", p:5980 } ];
   let SPOTS = null, nearSpot = null;
   function spotsFrom(poi){ const L = []; if(!poi) return L;
@@ -730,7 +730,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function memAdd(n, note){ P.mem = P.mem || []; P.mem.push({ d:P.day + Math.floor(S.clock / 86400), t:Math.round(((S.clock % 86400) + 86400) % 86400), n, x:note || "" }); if(P.mem.length > 200) P.mem.splice(0, P.mem.length - 200); }
   function moodAdd(v){ statInit(); P.st.mood = Math.max(0, Math.min(100, (P.st.mood ?? 70) + v)); }
   function spotGo(s){
-    if(s.kind === "mall") return mallPanel(s);
+    if(s.kind === "mall") return enterMall(s);
     if(!spotOpen(s)){ toast(s.name + " は今は入れません（今日は " + hoursText(s) + "）。", 4200); return; }
     const day = P.day + Math.floor(S.clock / 86400); P.vis = P.vis || {};
     if(P.vis[s.id] === day){ toast("今日はもう " + s.name + " に入りました。またいつでも来られます。", 3600); return; }
@@ -740,19 +740,34 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       logMoney(s.name, -s.fee, "入場料"); P.vis[s.id] = day; const first = !(P.mem || []).some(m => m.n === s.name);
       memAdd(s.name, first ? "はじめて来た" : ""); moodAdd(first ? 30 : 18); statAdd2(-1, -4);
       chime(); toast((first ? "はじめての " + s.name + "。" : s.name + "。") + s.say + "（気分が上がりました）", 6500); hudTick(true); save("spot"); }); }
-  function mallPanel(s){ let p = el("life-shop"); if(!p){ shopPanel(false); p = el("life-shop"); }
+  /* v260: モールの中を歩く（lifestore.js の buildMall）。入口は今いる所。出ると同じ所に戻る */
+  function mallHour(){ return (((S.clock % 86400) + 86400) % 86400) / 3600; }
+  function enterMall(s){ const t = mallHour(); if(t < 10 || t >= 22){ toast(s.name + " は閉まっています（専門店 10:00〜21:00、レストラン 11:00〜22:00）。", 4200); return; }
+    const w = Walk.where; if(!w) return; const pl = LifeStore.buildMall(s.name, { CATS, putGLB }); pl.door = { x:w.x, y:Walk.life.y, z:w.z, yaw:Walk.life.yaw - Math.PI }; pl.shop = null; pl.spot = s;
+    enterPlace(pl); chime(); const first = !(P.mem || []).some(m => m.n === s.name); if(first){ memAdd(s.name, "はじめて来た"); moodAdd(8); }
+    toast("ようこそ " + s.name + " へ。奥にフードコート、両側にお店があります。", 4200); }
+  function mallAct(k, cat){ const t = mallHour();
+    if(k === "malldir"){ toast("フロアガイド（1 階）: " + (place.tenants || []).join("・") + "・奥にフードコート（11:00〜22:00）。お店の名前はシミュレーター用の架空の名前です。", 9000); return true; }
+    if(k === "mallcloth"){ if(t < 10 || t >= 21){ toast("服の店は 10:00〜21:00 です。"); return true; } mallPanel(place.spot, { only:"cloth" }); return true; }
+    if(k === "mallfood"){ const m = MEALS.find(v => v.id === cat); if(!m) return true; const open = m.cafe ? t >= 10 && t < 21 : t >= 11 && t < 21.5;
+      if(!open){ toast(m.cafe ? "カフェは 10:00〜21:00 です。" : "フードコートの注文は 11:00〜21:30 です。"); return true; }
+      if(P.money < m.p){ toast("お金が足りません（" + yen(m.p) + "）。"); return true; }
+      ask(m.n + "（" + yen(m.p) + "）を注文しますか？", "注文する", "やめる").then(ok => { if(!ok) return; P.money -= m.p; P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6);
+        logMoney(place && place.name || "イオンモール岡山", -m.p, m.n); chime(); toast(m.n + (m.cafe ? " を飲みました。ほっとしました。" : " を食べました。ごちそうさまでした。"), 3800); hudTick(true); save("meal"); }); return true; }
+    return false; }
+  function mallPanel(s, o){ let p = el("life-shop"); if(!p){ shopPanel(false); p = el("life-shop"); }
     const t = (((S.clock % 86400) + 86400) % 86400) / 3600, rOpen = t >= 11 && t < 21.5, cOpen = t >= 10 && t < 20.75;
     let h = '<button type="button" class="ls-x" data-mx aria-label="閉じる">×</button><b>イオンモール岡山</b><small>レストラン 11:00〜22:00・専門店 10:00〜21:00（値段は目安）・財布 ' + yen(P.money) + "</small>";
-    h += "<b>レストラン</b>" + (rOpen ? MEALS.map(m => '<div class="ls-row"><span>' + esc(m.n) + ' <i>満腹 +' + m.fill + "</i></span><span>" + yen(m.p) + ' <button type="button" data-meal="' + m.id + '"' + (P.money < m.p ? " disabled" : "") + ">食べる</button></span></div>").join("") : "<small>今は閉まっています。</small>");
+    if(!(o && o.only === "cloth")) h += "<b>レストラン</b>" + (rOpen ? MEALS.map(m => '<div class="ls-row"><span>' + esc(m.n) + ' <i>満腹 +' + m.fill + "</i></span><span>" + yen(m.p) + ' <button type="button" data-meal="' + m.id + '"' + (P.money < m.p ? " disabled" : "") + ">食べる</button></span></div>").join("") : "<small>今は閉まっています。</small>");
     h += "<b>服</b>" + (cOpen ? CLOTHES.map(c => '<div class="ls-row"><span>' + esc(c.n) + (P.outfit === c.id ? " <i>着ている</i>" : "") + "</span><span>" + yen(c.p) + ' <button type="button" data-cloth="' + c.id + '"' + (P.money < c.p || P.outfit === c.id ? " disabled" : "") + ">買って着る</button></span></div>").join("") : "<small>今は閉まっています。</small>");
     h += '<button type="button" data-mx>出る</button>';
     p.innerHTML = h; p.hidden = false;
     p.onclick = (e) => { const a = e.target.closest("[data-mx],[data-meal],[data-cloth]"); if(!a) return; e.stopPropagation();
       if(a.dataset.mx !== undefined){ p.hidden = true; p.onclick = null; return; }
       if(a.dataset.meal){ const m = MEALS.find(v => v.id === a.dataset.meal); if(!m || P.money < m.p) return; P.money -= m.p; P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6);
-        logMoney("イオンモール岡山", -m.p, m.n); if(!(P.mem || []).some(v => v.n === "イオンモール岡山")) memAdd("イオンモール岡山", "はじめて来た"); toast(m.n + " を食べました。ごちそうさまでした。", 3800); hudTick(true); save("meal"); mallPanel(s); return; }
+        logMoney("イオンモール岡山", -m.p, m.n); if(!(P.mem || []).some(v => v.n === "イオンモール岡山")) memAdd("イオンモール岡山", "はじめて来た"); toast(m.n + " を食べました。ごちそうさまでした。", 3800); hudTick(true); save("meal"); mallPanel(s, o); return; }
       if(a.dataset.cloth){ const c = CLOTHES.find(v => v.id === a.dataset.cloth); if(!c || P.money < c.p) return; P.money -= c.p; P.outfit = c.id; moodAdd(10);
-        logMoney("イオンモール岡山", -c.p, c.n); pickChar(); toast(c.n + " を買って着替えました。", 3800); hudTick(true); save("cloth"); mallPanel(s); } }; }
+        logMoney("イオンモール岡山", -c.p, c.n); pickChar(); toast(c.n + " を買って着替えました。", 3800); hudTick(true); save("cloth"); mallPanel(s, o); } }; }
 
   /* ---------- 仕事・給料・家賃・公共料金（v255） ----------
      求人は家の近くの実在の位置のコンビニ・スーパー。応募すると翌日 10:00〜12:00 にその店で面接、受かると次の日からシフト。
@@ -837,6 +852,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     ask("払込票 " + P.bills.length + " 枚（" + P.bills.map(b => b.n).join("・") + "）合計 " + yen(tot) + " を現金で払いますか？", "払う", "あとで").then(ok => { if(!ok) return; P.money -= tot; P.bills.forEach(b => logMoney(place ? place.name : "コンビニ", -b.a, b.n + "（払込票）")); P.bills = []; save("bill"); toast("払込票を払いました。"); hudTick(true); }); return true; }
 
   function shopAct(k, cat){
+    if(place && place.kind === "mall"){ mallAct(k, cat); return; }
     if(k === "shelf" && cat === "copy"){ toast("マルチコピー機（白黒 1 枚 10 円の目安）。住民票などの書類は、役所の手続きの段階で使えるようにします。"); return; }
     if(k === "shelf") return shopPanel(true, { cat });
     if(k === "register"){ if(registerJob()) return; if(place && place.kind === "conv" && P.bills && P.bills.length && !basket.length){ payBills(); return; }
@@ -953,7 +969,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       const w = Walk.where, p = el("life-prompt") || (() => { const e = document.createElement("div"); e.id = "life-prompt"; e.hidden = true; e.addEventListener("click", () => promptGo()); document.body.appendChild(e); return e; })();
       shopScanT += dt; if(shopScanT > 0.4){ shopScanT = 0; shopScan(); spotScan(); }
       const nearHome = !!(w && door && !Walk.life.busy && Math.hypot(w.x - door.x, w.z - door.z) < 2.4);
-      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "mall" ? "で食事・買い物" : "に入る（" + yen(nearSpot.fee) + "）") : "";
+      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : "";
       if(p._lab !== lab){ p._lab = lab; p.innerHTML = "<kbd>F</kbd>" + esc(lab); }
       if(p.hidden === !!lab) p.hidden = !lab;
       autoT += dt; if(autoT > 120){ autoT = 0; save("auto"); }
