@@ -6611,6 +6611,7 @@ async function loadAll(){
   Prefs.restore();
   await serviceTimesReady;
   Trams.populate(S.key, S.cum[0]+40, S.vehicle);
+  if(PMODE !== "walk" && PAGE !== "menu" && JR.ready) Walk.stationLite();   // v243: 岡山駅のホーム（徒歩と同じ形）を運転・ヘリなどでも出す
   await _memlog("end");
   $("loadbar").style.width="100%"; startGate();
 }
@@ -10417,6 +10418,29 @@ const PlatCut = (() => {
   }
   return { set, apply, mark(g){ done.add(g); }, get n(){ return n; } };
 })();
+/* v243: 岡山駅の在来線ホームの、PLATEAU から作った上屋・ホームの床・灰色の柱（タイル bldg_plain@-1_-1 の色付きの塊）を消す。
+   上から見ると、上屋が折れた三角形の屋根・跨線橋の切れ端になり、ホームの床が線路にはみ出していた。ホームと上屋は駅の形（Station。徒歩は build、ほかは buildLite）が作る。
+   残すもの: バスターミナル（東口、v > 20）の屋根・青い柱、駅舎の 2 階より上の屋根（u −35〜65 で高さ 12.5m より上）。?stacut=0 で前のまま */
+const StaPlatCut = (() => {
+  const SO = { x: -150, z: -50 }, ST = { x: -0.4843, z: 0.8749 }, SN = { x: 0.8749, z: 0.4843 };   // 岡山駅の座標（Station と同じ）
+  const FLOOR = new Set([1407, 5844, 24240]), ROOF = new Set([1185, 10692]);   // ホームの床の上面・側面、灰色の柱 / 上屋の上面・下面・縁
+  const off = /[?&]stacut=0/.test(location.search); let n = 0;
+  function apply(c, q){
+    if(off || c.file !== "bldg_plain@-1_-1" || c.mat !== "color" || !c.origin || (!FLOOR.has(c.count) && !ROOF.has(c.count))) return 0;
+    const o = c.origin, sc = c.scale, roof = ROOF.has(c.count); let k = 0;
+    for(let t = 0; t + 8 < c.count * 3; t += 9){
+      let umin = 1e9, umax = -1e9, vmax = -1e9, ymin = 1e9;
+      for(let d = 0; d < 9; d += 3){ const x = o[0] + q[t + d] * sc, y = o[1] + q[t + d + 1] * sc, z = o[2] + q[t + d + 2] * sc;
+        const u = (x - SO.x) * ST.x + (z - SO.z) * ST.z, v = (x - SO.x) * SN.x + (z - SO.z) * SN.z;
+        if(u < umin) umin = u; if(u > umax) umax = u; if(v > vmax) vmax = v; if(y < ymin) ymin = y; }
+      if(vmax > 20) continue;   // バスターミナル
+      if(roof && ymin >= 12.5 && umin > -35 && umax < 65) continue;   // 駅舎の屋根
+      for(let d = 3; d < 9; d++) q[t + d] = q[t + (d % 3)];   // 潰す
+      k++; }
+    n += k; return k;
+  }
+  return { apply, get n(){ return n; } };
+})();
 /* v100: 駅のホーム・線路に立つ「謎の建物の壁」を消す。
    PLATEAU の建物（LOD1 の箱）は地面から立ち上げた形なので、駅舎・跨線橋・駅ビル（実物は線路の上にまたがる・線路の脇にある）や、
    位置が数 m ずれた隣の建物が、線路の上・ホームの真ん中に壁として立っていた（岡山駅の新幹線ホーム、北長瀬、法界院など全域）。
@@ -10547,7 +10571,7 @@ function buildChunk1(c, chunks, bufs, atlas, ortho, cutIx){
     try{ q = GroundDrape.shard(c, q); }catch(e){ if(!GroundDrape.err2){ GroundDrape.err2 = 1; console.warn("GroundDrape.shard", e); } }   // v115: 折れた切れ端を潰す
     if(GroundDrape.H && (c.layer === "road" || c.layer === "mark" || c.layer === "skirt") && BridgeKit.LR && BridgeKit.LR.size) q = BridgeKit.lcSnap(c, q);   // v113d: なめらかな面へ置いた後にもう一度踏切のレール面へ（置く時に戻され、坂の線路が路面の下に潜っていた。山陽線 (280,-1048)）
     if(c.layer==="road") AvenueFix.collapse(c, q);
-    if(c.layer==="bldg"){ RailCut.apply(c, q); PlatCut.apply(c, q); }   // v90・v100
+    if(c.layer==="bldg"){ RailCut.apply(c, q); PlatCut.apply(c, q); StaPlatCut.apply(c, q); }   // v90・v100・v243
     // v100: 東口の「岡山駅」の看板（1 枚の板）は、駅の内側（新幹線 21・22番のりば）を向いた面を消す（ホームから裏返しの文字が見えていた）
     if(c.mat === "stationsign"){ const o = c.origin, sc = c.scale; for(let t = 0; t + 8 < c.count * 3; t += 9){ const P = k => [o[0] + q[t + k] * sc, o[1] + q[t + k + 1] * sc, o[2] + q[t + k + 2] * sc], A = P(0), B = P(3), C = P(6);
       const ux = B[0] - A[0], uz = B[2] - A[2], uy = B[1] - A[1], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2], nx = uy * vz - uz * vy, nz = ux * vy - uy * vx;
@@ -26248,8 +26272,55 @@ const Walk=(()=>{
       if(left){ c.textAlign="left"; c.fillText("◀ "+left[0],22,308); c.font="22px Arial,sans-serif"; c.fillText(left[1],58,340); c.font="bold 34px "+JPF; }
       if(right){ c.textAlign="right"; c.fillText(right[0]+" ▶",w-22,308); c.font="22px Arial,sans-serif"; c.fillText(right[1],w-58,340); }
     });
+    /* v243: 徒歩以外のモード（運転・ヘリなど）でも、岡山駅の在来線ホーム 4 面と新幹線ホーム 2 面を徒歩と同じ形（StaKit の床・縁・点字ブロック・鉄骨の上屋）で出す。
+       以前は PLATEAU から作った上屋（折れた三角形の屋根・跨線橋の切れ端）とはみ出したホームの床が見えていた（それは StaPlatCut で消す）。
+       改札・看板・階段・ベンチなどは作らない（軽くするため）。徒歩で駅を作る時（build）は、これを外してから作る。?stalite=0 で前のまま */
+    let liteRoot=null;
+    function buildLite(){
+      if(built || liteRoot || !JR.ready || typeof StaKit==="undefined" || /[?&]stalite=0/.test(location.search)) return;
+      const t0=performance.now();
+      const root=new THREE.Group(); root.position.set(O.x,0,O.z); root.rotation.y=Math.atan2(T.x,T.z); root.name="okayamaStationLite";
+      const band=StaKit.paint(0x0a62b4,.45,.2);
+      // 屋根の下の陰り（頂点ごとにキットの屋根を全部見る計算）は付けない。付けると読み込みが数秒〜数十秒のびた。上屋の影は日の光の影で出る
+      const done=K=>{ K.blocks.length=0; K.roofs.length=0; K.build(root,{name:"stakit"}); };
+      // trackFn は呼ぶたびに点を頭から探すので、0.5m ごとの表にして引く（砂利・上屋で何十万回も呼ぶ。そのままでは 40 秒近くかかった）
+      const FT=(key,ti)=>{ const tr=trackFn(key,ti); if(!tr) return null; const a=-430, st=0.5, n=Math.ceil(860/st)+1, V=new Float32Array(n), Y=new Float32Array(n);
+        for(let i=0;i<n;i++){ V[i]=tr.v(a+i*st); Y[i]=tr.y(a+i*st); }
+        const at=(A,u)=>{ const f=bound((u-a)/st,0,n-1.001), i=Math.floor(f), t=f-i; return A[i]+(A[i+1]-A[i])*t; };
+        return { v:u=>at(V,u), y:u=>at(Y,u) }; };
+      // 線路の間の砂利（build と同じ）
+      { const KS=StaKit.Kit(), TS=[["sanyo",0],["sanyo",1],["uno",0],["uno",1],["kibi",0]].map(([k,t])=>FT(k,t)).filter(Boolean), gm=StaKit.trkCols().bal;
+        if(TS.length){ const hAt=(u,v)=>{ let bt=null,bd=1e9; for(const t of TS){ const d=Math.abs(t.v(u)-v); if(d<bd){bd=d;bt=t;} } const ry=bt.y(u); let gy=-1e9; try{ gy=BridgeKit.gH(...xzOf(u,v)); }catch(e){} return Math.min(ry-0.19,Math.max(ry-0.31,gy+0.03)); };
+          for(let u=-150;u<130;u+=2){ const u2=u+2, vs=TS.map(t=>t.v(u)), v0=Math.min(...vs)-3.2, v1=Math.max(...vs)+3.2;
+            for(let v=v0;v<v1;v+=2){ const w=Math.min(v1,v+2); KS.quad(null,gm,[v,hAt(u,v),u],[v,hAt(u2,v),u2],[w,hAt(u2,w),u2],[w,hAt(u,w),u]); } } } done(KS); }
+      // 在来線の島式ホーム（1・2 / 3・4 / 7・8 / 9・10）。長さ・位置・高さは build と同じ
+      const U0=-100, U1=80;
+      for(const [key,ti,park] of [["sanyo",0,false],["sanyo",1,true],["uno",0,true],["kibi",0,true]]){
+        const tr=FT(key,ti); if(!tr) continue;
+        let ys=0,n=0; for(let u=-40;u<=40;u+=5){ ys+=tr.y(u); n++; }
+        const y=ys/n+1.12, vf=u=>[tr.v(u)+1.55,tr.v(u)+8.35], KS=StaKit.Kit();
+        StaKit.platform(KS,null,{z0:U0,z1:U1,a:u=>vf(u)[0],b:u=>vf(u)[1],y,trackA:true,trackB:park,fenceB:!park,step:1});
+        const xcF=u=>(vf(u)[0]+vf(u)[1])/2, hwF=u=>(vf(u)[1]-vf(u)[0])/2-0.3;
+        for(const [a0,a1] of [[U0,-31],[9,U1]]) StaKit.canopy(KS,null,{z0:a0,z1:a1,y,H:3.25,xc:xcF,hw:hwF,pitch:8,off:a0===U0?4:3,band});
+        done(KS);
+      }
+      // 新幹線の島式ホーム（21・22 / 23・24）。3階の床の高さ YS、u −300〜120（build と同じ。可動柵の切れ目は作らず、柵は続けて立てる）
+      for(const [ti,side] of [[1,1],[0,-1]]){
+        const tr=FT("shinkansen",ti); if(!tr) continue;
+        const su0=-300, su1=120, vf=side>0?(u=>[tr.v(u)+1.8,Math.min(tr.v(u)+10.8,25.6)]):(u=>[tr.v(u)-16.8,tr.v(u)-1.8]), edge=u=>side>0?vf(u)[0]:vf(u)[1], KS=StaKit.Kit();
+        StaKit.platform(KS,null,{z0:su0,z1:su1,a:u=>vf(u)[0],b:u=>vf(u)[1],y:YS,yb:YS-0.6,trackA:side>0,trackB:side<0,fenceA:side<0,fenceB:side>0,step:1});
+        StaKit.screenFence(KS,null,{spans:[[su0,su1]],x:u=>edge(u)+side*0.42,s:side,y:YS});
+        const xcF=u=>(vf(u)[0]+vf(u)[1])/2, hwF=u=>(vf(u)[1]-vf(u)[0])/2+0.35;
+        StaKit.canopy(KS,null,{z0:su0,z1:su1,y:YS,H:4.0,xc:xcF,hw:hwF,pitch:10,off:2.5,colX:side*1.4,band});
+        done(KS);
+      }
+      scene.add(root); liteRoot=root;
+      try { liteDropGeo(root); } catch(e){}
+      console.log("okayama station lite", Math.round(performance.now()-t0), "ms");
+    }
     function build(){
       if(built || !JR.ready) return;
+      if(liteRoot){ scene.remove(liteRoot); liteRoot=null; }   // v243: 徒歩用の駅を作る時は、軽い方（buildLite）を外す
       root=new THREE.Group(); root.position.set(O.x,0,O.z); root.rotation.y=Math.atan2(T.x,T.z); root.name="okayamaStation";
       const ib=IB();
       // 局所座標: x = v、z = u
@@ -26823,7 +26894,7 @@ const Walk=(()=>{
       if(gates){ const t=performance.now()/1000, dt=Math.min(0.1,gateT?t-gateT:0); gateT=t; const on=Math.abs(y-YC)<0.8; for(const R of gates) GateKit.update(R,dt,v,u,on,gateSnd); }   // v184: 改札の扉・表示器
       if(escMesh && Math.hypot(u+11,v+26)<140){ escT=performance.now()/1000; escAnim(escT); } setCut(u>-33 && u<11 && v>-81 && v<27.0 && y>YG-1.5); const t=performance.now(); if(cutIn && t-jrT>1000){ jrT=t; jrScan(); } }
     function eastEntrance(){ build(); if(!built) return null; const [x,z]=xzOf(0,31); return {x,z,y:Car.hAt(x,z),yaw:Math.atan2(-N.x,-N.z)}; }
-    return { build, floor, walk, ceil, belt, platformFor, faceTrack, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;}, get parked(){return parked;}, get floors(){return floors;}, get gates(){return gates;}, parkTrack, stairAt(x,z,y){ const p=pick(x,z,y); return !!(p&&p.f&&typeof p.f.y==="function"); } };
+    return { build, buildLite, floor, walk, ceil, belt, platformFor, faceTrack, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;}, get parked(){return parked;}, get floors(){return floors;}, get gates(){return gates;}, parkTrack, stairAt(x,z,y){ const p=pick(x,z,y); return !!(p&&p.f&&typeof p.f.y==="function"); } };
   })();
 
 
@@ -29659,7 +29730,7 @@ const Walk=(()=>{
     approachExit(){const c=W.car;if(!c)return;const d=c.doors.find(q=>q.ok&&q.landing);if(!d)return;W.lx=d.side*(c.wx-.35);W.lz=d.z;},
     reverse(){const l=wideSession.service;for(let i=0;i<1500&&!wideSession.pending;i++)service(l,.1);if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}return this.state();}
   };
-  return {startWide,get wide(){return wideSession;},start,tick,register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
+  return {startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
 /* ---------------- v98: 時刻表を調べる（K キー・「時刻表検索」ボタン。どのモードでも） ----------------
