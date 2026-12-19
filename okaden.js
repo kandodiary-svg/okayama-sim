@@ -5646,7 +5646,8 @@ const NightL = (() => {
           vec2 q = (vNW.xz - uNLR.xy) / uNLR.z; vec3 nl = vec3(0.0);
           if(uNK > 0.01 && q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) nl = min(texture2D(uNL, q).rgb * 1.25, vec3(0.85)) * uNK;
           vec3 Lh = vNW - uHP; float dh = length(Lh);
-          float sp = uHK * smoothstep(0.80, 0.95, dot(Lh / max(dh, 0.01), uHD)) * smoothstep(1.5, 6.0, dh) / (1.0 + 0.0014 * dh * dh);
+          float sp = uHK * smoothstep(0.80, 0.95, dot(Lh / max(dh, 0.01), uHD)) * smoothstep(1.5, 10.0, dh) / (1.0 + 0.0012 * dh * dh);   /* v247: すぐ手前（6m まで）を控えめに */
+          sp *= 1.0 - 0.5 * smoothstep(0.4, 0.85, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));   /* v247: 雪・白線など白い面では光を控えめに（白く飛ばない） */
           totalEmissiveRadiance += diffuseColor.rgb * (nl + vec3(1.0, 0.95, 0.84) * sp * 2.4);
         }`);
     };
@@ -6169,7 +6170,7 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
       tA += dt; FU.uT.value = tA % 3600; FU.uCam.value.copy(cp);
       FU.uPx.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
       FU.uFar.value = Math.max(60, Math.min(160, scene.fog.far * 0.5));
-      if(head && head.intensity > 0){ FU.uHead.value.set(head.position.x, head.position.y, head.position.z, st.night > 0.3 ? 0.8 : 0); _d.copy(head.target.position).sub(head.position).normalize(); FU.uHeadD.value.copy(_d); } else FU.uHead.value.w = 0;
+      if(head && head.intensity > 0){ FU.uHead.value.set(head.position.x, head.position.y, head.position.z, st.night > 0.3 ? 0.8 * (typeof Env !== "undefined" ? Env.headK() : 1) : 0);   /* v247: 運転席のライトの明るさに合わせる */ _d.copy(head.target.position).sub(head.position).normalize(); FU.uHeadD.value.copy(_d); } else FU.uHead.value.w = 0;
     }
   }
   window.__Snow = { st, P, occ, trk, get flakes(){ return flakes; } };
@@ -6314,6 +6315,15 @@ const Env = (() => {
   }
   // ---- 街灯の光（夜・夕方）: 車線に沿って 30m おきの光の粒 ----
   let lamps = null, rain = null, head = null;
+  /* v247: 前照灯の明るさ（運転中の上の「ライト」ボタンで 5 段。夜・雪の日に近くが白く飛ぶほど明るかったので、標準を前の半分に。最強 = 前と同じ強さ） */
+  const HL_NAME = ["", "最弱", "弱", "標準", "強", "最強"], HL_K = [0, 0.2, 0.35, 0.5, 0.7, 1.0];
+  let hlLv = 3, headOn = false;
+  try { const v = +localStorage.getItem("okaHeadLv"); if(v >= 1 && v <= 5) hlLv = v | 0; } catch(e){}
+  const headK = () => HL_K[hlLv];
+  function hlButtons(){ for(const b of document.querySelectorAll("[data-headlv]")){ const sm = b.querySelector("small"); if(sm) sm.textContent = HL_NAME[hlLv]; b.title = "前照灯の明るさ: " + HL_NAME[hlLv] + "（押すごとに 最弱→弱→標準→強→最強）"; } }
+  function headLv(v){ if(v !== undefined){ hlLv = Math.max(1, Math.min(5, v | 0)); try { localStorage.setItem("okaHeadLv", String(hlLv)); } catch(e){} if(head && headOn) head.intensity = 1.6 * headK(); hlButtons(); } return hlLv; }
+  function hlBind(){ hlButtons(); for(const b of document.querySelectorAll("[data-headlv]")) if(!b._hl){ b._hl = 1; b.addEventListener("click", (e) => { e.stopPropagation(); headLv(hlLv % 5 + 1); b.blur(); }); } }
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", hlBind); else hlBind();
   /* v234: 前照灯の光を先に置いておけるようにする（明るさ 0 なので見た目は同じ。シェーダーの下準備で光の数を始めた後と同じにするため） */
   function prepHead(){ if(!head){ head = new THREE.SpotLight(0xfff2d8, 0, 90, 0.45, 0.6, 1.2); head.castShadow=false; scene.add(head); scene.add(head.target); } }
   function buildLamps(){
@@ -6373,7 +6383,7 @@ const Env = (() => {
     if(!rain) buildRain(); rain.visible = wet;
     // 自分の車・電車の前照灯（夜・雨）
     prepHead();
-    head.intensity = (p.night > 0.3 || wet) ? 1.6 : 0;   // v177: 昼の雪では前照灯の光だまりを出さない（白い雪の上で白く飛ぶ）
+    headOn = p.night > 0.3 || wet; head.intensity = headOn ? 1.6 * headK() : 0;   // v247: 明るさはライトのボタンの段。v177: 昼の雪では前照灯の光だまりを出さない（白い雪の上で白く飛ぶ）
     const sb=document.querySelectorAll(".time-opt"); sb.forEach(b=>b.classList.toggle("on", b.dataset.time===st.time));
     document.querySelectorAll(".wx-opt").forEach(b=>b.classList.toggle("on", b.dataset.wx === wx()));   // v188: メニューで 4 つから選ぶ
   }
@@ -6381,12 +6391,12 @@ const Env = (() => {
   function tick(dt){
     SKY_U.uT.value = performance.now() / 1000; SkyEnv.tick(); if(typeof StaKit !== "undefined") StaKit.tick(camera.position);
     NightL.tick(P[st.time].night);
-    if(head && head.intensity > 0) NightL.head(1, head.position.x, head.position.y, head.position.z, head.target.position.x, head.target.position.y, head.target.position.z); else NightL.head(0);
+    if(head && head.intensity > 0) NightL.head(headK(), head.position.x, head.position.y, head.position.z, head.target.position.x, head.target.position.y, head.target.position.z); else NightL.head(0);
     if(rain && rain.visible){ rain.position.copy(camera.position); rain.position.y = camera.position.y - 20 - ((performance.now()/1000*22) % 20); }
     if(head && head.intensity > 0){
       // 前照灯: 車・バスは車体の前、電車は運転台の前
-      head.distance = 90;
-      if((S.mode==="car"||S.mode==="bus") && Car.C.active){ head.distance = 115; head.intensity = 2.6; const C=Car.C, fx=Math.sin(C.yaw), fz=Math.cos(C.yaw), f=Car.P.len/2;
+      head.distance = 90; head.intensity = 1.6 * headK();
+      if((S.mode==="car"||S.mode==="bus") && Car.C.active){ head.distance = 115; head.intensity = 2.6 * headK(); const C=Car.C, fx=Math.sin(C.yaw), fz=Math.cos(C.yaw), f=Car.P.len/2;
         head.position.set(C.x+fx*f, C.h+0.9, C.z+fz*f); head.target.position.set(C.x+fx*(f+30), C.h, C.z+fz*(f+30)); }
       else if(S.running && S.track){ const p=pointAt(S.pos), t=tangentAt(S.pos); head.position.set(p.x+t.x*0.5, p.y+1.2, p.z+t.z*0.5); head.target.position.set(p.x+t.x*40, p.y, p.z+t.z*40); }
       else if(S.mode==="heli" && Heli.H.active){ const H=Heli.H, fx=Math.sin(H.yaw), fz=Math.cos(H.yaw);   // サーチライト（機首の下から前下方）
@@ -6405,7 +6415,7 @@ const Env = (() => {
   function cycleWx(){ setWx(WX[(WX.indexOf(wx()) + 1) % WX.length]); }
   const order=["morning","noon","evening","night"];
   function cycle(){ set(order[(order.indexOf(st.time)+1)%order.length]); }
-  return { patch, set, tick, cycle, st, apply, prepHead, NIGHT_U, wx, wxName, setWx, cycleWx, get head(){ return head; }, setTimeHook(f){ timeHook = f; } };
+  return { patch, set, tick, cycle, st, apply, prepHead, headK, headLv, NIGHT_U, wx, wxName, setWx, cycleWx, get head(){ return head; }, setTimeHook(f){ timeHook = f; } };
 })();
 
 /* ---------------- v41.7: 時計（どのモードでも、画面に「今の時刻」を出す） ----------------
