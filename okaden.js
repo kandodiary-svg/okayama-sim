@@ -2325,7 +2325,10 @@ const LifeStore = (() => {
   const once = (k, f) => { let v = cache.get(k); if(v === undefined){ v = f(); cache.set(k, v); } return v; };
   const JP = "'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif";
   function canvasTex(w, h, draw){ const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); draw(x, w, h); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; try { t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); } catch(e){} return t; }
-  const M = (o) => new T.MeshStandardMaterial(Object.assign({ roughness:0.55, metalness:0, envMapIntensity:0.15 }, o));
+  // 店の中に点の光は足さない（光の数が変わると街じゅうの材質の描き方を作り直すことになり、初めて入る時に 1〜2 分止まった）。
+  // 代わりに材質そのものを自分の色で少し光らせて、店の明るさを出す（外の時間・天気に左右されない）
+  const EM = 0.42;
+  const M = (o) => { const m = new T.MeshStandardMaterial(Object.assign({ roughness:0.55, metalness:0, envMapIntensity:0.15 }, o)); if(!o || o.emissive === undefined){ if(m.map){ m.emissiveMap = m.map; m.emissive.setRGB(EM, EM, EM); } else m.emissive.copy(m.color).multiplyScalar(EM); } return m; };
   function fitText(x, s, cx, cy, maxW, size, color, weight){ x.fillStyle = color; x.font = (weight || "bold") + " " + size + "px " + JP; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(s, cx, cy, maxW); }
   function vText(x, s, cx, cy, size, color){ x.fillStyle = color; x.font = "bold " + size + "px " + JP; x.textAlign = "center"; x.textBaseline = "middle"; const n = s.length; for(let i = 0; i < n; i++) x.fillText(s[i], cx, cy + (i - (n - 1) / 2) * size * 1.02); }
   let seedR = 1; const rnd = () => (seedR = (seedR * 9301 + 49297) % 233280) / 233280;
@@ -2419,6 +2422,24 @@ const LifeStore = (() => {
   function shade(hex, a){ const c = new T.Color(hex); const k = a / 100; c.r = Math.max(0, Math.min(1, c.r + k)); c.g = Math.max(0, Math.min(1, c.g + k)); c.b = Math.max(0, Math.min(1, c.b + k)); return "#" + c.getHexString(); }
   const N = { pet:DRINK.length, pet2:BIG.length, can:CANS.length, cup:CUPS.length, oni:ONIS.length, sand:SANDS.length, bento:BENTOS.length, bag:SNACK.length, bread:BREAD.length, goods:GOODS.length, food:FOOD.length, mag:MAGS.length, milk:4, tray:8, egg:1, tofu:4, rice:1 };
 
+  /* ---------- 野菜・果物（形と表面の絵） ---------- */
+  function mergeGeos(list){ const parts = list.map(q => q.index ? q.toNonIndexed() : q); const out = new T.BufferGeometry();
+    for(const k of ["position", "normal", "uv"]){ const n = parts.reduce((a, q) => a + q.attributes[k].array.length, 0), A = new Float32Array(n); let o = 0; for(const q of parts){ A.set(q.attributes[k].array, o); o += q.attributes[k].array.length; } out.setAttribute(k, new T.BufferAttribute(A, k === "uv" ? 2 : 3)); } return out; }
+  const sphereTex = (key, draw) => once("t:pr" + key, () => canvasTex(128, 64, draw));
+  function produce(kind){ return once("pr:" + kind, () => {
+    const sph = (r, sx, sy) => { const q = new T.SphereGeometry(r, 12, 9); q.scale(sx || 1, sy || 1, sx || 1); q.translate(0, r * (sy || 1), 0); return q; };
+    const spots = (q, w, h, c, n, sz) => { for(let i = 0; i < n; i++){ q.fillStyle = c; q.fillRect(Math.random() * w, Math.random() * h, sz || 2, sz || 2); } };
+    if(kind === "cabbage") return { g:sph(0.085, 1, 0.88), m:M({ roughness:0.7, map:sphereTex(kind, (q, w, h) => { const gr = q.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#c9e3a0"); gr.addColorStop(1, "#6fa64a"); q.fillStyle = gr; q.fillRect(0, 0, w, h); q.strokeStyle = "rgba(240,250,220,.7)"; q.lineWidth = 1.5; for(let i = 0; i < 14; i++){ const x0 = Math.random() * w; q.beginPath(); q.moveTo(x0, 0); q.quadraticCurveTo(x0 + 8, h * 0.5, x0 + (Math.random() - 0.5) * 30, h); q.stroke(); } }) }), r:0.085 };
+    if(kind === "onion"){ const q = lathe([[0, 0], [0.02, 0.003], [0.04, 0.02], [0.045, 0.04], [0.038, 0.062], [0.02, 0.078], [0.006, 0.09], [0.002, 0.1], [0, 0.1]], 12); return { g:q, m:M({ roughness:0.6, map:once("t:onion", () => canvasTex(128, 64, (c, w, h) => { c.fillStyle = "#c99550"; c.fillRect(0, 0, w, h); c.strokeStyle = "rgba(120,70,20,.5)"; for(let i = 0; i < 24; i++){ c.beginPath(); c.moveTo(i * w / 24, 0); c.lineTo(i * w / 24 + 3, h); c.stroke(); } })) }), r:0.045 }; }
+    if(kind === "tomato") return { g:sph(0.04, 1, 0.82), m:M({ roughness:0.3, map:sphereTex(kind, (q, w, h) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, w, h); q.fillStyle = "#2e7d32"; q.fillRect(0, 0, w, 6); q.fillStyle = "rgba(255,255,255,.18)"; q.fillRect(0, 10, w, 6); }) }), r:0.04 };
+    if(kind === "potato") return { g:sph(0.035, 1.3, 0.78), m:M({ roughness:0.85, map:sphereTex(kind, (q, w, h) => { q.fillStyle = "#b99363"; q.fillRect(0, 0, w, h); spots(q, w, h, "rgba(90,60,30,.6)", 60, 2); }) }), r:0.046 };
+    if(kind === "apple") return { g:sph(0.045, 1, 0.9), m:M({ roughness:0.35, map:sphereTex(kind, (q, w, h) => { q.fillStyle = "#b8141e"; q.fillRect(0, 0, w, h); q.strokeStyle = "rgba(240,200,60,.35)"; for(let i = 0; i < 30; i++){ const x0 = Math.random() * w; q.beginPath(); q.moveTo(x0, 0); q.lineTo(x0 + 2, h * 0.7); q.stroke(); } q.fillStyle = "#4a2a10"; q.fillRect(0, 0, w, 3); }) }), r:0.045 };
+    if(kind === "mikan") return { g:sph(0.034, 1, 0.8), m:M({ roughness:0.6, map:sphereTex(kind, (q, w, h) => { q.fillStyle = "#f2871a"; q.fillRect(0, 0, w, h); spots(q, w, h, "rgba(255,200,120,.4)", 200, 1); q.fillStyle = "#3a6a2a"; q.fillRect(0, 0, w, 3); }) }), r:0.035 };
+    if(kind === "peach") return { g:sph(0.045, 1, 0.95), m:M({ roughness:0.8, map:sphereTex(kind, (q, w, h) => { const gr = q.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#f2a08a"); gr.addColorStop(0.6, "#f7d0b4"); gr.addColorStop(1, "#f6e2c4"); q.fillStyle = gr; q.fillRect(0, 0, w, h); }) }), r:0.046 };
+    if(kind === "grape"){ const L = []; for(let k = 0; k < 22; k++){ const t = k / 22, y = 0.13 * (1 - t), rr = 0.035 * (1 - t * 0.7), a = k * 2.4; const b = new T.SphereGeometry(0.014, 7, 5); b.translate(Math.cos(a) * rr, y, Math.sin(a) * rr); L.push(b); } const st = new T.CylinderGeometry(0.003, 0.003, 0.03, 4); st.translate(0, 0.15, 0); L.push(st); const q = mergeGeos(L); q.rotateZ(Math.PI / 2); q.translate(0.07, 0.015, 0); return { g:q, m:M({ color:0x4a1f4f, roughness:0.35 }), r:0.075 }; }
+    if(kind === "carrot"){ const q = lathe([[0, 0], [0.008, 0.01], [0.014, 0.06], [0.018, 0.13], [0.016, 0.15], [0, 0.152]], 8); q.rotateZ(Math.PI / 2); q.translate(0.076, 0.017, 0); return { g:q, m:M({ color:0xe8701a, roughness:0.6 }), r:0.076 }; }
+    return null; }); }
+
   /* ---------- 店 1 軒を作る ---------- */
   // 店の色（ロゴは描かず、壁の帯・レジの前・制服の色だけ）
   function brandOf(name){ const n = String(name || "");
@@ -2435,7 +2456,7 @@ const LifeStore = (() => {
     return { a:"#2a6fb0", b:"#ffffff", c:"#8ab8e0" }; }
 
   function build(kind, name, h){
-    const CATS = h.CATS, g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [];
+    const CATS = h.CATS, g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [], staff = [];
     const conv = kind === "conv", W2 = conv ? 5 : 11, D = conv ? 14 : 26, H = conv ? 2.9 : 3.8, br = brandOf(name);
     seedR = Math.abs(Math.round((String(name).length * 131 + (conv ? 7 : 3)) % 233280)) + 1;
     const inst = new Map(); const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new T.Vector3(), _s = new T.Vector3(1, 1, 1);
@@ -2477,8 +2498,7 @@ const LifeStore = (() => {
     acts.push({ k:"out", lab:"店を出る", x:0, z:-0.6, r:1.2 });
     // 照明: 細長い光（光る板）と、明るさは点の光数個 + 天井からの全体の明るさ
     for(let z = -1.6; z > -D + 0.5; z -= conv ? 2.0 : 2.6) for(let x = -W2 + (conv ? 1.25 : 1.6); x < W2 - 0.5; x += conv ? 2.5 : 3.2){ const l = new T.Mesh(new T.BoxGeometry(1.5, 0.03, 0.12), glow); l.position.set(x, H - 0.02, z); g.add(l); }
-    const hemi = new T.HemisphereLight(0xffffff, 0xd8d4cc, conv ? 0.38 : 0.26); hemi.position.set(0, H, -D / 2); g.add(hemi);
-    for(const [x, z] of conv ? [[-2.5, -3.5], [2.5, -3.5], [-2.5, -10], [2.5, -10]] : [[-6, -5], [0, -5], [6, -5], [-6, -13], [0, -13], [6, -13], [-6, -21], [0, -21], [6, -21]]){ const L = new T.PointLight(0xfff8ee, conv ? 0.32 : 0.2, conv ? 9 : 11, 2); L.position.set(x, H - 0.25, z); g.add(L); }
+    // （点の光は使わない。上の M の説明）
 
     /* ---- 什器 ---- */
     // 両面の棚（ゴンドラ）。lv: 段の数、fill(段, 高さ, 面) で品物を並べる
@@ -2514,13 +2534,17 @@ const LifeStore = (() => {
       inF(F, len, 0.06, 0.07, 0, 0.03, dep / 2 - 0.04, dark); inF(F, len, 0.04, 0.04, 0, hh - 0.02, dep / 2 - 0.08, glow);
       colF(F, len + 0.1, dep); actF(F, cat, len); hangSign(F, cat, hh + 0.25); }
     // 平台（野菜・果物）: 木の台と箱、その上に丸い物
-    function produceTable(x, z, w, d, items){ const F = { x, z, ry:0 }; inF(F, w, 0.72, d, 0, 0.36, 0, M({ color:0x7a5a3a, roughness:0.9 }));
-      const cw = w / items.length; items.forEach((it, i) => { const cx = -w / 2 + cw * (i + 0.5); inF(F, cw - 0.06, 0.12, d - 0.1, cx, 0.78, 0, M({ color:it.crate || 0xc8a070, roughness:0.85 }));
-        const geo = BALL(it.r, it.sx, it.sy), key = "ball" + it.c; let L = inst.get(key); if(!L){ L = { P:{ g:geo, m:M({ color:it.c, roughness:it.rough || 0.6 }) }, m:[] }; inst.set(key, L); }
-        const nx = Math.floor((cw - 0.12) / (it.r * 2.05)), nz = Math.floor((d - 0.16) / (it.r * 2.05)); for(let a = 0; a < nx; a++) for(let b = 0; b < nz; b++) for(let l = 0; l < (it.layers || 1); l++){ if(l && (a === 0 || b === 0 || a === nx - 1 || b === nz - 1)) continue;
-          _p.set(x + cx - (nx - 1) * it.r * 1.02 + a * it.r * 2.05 + (rnd() - 0.5) * 0.01, 0.84 + l * it.r * 1.6 * (it.sy || 1), z - (nz - 1) * it.r * 1.02 + b * it.r * 2.05); _e.set(rnd() * 0.4, rnd() * 6, 0); _q.setFromEuler(_e); _m.compose(_p, _q, _s); L.m.push(_m.clone()); }
-        const tag = new T.Mesh(new T.PlaneGeometry(0.16, 0.1), new T.MeshBasicMaterial({ map:once("t:pp" + it.n, () => canvasTex(96, 60, (x2, w2, h2) => { x2.fillStyle = "#1a1a1a"; x2.fillRect(0, 0, w2, h2); fitText(x2, it.n, w2 / 2, 18, w2 - 6, 16, "#fff"); fitText(x2, "¥" + it.p, w2 / 2, 42, w2 - 6, 18, "#ffe000"); })) }));
-        tag.position.set(x + cx, 0.92, z + d / 2 + 0.01); tag.rotation.x = -0.4; g.add(tag); });
+    function produceTable(x, z, w, d, items){ const F = { x, z, ry:0 }, slope = 0.22; inF(F, w, 0.62, d, 0, 0.31, 0, M({ color:0x7a5a3a, roughness:0.9 })); inF(F, w + 0.04, 0.04, d + 0.04, 0, 0.64, 0, M({ color:0x3a2a1c }));
+      const cw = w / items.length; items.forEach((it, i) => { const cx = -w / 2 + cw * (i + 0.5), P = produce(it.k); if(!P) return;
+        // 手前に傾けた浅い箱（段ボールか木）
+        const crate = new T.Mesh(new T.BoxGeometry(cw - 0.05, 0.1, d - 0.08), M({ color:it.crate || 0xc8a070, roughness:0.9 })); crate.position.set(x + cx, 0.72, z); crate.rotation.x = slope; g.add(crate);
+        const key = "pr:" + it.k; let L = inst.get(key); if(!L){ L = { P, m:[] }; inst.set(key, L); }
+        const step = P.r * 2.05, nx = Math.max(1, Math.floor((cw - 0.1) / step)), nz = Math.max(1, Math.floor((d - 0.16) / step));
+        for(let a = 0; a < nx; a++) for(let b = 0; b < nz; b++) for(let l = 0; l < (it.layers || 1); l++){ if(l && (a === 0 || b === 0 || a === nx - 1 || b === nz - 1)) continue;
+          const lz = -(nz - 1) * step / 2 + b * step;
+          _p.set(x + cx - (nx - 1) * step / 2 + a * step + (rnd() - 0.5) * 0.012, 0.77 - lz * Math.tan(slope) + l * P.r * 1.5, z + lz + (rnd() - 0.5) * 0.01); _e.set(slope + (rnd() - 0.5) * 0.3, rnd() * 6.28, (rnd() - 0.5) * 0.3, "YXZ"); _q.setFromEuler(_e); const j = 0.9 + rnd() * 0.2; _s.set(j, j, j); _m.compose(_p, _q, _s); _s.set(1, 1, 1); L.m.push(_m.clone()); }
+        const tag = new T.Mesh(new T.PlaneGeometry(0.2, 0.12), new T.MeshBasicMaterial({ map:once("t:pp" + it.n, () => canvasTex(110, 66, (x2, w2, h2) => { x2.fillStyle = "#1a1a1a"; x2.fillRect(0, 0, w2, h2); x2.fillStyle = "#ffffff"; x2.fillRect(3, 3, w2 - 6, 5); fitText(x2, it.n, w2 / 2, 22, w2 - 8, 17, "#fff"); fitText(x2, "¥" + it.p, w2 / 2, 47, w2 - 8, 21, "#ffe000"); fitText(x2, it.u || "", w2 - 14, 60, 30, 8, "#ccc", "600"); })) }));
+        tag.position.set(x + cx, 0.7, z + d / 2 + 0.03); tag.rotation.x = -0.25; g.add(tag); });
       col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); }
 
     /* ---- 並べ方（段ごと） ---- */
@@ -2556,11 +2580,28 @@ const LifeStore = (() => {
       box(0.9, 2.1, 0.05, W2 - 0.03, 1.05, -6.6, M({ color:0xb8bcc0 }), false, Math.PI / 2);
       // コーヒーマシン（カウンターの入口側の端）
       { const F = { x:cx - 0.05, z:-1.3, ry:-Math.PI / 2 }; inF(F, 0.42, 0.55, 0.4, 0, 1.27, 0, M({ color:0x2a2a2a, roughness:0.3, metalness:0.3 })); inF(F, 0.3, 0.15, 0.02, 0, 1.4, 0.21, M({ color:0x9fd0ff, emissive:0x3a80c0, emissiveIntensity:0.6 })); }
+      staff.push({ x:cx + 0.55, z:-3.0, yaw:-Math.PI / 2, seed:Math.floor(rnd() * 900) + 7, sex:rnd() < 0.5 ? "m" : "f" });
       acts.push({ k:"register", lab:"レジでお会計", x:cx - 1.0, z:-3.4, r:1.5 }, { k:"shelf", cat:"hot", lab:"揚げ物・コーヒー", x:cx - 0.95, z:-1.6, r:0.8 });
       // 手前の左: ATM・コピー機・雑誌（窓ぎわ）
-      { const F = { x:-W2 + 0.45, z:-1.5, ry:Math.PI / 2 }; inF(F, 0.62, 1.55, 0.62, 0, 0.775, 0, M({ color:0xdfe3e7, roughness:0.4 })); inF(F, 0.62, 0.3, 0.05, 0, 1.62, 0.2, brandM); const sc = inF(F, 0.36, 0.26, 0.02, 0, 1.12, 0.31, M({ color:0x9fd0ff, emissive:0x4a90d0, emissiveIntensity:0.7 })); sc.rotation.x = -0.35; colF(F, 0.62, 0.62);
-        acts.push({ k:"atm", lab:"ATM でお金をおろす", x:-W2 + 1.35, z:-1.5, r:0.9 });
-        const C = { x:-W2 + 0.5, z:-2.6, ry:Math.PI / 2 }; inF(C, 0.75, 1.05, 0.68, 0, 0.525, 0, M({ color:0xf2f2f0 })); inF(C, 0.72, 0.03, 0.66, 0, 1.07, 0, M({ color:0x606468 })); colF(C, 0.75, 0.68); }
+      // ATM: 上に「ATM」の看板、斜めの画面、その下に斜めの操作盤（数字のボタン）、カード・通帳・お札の口、両側ののぞき見よけの板
+      { const F = { x:-W2 + 0.42, z:-1.5, ry:Math.PI / 2 }, body = M({ color:0xdfe3e7, roughness:0.4 }), slot = M({ color:0x1d2024, roughness:0.4 });
+        inF(F, 0.64, 1.0, 0.6, 0, 0.5, -0.02, body); inF(F, 0.64, 0.62, 0.36, 0, 1.31, -0.14, body);
+        const hd = inF(F, 0.66, 0.24, 0.42, 0, 1.74, -0.1, M({ color:0x2f4a8a, roughness:0.4, map:once("t:atmh", () => canvasTex(160, 60, (q, w2, h2) => { q.fillStyle = "#2f4a8a"; q.fillRect(0, 0, w2, h2); q.fillStyle = "#ffffff"; q.fillRect(10, 10, 52, 40); fitText(q, "ATM", 36, 31, 46, 22, "#2f4a8a"); fitText(q, "24時間", 112, 31, 84, 20, "#ffffff"); })) }));
+        const scr = inF(F, 0.42, 0.3, 0.02, 0, 1.2, 0.06, M({ color:0xffffff, emissive:0x8ab4e0, emissiveIntensity:0.35, map:once("t:atms", () => canvasTex(160, 112, (q, w2, h2) => { q.fillStyle = "#eaf3fb"; q.fillRect(0, 0, w2, h2); q.fillStyle = "#2f4a8a"; q.fillRect(0, 0, w2, 20); fitText(q, "いらっしゃいませ", w2 / 2, 11, w2 - 8, 13, "#fff"); [["お引き出し", "#e86a00"], ["お預け入れ", "#2e7d32"], ["残高照会", "#1d5fb8"], ["お振込み", "#8a4fbf"]].forEach((b2, i) => { q.fillStyle = b2[1]; q.fillRect(8 + (i % 2) * 76, 28 + Math.floor(i / 2) * 40, 68, 32); fitText(q, b2[0], 42 + (i % 2) * 76, 44 + Math.floor(i / 2) * 40, 62, 13, "#fff"); }); })) }));
+        scr.rotation.x = -0.32;
+        const kp = inF(F, 0.44, 0.02, 0.22, 0, 0.98, 0.2, M({ color:0x9aa1a8, roughness:0.35, map:once("t:atmk", () => canvasTex(128, 64, (q, w2, h2) => { q.fillStyle = "#9aa1a8"; q.fillRect(0, 0, w2, h2); for(let i = 0; i < 12; i++){ q.fillStyle = i === 9 ? "#d9463b" : i === 11 ? "#3a9a4a" : "#eceae4"; q.fillRect(36 + (i % 3) * 20, 4 + Math.floor(i / 3) * 15, 16, 12); } q.fillStyle = "#1d2024"; q.fillRect(6, 10, 20, 4); q.fillRect(102, 10, 20, 4); })) }));
+        kp.rotation.x = 0.35;
+        inF(F, 0.16, 0.012, 0.02, -0.14, 1.06, 0.31, slot); inF(F, 0.24, 0.04, 0.03, 0.08, 0.86, 0.31, slot); inF(F, 0.12, 0.012, 0.02, 0.17, 1.06, 0.31, slot);
+        for(const u of [-0.34, 0.34]) inF(F, 0.02, 0.6, 0.34, u, 1.12, 0.12, M({ color:0xc8ccd0, roughness:0.3 }));
+        colF(F, 0.7, 0.62); acts.push({ k:"atm", lab:"ATM でお金をおろす", x:-W2 + 1.35, z:-1.5, r:0.9 });
+        // コピー機: 引き出し 3 段の本体、上に原稿台とふた、前に斜めの操作パネル、横に紙の受け皿、上に「マルチコピー」の札
+        const C = { x:-W2 + 0.48, z:-2.55, ry:Math.PI / 2 }, cb = M({ color:0xf0f0ec, roughness:0.45 });
+        inF(C, 0.72, 0.86, 0.64, 0, 0.43, 0, cb); for(let k = 0; k < 3; k++){ inF(C, 0.7, 0.005, 0.005, 0, 0.2 + k * 0.22, 0.322, slot); inF(C, 0.18, 0.025, 0.02, 0, 0.3 + k * 0.22, 0.33, M({ color:0x7a7e84 })); }
+        inF(C, 0.72, 0.16, 0.6, 0, 0.94, -0.02, M({ color:0xe2e2dc })); inF(C, 0.7, 0.03, 0.56, 0, 1.035, -0.04, M({ color:0x3a3d42, roughness:0.4 }));
+        const cp = inF(C, 0.36, 0.03, 0.16, -0.12, 0.98, 0.34, M({ color:0x2a2d33, map:once("t:cpy", () => canvasTex(128, 56, (q, w2, h2) => { q.fillStyle = "#2a2d33"; q.fillRect(0, 0, w2, h2); q.fillStyle = "#cfe8ff"; q.fillRect(6, 6, 70, 44); fitText(q, "コピー", 41, 20, 64, 13, "#1d5fb8"); fitText(q, "¥10", 41, 38, 64, 14, "#1d2024"); q.fillStyle = "#3a9a4a"; q.fillRect(88, 26, 30, 20); })) })); cp.rotation.x = 0.3;
+        inF(C, 0.3, 0.012, 0.24, 0.4, 0.62, -0.05, M({ color:0xd8d8d2 })); inF(C, 0.22, 0.002, 0.3, 0.38, 0.632, -0.05, M({ color:0xffffff }));
+        const cs = new T.Mesh(new T.PlaneGeometry(0.6, 0.14), new T.MeshBasicMaterial({ map:once("t:cpys" + br.a, () => canvasTex(200, 46, (q, w2, h2) => { q.fillStyle = br.a; q.fillRect(0, 0, w2, h2); fitText(q, "マルチコピー機", w2 / 2, h2 / 2, w2 - 10, 24, "#ffffff"); })) })); { const [a2, b2] = fx(C, 0, -0.2); cs.position.set(a2, 1.75, b2); cs.rotation.y = C.ry; g.add(cs); }
+        colF(C, 0.76, 0.68); acts.push({ k:"shelf", cat:"copy", lab:"コピー機（1 枚 10 円）", x:-W2 + 1.35, z:-2.55, r:0.8 }); }
       { const F = { x:-2.6, z:-0.35, ry:Math.PI }; inF(F, 4.0, 0.95, 0.32, 0, 0.475, 0, white); for(let i = 0; i < 21; i++) put("mag", i % N.mag, F, -1.9 + i * 0.19, 0.6, 0.05, 0, -0.35); for(let i = 0; i < 21; i++) put("mag", (i + 3) % N.mag, F, -1.9 + i * 0.19, 0.25, 0.1, 0, -0.35); colF(F, 4.0, 0.32);
         acts.push({ k:"shelf", cat:"mag", lab:"雑誌を立ち読みする", x:-2.6, z:-1.2, r:1.6 }); }
       // 棚の端の「おすすめ」台（入口側を向く）
@@ -2569,7 +2610,8 @@ const LifeStore = (() => {
         const pop = new T.Mesh(new T.PlaneGeometry(0.7, 0.26), new T.MeshBasicMaterial({ map:once("t:pop" + x, () => canvasTex(200, 74, (q, w2, h2) => { q.fillStyle = "#e60012"; q.fillRect(0, 0, w2, h2); q.fillStyle = "#ffe000"; q.fillRect(4, 4, w2 - 8, h2 - 8); fitText(q, x < 0 ? "おすすめ" : "新商品", w2 / 2, h2 / 2, w2 - 14, 40, "#e60012"); })) }));
         pop.position.set(x, 1.68, -4.38); g.add(pop); col.push({ x0:x - 0.5, x1:x + 0.5, z0:-4.8, z1:-4.3 }); }
       // マルチ端末（ATM・コピー機の奥）
-      { const F = { x:-W2 + 0.4, z:-3.55, ry:Math.PI / 2 }; inF(F, 0.55, 1.05, 0.5, 0, 0.525, 0, M({ color:0xe6e4e0 })); const sc = inF(F, 0.5, 0.34, 0.04, 0, 1.25, 0.08, M({ color:0xffffff, map:once("t:multi", () => canvasTex(160, 110, (q, w2, h2) => { q.fillStyle = "#f4f8fb"; q.fillRect(0, 0, w2, h2); const L = [["チケット", "#e0408a"], ["公共料金", "#2e7d32"], ["コピー", "#f0a000"], ["スポーツ", "#1d5fb8"]]; L.forEach((b, i) => { q.fillStyle = b[1]; q.fillRect(8 + (i % 2) * 76, 14 + Math.floor(i / 2) * 46, 68, 38); fitText(q, b[0], 42 + (i % 2) * 76, 33 + Math.floor(i / 2) * 46, 62, 15, "#fff"); }); })), emissive:0x223344, emissiveIntensity:0.2 })); sc.rotation.x = -0.6; inF(F, 0.6, 0.08, 0.55, 0, 1.52, 0, brandM); colF(F, 0.55, 0.5); }
+      { const F = { x:-W2 + 0.4, z:-3.55, ry:Math.PI / 2 }; inF(F, 0.55, 1.05, 0.5, 0, 0.525, 0, M({ color:0xe6e4e0 })); const sc = inF(F, 0.5, 0.34, 0.04, 0, 1.25, 0.08, M({ color:0xffffff, map:once("t:multi", () => canvasTex(160, 110, (q, w2, h2) => { q.fillStyle = "#f4f8fb"; q.fillRect(0, 0, w2, h2); const L = [["チケット", "#e0408a"], ["公共料金", "#2e7d32"], ["コピー", "#f0a000"], ["スポーツ", "#1d5fb8"]]; L.forEach((b, i) => { q.fillStyle = b[1]; q.fillRect(8 + (i % 2) * 76, 14 + Math.floor(i / 2) * 46, 68, 38); fitText(q, b[0], 42 + (i % 2) * 76, 33 + Math.floor(i / 2) * 46, 62, 15, "#fff"); }); })), emissive:0x223344, emissiveIntensity:0.2 })); sc.rotation.x = -0.6; inF(F, 0.6, 0.08, 0.55, 0, 1.52, 0, brandM); const ms = inF(F, 0.58, 0.07, 0.005, 0, 1.52, 0.28, new T.MeshBasicMaterial({ map:once("t:mms" + br.a, () => canvasTex(200, 26, (q, w2, h2) => { q.fillStyle = br.a; q.fillRect(0, 0, w2, h2); fitText(q, "マルチ端末", w2 / 2, h2 / 2 + 1, w2 - 10, 20, "#ffffff"); })) }));
+        inF(F, 0.2, 0.012, 0.02, -0.1, 0.8, 0.255, M({ color:0x1d2024 })); inF(F, 0.3, 0.05, 0.02, 0, 0.55, 0.255, M({ color:0x1d2024 })); colF(F, 0.55, 0.5); }
       // かご置き（入口の右）
       { const bk = M({ color:new T.Color(br.a).getHex(), roughness:0.5 }); for(let i = 0; i < 7; i++) box(0.48, 0.2, 0.33, 1.45, 0.1 + i * 0.07, -0.8, bk, i === 0); }
       // レジの後ろ: 電子レンジ 2 台の台と、上の小さい棚
@@ -2582,9 +2624,9 @@ const LifeStore = (() => {
       { const d = new T.Mesh(new T.PlaneGeometry(0.85, 2.0), M({ color:0xc9ccd0 })); d.position.set(W2 - 0.7, 1.0, -D + 0.02); g.add(d); const s = new T.Mesh(new T.PlaneGeometry(0.4, 0.14), new T.MeshBasicMaterial({ map:once("t:wc", () => canvasTex(128, 44, (x, w, h2) => { x.fillStyle = "#1d5fb8"; x.fillRect(0, 0, w, h2); fitText(x, "トイレ", w / 2, h2 / 2, w - 8, 26, "#fff"); })) })); s.position.set(W2 - 0.7, 2.15, -D + 0.03); g.add(s); }
     } else {
       // スーパー: 入口を入ると野菜・果物。左の手前から奥へ 野菜の冷蔵 → 魚 → 肉（奥の壁）→ 総菜（右の奥）→ 牛乳・豆腐（右の壁）
-      produceTable(-3.2, -3.4, 3.4, 1.1, [{ n:"キャベツ", c:0x8fc46a, r:0.09, p:198 }, { n:"たまねぎ", c:0xc99a5a, r:0.045, p:258, layers:2 }, { n:"トマト", c:0xd8322a, r:0.04, p:298, layers:2, rough:0.35 }]);
-      produceTable(-3.2, -5.6, 3.4, 1.1, [{ n:"じゃがいも", c:0xb89a6a, r:0.04, sx:1.2, sy:0.8, p:248, layers:2 }, { n:"りんご", c:0xc0202a, r:0.045, p:158, layers:2, rough:0.35 }, { n:"みかん", c:0xf08a1a, r:0.035, sy:0.85, p:398, layers:2 }]);
-      produceTable(0.6, -4.5, 2.2, 1.4, [{ n:"白桃", c:0xf4c4b0, r:0.045, p:498 }, { n:"ぶどう", c:0x5a2a5a, r:0.05, sy:1.3, p:780 }]);
+      produceTable(-3.2, -3.4, 3.4, 1.1, [{ n:"キャベツ", k:"cabbage", p:198 }, { n:"たまねぎ", k:"onion", p:258, layers:2, crate:0xb89060 }, { n:"トマト", k:"tomato", p:298, layers:2 }]);
+      produceTable(-3.2, -5.6, 3.4, 1.1, [{ n:"じゃがいも", k:"potato", p:248, layers:2 }, { n:"にんじん", k:"carrot", p:198 }, { n:"りんご", k:"apple", p:158, layers:2 }]);
+      produceTable(0.6, -4.5, 2.2, 1.4, [{ n:"岡山の白桃", k:"peach", p:498, crate:0xf4f0e6 }, { n:"岡山のぶどう", k:"grape", p:780, crate:0xf4f0e6 }, { n:"みかん", k:"mikan", p:398, layers:2 }]);
       for(const [x, z] of [[-3.2, -4.4], [0.6, -5.8]]) acts.push({ k:"shelf", cat:"veg", lab:"野菜・果物を見る", x, z:z + 0.2, r:1.6 });
       openCase(-W2 + 0.42, -9.0, 6.0, Math.PI / 2, "daily", [[R("tofu", 0, 2), 4, 2, { stack:1 }], [R("tofu", 2, 2), 4, 2], [R("milk", 0), 4, 2], [R("egg", 0), 2, 1, { stack:2 }]]);
       openCase(-W2 + 0.42, -17.5, 9.0, Math.PI / 2, "fish", [[R("tray", 4, 4), 3, 2, { stack:2 }], [R("tray", 4, 4), 3, 2], [R("tray", 6, 2), 3, 2], [R("tray", 4, 2), 3, 2]]);
@@ -2599,6 +2641,7 @@ const LifeStore = (() => {
       // レジ 3 台（右の手前）とサッカー台、かごの山
       for(let i = 0; i < 3; i++){ const x = W2 - 1.4 - i * 2.4; box(0.65, 0.9, 2.6, x, 0.45, -3.0, M({ color:0xe9e5dc }), true); box(0.02, 0.5, 2.6, x - 0.33, 0.45, -3.0, brandM); h.putGLB(g, "till", x, 0.92, -2.3, -Math.PI / 2);
         const n = new T.Mesh(new T.PlaneGeometry(0.4, 0.3), new T.MeshBasicMaterial({ map:once("t:reg" + i, () => canvasTex(96, 72, (x2, w2, h2) => { x2.fillStyle = "#1a1a1a"; x2.fillRect(0, 0, w2, h2); fitText(x2, String(i + 1), w2 / 2, h2 / 2, w2, 52, "#ffe000"); })) })); n.position.set(x, 2.3, -3.0); g.add(n); }
+      for(let i = 0; i < 2; i++) staff.push({ x:W2 - 1.4 - i * 2.4 + 0.6, z:-3.4, yaw:-Math.PI / 2, seed:Math.floor(rnd() * 900) + 11 + i, sex:rnd() < 0.5 ? "m" : "f" });
       acts.push({ k:"register", lab:"レジでお会計", x:W2 - 2.6, z:-1.4, r:2.8 });
       box(2.4, 0.85, 0.6, W2 - 3.6, 0.425, -0.75, M({ color:0xd8d2c6 }), true);
       { const bk = M({ color:new T.Color(br.a).getHex(), roughness:0.5 }); for(let i = 0; i < 6; i++) box(0.5, 0.22, 0.34, -W2 + 1.0, 0.11 + i * 0.12, -1.0, bk, i === 0); }
@@ -2607,7 +2650,7 @@ const LifeStore = (() => {
     }
     // 品物をまとめて描く
     const _c = new T.Color(); for(const [, L] of inst){ const im = new T.InstancedMesh(L.P.g, L.P.m, L.m.length); for(let i = 0; i < L.m.length; i++){ im.setMatrixAt(i, L.m[i]); _c.setScalar(0.9 + rnd() * 0.1); im.setColorAt(i, _c); } if(im.instanceColor) im.instanceColor.needsUpdate = true; im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; g.add(im); }
-    return { kind, name, g, col, acts, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:[...inst.values()].reduce((a, L) => a + L.m.length, 0) };
+    return { kind, name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:[...inst.values()].reduce((a, L) => a + L.m.length, 0) };
   }
   return { build, brandOf };
 })();
@@ -2731,7 +2774,7 @@ const Life = (() => {
 #life-ui .lf-note{font-size:12px;color:#7a715f;line-height:1.5;margin-top:10px}
 #life-ui .lf-sum div{display:flex;justify-content:space-between;border-bottom:1px dashed #d8cdb8;padding:7px 0;font-size:14px} #life-ui .lf-sum b{font-weight:700}
 #life-hud{position:fixed;top:14px;right:14px;z-index:30;pointer-events:auto;background:#1c2330e8;color:#fff7ea;border:1px solid #f1c48a66;border-radius:13px;padding:9px 12px;font:13px system-ui,"Noto Sans JP",sans-serif;min-width:178px}
-#life-hud .lh-n{font-weight:700;font-size:14px} #life-hud .lh-d{opacity:.9} #life-hud .lh-m{font-size:16px;font-weight:800;color:#ffd27a;margin-top:2px}
+#life-hud .lh-n{font-weight:700;font-size:14px} #life-hud .lh-d{opacity:.9} #life-hud .lh-m{font-size:16px;font-weight:800;color:#ffd27a;margin-top:2px} #life-hud .lh-j{font-size:12px;color:#9fe0b8} #life-hud .lh-j:empty{display:none}
 #life-hud button{margin-top:6px;margin-right:4px;background:#3b4659;color:#fff;border:1px solid #ffffff44;border-radius:8px;padding:6px 9px;font:inherit;cursor:pointer}
 #life-menu{position:fixed;top:118px;right:14px;z-index:31;width:250px;background:#fbf8f2;color:#1d2230;border-radius:13px;box-shadow:0 8px 30px #0006;padding:12px;font:14px system-ui,"Noto Sans JP",sans-serif}
 #life-menu[hidden]{display:none} #life-menu button{display:block;width:100%;text-align:left;margin:4px 0;padding:9px 11px;border:1px solid #d8cdb8;border-radius:9px;background:#fff;font:inherit;cursor:pointer} #life-menu .lm-t{font-weight:700;margin-bottom:4px}
@@ -2833,7 +2876,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     keysInit();
     if(saved){ P = saved; home = homeOf(P.home); door = findDoor(home);
       try { Walk.start({ at: P.pos && !P.pos.in ? P.pos : door || undefined, clock: P.clock }); } catch(e){ console.error(e); Walk.start(); }
-      statInit(); loadShops(); applyLook(); lastDay = P.day; document.title = "岡山で生活 — OKADEN 岡山シミュレーター";
+      statInit(); workInit(); loadShops(); applyLook(); lastDay = P.day; setTimeout(dayProc, 1500); document.title = "岡山で生活 — OKADEN 岡山シミュレーター";
       hud(); placeDoorMesh();
       if(P.pos && P.pos.in){ enterHome(true); toast(P.wake ? "おはようございます。" + dateText(P.day) + "、" + hm(P.clock) + "です。" : "家の中から続けます。", 4200); P.wake = false; }
       else toast(dateText(P.day) + " " + hm(P.clock) + "　" + P.name + "さんの生活の続きです。");
@@ -2910,7 +2953,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const u = el("life-ui"); if(u) u.innerHTML = ""; document.body.classList.remove("life-setup"); mode = "out"; window.__camfix = null; restoreFov();
     home = homeOf(P.home); door = findDoor(home);
     if(door) Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y);
-    lastDay = P.day; statInit(); loadShops(); hud(); placeDoorMesh(); save("start");
+    lastDay = P.day; statInit(); workInit(); loadShops(); hud(); placeDoorMesh(); save("start");
     const u2 = new URL(location.href); u2.searchParams.set("life", String(slot)); u2.searchParams.delete("fresh"); history.replaceState(null, "", u2);
     toast(dateText(P.day) + "。" + P.name + "さん、岡山での生活が始まりました。まずは後ろの家に入ってみましょう（F）。", 6000);
   }
@@ -2919,7 +2962,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   /* ---------- 上の表示（名前・日付・お金） ---------- */
   function hud(){
     let h = el("life-hud"); if(!h){ h = document.createElement("div"); h.id = "life-hud"; document.body.appendChild(h);
-      h.innerHTML = '<div class="lh-n" id="lh-n"></div><div class="lh-d" id="lh-d"></div><div class="lh-m" id="lh-m"></div><div class="lh-s" id="lh-s"></div><button type="button" id="lh-menu">生活メニュー</button>';
+      h.innerHTML = '<div class="lh-n" id="lh-n"></div><div class="lh-d" id="lh-d"></div><div class="lh-m" id="lh-m"></div><div class="lh-j" id="lh-j"></div><div class="lh-s" id="lh-s"></div><button type="button" id="lh-menu">生活メニュー</button>';
       el("lh-menu").addEventListener("click", () => lifeMenu()); }
     hudTick(true);
   }
@@ -2933,6 +2976,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     el("lh-n").textContent = P.name + "（" + (day + 1) + "日目）";
     el("lh-d").textContent = dateText(day) + " " + hm(t) + (mode === "in" && place ? "・" + (place.kind === "home" ? "家の中" : place.name) : "");
     el("lh-m").textContent = "財布 " + yen(P.money) + "　銀行 " + yen(P.bank);
+    { const W = P.work, J = W && W.job && jobOf(W.job.id), n = J && nextShift(); el("lh-j").textContent = n ? "次の仕事 " + (n.d === day ? "今日" : dateText(n.d).replace(/^\d+月/, "")) + " " + J.s + ":00・" + W.job.shop.name : W && W.iv ? "面接 " + dateText(W.iv.d).replace(/^\d+月/, "") + " 10:00・" + W.iv.shop.name : ""; }
     const bar = (v) => '<i style="width:' + Math.round(v) + '%;background:' + (v < 20 ? "#e0533a" : v < 45 ? "#e8b13a" : "#5cc07a") + '"></i>';
     el("lh-s").innerHTML = '<span>満腹</span><b>' + bar(st.full) + '</b><span>体力</span><b>' + bar(st.en) + "</b>";
   }
@@ -2943,11 +2987,13 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     m.innerHTML = '<div class="lm-t">' + esc(P.name) + "さん（" + esc(P.origin) + "から）</div><small>家: " + esc(o.town) + "・" + esc(o.lay) + "・家賃 月 " + yen(o.rent) + "<br>車: " + esc(P.car.kind) + "（家の駐車場）" + (mode === "out" && door ? "<br>家まで直線で約 " + Math.round(dd) + " m" : "") + "</small>" +
       '<div class="lm-t">持ち物</div>' + (P.inv.length ? P.inv.map(v => { const it = itemOf(v.id); return it ? '<button type="button" data-eat="' + v.id + '">' + esc(it.n) + " × " + v.n + (it.kind === "food" ? "（食べる）" : it.kind === "drink" ? "（飲む）" : "") + "</button>" : ""; }).join("") : "<small>なし</small>") +
       '<div class="lm-t">最近のお金の出入り</div><small>' + ((P.log || []).slice(-5).reverse().map(l => esc(dateText(l.d).replace(/（.）/, "")) + " " + hm(l.t) + " " + esc(l.w) + " " + (l.a ? yen(l.a) : "") + " " + esc(l.x)).join("<br>") || "まだありません") + "</small>" +
+      '<div class="lm-t">仕事・支払い</div><small>' + jobLine() + (P.bills && P.bills.length ? "<br>払込票 " + P.bills.length + " 枚・" + yen(P.bills.reduce((a, b) => a + b.a, 0)) + "（コンビニのレジで払えます）" : "") + "<br>毎月の引き落とし（銀行から・目安）: 家賃 " + yen(homeOf(P.home).rent) + "（27 日）、電気・ガス・スマホ（26 日）、水道（2 か月ごと）、国民年金 ¥17,920 と国民健康保険（月末）</small>" + '<button type="button" data-a="work">仕事・求人を見る</button>' +
       '<button type="button" data-a="save">今すぐ保存（枠 ' + slot + "）</button>" + '<button type="button" data-a="exp">保存ファイルを書き出す</button>' +
       (mode === "out" && door && !Walk.life.busy ? '<button type="button" data-a="home">家の前へ戻る（試し版の近道）</button>' : "") +
       '<button type="button" data-a="menu">保存してメニューへ戻る</button><button type="button" data-a="close">閉じる</button>';
     m.hidden = false;
     m.onclick = (e) => { const ea = e.target.closest("[data-eat]"); if(ea){ consume(ea.dataset.eat); m.hidden = true; lifeMenu(); return; } const a = e.target.closest("[data-a]"); if(!a) return; const k = a.dataset.a; m.hidden = true;
+      if(k === "work"){ workPanel(); return; }
       if(k === "save"){ toast(save("manual") ? "枠 " + slot + " に保存しました。" : "保存できませんでした（ブラウザの保存領域がいっぱいか、使えません）。"); }
       else if(k === "exp"){ save("manual"); exportSlot(slot); }
       else if(k === "home" && door){ fade(true, "家へ帰ります…"); setTimeout(() => { Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y); fade(false); }, 900); }
@@ -2996,7 +3042,9 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(room) return room;
     const g = new THREE.Group(); g.name = "lifeRoom"; roomCol = []; roomActs = []; roomLights = [];
     const H = 2.4, X0 = -1.35, X1 = 1.35, ZE = -0.9, ZK = -3.4, ZR = -7.0;   // 玄関 0〜−0.9、台所 −0.9〜−3.4、洋室 −3.4〜−7.0（z は奥へ負）
-    const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness:0.8, metalness:0, envMapIntensity:0.12 }, o));   // 外の空が映り込んで白い面が青く見えたので弱める
+    // v255: 部屋に点の光を足さない（光の数が変わると街じゅうの材質の描き方を作り直すことになり、初めて入る時に長く止まった）。
+    // 代わりに材質そのものを少し光らせ（自分の色で）、電気のスイッチはその光り方の強さを変える
+    const M = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness:0.8, metalness:0, envMapIntensity:0.12 }, o)); if(!o || o.emissive === undefined){ if(m.map){ m.emissiveMap = m.map; m.emissive.setRGB(0.55, 0.52, 0.48); } else m.emissive.copy(m.color).multiplyScalar(0.55); roomLights.push(m); } return m; };   // 外の空が映り込んで白い面が青く見えたので弱める
     const floorT = texCanvas(512, 512, (x, w, h) => { for(let i = 0; i < 8; i++){ const c = 150 + Math.random() * 30; x.fillStyle = "rgb(" + (c + 30) + "," + (c - 5) + "," + (c - 50) + ")"; x.fillRect(i * 64, 0, 64, h); for(let k = 0; k < 40; k++){ x.fillStyle = "rgba(90,55,25," + (Math.random() * 0.18).toFixed(2) + ")"; x.fillRect(i * 64 + Math.random() * 64, 0, 1 + Math.random() * 2, h); } x.fillStyle = "rgba(60,35,15,.55)"; x.fillRect(i * 64, 0, 2, h); const cut = Math.random() * h; x.fillRect(i * 64, cut, 64, 2); } }, 1.2, 1.2);
     const wallT = texCanvas(256, 256, (x, w, h) => noiseFill(x, w, h, "#efebe3", 0.06, 2500), 3, 3);
     const tileT = texCanvas(256, 256, (x, w, h) => { x.fillStyle = "#8c8a86"; x.fillRect(0, 0, w, h); x.fillStyle = "#6f6d69"; for(let i = 0; i <= 4; i++){ x.fillRect(i * 64 - 1, 0, 3, h); x.fillRect(0, i * 64 - 1, w, 3); } }, 2, 1);
@@ -3054,16 +3102,12 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     roomActs.push({ k:"light", lab:"電気をつける／消す", x:X0 + 0.5, z:ZK - 0.3, r:0.9 });
     roomActs.push({ k:"curtain", lab:"カーテンを開ける／閉める", x:0, z:ZR + 0.6, r:1.0 });
     // 灯り（天井の照明・台所の照明）。外の日の光は天井と壁でさえぎる
-    const L1 = new THREE.PointLight(0xfff1dc, 0.95, 7.5, 2); L1.position.set(0, H - 0.25, -5.2); g.add(L1);
-    const L2 = new THREE.PointLight(0xfff6ea, 0.6, 5, 2); L2.position.set(0, H - 0.2, -2.0); g.add(L2);
-    const L3 = new THREE.PointLight(0xffefd2, 0.35, 3, 2); L3.position.set(0, H - 0.2, -0.45); g.add(L3);
-    roomLights = [L1, L2, L3];
     room = g; curtain(false); return g;
   }
   let room_sky = null, curL = null, curR = null, boxesG = [];
   function curtain(open){ IN.curtain = open; if(!curL) return; const ZR = -7.0; curL.position.set(open ? -1.05 : -0.42, 1.35, ZR + 0.06); curR.position.set(open ? 1.05 : 0.42, 1.35, ZR + 0.06); curL.scale.x = curR.scale.x = open ? 0.35 : 1; }
   function skyColor(){ const h = (((S.clock % 86400) + 86400) % 86400) / 3600; if(h < 5 || h >= 19.5) return 0x0d1424; if(h < 6.5) return 0x8a7aa6; if(h < 16.5) return 0xa8cdea; if(h < 18) return 0xf0a36a; return 0x3c3f6a; }
-  function setLights(){ const k = IN.light ? 1 : 0.04; const base = [0.95, 0.5, 0.3]; roomLights.forEach((l, i) => { l.intensity = base[i] * k; }); }
+  function setLights(){ const k = IN.light ? 1 : 0.12; roomLights.forEach((m) => { m.emissiveIntensity = k; }); }
   /* ---------- 中に入れる所（家・コンビニ・スーパー）。どれも入口の 40m 下に作って固定カメラで見る ---------- */
   let place = null;   // { kind:"home"|"conv"|"super", name, door:{x,y,z,yaw}, g, col:[], acts:[], b:{x0,x1,z0,z1}, y, start:{x,z,yaw} }
   function enterPlace(pl, at){
@@ -3072,7 +3116,15 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const s = at || pl.start; IN.x = s.x; IN.z = s.z; IN.yaw = s.yaw; IN.pitch = s.pitch ?? -0.06;
     mode = "in"; document.body.classList.add("life-indoor"); indoorUI(true); hudTick(true);
   }
+  /* 店員（街の人と同じ人の形。レジの後ろに立つ） */
+  let staffC = null; const _sv = new THREE.Vector3(), _sq = new THREE.Quaternion(), _ss = new THREE.Vector3(1, 1, 1), _sm = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
+  function staffTick(){
+    const L = place && place.staff; if(!L || !L.length) return; if(staffC === null){ try { staffC = (typeof HumanKit !== "undefined" && HumanKit.ok) ? Peds.crowd(4, { indoor:true, capNear:4 }) : false; } catch(e){ staffC = false; } } if(!staffC) return;
+    place.g.updateMatrixWorld(true); const t = performance.now() / 1000;
+    L.forEach((s, i) => { if(!s.looked){ s.looked = true; staffC.look(i, { seed:s.seed, want:{ tag:"work", sex:s.sex } }); } _sv.set(s.x, 0, s.z); _sq.setFromAxisAngle(_up, s.yaw); _sm.compose(_sv, _sq, _ss); _sm.premultiply(place.g.matrixWorld); staffC.set(i, _sm, t * 0.3 + i, 0); });
+    staffC.commit(Math.min(4, L.length)); }
   function leavePlace(){
+    if(staffC) staffC.commit(0);
     const pl = place; mode = "out"; document.body.classList.remove("life-indoor"); indoorUI(false); shopPanel(false); window.__camfix = null; restoreFov();
     if(pl && pl.g.parent) pl.g.parent.remove(pl.g);
     place = null;
@@ -3121,6 +3173,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function freeAt(x, z){ const b0 = place.b; if(x < b0.x0 + 0.25 || x > b0.x1 - 0.25 || z > b0.z1 || z < b0.z0 + 0.25) return false; for(const b of place.col){ if(b.off) continue; if(x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25) return false; } return true; }
   function indoorTick(dt){
     if(!place) return;
+    staffTick();
     const k = (c) => IN.keys.has(c) || [...IN.press.values()].includes(c);
     const turn = (k("arrowleft") || k("q") ? 1 : 0) - (k("arrowright") || k("e") ? 1 : 0); IN.yaw += turn * dt * 1.9;
     IN.pitch = Math.max(-1.1, Math.min(1.0, IN.pitch + ((k("arrowup") ? 1 : 0) - (k("arrowdown") ? 1 : 0)) * dt * 1.4));
@@ -3252,9 +3305,83 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function labelTex(t){ const c = document.createElement("canvas"); c.width = 512; c.height = 90; const x = c.getContext("2d"); x.fillStyle = "#1f5f9e"; x.fillRect(0, 0, 512, 90); x.fillStyle = "#fff"; x.font = "bold 44px 'Noto Sans JP','Hiragino Sans',sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(t).replace(/・コーヒー$/, ""), 256, 47, 490); const tx = new THREE.CanvasTexture(c); tx.encoding = THREE.sRGBEncoding; return tx; }
 
   /* ---------- 店の中でできること ---------- */
+  /* ---------- 仕事・給料・家賃・公共料金（v255） ----------
+     求人は家の近くの実在の位置のコンビニ・スーパー。応募すると翌日 10:00〜12:00 にその店で面接、受かると次の日からシフト。
+     シフトの時刻にその店へ行き、レジで「タイムカードを押す」と終わりの時刻まで時間が進む（Clock.skipTo）。
+     時給は岡山県の最低賃金 1,104 円（2026 年 10 月から、岡山労働局の答申）より少し上の目安。給料は月末締め・翌月 25 日に銀行へ。
+     家賃は毎月 27 日に翌月分を、電気・ガス・スマホは 26 日、水道は 2 か月ごとに、国民年金（令和 8 年度 17,920 円）と国民健康保険（目安）は月末に、銀行から引き落とし。
+     残高が足りない時は払込票になり、コンビニのレジで現金で払える。金額はすべてシミュレーター用の目安。 */
+  const JOBS = [
+    { id:"conv_day", n:"コンビニ店員（昼）", kind:"conv", wage:1120, s:9, e:14, days:[1, 2, 4, 5] },
+    { id:"conv_eve", n:"コンビニ店員（夕方）", kind:"conv", wage:1150, s:17, e:22, days:[1, 3, 5, 6] },
+    { id:"sup_am", n:"スーパーの品出し（朝）", kind:"super", wage:1110, s:8, e:13, days:[1, 2, 3, 5] },
+    { id:"sup_reg", n:"スーパーのレジ", kind:"super", wage:1130, s:13, e:18, days:[0, 2, 4, 6] } ];
+  const jobOf = (id) => JOBS.find(j => j.id === id);
+  const dayIdx = () => P.day + Math.floor(S.clock / 86400), tod = () => ((S.clock % 86400) + 86400) % 86400;
+  const wdOf = (day) => new Date(DAY0 + day * 86400000).getUTCDay();
+  const ymOf = (day) => { const d = new Date(DAY0 + day * 86400000); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1; };
+  const sameShop = (a, b) => a && b && a.kind === b.kind && Math.hypot(a.x - b.x, a.z - b.z) < 6;
+  function workInit(){ P.log = P.log || []; P.work = P.work || { job:null, iv:null, miss:0, late:0, earn:{}, hist:[] }; P.bills = P.bills || []; if(P.proc == null) P.proc = P.day; }
+  function offers(){ if(!SHOPS || !door) return [];
+    const near = (kind) => SHOPS.filter(q => q.kind === kind).map(q => ({ q, d:Math.hypot(q.x - door.x, q.z - door.z) })).sort((a, b) => a.d - b.d).slice(0, 3);
+    const L = []; for(const j of JOBS){ const c = near(j.kind); c.forEach((o, i) => { if(i === (j.id.length + P.day) % Math.max(1, c.length) || i === 0) L.push({ j, shop:{ kind:o.q.kind, name:o.q.name, x:o.q.x, z:o.q.z }, d:o.d }); }); }
+    return L.filter((o, i, a) => a.findIndex(q => q.j.id === o.j.id && sameShop(q.shop, o.shop)) === i).slice(0, 8); }
+  const daysText = (L) => L.map(i => WD[i]).join("・");
+  function shiftText(J){ return daysText(J.days) + " " + J.s + ":00〜" + J.e + ":00"; }
+  function nextShift(){ const W = P.work, J = W.job && jobOf(W.job.id); if(!J) return null; const d0 = dayIdx();
+    for(let k = 0; k < 8; k++){ const d = d0 + k; if(d < W.job.from || !J.days.includes(wdOf(d))) continue; if(W.hist.some(h => h.d === d)) continue; if(k === 0 && tod() > J.s * 3600 + 3600) continue; return { d, s:J.s * 3600, e:J.e * 3600 }; } return null; }
+  function jobLine(){ workInit(); const W = P.work, J = W.job && jobOf(W.job.id); if(J){ const n = nextShift(); return esc(J.n) + "（" + esc(W.job.shop.name) + "）・次は " + (n ? dateText(n.d) + " " + J.s + ":00" : "なし"); } if(W.iv) return "面接: " + dateText(W.iv.d) + " 10:00〜12:00・" + esc(W.iv.shop.name); return "仕事はまだありません"; }
+  function workPanel(){
+    workInit(); const W = P.work, J = W.job && jobOf(W.job.id); let h = '<button type="button" class="ls-x" data-x aria-label="閉じる">×</button>';
+    if(J){ const n = nextShift(); h += "<b>仕事</b><small>" + esc(J.n) + "・" + esc(W.job.shop.name) + "<br>時給 " + yen(J.wage) + "・" + shiftText(J) + "<br>次のシフト: " + (n ? dateText(n.d) + " " + J.s + ":00" : "なし") + "<br>今月の分 " + yen(W.earn[ymOf(dayIdx())] || 0) + "（月末締め・翌月 25 日に銀行へ）<br>欠勤 " + W.miss + " 回・遅刻 " + W.late + " 回（欠勤 3 回でやめさせられます）</small>" + '<button type="button" data-quit="1">仕事をやめる</button>'; }
+    else if(W.iv){ h += "<b>面接の予定</b><small>" + esc(W.iv.n) + "<br>" + esc(W.iv.shop.name) + "・" + dateText(W.iv.d) + " 10:00〜12:00<br>時間内にその店へ行き、レジで「面接を受ける」を選んでください。</small>" + '<button type="button" data-ivx="1">面接を取り消す</button>'; }
+    else { const L = offers(); h += "<b>求人（家の近く）</b><small>時給は岡山県の最低賃金 1,104 円より少し上の目安です。応募すると、次の日にその店で面接があります。</small>" +
+      (L.length ? L.map((o, i) => '<div class="ls-row"><span>' + esc(o.j.n) + "<i>" + esc(o.shop.name) + "・家から約 " + (Math.round(o.d / 100) / 10) + " km・" + shiftText(o.j) + "</i></span><span>" + yen(o.j.wage) + ' <button type="button" data-apply="' + i + '">応募</button></span></div>').join("") : "<small>求人を読み込み中です。少し待ってから開き直してください。</small>"); }
+    const sp = el("life-shop") || (shopPanel(true, {}), el("life-shop")); shopPanel(false); sp.hidden = false; sp._o = { work:true }; sp.innerHTML = h;
+    sp.onclick = (e) => { const t = e.target;
+      if(t.closest("[data-x]")){ sp.hidden = true; return; }
+      const ap = t.closest("[data-apply]"); if(ap){ const o = offers()[Number(ap.dataset.apply)]; if(!o) return; W.iv = { id:o.j.id, n:o.j.n, shop:o.shop, d:dayIdx() + 1 }; save("job"); hudTick(true); toast(o.shop.name + " に応募しました。" + dateText(W.iv.d) + " 10:00〜12:00 に店で面接です。"); workPanel(); return; }
+      if(t.closest("[data-ivx]")){ W.iv = null; save("job"); workPanel(); return; }
+      if(t.closest("[data-quit]")){ ask("仕事をやめますか？ 今月の分の給料は、翌月 25 日に振り込まれます。", "やめる", "続ける").then(ok => { if(ok){ W.job = null; save("job"); toast("仕事をやめました。"); workPanel(); } }); return; } };
+  }
+  // レジで: 面接・タイムカード
+  function registerJob(){ workInit(); const W = P.work, here = place && place.shop, d = dayIdx(), t = tod();
+    if(W.iv && sameShop(W.iv.shop, here)){ if(d === W.iv.d && t >= 10 * 3600 && t <= 12 * 3600){ ask("面接を受けますか？（30 分くらい）", "受ける", "やめておく").then(ok => { if(!ok) return; fade(true, "面接中…"); setTimeout(() => { Clock.skipTo(S.clock + 1800); const J = jobOf(W.iv.id); W.job = { id:J.id, shop:W.iv.shop, from:d + 1 }; W.iv = null; statAdd2(-3, -6); save("job"); fade(false); toast("採用です。" + dateText(d + 1) + " から、" + shiftText(J) + " の勤務です。", 5200); hudTick(true); }, 900); }); return true; }
+      if(!basket.length && (d < W.iv.d || (d === W.iv.d && t < 10 * 3600))){ toast("面接は " + dateText(W.iv.d) + " 10:00〜12:00 です。"); return true; } }
+    const J = W.job && jobOf(W.job.id); if(!J || !sameShop(W.job.shop, here)) return false;
+    const info = (m) => { if(basket.length) return false; toast(m); return true; };   // かごに品物がある時は、ふつうのお会計を先に
+    if(d < W.job.from || !J.days.includes(wdOf(d))) return info("今日はシフトの日ではありません（" + shiftText(J) + "）。");
+    if(W.hist.some(h => h.d === d)) return info("今日の仕事はもう終わっています。");
+    const s0 = J.s * 3600, e0 = J.e * 3600;
+    if(t < s0 - 1800) return info("シフトは " + J.s + ":00 からです。30 分前から入れます。");
+    if(t > s0 + 3600) return info("1 時間以上の遅刻なので、今日は入れません（欠勤になります）。");
+    if(basket.length){ toast("仕事の前に、かごの品物のお会計をすませてください。"); return false; }
+    const late = t > s0 + 300, from = Math.max(t, s0), hrs = Math.max(0, (e0 - from) / 3600);
+    ask((late ? "遅刻です（" + hm(t) + "）。" : "") + "タイムカードを押して " + J.e + ":00 まで働きますか？（" + hrs.toFixed(1) + " 時間・" + yen(Math.floor(hrs * J.wage)) + "）", "働く", "まだ").then(ok => { if(!ok) return;
+      fade(true, "お仕事中…　" + hm(from) + " 〜 " + J.e + ":00"); setTimeout(() => { Clock.skipTo(S.clock + (e0 - t)); const pay = Math.floor(hrs * J.wage), ym = ymOf(d);
+        W.earn[ym] = (W.earn[ym] || 0) + pay; W.hist.push({ d, h:Math.round(hrs * 10) / 10, p:pay, late }); if(W.hist.length > 120) W.hist.splice(0, W.hist.length - 120); if(late) W.late++;
+        statAdd2(-hrs * 5, -hrs * 9); save("work"); fade(false); toast("おつかれさまでした。" + hrs.toFixed(1) + " 時間・" + yen(pay) + "（月末締め・翌月 25 日に銀行へ）", 5200); hudTick(true); }, 1200); });
+    return true; }
+  function statAdd2(full, en){ statInit(); P.st.full = Math.max(0, Math.min(100, P.st.full + full)); P.st.en = Math.max(0, Math.min(100, P.st.en + en)); }
+  // 日が変わったら、過ぎた日の分をまとめて: 欠勤・給料日・引き落とし
+  function charge(name, amt, d){ if(P.bank >= amt){ P.bank -= amt; P.log = P.log || []; P.log.push({ d, t:9 * 3600, w:name, a:-amt, x:"引き落とし" }); return true; } P.bills.push({ n:name, a:amt, d }); toast(name + " " + yen(amt) + " を引き落とせませんでした。払込票が届きました（コンビニのレジで払えます）。", 5200); return false; }
+  function dayProc(){ workInit(); const W = P.work, today = dayIdx(); let msg = [];
+    for(let d = P.proc + 1; d <= today; d++){ const q = new Date(DAY0 + d * 86400000), dd = q.getUTCDate(), m = q.getUTCMonth() + 1, last = new Date(DAY0 + (d + 1) * 86400000).getUTCDate() === 1;
+      // 前の日のシフトに行かなかった
+      const J = W.job && jobOf(W.job.id), pd = d - 1; if(J && pd >= W.job.from && J.days.includes(wdOf(pd)) && !W.hist.some(h => h.d === pd)){ W.miss++; W.hist.push({ d:pd, h:0, p:0, miss:true }); msg.push(dateText(pd) + " のシフトを欠勤しました（" + W.miss + " 回目）"); if(W.miss >= 3){ W.job = null; msg.push("欠勤が 3 回になり、仕事をやめさせられました"); } }
+      if(W.iv && d > W.iv.d){ msg.push(W.iv.shop.name + " の面接に行かなかったので、応募は取り消されました"); W.iv = null; }
+      if(dd === 25){ const prev = (m === 1 ? (q.getUTCFullYear() - 1) * 100 + 12 : q.getUTCFullYear() * 100 + m - 1), a = W.earn[prev] || 0; if(a > 0){ P.bank += a; delete W.earn[prev]; P.log.push({ d, t:9 * 3600, w:"給料", a, x:"振り込み" }); msg.push("給料日です。" + yen(a) + " が銀行に入りました"); } }
+      if(dd === 26){ const e = [4, 5, 10, 11].includes(m) ? 3200 : [7, 8, 1, 2].includes(m) ? 5600 : 4300; charge("電気代", e, d); charge("ガス代", [12, 1, 2, 3].includes(m) ? 4200 : 2800, d); charge("スマホ代", 2480, d); if(m % 2 === 0) charge("水道代（2 か月分）", 3900, d); }
+      if(dd === 27) charge("家賃（翌月分）", homeOf(P.home).rent, d);
+      if(last){ charge("国民年金", 17920, d); charge("国民健康保険（目安）", 2700, d); } }
+    if(today > P.proc){ P.proc = today; if(msg.length) toast(dateText(today) + " になりました。" + msg.join("。") + "。", 7000); save("day"); } return msg.length; }
+  function payBills(){ const tot = P.bills.reduce((a, b) => a + b.a, 0); if(!tot) return false; if(P.money < tot){ toast("払込票 " + yen(tot) + " に財布のお金が足りません。ATM でおろしてください。"); return true; }
+    ask("払込票 " + P.bills.length + " 枚（" + P.bills.map(b => b.n).join("・") + "）合計 " + yen(tot) + " を現金で払いますか？", "払う", "あとで").then(ok => { if(!ok) return; P.money -= tot; P.bills.forEach(b => logMoney(place ? place.name : "コンビニ", -b.a, b.n + "（払込票）")); P.bills = []; save("bill"); toast("払込票を払いました。"); hudTick(true); }); return true; }
+
   function shopAct(k, cat){
+    if(k === "shelf" && cat === "copy"){ toast("マルチコピー機（白黒 1 枚 10 円の目安）。住民票などの書類は、役所の手続きの段階で使えるようにします。"); return; }
     if(k === "shelf") return shopPanel(true, { cat });
-    if(k === "register") return checkout();
+    if(k === "register"){ if(registerJob()) return; if(place && place.kind === "conv" && P.bills && P.bills.length && !basket.length){ payBills(); return; } return checkout(); }
     if(k === "atm") return shopPanel(true, { atm:true });
   }
   function shopPanel(show, o){
@@ -3352,7 +3479,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       if(p.hidden === !!lab) p.hidden = !lab;
       autoT += dt; if(autoT > 120){ autoT = 0; save("auto"); }
     }
-    const day = P.day + Math.floor(S.clock / 86400); if(day !== lastDay){ lastDay = day; toast(dateText(day) + " になりました。"); }
+    const day = P.day + Math.floor(S.clock / 86400); if(day !== lastDay){ lastDay = day; if(!(day > (P.proc ?? day) && dayProc())) toast(dateText(day) + " になりました。"); }
   }
 
   function promptGo(){ const w = Walk.where; if(w && door && Math.hypot(w.x - door.x, w.z - door.z) < 2.4) enterHome(false); else if(nearShop) enterShop(nearShop); }
@@ -3385,7 +3512,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   }
 
   if(PAGE_ === "menu") try { menuInit(); } catch(e){ console.warn("life menu", e); }
-  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
+  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
 })();
 /* =====================================================================
    OKADEN 運転席 v4 — 実データ版
@@ -7534,6 +7661,8 @@ const Clock = (() => {
     S.clock=t;
   }
   function jump(t){ const d = t - S.clock; if(!d) return; S.clock = t; for(const f of shifts) f(d); }
+  /* v255: 「岡山で生活」で仕事などの間の時間を飛ばす。明るさ（時間帯）も合わせ、時間帯の切り替えで時計が戻らないようにする */
+  function skipTo(t){ if(!Number.isFinite(t) || t <= S.clock) return; const p = period(t); if(Env.st.time !== p){ quiet = true; try { Env.set(p); } finally { quiet = false; } } jump(t); }
   Env.setTimeHook(() => { if(!quiet && inSession() && !serviceLocked) jump(startT()); });
   const eT = document.querySelectorAll(".ckt"), eS = document.querySelectorAll(".cks"), eG = document.querySelectorAll(".ckg"); let lastKey = "";
   function render(){
@@ -7543,7 +7672,7 @@ const Clock = (() => {
     eT.forEach((e) => { e.textContent = hhmm; }); eS.forEach((e) => { e.textContent = sec; }); eG.forEach((e) => { e.textContent = tag; });
   }
   const hms = () => { const t = Math.floor(S.clock || 0); return pad(Math.floor(t / 3600) % 24) + ":" + pad(Math.floor(t / 60) % 60) + ":" + pad(t % 60); };   // v44: 運転台のモニタ用
-  return { PRESET, TAGS, startT, reset, startService, period, walkStartT, setWalk, startWalk, get walkT(){ return walkT; }, get walkPrev(){ return walkPrev; }, get serviceLocked(){ return serviceLocked; }, jump, onShift(f){ shifts.push(f); }, render, inSession, hms };
+  return { PRESET, TAGS, startT, reset, startService, period, walkStartT, setWalk, startWalk, get walkT(){ return walkT; }, get walkPrev(){ return walkPrev; }, get serviceLocked(){ return serviceLocked; }, jump, skipTo, onShift(f){ shifts.push(f); }, render, inSession, hms };
 })();
 
 // 公開ダイヤの便を、採点・運転台・画面の時刻表で共有する。
