@@ -2908,7 +2908,8 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       P.day = realDay(); P.clock = realSec();
       try { Walk.start({ at: P.pos && !P.pos.in ? P.pos : door || undefined, clock: P.clock }); } catch(e){ console.error(e); Walk.start(); }
       awayProc(away);
-      statInit(); workInit(); loadShops(); applyLook(); lastDay = P.day; setTimeout(dayProc, 1500); document.title = "岡山で生活 — OKADEN 岡山シミュレーター";
+      mode = "out";   // v258: 保存から始めた時も外にいる扱いに（以前は "" のままで、F で店や家に入れなかった）
+      statInit(); workInit(); icInit(); loadShops(); applyLook(); lastDay = P.day; setTimeout(dayProc, 1500); try { Walk.life.onRide(onRide); } catch(e){} document.title = "岡山で生活 — OKADEN 岡山シミュレーター";
       hud(); placeDoorMesh(); setTimeout(warmUp, 800);
       if(P.pos && P.pos.in){ enterHome(!!P.sleep); toast((P.sleep ? (realSec() < 11 * 3600 && realSec() > 4 * 3600 ? "おはようございます。" : "よく眠れましたか。") : "おかえりなさい。") + dateText(P.day) + "、" + hm(P.clock) + "です。", 4200); if(P.sleep){ P.sleep = null; setTimeout(() => save("wake"), 2000); } }
       else toast(dateText(P.day) + " " + hm(P.clock) + "　" + P.name + "さんの生活の続きです。");
@@ -2985,7 +2986,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const u = el("life-ui"); if(u) u.innerHTML = ""; document.body.classList.remove("life-setup"); mode = "out"; window.__camfix = null; restoreFov();
     home = homeOf(P.home); door = findDoor(home);
     if(door) Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y);
-    P.day = realDay(); P.d0 = P.day; P.proc = P.day; lastDay = P.day; statInit(); workInit(); P.proc = P.day; loadShops(); hud(); placeDoorMesh(); save("start");
+    P.day = realDay(); P.d0 = P.day; P.proc = P.day; lastDay = P.day; statInit(); workInit(); P.ic = undefined; icInit(); try { Walk.life.onRide(onRide); } catch(e){} P.proc = P.day; loadShops(); hud(); placeDoorMesh(); save("start");
     const u2 = new URL(location.href); u2.searchParams.set("life", String(slot)); u2.searchParams.delete("fresh"); history.replaceState(null, "", u2);
     toast(dateText(P.day) + "。" + P.name + "さん、岡山での生活が始まりました。まずは後ろの家に入ってみましょう（F）。", 6000);
   }
@@ -3003,11 +3004,11 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(!P || !el("lh-n")) return;
     const day = P.day + Math.floor(S.clock / 86400), t = S.clock;
     const st = P.st || { full:0, en:0 };
-    const key = day + "|" + Math.floor(t / 60) + "|" + P.money + "|" + P.bank + "|" + mode + "|" + Math.round(st.full) + "|" + Math.round(st.en);
+    const key = day + "|" + Math.floor(t / 60) + "|" + P.money + "|" + P.bank + "|" + (P.ic ? P.ic.bal : "-") + "|" + mode + "|" + Math.round(st.full) + "|" + Math.round(st.en);
     if(!force && key === hudKey) return; hudKey = key;
     el("lh-n").textContent = P.name + "（" + (day - (P.d0 || 0) + 1) + "日目）";
     el("lh-d").textContent = dateText(day) + " " + hm(t) + (mode === "in" && place ? "・" + (place.kind === "home" ? "家の中" : place.name) : "");
-    el("lh-m").textContent = "財布 " + yen(P.money) + "　銀行 " + yen(P.bank);
+    el("lh-m").textContent = "財布 " + yen(P.money) + "　銀行 " + yen(P.bank) + (P.ic ? "　" + P.ic.n + " " + yen(P.ic.bal) : "");
     { const W = P.work, J = W && W.job && jobOf(W.job.id), n = J && nextShift(); el("lh-j").textContent = n ? "次の仕事 " + (n.d === day ? "今日" : dateText(n.d).replace(/^\d+月/, "")) + " " + J.s + ":00・" + W.job.shop.name : W && W.iv ? "面接 " + dateText(W.iv.d).replace(/^\d+月/, "") + " 10:00・" + W.iv.shop.name : ""; }
     const bar = (v) => '<i style="width:' + Math.round(v) + '%;background:' + (v < 20 ? "#e0533a" : v < 45 ? "#e8b13a" : "#5cc07a") + '"></i>';
     el("lh-s").innerHTML = '<span>満腹</span><b>' + bar(st.full) + '</b><span>体力</span><b>' + bar(st.en) + "</b>";
@@ -3016,7 +3017,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     let m = el("life-menu"); if(!m){ m = document.createElement("div"); m.id = "life-menu"; document.body.appendChild(m); }
     if(!m.hidden && m.innerHTML){ m.hidden = true; return; }
     const o = homeOf(P.home), dd = door ? Math.hypot(door.x - (Walk.where ? Walk.where.x : door.x), door.z - (Walk.where ? Walk.where.z : door.z)) : 0;
-    m.innerHTML = '<div class="lm-t">' + esc(P.name) + "さん（" + esc(P.origin) + "から）</div><small>家: " + esc(o.town) + "・" + esc(o.lay) + "・家賃 月 " + yen(o.rent) + "<br>車: " + esc(P.car.kind) + "（家の駐車場）" + (mode === "out" && door ? "<br>家まで直線で約 " + Math.round(dd) + " m" : "") + "</small>" +
+    m.innerHTML = '<div class="lm-t">' + esc(P.name) + "さん（" + esc(P.origin) + "から）</div><small>家: " + esc(o.town) + "・" + esc(o.lay) + "・家賃 月 " + yen(o.rent) + "<br>車: " + esc(P.car.kind) + "（家の駐車場）" + (P.ic ? "<br>" + esc(P.ic.n) + " 残高 " + yen(P.ic.bal) + "（コンビニのレジでチャージ）" : "<br>交通系 IC カードなし（運賃は現金）") + (mode === "out" && door ? "<br>家まで直線で約 " + Math.round(dd) + " m" : "") + "</small>" +
       '<div class="lm-t">持ち物</div>' + (P.inv.length ? P.inv.map(v => { const it = itemOf(v.id); return it ? '<button type="button" data-eat="' + v.id + '">' + esc(it.n) + " × " + v.n + (it.kind === "food" ? "（食べる）" : it.kind === "drink" ? "（飲む）" : "") + "</button>" : ""; }).join("") : "<small>なし</small>") +
       '<div class="lm-t">最近のお金の出入り</div><small>' + ((P.log || []).slice(-5).reverse().map(l => esc(dateText(l.d).replace(/（.）/, "")) + " " + hm(l.t) + " " + esc(l.w) + " " + (l.a ? yen(l.a) : "") + " " + esc(l.x)).join("<br>") || "まだありません") + "</small>" +
       '<div class="lm-t">仕事・支払い</div><small>' + jobLine() + (P.bills && P.bills.length ? "<br>払込票 " + P.bills.length + " 枚・" + yen(P.bills.reduce((a, b) => a + b.a, 0)) + "（コンビニのレジで払えます）" : "") + "<br>毎月の引き落とし（銀行から・目安）: 家賃 " + yen(homeOf(P.home).rent) + "（27 日）、電気・ガス・スマホ（26 日）、水道（2 か月ごと）、国民年金 ¥17,920 と国民健康保険（月末）</small>" + '<button type="button" data-a="work">仕事・求人を見る</button>' +
@@ -3337,6 +3338,47 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function labelTex(t){ const c = document.createElement("canvas"); c.width = 512; c.height = 90; const x = c.getContext("2d"); x.fillStyle = "#1f5f9e"; x.fillRect(0, 0, 512, 90); x.fillStyle = "#fff"; x.font = "bold 44px 'Noto Sans JP','Hiragino Sans',sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(t).replace(/・コーヒー$/, ""), 256, 47, 490); const tx = new THREE.CanvasTexture(c); tx.encoding = THREE.sRGBEncoding; return tx; }
 
   /* ---------- 店の中でできること ---------- */
+  /* ---------- v258: 交通系 IC カードと運賃 ----------
+     出身地のカードをそのまま使う（全国相互利用）。運賃は降りた時に、乗った位置から降りた位置までの線路・道の長さで数える。
+     路面電車: 大人 160 円均一（2025 年 10 月 1 日から）。バス: 中心部 160 円・遠くは距離で増える（目安）。
+     JR: 幹線の大人普通運賃（JR 西日本 A 表）。新幹線は自由席特急料金を足す（隣の駅は特定特急料金、100 km まで 1,730 円、それより先 2,480 円）。 */
+  const CARD_OF = { "東京都":"Suica", "北海道":"Kitaca", "愛知県":"manaca", "福岡県":"nimoca" };
+  function cardName(o){ return o === "海外" ? "" : (CARD_OF[o] || "ICOCA"); }
+  function icInit(){ if(P.ic === undefined){ const n = cardName(P.origin); P.ic = n ? { n, bal:1000 } : null; } }
+  const JR_A = [[3,150],[6,190],[10,200],[15,240],[20,330],[25,420],[30,510],[35,590],[40,680],[45,770],[50,860],[60,990],[70,1170],[80,1340],[90,1520],[100,1690],[120,1980],[140,2310],[160,2640],[180,3080],[200,3410],[220,3740],[240,4070],[260,4510],[280,4840],[300,5170],[320,5500],[340,5720],[360,6050],[380,6380],[400,6600]];
+  function jrFare(km){ const k = Math.max(1, Math.ceil(km)); for(const [m, f] of JR_A) if(k <= m) return f; return 6600 + Math.ceil((k - 400) / 20) * 330; }
+  function busFare(km){ return km <= 2.5 ? 160 : Math.min(1500, 160 + Math.ceil((km - 2.5) / 0.8) * 20); }   // 目安（中心部 160 円、そこから距離で増える）
+  function hsExpress(km, n){ return n <= 1 ? (km < 40 ? 860 : 970) : km <= 100 ? 1730 : 2480; }
+  let ride = null;
+  function onRide(ev, r){ if(!on || !P || mode === "setup") return; icInit();
+    if(ev === "on"){ ride = { kind:r.kind, hs:r.hs, arc:r.arc, idx:r.idx, stop:r.stop, label:r.label, dest:r.dest, n:0, last:r.stop };
+      if(r.kind === "bus") toast((P.ic ? P.ic.n + " をタッチしました（降りる時に運賃を払います）" : "整理券を取りました（降りる時に現金で払います）") + "。" + (r.dest ? r.dest + "行き。" : ""), 3200);
+      else if(r.kind === "jr") toast((P.ic ? P.ic.n + " で乗りました" : "切符で乗りました") + (r.hs ? "（新幹線は降りる時に自由席特急料金も払います）" : "") + "。", 3200);
+      return; }
+    if(ev === "taxi"){ const f = Math.round(r.fare || 0); if(f <= 0) return; let cash = Math.min(P.money, f); P.money -= cash; let rest = f - cash, ic = 0;
+      if(rest > 0 && P.ic){ ic = Math.min(P.ic.bal, rest); P.ic.bal -= ic; rest -= ic; }
+      logMoney("タクシー", -f, (r.stop ? r.stop + "まで" : "タクシー") + (ic ? "（一部 " + P.ic.n + "）" : ""));
+      if(rest > 0) toast("タクシー代 " + yen(f) + " のうち " + yen(rest) + " が足りませんでした。ATM でおろしましょう。", 5200);
+      hudTick(true); save("taxi"); return; }
+    if(ev !== "off" || !ride) return;
+    const R = ride; ride = null; const km = Math.abs((r.arc || 0) - (R.arc || 0)) / 1000;
+    if(km < 0.05 && r.stop === R.stop){ toast("乗ってすぐ降りたので、運賃はかかりませんでした。", 2600); return; }
+    let fare = 0, what = "";
+    if(R.kind === "tram"){ fare = 160; what = "路面電車"; }
+    else if(R.kind === "bus"){ fare = busFare(km); what = "バス"; }
+    else if(R.kind === "jr"){ fare = jrFare(km); what = "JR"; if(R.hs){ const n = Math.max(1, stopsBetween(R, r)); fare += hsExpress(km, n); what = "新幹線（自由席）"; } }
+    else return;
+    payFare(fare, what + " " + (R.stop || "") + "→" + (r.stop || ""), km); }
+  function stopsBetween(a, b){ return Math.max(1, Math.abs((b.idx | 0) - (a.idx | 0))); }   // いくつ先の駅で降りたか（新幹線の隣の駅は特定特急料金）
+  function payFare(fare, note, km){ const ic = P.ic; let fromIc = 0, cash = 0;
+    if(ic){ fromIc = Math.min(ic.bal, fare); ic.bal -= fromIc; }
+    cash = fare - fromIc; if(cash > 0){ const c = Math.min(P.money, cash); P.money -= c; if(c < cash) toast("お金が足りず、" + yen(cash - c) + " 払えませんでした。ATM でおろしましょう。", 5200); }
+    logMoney(ic && fromIc ? ic.n : "現金", -fare, note + "（" + km.toFixed(1) + " km）");
+    toast((ic && fromIc ? "ピッ " + ic.n + " " : "") + "運賃 " + yen(fare) + (cash > 0 ? (ic ? "（残高が足りない " + yen(cash) + " は現金）" : "（現金）") : "") + (ic ? "・残高 " + yen(ic.bal) : "") + "。" + (ic && ic.bal < 300 ? " コンビニのレジでチャージできます。" : ""), 4200);
+    hudTick(true); save("fare"); }
+  function icCharge(v){ const ic = P.ic; if(!ic) return; if(P.money < v){ toast("財布のお金が足りません。"); return; } if(ic.bal + v > 20000){ toast("チャージは残高 20,000 円までです。"); return; }
+    P.money -= v; ic.bal += v; logMoney(place ? place.name : "コンビニ", -v, ic.n + " にチャージ（残高 " + yen(ic.bal) + "）"); toast(ic.n + " に " + yen(v) + " チャージしました。残高 " + yen(ic.bal) + "。"); hudTick(true); save("charge"); }
+
   /* ---------- 仕事・給料・家賃・公共料金（v255） ----------
      求人は家の近くの実在の位置のコンビニ・スーパー。応募すると翌日 10:00〜12:00 にその店で面接、受かると次の日からシフト。
      シフトの時刻にその店へ行き、レジで「タイムカードを押す」と終わりの時刻まで時間が進む（Clock.skipTo）。
@@ -3422,12 +3464,14 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function shopAct(k, cat){
     if(k === "shelf" && cat === "copy"){ toast("マルチコピー機（白黒 1 枚 10 円の目安）。住民票などの書類は、役所の手続きの段階で使えるようにします。"); return; }
     if(k === "shelf") return shopPanel(true, { cat });
-    if(k === "register"){ if(registerJob()) return; if(place && place.kind === "conv" && P.bills && P.bills.length && !basket.length){ payBills(); return; } return checkout(); }
+    if(k === "register"){ if(registerJob()) return; if(place && place.kind === "conv" && P.bills && P.bills.length && !basket.length){ payBills(); return; }
+      if(place && place.kind === "conv" && !basket.length && P.ic) return shopPanel(true, { ic:true }); return checkout(); }
     if(k === "atm") return shopPanel(true, { atm:true });
   }
   function shopPanel(show, o){
     let p = el("life-shop"); if(!p){ p = document.createElement("div"); p.id = "life-shop"; document.body.appendChild(p);
-      p.addEventListener("click", (e) => { const a = e.target.closest("[data-buy],[data-rm],[data-x],[data-atm],[data-pay]"); if(!a) return;
+      p.addEventListener("click", (e) => { const a = e.target.closest("[data-buy],[data-rm],[data-x],[data-atm],[data-pay],[data-ic]"); if(!a) return;
+        if(a.dataset.ic){ icCharge(Number(a.dataset.ic)); shopPanel(true, p._o); return; }
         if(a.dataset.x !== undefined) return shopPanel(false);
         if(a.dataset.buy){ const it = itemOf(a.dataset.buy), pr = priceOf(it, place.kind), q = basket.find(b => b.id === it.id); if(q) q.n++; else basket.push({ id:it.id, n:1, p:pr }); actsKey = ""; shopPanel(true, p._o); return; }
         if(a.dataset.rm){ const i = basket.findIndex(b => b.id === a.dataset.rm); if(i >= 0){ basket[i].n--; if(basket[i].n <= 0) basket.splice(i, 1); } actsKey = ""; shopPanel(true, p._o); return; }
@@ -3436,7 +3480,9 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     p.hidden = !show; if(!show) return; p._o = o || {};
     const kind = place ? place.kind : "conv";
     let h = '<button type="button" class="ls-x" data-x aria-label="閉じる">×</button>';
-    if(o && o.atm){ const t = ((S.clock % 86400) + 86400) % 86400, fee = atmFee(t);
+    if(o && o.ic && P.ic){ h += "<b>" + esc(P.ic.n) + " のチャージ</b><small>残高 " + yen(P.ic.bal) + "・財布 " + yen(P.money) + "<br>現金でチャージします（残高 20,000 円まで）。品物を買う時は、先に棚で選んでください。</small>" +
+        [1000, 2000, 3000, 5000, 10000].map(v => '<button type="button" data-ic="' + v + '"' + (P.money < v || P.ic.bal + v > 20000 ? " disabled" : "") + ">" + yen(v) + " チャージ</button>").join("") + '<button type="button" data-x>閉じる</button>'; }
+    else if(o && o.atm){ const t = ((S.clock % 86400) + 86400) % 86400, fee = atmFee(t);
       h += "<b>ATM</b><small>銀行の残高 " + yen(P.bank) + "・財布 " + yen(P.money) + "<br>手数料 " + (fee ? yen(fee) : "なし") + "（時間帯による目安）</small>" + [5000, 10000, 20000, 30000].map(v => '<button type="button" data-atm="' + v + '"' + (P.bank < v + fee ? " disabled" : "") + ">" + yen(v) + " おろす</button>").join(""); }
     else if(o && o.pay){ const tot = basketTotal();
       h += "<b>お会計</b>" + basket.map(q => '<div class="ls-row"><span>' + esc(itemOf(q.id).n) + " × " + q.n + "</span><span>" + yen(q.p * q.n) + "</span></div>").join("") + '<div class="ls-row ls-sum"><span>合計（税込）</span><span>' + yen(tot) + "</span></div><small>財布 " + yen(P.money) + "</small>" +
@@ -3568,7 +3614,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   }
 
   if(PAGE_ === "menu") try { menuInit(); } catch(e){ console.warn("life menu", e); }
-  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
+  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _ride:(ev, r) => onRide(ev, r), _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
 })();
 /* =====================================================================
    OKADEN 運転席 v4 — 実データ版
@@ -29677,11 +29723,13 @@ const Walk=(()=>{
     const cy=carYaw(c); W.yaw-=cy; const s=Math.sin(-cy), co=Math.cos(-cy), vx=W.vx, vz=W.vz; W.vx=vx*co+vz*s; W.vz=-vx*s+vz*co;
     c.line.initialOffer=false;
     if(c.line.kind==="bus") Snd.walkIC();   // 両備バスは乗るときに IC カードをタッチ
+    rideNote("on",c);   // v258: 「岡山で生活」の運賃（生活モードの時だけ）
     if(!c.line.greeted){ c.line.greeted=true; const nx=c.line.stops[c.line.index+1]; announce(c.line.dest+"行きです。"+(nx?"次は、"+nx.name+"です。":"")); }
     refresh(true);
   }
   function leaveCar(x,y,z){
     const c=W.car, cy=carYaw(c); W.yaw+=cy; const s=Math.sin(cy), co=Math.cos(cy), vx=W.vx, vz=W.vz; W.vx=vx*co+vz*s; W.vz=-vx*s+vz*co;
+    rideNote("off",c);   // v258: 降りる前の位置で運賃を数える
     W.car=null; W.ride=null; W.seat=null; W.x=x; W.y=y; W.z=z; c.line.greeted=false;
     if(c.line.kind!=="jr") Snd.walkIC();   // 降りるときにタッチ（岡電・バス）
     if("speechSynthesis" in window) speechSynthesis.cancel();
@@ -30208,6 +30256,7 @@ const Walk=(()=>{
     W.taxi=false; txPanel.hidden=true; Snd.walkDoor("taxi",false,0.9);
     Object.assign(W,{x:sp.x,y:sp.y,z:sp.z,yaw:Math.atan2(c.dx,c.dz)+Math.PI/2,pitch:-0.04,vx:0,vz:0,camY:NaN,car:null,seat:null});
     txDrop();
+    if(fare && rideHook){ try { rideHook("taxi",{fare,stop:TX.dest&&(TX.dest.n||TX.dest.name)||""}); } catch(e){ console.warn("ride", e); } }   // v258: 「岡山で生活」ではお財布から払う
     toast(fare?"料金 "+yenW(fare)+" を払って降りました":"タクシーを降りました");
     refresh(true);
   }
@@ -31074,7 +31123,11 @@ const Walk=(()=>{
   /* v253: 「岡山で生活」用の口（その場へ移す・姿を決める・地面を探す・今の向き） */
   function teleport(x,z,yaw,y){ const p=Number.isFinite(y)?{x,z,y}:landing(x,z); if(!p) return null; Object.assign(W,{x:p.x,y:p.y,z:p.z,vx:0,vz:0,camY:NaN}); if(Number.isFinite(yaw)) W.yaw=yaw; updateCam(0.016); return p; }
   function setLook(o){ W.avLook=o; if(avatar) avatar.look(0,o); }
-  const lifeApi={teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
+  /* v258: 乗った・降りたを「岡山で生活」に知らせる（運賃）。ほかのモードでは rideHook が無いので何もしない */
+  let rideHook=null;
+  function rideNote(ev,c){ if(!rideHook) return; try { const l=c.line, st=l.stops&&l.stops[l.index];
+      rideHook(ev,{kind:l.kind, hs:!!c.hs, label:l.label||"", dest:l.dest||"", stop:st?st.name:"", idx:l.index|0, arc:Number.isFinite(l.travel)?l.travel:(st?st.arc:0), wide:!!wideSession}); } catch(e){ console.warn("ride", e); } }
+  const lifeApi={onRide(f){ rideHook=f||null; },teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
   return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
