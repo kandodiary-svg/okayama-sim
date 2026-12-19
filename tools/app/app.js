@@ -26640,6 +26640,7 @@ const Walk=(()=>{
     W.taxi=false; txPanel.hidden=true; Snd.walkDoor("taxi",false,0.9);
     Object.assign(W,{x:sp.x,y:sp.y,z:sp.z,yaw:Math.atan2(c.dx,c.dz)+Math.PI/2,pitch:-0.04,vx:0,vz:0,camY:NaN,car:null,seat:null});
     txDrop();
+    if(fare && rideHook){ try { rideHook("taxi",{fare,stop:TX.dest&&(TX.dest.n||TX.dest.name)||""}); } catch(e){ console.warn("ride", e); } }   // v258: 「岡山で生活」ではお財布から払う
     toast(fare?"料金 "+yenW(fare)+" を払って降りました":"タクシーを降りました");
     refresh(true);
   }

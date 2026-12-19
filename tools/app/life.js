@@ -676,6 +676,11 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       if(r.kind === "bus") toast((P.ic ? P.ic.n + " をタッチしました（降りる時に運賃を払います）" : "整理券を取りました（降りる時に現金で払います）") + "。" + (r.dest ? r.dest + "行き。" : ""), 3200);
       else if(r.kind === "jr") toast((P.ic ? P.ic.n + " で乗りました" : "切符で乗りました") + (r.hs ? "（新幹線は降りる時に自由席特急料金も払います）" : "") + "。", 3200);
       return; }
+    if(ev === "taxi"){ const f = Math.round(r.fare || 0); if(f <= 0) return; let cash = Math.min(P.money, f); P.money -= cash; let rest = f - cash, ic = 0;
+      if(rest > 0 && P.ic){ ic = Math.min(P.ic.bal, rest); P.ic.bal -= ic; rest -= ic; }
+      logMoney("タクシー", -f, (r.stop ? r.stop + "まで" : "タクシー") + (ic ? "（一部 " + P.ic.n + "）" : ""));
+      if(rest > 0) toast("タクシー代 " + yen(f) + " のうち " + yen(rest) + " が足りませんでした。ATM でおろしましょう。", 5200);
+      hudTick(true); save("taxi"); return; }
     if(ev !== "off" || !ride) return;
     const R = ride; ride = null; const km = Math.abs((r.arc || 0) - (R.arc || 0)) / 1000;
     if(km < 0.05 && r.stop === R.stop){ toast("乗ってすぐ降りたので、運賃はかかりませんでした。", 2600); return; }
