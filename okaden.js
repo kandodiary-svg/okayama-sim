@@ -2573,6 +2573,9 @@ sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 { const c=sun.shadow.camera; c.left=-170; c.right=170; c.top=170; c.bottom=-170; c.near=50; c.far=2600; }
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.35;
 if(!LQ.shadow){ renderer.shadowMap.enabled = false; sun.castShadow = false; }   // v194: スマホの軽さ 2 以上は影なし（影の画像 2048×2048 を作らない）
+/* v247: 保存した設定が「影: なし」なら、最初から影なしで始める。以前は読み込みの最後（Prefs.restore）で切り替えていたので、
+   影ありで作ったシェーダー（約 50 個）を影なしで全部作り直していた。見た目は前と同じ（設定どおり影なし） */
+try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j && j.set && j.set.mode && j.set.shadow === false){ renderer.shadowMap.enabled = false; sun.castShadow = false; } } catch(e){}
 let SHADOW_SPAN = 340;
 function updateSun(){
   if(!renderer.shadowMap.enabled) return;
