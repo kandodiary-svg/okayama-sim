@@ -7,7 +7,10 @@ R=$(cd "$(dirname "$0")/../.." && pwd); A=$R/tools/app; O=${1:-$R}
 node --check $A/app.js
 node --check $A/stakit.js
 node --check $A/gatekit.js
-cat $A/vehicles.js $A/stakit.js $A/gatekit.js $A/app.js > $O/okaden.js
+node --check $A/life.js && node --check $A/lifestore.js
+# v253: life.js（「岡山で生活」）は app.js の囲み（(function(){ "use strict";）の中、最初に入れる（Walk・camera などを同じ範囲で使うため）
+head -n 2 $A/app.js | grep -q '^"use strict";$' || { echo "app.js の 2 行目が \"use strict\"; ではない"; exit 1; }
+{ cat $A/vehicles.js $A/stakit.js $A/gatekit.js; head -n 2 $A/app.js; cat $A/lifestore.js $A/life.js; tail -n +3 $A/app.js; } > $O/okaden.js
 H=$(md5sum $O/okaden.js | cut -c1-10)
 # v222: 英語版の辞書と置き換え（英語を選んだ時だけ読む）。辞書は app/i18n/en.json、置き換えは app/i18n/core.js
 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' $A/i18n/en.json
