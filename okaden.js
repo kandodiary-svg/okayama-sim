@@ -3980,7 +3980,7 @@ const CityTun = (() => {
     m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|ct43rt";
     m.onBeforeCompile = (sh, r) => {
       if(prev) prev(sh, r);
-      for(const k in U) sh.uniforms[k] = U[k]; for(const k in RT_U) sh.uniforms[k] = RT_U[k];   // v242: 鉄道のトンネルの管の中も
+      for(const k in U) sh.uniforms[k] = U[k]; for(const k in RT_U) sh.uniforms[k] = RT_U[k];   // v244: 鉄道のトンネルの管の中も
       sh.vertexShader = "varying vec3 vCTW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vCTW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = "uniform vec4 uCT[" + N + "]; uniform float uCTN; uniform vec4 uCTB; varying vec3 vCTW;\n" + RT_HEAD + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
         ${RT_GLSL("vCTW")}
@@ -4005,7 +4005,7 @@ const TUN_U = { uTun: { value: Array.from({ length: 64 }, () => new THREE.Vector
 /* v44: 山陽道の路面より上にある地形（遠景の地形タイル）を抜く。路面の高さを途中で変える（立体交差・合流・PA・街の境目）と、
    地形タイルを作った時の掘り下げと合わなくなり、地形が路面を覆っていた。カメラの周り 2km 四方の 2m 格子（R・G = 路面の高さ ×10 +1000、B = 路面）を MW が作る */
 const MWCUT = { tex: null, b: new THREE.Vector4(0, 0, 0, 0) };
-/* v242: 鉄道のトンネル（新幹線・在来線）の管の中の地形を描かない（RailTun が毎フレーム渡す）。点 = [x, レール面, z, 管の半径]（w<0 は区切り）。
+/* v244: 鉄道のトンネル（新幹線・在来線）の管の中の地形を描かない（RailTun が毎フレーム渡す）。点 = [x, レール面, z, 管の半径]（w<0 は区切り）。
    形は管と同じ（下 1.5m 〜 アーチの天井 +0.4m）。区間の端より先（坑口の外）は抜かない */
 const RT_N = 40, RT_U = { uRT: { value: Array.from({ length: RT_N }, () => new THREE.Vector4(0, 0, 0, -1)) }, uRTN: { value: 0 }, uRTB: { value: new THREE.Vector4(0, 0, 0, 0) } };
 const RT_HEAD = "uniform vec4 uRT[" + RT_N + "]; uniform float uRTN; uniform vec4 uRTB;\n";
@@ -21304,7 +21304,7 @@ const JR = (() => {
             out.push([c + R, y + 2.0]); out.push([c + R, y - 0.6]); return out.map(([o, yy]) => P(q, o, yy)); };
           const A_ = ring(_a, c0, ya), B_ = ring(_b, c1, yb);
           for(let k = 0; k < A_.length - 1; k++) quad(G.tube, A_[k], A_[k + 1], B_[k + 1], B_[k]);
-          // v242: 管の床（無いと、レールの横から下の地形の写真が透けて見えた）。2 本の線の管は同じ所に重なるので上り線だけ
+          // v244: 管の床（無いと、レールの横から下の地形の写真が透けて見えた）。2 本の線の管は同じ所に重なるので上り線だけ
           if(L.ti === 0) quad(G.tube, P(_a, c0 - R, ya - 0.6), P(_a, c0 + R, ya - 0.6), P(_b, c1 + R, yb - 0.6), P(_b, c1 - R, yb - 0.6));
           if(i % 7 === 0 || (str > 1 && i % 10 === 0 && i % 20 === 0)){ for(const sd of [-1, 1]){ const o = c0 + sd * (R - 0.35), q0 = P(_a, o, ya + 3.6), q1 = P(_b, o + sd * 0.25, yb + 3.6), q2 = P(_b, o + sd * 0.25, yb + 3.9), q3 = P(_a, o, ya + 3.9); quad(G.lamp, q0, q1, q2, q3); } }
         }
@@ -25504,8 +25504,8 @@ const JX = (() => {
       if(tn){   // トンネル: 管（半円）
         const R = tracks.length > 1 ? 5.0 : 3.2, ring = (Q, y) => { const out = []; out.push([-R, y - 0.6]); for(let k = 0; k <= 10; k++){ const th = Math.PI - Math.PI * k / 10; out.push([R * Math.cos(th), y + 2.2 + R * Math.sin(th)]); } out.push([R, y - 0.6]); return out.map(([o, yy]) => P(Q, o, yy)); };
         const ra = ring(A, A.y), rb = ring(B, B.y); for(let k = 0; k < ra.length - 1; k++) quad(G.dark, ra[k + 1], ra[k], rb[k], rb[k + 1]);
-        quad(G.dark, P(A, -R, A.y - 0.6), P(A, R, A.y - 0.6), P(B, R, B.y - 0.6), P(B, -R, B.y - 0.6));   // v242: 管の床（下の地形が透けていた）
-        // v242: 坑口（入口の壁）は RailTun が作る（山の斜面が線路にかぶさる所まで管を延ばしてから、その端に立てる）
+        quad(G.dark, P(A, -R, A.y - 0.6), P(A, R, A.y - 0.6), P(B, R, B.y - 0.6), P(B, -R, B.y - 0.6));   // v244: 管の床（下の地形が透けていた）
+        // v244: 坑口（入口の壁）は RailTun が作る（山の斜面が線路にかぶさる所まで管を延ばしてから、その端に立てる）
       } else if(bg){   // 橋: 床版・桁・高欄・橋脚
         const ty = -0.45, by = -1.9;
         quad(G.port, P(A, -wA, A.y + ty), P(A, wA, A.y + ty), P(B, wB, B.y + ty), P(B, -wB, B.y + ty));
@@ -25651,7 +25651,7 @@ const JX = (() => {
   return { init, tick, at, trackAt, trackPts, speedAt, attach, platformAt, sameBranch, BR, stations, decks, get ready(){ return ready; }, setBoardHook(f){ boardHook = f; }, root, live };
 })();
 window.__JX = JX;
-/* ---------------- v242: 鉄道のトンネル（新幹線 JR.lines・在来線と新幹線の延長 JX）の坑口 ----------------
+/* ---------------- v244: 鉄道のトンネル（新幹線 JR.lines・在来線と新幹線の延長 JX）の坑口 ----------------
    地形（遠景・外側タイル）は 10〜40m 格子で粗く、坑口の外 10〜30m まで山の斜面が線路にかぶさって入口をふさいでいた。
    坑口の近くでは、中心線の地面がレール面より上にある所まで管を延ばし（最長 150m）、その端に坑口の壁を立てる。
    管の中（カメラが中にいる時はカメラの前後、外にいる時は坑口から 64m）の地形は描かない（RT_U → terrainFX） */
