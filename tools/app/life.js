@@ -221,7 +221,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(saved){ P = saved; home = homeOf(P.home); door = findDoor(home);
       try { Walk.start({ at: P.pos && !P.pos.in ? P.pos : door || undefined, clock: P.clock }); } catch(e){ console.error(e); Walk.start(); }
       statInit(); workInit(); loadShops(); applyLook(); lastDay = P.day; setTimeout(dayProc, 1500); document.title = "岡山で生活 — OKADEN 岡山シミュレーター";
-      hud(); placeDoorMesh();
+      hud(); placeDoorMesh(); setTimeout(warmUp, 800);
       if(P.pos && P.pos.in){ enterHome(true); toast(P.wake ? "おはようございます。" + dateText(P.day) + "、" + hm(P.clock) + "です。" : "家の中から続けます。", 4200); P.wake = false; }
       else toast(dateText(P.day) + " " + hm(P.clock) + "　" + P.name + "さんの生活の続きです。");
       return;
@@ -230,7 +230,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     P = { v:1, name:"", origin:ORIGINS[0], age:"young", sex:"m", outfit:"casual", char:"", color:0, hair:1, home:HOMES[0].id, money:30000, bank:250000, day:0, clock:9 * 3600, pos:null, car:{ kind:"軽自動車（中古・白）", fuel:0.6 }, made:Date.now(), saved:0, play:0, log:[], inv:[{ id:"water_500", n:1 }, { id:"oni_sake", n:1 }], st:{ full:70, en:90 } };
     home = HOMES[0]; door = findDoor(home);
     Walk.start({ at: door || undefined, clock: P.clock });
-    document.title = "岡山で生活 — OKADEN 岡山シミュレーター"; pickChar(); setup(0);
+    document.title = "岡山で生活 — OKADEN 岡山シミュレーター"; pickChar(); setup(0); setTimeout(warmUp, 800);
   }
 
   /* ---------- 設定の画面（4 段） ---------- */
@@ -388,7 +388,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const H = 2.4, X0 = -1.35, X1 = 1.35, ZE = -0.9, ZK = -3.4, ZR = -7.0;   // 玄関 0〜−0.9、台所 −0.9〜−3.4、洋室 −3.4〜−7.0（z は奥へ負）
     // v255: 部屋に点の光を足さない（光の数が変わると街じゅうの材質の描き方を作り直すことになり、初めて入る時に長く止まった）。
     // 代わりに材質そのものを少し光らせ（自分の色で）、電気のスイッチはその光り方の強さを変える
-    const M = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness:0.8, metalness:0, envMapIntensity:0.12 }, o)); if(!o || o.emissive === undefined){ if(m.map){ m.emissiveMap = m.map; m.emissive.setRGB(0.55, 0.52, 0.48); } else m.emissive.copy(m.color).multiplyScalar(0.55); roomLights.push(m); } return m; };   // 外の空が映り込んで白い面が青く見えたので弱める
+    const M = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness:0.8, metalness:0, envMapIntensity:0.12 }, o)); if(!o || o.emissive === undefined){ if(m.map){ m.emissiveMap = m.map; m.emissive.setRGB(0.36, 0.34, 0.31); } else m.emissive.copy(m.color).multiplyScalar(0.36); roomLights.push(m); } return m; };   // 外の空が映り込んで白い面が青く見えたので弱める
     const floorT = texCanvas(512, 512, (x, w, h) => { for(let i = 0; i < 8; i++){ const c = 150 + Math.random() * 30; x.fillStyle = "rgb(" + (c + 30) + "," + (c - 5) + "," + (c - 50) + ")"; x.fillRect(i * 64, 0, 64, h); for(let k = 0; k < 40; k++){ x.fillStyle = "rgba(90,55,25," + (Math.random() * 0.18).toFixed(2) + ")"; x.fillRect(i * 64 + Math.random() * 64, 0, 1 + Math.random() * 2, h); } x.fillStyle = "rgba(60,35,15,.55)"; x.fillRect(i * 64, 0, 2, h); const cut = Math.random() * h; x.fillRect(i * 64, cut, 64, 2); } }, 1.2, 1.2);
     const wallT = texCanvas(256, 256, (x, w, h) => noiseFill(x, w, h, "#efebe3", 0.06, 2500), 3, 3);
     const tileT = texCanvas(256, 256, (x, w, h) => { x.fillStyle = "#8c8a86"; x.fillRect(0, 0, w, h); x.fillStyle = "#6f6d69"; for(let i = 0; i <= 4; i++){ x.fillRect(i * 64 - 1, 0, 3, h); x.fillRect(0, i * 64 - 1, w, 3); } }, 2, 1);
@@ -463,7 +463,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   /* 店員（街の人と同じ人の形。レジの後ろに立つ） */
   let staffC = null; const _sv = new THREE.Vector3(), _sq = new THREE.Quaternion(), _ss = new THREE.Vector3(1, 1, 1), _sm = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
   function staffTick(){
-    const L = place && place.staff; if(!L || !L.length) return; if(staffC === null){ try { staffC = (typeof HumanKit !== "undefined" && HumanKit.ok) ? Peds.crowd(4, { indoor:true, capNear:4 }) : false; } catch(e){ staffC = false; } } if(!staffC) return;
+    const L = place && place.staff; if(!L || !L.length) return; if(staffC === null){ try { staffC = (typeof HumanKit !== "undefined" && HumanKit.ok) ? Peds.crowd(4, { indoor:true, hq:true, capNear:4, hiTex:true, plainIdle:true }) : false; } catch(e){ staffC = false; } } if(!staffC) return;
     place.g.updateMatrixWorld(true); const t = performance.now() / 1000;
     L.forEach((s, i) => { if(!s.looked){ s.looked = true; staffC.look(i, { seed:s.seed, want:{ tag:"work", sex:s.sex } }); } _sv.set(s.x, 0, s.z); _sq.setFromAxisAngle(_up, s.yaw); _sm.compose(_sv, _sq, _ss); _sm.premultiply(place.g.matrixWorld); staffC.set(i, _sm, t * 0.3 + i, 0); });
     staffC.commit(Math.min(4, L.length)); }
@@ -809,8 +809,14 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   }
 
   /* ---------- 毎コマ ---------- */
+  // 店の描き方を先に作る（準備の画面・始めてすぐの数コマで。止まるならこの間に止まる）
+  let warmG = null, warmN = 0;
+  function warmUp(){ if(warmG) return; try { warmG = LifeStore.warm(); scene.add(warmG); warmN = 0; } catch(e){ warmG = null; } }
+  function warmTick(){ if(!warmG) return; if(warmN === -1) return; const d = new THREE.Vector3(); camera.getWorldDirection(d); warmG.position.copy(camera.position).addScaledVector(d, 0.5); warmG.quaternion.copy(camera.quaternion);
+    if(++warmN > 6){ scene.remove(warmG); warmN = -1; } }
   function tick(dt){
     if(!on) return;
+    warmTick();
     if(mode === "setup"){ setupTick(dt); return; }
     playT += dt; statTick(dt); hudTick(false);
     if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; }
