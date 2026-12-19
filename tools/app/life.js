@@ -469,9 +469,11 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   /* v261: 夜は外の光が暗くなり、店や家の中まで暗い灰色に見えていた。中にいる間は、中の材質の自分の明るさ（emissive）を夜の深さに合わせて上げる。
      光は足さない（街のシェーダーの作り直しを起こさないため）。材質は中の物だけが使う */
   let litK = -1;
-  function indoorLight(force){ if(!place || !place.g) return; const n = (typeof Env !== "undefined" && Env.st && Number.isFinite(Env.st.night)) ? Env.st.night : 0; const k = 1 + 2.4 * Math.max(0, Math.min(1, n));
+  function indoorLight(force){ if(!place || !place.g) return; const tm = (typeof Env !== "undefined" && Env.st) ? Env.st.time : "noon", n = tm === "night" ? 1 : tm === "evening" ? 0.35 : 0; const k = 1 + 2.4 * n;   // Env.st.night は無いので time で見る
     if(!force && Math.abs(k - litK) < 0.05) return; litK = k;
-    place.g.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for(const m of ms){ if(!m || !m.emissive || m.isMeshBasicMaterial) continue; if(m.userData.em0 === undefined) m.userData.em0 = m.emissiveIntensity; m.emissiveIntensity = m.userData.em0 * k; } }); }
+    place.g.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for(const m of ms){ if(!m || !m.emissive || m.isMeshBasicMaterial) continue; if(m.userData.em0 === undefined) m.userData.em0 = m.emissiveIntensity;
+      const e = m.emissive, lum = 0.3 * e.r + 0.59 * e.g + 0.11 * e.b, tex = m.emissiveMap && m.emissiveMap.image && m.emissiveMap.image.width > 4;
+      m.emissiveIntensity = lum >= 0.25 ? m.userData.em0 : m.userData.em0 * (1 + (k - 1) * (tex ? 0.42 : 0.5)); } }); }   // 看板など元から明るい物はそのまま。絵のある物は控えめに（試し版で見て決めた）
   function enterPlace(pl, at){
     place = pl; pl.y = pl.door.y - 40;
     pl.g.position.set(pl.door.x, pl.y, pl.door.z); pl.g.rotation.y = pl.door.yaw + Math.PI; if(!pl.g.parent) scene.add(pl.g);
