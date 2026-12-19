@@ -2698,7 +2698,7 @@ const LifeStore = (() => {
     const ceilT = once("t:mallceil", () => { const t = canvasTex(256, 256, (x, w, hh) => { x.fillStyle = "#efede8"; x.fillRect(0, 0, w, hh); for(let i = 0; i < 900; i++){ x.fillStyle = "rgba(120,115,105," + (0.08 + rnd() * 0.1) + ")"; x.fillRect(rnd() * w, rnd() * hh, 1.2, 1.2); }
       x.fillStyle = "rgba(150,145,135,.6)"; x.fillRect(0, 0, w, 3); x.fillRect(0, 0, 3, hh); }); t.wrapS = t.wrapT = T.RepeatWrapping; return t; });
     const fT = floorT.clone(); fT.needsUpdate = true; fT.repeat.set((2 * FW) / 1.2, (L + FC) / 1.2);
-    const floorM = MQ({ map:fT, roughness:0.12, metalness:0.05, envMapIntensity:1.0, em:0.2 });
+    const floorM = MQ({ map:fT, color:0xc9c3b8, roughness:0.38, metalness:0, envMapIntensity:0.25, em:0.12 });   // 白く飛ばないよう、少し暗く・つやを控えめに
     const cT = ceilT.clone(); cT.needsUpdate = true; cT.repeat.set((2 * W2 + 2 * SD) / 0.6, L / 0.6); const cT2 = ceilT.clone(); cT2.needsUpdate = true; cT2.repeat.set((2 * FW) / 0.6, FC / 0.6);
     const ceilM = MQ({ map:cT, roughness:0.9, em:0.34 }), ceilM2 = MQ({ map:cT2, roughness:0.9, em:0.34 }), wallM = MQ({ color:0xe6e1d8, roughness:0.8, em:0.24 }), pillarM = MQ({ color:0xf3f1ec, roughness:0.35, em:0.3 });
     const lightM = once("m:malllight", () => new T.MeshBasicMaterial({ color:0xf8f6ef, map:WHITE() }));
@@ -2713,6 +2713,7 @@ const LifeStore = (() => {
     box(2 * FW, 1.2, 0.2, 0, H + 0.6, -L, wallM);   // フードコートの高い天井との段
     // 入口: ガラスの風除室と外の光
     const outside = new T.MeshBasicMaterial({ color:0xf3ead8, map:WHITE() }); plane(2 * W2, H, 0, H / 2, 0.05, Math.PI, outside);
+    for(const sd of [-1, 1]) box(FW - W2, H, 0.2, sd * (W2 + (FW - W2) / 2), H / 2, 0.1, wallM);   // 入口の両横の壁（外の町が見えないように）
     for(let x = -W2; x <= W2 + 0.01; x += 2.5) box(0.1, H, 0.12, x, H / 2, 0, darkM);
     box(2 * W2, 0.3, 0.3, 0, 2.6, 0, darkM); box(4, 0.02, 2.4, 0, 0.011, -1.4, MQ({ color:0x3a3f44, roughness:0.95, em:0.1 }));
     plane(3.6, 0.5, 0, 3.2, -0.2, 0, sign("ent", 3.6, 0.5, "イオンモール岡山（試し）", "#7b2a8a", "#ffffff", "ようこそ"));
@@ -2743,7 +2744,7 @@ const LifeStore = (() => {
     const bin = (x, z) => { const cs = [0x2f6fb5, 0x2f8a4a, 0xd2453a]; cs.forEach((c, i) => { box(0.36, 0.86, 0.34, x, 0.43, z + (i - 1) * 0.38, MQ({ color:c, roughness:0.5, em:0.2 })); box(0.37, 0.03, 0.35, x, 0.875, z + (i - 1) * 0.38, metalM); });
       plane(1.1, 0.16, x + Math.sign(-x) * 0.19, 0.74, z, Math.sign(-x) * Math.PI / 2, sign("binl", 1.1, 0.16, "ペットボトル  かん・びん  もえるごみ", "#f2f2f2", "#222222")); col.push({ x0:x - 0.2, x1:x + 0.2, z0:z - 0.6, z1:z + 0.6 }); };
     const pot = (x, z) => { const p = new T.Mesh(new T.CylinderGeometry(0.28, 0.22, 0.5, 14), MQ({ color:0x4a4846, roughness:0.6, em:0.15 })); p.position.set(x, 0.25, z); g.add(p);
-      for(let i = 0; i < 5; i++){ const lf = new T.Mesh(new T.SphereGeometry(0.22 + rnd() * 0.1, 8, 6), MQ({ color:new T.Color().setHSL(0.27 + rnd() * 0.06, 0.45, 0.25 + rnd() * 0.1).getHex(), roughness:0.9, em:0.2 })); lf.position.set(x + (rnd() - 0.5) * 0.3, 0.65 + i * 0.18, z + (rnd() - 0.5) * 0.3); g.add(lf); } col.push({ x0:x - 0.3, x1:x + 0.3, z0:z - 0.3, z1:z + 0.3 }); };
+      for(let i = 0; i < 5; i++){ const lf = new T.Mesh(new T.SphereGeometry(0.22 + rnd() * 0.1, 8, 6), MQ({ color:new T.Color().setHSL(0.28 + rnd() * 0.05, 0.32, 0.17 + rnd() * 0.07).getHex(), roughness:0.95, em:0.1 })); lf.position.set(x + (rnd() - 0.5) * 0.3, 0.65 + i * 0.18, z + (rnd() - 0.5) * 0.3); g.add(lf); } col.push({ x0:x - 0.3, x1:x + 0.3, z0:z - 0.3, z1:z + 0.3 }); };
     const fire = (x, z) => { const sd = Math.sign(x); box(0.08, 0.5, 0.36, x + sd * 0.0, 0.7, z, MQ({ color:0xcc2a22, roughness:0.4, em:0.25 })); plane(0.34, 0.12, x - sd * 0.042, 1.06, z, -sd * Math.PI / 2, sign("fire", 0.34, 0.12, "消火器", "#cc2a22", "#ffffff")); };
     const aed = (x, z) => { const sd = Math.sign(x); box(0.1, 0.5, 0.42, x, 1.2, z, MQ({ color:0xeeeeee, roughness:0.4, em:0.3 })); plane(0.4, 0.16, x - sd * 0.052, 1.55, z, -sd * Math.PI / 2, sign("aed", 0.4, 0.16, "AED", "#e04b2a", "#ffffff")); };
     for(let z = -20; z > -L + 6; z -= 16){ if(Math.abs(z + 44) < 9) continue; for(const sd of [-1, 1]){ bench(sd * (W2 - 0.75), z); pot(sd * (W2 - 0.6), z - 1.6); } }
@@ -2861,7 +2862,17 @@ const LifeStore = (() => {
       SH.forEach((s, i) => { const x = -FW + 1 + cw * (i + 0.5), zb = z1 + 0.1; for(let k = 0; k < 5; k++) box(0.09, 0.03, 0.12, x - 1.0 + k * 0.16, 1.055, zb + 3.0, darkM);
         for(let k = 0; k < 4; k++) plane(0.46, 0.34, x - 0.81 + k * 0.54, 1.62, zb + 2.63, 0, MQ({ map:once("t:fcph" + s[0] + k, () => canvasTex(92, 68, (q, w, hh) => { q.fillStyle = "#fbf6ea"; q.fillRect(0, 0, w, hh); q.fillStyle = s[2]; q.beginPath(); q.ellipse(w / 2, hh * 0.45, w * 0.32, hh * 0.28, 0, 0, Math.PI * 2); q.fill(); q.fillStyle = "rgba(255,255,255,.5)"; q.beginPath(); q.ellipse(w * 0.42, hh * 0.38, w * 0.1, hh * 0.07, 0, 0, Math.PI * 2); q.fill(); q.fillStyle = "#333"; q.font = "bold 12px sans-serif"; q.textAlign = "center"; q.fillText(String(500 + k * 120 + i * 30) + "円", w / 2, hh - 6); })), roughness:0.6, em:0.45 })); }); }
     // 案内板（入口の近く）
-    { const dm = sign("dir", 1.6, 2.2, "フロアガイド", "#1d2a3a", "#ffffff"); const p = plane(1.6, 2.2, W2 - 1.2, 1.3, -6, -Math.PI / 2 + 0.25, dm); box(0.2, 2.4, 1.7, W2 - 1.05, 1.2, -6, darkM, true);
+    { // フロアガイド: 紺の板に、通路の図（店の番号）と店の一覧を描く
+      const list = TEN.map(t => t[1]);
+      const dm = new T.MeshBasicMaterial({ map:once("t:mallguide", () => canvasTex(384, 576, (x, w, hh) => { x.fillStyle = "#1d2a3a"; x.fillRect(0, 0, w, hh);
+        fitText(x, "フロアガイド 1F", w / 2, 34, w - 30, 30, "#ffffff"); fitText(x, "現在地 ●", w / 2, 70, w - 30, 18, "#ffd54a", "normal");
+        const mx = 40, my = 96, mw = w - 80, mh = 230; x.fillStyle = "#e9e5dc"; x.fillRect(mx + mw * 0.38, my, mw * 0.24, mh);   // 通路
+        x.fillStyle = "#f2c94c"; x.fillRect(mx + mw * 0.38, my, mw * 0.24, mh * 0.16); fitText(x, "フードコート", mx + mw / 2, my + mh * 0.08, mw * 0.5, 13, "#3a2a00");
+        for(let k = 0; k < 9; k++) for(const sd of [0, 1]){ const n = sd * 10 + k + 1, yy = my + mh * 0.18 + k * mh * 0.09; x.fillStyle = "#3d5a80"; x.fillRect(sd ? mx + mw * 0.64 : mx, yy, mw * 0.34, mh * 0.08); fitText(x, String(n), sd ? mx + mw * 0.81 : mx + mw * 0.17, yy + mh * 0.04, 40, 12, "#ffffff"); }
+        x.fillStyle = "#ffd54a"; x.beginPath(); x.arc(mx + mw * 0.58, my + mh - 8, 6, 0, Math.PI * 2); x.fill();
+        x.textAlign = "left"; x.font = "15px sans-serif"; x.fillStyle = "#ffffff"; list.forEach((nm, i) => { x.fillText((i + 1) + ". " + nm, i < 6 ? 22 : w / 2 + 6, 360 + (i % 6) * 30, w / 2 - 28); });
+        fitText(x, "お手洗い・授乳室はフードコート横", w / 2, hh - 24, w - 30, 14, "#cfd8e3", "normal"); })) });
+      plane(1.2, 1.8, W2 - 1.16, 1.35, -6, -Math.PI / 2, dm); box(0.2, 2.2, 1.4, W2 - 1.05, 1.1, -6, darkM, true, true); box(0.06, 0.1, 1.4, W2 - 1.17, 2.24, -6, metalM);
       acts.push({ k:"malldir", lab:"フロアガイドを見る", x:W2 - 2.2, z:-6, r:1.3 }); }
     flush();
     return { kind:"mall", name, g, col, acts, staff, b:{ x0:-FW, x1:FW, z0:-L - FC, z1:-0.3 }, start:{ x:0, z:-1.8, yaw:0, pitch:-0.04 }, count:0, tenants:TEN.map(t => t[1] + "（" + t[4] + "）") };
