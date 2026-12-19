@@ -2908,6 +2908,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       P.day = realDay(); P.clock = realSec();
       try { Walk.start({ at: P.pos && !P.pos.in ? P.pos : door || undefined, clock: P.clock }); } catch(e){ console.error(e); Walk.start(); }
       awayProc(away);
+      mode = "out";   // v258: 保存から始めた時も外にいる扱いに（以前は "" のままで、F で店や家に入れなかった）
       statInit(); workInit(); icInit(); loadShops(); applyLook(); lastDay = P.day; setTimeout(dayProc, 1500); try { Walk.life.onRide(onRide); } catch(e){} document.title = "岡山で生活 — OKADEN 岡山シミュレーター";
       hud(); placeDoorMesh(); setTimeout(warmUp, 800);
       if(P.pos && P.pos.in){ enterHome(!!P.sleep); toast((P.sleep ? (realSec() < 11 * 3600 && realSec() > 4 * 3600 ? "おはようございます。" : "よく眠れましたか。") : "おかえりなさい。") + dateText(P.day) + "、" + hm(P.clock) + "です。", 4200); if(P.sleep){ P.sleep = null; setTimeout(() => save("wake"), 2000); } }
