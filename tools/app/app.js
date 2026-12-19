@@ -4147,6 +4147,8 @@ const Clock = (() => {
     S.clock=t;
   }
   function jump(t){ const d = t - S.clock; if(!d) return; S.clock = t; for(const f of shifts) f(d); }
+  /* v255: 「岡山で生活」で仕事などの間の時間を飛ばす。明るさ（時間帯）も合わせ、時間帯の切り替えで時計が戻らないようにする */
+  function skipTo(t){ if(!Number.isFinite(t) || t <= S.clock) return; const p = period(t); if(Env.st.time !== p){ quiet = true; try { Env.set(p); } finally { quiet = false; } } jump(t); }
   Env.setTimeHook(() => { if(!quiet && inSession() && !serviceLocked) jump(startT()); });
   const eT = document.querySelectorAll(".ckt"), eS = document.querySelectorAll(".cks"), eG = document.querySelectorAll(".ckg"); let lastKey = "";
   function render(){
@@ -4156,7 +4158,7 @@ const Clock = (() => {
     eT.forEach((e) => { e.textContent = hhmm; }); eS.forEach((e) => { e.textContent = sec; }); eG.forEach((e) => { e.textContent = tag; });
   }
   const hms = () => { const t = Math.floor(S.clock || 0); return pad(Math.floor(t / 3600) % 24) + ":" + pad(Math.floor(t / 60) % 60) + ":" + pad(t % 60); };   // v44: 運転台のモニタ用
-  return { PRESET, TAGS, startT, reset, startService, period, walkStartT, setWalk, startWalk, get walkT(){ return walkT; }, get walkPrev(){ return walkPrev; }, get serviceLocked(){ return serviceLocked; }, jump, onShift(f){ shifts.push(f); }, render, inSession, hms };
+  return { PRESET, TAGS, startT, reset, startService, period, walkStartT, setWalk, startWalk, get walkT(){ return walkT; }, get walkPrev(){ return walkPrev; }, get serviceLocked(){ return serviceLocked; }, jump, skipTo, onShift(f){ shifts.push(f); }, render, inSession, hms };
 })();
 
 // 公開ダイヤの便を、採点・運転台・画面の時刻表で共有する。
