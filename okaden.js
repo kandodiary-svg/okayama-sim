@@ -6428,8 +6428,9 @@ const ShopFronts = (() => {
   let litT = null;
   function relight(){   // 時間帯が変わったら作り済みの看板・店先・提灯の明るさを合わせる（Env.apply は MATS の材質だけを更新する）
     const e = Env.st.time === "night" ? 0xdddddd : 0x2a2a2a;
+    const ew = Env.st.time === "night" ? 0x8a8a8a : 0x2a2a2a;   // v257: 夜の店先のガラス越しの明かりは看板より弱く（真っ白に光りすぎていた）
     for(const g2 of built.values()) g2.userData.mats[0].emissive.setHex(e);
-    for(const k in SV) SV[k].m.emissive.setHex(e);
+    for(const k in SV) SV[k].m.emissive.setHex(ew);
     if(lantMat) lantMat.emissive.setHex(e);
   }
   function tick(){
