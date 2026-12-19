@@ -1,7 +1,7 @@
 /* ================= v253: 「岡山で生活」 段階 1（キャラ作り・家選び・家の中・セーブ） =================
    徒歩モード（play.html?m=walk&life=<保存枠 1〜3>[&fresh=1]）の上で動く。メニューの「岡山で生活」から始める。
    ・最初に名前・出身・年代・性別・見た目（data/human の 19 人＋服の色・髪の明るさ）を決め、安めの家 5 件から住む所を選ぶ
-   ・家の前から始まり、玄関（F）で家の中へ。家の中は形をコードで作る（追加のデータなし）。布団で寝ると翌朝 7:00 になって保存
+   ・家の前から始まり、玄関（F）で家の中へ。家の中は形をコードで作る（追加のデータなし）。布団で寝ると保存し、現実の時間で体力が戻る
    ・保存はブラウザ（localStorage「okaden.life.v1」）の 3 枠。自動保存（2 分ごと・家の出入り・寝る・ページを閉じる時）、ファイルへの書き出し・読み込み
    物件は架空。家賃・築年はアットホームの岡山市北区の相場（1K 平均 4.28 万円、2026 年 12 月に確認）より安い古い部屋として決めた値。
    町の位置は data/poi.json（町丁の代表点、OpenStreetMap）。玄関は代表点の近くで、歩ける所の隣に建物がある所を探して置く */
@@ -232,7 +232,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       awayProc(away);
       statInit(); workInit(); loadShops(); applyLook(); lastDay = P.day; setTimeout(dayProc, 1500); document.title = "岡山で生活 — OKADEN 岡山シミュレーター";
       hud(); placeDoorMesh(); setTimeout(warmUp, 800);
-      if(P.pos && P.pos.in){ enterHome(!!P.sleep); toast((P.sleep ? (realSec() < 11 * 3600 && realSec() > 4 * 3600 ? "おはようございます。" : "よく眠れましたか。") : "おかえりなさい。") + dateText(P.day) + "、" + hm(P.clock) + "です。", 4200); P.sleep = null; }
+      if(P.pos && P.pos.in){ enterHome(!!P.sleep); toast((P.sleep ? (realSec() < 11 * 3600 && realSec() > 4 * 3600 ? "おはようございます。" : "よく眠れましたか。") : "おかえりなさい。") + dateText(P.day) + "、" + hm(P.clock) + "です。", 4200); if(P.sleep){ P.sleep = null; setTimeout(() => save("wake"), 2000); } }
       else toast(dateText(P.day) + " " + hm(P.clock) + "　" + P.name + "さんの生活の続きです。");
       return;
     }
@@ -444,7 +444,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const futon = box(1.0, 0.1, 2.0, X0 + 0.65, 0.05, -5.6, M({ color:0xf2f2ee, roughness:0.9 }), true); futon.castShadow = false;
     box(0.96, 0.08, 1.4, X0 + 0.65, 0.13, -5.85, M({ color:0x7d93b8, roughness:0.95 }), false);
     box(0.5, 0.12, 0.32, X0 + 0.65, 0.16, -4.78, M({ color:0xffffff, roughness:0.9 }), false);
-    roomActs.push({ k:"sleep", lab:"布団で寝る（翌朝 7:00 まで・保存）", x:X0 + 0.65, z:-5.6, r:1.5 });
+    roomActs.push({ k:"sleep", lab:"布団で寝る（保存してから寝る）", x:X0 + 0.65, z:-5.6, r:1.5 });
     const kraft = M({ color:0xb98d5c, roughness:0.9 }); boxesG = [];
     boxesG.push(box(0.5, 0.4, 0.4, X1 - 0.4, 0.2, -4.0, kraft, true), box(0.5, 0.4, 0.4, X1 - 0.4, 0.6, -4.05, kraft, false), box(0.45, 0.35, 0.4, X1 - 0.4, 0.175, -4.5, kraft, true));
     roomActs.push({ k:"boxes", lab:"段ボールを開ける", x:X1 - 0.6, z:-4.25, r:1.2 });
