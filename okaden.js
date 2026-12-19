@@ -22468,7 +22468,7 @@ const JR = (() => {
         const start = d0 + r.arrT - tIn(Math.min(lead, Li.hs ? 60000 : 20000), sv) - 20, end = d0 + (r.depT != null ? r.depT : r.arrT + 70) + tIn(Li.hs ? 60000 : 20000, sv);
         if(now < start || now > end) continue;
         spawned.add(key);
-        if(PL && (PL.L === Li) && Math.abs(okS(Li) - (coreS(S.pos))) < 3000 && now < d0 + r.arrT) continue;   // 自分の運転する列車の近く（同じ線）には出さない
+        if(PL && (PL.L === Li) && Math.abs(okS(Li) - (coreS(S.pos))) < 3000 && now < d0 + (r.depT != null ? r.depT + (r.late || 0) : r.arrT + 70)) continue;   // 自分の運転する列車の近く（同じ線）には出さない。v242: 岡山に止まっている間の列車も出さない（同じ線路の上で自分の列車に重なり、前をふさいでいた）
         spawnRun(r, now, d0);
       }
       if(spawned.size > 4000) spawned.clear();
