@@ -466,11 +466,17 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function setLights(){ const k = IN.light ? 1 : 0.12; roomLights.forEach((m) => { m.emissiveIntensity = k; }); }
   /* ---------- 中に入れる所（家・コンビニ・スーパー）。どれも入口の 40m 下に作って固定カメラで見る ---------- */
   let place = null;   // { kind:"home"|"conv"|"super", name, door:{x,y,z,yaw}, g, col:[], acts:[], b:{x0,x1,z0,z1}, y, start:{x,z,yaw} }
+  /* v261: 夜は外の光が暗くなり、店や家の中まで暗い灰色に見えていた。中にいる間は、中の材質の自分の明るさ（emissive）を夜の深さに合わせて上げる。
+     光は足さない（街のシェーダーの作り直しを起こさないため）。材質は中の物だけが使う */
+  let litK = -1;
+  function indoorLight(force){ if(!place || !place.g) return; const n = (typeof Env !== "undefined" && Env.st && Number.isFinite(Env.st.night)) ? Env.st.night : 0; const k = 1 + 2.4 * Math.max(0, Math.min(1, n));
+    if(!force && Math.abs(k - litK) < 0.05) return; litK = k;
+    place.g.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for(const m of ms){ if(!m || !m.emissive || m.isMeshBasicMaterial) continue; if(m.userData.em0 === undefined) m.userData.em0 = m.emissiveIntensity; m.emissiveIntensity = m.userData.em0 * k; } }); }
   function enterPlace(pl, at){
     place = pl; pl.y = pl.door.y - 40;
     pl.g.position.set(pl.door.x, pl.y, pl.door.z); pl.g.rotation.y = pl.door.yaw + Math.PI; if(!pl.g.parent) scene.add(pl.g);
     const s = at || pl.start; IN.x = s.x; IN.z = s.z; IN.yaw = s.yaw; IN.pitch = s.pitch ?? -0.06;
-    mode = "in"; document.body.classList.add("life-indoor"); indoorUI(true); hudTick(true);
+    mode = "in"; document.body.classList.add("life-indoor"); indoorUI(true); hudTick(true); litK = -1; indoorLight(true); setTimeout(() => indoorLight(true), 1500);   // もらったモデルは少し遅れて入る
   }
   /* 店員（街の人と同じ人の形。レジの後ろに立つ） */
   let staffC = null; const _sv = new THREE.Vector3(), _sq = new THREE.Quaternion(), _ss = new THREE.Vector3(1, 1, 1), _sm = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
@@ -528,8 +534,10 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   }
   /* 中の歩き（当たり判定は壁・家具の箱。体の半径 0.25 m） */
   function freeAt(x, z){ const b0 = place.b; if(x < b0.x0 + 0.25 || x > b0.x1 - 0.25 || z > b0.z1 || z < b0.z0 + 0.25) return false; for(const b of place.col){ if(b.off) continue; if(x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25) return false; } return true; }
+  let litT = 0;
   function indoorTick(dt){
     if(!place) return;
+    litT += dt || 0; if(litT > 3){ litT = 0; indoorLight(false); }
     staffTick();
     const k = (c) => IN.keys.has(c) || [...IN.press.values()].includes(c);
     const turn = (k("arrowleft") || k("q") ? 1 : 0) - (k("arrowright") || k("e") ? 1 : 0); IN.yaw += turn * dt * 1.9;
