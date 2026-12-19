@@ -459,7 +459,15 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const s = at || pl.start; IN.x = s.x; IN.z = s.z; IN.yaw = s.yaw; IN.pitch = s.pitch ?? -0.06;
     mode = "in"; document.body.classList.add("life-indoor"); indoorUI(true); hudTick(true);
   }
+  /* 店員（街の人と同じ人の形。レジの後ろに立つ） */
+  let staffC = null; const _sv = new THREE.Vector3(), _sq = new THREE.Quaternion(), _ss = new THREE.Vector3(1, 1, 1), _sm = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
+  function staffTick(){
+    const L = place && place.staff; if(!L || !L.length) return; if(staffC === null){ try { staffC = (typeof HumanKit !== "undefined" && HumanKit.ok) ? Peds.crowd(4, { indoor:true, capNear:4 }) : false; } catch(e){ staffC = false; } } if(!staffC) return;
+    place.g.updateMatrixWorld(true); const t = performance.now() / 1000;
+    L.forEach((s, i) => { if(!s.looked){ s.looked = true; staffC.look(i, { seed:s.seed, want:{ tag:"work", sex:s.sex } }); } _sv.set(s.x, 0, s.z); _sq.setFromAxisAngle(_up, s.yaw); _sm.compose(_sv, _sq, _ss); _sm.premultiply(place.g.matrixWorld); staffC.set(i, _sm, t * 0.3 + i, 0); });
+    staffC.commit(Math.min(4, L.length)); }
   function leavePlace(){
+    if(staffC) staffC.commit(0);
     const pl = place; mode = "out"; document.body.classList.remove("life-indoor"); indoorUI(false); shopPanel(false); window.__camfix = null; restoreFov();
     if(pl && pl.g.parent) pl.g.parent.remove(pl.g);
     place = null;
@@ -508,6 +516,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function freeAt(x, z){ const b0 = place.b; if(x < b0.x0 + 0.25 || x > b0.x1 - 0.25 || z > b0.z1 || z < b0.z0 + 0.25) return false; for(const b of place.col){ if(b.off) continue; if(x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25) return false; } return true; }
   function indoorTick(dt){
     if(!place) return;
+    staffTick();
     const k = (c) => IN.keys.has(c) || [...IN.press.values()].includes(c);
     const turn = (k("arrowleft") || k("q") ? 1 : 0) - (k("arrowright") || k("e") ? 1 : 0); IN.yaw += turn * dt * 1.9;
     IN.pitch = Math.max(-1.1, Math.min(1.0, IN.pitch + ((k("arrowup") ? 1 : 0) - (k("arrowdown") ? 1 : 0)) * dt * 1.4));
@@ -640,6 +649,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
 
   /* ---------- 店の中でできること ---------- */
   function shopAct(k, cat){
+    if(k === "shelf" && cat === "copy"){ toast("マルチコピー機（白黒 1 枚 10 円の目安）。住民票などの書類は、役所の手続きの段階で使えるようにします。"); return; }
     if(k === "shelf") return shopPanel(true, { cat });
     if(k === "register") return checkout();
     if(k === "atm") return shopPanel(true, { atm:true });

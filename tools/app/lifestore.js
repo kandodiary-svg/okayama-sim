@@ -105,6 +105,24 @@ const LifeStore = (() => {
   function shade(hex, a){ const c = new T.Color(hex); const k = a / 100; c.r = Math.max(0, Math.min(1, c.r + k)); c.g = Math.max(0, Math.min(1, c.g + k)); c.b = Math.max(0, Math.min(1, c.b + k)); return "#" + c.getHexString(); }
   const N = { pet:DRINK.length, pet2:BIG.length, can:CANS.length, cup:CUPS.length, oni:ONIS.length, sand:SANDS.length, bento:BENTOS.length, bag:SNACK.length, bread:BREAD.length, goods:GOODS.length, food:FOOD.length, mag:MAGS.length, milk:4, tray:8, egg:1, tofu:4, rice:1 };
 
+  /* ---------- 野菜・果物（形と表面の絵） ---------- */
+  function mergeGeos(list){ const parts = list.map(q => q.index ? q.toNonIndexed() : q); const out = new T.BufferGeometry();
+    for(const k of ["position", "normal", "uv"]){ const n = parts.reduce((a, q) => a + q.attributes[k].array.length, 0), A = new Float32Array(n); let o = 0; for(const q of parts){ A.set(q.attributes[k].array, o); o += q.attributes[k].array.length; } out.setAttribute(k, new T.BufferAttribute(A, k === "uv" ? 2 : 3)); } return out; }
+  const sphereTex = (key, draw) => once("t:pr" + key, () => canvasTex(128, 64, draw));
+  function produce(kind){ return once("pr:" + kind, () => {
+    const sph = (r, sx, sy) => { const q = new T.SphereGeometry(r, 12, 9); q.scale(sx || 1, sy || 1, sx || 1); q.translate(0, r * (sy || 1), 0); return q; };
+    const spots = (q, w, h, c, n, sz) => { for(let i = 0; i < n; i++){ q.fillStyle = c; q.fillRect(Math.random() * w, Math.random() * h, sz || 2, sz || 2); } };
+    if(kind === "cabbage") return { g:sph(0.085, 1, 0.88), m:M({ roughness:0.7, map:sphereTex(kind, (q, w, h) => { const gr = q.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#c9e3a0"); gr.addColorStop(1, "#6fa64a"); q.fillStyle = gr; q.fillRect(0, 0, w, h); q.strokeStyle = "rgba(240,250,220,.7)"; q.lineWidth = 1.5; for(let i = 0; i < 14; i++){ const x0 = Math.random() * w; q.beginPath(); q.moveTo(x0, 0); q.quadraticCurveTo(x0 + 8, h * 0.5, x0 + (Math.random() - 0.5) * 30, h); q.stroke(); } }) }), r:0.085 };
+    if(kind === "onion"){ const q = lathe([[0, 0], [0.02, 0.003], [0.04, 0.02], [0.045, 0.04], [0.038, 0.062], [0.02, 0.078], [0.006, 0.09], [0.002, 0.1], [0, 0.1]], 12); return { g:q, m:M({ roughness:0.6, map:once("t:onion", () => canvasTex(128, 64, (c, w, h) => { c.fillStyle = "#c99550"; c.fillRect(0, 0, w, h); c.strokeStyle = "rgba(120,70,20,.5)"; for(let i = 0; i < 24; i++){ c.beginPath(); c.moveTo(i * w / 24, 0); c.lineTo(i * w / 24 + 3, h); c.stroke(); } })) }), r:0.045 }; }
+    if(kind === "tomato") return { g:sph(0.04, 1, 0.82), m:M({ roughness:0.3, map:sphereTex(kind, (q, w, h) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, w, h); q.fillStyle = "#2e7d32"; q.fillRect(0, 0, w, 6); q.fillStyle = "rgba(255,255,255,.18)"; q.fillRect(0, 10, w, 6); }) }), r:0.04 };
+    if(kind === "potato") return { g:sph(0.035, 1.3, 0.78), m:M({ roughness:0.85, map:sphereTex(kind, (q, w, h) => { q.fillStyle = "#b99363"; q.fillRect(0, 0, w, h); spots(q, w, h, "rgba(90,60,30,.6)", 60, 2); }) }), r:0.046 };
+    if(kind === "apple") return { g:sph(0.045, 1, 0.9), m:M({ roughness:0.35, map:sphereTex(kind, (q, w, h) => { q.fillStyle = "#b8141e"; q.fillRect(0, 0, w, h); q.strokeStyle = "rgba(240,200,60,.35)"; for(let i = 0; i < 30; i++){ const x0 = Math.random() * w; q.beginPath(); q.moveTo(x0, 0); q.lineTo(x0 + 2, h * 0.7); q.stroke(); } q.fillStyle = "#4a2a10"; q.fillRect(0, 0, w, 3); }) }), r:0.045 };
+    if(kind === "mikan") return { g:sph(0.034, 1, 0.8), m:M({ roughness:0.6, map:sphereTex(kind, (q, w, h) => { q.fillStyle = "#f2871a"; q.fillRect(0, 0, w, h); spots(q, w, h, "rgba(255,200,120,.4)", 200, 1); q.fillStyle = "#3a6a2a"; q.fillRect(0, 0, w, 3); }) }), r:0.035 };
+    if(kind === "peach") return { g:sph(0.045, 1, 0.95), m:M({ roughness:0.8, map:sphereTex(kind, (q, w, h) => { const gr = q.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#f2a08a"); gr.addColorStop(0.6, "#f7d0b4"); gr.addColorStop(1, "#f6e2c4"); q.fillStyle = gr; q.fillRect(0, 0, w, h); }) }), r:0.046 };
+    if(kind === "grape"){ const L = []; for(let k = 0; k < 22; k++){ const t = k / 22, y = 0.13 * (1 - t), rr = 0.035 * (1 - t * 0.7), a = k * 2.4; const b = new T.SphereGeometry(0.014, 7, 5); b.translate(Math.cos(a) * rr, y, Math.sin(a) * rr); L.push(b); } const st = new T.CylinderGeometry(0.003, 0.003, 0.03, 4); st.translate(0, 0.15, 0); L.push(st); const q = mergeGeos(L); q.rotateZ(Math.PI / 2); q.translate(0.07, 0.015, 0); return { g:q, m:M({ color:0x4a1f4f, roughness:0.35 }), r:0.075 }; }
+    if(kind === "carrot"){ const q = lathe([[0, 0], [0.008, 0.01], [0.014, 0.06], [0.018, 0.13], [0.016, 0.15], [0, 0.152]], 8); q.rotateZ(Math.PI / 2); q.translate(0.076, 0.017, 0); return { g:q, m:M({ color:0xe8701a, roughness:0.6 }), r:0.076 }; }
+    return null; }); }
+
   /* ---------- 店 1 軒を作る ---------- */
   // 店の色（ロゴは描かず、壁の帯・レジの前・制服の色だけ）
   function brandOf(name){ const n = String(name || "");
@@ -121,7 +139,7 @@ const LifeStore = (() => {
     return { a:"#2a6fb0", b:"#ffffff", c:"#8ab8e0" }; }
 
   function build(kind, name, h){
-    const CATS = h.CATS, g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [];
+    const CATS = h.CATS, g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [], staff = [];
     const conv = kind === "conv", W2 = conv ? 5 : 11, D = conv ? 14 : 26, H = conv ? 2.9 : 3.8, br = brandOf(name);
     seedR = Math.abs(Math.round((String(name).length * 131 + (conv ? 7 : 3)) % 233280)) + 1;
     const inst = new Map(); const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new T.Vector3(), _s = new T.Vector3(1, 1, 1);
@@ -200,13 +218,17 @@ const LifeStore = (() => {
       inF(F, len, 0.06, 0.07, 0, 0.03, dep / 2 - 0.04, dark); inF(F, len, 0.04, 0.04, 0, hh - 0.02, dep / 2 - 0.08, glow);
       colF(F, len + 0.1, dep); actF(F, cat, len); hangSign(F, cat, hh + 0.25); }
     // 平台（野菜・果物）: 木の台と箱、その上に丸い物
-    function produceTable(x, z, w, d, items){ const F = { x, z, ry:0 }; inF(F, w, 0.72, d, 0, 0.36, 0, M({ color:0x7a5a3a, roughness:0.9 }));
-      const cw = w / items.length; items.forEach((it, i) => { const cx = -w / 2 + cw * (i + 0.5); inF(F, cw - 0.06, 0.12, d - 0.1, cx, 0.78, 0, M({ color:it.crate || 0xc8a070, roughness:0.85 }));
-        const geo = BALL(it.r, it.sx, it.sy), key = "ball" + it.c; let L = inst.get(key); if(!L){ L = { P:{ g:geo, m:M({ color:it.c, roughness:it.rough || 0.6 }) }, m:[] }; inst.set(key, L); }
-        const nx = Math.floor((cw - 0.12) / (it.r * 2.05)), nz = Math.floor((d - 0.16) / (it.r * 2.05)); for(let a = 0; a < nx; a++) for(let b = 0; b < nz; b++) for(let l = 0; l < (it.layers || 1); l++){ if(l && (a === 0 || b === 0 || a === nx - 1 || b === nz - 1)) continue;
-          _p.set(x + cx - (nx - 1) * it.r * 1.02 + a * it.r * 2.05 + (rnd() - 0.5) * 0.01, 0.84 + l * it.r * 1.6 * (it.sy || 1), z - (nz - 1) * it.r * 1.02 + b * it.r * 2.05); _e.set(rnd() * 0.4, rnd() * 6, 0); _q.setFromEuler(_e); _m.compose(_p, _q, _s); L.m.push(_m.clone()); }
-        const tag = new T.Mesh(new T.PlaneGeometry(0.16, 0.1), new T.MeshBasicMaterial({ map:once("t:pp" + it.n, () => canvasTex(96, 60, (x2, w2, h2) => { x2.fillStyle = "#1a1a1a"; x2.fillRect(0, 0, w2, h2); fitText(x2, it.n, w2 / 2, 18, w2 - 6, 16, "#fff"); fitText(x2, "¥" + it.p, w2 / 2, 42, w2 - 6, 18, "#ffe000"); })) }));
-        tag.position.set(x + cx, 0.92, z + d / 2 + 0.01); tag.rotation.x = -0.4; g.add(tag); });
+    function produceTable(x, z, w, d, items){ const F = { x, z, ry:0 }, slope = 0.22; inF(F, w, 0.62, d, 0, 0.31, 0, M({ color:0x7a5a3a, roughness:0.9 })); inF(F, w + 0.04, 0.04, d + 0.04, 0, 0.64, 0, M({ color:0x3a2a1c }));
+      const cw = w / items.length; items.forEach((it, i) => { const cx = -w / 2 + cw * (i + 0.5), P = produce(it.k); if(!P) return;
+        // 手前に傾けた浅い箱（段ボールか木）
+        const crate = new T.Mesh(new T.BoxGeometry(cw - 0.05, 0.1, d - 0.08), M({ color:it.crate || 0xc8a070, roughness:0.9 })); crate.position.set(x + cx, 0.72, z); crate.rotation.x = slope; g.add(crate);
+        const key = "pr:" + it.k; let L = inst.get(key); if(!L){ L = { P, m:[] }; inst.set(key, L); }
+        const step = P.r * 2.05, nx = Math.max(1, Math.floor((cw - 0.1) / step)), nz = Math.max(1, Math.floor((d - 0.16) / step));
+        for(let a = 0; a < nx; a++) for(let b = 0; b < nz; b++) for(let l = 0; l < (it.layers || 1); l++){ if(l && (a === 0 || b === 0 || a === nx - 1 || b === nz - 1)) continue;
+          const lz = -(nz - 1) * step / 2 + b * step;
+          _p.set(x + cx - (nx - 1) * step / 2 + a * step + (rnd() - 0.5) * 0.012, 0.77 - lz * Math.tan(slope) + l * P.r * 1.5, z + lz + (rnd() - 0.5) * 0.01); _e.set(slope + (rnd() - 0.5) * 0.3, rnd() * 6.28, (rnd() - 0.5) * 0.3, "YXZ"); _q.setFromEuler(_e); const j = 0.9 + rnd() * 0.2; _s.set(j, j, j); _m.compose(_p, _q, _s); _s.set(1, 1, 1); L.m.push(_m.clone()); }
+        const tag = new T.Mesh(new T.PlaneGeometry(0.2, 0.12), new T.MeshBasicMaterial({ map:once("t:pp" + it.n, () => canvasTex(110, 66, (x2, w2, h2) => { x2.fillStyle = "#1a1a1a"; x2.fillRect(0, 0, w2, h2); x2.fillStyle = "#ffffff"; x2.fillRect(3, 3, w2 - 6, 5); fitText(x2, it.n, w2 / 2, 22, w2 - 8, 17, "#fff"); fitText(x2, "¥" + it.p, w2 / 2, 47, w2 - 8, 21, "#ffe000"); fitText(x2, it.u || "", w2 - 14, 60, 30, 8, "#ccc", "600"); })) }));
+        tag.position.set(x + cx, 0.7, z + d / 2 + 0.03); tag.rotation.x = -0.25; g.add(tag); });
       col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); }
 
     /* ---- 並べ方（段ごと） ---- */
@@ -242,11 +264,28 @@ const LifeStore = (() => {
       box(0.9, 2.1, 0.05, W2 - 0.03, 1.05, -6.6, M({ color:0xb8bcc0 }), false, Math.PI / 2);
       // コーヒーマシン（カウンターの入口側の端）
       { const F = { x:cx - 0.05, z:-1.3, ry:-Math.PI / 2 }; inF(F, 0.42, 0.55, 0.4, 0, 1.27, 0, M({ color:0x2a2a2a, roughness:0.3, metalness:0.3 })); inF(F, 0.3, 0.15, 0.02, 0, 1.4, 0.21, M({ color:0x9fd0ff, emissive:0x3a80c0, emissiveIntensity:0.6 })); }
+      staff.push({ x:cx + 0.55, z:-2.6, yaw:-Math.PI / 2, seed:Math.floor(rnd() * 900) + 7, sex:rnd() < 0.5 ? "m" : "f" });
       acts.push({ k:"register", lab:"レジでお会計", x:cx - 1.0, z:-3.4, r:1.5 }, { k:"shelf", cat:"hot", lab:"揚げ物・コーヒー", x:cx - 0.95, z:-1.6, r:0.8 });
       // 手前の左: ATM・コピー機・雑誌（窓ぎわ）
-      { const F = { x:-W2 + 0.45, z:-1.5, ry:Math.PI / 2 }; inF(F, 0.62, 1.55, 0.62, 0, 0.775, 0, M({ color:0xdfe3e7, roughness:0.4 })); inF(F, 0.62, 0.3, 0.05, 0, 1.62, 0.2, brandM); const sc = inF(F, 0.36, 0.26, 0.02, 0, 1.12, 0.31, M({ color:0x9fd0ff, emissive:0x4a90d0, emissiveIntensity:0.7 })); sc.rotation.x = -0.35; colF(F, 0.62, 0.62);
-        acts.push({ k:"atm", lab:"ATM でお金をおろす", x:-W2 + 1.35, z:-1.5, r:0.9 });
-        const C = { x:-W2 + 0.5, z:-2.6, ry:Math.PI / 2 }; inF(C, 0.75, 1.05, 0.68, 0, 0.525, 0, M({ color:0xf2f2f0 })); inF(C, 0.72, 0.03, 0.66, 0, 1.07, 0, M({ color:0x606468 })); colF(C, 0.75, 0.68); }
+      // ATM: 上に「ATM」の看板、斜めの画面、その下に斜めの操作盤（数字のボタン）、カード・通帳・お札の口、両側ののぞき見よけの板
+      { const F = { x:-W2 + 0.42, z:-1.5, ry:Math.PI / 2 }, body = M({ color:0xdfe3e7, roughness:0.4 }), slot = M({ color:0x1d2024, roughness:0.4 });
+        inF(F, 0.64, 1.0, 0.6, 0, 0.5, -0.02, body); inF(F, 0.64, 0.62, 0.36, 0, 1.31, -0.14, body);
+        const hd = inF(F, 0.66, 0.24, 0.42, 0, 1.74, -0.1, M({ color:0x2f4a8a, roughness:0.4, map:once("t:atmh", () => canvasTex(160, 60, (q, w2, h2) => { q.fillStyle = "#2f4a8a"; q.fillRect(0, 0, w2, h2); q.fillStyle = "#ffffff"; q.fillRect(10, 10, 52, 40); fitText(q, "ATM", 36, 31, 46, 22, "#2f4a8a"); fitText(q, "24時間", 112, 31, 84, 20, "#ffffff"); })) }));
+        const scr = inF(F, 0.42, 0.3, 0.02, 0, 1.2, 0.06, M({ color:0xffffff, emissive:0x8ab4e0, emissiveIntensity:0.35, map:once("t:atms", () => canvasTex(160, 112, (q, w2, h2) => { q.fillStyle = "#eaf3fb"; q.fillRect(0, 0, w2, h2); q.fillStyle = "#2f4a8a"; q.fillRect(0, 0, w2, 20); fitText(q, "いらっしゃいませ", w2 / 2, 11, w2 - 8, 13, "#fff"); [["お引き出し", "#e86a00"], ["お預け入れ", "#2e7d32"], ["残高照会", "#1d5fb8"], ["お振込み", "#8a4fbf"]].forEach((b2, i) => { q.fillStyle = b2[1]; q.fillRect(8 + (i % 2) * 76, 28 + Math.floor(i / 2) * 40, 68, 32); fitText(q, b2[0], 42 + (i % 2) * 76, 44 + Math.floor(i / 2) * 40, 62, 13, "#fff"); }); })) }));
+        scr.rotation.x = -0.32;
+        const kp = inF(F, 0.44, 0.02, 0.22, 0, 0.98, 0.2, M({ color:0x9aa1a8, roughness:0.35, map:once("t:atmk", () => canvasTex(128, 64, (q, w2, h2) => { q.fillStyle = "#9aa1a8"; q.fillRect(0, 0, w2, h2); for(let i = 0; i < 12; i++){ q.fillStyle = i === 9 ? "#d9463b" : i === 11 ? "#3a9a4a" : "#eceae4"; q.fillRect(36 + (i % 3) * 20, 4 + Math.floor(i / 3) * 15, 16, 12); } q.fillStyle = "#1d2024"; q.fillRect(6, 10, 20, 4); q.fillRect(102, 10, 20, 4); })) }));
+        kp.rotation.x = 0.35;
+        inF(F, 0.16, 0.012, 0.02, -0.14, 1.06, 0.31, slot); inF(F, 0.24, 0.04, 0.03, 0.08, 0.86, 0.31, slot); inF(F, 0.12, 0.012, 0.02, 0.17, 1.06, 0.31, slot);
+        for(const u of [-0.34, 0.34]) inF(F, 0.02, 0.6, 0.34, u, 1.12, 0.12, M({ color:0xc8ccd0, roughness:0.3 }));
+        colF(F, 0.7, 0.62); acts.push({ k:"atm", lab:"ATM でお金をおろす", x:-W2 + 1.35, z:-1.5, r:0.9 });
+        // コピー機: 引き出し 3 段の本体、上に原稿台とふた、前に斜めの操作パネル、横に紙の受け皿、上に「マルチコピー」の札
+        const C = { x:-W2 + 0.48, z:-2.55, ry:Math.PI / 2 }, cb = M({ color:0xf0f0ec, roughness:0.45 });
+        inF(C, 0.72, 0.86, 0.64, 0, 0.43, 0, cb); for(let k = 0; k < 3; k++){ inF(C, 0.7, 0.005, 0.005, 0, 0.2 + k * 0.22, 0.322, slot); inF(C, 0.18, 0.025, 0.02, 0, 0.3 + k * 0.22, 0.33, M({ color:0x7a7e84 })); }
+        inF(C, 0.72, 0.16, 0.6, 0, 0.94, -0.02, M({ color:0xe2e2dc })); inF(C, 0.7, 0.03, 0.56, 0, 1.035, -0.04, M({ color:0x3a3d42, roughness:0.4 }));
+        const cp = inF(C, 0.36, 0.03, 0.16, -0.12, 0.98, 0.34, M({ color:0x2a2d33, map:once("t:cpy", () => canvasTex(128, 56, (q, w2, h2) => { q.fillStyle = "#2a2d33"; q.fillRect(0, 0, w2, h2); q.fillStyle = "#cfe8ff"; q.fillRect(6, 6, 70, 44); fitText(q, "コピー", 41, 20, 64, 13, "#1d5fb8"); fitText(q, "¥10", 41, 38, 64, 14, "#1d2024"); q.fillStyle = "#3a9a4a"; q.fillRect(88, 26, 30, 20); })) })); cp.rotation.x = 0.3;
+        inF(C, 0.3, 0.012, 0.24, 0.4, 0.62, -0.05, M({ color:0xd8d8d2 })); inF(C, 0.22, 0.002, 0.3, 0.38, 0.632, -0.05, M({ color:0xffffff }));
+        const cs = new T.Mesh(new T.PlaneGeometry(0.6, 0.14), new T.MeshBasicMaterial({ map:once("t:cpys" + br.a, () => canvasTex(200, 46, (q, w2, h2) => { q.fillStyle = br.a; q.fillRect(0, 0, w2, h2); fitText(q, "マルチコピー機", w2 / 2, h2 / 2, w2 - 10, 24, "#ffffff"); })) })); { const [a2, b2] = fx(C, 0, -0.2); cs.position.set(a2, 1.75, b2); cs.rotation.y = C.ry; g.add(cs); }
+        colF(C, 0.76, 0.68); acts.push({ k:"shelf", cat:"copy", lab:"コピー機（1 枚 10 円）", x:-W2 + 1.35, z:-2.55, r:0.8 }); }
       { const F = { x:-2.6, z:-0.35, ry:Math.PI }; inF(F, 4.0, 0.95, 0.32, 0, 0.475, 0, white); for(let i = 0; i < 21; i++) put("mag", i % N.mag, F, -1.9 + i * 0.19, 0.6, 0.05, 0, -0.35); for(let i = 0; i < 21; i++) put("mag", (i + 3) % N.mag, F, -1.9 + i * 0.19, 0.25, 0.1, 0, -0.35); colF(F, 4.0, 0.32);
         acts.push({ k:"shelf", cat:"mag", lab:"雑誌を立ち読みする", x:-2.6, z:-1.2, r:1.6 }); }
       // 棚の端の「おすすめ」台（入口側を向く）
@@ -255,7 +294,8 @@ const LifeStore = (() => {
         const pop = new T.Mesh(new T.PlaneGeometry(0.7, 0.26), new T.MeshBasicMaterial({ map:once("t:pop" + x, () => canvasTex(200, 74, (q, w2, h2) => { q.fillStyle = "#e60012"; q.fillRect(0, 0, w2, h2); q.fillStyle = "#ffe000"; q.fillRect(4, 4, w2 - 8, h2 - 8); fitText(q, x < 0 ? "おすすめ" : "新商品", w2 / 2, h2 / 2, w2 - 14, 40, "#e60012"); })) }));
         pop.position.set(x, 1.68, -4.38); g.add(pop); col.push({ x0:x - 0.5, x1:x + 0.5, z0:-4.8, z1:-4.3 }); }
       // マルチ端末（ATM・コピー機の奥）
-      { const F = { x:-W2 + 0.4, z:-3.55, ry:Math.PI / 2 }; inF(F, 0.55, 1.05, 0.5, 0, 0.525, 0, M({ color:0xe6e4e0 })); const sc = inF(F, 0.5, 0.34, 0.04, 0, 1.25, 0.08, M({ color:0xffffff, map:once("t:multi", () => canvasTex(160, 110, (q, w2, h2) => { q.fillStyle = "#f4f8fb"; q.fillRect(0, 0, w2, h2); const L = [["チケット", "#e0408a"], ["公共料金", "#2e7d32"], ["コピー", "#f0a000"], ["スポーツ", "#1d5fb8"]]; L.forEach((b, i) => { q.fillStyle = b[1]; q.fillRect(8 + (i % 2) * 76, 14 + Math.floor(i / 2) * 46, 68, 38); fitText(q, b[0], 42 + (i % 2) * 76, 33 + Math.floor(i / 2) * 46, 62, 15, "#fff"); }); })), emissive:0x223344, emissiveIntensity:0.2 })); sc.rotation.x = -0.6; inF(F, 0.6, 0.08, 0.55, 0, 1.52, 0, brandM); colF(F, 0.55, 0.5); }
+      { const F = { x:-W2 + 0.4, z:-3.55, ry:Math.PI / 2 }; inF(F, 0.55, 1.05, 0.5, 0, 0.525, 0, M({ color:0xe6e4e0 })); const sc = inF(F, 0.5, 0.34, 0.04, 0, 1.25, 0.08, M({ color:0xffffff, map:once("t:multi", () => canvasTex(160, 110, (q, w2, h2) => { q.fillStyle = "#f4f8fb"; q.fillRect(0, 0, w2, h2); const L = [["チケット", "#e0408a"], ["公共料金", "#2e7d32"], ["コピー", "#f0a000"], ["スポーツ", "#1d5fb8"]]; L.forEach((b, i) => { q.fillStyle = b[1]; q.fillRect(8 + (i % 2) * 76, 14 + Math.floor(i / 2) * 46, 68, 38); fitText(q, b[0], 42 + (i % 2) * 76, 33 + Math.floor(i / 2) * 46, 62, 15, "#fff"); }); })), emissive:0x223344, emissiveIntensity:0.2 })); sc.rotation.x = -0.6; inF(F, 0.6, 0.08, 0.55, 0, 1.52, 0, brandM); const ms = inF(F, 0.58, 0.07, 0.005, 0, 1.52, 0.28, new T.MeshBasicMaterial({ map:once("t:mms" + br.a, () => canvasTex(200, 26, (q, w2, h2) => { q.fillStyle = br.a; q.fillRect(0, 0, w2, h2); fitText(q, "マルチ端末", w2 / 2, h2 / 2 + 1, w2 - 10, 20, "#ffffff"); })) }));
+        inF(F, 0.2, 0.012, 0.02, -0.1, 0.8, 0.255, M({ color:0x1d2024 })); inF(F, 0.3, 0.05, 0.02, 0, 0.55, 0.255, M({ color:0x1d2024 })); colF(F, 0.55, 0.5); }
       // かご置き（入口の右）
       { const bk = M({ color:new T.Color(br.a).getHex(), roughness:0.5 }); for(let i = 0; i < 7; i++) box(0.48, 0.2, 0.33, 1.45, 0.1 + i * 0.07, -0.8, bk, i === 0); }
       // レジの後ろ: 電子レンジ 2 台の台と、上の小さい棚
@@ -268,9 +308,9 @@ const LifeStore = (() => {
       { const d = new T.Mesh(new T.PlaneGeometry(0.85, 2.0), M({ color:0xc9ccd0 })); d.position.set(W2 - 0.7, 1.0, -D + 0.02); g.add(d); const s = new T.Mesh(new T.PlaneGeometry(0.4, 0.14), new T.MeshBasicMaterial({ map:once("t:wc", () => canvasTex(128, 44, (x, w, h2) => { x.fillStyle = "#1d5fb8"; x.fillRect(0, 0, w, h2); fitText(x, "トイレ", w / 2, h2 / 2, w - 8, 26, "#fff"); })) })); s.position.set(W2 - 0.7, 2.15, -D + 0.03); g.add(s); }
     } else {
       // スーパー: 入口を入ると野菜・果物。左の手前から奥へ 野菜の冷蔵 → 魚 → 肉（奥の壁）→ 総菜（右の奥）→ 牛乳・豆腐（右の壁）
-      produceTable(-3.2, -3.4, 3.4, 1.1, [{ n:"キャベツ", c:0x8fc46a, r:0.09, p:198 }, { n:"たまねぎ", c:0xc99a5a, r:0.045, p:258, layers:2 }, { n:"トマト", c:0xd8322a, r:0.04, p:298, layers:2, rough:0.35 }]);
-      produceTable(-3.2, -5.6, 3.4, 1.1, [{ n:"じゃがいも", c:0xb89a6a, r:0.04, sx:1.2, sy:0.8, p:248, layers:2 }, { n:"りんご", c:0xc0202a, r:0.045, p:158, layers:2, rough:0.35 }, { n:"みかん", c:0xf08a1a, r:0.035, sy:0.85, p:398, layers:2 }]);
-      produceTable(0.6, -4.5, 2.2, 1.4, [{ n:"白桃", c:0xf4c4b0, r:0.045, p:498 }, { n:"ぶどう", c:0x5a2a5a, r:0.05, sy:1.3, p:780 }]);
+      produceTable(-3.2, -3.4, 3.4, 1.1, [{ n:"キャベツ", k:"cabbage", p:198 }, { n:"たまねぎ", k:"onion", p:258, layers:2, crate:0xb89060 }, { n:"トマト", k:"tomato", p:298, layers:2 }]);
+      produceTable(-3.2, -5.6, 3.4, 1.1, [{ n:"じゃがいも", k:"potato", p:248, layers:2 }, { n:"にんじん", k:"carrot", p:198 }, { n:"りんご", k:"apple", p:158, layers:2 }]);
+      produceTable(0.6, -4.5, 2.2, 1.4, [{ n:"岡山の白桃", k:"peach", p:498, crate:0xf4f0e6 }, { n:"岡山のぶどう", k:"grape", p:780, crate:0xf4f0e6 }, { n:"みかん", k:"mikan", p:398, layers:2 }]);
       for(const [x, z] of [[-3.2, -4.4], [0.6, -5.8]]) acts.push({ k:"shelf", cat:"veg", lab:"野菜・果物を見る", x, z:z + 0.2, r:1.6 });
       openCase(-W2 + 0.42, -9.0, 6.0, Math.PI / 2, "daily", [[R("tofu", 0, 2), 4, 2, { stack:1 }], [R("tofu", 2, 2), 4, 2], [R("milk", 0), 4, 2], [R("egg", 0), 2, 1, { stack:2 }]]);
       openCase(-W2 + 0.42, -17.5, 9.0, Math.PI / 2, "fish", [[R("tray", 4, 4), 3, 2, { stack:2 }], [R("tray", 4, 4), 3, 2], [R("tray", 6, 2), 3, 2], [R("tray", 4, 2), 3, 2]]);
@@ -285,6 +325,7 @@ const LifeStore = (() => {
       // レジ 3 台（右の手前）とサッカー台、かごの山
       for(let i = 0; i < 3; i++){ const x = W2 - 1.4 - i * 2.4; box(0.65, 0.9, 2.6, x, 0.45, -3.0, M({ color:0xe9e5dc }), true); box(0.02, 0.5, 2.6, x - 0.33, 0.45, -3.0, brandM); h.putGLB(g, "till", x, 0.92, -2.3, -Math.PI / 2);
         const n = new T.Mesh(new T.PlaneGeometry(0.4, 0.3), new T.MeshBasicMaterial({ map:once("t:reg" + i, () => canvasTex(96, 72, (x2, w2, h2) => { x2.fillStyle = "#1a1a1a"; x2.fillRect(0, 0, w2, h2); fitText(x2, String(i + 1), w2 / 2, h2 / 2, w2, 52, "#ffe000"); })) })); n.position.set(x, 2.3, -3.0); g.add(n); }
+      for(let i = 0; i < 2; i++) staff.push({ x:W2 - 1.4 - i * 2.4 + 0.6, z:-3.4, yaw:-Math.PI / 2, seed:Math.floor(rnd() * 900) + 11 + i, sex:rnd() < 0.5 ? "m" : "f" });
       acts.push({ k:"register", lab:"レジでお会計", x:W2 - 2.6, z:-1.4, r:2.8 });
       box(2.4, 0.85, 0.6, W2 - 3.6, 0.425, -0.75, M({ color:0xd8d2c6 }), true);
       { const bk = M({ color:new T.Color(br.a).getHex(), roughness:0.5 }); for(let i = 0; i < 6; i++) box(0.5, 0.22, 0.34, -W2 + 1.0, 0.11 + i * 0.12, -1.0, bk, i === 0); }
@@ -293,7 +334,7 @@ const LifeStore = (() => {
     }
     // 品物をまとめて描く
     const _c = new T.Color(); for(const [, L] of inst){ const im = new T.InstancedMesh(L.P.g, L.P.m, L.m.length); for(let i = 0; i < L.m.length; i++){ im.setMatrixAt(i, L.m[i]); _c.setScalar(0.9 + rnd() * 0.1); im.setColorAt(i, _c); } if(im.instanceColor) im.instanceColor.needsUpdate = true; im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; g.add(im); }
-    return { kind, name, g, col, acts, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:[...inst.values()].reduce((a, L) => a + L.m.length, 0) };
+    return { kind, name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:[...inst.values()].reduce((a, L) => a + L.m.length, 0) };
   }
   return { build, brandOf };
 })();
