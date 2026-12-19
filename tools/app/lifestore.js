@@ -13,7 +13,7 @@ const LifeStore = (() => {
   function canvasTex(w, h, draw){ const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); draw(x, w, h); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; try { t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); } catch(e){} return t; }
   // 店の中に点の光は足さない（光の数が変わると街じゅうの材質の描き方を作り直すことになり、初めて入る時に 1〜2 分止まった）。
   // 代わりに材質そのものを自分の色で少し光らせて、店の明るさを出す（外の時間・天気に左右されない）
-  const EM = 0.55;
+  const EM = 0.42;
   const M = (o) => { const m = new T.MeshStandardMaterial(Object.assign({ roughness:0.55, metalness:0, envMapIntensity:0.15 }, o)); if(!o || o.emissive === undefined){ if(m.map){ m.emissiveMap = m.map; m.emissive.setRGB(EM, EM, EM); } else m.emissive.copy(m.color).multiplyScalar(EM); } return m; };
   function fitText(x, s, cx, cy, maxW, size, color, weight){ x.fillStyle = color; x.font = (weight || "bold") + " " + size + "px " + JP; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(s, cx, cy, maxW); }
   function vText(x, s, cx, cy, size, color){ x.fillStyle = color; x.font = "bold " + size + "px " + JP; x.textAlign = "center"; x.textBaseline = "middle"; const n = s.length; for(let i = 0; i < n; i++) x.fillText(s[i], cx, cy + (i - (n - 1) / 2) * size * 1.02); }
