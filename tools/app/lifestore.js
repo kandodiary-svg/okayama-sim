@@ -490,6 +490,11 @@ const LifeStore = (() => {
       for(let i = 0; i < 4; i++) plane(0.14, 0.09, ix0(side, 0.6), 1.1, zc - 3.6 + i * 0.25 + (i > 1 ? 1.5 : 0), -side * Math.PI / 2, MQ({ color:0xffffff, roughness:0.8, em:0.5 }));
       const fl2 = new T.Mesh(new T.PlaneGeometry(SD, 8), MQ({ color:type === "cafe" ? 0x8a6a4a : 0xd7d2c8, roughness:0.3, em:0.24 })); fl2.rotation.x = -Math.PI / 2; fl2.position.set(side * (W2 + SD / 2), 0.004, zc); g.add(fl2);
       const ix = (d) => side * (W2 + d);   // 店の中の x（正面から d m 奥）
+      // どの店にも: 奥のレジ台（画面・小物）と、奥の壁の棚に並ぶ品物（色の箱）
+      if(type !== "cafe" && type !== "sweets"){ box(0.7, 1.0, 1.8, ix(SD - 1.3), 0.5, zc + 2.6, MQ({ color:0xe8e2d6, roughness:0.5, em:0.25 })); box(0.72, 0.04, 1.82, ix(SD - 1.3), 1.02, zc + 2.6, MQ({ color:0x6b5440, roughness:0.5, em:0.2 }));
+        box(0.06, 0.26, 0.34, ix(SD - 1.45), 1.2, zc + 2.3, darkM); box(0.18, 0.06, 0.24, ix(SD - 1.3), 1.07, zc + 2.9, darkM); box(0.1, 0.16, 0.1, ix(SD - 1.25), 1.12, zc + 3.2, MQ({ color:0xd0d0cc, roughness:0.4, em:0.25 }));
+        if(type !== "books" && type !== "shoes" && type !== "glasses") for(let r = 0; r < 3; r++){ box(0.36, 0.025, 4.2, ix(SD - 0.3), 0.9 + r * 0.55, zc - 1.6, MQ({ color:0xe3ded4, roughness:0.5, em:0.25 }));
+          for(let i = 0; i < 10; i++) box(0.3, 0.12 + rnd() * 0.2, 0.32, ix(SD - 0.3), 0.92 + r * 0.55 + 0.09, zc - 3.5 + i * 0.42, MQ({ color:pal(0.35, 0.3 + rnd() * 0.4), roughness:0.8, em:0.28 })); } }
       if(type === "fashion" || type === "kids" || type === "sports"){
         for(const [d, z0] of [[1.8, -2], [1.8, 1.4], [4.2, -2], [4.2, 1.4], [6.0, -0.2]]){ box(0.04, 1.5, 0.04, ix(d), 0.75, zc + z0 - 1.1, darkM); box(0.04, 1.5, 0.04, ix(d), 0.75, zc + z0 + 1.1, darkM); box(0.03, 0.03, 2.2, ix(d), 1.48, zc + z0, darkM);
           for(let i = 0; i < 9; i++){ const c = pal(type === "kids" ? 0.6 : 0.25 + rnd() * 0.3, type === "fashion" ? 0.25 + rnd() * 0.5 : 0.5); box(0.42, 0.75 + rnd() * 0.25, 0.06, ix(d), 1.05, zc + z0 - 0.95 + i * 0.235, MQ({ color:c, roughness:0.9, em:0.28 })); } }
@@ -523,6 +528,7 @@ const LifeStore = (() => {
       plane(8, 1.0, 0, H + 0.6, z0 - 0.12, Math.PI, sign("fc", 8, 1.0, "フードコート 晴れの国ダイニング", "#ffffff", "#7b2a8a", "11:00〜22:00"));
       const SH = [["udon", "讃岐うどん 瀬戸屋", "#1e5aa8"], ["teishoku", "定食 おかやま食堂", "#8a3b12"], ["curry", "カレーのビッグ", "#d4881a"], ["demikatsu", "デミカツ丼 桃丼", "#5b2a12"], ["parfait", "白桃パフェ 晴れ桃", "#e7798f"]];
       const cw = (2 * FW - 2) / SH.length;
+      box(2 * FW, H + 1.2, 0.2, 0, (H + 1.2) / 2, z1 - 0.1, wallM);   // 奥の壁（カウンターの上に外の町が見えないように）
       SH.forEach((s, i) => { const x = -FW + 1 + cw * (i + 0.5), zb = z1 + 0.1;
         box(cw - 0.3, H, 2.6, x, H / 2, zb + 1.3 - 0.05, MQ({ color:new T.Color(s[2]).lerp(new T.Color(0xffffff), 0.7).getHex(), roughness:0.8, em:0.28 }), true);
         plane(cw - 0.6, 0.9, x, 3.4, zb + 2.62, 0, sign("fcs" + i, cw - 0.6, 0.9, s[1], s[2], "#ffffff"));
@@ -532,7 +538,10 @@ const LifeStore = (() => {
       // テーブルといす（同じ形をまとめて描く）
       const tops = [], legs = [], chairs = [];
       for(let r = 0; r < 4; r++) for(let c = 0; c < 6; c++){ const x = -FW + 3 + c * ((2 * FW - 6) / 5), z = z0 - 3.5 - r * 3.6; tops.push([x, z]); for(const s of [-0.7, 0.7]) chairs.push([x, z + s]); col.push({ x0:x - 0.55, x1:x + 0.55, z0:z - 0.45, z1:z + 0.45 }); }
-      ims(new T.BoxGeometry(1.1, 0.04, 0.8), MQ({ color:0xe9e3d8, roughness:0.3, em:0.3 }), tops, 0.72); ims(new T.BoxGeometry(0.08, 0.7, 0.08), darkM, tops, 0.35); ims(new T.BoxGeometry(0.42, 0.45, 0.4), MQ({ color:0x7b2a8a, roughness:0.6, em:0.2 }), chairs, 0.225);
+      ims(new T.BoxGeometry(1.1, 0.04, 0.8), MQ({ color:0xcbb79a, roughness:0.5, em:0.2 }), tops, 0.72); ims(new T.BoxGeometry(0.08, 0.7, 0.08), darkM, tops, 0.35); { const seatM = MQ({ color:0x7b2a8a, roughness:0.6, em:0.2 }), legM = MQ({ color:0x9a9a98, roughness:0.35, metalness:0.4, em:0.18 });
+        for(const [x, z] of chairs){ const out = Math.sign(z - (tops.find(t => Math.abs(t[0] - x) < 0.01 && Math.abs(t[1] - z) < 0.8) || [x, z])[1]) || 1;
+          box(0.42, 0.05, 0.4, x, 0.45, z, seatM); box(0.42, 0.42, 0.05, x, 0.7, z + out * 0.19, seatM);
+          for(const dx of [-0.18, 0.18]) for(const dz of [-0.16, 0.16]) box(0.025, 0.45, 0.025, x + dx, 0.225, z + dz, legM); } }
       { const p2 = []; for(let z = z0 - 2; z > z1 + 4; z -= 3) for(let x = -FW + 3; x <= FW - 3; x += 3.6) p2.push([x, z]); ims(new T.CircleGeometry(0.1, 16), lightM, p2, H + 1.188, Math.PI / 2); ims(new T.RingGeometry(0.1, 0.14, 16), metalM, p2, H + 1.19, Math.PI / 2); }
       // テーブルの上の細かいもの: 番号札・紙ナプキン入れ
       ims(new T.BoxGeometry(0.06, 0.12, 0.02), MQ({ color:0xffffff, roughness:0.6, em:0.4 }), tops.map(t => [t[0] + 0.35, t[1]]), 0.8);
