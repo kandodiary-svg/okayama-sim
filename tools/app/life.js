@@ -578,6 +578,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     ["bento_kara", "から揚げ弁当", 550, 430, "bento", 55, 5, "food"], ["bento_makunouchi", "幕の内弁当", 580, 480, "bento", 55, 5, "food"], ["bento_demi", "デミカツ丼（岡山名物風）", 620, 540, "bento", 60, 6, "food"],
     ["sando_mix", "ミックスサンド", 330, 260, "bread", 25, 0, "food"], ["pan_melon", "メロンパン", 160, 120, "bread", 22, 0, "food"], ["pan_shoku", "食パン 6 枚切り", 210, 158, "bread", 60, 0, "food"],
     ["cup_shoyu", "カップ麺（しょうゆ）", 230, 158, "noodle", 35, 0, "food"], ["cup_udon", "カップうどん", 220, 148, "noodle", 30, 0, "food"],
+    ["mag_town", "タウン誌（岡山のおでかけ）", 480, 0, "mag", 0, 0, "goods"], ["mag_manga", "まんが雑誌", 300, 0, "mag", 0, 0, "goods"], ["mag_news", "週刊誌", 450, 0, "mag", 0, 0, "goods"],
     ["tea_500", "お茶 500ml", 160, 98, "drink", 0, 3, "drink"], ["water_500", "水 500ml", 120, 78, "drink", 0, 2, "drink"], ["coffee_can", "缶コーヒー", 150, 98, "drink", 0, 6, "drink"], ["sports_500", "スポーツドリンク 500ml", 170, 118, "drink", 2, 5, "drink"], ["milk_1l", "牛乳 1L", 280, 228, "daily", 10, 2, "drink"],
     ["choco", "チョコレート", 150, 118, "snack", 10, 4, "food"], ["chips", "ポテトチップス", 170, 128, "snack", 14, 0, "food"], ["kibi", "きびだんご（おみやげ用）", 650, 594, "snack", 12, 0, "food"],
     ["hot_kara", "から揚げ（レジ横）", 260, 0, "hot", 22, 2, "food"], ["hot_coffee", "いれたてコーヒー S", 120, 0, "hot", 0, 8, "drink"],
@@ -589,7 +590,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     ["tp_12", "トイレットペーパー 12 ロール", 0, 498, "goods", 0, 0, "goods"], ["detergent", "洗濯洗剤", 0, 398, "goods", 0, 0, "goods"], ["trash_bag", "ゴミ袋 45L 10 枚", 220, 158, "goods", 0, 0, "goods"], ["toothbrush", "歯ブラシ", 198, 158, "goods", 0, 0, "goods"],
   ].map(a => ({ id:a[0], n:a[1], pc:a[2], ps:a[3], cat:a[4], fill:a[5], en:a[6], kind:a[7] }));
   const itemOf = (id) => ITEMS.find(i => i.id === id);
-  const CATS = { bento:"弁当・おにぎり", bread:"パン・サンドイッチ", noodle:"カップ麺", drink:"飲み物", snack:"お菓子", hot:"レジ横のホットスナック・コーヒー", daily:"牛乳・卵・豆腐", rice:"お米", veg:"野菜・果物", meat:"お肉", fish:"お魚", deli:"お総菜", goods:"日用品" };
+  const CATS = { bento:"弁当・おにぎり", bread:"パン・サンドイッチ", noodle:"カップ麺", drink:"飲み物", snack:"お菓子", hot:"レジ横のホットスナック・コーヒー", daily:"牛乳・卵・豆腐", rice:"お米", veg:"野菜・果物", meat:"お肉", fish:"お魚", deli:"お総菜", goods:"日用品", mag:"雑誌" };
   const priceOf = (it, kind) => kind === "conv" ? it.pc : it.ps;
   const basket = [];
   const basketTotal = () => basket.reduce((a, q) => a + q.p * q.n, 0);
@@ -632,81 +633,8 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     enterPlace(pl); chime(); toast("いらっしゃいませ。" + s.name + "です。");
   }
 
-  /* ---------- 店の中（形はコードで作る。棚・レジなどは CC0 の GLB） ---------- */
-  function buildShop(kind, name){
-    const g = new THREE.Group(); g.name = "lifeShop"; const col = [], acts = [];
-    const conv = kind === "conv", W2 = conv ? 4.5 : 9, D = conv ? 12 : 22, H = conv ? 2.8 : 3.6;
-    const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness:0.7, metalness:0, envMapIntensity:0.12 }, o));
-    const floorT = texCanvas(256, 256, (x, w, h) => { x.fillStyle = conv ? "#e9e6df" : "#ddd8cc"; x.fillRect(0, 0, w, h); x.strokeStyle = "rgba(0,0,0,.12)"; x.lineWidth = 2; for(let i = 0; i <= 4; i++){ x.beginPath(); x.moveTo(i * 64, 0); x.lineTo(i * 64, h); x.stroke(); x.beginPath(); x.moveTo(0, i * 64); x.lineTo(w, i * 64); x.stroke(); } for(let i = 0; i < 600; i++){ x.fillStyle = "rgba(0,0,0," + (Math.random() * 0.05).toFixed(3) + ")"; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }, W2 / 1.2, D / 1.2);
-    const box = (w, h, d, x, y, z, mat, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); if(c) col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); return m; };
-    const wallM = M({ color:0xf2f0ea, roughness:0.9 });
-    box(2 * W2, 0.1, D, 0, -0.05, -D / 2, M({ map:floorT, roughness:0.35 }));
-    box(2 * W2 + 0.4, 0.2, D + 0.4, 0, H + 0.1, -D / 2, M({ color:0xf6f6f4 }));
-    box(0.2, H, D, -W2 - 0.1, H / 2, -D / 2, wallM); box(0.2, H, D, W2 + 0.1, H / 2, -D / 2, wallM); box(2 * W2, H, 0.2, 0, H / 2, -D - 0.1, wallM);
-    // 入口側はガラス（外が明るく見える）と自動ドア
-    const glassM = new THREE.MeshBasicMaterial({ color:0xdfeaf2 }); const front = new THREE.Mesh(new THREE.PlaneGeometry(2 * W2, H), glassM); front.position.set(0, H / 2, 0.05); front.rotation.y = Math.PI; g.add(front); shopGlass = glassM;
-    for(let x = -W2; x <= W2; x += 1.5) box(0.06, H, 0.08, x, H / 2, 0, M({ color:0x9aa1a7, metalness:0.2 }));
-    acts.push({ k:"out", lab:"店を出る", x:0, z:-0.6, r:1.2 });
-    // 天井の照明（細長い光の帯）
-    for(let z = -1.5; z > -D; z -= 2.2) for(let x = -W2 + 1.2; x < W2; x += 2.4) box(1.2, 0.04, 0.16, x, H - 0.03, z, M({ color:0xffffff, emissive:0xffffff, emissiveIntensity:1.0 }));
-    const L1 = new THREE.PointLight(0xfffaf0, 0.9, D * 1.2, 2); L1.position.set(0, H - 0.3, -D * 0.3); g.add(L1);
-    const L2 = new THREE.PointLight(0xfffaf0, 0.9, D * 1.2, 2); L2.position.set(0, H - 0.3, -D * 0.75); g.add(L2);
-    const hemi = new THREE.PointLight(0xffffff, 0.5, 6, 2); hemi.position.set(0, H - 0.3, -1.5); g.add(hemi);
-    // 品物の並んだ棚の絵（色の違う箱）
-    const goodsT = (seed, rows) => texCanvas(256, 256, (x, w, h) => { let r = seed; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280; x.fillStyle = "#dedbd2"; x.fillRect(0, 0, w, h); const PAL = ["#d84a3a", "#f0c23a", "#3a7bd5", "#4aa35c", "#f08a2a", "#ffffff", "#8a4fbf", "#2a2a2a", "#e86fa0"];
-      for(let rr = 0; rr < rows; rr++){ const y0 = rr * h / rows; x.fillStyle = "#9aa0a6"; x.fillRect(0, y0 + h / rows - 6, w, 6); let xx = 2; while(xx < w - 4){ const bw = 12 + rnd() * 22, bh = (h / rows - 12) * (0.55 + rnd() * 0.4); x.fillStyle = PAL[Math.floor(rnd() * PAL.length)]; x.fillRect(xx, y0 + h / rows - 6 - bh, bw - 2, bh); x.fillStyle = "rgba(255,255,255,.35)"; x.fillRect(xx + 2, y0 + h / rows - 6 - bh * 0.7, bw - 6, 3); xx += bw; } } }, 1, 1);
-    const shelf = (x, z, len, ry, cat, rows, hh) => { const s = new THREE.Group(); const fm = M({ map:goodsT(Math.floor(Math.abs(x * 13 + z * 7)) + 1, rows || 5), roughness:0.6 });
-      const b = new THREE.Mesh(new THREE.BoxGeometry(len, hh || 1.8, 0.5), [M({ color:0xd7d4cc }), M({ color:0xd7d4cc }), M({ color:0xd7d4cc }), M({ color:0xd7d4cc }), fm, M({ color:0xd7d4cc })]); b.position.y = (hh || 1.8) / 2; b.castShadow = b.receiveShadow = true; s.add(b);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(1.6, len), 0.28), new THREE.MeshBasicMaterial({ map:labelTex(CATS[cat] || "") })); sign.position.set(0, (hh || 1.8) + 0.22, 0.26); s.add(sign);
-      s.position.set(x, 0, z); s.rotation.y = ry; g.add(s);
-      const ca = Math.abs(Math.cos(ry)), hw = ca > 0.5 ? len / 2 : 0.25, hd = ca > 0.5 ? 0.25 : len / 2; col.push({ x0:x - hw, x1:x + hw, z0:z - hd, z1:z + hd });
-      acts.push({ k:"shelf", cat, lab:(CATS[cat] || "") + "を見る", x:x + Math.sin(ry) * 0.85, z:z + Math.cos(ry) * 0.85, r:Math.max(1.0, len / 2) }); };
-    // 冷蔵の棚（ガラス戸と光る中身）
-    const fridgeWall = (x, z, len, ry, cat) => { const s = new THREE.Group(); const fm = new THREE.MeshBasicMaterial({ map:goodsT(77 + Math.floor(Math.abs(x)), 6) });
-      const back = new THREE.Mesh(new THREE.BoxGeometry(len, 2.1, 0.7), M({ color:0x30353a })); back.position.y = 1.05; s.add(back);
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(len - 0.1, 1.85), fm); face.position.set(0, 1.05, 0.36); s.add(face);
-      for(let u = -len / 2; u <= len / 2 + 0.01; u += 0.75){ const f = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 0.06), M({ color:0x5a6068, metalness:0.3 })); f.position.set(u, 1.05, 0.38); s.add(f); }
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(2, len), 0.28), new THREE.MeshBasicMaterial({ map:labelTex(CATS[cat] || "") })); sign.position.set(0, 2.32, 0.36); s.add(sign);
-      s.position.set(x, 0, z); s.rotation.y = ry; g.add(s);
-      const ca = Math.abs(Math.cos(ry)), hw = ca > 0.5 ? len / 2 : 0.35, hd = ca > 0.5 ? 0.35 : len / 2; col.push({ x0:x - hw, x1:x + hw, z0:z - hd, z1:z + hd });
-      acts.push({ k:"shelf", cat, lab:(CATS[cat] || "") + "を見る", x:x + Math.sin(ry) * 1.0, z:z + Math.cos(ry) * 1.0, r:Math.max(1.0, len / 2) }); };
-    if(conv){
-      fridgeWall(0, -D + 0.4, 6.5, 0, "drink");                 // 奥の壁: 飲み物の冷蔵庫
-      fridgeWall(-W2 + 0.4, -7.2, 5.5, Math.PI / 2, "bento");   // 左の壁: 弁当・おにぎり
-      shelf(-1.6, -6.0, 3.2, Math.PI / 2, "bread", 4, 1.5); shelf(-1.0, -6.0, 3.2, -Math.PI / 2, "noodle", 4, 1.5);
-      shelf(0.9, -6.0, 3.2, Math.PI / 2, "snack", 4, 1.5); shelf(1.5, -6.0, 3.2, -Math.PI / 2, "goods", 4, 1.5);
-      // レジ（右の手前）と後ろの棚、レジ横
-      box(0.7, 1.0, 3.2, W2 - 1.6, 0.5, -2.6, M({ color:0xe8e4da }), true); box(0.74, 0.05, 3.24, W2 - 1.6, 1.02, -2.6, M({ color:0x7a7e84 }));
-      putGLB(g, "till", W2 - 1.6, 1.045, -2.2, -Math.PI / 2); putGLB(g, "till", W2 - 1.6, 1.045, -3.3, -Math.PI / 2);
-      box(0.4, 2.2, 3.4, W2 - 0.2, 1.1, -2.6, M({ map:goodsT(99, 7) }));
-      const hot = box(0.6, 0.5, 0.7, W2 - 1.6, 1.3, -1.5, M({ color:0xffd9a0, emissive:0xffb050, emissiveIntensity:0.5 })); hot.castShadow = false;
-      acts.push({ k:"register", lab:"レジでお会計", x:W2 - 2.5, z:-2.6, r:1.3 }, { k:"shelf", cat:"hot", lab:"レジ横のホットスナック・コーヒー", x:W2 - 2.4, z:-1.4, r:0.8 });
-      // ATM と コピー機（左の手前）
-      box(0.7, 1.6, 0.6, -W2 + 0.45, 0.8, -1.4, M({ color:0x4f6f8f })); const sc = box(0.45, 0.3, 0.02, -W2 + 0.81, 1.25, -1.4, M({ color:0x9fd0ff, emissive:0x5aa0e0, emissiveIntensity:0.6 })); sc.rotation.y = Math.PI / 2;
-      col.push({ x0:-W2, x1:-W2 + 0.8, z0:-1.7, z1:-1.1 }); acts.push({ k:"atm", lab:"ATM でお金をおろす", x:-W2 + 1.3, z:-1.4, r:0.9 });
-      box(0.8, 1.1, 0.7, -W2 + 0.45, 0.55, -2.5, M({ color:0xe6e8ea }), true);
-      // 雑誌の棚（窓ぎわ）
-      box(3.0, 1.0, 0.4, -1.5, 0.5, -0.5, M({ map:goodsT(55, 3) }), true);
-    } else {
-      // スーパー: 入口の右にレジ 3 台、奥に野菜・お肉・お魚、真ん中に通路
-      for(let i = 0; i < 3; i++){ const x = W2 - 1.5 - i * 2.2; box(0.6, 0.95, 2.4, x, 0.475, -2.8, M({ color:0xe8e4da }), true); putGLB(g, "till", x, 0.96, -2.2, -Math.PI / 2); }
-      acts.push({ k:"register", lab:"レジでお会計", x:W2 - 2.6, z:-1.4, r:2.6 });
-      fridgeWall(-4, -D + 0.4, 8, 0, "meat"); fridgeWall(4, -D + 0.4, 7, 0, "fish");
-      fridgeWall(-W2 + 0.4, -15, 8, Math.PI / 2, "daily"); fridgeWall(-W2 + 0.4, -7, 6, Math.PI / 2, "deli");
-      // 青果: 平台とりんご、値札
-      for(const [x, z] of [[-4.5, -4.2], [-1.8, -4.2]]){ box(2.0, 0.8, 1.0, x, 0.4, z, M({ color:0x8a6a48 }), true); for(let i = 0; i < 6; i++) putGLB(g, "apple", x - 0.7 + (i % 3) * 0.7, 0.8, z - 0.2 + Math.floor(i / 3) * 0.4, i);
-        putGLB(g, "price_sign", x + 0.8, 0.8, z + 0.35, Math.PI); acts.push({ k:"shelf", cat:"veg", lab:"野菜・果物を見る", x, z:z + 1.0, r:1.3 }); }
-      // 通路の棚（商品の詰まった棚の GLB を置き、さわれる所と当たりは箱で持つ）
-      const rows = [["rice", "bread"], ["noodle", "snack"], ["drink", "goods"]];
-      rows.forEach((pair, i) => { const x = -3.5 + i * 3.6; shelf(x - 0.3, -12, 6, Math.PI / 2, pair[0], 5, 1.9); shelf(x + 0.3, -12, 6, -Math.PI / 2, pair[1], 5, 1.9); });
-      putGLB(g, "stocked_aisle", 5.5, 0, -18.5, 0);
-      col.push({ x0:3.0, x1:8.0, z0:-20.3, z1:-16.7 });
-      acts.push({ k:"shelf", cat:"snack", lab:"お菓子を見る", x:5.5, z:-15.9, r:1.6 });
-      putGLB(g, "gondola", 7.8, 0, -8, -Math.PI / 2); col.push({ x0:7.5, x1:8.1, z0:-8.7, z1:-7.3 });
-      acts.push({ k:"shelf", cat:"goods", lab:"日用品を見る", x:7.0, z:-8, r:1.0 });
-    }
-    return { kind, name, g, col, acts, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-0.9, yaw:0, pitch:-0.05 } };
-  }
+  /* ---------- 店の中（v254: tools/app/lifestore.js。品物を 1 つずつ形で作って並べる） ---------- */
+  function buildShop(kind, name){ return LifeStore.build(kind, name, { CATS, putGLB }); }
   let shopGlass = null;
   function labelTex(t){ const c = document.createElement("canvas"); c.width = 512; c.height = 90; const x = c.getContext("2d"); x.fillStyle = "#1f5f9e"; x.fillRect(0, 0, 512, 90); x.fillStyle = "#fff"; x.font = "bold 44px 'Noto Sans JP','Hiragino Sans',sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(t).replace(/・コーヒー$/, ""), 256, 47, 490); const tx = new THREE.CanvasTexture(c); tx.encoding = THREE.sRGBEncoding; return tx; }
 
