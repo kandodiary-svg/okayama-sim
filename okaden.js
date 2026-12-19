@@ -2310,6 +2310,8 @@ const GateKit = (() => {
   return { row, attach, update, cabinet, mats, L, W, H, get ic(){ return IC; } };
 })();
 window.__GateKit = GateKit;
+(function(){
+"use strict";
 /* ================= v253: 「岡山で生活」 段階 1（キャラ作り・家選び・家の中・セーブ） =================
    徒歩モード（play.html?m=walk&life=<保存枠 1〜3>[&fresh=1]）の上で動く。メニューの「岡山で生活」から始める。
    ・最初に名前・出身・年代・性別・見た目（data/human の 19 人＋服の色・髪の明るさ）を決め、安めの家 5 件から住む所を選ぶ
@@ -2866,8 +2868,6 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   if(PAGE_ === "menu") try { menuInit(); } catch(e){ console.warn("life menu", e); }
   return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _door:() => door };
 })();
-(function(){
-"use strict";
 /* =====================================================================
    OKADEN 運転席 v4 — 実データ版
    建物・道路・植生・地形: 国土交通省 PLATEAU 岡山市2025 (CC BY 4.0)
