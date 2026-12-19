@@ -3413,19 +3413,21 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function setLights(){ const k = IN.light ? 1 : 0.12; roomLights.forEach((m) => { m.emissiveIntensity = k; }); }
   /* ---------- 中に入れる所（家・コンビニ・スーパー）。どれも入口の 40m 下に作って固定カメラで見る ---------- */
   let place = null;   // { kind:"home"|"conv"|"super", name, door:{x,y,z,yaw}, g, col:[], acts:[], b:{x0,x1,z0,z1}, y, start:{x,z,yaw} }
-  /* v261: 夜は外の光が暗くなり、店や家の中まで暗い灰色に見えていた。中にいる間は、中の材質の自分の明るさ（emissive）を夜の深さに合わせて上げる。
-     光は足さない（街のシェーダーの作り直しを起こさないため）。材質は中の物だけが使う */
-  let litK = -1;
-  function indoorLight(force){ if(!place || !place.g) return; const tm = (typeof Env !== "undefined" && Env.st) ? Env.st.time : "noon", n = tm === "night" ? 1 : tm === "evening" ? 0.35 : 0; const k = 1 + 2.4 * n;   // Env.st.night は無いので time で見る
-    if(!force && Math.abs(k - litK) < 0.05) return; litK = k;
-    place.g.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for(const m of ms){ if(!m || !m.emissive || m.isMeshBasicMaterial) continue; if(m.userData.em0 === undefined) m.userData.em0 = m.emissiveIntensity;
-      const e = m.emissive, lum = 0.3 * e.r + 0.59 * e.g + 0.11 * e.b, tex = m.emissiveMap && m.emissiveMap.image && m.emissiveMap.image.width > 4;
-      m.emissiveIntensity = lum >= 0.25 ? m.userData.em0 : m.userData.em0 * (1 + (k - 1) * (tex ? 0.42 : 0.5)); } }); }   // 看板など元から明るい物はそのまま。絵のある物は控えめに（試し版で見て決めた）
+  /* v261: 夜は外の空の光（hemi）が暗い青になり、店や家の中まで暗い灰色に見えていた。中にいる間だけ、空の光を店の明かりの色と強さにする。
+     光の数は変えない（強さと色だけなので、街のシェーダーの作り直しは起きない）。外に出たら元に戻す。
+     中にいる間に時間帯が変わって Env が空の光を入れ直したら、その値を「戻す先」として覚え直す */
+  const IN_SKY = { c:0xf4f1ea, g:0xb8b2a6, i:0.9 }; let skySave = null;
+  function indoorLight(force){ if(typeof hemi === "undefined" || !hemi) return;
+    if(!place){ if(skySave){ hemi.color.setHex(skySave.c); hemi.groundColor.setHex(skySave.g); hemi.intensity = skySave.i; skySave = null; } return; }
+    const ours = hemi.color.getHex() === IN_SKY.c && hemi.groundColor.getHex() === IN_SKY.g && Math.abs(hemi.intensity - IN_SKY.i) < 1e-6;
+    if(ours && !force) return;
+    if(!ours) skySave = { c:hemi.color.getHex(), g:hemi.groundColor.getHex(), i:hemi.intensity };
+    hemi.color.setHex(IN_SKY.c); hemi.groundColor.setHex(IN_SKY.g); hemi.intensity = IN_SKY.i; }
   function enterPlace(pl, at){
     place = pl; pl.y = pl.door.y - 40;
     pl.g.position.set(pl.door.x, pl.y, pl.door.z); pl.g.rotation.y = pl.door.yaw + Math.PI; if(!pl.g.parent) scene.add(pl.g);
     const s = at || pl.start; IN.x = s.x; IN.z = s.z; IN.yaw = s.yaw; IN.pitch = s.pitch ?? -0.06;
-    mode = "in"; document.body.classList.add("life-indoor"); indoorUI(true); hudTick(true); litK = -1; indoorLight(true); setTimeout(() => indoorLight(true), 1500);   // もらったモデルは少し遅れて入る
+    mode = "in"; document.body.classList.add("life-indoor"); indoorUI(true); hudTick(true); indoorLight(true);
   }
   /* 店員（街の人と同じ人の形。レジの後ろに立つ） */
   let staffC = null; const _sv = new THREE.Vector3(), _sq = new THREE.Quaternion(), _ss = new THREE.Vector3(1, 1, 1), _sm = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
@@ -3439,7 +3441,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(staffC) staffC.commit(0);
     const pl = place; mode = "out"; document.body.classList.remove("life-indoor"); indoorUI(false); shopPanel(false); window.__camfix = null; restoreFov();
     if(pl && pl.g.parent) pl.g.parent.remove(pl.g);
-    place = null;
+    place = null; indoorLight(false);   // 空の光を外の時間帯の値に戻す
     if(pl) Walk.life.teleport(pl.door.x, pl.door.z, pl.door.yaw + Math.PI, pl.door.y);
     if(pl && pl.kind !== "home" && basket.length){ basket.length = 0; toast("かごの品物は棚に戻しました（お会計の前に店を出たので）。"); }
     save("leave"); hudTick(true);
@@ -3486,7 +3488,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   let litT = 0;
   function indoorTick(dt){
     if(!place) return;
-    litT += dt || 0; if(litT > 3){ litT = 0; indoorLight(false); }
+    litT += dt || 0; if(litT > 1){ litT = 0; indoorLight(false); }
     staffTick();
     const k = (c) => IN.keys.has(c) || [...IN.press.values()].includes(c);
     const turn = (k("arrowleft") || k("q") ? 1 : 0) - (k("arrowright") || k("e") ? 1 : 0); IN.yaw += turn * dt * 1.9;
