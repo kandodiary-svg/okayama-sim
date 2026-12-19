@@ -1665,12 +1665,13 @@ const CityTun = (() => {
   function patch(m){
     if(m.userData.ct43) return m; m.userData.ct43 = 1;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
-    m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|ct43";
+    m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|ct43rt";
     m.onBeforeCompile = (sh, r) => {
       if(prev) prev(sh, r);
-      for(const k in U) sh.uniforms[k] = U[k];
+      for(const k in U) sh.uniforms[k] = U[k]; for(const k in RT_U) sh.uniforms[k] = RT_U[k];   // v244: 鉄道のトンネルの管の中も
       sh.vertexShader = "varying vec3 vCTW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vCTW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      sh.fragmentShader = "uniform vec4 uCT[" + N + "]; uniform float uCTN; uniform vec4 uCTB; varying vec3 vCTW;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+      sh.fragmentShader = "uniform vec4 uCT[" + N + "]; uniform float uCTN; uniform vec4 uCTB; varying vec3 vCTW;\n" + RT_HEAD + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+        ${RT_GLSL("vCTW")}
         if(uCTN > 1.5 && vCTW.x > uCTB.x && vCTW.x < uCTB.z && vCTW.z > uCTB.y && vCTW.z < uCTB.w){
           for(int i = 0; i < ${N - 1}; i++){
             if(float(i) >= uCTN - 1.0) break;
@@ -1692,18 +1693,28 @@ const TUN_U = { uTun: { value: Array.from({ length: 64 }, () => new THREE.Vector
 /* v44: 山陽道の路面より上にある地形（遠景の地形タイル）を抜く。路面の高さを途中で変える（立体交差・合流・PA・街の境目）と、
    地形タイルを作った時の掘り下げと合わなくなり、地形が路面を覆っていた。カメラの周り 2km 四方の 2m 格子（R・G = 路面の高さ ×10 +1000、B = 路面）を MW が作る */
 const MWCUT = { tex: null, b: new THREE.Vector4(0, 0, 0, 0) };
+/* v244: 鉄道のトンネル（新幹線・在来線）の管の中の地形を描かない（RailTun が毎フレーム渡す）。点 = [x, レール面, z, 管の半径]（w<0 は区切り）。
+   形は管と同じ（下 1.5m 〜 アーチの天井 +0.4m）。区間の端より先（坑口の外）は抜かない */
+const RT_N = 40, RT_U = { uRT: { value: Array.from({ length: RT_N }, () => new THREE.Vector4(0, 0, 0, -1)) }, uRTN: { value: 0 }, uRTB: { value: new THREE.Vector4(0, 0, 0, 0) } };
+const RT_HEAD = "uniform vec4 uRT[" + RT_N + "]; uniform float uRTN; uniform vec4 uRTB;\n";
+const RT_GLSL = (v) => `if(uRTN > 1.5 && ${v}.x > uRTB.x && ${v}.x < uRTB.z && ${v}.z > uRTB.y && ${v}.z < uRTB.w){
+        for(int i = 0; i < ${RT_N - 1}; i++){ if(float(i) >= uRTN - 1.0) break; vec4 a = uRT[i], b = uRT[i + 1]; if(a.w < 0.0 || b.w < 0.0) continue;
+          vec2 ab = b.xz - a.xz; float t = dot(${v}.xz - a.xz, ab) / max(dot(ab, ab), 1e-3); if(t < -0.02 || t > 1.02) continue;
+          float d = length(${v}.xz - (a.xz + ab * t)), y = mix(a.y, b.y, t), R = mix(a.w, b.w, t) + 0.5;
+          if(d < R && ${v}.y > y - 1.5 && ${v}.y < y + 2.6 + sqrt(max(R * R - d * d, 0.0))) discard; } }`;
 function terrainFX(m){
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
-  m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|tfx44";
+  m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|tfx44rt";
   m.onBeforeCompile = (sh, r) => {
     if(prev) prev(sh, r);
-    sh.uniforms.uTun = TUN_U.uTun; sh.uniforms.uTunN = TUN_U.uTunN; sh.uniforms.uCutM = { get value(){ return MWCUT.tex; } }; sh.uniforms.uCutB = { value: MWCUT.b };
+    sh.uniforms.uTun = TUN_U.uTun; sh.uniforms.uTunN = TUN_U.uTunN; sh.uniforms.uCutM = { get value(){ return MWCUT.tex; } }; sh.uniforms.uCutB = { value: MWCUT.b }; for(const k in RT_U) sh.uniforms[k] = RT_U[k];
     sh.vertexShader = "varying vec3 vTW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vTW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    sh.fragmentShader = "uniform vec4 uTun[64]; uniform float uTunN; uniform sampler2D uCutM; uniform vec4 uCutB; varying vec3 vTW;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+    sh.fragmentShader = "uniform vec4 uTun[64]; uniform float uTunN; uniform sampler2D uCutM; uniform vec4 uCutB; varying vec3 vTW;\n" + RT_HEAD + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
       { vec2 cu = (vTW.xz - uCutB.xy) * uCutB.zw; if(uCutB.z > 0.0 && cu.x > 0.0 && cu.y > 0.0 && cu.x < 1.0 && cu.y < 1.0){ vec4 t = texture2D(uCutM, cu); if(t.b > 0.5){ float h = (t.r * 255.0 * 256.0 + t.g * 255.0) / 10.0 - 1000.0; if(vTW.y > h - 0.25 && vTW.y < h + 14.0) discard; } } }
       for(int i = 0; i < 63; i++){ if(float(i) >= uTunN - 1.0) break; vec4 a = uTun[i], b = uTun[i + 1]; if(a.w < 0.0 || b.w < 0.0) continue;
         vec2 ab = b.xz - a.xz; float t = clamp(dot(vTW.xz - a.xz, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0); float d = length(vTW.xz - (a.xz + ab * t)), y = mix(a.y, b.y, t);
-        if(d < a.w && vTW.y > y - 1.5 && vTW.y < y + 9.5) discard; }`);
+        if(d < a.w && vTW.y > y - 1.5 && vTW.y < y + 9.5) discard; }
+      ${RT_GLSL("vTW")}`);
   };
   m.needsUpdate = true; return m;
 }
@@ -4461,7 +4472,7 @@ const Stream = (() => {
       if(!S.route?.west && (LITE_LV < 3 || hsFar)) Outer.tick(c);
       if(S.route?.west) JRWest.tick(c);
       else JX.tick(c);
-    }    if(NEED.mw) MW.tick(c); CityTun.tick(c);   // v46: 要らないモードでは遠景の地形タイル・山陽道を読まない
+    }    if(NEED.mw) MW.tick(c); CityTun.tick(c); RailTun.tick(c);   // v46: 要らないモードでは遠景の地形タイル・山陽道を読まない
     const gy = heli ? Heli.H.ground : 0;
     if(OrthoPages.active){ OrthoPages.tick(c, heli ? (c.y-gy)*0.7 : 0, agl); groundTick(c, heli, gy, 1); }
     else for(const T of GROUND_TILES){ const dx=Math.max(T.x0-c.x,0,c.x-(T.x0+T.size)), dz=Math.max(T.z0-c.z,0,c.z-(T.z0+T.size)); const near=Math.hypot(dx,dz, heli ? (c.y-gy)*0.7 : 0)<700;
@@ -18981,6 +18992,8 @@ const JR = (() => {
             out.push([c + R, y + 2.0]); out.push([c + R, y - 0.6]); return out.map(([o, yy]) => P(q, o, yy)); };
           const A_ = ring(_a, c0, ya), B_ = ring(_b, c1, yb);
           for(let k = 0; k < A_.length - 1; k++) quad(G.tube, A_[k], A_[k + 1], B_[k + 1], B_[k]);
+          // v244: 管の床（無いと、レールの横から下の地形の写真が透けて見えた）。2 本の線の管は同じ所に重なるので上り線だけ
+          if(L.ti === 0) quad(G.tube, P(_a, c0 - R, ya - 0.6), P(_a, c0 + R, ya - 0.6), P(_b, c1 + R, yb - 0.6), P(_b, c1 - R, yb - 0.6));
           if(i % 7 === 0 || (str > 1 && i % 10 === 0 && i % 20 === 0)){ for(const sd of [-1, 1]){ const o = c0 + sd * (R - 0.35), q0 = P(_a, o, ya + 3.6), q1 = P(_b, o + sd * 0.25, yb + 3.6), q2 = P(_b, o + sd * 0.25, yb + 3.9), q3 = P(_a, o, ya + 3.9); quad(G.lamp, q0, q1, q2, q3); } }
         }
         if(el){
@@ -23152,7 +23165,7 @@ const JX = (() => {
     const conc = canvasTex(128, 128, (g, w, h) => { noise(g, w, h, "#a8a69e", 0.12, 3000); });
     const L = (o) => new THREE.MeshLambertMaterial(o);
     M = { ballast: L({ map: bal }), rail: new THREE.MeshPhongMaterial({ color: 0x8a8580, specular: 0x777777, shininess: 40 }), bank: L({ map: grass }),
-      conc: L({ map: conc }), port: L({ color: 0xa7a59d }), dark: L({ color: 0x3b3c3c }), steel: L({ color: 0x6d7378 }), plat: L({ map: conc, color: 0xd8d6cf }), white: L({ color: 0xf2f1ea }),
+      conc: L({ map: conc }), port: L({ color: 0xa7a59d }), dark: L({ color: 0x3b3c3c, side: THREE.DoubleSide }), steel: L({ color: 0x6d7378 }), plat: L({ map: conc, color: 0xd8d6cf }), white: L({ color: 0xf2f1ea }),
       yellow: L({ color: 0xd9ad2a }), roof: L({ color: 0x9aa3a8, side: THREE.DoubleSide }), wall: L({ color: 0xd9d2c3 }), wire: L({ color: 0x2d2d2d }), pole: L({ color: 0x8e9396 }) };
     return M;
   }
@@ -23179,11 +23192,8 @@ const JX = (() => {
       if(tn){   // トンネル: 管（半円）
         const R = tracks.length > 1 ? 5.0 : 3.2, ring = (Q, y) => { const out = []; out.push([-R, y - 0.6]); for(let k = 0; k <= 10; k++){ const th = Math.PI - Math.PI * k / 10; out.push([R * Math.cos(th), y + 2.2 + R * Math.sin(th)]); } out.push([R, y - 0.6]); return out.map(([o, yy]) => P(Q, o, yy)); };
         const ra = ring(A, A.y), rb = ring(B, B.y); for(let k = 0; k < ra.length - 1; k++) quad(G.dark, ra[k + 1], ra[k], rb[k], rb[k + 1]);
-        // 坑口（入口の壁）: 半円の縁と外の四角の間を三角形で埋める
-        for(const [Q, edge] of [[A, !br.TN[Math.max(0, i - 1)]], [B, !br.TN[Math.min(br.n - 1, Math.floor(se / 2) + 1)]]]){ if(!edge) continue;
-          const r = ring(Q, Q.y), W2 = R + 3, top = Q.y + 2.2 + R + 2.5, oL = P(Q, -W2, Q.y - 1), oLT = P(Q, -W2, top), oRT = P(Q, W2, top), oR = P(Q, W2, Q.y - 1), hlf = Math.floor(r.length / 2);
-          for(let k = 0; k < r.length - 1; k++){ const o = k < hlf ? oLT : oRT; push(G.port, r[k], r[k + 1], o); push(G.port, r[k + 1], r[k], o); }
-          push(G.port, r[0], oLT, oL); push(G.port, oLT, r[0], oL); push(G.port, r[hlf], oRT, oLT); push(G.port, oRT, r[hlf], oLT); push(G.port, r[r.length - 1], oR, oRT); push(G.port, oR, r[r.length - 1], oRT); }
+        quad(G.dark, P(A, -R, A.y - 0.6), P(A, R, A.y - 0.6), P(B, R, B.y - 0.6), P(B, -R, B.y - 0.6));   // v244: 管の床（下の地形が透けていた）
+        // v244: 坑口（入口の壁）は RailTun が作る（山の斜面が線路にかぶさる所まで管を延ばしてから、その端に立てる）
       } else if(bg){   // 橋: 床版・桁・高欄・橋脚
         const ty = -0.45, by = -1.9;
         quad(G.port, P(A, -wA, A.y + ty), P(A, wA, A.y + ty), P(B, wB, B.y + ty), P(B, -wB, B.y + ty));
@@ -23329,6 +23339,113 @@ const JX = (() => {
   return { init, tick, at, trackAt, trackPts, speedAt, attach, platformAt, sameBranch, BR, stations, decks, get ready(){ return ready; }, setBoardHook(f){ boardHook = f; }, root, live };
 })();
 window.__JX = JX;
+/* ---------------- v244: 鉄道のトンネル（新幹線 JR.lines・在来線と新幹線の延長 JX）の坑口 ----------------
+   地形（遠景・外側タイル）は 10〜40m 格子で粗く、坑口の外 10〜30m まで山の斜面が線路にかぶさって入口をふさいでいた。
+   坑口の近くでは、中心線の地面がレール面より上にある所まで管を延ばし（最長 150m）、その端に坑口の壁を立てる。
+   管の中（カメラが中にいる時はカメラの前後、外にいる時は坑口から 64m）の地形は描かない（RT_U → terrainFX） */
+const RailTun = (() => {
+  const off = /[?&]nort=1/.test(location.search), grp = new THREE.Group(); grp.name = "railTun";
+  let runs = [], sig = "", lastScan = 0, cand = [], M = null;
+  const mats = () => M || (M = { hs: new THREE.MeshLambertMaterial({ color: 0x8e8d88, side: THREE.DoubleSide }), jx: new THREE.MeshLambertMaterial({ color: 0x3b3c3c, side: THREE.DoubleSide }), port: new THREE.MeshLambertMaterial({ color: 0xa7a59d, side: THREE.DoubleSide }) });
+  const _q = { x: 0, y: 0, z: 0 }, _r = { x: 0, y: 0, z: 0 }, _j = {};
+  // 管の中心（レール面の高さ）・右向き・半径・アーチの始まりの高さ
+  function hsAt(L, i, o){ i = Math.max(0, Math.min(L.n - 2, Math.round(i))); JR.pt(L, i * 2, _q); JR.pt(L, i * 2 + 2, _r);
+    const dx = _r.x - _q.x, dz = _r.z - _q.z, ln = Math.hypot(dx, dz) || 1, c = (L.mate[i] || 0) * L.inner[i];
+    o.rx = -dz / ln; o.rz = dx / ln; o.x = _q.x + o.rx * c; o.y = _q.y; o.z = _q.z + o.rz * c; o.R = 5.5; o.base = 2.0; return o; }
+  function jxAt(br, i, o){ i = Math.max(0, Math.min(br.n - 1, Math.round(i))); JX.at(br, i * 2, _j);
+    o.x = _j.x; o.y = _j.y; o.z = _j.z; o.rx = _j.rx; o.rz = _j.rz; o.R = _j.h > 0.5 ? 5.0 : 3.2; o.base = 2.2; return o; }
+  const ground = (x, z) => { const o = Outer.h(x, z); return isNaN(o) ? Heli.farH(x, z) : o; };
+  function collect(){
+    for(const r of runs) for(const e of r.ends) drop(e);
+    runs = [];
+    const add = (kind, src, flag, n, a, b, samp, ra, rb) => {
+      const r = { kind, src, flag, n, a, b, samp, ra, rb, pts: [], b4: [1e9, 1e9, -1e9, -1e9] }, q = {};
+      for(let i = a; ; i = Math.min(b, i + 10)){ samp(i, q); r.pts.push(q.x, q.z, i); r.b4[0] = Math.min(r.b4[0], q.x); r.b4[1] = Math.min(r.b4[1], q.z); r.b4[2] = Math.max(r.b4[2], q.x); r.b4[3] = Math.max(r.b4[3], q.z); if(i >= b) break; }
+      r.ends = [{ r, e: a, sg: -1, ext: -1, mesh: null, t: 0 }, { r, e: b, sg: 1, ext: -1, mesh: null, t: 0 }];
+      runs.push(r);
+    };
+    for(const L of (JR.lines || [])){ if(!L.hs || L.ti !== 0 || !L.tun) continue;
+      const samp = (i, o) => hsAt(L, i, o), q = {};
+      for(let i = 0, a = -1; i <= L.n; i++){ const t = i < L.n && L.tun[i]; if(t && a < 0) a = i; if(!t && a >= 0){ const b = i - 1;
+          // 管の実際の端（データの外は 20m ごとの区間でできている）
+          samp(a, q); const out = !dataIn(q.x, q.z, 2), s = out ? 10 * Math.ceil(a / 10) : a, e = out ? 10 * Math.floor(b / 10) : b;
+          if(e - s >= 2) add("hs", L, L.tun, L.n, s, e, samp, a, b); a = -1; } } }
+    for(const br of (JX.ready ? JX.BR.values() : [])){ const samp = (i, o) => jxAt(br, i, o);
+      for(let i = 0, a = -1; i <= br.n; i++){ const t = i < br.n && br.TN[i]; if(t && a < 0) a = i; if(!t && a >= 0){ const b = i - 1;
+          // 管は 4m ごとの区間（区間の始まりの点の印）でできている
+          const s = 2 * Math.ceil(a / 2), e = 2 * Math.floor(b / 2) + 2; if(s * 2 >= br.r0 && e - s >= 2) add("jx", br, br.TN, br.n, s, Math.min(br.n - 1, e), samp, a, b); a = -1; } } }
+  }
+  // 坑口の外へ、地面がレール面より上の間だけ管を延ばす（4m ごと、最長 152m。隣のトンネルに届いたらそこまで）
+  function extOf(E){ const r = E.r, q = {}, F = Outer.man && Outer.man.far; let k = 0; E.merged = false;
+    for(let j = 1; j <= 38; j++){ const i = E.e + E.sg * 2 * j; if(i < 1 || i > r.n - 2) break;
+      const own = (x) => x >= r.ra && x <= r.rb;   // 同じトンネルの印（管は区間の切れ目でそろえて少し短い）
+      if((r.flag[i] && !own(i)) || (r.flag[i + E.sg] && !own(i + E.sg))){ k = j; E.merged = true; break; }   // 隣のトンネルまで地面の下: 1 本につなぐ
+      r.samp(i, q);
+      if(isNaN(Outer.h(q.x, q.z)) && !(F && q.x > F[0] && q.x < F[2] && q.z > F[1] && q.z < F[3])) break;   // 高さのタイルがまだ無い（読めたら作り直す）
+      if(!(ground(q.x, q.z) - 0.3 > q.y + 0.4)) break; k = j; }
+    return k; }
+  function drop(E){ if(E.mesh){ grp.remove(E.mesh); E.mesh.traverse(o => { if(o.geometry) o.geometry.dispose(); }); E.mesh = null; } }
+  function build(E){ const r = E.r, m = mats(), T = [], W = [], q = {};
+    const ring = (o) => { const out = [[-o.R, o.y - 0.6]]; if(r.kind === "hs") out.push([-o.R, o.y + o.base]);
+      const K = r.kind === "hs" ? 12 : 10; for(let k = r.kind === "hs" ? 1 : 0; k <= (r.kind === "hs" ? 11 : 10); k++){ const th = Math.PI - Math.PI * k / K; out.push([o.R * Math.cos(th), o.y + o.base + o.R * Math.sin(th)]); }
+      if(r.kind === "hs") out.push([o.R, o.y + o.base]); out.push([o.R, o.y - 0.6]); return out.map(([f, y]) => [o.x + o.rx * f, y, o.z + o.rz * f]); };
+    const push = (A, ...v) => { for(const p of v) A.push(p[0], p[1], p[2]); }, quad = (A, a, b, c, d) => { push(A, a, b, c); push(A, a, c, d); };
+    let prev = ring(r.samp(E.e, q)), last = { ...q };
+    if(E.merged && E.sg < 0) return;   // つないだ区間の管と壁は、手前のトンネルの終わりの側だけが作る
+    for(let j = 1; j <= E.ext; j++){ const o = r.samp(E.e + E.sg * 2 * j, {}), cur = ring(o);
+      for(let k = 0; k < cur.length - 1; k++) quad(T, prev[k], prev[k + 1], cur[k + 1], cur[k]);
+      quad(T, prev[0], prev[prev.length - 1], cur[cur.length - 1], cur[0]);   // 床
+      prev = cur; last = o; }
+    // 坑口の壁: アーチの縁と外の四角の間（両面）
+    if(!E.merged){ const o = last, rr = prev, W2 = o.R + 3, top = o.y + o.base + o.R + 2.5, P = (f, y) => [o.x + o.rx * f, y, o.z + o.rz * f];
+      const oL = P(-W2, o.y - 1), oLT = P(-W2, top), oRT = P(W2, top), oR = P(W2, o.y - 1), h = Math.floor(rr.length / 2);
+      for(let k = 0; k < rr.length - 1; k++) push(W, rr[k], rr[k + 1], k < h ? oLT : oRT);
+      push(W, rr[0], oLT, oL); push(W, rr[h], oRT, oLT); push(W, rr[rr.length - 1], oR, oRT); }
+    const g = new THREE.Group(), mk = (A, mat) => { if(!A.length) return; const ge = new THREE.BufferGeometry(); ge.setAttribute("position", new THREE.Float32BufferAttribute(A, 3)); ge.computeVertexNormals(); g.add(new THREE.Mesh(ge, mat)); };
+    mk(T, r.kind === "hs" ? m.hs : m.jx); mk(W, m.port); E.mesh = g; grp.add(g);
+  }
+  // 延ばした端の点（外向きに d 点先）
+  const endIdx = (E, d) => E.e + E.sg * (2 * Math.max(0, E.ext) + (d || 0));
+  const _p = {}, _s = {};
+  function tick(c){
+    const U = RT_U;
+    if(off || !JR.ready){ U.uRTN.value = 0; return; }
+    const sg = (JR.lines ? JR.lines.length : 0) + ":" + (JX.ready ? JX.BR.size : 0);
+    if(sg !== sig){ sig = sg; collect(); if(!grp.parent) scene.add(grp); }
+    if(!runs.length){ U.uRTN.value = 0; return; }
+    const now = performance.now(), BUILD = LITE ? Math.min(2100, LITE_VIEW) : 2100;
+    if(now - lastScan > 300){ lastScan = now; cand = []; let built = 0;
+      for(const r of runs){ const dx = Math.max(r.b4[0] - c.x, 0, c.x - r.b4[2]), dz = Math.max(r.b4[1] - c.z, 0, c.z - r.b4[3]); if(Math.hypot(dx, dz) > BUILD + 600){ for(const E of r.ends) if(E.mesh) drop(E); continue; }
+        let bd = 1e18, bi = r.a; for(let k = 0; k < r.pts.length; k += 3){ const d = (r.pts[k] - c.x) ** 2 + (r.pts[k + 1] - c.z) ** 2; if(d < bd){ bd = d; bi = r.pts[k + 2]; } }
+        cand.push({ r, d: Math.sqrt(bd), bi });
+        for(const E of r.ends){ r.samp(E.e, _p); const d = Math.hypot(_p.x - c.x, _p.z - c.z);
+          if(d > BUILD + 500){ drop(E); E.ext = -1; continue; }
+          if(d < BUILD && (E.ext < 0 || (now - E.t > 3000 && built < 2))){ const k = extOf(E); E.t = now; if(k !== E.ext || !E.mesh){ drop(E); E.ext = k; build(E); built++; } } } }
+      cand.sort((p, q) => p.d - q.d); }
+    // カメラが管の中にいるか
+    let inR = null, inI = 0;
+    for(const C of cand){ const r = C.r, lo = endIdx(r.ends[0]), hi = endIdx(r.ends[1]); if(C.d > 40 + 4 * Math.max(0, r.ends[0].ext, r.ends[1].ext)) continue;
+      for(let i = C.bi === r.a ? lo : Math.max(lo, C.bi - 12), i1 = C.bi === r.b ? hi : Math.min(hi, C.bi + 12); i <= i1; i++){ r.samp(i, _s); const dx = c.x - _s.x, dz = c.z - _s.z;
+        if(Math.hypot(dx, dz) < _s.R + 0.4 && c.y > _s.y - 1.2 && c.y < _s.y + _s.base + _s.R + 0.4){ inR = r; inI = i; break; } }
+      if(inR) break; }
+    const A = U.uRT.value, B = [1e9, 1e9, -1e9, -1e9]; let n = 0;
+    const put = (r, i) => { r.samp(i, _s); A[n++].set(_s.x, _s.y, _s.z, _s.R); B[0] = Math.min(B[0], _s.x - _s.R - 1); B[1] = Math.min(B[1], _s.z - _s.R - 1); B[2] = Math.max(B[2], _s.x + _s.R + 1); B[3] = Math.max(B[3], _s.z + _s.R + 1); };
+    if(inR){ const r = inR, lo = endIdx(r.ends[0]), hi = endIdx(r.ends[1]), i0 = Math.max(lo, inI - 144), i1 = Math.min(hi, inI + 144);
+      if(i0 === lo) put(r, endIdx(r.ends[0], 1.5));
+      for(let i = i0; i < i1; i += 8) put(r, i); put(r, i1);
+      if(i1 === hi && n < RT_N) put(r, endIdx(r.ends[1], 1.5)); }
+    else { const P = [];
+      for(const C of cand){ if(C.d > 900) break; for(const E of C.r.ends){ if(E.ext < 0) continue; C.r.samp(endIdx(E), _p); P.push([Math.hypot(_p.x - c.x, _p.z - c.z), E]); } }
+      P.sort((p, q) => p[0] - q[0]);
+      for(const [d, E] of P){ if(d > 800 || n + 7 > RT_N) break; const r = E.r, o = E === r.ends[0] ? r.ends[1] : r.ends[0], far = endIdx(o), e0 = endIdx(E);
+        put(r, endIdx(E, 1.5)); put(r, e0);
+        for(let k = 8; k <= 32; k += 8){ const i = e0 - E.sg * k; if((i - far) * E.sg <= 0){ put(r, far); break; } put(r, i); }
+        A[n++].set(0, 0, 0, -1); } }
+    U.uRTN.value = n; if(n) U.uRTB.value.set(B[0], B[1], B[2], B[3]);
+  }
+  return { tick, get runs(){ return runs; }, grp, U: RT_U };
+})();
+window.__RailTun = RailTun;
 
 const Walk=(()=>{
   const W={active:false,x:0,y:0,z:0,yaw:0,pitch:0,vx:0,vz:0,ride:null,car:null,lx:0,lz:0,seat:null,feet:0,speed:0,view:"tp",dist:3.4,camY:NaN,turnV:0,muted:false};   // v175: 後ろから見る視点（3.4 m）で始める
