@@ -3350,11 +3350,12 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   }
   /* 店員（街の人と同じ人の形。レジの後ろに立つ） */
   let staffC = null; const _sv = new THREE.Vector3(), _sq = new THREE.Quaternion(), _ss = new THREE.Vector3(1, 1, 1), _sm = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
+  const STAFF_MAX = 6;   // v260: モールのフードコートは 5 人（前は 4 人までで、5 人目で止まっていた）
   function staffTick(){
-    const L = place && place.staff; if(!L || !L.length) return; if(staffC === null){ try { staffC = (typeof HumanKit !== "undefined" && HumanKit.ok) ? Peds.crowd(4, { indoor:true, hq:true, capNear:4, hiTex:true, plainIdle:true }) : false; } catch(e){ staffC = false; } } if(!staffC) return;
+    const L = place && place.staff; if(!L || !L.length) return; if(staffC === null){ try { staffC = (typeof HumanKit !== "undefined" && HumanKit.ok) ? Peds.crowd(STAFF_MAX, { indoor:true, hq:true, capNear:STAFF_MAX, hiTex:true, plainIdle:true }) : false; } catch(e){ staffC = false; } } if(!staffC) return;
     place.g.updateMatrixWorld(true); const t = performance.now() / 1000;
-    L.forEach((s, i) => { if(!s.looked){ s.looked = true; staffC.look(i, { seed:s.seed, want:{ tag:"work", sex:s.sex } }); } _sv.set(s.x, 0, s.z); _sq.setFromAxisAngle(_up, s.yaw); _sm.compose(_sv, _sq, _ss); _sm.premultiply(place.g.matrixWorld); staffC.set(i, _sm, t * 0.3 + i, 0); });
-    staffC.commit(Math.min(4, L.length)); }
+    L.forEach((s, i) => { if(i >= STAFF_MAX) return; if(!s.looked){ s.looked = true; staffC.look(i, { seed:s.seed, want:{ tag:"work", sex:s.sex } }); } _sv.set(s.x, 0, s.z); _sq.setFromAxisAngle(_up, s.yaw); _sm.compose(_sv, _sq, _ss); _sm.premultiply(place.g.matrixWorld); staffC.set(i, _sm, t * 0.3 + i, 0); });
+    staffC.commit(Math.min(STAFF_MAX, L.length)); }
   function leavePlace(){
     if(staffC) staffC.commit(0);
     const pl = place; mode = "out"; document.body.classList.remove("life-indoor"); indoorUI(false); shopPanel(false); window.__camfix = null; restoreFov();
