@@ -12390,7 +12390,7 @@ function applyRoute(r, key, preview){
   S.P=mkPath(S.track); S.blockIv = !r.jr && Trams.ready ? Trams.intervals(S.P) : [];
   for(const q of S.blockIv) if(q.s0>8) S.signals.push({stop:q.s0-4, center:q.s0, block:q.b});
   S.signals.sort((a,b)=>a.stop-b.stop);
-  if(!preview){ DriveR.reset(); S.pos=S.cum[0]; S.speed=0; S.acc=0; S.emergency=false; S.notch=0; S.mc=0; S.bv=0; S.doorOpen=true; S.stopIndex=1; S.sigIndex=0; S.score=1000; S.comfortHits=0; S.announced=new Set(); }
+  if(!preview){ DriveR.reset(); S.pos=S.cum[0]; S.speed=0; S.acc=0; S.emergency=false; S.notch=0; S.mc=0; S.bv=0; S.doorOpen=true; S.doorLock=0; S.stopIndex=1; S.sigIndex=0; S.score=1000; S.comfortHits=0; S.announced=new Set(); }
   else S.pos = S.cum[0]+40;
 }
 function idxAt(s){ let lo=0, hi=S.arc.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(S.arc[m]<=s) lo=m; else hi=m; } return lo; }
@@ -13169,7 +13169,7 @@ const Snd = (() => {
     if(!trL && buf.tr_coast && buf.tr_slow && buf.tr_mid && buf.tr_top && buf.tr_whine)
       trL = { coast: loopNode("tr_coast", sfxBus), slow: loopNode("tr_slow", sfxBus), mid: loopNode("tr_mid", sfxBus), top: loopNode("tr_top", sfxBus), whine: loopNode("tr_whine", sfxBus) };
     if(trL){
-      const pw = st.notch > 0 && !st.doorOpen ? 1 : 0, rl = cab ? 0.85 : 1, cl = (x, a, b) => Math.min(b, Math.max(a, x));
+      const pw = st.notch > 0 && !st.doorOpen && !(st.doorLock > 0) ? 1 : 0, rl = cab ? 0.85 : 1, cl = (x, a, b) => Math.min(b, Math.max(a, x));
       const wS = 1 - sm(10, 18, v), wM = sm(10, 18, v) * (1 - sm(24, 32, v)), wT = sm(24, 32, v);
       const G = (n, g, r) => { trL[n].g.gain.setTargetAtTime(g, t, 0.25); trL[n].src.playbackRate.setTargetAtTime(r, t, 0.3); };
       gLo.gain.setTargetAtTime(lvl*(1-wHi)*1.10*rollLevel*0.3,t,0.15); gHi.gain.setTargetAtTime(lvl*(wHi*1.04+0.15)*rollLevel*0.3,t,0.15);   // 以前の転動音は控えめに残す
@@ -13202,7 +13202,7 @@ const Snd = (() => {
       const f = v < 8 ? 515 + v * 7 : v < 25 ? 575 + (v - 8)*24 : 990 + (v - 25)*11;
       motorO1.frequency.setTargetAtTime(f, t, 0.08); motorO2.frequency.setTargetAtTime(f * 2, t, 0.08);
       motorF.Q.setTargetAtTime(6, t, 0.1); motorF.frequency.setTargetAtTime(f * 1.5, t, 0.1);
-      motorG.gain.setTargetAtTime(!st.doorOpen && !st.emergency && st.notch!==0 && (v>1.8||st.notch>0) && v<48 ?
+      motorG.gain.setTargetAtTime(!st.doorOpen && !(st.doorLock > 0) && !st.emergency && st.notch!==0 && (v>1.8||st.notch>0) && v<48 ?
         (0.012+0.032*load)*(st.notch<0?0.73:1)*(cab?0.85:1) : 0,t,0.13);
     }
     want("stop2", "buzz_long", "buzz_short");
@@ -13258,7 +13258,17 @@ const Snd = (() => {
     if(!open && modern) jrDoorChime();
     if(!open && old) play("buzz_long",{gain:inside?0.36:0.21,dur:0.48});
     const file=open?(v.jr&&!v.hs&&buf.jr_door?"jr_door":"dopen"):"dclose";
+    if(!open && v.hs){ play(file,{gain:inside?0.73:0.53,rate:0.84,delay:HS_DOOR_DELAY,offset:HS_DOOR_OFS}); return; }   // v250: 新幹線は路面電車の戸閉めブザー（音の前半）を鳴らさず、戸が閉まりきる音から
     play(file,{gain:inside?0.73:0.53,rate:v.hs?0.84:old?0.95:1.06,delay:!open&&modern?0.32:!open&&old?0.18:0});
+  }
+  /* v250: D で戸閉めを始めてから、戸が閉まりきる（dclose の「ドン」）までの秒数。Snd.door(false) と同じ分け方。
+     これが過ぎるまで電車は動かない（実際の電車も、戸閉め表示が点くまで力行できない） */
+  const DCLOSE_SHUT = 3.62, HS_DOOR_OFS = 3.30, HS_DOOR_DELAY = 1.2;
+  function doorShut(){
+    if(S.mode==="bus") return 0;
+    const v=VEH(), old=!v.jr && S.motor==="dc", modern=v.jr&&!v.hs&&v.mk!=="y115"&&v.mk!=="kiha47";
+    if(v.hs) return HS_DOOR_DELAY + (DCLOSE_SHUT-HS_DOOR_OFS)/0.84;
+    return (modern?0.32:old?0.18:0) + DCLOSE_SHUT/(old?0.95:1.06);
   }
   function horn(){
     if(S.mode === "tram" && typeof VEH === "function" && VEH().hs){ hsHorn(); return; }
@@ -13778,9 +13788,11 @@ const Snd = (() => {
     g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.18,t+0.01); g.gain.setValueAtTime(0.18,t+0.09); g.gain.exponentialRampToValueAtTime(0.0001,t+0.13);
     o.connect(g).connect(sfxBus); o.start(t); o.stop(t+0.15); o.onended=()=>{ o.disconnect(); g.disconnect(); };
   }
-  function walkDoor(kind, open, gain){
+  function walkDoorShut(kind, hs){ return kind==="jr" ? (hs ? HS_DOOR_DELAY+(DCLOSE_SHUT-HS_DOOR_OFS)/0.84 : 0.3+DCLOSE_SHUT) : DCLOSE_SHUT/1.06; }   // v250: 戸閉めの音の始めから「ドン」まで
+  function walkDoor(kind, open, gain, hs){
     if(!ctx || !on || gain<0.02) return;
     gain=Math.min(1.6,gain*1.6);   // v77
+    if(kind==="jr" && hs && !open){ play("dclose",{gain:0.6*gain,rate:0.84,delay:HS_DOOR_DELAY,offset:HS_DOOR_OFS}); return; }   // v250: 新幹線（運転と同じ）
     if(kind==="bus"){ play(open?"bus_door_open":"bus_door_close",{gain:0.7*gain,rate:0.96+Math.random()*0.07}); if(open) play("bus_air",{gain:0.25*gain,rate:1.35,delay:0.12,dur:0.32}); return; }
     if(kind==="jr"){ if(!open) jrDoorChime(); play(open&&buf.jr_door?"jr_door":open?"dopen":"dclose",{gain:0.6*gain,delay:open?0:0.3}); return; }
     if(kind==="taxi"){ const t=ctx.currentTime; thump(t+(open?0:0.05),0.55*gain); play("dclose",{gain:0.14*gain,rate:1.7,dur:0.25}); return; }
@@ -13846,7 +13858,7 @@ const Snd = (() => {
   }
   function pause(p){ try { if("speechSynthesis" in window){ if(p) speechSynthesis.pause(); else speechSynthesis.resume(); } } catch(e){}   // v97: 一時停止中は読み上げ（放送）も止める
     if(!ctx) return; try { if(p) ctx.suspend(); else ctx.resume(); } catch(e){} }
-  return {stWant, stPlay, stDur, rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, trBell, wiper, get on(){ return on; }};
+  return {stWant, stPlay, stDur, rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkDoorShut, walkSound, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, doorShut, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, trBell, wiper, get on(){ return on; }};
 })();
 
 /* 放送文は audio/ann.json（提供の書き起こしを整えた文面。広告は除外、運賃は改定があるため入れていない）。 */
@@ -15731,6 +15743,7 @@ function targetAccel(dt){
   if(S.emergency){ bk = (V.ebk||5.0); eb = true; }
   else if(V.hs && S.atc) bk = 2.2;                                   // ATC の自動ブレーキ（指示速度を超えたとき）
   else if(DriveR.st.ats){ const T = V.bdec||B_DEC; bk = Math.max(T[Math.min(NB(), T.length-1)] || 0, S.notch < 0 ? (T[Math.min(-S.notch, T.length-1)] || 0) : 0); }   // v152: ATS-P の自動ブレーキ（常用最大）
+  else if(S.notch > 0 && S.doorLock > 0){}                            // v250: 戸が閉まりきるまで力行しない
   else if(S.notch > 0 && V.hs){                                       // 新幹線: 全ノッチの力 × ノッチ/段数。定トルク→定出力→(高速で)自然特性
     const k1 = V.hsK[0], k2 = V.hsK[1], F = V.hsA * (v <= k1 ? 1 : v <= k2 ? k1 / v : k1 * k2 / (v * v));
     pw = F * (S.notch / V.np) * Math.max(0, Math.min(1, (V.vmax - v) / 4)); }
@@ -15768,8 +15781,10 @@ function tick(dt){
   S.acc+=Math.max(-rate*dt,Math.min(rate*dt,tgt-S.acc));
   } else { const rate = 14; S.acc += Math.max(-rate*dt, Math.min(rate*dt, tgt - S.acc)); }   // v152: 遅れは DriveR（ブレーキの空気・力行の立ち上がり）が作る。ここは急な段差をならすだけ
   const toV=fromV+S.acc*dt, motionTime=toV<0 && fromV>0 ? dt*fromV/(fromV-toV) : dt;
-  S.speed=S.doorOpen ? 0 : Math.max(0,Math.min(VJ.jr ? VJ.vmax+2 : 50,toV));
-  if(S.doorOpen) S.acc=0;
+  if(S.doorLock>0) S.doorLock=Math.max(0,((S._doorLockEnd||0)-performance.now())/1000);
+  const held=S.doorOpen || S.doorLock>0;   // v250: 戸閉めの途中（戸が閉まりきる前）も止まったまま
+  S.speed=held ? 0 : Math.max(0,Math.min(VJ.jr ? VJ.vmax+2 : 50,toV));
+  if(held) S.acc=0;
   if(fromV > 0 && S.speed === 0 && !S.doorOpen) DriveR.stopped(-S.acc, VJ);   // v152: 停止の瞬間の衝動
   if(S.speed === 0 && S.acc < 0) S.acc = 0;
   if(S.speed===0 && S.emergency && S.bv<NB()+1) applyHandles();
@@ -15815,7 +15830,7 @@ function tick(dt){
     setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?"ホーム内です。ドアを開けられます（D）"+(Math.abs(ds)>1?"　目標まで "+ds.toFixed(1)+" m":""):"ホーム内（停止目標まで "+ds.toFixed(1)+" m）") : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m" : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ");
     sg.classList.toggle("ok", inZone && !S.doorOpen);
     $("sgmark").style.left = (50 - Math.max(-15, Math.min(15, ds)) / 15 * 50) + "%"; }
-  if(VEH().jr){ _sndS.jr=!VEH().hs; _sndS.kind=VEH().snd||VEH().mk; _sndS.line=(S.route&&S.route.line)||(S.baseKey||"").split("_")[1]; _sndS.speed=Math.min(S.speed,50); _sndS.acc=Math.max(-3,Math.min(3,S.acc)); _sndS.notch=S.notch; _sndS.emergency=S.emergency; _sndS.motor=S.motor; _sndS.pos=S.pos; _sndS.hs=!!VEH().hs; _sndS.vk=S.speed; _sndS.pf=S.notch>0?S.notch/NP():0; _sndS.bf=(S.notch<0&&!S.emergency)?-S.notch/NB():0; _sndS.tun=VEH().hs?JR.playerTun(S.pos):false; _sndS.atc=!!S.atc; _sndS.inside=(S.view==='cab'); Snd.update(dt, _sndS); } else Snd.update(dt, S);
+  if(VEH().jr){ _sndS.jr=!VEH().hs; _sndS.kind=VEH().snd||VEH().mk; _sndS.line=(S.route&&S.route.line)||(S.baseKey||"").split("_")[1]; _sndS.speed=Math.min(S.speed,50); _sndS.acc=Math.max(-3,Math.min(3,S.acc)); _sndS.notch=S.doorLock>0 && S.notch>0 ? 0 : S.notch; _sndS.emergency=S.emergency; _sndS.motor=S.motor; _sndS.pos=S.pos; _sndS.hs=!!VEH().hs; _sndS.vk=S.speed; _sndS.pf=S.notch>0 && !(S.doorLock>0)?S.notch/NP():0; _sndS.bf=(S.notch<0&&!S.emergency)?-S.notch/NB():0; _sndS.tun=VEH().hs?JR.playerTun(S.pos):false; _sndS.atc=!!S.atc; _sndS.inside=(S.view==='cab'); Snd.update(dt, _sndS); } else Snd.update(dt, S);
   if(!S.doorOpen && S.stopIndex<S.stops.length-1 && S.pos > S.cum[S.stopIndex] + 6){
     const passed=S.stops[S.stopIndex].name, tr=TramReq.active(), need=TramReq.need(), why=TramReq.reason();
     if(need) Dia.onPass(S.stopIndex);
@@ -15967,7 +15982,7 @@ function doorAction(){
     else setSubtitle("走行中はドアを開けられません。");
   } else {
     if(CabPA.beforeClose()) return;   // v149: 岡山では、発車メロディ・発車ベルが鳴ってからドアが閉まる（もう一度 D ですぐ閉める）
-    S.doorOpen=false; $("door").textContent="閉"; Snd.door(false);
+    S.doorOpen=false; $("door").textContent="閉"; Snd.door(false); S.doorLock=Snd.doorShut()+0.3; S._doorLockEnd=performance.now()+S.doorLock*1000;   // v250: 戸が閉まりきるまで動かない（音と同じ実時間で数える）
     if(S.phase==="pull"){ setSubtitle("奥の線路（引上線）へ進み、停止目標で止まったら D（ドア）で運転台を交換します。"); return; }
     Dia.onClose(S._openedAt===S.stopIndex ? S.stopIndex : S.stopIndex-1);
     if(S._openedAt===S.stopIndex && S.stopIndex<S.stops.length-1) S.stopIndex++;
@@ -16063,7 +16078,7 @@ function applyHandles(){
   if(S.notch!==prev) Snd.notch(S.notch,prev); Snd.levers(S.mc, S.bv, NB()+1); updateNotchBar();
 }
 const NP=()=>VEH().np||4, NB=()=>VEH().nb||5;   // 力行ノッチ数・常用ブレーキ段数（新幹線は 13 / 7、非常はその次）
-function setMC(n){ n=Math.max(0,Math.min(NP(),n)); if(n>0 && S.doorOpen){ setSubtitle("ドアを閉めてから力行してください。"); n=0; } if(n>0 && S.emergency){ setSubtitle("非常ブレーキ中は力行できません。停止してからブレーキハンドルを戻してください。"); n=0; } else if(n>0 && S.bv>0 && S.speed<1){ setSubtitle("ブレーキがかかっています。ブレーキハンドル（↑）を戻すと力行できます。"); } S.mc=n; applyHandles(); }
+function setMC(n){ n=Math.max(0,Math.min(NP(),n)); if(n>0 && S.doorOpen){ setSubtitle("ドアを閉めてから力行してください。"); n=0; } else if(n>0 && S.doorLock>0 && !(S.mc>0)) setSubtitle("ドアが閉まりきると動き出します。"); if(n>0 && S.emergency){ setSubtitle("非常ブレーキ中は力行できません。停止してからブレーキハンドルを戻してください。"); n=0; } else if(n>0 && S.bv>0 && S.speed<1){ setSubtitle("ブレーキがかかっています。ブレーキハンドル（↑）を戻すと力行できます。"); } S.mc=n; applyHandles(); }
 function setBV(n){ S.bv=Math.max(0,Math.min(NB()+1,n)); applyHandles(); }
 function setNotch(n){ if(n>0){ S.bv=0; setMC(n); } else if(n<0){ S.mc=0; setBV(-n); } else { S.mc=0; setBV(0); } }
 function powerUp(){ if(S.bv>0) setBV(S.bv-1); else setMC(S.mc+1); }
@@ -26357,7 +26372,7 @@ const Walk=(()=>{
         const dest=n.dest?"、"+n.dest+"行き":"";
         if(n.term || hs && (st.term || st.turn)){ /* 終点・折り返しの到着便には発車予告を出さない */ }
         else if(hsStation){
-          const doorAt=SanyoPlatform.doorTravel;
+          const doorAt=Math.max(SanyoPlatform.doorTravel,closeStart(L));   // v250: 戸閉めの音を鳴らし始める時刻に合わせる
           const warningAt=doorAt+SanyoPlatform.warningLead;
           const speechAt=warningAt+SanyoPlatform.speechLead;
           const mel=SanyoPlatform.departure(hsStation,L.jw.run.ln==="hs_e",n.num);
@@ -26394,12 +26409,24 @@ const Walk=(()=>{
       for(const k in P.at){ const a=P.at[k]; if(!a || a.done || now<a.t) continue; a.done=true; if(g>0.04) paSay(a.txt,Math.min(1,g*1.1)*a.vol*(muf?0.4:1)); }
     }
   }
+  /* v250: 路面電車・JR は、戸閉めの音（ブザー・チャイムのあとの「ドン」）が鳴り終わる時に戸が閉まりきり、その DOOR_GO 秒あとに動き出す。
+     closeStart = 発車の何秒前に戸閉めの音を鳴らし始めるか（バスは今まで通り 0 = 扉の動きに合わせて鳴らす） */
+  const DOOR_GO=0.7;
+  function isHSLine(line){ return line.kind==="jr" && !!JR.MODELS[line.model?.userData?.mk]?.hs; }
+  function closeStart(line){ return line.kind==="tram"||line.kind==="jr" ? Snd.walkDoorShut(line.kind,isHSLine(line))+DOOR_GO : 0; }
   function doorSound(line){
     const was=line._dp||0, now=line.doors; line._dp=now;
-    if(!(was<0.02 && now>=0.02) && !(was>0.98 && now<=0.98)) return;
+    const dw=line.dwell, dwas=line._dwp ?? dw; line._dwp=dw;
+    const cs=closeStart(line);
+    let open=null;
+    if(was<0.02 && now>=0.02){ open=true; line._cs=false; }
+    else if(cs && dw>0 && dwas>cs && dw<=cs && !line._cs) open=false;   // 発車の cs 秒前（戸はまだ開いている）
+    else if(was>0.98 && now<=0.98 && !line._cs) open=false;            // 停車が短くて間に合わなかった時・バス
+    if(open===null) return;
+    if(!open) line._cs=true;
     const aboard=W.car && W.car.line===line, d=aboard?0:trainDist(line,W.x,W.z);
     if(d>45) return;
-    Snd.walkDoor(line.kind, now>was, aboard?1:Math.max(0,1-d/45)*0.8);
+    Snd.walkDoor(line.kind, open, aboard?1:Math.max(0,1-d/45)*0.8, isHSLine(line));
   }
   /* ================= v75: タクシー =================
      ・道で H（手を上げる）: 近づいてくる空車のタクシー（4 割は実車で止まらない）が、自分の前（車の左＝歩道の側）に止まる
@@ -26786,15 +26813,16 @@ const Walk=(()=>{
       // v87: 始めの 1 本だけ、近くにいる自分を少し待つ（以前は遠くにいても最長 160〜240 秒待っていた）。あとは時刻表どおり
       const offer=(!aboard && line.westTrip && line.first && line.held<150) || (line.initialOffer && line.first && !aboard && stop.entry && near(W,stop.entry)<10 && line.held<75);
       if(!offer || line.dwell>8) line.dwell=Math.max(0,line.dwell-dt);
-      if(line.dwell<2.2 && playerAtDoor(line) && line.held<line.dwellLength+15) line.dwell=2.2;
+      const cs=closeStart(line), hold=Math.max(3,cs+0.1), atDoor=Math.max(2.2,cs+0.1);   // v250: 戸閉めの音を鳴らし始める前で待つ
+      if(line.dwell<atDoor && playerAtDoor(line) && line.held<line.dwellLength+15) line.dwell=atDoor;
       const holdTerminal=!!(line.jw && stop.term && aboard);
-      if(holdTerminal) line.dwell=Math.max(3,line.dwell);
-      line.doors=bound(Math.min((line.dwellLength-line.dwell)/1.6,line.dwell/1.6),0,1);
-      if(last && !line.loop && aboard && line.dwell<3){ line.dwell=3;
+      if(holdTerminal) line.dwell=Math.max(hold,line.dwell);
+      line.doors=bound(Math.min((line.dwellLength-line.dwell)/1.6,(line.dwell-(cs?DOOR_GO:0))/1.6),0,1);   // v250: 閉まりきる音の時に閉まり、DOOR_GO 秒あとに発車
+      if(last && !line.loop && aboard && line.dwell<hold){ line.dwell=hold;
         // 終点で降りられない（扉がホームにかからない車両にいる）まま 3 分たったら、ホームへ降ろす
         if(line.held>line.dwellLength+60 && !line.hinted){ line.hinted=true; toast("終点です。扉の開いている車両（ホームにかかっている車両）から降りてください"); }
         if(line.held>line.dwellLength+180 && stop.entry){ leaveCar(stop.entry.x,stop.entry.y,stop.entry.z); line.hinted=false; } }   // 終点（往復の線は範囲の端の駅）では降りるまで待つ
-      if(holdTerminal && line.dwell<=3){
+      if(holdTerminal && line.dwell<=hold){
         if(!line.hinted){ toast(stop.name+"です。ホーム側の開いている扉からお降りください"); line.hinted=true; }
         if(line.held>line.dwellLength+35){
           const car=W.car;

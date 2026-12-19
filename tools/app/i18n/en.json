@@ -792,6 +792,7 @@
 "運転台を交換しています…": "Changing cabs…",
 "非常ブレーキを作動しました。停止後、ブレーキハンドルを戻してください。": "Emergency brake applied. After stopping, move the brake handle back.",
 "ドアを閉めてから力行してください。": "Close the doors before applying power.",
+"ドアが閉まりきると動き出します。": "The train starts moving once the doors have fully closed.",
 "非常ブレーキ中は力行できません。停止してからブレーキハンドルを戻してください。": "You can't apply power during emergency braking. Stop, then move the brake handle back.",
 "ブレーキがかかっています。ブレーキハンドル（↑）を戻すと力行できます。": "The brakes are on. Move the brake handle back (↑) to apply power.",
 "時刻表どおりの運転中は天気を変えられません（出発前のメニューで選びます）": "You can't change the weather during a timetable run (choose it in the menu before departing)",
