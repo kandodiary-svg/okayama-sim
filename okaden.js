@@ -2378,16 +2378,18 @@ const Life = (() => {
   function findDoor(h){
     if(h._door !== undefined) return h._door;
     const W = Walk.life; let best = null;
-    for(let r = 0; r <= 90 && !best; r += 3){
-      const n = r ? Math.max(8, Math.round(r * 0.7)) : 1;
+    const open = (x, z, dx, dz) => { for(const e of [1.5, 3, 4.5]){ const qx = x - dx * e, qz = z - dz * e; if(!Car.inG(qx, qz) || Car.pedestrianSurface(qx, qz) === 9) return false; } return true; };   // 玄関の前（道の側）に 4.5m の空き
+    for(let r = 0; r <= 100 && !best; r += 4){
+      const n = r ? Math.max(8, Math.round(r * 0.4)) : 1;
       for(let i = 0; i < n && !best; i++){
         const a = i / n * Math.PI * 2, x = h.cx + r * Math.cos(a), z = h.cz + r * Math.sin(a);
         if(!Car.inG(x, z)) continue;
         const k = Car.pedestrianSurface(x, z); if(k === 9 || k === 1) continue;
         const y = Car.hAt(x, z); if(!W.usable(x, z, y)) continue;
-        for(let j = 0; j < 16 && !best; j++){
-          const b = j / 16 * Math.PI * 2, dx = Math.sin(b), dz = Math.cos(b);
-          for(let d = 1.2; d <= 3.5; d += 0.3){
+        for(let j = 0; j < 12 && !best; j++){
+          const b = j / 12 * Math.PI * 2, dx = Math.sin(b), dz = Math.cos(b);
+          if(!open(x, z, dx, dz)) continue;
+          for(let d = 1.2; d <= 3.5; d += 0.4){
             if(Car.pedestrianSurface(x + dx * d, z + dz * d) !== 9) continue;
             // 壁の手前の歩ける所に立つ（壁から 1m）
             let sx = x, sz = z; for(let e = d - 0.2; e > 0.4; e -= 0.2){ const qx = x + dx * (e - 1.0), qz = z + dz * (e - 1.0); if(W.usable(qx, qz, Car.hAt(qx, qz))){ sx = qx; sz = qz; break; } }
@@ -2416,14 +2418,14 @@ const Life = (() => {
 #life-ui h2{margin:0 0 4px;font-size:20px} #life-ui .lf-sub{margin:0 0 14px;color:#6a6252;font-size:13px}
 #life-ui .lf-steps{display:flex;gap:6px;margin:0 0 14px} #life-ui .lf-steps i{flex:1;height:5px;border-radius:3px;background:#e2d8c6} #life-ui .lf-steps i.on{background:#c0632b}
 #life-ui label.lf-f{display:block;margin:10px 0 4px;font-weight:700;font-size:13px;color:#4b4535}
-#life-ui input[type=text],#life-ui select{width:100%;box-sizing:border-box;padding:9px 11px;border:2px solid #d8cdb8;border-radius:10px;font:inherit;font-size:15px;background:#fff}
+#life-ui input[type=text],#life-ui select{color:#1d2230;width:100%;box-sizing:border-box;padding:9px 11px;border:2px solid #d8cdb8;border-radius:10px;font:inherit;font-size:15px;background:#fff}
 #life-ui .lf-row{display:flex;flex-wrap:wrap;gap:6px} #life-ui .lf-opt{pointer-events:auto;padding:8px 12px;border:2px solid #d8cdb8;border-radius:10px;background:#fff;font:inherit;font-size:14px;cursor:pointer;color:#1d2230}
 #life-ui .lf-opt.on{border-color:#c0632b;background:#fff1e6;font-weight:700}
 #life-ui .lf-sw{width:30px;height:30px;padding:0;border-radius:50%} #life-ui .lf-sw.on{outline:3px solid #c0632b;outline-offset:2px}
 #life-ui .lf-nav{display:flex;gap:8px;margin-top:18px;position:sticky;bottom:-18px;background:#fbf8f2;padding:10px 0 4px}
 #life-ui .lf-go{flex:1;padding:12px;border:0;border-radius:11px;background:#c0632b;color:#fff;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
-#life-ui .lf-go:disabled{opacity:.5;cursor:default} #life-ui .lf-back{padding:12px 16px;border:2px solid #d8cdb8;border-radius:11px;background:#fff;font:inherit;cursor:pointer}
-#life-ui .lf-home{pointer-events:auto;display:block;width:100%;text-align:left;margin:0 0 8px;padding:11px 13px;border:2px solid #d8cdb8;border-radius:12px;background:#fff;font:inherit;cursor:pointer;color:#1d2230}
+#life-ui .lf-go:disabled{opacity:.5;cursor:default} #life-ui .lf-back{color:#1d2230;padding:12px 16px;border:2px solid #d8cdb8;border-radius:11px;background:#fff;font:inherit;cursor:pointer}
+#life-ui .lf-home{pointer-events:auto;font-weight:400;display:block;width:100%;text-align:left;margin:0 0 8px;padding:11px 13px;border:2px solid #d8cdb8;border-radius:12px;background:#fff;font:inherit;cursor:pointer;color:#1d2230}
 #life-ui .lf-home.on{border-color:#c0632b;background:#fff1e6} #life-ui .lf-home b{font-size:15px} #life-ui .lf-home .lf-rent{float:right;font-weight:800;color:#a8471a}
 #life-ui .lf-home small{display:block;color:#5c5545;margin-top:3px;line-height:1.45}
 #life-ui .lf-note{font-size:12px;color:#7a715f;line-height:1.5;margin-top:10px}
@@ -2446,6 +2448,9 @@ const Life = (() => {
 #life-in .li-help{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#1c2330cc;color:#fff;border-radius:10px;padding:6px 12px;font-size:12px}
 #life-toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:45;background:#1c2330ee;color:#fff;border-radius:12px;padding:12px 18px;font:15px system-ui,"Noto Sans JP",sans-serif;max-width:80vw;text-align:center;pointer-events:none;opacity:0;transition:opacity .4s}
 #life-toast.on{opacity:1}
+#life-ask{position:fixed;inset:0;z-index:55;display:grid;place-items:center;background:#0006;font:15px system-ui,"Noto Sans JP",sans-serif} #life-ask[hidden]{display:none}
+#life-ask .la-box{background:#fbf8f2;color:#1d2230;border-radius:14px;padding:18px 20px;max-width:min(420px,88vw);box-shadow:0 10px 40px #0007} #life-ask p{margin:0 0 14px;line-height:1.6}
+#life-ask .la-row{display:flex;gap:8px;justify-content:flex-end} #life-ask button{padding:10px 16px;border-radius:10px;font:inherit;cursor:pointer;border:2px solid #d8cdb8;background:#fff;color:#1d2230} #life-ask .la-ok{background:#c0632b;border-color:#c0632b;color:#fff;font-weight:700}
 #life-fade{position:fixed;inset:0;z-index:60;background:#05070c;color:#fff;display:grid;place-items:center;font:18px system-ui,"Noto Sans JP",sans-serif;opacity:0;pointer-events:none;transition:opacity 1s}
 #life-fade.on{opacity:1;pointer-events:auto}
 body.life-setup #walk-ui,body.life-indoor #walk-ui{display:none!important}
@@ -2462,6 +2467,10 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function css(){ if(el("life-css")) return; const s = document.createElement("style"); s.id = "life-css"; s.textContent = CSS; document.head.appendChild(s); }
   let toastT = null;
   function toast(t, ms){ let e = el("life-toast"); if(!e){ e = document.createElement("div"); e.id = "life-toast"; document.body.appendChild(e); } e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), ms || 3200); }
+  function ask(text, okLab, noLab){ return new Promise((res) => { let e = el("life-ask"); if(!e){ e = document.createElement("div"); e.id = "life-ask"; document.body.appendChild(e); }
+    e.innerHTML = '<div class="la-box" role="dialog" aria-modal="true"><p>' + esc(text) + '</p><div class="la-row"><button type="button" class="la-no">' + esc(noLab || "やめる") + '</button><button type="button" class="la-ok">' + esc(okLab || "はい") + "</button></div></div>"; e.hidden = false;
+    const done = (v) => { e.hidden = true; e.innerHTML = ""; res(v); };
+    e.querySelector(".la-ok").addEventListener("click", () => done(true)); e.querySelector(".la-no").addEventListener("click", () => done(false)); setTimeout(() => { try { e.querySelector(".la-ok").focus(); } catch(_){} }, 30); }); }
   function fade(v, text){ let e = el("life-fade"); if(!e){ e = document.createElement("div"); e.id = "life-fade"; document.body.appendChild(e); } e.textContent = text || ""; e.classList.toggle("on", !!v); }
 
   /* ---------- メニュー（index.html）: 乗り物の列に「岡山で生活」、保存枠の一覧 ---------- */
@@ -2492,13 +2501,14 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       d.addEventListener("click", (e) => {
         const ex = e.target.closest("[data-exp]"), del = e.target.closest("[data-del]"), s = e.target.closest("[data-slot]");
         if(ex){ e.stopPropagation(); exportSlot(Number(ex.dataset.exp)); return; }
-        if(del){ e.stopPropagation(); const n = Number(del.dataset.del), q = slotGet(n); if(q && confirm("枠 " + n + "（" + q.name + "）の生活を消しますか？ 元に戻せません。")){ slotPut(n, null); menuRender(); if(typeof applyMenu === "function") applyMenu(); } return; }
+        if(del){ e.stopPropagation(); const n = Number(del.dataset.del), q = slotGet(n); if(q) ask("枠 " + n + "（" + q.name + "）の生活を消しますか？ 元に戻せません。", "消す").then(ok => { if(!ok) return; slotPut(n, null); menuRender(); if(typeof applyMenu === "function") applyMenu(); }); return; }
         if(s){ sel = Number(s.dataset.slot); menuRender(); if(typeof applyMenu === "function") applyMenu(); }
       });
       el("life-import").addEventListener("change", async (e) => { const f = e.target.files && e.target.files[0]; if(!f) return;
         try { const j = JSON.parse(await f.text()); if(!j || j.kind !== "okaden-life" || !j.data || !j.data.name) throw new Error("形式");
-          const n = sel; if(slotGet(n) && !confirm("枠 " + n + " を読み込んだ生活で置き換えますか？")) return; slotPut(n, j.data); menuRender(); if(typeof applyMenu === "function") applyMenu(); alert("枠 " + n + " に読み込みました。");
-        } catch(err){ alert("読み込めませんでした（「岡山で生活」の保存ファイルではないようです）。"); } e.target.value = ""; });
+          const n = sel; if(slotGet(n) && !(await ask("枠 " + n + " を読み込んだ生活で置き換えますか？", "置き換える"))){ e.target.value = ""; return; }
+          slotPut(n, j.data); menuRender(); if(typeof applyMenu === "function") applyMenu(); toast("枠 " + n + " に読み込みました。");
+        } catch(err){ toast("読み込めませんでした（「岡山で生活」の保存ファイルではないようです）。"); } e.target.value = ""; });
     }
   }
   function exportSlot(n){ const d = slotGet(n); if(!d) return; const blob = new Blob([JSON.stringify({ kind:"okaden-life", v:1, data:d }, null, 1)], { type:"application/json" });
@@ -2585,8 +2595,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     u.querySelectorAll("[data-home]").forEach(b => b.addEventListener("click", () => { P.home = b.dataset.home; home = homeOf(P.home); door = findDoor(home); if(door) Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y); setup(step); }));
     if(nx) nx.addEventListener("click", () => { nameOk(); if(step === 0 && !P.name) return;
       if(step < 3){ if(step === 1){ home = homeOf(P.home); door = findDoor(home); if(door) Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y); } setup(step + 1); return; }
-      if(slotGet(slot) && !confirm("枠 " + slot + " の生活を新しい生活で上書きしますか？")) return;
-      startLife(); });
+      if(slotGet(slot)) ask("枠 " + slot + " の生活を新しい生活で上書きしますか？ 前の生活は消えます。", "上書きして始める").then(ok => { if(ok) startLife(); }); else startLife(); });
     preview = 0;
   }
   function startLife(){
@@ -2690,7 +2699,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     // 奥の壁と窓（腰窓 幅 1.6 m）
     box(X1 - X0, 0.85, 0.2, 0, 0.425, ZR - 0.1, wallM, true); box(X1 - X0, 0.45, 0.2, 0, H - 0.225, ZR - 0.1, wallM, true);
     box(0.55, 1.1, 0.2, X0 + 0.275, 1.4, ZR - 0.1, wallM, true); box(0.55, 1.1, 0.2, X1 - 0.275, 1.4, ZR - 0.1, wallM, true);
-    const sashM = M({ color:0xb9bfc4, metalness:0.5, roughness:0.4 });
+    const sashM = M({ color:0xb9bfc4, metalness:0.15, roughness:0.45 });
     box(1.6, 0.04, 0.12, 0, 0.87, ZR - 0.06, sashM); box(1.6, 0.04, 0.12, 0, 1.93, ZR - 0.06, sashM); box(0.04, 1.08, 0.12, 0, 1.4, ZR - 0.06, sashM);
     const skyM = new THREE.MeshBasicMaterial({ color:0x9cc4e6 }); const sky = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.08), skyM); sky.position.set(0, 1.4, ZR - 0.17); g.add(sky); room_sky = skyM;
     const curT = texCanvas(128, 256, (x, w, h) => { x.fillStyle = "#c9d3c4"; x.fillRect(0, 0, w, h); for(let i = 0; i < w; i += 8){ x.fillStyle = "rgba(0,0,0," + (0.05 + 0.07 * Math.abs(Math.sin(i / 8))).toFixed(2) + ")"; x.fillRect(i, 0, 4, h); } });
@@ -2706,9 +2715,9 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const fd = box(0.9, 2.05, 0.05, -0.2, 0.9, 0.0, M({ color:0x6b4a32, roughness:0.7 }), false); roomActs.push({ k:"out", lab:"外に出る", x:-0.2, z:-0.25, r:1.3 });
     box(0.05, 0.05, 0.1, 0.17, 0.95, -0.05, sashM, false, false);
     // 台所（流し台 1.2 m・コンロ 1 口・吊り戸棚）
-    const cab = M({ color:0xf0ece4, roughness:0.6 }), steel = M({ color:0xc8ccd0, metalness:0.75, roughness:0.3 });
+    const cab = M({ color:0xf0ece4, roughness:0.6 }), steel = M({ color:0xb8bcc0, metalness:0.25, roughness:0.35 });
     box(0.6, 0.85, 1.5, X1 - 0.3, 0.425, -2.0, cab, true); box(0.62, 0.03, 1.52, X1 - 0.3, 0.865, -2.0, steel);
-    box(0.4, 0.02, 0.45, X1 - 0.32, 0.87, -1.7, M({ color:0x777b80, metalness:0.6, roughness:0.35 }), false, false);
+    box(0.4, 0.02, 0.45, X1 - 0.32, 0.87, -1.7, M({ color:0x8a8e92, metalness:0.2, roughness:0.4 }), false, false);
     box(0.06, 0.25, 0.04, X1 - 0.05, 1.0, -1.7, steel, false, false);
     const ih = box(0.36, 0.02, 0.36, X1 - 0.3, 0.885, -2.45, M({ color:0x15161a, roughness:0.2 }), false, false); ih.receiveShadow = true;
     box(0.35, 0.6, 1.5, X1 - 0.175, 1.95, -2.0, cab, false);
@@ -2732,7 +2741,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     roomActs.push({ k:"light", lab:"電気をつける／消す", x:X0 + 0.5, z:ZK - 0.3, r:0.9 });
     roomActs.push({ k:"curtain", lab:"カーテンを開ける／閉める", x:0, z:ZR + 0.6, r:1.0 });
     // 灯り（天井の照明・台所の照明）。外の日の光は天井と壁でさえぎる
-    const L1 = new THREE.PointLight(0xfff1dc, 1.15, 7.5, 2); L1.position.set(0, H - 0.25, -5.2); g.add(L1);
+    const L1 = new THREE.PointLight(0xfff1dc, 0.95, 7.5, 2); L1.position.set(0, H - 0.25, -5.2); g.add(L1);
     const L2 = new THREE.PointLight(0xfff6ea, 0.6, 5, 2); L2.position.set(0, H - 0.2, -2.0); g.add(L2);
     const L3 = new THREE.PointLight(0xffefd2, 0.35, 3, 2); L3.position.set(0, H - 0.2, -0.45); g.add(L3);
     roomLights = [L1, L2, L3];
@@ -2741,7 +2750,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   let room_sky = null, curL = null, curR = null, boxesG = [];
   function curtain(open){ IN.curtain = open; if(!curL) return; const ZR = -7.0; curL.position.set(open ? -1.05 : -0.42, 1.35, ZR + 0.06); curR.position.set(open ? 1.05 : 0.42, 1.35, ZR + 0.06); curL.scale.x = curR.scale.x = open ? 0.35 : 1; }
   function skyColor(){ const h = (((S.clock % 86400) + 86400) % 86400) / 3600; if(h < 5 || h >= 19.5) return 0x0d1424; if(h < 6.5) return 0x8a7aa6; if(h < 16.5) return 0xa8cdea; if(h < 18) return 0xf0a36a; return 0x3c3f6a; }
-  function setLights(){ const k = IN.light ? 1 : 0.04; const base = [1.15, 0.6, 0.35]; roomLights.forEach((l, i) => { l.intensity = base[i] * k; }); }
+  function setLights(){ const k = IN.light ? 1 : 0.04; const base = [0.95, 0.5, 0.3]; roomLights.forEach((l, i) => { l.intensity = base[i] * k; }); }
   function enterHome(wake){
     if(!door) return; const g = buildRoom();
     roomY = door.y - 40;   // 家の中は玄関の下に置いて描く（外からは見えない）
@@ -2781,7 +2790,9 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function sleep(){
     const now = ((S.clock % 86400) + 86400) % 86400, h = now / 3600;
     const add = h < 7 ? 0 : 1;   // 0 時〜7 時に寝たらその日の 7:00、それ以降なら次の日の 7:00
-    if(!confirm((add ? "翌朝" : "今朝") + " 7:00 まで寝ますか？（保存して、朝の岡山を読み込み直します）")) return;
+    ask((add ? "翌朝" : "今朝") + " 7:00 まで寝ますか？ 保存してから、朝の岡山を読み込み直します（少し時間がかかります）。", "寝る").then(ok => { if(ok) sleepNow(add); });
+  }
+  function sleepNow(add){
     const day = P.day + Math.floor(S.clock / 86400) + add;
     P.day = day; P.clock = 7 * 3600; P.wake = true;
     const d = Object.assign({}, P, { pos:{ in:true }, saved:Date.now(), play:Math.round(P.play + playT) }); slotPut(slot, d); on = false;
@@ -2828,7 +2839,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(!on) return;
     if(mode === "setup"){ setupTick(dt); return; }
     playT += dt; hudTick(false);
-    if(mode === "in"){ indoorTick(dt); }
+    if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; }
     else {
       const w = Walk.where, p = el("life-prompt") || (() => { const e = document.createElement("div"); e.id = "life-prompt"; e.hidden = true; e.innerHTML = "<kbd>F</kbd>家に入る"; e.addEventListener("click", () => enterHome(false)); document.body.appendChild(e); return e; })();
       const near = !!(w && door && !Walk.life.busy && Math.hypot(w.x - door.x, w.z - door.z) < 2.4);
@@ -30881,5 +30892,5 @@ async function bootWideWalk(p){
 (PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
-window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
+window.__Life = Life; window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
 })();
