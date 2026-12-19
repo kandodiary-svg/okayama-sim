@@ -6287,7 +6287,7 @@ const ShopFronts = (() => {
       if(R() < 0.7){ g.fillStyle = "rgba(40,40,40,0.55)"; g.fillRect(w * 0.5 - 5, h * 0.45, 10, h * 0.08); }   // 扉の取っ手
     }, true);
     t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
-    const m = new THREE.MeshLambertMaterial({ map: t, emissive: 0x2a2a2a, emissiveMap: t }); Env.patch(m, "signs");
+    const m = new THREE.MeshLambertMaterial({ map: t, emissive: 0x2a2a2a, emissiveMap: t }); Env.patch(m, "shopwin");   // v257: 店先のガラス越しの明かりは看板と分ける（夜は弱め）
     return (SV[key] = { t, m });   // v210: 以前は SV[kind] に入れて SV[key] で探していたので、毎回 512×512 の絵を新しく作り、捨てずに増え続けていた（走るほど GPU・canvas のメモリが増え、スマホは約 1 分で落ちた）
   }
   function hashS(t){ let h = 2166136261; for(let i = 0; i < t.length; i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -7574,6 +7574,7 @@ const Env = (() => {
     if(kind==="tex" || kind==="texhi"){ m.emissive && m.emissive.setHex(p.night>0.5 ? 0x080808 : 0x161616); }
     if(kind==="stationsign"){ if(!m.emissiveMap && m.map){ m.emissiveMap = m.map; m.needsUpdate = true; } m.emissive.setHex(p.night>0.5 ? 0xf2f2f2 : 0x000000); }   // v99: 「岡山駅」の看板は夜は内側から光る
     if(kind==="vend" || kind==="signs"){ m.emissive && m.emissive.setHex(p.night>0.5 ? 0xdddddd : (kind==="vend"?0x555555:0x2a2a2a)); }
+    if(kind==="shopwin"){ m.emissive && m.emissive.setHex(p.night>0.5 ? 0x8a8a8a : 0x2a2a2a); }   // v257: 夜の店先（ガラス越しの店内）は真っ白に光りすぎていたので弱める
   }
   // ---- 街灯の光（夜・夕方）: 車線に沿って 30m おきの光の粒 ----
   let lamps = null, rain = null, head = null;
