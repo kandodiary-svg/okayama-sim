@@ -3418,7 +3418,10 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
      中にいる間に時間帯が変わって Env が空の光を入れ直したら、その値を「戻す先」として覚え直す */
   const IN_SKY = { c:0xf4f1ea, g:0xb8b2a6, i:0.9 }; let skySave = null;
   function indoorLight(force){ if(typeof hemi === "undefined" || !hemi) return;
-    if(!place){ if(skySave){ hemi.color.setHex(skySave.c); hemi.groundColor.setHex(skySave.g); hemi.intensity = skySave.i; skySave = null; } return; }
+    const sky = (typeof SkyEnv !== "undefined") ? SkyEnv : null;
+    if(!place){ if(skySave){ hemi.color.setHex(skySave.c); hemi.groundColor.setHex(skySave.g); hemi.intensity = skySave.i; skySave = null; } if(sky) sky.hold = false; if(typeof Post !== "undefined") Post.indoor = false; return; }
+    if(typeof Post !== "undefined") Post.indoor = true;   // 夜の強いにじみを止める（白く飛ぶため）
+    if(sky) sky.hold = true;   // 空の映り込みは外の光のまま（中の明るい光で作り直すと白く光りすぎる）
     const ours = hemi.color.getHex() === IN_SKY.c && hemi.groundColor.getHex() === IN_SKY.g && Math.abs(hemi.intensity - IN_SKY.i) < 1e-6;
     if(ours && !force) return;
     if(!ours) skySave = { c:hemi.color.getHex(), g:hemi.groundColor.getHex(), i:hemi.intensity };
@@ -4257,6 +4260,7 @@ function setShadows(on){ renderer.shadowMap.enabled=on; sun.castShadow=on; scene
 // v90: 照り返し（鏡面反射）が強すぎて真っ白になる所を、明るいほど弱める（ゆるい頭打ち）
 THREE.ShaderChunk.lights_fragment_end += "\n reflectedLight.directSpecular /= 1.0 + 0.45 * max(reflectedLight.directSpecular, vec3(0.0));";
 const Post = (() => {
+  let indoorP = false;   // v261: 「岡山で生活」で店や家の中にいる
   const gl2 = renderer.capabilities.isWebGL2;
   let want = true; try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j && j.misc && j.misc.post === false) want = false; } catch(e){}
   if(!LQ.post) want = false;   // v194: スマホの軽さ 2 以上は仕上げなし（画面の 4 倍の画像などを作らない。ボタンで手で入れることはできる）
@@ -4366,7 +4370,7 @@ const Post = (() => {
     try {
       alloc();
       renderer.setRenderTarget(rt); renderer.clear(); renderer.toneMappingExposure = -1; renderer.render(scene, cam); renderer.toneMappingExposure = 1;
-      const night = Env.NIGHT_U.value;   // 点検: 以前は Env の中だけの NIGHT_U を見ていて常に 0（夜も昼のにじみ・陰りのまま）だった
+      const night = indoorP ? 0 : Env.NIGHT_U.value;   // 点検: 以前は Env の中だけの NIGHT_U を見ていて常に 0（夜も昼のにじみ・陰りのまま）だった。v261: 「岡山で生活」の店や家の中は夜でも昼のにじみ（店の明かりで明るいので、夜のにじみだと白く飛ぶ）
       const tanY = Math.tan(cam.fov * Math.PI / 360), tanX = tanY * cam.aspect;
       for(const m of [aoM, blurM]){ m.uniforms.tDepth.value = rt.depthTexture; m.uniforms.uNear.value = cam.near; m.uniforms.uFar.value = cam.far; m.uniforms.uTan.value.set(tanX, tanY); }
       const hk = cam.far > 4000 ? 3 : 1;   // ヘリで高く上がった時は遠くまで
@@ -4393,7 +4397,7 @@ const Post = (() => {
   function set(on){ want = !!on; if(!want) free(); W = H = 0; try { Prefs.setM("post", want); } catch(e){} syncBtn(); }
   function syncBtn(){ document.querySelectorAll(".post-opt").forEach(b => { b.classList.toggle("on", want); b.textContent = "画質: " + (want ? "最高" : "標準"); }); }
   function haze(hz, wet, dir){ HZ.c.setHex(hz[0]); HZ.s.setHex(hz[1]); HZ.d = hz[2] * (wet ? 2.2 : 1); HZ.m = hz[3] ? Math.min(0.8, hz[3] * (wet ? 1.35 : 1)) : 0; if(wet){ const g = new THREE.Color(0x9aa2aa); HZ.c.lerp(g, 0.6); HZ.s.lerp(g, 0.75); } HZ.dir.copy(dir); HZ.g = wet ? 0 : HZ.m * 1.8; }
-  return { haze, render, set, syncBtn, get on(){ return want && ok && !failed; }, setAO(v){ aoOn = !!v; }, get rt(){ return rt; }, _m: { aoM, compM, brightM } };
+  return { haze, render, set, syncBtn, get on(){ return want && ok && !failed; }, setAO(v){ aoOn = !!v; }, get rt(){ return rt; }, set indoor(v){ indoorP = !!v; }, get indoor(){ return indoorP; }, _m: { aoM, compM, brightM } };
 })();
 window.__Post = Post;
 /* v153: 空の映り込み（SkyEnv）。いま画面に出ている空（時間帯・天気・雲・太陽）を 6 面の画像に写し、
@@ -4429,8 +4433,9 @@ const SkyEnv = (() => {
       U.uSkyCube.value = cubeRT.texture; U.uSkyK.value = 1; lastT = performance.now();
     } catch(e){ failed = true; U.uSkyK.value = 0; scene.environment = null; console.warn("SkyEnv off", e); }
   }
-  function tick(){ if(!OFF && !failed && performance.now() - lastT > 40000){ lastT = performance.now(); update(); } }
-  return { U, update, tick, enabled: !OFF, get on(){ return !OFF && !failed && !!rt; }, get tex(){ return cubeRT && cubeRT.texture; } };
+  let hold = false;   // v261: 「岡山で生活」で店や家の中にいる間は、空の光（hemi）を店の明かりにしているので、映り込みを作り直さない（白く光りすぎるため）
+  function tick(){ if(!hold && !OFF && !failed && performance.now() - lastT > 40000){ lastT = performance.now(); update(); } }
+  return { U, update, tick, enabled: !OFF, get on(){ return !OFF && !failed && !!rt; }, get tex(){ return cubeRT && cubeRT.texture; }, get hold(){ return hold; }, set hold(v){ hold = !!v; } };
 })();
 window.__SkyEnv = SkyEnv;
 /* v156: 車両の材質を写実的に（VehPBR）。電車・新幹線・路面電車・バスの外装・車内・運転台は、ほとんどが古い Lambert/Phong の材質で、

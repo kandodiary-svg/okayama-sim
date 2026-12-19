@@ -471,7 +471,10 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
      中にいる間に時間帯が変わって Env が空の光を入れ直したら、その値を「戻す先」として覚え直す */
   const IN_SKY = { c:0xf4f1ea, g:0xb8b2a6, i:0.9 }; let skySave = null;
   function indoorLight(force){ if(typeof hemi === "undefined" || !hemi) return;
-    if(!place){ if(skySave){ hemi.color.setHex(skySave.c); hemi.groundColor.setHex(skySave.g); hemi.intensity = skySave.i; skySave = null; } return; }
+    const sky = (typeof SkyEnv !== "undefined") ? SkyEnv : null;
+    if(!place){ if(skySave){ hemi.color.setHex(skySave.c); hemi.groundColor.setHex(skySave.g); hemi.intensity = skySave.i; skySave = null; } if(sky) sky.hold = false; if(typeof Post !== "undefined") Post.indoor = false; return; }
+    if(typeof Post !== "undefined") Post.indoor = true;   // 夜の強いにじみを止める（白く飛ぶため）
+    if(sky) sky.hold = true;   // 空の映り込みは外の光のまま（中の明るい光で作り直すと白く光りすぎる）
     const ours = hemi.color.getHex() === IN_SKY.c && hemi.groundColor.getHex() === IN_SKY.g && Math.abs(hemi.intensity - IN_SKY.i) < 1e-6;
     if(ours && !force) return;
     if(!ours) skySave = { c:hemi.color.getHex(), g:hemi.groundColor.getHex(), i:hemi.intensity };
