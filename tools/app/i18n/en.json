@@ -1,5 +1,10 @@
 {
 "exact": {
+"ライト": "Lights",
+"最弱": "Lowest",
+"弱": "Low",
+"強": "High",
+"最強": "Highest",
 "もう一度、自動で読み込みます…": "Reloading automatically…",
 "0人": "0",
 "1000形 MOMO2": "Type 1000 MOMO2",
