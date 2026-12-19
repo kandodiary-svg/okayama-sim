@@ -15402,10 +15402,10 @@ const Snd = (() => {
     for(const f of [349, 440]){ const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = f; const fl = ctx.createBiquadFilter(); fl.type = "bandpass"; fl.frequency.value = f * 2.2; fl.Q.value = 0.9; const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.05); g.gain.setValueAtTime(0.22, t + 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05); o.connect(fl).connect(g).connect(sfxBus); o.start(t); o.stop(t + 1.1); }
   }
-  function jrDoorChime(){   // ドアの開閉の合図（チャイム 3 回）
-    if(!ctx || !on) return; const t = ctx.currentTime;
+  function jrDoorChime(k = 1){   // ドアの開閉の合図（チャイム 3 回）。v251: k で距離に合わせて小さく（徒歩で 40m 先でも同じ大きさだった）
+    if(!ctx || !on || k < 0.02) return; const t = ctx.currentTime;
     for(let k = 0; k < 3; k++) for(const [f, d] of [[1319, 0], [1047, 0.16]]){ const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f; const g = ctx.createGain(); const t0 = t + k * 0.42 + d;
-      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38); o.connect(g).connect(sfxBus); o.start(t0); o.stop(t0 + 0.4); }
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.16 * k, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38); o.connect(g).connect(sfxBus); o.start(t0); o.stop(t0 + 0.4); }
   }
   const hsMotorLv = 0.3;
   function hsUpdate(t, st){
@@ -16106,7 +16106,7 @@ const Snd = (() => {
     gain=Math.min(1.6,gain*1.6);   // v77
     if(kind==="jr" && hs && !open){ play("dclose",{gain:0.6*gain,rate:0.84,delay:HS_DOOR_DELAY,offset:HS_DOOR_OFS}); return; }   // v250: 新幹線（運転と同じ）
     if(kind==="bus"){ play(open?"bus_door_open":"bus_door_close",{gain:0.7*gain,rate:0.96+Math.random()*0.07}); if(open) play("bus_air",{gain:0.25*gain,rate:1.35,delay:0.12,dur:0.32}); return; }
-    if(kind==="jr"){ if(!open) jrDoorChime(); play(open&&buf.jr_door?"jr_door":open?"dopen":"dclose",{gain:0.6*gain,delay:open?0:0.3}); return; }
+    if(kind==="jr"){ if(!open) jrDoorChime(Math.min(1, gain)); play(open&&buf.jr_door?"jr_door":open?"dopen":"dclose",{gain:0.6*gain,delay:open?0:0.3}); return; }
     if(kind==="taxi"){ const t=ctx.currentTime; thump(t+(open?0:0.05),0.55*gain); play("dclose",{gain:0.14*gain,rate:1.7,dur:0.25}); return; }
     play(open?"dopen":"dclose",{gain:0.6*gain,rate:1.06});
   }
@@ -28393,6 +28393,8 @@ const Walk=(()=>{
   }
   // v92: 列車（先頭 pose から最後尾まで）までの水平の距離。16 両の新幹線は 400m あるので、先頭からの距離では足りない
   const _tl=new THREE.Vector3();
+  /* v251: 音が届く距離。高架と地上のように高さが違う所の音は床や壁でさえぎられるので、高さの差（同じホームの 2.5m までは除く）を 4 倍に数える */
+  function hearDist(l,x,y,z){ const h=trainDist(l,x,z), dy=Math.max(0,Math.abs((y??0)-(l.pose?.y??y??0))-2.5); return Math.hypot(h,dy*4); }
   function trainDist(l,x,z){
     const p=l.pose; if(l.kind!=="jr" || !l.path) return Math.hypot(p.x-x,p.z-z);
     const len=l.model.userData.len||40; pathPt(l.path,l.travel-len,_tl);
@@ -28579,7 +28581,7 @@ const Walk=(()=>{
       for(const rr of riders) if(W.car && rr.car===W.car && rr.s.npc) peds+=0.5;
       if(Station.ceil(p.x,p.z,p.y)!==null) peds+=6;   // 駅の中は人が多い
       let railNear=0, busNear=0;
-      for(const l of services){ if(l.done || l===r || !l.model.visible) continue; const d=trainDist(l,p.x,p.z); if(d>70) continue;
+      for(const l of services){ if(l.done || l===r || !l.model.visible) continue; const d=hearDist(l,p.x,p.y??W.y,p.z); if(d>70) continue;   // v251: 高さの差も数える
         const s=Math.pow(1-d/70,2)*Math.min(1,(l.v||0)/6+(l.kind==="bus"?0.35:0));
         if(l.kind==="bus") busNear+=s*0.3; else railNear+=s*(l.kind==="jr"?0.5:0.35); }
       sndSt={inside:W.taxi?"taxi":r?r.kind:null, v:W.taxi?TX.c?.v||0:r?r.v:0, open:W.taxi?false:r?r.doors>0.3:false, indoor:Station.ceil(p.x,p.z,p.y)!==null, peds, pedPan:peds?pan/Math.max(1,peds):0, railNear, busNear};
@@ -28724,7 +28726,8 @@ const Walk=(()=>{
   /* v250: 路面電車・JR は、戸閉めの音（ブザー・チャイムのあとの「ドン」）が鳴り終わる時に戸が閉まりきり、その DOOR_GO 秒あとに動き出す。
      closeStart = 発車の何秒前に戸閉めの音を鳴らし始めるか（バスは今まで通り 0 = 扉の動きに合わせて鳴らす） */
   const DOOR_GO=0.7;
-  function isHSLine(line){ return line.kind==="jr" && !!JR.MODELS[line.model?.userData?.mk]?.hs; }
+  // v251: 新幹線か（JR.MODELS には hs が無く、徒歩の新幹線が在来線あつかいで路面電車と同じ戸閉めブザーを鳴らしていた）
+  function isHSLine(line){ return line.kind==="jr" && (isHS(line.jw?.run?.ln) || /^(n700|n700k|rs700)$/.test(line.model?.userData?.mk||"")); }
   function closeStart(line){ return line.kind==="tram"||line.kind==="jr" ? Snd.walkDoorShut(line.kind,isHSLine(line))+DOOR_GO : 0; }
   function doorSound(line){
     const was=line._dp||0, now=line.doors; line._dp=now;
@@ -28736,9 +28739,9 @@ const Walk=(()=>{
     else if(was>0.98 && now<=0.98 && !line._cs) open=false;            // 停車が短くて間に合わなかった時・バス
     if(open===null) return;
     if(!open) line._cs=true;
-    const aboard=W.car && W.car.line===line, d=aboard?0:trainDist(line,W.x,W.z);
-    if(d>45) return;
-    Snd.walkDoor(line.kind, open, aboard?1:Math.max(0,1-d/45)*0.8, isHSLine(line));
+    const aboard=W.car && W.car.line===line, d=aboard?0:hearDist(line,W.x,W.y,W.z);
+    if(d>40) return;
+    Snd.walkDoor(line.kind, open, aboard?1:Math.pow(1-d/40,2)*0.8, isHSLine(line));   // v251: 離れると早く小さく（10m で約 6 割・20m で 4 分の 1・40m で 0）
   }
   /* ================= v75: タクシー =================
      ・道で H（手を上げる）: 近づいてくる空車のタクシー（4 割は実車で止まらない）が、自分の前（車の左＝歩道の側）に止まる
