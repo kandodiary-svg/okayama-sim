@@ -11,7 +11,10 @@ const LifeStore = (() => {
   const once = (k, f) => { let v = cache.get(k); if(v === undefined){ v = f(); cache.set(k, v); } return v; };
   const JP = "'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif";
   function canvasTex(w, h, draw){ const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); draw(x, w, h); const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; try { t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); } catch(e){} return t; }
-  const M = (o) => new T.MeshStandardMaterial(Object.assign({ roughness:0.55, metalness:0, envMapIntensity:0.15 }, o));
+  // 店の中に点の光は足さない（光の数が変わると街じゅうの材質の描き方を作り直すことになり、初めて入る時に 1〜2 分止まった）。
+  // 代わりに材質そのものを自分の色で少し光らせて、店の明るさを出す（外の時間・天気に左右されない）
+  const EM = 0.55;
+  const M = (o) => { const m = new T.MeshStandardMaterial(Object.assign({ roughness:0.55, metalness:0, envMapIntensity:0.15 }, o)); if(!o || o.emissive === undefined){ if(m.map){ m.emissiveMap = m.map; m.emissive.setRGB(EM, EM, EM); } else m.emissive.copy(m.color).multiplyScalar(EM); } return m; };
   function fitText(x, s, cx, cy, maxW, size, color, weight){ x.fillStyle = color; x.font = (weight || "bold") + " " + size + "px " + JP; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(s, cx, cy, maxW); }
   function vText(x, s, cx, cy, size, color){ x.fillStyle = color; x.font = "bold " + size + "px " + JP; x.textAlign = "center"; x.textBaseline = "middle"; const n = s.length; for(let i = 0; i < n; i++) x.fillText(s[i], cx, cy + (i - (n - 1) / 2) * size * 1.02); }
   let seedR = 1; const rnd = () => (seedR = (seedR * 9301 + 49297) % 233280) / 233280;
@@ -181,8 +184,7 @@ const LifeStore = (() => {
     acts.push({ k:"out", lab:"店を出る", x:0, z:-0.6, r:1.2 });
     // 照明: 細長い光（光る板）と、明るさは点の光数個 + 天井からの全体の明るさ
     for(let z = -1.6; z > -D + 0.5; z -= conv ? 2.0 : 2.6) for(let x = -W2 + (conv ? 1.25 : 1.6); x < W2 - 0.5; x += conv ? 2.5 : 3.2){ const l = new T.Mesh(new T.BoxGeometry(1.5, 0.03, 0.12), glow); l.position.set(x, H - 0.02, z); g.add(l); }
-    const hemi = new T.HemisphereLight(0xffffff, 0xd8d4cc, conv ? 0.38 : 0.26); hemi.position.set(0, H, -D / 2); g.add(hemi);
-    for(const [x, z] of conv ? [[-2.5, -3.5], [2.5, -3.5], [-2.5, -10], [2.5, -10]] : [[-6, -5], [0, -5], [6, -5], [-6, -13], [0, -13], [6, -13], [-6, -21], [0, -21], [6, -21]]){ const L = new T.PointLight(0xfff8ee, conv ? 0.32 : 0.2, conv ? 9 : 11, 2); L.position.set(x, H - 0.25, z); g.add(L); }
+    // （点の光は使わない。上の M の説明）
 
     /* ---- 什器 ---- */
     // 両面の棚（ゴンドラ）。lv: 段の数、fill(段, 高さ, 面) で品物を並べる
