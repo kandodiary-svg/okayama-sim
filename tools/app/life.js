@@ -442,7 +442,8 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(!door) return; const g = buildRoom();
     roomY = door.y - 40;   // 家の中は玄関の下に置いて描く（外からは見えない）
     g.position.set(door.x, roomY, door.z); g.rotation.y = door.yaw + Math.PI; if(!g.parent) scene.add(g);
-    if(wake){ IN.x = -0.75; IN.z = -4.7; IN.yaw = -0.45; IN.pitch = -0.02; curtain(true); }   // 朝は布団の上から窓の方を見る（カーテンを開ける） else { IN.x = -0.2; IN.z = -0.55; IN.yaw = 0; IN.pitch = -0.08; }
+    if(wake){ IN.x = -0.75; IN.z = -4.7; IN.yaw = -0.45; IN.pitch = -0.02; curtain(true); }   // 朝は布団の上から窓の方を見る（カーテンを開ける）
+    else { IN.x = -0.2; IN.z = -0.55; IN.yaw = 0; IN.pitch = -0.08; }
     mode = "in"; document.body.classList.add("life-indoor"); setLights(); indoorUI(true); hudTick(true); save("enter");
   }
   function leaveHome(){
