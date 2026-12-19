@@ -1,7 +1,7 @@
 /* ================= v253: 「岡山で生活」 段階 1（キャラ作り・家選び・家の中・セーブ） =================
    徒歩モード（play.html?m=walk&life=<保存枠 1〜3>[&fresh=1]）の上で動く。メニューの「岡山で生活」から始める。
    ・最初に名前・出身・年代・性別・見た目（data/human の 19 人＋服の色・髪の明るさ）を決め、安めの家 5 件から住む所を選ぶ
-   ・家の前から始まり、玄関（F）で家の中へ。家の中は形をコードで作る（追加のデータなし）。布団で寝ると翌朝 7:00 になって保存
+   ・家の前から始まり、玄関（F）で家の中へ。家の中は形をコードで作る（追加のデータなし）。布団で寝ると保存し、現実の時間で体力が戻る
    ・保存はブラウザ（localStorage「okaden.life.v1」）の 3 枠。自動保存（2 分ごと・家の出入り・寝る・ページを閉じる時）、ファイルへの書き出し・読み込み
    物件は架空。家賃・築年はアットホームの岡山市北区の相場（1K 平均 4.28 万円、2026 年 12 月に確認）より安い古い部屋として決めた値。
    町の位置は data/poi.json（町丁の代表点、OpenStreetMap）。玄関は代表点の近くで、歩ける所の隣に建物がある所を探して置く */
@@ -28,6 +28,12 @@ const Life = (() => {
   function dateOf(day){ const d = new Date(DAY0 + day * 86400000); return { m: d.getUTCMonth() + 1, d: d.getUTCDate(), w: WD[d.getUTCDay()] }; }
   function dateText(day){ const q = dateOf(day); return q.m + "月" + q.d + "日（" + q.w + "）"; }
   function hm(t){ t = ((t % 86400) + 86400) % 86400; return pad(Math.floor(t / 3600)) + ":" + pad(Math.floor(t / 60) % 60); }
+  /* v256: 時刻はいつも現実の日本の今（あつ森のように、ゲームを閉じている間も進む）。
+     日の番号は 2027 年 4 月 1 日を 0 とした日本の暦の日（それより前は負の数）。ゲームの中の 1 秒は現実の 1 秒 */
+  const JSTMS = 9 * 3600000;
+  const realMs = () => Date.now() + JSTMS - DAY0;              // DAY0（日本の 0 時）からの経過ミリ秒
+  const realDay = () => Math.floor(realMs() / 86400000);
+  const realSec = () => (((realMs() % 86400000) + 86400000) % 86400000) / 1000;
 
   /* ---------- 家の候補（物件は架空。町の代表点 cx,cz は data/poi.json） ---------- */
   const HOMES = [
@@ -133,7 +139,7 @@ const Life = (() => {
 #life-in .li-pad{position:absolute;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(3,52px);gap:6px;pointer-events:auto}
 #life-in .li-pad button{height:52px;border-radius:12px;border:1px solid #ffffff55;background:#1c2330cc;color:#fff;font-size:20px;touch-action:none}
 #life-in .li-help{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#1c2330cc;color:#fff;border-radius:10px;padding:6px 12px;font-size:12px}
-#life-toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:45;background:#1c2330ee;color:#fff;border-radius:12px;padding:12px 18px;font:15px system-ui,"Noto Sans JP",sans-serif;max-width:80vw;text-align:center;pointer-events:none;opacity:0;transition:opacity .4s}
+#life-toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:72;background:#1c2330ee;color:#fff;border-radius:12px;padding:12px 18px;font:15px system-ui,"Noto Sans JP",sans-serif;max-width:80vw;text-align:center;pointer-events:none;opacity:0;transition:opacity .4s}
 #life-toast.on{opacity:1}
 #life-hud .lh-s{display:grid;grid-template-columns:auto 1fr;gap:3px 7px;align-items:center;margin-top:5px;font-size:11px} #life-hud .lh-s b{display:block;height:7px;border-radius:4px;background:#ffffff22;overflow:hidden} #life-hud .lh-s i{display:block;height:100%}
 #life-menu{max-height:70vh;overflow:auto}
@@ -143,9 +149,10 @@ const Life = (() => {
 #life-shop button{padding:6px 10px;border:1px solid #d8cdb8;border-radius:8px;background:#fff;color:#1d2230;font:inherit;cursor:pointer;margin:2px} #life-shop button.hot{background:#c0632b;border-color:#c0632b;color:#fff;font-weight:700;width:100%;padding:10px}
 #life-shop .ls-x{position:absolute;right:8px;top:6px;border:0;background:none;font-size:20px} #life-shop{position:fixed}
 @media (max-width:720px){ #life-shop{top:auto;bottom:10px;right:10px;max-height:60vh} }
-#life-ask{position:fixed;inset:0;z-index:55;display:grid;place-items:center;background:#0006;font:15px system-ui,"Noto Sans JP",sans-serif} #life-ask[hidden]{display:none}
+#life-ask{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:#0006;font:15px system-ui,"Noto Sans JP",sans-serif} #life-ask[hidden]{display:none}
 #life-ask .la-box{background:#fbf8f2;color:#1d2230;border-radius:14px;padding:18px 20px;max-width:min(420px,88vw);box-shadow:0 10px 40px #0007} #life-ask p{margin:0 0 14px;line-height:1.6}
 #life-ask .la-row{display:flex;gap:8px;justify-content:flex-end} #life-ask button{padding:10px 16px;border-radius:10px;font:inherit;cursor:pointer;border:2px solid #d8cdb8;background:#fff;color:#1d2230} #life-ask .la-ok{background:#c0632b;border-color:#c0632b;color:#fff;font-weight:700}
+#life-sleep,#life-work{position:fixed;inset:0;z-index:61;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(5,7,12,.72);color:#fff;font:15px system-ui,"Noto Sans JP",sans-serif;text-align:center;padding:20px} #life-sleep[hidden],#life-work[hidden]{display:none} #life-sleep button,#life-work button{padding:10px 22px;border-radius:10px;border:0;background:#c0632b;color:#fff;font:inherit;font-weight:700;cursor:pointer}
 #life-fade{position:fixed;inset:0;z-index:60;background:#05070c;color:#fff;display:grid;place-items:center;font:18px system-ui,"Noto Sans JP",sans-serif;opacity:0;pointer-events:none;transition:opacity 1s}
 #life-fade.on{opacity:1;pointer-events:auto}
 body.life-setup #walk-ui,body.life-indoor #walk-ui{display:none!important}
@@ -218,19 +225,22 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     on = true; css(); origFov = camera.fov;
     const saved = fresh ? null : slotGet(slot);
     keysInit();
-    if(saved){ P = saved; home = homeOf(P.home); door = findDoor(home);
+    if(saved){ P = saved; home = homeOf(P.home); door = findDoor(home); toReal();
+      const away = P.saved ? Math.max(0, (Date.now() - P.saved) / 3600000) : 0;   // 閉じていた時間（時間）
+      P.day = realDay(); P.clock = realSec();
       try { Walk.start({ at: P.pos && !P.pos.in ? P.pos : door || undefined, clock: P.clock }); } catch(e){ console.error(e); Walk.start(); }
+      awayProc(away);
       statInit(); workInit(); loadShops(); applyLook(); lastDay = P.day; setTimeout(dayProc, 1500); document.title = "岡山で生活 — OKADEN 岡山シミュレーター";
-      hud(); placeDoorMesh();
-      if(P.pos && P.pos.in){ enterHome(true); toast(P.wake ? "おはようございます。" + dateText(P.day) + "、" + hm(P.clock) + "です。" : "家の中から続けます。", 4200); P.wake = false; }
+      hud(); placeDoorMesh(); setTimeout(warmUp, 800);
+      if(P.pos && P.pos.in){ enterHome(!!P.sleep); toast((P.sleep ? (realSec() < 11 * 3600 && realSec() > 4 * 3600 ? "おはようございます。" : "よく眠れましたか。") : "おかえりなさい。") + dateText(P.day) + "、" + hm(P.clock) + "です。", 4200); if(P.sleep){ P.sleep = null; setTimeout(() => save("wake"), 2000); } }
       else toast(dateText(P.day) + " " + hm(P.clock) + "　" + P.name + "さんの生活の続きです。");
       return;
     }
     // 新しく: 最初の候補の家の前で見た目を決める
-    P = { v:1, name:"", origin:ORIGINS[0], age:"young", sex:"m", outfit:"casual", char:"", color:0, hair:1, home:HOMES[0].id, money:30000, bank:250000, day:0, clock:9 * 3600, pos:null, car:{ kind:"軽自動車（中古・白）", fuel:0.6 }, made:Date.now(), saved:0, play:0, log:[], inv:[{ id:"water_500", n:1 }, { id:"oni_sake", n:1 }], st:{ full:70, en:90 } };
+    P = { v:1, name:"", origin:ORIGINS[0], age:"young", sex:"m", outfit:"casual", char:"", color:0, hair:1, home:HOMES[0].id, money:30000, bank:250000, day:realDay(), clock:realSec(), rt:1, d0:realDay(), pos:null, car:{ kind:"軽自動車（中古・白）", fuel:0.6 }, made:Date.now(), saved:0, play:0, log:[], inv:[{ id:"water_500", n:1 }, { id:"oni_sake", n:1 }], st:{ full:70, en:90 } };
     home = HOMES[0]; door = findDoor(home);
     Walk.start({ at: door || undefined, clock: P.clock });
-    document.title = "岡山で生活 — OKADEN 岡山シミュレーター"; pickChar(); setup(0);
+    document.title = "岡山で生活 — OKADEN 岡山シミュレーター"; pickChar(); setup(0); setTimeout(warmUp, 800);
   }
 
   /* ---------- 設定の画面（4 段） ---------- */
@@ -297,7 +307,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const u = el("life-ui"); if(u) u.innerHTML = ""; document.body.classList.remove("life-setup"); mode = "out"; window.__camfix = null; restoreFov();
     home = homeOf(P.home); door = findDoor(home);
     if(door) Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y);
-    lastDay = P.day; statInit(); workInit(); loadShops(); hud(); placeDoorMesh(); save("start");
+    P.day = realDay(); P.d0 = P.day; P.proc = P.day; lastDay = P.day; statInit(); workInit(); P.proc = P.day; loadShops(); hud(); placeDoorMesh(); save("start");
     const u2 = new URL(location.href); u2.searchParams.set("life", String(slot)); u2.searchParams.delete("fresh"); history.replaceState(null, "", u2);
     toast(dateText(P.day) + "。" + P.name + "さん、岡山での生活が始まりました。まずは後ろの家に入ってみましょう（F）。", 6000);
   }
@@ -317,7 +327,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const st = P.st || { full:0, en:0 };
     const key = day + "|" + Math.floor(t / 60) + "|" + P.money + "|" + P.bank + "|" + mode + "|" + Math.round(st.full) + "|" + Math.round(st.en);
     if(!force && key === hudKey) return; hudKey = key;
-    el("lh-n").textContent = P.name + "（" + (day + 1) + "日目）";
+    el("lh-n").textContent = P.name + "（" + (day - (P.d0 || 0) + 1) + "日目）";
     el("lh-d").textContent = dateText(day) + " " + hm(t) + (mode === "in" && place ? "・" + (place.kind === "home" ? "家の中" : place.name) : "");
     el("lh-m").textContent = "財布 " + yen(P.money) + "　銀行 " + yen(P.bank);
     { const W = P.work, J = W && W.job && jobOf(W.job.id), n = J && nextShift(); el("lh-j").textContent = n ? "次の仕事 " + (n.d === day ? "今日" : dateText(n.d).replace(/^\d+月/, "")) + " " + J.s + ":00・" + W.job.shop.name : W && W.iv ? "面接 " + dateText(W.iv.d).replace(/^\d+月/, "") + " 10:00・" + W.iv.shop.name : ""; }
@@ -388,7 +398,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const H = 2.4, X0 = -1.35, X1 = 1.35, ZE = -0.9, ZK = -3.4, ZR = -7.0;   // 玄関 0〜−0.9、台所 −0.9〜−3.4、洋室 −3.4〜−7.0（z は奥へ負）
     // v255: 部屋に点の光を足さない（光の数が変わると街じゅうの材質の描き方を作り直すことになり、初めて入る時に長く止まった）。
     // 代わりに材質そのものを少し光らせ（自分の色で）、電気のスイッチはその光り方の強さを変える
-    const M = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness:0.8, metalness:0, envMapIntensity:0.12 }, o)); if(!o || o.emissive === undefined){ if(m.map){ m.emissiveMap = m.map; m.emissive.setRGB(0.55, 0.52, 0.48); } else m.emissive.copy(m.color).multiplyScalar(0.55); roomLights.push(m); } return m; };   // 外の空が映り込んで白い面が青く見えたので弱める
+    const M = (o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ roughness:0.8, metalness:0, envMapIntensity:0.12 }, o)); if(!o || o.emissive === undefined){ if(m.map){ m.emissiveMap = m.map; m.emissive.setRGB(0.36, 0.34, 0.31); } else m.emissive.copy(m.color).multiplyScalar(0.36); roomLights.push(m); } return m; };   // 外の空が映り込んで白い面が青く見えたので弱める
     const floorT = texCanvas(512, 512, (x, w, h) => { for(let i = 0; i < 8; i++){ const c = 150 + Math.random() * 30; x.fillStyle = "rgb(" + (c + 30) + "," + (c - 5) + "," + (c - 50) + ")"; x.fillRect(i * 64, 0, 64, h); for(let k = 0; k < 40; k++){ x.fillStyle = "rgba(90,55,25," + (Math.random() * 0.18).toFixed(2) + ")"; x.fillRect(i * 64 + Math.random() * 64, 0, 1 + Math.random() * 2, h); } x.fillStyle = "rgba(60,35,15,.55)"; x.fillRect(i * 64, 0, 2, h); const cut = Math.random() * h; x.fillRect(i * 64, cut, 64, 2); } }, 1.2, 1.2);
     const wallT = texCanvas(256, 256, (x, w, h) => noiseFill(x, w, h, "#efebe3", 0.06, 2500), 3, 3);
     const tileT = texCanvas(256, 256, (x, w, h) => { x.fillStyle = "#8c8a86"; x.fillRect(0, 0, w, h); x.fillStyle = "#6f6d69"; for(let i = 0; i <= 4; i++){ x.fillRect(i * 64 - 1, 0, 3, h); x.fillRect(0, i * 64 - 1, w, 3); } }, 2, 1);
@@ -434,7 +444,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const futon = box(1.0, 0.1, 2.0, X0 + 0.65, 0.05, -5.6, M({ color:0xf2f2ee, roughness:0.9 }), true); futon.castShadow = false;
     box(0.96, 0.08, 1.4, X0 + 0.65, 0.13, -5.85, M({ color:0x7d93b8, roughness:0.95 }), false);
     box(0.5, 0.12, 0.32, X0 + 0.65, 0.16, -4.78, M({ color:0xffffff, roughness:0.9 }), false);
-    roomActs.push({ k:"sleep", lab:"布団で寝る（翌朝 7:00 まで・保存）", x:X0 + 0.65, z:-5.6, r:1.5 });
+    roomActs.push({ k:"sleep", lab:"布団で寝る（保存してから寝る）", x:X0 + 0.65, z:-5.6, r:1.5 });
     const kraft = M({ color:0xb98d5c, roughness:0.9 }); boxesG = [];
     boxesG.push(box(0.5, 0.4, 0.4, X1 - 0.4, 0.2, -4.0, kraft, true), box(0.5, 0.4, 0.4, X1 - 0.4, 0.6, -4.05, kraft, false), box(0.45, 0.35, 0.4, X1 - 0.4, 0.175, -4.5, kraft, true));
     roomActs.push({ k:"boxes", lab:"段ボールを開ける", x:X1 - 0.6, z:-4.25, r:1.2 });
@@ -463,7 +473,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   /* 店員（街の人と同じ人の形。レジの後ろに立つ） */
   let staffC = null; const _sv = new THREE.Vector3(), _sq = new THREE.Quaternion(), _ss = new THREE.Vector3(1, 1, 1), _sm = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
   function staffTick(){
-    const L = place && place.staff; if(!L || !L.length) return; if(staffC === null){ try { staffC = (typeof HumanKit !== "undefined" && HumanKit.ok) ? Peds.crowd(4, { indoor:true, capNear:4 }) : false; } catch(e){ staffC = false; } } if(!staffC) return;
+    const L = place && place.staff; if(!L || !L.length) return; if(staffC === null){ try { staffC = (typeof HumanKit !== "undefined" && HumanKit.ok) ? Peds.crowd(4, { indoor:true, hq:true, capNear:4, hiTex:true, plainIdle:true }) : false; } catch(e){ staffC = false; } } if(!staffC) return;
     place.g.updateMatrixWorld(true); const t = performance.now() / 1000;
     L.forEach((s, i) => { if(!s.looked){ s.looked = true; staffC.look(i, { seed:s.seed, want:{ tag:"work", sex:s.sex } }); } _sv.set(s.x, 0, s.z); _sq.setFromAxisAngle(_up, s.yaw); _sm.compose(_sv, _sq, _ss); _sm.premultiply(place.g.matrixWorld); staffC.set(i, _sm, t * 0.3 + i, 0); });
     staffC.commit(Math.min(4, L.length)); }
@@ -665,7 +675,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   const wdOf = (day) => new Date(DAY0 + day * 86400000).getUTCDay();
   const ymOf = (day) => { const d = new Date(DAY0 + day * 86400000); return d.getUTCFullYear() * 100 + d.getUTCMonth() + 1; };
   const sameShop = (a, b) => a && b && a.kind === b.kind && Math.hypot(a.x - b.x, a.z - b.z) < 6;
-  function workInit(){ P.log = P.log || []; P.work = P.work || { job:null, iv:null, miss:0, late:0, earn:{}, hist:[] }; P.bills = P.bills || []; if(P.proc == null) P.proc = P.day; }
+  function workInit(){ P.log = P.log || []; P.work = P.work || { job:null, iv:null, on:null, miss:0, late:0, earn:{}, hist:[] }; P.bills = P.bills || []; if(P.proc == null) P.proc = P.day; }
   function offers(){ if(!SHOPS || !door) return [];
     const near = (kind) => SHOPS.filter(q => q.kind === kind).map(q => ({ q, d:Math.hypot(q.x - door.x, q.z - door.z) })).sort((a, b) => a.d - b.d).slice(0, 3);
     const L = []; for(const j of JOBS){ const c = near(j.kind); c.forEach((o, i) => { if(i === (j.id.length + P.day) % Math.max(1, c.length) || i === 0) L.push({ j, shop:{ kind:o.q.kind, name:o.q.name, x:o.q.x, z:o.q.z }, d:o.d }); }); }
@@ -690,7 +700,8 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   }
   // レジで: 面接・タイムカード
   function registerJob(){ workInit(); const W = P.work, here = place && place.shop, d = dayIdx(), t = tod();
-    if(W.iv && sameShop(W.iv.shop, here)){ if(d === W.iv.d && t >= 10 * 3600 && t <= 12 * 3600){ ask("面接を受けますか？（30 分くらい）", "受ける", "やめておく").then(ok => { if(!ok) return; fade(true, "面接中…"); setTimeout(() => { Clock.skipTo(S.clock + 1800); const J = jobOf(W.iv.id); W.job = { id:J.id, shop:W.iv.shop, from:d + 1 }; W.iv = null; statAdd2(-3, -6); save("job"); fade(false); toast("採用です。" + dateText(d + 1) + " から、" + shiftText(J) + " の勤務です。", 5200); hudTick(true); }, 900); }); return true; }
+    if(W.on){ toast("勤務中です（" + hm(W.on.to) + " まで）。"); return true; }
+    if(W.iv && sameShop(W.iv.shop, here)){ if(d === W.iv.d && t >= 10 * 3600 && t <= 12 * 3600){ ask("面接を受けますか？", "受ける", "やめておく").then(ok => { if(!ok) return; fade(true, "面接中…"); setTimeout(() => { const J = jobOf(W.iv.id); W.job = { id:J.id, shop:W.iv.shop, from:d + 1 }; W.iv = null; statAdd2(-3, -6); save("job"); fade(false); toast("採用です。" + dateText(d + 1) + " から、" + shiftText(J) + " の勤務です。", 5200); hudTick(true); }, 900); }); return true; }
       if(!basket.length && (d < W.iv.d || (d === W.iv.d && t < 10 * 3600))){ toast("面接は " + dateText(W.iv.d) + " 10:00〜12:00 です。"); return true; } }
     const J = W.job && jobOf(W.job.id); if(!J || !sameShop(W.job.shop, here)) return false;
     const info = (m) => { if(basket.length) return false; toast(m); return true; };   // かごに品物がある時は、ふつうのお会計を先に
@@ -701,11 +712,19 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(t > s0 + 3600) return info("1 時間以上の遅刻なので、今日は入れません（欠勤になります）。");
     if(basket.length){ toast("仕事の前に、かごの品物のお会計をすませてください。"); return false; }
     const late = t > s0 + 300, from = Math.max(t, s0), hrs = Math.max(0, (e0 - from) / 3600);
-    ask((late ? "遅刻です（" + hm(t) + "）。" : "") + "タイムカードを押して " + J.e + ":00 まで働きますか？（" + hrs.toFixed(1) + " 時間・" + yen(Math.floor(hrs * J.wage)) + "）", "働く", "まだ").then(ok => { if(!ok) return;
-      fade(true, "お仕事中…　" + hm(from) + " 〜 " + J.e + ":00"); setTimeout(() => { Clock.skipTo(S.clock + (e0 - t)); const pay = Math.floor(hrs * J.wage), ym = ymOf(d);
-        W.earn[ym] = (W.earn[ym] || 0) + pay; W.hist.push({ d, h:Math.round(hrs * 10) / 10, p:pay, late }); if(W.hist.length > 120) W.hist.splice(0, W.hist.length - 120); if(late) W.late++;
-        statAdd2(-hrs * 5, -hrs * 9); save("work"); fade(false); toast("おつかれさまでした。" + hrs.toFixed(1) + " 時間・" + yen(pay) + "（月末締め・翌月 25 日に銀行へ）", 5200); hudTick(true); }, 1200); });
+    ask((late ? "遅刻です（" + hm(t) + "）。" : "") + "タイムカードを押して働きますか？ " + J.e + ":00 まで（" + hrs.toFixed(1) + " 時間・" + yen(Math.floor(hrs * J.wage)) + "）。現実の時間で働くので、押したあとはゲームを閉じても大丈夫です。", "働く", "まだ").then(ok => { if(!ok) return;
+      W.on = { d, from, to:e0, wage:J.wage, late, at:Date.now() }; if(late) W.late++; save("work"); workUI(true); toast("タイムカードを押しました。" + J.e + ":00 まで勤務です。", 4200); });
     return true; }
+  // 勤務中: 終わりの時刻（現実）を過ぎたら給料をためる。早退もできる
+  function workUI(on2){ let e = el("life-work"); if(!e){ e = document.createElement("div"); e.id = "life-work"; e.innerHTML = '<p id="lw-t"></p><button type="button" id="lw-x">早退する</button>'; document.body.appendChild(e);
+      el("lw-x").addEventListener("click", () => ask("早退しますか？ ここまでの分の給料になります。", "早退する", "続ける").then(ok => { if(ok) workEnd(true); })); } e.hidden = !on2; }
+  function workNow(){ const W = P.work, o = W && W.on; if(!o) return null; return (realDay() - o.d) * 86400 + realSec(); }   // 勤務の日の 0 時からの秒
+  function workTick(){ const W = P.work, o = W && W.on; if(!o) return; const t = workNow(); workUI(true); const lt = el("lw-t");
+    if(lt) lt.textContent = "勤務中（" + hm(o.from) + "〜" + hm(o.to) + "）・あと " + Math.max(0, Math.ceil((o.to - t) / 60)) + " 分・閉じても続きます";
+    if(t >= o.to) workEnd(false); }
+  function workEnd(early){ const W = P.work, o = W.on; if(!o) return; const t = Math.min(workNow(), o.to), hrs = Math.max(0, (t - o.from) / 3600), pay = Math.floor(hrs * o.wage), ym = ymOf(o.d);
+    W.earn[ym] = (W.earn[ym] || 0) + pay; W.hist.push({ d:o.d, h:Math.round(hrs * 10) / 10, p:pay, late:o.late, early:!!early }); if(W.hist.length > 120) W.hist.splice(0, W.hist.length - 120);
+    statAdd2(-hrs * 5, -hrs * 9); W.on = null; workUI(false); save("work"); toast((early ? "早退しました。" : "おつかれさまでした。") + hrs.toFixed(1) + " 時間・" + yen(pay) + "（月末締め・翌月 25 日に銀行へ）", 5200); hudTick(true); }
   function statAdd2(full, en){ statInit(); P.st.full = Math.max(0, Math.min(100, P.st.full + full)); P.st.en = Math.max(0, Math.min(100, P.st.en + en)); }
   // 日が変わったら、過ぎた日の分をまとめて: 欠勤・給料日・引き落とし
   function charge(name, amt, d){ if(P.bank >= amt){ P.bank -= amt; P.log = P.log || []; P.log.push({ d, t:9 * 3600, w:name, a:-amt, x:"引き落とし" }); return true; } P.bills.push({ n:name, a:amt, d }); toast(name + " " + yen(amt) + " を引き落とせませんでした。払込票が届きました（コンビニのレジで払えます）。", 5200); return false; }
@@ -780,18 +799,22 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(it.fill && P.st.full > 95){ toast("おなかがいっぱいです。"); return; }
     e.n--; if(e.n <= 0) P.inv.splice(P.inv.indexOf(e), 1); statAdd(id); hudTick(true); toast(it.n + (it.kind === "drink" ? " を飲みました。" : " を食べました。")); }
 
-  function sleep(){
-    const now = ((S.clock % 86400) + 86400) % 86400, h = now / 3600;
-    const add = h < 7 ? 0 : 1;   // 0 時〜7 時に寝たらその日の 7:00、それ以降なら次の日の 7:00
-    ask((add ? "翌朝" : "今朝") + " 7:00 まで寝ますか？ 保存してから、朝の岡山を読み込み直します（少し時間がかかります）。", "寝る").then(ok => { if(ok) sleepNow(add); });
-  }
-  function sleepNow(add){
-    const day = P.day + Math.floor(S.clock / 86400) + add;
-    P.day = day; P.clock = 7 * 3600; P.wake = true; statInit(); P.st.en = 100; P.st.full = Math.max(5, P.st.full - 20);
-    const d = Object.assign({}, P, { pos:{ in:true }, saved:Date.now(), play:Math.round(P.play + playT) }); slotPut(slot, d); on = false;
-    fade(true, "おやすみなさい…　" + dateText(day) + " 7:00 へ");
-    setTimeout(() => { const u = new URL(location.href); u.searchParams.set("life", String(slot)); u.searchParams.delete("fresh"); location.href = u.toString(); }, 1600);
-  }
+  // 寝る: 時間は飛ばさない。布団で寝ている間（ゲームを閉じていても）体力が戻る（7 時間でいっぱい）。保存してから寝る
+  let sleeping = false;
+  function sleep(){ ask("布団で寝ますか？ 寝ている間に体力が戻ります（7 時間でいっぱい）。保存してから寝るので、そのままゲームを閉じても大丈夫です。", "寝る", "まだ").then(ok => { if(!ok) return;
+    sleeping = true; P.sleep = { at:Date.now() }; save("sleep"); fade(true, "おやすみなさい…"); sleepUI(true); }); }
+  function sleepUI(on2){ let e = el("life-sleep"); if(!e){ e = document.createElement("div"); e.id = "life-sleep"; e.innerHTML = '<p id="ls-t"></p><button type="button" id="ls-up">起きる</button>'; document.body.appendChild(e); el("ls-up").addEventListener("click", wake); } e.hidden = !on2; }
+  function wake(){ if(!sleeping) return; sleeping = false; P.sleep = null; sleepUI(false); fade(false); save("wake"); toast("起きました。" + hm(S.clock) + "です。体力 " + Math.round(P.st.en) + "。"); hudTick(true); }
+  function sleepTick(dt){ if(!sleeping) return; P.st.en = Math.min(100, P.st.en + dt * 100 / (7 * 3600)); P.st.full = Math.max(0, P.st.full - dt * 1.5 / 3600); const t = el("ls-t"); if(t) t.textContent = "おやすみ中（" + hm(S.clock) + "）・体力 " + Math.round(P.st.en) + "・閉じても続きます"; }
+  // 閉じていた間: 寝ていたら体力を戻す。仕事中なら終わった分の給料。お腹は閉じている間は減らない
+  function awayProc(h){ statInit(); workInit();
+    if(P.sleep && P.sleep.at){ P.st.en = Math.min(100, P.st.en + h * 100 / 7); P.st.full = Math.max(0, P.st.full - h * 1.5); }
+    if(P.work.on) setTimeout(workTick, 1600); }
+  // 古い保存（時刻が架空の 2027 年 4 月から進むもの）を、今の日付に合わせて移す
+  function toReal(){ if(P.rt) return; const t = realDay(), dd = t - (P.day || 0); const sh = (v) => (typeof v === "number" ? v + dd : v);
+    P.d0 = sh(0); P.proc = t; (P.log || []).forEach(l => l.d = sh(l.d)); (P.bills || []).forEach(b => b.d = sh(b.d));
+    if(P.work){ (P.work.hist || []).forEach(x => x.d = sh(x.d)); if(P.work.iv) P.work.iv.d = sh(P.work.iv.d); if(P.work.job) P.work.job.from = sh(P.work.job.from); const tot = Object.values(P.work.earn || {}).reduce((a, v) => a + v, 0); P.work.earn = {}; if(tot) P.work.earn[ymOf(t)] = tot; }
+    P.wake = false; P.rt = 1; }
 
   /* ---------- 準備の画面のカメラ（自分の姿を前から） ---------- */
   function setupTick(dt){
@@ -809,10 +832,21 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   }
 
   /* ---------- 毎コマ ---------- */
+  // 店の描き方を先に作る（準備の画面・始めてすぐの数コマで。止まるならこの間に止まる）
+  let warmG = null, warmN = 0;
+  function warmUp(){ if(warmG) return; try { warmG = LifeStore.warm(); scene.add(warmG); warmN = 0; } catch(e){ warmG = null; } }
+  function warmTick(){ if(!warmG) return; if(warmN === -1) return; const d = new THREE.Vector3(); camera.getWorldDirection(d); warmG.position.copy(camera.position).addScaledVector(d, 0.5); warmG.quaternion.copy(camera.quaternion);
+    if(++warmN > 6){ scene.remove(warmG); warmN = -1; } }
+  let syncT = 0, workTickT = 0;
+  function realSync(dt){ syncT += dt; if(syncT < 1) return; syncT = 0; if(mode === "setup" || !P) return;
+    const want = (realDay() - P.day) * 86400 + realSec(); if(want - S.clock > 1.5) Clock.skipTo(want); }   // 止めていた・裏にしていた分を現実に合わせる
   function tick(dt){
     if(!on) return;
+    warmTick(); realSync(dt);
+    if(sleeping){ sleepTick(dt); hudTick(false); return; }
+    if(P && P.work && P.work.on){ workTickT = (workTickT || 0) + dt; if(workTickT > 1){ workTickT = 0; workTick(); } }
     if(mode === "setup"){ setupTick(dt); return; }
-    playT += dt; statTick(dt); hudTick(false);
+    playT += dt; if(!(P.work && P.work.on)) statTick(dt); hudTick(false);
     if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; }
     else {
       const w = Walk.where, p = el("life-prompt") || (() => { const e = document.createElement("div"); e.id = "life-prompt"; e.hidden = true; e.addEventListener("click", () => promptGo()); document.body.appendChild(e); return e; })();
