@@ -714,7 +714,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     { id:"castle", poi:"岡山城", name:"岡山城（天守）", r:60, fee:400, kind:"castle",
       hours:() => [9, 17.5], last:0.5,
       say:"黒い外壁から「烏城」と呼ばれる城です。天守の展示を見て、最上階から後楽園と旭川を見下ろしました。" },
-    { id:"aeon", poi:"イオンモール岡山", name:"イオンモール岡山", r:70, fee:0, kind:"mall",
+    { id:"aeon", poi:"イオンモール岡山", name:"イオンモール岡山", r:110, fee:0, kind:"mall",
       hours:() => [10, 22], last:0, say:"" } ];
   const MEALS = [ { id:"udon", n:"かけうどん・天ぷら", p:690, fill:40 }, { id:"teishoku", n:"日替わり定食", p:1080, fill:60 },
     { id:"curry", n:"カツカレー", p:1180, fill:65 }, { id:"demikatsu", n:"デミカツ丼（岡山名物）", p:1250, fill:65 }, { id:"parfait", n:"白桃パフェ", p:1380, fill:20, mood:15 } ];
