@@ -26107,11 +26107,13 @@ const Walk=(()=>{
     const cy=carYaw(c); W.yaw-=cy; const s=Math.sin(-cy), co=Math.cos(-cy), vx=W.vx, vz=W.vz; W.vx=vx*co+vz*s; W.vz=-vx*s+vz*co;
     c.line.initialOffer=false;
     if(c.line.kind==="bus") Snd.walkIC();   // 両備バスは乗るときに IC カードをタッチ
+    rideNote("on",c);   // v258: 「岡山で生活」の運賃（生活モードの時だけ）
     if(!c.line.greeted){ c.line.greeted=true; const nx=c.line.stops[c.line.index+1]; announce(c.line.dest+"行きです。"+(nx?"次は、"+nx.name+"です。":"")); }
     refresh(true);
   }
   function leaveCar(x,y,z){
     const c=W.car, cy=carYaw(c); W.yaw+=cy; const s=Math.sin(cy), co=Math.cos(cy), vx=W.vx, vz=W.vz; W.vx=vx*co+vz*s; W.vz=-vx*s+vz*co;
+    rideNote("off",c);   // v258: 降りる前の位置で運賃を数える
     W.car=null; W.ride=null; W.seat=null; W.x=x; W.y=y; W.z=z; c.line.greeted=false;
     if(c.line.kind!=="jr") Snd.walkIC();   // 降りるときにタッチ（岡電・バス）
     if("speechSynthesis" in window) speechSynthesis.cancel();
@@ -27504,7 +27506,11 @@ const Walk=(()=>{
   /* v253: 「岡山で生活」用の口（その場へ移す・姿を決める・地面を探す・今の向き） */
   function teleport(x,z,yaw,y){ const p=Number.isFinite(y)?{x,z,y}:landing(x,z); if(!p) return null; Object.assign(W,{x:p.x,y:p.y,z:p.z,vx:0,vz:0,camY:NaN}); if(Number.isFinite(yaw)) W.yaw=yaw; updateCam(0.016); return p; }
   function setLook(o){ W.avLook=o; if(avatar) avatar.look(0,o); }
-  const lifeApi={teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
+  /* v258: 乗った・降りたを「岡山で生活」に知らせる（運賃）。ほかのモードでは rideHook が無いので何もしない */
+  let rideHook=null;
+  function rideNote(ev,c){ if(!rideHook) return; try { const l=c.line, st=l.stops&&l.stops[l.index];
+      rideHook(ev,{kind:l.kind, hs:!!c.hs, label:l.label||"", dest:l.dest||"", stop:st?st.name:"", idx:l.index|0, arc:Number.isFinite(l.travel)?l.travel:(st?st.arc:0), wide:!!wideSession}); } catch(e){ console.warn("ride", e); } }
+  const lifeApi={onRide(f){ rideHook=f||null; },teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
   return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
