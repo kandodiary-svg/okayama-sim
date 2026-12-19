@@ -487,7 +487,8 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function nearAct(){ if(!place) return null; let best = null, bs = 1e9; const fx = -Math.sin(IN.yaw), fz = -Math.cos(IN.yaw);
     // 手が届く物のうち、向いている方にある物を優先（距離 − 向きの近さ）
     for(const a of place.acts){ const dx = a.x - IN.x, dz = a.z - IN.z, d = Math.hypot(dx, dz); if(d >= a.r + 0.3) continue; const dot = d > 0.05 ? (dx * fx + dz * fz) / d : 1; const sc = d - dot * 1.2; if(sc < bs){ bs = sc; best = a; } } return best; }
-  function actsRender(){ const n = nearAct(), key = (n ? n.k + (n.cat || "") : "") + IN.light + IN.curtain + IN.boxes + basket.length + (place && place.kind); if(key === actsKey) return; actsKey = key;
+  function actsRender(){ const n = nearAct(); { const sp = el("life-shop"); if(sp && !sp.hidden && !n) shopPanel(false); }   // 棚・レジ・ATM から離れたら札を閉じる
+    const key = (n ? n.k + (n.cat || "") : "") + IN.light + IN.curtain + IN.boxes + basket.length + (place && place.kind); if(key === actsKey) return; actsKey = key;
     const L = place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", "外に出る"]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
     const bk = place && place.kind !== "home" && basket.length ? '<b>かご: ' + basket.reduce((a, q) => a + q.n, 0) + " 点 " + yen(basketTotal()) + "</b>" : "";
     box.innerHTML = bk + (n ? '<button type="button" class="hot" data-act="' + n.k + (n.cat ? ":" + n.cat : "") + '">F：' + esc(n.lab) + "</button>" : "<b>近くの物に寄ると使えます</b>") + L.filter(q => !n || q[0] !== n.k).map(q => '<button type="button" data-act="' + q[0] + '">' + q[1] + "</button>").join(""); }
