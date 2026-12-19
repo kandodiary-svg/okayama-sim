@@ -4134,8 +4134,8 @@ const Clock = (() => {
   const snap5 = (t) => (((Math.round(t / 300) * 300) % 86400) + 86400) % 86400;
   const walkStartT = () => Number.isFinite(walkT) ? walkT : startT();
   function setWalk(t){ if(Number.isFinite(t)) walkT = snap5(t); }
-  function startWalk(){
-    serviceLocked = false; const t = walkStartT(), p = period(t);
+  function startWalk(t0){   // v253: t0 = 「岡山で生活」の保存された時刻（徒歩の出発時刻の設定は変えない）
+    serviceLocked = false; const t = Number.isFinite(t0) ? t0 : walkStartT(), p = period(t);
     if(walkPrev == null) walkPrev = Env.st.time;
     if(Env.st.time !== p){ quiet = true; try { Env.set(p); } finally { quiet = false; } }
     S.clock = t;
@@ -17225,10 +17225,11 @@ async function turnBackWest(){
 }
 $("start").addEventListener("click",()=>{ if($("start").disabled) return; applyMenu(); const sel=document.querySelector(".mode-opt.on"); const m=sel ? sel.dataset.mode : S.mode;
   if(m==="jr" && PAGE!=="play" && document.querySelector('.hstart-opt.on[data-cat="west"]') && !JRSEL?.west){ uiNotice("広域の路線データを読み込み中です。"); return; }
+  if(m==="life"){ if(PAGE==="menu") Life.go(); return; }   // v253: 「岡山で生活」（play.html?m=walk&life=…）
   if(PAGE==="menu"){ try { Prefs.save(); } catch(e){} $("start").disabled=true; $("start-label").textContent="開始の準備中…";
     const params=new URLSearchParams({m}); if(DriveView.focused) params.set("cab","1"); if(PAGE_VERSION) params.set("v",PAGE_VERSION); if(m==="walk"){params.set("start",$("walk-start").value);if(!WestWalk.write(params)){ $("start").disabled=false; uiNotice("広域の駅を読み込んでから開始してください。"); applyMenu(); return; }} if(m==="bus" && S.busKey) params.set("br",S.busKey); if(m==="jr") JRWest.addParams(params);
     location.href="play.html?"+params; return; }
-  if(m==="walk") Walk.start(); else if(m==="car") beginCar(); else if(m==="bus") beginBus(); else if(m==="heli") beginHeli(); else if(m==="jr") beginJR(); else beginRide(); });
+  if(m==="walk"){ if(Life.wanted) Life.boot(); else Walk.start(); } else if(m==="car") beginCar(); else if(m==="bus") beginBus(); else if(m==="heli") beginHeli(); else if(m==="jr") beginJR(); else beginRide(); });
 function beginHeli(){
   leaveJR(); Clock.reset(); S.mode="heli"; S.running=false; $("menu").style.display="none"; $("ui").classList.remove("on"); $("carui").classList.remove("on"); $("heliui").classList.add("on");
   Car.stop(); setupRoute("higashi", true); S.pos=S.cum[0]+60;
@@ -17280,6 +17281,7 @@ document.querySelectorAll(".veh-opt").forEach(b=>b.addEventListener("click",()=>
    車とヘリはミッション（Quest）の有無に対応する。上の行先表示器は選んだ内容をそのまま映す */
 const MENU = {
   walk:{ic:"walk",title:"徒歩でめぐる岡山",go:{free:"岡山駅前から歩く"},noplay:true},
+  life:{ic:"life",title:"岡山で生活",go:{free:"岡山での生活をはじめる"},noplay:true},   // v253
   tram:{ ic:"tram", title:"路線と車両", go:{ mission:"ダイヤ運行をはじめる", free:"運転をはじめる" },
     play:{ mission:["ダイヤ運行","時刻表どおりに走り、遅れ・早発を採点します"], free:["自由運転","時刻も採点もなし。好きなように走ります"] } },
   jr:  { ic:"jr", title:"路線と車両", go:{ free:"運転をはじめる" }, noplay:true },
@@ -17348,7 +17350,7 @@ function applyMenu(){
   S.play = play;
   if(m === "tram" || m === "bus"){ const d = document.querySelector(".dia-opt"); if(d && d.classList.contains("on") !== mis) d.click(); }   // ダイヤ運行 = ミッション
   const show = (id, v) => { const e = $(id); if(e) e.style.display = v ? "" : "none"; };
-  show("walk-note",m==="walk"); show("time-chips", m!=="walk"); show("walk-time", m==="walk"); if(m==="walk") walkTimeSync(); show("play-wrap", !C.noplay); show("routes-wrap", m === "tram"); show("jr-wrap", m === "jr"); show("bus-note", m === "bus");
+  show("walk-note",m==="walk"); show("life-note",m==="life"); show("time-chips", m!=="walk" && m!=="life"); show("walk-time", m==="walk"); if(m==="walk") walkTimeSync(); show("play-wrap", !C.noplay); show("routes-wrap", m === "tram"); show("jr-wrap", m === "jr"); show("bus-note", m === "bus");
   show("car-wrap", car); show("car-start-wrap", car && !mis); show("quest-wrap", (car || heli) && mis); show("heli-note", heli && !mis); show("heli-help", heli); show("car-note", car);
   $("mw-start-sel").style.display = (car && S.carStart === "mw") ? "" : "none";
   document.querySelectorAll(".play-opt").forEach(b => { b.classList.toggle("on", b.dataset.play === play); if(C.play){ const t = C.play[b.dataset.play]; b.querySelector(".po-t").firstChild.textContent = t[0]; b.querySelector(".po-s").textContent = t[1]; } });
@@ -17362,6 +17364,7 @@ function applyMenu(){
   if(m === "tram"){ l1 = "路面電車 " + txt(q("#routes .route-opt.on strong")); l2 = txt(q("#routes .route-opt.on .dir")).replace(/（.*$/, ""); }
   else if(m === "jr"){ l1 = JRSEL?.west ? JRSEL.west.a+" → "+(JRSEL.west.loop?"環状運転":JRSEL.west.b) : txt(q("#jr-routes .route-opt.on strong")) || "JR・新幹線"; l2 = txt(q("#jr-vehs .veh-opt.on b")); }
   else if(m === "bus"){ const o = q("#bus-routes .route-opt.on"); l1 = o ? o.dataset.l1 : "両備バス 314"; l2 = o ? o.dataset.l2 : "西大寺線 岡山駅東口 → 東山"; }
+  else if(m==="life"){ l1="岡山で生活"; l2=Life.menuLabel(); }
   else if(m==="walk"){ const ws=$("walk-start"); l1="徒歩"; l2=ws?.value==="wide"?WestWalk.getLabel():(ws && ws.selectedOptions[0] ? ws.selectedOptions[0].textContent : "岡山駅前電停")+"から出発"; }   // v97: 選んだ出発地点を行先表示に
   else if(car){ ic = truck ? "truck" : bike ? "bike" : "car"; const vl = truck ? "トラック" : bike ? "バイク" : "乗用車", qd = mis ? Quest.def(Quest.sel.car) : null;
     if(mis && qd){ l1 = qd.name; l2 = vl + "　" + "★".repeat(qd.star) + "☆".repeat(3 - qd.star); }
@@ -17382,7 +17385,7 @@ function applyMenu(){
   $("dest-1").textContent = l1; $("dest-2").textContent = l2; const te = $("dest-tag"); te.textContent = tag; te.style.display = tag ? "" : "none";
   $("dest-ic").setAttribute("href", "#ic-" + ic); $("dest-clock").textContent = hh; $("dest-wx").textContent = (Clock.TAGS[period] || "") + "・" + Env.wxName();
   if(key !== _bd){ if(_bd){ const bd = $("dest"); bd.classList.remove("flip"); void bd.offsetWidth; bd.classList.add("flip"); } _bd = key; }
-  if(!$("start").disabled) $("start-label").textContent = m === "walk" ? ({ tram: "岡山駅前電停から歩く", bus: "東口バスのりばから歩く", jr: "JR 岡山駅から歩く" }[($("walk-start") || {}).value] || C.go.free) : (C.go[play] || C.go.free);
+  if(!$("start").disabled) $("start-label").textContent = m === "life" ? Life.startLabel() : m === "walk" ? ({ tram: "岡山駅前電停から歩く", bus: "東口バスのりばから歩く", jr: "JR 岡山駅から歩く" }[($("walk-start") || {}).value] || C.go.free) : (C.go[play] || C.go.free);
 }
 document.querySelectorAll(".mode-opt").forEach(b=>b.addEventListener("click",()=>{ document.querySelectorAll(".mode-opt").forEach(x=>x.classList.remove("on")); b.classList.add("on");
   S.mode=["car","bus","heli","walk"].includes(b.dataset.mode)?b.dataset.mode:"tram"; applyMenu(); }));
@@ -27274,8 +27277,8 @@ const Walk=(()=>{
     if(!data.stock)toast("この路線の車両は資料未確認のため代用モデルです");
     updateCam(.016);refresh(true);
   }
-  function start(){
-    leaveJR(); Car.stop(); Clock.startWalk(); Snd.init(); Snd.hush();
+  function start(opt){   // v253: opt = {at:{x,z,y,yaw}, clock}（「岡山で生活」が家の前から始める時だけ）
+    leaveJR(); Car.stop(); Clock.startWalk(opt && Number.isFinite(opt.clock) ? opt.clock : undefined); Snd.init(); Snd.hush();
     S.mode="walk"; Snd.init(); S.running=false; $("menu").style.display="none";   // v77: 徒歩用の音（バス・車・扉）を読み込む $("ui").classList.remove("on");
     if(S.car) S.car.visible=false;
     Trams.clearAll(); Traffic.reset();
@@ -27285,16 +27288,17 @@ const Walk=(()=>{
     const startKind=new URLSearchParams(location.search).get("start");
     const departing=services.find(l=>l.kind===startKind && l.stops[0].entry)||
       services.find(l=>l.kind==="tram" && l.dest.startsWith("東山"));
-    if(departing) departing.initialOffer=true;
+    if(departing && !opt?.at) departing.initialOffer=true;
     let first=departing?.stops[0].entry;
     if(startKind==="jr"){ const e=Station.eastEntrance(); if(e) first=e; }
+    if(opt?.at) first={x:opt.at.x,y:opt.at.y,z:opt.at.z,yaw:opt.at.yaw??0};
     const start=first||landing(-74,-17)||landing(-31.2,-59.6);
     if(!start){ Boot.fail("徒歩の開始地点を読み込めませんでした。",null,true); return; }
     // 乗り場の少し手前に立ち、乗り物の方を向く
     let yaw=0;
-    if(departing && first===departing.stops[0].entry){ const p=departing.pose; yaw=start.face??Math.atan2(p.x-start.x,p.z-start.z); const back=start.tramPlat?0.7:1.6; const bx=start.x-Math.sin(yaw)*back, bz=start.z-Math.cos(yaw)*back; if(usable(bx,bz,start.y)){ start.x=bx; start.z=bz; } }
+    if(departing && !opt?.at && first===departing.stops[0].entry){ const p=departing.pose; yaw=start.face??Math.atan2(p.x-start.x,p.z-start.z); const back=start.tramPlat?0.7:1.6; const bx=start.x-Math.sin(yaw)*back, bz=start.z-Math.cos(yaw)*back; if(usable(bx,bz,start.y)){ start.x=bx; start.z=bz; } }
     else if(start.yaw!=null) yaw=start.yaw;
-    if(start.tramPlat && departing){   // v72: 停まっている電車の、ホーム側でいちばん近い扉の正面に立つ
+    if(start.tramPlat && departing && !opt?.at){   // v72: 停まっている電車の、ホーム側でいちばん近い扉の正面に立つ
       let best=null;
       for(const c of departing.cars){ c.obj.updateMatrixWorld(); for(const d of c.doors){ const lx=d.side*(c.hw+1.0); const q=new THREE.Vector3(lx,0,d.z).applyMatrix4(c.obj.matrixWorld), q2=new THREE.Vector3(d.side*c.hw,0,d.z).applyMatrix4(c.obj.matrixWorld);
         const gy=deck(q.x,q.z,start.y); if(!Number.isFinite(gy) || Math.abs(gy-start.y)>0.1) continue; const dd=Math.hypot(q.x-start.x,q.z-start.z); if(!best||dd<best.dd) best={dd,x:q.x,z:q.z,y:gy,yaw:Math.atan2(q2.x-q.x,q2.z-q.z)}; } }
@@ -27493,7 +27497,11 @@ const Walk=(()=>{
     approachExit(){const c=W.car;if(!c)return;const d=c.doors.find(q=>q.ok&&q.landing);if(!d)return;W.lx=d.side*(c.wx-.35);W.lz=d.z;},
     reverse(){const l=wideSession.service;for(let i=0;i<1500&&!wideSession.pending;i++)service(l,.1);if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}return this.state();}
   };
-  return {startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
+  /* v253: 「岡山で生活」用の口（その場へ移す・姿を決める・地面を探す・今の向き） */
+  function teleport(x,z,yaw,y){ const p=Number.isFinite(y)?{x,z,y}:landing(x,z); if(!p) return null; Object.assign(W,{x:p.x,y:p.y,z:p.z,vx:0,vz:0,camY:NaN}); if(Number.isFinite(yaw)) W.yaw=yaw; updateCam(0.016); return p; }
+  function setLook(o){ W.avLook=o; if(avatar) avatar.look(0,o); }
+  const lifeApi={teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
+  return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
 /* ---------------- v98: 時刻表を調べる（K キー・「時刻表検索」ボタン。どのモードでも） ----------------
@@ -27712,7 +27720,7 @@ function loop(now){
   Snd.audioSpace(); Snd.ambience(dt);
   /* v93: 徒歩では、時計と電車・バスの運行は実際に過ぎた時間で進める（描画が遅い端末で 1 コマ 0.05 秒に切り詰めていたため、
      時刻表の「あと 3 分」が実際には 6〜10 分かかり、電車・バスが来ないように感じられた）。運行は 0.05 秒ずつに分けて進める */
-  if(Walk.active){ const wdt=Math.min(0.5, elapsed); S.t+=wdt; S.clock+=wdt; Walk.tick(dt, wdt); }
+  if(Walk.active){ const wdt=Math.min(0.5, elapsed); S.t+=wdt; S.clock+=wdt; Walk.tick(dt, wdt); if(Life.on) Life.tick(wdt); }   // v253: 「岡山で生活」
   else if(S.mode==="car"||S.mode==="bus"){}
   else if(S.mode==="heli"){ S.t+=dt; S.clock+=dt; advanceDriving(Heli.tick,dt); if(S.car) S.car.visible=false; Heli.updateCam(dt); Heli.hud(); Loc.update(dt, Heli.H.x, Heli.H.z, ""); Snd.heliSound(Heli.H); }
   else if(S.running){ advanceDriving(tick,dt); if(S.track){ const p=pointAt(S.pos); Loc.update(dt, p.x, p.z, S.route && S.route.name ? S.route.name.replace(/（.*$/,"") : ""); } } else { S.t+=dt; if(S.track && $("menu").style.display!=="none"){ S.pos=S.cum[0]+40+((S.t*5)%Math.max(1,S.endArc-120)); } }
