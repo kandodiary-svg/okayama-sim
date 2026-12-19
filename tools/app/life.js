@@ -724,7 +724,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     for(const d of SPOT_DEF){ const p = poi.p.find(q => q[0] === d.poi); if(p) L.push(Object.assign({ x:p[2], z:p[3] }, d)); } return L; }
   function spotScan(){ nearSpot = null; const w = Walk.where; if(!w || !SPOTS || Walk.life.busy) return;
     for(const s of SPOTS){ if(Math.hypot(s.x - w.x, s.z - w.z) < s.r){ nearSpot = s; return; } } }
-  function mdOf(day){ const q = dateOf(day); return (q.getUTCMonth() + 1) * 100 + q.getUTCDate(); }
+  function mdOf(day){ const q = dateOf(day); return q.m * 100 + q.d; }
   function spotOpen(s){ const day = P.day + Math.floor(S.clock / 86400), t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = s.hours(mdOf(day)); return t >= h[0] && t < h[1] - (s.last || 0); }
   function hoursText(s){ const h = s.hours(mdOf(P.day + Math.floor(S.clock / 86400))); const f = (v) => Math.floor(v) + ":" + String(Math.round((v % 1) * 60)).padStart(2, "0"); return f(h[0]) + "〜" + f(h[1]); }
   function memAdd(n, note){ P.mem = P.mem || []; P.mem.push({ d:P.day + Math.floor(S.clock / 86400), t:Math.round(((S.clock % 86400) + 86400) % 86400), n, x:note || "" }); if(P.mem.length > 200) P.mem.splice(0, P.mem.length - 200); }
