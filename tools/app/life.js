@@ -64,7 +64,8 @@ const Life = (() => {
   function findDoor(h){
     if(h._door !== undefined) return h._door;
     const W = Walk.life; let best = null;
-    const open = (x, z, dx, dz) => { for(const e of [1.5, 3, 4.5]){ const qx = x - dx * e, qz = z - dz * e; if(!Car.inG(qx, qz) || Car.pedestrianSurface(qx, qz) === 9) return false; } return true; };   // 玄関の前（道の側）に 4.5m の空き
+    const free = (qx, qz) => Car.inG(qx, qz) && Car.pedestrianSurface(qx, qz) !== 9 && W.usable(qx, qz, Car.hAt(qx, qz));
+    const open = (x, z, dx, dz) => { for(const e of [1.5, 3, 4.5]){ if(!free(x - dx * e, z - dz * e)) return false; } for(const sd of [-1.6, 1.6]) if(!free(x - dx * 3 + dz * sd, z - dz * 3 - dx * sd)) return false; return true; };   // 玄関の前（道の側）に奥行き 4.5m・幅 3.2m の空き
     for(let r = 0; r <= 100 && !best; r += 4){
       const n = r ? Math.max(8, Math.round(r * 0.4)) : 1;
       for(let i = 0; i < n && !best; i++){
@@ -369,7 +370,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(room) return room;
     const g = new THREE.Group(); g.name = "lifeRoom"; roomCol = []; roomActs = []; roomLights = [];
     const H = 2.4, X0 = -1.35, X1 = 1.35, ZE = -0.9, ZK = -3.4, ZR = -7.0;   // 玄関 0〜−0.9、台所 −0.9〜−3.4、洋室 −3.4〜−7.0（z は奥へ負）
-    const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness:0.8, metalness:0 }, o));
+    const M = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness:0.8, metalness:0, envMapIntensity:0.12 }, o));   // 外の空が映り込んで白い面が青く見えたので弱める
     const floorT = texCanvas(512, 512, (x, w, h) => { for(let i = 0; i < 8; i++){ const c = 150 + Math.random() * 30; x.fillStyle = "rgb(" + (c + 30) + "," + (c - 5) + "," + (c - 50) + ")"; x.fillRect(i * 64, 0, 64, h); for(let k = 0; k < 40; k++){ x.fillStyle = "rgba(90,55,25," + (Math.random() * 0.18).toFixed(2) + ")"; x.fillRect(i * 64 + Math.random() * 64, 0, 1 + Math.random() * 2, h); } x.fillStyle = "rgba(60,35,15,.55)"; x.fillRect(i * 64, 0, 2, h); const cut = Math.random() * h; x.fillRect(i * 64, cut, 64, 2); } }, 1.2, 1.2);
     const wallT = texCanvas(256, 256, (x, w, h) => noiseFill(x, w, h, "#efebe3", 0.06, 2500), 3, 3);
     const tileT = texCanvas(256, 256, (x, w, h) => { x.fillStyle = "#8c8a86"; x.fillRect(0, 0, w, h); x.fillStyle = "#6f6d69"; for(let i = 0; i <= 4; i++){ x.fillRect(i * 64 - 1, 0, 3, h); x.fillRect(0, i * 64 - 1, w, 3); } }, 2, 1);
@@ -441,7 +442,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(!door) return; const g = buildRoom();
     roomY = door.y - 40;   // 家の中は玄関の下に置いて描く（外からは見えない）
     g.position.set(door.x, roomY, door.z); g.rotation.y = door.yaw + Math.PI; if(!g.parent) scene.add(g);
-    if(wake){ IN.x = -0.7; IN.z = -5.0; IN.yaw = 0.4; IN.pitch = 0.05; } else { IN.x = -0.2; IN.z = -0.55; IN.yaw = 0; IN.pitch = -0.08; }
+    if(wake){ IN.x = -0.75; IN.z = -4.7; IN.yaw = -0.45; IN.pitch = -0.02; curtain(true); }   // 朝は布団の上から窓の方を見る（カーテンを開ける） else { IN.x = -0.2; IN.z = -0.55; IN.yaw = 0; IN.pitch = -0.08; }
     mode = "in"; document.body.classList.add("life-indoor"); setLights(); indoorUI(true); hudTick(true); save("enter");
   }
   function leaveHome(){
@@ -509,9 +510,9 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function setupTick(dt){
     const w = Walk.where; if(!w) return; preview += dt;
     const y = Walk.life.y, yaw = Walk.life.yaw;
-    if(setupStep === 2 && door){   // 家を選ぶ: 家の前を斜め上から
-      const a = door.yaw + Math.PI + 0.55 * Math.sin(preview * 0.25), r = 9;
-      window.__camfix = { pos:[w.x + Math.sin(a) * r, y + 4.2, w.z + Math.cos(a) * r], look:[door.x + Math.sin(door.yaw) * 2, y + 2.2, door.z + Math.cos(door.yaw) * 2], fov:55 };
+    if(setupStep === 2 && door){   // 家を選ぶ: 玄関の前の空き（4.5m 確かめてある）から建物を見上げる
+      const dx = Math.sin(door.yaw), dz = Math.cos(door.yaw), sx = Math.cos(door.yaw) * 1.2 * Math.sin(preview * 0.3), sz = -Math.sin(door.yaw) * 1.2 * Math.sin(preview * 0.3);
+      window.__camfix = { pos:[door.x - dx * 4.2 + sx, y + 2.3, door.z - dz * 4.2 + sz], look:[door.x + dx * 1.5, y + 3.2, door.z + dz * 1.5], fov:66 };
     } else {
       const a = yaw + 0.5 * Math.sin(preview * 0.35), r = 2.9, mobile = innerWidth < 720;
       const side = mobile ? 0 : -0.75;   // 左の設定の板を避けて、姿を右寄りに
