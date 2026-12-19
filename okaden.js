@@ -18093,7 +18093,7 @@ function tick(dt){
   S.acc+=Math.max(-rate*dt,Math.min(rate*dt,tgt-S.acc));
   } else { const rate = 14; S.acc += Math.max(-rate*dt, Math.min(rate*dt, tgt - S.acc)); }   // v152: 遅れは DriveR（ブレーキの空気・力行の立ち上がり）が作る。ここは急な段差をならすだけ
   const toV=fromV+S.acc*dt, motionTime=toV<0 && fromV>0 ? dt*fromV/(fromV-toV) : dt;
-  if(S.doorLock>0) S.doorLock=Math.max(0,S.doorLock-dt);
+  if(S.doorLock>0) S.doorLock=Math.max(0,((S._doorLockEnd||0)-performance.now())/1000);
   const held=S.doorOpen || S.doorLock>0;   // v250: 戸閉めの途中（戸が閉まりきる前）も止まったまま
   S.speed=held ? 0 : Math.max(0,Math.min(VJ.jr ? VJ.vmax+2 : 50,toV));
   if(held) S.acc=0;
@@ -18294,7 +18294,7 @@ function doorAction(){
     else setSubtitle("走行中はドアを開けられません。");
   } else {
     if(CabPA.beforeClose()) return;   // v149: 岡山では、発車メロディ・発車ベルが鳴ってからドアが閉まる（もう一度 D ですぐ閉める）
-    S.doorOpen=false; $("door").textContent="閉"; Snd.door(false); S.doorLock=Snd.doorShut()+0.3;   // v250: 戸が閉まりきるまで動かない
+    S.doorOpen=false; $("door").textContent="閉"; Snd.door(false); S.doorLock=Snd.doorShut()+0.3; S._doorLockEnd=performance.now()+S.doorLock*1000;   // v250: 戸が閉まりきるまで動かない（音と同じ実時間で数える）
     if(S.phase==="pull"){ setSubtitle("奥の線路（引上線）へ進み、停止目標で止まったら D（ドア）で運転台を交換します。"); return; }
     Dia.onClose(S._openedAt===S.stopIndex ? S.stopIndex : S.stopIndex-1);
     if(S._openedAt===S.stopIndex && S.stopIndex<S.stops.length-1) S.stopIndex++;
