@@ -266,7 +266,7 @@ const LifeStore = (() => {
       box(0.9, 2.1, 0.05, W2 - 0.03, 1.05, -6.6, M({ color:0xb8bcc0 }), false, Math.PI / 2);
       // コーヒーマシン（カウンターの入口側の端）
       { const F = { x:cx - 0.05, z:-1.3, ry:-Math.PI / 2 }; inF(F, 0.42, 0.55, 0.4, 0, 1.27, 0, M({ color:0x2a2a2a, roughness:0.3, metalness:0.3 })); inF(F, 0.3, 0.15, 0.02, 0, 1.4, 0.21, M({ color:0x9fd0ff, emissive:0x3a80c0, emissiveIntensity:0.6 })); }
-      staff.push({ x:cx + 0.55, z:-2.6, yaw:-Math.PI / 2, seed:Math.floor(rnd() * 900) + 7, sex:rnd() < 0.5 ? "m" : "f" });
+      staff.push({ x:cx + 0.55, z:-3.0, yaw:-Math.PI / 2, seed:Math.floor(rnd() * 900) + 7, sex:rnd() < 0.5 ? "m" : "f" });
       acts.push({ k:"register", lab:"レジでお会計", x:cx - 1.0, z:-3.4, r:1.5 }, { k:"shelf", cat:"hot", lab:"揚げ物・コーヒー", x:cx - 0.95, z:-1.6, r:0.8 });
       // 手前の左: ATM・コピー機・雑誌（窓ぎわ）
       // ATM: 上に「ATM」の看板、斜めの画面、その下に斜めの操作盤（数字のボタン）、カード・通帳・お札の口、両側ののぞき見よけの板

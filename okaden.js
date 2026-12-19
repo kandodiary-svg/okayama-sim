@@ -2580,7 +2580,7 @@ const LifeStore = (() => {
       box(0.9, 2.1, 0.05, W2 - 0.03, 1.05, -6.6, M({ color:0xb8bcc0 }), false, Math.PI / 2);
       // コーヒーマシン（カウンターの入口側の端）
       { const F = { x:cx - 0.05, z:-1.3, ry:-Math.PI / 2 }; inF(F, 0.42, 0.55, 0.4, 0, 1.27, 0, M({ color:0x2a2a2a, roughness:0.3, metalness:0.3 })); inF(F, 0.3, 0.15, 0.02, 0, 1.4, 0.21, M({ color:0x9fd0ff, emissive:0x3a80c0, emissiveIntensity:0.6 })); }
-      staff.push({ x:cx + 0.55, z:-2.6, yaw:-Math.PI / 2, seed:Math.floor(rnd() * 900) + 7, sex:rnd() < 0.5 ? "m" : "f" });
+      staff.push({ x:cx + 0.55, z:-3.0, yaw:-Math.PI / 2, seed:Math.floor(rnd() * 900) + 7, sex:rnd() < 0.5 ? "m" : "f" });
       acts.push({ k:"register", lab:"レジでお会計", x:cx - 1.0, z:-3.4, r:1.5 }, { k:"shelf", cat:"hot", lab:"揚げ物・コーヒー", x:cx - 0.95, z:-1.6, r:0.8 });
       // 手前の左: ATM・コピー機・雑誌（窓ぎわ）
       // ATM: 上に「ATM」の看板、斜めの画面、その下に斜めの操作盤（数字のボタン）、カード・通帳・お札の口、両側ののぞき見よけの板
@@ -2987,7 +2987,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     m.innerHTML = '<div class="lm-t">' + esc(P.name) + "さん（" + esc(P.origin) + "から）</div><small>家: " + esc(o.town) + "・" + esc(o.lay) + "・家賃 月 " + yen(o.rent) + "<br>車: " + esc(P.car.kind) + "（家の駐車場）" + (mode === "out" && door ? "<br>家まで直線で約 " + Math.round(dd) + " m" : "") + "</small>" +
       '<div class="lm-t">持ち物</div>' + (P.inv.length ? P.inv.map(v => { const it = itemOf(v.id); return it ? '<button type="button" data-eat="' + v.id + '">' + esc(it.n) + " × " + v.n + (it.kind === "food" ? "（食べる）" : it.kind === "drink" ? "（飲む）" : "") + "</button>" : ""; }).join("") : "<small>なし</small>") +
       '<div class="lm-t">最近のお金の出入り</div><small>' + ((P.log || []).slice(-5).reverse().map(l => esc(dateText(l.d).replace(/（.）/, "")) + " " + hm(l.t) + " " + esc(l.w) + " " + (l.a ? yen(l.a) : "") + " " + esc(l.x)).join("<br>") || "まだありません") + "</small>" +
-      '<div class="lm-t">仕事・支払い</div><small>' + jobLine() + (P.bills && P.bills.length ? "<br>払込票 " + P.bills.length + " 枚・" + yen(P.bills.reduce((a, b) => a + b.a, 0)) + "（コンビニのレジで払えます）" : "") + "</small>" + '<button type="button" data-a="work">仕事・求人を見る</button>' +
+      '<div class="lm-t">仕事・支払い</div><small>' + jobLine() + (P.bills && P.bills.length ? "<br>払込票 " + P.bills.length + " 枚・" + yen(P.bills.reduce((a, b) => a + b.a, 0)) + "（コンビニのレジで払えます）" : "") + "<br>毎月の引き落とし（銀行から・目安）: 家賃 " + yen(homeOf(P.home).rent) + "（27 日）、電気・ガス・スマホ（26 日）、水道（2 か月ごと）、国民年金 ¥17,920 と国民健康保険（月末）</small>" + '<button type="button" data-a="work">仕事・求人を見る</button>' +
       '<button type="button" data-a="save">今すぐ保存（枠 ' + slot + "）</button>" + '<button type="button" data-a="exp">保存ファイルを書き出す</button>' +
       (mode === "out" && door && !Walk.life.busy ? '<button type="button" data-a="home">家の前へ戻る（試し版の近道）</button>' : "") +
       '<button type="button" data-a="menu">保存してメニューへ戻る</button><button type="button" data-a="close">閉じる</button>';
@@ -3347,13 +3347,15 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   // レジで: 面接・タイムカード
   function registerJob(){ workInit(); const W = P.work, here = place && place.shop, d = dayIdx(), t = tod();
     if(W.iv && sameShop(W.iv.shop, here)){ if(d === W.iv.d && t >= 10 * 3600 && t <= 12 * 3600){ ask("面接を受けますか？（30 分くらい）", "受ける", "やめておく").then(ok => { if(!ok) return; fade(true, "面接中…"); setTimeout(() => { Clock.skipTo(S.clock + 1800); const J = jobOf(W.iv.id); W.job = { id:J.id, shop:W.iv.shop, from:d + 1 }; W.iv = null; statAdd2(-3, -6); save("job"); fade(false); toast("採用です。" + dateText(d + 1) + " から、" + shiftText(J) + " の勤務です。", 5200); hudTick(true); }, 900); }); return true; }
-      if(d < W.iv.d || (d === W.iv.d && t < 10 * 3600)){ toast("面接は " + dateText(W.iv.d) + " 10:00〜12:00 です。"); return true; } }
+      if(!basket.length && (d < W.iv.d || (d === W.iv.d && t < 10 * 3600))){ toast("面接は " + dateText(W.iv.d) + " 10:00〜12:00 です。"); return true; } }
     const J = W.job && jobOf(W.job.id); if(!J || !sameShop(W.job.shop, here)) return false;
-    if(d < W.job.from || !J.days.includes(wdOf(d))){ toast("今日はシフトの日ではありません（" + shiftText(J) + "）。"); return true; }
-    if(W.hist.some(h => h.d === d)){ toast("今日の仕事はもう終わっています。"); return true; }
+    const info = (m) => { if(basket.length) return false; toast(m); return true; };   // かごに品物がある時は、ふつうのお会計を先に
+    if(d < W.job.from || !J.days.includes(wdOf(d))) return info("今日はシフトの日ではありません（" + shiftText(J) + "）。");
+    if(W.hist.some(h => h.d === d)) return info("今日の仕事はもう終わっています。");
     const s0 = J.s * 3600, e0 = J.e * 3600;
-    if(t < s0 - 1800){ toast("シフトは " + J.s + ":00 からです。30 分前から入れます。"); return true; }
-    if(t > s0 + 3600){ toast("1 時間以上の遅刻なので、今日は入れません（欠勤になります）。"); return true; }
+    if(t < s0 - 1800) return info("シフトは " + J.s + ":00 からです。30 分前から入れます。");
+    if(t > s0 + 3600) return info("1 時間以上の遅刻なので、今日は入れません（欠勤になります）。");
+    if(basket.length){ toast("仕事の前に、かごの品物のお会計をすませてください。"); return false; }
     const late = t > s0 + 300, from = Math.max(t, s0), hrs = Math.max(0, (e0 - from) / 3600);
     ask((late ? "遅刻です（" + hm(t) + "）。" : "") + "タイムカードを押して " + J.e + ":00 まで働きますか？（" + hrs.toFixed(1) + " 時間・" + yen(Math.floor(hrs * J.wage)) + "）", "働く", "まだ").then(ok => { if(!ok) return;
       fade(true, "お仕事中…　" + hm(from) + " 〜 " + J.e + ":00"); setTimeout(() => { Clock.skipTo(S.clock + (e0 - t)); const pay = Math.floor(hrs * J.wage), ym = ymOf(d);
@@ -3372,7 +3374,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       if(dd === 26){ const e = [4, 5, 10, 11].includes(m) ? 3200 : [7, 8, 1, 2].includes(m) ? 5600 : 4300; charge("電気代", e, d); charge("ガス代", [12, 1, 2, 3].includes(m) ? 4200 : 2800, d); charge("スマホ代", 2480, d); if(m % 2 === 0) charge("水道代（2 か月分）", 3900, d); }
       if(dd === 27) charge("家賃（翌月分）", homeOf(P.home).rent, d);
       if(last){ charge("国民年金", 17920, d); charge("国民健康保険（目安）", 2700, d); } }
-    if(today > P.proc){ P.proc = today; if(msg.length) toast(msg.join("。") + "。", 6500); save("day"); } }
+    if(today > P.proc){ P.proc = today; if(msg.length) toast(dateText(today) + " になりました。" + msg.join("。") + "。", 7000); save("day"); } return msg.length; }
   function payBills(){ const tot = P.bills.reduce((a, b) => a + b.a, 0); if(!tot) return false; if(P.money < tot){ toast("払込票 " + yen(tot) + " に財布のお金が足りません。ATM でおろしてください。"); return true; }
     ask("払込票 " + P.bills.length + " 枚（" + P.bills.map(b => b.n).join("・") + "）合計 " + yen(tot) + " を現金で払いますか？", "払う", "あとで").then(ok => { if(!ok) return; P.money -= tot; P.bills.forEach(b => logMoney(place ? place.name : "コンビニ", -b.a, b.n + "（払込票）")); P.bills = []; save("bill"); toast("払込票を払いました。"); hudTick(true); }); return true; }
 
@@ -3477,8 +3479,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       if(p.hidden === !!lab) p.hidden = !lab;
       autoT += dt; if(autoT > 120){ autoT = 0; save("auto"); }
     }
-    const day = P.day + Math.floor(S.clock / 86400); if(day !== lastDay){ lastDay = day; toast(dateText(day) + " になりました。"); }
-    if(day > (P.proc ?? day)) dayProc();
+    const day = P.day + Math.floor(S.clock / 86400); if(day !== lastDay){ lastDay = day; if(!(day > (P.proc ?? day) && dayProc())) toast(dateText(day) + " になりました。"); }
   }
 
   function promptGo(){ const w = Walk.where; if(w && door && Math.hypot(w.x - door.x, w.z - door.z) < 2.4) enterHome(false); else if(nearShop) enterShop(nearShop); }
