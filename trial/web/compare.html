@@ -22,7 +22,7 @@ const hud=document.getElementById('hud'); const log=t=>hud.textContent=t;
   const cam=new THREE.PerspectiveCamera(c.fov,innerWidth/innerHeight,Math.max(0.1,c.near),c.far); cam.position.fromArray(c.pos); const q0=new THREE.Quaternion().fromArray(c.quat); cam.quaternion.copy(q0);
   addEventListener('resize',()=>{ R.setSize(innerWidth,innerHeight); cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix(); });
   const pr0=R.getPixelRatio();
-  const phases=[{name:'A_same_pixels',pr:pr0,rot:false},{name:'C_half_pixels',pr:pr0/2,rot:false},{name:'D_rotate',pr:pr0,rot:true}];
+  const phases=[{name:'A_same_pixels',pr:pr0,rot:false},{name:'C_half_pixels',pr:pr0/2,rot:false}];
   const res={}; let ph=-1, t0=0, fr=[], last=performance.now(), warm=performance.now();
   function apply(p){ R.setPixelRatio(p.pr); R.setSize(innerWidth,innerHeight); cam.quaternion.copy(q0); }
   function frame(now){ const dt=(now-last)/1000; last=now; const info2=R.info.render;

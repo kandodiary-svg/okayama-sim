@@ -21,21 +21,22 @@ function b64(u8){ let s=''; for(let j=0;j<u8.length;j+=0x8000) s+=String.fromCha
 window.__mesh = function(i){
   const T=THREE, {o, mat}=window.__EXP.recs[i]; const g=o.geometry; const tmp=new T.Matrix4(), nm=new T.Matrix3();
   const P=g.attributes.position, N=g.attributes.normal, U=g.attributes.uv, C=g.attributes.color, I=g.index;
-  const okU=U&&U.itemSize===2, okC=C&&(C.itemSize===3||C.itemSize===4);
+  if(!P.array&&!P.data || (I&&!I.array) ) return null; const okU=U&&U.itemSize===2&&(U.array||U.data), okC=C&&(C.itemSize===3||C.itemSize===4)&&(C.array||C.data); const Nn=N&&(N.array||N.data)?N:null;
   const vc=P.count, inst=o.isInstancedMesh?o.count:1; if(!inst) return null;
   const pos=new Float32Array(vc*inst*3), nor=new Float32Array(vc*inst*3), uv=okU?new Float32Array(vc*inst*2):null, col=okC?new Uint8Array(vc*inst*4):null;
   const icount=I?I.count:vc; const idx=(vc*inst>65535)?new Uint32Array(icount*inst):new Uint16Array(icount*inst);
-  const v=new T.Vector3(), n=new T.Vector3(); const mn=[1e9,1e9,1e9], mx=[-1e9,-1e9,-1e9];
+  const v=new T.Vector3(), n=new T.Vector3(); const rp=window.__EXP.mats[mat].rep||[1,1,0,0]; const mn=[1e9,1e9,1e9], mx=[-1e9,-1e9,-1e9];
   for(let k=0;k<inst;k++){ if(o.isInstancedMesh){ o.getMatrixAt(k,tmp); tmp.premultiply(o.matrixWorld); } else tmp.copy(o.matrixWorld); nm.getNormalMatrix(tmp); const vb=k*vc;
     for(let j=0;j<vc;j++){ v.fromBufferAttribute(P,j).applyMatrix4(tmp); const q=(vb+j)*3; pos[q]=v.x; pos[q+1]=v.y; pos[q+2]=v.z; if(v.x<mn[0])mn[0]=v.x; if(v.y<mn[1])mn[1]=v.y; if(v.z<mn[2])mn[2]=v.z; if(v.x>mx[0])mx[0]=v.x; if(v.y>mx[1])mx[1]=v.y; if(v.z>mx[2])mx[2]=v.z;
-      if(N){ n.fromBufferAttribute(N,j).applyMatrix3(nm).normalize(); } else n.set(0,1,0); nor[q]=n.x; nor[q+1]=n.y; nor[q+2]=n.z;
-      if(uv){ uv[(vb+j)*2]=U.getX(j); uv[(vb+j)*2+1]=U.getY(j); }
+      if(Nn){ n.fromBufferAttribute(Nn,j).applyMatrix3(nm).normalize(); } else n.set(0,1,0); nor[q]=n.x; nor[q+1]=n.y; nor[q+2]=n.z;
+      if(uv){ uv[(vb+j)*2]=U.getX(j)*rp[0]+rp[2]; uv[(vb+j)*2+1]=U.getY(j)*rp[1]+rp[3]; }
       if(col){ const w=(vb+j)*4; col[w]=Math.max(0,Math.min(255,C.getX(j)*255)); col[w+1]=Math.max(0,Math.min(255,C.getY(j)*255)); col[w+2]=Math.max(0,Math.min(255,C.getZ(j)*255)); col[w+3]=C.itemSize===4?Math.max(0,Math.min(255,C.getW(j)*255)):255; } }
     const ib=k*icount; if(I){ for(let j=0;j<icount;j++) idx[ib+j]=I.getX(j)+vb; } else { for(let j=0;j<icount;j++) idx[ib+j]=j+vb; } }
   const det=tmp.determinant(); if(det<0){ for(let j=0;j<idx.length;j+=3){ const t=idx[j+1]; idx[j+1]=idx[j+2]; idx[j+2]=t; } }
   return { name:(o.name||(o.parent&&o.parent.name)||'m'), mat, vc:vc*inst, ic:idx.length, i32:idx instanceof Uint32Array, mn, mx, pos:b64(new Uint8Array(pos.buffer)), nor:b64(new Uint8Array(nor.buffer)), uv:uv?b64(new Uint8Array(uv.buffer)):null, col:col?b64(col):null, idx:b64(new Uint8Array(idx.buffer)) };
 };
-window.__img = async function(i){ const {tex,png}=window.__EXP.imgs[i]; const im=tex.image; const cv=document.createElement('canvas'); const W=Math.min(2048,im.width||im.naturalWidth), H=Math.min(2048,im.height||im.naturalHeight); cv.width=W; cv.height=H; const ctx=cv.getContext('2d');
-  if(tex.isDataTexture){ let d=im.data; if(tex.format===THREE.RGBFormat){ const e=new Uint8ClampedArray(im.width*im.height*4); for(let a=0,b=0;a<e.length;a+=4,b+=3){ e[a]=d[b];e[a+1]=d[b+1];e[a+2]=d[b+2];e[a+3]=255; } d=e; } const c2=document.createElement('canvas'); c2.width=im.width; c2.height=im.height; c2.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(d.buffer,d.byteOffset,im.width*im.height*4),im.width,im.height),0,0); ctx.drawImage(c2,0,0,W,H); }
-  else ctx.drawImage(im,0,0,W,H);
-  const mime=png?'image/png':'image/jpeg'; const blob=await new Promise(r=>cv.toBlob(r,mime,0.9)); const u8=new Uint8Array(await blob.arrayBuffer()); return { mime, flipY:tex.flipY, data:b64(u8) }; };
+window.__img = function(i){ const {tex,png}=window.__EXP.imgs[i]; const im=tex.image; let W=im.width||im.naturalWidth, H=im.height||im.naturalHeight; const k=Math.min(1,2048/Math.max(W,H)); const w=Math.max(1,Math.round(W*k)), h=Math.max(1,Math.round(H*k));
+  const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const ctx=cv.getContext('2d');
+  if(tex.isDataTexture){ let d=im.data; if(tex.format===THREE.RGBFormat){ const e=new Uint8ClampedArray(W*H*4); for(let a=0,b=0;a<e.length;a+=4,b+=3){ e[a]=d[b];e[a+1]=d[b+1];e[a+2]=d[b+2];e[a+3]=255; } d=e; } const c2=document.createElement('canvas'); c2.width=W; c2.height=H; c2.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(d.buffer,d.byteOffset,W*H*4),W,H),0,0); ctx.drawImage(c2,0,0,w,h); }
+  else ctx.drawImage(im,0,0,w,h);
+  const px=ctx.getImageData(0,0,w,h).data; return { w, h, alpha:png, flipY:!!tex.flipY, data:b64(new Uint8Array(px.buffer)) }; };
