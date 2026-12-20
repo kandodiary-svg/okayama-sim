@@ -10,7 +10,9 @@ node --check $A/gatekit.js
 node --check $A/life.js && node --check $A/lifestore.js
 # v253: life.js（「岡山で生活」）は app.js の囲み（(function(){ "use strict";）の中、最初に入れる（Walk・camera などを同じ範囲で使うため）
 head -n 2 $A/app.js | grep -q '^"use strict";$' || { echo "app.js の 2 行目が \"use strict\"; ではない"; exit 1; }
-{ cat $A/vehicles.js $A/stakit.js $A/gatekit.js; head -n 2 $A/app.js; cat $A/lifestore.js $A/life.js; tail -n +3 $A/app.js; } > $O/okaden.js
+node --check $A/okaui.js
+# v275: okaui.js（画面の配置係、独立した囲み）は最後に
+{ cat $A/vehicles.js $A/stakit.js $A/gatekit.js; head -n 2 $A/app.js; cat $A/lifestore.js $A/life.js; tail -n +3 $A/app.js; cat $A/okaui.js; } > $O/okaden.js
 H=$(md5sum $O/okaden.js | cut -c1-10)
 # v222: 英語版の辞書と置き換え（英語を選んだ時だけ読む）。辞書は app/i18n/en.json、置き換えは app/i18n/core.js
 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' $A/i18n/en.json
@@ -19,5 +21,6 @@ node --check $O/i18n_en.js
 HE=$(md5sum $O/i18n_en.js | cut -c1-10)
 tail -n1 $A/head.html | grep -q '^<script>$' || { echo "head.html の最後の行が <script> ではない"; exit 1; }
 for pg in menu play; do f=$O/index.html; [ $pg = play ] && f=$O/play.html
-  { printf '<!doctype html><html lang="ja"><meta charset="utf-8">\n'; head -n -1 $A/head.html; printf '<script>window.OKA_PAGE="%s";</script>\n' $pg; printf '%s\n' "<script>window.OKA_LANG===\"en\"&&document.write('<script src=\"i18n_en.js?v=$HE\"><\\/script>')</script>"; printf '<script src="okaden.js?v=%s"></script>\n' $H; } > $f; done
+  # v275: 全モード共通の見た目 okaui.css を head.html の後に
+  { printf '<!doctype html><html lang="ja"><meta charset="utf-8">\n'; head -n -1 $A/head.html; printf '<style id="oka-ui">\n'; cat $A/okaui.css; printf '</style>\n'; printf '<script>window.OKA_PAGE="%s";</script>\n' $pg; printf '%s\n' "<script>window.OKA_LANG===\"en\"&&document.write('<script src=\"i18n_en.js?v=$HE\"><\\/script>')</script>"; printf '<script src="okaden.js?v=%s"></script>\n' $H; } > $f; done
 echo "built $O (okaden.js v=$H, i18n_en.js v=$HE)"

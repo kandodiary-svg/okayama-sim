@@ -421,8 +421,10 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   /* ---------- 上の表示（名前・日付・お金） ---------- */
   function hud(){
     let h = el("life-hud"); if(!h){ h = document.createElement("div"); h.id = "life-hud"; document.body.appendChild(h);
-      h.innerHTML = '<div class="lh-n" id="lh-n"></div><div class="lh-d" id="lh-d"></div><div class="lh-m" id="lh-m"></div><div class="lh-j" id="lh-j"></div><div class="lh-s" id="lh-s"></div><button type="button" id="lh-menu">生活メニュー</button>';
-      el("lh-menu").addEventListener("click", () => lifeMenu()); }
+      // v275: 上に時刻（発車標の文字）、名前、お金 3 つ、4 つの調子、下にスマホと生活メニュー（見た目は okaui.css）
+      h.innerHTML = '<div class="lh-d" id="lh-d"></div><div class="lh-n" id="lh-n"></div><div class="lh-m" id="lh-m"></div><div class="lh-j" id="lh-j"></div><div class="lh-s" id="lh-s"></div><div class="lh-btns"><button type="button" id="lh-phone">スマホ</button><button type="button" id="lh-menu">生活メニュー</button></div>';
+      el("lh-menu").addEventListener("click", () => lifeMenu());
+      el("lh-phone").addEventListener("click", () => { const sp = el("life-shop"); if(sp && !sp.hidden && sp._o && sp._o.phone){ sp.hidden = true; return; } const m = el("life-menu"); if(m) m.hidden = true; phonePanel(); }); }
     hudTick(true); d1Render(true);
   }
   let hudKey = "";
@@ -432,10 +434,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const st = P.st || { full:0, en:0 };
     const key = day + "|" + Math.floor(t / 60) + "|" + P.money + "|" + P.bank + "|" + (P.ic ? P.ic.bal : "-") + "|" + (P.owe || 0) + "|" + mode + "|" + Math.round(st.full) + "|" + Math.round(st.en) + "|" + Math.round(st.mood ?? 70) + "|" + Math.round(st.clean ?? 80) + "|" + (P.xp || 0) + "|" + ((P.msgs || []).length);
     if(!force && key === hudKey) return; hudKey = key;
-    el("lh-n").textContent = P.name + "（" + (day - (P.d0 || 0) + 1) + "日目）・Lv " + lvOf(P.xp || 0);
-    { const mb = el("lh-menu"), u = unread(); if(mb) mb.textContent = u ? "生活メニュー（新着 " + u + "）" : "生活メニュー"; }
-    el("lh-d").textContent = dateText(day) + " " + hm(t) + (mode === "in" && place ? "・" + (place.kind === "home" ? "家の中" : place.name) : "");
-    el("lh-m").textContent = "財布 " + yen(P.money) + "　銀行 " + yen(P.bank) + (P.ic ? "　" + P.ic.n + " " + yen(P.ic.bal) : "") + (P.owe > 0 ? "　未払い " + yen(P.owe) : "");
+    el("lh-n").innerHTML = esc(P.name) + "<small>" + (day - (P.d0 || 0) + 1) + "日目</small><em>Lv " + lvOf(P.xp || 0) + "</em>";
+    { const pb = el("lh-phone"), u = unread(); if(pb) pb.innerHTML = "スマホ" + (u ? "<em>" + u + "</em>" : ""); }
+    el("lh-d").innerHTML = '<span class="lh-time">' + hm(t) + '</span><span class="lh-date">' + esc(dateText(day)) + "</span>" + (mode === "in" && place ? '<span class="lh-where">' + esc(place.kind === "home" ? "家の中" : place.name) + "</span>" : "");
+    { const c = (k, v) => "<span><small>" + esc(k) + "</small><b>" + yen(v) + "</b></span>";
+      el("lh-m").innerHTML = c("財布", P.money) + c("銀行", P.bank) + (P.ic ? c(P.ic.n, P.ic.bal) : '<span><small>IC カード</small><b>なし</b></span>') + (P.owe > 0 ? '<span class="owe"><small>未払いの運賃（ATM・レジで払えます）</small><b>' + yen(P.owe) + "</b></span>" : ""); }
     { const W = P.work, J = W && W.job && jobOf(W.job.id), n = J && nextShift(); el("lh-j").textContent = n ? "次の仕事 " + (n.d === day ? "今日" : dateText(n.d).replace(/^\d+月/, "")) + " " + J.s + ":00・" + W.job.shop.name : W && W.iv ? "面接 " + dateText(W.iv.d).replace(/^\d+月/, "") + " 10:00・" + W.iv.shop.name : ""; }
     const bar = (v) => '<i style="width:' + Math.round(v) + '%;background:' + (v < 20 ? "#e0533a" : v < 45 ? "#e8b13a" : "#5cc07a") + '"></i>';
     el("lh-s").innerHTML = '<span>満腹</span><b>' + bar(st.full) + '</b><span>体力</span><b>' + bar(st.en) + '</b><span>気分</span><b>' + bar(st.mood ?? 70) + '</b><span>清潔</span><b>' + bar(st.clean ?? 80) + "</b>";
@@ -1086,7 +1089,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(!(o && o.only === "cloth")) h += "<b>レストラン</b>" + (rOpen ? MEALS.map(m => '<div class="ls-row"><span>' + esc(m.n) + ' <i>満腹 +' + m.fill + "</i></span><span>" + yen(m.p) + ' <button type="button" data-meal="' + m.id + '"' + (P.money < m.p ? " disabled" : "") + ">食べる</button></span></div>").join("") : "<small>今は閉まっています。</small>");
     h += "<b>服</b>" + (cOpen ? CLOTHES.map(c => '<div class="ls-row"><span>' + esc(c.n) + (P.outfit === c.id ? " <i>着ている</i>" : "") + "</span><span>" + yen(c.p) + ' <button type="button" data-cloth="' + c.id + '"' + (P.money < c.p || P.outfit === c.id ? " disabled" : "") + ">買って着る</button></span></div>").join("") : "<small>今は閉まっています。</small>");
     h += '<button type="button" data-mx>出る</button>';
-    p.innerHTML = h; p.hidden = false;
+    p._o = { mall:true }; p.innerHTML = h; p.hidden = false;   // v275: 札の種類（前に開いたスマホの種類が残らないように）
     p.onclick = (e) => { const a = e.target.closest("[data-mx],[data-meal],[data-cloth]"); if(!a) return; e.stopPropagation();
       if(a.dataset.mx !== undefined){ p.hidden = true; p.onclick = null; return; }
       if(a.dataset.meal){ const m = MEALS.find(v => v.id === a.dataset.meal); if(!m || P.money < m.p) return; P.money -= m.p; P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6);
@@ -1344,12 +1347,20 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         ask(it.n + " を " + yen(back) + " で売りますか？ 今月のガソリン代 " + yen(C.gas || 0) + " は引き落としのまま残ります。", "売る", "やめる").then(ok => { if(!ok) return; if(C.gas) (P.bills = P.bills || []).push({ n:"ガソリン代（カード）", a:C.gas, d:dayIdx() });
           P.bank += back; logMoney("車の売却", back, it.n); P.car = null; carMesh(); save("car"); carPanel(); }); } }; }
   // スマホ（メッセージとストーリー）
-  function phonePanel(){ storyInit(); const s = STORY[P.story.i], L = (P.msgs || []).slice(-12).reverse(); (P.msgs || []).forEach(m => { m.n = 0; });
-    let h = '<div class="ls-h"><b>スマホ</b><button type="button" data-x>閉じる</button></div><div class="ls-row"><span>アプリ</span><span><button type="button" data-app="furn">家具の通販</button><button type="button" data-app="car">車</button></span></div><small>' + esc(lvLine()) + "・ストーリー " + P.story.done.length + " / " + STORY.length + " 章</small>" +
-      (s ? '<div class="ls-row"><span>いまの章: ' + esc(s.t) + "<i>" + esc(s.g) + "</i></span></div>" : '<div class="ls-row"><span>ストーリーはすべて終わりました<i>ここからは自由に暮らしてください。</i></span></div>') +
-      "<b>メッセージ</b>" + (L.length ? L.map(m => '<div class="ls-row"><span>' + esc(m.f) + "<i>" + esc(m.x) + "</i></span><span><small>" + esc(dateText(m.d).replace(/（.）/, "")) + " " + hm(m.t) + "</small></span></div>").join("") : "<small>まだありません</small>");
+  function phonePanel(){ storyInit(); const s = STORY[P.story.i], L = (P.msgs || []).slice(-12).reverse(), nw = new Set(L.filter(m => m.n)); (P.msgs || []).forEach(m => { m.n = 0; });
+    // v275: スマホのホーム画面（アプリの並び・いまの章と暮らしレベル・メッセージ）。見た目は okaui.css の .oka-phone
+    const xp = P.xp || 0, lv = lvOf(xp), pct = lv >= LV_MAX ? 100 : Math.round(100 * (xp - lvNeed(lv)) / Math.max(1, lvNeed(lv + 1) - lvNeed(lv)));
+    const app = (k, ic, bg, lab) => '<button type="button" data-app="' + k + '"><i style="background:' + bg + '">' + ic + "</i>" + lab + "</button>";
+    let h = '<div class="ls-h"><b>ホーム</b><button type="button" data-x>閉じる</button></div>' +
+      '<div class="oka-apps">' + app("menu", "👜", "#e0663a", "持ち物・お金") + app("work", "💼", "#2f7fd8", "仕事") + app("house", "🏠", "#2fa36b", "住まい") + app("furn", "🛋", "#b0743a", "家具の通販") + app("car", "🚗", "#5a6474", "車") + app("save", "💾", "#7a59c9", "保存") + "</div>" +
+      '<div class="oka-story"><small>' + esc(lvLine()) + "・ストーリー " + P.story.done.length + " / " + STORY.length + " 章</small>" +
+      (s ? "<strong>" + esc(s.t) + "</strong><small>" + esc(s.g) + "</small>" : "<strong>ストーリーはすべて終わりました</strong><small>ここからは自由に暮らしてください。</small>") + '<div class="oka-lv"><i style="width:' + pct + '%"></i></div></div>' +
+      "<b>メッセージ</b>" + (L.length ? L.map(m => '<div class="oka-msg' + (nw.has(m) ? " new" : "") + '"><i>' + esc(String(m.f || "?").slice(0, 1)) + "</i><div><b>" + esc(m.f) + "<small>" + esc(dateText(m.d).replace(/（.）/, "")) + " " + hm(m.t) + "</small></b><p>" + esc(m.x) + "</p></div></div>").join("") : "<small>まだありません</small>");
     const sp = el("life-shop") || (shopPanel(true, {}), el("life-shop")); shopPanel(false); sp.hidden = false; sp._o = { phone:true }; sp.innerHTML = h;
-    sp.onclick = (e) => { if(e.target.closest("[data-x]")) sp.hidden = true; const a = e.target.closest("[data-app]"); if(a){ if(a.dataset.app === "furn") furnPanel(); else carPanel(); } }; hudTick(true); }
+    sp.onclick = (e) => { if(e.target.closest("[data-x]")) sp.hidden = true; const a = e.target.closest("[data-app]"); if(!a) return; const k = a.dataset.app;
+      if(k === "furn") furnPanel(); else if(k === "car") carPanel(); else if(k === "work") workPanel(); else if(k === "house") housePanel();
+      else if(k === "menu"){ sp.hidden = true; const m = el("life-menu"); if(m) m.hidden = true; lifeMenu(); }
+      else if(k === "save") toast(save("manual") ? "枠 " + slot + " に保存しました。" : "保存できませんでした（ブラウザの保存領域がいっぱいか、使えません）。"); }; hudTick(true); }
   const unread = () => (P.msgs || []).filter(m => m.n).length;
   /* ---------- 仕事・給料・家賃・公共料金（v255） ----------
      求人は家の近くの実在の位置のコンビニ・スーパー。応募すると翌日 10:00〜12:00 にその店で面接、受かると次の日からシフト。

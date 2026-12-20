@@ -3416,8 +3416,10 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   /* ---------- 上の表示（名前・日付・お金） ---------- */
   function hud(){
     let h = el("life-hud"); if(!h){ h = document.createElement("div"); h.id = "life-hud"; document.body.appendChild(h);
-      h.innerHTML = '<div class="lh-n" id="lh-n"></div><div class="lh-d" id="lh-d"></div><div class="lh-m" id="lh-m"></div><div class="lh-j" id="lh-j"></div><div class="lh-s" id="lh-s"></div><button type="button" id="lh-menu">生活メニュー</button>';
-      el("lh-menu").addEventListener("click", () => lifeMenu()); }
+      // v275: 上に時刻（発車標の文字）、名前、お金 3 つ、4 つの調子、下にスマホと生活メニュー（見た目は okaui.css）
+      h.innerHTML = '<div class="lh-d" id="lh-d"></div><div class="lh-n" id="lh-n"></div><div class="lh-m" id="lh-m"></div><div class="lh-j" id="lh-j"></div><div class="lh-s" id="lh-s"></div><div class="lh-btns"><button type="button" id="lh-phone">スマホ</button><button type="button" id="lh-menu">生活メニュー</button></div>';
+      el("lh-menu").addEventListener("click", () => lifeMenu());
+      el("lh-phone").addEventListener("click", () => { const sp = el("life-shop"); if(sp && !sp.hidden && sp._o && sp._o.phone){ sp.hidden = true; return; } const m = el("life-menu"); if(m) m.hidden = true; phonePanel(); }); }
     hudTick(true); d1Render(true);
   }
   let hudKey = "";
@@ -3427,10 +3429,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const st = P.st || { full:0, en:0 };
     const key = day + "|" + Math.floor(t / 60) + "|" + P.money + "|" + P.bank + "|" + (P.ic ? P.ic.bal : "-") + "|" + (P.owe || 0) + "|" + mode + "|" + Math.round(st.full) + "|" + Math.round(st.en) + "|" + Math.round(st.mood ?? 70) + "|" + Math.round(st.clean ?? 80) + "|" + (P.xp || 0) + "|" + ((P.msgs || []).length);
     if(!force && key === hudKey) return; hudKey = key;
-    el("lh-n").textContent = P.name + "（" + (day - (P.d0 || 0) + 1) + "日目）・Lv " + lvOf(P.xp || 0);
-    { const mb = el("lh-menu"), u = unread(); if(mb) mb.textContent = u ? "生活メニュー（新着 " + u + "）" : "生活メニュー"; }
-    el("lh-d").textContent = dateText(day) + " " + hm(t) + (mode === "in" && place ? "・" + (place.kind === "home" ? "家の中" : place.name) : "");
-    el("lh-m").textContent = "財布 " + yen(P.money) + "　銀行 " + yen(P.bank) + (P.ic ? "　" + P.ic.n + " " + yen(P.ic.bal) : "") + (P.owe > 0 ? "　未払い " + yen(P.owe) : "");
+    el("lh-n").innerHTML = esc(P.name) + "<small>" + (day - (P.d0 || 0) + 1) + "日目</small><em>Lv " + lvOf(P.xp || 0) + "</em>";
+    { const pb = el("lh-phone"), u = unread(); if(pb) pb.innerHTML = "スマホ" + (u ? "<em>" + u + "</em>" : ""); }
+    el("lh-d").innerHTML = '<span class="lh-time">' + hm(t) + '</span><span class="lh-date">' + esc(dateText(day)) + "</span>" + (mode === "in" && place ? '<span class="lh-where">' + esc(place.kind === "home" ? "家の中" : place.name) + "</span>" : "");
+    { const c = (k, v) => "<span><small>" + esc(k) + "</small><b>" + yen(v) + "</b></span>";
+      el("lh-m").innerHTML = c("財布", P.money) + c("銀行", P.bank) + (P.ic ? c(P.ic.n, P.ic.bal) : '<span><small>IC カード</small><b>なし</b></span>') + (P.owe > 0 ? '<span class="owe"><small>未払いの運賃（ATM・レジで払えます）</small><b>' + yen(P.owe) + "</b></span>" : ""); }
     { const W = P.work, J = W && W.job && jobOf(W.job.id), n = J && nextShift(); el("lh-j").textContent = n ? "次の仕事 " + (n.d === day ? "今日" : dateText(n.d).replace(/^\d+月/, "")) + " " + J.s + ":00・" + W.job.shop.name : W && W.iv ? "面接 " + dateText(W.iv.d).replace(/^\d+月/, "") + " 10:00・" + W.iv.shop.name : ""; }
     const bar = (v) => '<i style="width:' + Math.round(v) + '%;background:' + (v < 20 ? "#e0533a" : v < 45 ? "#e8b13a" : "#5cc07a") + '"></i>';
     el("lh-s").innerHTML = '<span>満腹</span><b>' + bar(st.full) + '</b><span>体力</span><b>' + bar(st.en) + '</b><span>気分</span><b>' + bar(st.mood ?? 70) + '</b><span>清潔</span><b>' + bar(st.clean ?? 80) + "</b>";
@@ -4081,7 +4084,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(!(o && o.only === "cloth")) h += "<b>レストラン</b>" + (rOpen ? MEALS.map(m => '<div class="ls-row"><span>' + esc(m.n) + ' <i>満腹 +' + m.fill + "</i></span><span>" + yen(m.p) + ' <button type="button" data-meal="' + m.id + '"' + (P.money < m.p ? " disabled" : "") + ">食べる</button></span></div>").join("") : "<small>今は閉まっています。</small>");
     h += "<b>服</b>" + (cOpen ? CLOTHES.map(c => '<div class="ls-row"><span>' + esc(c.n) + (P.outfit === c.id ? " <i>着ている</i>" : "") + "</span><span>" + yen(c.p) + ' <button type="button" data-cloth="' + c.id + '"' + (P.money < c.p || P.outfit === c.id ? " disabled" : "") + ">買って着る</button></span></div>").join("") : "<small>今は閉まっています。</small>");
     h += '<button type="button" data-mx>出る</button>';
-    p.innerHTML = h; p.hidden = false;
+    p._o = { mall:true }; p.innerHTML = h; p.hidden = false;   // v275: 札の種類（前に開いたスマホの種類が残らないように）
     p.onclick = (e) => { const a = e.target.closest("[data-mx],[data-meal],[data-cloth]"); if(!a) return; e.stopPropagation();
       if(a.dataset.mx !== undefined){ p.hidden = true; p.onclick = null; return; }
       if(a.dataset.meal){ const m = MEALS.find(v => v.id === a.dataset.meal); if(!m || P.money < m.p) return; P.money -= m.p; P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6);
@@ -4339,12 +4342,20 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         ask(it.n + " を " + yen(back) + " で売りますか？ 今月のガソリン代 " + yen(C.gas || 0) + " は引き落としのまま残ります。", "売る", "やめる").then(ok => { if(!ok) return; if(C.gas) (P.bills = P.bills || []).push({ n:"ガソリン代（カード）", a:C.gas, d:dayIdx() });
           P.bank += back; logMoney("車の売却", back, it.n); P.car = null; carMesh(); save("car"); carPanel(); }); } }; }
   // スマホ（メッセージとストーリー）
-  function phonePanel(){ storyInit(); const s = STORY[P.story.i], L = (P.msgs || []).slice(-12).reverse(); (P.msgs || []).forEach(m => { m.n = 0; });
-    let h = '<div class="ls-h"><b>スマホ</b><button type="button" data-x>閉じる</button></div><div class="ls-row"><span>アプリ</span><span><button type="button" data-app="furn">家具の通販</button><button type="button" data-app="car">車</button></span></div><small>' + esc(lvLine()) + "・ストーリー " + P.story.done.length + " / " + STORY.length + " 章</small>" +
-      (s ? '<div class="ls-row"><span>いまの章: ' + esc(s.t) + "<i>" + esc(s.g) + "</i></span></div>" : '<div class="ls-row"><span>ストーリーはすべて終わりました<i>ここからは自由に暮らしてください。</i></span></div>') +
-      "<b>メッセージ</b>" + (L.length ? L.map(m => '<div class="ls-row"><span>' + esc(m.f) + "<i>" + esc(m.x) + "</i></span><span><small>" + esc(dateText(m.d).replace(/（.）/, "")) + " " + hm(m.t) + "</small></span></div>").join("") : "<small>まだありません</small>");
+  function phonePanel(){ storyInit(); const s = STORY[P.story.i], L = (P.msgs || []).slice(-12).reverse(), nw = new Set(L.filter(m => m.n)); (P.msgs || []).forEach(m => { m.n = 0; });
+    // v275: スマホのホーム画面（アプリの並び・いまの章と暮らしレベル・メッセージ）。見た目は okaui.css の .oka-phone
+    const xp = P.xp || 0, lv = lvOf(xp), pct = lv >= LV_MAX ? 100 : Math.round(100 * (xp - lvNeed(lv)) / Math.max(1, lvNeed(lv + 1) - lvNeed(lv)));
+    const app = (k, ic, bg, lab) => '<button type="button" data-app="' + k + '"><i style="background:' + bg + '">' + ic + "</i>" + lab + "</button>";
+    let h = '<div class="ls-h"><b>ホーム</b><button type="button" data-x>閉じる</button></div>' +
+      '<div class="oka-apps">' + app("menu", "👜", "#e0663a", "持ち物・お金") + app("work", "💼", "#2f7fd8", "仕事") + app("house", "🏠", "#2fa36b", "住まい") + app("furn", "🛋", "#b0743a", "家具の通販") + app("car", "🚗", "#5a6474", "車") + app("save", "💾", "#7a59c9", "保存") + "</div>" +
+      '<div class="oka-story"><small>' + esc(lvLine()) + "・ストーリー " + P.story.done.length + " / " + STORY.length + " 章</small>" +
+      (s ? "<strong>" + esc(s.t) + "</strong><small>" + esc(s.g) + "</small>" : "<strong>ストーリーはすべて終わりました</strong><small>ここからは自由に暮らしてください。</small>") + '<div class="oka-lv"><i style="width:' + pct + '%"></i></div></div>' +
+      "<b>メッセージ</b>" + (L.length ? L.map(m => '<div class="oka-msg' + (nw.has(m) ? " new" : "") + '"><i>' + esc(String(m.f || "?").slice(0, 1)) + "</i><div><b>" + esc(m.f) + "<small>" + esc(dateText(m.d).replace(/（.）/, "")) + " " + hm(m.t) + "</small></b><p>" + esc(m.x) + "</p></div></div>").join("") : "<small>まだありません</small>");
     const sp = el("life-shop") || (shopPanel(true, {}), el("life-shop")); shopPanel(false); sp.hidden = false; sp._o = { phone:true }; sp.innerHTML = h;
-    sp.onclick = (e) => { if(e.target.closest("[data-x]")) sp.hidden = true; const a = e.target.closest("[data-app]"); if(a){ if(a.dataset.app === "furn") furnPanel(); else carPanel(); } }; hudTick(true); }
+    sp.onclick = (e) => { if(e.target.closest("[data-x]")) sp.hidden = true; const a = e.target.closest("[data-app]"); if(!a) return; const k = a.dataset.app;
+      if(k === "furn") furnPanel(); else if(k === "car") carPanel(); else if(k === "work") workPanel(); else if(k === "house") housePanel();
+      else if(k === "menu"){ sp.hidden = true; const m = el("life-menu"); if(m) m.hidden = true; lifeMenu(); }
+      else if(k === "save") toast(save("manual") ? "枠 " + slot + " に保存しました。" : "保存できませんでした（ブラウザの保存領域がいっぱいか、使えません）。"); }; hudTick(true); }
   const unread = () => (P.msgs || []).filter(m => m.n).length;
   /* ---------- 仕事・給料・家賃・公共料金（v255） ----------
      求人は家の近くの実在の位置のコンビニ・スーパー。応募すると翌日 10:00〜12:00 にその店で面接、受かると次の日からシフト。
@@ -9049,7 +9060,7 @@ const PlayOv = (() => {
   let el = null, bar = null, txt = null, done = false;
   const NAMES = { walk:"徒歩", tram: "路面電車", jr: "JR・新幹線", bus: "路線バス", car: "車・トラック・バイク", heli: "ヘリコプター" };
   function mk(){ if(el || done || PAGE !== "play") return; el = document.createElement("div"); el.id = "playload";
-    el.innerHTML = '<div class="pl-card"><div class="pl-brand">OKADEN <span>岡山シミュレーター</span></div><div class="pl-mode">' + NAMES[PMODE] + '</div><div class="pl-bar"><i></i></div><div class="pl-txt">読み込み中…</div><a class="pl-back" href="./">メニューへ戻る</a></div>';
+    el.innerHTML = '<div class="pl-card"><div class="pl-brand">OKADEN <span>岡山シミュレーター</span></div><div class="pl-mode">' + (PMODE === "walk" && new URLSearchParams(location.search).has("life") ? "岡山で生活" : NAMES[PMODE]) + '</div><div class="pl-bar"><i></i></div><div class="pl-txt">読み込み中…</div><a class="pl-back" href="./">メニューへ戻る</a></div>';
     document.body.appendChild(el); bar = el.querySelector(".pl-bar i"); txt = el.querySelector(".pl-txt"); }
   function set(t, f){ mk(); if(!el) return; if(t) txt.textContent = t; if(f !== undefined) bar.style.width = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + "%"; }
   function hide(){ done = true; if(el){ el.remove(); el = null; } }   // 始めた後のタイルの読み込み（progress）で出し直さない
@@ -22088,7 +22099,7 @@ const MENU = {
   l.addEventListener("scroll", upd, { passive: true }); addEventListener("resize", upd);
   setTimeout(() => { const o = l.querySelector(".mode-opt.on"); if(o && l.scrollWidth > l.clientWidth + 4) l.scrollLeft = Math.max(0, o.offsetLeft - l.clientWidth / 2 + o.offsetWidth / 2); upd(); }, 300); })();
 /* v96: タブの題名に乗り物の名前を出す（いくつも開いていても分かる） */
-try { if(typeof PAGE !== "undefined" && PAGE === "play"){ const T = { tram: "路面電車", jr: "JR・新幹線", bus: "路線バス", car: "車・トラック・バイク", heli: "ヘリコプター", walk: "徒歩" }; document.title = (T[PMODE] || "運転") + " — OKADEN 岡山シミュレーター"; } } catch(e){}
+try { if(typeof PAGE !== "undefined" && PAGE === "play"){ const T = { tram: "路面電車", jr: "JR・新幹線", bus: "路線バス", car: "車・トラック・バイク", heli: "ヘリコプター", walk: "徒歩" }; document.title = (PMODE === "walk" && new URLSearchParams(location.search).has("life") ? "岡山で生活" : T[PMODE] || "運転") + " — OKADEN 岡山シミュレーター"; } } catch(e){}   // v275: 生活は読み込み中も「岡山で生活」
 /* v93: バスの系統（メニュー）。data/bus_menu.json（各社の系統の名前・行き先・停留所）から並べる。最初は西大寺線 */
 S.busKey = (() => { try { return localStorage.getItem("oka_busKey") || "ryobi_saidaiji"; } catch(e){ return "ryobi_saidaiji"; } })();
 (function busMenu(){
@@ -31940,7 +31951,7 @@ const Walk=(()=>{
     const access=wideSession?(W.car||wideSession.lift?null:WestWalk.liftAt(W)?{name:"エレベーター [F]"}:null):stationAccess(); gate.hidden=!access; if(access) gate.textContent=access.name;
     $("walk-bell").hidden=r?.kind!=="bus";
     $("walk-bell").disabled=!r || r.dwell>0 || !!r.requested;
-    $("walk-title").textContent=W.taxi?"タクシー"+(TX.dest?" · "+TX.dest.n+"まで":""):r?r.label+" · "+r.dest+"行き":"徒歩";
+    $("walk-title").textContent=W.taxi?"タクシー"+(TX.dest?" · "+TX.dest.n+"まで":""):r?r.label+" · "+r.dest+"行き":(Life.on?"岡山で生活":"徒歩");   // v275: 生活の時は「岡山で生活」
     { const st=standNear(); TX.standNow=st; const curb=!W.taxi && !W.car && !TX.c && TX.phase!=="call" && !st && Traffic.curbAt(W.x,W.z) && Station.ceil(W.x,W.z,W.y)===null && !platformAt(W.x,W.z);
       const lab=W.taxi?(TX.phase==="drive"?"":"降りる [F]"):txCanBoard()?"タクシーに乗る [F]":TX.phase==="call"||(TX.called&&!txStopped())?"配車を取り消す [H]":TX.c&&!(TX.stand&&!st)?"":(st||curb)?"タクシーを呼ぶ [H]":""; txBtn.hidden=!!wideSession||!lab; txBtn.textContent=tk(lab); }
     let text;
@@ -32883,4 +32894,68 @@ async function bootWideWalk(p){
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
 window.__ROOM_G = ROOM_G; window.__ROOM_U = ROOM_U; window.__Life = Life; window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
+})();
+/* v275 OKADEN UI の配置係（見た目は okaui.css）
+   ・岡山で生活: body に oka-life を付け、右上の板の下端を測って、案内・札・スマホをその下に並べる（--oka-rtop）
+   ・細い画面では上の札（徒歩の操作列）の下端を --oka-top に
+   ・#life-shop の中身が替わったら、種類（life.js の _o）でスマホ（アプリ）とその場の札を分け、スマホは上に時刻の帯、中を .oka-scr で包む
+   ・life.js の作りには手を入れず、id で外から見る（別の作業が機能を足しても見た目がそろうように） */
+(function(){
+  "use strict";
+  const PHONE = ["phone", "furn", "car", "house", "work"];
+  const qs = new URLSearchParams(location.search);
+  const isLife = qs.has("life");
+  const $ = (i) => document.getElementById(i);
+  const vis = (e) => !!e && !e.hidden && e.getClientRects().length > 0;   // 固定位置の要素は offsetParent が null なので使わない
+  let shopObs = null, lastTop = "", lastR = "", lastP = "";
+  function kindOf(sp){ const o = sp._o || {}; return Object.keys(o).find(k => o[k]) || "shop"; }
+  function decorate(sp){
+    const k = kindOf(sp), phone = PHONE.includes(k);
+    if(sp.dataset.kind !== k) sp.dataset.kind = k;
+    sp.classList.toggle("oka-phone", phone);
+    if(!phone) return;
+    const first = sp.firstElementChild;
+    if(first && first.classList.contains("oka-sb") && sp.children[1] && sp.children[1].classList.contains("oka-scr") && sp.children.length === 2) return;
+    const scr = document.createElement("div"); scr.className = "oka-scr";
+    const kids = [...sp.childNodes].filter(n => !(n.classList && (n.classList.contains("oka-sb") || n.classList.contains("oka-scr"))));
+    const old = sp.querySelector(":scope > .oka-scr"); if(old) old.remove();
+    kids.forEach(n => scr.appendChild(n));
+    let sb = sp.querySelector(":scope > .oka-sb"); if(!sb){ sb = document.createElement("div"); sb.className = "oka-sb"; sb.innerHTML = "<b></b><span>5G ▮▮▮▮</span>"; }
+    sp.prepend(sb); sp.appendChild(scr); clock(sp);
+    // アプリの画面には「‹ ホーム」（スマホのホーム画面へ戻る）
+    if(k !== "phone" && window.__Life && window.__Life._phone){ const bk = document.createElement("button"); bk.type = "button"; bk.className = "oka-home"; bk.textContent = "‹ ホーム";
+      bk.addEventListener("click", (e) => { e.stopPropagation(); try { window.__Life._phone(); } catch(_){} }); scr.prepend(bk); }
+  }
+  function clock(sp){ const sb = sp && sp.querySelector(":scope > .oka-sb > b"); if(!sb) return; const t = document.querySelector("#life-hud .lh-time"); const v = t ? t.textContent : ""; if(sb.textContent !== v) sb.textContent = v; }
+  function watchShop(){ const sp = $("life-shop"); if(!sp || shopObs) return;
+    shopObs = new MutationObserver(() => { shopObs.disconnect(); try { decorate(sp); } finally { shopObs.observe(sp, { childList:true }); } });
+    shopObs.observe(sp, { childList:true }); decorate(sp); }
+  function layout(){
+    const b = document.body; if(!b) return;
+    const mob = innerWidth <= 720;
+    let top = 16;
+    if(mob){ const hd = document.querySelector("#walk-ui header"); if(vis(hd)) top = Math.round(hd.getBoundingClientRect().bottom + 8); }
+    const hud = $("life-hud");
+    let rtop = top;
+    if(vis(hud) && !b.classList.contains("life-setup")) rtop = Math.round(hud.getBoundingClientRect().bottom + 10);
+    const T = top + "px", R = rtop + "px";
+    if(T !== lastTop){ lastTop = T; document.documentElement.style.setProperty("--oka-top", T); }
+    if(R !== lastR){ lastR = R; document.documentElement.style.setProperty("--oka-rtop", R); }
+    // 「F：〇〇」の札は、下の徒歩の板と横に重なる時はその上に
+    { const wp = $("walk-panel"); let pb = 120; if(vis(wp)){ const r = wp.getBoundingClientRect(), cx = innerWidth / 2; if(r.right > cx - 140 && r.left < cx + 140) pb = Math.max(pb, Math.round(innerHeight - r.top + 12)); }
+      const P = pb + "px"; if(P !== lastP){ lastP = P; document.documentElement.style.setProperty("--oka-pbot", P); } }
+    const sp = $("life-shop"), mn = $("life-menu");
+    if(sp && !shopObs) watchShop();
+    const spOn = vis(sp), mnOn = vis(mn);
+    b.classList.toggle("oka-sheet", spOn || mnOn);
+    b.classList.toggle("oka-phone-open", spOn && sp.classList.contains("oka-phone"));
+    if(spOn) clock(sp);
+    // 細い画面: 札やスマホを開いている間は、右上の板を時刻とお金だけに
+    b.classList.toggle("oka-hud-min", mob && (spOn || mnOn));
+  }
+  function start(){
+    if(isLife) document.body.classList.add("oka-life");
+    layout(); setInterval(layout, 200); addEventListener("resize", layout);
+  }
+  if(document.body) start(); else addEventListener("DOMContentLoaded", start);
 })();

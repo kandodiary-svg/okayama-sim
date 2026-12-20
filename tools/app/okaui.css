@@ -1,0 +1,282 @@
+/* v275 OKADEN UI（全モード共通の見た目）
+   ・色・文字・角の丸み・余白をここで一つに決め、徒歩・岡山で生活の画面をそろえる
+   ・life.js の CSS（#life-css）は実行中に head の最後へ足されるので、ここは「html body」を前に付けて強くしている
+   ・形の決まり: 板（パネル）= 墨色のすりガラス、ボタン = 角丸 10px、時刻 = 発車標と同じ橙のドット文字、決定 = 岡電の朱
+   ・生活モードのアプリ（スマホ・家具・車・住まい・仕事）は白い画面のスマホ枠、店・台所などその場の操作は墨色の札 */
+:root{
+  --oka-ink:#121a24; --oka-ink-a:rgba(14,20,29,.9); --oka-ink-2:#1d2836; --oka-ink-3:#283546;
+  --oka-line:rgba(255,255,255,.13); --oka-line-2:rgba(255,255,255,.22);
+  --oka-paper:#eef2f6; --oka-dim:#a3afbf; --oka-mute:#75819a;
+  --oka-red:#d5482a; --oka-red-hi:#e85a39; --oka-red-lo:#a9351c;
+  --oka-led:#ffb43c; --oka-blue:#5fb3ff; --oka-ok:#4cc38a; --oka-warn:#f0b33a; --oka-bad:#ef5b4b;
+  --oka-screen:#f6f7f9; --oka-screen-2:#ffffff; --oka-screen-ink:#18202b; --oka-screen-dim:#5d6878; --oka-screen-line:#e1e5eb;
+  --oka-r:14px; --oka-r-s:10px;
+  --oka-sans:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo UI","Noto Sans JP",system-ui,sans-serif;
+  --oka-shadow:0 12px 36px rgba(0,0,0,.42);
+  --oka-top:16px; --oka-rtop:16px;
+}
+
+/* ---------- 板（パネル）とボタンの共通の形 ---------- */
+html body #walk-ui{ font-family:var(--oka-sans); color:var(--oka-paper); }
+html body #walk-ui header, html body #walk-panel, html body #walk-taxi{
+  background:var(--oka-ink-a); border:1px solid var(--oka-line); border-radius:var(--oka-r);
+  -webkit-backdrop-filter:blur(10px) saturate(1.2); backdrop-filter:blur(10px) saturate(1.2); box-shadow:var(--oka-shadow); }
+html body #walk-ui button{ background:rgba(255,255,255,.07); color:var(--oka-paper); border:1px solid var(--oka-line-2); border-radius:var(--oka-r-s); font-weight:600; transition:background .12s,border-color .12s; }
+html body #walk-ui button:hover:not(:disabled){ background:rgba(255,255,255,.14); border-color:rgba(255,255,255,.34); }
+html body #walk-ui button:focus-visible{ outline:2px solid var(--oka-led); outline-offset:2px; }
+html body #walk-ui header strong{ font-size:15px; font-weight:800; letter-spacing:.02em; }
+html body #walk-ui header .walk-ck b{ font-family:'OkadenDot',var(--oka-sans); color:var(--oka-led); font-weight:400; letter-spacing:.04em; }
+html body #walk-ui header .walk-ck i{ color:var(--oka-dim); }
+html body #walk-status{ font-size:15px; font-weight:700; }
+html body #walk-nearby, html body #walk-panel small{ color:var(--oka-dim); }
+html body #walk-keys summary{ color:var(--oka-dim); }
+html body #walk-board{ background:#080b10; border-color:#2a3442; border-radius:var(--oka-r-s); }
+html body #walk-panel #walk-action:not([hidden]), html body #walk-taxi-btn{ background:var(--oka-red)!important; border-color:var(--oka-red-hi)!important; color:#fff; }
+html body #walk-taxi input{ background:#0b1119; border:1px solid var(--oka-line-2); border-radius:var(--oka-r-s); color:var(--oka-paper); }
+html body #walk-touch button, html body #walk-quick button{ background:var(--oka-ink-a)!important; border-color:var(--oka-line-2)!important; }
+html body #walk-quick button.hot{ background:var(--oka-red)!important; border-color:var(--oka-red-hi)!important; }
+html body .locchip{ background:var(--oka-ink-a); border:1px solid var(--oka-line); border-radius:999px; color:var(--oka-paper); font-family:var(--oka-sans);
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); padding:4px 12px; }
+html body .locchip b{ color:var(--oka-led); }
+html body .locchip i{ color:var(--oka-mute); }
+
+/* 読み込み中の画面（全モード） */
+html body #playload .pl-card{ background:var(--oka-ink); border:1px solid var(--oka-line); border-radius:18px; }
+html body #playload .pl-bar i{ background:var(--oka-led); }
+html body #playload .pl-mode{ letter-spacing:.02em; }
+
+
+/* 一時停止・メニューへ戻るの確かめ（全モード） */
+html body #pause-ov{ background:rgba(4,7,12,.45)!important; -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); }
+html body #pause-ov > div{ background:var(--oka-ink)!important; border:1px solid var(--oka-line-2)!important; border-radius:18px!important; color:var(--oka-paper)!important; padding:22px 30px 20px!important; box-shadow:0 24px 60px rgba(0,0,0,.55); font-family:var(--oka-sans); }
+html body #pause-ov b{ font-size:22px!important; letter-spacing:.06em!important; }
+html body #pause-ov small{ color:var(--oka-dim)!important; }
+html body #pause-ov button{ font:700 14px var(--oka-sans)!important; border-radius:var(--oka-r-s)!important; border:1px solid var(--oka-line-2)!important; background:rgba(255,255,255,.07)!important; color:var(--oka-paper)!important; }
+html body #pause-ov button:first-child{ background:var(--oka-red)!important; border-color:var(--oka-red-hi)!important; color:#fff!important; }
+html body #home-confirm{ background:rgba(4,7,12,.55); }
+html body #home-confirm .hc-card{ background:var(--oka-ink); border:1px solid var(--oka-line-2); border-radius:18px; color:var(--oka-paper); font-family:var(--oka-sans); padding:22px 22px 18px; }
+html body #home-confirm p{ color:var(--oka-dim); }
+html body #home-confirm button{ height:42px; border-radius:var(--oka-r-s); border:1px solid var(--oka-line-2); background:rgba(255,255,255,.07); color:var(--oka-paper); font-family:var(--oka-sans); }
+html body #home-confirm button.go{ background:var(--oka-red); border-color:var(--oka-red-hi); color:#fff; }
+
+/* ---------- 岡山で生活 ---------- */
+/* 生活では「徒歩」の札・地名の前の「徒歩」・時計を出さない（右上の生活の板に日付と時刻がある） */
+html body.oka-life #walk-ui header .walk-ck{ display:none; }
+html body.oka-life .locchip b, html body.oka-life .locchip b + i{ display:none; }
+
+/* 右上の生活の板 */
+html body #life-hud{
+  top:var(--oka-top); right:16px; width:300px; min-width:0; padding:0; overflow:hidden;
+  background:var(--oka-ink-a); color:var(--oka-paper); border:1px solid var(--oka-line); border-radius:var(--oka-r);
+  -webkit-backdrop-filter:blur(10px) saturate(1.2); backdrop-filter:blur(10px) saturate(1.2); box-shadow:var(--oka-shadow);
+  font:13px/1.45 var(--oka-sans); font-variant-numeric:tabular-nums; }
+html body #life-hud .lh-d{ display:flex; align-items:baseline; gap:10px; padding:10px 14px 8px; background:#080b10; border-bottom:2px solid var(--oka-red); opacity:1; }
+html body #life-hud .lh-time{ font-family:'OkadenDot',var(--oka-sans); font-size:30px; line-height:1; color:var(--oka-led); letter-spacing:.05em; text-shadow:0 0 12px rgba(255,180,60,.35); }
+html body #life-hud .lh-date{ font-size:13px; font-weight:700; color:var(--oka-paper); }
+html body #life-hud .lh-where{ margin-left:auto; font-size:12px; color:var(--oka-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px; }
+html body #life-hud .lh-n{ padding:9px 14px 0; font-size:14px; font-weight:800; color:var(--oka-paper); display:flex; gap:8px; align-items:baseline; }
+html body #life-hud .lh-n small{ font-size:12px; font-weight:600; color:var(--oka-dim); }
+html body #life-hud .lh-n em{ margin-left:auto; font-style:normal; font-size:12px; font-weight:800; color:#fff; background:var(--oka-ink-3); border-radius:6px; padding:1px 7px; }
+html body #life-hud .lh-m{ display:grid; grid-template-columns:repeat(3,1fr); gap:1px; margin:8px 14px 0; border-radius:var(--oka-r-s); overflow:hidden; background:var(--oka-line); color:inherit; font-size:inherit; font-weight:inherit; }
+html body #life-hud .lh-m span{ display:block; background:var(--oka-ink-2); padding:5px 8px 6px; min-width:0; }
+html body #life-hud .lh-m small{ display:block; font-size:11px; color:var(--oka-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+html body #life-hud .lh-m b{ display:block; font-size:15px; font-weight:800; color:var(--oka-paper); white-space:nowrap; letter-spacing:-.01em; }
+html body #life-hud .lh-m span.owe{ grid-column:1/-1; background:#3a1712; } html body #life-hud .lh-m span.owe b{ color:#ffb1a3; }
+html body #life-hud .lh-j{ margin:8px 14px 0; padding:5px 9px; border-radius:8px; background:rgba(76,195,138,.12); color:#9be4bf; font-size:12px; }
+html body #life-hud .lh-j:empty{ display:none; }
+html body #life-hud .lh-s{ grid-template-columns:repeat(2,auto 1fr); gap:6px 8px; margin:10px 14px 0; font-size:11.5px; color:var(--oka-dim); }
+html body #life-hud .lh-s b{ height:6px; border-radius:3px; background:rgba(255,255,255,.1); }
+html body #life-hud .lh-btns{ display:flex; gap:6px; padding:10px 14px 12px; }
+html body #life-hud button{ flex:1; margin:0; padding:8px 10px; border-radius:var(--oka-r-s); border:1px solid var(--oka-line-2); background:rgba(255,255,255,.07); color:var(--oka-paper); font:700 13px/1.2 var(--oka-sans); cursor:pointer; position:relative; }
+html body #life-hud button:hover{ background:rgba(255,255,255,.14); }
+html body #life-hud button:focus-visible{ outline:2px solid var(--oka-led); outline-offset:2px; }
+html body #life-hud button em{ position:absolute; top:-6px; right:-4px; min-width:18px; height:18px; border-radius:9px; background:var(--oka-red); color:#fff; font:800 11px/18px var(--oka-sans); font-style:normal; padding:0 5px; box-shadow:0 0 0 2px var(--oka-ink); }
+
+/* 自分の車で走っている間（v273）: 右側は車の計器なので、板は左上へ */
+html body.life-drive #life-hud{ top:62px; left:14px; right:auto; }
+
+/* 岡山の初日（案内） */
+html body #life-d1{ top:var(--oka-rtop); right:16px; width:300px; padding:10px 14px 12px; background:var(--oka-ink-a); color:var(--oka-paper);
+  border:1px solid var(--oka-line); border-left:3px solid var(--oka-blue); border-radius:var(--oka-r); box-shadow:var(--oka-shadow);
+  -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); font:13px/1.5 var(--oka-sans); }
+html body #life-d1 .d1-h{ font-weight:800; font-size:13.5px; }
+html body #life-d1 .d1-b{ border:1px solid var(--oka-line-2); background:rgba(255,255,255,.06); color:var(--oka-paper); border-radius:8px; font:600 12px var(--oka-sans); padding:3px 9px; }
+html body #life-d1 ol{ padding-left:20px; margin:4px 0 0; }
+html body #life-d1 li{ opacity:1; color:var(--oka-mute); }
+html body #life-d1 li.ok{ opacity:1; color:var(--oka-mute); }
+html body #life-d1 li.now{ color:var(--oka-paper); font-weight:800; }
+html body #life-d1 li.now::marker{ color:var(--oka-blue); }
+html body #life-d1 .d1-t{ margin-top:8px; padding:7px 9px; border-radius:var(--oka-r-s); background:rgba(95,179,255,.12); color:#cfe6ff; }
+html body #life-d1 .d1-a{ color:var(--oka-blue); font-size:16px; }
+html body #life-d1 small{ color:var(--oka-dim); margin-top:5px; }
+html body.oka-sheet #life-d1{ display:none; }
+
+/* 生活メニューと、その場の札（店の棚・レジ・ATM・台所・フードコートなど） */
+html body #life-menu, html body #life-shop{
+  top:var(--oka-rtop); right:16px; bottom:auto; width:min(360px,calc(100% - 32px)); max-height:calc(100% - var(--oka-rtop) - 16px); overflow:auto; overscroll-behavior:contain;
+  background:var(--oka-ink-a); color:var(--oka-paper); border:1px solid var(--oka-line); border-radius:var(--oka-r); box-shadow:var(--oka-shadow);
+  -webkit-backdrop-filter:blur(12px) saturate(1.2); backdrop-filter:blur(12px) saturate(1.2); padding:14px 16px 16px; font:14px/1.5 var(--oka-sans);
+  scrollbar-width:thin; scrollbar-color:var(--oka-ink-3) transparent; }
+html body #life-menu .lm-t{ margin:16px 0 6px; font-size:12px; font-weight:800; color:var(--oka-dim); letter-spacing:.04em; }
+html body #life-menu .lm-t:first-child{ margin-top:0; font-size:16px; color:var(--oka-paper); letter-spacing:0; }
+html body #life-menu small{ display:block; color:var(--oka-dim); font-size:12.5px; line-height:1.6; }
+html body #life-menu button{ display:block; width:100%; text-align:left; margin:6px 0 0; padding:10px 12px; border-radius:var(--oka-r-s);
+  border:1px solid var(--oka-line); background:var(--oka-ink-2); color:var(--oka-paper); font:600 14px/1.35 var(--oka-sans); cursor:pointer; }
+html body #life-menu button:hover{ background:var(--oka-ink-3); border-color:var(--oka-line-2); }
+html body #life-menu button:focus-visible, html body #life-shop button:focus-visible{ outline:2px solid var(--oka-led); outline-offset:2px; }
+html body #life-shop > b, html body #life-shop .ls-h b{ display:block; font-size:17px; font-weight:800; margin:0 0 6px; color:var(--oka-paper); padding-right:34px; }
+html body #life-shop .ls-h{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; }
+html body #life-shop .ls-h b{ margin:0; padding:0; }
+html body #life-shop small{ color:var(--oka-dim); font-size:12.5px; line-height:1.6; margin:6px 0 10px; }
+html body #life-shop .ls-row{ padding:9px 0; border-bottom:1px solid var(--oka-line); gap:10px; font-variant-numeric:tabular-nums; }
+html body #life-shop .ls-row > span:first-child{ min-width:0; }
+html body #life-shop .ls-row i{ display:block; color:var(--oka-dim); font-size:12px; line-height:1.5; }
+html body #life-shop .ls-row > span:last-child{ flex:none; text-align:right; font-weight:700; }
+html body #life-shop .ls-sum{ font-size:18px; }
+html body #life-shop button{ margin:3px 0 3px 4px; padding:7px 12px; border-radius:var(--oka-r-s); border:1px solid var(--oka-line-2);
+  background:rgba(255,255,255,.08); color:var(--oka-paper); font:700 13px/1.2 var(--oka-sans); cursor:pointer; }
+html body #life-shop button:hover:not(:disabled){ background:rgba(255,255,255,.16); }
+html body #life-shop button:disabled{ opacity:.4; cursor:default; }
+html body #life-shop button.hot{ display:block; width:100%; margin:12px 0 0; padding:12px; background:var(--oka-red); border-color:var(--oka-red-hi); color:#fff; font-size:15px; }
+html body #life-shop button.hot:hover:not(:disabled){ background:var(--oka-red-hi); }
+html body #life-shop .ls-x{ position:absolute; right:10px; top:10px; width:32px; height:32px; margin:0; padding:0; border-radius:50%; border:0; background:rgba(255,255,255,.08); font-size:18px; line-height:32px; text-align:center; }
+
+/* スマホ（アプリの画面）。data-kind は okaui.js が付ける */
+html body #life-shop.oka-phone{
+  width:340px; padding:0; overflow:hidden; display:flex; flex-direction:column; max-height:none; height:min(660px,calc(100% - var(--oka-rtop) - 16px));
+  background:var(--oka-screen); color:var(--oka-screen-ink); border:9px solid #0a0e14; border-radius:34px; -webkit-backdrop-filter:none; backdrop-filter:none;
+  box-shadow:0 0 0 1px #3a4554, 0 22px 60px rgba(0,0,0,.55); }
+html body #life-shop.oka-phone > .oka-sb{ flex:none; display:flex; justify-content:space-between; align-items:center; padding:9px 22px 5px; font:700 12.5px var(--oka-sans); color:var(--oka-screen-ink); font-variant-numeric:tabular-nums; }
+html body #life-shop.oka-phone > .oka-sb b{ font-size:13px; margin:0; padding:0; } html body #life-shop.oka-phone > .oka-sb span{ font-size:10.5px; letter-spacing:.02em; color:var(--oka-screen-dim); }
+html body #life-shop.oka-phone > .oka-scr{ flex:1; overflow:auto; padding:0 16px 18px; overscroll-behavior:contain; }
+html body #life-shop.oka-phone::after{ content:""; flex:none; align-self:center; width:110px; height:4px; border-radius:2px; background:#11161d; margin:6px 0 8px; opacity:.85; }
+html body #life-shop.oka-phone b, html body #life-shop.oka-phone .ls-h b{ color:var(--oka-screen-ink); }
+html body #life-shop.oka-phone .ls-h{ position:sticky; top:0; z-index:1; background:var(--oka-screen); padding:6px 0 8px; margin:0 0 4px; border-bottom:1px solid var(--oka-screen-line); }
+html body #life-shop.oka-phone .ls-h b{ font-size:20px; }
+html body #life-shop.oka-phone > .oka-scr > b{ display:block; font-size:13px; font-weight:800; color:var(--oka-screen-dim); margin:16px 0 4px; }
+html body #life-shop.oka-phone small{ color:var(--oka-screen-dim); }
+html body #life-shop.oka-phone .oka-scr > .ls-x + b, html body #life-shop.oka-phone .oka-scr > .oka-home + .ls-x + b{ font-size:20px; color:var(--oka-screen-ink); margin:4px 0 4px; padding-right:40px; }
+html body #life-shop.oka-phone .oka-home{ display:inline-block; margin:2px 0 4px; padding:4px 0; border:0; background:none!important; color:var(--oka-red); font:700 14px var(--oka-sans); }
+html body #life-shop.oka-phone .ls-row{ border-bottom-color:var(--oka-screen-line); background:var(--oka-screen-2); margin:0 -16px; padding:11px 16px; }
+html body #life-shop.oka-phone .ls-row i{ color:var(--oka-screen-dim); }
+html body #life-shop.oka-phone button{ background:#e9edf2; border-color:#d4dae2; color:var(--oka-screen-ink); }
+html body #life-shop.oka-phone button:hover:not(:disabled){ background:#dde3ea; }
+html body #life-shop.oka-phone button.hot{ background:var(--oka-red); border-color:var(--oka-red); color:#fff; }
+html body #life-shop.oka-phone .ls-x{ top:30px; right:14px; background:#e9edf2; color:var(--oka-screen-ink); z-index:2; }
+html body #life-shop.oka-phone [data-x]:not(.ls-x){ background:transparent; border:0; color:var(--oka-red); padding:6px 0 6px 8px; }
+/* スマホのホーム画面: アプリの列を大きなボタンに */
+html body #life-shop.oka-phone .oka-apps{ display:grid; grid-template-columns:repeat(3,1fr); gap:12px 8px; margin:10px 0 6px; }
+html body #life-shop.oka-phone .oka-apps button{ margin:0; padding:0; border:0; background:none; display:flex; flex-direction:column; align-items:center; gap:6px; font:600 11.5px/1.25 var(--oka-sans); color:var(--oka-screen-ink); text-align:center; }
+html body #life-shop.oka-phone .oka-apps button:hover{ background:none; }
+html body #life-shop.oka-phone .oka-apps i{ width:54px; height:54px; border-radius:15px; display:grid; place-items:center; font-style:normal; font-size:24px; color:#fff; box-shadow:0 2px 6px rgba(20,30,40,.18); }
+html body #life-shop.oka-phone .oka-apps button em{ position:absolute; }
+html body #life-shop.oka-phone .oka-story{ margin:8px 0 2px; padding:12px 14px; border-radius:14px; background:#fff; border:1px solid var(--oka-screen-line); }
+html body #life-shop.oka-phone .oka-story small{ margin:0; }
+html body #life-shop.oka-phone .oka-story strong{ display:block; font-size:15px; margin:2px 0; }
+html body #life-shop.oka-phone .oka-lv{ height:6px; border-radius:3px; background:#e4e8ee; overflow:hidden; margin-top:8px; } html body #life-shop.oka-phone .oka-lv i{ display:block; height:100%; background:var(--oka-red); }
+html body #life-shop.oka-phone .oka-msg{ display:flex; gap:10px; padding:10px 0; border-bottom:1px solid var(--oka-screen-line); }
+html body #life-shop.oka-phone .oka-msg > i{ flex:none; width:36px; height:36px; border-radius:50%; display:grid; place-items:center; background:#dfe6ee; font-style:normal; font-weight:800; color:#47546a; font-size:14px; }
+html body #life-shop.oka-phone .oka-msg div{ min-width:0; flex:1; } html body #life-shop.oka-phone .oka-msg b{ font-size:13.5px; margin:0; display:flex; justify-content:space-between; gap:6px; }
+html body #life-shop.oka-phone .oka-msg b small{ margin:0; font-weight:500; font-size:11px; }
+html body #life-shop.oka-phone .oka-msg p{ margin:2px 0 0; font-size:13px; line-height:1.5; color:#2f3a49; }
+html body #life-shop.oka-phone .oka-msg.new b::after{ content:""; width:8px; height:8px; border-radius:50%; background:var(--oka-red); align-self:center; flex:none; }
+
+/* 店などに入っている時: 前後の矢印・できること・説明 */
+html body #life-in .li-help{ top:var(--oka-top); background:var(--oka-ink-a); border:1px solid var(--oka-line); border-radius:999px; padding:6px 14px; font:12.5px var(--oka-sans); color:var(--oka-dim);
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+html body #life-in .li-acts{ left:16px; bottom:16px; gap:8px; max-width:320px; }
+html body #life-in .li-acts b{ display:inline-block; align-self:flex-start; padding:5px 10px; border-radius:8px; background:var(--oka-ink-a); color:var(--oka-paper); text-shadow:none; font:700 13px var(--oka-sans); }
+html body #life-in .li-acts button{ background:var(--oka-ink-a); color:var(--oka-paper); border:1px solid var(--oka-line-2); border-radius:12px; padding:11px 14px; font:600 14px/1.3 var(--oka-sans);
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); box-shadow:0 6px 18px rgba(0,0,0,.35); }
+html body #life-in .li-acts button:hover{ background:var(--oka-ink-2); }
+html body #life-in .li-acts button.hot{ background:var(--oka-red); border-color:var(--oka-red-hi); color:#fff; font-weight:800; }
+html body #life-in .li-pad{ right:16px; bottom:16px; grid-template-columns:repeat(3,54px); }
+html body #life-in .li-pad button{ height:54px; border-radius:14px; border:1px solid var(--oka-line-2); background:var(--oka-ink-a); color:var(--oka-paper); font-size:20px;
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+html body.oka-sheet #life-in .li-pad{ right:calc(min(360px,100% - 32px) + 32px); }
+html body.oka-sheet.oka-phone-open #life-in .li-pad{ right:388px; }
+
+/* 「F：〇〇に入る」 */
+html body #life-prompt{ bottom:var(--oka-pbot,120px); padding:9px 16px 9px 9px; border-radius:999px; background:var(--oka-ink-a); border:1px solid var(--oka-line-2);
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); box-shadow:var(--oka-shadow); font:700 15px var(--oka-sans); color:var(--oka-paper); }
+html body #life-prompt kbd{ display:inline-block; min-width:26px; text-align:center; background:var(--oka-paper); color:var(--oka-ink); border-radius:7px; padding:2px 7px; margin-right:9px; font:800 13px var(--oka-sans); box-shadow:0 2px 0 #9aa5b4; }
+
+/* お知らせ・確かめる・寝る・仕事中・暗転 */
+html body #life-toast{ top:calc(var(--oka-top) + 84px); padding:11px 18px; border-radius:var(--oka-r); background:var(--oka-ink-a); border:1px solid var(--oka-line-2); color:var(--oka-paper);
+  font:600 14.5px/1.55 var(--oka-sans); max-width:min(560px,86vw); box-shadow:var(--oka-shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+html body #life-ask{ background:rgba(4,7,12,.55); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); font-family:var(--oka-sans); }
+html body #life-ask .la-box{ background:var(--oka-ink); color:var(--oka-paper); border:1px solid var(--oka-line-2); border-radius:18px; padding:22px 22px 18px; max-width:min(440px,90vw); box-shadow:0 24px 60px rgba(0,0,0,.6); }
+html body #life-ask p{ font-size:15.5px; line-height:1.7; margin:0 0 18px; }
+html body #life-ask button{ padding:11px 18px; border-radius:var(--oka-r-s); border:1px solid var(--oka-line-2); background:rgba(255,255,255,.07); color:var(--oka-paper); font:700 14px var(--oka-sans); }
+html body #life-ask .la-ok{ background:var(--oka-red); border-color:var(--oka-red-hi); color:#fff; }
+html body #life-sleep, html body #life-work{ background:rgba(6,9,15,.82); font-family:var(--oka-sans); }
+html body #life-sleep button, html body #life-work button{ padding:12px 26px; border-radius:var(--oka-r-s); background:var(--oka-red); font:800 15px var(--oka-sans); }
+html body #life-fade{ font-family:var(--oka-sans); }
+
+/* はじめの準備（名前・見た目・家・確認） */
+html body #life-ui{ font-family:var(--oka-sans); color:var(--oka-paper); }
+html body #life-ui .lf-card{ left:16px; top:16px; bottom:16px; width:min(420px,calc(100% - 32px)); padding:22px 22px 0; background:var(--oka-ink-a); border:1px solid var(--oka-line); border-radius:18px;
+  box-shadow:var(--oka-shadow); -webkit-backdrop-filter:blur(14px) saturate(1.2); backdrop-filter:blur(14px) saturate(1.2); display:flex; flex-direction:column; overflow:auto; overflow-x:hidden; scrollbar-width:thin; scrollbar-color:var(--oka-ink-3) transparent; }
+html body #life-ui h2{ font-family:var(--oka-sans); font-size:24px; font-weight:800; letter-spacing:.01em; margin:0 0 6px; color:#fff; }
+html body #life-ui .lf-sub{ color:var(--oka-dim); font-size:13.5px; line-height:1.6; margin:0 0 16px; }
+html body #life-ui .lf-steps{ gap:6px; margin:0 0 18px; } html body #life-ui .lf-steps i{ height:4px; background:var(--oka-ink-3); } html body #life-ui .lf-steps i.on{ background:var(--oka-red); }
+html body #life-ui label.lf-f{ margin:16px 0 7px; font-size:12.5px; font-weight:700; color:var(--oka-dim); }
+html body #life-ui input[type=text], html body #life-ui select{ padding:11px 12px; border:1px solid var(--oka-line-2); border-radius:var(--oka-r-s); background:#0b1119; color:var(--oka-paper); font:500 15px var(--oka-sans); }
+html body #life-ui input[type=text]:focus, html body #life-ui select:focus{ outline:none; border-color:var(--oka-led); box-shadow:0 0 0 3px rgba(255,180,60,.22); }
+html body #life-ui select option{ background:var(--oka-ink); color:var(--oka-paper); }
+html body #life-ui input[type=range]{ accent-color:var(--oka-red); }
+html body #life-ui .lf-row{ gap:8px; }
+html body #life-ui .lf-opt{ padding:9px 14px; border:1px solid var(--oka-line-2); border-radius:var(--oka-r-s); background:rgba(255,255,255,.06); color:var(--oka-paper); font:600 14px var(--oka-sans); }
+html body #life-ui .lf-opt:hover{ background:rgba(255,255,255,.12); }
+html body #life-ui .lf-opt.on{ border-color:var(--oka-red-hi); background:rgba(213,72,42,.22); color:#fff; font-weight:800; }
+html body #life-ui .lf-sw{ width:32px; height:32px; padding:0; border:2px solid rgba(255,255,255,.25); }
+html body #life-ui .lf-sw.on{ outline:2px solid var(--oka-led); outline-offset:3px; }
+html body #life-ui .lf-home{ margin:0 0 10px; padding:13px 14px; border:1px solid var(--oka-line); border-radius:12px; background:var(--oka-ink-2); color:var(--oka-paper); font:14px var(--oka-sans); }
+html body #life-ui .lf-home:hover{ border-color:var(--oka-line-2); background:var(--oka-ink-3); }
+html body #life-ui .lf-home.on{ border-color:var(--oka-red-hi); background:linear-gradient(0deg,rgba(213,72,42,.14),rgba(213,72,42,.14)),var(--oka-ink-2); box-shadow:inset 3px 0 0 var(--oka-red); }
+html body #life-ui .lf-home b{ font-size:16px; font-weight:800; }
+html body #life-ui .lf-home .lf-rent{ color:var(--oka-led); font-weight:800; font-size:15px; font-variant-numeric:tabular-nums; }
+html body #life-ui .lf-home small{ color:var(--oka-dim); font-size:12.5px; line-height:1.6; margin-top:5px; }
+html body #life-ui .lf-note{ color:var(--oka-mute); font-size:12px; line-height:1.65; }
+html body #life-ui .lf-sum div{ border-bottom:1px solid var(--oka-line); padding:9px 0; gap:12px; font-size:14px; }
+html body #life-ui .lf-sum span{ color:var(--oka-dim); flex:none; } html body #life-ui .lf-sum b{ text-align:right; }
+html body #life-ui .lf-nav{ position:sticky; bottom:0; margin:auto -22px 0; padding:14px 22px 18px; background:linear-gradient(rgba(14,20,29,0),var(--oka-ink) 30%); gap:8px; }
+html body #life-ui .lf-go{ padding:13px; border-radius:12px; background:var(--oka-red); font:800 16px var(--oka-sans); box-shadow:0 6px 18px rgba(213,72,42,.35); }
+html body #life-ui .lf-go:hover:not(:disabled){ background:var(--oka-red-hi); }
+html body #life-ui .lf-back{ padding:13px 18px; border-radius:12px; border:1px solid var(--oka-line-2); background:rgba(255,255,255,.06); color:var(--oka-paper); font:700 15px var(--oka-sans); }
+
+/* メニュー（index.html）の保存枠。メニューは白い画面なので、濃い文字に */
+html body #life-note .ln-slot{ border:1px solid #d6dbe2; border-radius:12px; color:#18202b; }
+html body #life-note .ln-slot.on{ border-color:var(--oka-red); background:#fff4f0; box-shadow:inset 3px 0 0 var(--oka-red); }
+html body #life-note .ln-slot .ln-x button{ color:#18202b; background:#fff; border-color:#cfd5dd; }
+
+/* 閉じた札・スマホは出さない（上の display の指定より強く） */
+html body #life-shop[hidden], html body #life-menu[hidden], html body #life-d1[hidden], html body #life-in[hidden], html body #life-prompt[hidden]{ display:none!important; }
+/* 家・店の中では外の地名を出さない */
+html body.life-indoor .locchip{ display:none!important; }
+
+/* ---------- 細い画面（スマホ） ---------- */
+@media (max-width:720px){
+  html body #life-hud{ top:var(--oka-top); right:8px; left:auto; bottom:auto; width:min(250px,calc(100% - 16px)); font-size:12px; }
+  html body #life-hud .lh-d{ padding:7px 10px 6px; } html body #life-hud .lh-time{ font-size:22px; }
+  html body #life-hud .lh-n{ padding:6px 10px 0; font-size:13px; }
+  html body #life-hud .lh-m{ margin:6px 10px 0; } html body #life-hud .lh-m b{ font-size:13px; }
+  html body #life-hud .lh-s{ margin:7px 10px 0; gap:4px 6px; font-size:10.5px; }
+  html body #life-hud .lh-j{ margin:6px 10px 0; }
+  html body #life-hud .lh-btns{ padding:8px 10px 9px; } html body #life-hud button{ padding:7px 6px; font-size:12px; }
+  html body.oka-hud-min #life-hud .lh-n, html body.oka-hud-min #life-hud .lh-j, html body.oka-hud-min #life-hud .lh-s{ display:none; }
+  html body #life-d1{ top:var(--oka-rtop); bottom:auto; right:8px; width:min(250px,calc(100% - 16px)); padding:8px 10px; font-size:12px; }
+  html body #life-d1 ol, html body #life-d1 small{ display:none; } html body #life-d1 .d1-t{ margin-top:6px; padding:5px 8px; }
+  html body.oka-life #walk-keys{ display:none; }
+  html body #life-menu, html body #life-shop{ top:auto; bottom:8px; left:8px; right:8px; width:auto; max-height:min(72vh,calc(100% - var(--oka-rtop) - 8px)); border-radius:18px; }
+  html body #life-shop.oka-phone{ left:50%; right:auto; transform:translateX(-50%); width:min(340px,calc(100% - 16px)); height:min(620px,calc(100% - var(--oka-top) - 16px)); top:auto; bottom:8px; }
+  html body #life-ui .lf-card{ top:auto; bottom:8px; left:8px; right:8px; width:auto; max-height:62vh; padding:16px 16px 0; }
+  html body #life-ui h2{ font-size:20px; }
+  html body #life-ui .lf-nav{ margin:auto -16px 0; padding:12px 16px 14px; }
+  html body.oka-sheet #life-in .li-pad, html body.oka-sheet.oka-phone-open #life-in .li-pad{ display:none; }
+  html body #life-in .li-acts{ left:8px; bottom:8px; max-width:calc(100% - 200px); }
+  html body #life-in .li-pad{ right:8px; bottom:8px; grid-template-columns:repeat(3,48px); } html body #life-in .li-pad button{ height:48px; }
+  html body #life-in .li-help{ display:none; }
+  html body #life-toast{ top:calc(var(--oka-top) + 8px); }
+}
+@media (prefers-reduced-motion:reduce){ html body #life-toast, html body #life-fade{ transition:none; } }
