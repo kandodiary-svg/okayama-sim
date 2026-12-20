@@ -1,4 +1,4 @@
-# v280: イオンモール岡山（試し）1 階の食品売り場（イオンスタイル）。
+# v282: イオンモール岡山（試し）1 階の食品売り場（イオンスタイル）。
 # もとの形は、ユーザーが ChatGPT で作って渡してくれた食品売り場の単体モデル
 #   okayama-commercial-v5-food-market-02-standalone.zip の models/modules/aeon_food_market_standalone.glb
 #   （同梱の LICENSE.txt: 使用・改変・ゲームへの組み込み・再配布を許可、クレジット表記不要。出所は data/life/SOURCES.md）

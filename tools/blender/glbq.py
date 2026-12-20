@@ -1,4 +1,4 @@
-# v280: GLB を小さくする（位置を 16 bit の整数に、0〜1 の UV を 16 bit に、添字を 16 bit にできる所は 16 bit に）。
+# v282: GLB を小さくする（位置を 16 bit の整数に、0〜1 の UV を 16 bit に、添字を 16 bit にできる所は 16 bit に）。
 # 位置の戻し方（拡大と移動）は節の行列に入れる（KHR_mesh_quantization）。読むのは life.js の glb()（詰めて並べた形を読む）。
 # 使い方: python3 tools/blender/glbq.py IN.glb OUT.glb
 import json, struct, sys

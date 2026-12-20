@@ -585,7 +585,7 @@ const LifeStore = (() => {
       for(const sd of [-1, 1]) plane(2.6, 1.6, sd * 9.5, 1.8, z1 + 0.02, 0, MQ({ map:once("t:mallposter" + sd, () => canvasTex(208, 128, (x, w, hh) => { x.fillStyle = sd < 0 ? "#f4e3c2" : "#d9ecf5"; x.fillRect(0, 0, w, hh); fitText(x, sd < 0 ? "冬の岡山フェア" : "晴れの国 おかやま", w / 2, hh * 0.38, w * 0.85, 22, sd < 0 ? "#8a3b12" : "#1d5fb8"); fitText(x, sd < 0 ? "白桃・マスカット・デミカツ" : "4F フードコートで", w / 2, hh * 0.68, w * 0.85, 14, "#333", "normal"); })), roughness:0.6, em:0.3 }));
       col.push({ x0:-1.75, x1:1.75, z0:z0 - 1.6 - EL - 1, z1:z0 - 1.8 });
       acts.push({ k:"mallup", lab:"エスカレーターで 4 階（フードコート）へ", x:-1.1, z:z0 - 0.6, r:1.6 });
-      /* v280: 広間の左の壁に食品売り場（イオンスタイル）の入口。中は life.js の bakedGo で別に読み込む（data/life/foodmkt.glb） */
+      /* v282: 広間の左の壁に食品売り場（イオンスタイル）の入口。中は life.js の bakedGo で別に読み込む（data/life/foodmkt.glb） */
       { const zm = (z0 + z1) / 2, xw = FW - 0.02;   // 右の壁（左の壁には v269 の「関係者以外立入禁止」の扉がある）
         const dt = once("t:mktdoor", () => { try { return new T.TextureLoader().load("data/life/foodmkt_door.jpg"); } catch(e){ return null; } });   // 絵はそのままの値で描く（描き先が線形のため）。売り場の中を Blender で描いた絵（入口から見える売り場）
         plane(6.0, 3.3, xw - 0.01, 1.65, zm, -Math.PI / 2, new T.MeshBasicMaterial(dt ? { map:dt, toneMapped:false } : { color:0xefe8da }));

@@ -59,6 +59,6 @@
 ## v276: 家の外観（自作）
 - home_apt2 / home_apt5 / home_nagaya / home_house2（.glb と _ao.jpg）: tools/blender/home_ext.py で作ったオリジナルのモデル（Blender 5.3、絵は PIL で生成）。実在の建物の複製ではない。陰（AO）は Cycles で焼き込み。
 
-## v280: イオンモール岡山（試し）1 階の食品売り場
+## v282: イオンモール岡山（試し）1 階の食品売り場
 - foodmkt.glb / foodmkt_lm.jpg / foodmkt.json: ユーザーが ChatGPT で作って渡してくれた食品売り場のモデル（okayama-commercial-v5-food-market-02-standalone.zip の models/modules/aeon_food_market_standalone.glb、SHA256 7dbce512…f349）を tools/blender/foodmkt.py で軽くし（三角形 133 万 → 約 30 万、棚の奥の列と底の面を消す、絵は 1024 px まで）、モールの通路側の壁・通路の一部・日用品の棚を足して、光と影を焼き込み、tools/blender/glbq.py で数値を 16 bit に詰めたもの。
 - ライセンス（同梱の LICENSE.txt より）: 生成されたメッシュ・テクスチャ・生成コードの使用・改変・商用利用・ゲームへの組み込み・再配布を許可、クレジット表記不要。保証なし。企業名・施設名・商品名などの権利は各権利者のもの。包装・値段・広告は自作の架空の例で、実際の品揃え・価格・配置を再現したものではない。

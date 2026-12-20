@@ -952,7 +952,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         if(n.matrix) o.applyMatrix4(new THREE.Matrix4().fromArray(n.matrix));
         else { if(n.translation) o.position.fromArray(n.translation); if(n.rotation) o.quaternion.fromArray(n.rotation); if(n.scale) o.scale.fromArray(n.scale); }
         if(n.mesh !== undefined) for(const q0 of geos[n.mesh]){ let q = q0;
-          if(baked && q.m.lightMap && !q.g.attributes.uv2){ const m0 = q.m; if(!m0.userData.noLm){ const c = m0.clone(); c.lightMap = null; c.color.multiplyScalar(opts.nolm || 1); m0.userData.noLm = c; } q = { g:q.g, m:m0.userData.noLm }; }   // v280: 光の絵を焼いていない形（食品売り場の品物）
+          if(baked && q.m.lightMap && !q.g.attributes.uv2){ const m0 = q.m; if(!m0.userData.noLm){ const c = m0.clone(); c.lightMap = null; c.color.multiplyScalar(opts.nolm || 1); m0.userData.noLm = c; } q = { g:q.g, m:m0.userData.noLm }; }   // v282: 光の絵を焼いていない形（食品売り場の品物）
           const m = new THREE.Mesh(q.g, q.m); m.castShadow = m.receiveShadow = !baked; if(q.m.transparent) m.renderOrder = 2; o.add(m); }
         (n.children || []).forEach(c => node(c, o)); parent.add(o); };
       (J.scenes[J.scene || 0].nodes || []).forEach(i => node(i, root));
@@ -979,7 +979,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     ["cabbage", "キャベツ 1 玉", 0, 198, "veg", 0, 0, "ingr"], ["onion", "玉ねぎ 3 個", 0, 198, "veg", 0, 0, "ingr"], ["banana", "バナナ 1 房", 0, 178, "veg", 20, 2, "food"], ["momo", "白桃（季節もの）", 0, 698, "veg", 15, 3, "food"],
     ["pork", "豚こま切れ 300g", 0, 398, "meat", 0, 0, "ingr"], ["chicken", "鶏もも肉 300g", 0, 358, "meat", 0, 0, "ingr"], ["salmon", "鮭の切り身 2 切れ", 0, 398, "fish", 0, 0, "ingr"],
     ["deli_kara", "総菜のから揚げ", 0, 398, "deli", 35, 3, "food"], ["deli_salad", "ポテトサラダ", 0, 198, "deli", 15, 0, "food"],
-    // v280: 食品売り場（イオンスタイル）の品物
+    // v282: 食品売り場（イオンスタイル）の品物
     ["cut_pine", "カットパイン", 0, 298, "fruit", 10, 3, "food"], ["cut_momo", "カット白桃（岡山県産）", 0, 498, "fruit", 12, 4, "food"], ["mikan", "みかん 1 袋", 0, 398, "fruit", 14, 3, "food"], ["muscat", "シャインマスカット（季節もの）", 0, 1280, "fruit", 14, 4, "food"],
     ["fz_chahan", "冷凍チャーハン", 0, 298, "frozen", 40, 2, "food"], ["fz_gyoza", "冷凍ギョーザ 12 個", 0, 248, "frozen", 30, 2, "food"], ["fz_udon", "冷凍うどん 5 玉", 0, 278, "frozen", 0, 0, "ingr"], ["ice_vanilla", "アイス（バニラ）", 0, 128, "frozen", 8, 4, "food"],
     ["pasta", "パスタ 500g", 0, 178, "pantry", 0, 0, "ingr"], ["curry_roux", "カレールウ", 0, 228, "pantry", 0, 0, "ingr"], ["tuna_can", "ツナ缶 3 缶", 0, 348, "pantry", 0, 0, "ingr"], ["shoyu", "しょうゆ 1L", 0, 258, "pantry", 0, 0, "ingr"],
@@ -988,7 +988,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   ].map(a => ({ id:a[0], n:a[1], pc:a[2], ps:a[3], cat:a[4], fill:a[5], en:a[6], kind:a[7] }));
   const itemOf = (id) => ITEMS.find(i => i.id === id);
   const CATS = { bento:"弁当・おにぎり", bread:"パン・サンドイッチ", noodle:"カップ麺", drink:"飲み物", snack:"お菓子", hot:"レジ横のホットスナック・コーヒー", daily:"牛乳・卵・豆腐", rice:"お米", veg:"野菜・果物", meat:"お肉", fish:"お魚", deli:"お総菜", goods:"日用品", mag:"雑誌", fruit:"カットフルーツ・果物", frozen:"冷凍食品", pantry:"加工食品（パン・麺・お米）", coffee:"コーヒー・輸入食品" };
-  // v280: 1 つの棚で何種類かの売り場の品物を見せる（食品売り場の大きな棚）
+  // v282: 1 つの棚で何種類かの売り場の品物を見せる（食品売り場の大きな棚）
   const CATSET = { pantry:["pantry", "bread", "noodle", "rice"], deli:["deli", "bento"], fruit:["fruit"] };
   const priceOf = (it, kind) => kind === "conv" ? it.pc : it.ps;
   const basket = [];
@@ -1211,7 +1211,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     shP.then(r => { let pl; const sh = r ? r.src.clone(true) : null; try { pl = LifeStore.buildMall(pl0.name, { CATS, putGLB, shell:n === 1 ? sh : null, shell4:n === 4 ? sh : null }, n); } catch(e){ console.warn("mall floor", e); fade(false); toast("この階を作れませんでした。"); return; }
       pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(staffC) staffC.commit(0); if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); trayBack = false; mallLanes(pl);
       enterPlace(pl, pl.esc); fade(false); if(n === 4){ const first = !(P.mem || []).some(m => m.n === "4F フードコート"); if(first) memAdd("4F フードコート", "エスカレーターで上がった"); toast("4 階 フードコート 晴れの国ダイニング。カウンターで注文すると呼び出しベルを渡されます。", 5200); } }, 700); }
-  /* v280: モール 1 階の奥の広間から食品売り場（イオンスタイル）へ。中は Blender で光を焼いた形（data/life/foodmkt.*） */
+  /* v282: モール 1 階の奥の広間から食品売り場（イオンスタイル）へ。中は Blender で光を焼いた形（data/life/foodmkt.*） */
   function mallToMkt(){ const t = mallHour(); if(t < 8 || t >= 22){ toast("食品売り場は 8:00〜22:00 です（シミュレーターの目安）。"); return; }
     if(staffC) staffC.commit(0); bakedGo({ to:"foodmkt", say:"食品売り場へ…" }); }
   function mallBack(){ const pl0 = place; if(!pl0) return;
@@ -1698,7 +1698,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     { id:"oyako", n:"親子丼", need:{ rice_5:1, chicken:1, egg_10:1, onion:1 }, min:30, fill:75, mood:10 },
     { id:"sake", n:"鮭の塩焼きと湯豆腐の定食", need:{ rice_5:1, salmon:1, tofu:1 }, min:30, fill:70, mood:10 },
     { id:"buta_don", n:"豚丼", need:{ rice_5:1, pork:1, onion:1 }, min:25, fill:70, mood:7 },
-    // v280: 食品売り場の品物で作れる料理
+    // v282: 食品売り場の品物で作れる料理
     { id:"curry", n:"ポークカレー", need:{ rice_5:1, curry_roux:1, pork:1, onion:1 }, min:40, fill:80, mood:12 },
     { id:"tuna_pasta", n:"ツナとキャベツのパスタ", need:{ pasta:1, tuna_can:1, cabbage:1, olive_oil:1 }, min:20, fill:65, mood:8 },
     { id:"kake_udon", n:"かけうどん", need:{ fz_udon:1, shoyu:1 }, min:10, fill:45, mood:4 } ];
