@@ -113,6 +113,18 @@ def cyl(r, h, x, y, z, m, n=24, name="cyl"):
     for i in range(n): F.append((c, i * 2 + 3, i * 2 + 1))
     return addmesh(name, V, F, U, m)
 
+def blob(r, x, y, z, m, name="blob"):
+    # 丸い植木（凸凹のある球）
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r)
+    for v in bm.verts: v.co *= 1 + random.uniform(-0.12, 0.12)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    uvl = me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        for li in poly.loop_indices: co = me.vertices[me.loops[li].vertex_index].co; uvl.data[li].uv = (co.x * 2, co.z * 2)
+    o = bpy.data.objects.new(name, me); o.location = B(x, y, z); bpy.context.collection.objects.link(o); o.data.materials.append(m)
+    bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.transform_apply(location=True); o.select_set(False)
+    BAKE.append(o); return o
+
 # ---------- 寸法 ----------
 W2, L, H, SD = 3.6, 72.0, 3.2, 6.0    # 通路の半幅・長さ・天井・店の奥行き
 PZ, PW = -36.0, 7.0                    # 広場の位置と半幅（交差する通路）
@@ -256,7 +268,8 @@ for x in (-12, -6, 6, 12):
 cyl(1.6, 0.5, 0, 0, PZ, mat("planter", (0.5, 0.45, 0.4), 0.7), 32, "planter"); COL.append([-1.5, 1.5, PZ - 1.5, PZ + 1.5])
 cyl(1.45, 0.05, 0, 0.5, PZ, mat("soil", (0.18, 0.12, 0.08), 0.9), 32, "soil")
 for i in range(9):
-    a = i / 9 * 2 * math.pi; cyl(0.25 + random.random() * 0.2, 0.6 + random.random() * 0.6, math.cos(a) * 0.9, 0.5, PZ + math.sin(a) * 0.9, mat("leaf", (0.15, 0.35, 0.12), 0.8), 10, "bush")
+    a = i / 9 * 2 * math.pi; blob(0.35 + random.random() * 0.2, math.cos(a) * 0.85, 0.75 + random.random() * 0.35, PZ + math.sin(a) * 0.85, mat("leaf", (0.15, 0.35, 0.12), 0.8), "bush")
+blob(0.55, 0, 1.25, PZ, mat("leaf", (0.15, 0.35, 0.12), 0.8), "bush")
 for x, z, ry in ((-8, PZ, 0), (8, PZ, 0), (-16, PZ + 4.5, 0), (16, PZ - 4.5, 0)):
     box(1.8, 0.08, 0.5, x, 0.45, z, woodM, 1.0, "bench", col=True); [box(0.08, 0.45, 0.45, x + dx, 0.22, z, metalM, 1.0, "benchleg") for dx in (-0.8, 0.8)]
 # 広場の両側の店（大きめ）
@@ -339,7 +352,8 @@ px = np.clip(px, 0, 1); srgb = np.where(px <= 0.0031308, px * 12.92, 1.055 * np.
 LMP = os.path.splitext(OUT)[0] + "_lm.jpg"; Image.fromarray((srgb * 255 + 0.5).astype(np.uint8)).save(LMP, quality=90)
 print("lm", LMP, os.path.getsize(LMP))
 # 当たりと入口の情報をゲームに渡す
-json.dump({ "lms":LMS, "b":[-W2 - 22, W2 + 22, -L, 0.5], "col":COL, "start":[0, -1.2, 0], "out":[0, -0.6] }, open(os.path.splitext(OUT)[0] + ".json", "w"))
+json.dump({ "lms":LMS, "b":[-W2 - 22, W2 + 22, -L, 0.5], "col":COL, "start":[0, -1.2, 0], "out":[0, -0.6],
+           "lanes":[[x, -2.5, x, -L + 2] for x in (-2.8, -2.0, 2.0, 2.8)] + [[-24, PZ + dz, 24, PZ + dz] for dz in (-2.3, 2.3)] }, open(os.path.splitext(OUT)[0] + ".json", "w"))
 for m in big.data.materials:
     for n in list(m.node_tree.nodes):
         if n.name == "BAKETARGET": m.node_tree.nodes.remove(n)

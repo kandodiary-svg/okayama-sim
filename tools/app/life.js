@@ -595,8 +595,23 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     place.g.updateMatrixWorld(true); const t = performance.now() / 1000;
     L.forEach((s, i) => { if(i >= STAFF_MAX) return; if(!s.looked){ s.looked = true; staffC.look(i, { seed:s.seed, want:{ tag:"work", sex:s.sex } }); } _sv.set(s.x, 0, s.z); _sq.setFromAxisAngle(_up, s.yaw); _sm.compose(_sv, _sq, _ss); _sm.premultiply(place.g.matrixWorld); staffC.set(i, _sm, t * 0.3 + i, 0); });
     staffC.commit(Math.min(STAFF_MAX, L.length)); }
+  /* v265: 歩く人（地下街などの通路を行き来する。place.lanes: [x0, z0, x1, z1] の線の上を往復） */
+  let walkC = null; const WALK_MAX = 16;
+  function walkersInit(pl){ if(!pl.lanes || !pl.lanes.length) return; pl.walkers = []; let sd = 777;
+    const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for(let i = 0; i < Math.min(WALK_MAX, pl.nWalk || 12); i++){ const L = pl.lanes[i % pl.lanes.length], len = Math.hypot(L[2] - L[0], L[3] - L[1]);
+      pl.walkers.push({ L, len, s:r() * len, d:r() < 0.5 ? 1 : -1, v:1.05 + r() * 0.45, ph:r() * 6.28, seed:Math.floor(r() * 100000), sex:r() < 0.5 ? "m" : "f", stop:0 }); } }
+  function walkersTick(dt){ const L = place && place.walkers; if(!L || !L.length) return;
+    if(walkC === null){ try { walkC = (typeof HumanKit !== "undefined" && HumanKit.ok) ? Peds.crowd(WALK_MAX, { indoor:true, hq:true, capNear:WALK_MAX, plainIdle:true }) : false; } catch(e){ walkC = false; } } if(!walkC) return;
+    place.g.updateMatrixWorld(true);
+    L.forEach((w, i) => { if(!w.looked){ w.looked = true; walkC.look(i, { seed:w.seed, want:{ sex:w.sex } }); }
+      let walk = 1; if(w.stop > 0){ w.stop -= dt; walk = 0; } else { const ds = w.v * dt; w.s += ds * w.d; if(w.s > w.len){ w.s = w.len; w.d = -1; w.stop = 1 + (w.seed % 5); } else if(w.s < 0){ w.s = 0; w.d = 1; w.stop = 1 + (w.seed % 7); }
+        w.ph = (w.ph + ds * 6.2831853 / walkC.cycle(i, 1)) % 6.2831853; }
+      const t = w.s / (w.len || 1), x = w.L[0] + (w.L[2] - w.L[0]) * t, z = w.L[1] + (w.L[3] - w.L[1]) * t, yaw = Math.atan2((w.L[2] - w.L[0]) * w.d, (w.L[3] - w.L[1]) * w.d);
+      _sv.set(x, 0, z); _sq.setFromAxisAngle(_up, yaw); _sm.compose(_sv, _sq, _ss); _sm.premultiply(place.g.matrixWorld); walkC.set(i, _sm, w.ph, walk); });
+    walkC.commit(Math.min(WALK_MAX, L.length)); }
   function leavePlace(){
-    if(staffC) staffC.commit(0);
+    if(staffC) staffC.commit(0); if(walkC) walkC.commit(0);
     const pl = place; mode = "out"; document.body.classList.remove("life-indoor"); indoorUI(false); shopPanel(false); window.__camfix = null; restoreFov();
     if(pl && pl.g.parent) pl.g.parent.remove(pl.g);
     place = null; indoorLight(false);   // 空の光を外の時間帯の値に戻す
@@ -650,7 +665,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function indoorTick(dt){
     if(!place) return;
     litT += dt || 0; if(litT > 1){ litT = 0; indoorLight(false); }
-    staffTick();
+    staffTick(); walkersTick(dt);
     const k = (c) => IN.keys.has(c) || [...IN.press.values()].includes(c);
     const turn = (k("arrowleft") || k("q") ? 1 : 0) - (k("arrowright") || k("e") ? 1 : 0); IN.yaw += turn * dt * 1.9;
     IN.pitch = Math.max(-1.1, Math.min(1.0, IN.pitch + ((k("arrowup") ? 1 : 0) - (k("arrowdown") ? 1 : 0)) * dt * 1.4));
@@ -899,7 +914,8 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     chikaLoad().then(r => { if(!r){ fade(false); toast("地下街を読み込めませんでした。"); return; } if(place){ fade(false); return; }
       const J = r.J, g = new THREE.Group(); g.name = "lifeChika"; g.add(r.src.clone(true));
       const pl = { kind:"chika", name:"岡山駅地下街", g, col:J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] })), acts:[{ k:"out", lab:"階段で地上（東口）へ", x:J.out[0], z:J.out[1], r:1.8 }],
-        staff:[], b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] }, start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.04 }, count:0 };
+        staff:[], b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] }, start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.04 }, count:0, lanes:J.lanes || [], nWalk:14 };
+      walkersInit(pl);
       pl.door = { x:s.x, y:Walk.life.y, z:s.z, yaw:s.yaw - Math.PI }; pl.shop = null; pl.spot = s;
       enterPlace(pl); setTimeout(() => fade(false), 250); chime();
       if(!(P.mem || []).some(m => m.n === "岡山駅地下街")){ memAdd("岡山駅地下街", "はじめて歩いた"); moodAdd(5); }
