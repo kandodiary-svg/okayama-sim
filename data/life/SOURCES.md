@@ -11,3 +11,10 @@
 | `fountain.glb` | Drinking Water Fountain (Japanese School and City Street) | https://3dassets.dev/assets/japanese-school-and-city-street-water-fountain-41607d12 | CC0 1.0 Universal | 85832 | `c2a85ef6c7930469` |
 | `planter.glb` | Street Planter (Bus Station and City Transit) | https://3dassets.dev/assets/bus-station-and-city-transit-street-planter-9c898b1c | CC0 1.0 Universal | 37036 | `c61c69ee52711fc6` |
 | `chalk.glb` | Chalkboard Price Sign (Food, Fresh Produce and Groceries) | https://3dassets.dev/assets/fresh-produce-and-groceries-chalkboard-price-sign-e74e6628 | CC0 1.0 Universal | 40060 | `7af3855be1d96dce` |
+| `fridge.glb` | Tall larder fridge 600 (Home Appliances and Utility Room) | https://3dassets.dev/assets/home-appliances-and-utility-larder-fridge-tall-a85367f7 | CC0 1.0 Universal | 89028 | `4e31cabf50bf993a` |
+| `microwave.glb` | Countertop microwave 500 (Home Appliances and Utility Room) | https://3dassets.dev/assets/home-appliances-and-utility-microwave-countertop-287ba668 | CC0 1.0 Universal | 82096 | `e54701ec51495645` |
+| `ricecook.glb` | Rice cooker (Home Appliances and Utility Room) | https://3dassets.dev/assets/home-appliances-and-utility-rice-cooker-7d9c36a6 | CC0 1.0 Universal | 34292 | `654d75e9d4462c5a` |
+| `kettle.glb` | Cordless jug kettle (Home Appliances and Utility Room) | https://3dassets.dev/assets/home-appliances-and-utility-kettle-cordless-09ebd962 | CC0 1.0 Universal | 33348 | `d45432a5f569a733` |
+| `washer.glb` | Top load washing machine 400 (Home Appliances and Utility Room) | https://3dassets.dev/assets/home-appliances-and-utility-washing-machine-top-load-0e8b5d57 | CC0 1.0 Universal | 81448 | `f850455b11f05361` |
+| `aircon.glb` | Split air conditioner indoor unit (Home Appliances and Utility Room) | https://3dassets.dev/assets/home-appliances-and-utility-ac-indoor-split-354b27e3 | CC0 1.0 Universal | 49396 | `5dfbee42d224f63d` |
+| `lowtable.glb` | Coffee Table Rect (Bedroom and Living Room Furniture) | https://3dassets.dev/assets/bedroom-and-living-room-furniture-coffee-table-rect-2efbd4f9 | CC0 1.0 Universal | 21020 | `1a1229be4269b3b0` |
