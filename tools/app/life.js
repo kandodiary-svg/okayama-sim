@@ -90,7 +90,7 @@ const Life = (() => {
   const outYaw = (d) => d.yaw + (d.ext ? Math.PI / 2 : Math.PI);   // 家から出た時の向き（建物を建てた家は、壁ぞいに向く。後ろからの視点が建物の中に入らない）
   const L2W = (lot, lx, lz) => { const c = Math.cos(lot.th), s = Math.sin(lot.th); return { x:lot.x + lx * c + lz * s, z:lot.z - lx * s + lz * c }; };
   // 空き地: 建物・車道・線路にかからず、ほぼ平らで、正面（駐車場の側）が車道に面している所。近い順に探す（full: 駐車場ぶんも、だめなら建物だけ）
-  function lotFind(h, I){
+  function lotFind(h, I, ox, oz, rmax){ ox = ox ?? h.cx; oz = oz ?? h.cz; rmax = rmax || 240;
     const W = Walk.life, tram = (x, z) => typeof nearTramTrack === "function" && nearTramTrack(x, z);
     const okIn = (x, z, h0) => { if(!Car.inG(x, z) || Car.pedestrianSurface(x, z) === 9 || Car.kindAt(x, z) === 1 || tram(x, z)) return false; const y = Car.hAt(x, z); return Math.abs(y - h0) < 0.7 && W.usable(x, z, y); };
     const road = (x, z) => Car.inG(x, z) && Car.kindAt(x, z) === 1;
@@ -99,14 +99,20 @@ const Life = (() => {
       let n = 0, m = 0; for(let lx = I.xmin + 1; lx <= I.xmax - 1; lx += 2){ m++; for(const e of [1, 2.5, 4]){ const lz = zf + e; if(road(cx + lx * c + lz * s, cz - lx * s + lz * c)){ n++; break; } } }
       return n >= m * 0.6; };
     for(const full of [true, false]){ const zf = full ? I.zfront : I.zfront0;
-      for(let r = 0; r <= 240; r += 4){ const n = r ? Math.max(8, Math.round(r * 0.45)) : 1;
-        for(let i = 0; i < n; i++){ const a = i / n * Math.PI * 2, cx = h.cx + r * Math.cos(a), cz = h.cz + r * Math.sin(a); if(!Car.inG(cx, cz) || Car.pedestrianSurface(cx, cz) === 9) continue;
+      for(let r = 0; r <= rmax; r += 4){ const n = r ? Math.max(8, Math.round(r * 0.45)) : 1;
+        for(let i = 0; i < n; i++){ const a = i / n * Math.PI * 2, cx = ox + r * Math.cos(a), cz = oz + r * Math.sin(a); if(!Car.inG(cx, cz) || Car.pedestrianSurface(cx, cz) === 9) continue;
           for(let k = 0; k < 8; k++){ const th = k / 8 * Math.PI * 2; if(tryAt(cx, cz, th, zf)) return { x:+cx.toFixed(2), z:+cz.toFixed(2), th:+th.toFixed(4), y:+Car.hAt(cx, cz).toFixed(2), full }; } } } }
     return null; }
-  function extLot(h){ if(!h || !HOME_EXT[h.id]) return null; if(h._lot !== undefined) return h._lot;
-    const c = P && P.lots && P.lots[h.id]; if(c) return (h._lot = c);
+  // v278: 最初に選べる家（lv なし）は、近くのバス停・電停・駅のそば（歩いて数分）に建てる。町の名前は建てた所の町にする
+  function extLot(h){ if(!h || !HOME_EXT[h.id]) return null; if(P && P.lotsV !== 2){ P.lots = {}; P.lotsV = 2; }
+    if(h._lot !== undefined){ if(h._lot && h._lot.town) h.town = h._lot.town; return h._lot; }
+    const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; return (h._lot = c); }
     if(!Car.G) return null;   // 道路の地図がまだ（あとでもう一度探す）
-    const r = lotFind(h, EXT[HOME_EXT[h.id].m]); if(P && r) (P.lots = P.lots || {})[h.id] = r; return (h._lot = r); }
+    const I = EXT[HOME_EXT[h.id].m]; let r = null;
+    if(!h.lv){ const st = nearStops(h.cx, h.cz).filter(s => Number.isFinite(s.x) && s.d < 900); for(const s of st.slice(0, 3)){ r = lotFind(h, I, s.x, s.z, 170); if(r){ r.st = s.kind + s.name; break; } } }
+    if(!r) r = lotFind(h, I);
+    if(r){ try { const t = Loc.at(r.x, r.z); if(t && t.town) r.town = t.town; } catch(e){} if(r.town) h.town = r.town; }
+    if(P && r) (P.lots = P.lots || {})[h.id] = r; return (h._lot = r); }
   function extDoor(h){ const X = HOME_EXT[h.id], lot = extLot(h); if(!lot) return null; const I = EXT[X.m], dd = I.doors.find(d => d.unit === X.unit) || I.doors[0];
     const sp = dd.fl > 0 && I.spots[0] ? I.spots[0] : { x:dd.x, z:dd.z, yaw:dd.yaw }, p = L2W(lot, sp.x, sp.z);
     const q = Walk.life.landing(p.x, p.z), y = q && Math.hypot(q.x - p.x, q.z - p.z) < 1.5 ? q.y : lot.y;
@@ -259,7 +265,7 @@ const Life = (() => {
   function nearStops(x, z){
     const out = [];
     try { for(const l of (Walk.svc || [])) for(const s of (l.stops || [])){ const e = s.entry; if(!e || !s.name) continue; const d = Math.hypot(e.x - x, e.z - z); const kind = l.kind === "tram" ? "電停" : l.kind === "bus" ? "バス停" : l.kind === "jr" ? "駅" : "";
-      const key = kind + s.name; const o = out.find(q => q.key === key); if(o){ o.d = Math.min(o.d, d); continue; } out.push({ key, kind, name:s.name, d }); } } catch(e){}
+      const key = kind + s.name; const o = out.find(q => q.key === key); if(o){ if(d < o.d){ o.d = d; o.x = e.x; o.z = e.z; } continue; } out.push({ key, kind, name:s.name, d, x:e.x, z:e.z }); } } catch(e){}
     out.sort((a, b) => a.d - b.d); return out;
   }
   function walkMin(d){ return Math.max(1, Math.round(d * 1.3 / 80)); }   // 道のりは直線の 1.3 倍・分速 80m
@@ -417,7 +423,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       return;
     }
     // 新しく: 最初の候補の家の前で見た目を決める
-    P = { v:1, name:"", origin:ORIGINS[0], age:"young", sex:"m", outfit:"casual", char:"", color:0, hair:1, home:HOMES[0].id, money:30000, bank:250000, day:realDay(), clock:realSec(), rt:1, d0:realDay(), start0:"eki", pos:null, car:{ id:"kei_used", col:"#e8eaec", kind:"軽自動車（中古・白）", start:true, km:0, gas:0, at:null, paid:0 }, made:Date.now(), saved:0, play:0, log:[], inv:[{ id:"water_500", n:1 }, { id:"oni_sake", n:1 }], st:{ full:70, en:90 } };
+    P = { v:1, name:"", origin:ORIGINS[0], age:"young", sex:"m", outfit:"casual", char:"", color:0, hair:1, home:HOMES[0].id, money:30000, bank:250000, day:realDay(), clock:realSec(), rt:1, d0:realDay(), start0:"eki", pos:null, car:null, lotsV:2, made:Date.now(), saved:0, play:0, log:[], inv:[{ id:"water_500", n:1 }, { id:"oni_sake", n:1 }], st:{ full:70, en:90 } };
     home = HOMES[0]; door = findDoor(home);
     Walk.start({ at: door || undefined, clock: P.clock });
     document.title = "岡山で生活 — OKADEN 岡山シミュレーター"; pickChar(); setup(0); setTimeout(warmUp, 800);
@@ -459,7 +465,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     } else {
       const o = homeOf(P.home);
       h = '<h2>これで始めます</h2><p class="lf-sub">' + esc(P.origin) + "から岡山へ。今日は引っ越しの日です。</p>" + steps +
-        '<div class="lf-sum"><div><span>名前</span><b>' + esc(P.name) + '</b></div><div><span>住む家</span><b>' + esc(o.town) + "・" + esc(o.lay) + '</b></div><div><span>家賃</span><b>月 ' + yen(o.rent) + '</b></div><div><span>財布</span><b>' + yen(P.money) + '</b></div><div><span>銀行の残高</span><b>' + yen(P.bank) + '</b></div><div><span>車</span><b>' + esc(P.car.kind + RULE.car) + '</b></div><div><span>始まり</span><b>' + dateText(realDay()) + " " + hm(realSec()) + "（今の日本時間）" + "</b></div></div>" +
+        '<div class="lf-sum"><div><span>名前</span><b>' + esc(P.name) + '</b></div><div><span>住む家</span><b>' + esc(o.town) + "・" + esc(o.lay) + '</b></div><div><span>家賃</span><b>月 ' + yen(o.rent) + '</b></div><div><span>財布</span><b>' + yen(P.money) + '</b></div><div><span>銀行の残高</span><b>' + yen(P.bank) + '</b></div><div><span>車</span><b>' + esc(P.car ? P.car.kind + RULE.car : "まだ持っていません（Lv 4 から中古の軽が買えます）") + '</b></div><div><span>始まり</span><b>' + dateText(realDay()) + " " + hm(realSec()) + "（今の日本時間）" + "</b></div></div>" +
         '<label class="lf-f">始まる場所</label><div class="lf-row">' + opt("start0", "eki", "岡山駅前から新居へ") + opt("start0", "home", "新居の前から") + "</div>" +
         '<label class="lf-f">保存する枠</label><div class="lf-row">' + [1, 2, 3].map(n => '<button type="button" class="lf-opt' + (slot === n ? " on" : "") + '" data-slotsel="' + n + '">枠 ' + n + (slotGet(n) ? "（上書き）" : "") + "</button>").join("") + "</div>" +
         '<p class="lf-note">' + esc(P.start0 === "eki" ? RULE.eki : RULE.start) + '</p>' +
@@ -1262,7 +1268,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       start:["母", "新しい部屋はどう？ 好きな物を置くと、きっと落ち着くよ。"], end:["母", "写真見たよ。すっかり自分の部屋だね。"] },
     { id:"s7", t:"9 章 正社員になる", g:"レベル 5 になったら、正社員・契約社員の求人に応募して受かる", ok:() => { const J = P.work && P.work.job && jobOf(P.work.job.id); return !!(J && J.full); }, xp:350,
       start:["職場の先輩", "さんすてとかイオンで正社員の募集が出てたよ。挑戦してみたら？"], end:["母", "正社員になったんだね。本当におめでとう。"] },
-    { id:"sc", t:"10 章 マイカー", g:"家の駐車場の車で出かける（車のそばで F。スマホの「車」で買いかえもできます）", ok:() => !!(P.car && P.car.km > 0.3), xp:300,
+    { id:"sc", t:"10 章 マイカー", g:"車を持って出かける（Lv 4 からスマホの「車」で中古の軽が買えます。車のそばで F）", ok:() => !!(P.car && P.car.km > 0.3), xp:300,
       start:["職場の先輩", "車があると、休みの日に遠くのスーパーや後楽園にも行きやすいよ。駐車場代と保険は忘れずにね。"], end:["母", "車を買ったんだね。安全運転でね。"] },
     { id:"s8", t:"11 章 岡山に家を持つ", g:"レベル 10 になったら、住宅ローンを組んで家を買う", ok:() => !!P.own, xp:600,
       start:["不動産屋", "正社員なら住宅ローンの審査も通りやすいですよ。頭金は物件の 1 割からです。"], end:["母", "家を買うなんて、立派になったね。岡山が自分の町になったね。"] },
@@ -1369,7 +1375,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
      ガソリン代はカード払いとして走った分をまとめて 27 日に銀行から。車の近くで F を押すと、行き先を選んで出かけられる（道のりと時間は直線の 1.35 倍・平均 22 km/h の目安。
      着くまでの時間は時計を進める）。止めた場所にコインパーキングの料金（1 時間 200 円・1 日 1,200 円まで）がかかる所は、出る時に財布か IC で払う。金額はすべてシミュレーター用の目安。 */
   const CARS = [
-    { id:"kei_used", n:"中古の軽自動車（2018 年式）", v:"kei", p:480000, lv:2, eff:18, tax:10800, ins:5500 },
+    { id:"kei_used", n:"中古の軽自動車（2018 年式）", v:"kei", p:480000, lv:4, eff:18, tax:10800, ins:5500 },
     { id:"kei_new", n:"新車の軽自動車（背の高い型）", v:"kei2", p:1650000, lv:5, eff:20, tax:10800, ins:6000 },
     { id:"compact", n:"コンパクトカー（ハイブリッド）", v:"sedan", p:2150000, lv:8, eff:28, tax:30500, ins:7000 },
     { id:"minivan", n:"ミニバン（7 人乗り）", v:"minivan", p:3300000, lv:12, eff:13, tax:36000, ins:8000 },

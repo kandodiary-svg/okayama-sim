@@ -27328,7 +27328,9 @@ const Walk=(()=>{
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of services) service(l,h); }
     if(W.drive){   // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
-    emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt); stationPA(dt);
+    emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）
+      const T=Math.min(Math.max(dt,sdt),0.2), n=Math.max(1,Math.ceil(T/0.05-1e-6)); for(let k=0;k<n;k++) movement(T/n); }
+    updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt); stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
     if(wideSession){ WestWalk.tick(p); wideLinkCheck(); } else Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
   }
