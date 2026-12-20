@@ -2994,7 +2994,7 @@ const Life = (() => {
   const RULE = {
     menu:"岡山に引っ越してきたところから始まります。名前と見た目を決め、安めの部屋を選んで、家の前から生活スタート。時計はいつも今の日本時間と同じに進み、ゲームを閉じている間も進みます。家の布団で寝ると保存され、寝ている間（閉じていても）体力が戻ります（7 時間でいっぱい）。コンビニ・スーパー・モールで買い物、仕事、電車・バス・タクシーでの移動ができます。車はまだ運転できません。",
     start:"家の前から始まります。玄関に近づいて F（スマホは画面の「家に入る」）で家の中へ。時計は今の日本時間と同じで、時間を早送りすることはできません。布団で寝ると保存され、寝ている間に体力が戻ります。",
-    eki:"岡山駅前の電停の近くから始まります（荷物は先に新居へ届いています）。右上の「岡山の初日」が、新居までの向きと距離、近くの電停を教えます。歩いても、路面電車やバスに乗っても行けます。時計は今の日本時間と同じで、早送りはできません。",
+    eki:"JR 岡山駅の東口を出たところから始まります（荷物は先に新居へ届いています）。右上の「岡山の初日」が、新居までの向きと距離、近くの電停を教えます。歩いても、路面電車やバスに乗っても行けます。時計は今の日本時間と同じで、早送りはできません。",
     car:"（運転はまだできません）" };
   /* ---------- 暦（1 日目 = 2027 年 4 月 1 日。日付の計算の基準で、画面には出さない） ---------- */
   const DAY0 = Date.UTC(2027, 3, 1), WD = "日月火水木金土";
@@ -3299,17 +3299,21 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     P.d1 = { from:eki ? "eki" : "home", done:{}, hide:false };   // v263: 岡山の初日の案内（新しく始めた生活だけ）
     P.day = realDay(); P.d0 = P.day; P.proc = P.day; lastDay = P.day; statInit(); workInit(); P.ic = undefined; icInit(); try { Walk.life.onRide(onRide); } catch(e){} P.proc = P.day; loadShops(); hud(); placeDoorMesh(); save("start");
     const u2 = new URL(location.href); u2.searchParams.set("life", String(slot)); u2.searchParams.delete("fresh"); history.replaceState(null, "", u2);
-    toast(dateText(P.day) + "。" + P.name + "さん、岡山での生活が始まりました。" + (eki ? "ここは岡山駅前です。右上の案内の矢印の方へ、新居まで行ってみましょう。" : "まずは後ろの家に入ってみましょう（F）。"), 6500);
+    toast(dateText(P.day) + "。" + P.name + "さん、岡山での生活が始まりました。" + (eki ? "JR 岡山駅の東口を出たところです。右上の案内の矢印の方へ、新居まで行ってみましょう。" : "まずは後ろの家に入ってみましょう（F）。"), 6500);
     d1Render(true);
   }
-  /* v263: 岡山駅前の電停（路面電車）の近くの、歩ける所。見つからなければ null（家の前から始める） */
-  function ekiStart(){ try { const W = Walk.life;
-      for(const l of (Walk.svc || [])){ if(l.kind !== "tram") continue; for(const st of (l.stops || [])){ if(!st.entry || !/岡山駅前/.test(st.name || "")) continue;
-        // 電停の上（止まっている電車の中に見える）や車道を避け、まわり 3m も歩ける広い所（駅前の歩道）を探す
-        const ok = (x, z) => { if(!Car.inG(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && W.usable(x, z, Car.hAt(x, z)); };
-        const e = st.entry; for(let r = 12; r <= 60; r += 3) for(let i = 0; i < 16; i++){ const a = i / 16 * Math.PI * 2, x = e.x + r * Math.cos(a), z = e.z + r * Math.sin(a);
-          if(!ok(x, z) || !ok(x + 3, z) || !ok(x - 3, z) || !ok(x, z + 3) || !ok(x, z - 3)) continue; const p = W.landing(x, z); if(!p) continue;
-          const yaw = door ? Math.atan2(door.x - p.x, door.z - p.z) : 0; return { x:p.x, y:p.y, z:p.z, yaw }; } } } } catch(e){} return null; }
+  /* v263: JR 岡山駅の東口を出た所（電停の方を向く）。見つからなければ電停のまわりの広い歩道、それもなければ null（家の前から始める） */
+  function ekiStart(){ try { const W = Walk.life, tram = [], jr = [];
+      for(const l of (Walk.svc || [])) for(const st of (l.stops || [])){ if(!st.entry) continue; if(l.kind === "tram" && /岡山駅前/.test(st.name || "")) tram.push(st.entry); if(l.kind === "jr" && st.name === "岡山") jr.push(st.entry); }
+      if(!tram.length) return null; const t = tram[0];
+      // JR 岡山駅の改札（東口）から、電停の方へ 10〜40m 進んだ所（駅を出たところ）。電停の上や線路は避ける
+      const ok = (x, z) => { if(!Car.inG(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && W.usable(x, z, Car.hAt(x, z)); };
+      const g = jr.slice().sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0];
+      if(g){ const L = Math.hypot(t.x - g.x, t.z - g.z) || 1, ux = (t.x - g.x) / L, uz = (t.z - g.z) / L;
+        for(let d = 12; d <= Math.min(40, L - 12); d += 2){ const x = g.x + ux * d, z = g.z + uz * d; if(!ok(x, z)) continue; const p = W.landing(x, z); if(p) return { x:p.x, y:p.y, z:p.z, yaw:Math.atan2(ux, uz) }; } }
+      for(let r = 12; r <= 60; r += 3) for(let i = 0; i < 16; i++){ const a = i / 16 * Math.PI * 2, x = t.x + r * Math.cos(a), z = t.z + r * Math.sin(a);
+        if(!ok(x, z) || !ok(x + 3, z) || !ok(x - 3, z) || !ok(x, z + 3) || !ok(x, z - 3)) continue; const p = W.landing(x, z); if(!p) continue;
+        return { x:p.x, y:p.y, z:p.z, yaw:door ? Math.atan2(door.x - p.x, door.z - p.z) : 0 }; } } catch(e){} return null; }
 
   /* ---------- v263: 岡山の初日（強制ではない案内。寄り道してよく、隠せる） ----------
      レビュー「移住した瞬間がない」「夜スタートで閉店に詰ませない」への答え。順番に 1 つずつ、行き先の向きと距離を出す。
