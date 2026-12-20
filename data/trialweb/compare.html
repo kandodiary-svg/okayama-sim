@@ -1,0 +1,41 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>岡山駅前 同じ形の速さくらべ（ブラウザ）</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:sans-serif}#hud{position:fixed;left:12px;top:12px;color:#fff;font-size:18px;text-shadow:0 0 4px #000;white-space:pre}</style></head>
+<body><div id="hud">読み込み中…</div>
+<script src="three.r128.min.js"></script><script src="GLTFLoader.js"></script>
+<script>
+// Godot の試しと同じ GLB・同じカメラ・同じ段取りで、three.js r128（今のブラウザ版と同じ描画の仕組み）の速さを測る
+const hud=document.getElementById('hud'); const log=t=>hud.textContent=t;
+(async()=>{
+  const info=await (await fetch('scene_info.json')).json(); const man=await (await fetch('parts.json')).json();
+  const bufs=[]; let got=0; for(const n of man.parts){ const r=await fetch(n); const b=new Uint8Array(await r.arrayBuffer()); bufs.push(b); got+=b.length; log('読み込み中… '+Math.round(got/1e6)+' / '+Math.round(man.bytes/1e6)+' MB'); }
+  const all=new Uint8Array(man.bytes); let o=0; for(const b of bufs){ all.set(b,o); o+=b.length; }
+  log('形を組み立て中…');
+  const gltf=await new Promise((res,rej)=>new THREE.GLTFLoader().parse(all.buffer,'',res,rej));
+  const R=new THREE.WebGLRenderer({antialias:true}); R.setPixelRatio(Math.min(devicePixelRatio,1.75)); R.setSize(innerWidth,innerHeight); document.body.appendChild(R.domElement);
+  R.outputEncoding=THREE.sRGBEncoding; R.toneMapping=THREE.ACESFilmicToneMapping; R.shadowMap.enabled=true; R.shadowMap.type=THREE.PCFSoftShadowMap;
+  const S=new THREE.Scene(); S.add(gltf.scene); gltf.scene.traverse(m=>{ if(m.isMesh){ m.castShadow=true; m.receiveShadow=true; } });
+  const bg=info.bg??(info.fog&&info.fog.color)??0x9ec3e6; S.background=new THREE.Color(bg); if(info.fog) S.fog=new THREE.Fog(info.fog.color,info.fog.near,info.fog.far);
+  const s=info.sun[0]||{dir:[0.4,0.8,0.3],color:0xffffff,i:1}; const c=info.cam;
+  const sun=new THREE.DirectionalLight(s.color,s.i); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=sc.bottom=-50; sc.right=sc.top=50; sc.near=1; sc.far=400;
+  sun.position.set(c.pos[0]+s.dir[0]*150,c.pos[1]+s.dir[1]*150,c.pos[2]+s.dir[2]*150); sun.target.position.set(c.pos[0],c.pos[1],c.pos[2]); S.add(sun,sun.target);
+  const h=info.hemi[0]||{sky:0xcfe3ff,ground:0x806040,i:0.6}; S.add(new THREE.HemisphereLight(h.sky,h.ground??0x806040,h.i));
+  const cam=new THREE.PerspectiveCamera(c.fov,innerWidth/innerHeight,Math.max(0.1,c.near),c.far); cam.position.fromArray(c.pos); const q0=new THREE.Quaternion().fromArray(c.quat); cam.quaternion.copy(q0);
+  addEventListener('resize',()=>{ R.setSize(innerWidth,innerHeight); cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix(); });
+  const pr0=R.getPixelRatio();
+  const phases=[{name:'A_same_pixels',pr:pr0,rot:false},{name:'C_half_pixels',pr:pr0/2,rot:false}];
+  const res={}; let ph=-1, t0=0, fr=[], last=performance.now(), warm=performance.now();
+  function apply(p){ R.setPixelRatio(p.pr); R.setSize(innerWidth,innerHeight); cam.quaternion.copy(q0); }
+  function frame(now){ const dt=(now-last)/1000; last=now; const info2=R.info.render;
+    if(ph<0){ R.render(S,cam); log('準備中… '+((now-warm)/1000|0)+' 秒'); if(now-warm>8000){ ph=0; apply(phases[0]); t0=now; fr=[]; } requestAnimationFrame(frame); return; }
+    const p=phases[ph], t=(now-t0)/1000; if(t>2) fr.push(dt);
+    if(p.rot) cam.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI*2*Math.min(t/12,1)).multiply(q0));
+    R.render(S,cam); log('測定中 '+p.name+'  '+(1/Math.max(dt,1e-4)).toFixed(1)+' fps\n描画 '+info2.calls+' 回  三角形 '+info2.triangles);
+    if(t>12){ const s=fr.slice().sort((a,b)=>a-b), avg=s.reduce((a,b)=>a+b,0)/Math.max(1,s.length);
+      res[p.name]={fps:+(1/avg).toFixed(1),p90ms:+((s[Math.floor(s.length*0.9)]||0)*1000).toFixed(1),calls:info2.calls,tris:info2.triangles,res:R.domElement.width+'x'+R.domElement.height};
+      ph++; if(ph>=phases.length){ const g=R.getContext(), e=g.getExtension('WEBGL_debug_renderer_info'); res.gpu=e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):''; res.heapMB=performance.memory?Math.round(performance.memory.usedJSHeapSize/1e6):null;
+        localStorage.setItem('trial.browser',JSON.stringify(res)); window.__RESULT=res; log('測り終わりました\n'+Object.entries(res).map(([k,v])=>k+': '+JSON.stringify(v)).join('\n')); return; }
+      apply(phases[ph]); t0=now; fr=[]; }
+    requestAnimationFrame(frame); }
+  requestAnimationFrame(frame);
+})().catch(e=>log('エラー: '+e.message));
+</script></body></html>
