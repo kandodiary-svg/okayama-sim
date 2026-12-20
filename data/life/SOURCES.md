@@ -29,3 +29,8 @@
 | `sanste.glb`・`sanste_lm.jpg`・`sanste.json` | 岡山駅の中（中央改札のまわり）とさんすて岡山の通り（試し） |
 | `mall1f.glb`・`mall1f_lm.jpg`・`mall1f.json` | イオンモール岡山（試し）1 階の床・天井・壁・柱・吹き抜け。棚や看板はゲームが作る |
 | `mall4f.glb`・`mall4f_lm.jpg`・`mall4f.json` | 同じく 4 階フードコートの床・天井・壁・照明 |
+| `room_man.glb`・`room_man_lm.jpg`・`room_man.json` | マンション 1LDK の部屋（v269。tools/blender/room.py man） |
+| `room_big.glb`・`room_big_lm.jpg`・`room_big.json` | 広い家（2LDK〜）の部屋（v269。tools/blender/room.py big） |
+| `room_tower.glb`・`room_tower_lm.jpg`・`room_tower.json` | タワーマンションの部屋（v269。床から天井までの窓。tools/blender/room.py tower） |
+| `room_k1.glb`・`room_k1_lm.jpg`・`room_k1.json` | 最初のアパートの 1K 洋室（v269。廊下に台所。tools/blender/room_small.py k1） |
+| `room_wa.glb`・`room_wa_lm.jpg`・`room_wa.json` | 最初の家の和室（v269。畳・障子・押し入れ・布団。tools/blender/room_small.py wa） |
