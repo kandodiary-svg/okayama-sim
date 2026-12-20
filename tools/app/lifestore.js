@@ -507,7 +507,14 @@ const LifeStore = (() => {
       // 真ん中の円いベンチと植え込み
       const ben = new T.Mesh(new T.CylinderGeometry(2.2, 2.3, 0.45, 32), woodM); ben.position.set(0, 0.225, zc); g.add(ben); col.push({ x0:-2.3, x1:2.3, z0:zc - 2.3, z1:zc + 2.3 });
       const pl = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 0.5, 24), MQ({ color:0x4f7a3a, roughness:0.9, em:0.2 })); pl.position.set(0, 0.6, zc); g.add(pl);
-      const tr = new T.Mesh(new T.ConeGeometry(1.1, 2.6, 10), MQ({ color:0x3c6b2f, roughness:0.9, em:0.22 })); tr.position.set(0, 2.15, zc); g.add(tr); }
+      const tr = new T.Mesh(new T.ConeGeometry(1.1, 2.6, 10), MQ({ color:0x3c6b2f, roughness:0.9, em:0.22 })); tr.position.set(0, 2.15, zc); g.add(tr);
+      // v283: 12 月 1〜25 日はクリスマスの飾り（玉・てっぺんの星・プレゼントの箱）
+      if(h && h.xmas){ const cols = [0xd0302a, 0xe8b830, 0x2a5fb0, 0xf2f2f2]; const balls = cols.map(() => []);
+        for(let i = 0; i < 40; i++){ const t = 0.08 + rnd() * 0.85, y = 0.85 + t * 2.6, rr = 1.1 * (1 - t) + 0.04, a = rnd() * Math.PI * 2; balls[i % 4].push([Math.sin(a) * rr, zc + Math.cos(a) * rr, y]); }
+        balls.forEach((pts, i) => ims(new T.SphereGeometry(0.07, 8, 6), new T.MeshBasicMaterial({ color:cols[i] }), pts, 0));
+        const star = new T.Mesh(new T.OctahedronGeometry(0.22), new T.MeshBasicMaterial({ color:0xffd84a })); star.position.set(0, 3.6, zc); g.add(star);
+        for(let i = 0; i < 6; i++){ const a = i / 6 * Math.PI * 2 + 0.3, s2 = 0.28 + rnd() * 0.18; const bx = new T.Mesh(new T.BoxGeometry(s2, s2 * 0.8, s2), MQ({ color:[0xc83a32, 0x2f6fb5, 0xe8c040, 0x3a8a4a][i % 4], roughness:0.5, em:0.25 })); bx.position.set(Math.sin(a) * 1.85, 0.45 + s2 * 0.4, zc + Math.cos(a) * 1.85); bx.rotation.y = a; g.add(bx); }
+        plane(3.0, 0.5, 0, 4.4, zc + 0.02, 0, sign("xmas", 3.0, 0.5, "Merry Christmas", "#7a1e1e", "#fff4d6", "12 月 25 日まで")); } }
     /* 柱 */
     if(!SH) for(let z = -12; z > -L + 4; z -= 16) for(const x of [-W2 + 0.35, W2 - 0.35]){ if(Math.abs(z + 44) < 8) continue; const p = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, H, 16), pillarM); p.position.set(x, H / 2, z); g.add(p); col.push({ x0:x - 0.36, x1:x + 0.36, z0:z - 0.36, z1:z + 0.36 }); }
 
