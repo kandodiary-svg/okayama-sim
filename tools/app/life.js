@@ -48,7 +48,7 @@ const Life = (() => {
     menu:"岡山に引っ越してきたところから始まります。名前と見た目を決め、安めの部屋を選んで、家の前から生活スタート。時計はいつも今の日本時間と同じに進み、ゲームを閉じている間も進みます。家の布団で寝ると保存され、寝ている間（閉じていても）体力が戻ります（7 時間でいっぱい）。コンビニ・スーパー・モールで買い物、仕事、電車・バス・タクシーでの移動ができます。車はまだ運転できません。",
     start:"家の前から始まります。玄関に近づいて F（スマホは画面の「家に入る」）で家の中へ。時計は今の日本時間と同じで、時間を早送りすることはできません。布団で寝ると保存され、寝ている間に体力が戻ります。",
     eki:"JR 岡山駅の東口を出たところから始まります（荷物は先に新居へ届いています）。右上の「岡山の初日」が、新居までの向きと距離、近くの電停を教えます。歩いても、路面電車やバスに乗っても行けます。時計は今の日本時間と同じで、早送りはできません。",
-    car:"（運転はまだできません）" };
+    car:"（スマホの「車」から運転して出かけられます）" };
   /* ---------- 暦（1 日目 = 2027 年 4 月 1 日。日付の計算の基準で、画面には出さない） ---------- */
   const DAY0 = Date.UTC(2027, 3, 1), WD = "日月火水木金土";
   function dateOf(day){ const d = new Date(DAY0 + day * 86400000); return { m: d.getUTCMonth() + 1, d: d.getUTCDate(), w: WD[d.getUTCDay()] }; }
@@ -286,7 +286,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       return;
     }
     // 新しく: 最初の候補の家の前で見た目を決める
-    P = { v:1, name:"", origin:ORIGINS[0], age:"young", sex:"m", outfit:"casual", char:"", color:0, hair:1, home:HOMES[0].id, money:30000, bank:250000, day:realDay(), clock:realSec(), rt:1, d0:realDay(), start0:"eki", pos:null, car:{ kind:"軽自動車（中古・白）", fuel:0.6 }, made:Date.now(), saved:0, play:0, log:[], inv:[{ id:"water_500", n:1 }, { id:"oni_sake", n:1 }], st:{ full:70, en:90 } };
+    P = { v:1, name:"", origin:ORIGINS[0], age:"young", sex:"m", outfit:"casual", char:"", color:0, hair:1, home:HOMES[0].id, money:30000, bank:250000, day:realDay(), clock:realSec(), rt:1, d0:realDay(), start0:"eki", pos:null, car:{ id:"kei_used", col:"#e8eaec", kind:"軽自動車（中古・白）", start:true, km:0, gas:0, at:null, paid:0 }, made:Date.now(), saved:0, play:0, log:[], inv:[{ id:"water_500", n:1 }, { id:"oni_sake", n:1 }], st:{ full:70, en:90 } };
     home = HOMES[0]; door = findDoor(home);
     Walk.start({ at: door || undefined, clock: P.clock });
     document.title = "岡山で生活 — OKADEN 岡山シミュレーター"; pickChar(); setup(0); setTimeout(warmUp, 800);
@@ -442,7 +442,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     let m = el("life-menu"); if(!m){ m = document.createElement("div"); m.id = "life-menu"; document.body.appendChild(m); }
     if(!m.hidden && m.innerHTML){ m.hidden = true; return; }
     const o = homeOf(P.home), dd = door ? Math.hypot(door.x - (Walk.where ? Walk.where.x : door.x), door.z - (Walk.where ? Walk.where.z : door.z)) : 0;
-    m.innerHTML = '<div class="lm-t">' + esc(P.name) + "さん（" + esc(P.origin) + "から）</div><small>家: " + esc(o.town) + "・" + esc(o.lay) + (P.own ? "・持ち家（ローン 月 " + yen(P.own.m) + "・残り " + yen(P.own.bal) + "）" : "・家賃 月 " + yen(o.rent)) + "<br>" + esc(lvLine()) + "<br>車: " + esc(P.car.kind + RULE.car) + "（家の駐車場）" + (P.ic ? "<br>" + esc(P.ic.n) + " 残高 " + yen(P.ic.bal) + "（コンビニのレジでチャージ）" : "<br>交通系 IC カードなし（運賃は現金）") + (mode === "out" && door ? "<br>家まで直線で約 " + Math.round(dd) + " m" : "") + "</small>" +
+    m.innerHTML = '<div class="lm-t">' + esc(P.name) + "さん（" + esc(P.origin) + "から）</div><small>家: " + esc(o.town) + "・" + esc(o.lay) + (P.own ? "・持ち家（ローン 月 " + yen(P.own.m) + "・残り " + yen(P.own.bal) + "）" : "・家賃 月 " + yen(o.rent)) + "<br>" + esc(lvLine()) + "<br>車: " + (P.car ? esc(P.car.kind || "") + (P.car.at ? "（出かけた先に止めてあります）" : "（家の駐車場）") : "持っていません") + (P.ic ? "<br>" + esc(P.ic.n) + " 残高 " + yen(P.ic.bal) + "（コンビニのレジでチャージ）" : "<br>交通系 IC カードなし（運賃は現金）") + (mode === "out" && door ? "<br>家まで直線で約 " + Math.round(dd) + " m" : "") + "</small>" +
       '<div class="lm-t">持ち物</div>' + (P.inv.length ? P.inv.map(v => { const it = itemOf(v.id); return it ? '<button type="button" data-eat="' + v.id + '">' + esc(it.n) + " × " + v.n + (it.kind === "food" ? "（食べる）" : it.kind === "drink" ? "（飲む）" : "") + "</button>" : ""; }).join("") : "<small>なし</small>") +
       '<div class="lm-t">思い出（行った場所 ' + new Set((P.mem || []).map(m => m.n)).size + ' か所）</div><small>' + ((P.mem || []).slice(-5).reverse().map(m => esc(dateText(m.d).replace(/（.）/, "")) + " " + esc(m.n) + (m.x ? "（" + esc(m.x) + "）" : "")).join("<br>") || "まだありません。岡山後楽園・岡山城・イオンモール岡山に出かけてみましょう") + "</small>" +
       '<div class="lm-t">最近のお金の出入り</div><small>' + ((P.log || []).slice(-5).reverse().map(l => esc(dateText(l.d).replace(/（.）/, "")) + " " + hm(l.t) + " " + esc(l.w) + " " + (l.a ? yen(l.a) : "") + " " + esc(l.x)).join("<br>") || "まだありません") + "</small>" +
@@ -1122,7 +1122,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       start:["母", "新しい部屋はどう？ 好きな物を置くと、きっと落ち着くよ。"], end:["母", "写真見たよ。すっかり自分の部屋だね。"] },
     { id:"s7", t:"8 章 正社員になる", g:"レベル 5 になったら、正社員・契約社員の求人に応募して受かる", ok:() => { const J = P.work && P.work.job && jobOf(P.work.job.id); return !!(J && J.full); }, xp:350,
       start:["職場の先輩", "さんすてとかイオンで正社員の募集が出てたよ。挑戦してみたら？"], end:["母", "正社員になったんだね。本当におめでとう。"] },
-    { id:"sc", t:"9 章 マイカー", g:"スマホの「車」で車を買い、車で出かける（レベル 2 から買えます）", ok:() => !!(P.car && P.car.km > 0.3), xp:300,
+    { id:"sc", t:"9 章 マイカー", g:"家の駐車場の車で出かける（車のそばで F。スマホの「車」で買いかえもできます）", ok:() => !!(P.car && P.car.km > 0.3), xp:300,
       start:["職場の先輩", "車があると、休みの日に遠くのスーパーや後楽園にも行きやすいよ。駐車場代と保険は忘れずにね。"], end:["母", "車を買ったんだね。安全運転でね。"] },
     { id:"s8", t:"10 章 岡山に家を持つ", g:"レベル 10 になったら、住宅ローンを組んで家を買う", ok:() => !!P.own, xp:600,
       start:["不動産屋", "正社員なら住宅ローンの審査も通りやすいですよ。頭金は物件の 1 割からです。"], end:["母", "家を買うなんて、立派になったね。岡山が自分の町になったね。"] },
@@ -1246,17 +1246,20 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
         if([[0, 0], [L, Wd], [L, -Wd], [-L, Wd], [-L, -Wd], [L, 0], [-L, 0]].every(([f, sd]) => ok(cx + fx * f + fz * sd, cz + fz * f - fx * sd))){ best = { x:cx, z:cz, yaw }; break; } }
       if(best) break; }
     return best; }
+  // v270 より前の保存: 最初から持っている中古の軽（kind と fuel だけ）を、運転できる形にする
+  function carNorm(){ const C = P && P.car; if(C && !C.id){ P.car = { id:"kei_used", col:"#e8eaec", kind:C.kind || "軽自動車（中古・白）", start:true, d:P.d0 ?? P.day, km:0, gas:0, at:null, paid:0 }; } }
   function carHomeSpot(){ if(!door) return null; if(P.car && P.car.home && P.car.home.h === P.home) return P.car.home; const sp = carSpot(door.x, door.z, door); if(sp){ sp.h = P.home; if(P.car) P.car.home = sp; } return sp; }
-  function carMesh(){ const C = P && P.car; if(!C){ if(carG) carG.visible = false; return; } const it = carOf(C.id), at = C.at || carHomeSpot(); if(!it || !at){ if(carG) carG.visible = false; return; }
+  function carMesh(){ carNorm(); const C = P && P.car; if(!C){ if(carG) carG.visible = false; return; } const it = carOf(C.id), at = C.at || carHomeSpot(); if(!it || !at){ if(carG) carG.visible = false; return; }
     const key = C.id + C.col; if(!carG || carKey !== key){ if(carG && carG.parent) carG.parent.remove(carG); try { const hi = Veh.hi(it.v, { color:new THREE.Color(C.col) }), u = hi.userData, g = new THREE.Group(); g.add(u.body); for(const w of u.wheels || []) if(w.steer) g.add(w.steer); g.name = "lifeMyCar"; scene.add(g); carG = g; carKey = key; } catch(e){ carG = null; return; } }
     carG.position.set(at.x, Car.hAt(at.x, at.z), at.z); carG.rotation.y = at.yaw; carG.visible = mode !== "in"; }
-  const carAt = () => P && P.car ? (P.car.at || carHomeSpot()) : null;
+  const carAt = () => { carNorm(); return P && P.car ? (P.car.at || carHomeSpot()) : null; };
   function nearCar(){ const w = Walk.where, a = carAt(); return !!(w && a && !Walk.life.busy && Math.hypot(w.x - a.x, w.z - a.z) < 3.6); }
   function carDests(){ const w = Walk.where, L = []; if(!w) return L; if(door) L.push({ n:"家（" + homeOf(P.home).town + "）", x:door.x, z:door.z, home:true });
     const J = P.work && P.work.job; if(J && J.shop && Number.isFinite(J.shop.x) && (J.shop.x || J.shop.z)) L.push({ n:"勤め先（" + J.shop.name + "）", x:J.shop.x, z:J.shop.z, pay:J.shop.kind !== "mall" });
     (SPOTS || []).forEach(s => L.push({ n:s.name, x:s.x, z:s.z, pay:s.kind !== "mall" }));
     for(const k of ["super", "conv"]) (SHOPS || []).filter(q => q.kind === k).map(q => ({ q, d:Math.hypot(q.x - w.x, q.z - w.z) })).sort((a, b) => a.d - b.d).slice(0, 2).forEach(({ q }) => L.push({ n:q.name, x:q.x, z:q.z }));
     L.forEach(d => { d.km = Math.hypot(d.x - w.x, d.z - w.z) * 1.35 / 1000; d.min = Math.max(3, Math.round(d.km / 22 * 60) + 3); }); return L.filter(d => d.km > 0.15); }
+  function carBack(){ const C = P.car, it = C && carOf(C.id); if(!it) return 0; return Math.round(it.p * ((C.d != null && dayIdx() - C.d < 30 && !C.start) ? 0.7 : C.id === "kei_used" ? 0.35 : 0.55)); }
   function carPark(){ const C = P.car; if(!C || !C.paid) return 0; const h = Math.max(0, (S.clock - C.paid) / 3600), fee = Math.min(1200 * Math.ceil(Math.max(1, h) / 24), Math.ceil(Math.max(0.01, h)) * 200); return fee; }
   function carGo(d){ const C = P.car, it = carOf(C.id), fee = carPark();
     if(fee > 0){ let cash = Math.min(P.money, fee); P.money -= cash; let rest = fee - cash; if(rest > 0 && P.ic && P.ic.bal >= rest){ P.ic.bal -= rest; rest = 0; } if(rest > 0){ P.money += cash; toast("駐車料金 " + yen(fee) + " が払えません。ATM でおろしてください。", 5200); return; } logMoney("コインパーキング", -fee, "駐車料金"); }
@@ -1267,22 +1270,24 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       else { const sp = carSpot(d.x, d.z, { x:d.x, z:d.z }); C.at = sp || { x:d.x + 4, z:d.z + 4, yaw:0 }; C.paid = d.pay ? S.clock : 0; at = C.at; const p = Walk.life.landing ? Walk.life.landing(d.x, d.z) : null; Walk.life.teleport(p ? p.x : d.x, p ? p.z : d.z, Walk.life.yaw); }
       statAdd2(-1, -Math.min(10, d.min / 6)); xpAdd(Math.min(20, 4 + Math.round(L * 2)), "運転"); carMesh(); fade(false);
       toast(d.n + " に着きました（約 " + d.min + " 分）。" + (d.home ? "家の駐車場に止めました。" : d.pay ? "近くのコインパーキングに止めました（1 時間 200 円の目安）。" : "お店の駐車場に止めました。"), 5600); hudTick(true); save("car"); }, 1300); }
-  function carPanel(){ const lv = lvOf(P.xp || 0), C = P.car, it = C && carOf(C.id), near = mode !== "in" && nearCar();
+  function carPanel(){ carNorm(); const lv = lvOf(P.xp || 0), C = P.car, it = C && carOf(C.id), near = mode !== "in" && nearCar();
     let h = '<div class="ls-h"><b>車</b><button type="button" data-x>閉じる</button></div>';
     if(C){ h += '<small>' + esc(it.n) + "（" + esc((CAR_COL.find(c => c[1] === C.col) || ["", ""])[0]) + "）・走った距離 " + (C.km || 0).toFixed(1) + " km・今月のガソリン代 " + yen(C.gas || 0) + "（27 日にカードの引き落とし）<br>毎月: 駐車場 " + yen(homeOf(P.home).parkFee || 0) + "・任意保険 " + yen(it.ins) + "。自動車税 " + yen(it.tax) + "（毎年 5 月 31 日）</small>";
       if(near){ h += "<b>行き先</b>"; carDests().forEach((d, i) => { h += '<div class="ls-row"><span>' + esc(d.n) + "<i>約 " + d.km.toFixed(1) + " km・" + d.min + " 分・ガソリン代 約 " + yen(Math.round(d.km / it.eff * GAS)) + (d.pay ? "・駐車場 1 時間 200 円の目安" : "") + "</i></span><span><button type=\"button\" data-cgo=\"" + i + "\">行く</button></span></div>"; }); }
       else h += "<small>出かける時は、車のそばで F を押すか、ここを開いてください。" + (C.at ? "車は出かけた先に止めてあります。" : "車は家の駐車場にあります。") + "</small>";
-      h += '<div class="ls-row"><span>車を売る<i>買った値段の約 ' + (C.d != null && dayIdx() - C.d < 30 ? 70 : 55) + "% で引き取ってもらえます</i></span><span><button type=\"button\" data-csell=\"1\">売る</button></span></div>"; }
-    else { h += "<small>車を持つと、行き先を選んで運転して出かけられます。銀行から払い、諸費用（約 8%）がかかります。毎月の駐車場代・保険、毎年の自動車税もかかります。値段はシミュレーター用の目安です。</small>";
+      h += '<div class="ls-row"><span>車を売る<i>今の車は約 ' + yen(carBack()) + " で引き取ってもらえます</i></span><span><button type=\"button\" data-csell=\"1\">売る</button></span></div><b>買いかえる</b><small>今の車を下取りに出して、差額を銀行から払います。</small>"; }
+    else h += "<small>車を持つと、行き先を選んで運転して出かけられます。銀行から払い、諸費用（約 8%）がかかります。毎月の駐車場代・保険、毎年の自動車税もかかります。値段はシミュレーター用の目安です。</small>";
+    {
       CARS.forEach(c => { const lock = lv < c.lv; h += '<div class="ls-row"><span>' + esc(c.n) + "<i>" + yen(c.p) + "＋諸費用 " + yen(Math.round(c.p * 0.08)) + "・燃費 " + c.eff + " km/L・保険 月 " + yen(c.ins) + "・税 年 " + yen(c.tax) + "</i></span><span>" + (lock ? "<b>Lv " + c.lv + " から</b>" : CAR_COL.map(k => '<button type="button" data-cbuy="' + c.id + '" data-col="' + k[1] + '">' + k[0] + "</button>").join("")) + "</span></div>"; }); }
     const sp = el("life-shop") || (shopPanel(true, {}), el("life-shop")); shopPanel(false); sp.hidden = false; sp._o = { car:true }; sp.innerHTML = h;
     sp.onclick = (e) => { const t = e.target; if(t.closest("[data-x]")){ sp.hidden = true; return; }
-      const b = t.closest("[data-cbuy]"); if(b){ const c = carOf(b.dataset.cbuy), tot = Math.round(c.p * 1.08), cn = (CAR_COL.find(k => k[1] === b.dataset.col) || [""])[0];
-        if(mode === "in"){ toast("外にいる時に手続きしてください。"); return; } if(P.bank < tot){ toast("銀行のお金が " + yen(tot - P.bank) + " 足りません。", 4200); return; }
-        ask(c.n + "（" + cn + "）を " + yen(tot) + "（諸費用込み）で買いますか？ 銀行から払い、家の駐車場に届きます。駐車場代は月 " + yen(homeOf(P.home).parkFee || 0) + " です。", "買う", "やめる").then(ok => { if(!ok) return;
-          P.bank -= tot; logMoney("車の購入", -tot, c.n); P.car = { id:c.id, col:b.dataset.col, d:dayIdx(), km:0, gas:0, at:null, paid:0 }; carMesh(); memAdd("車を買った", c.n); msgAdd("車のお店", "ご購入ありがとうございました。家の駐車場にお届けしました。安全運転でお出かけください。"); xpAdd(250, "車を買った"); save("car"); carPanel(); }); return; }
+      const b = t.closest("[data-cbuy]"); if(b){ const c = carOf(b.dataset.cbuy), tot = Math.round(c.p * 1.08), cn = (CAR_COL.find(k => k[1] === b.dataset.col) || [""])[0], back = C ? carBack() : 0;
+        if(mode === "in"){ toast("外にいる時に手続きしてください。"); return; } if(P.bank + back < tot){ toast("銀行のお金が " + yen(tot - back - P.bank) + " 足りません。", 4200); return; }
+        ask(c.n + "（" + cn + "）を " + yen(tot) + "（諸費用込み）で買いますか？ " + (C ? "今の車の下取り " + yen(back) + " を引いた " + yen(tot - back) + " を" : "") + "銀行から払い、家の駐車場に届きます。駐車場代は月 " + yen(homeOf(P.home).parkFee || 0) + " です。", "買う", "やめる").then(ok => { if(!ok) return;
+          if(C){ if(C.gas) (P.bills = P.bills || []).push({ n:"ガソリン代（カード）", a:C.gas, d:dayIdx() }); P.bank += back; logMoney("車の下取り", back, C.kind || ""); }
+          P.bank -= tot; logMoney("車の購入", -tot, c.n); P.car = { id:c.id, col:b.dataset.col, kind:c.n.replace(/（.*）/, "") + "（" + cn + "）", d:dayIdx(), km:0, gas:0, at:null, paid:0 }; carMesh(); memAdd("車を買った", c.n); msgAdd("車のお店", "ご購入ありがとうございました。家の駐車場にお届けしました。安全運転でお出かけください。"); xpAdd(250, "車を買った"); save("car"); carPanel(); }); return; }
       const g = t.closest("[data-cgo]"); if(g){ const d = carDests()[+g.dataset.cgo]; if(d) carGo(d); return; }
-      if(t.closest("[data-csell]")){ const back = Math.round(it.p * ((C.d != null && dayIdx() - C.d < 30) ? 0.7 : 0.55));
+      if(t.closest("[data-csell]")){ const back = carBack();
         ask(it.n + " を " + yen(back) + " で売りますか？ 今月のガソリン代 " + yen(C.gas || 0) + " は引き落としのまま残ります。", "売る", "やめる").then(ok => { if(!ok) return; if(C.gas) (P.bills = P.bills || []).push({ n:"ガソリン代（カード）", a:C.gas, d:dayIdx() });
           P.bank += back; logMoney("車の売却", back, it.n); P.car = null; carMesh(); save("car"); carPanel(); }); } }; }
   // スマホ（メッセージとストーリー）
@@ -1373,7 +1378,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function statAdd2(full, en){ statInit(); P.st.full = Math.max(0, Math.min(100, P.st.full + full)); P.st.en = Math.max(0, Math.min(100, P.st.en + en)); }
   // 日が変わったら、過ぎた日の分をまとめて: 欠勤・給料日・引き落とし
   function charge(name, amt, d){ if(P.bank >= amt){ P.bank -= amt; P.log = P.log || []; P.log.push({ d, t:9 * 3600, w:name, a:-amt, x:"引き落とし" }); return true; } P.bills.push({ n:name, a:amt, d }); toast(name + " " + yen(amt) + " を引き落とせませんでした。払込票が届きました（コンビニのレジで払えます）。", 5200); return false; }
-  function dayProc(){ workInit(); const W = P.work, today = dayIdx(); let msg = [];
+  function dayProc(){ workInit(); carNorm(); const W = P.work, today = dayIdx(); let msg = [];
     if(W.on){ const wt = workNow(); if(wt != null && wt >= W.on.to) workEnd(false); }   // v262: 閉じている間に終わったシフトを、先に給料にしてから日付を進める（以前は先に欠勤にされた）
     for(let d = P.proc + 1; d <= today; d++){ const q = new Date(DAY0 + d * 86400000), dd = q.getUTCDate(), m = q.getUTCMonth() + 1, last = new Date(DAY0 + (d + 1) * 86400000).getUTCDate() === 1;
       // 前の日のシフトに行かなかった
