@@ -865,6 +865,11 @@ function facadeTex(kind){
   FacadeBake.apply(kind, ft); return ft;
 }
 /* 外壁の材質: 1階と上の階を描き分け、ガラスには空の映り込み・窓ごとに少し違う色（カーテン・ブラインド） */
+// v281: 壁の明るさを推定の色へ寄せる強さ（種類ごと）。k = 全体の強さ（?lift=0 で前のまま）
+const WALL_LIFT = { house: 0.85, house_old: 0.6, apt: 0.7, shop: 0.45, office: 0.4, other: 0.55, curtain: 0.0, warehouse: 0.3, temple: 0.0, k: /[?&]lift=0/.test(location.search) ? 0 : 1 };
+window.__WALL_LIFT = WALL_LIFT;
+// v281: 窓ガラスの空の映り込みの強さ（鏡張りのビルは別）。近くの窓が明るい水色の板に見え、部屋の絵も見えにくかった
+const GLASS_REFL = { value: /[?&]refl=0/.test(location.search) ? 1.0 : 0.6 }; window.__GLASS_REFL = GLASS_REFL;
 const FACADE_UNIFORMS = { uSkyTop:{value:new THREE.Color(0x7fa7cf)}, uSkyHor:{value:new THREE.Color(0xd9e4ea)} };
 const REAL_GAIN = {value: 1.0};
 // v271: 窓の向こうの部屋の絵（Blender で光を焼き込んだ 12 部屋、data/rooms.jpg 2048×2048）。読めるまで・?rooms=0 では前の作り方
@@ -1004,11 +1009,13 @@ function facadeMaterial(kind){
     // v156: 窓の下の雨だれ（窓台の両端から下へ流れる汚れの筋）。窓の左右の位置と窓台の高さ（柱間・階の中の位置）は外壁の絵と同じ。z = 1 柱間に 1 つ、2 = 左右対称に 2 つ
     const winS={office:[0.117,0.883,0.293,1],apt:[0.238,0.762,0.266,1],shop:[0.17,0.40,0.31,2],house:[0.332,0.676,0.34,1]}[kind]||(["curtain","warehouse","temple","house_old"].includes(kind)?[0,0,0,0]:[0.266,0.734,0.293,1]);
     sh.uniforms.uWinS={value:new THREE.Vector4(...winS)};
+    sh.uniforms.uWallLift={ get value(){ return (WALL_LIFT[kind] ?? WALL_LIFT.other) * WALL_LIFT.k; } };
+    sh.uniforms.uGlassRefl=GLASS_REFL;
     sh.uniforms.uFacBake=FacadeBake.U.uFacBake; sh.uniforms.uFacVar=FacadeBake.U.uFacVar; sh.uniforms.uFacVarOn=FacadeBake.U.uFacVarOn;
     sh.uniforms.uFacKind={value:({house:0,apt:1,office:2,shop:3}[kind] ?? (["curtain","house_old","warehouse","temple","station"].includes(kind) ? -1 : 4))};
     sh.uniforms.uBlueK={value:["house","house_old","temple","warehouse"].includes(kind)?1.0:0.0};   // v196: 戸建てなどは写真の色の青みをほぼ消す（実際は灰・白・ベージュ・茶が大半）
     sh.uniforms.uRoomTex = ROOM_U.uRoomTex; sh.uniforms.uRoomOn = ROOM_U.uRoomOn; sh.uniforms.uRoomGain = ROOM_U.uRoomGain; sh.uniforms.uRoomPow = ROOM_U.uRoomPow; sh.uniforms.uRoomNight = ROOM_U.uRoomNight; sh.uniforms.uRoomLod = ROOM_U.uRoomLod; RoomTex.load();
-    sh.fragmentShader = "uniform sampler2D uRoomTex; uniform float uRoomOn; uniform float uRoomGain; uniform float uRoomPow; uniform float uRoomNight; uniform float uRoomLod; uniform float uStorefront; uniform vec4 uWinS; uniform float uBlueK; uniform float uFacBake; uniform sampler2D uFacVar; uniform float uFacVarOn; uniform float uFacKind; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
+    sh.fragmentShader = "uniform sampler2D uRoomTex; uniform float uRoomOn; uniform float uRoomGain; uniform float uRoomPow; uniform float uRoomNight; uniform float uRoomLod; uniform float uStorefront; uniform vec4 uWinS; uniform float uBlueK; uniform float uWallLift; uniform float uGlassRefl; uniform float uFacBake; uniform sampler2D uFacVar; uniform float uFacVarOn; uniform float uFacKind; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
       .replace("#include <map_fragment>", `
         vec2 fuv = vUv; float flr = floor(fuv.y); vec2 frc = fract(fuv);
         vec2 tuv = vec2(frc.x, flr < 0.5 ? frc.y*0.5 : 0.5 + frc.y*0.5);
@@ -1159,7 +1166,12 @@ function facadeMaterial(kind){
              float jt = 1.0 - smoothstep(0.0, 0.035 + eS, min(fract(sdY), 1.0 - fract(sdY))), nearS = 1.0 - smoothstep(0.08, 0.3, eS);
              float bN = fract(sin(floor(sdY) * 91.7 + bk * 37.0) * 43758.5453);
              fac *= 1.0 + sid * nearS * ((bN - 0.5) * 0.04 - jt * 0.16) * (1.0 - max(uFacBake, facVar)); }
-          diffuseColor.rgb *= mix(vec3(1.0), fac, wallF * 0.85); }
+          diffuseColor.rgb *= mix(vec3(1.0), fac, wallF * 0.85);
+          // v281: 壁の明るさ。頂点の色（写真の色）は日陰・曇りの写真で暗く、近くで見ると家も集合住宅も暗い灰・茶の箱に見えた。
+          //       実際の岡山の住宅街は白・ベージュ・明るい灰が大半なので、色合いは残して明るさを推定の色（pc）の明るさへ寄せる（戸建て・古い家は強く、集合住宅・その他は中くらい）
+          if(uWallLift > 0.001){ float lNow = dot(vq, L3) * mix(1.0, dot(pc, L3) / 0.78, 0.7) * 0.85 + dot(vq, L3) * 0.15;
+            float lTgt = mix(lNow, max(lNow, max(dot(pc, L3) * 0.96, 0.64)), uWallLift);   // 写真の色の建物（推定の色 = 写真の色）も、暗すぎる時は 0.64 まで
+            diffuseColor.rgb *= mix(1.0, clamp(lTgt / max(lNow, 0.04), 1.0, 2.4), wallF); } }
         // v201: 戸建て・古い家などは地面から 0.4m のコンクリートの基礎と、その上の細い水切りの影
         if(uBlueK > 0.5 && vSpec < 0.5){ float hgF = fuv.y * 2.7, eF = max(fwidth(hgF), 1e-3);
           float fnd = 1.0 - smoothstep(0.40 - eF, 0.40 + eF, hgF), lip = smoothstep(0.40 - eF, 0.40 + eF, hgF) * (1.0 - smoothstep(0.46 - eF, 0.46 + eF, hgF));
@@ -1400,7 +1412,7 @@ function facadeMaterial(kind){
           if(uSkyK > 0.5){ vec3 rw = inverseTransformDirection(rv, viewMatrix); sky = textureCube(uSkyCube, vec3(rw.x, max(rw.y, 0.03), rw.z), 1.0).rgb; }   /* v152: 実際の空（雲・太陽の周りの明るさ）を映す */
           sky = mix(mix(vec3(0.42,0.44,0.46), uSkyHor * 0.8, mirF * 0.5), sky, smoothstep(-0.45,0.02,e)); sky *= mirT;   // v58: 地平より下は向かいの街並み（暗すぎない灰色）
           float fres = 0.28 + 0.55*pow(1.0 - clamp(dot(-vd, normal),0.0,1.0), 3.0);
-          outgoingLight = mix(outgoingLight, sky, glassF * (1.0 - frameF) * (flr < 0.5 ? 0.4 * fres : mix(fres * (lmOn > 0.5 ? 0.85 : 0.68), 0.55 + 0.4 * fres, mirF))) + gEm * glassF; }`);
+          outgoingLight = mix(outgoingLight, sky, glassF * (1.0 - frameF) * (flr < 0.5 ? 0.4 * fres : mix(fres * (lmOn > 0.5 ? 0.85 : 0.68), 0.55 + 0.4 * fres, mirF)) * mix(1.0, uGlassRefl, 1.0 - mirF)) + gEm * glassF; }`);
   };
   m.customProgramCacheKey = () => "fac152_" + kind;
   return m;
@@ -3949,11 +3961,12 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
   return { set, frame, st, P, enabled: !OFF };
 })();
 const Env = (() => {
+  const AMB0 = /[?&]amb=0/.test(location.search);   // v281: 昼の日陰の明るさ。地面からの照り返し（半球の光の下の色）が暗く、日陰の壁が暗い灰の箱に見えた。日なたの舗装の照り返しの色にして少し強く（?amb=0 で前のまま）
   const LOOK0 = /[?&]look=0/.test(location.search);   // v154: ?look=0 で前の光（太陽と日陰の差が小さい・霞なし）
   const P = {
-    morning: LOOK0 ? { sun:[0.78,0.32,0.30], sunC:0xffd9a8, sunI:1.0, hemi:[0xf4ead8,0x5b5448,0.56], hz:[0,0,0,0], skyL:0xe6d8c8, skyH:0x4a86d0, fog:0xdcd8d2, near:420, far:2400, exp:1.0, night:0 } : { sun:[0.78,0.32,0.30], sunC:0xffd2a0, sunI:1.22, hemi:[0xe6dcd6,0x7a6a58,0.70], hz:[0xe9d6c4,0xffdcb0,0.0020,0.42], skyL:0xe6d8c8, skyH:0x4a86d0, fog:0xdcd8d2, near:420, far:2400, exp:1.0, night:0 },
-    noon:    LOOK0 ? { sun:[-0.45,0.82,0.38], sunC:0xfff2de, sunI:1.02, hemi:[0xe4eef8,0x5d574b,0.58], hz:[0,0,0,0], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 } : { sun:[-0.45,0.82,0.38], sunC:0xfff1da, sunI:1.14, hemi:[0xd6e4f6,0x6e665a,0.62], hz:[0xc9dcee,0xf4f0e4,0.0011,0.30], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 },
-    evening: LOOK0 ? { sun:[-0.86,0.2,0.1], sunC:0xffa15a, sunI:0.98, hemi:[0xf2c8a8,0x4a3d36,0.47], hz:[0,0,0,0], skyL:0xf3b98a, skyH:0x6d7fa6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 } : { sun:[-0.86,0.2,0.1], sunC:0xffac68, sunI:1.26, hemi:[0xe2c8c0,0x8a6c56,0.74], hz:[0xe8bfa0,0xffc88c,0.0030,0.55], skyL:0xf7cc98, skyH:0x8e9ab6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 },
+    morning: LOOK0 ? { sun:[0.78,0.32,0.30], sunC:0xffd9a8, sunI:1.0, hemi:[0xf4ead8,0x5b5448,0.56], hz:[0,0,0,0], skyL:0xe6d8c8, skyH:0x4a86d0, fog:0xdcd8d2, near:420, far:2400, exp:1.0, night:0 } : { sun:[0.78,0.32,0.30], sunC:0xffd2a0, sunI:1.22, hemi:AMB0?[0xe6dcd6,0x7a6a58,0.70]:[0xe6dcd6,0xa89880,0.80], hz:[0xe9d6c4,0xffdcb0,0.0020,0.42], skyL:0xe6d8c8, skyH:0x4a86d0, fog:0xdcd8d2, near:420, far:2400, exp:1.0, night:0 },
+    noon:    LOOK0 ? { sun:[-0.45,0.82,0.38], sunC:0xfff2de, sunI:1.02, hemi:[0xe4eef8,0x5d574b,0.58], hz:[0,0,0,0], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 } : { sun:[-0.45,0.82,0.38], sunC:0xfff1da, sunI:1.14, hemi:AMB0?[0xd6e4f6,0x6e665a,0.62]:[0xd6e4f6,0xb0a690,0.78], hz:[0xc9dcee,0xf4f0e4,0.0011,0.30], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 },
+    evening: LOOK0 ? { sun:[-0.86,0.2,0.1], sunC:0xffa15a, sunI:0.98, hemi:[0xf2c8a8,0x4a3d36,0.47], hz:[0,0,0,0], skyL:0xf3b98a, skyH:0x6d7fa6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 } : { sun:[-0.86,0.2,0.1], sunC:0xffac68, sunI:1.26, hemi:AMB0?[0xe2c8c0,0x8a6c56,0.74]:[0xe2c8c0,0xa48468,0.80], hz:[0xe8bfa0,0xffc88c,0.0030,0.55], skyL:0xf7cc98, skyH:0x8e9ab6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 },
     night:   { sun:[-0.3,0.7,0.5], sunC:0x8da6d6, sunI:0.12, hemi:[0x46587a,0x1c2028,0.40], hz:[0x182030,0x202838,0.0012,0.25], skyL:0x1a2438, skyH:0x05080f, fog:0x141a26, near:150, far:1100, exp:0.9, night:1 },
   };
   const st = { time:"noon", rain:false, snow:0, wet:false };   // v177: snow 0 なし / 1 降っている / 2 積もって晴れ。wet = 雨か雪が降っている
