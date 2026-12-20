@@ -652,17 +652,24 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   /* v269: マンション・広い家の中（Blender で光を焼き込んだ部屋。data/life/room_man・room_big）。窓の外は時刻に合わせた町の絵 */
   let roomBaked = null;
   function viewTex(night, hi){ const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const x = c.getContext("2d");
-    const HZ = hi ? 230 : 512;   // hi: タワーマンションの高い階（地平線が窓の中ほど。下に町の屋根が広がる）
+    const HZ = hi ? 170 : 512;   // hi: タワーマンションの高い階（地平線が窓の上の方。下に町が広がる）
     const gr = x.createLinearGradient(0, 0, 0, HZ); if(night){ gr.addColorStop(0, "#0b1326"); gr.addColorStop(1, "#2a3656"); } else { gr.addColorStop(0, "#8fbde6"); gr.addColorStop(1, "#e2edf3"); } x.fillStyle = gr; x.fillRect(0, 0, 1024, HZ);
     let sd = 99; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
-    if(hi){ x.fillStyle = night ? "#3a3f55" : "#8c9aa8"; x.fillRect(0, HZ - 26, 1024, 26);   // 遠くの山なみ
-      for(let k = 0; k < 9; k++){ const cx = r() * 1024, w = 160 + r() * 260, h = 14 + r() * 22; x.beginPath(); x.ellipse(cx, HZ - 18, w / 2, h, 0, Math.PI, 0); x.fill(); }
-      const g2 = x.createLinearGradient(0, HZ, 0, 512); if(night){ g2.addColorStop(0, "#1a2033"); g2.addColorStop(1, "#0e121d"); } else { g2.addColorStop(0, "#b7bfc6"); g2.addColorStop(1, "#8f9aa3"); } x.fillStyle = g2; x.fillRect(0, HZ, 1024, 512 - HZ);
-      for(let row = 0; row < 26; row++){ const y = HZ + 4 + Math.pow(row / 26, 1.6) * (512 - HZ); const sc = 0.25 + (y - HZ) / (512 - HZ) * 1.6;   // 手前ほど大きく見える屋根
-        for(let bx = -20; bx < 1024;){ const w = (14 + r() * 30) * sc, h = (5 + r() * 9) * sc; x.fillStyle = night ? (r() < 0.5 ? "#232a3d" : "#1b2131") : (r() < 0.3 ? "#9aa5ae" : r() < 0.6 ? "#c9ced2" : "#7d8790"); x.fillRect(bx, y, w, h);
-          if(night && r() < 0.45){ x.fillStyle = r() < 0.75 ? "#ffd98a" : "#d8e6ff"; x.fillRect(bx + w * 0.3, y + h * 0.4, Math.max(1, w * 0.12), Math.max(1, h * 0.2)); }
-          bx += w + r() * 4 * sc; } }
-      if(night) for(let k = 0; k < 6; k++){ const y = HZ + 40 + k * 42 + r() * 20; x.strokeStyle = "rgba(255,200,120,0.55)"; x.lineWidth = 1 + k * 0.5; x.beginPath(); x.moveTo(0, y); x.lineTo(1024, y + (r() - 0.5) * 60); x.stroke(); }   // 大通りの灯り
+    if(hi){ x.fillStyle = night ? "#2c3247" : "#9fadb9"; for(let k = 0; k < 11; k++){ const cx = r() * 1024, w = 140 + r() * 300, h = 10 + r() * 20; x.beginPath(); x.ellipse(cx, HZ, w / 2, h, 0, Math.PI, 0); x.fill(); }   // 遠くの山なみ
+      const g2 = x.createLinearGradient(0, HZ, 0, 512); if(night){ g2.addColorStop(0, "#1a2033"); g2.addColorStop(1, "#0d1019"); } else { g2.addColorStop(0, "#c3cad0"); g2.addColorStop(1, "#7f8a92"); } x.fillStyle = g2; x.fillRect(0, HZ, 1024, 512 - HZ);
+      const yAt = (f) => HZ + Math.pow(f, 1.8) * (512 - HZ);
+      // 川（旭川）: 町を横切る帯
+      x.fillStyle = night ? "#121a2b" : "#7d97a8"; x.beginPath(); x.moveTo(0, yAt(0.42)); x.bezierCurveTo(300, yAt(0.30), 600, yAt(0.58), 1024, yAt(0.40)); x.lineTo(1024, yAt(0.40) + 22); x.bezierCurveTo(600, yAt(0.58) + 26, 300, yAt(0.30) + 18, 0, yAt(0.42) + 20); x.fill();
+      for(let row = 0; row < 40; row++){ const f = row / 40, y = yAt(f), sc = 0.2 + f * 1.9;
+        for(let bx = -30; bx < 1024;){ const w = (10 + r() * 26) * sc, h = (4 + r() * 7) * sc, kind = r();
+          if(kind < 0.08){ x.fillStyle = night ? "#10261a" : "#6f8f5e"; x.fillRect(bx, y, w * 1.6, h); bx += w * 1.6 + 2; continue; }   // 木・公園
+          x.fillStyle = night ? (kind < 0.5 ? "#232a3d" : "#1b2131") : (kind < 0.3 ? "#a3adb5" : kind < 0.55 ? "#d5d8da" : kind < 0.8 ? "#8b949b" : "#6d6660"); x.fillRect(bx, y, w, h);
+          if(!night){ x.fillStyle = "rgba(0,0,0,0.12)"; x.fillRect(bx, y + h * 0.7, w, h * 0.3); }
+          if(kind > 0.93 && f > 0.15){ const th = (20 + r() * 60) * sc; x.fillStyle = night ? "#1e2538" : "#b9c2c9"; x.fillRect(bx, y - th, w * 0.8, th + h);   // ところどころの高いビル
+            for(let wy = y - th + 3; wy < y; wy += 4 * sc) for(let wx = bx + 2; wx < bx + w * 0.8 - 2; wx += 3 * sc) if(r() < (night ? 0.4 : 0.25)){ x.fillStyle = night ? "#ffd98a" : "#8c99a5"; x.fillRect(wx, wy, Math.max(1, sc), Math.max(1, sc * 1.4)); } }
+          else if(night && r() < 0.45){ x.fillStyle = r() < 0.75 ? "#ffd98a" : "#d8e6ff"; x.fillRect(bx + w * 0.3, y + h * 0.4, Math.max(1, w * 0.12), Math.max(1, h * 0.2)); }
+          bx += w + (r() < 0.12 ? 9 * sc : r() * 2.5 * sc); } }
+      for(let k = 0; k < 5; k++){ const y0 = yAt(0.2 + k * 0.17); x.strokeStyle = night ? "rgba(255,200,120,0.6)" : "rgba(90,95,100,0.55)"; x.lineWidth = 1 + k; x.beginPath(); x.moveTo(0, y0); x.lineTo(1024, y0 + (r() - 0.5) * 70); x.stroke(); }   // 大通り
       const t = new THREE.CanvasTexture(c); return t; }
     for(let layer = 0; layer < 2; layer++) for(let bx = -10; bx < 1024;){ const w = 36 + r() * 92, h = (layer ? 120 : 60) + r() * (layer ? 240 : 140); const y = 512 - h;
       x.fillStyle = night ? (layer ? "#141a28" : "#1d2436") : (layer ? "#a9b3bd" : "#c4ccd3"); x.fillRect(bx, y, w, h);
@@ -671,7 +678,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const t = new THREE.CanvasTexture(c); return t; }
   function bakedRoom(id, J, src){ const g = new THREE.Group(); g.name = "lifeRoomBaked"; g.add(src.clone(true));
     const day = viewTex(false, J.hi), night = viewTex(true, J.hi), vm = new THREE.MeshBasicMaterial({ map:day, toneMapped:false });
-    const vw = 2 * J.ww + 0.6, vh = J.wy[1] - J.wy[0] + 0.6, v = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), vm); v.position.set(0, (J.wy[0] + J.wy[1]) / 2, J.zl - 1.2); g.add(v);
+    const vw = 2 * J.ww + 7, vh = J.wy[1] - J.wy[0] + 3.2, v = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), vm); v.position.set(0, (J.wy[0] + J.wy[1]) / 2, J.zl - 1.6);   // 斜めから見ても外の町が見えないよう広めに g.add(v);
     // 引っ越しの段ボール（3 箱）
     const bm = new THREE.MeshStandardMaterial({ color:0xb48a5a, roughness:0.9 }), boxes = [], col = J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] }));
     (J.boxes || [[0.4, -4.6], [0.95, -4.5], [0.65, -4.65]]).forEach(([bx, bz], i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), bm); b.position.set(bx, i === 2 ? 0.54 : 0.18, bz); g.add(b); if(i < 2){ const cc = { x0:bx - 0.25, x1:bx + 0.25, z0:bz - 0.2, z1:bz + 0.2 }; col.push(cc); b.userData.col = cc; } boxes.push(b); });
