@@ -613,9 +613,10 @@ const LifeStore = (() => {
       plane(0.8, 0.22, x, y0 + 2.3, zb + 0.9 * -dir, dir < 0 ? 0 : Math.PI, sign("escs" + (up ? "u" : "d") + x, 0.8, 0.22, up ? "上り ↑" : "下り ↓", up ? "#1d8a4a" : "#b02a2a", "#ffffff")); }
     /* v264: 4 階（フードコート 晴れの国ダイニング）。1 階の奥のエスカレーターで上がった所。実物（イオンモール岡山の公式案内）も 4 階にある */
     function mall4F(){
+      const SH4 = h && h.shell4; if(SH4) g.add(SH4);   // v265: 焼き込んだ 4 階の殻（床・天井・壁・照明。tools/blender/mall4f.py）
       const fT4 = floorT.clone(); fT4.needsUpdate = true; fT4.repeat.set((2 * FW) / 1.2, FC / 1.2); const fM4 = MQ({ map:fT4, color:0xc9c3b8, roughness:0.38, metalness:0, envMapIntensity:0.25, em:0.12 });
-      const fl4 = new T.Mesh(new T.PlaneGeometry(2 * FW, FC), fM4); fl4.rotation.x = -Math.PI / 2; fl4.position.set(0, 0, -L - FC / 2); g.add(fl4);
-      const ce4 = new T.Mesh(new T.PlaneGeometry(2 * FW, FC), ceilM2); ce4.rotation.x = Math.PI / 2; ce4.position.set(0, H + 1.2, -L - FC / 2); g.add(ce4);
+      if(!SH4){ const fl4 = new T.Mesh(new T.PlaneGeometry(2 * FW, FC), fM4); fl4.rotation.x = -Math.PI / 2; fl4.position.set(0, 0, -L - FC / 2); g.add(fl4);
+        const ce4 = new T.Mesh(new T.PlaneGeometry(2 * FW, FC), ceilM2); ce4.rotation.x = Math.PI / 2; ce4.position.set(0, H + 1.2, -L - FC / 2); g.add(ce4); }
       // 降り口（エスカレーターの上の端）: 手前の床・両横の壁・吹き抜けの手すり。下は暗い穴
       const z0 = -L, zl = z0 + 2.2, zw = zl + EL + 1.0;
       { const pl = new T.Mesh(new T.PlaneGeometry(2 * W2, 2.2), fM4); pl.rotation.x = -Math.PI / 2; pl.position.set(0, 0, z0 + 1.1); g.add(pl); }
@@ -626,18 +627,18 @@ const LifeStore = (() => {
       for(const [a, b] of [[-W2, -1.75], [-0.45, 0.45], [1.75, W2]]){ box(b - a, 1.05, 0.06, (a + b) / 2, 0.53, zl, glassM, false, true); box(b - a, 0.05, 0.08, (a + b) / 2, 1.08, zl, metalM); }   // 手すりはエスカレーターの乗り口をあける
       col.push({ x0:-W2, x1:W2, z0:zl, z1:zw + 1 });
       escal(-1.1, zl, 1, 0, -H - 0.3, false); escal(1.1, zl, 1, 0, -H - 0.3, true);
-      for(const sd of [-1, 1]) box(0.7, H + 1.2, 0.3, sd * (W2 + 0.35), (H + 1.2) / 2, z0, wallM); box(2 * FW, 1.2, 0.2, 0, H + 0.6, z0, wallM);   // 降り口とフードコートの境のすき間（外が見えていた）をふさぐ
+      for(const sd of [-1, 1]) box(0.7, H + 1.2, 0.3, sd * (W2 + 0.35), (H + 1.2) / 2, z0, wallM); if(!SH4) box(2 * FW, 1.2, 0.2, 0, H + 0.6, z0, wallM);   // 降り口とフードコートの境のすき間（外が見えていた）をふさぐ
       plane(8, 1.0, 0, H + 0.6, z0 + 0.12, 0, sign("fc4", 8, 1.0, "4F フードコート 晴れの国ダイニング", "#7b2a8a", "#ffffff", "11:00〜22:00（ご注文は 21:30 まで）"));
       plane(3.2, 0.5, 0, 2.7, zw - 0.02, Math.PI, sign("esc4", 3.2, 0.5, "↓ 1F 出口・専門店", "#1f2f4a", "#ffffff"));
       acts.push({ k:"out", lab:"エスカレーターで 1 階へ", x:-1.1, z:zl - 0.6, r:1.4 });
     /* フードコート（奥）: 店のカウンター 5 つと、テーブル・いす */
       { const z0 = -L, z1 = -L - FC;
-        box(0.2, H + 1.2, FC, -FW - 0.1, (H + 1.2) / 2, (z0 + z1) / 2, wallM); box(0.2, H + 1.2, FC, FW + 0.1, (H + 1.2) / 2, (z0 + z1) / 2, wallM);
-        for(const x of [-FW / 2 - W2 / 2 - 0.5, FW / 2 + W2 / 2 + 0.5]) box(FW - W2, H, 0.2, x, H / 2, z0, wallM);
+        if(!SH4){ box(0.2, H + 1.2, FC, -FW - 0.1, (H + 1.2) / 2, (z0 + z1) / 2, wallM); box(0.2, H + 1.2, FC, FW + 0.1, (H + 1.2) / 2, (z0 + z1) / 2, wallM);
+          for(const x of [-FW / 2 - W2 / 2 - 0.5, FW / 2 + W2 / 2 + 0.5]) box(FW - W2, H, 0.2, x, H / 2, z0, wallM); }
         plane(8, 1.0, 0, H + 0.6, z0 - 0.12, Math.PI, sign("fc", 8, 1.0, "フードコート 晴れの国ダイニング", "#ffffff", "#7b2a8a", "11:00〜22:00"));
         const SH = [["udon", "讃岐うどん 瀬戸屋", "#1e5aa8"], ["teishoku", "定食 おかやま食堂", "#8a3b12"], ["curry", "カレーのビッグ", "#d4881a"], ["demikatsu", "デミカツ丼 桃丼", "#5b2a12"], ["parfait", "白桃パフェ 晴れ桃", "#e7798f"]];
         const cw = (2 * FW - 2) / SH.length;
-        box(2 * FW, H + 1.2, 0.2, 0, (H + 1.2) / 2, z1 - 0.1, wallM);   // 奥の壁（カウンターの上に外の町が見えないように）
+        if(!SH4) box(2 * FW, H + 1.2, 0.2, 0, (H + 1.2) / 2, z1 - 0.1, wallM);   // 奥の壁（カウンターの上に外の町が見えないように）
         SH.forEach((s, i) => { const x = -FW + 1 + cw * (i + 0.5), zb = z1 + 0.1;
           box(cw - 0.3, H, 2.6, x, H / 2, zb + 1.3 - 0.05, MQ({ color:new T.Color(s[2]).lerp(new T.Color(0xffffff), 0.7).getHex(), roughness:0.8, em:0.28 }), true);
           plane(cw - 0.6, 0.9, x, 3.4, zb + 2.62, 0, sign("fcs" + i, cw - 0.6, 0.9, s[1], s[2], "#ffffff"));

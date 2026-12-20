@@ -14,7 +14,7 @@ BG = {"fashion":(0.96, 0.95, 0.92), "shoes":(0.12, 0.31, 0.47), "cafe":(0.23, 0.
       "phone":(1, 1, 1), "glasses":(0.94, 0.94, 0.94), "kids":(0.96, 0.77, 0.27), "sports":(0.06, 0.23, 0.54), "sweets":(1.0, 0.6, 0.65)}
 mallFloorM = mat("mallfloor", img=tex_floor(), rough=0.18)
 cWallM = mat("cwall", (0.90, 0.88, 0.85), 0.8); pilM = mat("mpillar", (0.95, 0.94, 0.92), 0.35)
-skyM = mat("sky", (0.85, 0.9, 0.97), em=3.0); outM = mat("outside", (1.0, 0.97, 0.9), em=4.0)
+skyM = mat("sky", (0.85, 0.9, 0.97), em=5.0); dlM = mat("dlamp", (1.0, 0.96, 0.9), em=30.0); outM = mat("outside", (1.0, 0.97, 0.9), em=4.0)
 
 # 床（通路とエスカレーターの広間）
 floor_plane(-FW, FW, -L - EH, 0, 0, mallFloorM, 1.2, "floor")
@@ -52,7 +52,7 @@ for side in (-1, 1):
 # 通路の天井の照明（2 列の丸い埋め込み）と柱
 for z in [-3.0 - i * 3.0 for i in range(int((L - 2) // 3))]:
     if abs(z - ZA) < RA + 1: continue
-    for x in (-2.4, 2.4): cyl(0.16, 0.02, x, H - 0.02, z, lampM, 16, "dl")
+    for x in (-2.4, 2.4): cyl(0.16, 0.02, x, H - 0.02, z, dlM, 16, "dl")
 for z in [-12.0 - i * 16 for i in range(6)]:
     if abs(z - ZA) < 8 or z < -L + 4: continue
     for x in (-W2 + 0.35, W2 - 0.35): cyl(0.35, H, x, 0, z, pilM, 20, "pillar")
@@ -68,8 +68,8 @@ for sd in (-1, 1):
     box(FW - W2, H, 0.2, sd * (W2 + (FW - W2) / 2 + 0.5), H / 2, z0, cWallM, 1.0, "eschdr")
 box(2 * FW, H, 0.2, 0, H / 2, z1 - 0.1, cWallM, 1.0, "escback")
 floor_plane(-FW, FW, z1, z0, H, ceilM, 0.6, "ceil_e", down=True)
-for x in (-9, -4.5, 4.5, 9):
-    for z in (z0 - 3, z0 - 7, z0 - 11): cyl(0.2, 0.02, x, H - 0.02, z, lampM, 16, "edl")
+for x in (-12, -8, -4.5, 4.5, 8, 12):
+    for z in (z0 - 2, z0 - 5, z0 - 8, z0 - 11): cyl(0.2, 0.02, x, H - 0.02, z, dlM, 16, "edl")
 caster(1.2, 1.2, 9.0, -1.1, 0.6, z0 - 5.0); caster(1.2, 1.2, 9.0, 1.1, 0.6, z0 - 5.0)   # エスカレーターの影
 print("objects bake", len(BAKE), "loose", len(LOOSE), "casters", len(CASTERS))
 

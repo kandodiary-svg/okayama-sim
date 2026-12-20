@@ -902,6 +902,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     // v265: 1 階の建物の殻（光を焼き込んだ形）を読んでから作る。読めなければ今まで通りの形
     bakedLoad("mall1f").then(r => { if(place){ fade(false); return; }
     const pl = LifeStore.buildMall(s.name, { CATS, putGLB, shell:r ? r.src.clone(true) : null }); pl.door = { x:w.x, y:Walk.life.y, z:w.z, yaw:Walk.life.yaw - Math.PI }; pl.shop = null; pl.spot = s;
+    mallLanes(pl);
     enterPlace(pl); setTimeout(() => fade(false), 200); chime(); const first = !(P.mem || []).some(m => m.n === s.name); if(first){ memAdd(s.name, "はじめて来た"); moodAdd(8); }
     toast("ようこそ " + s.name + " へ。両側にお店、奥のエスカレーターで 4 階のフードコートへ行けます。", 4200); }); }
   /* ---------- v265: 岡山駅の地下街（試し。店の名前は架空で、お店は見るだけ） ----------
@@ -965,14 +966,16 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     for(const r of [0, Math.PI]){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), sm); pl.position.set(0, 3.15, r ? -1.66 : 1.66); pl.rotation.y = r; g.add(pl); }
     B(2.7, 0.7, 0.06, 0, 3.15, 1.62, steel); B(2.7, 0.7, 0.06, 0, 3.15, -1.62, steel);
     g.position.set(x, y, z); g.rotation.y = yaw + Math.PI; scene.add(g); chikaMesh = g; }
+  // v265: モール 1 階の通路を歩く人（吹き抜けの円いベンチと柱・植木をよける線）
+  function mallLanes(pl){ if(pl.floor !== 1) return; pl.lanes = [-3.8, -3.0, 3.0, 3.8].map(x => [x, -3.5, x, -86]); pl.nWalk = 14; walkersInit(pl); }
   /* v264: モールの階を移る（1 階 ⇔ 4 階）。どちらも同じ入口（door）につながっていて、1 階から外へ出る */
   let tray = null, trayBack = false;
   function mallFloor(n){ const pl0 = place; if(!pl0 || pl0.kind !== "mall" || pl0.floor === n) return;
     if(n === 1 && tray){ toast(tray.pick ? "受け取った料理を席で食べてから降りましょう。" : "注文した料理がまだです。ベルが鳴ったら受け取って、席で食べてから降りましょう。", 4200); return; }
     fade(true, n === 4 ? "エスカレーターで 4 階へ…" : "エスカレーターで 1 階へ…");
-    const shP = n === 1 ? bakedLoad("mall1f") : Promise.resolve(null);
-    shP.then(r => { let pl; try { pl = LifeStore.buildMall(pl0.name, { CATS, putGLB, shell:r ? r.src.clone(true) : null }, n); } catch(e){ console.warn("mall floor", e); fade(false); toast("この階を作れませんでした。"); return; }
-      pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(staffC) staffC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); trayBack = false;
+    const shP = bakedLoad(n === 1 ? "mall1f" : "mall4f");
+    shP.then(r => { let pl; const sh = r ? r.src.clone(true) : null; try { pl = LifeStore.buildMall(pl0.name, { CATS, putGLB, shell:n === 1 ? sh : null, shell4:n === 4 ? sh : null }, n); } catch(e){ console.warn("mall floor", e); fade(false); toast("この階を作れませんでした。"); return; }
+      pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(staffC) staffC.commit(0); if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); trayBack = false; mallLanes(pl);
       enterPlace(pl, pl.esc); fade(false); if(n === 4){ const first = !(P.mem || []).some(m => m.n === "4F フードコート"); if(first) memAdd("4F フードコート", "エスカレーターで上がった"); toast("4 階 フードコート 晴れの国ダイニング。カウンターで注文すると呼び出しベルを渡されます。", 5200); } }, 700); }
   function mallAct(k, cat){ const t = mallHour();
     if(k === "malldir"){ toast("フロアガイド（1 階）: " + (place.tenants || []).join("・") + "・奥のエスカレーターで 4 階のフードコートへ（11:00〜22:00）。2・3 階はまだ作っていません。お店の名前はシミュレーター用の架空の名前です。", 9000); return true; }
