@@ -4313,7 +4313,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     else { C.at = { x, z, yaw }; C.paid = road || shop ? 0 : S.clock; msg = road ? "道路の上に止めました。長く止めると駐車違反になります。家の駐車場か、お店・コインパーキングに止めましょう。" : shop ? "お店の駐車場に止めました。" : "コインパーキングに止めました（1 時間 200 円の目安。次に乗る時に払います）。"; }
     const km = drv.km, min = Math.max(1, Math.round((S.clock - drv.t0) / 60)), yen0 = Math.round(km / it.eff * GAS); C.gas = (C.gas || 0) + yen0; C.km = (C.km || 0) + km;
     Car.stop(); Car.setProfile("sedan"); Car.C.onDriverView = null; { const ui = document.getElementById("carui"); if(ui) ui.classList.remove("on"); }
-    S.mode = "walk"; Walk.life.drive(false); Walk.life.teleport(pt.x, pt.z, Math.atan2(pt.x - x, pt.z - z), pt.y);
+    S.mode = "walk"; Walk.life.drive(false); Walk.life.teleport(pt.x, pt.z, yaw, pt.y);   // 車と同じ向きに立つ（後ろからの視点が車の中に入らない）
     mode = "out"; document.body.classList.remove("life-drive"); drv = null; { const p = el("life-prompt"); if(p){ p.hidden = true; p._lab = ""; } }
     if(km > 0.05){ statAdd2(-1, -Math.min(8, min / 8)); xpAdd(Math.min(30, 3 + Math.round(km * 3)), "運転"); if(!(P.mem || []).some(m => m.n === "自分の車で走った")) memAdd("自分の車で走った", km.toFixed(1) + " km"); }
     carMesh(); hudTick(true); save("car"); toast(msg + "（" + km.toFixed(1) + " km・約 " + min + " 分・ガソリン代 約 " + yen(yen0) + "）", 6000); }
