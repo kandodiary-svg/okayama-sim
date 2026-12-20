@@ -3,7 +3,7 @@ extends Node3D
 # A: 今の版と同じ画素数（2520x1443 相当）・MSAA 4x・影あり・遠くを自動で粗く(LOD)
 # B: A と同じで LOD なし（ブラウザと全く同じ三角形の数）
 # C: A で画素を半分の縦横で描いて FSR で引き伸ばす
-const RESULT_URL := "https://trial-godot-web.okayama-sim.pages.dev/result.html#"
+const RESULT_URL := "https://trial-godot-web.okayama-sim.pages.dev/trialweb/result.html#"
 var info := {}
 var cam: Camera3D
 var label: Label
