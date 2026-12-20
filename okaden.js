@@ -4236,7 +4236,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   // 車を止められる場所: 人の歩ける地面（車道や線路ではない所）で、車の四すみも地面の上
   function carSpot(x, z, avoid){ const W = Walk.life; const ok = (qx, qz) => Car.inG(qx, qz) && Car.pedestrianSurface(qx, qz) !== 9 && W.usable(qx, qz, Car.hAt(qx, qz)) && !(typeof nearTramTrack === "function" && nearTramTrack(qx, qz));
     let best = null;
-    for(let r = 3; r <= 12 && !best; r += 1.5) for(let a = 0; a < 16; a++){ const an = a / 16 * Math.PI * 2, cx = x + Math.sin(an) * r, cz = z + Math.cos(an) * r; if(avoid && Math.hypot(cx - avoid.x, cz - avoid.z) < 2.6) continue;
+    for(let r = 3; r <= 24 && !best; r += 1.5) for(let a = 0; a < 16; a++){ const an = a / 16 * Math.PI * 2, cx = x + Math.sin(an) * r, cz = z + Math.cos(an) * r; if(avoid && Math.hypot(cx - avoid.x, cz - avoid.z) < 2.6) continue;
       for(const yaw of [an + Math.PI / 2, an]){ const fx = Math.sin(yaw), fz = Math.cos(yaw), L = 2.4, Wd = 1.0;
         if([[0, 0], [L, Wd], [L, -Wd], [-L, Wd], [-L, -Wd], [L, 0], [-L, 0]].every(([f, sd]) => ok(cx + fx * f + fz * sd, cz + fz * f - fx * sd))){ best = { x:cx, z:cz, yaw }; break; } }
       if(best) break; }
@@ -4246,7 +4246,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function carHomeSpot(){ if(!door) return null; if(P.car && P.car.home && P.car.home.h === P.home) return P.car.home; const sp = carSpot(door.x, door.z, door); if(sp){ sp.h = P.home; if(P.car) P.car.home = sp; } return sp; }
   function carMesh(){ carNorm(); const C = P && P.car; if(!C){ if(carG) carG.visible = false; return; } const it = carOf(C.id), at = C.at || carHomeSpot(); if(!it || !at){ if(carG) carG.visible = false; return; }
     const key = C.id + C.col; if(!carG || carKey !== key){ if(carG && carG.parent) carG.parent.remove(carG); try { const hi = Veh.hi(it.v, { color:new THREE.Color(C.col) }), u = hi.userData, g = new THREE.Group(); g.add(u.body); for(const w of u.wheels || []) if(w.steer) g.add(w.steer); g.name = "lifeMyCar"; scene.add(g); carG = g; carKey = key; } catch(e){ carG = null; return; } }
-    carG.position.set(at.x, Car.hAt(at.x, at.z), at.z); carG.rotation.y = at.yaw; carG.visible = mode !== "in"; }
+    carG.position.set(at.x, Car.hAt(at.x, at.z), at.z); carG.rotation.y = at.yaw; carG.visible = mode !== "in" && !at.hide; }
   const carAt = () => { carNorm(); return P && P.car ? (P.car.at || carHomeSpot()) : null; };
   function nearCar(){ const w = Walk.where, a = carAt(); return !!(w && a && !Walk.life.busy && Math.hypot(w.x - a.x, w.z - a.z) < 3.6); }
   function carDests(){ const w = Walk.where, L = []; if(!w) return L; if(door) L.push({ n:"家（" + homeOf(P.home).town + "）", x:door.x, z:door.z, home:true });
@@ -4255,14 +4255,19 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     for(const k of ["super", "conv"]) (SHOPS || []).filter(q => q.kind === k).map(q => ({ q, d:Math.hypot(q.x - w.x, q.z - w.z) })).sort((a, b) => a.d - b.d).slice(0, 2).forEach(({ q }) => L.push({ n:q.name, x:q.x, z:q.z }));
     L.forEach(d => { d.km = Math.hypot(d.x - w.x, d.z - w.z) * 1.35 / 1000; d.min = Math.max(3, Math.round(d.km / 22 * 60) + 3); }); return L.filter(d => d.km > 0.15); }
   function carBack(){ const C = P.car, it = C && carOf(C.id); if(!it) return 0; return Math.round(it.p * ((C.d != null && dayIdx() - C.d < 30 && !C.start) ? 0.7 : C.id === "kei_used" ? 0.35 : 0.55)); }
+  // 着いた所: 行き先の建物の近くで、人が立てる地面（建物の真ん中の点しか分からない所は、まわりを広く探す）
+  function arrivePt(x, z){ const L = Walk.life.landing; if(!L) return null; let p = L(x, z); if(p) return p;
+    for(let r = 8; r <= 60; r += 4) for(let a = 0; a < 16; a++){ const an = a / 16 * Math.PI * 2; p = L(x + Math.sin(an) * r, z + Math.cos(an) * r); if(p && Car.pedestrianSurface(p.x, p.z) !== 9) return p; } return null; }
   function carPark(){ const C = P.car; if(!C || !C.paid) return 0; const h = Math.max(0, (S.clock - C.paid) / 3600), fee = Math.min(1200 * Math.ceil(Math.max(1, h) / 24), Math.ceil(Math.max(0.01, h)) * 200); return fee; }
   function carGo(d){ const C = P.car, it = carOf(C.id), fee = carPark();
     if(fee > 0){ let cash = Math.min(P.money, fee); P.money -= cash; let rest = fee - cash; if(rest > 0 && P.ic && P.ic.bal >= rest){ P.ic.bal -= rest; rest = 0; } if(rest > 0){ P.money += cash; toast("駐車料金 " + yen(fee) + " が払えません。ATM でおろしてください。", 5200); return; } logMoney("コインパーキング", -fee, "駐車料金"); }
     el("life-shop").hidden = true; const L = Math.max(0.0001, d.km), liters = L / it.eff; C.gas = (C.gas || 0) + Math.round(liters * GAS); C.km = (C.km || 0) + L;
     fade(true, d.n + " へ運転中…（約 " + d.min + " 分・" + L.toFixed(1) + " km）"); if(carG) carG.visible = false;
-    setTimeout(() => { Clock.skipTo(S.clock + d.min * 60); let at = null;
+    setTimeout(() => { if(!d.home && !arrivePt(d.x, d.z)){ fade(false); C.gas -= Math.round(liters * GAS); C.km -= L; carMesh(); toast(d.n + " のまわりに車を止められる所が見つかりませんでした。ほかの行き先を選んでください。", 5200); return; }
+      Clock.skipTo(S.clock + d.min * 60); let at = null;
       if(d.home){ C.at = null; C.paid = 0; at = carHomeSpot(); Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y); }
-      else { const sp = carSpot(d.x, d.z, { x:d.x, z:d.z }); C.at = sp || { x:d.x + 4, z:d.z + 4, yaw:0 }; C.paid = d.pay ? S.clock : 0; at = C.at; const p = Walk.life.landing ? Walk.life.landing(d.x, d.z) : null; Walk.life.teleport(p ? p.x : d.x, p ? p.z : d.z, Walk.life.yaw); }
+      else { const p = arrivePt(d.x, d.z), ax = p ? p.x : d.x, az = p ? p.z : d.z, sp = carSpot(ax, az, p); C.at = sp || { x:ax, z:az, yaw:0, hide:true }; C.paid = d.pay ? S.clock : 0; at = C.at;
+        if(p) Walk.life.teleport(p.x, p.z, Math.atan2(d.x - p.x, d.z - p.z), p.y); }
       statAdd2(-1, -Math.min(10, d.min / 6)); xpAdd(Math.min(20, 4 + Math.round(L * 2)), "運転"); carMesh(); fade(false);
       toast(d.n + " に着きました（約 " + d.min + " 分）。" + (d.home ? "家の駐車場に止めました。" : d.pay ? "近くのコインパーキングに止めました（1 時間 200 円の目安）。" : "お店の駐車場に止めました。"), 5600); hudTick(true); save("car"); }, 1300); }
   function carPanel(){ carNorm(); const lv = lvOf(P.xp || 0), C = P.car, it = C && carOf(C.id), near = mode !== "in" && nearCar();
