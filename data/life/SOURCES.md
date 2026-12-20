@@ -18,3 +18,14 @@
 | `washer.glb` | Top load washing machine 400 (Home Appliances and Utility Room) | https://3dassets.dev/assets/home-appliances-and-utility-washing-machine-top-load-0e8b5d57 | CC0 1.0 Universal | 81448 | `f850455b11f05361` |
 | `aircon.glb` | Split air conditioner indoor unit (Home Appliances and Utility Room) | https://3dassets.dev/assets/home-appliances-and-utility-ac-indoor-split-354b27e3 | CC0 1.0 Universal | 49396 | `5dfbee42d224f63d` |
 | `lowtable.glb` | Coffee Table Rect (Bedroom and Living Room Furniture) | https://3dassets.dev/assets/bedroom-and-living-room-furniture-coffee-table-rect-2efbd4f9 | CC0 1.0 Universal | 21020 | `1a1229be4269b3b0` |
+
+## v265: Blender で作った場所（このリポジトリで作ったもの。外の素材は使っていない）
+
+`tools/blender/` の台本（chika.py・sanste.py・mall1f.py・mall4f.py と共通の bake_lib.py）が Blender 5.3（pip の bpy）で形と絵を作り、Cycles で光と影だけを 2 つ目の UV の絵（`*_lm.jpg`）に焼いて書き出したもの。文字は IPA ゴシック（IPA フォントライセンス v1.0）で描いた。店の名前は架空。
+
+| ファイル | 中身 |
+| --- | --- |
+| `chika.glb`・`chika_lm.jpg`・`chika.json` | 岡山駅の地下街（試し）。通路・店 18 軒・広場・案内表示。json は当たり・出入口・歩く人の線 |
+| `sanste.glb`・`sanste_lm.jpg`・`sanste.json` | 岡山駅の中（中央改札のまわり）とさんすて岡山の通り（試し） |
+| `mall1f.glb`・`mall1f_lm.jpg`・`mall1f.json` | イオンモール岡山（試し）1 階の床・天井・壁・柱・吹き抜け。棚や看板はゲームが作る |
+| `mall4f.glb`・`mall4f_lm.jpg`・`mall4f.json` | 同じく 4 階フードコートの床・天井・壁・照明 |
