@@ -951,7 +951,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       const node = (i, parent) => { const n = J.nodes[i], o = new THREE.Group();
         if(n.matrix) o.applyMatrix4(new THREE.Matrix4().fromArray(n.matrix));
         else { if(n.translation) o.position.fromArray(n.translation); if(n.rotation) o.quaternion.fromArray(n.rotation); if(n.scale) o.scale.fromArray(n.scale); }
-        if(n.mesh !== undefined) for(const q of geos[n.mesh]){ const m = new THREE.Mesh(q.g, q.m); m.castShadow = m.receiveShadow = !baked; if(q.m.transparent) m.renderOrder = 2; o.add(m); }
+        if(n.mesh !== undefined) for(const q0 of geos[n.mesh]){ let q = q0;
+          if(baked && q.m.lightMap && !q.g.attributes.uv2){ const m0 = q.m; if(!m0.userData.noLm){ const c = m0.clone(); c.lightMap = null; c.color.multiplyScalar(opts.nolm || 1); m0.userData.noLm = c; } q = { g:q.g, m:m0.userData.noLm }; }   // v282: 光の絵を焼いていない形（食品売り場の品物）
+          const m = new THREE.Mesh(q.g, q.m); m.castShadow = m.receiveShadow = !baked; if(q.m.transparent) m.renderOrder = 2; o.add(m); }
         (n.children || []).forEach(c => node(c, o)); parent.add(o); };
       (J.scenes[J.scene || 0].nodes || []).forEach(i => node(i, root));
       return root;
@@ -977,10 +979,17 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     ["cabbage", "キャベツ 1 玉", 0, 198, "veg", 0, 0, "ingr"], ["onion", "玉ねぎ 3 個", 0, 198, "veg", 0, 0, "ingr"], ["banana", "バナナ 1 房", 0, 178, "veg", 20, 2, "food"], ["momo", "白桃（季節もの）", 0, 698, "veg", 15, 3, "food"],
     ["pork", "豚こま切れ 300g", 0, 398, "meat", 0, 0, "ingr"], ["chicken", "鶏もも肉 300g", 0, 358, "meat", 0, 0, "ingr"], ["salmon", "鮭の切り身 2 切れ", 0, 398, "fish", 0, 0, "ingr"],
     ["deli_kara", "総菜のから揚げ", 0, 398, "deli", 35, 3, "food"], ["deli_salad", "ポテトサラダ", 0, 198, "deli", 15, 0, "food"],
+    // v282: 食品売り場（イオンスタイル）の品物
+    ["cut_pine", "カットパイン", 0, 298, "fruit", 10, 3, "food"], ["cut_momo", "カット白桃（岡山県産）", 0, 498, "fruit", 12, 4, "food"], ["mikan", "みかん 1 袋", 0, 398, "fruit", 14, 3, "food"], ["muscat", "シャインマスカット（季節もの）", 0, 1280, "fruit", 14, 4, "food"],
+    ["fz_chahan", "冷凍チャーハン", 0, 298, "frozen", 40, 2, "food"], ["fz_gyoza", "冷凍ギョーザ 12 個", 0, 248, "frozen", 30, 2, "food"], ["fz_udon", "冷凍うどん 5 玉", 0, 278, "frozen", 0, 0, "ingr"], ["ice_vanilla", "アイス（バニラ）", 0, 128, "frozen", 8, 4, "food"],
+    ["pasta", "パスタ 500g", 0, 178, "pantry", 0, 0, "ingr"], ["curry_roux", "カレールウ", 0, 228, "pantry", 0, 0, "ingr"], ["tuna_can", "ツナ缶 3 缶", 0, 348, "pantry", 0, 0, "ingr"], ["shoyu", "しょうゆ 1L", 0, 258, "pantry", 0, 0, "ingr"],
+    ["coffee_bean", "コーヒー豆 200g", 0, 798, "coffee", 0, 0, "ingr"], ["cookie_imp", "輸入クッキー", 0, 398, "coffee", 12, 2, "food"], ["olive_oil", "オリーブオイル", 0, 598, "coffee", 0, 0, "ingr"],
     ["tp_12", "トイレットペーパー 12 ロール", 0, 498, "goods", 0, 0, "goods"], ["detergent", "洗濯洗剤", 0, 398, "goods", 0, 0, "goods"], ["trash_bag", "ゴミ袋 45L 10 枚", 220, 158, "goods", 0, 0, "goods"], ["toothbrush", "歯ブラシ", 198, 158, "goods", 0, 0, "goods"],
   ].map(a => ({ id:a[0], n:a[1], pc:a[2], ps:a[3], cat:a[4], fill:a[5], en:a[6], kind:a[7] }));
   const itemOf = (id) => ITEMS.find(i => i.id === id);
-  const CATS = { bento:"弁当・おにぎり", bread:"パン・サンドイッチ", noodle:"カップ麺", drink:"飲み物", snack:"お菓子", hot:"レジ横のホットスナック・コーヒー", daily:"牛乳・卵・豆腐", rice:"お米", veg:"野菜・果物", meat:"お肉", fish:"お魚", deli:"お総菜", goods:"日用品", mag:"雑誌" };
+  const CATS = { bento:"弁当・おにぎり", bread:"パン・サンドイッチ", noodle:"カップ麺", drink:"飲み物", snack:"お菓子", hot:"レジ横のホットスナック・コーヒー", daily:"牛乳・卵・豆腐", rice:"お米", veg:"野菜・果物", meat:"お肉", fish:"お魚", deli:"お総菜", goods:"日用品", mag:"雑誌", fruit:"カットフルーツ・果物", frozen:"冷凍食品", pantry:"加工食品（パン・麺・お米）", coffee:"コーヒー・輸入食品" };
+  // v282: 1 つの棚で何種類かの売り場の品物を見せる（食品売り場の大きな棚）
+  const CATSET = { pantry:["pantry", "bread", "noodle", "rice"], deli:["deli", "bento"], fruit:["fruit"] };
   const priceOf = (it, kind) => kind === "conv" ? it.pc : it.ps;
   const basket = [];
   const basketTotal = () => basket.reduce((a, q) => a + q.p * q.n, 0);
@@ -1132,17 +1141,18 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
      入口は岡山駅前の電停のそば（東口の広場）。階段の上に屋根と看板を置き、そこで F を押すと下りる */
   let chikaMesh = null; const BAKED = new Map();
   const BAKED_DEF = { chika:{ name:"岡山駅地下街", say:"岡山駅の地下街です。まん中の広場から出口が分かれています。お店は見るだけです。", first:"はじめて歩いた", down:"階段で地下街へ…" },
-    sanste:{ name:"さんすて岡山", say:"岡山駅の中、さんすて岡山です。奥が中央改札です。お店は見るだけです。", first:"はじめて来た", down:"階段で駅の中へ…" } };
+    sanste:{ name:"さんすて岡山", say:"岡山駅の中、さんすて岡山です。奥が中央改札です。お店は見るだけです。", first:"はじめて来た", down:"階段で駅の中へ…" },
+    foodmkt:{ name:"イオンスタイル 食品売り場", say:"イオンモール岡山（試し）1 階の食品売り場です。売り場の前で F を押すと品物を選べて、右のレジで払います。", first:"はじめて来た", down:"食品売り場へ…" } };
   function bakedLoad(id){ if(BAKED.has(id)) return BAKED.get(id);
     const lm = new Promise(res => new THREE.TextureLoader().load("data/life/" + id + "_lm.jpg", t => { t.flipY = false; t.encoding = THREE.LinearEncoding; res(t); }, undefined, () => res(null)));
     const pr = Promise.all([fetch("data/life/" + id + ".json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }), lm])
-      .then(([J, lmT]) => glb(id, { baked:true, lm:lmT, lmi:Math.pow(J.lms || 2, 1 / 2.2) }).then(src => src ? { J, src } : null))
+      .then(([J, lmT]) => glb(id, { baked:true, lm:lmT, lmi:Math.pow(J.lms || 2, 1 / 2.2), nolm:J.nolm || 1 }).then(src => src ? { J, src } : null))
       .catch(e => { console.warn("baked", id, e); return null; }).then(r => { if(!r) BAKED.delete(id); return r; });
     BAKED.set(id, pr); return pr; }
   function bakedPlace(id, r){ const J = r.J, D = BAKED_DEF[id] || { name:id }, g = new THREE.Group(); g.name = "lifeBaked_" + id; g.add(r.src.clone(true));
     const acts = (J.acts || [{ k:"out", lab:"地上へ出る", x:J.out[0], z:J.out[1], r:1.8 }]).map((a, i) => Object.assign({}, a, a.k === "go" || a.k === "info" ? { cat:String(i) } : {}));
     const pl = { kind:id, baked:true, name:D.name, g, col:J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] })), acts, staff:[], b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] },
-      start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.04 }, count:0, lanes:J.lanes || [], nWalk:J.nWalk || 14, outLab:(acts.find(a => a.k === "out") || {}).lab || "外へ出る" };
+      start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.04 }, count:0, lanes:J.lanes || [], nWalk:J.nWalk || 14, outLab:J.outLab || (acts.find(a => a.k === "out") || {}).lab || "外へ出る" };
     walkersInit(pl); return pl; }
   function bakedFirst(id){ const D = BAKED_DEF[id] || { name:id }; if(!(P.mem || []).some(m => m.n === D.name)){ memAdd(D.name, D.first || "はじめて来た"); moodAdd(5); xpAdd(40, D.name); } toast(D.say || D.name, 4200); }
   function enterChika(s){ enterBaked("chika", s); }
@@ -1151,7 +1161,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       const pl = bakedPlace(id, r); pl.door = { x:s.x, y:Walk.life.y, z:s.z, yaw:s.yaw - Math.PI }; pl.shop = null; pl.spot = s;
       enterPlace(pl); setTimeout(() => fade(false), 250); chime(); bakedFirst(id); }); }
   // 中の場所から中の場所へ（地下街 ⇔ さんすて）。出口（door）はそのまま
-  function bakedGo(a){ const pl0 = place; if(!pl0 || !a || !a.to) return; fade(true, a.say || "移動中…");
+  function bakedGo(a){ const pl0 = place; if(!pl0 || !a || !a.to) return;
+    if(a.to === "mall1") return mallBack();
+    fade(true, a.say || "移動中…");
     bakedLoad(a.to).then(r => { if(!r || place !== pl0){ fade(false); if(!r) toast("読み込めませんでした。"); return; }
       const pl = bakedPlace(a.to, r); pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g);
       const at = a.at ? { x:a.at[0], z:a.at[1], yaw:a.at[2], pitch:-0.04 } : null; enterPlace(pl, at); setTimeout(() => fade(false), 250); chime(); bakedFirst(a.to); }); }
@@ -1199,7 +1211,16 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     shP.then(r => { let pl; const sh = r ? r.src.clone(true) : null; try { pl = LifeStore.buildMall(pl0.name, { CATS, putGLB, shell:n === 1 ? sh : null, shell4:n === 4 ? sh : null }, n); } catch(e){ console.warn("mall floor", e); fade(false); toast("この階を作れませんでした。"); return; }
       pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(staffC) staffC.commit(0); if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); trayBack = false; mallLanes(pl);
       enterPlace(pl, pl.esc); fade(false); if(n === 4){ const first = !(P.mem || []).some(m => m.n === "4F フードコート"); if(first) memAdd("4F フードコート", "エスカレーターで上がった"); toast("4 階 フードコート 晴れの国ダイニング。カウンターで注文すると呼び出しベルを渡されます。", 5200); } }, 700); }
+  /* v282: モール 1 階の奥の広間から食品売り場（イオンスタイル）へ。中は Blender で光を焼いた形（data/life/foodmkt.*） */
+  function mallToMkt(){ const t = mallHour(); if(t < 8 || t >= 22){ toast("食品売り場は 8:00〜22:00 です（シミュレーターの目安）。"); return; }
+    if(staffC) staffC.commit(0); bakedGo({ to:"foodmkt", say:"食品売り場へ…" }); }
+  function mallBack(){ const pl0 = place; if(!pl0) return;
+    if(basket.length){ toast("かごに品物が入っています。入口の右のレジでお会計をしてから戻りましょう。", 4200); return; }
+    fade(true, "モールの通路へ…");
+    bakedLoad("mall1f").then(r => { if(place !== pl0){ fade(false); return; } let pl; try { pl = LifeStore.buildMall((pl0.spot && pl0.spot.name) || "イオンモール岡山", { CATS, putGLB, shell:r ? r.src.clone(true) : null }, 1); } catch(e){ console.warn("mall back", e); fade(false); toast("モールの通路を作れませんでした。"); return; }
+      pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); mallLanes(pl); enterPlace(pl, pl.mkt); fade(false); chime(); }); }
   function mallAct(k, cat){ const t = mallHour();
+    if(k === "mallmkt"){ mallToMkt(); return true; }
     if(k === "malldir"){ toast("フロアガイド（1 階）: " + (place.tenants || []).join("・") + "・奥のエスカレーターで 4 階のフードコートへ（11:00〜22:00）。2・3 階はまだ作っていません。お店の名前はシミュレーター用の架空の名前です。", 9000); return true; }
     if(k === "mallup"){ mallFloor(4); return true; }
     if(k === "mallseat"){ if(!tray || !tray.pick){ toast(tray ? "料理ができたら、カウンターで受け取ってから座りましょう。" : "空いている席です。カウンターで注文して、料理を受け取ったら座って食べられます。"); return true; }
@@ -1272,7 +1293,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       start:["職場の先輩", "車があると、休みの日に遠くのスーパーや後楽園にも行きやすいよ。駐車場代と保険は忘れずにね。"], end:["母", "車を買ったんだね。安全運転でね。"] },
     { id:"s8", t:"11 章 岡山に家を持つ", g:"レベル 10 になったら、住宅ローンを組んで家を買う", ok:() => !!P.own, xp:600,
       start:["不動産屋", "正社員なら住宅ローンの審査も通りやすいですよ。頭金は物件の 1 割からです。"], end:["母", "家を買うなんて、立派になったね。岡山が自分の町になったね。"] },
-    { id:"s9", t:"12 章 岡山の暮らしの達人", g:"レベル 20 になる。そのあとも、思い出を増やしながら自由に暮らす", ok:() => lvOf(P.xp || 0) >= 20, xp:800,
+    { id:"sm", t:"12 章 食品売り場で自炊", g:"イオンモール岡山 1 階の奥の食品売り場で材料を買い、ポークカレーかツナとキャベツのパスタを作って食べる", ok:() => (P.cooked || []).some(c => c === "curry" || c === "tuna_pasta"), xp:300,
+      start:["職場の先輩", "イオンモールの 1 階の奥、エスカレーターの広間の右に大きな食品売り場があるよ。カレールウもパスタもそろってる。"], end:["母", "カレー作ったの？ 多めに作って冷凍しておくと楽だよ。"] },
+    { id:"s9", t:"13 章 岡山の暮らしの達人", g:"レベル 20 になる。そのあとも、思い出を増やしながら自由に暮らす", ok:() => lvOf(P.xp || 0) >= 20, xp:800,
       start:["岡山の暮らし", "ここからは自由に。行った場所は思い出に、毎日の暮らしはレベルになって残ります。"], end:["岡山の暮らし", "岡山の暮らしの達人になりました。これからも、好きな町で好きなように。"] } ];
   function storyInit(){ if(!P.story){ P.story = { i:0, done:[] }; const s = STORY[0]; msgAdd(s.start[0], s.start[1]); }
     // v270: 章を足しても続きから進むように、まだ終えていない最初の章を今の章にする
@@ -1627,7 +1650,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     else if(o && o.pay){ const tot = basketTotal();
       h += "<b>お会計</b>" + basket.map(q => '<div class="ls-row"><span>' + esc(itemOf(q.id).n) + " × " + q.n + "</span><span>" + yen(q.p * q.n) + "</span></div>").join("") + '<div class="ls-row ls-sum"><span>合計（税込）</span><span>' + yen(tot) + "</span></div><small>財布 " + yen(P.money) + "</small>" +
         (P.money >= tot ? '<button type="button" class="hot" data-pay="1">現金で払う</button>' : "<small>お金が足りません。" + (kind === "conv" ? "店の ATM でおろせます。" : "近くのコンビニの ATM でおろせます。") + "</small>") + '<button type="button" data-x>やめる</button>'; }
-    else { const list = ITEMS.filter(it => it.cat === (o && o.cat) && priceOf(it, kind) > 0);
+    else { const want = (place && place.kind === "foodmkt" && CATSET[o && o.cat]) || [o && o.cat], list = ITEMS.filter(it => want.includes(it.cat) && priceOf(it, kind) > 0);
       h += "<b>" + esc(CATS[o && o.cat] || "") + "</b>" + (list.length ? list.map(it => { const q = basket.find(b => b.id === it.id);
         return '<div class="ls-row"><span>' + esc(it.n) + (it.fill ? ' <i>満腹 +' + it.fill + "</i>" : "") + "</span><span>" + yen(priceOf(it, kind)) + (q ? ' <button type="button" data-rm="' + it.id + '">−</button> ' + q.n : "") + ' <button type="button" data-buy="' + it.id + '">かごへ</button></span></div>'; }).join("") : "<small>この店にはありません。</small>") +
         '<small>かご: ' + basket.reduce((a, q) => a + q.n, 0) + " 点 " + yen(basketTotal()) + "（レジで払います）・値段はシミュレーター用の目安</small>"; }
@@ -1665,7 +1688,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   /* ---------- v272: 家の台所で料理・お風呂・日用品 ----------
      材料は買った袋から 1 人分ずつ使う（卵 10 個 → 10 回、お米 5kg → 33 回など）。料理は時計を進める（20〜35 分）。
      日用品は家で使うとしまわれ、日ごとに減る（トイレットペーパー 12 ロール → 12 日・洗剤 → 30 日・ゴミ袋 10 枚 → 35 日）。切れると毎日気分が下がる。 */
-  const PORT = { egg_10:10, tofu:2, natto:3, rice_5:33, cabbage:4, onion:3, pork:2, chicken:2, salmon:2 };
+  const PORT = { egg_10:10, tofu:2, natto:3, rice_5:33, cabbage:4, onion:3, pork:2, chicken:2, salmon:2, pasta:5, curry_roux:8, tuna_can:3, shoyu:40, fz_udon:5, olive_oil:30 };
   const RECIPES = [
     { id:"tkg", n:"卵かけごはん", need:{ rice_5:1, egg_10:1 }, min:10, fill:35, mood:3 },
     { id:"natto", n:"納豆ごはん", need:{ rice_5:1, natto:1 }, min:10, fill:35, mood:2 },
@@ -1674,7 +1697,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     { id:"yasai", n:"豚肉と野菜の炒め物とごはん", need:{ rice_5:1, pork:1, cabbage:1 }, min:25, fill:70, mood:8 },
     { id:"oyako", n:"親子丼", need:{ rice_5:1, chicken:1, egg_10:1, onion:1 }, min:30, fill:75, mood:10 },
     { id:"sake", n:"鮭の塩焼きと湯豆腐の定食", need:{ rice_5:1, salmon:1, tofu:1 }, min:30, fill:70, mood:10 },
-    { id:"buta_don", n:"豚丼", need:{ rice_5:1, pork:1, onion:1 }, min:25, fill:70, mood:7 } ];
+    { id:"buta_don", n:"豚丼", need:{ rice_5:1, pork:1, onion:1 }, min:25, fill:70, mood:7 },
+    // v282: 食品売り場の品物で作れる料理
+    { id:"curry", n:"ポークカレー", need:{ rice_5:1, curry_roux:1, pork:1, onion:1 }, min:40, fill:80, mood:12 },
+    { id:"tuna_pasta", n:"ツナとキャベツのパスタ", need:{ pasta:1, tuna_can:1, cabbage:1, olive_oil:1 }, min:20, fill:65, mood:8 },
+    { id:"kake_udon", n:"かけうどん", need:{ fz_udon:1, shoyu:1 }, min:10, fill:45, mood:4 } ];
   // 1 人分ずつの残り: P.pantry[id] は開けた袋の残り。袋（P.inv）の数と合わせて数える
   function pantryHave(id){ P.pantry = P.pantry || {}; const e = P.inv.find(v => v.id === id); return (P.pantry[id] || 0) + (e ? e.n * (PORT[id] || 1) : 0); }
   function pantryUse(id, k){ P.pantry = P.pantry || {}; for(let i = 0; i < k; i++){ if(!(P.pantry[id] > 0)){ const e = P.inv.find(v => v.id === id); if(!e) return; e.n--; if(e.n <= 0) P.inv.splice(P.inv.indexOf(e), 1); P.pantry[id] = PORT[id] || 1; } P.pantry[id]--; } }
