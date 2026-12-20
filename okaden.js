@@ -2900,13 +2900,12 @@ const LifeStore = (() => {
       col.push({ x0:-1.75, x1:1.75, z0:z0 - 1.6 - EL - 1, z1:z0 - 1.8 });
       acts.push({ k:"mallup", lab:"エスカレーターで 4 階（フードコート）へ", x:-1.1, z:z0 - 0.6, r:1.6 });
       /* v280: 広間の左の壁に食品売り場（イオンスタイル）の入口。中は life.js の bakedGo で別に読み込む（data/life/foodmkt.glb） */
-      { const zm = (z0 + z1) / 2, xw = -FW + 0.02;
-        plane(6.0, 3.3, xw + 0.01, 1.65, zm, Math.PI / 2, new T.MeshBasicMaterial({ map:once("t:mktdoor", () => canvasTex(384, 212, (x, w, hh) => { const gr = x.createLinearGradient(0, 0, 0, hh); gr.addColorStop(0, "#fbf7ee"); gr.addColorStop(1, "#e9e1d2"); x.fillStyle = gr; x.fillRect(0, 0, w, hh);
-          for(let i = 0; i < 6; i++){ x.fillStyle = ["#5d8a3a", "#c8463a", "#e0a640", "#3d6fb0", "#8a5a3a", "#6aa04a"][i]; x.fillRect(18 + i * 60, hh * 0.52, 44, hh * 0.22); x.fillStyle = "#2b2b2b"; x.fillRect(14 + i * 60, hh * 0.74, 52, hh * 0.1); }
-          x.fillStyle = "rgba(255,255,255,.9)"; for(let i = 0; i < 7; i++) x.fillRect(10 + i * 55, 8, 40, 5); fitText(x, "食品売り場", w / 2, hh * 0.32, w * 0.8, 30, "#3a3a3a"); })) }));
-        plane(7.2, 0.8, xw + 0.03, 3.85, zm, Math.PI / 2, sign("mktf", 7.2, 0.8, "イオンスタイル 食品売り場", "#2b2b2b", "#ffffff", "青果・鮮魚・精肉・お惣菜・冷凍食品・飲料（8:00〜22:00 の目安）"));
-        for(const dz of [-3.1, 3.1]) box(0.3, 3.6, 0.25, xw + 0.15, 1.8, zm + dz, darkM);
-        acts.push({ k:"mallmkt", lab:"食品売り場（イオンスタイル）へ入る", x:xw + 1.4, z:zm, r:2.2 }); } }
+      { const zm = (z0 + z1) / 2, xw = FW - 0.02;   // 右の壁（左の壁には v269 の「関係者以外立入禁止」の扉がある）
+        const dt = once("t:mktdoor", () => { const t = new T.TextureLoader().load("data/life/foodmkt_door.jpg"); return t; });   // 絵はそのままの値で描く（描き先が線形のため）。売り場の中を Blender で描いた絵（入口から見える売り場）
+        plane(6.0, 3.3, xw - 0.01, 1.65, zm, -Math.PI / 2, new T.MeshBasicMaterial({ map:dt, toneMapped:false }));
+        plane(7.2, 0.8, xw - 0.03, 3.85, zm, -Math.PI / 2, sign("mktf", 7.2, 0.8, "イオンスタイル 食品売り場", "#2b2b2b", "#ffffff", "青果・鮮魚・精肉・お惣菜・冷凍食品・飲料（8:00〜22:00 の目安）"));
+        for(const dz of [-3.1, 3.1]) box(0.3, 3.6, 0.25, xw - 0.15, 1.8, zm + dz, darkM);
+        acts.push({ k:"mallmkt", lab:"食品売り場（イオンスタイル）へ入る", x:xw - 1.4, z:zm, r:2.2 }); } }
     // 案内板（入口の近く）
     { // フロアガイド: 紺の板に、通路の図（店の番号）と店の一覧を描く
       const list = TEN.map(t => t[1]);
@@ -2917,11 +2916,11 @@ const LifeStore = (() => {
         for(let k = 0; k < 9; k++) for(const sd of [0, 1]){ const n = sd * 10 + k + 1, yy = my + mh * 0.18 + k * mh * 0.09; x.fillStyle = "#3d5a80"; x.fillRect(sd ? mx + mw * 0.64 : mx, yy, mw * 0.34, mh * 0.08); fitText(x, String(n), sd ? mx + mw * 0.81 : mx + mw * 0.17, yy + mh * 0.04, 40, 12, "#ffffff"); }
         x.fillStyle = "#ffd54a"; x.beginPath(); x.arc(mx + mw * 0.58, my + mh - 8, 6, 0, Math.PI * 2); x.fill();
         x.textAlign = "left"; x.font = "15px sans-serif"; x.fillStyle = "#ffffff"; list.forEach((nm, i) => { x.fillText((i + 1) + ". " + nm, i < 6 ? 22 : w / 2 + 6, 360 + (i % 6) * 30, w / 2 - 28); });
-        fitText(x, "奥の広間: 食品売り場（左）・4F フードコート・2F／3F は準備中", w / 2, hh - 24, w - 30, 14, "#cfd8e3", "normal"); })) });
+        fitText(x, "奥の広間: 食品売り場（右）・4F フードコート・2F／3F は準備中", w / 2, hh - 24, w - 30, 14, "#cfd8e3", "normal"); })) });
       plane(1.2, 1.8, W2 - 1.16, 1.35, -6, -Math.PI / 2, dm); box(0.2, 2.2, 1.4, W2 - 1.05, 1.1, -6, darkM, true, true); box(0.06, 0.1, 1.4, W2 - 1.17, 2.24, -6, metalM);
       acts.push({ k:"malldir", lab:"フロアガイドを見る", x:W2 - 2.2, z:-6, r:1.3 }); }
     flush();
-    return { kind:"mall", floor:1, name, g, col, acts, staff, b:{ x0:-FW, x1:FW, z0:-L - EH + 0.5, z1:-0.3 }, start:{ x:0, z:-1.8, yaw:0, pitch:-0.04 }, esc:{ x:1.1, z:-L - 0.5, yaw:Math.PI, pitch:-0.05 }, mkt:{ x:-FW + 2.2, z:-L - EH / 2, yaw:-Math.PI / 2, pitch:-0.04 }, count:0, tenants:TEN.map(t => t[1] + "（" + t[4] + "）") };
+    return { kind:"mall", floor:1, name, g, col, acts, staff, b:{ x0:-FW, x1:FW, z0:-L - EH + 0.5, z1:-0.3 }, start:{ x:0, z:-1.8, yaw:0, pitch:-0.04 }, esc:{ x:1.1, z:-L - 0.5, yaw:Math.PI, pitch:-0.05 }, mkt:{ x:FW - 2.2, z:-L - EH / 2, yaw:Math.PI / 2, pitch:-0.04 }, count:0, tenants:TEN.map(t => t[1] + "（" + t[4] + "）") };
     /* v264: エスカレーター（見た目だけ。乗ると階を移る）。x の位置・下の端の z・向き（-1 で奥へ上る）・下と上の高さ */
     function escal(x, zb, dir, y0, y1, up){ const n = Math.round((y1 - y0) / Math.tan(30 * Math.PI / 180) / 0.4), len = (y1 - y0) / Math.tan(30 * Math.PI / 180), stepM = MQ({ color:0x3b3e42, roughness:0.45, metalness:0.3, em:0.1 }), sideM = MQ({ color:0xc7cbcf, roughness:0.3, metalness:0.4, em:0.2 }), railM = MQ({ color:0x16171a, roughness:0.4, em:0.06 });
       for(let i = 0; i < n; i++){ const t = (i + 0.5) / n, z = zb + dir * len * t, y = y0 + (y1 - y0) * t; box(1.0, 0.05, 0.4, x, y, z, stepM); box(1.0, 0.2, 0.03, x, y - 0.1, z - dir * 0.2, stepM); }
@@ -4297,7 +4296,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     { id:"s8", t:"11 章 岡山に家を持つ", g:"レベル 10 になったら、住宅ローンを組んで家を買う", ok:() => !!P.own, xp:600,
       start:["不動産屋", "正社員なら住宅ローンの審査も通りやすいですよ。頭金は物件の 1 割からです。"], end:["母", "家を買うなんて、立派になったね。岡山が自分の町になったね。"] },
     { id:"sm", t:"12 章 食品売り場で自炊", g:"イオンモール岡山 1 階の奥の食品売り場で材料を買い、ポークカレーかツナとキャベツのパスタを作って食べる", ok:() => (P.cooked || []).some(c => c === "curry" || c === "tuna_pasta"), xp:300,
-      start:["職場の先輩", "イオンモールの 1 階の奥、エスカレーターの広間の左に大きな食品売り場があるよ。カレールウもパスタもそろってる。"], end:["母", "カレー作ったの？ 多めに作って冷凍しておくと楽だよ。"] },
+      start:["職場の先輩", "イオンモールの 1 階の奥、エスカレーターの広間の右に大きな食品売り場があるよ。カレールウもパスタもそろってる。"], end:["母", "カレー作ったの？ 多めに作って冷凍しておくと楽だよ。"] },
     { id:"s9", t:"13 章 岡山の暮らしの達人", g:"レベル 20 になる。そのあとも、思い出を増やしながら自由に暮らす", ok:() => lvOf(P.xp || 0) >= 20, xp:800,
       start:["岡山の暮らし", "ここからは自由に。行った場所は思い出に、毎日の暮らしはレベルになって残ります。"], end:["岡山の暮らし", "岡山の暮らしの達人になりました。これからも、好きな町で好きなように。"] } ];
   function storyInit(){ if(!P.story){ P.story = { i:0, done:[] }; const s = STORY[0]; msgAdd(s.start[0], s.start[1]); }
