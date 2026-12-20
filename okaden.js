@@ -3635,12 +3635,13 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     for(const a of place.acts){ const dx = a.x - IN.x, dz = a.z - IN.z, d = Math.hypot(dx, dz); if(d >= a.r + 0.3) continue; const dot = d > 0.05 ? (dx * fx + dz * fz) / d : 1; const sc = d - dot * 1.2; if(sc < bs){ bs = sc; best = a; } } return best; }
   function actsRender(){ const n = nearAct(); { const sp = el("life-shop"); if(sp && !sp.hidden && !n) shopPanel(false); }   // 棚・レジ・ATM から離れたら札を閉じる
     const key = (n ? n.k + (n.cat || "") : "") + IN.light + IN.curtain + IN.boxes + basket.length + (place && place.kind); if(key === actsKey) return; actsKey = key;
-    const L = place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", "外に出る"]] : place && place.floor === 4 ? [["out", "1 階へ（エスカレーター）"]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
+    const L = place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", "外に出る"]] : place && place.floor === 4 ? [["out", "1 階へ（エスカレーター）"]] : place && place.baked ? [["out", place.outLab]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
     const bk = place && place.kind !== "home" && basket.length ? '<b>かご: ' + basket.reduce((a, q) => a + q.n, 0) + " 点 " + yen(basketTotal()) + "</b>" : "";
     box.innerHTML = bk + (n ? '<button type="button" class="hot" data-act="' + n.k + (n.cat ? ":" + n.cat : "") + '">F：' + esc(n.lab) + "</button>" : "<b>近くの物に寄ると使えます</b>") + L.filter(q => !n || q[0] !== n.k).map(q => '<button type="button" data-act="' + q[0] + '">' + q[1] + "</button>").join(""); }
   function act(k){
     const [kk, cat] = String(k).split(":");
     if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } return leavePlace(); }
+    if(place && place.baked){ const a = place.acts[Number(cat)]; if(kk === "go") return bakedGo(a); if(kk === "info"){ if(a) toast(a.msg || a.lab, 4200); return; } }
     if(place && place.kind !== "home") return shopAct(kk, cat);
     if(kk === "sleep") return sleep();
     if(kk === "light"){ IN.light = !IN.light; setLights(); actsKey = ""; return; }
@@ -3894,23 +3895,31 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   /* ---------- v265: 岡山駅の地下街（試し。店の名前は架空で、お店は見るだけ） ----------
      形は tools/blender/chika.py で Blender に作らせ、光と影を焼き込んだもの（data/life/chika.glb・chika_lm.jpg・chika.json）。
      入口は岡山駅前の電停のそば（東口の広場）。階段の上に屋根と看板を置き、そこで F を押すと下りる */
-  let chikaP = null, chikaMesh = null;
-  function chikaLoad(){ if(chikaP) return chikaP;
-    const lm = new Promise(res => new THREE.TextureLoader().load("data/life/chika_lm.jpg", t => { t.flipY = false; t.encoding = THREE.LinearEncoding; res(t); }, undefined, () => res(null)));
-    chikaP = Promise.all([fetch("data/life/chika.json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }), lm])
-      .then(([J, lmT]) => glb("chika", { baked:true, lm:lmT, lmi:Math.pow(J.lms || 2, 1 / 2.2) }).then(src => src ? { J, src } : null))
-      .catch(e => { console.warn("chika", e); return null; }).then(r => { if(!r) chikaP = null; return r; });
-    return chikaP; }
-  function enterChika(s){ const w = Walk.where; if(!w || place) return; fade(true, "階段で地下街へ…");
-    chikaLoad().then(r => { if(!r){ fade(false); toast("地下街を読み込めませんでした。"); return; } if(place){ fade(false); return; }
-      const J = r.J, g = new THREE.Group(); g.name = "lifeChika"; g.add(r.src.clone(true));
-      const pl = { kind:"chika", name:"岡山駅地下街", g, col:J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] })), acts:[{ k:"out", lab:"階段で地上（東口）へ", x:J.out[0], z:J.out[1], r:1.8 }],
-        staff:[], b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] }, start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.04 }, count:0, lanes:J.lanes || [], nWalk:14 };
-      walkersInit(pl);
-      pl.door = { x:s.x, y:Walk.life.y, z:s.z, yaw:s.yaw - Math.PI }; pl.shop = null; pl.spot = s;
-      enterPlace(pl); setTimeout(() => fade(false), 250); chime();
-      if(!(P.mem || []).some(m => m.n === "岡山駅地下街")){ memAdd("岡山駅地下街", "はじめて歩いた"); moodAdd(5); }
-      toast("岡山駅の地下街です。まん中の広場から出口が分かれています。お店は見るだけです。", 4200); }); }
+  let chikaMesh = null; const BAKED = new Map();
+  const BAKED_DEF = { chika:{ name:"岡山駅地下街", say:"岡山駅の地下街です。まん中の広場から出口が分かれています。お店は見るだけです。", first:"はじめて歩いた", down:"階段で地下街へ…" },
+    sanste:{ name:"さんすて岡山", say:"岡山駅の中、さんすて岡山です。奥が中央改札です。お店は見るだけです。", first:"はじめて来た", down:"階段で駅の中へ…" } };
+  function bakedLoad(id){ if(BAKED.has(id)) return BAKED.get(id);
+    const lm = new Promise(res => new THREE.TextureLoader().load("data/life/" + id + "_lm.jpg", t => { t.flipY = false; t.encoding = THREE.LinearEncoding; res(t); }, undefined, () => res(null)));
+    const pr = Promise.all([fetch("data/life/" + id + ".json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }), lm])
+      .then(([J, lmT]) => glb(id, { baked:true, lm:lmT, lmi:Math.pow(J.lms || 2, 1 / 2.2) }).then(src => src ? { J, src } : null))
+      .catch(e => { console.warn("baked", id, e); return null; }).then(r => { if(!r) BAKED.delete(id); return r; });
+    BAKED.set(id, pr); return pr; }
+  function bakedPlace(id, r){ const J = r.J, D = BAKED_DEF[id] || { name:id }, g = new THREE.Group(); g.name = "lifeBaked_" + id; g.add(r.src.clone(true));
+    const acts = (J.acts || [{ k:"out", lab:"地上へ出る", x:J.out[0], z:J.out[1], r:1.8 }]).map((a, i) => Object.assign({}, a, a.k === "go" || a.k === "info" ? { cat:String(i) } : {}));
+    const pl = { kind:id, baked:true, name:D.name, g, col:J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] })), acts, staff:[], b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] },
+      start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.04 }, count:0, lanes:J.lanes || [], nWalk:J.nWalk || 14, outLab:(acts.find(a => a.k === "out") || {}).lab || "外へ出る" };
+    walkersInit(pl); return pl; }
+  function bakedFirst(id){ const D = BAKED_DEF[id] || { name:id }; if(!(P.mem || []).some(m => m.n === D.name)){ memAdd(D.name, D.first || "はじめて来た"); moodAdd(5); } toast(D.say || D.name, 4200); }
+  function enterChika(s){ enterBaked("chika", s); }
+  function enterBaked(id, s){ const w = Walk.where; if(!w || place) return; fade(true, (BAKED_DEF[id] || {}).down || "…");
+    bakedLoad(id).then(r => { if(!r){ fade(false); toast("読み込めませんでした。"); return; } if(place){ fade(false); return; }
+      const pl = bakedPlace(id, r); pl.door = { x:s.x, y:Walk.life.y, z:s.z, yaw:s.yaw - Math.PI }; pl.shop = null; pl.spot = s;
+      enterPlace(pl); setTimeout(() => fade(false), 250); chime(); bakedFirst(id); }); }
+  // 中の場所から中の場所へ（地下街 ⇔ さんすて）。出口（door）はそのまま
+  function bakedGo(a){ const pl0 = place; if(!pl0 || !a || !a.to) return; fade(true, a.say || "移動中…");
+    bakedLoad(a.to).then(r => { if(!r || place !== pl0){ fade(false); if(!r) toast("読み込めませんでした。"); return; }
+      const pl = bakedPlace(a.to, r); pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g);
+      const at = a.at ? { x:a.at[0], z:a.at[1], yaw:a.at[2], pitch:-0.04 } : null; enterPlace(pl, at); setTimeout(() => fade(false), 250); chime(); bakedFirst(a.to); }); }
   // 電停「岡山駅前」と JR 岡山駅の改札（東口）を結ぶ向きで、電停から 6〜24m の歩道に入口を置く
   function chikaSpotAdd(){ try { if(!SPOTS || SPOTS.some(q => q.id === "chika")) return; const W = Walk.life, tram = [], jr = [];
       for(const l of (Walk.svc || [])) for(const st of (l.stops || [])){ if(!st.entry) continue; if(l.kind === "tram" && /岡山駅前/.test(st.name || "")) tram.push(st.entry); if(l.kind === "jr" && st.name === "岡山") jr.push(st.entry); }
