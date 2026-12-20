@@ -34,3 +34,24 @@
 | `room_tower.glb`・`room_tower_lm.jpg`・`room_tower.json` | タワーマンションの部屋（v269。床から天井までの窓。tools/blender/room.py tower） |
 | `room_k1.glb`・`room_k1_lm.jpg`・`room_k1.json` | 最初のアパートの 1K 洋室（v269。廊下に台所。tools/blender/room_small.py k1） |
 | `room_wa.glb`・`room_wa_lm.jpg`・`room_wa.json` | 最初の家の和室（v269。畳・障子・押し入れ・布団。tools/blender/room_small.py wa） |
+
+## v270: 部屋に置ける家具（ユーザーが渡した 573 点のうち 16 点。中身はそのままで名前だけ短く）
+
+| ファイル | 元の名前・配布ページ |
+| --- | --- |
+| `furn/plant.glb` | Plant Large (Cozy Home Interiors)（id 17149、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-plant-large-f54433e5 |
+| `furn/beanbag.glb` | Bean Bag (Cozy Home Interiors)（id 17225、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-bean-bag-c28c5060 |
+| `furn/lamp_arc.glb` | Floor Lamp Arc (Bedroom and Living Room Furniture)（id 38797、bedroom-and-living-room-furniture）。CC0 1.0 Universal・https://3dassets.dev/assets/bedroom-and-living-room-furniture-floor-lamp-arc-7aa27d3a |
+| `furn/lamp_drum.glb` | Floor Lamp Drum (Bedroom and Living Room Furniture)（id 38796、bedroom-and-living-room-furniture）。CC0 1.0 Universal・https://3dassets.dev/assets/bedroom-and-living-room-furniture-floor-lamp-drum-eb15aef6 |
+| `furn/bookcase.glb` | Bookcase 5 Shelf (Bedroom and Living Room Furniture)（id 38810、bedroom-and-living-room-furniture）。CC0 1.0 Universal・https://3dassets.dev/assets/bedroom-and-living-room-furniture-bookcase-5-shelf-8af13000 |
+| `furn/armchair.glb` | Armchair Lounge (Bedroom and Living Room Furniture)（id 38780、bedroom-and-living-room-furniture）。CC0 1.0 Universal・https://3dassets.dev/assets/bedroom-and-living-room-furniture-armchair-lounge-6873b63b |
+| `furn/rocking.glb` | Rocking Chair Timber (Bedroom and Living Room Furniture)（id 38787、bedroom-and-living-room-furniture）。CC0 1.0 Universal・https://3dassets.dev/assets/bedroom-and-living-room-furniture-rocking-chair-timber-56f3ad40 |
+| `furn/guitar.glb` | Guitar Stand (Cozy Home Interiors)（id 17217、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-guitar-stand-29de3ff1 |
+| `furn/piano.glb` | Keyboard Piano (Cozy Home Interiors)（id 17216、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-keyboard-piano-c6194853 |
+| `furn/aquarium.glb` | Aquarium (Cozy Home Interiors)（id 17219、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-aquarium-60b88695 |
+| `furn/desk.glb` | Gaming Desk (Cozy Home Interiors)（id 17213、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-gaming-desk-e0ad6d72 |
+| `furn/plantshelf.glb` | Plant Shelf (Cozy Home Interiors)（id 17223、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-plant-shelf-657f8c69 |
+| `furn/telescope.glb` | Telescope (Cozy Home Interiors)（id 17218、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-telescope-f8b2c2fe |
+| `furn/pouffe.glb` | Pouffe Round (Bedroom and Living Room Furniture)（id 38781、bedroom-and-living-room-furniture）。CC0 1.0 Universal・https://3dassets.dev/assets/bedroom-and-living-room-furniture-pouffe-round-fa2b1e24 |
+| `furn/wallart.glb` | Wall Art Frames (Cozy Home Interiors)（id 17153、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-wall-art-frames-7362db9c |
+| `furn/wallshelf.glb` | Wall Shelf (Cozy Home Interiors)（id 17156、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-wall-shelf-cf54b3dc |
