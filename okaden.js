@@ -2916,10 +2916,10 @@ const LifeStore = (() => {
       for(let i = 0; i < n; i++){ const t = (i + 0.5) / n, z = zb + dir * len * t, y = y0 + (y1 - y0) * t; box(1.0, 0.05, 0.4, x, y, z, stepM); box(1.0, 0.2, 0.03, x, y - 0.1, z - dir * 0.2, stepM); }
       for(const e of [[0, 1.6], [len, 1.6]]) box(1.0, 0.03, e[1], x, (e[0] ? y1 : y0) + 0.015, zb + dir * (e[0] + (e[0] ? 0.8 : -0.8)), sideM);   // 乗り口・降り口のくし板
       const ang = Math.atan2(y1 - y0, len), mid = zb + dir * len / 2, ym = (y0 + y1) / 2, sl = Math.hypot(len, y1 - y0);
-      for(const sd of [-0.56, 0.56]){ const p = box(0.06, 0.9, sl, x + sd, ym + 0.5, mid, glassM, false, true); p.rotation.x = dir * ang;
-        const r = box(0.08, 0.06, sl + 1.6, x + sd, ym + 0.98, mid, railM, false, true); r.rotation.x = dir * ang;
-        const b = box(0.12, 0.6, sl, x + sd, ym - 0.15, mid, sideM, false, true); b.rotation.x = dir * ang; }
-      const under = box(1.3, 0.5, sl, x, ym - 0.45, mid, sideM, false, true); under.rotation.x = dir * ang;
+      for(const sd of [-0.56, 0.56]){ const p = box(0.06, 0.9, sl, x + sd, ym + 0.5, mid, glassM, false, true); p.rotation.x = -dir * ang;
+        const r = box(0.08, 0.06, sl + 1.6, x + sd, ym + 0.98, mid, railM, false, true); r.rotation.x = -dir * ang;
+        const b = box(0.12, 0.6, sl, x + sd, ym - 0.15, mid, sideM, false, true); b.rotation.x = -dir * ang; }
+      const under = box(1.3, 0.5, sl, x, ym - 0.45, mid, sideM, false, true); under.rotation.x = -dir * ang;
       plane(0.8, 0.22, x, y0 + 1.25, zb + 0.9 * -dir, dir < 0 ? 0 : Math.PI, sign("escs" + (up ? "u" : "d") + x, 0.8, 0.22, up ? "上り ↑" : "下り ↓", up ? "#1d8a4a" : "#b02a2a", "#ffffff")); }
     /* v264: 4 階（フードコート 晴れの国ダイニング）。1 階の奥のエスカレーターで上がった所。実物（イオンモール岡山の公式案内）も 4 階にある */
     function mall4F(){
