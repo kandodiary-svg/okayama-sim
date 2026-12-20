@@ -4440,7 +4440,7 @@ function setShadows(on){ renderer.shadowMap.enabled=on; sun.castShadow=on; scene
 // v90: 照り返し（鏡面反射）が強すぎて真っ白になる所を、明るいほど弱める（ゆるい頭打ち）
 THREE.ShaderChunk.lights_fragment_end += "\n reflectedLight.directSpecular /= 1.0 + 0.45 * max(reflectedLight.directSpecular, vec3(0.0));";
 const Post = (() => {
-  let indoorP = false;   // v261: 「岡山で生活」で店や家の中にいる
+  let indoorP = false, cabinFn = null;   // v261: 「岡山で生活」で店や家の中にいる
   const gl2 = renderer.capabilities.isWebGL2;
   let want = true; try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j && j.misc && j.misc.post === false) want = false; } catch(e){}
   if(!LQ.post) want = false;   // v194: スマホの軽さ 2 以上は仕上げなし（画面の 4 倍の画像などを作らない。ボタンで手で入れることはできる）
@@ -4550,7 +4550,8 @@ const Post = (() => {
     try {
       alloc();
       renderer.setRenderTarget(rt); renderer.clear(); renderer.toneMappingExposure = -1; renderer.render(scene, cam); renderer.toneMappingExposure = 1;
-      const night = indoorP ? 0 : Env.NIGHT_U.value;   // 点検: 以前は Env の中だけの NIGHT_U を見ていて常に 0（夜も昼のにじみ・陰りのまま）だった。v261: 「岡山で生活」の店や家の中は夜でも昼のにじみ（店の明かりで明るいので、夜のにじみだと白く飛ぶ）
+      const night = indoorP ? 0 : Env.NIGHT_U.value;
+      const cabin = !indoorP && cabinFn && cabinFn();   // v266: 徒歩で乗り物の中（夜の車内は照明で明るいので、夜の強いにじみ 0.6/0.75 だと壁・手すり・柱が白く光っていた）   // 点検: 以前は Env の中だけの NIGHT_U を見ていて常に 0（夜も昼のにじみ・陰りのまま）だった。v261: 「岡山で生活」の店や家の中は夜でも昼のにじみ（店の明かりで明るいので、夜のにじみだと白く飛ぶ）
       const tanY = Math.tan(cam.fov * Math.PI / 360), tanX = tanY * cam.aspect;
       for(const m of [aoM, blurM]){ m.uniforms.tDepth.value = rt.depthTexture; m.uniforms.uNear.value = cam.near; m.uniforms.uFar.value = cam.far; m.uniforms.uTan.value.set(tanX, tanY); }
       const hk = cam.far > 4000 ? 3 : 1;   // ヘリで高く上がった時は遠くまで
@@ -4562,7 +4563,7 @@ const Post = (() => {
         blurM.uniforms.tAO.value = aoB.texture; blurM.uniforms.uDir.value.set(0, 2 / H); pass(blurM, aoA);
       }
       // ブルーム: 夜は街灯・看板・前照灯、昼は太陽の周りなどごく明るい所だけ
-      brightM.uniforms.tColor.value = rt.texture; brightM.uniforms.uTh.value = night > 0.5 ? 0.6 : night > 0.2 ? 1.05 : 1.25;   // 昼は 1 を超える所（太陽・強い照り返し）だけ。白い車・外壁はにじませない
+      brightM.uniforms.tColor.value = rt.texture; brightM.uniforms.uTh.value = cabin ? 1.25 : night > 0.5 ? 0.6 : night > 0.2 ? 1.05 : 1.25;   // 昼は 1 を超える所（太陽・強い照り返し）だけ。白い車・外壁はにじませない
       brightM.uniforms.uPx.value.set(1 / W, 1 / H);   // v90: 以前はコメントの中に入っていて設定されていなかった
       pass(brightM, bl[0].d);
       for(let i = 1; i < bl.length; i++){ downM.uniforms.t.value = bl[i - 1].d.texture; downM.uniforms.uPx.value.set(0.5 / bl[i - 1].w, 0.5 / bl[i - 1].h); pass(downM, bl[i].d); }
@@ -4570,14 +4571,14 @@ const Post = (() => {
       for(let i = bl.length - 2; i >= 0; i--){ upM.uniforms.t.value = src.texture; upM.uniforms.tAdd.value = bl[i].d.texture; upM.uniforms.uPx.value.set(0.5 / bl[i + 1].w, 0.5 / bl[i + 1].h); pass(upM, bl[i].u); src = bl[i].u; }
       { const u = compM.uniforms; u.tDepth.value = rt.depthTexture; u.uNear.value = cam.near; u.uFar.value = cam.far; u.uTan.value.set(tanX, tanY); u.uHzD.value = HZ.d; u.uHzM.value = HZ.m; u.uGl.value = HZ.g || 0; u.uSunV.value.copy(HZ.dir).transformDirection(cam.matrixWorldInverse); }
       compM.uniforms.tColor.value = rt.texture; compM.uniforms.tAO.value = aoA.texture; compM.uniforms.tBloom.value = src.texture; compM.uniforms.uPx.value.set(1 / W, 1 / H);
-      compM.uniforms.uAO.value = aoOn ? (inV ? 1.0 : night > 0.5 ? 0.6 : 0.85) : 0; compM.uniforms.uBloom.value = night > 0.5 ? 0.75 : night > 0.2 ? 0.35 : 0.12;
+      compM.uniforms.uAO.value = aoOn ? (inV ? 1.0 : night > 0.5 ? 0.6 : 0.85) : 0; compM.uniforms.uBloom.value = cabin ? 0.12 : night > 0.5 ? 0.75 : night > 0.2 ? 0.35 : 0.12;
       pass(compM, null);
     } catch(e){ failed = true; console.warn("Post off", e); renderer.toneMappingExposure = 1; renderer.setRenderTarget(null); renderer.render(scene, cam); }
   }
   function set(on){ want = !!on; if(!want) free(); W = H = 0; try { Prefs.setM("post", want); } catch(e){} syncBtn(); }
   function syncBtn(){ document.querySelectorAll(".post-opt").forEach(b => { b.classList.toggle("on", want); b.textContent = "画質: " + (want ? "最高" : "標準"); }); }
   function haze(hz, wet, dir){ HZ.c.setHex(hz[0]); HZ.s.setHex(hz[1]); HZ.d = hz[2] * (wet ? 2.2 : 1); HZ.m = hz[3] ? Math.min(0.8, hz[3] * (wet ? 1.35 : 1)) : 0; if(wet){ const g = new THREE.Color(0x9aa2aa); HZ.c.lerp(g, 0.6); HZ.s.lerp(g, 0.75); } HZ.dir.copy(dir); HZ.g = wet ? 0 : HZ.m * 1.8; }
-  return { haze, render, set, syncBtn, get on(){ return want && ok && !failed; }, setAO(v){ aoOn = !!v; }, get rt(){ return rt; }, set indoor(v){ indoorP = !!v; }, get indoor(){ return indoorP; }, _m: { aoM, compM, brightM } };
+  return { haze, render, set, syncBtn, get on(){ return want && ok && !failed; }, setAO(v){ aoOn = !!v; }, get rt(){ return rt; }, set indoor(v){ indoorP = !!v; }, get indoor(){ return indoorP; }, set cabinFn(f){ cabinFn = f; }, _m: { aoM, compM, brightM } };
 })();
 window.__Post = Post;
 /* v153: 空の映り込み（SkyEnv）。いま画面に出ている空（時間帯・天気・雲・太陽）を 6 面の画像に写し、
@@ -21732,14 +21733,18 @@ const HumanKit = (() => {
     "  return m;",
     "}"
   ].join("\n");
-  function patchMat(m, hq, depth){
+  /* v266: cab = 車内灯を受ける人（乗り物の中の乗客・自分の姿）。夜は空の光（暗い青）と月だけで顔が真っ黒になり、明るい車内で影絵のように見えていた。
+     天井の照明（上から・横からも少し）の明るさを uHkCab で足す。値は乗り物の中にいる時だけ、夜ほど大きく（昼は 0 で今まで通り） */
+  function patchMat(m, hq, depth, cab){
     m.onBeforeCompile = sh => {
       sh.uniforms.uAnimT = m.userData.uAnimT; sh.uniforms.uAnimS = m.userData.uAnimS;
-      let v = sh.vertexShader.replace("#include <common>", "#include <common>\n" + (hq ? "#define HK_HQ\n" : "") + HEAD + "\nmat4 hkM;");
+      if(cab) sh.uniforms.uHkCab = m.userData.uHkCab;
+      let v = sh.vertexShader.replace("#include <common>", "#include <common>\n" + (hq ? "#define HK_HQ\n" : "") + (cab ? "#define HK_CAB\nvarying vec3 vHkN;\n" : "") + HEAD + "\nmat4 hkM;");
       if(v.includes("#include <beginnormal_vertex>"))
         v = v.replace("#include <beginnormal_vertex>", "hkM = hkSkin();\nvec3 objectNormal = normalize(mat3(hkM) * normal);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3( tangent.xyz );\n#endif");
       else v = v.replace("#include <begin_vertex>", "hkM = hkSkin();\n#include <begin_vertex>");
       v = v.replace("#include <begin_vertex>", "vec3 transformed = (hkM * vec4(position, 1.0)).xyz;\nvPartH = aPartH; vTint = iTint;");
+      if(cab) v = v.replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\nvHkN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);");
       sh.vertexShader = v;
       let f = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vPartH; varying vec4 vTint;");
       if(!depth) f = f.replace("#include <map_fragment>", [
@@ -21749,15 +21754,20 @@ const HumanKit = (() => {
         "else if(vPartH > 2.5 && vPartH < 3.5) diffuseColor.rgb *= vTint.a;",
         "else if(vPartH < 0.5) diffuseColor.rgb *= mix(1.0, vTint.a, 0.25) * 1.04;"
       ].join("\n"));
+      if(cab && !depth) f = f.replace("#include <common>", "#include <common>\nuniform float uHkCab; varying vec3 vHkN;").replace("#include <emissivemap_fragment>", [
+        "#include <emissivemap_fragment>",
+        // 天井の 2 列の照明: 上を向いた面（頭・肩）が一番明るく、横向き（顔）は 6 割ほど、下向き（あご）は 4 割
+        "if(uHkCab > 0.001){ float hkUp = clamp(normalize(vHkN).y * 0.7 + 0.3, 0.0, 1.0); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.985, 0.95) * uHkCab * (0.42 + 0.58 * hkUp); }"
+      ].join("\n"));
       sh.fragmentShader = f;
     };
-    m.customProgramCacheKey = () => "hk" + (hq ? "hq" : "") + (depth ? "d" : "");
+    m.customProgramCacheKey = () => "hk" + (hq ? "hq" : "") + (depth ? "d" : "") + (cab && !depth ? "c" : "");
     return m;
   }
-  function material(ch, hq, hi){
-    const k = (hq ? "hq" : "n") + (hi ? "h" : ""); if(ch.mats[k]) return ch.mats[k];
+  function material(ch, hq, hi, cab){
+    const k = (hq ? "hq" : "n") + (hi ? "h" : "") + (cab ? "c" + cab.id : ""); if(ch.mats[k]) return ch.mats[k];
     const ud = { uAnimT: { value: ch.animTex }, uAnimS: { value: new THREE.Vector2(BONES * 2, J.rows) } };
-    const m = new THREE.MeshLambertMaterial({ map: ch.tex, alphaTest: 0.5, side: THREE.FrontSide }); m.userData = ud; patchMat(m, hq, false);
+    const m = new THREE.MeshLambertMaterial({ map: ch.tex, alphaTest: 0.5, side: THREE.FrontSide }); if(cab) ud.uHkCab = cab.u; m.userData = ud; patchMat(m, hq, false, !!cab);
     m.defines = { NO_SNOW: "" }; ud.snowMapSkip = true;   // v221: 歩く人には雪を積もらせない（頭・肩の雪の模様が歩くと流れて見えた）。雪の高さの地図にも入れない
     const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: ch.tex, alphaTest: 0.5 }); d.userData = ud; patchMat(d, hq, true);
     if(hi && !LITE) new THREE.TextureLoader().load("data/human/h_" + ch.name + ".webp", t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); m.map = t; m.needsUpdate = true; });   // 自分の姿は細かい絵
@@ -21816,7 +21826,7 @@ const HumanKit = (() => {
       const iB = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
       const iT = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
       g.setAttribute("iA", iA); g.setAttribute("iB", iB); g.setAttribute("iTint", iT);
-      const M = material(ch, hq || lod === 0, !!opts.hiTex);
+      const M = material(ch, hq || lod === 0, !!opts.hiTex, opts.cab);
       const mesh = new THREE.InstancedMesh(g, M.m, c); mesh.customDepthMaterial = M.d;
       mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = shadow; mesh.receiveShadow = false; mesh.visible = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -29519,6 +29529,10 @@ const Walk=(()=>{
 
   /* ---------- 乗客・運転士（座った人）と自分の姿 ---------- */
   let crowd=null, avatar=null; const riders=[];
+  /* v266: 車内灯（HumanKit の cab）。乗客はいつも車内なので夜ほど明るく、自分の姿は乗り物の中にいる時だけ。昼は 0（今まで通り） */
+  const CAB_R={id:"r",u:{value:0}}, CAB_A={id:"a",u:{value:0}}, CAB_K=1.15;
+  function cabLight(){ const nu=bound(Env.NIGHT_U.value,0,1); CAB_R.u.value=nu*CAB_K; CAB_A.u.value=(W.car && !W.taxi)?nu*CAB_K:0; }
+  Post.cabinFn=()=>W.active && !!W.car && !W.taxi;   // v266: 明るい車内にいる間は、夜の強い光のにじみを止める（車内全体が白く光って見えた）
   function seatPeople(line){
     if(!crowd) return;
     for(const car of line.cars){
@@ -29531,6 +29545,7 @@ const Walk=(()=>{
     else { const c=line.cars[0]; riders.push({car:c,s:{x:-0.72,z:3.98,yaw:0,h:1.3,driver:true},look:{top:"#d9dde2",bot:"#2a3346",hair:"#15110e",ext:"#222",want:{tag:"suit",sex:"m"}}}); }
   }
   function drawPeople(){
+    cabLight();
     if(!crowd) return;
     let n=0;
     for(const r of riders){
@@ -31429,8 +31444,8 @@ const Walk=(()=>{
     const data=await WestWalk.load(pick);
     wideSession={...data,segments:WestWalk.segments(data)};
     if(S.car)S.car.visible=false;Trams.clearAll();
-    crowd=Peds.crowd(160);SC.mesh=Peds.crowd(SC_N);
-    avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true});avatar.look(0,avatarLook());
+    crowd=Peds.crowd(160,{cab:CAB_R});SC.mesh=Peds.crowd(SC_N);
+    avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true,cab:CAB_A});avatar.look(0,avatarLook());
     advanceWide(null,false);
     txDrop();W.taxi=false;txPanel.hidden=true;
     Object.assign(W,data.station.start,{active:true,view:"fp",pitch:-.04,car:null,ride:null,seat:null,vx:0,vz:0,camY:NaN});
@@ -31445,7 +31460,7 @@ const Walk=(()=>{
     if(S.car) S.car.visible=false;
     Trams.clearAll(); Traffic.reset();
     Station.build();
-    crowd=Peds.crowd(160); SC.mesh=Peds.crowd(SC_N); avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true}); avatar.look(0,avatarLook());
+    crowd=Peds.crowd(160,{cab:CAB_R}); SC.mesh=Peds.crowd(SC_N); avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true,cab:CAB_A}); avatar.look(0,avatarLook());
     buildServices(); Bus.walkPoles();
     const startKind=new URLSearchParams(location.search).get("start");
     const departing=services.find(l=>l.kind===startKind && l.stops[0].entry)||
