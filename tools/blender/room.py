@@ -2,13 +2,14 @@
 # 使い方: python3 tools/blender/room.py man|big OUT.glb [preview.png] [samples]
 # 座標: 玄関の扉が z = 0、奥（−z）が居間。窓の外の景色はゲームの方で時刻に合わせて描く（ここでは窓の穴だけ）
 import os, sys, math, random
-VAR = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("man", "big") else "man"
-if len(sys.argv) > 1 and sys.argv[1] in ("man", "big"): sys.argv.pop(1)
+VAR = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ("man", "big", "tower") else "man"
+if len(sys.argv) > 1 and sys.argv[1] in ("man", "big", "tower"): sys.argv.pop(1)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bake_lib import *
 import bake_lib as BL
-BIG = VAR == "big"
-H = 2.5 if BIG else 2.4
+TOWER = VAR == "tower"   # v269: タワーマンション（天井が高く、床から天井までの窓）
+BIG = VAR in ("big", "tower")
+H = 2.7 if TOWER else 2.5 if BIG else 2.4
 HX = 0.75                                   # 廊下の半幅
 ZH = -4.0                                   # 廊下の終わり（居間の始まり）
 LW, LD = (4.6, 7.0) if BIG else (3.2, 5.4)  # 居間の半幅・奥行き
@@ -19,14 +20,14 @@ oakT = os.path.join(TEX, "oak.png")
 from PIL import Image, ImageDraw
 im = Image.new("RGB", (512, 512)); d = ImageDraw.Draw(im)
 for i in range(8):
-    c = 150 + random.randint(-12, 12)
+    c = (118 if TOWER else 150) + random.randint(-12, 12)
     d.rectangle([0, i * 64, 511, i * 64 + 63], fill=(c + 25, c - 12, c - 60))
     for k in range(60): y = i * 64 + random.randint(2, 61); d.line([(random.randint(0, 400), y), (random.randint(100, 511), y)], fill=(c, c - 30, c - 75))
     d.line([(0, i * 64), (511, i * 64)], fill=(90, 62, 36), width=2); x0 = random.randint(0, 511); d.line([(x0, i * 64), (x0, i * 64 + 63)], fill=(100, 70, 42), width=2)
 im.save(oakT)
 oakM = mat("oak", img=oakT, rough=0.35); wallW = mat("roomwall", (0.93, 0.91, 0.87), 0.85); ceilW = mat("roomceil", (0.96, 0.96, 0.95), 0.9)
 tileM = mat("genkan", (0.42, 0.40, 0.38), 0.6); doorM = mat("door", (0.55, 0.42, 0.30), 0.5); kitM = mat("kitchen", (0.96, 0.96, 0.95), 0.3); topM = mat("worktop", (0.22, 0.22, 0.24), 0.2, 0.3)
-sofaM = mat("sofa", (0.38, 0.42, 0.46) if not BIG else (0.66, 0.62, 0.56), 0.9); rugM = mat("rug", (0.74, 0.70, 0.62), 1.0); bedM = mat("bed", (0.95, 0.95, 0.94), 0.9); blankM = mat("blanket", (0.45, 0.56, 0.66), 0.9)
+sofaM = mat("sofa", (0.22, 0.22, 0.24) if TOWER else (0.38, 0.42, 0.46) if not BIG else (0.66, 0.62, 0.56), 0.9); rugM = mat("rug", (0.74, 0.70, 0.62), 1.0); bedM = mat("bed", (0.95, 0.95, 0.94), 0.9); blankM = mat("blanket", (0.45, 0.56, 0.66), 0.9)
 tvM = mat("tv", (0.03, 0.03, 0.04), 0.15, 0.2); curM = mat("curtain", (0.86, 0.82, 0.74), 1.0); leafM = mat("leaf2", (0.18, 0.38, 0.16), 0.8); potM = mat("pot", (0.85, 0.83, 0.79), 0.5)
 lampW = mat("lampw", (1.0, 0.94, 0.82), em=12.0)
 skyEm = mat("skyglow", (0.75, 0.82, 0.9), em=1.2)   # 窓から入る外の明るさ（焼くためだけ。ゲームでは窓の外を時刻で描く）
@@ -49,7 +50,7 @@ wall(LW + 0.06, ZH, LW + 0.06, BZ[0] - 0.9); wall(LW + 0.06, BZ[0] - 2.0, LW + 0
 box(0.12, H - 2.1, 1.1, LW + 0.06, 2.1 + (H - 2.1) / 2, BZ[0] - 1.45, wallW, 1.0, "lintel")
 wall(BX[0], BZ[0] + 0.06, BX[1], BZ[0] + 0.06); wall(BX[0], BZ[1] - 0.06, BX[1], BZ[1] - 0.06); wall(BX[1] + 0.06, BZ[0], BX[1] + 0.06, BZ[1])
 # 窓の壁（窓の穴をあけて、外の明るさの面を置く）
-WW = LW - 0.4 if BIG else 1.8; WY0, WY1 = (0.05, H - 0.1) if BIG else (0.35, 2.2)
+WW = LW - 0.15 if TOWER else LW - 0.4 if BIG else 1.8; WY0, WY1 = (0.02, H - 0.06) if TOWER else (0.05, H - 0.1) if BIG else (0.35, 2.2)
 wall(-LW, ZL - 0.06, -WW, ZL - 0.06); wall(WW, ZL - 0.06, LW, ZL - 0.06)
 box(2 * WW, WY0, 0.12, 0, WY0 / 2, ZL - 0.06, wallW, 1.0, "sill"); box(2 * WW, H - WY1, 0.12, 0, WY1 + (H - WY1) / 2, ZL - 0.06, wallW, 1.0, "head")
 box(2 * WW, WY1 - WY0, 0.02, 0, (WY0 + WY1) / 2, ZL - 0.6, skyEm, 1.0, "skyglow"); CASTERS.append(BAKE.pop())   # 焼くための光の面（書き出さない）
@@ -89,7 +90,7 @@ box(0.36, 0.9, 0.8, HX - 0.18, 0.45, -1.4, oakM, 1.0, "shoebox")
 print("objects bake", len(BAKE), "loose", len(LOOSE), "casters", len(CASTERS))
 COL.extend([[-LW, -LW + 0.7, KZ1 - 0.75, KZ0], [TX - 0.65, TX + 0.65, TZ - 0.85, TZ + 0.85], [SX - 1.1, SX + 1.1, SZ + 0.4, SZ + 1.3], [SX - 0.8, SX + 0.8, SZ - 1.1, SZ - 0.7],
             [BCX - 0.75, BCX + 0.75, BZ[1], BZ[1] + 2.15], [BX[1] - 0.6, BX[1], BZ[0] - 1.8, BZ[0] - 0.2], [HX - 0.36, HX, -1.8, -1.0]])
-BL.finish({ "b":[-LW, BX[1], ZL, -0.25], "col":COL, "start":[-0.2, -0.55, 0], "wake":[BCX - 0.9, BZ[1] + 1.4, -1.2], "H":H, "zl":ZL, "ww":WW, "wy":[WY0, WY1],
+BL.finish({ "b":[-LW, BX[1], ZL, -0.25], "col":COL, "start":[-0.2, -0.55, 0], "wake":[BCX - 0.9, BZ[1] + 1.4, -1.2], "H":H, "zl":ZL, "ww":WW, "wy":[WY0, WY1], "hi":TOWER,
             "walls":[[-HX, HX, -0.9, 0], [-HX, HX, ZH, -0.9], [-LW, LW, ZL, ZH], [BX[0], BX[1], BZ[1], BZ[0]]],
             "acts":[{ "k":"out", "lab":"外に出る", "x":0, "z":-0.5, "r":0.9 }, { "k":"water", "lab":"水を飲む（台所）", "x":-LW + 0.95, "z":KZ0 - 0.7, "r":0.9 },
                     { "k":"bath", "lab":"お風呂（シャワー）", "x":-HX + 0.35, "z":-2.0, "r":0.8 }, { "k":"sleep", "lab":"ベッドで寝る（保存してから寝る）", "x":BCX - 0.95, "z":BZ[1] + 1.1, "r":1.0 },

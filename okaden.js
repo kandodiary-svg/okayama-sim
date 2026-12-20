@@ -3061,18 +3061,18 @@ const Life = (() => {
 
   /* ---------- 家の候補（物件は架空。町の代表点 cx,cz は data/poi.json） ---------- */
   const HOMES = [
-    { id:"h1", town:"東古松四丁目", cx:-180.7, cz:2018.5, kind:"木造 2 階建てアパートの 2 階", lay:"1K（洋室 6 畳）", m2:20, built:1989, rent:32000, park:"駐車場 1 台 月 3,000 円", parkFee:3000, note:"古いけれど日当たりがよい角部屋" },
-    { id:"h2", town:"清輝本町", cx:636.9, cz:1413.2, kind:"鉄筋 5 階建てマンションの 3 階", lay:"1DK（和室 6 畳）", m2:28, built:1981, rent:38000, park:"駐車場なし（近くの月極 月 6,000 円）", parkFee:6000, note:"エレベーターなし。部屋は広め" },
-    { id:"h3", town:"野田一丁目", cx:-1309.0, cz:1351.2, kind:"軽量鉄骨 2 階建てアパートの 1 階", lay:"1K（洋室 7 畳）", m2:22, built:1997, rent:35000, park:"駐車場 1 台込み", parkFee:0, note:"大きな道に近く車が使いやすい" },
-    { id:"h4", town:"門田屋敷三丁目", cx:1844.1, cz:1282.7, kind:"木造 2 階建てアパートの 2 階", lay:"1K（洋室 6 畳）", m2:19, built:1986, rent:31000, park:"駐車場 1 台 月 4,000 円", parkFee:4000, note:"いちばん安い。壁は薄め" },
-    { id:"h5", town:"森下町", cx:2052.8, cz:288.1, kind:"古い平屋の長屋（1 戸）", lay:"2K（和室 6 畳・4.5 畳）", m2:30, built:1972, rent:36000, park:"家の前に 1 台", parkFee:0, note:"古いが部屋数が多い。旭川に近い" },
+    { id:"h1", town:"東古松四丁目", cx:-180.7, cz:2018.5, kind:"木造 2 階建てアパートの 2 階", lay:"1K（洋室 6 畳）", m2:20, built:1989, rent:32000, park:"駐車場 1 台 月 3,000 円", parkFee:3000, note:"古いけれど日当たりがよい角部屋", room:"k1" },
+    { id:"h2", town:"清輝本町", cx:636.9, cz:1413.2, kind:"鉄筋 5 階建てマンションの 3 階", lay:"1DK（和室 6 畳）", m2:28, built:1981, rent:38000, park:"駐車場なし（近くの月極 月 6,000 円）", parkFee:6000, note:"エレベーターなし。部屋は広め", room:"wa" },
+    { id:"h3", town:"野田一丁目", cx:-1309.0, cz:1351.2, kind:"軽量鉄骨 2 階建てアパートの 1 階", lay:"1K（洋室 7 畳）", m2:22, built:1997, rent:35000, park:"駐車場 1 台込み", parkFee:0, note:"大きな道に近く車が使いやすい", room:"k1" },
+    { id:"h4", town:"門田屋敷三丁目", cx:1844.1, cz:1282.7, kind:"木造 2 階建てアパートの 2 階", lay:"1K（洋室 6 畳）", m2:19, built:1986, rent:31000, park:"駐車場 1 台 月 4,000 円", parkFee:4000, note:"いちばん安い。壁は薄め", room:"k1" },
+    { id:"h5", town:"森下町", cx:2052.8, cz:288.1, kind:"古い平屋の長屋（1 戸）", lay:"2K（和室 6 畳・4.5 畳）", m2:30, built:1972, rent:36000, park:"家の前に 1 台", parkFee:0, note:"古いが部屋数が多い。旭川に近い", room:"wa" },
   ];
   // v269: レベルが上がると借りられる・買える物件（架空。家賃・価格はシミュレーター用の目安）。room は家の中の形（Blender で作った部屋）
   HOMES.push(
     { id:"m1", town:"大供三丁目", cx:-191.0, cz:961.5, kind:"鉄筋 10 階建てマンションの 6 階", lay:"1LDK（LDK 11 畳・洋室 6 畳）", m2:40, built:2008, rent:68000, park:"機械式駐車場 月 8,000 円", parkFee:8000, note:"市役所に近い。オートロック・宅配ボックス", lv:3, room:"man" },
     { id:"m2", town:"幸町", cx:107.6, cz:448.8, kind:"鉄筋 12 階建てマンションの 9 階", lay:"1LDK（LDK 12 畳・洋室 6 畳）", m2:42, built:2015, rent:82000, park:"駐車場 月 12,000 円", parkFee:12000, note:"岡山駅まで歩いて約 8 分。眺めがよい", lv:3, room:"man" },
     { id:"m3", town:"中山下二丁目", cx:702.6, cz:519.1, kind:"新築 14 階建てマンションの 11 階", lay:"2LDK（LDK 15 畳・洋室 6 畳 2 つ）", m2:60, built:2025, rent:125000, park:"駐車場 月 15,000 円", parkFee:15000, note:"新しい設備。表町の商店街に近い", lv:8, room:"big" },
-    { id:"t1", town:"本町", cx:105.5, cz:76.1, kind:"28 階建てタワーマンションの 22 階", lay:"2LDK（LDK 18 畳）", m2:70, built:2021, rent:230000, park:"駐車場 月 20,000 円", parkFee:20000, note:"岡山駅のすぐそば。窓から町が一望できる", lv:15, room:"big" },
+    { id:"t1", town:"本町", cx:105.5, cz:76.1, kind:"28 階建てタワーマンションの 22 階", lay:"2LDK（LDK 18 畳）", m2:70, built:2021, rent:230000, park:"駐車場 月 20,000 円", parkFee:20000, note:"岡山駅のすぐそば。窓から町が一望できる", lv:15, room:"tower" },
     { id:"b1", town:"西古松二丁目", cx:-1090.3, cz:2076.8, kind:"中古マンション（9 階建ての 5 階）", lay:"3LDK", m2:70, built:2003, rent:0, price:18800000, kanri:18000, park:"駐車場 1 台込み", parkFee:0, note:"買う物件。大元駅・イオンに近い", lv:10, room:"big" },
     { id:"b2", town:"丸の内二丁目", cx:1396.2, cz:154.3, kind:"新築分譲マンションの 12 階", lay:"3LDK", m2:75, built:2026, rent:0, price:45800000, kanri:24000, park:"駐車場 月 15,000 円", parkFee:15000, note:"買う物件。岡山城と後楽園が見える", lv:15, room:"big" },
     { id:"b3", town:"平井六丁目", cx:1845.2, cz:3106.4, kind:"新築一戸建て（2 階建て）", lay:"4LDK", m2:105, built:2026, rent:0, price:32800000, kanri:0, park:"家の前に 2 台", parkFee:0, note:"買う物件。静かな住宅地で庭つき", lv:20, room:"big" });
@@ -3589,7 +3589,21 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(!ours) skySave = { c:hemi.color.getHex(), g:hemi.groundColor.getHex(), i:hemi.intensity };
     hemi.color.setHex(IN_SKY.c); hemi.groundColor.setHex(IN_SKY.g); hemi.intensity = IN_SKY.i; }
   // v269: 勤め先（駅の中・地下街・モール）のスタッフ入口
-  function jobActAdd(pl){ const A = JOB_AT[pl.kind]; if(!A || (pl.kind === "mall" && pl.floor !== 1) || !P || !P.work) return; const W = P.work, iv = W.iv && W.iv.shop.kind === pl.kind, jb = W.job && W.job.shop.kind === pl.kind;
+  let staffDoorTex = null;
+  function staffDoor(pl, A){   // v269: どこが入口か分かるように、壁に「関係者以外立入禁止」の扉を付ける
+    if(!pl.g || pl.g.getObjectByName("staffdoor")) return;
+    if(!staffDoorTex){ const c = document.createElement("canvas"); c.width = 256; c.height = 512; const q = c.getContext("2d");
+      q.fillStyle = "#8f979e"; q.fillRect(0, 0, 256, 512); q.fillStyle = "#7d858c"; q.fillRect(14, 14, 228, 484); q.fillStyle = "#9aa2a9"; q.fillRect(24, 24, 208, 464);
+      q.fillStyle = "#f4f1e8"; q.fillRect(38, 150, 180, 86); q.fillStyle = "#b3261e"; q.fillRect(38, 150, 180, 26);
+      q.fillStyle = "#fff"; q.font = "bold 18px sans-serif"; q.textAlign = "center"; q.fillText("STAFF ONLY", 128, 170);
+      q.fillStyle = "#222"; q.font = "bold 20px sans-serif"; q.fillText("関係者以外", 128, 203); q.fillText("立入禁止", 128, 228);
+      q.fillStyle = "#c9cdd1"; q.fillRect(196, 262, 26, 10); q.fillStyle = "#555"; q.fillRect(30, 470, 196, 6);
+      staffDoorTex = new THREE.CanvasTexture(c); staffDoorTex.encoding = THREE.sRGBEncoding; }
+    const d = new THREE.Group(); d.name = "staffdoor";
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(1.12, 2.22, 0.06), new THREE.MeshBasicMaterial({ color:0x4a4f55 })); fr.position.set(0, 1.11, -0.01); d.add(fr);
+    const dp = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.1), new THREE.MeshBasicMaterial({ map:staffDoorTex })); dp.position.set(0, 1.05, 0.025); d.add(dp);
+    d.position.set(A.dx, 0, A.dz); d.rotation.y = A.ry; pl.g.add(d); }
+  function jobActAdd(pl){ const A = JOB_AT[pl.kind]; if(A && (pl.kind !== "mall" || pl.floor === 1)) staffDoor(pl, A); if(!A || (pl.kind === "mall" && pl.floor !== 1) || !P || !P.work) return; const W = P.work, iv = W.iv && W.iv.shop.kind === pl.kind, jb = W.job && W.job.shop.kind === pl.kind;
     if(!iv && !jb) return; pl.acts = pl.acts.filter(a => a.k !== "timecard"); pl.acts.push({ k:"timecard", lab:iv ? "スタッフ入口（面接を受ける）" : "スタッフ入口（タイムカードを押す）", x:A.x, z:A.z, r:1.5 }); }
   function enterPlace(pl, at){
     jobActAdd(pl);
@@ -3632,21 +3646,31 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   }
   /* v269: マンション・広い家の中（Blender で光を焼き込んだ部屋。data/life/room_man・room_big）。窓の外は時刻に合わせた町の絵 */
   let roomBaked = null;
-  function viewTex(night){ const c = document.createElement("canvas"); c.width = 512; c.height = 256; const x = c.getContext("2d");
-    const gr = x.createLinearGradient(0, 0, 0, 256); if(night){ gr.addColorStop(0, "#0b1326"); gr.addColorStop(1, "#24304e"); } else { gr.addColorStop(0, "#8fbde6"); gr.addColorStop(1, "#dbe9f2"); } x.fillStyle = gr; x.fillRect(0, 0, 512, 256);
+  function viewTex(night, hi){ const c = document.createElement("canvas"); c.width = 1024; c.height = 512; const x = c.getContext("2d");
+    const HZ = hi ? 230 : 512;   // hi: タワーマンションの高い階（地平線が窓の中ほど。下に町の屋根が広がる）
+    const gr = x.createLinearGradient(0, 0, 0, HZ); if(night){ gr.addColorStop(0, "#0b1326"); gr.addColorStop(1, "#2a3656"); } else { gr.addColorStop(0, "#8fbde6"); gr.addColorStop(1, "#e2edf3"); } x.fillStyle = gr; x.fillRect(0, 0, 1024, HZ);
     let sd = 99; const r = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
-    for(let layer = 0; layer < 2; layer++) for(let bx = -10; bx < 512;){ const w = 18 + r() * 46, h = (layer ? 60 : 30) + r() * (layer ? 120 : 70); const y = 256 - h;
+    if(hi){ x.fillStyle = night ? "#3a3f55" : "#8c9aa8"; x.fillRect(0, HZ - 26, 1024, 26);   // 遠くの山なみ
+      for(let k = 0; k < 9; k++){ const cx = r() * 1024, w = 160 + r() * 260, h = 14 + r() * 22; x.beginPath(); x.ellipse(cx, HZ - 18, w / 2, h, 0, Math.PI, 0); x.fill(); }
+      const g2 = x.createLinearGradient(0, HZ, 0, 512); if(night){ g2.addColorStop(0, "#1a2033"); g2.addColorStop(1, "#0e121d"); } else { g2.addColorStop(0, "#b7bfc6"); g2.addColorStop(1, "#8f9aa3"); } x.fillStyle = g2; x.fillRect(0, HZ, 1024, 512 - HZ);
+      for(let row = 0; row < 26; row++){ const y = HZ + 4 + Math.pow(row / 26, 1.6) * (512 - HZ); const sc = 0.25 + (y - HZ) / (512 - HZ) * 1.6;   // 手前ほど大きく見える屋根
+        for(let bx = -20; bx < 1024;){ const w = (14 + r() * 30) * sc, h = (5 + r() * 9) * sc; x.fillStyle = night ? (r() < 0.5 ? "#232a3d" : "#1b2131") : (r() < 0.3 ? "#9aa5ae" : r() < 0.6 ? "#c9ced2" : "#7d8790"); x.fillRect(bx, y, w, h);
+          if(night && r() < 0.45){ x.fillStyle = r() < 0.75 ? "#ffd98a" : "#d8e6ff"; x.fillRect(bx + w * 0.3, y + h * 0.4, Math.max(1, w * 0.12), Math.max(1, h * 0.2)); }
+          bx += w + r() * 4 * sc; } }
+      if(night) for(let k = 0; k < 6; k++){ const y = HZ + 40 + k * 42 + r() * 20; x.strokeStyle = "rgba(255,200,120,0.55)"; x.lineWidth = 1 + k * 0.5; x.beginPath(); x.moveTo(0, y); x.lineTo(1024, y + (r() - 0.5) * 60); x.stroke(); }   // 大通りの灯り
+      const t = new THREE.CanvasTexture(c); return t; }
+    for(let layer = 0; layer < 2; layer++) for(let bx = -10; bx < 1024;){ const w = 36 + r() * 92, h = (layer ? 120 : 60) + r() * (layer ? 240 : 140); const y = 512 - h;
       x.fillStyle = night ? (layer ? "#141a28" : "#1d2436") : (layer ? "#a9b3bd" : "#c4ccd3"); x.fillRect(bx, y, w, h);
-      for(let wy = y + 6; wy < 250; wy += 9) for(let wx = bx + 4; wx < bx + w - 4; wx += 7) if(r() < (night ? 0.35 : 0.15)){ x.fillStyle = night ? (r() < 0.7 ? "#ffd98a" : "#cfe3ff") : "#7f8c99"; x.fillRect(wx, wy, 3, 4); }
-      bx += w + r() * 6; }
+      for(let wy = y + 12; wy < 500; wy += 18) for(let wx = bx + 8; wx < bx + w - 8; wx += 14) if(r() < (night ? 0.35 : 0.15)){ x.fillStyle = night ? (r() < 0.7 ? "#ffd98a" : "#cfe3ff") : "#7f8c99"; x.fillRect(wx, wy, 6, 8); }
+      bx += w + r() * 12; }
     const t = new THREE.CanvasTexture(c); return t; }
   function bakedRoom(id, J, src){ const g = new THREE.Group(); g.name = "lifeRoomBaked"; g.add(src.clone(true));
-    const day = viewTex(false), night = viewTex(true), vm = new THREE.MeshBasicMaterial({ map:day, toneMapped:false });
+    const day = viewTex(false, J.hi), night = viewTex(true, J.hi), vm = new THREE.MeshBasicMaterial({ map:day, toneMapped:false });
     const vw = 2 * J.ww + 0.6, vh = J.wy[1] - J.wy[0] + 0.6, v = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), vm); v.position.set(0, (J.wy[0] + J.wy[1]) / 2, J.zl - 1.2); g.add(v);
     // 引っ越しの段ボール（3 箱）
     const bm = new THREE.MeshStandardMaterial({ color:0xb48a5a, roughness:0.9 }), boxes = [], col = J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] }));
-    [[0.4, -4.6], [0.95, -4.5], [0.65, -4.65]].forEach(([bx, bz], i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), bm); b.position.set(bx, i === 2 ? 0.54 : 0.18, bz); g.add(b); if(i < 2){ const cc = { x0:bx - 0.25, x1:bx + 0.25, z0:bz - 0.2, z1:bz + 0.2 }; col.push(cc); b.userData.col = cc; } boxes.push(b); });
-    const acts = J.acts.slice(); acts.push({ k:"boxes", lab:"段ボールを開ける", x:0.65, z:-4.0, r:0.9 });
+    (J.boxes || [[0.4, -4.6], [0.95, -4.5], [0.65, -4.65]]).forEach(([bx, bz], i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), bm); b.position.set(bx, i === 2 ? 0.54 : 0.18, bz); g.add(b); if(i < 2){ const cc = { x0:bx - 0.25, x1:bx + 0.25, z0:bz - 0.2, z1:bz + 0.2 }; col.push(cc); b.userData.col = cc; } boxes.push(b); });
+    const acts = J.acts.slice(); acts.push({ k:"boxes", lab:"段ボールを開ける", x:J.boxact ? J.boxact[0] : 0.65, z:J.boxact ? J.boxact[1] : -4.0, r:0.9 });
     return { id, g, col, acts, J, vm, day, night, boxes }; }
   function enterHome(wake){
     if(!door) return; const H0 = homeOf(P.home);
@@ -3691,6 +3715,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(kk === "timecard"){ const W = P.work, js = W && ((W.job && W.job.shop.kind === place.kind && W.job.shop) || (W.iv && W.iv.shop.kind === place.kind && W.iv.shop)); if(!js) return;
       const keep = place.shop; place.shop = js; const r = registerJob(); place.shop = keep; if(!r) toast("今日はここでの仕事・面接はありません。"); return; }
     if(place && place.baked){ const a = place.acts[Number(cat)]; if(kk === "go") return bakedGo(a); if(kk === "info"){ if(a) toast(a.msg || a.lab, 4200); return; } }
+    if(place && place.kind === "view"){ if(kk === "curtain") toast("窓の外に、岡山の町が見えます。住むとこの眺めになります。", 3800); return; }
     if(place && place.kind !== "home") return shopAct(kk, cat);
     if(kk === "sleep") return sleep();
     if(kk === "light"){ IN.light = !IN.light; setLights(); actsKey = ""; return; }
@@ -4105,11 +4130,22 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     HOMES.filter(o => o.lv).forEach((o, i) => { const lock = lv < o.lv, needJob = o.price && !(J && J.full), c = moveCost(o), here = o.id === P.home;
       h += '<div class="ls-row"><span>' + (o.price ? "【買う】" : "【借りる】") + esc(o.town) + "<i>" + esc(o.kind) + "・" + esc(o.lay) + "・" + o.m2 + " m²・" + o.built + " 年<br>" + esc(o.note) + "<br>" +
         (o.price ? "価格 " + yen(o.price) + "・毎月 " + yen(homeMonthly(o)) + "（ローン＋管理費）" : "家賃 月 " + yen(o.rent) + "（管理費込み）") + "・はじめに " + yen(c) + "</i></span><span>" +
-        (here ? "<b>住んでいます</b>" : lock ? "<b>Lv " + o.lv + " から</b>" : needJob ? "<b>正社員のみ</b>" : '<button type="button" data-see="' + o.id + '">見に行く</button><button type="button" data-move="' + o.id + '">' + (o.price ? "買う" : "借りる") + "</button>") + "</span></div>"; });
+        (here ? "<b>住んでいます</b>" : (o.room ? '<button type="button" data-view="' + o.id + '">内見</button>' : "") + (lock ? "<b>Lv " + o.lv + " から</b>" : needJob ? "<b>正社員のみ</b>" : '<button type="button" data-see="' + o.id + '">見に行く</button><button type="button" data-move="' + o.id + '">' + (o.price ? "買う" : "借りる") + "</button>")) + "</span></div>"; });
     const sp = el("life-shop") || (shopPanel(true, {}), el("life-shop")); shopPanel(false); sp.hidden = false; sp._o = { house:true }; sp.innerHTML = h;
     sp.onclick = (e) => { const t = e.target; if(t.closest("[data-x]")){ sp.hidden = true; return; }
       const se = t.closest("[data-see]"); if(se){ const o = homeOf(se.dataset.see), dd = findDoor(o); sp.hidden = true; if(!dd){ toast("その物件の場所が見つかりませんでした。"); return; } fade(true, o.town + " へ見に行きます…"); setTimeout(() => { Walk.life.teleport(dd.x, dd.z, dd.yaw + Math.PI, dd.y); fade(false); toast(o.town + " の物件の前です。" + o.note + "。", 5200); }, 900); return; }
+      const vw = t.closest("[data-view]"); if(vw){ sp.hidden = true; viewHome(homeOf(vw.dataset.view)); return; }
       const mv = t.closest("[data-move]"); if(mv) moveTo(homeOf(mv.dataset.move)); }; }
+  // v269: 内見（その場で部屋の中を見られる。出ると元の場所に戻る。レベルが足りない物件も見るだけはできる）
+  const viewRooms = {};
+  function viewHome(o){ if(mode === "in"){ toast("外にいる時に内見できます。"); return; } const w = Walk.where; if(!w){ return; }
+    const back = { x:w.x, z:w.z, y:Walk.life.y, yaw:Walk.life.yaw + Math.PI };
+    fade(true, o.town + " の部屋を内見します…"); bakedLoad("room_" + o.room).then(r => { if(place || !r){ fade(false); if(!r) toast("部屋を読み込めませんでした。"); return; }
+      const R = viewRooms[o.room] || (viewRooms[o.room] = bakedRoom(o.room, r.J, r.src)), J = R.J; R.boxes.forEach(b => { b.visible = false; if(b.userData.col) b.userData.col.off = true; });
+      const acts = [{ k:"out", lab:"内見を終える", x:J.acts[0].x, z:J.acts[0].z, r:J.acts[0].r }].concat(J.acts.filter(a => a.k === "curtain"),
+        [{ k:"info", lab:"この部屋のこと", msg:o.town + "・" + o.kind + "・" + o.lay + "・" + o.m2 + " m²。" + o.note + "。" + (o.price ? "価格 " + yen(o.price) : "家賃 月 " + yen(o.rent)) + "（借りる・買うは生活メニューの「住まい」から）", x:(J.b[0] + J.b[1]) / 2 * 0.3, z:(J.zl + (J.walls ? J.walls[2][3] : -3.2)) / 2, r:1.6 }]);
+      enterPlace({ kind:"view", baked:true, outLab:"内見を終える", bakedHome:R, name:o.town + " の内見", door:back, g:R.g, col:R.col, acts, staff:[], b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] }, start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.08 } });
+      setTimeout(() => fade(false), 200); toast("内見中です。終わる時は玄関の「内見を終える」へ。", 4200); }); }
   function moveTo(o){ if(mode === "in"){ toast("外にいる時に手続きしてください。"); return; } const c = moveCost(o), back = sellBack();
     const text = (o.price ? o.town + " の" + o.lay + "を " + yen(o.price) + " で買いますか？ 頭金と諸費用・引っ越し代 " + yen(c) + " を銀行から払い、残り " + yen(o.price * 0.9) + " を 35 年のローン（毎月 " + yen(loanMonthly(o.price * 0.9)) + "）にします。"
       : o.town + " の" + o.lay + "を借りますか？ はじめに " + yen(c) + " を銀行から払い、家賃は月 " + yen(o.rent) + " です。") + (P.own ? " いまの持ち家は売ります（手元に残るのは約 " + yen(back) + "）。" : "");
@@ -4144,7 +4180,8 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     { id:"sanste_staff", n:"さんすて岡山 おみやげ売り場（正社員）", kind:"sanste", wage:1480, s:9, e:18, days:[1, 2, 3, 4, 5], full:true, lv:5 },
     { id:"mall_staff", n:"イオンモール 専門店の販売（正社員）", kind:"mall", wage:1420, s:10, e:19, days:[0, 2, 3, 5, 6], full:true, lv:5 },
     { id:"chika_cafe", n:"地下街のカフェ（契約社員）", kind:"chika", wage:1260, s:7, e:15, days:[1, 2, 4, 5, 6], full:true, lv:5 } ];
-  const JOB_AT = { sanste:{ x:-7.4, z:-3.2, n:"さんすて岡山" }, chika:{ x:-2.9, z:-9.0, n:"岡山駅地下街" }, mall:{ x:-4.3, z:-13.2, n:"イオンモール岡山" } };   // 中のスタッフ入口の位置
+  // 中のスタッフ入口（x,z は立つ場所、dx,dz,ry は壁の扉）
+  const JOB_AT = { sanste:{ x:-8.1, z:-30.6, dx:-8.98, dz:-30.6, ry:Math.PI / 2, n:"さんすて岡山" }, chika:{ x:24.7, z:-33.0, dx:25.58, dz:-33.0, ry:-Math.PI / 2, n:"岡山駅地下街" }, mall:{ x:-15.0, z:-94.0, dx:-15.98, dz:-94.0, ry:Math.PI / 2, n:"イオンモール岡山" } };
   const jobOf = (id) => JOBS.find(j => j.id === id);
   const dayIdx = () => P.day + Math.floor(S.clock / 86400), tod = () => ((S.clock % 86400) + 86400) % 86400;
   const wdOf = (day) => new Date(DAY0 + day * 86400000).getUTCDay();
