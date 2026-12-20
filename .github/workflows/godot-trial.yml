@@ -59,9 +59,9 @@ jobs:
           compression-level: 6
       - name: Browser comparison page (branch trial/godot-web = this commit + trialweb/, Cloudflare preview)
         run: |
-          mkdir -p trialweb && cp trial/web/* trialweb/ && cp out/scene_info.json trialweb/
-          cd trialweb && split -b 24m -d -a 3 "$GITHUB_WORKSPACE/out/okayama_eki.glb" part_
+          mkdir -p data/trialweb && cp trial/web/* data/trialweb/ && cp out/scene_info.json data/trialweb/
+          cd data/trialweb && split -b 24m -d -a 3 "$GITHUB_WORKSPACE/out/okayama_eki.glb" part_
           node -e "const fs=require('fs');const p=fs.readdirSync('.').filter(f=>f.startsWith('part_')).sort();fs.writeFileSync('parts.json',JSON.stringify({parts:p,bytes:p.reduce((a,f)=>a+fs.statSync(f).size,0)}))"
-          cd .. && git checkout -q -b trial/godot-web && git add trialweb
+          cd ../.. && git checkout -q -b trial/godot-web && git add -f data/trialweb
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "trial: browser comparison page (${GODOT_TAG})"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" trial/godot-web
