@@ -55,3 +55,6 @@
 | `furn/pouffe.glb` | Pouffe Round (Bedroom and Living Room Furniture)（id 38781、bedroom-and-living-room-furniture）。CC0 1.0 Universal・https://3dassets.dev/assets/bedroom-and-living-room-furniture-pouffe-round-fa2b1e24 |
 | `furn/wallart.glb` | Wall Art Frames (Cozy Home Interiors)（id 17153、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-wall-art-frames-7362db9c |
 | `furn/wallshelf.glb` | Wall Shelf (Cozy Home Interiors)（id 17156、cozy-home-interiors）。CC0 1.0 Universal・https://3dassets.dev/assets/cozy-home-interiors-wall-shelf-cf54b3dc |
+
+## v276: 家の外観（自作）
+- home_apt2 / home_apt5 / home_nagaya / home_house2（.glb と _ao.jpg）: tools/blender/home_ext.py で作ったオリジナルのモデル（Blender 5.3、絵は PIL で生成）。実在の建物の複製ではない。陰（AO）は Cycles で焼き込み。
