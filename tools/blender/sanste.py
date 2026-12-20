@@ -48,6 +48,8 @@ for sd in (-1, 1):
     while z - 5.6 > -LS + 0.2:
         nm, sub, col, kind = SH[i % len(SH)]; shop(i, sd, z, 5.6, nm, sub, col, kind); i += 1; z -= 5.6 + 0.3
     xa, xb = sorted((sd * W2, sd * (W2 + SD + 0.3))); COL.append([xa, xb, -LS, 0.6])
+    box(0.2, HH, 1.1, sd * (W2 + 0.1), HH / 2, 0.1, panelM, 1.0, "gapfront")      # v269: 入口わきのすき間（外が見えていた）
+    box(0.2, HS, 0.6, sd * (W2 + 0.1), HS / 2, z + 0.05, panelM, 1.0, "gapend")   # 店の列の終わりのすき間
 
 # 中央改札: 改札機の列・駅員の窓口・大きな案内と発車案内
 for x in [-6.0 + k * 1.0 for k in range(13)]:
