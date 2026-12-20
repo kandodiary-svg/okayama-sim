@@ -3190,6 +3190,7 @@ const Life = (() => {
 #life-fade.on{opacity:1;pointer-events:auto}
 body.life-setup #walk-ui,body.life-indoor #walk-ui{display:none!important}
 body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
+body.life-drive #car-menu{display:none}
 #life-d1{position:fixed;top:150px;right:14px;z-index:30;width:236px;background:#1c2330e0;color:#fff7ea;border:1px solid #f1c48a55;border-radius:12px;padding:8px 11px;font:12.5px system-ui,"Noto Sans JP",sans-serif;pointer-events:auto}
 #life-d1[hidden]{display:none} #life-d1 .d1-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:3px} #life-d1 ol{margin:0;padding-left:18px} #life-d1 li{opacity:.6;margin:1px 0} #life-d1 li.ok{opacity:.55;text-decoration:line-through} #life-d1 li.now{opacity:1;font-weight:700;color:#ffd27a}
 #life-d1 .d1-b{background:none;border:1px solid #f1c48a66;color:#fff7ea;border-radius:8px;font:12px inherit;padding:2px 7px;cursor:pointer} #life-d1 .d1-t{display:flex;gap:7px;align-items:center;margin-top:5px;font-weight:700} #life-d1 .d1-a{display:inline-block;color:#7fe0ff;font-size:15px}
@@ -3447,6 +3448,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       '<button type="button" data-a="menu">保存してメニューへ戻る</button><button type="button" data-a="close">閉じる</button>';
     m.hidden = false;
     m.onclick = (e) => { const ea = e.target.closest("[data-eat]"); if(ea){ consume(ea.dataset.eat); m.hidden = true; lifeMenu(); return; } const a = e.target.closest("[data-a]"); if(!a) return; const k = a.dataset.a; m.hidden = true;
+      if(driving() && (k === "work" || k === "house" || k === "home" || k === "menu")){ noDrive(); return; }
       if(k === "work"){ workPanel(); return; }
       if(k === "phone"){ phonePanel(); return; }
       if(k === "house"){ housePanel(); return; }
@@ -4261,8 +4263,10 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function arrivePt(x, z){ const L = Walk.life.landing; if(!L) return null; let p = L(x, z); if(p) return p;
     for(let r = 8; r <= 60; r += 4) for(let a = 0; a < 16; a++){ const an = a / 16 * Math.PI * 2; p = L(x + Math.sin(an) * r, z + Math.cos(an) * r); if(p && Car.pedestrianSurface(p.x, p.z) !== 9) return p; } return null; }
   function carPark(){ const C = P.car; if(!C || !C.paid) return 0; const h = Math.max(0, (S.clock - C.paid) / 3600), fee = Math.min(1200 * Math.ceil(Math.max(1, h) / 24), Math.ceil(Math.max(0.01, h)) * 200); return fee; }
+  function payPark(fee){ if(!(fee > 0)) return true; let cash = Math.min(P.money, fee); P.money -= cash; let rest = fee - cash; if(rest > 0 && P.ic && P.ic.bal >= rest){ P.ic.bal -= rest; rest = 0; }
+    if(rest > 0){ P.money += cash; toast("駐車料金 " + yen(fee) + " が払えません。ATM でおろしてください。", 5200); return false; } logMoney("コインパーキング", -fee, "駐車料金"); return true; }
   function carGo(d){ const C = P.car, it = carOf(C.id), fee = carPark();
-    if(fee > 0){ let cash = Math.min(P.money, fee); P.money -= cash; let rest = fee - cash; if(rest > 0 && P.ic && P.ic.bal >= rest){ P.ic.bal -= rest; rest = 0; } if(rest > 0){ P.money += cash; toast("駐車料金 " + yen(fee) + " が払えません。ATM でおろしてください。", 5200); return; } logMoney("コインパーキング", -fee, "駐車料金"); }
+    if(!payPark(fee)) return;
     el("life-shop").hidden = true; const L = Math.max(0.0001, d.km), liters = L / it.eff; C.gas = (C.gas || 0) + Math.round(liters * GAS); C.km = (C.km || 0) + L;
     fade(true, d.n + " へ運転中…（約 " + d.min + " 分・" + L.toFixed(1) + " km）"); if(carG) carG.visible = false;
     setTimeout(() => { if(!d.home && !arrivePt(d.x, d.z)){ fade(false); C.gas -= Math.round(liters * GAS); C.km -= L; carMesh(); toast(d.n + " のまわりに車を止められる所が見つかりませんでした。ほかの行き先を選んでください。", 5200); return; }
@@ -4272,10 +4276,50 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
         if(p) Walk.life.teleport(p.x, p.z, Math.atan2(d.x - p.x, d.z - p.z), p.y); }
       statAdd2(-1, -Math.min(10, d.min / 6)); xpAdd(Math.min(20, 4 + Math.round(L * 2)), "運転"); carMesh(); fade(false);
       toast(d.n + " に着きました（約 " + d.min + " 分）。" + (d.home ? "家の駐車場に止めました。" : d.pay ? "近くのコインパーキングに止めました（1 時間 200 円の目安）。" : "お店の駐車場に止めました。"), 5600); hudTick(true); save("car"); }, 1300); }
-  function carPanel(){ carNorm(); const lv = lvOf(P.xp || 0), C = P.car, it = C && carOf(C.id), near = mode !== "in" && nearCar();
+  /* v273: 自分の車に乗って、道路を実際に走る（「車で自由に走る」と同じ運転の仕組み。車体は自分の車、大きさと軸距は実際の車に合わせる）
+     止めた所: 家の駐車場のそば → 家の駐車場、お店のそば → お店の駐車場、道路の上 → 路上（注意だけ）、それ以外 → コインパーキング（次に乗る時に払う） */
+  let drv = null;
+  function carDims(v){ const sp = (Veh.SPEC || {})[v] || {}, wh = sp.wheels || {}, zf = Number.isFinite(wh.zf) ? wh.zf : 1.3, zr = Number.isFinite(wh.zr) ? wh.zr : -1.3, kei = !!sp.kei;
+    return { len:sp.L || 4.4, wid:sp.W || 1.75, L:zf - zr, rear:-zr, vmax:(kei ? 125 : 165) / 3.6, drive:kei ? 2.7 : v === "minivan" ? 3.0 : 3.4 }; }
+  const driving = () => mode === "drive";
+  function noDrive(){ if(!driving()) return false; toast("運転中はできません。止まってから F で車を降りてください。", 4200); return true; }
+  function driveStart(){
+    carNorm(); const C = P.car, it = C && carOf(C.id), at = carAt(); if(!it || !at || mode !== "out" || drv) return;
+    if(typeof Car.lifeProfile !== "function" || typeof Walk.life.drive !== "function"){ toast("この版では運転できません。"); return; }
+    if(!payPark(carPark())) return;
+    let ext = null; try { ext = Veh.hi(it.v, { color:new THREE.Color(C.col) }); ext.userData.hiU = ext.userData; } catch(e){ toast("車を用意できませんでした。"); return; }
+    el("life-shop") && (el("life-shop").hidden = true); { const m = el("life-menu"); if(m) m.hidden = true; } { const pp = el("life-prompt"); if(pp){ pp.hidden = true; pp._lab = ""; } }
+    Car.lifeProfile(carDims(it.v)); Car.setProfile("life", ext); Car.C.onDriverView = null; Car.start();
+    const K = Car.C; K.x = at.x; K.z = at.z; K.yaw = at.yaw; K.h = Car.hAt(at.x, at.z); K.v = 0; K.gear = "D"; K.wheel = 0;
+    drv = { x:at.x, z:at.z, km:0, t0:S.clock, n:it.n.replace(/（.*）/, "") }; if(carG) carG.visible = false;
+    C.paid = 0; S.mode = "car"; Walk.life.drive(true); mode = "drive"; document.body.classList.add("life-drive");
+    const ui = document.getElementById("carui"); if(ui) ui.classList.add("on"); const lb = document.getElementById("car-mode-lbl"); if(lb) lb.textContent = drv.n + "で走る";
+    toast("運転を始めました。W か ↑ でアクセル、S か ↓ でブレーキ（止まって押し続けるとバック）、← → でハンドル、V で運転席の視点。止まってから F で降ります。", 8000); hudTick(true); }
+  function driveTick(dt){ const K = Car.C; if(!drv || !K.active) return;
+    const d = Math.hypot(K.x - drv.x, K.z - drv.z); if(d < 40) drv.km += d / 1000; drv.x = K.x; drv.z = K.z;   // 「道路に戻る」で動いた分は数えない
+    if(carG && carG.visible) carG.visible = false;
+    const p = el("life-prompt"); if(p){ const lab = Math.abs(K.v) < 1.2 ? "車を降りる" : "止まってから F で降りる"; if(p._lab !== lab){ p._lab = lab; p.innerHTML = "<kbd>F</kbd>" + esc(lab); } if(p.hidden) p.hidden = false; } }
+  function nearStore(x, z){ return (SHOPS || []).some(q => Math.hypot(q.x - x, q.z - z) < 60) || (SPOTS || []).some(q => q.kind === "mall" && Math.hypot(q.x - x, q.z - z) < 140); }
+  function driveEnd(){ const K = Car.C; if(!drv) return;
+    if(Math.abs(K.v) > 1.2){ toast("止まってから降りてください（S か ↓ でブレーキ）。", 3600); return; }
+    const C = P.car, it = carOf(C.id), x = K.x, z = K.z, yaw = K.yaw, off = carDims(it.v).wid / 2 + 0.75, rx = -Math.cos(yaw), rz = Math.sin(yaw);   // 右ハンドル: 運転席は右側
+    let pt = null; for(const sd of [1, -1]){ const q = Walk.life.landing(x + rx * off * sd, z + rz * off * sd); if(q && Math.hypot(q.x - x, q.z - z) < off + 3){ pt = q; break; } }
+    if(!pt) pt = arrivePt(x, z);
+    if(!pt){ toast("ここでは車から降りられません。少し動いてから、もう一度 F を押してください。", 4800); return; }
+    const hs = carHomeSpot(), home = !!(hs && Math.hypot(x - hs.x, z - hs.z) < 14), road = Car.inG(x, z) && Car.pedestrianSurface(x, z) === 9, shop = !home && !road && nearStore(x, z);
+    let msg;
+    if(home){ C.at = null; C.paid = 0; msg = "家の駐車場に止めました。"; }
+    else { C.at = { x, z, yaw }; C.paid = road || shop ? 0 : S.clock; msg = road ? "道路の上に止めました。長く止めると駐車違反になります。家の駐車場か、お店・コインパーキングに止めましょう。" : shop ? "お店の駐車場に止めました。" : "コインパーキングに止めました（1 時間 200 円の目安。次に乗る時に払います）。"; }
+    const km = drv.km, min = Math.max(1, Math.round((S.clock - drv.t0) / 60)), yen0 = Math.round(km / it.eff * GAS); C.gas = (C.gas || 0) + yen0; C.km = (C.km || 0) + km;
+    Car.stop(); Car.setProfile("sedan"); Car.C.onDriverView = null; { const ui = document.getElementById("carui"); if(ui) ui.classList.remove("on"); }
+    S.mode = "walk"; Walk.life.drive(false); Walk.life.teleport(pt.x, pt.z, Math.atan2(pt.x - x, pt.z - z), pt.y);
+    mode = "out"; document.body.classList.remove("life-drive"); drv = null; { const p = el("life-prompt"); if(p){ p.hidden = true; p._lab = ""; } }
+    if(km > 0.05){ statAdd2(-1, -Math.min(8, min / 8)); xpAdd(Math.min(30, 3 + Math.round(km * 3)), "運転"); if(!(P.mem || []).some(m => m.n === "自分の車で走った")) memAdd("自分の車で走った", km.toFixed(1) + " km"); }
+    carMesh(); hudTick(true); save("car"); toast(msg + "（" + km.toFixed(1) + " km・約 " + min + " 分・ガソリン代 約 " + yen(yen0) + "）", 6000); }
+  function carPanel(){ if(noDrive()) return; carNorm(); const lv = lvOf(P.xp || 0), C = P.car, it = C && carOf(C.id), near = mode !== "in" && nearCar();
     let h = '<div class="ls-h"><b>車</b><button type="button" data-x>閉じる</button></div>';
     if(C){ h += '<small>' + esc(it.n) + "（" + esc((CAR_COL.find(c => c[1] === C.col) || ["", ""])[0]) + "）・走った距離 " + (C.km || 0).toFixed(1) + " km・今月のガソリン代 " + yen(C.gas || 0) + "（27 日にカードの引き落とし）<br>毎月: 駐車場 " + yen(homeOf(P.home).parkFee || 0) + "・任意保険 " + yen(it.ins) + "。自動車税 " + yen(it.tax) + "（毎年 5 月 31 日）</small>";
-      if(near){ h += "<b>行き先</b>"; carDests().forEach((d, i) => { h += '<div class="ls-row"><span>' + esc(d.n) + "<i>約 " + d.km.toFixed(1) + " km・" + d.min + " 分・ガソリン代 約 " + yen(Math.round(d.km / it.eff * GAS)) + (d.pay ? "・駐車場 1 時間 200 円の目安" : "") + "</i></span><span><button type=\"button\" data-cgo=\"" + i + "\">行く</button></span></div>"; }); }
+      if(near){ h += '<div class="ls-row"><span>自分で運転する<i>道路を実際に走ります。止めた所に車が残ります（お店・家の駐車場は無料、それ以外は 1 時間 200 円の目安）</i></span><span><button type="button" data-cdrive="1">乗る</button></span></div><b>行き先を選んで向かう（運転を早送り）</b>'; carDests().forEach((d, i) => { h += '<div class="ls-row"><span>' + esc(d.n) + "<i>約 " + d.km.toFixed(1) + " km・" + d.min + " 分・ガソリン代 約 " + yen(Math.round(d.km / it.eff * GAS)) + (d.pay ? "・駐車場 1 時間 200 円の目安" : "") + "</i></span><span><button type=\"button\" data-cgo=\"" + i + "\">行く</button></span></div>"; }); }
       else h += "<small>出かける時は、車のそばで F を押すか、ここを開いてください。" + (C.at ? "車は出かけた先に止めてあります。" : "車は家の駐車場にあります。") + "</small>";
       h += '<div class="ls-row"><span>車を売る<i>今の車は約 ' + yen(carBack()) + " で引き取ってもらえます</i></span><span><button type=\"button\" data-csell=\"1\">売る</button></span></div><b>買いかえる</b><small>今の車を下取りに出して、差額を銀行から払います。</small>"; }
     else h += "<small>車を持つと、行き先を選んで運転して出かけられます。銀行から払い、諸費用（約 8%）がかかります。毎月の駐車場代・保険、毎年の自動車税もかかります。値段はシミュレーター用の目安です。</small>";
@@ -4288,6 +4332,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
         ask(c.n + "（" + cn + "）を " + yen(tot) + "（諸費用込み）で買いますか？ " + (C ? "今の車の下取り " + yen(back) + " を引いた " + yen(tot - back) + " を" : "") + "銀行から払い、家の駐車場に届きます。駐車場代は月 " + yen(homeOf(P.home).parkFee || 0) + " です。", "買う", "やめる").then(ok => { if(!ok) return;
           if(C){ if(C.gas) (P.bills = P.bills || []).push({ n:"ガソリン代（カード）", a:C.gas, d:dayIdx() }); P.bank += back; logMoney("車の下取り", back, C.kind || ""); }
           P.bank -= tot; logMoney("車の購入", -tot, c.n); P.car = { id:c.id, col:b.dataset.col, kind:c.n.replace(/（.*）/, "") + "（" + cn + "）", d:dayIdx(), km:0, gas:0, at:null, paid:0 }; carMesh(); memAdd("車を買った", c.n); msgAdd("車のお店", "ご購入ありがとうございました。家の駐車場にお届けしました。安全運転でお出かけください。"); xpAdd(250, "車を買った"); save("car"); carPanel(); }); return; }
+      if(t.closest("[data-cdrive]")){ driveStart(); return; }
       const g = t.closest("[data-cgo]"); if(g){ const d = carDests()[+g.dataset.cgo]; if(d) carGo(d); return; }
       if(t.closest("[data-csell]")){ const back = carBack();
         ask(it.n + " を " + yen(back) + " で売りますか？ 今月のガソリン代 " + yen(C.gas || 0) + " は引き落としのまま残ります。", "売る", "やめる").then(ok => { if(!ok) return; if(C.gas) (P.bills = P.bills || []).push({ n:"ガソリン代（カード）", a:C.gas, d:dayIdx() });
@@ -4559,6 +4604,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     playT += dt; if(!(P.work && P.work.on)) statTick(dt); hudTick(false); storyTick(dt);
     if(tray && !tray.ready && performance.now() - tray.t0 > 18000){ tray.ready = true; chime(); setTimeout(chime, 350); toast("ピピピッ。呼び出しベルが鳴りました。" + tray.shop + " のカウンターで受け取りましょう（F）。", 5600); }
     if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; if(carG && carG.visible) carG.visible = false; }
+    else if(mode === "drive") driveTick(dt);
     else {
       const w = Walk.where, p = el("life-prompt") || (() => { const e = document.createElement("div"); e.id = "life-prompt"; e.hidden = true; e.addEventListener("click", () => promptGo()); document.body.appendChild(e); return e; })();
       shopScanT += dt; if(shopScanT > 0.4){ shopScanT = 0; shopScan(); spotScan(); carMesh(); }
@@ -4572,7 +4618,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const day = P.day + Math.floor(S.clock / 86400); if(day !== lastDay){ lastDay = day; if(!(day > (P.proc ?? day) && dayProc())) toast(dateText(day) + " になりました。"); }
   }
 
-  function promptGo(){ const w = Walk.where; if(w && door && Math.hypot(w.x - door.x, w.z - door.z) < 2.4) enterHome(false); else if(nearShop) enterShop(nearShop); else if(nearSpot) spotGo(nearSpot); else if(nearCar()) carPanel(); }
+  function promptGo(){ if(driving()){ driveEnd(); return; } const w = Walk.where; if(w && door && Math.hypot(w.x - door.x, w.z - door.z) < 2.4) enterHome(false); else if(nearShop) enterShop(nearShop); else if(nearSpot) spotGo(nearSpot); else if(nearCar()) carPanel(); }
 
   /* ---------- キー（家の中・準備の間は徒歩のキーを止める） ---------- */
   function keysInit(){
@@ -4586,6 +4632,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
         if(k === "f" || k === "c" || k === "enter"){ if(!e.repeat){ const n = nearAct(); if(n) act(n.k + (n.cat ? ":" + n.cat : "")); } return; }   // v262: 画面のボタンと同じく、種類（cat）も渡す（以前はキーだとフードコートや棚で何も起きなかった）
         IN.keys.add(k); return;
       }
+      if(mode === "drive"){ if(k === "f" && !e.repeat){ e.stopImmediatePropagation(); e.preventDefault(); driveEnd(); } return; }
       if(mode === "out"){
         if(k === "g"){ e.stopImmediatePropagation(); toast("見た目は「岡山で生活」を始める時に決めたものです。"); return; }
         if(k === "f" && !e.repeat){ const p = el("life-prompt"); if(p && !p.hidden){ e.stopImmediatePropagation(); e.preventDefault(); promptGo(); } }
@@ -19796,6 +19843,10 @@ const Car = (() => {
              drv: { x: 0, y: 1.3, f: 0.1 }, cam: { back: 5.4, up: 2.0, look: 2.6, lookH: 1.0 } },
   };
   let P = PROFILES.sedan;
+  /* v273: 「岡山で生活」の自分の車（軽・コンパクト・ミニバン・SUV）。乗用車の走りのまま、車体の大きさと軸距だけ実際の車に合わせる。外観は Veh.hi を差し込む */
+  function lifeProfile(d) { const len = d.len, wid = d.wid, hl = len / 2 - 0.05, hw = wid / 2 - 0.04;
+    PROFILES.life = Object.assign({}, PROFILES.sedan, { life: true, L: d.L, rearOff: d.rear, vmax: d.vmax || PROFILES.sedan.vmax, drive: d.drive || PROFILES.sedan.drive, len, wid,
+      corners: [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl + 0.1, 0]], cam: { back: 5.2 + len * 0.72, up: 2.4 + len * 0.18, look: 3, lookH: 1.0 } }); }
   const L0 = 2.7;
   function setGrid(meta, buf) {
     const n = meta.nx * meta.nz;
@@ -20235,6 +20286,7 @@ const Car = (() => {
     if (P === PROFILES.sedan) { hiU.drive(C.v, dt || 0.016, C.steer); hiU.update(C); }
     else if (P === PROFILES.truck && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C);   // v41.14: トラックのワイパー・水滴
     else if (P.bike && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C, dt || 0.016);   // v41.19: バイクの車輪・ハンドル・ライダーの腕・計器
+    else if (P.life && extBody && extBody.userData.hiU) { const u = extBody.userData.hiU; u.drive(C.v, dt || 0.016, C.steer); u.update(C); }   // v273: 「岡山で生活」の自分の車
     if (extBody && extBody.userData.spin) for (const w of extBody.userData.spin) { w.m.rotation.x += C.v * 0.016 / (w.r || 0.42); if (w.front) w.grp.rotation.y = C.steer; }
   }
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
@@ -20331,7 +20383,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
+  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
 
 /* ---------------- 運転 ---------------- */
@@ -31925,13 +31977,15 @@ const Walk=(()=>{
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
     }else jwUpdate(sdt);
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of services) service(l,h); }
+    if(W.drive){   // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
+      const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
     emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt); stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
     if(wideSession){ WestWalk.tick(p); wideLinkCheck(); } else Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
   }
   function register(){
     if(!W.active) return;
-    if(!W.car && !W.taxi) Obs.add(W.x,W.z,0.33,own,W.y);
+    if(!W.car && !W.taxi && !W.drive) Obs.add(W.x,W.z,0.33,own,W.y);
     for(const l of services){
       if(l.kind==="jr" && !l.done && l.model.visible){   // v90: 踏切で車・歩行者が在来線の列車を避けるように（高架の上は除く）
         l.walkService=true; const len=l.model.userData.len||40;
@@ -32117,7 +32171,7 @@ const Walk=(()=>{
   addEventListener("blur",clear);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)clear();});
   addEventListener("keydown",e=>{
-    if(!W.active || typing() || ["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName) || e.altKey || e.metaKey || e.ctrlKey) return;
+    if(!W.active || W.drive || typing() || ["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName) || e.altKey || e.metaKey || e.ctrlKey) return;
     const k=e.key.toLowerCase();
     if(k==="f"||k==="c"){if(!e.repeat)interact(); e.preventDefault();return;}
     if(k==="v"){if(!e.repeat){W.view=W.view==="fp"?"tp":"fp"; refresh(true);} e.preventDefault();return;}
@@ -32306,7 +32360,11 @@ const Walk=(()=>{
   let rideHook=null;
   function rideNote(ev,c){ if(!rideHook) return; try { const l=c.line, st=l.stops&&l.stops[l.index];
       rideHook(ev,{kind:l.kind, hs:!!c.hs, label:l.label||"", dest:l.dest||"", stop:st?st.name:"", idx:l.index|0, arc:Number.isFinite(l.travel)?l.travel:(st?st.arc:0), wide:!!wideSession}); } catch(e){ console.warn("ride", e); } }
-  const lifeApi={onRide(f){ rideHook=f||null; },teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
+  // v273: 自分の車を運転する間は、歩く操作・画面・自分の姿を止める（電車・バス・人の動きはそのまま）
+  function lifeDrive(on){ on=!!on; if(W.drive===on) return; W.drive=on; keys.clear(); W.vx=W.vz=0;
+    if(on){ if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
+    else { ui.hidden=false; document.body.classList.add("walk-active"); W.camY=NaN; updateCam(0.016); refresh(true); } }
+  const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
   return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
@@ -32512,9 +32570,10 @@ function loop(now){
   if(Trams.ready) simTraffic(Math.min(dt,0.075));
   Stream.tick(); HiStream.tick(); ShopFronts.tick(); WallDetail.tick(); MarkAdd.tick(); Env.tick(dt); HumanKit.tick(dt);
   updateSun(); if(S._waterTex){ S._waterTex.offset.x=(S.t*0.012)%1; S._waterTex.offset.y=(S.t*0.007)%1; }
-  if(S.mode==="car"||S.mode==="bus"){ S.t+=dt; advanceDriving(Car.tick,dt); Stuck.tick(dt); if(S.car) S.car.visible=false; Car.updateCam(dt); Car.hud();
+  if(S.mode==="car"||S.mode==="bus"){ const lifeDrv=Walk.active;   // v273: 「岡山で生活」で自分の車を運転中（時計と運行は徒歩の側で進める）
+    if(!lifeDrv) S.t+=dt; advanceDriving(Car.tick,dt); Stuck.tick(dt); if(S.car) S.car.visible=false; Car.updateCam(dt); Car.hud();
     if(S.mode==="bus"){ Bus.tick(dt, S.t); S.clock=Bus.bd.clk; const L=Loc.update(dt, Car.C.x, Car.C.z, (Bus.data&&Bus.data.short)||"西大寺線"); if(L && L.v) Bus.setLimit(L.v); }
-    else { S.clock+=dt; Loc.update(dt, Car.C.x, Car.C.z, ""); }
+    else { if(!lifeDrv) S.clock+=dt; Loc.update(dt, Car.C.x, Car.C.z, ""); }
     Snd.carSound(Car.C); }
   if(S.mode!=="car" && S.mode!=="bus") Snd.carSound(Car.C);   // 他のモードでは車・バスの音を止めておく
   { const carM = S.mode==="car" || S.mode==="bus";   // v41.14: 雨音（走っているときだけ。運転席・運転台の中では小さく）
