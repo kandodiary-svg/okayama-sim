@@ -587,8 +587,8 @@ const LifeStore = (() => {
       acts.push({ k:"mallup", lab:"エスカレーターで 4 階（フードコート）へ", x:-1.1, z:z0 - 0.6, r:1.6 });
       /* v280: 広間の左の壁に食品売り場（イオンスタイル）の入口。中は life.js の bakedGo で別に読み込む（data/life/foodmkt.glb） */
       { const zm = (z0 + z1) / 2, xw = FW - 0.02;   // 右の壁（左の壁には v269 の「関係者以外立入禁止」の扉がある）
-        const dt = once("t:mktdoor", () => { const t = new T.TextureLoader().load("data/life/foodmkt_door.jpg"); return t; });   // 絵はそのままの値で描く（描き先が線形のため）。売り場の中を Blender で描いた絵（入口から見える売り場）
-        plane(6.0, 3.3, xw - 0.01, 1.65, zm, -Math.PI / 2, new T.MeshBasicMaterial({ map:dt, toneMapped:false }));
+        const dt = once("t:mktdoor", () => { try { return new T.TextureLoader().load("data/life/foodmkt_door.jpg"); } catch(e){ return null; } });   // 絵はそのままの値で描く（描き先が線形のため）。売り場の中を Blender で描いた絵（入口から見える売り場）
+        plane(6.0, 3.3, xw - 0.01, 1.65, zm, -Math.PI / 2, new T.MeshBasicMaterial(dt ? { map:dt, toneMapped:false } : { color:0xefe8da }));
         plane(7.2, 0.8, xw - 0.03, 3.85, zm, -Math.PI / 2, sign("mktf", 7.2, 0.8, "イオンスタイル 食品売り場", "#2b2b2b", "#ffffff", "青果・鮮魚・精肉・お惣菜・冷凍食品・飲料（8:00〜22:00 の目安）"));
         for(const dz of [-3.1, 3.1]) box(0.3, 3.6, 0.25, xw - 0.15, 1.8, zm + dz, darkM);
         acts.push({ k:"mallmkt", lab:"食品売り場（イオンスタイル）へ入る", x:xw - 1.4, z:zm, r:2.2 }); } }
