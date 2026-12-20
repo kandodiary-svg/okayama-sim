@@ -378,14 +378,42 @@ def faces(W, D, H, c0):
         ("ceil", (0, 0, 1), (0, 1, 0), (-W / 2, W / 2, -c0, D - c0), H / 2, True),
     ]
 FN = ["back", "left", "right", "floor", "ceil"]
+# v274: ユーザーが用意した住まいの Blender データ（ChatGPT 製、README で「真似して使っていい」）の部屋を、同じやり方で撮って住まいの 4 部屋の代わりにする。
+#  RES_DIR = apartment.blend・house.blend のある所。名前: (ファイル, 窓の真ん中の x, 窓の面の y（部屋の内側の面）, 部屋の向き +1 = +y へ / -1 = -y へ, 幅, 奥行き, 高さ)
+RES_DIR = os.environ.get("RES_DIR")
+EXT = {
+    "apt_living": ("apartment.blend", -2.2, -3.63, 1, 3.6, 3.9, 2.62),     # マンションの居間（ソファ・テレビ）
+    "apt_bed": ("apartment.blend", -2.99, 3.63, -1, 2.88, 3.22, 2.62),     # マンションの西の寝室
+    "apt_kitchen": ("apartment.blend", 2.5, -3.63, 1, 3.6, 3.9, 2.62),     # マンションの食堂・台所
+    "apt_washitsu": ("house.blend", -3.8, 4.23, -1, 3.1, 3.2, 2.62),       # 平屋の和室
+}
+def open_ext(name):
+    fn, cx, wy, sgn, W, D, H = EXT[name]
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(RES_DIR, fn)); MATS.clear()
+    sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True
+    sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "None"; sc.view_settings.exposure = 0.3; sc.render.film_transparent = False
+    # 窓の壁（窓の面から 0.25m の板の中で、この窓の幅に掛かる物: 窓枠・ガラス・腰壁・カーテン）を隠す
+    for o in list(bpy.data.objects):
+        if o.type != "MESH": continue
+        bb = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        y0, y1 = min(v.y for v in bb), max(v.y for v in bb); x0, x1 = min(v.x for v in bb), max(v.x for v in bb)
+        if y1 > wy - 0.25 and y0 < wy + 0.25 and x1 > cx - W / 2 - 0.3 and x0 < cx + W / 2 + 0.3 and (y1 - y0) < 0.6:
+            o.hide_render = True
+        # 窓から 1.1m 以内の背の高い家具（ソファなど）も隠す: 窓のすぐ奥の物は、奥の壁・横の壁に大きく描いたように見えてしまう（床に置いた敷物などは床の面なのでそのまま）
+        near = (y0 < wy + 1.1) if sgn > 0 else (y1 > wy - 1.1); z1 = max(v.z for v in bb)
+        if near and z1 > 0.15 and max(x1 - x0, y1 - y0) < 2.6 and x1 > cx - W / 2 and x0 < cx + W / 2 and max(v.z for v in bb) < H - 0.2:
+            o.hide_render = True
+    return sc, Matrix.Translation((cx, wy, 0)) @ Matrix.Rotation(0 if sgn > 0 else math.pi, 4, "Z")
 def render_room(i, name, W, D, H, f):
-    sc = reset(); rng = random.Random(1000 + i); f(W, D, H, rng)
-    c0 = 0.02; C = Vector((0, c0, H / 2))
+    M = Matrix.Identity(4)
+    if RES_DIR and name in EXT: sc, M = open_ext(name); W, D, H = EXT[name][4:7]
+    else: sc = reset(); rng = random.Random(1000 + i); f(W, D, H, rng)
+    c0 = 0.02; C = M @ Vector((0, c0, H / 2))
     bpy.ops.object.camera_add(location=C); cam = bpy.context.object; sc.camera = cam
     cam.data.type = "PERSP"; cam.data.clip_start = 0.002; cam.data.sensor_width = cam.data.sensor_height = 36.0
     out = []
     for (fn, fw, up, (u0, u1, v0, v1), dist, flip) in faces(W, D, H, c0):
-        fw = Vector(fw); up = Vector(up); right = fw.cross(up)
+        R3 = M.to_3x3(); fw = R3 @ Vector(fw); up = R3 @ Vector(up); right = fw.cross(up)
         cam.matrix_world = Matrix.Translation(C) @ Matrix((right, up, -fw)).transposed().to_4x4()
         wu, wv = u1 - u0, v1 - v0; big = max(wu, wv)
         cam.data.sensor_fit = "HORIZONTAL" if wu >= wv else "VERTICAL"; cam.data.lens = 36.0 * dist / big

@@ -41,4 +41,7 @@
 - 駅の部品キット（`tools/app/stakit.js`）: 作り方・寸法の多くと、成形ベンチの座面・自動販売機・広告板・上屋の骨組み・床の目地と面取りの描き方は tokyo-platform（https://github.com/norio/tokyo-platform ）を書き換えて使用。MIT License, Copyright (c) 2026 norio。全文は `textures/pbr/NOTICE.md`
 - 駅の床・屋根の質感写真（`textures/pbr/`）: Poly Haven（https://polyhaven.com/ ）の `concrete_floor`・`concrete_floor_worn_001`・`corrugated_iron`（CC0）
 - 窓の向こうの部屋の絵（`data/rooms.jpg`、v271）: `tools/blender/rooms.py` で Blender（Cycles）で部屋 12 種を作り、光を焼き込んだもの（外部の素材は使っていない）
+- 壁と屋上の設備の絵（`data/props_tex.jpg`）・屋根の瓦・スレート・金属の凹凸（`data/roof_tex.jpg`、v279）: `tools/blender/props.py`・`tools/blender/roofs.py` で Blender（Cycles）で作ったもの（外部の素材は使っていない）
+- 外壁の絵（`data/facades.jpg`・材質の別案 `data/facades_var.jpg`、v279）: `tools/blender/facades.py` で Blender（Cycles）で窓枠・窓台・サイディング・扉などを形で作り、正面から撮ったもの。別案の石・煉瓦・板・御影石・パネル・打ち放しの模様は、ユーザーが ChatGPT で作って渡した建物パック（okayama-city-building-variants-32、使用・改変・再配布自由、クレジット不要）の `source/*.jpg` を灰色にして使った
+- 窓の向こうの住まいの部屋 4 種（`data/rooms.jpg` の居間・寝室・台所・和室、v279）と、歩く人 10 人（`data/human/h_gp1`〜`h_gp10`、v279）: ユーザーが ChatGPT で作って渡したオリジナル生成の Blender データ（住まい 2 棟・歩く人パック v2。どちらも同梱の説明で CC0 相当、実在の人のスキャン・写真・有料素材なし）。部屋は `tools/blender/rooms.py`（RES_DIR）で焼き直し、人は `tools/pipeline/human/gpt_peds.py` で HumanKit の形式に変換（遠くの形は Blender で間引き）
 - 3D 表示: three.js r128（MIT License。`vendor/three.r128.min.js` に同梱して読み込む。同梱ファイルが読めない時だけ cdnjs から読む）
