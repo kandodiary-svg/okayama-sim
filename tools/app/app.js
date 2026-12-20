@@ -16735,41 +16735,109 @@ const WestWalk = (() => {
   let opt, selection, manifest, busy, err, current=null;
   const mk=(tag,label)=>{const e=document.createElement(tag);if(label!=null)e.textContent=label;return e;};
   function fill(select,items){select.replaceChildren(...items.map(([k,t])=>{const o=mk('option',t);o.value=k;return o;}));}
+  /* v267: 徒歩の「駅から出発」。駅名で探して選ぶ。普通の街（再現範囲と、そこにつながる延長区間の駅: data/walk_stations.json）の駅は
+     普通の徒歩（街を読み込む）でその駅のホームから始め、それ以外の駅は広域鉄道の簡易な駅から始める。
+     広域の列車で普通の街の駅に着くと、普通の街のその駅へ移る（Walk の wideHandoff） */
+  let linked=null, loadLinked=null;
+  const getLinked=()=>loadLinked||(loadLinked=getJSON('data/walk_stations.json').then(j=>{linked=j;return j;}).catch(e=>{loadLinked=null;throw e;}));
+  // 普通の街の駅か。conv = 在来線（広域の列車）から移れる駅だけ（新幹線だけの駅は除く）
+  const isLinked=(name,conv)=>{const e=linked?.linked[name];return !!e&&!(conv&&e.hs);};
+  // 広域の路線 lineId の駅 name が、普通の街の同じ駅か（同じ名前の別の駅〔境線の上道など〕を除く。位置が 3km 以内）
+  function linkedOn(lineId,name){
+    const e=linked?.linked[name];if(!e||e.hs)return false;const q=linked.lines[lineId]?.[name];
+    return !q||Math.hypot(q[0]-e.p[0],q[1]-e.p[1])<3;
+  }
+  // 広域の世界の位置（m）にある駅 name が、普通の街の同じ駅か
+  function linkedAt(name,x,z){const e=linked?.linked[name];return !!e&&!e.hs&&Math.hypot(x/1000-e.p[0],z/1000-e.p[1])<3;}
   function setupMenu(){
     const start=$('walk-start'), wrap=$('walk-note'); if(!start||!wrap)return;
-    const o=mk('option','広域鉄道の駅から歩く・乗車する');o.value='wide';start.append(o);
+    const o=mk('option','駅から出発（駅名で探す）');o.value='wide';start.append(o);
     const card=mk('div');card.id='west-walk-menu';card.style.cssText='margin:10px 0;display:none;gap:7px;max-width:660px';
+    const sl=mk('label','駅名 '), search=mk('input');search.type='search';search.id='west-walk-search';search.placeholder='例: 岡山・倉敷・広島・大阪';search.autocomplete='off';
+    search.style.cssText='font:inherit;padding:7px;max-width:100%;min-width:0;width:16em';sl.append(search);card.append(sl);
+    const hits=mk('div');hits.id='west-walk-hits';hits.style.cssText='display:flex;flex-wrap:wrap;gap:5px';card.append(hits);
+    const chosen=mk('b');card.append(chosen);
     const label=(text,id)=>{const row=mk('label',text), s=mk('select');s.id=id;s.style.cssText='font:inherit;padding:7px;max-width:100%;min-width:0';row.append(s);card.append(row);return s;};
-    const line=label('路線 ','west-walk-line'), from=label('出発駅 ','west-walk-from'), to=label('到着駅 ','west-walk-to');
-    const info=mk('small','駅入口からホームへ歩き、開いた扉から乗車。広域便はシミュレーター専用の区間運転です。');card.append(info);wrap.append(card);
-    const choose=(pref)=>{const r=manifest.lines.find(x=>String(x.id)===line.value);
-      if(!r)return;fill(from,r.stations.map(([a])=>[a,a]));const a=pref?.a;if(a && r.stations.some(([n])=>n===a))from.value=a;
+    const line=label('路線 ','west-walk-line'), to=label('行き先 ','west-walk-to'), lineRow=line.parentNode, toRow=to.parentNode;
+    const info=mk('small');card.append(info);wrap.append(card);
+    let entries=[], cur=null;   // 候補: {key, name, kind:'linked'|'wide', note, lines}
+    const lineName=id=>manifest.lines.find(l=>String(l.id)===String(id))?.name||'';
+    function build(){
+      const by=new Map();entries=[];
+      for(const l of manifest.lines){if(l.id==='hs')continue;for(const [n] of l.stations){if(!by.has(n))by.set(n,[]);by.get(n).push(l.id);}}
+      for(const [n,e] of Object.entries(linked.linked))
+        entries.push({key:n,name:n,kind:'linked',note:e.city?'普通の街':e.hs?'新幹線・普通の街につながる駅':'普通の街につながる駅'});
+      for(const [n,ids] of by){
+        const own=ids.filter(id=>!linkedOn(id,n));if(!own.length)continue;
+        const e=linked.linked[n];
+        entries.push({key:n+'|w',name:n,kind:'wide',lines:own,note:!e?'広域':e.hs?'在来線・広域':lineName(own[0])+'・広域'});
+      }
+    }
+    function pick(key,pref,keep){
+      const it=entries.find(x=>x.key===key);if(!it)return;cur=it;
+      if(!keep){search.value=it.name;hits.replaceChildren();}
+      chosen.textContent=it.name+'駅（'+it.note+'）から出発';
+      if(it.kind==='linked'){
+        lineRow.style.display=toRow.style.display='none';
+        info.textContent=linked.linked[it.name].city?'普通の街の'+it.name+'駅から歩き始めます。':
+          it.name+'駅のホームから始まります。普通の街とつながっているので、列車で岡山駅などへそのまま行けます。';
+        save({a:it.name,kind:'linked'});return;
+      }
+      lineRow.style.display=toRow.style.display='';
+      fill(line,it.lines.map(id=>[id,lineName(id)]));
+      if(pref?.id!=null&&it.lines.some(id=>String(id)===String(pref.id)))line.value=String(pref.id);
+      else{ // 既定の路線: 普通の街につながる駅がいちばん近い路線（米子 → 伯備線など）
+        let bd=Infinity;for(const id of it.lines){const P=linked.lines[id]||{}, p0=P[it.name];if(!p0)continue;
+          for(const [n,q] of Object.entries(P))if(n!==it.name&&linkedOn(id,n)){const k=Math.hypot(q[0]-p0[0],q[1]-p0[1]);if(k<bd){bd=k;line.value=String(id);}}}
+      }
       ends(pref?.b);
+      info.textContent='広域鉄道の簡易な駅から始まります。普通の街につながる駅（福山・新見・津山・姫路など）に着くと、普通の街のその駅に移ります。';
+    }
+    const ends=(old)=>{const r=manifest.lines.find(x=>String(x.id)===line.value), a=cur?.name;
+      const row=r?.stations.find(([n])=>n===a);if(!row)return;const groups=row[1], P=linked.lines[r.id]||{}, p0=P[a];
+      const matches=r.stations.filter(([n,g])=>n!==a&&g.some(x=>groups.includes(x)));
+      fill(to,matches.map(([n])=>[n,n+(linkedOn(r.id,n)?'（普通の街へ）':'')]));
+      if(matches.some(([n])=>n===old))to.value=old;
+      else{ // 既定: いちばん近い、普通の街につながる駅（そこで普通の街へ移る）
+        let best=null,d=Infinity;for(const [n] of matches)if(linkedOn(r.id,n)){const q=P[n], k=p0&&q?Math.hypot(q[0]-p0[0],q[1]-p0[1]):1e9;if(k<d){d=k;best=n;}}
+        if(best)to.value=best;
+      }
+      save({id:line.value,a,b:to.value,kind:'wide'});
     };
-    const ends=(old)=>{const r=manifest.lines.find(x=>String(x.id)===line.value), groups=r.stations.find(([a])=>a===from.value)[1];
-      const matches=r.stations.filter(([a,g])=>a!==from.value&&g.some(x=>groups.includes(x)));
-      fill(to,matches.map(([a])=>[a,a]));if(matches.some(([a])=>a===old))to.value=old;save();
-    };
-    const save=()=>{selection={id:line.value,a:from.value,b:to.value};try{localStorage.setItem('okaden.widewalk',JSON.stringify(selection));}catch{} applyMenu();};
-    opt={start,card,info,line,from,to};
-    line.onchange=()=>choose();from.onchange=()=>ends();to.onchange=save;
+    const save=(p)=>{selection=p;try{localStorage.setItem('okaden.widewalk',JSON.stringify(p));}catch{} applyMenu();};
+    function find(){
+      const q=search.value.trim().replace(/駅$/,'');hits.replaceChildren();if(!q)return;
+      const score=n=>n===q?0:n.startsWith(q)?1:n.includes(q)?2:9;
+      const list=entries.filter(x=>score(x.name)<9).sort((x,y)=>score(x.name)-score(y.name)||(x.kind==='linked'?0:1)-(y.kind==='linked'?0:1)||x.name.length-y.name.length).slice(0,12);
+      if(!list.length){hits.append(mk('small','見つかりません。漢字の駅名で探してください（JR西日本・瀬戸大橋線の駅）。'));return;}
+      for(const x of list){const b=mk('button',x.name+'（'+x.note+'）');b.type='button';b.className='hstart-opt';b.style.cssText='padding:5px 9px;font:inherit;font-size:13px';
+        b.onclick=()=>pick(x.key);hits.append(b);}
+      if(list[0].name===q)pick(list[0].key,null,true);   // 同じ名前の駅があれば選ぶ（候補は残す）
+    }
+    opt={start,card,info,line,to,search};
+    line.onchange=()=>ends();to.onchange=()=>save({id:line.value,a:cur?.name,b:to.value,kind:'wide'});
+    search.addEventListener('input',()=>{if(entries.length)find();});
+    search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const b=hits.querySelector('button');if(b)b.click();}});
     function show(){
       card.style.display=start.value==='wide'?'grid':'none';
       if(start.value!=='wide'||manifest||busy)return;
-      busy=true;err=false;info.textContent='路線と駅を読み込み中…';
-      getJSON(base+'index.json').then(m=>{
-        manifest={...m,lines:[...m.lines,hsLine]};const pref=(()=>{try{return JSON.parse(localStorage.getItem('okaden.widewalk'));}catch{return null;}})()||{id:m.lines.find(l=>l.source==='山陽線').id,a:'岡山',b:'倉敷'};
-        fill(line,manifest.lines.map(l=>[l.id,l.name]));if(manifest.lines.some(l=>String(l.id)===String(pref.id)))line.value=pref.id;
-        choose(pref);info.textContent='駅入口からホームへ歩き、開いた扉から乗車。広域便はシミュレーター専用の区間運転です。';
-      }).catch(()=>{err=true;info.textContent='広域の駅を読み込めません。出発地点を選び直してください。';}).finally(()=>busy=false);
+      busy=true;err=false;info.textContent='駅の一覧を読み込み中…';
+      Promise.all([getJSON(base+'index.json'),getLinked()]).then(([m])=>{
+        manifest={...m,lines:[...m.lines,hsLine]};build();
+        const pref=(()=>{try{return JSON.parse(localStorage.getItem('okaden.widewalk'));}catch{return null;}})();
+        const key=pref?.a?(pref.kind==='linked'||(!pref.kind&&isLinked(pref.a,true))?pref.a:pref.a+'|w'):'岡山';
+        info.textContent='';pick(entries.some(x=>x.key===key)?key:'岡山',pref);
+      }).catch(()=>{err=true;info.textContent='駅の一覧を読み込めません。出発地点を選び直してください。';}).finally(()=>busy=false);
     }
     start.addEventListener('change',show);
     show(); // Prefs.restore may restore the previous entry without a change event.
     return show;
   }
   function requested(){const p=new URLSearchParams(location.search);return p.get('start')==='wide'?{id:p.get('ww'),a:p.get('wa'),b:p.get('wb')}:null;}
-  function write(q){if(opt?.start.value!=='wide')return true;if(!selection?.a||!selection.b)return false;q.set('ww',selection.id);q.set('wa',selection.a);q.set('wb',selection.b);return true;}
-  const getLabel=()=>selection?.a&&selection?.b?selection.a+' → '+selection.b:'広域鉄道';
+  function write(q){if(opt?.start.value!=='wide')return true;if(!selection?.a)return false;
+    if(selection.kind==='linked'){q.set('start','st');q.set('sn',selection.a);return true;}
+    if(!selection.b)return false;q.set('ww',selection.id);q.set('wa',selection.a);q.set('wb',selection.b);return true;}
+  const getLabel=()=>!selection?.a?'駅':selection.kind==='linked'?selection.a+'駅から出発':selection.a+' → '+selection.b;
   const boxMat={stone:new THREE.MeshLambertMaterial({color:0xa2a49f}),edge:new THREE.MeshLambertMaterial({color:0xbda52e}),
     cream:new THREE.MeshLambertMaterial({color:0xebe9e2}),blue:new THREE.MeshLambertMaterial({color:0x295476}),
     dark:new THREE.MeshLambertMaterial({color:0x474e50}), roof:new THREE.MeshLambertMaterial({color:0x646c6e}),
@@ -17014,8 +17082,9 @@ const WestWalk = (() => {
     const q=line?.westDirection, numbers=q==='west'?d.raw[3]:q==='east'?d.raw[4]:[];
     return numbers?.length?'　実駅での方面別のりば：'+numbers.join('・'):'';
   }
-  return {setupMenu,requested,write,getLabel,load,segments,floor,blocked,terrainCut,tick,boardNote,liftAt,get current(){return current;},get loading(){return busy;},get error(){return err;}};
+  return {setupMenu,requested,write,getLabel,getLinked,isLinked,linkedOn,linkedAt,load,segments,floor,blocked,terrainCut,tick,boardNote,liftAt,get current(){return current;},get loading(){return busy;},get error(){return err;}};
 })();
+window.__WestWalk=WestWalk;   // v267: 試験用
 
 /* ---------------- v35: JR・新幹線を運転する ---------------- */
 let JRSEL = null;
@@ -27195,7 +27264,7 @@ const Walk=(()=>{
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of services) service(l,h); }
     emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt); stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
-    if(wideSession) WestWalk.tick(p); else Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
+    if(wideSession){ WestWalk.tick(p); wideLinkCheck(); } else Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
   }
   function register(){
     if(!W.active) return;
@@ -27286,6 +27355,48 @@ const Walk=(()=>{
     w.service=line;
     if(trip)toast((q.i!==trip.i?"乗り換え":"折り返し")+" · "+dest+"行きが停車しています");
   }
+  /* v267: 普通の街の駅（名前）で歩き始める所。岡山は駅舎の東口、再現範囲の駅はホーム（jr.json）、延長区間の駅は JX のホームの真ん中 */
+  function stationSpot(name){
+    if(name==="岡山") return Station.eastEntrance()||null;
+    const spot=(x,z,y,tx,tz)=>{ if(!Number.isFinite(y)) return null; return {x,z,y,yaw:Number.isFinite(tx)?Math.atan2(tx-x,tz-z):0}; };
+    for(const p of JR.platforms){ if(p.st!==name) continue;
+      const x=p.xy.reduce((a,q)=>a+q[0],0)/p.xy.length, z=p.xy.reduce((a,q)=>a+q[1],0)/p.xy.length;
+      let lx=0,lz=0,len=0; for(let i=0;i<p.xy.length;i++){ const a=p.xy[i],b=p.xy[(i+1)%p.xy.length], l=Math.hypot(b[0]-a[0],b[1]-a[1]); if(l>len){len=l;lx=(b[0]-a[0])/l;lz=(b[1]-a[1])/l;} }
+      for(const t of [0.22,-0.22,0.35,-0.35,0]){   // 真ん中は階段・柱が多いので、少し端に寄った所から。ホームの先の方を向く
+        const px=x+lx*len*t, pz=z+lz*len*t, sg=t<0?-1:1, y=deck(px,pz,p.y);
+        if(Number.isFinite(y) && Math.abs(y-p.y)<0.8 && usable(px,pz,y) && !solidHit(px,pz,y,px,pz,y)) return spot(px,pz,y,px+lx*sg,pz+lz*sg); } }
+    if(JX.ready){
+      for(const st of JX.stations){ if(st.name!==name) continue;
+        for(const sd of [...st.sides].sort((p,q)=>(q.side>0)-(p.side>0))){   // 岡山へ向かう側（+1 = 上り）のホームから
+          const n=sd.pieces.length;
+          for(const t of [0.42,0.58,0.36,0.64,0.5]){ const k=Math.min(n-1,Math.floor(n*t)), d=sd.pieces[k]; if(!d) continue;
+            let tx=Number.isFinite(d.tx)?d.tx:0, tz=Number.isFinite(d.tz)?d.tz:0, x=d.x, z=d.z;
+            if(!(tx||tz) && d.xy){ let len=0; for(let i=0;i<d.xy.length;i++){ const a=d.xy[i],b=d.xy[(i+1)%d.xy.length], l=Math.hypot(b[0]-a[0],b[1]-a[1]); if(l>len){len=l;tx=(b[0]-a[0])/l;tz=(b[1]-a[1])/l;} }
+              if(n===1){ x+=tx*len*(t-0.5)*0.4; z+=tz*len*(t-0.5)*0.4; } }   // 1 枚のホーム（輪郭）は長さの方向にずらす
+            const f=platformAt(x,z,name,d.y); if(!f || solidHit(x,z,f.y,x,z,f.y)) continue;
+            const sg=t<0.5?-1:1;   // ホームの先の方（真ん中から離れる向き）を向く
+            return tx||tz?spot(x,z,f.y,x+tx*sg,z+tz*sg):spot(x,z,f.y,st.x,st.z); } } }
+      for(const d of JX.decks){ if(d.st!==name) continue; const f=platformAt(d.x,d.z,name,d.y); if(f) return spot(d.x,d.z,f.y,d.x+(d.tx||0),d.z+(d.tz||1)); }
+    }
+    return null;
+  }
+  /* v267: 広域の列車・駅から、普通の街（再現範囲とつながる延長区間）の駅へ移る。広域の簡易な世界には街が無いので、街を読み込むページへ移り、その駅のホームから続ける */
+  let handing=false;
+  function wideHandoff(name){
+    if(handing) return; handing=true;
+    const q=new URLSearchParams(location.search); for(const k of ["start","ww","wa","wb","sn","wc"]) q.delete(k);
+    q.set("m","walk"); q.set("start","st"); q.set("sn",name); q.set("wc",String(Math.round(S.clock||0)));
+    toast(name+"駅は普通の街とつながっています · 街を読み込みます");
+    PlayOv.set(name+"駅 · 普通の街を読み込み中…",.3);
+    setTimeout(()=>location.replace("play.html?"+q),900);
+  }
+  function wideLinkCheck(){
+    if(handing) return;
+    const linkedDock=name=>{ const d=WestWalk.current?.flat.get(name); return d && WestWalk.linkedAt(name,d.x,d.z); };
+    const r=W.car?.line;
+    if(r){ if(r.dwell>0){ const s=r.stops[r.index]; if(s && linkedDock(s.name)) wideHandoff(s.name); } return; }
+    const f=WestWalk.floor(W.x,W.z,W.y); if(f && linkedDock(f.st)) wideHandoff(f.st);
+  }
   async function startWide(pick){
     leaveJR();Car.stop();Clock.startWalk();Snd.init();Snd.hush();S.mode="walk";S.running=false;
     if(!W.active)PlayOv.set("広域鉄道・ホームと車両を読み込み中…",.88);
@@ -27303,7 +27414,8 @@ const Walk=(()=>{
     updateCam(.016);refresh(true);
   }
   function start(opt){   // v253: opt = {at:{x,z,y,yaw}, clock}（「岡山で生活」が家の前から始める時だけ）
-    leaveJR(); Car.stop(); Clock.startWalk(opt && Number.isFinite(opt.clock) ? opt.clock : undefined); Snd.init(); Snd.hush();
+    const q0=new URLSearchParams(location.search), stName=q0.get("start")==="st"?q0.get("sn"):null, wc=stName&&q0.has("wc")?+q0.get("wc"):NaN;   // v267: 駅から出発（広域から移ってきた時は時刻を引き継ぐ）
+    leaveJR(); Car.stop(); Clock.startWalk(opt && Number.isFinite(opt.clock) ? opt.clock : Number.isFinite(wc) ? wc : undefined); Snd.init(); Snd.hush();
     S.mode="walk"; Snd.init(); S.running=false; $("menu").style.display="none";   // v77: 徒歩用の音（バス・車・扉）を読み込む $("ui").classList.remove("on");
     if(S.car) S.car.visible=false;
     Trams.clearAll(); Traffic.reset();
@@ -27311,11 +27423,13 @@ const Walk=(()=>{
     crowd=Peds.crowd(160,{cab:CAB_R}); SC.mesh=Peds.crowd(SC_N); avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true,cab:CAB_A}); avatar.look(0,avatarLook());
     buildServices(); Bus.walkPoles();
     const startKind=new URLSearchParams(location.search).get("start");
-    const departing=services.find(l=>l.kind===startKind && l.stops[0].entry)||
+    const named=stName && !opt?.at ? stationSpot(stName) : null;
+    const departing=named?null:services.find(l=>l.kind===startKind && l.stops[0].entry)||
       services.find(l=>l.kind==="tram" && l.dest.startsWith("東山"));
     if(departing && !opt?.at) departing.initialOffer=true;
     let first=departing?.stops[0].entry;
     if(startKind==="jr"){ const e=Station.eastEntrance(); if(e) first=e; }
+    if(named) first=named; else if(stName && !opt?.at) toast(stName+"駅が見つからないため、岡山駅前から始めます");
     if(opt?.at) first={x:opt.at.x,y:opt.at.y,z:opt.at.z,yaw:opt.at.yaw??0};
     const start=first||landing(-74,-17)||landing(-31.2,-59.6);
     if(!start){ Boot.fail("徒歩の開始地点を読み込めませんでした。",null,true); return; }
@@ -28034,6 +28148,9 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
 if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのページは 3D を描かない
 applyMenu();
 async function bootWideWalk(p){
+  try{ await WestWalk.getLinked(); }catch(e){ console.warn("walk stations",e); }
+  if(p.id!=="hs" && WestWalk.linkedOn(p.id,p.a) || p.id==="hs" && WestWalk.isLinked(p.a)){   // v267: 普通の街の駅（以前の「広域」の岡山など）は、街を読み込む普通の徒歩で始める
+    const q=new URLSearchParams(location.search); for(const k of ["ww","wa","wb"]) q.delete(k); q.set("start","st"); q.set("sn",p.a); location.replace("play.html?"+q); return; }
   S.routes=await getJSON("data/routes.json");setupRoute(S.key,true);
   Prefs.restore();
   try{await HumanKit.start();}catch(e){console.warn("wide walk avatar",e);}
