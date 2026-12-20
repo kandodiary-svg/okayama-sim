@@ -3351,7 +3351,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       for(const l of (Walk.svc || [])) for(const st of (l.stops || [])){ if(!st.entry) continue; if(l.kind === "tram" && /岡山駅前/.test(st.name || "")) tram.push(st.entry); if(l.kind === "jr" && st.name === "岡山") jr.push(st.entry); }
       if(!tram.length) return null; const t = tram[0];
       // JR 岡山駅の改札（東口）から、電停の方へ 10〜40m 進んだ所（駅を出たところ）。電停の上や線路は避ける
-      const ok = (x, z) => { if(!Car.inG(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && W.usable(x, z, Car.hAt(x, z)); };
+      const ok = (x, z) => { if(!Car.inG(x, z)) return false; if(typeof nearTramTrack === "function" && nearTramTrack(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && W.usable(x, z, Car.hAt(x, z)); };
       const g = jr.slice().sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0];
       if(g){ const L = Math.hypot(t.x - g.x, t.z - g.z) || 1, ux = (t.x - g.x) / L, uz = (t.z - g.z) / L;
         for(let d = 12; d <= Math.min(40, L - 12); d += 2){ const x = g.x + ux * d, z = g.z + uz * d; if(!ok(x, z)) continue; const p = W.landing(x, z); if(p) return { x:p.x, y:p.y, z:p.z, yaw:Math.atan2(ux, uz) }; } }
@@ -3899,11 +3899,12 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function chikaSpotAdd(){ try { if(!SPOTS || SPOTS.some(q => q.id === "chika")) return; const W = Walk.life, tram = [], jr = [];
       for(const l of (Walk.svc || [])) for(const st of (l.stops || [])){ if(!st.entry) continue; if(l.kind === "tram" && /岡山駅前/.test(st.name || "")) tram.push(st.entry); if(l.kind === "jr" && st.name === "岡山") jr.push(st.entry); }
       if(!tram.length) return; const t = tram[0];
-      const ok = (x, z) => { if(!Car.inG(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && W.usable(x, z, Car.hAt(x, z)); };
-      const g = jr.slice().sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0]; let best = null;
-      if(g){ const L = Math.hypot(g.x - t.x, g.z - t.z) || 1, ux = (g.x - t.x) / L, uz = (g.z - t.z) / L;
-        for(let d = 6; d <= Math.min(24, L - 8) && !best; d += 1){ for(const sx of [0, 3, -3, 6, -6]){ const x = t.x + ux * d - uz * sx, z = t.z + uz * d + ux * sx;
-          if(ok(x, z) && ok(x + ux * 2, z + uz * 2) && ok(x - ux * 2, z - uz * 2) && ok(x - uz * 1.6, z + ux * 1.6) && ok(x + uz * 1.6, z - ux * 1.6)){ best = { x, z, yaw:Math.atan2(ux, uz) }; break; } } } }
+      const ok = (x, z) => { if(!Car.inG(x, z)) return false; if(typeof nearTramTrack === "function" && nearTramTrack(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && W.usable(x, z, Car.hAt(x, z)); };
+      // 駅を出たところ（ekiStart の点）のまわり 9〜22m。線路・建物から離れた広場で、改札の側を先に探す
+      const e = ekiStart(); if(!e) return; const g = jr.slice().sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0]; let best = null;
+      const ga = g ? Math.atan2(g.x - e.x, g.z - e.z) : 0, A = []; for(let i = 0; i < 24; i++){ const a = ga + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12; A.push(a); }
+      const clear = (x, z) => { for(let q = 0; q < 8; q++){ const a = q / 8 * Math.PI * 2; if(!ok(x + Math.sin(a) * 3, z + Math.cos(a) * 3)) return false; } return ok(x, z); };
+      for(let r = 9; r <= 22 && !best; r += 1.5) for(const a of A){ const x = e.x + Math.sin(a) * r, z = e.z + Math.cos(a) * r; if(clear(x, z)){ best = { x, z, yaw:Math.atan2(e.x - x, e.z - z) }; break; } }
       if(!best) return; const p = W.landing(best.x, best.z); if(!p) return;
       SPOTS.push(Object.assign({ id:"chika", poi:"", name:"岡山駅地下街", r:3.2, fee:0, kind:"chika", hours:() => [0, 24], last:0, say:"" }, { x:p.x, z:p.z, y:p.y, yaw:best.yaw }));
       chikaMark(p.x, p.y, p.z, best.yaw); } catch(e){ console.warn("chika spot", e); } }
