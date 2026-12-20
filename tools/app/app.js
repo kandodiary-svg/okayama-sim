@@ -848,7 +848,18 @@ function facadeTex(kind){
 }
 /* 外壁の材質: 1階と上の階を描き分け、ガラスには空の映り込み・窓ごとに少し違う色（カーテン・ブラインド） */
 const FACADE_UNIFORMS = { uSkyTop:{value:new THREE.Color(0x7fa7cf)}, uSkyHor:{value:new THREE.Color(0xd9e4ea)} };
-const REAL_GAIN = {value: 1.0};   // v141: 写真の壁の色の明るさの倍率（?rg=1.3 で試す）
+const REAL_GAIN = {value: 1.0};
+// v270: 窓の向こうの部屋の絵（Blender で光を焼き込んだ 12 部屋、data/rooms.jpg 2048×2048）。読めるまで・?rooms=0 では前の作り方
+const ROOM_G = { day: 0.22, night: 0.28, pow: 1.45, lod: 0.5 };   // 部屋の明るさ（外の光で照らさず、部屋の光として足す）。昼は外より暗く（実際の窓の中は外の壁より暗く見える）、夜は照明の点いた部屋だけ明るく
+const ROOM_U = { uRoomTex: { value: null }, uRoomOn: { value: 0 }, uRoomGain: { get value(){ const n = Env.NIGHT_U.value || 0; return ROOM_G.day + (ROOM_G.night - ROOM_G.day) * n; } }, uRoomPow: { get value(){ return ROOM_G.pow; } }, uRoomNight: { get value(){ return Env.NIGHT_U.value || 0; } }, uRoomLod: { get value(){ return ROOM_G.lod; } } };
+const RoomTex = (() => { let started = false;
+  function load(){ if(started) return; started = true;
+    if(/[?&]rooms=0/.test(location.search)) return;
+    { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); t.needsUpdate = true; ROOM_U.uRoomTex.value = t; }
+    new THREE.TextureLoader().load("data/rooms.jpg?v=270", (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
+      ROOM_U.uRoomTex.value = t; ROOM_U.uRoomOn.value = 1; }, undefined, () => {}); }
+  return { load, U: ROOM_U };
+})();   // v141: 写真の壁の色の明るさの倍率（?rg=1.3 で試す）
 if(/[?&]rg=([\d.]+)/.test(location.search)) REAL_GAIN.value = parseFloat(RegExp.$1);
 /* v49: 駅前〜西川の主な建物の外観（写真資料: ユーザー提供の資料集。Wikimedia Commons の CC BY / CC BY-SA / パブリックドメインの写真を見て、形・色・窓割りを合わせた。写真そのものは貼っていない）。
    建物の特定は住所 → 国土地理院の住所検索 → PLATEAU の建物の平面形（+1.2m）。小さい建物から順に判定（大きい平面形が隣の建物を含むため）。
@@ -926,7 +937,8 @@ function landmarkAttr(c, q, geo){
 }
 const FROOM_GLSL = `
     // v55: ガラスの向こうの部屋（インテリアマッピング）。frc = 柱間・階の中の位置、shv = 1m 奥へ進む時の (柱間, 階) のずれ、Dm = 奥行き m
-    vec3 fRoom(vec2 frc, vec2 shv, float Dm, float hh, float lampN, out float face, out float dk, out float ceilF){
+    float gBaked = 0.0;
+    vec3 fRoom(vec2 frc, vec2 shv, float Dm, float hh, float lampN, float rid, out float face, out float dk, out float ceilF){
       vec3 rd = vec3(shv, 1.0 / Dm); rd.x = abs(rd.x) < 1e-5 ? 1e-5 : rd.x; rd.y = abs(rd.y) < 1e-5 ? 1e-5 : rd.y;
       vec3 p0 = vec3(frc, 0.0); vec3 tt = (step(0.0, rd) - p0) / rd;
       float t = min(min(tt.x, tt.y), tt.z); vec3 hp = clamp(p0 + rd * t, 0.0, 1.0);
@@ -944,6 +956,20 @@ const FROOM_GLSL = `
         else { face = 0.55; ic = (rs2 < 0.55 ? vec3(0.36, 0.37, 0.39) : rs2 < 0.8 ? vec3(0.46, 0.36, 0.26) : vec3(0.55, 0.52, 0.48)) * 0.75; }   // 床（カーペット・木・タイル）
       } else { face = 0.8; ic = wallC * 0.68; }
       dk = mix(1.0, 0.5, hp.z);
+      gBaked = 0.0;
+      // v270: Blender で作った部屋（tools/blender/rooms.py）。部屋の 5 つの面（奥・左・右・床・天井）を、窓の面の真ん中から各面に向けたカメラで面ちょうどに撮った絵。
+      //  視線が当たった面と面の上の位置 hp でそのまま引く（部屋の大きさに関係なく合う）。絵は 8×8 マス（1 部屋 = 5 マス）。rid = 部屋の番号（0〜3 住まい・4〜7 事務所・8〜10 店・11 ロビー）
+      if(rid > -0.5 && uRoomOn > 0.5){
+        float k; vec2 uf;
+        if(t == tt.z){ k = 0.0; uf = hp.xy; }
+        else if(t == tt.x){ k = rd.x < 0.0 ? 1.0 : 2.0; uf = hp.zy; }
+        else { k = rd.y < 0.0 ? 3.0 : 4.0; uf = hp.xz; }
+        float cell = rid * 5.0 + k; float cx = mod(cell, 8.0), cy = floor(cell / 8.0 + 0.001);
+        vec2 ruv = (vec2(cx, 7.0 - cy) + 0.006 + clamp(uf, 0.0, 1.0) * 0.988) / 8.0;
+        vec2 gd = vec2(length(dFdx(frc)), length(dFdy(frc))) * 0.125 * uRoomLod;
+        ic = pow(textureGrad(uRoomTex, ruv, vec2(gd.x, 0.0), vec2(0.0, gd.y)).rgb, vec3(uRoomPow));
+        face = 1.0; ceilF = k > 3.5 ? 1.0 : 0.0; dk = mix(1.0, 0.9, hp.z); gBaked = 1.0;
+      }
       return ic;
     }
 `;
@@ -961,7 +987,8 @@ function facadeMaterial(kind){
     const winS={office:[0.117,0.883,0.293,1],apt:[0.238,0.762,0.266,1],shop:[0.17,0.40,0.31,2],house:[0.332,0.676,0.34,1]}[kind]||(["curtain","warehouse","temple","house_old"].includes(kind)?[0,0,0,0]:[0.266,0.734,0.293,1]);
     sh.uniforms.uWinS={value:new THREE.Vector4(...winS)};
     sh.uniforms.uBlueK={value:["house","house_old","temple","warehouse"].includes(kind)?1.0:0.0};   // v196: 戸建てなどは写真の色の青みをほぼ消す（実際は灰・白・ベージュ・茶が大半）
-    sh.fragmentShader = "uniform float uStorefront; uniform vec4 uWinS; uniform float uBlueK; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
+    sh.uniforms.uRoomTex = ROOM_U.uRoomTex; sh.uniforms.uRoomOn = ROOM_U.uRoomOn; sh.uniforms.uRoomGain = ROOM_U.uRoomGain; sh.uniforms.uRoomPow = ROOM_U.uRoomPow; sh.uniforms.uRoomNight = ROOM_U.uRoomNight; sh.uniforms.uRoomLod = ROOM_U.uRoomLod; RoomTex.load();
+    sh.fragmentShader = "uniform sampler2D uRoomTex; uniform float uRoomOn; uniform float uRoomGain; uniform float uRoomPow; uniform float uRoomNight; uniform float uRoomLod; uniform float uStorefront; uniform vec4 uWinS; uniform float uBlueK; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
       .replace("#include <map_fragment>", `
         vec2 fuv = vUv; float flr = floor(fuv.y); vec2 frc = fract(fuv);
         vec2 tuv = vec2(frc.x, flr < 0.5 ? frc.y*0.5 : 0.5 + frc.y*0.5);
@@ -1004,12 +1031,27 @@ function facadeMaterial(kind){
             float a2 = textureGrad(map, vec2(ff.x, fl2 < 0.5 ? ff.y * 0.5 : 0.5 + ff.y * 0.5), du1 * vec2(1.0, 0.5), du2 * vec2(1.0, 0.5)).a;
             revealF = glassF * smoothstep(0.3, 0.7, a2) * near * (1.0 - smoothstep(0.6, 1.0, 1.0 - vin));
             // 部屋
-            float face, dk, ceilF; vec3 ic = fRoom(frc, shv, flr < 0.5 ? 7.0 : 4.5, hh, flr < 0.5 ? 1.0 : 2.0, face, dk, ceilF);
+            // v270: 部屋の種類（建物の種類・階・窓ごとの乱数）。uStorefront: 店 0.82・事務所 0.32・カーテンウォール 0.27・共同住宅 0.15・古い家 0.13・戸建て 0.07・その他 0（倉庫・寺などは前の作り方）
+            float rid = -1.0, rr = fract(hh * 29.71 + 0.37);
+            if(flr < 0.5){
+              if(uStorefront > 0.5) rid = rr < 0.3 ? 8.0 : rr < 0.55 ? 9.0 : rr < 0.8 ? 10.0 : 11.0;
+              else if(uStorefront > 0.2) rid = rr < 0.55 ? 11.0 : rr < 0.75 ? 9.0 : rr < 0.88 ? 8.0 : 4.0;
+              else if(uStorefront > 0.14) rid = rr < 0.5 ? 11.0 : rr < 0.7 ? 8.0 : rr < 0.85 ? 9.0 : 0.0;
+              else if(uStorefront > 0.05) rid = rr < 0.45 ? 0.0 : rr < 0.7 ? 2.0 : rr < 0.85 ? 3.0 : 1.0;
+            } else {
+              if(uStorefront > 0.5) rid = rr < 0.4 ? floor(rr * 10.0) : rr < 0.65 ? 4.0 : rr < 0.78 ? 5.0 : rr < 0.9 ? 6.0 : 7.0;
+              else if(uStorefront > 0.2) rid = rr < 0.5 ? 4.0 : rr < 0.68 ? 5.0 : rr < 0.82 ? 6.0 : rr < 0.94 ? 7.0 : 0.0;
+              else if(uStorefront > 0.05){ rid = rr < 0.35 ? 0.0 : rr < 0.65 ? 1.0 : rr < 0.85 ? 2.0 : 3.0; if(uStorefront > 0.12 && uStorefront < 0.14 && rr > 0.6) rid = 3.0; }
+            }
+            float face, dk, ceilF; vec3 ic = fRoom(frc, shv, flr < 0.5 ? (rid > 7.5 || rid < -0.5 ? 7.0 : 4.5) : 4.5, hh, flr < 0.5 ? 1.0 : 2.0, rid, face, dk, ceilF);
             float rs = fract(hh * 17.31), rs2 = fract(hh * 5.77 + 0.13);
             if(flr < 0.5){   // 1 階の店・ロビー: 店の色（以前の絵）を奥の壁・棚に、天井の照明は昼も点く
-              vec3 shopC = mix(ic, gcol, 0.55) * dk * 0.85;
+              vec3 shopC = mix(ic, gcol, gBaked > 0.5 ? 0.18 : 0.55) * dk * (gBaked > 0.5 ? 1.0 : 0.85);
               gcol = mix(gcol, shopC, near); rmShade = face * dk;
-              gEm = mix(gEm, vec3(1.0, 0.97, 0.9) * 0.30 * (face - 1.0) * 2.5 * dk * ceilF, near); }
+              gEm = mix(gEm, vec3(1.0, 0.97, 0.9) * 0.30 * (face - 1.0) * 2.5 * dk * ceilF, near);
+              if(gBaked > 0.5){   // v270: Blender の部屋は焼き込んだ光そのもの（外の日なた・日陰で明るさを変えない）。夜は 8 割の店が点いている
+                float lit = mix(1.0, step(0.2, fract(hh * 3.17)), step(0.5, uRoomNight));
+                gcol = mix(gcol, ic * 0.22, near); rmShade = 1.0; gEm = mix(gEm, ic * dk * uRoomGain * mix(1.0, 1.15, uRoomNight) * lit, near); } }
             else {
               vec3 tint = mix(vec3(1.0), gT / max(max(gT.r, gT.g), gT.b), 0.55);
               vec3 room = ic * dk * tint * 0.95;
@@ -1020,7 +1062,10 @@ function facadeMaterial(kind){
               float bl = step(1.0 - cov - 0.25, frc.y) * step(0.01, cov);
               vec3 blc = mix(vec3(0.80, 0.79, 0.75), vec3(0.70, 0.66, 0.58), step(0.5, fract(rs * 3.7))) * (0.92 + 0.08 * step(0.5, fract(frc.y * 60.0)));
               room = mix(room, blc * 0.85, bl);
-              gcol = mix(gcol, room, near * 0.9); rmShade = mix(face * dk, 0.8, bl); gEm *= 1.0 - bl;
+              if(gBaked > 0.5){   // v270: 部屋の光として足す。夜は半分の部屋だけ点いている（点いていない部屋はほぼ暗い）
+                float lit = mix(1.0, step(0.5, fract(hh * 3.17)) * 0.95 + 0.05, step(0.5, uRoomNight));
+                gEm = room * uRoomGain * lit; room *= 0.22; }
+              gcol = mix(gcol, room, near * 0.9); rmShade = mix(face * dk, 0.8, bl); gEm *= (1.0 - bl) * (gBaked > 0.5 ? near : 1.0);
               // 方立・無目（建物ごとに窓を 1〜3 枚に割る、枠の色は 濃い灰・銀・ブロンズ）
               float nP = 1.0 + floor(fract(bk * 7.7) * 3.0);
               float mx = abs(fract(frc.x * nP + 0.5) - 0.5) / nP, my = abs(frc.y - mix(0.70, 0.76, fract(bk * 3.3)));
@@ -1290,10 +1335,11 @@ function facadeMaterial(kind){
             { // v55: 店の中に奥行き（天井の照明・奥の棚・床）
               vec3 Vw3 = normalize(vSW - cameraPosition); vec3 wn3 = dot(wn, Vw3) > 0.0 ? -wn : wn; float vi3 = max(dot(Vw3, -wn3), 0.08);
               vec2 sh3 = vec2(dot(Vw3, vec3(tg.x, 0.0, tg.y)) / 4.2, Vw3.y / max(A.w, 0.1)) / vi3;
-              float f3, d3, c3; vec3 r3 = fRoom(vec2(sx, sh), sh3, 7.0, fract(sin(floor(al / 4.2) * 7.7 + vSpecI) * 437.5), 1.0, f3, d3, c3);
+              float rh3 = fract(sin(floor(al / 4.2) * 7.7 + vSpecI) * 437.5), rq3 = fract(rh3 * 29.71 + 0.37);   // v270: 店（コンビニ・カフェ・服・ロビー）
+              float f3, d3, c3; vec3 r3 = fRoom(vec2(sx, sh), sh3, 7.0, rh3, 1.0, rq3 < 0.3 ? 8.0 : rq3 < 0.55 ? 9.0 : rq3 < 0.8 ? 10.0 : 11.0, f3, d3, c3);
               float nr3 = 1.0 - smoothstep(0.12, 0.35, fwidth(al / 4.2));
-              vec3 shopR = mix(r3, inn, 0.5) * d3 * 0.85;
-              col = mix(col, shopR, sf * nr3); gEm = mix(gEm, vec3(1.0, 0.97, 0.9) * 0.3 * (f3 - 1.0) * 2.5 * d3 * c3 * sf, nr3); rmShade = f3 * d3;
+              vec3 shopR = mix(r3, inn, gBaked > 0.5 ? 0.15 : 0.5) * d3 * (gBaked > 0.5 ? 0.22 : 0.85);
+              col = mix(col, shopR, sf * nr3); gEm = mix(gEm, gBaked > 0.5 ? r3 * d3 * uRoomGain * mix(1.0, 1.15, uRoomNight) * sf : vec3(1.0, 0.97, 0.9) * 0.3 * (f3 - 1.0) * 2.5 * d3 * c3 * sf, nr3); rmShade = gBaked > 0.5 ? 1.0 : f3 * d3;
             }
           }
           // v55: 四角い窓の建物（type 4・7）・住宅の塔（5）の窓にもガラスの向こうの部屋
@@ -1304,12 +1350,15 @@ function facadeMaterial(kind){
             vec3 Vw2 = normalize(vSW - cameraPosition); vec3 tg3 = vec3(tg.x, 0.0, tg.y); vec3 wn2 = dot(wn, Vw2) > 0.0 ? -wn : wn;
             float vin2 = max(dot(Vw2, -wn2), 0.08), nr2 = 1.0 - smoothstep(0.12, 0.35, max(fwidth(pc.x), fwidth(pc.y)));
             vec2 shv2 = vec2(dot(Vw2, tg3) / A.y, Vw2.y / A.z) / vin2;
-            float face2, dk2, cf2; vec3 ic2 = fRoom(lf, shv2, 4.5, r1, 2.0, face2, dk2, cf2);
+            float rq2 = fract(r1 * 29.71 + 0.37);   // v270: 事務所の部屋（机・会議室・書庫・空き室）
+            float face2, dk2, cf2; vec3 ic2 = fRoom(lf, shv2, 4.5, r1, 2.0, rq2 < 0.5 ? 4.0 : rq2 < 0.7 ? 5.0 : rq2 < 0.85 ? 6.0 : 7.0, face2, dk2, cf2);
             float dl2 = step(0.45, fract(r1 * 3.17));
             vec3 room2 = ic2 * dk2 * mix(vec3(1.0), Dg.rgb / max(max(Dg.r, Dg.g), max(Dg.b, 0.01)), 0.4) * 0.95 * mix(1.0, 1.25, dl2);
             float cov2 = fract(r1 * 5.77 + 0.13) < 0.42 ? fract(r1 * 53.1) * 0.6 : 0.0;
             room2 = mix(room2, vec3(0.72, 0.71, 0.67), step(1.0 - cov2 - 0.25, lf.y) * step(0.01, cov2));
-            col = mix(col, room2, gl * nr2 * 0.9); gEm = vec3(1.0, 0.98, 0.94) * dl2 * 0.22 * (face2 - 1.0) * 2.5 * dk2 * cf2 * nr2;
+            vec3 em2 = vec3(1.0, 0.98, 0.94) * dl2 * 0.22 * (face2 - 1.0) * 2.5 * dk2 * cf2 * nr2;
+            if(gBaked > 0.5){ float lit2 = mix(1.0, step(0.5, fract(r1 * 3.17)) * 0.95 + 0.05, step(0.5, uRoomNight)); em2 = room2 * uRoomGain * lit2 * nr2; room2 *= 0.22; }   // v270: 部屋の光として足す
+            col = mix(col, room2, gl * nr2 * 0.9); gEm = em2;
             rmShade = face2 * dk2;
           }
           diffuseColor.rgb = col; glassF = gl; lmOn = 1.0;
@@ -1619,6 +1668,8 @@ function groundDetail(m, scale){
           // 航空写真に写り込んだ建物の影・車の列などの大きなむら（10〜30m）を 8 割ならす（明るさだけ。色合いはそのまま）
           { vec3 big = texture2D(map, vUv, 6.5).rgb; float lt = dot(tone, vec3(0.299, 0.587, 0.114)), lb = dot(big, vec3(0.299, 0.587, 0.114));
             tone *= clamp(pow(max(lb, 0.02) / max(lt, 0.02), 0.8), 0.5, 2.0); }
+          // v270: 舗装・コンクリートの所（草・土でない所）は写真の色みを 6 割抜く。細い路地は航空写真に屋根・車・植木の色が写り込み、桃色・緑のまだらに見えていた（実際は灰色のアスファルト）
+          { float tl = dot(tone, vec3(0.299, 0.587, 0.114)); tone = mix(tone, vec3(tl) * vec3(1.0, 0.99, 0.965), 0.6 * clamp(wA + wC, 0.0, 1.0)); }
           vec3 nearC = tone * (0.08 + 1.84 * det);
           diffuseColor.rgb = mix(photo, nearC, fade * 0.92);
         } }
@@ -17652,16 +17703,19 @@ const HumanKit = (() => {
   ].join("\n");
   /* v266: cab = 車内灯を受ける人（乗り物の中の乗客・自分の姿）。夜は空の光（暗い青）と月だけで顔が真っ黒になり、明るい車内で影絵のように見えていた。
      天井の照明（上から・横からも少し）の明るさを uHkCab で足す。値は乗り物の中にいる時だけ、夜ほど大きく（昼は 0 で今まで通り） */
+  /* v270: 外の人（道・駅）の夜の明るさ。夜は空の光と月だけで、街灯・店の明かりの下でも顔と服が真っ黒に見えていた。
+     街灯と店先の明かり（上から・横からも少し）を、夜の度合い × 0.30 で足す。昼は 0 で今まで通り。乗り物の中（cab）と「岡山で生活」の店・家の中（Post.indoor）は足さない */
+  const HK_STREET = { get value(){ return Post.indoor ? 0 : (Env.NIGHT_U.value || 0) * 0.30; } };
   function patchMat(m, hq, depth, cab){
     m.onBeforeCompile = sh => {
       sh.uniforms.uAnimT = m.userData.uAnimT; sh.uniforms.uAnimS = m.userData.uAnimS;
-      if(cab) sh.uniforms.uHkCab = m.userData.uHkCab;
-      let v = sh.vertexShader.replace("#include <common>", "#include <common>\n" + (hq ? "#define HK_HQ\n" : "") + (cab ? "#define HK_CAB\nvarying vec3 vHkN;\n" : "") + HEAD + "\nmat4 hkM;");
+      if(cab) sh.uniforms.uHkCab = m.userData.uHkCab; else if(!depth) sh.uniforms.uHkSt = HK_STREET;
+      let v = sh.vertexShader.replace("#include <common>", "#include <common>\n" + (hq ? "#define HK_HQ\n" : "") + (!depth ? "#define HK_CAB\nvarying vec3 vHkN;\n" : "") + HEAD + "\nmat4 hkM;");
       if(v.includes("#include <beginnormal_vertex>"))
         v = v.replace("#include <beginnormal_vertex>", "hkM = hkSkin();\nvec3 objectNormal = normalize(mat3(hkM) * normal);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3( tangent.xyz );\n#endif");
       else v = v.replace("#include <begin_vertex>", "hkM = hkSkin();\n#include <begin_vertex>");
       v = v.replace("#include <begin_vertex>", "vec3 transformed = (hkM * vec4(position, 1.0)).xyz;\nvPartH = aPartH; vTint = iTint;");
-      if(cab) v = v.replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\nvHkN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);");
+      if(!depth) v = v.replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\n#ifdef USE_INSTANCING\nvHkN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\nvHkN = normalize(mat3(modelMatrix) * objectNormal);\n#endif");
       sh.vertexShader = v;
       let f = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vPartH; varying vec4 vTint;");
       if(!depth) f = f.replace("#include <map_fragment>", [
@@ -17676,9 +17730,14 @@ const HumanKit = (() => {
         // 天井の 2 列の照明: 上を向いた面（頭・肩）が一番明るく、横向き（顔）は 6 割ほど、下向き（あご）は 4 割
         "if(uHkCab > 0.001){ float hkUp = clamp(normalize(vHkN).y * 0.7 + 0.3, 0.0, 1.0); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.985, 0.95) * uHkCab * (0.42 + 0.58 * hkUp); }"
       ].join("\n"));
+      if(!cab && !depth) f = f.replace("#include <common>", "#include <common>\nuniform float uHkSt; varying vec3 vHkN;").replace("#include <emissivemap_fragment>", [
+        "#include <emissivemap_fragment>",
+        // 街灯は上から: 頭・肩が明るく、顔は 5 割ほど、足もとは 3 割（地面の照り返し）
+        "if(uHkSt > 0.001){ float hkUp = clamp(normalize(vHkN).y * 0.6 + 0.4, 0.0, 1.0); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.93, 0.80) * uHkSt * (0.30 + 0.70 * hkUp); }"
+      ].join("\n"));
       sh.fragmentShader = f;
     };
-    m.customProgramCacheKey = () => "hk" + (hq ? "hq" : "") + (depth ? "d" : "") + (cab && !depth ? "c" : "");
+    m.customProgramCacheKey = () => "hk" + (hq ? "hq" : "") + (depth ? "d" : "") + (cab && !depth ? "c" : "") + (!cab && !depth ? "s" : "");
     return m;
   }
   function material(ch, hq, hi, cab){
@@ -28159,5 +28218,5 @@ async function bootWideWalk(p){
 (PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
-window.__Life = Life; window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
+window.__ROOM_G = ROOM_G; window.__ROOM_U = ROOM_U; window.__Life = Life; window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
 })();
