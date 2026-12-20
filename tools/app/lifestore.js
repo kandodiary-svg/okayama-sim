@@ -623,6 +623,7 @@ const LifeStore = (() => {
       for(const [a, b] of [[-W2, -1.75], [-0.45, 0.45], [1.75, W2]]){ box(b - a, 1.05, 0.06, (a + b) / 2, 0.53, zl, glassM, false, true); box(b - a, 0.05, 0.08, (a + b) / 2, 1.08, zl, metalM); }   // 手すりはエスカレーターの乗り口をあける
       col.push({ x0:-W2, x1:W2, z0:zl, z1:zw + 1 });
       escal(-1.1, zl, 1, 0, -H - 0.3, false); escal(1.1, zl, 1, 0, -H - 0.3, true);
+      for(const sd of [-1, 1]) box(0.7, H + 1.2, 0.3, sd * (W2 + 0.35), (H + 1.2) / 2, z0, wallM); box(2 * FW, 1.2, 0.2, 0, H + 0.6, z0, wallM);   // 降り口とフードコートの境のすき間（外が見えていた）をふさぐ
       plane(8, 1.0, 0, H + 0.6, z0 + 0.12, 0, sign("fc4", 8, 1.0, "4F フードコート 晴れの国ダイニング", "#7b2a8a", "#ffffff", "11:00〜22:00（ご注文は 21:30 まで）"));
       plane(3.2, 0.5, 0, 2.7, zw - 0.02, Math.PI, sign("esc4", 3.2, 0.5, "↓ 1F 出口・専門店", "#1f2f4a", "#ffffff"));
       acts.push({ k:"out", lab:"エスカレーターで 1 階へ", x:-1.1, z:zl - 0.6, r:1.4 });
