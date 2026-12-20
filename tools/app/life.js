@@ -358,8 +358,10 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   /* v263: 岡山駅前の電停（路面電車）の近くの、歩ける所。見つからなければ null（家の前から始める） */
   function ekiStart(){ try { const W = Walk.life;
       for(const l of (Walk.svc || [])){ if(l.kind !== "tram") continue; for(const st of (l.stops || [])){ if(!st.entry || !/岡山駅前/.test(st.name || "")) continue;
-        const e = st.entry; for(let r = 2; r <= 30; r += 2) for(let i = 0; i < 12; i++){ const a = i / 12 * Math.PI * 2, x = e.x + r * Math.cos(a), z = e.z + r * Math.sin(a);
-          if(!Car.inG(x, z) || Car.pedestrianSurface(x, z) === 9) continue; const p = W.landing(x, z); if(!p) continue;
+        // 電停の上（止まっている電車の中に見える）や車道を避け、まわり 3m も歩ける広い所（駅前の歩道）を探す
+        const ok = (x, z) => { if(!Car.inG(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && W.usable(x, z, Car.hAt(x, z)); };
+        const e = st.entry; for(let r = 12; r <= 60; r += 3) for(let i = 0; i < 16; i++){ const a = i / 16 * Math.PI * 2, x = e.x + r * Math.cos(a), z = e.z + r * Math.sin(a);
+          if(!ok(x, z) || !ok(x + 3, z) || !ok(x - 3, z) || !ok(x, z + 3) || !ok(x, z - 3)) continue; const p = W.landing(x, z); if(!p) continue;
           const yaw = door ? Math.atan2(door.x - p.x, door.z - p.z) : 0; return { x:p.x, y:p.y, z:p.z, yaw }; } } } } catch(e){} return null; }
 
   /* ---------- v263: 岡山の初日（強制ではない案内。寄り道してよく、隠せる） ----------
@@ -1131,5 +1133,5 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   }
 
   if(PAGE_ === "menu") try { menuInit(); } catch(e){ console.warn("life menu", e); }
-  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _spots:() => SPOTS, _spotGo:(id) => { const s = (SPOTS || []).find(v => v.id === id); if(s) spotGo(s); }, _ride:(ev, r) => onRide(ev, r), _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
+  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _spots:() => SPOTS, _spotGo:(id) => { const s = (SPOTS || []).find(v => v.id === id); if(s) spotGo(s); }, _ride:(ev, r) => onRide(ev, r), _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _surf:(x, z) => Car.inG(x, z) ? Car.pedestrianSurface(x, z) : -1, _where:() => Walk.where && { x:Walk.where.x, z:Walk.where.z, yaw:Walk.life.yaw }, _eki:() => ekiStart(), _d1:() => d1Target(), _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
 })();
