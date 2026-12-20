@@ -600,13 +600,14 @@ const LifeStore = (() => {
     /* v264: エスカレーター（見た目だけ。乗ると階を移る）。x の位置・下の端の z・向き（-1 で奥へ上る）・下と上の高さ */
     function escal(x, zb, dir, y0, y1, up){ const n = Math.round((y1 - y0) / Math.tan(30 * Math.PI / 180) / 0.4), len = (y1 - y0) / Math.tan(30 * Math.PI / 180), stepM = MQ({ color:0x3b3e42, roughness:0.45, metalness:0.3, em:0.1 }), sideM = MQ({ color:0xc7cbcf, roughness:0.3, metalness:0.4, em:0.2 }), railM = MQ({ color:0x16171a, roughness:0.4, em:0.06 });
       for(let i = 0; i < n; i++){ const t = (i + 0.5) / n, z = zb + dir * len * t, y = y0 + (y1 - y0) * t; box(1.0, 0.05, 0.4, x, y, z, stepM); box(1.0, 0.2, 0.03, x, y - 0.1, z - dir * 0.2, stepM); }
-      for(const e of [[0, 1.6], [len, 1.6]]) box(1.0, 0.03, e[1], x, (e[0] ? y1 : y0) + 0.015, zb + dir * (e[0] + (e[0] ? 0.8 : -0.8)), sideM);   // 乗り口・降り口のくし板
+      for(const e of [0, len]) box(1.1, 0.03, 0.9, x, (e ? y1 : y0) + 0.015, zb + dir * (e + (e ? 0.45 : -0.45)), sideM);   // 乗り口・降り口のくし板
       const ang = Math.atan2(y1 - y0, len), mid = zb + dir * len / 2, ym = (y0 + y1) / 2, sl = Math.hypot(len, y1 - y0);
-      for(const sd of [-0.56, 0.56]){ const p = box(0.06, 0.9, sl, x + sd, ym + 0.5, mid, glassM, false, true); p.rotation.x = -dir * ang;
-        const r = box(0.08, 0.06, sl + 1.6, x + sd, ym + 0.98, mid, railM, false, true); r.rotation.x = -dir * ang;
+      const balM = MQ({ color:0xdfe3e6, roughness:0.25, metalness:0.15, em:0.26 }), cy = Math.cos(ang);
+      for(const sd of [-0.56, 0.56]){ const p = box(0.07, 0.9, sl, x + sd, ym + 0.45 / cy, mid, balM, false, true); p.rotation.x = -dir * ang;   // 側面の板（乳白）
+        const r = box(0.1, 0.07, sl, x + sd, ym + 0.93 / cy, mid, railM, false, true); r.rotation.x = -dir * ang;   // 手すり（板の上にのる）
         const b = box(0.12, 0.6, sl, x + sd, ym - 0.15, mid, sideM, false, true); b.rotation.x = -dir * ang; }
       const under = box(1.3, 0.5, sl, x, ym - 0.45, mid, sideM, false, true); under.rotation.x = -dir * ang;
-      plane(0.8, 0.22, x, y0 + 1.25, zb + 0.9 * -dir, dir < 0 ? 0 : Math.PI, sign("escs" + (up ? "u" : "d") + x, 0.8, 0.22, up ? "上り ↑" : "下り ↓", up ? "#1d8a4a" : "#b02a2a", "#ffffff")); }
+      plane(0.8, 0.22, x, y0 + 2.3, zb + 0.9 * -dir, dir < 0 ? 0 : Math.PI, sign("escs" + (up ? "u" : "d") + x, 0.8, 0.22, up ? "上り ↑" : "下り ↓", up ? "#1d8a4a" : "#b02a2a", "#ffffff")); }
     /* v264: 4 階（フードコート 晴れの国ダイニング）。1 階の奥のエスカレーターで上がった所。実物（イオンモール岡山の公式案内）も 4 階にある */
     function mall4F(){
       const fT4 = floorT.clone(); fT4.needsUpdate = true; fT4.repeat.set((2 * FW) / 1.2, FC / 1.2); const fM4 = MQ({ map:fT4, color:0xc9c3b8, roughness:0.38, metalness:0, envMapIntensity:0.25, em:0.12 });
