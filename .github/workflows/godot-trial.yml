@@ -1,0 +1,67 @@
+# 試し: 今のブラウザ版の岡山駅前の形を書き出し、Godot（PC アプリ）と three.js の比べ用ページを作る。
+# trial/godot-v1 ブランチへの push だけで動く（main・公開中のサイトには触れない）
+name: godot-trial
+on:
+  push:
+    branches: ['trial/godot-v1']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Export 岡山駅前 from the browser version
+        run: |
+          cd trial/export && npm install --no-audit --no-fund
+          (cd "$GITHUB_WORKSPACE" && python3 -m http.server 8811 >/dev/null 2>&1 &)
+          sleep 2
+          CHROME="$(which google-chrome || which google-chrome-stable || which chromium)" OUT="$GITHUB_WORKSPACE/out" R=2000 node export.js
+          ls -la "$GITHUB_WORKSPACE/out"
+      - name: Godot (latest stable) and export templates
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          V=$(gh release list -R godotengine/godot --exclude-pre-releases --limit 10 --json tagName,isLatest -q '[.[]|select(.isLatest)][0].tagName')
+          [ -z "$V" ] && V=4.5.1-stable
+          echo "GODOT_TAG=$V" >> "$GITHUB_ENV"
+          mkdir -p /tmp/gd && cd /tmp/gd
+          gh release download "$V" -R godotengine/godot -p "Godot_v${V}_linux.x86_64.zip" -p "Godot_v${V}_export_templates.tpz"
+          unzip -q "Godot_v${V}_linux.x86_64.zip"
+          TD="$HOME/.local/share/godot/export_templates/${V%-stable}.stable"; mkdir -p "$TD"
+          unzip -q "Godot_v${V}_export_templates.tpz" -d tpl && mv tpl/templates/* "$TD/"
+          ls "$TD" | head -40
+          echo "GODOT=/tmp/gd/Godot_v${V}_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Import and export the Godot trial
+        run: |
+          cp out/okayama_eki.glb out/scene_info.json trial/godot/
+          cd trial/godot
+          timeout 7200 "$GODOT" --headless --import || timeout 7200 "$GODOT" --headless --editor --quit-after 5000 || true
+          ls .godot/imported | head
+          mkdir -p build/arm64 build/x64
+          "$GODOT" --headless --export-release "Windows ARM64" build/arm64/OkayamaGodotTrial.exe
+          "$GODOT" --headless --export-release "Windows x64" build/x64/OkayamaGodotTrial.exe
+          ls -la build/*
+          cp ../../out/game_view.jpg build/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OkayamaGodotTrial-windows-arm64
+          path: trial/godot/build/arm64
+          compression-level: 6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OkayamaGodotTrial-windows-x64
+          path: trial/godot/build/x64
+          compression-level: 6
+      - name: Browser comparison page (orphan branch trial/godot-web, Cloudflare preview)
+        run: |
+          mkdir -p /tmp/web && cp trial/web/* /tmp/web/ && cp out/scene_info.json /tmp/web/
+          cd /tmp/web && split -b 24m -d -a 3 "$GITHUB_WORKSPACE/out/okayama_eki.glb" part_
+          node -e "const fs=require('fs');const p=fs.readdirSync('.').filter(f=>f.startsWith('part_')).sort();fs.writeFileSync('parts.json',JSON.stringify({parts:p,bytes:p.reduce((a,f)=>a+fs.statSync(f).size,0)}))"
+          git init -q && git checkout -q -b trial/godot-web && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "trial: browser comparison page (${GODOT_TAG})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" trial/godot-web
