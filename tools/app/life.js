@@ -678,7 +678,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const t = new THREE.CanvasTexture(c); return t; }
   function bakedRoom(id, J, src){ const g = new THREE.Group(); g.name = "lifeRoomBaked"; g.add(src.clone(true));
     const day = viewTex(false, J.hi), night = viewTex(true, J.hi), vm = new THREE.MeshBasicMaterial({ map:day, toneMapped:false });
-    const vw = 2 * J.ww + 7, vh = J.wy[1] - J.wy[0] + 3.2, v = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), vm); v.position.set(0, (J.wy[0] + J.wy[1]) / 2, J.zl - 1.6);   // 斜めから見ても外の町が見えないよう広めに g.add(v);
+    const vw = 2 * J.ww + 7, vh = J.wy[1] - J.wy[0] + 3.2, v = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), vm); v.position.set(0, (J.wy[0] + J.wy[1]) / 2, J.zl - 1.6); g.add(v);   // 窓の外の絵は、斜めから見ても外の町が見えないよう広めに
     // 引っ越しの段ボール（3 箱）
     const bm = new THREE.MeshStandardMaterial({ color:0xb48a5a, roughness:0.9 }), boxes = [], col = J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] }));
     (J.boxes || [[0.4, -4.6], [0.95, -4.5], [0.65, -4.65]]).forEach(([bx, bz], i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), bm); b.position.set(bx, i === 2 ? 0.54 : 0.18, bz); g.add(b); if(i < 2){ const cc = { x0:bx - 0.25, x1:bx + 0.25, z0:bz - 0.2, z1:bz + 0.2 }; col.push(cc); b.userData.col = cc; } boxes.push(b); });
