@@ -15192,6 +15192,10 @@ const Car = (() => {
              drv: { x: 0, y: 1.3, f: 0.1 }, cam: { back: 5.4, up: 2.0, look: 2.6, lookH: 1.0 } },
   };
   let P = PROFILES.sedan;
+  /* v273: 「岡山で生活」の自分の車（軽・コンパクト・ミニバン・SUV）。乗用車の走りのまま、車体の大きさと軸距だけ実際の車に合わせる。外観は Veh.hi を差し込む */
+  function lifeProfile(d) { const len = d.len, wid = d.wid, hl = len / 2 - 0.05, hw = wid / 2 - 0.04;
+    PROFILES.life = Object.assign({}, PROFILES.sedan, { life: true, L: d.L, rearOff: d.rear, vmax: d.vmax || PROFILES.sedan.vmax, drive: d.drive || PROFILES.sedan.drive, len, wid,
+      corners: [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl + 0.1, 0]], cam: { back: 5.2 + len * 0.72, up: 2.4 + len * 0.18, look: 3, lookH: 1.0 } }); }
   const L0 = 2.7;
   function setGrid(meta, buf) {
     const n = meta.nx * meta.nz;
@@ -15631,6 +15635,7 @@ const Car = (() => {
     if (P === PROFILES.sedan) { hiU.drive(C.v, dt || 0.016, C.steer); hiU.update(C); }
     else if (P === PROFILES.truck && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C);   // v41.14: トラックのワイパー・水滴
     else if (P.bike && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C, dt || 0.016);   // v41.19: バイクの車輪・ハンドル・ライダーの腕・計器
+    else if (P.life && extBody && extBody.userData.hiU) { const u = extBody.userData.hiU; u.drive(C.v, dt || 0.016, C.steer); u.update(C); }   // v273: 「岡山で生活」の自分の車
     if (extBody && extBody.userData.spin) for (const w of extBody.userData.spin) { w.m.rotation.x += C.v * 0.016 / (w.r || 0.42); if (w.front) w.grp.rotation.y = C.steer; }
   }
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
@@ -15727,7 +15732,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
+  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
 
 /* ---------------- 運転 ---------------- */
@@ -27321,13 +27326,15 @@ const Walk=(()=>{
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
     }else jwUpdate(sdt);
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of services) service(l,h); }
+    if(W.drive){   // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
+      const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
     emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi) movement(dt); updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt); stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
     if(wideSession){ WestWalk.tick(p); wideLinkCheck(); } else Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
   }
   function register(){
     if(!W.active) return;
-    if(!W.car && !W.taxi) Obs.add(W.x,W.z,0.33,own,W.y);
+    if(!W.car && !W.taxi && !W.drive) Obs.add(W.x,W.z,0.33,own,W.y);
     for(const l of services){
       if(l.kind==="jr" && !l.done && l.model.visible){   // v90: 踏切で車・歩行者が在来線の列車を避けるように（高架の上は除く）
         l.walkService=true; const len=l.model.userData.len||40;
@@ -27513,7 +27520,7 @@ const Walk=(()=>{
   addEventListener("blur",clear);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)clear();});
   addEventListener("keydown",e=>{
-    if(!W.active || typing() || ["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName) || e.altKey || e.metaKey || e.ctrlKey) return;
+    if(!W.active || W.drive || typing() || ["SELECT","INPUT","TEXTAREA"].includes(e.target?.tagName) || e.altKey || e.metaKey || e.ctrlKey) return;
     const k=e.key.toLowerCase();
     if(k==="f"||k==="c"){if(!e.repeat)interact(); e.preventDefault();return;}
     if(k==="v"){if(!e.repeat){W.view=W.view==="fp"?"tp":"fp"; refresh(true);} e.preventDefault();return;}
@@ -27702,7 +27709,11 @@ const Walk=(()=>{
   let rideHook=null;
   function rideNote(ev,c){ if(!rideHook) return; try { const l=c.line, st=l.stops&&l.stops[l.index];
       rideHook(ev,{kind:l.kind, hs:!!c.hs, label:l.label||"", dest:l.dest||"", stop:st?st.name:"", idx:l.index|0, arc:Number.isFinite(l.travel)?l.travel:(st?st.arc:0), wide:!!wideSession}); } catch(e){ console.warn("ride", e); } }
-  const lifeApi={onRide(f){ rideHook=f||null; },teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
+  // v273: 自分の車を運転する間は、歩く操作・画面・自分の姿を止める（電車・バス・人の動きはそのまま）
+  function lifeDrive(on){ on=!!on; if(W.drive===on) return; W.drive=on; keys.clear(); W.vx=W.vz=0;
+    if(on){ if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
+    else { ui.hidden=false; document.body.classList.add("walk-active"); W.camY=NaN; updateCam(0.016); refresh(true); } }
+  const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
   return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
@@ -27908,9 +27919,10 @@ function loop(now){
   if(Trams.ready) simTraffic(Math.min(dt,0.075));
   Stream.tick(); HiStream.tick(); ShopFronts.tick(); WallDetail.tick(); MarkAdd.tick(); Env.tick(dt); HumanKit.tick(dt);
   updateSun(); if(S._waterTex){ S._waterTex.offset.x=(S.t*0.012)%1; S._waterTex.offset.y=(S.t*0.007)%1; }
-  if(S.mode==="car"||S.mode==="bus"){ S.t+=dt; advanceDriving(Car.tick,dt); Stuck.tick(dt); if(S.car) S.car.visible=false; Car.updateCam(dt); Car.hud();
+  if(S.mode==="car"||S.mode==="bus"){ const lifeDrv=Walk.active;   // v273: 「岡山で生活」で自分の車を運転中（時計と運行は徒歩の側で進める）
+    if(!lifeDrv) S.t+=dt; advanceDriving(Car.tick,dt); Stuck.tick(dt); if(S.car) S.car.visible=false; Car.updateCam(dt); Car.hud();
     if(S.mode==="bus"){ Bus.tick(dt, S.t); S.clock=Bus.bd.clk; const L=Loc.update(dt, Car.C.x, Car.C.z, (Bus.data&&Bus.data.short)||"西大寺線"); if(L && L.v) Bus.setLimit(L.v); }
-    else { S.clock+=dt; Loc.update(dt, Car.C.x, Car.C.z, ""); }
+    else { if(!lifeDrv) S.clock+=dt; Loc.update(dt, Car.C.x, Car.C.z, ""); }
     Snd.carSound(Car.C); }
   if(S.mode!=="car" && S.mode!=="bus") Snd.carSound(Car.C);   // 他のモードでは車・バスの音を止めておく
   { const carM = S.mode==="car" || S.mode==="bus";   // v41.14: 雨音（走っているときだけ。運転席・運転台の中では小さく）
