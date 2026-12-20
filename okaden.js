@@ -3190,7 +3190,8 @@ const Life = (() => {
 #life-fade.on{opacity:1;pointer-events:auto}
 body.life-setup #walk-ui,body.life-indoor #walk-ui{display:none!important}
 body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
-body.life-drive #car-menu{display:none}
+body.life-drive #car-menu,body.life-drive #life-d1{display:none}
+body.life-drive #life-hud{top:62px;left:14px;right:auto}
 #life-d1{position:fixed;top:150px;right:14px;z-index:30;width:236px;background:#1c2330e0;color:#fff7ea;border:1px solid #f1c48a55;border-radius:12px;padding:8px 11px;font:12.5px system-ui,"Noto Sans JP",sans-serif;pointer-events:auto}
 #life-d1[hidden]{display:none} #life-d1 .d1-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:3px} #life-d1 ol{margin:0;padding-left:18px} #life-d1 li{opacity:.6;margin:1px 0} #life-d1 li.ok{opacity:.55;text-decoration:line-through} #life-d1 li.now{opacity:1;font-weight:700;color:#ffd27a}
 #life-d1 .d1-b{background:none;border:1px solid #f1c48a66;color:#fff7ea;border-radius:8px;font:12px inherit;padding:2px 7px;cursor:pointer} #life-d1 .d1-t{display:flex;gap:7px;align-items:center;margin-top:5px;font-weight:700} #life-d1 .d1-a{display:inline-block;color:#7fe0ff;font-size:15px}
@@ -4289,7 +4290,7 @@ body.life-drive #car-menu{display:none}
     if(!payPark(carPark())) return;
     let ext = null; try { ext = Veh.hi(it.v, { color:new THREE.Color(C.col) }); ext.userData.hiU = ext.userData; } catch(e){ toast("車を用意できませんでした。"); return; }
     el("life-shop") && (el("life-shop").hidden = true); { const m = el("life-menu"); if(m) m.hidden = true; } { const pp = el("life-prompt"); if(pp){ pp.hidden = true; pp._lab = ""; } }
-    Car.lifeProfile(carDims(it.v)); Car.setProfile("life", ext); Car.C.onDriverView = null; Car.start();
+    Car.C.odo = 0; Car.lifeProfile(carDims(it.v)); Car.setProfile("life", ext); Car.C.onDriverView = null; Car.start();
     const K = Car.C; K.x = at.x; K.z = at.z; K.yaw = at.yaw; K.h = Car.hAt(at.x, at.z); K.v = 0; K.gear = "D"; K.wheel = 0;
     drv = { x:at.x, z:at.z, km:0, t0:S.clock, n:it.n.replace(/（.*）/, "") }; if(carG) carG.visible = false;
     C.paid = 0; S.mode = "car"; Walk.life.drive(true); mode = "drive"; document.body.classList.add("life-drive");
