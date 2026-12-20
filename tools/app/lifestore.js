@@ -620,7 +620,7 @@ const LifeStore = (() => {
       box(2 * W2, H + 1.2, 0.2, 0, (H + 1.2) / 2, zw + 0.1, wallM); { const c = new T.Mesh(new T.PlaneGeometry(2 * W2, zw - z0), ceilM); c.rotation.x = Math.PI / 2; c.position.set(0, H + 1.2, (z0 + zw) / 2); g.add(c); }
       box(2 * W2, 0.2, zw - zl, 0, -H - 0.1, (zl + zw) / 2, MQ({ color:0x15171a, roughness:0.9, em:0.02 }));
       for(const x of [-W2 + 0.4, W2 - 0.4]) box(0.3, 1.0, zw - zl, x, 0.5, (zl + zw) / 2, MQ({ color:0xe9e5dd, roughness:0.4, em:0.25 }), true);
-      box(2 * W2, 1.05, 0.06, 0, 0.53, zl, glassM, true, true); box(2 * W2, 0.05, 0.08, 0, 1.08, zl, metalM);
+      for(const [a, b] of [[-W2, -1.75], [-0.45, 0.45], [1.75, W2]]){ box(b - a, 1.05, 0.06, (a + b) / 2, 0.53, zl, glassM, false, true); box(b - a, 0.05, 0.08, (a + b) / 2, 1.08, zl, metalM); }   // 手すりはエスカレーターの乗り口をあける
       col.push({ x0:-W2, x1:W2, z0:zl, z1:zw + 1 });
       escal(-1.1, zl, 1, 0, -H - 0.3, false); escal(1.1, zl, 1, 0, -H - 0.3, true);
       plane(8, 1.0, 0, H + 0.6, z0 + 0.12, 0, sign("fc4", 8, 1.0, "4F フードコート 晴れの国ダイニング", "#7b2a8a", "#ffffff", "11:00〜22:00（ご注文は 21:30 まで）"));
