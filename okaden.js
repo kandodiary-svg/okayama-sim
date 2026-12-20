@@ -3423,7 +3423,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(!P || !el("lh-n")) return;
     const day = P.day + Math.floor(S.clock / 86400), t = S.clock;
     const st = P.st || { full:0, en:0 };
-    const key = day + "|" + Math.floor(t / 60) + "|" + P.money + "|" + P.bank + "|" + (P.ic ? P.ic.bal : "-") + "|" + (P.owe || 0) + "|" + mode + "|" + Math.round(st.full) + "|" + Math.round(st.en) + "|" + Math.round(st.mood ?? 70) + "|" + (P.xp || 0) + "|" + ((P.msgs || []).length);
+    const key = day + "|" + Math.floor(t / 60) + "|" + P.money + "|" + P.bank + "|" + (P.ic ? P.ic.bal : "-") + "|" + (P.owe || 0) + "|" + mode + "|" + Math.round(st.full) + "|" + Math.round(st.en) + "|" + Math.round(st.mood ?? 70) + "|" + Math.round(st.clean ?? 80) + "|" + (P.xp || 0) + "|" + ((P.msgs || []).length);
     if(!force && key === hudKey) return; hudKey = key;
     el("lh-n").textContent = P.name + "（" + (day - (P.d0 || 0) + 1) + "日目）・Lv " + lvOf(P.xp || 0);
     { const mb = el("lh-menu"), u = unread(); if(mb) mb.textContent = u ? "生活メニュー（新着 " + u + "）" : "生活メニュー"; }
@@ -3431,7 +3431,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     el("lh-m").textContent = "財布 " + yen(P.money) + "　銀行 " + yen(P.bank) + (P.ic ? "　" + P.ic.n + " " + yen(P.ic.bal) : "") + (P.owe > 0 ? "　未払い " + yen(P.owe) : "");
     { const W = P.work, J = W && W.job && jobOf(W.job.id), n = J && nextShift(); el("lh-j").textContent = n ? "次の仕事 " + (n.d === day ? "今日" : dateText(n.d).replace(/^\d+月/, "")) + " " + J.s + ":00・" + W.job.shop.name : W && W.iv ? "面接 " + dateText(W.iv.d).replace(/^\d+月/, "") + " 10:00・" + W.iv.shop.name : ""; }
     const bar = (v) => '<i style="width:' + Math.round(v) + '%;background:' + (v < 20 ? "#e0533a" : v < 45 ? "#e8b13a" : "#5cc07a") + '"></i>';
-    el("lh-s").innerHTML = '<span>満腹</span><b>' + bar(st.full) + '</b><span>体力</span><b>' + bar(st.en) + '</b><span>気分</span><b>' + bar(st.mood ?? 70) + "</b>";
+    el("lh-s").innerHTML = '<span>満腹</span><b>' + bar(st.full) + '</b><span>体力</span><b>' + bar(st.en) + '</b><span>気分</span><b>' + bar(st.mood ?? 70) + '</b><span>清潔</span><b>' + bar(st.clean ?? 80) + "</b>";
   }
   function lifeMenu(){
     let m = el("life-menu"); if(!m){ m = document.createElement("div"); m.id = "life-menu"; document.body.appendChild(m); }
@@ -3698,7 +3698,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(wake) curtain(true);   // 朝は布団の上から窓の方を見る（カーテンを開ける）
     setLights(); save("enter");
   }
-  const leaveHome = leavePlace;
+  const leaveHome = () => { const wasHome = place && place.kind === "home"; leavePlace(); if(wasHome) trashOut(); };
   function indoorUI(show){
     let u = el("life-in"); if(!u){ u = document.createElement("div"); u.id = "life-in"; document.body.appendChild(u);
       u.innerHTML = '<div class="li-help">W/S 前後・A/D 横・←→/マウスで見回す・F で近くの物を使う</div><div class="li-acts" id="li-acts"></div><div class="li-pad"><span></span><button type="button" data-k="w" aria-label="前へ">↑</button><span></span><button type="button" data-k="q" aria-label="左を向く">↶</button><button type="button" data-k="s" aria-label="後ろへ">↓</button><button type="button" data-k="e" aria-label="右を向く">↷</button></div>';
@@ -3718,7 +3718,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     box.innerHTML = bk + (n ? '<button type="button" class="hot" data-act="' + n.k + (n.cat ? ":" + n.cat : "") + '">F：' + esc(n.lab) + "</button>" : "<b>近くの物に寄ると使えます</b>") + L.filter(q => !n || q[0] !== n.k).map(q => '<button type="button" data-act="' + q[0] + '">' + q[1] + "</button>").join(""); }
   function act(k){
     const [kk, cat] = String(k).split(":");
-    if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } return leavePlace(); }
+    if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } return place && place.kind === "home" ? leaveHome() : leavePlace(); }
     if(kk === "timecard"){ const W = P.work, js = W && ((W.job && W.job.shop.kind === place.kind && W.job.shop) || (W.iv && W.iv.shop.kind === place.kind && W.iv.shop)); if(!js) return;
       const keep = place.shop; place.shop = js; const r = registerJob(); place.shop = keep; if(!r) toast("今日はここでの仕事・面接はありません。"); return; }
     if(place && place.baked){ const a = place.acts[Number(cat)]; if(kk === "go") return bakedGo(a); if(kk === "info"){ if(a) toast(a.msg || a.lab, 4200); return; } }
@@ -3727,8 +3727,8 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(kk === "sleep") return sleep();
     if(kk === "light"){ IN.light = !IN.light; setLights(); actsKey = ""; return; }
     if(kk === "curtain"){ if(place && place.bakedHome){ const h = (((S.clock % 86400) + 86400) % 86400) / 3600; toast(h < 5 || h >= 19 ? "窓の外に、岡山の町の灯りが見えます。" : h < 7 ? "窓の外が明るくなってきました。" : h >= 17 ? "夕方の岡山の町が見えます。" : "窓の外に、岡山の町が見えます。"); return; } curtain(!IN.curtain); actsKey = ""; return; }
-    if(kk === "water"){ statAdd("water"); toast("蛇口の水を飲みました。食べ物はコンビニやスーパーで買えます。"); return; }
-    if(kk === "bath"){ toast("ユニットバス。シャワーやお風呂は、身だしなみと一緒に次の段階で作ります。"); return; }
+    if(kk === "water") return cookPanel();
+    if(kk === "bath") return shower();
     if(kk === "closet"){ toast("空っぽのクローゼット。服はイオンモール岡山の服の店で買って、その場で着替えられます。"); return; }
     if(kk === "boxes"){ if(IN.boxes > 0){ IN.boxes--; const b = boxesG[IN.boxes]; if(b){ b.visible = false; if(b.userData.col) b.userData.col.off = true; } toast(IN.boxes ? "引っ越しの荷物を片付けました（あと " + IN.boxes + " 箱）。" : "段ボールを全部片付けました。部屋がすっきりしました。"); P.boxes = IN.boxes; actsKey = ""; } else toast("段ボールはもう片付いています。"); return; }
   }
@@ -4107,21 +4107,23 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       start:["母", "仕事は見つかりそう？ 無理しないでね。"], end:["職場の先輩", "これからよろしく！ 最初はみんな慣れないから、わからないことは聞いてね。"] },
     { id:"s3", t:"3 章 はじめての給料", g:"シフトに入って働き、翌月 25 日の給料日を待つ", ok:() => (P.log || []).some(l => l.w === "給料"), xp:200,
       start:["職場の先輩", "シフトは 30 分前から入れるよ。遅刻は 1 時間までね。"], end:["母", "はじめてのお給料、おめでとう。少しは自分のために使ってね。"] },
-    { id:"s4", t:"4 章 岡山を知る", g:"岡山後楽園・岡山城・イオンモール岡山・岡山駅の地下街・さんすて岡山のうち 3 か所へ行く", ok:() => ["岡山後楽園", "岡山城（天守）", "イオンモール岡山", "岡山駅地下街", "さんすて岡山"].filter(visited).length >= 3, xp:220,
+    { id:"sk", t:"4 章 自炊をはじめる", g:"スーパーで材料を買い、家の台所で料理して食べる", ok:() => (P.cooked || []).length >= 1, xp:150,
+      start:["母", "外食ばかりだと続かないよ。お米と卵があれば、卵かけごはんからでも。"], end:["母", "自分で作ったごはんはおいしいでしょ。体に気をつけてね。"] },
+    { id:"s4", t:"5 章 岡山を知る", g:"岡山後楽園・岡山城・イオンモール岡山・岡山駅の地下街・さんすて岡山のうち 3 か所へ行く", ok:() => ["岡山後楽園", "岡山城（天守）", "イオンモール岡山", "岡山駅地下街", "さんすて岡山"].filter(visited).length >= 3, xp:220,
       start:["職場の先輩", "休みの日は後楽園に行ってみたら？ 岡山城から旭川ごしに見ると、きれいだよ。"], end:["母", "写真見たよ。いい所だね。今度遊びに行こうかな。"] },
-    { id:"s5", t:"5 章 引っ越しの資金", g:"財布と銀行を合わせて 50 万円ためる（家賃や電気代の引き落としに気をつけて）", ok:() => (P.money + P.bank) >= 500000, xp:250,
+    { id:"s5", t:"6 章 引っ越しの資金", g:"財布と銀行を合わせて 50 万円ためる（家賃や電気代の引き落としに気をつけて）", ok:() => (P.money + P.bank) >= 500000, xp:250,
       start:["大家さん", "来月から更新の書類を送ります。住み続けるなら、そのままで大丈夫ですよ。"], end:["不動産屋", "お部屋探しのご相談、いつでもどうぞ。生活メニューの「住まいを探す」から物件を見られます。"] },
-    { id:"s6", t:"6 章 マンションへ", g:"レベル 3 になったら、マンションを借りて引っ越す", ok:() => { const h = homeOf(P.home); return !!h.lv; }, xp:300,
+    { id:"s6", t:"7 章 マンションへ", g:"レベル 3 になったら、マンションを借りて引っ越す", ok:() => { const h = homeOf(P.home); return !!h.lv; }, xp:300,
       start:["不動産屋", "駅に近い 1LDK のマンションが空きました。内見だけでもいかがですか。"], end:["母", "新しい部屋、広くていいね！ 段ボールは早めに片付けなさいよ。"] },
-    { id:"sf", t:"7 章 部屋を自分らしく", g:"スマホの「家具の通販」で家具を買い、部屋に 3 つ置く", ok:() => placedN() >= 3, xp:250,
+    { id:"sf", t:"8 章 部屋を自分らしく", g:"スマホの「家具の通販」で家具を買い、部屋に 3 つ置く", ok:() => placedN() >= 3, xp:250,
       start:["母", "新しい部屋はどう？ 好きな物を置くと、きっと落ち着くよ。"], end:["母", "写真見たよ。すっかり自分の部屋だね。"] },
-    { id:"s7", t:"8 章 正社員になる", g:"レベル 5 になったら、正社員・契約社員の求人に応募して受かる", ok:() => { const J = P.work && P.work.job && jobOf(P.work.job.id); return !!(J && J.full); }, xp:350,
+    { id:"s7", t:"9 章 正社員になる", g:"レベル 5 になったら、正社員・契約社員の求人に応募して受かる", ok:() => { const J = P.work && P.work.job && jobOf(P.work.job.id); return !!(J && J.full); }, xp:350,
       start:["職場の先輩", "さんすてとかイオンで正社員の募集が出てたよ。挑戦してみたら？"], end:["母", "正社員になったんだね。本当におめでとう。"] },
-    { id:"sc", t:"9 章 マイカー", g:"家の駐車場の車で出かける（車のそばで F。スマホの「車」で買いかえもできます）", ok:() => !!(P.car && P.car.km > 0.3), xp:300,
+    { id:"sc", t:"10 章 マイカー", g:"家の駐車場の車で出かける（車のそばで F。スマホの「車」で買いかえもできます）", ok:() => !!(P.car && P.car.km > 0.3), xp:300,
       start:["職場の先輩", "車があると、休みの日に遠くのスーパーや後楽園にも行きやすいよ。駐車場代と保険は忘れずにね。"], end:["母", "車を買ったんだね。安全運転でね。"] },
-    { id:"s8", t:"10 章 岡山に家を持つ", g:"レベル 10 になったら、住宅ローンを組んで家を買う", ok:() => !!P.own, xp:600,
+    { id:"s8", t:"11 章 岡山に家を持つ", g:"レベル 10 になったら、住宅ローンを組んで家を買う", ok:() => !!P.own, xp:600,
       start:["不動産屋", "正社員なら住宅ローンの審査も通りやすいですよ。頭金は物件の 1 割からです。"], end:["母", "家を買うなんて、立派になったね。岡山が自分の町になったね。"] },
-    { id:"s9", t:"11 章 岡山の暮らしの達人", g:"レベル 20 になる。そのあとも、思い出を増やしながら自由に暮らす", ok:() => lvOf(P.xp || 0) >= 20, xp:800,
+    { id:"s9", t:"12 章 岡山の暮らしの達人", g:"レベル 20 になる。そのあとも、思い出を増やしながら自由に暮らす", ok:() => lvOf(P.xp || 0) >= 20, xp:800,
       start:["岡山の暮らし", "ここからは自由に。行った場所は思い出に、毎日の暮らしはレベルになって残ります。"], end:["岡山の暮らし", "岡山の暮らしの達人になりました。これからも、好きな町で好きなように。"] } ];
   function storyInit(){ if(!P.story){ P.story = { i:0, done:[] }; const s = STORY[0]; msgAdd(s.start[0], s.start[1]); }
     // v270: 章を足しても続きから進むように、まだ終えていない最初の章を今の章にする
@@ -4389,6 +4391,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       if(dd === 27){ const H0 = homeOf(P.home); if(P.own){ const o = P.own, r = LOAN_R / 12; if(o.bal > 0){ const m2 = Math.min(o.m, Math.round(o.bal * (1 + r))); if(charge("住宅ローン", m2, d)) o.bal = Math.max(0, Math.round(o.bal * (1 + r) - m2)); } if(H0.kanri) charge("管理費・修繕積立金", H0.kanri, d); } else charge("家賃（翌月分）", H0.rent, d);
         if(P.car){ const ci = carOf(P.car.id); if(H0.parkFee) charge("駐車場代", H0.parkFee, d); if(ci) charge("自動車保険", ci.ins, d); if(P.car.gas > 0){ charge("ガソリン代（カード）", P.car.gas, d); P.car.gas = 0; } } }
       if(P.car && m === 5 && dd === 31){ const ci = carOf(P.car.id); if(ci) charge("自動車税", ci.tax, d); }
+      { const so = stockDay(); if(so && d === today) msg.push(so); }
       if(last){ charge("国民年金", 17920, d); charge("国民健康保険（目安）", 2700, d); } }
     if(today > P.proc){ xpAdd(Math.min(5, today - P.proc) * 15, "岡山で暮らした日"); P.proc = today; if(msg.length) toast(dateText(today) + " になりました。" + msg.join("。") + "。", 7000); save("day"); } return msg.length; }
   function payBills(){ const tot = P.bills.reduce((a, b) => a + b.a, 0); if(!tot) return false; if(P.money < tot){ toast("払込票 " + yen(tot) + " に財布のお金が足りません。ATM でおろしてください。"); return true; }
@@ -4441,22 +4444,68 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     [[784, 0], [659, 0.32]].forEach(([f, d]) => { const o = audioC.createOscillator(), g = audioC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.08, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0008, t + d + 0.9); o.connect(g).connect(audioC.destination); o.start(t + d); o.stop(t + d + 1); }); } catch(e){} }
 
   /* ---------- 空腹・体力（0〜100）。起きている間に減り、食べる・飲む・寝ると戻る ---------- */
-  function statInit(){ P.inv = P.inv || []; P.st = P.st || { full:70, en:90 }; if(P.st.mood == null) P.st.mood = 70; P.wst = P.wst || 0; }
+  function statInit(){ P.inv = P.inv || []; P.st = P.st || { full:70, en:90 }; if(P.st.mood == null) P.st.mood = 70; if(P.st.clean == null) P.st.clean = 80; P.stock = P.stock || { tp:5, det:10, bag:10 }; P.wst = P.wst || 0; }
   let stWarn = { full:false, en:false, mood:false };
   function statTick(dt){
     const st = P.st, g = dt / 3600;   // シミュレーターの 1 時間で
     st.full = Math.max(0, st.full - 6 * g);   // 満腹 → 約 16 時間でなくなる
     st.en = Math.max(0, st.en - 4.5 * g);     // 体力 → 起きて 20 時間ほどで尽きる
     st.mood = Math.max(0, (st.mood ?? 70) - 1.2 * g);   // v259: 気分 → 出かけたり、おいしい物を食べると上がる
+    st.clean = Math.max(0, (st.clean ?? 80) - 2.5 * g);   // v272: 清潔 → 約 40 時間でなくなる。家のお風呂（シャワー）で戻る
+    if(st.clean < 25){ st.mood = Math.max(0, st.mood - 0.8 * g); if(!stWarn.clean){ stWarn.clean = true; toast("しばらくお風呂に入っていません。家でシャワーを浴びましょう（気分が下がっています）。", 4800); } } else if(st.clean > 35) stWarn.clean = false;
     if(st.mood < 20 && !stWarn.mood){ stWarn.mood = true; toast("気分が沈んでいます。後楽園やイオンモールに出かけてみませんか。", 4500); } else if(st.mood > 30) stWarn.mood = false;
     if(st.full < 20 && !stWarn.full){ stWarn.full = true; toast("おなかがすいてきました。何か食べましょう（持ち物から食べられます）。", 4500); } else if(st.full > 30) stWarn.full = false;
     if(st.en < 15 && !stWarn.en){ stWarn.en = true; toast("とても疲れています。家に帰って寝ましょう。", 4500); } else if(st.en > 25) stWarn.en = false;
   }
   function statWalk(m){ P.st.en = Math.max(0, P.st.en - m * 0.004); }   // 歩いた分（1 km で 4）
   function statAdd(id){ if(id === "water"){ P.st.en = Math.min(100, P.st.en + 1); return; } const it = itemOf(id); if(!it) return; P.st.full = Math.min(100, P.st.full + it.fill); P.st.en = Math.min(100, P.st.en + it.en); }
+  /* ---------- v272: 家の台所で料理・お風呂・日用品 ----------
+     材料は買った袋から 1 人分ずつ使う（卵 10 個 → 10 回、お米 5kg → 33 回など）。料理は時計を進める（20〜35 分）。
+     日用品は家で使うとしまわれ、日ごとに減る（トイレットペーパー 12 ロール → 12 日・洗剤 → 30 日・ゴミ袋 10 枚 → 35 日）。切れると毎日気分が下がる。 */
+  const PORT = { egg_10:10, tofu:2, natto:3, rice_5:33, cabbage:4, onion:3, pork:2, chicken:2, salmon:2 };
+  const RECIPES = [
+    { id:"tkg", n:"卵かけごはん", need:{ rice_5:1, egg_10:1 }, min:10, fill:35, mood:3 },
+    { id:"natto", n:"納豆ごはん", need:{ rice_5:1, natto:1 }, min:10, fill:35, mood:2 },
+    { id:"medama", n:"目玉焼き", need:{ egg_10:2 }, min:10, fill:20, mood:2 },
+    { id:"yudofu", n:"湯豆腐", need:{ tofu:1 }, min:15, fill:20, mood:3 },
+    { id:"yasai", n:"豚肉と野菜の炒め物とごはん", need:{ rice_5:1, pork:1, cabbage:1 }, min:25, fill:70, mood:8 },
+    { id:"oyako", n:"親子丼", need:{ rice_5:1, chicken:1, egg_10:1, onion:1 }, min:30, fill:75, mood:10 },
+    { id:"sake", n:"鮭の塩焼きと湯豆腐の定食", need:{ rice_5:1, salmon:1, tofu:1 }, min:30, fill:70, mood:10 },
+    { id:"buta_don", n:"豚丼", need:{ rice_5:1, pork:1, onion:1 }, min:25, fill:70, mood:7 } ];
+  // 1 人分ずつの残り: P.pantry[id] は開けた袋の残り。袋（P.inv）の数と合わせて数える
+  function pantryHave(id){ P.pantry = P.pantry || {}; const e = P.inv.find(v => v.id === id); return (P.pantry[id] || 0) + (e ? e.n * (PORT[id] || 1) : 0); }
+  function pantryUse(id, k){ P.pantry = P.pantry || {}; for(let i = 0; i < k; i++){ if(!(P.pantry[id] > 0)){ const e = P.inv.find(v => v.id === id); if(!e) return; e.n--; if(e.n <= 0) P.inv.splice(P.inv.indexOf(e), 1); P.pantry[id] = PORT[id] || 1; } P.pantry[id]--; } }
+  function cookPanel(){ statInit(); const ok = (r) => Object.entries(r.need).every(([id, k]) => pantryHave(id) >= k);
+    let h = '<div class="ls-h"><b>台所</b><button type="button" data-x>閉じる</button></div><small>材料はスーパーで買えます（買った袋から 1 人分ずつ使います）。外食より安く、おなかも気分も満たされます。</small>';
+    h += '<div class="ls-row"><span>水を飲む<i>体力が少し戻る</i></span><span><button type="button" data-cook="water">飲む</button></span></div><b>料理</b>';
+    RECIPES.forEach(r => { const can = ok(r); h += '<div class="ls-row"><span>' + esc(r.n) + "<i>" + Object.entries(r.need).map(([id, k]) => esc(itemOf(id).n.replace(/ [0-9].*| 1 .*|（.*）/g, "")) + " " + k + "（" + pantryHave(id) + "）").join("・") + "・約 " + r.min + " 分</i></span><span>" + (can ? '<button type="button" data-cook="' + r.id + '">作る</button>' : "<b>材料が足りない</b>") + "</span></div>"; });
+    const sp = el("life-shop") || (shopPanel(true, {}), el("life-shop")); shopPanel(false); sp.hidden = false; sp._o = { cook:true }; sp.innerHTML = h;
+    sp.onclick = (e) => { const t = e.target; if(t.closest("[data-x]")){ sp.hidden = true; return; } const b = t.closest("[data-cook]"); if(!b) return;
+      if(b.dataset.cook === "water"){ statAdd("water"); toast("蛇口の水を飲みました。"); hudTick(true); return; }
+      const r = RECIPES.find(q => q.id === b.dataset.cook); if(!r || !ok(r)) return; if(P.st.full > 90){ toast("おなかがいっぱいです。"); return; }
+      sp.hidden = true; Object.entries(r.need).forEach(([id, k]) => pantryUse(id, k)); P.trash = (P.trash || 0) + 0.15; fade(true, r.n + " を作っています…（約 " + r.min + " 分）");
+      setTimeout(() => { Clock.skipTo(S.clock + r.min * 60); P.st.full = Math.min(100, P.st.full + r.fill); moodAdd(r.mood); statAdd2(0, -1); const first = !(P.cooked || []).includes(r.id); P.cooked = (P.cooked || []).concat(first ? [r.id] : []);
+        if(first){ memAdd("はじめての" + r.n, "家で作った"); xpAdd(30, "料理"); } else xpAdd(8, "料理"); d1("eat"); fade(false); toast(r.n + " を作って食べました。" + (first ? "はじめて作りました。" : ""), 4800); hudTick(true); save("cook"); }, 1100); }; }
+  function shower(){ fade(true, "シャワーを浴びています…（約 15 分）"); setTimeout(() => { Clock.skipTo(S.clock + 15 * 60); statInit(); P.st.clean = 100; moodAdd(P.stock && P.stock.det > 0 ? 4 : 2); statAdd2(0, 2); fade(false);
+      toast("さっぱりしました。" + (P.stock && P.stock.det > 0 ? "" : "洗濯洗剤がないので、服は洗えていません（スーパーで買えます）。"), 4800); hudTick(true); save("bath"); }, 900); }
+  const STOCK = { tp_12:["tp", 12, "トイレットペーパー"], detergent:["det", 30, "洗濯洗剤"], trash_bag:["bag", 35, "ゴミ袋"] };
+  function stockPut(id){ const it = itemOf(id), e = P.inv.find(v => v.id === id); if(!e) return; e.n--; if(e.n <= 0) P.inv.splice(P.inv.indexOf(e), 1); P.stock = P.stock || {};
+    if(id === "toothbrush"){ moodAdd(2); toast("歯ブラシを新しくしました。すっきり。"); hudTick(true); save("stock"); return; }
+    const q = STOCK[id]; if(q){ P.stock[q[0]] = (P.stock[q[0]] || 0) + q[1]; toast(it.n + " をしまいました（あと約 " + P.stock[q[0]] + " 日分）。"); } save("stock"); }
+  // 1 日ごと: 日用品を使う。切れていると気分が下がり、知らせる
+  function stockDay(){ P.stock = P.stock || { tp:5, det:10, bag:10 }; const out = []; P.trash = (P.trash || 0) + 0.3;
+    if(P.trash >= 3){ moodAdd(-2); out.push("家にごみがたまっています（燃えるごみは月・木の朝 8:30 まで）"); }
+    for(const [, [k, , n]] of Object.entries(STOCK)){ if(P.stock[k] > 0) P.stock[k]--; else out.push(n); }
+    const gone = out.filter(n => !/ごみ/.test(n)); if(gone.length) moodAdd(-3 * gone.length);
+    return out.length ? out.map(n => /ごみ/.test(n) ? n : n + " が切れています（スーパーで買えます）").join("。") : null; }
+  // 月・木の朝 6:00〜8:30 に家を出ると、ごみを出す（ゴミ袋があれば）
+  function trashOut(){ const t = tod(), wd = wdOf(dayIdx()); if(!(P.trash > 0.4) || !(wd === 1 || wd === 4) || t < 6 * 3600 || t > 8.5 * 3600) return;
+    if(!(P.stock && P.stock.bag > 0)){ toast("今日は燃えるごみの日ですが、ゴミ袋がありません（スーパーやコンビニで買えます）。", 4800); return; }
+    P.trash = 0; moodAdd(1); xpAdd(5, "ごみ出し"); toast("燃えるごみを、ごみ置き場に出しました。", 3800); }
   function consume(id){ const e = P.inv.find(v => v.id === id), it = itemOf(id); if(!e || !it) return;
-    if(it.kind === "ingr"){ toast(it.n + " は料理の材料です。台所での料理は次の段階で作ります。"); return; }
-    if(it.kind === "goods"){ toast(it.n + " は家で使う物です（置き場所は次の段階で作ります）。"); return; }
+    if(it.kind === "ingr"){ toast(it.n + " は料理の材料です。家の台所で「料理する」と使えます。", 4200); return; }
+    if(it.cat === "mag"){ e.n--; if(e.n <= 0) P.inv.splice(P.inv.indexOf(e), 1); moodAdd(6); toast(it.n + " を読みました。気分が上がりました。"); hudTick(true); return; }
+    if(it.kind === "goods"){ if(!(place && place.kind === "home")){ toast(it.n + " は家で使う物です。家の中で使うと、しまえます。", 4200); return; } stockPut(id); return; }
     if(it.fill && P.st.full > 95){ toast("おなかがいっぱいです。"); return; }
     e.n--; if(e.n <= 0) P.inv.splice(P.inv.indexOf(e), 1); statAdd(id); hudTick(true); toast(it.n + (it.kind === "drink" ? " を飲みました。" : " を食べました。")); if(it.kind === "food") d1("eat"); }
 
