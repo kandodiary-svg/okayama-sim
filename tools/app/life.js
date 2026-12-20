@@ -218,7 +218,7 @@ const Life = (() => {
   function charList(sex, age, outfit){
     const L = (typeof HumanKit !== "undefined" && HumanKit.chars) || [];
     const ageOk = (c) => age === "" ? !c.tags.some(t => ["young", "middle", "old"].includes(t)) : c.tags.includes(age);
-    let r = L.map((c, i) => ({ c, i })).filter(o => o.c.sex === sex);
+    let r = L.map((c, i) => ({ c, i })).filter(o => o.c.sex === sex && !o.c.walkOnly);   // v279: 歩くだけの人は自分の姿に使わない
     const a = r.filter(o => ageOk(o.c)), b = a.filter(o => o.c.tags.includes(outfit));
     return (b.length ? b : a.length ? a : r).map(o => o.i);
   }
