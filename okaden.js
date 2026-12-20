@@ -2752,14 +2752,17 @@ const LifeStore = (() => {
     const ims = (geo, mat, pts, y, rx) => { if(!pts.length) return; const im = new T.InstancedMesh(geo, mat, pts.length); const m4 = new T.Matrix4(), q4 = new T.Quaternion().setFromEuler(new T.Euler(rx || 0, 0, 0)), one = new T.Vector3(1, 1, 1); pts.forEach((p, i) => { m4.compose(new T.Vector3(p[0], p[2] !== undefined ? p[2] : y, p[1]), q4, one); im.setMatrixAt(i, m4); }); g.add(im); return im; };
     const metalM = MQ({ color:0xc9c9c6, roughness:0.35, metalness:0.4, em:0.18 });
     if(floor === 4) return mall4F();   // v264: 4 階（フードコート）だけを作る
+    /* v265: h.shell … Blender で光と影を焼き込んだ「建物の殻」（床・天井・壁・柱・吹き抜け・エスカレーターの広間。tools/blender/mall1f.py）。
+       ある時は、ここで作る同じ部分を省く（店の中の棚・看板・ガラス・人・細かい物はこれまで通り） */
+    const SH = h && h.shell; if(SH) g.add(SH);
 
     /* 床・天井・入口 */
     fT.repeat.set((2 * FW) / 1.2, (L + EH) / 1.2);
-    const fl = new T.Mesh(new T.PlaneGeometry(2 * FW, L + EH), floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, -(L + EH) / 2); g.add(fl);
-    const ce = new T.Mesh(new T.PlaneGeometry(2 * W2 + 2 * SD, L), ceilM); ce.rotation.x = Math.PI / 2; ce.position.set(0, H, -L / 2); g.add(ce);
+    if(!SH){ const fl = new T.Mesh(new T.PlaneGeometry(2 * FW, L + EH), floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, -(L + EH) / 2); g.add(fl);
+      const ce = new T.Mesh(new T.PlaneGeometry(2 * W2 + 2 * SD, L), ceilM); ce.rotation.x = Math.PI / 2; ce.position.set(0, H, -L / 2); g.add(ce); }
     // 入口: ガラスの風除室と外の光
-    const outside = new T.MeshBasicMaterial({ color:0xf3ead8, map:WHITE() }); plane(2 * W2, H, 0, H / 2, 0.05, Math.PI, outside);
-    for(const sd of [-1, 1]) box(FW - W2, H, 0.2, sd * (W2 + (FW - W2) / 2), H / 2, 0.1, wallM);   // 入口の両横の壁（外の町が見えないように）
+    if(!SH){ const outside = new T.MeshBasicMaterial({ color:0xf3ead8, map:WHITE() }); plane(2 * W2, H, 0, H / 2, 0.05, Math.PI, outside);
+      for(const sd of [-1, 1]) box(FW - W2, H, 0.2, sd * (W2 + (FW - W2) / 2), H / 2, 0.1, wallM); }   // 入口の両横の壁（外の町が見えないように）
     for(let x = -W2; x <= W2 + 0.01; x += 2.5) box(0.1, H, 0.12, x, H / 2, 0, darkM);
     box(2 * W2, 0.3, 0.3, 0, 2.6, 0, darkM); box(4, 0.02, 2.4, 0, 0.011, -1.4, MQ({ color:0x3a3f44, roughness:0.95, em:0.1 }));
     plane(3.6, 0.5, 0, 3.2, -0.2, 0, sign("ent", 3.6, 0.5, "イオンモール岡山（試し）", "#7b2a8a", "#ffffff", "ようこそ"));
@@ -2806,7 +2809,7 @@ const LifeStore = (() => {
       const front = plane(0.86, 1.0, x + 0.405, 1.25, z, Math.PI / 2, MQ({ map:once("t:vendf", () => canvasTex(128, 150, (q, w, hh) => { q.fillStyle = "#f3f3f0"; q.fillRect(0, 0, w, hh); for(let r = 0; r < 3; r++) for(let i = 0; i < 6; i++){ q.fillStyle = "hsl(" + Math.round(rnd() * 360) + ",55%,50%)"; q.fillRect(6 + i * 20, 10 + r * 46, 12, 30); q.fillStyle = "#333"; q.fillRect(6 + i * 20, 42 + r * 46, 12, 4); } })), roughness:0.3, em:0.4 }));
       box(0.04, 0.22, 0.6, x + 0.41, 0.35, z, darkM); }
     /* 吹き抜け（真ん中あたり）: 天井の輪の光と天窓 */
-    { const zc = -44, R = 6.5; const hole = new T.Mesh(new T.RingGeometry(R - 0.01, R + 0.35, 48), MQ({ color:0xdedbd4, roughness:0.5, em:0.28, side:T.DoubleSide })); hole.rotation.x = Math.PI / 2; hole.position.set(0, H - 0.02, zc); g.add(hole);
+    { const zc = -44, R = 6.5; if(!SH){ const hole = new T.Mesh(new T.RingGeometry(R - 0.01, R + 0.35, 48), MQ({ color:0xdedbd4, roughness:0.5, em:0.28, side:T.DoubleSide })); hole.rotation.x = Math.PI / 2; hole.position.set(0, H - 0.02, zc); g.add(hole);
       // 2 階の手すり（ガラスと金属の上枠）を吹き抜けのふちに見せる
       const rail = new T.Mesh(new T.CylinderGeometry(R + 0.05, R + 0.05, 1.0, 48, 1, true), new T.MeshStandardMaterial({ map:WHITE(), emissiveMap:WHITE(), color:0xe8f3f7, transparent:true, opacity:0.16, roughness:0.05, depthWrite:false, side:T.DoubleSide })); rail.position.set(0, H + 0.5, zc); g.add(rail);
       const rt = new T.Mesh(new T.TorusGeometry(R + 0.05, 0.03, 6, 64), metalM); rt.rotation.x = Math.PI / 2; rt.position.set(0, H + 1.0, zc); g.add(rt);
@@ -2814,13 +2817,13 @@ const LifeStore = (() => {
       const wallC = new T.Mesh(new T.CylinderGeometry(R, R, 3.0, 48, 1, true), MQ({ color:0xf5f3ee, roughness:0.6, em:0.36, side:T.DoubleSide })); wallC.position.set(0, H + 1.5, zc); g.add(wallC);
       // 天窓の枠（十字と輪）
       for(let i = 0; i < 4; i++){ const b2 = box(2 * R, 0.08, 0.1, 0, H + 2.97, zc, darkM, false, true); b2.rotation.y = i * Math.PI / 4; }
-      { const fr = new T.Mesh(new T.TorusGeometry(R * 0.55, 0.04, 6, 48), darkM); fr.rotation.x = Math.PI / 2; fr.position.set(0, H + 2.96, zc); g.add(fr); }
+      { const fr = new T.Mesh(new T.TorusGeometry(R * 0.55, 0.04, 6, 48), darkM); fr.rotation.x = Math.PI / 2; fr.position.set(0, H + 2.96, zc); g.add(fr); } }
       // 真ん中の円いベンチと植え込み
       const ben = new T.Mesh(new T.CylinderGeometry(2.2, 2.3, 0.45, 32), woodM); ben.position.set(0, 0.225, zc); g.add(ben); col.push({ x0:-2.3, x1:2.3, z0:zc - 2.3, z1:zc + 2.3 });
       const pl = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 0.5, 24), MQ({ color:0x4f7a3a, roughness:0.9, em:0.2 })); pl.position.set(0, 0.6, zc); g.add(pl);
       const tr = new T.Mesh(new T.ConeGeometry(1.1, 2.6, 10), MQ({ color:0x3c6b2f, roughness:0.9, em:0.22 })); tr.position.set(0, 2.15, zc); g.add(tr); }
     /* 柱 */
-    for(let z = -12; z > -L + 4; z -= 16) for(const x of [-W2 + 0.35, W2 - 0.35]){ if(Math.abs(z + 44) < 8) continue; const p = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, H, 16), pillarM); p.position.set(x, H / 2, z); g.add(p); col.push({ x0:x - 0.36, x1:x + 0.36, z0:z - 0.36, z1:z + 0.36 }); }
+    if(!SH) for(let z = -12; z > -L + 4; z -= 16) for(const x of [-W2 + 0.35, W2 - 0.35]){ if(Math.abs(z + 44) < 8) continue; const p = new T.Mesh(new T.CylinderGeometry(0.35, 0.35, H, 16), pillarM); p.position.set(x, H / 2, z); g.add(p); col.push({ x0:x - 0.36, x1:x + 0.36, z0:z - 0.36, z1:z + 0.36 }); }
 
     /* 店（間口 8 m）。名前は架空 */
     const TEN = [
@@ -2834,11 +2837,11 @@ const LifeStore = (() => {
     for(const side of [-1, 1]) for(let k = 0; k < nPer; k++){
       const zc = -6 - k * 8, T0 = TEN[ti++ % TEN.length], [type, nm, bg, fg, sub] = T0;
       const fx = side * W2;   // 店の正面の線
-      if(Math.abs(zc + 44) < 5){ box(0.2, H, 8, fx + side * 0.1, H / 2, zc, wallM); box(0.5, 0.45, 5, fx - side * 0.35, 0.225, zc, woodM); continue; }   // 吹き抜けの横は壁とベンチ
+      if(Math.abs(zc + 44) < 5){ if(!SH) box(0.2, H, 8, fx + side * 0.1, H / 2, zc, wallM); box(0.5, 0.45, 5, fx - side * 0.35, 0.225, zc, woodM); continue; }   // 吹き抜けの横は壁とベンチ
       // 壁と床（店の中）
-      box(0.2, H, 8, side * (W2 + SD), H / 2, zc, wallM);
-      box(SD, H, 0.2, side * (W2 + SD / 2), H / 2, zc - 4, wallM);
-      const back = new T.Mesh(new T.PlaneGeometry(8, H - 0.8), MQ({ color:new T.Color(bg).lerp(new T.Color(0xffffff), 0.55).getHex(), roughness:0.8, em:0.3 })); back.position.set(side * (W2 + SD - 0.11), (H - 0.8) / 2, zc); back.rotation.y = -side * Math.PI / 2; g.add(back);
+      if(!SH){ box(0.2, H, 8, side * (W2 + SD), H / 2, zc, wallM);
+        box(SD, H, 0.2, side * (W2 + SD / 2), H / 2, zc - 4, wallM); }
+      const back = new T.Mesh(new T.PlaneGeometry(8, H - 0.8), MQ({ color:new T.Color(bg).lerp(new T.Color(0xffffff), 0.55).getHex(), roughness:0.8, em:0.3 })); back.position.set(side * (W2 + SD - 0.11), (H - 0.8) / 2, zc); back.rotation.y = -side * Math.PI / 2; if(!SH) g.add(back);
       // 看板の帯（正面の上）
       const sg = plane(7.4, 0.8, fx + side * 0.02, H - 1.0, zc, -side * Math.PI / 2, sign("t" + ti + nm, 7.4, 0.8, nm, bg, fg, sub));
       box(0.12, 0.12, 8, fx, H - 0.55, zc, darkM); box(0.12, 0.12, 8, fx, H - 1.45, zc, darkM);
@@ -2852,7 +2855,7 @@ const LifeStore = (() => {
       box(0.02, 0.1, 8, side * (W2 + SD - 0.12), 0.05, zc, darkM);
       // 店の中: ガラス越しに見える値札の札（白い小さな紙）
       for(let i = 0; i < 4; i++) plane(0.14, 0.09, ix0(side, 0.6), 1.1, zc - 3.6 + i * 0.25 + (i > 1 ? 1.5 : 0), -side * Math.PI / 2, MQ({ color:0xffffff, roughness:0.8, em:0.5 }));
-      const fl2 = new T.Mesh(new T.PlaneGeometry(SD, 8), MQ({ color:type === "cafe" ? 0x8a6a4a : 0xd7d2c8, roughness:0.3, em:0.24 })); fl2.rotation.x = -Math.PI / 2; fl2.position.set(side * (W2 + SD / 2), 0.004, zc); g.add(fl2);
+      const fl2 = new T.Mesh(new T.PlaneGeometry(SD, 8), MQ({ color:type === "cafe" ? 0x8a6a4a : 0xd7d2c8, roughness:0.3, em:0.24 })); fl2.rotation.x = -Math.PI / 2; fl2.position.set(side * (W2 + SD / 2), 0.004, zc); if(!SH) g.add(fl2);
       const ix = (d) => side * (W2 + d);   // 店の中の x（正面から d m 奥）
       // どの店にも: 奥のレジ台（画面・小物）と、奥の壁の棚に並ぶ品物（色の箱）
       if(type !== "cafe" && type !== "sweets"){ box(0.7, 1.0, 1.8, ix(SD - 1.3), 0.5, zc + 2.6, MQ({ color:0xe8e2d6, roughness:0.5, em:0.25 })); box(0.72, 0.04, 1.82, ix(SD - 1.3), 1.02, zc + 2.6, MQ({ color:0x6b5440, roughness:0.5, em:0.2 }));
@@ -2887,9 +2890,9 @@ const LifeStore = (() => {
     for(const sd of [-1, 1]) col.push({ x0:sd * (W2 - 0.6) - 0.25, x1:sd * (W2 - 0.6) + 0.25, z0:-46.5, z1:-41.5 });
     /* v264: 通路の奥はエスカレーター（4 階のフードコートへ）。2・3 階はまだ作っていない（上りは 4 階まで直通として扱う） */
     { const z0 = -L, z1 = -L - EH;
-      box(0.2, H, EH, -FW - 0.1, H / 2, (z0 + z1) / 2, wallM); box(0.2, H, EH, FW + 0.1, H / 2, (z0 + z1) / 2, wallM); box(2 * FW, H, 0.2, 0, H / 2, z1 - 0.1, wallM);
-      for(const x of [-FW / 2 - W2 / 2 - 0.5, FW / 2 + W2 / 2 + 0.5]) box(FW - W2, H, 0.2, x, H / 2, z0, wallM);
-      const ce3 = new T.Mesh(new T.PlaneGeometry(2 * FW, EH), ceilM); ce3.rotation.x = Math.PI / 2; ce3.position.set(0, H, (z0 + z1) / 2); g.add(ce3);
+      if(!SH){ box(0.2, H, EH, -FW - 0.1, H / 2, (z0 + z1) / 2, wallM); box(0.2, H, EH, FW + 0.1, H / 2, (z0 + z1) / 2, wallM); box(2 * FW, H, 0.2, 0, H / 2, z1 - 0.1, wallM);
+        for(const x of [-FW / 2 - W2 / 2 - 0.5, FW / 2 + W2 / 2 + 0.5]) box(FW - W2, H, 0.2, x, H / 2, z0, wallM);
+        const ce3 = new T.Mesh(new T.PlaneGeometry(2 * FW, EH), ceilM); ce3.rotation.x = Math.PI / 2; ce3.position.set(0, H, (z0 + z1) / 2); g.add(ce3); }
       escal(-1.1, z0 - 1.6, -1, 0, H + 0.3, true); escal(1.1, z0 - 1.6, -1, 0, H + 0.3, false);
       box(4.6, 0.02, 3.4, 0, H - 0.01, z0 - 1.6 - EL + 0.6, MQ({ color:0x15171a, roughness:0.9, em:0.02 }));   // 天井の上り口（暗い穴）
       plane(4.4, 0.6, 0, 3.4, z0 + 0.12, 0, sign("esc1", 4.4, 0.6, "↑ 4F フードコート 晴れの国ダイニング", "#1f2f4a", "#ffffff", "エスカレーター（2F・3F は準備中）"));
@@ -3889,9 +3892,12 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   /* v260: モールの中を歩く（lifestore.js の buildMall）。入口は今いる所。出ると同じ所に戻る */
   function mallHour(){ return (((S.clock % 86400) + 86400) % 86400) / 3600; }
   function enterMall(s){ const t = mallHour(); if(t < 10 || t >= 22){ toast(s.name + " は閉まっています（専門店 10:00〜21:00、レストラン 11:00〜22:00）。", 4200); return; }
-    const w = Walk.where; if(!w) return; const pl = LifeStore.buildMall(s.name, { CATS, putGLB }); pl.door = { x:w.x, y:Walk.life.y, z:w.z, yaw:Walk.life.yaw - Math.PI }; pl.shop = null; pl.spot = s;
-    enterPlace(pl); chime(); const first = !(P.mem || []).some(m => m.n === s.name); if(first){ memAdd(s.name, "はじめて来た"); moodAdd(8); }
-    toast("ようこそ " + s.name + " へ。両側にお店、奥のエスカレーターで 4 階のフードコートへ行けます。", 4200); }
+    const w = Walk.where; if(!w || place) return; fade(true, "");
+    // v265: 1 階の建物の殻（光を焼き込んだ形）を読んでから作る。読めなければ今まで通りの形
+    bakedLoad("mall1f").then(r => { if(place){ fade(false); return; }
+    const pl = LifeStore.buildMall(s.name, { CATS, putGLB, shell:r ? r.src.clone(true) : null }); pl.door = { x:w.x, y:Walk.life.y, z:w.z, yaw:Walk.life.yaw - Math.PI }; pl.shop = null; pl.spot = s;
+    enterPlace(pl); setTimeout(() => fade(false), 200); chime(); const first = !(P.mem || []).some(m => m.n === s.name); if(first){ memAdd(s.name, "はじめて来た"); moodAdd(8); }
+    toast("ようこそ " + s.name + " へ。両側にお店、奥のエスカレーターで 4 階のフードコートへ行けます。", 4200); }); }
   /* ---------- v265: 岡山駅の地下街（試し。店の名前は架空で、お店は見るだけ） ----------
      形は tools/blender/chika.py で Blender に作らせ、光と影を焼き込んだもの（data/life/chika.glb・chika_lm.jpg・chika.json）。
      入口は岡山駅前の電停のそば（東口の広場）。階段の上に屋根と看板を置き、そこで F を押すと下りる */
@@ -3958,7 +3964,8 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function mallFloor(n){ const pl0 = place; if(!pl0 || pl0.kind !== "mall" || pl0.floor === n) return;
     if(n === 1 && tray){ toast(tray.pick ? "受け取った料理を席で食べてから降りましょう。" : "注文した料理がまだです。ベルが鳴ったら受け取って、席で食べてから降りましょう。", 4200); return; }
     fade(true, n === 4 ? "エスカレーターで 4 階へ…" : "エスカレーターで 1 階へ…");
-    setTimeout(() => { let pl; try { pl = LifeStore.buildMall(pl0.name, { CATS, putGLB }, n); } catch(e){ console.warn("mall floor", e); fade(false); toast("この階を作れませんでした。"); return; }
+    const shP = n === 1 ? bakedLoad("mall1f") : Promise.resolve(null);
+    shP.then(r => { let pl; try { pl = LifeStore.buildMall(pl0.name, { CATS, putGLB, shell:r ? r.src.clone(true) : null }, n); } catch(e){ console.warn("mall floor", e); fade(false); toast("この階を作れませんでした。"); return; }
       pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(staffC) staffC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); trayBack = false;
       enterPlace(pl, pl.esc); fade(false); if(n === 4){ const first = !(P.mem || []).some(m => m.n === "4F フードコート"); if(first) memAdd("4F フードコート", "エスカレーターで上がった"); toast("4 階 フードコート 晴れの国ダイニング。カウンターで注文すると呼び出しベルを渡されます。", 5200); } }, 700); }
   function mallAct(k, cat){ const t = mallHour();
