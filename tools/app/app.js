@@ -4397,7 +4397,7 @@ const PlayOv = (() => {
   let el = null, bar = null, txt = null, done = false;
   const NAMES = { walk:"徒歩", tram: "路面電車", jr: "JR・新幹線", bus: "路線バス", car: "車・トラック・バイク", heli: "ヘリコプター" };
   function mk(){ if(el || done || PAGE !== "play") return; el = document.createElement("div"); el.id = "playload";
-    el.innerHTML = '<div class="pl-card"><div class="pl-brand">OKADEN <span>岡山シミュレーター</span></div><div class="pl-mode">' + NAMES[PMODE] + '</div><div class="pl-bar"><i></i></div><div class="pl-txt">読み込み中…</div><a class="pl-back" href="./">メニューへ戻る</a></div>';
+    el.innerHTML = '<div class="pl-card"><div class="pl-brand">OKADEN <span>岡山シミュレーター</span></div><div class="pl-mode">' + (PMODE === "walk" && new URLSearchParams(location.search).has("life") ? "岡山で生活" : NAMES[PMODE]) + '</div><div class="pl-bar"><i></i></div><div class="pl-txt">読み込み中…</div><a class="pl-back" href="./">メニューへ戻る</a></div>';
     document.body.appendChild(el); bar = el.querySelector(".pl-bar i"); txt = el.querySelector(".pl-txt"); }
   function set(t, f){ mk(); if(!el) return; if(t) txt.textContent = t; if(f !== undefined) bar.style.width = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + "%"; }
   function hide(){ done = true; if(el){ el.remove(); el = null; } }   // 始めた後のタイルの読み込み（progress）で出し直さない
@@ -17436,7 +17436,7 @@ const MENU = {
   l.addEventListener("scroll", upd, { passive: true }); addEventListener("resize", upd);
   setTimeout(() => { const o = l.querySelector(".mode-opt.on"); if(o && l.scrollWidth > l.clientWidth + 4) l.scrollLeft = Math.max(0, o.offsetLeft - l.clientWidth / 2 + o.offsetWidth / 2); upd(); }, 300); })();
 /* v96: タブの題名に乗り物の名前を出す（いくつも開いていても分かる） */
-try { if(typeof PAGE !== "undefined" && PAGE === "play"){ const T = { tram: "路面電車", jr: "JR・新幹線", bus: "路線バス", car: "車・トラック・バイク", heli: "ヘリコプター", walk: "徒歩" }; document.title = (T[PMODE] || "運転") + " — OKADEN 岡山シミュレーター"; } } catch(e){}
+try { if(typeof PAGE !== "undefined" && PAGE === "play"){ const T = { tram: "路面電車", jr: "JR・新幹線", bus: "路線バス", car: "車・トラック・バイク", heli: "ヘリコプター", walk: "徒歩" }; document.title = (PMODE === "walk" && new URLSearchParams(location.search).has("life") ? "岡山で生活" : T[PMODE] || "運転") + " — OKADEN 岡山シミュレーター"; } } catch(e){}   // v275: 生活は読み込み中も「岡山で生活」
 /* v93: バスの系統（メニュー）。data/bus_menu.json（各社の系統の名前・行き先・停留所）から並べる。最初は西大寺線 */
 S.busKey = (() => { try { return localStorage.getItem("oka_busKey") || "ryobi_saidaiji"; } catch(e){ return "ryobi_saidaiji"; } })();
 (function busMenu(){
@@ -27288,7 +27288,7 @@ const Walk=(()=>{
     const access=wideSession?(W.car||wideSession.lift?null:WestWalk.liftAt(W)?{name:"エレベーター [F]"}:null):stationAccess(); gate.hidden=!access; if(access) gate.textContent=access.name;
     $("walk-bell").hidden=r?.kind!=="bus";
     $("walk-bell").disabled=!r || r.dwell>0 || !!r.requested;
-    $("walk-title").textContent=W.taxi?"タクシー"+(TX.dest?" · "+TX.dest.n+"まで":""):r?r.label+" · "+r.dest+"行き":"徒歩";
+    $("walk-title").textContent=W.taxi?"タクシー"+(TX.dest?" · "+TX.dest.n+"まで":""):r?r.label+" · "+r.dest+"行き":(Life.on?"岡山で生活":"徒歩");   // v275: 生活の時は「岡山で生活」
     { const st=standNear(); TX.standNow=st; const curb=!W.taxi && !W.car && !TX.c && TX.phase!=="call" && !st && Traffic.curbAt(W.x,W.z) && Station.ceil(W.x,W.z,W.y)===null && !platformAt(W.x,W.z);
       const lab=W.taxi?(TX.phase==="drive"?"":"降りる [F]"):txCanBoard()?"タクシーに乗る [F]":TX.phase==="call"||(TX.called&&!txStopped())?"配車を取り消す [H]":TX.c&&!(TX.stand&&!st)?"":(st||curb)?"タクシーを呼ぶ [H]":""; txBtn.hidden=!!wideSession||!lab; txBtn.textContent=tk(lab); }
     let text;
