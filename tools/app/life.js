@@ -673,8 +673,11 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
      data/life/*.glb。位置の量子化（KHR_mesh_quantization）・節の移動回転拡大・添字・色と金属/粗さ・webp の絵に対応。
      出所とライセンスは data/life/SOURCES.md */
   const GLB = new Map();
-  function glb(name){
-    if(GLB.has(name)) return GLB.get(name);
+  /* v265: opts.baked … Blender で光と影を焼き込んだ形（地下街など）。光を受けない材質にし、2 つ目の UV に焼いた光の絵（opts.lm）を掛ける。
+     この描き方は描き先が線形のまま（app.js の v94 の注）なので、絵は sRGB として読まず、そのままの値で掛け合わせる */
+  function glb(name, opts){
+    const baked = !!(opts && opts.baked), key = name + (baked ? ":b" : "");
+    if(GLB.has(key)) return GLB.get(key);
     const pr = fetch("data/life/" + name + ".glb").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(async (buf) => {
       const dv = new DataView(buf); if(dv.getUint32(0, true) !== 0x46546c67) throw new Error("not glb");
       const jl = dv.getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
@@ -687,8 +690,13 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
         return { arr:out, n }; };
       const texs = await Promise.all((J.textures || []).map(async (t) => { const src = (t.extensions && t.extensions.EXT_texture_webp) ? t.extensions.EXT_texture_webp.source : t.source; const im = J.images[src]; if(!im || im.bufferView === undefined) return null;
         const v = bin(im.bufferView), blob = new Blob([new Uint8Array(buf, v.off, v.len)], { type:im.mimeType || "image/webp" });
-        try { const bmp = await createImageBitmap(blob); const tx = new THREE.Texture(bmp); tx.flipY = false; tx.encoding = THREE.sRGBEncoding; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.needsUpdate = true; return tx; } catch(e){ return null; } }));
+        try { const bmp = await createImageBitmap(blob); const tx = new THREE.Texture(bmp); tx.flipY = false; tx.encoding = baked ? THREE.LinearEncoding : THREE.sRGBEncoding; if(baked) tx.anisotropy = 4; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.needsUpdate = true; return tx; } catch(e){ return null; } }));
       const mats = (J.materials || []).map(m => { const p = m.pbrMetallicRoughness || {}, c = p.baseColorFactor || [1, 1, 1, 1];
+        if(baked){ const blend = m.alphaMode === "BLEND", ef = m.emissiveFactor || [0, 0, 0], glow = ef[0] + ef[1] + ef[2] > 0, tex = p.baseColorTexture && texs[p.baseColorTexture.index];
+          const mt = new THREE.MeshBasicMaterial({ color:glow && !tex ? new THREE.Color(1, 1, 1) : new THREE.Color(c[0], c[1], c[2]).convertLinearToSRGB(), transparent:blend, opacity:blend ? Math.max(0.1, c[3]) : 1, depthWrite:!blend, side:m.doubleSided ? THREE.DoubleSide : THREE.FrontSide, toneMapped:false });
+          if(tex) mt.map = tex;
+          if(!glow && !blend && opts.lm){ mt.lightMap = opts.lm; mt.lightMapIntensity = opts.lmi || 1; }
+          return mt; }
         const mt = new THREE.MeshStandardMaterial({ color:new THREE.Color(c[0], c[1], c[2]).convertLinearToSRGB(), roughness:p.roughnessFactor ?? 0.8, metalness:Math.min(0.5, p.metallicFactor ?? 0), envMapIntensity:0.25, transparent:c[3] < 0.99, opacity:c[3], side:m.doubleSided ? THREE.DoubleSide : THREE.FrontSide });
         if(m.emissiveFactor){ mt.emissive = new THREE.Color(...m.emissiveFactor).convertLinearToSRGB(); }
         if(p.baseColorTexture && texs[p.baseColorTexture.index]) mt.map = texs[p.baseColorTexture.index];
@@ -697,6 +705,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
         g.setAttribute("position", new THREE.BufferAttribute(acc(A.POSITION, true).arr, 3));
         if(A.NORMAL !== undefined) g.setAttribute("normal", new THREE.BufferAttribute(acc(A.NORMAL, true).arr, 3));
         if(A.TEXCOORD_0 !== undefined) g.setAttribute("uv", new THREE.BufferAttribute(acc(A.TEXCOORD_0, true).arr, 2));
+        if(A.TEXCOORD_1 !== undefined) g.setAttribute("uv2", new THREE.BufferAttribute(acc(A.TEXCOORD_1, true).arr, 2));
         if(pr.indices !== undefined){ const ix = acc(pr.indices, false).arr; g.setIndex(new THREE.BufferAttribute(ix instanceof Uint32Array ? ix : new Uint32Array(ix), 1)); }
         if(A.NORMAL === undefined) g.computeVertexNormals();
         return { g, m:mats[pr.material] || new THREE.MeshStandardMaterial({ color:0xcccccc }) }; }));
@@ -704,12 +713,12 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       const node = (i, parent) => { const n = J.nodes[i], o = new THREE.Group();
         if(n.matrix) o.applyMatrix4(new THREE.Matrix4().fromArray(n.matrix));
         else { if(n.translation) o.position.fromArray(n.translation); if(n.rotation) o.quaternion.fromArray(n.rotation); if(n.scale) o.scale.fromArray(n.scale); }
-        if(n.mesh !== undefined) for(const q of geos[n.mesh]){ const m = new THREE.Mesh(q.g, q.m); m.castShadow = m.receiveShadow = true; o.add(m); }
+        if(n.mesh !== undefined) for(const q of geos[n.mesh]){ const m = new THREE.Mesh(q.g, q.m); m.castShadow = m.receiveShadow = !baked; if(q.m.transparent) m.renderOrder = 2; o.add(m); }
         (n.children || []).forEach(c => node(c, o)); parent.add(o); };
       (J.scenes[J.scene || 0].nodes || []).forEach(i => node(i, root));
       return root;
     }).catch(e => { console.warn("life glb", name, e); return null; });
-    GLB.set(name, pr); return pr;
+    GLB.set(key, pr); return pr;
   }
   // 読めたら置く（読み終わる前に店を出ても大丈夫なように、置き先の箱へ足す）
   function putGLB(g, name, x, y, z, ry, s){ glb(name).then(src => { if(!src) return; const o = src.clone(true); o.position.set(x, y, z); o.rotation.y = ry || 0; if(s) o.scale.setScalar(s); g.add(o); }); }
@@ -750,7 +759,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
         const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4;
         if(L.some(q => q.kind === "conv" && Math.hypot(q.x - dx, q.z - dz) < 18)) continue;
         L.push({ kind:"conv", name:convName(s.tx), x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
-      SPOTS = spotsFrom(poi);
+      SPOTS = spotsFrom(poi); chikaSpotAdd();
       if(poi){ const ci = poi.cats.indexOf("スーパー"); for(const p of poi.p){ if(p[1] !== ci || SUP_SKIP.test(p[0])) continue; L.push({ kind:"super", name:p[0], cx:p[2], cz:p[3], x:p[2], z:p[3], lazy:true }); } }
       SHOPS = L; return L; });
     return shopsP;
@@ -849,7 +858,9 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   let SPOTS = null, nearSpot = null;
   function spotsFrom(poi){ const L = []; if(!poi) return L;
     for(const d of SPOT_DEF){ const p = poi.p.find(q => q[0] === d.poi); if(p) L.push(Object.assign({ x:p[2], z:p[3] }, d)); } return L; }
+  let chikaTry = 0;
   function spotScan(){ nearSpot = null; const w = Walk.where; if(!w || !SPOTS || Walk.life.busy) return;
+    if(!SPOTS.some(q => q.id === "chika") && chikaTry++ % 25 === 0) chikaSpotAdd();   // 電車の路線が読めてから入口を置く
     for(const s of SPOTS){ if(Math.hypot(s.x - w.x, s.z - w.z) < s.r){ nearSpot = s; return; } } }
   function mdOf(day){ const q = dateOf(day); return q.m * 100 + q.d; }
   function spotOpen(s){ const day = P.day + Math.floor(S.clock / 86400), t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = s.hours(mdOf(day)); return t >= h[0] && t < h[1] - (s.last || 0); }
@@ -858,6 +869,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function moodAdd(v){ statInit(); P.st.mood = Math.max(0, Math.min(100, (P.st.mood ?? 70) + v)); }
   function spotGo(s){
     if(s.kind === "mall") return enterMall(s);
+    if(s.kind === "chika") return enterChika(s);
     if(!spotOpen(s)){ toast(s.name + " は今は入れません（今日は " + hoursText(s) + "）。", 4200); return; }
     const day = P.day + Math.floor(S.clock / 86400); P.vis = P.vis || {};
     if(P.vis[s.id] === day){ toast("今日はもう " + s.name + " に入りました。またいつでも来られます。", 3600); return; }
@@ -873,6 +885,57 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     const w = Walk.where; if(!w) return; const pl = LifeStore.buildMall(s.name, { CATS, putGLB }); pl.door = { x:w.x, y:Walk.life.y, z:w.z, yaw:Walk.life.yaw - Math.PI }; pl.shop = null; pl.spot = s;
     enterPlace(pl); chime(); const first = !(P.mem || []).some(m => m.n === s.name); if(first){ memAdd(s.name, "はじめて来た"); moodAdd(8); }
     toast("ようこそ " + s.name + " へ。両側にお店、奥のエスカレーターで 4 階のフードコートへ行けます。", 4200); }
+  /* ---------- v265: 岡山駅の地下街（試し。店の名前は架空で、お店は見るだけ） ----------
+     形は tools/blender/chika.py で Blender に作らせ、光と影を焼き込んだもの（data/life/chika.glb・chika_lm.jpg・chika.json）。
+     入口は岡山駅前の電停のそば（東口の広場）。階段の上に屋根と看板を置き、そこで F を押すと下りる */
+  let chikaP = null, chikaMesh = null;
+  function chikaLoad(){ if(chikaP) return chikaP;
+    const lm = new Promise(res => new THREE.TextureLoader().load("data/life/chika_lm.jpg", t => { t.flipY = false; t.encoding = THREE.LinearEncoding; res(t); }, undefined, () => res(null)));
+    chikaP = Promise.all([fetch("data/life/chika.json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }), lm])
+      .then(([J, lmT]) => glb("chika", { baked:true, lm:lmT, lmi:Math.pow(J.lms || 2, 1 / 2.2) }).then(src => src ? { J, src } : null))
+      .catch(e => { console.warn("chika", e); return null; }).then(r => { if(!r) chikaP = null; return r; });
+    return chikaP; }
+  function enterChika(s){ const w = Walk.where; if(!w || place) return; fade(true, "階段で地下街へ…");
+    chikaLoad().then(r => { if(!r){ fade(false); toast("地下街を読み込めませんでした。"); return; } if(place){ fade(false); return; }
+      const J = r.J, g = new THREE.Group(); g.name = "lifeChika"; g.add(r.src.clone(true));
+      const pl = { kind:"chika", name:"岡山駅地下街", g, col:J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] })), acts:[{ k:"out", lab:"階段で地上（東口）へ", x:J.out[0], z:J.out[1], r:1.8 }],
+        staff:[], b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] }, start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.04 }, count:0 };
+      pl.door = { x:s.x, y:Walk.life.y, z:s.z, yaw:s.yaw - Math.PI }; pl.shop = null; pl.spot = s;
+      enterPlace(pl); setTimeout(() => fade(false), 250); chime();
+      if(!(P.mem || []).some(m => m.n === "岡山駅地下街")){ memAdd("岡山駅地下街", "はじめて歩いた"); moodAdd(5); }
+      toast("岡山駅の地下街です。まん中の広場から出口が分かれています。お店は見るだけです。", 4200); }); }
+  // 電停「岡山駅前」と JR 岡山駅の改札（東口）を結ぶ向きで、電停から 6〜24m の歩道に入口を置く
+  function chikaSpotAdd(){ try { if(!SPOTS || SPOTS.some(q => q.id === "chika")) return; const W = Walk.life, tram = [], jr = [];
+      for(const l of (Walk.svc || [])) for(const st of (l.stops || [])){ if(!st.entry) continue; if(l.kind === "tram" && /岡山駅前/.test(st.name || "")) tram.push(st.entry); if(l.kind === "jr" && st.name === "岡山") jr.push(st.entry); }
+      if(!tram.length) return; const t = tram[0];
+      const ok = (x, z) => { if(!Car.inG(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && W.usable(x, z, Car.hAt(x, z)); };
+      const g = jr.slice().sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0]; let best = null;
+      if(g){ const L = Math.hypot(g.x - t.x, g.z - t.z) || 1, ux = (g.x - t.x) / L, uz = (g.z - t.z) / L;
+        for(let d = 6; d <= Math.min(24, L - 8) && !best; d += 1){ for(const sx of [0, 3, -3, 6, -6]){ const x = t.x + ux * d - uz * sx, z = t.z + uz * d + ux * sx;
+          if(ok(x, z) && ok(x + ux * 2, z + uz * 2) && ok(x - ux * 2, z - uz * 2) && ok(x - uz * 1.6, z + ux * 1.6) && ok(x + uz * 1.6, z - ux * 1.6)){ best = { x, z, yaw:Math.atan2(ux, uz) }; break; } } } }
+      if(!best) return; const p = W.landing(best.x, best.z); if(!p) return;
+      SPOTS.push(Object.assign({ id:"chika", poi:"", name:"岡山駅地下街", r:3.2, fee:0, kind:"chika", hours:() => [0, 24], last:0, say:"" }, { x:p.x, z:p.z, y:p.y, yaw:best.yaw }));
+      chikaMark(p.x, p.y, p.z, best.yaw); } catch(e){ console.warn("chika spot", e); } }
+  // 地上の入口: 下り階段の口（暗い穴）・両側の壁・屋根・看板
+  function chikaMark(x, y, z, yaw){ if(chikaMesh){ chikaMesh.parent && chikaMesh.parent.remove(chikaMesh); chikaMesh = null; }
+    const g = new THREE.Group(); g.name = "lifeChikaMark";
+    const wall = new THREE.MeshStandardMaterial({ color:0xb9b2a6, roughness:0.8 }), steel = new THREE.MeshStandardMaterial({ color:0x6f767d, roughness:0.4, metalness:0.5 });
+    const roof = new THREE.MeshStandardMaterial({ color:0xdfe6ea, roughness:0.2, metalness:0.1, transparent:true, opacity:0.55 });
+    const B = (w, h, d, px, py, pz, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(px, py, pz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+    for(const sx of [-1.35, 1.35]){ B(0.25, 1.05, 3.4, sx, 0.52, 0, wall); for(const sz of [-1.55, 1.55]) B(0.1, 2.7, 0.1, sx, 1.35, sz, steel); }
+    B(0.25, 1.05, 0.25, 0, 0.52, -1.6, wall).scale.x = 11.6;   // 奥（下り口の反対側）の低い壁
+    B(3.0, 0.08, 3.5, 0, 2.72, 0, roof); B(3.0, 0.12, 0.12, 0, 2.68, 1.72, steel); B(3.0, 0.12, 0.12, 0, 2.68, -1.72, steel);
+    // 下り口: 段の見える暗い面（手前ほど明るく、奥へ暗く）
+    const c = document.createElement("canvas"); c.width = 64; c.height = 256; const x2 = c.getContext("2d"); const gr = x2.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, "#8c877e"); gr.addColorStop(1, "#141414"); x2.fillStyle = gr; x2.fillRect(0, 0, 64, 256);
+    x2.fillStyle = "rgba(0,0,0,0.35)"; for(let i = 0; i < 16; i++) x2.fillRect(0, i * 16 + 13, 64, 3);
+    const hole = new THREE.Mesh(new THREE.PlaneGeometry(2.45, 3.2), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(c) })); hole.rotation.x = -Math.PI / 2; hole.rotation.z = Math.PI; hole.position.set(0, 0.03, 0); g.add(hole);
+    // 看板（両面）: 紺に白
+    const s = document.createElement("canvas"); s.width = 512; s.height = 128; const sx2 = s.getContext("2d"); sx2.fillStyle = "#1f2f4a"; sx2.fillRect(0, 0, 512, 128);
+    sx2.fillStyle = "#fff"; sx2.textAlign = "center"; sx2.textBaseline = "middle"; sx2.font = "bold 46px sans-serif"; sx2.fillText("岡山駅地下街 ↓", 256, 50); sx2.font = "24px sans-serif"; sx2.fillText("一番街・さんすて・JR 岡山駅", 256, 100);
+    const sm = new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(s) });
+    for(const r of [0, Math.PI]){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), sm); pl.position.set(0, 3.15, r ? -1.66 : 1.66); pl.rotation.y = r; g.add(pl); }
+    B(2.7, 0.7, 0.06, 0, 3.15, 1.62, steel); B(2.7, 0.7, 0.06, 0, 3.15, -1.62, steel);
+    g.position.set(x, y, z); g.rotation.y = yaw + Math.PI; scene.add(g); chikaMesh = g; }
   /* v264: モールの階を移る（1 階 ⇔ 4 階）。どちらも同じ入口（door）につながっていて、1 階から外へ出る */
   let tray = null, trayBack = false;
   function mallFloor(n){ const pl0 = place; if(!pl0 || pl0.kind !== "mall" || pl0.floor === n) return;
@@ -1121,7 +1184,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
       shopScanT += dt; if(shopScanT > 0.4){ shopScanT = 0; shopScan(); spotScan(); }
       if(d1On()){ d1T += dt; if(d1T > 0.2){ d1T = 0; if(w && door && P.d1.from === "eki" && !P.d1.done.arrive && Math.hypot(w.x - door.x, w.z - door.z) < 12) d1("arrive"); d1Render(false); } }
       const nearHome = !!(w && door && !Walk.life.busy && Math.hypot(w.x - door.x, w.z - door.z) < 2.4);
-      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : "";
+      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "chika" ? "へ下りる" : nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : "";
       if(p._lab !== lab){ p._lab = lab; p.innerHTML = "<kbd>F</kbd>" + esc(lab); }
       if(p.hidden === !!lab) p.hidden = !lab;
       autoT += dt; if(autoT > 120){ autoT = 0; save("auto"); }
