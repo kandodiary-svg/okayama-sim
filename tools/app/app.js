@@ -13112,7 +13112,8 @@ const Snd = (() => {
   }
   function jrDoorChime(k = 1){   // ドアの開閉の合図（チャイム 3 回）。v251: k で距離に合わせて小さく（徒歩で 40m 先でも同じ大きさだった）
     if(!ctx || !on || k < 0.02) return; const t = ctx.currentTime;
-    for(let k = 0; k < 3; k++) for(const [f, d] of [[1319, 0], [1047, 0.16]]){ const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f; const g = ctx.createGain(); const t0 = t + k * 0.42 + d;
+    // v264: 回数の変数が音の大きさ k と同じ名前で、1 回目の大きさが 0 になり、音の関数が例外を出して画面が止まっていた（JR のドアのそば）。回数は i にする
+    for(let i = 0; i < 3; i++) for(const [f, d] of [[1319, 0], [1047, 0.16]]){ const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f; const g = ctx.createGain(); const t0 = t + i * 0.42 + d;
       g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.16 * k, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38); o.connect(g).connect(sfxBus); o.start(t0); o.stop(t0 + 0.4); }
   }
   const hsMotorLv = 0.3;

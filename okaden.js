@@ -2716,9 +2716,9 @@ const LifeStore = (() => {
   /* ---------- v260: イオンモール岡山の中（1 階の通路・店の正面・吹き抜け・フードコート） ----------
      手本は「見た目の水準」だけ（梅田地下のナビ）。光の帯は入れず、床・天井・什器・案内表示の細かさで見せる（ユーザーの方針）。形・絵はここでコードで作る。
      店の名前は架空。入口は z=0、通路は -z へ。通路の幅 10 m、両側に間口 8 m の店、奥にフードコート。 */
-  function buildMall(name, h){
+  function buildMall(name, h, floor){
     const g = new T.Group(); g.name = "lifeMall"; const col = [], acts = [], staff = [];
-    seedR = 4242; const W2 = 5, L = 88, SD = 7, FC = 26, FW = 16, H = 5.2;   // 通路の半幅・長さ・店の奥行き・フードコートの奥行き・半幅・天井
+    seedR = 4242; const W2 = 5, L = 88, SD = 7, FC = 26, FW = 16, H = 5.2, EH = 12, EL = H / Math.tan(30 * Math.PI / 180);   // v264: EH エスカレーターの広間の奥行き、EL 30 度で 1 階分の長さ   // 通路の半幅・長さ・店の奥行き・フードコートの奥行き・半幅・天井
     /* 描く数を減らす: 色の近い材質は 1 つにまとめ（MQ）、まとめた材質の箱は最後に 1 回で描く（InstancedMesh） */
     const MCache = new Map(), batch = new Map(), _hsl = {};
     const MQ = (o) => { if(o.map || o.transparent || o.side) return M(o); const q = new T.Color(o.color == null ? 0xffffff : o.color); q.getHSL(_hsl); q.setHSL(Math.round(_hsl.h * 24) / 24, Math.round(_hsl.s * 8) / 8, Math.round(_hsl.l * 14) / 14);
@@ -2749,13 +2749,14 @@ const LifeStore = (() => {
     const lightM = once("m:malllight", () => new T.MeshBasicMaterial({ color:0xf8f6ef, map:WHITE() }));
     const tactM = MQ({ color:0xe0b23a, roughness:0.6, em:0.25 }), darkM = MQ({ color:0x2b2e33, roughness:0.5, em:0.12 }), woodM = MQ({ color:0xb98a5a, roughness:0.6, em:0.22 });
     const glassM = once("m:mallglass", () => new T.MeshStandardMaterial({ map:WHITE(), emissiveMap:WHITE(), color:0xe8f3f7, transparent:true, opacity:0.12, roughness:0.05, metalness:0.1, envMapIntensity:0.6, depthWrite:false }));
+    const ims = (geo, mat, pts, y, rx) => { if(!pts.length) return; const im = new T.InstancedMesh(geo, mat, pts.length); const m4 = new T.Matrix4(), q4 = new T.Quaternion().setFromEuler(new T.Euler(rx || 0, 0, 0)), one = new T.Vector3(1, 1, 1); pts.forEach((p, i) => { m4.compose(new T.Vector3(p[0], p[2] !== undefined ? p[2] : y, p[1]), q4, one); im.setMatrixAt(i, m4); }); g.add(im); return im; };
+    const metalM = MQ({ color:0xc9c9c6, roughness:0.35, metalness:0.4, em:0.18 });
+    if(floor === 4) return mall4F();   // v264: 4 階（フードコート）だけを作る
 
     /* 床・天井・入口 */
-    fT.repeat.set((2 * FW) / 1.2, (L + FC) / 1.2);
-    const fl = new T.Mesh(new T.PlaneGeometry(2 * FW, L + FC), floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, -(L + FC) / 2); g.add(fl);
+    fT.repeat.set((2 * FW) / 1.2, (L + EH) / 1.2);
+    const fl = new T.Mesh(new T.PlaneGeometry(2 * FW, L + EH), floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, -(L + EH) / 2); g.add(fl);
     const ce = new T.Mesh(new T.PlaneGeometry(2 * W2 + 2 * SD, L), ceilM); ce.rotation.x = Math.PI / 2; ce.position.set(0, H, -L / 2); g.add(ce);
-    const ce2 = new T.Mesh(new T.PlaneGeometry(2 * FW, FC), ceilM); ce2.rotation.x = Math.PI / 2; ce2.position.set(0, H + 1.2, -L - FC / 2); ce2.material = ceilM2; g.add(ce2);
-    box(2 * FW, 1.2, 0.2, 0, H + 0.6, -L, wallM);   // フードコートの高い天井との段
     // 入口: ガラスの風除室と外の光
     const outside = new T.MeshBasicMaterial({ color:0xf3ead8, map:WHITE() }); plane(2 * W2, H, 0, H / 2, 0.05, Math.PI, outside);
     for(const sd of [-1, 1]) box(FW - W2, H, 0.2, sd * (W2 + (FW - W2) / 2), H / 2, 0.1, wallM);   // 入口の両横の壁（外の町が見えないように）
@@ -2766,8 +2767,6 @@ const LifeStore = (() => {
     // 点字ブロック（通路の真ん中）
     box(0.3, 0.012, L - 2, 0, 0.006, -L / 2 - 1, tactM);
     /* 天井の細かいもの: 埋め込みの小さな丸い照明（枠つき）・火災報知器・スプリンクラー・空調の吹き出し口。光の帯は入れない */
-    const ims = (geo, mat, pts, y, rx) => { if(!pts.length) return; const im = new T.InstancedMesh(geo, mat, pts.length); const m4 = new T.Matrix4(), q4 = new T.Quaternion().setFromEuler(new T.Euler(rx || 0, 0, 0)), one = new T.Vector3(1, 1, 1); pts.forEach((p, i) => { m4.compose(new T.Vector3(p[0], p[2] !== undefined ? p[2] : y, p[1]), q4, one); im.setMatrixAt(i, m4); }); g.add(im); return im; };
-    const metalM = MQ({ color:0xc9c9c6, roughness:0.35, metalness:0.4, em:0.18 });
     const dls = [], rims = [], dets = [], spr = [], vents = [];
     for(let z = -3; z > -L + 1; z -= 3) for(const x of [-2.4, 2.4]){ if(Math.abs(z + 44) < 7.5) continue; dls.push([x, z]); rims.push([x, z]); }
     for(let z = -7; z > -L + 1; z -= 12){ if(Math.abs(z + 44) < 8) continue; dets.push([0.8, z]); vents.push([-0.9, z - 3]); vents.push([0.9, z + 3]); }
@@ -2782,7 +2781,7 @@ const LifeStore = (() => {
     const hang = (z, a, b) => { const sm = sign("hang" + z, 3.2, 0.42, a, "#1f2f4a", "#ffffff"), sm2 = sign("hangb" + z, 3.2, 0.42, b, "#1f2f4a", "#ffffff");
       box(3.3, 0.46, 0.06, 0, H - 0.9, z, darkM); plane(3.2, 0.42, 0, H - 0.9, z + 0.032, 0, sm); plane(3.2, 0.42, 0, H - 0.9, z - 0.032, Math.PI, sm2);
       for(const x of [-1.4, 1.4]) box(0.012, 0.66, 0.012, x, H - 0.34, z, metalM); };
-    hang(-16, "出口・東口バス乗り場", "フードコート ↑  お手洗い ↑"); hang(-34, "吹き抜け広場 ↑  フードコート ↑", "出口 ↑"); hang(-62, "フードコート ↑  お手洗い →", "吹き抜け広場 ↑  出口 ↑"); hang(-82, "フードコート 晴れの国ダイニング ↑", "出口 ↑");
+    hang(-16, "出口・東口バス乗り場", "4F フードコート ↑  お手洗い ↑"); hang(-34, "吹き抜け広場 ↑  4F フードコート ↑", "出口 ↑"); hang(-62, "エスカレーター（4F フードコート）↑", "吹き抜け広場 ↑  出口 ↑"); hang(-82, "エスカレーター ↑  4F 晴れの国ダイニング", "出口 ↑");
     /* 壁ぞいの細かいもの: ベンチ・ごみ箱（分別）・消火器・AED・自動販売機・植木鉢 */
     const benchM = MQ({ color:0x9b7651, roughness:0.6, em:0.22 });
     const bench = (x, z) => { box(0.5, 0.06, 1.8, x, 0.44, z, benchM); for(const dz of [-0.75, 0.75]) box(0.44, 0.42, 0.06, x, 0.21, z + dz, darkM); col.push({ x0:x - 0.3, x1:x + 0.3, z0:z - 0.95, z1:z + 0.95 }); };
@@ -2886,56 +2885,101 @@ const LifeStore = (() => {
     // 店の中には入れないので、正面の線で止める（ガラス越しに売り場を見る）。吹き抜けの横のベンチも
     col.push({ x0:W2, x1:FW + 1, z0:-L, z1:1 }, { x0:-FW - 1, x1:-W2, z0:-L, z1:1 });
     for(const sd of [-1, 1]) col.push({ x0:sd * (W2 - 0.6) - 0.25, x1:sd * (W2 - 0.6) + 0.25, z0:-46.5, z1:-41.5 });
-    /* フードコート（奥）: 店のカウンター 5 つと、テーブル・いす */
-    { const z0 = -L, z1 = -L - FC;
-      box(0.2, H + 1.2, FC, -FW - 0.1, (H + 1.2) / 2, (z0 + z1) / 2, wallM); box(0.2, H + 1.2, FC, FW + 0.1, (H + 1.2) / 2, (z0 + z1) / 2, wallM);
+    /* v264: 通路の奥はエスカレーター（4 階のフードコートへ）。2・3 階はまだ作っていない（上りは 4 階まで直通として扱う） */
+    { const z0 = -L, z1 = -L - EH;
+      box(0.2, H, EH, -FW - 0.1, H / 2, (z0 + z1) / 2, wallM); box(0.2, H, EH, FW + 0.1, H / 2, (z0 + z1) / 2, wallM); box(2 * FW, H, 0.2, 0, H / 2, z1 - 0.1, wallM);
       for(const x of [-FW / 2 - W2 / 2 - 0.5, FW / 2 + W2 / 2 + 0.5]) box(FW - W2, H, 0.2, x, H / 2, z0, wallM);
-      plane(8, 1.0, 0, H + 0.6, z0 - 0.12, Math.PI, sign("fc", 8, 1.0, "フードコート 晴れの国ダイニング", "#ffffff", "#7b2a8a", "11:00〜22:00"));
-      const SH = [["udon", "讃岐うどん 瀬戸屋", "#1e5aa8"], ["teishoku", "定食 おかやま食堂", "#8a3b12"], ["curry", "カレーのビッグ", "#d4881a"], ["demikatsu", "デミカツ丼 桃丼", "#5b2a12"], ["parfait", "白桃パフェ 晴れ桃", "#e7798f"]];
-      const cw = (2 * FW - 2) / SH.length;
-      box(2 * FW, H + 1.2, 0.2, 0, (H + 1.2) / 2, z1 - 0.1, wallM);   // 奥の壁（カウンターの上に外の町が見えないように）
-      SH.forEach((s, i) => { const x = -FW + 1 + cw * (i + 0.5), zb = z1 + 0.1;
-        box(cw - 0.3, H, 2.6, x, H / 2, zb + 1.3 - 0.05, MQ({ color:new T.Color(s[2]).lerp(new T.Color(0xffffff), 0.7).getHex(), roughness:0.8, em:0.28 }), true);
-        plane(cw - 0.6, 0.9, x, 3.4, zb + 2.62, 0, sign("fcs" + i, cw - 0.6, 0.9, s[1], s[2], "#ffffff"));
-        box(cw - 0.6, 1.0, 0.5, x, 0.5, zb + 3.0, MQ({ color:0xf4f1ea, roughness:0.4, em:0.3 }), true); box(cw - 0.5, 0.04, 0.6, x, 1.02, zb + 3.0, MQ({ color:0xd8d0c2, roughness:0.2, em:0.3 }));
-        plane(cw - 0.8, 0.6, x, 2.4, zb + 2.63, 0, sign("fcm" + i, cw - 0.8, 0.6, s[0] === "parfait" ? "パフェ・ソフト" : "メニュー", "#222222", "#ffe7b0"));
-        acts.push({ k:"mallfood", cat:s[0], lab:s[1] + "で注文する", x, z:zb + 3.9, r:1.3 }); staff.push({ x, z:zb + 2.5, yaw:0, seed:300 + i * 7, sex:i % 2 ? "f" : "m" }); });
-      // テーブルといす（同じ形をまとめて描く）
-      const tops = [], legs = [], chairs = [];
-      for(let r = 0; r < 4; r++) for(let c = 0; c < 6; c++){ const x = -FW + 3 + c * ((2 * FW - 6) / 5), z = z0 - 3.5 - r * 3.6; tops.push([x, z]); for(const s of [-0.7, 0.7]) chairs.push([x, z + s]); col.push({ x0:x - 0.55, x1:x + 0.55, z0:z - 0.45, z1:z + 0.45 }); }
-      ims(new T.BoxGeometry(1.1, 0.04, 0.8), MQ({ color:0xcbb79a, roughness:0.5, em:0.2 }), tops, 0.72); ims(new T.BoxGeometry(0.08, 0.7, 0.08), darkM, tops, 0.35); { const seatM = MQ({ color:0x7b2a8a, roughness:0.6, em:0.2 }), legM = MQ({ color:0x9a9a98, roughness:0.35, metalness:0.4, em:0.18 });
-        for(const [x, z] of chairs){ const out = Math.sign(z - (tops.find(t => Math.abs(t[0] - x) < 0.01 && Math.abs(t[1] - z) < 0.8) || [x, z])[1]) || 1;
-          box(0.42, 0.05, 0.4, x, 0.45, z, seatM); box(0.42, 0.42, 0.05, x, 0.7, z + out * 0.19, seatM);
-          for(const dx of [-0.18, 0.18]) for(const dz of [-0.16, 0.16]) box(0.025, 0.45, 0.025, x + dx, 0.225, z + dz, legM); } }
-      { const p2 = []; for(let z = z0 - 2; z > z1 + 4; z -= 3) for(let x = -FW + 3; x <= FW - 3; x += 3.6) p2.push([x, z]); ims(new T.CircleGeometry(0.1, 16), lightM, p2, H + 1.188, Math.PI / 2); ims(new T.RingGeometry(0.1, 0.14, 16), metalM, p2, H + 1.19, Math.PI / 2); }
-      // テーブルの上の細かいもの: 番号札・紙ナプキン入れ
-      ims(new T.BoxGeometry(0.06, 0.12, 0.02), MQ({ color:0xffffff, roughness:0.6, em:0.4 }), tops.map(t => [t[0] + 0.35, t[1]]), 0.8);
-      ims(new T.BoxGeometry(0.1, 0.08, 0.06), darkM, tops.map(t => [t[0] - 0.35, t[1]]), 0.78);
-      // 返却口・お冷やの給水機・子ども用いす・手洗い
-      { const rx = FW - 1.2, rz = z0 - 2.0; box(1.4, 1.0, 2.6, rx, 0.5, rz, MQ({ color:0xe9e5dd, roughness:0.4, em:0.28 }), true); box(1.4, 0.04, 2.6, rx, 1.02, rz, metalM);
-        plane(2.2, 0.4, rx - 0.71, 1.5, rz, -Math.PI / 2, sign("tray", 2.2, 0.4, "食器返却口  ありがとうございます", "#7b2a8a", "#ffffff")); box(1.0, 0.5, 2.2, rx, 1.6, rz, MQ({ color:0x3a3a3a, roughness:0.5, em:0.12 }));
-        const wx = -FW + 1.0, wz = z0 - 2.0; box(0.6, 1.3, 0.5, wx, 0.65, wz, metalM, true); box(0.5, 0.35, 0.5, wx, 1.48, wz, MQ({ color:0xdde9f2, roughness:0.2, em:0.4, transparent:true, opacity:0.85 }));
-        plane(0.9, 0.24, wx + 0.31, 1.0, wz, Math.PI / 2, sign("water", 0.9, 0.24, "お冷や・お茶（無料）", "#ffffff", "#1d5fb8"));
-        for(let i = 0; i < 3; i++){ box(0.4, 0.9, 0.4, -FW + 1.0, 0.45, wz - 1.2 - i * 0.5, MQ({ color:0xd8b47a, roughness:0.6, em:0.22 })); }
-        col.push({ x0:-FW, x1:-FW + 1.25, z0:wz - 2.6, z1:wz - 0.9 }); }
-      // 各店のカウンターの上: 呼び出しベル（受信機）と、メニューの写真
-      SH.forEach((s, i) => { const x = -FW + 1 + cw * (i + 0.5), zb = z1 + 0.1; for(let k = 0; k < 5; k++) box(0.09, 0.03, 0.12, x - 1.0 + k * 0.16, 1.055, zb + 3.0, darkM);
-        for(let k = 0; k < 4; k++) plane(0.46, 0.34, x - 0.81 + k * 0.54, 1.62, zb + 2.63, 0, MQ({ map:once("t:fcph" + s[0] + k, () => canvasTex(92, 68, (q, w, hh) => { q.fillStyle = "#fbf6ea"; q.fillRect(0, 0, w, hh); q.fillStyle = s[2]; q.beginPath(); q.ellipse(w / 2, hh * 0.45, w * 0.32, hh * 0.28, 0, 0, Math.PI * 2); q.fill(); q.fillStyle = "rgba(255,255,255,.5)"; q.beginPath(); q.ellipse(w * 0.42, hh * 0.38, w * 0.1, hh * 0.07, 0, 0, Math.PI * 2); q.fill(); q.fillStyle = "#333"; q.font = "bold 12px sans-serif"; q.textAlign = "center"; q.fillText(String(500 + k * 120 + i * 30) + "円", w / 2, hh - 6); })), roughness:0.6, em:0.45 })); }); }
+      const ce3 = new T.Mesh(new T.PlaneGeometry(2 * FW, EH), ceilM); ce3.rotation.x = Math.PI / 2; ce3.position.set(0, H, (z0 + z1) / 2); g.add(ce3);
+      escal(-1.1, z0 - 1.6, -1, 0, H + 0.3, true); escal(1.1, z0 - 1.6, -1, 0, H + 0.3, false);
+      box(4.6, 0.02, 3.4, 0, H - 0.01, z0 - 1.6 - EL + 0.6, MQ({ color:0x15171a, roughness:0.9, em:0.02 }));   // 天井の上り口（暗い穴）
+      plane(4.4, 0.6, 0, 3.4, z0 + 0.12, 0, sign("esc1", 4.4, 0.6, "↑ 4F フードコート 晴れの国ダイニング", "#1f2f4a", "#ffffff", "エスカレーター（2F・3F は準備中）"));
+      for(const sd of [-1, 1]) plane(2.6, 1.6, sd * 9.5, 1.8, z1 + 0.02, 0, MQ({ map:once("t:mallposter" + sd, () => canvasTex(208, 128, (x, w, hh) => { x.fillStyle = sd < 0 ? "#f4e3c2" : "#d9ecf5"; x.fillRect(0, 0, w, hh); fitText(x, sd < 0 ? "冬の岡山フェア" : "晴れの国 おかやま", w / 2, hh * 0.38, w * 0.85, 22, sd < 0 ? "#8a3b12" : "#1d5fb8"); fitText(x, sd < 0 ? "白桃・マスカット・デミカツ" : "4F フードコートで", w / 2, hh * 0.68, w * 0.85, 14, "#333", "normal"); })), roughness:0.6, em:0.3 }));
+      col.push({ x0:-1.75, x1:1.75, z0:z0 - 1.6 - EL - 1, z1:z0 - 1.8 });
+      acts.push({ k:"mallup", lab:"エスカレーターで 4 階（フードコート）へ", x:-1.1, z:z0 - 0.6, r:1.6 }); }
     // 案内板（入口の近く）
     { // フロアガイド: 紺の板に、通路の図（店の番号）と店の一覧を描く
       const list = TEN.map(t => t[1]);
       const dm = new T.MeshBasicMaterial({ map:once("t:mallguide", () => canvasTex(384, 576, (x, w, hh) => { x.fillStyle = "#1d2a3a"; x.fillRect(0, 0, w, hh);
         fitText(x, "フロアガイド 1F", w / 2, 34, w - 30, 30, "#ffffff"); fitText(x, "現在地 ●", w / 2, 70, w - 30, 18, "#ffd54a", "normal");
         const mx = 40, my = 96, mw = w - 80, mh = 230; x.fillStyle = "#e9e5dc"; x.fillRect(mx + mw * 0.38, my, mw * 0.24, mh);   // 通路
-        x.fillStyle = "#f2c94c"; x.fillRect(mx + mw * 0.38, my, mw * 0.24, mh * 0.16); fitText(x, "フードコート", mx + mw / 2, my + mh * 0.08, mw * 0.5, 13, "#3a2a00");
+        x.fillStyle = "#f2c94c"; x.fillRect(mx + mw * 0.38, my, mw * 0.24, mh * 0.16); fitText(x, "エスカレーター（4F フードコート）", mx + mw / 2, my + mh * 0.08, mw * 0.5, 13, "#3a2a00");
         for(let k = 0; k < 9; k++) for(const sd of [0, 1]){ const n = sd * 10 + k + 1, yy = my + mh * 0.18 + k * mh * 0.09; x.fillStyle = "#3d5a80"; x.fillRect(sd ? mx + mw * 0.64 : mx, yy, mw * 0.34, mh * 0.08); fitText(x, String(n), sd ? mx + mw * 0.81 : mx + mw * 0.17, yy + mh * 0.04, 40, 12, "#ffffff"); }
         x.fillStyle = "#ffd54a"; x.beginPath(); x.arc(mx + mw * 0.58, my + mh - 8, 6, 0, Math.PI * 2); x.fill();
         x.textAlign = "left"; x.font = "15px sans-serif"; x.fillStyle = "#ffffff"; list.forEach((nm, i) => { x.fillText((i + 1) + ". " + nm, i < 6 ? 22 : w / 2 + 6, 360 + (i % 6) * 30, w / 2 - 28); });
-        fitText(x, "お手洗い・授乳室はフードコート横", w / 2, hh - 24, w - 30, 14, "#cfd8e3", "normal"); })) });
+        fitText(x, "4F フードコート・2F／3F は準備中", w / 2, hh - 24, w - 30, 14, "#cfd8e3", "normal"); })) });
       plane(1.2, 1.8, W2 - 1.16, 1.35, -6, -Math.PI / 2, dm); box(0.2, 2.2, 1.4, W2 - 1.05, 1.1, -6, darkM, true, true); box(0.06, 0.1, 1.4, W2 - 1.17, 2.24, -6, metalM);
       acts.push({ k:"malldir", lab:"フロアガイドを見る", x:W2 - 2.2, z:-6, r:1.3 }); }
     flush();
-    return { kind:"mall", name, g, col, acts, staff, b:{ x0:-FW, x1:FW, z0:-L - FC, z1:-0.3 }, start:{ x:0, z:-1.8, yaw:0, pitch:-0.04 }, count:0, tenants:TEN.map(t => t[1] + "（" + t[4] + "）") };
+    return { kind:"mall", floor:1, name, g, col, acts, staff, b:{ x0:-FW, x1:FW, z0:-L - EH + 0.5, z1:-0.3 }, start:{ x:0, z:-1.8, yaw:0, pitch:-0.04 }, esc:{ x:1.1, z:-L - 0.5, yaw:Math.PI, pitch:-0.05 }, count:0, tenants:TEN.map(t => t[1] + "（" + t[4] + "）") };
+    /* v264: エスカレーター（見た目だけ。乗ると階を移る）。x の位置・下の端の z・向き（-1 で奥へ上る）・下と上の高さ */
+    function escal(x, zb, dir, y0, y1, up){ const n = Math.round((y1 - y0) / Math.tan(30 * Math.PI / 180) / 0.4), len = (y1 - y0) / Math.tan(30 * Math.PI / 180), stepM = MQ({ color:0x3b3e42, roughness:0.45, metalness:0.3, em:0.1 }), sideM = MQ({ color:0xc7cbcf, roughness:0.3, metalness:0.4, em:0.2 }), railM = MQ({ color:0x16171a, roughness:0.4, em:0.06 });
+      for(let i = 0; i < n; i++){ const t = (i + 0.5) / n, z = zb + dir * len * t, y = y0 + (y1 - y0) * t; box(1.0, 0.05, 0.4, x, y, z, stepM); box(1.0, 0.2, 0.03, x, y - 0.1, z - dir * 0.2, stepM); }
+      for(const e of [0, len]) box(1.1, 0.03, 0.9, x, (e ? y1 : y0) + 0.015, zb + dir * (e + (e ? 0.45 : -0.45)), sideM);   // 乗り口・降り口のくし板
+      const ang = Math.atan2(y1 - y0, len), mid = zb + dir * len / 2, ym = (y0 + y1) / 2, sl = Math.hypot(len, y1 - y0);
+      const balM = MQ({ color:0xdfe3e6, roughness:0.25, metalness:0.15, em:0.26 }), cy = Math.cos(ang);
+      for(const sd of [-0.56, 0.56]){ const p = box(0.07, 0.9, sl, x + sd, ym + 0.45 / cy, mid, balM, false, true); p.rotation.x = -dir * ang;   // 側面の板（乳白）
+        const r = box(0.1, 0.07, sl, x + sd, ym + 0.93 / cy, mid, railM, false, true); r.rotation.x = -dir * ang;   // 手すり（板の上にのる）
+        const b = box(0.12, 0.6, sl, x + sd, ym - 0.15, mid, sideM, false, true); b.rotation.x = -dir * ang; }
+      const under = box(1.3, 0.5, sl, x, ym - 0.45, mid, sideM, false, true); under.rotation.x = -dir * ang;
+      plane(0.8, 0.22, x, y0 + 2.3, zb + 0.9 * -dir, dir < 0 ? 0 : Math.PI, sign("escs" + (up ? "u" : "d") + x, 0.8, 0.22, up ? "上り ↑" : "下り ↓", up ? "#1d8a4a" : "#b02a2a", "#ffffff")); }
+    /* v264: 4 階（フードコート 晴れの国ダイニング）。1 階の奥のエスカレーターで上がった所。実物（イオンモール岡山の公式案内）も 4 階にある */
+    function mall4F(){
+      const fT4 = floorT.clone(); fT4.needsUpdate = true; fT4.repeat.set((2 * FW) / 1.2, FC / 1.2); const fM4 = MQ({ map:fT4, color:0xc9c3b8, roughness:0.38, metalness:0, envMapIntensity:0.25, em:0.12 });
+      const fl4 = new T.Mesh(new T.PlaneGeometry(2 * FW, FC), fM4); fl4.rotation.x = -Math.PI / 2; fl4.position.set(0, 0, -L - FC / 2); g.add(fl4);
+      const ce4 = new T.Mesh(new T.PlaneGeometry(2 * FW, FC), ceilM2); ce4.rotation.x = Math.PI / 2; ce4.position.set(0, H + 1.2, -L - FC / 2); g.add(ce4);
+      // 降り口（エスカレーターの上の端）: 手前の床・両横の壁・吹き抜けの手すり。下は暗い穴
+      const z0 = -L, zl = z0 + 2.2, zw = zl + EL + 1.0;
+      { const pl = new T.Mesh(new T.PlaneGeometry(2 * W2, 2.2), fM4); pl.rotation.x = -Math.PI / 2; pl.position.set(0, 0, z0 + 1.1); g.add(pl); }
+      for(const sd of [-1, 1]) box(0.2, H + 1.2, zw - z0, sd * (W2 + 0.1), (H + 1.2) / 2, (z0 + zw) / 2, wallM);
+      box(2 * W2, H + 1.2, 0.2, 0, (H + 1.2) / 2, zw + 0.1, wallM); { const c = new T.Mesh(new T.PlaneGeometry(2 * W2, zw - z0), ceilM); c.rotation.x = Math.PI / 2; c.position.set(0, H + 1.2, (z0 + zw) / 2); g.add(c); }
+      box(2 * W2, 0.2, zw - zl, 0, -H - 0.1, (zl + zw) / 2, MQ({ color:0x15171a, roughness:0.9, em:0.02 }));
+      for(const x of [-W2 + 0.4, W2 - 0.4]) box(0.3, 1.0, zw - zl, x, 0.5, (zl + zw) / 2, MQ({ color:0xe9e5dd, roughness:0.4, em:0.25 }), true);
+      for(const [a, b] of [[-W2, -1.75], [-0.45, 0.45], [1.75, W2]]){ box(b - a, 1.05, 0.06, (a + b) / 2, 0.53, zl, glassM, false, true); box(b - a, 0.05, 0.08, (a + b) / 2, 1.08, zl, metalM); }   // 手すりはエスカレーターの乗り口をあける
+      col.push({ x0:-W2, x1:W2, z0:zl, z1:zw + 1 });
+      escal(-1.1, zl, 1, 0, -H - 0.3, false); escal(1.1, zl, 1, 0, -H - 0.3, true);
+      for(const sd of [-1, 1]) box(0.7, H + 1.2, 0.3, sd * (W2 + 0.35), (H + 1.2) / 2, z0, wallM); box(2 * FW, 1.2, 0.2, 0, H + 0.6, z0, wallM);   // 降り口とフードコートの境のすき間（外が見えていた）をふさぐ
+      plane(8, 1.0, 0, H + 0.6, z0 + 0.12, 0, sign("fc4", 8, 1.0, "4F フードコート 晴れの国ダイニング", "#7b2a8a", "#ffffff", "11:00〜22:00（ご注文は 21:30 まで）"));
+      plane(3.2, 0.5, 0, 2.7, zw - 0.02, Math.PI, sign("esc4", 3.2, 0.5, "↓ 1F 出口・専門店", "#1f2f4a", "#ffffff"));
+      acts.push({ k:"out", lab:"エスカレーターで 1 階へ", x:-1.1, z:zl - 0.6, r:1.4 });
+    /* フードコート（奥）: 店のカウンター 5 つと、テーブル・いす */
+      { const z0 = -L, z1 = -L - FC;
+        box(0.2, H + 1.2, FC, -FW - 0.1, (H + 1.2) / 2, (z0 + z1) / 2, wallM); box(0.2, H + 1.2, FC, FW + 0.1, (H + 1.2) / 2, (z0 + z1) / 2, wallM);
+        for(const x of [-FW / 2 - W2 / 2 - 0.5, FW / 2 + W2 / 2 + 0.5]) box(FW - W2, H, 0.2, x, H / 2, z0, wallM);
+        plane(8, 1.0, 0, H + 0.6, z0 - 0.12, Math.PI, sign("fc", 8, 1.0, "フードコート 晴れの国ダイニング", "#ffffff", "#7b2a8a", "11:00〜22:00"));
+        const SH = [["udon", "讃岐うどん 瀬戸屋", "#1e5aa8"], ["teishoku", "定食 おかやま食堂", "#8a3b12"], ["curry", "カレーのビッグ", "#d4881a"], ["demikatsu", "デミカツ丼 桃丼", "#5b2a12"], ["parfait", "白桃パフェ 晴れ桃", "#e7798f"]];
+        const cw = (2 * FW - 2) / SH.length;
+        box(2 * FW, H + 1.2, 0.2, 0, (H + 1.2) / 2, z1 - 0.1, wallM);   // 奥の壁（カウンターの上に外の町が見えないように）
+        SH.forEach((s, i) => { const x = -FW + 1 + cw * (i + 0.5), zb = z1 + 0.1;
+          box(cw - 0.3, H, 2.6, x, H / 2, zb + 1.3 - 0.05, MQ({ color:new T.Color(s[2]).lerp(new T.Color(0xffffff), 0.7).getHex(), roughness:0.8, em:0.28 }), true);
+          plane(cw - 0.6, 0.9, x, 3.4, zb + 2.62, 0, sign("fcs" + i, cw - 0.6, 0.9, s[1], s[2], "#ffffff"));
+          box(cw - 0.6, 1.0, 0.5, x, 0.5, zb + 3.0, MQ({ color:0xf4f1ea, roughness:0.4, em:0.3 }), true); box(cw - 0.5, 0.04, 0.6, x, 1.02, zb + 3.0, MQ({ color:0xd8d0c2, roughness:0.2, em:0.3 }));
+          plane(cw - 0.8, 0.6, x, 2.4, zb + 2.63, 0, sign("fcm" + i, cw - 0.8, 0.6, s[0] === "parfait" ? "パフェ・ソフト" : "メニュー", "#222222", "#ffe7b0"));
+          acts.push({ k:"mallfood", cat:s[0], lab:s[1] + "で注文する", x, z:zb + 3.9, r:1.3 }); staff.push({ x, z:zb + 2.5, yaw:0, seed:300 + i * 7, sex:i % 2 ? "f" : "m" }); });
+        // テーブルといす（同じ形をまとめて描く）
+        const tops = [], legs = [], chairs = [];
+        for(let r = 0; r < 4; r++) for(let c = 0; c < 6; c++){ const x = -FW + 3 + c * ((2 * FW - 6) / 5), z = z0 - 3.5 - r * 3.6; tops.push([x, z]); for(const s of [-0.7, 0.7]) chairs.push([x, z + s]); col.push({ x0:x - 0.55, x1:x + 0.55, z0:z - 0.45, z1:z + 0.45 }); }
+        for(const [x, z] of tops) acts.push({ k:"mallseat", lab:"空いている席に座る", x, z:z + 0.75, r:0.9 });   // v264: 料理を受け取ったら座って食べる
+      ims(new T.BoxGeometry(1.1, 0.04, 0.8), MQ({ color:0xcbb79a, roughness:0.5, em:0.2 }), tops, 0.72); ims(new T.BoxGeometry(0.08, 0.7, 0.08), darkM, tops, 0.35); { const seatM = MQ({ color:0x7b2a8a, roughness:0.6, em:0.2 }), legM = MQ({ color:0x9a9a98, roughness:0.35, metalness:0.4, em:0.18 });
+          for(const [x, z] of chairs){ const out = Math.sign(z - (tops.find(t => Math.abs(t[0] - x) < 0.01 && Math.abs(t[1] - z) < 0.8) || [x, z])[1]) || 1;
+            box(0.42, 0.05, 0.4, x, 0.45, z, seatM); box(0.42, 0.42, 0.05, x, 0.7, z + out * 0.19, seatM);
+            for(const dx of [-0.18, 0.18]) for(const dz of [-0.16, 0.16]) box(0.025, 0.45, 0.025, x + dx, 0.225, z + dz, legM); } }
+        { const p2 = []; for(let z = z0 - 2; z > z1 + 4; z -= 3) for(let x = -FW + 3; x <= FW - 3; x += 3.6) p2.push([x, z]); ims(new T.CircleGeometry(0.1, 16), lightM, p2, H + 1.188, Math.PI / 2); ims(new T.RingGeometry(0.1, 0.14, 16), metalM, p2, H + 1.19, Math.PI / 2); }
+        // テーブルの上の細かいもの: 番号札・紙ナプキン入れ
+        ims(new T.BoxGeometry(0.06, 0.12, 0.02), MQ({ color:0xffffff, roughness:0.6, em:0.4 }), tops.map(t => [t[0] + 0.35, t[1]]), 0.8);
+        ims(new T.BoxGeometry(0.1, 0.08, 0.06), darkM, tops.map(t => [t[0] - 0.35, t[1]]), 0.78);
+        // 返却口・お冷やの給水機・子ども用いす・手洗い
+        { const rx = FW - 1.2, rz = z0 - 2.0; box(1.4, 1.0, 2.6, rx, 0.5, rz, MQ({ color:0xe9e5dd, roughness:0.4, em:0.28 }), true); box(1.4, 0.04, 2.6, rx, 1.02, rz, metalM);
+          acts.push({ k:"malltray", lab:"食器を返却口に返す", x:rx - 1.1, z:rz, r:1.2 });
+        plane(2.2, 0.4, rx - 0.71, 1.5, rz, -Math.PI / 2, sign("tray", 2.2, 0.4, "食器返却口  ありがとうございます", "#7b2a8a", "#ffffff")); box(1.0, 0.5, 2.2, rx, 1.6, rz, MQ({ color:0x3a3a3a, roughness:0.5, em:0.12 }));
+          const wx = -FW + 1.0, wz = z0 - 2.0; box(0.6, 1.3, 0.5, wx, 0.65, wz, metalM, true); box(0.5, 0.35, 0.5, wx, 1.48, wz, MQ({ color:0xdde9f2, roughness:0.2, em:0.4, transparent:true, opacity:0.85 }));
+          plane(0.9, 0.24, wx + 0.31, 1.0, wz, Math.PI / 2, sign("water", 0.9, 0.24, "お冷や・お茶（無料）", "#ffffff", "#1d5fb8"));
+          for(let i = 0; i < 3; i++){ box(0.4, 0.9, 0.4, -FW + 1.0, 0.45, wz - 1.2 - i * 0.5, MQ({ color:0xd8b47a, roughness:0.6, em:0.22 })); }
+          col.push({ x0:-FW, x1:-FW + 1.25, z0:wz - 2.6, z1:wz - 0.9 }); }
+        // 各店のカウンターの上: 呼び出しベル（受信機）と、メニューの写真
+        SH.forEach((s, i) => { const x = -FW + 1 + cw * (i + 0.5), zb = z1 + 0.1; for(let k = 0; k < 5; k++) box(0.09, 0.03, 0.12, x - 1.0 + k * 0.16, 1.055, zb + 3.0, darkM);
+          for(let k = 0; k < 4; k++) plane(0.46, 0.34, x - 0.81 + k * 0.54, 1.62, zb + 2.63, 0, MQ({ map:once("t:fcph" + s[0] + k, () => canvasTex(92, 68, (q, w, hh) => { q.fillStyle = "#fbf6ea"; q.fillRect(0, 0, w, hh); q.fillStyle = s[2]; q.beginPath(); q.ellipse(w / 2, hh * 0.45, w * 0.32, hh * 0.28, 0, 0, Math.PI * 2); q.fill(); q.fillStyle = "rgba(255,255,255,.5)"; q.beginPath(); q.ellipse(w * 0.42, hh * 0.38, w * 0.1, hh * 0.07, 0, 0, Math.PI * 2); q.fill(); q.fillStyle = "#333"; q.font = "bold 12px sans-serif"; q.textAlign = "center"; q.fillText(String(500 + k * 120 + i * 30) + "円", w / 2, hh - 6); })), roughness:0.6, em:0.45 })); }); }
+      flush();
+      return { kind:"mall", floor:4, name, g, col, acts, staff, b:{ x0:-FW, x1:FW, z0:-L - FC + 0.3, z1:zl - 0.3 }, start:{ x:1.1, z:zl - 0.9, yaw:0, pitch:-0.04 }, esc:{ x:1.1, z:zl - 0.9, yaw:0, pitch:-0.04 }, count:0, tenants:[] }; }
   }
   /* 描き方を先に作っておく: 店で使う材質の種類を 1 つずつ、見えないほど小さく画面の前に置き、数コマ描いてから外す（準備の画面の間に済ませる） */
   function warm(){ const g = new T.Group(); g.name = "lifeWarm"; const q = new T.BoxGeometry(1, 1, 1);
@@ -3576,12 +3620,12 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     for(const a of place.acts){ const dx = a.x - IN.x, dz = a.z - IN.z, d = Math.hypot(dx, dz); if(d >= a.r + 0.3) continue; const dot = d > 0.05 ? (dx * fx + dz * fz) / d : 1; const sc = d - dot * 1.2; if(sc < bs){ bs = sc; best = a; } } return best; }
   function actsRender(){ const n = nearAct(); { const sp = el("life-shop"); if(sp && !sp.hidden && !n) shopPanel(false); }   // 棚・レジ・ATM から離れたら札を閉じる
     const key = (n ? n.k + (n.cat || "") : "") + IN.light + IN.curtain + IN.boxes + basket.length + (place && place.kind); if(key === actsKey) return; actsKey = key;
-    const L = place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", "外に出る"]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
+    const L = place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", "外に出る"]] : place && place.floor === 4 ? [["out", "1 階へ（エスカレーター）"]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
     const bk = place && place.kind !== "home" && basket.length ? '<b>かご: ' + basket.reduce((a, q) => a + q.n, 0) + " 点 " + yen(basketTotal()) + "</b>" : "";
     box.innerHTML = bk + (n ? '<button type="button" class="hot" data-act="' + n.k + (n.cat ? ":" + n.cat : "") + '">F：' + esc(n.lab) + "</button>" : "<b>近くの物に寄ると使えます</b>") + L.filter(q => !n || q[0] !== n.k).map(q => '<button type="button" data-act="' + q[0] + '">' + q[1] + "</button>").join(""); }
   function act(k){
     const [kk, cat] = String(k).split(":");
-    if(kk === "out") return leavePlace();
+    if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } return leavePlace(); }
     if(place && place.kind !== "home") return shopAct(kk, cat);
     if(kk === "sleep") return sleep();
     if(kk === "light"){ IN.light = !IN.light; setLights(); actsKey = ""; return; }
@@ -3819,13 +3863,34 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function enterMall(s){ const t = mallHour(); if(t < 10 || t >= 22){ toast(s.name + " は閉まっています（専門店 10:00〜21:00、レストラン 11:00〜22:00）。", 4200); return; }
     const w = Walk.where; if(!w) return; const pl = LifeStore.buildMall(s.name, { CATS, putGLB }); pl.door = { x:w.x, y:Walk.life.y, z:w.z, yaw:Walk.life.yaw - Math.PI }; pl.shop = null; pl.spot = s;
     enterPlace(pl); chime(); const first = !(P.mem || []).some(m => m.n === s.name); if(first){ memAdd(s.name, "はじめて来た"); moodAdd(8); }
-    toast("ようこそ " + s.name + " へ。奥にフードコート、両側にお店があります。", 4200); }
+    toast("ようこそ " + s.name + " へ。両側にお店、奥のエスカレーターで 4 階のフードコートへ行けます。", 4200); }
+  /* v264: モールの階を移る（1 階 ⇔ 4 階）。どちらも同じ入口（door）につながっていて、1 階から外へ出る */
+  let tray = null, trayBack = false;
+  function mallFloor(n){ const pl0 = place; if(!pl0 || pl0.kind !== "mall" || pl0.floor === n) return;
+    if(n === 1 && tray){ toast(tray.pick ? "受け取った料理を席で食べてから降りましょう。" : "注文した料理がまだです。ベルが鳴ったら受け取って、席で食べてから降りましょう。", 4200); return; }
+    fade(true, n === 4 ? "エスカレーターで 4 階へ…" : "エスカレーターで 1 階へ…");
+    setTimeout(() => { let pl; try { pl = LifeStore.buildMall(pl0.name, { CATS, putGLB }, n); } catch(e){ console.warn("mall floor", e); fade(false); toast("この階を作れませんでした。"); return; }
+      pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(staffC) staffC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); trayBack = false;
+      enterPlace(pl, pl.esc); fade(false); if(n === 4){ const first = !(P.mem || []).some(m => m.n === "4F フードコート"); if(first) memAdd("4F フードコート", "エスカレーターで上がった"); toast("4 階 フードコート 晴れの国ダイニング。カウンターで注文すると呼び出しベルを渡されます。", 5200); } }, 700); }
   function mallAct(k, cat){ const t = mallHour();
-    if(k === "malldir"){ toast("フロアガイド（1 階）: " + (place.tenants || []).join("・") + "・奥にフードコート（11:00〜22:00）。お店の名前はシミュレーター用の架空の名前です。", 9000); return true; }
+    if(k === "malldir"){ toast("フロアガイド（1 階）: " + (place.tenants || []).join("・") + "・奥のエスカレーターで 4 階のフードコートへ（11:00〜22:00）。2・3 階はまだ作っていません。お店の名前はシミュレーター用の架空の名前です。", 9000); return true; }
+    if(k === "mallup"){ mallFloor(4); return true; }
+    if(k === "mallseat"){ if(!tray || !tray.pick){ toast(tray ? "料理ができたら、カウンターで受け取ってから座りましょう。" : "空いている席です。カウンターで注文して、料理を受け取ったら座って食べられます。"); return true; }
+      const m = MEALS.find(v => v.id === tray.id); tray = null; if(m){ P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6); d1("eat"); }
+      chime(); toast((m ? m.n : "料理") + " を席で食べました。ごちそうさまでした。食器は返却口へ。", 4200); trayBack = true; hudTick(true); save("meal"); return true; }
+    if(k === "malltray"){ if(trayBack){ trayBack = false; moodAdd(2); toast("食器を返却口に返しました。「ありがとうございます」"); } else toast("食器返却口です。食べ終わったトレーをここに返します。"); return true; }
     if(k === "mallcloth"){ if(t < 10 || t >= 21){ toast("服の店は 10:00〜21:00 です。"); return true; } mallPanel(place.spot, { only:"cloth" }); return true; }
     if(k === "mallfood"){ const m = MEALS.find(v => v.id === cat); if(!m) return true; const open = m.cafe ? t >= 10 && t < 21 : t >= 11 && t < 21.5;
       if(!open){ toast(m.cafe ? "カフェは 10:00〜21:00 です。" : "フードコートの注文は 11:00〜21:30 です。"); return true; }
       if(P.money < m.p){ toast("お金が足りません（" + yen(m.p) + "）。"); return true; }
+      // v264: 4 階のフードコートは、注文 → 呼び出しベル → 受け取り → 席で食べる（カフェ・パフェはその場で）
+      if(place.floor === 4 && !m.cafe){ if(tray && tray.id === m.id && tray.ready && !tray.pick){ tray.pick = true; toast("トレーを受け取りました。空いている席で食べましょう（席の前で F）。", 4200); return true; }
+        if(tray){ toast(tray.pick ? "受け取った料理を先に席で食べましょう。" : "注文した料理を待っています（呼び出しベルが鳴ったら、" + tray.shop + "で受け取ります）。"); return true; }
+        if(P.money < m.p){ toast("お金が足りません（" + yen(m.p) + "）。"); return true; }
+        const shop = ((place.acts || []).find(a => a.k === "mallfood" && a.cat === m.id) || { lab:"お店" }).lab.replace(/で注文する$/, "");
+        ask(m.n + "（" + yen(m.p) + "）を注文しますか？", "注文する", "やめる").then(ok => { if(!ok) return; P.money -= m.p; logMoney(place.name || "イオンモール岡山", -m.p, m.n); d1("buy");
+          tray = { id:m.id, shop, t0:performance.now(), ready:false, pick:false }; chime(); toast("お会計しました。呼び出しベルを受け取りました。鳴ったら " + shop + " のカウンターで受け取ります。", 5200); hudTick(true); save("order"); });
+        return true; }
       ask(m.n + "（" + yen(m.p) + "）を注文しますか？", "注文する", "やめる").then(ok => { if(!ok) return; P.money -= m.p; P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6);
         logMoney(place && place.name || "イオンモール岡山", -m.p, m.n); chime(); d1("buy"); d1("eat"); toast(m.n + (m.cafe ? " を飲みました。ほっとしました。" : " を食べました。ごちそうさまでした。"), 3800); hudTick(true); save("meal"); }); return true; }
     return false; }
@@ -4040,6 +4105,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(P && P.work && P.work.on){ workTickT = (workTickT || 0) + dt; if(workTickT > 1){ workTickT = 0; workTick(); } }
     if(mode === "setup"){ setupTick(dt); return; }
     playT += dt; if(!(P.work && P.work.on)) statTick(dt); hudTick(false);
+    if(tray && !tray.ready && performance.now() - tray.t0 > 18000){ tray.ready = true; chime(); setTimeout(chime, 350); toast("ピピピッ。呼び出しベルが鳴りました。" + tray.shop + " のカウンターで受け取りましょう（F）。", 5600); }
     if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; }
     else {
       const w = Walk.where, p = el("life-prompt") || (() => { const e = document.createElement("div"); e.id = "life-prompt"; e.hidden = true; e.addEventListener("click", () => promptGo()); document.body.appendChild(e); return e; })();
@@ -17198,7 +17264,8 @@ const Snd = (() => {
   }
   function jrDoorChime(k = 1){   // ドアの開閉の合図（チャイム 3 回）。v251: k で距離に合わせて小さく（徒歩で 40m 先でも同じ大きさだった）
     if(!ctx || !on || k < 0.02) return; const t = ctx.currentTime;
-    for(let k = 0; k < 3; k++) for(const [f, d] of [[1319, 0], [1047, 0.16]]){ const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f; const g = ctx.createGain(); const t0 = t + k * 0.42 + d;
+    // v264: 回数の変数が音の大きさ k と同じ名前で、1 回目の大きさが 0 になり、音の関数が例外を出して画面が止まっていた（JR のドアのそば）。回数は i にする
+    for(let i = 0; i < 3; i++) for(const [f, d] of [[1319, 0], [1047, 0.16]]){ const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = f; const g = ctx.createGain(); const t0 = t + i * 0.42 + d;
       g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.16 * k, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.38); o.connect(g).connect(sfxBus); o.start(t0); o.stop(t0 + 0.4); }
   }
   const hsMotorLv = 0.3;

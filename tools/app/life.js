@@ -629,12 +629,12 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     for(const a of place.acts){ const dx = a.x - IN.x, dz = a.z - IN.z, d = Math.hypot(dx, dz); if(d >= a.r + 0.3) continue; const dot = d > 0.05 ? (dx * fx + dz * fz) / d : 1; const sc = d - dot * 1.2; if(sc < bs){ bs = sc; best = a; } } return best; }
   function actsRender(){ const n = nearAct(); { const sp = el("life-shop"); if(sp && !sp.hidden && !n) shopPanel(false); }   // 棚・レジ・ATM から離れたら札を閉じる
     const key = (n ? n.k + (n.cat || "") : "") + IN.light + IN.curtain + IN.boxes + basket.length + (place && place.kind); if(key === actsKey) return; actsKey = key;
-    const L = place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", "外に出る"]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
+    const L = place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", "外に出る"]] : place && place.floor === 4 ? [["out", "1 階へ（エスカレーター）"]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
     const bk = place && place.kind !== "home" && basket.length ? '<b>かご: ' + basket.reduce((a, q) => a + q.n, 0) + " 点 " + yen(basketTotal()) + "</b>" : "";
     box.innerHTML = bk + (n ? '<button type="button" class="hot" data-act="' + n.k + (n.cat ? ":" + n.cat : "") + '">F：' + esc(n.lab) + "</button>" : "<b>近くの物に寄ると使えます</b>") + L.filter(q => !n || q[0] !== n.k).map(q => '<button type="button" data-act="' + q[0] + '">' + q[1] + "</button>").join(""); }
   function act(k){
     const [kk, cat] = String(k).split(":");
-    if(kk === "out") return leavePlace();
+    if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } return leavePlace(); }
     if(place && place.kind !== "home") return shopAct(kk, cat);
     if(kk === "sleep") return sleep();
     if(kk === "light"){ IN.light = !IN.light; setLights(); actsKey = ""; return; }
@@ -872,13 +872,34 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
   function enterMall(s){ const t = mallHour(); if(t < 10 || t >= 22){ toast(s.name + " は閉まっています（専門店 10:00〜21:00、レストラン 11:00〜22:00）。", 4200); return; }
     const w = Walk.where; if(!w) return; const pl = LifeStore.buildMall(s.name, { CATS, putGLB }); pl.door = { x:w.x, y:Walk.life.y, z:w.z, yaw:Walk.life.yaw - Math.PI }; pl.shop = null; pl.spot = s;
     enterPlace(pl); chime(); const first = !(P.mem || []).some(m => m.n === s.name); if(first){ memAdd(s.name, "はじめて来た"); moodAdd(8); }
-    toast("ようこそ " + s.name + " へ。奥にフードコート、両側にお店があります。", 4200); }
+    toast("ようこそ " + s.name + " へ。両側にお店、奥のエスカレーターで 4 階のフードコートへ行けます。", 4200); }
+  /* v264: モールの階を移る（1 階 ⇔ 4 階）。どちらも同じ入口（door）につながっていて、1 階から外へ出る */
+  let tray = null, trayBack = false;
+  function mallFloor(n){ const pl0 = place; if(!pl0 || pl0.kind !== "mall" || pl0.floor === n) return;
+    if(n === 1 && tray){ toast(tray.pick ? "受け取った料理を席で食べてから降りましょう。" : "注文した料理がまだです。ベルが鳴ったら受け取って、席で食べてから降りましょう。", 4200); return; }
+    fade(true, n === 4 ? "エスカレーターで 4 階へ…" : "エスカレーターで 1 階へ…");
+    setTimeout(() => { let pl; try { pl = LifeStore.buildMall(pl0.name, { CATS, putGLB }, n); } catch(e){ console.warn("mall floor", e); fade(false); toast("この階を作れませんでした。"); return; }
+      pl.door = pl0.door; pl.shop = null; pl.spot = pl0.spot; if(staffC) staffC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); trayBack = false;
+      enterPlace(pl, pl.esc); fade(false); if(n === 4){ const first = !(P.mem || []).some(m => m.n === "4F フードコート"); if(first) memAdd("4F フードコート", "エスカレーターで上がった"); toast("4 階 フードコート 晴れの国ダイニング。カウンターで注文すると呼び出しベルを渡されます。", 5200); } }, 700); }
   function mallAct(k, cat){ const t = mallHour();
-    if(k === "malldir"){ toast("フロアガイド（1 階）: " + (place.tenants || []).join("・") + "・奥にフードコート（11:00〜22:00）。お店の名前はシミュレーター用の架空の名前です。", 9000); return true; }
+    if(k === "malldir"){ toast("フロアガイド（1 階）: " + (place.tenants || []).join("・") + "・奥のエスカレーターで 4 階のフードコートへ（11:00〜22:00）。2・3 階はまだ作っていません。お店の名前はシミュレーター用の架空の名前です。", 9000); return true; }
+    if(k === "mallup"){ mallFloor(4); return true; }
+    if(k === "mallseat"){ if(!tray || !tray.pick){ toast(tray ? "料理ができたら、カウンターで受け取ってから座りましょう。" : "空いている席です。カウンターで注文して、料理を受け取ったら座って食べられます。"); return true; }
+      const m = MEALS.find(v => v.id === tray.id); tray = null; if(m){ P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6); d1("eat"); }
+      chime(); toast((m ? m.n : "料理") + " を席で食べました。ごちそうさまでした。食器は返却口へ。", 4200); trayBack = true; hudTick(true); save("meal"); return true; }
+    if(k === "malltray"){ if(trayBack){ trayBack = false; moodAdd(2); toast("食器を返却口に返しました。「ありがとうございます」"); } else toast("食器返却口です。食べ終わったトレーをここに返します。"); return true; }
     if(k === "mallcloth"){ if(t < 10 || t >= 21){ toast("服の店は 10:00〜21:00 です。"); return true; } mallPanel(place.spot, { only:"cloth" }); return true; }
     if(k === "mallfood"){ const m = MEALS.find(v => v.id === cat); if(!m) return true; const open = m.cafe ? t >= 10 && t < 21 : t >= 11 && t < 21.5;
       if(!open){ toast(m.cafe ? "カフェは 10:00〜21:00 です。" : "フードコートの注文は 11:00〜21:30 です。"); return true; }
       if(P.money < m.p){ toast("お金が足りません（" + yen(m.p) + "）。"); return true; }
+      // v264: 4 階のフードコートは、注文 → 呼び出しベル → 受け取り → 席で食べる（カフェ・パフェはその場で）
+      if(place.floor === 4 && !m.cafe){ if(tray && tray.id === m.id && tray.ready && !tray.pick){ tray.pick = true; toast("トレーを受け取りました。空いている席で食べましょう（席の前で F）。", 4200); return true; }
+        if(tray){ toast(tray.pick ? "受け取った料理を先に席で食べましょう。" : "注文した料理を待っています（呼び出しベルが鳴ったら、" + tray.shop + "で受け取ります）。"); return true; }
+        if(P.money < m.p){ toast("お金が足りません（" + yen(m.p) + "）。"); return true; }
+        const shop = ((place.acts || []).find(a => a.k === "mallfood" && a.cat === m.id) || { lab:"お店" }).lab.replace(/で注文する$/, "");
+        ask(m.n + "（" + yen(m.p) + "）を注文しますか？", "注文する", "やめる").then(ok => { if(!ok) return; P.money -= m.p; logMoney(place.name || "イオンモール岡山", -m.p, m.n); d1("buy");
+          tray = { id:m.id, shop, t0:performance.now(), ready:false, pick:false }; chime(); toast("お会計しました。呼び出しベルを受け取りました。鳴ったら " + shop + " のカウンターで受け取ります。", 5200); hudTick(true); save("order"); });
+        return true; }
       ask(m.n + "（" + yen(m.p) + "）を注文しますか？", "注文する", "やめる").then(ok => { if(!ok) return; P.money -= m.p; P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6);
         logMoney(place && place.name || "イオンモール岡山", -m.p, m.n); chime(); d1("buy"); d1("eat"); toast(m.n + (m.cafe ? " を飲みました。ほっとしました。" : " を食べました。ごちそうさまでした。"), 3800); hudTick(true); save("meal"); }); return true; }
     return false; }
@@ -1093,6 +1114,7 @@ body.life-setup #life-hud,body.life-setup #life-prompt{display:none}
     if(P && P.work && P.work.on){ workTickT = (workTickT || 0) + dt; if(workTickT > 1){ workTickT = 0; workTick(); } }
     if(mode === "setup"){ setupTick(dt); return; }
     playT += dt; if(!(P.work && P.work.on)) statTick(dt); hudTick(false);
+    if(tray && !tray.ready && performance.now() - tray.t0 > 18000){ tray.ready = true; chime(); setTimeout(chime, 350); toast("ピピピッ。呼び出しベルが鳴りました。" + tray.shop + " のカウンターで受け取りましょう（F）。", 5600); }
     if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; }
     else {
       const w = Walk.where, p = el("life-prompt") || (() => { const e = document.createElement("div"); e.id = "life-prompt"; e.hidden = true; e.addEventListener("click", () => promptGo()); document.body.appendChild(e); return e; })();
