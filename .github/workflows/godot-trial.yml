@@ -63,5 +63,5 @@ jobs:
           cd trialweb && split -b 24m -d -a 3 "$GITHUB_WORKSPACE/out/okayama_eki.glb" part_
           node -e "const fs=require('fs');const p=fs.readdirSync('.').filter(f=>f.startsWith('part_')).sort();fs.writeFileSync('parts.json',JSON.stringify({parts:p,bytes:p.reduce((a,f)=>a+fs.statSync(f).size,0)}))"
           cd .. && git checkout -q -b trial/godot-web && git add trialweb
-          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "trial: browser comparison page (${GODOT_TAG}) [skip ci]"
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "trial: browser comparison page (${GODOT_TAG})"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" trial/godot-web
