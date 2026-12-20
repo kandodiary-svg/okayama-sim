@@ -3082,6 +3082,7 @@ const Life = (() => {
      2 階より上の部屋は、外階段（マンションは階段室の入口）の下が入口。持っていない家（m・t・b1・b2）は、今までどおり近くの建物の入口を使う */
   const HOME_EXT = { h6:{ m:"apt2", unit:101 }, h1:{ m:"apt2", unit:201 }, h3:{ m:"apt2", unit:102 }, h4:{ m:"apt2", unit:203 }, h2:{ m:"apt5", unit:302 }, h5:{ m:"nagaya", unit:2 }, b3:{ m:"house2", unit:1 } };
   const EXT = {"apt2":{"col":[[-6.4,6.4,-3.6,2.2],[-6.35,-6.15,3.2,3.4],[-2.2,-2.0,3.2,3.4],[2.0,2.2,3.2,3.4],[7.75,7.95,3.2,3.4],[6.65,7.75,-1.4,2.3]],"doors":[{"fl":0,"x":-5.35,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":101},{"fl":0,"x":-2.15,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":102},{"fl":0,"x":1.05,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":103},{"fl":0,"x":4.25,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":104},{"fl":1,"x":-5.35,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":201},{"fl":1,"x":-2.15,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":202},{"fl":1,"x":1.05,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":203},{"fl":1,"x":4.25,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":204}],"spots":[{"k":"stair","x":7.2,"z":-2.8,"yaw":0.0}],"park":[{"x":-4.25,"z":7.3,"yaw":3.14},{"x":-1.75,"z":7.3,"yaw":3.14}],"xmin":-7.0,"xmax":8.8,"zback":-4.7,"zfront":10.0,"zfront0":4.8},"apt5":{"col":[[-7.5,7.5,-4.6,3.8],[-7.5,-7.1,4.75,5.1],[-0.2,0.2,4.75,5.1],[7.1,7.5,4.75,5.1],[7.5,10.1,1.2,4.8]],"doors":[{"fl":0,"x":-6.2,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":101},{"fl":0,"x":-2.5,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":102},{"fl":0,"x":1.3,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":103},{"fl":0,"x":5.0,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":104},{"fl":1,"x":-6.2,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":201},{"fl":1,"x":-2.5,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":202},{"fl":1,"x":1.3,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":203},{"fl":1,"x":5.0,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":204},{"fl":2,"x":-6.2,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":301},{"fl":2,"x":-2.5,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":302},{"fl":2,"x":1.3,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":303},{"fl":2,"x":5.0,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":304},{"fl":3,"x":-6.2,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":401},{"fl":3,"x":-2.5,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":402},{"fl":3,"x":1.3,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":403},{"fl":3,"x":5.0,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":404},{"fl":4,"x":-6.2,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":501},{"fl":4,"x":-2.5,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":502},{"fl":4,"x":1.3,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":503},{"fl":4,"x":5.0,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":504}],"spots":[{"k":"entry","x":8.8,"z":5.7,"yaw":3.14}],"park":[{"x":-3.75,"z":8.3,"yaw":3.14}],"xmin":-8.1,"xmax":10.7,"zback":-6.0,"zfront":11.1,"zfront0":6.1},"nagaya":{"col":[[-7.2,7.2,-3.1,3.1]],"doors":[{"fl":0,"x":-5.5,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":1},{"fl":0,"x":-0.7,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":2},{"fl":0,"x":4.1,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":3}],"spots":[],"park":[{"x":0.0,"z":6.1,"yaw":1.57}],"xmin":-7.9,"xmax":7.9,"zback":-4.1,"zfront":8.5,"zfront0":4.3},"house2":{"col":[[-5.75,3.35,-4.4,2.9]],"doors":[{"fl":0,"x":-3.95,"y":0.45,"z":3.9,"fz":2.95,"yaw":3.14,"unit":1}],"spots":[],"park":[{"x":-1.55,"z":5.9,"yaw":3.14},{"x":1.15,"z":5.9,"yaw":3.14}],"xmin":-6.35,"xmax":6.55,"zback":-5.2,"zfront":8.9,"zfront0":4.3}};
+  const outYaw = (d) => d.yaw + (d.ext ? Math.PI / 2 : Math.PI);   // 家から出た時の向き（建物を建てた家は、壁ぞいに向く。後ろからの視点が建物の中に入らない）
   const L2W = (lot, lx, lz) => { const c = Math.cos(lot.th), s = Math.sin(lot.th); return { x:lot.x + lx * c + lz * s, z:lot.z - lx * s + lz * c }; };
   // 空き地: 建物・車道・線路にかからず、ほぼ平らで、正面（駐車場の側）が車道に面している所。近い順に探す（full: 駐車場ぶんも、だめなら建物だけ）
   function lotFind(h, I){
@@ -3472,9 +3473,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       el("lf-prev").addEventListener("click", () => cyc(-1)); el("lf-nxt").addEventListener("click", () => cyc(1));
       el("lf-hair").addEventListener("input", (e) => { P.hair = Number(e.target.value); applyLook(); });
     }
-    u.querySelectorAll("[data-home]").forEach(b => b.addEventListener("click", () => { P.home = b.dataset.home; home = homeOf(P.home); door = findDoor(home); placeDoorMesh(); if(door) Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y); setup(step); }));
+    u.querySelectorAll("[data-home]").forEach(b => b.addEventListener("click", () => { P.home = b.dataset.home; home = homeOf(P.home); door = findDoor(home); placeDoorMesh(); if(door) Walk.life.teleport(door.x, door.z, outYaw(door), door.y); setup(step); }));
     if(nx) nx.addEventListener("click", () => { nameOk(); if(step === 0 && !P.name) return;
-      if(step < 3){ if(step === 1){ home = homeOf(P.home); door = findDoor(home); placeDoorMesh(); if(door) Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y); } setup(step + 1); return; }
+      if(step < 3){ if(step === 1){ home = homeOf(P.home); door = findDoor(home); placeDoorMesh(); if(door) Walk.life.teleport(door.x, door.z, outYaw(door), door.y); } setup(step + 1); return; }
       if(slotGet(slot)) ask("枠 " + slot + " の生活を新しい生活で上書きしますか？ 前の生活は消えます。", "上書きして始める").then(ok => { if(ok) startLife(); }); else startLife(); });
     preview = 0;
   }
@@ -3482,7 +3483,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const u = el("life-ui"); if(u) u.innerHTML = ""; document.body.classList.remove("life-setup"); mode = "out"; window.__camfix = null; restoreFov();
     home = homeOf(P.home); door = findDoor(home);
     const eki = P.start0 === "eki" ? ekiStart() : null;
-    if(eki) Walk.life.teleport(eki.x, eki.z, eki.yaw, eki.y); else if(door) Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y);
+    if(eki) Walk.life.teleport(eki.x, eki.z, eki.yaw, eki.y); else if(door) Walk.life.teleport(door.x, door.z, outYaw(door), door.y);
     P.d1 = { from:eki ? "eki" : "home", done:{}, hide:false };   // v263: 岡山の初日の案内（新しく始めた生活だけ）
     P.day = realDay(); P.d0 = P.day; P.proc = P.day; lastDay = P.day; statInit(); workInit(); P.ic = undefined; icInit(); try { Walk.life.onRide(onRide); } catch(e){} P.proc = P.day; loadShops(); hud(); placeDoorMesh(); save("start");
     const u2 = new URL(location.href); u2.searchParams.set("life", String(slot)); u2.searchParams.delete("fresh"); history.replaceState(null, "", u2);
@@ -3587,7 +3588,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       if(k === "house"){ housePanel(); return; }
       if(k === "save"){ toast(save("manual") ? "枠 " + slot + " に保存しました。" : "保存できませんでした（ブラウザの保存領域がいっぱいか、使えません）。"); }
       else if(k === "exp"){ save("manual"); exportSlot(slot); }
-      else if(k === "home" && door){ fade(true, "家へ帰ります…"); setTimeout(() => { Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y); fade(false); }, 900); }
+      else if(k === "home" && door){ fade(true, "家へ帰ります…"); setTimeout(() => { Walk.life.teleport(door.x, door.z, outYaw(door), door.y); fade(false); }, 900); }
       else if(k === "menu"){ if(save("menu")){ location.href = "./"; } else { toast("保存できませんでした（ブラウザの保存の空きが足りないかもしれません）。メニューには戻らず、このまま続けます。", 6500); } } };
   }
 
@@ -3596,7 +3597,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(!P || !P.name) return false;
     const day = P.day + Math.floor(S.clock / 86400), clock = ((S.clock % 86400) + 86400) % 86400;
     const w = Walk.where, inside = mode === "in" && place && place.kind === "home", inShop = mode === "in" && place && place.kind !== "home";
-    const pos = inside ? { in:true } : inShop ? { x:place.door.x, z:place.door.z, y:place.door.y, yaw:place.door.yaw + Math.PI } : w && !Walk.life.busy ? { x:+w.x.toFixed(2), z:+w.z.toFixed(2), y:+Walk.life.y.toFixed(2), yaw:+Walk.life.yaw.toFixed(3) } : door ? { x:door.x, z:door.z, y:door.y, yaw:door.yaw + Math.PI } : null;
+    const pos = inside ? { in:true } : inShop ? { x:place.door.x, z:place.door.z, y:place.door.y, yaw:outYaw(place.door) } : w && !Walk.life.busy ? { x:+w.x.toFixed(2), z:+w.z.toFixed(2), y:+Walk.life.y.toFixed(2), yaw:+Walk.life.yaw.toFixed(3) } : door ? { x:door.x, z:door.z, y:door.y, yaw:outYaw(door) } : null;
     const d = Object.assign({}, P, { day, clock, pos, saved:Date.now(), play:Math.round(P.play + playT) });
     delete d._door; playT = 0; P.play = d.play;
     return slotPut(slot, d);   // P.day はこの回の始まりの日のまま（S.clock は始まりからの通しの秒。運行が使うので書き換えない）
@@ -3776,7 +3777,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const pl = place; mode = "out"; document.body.classList.remove("life-indoor"); indoorUI(false); shopPanel(false); window.__camfix = null; restoreFov();
     if(pl && pl.g.parent) pl.g.parent.remove(pl.g);
     place = null; indoorLight(false);   // 空の光を外の時間帯の値に戻す
-    if(pl) Walk.life.teleport(pl.door.x, pl.door.z, pl.door.yaw + Math.PI, pl.door.y);
+    if(pl) Walk.life.teleport(pl.door.x, pl.door.z, outYaw(pl.door), pl.door.y);
     if(pl && pl.kind !== "home" && basket.length){ basket.length = 0; toast("かごの品物は棚に戻しました（お会計の前に店を出たので）。"); }
     save("leave"); hudTick(true); d1Render(true);
   }
@@ -4308,7 +4309,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       P.bank += back; if(P.own) logMoney("持ち家の売却", back, "銀行へ"); P.own = null; P.bank -= c; logMoney(o.town + " へ引っ越し", -c, o.price ? "頭金・諸費用" : "初期費用");
       if(o.price) P.own = { id:o.id, price:o.price, bal:Math.round(o.price * 0.9), m:loanMonthly(o.price * 0.9) };
       P.home = o.id; home = o; door = findDoor(o); room = null; roomBaked = null; P.boxes = 3; placeDoorMesh(); el("life-shop").hidden = true;
-      fade(true, "引っ越し中…"); setTimeout(() => { if(door) Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y); fade(false); }, 1200);
+      fade(true, "引っ越し中…"); setTimeout(() => { if(door) Walk.life.teleport(door.x, door.z, outYaw(door), door.y); fade(false); }, 1200);
       memAdd(o.price ? "家を買った" : "引っ越し", o.town + "・" + o.lay); msgAdd(o.price ? "不動産屋" : "大家さん", o.price ? "ご購入ありがとうございました。鍵をお渡しします。住宅ローンは毎月 27 日に引き落とされます。" : "ようこそ。ごみ出しの日は玄関の掲示板にあります。困ったことがあれば連絡してください。");
       xpAdd(o.price ? 400 : 150, o.price ? "家を買った" : "引っ越し"); save("move"); hudTick(true); }); }
   /* ---------- v270: 家具・インテリア（ネット通販で買い、次の日に届く。家の決まった場所に置く） ----------
@@ -4407,7 +4408,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     fade(true, d.n + " へ運転中…（約 " + d.min + " 分・" + L.toFixed(1) + " km）"); if(carG) carG.visible = false;
     setTimeout(() => { if(!d.home && !arrivePt(d.x, d.z)){ fade(false); C.gas -= Math.round(liters * GAS); C.km -= L; carMesh(); toast(d.n + " のまわりに車を止められる所が見つかりませんでした。ほかの行き先を選んでください。", 5200); return; }
       Clock.skipTo(S.clock + d.min * 60); let at = null;
-      if(d.home){ C.at = null; C.paid = 0; at = carHomeSpot(); Walk.life.teleport(door.x, door.z, door.yaw + Math.PI, door.y); }
+      if(d.home){ C.at = null; C.paid = 0; at = carHomeSpot(); Walk.life.teleport(door.x, door.z, outYaw(door), door.y); }
       else { const p = arrivePt(d.x, d.z), ax = p ? p.x : d.x, az = p ? p.z : d.z, sp = carSpot(ax, az, p); C.at = sp || { x:ax, z:az, yaw:0, hide:true }; C.paid = d.pay ? S.clock : 0; at = C.at;
         if(p) Walk.life.teleport(p.x, p.z, Math.atan2(d.x - p.x, d.z - p.z), p.y); }
       statAdd2(-1, -Math.min(10, d.min / 6)); xpAdd(Math.min(20, 4 + Math.round(L * 2)), "運転"); carMesh(); fade(false);
@@ -4749,12 +4750,12 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(mode === "setup"){ setupTick(dt); return; }
     playT += dt; if(!(P.work && P.work.on)) statTick(dt); hudTick(false); storyTick(dt);
     if(tray && !tray.ready && performance.now() - tray.t0 > 18000){ tray.ready = true; chime(); setTimeout(chime, 350); toast("ピピピッ。呼び出しベルが鳴りました。" + tray.shop + " のカウンターで受け取りましょう（F）。", 5600); }
-    if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; if(carG && carG.visible) carG.visible = false; if(navMesh && navMesh.visible) navMesh.visible = false; }
+    if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; if(carG && carG.visible) carG.visible = false; if(navMesh && navMesh.visible) navMesh.visible = false; if(extG && extG.visible) extG.visible = false; }
     else if(mode === "drive"){ driveTick(dt); navTick(dt); }
     else {
       const w = Walk.where, p = el("life-prompt") || (() => { const e = document.createElement("div"); e.id = "life-prompt"; e.hidden = true; e.addEventListener("click", () => promptGo()); document.body.appendChild(e); return e; })();
       shopScanT += dt; if(shopScanT > 0.4){ shopScanT = 0; shopScan(); spotScan(); carMesh(); extNight(false); }
-      navTick(dt);
+      navTick(dt); if(extG && !extG.visible) extG.visible = true;
       if(d1On()){ d1T += dt; if(d1T > 0.2){ d1T = 0; if(w && door && P.d1.from === "eki" && !P.d1.done.arrive && Math.hypot(w.x - door.x, w.z - door.z) < 12) d1("arrive"); d1Render(false); } }
       const nearHome = !!(w && door && !Walk.life.busy && Math.hypot(w.x - door.x, w.z - door.z) < 2.4);
       const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "chika" ? "へ下りる" : nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : nearCar() ? "車に乗って出かける" : "";
