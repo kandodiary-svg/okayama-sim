@@ -8583,6 +8583,7 @@ const RailEnv = (() => {
   // get(i, out): 頂点 i の世界座標 / setTri(t): 三角形 t を潰す / opt.obj: 小さな物は物ごと / opt.bldg: 1 棟ごと / opt.keep(t): 潰さない
   const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
   const TOP = KB.map(L => Math.max(...L.map(q => q[2]))), HW = KB.map(L => Math.max(...L.map(q => q[0])));
+  const TOPR = KBW.map(L => Math.max(...L.map(q => q[2])) + 0.1);   // v290: 持ち上げる高さは建築限界の上（在来線 5.2m・新幹線 5.5m。パンタグラフのすぐ上に桁が来ていた）
   // 頂点の位置のかぎ（同じ位置の頂点を一緒に動かす・つながりを調べる）
   const pkey = (p) => Math.round(p[0] * 50) + "," + Math.round(p[1] * 50) + "," + Math.round(p[2] * 50);
   // get(v, out): 頂点 v の世界座標 / kill(t): 三角形 t を潰す / setY(v, y): 頂点の世界の高さを変える（無ければ潰すだけ）
@@ -8606,7 +8607,7 @@ const RailEnv = (() => {
     const fix = (t, s) => {
       if(!opt.setY) return false; const ry = Y[s], k = K[s]; let lo = 1e9, hi = -1e9; const V = [vtx(t, 0), vtx(t, 1), vtx(t, 2)];
       for(const v of V){ get(v, A); lo = Math.min(lo, A[1] - ry); hi = Math.max(hi, A[1] - ry); }
-      if(lo >= 3.0){ const ty = ry + TOP[k] + 0.06; for(const v of V){ get(v, A); if(A[1] < ty) moveTo(v, ty); } stat.raise = (stat.raise || 0) + 1; didUp = true; note("raise", X[s], Z[s]); return !retest(t); }
+      if(lo >= 3.0){ const ty = ry + TOPR[k]; for(const v of V){ get(v, A); if(A[1] < ty) moveTo(v, ty); } stat.raise = (stat.raise || 0) + 1; didUp = true; note("raise", X[s], Z[s]); return !retest(t); }
       if(hi <= 1.6){ const ty = ry + 0.28; for(const v of V){ get(v, A); if(A[1] > ty) moveTo(v, ty); } stat.sink = (stat.sink || 0) + 1; didDown = true; note("sink", X[s], Z[s]); return !retest(t); }
       return false; };
     // 持ち上げ・下げた物は、線路の幅（空間の幅 +2m）の中の頂点を全部そろえる（当たった三角形の頂点だけ動かすと、橋の桁の面がぎざぎざになる）
@@ -8616,9 +8617,9 @@ const RailEnv = (() => {
       for(const [, vs] of index()){ get(vs[0], A); const x = A[0], y = A[1], z = A[2];
         const i0 = Math.floor((x - 4) / CS), i1 = Math.floor((x + 4) / CS), j0 = Math.floor((z - 4) / CS), j1 = Math.floor((z + 4) / CS); let to = null;
         for(let i = i0; i <= i1 && to === null; i++) for(let j = j0; j <= j1 && to === null; j++){ const c = cells.get(ck(i, j)); if(!c || y < c.lo - 0.4 || y > c.hi + 1) continue;
-          for(const s of c.s){ const ry = Y[s], dy = y - ry; if(dy < 0.28 || dy > TOP[K[s]] + 0.06) continue;
+          for(const s of c.s){ const ry = Y[s], dy = y - ry; if(dy < 0.28 || dy > TOPR[K[s]]) continue;
             if(Math.abs((x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]) > 0.6 || Math.abs(-(x - X[s]) * TZ[s] + (z - Z[s]) * TX[s]) > HW[K[s]] + 2.0) continue;
-            if(didUp && dy >= 2.5){ to = ry + TOP[K[s]] + 0.06; break; }
+            if(didUp && dy >= 2.5){ to = ry + TOPR[K[s]]; break; }
             if(didDown && dy <= 1.6){ to = ry + 0.28; break; } } }
         if(to !== null) for(const v of vs) opt.setY(v, to); }
     };
@@ -8715,7 +8716,7 @@ const RailEnv = (() => {
   const doneV = new WeakMap(); let lastT = 0, queue = [], qi = 0, bldgDirty = new Set(), wdT = 0;
   const CHUNK = new Set(["bldg", "road", "mark", "bridge", "frn", "cat", "veg", "stop", "signal", "skirt", "cutface", "brail", "arcade", "tunnel", "lmcap"]);
   const WIDE_OBJ = /^(streetprops|shopsigns|shopfronts|roofprops|walldetail|edgewall|Line|pwires|streetlamps)$/;
-  const railOwn = (o) => { let p = o; while(p.parent && p.parent !== scene) p = p.parent; return /^(jr|jx|okayamaStation)/.test(p.name || ""); };   // JR・JX・岡山駅の物（架線柱・ホームの物）は車両の幅で
+  const railOwn = (o) => { let p = o; while(p.parent && p.parent !== scene) p = p.parent; return /^(jx|okayamaStation)/.test(p.name || ""); };   // JX・岡山駅の物（ホームの物）は車両の幅で。JR の架線柱・橋脚（一つずつ置いた物）は建築限界の幅で（隣の線路の 1.6m の所に立つ柱があった）
   const SMALL = /^(streetprops|shopsigns|shopfronts|roofprops|walldetail|edgewall|roadcap|roadhole|liftwall|liftdeck|bridgekit|Line|pwires)$/;
   // 調べる物: 街（world）と、名前で分かる動かない物（JR・JX の線路と駅、外側の地形、山陽道、電停の上屋・看板など）。JR の列車（trains の g）は除く
   const ROOT = /^(jr|jx|outer_|farTerrain|mwlot_|road$|streetprops|shopsigns|shopfronts|okayamaStation|railTun|streetlamps)/;
