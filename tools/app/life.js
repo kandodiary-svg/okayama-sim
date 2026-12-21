@@ -1276,18 +1276,18 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     rest:[["rs_h", "日替わり定食", 980, 60], ["rs_b", "ハンバーグ定食", 1180, 65], ["rs_o", "オムライス", 980, 55], ["rs_d", "デミカツ丼（岡山名物）", 1100, 65]] };
   const EAT_HOW = { gyu:"券売機で食券を買って、席で待つ", ramen:"券売機で食券を買って、席で待つ", udon:"カウンターで注文して受け取る", cafe:"レジで注文して受け取る", burger:"レジで注文して受け取る", rest:"レジで注文して、席で待つ" };
   const EAT_AFTER = { gyu:"食券をカウンターに出しました。空いている席で待ちましょう。すぐに出てきます。", ramen:"食券を渡しました。空いている席で待ちましょう。麺をゆでています。", udon:"注文しました。できたら受け取って、空いている席で食べます。", cafe:"注文しました。受け取りカウンターで渡されたら、空いている席へ。", burger:"注文しました。番号で呼ばれたら受け取って、空いている席へ。", rest:"注文しました。料理ができるまで、空いている席で待ちましょう。" };
-  function eatType(t){ t = String(t || ""); if(t.length < 2 || /組合|協会|事務所|本部|会社|株式|ビル|ホテル|居酒屋|酒場|酒|バー|BAR|Bar|スナック|焼肉|焼鳥|焼き鳥|寿司|鮨|事業|センター|学校|教室/.test(t)) return null;
-    if(/松屋|吉野家|すき家|なか卯|牛丼|牛めし/.test(t)) return "gyu"; if(/ラーメン|らーめん|拉麺|中華そば|ramen|RAMEN|麺/.test(t)) return "ramen"; if(/うどん|そば|蕎麦|丸亀/.test(t)) return "udon";
-    if(/カフェ|珈琲|コーヒー|喫茶|CAFE|Cafe|cafe|COFFEE|Coffee|スターバックス|STARBUCKS|ドトール|タリーズ|コメダ/.test(t)) return "cafe"; if(/マクドナルド|McDonald|MOS|モス|バーガー|BURGER|Burger|ケンタッキー|KFC/.test(t)) return "burger"; return "rest"; }
+  function eatType(t){ t = String(t || ""); if(t.length < 2 || /組合|協会|事務所|本部|会社|株式|ビル|ホテル|居酒屋|酒場|酒|バー|BAR|Bar|スナック|焼肉|焼鳥|焼き鳥|寿司|鮨|事業|センター|学校|教室|バル|ダイニングバー/.test(t)) return null;
+    if(/松屋|吉野家|すき家|なか卯|牛丼|牛めし/.test(t)) return "gyu"; if(/ラーメン|らーめん|拉麺|中華そば|ramen|RAMEN|麺/.test(t)) return "ramen"; if(/うどん|蕎麦|丸亀|(?<!焼き|焼)そば/.test(t)) return "udon";
+    if(/カフェ|珈琲|コーヒー|喫茶|CAFE|Cafe|cafe|COFFEE|Coffee|スターバックス|STARBUCKS|ドトール|タリーズ|コメダ/.test(t)) return "cafe"; if(/マクドナルド|McDonald|MOS BURGER|モスバーガー|バーガー|BURGER|Burger|ケンタッキー|KFC/.test(t)) return "burger"; return "rest"; }
   const hhm = (v) => Math.floor(v) + ":" + (v % 1 ? "30" : "00");
-  function hoursText(s){ if(s.kind === "eat"){ const h = EAT_HOURS[s.et] || [11, 22]; return h[0] === 0 && h[1] === 24 ? "24 時間" : hhm(h[0]) + "〜" + hhm(h[1]); } return s.kind === "conv" || sup24(s) ? "24 時間" : "9:00〜21:00"; }
+  function shopHours(s){ if(s.kind === "eat"){ const h = EAT_HOURS[s.et] || [11, 22]; return h[0] === 0 && h[1] === 24 ? "24 時間" : hhm(h[0]) + "〜" + hhm(h[1]); } return s.kind === "conv" || sup24(s) ? "24 時間" : "9:00〜21:00"; }
   function shopOpen(s){ if(s.kind === "eat"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = EAT_HOURS[s.et] || [11, 22]; return t >= h[0] && t < h[1]; }
     if(s.kind === "conv" || sup24(s)) return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
   function enterShop(s){
-    if(!shopOpen(s)){ toast(s.name + " は閉まっています（営業時間の目安 " + hoursText(s) + "）。"); return; }
+    if(!shopOpen(s)){ toast(s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。"); return; }
     const door0 = s.kind === "conv" || s.kind === "eat" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
     if(!door0) return;
-    const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:hoursText(s) }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null;
+    const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:shopHours(s) }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null;
     enterPlace(pl); chime(); toast("いらっしゃいませ。" + s.name + "です。" + (s.kind === "eat" ? "（" + EAT_HOW[s.et] + "）" : ""));
   }
 
