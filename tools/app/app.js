@@ -4861,7 +4861,7 @@ const MW = (() => {
           for(let q = 0; q < a.length; q += 2){ const c = chains[a[q]], i = a[q + 1]; if(c.skip[i] || c.skip[i + 1] || c.tn[i]) continue;
             const cx_ = c.X[i], cz_ = c.Z[i], sx = c.X[i + 1] - cx_, sz = c.Z[i + 1] - cz_, den = rx * sz - rz * sx; if(Math.abs(den) < 1e-6) continue;
             const t = ((cx_ - ax) * sz - (cz_ - az) * sx) / den, u = ((cx_ - ax) * rz - (cz_ - az) * rx) / den; if(t < 0 || t > 1 || u < 0 || u > 1) continue;
-            const yr = R.P[3 * j + 1] + (R.P[3 * j + 4] - R.P[3 * j + 1]) * t, yc = c.Y[i] + (c.Y[i + 1] - c.Y[i]) * u, need = R.top + 1.7, d = yc - yr;
+            const yr = R.P[3 * j + 1] + (R.P[3 * j + 4] - R.P[3 * j + 1]) * t, yc = c.Y[i] + (c.Y[i + 1] - c.Y[i]) * u, need = R.top + 2.6, d = yc - yr;   // 道の床版と桁の厚さ 約 2.2m ＋ 余裕
             if(d <= -3 || d >= need) continue;   // 道が線路の下を十分くぐる・上を十分越える
             const cs = Math.abs(rx * sx + rz * sz) / (Math.hypot(rx, rz) * Math.hypot(sx, sz) || 1), sn = Math.sqrt(Math.max(0.05, 1 - cs * cs));
             const half = ((R.h ? R.h[j] : 2) + 4) / sn + 6, f = i + u;
@@ -23859,6 +23859,7 @@ const JX = (() => {
     // 列車の経路をつなぐ所: 子の枝も、根の枝と同じ所（街のデータの端）から（赤穂線だけは東岡山の先）
     for(const br of BR.values()) if(br.parent && br.key !== "ak"){ let r = br; while(r.parent && BR.get(r.parent)) r = BR.get(r.parent); br.join = r.join; }
     alignJunctions();
+    try { followAtJunctions(); } catch(e){ console.warn("jx follow", e); }
     try { gradeSepJX(); } catch(e){ console.warn("jx gradeSep", e); }
     try{ buildDecks(); indexDecks(); }catch(e){ console.warn("jx decks", e); }
     scene.add(root); ready = true; console.log("JX", BR.size, "branches", stations.length, "stations", decks.length, "decks");
@@ -23935,6 +23936,24 @@ const JX = (() => {
       for(let m = 0; m < S.n; m++) br.P[3 * m + 1] += off(m);
       for(const lane of br.lanes || []) for(let k = 0; k < lane.s.length; k++){ const f = Math.max(0, Math.min(S.n - 1.001, lane.s[k] / 2)), m = Math.floor(f), r = f - m; lane.y[k] += off(m) * (1 - r) + off(m + 1) * r; } }
     if(nx) console.log("jx gradeSep", nx);
+  }
+  /* v289: 分かれ目では、枝の線路が親の線路（赤穂線は山陽本線）と横に重なっている間は同じ高さにする（離れたら 150m でなめらかに元の高さへ）。
+     東岡山（赤穂線）・茶屋町（瀬戸大橋線）・宇多津（予讃線）で、分かれたばかりの枝の線路が親の線路の 0.3〜1.4m 上にあり、親の線路の列車がバラストの中を走っていた */
+  function followAtJunctions(){
+    const bases = { ak: "sanyo" };
+    for(const br of BR.values()){ if(br.hs) continue;
+      const par = br.parent && BR.get(br.parent), city = bases[br.key] ? JR.lines.filter(l => l.key === bases[br.key]) : null; if(!par && !city) continue;
+      const refs = []; if(city) for(const L of city) refs.push({ P: L.p, n: L.n, h: 0 }); else refs.push({ P: par.P, n: par.n, h: null, H: par.H });
+      const near = (x, z) => { let best = 1e18, y = 0, h = 0; for(const R of refs){ const P = R.P; for(let k = 0; k < R.n; k += 4){ const d = (P[3 * k] - x) ** 2 + (P[3 * k + 2] - z) ** 2; if(d < best){ best = d; y = P[3 * k + 1]; h = R.H ? R.H[k] : 0; } } }
+        return { d: Math.sqrt(best), y, h }; };
+      const i0 = Math.floor(br.r0 / 2), i1 = Math.min(br.n - 1, i0 + 400), off = new Float32Array(br.n); let last = -1, miss = 0;
+      for(let i = i0; i <= i1; i++){ const q = near(br.P[3 * i], br.P[3 * i + 2]), lim = q.h + br.H[i] + 3.0 + 2.0;   // 4 点おき（8m）で探すぶん +2m
+        if(q.d < lim){ off[i] = q.y - br.P[3 * i + 1]; last = i; miss = 0; } else if(++miss > 10) break; }
+      if(last < 0) continue;
+      for(let i = last + 1; i <= Math.min(br.n - 1, last + 75); i++){ const t = (i - last) / 75; off[i] = off[last] * (1 - t * t * (3 - 2 * t)); }
+      let mx = 0; for(let i = i0; i <= Math.min(br.n - 1, last + 75); i++){ br.P[3 * i + 1] += off[i]; mx = Math.max(mx, Math.abs(off[i])); }
+      if(/[?&]dbg=1/.test(location.search)) console.log("jx follow", br.key, "m", (last - i0) * 2, "max", mx.toFixed(2));
+    }
   }
   function alignJunctions(){
     const bases={sw:"sanyo",se:"sanyo",hb:"sanyo",ak:"sanyo",un:"uno",sb:"uno",ut:"uno",kb:"kibi",ts:"tsuyama"};
