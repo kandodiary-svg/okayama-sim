@@ -113,7 +113,8 @@
       d: 0, n: 0, inst: extra }; h.d = +(((cx - X[s]) * -TZ[s] + (cz - Z[s]) * TX[s])).toFixed(2); RA.hits.set(key, h); }
     h.n++;
   }
-  function scanGeo(o, M, extra){
+  // 当たりがあれば、RailEnv にまだ処理していない物を処理させてから（遊んでいる時は毎コマ処理する）もう一度数える
+  function scanGeo(o, M, extra, second){
     const g = o.geometry, P = g.attributes.position; if(!P) return 0; if(!(P.array || (P.data && P.data.array))){ RA.stat.noarr = (RA.stat.noarr || 0) + 1; return 0; } const idx = g.index; const n = idx ? idx.count : P.count; let hits = 0;
     const e = M.elements;
     const get = (i, out) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); out[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; };
@@ -124,7 +125,7 @@
       if(pa[0] === pb[0] && pa[1] === pb[1] && pa[2] === pb[2] && pa[0] === pc[0] && pa[1] === pc[1] && pa[2] === pc[2]) continue;
       if((pa[0] === pb[0] && pa[2] === pb[2] && pa[1] === pb[1]) || (pb[0] === pc[0] && pb[1] === pc[1] && pb[2] === pc[2]) || (pa[0] === pc[0] && pa[1] === pc[1] && pa[2] === pc[2])) continue;
       RA.stat.tri++;
-      const s = hitTri(pa, pb, pc); if(s >= 0){ rec(o, s, pa, pb, pc, extra); hits++; }
+      const s = hitTri(pa, pb, pc); if(s >= 0){ if(!second){ second = true; let re = false; try { if(RailEnv.ready){ RailEnv.tick(true); RailEnv.tick(true); re = true; } } catch(e){} if(re) return scanGeo(o, M, extra, true); } rec(o, s, pa, pb, pc, extra); hits++; }
     }
     return hits;
   }
