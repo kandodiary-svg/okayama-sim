@@ -14348,8 +14348,8 @@ const FgProps = (() => {
   }
   // ---- buildChunks の終わり: その回に読んだ区画から電柱・自販機の一覧を作る ----
   // v288: 線路の上（車両の通る空間）に立つ電柱・自販機は置かない（吉備線・宇野線・新幹線の高架の下などで線路の真ん中に電柱が立っていた）
-  // 腕金・変圧器・がいしは柱から 1.3m ほど出るので、4.5m より上は半径 1.6m で見る（大きさ 1.15 倍）
-  const railOk = { pole: p => !RailEnv.post(p.x, p.z, p.y, p.y + 11.5, 0.3) && !RailEnv.post(p.x, p.z, p.y + 4.5, p.y + 12.0, 1.6),
+  // 腕金・変圧器・がいし・根元の支線は柱から 1.4m ほど出る（素材の幅 ±1.25m × 大きさ 1.15）ので、柱の全部の高さを半径 1.5m で見る
+  const railOk = { pole: p => !RailEnv.post(p.x, p.z, p.y - 0.4, p.y + 12.0, 1.5),
     vend: p => !RailEnv.post(p.x, p.z, p.y, p.y + 2.0, 1.0) };
   RailEnv.onSet(() => { for(const F of files.values()){ F.pole = F.pole.filter(railOk.pole); F.vend = F.vend.filter(railOk.vend); } dirty = true; });
   function flush(){
@@ -24648,14 +24648,15 @@ const JR = (() => {
       p[3*i+1]=temp[i]+(y/w-temp[i])*severity[i]*fade;
     }
   }
-  // v289: 在来線どうしの立体交差で、上を越える線を持ち上げる（レール面の差 7m まで: 下の線のパンタグラフの上端 4.95m ＋ 高架の桁 約 1.9m）。
+  // v289: 在来線どうしの立体交差で、上を越える線を持ち上げる（レール面の差 7.3m まで: 下の線のパンタグラフの上端 4.95m ＋ 高架の桁 約 2.1m）。
   // 宇野線が山陽線をまたぐ所（-785,465）で差が 4.4〜5.1m しかなく、宇野線の高架の下端・枕木が山陽線のパンタグラフの高さを通っていた
   function gradeSep(){
-    const NEED = 7.0, FLAT = 20, RAMP = 130, CS = 20, city = lines.filter(L => !L.hs);
+    const NEED = 7.3, FLAT = 20, RAMP = 130, CS = 20, city = lines.filter(L => !L.hs), all = lines;
     const G = new Map(), gk = (i, j) => i * 100003 + j;
-    for(const O of city) for(let j = 0; j < O.n - 1; j++){ const k = gk(Math.floor(O.p[3 * j] / CS), Math.floor(O.p[3 * j + 2] / CS)); let a = G.get(k); if(!a) G.set(k, a = []); a.push([O, j]); }
+    for(const O of all) for(let j = 0; j < O.n - 1; j++){ const k = gk(Math.floor(O.p[3 * j] / CS), Math.floor(O.p[3 * j + 2] / CS)); let a = G.get(k); if(!a) G.set(k, a = []); a.push([O, j]); }
     let nx = 0;
-    for(const U of city){ const bump = new Float32Array(U.n); let any = false;
+    const UNDER = [4.95 + 2.2, 4.95 + 3.1];   // 上の線の高架の厚さ（在来線・新幹線）＋ パンタグラフの上端
+    for(const U of city){ const bump = new Float32Array(U.n), caps = []; let any = false;
       for(let i = 0; i < U.n - 1; i++){ if(U.tun && (U.tun[i] || U.tun[i + 1])) continue;
         const ax = U.p[3 * i], az = U.p[3 * i + 2], bx = U.p[3 * i + 3], bz = U.p[3 * i + 5], ci = Math.floor(ax / CS), cj = Math.floor(az / CS);
         for(let di = -1; di <= 1; di++) for(let dj = -1; dj <= 1; dj++){ const L = G.get(gk(ci + di, cj + dj)); if(!L) continue;
@@ -24663,11 +24664,14 @@ const JR = (() => {
             const cx = O.p[3 * j], cz = O.p[3 * j + 2], dx = O.p[3 * j + 3], dz = O.p[3 * j + 5], den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if(Math.abs(den) < 1e-9) continue;
             const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den; if(t < 0 || t > 1 || u < 0 || u > 1) continue;
             const dy = (U.p[3 * i + 1] + (U.p[3 * i + 4] - U.p[3 * i + 1]) * t) - (O.p[3 * j + 1] + (O.p[3 * j + 4] - O.p[3 * j + 1]) * u);
-            if(dy < 1.5 || dy >= NEED) continue;
+            if(dy < 0 && dy > -12){ caps.push([i + t, Math.max(0, -dy - UNDER[O.hs ? 1 : 0])]); continue; }   // U が O の下をくぐる所: 持ち上げてよい高さ
+            if(O.hs || dy < 1.5 || dy >= NEED) continue;
             const a = NEED - dy, c = i + t; any = true; nx++;
             for(let k = Math.max(0, Math.floor(c - (FLAT + RAMP) / 2)); k <= Math.min(U.n - 1, Math.ceil(c + (FLAT + RAMP) / 2)); k++){ const d = Math.abs(k - c) * 2;
               const w = d <= FLAT ? 1 : d >= FLAT + RAMP ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * (d - FLAT) / RAMP); if(a * w > bump[k]) bump[k] = a * w; } } } }
-      if(any) for(let k = 0; k < U.n; k++) U.p[3 * k + 1] += bump[k]; }
+      // 上をまたぐ線（新幹線の高架）の下では持ち上げを抑える（そこから 3.5% の坂で）
+      if(any){ for(const [c, al] of caps) for(let k = 0; k < U.n; k++){ const cap = al + Math.abs(k - c) * 2 * 0.035; if(bump[k] > cap) bump[k] = cap; }
+        for(let k = 0; k < U.n; k++) U.p[3 * k + 1] += bump[k]; } }
     if(nx) console.log("jr gradeSep", nx);
   }
   function init(J){
