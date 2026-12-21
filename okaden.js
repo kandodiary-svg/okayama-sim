@@ -5953,13 +5953,14 @@ function facadeMaterial(kind){
     // v156: 窓の下の雨だれ（窓台の両端から下へ流れる汚れの筋）。窓の左右の位置と窓台の高さ（柱間・階の中の位置）は外壁の絵と同じ。z = 1 柱間に 1 つ、2 = 左右対称に 2 つ
     const winS={office:[0.117,0.883,0.293,1],apt:[0.238,0.762,0.266,1],shop:[0.17,0.40,0.31,2],house:[0.332,0.676,0.34,1]}[kind]||(["curtain","warehouse","temple","house_old"].includes(kind)?[0,0,0,0]:[0.266,0.734,0.293,1]);
     sh.uniforms.uWinS={value:new THREE.Vector4(...winS)};
+    sh.uniforms.uWallAO = { value: /[?&]ao=0/.test(location.search) ? 0 : 1 };
     sh.uniforms.uWallLift={ get value(){ return (WALL_LIFT[kind] ?? WALL_LIFT.other) * WALL_LIFT.k; } };
     sh.uniforms.uGlassRefl=GLASS_REFL;
     sh.uniforms.uFacBake=FacadeBake.U.uFacBake; sh.uniforms.uFacVar=FacadeBake.U.uFacVar; sh.uniforms.uFacVarOn=FacadeBake.U.uFacVarOn;
     sh.uniforms.uFacKind={value:({house:0,apt:1,office:2,shop:3}[kind] ?? (["curtain","house_old","warehouse","temple","station"].includes(kind) ? -1 : 4))};
     sh.uniforms.uBlueK={value:["house","house_old","temple","warehouse"].includes(kind)?1.0:0.0};   // v196: 戸建てなどは写真の色の青みをほぼ消す（実際は灰・白・ベージュ・茶が大半）
     sh.uniforms.uRoomTex = ROOM_U.uRoomTex; sh.uniforms.uRoomOn = ROOM_U.uRoomOn; sh.uniforms.uRoomGain = ROOM_U.uRoomGain; sh.uniforms.uRoomPow = ROOM_U.uRoomPow; sh.uniforms.uRoomNight = ROOM_U.uRoomNight; sh.uniforms.uRoomLod = ROOM_U.uRoomLod; RoomTex.load();
-    sh.fragmentShader = "uniform sampler2D uRoomTex; uniform float uRoomOn; uniform float uRoomGain; uniform float uRoomPow; uniform float uRoomNight; uniform float uRoomLod; uniform float uStorefront; uniform vec4 uWinS; uniform float uBlueK; uniform float uWallLift; uniform float uGlassRefl; uniform float uFacBake; uniform sampler2D uFacVar; uniform float uFacVarOn; uniform float uFacKind; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
+    sh.fragmentShader = "uniform sampler2D uRoomTex; uniform float uRoomOn; uniform float uRoomGain; uniform float uRoomPow; uniform float uRoomNight; uniform float uRoomLod; uniform float uStorefront; uniform vec4 uWinS; uniform float uBlueK; uniform float uWallLift; uniform float uWallAO; uniform float uGlassRefl; uniform float uFacBake; uniform sampler2D uFacVar; uniform float uFacVarOn; uniform float uFacKind; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
       .replace("#include <map_fragment>", `
         vec2 fuv = vUv; float flr = floor(fuv.y); vec2 frc = fract(fuv);
         vec2 tuv = vec2(frc.x, flr < 0.5 ? frc.y*0.5 : 0.5 + frc.y*0.5);
@@ -6122,6 +6123,9 @@ function facadeMaterial(kind){
           float fN = fract(sin(dot(floor(vSW.xz * 6.0 + vSW.y * 3.0), vec2(12.9898, 78.233))) * 43758.5453);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.60, 0.59, 0.56) * (0.94 + 0.06 * fN) * (0.8 + 0.2 * smoothstep(0.0, 0.25, hgF)), fnd * (1.0 - glassF));
           diffuseColor.rgb *= 1.0 - 0.35 * lip * (1.0 - glassF); }
+        // v284: 地面の近くは空が見えにくく、跳ね返りの光も弱いので暗い（環境の遮り）。上ほどわずかに明るい
+        if(uWallAO > 0.5){ float hgA = max(vGH, 0.0);
+          diffuseColor.rgb *= (0.74 + 0.26 * smoothstep(0.0, 2.2, hgA)) * (0.97 + 0.03 * smoothstep(3.0, 12.0, hgA)); }
         // 店名が確認できない区画は、入口・腰壁・シャッターなどの部材で表現する。
         if(flr<0.5 && vSpec<0.5){
           float bay=floor(cell.x*0.5), part=(2.0*fract(cell.x*0.5)+frc.x)*0.5;
@@ -11260,6 +11264,7 @@ const RoofProps = (() => {
    カメラから NEAR m 以内の 60m の区画ごとに作り、FAR m より離れたら捨てる。?wd=0 で無し */
 const WallDetail = (() => {
   const OFF = /[?&]wd=0/.test(location.search);
+  const EAVES = !/[?&]eaves=0/.test(location.search);   // v284: 戸建ての軒の出（屋根の形から）
   const CELL = 60; let NEAR = 230, FAR = 330;
   const chunks = new Map();     // c → { c, q, buf, mesh, kind, walls|null }
   const cells = new Map();      // 区画 → [壁]
@@ -11297,12 +11302,31 @@ const WallDetail = (() => {
   function indexRoofs(cx, cz, R){
     for(const e of roofs){ if(roofDone.has(e.c) || !e.mesh.parent) continue; const bs = e.mesh.geometry.boundingSphere; if(!bs) continue;
       const c = e.c, sc = c.scale, o = c.origin; if(Math.hypot(o[0] + bs.center.x * sc - cx, o[2] + bs.center.z * sc - cz) - bs.radius * sc > R) continue;
-      roofDone.add(c); const q = e.q;
+      roofDone.add(c); const q = e.q; const TT = [];
       for(let t = 0; t + 2 < c.count; t += 3){
-        const T = new Float32Array(9); for(let k = 0; k < 9; k++) T[k] = o[k % 3] + q[t * 3 + k] * sc;
+        const T = new Float32Array(9); for(let k = 0; k < 9; k++) T[k] = o[k % 3] + q[t * 3 + k] * sc; TT.push(T);
         const ux = T[3] - T[0], uz = T[5] - T[2], vx = T[6] - T[0], vz = T[8] - T[2]; if(Math.abs(ux * vz - uz * vx) < 1e-4) continue;
         const gx0 = Math.floor(Math.min(T[0], T[3], T[6]) / RG), gx1 = Math.floor(Math.max(T[0], T[3], T[6]) / RG), gz0 = Math.floor(Math.min(T[2], T[5], T[8]) / RG), gz1 = Math.floor(Math.max(T[2], T[5], T[8]) / RG);
-        for(let gx = gx0; gx <= gx1; gx++) for(let gz = gz0; gz <= gz1; gz++){ const k = gx + "_" + gz; let L = rGrid.get(k); if(!L) rGrid.set(k, L = []); L.push(T); } } }
+        for(let gx = gx0; gx <= gx1; gx++) for(let gz = gz0; gz <= gz1; gz++){ const k = gx + "_" + gz; let L = rGrid.get(k); if(!L) rGrid.set(k, L = []); L.push(T); } }
+      if(EAVES) eaveEdges(TT); }
+  }
+  /* v284: 軒（のき）の出。屋根の三角形の縁（ほかの三角形と共有しない辺）のうち、水平で、三角形のもう 1 つの頂点がそれより高い辺
+     （= 勾配屋根の下の端・軒先）を、屋根の傾きのまま外へ 0.5m 延ばす（屋根の面・鼻隠し・軒裏）。以前は屋根が壁の線でぴったり終わっていた */
+  const eGrid = new Map();
+  function eaveEdges(TT){
+    const key = (x, y, z) => Math.round(x * 20) + "," + Math.round(y * 20) + "," + Math.round(z * 20), cnt = new Map();
+    for(const T of TT) for(let i = 0; i < 3; i++){ const j = (i + 1) % 3, a = key(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]), b = key(T[j * 3], T[j * 3 + 1], T[j * 3 + 2]), k = a < b ? a + "|" + b : b + "|" + a; cnt.set(k, (cnt.get(k) || 0) + 1); }
+    for(const T of TT) for(let i = 0; i < 3; i++){
+      const j = (i + 1) % 3, m = (i + 2) % 3, a = key(T[i * 3], T[i * 3 + 1], T[i * 3 + 2]), b = key(T[j * 3], T[j * 3 + 1], T[j * 3 + 2]);
+      if(cnt.get(a < b ? a + "|" + b : b + "|" + a) !== 1) continue;
+      const x0 = T[i * 3], y0 = T[i * 3 + 1], z0 = T[i * 3 + 2], x1 = T[j * 3], y1 = T[j * 3 + 1], z1 = T[j * 3 + 2], x2 = T[m * 3], y2 = T[m * 3 + 1], z2 = T[m * 3 + 2];
+      const ex = x1 - x0, ez = z1 - z0, el = Math.hypot(ex, ez); if(el < 1.2 || Math.abs(y1 - y0) > 0.15) continue;
+      let ox = ez / el, oz = -ex / el; const dIn = (x2 - x0) * ox + (z2 - z0) * oz; if(Math.abs(dIn) < 0.5) continue;
+      if(dIn > 0){ ox = -ox; oz = -oz; }
+      const slope = (y2 - (y0 + y1) / 2) / Math.abs(dIn); if(slope < 0.15 || slope > 1.2) continue;
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, ck = Math.floor(mx / CELL) + "_" + Math.floor(mz / CELL);
+      let L = eGrid.get(ck); if(!L) eGrid.set(ck, L = []); L.push({ x0, y0, z0, x1, y1, z1, ox, oz, slope: Math.min(slope, 0.9) });
+    }
   }
   function roofOver(x, z, y){
     const L = rGrid.get(Math.floor(x / RG) + "_" + Math.floor(z / RG)); if(!L) return false;
@@ -11310,6 +11334,14 @@ const WallDetail = (() => {
       const a = (px * vz - pz * vx) / d, b = (ux * pz - uz * px) / d; if(a < 0 || b < 0 || a + b > 1) continue;
       if(T[1] + a * (T[4] - T[1]) + b * (T[7] - T[1]) > y) return true; }
     return false;
+  }
+  // v284: (x, z) の屋根の一番高い所（無ければ -Infinity）。軒の出を屋根の形から決めるのに使う
+  function roofH(x, z){
+    const L = rGrid.get(Math.floor(x / RG) + "_" + Math.floor(z / RG)); let h = -Infinity; if(!L) return h;
+    for(const T of L){ const ux = T[3] - T[0], uz = T[5] - T[2], vx = T[6] - T[0], vz = T[8] - T[2], d = ux * vz - uz * vx, px = x - T[0], pz = z - T[2];
+      const a = (px * vz - pz * vx) / d, b = (ux * pz - uz * px) / d; if(a < -1e-3 || b < -1e-3 || a + b > 1.001) continue;
+      h = Math.max(h, T[1] + a * (T[4] - T[1]) + b * (T[7] - T[1])); }
+    return h;
   }
   // 1 つのチャンクの外壁の四角形を取り出す
   function extract(e){
@@ -11439,6 +11471,17 @@ const WallDetail = (() => {
       const ground = gy(w.ax + A[0] * L / 2 + N[0] * 0.6, w.az + A[1] * L / 2 + N[1] * 0.6);
       const gY = ground === null ? w.y0 : Math.max(w.y0, ground);
       if(top - gY < 2.5) continue;
+      // v284: 陸屋根の建物の壁の上端に笠木（アルミの水切りの板、少し出る）。壁の上がくっきりする（以前は箱の角がそのまま空に接していた）
+      if(EAVES && kind !== "temple" && kind !== "curtain" && kind !== "house_old" && L >= 2){
+        const xm = w.ax + A[0] * L * 0.5, zm = w.az + A[1] * L * 0.5, h0 = roofH(xm - N[0] * 0.5, zm - N[1] * 0.5), h1 = roofH(xm - N[0] * 1.5, zm - N[1] * 1.5);
+        const ha = roofH(w.ax + A[0] * L * 0.12 - N[0] * 0.5, w.az + A[1] * L * 0.12 - N[1] * 0.5), hc = roofH(w.ax + A[0] * L * 0.88 - N[0] * 0.5, w.az + A[1] * L * 0.88 - N[1] * 0.5);
+        // 壁の両端でも屋根が同じ高さ（= 平らな屋根）の時だけ。切妻の妻側の壁は上端が棟の高さで、端は屋根が低い
+        if(h0 > top - 0.4 && h0 < top + 0.3 && Math.abs(h1 - h0) < 0.12 && Math.abs(ha - h0) < 0.15 && Math.abs(hc - h0) < 0.15){ const cc = mix(wc, [0.80, 0.81, 0.82], 0.6);
+          box(-0.04, L + 0.04, top - 0.10, top + 0.05, 0.0, 0.07, cc, false); box(-0.04, L + 0.04, top - 0.13, top - 0.10, 0.04, 0.07, mix(cc, [0, 0, 0], 0.35), false); }
+      }
+      // v284: 1 階の足元の幅木（濃い色の帯 35cm、少し出る）。戸建ては外壁の絵の基礎があるので付けない
+      if(EAVES && !["house", "house_old", "temple", "curtain", "warehouse"].includes(kind) && ground !== null && Math.abs(ground - w.y0) < 1.2)
+        box(0, L, gY - 0.05, gY + 0.35, 0.0, 0.025, mix(wc, [0.18, 0.18, 0.19], 0.55), false);
       // 雨どい（竪樋）: 壁の片方の端
       if(kind !== "temple" && kind !== "curtain" && L > 3.5 && hb < 0.55 && top - gY < 45){
         const ps = hb < 0.27 ? 0.22 : L - 0.22, pc = kind === "house_old" ? [0.30, 0.27, 0.24] : hb < 0.4 ? mix(wc, [0.5, 0.5, 0.5], 0.45) : [0.70, 0.70, 0.68];
@@ -11513,6 +11556,37 @@ const WallDetail = (() => {
         continue;
       }
       if(kind === "house" || kind === "shop" || kind === "apt" || kind === "house_old"){
+        // v284: 道路に面した庭先の塀（ブロック塀・生け垣・フェンス）。家の壁から外へ道路を探し、1.2〜7m 先に道路があれば、道路の手前 0.15m に
+        //       敷地の幅（壁の長さ + 両側 0.8m）の塀を立てる。車・人の出入り口（2.6m）を 1 か所あける。以前は家の前の庭が道路まで何もなく、家が空き地に置いた箱に見えた
+        if(EAVES && (kind === "house" || kind === "house_old") && L >= 3 && top - gY < 14){
+          let dR = Infinity; const ds = [];
+          for(const t of [0.25, 0.5, 0.75]){ const x = w.ax + A[0] * L * t, z = w.az + A[1] * L * t; let d0 = Infinity;
+            for(let d = 0.6; d <= 7.5; d += 0.3){ let k = 0; try { k = Car.kindAt(x + N[0] * d, z + N[1] * d); } catch(e){} if(k === 1){ d0 = d; break; } }
+            ds.push(d0); }
+          ds.sort((p, q) => p - q); dR = ds[1];
+          if(dR >= 1.2 && dR <= 7.5 && ds[2] - ds[0] < 1.5 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dR - 0.3, gY + 0.6)){
+            const fd = dR - 0.25, typ = fr(hbld * 7.7 + hb * 0.3), s0 = -0.8, s1 = L + 0.8;
+            const g0 = s0 + (s1 - s0) * (hb < 0.5 ? 0.2 : 0.62), g1 = g0 + 2.6;   // 出入り口
+            const seg = (a, b, f) => { if(b - a > 0.2) f(a, b); };
+            const run = (f) => { seg(s0, Math.min(g0, s1), f); seg(Math.max(g1, s0), s1, f); };
+            if(typ < 0.45){   // ブロック塀（コンクリートブロック 3〜6 段・笠木）
+              const bc = fr(hbld * 3.1) < 0.6 ? [0.66, 0.66, 0.64] : [0.74, 0.70, 0.62], hh = 0.8 + Math.floor(fr(hb * 5.7) * 3) * 0.2;
+              run((a, b) => { box(a, b, gY - 0.1, gY + hh, fd, fd + 0.12, bc, true);
+                for(let y = gY + 0.2; y < gY + hh - 0.05; y += 0.2) box(a, b, y - 0.006, y + 0.006, fd - 0.003, fd + 0.123, mix(bc, [0, 0, 0], 0.25), false);
+                box(a - 0.02, b + 0.02, gY + hh, gY + hh + 0.05, fd - 0.02, fd + 0.14, mix(bc, [1, 1, 1], 0.25), false); });
+              for(const gx of [g0, g1]) if(gx > s0 && gx < s1) box(gx - 0.14, gx + 0.14, gY - 0.1, gY + hh + 0.25, fd - 0.02, fd + 0.26, mix(bc, [0, 0, 0], 0.12), true);   // 門柱
+            } else if(typ < 0.75){   // 生け垣（刈り込んだ低木、高さ 1.0〜1.4m）と足元の縁石
+              const gc = fr(hb * 2.3) < 0.5 ? [0.20, 0.33, 0.16] : [0.26, 0.38, 0.18], hh = 1.0 + fr(hb * 9.1) * 0.4;
+              run((a, b) => { box(a, b, gY - 0.05, gY + 0.18, fd - 0.05, fd + 0.45, [0.62, 0.62, 0.60], true);
+                box(a + 0.05, b - 0.05, gY + 0.18, gY + hh, fd, fd + 0.42, gc, true);
+                box(a + 0.1, b - 0.1, gY + hh, gY + hh + 0.08, fd + 0.05, fd + 0.37, mix(gc, [0.5, 0.6, 0.3], 0.25), false); });
+            } else {   // 低いブロックの上にアルミのフェンス（縦格子）
+              const bc = [0.70, 0.70, 0.68], fc = fr(hbld * 4.4) < 0.5 ? [0.28, 0.26, 0.24] : [0.72, 0.72, 0.70];
+              run((a, b) => { box(a, b, gY - 0.1, gY + 0.4, fd, fd + 0.12, bc, true); panel(0, a + 0.02, b - 0.02, gY + 0.4, gY + 1.2, fd + 0.06, fc);
+                box(a, b, gY + 1.17, gY + 1.22, fd + 0.03, fd + 0.09, fc, true); });
+            }
+          }
+        }
         // 戸建ての 2 階のベランダ（南向きの長い面、前が 2.2m 空いている所）: 床・縦格子の手すり・両端の柱
         if(kind === "house" && top - base >= 1.45 * fh && w.nz > 0.35 && L >= 4 && L >= 0.5 * w.maxLen && hb < 0.75){
           const yf = base + fh; let ok = yf + 1.1 < top;
@@ -11548,6 +11622,18 @@ const WallDetail = (() => {
           }
         }
       }
+    }
+    // v284: 軒の出（屋根の縁から外へ。面・鼻隠し・軒裏）
+    const EL = EAVES && eGrid.get(ck);
+    if(EL) for(const e of EL){
+      const OV = 0.5, dy = e.slope * OV, ox = e.ox * OV, oz = e.oz * OV, mx = (e.x0 + e.x1) / 2 + ox * 1.2, mz = (e.z0 + e.z1) / 2 + oz * 1.2;
+      if(roofH(mx, mz) > Math.min(e.y0, e.y1) - 0.6) continue;      // 外にほかの屋根（つながった家・下屋）がある
+      const p0 = [e.x0, e.y0, e.z0], p1 = [e.x1, e.y1, e.z1], q0 = [e.x0 + ox, e.y0 - dy, e.z0 + oz], q1 = [e.x1 + ox, e.y1 - dy, e.z1 + oz];
+      const r0 = [q0[0], q0[1] - 0.16, q0[2]], r1 = [q1[0], q1[1] - 0.16, q1[2]], s0 = [e.x0, e.y0 - 0.16, e.z0], s1 = [e.x1, e.y1 - 0.16, e.z1];
+      const up = [ -e.ox * 0, 1, 0 ], out = [e.ox, 0, e.oz];
+      quad(p0, p1, q1, q0, up, [0.34, 0.35, 0.37]);           // 屋根の面の続き
+      quad(q0, q1, r1, r0, out, [0.52, 0.52, 0.50]);          // 鼻隠し
+      quad(s0, s1, r1, r0, [0, -1, 0], [0.42, 0.41, 0.39]);   // 軒裏
     }
     if(!pos.length) return null;
     const grp2 = new THREE.Group(); grp2.name = "walldetail";
