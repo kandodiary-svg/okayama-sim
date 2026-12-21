@@ -166,7 +166,7 @@
   function ticks(){ const c = camera.position;
     try { Stream.update(c.x, c.z, false); } catch(e){} try { HiStream.tick(); } catch(e){} try { ShopFronts.tick(); } catch(e){} try { WallDetail.tick(); } catch(e){}
     try { RoofLazy.tick(); } catch(e){} try { FgProps.tick(c); } catch(e){} try { FgStreet.tick(c); } catch(e){}
-    try { Outer.tick(c); } catch(e){} try { JX.tick(c); } catch(e){} try { MW.tick(c); } catch(e){} try { RailTun.tick(c); } catch(e){} try { CityTun.tick(c); } catch(e){} }
+    try { Outer.tick(c); } catch(e){} try { JX.tick(c); } catch(e){} try { MW.tick(c); } catch(e){} try { RailTun.tick(c); } catch(e){} try { CityTun.tick(c); } catch(e){} try { RailEnv.tick(); } catch(e){} }
   RA.ticks = ticks;
   // 線ごとに step m おきに移動して読み込み、近くを調べる
   RA.sweep = async function(opt = {}){
@@ -179,6 +179,7 @@
         const x = X[k], z = Z[k]; Object.assign(H, { x, z, y: Y[k] + 12, vF: 0, vS: 0, vY: 0 }); window.__camfix = { pos: [x, Y[k] + 12, z], look: [x + TX[k] * 50, Y[k], z + TZ[k] * 50] }; camera.position.set(x, Y[k] + 12, z); camera.lookAt(x + TX[k] * 50, Y[k], z + TZ[k] * 50); camera.updateMatrixWorld();
         try { await Stream.update(x, z, true, 900); } catch(e){}
         const t1 = performance.now(); while(performance.now() - t1 < wait){ ticks(); await sleep(150); }
+        try { RailEnv.tick(true); RailEnv.tick(true); } catch(e){}
         RA.scan(x, z, opt.R || 1200); RA.stat.steps++; RA.pos = [t.id, k - t.n0, Math.round((performance.now() - RA.t0) / 1000)];
       }
     }
