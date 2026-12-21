@@ -29074,6 +29074,12 @@ const JX = (() => {
     }
     // 列車の経路をつなぐ所: 子の枝も、根の枝と同じ所（街のデータの端）から（赤穂線だけは東岡山の先）
     for(const br of BR.values()) if(br.parent && br.key !== "ak"){ let r = br; while(r.parent && BR.get(r.parent)) r = BR.get(r.parent); br.join = r.join; }
+    // v289: 線路の高さのとげ（2〜3 点だけ 1〜1.5m 低い・高い。宇多津・茶屋町の瀬戸大橋線など）を、前後 10m を結ぶ高さに直す（列車が沈み、描いたバラストが列車の走る線より上に出ていた）
+    for(const br of BR.values()){ if(br.hs) continue; const P = br.P, n = br.n; let nd = 0;
+      for(let pass = 0; pass < 2; pass++) for(let i = 5; i < n - 5; i++){ const a = P[3 * (i - 5) + 1], b = P[3 * (i + 5) + 1], m = a + (b - a) * 0.5, y = P[3 * i + 1];
+        if(Math.abs(y - m) > 0.4 && Math.abs(a - b) < 3.0){ let ok = true; for(let k = i - 5; k <= i + 5; k++){ if(br.TN[k] !== br.TN[i]){ ok = false; break; } } if(!ok) continue;
+          for(let k = i - 4; k <= i + 4; k++){ const lin = a + (b - a) * (k - i + 5) / 10; if(Math.abs(P[3 * k + 1] - lin) > 0.4){ P[3 * k + 1] = lin; nd++; } } } }
+      if(nd && /[?&]dbg=1/.test(location.search)) console.log("jx despike", br.key, nd); }
     alignJunctions();
     try { centreFromLanes(); } catch(e){ console.warn("jx lanes centre", e); }
     try { followAtJunctions(); } catch(e){ console.warn("jx follow", e); }
@@ -29167,6 +29173,9 @@ const JX = (() => {
       const cand = []; for(let j = 0; j < B.s.length; j++) cand.push([B.x[j], B.y[j], B.z[j]]);
       for(const L of hsL) for(let k = 0; k < L.n; k++){ const x = L.p[3 * k], z = L.p[3 * k + 2]; if(Math.abs(x - A.x[0]) < 1500 && Math.abs(z - A.z[0]) < 1500) cand.push([x, L.p[3 * k + 1], z]); }
       const G = new Map(), gk = (x, z) => Math.floor(x / 10) * 100003 + Math.floor(z / 10); for(const c of cand){ if(Math.abs(c[0] - A.x[0]) > 1500 || Math.abs(c[2] - A.z[0]) > 1500) continue; const k = gk(c[0], c[2]); let a = G.get(k); if(!a) G.set(k, a = []); a.push(c); }
+      const partner = (x, z) => { let bd = 64, q = null; for(let u = -1; u <= 1; u++) for(let v = -1; v <= 1; v++){ const a = G.get((Math.floor(x / 10) + u) * 100003 + Math.floor(z / 10) + v); if(a) for(const c of a){ const d = (c[0] - x) ** 2 + (c[2] - z) ** 2; if(d > 6.25 && d < bd){ bd = d; q = c; } } } return q; };
+      // 先に始まる線の高さを、横に並ぶ線（反対の線か JR の新幹線）の高さにそろえる（福山の西: 上下線の高さの曲線が 64m ずれていて、並ぶ線どうしで 1〜1.4m 違った）
+      for(let k = 0; k < A.s.length && A.s[k] <= 700; k++){ const q = partner(A.x[k], A.z[k]); if(!q) continue; const w = A.s[k] <= 500 ? 1 : (700 - A.s[k]) / 200; A.y[k] += (q[1] - A.y[k]) * w; }
       const N = Math.min(br.n, 300); let done = 0;
       for(let i = Math.floor(br.r0 / 2); i < N; i++){ const p = lp(A, i * 2); let bd = 64, q = null;
         for(let u = -1; u <= 1; u++) for(let v = -1; v <= 1; v++){ const a = G.get((Math.floor(p[0] / 10) + u) * 100003 + Math.floor(p[2] / 10) + v); if(a) for(const c of a){ const d = (c[0] - p[0]) ** 2 + (c[2] - p[2]) ** 2; if(d > 6.25 && d < bd){ bd = d; q = c; } } }
