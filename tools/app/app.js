@@ -8473,7 +8473,14 @@ const RailEnv = (() => {
   const OFF = /[?&]railenv=0/.test(location.search);
   const KIND = { hs: [[1.6, 0.4, 4.3], [0.8, 4.3, 5.0]], jre: [[1.4, 0.4, 4.1], [0.8, 4.1, 4.95]], jr: [[1.4, 0.4, 4.1]], tram: [[1.1, 0.35, 3.5], [0.6, 3.5, 4.5]] };
   const KN = Object.keys(KIND), KB = KN.map(k => KIND[k]);
-  const CS = 4, YLO = 0.3, YHI = 5.05;
+  /* v290: 車両の幅だけ空けると、建物の壁・電柱・看板が車体のすぐ横（数十 cm）に立ち、運転台から見ると線路の上に立っているように見えた（v289 の後、岡山駅を出てすぐの在来線）。
+     建物と小物は、線路の脇に空けておく幅（建築限界: 在来線 1.9m・新幹線 2.2m・路面電車 1.4m）で調べ、建物はさらに広く（在来線 2.6m・新幹線 2.8m・高さ 6m まで）1 棟ごと消す。
+     駅のホーム・線路の設備（JR・JX の物）・路面電車の電停は今まで通り（車両の幅）で調べる */
+  const KIND_W = { hs: [[2.2, 0.3, 4.8], [1.0, 4.8, 5.4]], jre: [[1.9, 0.3, 4.3], [1.0, 4.3, 5.1]], jr: [[1.9, 0.3, 4.3]], tram: [[1.4, 0.3, 3.6], [0.7, 3.6, 4.6]] };
+  const KIND_B = { hs: [[2.8, 0.3, 6.0]], jre: [[2.6, 0.3, 6.0]], jr: [[2.6, 0.3, 6.0]], tram: [[1.6, 0.3, 4.6]] };
+  const KBW = KN.map(k => KIND_W[k]), KBB = KN.map(k => KIND_B[k]);
+  let KC = KB; const wide = (kb, f) => { const p = KC; KC = kb; try { return f(); } finally { KC = p; } };
+  const CS = 4, YLO = 0.3, YHI = 6.1, MG = 3.0;
   let X = null, Y, Z, TX, TZ, K, JXS, N = 0, ver = 0, ONLYJX = 0; const cells = new Map(); const ids = [];   // ONLYJX: JR の路盤を、広域の線路（JX）とだけ比べる時
   const stat = { mesh: 0, tri: 0, obj: 0, bldg: 0, inst: 0, lower: 0, post: 0 }, log = [];   // log: 確かめ用（何をどこで: [種類, 名前, x, z]）。4000 件まで
   let curName = "";
@@ -8519,7 +8526,7 @@ const RailEnv = (() => {
   // 世界座標の三角形 (ax..cz) が線路の空間に入るか → 線路の点の番号 / -1
   function tri(ax_, ay, az, bx, by, bz, cx, cy, cz){
     if(!X) return -1;
-    const x0 = Math.min(ax_, bx, cx) - 1.7, x1 = Math.max(ax_, bx, cx) + 1.7, z0 = Math.min(az, bz, cz) - 1.7, z1 = Math.max(az, bz, cz) + 1.7, ya = Math.min(ay, by, cy), yb = Math.max(ay, by, cy);
+    const x0 = Math.min(ax_, bx, cx) - MG, x1 = Math.max(ax_, bx, cx) + MG, z0 = Math.min(az, bz, cz) - MG, z1 = Math.max(az, bz, cz) + MG, ya = Math.min(ay, by, cy), yb = Math.max(ay, by, cy);
     const i0 = Math.floor(x0 / CS), i1 = Math.floor(x1 / CS), j0 = Math.floor(z0 / CS), j1 = Math.floor(z1 / CS);
     if((i1 - i0 + 1) * (j1 - j0 + 1) > 4096) return triBig(ax_, ay, az, bx, by, bz, cx, cy, cz, x0, x1, z0, z1, ya, yb);
     for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c || yb < c.lo || ya > c.hi) continue;
@@ -8538,7 +8545,8 @@ const RailEnv = (() => {
       const la = (ax_ - sx) * tx + (az - sz) * tz, lb = (bx - sx) * tx + (bz - sz) * tz, lc = (cx - sx) * tx + (cz - sz) * tz;
       if((la > 0.5 && lb > 0.5 && lc > 0.5) || (la < -0.5 && lb < -0.5 && lc < -0.5)) continue;
       const da = -(ax_ - sx) * tz + (az - sz) * tx, db = -(bx - sx) * tz + (bz - sz) * tx, dc = -(cx - sx) * tz + (cz - sz) * tx;
-      for(const [hw, h0, h1] of KB[K[s]]){
+      for(const [hw, h0, h1] of KC[K[s]]){
+        if(yb < ry + h0 || ya > ry + h1) continue;
         if((da > hw && db > hw && dc > hw) || (da < -hw && db < -hw && dc < -hw)) continue;
         const hc = ry + (h0 + h1) / 2; v0[0] = la; v0[1] = da; v0[2] = ay - hc; v1[0] = lb; v1[1] = db; v1[2] = by - hc; v2[0] = lc; v2[1] = dc; v2[2] = cy - hc;
         hb[0] = 0.5; hb[1] = hw; hb[2] = (h1 - h0) / 2;
@@ -8548,17 +8556,17 @@ const RailEnv = (() => {
   // 縦の柱（中心 x,z・半径 r・高さ y0〜y1）が線路の空間に入るか
   function post(x, z, y0, y1, r){
     if(!X || OFF) return false;
-    const i0 = Math.floor((x - r - 1.7) / CS), i1 = Math.floor((x + r + 1.7) / CS), j0 = Math.floor((z - r - 1.7) / CS), j1 = Math.floor((z + r + 1.7) / CS);
+    const i0 = Math.floor((x - r - MG) / CS), i1 = Math.floor((x + r + MG) / CS), j0 = Math.floor((z - r - MG) / CS), j1 = Math.floor((z + r + MG) / CS);
     for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c || y1 < c.lo || y0 > c.hi) continue;
       for(const s of c.s){ const ry = Y[s]; if(y1 < ry + YLO || y0 > ry + YHI) continue; const l = (x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]; if(Math.abs(l) > 0.5 + r) continue;
         const d = Math.abs(-(x - X[s]) * TZ[s] + (z - Z[s]) * TX[s]);
-        for(const [hw, h0, h1] of KB[K[s]]) if(d < hw + r && y1 > ry + h0 && y0 < ry + h1){ stat.post++; return true; } } }
+        for(const [hw, h0, h1] of KBW[K[s]]) if(d < hw + r && y1 > ry + h0 && y0 < ry + h1){ stat.post++; return true; } } }   // v290: 小物は建築限界の幅で
     return false;
   }
   // 箱（中心・大きさ）の世界の範囲が線路の点の近くにあるか（速い下見）
   function nearBox(x0, x1, z0, z1, y0, y1){
     if(!X) return false;
-    const i0 = Math.floor((x0 - 1.7) / CS), i1 = Math.floor((x1 + 1.7) / CS), j0 = Math.floor((z0 - 1.7) / CS), j1 = Math.floor((z1 + 1.7) / CS);
+    const i0 = Math.floor((x0 - MG) / CS), i1 = Math.floor((x1 + MG) / CS), j0 = Math.floor((z0 - MG) / CS), j1 = Math.floor((z1 + MG) / CS);
     if((i1 - i0 + 1) * (j1 - j0 + 1) > 20000){ for(const c of cells.values()) if(!(y1 < c.lo || y0 > c.hi)) return true; return false; }
     for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(c && !(y1 < c.lo || y0 > c.hi)) return true; }
     return false;
@@ -8620,6 +8628,8 @@ const RailEnv = (() => {
     for(const [r, b] of box){ const ext = Math.max(b[1] - b[0], b[3] - b[2]), keep = opt.keepWhole && opt.keepWhole((b[0] + b[1]) / 2, (b[2] + b[3]) / 2);
       let whole = opt.bldg ? !keep : ext < 8;
       // 建物: 当たるのが上の方だけ（跨線橋・駅ビルの張り出しの下面）なら、消さずに持ち上げる
+      if(opt.onlyWhole){ if(whole && opt.bldg){ let up = true; for(const t of b[4]){ const s = hsOf.get(t); if(s === undefined) continue; let lo = 1e9; for(let d = 0; d < 3; d++){ get(vtx(t, d), A); lo = Math.min(lo, A[1] - Y[s]); } if(lo < 3.0){ up = false; break; } } if(up) whole = false; }   // v290: 広い幅で調べる時は 1 棟（1 個）ごと消すだけ（上だけ当たる物・大きな物は、後の普通の幅の時に持ち上げ・切る）
+        if(!whole) continue; }
       if(whole && opt.bldg && opt.setY){ let up = true; for(const t of b[4]){ const s = hsOf.get(t); if(s === undefined) continue; for(let d = 0; d < 3; d++){ get(vtx(t, d), A); } let lo = 1e9; for(let d = 0; d < 3; d++){ get(vtx(t, d), A); lo = Math.min(lo, A[1] - Y[s]); } if(lo < 3.0){ up = false; break; } } if(up) whole = false; }
       if(whole){ for(const t of b[4]) kill(t); n += b[4].length; stat[opt.bldg ? "bldg" : "obj"]++; note(opt.bldg ? "bldg" : "obj", (b[0] + b[1]) / 2, (b[2] + b[3]) / 2); continue; }
       for(const t of b[4]){ const s = hsOf.get(t); if(s === undefined) continue; if(fix(t, s)) continue; kill(t); n++; note("kill", X[s], Z[s]); } }
@@ -8637,7 +8647,10 @@ const RailEnv = (() => {
     const kill = t => { for(let d = 3; d < 9; d++) q[t * 9 + d] = q[t * 9 + (d % 3)]; };
     const setY = (v, y) => { q[v * 3 + 1] = Math.max(-32768, Math.min(32767, Math.round((y - o[1]) / sc))); };
     stat.mesh++; curName = lay + (c.file ? "@" + c.file : "");
-    return cutTris(Math.floor(nv / 3), (t, d) => t * 3 + d, get, kill, { obj: small, bldg: lay === "bldg", keepWhole: lay === "bldg" ? inStation : null, setY });
+    const nt = Math.floor(nv / 3), vt = (t, d) => t * 3 + d; let n0 = 0;
+    if(lay === "bldg") n0 = wide(KBB, () => cutTris(nt, vt, get, kill, { bldg: true, keepWhole: inStation, onlyWhole: true }));   // v290
+    else if(small && lay !== "stop") n0 = wide(KBW, () => cutTris(nt, vt, get, kill, { obj: true, onlyWhole: true }));
+    return n0 + cutTris(nt, vt, get, kill, { obj: small, bldg: lay === "bldg", keepWhole: lay === "bldg" ? inStation : null, setY });
   }
   // 岡山駅の駅舎（RailCut と同じ範囲）は 1 棟ごとには消さない
   const inStation = (x, z) => { const u = (x + 150) * -0.4843 + (z + 50) * 0.8749, v = (x + 150) * 0.8749 + (z + 50) * 0.4843; return u > -330 && u < 150 && v > -95 && v < 32; };
@@ -8693,6 +8706,8 @@ const RailEnv = (() => {
   // ---- シーンの中の物を順に処理する（読み込みのたびに増える物も）。動く物（列車・電車・車・人）は除く
   const doneV = new WeakMap(); let lastT = 0, queue = [], qi = 0, bldgDirty = new Set(), wdT = 0;
   const CHUNK = new Set(["bldg", "road", "mark", "bridge", "frn", "cat", "veg", "stop", "signal", "skirt", "cutface", "brail", "arcade", "tunnel", "lmcap"]);
+  const WIDE_OBJ = /^(streetprops|shopsigns|shopfronts|roofprops|walldetail|edgewall|Line|pwires|streetlamps)$/;
+  const railOwn = (o) => { let p = o; while(p.parent && p.parent !== scene) p = p.parent; return /^(jr|jx|okayamaStation)/.test(p.name || ""); };   // JR・JX・岡山駅の物（架線柱・ホームの物）は車両の幅で
   const SMALL = /^(streetprops|shopsigns|shopfronts|roofprops|walldetail|edgewall|roadcap|roadhole|liftwall|liftdeck|bridgekit|Line|pwires)$/;
   // 調べる物: 街（world）と、名前で分かる動かない物（JR・JX の線路と駅、外側の地形、山陽道、電停の上屋・看板など）。JR の列車（trains の g）は除く
   const ROOT = /^(jr|jx|outer_|farTerrain|mwlot_|road$|streetprops|shopsigns|shopfronts|okayamaStation|railTun|streetlamps)/;
@@ -8709,7 +8724,7 @@ const RailEnv = (() => {
     const g = o.geometry; if(!g || doneV.get(g) === ver) return; doneV.set(g, ver);
     const nm = o.name || "";
     try {
-      if(o.isInstancedMesh){ if(nm === "fgp" || nm === "fgs" || !(o.matrixAutoUpdate === false || o.userData.rstatic)) return; cutInst(o); return; }   // 動く物（車・人）は毎コマ置き直すので触らない
+      if(o.isInstancedMesh){ if(nm === "fgp" || nm === "fgs" || !(o.matrixAutoUpdate === false || o.userData.rstatic)) return; if(railOwn(o)) cutInst(o); else wide(KBW, () => cutInst(o)); return; }   // 動く物（車・人）は毎コマ置き直すので触らない
       const P = g.attributes && g.attributes.position; if(!P) return;
       if(!P.array && !(P.data && P.data.array)){ try { GeoMem.ensure(g); } catch(e){} if(!P.array) return; }
       if(CHUNK.has(nm) && P.array instanceof Int16Array && !g.index){
@@ -8719,6 +8734,7 @@ const RailEnv = (() => {
       if(/^(outer_|farTerrain$|ground$)/.test(nm) && g.index && P.array instanceof Float32Array && o.matrixWorld.equals(new THREE.Matrix4())){
         if(lowerTerrain(P.array, g.index.array)){ P.needsUpdate = true; if(nm !== "ground") g.computeVertexNormals(); g.computeBoundingSphere(); } return; }
       if(jrStatic(o)){ ONLYJX = 1; try { cutMesh(o, {}); } finally { ONLYJX = 0; } return; }
+      if(WIDE_OBJ.test(nm)) wide(KBW, () => cutMesh(o, { obj: true, onlyWhole: true }));   // v290: 看板・屋上の物・壁の飾り・電線は建築限界の幅で 1 個ごと
       cutMesh(o, { obj: SMALL.test(nm) || nm === "" });
     } catch(e){ if(!proc.err){ proc.err = 1; console.warn("railenv proc", nm, e); } }
   }
