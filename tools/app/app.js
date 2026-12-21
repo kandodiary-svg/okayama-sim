@@ -8555,7 +8555,11 @@ const RailEnv = (() => {
   // opt.obj: 小さな物（8m 未満）は物ごと / opt.bldg: 建物は 1 棟ごと（上の方だけ当たる跨線橋などは持ち上げ）/ opt.keepWhole(x,z): 1 棟ごとには消さない所
   // 上に掛かる物（当たる三角形の下端がレール面 +3m 以上: 橋・屋根の下面）は、当たる頂点を車両の空間の上（+5cm）へ持ち上げる。
   // 低い物（上端が +1.6m 以下: 踏切の路面・盛土の縁）は、線路の近く（中心から空間の幅 +2.5m）の頂点をレール面 +0.28m へ下げる。どちらでも直らなければ潰す
+  // 持ち上げ・下げは隣の三角形の形も変える（共有の頂点を一緒に動かす）ので、当たりが無くなるまで（4 回まで）やり直す
   function cutTris(nt, vtx, get, kill, opt = {}){
+    let n = 0; for(let pass = 0; pass < 4; pass++){ const k = cutTris1(nt, vtx, get, kill, opt); if(!k) break; n += k; if(!opt.setY) break; } return n;
+  }
+  function cutTris1(nt, vtx, get, kill, opt = {}){
     const hit = [], hs = []; for(let t = 0; t < nt; t++){ get(vtx(t, 0), A); get(vtx(t, 1), B); get(vtx(t, 2), C);
       if((A[0] === B[0] && A[1] === B[1] && A[2] === B[2]) || (B[0] === C[0] && B[1] === C[1] && B[2] === C[2])) continue;   // 潰れた三角形
       stat.tri++; const s = tri(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]); if(s >= 0){ hit.push(t); hs.push(s); } }
@@ -9132,7 +9136,7 @@ const FgProps = (() => {
   // v288: 線路の上（車両の通る空間）に立つ電柱・自販機は置かない（吉備線・宇野線・新幹線の高架の下などで線路の真ん中に電柱が立っていた）
   // 腕金・変圧器・がいしは柱から 1.3m ほど出るので、4.5m より上は半径 1.6m で見る（大きさ 1.15 倍）
   const railOk = { pole: p => !RailEnv.post(p.x, p.z, p.y, p.y + 11.5, 0.3) && !RailEnv.post(p.x, p.z, p.y + 4.5, p.y + 12.0, 1.6),
-    vend: p => !RailEnv.post(p.x, p.z, p.y, p.y + 2.0, 0.7) };
+    vend: p => !RailEnv.post(p.x, p.z, p.y, p.y + 2.0, 1.0) };
   RailEnv.onSet(() => { for(const F of files.values()){ F.pole = F.pole.filter(railOk.pole); F.vend = F.vend.filter(railOk.vend); } dirty = true; });
   function flush(){
     if(!ok || !pend.size) return;
@@ -19430,6 +19434,28 @@ const JR = (() => {
       p[3*i+1]=temp[i]+(y/w-temp[i])*severity[i]*fade;
     }
   }
+  // v289: 在来線どうしの立体交差で、上を越える線を持ち上げる（レール面の差 7m まで: 下の線のパンタグラフの上端 4.95m ＋ 高架の桁 約 1.9m）。
+  // 宇野線が山陽線をまたぐ所（-785,465）で差が 4.4〜5.1m しかなく、宇野線の高架の下端・枕木が山陽線のパンタグラフの高さを通っていた
+  function gradeSep(){
+    const NEED = 7.0, FLAT = 20, RAMP = 130, CS = 20, city = lines.filter(L => !L.hs);
+    const G = new Map(), gk = (i, j) => i * 100003 + j;
+    for(const O of city) for(let j = 0; j < O.n - 1; j++){ const k = gk(Math.floor(O.p[3 * j] / CS), Math.floor(O.p[3 * j + 2] / CS)); let a = G.get(k); if(!a) G.set(k, a = []); a.push([O, j]); }
+    let nx = 0;
+    for(const U of city){ const bump = new Float32Array(U.n); let any = false;
+      for(let i = 0; i < U.n - 1; i++){ if(U.tun && (U.tun[i] || U.tun[i + 1])) continue;
+        const ax = U.p[3 * i], az = U.p[3 * i + 2], bx = U.p[3 * i + 3], bz = U.p[3 * i + 5], ci = Math.floor(ax / CS), cj = Math.floor(az / CS);
+        for(let di = -1; di <= 1; di++) for(let dj = -1; dj <= 1; dj++){ const L = G.get(gk(ci + di, cj + dj)); if(!L) continue;
+          for(const [O, j] of L){ if(O.key === U.key) continue;
+            const cx = O.p[3 * j], cz = O.p[3 * j + 2], dx = O.p[3 * j + 3], dz = O.p[3 * j + 5], den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if(Math.abs(den) < 1e-9) continue;
+            const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den; if(t < 0 || t > 1 || u < 0 || u > 1) continue;
+            const dy = (U.p[3 * i + 1] + (U.p[3 * i + 4] - U.p[3 * i + 1]) * t) - (O.p[3 * j + 1] + (O.p[3 * j + 4] - O.p[3 * j + 1]) * u);
+            if(dy < 1.5 || dy >= NEED) continue;
+            const a = NEED - dy, c = i + t; any = true; nx++;
+            for(let k = Math.max(0, Math.floor(c - (FLAT + RAMP) / 2)); k <= Math.min(U.n - 1, Math.ceil(c + (FLAT + RAMP) / 2)); k++){ const d = Math.abs(k - c) * 2;
+              const w = d <= FLAT ? 1 : d >= FLAT + RAMP ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * (d - FLAT) / RAMP); if(a * w > bump[k]) bump[k] = a * w; } } } }
+      if(any) for(let k = 0; k < U.n; k++) U.p[3 * k + 1] += bump[k]; }
+    if(nx) console.log("jr gradeSep", nx);
+  }
   function init(J){
     if(!J || !J.lines) return; D = J;
     for(const l of J.lines){
@@ -19452,6 +19478,7 @@ const JR = (() => {
     }
     try { adjustLines(); } catch(e){ console.warn("adjustLines", e); }
     for(const L of lines) smoothElevatedGrades(L);
+    try { gradeSep(); } catch(e){ console.warn("gradeSep", e); }
     try { fitPlatforms(J.platforms || []); } catch(e){ console.warn("fitPlatforms", e); }
     buildStatic(); try{ buildStations(); }catch(e){ console.warn("jr stations", e); } scene.add(root);
     try { RailCut.set(J.platforms || [], lines); console.log("railcut", RailCut.n, RailCut.nb); } catch(e){ console.warn("railcut", e); }   // v100: 線路・ホームに立つ建物を消す

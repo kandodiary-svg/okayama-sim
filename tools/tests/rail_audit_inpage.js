@@ -136,7 +136,7 @@
   // 動く物（列車・車・人・自分の乗り物）と空は数えない。動く物 = 列車（JR の trains の T.g）と、シーン直下の名前のない小さな Group（電車・バス・車・ヘリ）
   let DYN = new Set();
   function dynSet(){ DYN = new Set(); try { for(const T of trains) if(T.g) DYN.add(T.g); } catch(e){}
-    for(const c of scene.children){ if(c.name === "sky") DYN.add(c); if(c.type === "Group" && !c.name && c.children.length <= 8) DYN.add(c); } }
+    for(const c of scene.children){ if(c.name === "sky") DYN.add(c); if(c.type === "Group" && !c.name && c.children.length <= 8) DYN.add(c); if(c.isMesh && !c.name && c.material && c.material.type === "MeshPhongMaterial") DYN.add(c); } }   // 車・バスの型（シーン直下の名前のない Phong の形）
   RA.skip = (o) => { let p = o; for(let k = 0; p && k < 12; k++, p = p.parent){ if(DYN.has(p)) return true; if(p.userData && (p.userData.dyn || p.userData.veh || p.userData.jr)) return true; } return false; };
   function top(o){ let p = o; while(p.parent && p.parent !== scene) p = p.parent; return p; }
   RA.scan = function(cx, cz, R){
