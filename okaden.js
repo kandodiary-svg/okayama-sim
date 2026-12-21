@@ -4294,7 +4294,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       const d = Math.hypot(s.x - w.x, s.z - w.z); if(d < bd){ bd = d; best = s; } }
     if(best && bd < 3.2) nearShop = best;
   }
-  function shopOpen(s){ if(s.kind === "conv") return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
+  // v290: ラ・ムー（大黒天物産）は 24 時間営業の店が多いので 24 時間にする。ほかのスーパーは目安の 9:00〜21:00
+  const sup24 = (s) => /ら・む|ラ・ムー/.test(String(s.name || ""));
+  function shopOpen(s){ if(s.kind === "conv" || sup24(s)) return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
   function enterShop(s){
     if(!shopOpen(s)){ toast(s.name + " は閉まっています（営業時間の目安 9:00〜21:00）。"); return; }
     const door0 = s.kind === "conv" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
