@@ -23922,7 +23922,7 @@ const JX = (() => {
       const k = a[u] + "," + a[v] + "," + Math.round(ax / 30) + "," + Math.round(az / 30); if(seen.has(k)) continue; seen.add(k);
       const dy = (P[3 * i + 1] + (P[3 * i + 4] - P[3 * i + 1]) * t) - (Q[3 * j + 1] + (Q[3 * j + 4] - Q[3 * j + 1]) * w);
       if(Math.abs(dy) < 1.0) continue;   // 同じ高さ（平面交差・分かれ目）
-      const cs = Math.abs((bx - ax) * (dx - cx) + (bz - az) * (dz - cz)) / (Math.hypot(bx - ax, bz - az) * Math.hypot(dx - cx, dz - cz) || 1); if(cs > 0.85) continue;   // ほぼ平行（分岐・合流・並んで走る所）
+      const cs = Math.abs((bx - ax) * (dx - cx) + (bz - az) * (dz - cz)) / (Math.hypot(bx - ax, bz - az) * Math.hypot(dx - cx, dz - cz) || 1); if(cs > 0.97) continue;   // ほぼ平行（分岐・合流・並んで走る所）
       const [U, fu, D, fd] = dy > 0 ? [A, i + t, C, j + w] : [C, j + w, A, i + t];
       const need = (D.hs ? 5.0 : D.el ? 4.95 : 4.1) + (U.hs ? 3.1 : 2.2) + 0.1, amt = need - Math.abs(dy); if(amt <= 0) continue;
       const [S, f, sg] = U.br ? [U, fu, "up"] : D.br ? [D, fd, "dn"] : [null]; if(!S) continue;
