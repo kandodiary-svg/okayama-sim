@@ -3722,11 +3722,27 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const bar = (v) => '<i style="width:' + Math.round(v) + '%;background:' + (v < 20 ? "#e0533a" : v < 45 ? "#e8b13a" : "#5cc07a") + '"></i>';
     el("lh-s").innerHTML = '<span>満腹</span><b>' + bar(st.full) + '</b><span>体力</span><b>' + bar(st.en) + '</b><span>気分</span><b>' + bar(st.mood ?? 70) + '</b><span>清潔</span><b>' + bar(st.clean ?? 80) + "</b>";
   }
+  /* v288: 建物の壁ぎわ・すき間に入って動けなくなった時に、近くの開けた歩ける所へ出す。
+     自分の場所が歩けない所か、まわり 8 方向（45cm 先）のうち歩けるのが 1 つ以下なら「挟まった」とみなす（1.5 秒続いたら出す）。生活メニューからも出られる */
+  let stuckT = 0, stuckN = 0;
+  function okAt(x, z){ const W = Walk.life; return Car.inG(x, z) && Car.pedestrianSurface(x, z) !== 9 && W.usable(x, z, Car.hAt(x, z)); }
+  function boxedAt(x, z, y){ const W = Walk.life, ok = (qx, qz) => W.usable(qx, qz, y); if(!ok(x, z)) return true; let n = 0; for(let i = 0; i < 8; i++){ const a = i / 8 * Math.PI * 2; if(ok(x + Math.sin(a) * 0.45, z + Math.cos(a) * 0.45)) n++; } return n <= 1; }   // 今の高さで調べる（駅・ホーム・橋の上も）
+  function openSpot(x, z){ for(let r = 0.8; r <= 40; r += 0.6){ const n = Math.max(8, Math.round(r * 6)); let best = null;
+      for(let i = 0; i < n; i++){ const a = i / n * Math.PI * 2, qx = x + Math.sin(a) * r, qz = z + Math.cos(a) * r; if(!okAt(qx, qz)) continue; let open = true;
+        for(let k = 0; k < 8 && open; k++){ const b = k / 8 * Math.PI * 2; if(!okAt(qx + Math.sin(b) * 1.1, qz + Math.cos(b) * 1.1)) open = false; }
+        if(open){ best = { x:qx, z:qz, a }; break; } }
+      if(best) return best; } return null; }
+  function unstick(manual){ const w = Walk.where; if(!w || mode !== "out" || driving() || Walk.life.busy) { if(manual) toast("今は使えません。"); return false; }
+    const p = openSpot(w.x, w.z); if(!p){ if(manual) toast("近くに出られる道が見つかりませんでした。生活メニューの「家の前へ戻る」を使ってください。", 4200); return false; }
+    const q = Walk.life.landing(p.x, p.z) || p; Walk.life.teleport(q.x, q.z, Walk.life.yaw, q.y); toast(manual ? "近くの歩ける所に出ました。" : "建物のすき間に入って動けなくなっていたので、近くの歩ける所に出ました。", 3600); return true; }
+  function stuckTick(dt){ stuckT += dt; if(stuckT < 0.5) return; stuckT = 0; const w = Walk.where;
+    if(!w || driving() || Walk.life.busy){ stuckN = 0; return; } if(boxedAt(w.x, w.z, Walk.life.y)){ if(++stuckN >= 3){ stuckN = 0; unstick(false); } } else stuckN = 0; }
   function lifeMenu(){
     let m = el("life-menu"); if(!m){ m = document.createElement("div"); m.id = "life-menu"; document.body.appendChild(m); }
     if(!m.hidden && m.innerHTML){ m.hidden = true; return; }
     const o = homeOf(P.home), dd = door ? Math.hypot(door.x - (Walk.where ? Walk.where.x : door.x), door.z - (Walk.where ? Walk.where.z : door.z)) : 0;
     m.innerHTML = '<div class="lm-t">' + esc(P.name) + "さん（" + esc(P.origin) + "から）</div><small>家: " + esc(o.town) + "・" + esc(o.lay) + (P.own ? "・持ち家（ローン 月 " + yen(P.own.m) + "・残り " + yen(P.own.bal) + "）" : "・家賃 月 " + yen(o.rent)) + "<br>" + esc(lvLine()) + "<br>車: " + (P.car ? esc(P.car.kind || "") + (P.car.at ? "（出かけた先に止めてあります）" : "（家の駐車場）") : "持っていません") + (P.ic ? "<br>" + esc(P.ic.n) + " 残高 " + yen(P.ic.bal) + "（コンビニのレジでチャージ）" : "<br>交通系 IC カードなし（運賃は現金）") + (mode === "out" && door ? "<br>家まで直線で約 " + Math.round(dd) + " m" : "") + "</small>" +
+      (mode === "out" && !driving() && !Walk.life.busy ? '<button type="button" data-a="unstick">動けない時は: 近くの歩ける所へ出る</button>' : "") +
       '<div class="lm-t">音と景色</div><button type="button" data-a="bgm" aria-pressed="' + bgmEnabled + '">BGM：' + (bgmEnabled ? "あり" : "なし") + '</button><label style="display:block;margin:8px 0">景色の明るさ <select id="life-light" style="max-width:100%">' + Object.entries(lightNames).map(([k,v]) => '<option value="' + k + '"' + (lightChoice === k ? " selected" : "") + ">" + esc(v) + "</option>").join("") + '</select></label><small>景色を変えても日時・営業時間・運行時刻は変わりません。</small>' +
       '<div class="lm-t">持ち物</div>' + (P.inv.length ? P.inv.map(v => { const it = itemOf(v.id); return it ? '<button type="button" data-eat="' + v.id + '">' + esc(it.n) + " × " + v.n + (it.kind === "food" ? "（食べる）" : it.kind === "drink" ? "（飲む）" : "") + "</button>" : ""; }).join("") : "<small>なし</small>") +
       '<div class="lm-t">思い出（行った場所 ' + new Set((P.mem || []).map(m => m.n)).size + ' か所）</div><small>' + ((P.mem || []).slice(-5).reverse().map(m => esc(dateText(m.d).replace(/（.）/, "")) + " " + esc(m.n) + (m.x ? "（" + esc(m.x) + "）" : "")).join("<br>") || "まだありません。岡山後楽園・岡山城・イオンモール岡山に出かけてみましょう") + "</small>" +
@@ -3736,10 +3752,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       (mode === "out" && door && !Walk.life.busy ? '<button type="button" data-a="home">家の前へ戻る（試し版の近道）</button>' : "") +
       '<button type="button" data-a="menu">保存してメニューへ戻る</button><button type="button" data-a="close">閉じる</button>';
     m.hidden = false;
-    el("life-light").onchange = (e) => { lightChoice = e.target.value; syncLight(); };
+    el("life-light").onchange = (e) => { lightChoice = e.target.value; syncLight(); try { e.target.blur(); } catch(_){} };   // v288: 選んだ後にキーが歩く操作に戻るように
     m.onclick = (e) => { const ea = e.target.closest("[data-eat]"); if(ea){ consume(ea.dataset.eat); m.hidden = true; lifeMenu(); return; } const a = e.target.closest("[data-a]"); if(!a) return; const k = a.dataset.a; m.hidden = true;
       if(driving() && (k === "work" || k === "house" || k === "home" || k === "menu")){ noDrive(); return; }
       if(k === "bgm"){ toggleBgm(); lifeMenu(); return; }
+      if(k === "unstick"){ unstick(true); return; }
       if(k === "nav"){ navPanel(); return; }
       if(k === "work"){ workPanel(); return; }
       if(k === "phone"){ phonePanel(); return; }
@@ -5151,6 +5168,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     else {
       const w = Walk.where, p = el("life-prompt") || (() => { const e = document.createElement("div"); e.id = "life-prompt"; e.hidden = true; e.addEventListener("click", () => promptGo()); document.body.appendChild(e); return e; })();
       shopScanT += dt; if(shopScanT > 0.4){ shopScanT = 0; shopScan(); spotScan(); carMesh(); extNight(false); }
+      stuckTick(dt);
       navTick(dt); if(extG && !extG.visible) extG.visible = true;
       if(d1On()){ d1T += dt; if(d1T > 0.2){ d1T = 0; if(w && door && P.d1.from === "eki" && !P.d1.done.arrive && Math.hypot(w.x - door.x, w.z - door.z) < 12) d1("arrive"); d1Render(false); } }
       const nearHome = !!(w && door && !Walk.life.busy && Math.hypot(w.x - door.x, w.z - door.z) < 2.4);
