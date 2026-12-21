@@ -23908,7 +23908,7 @@ const RailTun = (() => {
 window.__RailTun = RailTun;
 
 const Walk=(()=>{
-  const W={active:false,x:0,y:0,z:0,yaw:0,pitch:0,vx:0,vz:0,ride:null,car:null,lx:0,lz:0,seat:null,feet:0,speed:0,view:"tp",dist:3.4,camY:NaN,turnV:0,muted:false};   // v175: 後ろから見る視点（3.4 m）で始める
+  const W={gait:WalkGait.create(),active:false,x:0,y:0,z:0,yaw:0,pitch:0,vx:0,vz:0,ride:null,car:null,lx:0,lz:0,seat:null,feet:0,speed:0,view:"tp",dist:3.4,camY:NaN,turnV:0,muted:false};   // v175: 後ろから見る視点（3.4 m）で始める
   const services=[], keys=new Set(), own={ped:true};
   let wideSession=null;
   const ui=$("walk-ui"), status=$("walk-status"), action=$("walk-action"), nearby=$("walk-nearby"), gate=$("walk-gate");
@@ -27096,7 +27096,7 @@ const Walk=(()=>{
 
   /* ================= 視点 ================= */
   function updateCam(dt){
-    if(W.taxi){ taxiCam(dt); return; }
+    if(W.taxi){ WalkGait.reset(W.gait); taxiCam(dt); return; }
     if(W.car){ const q=toWorld(W.car,W.lx,W.car.floor(W.lx,W.lz),W.lz); Station.update(q.x,q.z,q.y); } else Station.update(W.x,W.z,W.y);
     let ex,ey,ez,yaw=W.yaw;
     const sitting=!!W.seat;
@@ -27107,20 +27107,24 @@ const Walk=(()=>{
     const ht=avatar&&avatar.hk?avatar.height(0):1.72;   // v175: 自分の姿の背の高さ（目の高さ = 背 − 0.11 m）
     const eye=sitting?(W.seat.h-(c?c.floor(W.lx,W.lz):0)+0.74):ht-0.11;
     const target=fy+eye;
-    if(!Number.isFinite(W.camY) || Math.abs(W.camY-target)>3) W.camY=target;
+    const jump=!Number.isFinite(W.camY) || Math.abs(W.camY-target)>3;
+    if(jump) W.camY=target;
+    const changed=jump || W.gaitCar!==c;
+    if(changed) WalkGait.reset(W.gait);
+    W.gaitCar=c;
     W.camY+=(target-W.camY)*Math.min(1,dt*(c?20:9));
-    const amp=Math.min(1.6,W.speed/1.4*(W.speed>2.2?0.55:1))*(sitting?0:1);   // 走ると少し大きく揺れる
-    const bob=(Math.cos(W.feet*2)*-0.02)*amp, sway=Math.sin(W.feet)*0.01*amp;
+    const bob=WalkGait.sample(W.gait,W.feet,W.speed,W.running,dt,
+      !changed && W.view==="fp" && !sitting && !wideSession?.lift && !window.__camfix);
     const p=W.pitch;
     const dirX=Math.sin(yaw)*Math.cos(p), dirY=Math.sin(p), dirZ=Math.cos(yaw)*Math.cos(p);
-    // v175: 曲がるときに少し傾く（体の傾き。走っているほど大きい）
     const sp0=Math.hypot(W.vx,W.vz);
     if(W.view==="fp"){
-      const roll=bound(-(W.turnV||0)*0.006*(1+sp0*0.4),-0.025,0.025);
-      ex=fx-Math.cos(yaw)*sway; ey=W.camY+bob; ez=fz+Math.sin(yaw)*sway;
+      const pitch=p+bob.pitch;
+      ex=fx-Math.cos(yaw)*bob.side; ey=W.camY+bob.y; ez=fz+Math.sin(yaw)*bob.side;
       camera.position.set(ex,ey,ez);
-      camera.up.set(Math.cos(yaw)*Math.sin(roll),Math.cos(roll),-Math.sin(yaw)*Math.sin(roll));
-      camera.lookAt(ex+dirX,ey+dirY,ez+dirZ); camera.up.set(0,1,0);
+      camera.up.set(0,1,0);
+      camera.lookAt(ex+Math.sin(yaw)*Math.cos(pitch),ey+Math.sin(pitch),ez+Math.cos(yaw)*Math.cos(pitch));
+      if(bob.roll) camera.rotateZ(bob.roll);
     }else{
       /* v175: 後ろから見る視点: 頭の少し上を中心に、見ている向き（矢印キー・マウス）に合わせて回る。見上げるとカメラは下へ回り込み、地面より下には行かない。
          カメラの位置はばねで追う（向きを変えたときに急に飛ばない） */
@@ -27550,7 +27554,7 @@ const Walk=(()=>{
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
     }else jwUpdate(sdt);
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of services) service(l,h); }
-    if(W.drive){   // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
+    if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
     emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）
       const T=Math.min(Math.max(dt,sdt),0.2), n=Math.max(1,Math.ceil(T/0.05-1e-6)); for(let k=0;k<n;k++) movement(T/n); }
@@ -27872,7 +27876,7 @@ const Walk=(()=>{
   function syncWalkSound(){ const b=$("walk-sound"); if(!b) return; const on=Prefs.soundOn; b.textContent=on?"音: オン":"音: オフ"; b.setAttribute("aria-pressed",String(on)); }
   function toggleSound(){ Snd.init(); Prefs.setSound(Snd.toggle()); if(!Prefs.soundOn && "speechSynthesis" in window) try{ speechSynthesis.cancel(); }catch(e){} syncAudioButtons(); syncWalkSound(); toast(Prefs.soundOn?"音を出します":"音を消しました"); refresh(true); }
   $("walk-sound").addEventListener("click",toggleSound);
-  syncWalkSound();
+  syncWalkSound(); WalkGait.sync();
   /* v97: 車内放送の読み上げ: 表示を「音: オン」とそろえ（「放送: オン」）、押した状態（aria-pressed）を「オン」の意味に。選んだ状態はこのブラウザに覚える */
   function syncPA(){ const b=$("walk-audio"); if(!b) return; b.textContent=W.muted?"放送: オフ":"放送: オン"; b.setAttribute("aria-pressed",String(!W.muted)); b.title="車内・駅の放送の読み上げ"; }
   try { W.muted=!!Prefs.getM("walkPAoff",false); } catch(e){}
@@ -28170,7 +28174,7 @@ function loop(now){
   if(S.mode!=="car" && S.mode!=="bus" && S.mode!=="heli" && !Walk.active) updateCamera(dt);
   { const hk = S.mode==="heli" && Heli.H.active ? Heli.fogK : 1;   // v17: 高い所では霧・描画距離を遠く
     scene.fog.near = FOG_BASE.near*hk; scene.fog.far = FOG_BASE.far*hk; const cf = hk>1 ? 14000 : LITE ? LQ.camF : 3500; if(camera.far!==cf){ camera.far=cf; camera.updateProjectionMatrix(); } }   // v209: スマホは霧の少し先までしか描かない（その先の形は GPU に送らない）
-  if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
+  if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
   FgProps.tick(camera.position); FgStreet.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル

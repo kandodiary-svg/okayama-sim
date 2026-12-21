@@ -1,3 +1,47 @@
+/* 一人称の歩行カメラ。足の位相と実際に進んだ速さだけを使い、プレイヤーの座標・向き・当たり判定は変えない。
+   標準: 歩行は上下約 5.6cm、走行は約 10cm（ピーク間）。視線の安定を優先し、角度の変化は最小限。
+   弱・オフは全徒歩モードで共有し、OS の視差軽減設定を初期値に反映する。 */
+const WalkGait = (() => {
+  const KEY = "okaden.walkGait";
+  const mq = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  let choice = null;
+  try { const v = localStorage.getItem(KEY); if(["normal","low","off"].includes(v)) choice = v; } catch(_) {}
+  const mode = () => choice || (mq && mq.matches ? "off" : "normal");
+  const strength = () => ({ normal:1, low:0.45, off:0 })[mode()];
+  const clamp = (n, a, b) => Math.max(a, Math.min(b,n));
+  const create = () => ({ amp:0, run:0, y:0, side:0, pitch:0, roll:0 });
+  function reset(o){ o.amp=o.run=o.y=o.side=o.pitch=o.roll=0; return o; }
+  function sample(o, phase, speed, running, dt, active=true){
+    const mul=strength();
+    if(!active || !mul || !Number.isFinite(phase) || !Number.isFinite(speed)) return reset(o);
+    dt=clamp(dt||0,0,0.12);
+    const target=clamp((speed-0.08)/1.25,0,1);
+    o.amp+=(target-o.amp)*(1-Math.exp(-dt*(target>o.amp?12:19)));
+    const r=running?clamp((speed-1.45)/0.65,0,1):0;
+    o.run+=(r-o.run)*(1-Math.exp(-dt*9));
+    if(o.amp<0.001) return reset(o);
+    const a=o.amp*mul, k=o.run, step=phase*2;
+    o.y=-Math.cos(step)*(0.028+0.022*k)*a;
+    o.side=Math.sin(phase)*(0.014+0.008*k)*a;
+    o.pitch=Math.sin(step+0.45)*(0.0022+0.0017*k)*a;
+    o.roll=Math.sin(phase)*(0.002+0.0018*k)*a;
+    return o;
+  }
+  function sync(){
+    const m=mode(), en=typeof window!=="undefined" && window.OKA_LANG==="en";
+    const labels=en?{normal:"Normal",low:"Low",off:"Off"}:{normal:"標準",low:"弱",off:"オフ"};
+    document.querySelectorAll("[data-walk-motion]").forEach(b=>{
+      b.textContent=(en?"Walking sway: ":"歩行の揺れ: ")+labels[m];
+      b.title=en?"First-person walking camera motion (Normal / Low / Off)":"一人称で歩くときの視点の揺れ（標準・弱・オフ）";
+    });
+  }
+  function cycle(){ choice=({normal:"low",low:"off",off:"normal"})[mode()]; try{localStorage.setItem(KEY,choice);}catch(_){} sync(); }
+  if(typeof document!=="undefined"){
+    document.addEventListener("click", e=>{ if(e.target.closest && e.target.closest("[data-walk-motion]")) cycle(); });
+    if(mq && mq.addEventListener) mq.addEventListener("change",sync);
+  }
+  return { create, reset, sample, sync };
+})();
 /* ================= v253: 「岡山で生活」 段階 1（キャラ作り・家選び・家の中・セーブ） =================
    徒歩モード（play.html?m=walk&life=<保存枠 1〜3>[&fresh=1]）の上で動く。メニューの「岡山で生活」から始める。
    ・最初に名前・出身・年代・性別・見た目（data/human の 19 人＋服の色・髪の明るさ）を決め、安めの家 5 件から住む所を選ぶ
@@ -732,7 +776,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const tx = new THREE.CanvasTexture(c); tx.encoding = THREE.sRGBEncoding; return tx; }
 
   /* ---------- 家の中（1K の部屋。形はコードで作る） ---------- */
-  const IN = { x:0, z:-5.6, yaw:Math.PI, pitch:-0.05, keys:new Set(), press:new Map(), light:true, curtain:false, boxes:3 };
+  const IN = { gait:WalkGait.create(), phase:0, x:0, z:-5.6, yaw:Math.PI, pitch:-0.05, keys:new Set(), press:new Map(), light:true, curtain:false, boxes:3 };
   let room = null, roomY = 0, roomCol = [], roomActs = [], roomLights = [];
   function texCanvas(w, h, draw, rx, ry){ const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1); t.encoding = THREE.sRGBEncoding; try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch(e){} return t; }
   function noiseFill(x, w, h, base, amt, n){ x.fillStyle = base; x.fillRect(0, 0, w, h); for(let i = 0; i < n; i++){ const v = Math.random(); x.fillStyle = "rgba(" + (v < 0.5 ? "0,0,0," : "255,255,255,") + (Math.random() * amt).toFixed(3) + ")"; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }
@@ -869,7 +913,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     pl.g.position.set(rp ? rp.x : pl.door.x, pl.y, rp ? rp.z : pl.door.z); pl.g.rotation.y = (rp ? rp.yaw : pl.door.yaw) + Math.PI; if(!pl.g.parent) scene.add(pl.g);
     if(rp && extG) extG.visible = false;   // 自分の家の外観（中から見ると窓をふさぐ）
     if(rp) clipOn(pl); else clipOff();
-    const s = at || pl.start; IN.x = s.x; IN.z = s.z; IN.yaw = s.yaw; IN.pitch = s.pitch ?? -0.06;
+    const s = at || pl.start; WalkGait.reset(IN.gait); IN.phase=0; IN.x = s.x; IN.z = s.z; IN.yaw = s.yaw; IN.pitch = s.pitch ?? -0.06;
     mode = "in"; document.body.classList.add("life-indoor"); indoorUI(true); hudTick(true); indoorLight(true); d1Render(true);
   }
   /* 店員（街の人と同じ人の形。レジの後ろに立つ） */
@@ -975,7 +1019,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const key = (n ? n.k + (n.cat || "") : "") + IN.light + IN.curtain + IN.boxes + basket.length + (place && place.kind); if(key === actsKey) return; actsKey = key;
     const L = place && place.mz === "corr" ? [] : place && place.mz === "lobby" ? [["out", "外に出る"]] : place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", mansionOf(homeOf(P.home)) ? "廊下に出る" : "外に出る"]] : place && place.floor === 4 ? [["out", "1 階へ（エスカレーター）"]] : place && place.baked ? [["out", place.outLab]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
     const bk = place && place.kind !== "home" && basket.length ? '<b>かご: ' + basket.reduce((a, q) => a + q.n, 0) + " 点 " + yen(basketTotal()) + "</b>" : "";
-    box.innerHTML = bk + (n ? '<button type="button" class="hot" data-act="' + n.k + (n.cat ? ":" + n.cat : "") + '">F：' + esc(n.lab) + "</button>" : "<b>近くの物に寄ると使えます</b>") + L.filter(q => !n || q[0] !== n.k).map(q => '<button type="button" data-act="' + q[0] + '">' + q[1] + "</button>").join(""); }
+    box.innerHTML = bk + (n ? '<button type="button" class="hot" data-act="' + n.k + (n.cat ? ":" + n.cat : "") + '">F：' + esc(n.lab) + "</button>" : "<b>近くの物に寄ると使えます</b>") + L.filter(q => !n || q[0] !== n.k).map(q => '<button type="button" data-act="' + q[0] + '">' + q[1] + "</button>").join("") + '<button type="button" data-walk-motion></button>'; WalkGait.sync(); }
   function act(k){
     const [kk, cat] = String(k).split(":");
     if(place && place.mz) return mzAct(kk, cat);
@@ -1012,13 +1056,19 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     // 向き yaw: 0 = 奥（−z）
     const fx = -Math.sin(IN.yaw), fz = -Math.cos(IN.yaw), rx = Math.cos(IN.yaw), rz = -Math.sin(IN.yaw);
     const dx = (fx * f + rx * s) * sp, dz = (fz * f + rz * s) * sp;
+    const x0=IN.x, z0=IN.z;
     if(freeAt(IN.x + dx, IN.z)) IN.x += dx; if(freeAt(IN.x, IN.z + dz)) IN.z += dz;
+    const moved=Math.hypot(IN.x-x0,IN.z-z0), speed=moved/Math.max(dt,0.001);
     if(f || s) statWalk(Math.hypot(dx, dz));
+    const run=k("shift"), stride=run?0.95:0.70;
+    IN.phase=(IN.phase+moved*Math.PI/stride)%(Math.PI*2);
+    const bob=WalkGait.sample(IN.gait,IN.phase,speed,run,dt);
     const eye = place.kind === "home" && IN.z > -0.9 ? 1.38 : 1.5, d = place.real || place.door;   // v287: 本当の場所に置いた所は、その向きで
     const c = Math.cos(d.yaw + Math.PI), sn = Math.sin(d.yaw + Math.PI);
     const toW = (lx, ly, lz) => [d.x + lx * c + lz * sn, place.y + ly, d.z - lx * sn + lz * c];
-    const lx = IN.x + fx * Math.cos(IN.pitch), lz = IN.z + fz * Math.cos(IN.pitch), ly = eye + Math.sin(IN.pitch);
-    window.__camfix = { pos:toW(IN.x, eye, IN.z), look:toW(lx, ly, lz), fov:68 };
+    const bx=IN.x+rx*bob.side, bz=IN.z+rz*bob.side, by=eye+bob.y, pitch=IN.pitch+bob.pitch;
+    const lx=bx+fx*Math.cos(pitch), lz=bz+fz*Math.cos(pitch), ly=by+Math.sin(pitch);
+    window.__camfix = { pos:toW(bx,by,bz), look:toW(lx,ly,lz), roll:bob.roll, fov:68 };
     if(place.bakedHome){ const R = place.bakedHome, h = viewHour(), nt = h < 5.5 || h >= 18.5, m = R.vm, want = nt ? R.night : R.day; if(m.map !== want){ m.map = want; m.needsUpdate = true; } m.color.setHex(h >= 16.5 && h < 18.5 ? 0xffc89a : h >= 5.5 && h < 7 ? 0xd8c8e8 : 0xffffff); }
     else if(place.kind === "home" && room_sky){ room_sky.color.setHex(IN.curtain ? skyColor() : 0x404040); room_sky.visible = IN.curtain; }
     actsRender();
