@@ -152,10 +152,18 @@ const LifeStore = (() => {
     else t = canvasTex(8, 64, (x, w, h) => { const up = kind === "top", gr = x.createLinearGradient(0, up ? 0 : h, 0, up ? h : 0); gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(0.35, "rgba(0,0,0,.45)"); gr.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = gr; x.fillRect(0, 0, w, h); });   // base: 下が濃い  top: 上が濃い
     return (AO[kind] = t); }
   function aoMat(kind, op){ const m = new T.MeshBasicMaterial({ map:aoTex(kind), color:0x000000, transparent:true, opacity:op, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 }); m.userData.ao = true; return m; }
-  function aoPass(g, col, W2, D, H){ const fm = aoMat("rect", 0.42), plane = new T.PlaneGeometry(1, 1);
-    for(const c of col){ const w = c.x1 - c.x0, d = c.z1 - c.z0; if(!(w > 0.05 && d > 0.05) || w > 2 * W2 - 0.3 && d > D - 1) continue; // 縁から外へ 0.2m ほどにじむ
-      const m = new T.Mesh(plane, fm); m.rotation.x = -Math.PI / 2; m.position.set((c.x0 + c.x1) / 2, 0.004, (c.z0 + c.z1) / 2); m.scale.set(w + 0.4, d + 0.4, 1); m.renderOrder = 1; g.add(m); }
-    const wm = aoMat("base", 0.32), cm = aoMat("top", 0.14);
+  // v290: 置き台の足元の影。四角い板の中心は濃く、置き台の縁から外へ r だけ薄くなる（置き台の大きさに関係なく同じにじみ幅）
+  function aoSoftTex(){ if(AO.soft) return AO.soft; const t = canvasTex(64, 64, (x, w, h) => { const im = x.createImageData(w, h); for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){
+      const f = (u) => { u = Math.min(1, Math.abs(u - 31.5) / 31.5); const k = 1 - u; return k * k * (3 - 2 * k); }; const k = (j * w + i) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = 0; im.data[k + 3] = Math.round(255 * f(i) * f(j)); }
+      x.putImageData(im, 0, 0); }); t.generateMipmaps = false; t.minFilter = T.LinearFilter; t.magFilter = T.LinearFilter; AO.soft = t; return t; }
+  function softGeo(w, d, r){ const xs = [-w / 2 - r, -w / 2, w / 2, w / 2 + r], zs = [-d / 2 - r, -d / 2, d / 2, d / 2 + r], us = [0, 0.5, 0.5, 1];
+    const pos = [], uv = [], idx = []; for(let j = 0; j < 4; j++) for(let i = 0; i < 4; i++){ pos.push(xs[i], 0, zs[j]); uv.push(us[i], us[j]); }
+    for(let j = 0; j < 3; j++) for(let i = 0; i < 3; i++){ const a = j * 4 + i, b = a + 1, c = a + 4, e = c + 1; idx.push(a, c, b, b, c, e); }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; }
+  function aoPass(g, col, W2, D, H){ const fm = new T.MeshBasicMaterial({ map:aoSoftTex(), color:0x000000, transparent:true, opacity:0.5, depthWrite:false, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 }); fm.userData.ao = true;
+    for(const c of col){ const w = c.x1 - c.x0, d = c.z1 - c.z0; if(!(w > 0.05 && d > 0.05) || w > 2 * W2 - 0.3 && d > D - 1) continue;
+      const m = new T.Mesh(softGeo(w, d, 0.38), fm); m.position.set((c.x0 + c.x1) / 2, 0.004, (c.z0 + c.z1) / 2); m.renderOrder = 1; g.add(m); }
+    const plane = new T.PlaneGeometry(1, 1), wm = aoMat("base", 0.32), cm = aoMat("top", 0.14);
     for(const [len, x, z, ry] of [[2 * W2, 0, -D + 0.005, 0], [D, -W2 + 0.005, -D / 2, Math.PI / 2], [D, W2 - 0.005, -D / 2, -Math.PI / 2]]){
       const a = new T.Mesh(plane, wm); a.scale.set(len, 0.55, 1); a.position.set(x, 0.275, z); a.rotation.y = ry; a.renderOrder = 1; g.add(a);
       const b = new T.Mesh(plane, cm); b.scale.set(len, 0.4, 1); b.position.set(x, H - 0.2, z); b.rotation.y = ry; b.renderOrder = 1; g.add(b); } }
@@ -223,11 +231,14 @@ const LifeStore = (() => {
           const stack = P.top && gap > P.h * 2.2 ? Math.min(opt.stack || 2, Math.floor(gap / P.h)) : 1; for(let s2 = 0; s2 < stack; s2++) put(it[0], it[1], F, u + w / 2, y + s2 * P.h, dep - 0.02 - P.d / 2 - r * (P.d + 0.004) - (opt.back || 0), opt.ry || 0, opt.tilt || 0); } }
         u += 0.012; i++; } }
     // 傾いた冷蔵の段（オープンケース）
+    // v290: 中の壁は明るいステンレス色、段ごとに下向きの照明（本物のケースは中が明るい）
+    const caseIn = once("m:casein", () => M({ color:0xc9ced2, metalness:0.3, roughness:0.35, em:0.42 }));
     function openCase(x, z, len, ry, cat, levels){ const F = { x, z, ry }, dep = 0.75, hh = 2.0;
-      inF(F, len, hh, 0.1, 0, hh / 2, -dep / 2 + 0.05, dark); inF(F, len, 0.6, dep, 0, 0.3, 0, dark); inF(F, len, 0.12, dep * 0.7, 0, hh - 0.06, -0.1, dark);
+      inF(F, len, hh - 0.6, 0.1, 0, 0.6 + (hh - 0.6) / 2, -dep / 2 + 0.05, caseIn); inF(F, len, 0.6, 0.1, 0, 0.3, -dep / 2 + 0.05, dark);
+      inF(F, 0.02, hh - 0.62, dep - 0.12, -len / 2 + 0.035, 0.6 + (hh - 0.62) / 2, -0.04, caseIn); inF(F, 0.02, hh - 0.62, dep - 0.12, len / 2 - 0.035, 0.6 + (hh - 0.62) / 2, -0.04, caseIn); inF(F, len, 0.6, dep, 0, 0.3, 0, dark); inF(F, len, 0.12, dep * 0.7, 0, hh - 0.06, -0.1, dark);
       const lt = inF(F, len - 0.1, 0.02, 0.05, 0, hh - 0.13, 0.15, glow); lt.material = glow;
       inF(F, 0.05, hh, dep, -len / 2, hh / 2, 0, dark); inF(F, 0.05, hh, dep, len / 2, hh / 2, 0, dark);
-      levels.forEach((L, k) => { const y = 0.62 + k * 0.32; inF(F, len - 0.1, 0.015, 0.42 - k * 0.04, 0, y, 0.12 - k * 0.07, metal); inF(F, len - 0.1, 0.03, 0.01, 0, y + 0.02, 0.33 - k * 0.09, railFor(len - 0.1));
+      levels.forEach((L, k) => { const y = 0.62 + k * 0.32; inF(F, len - 0.1, 0.015, 0.42 - k * 0.04, 0, y, 0.12 - k * 0.07, metal); inF(F, len - 0.1, 0.03, 0.01, 0, y + 0.02, 0.33 - k * 0.09, railFor(len - 0.1)); if(k > 0){ const ls = inF(F, len - 0.14, 0.008, 0.025, 0, y - 0.012, 0.12 - k * 0.07 + (0.42 - k * 0.04) / 2 - 0.05, glow); ls.material = glow; }
         const sd = 0.42 - k * 0.04, Fs = shift(F, 0.12 - k * 0.07 - sd / 2); row(Fs, y + 0.01, len - 0.16, sd, 0.3, L[0], L[1], L[2], L[3]); });
       inF(F, len, 0.04, 0.03, 0, 0.6, dep / 2, railFor(len)); colF(F, len, dep); actF(F, cat, len); hangSign(F, cat, hh); }
     // ガラス扉の冷蔵庫（奥の壁）。扉 1 枚 0.75m
