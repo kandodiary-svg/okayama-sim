@@ -454,18 +454,18 @@ const LifeStore = (() => {
     const cyl = (r, r2, hh, x, y, z, mat, seg) => { const m = new T.Mesh(new T.CylinderGeometry(r, r2, hh, seg || 16), mat); m.position.set(x, y, z); g.add(m); return m; };
     const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:eat" + et + key + name, () => canvasTex(Math.round(w * 220), Math.round(hh * 220), draw)), roughness:0.6, em:em == null ? 0.45 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
     const C = (hex, o) => M(Object.assign({ color:hex }, o || {}));
-    const steel = once("m:esteel", () => M({ color:0xc9ced2, metalness:0.45, roughness:0.32, em:0.22 })), darkM = once("m:edark", () => M({ color:0x2a2d31, roughness:0.5, em:0.12 }));
-    const wood = C(LK.wood, { roughness:0.55, em:0.2 }), top = C(LK.top, { roughness:0.35, em:0.24 }), brA = C(new T.Color(LK.a).getHex(), { roughness:0.45, em:0.3 });
-    const whiteB = once("m:ebowl", () => M({ color:0xf6f4ee, roughness:0.3, em:0.3 })), glowM = once("m:eglow", () => new T.MeshBasicMaterial({ color:0xfff6e4, map:WHITE() }));
+    const steel = once("m:esteel", () => M({ color:0xc2c7cb, metalness:0.45, roughness:0.32, em:0.14 })), darkM = once("m:edark", () => M({ color:0x2a2d31, roughness:0.5, em:0.12 }));
+    const wood = C(LK.wood, { roughness:0.55, em:0.12 }), top = C(LK.top, { roughness:0.35, em:0.14 }), brA = C(new T.Color(LK.a).getHex(), { roughness:0.45, em:0.2 });
+    const whiteB = once("m:ebowl", () => M({ color:0xf0eee8, roughness:0.3, em:0.2 })), glowM = once("m:eglow", () => new T.MeshBasicMaterial({ color:0xfff6e4, map:WHITE() }));
     /* 床・壁・天井 */
     const fT = canvasTex(256, 256, (x, w, hh) => { x.fillStyle = LK.floor; x.fillRect(0, 0, w, hh);
       if(et === "cafe" || et === "rest"){ for(let i = 0; i < 8; i++){ x.fillStyle = "rgba(0,0,0," + (0.04 + (i % 3) * 0.03) + ")"; x.fillRect(0, i * 32, w, 31); x.fillStyle = "rgba(0,0,0,.18)"; x.fillRect(0, i * 32 + 31, w, 1); x.fillRect(((i * 97) % 200) + 20, i * 32, 1, 32); } }
       else { x.strokeStyle = "rgba(0,0,0,.22)"; for(let a = 0; a <= w; a += 64){ x.beginPath(); x.moveTo(a, 0); x.lineTo(a, hh); x.moveTo(0, a); x.lineTo(w, a); x.stroke(); } for(let i = 0; i < 300; i++){ x.fillStyle = "rgba(255,255,255,.04)"; x.fillRect(Math.random() * w, Math.random() * hh, 2, 2); } } });
     fT.wrapS = fT.wrapT = T.RepeatWrapping; fT.repeat.set(W2, D / 2);
     box(2 * W2, 0.1, D, 0, -0.05, -D / 2, M({ map:fT, roughness:0.3, em:0.16 }));
-    const wallM = C(new T.Color(LK.wall).getHex(), { roughness:0.85, em:0.24 });
+    const wallM = C(new T.Color(LK.wall).getHex(), { roughness:0.85, em:0.12 });
     box(2 * W2, H, 0.1, 0, H / 2, -D - 0.05, wallM); box(0.1, H, D, -W2 - 0.05, H / 2, -D / 2, wallM); box(0.1, H, D, W2 + 0.05, H / 2, -D / 2, wallM);
-    box(2 * W2, 0.9, 0.02, 0, 0.45, -D + 0.01, C(LK.wood, { roughness:0.6, em:0.18 })); box(0.02, 0.9, D, W2 - 0.01, 0.45, -D / 2, C(LK.wood, { roughness:0.6, em:0.18 }));   // 腰壁
+    box(2 * W2, 0.9, 0.02, 0, 0.45, -D + 0.01, C(LK.wood, { roughness:0.6, em:0.1 })); box(0.02, 0.9, D, W2 - 0.01, 0.45, -D / 2, C(LK.wood, { roughness:0.6, em:0.1 }));   // 腰壁
     const ceil = new T.Mesh(new T.PlaneGeometry(2 * W2, D), C(et === "ramen" ? 0x3a3330 : 0xefece6, { roughness:0.9, em:0.22 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, -D / 2); g.add(ceil);
     // 入口（ガラスの戸と枠）
     const glass = once("m:eglass", () => new T.MeshStandardMaterial({ map:WHITE(), color:0xdfeff5, transparent:true, opacity:0.16, roughness:0.05, depthWrite:false }));
@@ -532,10 +532,10 @@ const LifeStore = (() => {
         seat(x + (four ? 0.62 : 0), z + (four ? 0 : 0.75)); if((r + (x > 0 ? 1 : 0)) % 2 === 0){ if(et === "cafe"){ cyl(0.045, 0.04, 0.09, x + 0.1, 0.79, z, whiteB, 14); } else if(et === "burger"){ box(0.34, 0.02, 0.26, x, 0.75, z, C(0xb3261e, { em:0.25 })); } else bowl(x, 0.74, z, 0.1, 0x7a4a24); } }
       // 右の壁ぎわのソファ
       box(0.55, 0.42, 6.0, W2 - 0.3, 0.21, -4.0, C(et === "burger" ? 0xc9302c : 0x5a3a2a, { roughness:0.7, em:0.2 })); box(0.15, 0.55, 6.0, W2 - 0.1, 0.7, -4.0, C(et === "burger" ? 0xc9302c : 0x5a3a2a, { roughness:0.7, em:0.2 })); col.push({ x0:W2 - 0.58, x1:W2, z0:-7.0, z1:-1.0 });
-      if(et === "cafe") for(const [x, z] of [[-W2 + 0.35, -1.0], [-W2 + 0.35, -6.95]]){ cyl(0.16, 0.12, 0.35, x, 0.175, z, C(0x7a5a40, { em:0.2 }), 14); const b = new T.Mesh(new T.IcosahedronGeometry(0.32, 1), C(0x3f7a3a, { roughness:0.8, em:0.22 })); b.position.set(x, 0.7, z); b.scale.y = 1.4; g.add(b); col.push({ x0:x - 0.25, x1:x + 0.25, z0:z - 0.25, z1:z + 0.25 }); }
+      if(et === "cafe") for(const [x, z] of [[-W2 + 0.35, -1.0], [-W2 + 0.35, -6.95]]){ cyl(0.16, 0.12, 0.35, x, 0.175, z, C(0x7a5a40, { em:0.2 }), 14); const b = new T.Mesh(new T.IcosahedronGeometry(0.32, 1), C(0x355f30, { roughness:0.8, em:0.06 })); b.position.set(x, 0.7, z); b.scale.y = 1.4; g.add(b); col.push({ x0:x - 0.25, x1:x + 0.25, z0:z - 0.25, z1:z + 0.25 }); }
     }
     // 店の名前（奥の壁の上）・営業時間の札・のれん風の飾り
-    sign("nm", 2.4, 0.42, (q, cw, ch) => { q.fillStyle = LK.a; q.fillRect(0, 0, cw, ch); fitText(q, String(name).slice(0, 16), cw / 2, ch / 2, cw - 20, Math.round(ch * 0.55), "#ffffff"); }, counterT ? 1.6 : -0.9, H - 0.32, -D + 0.03, 0, 0.55);
+    sign("nm", 2.4, 0.42, (q, cw, ch) => { q.fillStyle = LK.a; q.fillRect(0, 0, cw, ch); fitText(q, String(name).slice(0, 16), cw / 2, ch / 2, cw - 20, Math.round(ch * 0.55), "#ffffff"); }, counterT ? 1.6 : -0.9, H - 0.32, -D + 0.03, 0, 0.32);
     sign("hr", 0.5, 0.36, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, "営業中", cw / 2, ch * 0.35, cw - 10, Math.round(ch * 0.26), "#c0261c"); fitText(q, h && h.hours || "", cw / 2, ch * 0.72, cw - 10, Math.round(ch * 0.17), "#333"); }, 1.25, 1.55, -0.02, Math.PI, 0.4);
     acts.push({ k:"out", lab:"店を出る", x:0, z:-0.6, r:1.1 });
     try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
