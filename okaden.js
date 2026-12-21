@@ -29048,6 +29048,7 @@ const JX = (() => {
         P[i*3] = cr(x); P[i*3+2] = cr(z); P[i*3+1] = y[k] + (y[q] - y[k]) * u; G[i] = g[k] + (g[q] - g[k]) * u; H[i] = (b.half[k] + (b.half[q] - b.half[k]) * u) / 10; }
       for(const [a, c] of b.tun) TN.fill(1, Math.max(0, Math.floor(a / 2)), Math.min(n, Math.ceil(c / 2) + 1));
       for(const [a, c] of b.brg) BG.fill(1, Math.max(0, Math.floor(a / 2)), Math.min(n, Math.ceil(c / 2) + 1));
+      { const iL = Math.min(n - 1, Math.floor(L0 / 2)); if(TN[iL] || TN[Math.max(0, iL - 1)]) TN.fill(1, iL, n); }   // v289: トンネルの中で終わる線（新幹線の東の端）は、先に延ばした直線もトンネル（山の中を線路が通っていた）
       const br = { key: b.key, name: b.name, hs:!!b.hs, platforms:b.platforms||[],
         lanes:b.lanes?.map(l=>({s:dec(l.s,0.1),x:dec(l.x,0.1),y:dec(l.y,0.1),z:dec(l.z,0.1),stations:l.stations})), parent: b.parent, rs: b.rs, ps: b.ps, L, L0, n, P, G, H, TN, BG, el: !!b.el, stations: b.stations.map(q => ({ ...q, br: b.key })) };
       // 描く始まり: 根の枝は街のデータ（従来の線路）の外から。赤穂線は東岡山の 400m 先から（そこまでは山陽本線の線路を走る）
