@@ -13782,10 +13782,23 @@ const RailEnv = (() => {
     const fix = (t, s) => {
       if(!opt.setY) return false; const ry = Y[s], k = K[s]; let lo = 1e9, hi = -1e9; const V = [vtx(t, 0), vtx(t, 1), vtx(t, 2)];
       for(const v of V){ get(v, A); lo = Math.min(lo, A[1] - ry); hi = Math.max(hi, A[1] - ry); }
-      if(lo >= 3.0){ const ty = ry + TOP[k] + 0.06; for(const v of V){ get(v, A); if(A[1] < ty) moveTo(v, ty); } stat.raise = (stat.raise || 0) + 1; note("raise", X[s], Z[s]); return !retest(t); }
-      if(hi <= 1.6){ const ty = ry + 0.28; for(const v of V){ get(v, A); if(A[1] > ty) moveTo(v, ty); } stat.sink = (stat.sink || 0) + 1; note("sink", X[s], Z[s]); return !retest(t); }
+      if(lo >= 3.0){ const ty = ry + TOP[k] + 0.06; for(const v of V){ get(v, A); if(A[1] < ty) moveTo(v, ty); } stat.raise = (stat.raise || 0) + 1; didUp = true; note("raise", X[s], Z[s]); return !retest(t); }
+      if(hi <= 1.6){ const ty = ry + 0.28; for(const v of V){ get(v, A); if(A[1] > ty) moveTo(v, ty); } stat.sink = (stat.sink || 0) + 1; didDown = true; note("sink", X[s], Z[s]); return !retest(t); }
       return false; };
-    if(!opt.obj && !opt.bldg){ let n = 0; for(let i = 0; i < hit.length; i++){ if(fix(hit[i], hs[i])) continue; kill(hit[i]); n++; note("kill", X[hs[i]], Z[hs[i]]); } return n + 1; }
+    // 持ち上げ・下げた物は、線路の幅（空間の幅 +2m）の中の頂点を全部そろえる（当たった三角形の頂点だけ動かすと、橋の桁の面がぎざぎざになる）
+    let didUp = false, didDown = false;
+    const even = () => {
+      if(!opt.setY || !(didUp || didDown)) return;
+      for(const [, vs] of index()){ get(vs[0], A); const x = A[0], y = A[1], z = A[2];
+        const i0 = Math.floor((x - 4) / CS), i1 = Math.floor((x + 4) / CS), j0 = Math.floor((z - 4) / CS), j1 = Math.floor((z + 4) / CS); let to = null;
+        for(let i = i0; i <= i1 && to === null; i++) for(let j = j0; j <= j1 && to === null; j++){ const c = cells.get(ck(i, j)); if(!c || y < c.lo - 0.4 || y > c.hi + 1) continue;
+          for(const s of c.s){ const ry = Y[s], dy = y - ry; if(dy < 0.28 || dy > TOP[K[s]] + 0.06) continue;
+            if(Math.abs((x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]) > 0.6 || Math.abs(-(x - X[s]) * TZ[s] + (z - Z[s]) * TX[s]) > HW[K[s]] + 2.0) continue;
+            if(didUp && dy >= 2.5){ to = ry + TOP[K[s]] + 0.06; break; }
+            if(didDown && dy <= 1.6){ to = ry + 0.28; break; } } }
+        if(to !== null) for(const v of vs) opt.setY(v, to); }
+    };
+    if(!opt.obj && !opt.bldg){ let n = 0; for(let i = 0; i < hit.length; i++){ if(fix(hit[i], hs[i])) continue; kill(hit[i]); n++; note("kill", X[hs[i]], Z[hs[i]]); } even(); return n + 1; }
     // 物ごと: 同じ位置の頂点でつながる三角形
     const id = new Map(), par = [], tv = new Int32Array(nt * 3);
     const f = i => { while(par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; };
@@ -13802,7 +13815,7 @@ const RailEnv = (() => {
       if(whole && opt.bldg && opt.setY){ let up = true; for(const t of b[4]){ const s = hsOf.get(t); if(s === undefined) continue; for(let d = 0; d < 3; d++){ get(vtx(t, d), A); } let lo = 1e9; for(let d = 0; d < 3; d++){ get(vtx(t, d), A); lo = Math.min(lo, A[1] - Y[s]); } if(lo < 3.0){ up = false; break; } } if(up) whole = false; }
       if(whole){ for(const t of b[4]) kill(t); n += b[4].length; stat[opt.bldg ? "bldg" : "obj"]++; note(opt.bldg ? "bldg" : "obj", (b[0] + b[1]) / 2, (b[2] + b[3]) / 2); continue; }
       for(const t of b[4]){ const s = hsOf.get(t); if(s === undefined) continue; if(fix(t, s)) continue; kill(t); n++; note("kill", X[s], Z[s]); } }
-    return n + 1;
+    even(); return n + 1;
   }
   // 区画（PLATEAU の塊: Int16 の位置・origin・scale）
   function cutQ(c, q){
