@@ -29173,16 +29173,18 @@ const JX = (() => {
       const cand = []; for(let j = 0; j < B.s.length; j++) cand.push([B.x[j], B.y[j], B.z[j]]);
       for(const L of hsL) for(let k = 0; k < L.n; k++){ const x = L.p[3 * k], z = L.p[3 * k + 2]; if(Math.abs(x - A.x[0]) < 1500 && Math.abs(z - A.z[0]) < 1500) cand.push([x, L.p[3 * k + 1], z]); }
       const G = new Map(), gk = (x, z) => Math.floor(x / 10) * 100003 + Math.floor(z / 10); for(const c of cand){ if(Math.abs(c[0] - A.x[0]) > 1500 || Math.abs(c[2] - A.z[0]) > 1500) continue; const k = gk(c[0], c[2]); let a = G.get(k); if(!a) G.set(k, a = []); a.push(c); }
-      const partner = (x, z) => { let bd = 64, q = null; for(let u = -1; u <= 1; u++) for(let v = -1; v <= 1; v++){ const a = G.get((Math.floor(x / 10) + u) * 100003 + Math.floor(z / 10) + v); if(a) for(const c of a){ const d = (c[0] - x) ** 2 + (c[2] - z) ** 2; if(d > 6.25 && d < bd){ bd = d; q = c; } } } return q; };
+      // 横に並ぶ点だけ（横に 2.5m 離れていない点は、同じ線の続き＝JR の新幹線の終わりなので選ばない。福山の西で 8m だけ 1.4m 盛り上がっていた）
+      const partner = (x, z, tx, tz) => { let bd = 64, q = null; for(let u = -1; u <= 1; u++) for(let v = -1; v <= 1; v++){ const a = G.get((Math.floor(x / 10) + u) * 100003 + Math.floor(z / 10) + v); if(a) for(const c of a){ const ex = c[0] - x, ez = c[2] - z, d = ex * ex + ez * ez; if(tx !== undefined && Math.abs(ex * tz - ez * tx) < 2.5) continue; if(d > 6.25 && d < bd){ bd = d; q = c; } } } return q; };
+      const tan = (X, Z, k) => { const a = Math.max(0, k - 1), b = Math.min(X.length - 1, k + 1), dx = X[b] - X[a], dz = Z[b] - Z[a], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
       // 先に始まる線の高さを、横に並ぶ線（反対の線か JR の新幹線）の高さにそろえる（福山の西: 上下線の高さの曲線が 64m ずれていて、並ぶ線どうしで 1〜1.4m 違った）
-      for(let k = 0; k < A.s.length && A.s[k] <= 700; k++){ const q = partner(A.x[k], A.z[k]); if(!q) continue; const w = A.s[k] <= 500 ? 1 : (700 - A.s[k]) / 200; A.y[k] += (q[1] - A.y[k]) * w; }
+      for(let k = 0; k < A.s.length && A.s[k] <= 700; k++){ const t = tan(A.x, A.z, k), q = partner(A.x[k], A.z[k], t[0], t[1]); if(!q) continue; const w = A.s[k] <= 500 ? 1 : (700 - A.s[k]) / 200; A.y[k] += (q[1] - A.y[k]) * w; }
       // 横の線の選び方が数点だけ別の線（高さの違う JR の新幹線など）に飛ぶと、8m ほどの急な盛り上がりになる: 前後 15m の中央値でならす
       const med = (V, S, lim) => { const out = V.slice(); let ch = 0; for(let k = 0; k < V.length && S(k) <= lim; k++){ const w = []; for(let j = k; j >= 0 && S(k) - S(j) <= 15; j--) w.push(V[j]); for(let j = k + 1; j < V.length && S(j) - S(k) <= 15; j++) w.push(V[j]); w.sort((u, v) => u - v); const m = w[w.length >> 1]; if(Math.abs(m - V[k]) > 0.15){ out[k] = m; ch = Math.max(ch, Math.abs(m - V[k])); } } return [out, ch]; };
       { const [o, ch] = med(Array.from(A.y), k => A.s[k], 800); for(let k = 0; k < o.length; k++) A.y[k] = o[k]; if(/[?&]dbg=1/.test(location.search) && ch) console.log("jx lanes med A", br.key, ch.toFixed(2)); }
       { const [o, ch] = med(Array.from(B.y), k => B.s[k], 800); for(let k = 0; k < o.length; k++) B.y[k] = o[k]; if(/[?&]dbg=1/.test(location.search) && ch) console.log("jx lanes med B", br.key, ch.toFixed(2)); }
       const N = Math.min(br.n, 300); let done = 0;
-      for(let i = Math.floor(br.r0 / 2); i < N; i++){ const p = lp(A, i * 2); let bd = 64, q = null;
-        for(let u = -1; u <= 1; u++) for(let v = -1; v <= 1; v++){ const a = G.get((Math.floor(p[0] / 10) + u) * 100003 + Math.floor(p[2] / 10) + v); if(a) for(const c of a){ const d = (c[0] - p[0]) ** 2 + (c[2] - p[2]) ** 2; if(d > 6.25 && d < bd){ bd = d; q = c; } } }
+      for(let i = Math.floor(br.r0 / 2); i < N; i++){ const p = lp(A, i * 2), p1 = lp(A, i * 2 + 2), p0 = lp(A, Math.max(0, i * 2 - 2)), tl = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]) || 1;
+        const q = partner(p[0], p[2], (p1[0] - p0[0]) / tl, (p1[2] - p0[2]) / tl);
         if(!q) continue; const w = i < N - 50 ? 1 : (N - i) / 50; done++;
         br.P[3 * i] += ((p[0] + q[0]) / 2 - br.P[3 * i]) * w; br.P[3 * i + 1] += ((p[1] + q[1]) / 2 - br.P[3 * i + 1]) * w; br.P[3 * i + 2] += ((p[2] + q[2]) / 2 - br.P[3 * i + 2]) * w;
         br.H[i] += (Math.hypot(p[0] - q[0], p[2] - q[2]) / 2 - br.H[i]) * w; }
