@@ -3271,7 +3271,15 @@ const LITE = LITE_LV > 0;
 /* v194: スマホだけ。GPU に送った後、形の頂点の配列（JS 側の写し）を捨てる。描画が一度止まって戻った時はページを読み直す（下の webglcontextrestored） */
 function liteDropOne(g){ if(!LITE || !g || g.__liteDrop) return; g.__liteDrop = true; if(!g.boundingSphere) g.computeBoundingSphere(); if(!g.boundingBox) g.computeBoundingBox();
   for(const k in g.attributes){ const a = g.attributes[k]; if(a.isInterleavedBufferAttribute) continue; a.onUpload(function(){ this.array = null; }); } if(g.index) g.index.onUpload(function(){ this.array = null; }); }
-function liteDropGeo(root){ if(!LITE) return; root.traverse(o => { if(o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) liteDropOne(o.geometry); }); }
+function liteDropGeo(root){ if(!LITE) return; root.traverse(o => { if(o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh){ if(/[?&]railenv=0/.test(location.search)) liteDropOne(o.geometry); else { o.geometry.__liteWant = true; LITE_WANT.push(o.geometry); } } }); }
+const LITE_WANT = [];
+if(LITE) setInterval(() => { if(!window.__playReady || !LITE_WANT.length) return; const t = performance.now(); if(!liteDropGeo.t0) liteDropGeo.t0 = t;
+  let re = false; try { re = RailEnv.ready; } catch(e){} if(re && t - liteDropGeo.t0 < 120e3) return;   // 線路の点検が始まらない時（線路を読まない遊び方）は 1 分、始まっていれば 2 分で捨てる
+  if(!re && t - liteDropGeo.t0 < 60e3) return;
+  for(const g of LITE_WANT.splice(0)) if(g.__liteWant){ g.__liteWant = false; liteDropOne(g); for(const k in g.attributes){ const at = g.attributes[k]; if(!at.isInterleavedBufferAttribute && at.array) at.needsUpdate = true; } } }, 15000);
+// v290: 軽い表示（LITE。重いパソコンも、止まった後はこれになる）で、橋・駅の形の写しを線路の点検（RailEnv）より先に捨てていたので、
+// 線路の高さの低い跨線橋・線路にかかる道路がそのまま残っていた。捨てるのは RailEnv が調べた後（RailEnv.proc の最後で liteDropOne）
+
 if(LITE) canvas.addEventListener("webglcontextrestored", () => location.reload(), false);   // v194: 判定は上の LITE_LV（軽さの段）
 if(LITE) document.body.classList.add("lite");
 const LITE_VIEW = LQ.view;   // v194: 軽さの段で 1350 → 500m   // スマホで形を持つ距離（霧で完全に見えなくなる 1200m の少し先まで。ヘリは別）
@@ -8722,6 +8730,9 @@ const RailEnv = (() => {
   function trainSet(){ const D = new Set(); try { for(const T of JR.trains) if(T.g) D.add(T.g); } catch(e){} return D; }
   function proc(o){
     const g = o.geometry; if(!g || doneV.get(g) === ver) return; doneV.set(g, ver);
+    try { proc1(o, g); } finally { if(g.__liteWant){ g.__liteWant = false; liteDropOne(g); for(const k in g.attributes){ const at = g.attributes[k]; if(!at.isInterleavedBufferAttribute && at.array) at.needsUpdate = true; } if(g.index && g.index.array) g.index.needsUpdate = true; } }   // 送り直した時に捨てる
+  }
+  function proc1(o, g){
     const nm = o.name || "";
     try {
       if(o.isInstancedMesh){ if(nm === "fgp" || nm === "fgs" || !(o.matrixAutoUpdate === false || o.userData.rstatic)) return; if(railOwn(o)) cutInst(o); else wide(KBW, () => cutInst(o)); return; }   // 動く物（車・人）は毎コマ置き直すので触らない
