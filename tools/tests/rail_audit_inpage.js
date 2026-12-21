@@ -184,6 +184,18 @@
     }
     window.__camfix = null; return "done";
   };
+  // 近い当たり（15m 以内）を 1 か所にまとめる → 場所の一覧
+  RA.sites = function(R = 15){
+    const arr = [...RA.hits.values()].sort((a, b) => a.x - b.x), out = [];
+    const cat = (h) => { const p = h.path.split("<"); return (p[0] === "Mesh" || p[0] === "Group" ? p.slice(0, 2).join("<") : p[0]) + " " + h.mat; };
+    const used = new Set();
+    for(let i = 0; i < arr.length; i++){ if(used.has(i)) continue; const a = arr[i]; const site = { x: a.x, z: a.z, track: a.track, cats: {}, n: 0, hmin: 1e9, hmax: -1e9, dmin: 1e9 };
+      const q = [i]; used.add(i);
+      while(q.length){ const k = q.pop(), h = arr[k]; const c = cat(h); site.cats[c] = (site.cats[c] || 0) + 1; site.n++; site.hmin = Math.min(site.hmin, h.y - h.ry); site.hmax = Math.max(site.hmax, h.y - h.ry); site.dmin = Math.min(site.dmin, Math.abs(h.d));
+        for(let j = 0; j < arr.length; j++){ if(used.has(j)) continue; const b = arr[j]; if(b.x - h.x > R) break; if(h.x - b.x > R) continue; if(Math.hypot(b.x - h.x, b.z - h.z) < R){ used.add(j); q.push(j); } } }
+      out.push(site); }
+    RA.siteList = out; return out.length;
+  };
   RA.report = function(top = 60){
     const arr = [...RA.hits.values()];
     const cat = {}; for(const h of arr){ const c = h.path.split("<").slice(0, 2).join("<") + " " + h.mat; cat[c] = (cat[c] || 0) + 1; }
