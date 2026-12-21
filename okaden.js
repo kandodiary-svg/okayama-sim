@@ -29136,12 +29136,13 @@ const JX = (() => {
       const k = a[u] + "," + a[v] + "," + Math.round(ax / 30) + "," + Math.round(az / 30); if(seen.has(k)) continue; seen.add(k);
       const dy = (P[3 * i + 1] + (P[3 * i + 4] - P[3 * i + 1]) * t) - (Q[3 * j + 1] + (Q[3 * j + 4] - Q[3 * j + 1]) * w);
       if(Math.abs(dy) < 1.0) continue;   // 同じ高さ（平面交差・分かれ目）
+      const cs = Math.abs((bx - ax) * (dx - cx) + (bz - az) * (dz - cz)) / (Math.hypot(bx - ax, bz - az) * Math.hypot(dx - cx, dz - cz) || 1); if(cs > 0.85) continue;   // ほぼ平行（分岐・合流・並んで走る所）
       const [U, fu, D, fd] = dy > 0 ? [A, i + t, C, j + w] : [C, j + w, A, i + t];
       const need = (D.hs ? 5.0 : D.el ? 4.95 : 4.1) + (U.hs ? 3.1 : 2.2) + 0.1, amt = need - Math.abs(dy); if(amt <= 0) continue;
       const [S, f, sg] = U.br ? [U, fu, "up"] : D.br ? [D, fd, "dn"] : [null]; if(!S) continue;
       const FLAT = 30, RAMP = Math.max(130, amt * Math.PI / 0.05), sc = f * 2;
       if(S.br.stations.some(q => q.plat && Math.abs(q.s - sc) < FLAT + RAMP + q.plat / 2 + 30)){ console.warn("jx gradeSep: near station", S.br.key, Math.round(sc)); continue; }
-      const b = bmp(S)[sg]; nx++;
+      const b = bmp(S)[sg]; nx++; if(/[?&]dbg=1/.test(location.search)) console.log("jx gradeSep", S.br.key, sg, Math.round(sc), "+" + amt.toFixed(2), "cos", cs.toFixed(2));
       for(let m = Math.max(0, Math.floor(f - (FLAT + RAMP) / 2)); m <= Math.min(S.n - 1, Math.ceil(f + (FLAT + RAMP) / 2)); m++){ const d = Math.abs(m - f) * 2;
         const wt = d <= FLAT ? 1 : d >= FLAT + RAMP ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * (d - FLAT) / RAMP); if(amt * wt > b[m]) b[m] = amt * wt; } }
     for(const [S, b] of B){ const br = S.br, off = m => b.up[m] - b.dn[m];
