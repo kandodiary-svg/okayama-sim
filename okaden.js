@@ -10004,6 +10004,9 @@ const MW = (() => {
       man = mj; PT = new Float32Array(buf, 0, man.total * 3); GP = new Uint8Array(buf, man.total * 12, man.total);
       SA = await getJSON("data/mw_sa.json").catch(() => null);   // v44: PA・SA の中（無くても動く）
       for(const c of man.chains) chains.push(prep(c));
+      // v289: 線路と交わる所を調べるので、在来線・新幹線（広域の線路は使うモードだけ）の読み込みを待つ（60 秒まで）
+      { const jrSkip = (LITE_LV >= 3 && !["jr", "walk"].includes(PMODE)) || (LITE_LV >= 4 && PMODE === "walk"), needJX = ["walk", "jr"].includes(PMODE);
+        for(let k = 0; k < 120 && !((JR.ready || jrSkip) && (JX.ready || !needJX)); k++) await new Promise(r => setTimeout(r, 500)); }
       gradeSep();
       buildIndex(); ready = true; mergeBlend(); conEnds(); findLots(); ready = false; findFreeEnds(); mapIC(); ready = true;
     }catch(e){ console.warn("mw", e); mwFailed = true; }
@@ -10062,6 +10065,21 @@ const MW = (() => {
           const dC = CL - (yc - yo), dO = CL - (yo - yc), up = cost(c, ic, o, io, dC) <= cost(o, io, c, ic, dO) ? [c, fc, dC, o] : [o, fo, dO, c];
           const [U, fu, d, L] = up; const sn = Math.sqrt(Math.max(0.0001, 1 - cs * cs)), plat = (Math.max(L.hl, L.hr) + 4) / sn + 6;
           bump(U, fu, d, plat, lbOf(U, d)); brSet.push([U, fu, (Math.max(L.hl, L.hr) + 3) / sn + 4]); nx++; } } }
+    // v289: 線路（JR・JX）と同じくらいの高さで交わる所は、道を線路の上へ持ち上げて橋にする（姫路の西・総社の東で、山陽道が線路と同じ高さで線路を横切っていた）
+    try { const rails = [];
+      for(const L of (typeof JR !== "undefined" && JR.lines) || []) rails.push({ P: L.p, n: L.n, i0: 0, tun: i => !!(L.tun && L.tun[i]), top: L.hs ? 5.0 : (L.key === "sanyo" || L.key === "uno") ? 4.95 : 4.1 });
+      if(typeof JX !== "undefined" && JX.ready) for(const br of JX.BR.values()) rails.push({ P: br.P, n: br.n, i0: Math.floor(br.r0 / 2), tun: i => !!br.TN[i], top: br.hs ? 5.0 : br.el ? 4.95 : 4.1, h: br.H });
+      for(const R of rails) for(let j = R.i0; j < R.n - 1; j++){ if(R.tun(j) || R.tun(j + 1)) continue;
+        const ax = R.P[3 * j], az = R.P[3 * j + 2], rx = R.P[3 * j + 3] - ax, rz = R.P[3 * j + 5] - az, gx = Math.floor(ax / S), gz = Math.floor(az / S);
+        for(let dx = -1; dx <= 1; dx++) for(let dz = -1; dz <= 1; dz++){ const a = G.get((gx + dx) * 100003 + gz + dz); if(!a) continue;
+          for(let q = 0; q < a.length; q += 2){ const c = chains[a[q]], i = a[q + 1]; if(c.skip[i] || c.skip[i + 1] || c.tn[i]) continue;
+            const cx_ = c.X[i], cz_ = c.Z[i], sx = c.X[i + 1] - cx_, sz = c.Z[i + 1] - cz_, den = rx * sz - rz * sx; if(Math.abs(den) < 1e-6) continue;
+            const t = ((cx_ - ax) * sz - (cz_ - az) * sx) / den, u = ((cx_ - ax) * rz - (cz_ - az) * rx) / den; if(t < 0 || t > 1 || u < 0 || u > 1) continue;
+            const yr = R.P[3 * j + 1] + (R.P[3 * j + 4] - R.P[3 * j + 1]) * t, yc = c.Y[i] + (c.Y[i + 1] - c.Y[i]) * u, need = R.top + 1.7, d = yc - yr;
+            if(d <= -3 || d >= need) continue;   // 道が線路の下を十分くぐる・上を十分越える
+            const cs = Math.abs(rx * sx + rz * sz) / (Math.hypot(rx, rz) * Math.hypot(sx, sz) || 1), sn = Math.sqrt(Math.max(0.05, 1 - cs * cs));
+            const half = ((R.h ? R.h[j] : 2) + 4) / sn + 6, f = i + u;
+            bump(c, f, need - d, half, lbOf(c, need - d)); brSet.push([c, f, half]); nx++; } } } } catch(e){ console.warn("mw rail sep", e); }
     // つながる端に同じ量を伝える（3 回まで）
     const ends = []; for(const c of chains) for(const e of [0, c.n - 1]){ let best = null, bd = 16; const gx = Math.floor(c.X[e] / S), gz = Math.floor(c.Z[e] / S);
       for(let dx = -1; dx <= 1; dx++) for(let dz = -1; dz <= 1; dz++){ const a = G.get((gx + dx) * 100003 + gz + dz); if(!a) continue; for(let q = 0; q < a.length; q += 2){ const o = chains[a[q]]; if(o === c) continue; for(const j of [a[q + 1], a[q + 1] + 1]){ const dd = (o.X[j] - c.X[e]) ** 2 + (o.Z[j] - c.Z[e]) ** 2; if(dd < bd){ bd = dd; best = [o, j]; } } } }
@@ -13896,7 +13914,8 @@ const RailEnv = (() => {
   // 線路そのもの（JR の路盤・高架の床・壁・バラスト・レール、JX の線路・土手・高架・ホーム・架線）は触らない。
   // 分かれ目・合流で隣の線の路盤どうしが重なるのは当たり前で、切ると路盤に穴が空いたり床のかけらが浮いたりする（v289 の試しで宇野線の分かれ目）。
   // 橋脚・架線柱（一つずつ置いた物）・駅の上屋・JX の電柱と駅舎は今まで通り調べる
-  const OWN_RK = new Set(["ballast", "rail", "bank", "conc", "dark", "steel", "port", "plat", "white", "yellow", "wire"]);
+  // v289: JX の駅のホーム・上屋・柱・架線・土手・橋・トンネルは調べる（総社・茶屋町・宇多津で、隣の枝のホームや柱が線路の上に立っていた）。触らないのはバラストとレールだけ
+  const OWN_RK = new Set(["ballast", "rail"]);
   const own = (o) => !o.isInstancedMesh && ((o.parent && o.parent.name === "jr" && !o.name) || (o.userData && OWN_RK.has(o.userData.rk)));
   function trainSet(){ const D = new Set(); try { for(const T of JR.trains) if(T.g) D.add(T.g); } catch(e){} return D; }
   function proc(o){
@@ -29134,7 +29153,10 @@ const JX = (() => {
     for(const br of BR.values()){
       const lines=JR.lines.filter(l=>l.key===bases[br.key]);
       if(!lines.length) continue;
-      const c=at(br,br.join,{});
+      // v289: 根の枝（と赤穂線）は、描き始め（r0: 街のデータの端）で街の線路に合わせる。以前は列車のつなぎ目（join: 60m 手前）で合わせていて、
+      //       描き始めで街の線路と横に 1.2m・高さに最大 2.9m ずれ、線路が二重に見えたり段になったりしていた（吉備線・山陽本線の西・赤穂線の東岡山）
+      const sA=(!br.parent||br.key==="ak")?br.r0:br.join;
+      const c=at(br,sA,{});
       const matches=[];
       for(const L of lines){
         const p=L.p;
@@ -29150,12 +29172,20 @@ const JX = (() => {
       const dy=matches.reduce((s,q)=>s+q.y,0)/matches.length-c.y;
       const dh=matches.length===2?Math.abs(matches[0].lat-matches[1].lat)/2-c.h:-c.h;
       const dx=lat*c.rx, dz=lat*c.rz;
-      for(let i=Math.max(0,Math.floor((Math.min(br.r0,br.join)-80)/2));i<Math.min(br.n,Math.ceil((br.join+450)/2));i++){
-        const t=Math.max(0,(i*2-br.join)/450), w=1-t*t*(3-2*t);
+      for(let i=Math.max(0,Math.floor((Math.min(br.r0,br.join)-80)/2));i<Math.min(br.n,Math.ceil((sA+450)/2));i++){
+        const t=Math.max(0,(i*2-sA)/450), w=1-t*t*(3-2*t);
         br.H[i]=Math.max(0,br.H[i]+dh*w);
         br.P[i*3]+=dx*w; br.P[i*3+1]+=dy*w; br.P[i*3+2]+=dz*w;
       }
     }
+    // v289: 新幹線の延長（he・hw: 上下線の座標がある）は、描き始めで JR の新幹線の上下線にそれぞれ合わせる（新神戸の側で横に 2.5m・高さに 1m ずれていた）
+    const hsL=JR.lines.filter(l=>l.hs);
+    for(const br of BR.values()){ if(!br.hs||!br.lanes) continue; const sA=br.r0;
+      for(const lane of br.lanes){ const n=lane.s.length; let k0=0; while(k0<n-1&&lane.s[k0+1]<=sA) k0++;
+        const x=lane.x[k0], y=lane.y[k0], z=lane.z[k0]; let best=40*40, q=null;
+        for(const L of hsL){ const p=L.p; for(let i=0;i<L.n;i++){ const dx=p[i*3]-x, dz=p[i*3+2]-z, d=dx*dx+dz*dz; if(d<best){ best=d; q=[p[i*3],p[i*3+1],p[i*3+2]]; } } }
+        if(!q) continue; const D=[q[0]-x,q[1]-y,q[2]-z];
+        for(let k=0;k<n&&lane.s[k]<=sA+450;k++){ const t=Math.max(0,(lane.s[k]-sA)/450), w=1-t*t*(3-2*t); lane.x[k]+=D[0]*w; lane.y[k]+=D[1]*w; lane.z[k]+=D[2]*w; } } }
   }
   // 列車の経路用: s0 → s1（s1 < s0 なら岡山へ向かう向き）の点（step m ごと）
   function trackPts(key, s0, s1, step){ const br = BR.get(key); if(!br) return []; const dir = s1 >= s0 ? 1 : -1, out = [];

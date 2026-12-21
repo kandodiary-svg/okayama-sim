@@ -104,7 +104,7 @@
   }
   function path(o){ const a = []; let p = o; for(let k = 0; p && k < 3 && p !== scene; k++, p = p.parent) a.push(p.name || p.type); const t = top(o); if(t !== o && a.indexOf(t.name) < 0) a.push("@" + (t.name || t.type + t.children.length)); return a.join("<"); }
   // 線路そのもの（JR の路盤・高架・レール、JX の線路・土手・高架・ホーム・架線）: 分かれ目で隣の線と重なるのは当たり前なので別に数える（RA.self）
-  const OWN_RK = new Set(["ballast", "rail", "bank", "conc", "dark", "steel", "port", "plat", "white", "yellow", "wire"]);
+  const OWN_RK = new Set(["ballast", "rail"]);
   const own = (o) => !o.isInstancedMesh && ((o.parent && o.parent.name === "jr" && !o.name) || (o.userData && OWN_RK.has(o.userData.rk)));
   function matc(m){ const M = Array.isArray(m) ? m[0] : m; return M ? ((M.name || M.type) + (M.color ? "#" + M.color.getHexString() : "")) : ""; }
   const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _bb = new THREE.Box3(), pa = [0, 0, 0], pb = [0, 0, 0], pc = [0, 0, 0], _v = new THREE.Vector3();
