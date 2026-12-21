@@ -29,11 +29,11 @@
 | `sanste.glb`・`sanste_lm.jpg`・`sanste.json` | 岡山駅の中（中央改札のまわり）とさんすて岡山の通り（試し） |
 | `mall1f.glb`・`mall1f_lm.jpg`・`mall1f.json` | イオンモール岡山（試し）1 階の床・天井・壁・柱・吹き抜け。棚や看板はゲームが作る |
 | `mall4f.glb`・`mall4f_lm.jpg`・`mall4f.json` | 同じく 4 階フードコートの床・天井・壁・照明 |
-| `room_man.glb`・`room_man_lm.jpg`・`room_man.json` | マンション 1LDK の部屋（v269。tools/blender/room.py man） |
-| `room_big.glb`・`room_big_lm.jpg`・`room_big.json` | 広い家（2LDK〜）の部屋（v269。tools/blender/room.py big） |
-| `room_tower.glb`・`room_tower_lm.jpg`・`room_tower.json` | タワーマンションの部屋（v269。床から天井までの窓。tools/blender/room.py tower） |
-| `room_k1.glb`・`room_k1_lm.jpg`・`room_k1.json` | 最初のアパートの 1K 洋室（v269。廊下に台所。tools/blender/room_small.py k1） |
-| `room_wa.glb`・`room_wa_lm.jpg`・`room_wa.json` | 最初の家の和室（v269。畳・障子・押し入れ・布団。tools/blender/room_small.py wa） |
+| `room_man.glb`・`room_man_lm.jpg`・`room_man.json` | マンション 1LDK の部屋（v285 で作り直し。家具・台所は ChatGPT の台本の形。tools/blender/room_ldk.py man） |
+| `room_big.glb`・`room_big_lm.jpg`・`room_big.json` | 広い家（2LDK〜）の部屋（v285 で作り直し。tools/blender/room_ldk.py big） |
+| `room_tower.glb`・`room_tower_lm.jpg`・`room_tower.json` | タワーマンションの部屋（v285 で作り直し。床から天井までの窓。tools/blender/room_ldk.py tower） |
+| `room_k1.glb`・`room_k1_lm.jpg`・`room_k1.json` | 最初のアパートの 1K 洋室（v285 で作り直し。鉄の扉・靴箱・流しとガスコンロ・冷蔵庫と電子レンジ・浴室の折れ戸・網戸・カーテン・エアコン。tools/blender/room_k1r.py k1） |
+| `room_wa.glb`・`room_wa_lm.jpg`・`room_wa.json` | 最初の家の和室（v285 で作り直し。8 畳の畳・障子・ふすま・ちゃぶ台・布団・たんす。tools/blender/room_k1r.py wa） |
 
 ## v270: 部屋に置ける家具（ユーザーが渡した 573 点のうち 16 点。中身はそのままで名前だけ短く）
 
@@ -62,3 +62,9 @@
 ## v282: イオンモール岡山（試し）1 階の食品売り場
 - foodmkt.glb / foodmkt_lm.jpg / foodmkt.json: ユーザーが ChatGPT で作って渡してくれた食品売り場のモデル（okayama-commercial-v5-food-market-02-standalone.zip の models/modules/aeon_food_market_standalone.glb、SHA256 7dbce512…f349）を tools/blender/foodmkt.py で軽くし（三角形 133 万 → 約 30 万、棚の奥の列と底の面を消す、絵は 1024 px まで）、モールの通路側の壁・通路の一部・日用品の棚を足して、光と影を焼き込み、tools/blender/glbq.py で数値を 16 bit に詰めたもの。
 - ライセンス（同梱の LICENSE.txt より）: 生成されたメッシュ・テクスチャ・生成コードの使用・改変・商用利用・ゲームへの組み込み・再配布を許可、クレジット表記不要。保証なし。企業名・施設名・商品名などの権利は各権利者のもの。包装・値段・広告は自作の架空の例で、実際の品揃え・価格・配置を再現したものではない。
+
+## v285: 部屋の中の家具・水回りの形（ChatGPT の住宅インテリアの台本）
+
+| 物 | 出所・条件 |
+|---|---|
+| 5 つの部屋（room_k1・room_wa・room_man・room_big・room_tower）の家具・台所・冷蔵庫・洗濯機・ベッド・ソファ・食卓・カーテン・床の板など | ユーザーが ChatGPT に作らせて渡した `okayama-life-blender-residences.zip`（Blender 4.3 の台本 build_residential.py と GLB）。README によると実在の物件や製品の複製ではないオリジナルで、絵は台本の中で作ったもの（外の素材を使っていない）。ユーザーから「真似して使っていい」と言われたもの。形を作る部分を tools/blender/cg_lib.py に取り出して使った（GLB そのものは使っていない） |
