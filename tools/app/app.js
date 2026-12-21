@@ -8474,7 +8474,7 @@ const RailEnv = (() => {
   const KIND = { hs: [[1.6, 0.4, 4.3], [0.8, 4.3, 5.0]], jre: [[1.4, 0.4, 4.1], [0.8, 4.1, 4.95]], jr: [[1.4, 0.4, 4.1]], tram: [[1.1, 0.35, 3.5], [0.6, 3.5, 4.5]] };
   const KN = Object.keys(KIND), KB = KN.map(k => KIND[k]);
   const CS = 4, YLO = 0.3, YHI = 5.05;
-  let X = null, Y, Z, TX, TZ, K, N = 0, ver = 0; const cells = new Map(); const ids = [];
+  let X = null, Y, Z, TX, TZ, K, JXS, N = 0, ver = 0, ONLYJX = 0; const cells = new Map(); const ids = [];   // ONLYJX: JR の路盤を、広域の線路（JX）とだけ比べる時
   const stat = { mesh: 0, tri: 0, obj: 0, bldg: 0, inst: 0, lower: 0, post: 0 }, log = [];   // log: 確かめ用（何をどこで: [種類, 名前, x, z]）。4000 件まで
   let curName = "";
   const note = (kind, x, z) => { if(log.length < 4000) log.push([kind, curName, Math.round(x), Math.round(z)]); };
@@ -8495,12 +8495,12 @@ const RailEnv = (() => {
   }
   function build(T){
     let n = 0; for(const t of T) for(let i = 0; i + 1 < t.pts.length; i++){ const a = t.pts[i], b = t.pts[i + 1]; if(a && b) n += Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]))); }
-    X = new Float64Array(n); Y = new Float32Array(n); Z = new Float64Array(n); TX = new Float32Array(n); TZ = new Float32Array(n); K = new Uint8Array(n); ids.length = 0;
+    X = new Float64Array(n); Y = new Float32Array(n); Z = new Float64Array(n); TX = new Float32Array(n); TZ = new Float32Array(n); K = new Uint8Array(n); JXS = new Uint8Array(n); ids.length = 0;
     const tmp = new Map(); let k = 0;
-    for(const t of T){ const kk = KN.indexOf(t.kind); ids.push(t.id);
+    for(const t of T){ const kk = KN.indexOf(t.kind), isJX = t.id.startsWith("jx:") ? 1 : 0; ids.push(t.id);
       for(let i = 0; i + 1 < t.pts.length; i++){ const a = t.pts[i], b = t.pts[i + 1]; if(!a || !b) continue;
         const L = Math.hypot(b[0] - a[0], b[2] - a[2]); if(L < 1e-6) continue; const m = Math.max(1, Math.round(L)), tx = (b[0] - a[0]) / L, tz = (b[2] - a[2]) / L;
-        for(let j = 0; j < m; j++){ const f = j / m; X[k] = a[0] + (b[0] - a[0]) * f; Y[k] = a[1] + (b[1] - a[1]) * f; Z[k] = a[2] + (b[2] - a[2]) * f; TX[k] = tx; TZ[k] = tz; K[k] = kk;
+        for(let j = 0; j < m; j++){ const f = j / m; X[k] = a[0] + (b[0] - a[0]) * f; Y[k] = a[1] + (b[1] - a[1]) * f; Z[k] = a[2] + (b[2] - a[2]) * f; TX[k] = tx; TZ[k] = tz; K[k] = kk; JXS[k] = isJX;
           const key = ck(Math.floor(X[k] / CS), Math.floor(Z[k] / CS)); let c = tmp.get(key); if(!c) tmp.set(key, c = []); c.push(k); k++; } } }
     N = k; cells.clear();
     for(const [key, a] of tmp){ let lo = 1e9, hi = -1e9; for(const s of a){ if(Y[s] < lo) lo = Y[s]; if(Y[s] > hi) hi = Y[s]; } cells.set(key, { s: Int32Array.from(a), lo: lo + YLO, hi: hi + YHI }); }
@@ -8533,7 +8533,7 @@ const RailEnv = (() => {
     return -1;
   }
   function tri1(L, ax_, ay, az, bx, by, bz, cx, cy, cz, ya, yb){
-    for(let m = 0; m < L.length; m++){ const s = L[m], ry = Y[s]; if(yb < ry + YLO || ya > ry + YHI) continue;
+    for(let m = 0; m < L.length; m++){ const s = L[m], ry = Y[s]; if(yb < ry + YLO || ya > ry + YHI || (ONLYJX && !JXS[s])) continue;
       const tx = TX[s], tz = TZ[s], sx = X[s], sz = Z[s];
       const la = (ax_ - sx) * tx + (az - sz) * tz, lb = (bx - sx) * tx + (bz - sz) * tz, lc = (cx - sx) * tx + (cz - sz) * tz;
       if((la > 0.5 && lb > 0.5 && lc > 0.5) || (la < -0.5 && lb < -0.5 && lc < -0.5)) continue;
@@ -8702,7 +8702,8 @@ const RailEnv = (() => {
   // 橋脚・架線柱（一つずつ置いた物）・駅の上屋・JX の電柱と駅舎は今まで通り調べる
   // v289: JX の駅のホーム・上屋・柱・架線・土手・橋・トンネルは調べる（総社・茶屋町・宇多津で、隣の枝のホームや柱が線路の上に立っていた）。触らないのはバラストとレールだけ
   const OWN_RK = new Set(["ballast", "rail"]);
-  const own = (o) => !o.isInstancedMesh && ((o.parent && o.parent.name === "jr" && !o.name) || (o.userData && OWN_RK.has(o.userData.rk)));
+  const jrStatic = (o) => !o.isInstancedMesh && o.parent && o.parent.name === "jr" && !o.name;   // JR の路盤・高架・レール: 広域の線路（JX）とだけ比べる（福山の西で JR の高架の内側の高欄が JX の線路にかかっていた）
+  const own = (o) => !o.isInstancedMesh && !!(o.userData && OWN_RK.has(o.userData.rk));
   function trainSet(){ const D = new Set(); try { for(const T of JR.trains) if(T.g) D.add(T.g); } catch(e){} return D; }
   function proc(o){
     const g = o.geometry; if(!g || doneV.get(g) === ver) return; doneV.set(g, ver);
@@ -8717,6 +8718,7 @@ const RailEnv = (() => {
         return; }
       if(/^(outer_|farTerrain$|ground$)/.test(nm) && g.index && P.array instanceof Float32Array && o.matrixWorld.equals(new THREE.Matrix4())){
         if(lowerTerrain(P.array, g.index.array)){ P.needsUpdate = true; if(nm !== "ground") g.computeVertexNormals(); g.computeBoundingSphere(); } return; }
+      if(jrStatic(o)){ ONLYJX = 1; try { cutMesh(o, {}); } finally { ONLYJX = 0; } return; }
       cutMesh(o, { obj: SMALL.test(nm) || nm === "" });
     } catch(e){ if(!proc.err){ proc.err = 1; console.warn("railenv proc", nm, e); } }
   }
@@ -23859,6 +23861,7 @@ const JX = (() => {
     // 列車の経路をつなぐ所: 子の枝も、根の枝と同じ所（街のデータの端）から（赤穂線だけは東岡山の先）
     for(const br of BR.values()) if(br.parent && br.key !== "ak"){ let r = br; while(r.parent && BR.get(r.parent)) r = BR.get(r.parent); br.join = r.join; }
     alignJunctions();
+    try { centreFromLanes(); } catch(e){ console.warn("jx lanes centre", e); }
     try { followAtJunctions(); } catch(e){ console.warn("jx follow", e); }
     try { gradeSepJX(); } catch(e){ console.warn("jx gradeSep", e); }
     try{ buildDecks(); indexDecks(); }catch(e){ console.warn("jx decks", e); }
@@ -23939,6 +23942,25 @@ const JX = (() => {
   }
   /* v289: 分かれ目では、枝の線路が親の線路（赤穂線は山陽本線）と横に重なっている間は同じ高さにする（離れたら 150m でなめらかに元の高さへ）。
      東岡山（赤穂線）・茶屋町（瀬戸大橋線）・宇多津（予讃線）で、分かれたばかりの枝の線路が親の線路の 0.3〜1.4m 上にあり、親の線路の列車がバラストの中を走っていた */
+  /* v289: 上下線の座標がある枝（新幹線の延長）は、描き始めの 600m の中心線と幅を上下線から作り直す。
+     福山の西で上下線の始まりが 64m ずれていて（JR の新幹線の下り線が 64m 長い）、同じ s の 2 点の中点から作るレール・高欄が列車の走る線から 2.5m ずれていた。
+     先に始まる方の線を基準に、反対側は上下線か JR の新幹線の線のいちばん近い点（2.5〜8m）を使う（JR の線と重なる所はレールが同じ所に重なるだけ） */
+  function centreFromLanes(){
+    const hsL = JR.lines.filter(l => l.hs);
+    for(const br of BR.values()){ if(!br.lanes || br.lanes.length < 2) continue; let [A, B] = br.lanes;
+      { const dx = B.x[Math.min(4, B.x.length - 1)] - B.x[0], dz = B.z[Math.min(4, B.z.length - 1)] - B.z[0], l = Math.hypot(dx, dz) || 1; if(((A.x[0] - B.x[0]) * dx + (A.z[0] - B.z[0]) * dz) / l < 0){ const t = A; A = B; B = t; } }   // A: 先に始まる線
+      const lp = (L, s) => { let i = 0, j = L.s.length - 1; while(j - i > 1){ const k = (i + j) >> 1; if(L.s[k] <= s) i = k; else j = k; } const f = (s - L.s[i]) / ((L.s[j] - L.s[i]) || 1); return [L.x[i] + (L.x[j] - L.x[i]) * f, L.y[i] + (L.y[j] - L.y[i]) * f, L.z[i] + (L.z[j] - L.z[i]) * f]; };
+      const cand = []; for(let j = 0; j < B.s.length; j++) cand.push([B.x[j], B.y[j], B.z[j]]);
+      for(const L of hsL) for(let k = 0; k < L.n; k++){ const x = L.p[3 * k], z = L.p[3 * k + 2]; if(Math.abs(x - A.x[0]) < 1500 && Math.abs(z - A.z[0]) < 1500) cand.push([x, L.p[3 * k + 1], z]); }
+      const G = new Map(), gk = (x, z) => Math.floor(x / 10) * 100003 + Math.floor(z / 10); for(const c of cand){ if(Math.abs(c[0] - A.x[0]) > 1500 || Math.abs(c[2] - A.z[0]) > 1500) continue; const k = gk(c[0], c[2]); let a = G.get(k); if(!a) G.set(k, a = []); a.push(c); }
+      const N = Math.min(br.n, 300); let done = 0;
+      for(let i = Math.floor(br.r0 / 2); i < N; i++){ const p = lp(A, i * 2); let bd = 64, q = null;
+        for(let u = -1; u <= 1; u++) for(let v = -1; v <= 1; v++){ const a = G.get((Math.floor(p[0] / 10) + u) * 100003 + Math.floor(p[2] / 10) + v); if(a) for(const c of a){ const d = (c[0] - p[0]) ** 2 + (c[2] - p[2]) ** 2; if(d > 6.25 && d < bd){ bd = d; q = c; } } }
+        if(!q) continue; const w = i < N - 50 ? 1 : (N - i) / 50; done++;
+        br.P[3 * i] += ((p[0] + q[0]) / 2 - br.P[3 * i]) * w; br.P[3 * i + 1] += ((p[1] + q[1]) / 2 - br.P[3 * i + 1]) * w; br.P[3 * i + 2] += ((p[2] + q[2]) / 2 - br.P[3 * i + 2]) * w;
+        br.H[i] += (Math.hypot(p[0] - q[0], p[2] - q[2]) / 2 - br.H[i]) * w; }
+      if(/[?&]dbg=1/.test(location.search)) console.log("jx lanes centre", br.key, done); }
+  }
   function followAtJunctions(){
     const bases = { ak: "sanyo" };
     for(const br of BR.values()){ if(br.hs) continue;
