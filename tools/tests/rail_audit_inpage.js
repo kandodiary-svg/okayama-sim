@@ -114,7 +114,7 @@
     h.n++;
   }
   function scanGeo(o, M, extra){
-    const g = o.geometry, P = g.attributes.position; if(!P) return 0; const idx = g.index; const n = idx ? idx.count : P.count; let hits = 0;
+    const g = o.geometry, P = g.attributes.position; if(!P) return 0; if(!(P.array || (P.data && P.data.array))){ RA.stat.noarr = (RA.stat.noarr || 0) + 1; return 0; } const idx = g.index; const n = idx ? idx.count : P.count; let hits = 0;
     const e = M.elements;
     const get = (i, out) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); out[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; };
     for(let t = 0; t + 2 < n; t += 3){
@@ -173,13 +173,13 @@
       RA.cur = t.id;
       for(let k = t.n0 + (opt.from || 0); k < t.n1; k += step){
         if(RA.stop) return "stopped";
-        const x = X[k], z = Z[k]; Object.assign(H, { x, z, y: Y[k] + 12, vF: 0, vS: 0, vY: 0 }); camera.position.set(x, Y[k] + 12, z); camera.lookAt(x + TX[k] * 50, Y[k], z + TZ[k] * 50); camera.updateMatrixWorld();
+        const x = X[k], z = Z[k]; Object.assign(H, { x, z, y: Y[k] + 12, vF: 0, vS: 0, vY: 0 }); window.__camfix = { pos: [x, Y[k] + 12, z], look: [x + TX[k] * 50, Y[k], z + TZ[k] * 50] }; camera.position.set(x, Y[k] + 12, z); camera.lookAt(x + TX[k] * 50, Y[k], z + TZ[k] * 50); camera.updateMatrixWorld();
         try { await Stream.update(x, z, true, 900); } catch(e){}
         const t1 = performance.now(); while(performance.now() - t1 < wait){ ticks(); await sleep(150); }
         RA.scan(x, z, opt.R || 1200); RA.stat.steps++; RA.pos = [t.id, k - t.n0, Math.round((performance.now() - RA.t0) / 1000)];
       }
     }
-    return "done";
+    window.__camfix = null; return "done";
   };
   RA.report = function(top = 60){
     const arr = [...RA.hits.values()];
