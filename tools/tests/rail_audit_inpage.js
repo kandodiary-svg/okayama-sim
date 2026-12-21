@@ -103,14 +103,18 @@
     return false;
   }
   function path(o){ const a = []; let p = o; for(let k = 0; p && k < 3 && p !== scene; k++, p = p.parent) a.push(p.name || p.type); const t = top(o); if(t !== o && a.indexOf(t.name) < 0) a.push("@" + (t.name || t.type + t.children.length)); return a.join("<"); }
+  // 線路そのもの（JR の路盤・高架・レール、JX の線路・土手・高架・ホーム・架線）: 分かれ目で隣の線と重なるのは当たり前なので別に数える（RA.self）
+  const OWN_RK = new Set(["ballast", "rail", "bank", "conc", "dark", "steel", "port", "plat", "white", "yellow", "wire"]);
+  const own = (o) => !o.isInstancedMesh && ((o.parent && o.parent.name === "jr" && !o.name) || (o.userData && OWN_RK.has(o.userData.rk)));
   function matc(m){ const M = Array.isArray(m) ? m[0] : m; return M ? ((M.name || M.type) + (M.color ? "#" + M.color.getHexString() : "")) : ""; }
   const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _bb = new THREE.Box3(), pa = [0, 0, 0], pb = [0, 0, 0], pc = [0, 0, 0], _v = new THREE.Vector3();
   function rec(o, s, a, b, c, extra){
     const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3, cz = (a[2] + b[2] + c[2]) / 3;
     const tr = RA.tracks[TI[s]], key = path(o).replace(/@(Group|Object3D|Scene)\d+$/, "@$1") + "|" + matc(o.material) + "|" + (o.userData && o.userData.file || "") + "|" + Math.round(cx / 6) + "," + Math.round(cz / 6);
-    let h = RA.hits.get(key);
+    const M = own(o) ? (RA.self || (RA.self = new Map())) : RA.hits;
+    let h = M.get(key);
     if(!h){ h = { path: path(o), file: o.userData && o.userData.file || "", mat: matc(o.material), track: tr.id, kind: tr.kind, x: +cx.toFixed(1), y: +cy.toFixed(1), z: +cz.toFixed(1), ry: +Y[s].toFixed(2),
-      d: 0, n: 0, inst: extra }; h.d = +(((cx - X[s]) * -TZ[s] + (cz - Z[s]) * TX[s])).toFixed(2); RA.hits.set(key, h); }
+      d: 0, n: 0, inst: extra }; h.d = +(((cx - X[s]) * -TZ[s] + (cz - Z[s]) * TX[s])).toFixed(2); M.set(key, h); }
     h.n++;
   }
   // 当たりがあれば、RailEnv にまだ処理していない物を処理させてから（遊んでいる時は毎コマ処理する）もう一度数える

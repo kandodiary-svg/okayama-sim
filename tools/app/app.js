@@ -8662,6 +8662,11 @@ const RailEnv = (() => {
   // 調べる物: 街（world）と、名前で分かる動かない物（JR・JX の線路と駅、外側の地形、山陽道、電停の上屋・看板など）。JR の列車（trains の g）は除く
   const ROOT = /^(jr|jx|outer_|farTerrain|mwlot_|road$|streetprops|shopsigns|shopfronts|okayamaStation|railTun|streetlamps)/;
   function roots(){ const R = [world]; for(const c of scene.children) if(c !== world && ROOT.test(c.name || "")) R.push(c); return R; }
+  // 線路そのもの（JR の路盤・高架の床・壁・バラスト・レール、JX の線路・土手・高架・ホーム・架線）は触らない。
+  // 分かれ目・合流で隣の線の路盤どうしが重なるのは当たり前で、切ると路盤に穴が空いたり床のかけらが浮いたりする（v289 の試しで宇野線の分かれ目）。
+  // 橋脚・架線柱（一つずつ置いた物）・駅の上屋・JX の電柱と駅舎は今まで通り調べる
+  const OWN_RK = new Set(["ballast", "rail", "bank", "conc", "dark", "steel", "port", "plat", "white", "yellow", "wire"]);
+  const own = (o) => !o.isInstancedMesh && ((o.parent && o.parent.name === "jr" && !o.name) || (o.userData && OWN_RK.has(o.userData.rk)));
   function trainSet(){ const D = new Set(); try { for(const T of JR.trains) if(T.g) D.add(T.g); } catch(e){} return D; }
   function proc(o){
     const g = o.geometry; if(!g || doneV.get(g) === ver) return; doneV.set(g, ver);
@@ -8683,7 +8688,7 @@ const RailEnv = (() => {
   function tick(force){
     if(!X || OFF) return; const now = performance.now();
     if(qi >= queue.length){ if(now - lastT < 700 && !force) return; lastT = now; queue = []; qi = 0; const D = trainSet();
-      const walk = (o) => { if(D.has(o) || (o.userData && (o.userData.jr || o.userData.veh || o.userData.dyn))) return; if((o.isMesh || o.isInstancedMesh) && o.geometry && doneV.get(o.geometry) !== ver) queue.push(o); for(const c of o.children) walk(c); };
+      const walk = (o) => { if(D.has(o) || (o.userData && (o.userData.jr || o.userData.veh || o.userData.dyn)) || own(o)) return; if((o.isMesh || o.isInstancedMesh) && o.geometry && doneV.get(o.geometry) !== ver) queue.push(o); for(const c of o.children) walk(c); };
       for(const r of roots()) walk(r); }
     const budget = force ? 1e9 : (window.__playReady ? 4 : 40), t0 = performance.now();
     while(qi < queue.length && performance.now() - t0 < budget) proc(queue[qi++]);
@@ -24130,7 +24135,7 @@ const JX = (() => {
     for(const st of stations){ if(st.br !== br.key || st.s < s0 - 1 || st.s >= s1 - 1) continue; stationGeo(br, st, G, box, quad, push, quv); }
     const grp = new THREE.Group(); grp.name = "jx_" + br.key + "_" + c;
     const mk = (A, mat, U) => { if(!A.length) return; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(A, 3));
-      if(U && U.length === A.length / 3 * 2) g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); const me = new THREE.Mesh(g, mat); me.receiveShadow = !lite; grp.add(me); };
+      if(U && U.length === A.length / 3 * 2) g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.computeVertexNormals(); const me = new THREE.Mesh(g, mat); me.receiveShadow = !lite; for(const k in m) if(m[k] === mat){ me.userData.rk = k; break; } grp.add(me); };
     mk(G.ballast, m.ballast, G.ballastUV); mk(G.rail, m.rail); mk(G.bank, m.bank, G.bankUV); mk(G.conc, m.conc, G.concUV); mk(G.dark, m.dark); mk(G.steel, m.steel); mk(G.port, m.port);
     mk(G.plat, m.plat, G.platUV); mk(G.white, m.white); mk(G.yellow, m.yellow); mk(G.roof, m.roof); mk(G.wall, m.wall); mk(G.wire, m.wire); mk(G.pole, m.pole);
     for(const st of stations){ if(st.br !== br.key || st.s < s0 - 1 || st.s >= s1 - 1) continue; stationSigns(br, st, grp); }
