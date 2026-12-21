@@ -298,6 +298,6 @@ def finish(info, cams):
     for o in CASTERS: bpy.data.objects.remove(o)
     # ---------- 書き出し ----------
     for o in sc.objects: o.select_set(o.type == "MESH")
-    bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_image_format="JPEG", export_jpeg_quality=88, export_apply=True, export_texcoords=True, export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", use_selection=True, export_image_format="JPEG", export_jpeg_quality=88, export_apply=True, export_texcoords=True, export_yup=True, export_normals=os.environ.get("NONORM") != "1")
     print("glb bytes", os.path.getsize(OUT))
 
