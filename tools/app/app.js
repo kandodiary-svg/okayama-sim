@@ -2062,7 +2062,28 @@ const Trees = (() => {
       }
     }
   }
-  return { get active(){ return active; }, addTile, data, get D(){ return D; } };
+  /* v286: 庭木（WallDetail が家の庭に置く）。L = [{ x, y, z, h（樹高）, R（樹冠の半径）, shape, k, rot, col }]。形は街路樹と共有（GPU にも 1 回） */
+  function inst(L){
+    mats(); const groups = new Map(), out = [];
+    for(const p of L){ const key = p.shape * 3 + p.k; if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
+    for(const [key, arr] of groups){
+      const V = variant(Math.floor(key / 3), key % 3);
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for(const p of arr){ x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y + p.h); }
+      const bs = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, z1 - z0, y1 - y0) / 2 + 6);
+      for(const part of ["crown", "trunk"]){
+        const g = new THREE.BufferGeometry(); for(const a in V[part].attributes) g.setAttribute(a, V[part].attributes[a]); g.boundingSphere = bs;
+        const m = new THREE.InstancedMesh(g, part === "crown" ? leafM : barkM, arr.length);
+        arr.forEach((p, i) => { _q.setFromAxisAngle(_ax, p.rot); _s.set(p.R / R0, p.h / H0, p.R / R0); _p.set(p.x, p.y, p.z); _m.compose(_p, _q, _s); m.setMatrixAt(i, _m);
+          if(part === "crown") m.setColorAt(i, _c.setRGB(p.col[0], p.col[1], p.col[2])); });
+        m.instanceMatrix.needsUpdate = true; if(m.instanceColor) m.instanceColor.needsUpdate = true;
+        m.castShadow = true; m.receiveShadow = true; if(part === "crown") m.customDepthMaterial = depthM;
+        m.name = "veg"; m.userData.shared = true; m.matrixAutoUpdate = false; m.updateMatrix(); out.push(m);
+      }
+    }
+    return out;
+  }
+  return { get active(){ return active; }, addTile, data, inst, get D(){ return D; } };
 })();
 /* v48: 植え込み（PLATEAU の植栽の面。生け垣・低木の植え込みが箱の形）を、葉の絵を世界座標で 3 方向から貼る材質で描く（以前は雑音の緑で、苔むした箱に見えた）。
    葉の絵は 1.2m 四方で繰り返し。上面は明るく、側面の下ほど暗い（株元の影）。縁は少し欠く（刈り込んだ葉の不揃い） */
@@ -3965,11 +3986,12 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
   return { set, frame, st, P, enabled: !OFF };
 })();
 const Env = (() => {
-  const AMB0 = /[?&]amb=0/.test(location.search);   // v281: 昼の日陰の明るさ。地面からの照り返し（半球の光の下の色）が暗く、日陰の壁が暗い灰の箱に見えた。日なたの舗装の照り返しの色にして少し強く（?amb=0 で前のまま）
+  const AMB0 = /[?&]amb=0/.test(location.search);
+  const HAZE0 = /[?&]haze=0/.test(location.search);   // v286: 昼の遠くのかすみを少し濃く（遠くの建物がくっきりしすぎていた）   // v281: 昼の日陰の明るさ。地面からの照り返し（半球の光の下の色）が暗く、日陰の壁が暗い灰の箱に見えた。日なたの舗装の照り返しの色にして少し強く（?amb=0 で前のまま）
   const LOOK0 = /[?&]look=0/.test(location.search);   // v154: ?look=0 で前の光（太陽と日陰の差が小さい・霞なし）
   const P = {
     morning: LOOK0 ? { sun:[0.78,0.32,0.30], sunC:0xffd9a8, sunI:1.0, hemi:[0xf4ead8,0x5b5448,0.56], hz:[0,0,0,0], skyL:0xe6d8c8, skyH:0x4a86d0, fog:0xdcd8d2, near:420, far:2400, exp:1.0, night:0 } : { sun:[0.78,0.32,0.30], sunC:0xffd2a0, sunI:1.22, hemi:AMB0?[0xe6dcd6,0x7a6a58,0.70]:[0xe6dcd6,0xa89880,0.80], hz:[0xe9d6c4,0xffdcb0,0.0020,0.42], skyL:0xe6d8c8, skyH:0x4a86d0, fog:0xdcd8d2, near:420, far:2400, exp:1.0, night:0 },
-    noon:    LOOK0 ? { sun:[-0.45,0.82,0.38], sunC:0xfff2de, sunI:1.02, hemi:[0xe4eef8,0x5d574b,0.58], hz:[0,0,0,0], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 } : { sun:[-0.45,0.82,0.38], sunC:0xfff1da, sunI:1.14, hemi:AMB0?[0xd6e4f6,0x6e665a,0.62]:[0xd6e4f6,0xb0a690,0.78], hz:[0xc9dcee,0xf4f0e4,0.0011,0.30], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 },
+    noon:    LOOK0 ? { sun:[-0.45,0.82,0.38], sunC:0xfff2de, sunI:1.02, hemi:[0xe4eef8,0x5d574b,0.58], hz:[0,0,0,0], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 } : { sun:[-0.45,0.82,0.38], sunC:0xfff1da, sunI:1.14, hemi:AMB0?[0xd6e4f6,0x6e665a,0.62]:[0xd6e4f6,0xb0a690,0.78], hz:[0xc9dcee,0xf4f0e4,HAZE0?0.0011:0.0015,HAZE0?0.30:0.34], skyL:0xa8c7e6, skyH:0x2f6ec6, fog:0xbcd2e6, near:450, far:2600, exp:1.0, night:0 },
     evening: LOOK0 ? { sun:[-0.86,0.2,0.1], sunC:0xffa15a, sunI:0.98, hemi:[0xf2c8a8,0x4a3d36,0.47], hz:[0,0,0,0], skyL:0xf3b98a, skyH:0x6d7fa6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 } : { sun:[-0.86,0.2,0.1], sunC:0xffac68, sunI:1.26, hemi:AMB0?[0xe2c8c0,0x8a6c56,0.74]:[0xe2c8c0,0xa48468,0.80], hz:[0xe8bfa0,0xffc88c,0.0030,0.55], skyL:0xf7cc98, skyH:0x8e9ab6, fog:0xd9b49a, near:240, far:1500, exp:0.95, night:0.35 },
     night:   { sun:[-0.3,0.7,0.5], sunC:0x8da6d6, sunI:0.12, hemi:[0x46587a,0x1c2028,0.40], hz:[0x182030,0x202838,0.0012,0.25], skyL:0x1a2438, skyH:0x05080f, fog:0x141a26, near:150, far:1100, exp:0.9, night:1 },
   };
@@ -6321,6 +6343,8 @@ const RoofProps = (() => {
 const WallDetail = (() => {
   const OFF = /[?&]wd=0/.test(location.search);
   const EAVES = !/[?&]eaves=0/.test(location.search);   // v284: 戸建ての軒の出（屋根の形から）
+  const GARDEN = !/[?&]garden=0/.test(location.search);  // v286: 家の庭木
+  const GUTTER = !/[?&]gutter=0/.test(location.search);  // v286: 道の端の側溝と白線
   const CELL = 60; let NEAR = 230, FAR = 330;
   const chunks = new Map();     // c → { c, q, buf, mesh, kind, walls|null }
   const cells = new Map();      // 区画 → [壁]
@@ -6470,7 +6494,7 @@ const WallDetail = (() => {
   // 区画の中の壁から形を作る
   function buildCell(ck){
     const ws = cells.get(ck); if(!ws || !ws.length) return null;
-    const pos = [], col = [], uvs = [];
+    const pos = [], col = [], uvs = [], gardens = [];
     let O = [0, 0], A = [1, 0], N = [0, 1];
     const pt = (s, y, d) => [O[0] + A[0] * s + N[0] * d, y, O[1] + A[1] * s + N[1] * d];
     const WU = PropTex.WU;
@@ -6614,6 +6638,35 @@ const WallDetail = (() => {
       if(kind === "house" || kind === "shop" || kind === "apt" || kind === "house_old"){
         // v284: 道路に面した庭先の塀（ブロック塀・生け垣・フェンス）。家の壁から外へ道路を探し、1.2〜7m 先に道路があれば、道路の手前 0.15m に
         //       敷地の幅（壁の長さ + 両側 0.8m）の塀を立てる。車・人の出入り口（2.6m）を 1 か所あける。以前は家の前の庭が道路まで何もなく、家が空き地に置いた箱に見えた
+        /* v286: 庭木。実際の住宅街は塀の内側や家の脇に、シマトネリコ・ハナミズキ・マキ・ツツジなどの木がある。以前は家のまわりに緑が無く、上から見ると灰色の箱が並ぶだけだった。
+           家の壁（どの面も）から外へ 1.0〜2.8m の所が、道路・歩道でなく、屋根も無く、ほかの壁にもふさがれていなければ、半分の壁に 1 本（8m より長い壁は 2 か所。高木 4 割・低木 6 割） */
+        if(GARDEN && (kind === "house" || kind === "house_old") && L >= 2.5 && top - gY < 14) for(let gi = 0; gi < (L > 8 ? 2 : 1); gi++){
+          const hb0 = hb; { const hb = fr(hb0 * 7.31 + gi * 0.377); if(fr(hb * 13.7 + hbld * 3.3) >= 0.5) continue;
+          const t = gi ? 0.6 + 0.3 * fr(hb * 5.9) : 0.1 + 0.4 * fr(hb * 5.9), d = 1.0 + 1.8 * fr(hb * 8.3), x0 = w.ax + A[0] * L * t, z0 = w.az + A[1] * L * t, x = x0 + N[0] * d, z = z0 + N[1] * d;
+          const big = fr(hb * 2.9 + 0.1) < 0.4, h = big ? 3.4 + 3.0 * fr(hb * 7.1) : 1.3 + 1.3 * fr(hb * 7.1), R = big ? h * (0.26 + 0.08 * fr(hb * 3.7)) : h * 0.5;
+          let k0 = 0, k1 = 0; try { k0 = Car.kindAt(x, z); k1 = Car.kindAt(x + N[0] * R, z + N[1] * R); } catch(e){}
+          if(k0 !== 1 && k0 !== 2 && k1 !== 1 && roofH(x, z) < gY + 0.5 && roofH(x + N[0] * R, z + N[1] * R) < gY + 0.5 && !blocked(w, x0, z0, d + R * 0.8, gY + 0.8)){
+            const sh = big ? (fr(hb * 4.4) < 0.2 ? 1 : fr(hb * 4.4) < 0.65 ? 0 : 2) : 3, gc = fr(hb * 9.3), b = 0.86 + 0.2 * fr(hb * 1.9);
+            const tint = gc < 0.5 ? [0.80, 0.92, 0.78] : gc < 0.8 ? [0.92, 0.98, 0.82] : [0.70, 0.80, 0.74];
+            gardens.push({ x, y: gY - 0.05, z, h, R, shape: sh, k: Math.floor(fr(hb * 6.6) * 3), rot: hb * 6.283, col: tint.map(v => v * b * 0.86) });
+          } }
+        }
+        /* v286: 道の端の側溝（コンクリートのふた・グレーチング）と白い路側帯の線。住宅街の細い道は、端に側溝のふたが並び、その内側に白線がある。
+           以前は家の壁から道の真ん中まで同じ色のアスファルトで、道と敷地の境が分からなかった。壁から外へ道路を探し（途中に歩道があれば付けない）、道路の端に置く */
+        if(GUTTER && L >= 2.5 && top - gY < 24){
+          const ds = [], ys = [];
+          for(const t of [0.2, 0.5, 0.8]){ const x = w.ax + A[0] * L * t, z = w.az + A[1] * L * t; let d0 = Infinity;
+            for(let d = 0.15; d <= 6.0; d += 0.15){ let k = 0; try { k = Car.kindAt(x + N[0] * d, z + N[1] * d); } catch(e){} if(k === 2) break; if(k === 1){ d0 = d; break; } }
+            ds.push(d0); if(d0 < Infinity){ let y = NaN; try { y = Car.hAt(x + N[0] * (d0 + 0.6), z + N[1] * (d0 + 0.6)); } catch(e){} if(Number.isFinite(y)) ys.push(y); } }
+          const dmin = Math.min(...ds), dmax = Math.max(...ds);
+          if(dmax < Infinity && dmax - dmin < 0.5 && ys.length >= 2 && Math.abs(ys[0] - ys[ys.length - 1]) < 0.6 && Math.abs(ys[0] - gY) < 1.2 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dmin - 0.1, gY + 0.3)){
+            const yR = ys.reduce((p, q) => p + q, 0) / ys.length, d0 = (dmin + dmax) / 2 - 0.08, cc = [0.66, 0.66, 0.63], gr = [0.30, 0.30, 0.30];
+            box(0, L, yR - 0.02, yR + 0.03, d0, d0 + 0.32, cc, false);                                             // 側溝のふた
+            for(let sx = 0.25; sx + 0.5 < L; sx += 2.0) box(sx, sx + 0.5, yR + 0.03, yR + 0.036, d0 + 0.05, d0 + 0.27, gr, false);   // グレーチング（2m ごと）
+            for(let sx = 0.6; sx < L; sx += 0.6) box(sx - 0.01, sx + 0.01, yR + 0.03, yR + 0.033, d0, d0 + 0.32, mix(cc, [0, 0, 0], 0.3), false);   // ふたの継ぎ目
+            if(fr(hbld * 2.3) < 0.7) box(0, L, yR + 0.004, yR + 0.012, d0 + 0.42, d0 + 0.57, [0.86, 0.86, 0.84], false);   // 路側帯の白線
+          }
+        }
         if(EAVES && (kind === "house" || kind === "house_old") && L >= 3 && top - gY < 14){
           let dR = Infinity; const ds = [];
           for(const t of [0.25, 0.5, 0.75]){ const x = w.ax + A[0] * L * t, z = w.az + A[1] * L * t; let d0 = Infinity;
@@ -6693,6 +6746,8 @@ const WallDetail = (() => {
     }
     if(!pos.length) return null;
     const grp2 = new THREE.Group(); grp2.name = "walldetail";
+    if(gardens.length){ const kept = []; for(const g of gardens) if(!kept.some(q => Math.hypot(q.x - g.x, q.z - g.z) < q.R + g.R * 0.6)) kept.push(g);   // 重なる木は 1 本に
+      try { for(const m of Trees.inst(kept)) grp2.add(m); } catch(e){ console.warn("garden", e); } }
     const mk = (P, C, Uv, mt, cast) => { const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); if(Uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(Uv, 2));
       g.computeVertexNormals(); g.computeBoundingSphere();
@@ -6759,7 +6814,7 @@ const WallDetail = (() => {
     glassM = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false }); try { NightL.patch(glassM); } catch(e){}
     return glassM;
   }
-  function dispose(m){ if(!m) return; m.traverse(o => { if(o.geometry) o.geometry.dispose(); }); }
+  function dispose(m){ if(!m) return; m.traverse(o => { if(o.geometry && !o.userData.shared) o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); }); }
   function tick(){
     if(!chunks.size || !Car.G) return; const now = performance.now(); if(now - lastT < 350) return; lastT = now;
     if(!grp){ grp = new THREE.Group(); grp.name = "walldetail"; world.add(grp); }
