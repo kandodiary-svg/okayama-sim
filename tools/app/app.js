@@ -23839,6 +23839,7 @@ const JX = (() => {
     // 列車の経路をつなぐ所: 子の枝も、根の枝と同じ所（街のデータの端）から（赤穂線だけは東岡山の先）
     for(const br of BR.values()) if(br.parent && br.key !== "ak"){ let r = br; while(r.parent && BR.get(r.parent)) r = BR.get(r.parent); br.join = r.join; }
     alignJunctions();
+    try { gradeSepJX(); } catch(e){ console.warn("jx gradeSep", e); }
     try{ buildDecks(); indexDecks(); }catch(e){ console.warn("jx decks", e); }
     scene.add(root); ready = true; console.log("JX", BR.size, "branches", stations.length, "stations", decks.length, "decks");
     try { snapCity(); } catch(e){ console.warn("jx snap", e); }
@@ -23880,6 +23881,39 @@ const JX = (() => {
     }
     at(br,s,_a); const o=dir>0?-_a.h:_a.h;
     return [_a.x+_a.rx*o,_a.y,_a.z+_a.rz*o];
+  }
+  /* v289: 立体交差の高さの差を足す（上の線の高架の桁 ＋ 下の線の車両・パンタグラフ）。
+     上が枝なら枝を持ち上げ、上が JR の新幹線（もう作ってある高架）なら下の枝を下げる。駅の近く（坂がホームにかかる所）は動かさない。
+     姫路の東西で新幹線（he）が山陽本線（se）を 4.0m・5.3m の差でまたぎ、倉敷の北で伯備線（hb）が新幹線の高架の桁の下（差 6.3m）を通っていた */
+  function gradeSepJX(){
+    const segs = [];
+    for(const br of BR.values()) segs.push({ br, hs: br.hs, el: br.el, n: br.n, i0: Math.floor(br.r0 / 2), P: br.P, tun: i => br.TN[i] });
+    for(const L of JR.lines) segs.push({ L, hs: L.hs, el: L.hs || L.key === "sanyo" || L.key === "uno", n: L.n, i0: 0, P: L.p, tun: i => !!(L.tun && L.tun[i]) });
+    const CS = 40, G = new Map(), gk = (i, j) => i * 100003 + j;
+    segs.forEach((S, si) => { for(let i = S.i0; i < S.n - 1; i++){ const k = gk(Math.floor(S.P[3 * i] / CS), Math.floor(S.P[3 * i + 2] / CS)); let a = G.get(k); if(!a) G.set(k, a = []); a.push(si, i); } });
+    const B = new Map(), bmp = S => { let b = B.get(S); if(!b){ b = { up: new Float32Array(S.n), dn: new Float32Array(S.n) }; B.set(S, b); } return b; };
+    const seen = new Set(); let nx = 0;
+    for(const a of G.values()) for(let u = 0; u < a.length; u += 2) for(let v = u + 2; v < a.length; v += 2){
+      const A = segs[a[u]], C = segs[a[v]]; if(A === C || (A.L && C.L) || (A.br && C.br && A.br.key === C.br.key)) continue;
+      const i = a[u + 1], j = a[v + 1]; if(A.tun(i) || A.tun(i + 1) || C.tun(j) || C.tun(j + 1)) continue;
+      const P = A.P, Q = C.P, ax = P[3 * i], az = P[3 * i + 2], bx = P[3 * i + 3], bz = P[3 * i + 5], cx = Q[3 * j], cz = Q[3 * j + 2], dx = Q[3 * j + 3], dz = Q[3 * j + 5];
+      const den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx); if(Math.abs(den) < 1e-9) continue;
+      const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den, w = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den; if(t < 0 || t > 1 || w < 0 || w > 1) continue;
+      const k = a[u] + "," + a[v] + "," + Math.round(ax / 30) + "," + Math.round(az / 30); if(seen.has(k)) continue; seen.add(k);
+      const dy = (P[3 * i + 1] + (P[3 * i + 4] - P[3 * i + 1]) * t) - (Q[3 * j + 1] + (Q[3 * j + 4] - Q[3 * j + 1]) * w);
+      if(Math.abs(dy) < 1.0) continue;   // 同じ高さ（平面交差・分かれ目）
+      const [U, fu, D, fd] = dy > 0 ? [A, i + t, C, j + w] : [C, j + w, A, i + t];
+      const need = (D.hs ? 5.0 : D.el ? 4.95 : 4.1) + (U.hs ? 3.1 : 2.2) + 0.1, amt = need - Math.abs(dy); if(amt <= 0) continue;
+      const [S, f, sg] = U.br ? [U, fu, "up"] : D.br ? [D, fd, "dn"] : [null]; if(!S) continue;
+      const FLAT = 30, RAMP = Math.max(130, amt * Math.PI / 0.05), sc = f * 2;
+      if(S.br.stations.some(q => q.plat && Math.abs(q.s - sc) < FLAT + RAMP + q.plat / 2 + 30)){ console.warn("jx gradeSep: near station", S.br.key, Math.round(sc)); continue; }
+      const b = bmp(S)[sg]; nx++;
+      for(let m = Math.max(0, Math.floor(f - (FLAT + RAMP) / 2)); m <= Math.min(S.n - 1, Math.ceil(f + (FLAT + RAMP) / 2)); m++){ const d = Math.abs(m - f) * 2;
+        const wt = d <= FLAT ? 1 : d >= FLAT + RAMP ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * (d - FLAT) / RAMP); if(amt * wt > b[m]) b[m] = amt * wt; } }
+    for(const [S, b] of B){ const br = S.br, off = m => b.up[m] - b.dn[m];
+      for(let m = 0; m < S.n; m++) br.P[3 * m + 1] += off(m);
+      for(const lane of br.lanes || []) for(let k = 0; k < lane.s.length; k++){ const f = Math.max(0, Math.min(S.n - 1.001, lane.s[k] / 2)), m = Math.floor(f), r = f - m; lane.y[k] += off(m) * (1 - r) + off(m + 1) * r; } }
+    if(nx) console.log("jx gradeSep", nx);
   }
   function alignJunctions(){
     const bases={sw:"sanyo",se:"sanyo",hb:"sanyo",ak:"sanyo",un:"uno",sb:"uno",ut:"uno",kb:"kibi",ts:"tsuyama"};
