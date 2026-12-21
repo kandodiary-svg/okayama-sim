@@ -40,7 +40,7 @@
     // JR の街の線（新幹線を含む）
     for(const L of lines){
       const kind = L.hs ? "hs" : (["sanyo", "uno"].includes(L.key) ? "jre" : "jr"); const P = []; for(let i = 0; i < L.n; i++) P.push([L.p[3 * i], L.p[3 * i + 1], L.p[3 * i + 2]]);
-      addTrack("jr:" + L.key + L.ti, kind, P, (i) => !!(L.tun && L.tun[i]));
+      addTrack("jr:" + L.key + L.ti, kind, P, (i) => !!(L.tun && (L.tun[i] || L.tun[i + 1])));   // トンネルの中（坑口の 2m を含む。坑口の上の山の斜面は RailTun の坑口の壁）
     }
     // JX（街の外の延長）
     if(JX.ready || JX.BR.size) for(const br of JX.BR.values()){
@@ -49,7 +49,7 @@
         for(let s = br.r0; s <= br.L; s += 2){ const A = JX.at(br, s, {}); if(dataIn(A.x, A.z, 2) && br.key !== "ak") { P.push(null); continue; }
           const q = (A.h > 0.5 || br.lanes) ? JX.trackAt(br, s, dir) : [A.x, A.y, A.z]; P.push(q); TN.push(br.TN[Math.floor(s / 2)]); }
         // null で区切る
-        let seg = [], tn = [], segi = 0; const flush = () => { if(seg.length > 1){ const tt = tn.slice(); addTrack("jx:" + br.key + (dir > 0 ? "+" : "-") + (segi++), kind, seg, (i) => !!tt[i]); } seg = []; tn = []; };
+        let seg = [], tn = [], segi = 0; const flush = () => { if(seg.length > 1){ const tt = tn.slice(); addTrack("jx:" + br.key + (dir > 0 ? "+" : "-") + (segi++), kind, seg, (i) => !!(tt[i] || tt[i + 1])); } seg = []; tn = []; };
         let j = 0; for(const q of P){ if(!q){ flush(); continue; } seg.push(q); tn.push(TN[j++]); } flush();
         if(!br.lanes && !(br.H && Array.prototype.some.call(br.H, v => v > 0.5))) break;
       }
