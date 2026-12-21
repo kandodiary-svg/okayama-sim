@@ -1310,7 +1310,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function mzLoad(H0, zone){ const M = mansionOf(H0); return bakedLoad("m_" + zone + (M.lux ? "_l" : "_s")).then(r => r ? { r, M } : null); }
   function mzBuild(zone, r, M){ const id = "m_" + zone + (M.lux ? "_l" : "_s"), pl = bakedPlace(id, r); pl.kind = "m" + zone; pl.name = zone === "lobby" ? M.name : M.name + " " + M.fl + " 階"; mzParts(pl, r.J, M); return pl; }
   function mzSwap(){ const pl0 = place; if(!pl0) return; if(staffC) staffC.commit(0); if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); place = null; }
-  function lobbyReal(){ return { x:door.x, z:door.z, y:door.y, yaw:door.yaw + Math.PI }; }
+  function lobbyReal(){ return { x:door.x, z:door.z, y:door.y + 0.04, yaw:door.yaw + Math.PI }; }   // 床を道の面より少し上に（重なってちらつかないように）
   function corrReal(H0){ const rp = homeReal(H0); return rp ? { x:rp.x, z:rp.z, y:rp.y, yaw:rp.yaw } : { x:door.x, z:door.z, y:door.y + 12, yaw:door.yaw + Math.PI }; }
   // 道の扉からエントランスへ
   function enterLobby(){ const H0 = homeOf(P.home); if(place) return; fade(true, "エントランスへ…");
