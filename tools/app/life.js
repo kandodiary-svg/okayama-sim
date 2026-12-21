@@ -812,11 +812,27 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     d.position.set(A.dx, 0, A.dz); d.rotation.y = A.ry; pl.g.add(d); }
   function jobActAdd(pl){ const A = JOB_AT[pl.kind]; if(A && (pl.kind !== "mall" || pl.floor === 1)) staffDoor(pl, A); if(!A || (pl.kind === "mall" && pl.floor !== 1) || !P || !P.work) return; const W = P.work, iv = W.iv && W.iv.shop.kind === pl.kind, jb = W.job && W.job.shop.kind === pl.kind;
     if(!iv && !jb) return; pl.acts = pl.acts.filter(a => a.k !== "timecard"); pl.acts.push({ k:"timecard", lab:iv ? "スタッフ入口（面接を受ける）" : "スタッフ入口（タイムカードを押す）", x:A.x, z:A.z, r:1.5 }); }
+  /* v286: 本当の場所に置いた部屋・エントランス・廊下の中に、町の建物や道の形がはみ出して見えないように、その箱の中だけ町を切り取る
+     （three の clippingPlanes。clipIntersection で 6 面すべての内側だけを消す）。外に出たら面を遠くへ置いて何も切らない */
+  const CLIP = [], CLIP_M = new Set(), _cv = new THREE.Vector3(), _cb = new THREE.Box3(), _pb = new THREE.Box3(), _cs = new THREE.Sphere();
+  function clipOff(){ for(const p of CLIP) p.set(_up, 1e9); }
+  function clipOn(pl){ try { const R = window.__renderer, sc = window.__scene; if(!R || !sc) return; R.localClippingEnabled = true; if(!CLIP.length) for(let i = 0; i < 6; i++) CLIP.push(new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e9));
+      const b = pl.b, m = 0.25, x0 = b.x0 - m, x1 = b.x1 + m, z0 = b.z0 - m, z1 = b.z1 + m, y0 = 0.012, y1 = pl.mz === "lobby" ? 4.6 : 3.4; pl.g.updateMatrixWorld(true); const M = pl.g.matrixWorld;
+      const L = [[-1, 0, 0, x0], [1, 0, 0, -x1], [0, -1, 0, y0], [0, 1, 0, -y1], [0, 0, -1, z0], [0, 0, 1, -z1]];
+      L.forEach((q, i) => CLIP[i].set(_cv.set(q[0], q[1], q[2]), q[3]).applyMatrix4(M));
+      _pb.makeEmpty(); for(const x of [x0, x1]) for(const y of [y0, y1]) for(const z of [z0, z1]) _pb.expandByPoint(_cv.set(x, y, z).applyMatrix4(M));
+      sc.traverse(o => { if(!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.name === "sky" || !o.visible) return; let q = o; while(q){ if(q === pl.g) return; q = q.parent; }
+        const g = o.geometry; if(!g) return; let hit = false; if(g.boundingBox){ _cb.copy(g.boundingBox).applyMatrix4(o.matrixWorld); hit = _cb.intersectsBox(_pb); }
+        else if(g.boundingSphere){ _cs.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); hit = _cs.intersectsBox(_pb); }
+        else { try { g.computeBoundingBox(); _cb.copy(g.boundingBox).applyMatrix4(o.matrixWorld); hit = _cb.intersectsBox(_pb); } catch(e){ return; } }
+        if(!hit) return; for(const mt of (Array.isArray(o.material) ? o.material : [o.material])){ if(!mt || CLIP_M.has(mt)) continue; mt.clippingPlanes = CLIP; mt.clipIntersection = true; mt.needsUpdate = true; CLIP_M.add(mt); } });
+    } catch(e){ console.warn("clip", e); } }
   function enterPlace(pl, at){
     jobActAdd(pl);
     place = pl; const rp = pl.real; pl.realView = !!rp; pl.y = rp ? rp.y : pl.door.y - 40;   // v286: real がある家は本当の高さ（窓の外に町）。ほかは地面の 40 m 下
     pl.g.position.set(rp ? rp.x : pl.door.x, pl.y, rp ? rp.z : pl.door.z); pl.g.rotation.y = (rp ? rp.yaw : pl.door.yaw) + Math.PI; if(!pl.g.parent) scene.add(pl.g);
     if(rp && extG) extG.visible = false;   // 自分の家の外観（中から見ると窓をふさぐ）
+    if(rp) clipOn(pl); else clipOff();
     const s = at || pl.start; IN.x = s.x; IN.z = s.z; IN.yaw = s.yaw; IN.pitch = s.pitch ?? -0.06;
     mode = "in"; document.body.classList.add("life-indoor"); indoorUI(true); hudTick(true); indoorLight(true); d1Render(true);
   }
@@ -846,7 +862,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function leavePlace(){
     if(staffC) staffC.commit(0); if(walkC) walkC.commit(0);
     const pl = place; mode = "out"; document.body.classList.remove("life-indoor"); indoorUI(false); shopPanel(false); window.__camfix = null; restoreFov();
-    if(pl && pl.g.parent) pl.g.parent.remove(pl.g); if(extG) extG.visible = true;
+    if(pl && pl.g.parent) pl.g.parent.remove(pl.g); if(extG) extG.visible = true; clipOff();
     place = null; indoorLight(false);   // 空の光を外の時間帯の値に戻す
     if(pl) Walk.life.teleport(pl.door.x, pl.door.z, outYaw(pl.door), pl.door.y);
     if(pl && pl.kind !== "home" && basket.length){ basket.length = 0; toast("かごの品物は棚に戻しました（お会計の前に店を出たので）。"); }
