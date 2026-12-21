@@ -29075,10 +29075,10 @@ const JX = (() => {
     // 列車の経路をつなぐ所: 子の枝も、根の枝と同じ所（街のデータの端）から（赤穂線だけは東岡山の先）
     for(const br of BR.values()) if(br.parent && br.key !== "ak"){ let r = br; while(r.parent && BR.get(r.parent)) r = BR.get(r.parent); br.join = r.join; }
     // v289: 線路の高さのとげ（2〜3 点だけ 1〜1.5m 低い・高い。宇多津・茶屋町の瀬戸大橋線など）を、前後 10m を結ぶ高さに直す（列車が沈み、描いたバラストが列車の走る線より上に出ていた）
-    for(const br of BR.values()){ if(br.hs) continue; const P = br.P, n = br.n; let nd = 0;
-      for(let pass = 0; pass < 2; pass++) for(let i = 5; i < n - 5; i++){ const a = P[3 * (i - 5) + 1], b = P[3 * (i + 5) + 1], m = a + (b - a) * 0.5, y = P[3 * i + 1];
-        if(Math.abs(y - m) > 0.4 && Math.abs(a - b) < 3.0){ let ok = true; for(let k = i - 5; k <= i + 5; k++){ if(br.TN[k] !== br.TN[i]){ ok = false; break; } } if(!ok) continue;
-          for(let k = i - 4; k <= i + 4; k++){ const lin = a + (b - a) * (k - i + 5) / 10; if(Math.abs(P[3 * k + 1] - lin) > 0.4){ P[3 * k + 1] = lin; nd++; } } } }
+    for(const br of BR.values()){ if(br.hs) continue; const P = br.P, n = br.n, W = 10, src = new Float32Array(n), buf = new Float32Array(2 * W + 1); let nd = 0;
+      for(let i = 0; i < n; i++) src[i] = P[3 * i + 1];
+      for(let i = W; i < n - W; i++){ let ok = true; for(let k = i - W; k <= i + W; k++){ if(br.TN[k] !== br.TN[i]){ ok = false; break; } buf[k - i + W] = src[k]; } if(!ok) continue;
+        const med = Float32Array.from(buf).sort()[W]; if(Math.abs(src[i] - med) > 0.5){ P[3 * i + 1] = med; nd++; } }   // 前後 20m の中央値から 0.5m 以上はずれた点（幅 20m までのとげ）
       if(nd && /[?&]dbg=1/.test(location.search)) console.log("jx despike", br.key, nd); }
     alignJunctions();
     try { centreFromLanes(); } catch(e){ console.warn("jx lanes centre", e); }
@@ -29189,12 +29189,18 @@ const JX = (() => {
     for(const br of BR.values()){ if(br.hs) continue;
       const par = br.parent && BR.get(br.parent), city = bases[br.key] ? JR.lines.filter(l => l.key === bases[br.key]) : null; if(!par && !city) continue;
       const refs = []; if(city) for(const L of city) refs.push({ P: L.p, n: L.n, h: 0 }); else refs.push({ P: par.P, n: par.n, h: null, H: par.H });
-      const near = (x, z) => { let best = 1e18, y = 0, h = 0; for(const R of refs){ const P = R.P; for(let k = 0; k < R.n; k += 4){ const d = (P[3 * k] - x) ** 2 + (P[3 * k + 2] - z) ** 2; if(d < best){ best = d; y = P[3 * k + 1]; h = R.H ? R.H[k] : 0; } } }
-        return { d: Math.sqrt(best), y, h }; };
-      const i0 = Math.floor(br.r0 / 2), i1 = Math.min(br.n - 1, i0 + 400), off = new Float32Array(br.n); let last = -1, miss = 0;
-      for(let i = i0; i <= i1; i++){ const q = near(br.P[3 * i], br.P[3 * i + 2]), lim = q.h + br.H[i] + 3.0 + 2.0;   // 4 点おき（8m）で探すぶん +2m
-        if(q.d < lim){ off[i] = q.y - br.P[3 * i + 1]; last = i; miss = 0; } else if(++miss > 10) break; }
+      // いちばん近い親の線の点（4 点おきで探してから、前後の線分へ下ろした足で）: 横の距離と、その所の高さ
+      const near = (x, z) => { let best = 1e18, bR = null, bk = 0; for(const R of refs){ const P = R.P; for(let k = 0; k < R.n; k += 4){ const d = (P[3 * k] - x) ** 2 + (P[3 * k + 2] - z) ** 2; if(d < best){ best = d; bR = R; bk = k; } } }
+        if(!bR) return { d: 1e9, y: 0, h: 0 }; const P = bR.P; let bd = 1e18, y = 0, h = 0;
+        for(let k = Math.max(0, bk - 6); k < Math.min(bR.n - 1, bk + 6); k++){ const ax = P[3 * k], az = P[3 * k + 2], dx = P[3 * k + 3] - ax, dz = P[3 * k + 5] - az, L = dx * dx + dz * dz || 1;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)), px = ax + dx * t - x, pz = az + dz * t - z, d = px * px + pz * pz;
+          if(d < bd){ bd = d; y = P[3 * k + 1] + (P[3 * k + 4] - P[3 * k + 1]) * t; h = bR.H ? bR.H[k] : 0; } }
+        return { d: Math.sqrt(bd), y, h }; };
+      const i0 = Math.floor(br.r0 / 2), i1 = Math.min(br.n - 1, i0 + 400), off = new Float32Array(br.n), yr = new Float32Array(br.n); let last = -1, miss = 0;
+      for(let i = i0; i <= i1; i++){ const q = near(br.P[3 * i], br.P[3 * i + 2]), lim = q.h + br.H[i] + 3.0; yr[i] = q.y;
+        if(q.d < lim){ last = i; miss = 0; } else if(++miss > 10) break; }
       if(last < 0) continue;
+      for(let i = i0; i <= last; i++) off[i] = yr[i] - br.P[3 * i + 1];   // 重なる区間（途中で少し離れる点も含めて）全部
       for(let i = last + 1; i <= Math.min(br.n - 1, last + 75); i++){ const t = (i - last) / 75; off[i] = off[last] * (1 - t * t * (3 - 2 * t)); }
       let mx = 0; for(let i = i0; i <= Math.min(br.n - 1, last + 75); i++){ br.P[3 * i + 1] += off[i]; mx = Math.max(mx, Math.abs(off[i])); }
       if(/[?&]dbg=1/.test(location.search)) console.log("jx follow", br.key, "m", (last - i0) * 2, "max", mx.toFixed(2));
