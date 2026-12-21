@@ -15246,6 +15246,88 @@ const Obs = (()=>{
 })();
 
 /* ---------- 電車（AI） ---------- */
+/* 鉄道の車体占有。描画/踏切用 Obs とは独立し、全編成の前後長・幅・高さを使う。
+   フレーム開始の位置だけでなく、各列車を進めるたびに占有を更新する。
+   接近・分岐・逆方向・出現・折返しを同じ地理座標で判定。線路 ID が違っても有効。 */
+const RailGuard=(()=>{
+  const CELL=12, grid=new Map(), records=new Map(), groups=new Map(), previews=new WeakMap(), SEP=3.8, PAD=0.8;
+  const key=(x,z)=>x+","+z; // pathPt は set() が必要
+  const v=()=>({x:0,y:0,z:0,set(x,y,z){this.x=x;this.y=y;this.z=z;return this;}});
+  function record(owner,group,path,front,len,half,dir=1,at=pathPt){return {owner,group,path,front,len,half,dir,at};}
+  function remove(owner){
+    const r=records.get(owner); if(!r)return;
+    for(const [k,e] of r.cells){const a=grid.get(k);if(a){a.delete(e);if(!a.size)grid.delete(k);}}
+    records.delete(owner);groups.get(r.group)?.delete(owner);
+  }
+  function put(r){
+    const prev=records.get(r.owner);
+    if(prev && prev.path===r.path && prev.front===r.front && prev.dir===r.dir && prev.len===r.len && prev.half===r.half)return;
+    remove(r.owner); r.cells=[]; records.set(r.owner,r); let owners=groups.get(r.group);if(!owners)groups.set(r.group,owners=new Set());owners.add(r.owner);
+    const points=[], n=Math.max(1,Math.ceil((r.len+2*PAD)/(r.half<=1.25?2:4)));
+    for(let i=0;i<=n;i++)points.push(r.at(r.path,r.front+r.dir*(PAD-(r.len+2*PAD)*i/n),v()));
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i],e={a,b,owner:r.owner,half:r.half};
+      for(let x=Math.floor((Math.min(a.x,b.x)-r.half)/CELL);x<=Math.floor((Math.max(a.x,b.x)+r.half)/CELL);x++)
+        for(let z=Math.floor((Math.min(a.z,b.z)-r.half)/CELL);z<=Math.floor((Math.max(a.z,b.z)+r.half)/CELL);z++){
+          const k=key(x,z);let bucket=grid.get(k);if(!bucket)grid.set(k,bucket=new Set());bucket.add(e);r.cells.push([k,e]);
+        }
+    }
+  }
+  function sync(group,rs){
+    const active=new Set(rs.map(r=>r.owner));
+    for(const o of [...(groups.get(group)||[])])if(!active.has(o))remove(o);
+    for(const r of rs)put(r);
+  }
+  function hit(p,half,owner){
+    const R=half+0.08;
+    for(let x=Math.floor((p.x-R)/CELL);x<=Math.floor((p.x+R)/CELL);x++)
+      for(let z=Math.floor((p.z-R)/CELL);z<=Math.floor((p.z+R)/CELL);z++){
+        for(const e of grid.get(key(x,z))||[]){
+          if(e.owner===owner)continue;
+          const dx=e.b.x-e.a.x,dz=e.b.z-e.a.z,den=dx*dx+dz*dz;
+          const t=den?Math.max(0,Math.min(1,((p.x-e.a.x)*dx+(p.z-e.a.z)*dz)/den)):0;
+          const y=e.a.y+(e.b.y-e.a.y)*t, xx=p.x-e.a.x-dx*t,zz=p.z-e.a.z-dz*t;
+          if(Math.abs(y-p.y)<SEP && xx*xx+zz*zz<(e.half+R)**2)return e.owner;
+        }
+      }
+    return null;
+  }
+  function overlap(r){
+    const n=Math.max(1,Math.ceil((r.len+2*PAD)/0.75)), p=v();
+    for(let i=0;i<=n;i++){const o=hit(r.at(r.path,r.front+r.dir*(PAD-(r.len+2*PAD)*i/n),p),r.half,r.owner);if(o)return o;}
+    return null;
+  }
+  const vacant=r=>!overlap(r);
+  // 進行方向の先頭を連続的に検査する。粗い予告と、実際の移動の上限は別。
+  function gap(r,look,step=2){
+    if(!(look>0))return Infinity;
+    const p=v(),n=Math.max(1,Math.ceil(look/step));let free=0;
+    for(let i=0;i<=n;i++){
+      const d=look*i/n;
+      if(hit(r.at(r.path,r.front+r.dir*(PAD+d),p),r.half,r.owner))return Math.max(0,free-0.12);
+      free=d;
+    }
+    return Infinity;
+  }
+  function approach(r,look,step=2){
+    const now=performance.now(), old=previews.get(r.owner);
+    if(old&&old.path===r.path&&old.dir===r.dir&&now-old.t<120&&look<=old.look+25){
+      return Number.isFinite(old.g)?Math.max(0,old.g-Math.max(0,(r.front-old.front)*r.dir)):Infinity;
+    }
+    const g=gap(r,look,step);previews.set(r.owner,{path:r.path,dir:r.dir,front:r.front,t:now,look,g});return g;
+  }
+  function advance(r,ds){
+    if(!(ds>0))return 0;
+    const g=gap(r,ds,0.35);return Math.min(ds,g);
+  }
+  return {record,put,remove,sync,overlap,vacant,gap,approach,advance};
+})();
+
+function railPlayer(){
+  if(S.mode!=="tram" || !S.running || !S.P || Walk.active)return null;
+  const v=VEH();return RailGuard.record(Trams.PLAYER,"player",S.P,S.pos,v.len||18,v.jr?(JR.MODELS[v.mk]?.w||2.95)/2:1.25);
+}
+function syncRailPlayer(){const r=railPlayer();RailGuard.sync("player",r?[r]:[]);}
 const Trams = (()=>{
   const list=[]; let R=null, blocks=[], ready=false;
   const PLAYER={kind:"player"};
@@ -15280,9 +15362,9 @@ const Trams = (()=>{
     const legs=[];
     for(const k of ["higashi","seiki","higashi_r","seiki_r"]){ legs.push(routeLeg(k)); const tn=R.turn&&R.turn[k]; if(tn && tn.pull && tn.pull.length) legs.push(backLeg(k)); }
     const smp=[]; const G=new Map(), gk=(x,z)=>Math.floor(x/3)*92821 ^ Math.floor(z/3)*68917;
-    legs.forEach((L,li)=>{ for(let s=0;s<=L.P.len;s+=2){ const p=pathPt(L.P,s), t=pathTan(L.P,s); const e={x:p.x,z:p.z,tx:t.x,tz:t.z,li,single:false,b:-1}; smp.push(e); const k=gk(p.x,p.z); let a=G.get(k); if(!a){a=[];G.set(k,a);} a.push(e); } });
-    const near=(x,z,rad,f)=>{ const ix=Math.floor(x/3), iz=Math.floor(z/3); for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){ const a=G.get((ix+dx)*92821 ^ (iz+dz)*68917); if(a) for(const e of a) if(Math.hypot(e.x-x,e.z-z)<rad) f(e); } };
-    for(const e of smp) near(e.x,e.z,0.7,o=>{ if(o.li!==e.li && o.tx*e.tx+o.tz*e.tz < -0.8){ e.single=true; o.single=true; } });
+    legs.forEach((L,li)=>{ for(let s=0;s<=L.P.len;s+=1){ const p=pathPt(L.P,s), t=pathTan(L.P,s); const e={x:p.x,z:p.z,tx:t.x,tz:t.z,li,single:false,b:-1}; smp.push(e); const k=gk(p.x,p.z); let a=G.get(k); if(!a){a=[];G.set(k,a);} a.push(e); } });
+    const near=(x,z,rad,f)=>{ const ix=Math.floor(x/3), iz=Math.floor(z/3); for(let dx=-Math.ceil(rad/3);dx<=Math.ceil(rad/3);dx++) for(let dz=-Math.ceil(rad/3);dz<=Math.ceil(rad/3);dz++){ const a=G.get((ix+dx)*92821 ^ (iz+dz)*68917); if(a) for(const e of a) if(Math.hypot(e.x-x,e.z-z)<rad) f(e); } };
+    for(const e of smp) near(e.x,e.z,0.95,o=>{ if(o.li!==e.li && o.tx*e.tx+o.tz*e.tz < -0.8){ e.single=true; o.single=true; } });
     const sg=smp.filter(e=>e.single); let nb=0;
     for(const e of sg){ if(e.b>=0) continue; const st=[e]; e.b=nb; while(st.length){ const q=st.pop(); near(q.x,q.z,4.5,o=>{ if(o.single && o.b<0){ o.b=nb; st.push(o); } }); } nb++; }
     // 短いもの（平面交差など）は閉そくにしない
@@ -15321,18 +15403,22 @@ const Trams = (()=>{
     t.obj.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
     scene.add(t.obj);
   }
+  const rail=t=>RailGuard.record(t,"tram",t.leg.P,t.pos,t.len||18,1.25);
   function spawn(key, pos, kind){
     const leg=routeLeg(key);
+    const len=kind==="t7000"?12.5:VEHICLES[kind]?.len||18;
+    const iv=intervals(leg.P), occupied=iv.filter(q=>pos>q.s0-30 && pos-len<q.s1+1);
+    if(occupied.some(q=>blocks[q.b]?.owner) || !RailGuard.vacant(RailGuard.record(null,"tram",leg.P,pos,len,1.25)))return null;
     const t={leg, pos, v:0, dwell:0, stopI:1, sigI:0, kind, lv:LIVERIES_7000[(lvI++)%LIVERIES_7000.length], own:new Set(), id:list.length, wait:0};
     while(t.stopI<leg.stops.length && leg.stops[t.stopI].arc < pos-1) t.stopI++;
     while(t.sigI<leg.signals.length && leg.signals[t.sigI].stop < pos-1) t.sigI++;
-    t.iv=intervals(leg.P);
-    makeBody(t); list.push(t); return t;
+    t.iv=iv;for(const q of occupied)blocks[q.b].owner=t;
+    makeBody(t); list.push(t); RailGuard.put(rail(t)); return t;
   }
-  function clearAll(){ for(const t of list) disposeBody(t); list.length=0; for(const b of blocks) b.owner=null; if(TT) for(const k of KEYS) for(const tr of TT[k]) tr.t=null; }
+  function clearAll(){ for(const t of list){RailGuard.remove(t);disposeBody(t);} list.length=0; for(const b of blocks) b.owner=null; if(TT) for(const k of KEYS) for(const tr of TT[k]) tr.t=null; }
   /* 走らせ始める: プレイヤーの電車（key, pos）とかぶらない位置に各系統2編成 */
   function populate(playerKey, playerPos, playerKind){
-    if(!ready) return; clearAll(); popArgs=[playerKey, playerPos, playerKind];
+    if(!ready) return; clearAll(); syncRailPlayer(); if(railPlayer())JR.clearPlayerOverlap(); popArgs=[playerKey, playerPos, playerKind];
     pool=kinds(playerKind||"none"); pi=0;
     if(schedule()){ startTT(playerKey, playerPos); return; }   // v195: 時刻表どおり（読めなかったときだけ、下の以前の置き方）
     const pp = playerKey ? pathPt(routeLeg(playerKey.replace(/^back_/,"")).P, playerPos||0) : null;
@@ -15418,7 +15504,7 @@ const Trams = (()=>{
       for(const q of (L.iv || (L.iv=intervals(L.P)))){ const B=blocks[q.b]; if(!B || B.owner===null) continue;
         if(sp.pos > q.s0-30 && sp.pos-20 < q.s1+1) inBlock=true; else if(sp.pos < q.s0) bgap=Math.min(bgap, q.s0-4-sp.pos); }
       if(inBlock) continue;
-      const t=spawn(k, sp.pos, pick()); t.trip=tr; tr.t=t; t.stopI=sp.stopI;
+      const t=spawn(k, sp.pos, pick()); if(!t)continue; t.trip=tr; tr.t=t; t.stopI=sp.stopI;
       while(t.sigI<L.signals.length && L.signals[t.sigI].stop < sp.pos-1) t.sigI++;
       if(sp.dwell!=null) t.dwell=Math.max(0.01, sp.dwell);
       else t.v=Math.min(limit(L, sp.pos)*0.8/3.6, Math.sqrt(2*0.9*Math.max(0, Math.min(bgap, L.stops[sp.stopI].arc-sp.pos))));
@@ -15444,7 +15530,7 @@ const Trams = (()=>{
     return b;
   }
   function disposeBody(t){ if(!t.obj) return; scene.remove(t.obj); t.obj.traverse(o=>{ if(o.geometry) o.geometry.dispose(); if(o.material) (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{ if(m.map) m.map.dispose(); m.dispose(); }); }); t.obj=null; }
-  function removeTram(t){ const i=list.indexOf(t); if(i>=0) list.splice(i,1); disposeBody(t); for(const b of blocks) if(b.owner===t) b.owner=null; if(t.trip && t.trip.t===t) t.trip.t=null; }
+  function removeTram(t){ RailGuard.remove(t); const i=list.indexOf(t); if(i>=0) list.splice(i,1); disposeBody(t); for(const b of blocks) if(b.owner===t) b.owner=null; if(t.trip && t.trip.t===t) t.trip.t=null; }
 
   const _p=new THREE.Vector3(), _t=new THREE.Vector3();
   function registerAll(){
@@ -15469,21 +15555,25 @@ const Trams = (()=>{
       const keys = nl.viaBack ? [nl.key] : nl.stops[0].name==="岡山駅前" ? ["higashi","seiki"] : [nl.key];
       // 折り返しの発車ホームに、まだ発車を待つ電車（自分の電車も）がいれば、着いたホームで待つ（重ねて置かない。出た順に次の便）
       if(!nl.viaBack && startBusy(t, nl.stops[0].name)){ t.dwell=2; return; }
-      if(t.trip && t.trip.t===t) t.trip.t=null;
       tr=nextTrip(keys, S.clock);
-      if(!tr){ t.trip=null; t.retire=S.clock; t.v=0; return; }
+      if(!tr){ if(t.trip?.t===t)t.trip.t=null; t.trip=null; t.retire=S.clock; t.v=0; return; }
       if(!nl.viaBack && tr.key!==nl.key) nl=routeLeg(tr.key);
-      t.trip=tr; tr.t=t;
     }
     let best=0, bd=1e18; const lim=Math.min(nl.P.n, 260);
     for(let i=0;i<lim;i++){ const d=(nl.P.P[i*3]-rear.x)**2+(nl.P.P[i*3+2]-rear.z)**2; if(d<bd){ bd=d; best=i; } }
-    t.leg=nl; t.pos=nl.P.C[best]+0.6; t.v=0; t.stopI=0; t.sigI=0; t.iv=intervals(nl.P);
+    const nextPos=nl.P.C[best]+0.6;
+    const iv=intervals(nl.P), occupied=iv.filter(q=>nextPos>q.s0-30 && nextPos-t.len<q.s1+1);
+    if(occupied.some(q=>!blockFree(q.b,t)) || !RailGuard.vacant(RailGuard.record(t,"tram",nl.P,nextPos,t.len,1.25))){t.dwell=2;return;}
+    for(const b of blocks)if(b.owner===t)b.owner=null;for(const q of occupied)blocks[q.b].owner=t;
+    if(tr){if(t.trip?.t===t)t.trip.t=null;t.trip=tr;tr.t=t;}
+    t.leg=nl; t.pos=nextPos; t.v=0; t.stopI=0; t.sigI=0; t.iv=iv;
     while(t.stopI<nl.stops.length && nl.stops[t.stopI].arc < t.pos-3) t.stopI++;
     while(t.sigI<nl.signals.length && nl.signals[t.sigI].stop < t.pos-1) t.sigI++;
     if(tr && !nl.viaBack) t.hold=tr.d0;   // 岡山駅前・清輝橋: 折り返して発車時刻まで待つ（東山は引上線から出て東山の電停で待つ）
-    makeBody(t);
+    makeBody(t); RailGuard.put(rail(t));
   }
   function update(dt, simT){
+    syncRailPlayer(); RailGuard.sync("tram",list.map(rail));
     const T=S.clock;
     if(TT && popArgs){
       if(lastT!=null && Math.abs(T-lastT) > 90 + dt*3){ populate(...popArgs); }   // 時間帯を切り替えた（時計が飛んだ）→ その時刻の運行に置き直す
@@ -15511,17 +15601,19 @@ const Trams = (()=>{
       const sg=L.signals[t.sigI];
       if(sg && sg.g!=null){ const d=sg.stop-t.pos, s=phaseState(sg.g, sg.ph, simT);
         if(d>-0.5 && (s===2 || (s===1 && d > t.v*t.v/2/1.0))) gap=Math.min(gap, d); }
-      for(const q of t.iv){ if(t.pos < q.s0-1 && !blockFree(q.b, t)) gap=Math.min(gap, q.s0-4-t.pos); }
+      for(const q of t.iv){ if(t.pos-t.len<q.s1+1 && !blockFree(q.b,t)) gap=Math.min(gap,Math.max(0,q.s0-4-t.pos)); }
       const look = 12 + t.v*t.v/2/1.0 + t.v*2;
       const ob=gapAhead(L.P, t.pos, Math.min(80,look), t, 1.15);
       t.blockedBy = ob ? ob.o : null;
       if(ob) gap=Math.min(gap, ob.d-3.0);
+      gap=Math.min(gap,RailGuard.approach(rail(t),Math.min(120,look)));
       const vt = Math.min(vmax, Math.sqrt(Math.max(0, 2*1.0*Math.max(0,gap))));
       const a = vt>t.v ? Math.min(0.75, (vt-t.v)*0.8) : Math.max(-1.6, (vt-t.v)*2.0);
       t.v=Math.max(0, t.v + a*dt);
       if(gap<0.05 && t.v<0.3) t.v=0;
-      t.pos=Math.min(L.P.len+2, t.pos + t.v*dt);
-      placeOn(t.obj, L.P, t.pos);
+      const want=Math.max(0,Math.min(L.P.len+2-t.pos,t.v*dt)), ds=RailGuard.advance(rail(t),want);
+      t.pos+=ds;if(ds<want-1e-6){t.v=0;}
+      RailGuard.put(rail(t));placeOn(t.obj, L.P, t.pos);
     }
   }
   return {init, populate, update, registerAll, intervals, blockFree, clearAll, gapAhead, PLAYER, get list(){ return list; }, get blocks(){ return blocks; }, get ready(){ return ready; }};
@@ -21283,6 +21375,10 @@ function tick(dt){
   if(!Number.isFinite(S.acc)) S.acc = 0; if(!Number.isFinite(S.speed)) S.speed = 0;
   DriveR.ats(VEH()); DriveR.tick(dt);
   let tgt = targetAccel(dt); if(!Number.isFinite(tgt)) tgt = 0;
+  const rr=railPlayer();
+  if(rr){const v=S.speed/3.6, brake=VEH().hs?0.65:0.9, g=RailGuard.approach(rr,Math.min(5200,30+v*v/(2*brake)+v*3),2);
+    if(Number.isFinite(g)&&v*v>2*brake*Math.max(0,g-4))tgt=Math.min(tgt,-brake*3.6);}
+
   const VJ=VEH(), fromV=S.speed;
   if(DriveR.OFF){
   // 力行・常用制動・非常制動の立ち上がりを分ける（単位 km/h/s²）。
@@ -21307,6 +21403,11 @@ function tick(dt){
   if(S.speed>1 && Math.abs(S.acc)>CMF-0.2 && !S._harsh){ S._harsh=true; S.comfortHits++; } else if(Math.abs(S.acc)<CMF-0.8) S._harsh=false;
   const old=S.pos;
   if(!S.doorOpen) S.pos=Math.min(S.total-0.8, S.pos+(fromV+S.speed)/7.2*motionTime);
+  if(rr){const want=Math.max(0,S.pos-old);let ds=RailGuard.advance(rr,want);
+    if(!VEH().jr && S.blockIv)for(const q of S.blockIv){
+      if(old-VEH().len<q.s1+1&&!Trams.blockFree(q.b,Trams.PLAYER))ds=Math.min(ds,Math.max(0,q.s0-4-old));
+    }
+    if(ds<want-1e-6){S.pos=old+ds;S.speed=S.acc=0;if(performance.now()-(S._railWarn||0)>4000){S._railWarn=performance.now();setSubtitle("前方列車のため自動停止しました。");}}}
   // 閉そく区間の確保・解放
   if(S.blockIv) for(const q of S.blockIv){ const B=Trams.blocks[q.b]; if(!B) continue; const near=S.pos>q.s0-30 && S.pos-VEH().len<q.s1+1;
     if(near && B.owner===null) B.owner=Trams.PLAYER; if(!near && B.owner===Trams.PLAYER && !S.blockIv.some(r=>r.b===q.b && S.pos>r.s0-30 && S.pos-VEH().len<r.s1+1)) B.owner=null; }
@@ -21316,6 +21417,7 @@ function tick(dt){
     if(ob){ const what = ob.o && ob.o.type ? "車" : "電車";
       if(ob.d<0.6){ S.pos=old; if(S.speed>2 && performance.now()-(S._hitT||0)>4000){ S._hitT=performance.now(); const pen=JRV?Math.min(S.score, 60+S.speed):60; S.score=Math.max(0,S.score-pen); setSubtitle("前の"+what+"に衝突しました（-"+Math.round(pen)+"点）。"); } S.speed=0; S.acc=0; }
       else if(ob.d<(JRV?Math.min(500,80+S.speed*3):45) && S.speed>6 && performance.now()-(S._obT||0)>5000){ S._obT=performance.now(); setSubtitle("前方に"+what+"がいます（約"+Math.round(ob.d)+"m）。減速してください。"); } } }
+  syncRailPlayer();
   if(S.pos>=S.total-0.8 && S.speed>0){ if(S.speed>3){ const pen=VEH().jr?Math.min(S.score, 40+S.speed*2):40; S.score=Math.max(0,S.score-pen); setSubtitle(VEH().jr?"線路の終端（再現範囲の端）に達しました（-"+Math.round(pen)+"点）。":"車止めに当たりました（-40点）。"); } S.speed=0; S.acc=0; }
   // 信号
   /* v228: 赤信号の判定は「停止線を完全に越えた時」だけ。以前は電車の停止位置（白い停止線より 10〜15m 手前の所もある）を
@@ -25788,7 +25890,8 @@ const JR = (() => {
     // 停車位置（編成の中央を駅の中心に。折り返し線の端を越えない）
     T.stopS = dir > 0 ? Math.min(L.len - 5, Math.max(T.len + 5, L.stop + T.len / 2)) : Math.max(5, Math.min(L.len - T.len - 5, L.stop - T.len / 2));
     T.v = Math.min(sv.vmax, Math.sqrt(2 * sv.dec * Math.abs(T.stopS - T.s)));
-    trains.push(T); return T;
+    if(!RailGuard.vacant(guardJR(T))){root.remove(T.g);return null;}
+    trains.push(T);RailGuard.put(guardJR(T));return T;
   }
   const _p = {x:0,y:0,z:0}, _q = {x:0,y:0,z:0}, _v = new THREE.Vector3();
   /* v92: 周りの列車は時刻表（JRT の割り付け）どおり。列車ごとに、線の端から走り始めて岡山に「着く時刻」に着き、「出る時刻」まで止まる。
@@ -25801,24 +25904,33 @@ const JR = (() => {
   const before = (rem, sv) => { const tb = sv.vmax / sv.dec; return rem <= tb ? [0.5 * sv.dec * rem * rem, sv.dec * rem] : [sv.vmax * sv.vmax / (2 * sv.dec) + sv.vmax * (rem - tb), sv.vmax]; };
   const after = (e, sv) => { const ta = sv.vmax / sv.acc; return e <= ta ? [0.5 * sv.acc * e * e, sv.acc * e] : [sv.vmax * sv.vmax / (2 * sv.acc) + sv.vmax * (e - ta), sv.vmax]; };
   const tIn = (dist, sv) => dist <= sv.vmax * sv.vmax / (2 * sv.dec) ? Math.sqrt(2 * dist / sv.dec) : sv.vmax / sv.dec + (dist - sv.vmax * sv.vmax / (2 * sv.dec)) / sv.vmax;
+  const guardJR=T=>RailGuard.record(T,"jr",T.L,T.s,T.len,(MODELS[T.mk]?.w||2.95)/2,T.dir,pt);
+  const retryRun=new Map();
   function spawnRun(r, now, day){
     const Li = lineOf(r.legs.in), Lo = lineOf(r.legs.out); if(!Li || !Lo) return false;
     const V = VEHICLES[r.veh] || VEHICLES.jr_u227_3, sv = SERV[Li.key], di = r.legs.in[2], dout = r.legs.out[2];
+    // 単線で向かい合う新しい列車は区間の外で待つ。
+    if(Li.dir===0 && (trains.some(q=>q.L===Li) || PL?.L===Li))return false;
     const T = makeTrain(Li, di, V.mk, V.n, sv); T.run = r; T.stopS = stopAt(Li, di, T.len);
     const arr = day + r.arrT, depT = day + (r.depT != null ? r.depT + (r.late || 0) : r.arrT + 70);
     T.depT = depT; T.outL = Lo; T.outDir = dout; T.turn = Lo !== Li || dout !== di;
     if(now < arr){ const [d, v] = before(arr - now, sv), s0 = T.stopS - di * d; T.s = Math.max(0, Math.min(Li.len, s0)); T.v = v; T.state = "run"; }
     else if(now < depT){ T.s = T.stopS; T.v = 0; T.state = "dwell"; }
-    else { T.stopped = true; if(T.turn) turnTrain(T); const [d, v] = after(now - depT, sv); T.s = T.s + T.dir * d; T.v = v; T.state = "run"; if(T.s < 0 || T.s > T.L.len) return false; }
-    trains.push(T); return true;
+    else { T.s=T.stopS;T.stopped = true; if(T.turn && !turnTrain(T)){root.remove(T.g);return false;} const [d, v] = after(now - depT, sv); T.s = T.s + T.dir * d; T.v = v; T.state = "run"; if(T.s < 0 || T.s > T.L.len){root.remove(T.g);return false;} }
+    if(!RailGuard.vacant(guardJR(T))){root.remove(T.g);return false;}
+    trains.push(T); RailGuard.put(guardJR(T));return true;
   }
   function turnTrain(T){   // 岡山で向きを変える（行き止まりの線）・宇野線は出ていく線路へ移る（同じ点の並び）
-    T.turned = true; const s1 = T.s - T.dir * T.len; T.L = T.outL; T.dir = T.outDir; T.s = Math.max(0, Math.min(T.L.len, s1));
+    const s1=Math.max(0,Math.min(T.outL.len,T.s-T.dir*T.len));
+    if(!RailGuard.vacant(RailGuard.record(T,"jr",T.outL,s1,T.len,(MODELS[T.mk]?.w||2.95)/2,T.outDir,pt)))return false;
+    if(T.outL.dir===0 && trains.some(q=>q!==T && q.L===T.outL && q.dir!==T.outDir))return false;
+    T.turned=true;T.L=T.outL;T.dir=T.outDir;T.s=s1;return true;
   }
   function update(dt, t, walk){
     if(!ready) return;
     if(S.clock !== lastSC || ck == null){ ck = S.clock; lastSC = S.clock; } else ck += dt;   // メニューの間など S.clock が止まっていても列車は進める
     const now = ck;
+    syncRailPlayer(); RailGuard.sync("jr",walk?[]:trains.map(guardJR));
     if(walk){ for(let i = trains.length - 1; i >= 0; i--){ root.remove(trains[i].g); trains.splice(i, 1); } spawned.clear(); sound(); return; }
     if(JRT.ready){
       const day = Math.floor(now / JRT.DAY) * JRT.DAY;
@@ -25828,11 +25940,11 @@ const JR = (() => {
         const lead = Li.hs ? Math.min(okS(Li), Li.len - okS(Li)) : Math.max(okS(Li), Li.len - okS(Li));
         const start = d0 + r.arrT - tIn(Math.min(lead, Li.hs ? 60000 : 20000), sv) - 20, end = d0 + (r.depT != null ? r.depT : r.arrT + 70) + tIn(Li.hs ? 60000 : 20000, sv);
         if(now < start || now > end) continue;
-        spawned.add(key);
-        if(PL && (PL.L === Li) && Math.abs(okS(Li) - (coreS(S.pos))) < 3000 && now < d0 + (r.depT != null ? r.depT + (r.late || 0) : r.arrT + 70)) continue;   // 自分の運転する列車の近く（同じ線）には出さない。v242: 岡山に止まっている間の列車も出さない（同じ線路の上で自分の列車に重なり、前をふさいでいた）
-        spawnRun(r, now, d0);
+        if((retryRun.get(key)||0)>now)continue;
+        if(PL && (PL.L === Li) && Math.abs(okS(Li) - (coreS(S.pos))) < 3000 && now < d0 + (r.depT != null ? r.depT + (r.late || 0) : r.arrT + 70)){spawned.add(key);continue;}   // 自分の運転する列車の近く（同じ線）には出さない。v242: 岡山に止まっている間の列車も出さない（同じ線路の上で自分の列車に重なり、前をふさいでいた）
+        if(spawnRun(r,now,d0)){spawned.add(key);retryRun.delete(key);}else retryRun.set(key,now+3);
       }
-      if(spawned.size > 4000) spawned.clear();
+      if(spawned.size > 4000) spawned.clear();if(retryRun.size>4000)retryRun.clear();
     }
     for(let i = trains.length - 1; i >= 0; i--){
       const T = trains[i], sv = T.sv, L = T.L;
@@ -25846,12 +25958,17 @@ const JR = (() => {
           if(gap > -30 && gap < 3000) vt = Math.min(vt, Math.sqrt(2 * 0.8 * Math.max(0, gap - 80))); }
         // 同じ線・同じ向きの前の列車に近づきすぎない
         for(const q of trains){ if(q === T || q.L !== L || q.dir !== T.dir) continue; const gap = (q.s - q.dir * q.len - T.s) * T.dir; if(gap > -5 && gap < 2500) vt = Math.min(vt, Math.sqrt(2 * sv.dec * Math.max(0, gap - 60))); }
+        const r=guardJR(T), g=RailGuard.approach(r,Math.min(5200,40+T.v*T.v/(2*sv.dec)+T.v*2),2);
+        if(Number.isFinite(g))vt=Math.min(vt,Math.sqrt(2*sv.dec*Math.max(0,g-5)));
         if(T.v > vt) T.v = Math.max(vt, T.v - sv.dec * 1.4 * dt); else T.v = Math.min(vt, T.v + sv.acc * dt);
-        T.s += T.dir * T.v * dt;
+        const want=T.v*dt,ds=RailGuard.advance(r,want);T.s+=T.dir*ds;if(ds<want-1e-6)T.v=0;
+        RailGuard.put(guardJR(T));
         if(!T.stopped && rem <= 0.6 && T.v < 0.3){ T.v = 0; T.state = "dwell"; T.arrived = now; }
-        if(T.s < -5 || T.s > L.len + 5){ root.remove(T.g); trains.splice(i, 1); continue; }
+        if(T.s < -5 || T.s > L.len + 5){ RailGuard.remove(T);root.remove(T.g); trains.splice(i, 1); continue; }
       } else {
-        if(now >= T.depT && now - (T.arrived || -1e9) >= 25){ T.state = "run"; T.stopped = true; if(T.turn && !T.turned) turnTrain(T); }
+        if(now >= T.depT && now - (T.arrived || -1e9) >= 25){
+          if(T.turn && !T.turned && !turnTrain(T))continue;
+          T.state="run";T.stopped=true;RailGuard.put(guardJR(T));}
       }
       place(T);
     }
@@ -26031,7 +26148,15 @@ const JR = (() => {
   function begin(route){
     PL = route.jr; PLrun = route.run || null; const hs = extAt(route.stops[0].arc)?Infinity:coreS(route.stops[0].arc);
     for(let i = trains.length - 1; i >= 0; i--){ const T = trains[i]; if(T.L !== PL.L) continue;
-      if(PL.L.dir === 0 || Math.abs(T.s - hs) < 3000){ root.remove(T.g); trains.splice(i, 1); } }
+      if(PL.L.dir === 0 || Math.abs(T.s - hs) < 3000){ RailGuard.remove(T);root.remove(T.g); trains.splice(i, 1); } }
+  }
+  function clearPlayerOverlap(){
+    const r=railPlayer();if(!r)return;
+    RailGuard.sync("jr",trains.map(guardJR));
+    for(let n=trains.length;n>0;n--){
+      const o=RailGuard.overlap(r),i=trains.indexOf(o);if(i<0)break;
+      RailGuard.remove(o);root.remove(o.g);trains.splice(i,1);
+    }
   }
   function end(){ PL = null; PLrun = null; }
   /* 周りの車が踏切で突っ込まないよう、走行中の列車の前方にも「見えない障害物」を置く（車・歩行者が手前で止まる）。自分の車は無視する */
@@ -26043,7 +26168,7 @@ const JR = (() => {
     }
   }
   if(/[?&]dbg=1/.test(location.search)) window.__jev=(src)=>eval(src);
-  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, playerEl, playerTun, aheadGap, _spawn: spawn, doorsOf, doorW, winsOf, glassRec, WIN, pt, STF, HS_STYLE, hsLayout, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
+  return { init, update, register, routeDefs, platformAt, buildRoute, makePlayer, placePlayer, trainLen, begin, end, clearPlayerOverlap, playerEl, playerTun, aheadGap, _spawn: spawn, doorsOf, doorW, winsOf, glassRec, WIN, pt, STF, HS_STYLE, hsLayout, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
     for(const [dx, yy] of RB_PROF[R.prof]){ const x = dx === "c" ? 0 : hw + dx; if(y <= yy) return pv ? pv[0] + (x - pv[0]) * (y - pv[1]) / (yy - pv[1]) : x; pv = [x, yy]; } return 0; },
     noseIn: (mk, x, y) => { const R = RB[mk]; if(!R) return 0; const e = MODELS[mk].lead / 2; return e - rbFaceZ(R, x, y, 1, MODELS[mk].w / 2, e); }, get trains(){ return trains; }, get lines(){ return lines; }, get ready(){ return ready; }, get playing(){ return !!PL; }, MODELS, access: ACC, get platforms(){ return D?.platforms || []; } };
 })();
@@ -31133,6 +31258,15 @@ const Walk=(()=>{
   }
   const DWELL={tram:20,bus:18,jr:30}, ORIGIN_DW={tram:30,bus:30,jr:60}, LAST_DW=14;
   /* ================= 乗り物（運行） ================= */
+  const railLine=(l,front=l.travel)=>RailGuard.record(l,"walk",l.path,front,l.model.userData.len||18,l.kind==="tram"?1.25:(JR.MODELS[l.model.userData.mk]?.w||2.95)/2);
+  const isRail=l=>l.kind==="tram"||l.kind==="jr";
+  function walkBlockAdmission(l,front){
+    if(l.kind!=="tram")return true;
+    const len=l.model.userData.len||18, qs=l.intervals.filter(q=>front>q.s0-28&&front-len<q.s1+1);
+    if(qs.some(q=>!Trams.blockFree(q.b,l)))return false;
+    for(const q of qs)Trams.blocks[q.b].owner=l;return true;
+  }
+  function syncWalkRails(){RailGuard.sync("walk",services.filter(l=>isRail(l)&&!l.done&&!l.jwFree).map(l=>railLine(l)));}
   function add(kind,data,model,offset=0){
     const path=mkPath(data.track), line={kind,path,model,stops:[],signals:data.signals||[],speed:data.speed,
       label:data.label,dest:data.dest,op:data.op||null,travel:0,v:0,index:0,dwell:17,wait:0,done:false,pose:new THREE.Vector3(),dir:new THREE.Vector3(),cars:[],openSide:0};
@@ -31174,11 +31308,14 @@ const Walk=(()=>{
     else if(kind==="bus"){ line.cars=[furnishBus(model)]; if(model.userData.cab){ model.userData.cab.visible=true; trimBusCab(model.userData.cab); } model.traverse(o=>{ if(o.name==="busRecess") o.visible=false; }); }
     else { const f=JR.MODELS[model.userData.mk]?.hs||data.highSpeed?furnishHS:furnish227; if(data.westDisplay)line.westLCD=(wideSession.display??=makeWestLCD()); line.cars=model.userData.cars.map((c,i,a)=>f(c.m,i===0||i===a.length-1,model.userData.mk,c.m.userData.flip?-1:1,line.westLCD?.mat)); }
     for(const c of line.cars){ c.line=line; c.inv=new THREE.Matrix4(); }
+    if(isRail(line) && (!RailGuard.vacant(railLine(line)) || !walkBlockAdmission(line,line.travel))){line.done=true;line.wait=2;model.visible=false;line.v=0;}
     services.push(line); place(line); seatPeople(line);
+    if(isRail(line)&&!line.done) RailGuard.put(railLine(line));
     line.src={data,offset};
     return line;
   }
   function place(line){
+    if(isRail(line)){if(line.done||line.jwFree)RailGuard.remove(line);else RailGuard.put(railLine(line));}
     if(line.westLCD)drawWestLCD(line);
     const s=line.travel, path=line.path, g=line.model;
     pathPt(path,s,line.pose); pathTan(path,s,line.dir);
@@ -31222,7 +31359,7 @@ const Walk=(()=>{
     }
   }
   function buildServices(){
-    trackCells=null;
+    RailGuard.sync("walk",[]);RailGuard.sync("jr",[]);RailGuard.sync("player",[]);trackCells=null;
     if(Bus.data?.stops?.length){
       /* v93: 西大寺線（往路）に加えて、各社の系統（往復）を走らせる。始めに全部が始発に並ばないよう、系統ごとに途中から走らせておく */
       const list=LITE_LV>=3?Bus.routes.slice(0,LITE_LV>=4?2:4):Bus.routes; let bi=0;   // v212: スマホの軽さ 3・4 は徒歩で走らせるバスの系統を減らす（1 台ごとに車内まで作るので重い）
@@ -31476,7 +31613,8 @@ const Walk=(()=>{
     return line;
   }
   function jwSpawn(tl,now){
-    if(jrBerthBusy(tl.P.path,jwArcAt(tl,now),tl.len)){
+    if((["kibi","tsuyama"].includes(tl.run.ln) && services.some(l=>!l.done&&!l.jwFree&&l.jw?.run.ln===tl.run.ln)) ||
+      !RailGuard.vacant(RailGuard.record(null,"walk",tl.P.path,jwArcAt(tl,now),tl.len,(JR.MODELS[VEHICLES[tl.run.veh]?.mk]?.w||2.95)/2))){
       JW.delay[tl.k]=tl.dl+2;
       return null;
     }
@@ -31484,7 +31622,7 @@ const Walk=(()=>{
     line.path=P.path; line.speed=P.speed; line.vmax=tl.vmax; line.route={};
     line.stops=tl.stops.map(s=>{ const q={...s}; if(!s.virt){ const ek=(s.ok?"ok":s.name)+"|"+Math.round(s.cen); if(!P.entry[ek]) P.entry[ek]=stopPoint(line,q); q.entry=P.entry[ek]; } return q; });
     Object.assign(line,{index:0,travel:tl.s0??tl.len+2,v:tl.pr.v0,acc:0,dwell:0,dwellLength:0,held:0,done:false,exiting:false,openSide:0,doors:0,greeted:false,first:false,requested:false,runOK:false,runT:0,hinted:false,jwFree:false});
-    line.jw={k:tl.k,tl,run,outPart:false,inLabel:jwLabel(run,run.inL),outLabel:jwLabel(run,run.outL)};
+    line.pendingFlip=null;line.jw={k:tl.k,tl,run,outPart:false,inLabel:jwLabel(run,run.inL),outLabel:jwLabel(run,run.outL)};
     line.label=line.jw.inLabel; line.dest=line.stops[0].dest||run.outL.dest;
     for(const c of line.cars){ c.openSide=undefined; for(const d of c.doors) d.ok=undefined; }
     // 途中から: 時刻表のその時刻にいるはずの位置へ
@@ -31497,16 +31635,17 @@ const Walk=(()=>{
       for(let j=0;j<line.index;j++) if(line.stops[j].ok){ line.jw.outPart=true; line.label=line.jw.outLabel; }
       if(line.stops[line.index-1]?.turn){ line.jw.outPart=true; line.label=line.jw.outLabel; }
       line.dest=line.stops[line.index].dest||line.dest; }
+    if(!RailGuard.vacant(railLine(line))){line.done=true;line.model.visible=false;line.jwFree=false;pool.push(line);JW.delay[tl.k]=tl.dl+2;return null;}
     line.model.visible=true; services.push(line); place(line);
     JW.act.set(tl.k,line);
     return line;
   }
   function jwRelease(line){
-    line.done=true; line.model.visible=false; line.jwFree=true; line.v=0; line.doors=0;
+    RailGuard.remove(line);line.done=true; line.model.visible=false; line.jwFree=true; line.v=0; line.doors=0;
     if(line.jw){ JW.act.delete(line.jw.k); JW.done.add(line.jw.k); }
   }
   // v102: 遠く（見えない所）の列車はいったんしまう（時刻表の位置は計算で分かるので、近づいたらその位置から出し直す）
-  function jwPark(line){ line.done=true; line.model.visible=false; line.jwFree=true; line.v=0; line.doors=0; if(line.jw) JW.act.delete(line.jw.k); }
+  function jwPark(line){ RailGuard.remove(line);line.done=true; line.model.visible=false; line.jwFree=true; line.v=0; line.doors=0; if(line.jw) JW.act.delete(line.jw.k); }
   function jwArcAt(tl,now){ const st=tl.stops; if(now<=tl.tS) return tl.s0??tl.len+2;
     for(let i=0;i<st.length;i++){ if(now<tl.ta[i]){ const seg=tl.pr.segs[i], t0=tl.ta[i]-seg.T, e=now-t0, sm=seg.smp; let a=0; while(a<sm.length-2 && sm[a+1][0]<e) a++;
         const A=sm[a], Bq=sm[Math.min(a+1,sm.length-1)], f=Bq[0]>A[0]?bound((e-A[0])/(Bq[0]-A[0]),0,1):0; return A[1]+(Bq[1]-A[1])*f; }
@@ -32409,11 +32548,11 @@ const Walk=(()=>{
   function tramClearance(line){
     let gap=Infinity;
     for(const q of line.intervals){
-      const block=Trams.blocks[q.b], d=q.s0-5-line.travel;
-      if(block.owner===line && line.travel-18>q.s1+1) block.owner=null;
-      if(line.travel-18>q.s1+1 || d>28) continue;
+      const block=Trams.blocks[q.b], d=q.s0-5-line.travel, len=line.model.userData.len||18;
+      if(block.owner===line && line.travel-len>q.s1+1) block.owner=null;
+      if(line.travel-len>q.s1+1 || d>28) continue;
       if(!block.owner) block.owner=line;
-      if(block.owner!==line && d>=-0.15) gap=Math.min(gap,Math.max(0,d));
+      if(block.owner!==line) gap=Math.min(gap,Math.max(0,d));
     }
     return gap;
   }
@@ -32429,10 +32568,16 @@ const Walk=(()=>{
     const aboard=W.car && W.car.line===line;
     if(line.jwFree) return;
     if(line.done && line.westTrip) return;
+    if(line.pendingFlip!=null){
+      if(flipLoop(line,aboard,line.pendingFlip))line.pendingFlip=null;
+      else{line.v=0;line.acc=0;setOpenSides(line,stop.entry);line.doors=1;place(line);}
+      return;
+    }
     if(line.done){
       line.wait-=dt;
       if(line.wait>0 || aboard) return;
-      if(line.kind==="jr" && jrBerthBusy(line.path,line.stops[0].arc,line.model.userData.len,line)){ line.wait=2; return; }
+      const firstArc=line.runIn&&line.stops[0].arc>150?Math.max(0,line.stops[0].arc-600):line.stops[0].arc;
+      if(isRail(line)&&(!RailGuard.vacant(railLine(line,firstArc))||!walkBlockAdmission(line,firstArc))){line.wait=2;return;}
       line.index=0; line.travel=line.stops[0].arc; line.done=false; line.dwell=line.dwellLength=ORIGIN_DW[line.kind]; line.runOK=false; line.dest=line.stops[0].dest||line.dest;
       line.held=0; line.openSide=0; line.doors=0; line.hinted=false; line.greeted=false;
       // v90: 山陽本線は範囲の外（最初の駅の 600m 手前）から走ってきて停まる
@@ -32440,7 +32585,8 @@ const Walk=(()=>{
       line.model.visible=true; place(line);return;
     }
     if(line.exiting){   // v90: 終点のあと、範囲の外へ走り去ってから消す
-      line.v=Math.min(19,line.v+0.8*dt); line.travel=Math.min(line.exitArc,line.travel+line.v*dt); line.doors=0;
+      line.v=Math.min(19,line.v+0.8*dt);const want=Math.max(0,Math.min(line.exitArc-line.travel,line.v*dt)),ds=isRail(line)?RailGuard.advance(railLine(line),want):want;
+      line.travel+=ds;if(ds<want-1e-6)line.v=0;line.doors=0;
       if(line.travel>=line.exitArc-0.5){ line.exiting=false; finish(line); return; }
       place(line); return;
     }
@@ -32477,6 +32623,7 @@ const Walk=(()=>{
     }else{
       let gap=stop.exit?1e9:Math.min(stop.arc-line.travel,tramClearance(line));
       if(line.kind==="jr") gap=Math.min(gap,jwGap(line));
+      if(isRail(line))gap=Math.min(gap,RailGuard.approach(railLine(line),Math.min(5200,20+line.v*line.v/2+line.v*3),2));
       for(const sg of line.signals){
         const distance=(sg.stop??sg.s)-line.travel;
         if(distance>=0 && distance<gap && sg.g!=null && phaseState(sg.g,sg.ph,S.t)===2) gap=distance;
@@ -32507,9 +32654,10 @@ const Walk=(()=>{
       const want=bound(target-line.v,-1.6,0.95);
       line.acc=(line.acc||0)+bound(want-(line.acc||0),-2.2*dt,2.2*dt);
       line.v=Math.max(0,line.v+line.acc*dt); if(line.v>target+0.3) line.v=Math.max(target,line.v-1.8*dt);
-      line.travel+=Math.min(Math.max(0,gap),line.v*dt); line.runT=(line.runT||0)+dt;
+      const travelWant=Math.min(Math.max(0,gap),line.v*dt),ds=isRail(line)?RailGuard.advance(railLine(line),travelWant):travelWant;
+      line.travel+=ds;if(ds<travelWant-1e-6 || (isRail(line)&&gap<0.05)){line.v=0;line.acc=0;} line.runT=(line.runT||0)+dt;
       if(stop.exit){ if(line.travel>=stop.arc-1){ jwEnd(line,aboard); return; } line.doors=0; place(line); return; }
-      if(stop.arc-line.travel<0.21 && line.v<1){
+      if(stop.arc-line.travel<0.21 && line.v<1 && (!isRail(line)||RailGuard.vacant(railLine(line,stop.arc)))){
         // v87: 停車時間を実際に近く（以前は 電車 24・バス 30・JR 45 秒の固定）。乗り降りの多少でばらつく。終点は降りるだけ
         line.travel=stop.arc;line.v=0;line.acc=0;line.dwell=line.dwellLength=(last?LAST_DW:DWELL[line.kind])*(0.8+Math.random()*0.45);line.held=0;line.openSide=0;
         learnSeg(line);
@@ -32517,8 +32665,8 @@ const Walk=(()=>{
         if(line.jw && stop.ok && !stop.turn){ line.dwell=line.dwellLength=jwOkDwell(line); if(line.jw.run.type!=="term") line.label=line.jw.outLabel; }
         else if(line.jw && !stop.ok){ const tdi=line.jw.tl.td[line.index]; if(tdi!=null) line.dwell=line.dwellLength=Math.max(stop.term?45:15,Math.min(stop.origin?ORG_DW+30:120,tdi-jwNow())); }   // v102: 範囲の外の駅も時刻表の時刻まで止まる
         if(aboard) announce(stop.name+"です。"+(stop.simTerminal?"ここでシミュレーターの運転区間が終わります。":"")+(stop.term?"終点です。この列車はここまでです。お忘れ物のないよう、お降りください。":"")+(last&&!line.loop?"終点です。この先は再現範囲の外です。お忘れ物のないよう、お降りください。":last&&line.loop?"この電車は、折り返し "+line.stops[0].dest+"行きになります。":stop.turn?"この電車は、折り返し "+(line.stops[line.index+1]?.dest||"岡山")+"行きになります。":""));
-        if(last && line.loop) flipLoop(line,aboard,0);
-        else if(stop.turn) flipLoop(line,aboard,line.index+1);
+        if(last && line.loop){if(!flipLoop(line,aboard,0))line.pendingFlip=0;}
+        else if(stop.turn){if(!flipLoop(line,aboard,line.index+1))line.pendingFlip=line.index+1;}
       }
       line.doors=0;
     }
@@ -32542,11 +32690,11 @@ const Walk=(()=>{
   function tramParkOff(){   // 歩き始めた時刻が運転時間の外（最終便が終点に着いたあと〜始発の前）なら、全部車庫に入れておく
     for(const l of services){ const h=tramHours(l); if(!h) continue; const day=(((S.clock||0)%86400)+86400)%86400;
       if(day>=h.first-60 && day<=h.end) continue;
-      l.done=true; l.model.visible=false; l.wait=(day<h.first ? h.first-day : 86400-day+h.first) + (l.copy||0)*(l.route?l.route.H:360);
+      RailGuard.remove(l);l.done=true; l.model.visible=false; l.wait=(day<h.first ? h.first-day : 86400-day+h.first) + (l.copy||0)*(l.route?l.route.H:360);
       for(const b of Trams.blocks) if(b.owner===l) b.owner=null; }
   }
   function finish(line){
-    if(line.westTrip){ line.done=true;line.model.visible=false;wideSession.pending={trip:line.westTrip,back:line.westBack};return; }
+    RailGuard.remove(line);if(line.westTrip){ line.done=true;line.model.visible=false;wideSession.pending={trip:line.westTrip,back:line.westBack};return; }
     line.done=true; line.wait=56;
     if(line.route){ const R=line.route, nk=Env.st.time==="night"?1.7:1, dep=Math.max((W.clock||0)+25,R.slot); R.slot=dep+R.H*nk; line.wait=dep-(W.clock||0); }
     { const off=tramOff(line,(W.clock||0)+line.wait); if(off!=null){ line.wait=off-(W.clock||0); if(line.route) line.route.slot=off+line.route.H; } }
@@ -32555,6 +32703,7 @@ const Walk=(()=>{
   /* v90: 往復の線は岡山に着いたら、その場で折り返しの発車を待つ（扉は開いたまま）。編成の真ん中は同じ所なので、
      向きを変えて置き直し、乗っている自分は同じ場所（いま居る車両）に置き直す */
   function flipLoop(line,aboard,to){
+    if(isRail(line)&&!RailGuard.vacant(railLine(line,line.stops[to].arc)))return false;
     let wp=null;
     if(aboard && W.car){ if(W.seat) standUp(); const c=W.car, q=toWorld(c,W.lx,c.floor(W.lx,W.lz),W.lz); wp={x:q.x,y:q.y,z:q.z,yaw:W.yaw+carYaw(c)}; }
     const R=line.route, now=W.clock||0, nk=Env.st.time==="night"?1.7:1;
@@ -32568,6 +32717,7 @@ const Walk=(()=>{
       for(const c of line.cars){ c.inv.copy(c.obj.matrixWorld).invert(); const l=toLocal(c,wp.x,wp.y,wp.z), lx=l.x, lz=l.z;
         const out=Math.max(0,Math.abs(lx)-c.wx)+Math.max(0,c.zMin-lz,lz-c.zMax); if(!best || out<best.out) best={c,lx,lz,out}; }
       if(best){ const c=best.c; W.car=c; W.ride=line; W.vx=W.vz=0; W.lx=bound(best.lx,-c.wx+R_IN,c.wx-R_IN); W.lz=bound(best.lz,c.zMin+R_IN,c.zMax-R_IN); W.yaw=wp.yaw-carYaw(c); } }
+    return true;
   }
 
   /* ================= v87: 到着予定（あと何分）と時刻表 =================
@@ -32764,6 +32914,7 @@ const Walk=(()=>{
     if(!W.active) return;
     if(!(sdt>0)) sdt=dt;
     hudT-=dt; toastT-=dt; W.clock=(W.clock||0)+sdt;
+    syncWalkRails();
     if(wideSession){
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
     }else jwUpdate(sdt);
@@ -32854,7 +33005,7 @@ const Walk=(()=>{
     const dest=ordered.at(-1).name, km=WestWalk.current.path.len;
     const stops=ordered.map(st=>{const cen=reverse?km-st.cen:st.cen;return {...st,dest,cen,arc:cen+len/2};});
     for(const l of [...services])if(l.westTrip){
-      scene.remove(l.model);services.splice(services.indexOf(l),1);
+      RailGuard.remove(l);scene.remove(l.model);services.splice(services.indexOf(l),1);
       for(let k=riders.length-1;k>=0;k--)if(riders[k].car.line===l)riders.splice(k,1);
     }
     const v=VEHICLES[vk];
