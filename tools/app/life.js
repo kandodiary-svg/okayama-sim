@@ -167,8 +167,13 @@ const Life = (() => {
       const zw = z0 - DG; box(W + 1.8, 0.8, 0.15, cx, 0.06, zw, "block", 0.8);   // ブロック塀と目隠しのフェンス
       for(let x = cx - (W + 1.8) / 2 + 0.04; x <= cx + (W + 1.8) / 2; x += 0.13) box(0.07, 0.85, 0.03, x, 0.9, zw, "dark");
       box(W + 1.8, 0.05, 0.06, cx, 1.34, zw, "dark"); box(W + 1.8, 0.05, 0.06, cx, 0.5, zw, "dark");
-      for(const sx of [cx - (W + 1.8) / 2, cx + (W + 1.8) / 2]){ box(0.15, 0.8, DG, sx, 0.06, z0 - DG / 2, "block", 0.8); box(0.05, 0.85, DG, sx, 0.9, z0 - DG / 2, "dark"); }
-      for(let i = 0; i < 5; i++){ const h = box(0.55, 0.6 + Math.random() * 0.25, 0.5, xs + 0.4 + i * (W - 0.4) / 4, 0.0, zw + 0.42, "hedge"); h.rotation.y = Math.random(); }
+      for(const sx of [cx - (W + 1.8) / 2, cx + (W + 1.8) / 2]){ box(0.15, 0.8, DG, sx, 0.06, z0 - DG / 2, "block", 0.8);
+        for(let z = z0 - 0.05; z > zw; z -= 0.13) box(0.03, 0.85, 0.07, sx, 0.9, z, "dark"); box(0.06, 0.05, DG, sx, 1.34, z0 - DG / 2, "dark"); }
+      // 植え込み（丸い葉の塊をいくつか重ねる）と、庭の飛び石
+      const hm = mat("hedge"); for(let i = 0; i < 7; i++){ const hx = xs + 0.3 + i * (W - 0.6) / 6; for(let q = 0; q < 3; q++){ const r = 0.22 + Math.random() * 0.14, geo = new THREE.IcosahedronGeometry(r, 1), pa = geo.attributes.position;
+          for(let v = 0; v < pa.count; v++){ const k = 1 + (Math.random() - 0.5) * 0.25; pa.setXYZ(v, pa.getX(v) * k, pa.getY(v) * k * 0.85, pa.getZ(v) * k); } geo.computeVertexNormals();
+          const m = new THREE.Mesh(geo, hm); m.position.set(hx + (Math.random() - 0.5) * 0.3, -0.1 + r * 0.8 + q * 0.12, zw + 0.35 + (Math.random() - 0.5) * 0.2); m.userData.out = true; g.add(m); } }
+      for(let i = 0; i < 4; i++) box(0.38, 0.04, 0.38, -J.ww * 0.3 + i * 0.15, -0.3, z0 - 0.75 - i * 0.55, "con", 0.5).rotation.y = i * 0.4;
       const st = (x) => { box(0.04, 1.6, 0.04, x, 0.45, z0 - 1.0, "alu"); box(0.5, 0.04, 0.04, x, -0.33, z0 - 1.0, "alu"); };   // 物干し台
       st(xs + 0.4); st(xe - 0.4); box(xe - xs - 0.7, 0.03, 0.03, cx, 1.2, z0 - 1.0, "alu");
       const ac = box(0.78, 0.56, 0.28, xe - 0.55, -0.03, z0 - 0.32, "fan"); ac.rotation.y = Math.PI;
