@@ -3129,7 +3129,7 @@ const Life = (() => {
   /* v286: 家の中を、本当の建物の高さ・向きに置く（窓の外に本物の町が見える）。建物を建てた家は自分の部屋の扉、ほかの家（マンション）は入口の上の N 階 */
   function homeReal(H0){ const X = HOME_EXT[H0.id];
     if(X){ const lot = extLot(H0); if(!lot) return null; const I = EXT[X.m], dd = I.doors.find(d => d.unit === X.unit) || I.doors[0], p = L2W(lot, dd.x, dd.z); return { x:p.x, z:p.z, y:lot.y + dd.y, yaw:dd.yaw + lot.th, fl:X.unit >= 100 ? Math.floor(X.unit / 100) : 1, ext:X.m }; }
-    if(!door) return null; const m = /の\s*(\d+)\s*階/.exec(H0.kind || ""), fl = m ? +m[1] : 1; return { x:door.x, z:door.z, y:door.y + (fl - 1) * 3.0 + 0.4, yaw:door.yaw, fl }; }
+    if(!door) return null; const m = /の\s*(\d+)\s*階/.exec(H0.kind || ""), fl = m ? +m[1] : 1; return { x:door.x, z:door.z, y:door.y + (fl - 1) * 3.0 + 0.4, yaw:door.yaw + Math.PI, fl }; }   // 道の扉の向き（外向き）の逆が建物の奥
   // v286: 窓の外の手前（1 階は専用庭とフェンス、2 階より上はバルコニーと手すり）。外の光で照らす
   const OUT_TEX = new Map();
   function outTex(k, w, h, draw, rx, ry){ let t = OUT_TEX.get(k); if(t){ return t; } const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); draw(x, w, h);
@@ -3971,7 +3971,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const dx = (fx * f + rx * s) * sp, dz = (fz * f + rz * s) * sp;
     if(freeAt(IN.x + dx, IN.z)) IN.x += dx; if(freeAt(IN.x, IN.z + dz)) IN.z += dz;
     if(f || s) statWalk(Math.hypot(dx, dz));
-    const eye = place.kind === "home" && IN.z > -0.9 ? 1.38 : 1.5, d = place.door;
+    const eye = place.kind === "home" && IN.z > -0.9 ? 1.38 : 1.5, d = place.real || place.door;   // v286: 本当の場所に置いた所は、その向きで
     const c = Math.cos(d.yaw + Math.PI), sn = Math.sin(d.yaw + Math.PI);
     const toW = (lx, ly, lz) => [d.x + lx * c + lz * sn, place.y + ly, d.z - lx * sn + lz * c];
     const lx = IN.x + fx * Math.cos(IN.pitch), lz = IN.z + fz * Math.cos(IN.pitch), ly = eye + Math.sin(IN.pitch);
@@ -4319,8 +4319,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function mzLoad(H0, zone){ const M = mansionOf(H0); return bakedLoad("m_" + zone + (M.lux ? "_l" : "_s")).then(r => r ? { r, M } : null); }
   function mzBuild(zone, r, M){ const id = "m_" + zone + (M.lux ? "_l" : "_s"), pl = bakedPlace(id, r); pl.kind = "m" + zone; pl.name = zone === "lobby" ? M.name : M.name + " " + M.fl + " 階"; mzParts(pl, r.J, M); return pl; }
   function mzSwap(){ const pl0 = place; if(!pl0) return; if(staffC) staffC.commit(0); if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); place = null; }
-  function lobbyReal(){ return { x:door.x, z:door.z, y:door.y, yaw:door.yaw }; }
-  function corrReal(H0){ const rp = homeReal(H0); return rp ? { x:rp.x, z:rp.z, y:rp.y, yaw:rp.yaw } : { x:door.x, z:door.z, y:door.y + 12, yaw:door.yaw }; }
+  function lobbyReal(){ return { x:door.x, z:door.z, y:door.y, yaw:door.yaw + Math.PI }; }
+  function corrReal(H0){ const rp = homeReal(H0); return rp ? { x:rp.x, z:rp.z, y:rp.y, yaw:rp.yaw } : { x:door.x, z:door.z, y:door.y + 12, yaw:door.yaw + Math.PI }; }
   // 道の扉からエントランスへ
   function enterLobby(){ const H0 = homeOf(P.home); if(place) return; fade(true, "エントランスへ…");
     mzLoad(H0, "lobby").then(x => { if(!x || place){ fade(false); if(!x) enterHome(false, true); return; } const pl = mzBuild("lobby", x.r, x.M); pl.door = door; pl.real = lobbyReal();
@@ -5092,7 +5092,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   }
 
   if(PAGE_ === "menu") try { menuInit(); } catch(e){ console.warn("life menu", e); }
-  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _spots:() => SPOTS, _xp:(v) => xpAdd(v, "試し"), _house:() => housePanel(), _phone:() => phonePanel(), _work:() => workPanel(), _home:() => enterHome(false), _lv:() => lvOf(P.xp || 0), _spotGo:(id) => { const s = (SPOTS || []).find(v => v.id === id); if(s) spotGo(s); }, _ride:(ev, r) => onRide(ev, r), _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _surf:(x, z) => Car.inG(x, z) ? Car.pedestrianSurface(x, z) : -1, _where:() => Walk.where && { x:Walk.where.x, z:Walk.where.z, yaw:Walk.life.yaw }, _eki:() => ekiStart(), _stops:(re) => { const o = []; for(const l of (Walk.svc || [])) for(const st of (l.stops || [])) if(st.entry && new RegExp(re).test(st.name || "")) o.push({ k:l.kind, n:st.name, x:st.entry.x, z:st.entry.z, y:st.entry.y }); return o; }, _usable:(x, z) => Walk.life.usable(x, z, Car.hAt(x, z)), _land:(x, z) => Walk.life.landing(x, z), _d1:() => d1Target(), _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
+  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _spots:() => SPOTS, _xp:(v) => xpAdd(v, "試し"), _house:() => housePanel(), _phone:() => phonePanel(), _work:() => workPanel(), _home:() => enterHome(false), _lv:() => lvOf(P.xp || 0), _spotGo:(id) => { const s = (SPOTS || []).find(v => v.id === id); if(s) spotGo(s); }, _ride:(ev, r) => onRide(ev, r), _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _surf:(x, z) => Car.inG(x, z) ? Car.pedestrianSurface(x, z) : -1, _where:() => Walk.where && { x:Walk.where.x, z:Walk.where.z, yaw:Walk.life.yaw }, _eki:() => ekiStart(), _stops:(re) => { const o = []; for(const l of (Walk.svc || [])) for(const st of (l.stops || [])) if(st.entry && new RegExp(re).test(st.name || "")) o.push({ k:l.kind, n:st.name, x:st.entry.x, z:st.entry.z, y:st.entry.y }); return o; }, _usable:(x, z) => Walk.life.usable(x, z, Car.hAt(x, z)), _land:(x, z) => Walk.life.landing(x, z), _d1:() => d1Target(), _pl:() => place, _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
 })();
 /* =====================================================================
    OKADEN 運転席 v4 — 実データ版
