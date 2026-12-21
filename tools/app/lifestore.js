@@ -384,6 +384,18 @@ const LifeStore = (() => {
                  ["noodle", "snack", (F, k, y, l, d, gp) => row(F, y, l, d, gp, R("cup", k), 3, 3, { stack:2 }), (F, k, y, l, d, gp) => row(F, y, l, d, gp, R("bag", k * 2), 3, 2)],
                  ["drink", "goods", (F, k, y, l, d, gp) => k < 2 ? row(F, y, l, d, gp, R("pet2", k), 3, 3) : row(F, y, l, d, gp, R("pet", k * 2), 4, 4), (F, k, y, l, d, gp) => row(F, y, l, d, gp, R("goods", k * 2), 3, 2)]];
       G.forEach((q, i) => gondola(-2.4 + i * 3.0, -14.5, 7.0, Math.PI / 2, 1.65, 5, q[2], q[3], q[0], q[1]));
+      // v290: 棚の入口側の端（エンド）に特売の台と札。本物のスーパーは端に目玉の品を積む
+      const endcap = (x, zEnd, cat, list, fac, deep, opt, pop, price) => { const F = { x, z:zEnd + 0.25, ry:0 }, w = 1.0, dep = 0.45, hh = 1.4;
+        inF(F, w, 0.1, dep, 0, 0.05, 0, dark); inF(F, w, hh, 0.03, 0, hh / 2, -dep / 2, peg); inF(F, 0.03, hh, dep, -w / 2, hh / 2, 0, metal); inF(F, 0.03, hh, dep, w / 2, hh / 2, 0, metal);
+        for(let k = 0; k < 4; k++){ const y = 0.12 + k * 0.32; inF(F, w - 0.06, 0.02, dep - 0.04, 0, y, 0, metal); inF(F, w - 0.06, 0.035, 0.01, 0, y + 0.005, dep / 2 + 0.005, railFor(w - 0.06));
+          row(shift(F, -dep / 2 + 0.02), y + 0.012, w - 0.12, dep - 0.06, 0.28, list, fac, deep, opt); }
+        const t = once("t:pop" + pop + price, () => canvasTex(320, 112, (q, cw, ch) => { q.fillStyle = "#ffe14d"; q.fillRect(0, 0, cw, ch); q.fillStyle = "#e01e1e"; q.fillRect(0, 0, cw, 34); fitText(q, pop, cw / 2, 18, cw - 16, 26, "#ffffff"); fitText(q, price, cw / 2, 74, cw - 20, 52, "#e01e1e", "900"); }));
+        const m = new T.Mesh(new T.PlaneGeometry(0.92, 0.32), new T.MeshBasicMaterial({ map:t })); m.position.set(F.x, hh + 0.2, F.z + 0.02); g.add(m);
+        inF(F, 0.02, 0.22, 0.02, -0.44, hh + 0.05, 0, metal); inF(F, 0.02, 0.22, 0.02, 0.44, hh + 0.05, 0, metal);
+        colF(F, w, dep); acts.push({ k:"shelf", cat, lab:(CATS[cat] || "") + "（特売）を見る", x:F.x, z:F.z + 0.9, r:0.9 }); };
+      endcap(-2.4, -11.0, "rice", R("food", 1), 3, 2, { stack:2 }, "本日の特売", "198円");
+      endcap(0.6, -11.0, "noodle", R("cup", 2), 3, 3, { stack:2 }, "お買い得", "3コ 298円");
+      endcap(3.6, -11.0, "drink", R("pet2", 0), 3, 2, null, "まとめ買い", "2本 248円");
       // レジ 3 台（右の手前）とサッカー台、かごの山
       for(let i = 0; i < 3; i++){ const x = W2 - 1.4 - i * 2.4; box(0.65, 0.9, 2.6, x, 0.45, -3.0, M({ color:0xe9e5dc }), true); box(0.02, 0.5, 2.6, x - 0.33, 0.45, -3.0, brandM); h.putGLB(g, "till", x, 0.92, -2.3, -Math.PI / 2);
         const n = new T.Mesh(new T.PlaneGeometry(0.4, 0.3), new T.MeshBasicMaterial({ map:once("t:reg" + i, () => canvasTex(96, 72, (x2, w2, h2) => { x2.fillStyle = "#1a1a1a"; x2.fillRect(0, 0, w2, h2); fitText(x2, String(i + 1), w2 / 2, h2 / 2, w2, 52, "#ffe000"); })) })); n.position.set(x, 2.3, -3.0); g.add(n); }
