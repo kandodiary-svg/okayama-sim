@@ -117,6 +117,10 @@ const Life = (() => {
     const sp = dd.fl > 0 && I.spots[0] ? I.spots[0] : { x:dd.x, z:dd.z, yaw:dd.yaw }, p = L2W(lot, sp.x, sp.z);
     const q = Walk.life.landing(p.x, p.z), y = q && Math.hypot(q.x - p.x, q.z - p.z) < 1.5 ? q.y : lot.y;
     return { x:p.x, y, z:p.z, yaw:sp.yaw + lot.th, ext:true, up:dd.fl > 0 }; }
+  /* v286: 家の中を、本当の建物の高さ・向きに置く（窓の外に本物の町が見える）。建物を建てた家は自分の部屋の扉、ほかの家（マンション）は入口の上の N 階 */
+  function homeReal(H0){ const X = HOME_EXT[H0.id];
+    if(X){ const lot = extLot(H0); if(!lot) return null; const I = EXT[X.m], dd = I.doors.find(d => d.unit === X.unit) || I.doors[0], p = L2W(lot, dd.x, dd.z); return { x:p.x, z:p.z, y:lot.y + dd.y, yaw:dd.yaw + lot.th }; }
+    if(!door) return null; const m = /の\s*(\d+)\s*階/.exec(H0.kind || ""), fl = m ? +m[1] : 1; return { x:door.x, z:door.z, y:door.y + (fl - 1) * 3.0 + 0.4, yaw:door.yaw, fl }; }
   let extG = null, extKey = "", extCol = []; const EXT_AO = new Map();
   function extAo(m){ if(!EXT_AO.has(m)) EXT_AO.set(m, new Promise(res => new THREE.TextureLoader().load("data/life/home_" + m + "_ao.jpg", t => { t.flipY = false; t.encoding = THREE.LinearEncoding; res(t); }, undefined, () => res(null)))); return EXT_AO.get(m); }
   function extClear(){ if(extG && extG.parent) extG.parent.remove(extG); extG = null; extKey = "";
@@ -732,6 +736,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const sky = (typeof SkyEnv !== "undefined") ? SkyEnv : null;
     if(!place){ if(skySave){ hemi.color.setHex(skySave.c); hemi.groundColor.setHex(skySave.g); hemi.intensity = skySave.i; skySave = null; } if(sky) sky.hold = false; if(typeof Post !== "undefined") Post.indoor = false; return; }
     if(typeof Post !== "undefined") Post.indoor = true;   // 夜の強いにじみを止める（白く飛ぶため）
+    if(place.realView){ if(skySave){ hemi.color.setHex(skySave.c); hemi.groundColor.setHex(skySave.g); hemi.intensity = skySave.i; skySave = null; } if(sky) sky.hold = false; return; }   // v286: 窓の外は本物の町なので、空の光は外のまま
     if(sky) sky.hold = true;   // 空の映り込みは外の光のまま（中の明るい光で作り直すと白く光りすぎる）
     const ours = hemi.color.getHex() === IN_SKY.c && hemi.groundColor.getHex() === IN_SKY.g && Math.abs(hemi.intensity - IN_SKY.i) < 1e-6;
     if(ours && !force) return;
@@ -756,8 +761,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(!iv && !jb) return; pl.acts = pl.acts.filter(a => a.k !== "timecard"); pl.acts.push({ k:"timecard", lab:iv ? "スタッフ入口（面接を受ける）" : "スタッフ入口（タイムカードを押す）", x:A.x, z:A.z, r:1.5 }); }
   function enterPlace(pl, at){
     jobActAdd(pl);
-    place = pl; pl.y = pl.door.y - 40;
-    pl.g.position.set(pl.door.x, pl.y, pl.door.z); pl.g.rotation.y = pl.door.yaw + Math.PI; if(!pl.g.parent) scene.add(pl.g);
+    place = pl; const rp = pl.real; pl.realView = !!rp; pl.y = rp ? rp.y : pl.door.y - 40;   // v286: real がある家は本当の高さ（窓の外に町）。ほかは地面の 40 m 下
+    pl.g.position.set(rp ? rp.x : pl.door.x, pl.y, rp ? rp.z : pl.door.z); pl.g.rotation.y = (rp ? rp.yaw : pl.door.yaw) + Math.PI; if(!pl.g.parent) scene.add(pl.g);
+    if(rp && extG) extG.visible = false;   // 自分の家の外観（中から見ると窓をふさぐ）
     const s = at || pl.start; IN.x = s.x; IN.z = s.z; IN.yaw = s.yaw; IN.pitch = s.pitch ?? -0.06;
     mode = "in"; document.body.classList.add("life-indoor"); indoorUI(true); hudTick(true); indoorLight(true); d1Render(true);
   }
@@ -787,7 +793,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function leavePlace(){
     if(staffC) staffC.commit(0); if(walkC) walkC.commit(0);
     const pl = place; mode = "out"; document.body.classList.remove("life-indoor"); indoorUI(false); shopPanel(false); window.__camfix = null; restoreFov();
-    if(pl && pl.g.parent) pl.g.parent.remove(pl.g);
+    if(pl && pl.g.parent) pl.g.parent.remove(pl.g); if(extG) extG.visible = true;
     place = null; indoorLight(false);   // 空の光を外の時間帯の値に戻す
     if(pl) Walk.life.teleport(pl.door.x, pl.door.z, outYaw(pl.door), pl.door.y);
     if(pl && pl.kind !== "home" && basket.length){ basket.length = 0; toast("かごの品物は棚に戻しました（お会計の前に店を出たので）。"); }
@@ -822,19 +828,19 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const t = new THREE.CanvasTexture(c); return t; }
   function bakedRoom(id, J, src){ const g = new THREE.Group(); g.name = "lifeRoomBaked"; g.add(src.clone(true));
     const day = viewTex(false, J.hi), night = viewTex(true, J.hi), vm = new THREE.MeshBasicMaterial({ map:day, toneMapped:false });
-    const vw = 2 * J.ww + 7, vh = J.wy[1] - J.wy[0] + 3.2, v = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), vm); v.position.set(0, (J.wy[0] + J.wy[1]) / 2, J.zl - 1.6); g.add(v);   // 窓の外の絵は、斜めから見ても外の町が見えないよう広めに
+    const vw = 2 * J.ww + 7, vh = J.wy[1] - J.wy[0] + 3.2, v = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), vm); v.position.set(0, (J.wy[0] + J.wy[1]) / 2, J.zl - 1.6); g.add(v); v.name = "viewPlane";   // 窓の外の絵は、斜めから見ても外の町が見えないよう広めに
     // 引っ越しの段ボール（3 箱）
-    const bm = new THREE.MeshStandardMaterial({ color:0xb48a5a, roughness:0.9 }), boxes = [], col = J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] }));
+    const bm = new THREE.MeshBasicMaterial({ color:0xa07a4e }) /* v286: 外の光に左右されない色 */, boxes = [], col = J.col.map(c => ({ x0:c[0], x1:c[1], z0:c[2], z1:c[3] }));
     (J.boxes || [[0.4, -4.6], [0.95, -4.5], [0.65, -4.65]]).forEach(([bx, bz], i) => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.4), bm); b.position.set(bx, i === 2 ? 0.54 : 0.18, bz); g.add(b); if(i < 2){ const cc = { x0:bx - 0.25, x1:bx + 0.25, z0:bz - 0.2, z1:bz + 0.2 }; col.push(cc); b.userData.col = cc; } boxes.push(b); });
     const acts = J.acts.slice(); acts.push({ k:"boxes", lab:"段ボールを開ける", x:J.boxact ? J.boxact[0] : 0.65, z:J.boxact ? J.boxact[1] : -4.0, r:0.9 });
-    return { id, g, col, acts, J, vm, day, night, boxes }; }
+    return { id, g, col, acts, J, vm, day, night, boxes, v }; }
   function enterHome(wake){
     if(!door) return; const H0 = homeOf(P.home);
     if(H0.room){ fade(true, ""); bakedLoad("room_" + H0.room).then(r => { if(place){ fade(false); return; } if(!r){ fade(false); toast("部屋を読み込めませんでした。"); return; }
         if(!roomBaked || roomBaked.id !== H0.room) roomBaked = bakedRoom(H0.room, r.J, r.src);
-        const R = roomBaked, J = R.J; decorApply(R); boxesG = R.boxes; IN.boxes = Number.isFinite(P.boxes) ? Math.max(0, Math.min(3, P.boxes)) : 3; boxesG.forEach((b, i) => { b.visible = i < IN.boxes; if(b.userData.col) b.userData.col.off = i >= IN.boxes; });
+        const R = roomBaked, J = R.J, real = homeReal(H0); decorApply(R); R.v.visible = !real; boxesG = R.boxes; IN.boxes = Number.isFinite(P.boxes) ? Math.max(0, Math.min(3, P.boxes)) : 3; boxesG.forEach((b, i) => { b.visible = i < IN.boxes; if(b.userData.col) b.userData.col.off = i >= IN.boxes; });
         d1("home");
-        enterPlace({ kind:"home", bakedHome:R, name:"家", door, g:R.g, col:R.col, acts:R.acts, b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] }, start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.08 } },
+        enterPlace({ kind:"home", bakedHome:R, name:"家", door, real, g:R.g, col:R.col, acts:R.acts, b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] }, start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.08 } },
           wake ? { x:J.wake[0], z:J.wake[1], yaw:J.wake[2], pitch:-0.02 } : null);
         setTimeout(() => fade(false), 200); save("enter"); });
       return; }
@@ -884,9 +890,13 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   /* 中の歩き（当たり判定は壁・家具の箱。体の半径 0.25 m） */
   function freeAt(x, z){ const b0 = place.b; if(x < b0.x0 + 0.25 || x > b0.x1 - 0.25 || z > b0.z1 || z < b0.z0 + 0.25) return false; for(const b of place.col){ if(b.off) continue; if(x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25) return false; } return true; }
   let litT = 0;
+  // v286: 窓の外が本物の部屋では空の光が外のまま（夜は暗い）。部屋に置いた家具（光を焼いていない物）は、光に左右されない色にする
+  function unlitRoom(g){ g.traverse(o => { if(!o.isMesh || !o.material || o.material.isMeshBasicMaterial || o.name === "viewPlane") return; const m = o.material;
+      if(Array.isArray(m)) return; const b = new THREE.MeshBasicMaterial({ map:m.map || null, color:(m.color ? m.color.clone() : new THREE.Color(1, 1, 1)).multiplyScalar(0.8), transparent:m.transparent, opacity:m.opacity, side:m.side, alphaTest:m.alphaTest || 0 });
+      o.material = b; }); }
   function indoorTick(dt){
     if(!place) return;
-    litT += dt || 0; if(litT > 1){ litT = 0; indoorLight(false); }
+    litT += dt || 0; if(litT > 1){ litT = 0; indoorLight(false); if(place.realView) unlitRoom(place.g); }
     staffTick(); walkersTick(dt);
     const k = (c) => IN.keys.has(c) || [...IN.press.values()].includes(c);
     const turn = (k("arrowleft") || k("q") ? 1 : 0) - (k("arrowright") || k("e") ? 1 : 0); IN.yaw += turn * dt * 1.9;
