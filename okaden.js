@@ -13767,6 +13767,7 @@ const RailEnv = (() => {
       const la = (ax_ - sx) * tx + (az - sz) * tz, lb = (bx - sx) * tx + (bz - sz) * tz, lc = (cx - sx) * tx + (cz - sz) * tz;
       if((la > 0.5 && lb > 0.5 && lc > 0.5) || (la < -0.5 && lb < -0.5 && lc < -0.5)) continue;
       const da = -(ax_ - sx) * tz + (az - sz) * tx, db = -(bx - sx) * tz + (bz - sz) * tx, dc = -(cx - sx) * tz + (cz - sz) * tx;
+      if(KC !== KB && yb <= ry + 1.35 && ((da >= 1.4 && db >= 1.4 && dc >= 1.4) || (da <= -1.4 && db <= -1.4 && dc <= -1.4))) continue;   // v291: 広い幅で調べる時、ホームの床（高さ 1.35m まで・中心から 1.4m より外）は当たりにしない
       for(const [hw, h0, h1] of KC[K[s]]){
         if(yb < ry + h0 || ya > ry + h1) continue;
         if((da > hw && db > hw && dc > hw) || (da < -hw && db < -hw && dc < -hw)) continue;
@@ -13979,6 +13980,7 @@ const RailEnv = (() => {
       if(/^(outer_|farTerrain$|ground$)/.test(nm) && g.index && P.array instanceof Float32Array && o.matrixWorld.equals(new THREE.Matrix4())){
         if(wide(KBW, () => lowerTerrain(P.array, g.index.array))){ P.needsUpdate = true; if(nm !== "ground") g.computeVertexNormals(); g.computeBoundingSphere(); } return; }
       if(/^(outer_|farTerrain$|ground$)/.test(nm)){ if(wide(KBW, () => lowerMesh(o))){ P.needsUpdate = true; g.computeBoundingSphere(); } return; }   // v291: 索引の無い地面・位置をずらした地形タイルも下げる（線路の上に地面が 2m かぶっていた: 吉備線・山陽線の街の地面、新幹線の切り通し）
+      if(nm === "jrstn") wide(KBW, () => cutMesh(o, { obj: true, onlyWhole: true }));   // v291: 駅のホームの柵・看板・柱で、線路の脇に空けておく幅に入る物は 1 個ごと
       if(jrStatic(o)){ ONLYJX = 1; try { cutMesh(o, {}); } finally { ONLYJX = 0; } return; }
       if(WIDE_OBJ.test(nm)) wide(KBW, () => cutMesh(o, { obj: true, onlyWhole: true }));   // v291: 看板・屋上の物・壁の飾り・電線は建築限界の幅で 1 個ごと
       cutMesh(o, { obj: SMALL.test(nm) || nm === "" });
