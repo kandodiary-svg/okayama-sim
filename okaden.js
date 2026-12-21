@@ -29168,7 +29168,7 @@ const JX = (() => {
   function centreFromLanes(){
     const hsL = JR.lines.filter(l => l.hs);
     for(const br of BR.values()){ if(!br.lanes || br.lanes.length < 2) continue; let [A, B] = br.lanes;
-      { const dx = B.x[Math.min(4, B.x.length - 1)] - B.x[0], dz = B.z[Math.min(4, B.z.length - 1)] - B.z[0], l = Math.hypot(dx, dz) || 1; if(((A.x[0] - B.x[0]) * dx + (A.z[0] - B.z[0]) * dz) / l < 0){ const t = A; A = B; B = t; } }   // A: 先に始まる線
+      { const dx = B.x[Math.min(4, B.x.length - 1)] - B.x[0], dz = B.z[Math.min(4, B.z.length - 1)] - B.z[0], l = Math.hypot(dx, dz) || 1; if(((A.x[0] - B.x[0]) * dx + (A.z[0] - B.z[0]) * dz) / l > 0){ const t = A; A = B; B = t; } }   // A: 先に始まる線（もう一方の始まりは A の進む先にある）
       const lp = (L, s) => { let i = 0, j = L.s.length - 1; while(j - i > 1){ const k = (i + j) >> 1; if(L.s[k] <= s) i = k; else j = k; } const f = (s - L.s[i]) / ((L.s[j] - L.s[i]) || 1); return [L.x[i] + (L.x[j] - L.x[i]) * f, L.y[i] + (L.y[j] - L.y[i]) * f, L.z[i] + (L.z[j] - L.z[i]) * f]; };
       const cand = []; for(let j = 0; j < B.s.length; j++) cand.push([B.x[j], B.y[j], B.z[j]]);
       for(const L of hsL) for(let k = 0; k < L.n; k++){ const x = L.p[3 * k], z = L.p[3 * k + 2]; if(Math.abs(x - A.x[0]) < 1500 && Math.abs(z - A.z[0]) < 1500) cand.push([x, L.p[3 * k + 1], z]); }
