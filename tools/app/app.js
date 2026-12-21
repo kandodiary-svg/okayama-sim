@@ -4247,8 +4247,8 @@ const Clock = (() => {
   }
   function jump(t){ const d = t - S.clock; if(!d) return; S.clock = t; for(const f of shifts) f(d); }
   /* v255: 「岡山で生活」で仕事などの間の時間を飛ばす。明るさ（時間帯）も合わせ、時間帯の切り替えで時計が戻らないようにする */
-  function skipTo(t){ if(!Number.isFinite(t) || t <= S.clock) return; const p = period(t); if(Env.st.time !== p){ quiet = true; try { Env.set(p); } finally { quiet = false; } } jump(t); }
-  Env.setTimeHook(() => { if(!quiet && inSession() && !serviceLocked) jump(startT()); });
+  function skipTo(t){ if(Life.on) return; if(!Number.isFinite(t) || t <= S.clock) return; const p = period(t); if(Env.st.time !== p){ quiet = true; try { Env.set(p); } finally { quiet = false; } } jump(t); }
+  Env.setTimeHook(() => { if(!quiet && inSession() && !serviceLocked && !Life.on) jump(startT()); });
   const eT = document.querySelectorAll(".ckt"), eS = document.querySelectorAll(".cks"), eG = document.querySelectorAll(".ckg"); let lastKey = "";
   function render(){
     if(!inSession()) return;
@@ -16329,7 +16329,7 @@ function emergency(){ S.mc=0; setBV(NB()+1); }
 function toggleView(){ S.view=S.view==="cab"?"chase":"cab"; resetRailCab(); $("view-toggle").textContent=S.view==="cab"?"⟲":"⌂"; $("ui").classList.toggle("cab", S.view==="cab"); }
 document.addEventListener("keydown",e=>{ if(typing() || e.ctrlKey || e.metaKey || e.altKey) return; if((S.mode==="car"||S.mode==="bus") && !e.repeat && (e.key==="t"||e.key==="T")){ rescue(); return; } }, true);
 // 時間帯（N）・天気（M）の切り替え（どのモードでも）
-document.addEventListener("keydown",e=>{ if(e.repeat || typing() || e.ctrlKey || e.metaKey || e.altKey) return; if(e.key==="n"||e.key==="N"){ if(Clock.inSession()?!Clock.serviceLocked:!$("menu")?.classList.contains("scheduled")) Env.cycle(); } else if((e.key==="m"||e.key==="M") && !(typeof Walk!=="undefined" && Walk.active)){ if(Clock.inSession() && Clock.serviceLocked){ try { uiNotice("時刻表どおりの運転中は天気を変えられません（出発前のメニューで選びます）"); } catch(_){} } else Env.cycleWx(); } });   // v188: 時刻と同じく、ダイヤの運転中は天気も固定。自由モード（ヘリ・車・徒歩以外の自由運転）は M で 晴れ→雨→雪→積雪   // v79: 徒歩では M は音のオン/オフ（雨は切り替えない）
+document.addEventListener("keydown",e=>{ if(e.repeat || typing() || e.ctrlKey || e.metaKey || e.altKey) return; if(e.key==="n"||e.key==="N"){ if(!Life.on && (Clock.inSession()?!Clock.serviceLocked:!$("menu")?.classList.contains("scheduled"))) Env.cycle(); } else if((e.key==="m"||e.key==="M") && !(typeof Walk!=="undefined" && Walk.active)){ if(Clock.inSession() && Clock.serviceLocked){ try { uiNotice("時刻表どおりの運転中は天気を変えられません（出発前のメニューで選びます）"); } catch(_){} } else Env.cycleWx(); } });   // v188: 時刻と同じく、ダイヤの運転中は天気も固定。自由モード（ヘリ・車・徒歩以外の自由運転）は M で 晴れ→雨→雪→積雪   // v79: 徒歩では M は音のオン/オフ（雨は切り替えない）
 document.querySelectorAll(".time-opt").forEach(b=>b.addEventListener("click",()=>{ if(!Clock.inSession() && !$("menu").classList.contains("scheduled")) Env.set(b.dataset.time); }));
 document.querySelectorAll(".wx-opt").forEach(b=>b.addEventListener("click",()=>{ if(!Clock.inSession()) Env.setWx(b.dataset.wx); }));
 /* v41.8: クラクション。音に加えて、前方の止まっている車・道をふさぐ人に聞こえる（車・バス・路面電車・JR 共通） */
@@ -17676,18 +17676,18 @@ function applyMenu(){
   menu.classList.toggle("scheduled",scheduled);
   menu.querySelectorAll(".time-opt").forEach(button=>{button.disabled=scheduled;});
   const walkT=m==="walk" ? Clock.walkStartT() : null;   // v252: 徒歩は時・分で選んだ時刻
-  const period=scheduled ? Clock.period(serviceTime) : walkT!=null ? Clock.period(walkT) : Env.st.time;
-  const tm = scheduled ? serviceTime : walkT!=null ? walkT : Clock.startT(), hh = String(Math.floor(tm / 3600)).padStart(2, "0") + ":" + String(Math.floor(tm / 60) % 60).padStart(2, "0");
+  const period=m==="life" ? Life.realPeriod() : scheduled ? Clock.period(serviceTime) : walkT!=null ? Clock.period(walkT) : Env.st.time;
+  const tm = m==="life" ? Life.realSec() : scheduled ? serviceTime : walkT!=null ? walkT : Clock.startT(), hh = String(Math.floor(tm / 3600)).padStart(2, "0") + ":" + String(Math.floor(tm / 60) % 60).padStart(2, "0");
   const key = [m, l1, l2, tag, ic, hh, Env.wx()].join("|");
   $("dest-1").textContent = l1; $("dest-2").textContent = l2; const te = $("dest-tag"); te.textContent = tag; te.style.display = tag ? "" : "none";
-  $("dest-ic").setAttribute("href", "#ic-" + ic); $("dest-clock").textContent = hh; $("dest-wx").textContent = (Clock.TAGS[period] || "") + "・" + Env.wxName();
+  $("dest-ic").setAttribute("href", "#ic-" + ic); $("dest-clock").textContent = hh; $("dest-wx").textContent = (Clock.TAGS[period] || "") + "・" + (m==="life" ? Life.seasonName() : Env.wxName());
   if(key !== _bd){ if(_bd){ const bd = $("dest"); bd.classList.remove("flip"); void bd.offsetWidth; bd.classList.add("flip"); } _bd = key; }
   if(!$("start").disabled) $("start-label").textContent = m === "life" ? Life.startLabel() : m === "walk" ? ({ tram: "岡山駅前電停から歩く", bus: "東口バスのりばから歩く", jr: "JR 岡山駅から歩く" }[($("walk-start") || {}).value] || C.go.free) : (C.go[play] || C.go.free);
 }
 document.querySelectorAll(".mode-opt").forEach(b=>b.addEventListener("click",()=>{ document.querySelectorAll(".mode-opt").forEach(x=>x.classList.remove("on")); b.classList.add("on");
   S.mode=["car","bus","heli","walk"].includes(b.dataset.mode)?b.dataset.mode:"tram"; applyMenu(); }));
 /* v97: メニューの選択ボタン（乗り物・遊び方・路線・車両・時刻…）に「選ばれているか」を読み上げ用に付ける（見た目の色だけだった） */
-if(PAGE==="menu") ServiceTimes.load().then(applyMenu);
+if(PAGE==="menu"){ ServiceTimes.load().then(applyMenu); setInterval(() => { if(document.querySelector(".mode-opt.on")?.dataset.mode==="life") applyMenu(); }, 15000); }
 function syncPressed(){ document.querySelectorAll("#menu .mode-opt,#menu .play-opt,#menu .cveh-opt,#menu .time-opt,#menu .route-opt,#menu .veh-opt,#menu .hstart-opt,#menu .cstart-opt,#menu .cstart-dir,#menu .look-opt,#menu .shadow-opt,#menu .post-opt").forEach(b=>b.setAttribute("aria-pressed",b.classList.contains("on")?"true":"false")); }
 document.addEventListener("click",(e)=>{ if(e.target.closest && e.target.closest("#menu")) setTimeout(syncPressed,0); });
 setTimeout(syncPressed,0);
