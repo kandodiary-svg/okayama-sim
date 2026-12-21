@@ -107,7 +107,7 @@
   const _m = new THREE.Matrix4(), _mi = new THREE.Matrix4(), _bb = new THREE.Box3(), pa = [0, 0, 0], pb = [0, 0, 0], pc = [0, 0, 0], _v = new THREE.Vector3();
   function rec(o, s, a, b, c, extra){
     const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3, cz = (a[2] + b[2] + c[2]) / 3;
-    const tr = RA.tracks[TI[s]], key = path(o) + "|" + (o.userData && o.userData.file || "") + "|" + Math.round(cx / 6) + "," + Math.round(cz / 6);
+    const tr = RA.tracks[TI[s]], key = path(o).replace(/@(Group|Object3D|Scene)\d+$/, "@$1") + "|" + matc(o.material) + "|" + (o.userData && o.userData.file || "") + "|" + Math.round(cx / 6) + "," + Math.round(cz / 6);
     let h = RA.hits.get(key);
     if(!h){ h = { path: path(o), file: o.userData && o.userData.file || "", mat: matc(o.material), track: tr.id, kind: tr.kind, x: +cx.toFixed(1), y: +cy.toFixed(1), z: +cz.toFixed(1), ry: +Y[s].toFixed(2),
       d: 0, n: 0, inst: extra }; h.d = +(((cx - X[s]) * -TZ[s] + (cz - Z[s]) * TX[s])).toFixed(2); RA.hits.set(key, h); }
@@ -133,7 +133,7 @@
   let DYN = new Set();
   function dynSet(){ DYN = new Set(); try { for(const T of trains) if(T.g) DYN.add(T.g); } catch(e){}
     for(const c of scene.children){ if(c.name === "sky") DYN.add(c); if(c.type === "Group" && !c.name && c.children.length <= 8) DYN.add(c); } }
-  RA.skip = (o) => { let p = o; for(let k = 0; p && k < 12; k++, p = p.parent){ if(DYN.has(p)) return true; if(p.userData && (p.userData.dyn || p.userData.veh)) return true; } return false; };
+  RA.skip = (o) => { let p = o; for(let k = 0; p && k < 12; k++, p = p.parent){ if(DYN.has(p)) return true; if(p.userData && (p.userData.dyn || p.userData.veh || p.userData.jr)) return true; } return false; };
   function top(o){ let p = o; while(p.parent && p.parent !== scene) p = p.parent; return p; }
   RA.scan = function(cx, cz, R){
     let nh = 0; const meshes = []; dynSet();
