@@ -145,6 +145,20 @@ const LifeStore = (() => {
     if(/イオン|マックスバリュ/.test(n)) return { a:"#b4007f", b:"#ffffff", c:"#e080c0" };
     return { a:"#2a6fb0", b:"#ffffff", c:"#8ab8e0" }; }
 
+  /* v290: 床に落ちる柔らかい影（什器の足もと・壁ぎわ）。光を焼かない店でも、物が床に置かれて見えるように */
+  const AO = {};
+  function aoTex(kind){ if(AO[kind]) return AO[kind]; let t;
+    if(kind === "rect") t = canvasTex(128, 128, (x, w, h) => { x.clearRect(0, 0, w, h); x.filter = "blur(11px)"; x.fillStyle = "#000"; x.fillRect(20, 20, w - 40, h - 40); x.filter = "none"; });
+    else t = canvasTex(8, 64, (x, w, h) => { const up = kind === "top", gr = x.createLinearGradient(0, up ? 0 : h, 0, up ? h : 0); gr.addColorStop(0, "rgba(0,0,0,1)"); gr.addColorStop(0.35, "rgba(0,0,0,.45)"); gr.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = gr; x.fillRect(0, 0, w, h); });   // base: 下が濃い  top: 上が濃い
+    return (AO[kind] = t); }
+  function aoMat(kind, op){ const m = new T.MeshBasicMaterial({ map:aoTex(kind), color:0x000000, transparent:true, opacity:op, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 }); m.userData.ao = true; return m; }
+  function aoPass(g, col, W2, D, H){ const fm = aoMat("rect", 0.42), plane = new T.PlaneGeometry(1, 1);
+    for(const c of col){ const w = c.x1 - c.x0, d = c.z1 - c.z0; if(!(w > 0.05 && d > 0.05) || w > 2 * W2 - 0.3 && d > D - 1) continue; // 縁から外へ 0.2m ほどにじむ
+      const m = new T.Mesh(plane, fm); m.rotation.x = -Math.PI / 2; m.position.set((c.x0 + c.x1) / 2, 0.004, (c.z0 + c.z1) / 2); m.scale.set(w + 0.4, d + 0.4, 1); m.renderOrder = 1; g.add(m); }
+    const wm = aoMat("base", 0.32), cm = aoMat("top", 0.14);
+    for(const [len, x, z, ry] of [[2 * W2, 0, -D + 0.005, 0], [D, -W2 + 0.005, -D / 2, Math.PI / 2], [D, W2 - 0.005, -D / 2, -Math.PI / 2]]){
+      const a = new T.Mesh(plane, wm); a.scale.set(len, 0.55, 1); a.position.set(x, 0.275, z); a.rotation.y = ry; a.renderOrder = 1; g.add(a);
+      const b = new T.Mesh(plane, cm); b.scale.set(len, 0.4, 1); b.position.set(x, H - 0.2, z); b.rotation.y = ry; b.renderOrder = 1; g.add(b); } }
   function build(kind, name, h){
     const CATS = h.CATS, g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [], staff = [];
     const conv = kind === "conv", W2 = conv ? 5 : 11, D = conv ? 14 : 26, H = conv ? 2.9 : 3.8, br = brandOf(name);
@@ -397,6 +411,7 @@ const LifeStore = (() => {
     }
     // 品物をまとめて描く
     const _c = new T.Color(); for(const [, L] of inst){ const im = new T.InstancedMesh(L.P.g, L.P.m, L.m.length); for(let i = 0; i < L.m.length; i++){ im.setMatrixAt(i, L.m[i]); _c.setScalar(0.9 + rnd() * 0.1); im.setColorAt(i, _c); } if(im.instanceColor) im.instanceColor.needsUpdate = true; im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; g.add(im); }
+    try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
     return { kind, name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:[...inst.values()].reduce((a, L) => a + L.m.length, 0) };
   }
   /* ---------- v260: イオンモール岡山の中（1 階の通路・店の正面・吹き抜け・フードコート） ----------
