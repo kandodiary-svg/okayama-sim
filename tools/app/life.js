@@ -119,8 +119,61 @@ const Life = (() => {
     return { x:p.x, y, z:p.z, yaw:sp.yaw + lot.th, ext:true, up:dd.fl > 0 }; }
   /* v286: 家の中を、本当の建物の高さ・向きに置く（窓の外に本物の町が見える）。建物を建てた家は自分の部屋の扉、ほかの家（マンション）は入口の上の N 階 */
   function homeReal(H0){ const X = HOME_EXT[H0.id];
-    if(X){ const lot = extLot(H0); if(!lot) return null; const I = EXT[X.m], dd = I.doors.find(d => d.unit === X.unit) || I.doors[0], p = L2W(lot, dd.x, dd.z); return { x:p.x, z:p.z, y:lot.y + dd.y, yaw:dd.yaw + lot.th }; }
+    if(X){ const lot = extLot(H0); if(!lot) return null; const I = EXT[X.m], dd = I.doors.find(d => d.unit === X.unit) || I.doors[0], p = L2W(lot, dd.x, dd.z); return { x:p.x, z:p.z, y:lot.y + dd.y, yaw:dd.yaw + lot.th, fl:X.unit >= 100 ? Math.floor(X.unit / 100) : 1, ext:X.m }; }
     if(!door) return null; const m = /の\s*(\d+)\s*階/.exec(H0.kind || ""), fl = m ? +m[1] : 1; return { x:door.x, z:door.z, y:door.y + (fl - 1) * 3.0 + 0.4, yaw:door.yaw, fl }; }
+  // v286: 窓の外の手前（1 階は専用庭とフェンス、2 階より上はバルコニーと手すり）。外の光で照らす
+  const OUT_TEX = new Map();
+  function outTex(k, w, h, draw, rx, ry){ let t = OUT_TEX.get(k); if(t){ return t; } const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); draw(x, w, h);
+    t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1); t.anisotropy = 4; if(THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; OUT_TEX.set(k, t); return t; }
+  function noise(x, w, h, base, n, a){ x.fillStyle = base; x.fillRect(0, 0, w, h); for(let i = 0; i < n; i++){ const v = Math.random(); x.fillStyle = v < .5 ? `rgba(0,0,0,${a * Math.random()})` : `rgba(255,255,255,${a * Math.random()})`; const r = Math.random() * 2.2 + .4; x.fillRect(Math.random() * w, Math.random() * h, r, r); } }
+  function outMat(k){ const M = (o) => new THREE.MeshLambertMaterial(o);
+    if(k === "con") return M({ map:outTex("con", 256, 256, (x, w, h) => noise(x, w, h, "#a3a19b", 5000, .16)), color:0xffffff });
+    if(k === "block") return M({ map:outTex("block", 256, 256, (x, w, h) => { noise(x, w, h, "#b8b3a8", 4000, .14); x.strokeStyle = "rgba(70,66,58,.55)"; x.lineWidth = 3; for(let r = 0; r <= 4; r++){ x.beginPath(); x.moveTo(0, r * 64); x.lineTo(w, r * 64); x.stroke(); for(let q = 0; q < 2; q++){ const xx = q * 128 + (r % 2) * 64; x.beginPath(); x.moveTo(xx, r * 64); x.lineTo(xx, r * 64 + 64); x.stroke(); } } }), color:0xffffff });
+    if(k === "gravel") return M({ map:outTex("gravel", 256, 256, (x, w, h) => { noise(x, w, h, "#8d8981", 9000, .35); for(let i = 0; i < 900; i++){ const g = 90 + Math.random() * 90 | 0; x.fillStyle = `rgb(${g},${g - 4},${g - 10})`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 2 + Math.random() * 3, 1.5 + Math.random() * 2, Math.random() * 3, 0, 7); x.fill(); } }), color:0xffffff });
+    if(k === "grass") return M({ map:outTex("grass", 256, 256, (x, w, h) => { noise(x, w, h, "#55703a", 3000, .2); for(let i = 0; i < 2600; i++){ const g = 70 + Math.random() * 70 | 0; x.strokeStyle = `rgba(${g * .7 | 0},${g + 30},${g * .45 | 0},.8)`; x.lineWidth = 1; const px = Math.random() * w, py = Math.random() * h; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.random() * 4 - 2, py - 4 - Math.random() * 6); x.stroke(); } }), color:0xffffff });
+    if(k === "part") return M({ map:outTex("part", 512, 512, (x, w, h) => { noise(x, w, h, "#e6e2d8", 2000, .05); x.fillStyle = "#b8322a"; x.font = "bold 22px sans-serif"; x.textAlign = "center"; x.fillText("非常の際は、ここを破って", w / 2, h * .42); x.fillText("隣戸へ避難できます。", w / 2, h * .42 + 30); x.strokeStyle = "rgba(90,86,78,.5)"; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6); }), color:0xffffff });
+    if(k === "alu") return M({ color:0xb9bcbf });
+    if(k === "dark") return M({ color:0x3b3d40 });
+    if(k === "white") return M({ color:0xe8e6e0 });
+    if(k === "hedge") return M({ map:outTex("hedge", 256, 256, (x, w, h) => { noise(x, w, h, "#2f4a24", 2000, .25); for(let i = 0; i < 1500; i++){ const g = 50 + Math.random() * 70 | 0; x.fillStyle = `rgba(${g * .55 | 0},${g + 25},${g * .4 | 0},.9)`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 3 + Math.random() * 4, 2 + Math.random() * 2, Math.random() * 3, 0, 7); x.fill(); } }), color:0xffffff });
+    if(k === "fan") return M({ map:outTex("fan", 256, 256, (x, w, h) => { x.fillStyle = "#dcdad3"; x.fillRect(0, 0, w, h); x.fillStyle = "#3a3b3d"; x.beginPath(); x.arc(w * .4, h / 2, h * .4, 0, 7); x.fill(); x.strokeStyle = "#cfcdc6"; x.lineWidth = 3; for(let r = 12; r < h * .4; r += 12){ x.beginPath(); x.arc(w * .4, h / 2, r, 0, 7); x.stroke(); } for(let i = 0; i < 8; i++){ x.beginPath(); x.moveTo(w * .4, h / 2); x.lineTo(w * .4 + Math.cos(i * .785) * h * .4, h / 2 + Math.sin(i * .785) * h * .4); x.stroke(); } x.fillStyle = "#8f8d87"; for(let i = 0; i < 8; i++) x.fillRect(w * .86, h * .2 + i * 20, w * .1, 8); }), color:0xffffff });
+    if(k === "glass") return new THREE.MeshLambertMaterial({ color:0x9fb6c2, transparent:true, opacity:.28, depthWrite:false });
+    return M({ color:0x888888 }); }
+  const OUT_G = new Map();
+  function outsideG(id, J, fl, tower){ const key = id + ":" + (fl > 1 ? "b" : "g") + (tower ? "t" : ""); if(OUT_G.has(key)) return OUT_G.get(key);
+    const g = new THREE.Group(); g.name = "lifeOutside"; const MAT = {}; const mat = (k) => MAT[k] || (MAT[k] = outMat(k));
+    const box = (w, h, d, x, y, z, k, rep) => { const geo = new THREE.BoxGeometry(w, h, d); if(rep){ const uv = geo.attributes.uv, n = geo.attributes.normal; for(let i = 0; i < uv.count; i++){ const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)); const sx = ax > .5 ? d : w, sy = ay > .5 ? d : h; uv.setXY(i, uv.getX(i) * sx / rep, uv.getY(i) * sy / rep); } }
+      const m = new THREE.Mesh(geo, mat(k)); m.position.set(x, y, z); m.userData.out = true; g.add(m); return m; };
+    const zl = J.zl, xs = Math.max(J.b[0], -J.ww - 0.9), xe = Math.min(J.b[1], J.ww + 0.9), W = xe - xs, cx = (xs + xe) / 2;
+    if(fl > 1){ const D = tower ? 2.0 : 1.3, z0 = zl - 0.12, zc = z0 - D / 2;
+      box(W + 0.3, 0.18, D, cx, -0.2, zc, "con", 1.2);   // 床（防水の灰色）
+      box(W + 0.3, 0.05, D - 0.1, cx, -0.085, zc, "dark", 0);
+      g.children[g.children.length - 1].material = new THREE.MeshLambertMaterial({ color:0x6f736f });
+      box(W + 0.3, 0.06, 0.18, cx, J.H + 0.25, zc, "con", 1.2);   // 上の階の床の縁
+      box(W + 0.3, 0.25, D + 0.1, cx, J.H + 0.4, zc, "con", 1.2);
+      if(tower){ const gl = box(W + 0.3, 1.05, 0.03, cx, 0.45, z0 - D, "glass"); gl.renderOrder = 2; box(W + 0.3, 0.06, 0.08, cx, 1.02, z0 - D, "alu"); box(W + 0.3, 0.1, 0.08, cx, -0.06, z0 - D, "alu"); }
+      else { box(W + 0.3, 0.06, 0.07, cx, 1.08, z0 - D, "alu"); box(W + 0.3, 0.04, 0.05, cx, 0.02, z0 - D, "alu"); for(let x = xs - 0.1; x <= xe + 0.1; x += 0.11) box(0.022, 1.04, 0.022, x, 0.55, z0 - D, "alu");
+        box(W + 0.3, 0.22, 0.12, cx, -0.2, z0 - D, "con", 1.2); }
+      for(const sx of [xs - 0.14, xe + 0.14]){ const p = box(0.04, 1.85, D - 0.05, sx, 0.9, zc, "part"); p.material = p.material.clone(); }   // 隣との仕切り板
+      box(0.03, 0.03, W - 0.4, cx, 1.85, zc, "alu").rotation.y = Math.PI / 2;   // 物干し竿
+      for(const sx of [xs + 0.15, xe - 0.15]){ box(0.04, 0.35, 0.04, sx, 2.05, zc, "alu"); }
+      const ac = box(0.78, 0.56, 0.28, xe - 0.6, 0.2, z0 - 0.3, "fan"); ac.rotation.y = Math.PI;   // エアコンの室外機
+      box(0.06, 0.08, 0.2, xe - 0.6 + 0.3, -0.04, z0 - 0.3, "dark"); box(0.06, 0.08, 0.2, xe - 0.6 - 0.3, -0.04, z0 - 0.3, "dark");
+    } else { const z0 = zl - 0.12, DG = 3.4;
+      box(0.9, 0.18, 0.45, -J.ww * 0.3, -0.12, z0 - 0.25, "con", 0.6);   // 沓脱ぎの段
+      box(W + 1.6, 0.06, 0.6, cx, -0.32, z0 - 0.3, "con", 1.2);   // 犬走り
+      const gv = box(W + 1.6, 0.05, DG - 0.6, cx, -0.34, z0 - 0.6 - (DG - 0.6) / 2, "gravel", 1.5);
+      box(1.6, 0.051, 1.2, cx + 0.4, -0.335, z0 - 1.9, "grass", 1.2);
+      const zw = z0 - DG; box(W + 1.8, 0.8, 0.15, cx, 0.06, zw, "block", 0.8);   // ブロック塀と目隠しのフェンス
+      for(let x = cx - (W + 1.8) / 2 + 0.04; x <= cx + (W + 1.8) / 2; x += 0.13) box(0.07, 0.85, 0.03, x, 0.9, zw, "dark");
+      box(W + 1.8, 0.05, 0.06, cx, 1.34, zw, "dark"); box(W + 1.8, 0.05, 0.06, cx, 0.5, zw, "dark");
+      for(const sx of [cx - (W + 1.8) / 2, cx + (W + 1.8) / 2]){ box(0.15, 0.8, DG, sx, 0.06, z0 - DG / 2, "block", 0.8); box(0.05, 0.85, DG, sx, 0.9, z0 - DG / 2, "dark"); }
+      for(let i = 0; i < 5; i++){ const h = box(0.55, 0.6 + Math.random() * 0.25, 0.5, xs + 0.4 + i * (W - 0.4) / 4, 0.0, zw + 0.42, "hedge"); h.rotation.y = Math.random(); }
+      const st = (x) => { box(0.04, 1.6, 0.04, x, 0.45, z0 - 1.0, "alu"); box(0.5, 0.04, 0.04, x, -0.33, z0 - 1.0, "alu"); };   // 物干し台
+      st(xs + 0.4); st(xe - 0.4); box(xe - xs - 0.7, 0.03, 0.03, cx, 1.2, z0 - 1.0, "alu");
+      const ac = box(0.78, 0.56, 0.28, xe - 0.55, -0.03, z0 - 0.32, "fan"); ac.rotation.y = Math.PI;
+    }
+    g.traverse(o => { if(o.isMesh) o.userData.out = true; }); g.visible = false; OUT_G.set(key, g); return g; }
   let extG = null, extKey = "", extCol = []; const EXT_AO = new Map();
   function extAo(m){ if(!EXT_AO.has(m)) EXT_AO.set(m, new Promise(res => new THREE.TextureLoader().load("data/life/home_" + m + "_ao.jpg", t => { t.flipY = false; t.encoding = THREE.LinearEncoding; res(t); }, undefined, () => res(null)))); return EXT_AO.get(m); }
   function extClear(){ if(extG && extG.parent) extG.parent.remove(extG); extG = null; extKey = "";
@@ -838,7 +891,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(!door) return; const H0 = homeOf(P.home);
     if(H0.room){ fade(true, ""); bakedLoad("room_" + H0.room).then(r => { if(place){ fade(false); return; } if(!r){ fade(false); toast("部屋を読み込めませんでした。"); return; }
         if(!roomBaked || roomBaked.id !== H0.room) roomBaked = bakedRoom(H0.room, r.J, r.src);
-        const R = roomBaked, J = R.J, real = homeReal(H0); decorApply(R); R.v.visible = !real; boxesG = R.boxes; IN.boxes = Number.isFinite(P.boxes) ? Math.max(0, Math.min(3, P.boxes)) : 3; boxesG.forEach((b, i) => { b.visible = i < IN.boxes; if(b.userData.col) b.userData.col.off = i >= IN.boxes; });
+        const R = roomBaked, J = R.J, real = homeReal(H0); decorApply(R); R.v.visible = !real; if(R.og) R.og.visible = false; if(real){ const og = outsideG(H0.room, J, real.fl || 1, J.hi); if(og.parent !== R.g) R.g.add(og); og.visible = true; R.og = og; } boxesG = R.boxes; IN.boxes = Number.isFinite(P.boxes) ? Math.max(0, Math.min(3, P.boxes)) : 3; boxesG.forEach((b, i) => { b.visible = i < IN.boxes; if(b.userData.col) b.userData.col.off = i >= IN.boxes; });
         d1("home");
         enterPlace({ kind:"home", bakedHome:R, name:"家", door, real, g:R.g, col:R.col, acts:R.acts, b:{ x0:J.b[0], x1:J.b[1], z0:J.b[2], z1:J.b[3] }, start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.08 } },
           wake ? { x:J.wake[0], z:J.wake[1], yaw:J.wake[2], pitch:-0.02 } : null);
@@ -853,7 +906,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(wake) curtain(true);   // 朝は布団の上から窓の方を見る（カーテンを開ける）
     setLights(); save("enter");
   }
-  const leaveHome = () => { const wasHome = place && place.kind === "home"; leavePlace(); if(wasHome) trashOut(); };
+  const leaveHome = (street) => { const wasHome = place && place.kind === "home"; if(wasHome && !street && mansionOf(homeOf(P.home))) return homeToCorr(); leavePlace(); if(wasHome) trashOut(); };
   function indoorUI(show){
     let u = el("life-in"); if(!u){ u = document.createElement("div"); u.id = "life-in"; document.body.appendChild(u);
       u.innerHTML = '<div class="li-help">W/S 前後・A/D 横・←→/マウスで見回す・F で近くの物を使う</div><div class="li-acts" id="li-acts"></div><div class="li-pad"><span></span><button type="button" data-k="w" aria-label="前へ">↑</button><span></span><button type="button" data-k="q" aria-label="左を向く">↶</button><button type="button" data-k="s" aria-label="後ろへ">↓</button><button type="button" data-k="e" aria-label="右を向く">↷</button></div>';
@@ -868,11 +921,12 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     for(const a of place.acts){ const dx = a.x - IN.x, dz = a.z - IN.z, d = Math.hypot(dx, dz); if(d >= a.r + 0.3) continue; const dot = d > 0.05 ? (dx * fx + dz * fz) / d : 1; const sc = d - dot * 1.2; if(sc < bs){ bs = sc; best = a; } } return best; }
   function actsRender(){ const n = nearAct(); { const sp = el("life-shop"); if(sp && !sp.hidden && !n) shopPanel(false); }   // 棚・レジ・ATM から離れたら札を閉じる
     const key = (n ? n.k + (n.cat || "") : "") + IN.light + IN.curtain + IN.boxes + basket.length + (place && place.kind); if(key === actsKey) return; actsKey = key;
-    const L = place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", "外に出る"]] : place && place.floor === 4 ? [["out", "1 階へ（エスカレーター）"]] : place && place.baked ? [["out", place.outLab]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
+    const L = place && place.mz === "corr" ? [] : place && place.mz === "lobby" ? [["out", "外に出る"]] : place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", mansionOf(homeOf(P.home)) ? "廊下に出る" : "外に出る"]] : place && place.floor === 4 ? [["out", "1 階へ（エスカレーター）"]] : place && place.baked ? [["out", place.outLab]] : [["out", "店を出る"]]; const box = el("li-acts"); if(!box) return;
     const bk = place && place.kind !== "home" && basket.length ? '<b>かご: ' + basket.reduce((a, q) => a + q.n, 0) + " 点 " + yen(basketTotal()) + "</b>" : "";
     box.innerHTML = bk + (n ? '<button type="button" class="hot" data-act="' + n.k + (n.cat ? ":" + n.cat : "") + '">F：' + esc(n.lab) + "</button>" : "<b>近くの物に寄ると使えます</b>") + L.filter(q => !n || q[0] !== n.k).map(q => '<button type="button" data-act="' + q[0] + '">' + q[1] + "</button>").join(""); }
   function act(k){
     const [kk, cat] = String(k).split(":");
+    if(place && place.mz) return mzAct(kk, cat);
     if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } return place && place.kind === "home" ? leaveHome() : leavePlace(); }
     if(kk === "timecard"){ const W = P.work, js = W && ((W.job && W.job.shop.kind === place.kind && W.job.shop) || (W.iv && W.iv.shop.kind === place.kind && W.iv.shop)); if(!js) return;
       const keep = place.shop; place.shop = js; const r = registerJob(); place.shop = keep; if(!r) toast("今日はここでの仕事・面接はありません。"); return; }
@@ -891,13 +945,14 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function freeAt(x, z){ const b0 = place.b; if(x < b0.x0 + 0.25 || x > b0.x1 - 0.25 || z > b0.z1 || z < b0.z0 + 0.25) return false; for(const b of place.col){ if(b.off) continue; if(x > b.x0 - 0.25 && x < b.x1 + 0.25 && z > b.z0 - 0.25 && z < b.z1 + 0.25) return false; } return true; }
   let litT = 0;
   // v286: 窓の外が本物の部屋では空の光が外のまま（夜は暗い）。部屋に置いた家具（光を焼いていない物）は、光に左右されない色にする
-  function unlitRoom(g){ g.traverse(o => { if(!o.isMesh || !o.material || o.material.isMeshBasicMaterial || o.name === "viewPlane") return; const m = o.material;
+  function unlitRoom(g){ g.traverse(o => { if(!o.isMesh || !o.material || o.material.isMeshBasicMaterial || o.name === "viewPlane" || o.userData.out) return; const m = o.material;
       if(Array.isArray(m)) return; const b = new THREE.MeshBasicMaterial({ map:m.map || null, color:(m.color ? m.color.clone() : new THREE.Color(1, 1, 1)).multiplyScalar(0.8), transparent:m.transparent, opacity:m.opacity, side:m.side, alphaTest:m.alphaTest || 0 });
       o.material = b; }); }
   function indoorTick(dt){
     if(!place) return;
     litT += dt || 0; if(litT > 1){ litT = 0; indoorLight(false); if(place.realView) unlitRoom(place.g); }
     staffTick(); walkersTick(dt);
+    mzTick(dt);
     const k = (c) => IN.keys.has(c) || [...IN.press.values()].includes(c);
     const turn = (k("arrowleft") || k("q") ? 1 : 0) - (k("arrowright") || k("e") ? 1 : 0); IN.yaw += turn * dt * 1.9;
     IN.pitch = Math.max(-1.1, Math.min(1.0, IN.pitch + ((k("arrowup") ? 1 : 0) - (k("arrowdown") ? 1 : 0)) * dt * 1.4));
@@ -1219,6 +1274,91 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       start:{ x:J.start[0], z:J.start[1], yaw:J.start[2], pitch:-0.04 }, count:0, lanes:J.lanes || [], nWalk:J.nWalk || 14, outLab:J.outLab || (acts.find(a => a.k === "out") || {}).lab || "外へ出る" };
     walkersInit(pl); return pl; }
   function bakedFirst(id){ const D = BAKED_DEF[id] || { name:id }; if(!(P.mem || []).some(m => m.n === D.name)){ memAdd(D.name, D.first || "はじめて来た"); moodAdd(5); xpAdd(40, D.name); } toast(D.say || D.name, 4200); }
+  /* v286: マンションの共用部。道の扉 → エントランス（風除室・オートロック・郵便受け・宅配ボックス）→ エレベーター → 住む階の廊下 → 部屋の扉。
+     形は Blender で焼いた data/life/m_lobby_s|l・m_corr_s|l。エレベーターの扉・自動ドア・階の表示・部屋番号の札はここで作って動かす。
+     かごの中は乗り場の扉の奥にあり、かごに乗ったまま場所を入れかえる（降りる階の乗り場が扉の向こうに見える） */
+  function mansionOf(H0){ if(!H0 || HOME_EXT[H0.id] || !/^(man|big|tower)$/.test(H0.room || "")) return null;
+    const m = /の\s*(\d+)\s*階/.exec(H0.kind || ""), fl = m ? +m[1] : 5, lux = /新築|タワー/.test(H0.kind || "") || H0.room === "tower";
+    return { lux, fl, top:Math.max(fl, +((/(\d+)\s*階建て/.exec(H0.kind || "") || [])[1]) || fl), unit:fl * 100 + 5, name:lux ? "グランフォルム岡山" : "ハイツ 晴れの国" }; }
+  const MZ = { ev:null };
+  function ledTex(){ const c = document.createElement("canvas"); c.width = 256; c.height = 96; const t = new THREE.CanvasTexture(c); if(THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; t.userData = { c, last:"" }; return t; }
+  function ledDraw(t, s){ if(t.userData.last === s) return; t.userData.last = s; const c = t.userData.c, x = c.getContext("2d"); x.fillStyle = "#0b0b0c"; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = "#ff9a2e"; x.shadowColor = "#ff7a10"; x.shadowBlur = 10; x.font = "bold 64px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(s, c.width / 2, c.height / 2 + 3); t.needsUpdate = true; }
+  function plateTex(n, lux){ const c = document.createElement("canvas"); c.width = 128; c.height = 64; const x = c.getContext("2d"); x.fillStyle = lux ? "#c9b48a" : "#eceae4"; x.fillRect(0, 0, 128, 64); x.strokeStyle = lux ? "#8a744c" : "#9a9890"; x.lineWidth = 4; x.strokeRect(2, 2, 124, 60);
+    x.fillStyle = lux ? "#2a2218" : "#222"; x.font = "bold 36px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(n), 64, 34); const t = new THREE.CanvasTexture(c); if(THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; return t; }
+  function mzParts(pl, J, M){ const g = pl.g, E = J.ev, B = (w, h, d, color, o) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial(Object.assign({ color }, o || {}))); g.add(m); return m; };
+    pl.mz = J.corr ? "corr" : "lobby"; pl.M = M; pl.fl = J.corr ? M.fl : 1;
+    // エレベーターの扉（まん中から左右に開く）。閉まっている間は当たり
+    const dw = E.dw, dh = E.dh, hz = E.z + E.f * 0.035, L = B(dw / 2 + 0.01, dh, 0.03, 0xaeb2b6), R = B(dw / 2 + 0.01, dh, 0.03, 0xa9adb1);
+    for(const p of [L, R]){ const e = B(0.012, dh, 0.034, 0x6f7377); e.position.set(0, 0, 0); g.remove(e); p.add(e); e.position.x = (p === L ? 1 : -1) * (dw / 4); }
+    L.position.set(E.x - dw / 4, dh / 2, hz); R.position.set(E.x + dw / 4, dh / 2, hz);
+    const dcol = { x0:E.x - dw / 2, x1:E.x + dw / 2, z0:Math.min(E.z, E.z + E.f * 0.12), z1:Math.max(E.z, E.z + E.f * 0.12), off:false }; pl.col.push(dcol);
+    const hl = ledTex(), cl = ledTex(), pm = (t, w, h) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map:t, toneMapped:false })); g.add(m); return m; };
+    const hi = pm(hl, 0.42, 0.16); hi.position.set(E.ind[0], E.ind[1], E.ind[2] + E.f * 0.01); if(E.f < 0) hi.rotation.y = Math.PI;
+    const ci = pm(cl, 0.3, 0.1); ci.position.set(E.cind[0], E.cind[1], E.cind[2] - E.f * 0.01); if(E.f > 0) ci.rotation.y = Math.PI;
+    pl.ev = { E, L, R, o:0, want:0, wait:0, idle:0, col:dcol, hl, cl, ride:null }; ledDraw(hl, String(pl.fl)); ledDraw(cl, String(pl.fl));
+    // かごの中の「行き先の階」
+    const cin = E.in; pl.acts.push({ k:"ride", lab:J.corr ? "1 階のボタンを押す" : M.fl + " 階のボタンを押す", x:cin[0], z:cin[1], r:0.75 });
+    if(J.autodoor){ const A = J.autodoor, w = A.w, h = A.h, mk = () => { const p = B(w, h, 0.02, 0xc4d6de, { transparent:true, opacity:0.3, depthWrite:false }); const fr = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, 0.04), new THREE.MeshBasicMaterial({ color:0xb7babd })); p.add(fr); p.userData.fr = fr; return p; };
+      const a = mk(), b = mk(); a.userData.fr.position.x = w / 2 - 0.025; b.userData.fr.position.x = -w / 2 + 0.025; a.position.set(-w / 2, h / 2, A.z); b.position.set(w / 2, h / 2, A.z);
+      const ac = { x0:-w, x1:w, z0:A.z - 0.08, z1:A.z + 0.08, off:false }; pl.col.push(ac); pl.ad = { A, a, b, o:0, want:0, col:ac, open:0 }; }
+    if(J.plates) for(const p of J.plates){ const n = M.fl * 100 + 5 + p[3] * 2, m = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.075), new THREE.MeshBasicMaterial({ map:plateTex(n, M.lux) })); m.position.set(p[0], p[1], p[2] + 0.006); g.add(m); }
+    if(J.staff) pl.staff = J.staff.map((s, i) => ({ x:s[0], z:s[1], yaw:s[2], seed:3100 + i, sex:"f" }));
+    g.traverse(o => { if(o.isMesh) o.userData.out = false; }); }
+  function evDing(){ try { if(typeof Prefs !== "undefined" && !Prefs.soundOn) return; audioC = audioC || new (window.AudioContext || window.webkitAudioContext)(); const t = audioC.currentTime, o = audioC.createOscillator(), g = audioC.createGain(); o.type = "sine"; o.frequency.value = 1046;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.4); o.connect(g); g.connect(audioC.destination); o.start(t); o.stop(t + 1.5); } catch(e){} }
+  function mzLoad(H0, zone){ const M = mansionOf(H0); return bakedLoad("m_" + zone + (M.lux ? "_l" : "_s")).then(r => r ? { r, M } : null); }
+  function mzBuild(zone, r, M){ const id = "m_" + zone + (M.lux ? "_l" : "_s"), pl = bakedPlace(id, r); pl.kind = "m" + zone; pl.name = zone === "lobby" ? M.name : M.name + " " + M.fl + " 階"; mzParts(pl, r.J, M); return pl; }
+  function mzSwap(){ const pl0 = place; if(!pl0) return; if(staffC) staffC.commit(0); if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); place = null; }
+  function lobbyReal(){ return { x:door.x, z:door.z, y:door.y, yaw:door.yaw }; }
+  function corrReal(H0){ const rp = homeReal(H0); return rp ? { x:rp.x, z:rp.z, y:rp.y, yaw:rp.yaw } : { x:door.x, z:door.z, y:door.y + 12, yaw:door.yaw }; }
+  // 道の扉からエントランスへ
+  function enterLobby(){ const H0 = homeOf(P.home); if(place) return; fade(true, "エントランスへ…");
+    mzLoad(H0, "lobby").then(x => { if(!x || place){ fade(false); if(!x) enterHome(false, true); return; } const pl = mzBuild("lobby", x.r, x.M); pl.door = door; pl.real = lobbyReal();
+      enterPlace(pl); setTimeout(() => fade(false), 250);
+      if(!(P.mem || []).some(m => m.n === x.M.name)){ memAdd(x.M.name, "はじめてエントランスに入った"); }
+      toast(x.M.name + "のエントランスです。左の操作盤で鍵をかざすと、奥の自動ドアが開きます。", 4800); }); }
+  // 部屋から廊下へ（扉の前に出て、エレベーターの方を向く）
+  function homeToCorr(){ const H0 = homeOf(P.home); fade(true, "");
+    mzLoad(H0, "corr").then(x => { if(!x){ fade(false); return leaveHome(true); } mzSwap(); const pl = mzBuild("corr", x.r, x.M), rp = corrReal(H0); pl.real = rp; pl.door = Object.assign({}, rp, { y:door.y }); pl.streetDoor = door;
+      enterPlace(pl, { x:0, z:0.75, yaw:-Math.PI / 2, pitch:-0.04 }); setTimeout(() => fade(false), 200); trashOut(); }); }
+  function mzAct(kk){ const pl = place, M = pl.M, t = tod() / 3600, ev = pl.ev;
+    if(kk === "out"){ if(pl.mz === "lobby"){ leavePlace(); return; } return; }
+    if(kk === "lock"){ if(pl.ad.want){ toast("自動ドアは開いています。"); return; } beep(); pl.ad.want = 1; pl.ad.hold = 6; toast("ピッ。鍵をかざしました。自動ドアが開きます。", 2600); return; }
+    if(kk === "mail"){ const L = ["郵便受けに、ピザ屋のチラシが 1 枚入っていました。", "電気の検針票が入っていました。今月は先月より少し多めです。", "何も入っていません。", "不動産のチラシと、新しくできた歯医者さんのお知らせが入っていました。", "岡山市からのお知らせ（ごみの分け方）が入っていました。", "何も入っていません。"];
+      toast(M.unit + " 号室の郵便受け: " + L[(dayIdx() + Math.floor(t / 6)) % L.length], 4200); return; }
+    if(kk === "dbox"){ toast("宅配ボックス: " + M.unit + " 号室あての荷物はありません。家具の通販の品物は、部屋まで届けてもらえます。", 4200); return; }
+    if(kk === "board"){ toast("掲示板: ごみは月・木の朝 8:30 まで。消防設備の点検は 1 月 18 日。夜 10 時以降は静かに。", 4800); return; }
+    if(kk === "office"){ const wd = wdOf(dayIdx()); toast(wd >= 1 && wd <= 5 && t >= 9 && t < 17 ? "管理人さん「こんにちは。何かあったら声をかけてくださいね」" : "管理事務室は閉まっています（平日 9:00〜17:00）。", 3800); return; }
+    if(kk === "concierge"){ toast(t >= 9 && t < 19 ? "コンシェルジュ「おかえりなさいませ。クリーニングや荷物のお預かりも承ります」" : "コンシェルジュの受付は 9:00〜19:00 です。", 4200); return; }
+    if(kk === "stairs"){ toast("非常階段です。ふだんはエレベーターを使いましょう。", 3000); return; }
+    if(kk === "neighbor"){ toast("となりの部屋です。表札は出ていません。", 2600); return; }
+    if(kk === "view"){ toast("外廊下から、岡山の町が見えます。ここは " + M.fl + " 階です。", 3200); return; }
+    if(kk === "enter"){ fade(true, ""); mzSwap(); enterHome(false, true); return; }
+    if(kk === "call"){ if(ev.ride) return; if(ev.want){ toast("エレベーターは来ています。"); return; } ev.wait = 1.6; ledDraw(ev.hl, "▼"); toast("エレベーターを呼びました。", 1600); return; }
+    if(kk === "ride"){ if(ev.ride) return; ev.want = 0; ev.ride = { t:0, from:pl.fl, to:pl.mz === "lobby" ? M.fl : 1, go:false }; const zone = pl.mz === "lobby" ? "corr" : "lobby"; ev.ride.next = mzLoad(homeOf(P.home), zone); beep(); return; }
+  }
+  function beep(){ try { if(typeof Prefs !== "undefined" && !Prefs.soundOn) return; audioC = audioC || new (window.AudioContext || window.webkitAudioContext)(); const t = audioC.currentTime, o = audioC.createOscillator(), g = audioC.createGain(); o.type = "square"; o.frequency.value = 2000;
+      g.gain.setValueAtTime(0.03, t); g.gain.setValueAtTime(0, t + 0.12); o.connect(g); g.connect(audioC.destination); o.start(t); o.stop(t + 0.15); } catch(e){} }
+  // 毎こま: 扉の開け閉め・自動ドア・乗ってからの移動
+  function mzTick(dt){ const pl = place; if(!pl || !pl.mz) return; const ev = pl.ev, E = ev.E;
+    const inCar = Math.abs(IN.x - E.in[0]) < 0.9 && (E.f > 0 ? IN.z < E.z - 0.05 : IN.z > E.z + 0.05);
+    if(ev.wait > 0){ ev.wait -= dt; if(ev.wait <= 0){ ev.want = 1; ev.idle = 0; evDing(); ledDraw(ev.hl, String(pl.fl)); } }
+    if(ev.want && !ev.ride){ const near = Math.abs(IN.x - E.x) < 1.2 && Math.abs(IN.z - E.z) < 1.6; ev.idle = near ? 0 : ev.idle + dt; if(ev.idle > 7) ev.want = 0; }
+    ev.o += Math.max(-dt * 1.4, Math.min(dt * 1.4, ev.want - ev.o)); const w = E.dw / 4 + ev.o * (E.dw / 2 - 0.02);
+    ev.L.position.x = E.x - w; ev.R.position.x = E.x + w; ev.col.off = ev.o > 0.85;
+    if(ev.ride){ const R = ev.ride; if(!inCar && !R.go){ ev.ride = null; ev.want = 1; return; }
+      if(ev.o < 0.01){ R.t += dt; const n = Math.abs(R.to - R.from), T = Math.min(9, 2.4 + n * 0.3), p = Math.min(1, R.t / T), e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2, f = Math.round(R.from + (R.to - R.from) * e);
+        ledDraw(ev.cl, (R.to > R.from ? "▲" : "▼") + f); IN.pitch += Math.sin(R.t * 40) * 0.0006;
+        if(p >= 1 && !R.go){ R.go = true; const zone = pl.mz === "lobby" ? "corr" : "lobby";
+          R.next.then(x => { if(!x || place !== pl){ ev.ride = null; ev.want = 1; return; } const lx = IN.x - E.in[0], lz = IN.z - E.in[1], yaw = IN.yaw, H0 = homeOf(P.home);
+            mzSwap(); const np = mzBuild(zone, x.r, x.M); if(zone === "lobby"){ np.door = door; np.real = lobbyReal(); } else { const rp = corrReal(H0); np.real = rp; np.door = Object.assign({}, rp, { y:door.y }); }
+            const E2 = np.ev.E; enterPlace(np, { x:E2.in[0] + lx, z:E2.in[1] + lz, yaw, pitch:IN.pitch }); np.ev.o = 0; np.ev.wait = 0.5; ledDraw(np.ev.cl, String(np.fl));
+            if(zone === "corr" && !(P.mem || []).some(m => m.n === x.M.name + " " + x.M.fl + " 階")) memAdd(x.M.name + " " + x.M.fl + " 階", "エレベーターで上がった"); }); } } }
+    if(pl.ad){ const A = pl.ad, z = IN.z; if(A.want && A.hold > 0) A.hold -= dt;
+      const inside = z < A.A.z - 0.2, near = Math.abs(z - A.A.z) < 1.6 && Math.abs(IN.x) < 1.6; if(inside && near) { A.want = 1; A.hold = Math.max(A.hold || 0, 2); }
+      if(A.want && (A.hold || 0) <= 0 && !(near && inside) && Math.abs(z - A.A.z) > 0.6) A.want = 0;
+      A.o += Math.max(-dt * 1.6, Math.min(dt * 1.6, A.want - A.o)); const w = A.A.w; A.a.position.x = -w / 2 - A.o * (w - 0.05); A.b.position.x = w / 2 + A.o * (w - 0.05); A.col.off = A.o > 0.85; } }
   function enterChika(s){ enterBaked("chika", s); }
   function enterBaked(id, s){ const w = Walk.where; if(!w || place) return; fade(true, (BAKED_DEF[id] || {}).down || "…");
     bakedLoad(id).then(r => { if(!r){ fade(false); toast("読み込めませんでした。"); return; } if(place){ fade(false); return; }
@@ -1911,7 +2051,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const day = P.day + Math.floor(S.clock / 86400); if(day !== lastDay){ lastDay = day; if(!(day > (P.proc ?? day) && dayProc())) toast(dateText(day) + " になりました。"); }
   }
 
-  function promptGo(){ if(driving()){ driveF(); return; } const w = Walk.where; if(w && door && Math.hypot(w.x - door.x, w.z - door.z) < 2.4) enterHome(false); else if(nearShop) enterShop(nearShop); else if(nearSpot) spotGo(nearSpot); else if(nearCar()) carPanel(); }
+  function promptGo(){ if(driving()){ driveF(); return; } const w = Walk.where; if(w && door && Math.hypot(w.x - door.x, w.z - door.z) < 2.4){ if(mansionOf(homeOf(P.home))) enterLobby(); else enterHome(false); } else if(nearShop) enterShop(nearShop); else if(nearSpot) spotGo(nearSpot); else if(nearCar()) carPanel(); }
 
   /* ---------- キー（家の中・準備の間は徒歩のキーを止める） ---------- */
   function keysInit(){

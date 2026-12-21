@@ -68,3 +68,7 @@
 | 物 | 出所・条件 |
 |---|---|
 | 5 つの部屋（room_k1・room_wa・room_man・room_big・room_tower）の家具・台所・冷蔵庫・洗濯機・ベッド・ソファ・食卓・カーテン・床の板など | ユーザーが ChatGPT に作らせて渡した `okayama-life-blender-residences.zip`（Blender 4.3 の台本 build_residential.py と GLB）。README によると実在の物件や製品の複製ではないオリジナルで、絵は台本の中で作ったもの（外の素材を使っていない）。ユーザーから「真似して使っていい」と言われたもの。形を作る部分を tools/blender/cg_lib.py に取り出して使った（GLB そのものは使っていない） |
+
+## v286: マンションの共用部と、窓の外の手前（自作）
+- m_lobby_s / m_lobby_l / m_corr_s / m_corr_l（.glb・_lm.jpg・.json）: tools/blender/mansion.py で作ったオリジナルのモデル（エントランス・オートロックの操作盤・郵便受け・宅配ボックス・管理事務室・ラウンジ・エレベーターのかご・外廊下・内廊下）。ソファ・植物・ラグ・絵・低いテーブルの形は v285 と同じ cg_lib.py（ユーザーが渡した ChatGPT の台本から取り出したもの）。文字の絵は PIL で生成。光と影は Cycles で焼き込み。建物の名前「ハイツ 晴れの国」「グランフォルム岡山」は架空。
+- 窓の外の手前（バルコニー・専用庭・ブロック塀・フェンス・室外機・仕切り板）は tools/app/life.js の中で、絵を canvas で描いて作った。
