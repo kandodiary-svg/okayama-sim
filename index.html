@@ -1249,13 +1249,13 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
     <div class="ohead"><div><div class="kicker">SOURCES &amp; ASSUMPTIONS</div><h2 style="margin:4px 0 0;font-size:19px;">基準時点・出典・推定している所</h2></div><button class="closebtn" id="close-src" type="button" aria-label="閉じる">×</button></div>
     <div class="srcbody" style="font-size:12.5px;line-height:1.75;color:#d9d0b8">
       <p style="margin:0 0 10px"><b style="color:#e6a94d">基準時点:</b> 2027年春を想定しています（岡山駅前広場への路面電車の乗り入れが完成した後の姿。岡山市の公表では完成予定は 令和9年3月）。建物はそれより前（PLATEAU 2025年度）のデータなので、その後に建った・無くなった建物は反映されていません。</p>
-      <p style="margin:0 0 10px"><b style="color:#e6a94d">地図の範囲:</b> 東西 約11.4km × 南北 約9.1km（約104km²。PLATEAU の 3 次メッシュ 10×10 区画の範囲で、PLATEAU の地形データ（DEM）のある所いっぱいまで）。北は津高台・宿（岡山大学の北）、南は泉田・洲崎、西は北長瀬・西長瀬、東は百間川を越えて米田・中川町まで。範囲の外は、国土地理院の標高と空中写真による遠景（建物・道路なし）です。</p>
+      <p style="margin:0 0 10px"><b style="color:#e6a94d">地図の範囲:</b> 東西 約11.4km × 南北 約9.1km（約104km²。PLATEAU の 3 次メッシュ 10×10 区画の範囲で、PLATEAU の地形データ（DEM）のある所いっぱいまで）。北は津高台・宿（岡山大学の北）、南は泉田・洲崎、西は北長瀬・西長瀬、東は百間川を越えて米田・中川町まで。範囲の外は、国土地理院の標高・空中写真による遠景です。近くの道路中心線と建物外形データから、路面と簡易的な街並みを描画します（軽さ・データの取得状況による）。建物の高さ・屋根・窓は推定で、遠景専用です。</p>
       <p style="margin:0 0 4px"><b style="color:#e6a94d">出典（実際のデータ）</b></p>
       <p>車内放送はシミュレーター用の音声です。実車の聞こえ方は、<a href="https://ryobi.gr.jp/news/7067/" target="_blank" rel="noopener noreferrer">岡電の警報音の資料</a>、<a href="https://www.fusobus.com/product/aero-star.html" target="_blank" rel="noopener noreferrer">エアロスターの仕様</a>、<a href="https://www.rtri.or.jp/rd/news/vehicle/vehicle_202304.html" target="_blank" rel="noopener noreferrer">鉄道総研の走行音の解説</a>を参考にしています。西大寺行きの再現区間は東山までです。</p>
       <ul style="margin:0 0 10px;padding-left:18px">
         <li>建物（外壁写真・形）・車道・歩道・交通島・植生・地形: 国土交通省 Project PLATEAU 岡山市（2025年度）CC BY 4.0。建物の外壁写真と、車道・歩道を分けた道路データは中心部（岡山駅〜表町〜岡山城の周り）だけで、その外の建物は箱形（高さは実測）、道路は道路の範囲だけのデータです</li>
         <li>線路・電停・道路網・一方通行・車線数・信号の位置・横断歩道・歩道・バス停・JR の線路: © OpenStreetMap contributors（ODbL。中心部〔v28 の範囲〕は 2026年9月26日時点、v29 で広げた所は 9月28日時点、v30 で広げた所は 9月29日時点のデータ）</li>
-        <li>地面・屋根の航空写真: 国土地理院 シームレス空中写真（撮影時期は場所によって異なります）。遠景: 国土地理院 標高タイル・空中写真</li>
+        <li>地面・屋根の航空写真: 国土地理院 シームレス空中写真（撮影時期は場所によって異なります）。遠景: 国土地理院 標高タイル・空中写真。広域道路の出典：<a href="https://github.com/gsi-cyberjapan/experimental_rdcl" target="_blank" rel="noopener">国土地理院 地図情報（道路中心線）のベクトルタイル提供実験</a>を加工。地形上の路面表示のみ（幅・路肩は近似、車の走行機能や立体交差の追加なし）。建物外形：<a href="https://github.com/gsi-cyberjapan/optimal_bvmap" target="_blank" rel="noopener">国土地理院最適化ベクトルタイル</a>（従来版、2023年10月1日データ）。高さ・外壁・屋根は近似、遠景用の非インタラクティブモデル。軽さ3～4では簡易建物を描画しません。</li>
         <li>運転時刻表の一部は <a href="https://loc.bus-vision.jp/ryobi/view/opendata.html" target="_blank" rel="noopener">Bus-Vision 岡山の公開GTFS</a> を使用。<a href="https://www.ryobi-holdings.jp/bus/" target="_blank" rel="noopener">両備バス</a>、<a href="https://www.okayama-kido.co.jp/bus/" target="_blank" rel="noopener">岡電バス</a>、<a href="https://www.okayama-kido.co.jp/tramway/" target="_blank" rel="noopener">岡山電気軌道</a>の 2026年12月14日（月）の便から、運転コースに対応する区間を抜き出して表示しています。※は再現上の目安です。JRは <a href="https://timetable.jr-odekake.net/" target="_blank" rel="noopener">JRおでかけネット</a> の収録ダイヤを参照しています。</li>
         <li>周りの車の時刻ごとの増減: 「令和3年度 全国道路・街路交通情勢調査」時間帯別交通量表（<a href="https://www.mlit.go.jp/road/census/r3/index.html" target="_blank" rel="noopener">国土交通省ウェブサイト</a>）の岡山市内の一般道 35 地点を、時刻ごとの比に加工して使用</li>
         <li>バスの停留所の順序: 晴れバスナビ（岡山の時刻表検索）。岡山駅東口ののりば: 岡山駅東口バスのりば行き先案内</li>
@@ -1691,4 +1691,4 @@ html body.life-indoor .locchip{ display:none!important; }
 </style>
 <script>window.OKA_PAGE="menu";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=1510d68834"><\/script>')</script>
-<script src="okaden.js?v=6b1740de34"></script>
+<script src="okaden.js?v=9254e62c38"></script>
