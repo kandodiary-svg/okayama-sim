@@ -12491,14 +12491,18 @@ const Bus = (() => {
     const d=[s.pole[0]-door[0], s.pole[1]-door[1]];
     const along=d[0]*f[0]+d[1]*f[1], gap=d[0]*l[0]+d[1]*l[1];
     if(Math.abs(along)>25 || Math.abs(gap)>8) return null;
-    /* v296: 路面の黄色い枠（経路の s.arc−10.65〜+0.95）の中に、前扉と中扉（前扉の 4.72m 後ろ・幅 1.14m）が両方入っていれば開けられる。
-       枠は標柱でなく s.arc から描くので、枠の位置で測る（標柱とは ±1.8m ずれている停留所がある）。以前の範囲（前扉が標柱 ±3m）も残す */
-    const pa=pathPt(P,s.arc), ta=pathTan(P,s.arc), tl=Math.hypot(ta.x,ta.z)||1, fd=((pa.x-door[0])*ta.x+(pa.z-door[1])*ta.z)/tl;   // 前扉が枠の前の線（arc）の何 m 手前か
-    const clat=((C.x-pa.x)*ta.z-(C.z-pa.z)*ta.x)/tl;   // 車体の中心の、枠の中心線からの横のずれ（枠の幅 ±1.45m・車体 ±1.25m なので ±0.6m までなら車体は枠にほぼ収まる）
-    const FR0=-0.45, FR1=5.35, frAlong=fd>=FR0 && fd<=FR1, inFrame=frAlong && Math.abs(clat)<=0.6, alongOk=(along>-3.0 && along<3.0) || inFrame, gapOk=gap>-0.4 && gap<2.4;
-    return {along, gap, fd, ok: alongOk && gapOk, alongOk, gapOk, inFrame, side: frAlong && !inFrame && !(along>-3.0 && along<3.0) ? Math.abs(clat)-0.6 : 0,
-      band:[Math.min(-3, FR0+along-fd), Math.max(3, FR1+along-fd)],   // 標柱から測った開けられる範囲（目安の帯）
-      more: fd>FR1 && along>=3.0 ? fd-FR1 : 0, past: fd<FR0 && along<=-3.0 ? Math.min(FR0-fd, -3.0-along) : 0};
+    /* v296: 路面の黄色い枠（経路の s.arc−10.65〜+0.95、中心線から ±1.45m）の中に、前扉から中扉まで（乗り降りする所）の車体が入っていれば開けられる。
+       枠は標柱でなく経路に沿って描くので、経路で測る（標柱とは ±1.8m ずれている停留所・曲がった枠がある）。以前の範囲（前扉が標柱 ±3m）も残す */
+    const onPath=(x,z)=>{ let sp=s.arc; for(let k=0;k<3;k++){ const q=pathPt(P,sp), t=pathTan(P,sp), tl=Math.hypot(t.x,t.z)||1; sp+=((x-q.x)*t.x+(z-q.z)*t.z)/tl; }
+      const q=pathPt(P,sp), t=pathTan(P,sp), tl=Math.hypot(t.x,t.z)||1; return [s.arc-sp, ((x-q.x)*t.z-(z-q.z)*t.x)/tl]; };   // [枠の前の線から何 m 手前, 経路の中心線からの横のずれ]
+    const fd=onPath(door[0],door[1])[0];
+    const FR0=-0.95, FR1=10.65, HW=1.45, AH=0.2; let out=-9, ahead=-99, behind=-99;   // AH: 車体の前の端が枠の前の線を越えてよい長さ
+    for(const [u,v] of [[5.25,1.25],[5.25,-1.25],[-0.7,1.25],[-0.7,-1.25]]){ const q=onPath(C.x+f[0]*u+l[0]*v, C.z+f[1]*u+l[1]*v);   // 車体の前の角と、中扉の後ろの縁の所の角
+      out=Math.max(out, Math.abs(q[1])-HW); ahead=Math.max(ahead, FR0-q[0]); behind=Math.max(behind, q[0]-FR1); }
+    const frAlong=ahead<=AH && behind<=0, inFrame=frAlong && out<=0.1, oldOk=along>-3.0 && along<3.0, alongOk=oldOk || inFrame, gapOk=gap>-0.4 && gap<2.4;
+    return {along, gap, fd, ok: alongOk && gapOk, alongOk, gapOk, inFrame, side: frAlong && !inFrame && !oldOk ? out : 0,
+      band:[Math.min(-3, along-(AH-ahead)), Math.max(3, along-behind)],   // 標柱から測った開けられる範囲（前へ x 進むと ahead+x・behind−x・along−x）
+      more: behind>0 && along>=3.0 ? Math.min(behind, along-3.0) : 0, past: ahead>AH && along<=-3.0 ? Math.min(ahead-AH, -3.0-along) : 0};
   }
   function finish(){
     st.done=true;
@@ -16632,7 +16636,7 @@ function tick(dt){
   $("siglamp").className="siglamp "+stCls; setT("signal-text", stTxt); setT("signal-distance", dTxt);
   const ds=S.cum[S.stopIndex]-S.pos; setT("distance", ds<=-10?Math.round(ds):ds<50?ds.toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds)); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
   { const sg=$("stopguide"); const Z=doorZones(), inZone=doorIn(ds,Z), ahead=doorAhead(ds,Z);
-    setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 && !inZone && !(S.speed<0.4 && ahead!==null && ahead<=20) ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?(VEH().jr?"ホーム内です。":"")+"ドアを開けられます（D）"+(ds>1?"　目標まで "+ds.toFixed(1)+" m":ds<-1?"　目標を "+(-ds).toFixed(1)+" m 過ぎています":""):(VEH().jr?"ホーム内":"ドアを開けられる範囲")+(ds>=0?"（停止目標まで "+ds.toFixed(1)+" m）":"（停止目標を "+(-ds).toFixed(1)+" m 過ぎています）")) : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m"+(S.speed<0.4 && ahead!==null ? "（ドアを開けられる所まで あと "+Math.max(0.1,ahead).toFixed(1)+" m）" : "") : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ"+(ahead!==null ? "（ドアを開けられる所まで あと "+Math.max(0.1,ahead).toFixed(1)+" m）" : ""));
+    setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 && (!inZone || S.speed>=15) && !(S.speed<0.4 && ahead!==null && ahead<=20) ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?(VEH().jr?"ホーム内です。":"")+"ドアを開けられます（D）"+(ds>1?"　目標まで "+ds.toFixed(1)+" m":ds<-1?"　目標を "+(-ds).toFixed(1)+" m 過ぎています":""):(VEH().jr?"ホーム内":"ドアを開けられる範囲")+(ds>=0?"（停止目標まで "+ds.toFixed(1)+" m）":"（停止目標を "+(-ds).toFixed(1)+" m 過ぎています）")) : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m"+(S.speed<0.4 && ahead!==null ? "（ドアを開けられる所まで あと "+Math.max(0.1,ahead).toFixed(1)+" m）" : "") : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ"+(ahead!==null ? "（ドアを開けられる所まで あと "+Math.max(0.1,ahead).toFixed(1)+" m）" : ""));
     sg.classList.toggle("ok", inZone && !S.doorOpen);
     // v296: 目安の帯の幅は ±15m。停止目標から遠い時はそれに合わせて広げる。緑は、いる所・進めば入る所・一番近い所の範囲
     // v296: 目安の帯は以前と同じ ±15m。真ん中の白い線が停止目標、緑が開けられる範囲（2 つある駅は 2 本）、橙の印が先頭（帯の外の時は出さない）
@@ -16802,7 +16806,7 @@ function doorZones(){
   const sp=platSpan(st), L=VEH().len, m=1.0; if(!sp || !(L>0) || sp[1]-sp[0] < L+2*m) return [z];
   const arc=S.cum[S.stopIndex];   // 先頭 ≤ ホームの先の端 −m、最後部（先頭 − L）≥ 手前の端 +m
   const n=[arc-(sp[1]-m), arc-(sp[0]+m)-L];
-  return n[0]<=z[1]+3 && n[1]>=z[0]-3 ? [[Math.min(z[0],n[0]), Math.max(z[1],n[1])]] : [z, n];   // 3m までの隙間はつなぐ
+  return n[0]<=z[1] && n[1]>=z[0] ? [[Math.min(z[0],n[0]), Math.max(z[1],n[1])]] : [z, n];
 }
 function doorZone(){ const Z=doorZones(); return [Math.min(...Z.map(z=>z[0])), Math.max(...Z.map(z=>z[1]))]; }   // 全体の端（通過の判定など）
 function doorIn(ds,Z){ return (Z||doorZones()).some(z=>ds>=z[0] && ds<=z[1]); }
@@ -16829,7 +16833,7 @@ function doorAction(){
         const ride=S.route;
         setTimeout(()=>{ if(S.running && S.route===ride) finishRide(); },1500);
       }
-    } else if(S.speed<0.4) setSubtitle(ahead!==null?(ds>0?"停止位置の手前です":"停止位置を過ぎています")+"（ドアを開けられる所まで あと"+Math.max(1,Math.round(ahead))+"m）。":"ドアを開けられる所を"+Math.max(1,Math.round(Math.min(...Z.map(z=>z[0]))-ds))+"m 行き過ぎました。");
+    } else if(S.speed<0.4) setSubtitle(ahead!==null?(ds>0?"停止位置の手前です":"停止位置を過ぎています")+"（ドアを開けられる所まで あと"+Math.max(1,Math.round(ahead))+"m）。":"ドアを開けられる所を"+Math.max(0.1,Math.min(...Z.map(z=>z[0]))-ds).toFixed(1)+"m 行き過ぎました。");
     else setSubtitle("走行中はドアを開けられません。");
   } else {
     if(CabPA.beforeClose()) return;   // v149: 岡山では、発車メロディ・発車ベルが鳴ってからドアが閉まる（もう一度 D ですぐ閉める）

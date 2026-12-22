@@ -5158,7 +5158,7 @@
 "Past the stop position ($1 m until you can open the doors)."
 ],
 [
-"^ドアを開けられる所を(\\d+)m 行き過ぎました。$",
+"^ドアを開けられる所を([\\d.]+)m 行き過ぎました。$",
 "Overran the door-opening zone by $1 m."
 ],
 [
@@ -5188,6 +5188,10 @@
 [
 "^枠の中へ寄せる: ([\\d.]+) m$",
 "Move $1 m into the box"
+],
+[
+"^枠の中へ寄せる: ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
+"Move $1 m into the box (move $2 m toward the curb)"
 ]
 ]
 }
