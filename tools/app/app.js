@@ -12496,10 +12496,10 @@ const Bus = (() => {
     const onPath=(x,z)=>{ let sp=s.arc; for(let k=0;k<3;k++){ const q=pathPt(P,sp), t=pathTan(P,sp), tl=Math.hypot(t.x,t.z)||1; sp+=((x-q.x)*t.x+(z-q.z)*t.z)/tl; }
       const q=pathPt(P,sp), t=pathTan(P,sp), tl=Math.hypot(t.x,t.z)||1; return [s.arc-sp, ((x-q.x)*t.z-(z-q.z)*t.x)/tl]; };   // [枠の前の線から何 m 手前, 経路の中心線からの横のずれ]
     const poleS=Math.sign(onPath(s.pole[0],s.pole[1])[1]) || 1;   // 標柱（歩道）のある側
-    const FR0=-0.95, FR1=10.65, HW=1.45, AH=0, TOL_ROAD=0.3, TOL_CURB=0.8; let outR=-9, outC=-9, ahead=-99, behind=-99;   // 横は、車道側へは枠から 0.3m、歩道側へは 0.8m まで（歩道への寄せは以前どおり「歩道まで」の距離で見る）
+    const FR0=-0.95, FR1=10.65, HW=1.45, AH=0, TOL_ROAD=0.3, TOL_CURB=0.3; let outR=-9, outC=-9, ahead=-99, behind=-99;   // 横は、車道側・歩道側とも枠から 0.3m まで（車体の横は車輪より外へ出ているので、少しなら縁石の上に出ても車輪は車道）。歩道への寄せは以前どおり「歩道まで」の距離でも見る
     for(const u of [5.25,4.25,3.25,2.25,1.25,0.25,-0.7]) for(const v of [1.25,-1.25]){ const q=onPath(C.x+f[0]*u+l[0]*v, C.z+f[1]*u+l[1]*v);   // 車体の前の端から中扉の後ろの縁まで、両側を 1m おき（曲がった枠で横が膨らむ所も見る）
       const o=Math.abs(q[1])-HW; if(Math.sign(q[1])===poleS) outC=Math.max(outC,o); else outR=Math.max(outR,o); ahead=Math.max(ahead, FR0-q[0]); behind=Math.max(behind, q[0]-FR1); }
-    // v296: 歩道側は、枠の線から 0.8m か、標柱から見積もった縁石（標柱の 0.5m 車道側。曲がった停留所では、まっすぐな車体の端が膨らむ分を足す）の近い方まで。枠の線が縁石とほぼ同じ所や、枠が歩道に重なる所で、歩道に乗り上げたまま開けない
+    // v296: 歩道側は、枠の線から 0.3m か、標柱から見積もった縁石（標柱の 0.5m 車道側。曲がった停留所では、まっすぐな車体の端が膨らむ分を足す）の近い方まで。枠の線が縁石とほぼ同じ所や、枠が歩道に重なる所で、歩道に乗り上げたまま開けない
     let sag=0; { const a=s.arc-onPath(C.x-f[0]*0.7, C.z-f[1]*0.7)[0], b=s.arc-onPath(C.x+f[0]*5.25, C.z+f[1]*5.25)[0], A=pathPt(P,a), B=pathPt(P,b), bx=B.x-A.x, bz=B.z-A.z, bl=Math.hypot(bx,bz)||1;
       for(let k=1;k<4;k++){ const m=pathPt(P,a+(b-a)*k/4); sag=Math.max(sag, Math.abs(((m.x-A.x)*bz-(m.z-A.z)*bx)/bl)); } }
     const curbTol=Math.min(TOL_CURB, Math.abs(onPath(s.pole[0],s.pole[1])[1])-0.5-HW+sag);
@@ -12508,7 +12508,7 @@ const Bus = (() => {
     const gapLo=inFrame ? -1.2 : -0.4, gapOk=gap<2.4 && gap>gapLo;
     // 前へ進めば以前の範囲（標柱 ±3m）に入る時は、横より先に前へ進む案内を出す
     return {along, gap, gapLo, ok: alongOk && gapOk, alongOk, gapOk, inFrame, side: frAlong && !inFrame && !oldOk && along<=-3.0 ? Math.max(sideR,sideC) : 0, sideDir: sideR>=sideC ? "歩道側へ" : "車道側へ",
-      band:[Math.min(-3, along-(AH-ahead)), Math.max(3, along-behind)],   // 標柱から測った開けられる範囲（前へ x 進むと ahead+x・behind−x・along−x）
+      band: sideR<=0 && sideC<=0 ? [Math.min(-3, along-(AH-ahead)), Math.max(3, along-behind)] : [-3,3],   // 標柱から測った開けられる範囲（前へ x 進むと ahead+x・behind−x・along−x）
       more: along>=3.0 ? (behind>0 && sideR<=0 && sideC<=0 ? Math.min(behind, along-3.0) : inFrame ? 0 : along-3.0) : 0, past: ahead>AH && along<=-3.0 ? Math.min(ahead-AH, -3.0-along) : 0};
   }
   function finish(){
