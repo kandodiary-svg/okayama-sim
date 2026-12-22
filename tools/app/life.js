@@ -2171,7 +2171,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         toast("年賀状を " + n + " 枚出しました。" + (late ? dateText(arr) + "ごろ届きます（目安）。" : soso ? "できるだけ 1 月 1 日に届けてもらえます。返事は少し遅れます（目安）。" : "1 月 1 日に届きます（目安）。"), 5200); hudTick(true); save("post"); return postPanel(); } }; }
   function nengaUse(id, e, it){ const today = dayIdx(), md = mdOf(today), pst = nengaPost(today);
     if(id === "nenga_old" || (!pst && (id === "nenga" || id === "nenga_w"))){ toast("年賀状の時期は終わりました。使わなかった年賀はがきは、郵便局の郵便の窓口で交換できます（1 枚 " + NENGA_FEE + " 円の手数料）。", 5200); return; }
-    if(id === "nenga_w"){ toast("書いた年賀状は、郵便局の郵便の窓口で出せます（今出すと" + nengaWhen(md, today) + "）。", 4800); return; }
+    if(id === "nenga_w"){ toast("書いた年賀状は、郵便局の郵便の窓口で出せます（今出すと、" + nengaWhen(md, today) + "）。", 4800); return; }
     if(!(place && place.kind === "home")){ toast("年賀はがきは、家で書きましょう。", 3600); return; }
     const N = nyc(today), pool = nengaPool(), w = P.inv.find(v => v.id === "nenga_w"), used = N.w.slice(), n = e.n, to = [];
     const us = new Set(used); let k = 1;
