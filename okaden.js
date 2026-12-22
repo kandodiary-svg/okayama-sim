@@ -18083,7 +18083,7 @@ const Bus = (() => {
         BusX.onArrive();
         if(i===D.stops.length-1 && !BusX.on) Snd.after(2500,finish,()=>active&&!st.done&&st.stopI===i);
         if(i===D.stops.length-1 && BusX.on) busAnn("terminal");
-      } else { st.atStop=-1; st.score=Math.max(0, st.score-5); busSay(z ? "停留所の標柱に扉を合わせてください（"+(z.along>0?"あと "+z.along.toFixed(1)+" m 前":Math.abs(z.along).toFixed(1)+" m 行き過ぎ")+"・歩道まで "+z.gap.toFixed(1)+" m）。" : "停留所以外で扉を開けました（-5点）。"); }
+      } else { st.atStop=-1; st.score=Math.max(0, st.score-5); busSay(z ? (z.alongOk ? "歩道に寄せて止めてください（歩道まで "+z.gap.toFixed(1)+" m）。" : "停留所の標柱に扉を合わせてください（"+(z.along>0?"あと "+(z.along-8).toFixed(1)+" m 前":(Math.abs(z.along)-3).toFixed(1)+" m 行き過ぎ")+"・歩道まで "+z.gap.toFixed(1)+" m）。") : "停留所以外で扉を開けました（-5点）。"); }
     }
   }
   function closeBranch(){
@@ -18114,7 +18114,7 @@ const Bus = (() => {
     const d=[s.pole[0]-door[0], s.pole[1]-door[1]];
     const along=d[0]*f[0]+d[1]*f[1], gap=d[0]*l[0]+d[1]*l[1];
     if(Math.abs(along)>25 || Math.abs(gap)>8) return null;
-    return {along, gap, ok: along>-4.0 && along<10.0 && gap>-0.4 && gap<2.4};   // v296: 前扉が標柱の 4m 先〜10m 手前（停留所の中）なら開けられる（以前は ±3m）
+    return {along, gap, ok: along>-3.0 && along<8.0 && gap>-0.4 && gap<2.4, alongOk: along>-3.0 && along<8.0};   // v296: 前扉が標柱の 3m 先〜8m 手前（路面の黄色い枠の中）なら開けられる（以前は ±3m）
   }
   function finish(){
     st.done=true;
@@ -18181,7 +18181,7 @@ const Bus = (() => {
       const z=zoneInfo();
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
         z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : "停車位置OK — F で扉を開ける") : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
-        (z.along>=10 ? "前扉が標柱の横に来るまで あと "+z.along.toFixed(1)+" m" : z.along<=-4 ? "行き過ぎ "+(-z.along).toFixed(1)+" m" : "") + (z.gap>2.4 ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
+        (z.along>=8 ? "停留所の枠に入るまで あと "+(z.along-8).toFixed(1)+" m" : z.along<=-3 ? "行き過ぎ "+(-z.along-3).toFixed(1)+" m" : "") + (z.gap>2.4 ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
       $("bus-guide").classList.toggle("ok", !!(z && z.ok));
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";
       // 通過判定
@@ -22246,7 +22246,7 @@ function tick(dt){
   $("siglamp").className="siglamp "+stCls; setT("signal-text", stTxt); setT("signal-distance", dTxt);
   const ds=S.cum[S.stopIndex]-S.pos; setT("distance", ds<50?Math.max(-9.9,ds).toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds)); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
   { const sg=$("stopguide"); const z=doorZone(); const inZone=ds>=z[0] && ds<=z[1];
-    setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 && !(inZone && S.speed<0.4) ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?"ホーム内です。ドアを開けられます（D）"+(Math.abs(ds)>1?"　目標まで "+ds.toFixed(1)+" m":""):"ホーム内（停止目標まで "+ds.toFixed(1)+" m）") : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m" : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ");
+    setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 && !(inZone && S.speed<0.4) ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?"ホーム内です。ドアを開けられます（D）"+(ds>1?"　目標まで "+ds.toFixed(1)+" m":ds<-1?"　目標を "+(-ds).toFixed(1)+" m 過ぎています":""):(ds>=0?"ホーム内（停止目標まで "+ds.toFixed(1)+" m）":"ホーム内（停止目標を "+(-ds).toFixed(1)+" m 過ぎています）")) : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m" : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ");
     sg.classList.toggle("ok", inZone && !S.doorOpen);
     $("sgmark").style.left = (50 - Math.max(-15, Math.min(15, ds)) / 15 * 50) + "%"; }
   if(VEH().jr){ _sndS.jr=!VEH().hs; _sndS.kind=VEH().snd||VEH().mk; _sndS.line=(S.route&&S.route.line)||(S.baseKey||"").split("_")[1]; _sndS.speed=Math.min(S.speed,50); _sndS.acc=Math.max(-3,Math.min(3,S.acc)); _sndS.notch=S.doorLock>0 && S.notch>0 ? 0 : S.notch; _sndS.emergency=S.emergency; _sndS.motor=S.motor; _sndS.pos=S.pos; _sndS.hs=!!VEH().hs; _sndS.vk=S.speed; _sndS.pf=S.notch>0 && !(S.doorLock>0)?S.notch/NP():0; _sndS.bf=(S.notch<0&&!S.emergency)?-S.notch/NB():0; _sndS.tun=VEH().hs?JR.playerTun(S.pos):false; _sndS.atc=!!S.atc; _sndS.inside=(S.view==='cab'); Snd.update(dt, _sndS); } else Snd.update(dt, S);
@@ -22375,24 +22375,29 @@ const CabPA = (() => {
 window.__cab={ get S(){ return S; }, VEH:()=>VEH(), doorAction:()=>doorAction(), CabPA, Cab };   // テスト用
 /* ドアを開けられる範囲: 先頭が停止目標の 3.5m 先から、ホーム長−4m 手前まで（ホームの無い電停は 12m 区間）
    v296: 在来線・新幹線は、編成の全体がホームの中（両端から 1m 内側）に収まっていれば、停止目標より手前・先でも開けられる。
-   ホームの範囲: 岡山駅は駅の模型（Walk.platBeside）、街の中の駅は画面のホームの形（JR.platformAt）、ほかは駅のデータの長さ。分からない駅は前のまま */
+   ホームの範囲: 岡山駅は駅の模型（Walk.platBeside）、ほかは画面に描いたホーム（JR.platformAt・JX.platformAt）、無ければ駅のデータの長さ。分からない駅は前のまま */
 function platSpan(st){
   if(st._span && st._span.t===S.track) return st._span.v;   // 線路ごとに覚える（停車駅の物は別の経路へ写されることがある）
   if(!Number.isFinite(st.cen) || !S.track) return null;
-  // ホームが横にある所を、停車位置の中心から前後へたどる（2m ごと）。見つからなければ null
-  const walk=on=>{ let s0=null; for(let d=0; d<=120 && s0===null; d+=2){ if(on(st.cen-d)) s0=st.cen-d; else if(on(st.cen+d)) s0=st.cen+d; }
-    if(s0===null) return null; let a=s0, b=s0; while(a>s0-520 && on(a-2)) a-=2; while(b<s0+520 && on(b+2)) b+=2; return [a-1, b+1]; };
   const inTrack=s=>s>=0 && s<=S.total;
-  let span=null; const west=!!S.route?.west;   // JR西日本（広域）は自分で描いたホーム（cen±55m）だけ
-  if(west){}
-  else if(st.name==="岡山"){   // 岡山駅: 駅の模型のホームの範囲
+  // ホームが横にある所を、停車位置の中心から前後へたどる（2m ごと）。線路の左右それぞれで調べ、長い方（隣の線路の向こうのホームは拾わない）
+  const walk=on=>{ let best=null;
+    for(const sd of [1,-1]){ let s0=null; for(let d=0; d<=120 && s0===null; d+=2){ if(on(st.cen-d,sd)) s0=st.cen-d; else if(on(st.cen+d,sd)) s0=st.cen+d; }
+      if(s0===null) continue; let a=s0, b=s0; while(a>s0-520 && on(a-2,sd)) a-=2; while(b<s0+520 && on(b+2,sd)) b+=2;
+      if(!best || b-a>best[1]-best[0]) best=[a-1, b+1]; }
+    return best; };
+  let span=null;
+  if(S.route?.west){   // JR西日本（広域）: 自分で描いたホーム cen±55m。描く時に 8m おきの点へ内側に丸めるので、両端 8m ずつ控える
+    span=[st.cen-47, st.cen+47];
+  } else if(st.name==="岡山"){   // 岡山駅: 駅の模型のホームの範囲
     if(Walk.platBeside(0,0)===null) return null;   // 線路のデータがまだ
     span=walk(s=>{ if(!inTrack(s)) return false; const p=pointAt(s); return Walk.platBeside(p.x,p.z,p.y)===true; });
-  } else if(st.platLen>20 && typeof JR!=="undefined" && JR.platformAt){   // 街の中の駅: 画面のホーム（OSM の形）。データの長さと中心が少しずれている駅がある（北長瀬）
-    span=walk(s=>{ if(!inTrack(s)) return false; const p=pointAt(s), q=pointAt(Math.min(S.total,s+1)), tx=q.x-p.x, tz=q.z-p.z, l=Math.hypot(tx,tz)||1, nx=tz/l, nz=-tx/l;
-      for(let d=1.9; d<=6; d+=0.5) for(const sd of [1,-1]){ const f=JR.platformAt(p.x+nx*d*sd, p.z+nz*d*sd, st.name); if(f && Math.abs(f.y-p.y)<2.5) return true; } return false; });
+  } else if(typeof JR!=="undefined" && JR.platformAt){   // ほかの駅: 画面に描いたホーム（街の中は OSM の形、外は駅の台。OSM の形で描いた駅は中心がずれていることがある）
+    span=walk((s,sd)=>{ if(!inTrack(s)) return false; const p=pointAt(s), q=pointAt(Math.min(S.total,s+1)), tx=q.x-p.x, tz=q.z-p.z, l=Math.hypot(tx,tz)||1, nx=tz/l*sd, nz=-tx/l*sd;
+      for(let d=1.6; d<=3.6; d+=0.4){ const x=p.x+nx*d, z=p.z+nz*d; const f=JR.platformAt(x,z,st.name) || (JX.platformAt && JX.platformAt(x,z,st.name,p.y+1,st.ext));
+        if(f && Number.isFinite(f.y) && Math.abs(f.y-p.y)<2.5) return true; } return false; });
   }
-  if(!span){ const P=st.platLen||st.platformLength; if(P>20) span=[st.cen-P/2, st.cen+P/2]; }   // 駅のデータの長さ（再現範囲の外の駅は、この長さでホームを作っている）
+  if(!span && !S.route?.west){ const P=st.platLen||st.platformLength; if(P>20) span=[st.cen-P/2, st.cen+P/2]; }   // 描いたホームが見つからない時だけ、駅のデータの長さ
   st._span={t:S.track, v:span}; return span;
 }
 function doorZone(){
@@ -22424,7 +22429,7 @@ function doorAction(){
         const ride=S.route;
         setTimeout(()=>{ if(S.running && S.route===ride) finishRide(); },1500);
       }
-    } else if(S.speed<0.4) setSubtitle(ds>0?"停止位置の手前です（あと"+Math.round(ds)+"m）。":"停止位置を"+Math.round(-ds)+"m 行き過ぎました。");
+    } else if(S.speed<0.4) setSubtitle(ds>0?"停止位置の手前です（ドアを開けられる所まで あと"+Math.max(1,Math.round(ds-z[1]))+"m）。":"停止位置を"+Math.round(-ds)+"m 行き過ぎました（ドアを開けられる所まで "+Math.max(1,Math.round(z[0]-ds))+"m 戻る）。");
     else setSubtitle("走行中はドアを開けられません。");
   } else {
     if(CabPA.beforeClose()) return;   // v149: 岡山では、発車メロディ・発車ベルが鳴ってからドアが閉まる（もう一度 D ですぐ閉める）
@@ -23016,7 +23021,7 @@ const JRWest = (() => {
       if(name&&!used.has(name)&&s-last>60&&end-s>60){defs.push([name,s]);used.add(name);last=s;}
     }
     defs.push([to,end]);
-    const length=VEHICLES[vkey].len, byStop=defs.map(([name,cen])=>({name,cen,arc:cen+length/2,plat:15,platLen:110}));   // v296: 広域のホームは cen±55m（徒歩の時は 108m 以上）
+    const length=VEHICLES[vkey].len, byStop=defs.map(([name,cen])=>({name,cen,arc:cen+length/2,plat:15,platLen:110}));   // v296: 広域のホームは cen±55m（徒歩の時は 108m 以上。ドアの範囲は platSpan で両端 8m 控える）
     if(byStop.at(-1).arc>=physical.at(-1))return null;
     let nextStop=0;
     const speed=track.map((p,i)=>{
