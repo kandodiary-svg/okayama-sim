@@ -22377,7 +22377,7 @@ window.__cab={ get S(){ return S; }, VEH:()=>VEH(), doorAction:()=>doorAction(),
    v296: 在来線・新幹線は、編成の全体がホームの中（両端から 1m 内側）に収まっていれば、停止目標より手前・先でも開けられる。
    ホームの範囲: 岡山駅は駅の模型（Walk.platBeside）、街の中の駅は画面のホームの形（JR.platformAt）、ほかは駅のデータの長さ。分からない駅は前のまま */
 function platSpan(st){
-  if(st._span!==undefined) return st._span;
+  if(st._span && st._span.t===S.track) return st._span.v;   // 線路ごとに覚える（停車駅の物は別の経路へ写されることがある）
   if(!Number.isFinite(st.cen) || !S.track) return null;
   // ホームが横にある所を、停車位置の中心から前後へたどる（2m ごと）。見つからなければ null
   const walk=on=>{ let s0=null; for(let d=0; d<=120 && s0===null; d+=2){ if(on(st.cen-d)) s0=st.cen-d; else if(on(st.cen+d)) s0=st.cen+d; }
@@ -22393,7 +22393,7 @@ function platSpan(st){
       for(let d=1.9; d<=6; d+=0.5) for(const sd of [1,-1]){ const f=JR.platformAt(p.x+nx*d*sd, p.z+nz*d*sd, st.name); if(f && Math.abs(f.y-p.y)<2.5) return true; } return false; });
   }
   if(!span){ const P=st.platLen||st.platformLength; if(P>20) span=[st.cen-P/2, st.cen+P/2]; }   // 駅のデータの長さ（再現範囲の外の駅は、この長さでホームを作っている）
-  return st._span=span;
+  st._span={t:S.track, v:span}; return span;
 }
 function doorZone(){
   const st=S.stops[S.stopIndex]; const pl=(st && st.plat) || 12; const z=[-3.5, Math.max(6, pl-4)];
