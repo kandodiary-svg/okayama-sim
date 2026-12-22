@@ -16752,18 +16752,25 @@ const CabPA = (() => {
 window.__cab={ get S(){ return S; }, VEH:()=>VEH(), doorAction:()=>doorAction(), CabPA, Cab };   // テスト用
 /* ドアを開けられる範囲: 先頭が停止目標の 3.5m 先から、ホーム長−4m 手前まで（ホームの無い電停は 12m 区間）
    v296: 在来線・新幹線は、編成の全体がホームの中（両端から 1m 内側）に収まっていれば、停止目標より手前・先でも開けられる。
-   ホームの長さ: 駅のデータ（platLen・platformLength）、岡山駅は駅の模型のホームの範囲（Walk.platBeside）。分からない駅は前のまま */
+   ホームの範囲: 岡山駅は駅の模型（Walk.platBeside）、街の中の駅は画面のホームの形（JR.platformAt）、ほかは駅のデータの長さ。分からない駅は前のまま */
 function platSpan(st){
-  const P=st.platLen||st.platformLength;
-  if(P>20 && Number.isFinite(st.cen)) return [st.cen-P/2, st.cen+P/2];
-  if(st.name!=="岡山" || !Number.isFinite(st.cen) || !S.track) return null;
-  if(st._okSpan!==undefined) return st._okSpan;
-  if(Walk.platBeside(0,0)===null) return null;   // 線路のデータがまだ
-  const on=s=>{ if(s<0 || s>S.total) return false; const p=pointAt(s); return Walk.platBeside(p.x,p.z,p.y)===true; };
-  let s0=null; for(let d=0; d<=120 && s0===null; d+=2){ if(on(st.cen-d)) s0=st.cen-d; else if(on(st.cen+d)) s0=st.cen+d; }
-  let span=null;
-  if(s0!==null){ let a=s0, b=s0; while(a>s0-520 && on(a-2)) a-=2; while(b<s0+520 && on(b+2)) b+=2; span=[a-1, b+1]; }
-  return st._okSpan=span;
+  if(st._span!==undefined) return st._span;
+  if(!Number.isFinite(st.cen) || !S.track) return null;
+  // ホームが横にある所を、停車位置の中心から前後へたどる（2m ごと）。見つからなければ null
+  const walk=on=>{ let s0=null; for(let d=0; d<=120 && s0===null; d+=2){ if(on(st.cen-d)) s0=st.cen-d; else if(on(st.cen+d)) s0=st.cen+d; }
+    if(s0===null) return null; let a=s0, b=s0; while(a>s0-520 && on(a-2)) a-=2; while(b<s0+520 && on(b+2)) b+=2; return [a-1, b+1]; };
+  const inTrack=s=>s>=0 && s<=S.total;
+  let span=null; const west=!!S.route?.west;   // JR西日本（広域）は自分で描いたホーム（cen±55m）だけ
+  if(west){}
+  else if(st.name==="岡山"){   // 岡山駅: 駅の模型のホームの範囲
+    if(Walk.platBeside(0,0)===null) return null;   // 線路のデータがまだ
+    span=walk(s=>{ if(!inTrack(s)) return false; const p=pointAt(s); return Walk.platBeside(p.x,p.z,p.y)===true; });
+  } else if(st.platLen>20 && typeof JR!=="undefined" && JR.platformAt){   // 街の中の駅: 画面のホーム（OSM の形）。データの長さと中心が少しずれている駅がある（北長瀬）
+    span=walk(s=>{ if(!inTrack(s)) return false; const p=pointAt(s), q=pointAt(Math.min(S.total,s+1)), tx=q.x-p.x, tz=q.z-p.z, l=Math.hypot(tx,tz)||1, nx=tz/l, nz=-tx/l;
+      for(let d=1.9; d<=6; d+=0.5) for(const sd of [1,-1]){ const f=JR.platformAt(p.x+nx*d*sd, p.z+nz*d*sd, st.name); if(f && Math.abs(f.y-p.y)<2.5) return true; } return false; });
+  }
+  if(!span){ const P=st.platLen||st.platformLength; if(P>20) span=[st.cen-P/2, st.cen+P/2]; }   // 駅のデータの長さ（再現範囲の外の駅は、この長さでホームを作っている）
+  return st._span=span;
 }
 function doorZone(){
   const st=S.stops[S.stopIndex]; const pl=(st && st.plat) || 12; const z=[-3.5, Math.max(6, pl-4)];
