@@ -403,8 +403,8 @@ const LifeStore = (() => {
       staff.push({ x:-W2 + 1.6, z:-D + 1.05, yaw:0, seed:Math.floor(rnd() * 900) + 71, sex:"f" });
       acts.push({ k:"shelf", cat:"rx", lab:"調剤の受付で聞く", x:-W2 + 1.6, z:-D + 2.4, r:1.0 });
       endcap(-3.6, -6.0, "cosme", R("cos", 0), 3, 2, null, "季節のおすすめ", "保湿ケア");
-      endcap(-1.2, -6.0, "snack", R("bag", 1), 3, 2, null, "お買い得", "98円");
-      endcap(1.2, -6.0, "drink", R("pet", 2), 4, 3, null, "ケース買い", "1本 78円");
+      endcap(-1.2, -6.0, "snack", R("bag", 1), 3, 2, null, "お買い得", "よりどり");
+      endcap(1.2, -6.0, "drink", R("pet", 2), 4, 3, null, "ケース買い", "まとめてお得");
       endcap(3.6, -6.0, "med", R("med", 0), 3, 2, { stack:2 }, "かぜの季節に", "早めの対策");
     } else {
       // スーパー: 入口を入ると野菜・果物。左の手前から奥へ 野菜の冷蔵 → 魚 → 肉（奥の壁）→ 総菜（右の奥）→ 牛乳・豆腐（右の壁）
