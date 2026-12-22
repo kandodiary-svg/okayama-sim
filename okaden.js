@@ -4729,14 +4729,14 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(s.kind === "drug"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600; return t >= 9 && t < 22; }
     if(s.kind === "conv" || sup24(s)) return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
   let boxAsk = null;
-  function enterShop(s){
+  function enterShop(s){ { const a0 = el("life-ask"); if(a0 && !a0.hidden) return; }
     if(!shopOpen(s) && s.kind === "post" && boxAsk && boxAsk.s === s && performance.now() - boxAsk.t < 20000 && P.inv.some(v => v.id === "nenga_w") && nengaPost(boxDay())){ boxAsk = null; const n0 = (P.inv.find(v => v.id === "nenga_w") || {}).n || 0; const bd = boxDay(); ask("書いた年賀状 " + n0 + " 枚を、" + s.name + "の前のポストに出しますか？（" + (bd > dayIdx() ? "今日の取り集めの時間は過ぎたので、明日の扱いになります。" : "") + "目安: " + nengaWhen(mdOf(bd), bd) + "）", "出す", "やめる").then(ok => { if(ok && P.inv.some(v => v.id === "nenga_w")) nengaSend(s.name + "の前のポストに", bd - dayIdx()); }); return; }
     boxAsk = s.kind === "post" ? { s, t:performance.now() } : null;
-    if(!shopOpen(s)){ const hn = holName(dayIdx()); toast(s.kind === "clinic" ? s.name + (wdOf(dayIdx()) === 0 || hn || yearEnd(dayIdx()) ? " は今日は休診日です" : " は今の時間は休診です") + "。" + (hn ? "今日は" + hn + "です。" : "") + "診療時間の目安: " + CL_HOURS + "。" : s.kind === "post" ? s.name + " は今は閉まっています。" + (hn ? "今日は" + hn + "です。" : "") + "時間の目安: " + postHours(s) + "。" + (P.inv.some(v => v.id === "nenga_w") && nengaPost(boxDay()) ? "書いた年賀状は、局の前のポストに出せます。もう一度 F を押してください。" : "") : s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。", 5200); return; }
+    if(!shopOpen(s)){ const hn = holName(dayIdx()); toast(s.kind === "clinic" ? s.name + (wdOf(dayIdx()) === 0 || hn || yearEnd(dayIdx()) ? " は今日は休診日です" : " は今の時間は休診です") + "。" + (hn ? "今日は" + hn + "です。" : "") + "診療時間の目安: " + CL_HOURS + "。" : s.kind === "post" ? s.name + " は今は閉まっています。" + (P.inv.some(v => v.id === "nenga_w") && nengaPost(boxDay()) ? "書いた年賀状は、局の前のポストに出せます（もう一度押すと、出すか聞きます）。" : "") + (hn ? "今日は" + hn + "です。" : "") + "時間の目安: " + postHours(s) + "。" : s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。", 5200); return; }
     const door0 = s.kind === "conv" || s.kind === "eat" || s.kind === "drug" || s.kind === "clinic" || s.kind === "post" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
     if(!door0) return;
     const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:shopHours(s), night:outNight() }) : s.kind === "clinic" ? LifeStore.buildClinic(s.name, { night:outNight(), flu:fluOpen(), hours:"午前 月〜土 9:00〜12:30\n午後 月火水金 15:00〜18:00\n日曜・祝日・年末年始 休み" }) : s.kind === "post" ? LifeStore.buildPost(s.name, { night:outNight(), hours:/岡山中央郵便局/.test(s.name) ? "平日 9:00〜19:00\n土 9:00〜17:00\n日祝 9:00〜12:30\n12/31〜1/3 は時間短縮\n貯金は平日 16:00 まで" : "平日 9:00〜17:00\n土日祝・12/31〜1/3 休み\n貯金は 16:00 まで", nenga:nengaSale(dayIdx()) }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null; clv = null;
-    enterPlace(pl); chime(); toast(s.kind === "post" ? s.name + "です。" + (nengaSale(dayIdx()) ? "奥の郵便の窓口で年賀はがきを買えます" + (nengaPost(dayIdx()) ? (mdOf(dayIdx()) > NY.p1 && mdOf(dayIdx()) <= NY.s1 ? "。書いた年賀状は、ふつうのはがきとして出せます。" : "。書いた年賀状も出せます。") : "（年賀状として出せるのは " + mdTxt(NY.p0) + "から）。") : "") + (bankWinOpen() ? "貯金の窓口で払込票を払えます。" : "") + "左にゆうちょ ATM があります。" : s.kind === "clinic" ? s.name + "です。右の受付で、診察を申し込めます（マイナ保険証が使えます）。" : "いらっしゃいませ。" + s.name + "です。" + (s.kind === "eat" ? "（" + EAT_HOW[s.et] + "）" : ""), s.kind === "clinic" ? 5200 : undefined);
+    enterPlace(pl); chime(); toast(s.kind === "post" ? s.name + "です。" + (nengaSale(dayIdx()) ? "奥の郵便の窓口で年賀はがきを買えます" + (nengaPost(dayIdx()) ? (mdOf(dayIdx()) > NY.p1 && mdOf(dayIdx()) <= NY.s1 ? "。書いた年賀状は、ふつうのはがきとして出せます。" : "。書いた年賀状も出せます。") : "（年賀状として出せるのは " + mdTxt(NY.p0) + "から）。") : "") + (bankWinOpen() ? "貯金の窓口で払込票を払えます。" : "") + "左にゆうちょ ATM があります。" : s.kind === "clinic" ? s.name + "です。右の受付で、診察を申し込めます（マイナ保険証が使えます）。" : "いらっしゃいませ。" + s.name + "です。" + (s.kind === "eat" ? "（" + EAT_HOW[s.et] + "）" : ""), s.kind === "clinic" || s.kind === "post" ? 5200 : undefined);
   }
 
   /* ---------- 店の中（v254: tools/app/lifestore.js。品物を 1 つずつ形で作って並べる） ---------- */
@@ -5535,7 +5535,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     p.innerHTML = '<button type="button" class="ls-x" data-ex aria-label="閉じる">×</button><b>' + esc(pl.name) + " 郵便の窓口</b><small>値段と期間は目安。払い方は現金か交通系 IC カード（財布 " + yen(P.money) + (P.ic ? "、" + esc(P.ic.n) + " " + yen(P.ic.bal) : "") + "）</small>"
       + row("年賀はがき 1 枚", sale ? yen(NENGA_P) + "（" + saleTxt + "）" : saleTxt + "売ります", "買う", 'data-po="n1"', sale && can(NENGA_P))
       + row("年賀はがき 5 枚", sale ? yen(NENGA_P * 5) : saleTxt + "売ります", "買う", 'data-po="n5"', sale && can(NENGA_P * 5))
-      + row("書いた年賀状を出す", w && canSend ? w + " 枚。今日出すと、" + nengaWhen(md, today) + "（目安）" : canSend ? "家で年賀はがきを書くと出せます" : (nengaSale(today) ? "年賀状は " + mdTxt(NY.p0) + "から出せます" : "書いた年賀状は " + mdTxt(NY.p0) + "〜1 月 " + (NY.s1 % 100) + " 日に出せます"), "出す", 'data-po="send"', w > 0 && canSend)
+      + row("書いた年賀状を出す", w && canSend ? w + " 枚。今日出すと、" + nengaWhen(md, today) + "（目安）" : canSend ? (nyc(today).sent.length ? "今年は " + nyc(today).sent.length + " 枚出しました。家で書くと、もっと出せます" : "家で年賀はがきを書くと出せます") : (nengaSale(today) ? "年賀状は " + mdTxt(NY.p0) + "から出せます" : "書いた年賀状は " + mdTxt(NY.p0) + "〜1 月 " + (NY.s1 % 100) + " 日に出せます"), "出す", 'data-po="send"', w > 0 && canSend)
       + (ex ? row("使わなかった年賀はがきを交換する", ex + " 枚。手数料は 1 枚 " + NENGA_FEE + " 円。" + (NENGA_P - NENGA_FEE) + " 円分の切手と交換します（ゲームでは、その分を財布に戻します）", "交換", 'data-po="ex"', true) : "")
       + '<button type="button" data-ex>閉じる</button>';
     p._o = { post:true }; p.hidden = false;
@@ -5556,7 +5556,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     P.inv.splice(P.inv.indexOf(e2), 1); chime(); if(!N.xp){ N.xp = true; xpAdd(10, "年賀状"); }
     toast(where + "年賀状を " + n + " 枚出しました。" + (late ? (md > NY.p1 && md <= NY.s1 ? "ふつうのはがきとして " : "") + dateText(arr) + "ごろ届きます（目安）。" : soso ? "できるだけ 1 月 1 日に届けてもらえます。返事は少し遅れます（目安）。" : "1 月 1 日に届きます（目安）。"), 5200); hudTick(true); save("post"); return true; }
   function nengaUse(id, e, it){ const today = dayIdx(), md = mdOf(today), pst = nengaPost(today);
-    if(id === "nenga_old" || !nengaOn(today)){ toast((id === "nenga_old" ? "使わなかった年賀はがきです。" : "年賀はがきの販売と受付は 1 月 " + (NY.s1 % 100) + " 日で終わりました。") + "郵便局の郵便の窓口で交換できます（1 枚 " + NENGA_FEE + " 円の手数料）。", 5200); return; }
+    if(id === "nenga_old" || !nengaOn(today)){ toast((id === "nenga_old" ? "使わなかった年賀はがきです。" : "年賀はがきの販売と、ふつうのはがきとして出せる期間は 1 月 " + (NY.s1 % 100) + " 日で終わりました。") + "郵便局の郵便の窓口で交換できます（1 枚 " + NENGA_FEE + " 円の手数料）。", 5200); return; }
     if(id === "nenga_w"){ toast(pst ? "書いた年賀状は、郵便局の郵便の窓口で出せます（今出すと、" + nengaWhen(md, today) + "）。" : "書いた年賀状は、" + mdTxt(NY.p0) + "から郵便局で出せます。" + mdTxt(NY.d1) + "までに出すと 1 月 1 日に届きます（目安）。", 4800); return; }
     if(!(place && place.kind === "home")){ toast("年賀はがきは、家で書きましょう。", 3600); return; }
     const N = nyc(today), pool = nengaPool(), w = P.inv.find(v => v.id === "nenga_w"), used = N.w.slice(), n = e.n, to = [];
@@ -5569,14 +5569,14 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function nengaDay(d, m, dd){ const md = m * 100 + dd, yr = nyYear(d), out = [], at = d === dayIdx() ? "" : (m + "月" + dd + "日に");
     if(md === 101 && !(P.ev && P.ev["ny:" + yr])){ P.ev = P.ev || {}; P.ev["ny:" + yr] = 1; const N = nyc(d), got = ["母"];
       for(const s of N.sent) if(!s.r && s.arr <= d && !got.includes(s.to)) got.push(s.to);
-      N.got = got.slice(); moodAdd(Math.min(12, 3 * got.length)); out.push(at + "年賀状が " + got.length + " 通届きました（" + nameList(got) + "）"); if(got.length >= 2) memAdd("年賀状", "岡山で年賀状をやりとりした", d); }
+      N.got = got.slice(); moodAdd(Math.min(12, 3 * got.length)); out.push(at + "年賀状が " + got.length + " 通届きました（" + nameList(got) + "）"); if(got.length >= 2){ P.ev["nymem:" + yr] = 1; memAdd("年賀状", "岡山で年賀状をやりとりした", d); } }
     const N = P.nyc;
     if(N && N.y === yr && md > 101 && md <= 131){ const late = []; for(const s of N.sent){ if(N.got.includes(s.to)) continue; if(delivDay(s.arr + 2) <= d) late.push(s.to); }
-      if(late.length){ N.got.push(...late); moodAdd(Math.min(8, 2 * late.length)); out.push(at + "年賀状が届きました（" + nameList(late) + "）"); } }
+      if(late.length){ N.got.push(...late); moodAdd(Math.min(8, 2 * late.length)); out.push(at + (md > NY.p1 ? "年賀状の返事が、寒中見舞いとして届きました（" : "年賀状が届きました（") + nameList(late) + "）"); P.ev = P.ev || {}; if(N.got.length >= 2 && !P.ev["nymem:" + yr]){ P.ev["nymem:" + yr] = 1; memAdd("年賀状", "岡山で年賀状をやりとりした", d); } } }
     if(md === NY.p1 + 1){ const c = (P.inv || []).filter(v => v.id === "nenga" || v.id === "nenga_w").reduce((a, v) => a + v.n, 0); if(c) out.push(at + "1 月 7 日で年賀状の時期が終わりました。書いた年賀状は 1 月 15 日まで、ふつうのはがきとして出せます。使わなかった年賀はがきも、ふつうのはがきとして使えます。このゲームでは 1 月 16 日から郵便局の窓口で交換します（1 枚 " + NENGA_FEE + " 円の手数料）"); }
     if(md === NY.s1 + 1){ const left = (P.inv || []).filter(v => v.id === "nenga" || v.id === "nenga_w"); if(left.length){ const c = left.reduce((a, v) => a + v.n, 0); P.inv = P.inv.filter(v => !left.includes(v)); const o = P.inv.find(v => v.id === "nenga_old"); if(o) o.n += c; else P.inv.push({ id:"nenga_old", n:c }); } }
     if(md === NY.kuji && N && N.y === yr && !N.kuji && N.got.length){ N.kuji = true; const n = N.got.length, hit = Array.from({ length:n }).some(() => Math.random() < 0.02);
-      out.push(at + "お年玉付き年賀はがきの当せん番号が発表されました（発表日は目安）。" + (hit ? "届いた 1 枚が 3 等（お年玉切手シート）に当たりました！" : "届いた " + n + " 枚は、今年は外れでした")); if(hit){ moodAdd(8); memAdd("お年玉くじ", "切手シートが当たった", d); } }
+      out.push(at + "お年玉付き年賀はがきの当せん番号が発表されました（発表日は目安）。" + (hit ? "届いた 1 枚が 3 等（お年玉切手シート）に当たりました" : "届いた " + n + " 枚は、今年は外れでした")); if(hit){ moodAdd(8); memAdd("お年玉くじ", "切手シートが当たった", d); } }
     return out.join("。"); }
   let clv = null;   // 診療所での今回の受診（受付 → wait → called → pay → done）
   function clinicAct(k){
@@ -5805,7 +5805,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       navTick(dt); if(extG && !extG.visible) extG.visible = true;
       if(d1On()){ d1T += dt; if(d1T > 0.2){ d1T = 0; if(w && door && P.d1.from === "eki" && !P.d1.done.arrive && Math.hypot(w.x - door.x, w.z - door.z) < 12) d1("arrive"); d1Render(false); } }
       const nearHome = !!(w && door && !Walk.life.busy && Math.hypot(w.x - door.x, w.z - door.z) < 2.4);
-      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : nearShop.kind === "clinic" ? "（休診中）" : nearShop.kind === "post" ? (postDayOff(nearShop) ? "（休み）" : "（時間外）") + (P.inv.some(v => v.id === "nenga_w") && nengaPost(dayIdx()) ? "・前のポストに出せます" : "") : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "chika" ? "へ下りる" : nearSpot.kind === "shrine" ? "でお参りする" : nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : nearCar() ? "車に乗って出かける" : "";
+      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : nearShop.kind === "clinic" ? "（休診中）" : nearShop.kind === "post" ? (postDayOff(nearShop) ? "（休み）" : "（時間外）") + (P.inv.some(v => v.id === "nenga_w") && nengaPost(boxDay()) ? "・前のポストに出せます" : "") : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "chika" ? "へ下りる" : nearSpot.kind === "shrine" ? "でお参りする" : nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : nearCar() ? "車に乗って出かける" : "";
       if(p._lab !== lab){ p._lab = lab; p.innerHTML = "<kbd>F</kbd>" + esc(lab); }
       if(p.hidden === !!lab) p.hidden = !lab;
       autoT += dt; if(autoT > 120){ autoT = 0; save("auto"); }
