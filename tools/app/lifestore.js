@@ -269,6 +269,15 @@ const LifeStore = (() => {
     const drinkFill = (F, k, y, len, dep, gap) => { if(k === 4) row(F, y, len, dep, gap, [["pet2", 0], ["pet2", 1], ["pet2", 2], ["pet2", 3]], 3, 4); else if(k === 0) row(F, y, len, dep, gap, CANS.map((_, i) => ["can", i]), 4, 6); else row(F, y, len, dep, gap, DRINK.map((_, i) => ["pet", (i + k * 3) % DRINK.length]), 3, 5); };
     const R = (kind2, from, n) => Array.from({ length:n || N[kind2] }, (_, i) => [kind2, (from + i) % N[kind2]]);
 
+    // v290: 棚の入口側の端（エンド）に特売の台と札。本物のスーパーは端に目玉の品を積む
+      const endcap = (x, zEnd, cat, list, fac, deep, opt, pop, price) => { const F = { x, z:zEnd + 0.25, ry:0 }, w = 1.0, dep = 0.45, hh = 1.4;
+        inF(F, w, 0.1, dep, 0, 0.05, 0, dark); inF(F, w, hh, 0.03, 0, hh / 2, -dep / 2, peg); inF(F, 0.03, hh, dep, -w / 2, hh / 2, 0, metal); inF(F, 0.03, hh, dep, w / 2, hh / 2, 0, metal);
+        for(let k = 0; k < 4; k++){ const y = 0.12 + k * 0.32; inF(F, w - 0.06, 0.02, dep - 0.04, 0, y, 0, metal); inF(F, w - 0.06, 0.035, 0.01, 0, y + 0.005, dep / 2 + 0.005, railFor(w - 0.06));
+          row(shift(F, -dep / 2 + 0.02), y + 0.012, w - 0.12, dep - 0.06, 0.28, list, fac, deep, opt); }
+        const t = once("t:pop" + pop + price, () => canvasTex(320, 112, (q, cw, ch) => { q.fillStyle = "#ffe14d"; q.fillRect(0, 0, cw, ch); q.fillStyle = "#e01e1e"; q.fillRect(0, 0, cw, 34); fitText(q, pop, cw / 2, 18, cw - 16, 26, "#ffffff"); fitText(q, price, cw / 2, 74, cw - 20, 52, "#e01e1e", "900"); }));
+        const m = new T.Mesh(new T.PlaneGeometry(0.92, 0.32), new T.MeshBasicMaterial({ map:t })); m.position.set(F.x, hh + 0.2, F.z + 0.02); g.add(m);
+        inF(F, 0.02, 0.22, 0.02, -0.44, hh + 0.05, 0, metal); inF(F, 0.02, 0.22, 0.02, 0.44, hh + 0.05, 0, metal);
+        colF(F, w, dep); acts.push({ k:"shelf", cat, lab:(CATS[cat] || "") + "（特売）を見る", x:F.x, z:F.z + 0.9, r:0.9 }); };
     if(conv){
       doorCooler(-0.6, -D + 0.45, 7.5, 0, "drink", drinkFill);                                                    // 奥の壁: 飲み物
       openCase(-W2 + 0.42, -8.0, 6.4, Math.PI / 2, "bento", [[R("bento", 0), 2, 2, { stack:2 }], [R("bento", 3), 2, 2, { stack:2 }], [R("oni", 0), 3, 3, { tilt:-0.5 }], [R("sand", 0), 2, 3, { tilt:-0.3 }]]);   // 左の壁: 弁当・おにぎり
@@ -393,6 +402,10 @@ const LifeStore = (() => {
         sg("pharm", 0.8, 0.5, (q, w2, h2) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, w2, h2); fitText(q, "薬剤師がいます", w2 / 2, h2 * 0.35, w2 - 10, Math.round(h2 * 0.2), "#2e7d32"); fitText(q, "お薬の相談はお気軽に", w2 / 2, h2 * 0.7, w2 - 10, Math.round(h2 * 0.14), "#333"); }, -W2 + 2.4, 1.5, -D + 1.29, 0); }
       staff.push({ x:-W2 + 1.6, z:-D + 1.05, yaw:0, seed:Math.floor(rnd() * 900) + 71, sex:"f" });
       acts.push({ k:"shelf", cat:"rx", lab:"調剤の受付で聞く", x:-W2 + 1.6, z:-D + 2.4, r:1.0 });
+      endcap(-3.6, -6.0, "cosme", R("cos", 0), 3, 2, null, "季節のおすすめ", "保湿ケア");
+      endcap(-1.2, -6.0, "snack", R("bag", 1), 3, 2, null, "お買い得", "98円");
+      endcap(1.2, -6.0, "drink", R("pet", 2), 4, 3, null, "ケース買い", "1本 78円");
+      endcap(3.6, -6.0, "med", R("med", 0), 3, 2, { stack:2 }, "かぜの季節に", "早めの対策");
     } else {
       // スーパー: 入口を入ると野菜・果物。左の手前から奥へ 野菜の冷蔵 → 魚 → 肉（奥の壁）→ 総菜（右の奥）→ 牛乳・豆腐（右の壁）
       produceTable(-3.2, -3.4, 3.4, 1.1, [{ n:"キャベツ", k:"cabbage", p:198 }, { n:"たまねぎ", k:"onion", p:258, layers:2, crate:0xb89060 }, { n:"トマト", k:"tomato", p:298, layers:2 }]);
@@ -411,15 +424,6 @@ const LifeStore = (() => {
                  ["noodle", "snack", (F, k, y, l, d, gp) => row(F, y, l, d, gp, R("cup", k), 3, 3, { stack:2 }), (F, k, y, l, d, gp) => row(F, y, l, d, gp, R("bag", k * 2), 3, 2)],
                  ["drink", "goods", (F, k, y, l, d, gp) => k < 2 ? row(F, y, l, d, gp, R("pet2", k), 3, 3) : row(F, y, l, d, gp, R("pet", k * 2), 4, 4), (F, k, y, l, d, gp) => row(F, y, l, d, gp, R("goods", k * 2), 3, 2)]];
       G.forEach((q, i) => gondola(-2.4 + i * 3.0, -14.5, 7.0, Math.PI / 2, 1.65, 5, q[2], q[3], q[0], q[1]));
-      // v290: 棚の入口側の端（エンド）に特売の台と札。本物のスーパーは端に目玉の品を積む
-      const endcap = (x, zEnd, cat, list, fac, deep, opt, pop, price) => { const F = { x, z:zEnd + 0.25, ry:0 }, w = 1.0, dep = 0.45, hh = 1.4;
-        inF(F, w, 0.1, dep, 0, 0.05, 0, dark); inF(F, w, hh, 0.03, 0, hh / 2, -dep / 2, peg); inF(F, 0.03, hh, dep, -w / 2, hh / 2, 0, metal); inF(F, 0.03, hh, dep, w / 2, hh / 2, 0, metal);
-        for(let k = 0; k < 4; k++){ const y = 0.12 + k * 0.32; inF(F, w - 0.06, 0.02, dep - 0.04, 0, y, 0, metal); inF(F, w - 0.06, 0.035, 0.01, 0, y + 0.005, dep / 2 + 0.005, railFor(w - 0.06));
-          row(shift(F, -dep / 2 + 0.02), y + 0.012, w - 0.12, dep - 0.06, 0.28, list, fac, deep, opt); }
-        const t = once("t:pop" + pop + price, () => canvasTex(320, 112, (q, cw, ch) => { q.fillStyle = "#ffe14d"; q.fillRect(0, 0, cw, ch); q.fillStyle = "#e01e1e"; q.fillRect(0, 0, cw, 34); fitText(q, pop, cw / 2, 18, cw - 16, 26, "#ffffff"); fitText(q, price, cw / 2, 74, cw - 20, 52, "#e01e1e", "900"); }));
-        const m = new T.Mesh(new T.PlaneGeometry(0.92, 0.32), new T.MeshBasicMaterial({ map:t })); m.position.set(F.x, hh + 0.2, F.z + 0.02); g.add(m);
-        inF(F, 0.02, 0.22, 0.02, -0.44, hh + 0.05, 0, metal); inF(F, 0.02, 0.22, 0.02, 0.44, hh + 0.05, 0, metal);
-        colF(F, w, dep); acts.push({ k:"shelf", cat, lab:(CATS[cat] || "") + "（特売）を見る", x:F.x, z:F.z + 0.9, r:0.9 }); };
       endcap(-2.4, -11.0, "rice", R("food", 1), 3, 2, { stack:2 }, "本日の特売", "198円");
       endcap(0.6, -11.0, "noodle", R("cup", 2), 3, 3, { stack:2 }, "お買い得", "3コ 298円");
       endcap(3.6, -11.0, "drink", R("pet2", 0), 3, 2, null, "まとめ買い", "2本 248円");
