@@ -33,11 +33,11 @@ const LifeStore = (() => {
       if(night){ const sp = x.createLinearGradient(0, 0, 0, Y(3.4)); sp.addColorStop(0, "rgba(255,236,200,0.55)"); sp.addColorStop(1, "rgba(255,236,200,0)"); x.fillStyle = sp; x.fillRect(0, 0, w, Y(3.4)); } });   // 夜は店の明かりが歩道を照らす
     t.wrapS = T.RepeatWrapping; t.repeat.set(32, 1); return t; }); }
   function streetFace(night, v){ return once("t:sf" + (night ? "n" : "d") + v, () => { const t = canvasTex(1024, 512, (x, w, h) => {
-    let sd = 11 + v * 977; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647, my = h / 38, Y = (m) => h - m * my;   // 横 70m・縦 40m（下が地面。近くから見上げても空の背景が見えない高さ）
+    let sd = 11 + v * 977, sl = 29 + v * 613; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647, rl = () => (sl = (sl * 16807) % 2147483647) / 2147483647, my = h / 38, Y = (m) => h - m * my;   // 横 70m・縦 40m（下が地面。近くから見上げても空の背景が見えない高さ）
     const sky = x.createLinearGradient(0, 0, 0, Y(8)); sky.addColorStop(0, night ? "#0a0f1a" : "#7fb0dc"); sky.addColorStop(1, night ? "#1c2434" : "#d5e5ee"); x.fillStyle = sky; x.fillRect(0, 0, w, Y(0));
     for(let bx = -10; bx < w; ){ const bw = (7 + r() * 9) * w / 70, ht = 6 + r() * 9 + (v === 2 ? 3 : 0), top = Y(ht); const tone = night ? 24 + r() * 20 : 140 + r() * 80, tint = r() < 0.3 ? 0.9 : 1;
       x.fillStyle = "rgb(" + (tone | 0) + "," + ((tone * 0.97) | 0) + "," + ((tone * 0.92 * tint) | 0) + ")"; x.fillRect(bx, top, bw - 2, Y(0) - top);
-      for(let fy = 3.6; fy < ht - 1.2; fy += 3) for(let wx = bx + 5; wx < bx + bw - 12; wx += 13){ x.fillStyle = night ? (r() < 0.5 ? "rgba(255,210,150," + (0.55 + r() * 0.35) + ")" : "#161a22") : "rgba(60,80,100," + (0.5 + r() * 0.25) + ")"; x.fillRect(wx, Y(fy + 1.5), 8, 1.4 * my); }
+      for(let fy = 3.6; fy < ht - 1.2; fy += 3) for(let wx = bx + 5; wx < bx + bw - 12; wx += 13){ x.fillStyle = night ? (rl() < 0.5 ? "rgba(255,210,150," + (0.55 + rl() * 0.35) + ")" : "#161a22") : "rgba(60,80,100," + (0.5 + rl() * 0.25) + ")"; x.fillRect(wx, Y(fy + 1.5), 8, 1.4 * my); }
       x.fillStyle = night ? (r() < 0.65 ? "#f3ddaa" : "#33343a") : (r() < 0.5 ? "#4d5a66" : "#6b5c4c"); x.fillRect(bx + 3, Y(3.0), bw - 8, 2.6 * my);   // 1 階の店先
       x.fillStyle = ["#c0392b", "#1d5fb8", "#2f8f57", "#e0a030", "#6a4a9a"][(r() * 5) | 0]; x.fillRect(bx + 3, Y(3.4), bw - 8, 0.4 * my);   // 店の帯
       bx += bw; }
@@ -201,7 +201,7 @@ const LifeStore = (() => {
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; }
   function aoPass(g, col, W2, D, H){ const fm = new T.MeshBasicMaterial({ map:aoSoftTex(), color:0x000000, transparent:true, opacity:0.5, depthWrite:false, side:T.DoubleSide, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 }); fm.userData.ao = true;
     for(const c of col){ const w = c.x1 - c.x0, d = c.z1 - c.z0; if(!(w > 0.05 && d > 0.05) || w > 2 * W2 - 0.3 && d > D - 1) continue;
-      const m = new T.Mesh(softGeo(w, d, 0.38), fm); m.position.set((c.x0 + c.x1) / 2, 0.004, (c.z0 + c.z1) / 2); m.renderOrder = 1; g.add(m); }
+      const sgq = softGeo(w, d, 0.38); sgq.userData.free = true; const m = new T.Mesh(sgq, fm); m.position.set((c.x0 + c.x1) / 2, 0.004, (c.z0 + c.z1) / 2); m.renderOrder = 1; g.add(m); }
     const plane = new T.PlaneGeometry(1, 1), wm = aoMat("base", 0.32), cm = aoMat("top", 0.14);
     for(const [len, x, z, ry] of [[2 * W2, 0, -D + 0.005, 0], [D, -W2 + 0.005, -D / 2, Math.PI / 2], [D, W2 - 0.005, -D / 2, -Math.PI / 2]]){
       const a = new T.Mesh(plane, wm); a.scale.set(len, 0.55, 1); a.position.set(x, 0.275, z); a.rotation.y = ry; a.renderOrder = 1; g.add(a);
@@ -679,7 +679,7 @@ const LifeStore = (() => {
     box(1.1, 0.26, 0.06, -2.2, 2.4, -D + 0.04, darkM); sign("call", 1.04, 0.2, (q, cw, ch) => { q.fillStyle = "#101418"; q.fillRect(0, 0, cw, ch); fitText(q, "診察中  12 番  ・  次  13 番", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.5), "#ffb43c"); }, -2.2, 2.4, -D + 0.075, 0, 0.6);
     box(1.0, 0.6, 0.05, 2.6, 2.0, -D + 0.05, darkM); sign("tv", 0.94, 0.54, (q, cw, ch) => { const gr = q.createLinearGradient(0, 0, 0, ch); gr.addColorStop(0, "#6fa7d8"); gr.addColorStop(1, "#bfe0c7"); q.fillStyle = gr; q.fillRect(0, 0, cw, ch); q.fillStyle = "rgba(255,255,255,.85)"; q.fillRect(cw * 0.08, ch * 0.62, cw * 0.84, ch * 0.26); fitText(q, "手洗い・うがいで かぜ予防", cw / 2, ch * 0.75, cw * 0.8, Math.round(ch * 0.1), "#225"); }, 2.6, 2.0, -D + 0.085, 0, 0.5);
     /* 左の壁: 掲示物・雑誌の棚・ウォーターサーバー・トイレの扉・空気清浄機 */
-    const notes = [["インフルエンザ予防接種", h && h.flu === false ? "10 月 15 日から\n受け付けます" : "受付中（目安 3,800 円）", "#2f6fa8"], ["発熱のある方は", "受付でお申し出ください", "#c0392b"], ["お薬手帳を", "お持ちください", "#2f8f57"], ["診療時間", (h && h.hours) || "午前 9:00〜12:30\n午後 15:00〜18:00", "#6a4a9a"]];
+    const notes = [["インフルエンザ予防接種", h && h.flu === false ? "次のシーズンは\n10 月 15 日から" : "受付中（目安 3,800 円）", "#2f6fa8"], ["発熱のある方は", "受付でお申し出ください", "#c0392b"], ["お薬手帳を", "お持ちください", "#2f8f57"], ["診療時間", (h && h.hours) || "午前 9:00〜12:30\n午後 15:00〜18:00", "#6a4a9a"]];
     notes.forEach((n, i) => sign("nt" + i, 0.42, 0.58, (q, cw, ch) => { q.fillStyle = "#fffdf6"; q.fillRect(0, 0, cw, ch); q.strokeStyle = "#8f897c"; q.lineWidth = Math.max(3, cw * 0.025); q.strokeRect(1, 1, cw - 2, ch - 2); q.fillStyle = n[2]; q.fillRect(0, 0, cw, ch * 0.2); { let fz = Math.round(ch * 0.09); q.font = "bold " + fz + "px " + JP; const mw = q.measureText(n[0]).width; if(mw > cw - 10) fz = Math.floor(fz * (cw - 10) / mw); fitText(q, n[0], cw / 2, ch * 0.1, cw - 8, fz, "#ffffff"); } q.font = "bold " + Math.round(ch * 0.08) + "px " + JP; q.fillStyle = "#222"; q.textAlign = "center"; q.textBaseline = "middle"; const ls = String(n[1]).split("\n"); const fs0 = Math.round(ch * 0.08); ls.forEach((t, k) => { q.font = "bold " + fs0 + "px " + JP; const mw = q.measureText(t).width; if(mw > cw - 14) q.font = "bold " + Math.floor(fs0 * (cw - 14) / mw) + "px " + JP; q.fillText(t, cw / 2, ch * (0.36 + k * 0.13)); }); q.fillStyle = "rgba(0,0,0,.08)"; for(let k = ls.length; k < 4; k++) q.fillRect(cw * 0.12, ch * (0.36 + k * 0.13), cw * 0.76, 4); }, -W2 + 0.02, 1.55, -2.2 - i * 0.62, Math.PI / 2, 0.38));
     box(0.32, 1.1, 0.8, -W2 + 0.18, 0.55, -5.6, woodL, true); for(let i = 0; i < 3; i++) for(let k = 0; k < 3; k++) box(0.02, 0.26, 0.2, -W2 + 0.35, 0.3 + i * 0.34, -5.85 + k * 0.25, C([0xd2553c, 0x3a76b8, 0xe9c14a, 0x6aa84f][(i + k) % 4], { em:0.2 }));
     box(0.3, 1.1, 0.3, -W2 + 0.2, 0.55, -6.6, whiteM, true); cyl(0.12, 0.12, 0.38, -W2 + 0.2, 1.29, -6.6, C(0x9fd0f0, { transparent:true, opacity:0.75, em:0.3 }), 16);
@@ -1058,6 +1058,6 @@ const LifeStore = (() => {
     g.children.forEach((c, i) => { c.position.set((i - 1.5) * 0.002, 0, 0); c.scale.setScalar(0.001); c.frustumCulled = false; }); return g; }
   // v296: 店を出た時に、その時だけ作った形（箱・板・筒）を GPU から片付ける。使い回しの形・材質・人の形には触れない
   const FREE_T = new Set(["BoxGeometry", "PlaneGeometry", "CylinderGeometry"]);
-  function freeG(g){ if(!g) return; const keep = new Set(cache.values()); g.traverse(o => { const q = o.geometry; if(o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && q && FREE_T.has(q.type) && !keep.has(q)) q.dispose(); }); }
+  function freeG(g){ if(!g) return; const keep = new Set(cache.values()); g.traverse(o => { const q = o.geometry; if(o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && q && (FREE_T.has(q.type) || q.userData.free) && !keep.has(q)) q.dispose(); }); }
   return { build, buildMall, buildEat, buildClinic, buildPost, brandOf, warm, streetSet, freeG };
 })();
