@@ -14013,6 +14013,7 @@ const RailEnv = (() => {
       if(!opt.setY) return false; const ry = Y[s], k = K[s]; let lo = 1e9, hi = -1e9; const V = [vtx(t, 0), vtx(t, 1), vtx(t, 2)];
       for(const v of V){ get(v, A); lo = Math.min(lo, A[1] - ry); hi = Math.max(hi, A[1] - ry); }
       if(lo >= 3.0){ const ty = ry + TOPR[k]; for(const v of V){ get(v, A); if(A[1] < ty) moveTo(v, ty); } stat.raise = (stat.raise || 0) + 1; didUp = true; note("raise", X[s], Z[s]); return !retest(t); }
+      if(opt.raiseOnly) return true;   // v292: 持ち上げるだけ（JR の高架の下面）。ほかは触らない
       if(hi <= 1.6){ const ty = ry + 0.28; for(const v of V){ get(v, A); if(A[1] > ty) moveTo(v, ty); } stat.sink = (stat.sink || 0) + 1; didDown = true; note("sink", X[s], Z[s]); return !retest(t); }
       return false; };
     // 持ち上げ・下げた物は、線路の幅（空間の幅 +2m）の中の頂点を全部そろえる（当たった三角形の頂点だけ動かすと、橋の桁の面がぎざぎざになる）
@@ -14028,7 +14029,7 @@ const RailEnv = (() => {
             if(didDown && dy <= 1.6){ to = ry + 0.28; break; } } }
         if(to !== null) for(const v of vs) opt.setY(v, to); }
     };
-    if(!opt.obj && !opt.bldg){ let n = 0; for(let i = 0; i < hit.length; i++){ if(fix(hit[i], hs[i])) continue; kill(hit[i]); n++; note("kill", X[hs[i]], Z[hs[i]]); } even(); return n + 1; }
+    if(!opt.obj && !opt.bldg){ let n = 0; for(let i = 0; i < hit.length; i++){ if(fix(hit[i], hs[i]) || opt.raiseOnly) continue; kill(hit[i]); n++; note("kill", X[hs[i]], Z[hs[i]]); } even(); return n + 1; }
     // 物ごと: 同じ位置の頂点でつながる三角形
     const id = new Map(), par = [], tv = new Int32Array(nt * 3);
     const f = i => { while(par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; };
@@ -14064,7 +14065,8 @@ const RailEnv = (() => {
     const nt = Math.floor(nv / 3), vt = (t, d) => t * 3 + d; let n0 = 0;
     if(lay === "bldg") n0 = wide(KBB, () => cutTris(nt, vt, get, kill, { bldg: true, keepWhole: inStation, onlyWhole: true }));   // v292
     else if(small) n0 = wide(KBW, () => cutTris(nt, vt, get, kill, { obj: true, onlyWhole: true }));
-    return n0 + cutTris(nt, vt, get, kill, { obj: small, bldg: lay === "bldg", keepWhole: lay === "bldg" ? inStation : null, setY });
+    // v292: 残りも建築限界の幅で（駅の設備＝電停だけは車両の幅）。建物の屋根・道路の端・橋の壁が車体の 1m 横に残っていた
+    return n0 + wide(lay === "stop" ? KB : lay === "bldg" ? KBB : KBW, () => cutTris(nt, vt, get, kill, { obj: small, bldg: lay === "bldg", keepWhole: lay === "bldg" ? inStation : null, setY }));
   }
   // 岡山駅の駅舎（RailCut と同じ範囲）は 1 棟ごとには消さない
   const inStation = (x, z) => { const u = (x + 150) * -0.4843 + (z + 50) * 0.8749, v = (x + 150) * 0.8749 + (z + 50) * 0.4843; return u > -330 && u < 150 && v > -95 && v < 32; };
@@ -14141,6 +14143,8 @@ const RailEnv = (() => {
   const CHUNK = new Set(["bldg", "road", "mark", "bridge", "frn", "cat", "veg", "stop", "signal", "skirt", "cutface", "brail", "arcade", "tunnel", "lmcap"]);
   const WIDE_OBJ = /^(streetprops|shopsigns|shopfronts|roofprops|walldetail|edgewall|Line|pwires|streetlamps)$/;
   const railOwn = (o) => { let p = o; while(p.parent && p.parent !== scene) p = p.parent; return /^(jx|okayamaStation)/.test(p.name || ""); };   // JX・岡山駅の物（ホームの物）は車両の幅で。JR の架線柱・橋脚（一つずつ置いた物）は建築限界の幅で（隣の線路の 1.6m の所に立つ柱があった）
+  const STNISH = /^(jrstn|stakit|stop|okayamaStation)/;
+  const stnAnc = (o) => { for(let p = o, k = 0; p && k < 6; k++, p = p.parent) if(p.name && STNISH.test(p.name)) return true; return false; };
   const SMALL = /^(streetprops|shopsigns|shopfronts|roofprops|walldetail|edgewall|roadcap|roadhole|liftwall|liftdeck|bridgekit|Line|pwires)$/;
   // 調べる物: 街（world）と、名前で分かる動かない物（JR・JX の線路と駅、外側の地形、山陽道、電停の上屋・看板など）。JR の列車（trains の g）は除く
   const ROOT = /^(jr|jx|outer_|farTerrain|mwlot_|road$|streetprops|shopsigns|shopfronts|okayamaStation|railTun|streetlamps)/;
@@ -14171,9 +14175,10 @@ const RailEnv = (() => {
         if(wide(KBW, () => lowerTerrain(P.array, g.index.array))){ P.needsUpdate = true; if(nm !== "ground") g.computeVertexNormals(); g.computeBoundingSphere(); } return; }
       if(/^(outer_|farTerrain$|ground$)/.test(nm)){ if(wide(KBW, () => lowerMesh(o))){ P.needsUpdate = true; g.computeBoundingSphere(); } return; }   // v292: 索引の無い地面・位置をずらした地形タイルも下げる（線路の上に地面が 2m かぶっていた: 吉備線・山陽線の街の地面、新幹線の切り通し）
       if(nm === "jrstn") wide(KBW, () => cutMesh(o, { obj: true, onlyWhole: true }));   // v292: 駅のホームの柵・看板・柱で、線路の脇に空けておく幅に入る物は 1 個ごと
-      if(jrStatic(o)){ ONLYJX = 1; try { cutMesh(o, {}); } finally { ONLYJX = 0; } return; }
+      if(jrStatic(o)){ ONLYJX = 1; try { cutMesh(o, {}); wide(KBW, () => cutMesh(o, { raiseOnly: true })); } finally { ONLYJX = 0; } return; }   // v292: 新幹線の高架の下面が在来線（広域）の架線のすぐ上（5.0m）だった → 少し持ち上げる
       if(WIDE_OBJ.test(nm)) wide(KBW, () => cutMesh(o, { obj: true, onlyWhole: true }));   // v292: 看板・屋上の物・壁の飾り・電線は建築限界の幅で 1 個ごと
-      cutMesh(o, { obj: SMALL.test(nm) || nm === "" });
+      if(railOwn(o) || stnAnc(o)) cutMesh(o, { obj: SMALL.test(nm) || nm === "" });
+      else wide(KBW, () => cutMesh(o, { obj: SMALL.test(nm) || nm === "" }));   // v292: 橋・道路・壁も建築限界の幅で（駅の設備は車両の幅）
     } catch(e){ if(!proc.err){ proc.err = 1; console.warn("railenv proc", nm, e); } }
   }
   // 毎コマ呼ぶ（新しい物を探すのは 0.7 秒ごと、1 コマに使う時間は 4ms まで。読み込み中は 40ms）
