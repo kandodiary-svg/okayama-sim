@@ -771,7 +771,7 @@
 "閉そく 進行": "Block: Proceed",
 "閉そく 停止": "Block: Stop",
 "引上線に停車。D で運転台を交換します": "Stopped on the siding. Press D to change cabs",
-"ホーム内です。ドアを開けられます（D）": "In the platform. You can open the doors (D)",
+"ホーム内です。ドアを開けられます（D）": "At the platform. You can open the doors (D)",
 "快適": "Comfort",
 "発車準備": "Ready to depart",
 "走行中": "Running",
@@ -3835,11 +3835,11 @@
 ],
 [
 "^ホーム内です。ドアを開けられます（D）　目標まで (-?[\\d.]+) m$",
-"In the platform. You can open the doors (D)  $1 m to the mark"
+"At the platform. You can open the doors (D)  $1 m to the mark"
 ],
 [
 "^ホーム内（停止目標まで (-?[\\d.]+) m）$",
-"In the platform ($1 m to the stop mark)"
+"At the platform ($1 m to the stop mark)"
 ],
 [
 "^停止位置まで ([\\d.]+) m$",
@@ -5111,7 +5111,7 @@
 ],
 [
 "^ホーム内です。ドアを開けられます（D）　目標を ([\\d.]+) m 過ぎています$",
-"In the platform. You can open the doors (D)  $1 m past the mark"
+"At the platform. You can open the doors (D)  $1 m past the mark"
 ],
 [
 "^ドアを開けられます（D）　目標まで (-?[\\d.]+) m$",
@@ -5123,7 +5123,7 @@
 ],
 [
 "^ホーム内（停止目標を ([\\d.]+) m 過ぎています）$",
-"In the platform ($1 m past the stop mark)"
+"At the platform ($1 m past the stop mark)"
 ],
 [
 "^停止位置まで ([\\d.]+) m（ドアを開けられる所まで あと ([\\d.]+) m）$",
@@ -5152,6 +5152,22 @@
 [
 "^歩道に寄りすぎ（車道側へ ([\\d.]+) m）$",
 "Too close to the curb (move $1 m toward the road)"
+],
+[
+"^停止位置を過ぎています（ドアを開けられる所まで あと(\\d+)m）。$",
+"Past the stop position ($1 m until you can open the doors)."
+],
+[
+"^ドアを開けられる所を(\\d+)m 行き過ぎました。$",
+"Overran the door-opening zone by $1 m."
+],
+[
+"^停留所の枠に扉が入るまで進んでください（あと ([\\d.]+) m・歩道まで (-?[\\d.]+) m）。$",
+"Pull forward until the doors are inside the bus stop box ($1 m to go, $2 m from the curb)."
+],
+[
+"^停留所の枠を行き過ぎました（([\\d.]+) m・歩道まで (-?[\\d.]+) m）。$",
+"Overshot the bus stop box ($1 m, $2 m from the curb)."
 ]
 ]
 }
