@@ -893,8 +893,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
      光の数は変えない（強さと色だけなので、街のシェーダーの作り直しは起きない）。外に出たら元に戻す。
      中にいる間に時間帯が変わって Env が空の光を入れ直したら、その値を「戻す先」として覚え直す */
   const IN_SKY = { c:0xf4f1ea, g:0xb8b2a6, i:0.9 }; let skySave = null;
+  let envSave = undefined;
   function indoorLight(force){ if(typeof hemi === "undefined" || !hemi) return;
     const sky = (typeof SkyEnv !== "undefined") ? SkyEnv : null;
+    if(!place || place.realView){ if(envSave !== undefined){ if(scene.environment == null) scene.environment = envSave; envSave = undefined; } }
+    else if(envSave === undefined && scene.environment){ envSave = scene.environment; scene.environment = null; }   // v296: 店や家の中では外の空の映り込みを使わない（画質が高い時に部屋が白く明るすぎていた）
     if(!place){ if(skySave){ hemi.color.setHex(skySave.c); hemi.groundColor.setHex(skySave.g); hemi.intensity = skySave.i; skySave = null; } if(sky) sky.hold = false; if(typeof Post !== "undefined") Post.indoor = false; return; }
     if(typeof Post !== "undefined") Post.indoor = true;   // 夜の強いにじみを止める（白く飛ぶため）
     if(place.realView){ if(skySave){ hemi.color.setHex(skySave.c); hemi.groundColor.setHex(skySave.g); hemi.intensity = skySave.i; skySave = null; } if(sky) sky.hold = false; return; }   // v287: 窓の外は本物の町なので、空の光は外のまま
