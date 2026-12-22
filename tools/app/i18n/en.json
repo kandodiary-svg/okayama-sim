@@ -5182,10 +5182,6 @@
 "Overshot the bus stop (back up $1 m to open the doors, $2 m from the curb)."
 ],
 [
-"^バスを停留所の枠の中に入れてください（枠から ([\\d.]+) m 出ています）。$",
-"Bring the bus inside the bus stop box (it sticks out $1 m)."
-],
-[
 "^枠の中へ寄せる: ([\\d.]+) m$",
 "Move $1 m into the box"
 ],
