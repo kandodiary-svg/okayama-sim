@@ -2997,9 +2997,9 @@ const LifeStore = (() => {
     box(2 * W2 - 1.2, 0.72, 0.6, -0.6, 0.36, zc - 0.9, C(0xf1f1ee, { roughness:0.6, em:0.15 }));
     const wins = [["郵便", "#d7261e", -3.0], ["郵便", "#d7261e", -1.2], ["貯金・保険", "#2a7a3e", 0.8]];
     wins.forEach(([lab, colr, x], i) => { const a = box(0.01, 0.55, 1.2, 0, 0, 0, glass); a.rotation.y = Math.PI / 2; a.position.set(x, 1.33, zc - 0.12); a.renderOrder = 2;
-      sign("w" + i, 0.9, 0.3, (q, cw, ch) => { q.fillStyle = colr; q.fillRect(0, 0, cw, ch); fitText(q, lab, cw * 0.62, ch / 2, cw * 0.7, Math.round(ch * 0.5), "#ffffff"); q.fillStyle = "#fff"; q.beginPath(); q.arc(ch * 0.55, ch / 2, ch * 0.36, 0, 7); q.fill(); fitText(q, String(i + 1), ch * 0.55, ch / 2, ch * 0.6, Math.round(ch * 0.5), colr); }, x, 2.15, zc - 0.25);
+      sign("w" + i, 0.9, 0.3, (q, cw, ch) => { q.fillStyle = colr; q.fillRect(0, 0, cw, ch); fitText(q, lab, cw * 0.6 + ch * 0.25, ch / 2, cw - ch * 1.15, Math.round(ch * 0.46), "#ffffff"); q.fillStyle = "#fff"; q.beginPath(); q.arc(ch * 0.55, ch / 2, ch * 0.36, 0, 7); q.fill(); fitText(q, String(i + 1), ch * 0.55, ch / 2, ch * 0.6, Math.round(ch * 0.5), colr); }, x, 1.95, zc - 0.25);
       staff.push({ x, z:zc - 0.95, yaw:0, seed:Math.floor(rnd() * 900) + 211 + i, sex:rnd() < 0.5 ? "m" : "f" }); box(0.36, 0.26, 0.04, x + 0.35, 1.2, zc - 0.2, darkM); });
-    box(1.4, 0.3, 0.06, -1.2, 2.5, -D + 0.04, darkM); sign("num", 1.34, 0.24, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号  1 番 ▶ 27   2 番 ▶ 28", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.46), "#ffb43c"); }, -1.2, 2.5, -D + 0.075, 0, 0.6);
+    box(1.4, 0.3, 0.06, -1.2, 2.58, -D + 0.04, darkM); sign("num", 1.34, 0.24, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号  1 番 ▶ 27   2 番 ▶ 28", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.46), "#ffb43c"); }, -1.2, 2.58, -D + 0.075, 0, 0.6);
     acts.push({ k:"po_win", lab:"郵便の窓口（切手・はがき・年賀状を出す）", x:-2.1, z:zc + 0.75, r:0.95 });
     acts.push({ k:"po_bill", lab:"貯金の窓口（払込票を払う）", x:0.8, z:zc + 0.75, r:0.7 });
     /* 入口の右: 番号札の機械。右の壁: 記載台と、切手・はがき・レターパックの棚。年賀はがきの台 */
