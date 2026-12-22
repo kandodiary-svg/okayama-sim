@@ -1,5 +1,6 @@
 {
 "exact": {
+"ドアを開けられます（D）": "You can open the doors (D)",
 "ライト": "Lights",
 "最弱": "Lowest",
 "弱": "Low",
@@ -292,7 +293,7 @@
 "揺れ: 標準": "Shake: standard",
 "操作: W/↑ 前進　S/↓ 後退　A/← D/→ 旋回　Q/E 横移動　R・Space 上昇　F・C 下降　Shift 速く　V 視点（後ろ／操縦席／真下）　O 自動で街を周回　マウスのドラッグで見回し・ホイールで距離。画面のボタンでも操作できます。": "Controls: W/↑ forward  S/↓ back  A/← D/→ turn  Q/E strafe  R·Space climb  F·C descend  Shift faster  V view (behind / cockpit / straight down)  O auto tour of the city  Drag the mouse to look around, wheel for distance. You can also use the on-screen buttons.",
 "操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効きます。止まってから少し押し続けると R＝バックに入り、そのまま ↓ で下がる。↑ で止まって D に戻る）　R キー／画面の D・R でもギア切替　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって、押しっぱなしでも滑りにくい）　R ギア切替　V 視点（運転席視点では Q／E で左右・Z で後ろを見られ、画面のドラッグでも見回せます。曲がる向きへは自動で視線が動きます）　Space 急ブレーキ（サイドブレーキ）　Shift を押している間は従来の鋭い操作（ハンドルもブレーキも最初から全開。急な回避や練習用）　H 警笛。画面のハンドルは指で回せます。制限速度は幹線 60・準幹線と市道 50・細い道 40 または 30 km/h で、制限を 20 km/h 超えるまでは減点・注意しません。": "Controls: ↑/W accelerator  ↓/S brake (the longer you press, the harder it brakes; after stopping, keep pressing a little to shift into R = reverse, then ↓ backs up; ↑ stops you and returns to D)  R key / on-screen D·R also switch gear  ←→/A D steer (sharp turns at city speeds; the steering angle gets smaller at higher speeds, so it's hard to skid even when held)  R switch gear  V view (in the driver's view, Q/E look left/right and Z looks behind, and you can drag the screen to look around; your view turns automatically toward the turn)  Space hard brake (handbrake)  Hold Shift for the old sharp controls (full steering and brake from the start; for sudden evasion or practice)  H horn. The on-screen steering wheel can be turned with your finger. Speed limits are 60 on arterial roads, 50 on secondary and city roads, and 40 or 30 km/h on narrow roads; no penalty or warning until you exceed the limit by 20 km/h.",
-"操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効く）　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって滑りにくい）　Space 急ブレーキ　R 後退（R ギア。扉を閉めて止まったまま ↓ を 1 秒押し続けても R に入る。R では ↓ で下がり ↑ で止まる・↑ を押すと D に戻る）　Shift を押している間は従来の鋭い操作　F 扉の開閉　V 視点（運転席／後ろ）　H 警笛。前扉を停留所の標柱に合わせ、歩道に寄せて止めてから扉を開けます。降車ボタンが押されたり、待っている人がいる停留所は必ず停車。": "Controls: ↑/W accelerator  ↓/S brake (the longer you press, the harder it brakes)  ←→/A D steer (sharp turns at city speeds; the steering angle gets smaller at higher speeds, so it's hard to skid)  Space hard brake  R reverse (R gear; holding ↓ for 1 s while stopped with the doors closed also shifts into R; in R, ↓ backs up and ↑ stops; pressing ↑ returns to D)  Hold Shift for the old sharp controls  F open/close doors  V view (driver's seat / behind)  H horn. Line up the front door with the bus stop pole, pull in to the sidewalk and stop, then open the doors. Always stop where the stop button has been pressed or someone is waiting.",
+"操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効く）　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって滑りにくい）　Space 急ブレーキ　R 後退（R ギア。扉を閉めて止まったまま ↓ を 1 秒押し続けても R に入る。R では ↓ で下がり ↑ で止まる・↑ を押すと D に戻る）　Shift を押している間は従来の鋭い操作　F 扉の開閉　V 視点（運転席／後ろ）　H 警笛。前扉を停留所の標柱に合わせ、歩道に寄せて止めてから扉を開けます（路面の黄色い枠の中に車体の前から中扉までが入っていれば、標柱から少し離れていても開けられます）。降車ボタンが押されたり、待っている人がいる停留所は必ず停車。": "Controls: ↑/W accelerator  ↓/S brake (the longer you press, the harder it brakes)  ←→/A D steer (sharp turns at city speeds; the steering angle gets smaller at higher speeds, so it's hard to skid)  Space hard brake  R reverse (R gear; holding ↓ for 1 s while stopped with the doors closed also shifts into R; in R, ↓ backs up and ↑ stops; pressing ↑ returns to D)  Hold Shift for the old sharp controls  F open/close doors  V view (driver's seat / behind)  H horn. Line up the front door with the bus stop pole, pull in to the sidewalk and stop, then open the doors (if the bus from its front to the middle door is inside the yellow box on the road, you can open them even a little away from the pole). Always stop where the stop button has been pressed or someone is waiting.",
 "操作は路面電車と同じ: マスコン（在来線は力行 1〜4・新幹線は P1〜P13）・ブレーキ弁（在来線は B1〜B5・新幹線は B1〜B7、どちらも非常あり）・D でドア。停止位置に車両の先頭を合わせて停め、ドアを開けると到着。新幹線は 285km/h からの制動に約 4km 要るので、画面の「ブレーキ目安」より速度が高ければブレーキを。": "Controls are the same as the tram: master controller (conventional lines power 1–4, Shinkansen P1–P13), brake valve (conventional lines B1–B5, Shinkansen B1–B7, both with emergency), D for doors. Stop with the front of the train at the stop position and open the doors to arrive. The Shinkansen needs about 4km to stop from 285km/h, so brake if your speed is above the on-screen “brake guide”.",
 "操作ボタン": "Control buttons",
 "操作ボタン: 自動": "Control buttons: auto",
@@ -385,7 +386,7 @@
 "車で自由に走る": "Drive freely by car",
 "車・バス": "Car & bus",
 "車両": "Vehicle",
-"車両の先頭をホーム先端（白い停止目標線・標識）に合わせて止め、「ドア」または D キー（±3.5m 以内）。運転席視点では、左のマスコンと右のブレーキハンドルをドラッグして回せます。": "Stop with the front of the train at the end of the platform (white stop line/sign) and press “Door” or the D key (within ±3.5m). In the driver's view you can drag the master controller on the left and the brake handle on the right.",
+"車両の先頭をホーム先端（白い停止目標線・標識）に合わせて止め、「ドア」または D キー（停止目標が目安。目標の 3.5m 先から少し手前まで開けられ、在来線・新幹線は編成がホームに収まっていれば、もっと手前・先でも開けられます）。運転席視点では、左のマスコンと右のブレーキハンドルをドラッグして回せます。": "Stop with the front of the train at the end of the platform (white stop line/sign) and press “Door” or the D key (the stop mark is a guide: you can open them from 3.5m past the mark to a little short of it, and on JR lines and the Shinkansen further short of or past it as long as the whole train is at the platform). In the driver's view you can drag the master controller on the left and the brake handle on the right.",
 "車両の寸法: 9200形・3000形・路線バスの公表諸元。効果音: Freesound の CC0 素材（バスの上級者モードの操作音は kyles・Caitlin_100・13FPanska_Sychra_Petr・okpato123・buzkill・rabbydaw・brunoboselli・mincedbeats・trainyourworld・j1987・alaskajf・15HPanska_Ruttner_Jan・cookies+policy・bassmosphere・am7・fnakez・RutgerMuller・IndigoRay・micadoe・Aleksanterisuuri 各氏の素材。新幹線の停車中の車内音は Freesound の KoimeMatsuchiya 氏 #872228・#872230（Hikari Green Car 車内）、mycompasstv 氏 #474615（高速列車の車内）のうち使用分、いずれも CC0）。新幹線の走行音・高速時の轟音・「まもなく到着」のチャイムは制作者が用意した音源（出典・ライセンスを確認中）。在来線の車内の走行音・発車と停車の音・停車中の音・空気ブレーキの音・近くを通る列車の音・在来線のドア・路面電車のブザーは制作者が用意したフリー音源（効果音ラボ https://soundeffect-lab.info/ の素材を含む）。路面電車の走行音・発車と停車の音・降車ボタンのベルは月本國「てつおん素材」（https://gepponkoku.nation.jp/tetsuon/ ）の路面電車（吊り掛け駆動）と在来線（115系・701系・キハ110系）の音を切り出して使用。駅前〜西川緑道公園の主な建物（成通岡山ビル・新光ビル岡山・ICOTNICOT・明治安田生命岡山ビル・ワシントンホテルプラザ・リベールタワー・朝日生命ビル）と岡山駅東口の外観、グレースタワー・NTT クレド岡山（v56）、住友生命岡山ビル・アークホテル・天満屋・シンフォニービル・ライオンズタワー岡山表町・ユニバーサルホテル・アパホテル（v57）は、Wikimedia Commons の写真（DVMG・K.F.・ほっきー・ノボホショコロトソ・663highland（Grace tower01s3200.jpg、CC BY 2.5）ほか、CC BY / CC BY-SA。NTT クレドは「Okayama CRED.JPG」、v57 は「Sumitomo Life Okayama Building.jpg」「Ark Hotel Okayama.JPG」「Tenmaya Okayama.JPG」「Okayama Symphony Hall - panoramio.jpg」「Lions Tower Okayama Omotecho.jpg」「Okayama Ekimae Universal Hotel.JPG」「APA Hotel Okayama Eki Higashi-guchi.JPG」、v59 は「ANA Hotel Okayama - panoramio (1).jpg」）を参考に形・色・窓割りを合わせた（写真そのものは使っていない）。店名・看板は同じ写真資料と調査ガイドで確かめられたものだけを一般の書体の文字で入れた（ロゴのマークや独自の字形は写していない。写真の撮影年が古いものは現在と違う場合がある）": "Vehicle dimensions: published specs of the Type 9200, Type 3000 and route buses. Sound effects: CC0 material on Freesound (the bus Advanced mode control sounds are material by kyles, Caitlin_100, 13FPanska_Sychra_Petr, okpato123, buzkill, rabbydaw, brunoboselli, mincedbeats, trainyourworld, j1987, alaskajf, 15HPanska_Ruttner_Jan, cookies+policy, bassmosphere, am7, fnakez, RutgerMuller, IndigoRay, micadoe and Aleksanterisuuri; the Shinkansen interior sound while stopped uses parts of KoimeMatsuchiya's #872228 and #872230 (Hikari Green Car interior) and mycompasstv's #474615 (high-speed train interior) on Freesound, all CC0). The Shinkansen running sound, high-speed roar and “arriving shortly” chime are audio prepared by the creator (source and license being checked). Conventional-line interior running sounds, departure and stopping sounds, the standing-still sound, the air-brake sound, passing-train sounds, conventional-line doors and the tram buzzer are free audio prepared by the creator (including material from Sound Effect Lab, https://soundeffect-lab.info/). The tram running, departure and stopping sounds and the stop-request bell are cut from the streetcar (nose-suspended drive) sounds in Gepponkoku’s “Tetsuon” collection, and the JR line running, door and horn sounds from its Series 115, Series 701 and KiHa 110 recordings (https://gepponkoku.nation.jp/tetsuon/). The main buildings from the station to Nishigawa-Ryokudokoen (成通岡山ビル, Shinko Building Okayama, ICOTNICOT, Meiji Yasuda Life Okayama Building, Washington Hotel Plaza, Libere Tower, Asahi Life Building) and the Okayama Station East Exit exterior, Grace Tower and NTT Cred Okayama (v56), and Sumitomo Life Okayama Building, Ark Hotel, Tenmaya, Symphony Building, Lions Tower Okayama Omotecho, Universal Hotel and APA Hotel (v57) were matched in shape, color and window layout using Wikimedia Commons photos as reference (DVMG, K.F., ほっきー, ノボホショコロトソ, 663highland (Grace tower01s3200.jpg, CC BY 2.5) and others, CC BY / CC BY-SA. NTT Cred: “Okayama CRED.JPG”; v57: “Sumitomo Life Okayama Building.jpg”, “Ark Hotel Okayama.JPG”, “Tenmaya Okayama.JPG”, “Okayama Symphony Hall - panoramio.jpg”, “Lions Tower Okayama Omotecho.jpg”, “Okayama Ekimae Universal Hotel.JPG”, “APA Hotel Okayama Eki Higashi-guchi.JPG”; v59: “ANA Hotel Okayama - panoramio (1).jpg”) (the photos themselves are not used). Shop names and signs were added in a generic typeface only where confirmed by the same photos and survey guides (logo marks and custom lettering are not copied; where photos are old, they may differ from today)",
 "車内放送はシミュレーター用の音声です。実車の聞こえ方は、": "The onboard announcements are voices made for the simulator. For how the real vehicles sound,",
 "車種": "Vehicle type",
@@ -5107,6 +5108,102 @@
 [
 "^(.+?) を通過してしまいました（乗る人が待っていました・-40点）。$",
 "Passed $1 although people were waiting (-40 pts)."
+],
+[
+"^ホーム内です。ドアを開けられます（D）　目標を ([\\d.]+) m 過ぎています$",
+"In the platform. You can open the doors (D)  $1 m past the mark"
+],
+[
+"^ドアを開けられます（D）　目標まで (-?[\\d.]+) m$",
+"You can open the doors (D)  $1 m to the mark"
+],
+[
+"^ドアを開けられます（D）　目標を ([\\d.]+) m 過ぎています$",
+"You can open the doors (D)  $1 m past the mark"
+],
+[
+"^ホーム内（停止目標を ([\\d.]+) m 過ぎています）$",
+"In the platform ($1 m past the stop mark)"
+],
+[
+"^停止位置まで ([\\d.]+) m（ドアを開けられる所まで あと ([\\d.]+) m）$",
+"$1 m to the stop position ($2 m until you can open the doors)"
+],
+[
+"^停止位置の手前です（ドアを開けられる所まで あと([\\d.]+)m）。$",
+"Short of the stop position ($1 m until you can open the doors)."
+],
+[
+"^扉を開けられる所まで あと ([\\d.]+) m$",
+"$1 m until you can open the doors"
+],
+[
+"^扉を開けられる所まで あと ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
+"$1 m until you can open the doors (move $2 m toward the curb)"
+],
+[
+"^歩道に寄せて止めてください（歩道まで ([\\d.]+) m）。$",
+"Pull in to the curb before stopping ($1 m from the curb)."
+],
+[
+"^歩道に寄りすぎています（車道側へ ([\\d.]+) m）。$",
+"Too close to the curb (move $1 m toward the road)."
+],
+[
+"^歩道に寄りすぎ（車道側へ ([\\d.]+) m）$",
+"Too close to the curb (move $1 m toward the road)"
+],
+[
+"^停止位置を過ぎています（ドアを開けられる所まで あと([\\d.]+)m）。$",
+"Past the stop position ($1 m until you can open the doors)."
+],
+[
+"^ドアを開けられる所を([\\d.]+)m 行き過ぎました。$",
+"Overran the door-opening zone by $1 m."
+],
+[
+"^扉を開けられる所まで進んでください（あと ([\\d.]+) m・歩道まで (-?[\\d.]+) m）。$",
+"Pull forward until you can open the doors ($1 m to go, $2 m from the curb)."
+],
+[
+"^停止位置を ([\\d.]+) m 行き過ぎ（ドアを開けられる所まで あと ([\\d.]+) m）$",
+"Overran the stop position by $1 m ($2 m until you can open the doors)"
+],
+[
+"^ドアを開けられる範囲（停止目標まで (-?[\\d.]+) m）$",
+"In the door-opening zone ($1 m to the stop mark)"
+],
+[
+"^ドアを開けられる範囲（停止目標を ([\\d.]+) m 過ぎています）$",
+"In the door-opening zone ($1 m past the stop mark)"
+],
+[
+"^停留所を行き過ぎました（([\\d.]+) m 下がれば開けられます・歩道まで (-?[\\d.]+) m）。$",
+"Overshot the bus stop (back up $1 m to open the doors, $2 m from the curb)."
+],
+[
+"^バスを停留所の枠の中に入れてください（車道側へ ([\\d.]+) m）。$",
+"Bring the bus inside the bus stop box (move $1 m toward the road)."
+],
+[
+"^枠の中へ（車道側へ）寄せる: ([\\d.]+) m$",
+"Move $1 m toward the road into the box"
+],
+[
+"^バスを停留所の枠の中に入れてください（歩道側へ ([\\d.]+) m）。$",
+"Bring the bus inside the bus stop box (move $1 m toward the curb)."
+],
+[
+"^枠の中へ（歩道側へ）寄せる: ([\\d.]+) m$",
+"Move $1 m toward the curb into the box"
+],
+[
+"^枠の中へ（車道側へ）寄せる: ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
+"Move $1 m toward the road into the box (move $2 m toward the curb)"
+],
+[
+"^枠の中へ（歩道側へ）寄せる: ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
+"Move $1 m toward the curb into the box (move $2 m toward the curb)"
 ]
 ]
 }
