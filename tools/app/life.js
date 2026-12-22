@@ -1040,7 +1040,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function act(k){
     const [kk, cat] = String(k).split(":");
     if(place && place.mz) return mzAct(kk, cat);
-    if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } return place && place.kind === "home" ? leaveHome() : leavePlace(); }
+    if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } if(eatOrd && place && place.kind === "eat"){ if(!eatOrd.leave){ eatOrd.leave = true; toast("注文した " + eatOrd.m.n + " をまだ食べていません。もう一度押すと、食べずに出ます。"); return; } eatOrd = null; } return place && place.kind === "home" ? leaveHome() : leavePlace(); }
     if(kk === "timecard"){ const W = P.work, js = W && ((W.job && W.job.shop.kind === place.kind && W.job.shop) || (W.iv && W.iv.shop.kind === place.kind && W.iv.shop)); if(!js) return;
       const keep = place.shop; place.shop = js; const r = registerJob(); place.shop = keep; if(!r) toast("今日はここでの仕事・面接はありません。"); return; }
     if(place && place.baked){ const a = place.acts[Number(cat)]; if(kk === "go") return bakedGo(a); if(kk === "info"){ if(a) toast(a.msg || a.lab, 4200); return; } }
@@ -1241,6 +1241,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4;
         if(L.some(q => q.kind === "conv" && Math.hypot(q.x - dx, q.z - dz) < 18)) continue;
         L.push({ kind:"conv", name:convName(s.tx), x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
+      // v291: 飲食店（看板の種類が food の店）。名前で牛丼・ラーメン・うどん・カフェ・バーガー・食堂に分ける
+      if(sf) for(const s of sf.items){ if(s.sv !== "food" || !s.tx) continue; const et = eatType(s.tx); if(!et) continue;
+        const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4;
+        if(L.some(q => Math.abs(q.x - dx) < 7 && Math.abs(q.z - dz) < 7)) continue;
+        L.push({ kind:"eat", et, name:String(s.tx).trim().slice(0, 24), x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
       SPOTS = spotsFrom(poi); chikaSpotAdd(); shrineMark();
       if(poi){ const ci = poi.cats.indexOf("スーパー"); for(const p of poi.p){ if(p[1] !== ci || SUP_SKIP.test(p[0])) continue; L.push({ kind:"super", name:p[0], cx:p[2], cz:p[3], x:p[2], z:p[3], lazy:true }); } }
       SHOPS = L; return L; });
@@ -1261,13 +1266,29 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   }
   // v290: ラ・ムー（大黒天物産）は 24 時間営業の店が多いので 24 時間にする。ほかのスーパーは目安の 9:00〜21:00
   const sup24 = (s) => /ら・む|ラ・ムー/.test(String(s.name || ""));
-  function shopOpen(s){ if(s.kind === "conv" || sup24(s)) return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
+  /* v291: 町の飲食店。看板は本物の店でも、中・メニュー・値段・営業時間はシミュレーター用の目安 */
+  const EAT_HOURS = { gyu:[0, 24], ramen:[11, 23], udon:[10.5, 21], cafe:[8, 21], burger:[7, 23], rest:[11, 22] };
+  const EAT_MENU = { gyu:[["gyu_n", "牛めし（並）", 480, 45], ["gyu_o", "牛めし（大盛）", 660, 60], ["gyu_t", "焼肉定食", 790, 60], ["gyu_c", "カレー", 590, 50]],
+    ramen:[["ra_s", "中華そば", 800, 50], ["ra_m", "味噌ラーメン", 900, 55], ["ra_c", "チャーシュー麺", 1100, 60], ["ra_g", "中華そば・餃子セット", 1180, 70]],
+    udon:[["ud_k", "かけうどん", 390, 35], ["ud_n", "肉うどん", 690, 50], ["ud_z", "ざるそば", 600, 40], ["ud_t", "かけうどん・天ぷら 2 品", 690, 50]],
+    cafe:[["cf_b", "ブレンドコーヒー", 450, 2, 6], ["cf_l", "カフェラテ", 520, 4, 6], ["cf_k", "ケーキセット", 980, 20, 14], ["cf_t", "トーストのモーニング", 500, 25, 6]],
+    burger:[["bg_h", "ハンバーガー", 220, 25], ["bg_c", "チーズバーガー", 260, 28], ["bg_s", "バーガーのセット（ポテト・飲み物）", 750, 55], ["bg_p", "ポテト（M）", 330, 15]],
+    rest:[["rs_h", "日替わり定食", 980, 60], ["rs_b", "ハンバーグ定食", 1180, 65], ["rs_o", "オムライス", 980, 55], ["rs_d", "デミカツ丼（岡山名物）", 1100, 65]] };
+  const EAT_HOW = { gyu:"券売機で食券を買って、席で待つ", ramen:"券売機で食券を買って、席で待つ", udon:"カウンターで注文して受け取る", cafe:"レジで注文して受け取る", burger:"レジで注文して受け取る", rest:"レジで注文して、席で待つ" };
+  const EAT_AFTER = { gyu:"食券をカウンターに出しました。空いている席で待ちましょう。すぐに出てきます。", ramen:"食券を渡しました。空いている席で待ちましょう。麺をゆでています。", udon:"注文しました。できたら受け取って、空いている席で食べます。", cafe:"注文しました。受け取りカウンターで渡されたら、空いている席へ。", burger:"注文しました。番号で呼ばれたら受け取って、空いている席へ。", rest:"注文しました。料理ができるまで、空いている席で待ちましょう。" };
+  function eatType(t){ t = String(t || ""); if(t.length < 2 || /組合|協会|事務所|本部|会社|株式|ビル|ホテル|居酒屋|酒場|酒|バー|BAR|Bar|スナック|焼肉|焼鳥|焼き鳥|寿司|鮨|事業|センター|学校|教室|バル|ダイニングバー/.test(t)) return null;
+    if(/松屋|吉野家|すき家|なか卯|牛丼|牛めし/.test(t)) return "gyu"; if(/ラーメン|らーめん|拉麺|中華そば|ramen|RAMEN|麺/.test(t)) return "ramen"; if(/うどん|蕎麦|丸亀|(?<!焼き|焼)そば/.test(t)) return "udon";
+    if(/カフェ|珈琲|コーヒー|喫茶|CAFE|Cafe|cafe|COFFEE|Coffee|スターバックス|STARBUCKS|ドトール|タリーズ|コメダ/.test(t)) return "cafe"; if(/マクドナルド|McDonald|MOS BURGER|モスバーガー|バーガー|BURGER|Burger|ケンタッキー|KFC/.test(t)) return "burger"; return "rest"; }
+  const hhm = (v) => Math.floor(v) + ":" + (v % 1 ? "30" : "00");
+  function shopHours(s){ if(s.kind === "eat"){ const h = EAT_HOURS[s.et] || [11, 22]; return h[0] === 0 && h[1] === 24 ? "24 時間" : hhm(h[0]) + "〜" + hhm(h[1]); } return s.kind === "conv" || sup24(s) ? "24 時間" : "9:00〜21:00"; }
+  function shopOpen(s){ if(s.kind === "eat"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = EAT_HOURS[s.et] || [11, 22]; return t >= h[0] && t < h[1]; }
+    if(s.kind === "conv" || sup24(s)) return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
   function enterShop(s){
-    if(!shopOpen(s)){ toast(s.name + " は閉まっています（営業時間の目安 9:00〜21:00）。"); return; }
-    const door0 = s.kind === "conv" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
+    if(!shopOpen(s)){ toast(s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。"); return; }
+    const door0 = s.kind === "conv" || s.kind === "eat" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
     if(!door0) return;
-    const pl = buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0;
-    enterPlace(pl); chime(); toast("いらっしゃいませ。" + s.name + "です。");
+    const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:shopHours(s) }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null;
+    enterPlace(pl); chime(); toast("いらっしゃいませ。" + s.name + "です。" + (s.kind === "eat" ? "（" + EAT_HOW[s.et] + "）" : ""));
   }
 
   /* ---------- 店の中（v254: tools/app/lifestore.js。品物を 1 つずつ形で作って並べる） ---------- */
@@ -1988,8 +2009,31 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function payBills(){ const tot = P.bills.reduce((a, b) => a + b.a, 0); if(!tot) return false; if(P.money < tot){ toast("払込票 " + yen(tot) + " に財布のお金が足りません。ATM でおろしてください。"); return true; }
     ask("払込票 " + P.bills.length + " 枚（" + P.bills.map(b => b.n).join("・") + "）合計 " + yen(tot) + " を現金で払いますか？", "払う", "あとで").then(ok => { if(!ok) return; P.money -= tot; xpAdd(10, "払込票"); P.bills.forEach(b => logMoney(place ? place.name : "コンビニ", -b.a, b.n + "（払込票）")); P.bills = []; save("bill"); toast("払込票を払いました。"); hudTick(true); }); return true; }
 
+  let eatOrd = null;
+  function eatPanel(){ let p = el("life-shop"); if(!p){ shopPanel(false); p = el("life-shop"); } const pl = place, L = EAT_MENU[pl.et] || [];
+    const can = (q) => !eatOrd && (P.money >= q[2] || (P.ic && P.ic.bal >= q[2]));
+    let h = '<button type="button" class="ls-x" data-ex aria-label="閉じる">×</button><b>' + esc(pl.name) + "</b><small>" + esc(EAT_HOW[pl.et] || "") + "・値段は目安・財布 " + yen(P.money) + (P.ic ? "・" + esc(P.ic.n) + " " + yen(P.ic.bal) : "") + "</small>";
+    h += L.map(q => '<div class="ls-row"><span>' + esc(q[1]) + " <i>満腹 +" + q[3] + "</i></span><span>" + yen(q[2]) + ' <button type="button" data-eat="' + q[0] + '"' + (can(q) ? "" : " disabled") + ">" + (pl.et === "gyu" || pl.et === "ramen" ? "食券を買う" : "注文する") + "</button></span></div>").join("");
+    if(eatOrd) h += "<small>注文した " + esc(eatOrd.m.n) + " を待っています。</small>";
+    h += '<button type="button" data-ex>閉じる</button>'; p._o = { eat:true }; p.innerHTML = h; p.hidden = false;
+    p.onclick = (e) => { const a = e.target.closest("[data-ex],[data-eat]"); if(!a) return; e.stopPropagation(); if(a.dataset.ex !== undefined){ p.hidden = true; p.onclick = null; return; }
+      const q = L.find(v => v[0] === a.dataset.eat); if(!q || eatOrd || place !== pl) return; let how = "";
+      if(P.money >= q[2]) P.money -= q[2]; else if(P.ic && P.ic.bal >= q[2]){ P.ic.bal -= q[2]; how = "（" + P.ic.n + "）"; } else { toast("お金が足りません（" + yen(q[2]) + "）。"); return; }
+      logMoney(pl.name, -q[2], q[1] + how); d1("buy");
+      const self = pl.et === "cafe" || pl.et === "burger" || pl.et === "udon";
+      eatOrd = { m:{ id:q[0], n:q[1], p:q[2], fill:q[3], mood:q[4], cafe:pl.et === "cafe" && q[3] < 10 }, t0:performance.now(), wait:self ? 7000 : 13000, ready:false, self };
+      if(!(P.mem || []).some(v => v.n === pl.name)) memAdd(pl.name, "はじめて食べに来た");
+      p.hidden = true; p.onclick = null; chime(); toast(EAT_AFTER[pl.et] || "注文しました。", 4800); hudTick(true); save("order"); }; }
+  function eatAct(k){
+    if(k === "eatorder") return eatPanel();
+    if(k === "eatseat"){ if(!eatOrd){ toast(place.et === "gyu" || place.et === "ramen" ? "先に入口の券売機で食券を買いましょう。" : "先に注文しましょう。"); return; }
+      if(!eatOrd.ready){ toast(eatOrd.self ? "できあがるのを待っています。呼ばれたら受け取って席へ。" : "料理ができるまで、席で待ちましょう。もう少しです。"); return; }
+      const m = eatOrd.m; eatOrd = null; P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6); d1("eat"); xpAdd(5, "外食");
+      chime(); toast(m.n + (m.cafe ? " をいただきました。ほっとしました。" : " を食べました。ごちそうさまでした。"), 4200); hudTick(true); save("meal"); }
+  }
   function shopAct(k, cat){
     if(place && place.kind === "mall"){ mallAct(k, cat); return; }
+    if(place && place.kind === "eat"){ eatAct(k); return; }
     if(k === "shelf" && cat === "copy"){ toast("マルチコピー機（白黒 1 枚 10 円の目安）。住民票などの書類は、役所の手続きの段階で使えるようにします。"); return; }
     if(k === "shelf") return shopPanel(true, { cat });
     if(k === "register"){ if(registerJob()) return; if(place && place.kind === "conv" && P.bills && P.bills.length && !basket.length){ payBills(); return; }
@@ -2155,6 +2199,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(P && P.work && P.work.on){ workTickT = (workTickT || 0) + dt; if(workTickT > 1){ workTickT = 0; workTick(); } }
     if(mode === "setup"){ setupTick(dt); return; }
     playT += dt; if(!(P.work && P.work.on)) statTick(dt); hudTick(false); storyTick(dt);
+    if(eatOrd && !eatOrd.ready && performance.now() - eatOrd.t0 > eatOrd.wait){ eatOrd.ready = true; chime(); toast("お待たせしました。" + eatOrd.m.n + " です。" + (eatOrd.self ? "受け取りました。空いている席で食べましょう（席の前で F）。" : "席の前で F で食べられます。"), 5200); }
     if(tray && !tray.ready && performance.now() - tray.t0 > 18000){ tray.ready = true; chime(); setTimeout(chime, 350); toast("ピピピッ。呼び出しベルが鳴りました。" + tray.shop + " のカウンターで受け取りましょう（F）。", 5600); }
     if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; if(carG && carG.visible) carG.visible = false; if(navMesh && navMesh.visible) navMesh.visible = false; if(extG && extG.visible) extG.visible = false; }
     else if(mode === "drive"){ driveTick(dt); navTick(dt); }

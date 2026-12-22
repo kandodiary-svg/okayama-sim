@@ -437,6 +437,110 @@ const LifeStore = (() => {
     try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
     return { kind, name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:[...inst.values()].reduce((a, L) => a + L.m.length, 0) };
   }
+  /* ---------- v291: 町の飲食店の中（牛丼・ラーメン・うどん・カフェ・バーガー・食堂）。看板は本物の店でも、中とメニューはシミュレーター用の一般的な形 ----------
+     入口は z=0、奥へ -z。牛丼・ラーメン・うどんは左に厨房とカウンター席、カフェ・バーガー・食堂は奥に注文カウンターと 2〜4 人の席 */
+  const EAT_LOOK = {
+    gyu:{ a:"#e8a317", b:"#1d3b6e", wall:"#f3efe6", floor:"#8e8b86", wood:0x8a5a33, top:0xd9c7a2 },
+    ramen:{ a:"#b3261e", b:"#1a1a1a", wall:"#eadfca", floor:"#4f4842", wood:0x4a3020, top:0x5a3a22 },
+    udon:{ a:"#2a4d7a", b:"#f2ede0", wall:"#f1eadb", floor:"#7a7064", wood:0x9a7650, top:0xc8a878 },
+    cafe:{ a:"#3f6b45", b:"#6b4a33", wall:"#efe7da", floor:"#8b6a4b", wood:0x6b4a33, top:0x7a5638 },
+    burger:{ a:"#d62828", b:"#f6c518", wall:"#f6f3ee", floor:"#b8b2aa", wood:0xb48a5a, top:0xe8e2d6 },
+    rest:{ a:"#2e6b4f", b:"#c9a25a", wall:"#f2ece2", floor:"#9a8f80", wood:0x7a5638, top:0xb89060 } };
+  function buildEat(et, name, h){
+    const LK = EAT_LOOK[et] || EAT_LOOK.rest, g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [], staff = [];
+    const W2 = 4.2, D = 9.5, H = 2.75, counterT = et === "gyu" || et === "ramen" || et === "udon", menu = (h && h.menu) || [];
+    seedR = (String(name).length * 97 + et.length * 131) % 233280 + 1;
+    const box = (w, hh, d, x, y, z, mat, c, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); if(c) col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); return m; };
+    const cyl = (r, r2, hh, x, y, z, mat, seg) => { const m = new T.Mesh(new T.CylinderGeometry(r, r2, hh, seg || 16), mat); m.position.set(x, y, z); g.add(m); return m; };
+    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:eat" + et + key + name, () => canvasTex(Math.round(w * 220), Math.round(hh * 220), draw)), roughness:0.6, em:em == null ? 0.45 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
+    const C = (hex, o) => M(Object.assign({ color:hex }, o || {}));
+    const steel = once("m:esteel", () => M({ color:0xc2c7cb, metalness:0.45, roughness:0.32, em:0.14 })), darkM = once("m:edark", () => M({ color:0x2a2d31, roughness:0.5, em:0.12 }));
+    const wood = C(LK.wood, { roughness:0.55, em:0.12 }), top = C(LK.top, { roughness:0.35, em:0.14 }), brA = C(new T.Color(LK.a).getHex(), { roughness:0.45, em:0.2 });
+    const whiteB = once("m:ebowl", () => M({ color:0xf0eee8, roughness:0.3, em:0.2 })), glowM = once("m:eglow", () => new T.MeshBasicMaterial({ color:0xfff6e4, map:WHITE() }));
+    /* 床・壁・天井 */
+    const fT = canvasTex(256, 256, (x, w, hh) => { x.fillStyle = LK.floor; x.fillRect(0, 0, w, hh);
+      if(et === "cafe" || et === "rest"){ for(let i = 0; i < 8; i++){ x.fillStyle = "rgba(0,0,0," + (0.04 + (i % 3) * 0.03) + ")"; x.fillRect(0, i * 32, w, 31); x.fillStyle = "rgba(0,0,0,.18)"; x.fillRect(0, i * 32 + 31, w, 1); x.fillRect(((i * 97) % 200) + 20, i * 32, 1, 32); } }
+      else { x.strokeStyle = "rgba(0,0,0,.22)"; for(let a = 0; a <= w; a += 64){ x.beginPath(); x.moveTo(a, 0); x.lineTo(a, hh); x.moveTo(0, a); x.lineTo(w, a); x.stroke(); } for(let i = 0; i < 300; i++){ x.fillStyle = "rgba(255,255,255,.04)"; x.fillRect(Math.random() * w, Math.random() * hh, 2, 2); } } });
+    fT.wrapS = fT.wrapT = T.RepeatWrapping; fT.repeat.set(W2, D / 2);
+    box(2 * W2, 0.1, D, 0, -0.05, -D / 2, M({ map:fT, roughness:0.3, em:0.16 }));
+    const wallM = C(new T.Color(LK.wall).getHex(), { roughness:0.85, em:0.12 });
+    box(2 * W2, H, 0.1, 0, H / 2, -D - 0.05, wallM); box(0.1, H, D, -W2 - 0.05, H / 2, -D / 2, wallM); box(0.1, H, D, W2 + 0.05, H / 2, -D / 2, wallM);
+    box(2 * W2, 0.9, 0.02, 0, 0.45, -D + 0.01, C(LK.wood, { roughness:0.6, em:0.1 })); box(0.02, 0.9, D, W2 - 0.01, 0.45, -D / 2, C(LK.wood, { roughness:0.6, em:0.1 }));   // 腰壁
+    const ceil = new T.Mesh(new T.PlaneGeometry(2 * W2, D), C(et === "ramen" ? 0x3a3330 : 0xefece6, { roughness:0.9, em:0.22 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, -D / 2); g.add(ceil);
+    // 入口（ガラスの戸と枠）
+    const glass = once("m:eglass", () => new T.MeshStandardMaterial({ map:WHITE(), color:0xdfeff5, transparent:true, opacity:0.16, roughness:0.05, depthWrite:false }));
+    for(const [x0, w] of [[-W2, W2 - 0.8], [0.8, W2 - 0.8]]){ const gl = box(w, H - 0.35, 0.03, x0 + w / 2, (H - 0.35) / 2 + 0.05, 0.02, glass); gl.renderOrder = 2; box(w, 0.06, 0.06, x0 + w / 2, H - 0.28, 0.02, darkM); box(w, 0.06, 0.06, x0 + w / 2, 0.05, 0.02, darkM); }
+    box(0.06, H, 0.08, -0.8, H / 2, 0.02, darkM); box(0.06, H, 0.08, 0.8, H / 2, 0.02, darkM); box(2 * W2, 0.3, 0.1, 0, H - 0.12, 0.02, brA);
+    // 天井の明かり
+    if(et === "cafe" || et === "rest" || et === "ramen"){ for(let i = 0; i < 6; i++){ const x = (i % 2 ? 1.6 : -1.6) + (counterT ? 0.6 : 0), z = -2.2 - Math.floor(i / 2) * 2.4; box(0.01, 0.6, 0.01, x, H - 0.3, z, darkM); const sh = cyl(0.16, 0.24, 0.18, x, H - 0.66, z, C(et === "ramen" ? 0x9a2a1e : 0x2f3b33, { roughness:0.5, em:0.2 }), 18); const b = cyl(0.13, 0.13, 0.02, x, H - 0.76, z, glowM, 18); } }
+    else for(let i = 0; i < 8; i++){ const x = i % 2 ? 1.5 : -1.5, z = -1.6 - Math.floor(i / 2) * 2.2; const p = new T.Mesh(new T.PlaneGeometry(1.2, 0.3), glowM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, z); g.add(p); }
+    // 品書きの札・ポスター
+    const menuBoard = (key, w, hh, x, y, z, ry, dark2) => sign(key, w, hh, (q, cw, ch) => { q.fillStyle = dark2 ? "#1e2a22" : "#f7f1e2"; q.fillRect(0, 0, cw, ch); q.fillStyle = LK.a; q.fillRect(0, 0, cw, Math.round(ch * 0.16));
+      fitText(q, "お品書き", cw / 2, Math.round(ch * 0.08), cw - 10, Math.round(ch * 0.1), "#ffffff"); const n = Math.max(1, menu.length), rh = (ch * 0.8) / n;
+      menu.forEach((m, i) => { const y0 = ch * 0.19 + i * rh; q.fillStyle = dark2 ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.04)"; if(i % 2) q.fillRect(0, y0, cw, rh);
+        q.font = "bold " + Math.round(rh * 0.38) + "px " + JP; q.textAlign = "left"; q.textBaseline = "middle"; q.fillStyle = dark2 ? "#f4f1e6" : "#1a1a1a"; q.fillText(m[1], cw * 0.05, y0 + rh / 2, cw * 0.62);
+        q.textAlign = "right"; q.fillStyle = dark2 ? "#ffd75a" : "#c0261c"; q.fillText(m[2] + "円", cw * 0.95, y0 + rh / 2); }); }, x, y, z, ry, 0.5);
+    const seat = (x, z, lab) => acts.push({ k:"eatseat", lab:lab || "席に座る", x, z, r:0.55 });
+    const bowl = (x, y, z, r, soup) => { cyl(r, r * 0.62, r * 0.75, x, y + r * 0.37, z, whiteB, 20); const s = new T.Mesh(new T.CircleGeometry(r * 0.9, 20), C(soup, { roughness:0.25, em:0.32 })); s.rotation.x = -Math.PI / 2; s.position.set(x, y + r * 0.66, z); g.add(s); };
+    const stool = (x, z) => { cyl(0.025, 0.025, 0.6, x, 0.3, z, steel, 8); cyl(0.17, 0.17, 0.06, x, 0.63, z, C(et === "gyu" ? 0x2d3e66 : 0x8a2a20, { roughness:0.5, em:0.18 }), 18); cyl(0.2, 0.2, 0.02, x, 0.01, z, steel, 18); };
+    const chair = (x, z, ry) => { box(0.42, 0.04, 0.42, x, 0.45, z, wood); for(const [u, v] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) box(0.03, 0.45, 0.03, x + u, 0.225, z + v, wood); const bx = x - Math.sin(ry) * 0.2, bz = z - Math.cos(ry) * 0.2; box(0.42, 0.45, 0.04, bx, 0.7, bz, wood, false, ry); };
+    if(counterT){
+      // 左の厨房（ステンレスの台・コンロと鍋・炊飯器・換気フード）と、その手前の L 字カウンター
+      const cx = -1.0, z0 = -2.0, z1 = -8.8, len = z0 - z1, zc = (z0 + z1) / 2;
+      box(0.5, 0.72, len, cx, 0.36, zc, wood, true); box(0.62, 0.05, len + 0.1, cx + 0.04, 0.745, zc, top); box(0.16, 0.24, len, cx - 0.3, 0.86, zc, wood); box(0.2, 0.03, len, cx - 0.3, 0.99, zc, top);
+      box(0.7, 0.9, 7.6, -W2 + 0.35, 0.45, -5.2, steel, true); box(0.7, 0.9, 1.2, -2.2, 0.45, -9.0, steel, true);
+      box(-1.25 + W2, 1.0, 0.06, (-W2 - 1.25) / 2, 0.5, -1.95, wood); col.push({ x0:-W2, x1:-1.25, z0:-2.0, z1:-0.3 });   // 厨房への仕切り（のれん付き）
+      sign("nr", 1.2, 0.5, (q, cw, ch) => { q.fillStyle = LK.b === "#f2ede0" ? LK.a : LK.b; q.fillRect(0, 0, cw, ch); q.fillStyle = "rgba(255,255,255,.25)"; for(let i = 1; i < 3; i++) q.fillRect(cw * i / 3 - 1, ch * 0.25, 2, ch); fitText(q, et === "ramen" ? "中華そば" : et === "udon" ? "手打ち" : "厨房", cw / 2, ch * 0.42, cw - 20, Math.round(ch * 0.36), "#ffffff"); }, -2.7, 2.2, -1.9, 0, 0.4);
+      box(0.8, 0.5, 6.6, -W2 + 0.4, 2.35, -5.2, steel); box(0.8, 0.04, 6.6, -W2 + 0.4, 2.1, -5.2, darkM);
+      for(let i = 0; i < 4; i++){ const z = -3.0 - i * 1.6; cyl(0.2, 0.18, 0.32, -W2 + 0.35, 1.06, z, steel, 18); if(et !== "gyu"){ const st = new T.Mesh(new T.CircleGeometry(0.18, 16), C(et === "ramen" ? 0xc9a35a : 0xd9c69a, { em:0.35 })); st.rotation.x = -Math.PI / 2; st.position.set(-W2 + 0.35, 1.215, z); g.add(st); } }
+      if(et === "gyu") for(let i = 0; i < 2; i++){ cyl(0.2, 0.2, 0.3, -W2 + 0.4, 1.05, -8.0 + i * 0.5, whiteB, 20); cyl(0.08, 0.08, 0.04, -W2 + 0.4, 1.22, -8.0 + i * 0.5, darkM, 12); }
+      if(et === "ramen") for(let i = 0; i < 6; i++) box(0.08, 0.04, 0.3, -W2 + 0.2, 1.4 + i * 0.12, -6.6, C(0x8a5a33, { em:0.2 }));   // 麺の箱
+      for(let i = 0; i < 10; i++) bowl(-W2 + 0.55, 0.9, -6.0 + (i % 5) * 0.22, 0.08, 0xf4f2ec);   // 洗った丼
+      // 客席: カウンターの丸いすと、右の壁ぎわのカウンター
+      const nS = Math.floor((len - 0.6) / 0.62); for(let i = 0; i < nS; i++){ const z = z0 - 0.5 - i * 0.62; stool(cx + 0.55, z); seat(cx + 0.7, z);
+        if(i % 3 === 0){ cyl(0.05, 0.045, 0.22, cx + 0.02, 0.88, z - 0.25, glass, 12); box(0.12, 0.08, 0.08, cx - 0.12, 0.81, z - 0.3, C(0x2a2018, { em:0.2 })); }   // 水差し・調味料
+        if(i % 4 === 1) bowl(cx + 0.1, 0.77, z, 0.11, et === "gyu" ? 0x9a5a2a : et === "ramen" ? 0xb8865a : 0xd8c290); }
+      const rz0 = -2.6, rz1 = -8.8; box(0.4, 0.06, rz0 - rz1, W2 - 0.2, 0.75, (rz0 + rz1) / 2, top); box(0.04, 0.72, rz0 - rz1, W2 - 0.36, 0.36, (rz0 + rz1) / 2, wood); col.push({ x0:W2 - 0.4, x1:W2, z0:rz1, z1:rz0 });
+      for(let i = 0; i < 9; i++){ const z = rz0 - 0.4 - i * 0.65; stool(W2 - 0.75, z); seat(W2 - 0.95, z); }
+      menuBoard("mb", 2.6, 0.7, -1.32, 1.75, -5.2, Math.PI / 2, et === "ramen");
+      if(et === "gyu" || et === "ramen"){   // 券売機（入口の右）
+        box(0.75, 1.75, 0.5, W2 - 0.42, 0.875, -1.05, C(0xe8e6e0, { roughness:0.4, em:0.25 }), true);
+        sign("tk", 0.6, 0.9, (q, cw, ch) => { q.fillStyle = "#1a1d22"; q.fillRect(0, 0, cw, ch); const n = Math.max(1, menu.length); menu.forEach((m, i) => { const y0 = 8 + i * (ch - 40) / n, hh2 = (ch - 40) / n - 6; q.fillStyle = i % 2 ? "#f0c24a" : "#ffffff"; q.fillRect(10, y0, cw - 20, hh2); fitText(q, m[1] + " " + m[2], cw / 2, y0 + hh2 / 2, cw - 30, Math.round(hh2 * 0.42), "#1a1a1a"); }); fitText(q, "食券", cw / 2, ch - 16, cw, 20, "#ffffff"); }, W2 - 0.42, 1.2, -0.79, 0, 0.6);
+        acts.push({ k:"eatorder", lab:"券売機で食券を買う", x:W2 - 0.9, z:-0.9, r:0.9 }); }
+      else acts.push({ k:"eatorder", lab:"カウンターで注文する", x:cx + 0.65, z:z0 - 0.2, r:0.8 });
+      for(let i = 0; i < 2; i++) staff.push({ x:-2.1, z:-3.4 - i * 3.0, yaw:Math.PI / 2, seed:Math.floor(rnd() * 900) + 31 + i, sex:rnd() < 0.5 ? "m" : "f" });
+    } else {
+      // 奥の注文カウンター・その上の品書き・厨房、手前に 2〜4 人の席
+      box(4.6, 1.0, 0.6, -0.9, 0.5, -7.6, wood, true); box(4.7, 0.05, 0.7, -0.9, 1.02, -7.6, top); col.push({ x0:-W2, x1:W2, z0:-7.95, z1:-7.3 });
+      box(2 * W2, 1.0, 0.6, 0, 0.5, -D + 0.3, steel, true);
+      const reg = (x) => { box(0.36, 0.18, 0.3, x, 1.14, -7.55, darkM); box(0.32, 0.22, 0.02, x, 1.34, -7.45, C(0x202830, { em:0.3 }), false); };
+      reg(-2.2); if(et === "burger") reg(-0.4);
+      menuBoard("mb", 3.6, 0.9, -0.9, 2.15, -D + 0.04, 0, et === "cafe");
+      if(et === "cafe"){ box(1.2, 0.9, 0.6, 2.2, 0.45, -7.6, C(0x3a2a20, { em:0.15 }), true); const gl = box(1.2, 0.45, 0.6, 2.2, 1.12, -7.6, glass); gl.renderOrder = 2;   // ケーキのケース
+        for(let i = 0; i < 6; i++) box(0.12, 0.08, 0.12, 1.8 + (i % 3) * 0.3, 0.96, -7.5 - Math.floor(i / 3) * 0.2, C([0xf4e1c1, 0xe7798f, 0x6b3d24, 0xf7f0d6, 0xc94a4a, 0xe9c46a][i], { em:0.35 }));
+        box(0.5, 0.45, 0.45, -3.4, 1.27, -D + 0.3, darkM); cyl(0.05, 0.05, 0.12, -3.4, 1.15, -D + 0.6, steel, 10); for(let i = 0; i < 5; i++) cyl(0.04, 0.035, 0.08, -2.8 + i * 0.12, 1.06, -D + 0.25, whiteB, 10); }
+      if(et === "burger"){ for(let i = 0; i < 3; i++) box(0.5, 0.35, 0.5, 1.8 + i * 0.6, 1.17, -D + 0.3, steel); const tr = C(0xb3261e, { em:0.25 }); for(let i = 0; i < 4; i++) box(0.34, 0.02, 0.26, -1.6 + i * 0.45, 1.06, -7.6, tr); }
+      if(et === "rest"){ box(1.6, 0.6, 0.05, 1.6, 1.5, -D + 0.02, C(0x1a1a1a, { em:0.1 })); }   // 料理を出す窓
+      acts.push({ k:"eatorder", lab:et === "rest" ? "レジで注文する" : "レジで注文する", x:-1.6, z:-6.8, r:0.9 });
+      for(let i = 0; i < (et === "burger" ? 2 : 1); i++) staff.push({ x:-2.2 + i * 1.8, z:-8.15, yaw:0, seed:Math.floor(rnd() * 900) + 41 + i, sex:rnd() < 0.5 ? "m" : "f" });
+      // 席
+      const four = et === "rest";
+      for(let r = 0; r < 3; r++) for(const x of [-2.4, 0.6]){ const z = -2.2 - r * 1.75, tw = four ? 0.75 : 0.62, td = four ? 1.1 : 0.62;
+        box(tw, 0.04, td, x, 0.72, z, top); cyl(0.04, 0.04, 0.7, x, 0.35, z, darkM, 10); cyl(0.22, 0.22, 0.02, x, 0.01, z, darkM, 16); col.push({ x0:x - tw / 2, x1:x + tw / 2, z0:z - td / 2, z1:z + td / 2 });
+        if(four){ chair(x - 0.62, z - 0.3, -Math.PI / 2); chair(x - 0.62, z + 0.3, -Math.PI / 2); chair(x + 0.62, z - 0.3, Math.PI / 2); chair(x + 0.62, z + 0.3, Math.PI / 2); }
+        else { chair(x, z - 0.55, Math.PI); chair(x, z + 0.55, 0); }
+        seat(x + (four ? 0.62 : 0), z + (four ? 0 : 0.75)); if((r + (x > 0 ? 1 : 0)) % 2 === 0){ if(et === "cafe"){ cyl(0.045, 0.04, 0.09, x + 0.1, 0.79, z, whiteB, 14); } else if(et === "burger"){ box(0.34, 0.02, 0.26, x, 0.75, z, C(0xb3261e, { em:0.25 })); } else bowl(x, 0.74, z, 0.1, 0x7a4a24); } }
+      // 右の壁ぎわのソファ
+      box(0.55, 0.42, 6.0, W2 - 0.3, 0.21, -4.0, C(et === "burger" ? 0xc9302c : 0x5a3a2a, { roughness:0.7, em:0.2 })); box(0.15, 0.55, 6.0, W2 - 0.1, 0.7, -4.0, C(et === "burger" ? 0xc9302c : 0x5a3a2a, { roughness:0.7, em:0.2 })); col.push({ x0:W2 - 0.58, x1:W2, z0:-7.0, z1:-1.0 });
+      if(et === "cafe") for(const [x, z] of [[-W2 + 0.35, -1.0], [-W2 + 0.35, -6.95]]){ cyl(0.16, 0.12, 0.35, x, 0.175, z, C(0x7a5a40, { em:0.2 }), 14); const b = new T.Mesh(new T.IcosahedronGeometry(0.32, 1), C(0x355f30, { roughness:0.8, em:0.06 })); b.position.set(x, 0.7, z); b.scale.y = 1.4; g.add(b); col.push({ x0:x - 0.25, x1:x + 0.25, z0:z - 0.25, z1:z + 0.25 }); }
+    }
+    // 店の名前（奥の壁の上）・営業時間の札・のれん風の飾り
+    sign("nm", 2.4, 0.42, (q, cw, ch) => { q.fillStyle = LK.a; q.fillRect(0, 0, cw, ch); fitText(q, String(name).slice(0, 16), cw / 2, ch / 2, cw - 20, Math.round(ch * 0.55), "#ffffff"); }, counterT ? 1.6 : -0.9, H - 0.32, -D + 0.03, 0, 0.32);
+    sign("hr", 0.5, 0.36, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, "営業中", cw / 2, ch * 0.35, cw - 10, Math.round(ch * 0.26), "#c0261c"); fitText(q, h && h.hours || "", cw / 2, ch * 0.72, cw - 10, Math.round(ch * 0.17), "#333"); }, 1.25, 1.55, -0.02, Math.PI, 0.4);
+    acts.push({ k:"out", lab:"店を出る", x:0, z:-0.6, r:1.1 });
+    try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
+    return { kind:"eat", et, name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-0.9, yaw:0, pitch:-0.05 }, count:0, seatOrder:false };
+  }
   /* ---------- v260: イオンモール岡山の中（1 階の通路・店の正面・吹き抜け・フードコート） ----------
      手本は「見た目の水準」だけ（梅田地下のナビ）。光の帯は入れず、床・天井・什器・案内表示の細かさで見せる（ユーザーの方針）。形・絵はここでコードで作る。
      店の名前は架空。入口は z=0、通路は -z へ。通路の幅 10 m、両側に間口 8 m の店、奥にフードコート。 */
@@ -729,5 +833,5 @@ const LifeStore = (() => {
     g.add(new T.Mesh(q, M({ color:0x808080 }))); g.add(new T.Mesh(q, new T.MeshBasicMaterial({ color:0xffffff, map:WHITE() })));
     const gl = new T.Mesh(q, new T.MeshStandardMaterial({ map:WHITE(), emissiveMap:WHITE(), color:0xdfeff5, transparent:true, opacity:0.14, roughness:0.05, metalness:0.1, envMapIntensity:0.6, depthWrite:false })); g.add(gl);
     g.children.forEach((c, i) => { c.position.set((i - 1.5) * 0.002, 0, 0); c.scale.setScalar(0.001); c.frustumCulled = false; }); return g; }
-  return { build, buildMall, brandOf, warm };
+  return { build, buildMall, buildEat, brandOf, warm };
 })();
