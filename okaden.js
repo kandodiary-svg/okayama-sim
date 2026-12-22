@@ -2967,6 +2967,68 @@ const LifeStore = (() => {
     try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
     return { kind:"clinic", name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:0 };
   }
+  /* ---------- v296: 町の郵便局の中 ----------
+     入口は z=0、奥へ -z。奥に郵便・貯金の窓口（番号の表示）、左の壁にゆうちょ ATM、右に記載台と切手・はがきの棚、入口の横に番号札の機械。
+     形・絵はここでコードで作る（追加のデータなし）。中の形は町の郵便局によくある形の目安。 */
+  function buildPost(name, h){
+    const g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [], staff = [];
+    const W2 = 4.6, D = 9.0, H = 2.8; seedR = (String(name).length * 173 + 29) % 233280 + 1;
+    const box = (w, hh, d, x, y, z, mat, c, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); if(c) col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); return m; };
+    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:po" + key + (key.startsWith("n") ? name : ""), () => canvasTex(Math.round(w * 220), Math.round(hh * 220), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
+    const C = (hex, o) => M(Object.assign({ color:hex }, o || {}));
+    const red = once("m:pored", () => M({ color:0xd7261e, roughness:0.45, em:0.2 })), darkM = once("m:podark", () => M({ color:0x30343a, roughness:0.5, em:0.12 }));
+    const steel = once("m:posteel", () => M({ color:0xc5c9cd, metalness:0.4, roughness:0.35, em:0.14 })), woodL = once("m:powood", () => M({ color:0xcfae80, roughness:0.55, em:0.13 }));
+    const glowM = once("m:poglow", () => new T.MeshBasicMaterial({ color:0xf6f8ff, map:WHITE() }));
+    const glass = once("m:poglass", () => new T.MeshStandardMaterial({ map:WHITE(), color:0xe4f2f7, transparent:true, opacity:0.18, roughness:0.05, depthWrite:false }));
+    const fT = canvasTex(256, 256, (x, w, hh) => { x.fillStyle = "#d3d0c6"; x.fillRect(0, 0, w, hh); x.strokeStyle = "rgba(0,0,0,.14)"; for(let a = 0; a <= w; a += 128){ x.beginPath(); x.moveTo(a, 0); x.lineTo(a, hh); x.moveTo(0, a); x.lineTo(w, a); x.stroke(); } for(let i = 0; i < 700; i++){ x.fillStyle = "rgba(" + (rnd() < 0.5 ? "255,255,255" : "0,0,0") + "," + (0.03 + rnd() * 0.04) + ")"; x.fillRect(rnd() * w, rnd() * hh, 2, 2); } });
+    fT.wrapS = fT.wrapT = T.RepeatWrapping; fT.repeat.set(W2, D / 2);
+    box(2 * W2, 0.1, D, 0, -0.05, -D / 2, M({ map:fT, roughness:0.35, em:0.16 }));
+    const wallM = C(0xefede6, { roughness:0.85, em:0.13 });
+    box(2 * W2, H, 0.1, 0, H / 2, -D - 0.05, wallM); box(0.1, H, D, -W2 - 0.05, H / 2, -D / 2, wallM); box(0.1, H, D, W2 + 0.05, H / 2, -D / 2, wallM);
+    box(2 * W2, 0.08, 0.02, 0, 0.04, -D + 0.01, C(0x8f979c, { em:0.1 }));
+    const ceil = new T.Mesh(new T.PlaneGeometry(2 * W2, D), C(0xf2f2ee, { roughness:0.9, em:0.2 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, -D / 2); g.add(ceil);
+    for(let i = 0; i < 6; i++){ const x = i % 2 ? 1.9 : -1.9, z = -1.8 - Math.floor(i / 2) * 2.6; const p = new T.Mesh(new T.PlaneGeometry(2.0, 0.24), glowM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, z); g.add(p); }
+    /* 入口（ガラスの自動ドア）と、外の赤いはばの帯 */
+    for(const [x0, w] of [[-W2, W2 - 0.9], [0.9, W2 - 0.9]]){ const gl = box(w, H - 0.4, 0.03, x0 + w / 2, (H - 0.4) / 2 + 0.05, 0.02, glass); gl.renderOrder = 2; box(w, 0.05, 0.06, x0 + w / 2, H - 0.33, 0.02, darkM); }
+    box(0.06, H, 0.08, -0.9, H / 2, 0.02, darkM); box(0.06, H, 0.08, 0.9, H / 2, 0.02, darkM); box(2 * W2, 0.3, 0.1, 0, H - 0.15, 0.02, red);
+    box(1.6, 0.012, 0.9, 0, 0.006, -0.7, C(0x4a5560, { roughness:0.95, em:0.1 }));
+    /* 奥: 窓口のカウンター（3 つの窓口と番号の表示・アクリル板） */
+    const zc = -D + 1.35; box(2 * W2 - 1.2, 1.0, 0.6, -0.6, 0.5, zc, C(0xe6dfd2, { roughness:0.6, em:0.14 }), true); box(2 * W2 - 1.1, 0.04, 0.72, -0.6, 1.02, zc + 0.04, woodL);
+    box(2 * W2 - 1.2, 0.72, 0.6, -0.6, 0.36, zc - 0.9, C(0xf1f1ee, { roughness:0.6, em:0.15 }));
+    const wins = [["郵便", "#d7261e", -3.0], ["郵便", "#d7261e", -1.2], ["貯金・保険", "#2a7a3e", 0.8]];
+    wins.forEach(([lab, colr, x], i) => { const a = box(0.01, 0.55, 1.2, 0, 0, 0, glass); a.rotation.y = Math.PI / 2; a.position.set(x, 1.33, zc - 0.12); a.renderOrder = 2;
+      sign("w" + i, 0.9, 0.3, (q, cw, ch) => { q.fillStyle = colr; q.fillRect(0, 0, cw, ch); fitText(q, lab, cw * 0.62, ch / 2, cw * 0.7, Math.round(ch * 0.5), "#ffffff"); q.fillStyle = "#fff"; q.beginPath(); q.arc(ch * 0.55, ch / 2, ch * 0.36, 0, 7); q.fill(); fitText(q, String(i + 1), ch * 0.55, ch / 2, ch * 0.6, Math.round(ch * 0.5), colr); }, x, 2.15, zc - 0.25);
+      staff.push({ x, z:zc - 0.95, yaw:0, seed:Math.floor(rnd() * 900) + 211 + i, sex:rnd() < 0.5 ? "m" : "f" }); box(0.36, 0.26, 0.04, x + 0.35, 1.2, zc - 0.2, darkM); });
+    box(1.4, 0.3, 0.06, -1.2, 2.5, -D + 0.04, darkM); sign("num", 1.34, 0.24, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号  1 番 ▶ 27   2 番 ▶ 28", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.46), "#ffb43c"); }, -1.2, 2.5, -D + 0.075, 0, 0.6);
+    acts.push({ k:"po_win", lab:"郵便の窓口（切手・はがき・年賀状を出す）", x:-2.1, z:zc + 0.75, r:0.95 });
+    acts.push({ k:"po_bill", lab:"貯金の窓口（払込票を払う）", x:0.8, z:zc + 0.75, r:0.7 });
+    /* 入口の右: 番号札の機械。右の壁: 記載台と、切手・はがき・レターパックの棚。年賀はがきの台 */
+    box(0.42, 1.25, 0.34, 1.4, 0.625, -1.4, C(0xe9e9e4, { em:0.15 }), true); box(0.3, 0.2, 0.02, 1.4, 1.05, -1.22, C(0x2c4a66, { em:0.5 }));
+    sign("tk", 0.34, 0.12, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, "番号札をお取りください", cw / 2, ch / 2, cw - 6, Math.round(ch * 0.42), "#222"); }, 1.4, 1.36, -1.22);
+    box(0.7, 0.95, 2.4, W2 - 0.4, 0.475, -3.4, woodL, true); box(0.72, 0.03, 2.42, W2 - 0.4, 0.96, -3.4, C(0xf4efe4, { em:0.16 }));
+    for(let k = 0; k < 6; k++) box(0.21, 0.005, 0.3, W2 - 0.4, 0.98, -2.4 - k * 0.38, C([0xffffff, 0xf9e7a9, 0xd8ecf9][k % 3], { em:0.2 }));
+    cyl2(g, 0.02, 0.02, 0.12, W2 - 0.55, 1.03, -3.0, darkM);
+    sign("kd", 0.7, 0.22, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, "記載台", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.55), "#333"); }, W2 - 0.03, 1.6, -3.4, -Math.PI / 2);
+    box(0.32, 1.7, 1.4, W2 - 0.18, 0.85, -5.6, C(0xf0f0ec, { em:0.14 }), true);
+    for(let i = 0; i < 4; i++) for(let k = 0; k < 4; k++) box(0.02, 0.24, 0.26, W2 - 0.35, 0.45 + i * 0.36, -6.1 + k * 0.33, C([0xd7261e, 0x2e6fb8, 0xf3c33a, 0xf7f7f2][(i + k) % 4], { em:0.2 }));
+    sign("st", 0.9, 0.24, (q, cw, ch) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, cw, ch); fitText(q, "切手・はがき・レターパック", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.44), "#ffffff"); }, W2 - 0.03, 1.95, -5.6, -Math.PI / 2);
+    box(1.0, 0.8, 0.6, 1.6, 0.4, -5.0, C(0xc62c22, { roughness:0.5, em:0.2 }), true);
+    for(let k = 0; k < 5; k++) box(0.14, 0.01, 0.1, 1.24 + k * 0.18, 0.81, -5.0, C(0xfbfaf4, { em:0.25 }));
+    sign("ng", 1.0, 0.5, (q, cw, ch) => { q.fillStyle = "#c62c22"; q.fillRect(0, 0, cw, ch); fitText(q, "年賀はがき", cw / 2, ch * 0.34, cw - 12, Math.round(ch * 0.26), "#ffffff"); fitText(q, "好評発売中", cw / 2, ch * 0.7, cw - 12, Math.round(ch * 0.2), "#ffe9a8"); }, 1.6, 1.15, -4.69, 0, 0.45);
+    /* 左の壁: ゆうちょ ATM 2 台と、待合のいす */
+    for(let i = 0; i < 2; i++){ const z = -2.2 - i * 1.0; box(0.55, 1.4, 0.7, -W2 + 0.3, 0.7, z, C(0x2a7a3e, { roughness:0.4, em:0.16 }), true); box(0.02, 0.28, 0.38, -W2 + 0.58, 1.12, z, C(0x24425e, { em:0.55 })); box(0.2, 0.04, 0.3, -W2 + 0.62, 0.92, z, darkM); }
+    sign("atm", 1.3, 0.28, (q, cw, ch) => { q.fillStyle = "#2a7a3e"; q.fillRect(0, 0, cw, ch); fitText(q, "ゆうちょ ATM", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.55), "#ffffff"); }, -W2 + 0.03, 2.1, -2.7, Math.PI / 2);
+    acts.push({ k:"atm", lab:"ゆうちょ ATM", x:-W2 + 1.05, z:-2.7, r:0.8 });
+    const seatM = once("m:poseat", () => M({ color:0x5b6e86, roughness:0.55, em:0.16 }));
+    for(let r = 0; r < 2; r++){ const z = -4.6 - r * 1.3, x = -1.6, w = 2.2; box(w, 0.08, 0.44, x, 0.42, z, seatM); box(w, 0.42, 0.06, x, 0.66, z + 0.2, seatM); col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - 0.24, z1:z + 0.24 }); }
+    /* 掲示（ふるさと小包・切手の案内・営業時間）・名前・出口 */
+    [["ふるさと小包", "岡山の白桃・マスカット", "#c62c22"], ["窓口の時間", (h && h.hours) || "平日 9:00〜17:00", "#2a5f9e"], ["ゆうパック", "60 サイズ 970 円から（目安）", "#e07b1f"]].forEach((n, i) => sign("nt" + i, 0.48, 0.64, (q, cw, ch) => { q.fillStyle = "#fffdf6"; q.fillRect(0, 0, cw, ch); q.fillStyle = n[2]; q.fillRect(0, 0, cw, ch * 0.22); fitText(q, n[0], cw / 2, ch * 0.11, cw - 8, Math.round(ch * 0.1), "#ffffff"); q.font = "bold " + Math.round(ch * 0.072) + "px " + JP; q.fillStyle = "#222"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(n[1], cw / 2, ch * 0.48, cw - 10); q.fillStyle = "rgba(0,0,0,.08)"; for(let k = 0; k < 3; k++) q.fillRect(cw * 0.12, ch * (0.62 + k * 0.09), cw * 0.76, 4); }, -W2 + 0.02, 1.55, -5.3 - i * 0.62, Math.PI / 2, 0.38));
+    sign("nm", 2.6, 0.38, (q, cw, ch) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, cw, ch); fitText(q, "〒 " + String(name).replace(/^〒\s*/, "").slice(0, 16), cw / 2, ch / 2, cw - 20, Math.round(ch * 0.55), "#ffffff"); }, 2.2, H - 0.32, -D + 0.03, 0, 0.32);
+    acts.push({ k:"out", lab:"外へ出る", x:0, z:-0.6, r:1.1 });
+    try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
+    return { kind:"post", name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:0 };
+  }
+  function cyl2(g, r, r2, hh, x, y, z, mat){ const m = new T.Mesh(new T.CylinderGeometry(r, r2, hh, 10), mat); m.position.set(x, y, z); g.add(m); return m; }
   /* ---------- v260: イオンモール岡山の中（1 階の通路・店の正面・吹き抜け・フードコート） ----------
      手本は「見た目の水準」だけ（梅田地下のナビ）。光の帯は入れず、床・天井・什器・案内表示の細かさで見せる（ユーザーの方針）。形・絵はここでコードで作る。
      店の名前は架空。入口は z=0、通路は -z へ。通路の幅 10 m、両側に間口 8 m の店、奥にフードコート。 */
@@ -3259,7 +3321,7 @@ const LifeStore = (() => {
     g.add(new T.Mesh(q, M({ color:0x808080 }))); g.add(new T.Mesh(q, new T.MeshBasicMaterial({ color:0xffffff, map:WHITE() })));
     const gl = new T.Mesh(q, new T.MeshStandardMaterial({ map:WHITE(), emissiveMap:WHITE(), color:0xdfeff5, transparent:true, opacity:0.14, roughness:0.05, metalness:0.1, envMapIntensity:0.6, depthWrite:false })); g.add(gl);
     g.children.forEach((c, i) => { c.position.set((i - 1.5) * 0.002, 0, 0); c.scale.setScalar(0.001); c.frustumCulled = false; }); return g; }
-  return { build, buildMall, buildEat, buildClinic, brandOf, warm };
+  return { build, buildMall, buildEat, buildClinic, buildPost, brandOf, warm };
 })();
 /* 一人称の歩行カメラ。足の位相と実際に進んだ速さだけを使い、プレイヤーの座標・向き・当たり判定は変えない。
    標準: 歩行は上下約 5.6cm、走行は約 10cm（ピーク間）。視線の安定を優先し、角度の変化は最小限。
@@ -3539,7 +3601,7 @@ const Life = (() => {
     const J = P.work && P.work.job; if(J && J.shop && Number.isFinite(J.shop.x) && (J.shop.x || J.shop.z)) L.push({ n:"勤め先（" + J.shop.name + "）", x:J.shop.x, z:J.shop.z });
     { const e = typeof Station !== "undefined" && Station.eastEntrance ? Station.eastEntrance() : null; L.push({ n:"岡山駅（東口）", x:e ? e.x : -74, z:e ? e.z : -17 }); }
     (SPOTS || []).forEach(s => L.push({ n:s.name, x:s.x, z:s.z }));
-    if(w) for(const k of ["super", "conv", "clinic", "drug"]) (SHOPS || []).filter(q => q.kind === k).map(q => ({ q, d:Math.hypot(q.x - w.x, q.z - w.z) })).sort((a, b) => a.d - b.d).slice(0, k === "clinic" || k === "drug" ? 2 : 3).forEach(({ q }) => L.push({ n:q.name, x:q.x, z:q.z }));
+    if(w) for(const k of ["super", "conv", "clinic", "drug", "post"]) (SHOPS || []).filter(q => q.kind === k).map(q => ({ q, d:Math.hypot(q.x - w.x, q.z - w.z) })).sort((a, b) => a.d - b.d).slice(0, k === "post" ? 1 : k === "clinic" || k === "drug" ? 2 : 3).forEach(({ q }) => L.push({ n:q.name, x:q.x, z:q.z }));
     if(P.car){ gsLoad(); const px = driving() ? Car.C.x : w ? w.x : null, pz = driving() ? Car.C.z : w ? w.z : null, g = px != null && gsNearest(px, pz); if(g) L.push({ n:"近くのガソリンスタンド（" + g.n + "）", x:g.x, z:g.z }); }   // v283
     if(w) L.forEach(d => { d.d = Math.hypot(d.x - w.x, d.z - w.z); }); return L; }
   function navPath(sx, sz, tx, tz){
@@ -4008,7 +4070,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     m.innerHTML = '<div class="lm-t">' + esc(P.name) + "さん（" + esc(P.origin) + "から）</div><small>家: " + esc(o.town) + "・" + esc(o.lay) + (P.own ? "・持ち家（ローン 月 " + yen(P.own.m) + "・残り " + yen(P.own.bal) + "）" : "・家賃 月 " + yen(o.rent)) + "<br>" + esc(lvLine()) + "<br>車: " + (P.car ? esc(P.car.kind || "") + (P.car.at ? "（出かけた先に止めてあります）" : "（家の駐車場）") : "持っていません") + (P.ic ? "<br>" + esc(P.ic.n) + " 残高 " + yen(P.ic.bal) + "（コンビニのレジでチャージ）" : "<br>交通系 IC カードなし（運賃は現金）") + (mode === "out" && door ? "<br>家まで直線で約 " + Math.round(dd) + " m" : "") + "</small>" +
       (mode === "out" && !driving() && !Walk.life.busy ? '<button type="button" data-a="unstick">動けない時は: 近くの歩ける所へ出る</button>' : "") +
       '<div class="lm-t">音と景色</div><button type="button" data-a="bgm" aria-pressed="' + bgmEnabled + '">BGM：' + (bgmEnabled ? "あり" : "なし") + '</button><label style="display:block;margin:8px 0">景色の明るさ <select id="life-light" style="max-width:100%">' + Object.entries(lightNames).map(([k,v]) => '<option value="' + k + '"' + (lightChoice === k ? " selected" : "") + ">" + esc(v) + "</option>").join("") + '</select></label><small>景色を変えても日時・営業時間・運行時刻は変わりません。</small>' +
-      '<div class="lm-t">持ち物</div>' + (P.inv.length ? P.inv.map(v => { const it = itemOf(v.id); return it ? '<button type="button" data-eat="' + v.id + '">' + esc(it.n) + " × " + v.n + (it.kind === "food" ? "（食べる）" : it.kind === "drink" || it.id === "med_cold" || it.id === "rx_cold" ? "（飲む）" : it.cat === "med" && it.id !== "med_mask" ? "（使う）" : "") + "</button>" : ""; }).join("") : "<small>なし</small>") +
+      '<div class="lm-t">持ち物</div>' + (P.inv.length ? P.inv.map(v => { const it = itemOf(v.id); return it ? '<button type="button" data-eat="' + v.id + '">' + esc(it.n) + " × " + v.n + (it.kind === "food" ? "（食べる）" : it.id === "nenga" ? "（家で書く）" : it.kind === "drink" || it.id === "med_cold" || it.id === "rx_cold" ? "（飲む）" : it.cat === "med" && it.id !== "med_mask" ? "（使う）" : "") + "</button>" : ""; }).join("") : "<small>なし</small>") +
       '<div class="lm-t">思い出（行った場所 ' + new Set((P.mem || []).map(m => m.n)).size + ' か所）</div><small>' + ((P.mem || []).slice(-5).reverse().map(m => esc(dateText(m.d).replace(/（.）/, "")) + " " + esc(m.n) + (m.x ? "（" + esc(m.x) + "）" : "")).join("<br>") || "まだありません。岡山後楽園・岡山城・イオンモール岡山に出かけてみましょう") + "</small>" +
       '<div class="lm-t">最近のお金の出入り</div><small>' + ((P.log || []).slice(-5).reverse().map(l => esc(dateText(l.d).replace(/（.）/, "")) + " " + hm(l.t) + " " + esc(l.w) + " " + (l.a ? yen(l.a) : "") + " " + esc(l.x)).join("<br>") || "まだありません") + "</small>" +
       '<div class="lm-t">仕事・支払い</div><small>' + jobLine() + (P.bills && P.bills.length ? "<br>払込票 " + P.bills.length + " 枚・" + yen(P.bills.reduce((a, b) => a + b.a, 0)) + "（コンビニのレジで払えます）" : "") + "<br>毎月の引き落とし（銀行から・目安）: " + (P.own ? "住宅ローン・管理費 " + yen(homeMonthly(homeOf(P.home))) : "家賃 " + yen(homeOf(P.home).rent)) + "（27 日）、電気・ガス・スマホ（26 日）、水道（2 か月ごと）、国民年金 ¥17,920 と国民健康保険（月末）</small>" + '<button type="button" data-a="work">仕事・求人を見る</button>' + '<button type="button" data-a="phone">スマホ（メッセージ・ストーリー）' + (unread() ? "・新着 " + unread() : "") + '</button>' + '<button type="button" data-a="house">住まいを探す（借りる・買う）</button><button type="button" data-a="nav">ナビ（行き先へ案内）' + (nav ? "・案内中" : "") + '</button>' +
@@ -4448,6 +4510,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     // v283: 季節の品物（SEASON の期間だけ売る）
     ["xmas_cake", "クリスマスケーキ（4 号）", 0, 2980, "deli", 30, 6, "food"], ["toshikoshi", "年越しそば（2 人前）", 0, 398, "noodle", 0, 0, "ingr"], ["mochi", "切り餅 1kg", 0, 698, "rice", 0, 0, "ingr"],
     // v292: ドラッグストアの品物（値段は目安。一般的な呼び方で、本物の商品名ではない）
+    ["nenga", "年賀はがき", 0, 0, "post", 0, 0, "goods"], ["nenga_w", "書いた年賀状", 0, 0, "post", 0, 0, "goods"],
     ["med_cold", "かぜ薬（12 錠）", 0, 1280, "med", 0, 0, "goods"], ["rx_cold", "処方薬（かぜ・4 日分）", 0, 0, "med", 0, 0, "goods"], ["med_head", "頭痛薬", 0, 798, "med", 0, 0, "goods"], ["med_stomach", "胃腸薬", 0, 980, "med", 0, 0, "goods"], ["med_eye", "目薬", 0, 598, "med", 0, 0, "goods"],
     ["med_shippu", "湿布（7 枚）", 0, 698, "med", 0, 0, "goods"], ["med_band", "ばんそうこう", 0, 298, "med", 0, 0, "goods"], ["med_mask", "マスク 30 枚", 0, 498, "med", 0, 0, "goods"], ["med_drink", "栄養ドリンク", 0, 198, "med", 0, 12, "drink"], ["med_candy", "のど飴", 0, 228, "med", 4, 2, "food"],
     ["cos_lotion", "化粧水", 0, 880, "cosme", 0, 0, "goods"], ["cos_hand", "ハンドクリーム", 0, 398, "cosme", 0, 0, "goods"], ["cos_sun", "日焼け止め", 0, 780, "cosme", 0, 0, "goods"], ["cos_body", "ボディソープ（詰め替え）", 0, 398, "cosme", 0, 0, "goods"], ["cos_shampoo", "シャンプー（詰め替え）", 0, 498, "cosme", 0, 0, "goods"], ["cos_razor", "ひげそり", 0, 498, "cosme", 0, 0, "goods"],
@@ -4531,6 +4594,13 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4, nm = String(s.tx).trim().slice(0, 20);
         if(L.some(q => (q.kind === "drug" && q.name === nm && Math.hypot(q.x - dx, q.z - dz) < 45) || (Math.abs(q.x - dx) < 6 && Math.abs(q.z - dz) < 6))) continue;
         L.push({ kind:"drug", name:nm, x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
+      // v296: 郵便局（看板の「〇〇郵便局」。分室・ゆうちょの ATM だけの看板は入れない）。同じ名前の看板が近くに 2 枚ずつあるので 1 局にまとめる
+      const POPT = new Map(); if(poi){ const ci = poi.cats.indexOf("郵便局"); for(const q of poi.p) if(q[1] === ci) POPT.set(q[0], q); }
+      if(sf) for(const s of sf.items){ const t = String(s.tx || "").replace(/^〒\s*/, "").trim(); if(!/郵便局$/.test(t) || t === "郵便局" || /分室/.test(t)) continue;
+        const pp = POPT.get(t); if(pp && Math.hypot(pp[2] - s.x, pp[3] - s.z) > 60) continue;   // 同じ名前でずれた所にある看板（地図の点から 60 m より遠い）は入れない
+        const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4;
+        if(L.some(q => (q.kind === "post" && q.name === t && Math.hypot(q.x - dx, q.z - dz) < 60) || (Math.abs(q.x - dx) < 6 && Math.abs(q.z - dz) < 6))) continue;
+        L.push({ kind:"post", name:t, x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
       // v294: 町の診療所（内科・医院・クリニックの看板。歯科・眼科・整形外科などの専門の科、子ども向け、大きな病院は入れない）
       if(sf) for(const s of sf.items){ const t = String(s.tx || "").trim(); if(!CLINIC_RE.test(t) || CLINIC_SKIP.test(t) || s.sv === "hair" || (/小児|こども/.test(t) && !/内科/.test(t))) continue;
         const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4, nm = t.slice(0, 22);
@@ -4573,19 +4643,38 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(/松屋|吉野家|すき家|なか卯|牛丼|牛めし/.test(t)) return "gyu"; if(/ラーメン|らーめん|拉麺|中華そば|ramen|RAMEN|麺/.test(t)) return "ramen"; if(/うどん|蕎麦|丸亀|(?<!焼き|焼)そば/.test(t)) return "udon";
     if(/カフェ|珈琲|コーヒー|喫茶|CAFE|Cafe|cafe|COFFEE|Coffee|スターバックス|STARBUCKS|ドトール|タリーズ|コメダ/.test(t)) return "cafe"; if(/マクドナルド|McDonald|MOS BURGER|モスバーガー|バーガー|BURGER|Burger|ケンタッキー|KFC/.test(t)) return "burger"; return "rest"; }
   const hhm = (v) => Math.floor(v) + ":" + (v % 1 ? "30" : "00");
+  /* v296: 日本の祝日（元日・成人の日・建国記念の日・天皇誕生日・春分の日・昭和の日・憲法記念日・みどりの日・こどもの日・海の日・山の日・敬老の日・秋分の日・スポーツの日・文化の日・勤労感謝の日、振替休日・国民の休日）。
+     春分・秋分は計算の目安（国立天文台の発表と 1 日ずれる年があり得る） */
+  const HOL = new Map();
+  function holName(d){ if(HOL.has(d)) return HOL.get(d); const q = new Date(DAY0 + d * 86400000), y = q.getUTCFullYear(), m = q.getUTCMonth() + 1, dd = q.getUTCDate(), wd = q.getUTCDay(), md = m * 100 + dd, nth = Math.floor((dd - 1) / 7) + 1;
+    const eq = (b) => Math.floor(b + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+    let n = { 101:"元日", 211:"建国記念の日", 223:"天皇誕生日", 429:"昭和の日", 503:"憲法記念日", 504:"みどりの日", 505:"こどもの日", 811:"山の日", 1103:"文化の日", 1123:"勤労感謝の日" }[md] || "";
+    if(!n && wd === 1){ if(m === 1 && nth === 2) n = "成人の日"; else if(m === 7 && nth === 3) n = "海の日"; else if(m === 9 && nth === 3) n = "敬老の日"; else if(m === 10 && nth === 2) n = "スポーツの日"; }
+    if(!n && m === 3 && dd === eq(20.8431)) n = "春分の日"; if(!n && m === 9 && dd === eq(23.2488)) n = "秋分の日";
+    HOL.set(d, n);
+    if(!n && wd !== 0){ for(let k = 1; k <= 3; k++){ const pq = new Date(DAY0 + (d - k) * 86400000); if(!holBase(d - k)) break; if(pq.getUTCDay() === 0){ n = "振替休日"; break; } } }
+    if(!n && wd !== 0 && holName(d - 1) && holBase(d + 1)) n = "国民の休日";
+    HOL.set(d, n); return n; }
+  function holBase(d){ const q = new Date(DAY0 + d * 86400000), m = q.getUTCMonth() + 1, dd = q.getUTCDate(), wd = q.getUTCDay(), nth = Math.floor((dd - 1) / 7) + 1, y = q.getUTCFullYear(); const eq = (b) => Math.floor(b + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4));
+    return !!({ 101:1, 211:1, 223:1, 429:1, 503:1, 504:1, 505:1, 811:1, 1103:1, 1123:1 }[m * 100 + dd] || (wd === 1 && ((m === 1 && nth === 2) || (m === 7 && nth === 3) || (m === 9 && nth === 3) || (m === 10 && nth === 2))) || (m === 9 && dd === eq(23.2488)) || (m === 3 && dd === eq(20.8431))); }
+  const yearEnd = (d) => { const q = new Date(DAY0 + d * 86400000), md = (q.getUTCMonth() + 1) * 100 + q.getUTCDate(); return md >= 1229 || md <= 103; };
+  // v296: 郵便局（窓口と ATM の目安）: 平日 9:00〜17:00。土日・祝日・12/31〜1/3 は休み。岡山中央郵便局だけ窓口が平日 19:00 まで、土日祝 9:00〜17:00（ゆうゆう窓口の目安）
+  function postOpen(s){ const d = dayIdx(), t = tod() / 3600, wd = wdOf(d), q = new Date(DAY0 + d * 86400000), md = (q.getUTCMonth() + 1) * 100 + q.getUTCDate(), big = /岡山中央郵便局/.test(s.name);
+    if(md >= 1231 || md <= 103) return big && md !== 101 && t >= 9 && t < 17; const off = wd === 0 || wd === 6 || holName(d); return big ? (off ? t >= 9 && t < 17 : t >= 9 && t < 19) : !off && t >= 9 && t < 17; }
+  const postHours = (s) => /岡山中央郵便局/.test(s.name) ? "平日 9:00〜19:00・土日祝 9:00〜17:00（目安）" : "平日 9:00〜17:00（土日祝・年末年始は休み、目安）";
   // v294: 診療所の診療時間（町の内科によくある形の目安。祝日は数えていない）: 月火水金 9:00〜12:30・15:00〜18:00、木土は午前だけ、日曜休み
-  const CL_HOURS = "月〜金 9:00〜12:30・15:00〜18:00（木・土は午前だけ、日曜は休み）";
-  function clinicOpen(){ const t = tod() / 3600, wd = wdOf(dayIdx()); if(wd === 0) return false; if(t >= 9 && t < 12.5) return true; return wd !== 4 && wd !== 6 && t >= 15 && t < 18; }
-  function shopHours(s){ if(s.kind === "clinic") return CL_HOURS; if(s.kind === "eat"){ const h = EAT_HOURS[s.et] || [11, 22]; return h[0] === 0 && h[1] === 24 ? "24 時間" : hhm(h[0]) + "〜" + hhm(h[1]); } return s.kind === "drug" ? "9:00〜22:00" : s.kind === "conv" || sup24(s) ? "24 時間" : "9:00〜21:00"; }
-  function shopOpen(s){ if(s.kind === "clinic") return clinicOpen(); if(s.kind === "eat"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = EAT_HOURS[s.et] || [11, 22]; return t >= h[0] && t < h[1]; }
+  const CL_HOURS = "月〜金 9:00〜12:30・15:00〜18:00（木・土は午前だけ、日曜・祝日・12/29〜1/3 は休み）";
+  function clinicOpen(){ const t = tod() / 3600, d = dayIdx(), wd = wdOf(d); if(wd === 0 || holName(d) || yearEnd(d)) return false; if(t >= 9 && t < 12.5) return true; return wd !== 4 && wd !== 6 && t >= 15 && t < 18; }
+  function shopHours(s){ if(s.kind === "clinic") return CL_HOURS; if(s.kind === "post") return postHours(s); if(s.kind === "eat"){ const h = EAT_HOURS[s.et] || [11, 22]; return h[0] === 0 && h[1] === 24 ? "24 時間" : hhm(h[0]) + "〜" + hhm(h[1]); } return s.kind === "drug" ? "9:00〜22:00" : s.kind === "conv" || sup24(s) ? "24 時間" : "9:00〜21:00"; }
+  function shopOpen(s){ if(s.kind === "clinic") return clinicOpen(); if(s.kind === "post") return postOpen(s); if(s.kind === "eat"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = EAT_HOURS[s.et] || [11, 22]; return t >= h[0] && t < h[1]; }
     if(s.kind === "drug"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600; return t >= 9 && t < 22; }
     if(s.kind === "conv" || sup24(s)) return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
   function enterShop(s){
-    if(!shopOpen(s)){ toast(s.kind === "clinic" ? s.name + " は今の時間は休診です（診療時間の目安 " + CL_HOURS + "）。" : s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。", 5200); return; }
-    const door0 = s.kind === "conv" || s.kind === "eat" || s.kind === "drug" || s.kind === "clinic" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
+    if(!shopOpen(s)){ const hn = holName(dayIdx()); toast(s.kind === "clinic" ? s.name + " は今の時間は休診です（" + (hn ? "今日は" + hn + "。" : "") + "診療時間の目安 " + CL_HOURS + "）。" : s.kind === "post" ? s.name + " は今は閉まっています（" + (hn ? "今日は" + hn + "。" : "") + postHours(s) + "）。" : s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。", 5200); return; }
+    const door0 = s.kind === "conv" || s.kind === "eat" || s.kind === "drug" || s.kind === "clinic" || s.kind === "post" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
     if(!door0) return;
-    const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:shopHours(s) }) : s.kind === "clinic" ? LifeStore.buildClinic(s.name, { hours:"9:00〜12:30・15:00〜18:00" }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null; clv = null;
-    enterPlace(pl); chime(); toast(s.kind === "clinic" ? s.name + "です。右の受付で、診察を申し込めます（マイナ保険証が使えます）。" : "いらっしゃいませ。" + s.name + "です。" + (s.kind === "eat" ? "（" + EAT_HOW[s.et] + "）" : ""), s.kind === "clinic" ? 5200 : undefined);
+    const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:shopHours(s) }) : s.kind === "clinic" ? LifeStore.buildClinic(s.name, { hours:"9:00〜12:30・15:00〜18:00" }) : s.kind === "post" ? LifeStore.buildPost(s.name, { hours:/岡山中央郵便局/.test(s.name) ? "平日 9:00〜19:00" : "平日 9:00〜17:00" }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null; clv = null;
+    enterPlace(pl); chime(); toast(s.kind === "post" ? s.name + "です。奥の窓口で切手・はがき・年賀はがきを買えて、年賀状も出せます。左にゆうちょ ATM。" : s.kind === "clinic" ? s.name + "です。右の受付で、診察を申し込めます（マイナ保険証が使えます）。" : "いらっしゃいませ。" + s.name + "です。" + (s.kind === "eat" ? "（" + EAT_HOW[s.et] + "）" : ""), s.kind === "clinic" ? 5200 : undefined);
   }
 
   /* ---------- 店の中（v254: tools/app/lifestore.js。品物を 1 つずつ形で作って並べる） ---------- */
@@ -5302,6 +5391,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       if(P.car && m === 5 && dd === 31){ const ci = carOf(P.car.id); if(ci) charge("自動車税", ci.tax, d); }
       { const so = stockDay(); if(so && d === today) msg.push(so); }
       { const sk = sickDay(d, m, d === today); if(sk) msg.push(sk); }   // v294: かぜ
+      { const ny = nengaDay(d, m, dd); if(ny) msg.push(ny); }   // v296: 年賀状
       if(last){ charge("国民年金", 17920, d); charge("国民健康保険（目安）", 2700, d); } }
     if(today > P.proc){ xpAdd(Math.min(5, today - P.proc) * 15, "岡山で暮らした日"); P.proc = today; if(msg.length) toast(dateText(today) + " になりました。" + msg.join("。") + "。", 7000); save("day"); } return msg.length; }
   function payBills(){ const tot = P.bills.reduce((a, b) => a + b.a, 0); if(!tot) return false; if(P.money < tot){ toast("払込票 " + yen(tot) + " に財布のお金が足りません。ATM でおろしてください。"); return true; }
@@ -5356,6 +5446,44 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(id === "med_shippu"){ use(); P.st.en = Math.min(100, P.st.en + 3); moodAdd(2); toast("湿布をはりました。足の疲れが少し楽になりました。"); return; }
     if(id === "med_eye"){ use(); moodAdd(2); toast("目薬をさしました。すっきりしました。"); return; }
     toast(it.n + " は、必要な時に使います。持ち物に入れておきましょう。"); }
+  /* v296: 郵便局の窓口と年賀状。年賀はがきは 1 枚 85 円（目安）・11/1〜1/10 に売る。家で書いて、窓口で出す。
+     12/25 までに出すと 1/1 に届き、出した相手からも 1/1 に届く。12/26 からは 1/1 より後に届き、返事も遅れる。1/7 を過ぎると出せない。母からは毎年届く。 */
+  const NENGA_P = 85, NENGA_TO = ["母", "大家さん", "地元の友だち", "職場の先輩", "不動産屋さん", "近所の人"];
+  const nyYear = (d) => { const q = new Date(DAY0 + d * 86400000), m = q.getUTCMonth() + 1; return m >= 10 ? q.getUTCFullYear() + 1 : q.getUTCFullYear(); };   // その冬の「新しい年」
+  function postPanel(){ const pl = place, today = dayIdx(), md = mdOf(today), sale = md >= 1101 || md <= 110, canSend = md >= 1215 || md <= 107, w = (P.inv.find(v => v.id === "nenga_w") || {}).n || 0;
+    let p = el("life-shop"); if(!p){ shopPanel(false); p = el("life-shop"); }
+    const row = (lab, note, btn, attr, ok) => '<div class="ls-row"><span>' + lab + "<i>" + note + "</i></span><span><button type=\"button\" " + attr + (ok ? "" : " disabled") + ">" + btn + "</button></span></div>";
+    p.innerHTML = '<button type="button" class="ls-x" data-ex aria-label="閉じる">×</button><b>' + esc(pl.name) + " 郵便の窓口</b><small>値段は目安・現金・財布 " + yen(P.money) + "</small>"
+      + row("年賀はがき 1 枚", sale ? yen(NENGA_P) + "（11 月 1 日から 1 月 10 日まで）" : "11 月 1 日から売り出します", "買う", 'data-po="n1"', sale && P.money >= NENGA_P)
+      + row("年賀はがき 5 枚", sale ? yen(NENGA_P * 5) : "11 月 1 日から売り出します", "買う", 'data-po="n5"', sale && P.money >= NENGA_P * 5)
+      + row("書いた年賀状を出す", w ? w + " 枚。" + (md >= 1215 && md <= 1225 ? "今日出すと 1 月 1 日に届きます" : md >= 1226 || md <= 107 ? "12 月 25 日を過ぎたので、1 月 1 日より後に届きます" : "12 月 15 日から受け付けます") : "家で年賀はがきを書くと出せます", "出す", 'data-po="send"', w > 0 && canSend)
+      + '<button type="button" data-ex>閉じる</button>';
+    p._o = { post:true }; p.hidden = false;
+    p.onclick = (e) => { const a = e.target.closest("[data-ex],[data-po]"); if(!a) return; e.stopPropagation(); if(a.dataset.ex !== undefined || place !== pl){ p.hidden = true; p.onclick = null; return; }
+      const k = a.dataset.po;
+      if(k === "n1" || k === "n5"){ const n = k === "n1" ? 1 : 5, c = NENGA_P * n; if(P.money < c) return; P.money -= c; logMoney(pl.name, -c, "年賀はがき " + n + " 枚");
+        const e2 = P.inv.find(v => v.id === "nenga"); if(e2) e2.n += n; else P.inv.push({ id:"nenga", n }); chime(); toast("年賀はがきを " + n + " 枚買いました。家で書いて（生活メニューの持ち物）、ここで出しましょう。", 5200); hudTick(true); save("post"); return postPanel(); }
+      if(k === "send"){ const e2 = P.inv.find(v => v.id === "nenga_w"); if(!e2) return; const yr = nyYear(today), N = P.nyc && P.nyc.y === yr ? P.nyc : (P.nyc = { y:yr, sent:[], got:[], kuji:false });
+        const late = !(md >= 1215 && md <= 1225), arr = late ? today + 2 : dayAt(yr, 1, 1); for(let i = 0; i < e2.n; i++){ const to = (e2.to && e2.to[i]) || NENGA_TO[(N.sent.length) % NENGA_TO.length]; N.sent.push({ to, arr }); }
+        P.inv.splice(P.inv.indexOf(e2), 1); chime(); xpAdd(6, "年賀状"); toast("年賀状を " + N.sent.length + " 枚出しました。" + (late ? "少し遅れて届きます。" : "1 月 1 日に届きます。"), 5200); hudTick(true); save("post"); return postPanel(); } }; }
+  const dayAt = (y, m, d) => Math.round((Date.UTC(y, m - 1, d) - DAY0) / 86400000);
+  function nengaUse(id, e, it){
+    if(id === "nenga_w"){ toast("書いた年賀状は、郵便局の窓口で出せます（12 月 25 日までに出すと 1 月 1 日に届きます）。", 4800); return; }
+    if(!(place && place.kind === "home")){ toast("年賀はがきは、家で書きましょう。", 3600); return; }
+    const n = e.n, w = P.inv.find(v => v.id === "nenga_w"), done = w ? w.n : 0, to = NENGA_TO.slice(done, done + n).concat([]);
+    while(to.length < n) to.push("知り合い");
+    fade(true, "年賀状を書いています…（" + n + " 枚）"); setTimeout(() => { P.inv.splice(P.inv.indexOf(e), 1);
+      if(w){ w.n += n; w.to = (w.to || []).concat(to); } else P.inv.push({ id:"nenga_w", n, to }); fade(false); moodAdd(3);
+      toast(n + " 枚書きました（" + to.join("・") + " あて）。郵便局の窓口で出しましょう。", 5600); hudTick(true); save("nenga"); }, 1400); }
+  function nengaDay(d, m, dd){ const N = P.nyc, md = m * 100 + dd, yr = nyYear(d), out = [];
+    if(md === 101 && !(P.ev && P.ev["ny:" + yr])){ P.ev = P.ev || {}; P.ev["ny:" + yr] = 1; const got = ["母"];
+      if(N && N.y === yr) for(const s of N.sent) if(s.arr <= d && !got.includes(s.to)) got.push(s.to);
+      if(N && N.y === yr) N.got = got.slice(); else P.nyc = { y:yr, sent:[], got:got.slice(), kuji:false };
+      moodAdd(3 * got.length); out.push("年賀状が " + got.length + " 通届きました（" + got.join("・") + "）"); if(got.length >= 2) memAdd("年賀状", "岡山で年賀状をやりとりした"); }
+    if(N && N.y === yr && md > 101 && md <= 131){ const late = N.sent.filter(s => !N.got.includes(s.to) && s.arr + 2 <= d).map(s => s.to); if(late.length){ N.got.push(...late); moodAdd(2 * late.length); out.push("年賀状の返事が届きました（" + late.join("・") + "）"); } }
+    if(md === 119 && P.nyc && P.nyc.y === yr && !P.nyc.kuji){ P.nyc.kuji = true; const n = P.nyc.got.length, hit = Array.from({ length:n }).some(() => Math.random() < 0.03);
+      out.push("お年玉付き年賀はがきの当せん番号が発表されました。" + (hit ? "1 枚が 3 等（お年玉切手シート）に当たりました！ 郵便局で受け取れます" : "届いた " + n + " 枚は、今年は外れでした")); if(hit){ moodAdd(8); memAdd("お年玉くじ", "切手シートが当たった"); } }
+    return out.join("。"); }
   let clv = null;   // 診療所での今回の受診（受付 → wait → called → pay → done）
   function clinicAct(k){
     const pl = place, first = !(P.clinics && P.clinics[pl.name]);
@@ -5401,6 +5529,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(place && place.kind === "mall"){ mallAct(k, cat); return; }
     if(place && place.kind === "eat"){ eatAct(k); return; }
     if(place && place.kind === "clinic"){ clinicAct(k); return; }
+    if(place && place.kind === "post"){ if(k === "atm") return shopPanel(true, { atm:true }); if(k === "po_bill"){ if(!payBills()) toast("払込票はありません。電気代などが銀行から引き落とせなかった時に、払込票が届きます。"); return; } if(k === "po_win") return postPanel(); return; }
     if(k === "shelf" && cat === "rx") return rxCounter();
     if(k === "shelf" && cat === "copy"){ toast("マルチコピー機（白黒 1 枚 10 円の目安）。住民票などの書類は、役所の手続きの段階で使えるようにします。"); return; }
     if(k === "shelf") return shopPanel(true, { cat });
@@ -5516,6 +5645,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(it.kind === "ingr"){ toast(it.n + " は料理の材料です。家の台所で「料理する」と使えます。", 4200); return; }
     if(it.cat === "mag"){ e.n--; if(e.n <= 0) P.inv.splice(P.inv.indexOf(e), 1); moodAdd(6); toast(it.n + " を読みました。気分が上がりました。"); hudTick(true); return; }
     if(it.cat === "med" && it.kind === "goods") return medUse(id, e, it);
+    if(it.cat === "post") return nengaUse(id, e, it);
     if(it.kind === "goods"){ if(!(place && place.kind === "home")){ toast(it.n + " は家で使う物です。家の中で使うと、しまえます。", 4200); return; } stockPut(id); return; }
     if(it.fill && P.st.full > 95){ toast("おなかがいっぱいです。"); return; }
     seasonEat(it);
@@ -5581,7 +5711,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       navTick(dt); if(extG && !extG.visible) extG.visible = true;
       if(d1On()){ d1T += dt; if(d1T > 0.2){ d1T = 0; if(w && door && P.d1.from === "eki" && !P.d1.done.arrive && Math.hypot(w.x - door.x, w.z - door.z) < 12) d1("arrive"); d1Render(false); } }
       const nearHome = !!(w && door && !Walk.life.busy && Math.hypot(w.x - door.x, w.z - door.z) < 2.4);
-      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : nearShop.kind === "clinic" ? "（休診中）" : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "chika" ? "へ下りる" : nearSpot.kind === "shrine" ? "でお参りする" : nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : nearCar() ? "車に乗って出かける" : "";
+      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : nearShop.kind === "clinic" ? "（休診中）" : nearShop.kind === "post" ? "（休み）" : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "chika" ? "へ下りる" : nearSpot.kind === "shrine" ? "でお参りする" : nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : nearCar() ? "車に乗って出かける" : "";
       if(p._lab !== lab){ p._lab = lab; p.innerHTML = "<kbd>F</kbd>" + esc(lab); }
       if(p.hidden === !!lab) p.hidden = !lab;
       autoT += dt; if(autoT > 120){ autoT = 0; save("auto"); }
