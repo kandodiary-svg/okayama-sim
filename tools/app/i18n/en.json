@@ -771,7 +771,7 @@
 "閉そく 進行": "Block: Proceed",
 "閉そく 停止": "Block: Stop",
 "引上線に停車。D で運転台を交換します": "Stopped on the siding. Press D to change cabs",
-"ホーム内です。ドアを開けられます（D）": "At the platform. You can open the doors (D)",
+"ホーム内です。ドアを開けられます（D）": "In the platform. You can open the doors (D)",
 "快適": "Comfort",
 "発車準備": "Ready to depart",
 "走行中": "Running",
@@ -3835,11 +3835,11 @@
 ],
 [
 "^ホーム内です。ドアを開けられます（D）　目標まで (-?[\\d.]+) m$",
-"At the platform. You can open the doors (D)  $1 m to the mark"
+"In the platform. You can open the doors (D)  $1 m to the mark"
 ],
 [
 "^ホーム内（停止目標まで (-?[\\d.]+) m）$",
-"At the platform ($1 m to the stop mark)"
+"In the platform ($1 m to the stop mark)"
 ],
 [
 "^停止位置まで ([\\d.]+) m$",
@@ -5111,7 +5111,7 @@
 ],
 [
 "^ホーム内です。ドアを開けられます（D）　目標を ([\\d.]+) m 過ぎています$",
-"At the platform. You can open the doors (D)  $1 m past the mark"
+"In the platform. You can open the doors (D)  $1 m past the mark"
 ],
 [
 "^ドアを開けられます（D）　目標まで (-?[\\d.]+) m$",
@@ -5123,14 +5123,14 @@
 ],
 [
 "^ホーム内（停止目標を ([\\d.]+) m 過ぎています）$",
-"At the platform ($1 m past the stop mark)"
+"In the platform ($1 m past the stop mark)"
 ],
 [
 "^停止位置まで ([\\d.]+) m（ドアを開けられる所まで あと ([\\d.]+) m）$",
 "$1 m to the stop position ($2 m until you can open the doors)"
 ],
 [
-"^停止位置の手前です（ドアを開けられる所まで あと(\\d+)m）。$",
+"^停止位置の手前です（ドアを開けられる所まで あと([\\d.]+)m）。$",
 "Short of the stop position ($1 m until you can open the doors)."
 ],
 [
@@ -5154,7 +5154,7 @@
 "Too close to the curb (move $1 m toward the road)"
 ],
 [
-"^停止位置を過ぎています（ドアを開けられる所まで あと(\\d+)m）。$",
+"^停止位置を過ぎています（ドアを開けられる所まで あと([\\d.]+)m）。$",
 "Past the stop position ($1 m until you can open the doors)."
 ],
 [
@@ -5182,14 +5182,6 @@
 "Overshot the bus stop (back up $1 m to open the doors, $2 m from the curb)."
 ],
 [
-"^枠の中へ寄せる: ([\\d.]+) m$",
-"Move $1 m into the box"
-],
-[
-"^枠の中へ寄せる: ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
-"Move $1 m into the box (move $2 m toward the curb)"
-],
-[
 "^バスを停留所の枠の中に入れてください（車道側へ ([\\d.]+) m）。$",
 "Bring the bus inside the bus stop box (move $1 m toward the road)."
 ],
@@ -5204,6 +5196,14 @@
 [
 "^枠の中へ（歩道側へ）寄せる: ([\\d.]+) m$",
 "Move $1 m toward the curb into the box"
+],
+[
+"^枠の中へ（車道側へ）寄せる: ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
+"Move $1 m toward the road into the box (move $2 m toward the curb)"
+],
+[
+"^枠の中へ（歩道側へ）寄せる: ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
+"Move $1 m toward the curb into the box (move $2 m toward the curb)"
 ]
 ]
 }

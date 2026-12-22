@@ -18118,16 +18118,16 @@ const Bus = (() => {
        枠は標柱でなく経路に沿って描くので、経路で測る（標柱とは ±1.8m ずれている停留所・曲がった枠がある）。以前の範囲（前扉が標柱 ±3m）も残す */
     const onPath=(x,z)=>{ let sp=s.arc; for(let k=0;k<3;k++){ const q=pathPt(P,sp), t=pathTan(P,sp), tl=Math.hypot(t.x,t.z)||1; sp+=((x-q.x)*t.x+(z-q.z)*t.z)/tl; }
       const q=pathPt(P,sp), t=pathTan(P,sp), tl=Math.hypot(t.x,t.z)||1; return [s.arc-sp, ((x-q.x)*t.z-(z-q.z)*t.x)/tl]; };   // [枠の前の線から何 m 手前, 経路の中心線からの横のずれ]
-    const fd=onPath(door[0],door[1])[0];
-    const FR0=-0.95, FR1=10.65, HW=1.45, AH=0; let out=-9, outS=0, ahead=-99, behind=-99;
+    const poleS=Math.sign(onPath(s.pole[0],s.pole[1])[1]) || 1;   // 標柱（歩道）のある側
+    const FR0=-0.95, FR1=10.65, HW=1.45, AH=0, TOL_ROAD=0.3, TOL_CURB=0.8; let outR=-9, outC=-9, ahead=-99, behind=-99;   // 横は、車道側へは枠から 0.3m、歩道側へは 0.8m まで（歩道への寄せは以前どおり「歩道まで」の距離で見る）
     for(const u of [5.25,4.25,3.25,2.25,1.25,0.25,-0.7]) for(const v of [1.25,-1.25]){ const q=onPath(C.x+f[0]*u+l[0]*v, C.z+f[1]*u+l[1]*v);   // 車体の前の端から中扉の後ろの縁まで、両側を 1m おき（曲がった枠で横が膨らむ所も見る）
-      if(Math.abs(q[1])-HW>out){ out=Math.abs(q[1])-HW; outS=Math.sign(q[1]); } ahead=Math.max(ahead, FR0-q[0]); behind=Math.max(behind, q[0]-FR1); }
-    const frAlong=ahead<=AH && behind<=0, inFrame=frAlong && out<=0, oldOk=along>-3.0 && along<3.0, alongOk=oldOk || inFrame;
+      const o=Math.abs(q[1])-HW; if(Math.sign(q[1])===poleS) outC=Math.max(outC,o); else outR=Math.max(outR,o); ahead=Math.max(ahead, FR0-q[0]); behind=Math.max(behind, q[0]-FR1); }
+    const sideR=outR-TOL_ROAD, sideC=outC-TOL_CURB, frAlong=ahead<=AH && behind<=0, inFrame=frAlong && sideR<=0 && sideC<=0, oldOk=along>-3.0 && along<3.0, alongOk=oldOk || inFrame;
     const gapOk=gap<2.4 && gap>(inFrame?-1.2:-0.4);   // 枠の中なら、曲がった停留所で標柱の向きから測った歩道までの距離が少し負でもよい（歩道から離れすぎは以前どおり開けない）
-    const poleS=Math.sign(onPath(s.pole[0],s.pole[1])[1]);
-    return {along, gap, fd, ok: alongOk && gapOk, alongOk, gapOk, inFrame, side: frAlong && !inFrame && !oldOk ? out : 0, sideDir: outS===poleS ? "車道側へ" : "歩道側へ",
+    // 前へ進めば以前の範囲（標柱 ±3m）に入る時は、横より先に前へ進む案内を出す
+    return {along, gap, ok: alongOk && gapOk, alongOk, gapOk, inFrame, side: frAlong && !inFrame && !oldOk && along<=-3.0 ? Math.max(sideR,sideC) : 0, sideDir: sideR>=sideC ? "歩道側へ" : "車道側へ",
       band:[Math.min(-3, along-(AH-ahead)), Math.max(3, along-behind)],   // 標柱から測った開けられる範囲（前へ x 進むと ahead+x・behind−x・along−x）
-      more: behind>0 && along>=3.0 ? Math.min(behind, along-3.0) : 0, past: ahead>AH && along<=-3.0 ? Math.min(ahead-AH, -3.0-along) : 0};
+      more: along>=3.0 ? (behind>0 ? Math.min(behind, along-3.0) : inFrame ? 0 : along-3.0) : 0, past: ahead>AH && along<=-3.0 ? Math.min(ahead-AH, -3.0-along) : 0};
   }
   function finish(){
     st.done=true;
@@ -22261,6 +22261,7 @@ function tick(dt){
   $("siglamp").className="siglamp "+stCls; setT("signal-text", stTxt); setT("signal-distance", dTxt);
   const ds=S.cum[S.stopIndex]-S.pos; setT("distance", ds<=-10&&VEH().jr?Math.round(ds):ds<50?Math.max(-9.9,ds).toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds)); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
   if(!VEH().jr){ const sg=$("stopguide"); const z=doorZone(); const inZone=ds>=z[0] && ds<=z[1];   // v296: 路面電車の案内・目安の帯は以前のまま
+    if(sg._tgt){ sg._tgt.remove(); sg._z2.remove(); sg._tgt=sg._z2=null; const z1=sg.querySelector(".sgzone"); if(z1){ z1.removeAttribute("style"); delete z1.dataset.k; } $("sgmark").style.opacity=""; }
     setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?"ホーム内です。ドアを開けられます（D）"+(Math.abs(ds)>1?"　目標まで "+ds.toFixed(1)+" m":""):"ホーム内（停止目標まで "+ds.toFixed(1)+" m）") : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m" : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ");
     sg.classList.toggle("ok", inZone && !S.doorOpen);
     $("sgmark").style.left = (50 - Math.max(-15, Math.min(15, ds)) / 15 * 50) + "%"; }
@@ -22463,7 +22464,7 @@ function doorAction(){
         setTimeout(()=>{ if(S.running && S.route===ride) finishRide(); },1500);
       }
     } else if(S.speed<0.4 && !VEH().jr) setSubtitle(ds>0?"停止位置の手前です（あと"+Math.round(ds)+"m）。":"停止位置を"+Math.round(-ds)+"m 行き過ぎました。");   // 路面電車は以前のまま
-    else if(S.speed<0.4) setSubtitle(ahead!==null?(ds>0?"停止位置の手前です":"停止位置を過ぎています")+"（ドアを開けられる所まで あと"+Math.max(1,Math.round(ahead))+"m）。":"ドアを開けられる所を"+Math.max(0.1,Math.min(...Z.map(z=>z[0]))-ds).toFixed(1)+"m 行き過ぎました。");
+    else if(S.speed<0.4) setSubtitle(ahead!==null?(ds>0?"停止位置の手前です":"停止位置を過ぎています")+"（ドアを開けられる所まで あと"+Math.max(0.1,ahead).toFixed(1)+"m）。":"ドアを開けられる所を"+Math.max(0.1,Math.min(...Z.map(z=>z[0]))-ds).toFixed(1)+"m 行き過ぎました。");
     else setSubtitle("走行中はドアを開けられません。");
   } else {
     if(CabPA.beforeClose()) return;   // v149: 岡山では、発車メロディ・発車ベルが鳴ってからドアが閉まる（もう一度 D ですぐ閉める）
