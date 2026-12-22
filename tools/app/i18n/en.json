@@ -5144,6 +5144,14 @@
 [
 "^歩道に寄せて止めてください（歩道まで ([\\d.]+) m）。$",
 "Pull in to the curb before stopping ($1 m from the curb)."
+],
+[
+"^歩道に寄りすぎています（車道側へ ([\\d.]+) m）。$",
+"Too close to the curb (move $1 m toward the road)."
+],
+[
+"^歩道に寄りすぎ（車道側へ ([\\d.]+) m）$",
+"Too close to the curb (move $1 m toward the road)"
 ]
 ]
 }

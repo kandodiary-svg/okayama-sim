@@ -12460,7 +12460,7 @@ const Bus = (() => {
         BusX.onArrive();
         if(i===D.stops.length-1 && !BusX.on) Snd.after(2500,finish,()=>active&&!st.done&&st.stopI===i);
         if(i===D.stops.length-1 && BusX.on) busAnn("terminal");
-      } else { st.atStop=-1; st.score=Math.max(0, st.score-5); busSay(z ? (z.alongOk ? "歩道に寄せて止めてください（歩道まで "+z.gap.toFixed(1)+" m）。" : "停留所の標柱に扉を合わせてください（"+(z.along>0?"あと "+(z.along-5.5).toFixed(1)+" m 前":(Math.abs(z.along)-3).toFixed(1)+" m 行き過ぎ")+"・歩道まで "+z.gap.toFixed(1)+" m）。") : "停留所以外で扉を開けました（-5点）。"); }
+      } else { st.atStop=-1; st.score=Math.max(0, st.score-5); busSay(z ? (z.alongOk ? (z.gap>=2.4 ? "歩道に寄せて止めてください（歩道まで "+z.gap.toFixed(1)+" m）。" : "歩道に寄りすぎています（車道側へ "+(-0.4-z.gap).toFixed(1)+" m）。") : "停留所の標柱に扉を合わせてください（"+(z.more>0?"あと "+z.more.toFixed(1)+" m 前":Math.max(0.1,z.past).toFixed(1)+" m 行き過ぎ")+"・歩道まで "+z.gap.toFixed(1)+" m）。") : "停留所以外で扉を開けました（-5点）。"); }
     }
   }
   function closeBranch(){
@@ -12491,7 +12491,13 @@ const Bus = (() => {
     const d=[s.pole[0]-door[0], s.pole[1]-door[1]];
     const along=d[0]*f[0]+d[1]*f[1], gap=d[0]*l[0]+d[1]*l[1];
     if(Math.abs(along)>25 || Math.abs(gap)>8) return null;
-    return {along, gap, ok: along>-3.0 && along<5.5 && gap>-0.4 && gap<2.4, alongOk: along>-3.0 && along<5.5};   // v296: 前扉が標柱の 3m 先〜5.5m 手前（前扉・中扉とも路面の黄色い枠の中。中扉は前扉の 4.7m 後ろ）なら開けられる（以前は ±3m）
+    /* v296: 路面の黄色い枠（経路の s.arc−10.65〜+0.95）の中に、前扉と中扉（前扉の 4.72m 後ろ・幅 1.14m）が両方入っていれば開けられる。
+       枠は標柱でなく s.arc から描くので、枠の位置で測る（標柱とは ±1.8m ずれている停留所がある）。以前の範囲（前扉が標柱 ±3m）も残す */
+    const pa=pathPt(P,s.arc), ta=pathTan(P,s.arc), tl=Math.hypot(ta.x,ta.z)||1, fd=((pa.x-door[0])*ta.x+(pa.z-door[1])*ta.z)/tl;   // 前扉が枠の前の線（arc）の何 m 手前か
+    const FR0=-0.45, FR1=5.35, inFrame=fd>=FR0 && fd<=FR1, alongOk=(along>-3.0 && along<3.0) || inFrame, gapOk=gap>-0.4 && gap<2.4;
+    return {along, gap, fd, ok: alongOk && gapOk, alongOk, gapOk, inFrame,
+      band:[Math.min(-3, FR0+along-fd), Math.max(3, FR1+along-fd)],   // 標柱から測った開けられる範囲（目安の帯）
+      more: fd>FR1 && along>=3.0 ? fd-FR1 : 0, past: fd<FR0 && along<=-3.0 ? Math.min(FR0-fd, -3.0-along) : 0};
   }
   function finish(){
     st.done=true;
@@ -12558,9 +12564,10 @@ const Bus = (() => {
       const z=zoneInfo();
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
         z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : "停車位置OK — F で扉を開ける") : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
-        (z.along>=5.5 ? "停留所の枠に入るまで あと "+(z.along-5.5).toFixed(1)+" m" : z.along<=-3 ? "行き過ぎ "+(-z.along-3).toFixed(1)+" m" : "") + (z.gap>2.4 ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
+        (z.more>0 ? "停留所の枠に入るまで あと "+z.more.toFixed(1)+" m" : z.past>0 ? "行き過ぎ "+z.past.toFixed(1)+" m" : z.gap<=-0.4 ? "歩道に寄りすぎ（車道側へ "+(-0.4-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
       $("bus-guide").classList.toggle("ok", !!(z && z.ok));
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";
+      { const zb=document.querySelector("#bus-guide .sgzone"), b=z?z.band:[-3,3], l=(50-Math.min(15,b[1])/15*50).toFixed(1), w=((Math.min(15,b[1])-Math.max(-15,b[0]))/15*50).toFixed(1); if(zb && (zb.style.left!==l+"%" || zb.style.width!==w+"%")){ zb.style.left=l+"%"; zb.style.width=w+"%"; } }   // v296: 目安の緑の帯を開けられる範囲に
       // 通過判定
       if(ds < -12 && !st.doors){
         if(need){ st.score=Math.max(0, st.score-40); bdPass(i); busSay(s.name+" を通過してしまいました（-40点・ダイヤ -"+Dia.cfg.PASS_PEN+"点）。"); }
@@ -16623,9 +16630,10 @@ function tick(dt){
   $("siglamp").className="siglamp "+stCls; setT("signal-text", stTxt); setT("signal-distance", dTxt);
   const ds=S.cum[S.stopIndex]-S.pos; setT("distance", ds<50?Math.max(-9.9,ds).toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds)); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
   { const sg=$("stopguide"); const z=doorZone(); const inZone=ds>=z[0] && ds<=z[1];
-    setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 && S.speed>=0.4 ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?(VEH().jr?"ホーム内です。":"")+"ドアを開けられます（D）"+(ds>1?"　目標まで "+ds.toFixed(1)+" m":ds<-1?"　目標を "+(-ds).toFixed(1)+" m 過ぎています":""):(ds>=0?"ホーム内（停止目標まで "+ds.toFixed(1)+" m）":"ホーム内（停止目標を "+(-ds).toFixed(1)+" m 過ぎています）")) : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m"+(S.speed<0.4 && VEH().jr ? "（ドアを開けられる所まで あと "+Math.max(0.1,ds-z[1]).toFixed(1)+" m）" : "") : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ");
+    setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 && !(inZone && S.speed<0.4) ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?(VEH().jr?"ホーム内です。":"")+"ドアを開けられます（D）"+(ds>1?"　目標まで "+ds.toFixed(1)+" m":ds<-1?"　目標を "+(-ds).toFixed(1)+" m 過ぎています":""):(ds>=0?"ホーム内（停止目標まで "+ds.toFixed(1)+" m）":"ホーム内（停止目標を "+(-ds).toFixed(1)+" m 過ぎています）")) : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m"+(S.speed<0.4 && VEH().jr ? "（ドアを開けられる所まで あと "+Math.max(0.1,ds-z[1]).toFixed(1)+" m）" : "") : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ");
     sg.classList.toggle("ok", inZone && !S.doorOpen && (ds<=60 || S.speed<0.4));   // v296: 長いホームの手前を走っている間（ブレーキ目安の文）は緑にしない
-    $("sgmark").style.left = (50 - Math.max(-15, Math.min(15, ds)) / 15 * 50) + "%"; }
+    $("sgmark").style.left = (50 - Math.max(-15, Math.min(15, ds)) / 15 * 50) + "%";
+    { const zb=sg.querySelector(".sgzone"), l=(50-Math.min(15,z[1])/15*50).toFixed(1), w=((Math.min(15,z[1])-Math.max(-15,z[0]))/15*50).toFixed(1); if(zb && (zb.style.left!==l+"%" || zb.style.width!==w+"%")){ zb.style.left=l+"%"; zb.style.width=w+"%"; } } }   // v296: 目安の緑の帯を開けられる範囲に（±15m の中）
   if(VEH().jr){ _sndS.jr=!VEH().hs; _sndS.kind=VEH().snd||VEH().mk; _sndS.line=(S.route&&S.route.line)||(S.baseKey||"").split("_")[1]; _sndS.speed=Math.min(S.speed,50); _sndS.acc=Math.max(-3,Math.min(3,S.acc)); _sndS.notch=S.doorLock>0 && S.notch>0 ? 0 : S.notch; _sndS.emergency=S.emergency; _sndS.motor=S.motor; _sndS.pos=S.pos; _sndS.hs=!!VEH().hs; _sndS.vk=S.speed; _sndS.pf=S.notch>0 && !(S.doorLock>0)?S.notch/NP():0; _sndS.bf=(S.notch<0&&!S.emergency)?-S.notch/NB():0; _sndS.tun=VEH().hs?JR.playerTun(S.pos):false; _sndS.atc=!!S.atc; _sndS.inside=(S.view==='cab'); Snd.update(dt, _sndS); } else Snd.update(dt, S);
   if(!S.doorOpen && S.stopIndex<S.stops.length-1 && S.pos > S.cum[S.stopIndex] + Math.max(6, 2.5-doorZone()[0])){   // v296: ホームの中なら停止目標を越えても止まれる
     const passed=S.stops[S.stopIndex].name, tr=TramReq.active(), need=TramReq.need(), why=TramReq.reason();
