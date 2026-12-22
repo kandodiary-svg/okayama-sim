@@ -12500,8 +12500,10 @@ const Bus = (() => {
     for(const u of [5.25,4.25,3.25,2.25,1.25,0.25,-0.7]) for(const v of [1.25,-1.25]){ const q=onPath(C.x+f[0]*u+l[0]*v, C.z+f[1]*u+l[1]*v);   // 車体の前の端から中扉の後ろの縁まで、両側を 1m おき（曲がった枠で横が膨らむ所も見る）
       const o=Math.abs(q[1])-HW; if(Math.sign(q[1])===poleS) outC=Math.max(outC,o); else outR=Math.max(outR,o); ahead=Math.max(ahead, FR0-q[0]); behind=Math.max(behind, q[0]-FR1); }
     const sideR=outR-TOL_ROAD, sideC=outC-TOL_CURB, frAlong=ahead<=AH && behind<=0, inFrame=frAlong && sideR<=0 && sideC<=0, oldOk=along>-3.0 && along<3.0, alongOk=oldOk || inFrame;
-    // 歩道への寄せ: 以前どおり「歩道まで −0.4〜2.4m」。曲がった停留所では車体の向きから測ると負になるので、枠の中で、歩道側の車体の端が枠の線から 0.3m 以内の時だけ −1.2m まで許す（まっすぐな停留所で枠の歩道側へはみ出して歩道に乗り上げたまま開けない）
-    const gapLo=inFrame && outC<=TOL_ROAD ? -1.2 : -0.4, gapOk=gap<2.4 && gap>gapLo;
+    // 歩道への寄せ: 以前どおり「歩道まで −0.4〜2.4m」。曲がった停留所では車体の向きから測ると負になるので、枠の中で、歩道側の車体の端が枠の線から 0.3m（曲がりでまっすぐな車体の端が膨らむ分は足す）以内の時だけ −1.2m まで許す（まっすぐな停留所で枠の歩道側へはみ出して歩道に乗り上げたまま開けない）
+    let sag=0; { const a=s.arc-onPath(C.x-f[0]*0.7, C.z-f[1]*0.7)[0], b=s.arc-onPath(C.x+f[0]*5.25, C.z+f[1]*5.25)[0], A=pathPt(P,a), B=pathPt(P,b), bx=B.x-A.x, bz=B.z-A.z, bl=Math.hypot(bx,bz)||1;
+      for(let k=1;k<4;k++){ const m=pathPt(P,a+(b-a)*k/4); sag=Math.max(sag, Math.abs(((m.x-A.x)*bz-(m.z-A.z)*bx)/bl)); } }
+    const gapLo=inFrame && outC<=TOL_ROAD+sag ? -1.2 : -0.4, gapOk=gap<2.4 && gap>gapLo;
     // 前へ進めば以前の範囲（標柱 ±3m）に入る時は、横より先に前へ進む案内を出す
     return {along, gap, gapLo, ok: alongOk && gapOk, alongOk, gapOk, inFrame, side: frAlong && !inFrame && !oldOk && along<=-3.0 ? Math.max(sideR,sideC) : 0, sideDir: sideR>=sideC ? "歩道側へ" : "車道側へ",
       band:[Math.min(-3, along-(AH-ahead)), Math.max(3, along-behind)],   // 標柱から測った開けられる範囲（前へ x 進むと ahead+x・behind−x・along−x）
