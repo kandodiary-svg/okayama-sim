@@ -14458,7 +14458,7 @@ function buildChunks(chunks, bufs, atlas, ortho){
    始める前（読み込みの画面）は今まで通り一度に作る。?noslice=1 で前の作り方 */
 const BuildQ = (() => {
   const off = /[?&]noslice=1/.test(location.search); let col = null, tail = Promise.resolve(), n = 0, maxMs = 0;
-  { const wa = world.add.bind(world); world.add = function(...o){ if(col) col.push(...o); return wa(...o); }; }   // 作っている間に world へ足した物を、そのタイルの物として覚える
+  { const wa = world.add.bind(world); world.add = function(...o){ if(col) col.push(...o); const r = wa(...o); if(typeof RailEnv !== "undefined" && RailEnv.ready) for(const x of o){ if(x && x.userData && x.userData.file) RailEnv.now(x); } return r; }; }   // v293: 地図のタイルの物（道の縁の壁・屋上の物など）は置いたらすぐ線路の上を直す（後回しだと遅いパソコンでしばらく残っていた）   // 作っている間に world へ足した物を、そのタイルの物として覚える
   const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
   // chunks を作り、after() も同じ扱いで呼ぶ。足した物の一覧を返す
   async function run1(chunks, bufs, atlas, ortho, after){
