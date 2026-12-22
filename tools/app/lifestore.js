@@ -689,8 +689,8 @@ const LifeStore = (() => {
     // お呼び出し番号の表示（窓口の手前の天井から下げる）
     box(1.9, 0.36, 0.08, -1.2, 2.45, zc + 1.25, darkM); for(const x of [-2.0, -0.4]) box(0.02, 0.17, 0.02, x, 2.72, zc + 1.25, steel);
     sign("num", 1.84, 0.3, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号", cw / 2, ch * 0.27, cw - 8, Math.round(ch * 0.28), "#cfd6dc"); fitText(q, "1 番 ▶ 27   2 番 ▶ 28   3 番 ▶ 105", cw / 2, ch * 0.7, cw - 8, Math.round(ch * 0.36), "#ffb43c"); }, -1.2, 2.45, zc + 1.295, 0, 0.6);
-    acts.push({ k:"po_win", lab:"郵便の窓口（切手・はがき・年賀状を出す）", x:-2.1, z:zc + 0.75, r:0.95 });
-    acts.push({ k:"po_bill", lab:"貯金の窓口（払込票を払う）", x:0.8, z:zc + 0.75, r:0.7 });
+    acts.push({ k:"po_win", lab:"郵便の窓口（年賀はがき・年賀状）", x:-2.1, z:zc + 1.05, r:1.0 });
+    acts.push({ k:"po_bill", lab:"貯金の窓口（払込票を払う）", x:0.8, z:zc + 1.05, r:0.75 });
     /* 入口の右: 番号札の機械。右の壁: 記載台と、切手・はがき・レターパックの棚。年賀はがきの台 */
     box(0.42, 1.25, 0.34, 1.4, 0.625, -1.4, C(0xe9e9e4, { em:0.15 }), true); box(0.3, 0.2, 0.02, 1.4, 1.05, -1.22, C(0x2c4a66, { em:0.5 }));
     sign("tk", 0.34, 0.12, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, "番号札をお取りください", cw / 2, ch / 2, cw - 6, Math.round(ch * 0.42), "#222"); }, 1.4, 1.36, -1.22);

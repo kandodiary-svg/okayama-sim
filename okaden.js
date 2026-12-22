@@ -3003,8 +3003,8 @@ const LifeStore = (() => {
     // お呼び出し番号の表示（窓口の手前の天井から下げる）
     box(1.9, 0.36, 0.08, -1.2, 2.45, zc + 1.25, darkM); for(const x of [-2.0, -0.4]) box(0.02, 0.17, 0.02, x, 2.72, zc + 1.25, steel);
     sign("num", 1.84, 0.3, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号", cw / 2, ch * 0.27, cw - 8, Math.round(ch * 0.28), "#cfd6dc"); fitText(q, "1 番 ▶ 27   2 番 ▶ 28   3 番 ▶ 105", cw / 2, ch * 0.7, cw - 8, Math.round(ch * 0.36), "#ffb43c"); }, -1.2, 2.45, zc + 1.295, 0, 0.6);
-    acts.push({ k:"po_win", lab:"郵便の窓口（切手・はがき・年賀状を出す）", x:-2.1, z:zc + 0.75, r:0.95 });
-    acts.push({ k:"po_bill", lab:"貯金の窓口（払込票を払う）", x:0.8, z:zc + 0.75, r:0.7 });
+    acts.push({ k:"po_win", lab:"郵便の窓口（年賀はがき・年賀状）", x:-2.1, z:zc + 1.05, r:1.0 });
+    acts.push({ k:"po_bill", lab:"貯金の窓口（払込票を払う）", x:0.8, z:zc + 1.05, r:0.75 });
     /* 入口の右: 番号札の機械。右の壁: 記載台と、切手・はがき・レターパックの棚。年賀はがきの台 */
     box(0.42, 1.25, 0.34, 1.4, 0.625, -1.4, C(0xe9e9e4, { em:0.15 }), true); box(0.3, 0.2, 0.02, 1.4, 1.05, -1.22, C(0x2c4a66, { em:0.5 }));
     sign("tk", 0.34, 0.12, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, "番号札をお取りください", cw / 2, ch / 2, cw - 6, Math.round(ch * 0.42), "#222"); }, 1.4, 1.36, -1.22);
@@ -5471,7 +5471,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     p.innerHTML = '<button type="button" class="ls-x" data-ex aria-label="閉じる">×</button><b>' + esc(pl.name) + " 郵便の窓口</b><small>値段・期間は目安・現金か交通系 IC カード・財布 " + yen(P.money) + (P.ic ? "・" + esc(P.ic.n) + " " + yen(P.ic.bal) : "") + "</small>"
       + row("年賀はがき 1 枚", sale ? yen(NENGA_P) + "（11 月はじめから 1 月 7 日まで）" : "11 月はじめから売り出します", "買う", 'data-po="n1"', sale && can(NENGA_P))
       + row("年賀はがき 5 枚", sale ? yen(NENGA_P * 5) : "11 月はじめから売り出します", "買う", 'data-po="n5"', sale && can(NENGA_P * 5))
-      + row("書いた年賀状を出す", w ? w + " 枚。" + (md >= 1215 && md <= 1225 ? "今日出すと 1 月 1 日に届きます" : canSend ? "12 月 25 日を過ぎたので、1 月 3 日より後に届きます" : "12 月 15 日から受け付けます") : "家で年賀はがきを書くと出せます", "出す", 'data-po="send"', w > 0 && canSend)
+      + row("書いた年賀状を出す", w ? w + " 枚。" + (md >= 1215 && md <= 1225 ? "今日出すと 1 月 1 日に届きます" : canSend ? "12 月 25 日を過ぎたので、1 月 3 日以降の配達の日に届きます" : "12 月 15 日から受け付けます") : "家で年賀はがきを書くと出せます", "出す", 'data-po="send"', w > 0 && canSend)
       + '<button type="button" data-ex>閉じる</button>';
     p._o = { post:true }; p.hidden = false;
     p.onclick = (e) => { const a = e.target.closest("[data-ex],[data-po]"); if(!a) return; e.stopPropagation(); if(a.dataset.ex !== undefined || place !== pl){ p.hidden = true; p.onclick = null; return; }
@@ -5483,9 +5483,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         const late = !(md >= 1215 && md <= 1225), arr = late ? delivDay(Math.max(today + 2, dayAt(N.y, 1, 3))) : dayAt(N.y, 1, 1);
         for(let i = 0; i < n; i++) N.sent.push({ to:(e2.to && e2.to[i]) || "知り合い", arr });
         P.inv.splice(P.inv.indexOf(e2), 1); chime(); if(!N.xp){ N.xp = true; xpAdd(10, "年賀状"); }
-        toast("年賀状を " + n + " 枚出しました。" + (late ? "1 月 3 日より後の配達の日に届きます。" : "1 月 1 日に届きます。"), 5200); hudTick(true); save("post"); return postPanel(); } }; }
+        toast("年賀状を " + n + " 枚出しました。" + (late ? "1 月 3 日以降の配達の日に届きます。" : "1 月 1 日に届きます。"), 5200); hudTick(true); save("post"); return postPanel(); } }; }
   function nengaUse(id, e, it){ const today = dayIdx();
-    if(id === "nenga_w"){ toast(nengaPost(today) ? "書いた年賀状は、郵便局の郵便の窓口で出せます（" + (mdOf(today) <= 1225 && mdOf(today) >= 1101 ? "12 月 25 日までに出すと 1 月 1 日に届きます" : "今出すと 1 月 3 日より後に届きます") + "）。" : "書いた年賀状は、12 月 15 日から郵便局の窓口で出せます。", 4800); return; }
+    if(id === "nenga_w"){ toast(nengaPost(today) ? "書いた年賀状は、郵便局の郵便の窓口で出せます（" + (mdOf(today) <= 1225 && mdOf(today) >= 1101 ? "12 月 25 日までに出すと 1 月 1 日に届きます" : "今出すと 1 月 3 日以降の配達の日に届きます") + "）。" : "書いた年賀状は、12 月 15 日から郵便局の窓口で出せます。", 4800); return; }
     if(!(place && place.kind === "home")){ toast("年賀はがきは、家で書きましょう。", 3600); return; }
     const N = nyc(today), pool = nengaPool(), w = P.inv.find(v => v.id === "nenga_w"), used = N.w.slice(), n = e.n, to = [];
     for(let i = 0; i < n; i++){ const nx = pool.find(q => !used.includes(q)); if(nx){ to.push(nx); used.push(nx); } else { let k = 1; while(used.includes("知り合い " + k)) k++; to.push("知り合い " + k); used.push("知り合い " + k); } }
