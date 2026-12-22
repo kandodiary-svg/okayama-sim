@@ -18122,15 +18122,17 @@ const Bus = (() => {
     const FR0=-0.95, FR1=10.65, HW=1.45, AH=0, TOL_ROAD=0.3, TOL_CURB=0.8; let outR=-9, outC=-9, ahead=-99, behind=-99;   // 横は、車道側へは枠から 0.3m、歩道側へは 0.8m まで（歩道への寄せは以前どおり「歩道まで」の距離で見る）
     for(const u of [5.25,4.25,3.25,2.25,1.25,0.25,-0.7]) for(const v of [1.25,-1.25]){ const q=onPath(C.x+f[0]*u+l[0]*v, C.z+f[1]*u+l[1]*v);   // 車体の前の端から中扉の後ろの縁まで、両側を 1m おき（曲がった枠で横が膨らむ所も見る）
       const o=Math.abs(q[1])-HW; if(Math.sign(q[1])===poleS) outC=Math.max(outC,o); else outR=Math.max(outR,o); ahead=Math.max(ahead, FR0-q[0]); behind=Math.max(behind, q[0]-FR1); }
-    const sideR=outR-TOL_ROAD, sideC=outC-TOL_CURB, frAlong=ahead<=AH && behind<=0, inFrame=frAlong && sideR<=0 && sideC<=0, oldOk=along>-3.0 && along<3.0, alongOk=oldOk || inFrame;
-    // 歩道への寄せ: 以前どおり「歩道まで −0.4〜2.4m」。曲がった停留所では車体の向きから測ると負になるので、枠の中で、歩道側の車体の端が枠の線から 0.3m（曲がりでまっすぐな車体の端が膨らむ分は足す）以内の時だけ −1.2m まで許す（まっすぐな停留所で枠の歩道側へはみ出して歩道に乗り上げたまま開けない）
+    // v296: 歩道側は、枠の線から 0.8m か、標柱から見積もった縁石（標柱の 0.5m 車道側。曲がった停留所では、まっすぐな車体の端が膨らむ分を足す）の近い方まで。枠の線が縁石とほぼ同じ所や、枠が歩道に重なる所で、歩道に乗り上げたまま開けない
     let sag=0; { const a=s.arc-onPath(C.x-f[0]*0.7, C.z-f[1]*0.7)[0], b=s.arc-onPath(C.x+f[0]*5.25, C.z+f[1]*5.25)[0], A=pathPt(P,a), B=pathPt(P,b), bx=B.x-A.x, bz=B.z-A.z, bl=Math.hypot(bx,bz)||1;
       for(let k=1;k<4;k++){ const m=pathPt(P,a+(b-a)*k/4); sag=Math.max(sag, Math.abs(((m.x-A.x)*bz-(m.z-A.z)*bx)/bl)); } }
-    const gapLo=inFrame && outC<=TOL_ROAD+sag ? -1.2 : -0.4, gapOk=gap<2.4 && gap>gapLo;
+    const curbTol=Math.min(TOL_CURB, Math.abs(onPath(s.pole[0],s.pole[1])[1])-0.5-HW+sag);
+    const sideR=outR-TOL_ROAD, sideC=outC-curbTol, frAlong=ahead<=AH && behind<=0, inFrame=frAlong && sideR<=0 && sideC<=0, oldOk=along>-3.0 && along<3.0, alongOk=oldOk || inFrame;
+    // 歩道への寄せ: 以前どおり「歩道まで −0.4〜2.4m」。曲がった停留所では車体の向きから測ると負になるので、枠の中（歩道側は上の縁石まで）なら −1.2m まで許す
+    const gapLo=inFrame ? -1.2 : -0.4, gapOk=gap<2.4 && gap>gapLo;
     // 前へ進めば以前の範囲（標柱 ±3m）に入る時は、横より先に前へ進む案内を出す
     return {along, gap, gapLo, ok: alongOk && gapOk, alongOk, gapOk, inFrame, side: frAlong && !inFrame && !oldOk && along<=-3.0 ? Math.max(sideR,sideC) : 0, sideDir: sideR>=sideC ? "歩道側へ" : "車道側へ",
       band:[Math.min(-3, along-(AH-ahead)), Math.max(3, along-behind)],   // 標柱から測った開けられる範囲（前へ x 進むと ahead+x・behind−x・along−x）
-      more: along>=3.0 ? (behind>0 ? Math.min(behind, along-3.0) : inFrame ? 0 : along-3.0) : 0, past: ahead>AH && along<=-3.0 ? Math.min(ahead-AH, -3.0-along) : 0};
+      more: along>=3.0 ? (behind>0 && sideR<=0 && sideC<=0 ? Math.min(behind, along-3.0) : inFrame ? 0 : along-3.0) : 0, past: ahead>AH && along<=-3.0 ? Math.min(ahead-AH, -3.0-along) : 0};
   }
   function finish(){
     st.done=true;
@@ -18197,7 +18199,7 @@ const Bus = (() => {
       const z=zoneInfo();
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
         z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : "停車位置OK — F で扉を開ける") : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
-        (z.side>0 ? "枠の中へ（"+z.sideDir+"）寄せる: "+Math.max(0.1,z.side).toFixed(1)+" m" : z.more>0 && z.gap>-0.4 && z.gap<2.4 ? "扉を開けられる所まで あと "+Math.max(0.1,z.more).toFixed(1)+" m" : z.past>0 && z.gap>-0.4 && z.gap<2.4 ? "行き過ぎ "+Math.max(0.1,z.past).toFixed(1)+" m" : !z.gapOk && z.gap<0 ? "歩道に寄りすぎ（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 && !(z.side>0) ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
+        (z.side>0 ? "枠の中へ（"+z.sideDir+"）寄せる: "+Math.max(0.1,z.side).toFixed(1)+" m" : z.more>0 && z.gap>-0.4 ? "扉を開けられる所まで あと "+Math.max(0.1,z.more).toFixed(1)+" m" : z.past>0 && z.gap>-0.4 ? "行き過ぎ "+Math.max(0.1,z.past).toFixed(1)+" m" : !z.gapOk && z.gap<0 ? "歩道に寄りすぎ（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 && !(z.side>0) ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
       $("bus-guide").classList.toggle("ok", !!(z && z.ok));
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";
       { const zb=document.querySelector("#bus-guide .sgzone"), b=z?z.band:[-3,3], l=(50-Math.min(15,b[1])/15*50).toFixed(1), w=((Math.min(15,b[1])-Math.max(-15,b[0]))/15*50).toFixed(1); if(zb && zb.dataset.k!==l+"|"+w){ zb.dataset.k=l+"|"+w; zb.style.left=l+"%"; zb.style.width=w+"%"; } }   // v296: 目安の緑の帯を開けられる範囲に
@@ -22276,7 +22278,7 @@ function tick(dt){
     if(!sg._tgt){ const bar=sg.querySelector(".sgbar"); if(bar){ const t=document.createElement("i"); t.style.cssText="position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:rgba(255,255,255,.75)"; bar.insertBefore(t, bar.querySelector(".sgmark"));
       const z2=bar.querySelector(".sgzone").cloneNode(); z2.style.display="none"; z2.dataset.k="-"; bar.insertBefore(z2, t); sg._tgt=t; sg._z2=z2; } }
     $("sgmark").style.left = X(ds).toFixed(1) + "%"; $("sgmark").style.opacity = Math.abs(ds)<=15 || inZone ? "" : "0.4";   // 帯の外（15m より遠い）は端に薄く（開けられる範囲の中なら濃く）
-    { const zs=[sg.querySelector(".sgzone"), sg._z2]; Z.forEach((z,k)=>{ const zb=zs[k]; if(!zb) return; const L=z[0]>15 ? 0 : X(z[1]), W=z[0]>15 || z[1]<-15 ? 4 : X(z[0])-X(z[1]), kk=(z[1]<-15?100-W:L).toFixed(1)+"|"+W.toFixed(1);   // 帯より遠い範囲は端に細く
+    { const zs=[sg.querySelector(".sgzone"), sg._z2]; Z.forEach((z,k)=>{ const zb=zs[k]; if(!zb) return; const L=z[0]>15 ? 0 : X(z[1]), W=z[0]>15 || z[1]<-15 ? 1.5 : X(z[0])-X(z[1]), kk=(z[1]<-15?100-W:L).toFixed(1)+"|"+W.toFixed(1);   // 帯より遠い範囲は端に細く
         if(zb.dataset.k!==kk){ zb.dataset.k=kk; zb.style.display=""; zb.style.left=(z[1]<-15?100-W:L).toFixed(1)+"%"; zb.style.width=W.toFixed(1)+"%"; } });
       if(Z.length<2 && sg._z2 && sg._z2.dataset.k!=="-"){ sg._z2.dataset.k="-"; sg._z2.style.display="none"; } } }
   if(VEH().jr){ _sndS.jr=!VEH().hs; _sndS.kind=VEH().snd||VEH().mk; _sndS.line=(S.route&&S.route.line)||(S.baseKey||"").split("_")[1]; _sndS.speed=Math.min(S.speed,50); _sndS.acc=Math.max(-3,Math.min(3,S.acc)); _sndS.notch=S.doorLock>0 && S.notch>0 ? 0 : S.notch; _sndS.emergency=S.emergency; _sndS.motor=S.motor; _sndS.pos=S.pos; _sndS.hs=!!VEH().hs; _sndS.vk=S.speed; _sndS.pf=S.notch>0 && !(S.doorLock>0)?S.notch/NP():0; _sndS.bf=(S.notch<0&&!S.emergency)?-S.notch/NB():0; _sndS.tun=VEH().hs?JR.playerTun(S.pos):false; _sndS.atc=!!S.atc; _sndS.inside=(S.view==='cab'); Snd.update(dt, _sndS); } else Snd.update(dt, S);
@@ -22429,7 +22431,7 @@ function platSpan(st){
     span=walk(plat); if(!span){ dMax=3.6; span=walk(plat); }
   }
   if(!span && !S.route?.west){ const P=st.platLen||st.platformLength; if(P>20) span=[st.cen-P/2, st.cen+P/2]; }   // 描いたホームが見つからない時だけ、駅のデータの長さ
-  if(span){ span=[Math.max(span[0],0), Math.min(span[1],S.total-2)]; if(!(span[1]>span[0])) span=null; }   // 線路の終わり（行き止まり）にかかる所までは広げない
+  if(span){ span=[Math.max(span[0],0), Math.min(span[1],S.total-14)]; if(!(span[1]>span[0])) span=null; }   // 線路の終わり（ATS が止める終端の 12.8m 手前）より先へは広げない
   st._span={t:S.track, v:span}; return span;
 }
 /* 開けられる範囲の一覧（ds = 停止目標 − 先頭）。1 つ目はいつも以前の範囲。2 つ目がホームの範囲（以前の範囲と重なればつなぐ。
