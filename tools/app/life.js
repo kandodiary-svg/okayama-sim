@@ -1217,7 +1217,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(md === 801) once("uraja", "職場の先輩", "今週末はおかやま桃太郎まつり。うらじゃ踊りで、駅前から町がにぎやかになるよ。"); }
   /* v283: 岡山神社。お参り（お賽銭）・おみくじ・お守り。1 月 1〜7 日の最初のお参りは初詣 */
   // v283: 神社の入口の目印（朱色の鳥居）。神社の点のそばの歩ける所に、神社の方を向けて立てる。お参りの場所もそこにする
-  let shrineG = null, shrineTry = 0, postBoxG = null;
+  let shrineG = null, shrineTry = 0, postBoxG = null, postBoxTry = 0;
   // v296: 郵便局の入口の横に赤いポストを立てる（局が閉まっている時に年賀状を出せる場所）
   function postBoxMark(){ try { const L = (SHOPS || []).filter(q => q.kind === "post"); if(!L.length || postBoxG) return; const red = new THREE.MeshStandardMaterial({ color:0xd2271c, roughness:0.45, emissive:0x2a0604 }), blk = new THREE.MeshStandardMaterial({ color:0x2a2a2a, roughness:0.6 });
       const body = new THREE.BoxGeometry(0.42, 1.0, 0.42); body.translate(0, 0.62, 0); const cap = new THREE.BoxGeometry(0.48, 0.08, 0.48); cap.translate(0, 1.16, 0); const leg = new THREE.BoxGeometry(0.2, 0.12, 0.2); leg.translate(0, 0.06, 0); const slot = new THREE.BoxGeometry(0.26, 0.03, 0.02); slot.translate(0, 0.98, 0.215);
@@ -1446,7 +1446,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function spotScan(){ nearSpot = null; const w = Walk.where; if(!w || !SPOTS || Walk.life.busy) return;
     if(!SPOTS.some(q => q.id === "chika") && chikaTry++ % 25 === 0) chikaSpotAdd();   // 電車の路線が読めてから入口を置く
     if(!shrineG && shrineTry++ % 40 === 7) shrineMark();   // v283: 町の形が読めてから鳥居を立てる
-    if(!postBoxG && shrineTry % 40 === 21) postBoxMark();   // v296: 郵便局の前のポスト
+    if(!postBoxG && postBoxTry++ % 40 === 21) postBoxMark();   // v296: 郵便局の前のポスト
     for(const s of SPOTS){ if(Math.hypot(s.x - w.x, s.z - w.z) < s.r){ nearSpot = s; return; } } }
   function mdOf(day){ const q = dateOf(day); return q.m * 100 + q.d; }
   function spotOpen(s){ const day = P.day + Math.floor(S.clock / 86400), t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = s.hours(mdOf(day)); return t >= h[0] && t < h[1] - (s.last || 0); }
