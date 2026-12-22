@@ -5134,12 +5134,12 @@
 "Short of the stop position ($1 m until you can open the doors)."
 ],
 [
-"^停留所の枠に入るまで あと ([\\d.]+) m$",
-"$1 m until you are in the bus stop box"
+"^扉を開けられる所まで あと ([\\d.]+) m$",
+"$1 m until you can open the doors"
 ],
 [
-"^停留所の枠に入るまで あと ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
-"$1 m until you are in the bus stop box (move $2 m toward the curb)"
+"^扉を開けられる所まで あと ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
+"$1 m until you can open the doors (move $2 m toward the curb)"
 ],
 [
 "^歩道に寄せて止めてください（歩道まで ([\\d.]+) m）。$",
@@ -5162,8 +5162,8 @@
 "Overran the door-opening zone by $1 m."
 ],
 [
-"^停留所の枠に扉が入るまで進んでください（あと ([\\d.]+) m・歩道まで (-?[\\d.]+) m）。$",
-"Pull forward until the doors are inside the bus stop box ($1 m to go, $2 m from the curb)."
+"^扉を開けられる所まで進んでください（あと ([\\d.]+) m・歩道まで (-?[\\d.]+) m）。$",
+"Pull forward until you can open the doors ($1 m to go, $2 m from the curb)."
 ],
 [
 "^停止位置を ([\\d.]+) m 行き過ぎ（ドアを開けられる所まで あと ([\\d.]+) m）$",
