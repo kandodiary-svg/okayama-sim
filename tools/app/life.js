@@ -486,7 +486,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function toast(t, ms){ let e = el("life-toast"); if(!e){ e = document.createElement("div"); e.id = "life-toast"; document.body.appendChild(e); } e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), ms || 3200); }
   /* v295: ボタンを何度も続けて押しても、二重に払う・出入りが重なる・確認の画面が重なることがないようにする。
      画面が暗くなっている間（移動・料理・寝ているなど）と確認の画面が出ている間は、ほかの操作を受け付けない。同じボタンは 0.22 秒あけないと受け付けない */
-  let fadeOnAt = 0, lockUntil = 0;
+  let fadeOnAt = 0, lockUntil = 0, movedAt = 0;
   function locked(){ const now = performance.now(); if(sleeping) return true; if(fadeOnAt && now - fadeOnAt < 15000) return true; const a = el("life-ask"); if(a && !a.hidden) return true; return now < lockUntil; }
   function hold(ms){ lockUntil = Math.max(lockUntil, performance.now() + (ms || 300)); }
   { let lastB = null, lastT = 0;
@@ -934,7 +934,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         else { try { g.computeBoundingBox(); _cb.copy(g.boundingBox).applyMatrix4(o.matrixWorld); hit = _cb.intersectsBox(_pb); } catch(e){ return; } }
         if(!hit) return; for(const mt of (Array.isArray(o.material) ? o.material : [o.material])){ if(!mt || CLIP_M.has(mt)) continue; mt.clippingPlanes = CLIP; mt.clipIntersection = true; mt.needsUpdate = true; CLIP_M.add(mt); } });
     } catch(e){ console.warn("clip", e); } }
-  function enterPlace(pl, at){ hold(700);
+  function enterPlace(pl, at){ hold(700); movedAt = performance.now();
     jobActAdd(pl);
     place = pl; const rp = pl.real; pl.realView = !!rp; pl.y = rp ? rp.y : pl.door.y - 40;   // v287: real がある家は本当の高さ（窓の外に町）。ほかは地面の 40 m 下
     pl.g.position.set(rp ? rp.x : pl.door.x, pl.y, rp ? rp.z : pl.door.z); pl.g.rotation.y = (rp ? rp.yaw : pl.door.yaw) + Math.PI; if(!pl.g.parent) scene.add(pl.g);
@@ -966,7 +966,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       const t = w.s / (w.len || 1), x = w.L[0] + (w.L[2] - w.L[0]) * t, z = w.L[1] + (w.L[3] - w.L[1]) * t, yaw = Math.atan2((w.L[2] - w.L[0]) * w.d, (w.L[3] - w.L[1]) * w.d);
       _sv.set(x, 0, z); _sq.setFromAxisAngle(_up, yaw); _sm.compose(_sv, _sq, _ss); _sm.premultiply(place.g.matrixWorld); walkC.set(i, _sm, w.ph, walk); });
     walkC.commit(Math.min(WALK_MAX, L.length)); }
-  function leavePlace(){ hold(700);
+  function leavePlace(){ hold(700); movedAt = performance.now();
     if(staffC) staffC.commit(0); if(walkC) walkC.commit(0);
     const pl = place; mode = "out"; document.body.classList.remove("life-indoor"); indoorUI(false); shopPanel(false); window.__camfix = null; restoreFov();
     if(pl && pl.g.parent) pl.g.parent.remove(pl.g); if(extG) extG.visible = true; clipOff();
@@ -1048,8 +1048,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const bk = place && place.kind !== "home" && basket.length ? '<b>かご: ' + basket.reduce((a, q) => a + q.n, 0) + " 点 " + yen(basketTotal()) + "</b>" : "";
     box.innerHTML = bk + (n ? '<button type="button" class="hot" data-act="' + n.k + (n.cat ? ":" + n.cat : "") + '">F：' + esc(n.lab) + "</button>" : "<b>近くの物に寄ると使えます</b>") + L.filter(q => !n || q[0] !== n.k).map(q => '<button type="button" data-act="' + q[0] + '">' + q[1] + "</button>").join("") + '<button type="button" data-walk-motion></button>'; WalkGait.sync(); }
   function act(k){
-    if(locked()) return; hold(250);
-    const [kk, cat] = String(k).split(":");
+    if(locked()) return; const [kk, cat] = String(k).split(":");
+    if(kk === "out" && performance.now() - movedAt < 1600) return;   // 入った直後に続けて押しても、すぐ外へは出ない
+    hold(250);
     if(place && place.mz) return mzAct(kk, cat);
     if(kk === "out" && place && place.kind === "clinic" && clv && clv.st !== "done"){ if(clv.st === "pay"){ toast("診察のお会計がまだです。右の「会計」で払ってから出ましょう。", 4200); return; } if(!clv.leave){ clv.leave = true; toast("まだ診察の順番を待っています。もう一度「外へ出る」と、受付を取り消して出ます。", 4200); return; } clv = null; }
     if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } if(eatOrd && place && place.kind === "eat"){ if(!eatOrd.leave){ eatOrd.leave = true; toast("注文した " + eatOrd.m.n + " をまだ食べていません。もう一度押すと、食べずに出ます。"); return; } eatOrd = null; } return place && place.kind === "home" ? leaveHome() : leavePlace(); }
@@ -2325,7 +2326,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const day = P.day + Math.floor(S.clock / 86400); if(day !== lastDay){ lastDay = day; if(!(day > (P.proc ?? day) && dayProc())) toast(dateText(day) + " になりました。"); }
   }
 
-  function promptGo(){ if(driving()){ driveF(); return; } if(locked()) return; hold(500); const w = Walk.where; if(w && door && Math.hypot(w.x - door.x, w.z - door.z) < 2.4){ if(mansionOf(homeOf(P.home))) enterLobby(); else enterHome(false); } else if(nearShop) enterShop(nearShop); else if(nearSpot) spotGo(nearSpot); else if(nearCar()) carPanel(); }
+  function promptGo(){ if(driving()){ driveF(); return; } if(locked() || performance.now() - movedAt < 1600) return; hold(500); const w = Walk.where; if(w && door && Math.hypot(w.x - door.x, w.z - door.z) < 2.4){ if(mansionOf(homeOf(P.home))) enterLobby(); else enterHome(false); } else if(nearShop) enterShop(nearShop); else if(nearSpot) spotGo(nearSpot); else if(nearCar()) carPanel(); }
 
   /* ---------- キー（家の中・準備の間は徒歩のキーを止める） ---------- */
   function keysInit(){
