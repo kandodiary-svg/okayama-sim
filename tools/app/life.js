@@ -1217,7 +1217,13 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(md === 801) once("uraja", "職場の先輩", "今週末はおかやま桃太郎まつり。うらじゃ踊りで、駅前から町がにぎやかになるよ。"); }
   /* v283: 岡山神社。お参り（お賽銭）・おみくじ・お守り。1 月 1〜7 日の最初のお参りは初詣 */
   // v283: 神社の入口の目印（朱色の鳥居）。神社の点のそばの歩ける所に、神社の方を向けて立てる。お参りの場所もそこにする
-  let shrineG = null, shrineTry = 0;
+  let shrineG = null, shrineTry = 0, postBoxG = null;
+  // v296: 郵便局の入口の横に赤いポストを立てる（局が閉まっている時に年賀状を出せる場所）
+  function postBoxMark(){ try { const L = (SHOPS || []).filter(q => q.kind === "post"); if(!L.length || postBoxG) return; const red = new THREE.MeshStandardMaterial({ color:0xd2271c, roughness:0.45, emissive:0x2a0604 }), blk = new THREE.MeshStandardMaterial({ color:0x2a2a2a, roughness:0.6 });
+      const body = new THREE.BoxGeometry(0.42, 1.0, 0.42); body.translate(0, 0.62, 0); const cap = new THREE.BoxGeometry(0.48, 0.08, 0.48); cap.translate(0, 1.16, 0); const leg = new THREE.BoxGeometry(0.2, 0.12, 0.2); leg.translate(0, 0.06, 0); const slot = new THREE.BoxGeometry(0.26, 0.03, 0.02); slot.translate(0, 0.98, 0.215);
+      const ib = new THREE.InstancedMesh(body, red, L.length), ic = new THREE.InstancedMesh(cap, red, L.length), il = new THREE.InstancedMesh(leg, blk, L.length), is = new THREE.InstancedMesh(slot, blk, L.length), m = new THREE.Matrix4(), qn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1); let n = 0;
+      for(const q of L){ const p = carSpot(q.x + 1.4, q.z) || carSpot(q.x, q.z); if(!p) continue; qn.setFromAxisAngle(up, Math.atan2(q.x - p.x, q.z - p.z)); m.compose(new THREE.Vector3(p.x, Car.hAt(p.x, p.z), p.z), qn, one); for(const im of [ib, ic, il, is]) im.setMatrixAt(n, m); n++; }
+      const g = new THREE.Group(); g.name = "lifePostBox"; for(const im of [ib, ic, il, is]){ im.count = n; im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; g.add(im); } scene.add(g); postBoxG = g; } catch(e){ console.warn("post box", e); } }
   function shrineMark(){ try { const s = (SPOTS || []).find(q => q.kind === "shrine"); if(!s || shrineG) return; const p = carSpot(s.x, s.z); if(!p) return;
       const yaw = Math.atan2(s.x - p.x, s.z - p.z), y = Car.hAt(p.x, p.z), g = new THREE.Group(), red = new THREE.MeshStandardMaterial({ color:0xc8361e, roughness:0.6, emissive:0x3a0d06 }), blk = new THREE.MeshStandardMaterial({ color:0x1d1b1a, roughness:0.7 });
       for(const sx of [-1.35, 1.35]){ const c = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.3, 12), red); c.position.set(sx, 1.65, 0); g.add(c); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12), blk); b.position.set(sx, 0.15, 0); g.add(b); }
@@ -1440,6 +1446,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function spotScan(){ nearSpot = null; const w = Walk.where; if(!w || !SPOTS || Walk.life.busy) return;
     if(!SPOTS.some(q => q.id === "chika") && chikaTry++ % 25 === 0) chikaSpotAdd();   // 電車の路線が読めてから入口を置く
     if(!shrineG && shrineTry++ % 40 === 7) shrineMark();   // v283: 町の形が読めてから鳥居を立てる
+    if(!postBoxG && shrineTry % 40 === 21) postBoxMark();   // v296: 郵便局の前のポスト
     for(const s of SPOTS){ if(Math.hypot(s.x - w.x, s.z - w.z) < s.r){ nearSpot = s; return; } } }
   function mdOf(day){ const q = dateOf(day); return q.m * 100 + q.d; }
   function spotOpen(s){ const day = P.day + Math.floor(S.clock / 86400), t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = s.hours(mdOf(day)); return t >= h[0] && t < h[1] - (s.last || 0); }
@@ -2151,7 +2158,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const nengaEx = (d) => (P.inv || []).filter(v => v.id === "nenga_old" || (!nengaOn(d) && (v.id === "nenga" || v.id === "nenga_w"))).reduce((a, v) => a + v.n, 0);
   const nengaWhen = (md, today) => md >= NY.p0 && md <= NY.d1 ? "1 月 1 日に届きます" : md === NY.best ? "できるだけ 1 月 1 日に届けてもらえます。相手からの返事は 1 月 3 日ごろになります" : (md > NY.p1 && md <= NY.s1 ? "ふつうのはがきとして " : "") + dateText(delivDay(Math.max(today + 2, dayAt(nyc(today).y, 1, 3)))) + "ごろ届きます";
   function postPanel(){ const pl = place, today = dayIdx(), md = mdOf(today), sale = nengaSale(today), canSend = nengaPost(today), w = (P.inv.find(v => v.id === "nenga_w") || {}).n || 0, open = !pl.shop || postOpen(pl.shop), ex = nengaEx(today);
-    if(!open){ toast("郵便の窓口の受付は終わりました（目安：" + postHours(pl.shop) + "）。", 5000); return; }
+    if(!open){ const p0 = el("life-shop"); if(p0){ p0.hidden = true; p0.onclick = null; } toast("郵便の窓口の受付は終わりました（目安：" + postHours(pl.shop) + "）。", 5000); return; }
     let p = el("life-shop"); if(!p){ shopPanel(false); p = el("life-shop"); }
     const can = (c) => P.money >= c || (P.ic && P.ic.bal >= c);
     const row = (lab, note, btn, attr, ok) => '<div class="ls-row"><span>' + lab + "<i>" + note + "</i></span><span><button type=\"button\" " + attr + (ok ? "" : " disabled") + ">" + btn + "</button></span></div>";
@@ -2181,7 +2188,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     toast(where + "年賀状を " + n + " 枚出しました。" + (late ? (md > NY.p1 && md <= NY.s1 ? "ふつうのはがきとして " : "") + dateText(arr) + "ごろ届きます（目安）。" : soso ? "できるだけ 1 月 1 日に届けてもらえます。相手からの返事は 1 月 3 日ごろになります（目安）。" : "1 月 1 日に届きます（目安）。"), 5200); hudTick(true); save("post"); return true; }
   function nengaUse(id, e, it){ const today = dayIdx(), md = mdOf(today), pst = nengaPost(today);
     if(id === "nenga_old" || !nengaOn(today)){ toast((id === "nenga_old" ? "残った年賀はがき（使わなかったはがきと、出さなかった年賀状）です。" : "このゲームでは、年賀はがきを出せるのは 1 月 " + (NY.s1 % 100) + " 日までです（実際は、あとからでもふつうのはがきとして使えます）。") + "郵便局の郵便の窓口で交換できます（1 枚 " + NENGA_FEE + " 円の手数料）。", 5200); return; }
-    if(id === "nenga_w"){ toast(pst ? "書いた年賀状は、郵便局の郵便の窓口か、局の前のポスト（このゲームでは、局が閉まっている時に使えます）で出せます（" + (postOpenAny() || (tod() < 9 * 3600 && (SHOPS || []).some(q => q.kind === "post" && !postDayOff(q))) ? "目安：今日窓口で出すと、" + nengaWhen(md, today) + (boxDay() > today ? "。今、局の前のポストに出すと、翌日の扱いで、" + nengaWhen(mdOf(boxDay()), boxDay()) : "") : "今日はもう窓口が閉まっています。目安：今、局の前のポストに出すと、" + (boxDay() > today ? "翌日の扱いで、" + nengaWhen(mdOf(boxDay()), boxDay()) : nengaWhen(md, today))) + "）。" : "書いた年賀状は、" + mdTxt(NY.p0) + "から郵便局で出せます。" + mdTxt(NY.d1) + "までに出すと 1 月 1 日に届きます（目安）。", 4800); return; }
+    if(id === "nenga_w"){ toast(pst ? "書いた年賀状は、郵便局の郵便の窓口か、局の前のポスト（このゲームでは、局が閉まっている時に使えます）で出せます（" + (postOpenAny() || (tod() < 9 * 3600 && (SHOPS || []).some(q => q.kind === "post" && !postDayOff(q))) ? "目安：今日窓口で出すと、" + nengaWhen(md, today) + (boxDay() > today ? "。今、局の前のポストに出すと、翌日の扱いで、" + nengaWhen(mdOf(boxDay()), boxDay()) : "") : "今日はもう窓口が閉まっています。目安：今、局の前のポストに出すと、" + (boxDay() > today ? "翌日の扱いで、" + nengaWhen(mdOf(boxDay()), boxDay()) : nengaWhen(md, today))) + "）。" : (nengaPost(boxDay()) ? "今夜、局の前のポストに出すと、" + mdTxt(NY.p0) + "の扱いになります。" : "書いた年賀状は、" + mdTxt(NY.p0) + "から郵便局で出せます。") + mdTxt(NY.d1) + "までに出すと 1 月 1 日に届きます（目安）。", 7000); return; }
     if(!(place && place.kind === "home")){ toast("年賀はがきは、家で書きましょう。", 3600); return; }
     const N = nyc(today), pool = nengaPool(), w = P.inv.find(v => v.id === "nenga_w"), used = N.w.slice(), n = e.n, to = [];
     const us = new Set(used); let k = 1;
@@ -2198,8 +2205,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(N && N.y === yr && md > 101 && md <= 131){ const late = [], kl = [], d7 = dayAt(yr, 1, NY.p1 % 100); let kn = 0; for(const s of N.sent){ if(N.got.includes(s.to)) continue; if(delivDay(s.arr + 2) <= d){ late.push(s.to); if(s.arr > d7){ kn++; kl.push(s.to); } } }
       if(late.length){ N.got.push(...late); N.kan = (N.kan || 0) + kn; moodAdd(Math.min(8, 2 * late.length)); const nl = late.filter(x => !kl.includes(x)); if(nl.length) out.push(at + "年賀状が届きました（" + nameList(nl) + "）"); if(kl.length) out.push(at + "年賀状の返事として、寒中見舞いが届きました（" + nameList(kl) + "）"); P.ev = P.ev || {}; if((N.got.length >= 2 || N.sent.length) && !P.ev["nymem:" + yr]){ P.ev["nymem:" + yr] = 1; memAdd("年賀状", "岡山で年賀状をやりとりした", d); } } }
     if(md === NY.p1 + 1){ const c = (P.inv || []).filter(v => v.id === "nenga" || v.id === "nenga_w").reduce((a, v) => a + v.n, 0); if(c && !(at && dayIdx() > dayAt(yr, 1, NY.s1 % 100))) out.push(mdTxt(NY.p1) + "で年賀状の時期が終わりました。このゲームでは、年賀はがきは 1 月 " + (NY.s1 % 100) + " 日まで、ふつうのはがきとして出せます。そのあとは郵便局の窓口で交換できます（1 枚 " + NENGA_FEE + " 円の手数料。実際の年賀はがきは、あとからでもふつうのはがきとして使えます）"); }
-    if(md === NY.s1 + 1){ const left = (P.inv || []).filter(v => v.id === "nenga" || v.id === "nenga_w"); if(left.length){ const c = left.reduce((a, v) => a + v.n, 0); P.inv = P.inv.filter(v => !left.includes(v)); const o = P.inv.find(v => v.id === "nenga_old"); if(o) o.n += c; else P.inv.push({ id:"nenga_old", n:c }); out.push(at + (left.some(v => v.id === "nenga") && left.some(v => v.id === "nenga_w") ? "残っていた年賀はがきと書いた年賀状 " : left[0].id === "nenga_w" ? "出さなかった年賀状 " : "残っていた年賀はがき ") + c + " 枚を、持ち物の「残った年賀はがき」にまとめました。郵便局の郵便の窓口で切手と交換できます"); } }
-    if(md === NY.kuji && N && N.y === yr && !N.kuji && N.got.length - (N.kan || 0) > 0){ N.kuji = true; const n = N.got.length - (N.kan || 0), wins = Array.from({ length:Math.max(0, n) }).filter(() => Math.random() < 0.03).length, hit = wins > 0;
+    if(md === NY.s1 + 1){ const left = (P.inv || []).filter(v => v.id === "nenga" || v.id === "nenga_w"); if(left.length){ const c = left.reduce((a, v) => a + v.n, 0); P.inv = P.inv.filter(v => !left.includes(v)); const o = P.inv.find(v => v.id === "nenga_old"); if(o) o.n += c; else P.inv.push({ id:"nenga_old", n:c }); out.push((at ? at.replace(/に$/, "、") : "") + (left.some(v => v.id === "nenga") && left.some(v => v.id === "nenga_w") ? "残っていた年賀はがきと書いた年賀状 " : left[0].id === "nenga_w" ? "出さなかった年賀状 " : "残っていた年賀はがき ") + c + " 枚を、持ち物の「残った年賀はがき」にまとめました。郵便局の郵便の窓口で切手と交換できます"); } }
+    if(md === NY.kuji && N && N.y === yr && !N.kuji && N.got.length - (N.kan || 0) > 0){ N.kuji = true; const n = N.got.length - (N.kan || 0), wins = Array.from({ length:Math.max(0, n) }).filter((_, i) => ((yr * 7919 + i * 104729 + (P.name || "").length * 131) % 100) < 3).length, hit = wins > 0;
       out.push(at + "お年玉付き年賀はがきの当せん番号が発表されました（発表日は目安。このゲームでは、届いた年賀状だけを調べます）。" + (hit ? "届いた年賀状のうち " + wins + " 枚が 3 等（お年玉切手シート）に当たりました" : (n === 1 ? "届いた 1 枚は、残念ながら外れでした" : "届いた " + n + " 枚は、残念ながらどれも外れでした"))); if(hit){ moodAdd(8); memAdd("お年玉くじ", "切手シートが当たった", d); } }
     return out.join("。"); }
   let clv = null;   // 診療所での今回の受診（受付 → wait → called → pay → done）
