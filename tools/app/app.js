@@ -1684,6 +1684,94 @@ const RoadTint = { U: { uRdM: { value: new THREE.DataTexture(new Uint8Array([0, 
   at(x, z){ const g = this.g; if(!g) return 0; const fx = (x - g.x0) / g.st, fz = (z - g.z0) / g.st, i = Math.floor(fx), j = Math.floor(fz); if(i < 0 || j < 0 || i >= g.nx - 1 || j >= g.nz - 1) return 0;
     const tx = fx - i, tz = fz - j, M = this.M8, k = j * g.nx + i; return ((M[k] * (1 - tx) + M[k + 1] * tx) * (1 - tz) + (M[k + g.nx] * (1 - tx) + M[k + g.nx + 1] * tx) * tz) / 255; } };
 const DETAIL_U = { uDetail: { value: DETAIL_TEX }, uDetailOn: { value: 1 }, uCamP: { value: camera.position }, uPave: { value: PAVE_TEX }, uPlazaOn: { value: 1 }, uPlz: { value: Plaza.mask() } };   // r128 の Lambert には cameraPosition が送られないので自前で渡す
+// 遠景専用: 実際の航空写真を土地の色・輪郭の手掛かりにし、地表の細部だけを
+// 共有テクスチャで再構成。地形の高さ・線路・踏切・トンネルの形は一切増減しない。
+// 256pxの共有テクスチャ1枚。山の樹冠を色と陰影で表現するので木のモデルは増やさない。
+let RURAL_CANOPY = null; function ruralCanopy(){ if(RURAL_CANOPY) return RURAL_CANOPY;
+  const N=256, data=new Uint8Array(N*N*4), cells=8, side=N/cells;
+  let seed=8321; const rnd=()=>{seed=seed*16807%2147483647;return seed/2147483647;};
+  const trees=Array.from({length:cells*cells},()=>[.18+rnd()*.64,.18+rnd()*.64,.60+rnd()*.27,.70+rnd()*.30]);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    let fx=x/side,fy=y/side,ix=Math.floor(fx),iy=Math.floor(fy),best=0;
+    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+      let c=trees[((iy+j+cells)%cells)*cells+(ix+i+cells)%cells],dx=fx-ix-i-c[0],dy=fy-iy-j-c[1];
+      let d=Math.hypot(dx,dy)/c[2];if(d>=1)continue;
+      let shape=Math.sqrt(1-d*d),light=Math.max(.1,shape*.78-(dx+dy)*.45);
+      best=Math.max(best,light*c[3]);
+    }
+    let k=(y*N+x)*4,g=Math.round(255*Math.min(1,.26+best*.56+rnd()*.12));
+    data[k]=data[k+1]=data[k+2]=g;data[k+3]=255;
+  }
+  const t=new THREE.DataTexture(data,N,N,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return RURAL_CANOPY=t;
+}
+
+function ruralSurface(m, mapped = true){
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
+  m.customProgramCacheKey = () => (key ? key() : "") + "|rural3:" + (mapped ? "photo" : "dem");
+  m.onBeforeCompile = (sh, renderer) => {
+    if(prev) prev(sh, renderer);
+    sh.uniforms.uRuralDetail = DETAIL_U.uDetail;
+    sh.uniforms.uRuralCam = DETAIL_U.uCamP; sh.uniforms.uRuralCanopy = {value:ruralCanopy()};
+    sh.vertexShader = "varying vec3 vRuralW; varying vec3 vRuralN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vRuralW=(modelMatrix*vec4(transformed,1.0)).xyz; vRuralN=normalize(mat3(modelMatrix)*objectNormal);");
+    sh.fragmentShader = "uniform sampler2D uRuralDetail; uniform sampler2D uRuralCanopy; uniform vec3 uRuralCam; varying vec3 vRuralW; varying vec3 vRuralN;\n" + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+      { vec3 original = diffuseColor.rgb;
+        vec2 p = vRuralW.xz;
+        float dist = distance(vRuralW, uRuralCam);
+        float above = uRuralCam.y - vRuralW.y;
+        float close = (1.0-smoothstep(110.0,550.0,dist))*(1.0-smoothstep(90.0,210.0,above));
+        float slope = 1.0-clamp(normalize(vRuralN).y,0.0,1.0);
+        float flatness = 1.0-smoothstep(0.006,0.045,slope);
+        float hill = smoothstep(0.018,0.15,slope);
+        vec3 mac = original;
+        #ifdef USE_MAP
+          mac = mapTexelToLinear(texture2D(map,vUv,1.6)).rgb;
+        #endif
+        float lum = dot(mac,vec3(0.299,0.587,0.114));
+        float green = smoothstep(0.006,0.052,mac.g-mac.b)*smoothstep(-0.018,0.032,mac.g-mac.r);
+        float brown = smoothstep(0.014,0.105,mac.r-mac.b)*smoothstep(-0.075,0.008,mac.g-mac.b);
+        // 海・河川・暗い写真の水面では畦や稲の模様を描かない。
+        float water = max(smoothstep(0.006,0.065,mac.b-mac.r)*(1.0-smoothstep(0.035,0.105,mac.g-mac.b)),1.0-smoothstep(0.025,0.09,lum))*flatness;
+        float forest = max(green*max(hill,smoothstep(45.0,130.0,vRuralW.y)),hill*max(smoothstep(0.012,0.07,mac.g-mac.b),0.70*(1.0-smoothstep(0.42,0.68,lum))))* (1.0-water);
+        // 彩度・明度を落ち着かせる（緑を一色で塗り潰さず実際の山の濃淡を残す）。
+        vec3 forestColor = mix(vec3(0.105,0.165,0.071),vec3(0.255,0.355,0.17),smoothstep(0.07,0.56,lum));
+        vec3 land = mix(original,mix(mac,forestColor,0.81),forest*0.88);
+        float field = flatness * (1.0-water) * (1.0-smoothstep(35.0,90.0,vRuralW.y)) * max(green,brown*0.78) * (1.0-forest);
+        #ifndef USE_MAP
+          // DEMだけの広域路線は地目が不明。特定の場所を水田と決めつけない。
+          field=0.0;
+          forest=hill*(1.0-water);
+          land=mix(original,mix(original,forestColor,0.3),forest*0.65);
+        #endif
+        float rowAA=max(fwidth(dot(p,vec2(0.943,0.333))/0.84),0.025);
+        if(close>0.002){
+          // 共用の既存テクスチャのみ。葉・土粒・稲の列を世界座標で描き、タイル境界を出さない。
+          vec3 grain=texture2D(uRuralDetail,p/3.8).rgb;
+          vec3 broad=texture2D(uRuralDetail,p/23.0+vec2(0.37,0.19)).rgb;
+          float grass = (grain.b-0.42)*0.64+(broad.b-0.42)*0.45;
+          float soil = (grain.r-0.47)*0.9+(broad.r-0.47)*0.34;
+          float crown = texture2D(uRuralCanopy,p/31.0).r;
+          float leaves = (crown-0.46)*0.52+(grain.b-0.42)*0.45+(broad.b-0.42)*0.5;
+          float rowPhase=dot(p,vec2(0.943,0.333))/0.84+(broad.g-0.5)*0.6;
+          
+          float row=cos(6.2831853*rowPhase)* (1.0-smoothstep(0.12,0.55,rowAA));
+          float rows = row*(0.11+0.08*broad.b) + (grain.g-0.5)*0.15;
+          // 既存写真の田畑の色境界を保つ。広い平野全部に格子を貼らない。
+          vec3 fieldColor=mix(mac,vec3(0.27,0.35,0.13),green*0.34);
+          fieldColor=mix(fieldColor,vec3(0.40,0.32,0.20),brown*(1.0-green)*0.55);
+          float bank = smoothstep(0.018,0.080,abs(dot(original-mac,vec3(.299,.587,.114))));
+          fieldColor *= 1.0-bank*0.20;
+          vec3 detail=land*(1.0+mix(soil,grass,green));
+          detail=mix(detail,land*(1.0+leaves),forest*0.85);
+          detail=mix(detail,fieldColor*(1.0+grass+rows),field*0.83);
+          land=mix(land,detail,close*(1.0-water)*0.94);
+        }
+        diffuseColor.rgb=clamp(land,0.0,1.0);
+      }`);
+  };
+  m.extensions = Object.assign({},m.extensions,{derivatives:true});
+  m.needsUpdate = true; return m;
+}
+
 function groundDetail(m, scale){
   const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null, SC = (scale || 3).toFixed(2);
   m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|gdet2_" + SC;
@@ -4683,7 +4771,7 @@ async function buildFarTerrain(meta, buf){
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, terrainFX(new THREE.MeshLambertMaterial({ map: tex }))); mesh.name = "farTerrain"; mesh.receiveShadow = false; mesh.renderOrder = -0.5;
+  const mesh = new THREE.Mesh(g, terrainFX(ruralSurface(new THREE.MeshLambertMaterial({ map: tex })))); mesh.name = "farTerrain"; mesh.receiveShadow = false; mesh.renderOrder = -0.5;
   scene.add(mesh);
 }
 /* ---------------- v36: 外側の地形タイル（遠景の 20km 四方の外・山陽新幹線の線路沿い） ----------------
@@ -4734,7 +4822,7 @@ const Outer = (() => {
       const p = b * N + a; ix.push(p, p + N, p + 1, p + 1, p + N, p + N + 1); }
     if(!ix.length) return null;
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, terrainFX(groundDetail(new THREE.MeshLambertMaterial({ map: tex }), 8))); m.name = "outer_" + t.key; m.renderOrder = -0.5; try { RailEnv.now(m); } catch(e){} return m;   /* v293: 線路にかぶる所は作った時にすぐ下げる */   // v43: 近くは質感（山の木々）・トンネルの管の中は描かない
+    const m = new THREE.Mesh(g, terrainFX(ruralSurface(new THREE.MeshLambertMaterial({ map: tex })))); m.name = "outer_" + t.key; m.renderOrder = -0.5; try { RailEnv.now(m); } catch(e){} return m;   /* v293: 線路にかぶる所は作った時にすぐ下げる */   // v43: 近くは質感（山の木々）・トンネルの管の中は描かない
   }
   const hsPacks=new Map();
   function loadHsPack(name){
@@ -17396,7 +17484,7 @@ const JRWest = (() => {
   }
   const mats={rail:new THREE.MeshLambertMaterial({color:0x909092,side:THREE.DoubleSide}),ballast:new THREE.MeshLambertMaterial({color:0x635e54,side:THREE.DoubleSide}),
     plat:new THREE.MeshLambertMaterial({color:0x777773,side:THREE.DoubleSide}),line:new THREE.MeshLambertMaterial({color:0xe2c058,side:THREE.DoubleSide}),
-    grass:new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})};
+    grass:ruralSurface(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}),false)};
   scene.add(root,world);
   function dispose(group,m){group.remove(m);m.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.userData.ownMaterial){o.material.map?.dispose();o.material.dispose();}});}
   function reset(){
@@ -17449,7 +17537,7 @@ const JRWest = (() => {
     for(let j=0;j<=cells;j++)for(let i=0;i<=cells;i++){
       const x=x0+i*side/cells,z=z0+j*side/cells,h=demHeight(x,z)??0;
       {const yy=terrainLevel(x,z,h>0?h-.45:-.14);pos.push(x,active.wideWalking?WestWalk.terrainCut(x,z,yy):yy,z);}
-      if(h<=0)color.set(0x527d95);else color.setHSL(.25,.17+Math.min(.16,h*.001),.38-Math.min(.14,h*.00032)+(Math.sin(x*.017+z*.013)+Math.cos(x*.011-z*.019))*.018);
+      if(h<=0)color.set(0x527d95);else color.setHSL(.235,.24+Math.min(.12,h*.001),.39-Math.min(.11,h*.00023)+(Math.sin(x*.017+z*.013)+Math.cos(x*.011-z*.019))*.023);
       colors.push(color.r,color.g,color.b);
     }
     for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){
