@@ -33,7 +33,7 @@ const LifeStore = (() => {
       if(night){ const sp = x.createLinearGradient(0, 0, 0, Y(3.4)); sp.addColorStop(0, "rgba(255,236,200,0.55)"); sp.addColorStop(1, "rgba(255,236,200,0)"); x.fillStyle = sp; x.fillRect(0, 0, w, Y(3.4)); } });   // 夜は店の明かりが歩道を照らす
     t.wrapS = T.RepeatWrapping; t.repeat.set(32, 1); return t; }); }
   function streetFace(night, v){ return once("t:sf" + (night ? "n" : "d") + v, () => { const t = canvasTex(1024, 512, (x, w, h) => {
-    let sd = 11 + v * 977; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647, my = h / 40, Y = (m) => h - m * my;   // 横 70m・縦 40m（下が地面。近くから見上げても空の背景が見えない高さ）
+    let sd = 11 + v * 977; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647, my = h / 38, Y = (m) => h - m * my;   // 横 70m・縦 40m（下が地面。近くから見上げても空の背景が見えない高さ）
     const sky = x.createLinearGradient(0, 0, 0, Y(8)); sky.addColorStop(0, night ? "#0a0f1a" : "#7fb0dc"); sky.addColorStop(1, night ? "#1c2434" : "#d5e5ee"); x.fillStyle = sky; x.fillRect(0, 0, w, Y(0));
     for(let bx = -10; bx < w; ){ const bw = (7 + r() * 9) * w / 70, ht = 6 + r() * 9 + (v === 2 ? 3 : 0), top = Y(ht); const tone = night ? 24 + r() * 20 : 140 + r() * 80, tint = r() < 0.3 ? 0.9 : 1;
       x.fillStyle = "rgb(" + (tone | 0) + "," + ((tone * 0.97) | 0) + "," + ((tone * 0.92 * tint) | 0) + ")"; x.fillRect(bx, top, bw - 2, Y(0) - top);
@@ -51,8 +51,8 @@ const LifeStore = (() => {
       s:once("m:ss" + n, () => new T.MeshBasicMaterial({ color:TS[n], fog:false })) });
     const M0 = mats(modeOf(night));
     const gr = new T.Mesh(new T.PlaneGeometry(320, 13.6), M0.g); gr.rotation.x = -Math.PI / 2; gr.position.set(0, -0.005, 13.6 / 2 - 0.04); g.add(gr);   // 足もとの地面（ガラスの下まで）
-    const fc = new T.Mesh(new T.PlaneGeometry(320, 40), M0.f); fc.rotation.y = Math.PI; fc.position.set(0, 20 - 0.01, 13.56); g.add(fc);   // 向かいの建物（70m の絵をくり返す）
-    const sk = new T.Mesh(new T.PlaneGeometry(320, 120), M0.s); sk.rotation.y = Math.PI; sk.position.set(0, 40 + 60 - 0.05, 13.58); g.add(sk);   // その上の空
+    const fc = new T.Mesh(new T.PlaneGeometry(320, 38), M0.f); fc.rotation.y = Math.PI; fc.position.set(0, 19 - 0.01, 13.56); g.add(fc);   // 向かいの建物（70m の絵をくり返す）
+    const sk = new T.Mesh(new T.PlaneGeometry(320, 13.6), M0.s); sk.rotation.x = Math.PI / 2; sk.position.set(0, 37.9, 13.6 / 2 - 0.04); g.add(sk);   // 空（上を向いた時の天井。店の中は地面の 40m 下にあるので、本物の町には出ない）
     g.userData.street = { gr, fc, sk, mats, n:modeOf(night) }; return fc; }
   // 中にいる間に昼と夜が変わったら、外の通りを入れかえる
   function streetSet(g, night){ const S = g && g.userData && g.userData.street; if(!S) return; const n = modeOf(night); if(S.n === n) return; const M = S.mats(n); S.gr.material = M.g; S.fc.material = M.f; S.sk.material = M.s; S.n = n; }
@@ -624,7 +624,7 @@ const LifeStore = (() => {
     const W2 = 4.5, D = 10.5, H = 2.7; seedR = (String(name).length * 131 + 17) % 233280 + 1;
     const box = (w, hh, d, x, y, z, mat, c, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); if(c) col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); return m; };
     const cyl = (r, r2, hh, x, y, z, mat, seg) => { const m = new T.Mesh(new T.CylinderGeometry(r, r2, hh, seg || 16), mat); m.position.set(x, y, z); g.add(m); return m; };
-    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:cl" + key + (key === "nm" ? name : key === "nt3" ? String(h && h.hours) : key === "nt0" ? String(!!(h && h.flu !== false)) : ""), () => canvasTex(Math.round(w * 360), Math.round(hh * 360), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
+    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:cl" + key + (key === "nm" ? name : key === "nt3" ? String(h && h.hours) : key === "nt0" ? String(!!(h && h.flu !== false)) : ""), () => canvasTex(Math.round(w * (/^nt/.test(key) ? 560 : 360)), Math.round(hh * (/^nt/.test(key) ? 560 : 360)), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
     const C = (hex, o) => M(Object.assign({ color:hex }, o || {}));
     const darkM = once("m:cldark", () => M({ color:0x34383d, roughness:0.5, em:0.12 })), steel = once("m:clsteel", () => M({ color:0xc8ccd0, metalness:0.4, roughness:0.35, em:0.14 }));
     const woodL = once("m:clwood", () => M({ color:0xc9a77c, roughness:0.55, em:0.13 })), whiteM = once("m:clwhite", () => M({ color:0xf1f1ee, roughness:0.6, em:0.16 }));
@@ -700,7 +700,7 @@ const LifeStore = (() => {
     const g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [], staff = [];
     const W2 = 4.6, D = 9.0, H = 2.8; seedR = (String(name).length * 173 + 29) % 233280 + 1;
     const box = (w, hh, d, x, y, z, mat, c, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); if(c) col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); return m; };
-    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:po" + key + (key === "nm" ? name : key === "nt1" ? String(h && h.hours) : ""), () => canvasTex(Math.round(w * 360), Math.round(hh * 360), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
+    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:po" + key + (key === "nm" ? name : key === "nt1" ? String(h && h.hours) : ""), () => canvasTex(Math.round(w * (/^nt/.test(key) ? 560 : 360)), Math.round(hh * (/^nt/.test(key) ? 560 : 360)), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
     const C = (hex, o) => M(Object.assign({ color:hex }, o || {}));
     const red = once("m:pored", () => M({ color:0xd7261e, roughness:0.45, em:0.2 })), darkM = once("m:podark", () => M({ color:0x30343a, roughness:0.5, em:0.12 }));
     const steel = once("m:posteel", () => M({ color:0xc5c9cd, metalness:0.4, roughness:0.35, em:0.14 })), woodL = once("m:powood", () => M({ color:0xcfae80, roughness:0.55, em:0.13 }));
