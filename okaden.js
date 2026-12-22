@@ -3966,7 +3966,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const day = P.day + Math.floor(S.clock / 86400), t = S.clock;
     const st = P.st || { full:0, en:0 };
     const key = day + "|" + Math.floor(t / 60) + "|" + P.money + "|" + P.bank + "|" + (P.ic ? P.ic.bal : "-") + "|" + (P.owe || 0) + "|" + mode + "|" + Math.round(st.full) + "|" + Math.round(st.en) + "|" + Math.round(st.mood ?? 70) + "|" + Math.round(st.clean ?? 80) + "|" + (P.xp || 0) + "|" + ((P.msgs || []).length);
-    if(!force && key === hudKey) return; hudKey = key;
+    const key2 = key + "|" + (P.sick ? P.sick.how + P.sick.until : "-"); if(!force && key2 === hudKey) return; hudKey = key2;
     el("lh-n").innerHTML = esc(P.name) + "<small>" + (day - (P.d0 || 0) + 1) + "日目</small><em>Lv " + lvOf(P.xp || 0) + "</em>";
     { const pb = el("lh-phone"), u = unread(); if(pb) pb.innerHTML = "スマホ" + (u ? "<em>" + u + "</em>" : ""); }
     el("lh-d").innerHTML = '<span class="lh-time">' + hm(t) + '</span><span class="lh-date">' + esc(dateText(day)) + "・" + seasonName() + "</span>" + (mode === "in" && place ? '<span class="lh-where">' + esc(place.kind === "home" ? "家の中" : place.name) + "</span>" : "");
