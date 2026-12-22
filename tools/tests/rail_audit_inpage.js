@@ -5,12 +5,15 @@
      新幹線 |d|<1.6, 0.4<h<4.3 ／ 在来線 |d|<1.4, 0.4<h<4.1 ／ 路面電車 |d|<1.1, 0.35<h<3.5
      パンタグラフ（電化）: 新幹線 |d|<0.8 h<5.0 ／ 在来線 |d|<0.8 h<4.95 ／ 路面電車 |d|<0.6 h<4.5 */
 (() => {
-  const KIND = {
-    hs:   [[1.6, 0.4, 4.3], [0.8, 4.3, 5.0]],
-    jre:  [[1.4, 0.4, 4.1], [0.8, 4.1, 4.95]],
-    jr:   [[1.4, 0.4, 4.1]],
-    tram: [[1.1, 0.35, 3.5], [0.6, 3.5, 4.5]],
+  const KIND = {   // v293: 車両の幅ではなく、線路の脇に空けておく幅（建築限界）で数える。ホームの床（高さ 1.35m 以下・中心から 1.4m 以上）は RA.sites / 下の plat で別にする
+    hs:   [[2.2, 0.3, 4.8], [1.0, 4.8, 5.4]],
+    jre:  [[1.9, 0.3, 4.3], [1.0, 4.3, 5.1]],
+    jr:   [[1.9, 0.3, 4.3]],
+    tram: [[1.4, 0.3, 3.6], [0.7, 3.6, 4.6]],
   };
+  // 駅の設備（JX・JR の駅、岡山駅、路面電車の電停）は鉄道が置いた物なので、車両の幅（下）で数える。ほかの物（建物・電柱・看板・道路・地面・橋・トンネル）は建築限界で
+  const KIND_BODY = { hs: [[1.6, 0.4, 4.3], [0.8, 4.3, 5.0]], jre: [[1.4, 0.4, 4.1], [0.8, 4.1, 4.95]], jr: [[1.4, 0.4, 4.1]], tram: [[1.1, 0.35, 3.5], [0.6, 3.5, 4.5]] };
+  const STATIONISH = /^(jx_|stakit|jrstn|okayamaStation|stop$)/;
   const KN = Object.keys(KIND);
   const CS = 4;
   const RA = window.__RA = window.__RA || {};
@@ -76,16 +79,16 @@
   }
   const HB = [0, 0, 0];
   // 世界座標の三角形 a,b,c（各 [x,y,z]）が線路の空間に入るか → 当たった線路の点の番号（なければ -1）
-  function hitTri(a, b, c){
+  function hitTri(a, b, c, KD = KIND){
     const x0 = Math.min(a[0], b[0], c[0]) - 2, x1 = Math.max(a[0], b[0], c[0]) + 2, z0 = Math.min(a[2], b[2], c[2]) - 2, z1 = Math.max(a[2], b[2], c[2]) + 2;
     const ya = Math.min(a[1], b[1], c[1]), yb = Math.max(a[1], b[1], c[1]);
     for(let i = Math.floor(x0 / CS); i <= Math.floor(x1 / CS); i++) for(let j = Math.floor(z0 / CS); j <= Math.floor(z1 / CS); j++){
       const L = G.get(gk(i, j)); if(!L) continue;
       for(const s of L){
-        const ry = Y[s]; if(yb < ry + 0.3 || ya > ry + 5.1) continue;
+        const ry = Y[s]; if(yb < ry + 0.3 || ya > ry + 5.5) continue;
         const tx = TX[s], tz = TZ[s], nx = -tz, nz = tx;
         const lc = (p, o) => { const dx = p[0] - X[s], dz = p[2] - Z[s]; o[0] = dx * tx + dz * tz; o[1] = dx * nx + dz * nz; o[2] = p[1] - ry; };
-        for(const [hw, h0, h1] of KIND[KN[K[s]]]){
+        for(const [hw, h0, h1] of KD[KN[K[s]]]){
           lc(a, v0); lc(b, v1); lc(c, v2); const hc = (h0 + h1) / 2; v0[2] -= hc; v1[2] -= hc; v2[2] -= hc;
           HB[0] = 0.5; HB[1] = hw; HB[2] = (h1 - h0) / 2;
           if(triBox(HB)) return s;
@@ -111,7 +114,8 @@
   function rec(o, s, a, b, c, extra){
     const cx = (a[0] + b[0] + c[0]) / 3, cy = (a[1] + b[1] + c[1]) / 3, cz = (a[2] + b[2] + c[2]) / 3;
     const tr = RA.tracks[TI[s]], key = path(o).replace(/@(Group|Object3D|Scene)\d+$/, "@$1") + "|" + matc(o.material) + "|" + (o.userData && o.userData.file || "") + "|" + Math.round(cx / 6) + "," + Math.round(cz / 6);
-    const M = own(o, tr.id) ? (RA.self || (RA.self = new Map())) : RA.hits;
+    const dd = Math.abs((cx - X[s]) * -TZ[s] + (cz - Z[s]) * TX[s]), hh = Math.max(a[1], b[1], c[1]) - Y[s];
+    const M = own(o, tr.id) ? (RA.self || (RA.self = new Map())) : (hh <= 1.35 && dd >= (tr.kind === "tram" ? 1.2 : 1.4)) ? (RA.plat || (RA.plat = new Map())) : RA.hits;   // ホームの床・電停
     let h = M.get(key);
     if(!h){ h = { path: path(o), file: o.userData && o.userData.file || "", mat: matc(o.material), track: tr.id, kind: tr.kind, x: +cx.toFixed(1), y: +cy.toFixed(1), z: +cz.toFixed(1), ry: +Y[s].toFixed(2),
       d: 0, n: 0, inst: extra }; h.d = +(((cx - X[s]) * -TZ[s] + (cz - Z[s]) * TX[s])).toFixed(2); M.set(key, h); }
@@ -119,8 +123,8 @@
   }
   // 当たりがあれば、RailEnv にまだ処理していない物を処理させてから（遊んでいる時は毎コマ処理する）もう一度数える
   function scanGeo(o, M, extra, second){
-    const g = o.geometry, P = g.attributes.position; if(!P) return 0; if(!(P.array || (P.data && P.data.array))){ RA.stat.noarr = (RA.stat.noarr || 0) + 1; return 0; } const idx = g.index; const n = idx ? idx.count : P.count; let hits = 0;
-    const e = M.elements;
+    const g = o.geometry, P = g.attributes.position; if(!P) return 0; if(!(P.array || (P.data && P.data.array))){ try { const was = RailEnv.isDone(g); if(GeoMem.ensure(g) && was){ RailEnv.redo(g); RailEnv.now(o); } } catch(e){} } if(!(P.array || (P.data && P.data.array))){ RA.stat.noarr = (RA.stat.noarr || 0) + 1; return 0; } /* v293: GPU に送って配列を捨てた物（屋上の物など）も作り直して数える */  const idx = g.index; const n = idx ? idx.count : P.count; let hits = 0;
+    const e = M.elements; let stn = false; { let q = o; for(let k = 0; q && k < 6; k++, q = q.parent){ if(q.name && STATIONISH.test(q.name)){ stn = true; break; } } }
     const get = (i, out) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); out[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; };
     for(let t = 0; t + 2 < n; t += 3){
       const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
@@ -129,7 +133,7 @@
       if(pa[0] === pb[0] && pa[1] === pb[1] && pa[2] === pb[2] && pa[0] === pc[0] && pa[1] === pc[1] && pa[2] === pc[2]) continue;
       if((pa[0] === pb[0] && pa[2] === pb[2] && pa[1] === pb[1]) || (pb[0] === pc[0] && pb[1] === pc[1] && pb[2] === pc[2]) || (pa[0] === pc[0] && pa[1] === pc[1] && pa[2] === pc[2])) continue;
       RA.stat.tri++;
-      const s = hitTri(pa, pb, pc); if(s >= 0){ if(!second){ second = true; let re = false; try { if(RailEnv.ready){ RailEnv.tick(true); RailEnv.tick(true); re = true; } } catch(e){} if(re) return scanGeo(o, M, extra, true); } rec(o, s, pa, pb, pc, extra); hits++; }
+      let s = hitTri(pa, pb, pc); if(s >= 0 && stn && hitTri(pa, pb, pc, KIND_BODY) < 0){ RA.stat.stnGauge = (RA.stat.stnGauge || 0) + 1; s = -1; } if(s >= 0){ if(!second){ second = true; let re = false; try { if(RailEnv.ready){ 0 /* v293: 数える前に直させない（遊ぶ時と同じ状態で数える） */; 0 /* v293: 数える前に直させない（遊ぶ時と同じ状態で数える） */; re = true; } } catch(e){} if(re) return scanGeo(o, M, extra, true); } rec(o, s, pa, pb, pc, extra); hits++; }
     }
     return hits;
   }
@@ -184,7 +188,7 @@
         const x = X[k], z = Z[k]; Object.assign(H, { x, z, y: Y[k] + 12, vF: 0, vS: 0, vY: 0 }); window.__camfix = { pos: [x, Y[k] + 12, z], look: [x + TX[k] * 50, Y[k], z + TZ[k] * 50] }; camera.position.set(x, Y[k] + 12, z); camera.lookAt(x + TX[k] * 50, Y[k], z + TZ[k] * 50); camera.updateMatrixWorld();
         try { await Stream.update(x, z, true, 900); } catch(e){}
         const t1 = performance.now(); while(performance.now() - t1 < wait){ ticks(); await sleep(150); }
-        try { RailEnv.tick(true); RailEnv.tick(true); } catch(e){}
+        try { 0 /* v293: 数える前に直させない（遊ぶ時と同じ状態で数える） */; 0 /* v293: 数える前に直させない（遊ぶ時と同じ状態で数える） */; } catch(e){}
         RA.scan(x, z, opt.R || 1200); RA.stat.steps++; RA.pos = [t.id, k - t.n0, Math.round((performance.now() - RA.t0) / 1000)];
       }
     }
