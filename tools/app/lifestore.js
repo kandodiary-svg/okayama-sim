@@ -29,7 +29,8 @@ const LifeStore = (() => {
       x.fillStyle = night ? "#55524c" : "#d6d1c6"; x.fillRect(0, Y(3.0), w, Y(0.15)); x.fillRect(0, Y(10.15), w, Y(0.15));   // 縁石
       x.fillStyle = night ? "#1f2023" : "#6d7176"; x.fillRect(0, Y(3.15), w, Y(7.0));   // 車道
       x.fillStyle = night ? "#a59a70" : "#efeee6"; x.fillRect(0, Y(3.35), w, 2); x.fillRect(0, Y(9.95) - 2, w, 2); for(let i = 0; i < w; i += w / 2) x.fillRect(i, Y(6.6), w / 4, 3);   // 外側線と中央の破線
-      x.fillStyle = night ? "#2f2e2b" : "#ada595"; x.fillRect(0, Y(10.3), w, h - Y(10.3)); });
+      x.fillStyle = night ? "#2f2e2b" : "#ada595"; x.fillRect(0, Y(10.3), w, h - Y(10.3));
+      if(night){ const sp = x.createLinearGradient(0, 0, 0, Y(3.4)); sp.addColorStop(0, "rgba(255,236,200,0.55)"); sp.addColorStop(1, "rgba(255,236,200,0)"); x.fillStyle = sp; x.fillRect(0, 0, w, Y(3.4)); } });   // 夜は店の明かりが歩道を照らす
     t.wrapS = T.RepeatWrapping; t.repeat.set(32, 1); return t; }); }
   function streetFace(night, v){ return once("t:sf" + (night ? "n" : "d") + v, () => { const t = canvasTex(1024, 512, (x, w, h) => {
     let sd = 11 + v * 977; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647, my = h / 40, Y = (m) => h - m * my;   // 横 70m・縦 40m（下が地面。近くから見上げても空の背景が見えない高さ）
@@ -42,17 +43,19 @@ const LifeStore = (() => {
       bx += bw; }
     for(let i = 30; i < w; i += 230){ x.fillStyle = "#3c4046"; x.fillRect(i, Y(6), 3, 6 * my); x.fillRect(i - 8, Y(6), 14, 3); if(night){ const gl = x.createRadialGradient(i, Y(5.9), 2, i, Y(5.9), 30); gl.addColorStop(0, "rgba(255,236,190,0.9)"); gl.addColorStop(1, "rgba(255,236,190,0)"); x.fillStyle = gl; x.fillRect(i - 30, Y(5.9) - 30, 60, 60); } }
   }); t.wrapS = T.RepeatWrapping; t.repeat.set(320 / 70, 1); return t; }); }
+  const modeOf = (night) => night === true ? "n" : night === "n" || night === "e" ? night : "d";   // 昼 d・夕方 e・夜 n
   function streetBack(g, W2, H, night, name){ let v = 0; for(const ch of String(name || "")) v = (v * 31 + ch.charCodeAt(0)) % 9973; v %= 3;
-    const mats = (n) => ({ g:once("m:sg" + n, () => new T.MeshBasicMaterial({ map:streetGround(n === "n"), color:n === "n" ? 0xb8b8b8 : 0xe2e2e2, fog:false })),
-      f:once("m:sf" + n + v, () => new T.MeshBasicMaterial({ map:streetFace(n === "n", v), color:n === "n" ? 0xc8c8c8 : 0xe4e4e4, fog:false })),
-      s:once("m:ss" + n, () => new T.MeshBasicMaterial({ color:n === "n" ? 0x0a0f1a : 0x7fb0dc, fog:false })) });
-    const M0 = mats(night ? "n" : "d");
+    const TG = { d:0xe2e2e2, e:0xb4a090, n:0xb8b8b8 }, TF = { d:0xe4e4e4, e:0xc2a894, n:0xc8c8c8 }, TS = { d:0x7fb0dc, e:0xd9976a, n:0x0a0f1a };
+    const mats = (n) => ({ g:once("m:sg" + n, () => new T.MeshBasicMaterial({ map:streetGround(n === "n"), color:TG[n], fog:false })),
+      f:once("m:sf" + n + v, () => new T.MeshBasicMaterial({ map:streetFace(n === "n", v), color:TF[n], fog:false })),
+      s:once("m:ss" + n, () => new T.MeshBasicMaterial({ color:TS[n], fog:false })) });
+    const M0 = mats(modeOf(night));
     const gr = new T.Mesh(new T.PlaneGeometry(320, 13.6), M0.g); gr.rotation.x = -Math.PI / 2; gr.position.set(0, -0.005, 13.6 / 2 - 0.04); g.add(gr);   // 足もとの地面（ガラスの下まで）
     const fc = new T.Mesh(new T.PlaneGeometry(320, 40), M0.f); fc.rotation.y = Math.PI; fc.position.set(0, 20 - 0.01, 13.56); g.add(fc);   // 向かいの建物（70m の絵をくり返す）
     const sk = new T.Mesh(new T.PlaneGeometry(320, 120), M0.s); sk.rotation.y = Math.PI; sk.position.set(0, 40 + 60 - 0.05, 13.58); g.add(sk);   // その上の空
-    g.userData.street = { gr, fc, sk, mats, n:night ? "n" : "d" }; return fc; }
+    g.userData.street = { gr, fc, sk, mats, n:modeOf(night) }; return fc; }
   // 中にいる間に昼と夜が変わったら、外の通りを入れかえる
-  function streetSet(g, night){ const S = g && g.userData && g.userData.street; if(!S) return; const n = night ? "n" : "d"; if(S.n === n) return; const M = S.mats(n); S.gr.material = M.g; S.fc.material = M.f; S.sk.material = M.s; S.n = n; }
+  function streetSet(g, night){ const S = g && g.userData && g.userData.street; if(!S) return; const n = modeOf(night); if(S.n === n) return; const M = S.mats(n); S.gr.material = M.g; S.fc.material = M.f; S.sk.material = M.s; S.n = n; }
   function vText(x, s, cx, cy, size, color){ x.fillStyle = color; x.font = "bold " + size + "px " + JP; x.textAlign = "center"; x.textBaseline = "middle"; const n = s.length; for(let i = 0; i < n; i++) x.fillText(s[i], cx, cy + (i - (n - 1) / 2) * size * 1.02); }
   let seedR = 1; const rnd = () => (seedR = (seedR * 9301 + 49297) % 233280) / 233280;
 
@@ -621,7 +624,7 @@ const LifeStore = (() => {
     const W2 = 4.5, D = 10.5, H = 2.7; seedR = (String(name).length * 131 + 17) % 233280 + 1;
     const box = (w, hh, d, x, y, z, mat, c, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); if(c) col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); return m; };
     const cyl = (r, r2, hh, x, y, z, mat, seg) => { const m = new T.Mesh(new T.CylinderGeometry(r, r2, hh, seg || 16), mat); m.position.set(x, y, z); g.add(m); return m; };
-    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:cl" + key + (key === "nm" ? name : key === "nt3" ? String(h && h.hours) : ""), () => canvasTex(Math.round(w * 360), Math.round(hh * 360), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
+    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:cl" + key + (key === "nm" ? name : key === "nt3" ? String(h && h.hours) : key === "nt0" ? String(!!(h && h.flu !== false)) : ""), () => canvasTex(Math.round(w * 360), Math.round(hh * 360), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
     const C = (hex, o) => M(Object.assign({ color:hex }, o || {}));
     const darkM = once("m:cldark", () => M({ color:0x34383d, roughness:0.5, em:0.12 })), steel = once("m:clsteel", () => M({ color:0xc8ccd0, metalness:0.4, roughness:0.35, em:0.14 }));
     const woodL = once("m:clwood", () => M({ color:0xc9a77c, roughness:0.55, em:0.13 })), whiteM = once("m:clwhite", () => M({ color:0xf1f1ee, roughness:0.6, em:0.16 }));
@@ -676,7 +679,7 @@ const LifeStore = (() => {
     box(1.1, 0.26, 0.06, -2.2, 2.4, -D + 0.04, darkM); sign("call", 1.04, 0.2, (q, cw, ch) => { q.fillStyle = "#101418"; q.fillRect(0, 0, cw, ch); fitText(q, "診察中  12 番  ・  次  13 番", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.5), "#ffb43c"); }, -2.2, 2.4, -D + 0.075, 0, 0.6);
     box(1.0, 0.6, 0.05, 2.6, 2.0, -D + 0.05, darkM); sign("tv", 0.94, 0.54, (q, cw, ch) => { const gr = q.createLinearGradient(0, 0, 0, ch); gr.addColorStop(0, "#6fa7d8"); gr.addColorStop(1, "#bfe0c7"); q.fillStyle = gr; q.fillRect(0, 0, cw, ch); q.fillStyle = "rgba(255,255,255,.85)"; q.fillRect(cw * 0.08, ch * 0.62, cw * 0.84, ch * 0.26); fitText(q, "手洗い・うがいで かぜ予防", cw / 2, ch * 0.75, cw * 0.8, Math.round(ch * 0.1), "#225"); }, 2.6, 2.0, -D + 0.085, 0, 0.5);
     /* 左の壁: 掲示物・雑誌の棚・ウォーターサーバー・トイレの扉・空気清浄機 */
-    const notes = [["インフルエンザ予防接種", "受付中（目安 3,800 円）", "#2f6fa8"], ["発熱のある方は", "受付でお申し出ください", "#c0392b"], ["お薬手帳を", "お持ちください", "#2f8f57"], ["診療時間", (h && h.hours) || "午前 9:00〜12:30\n午後 15:00〜18:00", "#6a4a9a"]];
+    const notes = [["インフルエンザ予防接種", h && h.flu === false ? "10 月 15 日から\n受け付けます" : "受付中（目安 3,800 円）", "#2f6fa8"], ["発熱のある方は", "受付でお申し出ください", "#c0392b"], ["お薬手帳を", "お持ちください", "#2f8f57"], ["診療時間", (h && h.hours) || "午前 9:00〜12:30\n午後 15:00〜18:00", "#6a4a9a"]];
     notes.forEach((n, i) => sign("nt" + i, 0.42, 0.58, (q, cw, ch) => { q.fillStyle = "#fffdf6"; q.fillRect(0, 0, cw, ch); q.fillStyle = n[2]; q.fillRect(0, 0, cw, ch * 0.2); { let fz = Math.round(ch * 0.09); q.font = "bold " + fz + "px " + JP; const mw = q.measureText(n[0]).width; if(mw > cw - 10) fz = Math.floor(fz * (cw - 10) / mw); fitText(q, n[0], cw / 2, ch * 0.1, cw - 8, fz, "#ffffff"); } q.font = "bold " + Math.round(ch * 0.08) + "px " + JP; q.fillStyle = "#222"; q.textAlign = "center"; q.textBaseline = "middle"; const ls = String(n[1]).split("\n"); const fs0 = Math.round(ch * 0.08); ls.forEach((t, k) => { q.font = "bold " + fs0 + "px " + JP; const mw = q.measureText(t).width; if(mw > cw - 14) q.font = "bold " + Math.floor(fs0 * (cw - 14) / mw) + "px " + JP; q.fillText(t, cw / 2, ch * (0.36 + k * 0.13)); }); q.fillStyle = "rgba(0,0,0,.08)"; for(let k = ls.length; k < 4; k++) q.fillRect(cw * 0.12, ch * (0.36 + k * 0.13), cw * 0.76, 4); }, -W2 + 0.02, 1.55, -2.2 - i * 0.62, Math.PI / 2, 0.38));
     box(0.32, 1.1, 0.8, -W2 + 0.18, 0.55, -5.6, woodL, true); for(let i = 0; i < 3; i++) for(let k = 0; k < 3; k++) box(0.02, 0.26, 0.2, -W2 + 0.35, 0.3 + i * 0.34, -5.85 + k * 0.25, C([0xd2553c, 0x3a76b8, 0xe9c14a, 0x6aa84f][(i + k) % 4], { em:0.2 }));
     box(0.3, 1.1, 0.3, -W2 + 0.2, 0.55, -6.6, whiteM, true); cyl(0.12, 0.12, 0.38, -W2 + 0.2, 1.29, -6.6, C(0x9fd0f0, { transparent:true, opacity:0.75, em:0.3 }), 16);
@@ -1053,5 +1056,8 @@ const LifeStore = (() => {
     g.add(new T.Mesh(q, M({ color:0x808080 }))); g.add(new T.Mesh(q, new T.MeshBasicMaterial({ color:0xffffff, map:WHITE() })));
     const gl = new T.Mesh(q, new T.MeshStandardMaterial({ map:WHITE(), emissiveMap:WHITE(), color:0xdfeff5, transparent:true, opacity:0.14, roughness:0.05, metalness:0.1, envMapIntensity:0.6, depthWrite:false })); g.add(gl);
     g.children.forEach((c, i) => { c.position.set((i - 1.5) * 0.002, 0, 0); c.scale.setScalar(0.001); c.frustumCulled = false; }); return g; }
-  return { build, buildMall, buildEat, buildClinic, buildPost, brandOf, warm, streetSet };
+  // v296: 店を出た時に、その時だけ作った形（箱・板・筒）を GPU から片付ける。使い回しの形・材質・人の形には触れない
+  const FREE_T = new Set(["BoxGeometry", "PlaneGeometry", "CylinderGeometry"]);
+  function freeG(g){ if(!g) return; const keep = new Set(cache.values()); g.traverse(o => { const q = o.geometry; if(o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && q && FREE_T.has(q.type) && !keep.has(q)) q.dispose(); }); }
+  return { build, buildMall, buildEat, buildClinic, buildPost, brandOf, warm, streetSet, freeG };
 })();
