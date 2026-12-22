@@ -586,14 +586,14 @@ const LifeStore = (() => {
     const W2 = 4.5, D = 10.5, H = 2.7; seedR = (String(name).length * 131 + 17) % 233280 + 1;
     const box = (w, hh, d, x, y, z, mat, c, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); if(c) col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); return m; };
     const cyl = (r, r2, hh, x, y, z, mat, seg) => { const m = new T.Mesh(new T.CylinderGeometry(r, r2, hh, seg || 16), mat); m.position.set(x, y, z); g.add(m); return m; };
-    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:cl" + key + (key.startsWith("n") ? name : ""), () => canvasTex(Math.round(w * 220), Math.round(hh * 220), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
+    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:cl" + key + (key === "nm" ? name : key === "nt3" ? String(h && h.hours) : ""), () => canvasTex(Math.round(w * 220), Math.round(hh * 220), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
     const C = (hex, o) => M(Object.assign({ color:hex }, o || {}));
     const darkM = once("m:cldark", () => M({ color:0x34383d, roughness:0.5, em:0.12 })), steel = once("m:clsteel", () => M({ color:0xc8ccd0, metalness:0.4, roughness:0.35, em:0.14 }));
     const woodL = once("m:clwood", () => M({ color:0xc9a77c, roughness:0.55, em:0.13 })), whiteM = once("m:clwhite", () => M({ color:0xf1f1ee, roughness:0.6, em:0.16 }));
     const glowM = once("m:clglow", () => new T.MeshBasicMaterial({ color:0xf4f8ff, map:WHITE() }));
     const glass = once("m:clglass", () => new T.MeshStandardMaterial({ map:WHITE(), color:0xe4f2f7, transparent:true, opacity:0.18, roughness:0.05, depthWrite:false }));
     /* 床（明るい灰色の長尺シート）・壁・天井 */
-    const fT = canvasTex(256, 256, (x, w, hh) => { x.fillStyle = "#c9c9c2"; x.fillRect(0, 0, w, hh); for(let i = 0; i < 900; i++){ x.fillStyle = "rgba(" + (rnd() < 0.5 ? "255,255,255" : "0,0,0") + "," + (0.03 + rnd() * 0.05) + ")"; x.fillRect(rnd() * w, rnd() * hh, 2, 2); } x.fillStyle = "rgba(0,0,0,.12)"; x.fillRect(0, 127, w, 1); });
+    const fT = once("t:clfloor", () => canvasTex(256, 256, (x, w, hh) => { x.fillStyle = "#c9c9c2"; x.fillRect(0, 0, w, hh); for(let i = 0; i < 900; i++){ x.fillStyle = "rgba(" + (rnd() < 0.5 ? "255,255,255" : "0,0,0") + "," + (0.03 + rnd() * 0.05) + ")"; x.fillRect(rnd() * w, rnd() * hh, 2, 2); } x.fillStyle = "rgba(0,0,0,.12)"; x.fillRect(0, 127, w, 1); }));
     fT.wrapS = fT.wrapT = T.RepeatWrapping; fT.repeat.set(W2, D / 2);
     box(2 * W2, 0.1, D, 0, -0.05, -D / 2, M({ map:fT, roughness:0.35, em:0.16 }));
     const wallM = C(0xecebe4, { roughness:0.85, em:0.13 }), baseM = C(0x9aa3a8, { roughness:0.6, em:0.1 });
@@ -660,13 +660,13 @@ const LifeStore = (() => {
     const g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [], staff = [];
     const W2 = 4.6, D = 9.0, H = 2.8; seedR = (String(name).length * 173 + 29) % 233280 + 1;
     const box = (w, hh, d, x, y, z, mat, c, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); if(c) col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); return m; };
-    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:po" + key + (key.startsWith("n") ? name : ""), () => canvasTex(Math.round(w * 220), Math.round(hh * 220), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
+    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:po" + key + (key === "nm" ? name : key === "nt1" ? String(h && h.hours) : ""), () => canvasTex(Math.round(w * 220), Math.round(hh * 220), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
     const C = (hex, o) => M(Object.assign({ color:hex }, o || {}));
     const red = once("m:pored", () => M({ color:0xd7261e, roughness:0.45, em:0.2 })), darkM = once("m:podark", () => M({ color:0x30343a, roughness:0.5, em:0.12 }));
     const steel = once("m:posteel", () => M({ color:0xc5c9cd, metalness:0.4, roughness:0.35, em:0.14 })), woodL = once("m:powood", () => M({ color:0xcfae80, roughness:0.55, em:0.13 }));
     const glowM = once("m:poglow", () => new T.MeshBasicMaterial({ color:0xf6f8ff, map:WHITE() }));
     const glass = once("m:poglass", () => new T.MeshStandardMaterial({ map:WHITE(), color:0xe4f2f7, transparent:true, opacity:0.18, roughness:0.05, depthWrite:false }));
-    const fT = canvasTex(256, 256, (x, w, hh) => { x.fillStyle = "#d3d0c6"; x.fillRect(0, 0, w, hh); x.strokeStyle = "rgba(0,0,0,.14)"; for(let a = 0; a <= w; a += 128){ x.beginPath(); x.moveTo(a, 0); x.lineTo(a, hh); x.moveTo(0, a); x.lineTo(w, a); x.stroke(); } for(let i = 0; i < 700; i++){ x.fillStyle = "rgba(" + (rnd() < 0.5 ? "255,255,255" : "0,0,0") + "," + (0.03 + rnd() * 0.04) + ")"; x.fillRect(rnd() * w, rnd() * hh, 2, 2); } });
+    const fT = once("t:pofloor", () => canvasTex(256, 256, (x, w, hh) => { x.fillStyle = "#d3d0c6"; x.fillRect(0, 0, w, hh); x.strokeStyle = "rgba(0,0,0,.14)"; for(let a = 0; a <= w; a += 128){ x.beginPath(); x.moveTo(a, 0); x.lineTo(a, hh); x.moveTo(0, a); x.lineTo(w, a); x.stroke(); } for(let i = 0; i < 700; i++){ x.fillStyle = "rgba(" + (rnd() < 0.5 ? "255,255,255" : "0,0,0") + "," + (0.03 + rnd() * 0.04) + ")"; x.fillRect(rnd() * w, rnd() * hh, 2, 2); } }));
     fT.wrapS = fT.wrapT = T.RepeatWrapping; fT.repeat.set(W2, D / 2);
     box(2 * W2, 0.1, D, 0, -0.05, -D / 2, M({ map:fT, roughness:0.35, em:0.16 }));
     const wallM = C(0xefede6, { roughness:0.85, em:0.13 });
@@ -681,11 +681,14 @@ const LifeStore = (() => {
     /* 奥: 窓口のカウンター（3 つの窓口と番号の表示・アクリル板） */
     const zc = -D + 1.35; box(2 * W2 - 1.2, 1.0, 0.6, -0.6, 0.5, zc, C(0xe6dfd2, { roughness:0.6, em:0.14 }), true); box(2 * W2 - 1.1, 0.04, 0.72, -0.6, 1.02, zc + 0.04, woodL);
     box(2 * W2 - 1.2, 0.72, 0.6, -0.6, 0.36, zc - 0.9, C(0xf1f1ee, { roughness:0.6, em:0.15 }));
+    box(1.2, 1.0, 0.08, W2 - 0.6, 0.5, zc, C(0xe6dfd2, { roughness:0.6, em:0.14 }), true);   // 右の端の仕切り（中に入れない）
     const wins = [["郵便", "#d7261e", -3.0], ["郵便", "#d7261e", -1.2], ["貯金・保険", "#2a7a3e", 0.8]];
     wins.forEach(([lab, colr, x], i) => { const a = box(0.01, 0.55, 1.2, 0, 0, 0, glass); a.rotation.y = Math.PI / 2; a.position.set(x, 1.33, zc - 0.12); a.renderOrder = 2;
-      sign("w" + i, 0.9, 0.3, (q, cw, ch) => { q.fillStyle = colr; q.fillRect(0, 0, cw, ch); fitText(q, lab, cw * 0.6 + ch * 0.25, ch / 2, cw - ch * 1.15, Math.round(ch * 0.46), "#ffffff"); q.fillStyle = "#fff"; q.beginPath(); q.arc(ch * 0.55, ch / 2, ch * 0.36, 0, 7); q.fill(); fitText(q, String(i + 1), ch * 0.55, ch / 2, ch * 0.6, Math.round(ch * 0.5), colr); }, x, 1.95, zc - 0.25);
+      sign("w" + i, 1.15, 0.3, (q, cw, ch) => { q.fillStyle = colr; q.fillRect(0, 0, cw, ch); q.fillStyle = "#fff"; q.beginPath(); q.arc(ch * 0.55, ch / 2, ch * 0.36, 0, 7); q.fill(); fitText(q, String(i + 1), ch * 0.55, ch / 2, ch * 0.6, Math.round(ch * 0.5), colr); fitText(q, lab, (ch * 1.05 + cw) / 2, ch / 2, cw - ch * 1.25, Math.round(ch * 0.46), "#ffffff"); }, x, 2.0, -D + 0.06);
       staff.push({ x, z:zc - 0.95, yaw:0, seed:Math.floor(rnd() * 900) + 211 + i, sex:rnd() < 0.5 ? "m" : "f" }); box(0.36, 0.26, 0.04, x + 0.35, 1.2, zc - 0.2, darkM); });
-    box(1.4, 0.3, 0.06, -1.2, 2.58, -D + 0.04, darkM); sign("num", 1.34, 0.24, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号  1 番 ▶ 27   2 番 ▶ 28", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.46), "#ffb43c"); }, -1.2, 2.58, -D + 0.075, 0, 0.6);
+    // お呼び出し番号の表示（窓口の手前の天井から下げる）
+    box(1.9, 0.36, 0.08, -1.2, 2.45, zc + 1.25, darkM); for(const x of [-2.0, -0.4]) box(0.02, 0.17, 0.02, x, 2.72, zc + 1.25, steel);
+    sign("num", 1.84, 0.3, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号", cw / 2, ch * 0.27, cw - 8, Math.round(ch * 0.28), "#cfd6dc"); fitText(q, "1 番 ▶ 27   2 番 ▶ 28   3 番 ▶ 105", cw / 2, ch * 0.7, cw - 8, Math.round(ch * 0.36), "#ffb43c"); }, -1.2, 2.45, zc + 1.295, 0, 0.6);
     acts.push({ k:"po_win", lab:"郵便の窓口（切手・はがき・年賀状を出す）", x:-2.1, z:zc + 0.75, r:0.95 });
     acts.push({ k:"po_bill", lab:"貯金の窓口（払込票を払う）", x:0.8, z:zc + 0.75, r:0.7 });
     /* 入口の右: 番号札の機械。右の壁: 記載台と、切手・はがき・レターパックの棚。年賀はがきの台 */
@@ -697,19 +700,21 @@ const LifeStore = (() => {
     sign("kd", 0.7, 0.22, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, "記載台", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.55), "#333"); }, W2 - 0.03, 1.6, -3.4, -Math.PI / 2);
     box(0.32, 1.7, 1.4, W2 - 0.18, 0.85, -5.6, C(0xf0f0ec, { em:0.14 }), true);
     for(let i = 0; i < 4; i++) for(let k = 0; k < 4; k++) box(0.02, 0.24, 0.26, W2 - 0.35, 0.45 + i * 0.36, -6.1 + k * 0.33, C([0xd7261e, 0x2e6fb8, 0xf3c33a, 0xf7f7f2][(i + k) % 4], { em:0.2 }));
+    acts.push({ k:"po_rack", lab:"切手・はがきの棚を見る", x:W2 - 0.9, z:-5.6, r:0.7 });
     sign("st", 0.9, 0.24, (q, cw, ch) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, cw, ch); fitText(q, "切手・はがき・レターパック", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.44), "#ffffff"); }, W2 - 0.03, 1.95, -5.6, -Math.PI / 2);
-    box(1.0, 0.8, 0.6, 1.6, 0.4, -5.0, C(0xc62c22, { roughness:0.5, em:0.2 }), true);
-    for(let k = 0; k < 5; k++) box(0.14, 0.01, 0.1, 1.24 + k * 0.18, 0.81, -5.0, C(0xfbfaf4, { em:0.25 }));
-    sign("ng", 1.0, 0.5, (q, cw, ch) => { q.fillStyle = "#c62c22"; q.fillRect(0, 0, cw, ch); fitText(q, "年賀はがき", cw / 2, ch * 0.34, cw - 12, Math.round(ch * 0.26), "#ffffff"); fitText(q, "好評発売中", cw / 2, ch * 0.7, cw - 12, Math.round(ch * 0.2), "#ffe9a8"); }, 1.6, 1.15, -4.69, 0, 0.45);
+    if(h && h.nenga){ box(1.0, 0.8, 0.6, 1.6, 0.4, -5.0, C(0xc62c22, { roughness:0.5, em:0.2 }), true);
+      for(let k = 0; k < 5; k++) box(0.14, 0.01, 0.1, 1.24 + k * 0.18, 0.81, -5.0, C(0xfbfaf4, { em:0.25 }));
+      for(const x of [1.15, 2.05]) box(0.03, 0.62, 0.03, x, 1.1, -4.72, steel);
+      sign("ng", 1.0, 0.5, (q, cw, ch) => { q.fillStyle = "#c62c22"; q.fillRect(0, 0, cw, ch); fitText(q, "年賀はがき", cw / 2, ch * 0.34, cw - 12, Math.round(ch * 0.26), "#ffffff"); fitText(q, "発売中", cw / 2, ch * 0.7, cw - 12, Math.round(ch * 0.2), "#ffe9a8"); }, 1.6, 1.42, -4.69, 0, 0.45); }
     /* 左の壁: ゆうちょ ATM 2 台と、待合のいす */
     for(let i = 0; i < 2; i++){ const z = -2.2 - i * 1.0; box(0.55, 1.4, 0.7, -W2 + 0.3, 0.7, z, C(0x2a7a3e, { roughness:0.4, em:0.16 }), true); box(0.02, 0.28, 0.38, -W2 + 0.58, 1.12, z, C(0x24425e, { em:0.55 })); box(0.2, 0.04, 0.3, -W2 + 0.62, 0.92, z, darkM); }
     sign("atm", 1.3, 0.28, (q, cw, ch) => { q.fillStyle = "#2a7a3e"; q.fillRect(0, 0, cw, ch); fitText(q, "ゆうちょ ATM", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.55), "#ffffff"); }, -W2 + 0.03, 2.1, -2.7, Math.PI / 2);
-    acts.push({ k:"atm", lab:"ゆうちょ ATM", x:-W2 + 1.05, z:-2.7, r:0.8 });
+    acts.push({ k:"atm", lab:"ATM でお金をおろす（ゆうちょ）", x:-W2 + 1.05, z:-2.7, r:0.8 });
     const seatM = once("m:poseat", () => M({ color:0x5b6e86, roughness:0.55, em:0.16 }));
-    for(let r = 0; r < 2; r++){ const z = -4.6 - r * 1.3, x = -1.6, w = 2.2; box(w, 0.08, 0.44, x, 0.42, z, seatM); box(w, 0.42, 0.06, x, 0.66, z + 0.2, seatM); col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - 0.24, z1:z + 0.24 }); }
+    for(let r = 0; r < 2; r++){ const z = -4.6 - r * 1.3, x = -1.6, w = 2.2; box(w, 0.08, 0.44, x, 0.42, z, seatM); box(w, 0.42, 0.06, x, 0.66, z + 0.2, seatM); for(const u of [-w / 2 + 0.1, w / 2 - 0.1]) for(const v of [-0.15, 0.17]) box(0.04, 0.4, 0.04, x + u, 0.2, z + v, steel); col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - 0.24, z1:z + 0.24 }); }
     /* 掲示（ふるさと小包・切手の案内・営業時間）・名前・出口 */
-    [["ふるさと小包", "岡山の白桃・マスカット", "#c62c22"], ["窓口の時間", (h && h.hours) || "平日 9:00〜17:00", "#2a5f9e"], ["ゆうパック", "60 サイズ 970 円から（目安）", "#e07b1f"]].forEach((n, i) => sign("nt" + i, 0.48, 0.64, (q, cw, ch) => { q.fillStyle = "#fffdf6"; q.fillRect(0, 0, cw, ch); q.fillStyle = n[2]; q.fillRect(0, 0, cw, ch * 0.22); fitText(q, n[0], cw / 2, ch * 0.11, cw - 8, Math.round(ch * 0.1), "#ffffff"); q.font = "bold " + Math.round(ch * 0.072) + "px " + JP; q.fillStyle = "#222"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(n[1], cw / 2, ch * 0.48, cw - 10); q.fillStyle = "rgba(0,0,0,.08)"; for(let k = 0; k < 3; k++) q.fillRect(cw * 0.12, ch * (0.62 + k * 0.09), cw * 0.76, 4); }, -W2 + 0.02, 1.55, -5.3 - i * 0.62, Math.PI / 2, 0.38));
-    sign("nm", 2.6, 0.38, (q, cw, ch) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, cw, ch); fitText(q, "〒 " + String(name).replace(/^〒\s*/, "").slice(0, 16), cw / 2, ch / 2, cw - 20, Math.round(ch * 0.55), "#ffffff"); }, 2.2, H - 0.32, -D + 0.03, 0, 0.32);
+    [["ふるさと小包", "岡山の名産を全国へ", "#c62c22"], ["窓口の時間", (h && h.hours) || "平日 9:00〜17:00", "#2a5f9e"], ["ゆうパック", "全国へ荷物をおくる", "#e07b1f"]].forEach((n, i) => sign("nt" + i, 0.48, 0.64, (q, cw, ch) => { q.fillStyle = "#fffdf6"; q.fillRect(0, 0, cw, ch); q.fillStyle = n[2]; q.fillRect(0, 0, cw, ch * 0.22); fitText(q, n[0], cw / 2, ch * 0.11, cw - 8, Math.round(ch * 0.1), "#ffffff"); q.font = "bold " + Math.round(ch * 0.072) + "px " + JP; q.fillStyle = "#222"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(n[1], cw / 2, ch * 0.48, cw - 10); q.fillStyle = "rgba(0,0,0,.08)"; for(let k = 0; k < 3; k++) q.fillRect(cw * 0.12, ch * (0.62 + k * 0.09), cw * 0.76, 4); }, -W2 + 0.02, 1.55, -5.3 - i * 0.62, Math.PI / 2, 0.38));
+    sign("nm", 2.6, 0.38, (q, cw, ch) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, cw, ch); fitText(q, "〒 " + String(name).replace(/^〒\s*/, "").slice(0, 16), cw / 2, ch / 2, cw - 20, Math.round(ch * 0.55), "#ffffff"); }, 2.6, H - 0.26, -D + 0.03, 0, 0.32);
     acts.push({ k:"out", lab:"外へ出る", x:0, z:-0.6, r:1.1 });
     try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
     return { kind:"post", name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:0 };
