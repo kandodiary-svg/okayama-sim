@@ -1171,6 +1171,10 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     ["coffee_bean", "コーヒー豆 200g", 0, 798, "coffee", 0, 0, "ingr"], ["cookie_imp", "輸入クッキー", 0, 398, "coffee", 12, 2, "food"], ["olive_oil", "オリーブオイル", 0, 598, "coffee", 0, 0, "ingr"],
     // v283: 季節の品物（SEASON の期間だけ売る）
     ["xmas_cake", "クリスマスケーキ（4 号）", 0, 2980, "deli", 30, 6, "food"], ["toshikoshi", "年越しそば（2 人前）", 0, 398, "noodle", 0, 0, "ingr"], ["mochi", "切り餅 1kg", 0, 698, "rice", 0, 0, "ingr"],
+    // v292: ドラッグストアの品物（値段は目安。一般的な呼び方で、本物の商品名ではない）
+    ["med_cold", "かぜ薬（12 錠）", 0, 1280, "med", 0, 0, "goods"], ["med_head", "頭痛薬", 0, 798, "med", 0, 0, "goods"], ["med_stomach", "胃腸薬", 0, 980, "med", 0, 0, "goods"], ["med_eye", "目薬", 0, 598, "med", 0, 0, "goods"],
+    ["med_shippu", "湿布（7 枚）", 0, 698, "med", 0, 0, "goods"], ["med_band", "ばんそうこう", 0, 298, "med", 0, 0, "goods"], ["med_mask", "マスク 30 枚", 0, 498, "med", 0, 0, "goods"], ["med_drink", "栄養ドリンク", 0, 198, "med", 0, 12, "drink"], ["med_candy", "のど飴", 0, 228, "med", 4, 2, "food"],
+    ["cos_lotion", "化粧水", 0, 880, "cosme", 0, 0, "goods"], ["cos_hand", "ハンドクリーム", 0, 398, "cosme", 0, 0, "goods"], ["cos_sun", "日焼け止め", 0, 780, "cosme", 0, 0, "goods"], ["cos_body", "ボディソープ（詰め替え）", 0, 398, "cosme", 0, 0, "goods"], ["cos_shampoo", "シャンプー（詰め替え）", 0, 498, "cosme", 0, 0, "goods"], ["cos_razor", "ひげそり", 0, 498, "cosme", 0, 0, "goods"],
     ["tp_12", "トイレットペーパー 12 ロール", 0, 498, "goods", 0, 0, "goods"], ["detergent", "洗濯洗剤", 0, 398, "goods", 0, 0, "goods"], ["trash_bag", "ゴミ袋 45L 10 枚", 220, 158, "goods", 0, 0, "goods"], ["toothbrush", "歯ブラシ", 198, 158, "goods", 0, 0, "goods"],
   ].map(a => ({ id:a[0], n:a[1], pc:a[2], ps:a[3], cat:a[4], fill:a[5], en:a[6], kind:a[7] }));
   const itemOf = (id) => ITEMS.find(i => i.id === id);
@@ -1222,7 +1226,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         moodAdd(k[0] === "凶" ? -2 : k[0] === "大吉" ? 10 : 4); if(hatsu && evOnce("kuji")) memAdd("おみくじ（" + k[0] + "）", "初詣で引いた"); chime(); toast("おみくじは「" + k[0] + "」。" + k[2] + (k[0] === "凶" ? "（境内に結んで帰りました）" : ""), 6500); }
       else { P.money -= 800; logMoney(s.name, -800, "お守り"); if(evOnce("mamori")) memAdd("お守り（" + s.name + "）", "受けた"); moodAdd(5); toast("お守りを受けました。", 3200); }
       hudTick(true); save("shrine"); sp.hidden = true; }; }
-  const CATS = { bento:"弁当・おにぎり", bread:"パン・サンドイッチ", noodle:"カップ麺", drink:"飲み物", snack:"お菓子", hot:"レジ横のホットスナック・コーヒー", daily:"牛乳・卵・豆腐", rice:"お米", veg:"野菜・果物", meat:"お肉", fish:"お魚", deli:"お総菜", goods:"日用品", mag:"雑誌", fruit:"カットフルーツ・果物", frozen:"冷凍食品", pantry:"加工食品（パン・麺・お米）", coffee:"コーヒー・輸入食品" };
+  const CATS = { bento:"弁当・おにぎり", bread:"パン・サンドイッチ", noodle:"カップ麺", drink:"飲み物", snack:"お菓子", hot:"レジ横のホットスナック・コーヒー", daily:"牛乳・卵・豆腐", rice:"お米", veg:"野菜・果物", meat:"お肉", fish:"お魚", deli:"お総菜", goods:"日用品", mag:"雑誌", fruit:"カットフルーツ・果物", frozen:"冷凍食品", pantry:"加工食品（パン・麺・お米）", coffee:"コーヒー・輸入食品", med:"お薬", cosme:"化粧品・ヘアケア" };
   // v282: 1 つの棚で何種類かの売り場の品物を見せる（食品売り場の大きな棚）
   const CATSET = { pantry:["pantry", "bread", "noodle", "rice"], deli:["deli", "bento"], fruit:["fruit"] };
   const priceOf = (it, kind) => kind === "conv" ? it.pc : it.ps;
@@ -1246,6 +1250,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4;
         if(L.some(q => Math.abs(q.x - dx) < 7 && Math.abs(q.z - dz) < 7)) continue;
         L.push({ kind:"eat", et, name:String(s.tx).trim().slice(0, 24), x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
+      // v292: ドラッグストア（看板の名前で見分ける。調剤だけの薬局は入れない）。同じ名前の看板が近くに何枚もあるので 1 軒にまとめる
+      if(sf) for(const s of sf.items){ if(!s.tx || !DRUG_RE.test(s.tx) || /調剤/.test(s.tx)) continue;
+        const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4, nm = String(s.tx).trim().slice(0, 20);
+        if(L.some(q => (q.kind === "drug" && q.name === nm && Math.hypot(q.x - dx, q.z - dz) < 45) || (Math.abs(q.x - dx) < 6 && Math.abs(q.z - dz) < 6))) continue;
+        L.push({ kind:"drug", name:nm, x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
       SPOTS = spotsFrom(poi); chikaSpotAdd(); shrineMark();
       if(poi){ const ci = poi.cats.indexOf("スーパー"); for(const p of poi.p){ if(p[1] !== ci || SUP_SKIP.test(p[0])) continue; L.push({ kind:"super", name:p[0], cx:p[2], cz:p[3], x:p[2], z:p[3], lazy:true }); } }
       SHOPS = L; return L; });
@@ -1276,16 +1285,18 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     rest:[["rs_h", "日替わり定食", 980, 60], ["rs_b", "ハンバーグ定食", 1180, 65], ["rs_o", "オムライス", 980, 55], ["rs_d", "デミカツ丼（岡山名物）", 1100, 65]] };
   const EAT_HOW = { gyu:"券売機で食券を買って、席で待つ", ramen:"券売機で食券を買って、席で待つ", udon:"カウンターで注文して受け取る", cafe:"レジで注文して受け取る", burger:"レジで注文して受け取る", rest:"レジで注文して、席で待つ" };
   const EAT_AFTER = { gyu:"食券をカウンターに出しました。空いている席で待ちましょう。すぐに出てきます。", ramen:"食券を渡しました。空いている席で待ちましょう。麺をゆでています。", udon:"注文しました。できたら受け取って、空いている席で食べます。", cafe:"注文しました。受け取りカウンターで渡されたら、空いている席へ。", burger:"注文しました。番号で呼ばれたら受け取って、空いている席へ。", rest:"注文しました。料理ができるまで、空いている席で待ちましょう。" };
+  const DRUG_RE = /ザグザグ|マツモトキヨシ|ココカラファイン|ドラッグ|ウエルシア|ツルハ|ダイレックス|スギ薬局/;
   function eatType(t){ t = String(t || ""); if(t.length < 2 || /組合|協会|事務所|本部|会社|株式|ビル|ホテル|居酒屋|酒場|酒|バー|BAR|Bar|スナック|焼肉|焼鳥|焼き鳥|寿司|鮨|事業|センター|学校|教室|バル|ダイニングバー/.test(t)) return null;
     if(/松屋|吉野家|すき家|なか卯|牛丼|牛めし/.test(t)) return "gyu"; if(/ラーメン|らーめん|拉麺|中華そば|ramen|RAMEN|麺/.test(t)) return "ramen"; if(/うどん|蕎麦|丸亀|(?<!焼き|焼)そば/.test(t)) return "udon";
     if(/カフェ|珈琲|コーヒー|喫茶|CAFE|Cafe|cafe|COFFEE|Coffee|スターバックス|STARBUCKS|ドトール|タリーズ|コメダ/.test(t)) return "cafe"; if(/マクドナルド|McDonald|MOS BURGER|モスバーガー|バーガー|BURGER|Burger|ケンタッキー|KFC/.test(t)) return "burger"; return "rest"; }
   const hhm = (v) => Math.floor(v) + ":" + (v % 1 ? "30" : "00");
-  function shopHours(s){ if(s.kind === "eat"){ const h = EAT_HOURS[s.et] || [11, 22]; return h[0] === 0 && h[1] === 24 ? "24 時間" : hhm(h[0]) + "〜" + hhm(h[1]); } return s.kind === "conv" || sup24(s) ? "24 時間" : "9:00〜21:00"; }
+  function shopHours(s){ if(s.kind === "eat"){ const h = EAT_HOURS[s.et] || [11, 22]; return h[0] === 0 && h[1] === 24 ? "24 時間" : hhm(h[0]) + "〜" + hhm(h[1]); } return s.kind === "drug" ? "9:00〜22:00" : s.kind === "conv" || sup24(s) ? "24 時間" : "9:00〜21:00"; }
   function shopOpen(s){ if(s.kind === "eat"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = EAT_HOURS[s.et] || [11, 22]; return t >= h[0] && t < h[1]; }
+    if(s.kind === "drug"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600; return t >= 9 && t < 22; }
     if(s.kind === "conv" || sup24(s)) return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
   function enterShop(s){
     if(!shopOpen(s)){ toast(s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。"); return; }
-    const door0 = s.kind === "conv" || s.kind === "eat" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
+    const door0 = s.kind === "conv" || s.kind === "eat" || s.kind === "drug" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
     if(!door0) return;
     const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:shopHours(s) }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null;
     enterPlace(pl); chime(); toast("いらっしゃいませ。" + s.name + "です。" + (s.kind === "eat" ? "（" + EAT_HOW[s.et] + "）" : ""));
@@ -2034,6 +2045,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function shopAct(k, cat){
     if(place && place.kind === "mall"){ mallAct(k, cat); return; }
     if(place && place.kind === "eat"){ eatAct(k); return; }
+    if(k === "shelf" && cat === "rx"){ toast("調剤薬局の受付です。病院の処方せんがあれば、ここでお薬を出してもらえます（病院の段階で使えるようにします）。市販のお薬は左の壁の棚にあります。", 6000); return; }
     if(k === "shelf" && cat === "copy"){ toast("マルチコピー機（白黒 1 枚 10 円の目安）。住民票などの書類は、役所の手続きの段階で使えるようにします。"); return; }
     if(k === "shelf") return shopPanel(true, { cat });
     if(k === "register"){ if(registerJob()) return; if(place && place.kind === "conv" && P.bills && P.bills.length && !basket.length){ payBills(); return; }
