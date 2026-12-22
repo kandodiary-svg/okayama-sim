@@ -5654,7 +5654,8 @@ const GeoMem = (() => {
   function restore(){
     let n = 0;
     for(const e of live){ let arrs = null;
-      for(const k of e.names){ const a = e.geo.attributes[k]; if(a && !a.array){ arrs = arrs || e.regen(); a.array = arrs[k]; n++; } } }
+      for(const k of e.names){ const a = e.geo.attributes[k]; if(a && !a.array){ arrs = arrs || e.regen(); a.array = arrs[k]; n++; } }
+      if(arrs && typeof RailEnv !== "undefined") RailEnv.redo(e.geo); }   // v293: 作り直した形は元の形なので、線路の上の物をもう一度直す
     console.log("GeoMem restored", n);
   }
   canvas.addEventListener("webglcontextrestored", restore, false);
@@ -14247,7 +14248,7 @@ const RailEnv = (() => {
     for(const f of hooks) try { f(); } catch(e){ console.warn("railenv hook", e); }
     console.log("railenv", ver, "pts", N, "ms", Math.round(performance.now() - t0));
   }
-  return { set, tick, mark, now, tri, post, nearBox, cutQ, cutMesh, cutInst, lowerTerrain, onSet(f){ hooks.push(f); }, get ready(){ return !!X && !OFF; }, get ver(){ return ver; }, stat, log, get n(){ return N; }, ids, off: OFF, get pending(){ return queue.length - qi; } };
+  return { set, tick, mark, now, isDone(g){ return doneV.get(g) === ver; }, redo(g){ if(g) doneV.delete(g); }, tri, post, nearBox, cutQ, cutMesh, cutInst, lowerTerrain, onSet(f){ hooks.push(f); }, get ready(){ return !!X && !OFF; }, get ver(){ return ver; }, stat, log, get n(){ return N; }, ids, off: OFF, get pending(){ return queue.length - qi; } };
 })();
 /* v100: 駅のホーム・線路に立つ「謎の建物の壁」を消す。
    PLATEAU の建物（LOD1 の箱）は地面から立ち上げた形なので、駅舎・跨線橋・駅ビル（実物は線路の上にまたがる・線路の脇にある）や、
