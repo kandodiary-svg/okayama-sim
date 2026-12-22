@@ -1,5 +1,6 @@
 {
 "exact": {
+"ドアを開けられます（D）": "You can open the doors (D)",
 "ライト": "Lights",
 "最弱": "Lowest",
 "弱": "Low",
@@ -5107,6 +5108,42 @@
 [
 "^(.+?) を通過してしまいました（乗る人が待っていました・-40点）。$",
 "Passed $1 although people were waiting (-40 pts)."
+],
+[
+"^ホーム内です。ドアを開けられます（D）　目標を ([\\d.]+) m 過ぎています$",
+"In the platform. You can open the doors (D)  $1 m past the mark"
+],
+[
+"^ドアを開けられます（D）　目標まで (-?[\\d.]+) m$",
+"You can open the doors (D)  $1 m to the mark"
+],
+[
+"^ドアを開けられます（D）　目標を ([\\d.]+) m 過ぎています$",
+"You can open the doors (D)  $1 m past the mark"
+],
+[
+"^ホーム内（停止目標を ([\\d.]+) m 過ぎています）$",
+"In the platform ($1 m past the stop mark)"
+],
+[
+"^停止位置まで ([\\d.]+) m（ドアを開けられる所まで あと ([\\d.]+) m）$",
+"$1 m to the stop position ($2 m until you can open the doors)"
+],
+[
+"^停止位置の手前です（ドアを開けられる所まで あと(\\d+)m）。$",
+"Short of the stop position ($1 m until you can open the doors)."
+],
+[
+"^停留所の枠に入るまで あと ([\\d.]+) m$",
+"$1 m until you are in the bus stop box"
+],
+[
+"^停留所の枠に入るまで あと ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
+"$1 m until you are in the bus stop box (move $2 m toward the curb)"
+],
+[
+"^歩道に寄せて止めてください（歩道まで ([\\d.]+) m）。$",
+"Pull in to the curb before stopping ($1 m from the curb)."
 ]
 ]
 }
