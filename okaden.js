@@ -18126,6 +18126,8 @@ const Bus = (() => {
     let sag=0; { const a=s.arc-onPath(C.x-f[0]*0.7, C.z-f[1]*0.7)[0], b=s.arc-onPath(C.x+f[0]*5.25, C.z+f[1]*5.25)[0], A=pathPt(P,a), B=pathPt(P,b), bx=B.x-A.x, bz=B.z-A.z, bl=Math.hypot(bx,bz)||1;
       for(let k=1;k<4;k++){ const m=pathPt(P,a+(b-a)*k/4); sag=Math.max(sag, Math.abs(((m.x-A.x)*bz-(m.z-A.z)*bx)/bl)); } }
     const curbTol=Math.min(TOL_CURB, Math.abs(onPath(s.pole[0],s.pole[1])[1])-0.5-HW+sag);
+    for(const u of [-2.25,-3.75,-5.2]){ const q=onPath(C.x+f[0]*u+l[0]*1.25, C.z+f[1]*u+l[1]*1.25), q2=onPath(C.x+f[0]*u-l[0]*1.25, C.z+f[1]*u-l[1]*1.25);   // 中扉より後ろも、歩道側の横だけ見る（斜めに止めて後ろの角が歩道に乗らないように。前後は枠より後ろに出てよい）
+      for(const r of [q,q2]) if(Math.sign(r[1])===poleS) outC=Math.max(outC, Math.abs(r[1])-HW); }
     const sideR=outR-TOL_ROAD, sideC=outC-curbTol, frAlong=ahead<=AH && behind<=0, inFrame=frAlong && sideR<=0 && sideC<=0, oldOk=along>-3.0 && along<3.0, alongOk=oldOk || inFrame;
     // 歩道への寄せ: 以前どおり「歩道まで −0.4〜2.4m」。曲がった停留所では車体の向きから測ると負になるので、枠の中（歩道側は上の縁石まで）なら −1.2m まで許す
     const gapLo=inFrame ? -1.2 : -0.4, gapOk=gap<2.4 && gap>gapLo;
@@ -22277,7 +22279,7 @@ function tick(dt){
     const X=v=>50-Math.max(-15,Math.min(15,v))/15*50;
     if(!sg._tgt){ const bar=sg.querySelector(".sgbar"); if(bar){ const t=document.createElement("i"); t.style.cssText="position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:rgba(255,255,255,.75)"; bar.insertBefore(t, bar.querySelector(".sgmark"));
       const z2=bar.querySelector(".sgzone").cloneNode(); z2.style.display="none"; z2.dataset.k="-"; bar.insertBefore(z2, t); sg._tgt=t; sg._z2=z2; } }
-    $("sgmark").style.left = X(ds).toFixed(1) + "%"; $("sgmark").style.opacity = Math.abs(ds)<=15 || inZone ? "" : "0.4";   // 帯の外（15m より遠い）は端に薄く（開けられる範囲の中なら濃く）
+    $("sgmark").style.left = X(ds).toFixed(1) + "%"; $("sgmark").style.opacity = Math.abs(ds)<14.5 || inZone ? "" : "0.4";   // 帯の外（15m より遠い）は端に薄く（開けられる範囲の中なら濃く）
     { const zs=[sg.querySelector(".sgzone"), sg._z2]; Z.forEach((z,k)=>{ const zb=zs[k]; if(!zb) return; const L=z[0]>15 ? 0 : X(z[1]), W=z[0]>15 || z[1]<-15 ? 1.5 : X(z[0])-X(z[1]), kk=(z[1]<-15?100-W:L).toFixed(1)+"|"+W.toFixed(1);   // 帯より遠い範囲は端に細く
         if(zb.dataset.k!==kk){ zb.dataset.k=kk; zb.style.display=""; zb.style.left=(z[1]<-15?100-W:L).toFixed(1)+"%"; zb.style.width=W.toFixed(1)+"%"; } });
       if(Z.length<2 && sg._z2 && sg._z2.dataset.k!=="-"){ sg._z2.dataset.k="-"; sg._z2.style.display="none"; } } }
@@ -22416,7 +22418,7 @@ function platSpan(st){
   const walk=on=>{ let best=null;
     for(const sd of [1,-1]){ let s0=null; for(let d=0; d<=120 && s0===null; d+=2){ if(on(st.cen-d,sd)) s0=st.cen-d; else if(on(st.cen+d,sd)) s0=st.cen+d; }
       if(s0===null) continue; let a=s0, b=s0; while(a>s0-520 && on(a-2,sd)) a-=2; while(b<s0+520 && on(b+2,sd)) b+=2;
-      if(!best || b-a>best[1]-best[0]) best=[a-1, b+1]; }
+      if(!best || b-a>best[1]-best[0]) best=[a, b]; }   // 2m おきに調べた最後のホームの点（本当の端はその先 2m の間）
     return best; };
   let span=null;
   if(S.route?.west){   // JR西日本（広域）: 自分で描いたホーム cen±55m。描く時に 8m おきの点へ内側に丸めるので、両端 8m ずつ控える
@@ -31330,7 +31332,8 @@ const Walk=(()=>{
       if(!JR.ready) return null;
       if(!pbT){ pbT=[];
         for(const [key,ti,park] of [["sanyo",0,false],["sanyo",1,true],["uno",0,true],["kibi",0,true]]){ const tr=trackFn(key,ti); if(tr) pbT.push({tr,u0:-100,u1:80,park}); }
-        for(const ti of [1,0]){ const tr=trackFn("shinkansen",ti); if(tr) pbT.push({tr,u0:-300,u1:120,park:false}); } }
+        for(const ti of [1,0]){ const tr=trackFn("shinkansen",ti); if(tr) pbT.push({tr,u0:-300,u1:120,park:false}); }
+        if(pbT.length<6){ pbT=null; return null; } }   // 線路の読み込みの途中は覚えない
       const [u,v]=uvOf(x,z);
       for(const pl of pbT){ if(u<pl.u0 || u>pl.u1) continue; if(Number.isFinite(y) && Math.abs(pl.tr.y(u)-y)>3) continue;
         const tv=pl.tr.v(u); if(Math.abs(tv-v)<2.6 || (pl.park && Math.abs(tv+9.9-v)<2.6)) return true; }
