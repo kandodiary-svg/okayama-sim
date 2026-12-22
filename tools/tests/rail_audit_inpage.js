@@ -123,7 +123,7 @@
   }
   // 当たりがあれば、RailEnv にまだ処理していない物を処理させてから（遊んでいる時は毎コマ処理する）もう一度数える
   function scanGeo(o, M, extra, second){
-    const g = o.geometry, P = g.attributes.position; if(!P) return 0; if(!(P.array || (P.data && P.data.array))){ try { GeoMem.ensure(g); } catch(e){} } if(!(P.array || (P.data && P.data.array))){ RA.stat.noarr = (RA.stat.noarr || 0) + 1; return 0; }   // v293: GPU に送って配列を捨てた物（屋上の物など）も作り直して数える const idx = g.index; const n = idx ? idx.count : P.count; let hits = 0;
+    const g = o.geometry, P = g.attributes.position; if(!P) return 0; if(!(P.array || (P.data && P.data.array))){ try { GeoMem.ensure(g); } catch(e){} } if(!(P.array || (P.data && P.data.array))){ RA.stat.noarr = (RA.stat.noarr || 0) + 1; return 0; } /* v293: GPU に送って配列を捨てた物（屋上の物など）も作り直して数える */  const idx = g.index; const n = idx ? idx.count : P.count; let hits = 0;
     const e = M.elements; let stn = false; { let q = o; for(let k = 0; q && k < 6; k++, q = q.parent){ if(q.name && STATIONISH.test(q.name)){ stn = true; break; } } }
     const get = (i, out) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); out[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; };
     for(let t = 0; t + 2 < n; t += 3){
