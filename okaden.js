@@ -2786,7 +2786,7 @@ const LifeStore = (() => {
      入口は z=0、奥へ -z。牛丼・ラーメン・うどんは左に厨房とカウンター席、カフェ・バーガー・食堂は奥に注文カウンターと 2〜4 人の席 */
   const EAT_LOOK = {
     gyu:{ a:"#e8a317", b:"#1d3b6e", wall:"#f3efe6", floor:"#8e8b86", wood:0x8a5a33, top:0xd9c7a2 },
-    ramen:{ a:"#b3261e", b:"#1a1a1a", wall:"#eadfca", floor:"#4f4842", wood:0x4a3020, top:0x5a3a22 },
+    ramen:{ a:"#b3261e", b:"#1a1a1a", wall:"#eadfca", floor:"#6e625a", wood:0x4a3020, top:0x5a3a22 },
     udon:{ a:"#2a4d7a", b:"#f2ede0", wall:"#f1eadb", floor:"#7a7064", wood:0x9a7650, top:0xc8a878 },
     cafe:{ a:"#3f6b45", b:"#6b4a33", wall:"#efe7da", floor:"#8b6a4b", wood:0x6b4a33, top:0x7a5638 },
     burger:{ a:"#d62828", b:"#f6c518", wall:"#f6f3ee", floor:"#b8b2aa", wood:0xb48a5a, top:0xe8e2d6 },
@@ -2817,11 +2817,11 @@ const LifeStore = (() => {
     for(const [x0, w] of [[-W2, W2 - 0.8], [0.8, W2 - 0.8]]){ const gl = box(w, H - 0.35, 0.03, x0 + w / 2, (H - 0.35) / 2 + 0.05, 0.02, glass); gl.renderOrder = 2; box(w, 0.06, 0.06, x0 + w / 2, H - 0.28, 0.02, darkM); box(w, 0.06, 0.06, x0 + w / 2, 0.05, 0.02, darkM); }
     box(0.06, H, 0.08, -0.8, H / 2, 0.02, darkM); box(0.06, H, 0.08, 0.8, H / 2, 0.02, darkM); box(2 * W2, 0.3, 0.1, 0, H - 0.12, 0.02, brA);
     // 天井の明かり
-    if(et === "cafe" || et === "rest" || et === "ramen"){ for(let i = 0; i < 6; i++){ const x = (i % 2 ? 1.6 : -1.6) + (counterT ? 0.6 : 0), z = -2.2 - Math.floor(i / 2) * 2.4; box(0.01, 0.6, 0.01, x, H - 0.3, z, darkM); const sh = cyl(0.16, 0.24, 0.18, x, H - 0.66, z, C(et === "ramen" ? 0x9a2a1e : 0x2f3b33, { roughness:0.5, em:0.2 }), 18); const b = cyl(0.13, 0.13, 0.02, x, H - 0.76, z, glowM, 18); } }
+    if(et === "cafe" || et === "rest" || et === "ramen"){ for(let i = 0; i < 6; i++){ const x = (i % 2 ? 1.6 : -1.6) + (counterT ? 0.6 : 0), z = -3.0 - Math.floor(i / 2) * 2.3; box(0.01, 0.45, 0.01, x, H - 0.22, z, darkM); const sh = cyl(0.16, 0.24, 0.18, x, H - 0.52, z, C(et === "ramen" ? 0x9a2a1e : 0x2f3b33, { roughness:0.5, em:0.2 }), 18); const b = cyl(0.13, 0.13, 0.02, x, H - 0.62, z, glowM, 18); } }
     else for(let i = 0; i < 8; i++){ const x = i % 2 ? 1.5 : -1.5, z = -1.6 - Math.floor(i / 2) * 2.2; const p = new T.Mesh(new T.PlaneGeometry(1.2, 0.3), glowM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, z); g.add(p); }
     // 品書きの札・ポスター
     const menuBoard = (key, w, hh, x, y, z, ry, dark2) => sign(key, w, hh, (q, cw, ch) => { q.fillStyle = dark2 ? "#1e2a22" : "#f7f1e2"; q.fillRect(0, 0, cw, ch); q.fillStyle = LK.a; q.fillRect(0, 0, cw, Math.round(ch * 0.16));
-      fitText(q, "お品書き", cw / 2, Math.round(ch * 0.08), cw - 10, Math.round(ch * 0.1), "#ffffff"); const n = Math.max(1, menu.length), rh = (ch * 0.8) / n;
+      fitText(q, et === "cafe" || et === "burger" ? "メニュー" : "お品書き", cw / 2, Math.round(ch * 0.08), cw - 10, Math.round(ch * 0.1), "#ffffff"); const n = Math.max(1, menu.length), rh = (ch * 0.8) / n;
       menu.forEach((m, i) => { const y0 = ch * 0.19 + i * rh; q.fillStyle = dark2 ? "rgba(255,255,255,.06)" : "rgba(0,0,0,.04)"; if(i % 2) q.fillRect(0, y0, cw, rh);
         q.font = "bold " + Math.round(rh * 0.38) + "px " + JP; q.textAlign = "left"; q.textBaseline = "middle"; q.fillStyle = dark2 ? "#f4f1e6" : "#1a1a1a"; q.fillText(m[1], cw * 0.05, y0 + rh / 2, cw * 0.62);
         q.textAlign = "right"; q.fillStyle = dark2 ? "#ffd75a" : "#c0261c"; q.fillText(m[2] + "円", cw * 0.95, y0 + rh / 2); }); }, x, y, z, ry, 0.5);
@@ -2860,21 +2860,27 @@ const LifeStore = (() => {
       box(2 * W2, 1.0, 0.6, 0, 0.5, -D + 0.3, steel, true);
       const reg = (x) => { box(0.36, 0.18, 0.3, x, 1.14, -7.55, darkM); box(0.32, 0.22, 0.02, x, 1.34, -7.45, C(0x202830, { em:0.3 }), false); };
       reg(-2.2); if(et === "burger") reg(-0.4);
-      menuBoard("mb", 3.6, 0.9, -0.9, 2.15, -D + 0.04, 0, et === "cafe");
+      menuBoard("mb", 3.6, 0.9, -0.9, 2.15, -D + 0.04, 0, et === "cafe" || et === "burger");
+      if(et === "burger"){ box(0.8, 1.1, 0.5, W2 - 0.5, 0.55, -0.9, C(0x3a3d42, { em:0.12 }), true); sign("tr", 0.7, 0.22, (q, cw, ch) => { q.fillStyle = "#d62828"; q.fillRect(0, 0, cw, ch); fitText(q, "トレー返却口", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.55), "#ffffff"); }, W2 - 0.5, 1.25, -0.64, 0, 0.4);
+        box(0.6, 1.4, 0.5, -W2 + 0.4, 0.7, -7.0, C(0xd9d9d9, { em:0.16 }), true); sign("dr", 0.5, 0.4, (q, cw, ch) => { q.fillStyle = "#1a3b6e"; q.fillRect(0, 0, cw, ch); fitText(q, "ドリンク", cw / 2, ch * 0.3, cw - 10, Math.round(ch * 0.2), "#ffffff"); for(let i = 0; i < 4; i++){ q.fillStyle = ["#d62828", "#f6c518", "#2e8b57", "#7a3a1a"][i]; q.fillRect(10 + i * (cw - 20) / 4, ch * 0.55, (cw - 20) / 4 - 6, ch * 0.3); } }, -W2 + 0.66, 1.1, -7.0, Math.PI / 2, 0.45); }
       if(et === "cafe"){ box(1.2, 0.9, 0.6, 2.2, 0.45, -7.6, C(0x3a2a20, { em:0.15 }), true); const gl = box(1.2, 0.45, 0.6, 2.2, 1.12, -7.6, glass); gl.renderOrder = 2;   // ケーキのケース
         for(let i = 0; i < 6; i++) box(0.12, 0.08, 0.12, 1.8 + (i % 3) * 0.3, 0.96, -7.5 - Math.floor(i / 3) * 0.2, C([0xf4e1c1, 0xe7798f, 0x6b3d24, 0xf7f0d6, 0xc94a4a, 0xe9c46a][i], { em:0.35 }));
         box(0.5, 0.45, 0.45, -3.4, 1.27, -D + 0.3, darkM); cyl(0.05, 0.05, 0.12, -3.4, 1.15, -D + 0.6, steel, 10); for(let i = 0; i < 5; i++) cyl(0.04, 0.035, 0.08, -2.8 + i * 0.12, 1.06, -D + 0.25, whiteB, 10); }
       if(et === "burger"){ for(let i = 0; i < 3; i++) box(0.5, 0.35, 0.5, 1.8 + i * 0.6, 1.17, -D + 0.3, steel); const tr = C(0xb3261e, { em:0.25 }); for(let i = 0; i < 4; i++) box(0.34, 0.02, 0.26, -1.6 + i * 0.45, 1.06, -7.6, tr); }
-      if(et === "rest"){ box(1.6, 0.6, 0.05, 1.6, 1.5, -D + 0.02, C(0x1a1a1a, { em:0.1 })); }   // 料理を出す窓
+      if(et === "rest"){ box(1.7, 0.08, 0.12, 1.6, 1.84, -D + 0.06, wood); box(1.7, 0.08, 0.12, 1.6, 1.16, -D + 0.06, wood); box(0.08, 0.76, 0.12, 0.75, 1.5, -D + 0.06, wood); box(0.08, 0.76, 0.12, 2.45, 1.5, -D + 0.06, wood);   // 料理を出す窓（奥が明るい厨房）
+        const kw = new T.Mesh(new T.PlaneGeometry(1.6, 0.6), M({ map:once("t:eatkit", () => canvasTex(256, 96, (q, cw, ch) => { const gr = q.createLinearGradient(0, 0, 0, ch); gr.addColorStop(0, "#fff3dc"); gr.addColorStop(1, "#cfc4b0"); q.fillStyle = gr; q.fillRect(0, 0, cw, ch); q.fillStyle = "#9aa2a8"; q.fillRect(0, ch * 0.62, cw, ch * 0.38); q.fillStyle = "#e8e4dc"; for(let i = 0; i < 4; i++) q.fillRect(20 + i * 58, ch * 0.18, 34, ch * 0.3); })), em:0.5 })); kw.position.set(1.6, 1.5, -D + 0.015); g.add(kw);
+        box(1.7, 0.04, 0.3, 1.6, 1.13, -D + 0.18, steel); for(let i = 0; i < 2; i++) bowl(1.2 + i * 0.8, 1.15, -D + 0.18, 0.1, 0x7a4a24); }
       acts.push({ k:"eatorder", lab:et === "rest" ? "レジで注文する" : "レジで注文する", x:-1.6, z:-6.8, r:0.9 });
       for(let i = 0; i < (et === "burger" ? 2 : 1); i++) staff.push({ x:-2.2 + i * 1.8, z:-8.15, yaw:0, seed:Math.floor(rnd() * 900) + 41 + i, sex:rnd() < 0.5 ? "m" : "f" });
       // 席
       const four = et === "rest";
       for(let r = 0; r < 3; r++) for(const x of [-2.4, 0.6]){ const z = -2.2 - r * 1.75, tw = four ? 0.75 : 0.62, td = four ? 1.1 : 0.62;
         box(tw, 0.04, td, x, 0.72, z, top); cyl(0.04, 0.04, 0.7, x, 0.35, z, darkM, 10); cyl(0.22, 0.22, 0.02, x, 0.01, z, darkM, 16); col.push({ x0:x - tw / 2, x1:x + tw / 2, z0:z - td / 2, z1:z + td / 2 });
-        if(four){ chair(x - 0.62, z - 0.3, -Math.PI / 2); chair(x - 0.62, z + 0.3, -Math.PI / 2); chair(x + 0.62, z - 0.3, Math.PI / 2); chair(x + 0.62, z + 0.3, Math.PI / 2); }
-        else { chair(x, z - 0.55, Math.PI); chair(x, z + 0.55, 0); }
+        if(four){ chair(x - 0.62, z - 0.3, Math.PI / 2); chair(x - 0.62, z + 0.3, Math.PI / 2); chair(x + 0.62, z - 0.3, -Math.PI / 2); chair(x + 0.62, z + 0.3, -Math.PI / 2); }
+        else { chair(x, z - 0.55, 0); chair(x, z + 0.55, Math.PI); }   // 背もたれはテーブルの反対側
         seat(x + (four ? 0.62 : 0), z + (four ? 0 : 0.75)); if((r + (x > 0 ? 1 : 0)) % 2 === 0){ if(et === "cafe"){ cyl(0.045, 0.04, 0.09, x + 0.1, 0.79, z, whiteB, 14); } else if(et === "burger"){ box(0.34, 0.02, 0.26, x, 0.75, z, C(0xb3261e, { em:0.25 })); } else bowl(x, 0.74, z, 0.1, 0x7a4a24); } }
+      // 壁の飾り（料理の写真のポスター・時計）
+      for(let i = 0; i < 3; i++) sign("ps" + i, 0.5, 0.65, (q, cw, ch) => { const m = menu[i % Math.max(1, menu.length)] || ["", "おすすめ", 0]; q.fillStyle = "#fbf7ee"; q.fillRect(0, 0, cw, ch); q.fillStyle = ["#c9853a", "#b5452b", "#d8b24a"][i]; q.beginPath(); q.ellipse(cw / 2, ch * 0.42, cw * 0.36, ch * 0.22, 0, 0, 7); q.fill(); q.fillStyle = "#ffffff"; q.beginPath(); q.ellipse(cw / 2, ch * 0.42, cw * 0.4, ch * 0.26, 0, 0, 7); q.lineWidth = 6; q.strokeStyle = "#ffffff"; q.stroke(); fitText(q, m[1], cw / 2, ch * 0.78, cw - 12, Math.round(ch * 0.09), "#1a1a1a"); if(m[2]) fitText(q, m[2] + "円", cw / 2, ch * 0.9, cw - 12, Math.round(ch * 0.08), "#c0261c"); }, -W2 + 0.02, 1.65, -2.6 - i * 1.9, Math.PI / 2, 0.35);
       // 右の壁ぎわのソファ
       box(0.55, 0.42, 6.0, W2 - 0.3, 0.21, -4.0, C(et === "burger" ? 0xc9302c : 0x5a3a2a, { roughness:0.7, em:0.2 })); box(0.15, 0.55, 6.0, W2 - 0.1, 0.7, -4.0, C(et === "burger" ? 0xc9302c : 0x5a3a2a, { roughness:0.7, em:0.2 })); col.push({ x0:W2 - 0.58, x1:W2, z0:-7.0, z1:-1.0 });
       if(et === "cafe") for(const [x, z] of [[-W2 + 0.35, -1.0], [-W2 + 0.35, -6.95]]){ cyl(0.16, 0.12, 0.35, x, 0.175, z, C(0x7a5a40, { em:0.2 }), 14); const b = new T.Mesh(new T.IcosahedronGeometry(0.32, 1), C(0x355f30, { roughness:0.8, em:0.06 })); b.position.set(x, 0.7, z); b.scale.y = 1.4; g.add(b); col.push({ x0:x - 0.25, x1:x + 0.25, z0:z - 0.25, z1:z + 0.25 }); }
@@ -2885,6 +2891,81 @@ const LifeStore = (() => {
     acts.push({ k:"out", lab:"店を出る", x:0, z:-0.6, r:1.1 });
     try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
     return { kind:"eat", et, name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-0.9, yaw:0, pitch:-0.05 }, count:0, seatOrder:false };
+  }
+  /* ---------- v294: 町の診療所（内科・医院・クリニック）の中 ----------
+     入口は z=0、奥へ -z。右に受付と会計（アクリル板・マイナ保険証の読み取り機）、左と真ん中に待合のいす、奥の壁に診察室と処置室の扉。
+     形・絵はここでコードで作る（追加のデータなし）。看板の名前は本物の診療所でも、中は町の診療所によくある形の目安。 */
+  function buildClinic(name, h){
+    const g = new T.Group(); g.name = "lifeShop"; const col = [], acts = [], staff = [];
+    const W2 = 4.5, D = 10.5, H = 2.7; seedR = (String(name).length * 131 + 17) % 233280 + 1;
+    const box = (w, hh, d, x, y, z, mat, c, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, hh, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); if(c) col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - d / 2, z1:z + d / 2 }); return m; };
+    const cyl = (r, r2, hh, x, y, z, mat, seg) => { const m = new T.Mesh(new T.CylinderGeometry(r, r2, hh, seg || 16), mat); m.position.set(x, y, z); g.add(m); return m; };
+    const sign = (key, w, hh, draw, x, y, z, ry, em) => { const m = new T.Mesh(new T.PlaneGeometry(w, hh), M({ map:once("t:cl" + key + (key.startsWith("n") ? name : ""), () => canvasTex(Math.round(w * 220), Math.round(hh * 220), draw)), roughness:0.6, em:em == null ? 0.42 : em })); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; };
+    const C = (hex, o) => M(Object.assign({ color:hex }, o || {}));
+    const darkM = once("m:cldark", () => M({ color:0x34383d, roughness:0.5, em:0.12 })), steel = once("m:clsteel", () => M({ color:0xc8ccd0, metalness:0.4, roughness:0.35, em:0.14 }));
+    const woodL = once("m:clwood", () => M({ color:0xc9a77c, roughness:0.55, em:0.13 })), whiteM = once("m:clwhite", () => M({ color:0xf1f1ee, roughness:0.6, em:0.16 }));
+    const glowM = once("m:clglow", () => new T.MeshBasicMaterial({ color:0xf4f8ff, map:WHITE() }));
+    const glass = once("m:clglass", () => new T.MeshStandardMaterial({ map:WHITE(), color:0xe4f2f7, transparent:true, opacity:0.18, roughness:0.05, depthWrite:false }));
+    /* 床（明るい灰色の長尺シート）・壁・天井 */
+    const fT = canvasTex(256, 256, (x, w, hh) => { x.fillStyle = "#c9c9c2"; x.fillRect(0, 0, w, hh); for(let i = 0; i < 900; i++){ x.fillStyle = "rgba(" + (rnd() < 0.5 ? "255,255,255" : "0,0,0") + "," + (0.03 + rnd() * 0.05) + ")"; x.fillRect(rnd() * w, rnd() * hh, 2, 2); } x.fillStyle = "rgba(0,0,0,.12)"; x.fillRect(0, 127, w, 1); });
+    fT.wrapS = fT.wrapT = T.RepeatWrapping; fT.repeat.set(W2, D / 2);
+    box(2 * W2, 0.1, D, 0, -0.05, -D / 2, M({ map:fT, roughness:0.35, em:0.16 }));
+    const wallM = C(0xecebe4, { roughness:0.85, em:0.13 }), baseM = C(0x9aa3a8, { roughness:0.6, em:0.1 });
+    box(2 * W2, H, 0.1, 0, H / 2, -D - 0.05, wallM); box(0.1, H, D, -W2 - 0.05, H / 2, -D / 2, wallM); box(0.1, H, D, W2 + 0.05, H / 2, -D / 2, wallM);
+    box(2 * W2, 0.08, 0.02, 0, 0.04, -D + 0.01, baseM); box(0.02, 0.08, D, -W2 + 0.01, 0.04, -D / 2, baseM); box(0.02, 0.08, D, W2 - 0.01, 0.04, -D / 2, baseM);   // 幅木
+    box(0.02, 0.06, D, -W2 + 0.012, 0.9, -D / 2, C(0x8fb6a8, { roughness:0.5, em:0.15 }));   // 手すり代わりの帯
+    const ceil = new T.Mesh(new T.PlaneGeometry(2 * W2, D), C(0xf2f2ee, { roughness:0.9, em:0.2 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, -D / 2); g.add(ceil);
+    for(let i = 0; i < 8; i++){ const x = i % 2 ? 1.6 : -1.9, z = -1.6 - Math.floor(i / 2) * 2.4; const p = new T.Mesh(new T.PlaneGeometry(0.6, 0.6), glowM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.01, z); g.add(p); box(0.66, 0.012, 0.66, x, H - 0.006, z, steel); }
+    /* 入口（自動ドアのガラス・足ふきマット・手の消毒・かさ立て） */
+    for(const [x0, w] of [[-W2, W2 - 0.9], [0.9, W2 - 0.9]]){ const gl = box(w, H - 0.4, 0.03, x0 + w / 2, (H - 0.4) / 2 + 0.05, 0.02, glass); gl.renderOrder = 2; box(w, 0.05, 0.06, x0 + w / 2, H - 0.33, 0.02, darkM); }
+    box(0.06, H, 0.08, -0.9, H / 2, 0.02, darkM); box(0.06, H, 0.08, 0.9, H / 2, 0.02, darkM); box(2 * W2, 0.3, 0.1, 0, H - 0.15, 0.02, C(0x3f8f7a, { roughness:0.5, em:0.2 }));
+    box(1.5, 0.012, 0.9, 0, 0.006, -0.7, C(0x4a5560, { roughness:0.95, em:0.1 }));
+    cyl(0.03, 0.03, 1.0, -1.25, 0.5, -0.45, steel, 10); box(0.12, 0.2, 0.1, -1.25, 1.05, -0.45, whiteM); box(0.05, 0.08, 0.05, -1.25, 1.2, -0.42, C(0x2f7fc0, { em:0.2 }));
+    sign("san", 0.28, 0.2, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, "手指の消毒に", cw / 2, ch * 0.5, cw - 8, Math.round(ch * 0.3), "#2f6fa8"); }, -1.25, 1.42, -0.39);
+    box(0.32, 0.45, 0.22, -1.8, 0.225, -0.35, C(0x6b7178, { metalness:0.3, roughness:0.4, em:0.12 }), true);
+    /* 右: 受付・会計のカウンター（アクリル板・保険証の読み取り機・パソコン）と、その奥の書類棚 */
+    const cx = 2.05, z0 = -1.6, z1 = -4.6, len = z0 - z1, zc = (z0 + z1) / 2;
+    box(0.55, 1.02, len, cx, 0.51, zc, C(0xd9cbb2, { roughness:0.6, em:0.14 }), true); box(0.7, 0.04, len + 0.05, cx - 0.05, 1.04, zc, woodL);
+    box(0.6, 0.72, len, cx + 0.6, 0.36, zc, whiteM); box(0.7, 0.03, len, cx + 0.6, 0.73, zc, C(0xe8e3da, { em:0.14 }));   // 内側の事務机
+    for(const z of [z0 - 0.55, z1 + 0.6]){ const a = box(0.01, 0.55, 1.1, cx - 0.12, 1.33, z, glass); a.renderOrder = 2; box(0.02, 0.02, 1.1, cx - 0.12, 1.6, z, steel); }
+    box(0.1, 0.06, 0.12, cx - 0.28, 1.09, z0 - 0.55, darkM); box(0.08, 0.12, 0.02, cx - 0.28, 1.17, z0 - 0.5, C(0x1d2a35, { em:0.5 }));   // マイナ保険証の読み取り機
+    box(0.26, 0.02, 0.2, cx - 0.22, 1.07, z1 + 0.6, C(0x5c7fa3, { em:0.18 }));   // お金のトレー
+    for(const z of [z0 - 0.9, z1 + 0.9]){ box(0.04, 0.3, 0.5, cx + 0.75, 0.9, z, darkM); box(0.01, 0.26, 0.46, cx + 0.72, 0.9, z, C(0x2c4a66, { em:0.55 })); box(0.12, 0.02, 0.4, cx + 0.5, 0.75, z, darkM); }
+    for(let i = 0; i < 5; i++) for(let k = 0; k < 9; k++) box(0.06, 0.28, 0.24, W2 - 0.18, 0.95 + i * 0.32, -1.9 - k * 0.3, C([0x3b6fb6, 0xd04a3a, 0x2f8f57, 0xe0b23c, 0xf0f0ee][(i + k) % 5], { roughness:0.6, em:0.16 }));
+    box(0.32, 1.7, 2.8, W2 - 0.16, 1.55, -3.1, C(0xdedbd3, { roughness:0.7, em:0.1 }));
+    sign("rc", 0.7, 0.26, (q, cw, ch) => { q.fillStyle = "#3f8f7a"; q.fillRect(0, 0, cw, ch); fitText(q, "受付", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.62), "#ffffff"); }, cx - 0.3, 2.2, z0 - 0.55, -Math.PI / 2);
+    sign("pa", 0.7, 0.26, (q, cw, ch) => { q.fillStyle = "#c27a2c"; q.fillRect(0, 0, cw, ch); fitText(q, "会計", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.62), "#ffffff"); }, cx - 0.3, 2.2, z1 + 0.6, -Math.PI / 2);
+    sign("my", 0.32, 0.22, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); q.fillStyle = "#e6007e"; q.fillRect(0, 0, cw, ch * 0.3); fitText(q, "マイナ保険証", cw / 2, ch * 0.16, cw - 6, Math.round(ch * 0.2), "#ffffff"); fitText(q, "使えます", cw / 2, ch * 0.62, cw - 8, Math.round(ch * 0.3), "#222"); }, cx - 0.3, 1.3, z0 - 0.08, -Math.PI / 2);
+    for(let i = 0; i < 2; i++) staff.push({ x:cx + 0.6, z:z0 - 0.6 - i * 2.0, yaw:-Math.PI / 2, seed:Math.floor(rnd() * 900) + 131 + i, sex:"f" });
+    acts.push({ k:"cl_recv", lab:"受付で診察を申し込む", x:cx - 0.75, z:z0 - 0.55, r:0.7 });
+    acts.push({ k:"cl_pay", lab:"会計で払う", x:cx - 0.75, z:z1 + 0.6, r:0.7 });
+    /* 待合のいす（ビニール張りの長いす。奥の壁のテレビの方を向く） */
+    const seatM = once("m:clseat", () => M({ color:0x5f9ea0, roughness:0.55, em:0.17 }));
+    for(let r = 0; r < 3; r++) for(const x of [-2.55, -0.25]){ const z = -3.0 - r * 1.45, w = 1.9;
+      box(w, 0.08, 0.46, x, 0.42, z, seatM); box(w, 0.42, 0.07, x, 0.66, z + 0.22, seatM); for(const u of [-w / 2 + 0.1, w / 2 - 0.1]){ box(0.04, 0.4, 0.04, x + u, 0.2, z - 0.15, steel); box(0.04, 0.4, 0.04, x + u, 0.2, z + 0.17, steel); }
+      col.push({ x0:x - w / 2, x1:x + w / 2, z0:z - 0.25, z1:z + 0.27 }); }
+    acts.push({ k:"cl_wait", lab:"待合のいすに座って待つ", x:-1.4, z:-3.75, r:1.2 });
+    /* 奥の壁: 診察室 1・2、処置室の扉。呼び出しの表示とテレビ */
+    const door = (x, lab, k) => { box(0.95, 2.05, 0.05, x, 1.025, -D + 0.03, C(0xe3d9c6, { roughness:0.5, em:0.14 })); box(1.05, 0.06, 0.06, x, 2.08, -D + 0.04, woodL); box(0.03, 0.22, 0.04, x + 0.36, 1.0, -D + 0.08, steel);
+      sign("d" + k, 0.48, 0.15, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, lab, cw / 2, ch / 2, cw - 8, Math.round(ch * 0.6), "#2f5f50"); }, x, 1.75, -D + 0.06); };
+    door(-2.9, "診察室 1", 1); door(-1.5, "診察室 2", 2); door(0.9, "処置室", 3);
+    acts.push({ k:"cl_exam", lab:"診察室 1 に入る", x:-2.9, z:-D + 0.75, r:0.7 });
+    box(1.1, 0.26, 0.06, -2.2, 2.4, -D + 0.04, darkM); sign("call", 1.04, 0.2, (q, cw, ch) => { q.fillStyle = "#101418"; q.fillRect(0, 0, cw, ch); fitText(q, "診察中  12 番  ・  次  13 番", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.5), "#ffb43c"); }, -2.2, 2.4, -D + 0.075, 0, 0.6);
+    box(1.0, 0.6, 0.05, 2.6, 2.0, -D + 0.05, darkM); sign("tv", 0.94, 0.54, (q, cw, ch) => { const gr = q.createLinearGradient(0, 0, 0, ch); gr.addColorStop(0, "#6fa7d8"); gr.addColorStop(1, "#bfe0c7"); q.fillStyle = gr; q.fillRect(0, 0, cw, ch); q.fillStyle = "rgba(255,255,255,.85)"; q.fillRect(cw * 0.08, ch * 0.62, cw * 0.84, ch * 0.26); fitText(q, "手洗い・うがいで かぜ予防", cw / 2, ch * 0.75, cw * 0.8, Math.round(ch * 0.1), "#225"); }, 2.6, 2.0, -D + 0.085, 0, 0.5);
+    /* 左の壁: 掲示物・雑誌の棚・ウォーターサーバー・トイレの扉・空気清浄機 */
+    const notes = [["インフルエンザ予防接種", "受付中（目安 3,800 円）", "#2f6fa8"], ["発熱のある方は", "受付でお申し出ください", "#c0392b"], ["お薬手帳を", "お持ちください", "#2f8f57"], ["診療時間", (h && h.hours) || "9:00〜12:30・15:00〜18:00", "#6a4a9a"]];
+    notes.forEach((n, i) => sign("nt" + i, 0.42, 0.58, (q, cw, ch) => { q.fillStyle = "#fffdf6"; q.fillRect(0, 0, cw, ch); q.fillStyle = n[2]; q.fillRect(0, 0, cw, ch * 0.2); fitText(q, n[0], cw / 2, ch * 0.1, cw - 8, Math.round(ch * 0.09), "#ffffff"); q.font = "bold " + Math.round(ch * 0.075) + "px " + JP; q.fillStyle = "#222"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(n[1], cw / 2, ch * 0.45, cw - 10); q.fillStyle = "rgba(0,0,0,.08)"; for(let k = 0; k < 4; k++) q.fillRect(cw * 0.12, ch * (0.6 + k * 0.08), cw * 0.76, 4); }, -W2 + 0.02, 1.55, -2.2 - i * 0.62, Math.PI / 2, 0.38));
+    box(0.32, 1.1, 0.8, -W2 + 0.18, 0.55, -5.6, woodL, true); for(let i = 0; i < 3; i++) for(let k = 0; k < 3; k++) box(0.02, 0.26, 0.2, -W2 + 0.35, 0.3 + i * 0.34, -5.85 + k * 0.25, C([0xd2553c, 0x3a76b8, 0xe9c14a, 0x6aa84f][(i + k) % 4], { em:0.2 }));
+    box(0.3, 1.1, 0.3, -W2 + 0.2, 0.55, -6.6, whiteM, true); cyl(0.12, 0.12, 0.38, -W2 + 0.2, 1.29, -6.6, C(0x9fd0f0, { transparent:true, opacity:0.75, em:0.3 }), 16);
+    box(0.06, 2.05, 0.9, -W2 + 0.03, 1.025, -8.2, C(0xe3d9c6, { roughness:0.5, em:0.14 })); sign("wc", 0.3, 0.3, (q, cw, ch) => { q.fillStyle = "#2f5f8f"; q.fillRect(0, 0, cw, ch); fitText(q, "WC", cw / 2, ch / 2, cw - 8, Math.round(ch * 0.5), "#ffffff"); }, -W2 + 0.07, 1.75, -7.6, Math.PI / 2);
+    box(0.34, 0.6, 0.26, -W2 + 0.22, 0.3, -9.4, whiteM, true); box(0.3, 0.02, 0.2, -W2 + 0.22, 0.61, -9.4, C(0x9aa3a8, { em:0.15 }));
+    cyl(0.16, 0.12, 0.3, 0.9, 0.15, -1.3, C(0x7a5a40, { em:0.2 }), 14); { const b = new T.Mesh(new T.IcosahedronGeometry(0.3, 1), C(0x3d6b38, { roughness:0.8, em:0.07 })); b.position.set(0.9, 0.6, -1.3); b.scale.y = 1.5; g.add(b); col.push({ x0:0.7, x1:1.1, z0:-1.5, z1:-1.1 }); }
+    sign("clk", 0.3, 0.3, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.beginPath(); q.arc(cw / 2, ch / 2, cw * 0.46, 0, 7); q.fill(); q.strokeStyle = "#333"; q.lineWidth = 4; q.stroke(); q.beginPath(); q.moveTo(cw / 2, ch / 2); q.lineTo(cw / 2, ch * 0.2); q.moveTo(cw / 2, ch / 2); q.lineTo(cw * 0.72, ch / 2); q.stroke(); }, 0.2, 2.25, -D + 0.04);
+    /* 名前（入口の上の内側）と出口 */
+    sign("nm", 2.6, 0.36, (q, cw, ch) => { q.fillStyle = "#3f8f7a"; q.fillRect(0, 0, cw, ch); fitText(q, String(name).slice(0, 18), cw / 2, ch / 2, cw - 20, Math.round(ch * 0.55), "#ffffff"); }, -2.2, H - 0.3, -D + 0.03, 0, 0.32);
+    acts.push({ k:"out", lab:"外へ出る", x:0, z:-0.6, r:1.1 });
+    try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
+    return { kind:"clinic", name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:0 };
   }
   /* ---------- v260: イオンモール岡山の中（1 階の通路・店の正面・吹き抜け・フードコート） ----------
      手本は「見た目の水準」だけ（梅田地下のナビ）。光の帯は入れず、床・天井・什器・案内表示の細かさで見せる（ユーザーの方針）。形・絵はここでコードで作る。
@@ -3178,7 +3259,7 @@ const LifeStore = (() => {
     g.add(new T.Mesh(q, M({ color:0x808080 }))); g.add(new T.Mesh(q, new T.MeshBasicMaterial({ color:0xffffff, map:WHITE() })));
     const gl = new T.Mesh(q, new T.MeshStandardMaterial({ map:WHITE(), emissiveMap:WHITE(), color:0xdfeff5, transparent:true, opacity:0.14, roughness:0.05, metalness:0.1, envMapIntensity:0.6, depthWrite:false })); g.add(gl);
     g.children.forEach((c, i) => { c.position.set((i - 1.5) * 0.002, 0, 0); c.scale.setScalar(0.001); c.frustumCulled = false; }); return g; }
-  return { build, buildMall, buildEat, brandOf, warm };
+  return { build, buildMall, buildEat, buildClinic, brandOf, warm };
 })();
 /* 一人称の歩行カメラ。足の位相と実際に進んだ速さだけを使い、プレイヤーの座標・向き・当たり判定は変えない。
    標準: 歩行は上下約 5.6cm、走行は約 10cm（ピーク間）。視線の安定を優先し、角度の変化は最小限。
@@ -3458,7 +3539,7 @@ const Life = (() => {
     const J = P.work && P.work.job; if(J && J.shop && Number.isFinite(J.shop.x) && (J.shop.x || J.shop.z)) L.push({ n:"勤め先（" + J.shop.name + "）", x:J.shop.x, z:J.shop.z });
     { const e = typeof Station !== "undefined" && Station.eastEntrance ? Station.eastEntrance() : null; L.push({ n:"岡山駅（東口）", x:e ? e.x : -74, z:e ? e.z : -17 }); }
     (SPOTS || []).forEach(s => L.push({ n:s.name, x:s.x, z:s.z }));
-    if(w) for(const k of ["super", "conv"]) (SHOPS || []).filter(q => q.kind === k).map(q => ({ q, d:Math.hypot(q.x - w.x, q.z - w.z) })).sort((a, b) => a.d - b.d).slice(0, 3).forEach(({ q }) => L.push({ n:q.name, x:q.x, z:q.z }));
+    if(w) for(const k of ["super", "conv", "clinic", "drug"]) (SHOPS || []).filter(q => q.kind === k).map(q => ({ q, d:Math.hypot(q.x - w.x, q.z - w.z) })).sort((a, b) => a.d - b.d).slice(0, k === "clinic" || k === "drug" ? 2 : 3).forEach(({ q }) => L.push({ n:q.name, x:q.x, z:q.z }));
     if(P.car){ gsLoad(); const px = driving() ? Car.C.x : w ? w.x : null, pz = driving() ? Car.C.z : w ? w.z : null, g = px != null && gsNearest(px, pz); if(g) L.push({ n:"近くのガソリンスタンド（" + g.n + "）", x:g.x, z:g.z }); }   // v283
     if(w) L.forEach(d => { d.d = Math.hypot(d.x - w.x, d.z - w.z); }); return L; }
   function navPath(sx, sz, tx, tz){
@@ -3885,7 +3966,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const day = P.day + Math.floor(S.clock / 86400), t = S.clock;
     const st = P.st || { full:0, en:0 };
     const key = day + "|" + Math.floor(t / 60) + "|" + P.money + "|" + P.bank + "|" + (P.ic ? P.ic.bal : "-") + "|" + (P.owe || 0) + "|" + mode + "|" + Math.round(st.full) + "|" + Math.round(st.en) + "|" + Math.round(st.mood ?? 70) + "|" + Math.round(st.clean ?? 80) + "|" + (P.xp || 0) + "|" + ((P.msgs || []).length);
-    if(!force && key === hudKey) return; hudKey = key;
+    const key2 = key + "|" + (P.sick ? P.sick.how + P.sick.until : "-"); if(!force && key2 === hudKey) return; hudKey = key2;
     el("lh-n").innerHTML = esc(P.name) + "<small>" + (day - (P.d0 || 0) + 1) + "日目</small><em>Lv " + lvOf(P.xp || 0) + "</em>";
     { const pb = el("lh-phone"), u = unread(); if(pb) pb.innerHTML = "スマホ" + (u ? "<em>" + u + "</em>" : ""); }
     el("lh-d").innerHTML = '<span class="lh-time">' + hm(t) + '</span><span class="lh-date">' + esc(dateText(day)) + "・" + seasonName() + "</span>" + (mode === "in" && place ? '<span class="lh-where">' + esc(place.kind === "home" ? "家の中" : place.name) + "</span>" : "");
@@ -3893,7 +3974,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       el("lh-m").innerHTML = c("財布", P.money) + c("銀行", P.bank) + (P.ic ? c(P.ic.n, P.ic.bal) : '<span><small>IC カード</small><b>なし</b></span>') + (P.owe > 0 ? '<span class="owe"><small>未払いの運賃（ATM・レジで払えます）</small><b>' + yen(P.owe) + "</b></span>" : ""); }
     { const W = P.work, J = W && W.job && jobOf(W.job.id), n = J && nextShift(); el("lh-j").textContent = n ? "次の仕事 " + (n.d === day ? "今日" : dateText(n.d).replace(/^\d+月/, "")) + " " + J.s + ":00・" + W.job.shop.name : W && W.iv ? "面接 " + dateText(W.iv.d).replace(/^\d+月/, "") + " 10:00・" + W.iv.shop.name : ""; }
     const bar = (v) => '<i style="width:' + Math.round(v) + '%;background:' + (v < 20 ? "#e0533a" : v < 45 ? "#e8b13a" : "#5cc07a") + '"></i>';
-    el("lh-s").innerHTML = '<span>満腹</span><b>' + bar(st.full) + '</b><span>体力</span><b>' + bar(st.en) + '</b><span>気分</span><b>' + bar(st.mood ?? 70) + '</b><span>清潔</span><b>' + bar(st.clean ?? 80) + "</b>";
+    el("lh-s").innerHTML = '<span>満腹</span><b>' + bar(st.full) + '</b><span>体力</span><b>' + bar(st.en) + '</b><span>気分</span><b>' + bar(st.mood ?? 70) + '</b><span>清潔</span><b>' + bar(st.clean ?? 80) + "</b>" + (P.sick ? '<span>体調</span><b class="ls-sick" style="grid-column:span 3;white-space:nowrap;height:auto;background:none;overflow:visible;border-radius:0;font-size:12px;font-weight:600;color:#ffb86b">かぜ（' + (P.sick.how === "rx" ? "処方薬を飲んだ" : P.sick.how === "otc" ? "かぜ薬を飲んだ" : "治るまで " + Math.max(1, P.sick.until - dayIdx()) + " 日ほど") + "）</b>" : "");
   }
   /* v288: 建物の壁ぎわ・すき間に入って動けなくなった時に、近くの開けた歩ける所へ出す。
      自分の場所が歩けない所か、まわり 8 方向（45cm 先）のうち歩けるのが 1 つ以下なら「挟まった」とみなす（1.5 秒続いたら出す）。生活メニューからも出られる */
@@ -3917,7 +3998,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     m.innerHTML = '<div class="lm-t">' + esc(P.name) + "さん（" + esc(P.origin) + "から）</div><small>家: " + esc(o.town) + "・" + esc(o.lay) + (P.own ? "・持ち家（ローン 月 " + yen(P.own.m) + "・残り " + yen(P.own.bal) + "）" : "・家賃 月 " + yen(o.rent)) + "<br>" + esc(lvLine()) + "<br>車: " + (P.car ? esc(P.car.kind || "") + (P.car.at ? "（出かけた先に止めてあります）" : "（家の駐車場）") : "持っていません") + (P.ic ? "<br>" + esc(P.ic.n) + " 残高 " + yen(P.ic.bal) + "（コンビニのレジでチャージ）" : "<br>交通系 IC カードなし（運賃は現金）") + (mode === "out" && door ? "<br>家まで直線で約 " + Math.round(dd) + " m" : "") + "</small>" +
       (mode === "out" && !driving() && !Walk.life.busy ? '<button type="button" data-a="unstick">動けない時は: 近くの歩ける所へ出る</button>' : "") +
       '<div class="lm-t">音と景色</div><button type="button" data-a="bgm" aria-pressed="' + bgmEnabled + '">BGM：' + (bgmEnabled ? "あり" : "なし") + '</button><label style="display:block;margin:8px 0">景色の明るさ <select id="life-light" style="max-width:100%">' + Object.entries(lightNames).map(([k,v]) => '<option value="' + k + '"' + (lightChoice === k ? " selected" : "") + ">" + esc(v) + "</option>").join("") + '</select></label><small>景色を変えても日時・営業時間・運行時刻は変わりません。</small>' +
-      '<div class="lm-t">持ち物</div>' + (P.inv.length ? P.inv.map(v => { const it = itemOf(v.id); return it ? '<button type="button" data-eat="' + v.id + '">' + esc(it.n) + " × " + v.n + (it.kind === "food" ? "（食べる）" : it.kind === "drink" ? "（飲む）" : "") + "</button>" : ""; }).join("") : "<small>なし</small>") +
+      '<div class="lm-t">持ち物</div>' + (P.inv.length ? P.inv.map(v => { const it = itemOf(v.id); return it ? '<button type="button" data-eat="' + v.id + '">' + esc(it.n) + " × " + v.n + (it.kind === "food" ? "（食べる）" : it.kind === "drink" || it.id === "med_cold" || it.id === "rx_cold" ? "（飲む）" : it.cat === "med" && it.id !== "med_mask" ? "（使う）" : "") + "</button>" : ""; }).join("") : "<small>なし</small>") +
       '<div class="lm-t">思い出（行った場所 ' + new Set((P.mem || []).map(m => m.n)).size + ' か所）</div><small>' + ((P.mem || []).slice(-5).reverse().map(m => esc(dateText(m.d).replace(/（.）/, "")) + " " + esc(m.n) + (m.x ? "（" + esc(m.x) + "）" : "")).join("<br>") || "まだありません。岡山後楽園・岡山城・イオンモール岡山に出かけてみましょう") + "</small>" +
       '<div class="lm-t">最近のお金の出入り</div><small>' + ((P.log || []).slice(-5).reverse().map(l => esc(dateText(l.d).replace(/（.）/, "")) + " " + hm(l.t) + " " + esc(l.w) + " " + (l.a ? yen(l.a) : "") + " " + esc(l.x)).join("<br>") || "まだありません") + "</small>" +
       '<div class="lm-t">仕事・支払い</div><small>' + jobLine() + (P.bills && P.bills.length ? "<br>払込票 " + P.bills.length + " 枚・" + yen(P.bills.reduce((a, b) => a + b.a, 0)) + "（コンビニのレジで払えます）" : "") + "<br>毎月の引き落とし（銀行から・目安）: " + (P.own ? "住宅ローン・管理費 " + yen(homeMonthly(homeOf(P.home))) : "家賃 " + yen(homeOf(P.home).rent)) + "（27 日）、電気・ガス・スマホ（26 日）、水道（2 か月ごと）、国民年金 ¥17,920 と国民健康保険（月末）</small>" + '<button type="button" data-a="work">仕事・求人を見る</button>' + '<button type="button" data-a="phone">スマホ（メッセージ・ストーリー）' + (unread() ? "・新着 " + unread() : "") + '</button>' + '<button type="button" data-a="house">住まいを探す（借りる・買う）</button><button type="button" data-a="nav">ナビ（行き先へ案内）' + (nav ? "・案内中" : "") + '</button>' +
@@ -4222,6 +4303,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function act(k){
     const [kk, cat] = String(k).split(":");
     if(place && place.mz) return mzAct(kk, cat);
+    if(kk === "out" && place && place.kind === "clinic" && clv && clv.st !== "done"){ if(clv.st === "pay"){ toast("診察のお会計がまだです。右の「会計」で払ってから出ましょう。", 4200); return; } if(!clv.leave){ clv.leave = true; toast("まだ診察の順番を待っています。もう一度「外へ出る」と、受付を取り消して出ます。", 4200); return; } clv = null; }
     if(kk === "out"){ if(place && place.kind === "mall" && place.floor === 4) return mallFloor(1); if(tray && place && place.kind === "mall"){ tray = null; toast("注文した料理は受け取らずに出ました。"); } if(eatOrd && place && place.kind === "eat"){ if(!eatOrd.leave){ eatOrd.leave = true; toast("注文した " + eatOrd.m.n + " をまだ食べていません。もう一度押すと、食べずに出ます。"); return; } eatOrd = null; } return place && place.kind === "home" ? leaveHome() : leavePlace(); }
     if(kk === "timecard"){ const W = P.work, js = W && ((W.job && W.job.shop.kind === place.kind && W.job.shop) || (W.iv && W.iv.shop.kind === place.kind && W.iv.shop)); if(!js) return;
       const keep = place.shop; place.shop = js; const r = registerJob(); place.shop = keep; if(!r) toast("今日はここでの仕事・面接はありません。"); return; }
@@ -4354,7 +4436,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     // v283: 季節の品物（SEASON の期間だけ売る）
     ["xmas_cake", "クリスマスケーキ（4 号）", 0, 2980, "deli", 30, 6, "food"], ["toshikoshi", "年越しそば（2 人前）", 0, 398, "noodle", 0, 0, "ingr"], ["mochi", "切り餅 1kg", 0, 698, "rice", 0, 0, "ingr"],
     // v292: ドラッグストアの品物（値段は目安。一般的な呼び方で、本物の商品名ではない）
-    ["med_cold", "かぜ薬（12 錠）", 0, 1280, "med", 0, 0, "goods"], ["med_head", "頭痛薬", 0, 798, "med", 0, 0, "goods"], ["med_stomach", "胃腸薬", 0, 980, "med", 0, 0, "goods"], ["med_eye", "目薬", 0, 598, "med", 0, 0, "goods"],
+    ["med_cold", "かぜ薬（12 錠）", 0, 1280, "med", 0, 0, "goods"], ["rx_cold", "処方薬（かぜ・4 日分）", 0, 0, "med", 0, 0, "goods"], ["med_head", "頭痛薬", 0, 798, "med", 0, 0, "goods"], ["med_stomach", "胃腸薬", 0, 980, "med", 0, 0, "goods"], ["med_eye", "目薬", 0, 598, "med", 0, 0, "goods"],
     ["med_shippu", "湿布（7 枚）", 0, 698, "med", 0, 0, "goods"], ["med_band", "ばんそうこう", 0, 298, "med", 0, 0, "goods"], ["med_mask", "マスク 30 枚", 0, 498, "med", 0, 0, "goods"], ["med_drink", "栄養ドリンク", 0, 198, "med", 0, 12, "drink"], ["med_candy", "のど飴", 0, 228, "med", 4, 2, "food"],
     ["cos_lotion", "化粧水", 0, 880, "cosme", 0, 0, "goods"], ["cos_hand", "ハンドクリーム", 0, 398, "cosme", 0, 0, "goods"], ["cos_sun", "日焼け止め", 0, 780, "cosme", 0, 0, "goods"], ["cos_body", "ボディソープ（詰め替え）", 0, 398, "cosme", 0, 0, "goods"], ["cos_shampoo", "シャンプー（詰め替え）", 0, 498, "cosme", 0, 0, "goods"], ["cos_razor", "ひげそり", 0, 498, "cosme", 0, 0, "goods"],
     ["tp_12", "トイレットペーパー 12 ロール", 0, 498, "goods", 0, 0, "goods"], ["detergent", "洗濯洗剤", 0, 398, "goods", 0, 0, "goods"], ["trash_bag", "ゴミ袋 45L 10 枚", 220, 158, "goods", 0, 0, "goods"], ["toothbrush", "歯ブラシ", 198, 158, "goods", 0, 0, "goods"],
@@ -4437,6 +4519,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4, nm = String(s.tx).trim().slice(0, 20);
         if(L.some(q => (q.kind === "drug" && q.name === nm && Math.hypot(q.x - dx, q.z - dz) < 45) || (Math.abs(q.x - dx) < 6 && Math.abs(q.z - dz) < 6))) continue;
         L.push({ kind:"drug", name:nm, x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
+      // v294: 町の診療所（内科・医院・クリニックの看板。歯科・眼科・整形外科などの専門の科、子ども向け、大きな病院は入れない）
+      if(sf) for(const s of sf.items){ const t = String(s.tx || "").trim(); if(!CLINIC_RE.test(t) || CLINIC_SKIP.test(t) || s.sv === "hair" || (/小児|こども/.test(t) && !/内科/.test(t))) continue;
+        const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4, nm = t.slice(0, 22);
+        if(L.some(q => (q.kind === "clinic" && q.name === nm && Math.hypot(q.x - dx, q.z - dz) < 45) || (Math.abs(q.x - dx) < 6 && Math.abs(q.z - dz) < 6))) continue;
+        L.push({ kind:"clinic", name:nm, x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
       SPOTS = spotsFrom(poi); chikaSpotAdd(); shrineMark();
       if(poi){ const ci = poi.cats.indexOf("スーパー"); for(const p of poi.p){ if(p[1] !== ci || SUP_SKIP.test(p[0])) continue; L.push({ kind:"super", name:p[0], cx:p[2], cz:p[3], x:p[2], z:p[3], lazy:true }); } }
       SHOPS = L; return L; });
@@ -4452,6 +4539,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     let best = null, bd = 1e9;
     for(const s of SHOPS){ const d0 = Math.hypot(s.x - w.x, s.z - w.z); if(d0 > 90) continue;
       if(s.kind === "super"){ const d = supDoor(s); if(!d) continue; }
+      else if(!s._lp && d0 < 60){ const q = Walk.life.landing(s.x, s.z); if(q){ s._lp = 1; const m = Math.hypot(q.x - s.x, q.z - s.z); if(m > 0.3 && m < 8){ s.x = q.x; s.z = q.z; } } }   // v294: 看板の前が建物の中なら、近くの歩ける所を入口にする
       const d = Math.hypot(s.x - w.x, s.z - w.z); if(d < bd){ bd = d; best = s; } }
     if(best && bd < 3.2) nearShop = best;
   }
@@ -4467,21 +4555,25 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     rest:[["rs_h", "日替わり定食", 980, 60], ["rs_b", "ハンバーグ定食", 1180, 65], ["rs_o", "オムライス", 980, 55], ["rs_d", "デミカツ丼（岡山名物）", 1100, 65]] };
   const EAT_HOW = { gyu:"券売機で食券を買って、席で待つ", ramen:"券売機で食券を買って、席で待つ", udon:"カウンターで注文して受け取る", cafe:"レジで注文して受け取る", burger:"レジで注文して受け取る", rest:"レジで注文して、席で待つ" };
   const EAT_AFTER = { gyu:"食券をカウンターに出しました。空いている席で待ちましょう。すぐに出てきます。", ramen:"食券を渡しました。空いている席で待ちましょう。麺をゆでています。", udon:"注文しました。できたら受け取って、空いている席で食べます。", cafe:"注文しました。受け取りカウンターで渡されたら、空いている席へ。", burger:"注文しました。番号で呼ばれたら受け取って、空いている席へ。", rest:"注文しました。料理ができるまで、空いている席で待ちましょう。" };
+  const CLINIC_RE = /内科|医院|クリニック|診療所|耳鼻咽喉科/, CLINIC_SKIP = /歯科|デンタル|動物|美容|整骨|接骨|鍼|眼科|皮膚科|整形|脳神経|泌尿|ウロ|ハート|心臓|循環器科クリニック$|精神|メンタル|心療|レディース|婦人|産科|形成|透析|腎|リハビリ|訪問|健康管理|検診|ペイン|乳腺|肛門|不妊|外科医院|ビル|事務|薬局|ペット|二人|スピーチ|往診|はぐくみ|ウィメンズ|レディス|放射線|まぶた|スキン|居宅|介護|事業所|モール/;
   const DRUG_RE = /ザグザグ|マツモトキヨシ|ココカラファイン|ドラッグ|ウエルシア|ツルハ|ダイレックス|スギ薬局/;
   function eatType(t){ t = String(t || ""); if(t.length < 2 || /組合|協会|事務所|本部|会社|株式|ビル|ホテル|居酒屋|酒場|酒|バー|BAR|Bar|スナック|焼肉|焼鳥|焼き鳥|寿司|鮨|事業|センター|学校|教室|バル|ダイニングバー/.test(t)) return null;
     if(/松屋|吉野家|すき家|なか卯|牛丼|牛めし/.test(t)) return "gyu"; if(/ラーメン|らーめん|拉麺|中華そば|ramen|RAMEN|麺/.test(t)) return "ramen"; if(/うどん|蕎麦|丸亀|(?<!焼き|焼)そば/.test(t)) return "udon";
     if(/カフェ|珈琲|コーヒー|喫茶|CAFE|Cafe|cafe|COFFEE|Coffee|スターバックス|STARBUCKS|ドトール|タリーズ|コメダ/.test(t)) return "cafe"; if(/マクドナルド|McDonald|MOS BURGER|モスバーガー|バーガー|BURGER|Burger|ケンタッキー|KFC/.test(t)) return "burger"; return "rest"; }
   const hhm = (v) => Math.floor(v) + ":" + (v % 1 ? "30" : "00");
-  function shopHours(s){ if(s.kind === "eat"){ const h = EAT_HOURS[s.et] || [11, 22]; return h[0] === 0 && h[1] === 24 ? "24 時間" : hhm(h[0]) + "〜" + hhm(h[1]); } return s.kind === "drug" ? "9:00〜22:00" : s.kind === "conv" || sup24(s) ? "24 時間" : "9:00〜21:00"; }
-  function shopOpen(s){ if(s.kind === "eat"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = EAT_HOURS[s.et] || [11, 22]; return t >= h[0] && t < h[1]; }
+  // v294: 診療所の診療時間（町の内科によくある形の目安。祝日は数えていない）: 月火水金 9:00〜12:30・15:00〜18:00、木土は午前だけ、日曜休み
+  const CL_HOURS = "月〜金 9:00〜12:30・15:00〜18:00（木・土は午前だけ、日曜は休み）";
+  function clinicOpen(){ const t = tod() / 3600, wd = wdOf(dayIdx()); if(wd === 0) return false; if(t >= 9 && t < 12.5) return true; return wd !== 4 && wd !== 6 && t >= 15 && t < 18; }
+  function shopHours(s){ if(s.kind === "clinic") return CL_HOURS; if(s.kind === "eat"){ const h = EAT_HOURS[s.et] || [11, 22]; return h[0] === 0 && h[1] === 24 ? "24 時間" : hhm(h[0]) + "〜" + hhm(h[1]); } return s.kind === "drug" ? "9:00〜22:00" : s.kind === "conv" || sup24(s) ? "24 時間" : "9:00〜21:00"; }
+  function shopOpen(s){ if(s.kind === "clinic") return clinicOpen(); if(s.kind === "eat"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600, h = EAT_HOURS[s.et] || [11, 22]; return t >= h[0] && t < h[1]; }
     if(s.kind === "drug"){ const t = (((S.clock % 86400) + 86400) % 86400) / 3600; return t >= 9 && t < 22; }
     if(s.kind === "conv" || sup24(s)) return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
   function enterShop(s){
-    if(!shopOpen(s)){ toast(s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。"); return; }
-    const door0 = s.kind === "conv" || s.kind === "eat" || s.kind === "drug" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
+    if(!shopOpen(s)){ toast(s.kind === "clinic" ? s.name + " は今の時間は休診です（診療時間の目安 " + CL_HOURS + "）。" : s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。", 5200); return; }
+    const door0 = s.kind === "conv" || s.kind === "eat" || s.kind === "drug" || s.kind === "clinic" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
     if(!door0) return;
-    const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:shopHours(s) }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null;
-    enterPlace(pl); chime(); toast("いらっしゃいませ。" + s.name + "です。" + (s.kind === "eat" ? "（" + EAT_HOW[s.et] + "）" : ""));
+    const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:shopHours(s) }) : s.kind === "clinic" ? LifeStore.buildClinic(s.name, { hours:"9:00〜12:30・15:00〜18:00" }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null; clv = null;
+    enterPlace(pl); chime(); toast(s.kind === "clinic" ? s.name + "です。右の受付で、診察を申し込めます（マイナ保険証が使えます）。" : "いらっしゃいませ。" + s.name + "です。" + (s.kind === "eat" ? "（" + EAT_HOW[s.et] + "）" : ""), s.kind === "clinic" ? 5200 : undefined);
   }
 
   /* ---------- 店の中（v254: tools/app/lifestore.js。品物を 1 つずつ形で作って並べる） ---------- */
@@ -5197,6 +5289,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         if(P.car){ const ci = carOf(P.car.id); if(H0.parkFee) charge("駐車場代", H0.parkFee, d); if(ci) charge("自動車保険", ci.ins, d); if(P.car.gas > 0){ charge("ガソリン代（カード）", P.car.gas, d); P.car.gas = 0; } } }
       if(P.car && m === 5 && dd === 31){ const ci = carOf(P.car.id); if(ci) charge("自動車税", ci.tax, d); }
       { const so = stockDay(); if(so && d === today) msg.push(so); }
+      { const sk = sickDay(d, m, d === today); if(sk) msg.push(sk); }   // v294: かぜ
       if(last){ charge("国民年金", 17920, d); charge("国民健康保険（目安）", 2700, d); } }
     if(today > P.proc){ xpAdd(Math.min(5, today - P.proc) * 15, "岡山で暮らした日"); P.proc = today; if(msg.length) toast(dateText(today) + " になりました。" + msg.join("。") + "。", 7000); save("day"); } return msg.length; }
   function payBills(){ const tot = P.bills.reduce((a, b) => a + b.a, 0); if(!tot) return false; if(P.money < tot){ toast("払込票 " + yen(tot) + " に財布のお金が足りません。ATM でおろしてください。"); return true; }
@@ -5224,10 +5317,79 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       const m = eatOrd.m; eatOrd = null; P.st.full = Math.min(100, P.st.full + m.fill); moodAdd(m.mood || 6); d1("eat"); xpAdd(5, "外食");
       chime(); toast(m.n + (m.cafe ? " をいただきました。ほっとしました。" : " を食べました。ごちそうさまでした。"), 4200); hudTick(true); save("meal"); }
   }
+  /* ---------- v294: かぜと町の診療所・調剤薬局 ----------
+     冬（11〜3 月）は 1 日 6%、ほかの月は 1.5% の目安で、かぜをひくことがある（清潔・体力が低いと上がる。マスクを持っている・予防接種で下がる）。
+     ひくと 4 日ほどで自然に治る。市販のかぜ薬で 2 日、診療所の処方薬で次の日に治る。かぜの間は体力が減りやすく、気分も下がる。
+     診療所: 受付（マイナ保険証）→ 待合で待つ → 診察室 → 会計（3 割負担の目安。初診 1,240 円・再診 640 円。現金）→ 処方せん（4 日のうちに）
+     → ドラッグストアの奥の調剤薬局で処方薬（目安 620 円）。インフルエンザの予防接種は 10/15〜1/31 に受けられる（自費・目安 3,800 円）。 */
+  function sickDay(d, m, isToday){
+    if(P.sick && d >= P.sick.until){ const how = P.sick.how; P.sick = null; P.sickLast = d; xpAdd(5, "かぜが治った"); return "かぜが治りました" + (how === "rx" ? "（処方薬が効きました）" : how === "otc" ? "（かぜ薬が効きました）" : "") + "。体力も戻りやすくなります"; }
+    if(P.sick || !isToday || d < (P.d0 ?? d) + 3 || (P.sickLast != null && d - P.sickLast < 10)) return "";
+    const st = P.st || {}, winter = m >= 11 || m <= 3; let pr = winter ? 0.06 : 0.015;
+    if((st.clean ?? 80) < 30) pr += 0.04; if((st.en ?? 90) < 25) pr += 0.04;
+    if((P.inv || []).some(v => v.id === "med_mask" && v.n > 0)) pr *= 0.7; if(P.flu && P.flu === fluSeason(d)) pr *= 0.5;
+    if(Math.random() >= pr) return "";
+    P.sick = { d, until:d + 4, how:"" }; msgAdd("母", "声がかすれてるけど、かぜ？ 無理しないでね。ひどくなる前に、近くの内科で診てもらったら？ 保険証（マイナ保険証）を忘れずに。");
+    return "のどが痛くて、少し熱っぽい。かぜをひいたようです（体力が減りやすく、気分も下がります。休む・ドラッグストアのかぜ薬・近くの内科で早く治ります）"; }
+  const fluSeason = (d) => { const q = new Date(DAY0 + d * 86400000), y = q.getUTCFullYear(), m = q.getUTCMonth() + 1; return m >= 7 ? y : y - 1; };
+  function fluOpen(){ const q = new Date(DAY0 + dayIdx() * 86400000), md = (q.getUTCMonth() + 1) * 100 + q.getUTCDate(); return md >= 1015 || md <= 131; }
+  function medUse(id, e, it){
+    const use = () => { e.n--; if(e.n <= 0) P.inv.splice(P.inv.indexOf(e), 1); hudTick(true); save("med"); }, today = dayIdx();
+    if(id === "med_cold" || id === "rx_cold"){ if(!P.sick){ toast(it.n + " は、かぜをひいた時に飲みます。今は元気なので、取っておきましょう。", 4200); return; }
+      if(P.sick.how === "rx" || (P.sick.how === "otc" && id === "med_cold")){ toast("もう薬を飲んでいます。用法・用量を守って、あとはゆっくり休みましょう。", 4200); return; }
+      use(); if(id === "rx_cold"){ P.sick.how = "rx"; P.sick.until = Math.min(P.sick.until, today + 1); moodAdd(4); toast("処方薬を飲みました（1 日 3 回・食後）。明日には楽になりそうです。", 4800); }
+      else { P.sick.how = "otc"; P.sick.until = Math.min(P.sick.until, today + 2); moodAdd(2); toast("かぜ薬を飲みました（1 回 3 錠・1 日 3 回）。2 日ほどで治りそうです。よくならない時は内科へ。", 5200); } return; }
+    if(id === "med_mask"){ toast("マスクを持ち物に入れておくと、出かける時に使って、かぜをひきにくくなります（持っているだけで効きます）。", 5200); return; }
+    if(id === "med_head" || id === "med_stomach"){ use(); moodAdd(4); toast(it.n + " を飲みました。少し楽になりました。"); return; }
+    if(id === "med_shippu"){ use(); P.st.en = Math.min(100, P.st.en + 3); moodAdd(2); toast("湿布をはりました。足の疲れが少し楽になりました。"); return; }
+    if(id === "med_eye"){ use(); moodAdd(2); toast("目薬をさしました。すっきりしました。"); return; }
+    toast(it.n + " は、必要な時に使います。持ち物に入れておきましょう。"); }
+  let clv = null;   // 診療所での今回の受診（受付 → wait → called → pay → done）
+  function clinicAct(k){
+    const pl = place, first = !(P.clinics && P.clinics[pl.name]);
+    if(k === "cl_recv"){
+      if(clv && clv.st === "done"){ toast("「お大事にどうぞ」"); return; }
+      if(clv){ toast(clv.st === "pay" ? "診察は終わりました。右の奥の「会計」へどうぞ。" : clv.st === "called" ? "呼ばれています。奥の左の診察室 1 へどうぞ。" : clv.sat ? "順番を待っています。もうすぐ呼ばれます。" : "受付は済んでいます。待合のいすに座ってお待ちください。"); return; }
+      const can = fluOpen() && P.flu !== fluSeason(dayIdx());
+      let p = el("life-shop"); if(!p){ shopPanel(false); p = el("life-shop"); }
+      p.innerHTML = '<button type="button" class="ls-x" data-ex aria-label="閉じる">×</button><b>' + esc(pl.name) + " 受付</b><small>マイナ保険証（3 割負担）・お会計は現金・金額は目安・財布 " + yen(P.money) + "</small>"
+        + '<div class="ls-row"><span>かぜの症状で診てもらう<i>熱・のど・せき。' + (first ? "初診の目安 1,240 円" : "再診の目安 640 円") + "</i></span><span><button type=\"button\" data-cl=\"cold\">申し込む</button></span></div>"
+        + '<div class="ls-row"><span>インフルエンザの予防接種<i>' + (can ? "自費の目安 3,800 円。この冬かぜをひきにくくなります" : fluOpen() ? "この冬はもう受けました" : "10 月 15 日から 1 月 31 日まで") + "</i></span><span><button type=\"button\" data-cl=\"flu\"" + (can ? "" : " disabled") + ">申し込む</button></span></div>"
+        + '<button type="button" data-ex>閉じる</button>';
+      p._o = { clinic:true }; p.hidden = false;
+      p.onclick = (e) => { const a = e.target.closest("[data-ex],[data-cl]"); if(!a) return; e.stopPropagation(); p.hidden = true; p.onclick = null; if(a.dataset.ex !== undefined || place !== pl) return;
+        clv = { st:"wait", kind:a.dataset.cl, sat:false, t0:0, need:9000 + Math.random() * 7000 }; chime();
+        toast(first ? "マイナ保険証を読み取り機にかざしました。はじめてなので、問診票を書きました。待合のいすに座ってお待ちください。" : "マイナ保険証を読み取り機にかざしました。待合のいすに座ってお待ちください。", 5600); actsKey = ""; };
+      return; }
+    if(k === "cl_wait"){ if(!clv){ toast("先に右の受付で申し込みましょう。"); return; } if(clv.st !== "wait"){ toast(clv.st === "called" ? "呼ばれています。奥の左の診察室 1 へどうぞ。" : "診察は終わりました。"); return; }
+      if(!clv.sat){ clv.sat = true; clv.t0 = performance.now(); toast("待合のいすに座りました。テレビを見ながら、順番を待ちます…", 4200); } else toast("順番を待っています…"); return; }
+    if(k === "cl_exam"){ if(!clv || clv.st !== "called"){ toast(clv ? "まだ呼ばれていません。待合のいすで待ちましょう。" : "診察は、右の受付で申し込んでからです。"); return; }
+      fade(true, "診察室 1"); setTimeout(() => { fade(false); if(!clv) return; clv.st = "pay";
+        if(clv.kind === "flu"){ clv.fee = 3800; toast("「チクッとしますよ… はい、終わりです。今日は激しい運動とお酒はひかえてください。」予防接種が終わりました。会計へどうぞ。", 6200); }
+        else if(P.sick){ clv.fee = first ? 1240 : 640; clv.rx = true; P.sick.seen = true; toast("「のどが赤いですね。かぜでしょう。4 日分のお薬を出しておきます。水分をとって、今日はゆっくり休んでください。」会計へどうぞ。", 6800); }
+        else { clv.fee = first ? 1240 : 640; toast("「今のところ大きな問題はなさそうです。手洗い・うがいで予防しましょう。」会計へどうぞ。", 5600); } actsKey = ""; }, 1300); return; }
+    if(k === "cl_pay"){ if(!clv || clv.st !== "pay"){ toast(clv && clv.st === "done" ? "お会計は済んでいます。お大事にどうぞ。" : "お会計は、診察のあとです。"); return; }
+      if(P.money < clv.fee){ toast("お会計 " + yen(clv.fee) + " に財布のお金が足りません（この診療所は現金だけ）。近くのコンビニの ATM でおろしてから、また来てください。", 6000); return; }
+      P.money -= clv.fee; logMoney(pl.name, -clv.fee, clv.kind === "flu" ? "予防接種" : (first ? "初診" : "再診") + "（3 割負担）"); P.clinics = P.clinics || {}; P.clinics[pl.name] = 1;
+      if(clv.kind === "flu") P.flu = fluSeason(dayIdx());
+      if(clv.rx){ P.rx = { d:dayIdx(), until:dayIdx() + 3, from:pl.name }; }
+      if(!(P.mem || []).some(v => v.x === "岡山ではじめて病院にかかった")) memAdd(pl.name, "岡山ではじめて病院にかかった");
+      xpAdd(8, "診療所"); clv.st = "done"; chime();
+      toast("お会計 " + yen(clv.fee) + " を払いました。" + (clv.rx ? "処方せんをもらいました。4 日のうちに、調剤薬局のあるドラッグストア（店の奥の左の受付）でお薬を受け取りましょう。" : "お大事にどうぞ。"), 6800); hudTick(true); save("clinic"); return; }
+  }
+  function rxCounter(){
+    const today = dayIdx();
+    if(!P.rx){ toast("調剤薬局の受付です。内科などで処方せんをもらったら、ここでお薬を出してもらえます。市販のお薬は左の壁の棚にあります。", 5600); return; }
+    if(today > P.rx.until){ P.rx = null; toast("処方せんの期限（もらった日をふくめて 4 日）が過ぎていました。もう一度、診療所で診てもらいましょう。", 5600); save("rx"); return; }
+    const fee = 620; ask(P.rx.from + " の処方せんを出して、かぜのお薬（4 日分）を受け取りますか？ 薬代の目安 " + yen(fee) + "（3 割負担）。", "受け取る", "あとで").then(ok => { if(!ok || !P.rx) return; let how = "";
+      if(P.money >= fee) P.money -= fee; else if(P.ic && P.ic.bal >= fee){ P.ic.bal -= fee; how = "（" + P.ic.n + "）"; } else { toast("お金が足りません（" + yen(fee) + "）。"); return; }
+      logMoney(place ? place.name : "調剤薬局", -fee, "処方薬" + how); const e = P.inv.find(v => v.id === "rx_cold"); if(e) e.n++; else P.inv.push({ id:"rx_cold", n:1 }); P.rx = null; chime();
+      toast("お薬を受け取りました。「1 日 3 回、食後に飲んでください。お薬手帳にも記録しておきますね。」持ち物から飲めます。", 6200); hudTick(true); save("rx"); }); }
   function shopAct(k, cat){
     if(place && place.kind === "mall"){ mallAct(k, cat); return; }
     if(place && place.kind === "eat"){ eatAct(k); return; }
-    if(k === "shelf" && cat === "rx"){ toast("調剤薬局の受付です。病院の処方せんがあれば、ここでお薬を出してもらえます（病院の段階で使えるようにします）。市販のお薬は左の壁の棚にあります。", 6000); return; }
+    if(place && place.kind === "clinic"){ clinicAct(k); return; }
+    if(k === "shelf" && cat === "rx") return rxCounter();
     if(k === "shelf" && cat === "copy"){ toast("マルチコピー機（白黒 1 枚 10 円の目安）。住民票などの書類は、役所の手続きの段階で使えるようにします。"); return; }
     if(k === "shelf") return shopPanel(true, { cat });
     if(k === "register"){ if(registerJob()) return; if(place && place.kind === "conv" && P.bills && P.bills.length && !basket.length){ payBills(); return; }
@@ -5280,6 +5442,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     st.full = Math.max(0, st.full - 6 * g);   // 満腹 → 約 16 時間でなくなる
     st.en = Math.max(0, st.en - 4.5 * g);     // 体力 → 起きて 20 時間ほどで尽きる
     st.mood = Math.max(0, (st.mood ?? 70) - 1.2 * g);   // v259: 気分 → 出かけたり、おいしい物を食べると上がる
+    if(P.sick){ st.en = Math.max(0, st.en - 2.8 * g); st.mood = Math.max(0, (st.mood ?? 70) - 0.9 * g); }   // v294: かぜの間は疲れやすく、気分も下がる
     st.clean = Math.max(0, (st.clean ?? 80) - 2.5 * g);   // v272: 清潔 → 約 40 時間でなくなる。家のお風呂（シャワー）で戻る
     if(st.clean < 25){ st.mood = Math.max(0, st.mood - 0.8 * g); if(!stWarn.clean){ stWarn.clean = true; toast("しばらくお風呂に入っていません。家でシャワーを浴びましょう（気分が下がっています）。", 4800); } } else if(st.clean > 35) stWarn.clean = false;
     if(st.mood < 20 && !stWarn.mood){ stWarn.mood = true; toast("気分が沈んでいます。後楽園やイオンモールに出かけてみませんか。", 4500); } else if(st.mood > 30) stWarn.mood = false;
@@ -5340,6 +5503,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function consume(id){ const e = P.inv.find(v => v.id === id), it = itemOf(id); if(!e || !it) return;
     if(it.kind === "ingr"){ toast(it.n + " は料理の材料です。家の台所で「料理する」と使えます。", 4200); return; }
     if(it.cat === "mag"){ e.n--; if(e.n <= 0) P.inv.splice(P.inv.indexOf(e), 1); moodAdd(6); toast(it.n + " を読みました。気分が上がりました。"); hudTick(true); return; }
+    if(it.cat === "med" && it.kind === "goods") return medUse(id, e, it);
     if(it.kind === "goods"){ if(!(place && place.kind === "home")){ toast(it.n + " は家で使う物です。家の中で使うと、しまえます。", 4200); return; } stockPut(id); return; }
     if(it.fill && P.st.full > 95){ toast("おなかがいっぱいです。"); return; }
     seasonEat(it);
@@ -5351,7 +5515,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     d1("sleep"); sleeping = true; P.sleep = { at:Date.now() }; save("sleep"); fade(true, "おやすみなさい…"); sleepUI(true); }); }
   function sleepUI(on2){ let e = el("life-sleep"); if(!e){ e = document.createElement("div"); e.id = "life-sleep"; e.innerHTML = '<p id="ls-t"></p><button type="button" id="ls-up">起きる</button>'; document.body.appendChild(e); el("ls-up").addEventListener("click", wake); } e.hidden = !on2; }
   function wake(){ if(!sleeping) return; sleeping = false; P.sleep = null; sleepUI(false); fade(false); const nf = placedN(), mb = nf >= 3 ? Math.min(12, nf * 2) : 0; if(mb) moodAdd(mb); save("wake"); toast("起きました。" + hm(S.clock) + "です。体力 " + Math.round(P.st.en) + "。" + (mb ? "お気に入りの家具に囲まれて、気分が上がりました。" : "")); hudTick(true); }
-  function sleepTick(dt){ if(!sleeping) return; P.st.en = Math.min(100, P.st.en + dt * 100 / (7 * 3600)); P.st.full = Math.max(0, P.st.full - dt * 1.5 / 3600); const t = el("ls-t"); if(t) t.textContent = "おやすみ中（" + hm(S.clock) + "）・体力 " + Math.round(P.st.en) + "・閉じても続きます"; }
+  function sleepTick(dt){ if(!sleeping) return; P.st.en = Math.min(100, P.st.en + dt * (P.sick ? 70 : 100) / (7 * 3600)); P.st.full = Math.max(0, P.st.full - dt * 1.5 / 3600); const t = el("ls-t"); if(t) t.textContent = "おやすみ中（" + hm(S.clock) + "）・体力 " + Math.round(P.st.en) + "・閉じても続きます"; }
   // 閉じていた間: 寝ていたら体力を戻す。仕事中なら終わった分の給料。お腹は閉じている間は減らない
   function awayProc(h){ statInit(); workInit();
     if(P.sleep && P.sleep.at){ P.st.en = Math.min(100, P.st.en + h * 100 / 7); P.st.full = Math.max(0, P.st.full - h * 1.5); }
@@ -5393,6 +5557,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(P && P.work && P.work.on){ workTickT = (workTickT || 0) + dt; if(workTickT > 1){ workTickT = 0; workTick(); } }
     if(mode === "setup"){ setupTick(dt); return; }
     playT += dt; if(!(P.work && P.work.on)) statTick(dt); hudTick(false); storyTick(dt);
+    if(clv && clv.st === "wait" && clv.sat && performance.now() - clv.t0 > clv.need){ clv.st = "called"; chime(); setTimeout(chime, 400); toast(P.name + " さん、診察室 1 へお入りください（奥の左の扉）。", 5200); }
     if(eatOrd && !eatOrd.ready && performance.now() - eatOrd.t0 > eatOrd.wait){ eatOrd.ready = true; chime(); toast("お待たせしました。" + eatOrd.m.n + " です。" + (eatOrd.self ? "受け取りました。空いている席で食べましょう（席の前で F）。" : "席の前で F で食べられます。"), 5200); }
     if(tray && !tray.ready && performance.now() - tray.t0 > 18000){ tray.ready = true; chime(); setTimeout(chime, 350); toast("ピピピッ。呼び出しベルが鳴りました。" + tray.shop + " のカウンターで受け取りましょう（F）。", 5600); }
     if(mode === "in"){ indoorTick(dt); const pp = el("life-prompt"); if(pp && !pp.hidden) pp.hidden = true; if(carG && carG.visible) carG.visible = false; if(navMesh && navMesh.visible) navMesh.visible = false; if(extG && extG.visible) extG.visible = false; }
@@ -5404,7 +5569,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       navTick(dt); if(extG && !extG.visible) extG.visible = true;
       if(d1On()){ d1T += dt; if(d1T > 0.2){ d1T = 0; if(w && door && P.d1.from === "eki" && !P.d1.done.arrive && Math.hypot(w.x - door.x, w.z - door.z) < 12) d1("arrive"); d1Render(false); } }
       const nearHome = !!(w && door && !Walk.life.busy && Math.hypot(w.x - door.x, w.z - door.z) < 2.4);
-      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "chika" ? "へ下りる" : nearSpot.kind === "shrine" ? "でお参りする" : nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : nearCar() ? "車に乗って出かける" : "";
+      const lab = nearHome ? "家に入る" : nearShop ? nearShop.name + "に入る" + (shopOpen(nearShop) ? "" : nearShop.kind === "clinic" ? "（休診中）" : "（閉店中）") : nearSpot ? nearSpot.name + (nearSpot.kind === "chika" ? "へ下りる" : nearSpot.kind === "shrine" ? "でお参りする" : nearSpot.kind === "mall" ? "に入る" : "に入る（" + yen(nearSpot.fee) + "）") : nearCar() ? "車に乗って出かける" : "";
       if(p._lab !== lab){ p._lab = lab; p.innerHTML = "<kbd>F</kbd>" + esc(lab); }
       if(p.hidden === !!lab) p.hidden = !lab;
       autoT += dt; if(autoT > 120){ autoT = 0; save("auto"); }
