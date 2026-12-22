@@ -2147,11 +2147,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     let p = el("life-shop"); if(!p){ shopPanel(false); p = el("life-shop"); }
     const can = (c) => P.money >= c || (P.ic && P.ic.bal >= c);
     const row = (lab, note, btn, attr, ok) => '<div class="ls-row"><span>' + lab + "<i>" + note + "</i></span><span><button type=\"button\" " + attr + (ok ? "" : " disabled") + ">" + btn + "</button></span></div>";
-    const saleTxt = "11 月はじめ（" + mdTxt(NY.s0) + "）から 1 月 " + (NY.s1 % 100) + " 日まで";
+    const saleTxt = mdTxt(NY.s0) + "から 1 月 " + (NY.s1 % 100) + " 日まで";
     p.innerHTML = '<button type="button" class="ls-x" data-ex aria-label="閉じる">×</button><b>' + esc(pl.name) + " 郵便の窓口</b><small>値段と期間は目安。払い方は現金か交通系 IC カード（財布 " + yen(P.money) + (P.ic ? "、" + esc(P.ic.n) + " " + yen(P.ic.bal) : "") + "）</small>"
       + row("年賀はがき 1 枚", sale ? yen(NENGA_P) + "（" + saleTxt + "）" : saleTxt + "売っています", "買う", 'data-po="n1"', sale && can(NENGA_P))
       + row("年賀はがき 5 枚", sale ? yen(NENGA_P * 5) : saleTxt + "売っています", "買う", 'data-po="n5"', sale && can(NENGA_P * 5))
-      + row("書いた年賀状を出す", w && canSend ? w + " 枚。今日出すと" + nengaWhen(md, today) + "（目安）" : canSend ? "家で年賀はがきを書くと出せます" : "年賀状の時期（" + mdTxt(NY.p0) + "〜1 月 " + (NY.p1 % 100) + " 日）に出せます", "出す", 'data-po="send"', w > 0 && canSend)
+      + row("書いた年賀状を出す", w && canSend ? w + " 枚。今日出すと、" + nengaWhen(md, today) + "（目安）" : canSend ? "家で年賀はがきを書くと出せます" : "年賀状の時期（" + mdTxt(NY.p0) + "〜1 月 " + (NY.p1 % 100) + " 日）に出せます", "出す", 'data-po="send"', w > 0 && canSend)
       + (ex ? row("使わなかった年賀はがきを交換する", ex + " 枚。手数料は 1 枚 " + NENGA_FEE + " 円。残りの " + (NENGA_P - NENGA_FEE) + " 円分は切手代として財布に戻します（ゲームでの扱い）", "交換", 'data-po="ex"', true) : "")
       + '<button type="button" data-ex>閉じる</button>';
     p._o = { post:true }; p.hidden = false;
