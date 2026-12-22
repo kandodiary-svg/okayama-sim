@@ -4731,7 +4731,7 @@ const Outer = (() => {
       const p = b * N + a; ix.push(p, p + N, p + 1, p + 1, p + N, p + N + 1); }
     if(!ix.length) return null;
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, terrainFX(groundDetail(new THREE.MeshLambertMaterial({ map: tex }), 8))); m.name = "outer_" + t.key; m.renderOrder = -0.5; return m;   // v43: 近くは質感（山の木々）・トンネルの管の中は描かない
+    const m = new THREE.Mesh(g, terrainFX(groundDetail(new THREE.MeshLambertMaterial({ map: tex }), 8))); m.name = "outer_" + t.key; m.renderOrder = -0.5; try { RailEnv.now(m); } catch(e){} return m;   /* v291: 線路にかぶる所は作った時にすぐ下げる */   // v43: 近くは質感（山の木々）・トンネルの管の中は描かない
   }
   const hsPacks=new Map();
   function loadHsPack(name){
@@ -8553,7 +8553,7 @@ const RailEnv = (() => {
       const la = (ax_ - sx) * tx + (az - sz) * tz, lb = (bx - sx) * tx + (bz - sz) * tz, lc = (cx - sx) * tx + (cz - sz) * tz;
       if((la > 0.5 && lb > 0.5 && lc > 0.5) || (la < -0.5 && lb < -0.5 && lc < -0.5)) continue;
       const da = -(ax_ - sx) * tz + (az - sz) * tx, db = -(bx - sx) * tz + (bz - sz) * tx, dc = -(cx - sx) * tz + (cz - sz) * tx;
-      if(KC !== KB && yb <= ry + 1.35 && ((da >= 1.4 && db >= 1.4 && dc >= 1.4) || (da <= -1.4 && db <= -1.4 && dc <= -1.4))) continue;   // v291: 広い幅で調べる時、ホームの床（高さ 1.35m まで・中心から 1.4m より外）は当たりにしない
+      if(KC !== KB){ const pl = KN[K[s]] === "tram" ? 1.15 : 1.4; if(yb <= ry + 1.35 && ((da >= pl && db >= pl && dc >= pl) || (da <= -pl && db <= -pl && dc <= -pl))) continue; }   // v291: 広い幅で調べる時、ホームの床（高さ 1.35m まで・中心から 1.4m より外）は当たりにしない
       for(const [hw, h0, h1] of KC[K[s]]){
         if(yb < ry + h0 || ya > ry + h1) continue;
         if((da > hw && db > hw && dc > hw) || (da < -hw && db < -hw && dc < -hw)) continue;
@@ -8584,6 +8584,7 @@ const RailEnv = (() => {
   // get(i, out): 頂点 i の世界座標 / setTri(t): 三角形 t を潰す / opt.obj: 小さな物は物ごと / opt.bldg: 1 棟ごと / opt.keep(t): 潰さない
   const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
   const TOP = KB.map(L => Math.max(...L.map(q => q[2]))), HW = KB.map(L => Math.max(...L.map(q => q[0])));
+  const HWE = KBW.map(L => Math.max(...L.map(q => q[0])) + 3.0);   // v291: 持ち上げた橋の床をそろえる幅（建築限界の外 3m まで。斜めの面が線路の脇に下りてこないように）
   const TOPR = KBW.map(L => Math.max(...L.map(q => q[2])) + 0.1);   // v291: 持ち上げる高さは建築限界の上（在来線 5.2m・新幹線 5.5m。パンタグラフのすぐ上に桁が来ていた）
   // 頂点の位置のかぎ（同じ位置の頂点を一緒に動かす・つながりを調べる）
   const pkey = (p) => Math.round(p[0] * 50) + "," + Math.round(p[1] * 50) + "," + Math.round(p[2] * 50);
@@ -8616,10 +8617,10 @@ const RailEnv = (() => {
     const even = () => {
       if(!opt.setY || !(didUp || didDown)) return;
       for(const [, vs] of index()){ get(vs[0], A); const x = A[0], y = A[1], z = A[2];
-        const i0 = Math.floor((x - 4) / CS), i1 = Math.floor((x + 4) / CS), j0 = Math.floor((z - 4) / CS), j1 = Math.floor((z + 4) / CS); let to = null;
+        const i0 = Math.floor((x - 6) / CS), i1 = Math.floor((x + 6) / CS), j0 = Math.floor((z - 6) / CS), j1 = Math.floor((z + 6) / CS); let to = null;
         for(let i = i0; i <= i1 && to === null; i++) for(let j = j0; j <= j1 && to === null; j++){ const c = cells.get(ck(i, j)); if(!c || y < c.lo - 0.4 || y > c.hi + 1) continue;
           for(const s of c.s){ const ry = Y[s], dy = y - ry; if(dy < 0.28 || dy > TOPR[K[s]]) continue;
-            if(Math.abs((x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]) > 0.6 || Math.abs(-(x - X[s]) * TZ[s] + (z - Z[s]) * TX[s]) > HW[K[s]] + 2.0) continue;
+            if(Math.abs((x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]) > 0.6 || Math.abs(-(x - X[s]) * TZ[s] + (z - Z[s]) * TX[s]) > HWE[K[s]]) continue;
             if(didUp && dy >= 2.5){ to = ry + TOPR[K[s]]; break; }
             if(didDown && dy <= 1.6){ to = ry + 0.28; break; } } }
         if(to !== null) for(const v of vs) opt.setY(v, to); }
@@ -8659,7 +8660,7 @@ const RailEnv = (() => {
     stat.mesh++; curName = lay + (c.file ? "@" + c.file : "");
     const nt = Math.floor(nv / 3), vt = (t, d) => t * 3 + d; let n0 = 0;
     if(lay === "bldg") n0 = wide(KBB, () => cutTris(nt, vt, get, kill, { bldg: true, keepWhole: inStation, onlyWhole: true }));   // v291
-    else if(small && lay !== "stop") n0 = wide(KBW, () => cutTris(nt, vt, get, kill, { obj: true, onlyWhole: true }));
+    else if(small) n0 = wide(KBW, () => cutTris(nt, vt, get, kill, { obj: true, onlyWhole: true }));
     return n0 + cutTris(nt, vt, get, kill, { obj: small, bldg: lay === "bldg", keepWhole: lay === "bldg" ? inStation : null, setY });
   }
   // 岡山駅の駅舎（RailCut と同じ範囲）は 1 棟ごとには消さない
