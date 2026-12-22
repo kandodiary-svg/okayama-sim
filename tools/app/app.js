@@ -7047,11 +7047,15 @@ const WallDetail = (() => {
   const EAVES = !/[?&]eaves=0/.test(location.search);   // v284: 戸建ての軒の出（屋根の形から）
   const GARDEN = !/[?&]garden=0/.test(location.search);  // v286: 家の庭木
   const GUTTER = !/[?&]gutter=0/.test(location.search);  // v286: 道の端の側溝と白線
+  const STREETK = !/[?&]street=0/.test(location.search); // v297: 道ばたの物（植木鉢・郵便受け・カーブミラー）
+  const POTS = /[?&]pots=1/.test(location.search);       // v297: 鉢植えも試験中（建物の角や広い所にぽつんと置かれる。?pots=1 で出す）
+  const MIRROR = /[?&]mirror=1/.test(location.search);   // v297: カーブミラーは試験中（道路のデータと壁の位置がずれる所で道の中に立つ。?mirror=1 で出す）
   const CELL = 60; let NEAR = 230, FAR = 330;
   const chunks = new Map();     // c → { c, q, buf, mesh, kind, walls|null }
   const cells = new Map();      // 区画 → [壁]
   const built = new Map();      // 区画 → Mesh
-  const segGrid = new Map(); const SG = 6;   // 壁の線の格子（ベランダの前が空いているか）
+  const segGrid = new Map(); const SG = 6;
+  const mirrorReg = new Map();   // v297: カーブミラーの位置（区画をまたいで交差点ごとに 1 本）   // 壁の線の格子（ベランダの前が空いているか）
   let lastT = 0, mtl = null, grp = null;
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   const fr = v => v - Math.floor(v);
@@ -7196,7 +7200,9 @@ const WallDetail = (() => {
   // 区画の中の壁から形を作る
   function buildCell(ck){
     const ws = cells.get(ck); if(!ws || !ws.length) return null;
-    const pos = [], col = [], uvs = [], gardens = [];
+    let pos = [], col = [], uvs = []; const gardens = [], mirrors = new Set(), HG = { p: [], c: [], u: [] };
+    // v297: 葉の模様の材質（生け垣・鉢植え）へ描く時は into(HG, ...)
+    const into = (B, f) => { const sp = pos, sc = col, su = uvs; pos = B.p; col = B.c; uvs = B.u; try { f(); } finally { pos = sp; col = sc; uvs = su; } };
     let O = [0, 0], A = [1, 0], N = [0, 1];
     const pt = (s, y, d) => [O[0] + A[0] * s + N[0] * d, y, O[1] + A[1] * s + N[1] * d];
     const WU = PropTex.WU;
@@ -7347,7 +7353,9 @@ const WallDetail = (() => {
           const t = gi ? 0.6 + 0.3 * fr(hb * 5.9) : 0.1 + 0.4 * fr(hb * 5.9), d = 1.0 + 1.8 * fr(hb * 8.3), x0 = w.ax + A[0] * L * t, z0 = w.az + A[1] * L * t, x = x0 + N[0] * d, z = z0 + N[1] * d;
           const big = fr(hb * 2.9 + 0.1) < 0.4, h = big ? 3.4 + 3.0 * fr(hb * 7.1) : 1.3 + 1.3 * fr(hb * 7.1), R = big ? h * (0.26 + 0.08 * fr(hb * 3.7)) : h * 0.5;
           let k0 = 0, k1 = 0; try { k0 = Car.kindAt(x, z); k1 = Car.kindAt(x + N[0] * R, z + N[1] * R); } catch(e){}
-          if(k0 !== 1 && k0 !== 2 && k1 !== 1 && roofH(x, z) < gY + 0.5 && roofH(x + N[0] * R, z + N[1] * R) < gY + 0.5 && !blocked(w, x0, z0, d + R * 0.8, gY + 0.8)){
+          // v297: 樹冠の左右・奥にも屋根が無い所だけ（隣の低い建物の屋根に木が乗って見えた）
+          const clear = [[A[0], A[1]], [-A[0], -A[1]], [N[0], N[1]]].every(([ux, uz]) => roofH(x + ux * R * 1.1, z + uz * R * 1.1) < gY + 0.5);
+          if(k0 !== 1 && k0 !== 2 && k1 !== 1 && clear && roofH(x, z) < gY + 0.5 && !blocked(w, x0, z0, d + R * 0.8, gY + 0.8)){
             const sh = big ? (fr(hb * 4.4) < 0.2 ? 1 : fr(hb * 4.4) < 0.65 ? 0 : 2) : 3, gc = fr(hb * 9.3), b = 0.86 + 0.2 * fr(hb * 1.9);
             const tint = gc < 0.5 ? [0.80, 0.92, 0.78] : gc < 0.8 ? [0.92, 0.98, 0.82] : [0.70, 0.80, 0.74];
             gardens.push({ x, y: gY - 0.05, z, h, R, shape: sh, k: Math.floor(fr(hb * 6.6) * 3), rot: hb * 6.283, col: tint.map(v => v * b * 0.86) });
@@ -7361,12 +7369,34 @@ const WallDetail = (() => {
             for(let d = 0.15; d <= 6.0; d += 0.15){ let k = 0; try { k = Car.kindAt(x + N[0] * d, z + N[1] * d); } catch(e){} if(k === 2) break; if(k === 1){ d0 = d; break; } }
             ds.push(d0); if(d0 < Infinity){ let y = NaN; try { y = Car.hAt(x + N[0] * (d0 + 0.6), z + N[1] * (d0 + 0.6)); } catch(e){} if(Number.isFinite(y)) ys.push(y); } }
           const dmin = Math.min(...ds), dmax = Math.max(...ds);
-          if(dmax < Infinity && dmax - dmin < 0.5 && ys.length >= 2 && Math.abs(ys[0] - ys[ys.length - 1]) < 0.6 && Math.abs(ys[0] - gY) < 1.2 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dmin - 0.1, gY + 0.3)){
+          // v297: 車の通る所の端が壁から 2m より遠い所は付けない（その間にもアスファルトや舗装があり、側溝のふたが道の真ん中寄りに並んで見えた）
+          if(dmax < 2.0 && dmax - dmin < 0.5 && ys.length >= 2 && Math.abs(ys[0] - ys[ys.length - 1]) < 0.6 && Math.abs(ys[0] - gY) < 1.2 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dmin - 0.1, gY + 0.3)){
             const yR = ys.reduce((p, q) => p + q, 0) / ys.length, d0 = (dmin + dmax) / 2 - 0.08, cc = [0.66, 0.66, 0.63], gr = [0.30, 0.30, 0.30];
             box(0, L, yR - 0.02, yR + 0.03, d0, d0 + 0.32, cc, false);                                             // 側溝のふた
             for(let sx = 0.25; sx + 0.5 < L; sx += 2.0) box(sx, sx + 0.5, yR + 0.03, yR + 0.036, d0 + 0.05, d0 + 0.27, gr, false);   // グレーチング（2m ごと）
             for(let sx = 0.6; sx < L; sx += 0.6) box(sx - 0.01, sx + 0.01, yR + 0.03, yR + 0.033, d0, d0 + 0.32, mix(cc, [0, 0, 0], 0.3), false);   // ふたの継ぎ目
             if(fr(hbld * 2.3) < 0.7) box(0, L, yR + 0.004, yR + 0.012, d0 + 0.42, d0 + 0.57, [0.86, 0.86, 0.84], false);   // 路側帯の白線
+            /* v297: 角のカーブミラー。壁の端の先にも道路がある（= 交差点の角）時、角の側溝の内側にオレンジの柱と丸い鏡を立てる。角ごとに 1 本 */
+            if(STREETK && MIRROR) for(const end of [0, 1]){
+              const sg = end ? 1 : -1, ex = w.ax + A[0] * (end ? L : 0), ez = w.az + A[1] * (end ? L : 0); let side = 0;
+              // 横の道路: 壁の端の先の、壁の線より 1m 奥（家の並びの裏側）にも道路が続いている時だけ（表の道路が斜めでも角と間違えない）
+              for(const q of [2.5, 5.0]) for(const dq of [Math.max(0.3, d0 - 0.6), -1.0]){ let k = 0; try { k = Car.kindAt(ex + A[0] * sg * q + N[0] * dq, ez + A[1] * sg * q + N[1] * dq); } catch(e){} if(k === 1) side++; }
+              if(side < 4) continue;
+              if(fr(hb * 41 + end) > 0.6) continue;
+              let near2 = false; for(const [k2, m] of mirrorReg) if(Math.hypot(m[0] - ex, m[1] - ez) < 16 && (m[2] !== ck || mirrors.has(k2))){ near2 = true; break; }
+              if(near2) continue; const mk2 = Math.round(ex * 2) + "_" + Math.round(ez * 2); mirrorReg.set(mk2, [ex, ez, ck]); mirrors.add(mk2);   // 交差点ごとに 1 本（区画をまたいでも）
+              const sP = (end ? L : 0) - sg * 0.25, dP = Math.min(d0 - 0.18, 0.55), oc = [0.90, 0.40, 0.12];   // 家の角のすぐ外（車の通る所の端はデータでは分からないので、壁から 0.55m 以内）
+              { let kb = 0; try { kb = Car.kindAt(w.ax + A[0] * sP + N[0] * dP, w.az + A[1] * sP + N[1] * dP); } catch(e){} if(kb === 1 || kb === 2 || dP < 0.15) continue; }   // 柱の足元が道路・歩道なら立てない
+              box(sP - 0.04, sP + 0.04, yR, yR + 2.75, dP - 0.04, dP + 0.04, oc, true);                                             // 柱
+              // 鏡: 交差点の向き（壁の端の外 + 道路の向き）を向く 8 角形。縁（オレンジ）・鏡（空を映す明るい灰）・裏（暗い灰）
+              const c0 = pt(sP, yR + 2.6, dP), fx = A[0] * sg + N[0], fz = A[1] * sg + N[1], fl = Math.hypot(fx, fz), nx = fx / fl, nz = fz / fl, ux = -nz, uz = nx;
+              const NS = 16, ring = (R, off) => Array.from({ length: NS }, (_, i) => { const a = (i + 0.5) / NS * 6.2832; return [c0[0] + nx * off + ux * Math.cos(a) * R, c0[1] + Math.sin(a) * R, c0[2] + nz * off + uz * Math.cos(a) * R]; });
+              const Rr = ring(0.42, 0.06), Rm = ring(0.33, 0.075), Rb = ring(0.42, 0.04), cF = [c0[0] + nx * 0.075, c0[1], c0[2] + nz * 0.075], cB = [c0[0] + nx * 0.04, c0[1], c0[2] + nz * 0.04], cR = [c0[0] + nx * 0.06, c0[1], c0[2] + nz * 0.06];
+              for(let i = 0; i < NS; i++){ const j = (i + 1) % NS, up2 = Math.sin((i + 1) / NS * 6.2832);
+                tri(cR, Rr[i], Rr[j], [nx, 0, nz], oc); tri(cF, Rm[i], Rm[j], [nx, 0, nz], up2 > 0 ? [0.74, 0.84, 0.94] : [0.62, 0.64, 0.66]);   // 鏡（上半分は空、下半分は道を映す）
+                tri(cB, Rb[i], Rb[j], [-nx, 0, -nz], [0.30, 0.30, 0.31]); quad(Rb[i], Rb[j], Rr[j], Rr[i], [Math.cos((i + 1) / NS * 6.2832) * ux, up2, Math.cos((i + 1) / NS * 6.2832) * uz], oc); }
+              box(sP - 0.03, sP + 0.03, yR + 2.5, yR + 2.56, dP, dP + 0.1, oc, false);                                                // 金具
+            }
           }
         }
         if(EAVES && (kind === "house" || kind === "house_old") && L >= 3 && top - gY < 14){
@@ -7375,26 +7405,47 @@ const WallDetail = (() => {
             for(let d = 0.6; d <= 7.5; d += 0.3){ let k = 0; try { k = Car.kindAt(x + N[0] * d, z + N[1] * d); } catch(e){} if(k === 1){ d0 = d; break; } }
             ds.push(d0); }
           ds.sort((p, q) => p - q); dR = ds[1];
-          if(dR >= 1.2 && dR <= 7.5 && ds[2] - ds[0] < 1.5 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dR - 0.3, gY + 0.6)){
-            const fd = dR - 0.25, typ = fr(hbld * 7.7 + hb * 0.3), s0 = -0.8, s1 = L + 0.8;
+          // v297: 道路の高さが壁の足元と大きく違う（高い所に建つ・データの足元がずれている）家には付けない（屋上に生け垣が浮いていた）
+          let hRd = NaN; try { hRd = Car.hAt(w.ax + A[0] * L * 0.5 + N[0] * (dR + 0.5), w.az + A[1] * L * 0.5 + N[1] * (dR + 0.5)); } catch(e){}
+          if(dR >= 1.2 && dR <= 7.5 && ds[2] - ds[0] < 1.5 && !(Math.abs(hRd - gY) > 1.5) && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dR - 0.3, gY + 0.6)){
+            const fd = dR - 0.25, typ0 = fr(hbld * 7.7 + hb * 0.3), typ = typ0 >= 0.45 && typ0 < 0.75 && fd < 1.4 ? typ0 * 0.4 : typ0, s0 = -0.8, s1 = L + 0.8;   // v297: 狭い庭の生け垣はブロック塀に
             const g0 = s0 + (s1 - s0) * (hb < 0.5 ? 0.2 : 0.62), g1 = g0 + 2.6;   // 出入り口
             const seg = (a, b, f) => { if(b - a > 0.2) f(a, b); };
-            const run = (f) => { seg(s0, Math.min(g0, s1), f); seg(Math.max(g1, s0), s1, f); };
+            // v297: 塀の端が横の道路・歩道へはみ出さないよう、端から道路でない所まで縮める（角の家で塀の切れ端が道の上に立っていた）
+            const onRd = (sx) => { let k = 0; try { k = Car.kindAt(w.ax + A[0] * sx + N[0] * (fd - 0.4), w.az + A[1] * sx + N[1] * (fd - 0.4)); } catch(e){} return k === 1 || k === 2; };
+            const seg0 = seg; const segC = (a, b, f) => { while(b - a > 0.2 && onRd(a)) a += 0.2; while(b - a > 0.2 && onRd(b)) b -= 0.2; if(b - a > 1.2) seg0(a, b, f); };   // 1.2m より短い切れ端は作らない
+            const run = (f) => { segC(s0, Math.min(g0, s1), f); segC(Math.max(g1, s0), s1, f); };
             if(typ < 0.45){   // ブロック塀（コンクリートブロック 3〜6 段・笠木）
               const bc = fr(hbld * 3.1) < 0.6 ? [0.66, 0.66, 0.64] : [0.74, 0.70, 0.62], hh = 0.8 + Math.floor(fr(hb * 5.7) * 3) * 0.2;
               run((a, b) => { box(a, b, gY - 0.1, gY + hh, fd, fd + 0.12, bc, true);
                 for(let y = gY + 0.2; y < gY + hh - 0.05; y += 0.2) box(a, b, y - 0.006, y + 0.006, fd - 0.003, fd + 0.123, mix(bc, [0, 0, 0], 0.25), false);
                 box(a - 0.02, b + 0.02, gY + hh, gY + hh + 0.05, fd - 0.02, fd + 0.14, mix(bc, [1, 1, 1], 0.25), false); });
-              for(const gx of [g0, g1]) if(gx > s0 && gx < s1) box(gx - 0.14, gx + 0.14, gY - 0.1, gY + hh + 0.25, fd - 0.02, fd + 0.26, mix(bc, [0, 0, 0], 0.12), true);   // 門柱
-            } else if(typ < 0.75){   // 生け垣（刈り込んだ低木、高さ 1.0〜1.4m）と足元の縁石
+              for(const gx of [g0, g1]) if(gx > s0 && gx < s1) box(gx - 0.14, gx + 0.14, gY - 0.1, gY + hh + 0.25, fd - 0.14, fd + 0.14, mix(bc, [0, 0, 0], 0.12), true);   // 門柱（v297: 塀の厚みに収める。以前は側溝のふたの上へ出ていた）
+            } else if(typ < 0.75){   // 生け垣（刈り込んだ低木、高さ 1.0〜1.4m）と足元の縁石（v297: 壁から 1.4m 以上ある庭だけ。狭いと室外機に重なった）
               const gc = fr(hb * 2.3) < 0.5 ? [0.20, 0.33, 0.16] : [0.26, 0.38, 0.18], hh = 1.0 + fr(hb * 9.1) * 0.4;
               run((a, b) => { box(a, b, gY - 0.05, gY + 0.18, fd - 0.05, fd + 0.45, [0.62, 0.62, 0.60], true);
-                box(a + 0.05, b - 0.05, gY + 0.18, gY + hh, fd, fd + 0.42, gc, true);
-                box(a + 0.1, b - 0.1, gY + hh, gY + hh + 0.08, fd + 0.05, fd + 0.37, mix(gc, [0.5, 0.6, 0.3], 0.25), false); });
+                into(HG, () => { box(a + 0.05, b - 0.05, gY + 0.18, gY + hh, fd, fd + 0.42, gc, true);       // v297: 葉の模様（以前は模様の無い緑の箱）
+                  box(a + 0.1, b - 0.1, gY + hh, gY + hh + 0.08, fd + 0.05, fd + 0.37, mix(gc, [0.5, 0.6, 0.3], 0.25), false); }); });
             } else {   // 低いブロックの上にアルミのフェンス（縦格子）
               const bc = [0.70, 0.70, 0.68], fc = fr(hbld * 4.4) < 0.5 ? [0.28, 0.26, 0.24] : [0.72, 0.72, 0.70];
               run((a, b) => { box(a, b, gY - 0.1, gY + 0.4, fd, fd + 0.12, bc, true); panel(0, a + 0.02, b - 0.02, gY + 0.4, gY + 1.2, fd + 0.06, fc);
                 box(a, b, gY + 1.17, gY + 1.22, fd + 0.03, fd + 0.09, fc, true); });
+            }
+            /* v297: 家の壁ぎわの鉢植え（2〜4 個）と、門柱の郵便受け・表札。実際の家は玄関先や壁ぎわに鉢植えを並べ、門柱に郵便受けがある。
+               鉢は壁から 0.3m（塀より内側・道路から離す）、壁の端寄り（真ん中の玄関の前はふさがない）。植物は生け垣と同じ葉の模様 */
+            if(STREETK && POTS && L >= 3.5){
+              const np = 2 + Math.floor(fr(hb * 3.9) * 3), side = fr(hb * 5.1) < 0.5 ? 1 : -1, sb = side > 0 ? 0.35 : L - 0.35;
+              for(let i = 0; i < np; i++){ const sc = sb + side * i * 0.45 * (0.9 + 0.2 * fr(hb * 7 + i)), r1 = 0.11 + 0.06 * fr(hb * 11 + i * 3), hp = r1 * 1.6, dd = 0.3 + r1;
+                if(sc < 0.25 || sc > L - 0.25 || dd + r1 > fd - 0.3) continue;
+                { let k1 = 0, k2 = 0; const px = w.ax + A[0] * sc, pz = w.az + A[1] * sc; try { k1 = Car.kindAt(px + N[0] * dd, pz + N[1] * dd); k2 = Car.kindAt(px + N[0] * (dd + 0.9), pz + N[1] * (dd + 0.9)); } catch(e){} if(k1 === 1 || k1 === 2 || k2 === 1 || k2 === 2) continue; }
+                const pv = fr(hb * 13 + i), pc2 = pv < 0.5 ? [0.52, 0.35, 0.26] : pv < 0.8 ? [0.27, 0.27, 0.28] : [0.64, 0.63, 0.60];
+                box(sc - r1, sc + r1, gY, gY + hp, dd - r1, dd + r1, pc2, false); box(sc - r1 - 0.015, sc + r1 + 0.015, gY + hp - 0.04, gY + hp, dd - r1 - 0.015, dd + r1 + 0.015, mix(pc2, [0, 0, 0], 0.15), false);   // 鉢と縁
+                const lr = r1 * (1.1 + 0.6 * fr(hb * 17 + i)), lh = r1 * (1.2 + 2.0 * fr(hb * 19 + i)), lc = [0.24 + 0.06 * fr(hb * 29 + i), 0.36, 0.18];
+                into(HG, () => { box(sc - lr, sc + lr, gY + hp, gY + hp + lh * 0.7, dd - lr, dd + lr, lc, false); box(sc - lr * 0.7, sc + lr * 0.75, gY + hp + lh * 0.7, gY + hp + lh, dd - lr * 0.65, dd + lr * 0.7, lc, false); });
+              }
+              if(typ < 0.45){ const gx = g0 > s0 ? g0 : g1, mc = fr(hb * 31) < 0.5 ? [0.24, 0.24, 0.25] : [0.74, 0.70, 0.62], hhh = 0.8 + Math.floor(fr(hb * 5.7) * 3) * 0.2;
+                box(gx - 0.17, gx + 0.17, gY + hhh - 0.05, gY + hhh + 0.22, fd + 0.14, fd + 0.20, mc, true);                          // 郵便受け
+                box(gx - 0.09, gx + 0.09, gY + hhh + 0.02, gY + hhh + 0.10, fd + 0.20, fd + 0.21, [0.86, 0.84, 0.78], false); }       // 表札
             }
           }
         }
@@ -7459,8 +7510,29 @@ const WallDetail = (() => {
     if(pp[1].length) mk(pp[1], pc[1], pu[1], glassMat(), false);
     if(pp[2].length) mk(pp[2], pc[2], pu[2], doorMat(), false);
     if(pp[3].length) mk(pp[3], pc[3], pu[3], bannerMat(), false);
+    if(HG.p.length) mk(HG.p, HG.c, null, yardHedgeMat(), true);
     grp2.matrixAutoUpdate = false;
     return grp2;
+  }
+  /* v297: 庭の生け垣・鉢植えの材質。大通りの植え込み（hedgeMat）と同じ葉の絵を世界座標で 3 方向から貼るが、8m ごとに赤い新芽にする所は無し（1 本の生け垣が途中で色が変わって見えた） */
+  let yhM = null;
+  function yardHedgeMat(){
+    if(yhM) return yhM;
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    m.customProgramCacheKey = () => "yardHedge296";
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uHT = { value: HEDGE_TEX };
+      sh.vertexShader = "varying vec3 vHW; varying vec3 vHN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vHW = (modelMatrix * vec4(transformed, 1.0)).xyz; vHN = normalize(mat3(modelMatrix) * objectNormal);");
+      sh.fragmentShader = "uniform sampler2D uHT; varying vec3 vHW; varying vec3 vHN;\n" + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        { vec3 bw = pow(abs(vHN), vec3(4.0)); bw /= (bw.x + bw.y + bw.z + 1e-4);
+          vec3 tx = texture2D(uHT, vHW.zy / 1.2).rgb * bw.x + texture2D(uHT, vHW.xz / 1.2).rgb * bw.y + texture2D(uHT, vHW.xy / 1.2).rgb * bw.z;
+          float lum = dot(tx, vec3(0.3, 0.59, 0.11));
+          tx = mix(vec3(lum), tx, 0.7);                                                   // 彩度を落とす（明るい黄緑の模様に見えた）
+          diffuseColor.rgb = tx * 1.45 * mix(vec3(1.0), diffuseColor.rgb / max(0.25, dot(diffuseColor.rgb, vec3(0.33))) * 0.5, 0.25);
+          diffuseColor.rgb *= mix(0.66, 1.0, clamp(vHN.y, 0.0, 1.0)); }`);   // 横は上より暗く
+    };
+    try { Env.patch(m, "leaf"); } catch(e){}
+    return (yhM = m);
   }
   let railM = null, glassM = null;
   function railMat(){   // 縦格子（11cm ごとに 2.5cm の縦桟）
