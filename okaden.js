@@ -12913,11 +12913,15 @@ const WallDetail = (() => {
   const EAVES = !/[?&]eaves=0/.test(location.search);   // v284: 戸建ての軒の出（屋根の形から）
   const GARDEN = !/[?&]garden=0/.test(location.search);  // v286: 家の庭木
   const GUTTER = !/[?&]gutter=0/.test(location.search);  // v286: 道の端の側溝と白線
+  const STREETK = !/[?&]street=0/.test(location.search); // v297: 道ばたの物（植木鉢・郵便受け・カーブミラー）
+  const POTS = /[?&]pots=1/.test(location.search);       // v297: 鉢植えも試験中（建物の角や広い所にぽつんと置かれる。?pots=1 で出す）
+  const MIRROR = /[?&]mirror=1/.test(location.search);   // v297: カーブミラーは試験中（道路のデータと壁の位置がずれる所で道の中に立つ。?mirror=1 で出す）
   const CELL = 60; let NEAR = 230, FAR = 330;
   const chunks = new Map();     // c → { c, q, buf, mesh, kind, walls|null }
   const cells = new Map();      // 区画 → [壁]
   const built = new Map();      // 区画 → Mesh
-  const segGrid = new Map(); const SG = 6;   // 壁の線の格子（ベランダの前が空いているか）
+  const segGrid = new Map(); const SG = 6;
+  const mirrorReg = new Map();   // v297: カーブミラーの位置（区画をまたいで交差点ごとに 1 本）   // 壁の線の格子（ベランダの前が空いているか）
   let lastT = 0, mtl = null, grp = null;
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   const fr = v => v - Math.floor(v);
@@ -13062,7 +13066,9 @@ const WallDetail = (() => {
   // 区画の中の壁から形を作る
   function buildCell(ck){
     const ws = cells.get(ck); if(!ws || !ws.length) return null;
-    const pos = [], col = [], uvs = [], gardens = [];
+    let pos = [], col = [], uvs = []; const gardens = [], mirrors = new Set(), HG = { p: [], c: [], u: [] };
+    // v297: 葉の模様の材質（生け垣・鉢植え）へ描く時は into(HG, ...)
+    const into = (B, f) => { const sp = pos, sc = col, su = uvs; pos = B.p; col = B.c; uvs = B.u; try { f(); } finally { pos = sp; col = sc; uvs = su; } };
     let O = [0, 0], A = [1, 0], N = [0, 1];
     const pt = (s, y, d) => [O[0] + A[0] * s + N[0] * d, y, O[1] + A[1] * s + N[1] * d];
     const WU = PropTex.WU;
@@ -13213,7 +13219,9 @@ const WallDetail = (() => {
           const t = gi ? 0.6 + 0.3 * fr(hb * 5.9) : 0.1 + 0.4 * fr(hb * 5.9), d = 1.0 + 1.8 * fr(hb * 8.3), x0 = w.ax + A[0] * L * t, z0 = w.az + A[1] * L * t, x = x0 + N[0] * d, z = z0 + N[1] * d;
           const big = fr(hb * 2.9 + 0.1) < 0.4, h = big ? 3.4 + 3.0 * fr(hb * 7.1) : 1.3 + 1.3 * fr(hb * 7.1), R = big ? h * (0.26 + 0.08 * fr(hb * 3.7)) : h * 0.5;
           let k0 = 0, k1 = 0; try { k0 = Car.kindAt(x, z); k1 = Car.kindAt(x + N[0] * R, z + N[1] * R); } catch(e){}
-          if(k0 !== 1 && k0 !== 2 && k1 !== 1 && roofH(x, z) < gY + 0.5 && roofH(x + N[0] * R, z + N[1] * R) < gY + 0.5 && !blocked(w, x0, z0, d + R * 0.8, gY + 0.8)){
+          // v297: 樹冠の左右・奥にも屋根が無い所だけ（隣の低い建物の屋根に木が乗って見えた）
+          const clear = [[A[0], A[1]], [-A[0], -A[1]], [N[0], N[1]]].every(([ux, uz]) => roofH(x + ux * R * 1.1, z + uz * R * 1.1) < gY + 0.5);
+          if(k0 !== 1 && k0 !== 2 && k1 !== 1 && clear && roofH(x, z) < gY + 0.5 && !blocked(w, x0, z0, d + R * 0.8, gY + 0.8)){
             const sh = big ? (fr(hb * 4.4) < 0.2 ? 1 : fr(hb * 4.4) < 0.65 ? 0 : 2) : 3, gc = fr(hb * 9.3), b = 0.86 + 0.2 * fr(hb * 1.9);
             const tint = gc < 0.5 ? [0.80, 0.92, 0.78] : gc < 0.8 ? [0.92, 0.98, 0.82] : [0.70, 0.80, 0.74];
             gardens.push({ x, y: gY - 0.05, z, h, R, shape: sh, k: Math.floor(fr(hb * 6.6) * 3), rot: hb * 6.283, col: tint.map(v => v * b * 0.86) });
@@ -13227,12 +13235,34 @@ const WallDetail = (() => {
             for(let d = 0.15; d <= 6.0; d += 0.15){ let k = 0; try { k = Car.kindAt(x + N[0] * d, z + N[1] * d); } catch(e){} if(k === 2) break; if(k === 1){ d0 = d; break; } }
             ds.push(d0); if(d0 < Infinity){ let y = NaN; try { y = Car.hAt(x + N[0] * (d0 + 0.6), z + N[1] * (d0 + 0.6)); } catch(e){} if(Number.isFinite(y)) ys.push(y); } }
           const dmin = Math.min(...ds), dmax = Math.max(...ds);
-          if(dmax < Infinity && dmax - dmin < 0.5 && ys.length >= 2 && Math.abs(ys[0] - ys[ys.length - 1]) < 0.6 && Math.abs(ys[0] - gY) < 1.2 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dmin - 0.1, gY + 0.3)){
+          // v297: 車の通る所の端が壁から 2m より遠い所は付けない（その間にもアスファルトや舗装があり、側溝のふたが道の真ん中寄りに並んで見えた）
+          if(dmax < 2.0 && dmax - dmin < 0.5 && ys.length >= 2 && Math.abs(ys[0] - ys[ys.length - 1]) < 0.6 && Math.abs(ys[0] - gY) < 1.2 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dmin - 0.1, gY + 0.3)){
             const yR = ys.reduce((p, q) => p + q, 0) / ys.length, d0 = (dmin + dmax) / 2 - 0.08, cc = [0.66, 0.66, 0.63], gr = [0.30, 0.30, 0.30];
             box(0, L, yR - 0.02, yR + 0.03, d0, d0 + 0.32, cc, false);                                             // 側溝のふた
             for(let sx = 0.25; sx + 0.5 < L; sx += 2.0) box(sx, sx + 0.5, yR + 0.03, yR + 0.036, d0 + 0.05, d0 + 0.27, gr, false);   // グレーチング（2m ごと）
             for(let sx = 0.6; sx < L; sx += 0.6) box(sx - 0.01, sx + 0.01, yR + 0.03, yR + 0.033, d0, d0 + 0.32, mix(cc, [0, 0, 0], 0.3), false);   // ふたの継ぎ目
             if(fr(hbld * 2.3) < 0.7) box(0, L, yR + 0.004, yR + 0.012, d0 + 0.42, d0 + 0.57, [0.86, 0.86, 0.84], false);   // 路側帯の白線
+            /* v297: 角のカーブミラー。壁の端の先にも道路がある（= 交差点の角）時、角の側溝の内側にオレンジの柱と丸い鏡を立てる。角ごとに 1 本 */
+            if(STREETK && MIRROR) for(const end of [0, 1]){
+              const sg = end ? 1 : -1, ex = w.ax + A[0] * (end ? L : 0), ez = w.az + A[1] * (end ? L : 0); let side = 0;
+              // 横の道路: 壁の端の先の、壁の線より 1m 奥（家の並びの裏側）にも道路が続いている時だけ（表の道路が斜めでも角と間違えない）
+              for(const q of [2.5, 5.0]) for(const dq of [Math.max(0.3, d0 - 0.6), -1.0]){ let k = 0; try { k = Car.kindAt(ex + A[0] * sg * q + N[0] * dq, ez + A[1] * sg * q + N[1] * dq); } catch(e){} if(k === 1) side++; }
+              if(side < 4) continue;
+              if(fr(hb * 41 + end) > 0.6) continue;
+              let near2 = false; for(const [k2, m] of mirrorReg) if(Math.hypot(m[0] - ex, m[1] - ez) < 16 && (m[2] !== ck || mirrors.has(k2))){ near2 = true; break; }
+              if(near2) continue; const mk2 = Math.round(ex * 2) + "_" + Math.round(ez * 2); mirrorReg.set(mk2, [ex, ez, ck]); mirrors.add(mk2);   // 交差点ごとに 1 本（区画をまたいでも）
+              const sP = (end ? L : 0) - sg * 0.25, dP = Math.min(d0 - 0.18, 0.55), oc = [0.90, 0.40, 0.12];   // 家の角のすぐ外（車の通る所の端はデータでは分からないので、壁から 0.55m 以内）
+              { let kb = 0; try { kb = Car.kindAt(w.ax + A[0] * sP + N[0] * dP, w.az + A[1] * sP + N[1] * dP); } catch(e){} if(kb === 1 || kb === 2 || dP < 0.15) continue; }   // 柱の足元が道路・歩道なら立てない
+              box(sP - 0.04, sP + 0.04, yR, yR + 2.75, dP - 0.04, dP + 0.04, oc, true);                                             // 柱
+              // 鏡: 交差点の向き（壁の端の外 + 道路の向き）を向く 8 角形。縁（オレンジ）・鏡（空を映す明るい灰）・裏（暗い灰）
+              const c0 = pt(sP, yR + 2.6, dP), fx = A[0] * sg + N[0], fz = A[1] * sg + N[1], fl = Math.hypot(fx, fz), nx = fx / fl, nz = fz / fl, ux = -nz, uz = nx;
+              const NS = 16, ring = (R, off) => Array.from({ length: NS }, (_, i) => { const a = (i + 0.5) / NS * 6.2832; return [c0[0] + nx * off + ux * Math.cos(a) * R, c0[1] + Math.sin(a) * R, c0[2] + nz * off + uz * Math.cos(a) * R]; });
+              const Rr = ring(0.42, 0.06), Rm = ring(0.33, 0.075), Rb = ring(0.42, 0.04), cF = [c0[0] + nx * 0.075, c0[1], c0[2] + nz * 0.075], cB = [c0[0] + nx * 0.04, c0[1], c0[2] + nz * 0.04], cR = [c0[0] + nx * 0.06, c0[1], c0[2] + nz * 0.06];
+              for(let i = 0; i < NS; i++){ const j = (i + 1) % NS, up2 = Math.sin((i + 1) / NS * 6.2832);
+                tri(cR, Rr[i], Rr[j], [nx, 0, nz], oc); tri(cF, Rm[i], Rm[j], [nx, 0, nz], up2 > 0 ? [0.74, 0.84, 0.94] : [0.62, 0.64, 0.66]);   // 鏡（上半分は空、下半分は道を映す）
+                tri(cB, Rb[i], Rb[j], [-nx, 0, -nz], [0.30, 0.30, 0.31]); quad(Rb[i], Rb[j], Rr[j], Rr[i], [Math.cos((i + 1) / NS * 6.2832) * ux, up2, Math.cos((i + 1) / NS * 6.2832) * uz], oc); }
+              box(sP - 0.03, sP + 0.03, yR + 2.5, yR + 2.56, dP, dP + 0.1, oc, false);                                                // 金具
+            }
           }
         }
         if(EAVES && (kind === "house" || kind === "house_old") && L >= 3 && top - gY < 14){
@@ -13241,26 +13271,47 @@ const WallDetail = (() => {
             for(let d = 0.6; d <= 7.5; d += 0.3){ let k = 0; try { k = Car.kindAt(x + N[0] * d, z + N[1] * d); } catch(e){} if(k === 1){ d0 = d; break; } }
             ds.push(d0); }
           ds.sort((p, q) => p - q); dR = ds[1];
-          if(dR >= 1.2 && dR <= 7.5 && ds[2] - ds[0] < 1.5 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dR - 0.3, gY + 0.6)){
-            const fd = dR - 0.25, typ = fr(hbld * 7.7 + hb * 0.3), s0 = -0.8, s1 = L + 0.8;
+          // v297: 道路の高さが壁の足元と大きく違う（高い所に建つ・データの足元がずれている）家には付けない（屋上に生け垣が浮いていた）
+          let hRd = NaN; try { hRd = Car.hAt(w.ax + A[0] * L * 0.5 + N[0] * (dR + 0.5), w.az + A[1] * L * 0.5 + N[1] * (dR + 0.5)); } catch(e){}
+          if(dR >= 1.2 && dR <= 7.5 && ds[2] - ds[0] < 1.5 && !(Math.abs(hRd - gY) > 1.5) && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dR - 0.3, gY + 0.6)){
+            const fd = dR - 0.25, typ0 = fr(hbld * 7.7 + hb * 0.3), typ = typ0 >= 0.45 && typ0 < 0.75 && fd < 1.4 ? typ0 * 0.4 : typ0, s0 = -0.8, s1 = L + 0.8;   // v297: 狭い庭の生け垣はブロック塀に
             const g0 = s0 + (s1 - s0) * (hb < 0.5 ? 0.2 : 0.62), g1 = g0 + 2.6;   // 出入り口
             const seg = (a, b, f) => { if(b - a > 0.2) f(a, b); };
-            const run = (f) => { seg(s0, Math.min(g0, s1), f); seg(Math.max(g1, s0), s1, f); };
+            // v297: 塀の端が横の道路・歩道へはみ出さないよう、端から道路でない所まで縮める（角の家で塀の切れ端が道の上に立っていた）
+            const onRd = (sx) => { let k = 0; try { k = Car.kindAt(w.ax + A[0] * sx + N[0] * (fd - 0.4), w.az + A[1] * sx + N[1] * (fd - 0.4)); } catch(e){} return k === 1 || k === 2; };
+            const seg0 = seg; const segC = (a, b, f) => { while(b - a > 0.2 && onRd(a)) a += 0.2; while(b - a > 0.2 && onRd(b)) b -= 0.2; if(b - a > 1.2) seg0(a, b, f); };   // 1.2m より短い切れ端は作らない
+            const run = (f) => { segC(s0, Math.min(g0, s1), f); segC(Math.max(g1, s0), s1, f); };
             if(typ < 0.45){   // ブロック塀（コンクリートブロック 3〜6 段・笠木）
               const bc = fr(hbld * 3.1) < 0.6 ? [0.66, 0.66, 0.64] : [0.74, 0.70, 0.62], hh = 0.8 + Math.floor(fr(hb * 5.7) * 3) * 0.2;
               run((a, b) => { box(a, b, gY - 0.1, gY + hh, fd, fd + 0.12, bc, true);
                 for(let y = gY + 0.2; y < gY + hh - 0.05; y += 0.2) box(a, b, y - 0.006, y + 0.006, fd - 0.003, fd + 0.123, mix(bc, [0, 0, 0], 0.25), false);
                 box(a - 0.02, b + 0.02, gY + hh, gY + hh + 0.05, fd - 0.02, fd + 0.14, mix(bc, [1, 1, 1], 0.25), false); });
-              for(const gx of [g0, g1]) if(gx > s0 && gx < s1) box(gx - 0.14, gx + 0.14, gY - 0.1, gY + hh + 0.25, fd - 0.02, fd + 0.26, mix(bc, [0, 0, 0], 0.12), true);   // 門柱
-            } else if(typ < 0.75){   // 生け垣（刈り込んだ低木、高さ 1.0〜1.4m）と足元の縁石
+              for(const gx of [g0, g1]) if(gx > s0 && gx < s1) box(gx - 0.14, gx + 0.14, gY - 0.1, gY + hh + 0.25, fd - 0.14, fd + 0.14, mix(bc, [0, 0, 0], 0.12), true);   // 門柱（v297: 塀の厚みに収める。以前は側溝のふたの上へ出ていた）
+            } else if(typ < 0.75){   // 生け垣（刈り込んだ低木、高さ 1.0〜1.4m）と足元の縁石（v297: 壁から 1.4m 以上ある庭だけ。狭いと室外機に重なった）
               const gc = fr(hb * 2.3) < 0.5 ? [0.20, 0.33, 0.16] : [0.26, 0.38, 0.18], hh = 1.0 + fr(hb * 9.1) * 0.4;
               run((a, b) => { box(a, b, gY - 0.05, gY + 0.18, fd - 0.05, fd + 0.45, [0.62, 0.62, 0.60], true);
-                box(a + 0.05, b - 0.05, gY + 0.18, gY + hh, fd, fd + 0.42, gc, true);
-                box(a + 0.1, b - 0.1, gY + hh, gY + hh + 0.08, fd + 0.05, fd + 0.37, mix(gc, [0.5, 0.6, 0.3], 0.25), false); });
+                into(HG, () => { box(a + 0.05, b - 0.05, gY + 0.18, gY + hh, fd, fd + 0.42, gc, true);       // v297: 葉の模様（以前は模様の無い緑の箱）
+                  box(a + 0.1, b - 0.1, gY + hh, gY + hh + 0.08, fd + 0.05, fd + 0.37, mix(gc, [0.5, 0.6, 0.3], 0.25), false); }); });
             } else {   // 低いブロックの上にアルミのフェンス（縦格子）
               const bc = [0.70, 0.70, 0.68], fc = fr(hbld * 4.4) < 0.5 ? [0.28, 0.26, 0.24] : [0.72, 0.72, 0.70];
               run((a, b) => { box(a, b, gY - 0.1, gY + 0.4, fd, fd + 0.12, bc, true); panel(0, a + 0.02, b - 0.02, gY + 0.4, gY + 1.2, fd + 0.06, fc);
                 box(a, b, gY + 1.17, gY + 1.22, fd + 0.03, fd + 0.09, fc, true); });
+            }
+            /* v297: 家の壁ぎわの鉢植え（2〜4 個）と、門柱の郵便受け・表札。実際の家は玄関先や壁ぎわに鉢植えを並べ、門柱に郵便受けがある。
+               鉢は壁から 0.3m（塀より内側・道路から離す）、壁の端寄り（真ん中の玄関の前はふさがない）。植物は生け垣と同じ葉の模様 */
+            if(STREETK && POTS && L >= 3.5){
+              const np = 2 + Math.floor(fr(hb * 3.9) * 3), side = fr(hb * 5.1) < 0.5 ? 1 : -1, sb = side > 0 ? 0.35 : L - 0.35;
+              for(let i = 0; i < np; i++){ const sc = sb + side * i * 0.45 * (0.9 + 0.2 * fr(hb * 7 + i)), r1 = 0.11 + 0.06 * fr(hb * 11 + i * 3), hp = r1 * 1.6, dd = 0.3 + r1;
+                if(sc < 0.25 || sc > L - 0.25 || dd + r1 > fd - 0.3) continue;
+                { let k1 = 0, k2 = 0; const px = w.ax + A[0] * sc, pz = w.az + A[1] * sc; try { k1 = Car.kindAt(px + N[0] * dd, pz + N[1] * dd); k2 = Car.kindAt(px + N[0] * (dd + 0.9), pz + N[1] * (dd + 0.9)); } catch(e){} if(k1 === 1 || k1 === 2 || k2 === 1 || k2 === 2) continue; }
+                const pv = fr(hb * 13 + i), pc2 = pv < 0.5 ? [0.52, 0.35, 0.26] : pv < 0.8 ? [0.27, 0.27, 0.28] : [0.64, 0.63, 0.60];
+                box(sc - r1, sc + r1, gY, gY + hp, dd - r1, dd + r1, pc2, false); box(sc - r1 - 0.015, sc + r1 + 0.015, gY + hp - 0.04, gY + hp, dd - r1 - 0.015, dd + r1 + 0.015, mix(pc2, [0, 0, 0], 0.15), false);   // 鉢と縁
+                const lr = r1 * (1.1 + 0.6 * fr(hb * 17 + i)), lh = r1 * (1.2 + 2.0 * fr(hb * 19 + i)), lc = [0.24 + 0.06 * fr(hb * 29 + i), 0.36, 0.18];
+                into(HG, () => { box(sc - lr, sc + lr, gY + hp, gY + hp + lh * 0.7, dd - lr, dd + lr, lc, false); box(sc - lr * 0.7, sc + lr * 0.75, gY + hp + lh * 0.7, gY + hp + lh, dd - lr * 0.65, dd + lr * 0.7, lc, false); });
+              }
+              if(typ < 0.45){ const gx = g0 > s0 ? g0 : g1, mc = fr(hb * 31) < 0.5 ? [0.24, 0.24, 0.25] : [0.74, 0.70, 0.62], hhh = 0.8 + Math.floor(fr(hb * 5.7) * 3) * 0.2;
+                box(gx - 0.17, gx + 0.17, gY + hhh - 0.05, gY + hhh + 0.22, fd + 0.14, fd + 0.20, mc, true);                          // 郵便受け
+                box(gx - 0.09, gx + 0.09, gY + hhh + 0.02, gY + hhh + 0.10, fd + 0.20, fd + 0.21, [0.86, 0.84, 0.78], false); }       // 表札
             }
           }
         }
@@ -13325,8 +13376,29 @@ const WallDetail = (() => {
     if(pp[1].length) mk(pp[1], pc[1], pu[1], glassMat(), false);
     if(pp[2].length) mk(pp[2], pc[2], pu[2], doorMat(), false);
     if(pp[3].length) mk(pp[3], pc[3], pu[3], bannerMat(), false);
+    if(HG.p.length) mk(HG.p, HG.c, null, yardHedgeMat(), true);
     grp2.matrixAutoUpdate = false;
     return grp2;
+  }
+  /* v297: 庭の生け垣・鉢植えの材質。大通りの植え込み（hedgeMat）と同じ葉の絵を世界座標で 3 方向から貼るが、8m ごとに赤い新芽にする所は無し（1 本の生け垣が途中で色が変わって見えた） */
+  let yhM = null;
+  function yardHedgeMat(){
+    if(yhM) return yhM;
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    m.customProgramCacheKey = () => "yardHedge296";
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uHT = { value: HEDGE_TEX };
+      sh.vertexShader = "varying vec3 vHW; varying vec3 vHN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vHW = (modelMatrix * vec4(transformed, 1.0)).xyz; vHN = normalize(mat3(modelMatrix) * objectNormal);");
+      sh.fragmentShader = "uniform sampler2D uHT; varying vec3 vHW; varying vec3 vHN;\n" + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        { vec3 bw = pow(abs(vHN), vec3(4.0)); bw /= (bw.x + bw.y + bw.z + 1e-4);
+          vec3 tx = texture2D(uHT, vHW.zy / 1.2).rgb * bw.x + texture2D(uHT, vHW.xz / 1.2).rgb * bw.y + texture2D(uHT, vHW.xy / 1.2).rgb * bw.z;
+          float lum = dot(tx, vec3(0.3, 0.59, 0.11));
+          tx = mix(vec3(lum), tx, 0.7);                                                   // 彩度を落とす（明るい黄緑の模様に見えた）
+          diffuseColor.rgb = tx * 1.45 * mix(vec3(1.0), diffuseColor.rgb / max(0.25, dot(diffuseColor.rgb, vec3(0.33))) * 0.5, 0.25);
+          diffuseColor.rgb *= mix(0.66, 1.0, clamp(vHN.y, 0.0, 1.0)); }`);   // 横は上より暗く
+    };
+    try { Env.patch(m, "leaf"); } catch(e){}
+    return (yhM = m);
   }
   let railM = null, glassM = null;
   function railMat(){   // 縦格子（11cm ごとに 2.5cm の縦桟）
@@ -18990,7 +19062,7 @@ const Bus = (() => {
         BusX.onArrive();
         if(i===D.stops.length-1 && !BusX.on) Snd.after(2500,finish,()=>active&&!st.done&&st.stopI===i);
         if(i===D.stops.length-1 && BusX.on) busAnn("terminal");
-      } else { st.atStop=-1; st.score=Math.max(0, st.score-5); busSay(z ? "停留所の標柱に扉を合わせてください（"+(z.along>0?"あと "+z.along.toFixed(1)+" m 前":Math.abs(z.along).toFixed(1)+" m 行き過ぎ")+"・歩道まで "+z.gap.toFixed(1)+" m）。" : "停留所以外で扉を開けました（-5点）。"); }
+      } else { st.atStop=-1; st.score=Math.max(0, st.score-5); busSay(z ? (z.side>0 ? "バスを停留所の枠の中に入れてください（"+z.sideDir+" "+Math.max(0.1,z.side).toFixed(1)+" m）。" : (z.alongOk || !(z.gap>-0.4 && z.gap<2.4)) ? (z.gap>=2.4 ? "歩道に寄せて止めてください（歩道まで "+z.gap.toFixed(1)+" m）。" : "歩道に寄りすぎています（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）。") : (z.more>0?"扉を開けられる所まで進んでください（あと "+z.more.toFixed(1)+" m・歩道まで "+z.gap.toFixed(1)+" m）。":"停留所を行き過ぎました（"+Math.max(0.1,z.past).toFixed(1)+" m 下がれば開けられます・歩道まで "+z.gap.toFixed(1)+" m）。")) : "停留所以外で扉を開けました（-5点）。"); }
     }
   }
   function closeBranch(){
@@ -19021,7 +19093,27 @@ const Bus = (() => {
     const d=[s.pole[0]-door[0], s.pole[1]-door[1]];
     const along=d[0]*f[0]+d[1]*f[1], gap=d[0]*l[0]+d[1]*l[1];
     if(Math.abs(along)>25 || Math.abs(gap)>8) return null;
-    return {along, gap, ok: along>-3.0 && along<3.0 && gap>-0.4 && gap<2.4};
+    /* v298: 路面の黄色い枠（経路の s.arc−10.65〜+0.95、中心線から ±1.45m）の中に、前扉から中扉まで（乗り降りする所）の車体が入っていれば開けられる。
+       枠は標柱でなく経路に沿って描くので、経路で測る（標柱とは ±1.8m ずれている停留所・曲がった枠がある）。以前の範囲（前扉が標柱 ±3m）も残す */
+    const onPath=(x,z)=>{ let sp=s.arc; for(let k=0;k<3;k++){ const q=pathPt(P,sp), t=pathTan(P,sp), tl=Math.hypot(t.x,t.z)||1; sp+=((x-q.x)*t.x+(z-q.z)*t.z)/tl; }
+      const q=pathPt(P,sp), t=pathTan(P,sp), tl=Math.hypot(t.x,t.z)||1; return [s.arc-sp, ((x-q.x)*t.z-(z-q.z)*t.x)/tl]; };   // [枠の前の線から何 m 手前, 経路の中心線からの横のずれ]
+    const poleS=Math.sign(onPath(s.pole[0],s.pole[1])[1]) || 1;   // 標柱（歩道）のある側
+    const FR0=-0.95, FR1=10.65, HW=1.45, AH=0, TOL_ROAD=0.3, TOL_CURB=0.3; let outR=-9, outC=-9, ahead=-99, behind=-99;   // 横は、車道側・歩道側とも枠から 0.3m まで（車体の横は車輪より外へ出ているので、少しなら縁石の上に出ても車輪は車道）。歩道への寄せは以前どおり「歩道まで」の距離でも見る
+    for(const u of [5.25,4.25,3.25,2.25,1.25,0.25,-0.7]) for(const v of [1.25,-1.25]){ const q=onPath(C.x+f[0]*u+l[0]*v, C.z+f[1]*u+l[1]*v);   // 車体の前の端から中扉の後ろの縁まで、両側を 1m おき（曲がった枠で横が膨らむ所も見る）
+      const o=Math.abs(q[1])-HW; if(Math.sign(q[1])===poleS) outC=Math.max(outC,o); else outR=Math.max(outR,o); ahead=Math.max(ahead, FR0-q[0]); behind=Math.max(behind, q[0]-FR1); }
+    // v298: 歩道側は、枠の線から 0.3m か、標柱から見積もった縁石（標柱の 0.5m 車道側。曲がった停留所では、まっすぐな車体の端が膨らむ分を足す）の近い方まで。枠の線が縁石とほぼ同じ所や、枠が歩道に重なる所で、歩道に乗り上げたまま開けない
+    let sag=0; { const a=s.arc-onPath(C.x-f[0]*0.7, C.z-f[1]*0.7)[0], b=s.arc-onPath(C.x+f[0]*5.25, C.z+f[1]*5.25)[0], A=pathPt(P,a), B=pathPt(P,b), bx=B.x-A.x, bz=B.z-A.z, bl=Math.hypot(bx,bz)||1;
+      for(let k=1;k<4;k++){ const m=pathPt(P,a+(b-a)*k/4); sag=Math.max(sag, Math.abs(((m.x-A.x)*bz-(m.z-A.z)*bx)/bl)); } }
+    const curbTol=Math.min(TOL_CURB, Math.abs(onPath(s.pole[0],s.pole[1])[1])-0.5-HW+sag);
+    for(const u of [-2.25,-3.75,-5.2]){ const q=onPath(C.x+f[0]*u+l[0]*1.25, C.z+f[1]*u+l[1]*1.25), q2=onPath(C.x+f[0]*u-l[0]*1.25, C.z+f[1]*u-l[1]*1.25);   // 中扉より後ろも、歩道側の横だけ見る（斜めに止めて後ろの角が歩道に乗らないように。前後は枠より後ろに出てよい）
+      for(const r of [q,q2]) if(Math.sign(r[1])===poleS) outC=Math.max(outC, Math.abs(r[1])-HW); }
+    const sideR=outR-TOL_ROAD, sideC=outC-curbTol, frAlong=ahead<=AH && behind<=0, inFrame=frAlong && sideR<=0 && sideC<=0, oldOk=along>-3.0 && along<3.0, alongOk=oldOk || inFrame;
+    // 歩道への寄せ: 以前どおり「歩道まで −0.4〜2.4m」。曲がった停留所では車体の向きから測ると負になるので、枠の中（歩道側は上の縁石まで）なら −1.2m まで許す
+    const gapLo=inFrame ? -1.2 : -0.4, gapOk=gap<2.4 && gap>gapLo;
+    // 前へ進めば以前の範囲（標柱 ±3m）に入る時は、横より先に前へ進む案内を出す
+    return {along, gap, gapLo, ok: alongOk && gapOk, alongOk, gapOk, inFrame, side: frAlong && !inFrame && !oldOk && along<=-3.0 ? Math.max(sideR,sideC) : 0, sideDir: sideR>=sideC ? "歩道側へ" : "車道側へ",
+      band: sideR<=0 && sideC<=0 ? [Math.min(-3, along-(AH-ahead)), Math.max(3, along-behind)] : [-3,3],   // 標柱から測った開けられる範囲（前へ x 進むと ahead+x・behind−x・along−x）
+      more: along>=3.0 ? (behind>0 && sideR<=0 && sideC<=0 ? Math.min(behind, along-3.0) : inFrame ? 0 : along-3.0) : 0, past: ahead>AH && along<=-3.0 ? Math.min(ahead-AH, -3.0-along) : 0};
   }
   function finish(){
     st.done=true;
@@ -19088,9 +19180,10 @@ const Bus = (() => {
       const z=zoneInfo();
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
         z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : "停車位置OK — F で扉を開ける") : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
-        (z.along>3 ? "前扉が標柱の横に来るまで あと "+z.along.toFixed(1)+" m" : z.along<-3 ? "行き過ぎ "+(-z.along).toFixed(1)+" m" : "") + (z.gap>2.4 ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
+        (z.side>0 ? "枠の中へ（"+z.sideDir+"）寄せる: "+Math.max(0.1,z.side).toFixed(1)+" m" : z.more>0 && z.gap>-0.4 ? "扉を開けられる所まで あと "+Math.max(0.1,z.more).toFixed(1)+" m" : z.past>0 && z.gap>-0.4 ? "行き過ぎ "+Math.max(0.1,z.past).toFixed(1)+" m" : !z.gapOk && z.gap<0 ? "歩道に寄りすぎ（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 && !(z.side>0) ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
       $("bus-guide").classList.toggle("ok", !!(z && z.ok));
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";
+      { const zb=document.querySelector("#bus-guide .sgzone"), b=z?z.band:[-3,3], l=(50-Math.min(15,b[1])/15*50).toFixed(1), w=((Math.min(15,b[1])-Math.max(-15,b[0]))/15*50).toFixed(1); if(zb && zb.dataset.k!==l+"|"+w){ zb.dataset.k=l+"|"+w; zb.style.left=l+"%"; zb.style.width=w+"%"; } }   // v298: 目安の緑の帯を開けられる範囲に
       // 通過判定
       if(ds < -12 && !st.doors){
         if(need){ st.score=Math.max(0, st.score-40); bdPass(i); busSay(s.name+" を通過してしまいました（-40点・ダイヤ -"+Dia.cfg.PASS_PEN+"点）。"); }
@@ -19144,7 +19237,7 @@ const Bus = (() => {
     const q=pathPt(P,s), t=pathTan(P,s); st.idx=Math.max(0,bi-2); return {x:q.x, z:q.z, yaw:Math.atan2(t.x,t.z)};
   }
   function onRoute(){ return !st.off; }
-  return { init, prep, walkPoles, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
+  return { init, prep, walkPoles, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
 })();
 
 /* ================= v136: バスの上級者モード（BusX） =================
@@ -19405,7 +19498,8 @@ const BusX = (() => {
   function hold(){ return X.on && (X.kneel > 0.05 || X.kneelTgt > 0); }
   const G_ = (t, k, d, alt) => ({ t, k: k || [], d: d || "", alt: !!alt });
   /* 前扉が停留所の標柱の横（前後 ±3.5 m・横 4 m 以内）にあるか（始発は経路の始まりより手前に止まっているので、経路上の距離では判定できない） */
-  function atPole(s){ if(!s.pole) return false; const C = Car.C, fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), lx = Math.cos(C.yaw), lz = -Math.sin(C.yaw);
+  function atPole(s){ if(!s.pole) return false; { const z = Bus.zone && Bus.zone(); if(z && z.inFrame && z.gapOk) return true; }   // v298: 路面の枠の中（扉を開けられる所）も
+    const C = Car.C, fx = Math.sin(C.yaw), fz = Math.cos(C.yaw), lx = Math.cos(C.yaw), lz = -Math.sin(C.yaw);
     const dx = s.pole[0] - (C.x + fx * 4.6 + lx * 1.25), dz = s.pole[1] - (C.z + fz * 4.6 + lz * 1.25), al = dx * fx + dz * fz, gp = dx * lx + dz * lz; return Math.abs(al) < 3.5 && gp > -1.5 && gp < 4; }
   /* v136c: 次の操作（くわしいガイド）。場面ごとの手順の一覧（済んだ所に ✓・今の所を ▶）、変速や発進の途中の段階、今の回転数・速さ・クラッチの状態と助言
      戻り値 { t: 短い案内, k: [[キー, 押し方]], d: 説明, alt: キーを「／」で並べる（どれか）, seq: { name, steps: [{ t, done }] }, live: [文, 色] } */
@@ -23151,13 +23245,25 @@ function tick(dt){
     if(old<=jp && S.pos>jp){ if(st===2 && S._redLine===sg){ S.score=Math.max(0,S.score-50); setSubtitle("赤信号を越えました（-50点）。"+redPlace(sg)); } S._redLine=null; S.sigIndex++; }
   }
   $("siglamp").className="siglamp "+stCls; setT("signal-text", stTxt); setT("signal-distance", dTxt);
-  const ds=S.cum[S.stopIndex]-S.pos; setT("distance", ds<50?Math.max(-9.9,ds).toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds)); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
-  { const sg=$("stopguide"); const z=doorZone(); const inZone=ds>=z[0] && ds<=z[1];
+  const ds=S.cum[S.stopIndex]-S.pos; setT("distance", ds<=-10&&VEH().jr?Math.round(ds):ds<50?Math.max(-9.9,ds).toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds)); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
+  if(!VEH().jr){ const sg=$("stopguide"); const z=doorZone(); const inZone=ds>=z[0] && ds<=z[1];   // v298: 路面電車の案内・目安の帯は以前のまま
+    if(sg._tgt){ sg._tgt.remove(); sg._z2.remove(); sg._tgt=sg._z2=null; const z1=sg.querySelector(".sgzone"); if(z1){ z1.removeAttribute("style"); delete z1.dataset.k; } $("sgmark").style.opacity=""; }
     setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?"ホーム内です。ドアを開けられます（D）"+(Math.abs(ds)>1?"　目標まで "+ds.toFixed(1)+" m":""):"ホーム内（停止目標まで "+ds.toFixed(1)+" m）") : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m" : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ");
     sg.classList.toggle("ok", inZone && !S.doorOpen);
     $("sgmark").style.left = (50 - Math.max(-15, Math.min(15, ds)) / 15 * 50) + "%"; }
+  else { const sg=$("stopguide"); const Z=doorZones(), inZone=doorIn(ds,Z), ahead=doorAhead(ds,Z), onPlat=!!Z.plat && ds>=Z.plat[0] && ds<=Z.plat[1];   // onPlat: 編成全体がホームの中（ホームの長さが分かる駅だけ）
+    setT("sgtxt", S.phase==="pull" ? (inZone && S.speed<0.4 ? "引上線に停車。D で運転台を交換します" : "引上線の停止目標まで "+Math.max(0,ds).toFixed(1)+" m") : S.doorOpen ? "停車中" : ds>60 && (!inZone || S.speed>=15) && !(VEH().jr && S.speed<0.4 && ahead!==null && ahead<=120) ? (VEH().jr ? "次の停車まで "+(ds>=1000?(ds/1000).toFixed(1)+" km":Math.round(ds)+" m")+" ／ ブレーキ目安 "+Math.round(3.6*Math.sqrt(2*((VEH().bdec[Math.round(NB()*0.8)]||2.4)/3.6)*0.8*Math.max(0,ds-15)))+" km/h 以下" : "停止位置: ホーム先端の標識に車両先頭を合わせる") : inZone ? (S.speed<0.4?(onPlat||!VEH().jr?"ホーム内です。":"")+"ドアを開けられます（D）"+(ds>1?"　目標まで "+ds.toFixed(1)+" m":ds<-1?"　目標を "+(-ds).toFixed(1)+" m 過ぎています":""):(onPlat||!VEH().jr?"ホーム内":"ドアを開けられる範囲")+(ds>=0?"（停止目標まで "+ds.toFixed(1)+" m）":"（停止目標を "+(-ds).toFixed(1)+" m 過ぎています）")) : ds>0 ? "停止位置まで "+ds.toFixed(1)+" m"+(S.speed<0.4 && ahead!==null && (VEH().jr || ahead<=60) ? "（ドアを開けられる所まで あと "+Math.max(0.1,ahead).toFixed(1)+" m）" : "") : "停止位置を "+(-ds).toFixed(1)+" m 行き過ぎ"+(ahead!==null ? "（ドアを開けられる所まで あと "+Math.max(0.1,ahead).toFixed(1)+" m）" : ""));
+    sg.classList.toggle("ok", inZone && !S.doorOpen);
+    // v298: 目安の帯は以前と同じ ±15m。真ん中の白い線が停止目標、緑が開けられる範囲（2 つある駅は 2 本）、橙の印が先頭（帯の外の時は出さない）
+    const X=v=>50-Math.max(-15,Math.min(15,v))/15*50;
+    if(!sg._tgt){ const bar=sg.querySelector(".sgbar"); if(bar){ const t=document.createElement("i"); t.style.cssText="position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:rgba(255,255,255,.75)"; bar.insertBefore(t, bar.querySelector(".sgmark"));
+      const z2=bar.querySelector(".sgzone").cloneNode(); z2.style.display="none"; z2.dataset.k="-"; bar.insertBefore(z2, t); sg._tgt=t; sg._z2=z2; } }
+    $("sgmark").style.left = X(ds).toFixed(1) + "%"; $("sgmark").style.opacity = Math.abs(ds)<14.5 || inZone ? "" : "0.4";   // 帯の外（15m より遠い）は端に薄く（開けられる範囲の中なら濃く）
+    { const zs=[sg.querySelector(".sgzone"), sg._z2]; Z.forEach((z,k)=>{ const zb=zs[k]; if(!zb) return; const L=z[0]>15 ? 0 : X(z[1]), W=z[0]>15 || z[1]<-15 ? 1.5 : X(z[0])-X(z[1]), kk=(z[1]<-15?100-W:L).toFixed(1)+"|"+W.toFixed(1);   // 帯より遠い範囲は端に細く
+        if(zb.dataset.k!==kk){ zb.dataset.k=kk; zb.style.display=""; zb.style.left=(z[1]<-15?100-W:L).toFixed(1)+"%"; zb.style.width=W.toFixed(1)+"%"; } });
+      if(Z.length<2 && sg._z2 && sg._z2.dataset.k!=="-"){ sg._z2.dataset.k="-"; sg._z2.style.display="none"; } } }
   if(VEH().jr){ _sndS.jr=!VEH().hs; _sndS.kind=VEH().snd||VEH().mk; _sndS.line=(S.route&&S.route.line)||(S.baseKey||"").split("_")[1]; _sndS.speed=Math.min(S.speed,50); _sndS.acc=Math.max(-3,Math.min(3,S.acc)); _sndS.notch=S.doorLock>0 && S.notch>0 ? 0 : S.notch; _sndS.emergency=S.emergency; _sndS.motor=S.motor; _sndS.pos=S.pos; _sndS.hs=!!VEH().hs; _sndS.vk=S.speed; _sndS.pf=S.notch>0 && !(S.doorLock>0)?S.notch/NP():0; _sndS.bf=(S.notch<0&&!S.emergency)?-S.notch/NB():0; _sndS.tun=VEH().hs?JR.playerTun(S.pos):false; _sndS.atc=!!S.atc; _sndS.inside=(S.view==='cab'); Snd.update(dt, _sndS); } else Snd.update(dt, S);
-  if(!S.doorOpen && S.stopIndex<S.stops.length-1 && S.pos > S.cum[S.stopIndex] + 6){
+  if(!S.doorOpen && S.stopIndex<S.stops.length-1 && S.pos > S.cum[S.stopIndex] + Math.max(6, 2.5-doorZone()[0])){   // v298: ホームの中なら停止目標を越えても止まれる
     const passed=S.stops[S.stopIndex].name, tr=TramReq.active(), need=TramReq.need(), why=TramReq.reason();
     if(need) Dia.onPass(S.stopIndex);
     if(tr && need) S.score=Math.max(0,S.score-40);
@@ -23280,8 +23386,48 @@ const CabPA = (() => {
   return {tick,beforeClose,reset};
 })();
 window.__cab={ get S(){ return S; }, VEH:()=>VEH(), doorAction:()=>doorAction(), CabPA, Cab };   // テスト用
-/* ドアを開けられる範囲: 先頭が停止目標の 3.5m 先から、ホーム長−4m 手前まで（ホームの無い電停は 12m 区間） */
-function doorZone(){ const st=S.stops[S.stopIndex]; const pl=(st && st.plat) || 12; return [-3.5, Math.max(6, pl-4)]; }
+/* ドアを開けられる範囲: 先頭が停止目標の 3.5m 先から、ホーム長−4m 手前まで（ホームの無い電停は 12m 区間）
+   v298: 在来線・新幹線は、編成の全体がホームの中（両端から 1m 内側）に収まっていれば、停止目標より手前・先でも開けられる。
+   ホームの範囲: 岡山駅は駅の模型（Walk.platBeside）、ほかは画面に描いたホーム（JR.platformAt・JX.platformAt）、無ければ駅のデータの長さ。分からない駅は前のまま */
+function platSpan(st){
+  if(st._span && st._span.t===S.track) return st._span.v;   // 線路ごとに覚える（停車駅の物は別の経路へ写されることがある）
+  if(!Number.isFinite(st.cen) || !S.track) return null;
+  const inTrack=s=>s>=0 && s<=S.total;
+  // ホームが横にある所を、停車位置の中心から前後へたどる（2m ごと）。線路の左右それぞれで調べ、長い方（隣の線路の向こうのホームは拾わない）
+  const walk=on=>{ let best=null;
+    for(const sd of [1,-1]){ let s0=null; for(let d=0; d<=120 && s0===null; d+=2){ if(on(st.cen-d,sd)) s0=st.cen-d; else if(on(st.cen+d,sd)) s0=st.cen+d; }
+      if(s0===null) continue; let a=s0, b=s0; while(a>s0-520 && on(a-2,sd)) a-=2; while(b<s0+520 && on(b+2,sd)) b+=2;
+      if(!best || b-a>best[1]-best[0]) best=[a, b]; }   // 2m おきに調べた最後のホームの点（本当の端はその先 2m の間）
+    return best; };
+  let span=null;
+  if(S.route?.west){   // JR西日本（広域）: 自分で描いたホーム cen±55m。描く時に 8m おきの点へ内側に丸めるので、両端 8m ずつ控える
+    span=[st.cen-47, st.cen+47];
+  } else if(st.name==="岡山"){   // 岡山駅: 駅の模型のホームの範囲
+    if(Walk.platBeside(0,0)===null) return null;   // 線路のデータがまだ
+    span=walk(s=>{ if(!inTrack(s)) return false; const p=pointAt(s); return Walk.platBeside(p.x,p.z,p.y)===true; });
+  } else if(typeof JR!=="undefined" && JR.platformAt){ let dMax=2.4;   // まず線路の中心から 2.4m まで（ホームの縁が車体の近く）。見つからない駅だけ 3.6m まで   // ほかの駅: 画面に描いたホーム（街の中は OSM の形、外は駅の台。OSM の形で描いた駅は中心がずれていることがある）
+    const plat=(s,sd)=>{ if(!inTrack(s)) return false; const p=pointAt(s), q=pointAt(Math.min(S.total,s+1)), tx=q.x-p.x, tz=q.z-p.z, l=Math.hypot(tx,tz)||1, nx=tz/l*sd, nz=-tx/l*sd;
+      for(let d=1.6; d<=dMax+0.01; d+=0.4){ const x=p.x+nx*d, z=p.z+nz*d; const f=JR.platformAt(x,z,st.name) || (JX.platformAt && JX.platformAt(x,z,st.name,p.y+1,st.ext));
+        if(f && Number.isFinite(f.y) && Math.abs(f.y-p.y)<2.5) return true; } return false; };
+    span=walk(plat); if(!span){ dMax=3.6; span=walk(plat); }
+  }
+  if(!span && !S.route?.west){ const P=st.platLen||st.platformLength; if(P>20) span=[st.cen-P/2, st.cen+P/2]; }   // 描いたホームが見つからない時だけ、駅のデータの長さ
+  if(span){ span=[Math.max(span[0],0), Math.min(span[1],S.total-14)]; if(!(span[1]>span[0])) span=null; }   // 線路の終わり（ATS が止める終端の 12.8m 手前）より先へは広げない
+  st._span={t:S.track, v:span}; return span;
+}
+/* 開けられる範囲の一覧（ds = 停止目標 − 先頭）。1 つ目はいつも以前の範囲。2 つ目がホームの範囲（以前の範囲と重なればつなぐ。
+   離れている駅（岡山など、以前の停止目標がホームの端に近い所）では、間はホームからはみ出すので開けない） */
+function doorZones(){
+  const st=S.stops[S.stopIndex]; const pl=(st && st.plat) || 12; const z=[-3.5, Math.max(6, pl-4)];
+  if(!st || S.phase==="pull" || !VEH().jr || st.boundary || st.virt) return [z];
+  const sp=platSpan(st), L=VEH().len, m=1.0; if(!sp || !(L>0) || sp[1]-sp[0] < L+2*m) return [z];
+  const arc=S.cum[S.stopIndex];   // 先頭 ≤ ホームの先の端 −m、最後部（先頭 − L）≥ 手前の端 +m
+  const n=[arc-(sp[1]-m), arc-(sp[0]+m)-L];
+  const Z=n[0]<=z[1] && n[1]>=z[0] ? [[Math.min(z[0],n[0]), Math.max(z[1],n[1])]] : [z, n]; Z.plat=n; return Z;
+}
+function doorZone(){ const Z=doorZones(); return [Math.min(...Z.map(z=>z[0])), Math.max(...Z.map(z=>z[1]))]; }   // 全体の端（通過の判定など）
+function doorIn(ds,Z){ return (Z||doorZones()).some(z=>ds>=z[0] && ds<=z[1]); }
+function doorAhead(ds,Z){ let r=null; for(const z of (Z||doorZones())) if(z[1]<ds && (r===null || ds-z[1]<r)) r=ds-z[1]; return r; }   // 進めば開けられる所までの距離（無ければ null）
 function doorAction(){
   if(S.phase==="pull" && !S.doorOpen){
     const ds=S.cum[S.stopIndex]-S.pos, z=[-3.5, 6];
@@ -23291,8 +23437,8 @@ function doorAction(){
   }
   if(!S.doorOpen){
     const ds=S.cum[S.stopIndex]-S.pos;
-    const z=doorZone();
-    if(S.speed<0.4 && ds>=z[0] && ds<=z[1]){
+    const Z=doorZones(), ahead=doorAhead(ds,Z);
+    if(S.speed<0.4 && doorIn(ds,Z)){
       if(S.stops[S.stopIndex].boundary || S.stops[S.stopIndex].virt){ finishRide(); return; }
       S.score=Math.min(1000,S.score+Math.max(0,40-Math.abs(ds)*12)); S._openedAt=S.stopIndex; S.doorOpen=true; $("door").textContent="開";
       if(S.mc>0) setMC(0);
@@ -23304,7 +23450,8 @@ function doorAction(){
         const ride=S.route;
         setTimeout(()=>{ if(S.running && S.route===ride) finishRide(); },1500);
       }
-    } else if(S.speed<0.4) setSubtitle(ds>0?"停止位置の手前です（あと"+Math.round(ds)+"m）。":"停止位置を"+Math.round(-ds)+"m 行き過ぎました。");
+    } else if(S.speed<0.4 && !VEH().jr) setSubtitle(ds>0?"停止位置の手前です（あと"+Math.round(ds)+"m）。":"停止位置を"+Math.round(-ds)+"m 行き過ぎました。");   // 路面電車は以前のまま
+    else if(S.speed<0.4) setSubtitle(ahead!==null?(ds>0?"停止位置の手前です":"停止位置を過ぎています")+"（ドアを開けられる所まで あと"+Math.max(0.1,ahead).toFixed(1)+"m）。":"ドアを開けられる所を"+Math.max(0.1,Math.min(...Z.map(z=>z[0]))-ds).toFixed(1)+"m 行き過ぎました。");
     else setSubtitle("走行中はドアを開けられません。");
   } else {
     if(CabPA.beforeClose()) return;   // v149: 岡山では、発車メロディ・発車ベルが鳴ってからドアが閉まる（もう一度 D ですぐ閉める）
@@ -23896,7 +24043,7 @@ const JRWest = (() => {
       if(name&&!used.has(name)&&s-last>60&&end-s>60){defs.push([name,s]);used.add(name);last=s;}
     }
     defs.push([to,end]);
-    const length=VEHICLES[vkey].len, byStop=defs.map(([name,cen])=>({name,cen,arc:cen+length/2,plat:15}));
+    const length=VEHICLES[vkey].len, byStop=defs.map(([name,cen])=>({name,cen,arc:cen+length/2,plat:15,platLen:110}));   // v298: 広域のホームは cen±55m（徒歩の時は 108m 以上。ドアの範囲は platSpan で両端 8m 控える）
     if(byStop.at(-1).arc>=physical.at(-1))return null;
     let nextStop=0;
     const speed=track.map((p,i)=>{
@@ -27818,7 +27965,7 @@ const JR = (() => {
     const V = VEHICLES[vkey], len = V.len, L = def.L, d = def.d, sa = L.i0 * 2, sb = L.i1 * 2, n = L.i1 - L.i0 + 1, total = (n - 1) * 2;
     const arcOf = (s) => d > 0 ? s - sa : sb - s;
     const track = []; for(let k = 0; k < n; k++){ const i = d > 0 ? L.i0 + k : L.i1 - k; track.push([L.p[3*i], L.p[3*i+1], L.p[3*i+2]]); }
-    const stops = def.stops.map(q => { const cen = arcOf(q.s); return { name: q.name, arc: Math.max(len / 2 + 2, Math.min(total - 12, cen + len / 2)), cen, plat: 18 }; });
+    const stops = def.stops.map(q => { const cen = arcOf(q.s); return { name: q.name, arc: Math.max(len / 2 + 2, Math.min(total - 12, cen + len / 2)), cen, plat: 18, platLen: q.plat > 20 ? q.plat : 0 }; });   // v298: platLen = ホームの本当の長さ（ドアを開けられる範囲）
     if(def.farEnd) stops.push({ name: "再現範囲の端", arc: total - 80, cen: total - 80 - len / 2, plat: 18, virt: true });
     // 制限速度: 線区の最高速度 ∧ カーブ（外接円の半径 R から v = √(a·R)）∧ 岡山駅・各駅の構内
     const lim = new Float32Array(n).fill(LLIM[L.key]), K = 25, hs = L.key === "shinkansen";
@@ -30671,6 +30818,8 @@ const JX = (() => {
     const i=Math.max(0,Math.min(path.n-2,Math.floor(c/2)));
     return path.C[i]+(path.C[i+1]-path.C[i])*(c/2-i);
   }
+  /* v298: 同じ駅のホームを作る線（own）の長さ。own でない線の stations の plat は仮の値（170 など） */
+  function ownPlat(name){ let m=0; for(const b of BR.values()) for(const q of b.stations) if(q.name===name && q.own && q.plat>0) m=m?Math.min(m,q.plat):q.plat; return m; }
   function attach(leg,inbound,outbound){
     if(!inbound && !outbound) return leg;
     const T=leg.track, city=mkPath(T);
@@ -30718,7 +30867,7 @@ const JX = (() => {
         while(r-l>1){ const m=(l+r)>>1; if((along(m)-q.s)*dir<=0) l=m; else r=m; }
         const f=(q.s-along(l))/(along(r)-along(l)||1);
         const cen=path.C[l]+(path.C[r]-path.C[l])*f;
-        stops.push({name:q.name,cen,ext:br.key,s:q.s,platformLength:q.plat});
+        stops.push({name:q.name,cen,ext:br.key,s:q.s,platformLength:q.own?q.plat:ownPlat(q.name)});   // v298: own でない線の plat は仮の値なので、ホームを作る線の長さ
       }
     }
     return {...leg,track,speed,stops:stops.sort((x,y)=>x.cen-y.cen),path,refs,ext:true,cityOffset};
@@ -32158,6 +32307,20 @@ const Walk=(()=>{
       }
     }
     // JR の電車が岡山で停まるときの、乗り場の点（そのホームの線路側の縁の近く）
+    /* v298: 線路のこの点（x,z、高さ y = レール面くらい）の横に岡山駅のホームがあるか（運転でドアを開けられる範囲）。
+       ホームの範囲は build・buildLite と同じ（在来線 u −100〜80・島式の反対側の線路は +9.9m、新幹線 u −300〜120）。運転中は build しないので、線路の形から決める */
+    let pbT=null;
+    function platBeside(x,z,y){
+      if(!JR.ready) return null;
+      if(!pbT){ pbT=[];
+        for(const [key,ti,park] of [["sanyo",0,false],["sanyo",1,true],["uno",0,true],["kibi",0,true]]){ const tr=trackFn(key,ti); if(tr) pbT.push({tr,u0:-100,u1:80,park}); }
+        for(const ti of [1,0]){ const tr=trackFn("shinkansen",ti); if(tr) pbT.push({tr,u0:-300,u1:120,park:false}); }
+        if(pbT.length<6){ pbT=null; return null; } }   // 線路の読み込みの途中は覚えない
+      const [u,v]=uvOf(x,z);
+      for(const pl of pbT){ if(u<pl.u0 || u>pl.u1) continue; if(Number.isFinite(y) && Math.abs(pl.tr.y(u)-y)>3) continue;
+        const tv=pl.tr.v(u); if(Math.abs(tv-v)<2.6 || (pl.park && Math.abs(tv+9.9-v)<2.6)) return true; }
+      return false;
+    }
     function platformFor(line,p,t){
       build(); if(!built) return null;
       const [u,v]=uvOf(p.x,p.z); let best=null, bd=4, far=false;
@@ -32233,7 +32396,7 @@ const Walk=(()=>{
       if(gates){ const t=performance.now()/1000, dt=Math.min(0.1,gateT?t-gateT:0); gateT=t; const on=Math.abs(y-YC)<0.8; for(const R of gates) GateKit.update(R,dt,v,u,on,gateSnd); }   // v184: 改札の扉・表示器
       if(escMesh && Math.hypot(u+11,v+26)<140){ escT=performance.now()/1000; escAnim(escT); } setCut(u>-33 && u<11 && v>-81 && v<27.0 && y>YG-1.5); const t=performance.now(); if(cutIn && t-jrT>1000){ jrT=t; jrScan(); } }
     function eastEntrance(){ build(); if(!built) return null; const [x,z]=xzOf(0,31); return {x,z,y:Car.hAt(x,z),yaw:Math.atan2(-N.x,-N.z)}; }
-    return { build, buildLite, floor, walk, ceil, belt, platformFor, faceTrack, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;}, get parked(){return parked;}, get floors(){return floors;}, get gates(){return gates;}, parkTrack, stairAt(x,z,y){ const p=pick(x,z,y); return !!(p&&p.f&&typeof p.f.y==="function"); } };
+    return { build, buildLite, floor, walk, ceil, belt, platformFor, platBeside, faceTrack, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;}, get parked(){return parked;}, get floors(){return floors;}, get gates(){return gates;}, parkTrack, stairAt(x,z,y){ const p=pick(x,z,y); return !!(p&&p.f&&typeof p.f.y==="function"); } };
   })();
 
 
@@ -35185,7 +35348,7 @@ const Walk=(()=>{
     if(on){ if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
     else { ui.hidden=false; document.body.classList.add("walk-active"); W.camY=NaN; updateCam(0.016); refresh(true); } }
   const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
-  return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
+  return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },platBeside(x,z,y){ try { return Station.platBeside(x,z,y); } catch(e){ return null; } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
 /* ---------------- v98: 時刻表を調べる（K キー・「時刻表検索」ボタン。どのモードでも） ----------------
