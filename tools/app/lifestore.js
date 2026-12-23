@@ -727,10 +727,10 @@ const LifeStore = (() => {
     const wins = [["郵便", "#d7261e", -3.0], ["郵便", "#d7261e", -1.2], ["貯金・保険", "#2a7a3e", 0.8]];
     wins.forEach(([lab, colr, x], i) => { const a = box(0.01, 0.55, 1.2, 0, 0, 0, glass); a.rotation.y = Math.PI / 2; a.position.set(x, 1.33, zc - 0.12); a.renderOrder = 2;
       sign("w" + i, 1.15, 0.3, (q, cw, ch) => { q.fillStyle = colr; q.fillRect(0, 0, cw, ch); q.fillStyle = "#fff"; q.beginPath(); q.arc(ch * 0.55, ch / 2, ch * 0.36, 0, 7); q.fill(); fitText(q, String(i + 1), ch * 0.55, ch / 2, ch * 0.6, Math.round(ch * 0.5), colr); fitText(q, lab, (ch * 1.05 + cw) / 2, ch / 2, cw - ch * 1.25, Math.round(ch * 0.46), "#ffffff"); }, x, 2.0, -D + 0.06);
-      staff.push({ x, z:zc - 0.45, yaw:0, seed:Math.floor(rnd() * 900) + 211 + i, sex:rnd() < 0.5 ? "m" : "f" }); box(0.36, 0.26, 0.04, x + 0.35, 1.2, zc - 0.2, darkM); });
+      const sd = Math.floor(rnd() * 900) + 211 + i, sx = rnd() < 0.5 ? "m" : "f"; if(!(i === 2 && h && h.bank === false)) staff.push({ x, z:zc - 0.45, yaw:0, seed:sd, sex:sx }); box(0.36, 0.26, 0.04, x + 0.35, 1.2, zc - 0.2, darkM); });   // 貯金の窓口が閉まっている時は人を置かない
     // お呼び出し番号の表示（窓口の手前の天井から下げる）
     box(1.9, 0.36, 0.08, -1.2, 2.45, zc + 1.25, darkM); for(const x of [-2.0, -0.4]) box(0.02, 0.17, 0.02, x, 2.72, zc + 1.25, steel);
-    sign("num", 1.84, 0.3, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号", cw / 2, ch * 0.27, cw - 8, Math.round(ch * 0.28), "#cfd6dc"); fitText(q, "1 番 ▶ 27   2 番 ▶ 28   3 番 ▶ 105", cw / 2, ch * 0.7, cw - 8, Math.round(ch * 0.36), "#ffb43c"); }, -1.2, 2.45, zc + 1.295, 0, 0.6);
+    const bc = !!(h && h.bank === false); sign(bc ? "numc" : "num", 1.84, 0.3, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号", cw / 2, ch * 0.27, cw - 8, Math.round(ch * 0.28), "#cfd6dc"); fitText(q, bc ? "1 番 ▶ 27   2 番 ▶ 28   3 番 ▶ 受付終了" : "1 番 ▶ 27   2 番 ▶ 28   3 番 ▶ 105", cw / 2, ch * 0.7, cw - 8, Math.round(ch * 0.36), "#ffb43c"); }, -1.2, 2.45, zc + 1.295, 0, 0.6);
     acts.push({ k:"po_win", lab:"郵便の窓口（年賀はがき・年賀状）", x:-2.1, z:zc + 1.05, r:1.0 });
     acts.push({ k:"po_bill", lab:"貯金の窓口（払込票を払う）", x:0.8, z:zc + 1.05, r:0.75 });
     /* 入口の右: 番号札の機械。右の壁: 記載台と、切手・はがき・レターパックの棚。年賀はがきの台 */
