@@ -10642,23 +10642,23 @@ async function loadAll(){
       jget("jr_himeji.json").catch(()=>null),jget("jr_shinkansen_extension.json").catch(()=>null)]);
     const branches=hs?.branches || himeji?.branches?.map(b=>({...b,lanes:himeji.lanes})) || [];
     JX.init({branches:[...(ext?.branches||[]),...branches]});
-    if(JR.ready) buildJRPicker();
+    console.log("T:jx-done");if(JR.ready) buildJRPicker();console.log("T:picker");
   } catch(e){ console.warn("jr ext", e); }   // v102: 再現範囲の外の在来線
-  if(!RailEnv.ready) RailEnv.set();
-  await _memlog("jr");
+  if(!RailEnv.ready) RailEnv.set();console.log("T:railenvset");
+  await _memlog("jr");console.log("T:memlog-jr");
   try { const [bj, pj] = await Promise.all([JP.bus, JP.places]);
     Loc.init(pj, tj); if(bj) Bus.init(bj); const br = await JP.busRoutes; if(br && br.routes) Bus.setRoutes(br.routes); } catch(e){ console.warn("bus/places", e); }
   if(tj){ for(const l of tj.lanes) l.p=null; for(const c of tj.conns) c.p=null; tj.PTS=null; }   // v29: 車線の形は Traffic・Loc の中に作り終えたので、元の JSON の点は捨てる（メモリ）
-  buildRoutePicker(); setupRoute(S.key, true);
+console.log("T:bus-loc");  buildRoutePicker();console.log("T:routepicker"); setupRoute(S.key, true);console.log("T:setupRoute");
   for(const k of Object.keys(bufs)) delete bufs[k];   // v194: loadAll の中の関数（後で走るもの）が bufs を抱えたままで、電線・線路などの元のファイル（約 27MB）が残っていた
   S._bufs = null;   // v80: 読み込んだ元のファイル（地面・電線など）への参照を手放す（使う所は自分で持っている）
   await _memlog("bus_loc_free");
   Prefs.restore();
   await serviceTimesReady;
-  Trams.populate(S.key, S.cum[0]+40, S.vehicle);
+console.log("T:serviceTimes");  Trams.populate(S.key, S.cum[0]+40, S.vehicle);console.log("T:populate");
   if(PMODE !== "walk" && PAGE !== "menu" && JR.ready) Walk.stationLite();   // v243: 岡山駅のホーム（徒歩と同じ形）を運転・ヘリなどでも出す
   await _memlog("end");
-  $("loadbar").style.width="100%"; startGate();
+console.log("T:memlog-end");  $("loadbar").style.width="100%"; startGate();console.log("T:startGate-ret");
 }
 /* v45.2: 開始ボタンは、ほかの部分の読み込み（周りの建物・道路のタイル、遠景の地形タイルの目録と標高、山陽道〔立体交差・PA/SA・街の区間の調整まで〕）が
    終わってから押せるようにする。起動直後に押すと、読み込みが途中のまま始まり、道路や地形が欠けることがあった。
@@ -10678,8 +10678,8 @@ const PlayOv = (() => {
 if(PAGE === "play") PlayOv.mk();
 function playLaunch(){
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
-  try { RailEnv.tick(true); RailEnv.tick(true); } catch(e){ console.warn("railenv", e); }   // v289: 始める前に、読み込んだ物を全部調べ終える
-  applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done();
+  console.log("T:launch");try { RailEnv.tick(true); RailEnv.tick(true); } catch(e){ console.warn("railenv", e); }console.log("T:launch-railenv");   // v289: 始める前に、読み込んだ物を全部調べ終える
+  applyMenu(); PlayOv.hide();console.log("T:click-start"); $("start").click();console.log("T:clicked"); window.__playReady = true; Crumb.ready(); LiteNote.done();
 }
 function goMenuPage(){ try { Prefs.save(); } catch(e){} location.href = "./"; }
 if(PAGE === "play") document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("#restart,#qf-menu"); if(!b) return; e.preventDefault(); e.stopImmediatePropagation(); try { Snd.hush(); } catch(x){} goMenuPage(); }, true);
@@ -36458,10 +36458,10 @@ const Walk=(()=>{
     leaveJR(); Car.stop(); Clock.startWalk(opt && Number.isFinite(opt.clock) ? opt.clock : Number.isFinite(wc) ? wc : undefined); Snd.init(); Snd.hush();
     S.mode="walk"; Snd.init(); S.running=false; $("menu").style.display="none";   // v77: 徒歩用の音（バス・車・扉）を読み込む $("ui").classList.remove("on");
     if(S.car) S.car.visible=false;
-    Trams.clearAll(); Traffic.reset();
-    Station.build();
-    crowd=Peds.crowd(160,{cab:CAB_R}); SC.mesh=Peds.crowd(SC_N); avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true,cab:CAB_A}); avatar.look(0,avatarLook());
-    buildServices(); Bus.walkPoles();
+    Trams.clearAll(); Traffic.reset();console.log("T:walk-pre-station");
+    Station.build();console.log("T:station");
+    crowd=Peds.crowd(160,{cab:CAB_R}); SC.mesh=Peds.crowd(SC_N);console.log("T:crowd"); avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true,cab:CAB_A}); avatar.look(0,avatarLook());
+console.log("T:avatar");    buildServices();console.log("T:services"); Bus.walkPoles();console.log("T:poles");
     const startKind=new URLSearchParams(location.search).get("start");
     const named=stName && !opt?.at ? stationSpot(stName) : null;
     const departing=named?null:services.find(l=>l.kind===startKind && l.stops[0].entry)||
