@@ -4604,7 +4604,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         if(!p){ if(any && (q._bpN = (q._bpN || 0) + 1) >= 5) q._bp = null; else miss++; continue; }   /* 地面が読み込み途中のこともあるので、5 回試してから諦める */ q._bp = { x:p.x, y:p.y, z:p.z, yw }; add++; }
       if(!miss) postBoxDone = true;   // まだ立っていない局があるうちは、近づいた時にまた試す
       if(!add) return; const B = L.filter(q => q._bp), old = postBoxG;   // 形と色は使い回すので、並べ方だけ捨てる
-      if(!postBoxMat){ const red = new THREE.MeshStandardMaterial({ color:0xb3170f, roughness:0.62, metalness:0.05 }), blk = new THREE.MeshStandardMaterial({ color:0x2a2a2a, roughness:0.6 });
+      if(!postBoxMat){ const red = new THREE.MeshStandardMaterial({ color:0xb3170f, roughness:0.62, metalness:0.05, emissive:0x3a0604 }), blk = new THREE.MeshStandardMaterial({ color:0x2a2a2a, roughness:0.6 });
       const body = new THREE.BoxGeometry(0.42, 1.0, 0.42); body.translate(0, 0.62, 0); const cap = new THREE.BoxGeometry(0.48, 0.08, 0.48); cap.translate(0, 1.16, 0); const leg = new THREE.BoxGeometry(0.34, 0.12, 0.34); leg.translate(0, 0.06, 0); const slot = new THREE.BoxGeometry(0.15, 0.05, 0.02); slot.translate(-0.09, 0.96, 0.215); const slot2 = new THREE.BoxGeometry(0.15, 0.05, 0.02); slot2.translate(0.09, 0.96, 0.215);   /* 差し入れ口は横に 2 つ（手紙・はがきと大型・速達） */ const plate = new THREE.PlaneGeometry(0.22, 0.22); plate.translate(0, 0.66, 0.222);
       const pc = document.createElement("canvas"); pc.width = pc.height = 256; { const x = pc.getContext("2d"); x.clearRect(0, 0, 256, 256); x.fillStyle = "#f7f5ef"; x.beginPath(); x.arc(128, 128, 104, 0, Math.PI * 2); x.fill(); x.fillStyle = "#b3170f"; x.font = "bold 170px 'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("〒", 128, 140); }
       const pt = new THREE.CanvasTexture(pc); pt.anisotropy = 4; if(THREE.SRGBColorSpace) pt.colorSpace = THREE.SRGBColorSpace; else pt.encoding = THREE.sRGBEncoding; const wm = new THREE.MeshStandardMaterial({ map:pt, roughness:0.6, transparent:true, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 }); const tp = new THREE.PlaneGeometry(0.2, 0.09); tp.translate(0, 0.38, 0.212); const lp = new THREE.PlaneGeometry(0.4, 0.05); lp.translate(0, 1.02, 0.212); const tc = document.createElement("canvas"); tc.width = 256; tc.height = 128; { const x = tc.getContext("2d"); x.fillStyle = "#f2f0ea"; x.fillRect(0, 0, 256, 128); x.fillStyle = "#333"; x.font = "bold 28px 'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif"; x.textAlign = "center"; x.fillText("取集時刻", 128, 32); x.font = "bold 23px 'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif"; x.fillText("平日 10:00 14:00 17:00", 128, 74); x.fillText("土休日 11:00 17:00", 128, 110); } const tt = new THREE.CanvasTexture(tc); if(THREE.SRGBColorSpace) tt.colorSpace = THREE.SRGBColorSpace; else tt.encoding = THREE.sRGBEncoding; const tm = new THREE.MeshStandardMaterial({ map:tt, roughness:0.7, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 });   /* 取り集め時刻の白い板 */
@@ -4737,11 +4737,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   // v296: 郵便局（郵便窓口の時間の目安。日本郵便の岡山の案内による）: 平日 9:00〜17:00。土日・祝日・12/31〜1/3 は休み。
   // 岡山中央郵便局は平日 19:00・土曜 17:00・日祝 12:30 まで、12/31〜1/3 は短い時間。本当はゆうゆう窓口と ATM はもっと長いが、ゲームでは局の時間にまとめる
   function postOpen(s){ return postOpenAt(s, dayIdx(), tod() / 3600); }
-  function postNext(s){ const d = dayIdx(), t = tod() / 3600; for(let k = 0; k < 8; k++){ if(k === 0 && t >= 9) continue; if(postOpenAt(s, d + k, 9)) return (k === 0 ? "今日" : k === 1 ? "明日（" + mdTxt(mdOf(d + 1)) + "）" : mdTxt(mdOf(d + k))) + "の 9:00"; } return ""; }
+  function postNext(s){ const d = dayIdx(), t = tod() / 3600; for(let k = 0; k < 8; k++){ if(k === 0 && t >= 9) continue; if(postOpenAt(s, d + k, 9)) return (k === 0 ? "今日" : k === 1 ? "明日（" + mdTxt(mdOf(d + 1)) + "）" : dateText(d + k)) + " 9:00"; } return ""; }
   function postOpenAt(s, d, t){ const wd = wdOf(d), q = new Date(DAY0 + d * 86400000), md = (q.getUTCMonth() + 1) * 100 + q.getUTCDate(), big = /岡山中央郵便局/.test(s.name), east = /岡山東郵便局/.test(s.name);   /* 岡山東は平日 19 時・土曜 15 時まで（日本郵便の年末年始の案内） */
     if(md >= 1231 || md <= 103) return big && t >= 9 && t < (md === 101 ? 12.5 : 15); const off = wd === 0 || wd === 6 || holName(d); if(east) return !(wd === 0 || holName(d)) && t >= 9 && t < (wd === 6 ? 15 : 19); return big ? t >= 9 && t < (wd === 0 || holName(d) ? 12.5 : wd === 6 ? 17 : 19) : !off && t >= 9 && t < 17; }
   function postDayOff(s){ const d = dayIdx(), wd = wdOf(d), md = mdOf(d); if(/岡山中央郵便局/.test(s.name)) return false; if(/岡山東郵便局/.test(s.name)) return wd === 0 || !!holName(d) || md >= 1231 || md <= 103; return wd === 0 || wd === 6 || !!holName(d) || md >= 1231 || md <= 103; }
-  const postHours = (s) => /岡山中央郵便局/.test(s.name) ? "平日 9:00〜19:00、土曜 9:00〜17:00、日曜・祝日（1月1日も）は 9:00〜12:30、12月31日・1月2日・1月3日は 9:00〜15:00。貯金の窓口は平日 9:00〜16:00（12月31日〜1月3日は休み）" : /岡山東郵便局/.test(s.name) ? "平日 9:00〜19:00、土曜 9:00〜15:00。日曜・祝日と 12月31日〜1月3日は休み。貯金の窓口は平日 9:00〜16:00" : "平日 9:00〜17:00。土日祝と 12月31日〜1月3日は休み。貯金の窓口は平日 9:00〜16:00";
+  const postHours = (s) => /岡山中央郵便局/.test(s.name) ? "平日 9:00〜19:00、土曜 9:00〜17:00、日曜・祝日（元日を含む）は 9:00〜12:30、12月31日・1月2日・1月3日は 9:00〜15:00。貯金の窓口は平日 9:00〜16:00（12月31日〜1月3日は休み）" : /岡山東郵便局/.test(s.name) ? "平日 9:00〜19:00、土曜 9:00〜15:00。日曜・祝日と 12月31日〜1月3日は休み。貯金の窓口は平日 9:00〜16:00" : "平日 9:00〜17:00。土日祝と 12月31日〜1月3日は休み。貯金の窓口は平日 9:00〜16:00";
   // 貯金・保険の窓口は平日 9:00〜16:00（目安。どの局も土日祝・年末年始は休み）
   function bankDayOff(){ const d = dayIdx(), wd = wdOf(d), md = mdOf(d); return wd === 0 || wd === 6 || !!holName(d) || md >= 1231 || md <= 103; }
   function bankWinOpen(){ const d = dayIdx(), t = tod() / 3600, wd = wdOf(d), md = mdOf(d); return wd !== 0 && wd !== 6 && !holName(d) && !(md >= 1231 || md <= 103) && t >= 9 && t < 16; }
@@ -4756,8 +4756,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(s.kind === "conv" || sup24(s)) return true; const t = ((S.clock % 86400) + 86400) % 86400; return t >= SUP_OPEN[0] && t < SUP_OPEN[1]; }
 
   function enterShop(s){ { const a0 = el("life-ask"); if(a0 && !a0.hidden) return; }
-    if(!shopOpen(s) && s.kind === "post" && atBox(s) && P.inv.some(v => v.id === "nenga_w") && nengaPost(boxDay())){ const n0 = (P.inv.find(v => v.id === "nenga_w") || {}).n || 0; const bd = boxDay(); ask(s.name + (postDayOff(s) ? "は今日は" + (holName(dayIdx()) ? holName(dayIdx()) + "で" : (mdOf(dayIdx()) >= 1231 || mdOf(dayIdx()) <= 103) ? "年末年始で" : "") + "お休みです。" : (((S.clock % 86400) + 86400) % 86400 < 9 * 3600 ? "はまだ開いていません。" : "の今日の窓口は終わりました。")) + (bd > dayIdx() ? "\nこのポストの最後の取り集め（17:00）は終わりました。\n" + mdTxt(mdOf(bd)) + "に出したのと同じ扱いになります。" : "") + "\n目安：" + nengaWhen(mdOf(bd), bd).replace("配達されますが、", "配達されますが、\n") + "。\n書いた年賀状 " + n0 + " 枚を、このポストに出しますか？\n出したあとは取り消せません。", "出す", "やめる", true).then(ok => { if(!ok) return; const b2 = boxDay(); if(!nengaPost(b2) || !P.inv.some(v => v.id === "nenga_w")){ toast("年賀状を出せる期間が終わりました。", 4000); return; } if(nearShop !== s || !atBox(s)){ toast("ポストから離れたので、出しませんでした。", 4000); return; } if(b2 !== bd || shopOpen(s)){ toast("時間が変わったので、もう一度ポストの前で選んでください。", 4000); return; } nengaSend(s.name + "の入口の横のポストに", b2 - dayIdx()); }); return; }
-    if(!shopOpen(s)){ const hn = holName(dayIdx()); toast(s.kind === "clinic" ? s.name + (wdOf(dayIdx()) === 0 || hn || yearEnd(dayIdx()) ? "は今日は休診日です" + (!hn && wdOf(dayIdx()) !== 0 && yearEnd(dayIdx()) ? "（年末年始）" : "") : tod() < 9 * 3600 ? "はまだ診療時間前です" : tod() >= 18 * 3600 || (tod() >= 12.5 * 3600 && (wdOf(dayIdx()) === 4 || wdOf(dayIdx()) === 6)) ? "の今日の診療は終わりました" : "は昼休み中です") + (hn ? "（" + hn + "）" : "") + "。" + "診療時間の目安：" + CL_HOURS + "。" : s.kind === "post" ? s.name + (postDayOff(s) ? "は今日は" + (hn ? hn + "で" : (mdOf(dayIdx()) >= 1231 || mdOf(dayIdx()) <= 103) ? "年末年始で" : "") + "お休みです。" : (((S.clock % 86400) + 86400) % 86400 < 9 * 3600 ? "はまだ開いていません。" : "の今日の窓口は終わりました。")) + (postNext(s) ? "次に開くのは" + postNext(s) + "です。" : "") + "窓口の時間の目安：" + postHours(s) + "。" + (s._bp && P.inv.some(v => v.id === "nenga_w") && nengaPost(boxDay()) ? "書いた年賀状は、入口の横のポストに出せます。" : "") + (P.inv.some(v => v.id === "nenga_w") && !nengaPost(boxDay()) && nengaSale(dayIdx()) && mdOf(dayIdx()) < NY.p0 && mdOf(dayIdx()) > 200 ? "書いた年賀状は " + mdTxt(NY.p0) + "から出せます。" : "") : s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。", s.kind === "post" ? 8000 : 5200); return; }
+    if(!shopOpen(s) && s.kind === "post" && atBox(s) && P.inv.some(v => v.id === "nenga_w") && nengaPost(boxDay())){ const n0 = (P.inv.find(v => v.id === "nenga_w") || {}).n || 0; const bd = boxDay(); ask(s.name + (postDayOff(s) ? "は今日は" + (holName(dayIdx()) ? holName(dayIdx()) + "で" : (mdOf(dayIdx()) >= 1231 || mdOf(dayIdx()) <= 103) ? "年末年始で" : "") + "お休みです。" : (((S.clock % 86400) + 86400) % 86400 < 9 * 3600 ? "はまだ開いていません。" : "の今日の窓口は終わりました。")) + (bd > dayIdx() ? "\nこのポストの今日の取り集めは 17:00 が最後でした。\n" + mdTxt(mdOf(bd)) + "に出したのと同じ扱いになります。" : "") + "\n目安：" + nengaWhen(mdOf(bd), bd).replace("配達されますが、", "配達されますが、\n") + "。\n書いた年賀状 " + n0 + " 枚を、このポストに出しますか？\n出したあとは取り消せません。", "出す", "やめる", true).then(ok => { if(!ok) return; const b2 = boxDay(); if(!nengaPost(b2) || !P.inv.some(v => v.id === "nenga_w")){ toast("年賀状を出せる期間が終わりました。", 4000); return; } if(nearShop !== s || !atBox(s)){ toast("ポストから離れたので、出しませんでした。", 4000); return; } if(b2 !== bd || shopOpen(s)){ toast("時間が変わったので、もう一度ポストの前で選んでください。", 4000); return; } nengaSend(s.name + "の入口の横のポストに", b2 - dayIdx()); }); return; }
+    if(!shopOpen(s)){ const hn = holName(dayIdx()); toast(s.kind === "clinic" ? s.name + (wdOf(dayIdx()) === 0 || hn || yearEnd(dayIdx()) ? "は今日は休診日です" + (!hn && wdOf(dayIdx()) !== 0 && yearEnd(dayIdx()) ? "（年末年始）" : "") : tod() < 9 * 3600 ? "はまだ診療時間前です" : tod() >= 18 * 3600 || (tod() >= 12.5 * 3600 && (wdOf(dayIdx()) === 4 || wdOf(dayIdx()) === 6)) ? "の今日の診療は終わりました" : "は昼休み中です") + (hn ? "（" + hn + "）" : "") + "。" + "診療時間の目安：" + CL_HOURS + "。" : s.kind === "post" ? s.name + (postDayOff(s) ? "は今日は" + (hn ? hn + "で" : (mdOf(dayIdx()) >= 1231 || mdOf(dayIdx()) <= 103) ? "年末年始で" : "") + "お休みです。" : (((S.clock % 86400) + 86400) % 86400 < 9 * 3600 ? "はまだ開いていません。" : "の今日の窓口は終わりました。")) + (postNext(s) ? "次に開くのは" + postNext(s) + " です。" : "") + "窓口の時間の目安：" + postHours(s) + "。" + (s._bp && P.inv.some(v => v.id === "nenga_w") && nengaPost(boxDay()) ? "書いた年賀状は、入口の横のポストに出せます。" : "") + (P.inv.some(v => v.id === "nenga_w") && !nengaPost(boxDay()) && nengaSale(dayIdx()) && mdOf(dayIdx()) < NY.p0 && mdOf(dayIdx()) > 200 ? "書いた年賀状は " + mdTxt(NY.p0) + "から出せます。" : "") : s.name + " は閉まっています（営業時間の目安 " + shopHours(s) + "）。", s.kind === "post" ? 8000 : 5200); return; }
     const door0 = s.kind === "conv" || s.kind === "eat" || s.kind === "drug" || s.kind === "clinic" || s.kind === "post" ? (() => { const p = Walk.life.landing(s.x, s.z); return p ? { x:p.x, y:p.y, z:p.z, yaw:s.yaw } : null; })() : supDoor(s);
     if(!door0) return;
     const pl = s.kind === "eat" ? LifeStore.buildEat(s.et, s.name, { menu:EAT_MENU[s.et], hours:shopHours(s), night:outNight() }) : s.kind === "clinic" ? LifeStore.buildClinic(s.name, { night:outNight(), flu:fluOpen(), hours:"午前 月〜土 9:00〜12:30\n午後 月火水金 15:00〜18:00\n日曜・祝日・年末年始 休診" }) : s.kind === "post" ? LifeStore.buildPost(s.name, { night:outNight(), bank:bankWinOpen(), bankOff:bankDayOff(), hours:/岡山中央郵便局/.test(s.name) ? "平日 9:00〜19:00\n土曜 9:00〜17:00\n日祝 9:00〜12:30\n12/31・1/2・1/3 9:00〜15:00\n貯金 平日 9:00〜16:00\n貯金は 12/31〜1/3 休み" : /岡山東郵便局/.test(s.name) ? "平日 9:00〜19:00\n土曜 9:00〜15:00\n日祝・12/31〜1/3 休み\n貯金 平日 9:00〜16:00" : "平日 9:00〜17:00\n土日祝・12/31〜1/3 休み\n貯金の窓口 平日 9:00〜16:00", nenga:nengaSale(dayIdx()) }) : buildShop(s.kind, s.name); pl.door = door0; pl.shop = s; basket.length = 0; eatOrd = null; clv = null;
@@ -6882,9 +6882,10 @@ function facadeMaterial(kind){
   if(kind==="station"){ t.repeat.set(0.01,0.01); return new THREE.MeshLambertMaterial({map:t, vertexColors:true}); }
   t.repeat.set(0.01,0.01); t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter;
   const m=new THREE.MeshPhongMaterial({map:t, vertexColors:true, shininess:28, specular:0x1a1a1a}); m.userData.kind=kind;
+  m.defaultAttributeValues = { aCap: [255, 255, 255] };   // v296: aCap の無いチャンク（上端で切れる壁が無い）は制限なし
   m.onBeforeCompile=(sh)=>{
     sh.uniforms.uSkyTop=FACADE_UNIFORMS.uSkyTop; sh.uniforms.uSkyHor=FACADE_UNIFORMS.uSkyHor; sh.uniforms.uLM = LANDMARK_U; sh.uniforms.uSkyCube=SkyEnv.U.uSkyCube; sh.uniforms.uSkyK=SkyEnv.U.uSkyK;
-    sh.vertexShader = "attribute float aSpec; attribute float aGH; varying float vSpec; varying float vGH; varying vec3 vSW; attribute float aReal; varying float vReal;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vSpec = aSpec; vGH = aGH; vReal = aReal; vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    sh.vertexShader = "attribute float aSpec; attribute float aGH; varying float vSpec; varying float vGH; varying vec3 vSW; attribute float aReal; varying float vReal; attribute vec3 aCap; varying float vCap; varying vec2 vTop;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vSpec = aSpec; vGH = aGH; vReal = aReal; vCap = aCap.x; vTop = aCap.yz; vSW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     const storefront={shop:0.82,office:0.32,curtain:0.27,apt:0.15,house:0.07,house_old:0.13}[kind]||0;
     sh.uniforms.uStorefront={value:storefront}; sh.uniforms.uRealGain=REAL_GAIN;
     // v156: 窓の下の雨だれ（窓台の両端から下へ流れる汚れの筋）。窓の左右の位置と窓台の高さ（柱間・階の中の位置）は外壁の絵と同じ。z = 1 柱間に 1 つ、2 = 左右対称に 2 つ
@@ -6897,12 +6898,18 @@ function facadeMaterial(kind){
     sh.uniforms.uFacKind={value:({house:0,apt:1,office:2,shop:3}[kind] ?? (["curtain","house_old","warehouse","temple","station"].includes(kind) ? -1 : 4))};
     sh.uniforms.uBlueK={value:["house","house_old","temple","warehouse"].includes(kind)?1.0:0.0};   // v196: 戸建てなどは写真の色の青みをほぼ消す（実際は灰・白・ベージュ・茶が大半）
     sh.uniforms.uRoomTex = ROOM_U.uRoomTex; sh.uniforms.uRoomOn = ROOM_U.uRoomOn; sh.uniforms.uRoomGain = ROOM_U.uRoomGain; sh.uniforms.uRoomPow = ROOM_U.uRoomPow; sh.uniforms.uRoomNight = ROOM_U.uRoomNight; sh.uniforms.uRoomLod = ROOM_U.uRoomLod; RoomTex.load();
-    sh.fragmentShader = "uniform sampler2D uRoomTex; uniform float uRoomOn; uniform float uRoomGain; uniform float uRoomPow; uniform float uRoomNight; uniform float uRoomLod; uniform float uStorefront; uniform vec4 uWinS; uniform float uBlueK; uniform float uWallLift; uniform float uWallAO; uniform float uGlassRefl; uniform float uFacBake; uniform sampler2D uFacVar; uniform float uFacVarOn; uniform float uFacKind; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal;\n" + FROOM_GLSL + sh.fragmentShader
+    sh.fragmentShader = "uniform sampler2D uRoomTex; uniform float uRoomOn; uniform float uRoomGain; uniform float uRoomPow; uniform float uRoomNight; uniform float uRoomLod; uniform float uStorefront; uniform vec4 uWinS; uniform float uBlueK; uniform float uWallLift; uniform float uWallAO; uniform float uGlassRefl; uniform float uFacBake; uniform sampler2D uFacVar; uniform float uFacVarOn; uniform float uFacKind; uniform float uRealGain; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; uniform vec4 uLM[" + (LANDMARKS.length * 4) + "]; varying float vSpec; varying float vGH; varying vec3 vSW; varying float vReal; varying float vCap; varying vec2 vTop;\n" + FROOM_GLSL + sh.fragmentShader
       .replace("#include <map_fragment>", `
         vec2 fuv = vUv; float flr = floor(fuv.y); vec2 frc = fract(fuv);
-        vec2 tuv = vec2(frc.x, flr < 0.5 ? frc.y*0.5 : 0.5 + frc.y*0.5);
+        float capB = step(0.5, flr) * step(vCap - 0.5, flr) * step(vCap, 249.5) + step(flr, 0.5) * step(abs(vCap - 250.0), 0.5);   // 250 = 細く詰めた面の 1 階（扉・窓なし）   // v296: 壁の上端で窓がまるごと入らない階（窓の無い壁。上の階の絵の窓より上の帯で描く）
+        { vec2 gu = vec2(dFdx(fuv.x), dFdy(fuv.x)); float gg = dot(gu, gu); vec2 gs = gg > 1e-12 ? vec2(dot(vec2(dFdx(vTop.x), dFdy(vTop.x)), gu), dot(vec2(dFdx(vTop.y), dFdy(vTop.y)), gu)) / gg : vec2(0.0);
+          float g0 = step(flr, 0.5), uL = floor(fuv.x) + mix(${FTV_WX(kind)[0].toFixed(2)}, 0.0, g0), uR = floor(fuv.x) + mix(${FTV_WX(kind)[1].toFixed(2)}, 1.0, g0); vec2 tL = vTop + gs * (uL - fuv.x), tR = vTop + gs * (uR - fuv.x);   // 1 階は扉・店先が柱間のどこにあるか決まらないので柱間全体
+          float topW = min(min(tL.x, tL.y), min(tR.x, tR.y)) * 0.1;   // v296: 傾いた上端: 窓 1 つ分の左右の端での上端（階）。窓がまるごと入らなければ窓ごと消す
+          if(vTop.x < 254.5 && flr + mix(${FTV_WTOP(kind).toFixed(2)}, 0.85, g0) > topW) capB = 1.0; }   // 1 階も、低い棟・段の所で扉・窓が上で切れるなら壁にする
+        vec2 tuv = vec2(frc.x, (flr < 0.5 && capB < 0.5) ? frc.y*0.5 : 0.5 + mix(frc.y, 0.93, capB)*0.5);
+        ${(kind === "house" || kind === "house_old") ? `if(capB > 0.5) tuv = vec2(${(FTV_WX(kind)[0] * 0.5).toFixed(3)}, 0.5 + frc.y*0.5);   // v296: 戸建ての窓の無い所は、窓の横の壁の縦の並び（下見板の横線が続く）` : ""}
         vec4 tex = textureGrad(map, tuv, dFdx(fuv)*vec2(1.0,0.5), dFdy(fuv)*vec2(1.0,0.5));
-        float glassF = 1.0 - smoothstep(0.3, 0.7, tex.a);
+        float glassF = (1.0 - smoothstep(0.3, 0.7, tex.a)) * (1.0 - capB);
         vec2 cell = floor(fuv);
         vec3 vq = floor(vColor * 255.0 + 0.5) / 255.0;   // v48: 頂点色は補間でわずかに揺れる → そのまま乱数に入れると画素ごとに値が飛んで「ざらざら」に見えた。8 bit に丸めてから使う
         float hh = fract(sin(dot(cell + vec2(vq.r*91.7, vq.b*57.3), vec2(12.9898,78.233)))*43758.5453);
@@ -7013,7 +7020,7 @@ function facadeMaterial(kind){
           if(flr < 0.5) diffuseColor.rgb *= mix(0.70, 1.0, smoothstep(0.0, 0.16, frc.y));
           diffuseColor.rgb *= 0.94 + 0.08 * fract(sin((flr + bk*17.0)*78.233)*43758.5453) * wallF; }
         // v156: 窓台の両端から下へ流れる雨だれの筋（参考: tokyo-platform の外壁の絵）。遠くでは消す
-        if(uWinS.w > 0.5 && flr > 0.5){ float wallF = 1.0 - glassF;
+        if(uWinS.w > 0.5 && flr > 0.5 && capB < 0.5){ float wallF = 1.0 - glassF;
           float xf = uWinS.w > 1.5 ? min(frc.x, 1.0 - frc.x) : frc.x, yb = uWinS.z - frc.y;
           float rw = fract(sin(dot(cell + vec2(bk * 31.0, 3.7), vec2(12.9898, 78.233))) * 43758.5453);
           float fall = smoothstep(0.0, 0.015, yb) * (1.0 - smoothstep(0.04, 0.30 + 0.25 * rw, yb));
@@ -7064,10 +7071,11 @@ function facadeMaterial(kind){
         if(uWallAO > 0.5){ float hgA = max(vGH, 0.0);
           diffuseColor.rgb *= (0.74 + 0.26 * smoothstep(0.0, 2.2, hgA)) * (0.97 + 0.03 * smoothstep(3.0, 12.0, hgA)); }
         // 店名が確認できない区画は、入口・腰壁・シャッターなどの部材で表現する。
-        if(flr<0.5 && vSpec<0.5){
-          float bay=floor(cell.x*0.5), part=(2.0*fract(cell.x*0.5)+frc.x)*0.5;
+        if(flr<0.5 && vSpec<0.5 && capB<0.5){
+          float sfR=step(uStorefront,0.2);   // v296: 住宅（戸建て・古い家・共同住宅）の店先・車庫は柱間 1 つ分（2 つ分だと共同住宅の 1 階が 7m のシャッターで入口が無くなった）
+          float bay=floor(cell.x*0.5), part=mix((2.0*fract(cell.x*0.5)+frc.x)*0.5, frc.x, sfR);
           float rnd=fract(sin((bay*3.71+bk*41.3)*12.9898)*43758.5453);
-          if(rnd<uStorefront){
+          if(rnd<uStorefront && (sfR<0.5 || fract(cell.x*0.5)<0.25)){
             float finish=fract(rnd*11.3+bk*3.16);
             vec3 metal=finish<0.22 ? vec3(0.28,0.31,0.31) : finish<0.55 ? vec3(0.50,0.46,0.41) : vec3(0.65,0.64,0.60);
             vec3 panel=finish<0.30 ? vec3(0.86,0.86,0.84) : finish<0.50 ? vec3(0.80,0.78,0.72) : finish<0.74 ? vec3(0.62,0.63,0.62) : vec3(0.30,0.31,0.32);   // 空き看板の箱（白・アイボリー・銀・濃い灰）
@@ -12771,10 +12779,203 @@ function facadeContU(c, buf, q){
     let cum = 0;
     for(const [s, startK] of chain){
       const S0 = startK === s.ka ? s.A : s.B;
+      for(const t of s.tris){ let mk = FacTop.chain.get(c); if(!mk){ mk = new Uint8Array((c.count / 3) | 0); FacTop.chain.set(c, mk); } mk[(t / 3) | 0] = 1; }   // v296: 続けて付け直した面（横の伸び縮みをしない）
       for(const t of s.tris) for(let kk = 0; kk < 3; kk++){ const i = t + kk, x = o[0] + q[i * 3] * sc, z = o[2] + q[i * 3 + 2] * sc;
         U[i * 2] = Math.max(-32767, Math.min(32767, Math.round((cum + Math.hypot(x - S0[0], z - S0[2])) / mod * 100))); }
       cum += s.len; }
   }
+}
+/* v296: 窓の並びが壁の途中で切れて見えた（屋上・軒の高さが階の途中に来て、いちばん上の階の窓が上だけ切れる）。
+   外壁の「階」（UV の v）は、パイプラインで PLATEAU の高さ÷階数（2.7〜5m に丸める）から数え、v48 で 1 階を地面に合わせてずらしている。
+   そのため壁の上端が階の途中（中心部の建物の約 4 割）になり、窓の上の方が屋上の線で切れていた。読み込んだ時に、ファイルの配列をその場で:
+   1) 建物ごと（同じ色で角がつながる壁）に、いちばん高い「窓を並べてよい高さ」（平らな壁の上端・切妻の壁は軒の高さ）がちょうど階の境になるよう、
+      その建物の階の高さを伸び縮みさせる（階の数が 0.75〜1.45 倍の範囲・1 階分 2.35〜3.7m（住宅）/ 4.6m（その他）。平屋は 0.67〜1.67 倍）。全部の壁を同じ割合にするので、角で窓の高さはそろう
+   2) それでも上端が窓の途中に来る壁（低い棟・切妻の三角の所・伸び縮みの範囲を超える建物）は、その壁の最後のまるごと入る階より上を窓の無い壁にする
+      （頂点ごとの値 aCap = 窓を描く階の数。255 = 制限なし。シェーダーで使う）。倉庫・寺（窓の無い外壁）と 1 階は変えない
+   3) 横も同じく、面ごとに u を壁に沿った位置から付け直し、幅を柱間の整数倍に合わせる（角で窓が縦に切れないように）。?wtop=0 で前のまま */
+function FTV_WTOP(kind){ return { curtain: 0.84, apt: 0.80 }[kind] || 0.72; }   // 上の階の窓（枠を含む）の上端が階の中のどこか（外壁の絵と同じ）
+function FTV_WX(kind){ return { office: [0.12, 0.88], apt: [0.23, 0.77], shop: [0.16, 0.84], house: [0.31, 0.69], house_old: [0.31, 0.70], curtain: [0, 1] }[kind] || [0.26, 0.74]; }   // 上の階の窓（枠込み）の左右の位置
+const _ftvDone = new WeakMap();
+const FacTop = { on: !/[?&]wtop=0/.test(location.search), caps: new WeakMap(), chain: new WeakMap(), t: 0, bld: 0, scaled: 0, faces: 0, capped: 0 };
+window.__FacTop = FacTop;
+function facadeTopV(c, buf, q, geo){
+  if(!FacTop.on) return; const _t0 = performance.now();
+  try { let done = _ftvDone.get(buf); if(!done){ done = new Map(); _ftvDone.set(buf, done); }
+    let cap = done.get(c.uvi); if(cap === undefined){ cap = facadeTopV1(c, buf, q); done.set(c.uvi, cap); }
+    if(cap){ geo.setAttribute("aCap", new THREE.BufferAttribute(cap, 3)); FacTop.caps.set(c, cap); } }   // 頂点ごとに 3 つ: 窓を描く階の数・上端の 2 本の直線の高さ（0.1 階単位。255 = 無し）
+  catch(e){ if(!FacTop.err){ FacTop.err = 1; console.warn("facadeTopV", e); } }
+  finally { FacTop.t += performance.now() - _t0; }
+}
+// v296: 2 つの整数の組をキーにする開番地法の表（Map に大きな数のキーを入れるより速い）
+function pairH(a, b){ let h = Math.imul(a ^ (a >>> 15), 0x2C1B3C6D) ^ Math.imul(b ^ (b >>> 13), 0x297A2D39); h = Math.imul(h ^ (h >>> 16), 0x45D9F3B); return h ^ (h >>> 16); }
+function PairTab(n){ let sz = 1; while(sz < n * 2) sz <<= 1; const A = new Int32Array(sz), B = new Int32Array(sz), V = new Int32Array(sz).fill(-1), M = sz - 1;
+  return { get(a, b){ let h = pairH(a, b) & M; while(V[h] >= 0){ if(A[h] === a && B[h] === b) return V[h]; h = (h + 1) & M; } return -1; },
+    put(a, b, v){ let h = pairH(a, b) & M; while(V[h] >= 0){ if(A[h] === a && B[h] === b) return V[h]; h = (h + 1) & M; } A[h] = a; B[h] = b; V[h] = v; return -1; } }; }
+function facadeTopV1(c, buf, q){
+  const kind = c.mat.slice(7); if(kind === "warehouse" || kind === "temple" || kind === "station") return null;
+  const WTOP = FTV_WTOP(kind), FHMAX = (kind === "house" || kind === "house_old" || kind === "apt") ? 3.7 : 4.6;   // 上の階の窓（枠を含む）の上端が階の中のどこか（外壁の絵と同じ）
+  const n = c.count, nt = (n / 3) | 0; if(nt < 2) return null;
+  const o = c.origin, HAT = (typeof Car !== "undefined" && Car.G) ? (x, z) => Car.hAt(x, z) : null;
+  const U = new Int16Array(buf, c.uvi, n * 2), C = new Uint8Array(buf, c.col, n * 4), sc = c.scale;
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for(let i = 0; i < n; i++){ const x = q[i * 3], z = q[i * 3 + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
+  let g = 10; while(Math.max(x1 - x0, z1 - z0) * sc * g > 16000 && g > 1) g /= 2;   // 頂点の照合の格子（既定 0.1m）
+  let y0 = Infinity; for(let i = 0; i < n; i++) if(q[i * 3 + 1] < y0) y0 = q[i * 3 + 1];
+  const vid = PairTab(n), VI = new Int32Array(n); let NVt = 0;   // 同じ位置の頂点に同じ番号
+  for(let i = 0; i < n; i++){ const a = Math.round((q[i * 3] - x0) * sc * g) * 16384 + Math.round((q[i * 3 + 2] - z0) * sc * g), b = Math.round((q[i * 3 + 1] - y0) * sc * 10);
+    const v = vid.put(a, b, NVt); if(v < 0) VI[i] = NVt++; else VI[i] = v; }
+  // 建物: 同じ色で頂点を共有する三角形のつながり
+  const par = new Int32Array(nt); for(let t = 0; t < nt; t++) par[t] = t;
+  const find = (a) => { while(par[a] !== a){ par[a] = par[par[a]]; a = par[a]; } return a; };
+  const firstT = new Int32Array(NVt).fill(-1);
+  for(let i = 0; i < nt * 3; i++){ const v = VI[i], t = (i / 3) | 0, f = firstT[v]; if(f < 0){ firstT[v] = i; continue; }
+    if(C[f * 4] === C[i * 4] && C[f * 4 + 1] === C[i * 4 + 1] && C[f * 4 + 2] === C[i * 4 + 2]){ const a = find((f / 3) | 0), b = find(t); if(a !== b) par[a] = b; } }
+  // 面: 同じ建物で、辺を共有し向きがほぼ同じ（10°以内）三角形のつながり（以前の区切りの方式は、境目で 1 枚の壁が 2 つに割れた）
+  const NX = new Float32Array(nt), NZ = new Float32Array(nt), ok = new Uint8Array(nt);
+  for(let t = 0; t < nt; t++){
+    const i = t * 9, ax = q[i + 3] - q[i], az = q[i + 5] - q[i + 2], ay = q[i + 4] - q[i + 1], bx = q[i + 6] - q[i], by = q[i + 7] - q[i + 1], bz = q[i + 8] - q[i + 2];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, hl = Math.hypot(nx, nz);
+    if(hl < 1e-9 || Math.abs(ny) > hl * 0.5) continue; ok[t] = 1; NX[t] = nx / hl; NZ[t] = nz / hl;
+  }
+  const par2 = new Int32Array(nt); for(let t = 0; t < nt; t++) par2[t] = t;
+  const find2 = (a) => { while(par2[a] !== a){ par2[a] = par2[par2[a]]; a = par2[a]; } return a; };
+  const edge = PairTab(n);
+  for(let t = 0; t < nt; t++){ if(!ok[t]) continue;
+    for(let kk = 0; kk < 3; kk++){ const a = VI[t * 3 + kk], b = VI[t * 3 + (kk + 1) % 3]; if(a === b) continue; const u = a < b ? edge.put(a, b, t) : edge.put(b, a, t);
+      if(u < 0) continue;
+      if(find(u) === find(t) && NX[u] * NX[t] + NZ[u] * NZ[t] > 0.985){ const r1 = find2(u), r2 = find2(t); if(r1 !== r2) par2[r1] = r2; } } }
+  const FH = new Float32Array(nt), fOf = new Int32Array(nt), fKey = new Int32Array(nt).fill(-1), F = [];
+  for(let t = 0; t < nt; t++){
+    if(!ok[t]){ fOf[t] = -1; continue; }
+    const k = find2(t); let fi = fKey[k]; if(fi < 0){ fi = F.length; fKey[k] = fi; F.push({ b: find(t), u0: Infinity, u1: -Infinity, vt: -Infinity, vb: Infinity, yb: Infinity, vy: 0, xb: 0, zb: 0, tl: -Infinity, tr: -Infinity, f0: Infinity, f1: -Infinity, E: 0, t0: t }); }
+    fOf[t] = fi; const f = F[fi];
+    if(!(FH[f.b] > 0)) for(let a = 0; a < 2; a++){ const ia = t * 3 + a, ib = ia + 1, dv = U[ib * 2 + 1] - U[ia * 2 + 1]; if(Math.abs(dv) > 30){ FH[f.b] = (q[ib * 3 + 1] - q[ia * 3 + 1]) * sc * 100 / dv; break; } }   // 1 階分の高さ（m）
+    for(let kk = 0; kk < 3; kk++){ const j = t * 3 + kk, u = U[j * 2], v = U[j * 2 + 1]; if(u < f.u0) f.u0 = u; if(u > f.u1) f.u1 = u; if(v > f.vt) f.vt = v; if(v < f.vb) f.vb = v; if(q[j * 3 + 1] < f.yb){ f.yb = q[j * 3 + 1]; f.vy = v; f.xb = q[j * 3]; f.zb = q[j * 3 + 2]; } }
+  }
+  if(!F.length) return null;
+  for(let t = 0; t < nt; t++){ const f = F[fOf[t]]; if(!f) continue;
+    for(let kk = 0; kk < 3; kk++){ const j = t * 3 + kk, u = U[j * 2], v = U[j * 2 + 1];
+      if(u <= f.u0 + 15 && v > f.tl) f.tl = v; if(u >= f.u1 - 15 && v > f.tr) f.tr = v;
+      if(v >= f.vt - 3){ if(u < f.f0) f.f0 = u; if(u > f.f1) f.f1 = u; } } }
+  // 窓を並べてよい高さ: 上端が平ら（上端の線が幅の 25% 以上）ならその高さ、切妻・片流れ（上端が尖る・傾く）は両端の低い方（軒）
+  const B = new Float32Array(nt).fill(-1e9), roots = [];
+  for(const f of F){ const w = f.u1 - f.u0; f.E = (f.f1 - f.f0 >= 0.25 * w) ? f.vt : Math.min(f.tl, f.tr);
+    if(w < 30) continue;   // 0.3 柱間より細い面は建物の高さを決めない
+    if(B[f.b] < -1e8) roots.push(f.b); if(f.E > B[f.b]) B[f.b] = f.E; }
+  // 建物ごとの伸び縮み
+  const S = new Float32Array(nt).fill(1); let nS = 0;
+  for(const b of roots){ const T = B[b] / 100; FacTop.bld++; if(T < 0.6) continue;
+    // 階の数は四捨五入を先に、だめなら切り捨て・切り上げ。伸び縮みの後の 1 階分の高さは 2.35m〜（戸建て・共同住宅 3.7m、その他 4.6m、平屋は 5.5m。元がそれより高い建物は元の高さ）まで
+    const fh = FH[b], R0 = Math.round(T); let best = 1;
+    for(const N of [R0, Math.floor(T), Math.ceil(T)]){ if(N < 1) continue; const s = N / T, lo = N === 1 ? 0.67 : 0.75, hi = N === 1 ? 1.67 : 1.45, fmax = N === 1 ? (FHMAX < 4 ? 4.2 : 5.5) : FHMAX;
+      if(s < lo || s > hi) continue; if(fh > 0 && (fh / s < 2.35 || fh / s > Math.max(fmax, fh * 1.05))) continue; best = s; break; }
+    if(Math.abs(best - 1) > 0.004){ S[b] = best; nS++; FacTop.scaled++; } }
+  if(nS) for(let t = 0; t < nt; t++){ const s = S[find(t)]; if(s === 1) continue;
+    for(let kk = 0; kk < 3; kk++){ const j = (t * 3 + kk) * 2 + 1; U[j] = Math.max(-32767, Math.min(32767, Math.round(U[j] * s))); } }
+  // 横も同じ: 面の幅が柱間の整数倍でないと、両端の窓が角で縦に切れていた。また細かく割られた壁は三角形ごとに柱間の始まりがずれ、窓が斜めに欠けていた。
+  // 面ごとに、壁に沿った位置から u を付け直し（左端 = 柱間の境）、柱間の幅を 0.75〜1.33 倍に伸び縮みさせて右端も柱間の境にする。1 柱間に満たない面は窓を真ん中に。
+  // 曲面・多角形の連なりで u を続けて付け直した面（v182）は変えない
+  const MOD = { office: 3.6, apt: 3.6, house_old: 1.8, curtain: 3.2 }[kind] || 2.7;
+  const WX = FTV_WX(kind), WW = WX[1] - WX[0], WG = 1 - WW;   // 上の階の窓（枠込み）の左右の位置
+  const CH = FacTop.chain.get(c); if(CH) for(let t = 0; t < nt; t++) if(CH[t] && F[fOf[t]]) F[fOf[t]].ch = 1;
+  for(let t = 0; t < nt; t++){ const f = F[fOf[t]]; if(!f || f.ch) continue; if(f.tx === undefined){ f.tx = -NZ[t]; f.tz = NX[t]; if(f.tx < -1e-6 || (Math.abs(f.tx) <= 1e-6 && f.tz < 0)){ f.tx = -f.tx; f.tz = -f.tz; } f.s0 = Infinity; f.s1 = -Infinity; }   // u は x（同じなら z）の増える向き（窓台・面格子などの付け物と同じ向き。逆だと 1 階の面格子が扉の上に付いた）
+    for(let kk = 0; kk < 3; kk++){ const i = t * 3 + kk, sv = (q[i * 3] * f.tx + q[i * 3 + 2] * f.tz) * sc; if(sv < f.s0) f.s0 = sv; if(sv > f.s1) f.s1 = sv; } }
+  ftvTrim(F, nt, NX, NZ, q, sc); const BR = ftvBreak(F, fOf, nt, q, U, sc);
+  const NG = ftvFit(F, MOD, WW, WG, BR);
+  for(let t = 0; t < nt; t++){ const f = F[fOf[t]]; if(!f || f.tx === undefined) continue;
+    for(let kk = 0; kk < 3; kk++){ const i = t * 3 + kk, sv = (q[i * 3] * f.tx + q[i * 3 + 2] * f.tz) * sc; U[i * 2] = Math.max(-32767, Math.min(32767, Math.round(((sv - f.s0) * f.su + f.uo) * 100))); } }
+  // 面ごとの「窓を描く階の数」
+  let cap = false;
+  for(const f of F){ FacTop.faces++; const s = S[f.b], E = f.E * s / 100, vt = f.vt * s / 100; if(E < 0.6) continue;
+    // 地面の所の階（v48 で 1 階を地面に合わせられなかった壁は、地面が 2 階以上の所にある）より下は消さない
+    let vg = f.vb * s / 100; if(HAT && FH[f.b] > 0){ const gy = HAT(o[0] + f.xb * sc, o[2] + f.zb * sc); if(isFinite(gy)) vg = Math.max(vg, (f.vy * s / 100) + (gy - (o[1] + f.yb * sc)) * s / FH[f.b]); }
+    let L = Math.floor(E); if(E - L >= WTOP) L++; L = Math.max(1, Math.floor(vg + 0.05) + 1, Math.min(254, L));   // その面の地面の所の階は窓を残す   // その面のいちばん下の階は窓を残す（1 階が地面より上の階から数えてある壁）
+    if(L >= Math.ceil(vt - 0.005)) { f.L = 255; continue; }   // 上の階まで窓がまるごと入る
+    f.L = L; FacTop.capped++; cap = true; }
+  return ftvLines(F, S, U, fOf, nt, n, cap || NG.size > 0, NG);
+}
+
+function ftvTrim(F, nt, NX, NZ, q, sc){
+  // 同じ建物の、すぐ前（0.03〜2.5m）にある平行な壁に端が隠れる面は、見えている幅で窓を並べる（隠れた所に窓の半分が入り、角で切れて見えた）
+  { const byB = new Map();
+    for(const f of F){ if(f.tx === undefined) continue; const t = f.t0; f.nx = NX[t]; f.nz = NZ[t]; f.p = (q[t * 9] * NX[t] + q[t * 9 + 2] * NZ[t]) * sc; let L = byB.get(f.b); if(!L){ L = []; byB.set(f.b, L); } L.push(f); }
+    for(const L of byB.values()){ if(L.length < 2) continue;
+      for(const f of L){ let v0 = f.s0, v1 = f.s1;
+        for(const g of L){ if(g === f || f.nx * g.nx + f.nz * g.nz < 0.985) continue; const d = g.p - f.p; if(d < 0.03 || d > 2.5) continue;
+          if(g.vt < f.vt - 10 || g.vb > f.vb + 15) continue;   // 前の壁が、この面の上から下まで隠す（同じ建物なので階の数え方は同じ）
+          if(g.s0 <= v0 + 0.05 && g.s1 > v0) v0 = Math.min(g.s1, v1); if(g.s1 >= v1 - 0.05 && g.s0 < v1) v1 = Math.max(g.s0, v0); }
+        if(v1 - v0 > 0.3 && (v0 > f.s0 + 0.05 || v1 < f.s1 - 0.05)){ f.s0 = v0; f.s1 = v1; FacTop.hid = (FacTop.hid || 0) + 1; } } } }
+}
+function ftvLines(F, S, U, fOf, nt, n, cap, NG){
+  // 上端が傾く・段になる面（切妻・片流れ・一部だけ低い壁）: 上端の線（頂点の上側の包み）の、左端と右端の 2 本の直線を頂点ごとに渡す。
+  // シェーダーで、窓 1 つ分の左右の端の位置での上端を出し、窓がまるごと入らない窓は（斜めに欠かさず）窓ごと窓の無い壁にする
+  // （点は面ごとに 1 本の配列へ詰め、「u, 上下逆の v」を 1 つの数にして並べ替える。小さな配列を作らない）
+  const nF = F.length, lnM = new Float32Array(nF), lnC = new Int32Array(nF + 1); let nLN = 0, nSl = 0;
+  // 面の両端の上端は、付け直した u で数え直す（元の u は三角形ごとにずれていることがあり、両端を取り違えていた）
+  const A0 = new Float32Array(nF).fill(1e9), A1 = new Float32Array(nF).fill(-1e9), AT = new Float32Array(nF).fill(-1e9), TL = new Float32Array(nF).fill(-1e9), TR = new Float32Array(nF).fill(-1e9);
+  for(let t = 0; t < nt; t++){ const fi = fOf[t]; if(fi < 0) continue; for(let kk = 0; kk < 3; kk++){ const i = t * 3 + kk, u = U[i * 2], v = U[i * 2 + 1]; if(u < A0[fi]) A0[fi] = u; if(u > A1[fi]) A1[fi] = u; if(v > AT[fi]) AT[fi] = v; } }
+  for(let t = 0; t < nt; t++){ const fi = fOf[t]; if(fi < 0) continue; for(let kk = 0; kk < 3; kk++){ const i = t * 3 + kk, u = U[i * 2], v = U[i * 2 + 1]; if(u <= A0[fi] + 15 && v > TL[fi]) TL[fi] = v; if(u >= A1[fi] - 15 && v > TR[fi]) TR[fi] = v; } }
+  for(let fi = 0; fi < nF; fi++){ const m = Math.min(TL[fi], TR[fi]); lnM[fi] = m < AT[fi] - 5 ? m - 2 : 1e9; if(lnM[fi] < 1e9) nLN++; }   // 両端の上端が面のいちばん上より低い面だけ（両端が最上なら上の包みは平ら）。両端の上端より下の頂点は上の包みに入らない
+  if(nLN){ for(let t = 0; t < nt; t++){ const fi = fOf[t]; if(fi < 0) continue; const m = lnM[fi]; if(m >= 1e9) continue; for(let kk = 0; kk < 3; kk++) if(U[(t * 3 + kk) * 2 + 1] >= m) lnC[fi + 1]++; }
+    for(let fi = 0; fi < nF; fi++) lnC[fi + 1] += lnC[fi];
+    const K = new Float64Array(lnC[nF]), fill = lnC.slice(0, nF);
+    for(let t = 0; t < nt; t++){ const fi = fOf[t]; if(fi < 0) continue; const m = lnM[fi]; if(m >= 1e9) continue;
+      for(let kk = 0; kk < 3; kk++){ const i = t * 3 + kk, v = U[i * 2 + 1]; if(v >= m) K[fill[fi]++] = (U[i * 2] + 32768) * 65536 + (32767 - v); } }
+    const HU = new Float64Array(64), HV = new Float64Array(64);
+    for(let fi = 0; fi < nF; fi++){ const a0 = lnC[fi], a1 = lnC[fi + 1]; if(a1 - a0 < 2) continue; const P = K.subarray(a0, a1); P.sort();
+      let h = 0, lu = NaN;
+      for(let j = 0; j < P.length; j++){ const pu = Math.floor(P[j] / 65536) - 32768, pv = 32767 - (P[j] - (pu + 32768) * 65536); if(pu === lu) continue; lu = pu;
+        while(h >= 2 && (HU[h - 1] - HU[h - 2]) * (pv - HV[h - 2]) - (HV[h - 1] - HV[h - 2]) * (pu - HU[h - 2]) >= 0) h--;
+        if(h < 64){ HU[h] = pu; HV[h] = pv; h++; } }
+      if(h < 2) continue;
+      let vt = -1e9, flat = true; for(let j = 0; j < h; j++) if(HV[j] > vt) vt = HV[j]; for(let j = 0; j < h; j++) if(HV[j] < vt - 3){ flat = false; break; }
+      if(flat) continue;   // 上端は平ら（面の切れ方だけの違い）
+      const f = F[fi]; f.l1 = [HU[0], HV[0], (HV[1] - HV[0]) / Math.max(1, HU[1] - HU[0])]; f.l2 = [HU[h - 2], HV[h - 2], (HV[h - 1] - HV[h - 2]) / Math.max(1, HU[h - 1] - HU[h - 2])]; FacTop.sloped = (FacTop.sloped || 0) + 1; nSl++; } }
+  let out = null;
+  if(cap || nSl){ out = new Uint8Array(n * 3).fill(255);
+    for(let t = 0; t < nt; t++){ const f = F[fOf[t]]; if(!f || (f.L === undefined || f.L >= 255) && !f.l1 && !NG.has(f)) continue; const cp = f.L !== undefined && f.L < 255 ? f.L : NG.has(f) ? 250 : 255;   // 250 = 1 階だけ扉・窓なし
+      for(let kk = 0; kk < 3; kk++){ const i = t * 3 + kk; out[i * 3] = cp;
+        if(f.l1){ const u = U[i * 2], a = f.l1[1] + f.l1[2] * (u - f.l1[0]), b = f.l2[1] + f.l2[2] * (u - f.l2[0]);
+          out[i * 3 + 1] = Math.max(0, Math.min(254, Math.round(a / 10))); out[i * 3 + 2] = Math.max(0, Math.min(254, Math.round(b / 10))); } } } }
+  return out;
+}
+function ftvBreak(F, fOf, nt, q, U, sc){
+  // 上端が段で下がる面の段の位置（壁に沿った位置）: 途中の頂点の列に「その面の高い上端」と「隣の列の上端（低い棟の上端）」の両方がある所
+  const BC = new Map(); for(let fi = 0; fi < F.length; fi++){ const f = F[fi]; if(f.tx !== undefined && Math.min(f.tl, f.tr) < f.vt - 30 && Math.max(f.tl, f.tr) >= f.vt - 5) BC.set(fi, []); }   // 一方の端は高い上端（切妻は両端が低いので除く）
+  if(!BC.size) return null; const BR = new Map();
+  for(let t = 0; t < nt; t++){ const fi = fOf[t]; if(fi < 0) continue; const B = BC.get(fi); if(!B) continue; const f = F[fi];
+    for(let kk = 0; kk < 3; kk++){ const i = t * 3 + kk; B.push(Math.round((q[i * 3] * f.tx + q[i * 3 + 2] * f.tz) * sc * 20), U[i * 2 + 1]); } }
+  for(const [fi, B] of BC){ const col = new Map();
+    for(let i = 0; i < B.length; i += 2){ let c = col.get(B[i]); if(!c){ c = []; col.set(B[i], c); } c.push(B[i + 1]); }
+    if(col.size < 3) continue; const ks = [...col.keys()].sort((a, b) => a - b), mx = ks.map(k => Math.max(...col.get(k)));
+    let br;
+    for(let j = 1; j < ks.length - 1 && br === undefined; j++){ const c = col.get(ks[j]);
+      for(const [side, other] of [[j + 1, j - 1], [j - 1, j + 1]]){   // 右（左）が低い棟
+        if(Math.abs(mx[other] - mx[j]) > 5 || mx[j] - mx[side] < 30) continue;
+        if(c.some(v => Math.abs(v - mx[side]) <= 5)){ br = ks[j] / 20; break; } } }
+    if(br !== undefined) BR.set(F[fi], br); }
+  return BR;
+}
+function ftvFit(F, MOD, WW, WG, BR){
+  const NG = new Set();
+  for(const f of F){ if(f.tx === undefined) continue; const W = (f.s1 - f.s0) / MOD; f.su = 1 / MOD; f.uo = 0;
+    if(W < 0.95){   // 1 柱間に満たない面: 窓がまるごと入るなら（少し縮めても）真ん中に、入らないなら窓と窓の間の壁だけを見せる（窓が角にくっついたり半分に切れたりしないように）
+      let k = 0;
+      for(const kk of [1, 1.15, 1.3, 1.45, 1.6, 1.8, 2.0]) if(W * kk >= WW + 0.08 && W * kk < 0.99 && (kk <= 1.6 || WW * MOD / kk >= 0.85)){ k = kk; break; }   // 1.6 倍より細くするのは、窓の幅が 0.85m 以上残る時だけ（共同住宅などの細い出っ張り）
+      if(k){ f.su = k / MOD; f.uo = 0.5 - W * k / 2; if(k > 1.6) NG.add(f); continue; }   // 1.6 倍より細くした面は 1 階の扉・窓が詰まるので 1 階は壁に
+      for(const kk of [1, 0.9, 0.8, 0.7, 0.6]) if(W * kk <= WG - 0.04){ k = kk; break; }
+      if(k){ f.su = k / MOD; f.uo = 1 - W * k / 2; continue; }
+      f.uo = 0.5 - W / 2; continue; }
+    let done = false;
+    const br = BR ? BR.get(f) : undefined;
+    if(br !== undefined){   // 上端が段で下がる面（高い所と低い棟が一続き）: 段の所も柱間の境にする（1 階の扉・窓が段の角で切れないように）
+      const W1 = (br - f.s0) / MOD; let best = 0.13, bk = 0;
+      for(const N of [Math.round(W), Math.floor(W), Math.ceil(W)]){ const k = N / W; if(N < 2 || k < 0.75 || k > 1.33) continue;
+        const N1 = Math.round(W1 * k), e = Math.abs(W1 * k - N1); if(N1 >= 1 && N1 < N && e < best){ best = e; bk = k; } }
+      if(bk){ f.su = bk / MOD; done = true; FacTop.brk = (FacTop.brk || 0) + 1; } }
+    if(!done) for(const N of [Math.round(W), Math.floor(W), Math.ceil(W)]){ if(N < 1) continue; const k = N / W; if(k >= 0.75 && k <= 1.33){ f.su = k / MOD; break; } } }
+  for(const f of F) if(f.tx !== undefined && isFinite(f.u0)) f.uo += Math.floor(f.u0 / 100);   // 柱間の番号は元のまま（店先のシャッターなどの選び方が変わらないように）
+  return NG;
 }
 /* v55: 屋上の作り込み。平らな屋根（航空写真の屋根）の外周に立ち上がり（パラペット: 高さ 0.6〜1.1m・厚さ 0.25m、上に笠木）、
    中層以上の屋上に室外機・キュービクル・塔屋（エレベーターの機械室）・高置水槽を置く。読み込んだ屋根の三角形から画面側で作る（データは変えない）。
@@ -13060,7 +13261,7 @@ const WallDetail = (() => {
   // 1 つのチャンクの外壁の四角形を取り出す
   function extract(e){
     const { c, q, buf } = e, sc = c.scale, o = c.origin, n = c.count;
-    const U = new Int16Array(buf, c.uvi, n * 2), C = new Uint8Array(buf, c.col, n * 4);
+    const U = new Int16Array(buf, c.uvi, n * 2), C = new Uint8Array(buf, c.col, n * 4), CAP = FacTop.caps.get(c);
     const W = new Map(), P = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
     for(let t = 0; t + 2 < n; t += 3){
       for(let k = 0; k < 3; k++){ const i = t + k; P[k][0] = o[0] + q[i * 3] * sc; P[k][1] = o[1] + q[i * 3 + 1] * sc; P[k][2] = o[2] + q[i * 3 + 2] * sc; }
@@ -13079,8 +13280,11 @@ const WallDetail = (() => {
       if(ax > bx || (ax === bx && az > bz)){ [ax, bx] = [bx, ax]; [az, bz] = [bz, az]; [uA, uB] = [uB, uA]; }
       const ci = (t) * 4, key = Math.round(ax * 5) + "," + Math.round(az * 5) + "," + Math.round(bx * 5) + "," + Math.round(bz * 5) + "," + C[ci] + "," + C[ci + 1] + "," + C[ci + 2];
       let w = W.get(key);
-      if(!w){ w = { ax, az, bx, bz, y0, y1, fh, base, uA, uB, r: C[ci], g: C[ci + 1], b: C[ci + 2], a: C[ci + 3], nx: 0, nz: 0, kind: e.kind }; W.set(key, w); }
-      else { w.y0 = Math.min(w.y0, y0); w.y1 = Math.max(w.y1, y1); }
+      const cp = CAP ? CAP[t * 3] : 255;
+      const wl = Math.hypot(bx - ax, bz - az) || 1; let yA = -1e9, yB = -1e9;   // v296: 壁の両端（0.3m 以内）の頂点のいちばん高い所
+      for(let k = 0; k < 3; k++){ const d = ((P[k][0] - ax) * (bx - ax) + (P[k][2] - az) * (bz - az)) / wl; if(d < 0.3) yA = Math.max(yA, P[k][1]); if(d > wl - 0.3) yB = Math.max(yB, P[k][1]); }
+      if(!w){ w = { ax, az, bx, bz, y0, y1, fh, base, uA, uB, r: C[ci], g: C[ci + 1], b: C[ci + 2], a: C[ci + 3], nx: 0, nz: 0, kind: e.kind, cap: cp, yA, yB }; W.set(key, w); }
+      else { w.y0 = Math.min(w.y0, y0); w.y1 = Math.max(w.y1, y1); w.cap = Math.min(w.cap, cp); w.yA = Math.max(w.yA, yA); w.yB = Math.max(w.yB, yB); }
     }
     const walls = [...W.values()];
     // 建物ごとの輪（端点がつながる、同じ色の壁）で外側を決める
@@ -13180,7 +13384,9 @@ const WallDetail = (() => {
       const wc = wallColor(w.r, w.g, w.b, w.a, w.kind), kind = w.kind, fh = w.fh;
       const hb = H(Math.round(w.ax * 3) + w.r * 0.37, Math.round(w.az * 3) + w.b * 0.53);   // 壁ごとの乱数
       const hbld = H(w.r * 1.3 + w.g * 0.7, w.b * 2.1 + Math.round(w.y1));                 // 建物ごと（同じ色・高さ）
-      const top = w.y1, base = w.base, nF = Math.floor((top - base) / fh + 0.15);
+      const top = w.y1, base = w.base, nF = Math.floor((top - base) / fh + 0.15), wTop = w.cap < 255 ? Math.min(top, base + w.cap * fh) : top;
+      const SFK = { shop: 0.82, office: 0.32, curtain: 0.27, apt: 0.15, house: 0.07, house_old: 0.13 }[kind] || 0, wbk = fr(Math.sin((w.r / 255 * 91.7 + w.g / 255 * 13.1) * 12.9898 + (w.b / 255 * 57.3) * 78.233) * 43758.5453);   // シェーダーの店先の判定と同じ乱数
+      const tA = w.yA > w.y0 + 1.5 ? Math.min(top, w.yA) : top, tB = w.yB > w.y0 + 1.5 ? Math.min(top, w.yB) : top, topAt = (sv) => tA + (tB - tA) * Math.max(0, Math.min(1, sv / Math.max(w.len, 1e-3)));   // 端の頂点が下の角だけ（壁が細かく割られた所）はその端を壁の上端とみなす   // v296: 壁の両端の上端から、その位置の上端（傾いた上端の壁）   // v296: 窓の無い上の帯（aCap）には窓台・ベランダを付けない
       const sAt = u => (u - w.uA) / (w.uB - w.uA) * L;                                     // u（柱間）→ 壁に沿う m
       const uLo = Math.min(w.uA, w.uB), uHi = Math.max(w.uA, w.uB), bayW = L / Math.max(uHi - uLo, 1e-3);
       const bays = []; for(let u = Math.ceil(uLo); u < uHi - 0.999; u++){ const s0 = sAt(u), s1 = sAt(u + 1); bays.push([Math.min(s0, s1), Math.max(s0, s1), u]); }
@@ -13200,9 +13406,11 @@ const WallDetail = (() => {
         box(0, L, gY - 0.05, gY + 0.35, 0.0, 0.025, mix(wc, [0.18, 0.18, 0.19], 0.55), false);
       // 雨どい（竪樋）: 壁の片方の端
       if(kind !== "temple" && kind !== "curtain" && L > 3.5 && hb < 0.55 && top - gY < 45){
-        const ps = hb < 0.27 ? 0.22 : L - 0.22, pc = kind === "house_old" ? [0.30, 0.27, 0.24] : hb < 0.4 ? mix(wc, [0.5, 0.5, 0.5], 0.45) : [0.70, 0.70, 0.68];
-        box(ps - 0.05, ps + 0.05, gY, top - 0.15, 0.04, 0.14, pc, false);
-        for(let y = gY + 1.6; y < top - 0.5; y += 2.2) box(ps - 0.07, ps + 0.07, y, y + 0.04, 0, 0.15, METAL, false);
+        let ps = hb < 0.27 ? 0.22 : L - 0.22; const pc = kind === "house_old" ? [0.30, 0.27, 0.24] : hb < 0.4 ? mix(wc, [0.5, 0.5, 0.5], 0.45) : [0.70, 0.70, 0.68];
+        // v296: 柱間の境（窓と窓の間）に寄せる。壁の端が柱間の途中だと、雨どいが窓の前を通っていた
+        if(FacTop.on && Math.abs(w.uB - w.uA) > 0.05){ const ur = Math.round(w.uA + (w.uB - w.uA) * ps / L), s2 = (ur - w.uA) / (w.uB - w.uA) * L; ps = s2 < 0.3 ? (s2 > -0.3 ? 0.22 : NaN) : s2 > L - 0.3 ? (s2 < L + 0.3 ? L - 0.22 : NaN) : s2; }   // 壁の端が柱間の境なら端に（窓は端から離れている）
+        if(ps === ps){ const tp = topAt(ps); box(ps - 0.05, ps + 0.05, gY, tp - 0.15, 0.04, 0.14, pc, false);
+          for(let y = gY + 1.6; y < tp - 0.5; y += 2.2) box(ps - 0.07, ps + 0.07, y, y + 0.04, 0, 0.15, METAL, false); }
       }
       if(kind === "apt"){
         const balc = L >= 5 && nF >= 3 && L >= 0.55 * w.maxLen && hbld < 0.9;
@@ -13211,7 +13419,7 @@ const WallDetail = (() => {
         // 狭い面・短い面: 外壁の絵に描いた手すりの帯の所に、浅い（0.5m）手すり壁を立体で（前 1.2m が空いている時）
         if(!free && L >= 3 && nF >= 2 && hbld < 0.9){ shallow = true; for(const f of [0.25, 0.75]){ const x = w.ax + A[0] * L * f, z = w.az + A[1] * L * f; if(blocked(w, x, z, 1.2, base + fh * 1.5)){ shallow = false; break; } } }
         if(shallow){ const slabC = mix(wc, [0.93, 0.93, 0.91], 0.55), panC = mix(wc, [0.95, 0.95, 0.93], 0.35), Dp = 0.5;
-          for(let f = 1; f < nF; f++){ const yf = base + f * fh; if(yf + 1.3 > top) break;
+          for(let f = 1; f < nF; f++){ const yf = base + f * fh; if(yf + 1.3 > wTop) break;
             box(0.1, L - 0.1, yf - 0.15, yf, 0, Dp, slabC, false); box(0.1, L - 0.1, yf, yf + 1.02, Dp - 0.1, Dp, panC, true); box(0.1, L - 0.1, yf + 1.02, yf + 1.08, Dp - 0.09, Dp - 0.01, METAL, true);
             for(const x of [0.1, L - 0.1]) box(x - 0.06, x + 0.06, yf, yf + 1.02, 0, Dp, slabC, false); }
           continue; }
@@ -13223,7 +13431,7 @@ const WallDetail = (() => {
           const railC = fr(hbld * 11.3) < 0.6 ? [0.70, 0.71, 0.72] : [0.30, 0.26, 0.22];
           const s0 = 0.15, s1 = L - 0.15;
           for(let f = 1; f < nF; f++){
-            const yf = base + f * fh; if(yf + 1.3 > top) break;
+            const yf = base + f * fh; if(yf + 1.3 > wTop) break;
             box(s0, s1, yf - 0.18, yf, 0, Dp, slabC, false);                                   // 床の縁
             box(s0, s1, yf - 0.19, yf - 0.16, Dp - 0.08, Dp - 0.05, mix(slabC, [0, 0, 0], 0.35), false);   // 水切り
             if(rType === 0){ box(s0, s1, yf, yf + 0.12, Dp - 0.1, Dp, slabC, true); panel(1, s0, s1, yf + 0.12, yf + 0.98, Dp - 0.04, [0.66, 0.72, 0.76]); box(s0, s1, yf + 0.98, yf + 1.05, Dp - 0.08, Dp, railC, true);
@@ -13267,7 +13475,7 @@ const WallDetail = (() => {
           for(let u = Math.ceil(uLo); u <= Math.floor(uHi); u++){ const s = sAt(u); if(s < 0.1 || s > L - 0.1) continue; box(s - fw, s + fw, y0, top - 0.05, 0, fd, fc, false); }
         } else if(kind === "office"){   // 窓台の帯（各階）
           const lc = mix(wc, [1, 1, 1], 0.25);
-          for(let f = 1; f < nF; f++){ const yf = base + f * fh + fh * 0.3; if(yf > top - 0.5) break; box(0.05, L - 0.05, yf - 0.1, yf, 0, 0.12, lc, false); }
+          for(let f = 1; f < nF; f++){ const yf = base + f * fh + fh * 0.3; if(yf > wTop - 0.5) break; box(0.05, L - 0.05, yf - 0.1, yf, 0, 0.12, lc, false); }
         }
         continue;
       }
@@ -13390,13 +13598,16 @@ const WallDetail = (() => {
             for(const x of [s0, s1]) box(x - 0.02, x + 0.02, yf, yf + 1.0, 0.02, Dp - 0.06, rc, true); }
         }
         for(let f = 0; f < nF + 1; f++){
-          const yf = base + f * fh; if(yf + fh * 0.7 > top + 0.3) break;
+          const yf = base + f * fh; if(yf + fh * 0.7 > wTop + 0.3) break;
           for(const [b0, b1, u] of bays){
+            if(yf + fh * 0.78 > Math.min(topAt(b0), topAt(b1)) + 0.05) continue;   // v296: 片流れ・切妻の傾いた上端より上に出る窓の付け物は付けない
+            if(f === 0 && SFK > 0 && (SFK > 0.2 || ((Math.floor(u) % 2) + 2) % 2 === 0) && fr(Math.sin((Math.floor(u * 0.5) * 3.71 + wbk * 41.3) * 12.9898) * 43758.5453) < SFK) continue;   // v296: 外壁の絵で店先（看板・シャッター）になる 1 階の柱間には、面格子・庇・室外機を付けない（シャッターの前に面格子が浮いていた）
             const r = H(u * 2.3 + f * 5.7, hb * 13 + f), bw = b1 - b0, mid = (b0 + b1) / 2;
             // 窓の位置（外壁の絵と同じ: house は柱間の中央、shop は 2 つ）
             if(kind === "house" && f > 0){
-              if(r < 0.75) box(mid - 0.6, mid + 0.6, yf + fh * 0.69, yf + fh * 0.69 + 0.05, 0, 0.32, [0.50, 0.51, 0.52], false);   // 窓の庇
-              box(mid - 0.52, mid + 0.52, yf + fh * 0.34 - 0.05, yf + fh * 0.34, 0, 0.07, [0.70, 0.70, 0.68], false);              // 窓台
+              const ww = Math.max(0.4, bw * 0.19 + 0.01);   // v296: 窓の幅は柱間の幅に比例（柱間を伸び縮みさせた壁で窓台が窓より短く・長くならないように）
+              if(r < 0.75) box(mid - ww - 0.08, mid + ww + 0.08, yf + fh * 0.69, yf + fh * 0.69 + 0.05, 0, 0.32, [0.50, 0.51, 0.52], false);   // 窓の庇
+              box(mid - ww, mid + ww, yf + fh * 0.34 - 0.05, yf + fh * 0.34, 0, 0.07, [0.70, 0.70, 0.68], false);              // 窓台
             }
             // 面格子（1 階の窓の 6 割・2 階の小窓の一部）
             if(kind === "house" && ((f === 0 && r > 0.4) || (f > 0 && r > 0.9)) && bw > 1.8){ const g0 = f === 0 ? b0 + bw * 0.15 : b0 + bw * 0.325, g1 = f === 0 ? b0 + bw * 0.515 : b0 + bw * 0.685, y0 = yf + fh * (f === 0 ? 0.33 : 0.355), y1 = yf + fh * (f === 0 ? 0.71 : 0.67), gc = [0.62, 0.63, 0.63];
@@ -13406,8 +13617,9 @@ const WallDetail = (() => {
             // 室外機: 2 階以上は壁掛け（金具の上）、1 階は地面
             const pAC = kind === "house_old" ? 0.10 : kind === "shop" ? 0.16 : 0.22;
             if(r > 1 - pAC && bw > 1.6){
-              const s = b0 + bw * (r > 1 - pAC / 2 ? 0.2 : 0.8);
-              if(f === 0){ if(gY < base + 0.5) acUnit(s, gY, 0.05, r, 1.6); }
+              const s = b0 + bw * (f === 0 && (kind === "house" || kind === "apt") ? 0.33 : r > 1 - pAC / 2 ? 0.2 : 0.8);   // v296: 戸建て・共同住宅の 1 階は扉（柱間の 0.62〜0.86）の前に置かない（窓の下へ）
+              if(s < 0.55 || s > L - 0.55 || yf + (f === 0 ? 0.8 : fh * 0.75) > Math.min(topAt(s - 0.45), topAt(s + 0.45))){}   // v296: 壁の端（隣の壁に埋まる）・傾いた上端の上には置かない
+              else if(f === 0){ if(gY < base + 0.5) acUnit(s, gY, 0.05, r, (kind === "house" || kind === "apt") ? 0 : 1.6); }   // v296: 窓の下に置く時は配管の覆いを立てない（窓の枠の前で途切れていた）
               else { const y = yf + 0.12; acUnit(s, y, 0.06, r, 0.9); box(s - 0.42, s - 0.36, y - 0.06, y, 0, 0.36, METAL, false); box(s + 0.36, s + 0.42, y - 0.06, y, 0, 0.36, METAL, false); }
             }
           }
@@ -15634,6 +15846,7 @@ function buildChunk1(c, chunks, bufs, atlas, ortho, cutIx){
     geo.setAttribute("position", new THREE.BufferAttribute(q,3));
     if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined) facadeGroundV(c, buf, q);   // v48
     if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined && !/[?&]fcu=0/.test(location.search)) facadeContU(c, buf, q);   // v182
+    if(c.mat.startsWith("facade_") && c.uvi!==undefined && c.col!==undefined) facadeTopV(c, buf, q, geo);   // v296: 窓が壁の上端で切れないように
     if(c.mat.startsWith("facade_") && c.mat !== "facade_station" && Car.G) landmarkAttr(c, q, geo);   // v49
     const tm = TEX_SCALE[c.mat];
     if(c.uvi!==undefined) geo.setAttribute("uv", new THREE.BufferAttribute(new Int16Array(buf,c.uvi,c.count*2),2,false));
