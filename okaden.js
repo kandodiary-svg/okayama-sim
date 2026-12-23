@@ -33488,7 +33488,7 @@ const Walk=(()=>{
       console.log("T:sb27612"); if(GK){ passage.blocks.push(...gkBlk); conc.blocks.push(...gkBlk); shinC.blocks.push(...gkBlk); }   // v184: 通れない向きから入ると閉まる扉
       // 駅舎の東の壁を入口の所だけ消す（PLATEAU の外壁）
       setCut(false); STCUT.on.value=1;
-      console.log("T:sb27615"); ib.build(root); if(KS){ StaKit.worldRoofs(root,KS.roofs.slice()); KS.build(root,{name:"stakit"}); } if(GK){ GKK.build(root,{name:"gatekit"}); for(const R of GK) GateKit.attach(R,root); gates=GK; } escFinish(); scene.add(root); built=true; liteDropGeo(root);   // v212: スマホは駅の中の形の写しを GPU に送った後に捨てる
+      console.log("T:sb27615"); ib.build(root); console.log("T:x-ib"); if(KS){ StaKit.worldRoofs(root,KS.roofs.slice()); console.log("T:x-roofs"); KS.build(root,{name:"stakit"}); console.log("T:x-ks"); } if(GK){ GKK.build(root,{name:"gatekit"}); console.log("T:x-gkk"); for(const R of GK) GateKit.attach(R,root); gates=GK; console.log("T:x-gate"); } escFinish(); console.log("T:x-esc"); scene.add(root); built=true; liteDropGeo(root); console.log("T:x-lite");   // v212: スマホは駅の中の形の写しを GPU に送った後に捨てる
       try { jrBlocks(); } catch(e){ console.warn("jrBlocks", e); }
       // v78: 島式ホームの反対側の線路に、発車を待っている電車（動かない）
       for(const pk of parkList.slice(0,0)){ try {   // v90: 動かない・扉の開かない電車は置かない（在来線はぜんぶ乗れる列車が走る）
