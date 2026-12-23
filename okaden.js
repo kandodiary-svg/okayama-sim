@@ -3499,7 +3499,7 @@ const Life = (() => {
   function viewHour(){ return ({morning:7.5,noon:12,evening:17.5,night:21})[viewPeriod()]; }
   function syncLight(){ const p = viewPeriod(); if(Env.st.time !== p){ Env.set(p); if(place) indoorLight(true); extNight(true); } if(place && place.g && LifeStore.streetSet) LifeStore.streetSet(place.g, outNight()); boxGlow(); }
   let boxGlowV = -1;   /* ポストは暗い時だけ少し光らせる（昼は光らせると平らに見える）。夕方も家の明かりと同じく暗い扱い */
-  function boxGlow(){ if(!postBoxMat) return; const v = outNight() === "d" ? 0 : 1; if(v === boxGlowV) return; boxGlowV = v; postBoxMat.red.emissive.setHex(v ? 0x3a0604 : 0); for(const m of [postBoxMat.wm, postBoxMat.tm, postBoxMat.lm]) m.emissive.setHex(v ? 0x4a4a4a : 0); }
+  function boxGlow(){ if(!postBoxMat && !shrineRed) return; const v = outNight() === "d" ? 0 : 1; if(v === boxGlowV) return; boxGlowV = v; if(postBoxMat){ postBoxMat.red.emissive.setHex(v ? 0x3a0604 : 0); for(const m of [postBoxMat.wm, postBoxMat.tm, postBoxMat.lm]) m.emissive.setHex(v ? 0x4a4a4a : 0); } if(shrineRed) shrineRed.emissive.setHex(v ? 0x3a0d06 : 0); }   /* v306: 鳥居も同じく暗い時だけ */
   function bgmTick(gesture=false){
     if(gesture) bgmBlocked = false;
     const allowed = on && mode !== "setup" && !sleeping && bgmEnabled && Prefs.soundOn && !document.hidden;
@@ -4596,7 +4596,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(md === 801) once("uraja", "職場の先輩", "今週末はおかやま桃太郎まつり。うらじゃ踊りで、駅前から町がにぎやかになるよ。"); }
   /* v283: 岡山神社。お参り（お賽銭）・おみくじ・お守り。1 月 1〜7 日の最初のお参りは初詣 */
   // v283: 神社の入口の目印（朱色の鳥居）。神社の点のそばの歩ける所に、神社の方を向けて立てる。お参りの場所もそこにする
-  let shrineG = null, shrineTry = 0, postBoxG = null, postBoxTry = 0, postBoxDone = false, postBoxMat = null, postBoxErr = 0;
+  let shrineRed = null, shrineG = null, shrineTry = 0, postBoxG = null, postBoxTry = 0, postBoxDone = false, postBoxMat = null, postBoxErr = 0;
   // v296: 郵便局の入口の横に赤いポストを立てる（局が閉まっている時に年賀状を出せる場所）
   function postBoxMark(){ try { const L = (SHOPS || []).filter(q => q.kind === "post"); if(!L.length) return; const w = Walk.where; let add = 0, miss = 0;
       for(const q of L){ if(q._bp !== undefined) continue; if(!w || Math.hypot(q.x - w.x, q.z - w.z) > 150){ miss++; continue; } if((q._bpT = (q._bpT || 0) + 1) > 300){ q._bp = null; continue; }   /* 地面が読めないまま 20 分ほど続いたら諦める */   // 地面が読み込まれた近くの局だけ。遠い局は近づいた時にもう一度
@@ -4618,13 +4618,13 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       const g = new THREE.Group(); g.name = "lifePostBox"; for(const im of [ib, ic, il, is, ip, is2, it, iL]){ im.count = n; im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; g.add(im); } scene.add(g); postBoxG = g; if(old){ scene.remove(old); old.traverse(o => { if(o.isInstancedMesh && o.dispose) o.dispose(); }); }   /* 新しい並びができてから古いのを外す */ } catch(e){ console.warn("post box", e); if(postBoxG){ try { scene.remove(postBoxG); } catch(_){} postBoxG = null; } for(const q of (SHOPS || [])) if(q.kind === "post") q._bp = undefined; postBoxDone = false; if(++postBoxErr > 5) postBoxDone = true; } }
   const atBox = (s) => !!(s && s._bp && Walk.where && Math.hypot(s._bp.x - Walk.where.x, s._bp.z - Walk.where.z) < 1.6);   // ポストのそばにいる時だけ、ポストに出せる
   function shrineMark(){ try { const s = (SPOTS || []).find(q => q.kind === "shrine"); if(!s || shrineG) return; const p = carSpot(s.x, s.z); if(!p) return;
-      const yaw = Math.atan2(s.x - p.x, s.z - p.z), y = Car.hAt(p.x, p.z), g = new THREE.Group(), red = new THREE.MeshStandardMaterial({ color:0xc8361e, roughness:0.6, emissive:0x3a0d06 }), blk = new THREE.MeshStandardMaterial({ color:0x1d1b1a, roughness:0.7 });
+      const yaw = Math.atan2(s.x - p.x, s.z - p.z), y = Car.hAt(p.x, p.z), g = new THREE.Group(), red = shrineRed = new THREE.MeshStandardMaterial({ color:0xc8361e, roughness:0.6, emissive:0x000000 }), blk = new THREE.MeshStandardMaterial({ color:0x1d1b1a, roughness:0.7 });
       for(const sx of [-1.35, 1.35]){ const c = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.3, 12), red); c.position.set(sx, 1.65, 0); g.add(c); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12), blk); b.position.set(sx, 0.15, 0); g.add(b); }
       const ka = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.22, 0.42), blk); ka.position.set(0, 3.42, 0); g.add(ka); const sh = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.2, 0.34), red); sh.position.set(0, 3.22, 0); g.add(sh);
       const nu = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.2), red); nu.position.set(0, 2.55, 0); g.add(nu);
       const cv = document.createElement("canvas"); cv.width = 64; cv.height = 160; const q = cv.getContext("2d"); q.fillStyle = "#1d1b1a"; q.fillRect(0, 0, 64, 160); q.strokeStyle = "#d8b24a"; q.lineWidth = 4; q.strokeRect(4, 4, 56, 152); q.fillStyle = "#f2e6c4"; q.font = "bold 34px sans-serif"; q.textAlign = "center"; ["岡", "山", "神", "社"].forEach((c, i) => q.fillText(c, 32, 40 + i * 34));
       const gk = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.62), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(cv) })); gk.position.set(0, 2.66, 0.14); g.add(gk);
-      g.position.set(p.x, y, p.z); g.rotation.y = yaw + Math.PI; g.name = "lifeShrine"; scene.add(g); shrineG = g; s.x = p.x; s.z = p.z; s.r = 7; } catch(e){ console.warn("shrine mark", e); } }
+      g.position.set(p.x, y, p.z); g.rotation.y = yaw + Math.PI; g.name = "lifeShrine"; scene.add(g); shrineG = g; boxGlowV = -1; boxGlow(); s.x = p.x; s.z = p.z; s.r = 7; } catch(e){ console.warn("shrine mark", e); } }
   const OMIKUJI = [["大吉", 16, "願い事はかなう。新しいことを始めるのによい年。"], ["吉", 34, "落ち着いて進めば、よい知らせがある。"], ["中吉", 15, "人の助けで運がひらける。"], ["小吉", 12, "小さなことを大切に。"], ["末吉", 13, "あせらず待てば、のちによくなる。"], ["凶", 10, "今は控えめに。ていねいに過ごせば運は上向く。"]];
   function shrinePanel(s){ const md = mdNow(), hatsu = inMd(md, 101, 107);
     let h = '<div class="ls-h"><b>' + esc(s.name) + "</b><button type=\"button\" data-x>閉じる</button></div><small>" + (hatsu ? "初詣の参拝の人でにぎわっています。" : "岡山城の近くの神社です。") + "お金の額はシミュレーター用の目安です。</small>";
@@ -10568,7 +10568,7 @@ async function loadAll(){
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
   RoadFix.ready = getJSON("data/roadfix.json").then(async j => { if(j && j.trib) j.tribuf = await withRetry(() => fetchOK("data/roadfix_tri.bin").then(r => r.arrayBuffer()), "roadfix_tri"); RoadFix.J = j; })   // v120: 埋めた三角形は roadfix_tri.bin（Int16）.catch(e => { console.warn("roadfix", e); });
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
-  Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => getJSON("data/ramps.json").then(j => BridgeKit.addRamps(j)).catch(e => { console.warn("ramps", e); })).catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
+  Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => fetch("data/ramps.json").then(r => r.ok && /json/.test(r.headers.get("content-type") || "") ? r.json() : null).then(j => { if(j) BridgeKit.addRamps(j); }).catch(e => { console.warn("ramps", e); }))   /* v306: ramps.json は今はデータに無い（作る道具の入力が無い）。無ければ読み直さずに進む（3 回の読み直しで約 6 秒待っていた） */.catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
   /* v231: 路線バスの経路（data/bus_routes.json）を直したので、版（?v=）を付けて古い控えを使わせない */
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
@@ -15731,7 +15731,7 @@ const RailCut = (() => {
     try { WallDetail.reset(); } catch(e){}
     // v185: 先に作った屋上の設備も作り直す（線路の上で消した建物の分が宙に残っていた）
     try { const rps = []; world.traverse(o => { if(o.isMesh && o.name === "roofprops" && o.userData.rebuild) rps.push(o); });
-      for(const o of rps){ const t = o.userData.rebuild(); if(t){ o.geometry.dispose(); o.geometry = t.geometry; proc(o); } else o.visible = false; } } catch(e){ console.warn("roofprops rebuild", e); }
+      for(const o of rps){ const t = o.userData.rebuild(); if(t){ o.geometry.dispose(); o.geometry = t.geometry; try { RailEnv.now(o); } catch(_){} } else o.visible = false; } } catch(e){ console.warn("roofprops rebuild", e); }   /* v306: ここは RailCut の中なので、RailEnv の proc は見えない（作り直した屋上の設備を 1 つ目で止めていた） */
   }
   const inHS = (x, z) => { if(!HS) return false; const [u, v] = uvOf(x, z); if(u < HS_U0 || u > HS_U1) return false; const k = Math.round((u - HS_U0) / 5); return v > HS.lo[k] && v < HS.hi[k]; };
   // 岡山駅の駅舎（外観を残す建物）: 駅の中心（u −11, v −26）から 330m × 120m の範囲

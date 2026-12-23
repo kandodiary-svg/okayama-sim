@@ -4692,7 +4692,7 @@ async function loadAll(){
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
   RoadFix.ready = getJSON("data/roadfix.json").then(async j => { if(j && j.trib) j.tribuf = await withRetry(() => fetchOK("data/roadfix_tri.bin").then(r => r.arrayBuffer()), "roadfix_tri"); RoadFix.J = j; })   // v120: 埋めた三角形は roadfix_tri.bin（Int16）.catch(e => { console.warn("roadfix", e); });
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
-  Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => getJSON("data/ramps.json").then(j => BridgeKit.addRamps(j)).catch(e => { console.warn("ramps", e); })).catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
+  Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => fetch("data/ramps.json").then(r => r.ok && /json/.test(r.headers.get("content-type") || "") ? r.json() : null).then(j => { if(j) BridgeKit.addRamps(j); }).catch(e => { console.warn("ramps", e); }))   /* v306: ramps.json は今はデータに無い（作る道具の入力が無い）。無ければ読み直さずに進む（3 回の読み直しで約 6 秒待っていた） */.catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
   // v29: 車・信号・歩行者・JR・バス・地名のデータは、地形・建物と並行して先に取り寄せる（範囲拡大で大きくなったため）
   /* v231: 路線バスの経路（data/bus_routes.json）を直したので、版（?v=）を付けて古い控えを使わせない */
   const jget = n => getJSON("data/"+n).catch(e=>{ console.warn(n, e); return null; });   // v41.13: 一時的な失敗は再試行（無いファイルは今まで通り null）
@@ -9855,7 +9855,7 @@ const RailCut = (() => {
     try { WallDetail.reset(); } catch(e){}
     // v185: 先に作った屋上の設備も作り直す（線路の上で消した建物の分が宙に残っていた）
     try { const rps = []; world.traverse(o => { if(o.isMesh && o.name === "roofprops" && o.userData.rebuild) rps.push(o); });
-      for(const o of rps){ const t = o.userData.rebuild(); if(t){ o.geometry.dispose(); o.geometry = t.geometry; proc(o); } else o.visible = false; } } catch(e){ console.warn("roofprops rebuild", e); }
+      for(const o of rps){ const t = o.userData.rebuild(); if(t){ o.geometry.dispose(); o.geometry = t.geometry; try { RailEnv.now(o); } catch(_){} } else o.visible = false; } } catch(e){ console.warn("roofprops rebuild", e); }   /* v306: ここは RailCut の中なので、RailEnv の proc は見えない（作り直した屋上の設備を 1 つ目で止めていた） */
   }
   const inHS = (x, z) => { if(!HS) return false; const [u, v] = uvOf(x, z); if(u < HS_U0 || u > HS_U1) return false; const k = Math.round((u - HS_U0) / 5); return v > HS.lo[k] && v < HS.hi[k]; };
   // 岡山駅の駅舎（外観を残す建物）: 駅の中心（u −11, v −26）から 330m × 120m の範囲
