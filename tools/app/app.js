@@ -1965,7 +1965,7 @@ function groundDetail(m, scale){
           vec2 tp = vGW.xz / ${SC};
           vec3 D = texture2D(uDetail, tp).rgb, D2 = texture2D(uDetail, tp * 0.37 + vec2(0.13, 0.71)).rgb;
           float soil = 0.5 + (D.r - 0.47) * 0.7 + (D2.b - 0.42) * 0.5;
-          float det = wA * (0.5 + (D.r - 0.47) * 1.15 + (D2.r - 0.47) * 0.35)
+          float det = wA * (0.5 + (D.r - 0.47) * ${/[?&]asph=0/.test(location.search) ? "1.15" : "0.62"} + (D2.r - 0.47) * ${/[?&]asph=0/.test(location.search) ? "0.35" : "0.3"})   /* v308: アスファルトの粒が濃すぎて砂利に見えた */
                     + wC * (0.5 + (D.g - 0.5) * 1.0)
                     + wG * (0.5 + (D.b - 0.42) * 1.05 + (D2.b - 0.42) * 0.45)
                     + wS * soil;
@@ -1982,7 +1982,7 @@ function groundDetail(m, scale){
       #endif
       // v302: 明るい舗装・空き地（航空写真で白っぽいコンクリート）の明るさを抑える。実際のコンクリートの反射率は 0.3〜0.5 ほどで、
       //       写真の白さのまま日の光を受けると、交差点の角や広い舗装が白く飛んで雪のように見えた（遠くも近くも）
-      { float gl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); if(gl > 0.30 && ${GHI0 ? "false" : "true"}){ float gn = 0.30 + (gl - 0.30) * 0.42; diffuseColor.rgb = mix(vec3(gn), diffuseColor.rgb * (gn / gl), 0.85); } }
+      { float gl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); if(gl > 0.30 && ${GHI0 ? "false" : "true"}){ float gn = 0.30 + (gl - 0.30) * ${/[?&]ghs=0/.test(location.search) ? "0.42" : "0.32"}; diffuseColor.rgb = mix(vec3(gn), diffuseColor.rgb * (gn / gl), 0.85); } }   /* v308: 白っぽい空き地をもう少し暗く */
       { // v48: 駅前広場（多角形: 駅舎の前の斜めの線 A(-105,-160)→B(-190,80) の東、x < -28、-160 < z < 80、地面の高さ 7m 未満）
         vec2 p = vGW.xz; float cr = (-85.0) * (p.y + 160.0) - 240.0 * (p.x + 105.0);
         float inP = uPlazaOn * step(vGW.y, 7.0) * smoothstep(0.0, 300.0, -cr) * smoothstep(-28.0, -30.0, p.x) * smoothstep(-160.0, -158.0, p.y) * smoothstep(80.0, 78.0, p.y);
@@ -2184,6 +2184,7 @@ const Trees = (() => {
       sh.fragmentShader = sh.fragmentShader.replace("( gl_FrontFacing ) ? vLightFront : vLightBack", "vLightFront").replace("( gl_FrontFacing ) ? vIndirectFront : vIndirectBack", "vIndirectFront");
     };
     Env.patch(leafM, "leaf");
+    if(!NLTREE0) NightL.patch(leafM, 0.7);   // v308: 夜、街灯の下の木が真っ黒な影絵だった
     depthM = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex(), alphaTest: 0.5, side: THREE.DoubleSide });
     barkM = new THREE.MeshLambertMaterial({ vertexColors: true }); Env.patch(barkM, "color");
   }
@@ -3703,13 +3704,14 @@ function shrinkTex(t, sk){ try { const a = t.image; if(!a || !a.width) return; c
    街灯は光の粒（点）だけで、路面は真っ暗だった。カメラの周り 1.6km 四方の「光だまりの地図」（街灯ごとに半径約 16m のにじみ、
    LED の白と水銀・ナトリウム灯の橙）を描き、路面・歩道・地面の材質が夜だけそれを拾って明るくなる（地図は 250m 動くごとに描き直す）。
    自分の車の前照灯も、頂点ごとの照明（Lambert）ではまだらになるので、画素ごとに円すいの光として足す */
+const POOL0 = /[?&]pool=0/.test(location.search), NLFAC0 = /[?&]nlfac=0/.test(location.search), NLTREE0 = /[?&]nltree=0/.test(location.search);   // v308: 比べる用
 const NightL = (() => {
   const N = 1024, SPAN = 1600, cv = document.createElement("canvas"); cv.width = cv.height = N; const g = cv.getContext("2d");
   g.fillStyle = "#000"; g.fillRect(0, 0, N, N);
   const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   const U = { uNL: { value: tex }, uNLR: { value: new THREE.Vector3(-1e6, -1e6, SPAN) }, uNK: { value: 0 }, uHP: { value: new THREE.Vector3() }, uHD: { value: new THREE.Vector3(0, 0, 1) }, uHK: { value: 0 } };
   const sprite = (r, gg, b) => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, `rgba(${r},${gg},${b},0.46)`); gr.addColorStop(0.35, `rgba(${r},${gg},${b},0.25)`); gr.addColorStop(0.7, `rgba(${r},${gg},${b},0.07)`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c; };
+    gr.addColorStop(0, `rgba(${r},${gg},${b},${POOL0 ? 0.46 : 0.72})`); if(!POOL0) gr.addColorStop(0.16, `rgba(${r},${gg},${b},0.42)`); gr.addColorStop(0.35, `rgba(${r},${gg},${b},${POOL0 ? 0.25 : 0.24})`);   /* v308: 灯りの真下を明るく（光だまりが見えなかった） */ gr.addColorStop(0.7, `rgba(${r},${gg},${b},0.07)`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c; };
   const SPR = [sprite(250, 246, 236), sprite(255, 206, 150)];
   let pts = null, warm = null, cx = 1e9, cz = 1e9;
   let baseP = [], baseC = []; const extra = new Map(); let small = null;   // v302: 電柱の防犯灯などを後から足す（small: 光だまりが小さく弱い灯り）
@@ -3758,8 +3760,8 @@ const GroundPBR = (() => {
   const OFF = /[?&]gpbr=0/.test(location.search);
   const one = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
   const SETS = {
-    asphalt: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: 1 / 1.5, k: 0.5, nk: 0.8, g: 4 },
-    mixed: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: 1 / 1.5, k: 0.3, nk: 0.6, g: 1 },
+    asphalt: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: /[?&]asph=0/.test(location.search) ? 1 / 1.5 : 1 / 1.0, k: /[?&]asph=0/.test(location.search) ? 0.5 : 0.34, nk: 0.8, g: 4 },   // v308: 粒が大きく濃すぎて砂利に見えた
+    mixed: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: /[?&]asph=0/.test(location.search) ? 1 / 1.5 : 1 / 1.0, k: /[?&]asph=0/.test(location.search) ? 0.3 : 0.12, nk: 0.6, g: 1 },   // v308: 住宅街の道（航空写真の地面）の粒も細かく薄く
     concrete: { file: "concrete_floor_worn_001", mean: [0.337, 0.339, 0.330], sc: 1 / 3.2, k: 1.0, nk: 0.9, g: 0 },
     deck: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: 1 / 1.5, k: 0.5, nk: 0.8, g: 5 },   // v203: 橋・高架・立体交差の路面（補修跡だけ。マンホールは無し）
     grass: { file: "sparse_grass", mean: [0.311, 0.241, 0.083], sc: 1 / 2.2, k: 0.9, nk: 1.1, g: 2 },   // v190: 草地（明るさだけを重ね、色はもとのまま）
@@ -4402,7 +4404,9 @@ const Env = (() => {
   }
   function patch(m, kind){
     if(patched.has(m)) return; patched.add(m);
-    if(kind==="tex" || kind==="texhi" || (kind && kind.startsWith("facade_"))) addWindows(m, kind);
+    if(kind==="tex" || kind==="texhi" || (kind && kind.startsWith("facade_"))){ addWindows(m, kind);
+      /* v308: 夜、街灯のすぐ近くの建物の壁が真っ黒だった。路面の光だまりの地図で、壁も少し照らす（上の階まで同じ明るさになるので弱め） */
+      if(!NLFAC0 && kind !== "facade_station") NightL.patch(m, 0.3); }   // 岡山駅の駅舎は自分で光るので足さない
     if(kind==="asphalt" || kind==="trackbed"){ m.userData.baseColor = m.color.clone(); }
     apply1(m, kind);
   }
@@ -4447,14 +4451,14 @@ const Env = (() => {
        光の粒ごとに、すぐ近く（4m 以内）の車道・建物・線路でない所へ柱（高さ 8m）と腕を立て、腕の先に灯具を付けて光らせる。
        立てる所が無い粒は光の玉を出さない（路面の光だまりは残す）。?lamppole=0 で前のまま */
     if(!/[?&]lamppole=0/.test(location.search)){
-      const keepP = [], keepC = [], PL = [], dirs = []; for(let k = 0; k < 16; k++) dirs.push([Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)]);
+      const keepP = [], keepC = [], PL = [], dirs = [], dropP = [], dropC = []; for(let k = 0; k < 16; k++) dirs.push([Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)]);
       const okAt = (x, z, gy) => { const k = Car.kindAt(x, z); if(k === 1 || k === 9) return false; if(typeof nearTramTrack === "function" && nearTramTrack(x, z)) return false;
         try { if(RailEnv.ready && RailEnv.post(x, z, gy - 0.5, gy + 8.5, 0.5, true)) return false; } catch(e){} return true; };
       for(let i = 0; i < pts.length; i += 3){
         const x = pts[i], ly = pts[i + 1], z = pts[i + 2], gy = ly - 8.0; let hit = null;
         if(okAt(x, z, gy)) hit = [x, z, 0, 0];
         for(let d = 0.5; !hit && d <= 4.0; d += 0.5) for(const [dx, dz] of dirs){ if(okAt(x + dx * d, z + dz * d, gy)){ hit = [x + dx * d, z + dz * d, -dx, -dz]; break; } }
-        if(!hit) continue;
+        if(!hit){ dropP.push(x, ly, z); dropC.push(cols[i], cols[i + 1], cols[i + 2]); continue; }
         let [px, pz, ax, az] = hit; if(!ax && !az){ for(const [dx, dz] of dirs) if(Car.kindAt(x + dx * 2.5, z + dz * 2.5) === 1){ ax = dx; az = dz; break; } if(!ax && !az) ax = 1; }
         const pg = Car.hAt(px, pz), al = Math.max(1.0, Math.hypot(x - px, z - pz) + 0.3), hx = px + ax * al, hz = pz + az * al;
         PL.push({ x: px, z: pz, y: pg, ax, az, al }); keepP.push(hx, pg + 7.75, hz); keepC.push(cols[i], cols[i + 1], cols[i + 2]);
@@ -4475,6 +4479,7 @@ const Env = (() => {
         pole.castShadow = true; lamps_lens = lens;
       }
       pts.length = 0; cols.length = 0; for(const v of keepP) pts.push(v); for(const v of keepC) cols.push(v);
+      if(!POOL0) NightL.setLamps(keepP.concat(dropP), keepC.concat(dropC));   // 柱を立てられなかった灯りも、路面の光だまりは残す（駅前の道が真っ暗になった）   // v308: 光だまりも、実際に立てた灯具の真下に（前は車線の上の元の位置で、柱の下が暗かった）
       g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
     }
     lamps = new THREE.Points(g, new THREE.PointsMaterial({ map:tex, size:4.6, sizeAttenuation:true, vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:true }));
@@ -7499,7 +7504,8 @@ const WallDetail = (() => {
       else { box(s - 0.40, s + 0.40, y, y + 0.60, d0, d0 + 0.29, AC, d0 > 0.01);
       box(s - 0.33, s + 0.07, y + 0.10, y + 0.50, d0 + 0.29, d0 + 0.30, FAN, false);
       box(s + 0.15, s + 0.33, y + 0.42, y + 0.47, d0 + 0.29, d0 + 0.30, [0.62, 0.62, 0.60], false); }
-      if(up > 0.2){ const ps = s + (hR < 0.5 ? 0.46 : -0.46); box(ps - 0.05, ps + 0.05, y + 0.25, y + 0.25 + up, 0, 0.08, [0.90, 0.89, 0.85], false); }
+      if(up > 0.2){ const ps = s + (hR < 0.5 ? 0.46 : -0.46); box(ps - 0.05, ps + 0.05, y + 0.25, y + 0.25 + up, 0, 0.08, [0.90, 0.89, 0.85], false);
+        box(ps - 0.085, ps + 0.085, y + 0.25 + up - 0.12, y + 0.25 + up + 0.02, 0, 0.11, [0.88, 0.87, 0.83], false); }   // v308: 管の上端に壁へ入る所の覆い（宙で途切れて見えた）
     };
     for(const w of ws){
       const L = w.len; if(L < 1.2) continue;
