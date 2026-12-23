@@ -144,7 +144,9 @@ const StaKit = (() => {
         x0 -= 0.05; z0 -= 0.05; x1 += 0.05; z1 += 0.05; }
       if(!(x1 - x0 < 1e5 && z1 - z0 < 1e5)){ all = true; break; }
       for(let gx = Math.floor(x0 / SKY_C); gx <= Math.floor(x1 / SKY_C); gx++) for(let gz = Math.floor(z0 / SKY_C); gz <= Math.floor(z1 / SKY_C); gz++){ const k = gx * 1000003 + gz; let a = cells.get(k); if(!a) cells.set(k, a = []); a.push(r); } }
-    K._skyN = n; K._sky = all ? null : cells; K._skyAll = all; return K._sky; }
+    K._skyN = n; K._sky = all ? null : cells; K._skyAll = all; K._skyMemo = { k: new Uint8Array(SKY_MM + 1), x: new Float64Array(SKY_MM + 1), y: new Float64Array(SKY_MM + 1), z: new Float64Array(SKY_MM + 1), o: new Float64Array(SKY_MM + 1) }; return K._sky; }
+  const SKY_MM = 65535, SKY_F = new Float64Array(1), SKY_U = new Uint32Array(SKY_F.buffer);
+  function SKY_HI(v){ SKY_F[0] = v; return SKY_U[0] ^ SKY_U[1]; }
   const SKY_NONE = [];
   function skyCand(K, x, z){ const cells = skyPrep(K); if(!cells) return K.roofs; return cells.get(Math.floor(x / SKY_C) * 1000003 + Math.floor(z / SKY_C)) || SKY_NONE; }
   function Kit(){
@@ -165,14 +167,17 @@ const StaKit = (() => {
       block(F, x, z, w, d){ const p = new THREE.Vector3(x, 0, z).applyMatrix4((F || root).M); const ax = new THREE.Vector3(1, 0, 0).transformDirection((F || root).M); K.blocks.push({ x: p.x, z: p.z, ax: ax.x, az: ax.z, w: w / 2, d: d / 2 }); },
       // 空の見える割合（屋根: {x0,x1,z0,z1,y} キットの座標）
       skyAt(x, y, z, ny){ let occ = 0;
-        const lp = SKY_LP, RL = skyCand(K, x, z);
+        // v307: 同じ点（箱の角は 3 面 × 2 枚の三角で何度も出る）は、前に求めた値をそのまま使う。値は点の位置と屋根だけで決まる
+        skyPrep(K); const C = K._skyMemo, hh = ((Math.imul(SKY_HI(x), 73856093) ^ Math.imul(SKY_HI(y), 19349663) ^ Math.imul(SKY_HI(z), 83492791)) >>> 0) & SKY_MM;
+        if(C.k[hh] && C.x[hh] === x && C.y[hh] === y && C.z[hh] === z) occ = C.o[hh];
+        else { const lp = SKY_LP, RL = skyCand(K, x, z);
         for(const r of RL){ let px = x, py = y, pz = z; if(r.inv){ lp.set(x, y, z).applyMatrix4(r.inv); px = lp.x; py = lp.y; pz = lp.z; }
           if(Math.abs(px - (r.x0 + r.x1) / 2) > (r.x1 - r.x0) / 2 + 40 || Math.abs(pz - (r.z0 + r.z1) / 2) > (r.z1 - r.z0) / 2 + 40) continue;
           const h = r.y - py; if(h < 0.02) continue;
           const f = (a, b) => { const A = a / h, B = b / h, sa = Math.sqrt(1 + A * A), sb = Math.sqrt(1 + B * B); return (A / sa * Math.atan(B / sa) + B / sb * Math.atan(A / sb)) / (2 * Math.PI); };
           const F = f(r.x1 - px, r.z1 - pz) - f(r.x0 - px, r.z1 - pz) - f(r.x1 - px, r.z0 - pz) + f(r.x0 - px, r.z0 - pz);
-          occ += Math.max(0, F); }
-        occ = Math.min(1, occ);
+          occ += Math.max(0, F); if(occ >= 1) break; }   // v307: 足す値は 0 以上なので、1 を超えたら後の屋根を見ても結果（下で 1 に切る）は同じ
+        occ = Math.min(1, occ); C.k[hh] = 1; C.x[hh] = x; C.y[hh] = y; C.z[hh] = z; C.o[hh] = occ; }
         // 横・下向きの面は、屋根より地面・まわりを見ている分だけ陰りを弱く
         const k = 0.55 + 0.45 * Math.abs(ny);
         return Math.max(0.04, 1 - occ * k * 1.08); },
