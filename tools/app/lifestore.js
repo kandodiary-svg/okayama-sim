@@ -744,8 +744,8 @@ const LifeStore = (() => {
     for(let i = 0; i < 4; i++) for(let k = 0; k < 4; k++) box(0.02, 0.24, 0.26, W2 - 0.35, 0.45 + i * 0.36, -6.1 + k * 0.33, C([0xd7261e, 0x2e6fb8, 0xf3c33a, 0xf7f7f2][(i + k) % 4], { em:0.2 }));
     acts.push({ k:"po_rack", lab:"切手・はがきの棚を見る", x:W2 - 0.9, z:-5.6, r:0.7 });
     sign("st", 0.9, 0.24, (q, cw, ch) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, cw, ch); fitText(q, "切手・はがき・レターパック", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.44), "#ffffff"); }, W2 - 0.03, 1.95, -5.6, -Math.PI / 2);
-    if(h && h.nenga){ box(1.0, 0.72, 0.6, 1.6, 0.36, -5.0, C(0xcdb48c, { roughness:0.7 }), true); box(0.98, 0.46, 0.015, 1.6, 0.4, -4.692, C(0xc62c22, { roughness:0.55 })); box(1.04, 0.03, 0.64, 1.6, 0.735, -5.0, C(0xf4f1e8, { roughness:0.8 }));   // 年賀はがきの見本の台（木の台に赤い前板と白い布）
-      for(let k = 0; k < 5; k++){ const zz = -5.0 + (k % 2) * 0.06; box(0.14, 0.006, 0.1, 1.24 + k * 0.18, 0.754, zz, C(0xfbfaf4, { em:0.15 })); box(0.11, 0.003, 0.045, 1.24 + k * 0.18, 0.759, zz - 0.012, C([0xc62c22, 0xd98a1f, 0x2f6fae, 0x3f8f4a, 0xc62c22][k], { em:0.12 })); }   // 見本のはがき（絵柄の部分に色）
+    if(h && h.nenga){ box(1.0, 0.72, 0.6, 1.6, 0.36, -5.0, C(0xcdb48c, { roughness:0.7 }), true); box(0.98, 0.46, 0.015, 1.6, 0.4, -4.692, C(0xc62c22, { roughness:0.55 })); box(1.04, 0.03, 0.64, 1.6, 0.735, -5.0, C(0x6f8296, { roughness:0.85 }));   // 年賀はがきの見本の台（木の台に赤い前板と紺の布。白いはがきが見えるように）
+      for(let k = 0; k < 5; k++){ const zz = -5.0 + (k % 2) * 0.06; box(0.14, 0.006, 0.1, 1.24 + k * 0.18, 0.754, zz, C(0xfbfaf4, { em:0.15 })); box(0.12, 0.003, 0.065, 1.24 + k * 0.18, 0.759, zz - 0.008, C([0xc62c22, 0xd98a1f, 0x2f6fae, 0x3f8f4a, 0xc62c22][k], { em:0.12 })); }   // 見本のはがき（絵柄の部分に色）
       for(const x of [1.15, 2.05]) box(0.03, 0.62, 0.03, x, 1.1, -4.72, steel);
       const ngd = (q, cw, ch) => { q.fillStyle = "#c62c22"; q.fillRect(0, 0, cw, ch); fitText(q, "年賀はがき", cw / 2, ch * 0.34, cw - 12, Math.round(ch * 0.26), "#ffffff"); fitText(q, "窓口で発売中", cw / 2, ch * 0.7, cw - 12, Math.round(ch * 0.2), "#ffe9a8"); };
       sign("ng", 1.0, 0.5, ngd, 1.6, 1.42, -4.69, 0, 0.45); sign("ng", 1.0, 0.5, ngd, 1.6, 1.42, -4.71, Math.PI, 0.45);
