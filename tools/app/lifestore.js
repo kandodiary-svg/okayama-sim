@@ -732,7 +732,7 @@ const LifeStore = (() => {
     box(1.9, 0.36, 0.08, -1.2, 2.45, zc + 1.25, darkM); for(const x of [-2.0, -0.4]) box(0.02, 0.17, 0.02, x, 2.72, zc + 1.25, steel);
     const bc = !!(h && h.bank === false); sign(bc ? (h.bankOff ? "numo" : "numc") : "num", 1.84, 0.3, (q, cw, ch) => { q.fillStyle = "#0e1216"; q.fillRect(0, 0, cw, ch); fitText(q, "お呼び出し番号", cw / 2, ch * 0.27, cw - 8, Math.round(ch * 0.28), "#cfd6dc"); fitText(q, bc ? "1 番 ▶ 27   2 番 ▶ 28   3 番 ▶ " + (h.bankOff ? "本日休み" : "受付終了") : "1 番 ▶ 27   2 番 ▶ 28   3 番 ▶ 105", cw / 2, ch * 0.7, cw - 8, Math.round(ch * 0.36), "#ffb43c"); }, -1.2, 2.45, zc + 1.295, 0, 0.6);
     acts.push({ k:"po_win", lab:h && h.nenga ? "郵便の窓口（年賀はがき・年賀状）" : "郵便の窓口", x:-2.1, z:zc + 1.05, r:1.0 });
-    acts.push({ k:"po_bill", lab:"貯金の窓口（払込票を払う）", x:0.8, z:zc + 1.05, r:0.75 });
+    acts.push({ k:"po_bill", lab:h && h.bank === false ? "貯金の窓口（" + (h.bankOff ? "本日休み" : "受付終了") + "）" : "貯金の窓口（払込票を払う）", x:0.8, z:zc + 1.05, r:0.75 });
     /* 入口の右: 番号札の機械。右の壁: 記載台と、切手・はがき・レターパックの棚。年賀はがきの台 */
     box(0.42, 1.25, 0.34, 1.4, 0.625, -1.4, C(0xbfc4c9, { em:0.08 }), true); box(0.43, 0.08, 0.35, 1.4, 0.04, -1.4, C(0x3a3f45, { em:0.05 })); box(0.43, 0.05, 0.35, 1.4, 0.95, -1.4, C(0xc62c22, { em:0.1 })); box(0.3, 0.2, 0.02, 1.4, 1.05, -1.22, C(0x2c4a66, { em:0.5 }));
     box(0.42, 0.22, 0.03, 1.4, 1.36, -1.4, C(0x9aa1a8, { em:0.08 })); sign("tk", 0.4, 0.2, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.fillRect(0, 0, cw, ch); fitText(q, "番号札を", cw / 2, ch * 0.32, cw - 8, Math.round(ch * 0.3), "#222"); fitText(q, "お取りください", cw / 2, ch * 0.7, cw - 8, Math.round(ch * 0.3), "#222"); }, 1.4, 1.36, -1.38);
@@ -743,7 +743,7 @@ const LifeStore = (() => {
     box(0.32, 1.7, 1.4, W2 - 0.18, 0.85, -5.6, C(0xf0f0ec, { em:0.14 }), true);
     for(let i = 0; i < 4; i++) for(let k = 0; k < 4; k++) box(0.02, 0.24, 0.26, W2 - 0.35, 0.45 + i * 0.36, -6.1 + k * 0.33, C([0xd7261e, 0x2e6fb8, 0xf3c33a, 0xf7f7f2][(i + k) % 4], { em:0.2 }));
     acts.push({ k:"po_rack", lab:"切手・はがきの棚を見る", x:W2 - 0.9, z:-5.6, r:0.7 });
-    sign("st", 0.9, 0.24, (q, cw, ch) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, cw, ch); fitText(q, "切手・はがき・レターパック", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.44), "#ffffff"); }, W2 - 0.03, 1.95, -5.6, -Math.PI / 2);
+    sign("st", 0.9, 0.24, (q, cw, ch) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, cw, ch); fitText(q, "切手・はがき", cw / 2, ch / 2, cw - 10, Math.round(ch * 0.44), "#ffffff"); }, W2 - 0.03, 1.95, -5.6, -Math.PI / 2);
     if(h && h.nenga){ box(1.0, 0.72, 0.6, 1.6, 0.36, -5.0, C(0xcdb48c, { roughness:0.7 }), true); box(0.98, 0.46, 0.015, 1.6, 0.4, -4.692, C(0xc62c22, { roughness:0.55 })); box(1.04, 0.03, 0.64, 1.6, 0.735, -5.0, C(0x2f3f55, { roughness:0.85 }));   // 年賀はがきの見本の台（木の台に赤い前板と紺の布。白いはがきが見えるように）
       for(let k = 0; k < 5; k++){ const zz = -5.0 + (k % 2) * 0.06; box(0.14, 0.012, 0.1, 1.24 + k * 0.18, 0.757, zz, C(0xfbfaf4, { em:0.2 })); box(0.12, 0.003, 0.065, 1.24 + k * 0.18, 0.765, zz - 0.008, C([0xc62c22, 0xd98a1f, 0x2f6fae, 0x3f8f4a, 0xc62c22][k], { em:0.12 })); }   // 見本のはがき（絵柄の部分に色）
       for(const x of [1.15, 2.05]) box(0.03, 0.62, 0.03, x, 1.1, -4.72, steel);
