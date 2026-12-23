@@ -3497,7 +3497,7 @@ const Life = (() => {
   function viewPeriod(){ return lightChoice === "auto" ? realPeriod() : lightChoice; }
   function outNight(){ const p = viewPeriod(); return p === "night" ? "n" : p === "evening" ? "e" : "d"; }   // 外の通りの絵: 昼・夕方・夜
   function viewHour(){ return ({morning:7.5,noon:12,evening:17.5,night:21})[viewPeriod()]; }
-  function syncLight(){ const p = viewPeriod(); if(Env.st.time !== p){ Env.set(p); if(place) indoorLight(true); extNight(true); } if(place && place.g && LifeStore.streetSet) LifeStore.streetSet(place.g, outNight()); }
+  function syncLight(){ const p = viewPeriod(); if(Env.st.time !== p){ Env.set(p); if(place) indoorLight(true); extNight(true); } if(place && place.g && LifeStore.streetSet) LifeStore.streetSet(place.g, outNight()); if(postBoxMat){ const on = outNight(); postBoxMat.red.emissive.setHex(on === "n" ? 0x3a0604 : on === "e" ? 0x160302 : 0x000000); } }   /* ポストは夜だけ少し光らせる（昼は光らせると平らに見える） */
   function bgmTick(gesture=false){
     if(gesture) bgmBlocked = false;
     const allowed = on && mode !== "setup" && !sleeping && bgmEnabled && Prefs.soundOn && !document.hidden;
