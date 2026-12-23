@@ -122,7 +122,7 @@ const Life = (() => {
   function viewHour(){ return ({morning:7.5,noon:12,evening:17.5,night:21})[viewPeriod()]; }
   function syncLight(){ const p = viewPeriod(); if(Env.st.time !== p){ Env.set(p); if(place) indoorLight(true); extNight(true); } if(place && place.g && LifeStore.streetSet) LifeStore.streetSet(place.g, outNight()); boxGlow(); }
   let boxGlowV = -1;   /* ポストは暗い時だけ少し光らせる（昼は光らせると平らに見える）。夕方も家の明かりと同じく暗い扱い */
-  function boxGlow(){ if(!postBoxMat) return; const v = outNight() === "d" ? 0 : 1; if(v === boxGlowV) return; boxGlowV = v; postBoxMat.red.emissive.setHex(v ? 0x3a0604 : 0); for(const m of [postBoxMat.wm, postBoxMat.tm, postBoxMat.lm]) m.emissive.setHex(v ? 0x4a4a4a : 0); }
+  function boxGlow(){ if(!postBoxMat && !shrineRed) return; const v = outNight() === "d" ? 0 : 1; if(v === boxGlowV) return; boxGlowV = v; if(postBoxMat){ postBoxMat.red.emissive.setHex(v ? 0x3a0604 : 0); for(const m of [postBoxMat.wm, postBoxMat.tm, postBoxMat.lm]) m.emissive.setHex(v ? 0x4a4a4a : 0); } if(shrineRed) shrineRed.emissive.setHex(v ? 0x3a0d06 : 0); }   /* v306: 鳥居も同じく暗い時だけ */
   function bgmTick(gesture=false){
     if(gesture) bgmBlocked = false;
     const allowed = on && mode !== "setup" && !sleeping && bgmEnabled && Prefs.soundOn && !document.hidden;
@@ -1219,7 +1219,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(md === 801) once("uraja", "職場の先輩", "今週末はおかやま桃太郎まつり。うらじゃ踊りで、駅前から町がにぎやかになるよ。"); }
   /* v283: 岡山神社。お参り（お賽銭）・おみくじ・お守り。1 月 1〜7 日の最初のお参りは初詣 */
   // v283: 神社の入口の目印（朱色の鳥居）。神社の点のそばの歩ける所に、神社の方を向けて立てる。お参りの場所もそこにする
-  let shrineG = null, shrineTry = 0, postBoxG = null, postBoxTry = 0, postBoxDone = false, postBoxMat = null, postBoxErr = 0;
+  let shrineRed = null, shrineG = null, shrineTry = 0, postBoxG = null, postBoxTry = 0, postBoxDone = false, postBoxMat = null, postBoxErr = 0;
   // v296: 郵便局の入口の横に赤いポストを立てる（局が閉まっている時に年賀状を出せる場所）
   function postBoxMark(){ try { const L = (SHOPS || []).filter(q => q.kind === "post"); if(!L.length) return; const w = Walk.where; let add = 0, miss = 0;
       for(const q of L){ if(q._bp !== undefined) continue; if(!w || Math.hypot(q.x - w.x, q.z - w.z) > 150){ miss++; continue; } if((q._bpT = (q._bpT || 0) + 1) > 300){ q._bp = null; continue; }   /* 地面が読めないまま 20 分ほど続いたら諦める */   // 地面が読み込まれた近くの局だけ。遠い局は近づいた時にもう一度
@@ -1241,7 +1241,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       const g = new THREE.Group(); g.name = "lifePostBox"; for(const im of [ib, ic, il, is, ip, is2, it, iL]){ im.count = n; im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; g.add(im); } scene.add(g); postBoxG = g; if(old){ scene.remove(old); old.traverse(o => { if(o.isInstancedMesh && o.dispose) o.dispose(); }); }   /* 新しい並びができてから古いのを外す */ } catch(e){ console.warn("post box", e); if(postBoxG){ try { scene.remove(postBoxG); } catch(_){} postBoxG = null; } for(const q of (SHOPS || [])) if(q.kind === "post") q._bp = undefined; postBoxDone = false; if(++postBoxErr > 5) postBoxDone = true; } }
   const atBox = (s) => !!(s && s._bp && Walk.where && Math.hypot(s._bp.x - Walk.where.x, s._bp.z - Walk.where.z) < 1.6);   // ポストのそばにいる時だけ、ポストに出せる
   function shrineMark(){ try { const s = (SPOTS || []).find(q => q.kind === "shrine"); if(!s || shrineG) return; const p = carSpot(s.x, s.z); if(!p) return;
-      const yaw = Math.atan2(s.x - p.x, s.z - p.z), y = Car.hAt(p.x, p.z), g = new THREE.Group(), red = new THREE.MeshStandardMaterial({ color:0xc8361e, roughness:0.6, emissive:0x3a0d06 }), blk = new THREE.MeshStandardMaterial({ color:0x1d1b1a, roughness:0.7 });
+      const yaw = Math.atan2(s.x - p.x, s.z - p.z), y = Car.hAt(p.x, p.z), g = new THREE.Group(), red = shrineRed = new THREE.MeshStandardMaterial({ color:0xc8361e, roughness:0.6, emissive:0x000000 }), blk = new THREE.MeshStandardMaterial({ color:0x1d1b1a, roughness:0.7 });
       for(const sx of [-1.35, 1.35]){ const c = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.3, 12), red); c.position.set(sx, 1.65, 0); g.add(c); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12), blk); b.position.set(sx, 0.15, 0); g.add(b); }
       const ka = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.22, 0.42), blk); ka.position.set(0, 3.42, 0); g.add(ka); const sh = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.2, 0.34), red); sh.position.set(0, 3.22, 0); g.add(sh);
       const nu = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.2), red); nu.position.set(0, 2.55, 0); g.add(nu);
