@@ -4806,7 +4806,12 @@ function playLaunch(){
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
   // v289: 始める前に、読み込んだ物を全部調べ終える。v307: 30ms ずつに分けて、その間も読み込み画面を動かす（今までは 1 回に 20〜30 秒ページが止まっていた）
 console.log("T:launch");  const t0 = performance.now(), mc = new MessageChannel();
-  const go = () => { console.log("T:settled"); mc.port1.onmessage = null; applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
+  const go = () => { console.log("T:settled"); mc.port1.onmessage = null; applyMenu(); $("start").click(); console.log("T:started");
+    try { ShaderWarm.kick("start"); } catch(e){}
+    const tS = performance.now();
+    const fin = () => { console.log("T:fin"); PlayOv.hide(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
+    const wait = () => { let ok = true; try { ok = ShaderWarm.ready(); } catch(e){} if(ok || performance.now() - tS > 15000){ fin(); return; } PlayOv.set("表示の準備中…", 0.999); setTimeout(wait, 100); };
+    wait(); };
   const slice = () => { let done = true; try { done = RailEnv.settle(document.hidden ? 400 : 30); } catch(e){ console.warn("railenv", e); }
     if(done) { go(); return; }
     if(performance.now() - t0 > 180000){ try { RailEnv.tick(true); } catch(e){} go(); return; }   // 念のため: 3 分で残りを一度に調べて始める
