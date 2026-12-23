@@ -689,7 +689,7 @@ const LifeStore = (() => {
     sign("clk", 0.3, 0.3, (q, cw, ch) => { q.fillStyle = "#ffffff"; q.beginPath(); q.arc(cw / 2, ch / 2, cw * 0.46, 0, 7); q.fill(); q.strokeStyle = "#333"; q.lineWidth = 4; q.stroke(); q.beginPath(); q.moveTo(cw / 2, ch / 2); q.lineTo(cw / 2, ch * 0.2); q.moveTo(cw / 2, ch / 2); q.lineTo(cw * 0.72, ch / 2); q.stroke(); }, 0.2, 2.25, -D + 0.04);
     /* 名前（入口の上の内側）と出口 */
     sign("nm", 2.6, 0.36, (q, cw, ch) => { q.fillStyle = "#3f8f7a"; q.fillRect(0, 0, cw, ch); fitText(q, String(name).slice(0, 18), cw / 2, ch / 2, cw - 20, Math.round(ch * 0.55), "#ffffff"); }, -2.2, H - 0.3, -D + 0.03, 0, 0.32);
-    acts.push({ k:"out", lab:"外へ出る", x:0, z:-0.6, r:1.1 });
+    acts.push({ k:"out", lab:"外に出る", x:0, z:-0.6, r:1.1 });
     try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
     return { kind:"clinic", name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:0 };
   }
@@ -759,7 +759,7 @@ const LifeStore = (() => {
     /* 掲示（ふるさと小包・切手の案内・営業時間）・名前・出口 */
     [["ふるさと小包", "岡山の名産を全国へ", "#c62c22"], ["窓口の時間", (h && h.hours) || "平日 9:00〜17:00", "#2a5f9e"], ["ゆうパック", "全国へ荷物をおくる", "#e07b1f"]].forEach((n, i) => sign("nt" + i, 0.48, 0.64, (q, cw, ch) => { q.fillStyle = "#fffdf6"; q.fillRect(0, 0, cw, ch); q.fillStyle = n[2]; q.fillRect(0, 0, cw, ch * 0.22); fitText(q, n[0], cw / 2, ch * 0.11, cw - 8, Math.round(ch * 0.1), "#ffffff"); q.font = "bold " + Math.round(ch * 0.085) + "px " + JP; q.fillStyle = "#222"; q.textAlign = "center"; q.textBaseline = "middle"; const ls = String(n[1]).split("\n"), stp = Math.min(0.14, 0.6 / ls.length); const f00 = Math.round(ch * Math.min(0.085, stp * 0.66)); let fs0 = f00; q.font = "bold " + f00 + "px " + JP; for(const t of ls){ const mw = q.measureText(t).width; if(mw > cw - 14) fs0 = Math.min(fs0, Math.floor(f00 * (cw - 14) / mw)); } q.font = "bold " + fs0 + "px " + JP; ls.forEach((t, k) => q.fillText(t, cw / 2, ch * (0.34 + k * stp))); q.fillStyle = "rgba(0,0,0,.08)"; for(let k = ls.length; k < 4; k++) q.fillRect(cw * 0.12, ch * (0.36 + k * 0.14), cw * 0.76, 4); }, -W2 + 0.02, 1.55, -5.3 - i * 0.62, Math.PI / 2, 0.38));
     sign("nm", 2.6, 0.38, (q, cw, ch) => { q.fillStyle = "#d7261e"; q.fillRect(0, 0, cw, ch); fitText(q, "〒 " + String(name).replace(/^〒\s*/, "").slice(0, 16), cw / 2, ch / 2, cw - 20, Math.round(ch * 0.55), "#ffffff"); }, 2.6, H - 0.26, -D + 0.03, 0, 0.32);
-    acts.push({ k:"out", lab:"外へ出る", x:0, z:-0.6, r:1.1 });
+    acts.push({ k:"out", lab:"外に出る", x:0, z:-0.6, r:1.1 });
     try { aoPass(g, col, W2, D, H); } catch(e){ console.warn("ao", e); }
     return { kind:"post", name, g, col, acts, staff, b:{ x0:-W2, x1:W2, z0:-D, z1:-0.3 }, start:{ x:0, z:-1.0, yaw:0, pitch:-0.05 }, count:0 };
   }
