@@ -1058,6 +1058,6 @@ const LifeStore = (() => {
     g.children.forEach((c, i) => { c.position.set((i - 1.5) * 0.002, 0, 0); c.scale.setScalar(0.001); c.frustumCulled = false; }); return g; }
   // v296: 店を出た時に、その時だけ作った形（箱・板・筒）を GPU から片付ける。使い回しの形・材質・人の形には触れない
   const FREE_T = new Set(["BoxGeometry", "PlaneGeometry", "CylinderGeometry", "CircleGeometry", "IcosahedronGeometry"]);
-  function freeG(g){ if(!g) return; const keep = new Set(cache.values()); g.traverse(o => { const q = o.geometry; if(o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && q && (FREE_T.has(q.type) || q.userData.free) && !keep.has(q)) q.dispose(); }); }
+  function freeG(g){ if(!g) return; const keep = new Set(); for(const v of cache.values()){ keep.add(v); if(v && typeof v === "object" && !v.isBufferGeometry) for(const k in v){ const q = v[k]; if(q && q.isBufferGeometry) keep.add(q); } } g.traverse(o => { const q = o.geometry; if(o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && q && (FREE_T.has(q.type) || q.userData.free) && !keep.has(q)) q.dispose(); }); }
   return { build, buildMall, buildEat, buildClinic, buildPost, brandOf, warm, streetSet, freeG };
 })();
