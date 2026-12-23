@@ -4806,11 +4806,19 @@ function playLaunch(){
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
   // v289: 始める前に、読み込んだ物を全部調べ終える。v307: 80ms ずつに分けて、その間も読み込み画面を動かす（今までは 1 回に 20〜30 秒ページが止まっていた）
   const t0 = performance.now(), mc = new MessageChannel();
-  const go = () => { mc.port1.onmessage = null; applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
-  const slice = () => { let done = true; try { done = RailEnv.settle(document.hidden ? 400 : 80); } catch(e){ console.warn("railenv", e); }
-    if(done) { go(); return; }
-    if(performance.now() - t0 > 180000){ go(); return; }   // 念のため: 3 分たったら始める（残りは今まで通り、毎コマ少しずつ調べる）
-    PlayOv.set("線路のまわりを仕上げ中…", 0.995); mc.port2.postMessage(0); };
+  const go = () => { mc.port1.onmessage = null; console.log("play launch", Math.round(performance.now() - t0), "ms"); applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
+  // v312: 徒歩（「岡山で生活」も）は、線路まわりの調べが終わった後、始める前に岡山駅を作り、空の見える割合を読み込み画面の間に少しずつ求める（今までは始める時に 1 回で約 15 秒止まっていた）。
+  // 駅は線路の調べ（消した柱）を見て通れない所を決めるので、必ず調べの後に作る。3 分の打ち切りで始める時は、今まで通り始める時に作る
+  let phase = 0;
+  const slice = () => { const ms = document.hidden ? 400 : 80;
+    if(phase === 0){ let done = true; try { done = RailEnv.settle(ms); } catch(e){ console.warn("railenv", e); }
+      if(!done && performance.now() - t0 <= 180000){ PlayOv.set("線路のまわりを仕上げ中…", 0.995); mc.port2.postMessage(0); return; }
+      if(!done){ go(); return; }   // 念のため: 3 分たったら始める（残りは今まで通り、毎コマ少しずつ調べる）
+      phase = 1;
+      if(PMODE === "walk" && !LITE && typeof StaKit !== "undefined" && StaKit.deferSky){ Walk.stationPre(); PlayOv.set("駅の中を仕上げ中…", 0.997); mc.port2.postMessage(0); return; } }
+    if(phase === 1){ let sd = true; try { sd = typeof StaKit === "undefined" || !StaKit.skyStep || StaKit.skyStep(ms); } catch(e){ console.warn("station sky", e); }
+      if(!sd){ PlayOv.set("駅の中を仕上げ中…", 0.997); mc.port2.postMessage(0); return; } }
+    go(); };
   mc.port1.onmessage = slice; slice();
 }
 function goMenuPage(){ try { Prefs.save(); } catch(e){} location.href = "./"; }
@@ -30847,7 +30855,8 @@ const Walk=(()=>{
     if(on){ if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
     else { ui.hidden=false; document.body.classList.add("walk-active"); W.camY=NaN; updateCam(0.016); refresh(true); } }
   const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
-  return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },platBeside(x,z,y){ try { return Station.platBeside(x,z,y); } catch(e){ return null; } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
+  return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
+    stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },platBeside(x,z,y){ try { return Station.platBeside(x,z,y); } catch(e){ return null; } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
 /* ---------------- v98: 時刻表を調べる（K キー・「時刻表検索」ボタン。どのモードでも） ----------------

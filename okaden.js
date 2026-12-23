@@ -1677,6 +1677,17 @@ const StaKit = (() => {
   const SKY_MM = 65535, SKY_F = new Float64Array(1), SKY_U = new Uint32Array(SKY_F.buffer);
   function SKY_HI(v){ SKY_F[0] = v; return SKY_U[0] ^ SKY_U[1]; }
   const SKY_NONE = [];
+  /* v312: 空の見える割合を後で求める仕組み。deferSky(fn) の中で作った Kit の分を SKY_JOBS に積み、skyStep(ms) で ms ずつ求める。全部終わったら true */
+  let SKY_DEFER = false; const SKY_JOBS = [];
+  function deferSky(fn){ SKY_DEFER = true; try { return fn(); } finally { SKY_DEFER = false; } }
+  function skyStep(ms){ const t0 = performance.now();
+    while(SKY_JOBS.length){ const j = SKY_JOBS[0], K = j.K, P = j.P, N = j.N, SK = j.SK, sc = j.sc, sq = j.sq;
+      for(; j.i < j.n; j.i++){ if((j.i & 1023) === 0 && performance.now() - t0 > ms) return false;
+        const i = j.i, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ny = N[i * 3 + 1];
+        if(sc){ const key = Math.round(x / sq) + "," + Math.round(z / sq) + "," + Math.round(y * 2) + (ny > 0.5 ? "u" : "s"); let v = sc.get(key); if(v === undefined){ v = K.skyAt(x, y, z, ny); sc.set(key, v); } SK[i] = v; }
+        else SK[i] = K.skyAt(x, y, z, ny); }
+      const a = j.g && j.g.getAttribute("aSky"); if(a) a.needsUpdate = true; SKY_JOBS.shift(); }
+    return true; }
   function skyCand(K, x, z){ const cells = skyPrep(K); if(!cells) return K.roofs; return cells.get(Math.floor(x / SKY_C) * 1000003 + Math.floor(z / SKY_C)) || SKY_NONE; }
   function Kit(){
     const parts = new Map();
@@ -1731,13 +1742,17 @@ const StaKit = (() => {
           if(kuv){ for(let i = 0; i < n; i++){ const nx = Math.abs(N[i * 3]), ny = Math.abs(N[i * 3 + 1]), x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
             if(ny > 0.5){ UV[i * 2] = x / kuv; UV[i * 2 + 1] = z / kuv; } else if(nx > 0.5){ UV[i * 2] = z / kuv; UV[i * 2 + 1] = y / kuv; } else { UV[i * 2] = x / kuv; UV[i * 2 + 1] = y / kuv; } } }
           const sq = opt.skyQ, sc = sq ? new Map() : null;   // v185: 線路は 1m ごとに同じ値を使う（頂点が多い）
+          // v312: 読み込み画面の間に作る時（SKY_DEFER）は、空の見える割合を後で skyStep が少しずつ求める（求め方と値は同じ）
+          const job = SKY_DEFER && K.roofs.length ? { K, P, N, SK, n, sc, sq, i: 0, g: null } : null;
           for(let i = 0; i < n; i++){ const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ny = N[i * 3 + 1];
-            if(!K.roofs.length) SK[i] = 1;
+            if(job) SK[i] = 1;
+            else if(!K.roofs.length) SK[i] = 1;
             else if(sc){ const key = Math.round(x / sq) + "," + Math.round(z / sq) + "," + Math.round(y * 2) + (ny > 0.5 ? "u" : "s"); let v = sc.get(key); if(v === undefined){ v = K.skyAt(x, y, z, ny); sc.set(key, v); } SK[i] = v; }
             else SK[i] = K.skyAt(x, y, z, ny);
             ED[i] = opt.edge ? opt.edge(x, y, z) : 0; }
           const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(UV, 2));
           g.setAttribute("aSky", new THREE.BufferAttribute(SK, 1)); g.setAttribute("aEdge", new THREE.BufferAttribute(ED, 1));
+          if(job){ job.g = g; SKY_JOBS.push(job); }
           if(mat.normalMap) try { g.computeTangents && 0; } catch(e){}
           const me = new THREE.Mesh(g, mat); me.name = opt.name || "stakit"; me.receiveShadow = opt.recv !== false; me.castShadow = opt.cast !== false && !mat.userData.noCast && !mat.transparent && mat.userData.finish !== "label" && !(mat.emissive && mat.emissive.getHex() && mat.emissiveIntensity > 0.3);
           if(mat.transparent) me.renderOrder = 2;
@@ -2152,7 +2167,7 @@ const StaKit = (() => {
         if(it.track){ builtT++; cut = true; } else built++; }
       else if(it.mesh && d > far){ it.parent.remove(it.mesh); it.mesh.traverse(o => { if(o.geometry) o.geometry.dispose(); }); it.mesh = null; if(it.track) cut = true; } }
     if(cut) cutRefresh(); }
-  return { lazy, tick, LAZY, Kit, trackSeg, trkCols, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
+  return { lazy, tick, LAZY, Kit, deferSky, skyStep, get skyPending(){ return SKY_JOBS.length; }, trackSeg, trkCols, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
 })();
 window.__StaKit = StaKit;
 /* v184: 自動改札機（GateKit）。JR 西日本の駅の自動改札機の形を、駅の部品キット（StaKit）の材質で作る。
@@ -10710,11 +10725,19 @@ function playLaunch(){
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
   // v289: 始める前に、読み込んだ物を全部調べ終える。v307: 80ms ずつに分けて、その間も読み込み画面を動かす（今までは 1 回に 20〜30 秒ページが止まっていた）
   const t0 = performance.now(), mc = new MessageChannel();
-  const go = () => { mc.port1.onmessage = null; applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
-  const slice = () => { let done = true; try { done = RailEnv.settle(document.hidden ? 400 : 80); } catch(e){ console.warn("railenv", e); }
-    if(done) { go(); return; }
-    if(performance.now() - t0 > 180000){ go(); return; }   // 念のため: 3 分たったら始める（残りは今まで通り、毎コマ少しずつ調べる）
-    PlayOv.set("線路のまわりを仕上げ中…", 0.995); mc.port2.postMessage(0); };
+  const go = () => { mc.port1.onmessage = null; console.log("play launch", Math.round(performance.now() - t0), "ms"); applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
+  // v312: 徒歩（「岡山で生活」も）は、線路まわりの調べが終わった後、始める前に岡山駅を作り、空の見える割合を読み込み画面の間に少しずつ求める（今までは始める時に 1 回で約 15 秒止まっていた）。
+  // 駅は線路の調べ（消した柱）を見て通れない所を決めるので、必ず調べの後に作る。3 分の打ち切りで始める時は、今まで通り始める時に作る
+  let phase = 0;
+  const slice = () => { const ms = document.hidden ? 400 : 80;
+    if(phase === 0){ let done = true; try { done = RailEnv.settle(ms); } catch(e){ console.warn("railenv", e); }
+      if(!done && performance.now() - t0 <= 180000){ PlayOv.set("線路のまわりを仕上げ中…", 0.995); mc.port2.postMessage(0); return; }
+      if(!done){ go(); return; }   // 念のため: 3 分たったら始める（残りは今まで通り、毎コマ少しずつ調べる）
+      phase = 1;
+      if(PMODE === "walk" && !LITE && typeof StaKit !== "undefined" && StaKit.deferSky){ Walk.stationPre(); PlayOv.set("駅の中を仕上げ中…", 0.997); mc.port2.postMessage(0); return; } }
+    if(phase === 1){ let sd = true; try { sd = typeof StaKit === "undefined" || !StaKit.skyStep || StaKit.skyStep(ms); } catch(e){ console.warn("station sky", e); }
+      if(!sd){ PlayOv.set("駅の中を仕上げ中…", 0.997); mc.port2.postMessage(0); return; } }
+    go(); };
   mc.port1.onmessage = slice; slice();
 }
 function goMenuPage(){ try { Prefs.save(); } catch(e){} location.href = "./"; }
@@ -36751,7 +36774,8 @@ const Walk=(()=>{
     if(on){ if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
     else { ui.hidden=false; document.body.classList.add("walk-active"); W.camY=NaN; updateCam(0.016); refresh(true); } }
   const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
-  return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },platBeside(x,z,y){ try { return Station.platBeside(x,z,y); } catch(e){ return null; } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
+  return {life:lifeApi,startWide,get wide(){return wideSession;},start,tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
+    stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },platBeside(x,z,y){ try { return Station.platBeside(x,z,y); } catch(e){ return null; } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
 /* ---------------- v98: 時刻表を調べる（K キー・「時刻表検索」ボタン。どのモードでも） ----------------
