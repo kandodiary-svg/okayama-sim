@@ -22253,12 +22253,13 @@ const Cab = (() => {
     if (jcSub === "c285") { const fg = "#58e070"; g.fillStyle = "#020604"; g.fillRect(0, 0, 320, 200); g.fillStyle = fg; g.font = "bold 22px 'Courier New',monospace"; g.textAlign = "left"; g.textBaseline = "middle";
       [["ノッチ", lab0], ["次駅", nxt ? nxt.name : "--"], ["距離", dist >= 1000 ? (dist / 1000).toFixed(1) + "km" : dist + "m"], ["戸", S.doorOpen ? "開" : "閉"], ["速度", Math.round(S.speed) + "km/h"]].forEach((r, i) => { g.fillText(r[0], 12, 24 + i * 37); g.fillText(r[1], 110, 24 + i * 37, 200); }); dJM.t.needsUpdate = true; return; }
     if (jcSub === "urara") {   // v307: 227系は 2 面とも計器（写真: 中央の液晶に空気圧の kPa の計器と電流計）
-      g.fillStyle = "#111518"; g.fillRect(0, 0, 320, 200); const bcv = kBrakeFrac(S) * 450, mrv = 820 - bcv * 0.05, amp = Math.max(0, n) / Math.max(1, MC_N) * 600 * (S.speed > 0.5 || n > 0 ? 1 : 0);
+      // v311: 液晶らしく（明るめの紺の地と見出しの帯に時刻）。以前は暗い地に計器だけで、くぼんだ箱のアナログ計器に見えた
+      g.fillStyle = "#17232d"; g.fillRect(0, 0, 320, 200); g.fillStyle = "#2f5878"; g.fillRect(0, 0, 320, 22); g.fillStyle = "#e6eef4"; g.font = "bold 13px sans-serif"; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(tm.slice(0, 5), 312, 11); const bcv = kBrakeFrac(S) * 450, mrv = 820 - bcv * 0.05, amp = Math.max(0, n) / Math.max(1, MC_N) * 600 * (S.speed > 0.5 || n > 0 ? 1 : 0);
       const arcG = (cx, cy, R, v, mx, lab, unit, col, v2) => { const a0 = Math.PI * 0.8, a1 = Math.PI * 2.2; g.lineWidth = 3; g.strokeStyle = "#6f7d86"; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke();
         g.fillStyle = "#aab6bd"; g.font = "11px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; for (let k = 0; k <= 5; k++) { const a = a0 + (a1 - a0) * k / 5; g.fillText(String(Math.round(mx * k / 5)), cx + Math.cos(a) * (R - 15), cy + Math.sin(a) * (R - 15)); }
         const nd = (val, c) => { const a = a0 + (a1 - a0) * Math.min(1, val / mx); g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R - 4), cy + Math.sin(a) * (R - 4)); g.stroke(); };
         nd(v, col); if (v2 != null) nd(v2, "#e0483a"); g.fillStyle = "#dfe6ea"; g.font = "bold 13px sans-serif"; g.fillText(lab, cx, cy + R * 0.55); g.font = "11px sans-serif"; g.fillText(unit, cx, cy + R * 0.8); };
-      arcG(85, 110, 70, mrv, 1000, "空気圧", "kPa", "#f2f2f2", bcv); arcG(235, 110, 70, amp, 1000, "電流計", "A", "#f2f2f2");
+      arcG(85, 112, 62, mrv, 1000, "空気圧", "kPa", "#f2f2f2", bcv); arcG(235, 112, 62, amp, 1000, "電流計", "A", "#f2f2f2");
       g.fillStyle = "#9fb3c6"; g.font = "bold 13px sans-serif"; g.textAlign = "left"; g.fillText(lab0 + "　" + (nxt ? nxt.name : ""), 8, 190); dJM.t.needsUpdate = true; return; }
     if (jcSub === "c187") { g.fillStyle = "#0b0f0c"; g.fillRect(0, 0, 320, 200); g.fillStyle = "#2c4a32"; g.fillRect(0, 0, 320, 26); g.fillStyle = "#e4efe6"; g.font = "bold 15px sans-serif"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText("機関・運転", 8, 13); g.textAlign = "right"; g.fillText(tm.slice(0, 5), 312, 13);
       const dir = S.speed >= 50 ? "直結" : "変速", rpm = n > 0 ? Math.round(900 + n / Math.max(1, MC_N) * 1100) : 700;
@@ -22295,7 +22296,7 @@ const Cab = (() => {
   }
   // v296: 車両ごとの机・計器盤の色（273系・285系・JR四国は資料が無く推定。README の v296）
   // v307: 写真で確かめた色に直す（273系は鋼のような青、227系は温かい青銅灰色、223系は濃い紺、285系は濃い灰色、2700系は中くらいの灰色）。8000系は 8600系の写真の濃い炭色（推定）、キハ187系は資料が無く推定
-  const JCPAL = { urara: [0x463f39, 0x524a43, 0x5e554d], u273: [0x2e4357, 0x3a526a, 0x48627c], commuter: [0x222a38, 0x2a3344, 0x323f57], c285: [0x2c2e31, 0x36393d, 0x404448], c187: [0x5c5850, 0x6b675e, 0x7a766c], c2700: [0x5d6266, 0x6c7276, 0x7a8085], c8000: [0x151618, 0x1b1d20, 0x232529] };
+  const JCPAL = { urara: [0x463f39, 0x524a43, 0x5e554d], u273: [0x2e4357, 0x3a526a, 0x48627c], commuter: [0x222a38, 0x2a3344, 0x323f57], c285: [0x202124, 0x282a2d, 0x313337], c187: [0x5c5850, 0x6b675e, 0x7a766c], c2700: [0x5d6266, 0x6c7276, 0x7a8085], c8000: [0x151618, 0x1b1d20, 0x232529] };
   const JCWALL = { c285: 0xd8cdb2 }, JCHOOD = { commuter: 0x5c544b };
   let jcAtsBtnM = null;
   let jcPlate = ["#e7ebee", "#161b20"];   // 段の板の地の色・文字の色（車両ごと）
@@ -22384,12 +22385,14 @@ const Cab = (() => {
   const lcRim = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.006, 10, 40), LM.rubber);
   lcRim.position.copy(lcDial.position); LG.add(lcRim);
   const lcStatus = lcd(LG, 0.34, 0.020, 0.22, 0.12, 320, 160), lcStatusM = LG.children.slice(-2);
+  const lcLampG = [];   // v311: MOMO2 は表示灯を 2 列 2 段に（資料: 2 編成目はスイッチの配置が違う。並びそのものは推定）
   const lcLamps = ["戸閉","力行","制動","非常"].map((name, i) => {
     const x = -0.43 + i * 0.081;
-    textPlate(LG, x, 0.068, 0.068, 0.022, name);
+    const lg = new THREE.Group(); lg.position.set(x, 0, 0); LG.add(lg); lcLampG.push(lg);
+    textPlate(lg, 0, 0.068, 0.068, 0.022, name);
     const lamp = new THREE.MeshBasicMaterial({color:0x222829});
-    box(0.056, 0.034, 0.010, LM.steel, x, 0.101, 0.012, LG);   // v296: 表示灯の金属の縁（消えている時も本体の形が見えるように）
-    box(0.045, 0.025, 0.012, lamp, x, 0.101, 0.016, LG);
+    box(0.056, 0.034, 0.010, LM.steel, 0, 0.101, 0.012, lg);   // v296: 表示灯の金属の縁（消えている時も本体の形が見えるように）
+    box(0.045, 0.025, 0.012, lamp, 0, 0.101, 0.016, lg);
     return lamp;
   });
   const lcBtns = [];   // v296: MOMO2（1011号）はスイッチの並びが違う（setNotches で並べ替える）
@@ -22405,6 +22408,7 @@ const Cab = (() => {
     lcDial.position.x = momo2 ? -0.025 : 0.33; lcRim.position.x = lcDial.position.x;
     // MOMO2: 右の高い台の上に黒い玉の小さなレバー（写真）。MOMO（9201）は机の上の低い台（推定）
     lcPed2.visible = momo2; lcLevBox.forEach(b => { b.userData.px ??= b.position.x; b.userData.dy ??= 0; b.position.x = b.userData.px + (momo2 ? 0.12 : 0); }); lcLevBox[0].visible = !momo2;
+    lcLampG.forEach((g, i) => g.position.set(momo2 ? -0.43 + (i % 2) * 0.081 : -0.43 + i * 0.081, momo2 ? -Math.floor(i / 2) * 0.062 : 0, 0));
     lcLever.position.x = momo2 ? 0.50 : 0.38; lcLever.scale.setScalar(momo2 ? 0.62 : 0.83);
     for (const q of lcBtns){ let x = q.x, y = q.y; if (momo2){ x = -0.535 + q.i * 0.06; y = -0.085; }
       q.b.position.set(x, y, 0.014); q.c.position.set(x, y, 0.029); } }
@@ -22414,7 +22418,8 @@ const Cab = (() => {
   const lcLever = new THREE.Group();
   lcLever.position.set(0.38, -0.322, -0.78); lcLever.scale.setScalar(0.83); LC.add(lcLever);
   const lcLevBox = [box(0.26, 0.092, 0.32, LM.edge, 0.38, -0.367, -0.78, LC), box(0.167, 0.01, 0.247, LM.steel, 0.38, -0.316, -0.78, LC), box(0.025, 0.012, 0.16, LM.rubber, 0.38, -0.309, -0.78, LC)];
-  const lcPed2 = box(0.24, 0.07, 0.30, LM.edge, 0.50, -0.30, -0.80, LC);   // v307: 1011号（MOMO2）の右の高い台（写真）
+  const lcPed2 = box(0.22, 0.07, 0.20, LM.edge, 0.50, -0.30, -0.74, LC);
+  { const pl = box(0.17, 0.006, 0.15, LM.steel, 0, 0.038, 0, lcPed2); void pl; }   // v311: 高い台の上面に金属の板（黒い玉のレバーが台に溶け込んで見えなかった）   // v307: 1011号（MOMO2）の右の高い台（写真）
   cyl(0.014, 0.020, 0.115, LM.steel, 0, 0.055, 0, lcLever);
   const lcGrip = new THREE.Mesh(new THREE.SphereGeometry(0.038,20,14),LM.rubber);
   lcGrip.position.y=0.128; lcLever.add(lcGrip);
@@ -22459,7 +22464,8 @@ const Cab = (() => {
   // v296: 227系は表示灯の無いグラスコックピット。右の袖も液晶（表示灯・スイッチの代わりに画面の中の表示）
   const uWing = lcd(uPanel, 0.58, -0.005, 0.22, 0.22, 256, 256), uWingM = uPanel.children.slice(-2);
   { const wg = new THREE.Group(); wg.position.set(0.50, 0.01, 0.0);   // v307: 右のレバーの握りに重ならないよう上へ
-  wg.rotation.y = -0.5; uPanel.add(wg); for (const o of uWingM) { o.position.x -= 0.50; o.position.z += 0.04; wg.add(o); }
+  wg.rotation.y = -0.5; wg.scale.setScalar(0.86); uPanel.add(wg);   // v311: 上の端が前の窓の下の端に重なって見えた → 少し小さく
+  for (const o of uWingM) { o.position.x -= 0.50; o.position.z += 0.04; wg.add(o); }
     const st = new THREE.Mesh(VehPBR.rbox(0.03, 0.24, 0.05), M.dark); st.position.set(-0.005, 0, 0.0); wg.add(st); uWingM.push(st); }   // 支えも 227 系だけ（2700 系では机の上に棒が出た）   // v296: 右の袖の液晶は運転士へ向けて折った別の面（以前は前の液晶と一列に見えた）
   function drawUWing(S){
     const on = [!S.doorOpen, true, S.notch > 0, S.notch < 0, !!S.emergency, !!S.atc], key = on.join("") + (S.stops && S.stops[S.stopIndex] ? S.stops[S.stopIndex].name : "");
@@ -22848,10 +22854,11 @@ const Cab = (() => {
     const rb = jbox(0.16, 0.09, 0.05, jm(0x8e9296), 0.56, -0.29, -0.84, -0.7, -0.35, 0, jc285X); void rb; jbox(0.18, 0.06, 0.12, jm(0x3a3c40), 0.56, -0.325, -0.82, 0, -0.35, 0, jc285X);   // v310: 斜めの板の下に台   // 右の斜めの灰色の板（赤いボタンの箱とテンキーの表示）
     const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 14), JM.red); btn.rotation.x = Math.PI / 2 - 0.7; btn.position.set(0.53, -0.28, -0.81); jc285X.add(btn);
     const kp = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.03), new THREE.MeshBasicMaterial({ color: 0x9fd0a8 })); kp.rotation.set(-0.7, -0.35, 0, "YXZ"); kp.position.set(0.595, -0.275, -0.812); jc285X.add(kp);
-    const kpad = new THREE.Group(); kpad.position.set(0.565, -0.305, -0.83); kpad.rotation.set(-0.7, -0.35, 0, "YXZ"); jc285X.add(kpad); for (let i = 0; i < 12; i++) jbox(0.014, 0.012, 0.006, JM.dark, -0.02 + (i % 4) * 0.018, 0.0 - Math.floor(i / 4) * 0.016, 0.026, 0, 0, 0, kpad); }   // テンキー（写真）
+    const kpad = new THREE.Group(); kpad.position.set(0.615, -0.291, -0.772); kpad.rotation.set(-1.45, -0.35, 0, "YXZ"); jc285X.add(kpad); for (let i = 0; i < 12; i++) jbox(0.014, 0.012, 0.006, jm(0xd5d8da), -0.02 + (i % 4) * 0.018, 0.0 - Math.floor(i / 4) * 0.016, 0.026, 0, 0, 0, kpad); }   // テンキー（写真）
   const jcBar = kAnn(JP, -0.66, 0.02, 0.006, 0, 0, 1.05, 1, [["機関", "#58d27a", () => true], ["変速", "#f0b640", (S) => S.notch > 0 && S.speed < 50], ["直結", "#58d27a", (S) => S.notch > 0 && S.speed >= 50], ["次駅停車", "#f0a830", (S) => { const q = S.stops && S.stops[S.stopIndex]; return !!q && q.arc - S.pos < 600 && blink(S); }], ["ATS", "#58d27a", () => true]]);
   // v307: キハ187系は気動車なので、223系の無線の箱の場所に機関の操作箱（機関起動・停止の押しボタンと鍵スイッチ。形は推定）
-  const jc187Eng = new THREE.Group(); jc187Eng.position.set(-0.64, -0.30, -0.90); jc187Eng.rotation.set(-0.55, 0.25, 0, "YXZ"); JC.add(jc187Eng);
+  // v311: レバーの握りと重ならないよう左へ寄せる
+  const jc187Eng = new THREE.Group(); jc187Eng.position.set(-0.92, -0.26, -1.00); jc187Eng.rotation.set(-0.55, 0.25, 0, "YXZ"); JC.add(jc187Eng);
   { jbox(0.24, 0.16, 0.05, jm(0x56605a), 0, 0, 0, 0, 0, 0, jc187Eng);
     for (const [x, c] of [[-0.06, 0x2fae55], [0.0, 0xd23a2a], [0.06, 0xe0b62e]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 16), jm(c)); b.rotation.x = Math.PI / 2; b.position.set(x, 0.03, 0.03); jc187Eng.add(b); }
     const ky = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.015, 16), JM.metal || jm(0xa0a4a8)); ky.rotation.x = Math.PI / 2; ky.position.set(-0.06, -0.035, 0.03); jc187Eng.add(ky);
@@ -23066,6 +23073,7 @@ const Cab = (() => {
       wins: [{ z0: -1.18, z1: bigSide ? -0.32 : -0.45, y0: bigSide ? -0.16 : -0.08, y1: 0.62 }], mats: rkRoomMats(C), kick: [-0.62, -0.86], lamp: [0.40, 0.14, -0.15], seat: RM.seatGrey, panelBox: [0.62, 0.32],
       rear: [["tram", { wall: "#8d958f", wall2: "#5f6763", floor: "#4e4a44", cabin: CABIN_ST.tram }]] } });
     const G = K.G, D = { y: -0.40, z0: -0.70, z1: -1.27 };
+    if (name === "tram79") G.position.y += 0.14;   // v311: 8101 は運転士が座る（資料）→ 立って運転する 7000・7700形より目の高さを下げる（机を相対的に上げる）
     if (destUnit){   // 7600形以降: 行先表示器と前面窓が一体。窓の上の中央に、内側から表示器の裏の箱が見える
       const d = (yTop - (-0.28)) * Math.tan(rake || 0), g = new THREE.Group(); g.position.set(0, yTop, -1.30 + d + 0.02); G.add(g);
       rbx(g, 0.86, 0.15, 0.16, RKM.dark, 0, -0.075, 0.08); rbx(g, 0.80, 0.02, 0.10, RKM.blk, 0, -0.155, 0.08); }
@@ -23075,10 +23083,11 @@ const Cab = (() => {
     // 計器の箱（中央。速度計・空気圧計・表示灯）
     const RIM = name === "tram7" ? RKM.blk : name === "tram79" ? RKM.blk : RKM.metal;   // v307: 3000形の真鍮の縁と分ける   // v296: 7000・7400 は真鍮の縁、7600・7700 は銀、7900 系は黒（推定）
     const old = name !== "tram79";   // v307: 7100・7300・7700形の写真: 前の小さな傾いた計器の箱に丸い計器 2 つとトグルスイッチの列（7600・7700 は灰色の鋼板の箱）。7900 系は写真が無く、計器 3 つの広い板のまま（推定）
-    const P = old ? (name === "tram76" ? rkStandPanel(G, -0.06, D.y, -0.97, 0.36, 0.26, 0.18, rkm(0x80878b, { shininess: 30 })) : rkStandPanel(G, -0.06, D.y, -0.93, 0.40, 0.18, 0.95, rkm(0x2b332e, { shininess: 18 }))) : rkStandPanel(G, 0.06, D.y, -0.93, 0.50, 0.21, 0.62, C.panel);   // v307: 7700 は立った灰色の鋼板の箱、7100・7300 は寝た小さな暗い箱。7900 系は右へ（制御器と重なった）
+    const P = old ? (name === "tram76" ? rkStandPanel(G, -0.06, D.y, -0.93, 0.40, 0.18, 0.95, rkm(0x17191a, { shininess: 26 })) : rkStandPanel(G, -0.06, D.y, -0.93, 0.40, 0.18, 0.95, rkm(0x2b332e, { shininess: 18 }))) : rkStandPanel(G, 0.06, D.y, -0.93, 0.50, 0.21, 0.62, C.panel);   // v307: 7700 は立った灰色の鋼板の箱、7100・7300 は寝た小さな暗い箱。7900 系は右へ（制御器と重なった）
     if (old) { rkGauge(K, P, -0.09, 0.025, 0.060, "spd", "速度計", "km/h", 60, 6, false, RIM); rkGauge(K, P, 0.09, 0.025, 0.054, "dual", "元空気溜・BC", "kgf/cm²", 10, 5, true, RIM);
-      for (let i = 0; i < (name === "tram7" ? 4 : 5); i++) { const tx = (name === "tram7" ? -0.105 : -0.14) + i * 0.07; rbx(P, 0.034, 0.024, 0.014, RKM.blk, tx, -0.062, 0.014); const t = rcy(P, 0.006, 0.006, 0.04, RKM.metal, tx, -0.055, 0.036, 8); t.rotation.x = 1.0; }
-      if (name === "tram76") { kAnn(P, 0.0, 0.098, 0.01, 0, 0, 0.8, 3, [ANN.door, ["力行", "#f0483a", (S) => S.notch > 0], ANN.emg]); rbx(P, 0.40, 0.02, 0.09, RKM.blk, 0, 0.14, 0.03); } }
+      for (let i = 0; i < 4; i++) { const tx = (name === "tram7" ? -0.105 : -0.15) + i * 0.07; rbx(P, 0.034, 0.024, 0.014, RKM.blk, tx, -0.062, 0.014); const t = rcy(P, 0.006, 0.006, 0.04, RKM.metal, tx, -0.055, 0.036, 8); t.rotation.x = 1.0; }
+      if (name === "tram76") { kAnn(P, 0.0, 0.098, 0.01, 0, 0, 0.8, 3, [ANN.door, ["力行", "#f0483a", (S) => S.notch > 0], ANN.emg]);   // v311: 7701 の写真: 黒い箱に丸い計器 2 つ、上に赤い灯と小さな灯の列、手前にトグルスイッチ 4 本と赤いボタン 2 つの銀の箱（以前は立った灰色の箱）
+        rbx(P, 0.075, 0.034, 0.03, RKM.metal, 0.15, -0.062, 0.02); for (const bx2 of [0.132, 0.168]) { const rb2 = rcy(P, 0.009, 0.009, 0.012, RKM.red || rkm(0xc8302a), bx2, -0.062, 0.04, 12); rb2.rotation.x = Math.PI / 2; } } }
     else { rkGauge(K, P, -0.15, -0.005, 0.072, "spd", "速度計", "km/h", 60, 6, false, RIM);
       rkGauge(K, P, 0.03, -0.005, 0.058, "dual", "元空気溜・BC", "kgf/cm²", 10, 5, true, RIM);
       rkGauge(K, P, 0.19, -0.005, 0.050, "amp", "電流計", "A", 300, 3, false, RIM);
@@ -23091,8 +23100,9 @@ const Cab = (() => {
       const CG = name === "tram76" ? rkm(0xaeb3b4, { shininess: 30 }) : name === "tram7" ? rkm(0x1c2220, { shininess: 45, specular: 0x30403a }) : rkm(0x3b4144, { shininess: 30 }), b = rcy(G, 0.125, 0.13, top + 1.32, CG, cx, (top - 1.32) / 2, cz, 30); b.scale.z = 0.82;
       for (const yy of [top - 0.03, -1.30]) { const r = rcy(G, 0.132, 0.132, 0.03, RKM.dark, cx, yy, cz, 30); r.scale.z = 0.82; }
       { const t2 = rcy(G, 0.135, 0.135, 0.014, RKM.metal, cx, top + 0.007, cz, 30); t2.scale.z = 0.66; t2.scale.x = 1.06; }   // v307: メッキの楕円の上面（写真）
-      { const t = tex(192, 64, (q, W, H) => { q.fillStyle = "#2e4a3b"; q.fillRect(0, 0, W, H); q.fillStyle = "#c7ccc4"; q.font = "bold 24px sans-serif"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(name === "tram76" ? "三菱電機" : "制御器", W / 2, H / 2, W - 8); });   // v307: 7701 の写真は「三菱電機」の鋳物の文字   // v307: メーカー名は資料の中で食い違う（7701 の写真は三菱電機、資料の文は日立）ので書かない
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(name === "tram76" ? 0.12 : 0.06, name === "tram76" ? 0.034 : 0.02), new THREE.MeshLambertMaterial({ map: t })); if (name === "tram76") { m.rotation.x = -Math.PI / 2; m.scale.setScalar(0.75); m.position.set(cx - 0.02, top + 0.0155, cz + 0.072); } else m.position.set(cx, top - 0.10, cz + 0.1075); m.userData.paper = true; G.add(m); m.visible = name !== "tram7"; } }   // v310: 7701 は天板に「三菱電機」の刻印（Commons の写真）   // v307: 7701 の大きな鋳物の文字（写真）。7000形は文字なし
+      { const t = tex(192, 64, (q, W, H) => { q.fillStyle = name === "tram76" ? "#b4b9bb" : "#2e4a3b"; q.fillRect(0, 0, W, H); q.fillStyle = name === "tram76" ? "#24282a" : "#c7ccc4"; q.font = name === "tram76" ? "bold 34px sans-serif" : "bold 24px sans-serif"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(name === "tram76" ? "三菱電機" : "制御器", W / 2, H / 2, W - 8); });   // v307: 7701 の写真は「三菱電機」の鋳物の文字   // v307: メーカー名は資料の中で食い違う（7701 の写真は三菱電機、資料の文は日立）ので書かない
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(name === "tram76" ? 0.12 : 0.06, name === "tram76" ? 0.034 : 0.02), new THREE.MeshLambertMaterial({ map: t })); if (name === "tram76") { m.rotation.x = -Math.PI / 2; m.scale.setScalar(1.0); m.position.set(cx - 0.02, top + 0.0155, cz + 0.072); } else m.position.set(cx, top - 0.10, cz + 0.1075); m.userData.paper = true; G.add(m); m.visible = name === "tram76"; } }   // v311: 7701 は銀の天板に刻んだ文字（写真）。7900 の「制御器」の札は資料が無いので出さない
+      // v310: 7701 は天板に「三菱電機」の刻印（Commons の写真）   // v307: 7701 の大きな鋳物の文字（写真）。7000形は文字なし
     else {
     rbx(G, 0.25, top - (-1.32), 0.22, CB, cx, (top - 1.32) / 2, cz);
     rbx(G, 0.255, 0.05, 0.225, rkm(0x2c312e, { shininess: 25 }), cx, top - 0.025, cz);   // 上の縁（鏡板の枠）
@@ -23240,7 +23250,8 @@ const Cab = (() => {
       rbx(G, 0.42, 0.13, 0.03, C.panel || RKM.grey, -0.50, 0.48, -1.225);
       for (const [x, lab] of [[-0.58, "電圧計"], [-0.42, "電流計"]]) { const g2 = new THREE.Group(); g2.position.set(x, 0.48, -1.20); g2.rotation.x = 0.35; G.add(g2); rkGauge(K, g2, 0, 0, 0.045, lab === "電圧計" ? "volt" : "amp", lab, lab === "電圧計" ? "V" : "A", lab === "電圧計" ? 2000 : 600, 4, false, RKM.blk); }
       { const mm = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 12, 0, Math.PI * 2, 0, 0.6), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const q = c.getContext("2d"); const gr = q.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, "#e8f1f6"); gr.addColorStop(0.5, "#9fb3bf"); gr.addColorStop(1, "#5d6b70"); q.fillStyle = gr; q.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })() })); mm.rotation.x = Math.PI / 2 + 0.4; mm.position.set(0.10, 0.42, -1.16); mm.scale.setScalar(0.62); G.add(mm);
-        const rr = rcy(G, 0.112, 0.112, 0.012, RKM.blk, 0.10, 0.42, -1.17, 26); rr.rotation.x = Math.PI / 2 + 0.4; rr.scale.set(0.62, 1, 0.62); }   // 凸面鏡は中央の上（写真）。小さく、窓の上の縁に
+        const rr = rcy(G, 0.103, 0.103, 0.008, RKM.metal, 0.10, 0.42, -1.17, 26);   // v311: 縁を細い金属に（黒いタイヤに見えた）
+        rr.rotation.x = Math.PI / 2 + 0.4; rr.scale.set(0.62, 1, 0.62); }   // 凸面鏡は中央の上（写真）。小さく、窓の上の縁に
       { const sb = new THREE.Group(); sb.position.set(0.60, D.y + 0.22, -1.02); sb.rotation.x = -0.3; G.add(sb); rbx(sb, 0.16, 0.12, 0.08, RKM.blk, 0, 0, 0); const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.10, 0.06), new THREE.MeshBasicMaterial({ color: 0x3a6a8a })); sc.position.set(0, 0.01, 0.041); sb.add(sc); }   // 計器の右の小さな画面の黒い箱（写真）
     }
     // 左: マスコン（電車は縦軸の主幹制御器 MC37 形、気動車はスロットル）。台を低くして計器を隠さない
@@ -23269,7 +23280,7 @@ const Cab = (() => {
       { const seat = rcy(G, 0.05, 0.05, 0.03, RKM.metal, bx, by + 0.045, bz, 24); void seat; }   // メッキのハンドルの座（写真）
       K.bv = rkRotary(G, { x: bx, y: by + 0.06, z: bz, armL: 0.17, hubR: 0.028, hubMat: RKM.metal, mat: RKM.metal, grip: "rod", gripMat: RKM.blk, a0: Math.PI, step: -0.26 }); }   // v307: 腕の先に黒い玉（115系の棒の握り・路面電車のクランクと形を分ける）
     else {
-      rcy(G, 0.08, 0.09, 0.05, C.desk, bx, D.y + 0.025, bz, 26);   // v307: 115系のブレーキ弁は緑の台の上のメッキの丸いドーム（写真の ME 形）
+      rcy(G, 0.08, 0.09, 0.05, rkm(0x8fb59c, { shininess: 20 }), bx, D.y + 0.025, bz, 26);   // v311: 台座を淡い緑に（写真: 緑の台）   // v307: 115系のブレーキ弁は緑の台の上のメッキの丸いドーム（写真の ME 形）
       { const dm = new THREE.Mesh(new THREE.SphereGeometry(0.075, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2), RKM.metal); dm.scale.y = 0.55; dm.position.set(bx, D.y + 0.05, bz); G.add(dm); }
       K.dBV = rkDial(G, bx, D.y + 0.0955, bz, 0.068, ["運", "1", "2", "3", "4", "5", "非"], Math.PI, -0.26, true, { cle: true, pre: "緩め", style: "cream" });   // v296: 115系のブレーキ弁（ME49 形）も位置の名前
       K.bv = rkRotary(G, { x: bx, y: D.y + 0.096, z: bz, armL: 0.16, hubR: 0.032, mat: RKM.metal, grip: "tee", gripMat: RKM.blk, a0: Math.PI, step: -0.26 }); }
@@ -23599,7 +23610,8 @@ const Cab = (() => {
     if (glass) for (const o of [jcLampBox, ...jcLamps, ...jcKnobs]) o.visible = false;
  jcHead = sub === "u273" ? "#2c4a6a" : sub === "c285" ? "#5a2630" : sub === "c2700" ? "#1d4f6e" : "#16365c";   // 液晶の見出しの色（273系は茶、285系は赤紫、JR四国は水色系。推定）
     uSpeed.key = ""; uWing.key = "";
-    jcPosts.forEach((o, i) => { const sx = i ? 1 : -1, b = sub === "c8000", m = sub === "c285"; o.rotation.z = sx * (b ? 0.24 : m ? 0.15 : 0.08); o.position.x = sx * (b ? 0.88 : m ? 0.90 : 0.93); o.scale.x = sub === "c285" ? 1.6 : 1; });   // 285系は前の柱を傾けて太く（前面の形が違う。推定）
+    jcPosts.forEach((o, i) => { const sx = i ? 1 : -1, b = sub === "c8000", m = sub === "c285"; o.rotation.z = sx * (b ? 0.24 : m ? 0.05 : 0.08); o.position.x = sx * (b ? 0.88 : m ? 1.0 : 0.93); o.scale.x = sub === "c285" ? 0.7 : 1; });   // v311: 285系は資料どおり前面ガラスがとても広い → 柱を細く外へ（以前はここで太くしていて、上の広い窓の設定を打ち消していた）
+      // 285系は前の柱を傾けて太く（前面の形が違う。推定）
     jcSub = sub;
     { const sk = sub === "c2700" || sub === "c8000", s285 = sub === "c285";   // v296: 会社・形式ごとに握り・段の板・ATS の確認ボタンの色を分ける（JR四国は紺の握りと薄緑の板、285系は銀の握りとクリームの板。推定）
       const setC = (m, hex) => { const mt = m.material; mt.userData.c0 ??= mt.color.getHex(); mt.color.setHex(hex == null ? mt.userData.c0 : hex); };
@@ -23621,7 +23633,7 @@ const Cab = (() => {
     tramMirrors.visible = !isHS && !isJC && !isLC && kind !== "jr2" && (!isRK || /^t/.test(kind));
     lkATS.visible = kind === "jr2";
     hsSet700(hsV700);
-    LC.children.forEach(ch => { if (ch !== lcRoom) ch.position.y = (ch.userData.y0 ??= ch.position.y) + (kind === "momo2" ? -0.075 : 0.02) + ((ch === lcLever || lcLevBox.includes(ch)) && kind === "momo2" ? 0.07 : 0); });   // 1011号（MOMO2）は机が低い
+    LC.children.forEach(ch => { if (ch !== lcRoom) ch.position.y = (ch.userData.y0 ??= ch.position.y) + (kind === "momo2" ? -0.075 : 0.02) + ((ch === lcLever || ch === lcPed2 || lcLevBox.includes(ch)) && kind === "momo2" ? 0.07 : 0) + (ch === lcLever && kind === "momo2" ? 0.03 : 0); });   // 1011号（MOMO2）は机が低い
     lcLayout(kind === "momo2");
     if (isLC) {   // v307: 1011号（MOMO2）は写真の黒い回り込む机・小さな液晶 2 つ。9201号（1 編成目）は運転台の写真が無く、机が高いという資料だけ → 明るい灰色の机と大きな右の液晶（推定）
       const m2 = kind === "momo2"; if (!LC.userData.mats) { LC.userData.mats = new Map(); LC.traverse(o => { const m = o.material; if (m && !Array.isArray(m) && /^lc:/.test(m.name || "") && !LC.userData.mats.has(m)) LC.userData.mats.set(m, m.color.getHex()); }); }
