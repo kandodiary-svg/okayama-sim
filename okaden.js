@@ -10726,14 +10726,18 @@ function playLaunch(){
   // v289: 始める前に、読み込んだ物を全部調べ終える。v307: 80ms ずつに分けて、その間も読み込み画面を動かす（今までは 1 回に 20〜30 秒ページが止まっていた）
   const t0 = performance.now(), mc = new MessageChannel();
   const go = () => { mc.port1.onmessage = null; console.log("play launch", Math.round(performance.now() - t0), "ms"); applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
-  // v312: 徒歩（「岡山で生活」も）は、始める前に岡山駅を作っておき、空の見える割合を読み込み画面の間に少しずつ求める（今までは始める時に 1 回で約 15 秒止まっていた）
-  if(PMODE === "walk" && !LITE && typeof StaKit !== "undefined" && StaKit.deferSky) Walk.stationPre();
-  const slice = () => { let done = true; const ms = document.hidden ? 400 : 80;
-    try { if(typeof StaKit !== "undefined" && StaKit.skyStep && !StaKit.skyStep(ms)){ PlayOv.set("駅の中を仕上げ中…", 0.995); mc.port2.postMessage(0); return; } } catch(e){ console.warn("station sky", e); }
-    try { done = RailEnv.settle(ms); } catch(e){ console.warn("railenv", e); }
-    if(done) { go(); return; }
-    if(performance.now() - t0 > 180000){ go(); return; }   // 念のため: 3 分たったら始める（残りは今まで通り、毎コマ少しずつ調べる）
-    PlayOv.set("線路のまわりを仕上げ中…", 0.995); mc.port2.postMessage(0); };
+  // v312: 徒歩（「岡山で生活」も）は、線路まわりの調べが終わった後、始める前に岡山駅を作り、空の見える割合を読み込み画面の間に少しずつ求める（今までは始める時に 1 回で約 15 秒止まっていた）。
+  // 駅は線路の調べ（消した柱）を見て通れない所を決めるので、必ず調べの後に作る。3 分の打ち切りで始める時は、今まで通り始める時に作る
+  let phase = 0;
+  const slice = () => { const ms = document.hidden ? 400 : 80;
+    if(phase === 0){ let done = true; try { done = RailEnv.settle(ms); } catch(e){ console.warn("railenv", e); }
+      if(!done && performance.now() - t0 <= 180000){ PlayOv.set("線路のまわりを仕上げ中…", 0.995); mc.port2.postMessage(0); return; }
+      if(!done){ go(); return; }   // 念のため: 3 分たったら始める（残りは今まで通り、毎コマ少しずつ調べる）
+      phase = 1;
+      if(PMODE === "walk" && !LITE && typeof StaKit !== "undefined" && StaKit.deferSky){ Walk.stationPre(); PlayOv.set("駅の中を仕上げ中…", 0.997); mc.port2.postMessage(0); return; } }
+    if(phase === 1){ let sd = true; try { sd = typeof StaKit === "undefined" || !StaKit.skyStep || StaKit.skyStep(ms); } catch(e){ console.warn("station sky", e); }
+      if(!sd){ PlayOv.set("駅の中を仕上げ中…", 0.997); mc.port2.postMessage(0); return; } }
+    go(); };
   mc.port1.onmessage = slice; slice();
 }
 function goMenuPage(){ try { Prefs.save(); } catch(e){} location.href = "./"; }
