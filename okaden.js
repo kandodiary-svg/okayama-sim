@@ -10704,8 +10704,8 @@ function playLaunch(){
   if(playLaunched) return; playLaunched = true;
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
   // v289: 始める前に、読み込んだ物を全部調べ終える。v307: 30ms ずつに分けて、その間も読み込み画面を動かす（今までは 1 回に 20〜30 秒ページが止まっていた）
-  const t0 = performance.now(), mc = new MessageChannel();
-  const go = () => { mc.port1.onmessage = null; applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
+console.log("T:launch");  const t0 = performance.now(), mc = new MessageChannel();
+  const go = () => { console.log("T:settled"); mc.port1.onmessage = null; applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
   const slice = () => { let done = true; try { done = RailEnv.settle(document.hidden ? 400 : 30); } catch(e){ console.warn("railenv", e); }
     if(done) { go(); return; }
     if(performance.now() - t0 > 180000){ try { RailEnv.tick(true); } catch(e){} go(); return; }   // 念のため: 3 分で残りを一度に調べて始める
@@ -33528,7 +33528,7 @@ const Walk=(()=>{
       if(GK){ passage.blocks.push(...gkBlk); conc.blocks.push(...gkBlk); shinC.blocks.push(...gkBlk); }   // v184: 通れない向きから入ると閉まる扉
       // 駅舎の東の壁を入口の所だけ消す（PLATEAU の外壁）
       setCut(false); STCUT.on.value=1;
-      ib.build(root); if(KS){ StaKit.worldRoofs(root,KS.roofs.slice()); KS.build(root,{name:"stakit"}); } if(GK){ GKK.build(root,{name:"gatekit"}); for(const R of GK) GateKit.attach(R,root); gates=GK; } escFinish(); scene.add(root); built=true; liteDropGeo(root);   // v212: スマホは駅の中の形の写しを GPU に送った後に捨てる
+      ib.build(root); console.log("T:x-ib"); if(KS){ StaKit.worldRoofs(root,KS.roofs.slice()); console.log("T:x-roofs"); KS.build(root,{name:"stakit"}); console.log("T:x-ks"); } if(GK){ GKK.build(root,{name:"gatekit"}); for(const R of GK) GateKit.attach(R,root); gates=GK; } escFinish(); scene.add(root); built=true; liteDropGeo(root);   // v212: スマホは駅の中の形の写しを GPU に送った後に捨てる
       try { jrBlocks(); } catch(e){ console.warn("jrBlocks", e); }
       // v78: 島式ホームの反対側の線路に、発車を待っている電車（動かない）
       for(const pk of parkList.slice(0,0)){ try {   // v90: 動かない・扉の開かない電車は置かない（在来線はぜんぶ乗れる列車が走る）
@@ -36498,8 +36498,8 @@ const Walk=(()=>{
     leaveJR(); Car.stop(); Clock.startWalk(opt && Number.isFinite(opt.clock) ? opt.clock : Number.isFinite(wc) ? wc : undefined); Snd.init(); Snd.hush();
     S.mode="walk"; Snd.init(); S.running=false; $("menu").style.display="none";   // v77: 徒歩用の音（バス・車・扉）を読み込む $("ui").classList.remove("on");
     if(S.car) S.car.visible=false;
-    Trams.clearAll(); Traffic.reset();
-    Station.build();
+    Trams.clearAll(); Traffic.reset();console.log("T:walk-pre-station");
+    Station.build();console.log("T:station");
     crowd=Peds.crowd(160,{cab:CAB_R}); SC.mesh=Peds.crowd(SC_N); avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true,cab:CAB_A}); avatar.look(0,avatarLook());
     buildServices(); Bus.walkPoles();
     const startKind=new URLSearchParams(location.search).get("start");
