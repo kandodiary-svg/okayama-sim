@@ -386,6 +386,12 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
   .console{ max-width:820px; margin:0 auto; left:0; right:0; }
   .minimap{ position:absolute; top:170px; right:calc(50% - 320px + 12px); }
 }
+/* v296: 電車の外からの視点（運転台でない時）は、案内の札を左の列・路線図を右上に寄せ、画面の中央（列車と前の線路）を空ける */
+@media (min-width:1000px){
+  .ui.rchase .mission, .ui.rchase .rack{ left:12px; right:auto; width:290px; max-width:290px; transform:none; }
+  .ui.rchase .minimap{ right:12px; top:64px; }
+  body:has(#ui.rchase) #locchip{ left:12px; right:auto; transform:none; top:calc(352px + env(safe-area-inset-top,0px)); }   /* 地名の札も前の線路の上から左の列（案内の札の下）へ */
+}
 /* v96: 上の帯（系統名・時計・ボタン）は 640px だと JR のボタンが多いとき系統名が「…」だけになる → 広い画面では帯だけ広げる */
 @media (min-width:900px){ .topbar{ max-width:min(900px, calc(100% - 24px)); } .topbar .chip{ max-width:none; flex:0 1 auto; } }
 @media (prefers-reduced-motion: reduce){
@@ -1691,4 +1697,4 @@ html body.life-indoor .locchip{ display:none!important; }
 </style>
 <script>window.OKA_PAGE="play";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=89ee22448c"><\/script>')</script>
-<script src="okaden.js?v=ae9a2625a0"></script>
+<script src="okaden.js?v=d913efbb5d"></script>
