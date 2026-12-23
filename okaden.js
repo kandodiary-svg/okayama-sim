@@ -4624,7 +4624,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       const nu = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.2), red); nu.position.set(0, 2.55, 0); g.add(nu);
       const cv = document.createElement("canvas"); cv.width = 64; cv.height = 160; const q = cv.getContext("2d"); q.fillStyle = "#1d1b1a"; q.fillRect(0, 0, 64, 160); q.strokeStyle = "#d8b24a"; q.lineWidth = 4; q.strokeRect(4, 4, 56, 152); q.fillStyle = "#f2e6c4"; q.font = "bold 34px sans-serif"; q.textAlign = "center"; ["岡", "山", "神", "社"].forEach((c, i) => q.fillText(c, 32, 40 + i * 34));
       const gk = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.62), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(cv) })); gk.position.set(0, 2.66, 0.14); g.add(gk);
-      g.position.set(p.x, y, p.z); g.rotation.y = yaw + Math.PI; g.name = "lifeShrine"; scene.add(g); shrineG = g; s.x = p.x; s.z = p.z; s.r = 7; } catch(e){ console.warn("shrine mark", e); } }
+      g.position.set(p.x, y, p.z); g.rotation.y = yaw + Math.PI; g.name = "lifeShrine"; scene.add(g); shrineG = g; boxGlowV = -1; boxGlow(); s.x = p.x; s.z = p.z; s.r = 7; } catch(e){ console.warn("shrine mark", e); } }
   const OMIKUJI = [["大吉", 16, "願い事はかなう。新しいことを始めるのによい年。"], ["吉", 34, "落ち着いて進めば、よい知らせがある。"], ["中吉", 15, "人の助けで運がひらける。"], ["小吉", 12, "小さなことを大切に。"], ["末吉", 13, "あせらず待てば、のちによくなる。"], ["凶", 10, "今は控えめに。ていねいに過ごせば運は上向く。"]];
   function shrinePanel(s){ const md = mdNow(), hatsu = inMd(md, 101, 107);
     let h = '<div class="ls-h"><b>' + esc(s.name) + "</b><button type=\"button\" data-x>閉じる</button></div><small>" + (hatsu ? "初詣の参拝の人でにぎわっています。" : "岡山城の近くの神社です。") + "お金の額はシミュレーター用の目安です。</small>";
