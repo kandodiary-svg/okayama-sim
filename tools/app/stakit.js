@@ -124,6 +124,29 @@ const StaKit = (() => {
   const T_BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), T_PLANE = new THREE.PlaneGeometry(1, 1).toNonIndexed(), T_BALL = new THREE.SphereGeometry(1, 10, 7).toNonIndexed();
   const T_CYL = new Map(); const cylT = (s) => T_CYL.get(s) || (T_CYL.set(s, new THREE.CylinderGeometry(1, 1, 1, s).toNonIndexed()), T_CYL.get(s));
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _Y = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
+  /* v307: 空の見える割合（skyAt）を頂点ごとに全部の屋根で調べていた（岡山駅では 1 回で 1 分以上止まっていた）。
+     屋根ごとに「この範囲の外なら必ず飛ばす」範囲（地図の上の四角）を先に求め、32m の升目に入れておく。頂点ではその升目の屋根だけを、元の順番のまま調べる。
+     飛ばす屋根は元の式でも必ず飛ばされる物だけなので、結果は今までと同じ。屋根が高さで傾いて置かれている時は今まで通り全部を調べる */
+  const SKY_LP = new THREE.Vector3(), SKY_C = 32;
+  function skyPrep(K){
+    const R = K.roofs, n = R.length; if(K._skyN === n) return K._sky;
+    const cells = new Map(); let all = false;
+    for(let i = 0; i < n && !all; i++){ const r = R[i], hx = (r.x1 - r.x0) / 2 + 40.01, hz = (r.z1 - r.z0) / 2 + 40.01, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+      let x0, x1, z0, z1;
+      if(!r.inv){ x0 = cx - hx; x1 = cx + hx; z0 = cz - hz; z1 = cz + hz; }
+      else { const e = r.inv.elements;
+        if(Math.abs(e[4]) > 1e-12 || Math.abs(e[6]) > 1e-12 || e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1){ all = true; break; }
+        // 地図の (x,z) → 屋根の (px,pz) は 2 次元の一次の写し。四角の 4 つの角を逆に写して、その外側の四角をとる
+        const a = e[0], b = e[8], c = e[2], d = e[10], det = a * d - b * c; if(!(Math.abs(det) > 1e-12)){ all = true; break; }
+        x0 = z0 = Infinity; x1 = z1 = -Infinity;
+        for(const [qx, qz] of [[cx - hx, cz - hz], [cx + hx, cz - hz], [cx - hx, cz + hz], [cx + hx, cz + hz]]){ const ux = qx - e[12], uz = qz - e[14], wx = (d * ux - b * uz) / det, wz = (a * uz - c * ux) / det;
+          if(wx < x0) x0 = wx; if(wx > x1) x1 = wx; if(wz < z0) z0 = wz; if(wz > z1) z1 = wz; }
+        x0 -= 0.05; z0 -= 0.05; x1 += 0.05; z1 += 0.05; }
+      if(!(x1 - x0 < 1e5 && z1 - z0 < 1e5)){ all = true; break; }
+      for(let gx = Math.floor(x0 / SKY_C); gx <= Math.floor(x1 / SKY_C); gx++) for(let gz = Math.floor(z0 / SKY_C); gz <= Math.floor(z1 / SKY_C); gz++){ const k = gx * 1000003 + gz; let a = cells.get(k); if(!a) cells.set(k, a = []); a.push(r); } }
+    K._skyN = n; K._sky = all ? null : cells; K._skyAll = all; return K._sky; }
+  const SKY_NONE = [];
+  function skyCand(K, x, z){ const cells = skyPrep(K); if(!cells) return K.roofs; return cells.get(Math.floor(x / SKY_C) * 1000003 + Math.floor(z / SKY_C)) || SKY_NONE; }
   function Kit(){
     const parts = new Map();
     const root = { M: new THREE.Matrix4(), K: null };
@@ -142,8 +165,8 @@ const StaKit = (() => {
       block(F, x, z, w, d){ const p = new THREE.Vector3(x, 0, z).applyMatrix4((F || root).M); const ax = new THREE.Vector3(1, 0, 0).transformDirection((F || root).M); K.blocks.push({ x: p.x, z: p.z, ax: ax.x, az: ax.z, w: w / 2, d: d / 2 }); },
       // 空の見える割合（屋根: {x0,x1,z0,z1,y} キットの座標）
       skyAt(x, y, z, ny){ let occ = 0;
-        const lp = new THREE.Vector3();
-        for(const r of K.roofs){ let px = x, py = y, pz = z; if(r.inv){ lp.set(x, y, z).applyMatrix4(r.inv); px = lp.x; py = lp.y; pz = lp.z; }
+        const lp = SKY_LP, RL = skyCand(K, x, z);
+        for(const r of RL){ let px = x, py = y, pz = z; if(r.inv){ lp.set(x, y, z).applyMatrix4(r.inv); px = lp.x; py = lp.y; pz = lp.z; }
           if(Math.abs(px - (r.x0 + r.x1) / 2) > (r.x1 - r.x0) / 2 + 40 || Math.abs(pz - (r.z0 + r.z1) / 2) > (r.z1 - r.z0) / 2 + 40) continue;
           const h = r.y - py; if(h < 0.02) continue;
           const f = (a, b) => { const A = a / h, B = b / h, sa = Math.sqrt(1 + A * A), sb = Math.sqrt(1 + B * B); return (A / sa * Math.atan(B / sa) + B / sb * Math.atan(A / sb)) / (2 * Math.PI); };

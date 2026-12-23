@@ -4800,10 +4800,18 @@ const PlayOv = (() => {
   return { mk, set, hide };
 })();
 if(PAGE === "play") PlayOv.mk();
+let playLaunched = false;
 function playLaunch(){
+  if(playLaunched) return; playLaunched = true;
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
-  try { RailEnv.tick(true); RailEnv.tick(true); } catch(e){ console.warn("railenv", e); }   // v289: 始める前に、読み込んだ物を全部調べ終える
-  applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done();
+  // v289: 始める前に、読み込んだ物を全部調べ終える。v307: 30ms ずつに分けて、その間も読み込み画面を動かす（今までは 1 回に 20〜30 秒ページが止まっていた）
+  const t0 = performance.now(), mc = new MessageChannel();
+  const go = () => { mc.port1.onmessage = null; applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
+  const slice = () => { let done = true; try { done = RailEnv.settle(document.hidden ? 400 : 30); } catch(e){ console.warn("railenv", e); }
+    if(done) { go(); return; }
+    if(performance.now() - t0 > 180000){ try { RailEnv.tick(true); } catch(e){} go(); return; }   // 念のため: 3 分で残りを一度に調べて始める
+    PlayOv.set("線路のまわりを仕上げ中…", 0.995); mc.port2.postMessage(0); };
+  mc.port1.onmessage = slice; slice();
 }
 function goMenuPage(){ try { Prefs.save(); } catch(e){} location.href = "./"; }
 if(PAGE === "play") document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("#restart,#qf-menu"); if(!b) return; e.preventDefault(); e.stopImmediatePropagation(); try { Snd.hush(); } catch(x){} goMenuPage(); }, true);
@@ -9800,12 +9808,12 @@ const RailEnv = (() => {
     } catch(e){ if(!proc.err){ proc.err = 1; console.warn("railenv proc", nm, e); } }
   }
   // 毎コマ呼ぶ（新しい物を探すのは 0.7 秒ごと、1 コマに使う時間は 4ms まで。読み込み中は 40ms）
-  function tick(force){
+  function tick(force, ms){
     if(!X || OFF) return; const now = performance.now();
     if(qi >= queue.length){ if(now - lastT < 700 && !force) return; lastT = now; queue = []; qi = 0; const D = trainSet();
       const walk = (o) => { if(D.has(o) || (o.userData && (o.userData.jr || o.userData.veh || o.userData.dyn)) || own(o)) return; if((o.isMesh || o.isInstancedMesh || (o.isLineSegments && o.name === "pwires")) && o.geometry && !done(o)) queue.push(o); for(const c of o.children) walk(c); };
       for(const r of roots()) walk(r); }
-    const budget = force ? 1e9 : (window.__playReady ? 4 : 40), t0 = performance.now();
+    const budget = ms > 0 ? ms : force ? 1e9 : (window.__playReady ? 4 : 40), t0 = performance.now();
     while(qi < queue.length && performance.now() - t0 < budget) proc(queue[qi++]);
     if(bldgDirty.size && qi >= queue.length && now - wdT > 1500){ wdT = now; const F = bldgDirty; bldgDirty = new Set();
       try { WallDetail.reset(); } catch(e){}
@@ -9815,6 +9823,15 @@ const RailEnv = (() => {
   function mark(g){ if(g) doneV.set(g, ver); }
   // v293: 走りながら作る線路の形（広域の線路 JX の区画・トンネルの坑口）は、作った時にすぐ調べる（毎コマ 4ms ずつでは、重いパソコンで間に合わずに、隣の線のホームや柱が線路の上に見えた: 総社の伯備線と吉備線）
   function now(root){ if(!X || OFF || !root) return; try { root.traverse(o => { if((o.isMesh || o.isInstancedMesh || (o.isLineSegments && o.name === "pwires")) && o.geometry && !own(o) && !(o.userData && (o.userData.jr || o.userData.veh || o.userData.dyn))) proc(o); }); } catch(e){ console.warn("railenv now", e); } }
+  /* v307: 始める前に全部を調べ終える所（今までは tick(true) を 2 回続けて呼び、PC で 1 回に 20〜30 秒ページが止まっていた）を、ms ずつに分けて進める。
+     調べる物と順番は 2 回の tick(true) と同じ（1 回目で並べて調べ、2 回目で並べ直して残りを調べる）。終わったら true */
+  let stPass = 0;
+  function settle(ms){
+    if(!X || OFF) return true;
+    if(qi >= queue.length){ if(stPass >= 2) return true; stPass++; tick(true, ms); }
+    else tick(true, ms);
+    return stPass >= 2 && qi >= queue.length;
+  }
   const hooks = [];
   function set(){
     if(OFF) return;
@@ -9822,7 +9839,7 @@ const RailEnv = (() => {
     for(const f of hooks) try { f(); } catch(e){ console.warn("railenv hook", e); }
     console.log("railenv", ver, "pts", N, "ms", Math.round(performance.now() - t0));
   }
-  return { set, tick, mark, now, isDone(g){ return doneV.get(g) === ver; }, redo(g){ if(g) doneV.delete(g); }, tri, triWide(...v){ return wide(KBW, () => tri(...v)); }, post, nearBox, cutQ, cutMesh, cutInst, lowerTerrain, onSet(f){ hooks.push(f); }, get ready(){ return !!X && !OFF; }, get ver(){ return ver; }, stat, log, get n(){ return N; }, ids, off: OFF, get pending(){ return queue.length - qi; } };
+  return { set, tick, settle, mark, now, isDone(g){ return doneV.get(g) === ver; }, redo(g){ if(g) doneV.delete(g); }, tri, triWide(...v){ return wide(KBW, () => tri(...v)); }, post, nearBox, cutQ, cutMesh, cutInst, lowerTerrain, onSet(f){ hooks.push(f); }, get ready(){ return !!X && !OFF; }, get ver(){ return ver; }, stat, log, get n(){ return N; }, ids, off: OFF, get pending(){ return queue.length - qi; } };
 })();
 /* v100: 駅のホーム・線路に立つ「謎の建物の壁」を消す。
    PLATEAU の建物（LOD1 の箱）は地面から立ち上げた形なので、駅舎・跨線橋・駅ビル（実物は線路の上にまたがる・線路の脇にある）や、

@@ -1653,6 +1653,29 @@ const StaKit = (() => {
   const T_BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), T_PLANE = new THREE.PlaneGeometry(1, 1).toNonIndexed(), T_BALL = new THREE.SphereGeometry(1, 10, 7).toNonIndexed();
   const T_CYL = new Map(); const cylT = (s) => T_CYL.get(s) || (T_CYL.set(s, new THREE.CylinderGeometry(1, 1, 1, s).toNonIndexed()), T_CYL.get(s));
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _Y = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
+  /* v307: 空の見える割合（skyAt）を頂点ごとに全部の屋根で調べていた（岡山駅では 1 回で 1 分以上止まっていた）。
+     屋根ごとに「この範囲の外なら必ず飛ばす」範囲（地図の上の四角）を先に求め、32m の升目に入れておく。頂点ではその升目の屋根だけを、元の順番のまま調べる。
+     飛ばす屋根は元の式でも必ず飛ばされる物だけなので、結果は今までと同じ。屋根が高さで傾いて置かれている時は今まで通り全部を調べる */
+  const SKY_LP = new THREE.Vector3(), SKY_C = 32;
+  function skyPrep(K){
+    const R = K.roofs, n = R.length; if(K._skyN === n) return K._sky;
+    const cells = new Map(); let all = false;
+    for(let i = 0; i < n && !all; i++){ const r = R[i], hx = (r.x1 - r.x0) / 2 + 40.01, hz = (r.z1 - r.z0) / 2 + 40.01, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+      let x0, x1, z0, z1;
+      if(!r.inv){ x0 = cx - hx; x1 = cx + hx; z0 = cz - hz; z1 = cz + hz; }
+      else { const e = r.inv.elements;
+        if(Math.abs(e[4]) > 1e-12 || Math.abs(e[6]) > 1e-12 || e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1){ all = true; break; }
+        // 地図の (x,z) → 屋根の (px,pz) は 2 次元の一次の写し。四角の 4 つの角を逆に写して、その外側の四角をとる
+        const a = e[0], b = e[8], c = e[2], d = e[10], det = a * d - b * c; if(!(Math.abs(det) > 1e-12)){ all = true; break; }
+        x0 = z0 = Infinity; x1 = z1 = -Infinity;
+        for(const [qx, qz] of [[cx - hx, cz - hz], [cx + hx, cz - hz], [cx - hx, cz + hz], [cx + hx, cz + hz]]){ const ux = qx - e[12], uz = qz - e[14], wx = (d * ux - b * uz) / det, wz = (a * uz - c * ux) / det;
+          if(wx < x0) x0 = wx; if(wx > x1) x1 = wx; if(wz < z0) z0 = wz; if(wz > z1) z1 = wz; }
+        x0 -= 0.05; z0 -= 0.05; x1 += 0.05; z1 += 0.05; }
+      if(!(x1 - x0 < 1e5 && z1 - z0 < 1e5)){ all = true; break; }
+      for(let gx = Math.floor(x0 / SKY_C); gx <= Math.floor(x1 / SKY_C); gx++) for(let gz = Math.floor(z0 / SKY_C); gz <= Math.floor(z1 / SKY_C); gz++){ const k = gx * 1000003 + gz; let a = cells.get(k); if(!a) cells.set(k, a = []); a.push(r); } }
+    K._skyN = n; K._sky = all ? null : cells; K._skyAll = all; return K._sky; }
+  const SKY_NONE = [];
+  function skyCand(K, x, z){ const cells = skyPrep(K); if(!cells) return K.roofs; return cells.get(Math.floor(x / SKY_C) * 1000003 + Math.floor(z / SKY_C)) || SKY_NONE; }
   function Kit(){
     const parts = new Map();
     const root = { M: new THREE.Matrix4(), K: null };
@@ -1671,8 +1694,8 @@ const StaKit = (() => {
       block(F, x, z, w, d){ const p = new THREE.Vector3(x, 0, z).applyMatrix4((F || root).M); const ax = new THREE.Vector3(1, 0, 0).transformDirection((F || root).M); K.blocks.push({ x: p.x, z: p.z, ax: ax.x, az: ax.z, w: w / 2, d: d / 2 }); },
       // 空の見える割合（屋根: {x0,x1,z0,z1,y} キットの座標）
       skyAt(x, y, z, ny){ let occ = 0;
-        const lp = new THREE.Vector3();
-        for(const r of K.roofs){ let px = x, py = y, pz = z; if(r.inv){ lp.set(x, y, z).applyMatrix4(r.inv); px = lp.x; py = lp.y; pz = lp.z; }
+        const lp = SKY_LP, RL = skyCand(K, x, z);
+        for(const r of RL){ let px = x, py = y, pz = z; if(r.inv){ lp.set(x, y, z).applyMatrix4(r.inv); px = lp.x; py = lp.y; pz = lp.z; }
           if(Math.abs(px - (r.x0 + r.x1) / 2) > (r.x1 - r.x0) / 2 + 40 || Math.abs(pz - (r.z0 + r.z1) / 2) > (r.z1 - r.z0) / 2 + 40) continue;
           const h = r.y - py; if(h < 0.02) continue;
           const f = (a, b) => { const A = a / h, B = b / h, sa = Math.sqrt(1 + A * A), sb = Math.sqrt(1 + B * B); return (A / sa * Math.atan(B / sa) + B / sb * Math.atan(A / sb)) / (2 * Math.PI); };
@@ -10676,10 +10699,18 @@ const PlayOv = (() => {
   return { mk, set, hide };
 })();
 if(PAGE === "play") PlayOv.mk();
+let playLaunched = false;
 function playLaunch(){
+  if(playLaunched) return; playLaunched = true;
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
-  try { RailEnv.tick(true); RailEnv.tick(true); } catch(e){ console.warn("railenv", e); }   // v289: 始める前に、読み込んだ物を全部調べ終える
-  applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done();
+  // v289: 始める前に、読み込んだ物を全部調べ終える。v307: 30ms ずつに分けて、その間も読み込み画面を動かす（今までは 1 回に 20〜30 秒ページが止まっていた）
+  const t0 = performance.now(), mc = new MessageChannel();
+  const go = () => { mc.port1.onmessage = null; applyMenu(); PlayOv.hide(); $("start").click(); window.__playReady = true; Crumb.ready(); LiteNote.done(); };
+  const slice = () => { let done = true; try { done = RailEnv.settle(document.hidden ? 400 : 30); } catch(e){ console.warn("railenv", e); }
+    if(done) { go(); return; }
+    if(performance.now() - t0 > 180000){ try { RailEnv.tick(true); } catch(e){} go(); return; }   // 念のため: 3 分で残りを一度に調べて始める
+    PlayOv.set("線路のまわりを仕上げ中…", 0.995); mc.port2.postMessage(0); };
+  mc.port1.onmessage = slice; slice();
 }
 function goMenuPage(){ try { Prefs.save(); } catch(e){} location.href = "./"; }
 if(PAGE === "play") document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("#restart,#qf-menu"); if(!b) return; e.preventDefault(); e.stopImmediatePropagation(); try { Snd.hush(); } catch(x){} goMenuPage(); }, true);
@@ -15676,12 +15707,12 @@ const RailEnv = (() => {
     } catch(e){ if(!proc.err){ proc.err = 1; console.warn("railenv proc", nm, e); } }
   }
   // 毎コマ呼ぶ（新しい物を探すのは 0.7 秒ごと、1 コマに使う時間は 4ms まで。読み込み中は 40ms）
-  function tick(force){
+  function tick(force, ms){
     if(!X || OFF) return; const now = performance.now();
     if(qi >= queue.length){ if(now - lastT < 700 && !force) return; lastT = now; queue = []; qi = 0; const D = trainSet();
       const walk = (o) => { if(D.has(o) || (o.userData && (o.userData.jr || o.userData.veh || o.userData.dyn)) || own(o)) return; if((o.isMesh || o.isInstancedMesh || (o.isLineSegments && o.name === "pwires")) && o.geometry && !done(o)) queue.push(o); for(const c of o.children) walk(c); };
       for(const r of roots()) walk(r); }
-    const budget = force ? 1e9 : (window.__playReady ? 4 : 40), t0 = performance.now();
+    const budget = ms > 0 ? ms : force ? 1e9 : (window.__playReady ? 4 : 40), t0 = performance.now();
     while(qi < queue.length && performance.now() - t0 < budget) proc(queue[qi++]);
     if(bldgDirty.size && qi >= queue.length && now - wdT > 1500){ wdT = now; const F = bldgDirty; bldgDirty = new Set();
       try { WallDetail.reset(); } catch(e){}
@@ -15691,6 +15722,15 @@ const RailEnv = (() => {
   function mark(g){ if(g) doneV.set(g, ver); }
   // v293: 走りながら作る線路の形（広域の線路 JX の区画・トンネルの坑口）は、作った時にすぐ調べる（毎コマ 4ms ずつでは、重いパソコンで間に合わずに、隣の線のホームや柱が線路の上に見えた: 総社の伯備線と吉備線）
   function now(root){ if(!X || OFF || !root) return; try { root.traverse(o => { if((o.isMesh || o.isInstancedMesh || (o.isLineSegments && o.name === "pwires")) && o.geometry && !own(o) && !(o.userData && (o.userData.jr || o.userData.veh || o.userData.dyn))) proc(o); }); } catch(e){ console.warn("railenv now", e); } }
+  /* v307: 始める前に全部を調べ終える所（今までは tick(true) を 2 回続けて呼び、PC で 1 回に 20〜30 秒ページが止まっていた）を、ms ずつに分けて進める。
+     調べる物と順番は 2 回の tick(true) と同じ（1 回目で並べて調べ、2 回目で並べ直して残りを調べる）。終わったら true */
+  let stPass = 0;
+  function settle(ms){
+    if(!X || OFF) return true;
+    if(qi >= queue.length){ if(stPass >= 2) return true; stPass++; tick(true, ms); }
+    else tick(true, ms);
+    return stPass >= 2 && qi >= queue.length;
+  }
   const hooks = [];
   function set(){
     if(OFF) return;
@@ -15698,7 +15738,7 @@ const RailEnv = (() => {
     for(const f of hooks) try { f(); } catch(e){ console.warn("railenv hook", e); }
     console.log("railenv", ver, "pts", N, "ms", Math.round(performance.now() - t0));
   }
-  return { set, tick, mark, now, isDone(g){ return doneV.get(g) === ver; }, redo(g){ if(g) doneV.delete(g); }, tri, triWide(...v){ return wide(KBW, () => tri(...v)); }, post, nearBox, cutQ, cutMesh, cutInst, lowerTerrain, onSet(f){ hooks.push(f); }, get ready(){ return !!X && !OFF; }, get ver(){ return ver; }, stat, log, get n(){ return N; }, ids, off: OFF, get pending(){ return queue.length - qi; } };
+  return { set, tick, settle, mark, now, isDone(g){ return doneV.get(g) === ver; }, redo(g){ if(g) doneV.delete(g); }, tri, triWide(...v){ return wide(KBW, () => tri(...v)); }, post, nearBox, cutQ, cutMesh, cutInst, lowerTerrain, onSet(f){ hooks.push(f); }, get ready(){ return !!X && !OFF; }, get ver(){ return ver; }, stat, log, get n(){ return N; }, ids, off: OFF, get pending(){ return queue.length - qi; } };
 })();
 /* v100: 駅のホーム・線路に立つ「謎の建物の壁」を消す。
    PLATEAU の建物（LOD1 の箱）は地面から立ち上げた形なので、駅舎・跨線橋・駅ビル（実物は線路の上にまたがる・線路の脇にある）や、
