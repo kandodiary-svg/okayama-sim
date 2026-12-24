@@ -36773,9 +36773,9 @@ const Walk=(()=>{
     for(const c of line.cars){ const p=toLocal(c,W.x,W.y,W.z); if(Math.abs(p.x)<c.hw+1.3 && Math.abs(p.z)<c.len/2 && inDoor(c,p.x,p.z,-0.4)) return true; }
     return false;
   }
-  /* v315: 電停のすぐ手前（停止位置の 0〜13m 手前）やすぐ先（15m 以内）に信号の停止線がある所（柳川・県庁通り・西大寺町・大雲寺前・城下など）。
+  /* v315: 電停のすぐ手前（停止位置の 0〜13m 手前）やすぐ先（24m 以内。岡山駅前・田町など）に信号の停止線がある所（柳川・県庁通り・西大寺町・大雲寺前・城下など）。
      以前は、ホームに着いているのに停止線の赤で止まり、扉を開けないまま 15〜51 秒待っていた。電停の停止位置まで進んですぐ扉を開け、青になるまで扉を開けたまま待つ */
-  function atStopSignal(line,stop,sg){ const d=stop.arc-(sg.stop??sg.s); return line.kind==="tram" && sg.g!=null && d<=13 && d>=-15; }
+  function atStopSignal(line,stop,sg){ const d=stop.arc-(sg.stop??sg.s); return line.kind==="tram" && sg.g!=null && d<=13 && d>=-24; }
   // x 秒後に発車したら赤にかかるか: 発車の時は青で、停止線（電停より先にある時はそこまで進む間も）を越えるまで赤にならないこと
   function redAfter(line,stop,x){
     for(const sg of line.signals) if(atStopSignal(line,stop,sg)){ const ahead=Math.max(0,(sg.stop??sg.s)-stop.arc);
@@ -36823,10 +36823,10 @@ const Walk=(()=>{
       const cs=closeStart(line), hold=Math.max(3,cs+0.1), atDoor=Math.max(2.2,cs+0.1);   // v250: 戸閉めの音を鳴らし始める前で待つ
       if(line.dwell<atDoor && playerAtDoor(line) && line.held-(line._red||0)<line.dwellLength+15) line.dwell=line.kind==="tram"&&line.signals.some(sg=>atStopSignal(line,stop,sg))?hold:atDoor;   // 停止線のある電停では、離れたあとにもう一度信号を見る
      
-      if(line.held<0.1){ line._sync=false; line._red=0; }
+      if(line.held<0.1){ line._sync=false; line._red=0; line._redNow=false; }
       if(line.kind==="tram" && !last && !line._sync && line.held>9 && !line.first && line.dwell>hold && line.signals.some(sg=>atStopSignal(line,stop,sg))){ line._sync=true;   // 予定の発車が赤に当たるなら、その前の青のうちに早めに出る（赤いっぱい待たせない）
         if(redAfter(line,stop,line.dwell)) for(let x=line.dwell-1;x>=hold;x-=1) if(!redAfter(line,stop,x)){ line.dwell=x; break; } }
-      if(line.kind==="tram" && !last && line.dwell<hold && line.dwell>=hold-dt-0.02 && line.held<line.dwellLength+100 && redAfter(line,stop,hold)){ line.dwell=hold; line._red=(line._red||0)+dt; }   // 赤の間は扉を開けたまま待つ
+      if(line.kind==="tram" && !last && line.dwell<hold && line.dwell>=hold-dt-0.02 && line.held<line.dwellLength+100 && redAfter(line,stop,hold)){ line.dwell=hold; line._red=(line._red||0)+dt; line._redNow=true; } else if(line._redNow && line.dwell<hold-dt-0.02) line._redNow=false;   // 赤の間は扉を開けたまま待つ
       const holdTerminal=!!(line.jw && stop.term && aboard);
       if(holdTerminal) line.dwell=Math.max(hold,line.dwell);
       line.doors=bound(Math.min(Math.max((line.dwellLength-line.dwell)/1.6,line.kind==="bus"?0:line.held/DOOR_OPEN_T),(line.dwell-(cs?DOOR_GO:0))/1.6),0,1);   // v250: 閉まりきる音の時に閉まり、DOOR_GO 秒あとに発車
@@ -36845,7 +36845,7 @@ const Walk=(()=>{
       }
       if(line.dwell<=0){
         if(last){ if(line.runIn && line.path.len-line.travel>120){ line.exiting=true; line.exitArc=Math.min(line.path.len-5,line.travel+600); line.v=0; } else finish(line); }
-        else {line.index++;line.first=false;line.requested=false;line.held=0;line.runT=0;line.runOK=true;line.dest=line.stops[line.index].dest||line.dest;
+        else {if(line.kind==="tram"&&!line.first) learnDwell(line); line.index++;line.first=false;line._redNow=false;line.requested=false;line.held=0;line.runT=0;line.runOK=true;line.dest=line.stops[line.index].dest||line.dest;
           if(line.jw && line.stops[line.index-1].ok){ line.jw.outPart=true; line.label=line.jw.outLabel; JW.log.push([line.jw.run.id,line.jw.run.face,"dep",Math.round(jwNow()),Math.round(line.jw.tl.dep??0)]); }
           line._app=false; if(line.kind==="tram") Snd.walkOutStop(line.key);
           if(aboard) railPA(line,"next");}
@@ -36968,15 +36968,20 @@ const Walk=(()=>{
     const R=l.route||(l.route={}), seg=R.seg||(R.seg=[]), t=l.runT||0;
     seg[l.index]=seg[l.index]==null?t:seg[l.index]*0.5+t*0.5; l.runOK=false;
   }
+  // v315: 電停に停まっている時間も、赤で待つ所は長いので、系統・電停ごとに実測で覚える（始めは信号のある電停 34 秒）
+  function dwT(l,i){ if(l.kind!=="tram") return DWELL[l.kind]; const R=l.route||(l.route={}), dw=R.dw||(R.dw=[]);
+    if(dw[i]==null) dw[i]=l.signals&&l.signals.some(sg=>atStopSignal(l,l.stops[i],sg))?34:DWELL[l.kind]; return dw[i]; }
+  function learnDwell(l){ const v=dwT(l,l.index); l.route.dw[l.index]=v*0.6+bound(l.held,DWELL.tram*0.5,130)*0.4; }
+  function depIn(l){ if(!l._redNow) return l.dwell; for(let x=l.dwell;x<100;x+=1) if(!redAfter(l,l.stops[l.index],x)) return x; return l.dwell; }   // 赤で待っている間は、青になって出るまでの秒
   // 停留所 j に着くまで・出るまでの秒（もう通り過ぎていれば null）
   function etaOf(l,j){
     const n=l.stops.length; if(j<0 || j>=n) return null;
     let i, dep;
     if(l.done){ const a=Math.max(0,l.wait)+(l.runIn&&l.stops[0].arc>150?55:0), dw=l.runIn&&l.stops[0].arc>150?DWELL[l.kind]:ORIGIN_DW[l.kind]; if(j===0) return {arr:a,dep:a+dw}; i=0; dep=a+dw; }
-    else if(l.dwell>0){ if(j<l.index) return null; if(j===l.index) return {arr:0,dep:l.dwell,here:true}; i=l.index; dep=l.dwell; }
+    else if(l.dwell>0){ if(j<l.index) return null; if(j===l.index) return {arr:0,dep:depIn(l),here:true}; i=l.index; dep=depIn(l); }
     else { i=l.index; if(j<i) return null;
       const a=i>0?l.stops[i-1].arc:l.travel, b=l.stops[i].arc, f=b>a?bound((b-l.travel)/(b-a),0,1):0, arr=i>0?f*segT(l,i):Math.max(0,b-l.travel)/12;
-      if(j===i) return {arr,dep:arr+DWELL[l.kind]}; dep=arr+DWELL[l.kind]; }
+      if(j===i) return {arr,dep:arr+dwT(l,i)}; dep=arr+dwT(l,i); }
     return onward(l,i,dep,j);
   }
   // 停留所 i を dep 秒後に出た車両が、j に着く・出る時刻
@@ -36984,7 +36989,7 @@ const Walk=(()=>{
     const n=l.stops.length;
     for(let k=i+1;k<=j;k++){
       if(l.stops[k-1].turn){ const arr=dep-DWELL[l.kind], d2=arr+LAST_DW+DWELL[l.kind]; if(k===j) return {arr,dep:d2}; dep=d2; continue; }   // v90: 折り返し駅はその場で向きを変える（走る区間は無い）
-      const arr=dep+segT(l,k); if(k===j) return {arr,dep:arr+(k===n-1?0:DWELL[l.kind])}; dep=arr+DWELL[l.kind]; }
+      const arr=dep+segT(l,k); if(k===j) return {arr,dep:arr+(k===n-1?0:dwT(l,k))}; dep=arr+dwT(l,k); }
     return null;
   }
   // 系統（同じ経路の車両の組）ごとに、停留所 j に来る便を早い順に。horizon 秒先まで運転間隔で延ばす
@@ -37122,7 +37127,7 @@ const Walk=(()=>{
     if(toastT>0) text=toastMsg;
     else if(txt) text=txt;
     else if(r && s?.exit) text=r.label+" "+r.dest+"行き · この先は再現範囲の外です（端まで乗ると岡山駅に戻ります）";
-    else if(r) text=(r.dwell>0?s.name+(r._red>0.5?" で信号待ち · 扉が開いています":" に停車中 · 扉が開いています"):"次は "+s.name+(r.requested?" · 次、停まります":""))+rideEta(r);
+    else if(r) text=(r.dwell>0?s.name+(r._redNow&&r._red>0.5?" で信号待ち · 扉が開いています":" に停車中 · 扉が開いています"):"次は "+s.name+(r.requested?" · 次、停まります":""))+rideEta(r);
     else if(boardable) text=boardable.label+" "+boardable.dest+"行き 停車中 · 開いている扉から乗れます";
     else text=shown?shown.s.name+"（"+shown.l.label+"）まで "+Math.round(shown.d)+" m":"近くの停留場・駅を探してください";
     if(text!==lastText){status.textContent=text;lastText=text;}
