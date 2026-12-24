@@ -1543,7 +1543,7 @@ const Plaza = (() => {
     // 路面の文字: 進む方向 d に向けて、縦に 2.4 倍伸ばす。h: 1 文字の幅（m）
     const text = (g, s, at, d, h) => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.translate((at[0] - X0) * PPM, (at[1] - Z0) * PPM); g.rotate(Math.atan2(d[0], -d[1])); g.scale(1, 2.4);
       g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold " + Math.round(h * PPM) + "px 'Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Yu Gothic',sans-serif";
-      const ch = [...s]; ch.forEach((c, i) => g.fillText(c, 0, ((ch.length - 1) / 2 - i) * h * 1.05)); g.restore(); };   // 手前（下）から 1 文字目
+      const ch = [...s]; ch.forEach((c, i) => g.fillText(c, 0, (i - (ch.length - 1) / 2) * h * 1.05)); g.restore(); };   // v313: 奥（上）から 1 文字目。路面の文字は縦書きと同じく奥から手前へ読む（「止まれ」は停止線の側が「止」。以前は手前から並べていて逆だった）
     // 矢印（進む方向 d、長さ 5m）
     const arrow = (g, at, d, L) => { L = L || 5; const n = [-d[1], d[0]], tip = add(at, mul(d, L / 2)), tail = add(at, mul(d, -L / 2)), nb = add(at, mul(d, L / 2 - 1.6));
       g.fillStyle = "#fff"; g.beginPath(); const P = [add(tail, mul(n, 0.15)), add(nb, mul(n, 0.15)), add(nb, mul(n, 0.6)), tip, add(nb, mul(n, -0.6)), add(nb, mul(n, -0.15)), add(tail, mul(n, -0.15))];
@@ -1982,7 +1982,7 @@ function groundDetail(m, scale){
       #endif
       // v302: 明るい舗装・空き地（航空写真で白っぽいコンクリート）の明るさを抑える。実際のコンクリートの反射率は 0.3〜0.5 ほどで、
       //       写真の白さのまま日の光を受けると、交差点の角や広い舗装が白く飛んで雪のように見えた（遠くも近くも）
-      { float gl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); if(gl > 0.30 && ${GHI0 ? "false" : "true"}){ float gn = 0.30 + (gl - 0.30) * ${/[?&]ghs=0/.test(location.search) ? "0.42" : "0.32"}; diffuseColor.rgb = mix(vec3(gn), diffuseColor.rgb * (gn / gl), 0.85); } }   /* v308: 白っぽい空き地をもう少し暗く */
+      { float gl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); if(gl > 0.30 && ${GHI0 ? "false" : "true"}){ float gn = 0.30 + (gl - 0.30) * ${/[?&]ghs=0/.test(location.search) ? "0.42" : "0.32"}; diffuseColor.rgb = mix(vec3(gn), diffuseColor.rgb * (gn / gl), ${/[?&]lot=0/.test(location.search) ? "0.85" : "0.5"}); } }   /* v308: 白っぽい空き地をもう少し暗く。v313: 明るい所の黄緑の色みを半分に（白っぽい空き地が黄緑がかって見えた） */
       { // v48: 駅前広場（多角形: 駅舎の前の斜めの線 A(-105,-160)→B(-190,80) の東、x < -28、-160 < z < 80、地面の高さ 7m 未満）
         vec2 p = vGW.xz; float cr = (-85.0) * (p.y + 160.0) - 240.0 * (p.x + 105.0);
         float inP = uPlazaOn * step(vGW.y, 7.0) * smoothstep(0.0, 300.0, -cr) * smoothstep(-28.0, -30.0, p.x) * smoothstep(-160.0, -158.0, p.y) * smoothstep(80.0, 78.0, p.y);
@@ -2946,6 +2946,189 @@ const MarkAdd = { J: null, done: false, t: 0, n: 0,
     const m = new THREE.Mesh(geo, mm); m.name = "markadd"; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); world.add(m);
     this.n = n / 3; this.done = true; }
 };
+/* v313: 住宅街の交差点の「止まれ」と停止線。信号の無い細い道の交差点には、実際は従道路の側に白い停止線と「止まれ」の文字がある。
+   これまで住宅街の道は航空写真の地面だけで、交差点に路面の表示が何も無かった（確認役の指摘）。traffic.json の車線から、3 方向以上の道が集まる信号の無い
+   交差点を探し、まっすぐ抜ける 2 本（太い方）を主道路、残りを従道路として、従道路の手前に停止線と文字を描く（幹線と交わる細い道は細い道の側）。
+   道の幅と交差点の端は、車の通る所（Car.kindAt）を横に調べて決める。近くの区画だけ作り、遠くは隠す。?resmark=0 で無し */
+const ResMarks = (() => {
+  const OFF = /[?&]resmark=0/.test(location.search), SIGN = !/[?&]stopsign=0/.test(location.search), CELL = 200, NEAR = 360, FAR = 520;
+  let cells = null, grp = null, mm = null, tm = null, lastT = 0; const built = new Map();
+  function init(tj){
+    if(OFF || !tj || !tj.lanes || !tj.PTS) return;
+    const A = tj.PTS, sig = new Set(tj.sig_nodes || []), N = new Map();
+    const nd = id => { let o = N.get(id); if(!o){ o = { s: [0, 0, 0], n: 0, arms: new Map() }; N.set(id, o); } return o; };
+    for(const l of tj.lanes){ const a = l.o * 3, b = (l.o + l.m - 1) * 3;
+      for(const [id, q, inn] of [[l.fr, a, false], [l.to, b, true]]){ const o = nd(id); o.s[0] += A[q]; o.s[1] += A[q + 1]; o.s[2] += A[q + 2]; o.n++;
+        const nb = inn ? l.fr : l.to; let r = o.arms.get(nb); if(!r){ r = { c: l.c, nl: 0, inP: null, outP: null }; o.arms.set(nb, r); }
+        if(l.c !== "r" && l.c !== "u") r.c = l.c; r.nl += l.n || 1;
+        // 車線の線を交差点の側から（入る車線は逆順に）
+        const P = []; const k0 = inn ? l.o + l.m - 1 : l.o, st = inn ? -1 : 1; for(let k = k0, i = 0; i < l.m && i < 60; k += st, i++) P.push([A[k * 3], A[k * 3 + 2]]);
+        if(inn){ if(!r.inP) r.inP = P; } else if(!r.outP) r.outP = P; } }
+    cells = new Map(); let n = 0;
+    for(const [id, o] of N){ if(o.arms.size < 3 || sig.has(id)) continue;
+      const C = [o.s[0] / o.n, o.s[1] / o.n, o.s[2] / o.n], arms = [];
+      for(const [nb, r] of o.arms){ const no = N.get(nb); if(!no) continue; const nx = no.s[0] / no.n - C[0], nz = no.s[2] / no.n - C[2], len = Math.hypot(nx, nz);
+        let ux = 0, uz = 0; for(const P of [r.inP, r.outP]) if(P) for(const [x, z] of P){ const d = Math.hypot(x - C[0], z - C[2]); if(d > 5 && d < 13){ ux += (x - C[0]) / d; uz += (z - C[2]) / d; } }
+        if(!(ux || uz)){ ux = nx; uz = nz; } const ul = Math.hypot(ux, uz); if(!ul) continue;
+        arms.push({ u: [ux / ul, uz / ul], c: r.c, nl: r.nl, inP: r.inP, outP: r.outP, len }); }
+      if(arms.length < 3 || !arms.some(a => a.c === "r" || a.c === "u")) continue;
+      const k = Math.floor(C[0] / CELL) + "_" + Math.floor(C[2] / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push({ C, arms, h: (Number(id) % 9973) / 9973 }); n++; }
+    grp = new THREE.Group(); grp.name = "resmarks"; scene.add(grp);
+    console.log("resmarks nodes", n);
+  }
+  function atlas(){
+    const W = 160, H = 360, cv = document.createElement("canvas"); cv.width = W * 3; cv.height = H; const g = cv.getContext("2d");
+    g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 112px 'Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Yu Gothic',sans-serif";   // v313: 字の周りに余白（隣の字がにじんで「まま」のように見えた）
+    [..."止まれ"].forEach((c, i) => { g.save(); g.translate(W * i + W / 2, H / 2); g.scale(1, 2.6); g.fillText(c, 0, 4); g.restore(); });
+    const im = g.getImageData(0, 0, cv.width, H), d = im.data; let sd = 7;
+    const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for(let i = 0; i < d.length; i += 4) if(d[i + 3] > 0) d[i + 3] = d[i + 3] * (0.72 + 0.28 * rnd());   // すり減り
+    g.putImageData(im, 0, 0);
+    const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t;
+  }
+  function mats(){
+    if(mm) return true;
+    let src = null; world.traverse(o => { if(!src && o.isMesh && o.name === "mark" && o.material && !Array.isArray(o.material)) src = o.material; });
+    if(!src) return false; mm = src;
+    tm = new THREE.MeshLambertMaterial({ map: atlas(), color: new THREE.Color(0.60, 0.60, 0.585), transparent: true, alphaTest: 0.25, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    return true;
+  }
+  const kind = (x, z) => { try { return Car.kindAt(x, z); } catch(e){ return 9; } };
+  const bad = (x, z) => { const k = kind(x, z); return k === 9 || k === 2; };   // 建物・歩道
+  // 車線の線の上で、交差点から向き u に d 進んだ所（u への投影が d の点）
+  function onLine(P, C, u, d){ if(!P) return null; let pa = null, ta = 0;
+    for(const q of P){ const t = (q[0] - C[0]) * u[0] + (q[1] - C[2]) * u[1]; if(pa && ta <= d && t >= d && t > ta){ const f = (d - ta) / (t - ta); return [pa[0] + (q[0] - pa[0]) * f, pa[1] + (q[1] - pa[1]) * f]; } pa = q; ta = t; }
+    return null; }
+  let why = null, SG = null, ST = { n: 0, arms: 0 }; const no = (r) => { if(why) why.push(r); };
+  function build(list, P, PC, T, TU){
+    const hAt = (x, z, r) => { const h = Car.hAt(x, z, r); return h === h && Math.abs(h - r) < 1.5 ? h : r; };
+    for(const J of list){
+      const h0 = Car.hAt(J.C[0], J.C[2], J.C[1] + 1); if(!(h0 === h0)){ no('h0'); continue; }
+      const major = J.arms.map(a => a.c !== "r" && a.c !== "u"), anyMajor = major.some(v => v);
+      let thru = null, half = 2.6;
+      if(anyMajor){ J.arms.forEach((a, i) => { if(major[i]) half = Math.max(half, a.nl * 1.6 + 1.2); }); }
+      else { let best = 2;
+        for(let i = 0; i < J.arms.length; i++) for(let j = i + 1; j < J.arms.length; j++){
+          const dt = J.arms[i].u[0] * J.arms[j].u[0] + J.arms[i].u[1] * J.arms[j].u[1] + 0.001 * J.h * (i + j); if(dt < -0.8 && dt < best){ best = dt; thru = [i, j]; } }
+        if(!thru){ no('nothru'); continue; } }
+      J.arms.forEach((a, i) => {
+        if(anyMajor ? major[i] : (thru[0] === i || thru[1] === i)) return;
+        if(!a.inP || a.len < 14){ no('inP/len ' + !!a.inP + ' ' + a.len.toFixed(1)); return; }
+        const ds = half + 0.9, T0 = ds + 2.0, dEnd = T0 + 3 * 2.4 + 2 * 0.4, txt = dEnd <= a.len - 3; if(ds + 4 > a.len){ no('short'); return; }   // 短い道は停止線と標識だけ
+
+        // 道の中心: 両方向の車線の真ん中（一方通行は車線そのもの）
+        const ctr = d => { const q1 = onLine(a.inP, J.C, a.u, d), q2 = onLine(a.outP, J.C, a.u, d); if(!q1) return null; return q2 ? [(q1[0] + q2[0]) / 2, (q1[1] + q2[1]) / 2] : q1; };
+        const c0 = ctr(ds), cT0 = ctr(txt ? T0 : ds + 1), cT1 = ctr(txt ? dEnd : ds + 3); if(!c0 || !cT0 || !cT1){ no('ctr ' + !!c0 + !!cT0 + !!cT1); return; }
+        // 道の向きが交差点の近くで曲がっていない
+        const tdx = cT1[0] - cT0[0], tdz = cT1[1] - cT0[1], tl = Math.hypot(tdx, tdz); if(!tl || (tdx * a.u[0] + tdz * a.u[1]) / tl < 0.94){ no('bend'); return; }
+        // v313: 停止線・字・標識は、交差点の手前の道の向き（車線の線の ds〜ds+4m）に合わせる（交差点の向き u だと、道が少し斜めの所で停止線が傾いて見えた）
+        let p = [-a.u[1], a.u[0]], uu = a.u; { const q2 = ctr(ds + 4); if(q2){ const gx = q2[0] - c0[0], gz = q2[1] - c0[1], gl = Math.hypot(gx, gz); if(gl > 1){ uu = [gx / gl, gz / gl]; p = [-uu[1], uu[0]]; } } }
+        // 道の端: 中心から左右に、建物・塀（9）・歩道（2）まで（4m 以内）。見つからない側は、車の通る所（Car.kindAt = 1）の幅 + 0.45m（住宅街は舗装・空き地も 0 で区別できない）
+        const wall = sg => { for(let o = 0.2; o <= 4.0; o += 0.2) if(bad(c0[0] + p[0] * sg * o, c0[1] + p[1] * sg * o)) return o; return null; };
+        const run = sg => { let o = 0; while(o < 3.0 && kind(c0[0] + p[0] * sg * (o + 0.2), c0[1] + p[1] * sg * (o + 0.2)) === 1) o += 0.2; return o; };
+        const wL = wall(1), wR = wall(-1);
+        // 端が 2.8m より遠い時は、間に舗装・空き地があるかもしれないので使わない（停止線が空き地や敷地の舗装まで伸びた）
+        const nL = wL !== null && wL <= 2.8, nR = wR !== null && wR <= 2.8;
+        const eL = nL ? wL - 0.3 : Math.min(2.4, run(1) + 0.45, wL !== null ? wL - 0.3 : 9), eR = nR ? wR - 0.3 : Math.min(2.4, run(-1) + 0.45, wR !== null ? wR - 0.3 : 9);
+        if(eL + eR < 2.6 || eL + eR > 7.0){ no('ext ' + eL + ' ' + eR); return; }
+        const l0 = -eR + 0.15, l1 = eL - 0.15;
+        // 字の中心: 両側に端が見つかれば道の真ん中（車線の線から 1m まで）、無ければ車線の線
+        const oT = nL && nR ? Math.max(-1.0, Math.min(1.0, (eL - eR) / 2)) : Math.max(-0.4, Math.min(0.4, (l0 + l1) / 2));
+        const V = (cx, cz, o, dd) => { const x = cx + p[0] * o + uu[0] * dd, z = cz + p[1] * o + uu[1] * dd; return [x, hAt(x, z, h0) + 0.035, z]; };
+        // 文字の場所が全部道の上か
+        let tOK = txt; const cw = 0.56; if(tOK) for(const t of [0.1, 0.5, 0.9]){ const dd2 = T0 - ds + (dEnd - T0) * t, q = ctr(ds + dd2); if(!q){ tOK = false; break; } for(const o of [oT - cw - 0.2, oT + cw + 0.2]) if(bad(q[0] + p[0] * o, q[1] + p[1] * o)){ no('textbad'); tOK = false; } }
+        // 停止線（幅 0.45m、1m ごとに分けて地面に沿わせる）
+        const nseg = Math.max(1, Math.ceil((l1 - l0) / 1.0)), col = 0.62 - 0.05 * J.h;   // 白い塗料（日なたで白、影では明るい灰。0.9 だと影の中でも白く光って見えた）
+        for(let k = 0; k < nseg; k++){ const o0 = l0 + (l1 - l0) * k / nseg, o1 = l0 + (l1 - l0) * (k + 1) / nseg;
+          P.push(...V(c0[0], c0[1], o0, 0), ...V(c0[0], c0[1], o0, 0.45), ...V(c0[0], c0[1], o1, 0.45), ...V(c0[0], c0[1], o0, 0), ...V(c0[0], c0[1], o1, 0.45), ...V(c0[0], c0[1], o1, 0)); for(let q = 0; q < 6; q++) PC.push(col, col, col); }
+        // 「止まれ」: 停止線の側から 止・ま・れ（運転する人の手前が「れ」。路面の写真で確かめた並び）。字の上は進む向き（交差点の方）
+        // 字は 1 字ずつ道の中心の線（車線の線から）に沿わせる。全体を 1 本の向きにすると、道が少し曲がるだけで字が道の端や空き地に出た
+        if(tOK) for(let i2 = 0; i2 < 3; i2++){ const ci = i2, dn = T0 + i2 * 2.8, df = dn + 2.4, u0 = ci / 3, u1 = (ci + 1) / 3;
+          const q1 = ctr(dn), q2 = ctr(df); if(!q1 || !q2) break;
+          let gx = q2[0] - q1[0], gz = q2[1] - q1[1]; const gl = Math.hypot(gx, gz); if(!gl) break; gx /= gl; gz /= gl; const qx = -gz, qz = gx;
+          const mx = (q1[0] + q2[0]) / 2 + qx * oT, mz = (q1[1] + q2[1]) / 2 + qz * oT;
+          const W3 = (t, o) => { const x = mx + gx * t + qx * o, z = mz + gz * t + qz * o; return [x, hAt(x, z, h0) + 0.036, z]; };
+          T.push(...W3(-1.2, cw), ...W3(1.2, cw), ...W3(1.2, -cw), ...W3(-1.2, cw), ...W3(1.2, -cw), ...W3(-1.2, -cw));
+          TU.push(u0, 1, u0, 0, u1, 0, u0, 1, u1, 0, u1, 1); }
+        // 「止まれ」標識（赤い逆三角）: 道の端（建物・塀・歩道の手前 0.2m）にだけ立てる。進む人の左が基本、左に端が無ければ右、どちらも無ければ立てない
+        //   （最初の作りは停止線の端の外に立てていたので、住宅街の舗装の上 = 道の中に柱が立つ所があった）
+        for(const [sg, w] of [[1, wL], [-1, wR]]){ if(w === null || w > 3.2) continue; const side = kind(c0[0] + p[0] * sg * (w + 0.1), c0[1] + p[1] * sg * (w + 0.1)) === 2;   // 歩道なら歩道の中 0.3m、建物・塀なら手前 0.2m
+          const lat = sg * (side ? w + 0.3 : w - 0.55), dd = 0.3; if(!side && w < 0.9) continue;   // 板の幅 0.8m が壁に刺さらないよう、壁からは 0.55m
+          const sx = c0[0] + p[0] * lat + uu[0] * dd, sz = c0[1] + p[1] * lat + uu[1] * dd;
+          // 柱の場所は道（1）でも建物（9）でもなく、そのすぐ外（0.35m 先）が端（建物・塀・歩道）
+          if(kind(sx, sz) === 1 || kind(sx, sz) === 9 || (!side && !bad(sx + p[0] * sg * 0.7, sz + p[1] * sg * 0.7))) continue;
+          { let rd = false; for(const [dx, dz] of [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) if(kind(sx + dx, sz + dz) === 1) rd = true; if(rd) continue; }
+          { let hit = false; for(const o of [-0.45, 0.45]) if(kind(sx + p[0] * o, sz + p[1] * o) === 9) hit = true; if(hit) continue; }   // 板の両端が建物に入らない   // 車の通る所から 0.4m 以上離す
+          if(SG) SG.push([sx, hAt(sx, sz, h0), sz, uu[0], uu[1], sg, side ? 2 : 9]); if(ST) ST.n++; break; }
+      });
+    }
+  }
+  function mesh(pos, attr, mat, nm){
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    const n = pos.length / 3, nr = new Float32Array(n * 3); for(let i = 0; i < n; i++) nr[i * 3 + 1] = 1; g.setAttribute("normal", new THREE.BufferAttribute(nr, 3));
+    for(const [k, v, sz] of attr) g.setAttribute(k, new THREE.Float32BufferAttribute(v, sz));
+    const Q = g.attributes.position.array, ix = []; for(let t = 0; t < n; t += 3){ const ax = Q[t * 3], az = Q[t * 3 + 2], bx = Q[t * 3 + 3], bz = Q[t * 3 + 5], cx = Q[t * 3 + 6], cz = Q[t * 3 + 8];
+      const up = (bz - az) * (cx - ax) - (bx - ax) * (cz - az); if(up > 0) ix.push(t, t + 1, t + 2); else ix.push(t, t + 2, t + 1); }   // 上向きの面に
+    g.setIndex(ix); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.name = nm; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); return m;
+  }
+  let smF = null, smB = null;
+  function signTex(){
+    const S = 256, cv = document.createElement("canvas"); cv.width = S; cv.height = S; const g = cv.getContext("2d");
+    const tri = (m, col) => { g.beginPath(); g.moveTo(m, m * 0.58); g.lineTo(S - m, m * 0.58); g.lineTo(S / 2, S * 0.866 - m * 1.15 + m * 0.58); g.closePath(); g.fillStyle = col; g.fill(); };
+    g.clearRect(0, 0, S, S); tri(4, "#f4f4f2"); tri(20, "#c8141e");
+    g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 52px 'Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Yu Gothic',sans-serif"; g.fillText("止まれ", S / 2, S * 0.30);
+    const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; return t;
+  }
+  // 標識: 柱（灰色の角柱 2.5m）と逆三角の板（辺 0.8m、上の辺が高さ 2.55m）。板の裏は灰色
+  function signMesh(list){
+    if(!smF){ smF = new THREE.MeshLambertMaterial({ map: signTex(), transparent: true, alphaTest: 0.4 }); smB = new THREE.MeshLambertMaterial({ vertexColors: true }); }
+    const FP = [], FN = [], FU = [], BP = [], BN = [], BC = [];
+    const tri = (P, N, a, b, c, n, extra) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, flip = cx * n[0] + cy * n[1] + cz * n[2] < 0;
+      const v = flip ? [a, c, b] : [a, b, c]; for(const q of v) P.push(...q); for(let i = 0; i < 3; i++) N.push(...n); return flip; };
+    for(const [x, y, z, ux, uz] of list){
+      const n = [ux, 0, uz], px = -uz, pz = ux, top = y + 2.55, bot = top - 0.69, w = 0.4, off = 0.05;
+      const A = [x + px * w + ux * off, top, z + pz * w + uz * off], B = [x - px * w + ux * off, top, z - pz * w + uz * off], C = [x + ux * off, bot, z + uz * off];
+      // 表: 字は p の向きの左から右（来る人から見て左 = +p）
+      const fl = tri(FP, FN, A, B, C, n); const uvA = [0, 1 - 0.0], uvB = [1, 1], uvC = [0.5, 1 - 0.866 * 0.98];
+      if(fl) FU.push(...uvA, ...uvC, ...uvB); else FU.push(...uvA, ...uvB, ...uvC);
+      const nb = [-ux, 0, -uz], Ab = [A[0] - ux * 0.012, A[1], A[2] - uz * 0.012], Bb = [B[0] - ux * 0.012, B[1], B[2] - uz * 0.012], Cb = [C[0] - ux * 0.012, C[1], C[2] - uz * 0.012];
+      tri(BP, BN, Ab, Bb, Cb, nb); for(let i = 0; i < 3; i++) BC.push(0.55, 0.56, 0.57);
+      // 柱（0.06m 角）
+      const h = 0.03, pc = [0.62, 0.63, 0.64];
+      for(const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]){ const qx = -dz, qz = dx, nn = [dx, 0, dz];
+        const a0 = [x + dx * h + qx * h, y, z + dz * h + qz * h], b0 = [x + dx * h - qx * h, y, z + dz * h - qz * h], a1 = [a0[0], top, a0[2]], b1 = [b0[0], top, b0[2]];
+        tri(BP, BN, a0, b0, b1, nn); tri(BP, BN, a0, b1, a1, nn); for(let i = 0; i < 6; i++) BC.push(...pc); } }
+    const g = new THREE.Group();
+    const mk = (P, N, k, v, sz, mat) => { if(!P.length) return; const ge = new THREE.BufferGeometry(); ge.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); ge.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); ge.setAttribute(k, new THREE.Float32BufferAttribute(v, sz)); ge.computeBoundingSphere();
+      const m = new THREE.Mesh(ge, mat); m.name = "resmark_sign"; m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); g.add(m); };
+    mk(FP, FN, "uv", FU, 2, smF); mk(BP, BN, "color", BC, 3, smB); return g;
+  }
+  function tick(cam){
+    if(!cells || !cam) return; const now = performance.now(); if(now - lastT < 400) return; lastT = now;
+    if(!Car.G || !mats()) return;
+    let todo = null, bd = Infinity;
+    for(const [k, list] of cells){ const [i, j] = k.split("_").map(Number), cx = (i + 0.5) * CELL, cz = (j + 0.5) * CELL, d = Math.hypot(cx - cam.x, cz - cam.z);
+      const b = built.get(k); if(b){ b.visible = d < FAR; continue; }
+      if(d < NEAR && d < bd){ bd = d; todo = [k, list]; } }
+    if(!todo) return;
+    const P = [], PC = [], T = [], TU = []; SG = SIGN ? [] : null; build(todo[1], P, PC, T, TU);
+    const g = new THREE.Group(); if(SG && SG.length) g.add(signMesh(SG)); SG = null; if(P.length) g.add(mesh(P, [["color", PC, 3]], mm, "resmark_line")); if(T.length) g.add(mesh(T, [["uv", TU, 2]], tm, "resmark_text"));
+    grp.add(g); built.set(todo[0], g);
+  }
+  function stats(){ return { cells: built.size, signs: ST.n }; }
+  // 確かめ用: 全部の区画で作り、標識の柱の足元を数える（道 = Car.kindAt 1、左右、端の種類）
+  function audit(maxN){ let nc = 0; const out = { cells: 0, arms: 0, signs: 0, left: 0, right: 0, onRoad: 0, sidewalk: 0, wall: 0, roadWithin05: 0 }; const keep = SG;
+    for(const L of cells.values()){ if(maxN && nc++ >= maxN) break; out.cells++; SG = []; const P = [], PC = [], T = [], TU = []; build(L, P, PC, T, TU); out.arms += P.length / 18 > 0 ? 1 : 0;
+      for(const g of SG){ out.signs++; if(g[5] > 0) out.left++; else out.right++; if(g[6] === 2) out.sidewalk++; else out.wall++;
+        if(kind(g[0], g[2]) === 1) out.onRoad++; let r = false; for(const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) if(kind(g[0] + dx, g[2] + dz) === 1) r = true; if(r) out.roadWithin05++; } }
+    SG = keep; return out; }
+  function dbg(x, z){ let best = null, bd = 1e9; for(const L of cells.values()) for(const J of L){ const d = Math.hypot(J.C[0] - x, J.C[2] - z); if(d < bd){ bd = d; best = J; } }
+    why = []; const P = [], PC = [], T = [], TU = []; build([best], P, PC, T, TU); const w = why; why = null; return { C: best.C, arms: best.arms.map(a => [a.u.map(v => +v.toFixed(2)), a.c, +a.len.toFixed(1), !!a.inP, !!a.outP]), why: w, n: [P.length, T.length] }; }
+  return { init, tick, dbg, stats, audit, get n(){ return built.size; } };
+})();
+window.__ResMarks = ResMarks;
 const ShopFronts = (() => {
   const CELL = 120; let NEAR = 260, FAR = 380, PPM = 64;   // LITE はこの後で決まるので init で入れる
   const FONT_JA = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Noto Sans CJK JP','Yu Gothic','Meiryo',sans-serif";
@@ -4746,7 +4929,7 @@ async function loadAll(){
   await Stream.update(0, 0, true, 700);
   await _memlog("stream");
   let tj=null;
-  try { Trams.init(rt); tj = await JP.traffic; if(tj){ raiseLimits(tj); Traffic.init(tj); } } catch(e){ console.warn("traffic", e); }
+  try { Trams.init(rt); tj = await JP.traffic; if(tj){ raiseLimits(tj); Traffic.init(tj); try { ResMarks.init(tj); } catch(e){ console.warn("resmarks", e); } } } catch(e){ console.warn("traffic", e); }
   await _memlog("traffic");
   try { const sj = await JP.signals; S._sigLamps = sj; buildSignals(sj, rt); } catch(e){ console.warn("signals", e); }
   try { fixTramSignals(rt); } catch(e){ console.warn("tram signals", e); }
@@ -7660,7 +7843,7 @@ const WallDetail = (() => {
             box(0, L, yR - 0.02, yR + 0.03, d0, d0 + 0.32, cc, false);                                             // 側溝のふた
             for(let sx = 0.25; sx + 0.5 < L; sx += 2.0) box(sx, sx + 0.5, yR + 0.03, yR + 0.036, d0 + 0.05, d0 + 0.27, gr, false);   // グレーチング（2m ごと）
             for(let sx = 0.6; sx < L; sx += 0.6) box(sx - 0.01, sx + 0.01, yR + 0.03, yR + 0.033, d0, d0 + 0.32, mix(cc, [0, 0, 0], 0.3), false);   // ふたの継ぎ目
-            if(fr(hbld * 2.3) < 0.7) box(0, L, yR + 0.004, yR + 0.012, d0 + 0.42, d0 + 0.57, [0.86, 0.86, 0.84], false);   // 路側帯の白線
+            if(fr(hbld * 2.3) < 0.7) box(0, L, yR + 0.004, yR + 0.012, d0 + 0.42, d0 + 0.57, [0.74, 0.74, 0.72], false);   // 路側帯の白線（v313: 0.86 だと影の中・夜も白く光って見えた）
             /* v297: 角のカーブミラー。壁の端の先にも道路がある（= 交差点の角）時、角の側溝の内側にオレンジの柱と丸い鏡を立てる。角ごとに 1 本 */
             if(STREETK && MIRROR) for(const end of [0, 1]){
               const sg = end ? 1 : -1, ex = w.ax + A[0] * (end ? L : 0), ez = w.az + A[1] * (end ? L : 0); let side = 0;
@@ -31089,7 +31272,7 @@ function loop(now){
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
-  FgProps.tick(camera.position); FgStreet.tick(camera.position); PoleLamps.update();   // v150: 近くの自販機・電柱は細かいモデル
+  FgProps.tick(camera.position); FgStreet.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   RailEnv.tick();   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   if(ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
