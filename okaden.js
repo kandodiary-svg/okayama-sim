@@ -36826,7 +36826,8 @@ const Walk=(()=>{
       if(line.held<0.1){ line._sync=false; line._red=0; line._redNow=false; }
       if(line.kind==="tram" && !last && !line._sync && line.held>9 && !line.first && line.dwell>hold && line.signals.some(sg=>atStopSignal(line,stop,sg))){ line._sync=true;   // 予定の発車が赤に当たるなら、その前の青のうちに早めに出る（赤いっぱい待たせない）
         if(redAfter(line,stop,line.dwell)) for(let x=line.dwell-1;x>=hold;x-=1) if(!redAfter(line,stop,x)){ line.dwell=x; break; } }
-      if(line.kind==="tram" && !last && line.dwell<hold && line.dwell>=hold-dt-0.02 && line.held<line.dwellLength+100 && redAfter(line,stop,hold)){ line.dwell=hold; line._red=(line._red||0)+dt; line._redNow=true; } else if(line._redNow && line.dwell<hold-dt-0.02) line._redNow=false;   // 赤の間は扉を開けたまま待つ
+      if(line.kind==="tram" && !last){ line._redNow=line.dwell<=hold && line.dwell>=hold-dt-0.02 && line.held<line.dwellLength+100 && redAfter(line,stop,hold);
+        if(line._redNow){ line.dwell=hold; line._red=(line._red||0)+dt; } }   // 赤の間は扉を開けたまま待つ
       const holdTerminal=!!(line.jw && stop.term && aboard);
       if(holdTerminal) line.dwell=Math.max(hold,line.dwell);
       line.doors=bound(Math.min(Math.max((line.dwellLength-line.dwell)/1.6,line.kind==="bus"?0:line.held/DOOR_OPEN_T),(line.dwell-(cs?DOOR_GO:0))/1.6),0,1);   // v250: 閉まりきる音の時に閉まり、DOOR_GO 秒あとに発車
@@ -36845,7 +36846,7 @@ const Walk=(()=>{
       }
       if(line.dwell<=0){
         if(last){ if(line.runIn && line.path.len-line.travel>120){ line.exiting=true; line.exitArc=Math.min(line.path.len-5,line.travel+600); line.v=0; } else finish(line); }
-        else {if(line.kind==="tram"&&!line.first) learnDwell(line); line.index++;line.first=false;line._redNow=false;line.requested=false;line.held=0;line.runT=0;line.runOK=true;line.dest=line.stops[line.index].dest||line.dest;
+        else {if(line.kind==="tram"&&!line.initialOffer) learnDwell(line); line.index++;line.first=false;line._redNow=false;line.requested=false;line.held=0;line.runT=0;line.runOK=true;line.dest=line.stops[line.index].dest||line.dest;
           if(line.jw && line.stops[line.index-1].ok){ line.jw.outPart=true; line.label=line.jw.outLabel; JW.log.push([line.jw.run.id,line.jw.run.face,"dep",Math.round(jwNow()),Math.round(line.jw.tl.dep??0)]); }
           line._app=false; if(line.kind==="tram") Snd.walkOutStop(line.key);
           if(aboard) railPA(line,"next");}
@@ -36972,12 +36973,12 @@ const Walk=(()=>{
   function dwT(l,i){ if(l.kind!=="tram") return DWELL[l.kind]; const R=l.route||(l.route={}), dw=R.dw||(R.dw=[]);
     if(dw[i]==null) dw[i]=l.signals&&l.signals.some(sg=>atStopSignal(l,l.stops[i],sg))?34:DWELL[l.kind]; return dw[i]; }
   function learnDwell(l){ const v=dwT(l,l.index); l.route.dw[l.index]=v*0.6+bound(l.held,DWELL.tram*0.5,130)*0.4; }
-  function depIn(l){ if(!l._redNow) return l.dwell; for(let x=l.dwell;x<100;x+=1) if(!redAfter(l,l.stops[l.index],x)) return x; return l.dwell; }   // 赤で待っている間は、青になって出るまでの秒
+  function depIn(l){ if(l.kind!=="tram" || (!l._redNow && l.dwell<5)) return l.dwell; for(let x=l.dwell;x<l.dwell+100;x+=1) if(!redAfter(l,l.stops[l.index],x)) return x; return l.dwell; }   // 予定の発車が赤に当たる時・赤で待っている間は、青になって出るまでの秒
   // 停留所 j に着くまで・出るまでの秒（もう通り過ぎていれば null）
   function etaOf(l,j){
     const n=l.stops.length; if(j<0 || j>=n) return null;
     let i, dep;
-    if(l.done){ const a=Math.max(0,l.wait)+(l.runIn&&l.stops[0].arc>150?55:0), dw=l.runIn&&l.stops[0].arc>150?DWELL[l.kind]:ORIGIN_DW[l.kind]; if(j===0) return {arr:a,dep:a+dw}; i=0; dep=a+dw; }
+    if(l.done){ const a=Math.max(0,l.wait)+(l.runIn&&l.stops[0].arc>150?55:0), dw=l.runIn&&l.stops[0].arc>150?DWELL[l.kind]:l.kind==="tram"?Math.max(ORIGIN_DW.tram,dwT(l,0)):ORIGIN_DW[l.kind]; if(j===0) return {arr:a,dep:a+dw}; i=0; dep=a+dw; }
     else if(l.dwell>0){ if(j<l.index) return null; if(j===l.index) return {arr:0,dep:depIn(l),here:true}; i=l.index; dep=depIn(l); }
     else { i=l.index; if(j<i) return null;
       const a=i>0?l.stops[i-1].arc:l.travel, b=l.stops[i].arc, f=b>a?bound((b-l.travel)/(b-a),0,1):0, arr=i>0?f*segT(l,i):Math.max(0,b-l.travel)/12;
