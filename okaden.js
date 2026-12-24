@@ -33595,8 +33595,8 @@ const Walk=(()=>{
   function capGeo(){ if(CAP_G) return CAP_G;
     const parts=[], add=(g,c)=>{ g=g.index?g.toNonIndexed():g; const n=g.attributes.position.count, C=new Float32Array(n*3); for(let i=0;i<n;i++) C.set(c,i*3); g.setAttribute("color",new THREE.BufferAttribute(C,3)); parts.push(g); };
     const navy=[0.020,0.028,0.060], blk=[0.012,0.012,0.014], gold=[0.62,0.44,0.14];
-    { const g=new THREE.CylinderGeometry(0.130,0.108,0.050,28); g.translate(0,0.062,-0.004); add(g,navy); }
-    { const g=new THREE.SphereGeometry(0.130,28,6,0,Math.PI*2,0,Math.PI/2); g.scale(1,0.18,1); g.translate(0,0.087,-0.004); add(g,navy); }
+    { const g=new THREE.CylinderGeometry(0.121,0.108,0.036,28); g.translate(0,0.058,-0.004); add(g,navy); }
+    { const g=new THREE.SphereGeometry(0.121,28,6,0,Math.PI*2,0,Math.PI/2); g.scale(1,0.18,1); g.translate(0,0.076,-0.004); add(g,navy); }
     { const g=new THREE.CylinderGeometry(0.108,0.107,0.062,28,1,true); g.translate(0,0.013,0); add(g,blk); }
     { const g=new THREE.CylinderGeometry(0.107,0.150,0.016,20,1,false,-0.88,1.76); g.rotateX(0.24); g.translate(0,0.004,0.012); add(g,blk); }
     { const g=new THREE.CylinderGeometry(0.016,0.016,0.008,14); g.rotateX(Math.PI/2-0.15); g.translate(0,0.054,0.121); add(g,gold); }
@@ -33619,8 +33619,8 @@ const Walk=(()=>{
       for(const c of l.cars){ if(!c.kits) continue; const lim=l.kind==="tram"?34:24;
         for(const k of c.kits){ if(!k) continue; let on=mine && (l.kind==="tram" || W.car===c); if(!on){ _v.set(0,0,k.position.z).applyMatrix4(c.obj.matrixWorld); on=_v.distanceToSquared(cp)<lim*lim; } if(k.visible!==on) k.visible=on; }
         if(c.capM){ _v.setFromMatrixPosition(c.obj.matrixWorld); const on=!l.done && _v.distanceToSquared(cp)<70*70; if(c.capM.visible!==on) c.capM.visible=on; } }
-      if(mine && l.cars[0].kits && l.cars[0].kits[0]) l.cars[0].kits[0].userData.kit.spdSet(l.v*3.6,l.doors>0.05);
-      const fk=l.cars[0].kits && l.cars[0].kits[0], sm=fk && fk.userData.spdM; if(sm){ const kd=fk.userData.kit.kind, want=mine?mat("wkSpdLive:"+kd,()=>new THREE.MeshBasicMaterial({color:0xcfcfcf,map:fk.userData.kit.spd})):mat("wkSpd:"+kd,()=>new THREE.MeshBasicMaterial({color:0xcfcfcf,map:fk.userData.kit.spd0})); if(sm.material!==want) sm.material=want; } }
+      if(mine && l.cars[0]?.kits?.[0]) l.cars[0].kits[0].userData.kit.spdSet(l.v*3.6,l.doors>0.05);
+      const fk=l.cars[0]?.kits?.[0], sm=fk && fk.userData.spdM; if(sm){ const kd=fk.userData.kit.kind, want=mine?mat("wkSpdLive:"+kd,()=>new THREE.MeshBasicMaterial({color:0xcfcfcf,map:fk.userData.kit.spd})):mat("wkSpd:"+kd,()=>new THREE.MeshBasicMaterial({color:0xcfcfcf,map:fk.userData.kit.spd0})); if(sm.material!==want) sm.material=want; } }
   }
 
   /* ---------- 9200形 MOMO（車体 1 つ分。+z 側に運転台、−z 側は連接部） ---------- */
@@ -34770,8 +34770,9 @@ const Walk=(()=>{
   // 角の丸い箱（座面・背もたれ）。w×h の面を d の厚さに押し出す
   const RBOX=new Map();
   // v315: 角の丸みの法線を面ごとでなく丸みに沿って付ける（面ごとの法線で、丸めた角が折れた板の集まり＝かくかくに見えていた。路面電車・在来線・新幹線・バスの座席すべて）
-  function roundNormals(g,ix,iy,iz){ const P=g.attributes.position.array, N=g.attributes.normal.array;
-    for(let i=0;i<P.length;i+=3){ const x=P[i],y=P[i+1],z=P[i+2], a=x-bound(x,-ix,ix), b=y-bound(y,-iy,iy), c=z-bound(z,-iz,iz), l=Math.hypot(a,b,c); if(l>1e-6){ N[i]=a/l; N[i+1]=b/l; N[i+2]=c/l; } } }
+  // 平らな面の縁では面の向きのまま（t=0）、側面へ回り込むほど外向き（t=1）
+  function roundNormals(g,ix,iy,iz,r){ const P=g.attributes.position.array, N=g.attributes.normal.array;
+    for(let i=0;i<P.length;i+=3){ const x=P[i],y=P[i+1],z=P[i+2], a=x-bound(x,-ix,ix), b=y-bound(y,-iy,iy), c=(z-bound(z,-iz,iz))/r, m=Math.hypot(a,b)||1e-9, t=bound((m-r)/(0.9*r),0,1), nx=a/m*t, ny=b/m*t, l=Math.hypot(nx,ny,c); if(l>1e-4){ N[i]=nx/l; N[i+1]=ny/l; N[i+2]=c/l; } } }
   // ふくらみのあるクッション。w,h,d = 幅・厚さ・長さ、r = 角の丸み、cr = 上の面（ax="y"）または −x の面（ax="x"）の真ん中のふくらみ
   const CUSH=new Map();
   function cush(w,h,d,r,cr,ax){
@@ -34789,7 +34790,7 @@ const Walk=(()=>{
     r=Math.min(r,w/2-0.002,h/2-0.002,d/2-0.002); const s=new THREE.Shape(), x=-w/2+r, y=-h/2+r, W=w-2*r, H=h-2*r;
     s.moveTo(x,y-r); s.lineTo(x+W,y-r); s.quadraticCurveTo(x+W+r,y-r,x+W+r,y); s.lineTo(x+W+r,y+H); s.quadraticCurveTo(x+W+r,y+H+r,x+W,y+H+r); s.lineTo(x,y+H+r); s.quadraticCurveTo(x-r,y+H+r,x-r,y+H); s.lineTo(x-r,y); s.quadraticCurveTo(x-r,y-r,x,y-r);
     g=new THREE.ExtrudeGeometry(s,{depth:Math.max(0.001,d-2*r),bevelEnabled:true,bevelThickness:r,bevelSize:r*0.9,bevelSegments:2,curveSegments:3});
-    g.translate(0,0,-(d-2*r)/2); if(g.index) g=g.toNonIndexed(); roundNormals(g,w/2-r,h/2-r,d/2-r); const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*4,uv.getY(i)*4); RBOX.set(k,g); return g.clone();
+    g.translate(0,0,-(d-2*r)/2); if(g.index) g=g.toNonIndexed(); roundNormals(g,w/2-r,h/2-r,d/2-r,r); const uv=g.attributes.uv; for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*4,uv.getY(i)*4); RBOX.set(k,g); return g.clone();
   }
   /* 座席 1 組（2 人掛け）を置く。x: 中心、z: 座面の中心、face: +1 = +z を向く。aisle: 通路側の x の符号 */
   function seatPair(ib,M,kind,x,z,face,aisle,F,wide=0.92){
@@ -36772,9 +36773,9 @@ const Walk=(()=>{
     for(const c of line.cars){ const p=toLocal(c,W.x,W.y,W.z); if(Math.abs(p.x)<c.hw+1.3 && Math.abs(p.z)<c.len/2 && inDoor(c,p.x,p.z,-0.4)) return true; }
     return false;
   }
-  /* v315: 電停のすぐ手前（停止位置の 0〜13m 手前）やすぐ先（8m 以内）に信号の停止線がある所（柳川・県庁通り・西大寺町・大雲寺前・城下など）。
+  /* v315: 電停のすぐ手前（停止位置の 0〜13m 手前）やすぐ先（15m 以内）に信号の停止線がある所（柳川・県庁通り・西大寺町・大雲寺前・城下など）。
      以前は、ホームに着いているのに停止線の赤で止まり、扉を開けないまま 15〜51 秒待っていた。電停の停止位置まで進んですぐ扉を開け、青になるまで扉を開けたまま待つ */
-  function atStopSignal(line,stop,sg){ const d=stop.arc-(sg.stop??sg.s); return line.kind==="tram" && sg.g!=null && d<=13 && d>=-8; }
+  function atStopSignal(line,stop,sg){ const d=stop.arc-(sg.stop??sg.s); return line.kind==="tram" && sg.g!=null && d<=13 && d>=-15; }
   // x 秒後に発車したら赤にかかるか: 発車の時は青で、停止線（電停より先にある時はそこまで進む間も）を越えるまで赤にならないこと
   function redAfter(line,stop,x){
     for(const sg of line.signals) if(atStopSignal(line,stop,sg)){ const ahead=Math.max(0,(sg.stop??sg.s)-stop.arc);
@@ -37121,7 +37122,7 @@ const Walk=(()=>{
     if(toastT>0) text=toastMsg;
     else if(txt) text=txt;
     else if(r && s?.exit) text=r.label+" "+r.dest+"行き · この先は再現範囲の外です（端まで乗ると岡山駅に戻ります）";
-    else if(r) text=(r.dwell>0?s.name+" に停車中 · 扉が開いています":"次は "+s.name+(r.requested?" · 次、停まります":""))+rideEta(r);
+    else if(r) text=(r.dwell>0?s.name+(r._red>0.5?" で信号待ち · 扉が開いています":" に停車中 · 扉が開いています"):"次は "+s.name+(r.requested?" · 次、停まります":""))+rideEta(r);
     else if(boardable) text=boardable.label+" "+boardable.dest+"行き 停車中 · 開いている扉から乗れます";
     else text=shown?shown.s.name+"（"+shown.l.label+"）まで "+Math.round(shown.d)+" m":"近くの停留場・駅を探してください";
     if(text!==lastText){status.textContent=text;lastText=text;}
