@@ -1,11 +1,11 @@
 # 岡山シミュレーター用 3D 素材
 
 - 配布元: Free Game 3D Assets（https://3d.freegameui.net/ ）
-- ライセンス: 全 222 点とも CC0-1.0（クレジット表記不要）
+- ライセンス: 全 242 点とも CC0-1.0（クレジット表記不要）
 - 取得: 2026-12-24（UTC）、公式 CLI `freegame3d@1`（1.1.0）
 - 生成 AI で作られた素材が含まれることがあります。販売・公開の時は、各ストアの規約に従って申告してください（配布元の注意書き）。
 - 材質の PNG は 2048×2048。法線は OpenGL（+Y）向き。`_basecolor` と他のマップを組で使います。
-- 保存先は `<kind>s/<slug>/`。「ZIP」列は最初に渡した 30 点の ZIP の番号です。後から足した 192 点は「—」です。
+- 保存先は `<kind>s/<slug>/`。「ZIP」列は最初に渡した 30 点の ZIP の番号です。後から足した 212 点は「—」です。
 - モデルのキットは部品を横に並べて 1 つの GLB に入れてあります。寸法は並べた全体の大きさです。
 - 後から足したモデル 180 点は軽くした版です。絵だけを長い辺 1024px までに縮め（透明なしは JPEG、透明ありは PNG）、形・材質の分け方・部品の名前・向き・寸法は元のままです。最初の 30 点のモデル 9 点は元の大きさのままです。
 - マンホール蓋の標準の大きさ 2 m は実物より大きいので、約 0.6 m に縮めてください。看板・標識の地名や店名は架空です。
@@ -383,6 +383,38 @@
 | 名前 | kind/slug | 元のページ | 大きさ | 使い道 | ZIP |
 |---|---|---|---|---|---|
 | 玄関土間・上がり框キット | `model/room-genkan-kit` | https://3d.freegameui.net/models/room-genkan-kit | 0.3 MB、564 三角形、6.6×0.33×1.32 m | 現代の住宅や古民家、昭和レトロの家、時代劇の舞台などに合い、玄関まわりや住宅内装のベースとして使えます。 | — |
+
+## さらに足した物（20 点）
+
+### デカール（8 点）
+
+| 名前 | kind/slug | 元のページ | 大きさ | 使い道 | ZIP |
+|---|---|---|---|---|---|
+| 路面標示「止まれ」（通常書体・擦れて薄い白） | `decal/road-marking-tomare-kanji-worn-white-night-20261012-135212` | https://3d.freegameui.net/decals/road-marking-tomare-kanji-worn-white-night-20261012-135212 | 0.6 MB、1024×1024 px、1 枚 2×2 m | 白い塗装が擦れて薄れており、交差点や住宅街の細い道など日本の街並みに合います。 | — |
+| 横断歩道（ゼブラ・幅4m） | `decal/road-crosswalk-zebra-4m-narrow-paint-decal` | https://3d.freegameui.net/decals/road-crosswalk-zebra-4m-narrow-paint-decal | 10 KB、1616×1216 px、1 枚 4.04×3.04 m | コンパクトな構成なので、細い道や狭い交差点にも合います。 | — |
+| 道路標示の塗料摩耗 | `decal/road-marking-paint-wear` | https://3d.freegameui.net/decals/road-marking-paint-wear | 0.6 MB、1024×1024 px、1 枚 2×2 m | きれいすぎる塗装に重ねて投影すると、アスファルトに経年の風合いを加えられます。 | — |
+| 停止線（白実線・幅45cm） | `decal/road-stop-line-single-white-paint-decal` | https://3d.freegameui.net/decals/road-stop-line-single-white-paint-decal | 1 KB、1216×196 px、1 枚 3.04×0.49 m | 交差点や横断歩道の手前のアスファルトに投影して、車両の停止位置を示せます。 | — |
+| 横断歩道予告の菱形 | `decal/road-diamond-ahead-marking-paint-decal` | https://3d.freegameui.net/decals/road-diamond-ahead-marking-paint-decal | 12 KB、616×1216 px、1 枚 1.54×3.04 m | 日本の街路、都市の交差点、ドライブゲームや街づくりゲームに合います。 | — |
+| 直進・左折矢印 | `decal/road-arrow-straight-left-white-paint-decal` | https://3d.freegameui.net/decals/road-arrow-straight-left-white-paint-decal | 15 KB、1096×2016 px、1 枚 2.74×5.04 m | 直進と左折ができるレーンを示し、アスファルトにきれいに投影できます。 | — |
+| 縁石の黄色い駐停車禁止線 | `decal/road-curb-yellow-no-parking-line-pigment-015110-20261008` | https://3d.freegameui.net/decals/road-curb-yellow-no-parking-line-pigment-015110-20261008 | 25 KB、1024×512 px、1 枚 2×1 m | 縁石の縁に沿って投影し、駐停車の規制を示せます。 | — |
+| 点字ブロック（点状・警告） | `decal/sidewalk-tactile-paving-yellow-dots-pigment-015110-20261008` | https://3d.freegameui.net/decals/sidewalk-tactile-paving-yellow-dots-pigment-015110-20261008 | 0.1 MB、1024×1024 px、1 枚 2×2 m | 横断歩道、階段、ホーム端付近の舗装に投影して、町や都市のシーンに本物らしいバリアフリーの細部を加えられます。 | — |
+
+### 材質（12 点）
+
+| 名前 | kind/slug | 元のページ | 大きさ | 使い道 | ZIP |
+|---|---|---|---|---|---|
+| インターロッキング舗装 | `material/ground-interlocking-paver` | https://3d.freegameui.net/materials/ground-interlocking-paver | 3.6 MB（5 枚）、2048×2048 px、1 枚 0.8×0.8 m | 駐車場、歩道、広場、私道、街中の道路に向いています。 | — |
+| 点字ブロック | `material/ground-tactile-paving` | https://3d.freegameui.net/materials/ground-tactile-paving | 3.7 MB（5 枚）、2048×2048 px、1 枚 1.2×1.2 m | 街の通りや駅、横断歩道、町並みのシーンに使えます。 | — |
+| 都市の灰色歩道スラブ | `material/concrete-sidewalk-slab-control-joint-urban-gray` | https://3d.freegameui.net/materials/concrete-sidewalk-slab-control-joint-urban-gray | 5.7 MB（5 枚）、2048×2048 px、1 枚 0.9×0.9 m | 街路や日本の町並み、ドライブ・オープンワールド系ゲームなど、リアルな舗装面が必要な環境に向いています。 | — |
+| 赤レンガ舗装（ヘリンボーン） | `material/brick-paver-station-plaza-herringbone-red-clay` | https://3d.freegameui.net/materials/brick-paver-station-plaza-herringbone-red-clay | 1.1 MB（5 枚）、2048×2048 px、1 枚 0.57×0.57 m | 駅前広場、街の広場、歩行者道、中庭などの舗装に向いており、街や都市のステージ、日本の街並みなどに使えます。 | — |
+| コンクリート打ちっぱなし | `material/building-exposed-concrete` | https://3d.freegameui.net/materials/building-exposed-concrete | 2.1 MB（3 枚）、2048×2048 px、1 枚 1.5×1.5 m | モダン建築、立体駐車場、バンカー、都市の廃墟、工業地帯に向いています。 | — |
+| 塗装コンクリート壁 | `material/building-painted-concrete` | https://3d.freegameui.net/materials/building-painted-concrete | 2.3 MB（4 枚）、2048×2048 px、1 枚 1.8×1.8 m | アパート、学校、オフィス、団地など身近な都市風景に向いており、外壁にも内装にも使えます。 | — |
+| 白い外装タイル | `material/exterior-tile-white` | https://3d.freegameui.net/materials/exterior-tile-white | 12.1 MB（4 枚）、2048×2048 px、1 枚 0.25×0.25 m | 日本の町並みやマンション、浴室、公共施設、都市環境に合い、整った陶器タイルの質感を表現できます。 | — |
+| 茶色いスクラッチタイルの壁 | `material/wall-scratch-tile-brown` | https://3d.freegameui.net/materials/wall-scratch-tile-brown | 7.5 MB（5 枚）、2048×2048 px、1 枚 0.94×0.94 m | 日本のレトロな建物や銭湯、アパート、古い街並みの外観に適しています。 | — |
+| ベージュの吹き付けタイル壁 | `material/wall-spray-tile-headcut-beige` | https://3d.freegameui.net/materials/wall-spray-tile-headcut-beige | 15.9 MB（5 枚）、2048×2048 px、1 枚 1×1 m | 日本のアパートや団地、商業ビルなど、街や都市のシーンに適しています。 | — |
+| 亜鉛めっきの金属屋根 | `material/building-roof-galvanized` | https://3d.freegameui.net/materials/building-roof-galvanized | 3.5 MB（3 枚）、2048×2048 px、1 枚 1×1 m | 小屋、納屋、工場、作業場、田舎や工業系の建物に向いており、屋根やサイディングのテクスチャとして、リアルな田園、町、ポストアポカリプスの環境に使えます。 | — |
+| 古びた灰色のシャッター | `material/building-roll-shutter-zinc-gray-weathered` | https://3d.freegameui.net/materials/building-roll-shutter-zinc-gray-weathered | 8.8 MB（5 枚）、2048×2048 px、1 枚 1.2×1.2 m | 店舗の正面、ガレージ、倉庫、路地裏、商店街に向いており、店先や搬入口のテクスチャとして、荒削りな都市や日本の町並みのシーンに使えます。 | — |
+| 電柱のコンクリート | `material/utility-pole-concrete` | https://3d.freegameui.net/materials/utility-pole-concrete | 1.3 MB（3 枚）、2048×2048 px、1 枚 1×1 m | 日本の町並みや住宅街、街中の小道具など、電柱や同様のコンクリート設備が登場するシーンに使えます。 | — |
 
 ## 軽くできなかった物・上げられなかった物
 
