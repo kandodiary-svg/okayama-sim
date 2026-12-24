@@ -1142,7 +1142,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         return { arr:out, n }; };
       const texs = await Promise.all((J.textures || []).map(async (t) => { const src = (t.extensions && t.extensions.EXT_texture_webp) ? t.extensions.EXT_texture_webp.source : t.source; const im = J.images[src]; if(!im || im.bufferView === undefined) return null;
         const v = bin(im.bufferView), blob = new Blob([new Uint8Array(buf, v.off, v.len)], { type:im.mimeType || "image/webp" });
-        try { const bmp = await createImageBitmap(blob); const tx = new THREE.Texture(bmp); tx.flipY = false; tx.encoding = baked ? THREE.LinearEncoding : THREE.sRGBEncoding; if(baked) tx.anisotropy = 4; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.needsUpdate = true; return tx; } catch(e){ return null; } }));
+        const sm = (t.sampler !== undefined && J.samplers) ? J.samplers[t.sampler] : null, wrap = (w) => w === 33071 ? THREE.ClampToEdgeWrapping : w === 33648 ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;   // v315: GLB の繰り返しの指定に従う
+        try { const bmp = await createImageBitmap(blob, { premultiplyAlpha:"none" }); const tx = new THREE.Texture(bmp); tx.flipY = false; tx.encoding = baked ? THREE.LinearEncoding : THREE.sRGBEncoding; if(baked) tx.anisotropy = 4; tx.wrapS = wrap(sm && sm.wrapS); tx.wrapT = wrap(sm && sm.wrapT); tx.needsUpdate = true; return tx; } catch(e){ return null; } }));
       const mats = (J.materials || []).map(m => { const p = m.pbrMetallicRoughness || {}, c = p.baseColorFactor || [1, 1, 1, 1];
         if(baked){ const blend = m.alphaMode === "BLEND", ef = m.emissiveFactor || [0, 0, 0], glow = ef[0] + ef[1] + ef[2] > 0, tex = p.baseColorTexture && texs[p.baseColorTexture.index];
           const mt = new THREE.MeshBasicMaterial({ color:glow && !tex ? new THREE.Color(1, 1, 1) : new THREE.Color(c[0], c[1], c[2]).convertLinearToSRGB(), transparent:blend, opacity:blend ? Math.max(0.1, c[3]) : 1, depthWrite:!blend, side:m.doubleSided ? THREE.DoubleSide : THREE.FrontSide, toneMapped:false });
@@ -1171,7 +1172,10 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         if(n.mesh !== undefined) for(const q0 of geos[n.mesh]){ let q = q0;
           if(baked && q.m.lightMap && !q.g.attributes.uv2){ const m0 = q.m; if(!m0.userData.noLm){ const c = m0.clone(); c.lightMap = null; c.color.multiplyScalar(opts.nolm || 1); m0.userData.noLm = c; } q = { g:q.g, m:m0.userData.noLm }; }   // v282: 光の絵を焼いていない形（食品売り場の品物）
           if(!baked && q.m.aoMap && !q.g.attributes.uv2){ const m0 = q.m; if(!m0.userData.noAo){ const c = m0.clone(); c.aoMap = null; m0.userData.noAo = c; } q = { g:q.g, m:m0.userData.noAo }; }   // v315: 陰の絵の UV が無い形（半透明の屋根）
-          const m = new THREE.Mesh(q.g, q.m); m.castShadow = m.receiveShadow = !baked; if(q.m.transparent) m.renderOrder = 2; o.add(m); }
+          const m = new THREE.Mesh(q.g, q.m); m.castShadow = m.receiveShadow = !baked; if(q.m.transparent) m.renderOrder = 2;
+          if(!baked && q.m.transparent) m.castShadow = false;   // v315: 半透明の屋根は濃い影を落とさない
+          if(!baked && q.m.alphaTest > 0 && q.m.map){ if(!q.m.userData.depth) q.m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking:THREE.RGBADepthPacking, map:q.m.map, alphaTest:q.m.alphaTest }); m.customDepthMaterial = q.m.userData.depth; }   // 葉の影も切り抜く
+          o.add(m); }
         (n.children || []).forEach(c => node(c, o)); parent.add(o); };
       (J.scenes[J.scene || 0].nodes || []).forEach(i => node(i, root));
       return root;

@@ -14,13 +14,20 @@ CC0DIR = os.environ.get("CC0DIR", "/tmp/fg3d")
 TEX = BL.TEX
 USED = []   # 使った素材（SOURCES.md に書く）
 
-def surface(name, tsize, px=512, tint=None, mname=None, rough=0.85, q=84):
+def surface(name, tsize, px=512, tint=None, mname=None, rough=0.85, q=84, relief=0.0):
     key = mname or ("cc0_" + name)
     if key in BL.MATS: return BL.MATS[key]
     src = os.path.join(CC0DIR, "materials", name, name + "_basecolor.png"); im = Image.open(src).convert("RGB")
     a = os.path.join(CC0DIR, "materials", name, name + "_ao.png")
     if os.path.exists(a):
         ao = Image.open(a).convert("L").resize(im.size); im = ImageChops.multiply(im, Image.merge("RGB", (ao, ao, ao)))
+    nm = os.path.join(CC0DIR, "materials", name, name + "_normal.png")
+    if relief and os.path.exists(nm):   # 凹凸の絵から陰を作って色に掛ける（瓦の丸い山。光は上（棟の方）から）
+        import numpy as np
+        N = np.asarray(Image.open(nm).convert("RGB").resize(im.size), dtype=np.float32) / 127.5 - 1.0
+        L = np.array([0.0, 0.55, 0.835]); L /= np.linalg.norm(L)
+        d = np.clip((N * L).sum(2), 0, 1); sh = (1 - relief) + relief * d / max(1e-3, d.mean())
+        A = np.asarray(im, dtype=np.float32) * sh[..., None]; im = Image.fromarray(np.clip(A, 0, 255).astype(np.uint8))
     im = im.resize((px, px), Image.LANCZOS)
     if tint:   # 色を少し寄せる（掛け算）
         r, g, b = [int(v * 255) for v in tint]; im = ImageChops.multiply(im, Image.new("RGB", im.size, (r, g, b)))
@@ -108,6 +115,7 @@ def _decimated(o, ratio):
     _dec[key] = me; return me
 
 NOSHADOW = []   # 陰を焼く時に外す物（半透明の屋根）
+PROPS = []   # 小物（陰の絵を持たない。書き出す前に 1 つにまとめる。建物には陰を落とす）
 def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=None, scale=1.0, col=None, ratio=0.45, loose=()):
     base = lambda o: o.name.split(".")[0]
     objs = [o for o in _load(fname) if o.type == "MESH" and o.name.split("_")[0] == group and not any(base(o).endswith(d) for d in drop) and (only is None or any(base(o).endswith(k) for k in only))]
@@ -131,7 +139,7 @@ def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=No
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); n.select_set(False)
         n["rep"] = 1.0; out.append(n)
         if any(n.name.split(".")[0].endswith(k) for k in loose): BL.LOOSE.append(n); NOSHADOW.append(n)
-        else: BL.BAKE.append(n)
+        else: PROPS.append(n)
         if any(n.name.split(".")[0].endswith(k) for k in colparts):   # 柱などの当たり（離れた部分ごと）
             for part in _islands(n): (col or BL.COL.append)(part)
     return out
@@ -160,6 +168,14 @@ def _islands(o, pad=0.05):
                     res[i] = [min(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), max(a[3], b[3])]; del res[j]; changed = True; break
             if changed: break
     return res
+
+def join_props():
+    # 小物を 1 つの形にまとめる（描く回数を減らす）。陰の絵（LM）は付けず、建物の陰の絵を細かいまま使う
+    objs = [o for o in PROPS if o.name in bpy.data.objects]
+    if not objs: return None
+    for o in bpy.context.scene.objects: o.select_set(o in objs)
+    bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.join(); o = bpy.context.object; o.name = "PROPS"
+    BL.LOOSE.append(o); return o
 
 def fix_uv():
     for o in BL.BAKE + BL.LOOSE:
