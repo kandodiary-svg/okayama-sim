@@ -153,7 +153,7 @@ const StaKit = (() => {
   function deferSky(fn){ SKY_DEFER = true; try { return fn(); } finally { SKY_DEFER = false; } }
   function skyStep(ms){ const t0 = performance.now();
     while(SKY_JOBS.length){ const j = SKY_JOBS[0], K = j.K, P = j.P, N = j.N, SK = j.SK, sc = j.sc, sq = j.sq;
-      for(; j.i < j.n; j.i++){ if((j.i & 1023) === 0 && performance.now() - t0 > ms) return false;
+      for(; j.i < j.n; j.i++){ if((j.i & 127) === 0 && performance.now() - t0 > ms) return false;
         const i = j.i, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ny = N[i * 3 + 1];
         if(sc){ const key = Math.round(x / sq) + "," + Math.round(z / sq) + "," + Math.round(y * 2) + (ny > 0.5 ? "u" : "s"); let v = sc.get(key); if(v === undefined){ v = K.skyAt(x, y, z, ny); sc.set(key, v); } SK[i] = v; }
         else SK[i] = K.skyAt(x, y, z, ny); }
@@ -192,30 +192,32 @@ const StaKit = (() => {
         // 横・下向きの面は、屋根より地面・まわりを見ている分だけ陰りを弱く
         const k = 0.55 + 0.45 * Math.abs(ny);
         return Math.max(0.04, 1 - occ * k * 1.08); },
-      build(parent, opt = {}){
+      build(parent,opt={}){const it=K.buildSteps(parent,opt,SKY_DEFER);let q;do{q=it.next();}while(!q.done);return q.value;},
+      *buildSteps(parent,opt={},defer=SKY_DEFER){
         const out = [];
         for(const [mat, list] of parts){
           let n = 0; for(const it of list) n += it.raw ? 6 : it.geo.attributes.position.count;
           const P = new Float32Array(n * 3), N = new Float32Array(n * 3), UV = new Float32Array(n * 2), SK = new Float32Array(n), ED = new Float32Array(n);
           const nm = new THREE.Matrix3(), v = new THREE.Vector3(); let o = 0;
           const kuv = mat.userData.kuv;
-          for(const it of list){
+          let partIndex=0;for(const it of list){
+            if((partIndex++&31)===0)yield "駅の設備を準備中…";
             if(it.raw){ const r = it.raw, a = new THREE.Vector3(), b = new THREE.Vector3(), cc = new THREE.Vector3();
               for(let t = 0; t < 6; t += 3){ a.fromArray(r, t * 3).applyMatrix4(it.M); b.fromArray(r, t * 3 + 3).applyMatrix4(it.M); cc.fromArray(r, t * 3 + 6).applyMatrix4(it.M);
                 const nn = new THREE.Vector3().subVectors(cc, b).cross(new THREE.Vector3().subVectors(a, b)).normalize();
                 for(const q of [a, b, cc]){ P[o * 3] = q.x; P[o * 3 + 1] = q.y; P[o * 3 + 2] = q.z; N[o * 3] = nn.x; N[o * 3 + 1] = nn.y; N[o * 3 + 2] = nn.z; o++; } }
               continue; }
             const g = it.geo, pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, c = pa.count; nm.getNormalMatrix(it.M);
-            for(let i = 0; i < c; i++){ v.fromBufferAttribute(pa, i).applyMatrix4(it.M); P[(o + i) * 3] = v.x; P[(o + i) * 3 + 1] = v.y; P[(o + i) * 3 + 2] = v.z;
+            for(let i = 0; i < c; i++){ if((i&2047)===0)yield "駅の設備を準備中…";v.fromBufferAttribute(pa, i).applyMatrix4(it.M); P[(o + i) * 3] = v.x; P[(o + i) * 3 + 1] = v.y; P[(o + i) * 3 + 2] = v.z;
               v.fromBufferAttribute(na, i).applyMatrix3(nm).normalize(); N[(o + i) * 3] = v.x; N[(o + i) * 3 + 1] = v.y; N[(o + i) * 3 + 2] = v.z;
               if(ua){ UV[(o + i) * 2] = ua.getX(i); UV[(o + i) * 2 + 1] = ua.getY(i); } }
             o += c; }
-          if(kuv){ for(let i = 0; i < n; i++){ const nx = Math.abs(N[i * 3]), ny = Math.abs(N[i * 3 + 1]), x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+          if(kuv){ for(let i = 0; i < n; i++){ if((i&2047)===0)yield "駅の設備を準備中…";const nx = Math.abs(N[i * 3]), ny = Math.abs(N[i * 3 + 1]), x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
             if(ny > 0.5){ UV[i * 2] = x / kuv; UV[i * 2 + 1] = z / kuv; } else if(nx > 0.5){ UV[i * 2] = z / kuv; UV[i * 2 + 1] = y / kuv; } else { UV[i * 2] = x / kuv; UV[i * 2 + 1] = y / kuv; } } }
           const sq = opt.skyQ, sc = sq ? new Map() : null;   // v185: 線路は 1m ごとに同じ値を使う（頂点が多い）
           // v312: 読み込み画面の間に作る時（SKY_DEFER）は、空の見える割合を後で skyStep が少しずつ求める（求め方と値は同じ）
-          const job = SKY_DEFER && K.roofs.length ? { K, P, N, SK, n, sc, sq, i: 0, g: null } : null;
-          for(let i = 0; i < n; i++){ const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ny = N[i * 3 + 1];
+          const job = defer && K.roofs.length ? { K, P, N, SK, n, sc, sq, i: 0, g: null } : null;
+          for(let i = 0; i < n; i++){ if((i&1023)===0)yield "駅の設備を準備中…";const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ny = N[i * 3 + 1];
             if(job) SK[i] = 1;
             else if(!K.roofs.length) SK[i] = 1;
             else if(sc){ const key = Math.round(x / sq) + "," + Math.round(z / sq) + "," + Math.round(y * 2) + (ny > 0.5 ? "u" : "s"); let v = sc.get(key); if(v === undefined){ v = K.skyAt(x, y, z, ny); sc.set(key, v); } SK[i] = v; }
@@ -227,7 +229,7 @@ const StaKit = (() => {
           if(mat.normalMap) try { g.computeTangents && 0; } catch(e){}
           const me = new THREE.Mesh(g, mat); me.name = opt.name || "stakit"; me.receiveShadow = opt.recv !== false; me.castShadow = opt.cast !== false && !mat.userData.noCast && !mat.transparent && mat.userData.finish !== "label" && !(mat.emissive && mat.emissive.getHex() && mat.emissiveIntensity > 0.3);
           if(mat.transparent) me.renderOrder = 2;
-          parent.add(me); out.push(me); }
+          parent.add(me); out.push(me); yield "駅の設備を準備中…"; }
         parts.clear(); return out; }
     };
     root.K = K; return K;

@@ -165,30 +165,35 @@ const Life = (() => {
   const outYaw = (d) => d.yaw + (d.ext ? Math.PI / 2 : Math.PI);   // 家から出た時の向き（建物を建てた家は、壁ぞいに向く。後ろからの視点が建物の中に入らない）
   const L2W = (lot, lx, lz) => { const c = Math.cos(lot.th), s = Math.sin(lot.th); return { x:lot.x + lx * c + lz * s, z:lot.z - lx * s + lz * c }; };
   // 空き地: 建物・車道・線路にかからず、ほぼ平らで、正面（駐車場の側）が車道に面している所。近い順に探す（full: 駐車場ぶんも、だめなら建物だけ）
-  function lotFind(h, I, ox, oz, rmax){ ox = ox ?? h.cx; oz = oz ?? h.cz; rmax = rmax || 240;
+  function lotFind(h,I,ox,oz,rmax){return drainBootSteps(lotFindSteps(h,I,ox,oz,rmax));}
+  function* lotFindSteps(h, I, ox, oz, rmax){ ox = ox ?? h.cx; oz = oz ?? h.cz; rmax = rmax || 240;
     const W = Walk.life, tram = (x, z) => typeof nearTramTrack === "function" && nearTramTrack(x, z);
     const okIn = (x, z, h0) => { if(!Car.inG(x, z) || Car.pedestrianSurface(x, z) === 9 || Car.kindAt(x, z) === 1 || tram(x, z)) return false; const y = Car.hAt(x, z); return Math.abs(y - h0) < 0.7 && W.usable(x, z, y); };
     const road = (x, z) => Car.inG(x, z) && Car.kindAt(x, z) === 1;
-    const tryAt = (cx, cz, th, zf) => { const c = Math.cos(th), s = Math.sin(th), h0 = Car.hAt(cx, cz);
-      for(let lz = zf; lz >= I.zback; lz -= 1.5) for(let lx = I.xmin; lx <= I.xmax; lx += 1.5){ if(!okIn(cx + lx * c + lz * s, cz - lx * s + lz * c, h0)) return false; }
+    const tryAt = (cx, cz, th, zf) => { const c = Math.cos(th), s = Math.sin(th);
+      // 道に面していない候補は建物の衝突判定の前に除く。同じ二条件を満たす最初の候補を選ぶ。
       let n = 0, m = 0; for(let lx = I.xmin + 1; lx <= I.xmax - 1; lx += 2){ m++; for(const e of [1, 2.5, 4]){ const lz = zf + e; if(road(cx + lx * c + lz * s, cz - lx * s + lz * c)){ n++; break; } } }
-      return n >= m * 0.6; };
+      if(n<m*0.6)return false;const h0=Car.hAt(cx,cz);
+      for(let lz = zf; lz >= I.zback; lz -= 1.5) for(let lx = I.xmin; lx <= I.xmax; lx += 1.5){ if(!okIn(cx + lx * c + lz * s, cz - lx * s + lz * c, h0)) return false; }
+      return true; };
     for(const full of [true, false]){ const zf = full ? I.zfront : I.zfront0;
       for(let r = 0; r <= rmax; r += 4){ const n = r ? Math.max(8, Math.round(r * 0.45)) : 1;
-        for(let i = 0; i < n; i++){ const a = i / n * Math.PI * 2, cx = ox + r * Math.cos(a), cz = oz + r * Math.sin(a); if(!Car.inG(cx, cz) || Car.pedestrianSurface(cx, cz) === 9) continue;
+        for(let i = 0; i < n; i++){ if((i&7)===0)yield "住まいの周辺を準備中…";const a = i / n * Math.PI * 2, cx = ox + r * Math.cos(a), cz = oz + r * Math.sin(a); if(!Car.inG(cx, cz) || Car.pedestrianSurface(cx, cz) === 9) continue;
           for(let k = 0; k < 8; k++){ const th = k / 8 * Math.PI * 2; if(tryAt(cx, cz, th, zf)) return { x:+cx.toFixed(2), z:+cz.toFixed(2), th:+th.toFixed(4), y:+Car.hAt(cx, cz).toFixed(2), full }; } } } }
     return null; }
   // v278: 最初に選べる家（lv なし）は、近くのバス停・電停・駅のそば（歩いて数分）に建てる。町の名前は建てた所の町にする
-  function extLot(h){ if(!h || !HOME_EXT[h.id]) return null; if(P && P.lotsV !== 2){ P.lots = {}; P.lotsV = 2; }
+  function extLot(h){return drainBootSteps(extLotSteps(h));}
+  function* extLotSteps(h){ if(!h || !HOME_EXT[h.id]) return null; if(P && P.lotsV !== 2){ P.lots = {}; P.lotsV = 2; }
     if(h._lot !== undefined){ if(h._lot && h._lot.town) h.town = h._lot.town; return h._lot; }
     const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; return (h._lot = c); }
     if(!Car.G) return null;   // 道路の地図がまだ（あとでもう一度探す）
     const I = EXT[HOME_EXT[h.id].m]; let r = null;
-    if(!h.lv){ const st = nearStops(h.cx, h.cz).filter(s => Number.isFinite(s.x) && s.d < 900); for(const s of st.slice(0, 3)){ r = lotFind(h, I, s.x, s.z, 170); if(r){ r.st = s.kind + s.name; break; } } }
-    if(!r) r = lotFind(h, I);
+    if(!h.lv){ const st = nearStops(h.cx, h.cz).filter(s => Number.isFinite(s.x) && s.d < 900); for(const s of st.slice(0, 3)){ r = yield* lotFindSteps(h, I, s.x, s.z, 170); if(r){ r.st = s.kind + s.name; break; } } }
+    if(!r) r = yield* lotFindSteps(h, I);
     if(r){ try { const t = Loc.at(r.x, r.z); if(t && t.town) r.town = t.town; } catch(e){} if(r.town) h.town = r.town; }
     if(P && r) (P.lots = P.lots || {})[h.id] = r; return (h._lot = r); }
-  function extDoor(h){ const X = HOME_EXT[h.id], lot = extLot(h); if(!lot) return null; const I = EXT[X.m], dd = I.doors.find(d => d.unit === X.unit) || I.doors[0];
+  function extDoor(h){return drainBootSteps(extDoorSteps(h));}
+  function* extDoorSteps(h){ const X = HOME_EXT[h.id], lot = yield* extLotSteps(h); if(!lot) return null; const I = EXT[X.m], dd = I.doors.find(d => d.unit === X.unit) || I.doors[0];
     const sp = dd.fl > 0 && I.spots[0] ? I.spots[0] : { x:dd.x, z:dd.z, yaw:dd.yaw }, p = L2W(lot, sp.x, sp.z);
     const q = Walk.life.landing(p.x, p.z), y = q && Math.hypot(q.x - p.x, q.z - p.z) < 1.5 ? q.y : lot.y;
     return { x:p.x, y, z:p.z, yaw:sp.yaw + lot.th, ext:true, up:dd.fl > 0 }; }
@@ -370,16 +375,17 @@ const Life = (() => {
   const root = { ui:null, hud:null, prompt:null, room:null, fade:null };
 
   /* ---------- 玄関の場所: 町の代表点の近くで、歩ける所の隣（1.2〜3.5m）に建物がある所 ---------- */
-  function findDoor(h){
+  function findDoor(h){return drainBootSteps(findDoorSteps(h));}
+  function* findDoorSteps(h){
     if(h._door !== undefined) return h._door;
-    if(HOME_EXT[h.id]){ const d = extDoor(h); if(d) return (h._door = d); }   // v276: 自分の家の建物を建てる家
+    if(HOME_EXT[h.id]){ const d = yield* extDoorSteps(h); if(d) return (h._door = d); }   // v276: 自分の家の建物を建てる家
     const W = Walk.life; let best = null;
     const free = (qx, qz) => Car.inG(qx, qz) && Car.pedestrianSurface(qx, qz) !== 9 && W.usable(qx, qz, Car.hAt(qx, qz));
     const open = (x, z, dx, dz) => { for(const e of [1.5, 3, 4.5]){ if(!free(x - dx * e, z - dz * e)) return false; } for(const sd of [-1.6, 1.6]) if(!free(x - dx * 3 + dz * sd, z - dz * 3 - dx * sd)) return false; return true; };   // 玄関の前（道の側）に奥行き 4.5m・幅 3.2m の空き
     for(let r = 0; r <= 100 && !best; r += 4){
       const n = r ? Math.max(8, Math.round(r * 0.4)) : 1;
       for(let i = 0; i < n && !best; i++){
-        const a = i / n * Math.PI * 2, x = h.cx + r * Math.cos(a), z = h.cz + r * Math.sin(a);
+        if((i&7)===0)yield "玄関を準備中…";const a = i / n * Math.PI * 2, x = h.cx + r * Math.cos(a), z = h.cz + r * Math.sin(a);
         if(!Car.inG(x, z)) continue;
         const k = Car.pedestrianSurface(x, z); if(k === 9 || k === 1) continue;
         const y = Car.hAt(x, z); if(!W.usable(x, z, y)) continue;
@@ -554,14 +560,15 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const j = store(); j.last = sel; storeSave(j); location.href = "play.html?" + p; }
 
   /* ---------- 始める（play.html） ---------- */
-  function boot(){
+  function boot(){return drainBootSteps(bootSteps());}
+  function* bootSteps(){
     on = true; css(); origFov = camera.fov;
     const saved = fresh ? null : slotGet(slot);
     keysInit(); bgmInit();
-    if(saved){ P = saved; home = homeOf(P.home); door = findDoor(home); toReal();
+    if(saved){ P = saved; home = homeOf(P.home); door = yield* findDoorSteps(home); toReal();
       const away = P.saved ? Math.max(0, (Date.now() - P.saved) / 3600000) : 0;   // 閉じていた時間（時間）
       P.day = realDay(); P.clock = realSec();
-      try { Walk.start({ at: P.pos && !P.pos.in ? P.pos : door || undefined, clock: P.clock }); } catch(e){ console.error(e); Walk.start(); }
+      yield* Walk.steps({at:P.pos&&!P.pos.in?P.pos:door||undefined,clock:P.clock}); if(!Walk.active)return;
       syncLight(); awayProc(away);
       mode = "out";   // v258: 保存から始めた時も外にいる扱いに（以前は "" のままで、F で店や家に入れなかった）
       statInit(); workInit(); icInit(); loadShops(); applyLook(); lastDay = P.day; setTimeout(dayProc, 1500); try { Walk.life.onRide(onRide); } catch(e){} document.title = "岡山で生活 — OKADEN 岡山シミュレーター";
@@ -572,8 +579,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     }
     // 新しく: 最初の候補の家の前で見た目を決める
     P = { v:1, name:"", origin:ORIGINS[0], age:"young", sex:"m", outfit:"casual", char:"", color:0, hair:1, home:HOMES[0].id, money:30000, bank:250000, day:realDay(), clock:realSec(), rt:1, d0:realDay(), start0:"eki", pos:null, car:null, lotsV:2, made:Date.now(), saved:0, play:0, log:[], inv:[{ id:"water_500", n:1 }, { id:"oni_sake", n:1 }], st:{ full:70, en:90 } };
-    home = HOMES[0]; door = findDoor(home);
-    Walk.start({ at: door || undefined, clock: P.clock }); syncLight();
+    home = HOMES[0]; door = yield* findDoorSteps(home);
+    yield* Walk.steps({ at: door || undefined, clock: P.clock }); if(!Walk.active)return;syncLight();
     document.title = "岡山で生活 — OKADEN 岡山シミュレーター"; pickChar(); setup(0); setTimeout(warmUp, 800);
   }
 
@@ -781,7 +788,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     delete d._door; playT = 0; P.play = d.play;
     return slotPut(slot, d);   // P.day はこの回の始まりの日のまま（S.clock は始まりからの通しの秒。運行が使うので書き換えない）
   }
-  addEventListener("pagehide", () => { if(on && P && P.name && mode !== "setup") save("leave"); });
+  addEventListener("pagehide", () => { if(!walkBooting && on && P && P.name && mode !== "setup") save("leave"); });
 
   /* ---------- 玄関（自分の家の扉） ---------- */
   let doorMesh = null;
@@ -2497,5 +2504,5 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   }
 
   if(PAGE_ === "menu") try { menuInit(); } catch(e){ console.warn("life menu", e); }
-  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, realSec, realPeriod, seasonName, boot, tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _spots:() => SPOTS, _xp:(v) => xpAdd(v, "試し"), _house:() => housePanel(), _phone:() => phonePanel(), _work:() => workPanel(), _home:() => enterHome(false), _lv:() => lvOf(P.xp || 0), _spotGo:(id) => { const s = (SPOTS || []).find(v => v.id === id); if(s) spotGo(s); }, _ride:(ev, r) => onRide(ev, r), _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _surf:(x, z) => Car.inG(x, z) ? Car.pedestrianSurface(x, z) : -1, _where:() => Walk.where && { x:Walk.where.x, z:Walk.where.z, yaw:Walk.life.yaw }, _eki:() => ekiStart(), _stops:(re) => { const o = []; for(const l of (Walk.svc || [])) for(const st of (l.stops || [])) if(st.entry && new RegExp(re).test(st.name || "")) o.push({ k:l.kind, n:st.name, x:st.entry.x, z:st.entry.z, y:st.entry.y }); return o; }, _usable:(x, z) => Walk.life.usable(x, z, Car.hAt(x, z)), _land:(x, z) => Walk.life.landing(x, z), _d1:() => d1Target(), _pl:() => place, _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
+  return { get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, realSec, realPeriod, seasonName, boot, steps:bootSteps, bootClock:()=>realSync(1.1), tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _spots:() => SPOTS, _xp:(v) => xpAdd(v, "試し"), _house:() => housePanel(), _phone:() => phonePanel(), _work:() => workPanel(), _home:() => enterHome(false), _lv:() => lvOf(P.xp || 0), _spotGo:(id) => { const s = (SPOTS || []).find(v => v.id === id); if(s) spotGo(s); }, _ride:(ev, r) => onRide(ev, r), _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _surf:(x, z) => Car.inG(x, z) ? Car.pedestrianSurface(x, z) : -1, _where:() => Walk.where && { x:Walk.where.x, z:Walk.where.z, yaw:Walk.life.yaw }, _eki:() => ekiStart(), _stops:(re) => { const o = []; for(const l of (Walk.svc || [])) for(const st of (l.stops || [])) if(st.entry && new RegExp(re).test(st.name || "")) o.push({ k:l.kind, n:st.name, x:st.entry.x, z:st.entry.z, y:st.entry.y }); return o; }, _usable:(x, z) => Walk.life.usable(x, z, Car.hAt(x, z)), _land:(x, z) => Walk.life.landing(x, z), _d1:() => d1Target(), _pl:() => place, _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
 })();
