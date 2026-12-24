@@ -48,13 +48,19 @@ def _simple(m, maxtex):
     # 材質を「色の絵 1 枚（小さく）＋粗さ・金属の値」にする。透明の絵は PNG のまま
     if m.name in _mats: return _mats[m.name]
     nt = m.node_tree; b = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
-    keep = None; kname = None
+    keep = None
     if b and b.inputs["Base Color"].is_linked:
         n = b.inputs["Base Color"].links[0].from_node
         while n and n.type != "TEX_IMAGE" and n.inputs and any(i.is_linked for i in n.inputs):
             n = next(i.links[0].from_node for i in n.inputs if i.is_linked)
         if n and n.type == "TEX_IMAGE" and n.image: keep = n
-    alpha = bool(b and b.inputs["Alpha"].is_linked)
+    alpha = False
+    if keep and b and b.inputs["Alpha"].is_linked:   # 絵に本当に透明な所がある時だけ切り抜き（葉）
+        import numpy as np
+        a = np.array(keep.image.pixels[:], dtype=np.float32)
+        alpha = keep.image.channels == 4 and float(a[3::4].min()) < 0.9
+    if b and b.inputs["Alpha"].is_linked and not alpha:
+        for l in list(b.inputs["Alpha"].links): nt.links.remove(l)
     rough = b.inputs["Roughness"].default_value if b else 0.6; metal = b.inputs["Metallic"].default_value if b else 0.0
     if b:
         for i in ("Roughness", "Metallic", "Normal"):
@@ -64,12 +70,12 @@ def _simple(m, maxtex):
         if n.type in ("TEX_IMAGE", "NORMAL_MAP", "SEPARATE_COLOR", "SEPRGB") and (keep is None or n.name != keep.name): nt.nodes.remove(n)
     if keep:
         img = keep.image; w, h = img.size; s = min(1.0, maxtex / max(w, h))
-        ext = ".png" if alpha else ".jpg"; p = os.path.join(TEX, "k_" + "".join(c if c.isalnum() else "_" for c in img.name)[:60] + "_%d" % maxtex + ext)
-        if not os.path.exists(p):
+        ext = ".png" if alpha else ".jpg"; import hashlib
+        p = os.path.join(TEX, "k_" + hashlib.sha1(img.name.encode()).hexdigest()[:12] + "_%d" % maxtex + ext)   # 名前が長くても重ならないように
+        if True:   # 毎回作り直す（素材を差し替えた時に古い絵を使わないように）
             import numpy as np
             px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, img.channels)[::-1]
             if img.channels == 3: px = np.concatenate([px, np.ones((h, w, 1), np.float32)], 2)
-            if img.colorspace_settings.name != "sRGB" and False: pass
             im = Image.fromarray((np.clip(px, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
             im = im.convert("RGBA" if alpha else "RGB").resize((max(4, int(w * s)), max(4, int(h * s))), Image.LANCZOS)
             im.save(p, quality=84) if not alpha else im.save(p, optimize=True)
@@ -97,7 +103,8 @@ def _decimated(o, ratio):
     _dec[key] = me; return me
 
 def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=None, scale=1.0, col=None, ratio=0.45):
-    objs = [o for o in _load(fname) if o.type == "MESH" and o.name.split("_")[0] == group and not any(o.name.endswith(d) for d in drop) and (only is None or any(o.name.endswith(k) for k in only))]
+    base = lambda o: o.name.split(".")[0]
+    objs = [o for o in _load(fname) if o.type == "MESH" and o.name.split("_")[0] == group and not any(base(o).endswith(d) for d in drop) and (only is None or any(base(o).endswith(k) for k in only))]
     mn = Vector((1e9,) * 3); mx = Vector((-1e9,) * 3)
     for o in objs:
         for c in o.bound_box: w = o.matrix_world @ Vector(c); mn = Vector(map(min, mn, w)); mx = Vector(map(max, mx, w))

@@ -80,10 +80,10 @@ GRASS = mat("grass", img=tex_noise("grass", (0.24, 0.33, 0.17), 22), rough=1.0)
 ASPH = K.surface("asphalt-weathered-neutral", 4.0, 512, rough=1.0, q=72)   # v315: CC0 の本物の路面・土間の絵
 CONCG = K.surface("ground-concrete-broom-finish", 2.0, 512, rough=0.95)   # 地面の土間コンクリート（刷毛引き）
 HVAC = "building-hvac-service-kit"
-def ac(x, y, z, ry, wire=False):   # 床置きの室外機（壁に沿う配管カバー付き）
-    K.kit(HVAC, "ACF", x, y, z, ry, drop=("FanGuardWire",) if not wire else (), col=lambda p: None)
+def ac(x, y, z, ry, pipe=True):   # 床置きの室外機（pipe: 壁に沿う配管カバー。窓の前に置く時は付けない）
+    K.kit(HVAC, "ACF", x, y, z, ry, drop=("FanGuardWire",) + (() if pipe else ("PipeCover", "PipeCoverCap")), col=lambda p: None, ratio=0.35)
 def meters(x, y, z, ry=0.0):   # 電気とガスのメーター
-    K.kit(HVAC, "MT", x, y, z, ry, col=lambda p: None)
+    K.kit(HVAC, "MT", x, y, z, ry, col=lambda p: None, ratio=0.3)
 LINE = mat("pline", (0.9, 0.9, 0.86), 0.8)
 LAMP = mat("doorlamp", (1.0, 0.95, 0.8), 0.4, em=0.0)
 
@@ -163,7 +163,7 @@ def build_apt2():
         for i, x in enumerate((-4.8, -1.6, 1.6, 4.8)):
             door(x - 0.55, y, ZF, mat("door_apt", img=tex_door("door_apt", (0.62, 0.55, 0.45)), rough=0.5), 1)
             window(x + 0.65, y + 1.35, ZF, 0.7, 0.55, 1, grille=True)
-            meters(x + 1.3, y, ZF)
+            meters(x + 1.3, 0.0 if fl == 0 else y, ZF)   # 1 階は配管を地面から
             box(0.12, 0.12, 0.1, x - 0.05, y + 2.25, ZF + 0.06, LAMP, 1.0, "dlamp")
             INFO["doors"].append({"fl": fl, "x": x - 0.55, "y": y, "z": ZF + 0.9 if fl == 0 else ZF + 0.6, "fz": ZF, "yaw": math.pi, "unit": (fl + 1) * 100 + i + 1})
     # 裏（ベランダ側）: 掃き出し窓とベランダ、室外機
@@ -173,9 +173,9 @@ def build_apt2():
             window(x, y + 1.05, ZB, 1.6, 1.8, -1)
             if fl == 1:
                 box(3.0, 0.12, 0.9, x, FH - 0.02, ZB - 0.45, CONC, 1.0, "balc"); railing(x - 1.5, x + 1.5, ZB - 0.88, FH, 1.0, -1)
-                ac(x + 1.35, FH + 0.04, ZB, math.pi)
+                ac(x + 0.9, FH + 0.04, ZB, math.pi, pipe=False)   # 窓の右下、ベランダの床の上
             else:
-                ac(x + 1.35, 0.0, ZB, math.pi)
+                ac(x + 0.9, 0.0, ZB, math.pi, pipe=False)
     # 横の窓・屋根・妻壁
     for sd, xx in ((1, X1), (-1, X0)):
         window(xx, 1.75, (ZB + ZF) / 2, 0.6, 0.9, sd, axis="x"); window(xx, FH + 1.35, (ZB + ZF) / 2, 0.6, 0.9, sd, axis="x")
@@ -217,7 +217,7 @@ def build_apt5():
             window(x + 0.7, y + 1.4, ZF, 0.8, 0.6, 1, grille=True); meter(x + 1.35, y + 1.55, ZF + 0.07)
             INFO["doors"].append({"fl": f, "x": x - 0.6, "y": y, "z": ZF + 0.8, "fz": ZF, "yaw": math.pi, "unit": (f + 1) * 100 + i + 1})
             window(x, y + 1.1, ZB, 2.0, 1.9, -1)
-            if f: box(3.6, 0.15, 1.1, x, y - 0.05, ZB - 0.55, CONC, 1.0, "balc"); box(3.6, 1.0, 0.1, x, y + 0.5, ZB - 1.08, rc, 1.0, "bwall"); ac(x + 1.2, y + 0.02, ZB, math.pi, wire=False)
+            if f: box(3.6, 0.15, 1.1, x, y - 0.05, ZB - 0.55, CONC, 1.0, "balc"); box(3.6, 1.0, 0.1, x, y + 0.5, ZB - 1.08, rc, 1.0, "bwall"); ac_unit(x + 1.2, y + 0.05, ZB - 0.3, math.pi)   # 腰壁にほぼ隠れるので軽い箱のまま
     box(W + 0.6, 0.5, D + 0.6, 0, FH * NF + 0.65, (ZB + ZF) / 2, rc, 1.0, "parapet_top")
     panel(2.0, 0.5, X1 + 2.62, 3.2, ZF + 0.2, math.pi / 2, mat("plate5", img=tex_plate("plate_rc", "第二清輝マンション", "SEIKI MANSION No.2"), rough=0.6), "plate", bake=True)
     floor_plane(X0 - 0.4, X1 + 3.0, ZC, ZC + 6.0, 0.02, ASPH, 4.0, "lot")
@@ -242,12 +242,12 @@ def build_nagaya():
         INFO["doors"].append({"fl": 0, "x": x - 0.7, "y": 0.35, "z": ZF + 0.9, "fz": ZF, "yaw": math.pi, "unit": i + 1})
         window(x, 1.4, ZB, 2.4, 1.5, -1)
         K.kit("town-alley-potted-plant-cluster", "PMS", x + 0.85, 0.0, ZF + 0.02, 0.0); K.kit("town-alley-potted-plant-cluster", "PSG", x + 1.45, 0.0, ZF + 0.02, 0.0)
-        meters(x + 2.15, 0.35, ZF); ac(x + 1.75, 0.0, ZB, math.pi)
+        meters(x + 2.15, 0.0, ZF); ac(x + 1.85, 0.0, ZB, math.pi)
     kw = K.surface("building-roof-tile-kawara-ibushi", 2.12, 512, rough=0.7)
     gable(X0, X1, ZB, ZF, H, 1.4, kw, 0.6); gable_wall(X1, ZB, ZF, H, 1.4, wall, 1); gable_wall(X0, ZB, ZF, H, 1.4, wall, -1)
     box(W + 1.4, 0.22, 0.26, 0, H + 1.45, 0, mat("ridge", (0.28, 0.29, 0.3), 0.6), 1.0, "ridge")
     floor_plane(X0 - 0.5, X1 + 0.5, ZF, ZF + 5.4, 0.02, CONCG, 2.0, "lot")
-    for x in (X0 + 0.3, X1 - 0.3): box(0.6, 0.9, 0.5, x, 0.45, ZF + 0.6, mat("bin", (0.25, 0.4, 0.55), 0.6), 1.0, "bin")
+    for x in (X0 + 0.3, X1 + 0.15): box(0.6, 0.9, 0.5, x, 0.45, ZF + 0.6, mat("bin", (0.25, 0.4, 0.55), 0.6), 1.0, "bin")   # v315: 右はメーターの前をふさがないよう端へ
     INFO["park"] = [{"x": 0.0, "z": ZF + 3.0, "yaw": math.pi / 2}]
     INFO["size"] = [round(W + 1.2, 2), round(ZF + 5.6 - ZB + 1.2, 2)]; INFO["zfront"] = round(ZF + 5.4, 2); INFO["zfront0"] = round(ZF + 1.2, 2); INFO["zback"] = round(ZB - 1.0, 2); INFO["xmin"] = round(X0 - 0.7, 2); INFO["xmax"] = round(X1 + 0.7, 2)
     INFO["cams"] = [((0, 3, ZF + 13), (-6, 0)), ((12, 5, ZF + 8), (-12, 50))]
@@ -270,16 +270,16 @@ def build_house2():
     box(3.6, 0.15, 1.0, X0 + 5.6, FH + 0.05, ZF + 0.5, CONC, 1.0, "balc"); box(3.6, 1.0, 0.08, X0 + 5.6, FH + 0.6, ZF + 1.0, mat("balcw", (0.9, 0.9, 0.88), 0.5), 1.0, "balcw")
     for (x, y) in ((xc - 2.0, 1.6), (xc + 1.8, 1.6), (xc - 2.0, FH + 1.6), (xc + 1.8, FH + 1.6)): window(x, y, ZB - 0.03, 1.6, 1.3, -1)
     for sd, xx in ((1, X1), (-1, X0)): window(xx, 1.6, zc, 0.8, 1.0, sd, axis="x"); window(xx, FH + 1.6, zc, 0.8, 1.0, sd, axis="x")
-    ac(X1, 0.0, zc - 0.6, math.pi / 2); meters(X1, 0.45, zc + 1.6, math.pi / 2)
+    ac(X1, 0.0, zc - 0.6, math.pi / 2); meters(X1, 0.0, zc + 1.6, math.pi / 2)
     roofM = mat("roof_h", img=tex_roof("roof_h", (0.18, 0.19, 0.21)), rough=0.6, metal=0.3)
     gable(X0, X1, ZB, ZF, FH * 2 + 0.1, 1.4, roofM, 0.5); gable_wall(X1, ZB, ZF, FH * 2 + 0.1, 1.4, sid, 1); gable_wall(X0, ZB, ZF, FH * 2 + 0.1, 1.4, sid, -1)
     # 車 2 台の駐車場（土間コンクリート）・庭・門柱
     floor_plane(X0 - 0.5, X1 + 3.0, ZF, ZF + 6.0, 0.03, CONCG, 2.0, "drive")
-    K.kit("town-house-carport-gatepost-kit", "CP2", X0 + 5.55, 0.03, ZF + 1.1, 0.0, colparts=("Posts",), col=lambda p: col(*p))
-    K.kit("town-alley-potted-plant-cluster", "PLB", X0 + 0.55, 0.45, ZF + 0.08, 0.0); K.kit("town-alley-potted-plant-cluster", "PSG", X0 + 3.05, 0.45, ZF + 0.08, 0.0)
+    K.kit("town-house-carport-gatepost-kit", "CP2", X0 + 5.55, 0.03, ZF + 0.95, 0.0, colparts=("Posts",), col=lambda p: col(*p))
+    K.kit("town-alley-potted-plant-cluster", "PLB", X0 + 0.55, 0.03, ZF + 0.08, 0.0); K.kit("town-alley-potted-plant-cluster", "PSG", X0 + 3.05, 0.03, ZF + 0.08, 0.0)
     floor_plane(X1 + 0.2, X1 + 3.0, ZB - 0.6, ZF, 0.03, GRASS, 3.0, "garden")
     K.kit("town-house-nameplate-intercom-panel", "GP", X0 + 0.2, 0.03, ZF + 5.4, 0.0, maxtex=512); col(X0 - 0.05, X0 + 0.45, ZF + 5.35, ZF + 5.85)
-    INFO["park"] = [{"x": X0 + 4.2, "z": ZF + 3.0, "yaw": math.pi}, {"x": X0 + 6.9, "z": ZF + 3.0, "yaw": math.pi}]
+    INFO["park"] = [{"x": X0 + 4.2, "z": ZF + 3.4, "yaw": math.pi}, {"x": X0 + 6.9, "z": ZF + 3.4, "yaw": math.pi}]   # v315: カーポートの屋根の下
     INFO["size"] = [round(W + 4.2, 2), round(ZF + 6.2 - ZB + 1.0, 2)]; INFO["zfront"] = round(ZF + 6.0, 2); INFO["zfront0"] = round(ZF + 1.4, 2); INFO["zback"] = round(ZB - 0.8, 2); INFO["xmin"] = round(X0 - 0.6, 2); INFO["xmax"] = round(X1 + 3.2, 2)
     INFO["cams"] = [((0, 3, ZF + 13), (-6, 0)), ((10, 6, ZF + 9), (-12, 45))]
 
