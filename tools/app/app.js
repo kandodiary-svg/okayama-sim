@@ -18292,8 +18292,8 @@ const Cab = (() => {
       const gInv = new THREE.Matrix4().copy(G.matrixWorld).invert(), kg = !lc && !jc && K.gauges.find(o => o.src === "spd"), glass = jc && urara.visible, src = lc ? lcSpeed : jc ? (glass ? uSpeed : gJS) : kg && kg.cm;
       // 速度計だけは別の絵にして、乗っている電車の速さで描き直す（元の計器で描いて写す。運転モードの計器はそのあと必ず描き直される）
       const spd = src ? (() => { const c = document.createElement("canvas"); c.width = src.c.width; c.height = src.c.height; const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return { c, t }; })() : null;
-      const spdDraw = (v) => { if(lc) drawGauge(src.c, v, 60, "速度計", "km/h", lc, 6, lc); else if(kg){ kg.last = null; rkDrawGauge(kg, { speed: v, notch: 0, bv: 0, t: 0, emergency: false }, 0); kg.last = null; }
-        else if(glass){ const k0 = jcSub; jcSub = kind; uSpeed.key = ""; drawUrara({ speed: v, pos: NaN, doorOpen: false, stops: sim.stops, stopIndex: 0, notch: 0 }); uSpeed.key = ""; jcSub = k0; }
+      const spdDraw = (v, open) => { if(lc) drawGauge(src.c, v, 60, "速度計", "km/h", lc, 6, lc); else if(kg){ kg.last = null; rkDrawGauge(kg, { speed: v, notch: 0, bv: 0, t: 0, emergency: false }, 0); kg.last = null; }
+        else if(glass){ const k0 = jcSub; jcSub = kind; uSpeed.key = ""; drawUrara({ speed: v, pos: NaN, doorOpen: !!open, stops: sim.stops, stopIndex: 0, notch: 0 }); uSpeed.key = ""; jcSub = k0; }
         else { drawGauge(gJS.c, v, gJS.max, gJS.label, gJS.unit, gJS.red, gJS.ticks); gJS.last = null; }
         src.t.needsUpdate = true; const g = spd.c.getContext("2d"); g.clearRect(0, 0, spd.c.width, spd.c.height); g.drawImage(src.c, 0, 0); spd.t.needsUpdate = true; };
       const AT = 1024, ac = document.createElement("canvas"); ac.width = ac.height = AT; const ag = ac.getContext("2d"); ag.fillStyle = "#fff"; ag.fillRect(0, 0, AT, AT);
@@ -18338,8 +18338,9 @@ const Cab = (() => {
       const jg = (L) => { const m = L.gms.concat(L.alt.ball.children, L.alt.tall.children).find(o => o.isMesh && o.visible && o.parent.visible); return m ? new THREE.Vector3().setFromMatrixPosition(m.matrixWorld).applyMatrix4(gInv) : null; };
       const wp = (o, p) => o.localToWorld(new THREE.Vector3(...(p || [0, 0, 0]))).applyMatrix4(gInv);
       const grip = lc ? { r: wp(lcGrip), l: new THREE.Vector3(-0.09, -0.315, -0.60) } : jc ? { l: jg(jcMC), r: jg(jcBV) } : { l: wp(K.mc.obj, K.mc.gp), r: wp(K.bv.obj, K.bv.gp) };
-      let spdN = null; const spdSet = (kmh) => { const r = Math.round(kmh); if(r === spdN || !spd) return; spdN = r; spdDraw(r); }; spdSet(0);
-      out = { kind, lc, geos, atlas, spd: spd && spd.t, spdSet, grip, tris: Object.values(geos).reduce((n, g) => n + g.index.count / 3, 0) };
+      let spdN = null; const spdSet = (kmh, open) => { const r = Math.round(kmh), k = r + (open ? "o" : ""); if(k === spdN || !spd) return; spdN = k; spdDraw(r, open); }; spdSet(0);
+      const spd0 = spd ? (() => { const c = document.createElement("canvas"); c.width = spd.c.width; c.height = spd.c.height; c.getContext("2d").drawImage(spd.c, 0, 0); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; })() : null;   // 乗っていない電車・後ろの運転台の速度計（0 のまま）
+      out = { kind, lc, geos, atlas, spd: spd && spd.t, spd0, spdSet, grip, tris: Object.values(geos).reduce((n, g) => n + g.index.count / 3, 0) };
     } catch(e){ console.warn("walkKit", kind, e); }
     WKIT.set(kind, out); return out;
   }
@@ -27655,10 +27656,10 @@ const Walk=(()=>{
       metal:()=>mat("wkSteel",()=>new THREE.MeshPhongMaterial({color:white,shininess:90,specular:0x8a8a8a,vertexColors:true})),
       lit:()=>mat("wkPaper:"+kind,()=>new THREE.MeshLambertMaterial({color:white,map:K.atlas,vertexColors:true})),
       glow:()=>mat("wkGlow:"+kind,()=>new THREE.MeshBasicMaterial({color:0xd8d8d8,map:K.atlas,vertexColors:true})),
-      spd:()=>mat("wkSpd:"+kind,()=>new THREE.MeshBasicMaterial({color:0xcfcfcf,map:K.spd})) };
+      spd:()=>mat("wkSpd:"+kind,()=>new THREE.MeshBasicMaterial({color:0xcfcfcf,map:K.spd0})) };
     for(const k in K.geos){ const geo=K.geos[k];
       if(!geo.attributes.vpCar){ const n=geo.attributes.position.count, A=new Float32Array(n*4), q=[car[0]-y0,car[1]-y0,car[2],WK_LAMP]; for(let i=0;i<n;i++) A.set(q,i*4); geo.setAttribute("vpCar",new THREE.BufferAttribute(A,4)); }
-      const m=new THREE.Mesh(geo,mk[k]()); m.name="interior"; m.castShadow=m.receiveShadow=false; g.add(m); }
+      const m=new THREE.Mesh(geo,mk[k]()); m.name="interior"; m.castShadow=m.receiveShadow=false; g.add(m); if(k==="spd") g.userData.spdM=m; }
     g.userData.kit=K; body.add(g); return g;
   }
   // 運転士: 姿勢を作り、制帽をかぶせる。p: { x, z, y（床の高さ）, seat（座る時の座面の高さ、床から）}
@@ -27690,7 +27691,8 @@ const Walk=(()=>{
       for(const c of l.cars){ if(!c.kits) continue; const lim=l.kind==="tram"?34:24;
         for(const k of c.kits){ if(!k) continue; let on=mine && (l.kind==="tram" || W.car===c); if(!on){ _v.set(0,0,k.position.z).applyMatrix4(c.obj.matrixWorld); on=_v.distanceToSquared(cp)<lim*lim; } if(k.visible!==on) k.visible=on; }
         if(c.capM){ _v.setFromMatrixPosition(c.obj.matrixWorld); const on=!l.done && _v.distanceToSquared(cp)<70*70; if(c.capM.visible!==on) c.capM.visible=on; } }
-      if(mine && l.cars[0].kits && l.cars[0].kits[0]) l.cars[0].kits[0].userData.kit.spdSet(l.v*3.6); }
+      if(mine && l.cars[0].kits && l.cars[0].kits[0]) l.cars[0].kits[0].userData.kit.spdSet(l.v*3.6,l.doors>0.05);
+      const fk=l.cars[0].kits && l.cars[0].kits[0], sm=fk && fk.userData.spdM; if(sm){ const kd=fk.userData.kit.kind, want=mine?mat("wkSpdLive:"+kd,()=>new THREE.MeshBasicMaterial({color:0xcfcfcf,map:fk.userData.kit.spd})):mat("wkSpd:"+kd,()=>new THREE.MeshBasicMaterial({color:0xcfcfcf,map:fk.userData.kit.spd0})); if(sm.material!==want) sm.material=want; } }
   }
 
   /* ---------- 9200形 MOMO（車体 1 つ分。+z 側に運転台、−z 側は連接部） ---------- */
@@ -30845,8 +30847,10 @@ const Walk=(()=>{
   /* v315: 電停のすぐ手前（停止位置の 0〜13m 手前）やすぐ先（8m 以内）に信号の停止線がある所（柳川・県庁通り・西大寺町・大雲寺前・城下など）。
      以前は、ホームに着いているのに停止線の赤で止まり、扉を開けないまま 15〜51 秒待っていた。電停の停止位置まで進んですぐ扉を開け、青になるまで扉を開けたまま待つ */
   function atStopSignal(line,stop,sg){ const d=stop.arc-(sg.stop??sg.s); return line.kind==="tram" && sg.g!=null && d<=13 && d>=-8; }
-  function departRed(line,stop,lead){
-    for(const sg of line.signals) if(atStopSignal(line,stop,sg) && (phaseState(sg.g,sg.ph,S.t)===2 || phaseState(sg.g,sg.ph,S.t+lead)===2)) return true;
+  // x 秒後に発車したら赤にかかるか: 発車の時は青で、停止線（電停より先にある時はそこまで進む間も）を越えるまで赤にならないこと
+  function redAfter(line,stop,x){
+    for(const sg of line.signals) if(atStopSignal(line,stop,sg)){ const ahead=Math.max(0,(sg.stop??sg.s)-stop.arc);
+      if(phaseState(sg.g,sg.ph,S.t+x)!==0 || phaseState(sg.g,sg.ph,S.t+x+3+ahead/1.5)===2) return true; }
     return false; }
   const DOOR_OPEN_T=1.0;   // 停まってから扉が開ききるまでの秒（以前は 1.6 秒）
   const probe=new THREE.Vector3();
@@ -30888,12 +30892,12 @@ const Walk=(()=>{
       const offer=(!aboard && line.westTrip && line.first && line.held<150) || (line.initialOffer && line.first && !aboard && stop.entry && near(W,stop.entry)<10 && line.held<75);
       if(!offer || line.dwell>8) line.dwell=Math.max(0,line.dwell-dt);
       const cs=closeStart(line), hold=Math.max(3,cs+0.1), atDoor=Math.max(2.2,cs+0.1);   // v250: 戸閉めの音を鳴らし始める前で待つ
-      if(line.dwell<atDoor && playerAtDoor(line) && line.held-(line._red||0)<line.dwellLength+15) line.dwell=atDoor;
+      if(line.dwell<atDoor && playerAtDoor(line) && line.held-(line._red||0)<line.dwellLength+15) line.dwell=line.kind==="tram"&&line.signals.some(sg=>atStopSignal(line,stop,sg))?hold:atDoor;   // 停止線のある電停では、離れたあとにもう一度信号を見る
+     
       if(line.held<0.1){ line._sync=false; line._red=0; }
       if(line.kind==="tram" && !last && !line._sync && line.held>9 && !line.first && line.dwell>hold && line.signals.some(sg=>atStopSignal(line,stop,sg))){ line._sync=true;   // 予定の発車が赤に当たるなら、その前の青のうちに早めに出る（赤いっぱい待たせない）
-        const red=x=>line.signals.some(sg=>atStopSignal(line,stop,sg)&&phaseState(sg.g,sg.ph,S.t+x)===2);
-        if(red(line.dwell)||red(line.dwell-2)) for(let x=line.dwell-1;x>=hold;x-=1) if(!red(x)&&!red(x-2)){ line.dwell=x; break; } }
-      if(line.kind==="tram" && !last && line.dwell<hold && line.dwell>hold-0.12 && line.held<line.dwellLength+100 && departRed(line,stop,hold+0.5)){ line.dwell=hold; line._red=(line._red||0)+dt; }   // 赤の間は扉を開けたまま待つ
+        if(redAfter(line,stop,line.dwell)) for(let x=line.dwell-1;x>=hold;x-=1) if(!redAfter(line,stop,x)){ line.dwell=x; break; } }
+      if(line.kind==="tram" && !last && line.dwell<hold && line.dwell>=hold-dt-0.02 && line.held<line.dwellLength+100 && redAfter(line,stop,hold)){ line.dwell=hold; line._red=(line._red||0)+dt; }   // 赤の間は扉を開けたまま待つ
       const holdTerminal=!!(line.jw && stop.term && aboard);
       if(holdTerminal) line.dwell=Math.max(hold,line.dwell);
       line.doors=bound(Math.min(Math.max((line.dwellLength-line.dwell)/1.6,line.kind==="bus"?0:line.held/DOOR_OPEN_T),(line.dwell-(cs?DOOR_GO:0))/1.6),0,1);   // v250: 閉まりきる音の時に閉まり、DOOR_GO 秒あとに発車
