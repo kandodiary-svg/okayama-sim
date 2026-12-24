@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""集めた CC0 の 3D モデル（3d.freegameui.net）を、街に置く物（アプリの TownKit）用に焼く。切り出す表は spec.py。
+   python3 -I bake.py <素材のフォルダ> <出力先 data/tk> <simp の実行ファイル>
+   出力（組 a・b ごと）: <組>.json（目録）・<組>.bin・<組>_o.jpg（不透明）・<組>_c.webp（抜き）・<組>_t.jpg（くり返す絵）・<組>_u.webp（くり返す抜きの絵）。_s は半分（スマホ用）
+   部品 = 物の名前 + 材質の種類（o 不透明・c 抜き・g 透ける・t くり返し・u くり返しの抜き）× 近く用 / 遠く用。向き: 前 = +Z、足元の中心 = 原点（壁の物は奥 z = 0）
+   頂点: 位置 u16×3（× s + o）+ 升の番号 u16、法線 i8×3 + 光る印 i8、絵の座標 u16×2（t・u は × us）、索引 u16"""
+import sys, os, re, json, struct, subprocess, tempfile, hashlib, multiprocessing as mp
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from glb import Glb
+import spec
+SRC, OUT, SIMP = sys.argv[1:4]; ONLY = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None; os.makedirs(OUT, exist_ok=True)
+FONT = '/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf'
+SKIP = re.compile(r'Acrylic|RWL_Glass')                         # 掲示板の前の透明な板・灯の外のガラスは省く
+DARK = re.compile(r'Glass|Glaz|Window|glass|Windscreen')         # 窓ガラスは暗い色の不透明に
+CLEAR = re.compile(r'PhoneBooth|Drum|DisplayGlass')
+FINE = re.compile(r'Wire|Coil|Valve|CellFloor|Nuts|Keys|Saddle|Handle|Hinge|DropRod|Soil|Hook|Pad\d|Flange|Bolt|Anchor|Screw|Lock|Latch')
+def comps(P, I):
+    """つながった三角形のまとまり（位置で溶接）: 三角形ごとの番号"""
+    k = np.round(P * 5000).astype(np.int64); _, w = np.unique(k, axis=0, return_inverse=True); w = w.ravel(); T = w[I].reshape(-1, 3); par = list(range(w.max() + 1))
+    def f(x):
+        while par[x] != x: par[x] = par[par[x]]; x = par[x]
+        return x
+    for a, b, c in T.tolist():
+        a, b, c = f(a), f(b), f(c); par[b] = a; par[f(c)] = a
+    return np.unique([f(a) for a in T[:, 0].tolist()], return_inverse=True)[1].ravel()
+def simp(P, N, U, I, n, err):
+    if len(I) // 3 <= n: return I
+    with tempfile.TemporaryDirectory() as td:
+        u, inv = np.unique(I, return_inverse=True)
+        open(td + '/a', 'wb').write(struct.pack('<ii', len(u), len(I) // 3) + P[u].astype('<f4').tobytes() + N[u].astype('<f4').tobytes() + U[u].astype('<f4').tobytes() + inv.astype('<u4').tobytes())
+        subprocess.run([SIMP, td + '/a', td + '/b', str(n), str(err)], check=True); return u[np.frombuffer(open(td + '/b', 'rb').read()[4:], '<u4').astype(int)]
+def boxes(P, I, C):
+    n = (C.max() if len(C) else 0) + 1; lo = np.full((n, 3), 1e9); hi = np.full((n, 3), -1e9); V = P[I].reshape(-1, 3, 3); np.minimum.at(lo, C, V.min(1)); np.maximum.at(hi, C, V.max(1)); return lo, hi
+def msize(lo, hi):   # まとまりの見た目の大きさ（いちばん長い 2 辺の相乗平均。細い棒は小さく数える）
+    e = np.sort(np.maximum(hi - lo, .004), 1); return np.sqrt(e[:, 2] * e[:, 1])
+def cluster(P, N, U, I, cell, dense=30):
+    """細かいまとまり（dense 三角形より多い）の頂点を、cell m の升ごと・面の向きごと・絵の島ごとに 1 つへ寄せて減らす"""
+    if not len(I): return I
+    C = comps(P, I); T = I.reshape(-1, 3); big = np.bincount(C)[C] > dense
+    if not big.any(): return I
+    K = T[big]; u, inv = np.unique(K, return_inverse=True); inv = inv.reshape(-1, 3); par = np.arange(len(u))
+    while True:   # 絵の島（索引でつながった所）
+        m = par[inv].min(1); q = par.copy()
+        for k in range(3): np.minimum.at(q, inv[:, k], m)
+        q = q[q]
+        if (q == par).all(): break
+        par = q
+    ax = np.abs(N[u]).argmax(1); key = np.c_[np.floor(P[u] / cell), ax * 2 + (N[u][np.arange(len(u)), ax] > 0), par]; _, g = np.unique(key, axis=0, return_inverse=True); g = g.ravel(); n = g.max() + 1; c = np.zeros((n, 3)); np.add.at(c, g, P[u]); c /= np.bincount(g)[:, None]
+    d = ((P[u] - c[g]) ** 2).sum(1); o = np.lexsort((d, g)); rep = np.zeros(n, int); rep[g[o][::-1]] = u[o][::-1]; R = rep[g][inv]; pp = np.round(P[R] * 1e4)
+    ok = (pp[:, 0] != pp[:, 1]).any(1) & (pp[:, 1] != pp[:, 2]).any(1) & (pp[:, 0] != pp[:, 2]).any(1); R = R[ok]; R = R[np.unique(np.sort(R, 1), axis=0, return_index=True)[1]] if len(R) else R
+    return np.concatenate([T[~big], R]).ravel()
+def boxify(P, N, U, I):
+    """角を丸めた箱のような細かいまとまり（12 面より多い）を、同じ大きさの箱 12 面に置きかえる"""
+    C = comps(P, I); lo, hi = boxes(P, I, C); T = I.reshape(-1, 3); e = hi - lo; A = 2 * (e[:, 0] * e[:, 1] + e[:, 1] * e[:, 2] + e[:, 0] * e[:, 2]); X = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); a = np.linalg.norm(X, axis=1) / 2; S = np.bincount(C, a); cnt = np.bincount(C)
+    ok = (cnt > 16) & (S > .72 * A) & (S < 1.35 * A); d1, d2 = U[T[:, 1]] - U[T[:, 0]], U[T[:, 2]] - U[T[:, 0]]; ua = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2; den = np.sqrt(np.bincount(C, ua) / np.maximum(S, 1e-9)); PP, NN, UU, II = [P], [N], [U], [T[~ok[C]].ravel()]; n = len(P)
+    for c in np.where(ok)[0]:
+        l, h, d = lo[c], hi[c], den[c]
+        for ax in range(3):
+            i, j = (ax + 1) % 3, (ax + 2) % 3
+            for sg in (0, 1):
+                q = np.zeros((4, 3)); q[:, ax] = h[ax] if sg else l[ax]; q[:, i] = [l[i], h[i], h[i], l[i]]; q[:, j] = [l[j], l[j], h[j], h[j]]; nn = np.zeros(3); nn[ax] = 1 if sg else -1; ha, va = (j, i) if ax == 0 else (i, j) if ax == 2 else (j, i); ha, va = (2, 1) if ax == 0 else (0, 1) if ax == 2 else (0, 2)
+                PP.append(q); NN.append(np.tile(nn, (4, 1))); UU.append(np.c_[(q[:, ha] - l[ha]) * d, (q[:, va] - l[va]) * d]); II.append(np.array([0, 1, 2, 0, 2, 3] if sg else [0, 2, 1, 0, 3, 2]) + n); n += 4
+    return np.concatenate(PP), np.concatenate(NN), np.concatenate(UU), np.concatenate(II)
+def bleed(im):
+    a = np.asarray(im).copy(); al = a[..., 3] > 100; rgb = a[..., :3].astype(float); w = al.astype(float)
+    for _ in range(20):
+        f = np.zeros_like(rgb); ww = np.zeros_like(w)
+        for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)): f += np.roll(rgb * w[..., None], (dy, dx), (0, 1)); ww += np.roll(w, (dy, dx), (0, 1))
+        n = (w == 0) & (ww > 0); rgb[n] = f[n] / ww[n][:, None]; w[n] = 1
+    a[..., :3] = rgb.round(); return Image.fromarray(a)
+def material(g, mi, size, tiled):
+    m = g.j['materials'][mi]; nm = m['name']; pb = m.get('pbrMetallicRoughness', {}); bt = pb.get('baseColorTexture'); et = m.get('emissiveTexture'); ef = m.get('emissiveFactor', [0, 0, 0]); am = m.get('alphaMode')
+    fac = np.array(pb.get('baseColorFactor', [1, 1, 1, 1])[:3]) ** (1 / 2.2); st = m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1); glow = max(ef) * st > .15
+    if am == 'BLEND' and DARK.search(nm) and not CLEAR.search(nm): return {'kind': 'o', 'im': Image.new('RGB', (16, 16), (52, 62, 69)), 'glow': 0}
+    cut = am == 'MASK' or (am == 'BLEND' and bt is not None and re.search(r'Baluster|Net|noren|holo|Sign', nm)); clear = am == 'BLEND' and CLEAR.search(nm) is not None
+    if bt is None and et is None: im = Image.new('RGB', (16, 16), tuple(int(255 * v) for v in (fac if max(fac) > .02 or not glow else np.array(ef) ** (1 / 2.2))))
+    else:
+        im = g.img((bt or et)['index']).convert('RGBA' if cut else 'RGB'); s = min(1, size / max(im.size)); im = im.resize((max(8, round(im.width * s)), max(8, round(im.height * s))), Image.LANCZOS); a = np.asarray(im).astype(float)
+        if bt is not None and min(fac) < .995: a[..., :3] *= fac
+        if bt is None: a[..., :3] *= np.array(ef) ** (1 / 2.2)
+        elif et is not None and glow: a[..., :3] = np.maximum(a[..., :3], np.asarray(g.img(et['index']).convert('RGB').resize(im.size, Image.LANCZOS)) * np.array(ef) ** (1 / 2.2))
+        ot = m.get('occlusionTexture')
+        if ot is not None and ot.get('texCoord', 0) == 0: a[..., :3] *= .45 + .55 * np.asarray(g.img(ot['index']).convert('RGB').resize(im.size, Image.LANCZOS))[..., 0:1] / 255.
+        im = Image.fromarray(a.clip(0, 255).round().astype(np.uint8), im.mode)
+        if cut: im = bleed(im)
+    k = 'g' if clear else ('u' if tiled else 'c') if cut else ('t' if tiled else 'o'); return {'kind': k, 'im': im, 'glow': 1 if glow else 0}
+def leaves(P, N, U, I, C, n):
+    """遠く用の葉: 束を間引き、その分大きくする"""
+    m = C.max() + 1; tris = np.bincount(C); keep = max(1, int(np.ceil(m * min(1, n / max(1, len(C)))))); step = max(1, m // keep); sel = np.arange(0, m, step); sc = min(2.2, step ** .5); Q = P.copy(); T = I.reshape(-1, 3)
+    for r in sel: v = np.unique(T[C == r]); c = P[v].mean(0); Q[v] = c + (P[v] - c) * sc
+    return T[np.isin(C, sel)].ravel(), Q
+def kit(job):
+    slug, pack, items = job; g = Glb(f'{SRC}/models/{slug}/{slug}.glb'); pr = [p for p in g.prims() if p[6] is not None]; out = []; mats = {}; rng = {}
+    for nm, pa, P, N, U, I, mi in pr:
+        C = None; r = np.ptp(U, 0).max() if len(U) else 0; o = max(-U.min(), U.max() - 1); rng[mi] = max(rng.get(mi, 0), o)
+    for name, rx, o in items:
+        R = re.compile(rx); sel = []
+        for nm, pa, P, N, U, I, mi in pr:
+            if not R.match(nm) or SKIP.search(g.j['materials'][mi]['name']): continue
+            c = (P.min(0) + P.max(0)) / 2
+            if not all((c['xyz'.index(a)] < v) if op == 'lt' else (c['xyz'.index(a)] >= v) for a, op, v in o['f']): continue
+            sel.append((nm, P, N, U, I, mi))
+        if not sel: raise Exception(f'{slug} {name}: 部品が無い')
+        lo = np.min([s[1].min(0) for s in sel], 0); hi = np.max([s[1].max(0) for s in sel], 0); ext = hi - lo; big = ext.max()
+        sh = {'c': [-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2], 'w': [-(lo[0] + hi[0]) / 2, 0, -lo[2]], 'k': [0, 0, 0]}[o['mode']]; sh = np.array(sh) + [0, o['dy'], 0]
+        G = {}; tot = 0
+        for nm, P, N, U, I, mi in sel:
+            tiled = rng[mi] > .02; size = o['size'] or (256 if big > 1.6 else 160 if big > .5 else 96)
+            if tiled: size = 128
+            key = (mi, size)
+            if key not in mats: mats[key] = material(g, mi, size, tiled)
+            m = mats[key]; r = G.setdefault(key, [m, [], [], [], [], 0, []]); fine = bool(FINE.search(nm)); tot += len(I) // 3
+            r[1].append(P + sh); r[2].append(N); r[3].append(U); r[4].append(I + r[5]); r[6].append(np.full(len(I) // 3, fine)); r[5] += len(P)
+        parts = []; S1 = []; th, tl = o['hi'] or 8, o['lo']; nh = nl = 0
+        for m, P, N, U, I, _, F in G.values():
+            P, N, U, I, F = np.concatenate(P), np.concatenate(N), np.concatenate(U), np.concatenate(I), np.concatenate(F); n0 = len(I) // 3; C = comps(P, I); a, b = boxes(P, I, C); s = (b - a).max(1)
+            if m['kind'] in 'tu':   # くり返しの絵: まとまりごとに整数だけずらして、0 の近くへ
+                T = I.reshape(-1, 3); u, inv = np.unique(np.c_[I, np.repeat(C, 3)], axis=0, return_inverse=True); P, N, U = P[u[:, 0]], N[u[:, 0]], U[u[:, 0]].copy(); I = inv.ravel(); mn = np.full((C.max() + 1, 2), 1e9); np.minimum.at(mn, u[:, 1], U); U -= np.floor(mn)[u[:, 1]]
+            leaf = m['kind'] in 'cu' and C.max() > 30
+            if leaf: Ih = I
+            else:
+                Ih = I.reshape(-1, 3)[s[C] > min(.02, .012 * big)].ravel(); Ih = Ih if len(Ih) else I; Ih = simp(P, N, U, Ih, 8, .0012 if big < 8 else .004)
+                cap = max(8, int(th * n0 / tot)) if o['hi'] else 1000 * n0 / tot if big < 6 else 1e9
+                if len(Ih) // 3 > cap: Ih = simp(P, N, U, Ih, int(max(12, cap)), max(.012, .004 * big) if big < 12 else .15)
+                if o['hi'] and big > 12 and m['kind'] == 't' and len(Ih) // 3 > 1.25 * cap: P, N, U, Ih = boxify(P, N, U, Ih)
+            S1.append([m, P, N, U, I, C, Ih, leaf])
+        def budget(L, n):   # 全部の材質のまとまりを大きい順に、合わせて n 三角形まで残す（同じ大きさの組は、残すか省くかをそろえる）
+            Z = []
+            for q, (P, I) in enumerate(L):
+                if len(I): C = comps(P, I); Z.append(np.c_[np.round(np.log(msize(*boxes(P, I, C))) * 12), np.full(C.max() + 1, q), np.bincount(C), np.arange(C.max() + 1)])
+            if not Z: return [I for _, I in L]
+            Z = np.concatenate(Z); G = {}
+            for z in Z: G.setdefault((z[0], z[1]), []).append(z)
+            keep = [set() for _ in L]; used = 0; first = True
+            for k in sorted(G, reverse=True):
+                c = sum(z[2] for z in G[k])
+                if used and used + c > 1.25 * n and c > .03 * n: continue
+                keep[int(k[1])].update(int(z[3]) for z in G[k]); used += c
+            return [I.reshape(-1, 3)[np.isin(comps(P, I), list(K))].ravel() if len(I) else I for (P, I), K in zip(L, keep)]
+        sol = [r for r in S1 if not r[7]]; T1 = sum(len(r[6]) // 3 for r in sol); T0 = sum(len(r[4]) // 3 for r in S1)
+        if o['hi'] and T1 > 1.2 * o['hi']:
+            for f in (260, 170, 110, 75):
+                for r in sol: r[6] = cluster(r[1], r[2], r[3], r[6], big / f, 60)
+                if sum(len(r[6]) // 3 for r in sol) < 1.2 * o['hi']: break
+            for r, I in zip(sol, budget([(r[1], r[6]) for r in sol], 1.2 * o['hi'])): r[6] = I
+        goal = tl or max(24, min(400, int(min(T0, o['hi'] or 1000) * .2))); T1 = max(1, sum(len(r[6]) // 3 for r in sol)); lows = []
+        for m, P, N, U, I, C, Ih, leaf in sol: lows.append(simp(P, N, U, Ih, max(2, int(goal * len(Ih) / 3 / T1)), .02 * big + .01) if len(Ih) else Ih)
+        for f in (60, 40, 28, 20, 14, 10):
+            if sum(len(I) // 3 for I in lows) < 1.3 * goal: break
+            lows = [cluster(r[1], r[2], r[3], I, big / f, 16) for r, I in zip(sol, lows)]
+        lows = budget([(r[1], I) for r, I in zip(sol, lows)], goal * 1.5); lows = {id(r): I for r, I in zip(sol, lows)}
+        for r in S1:
+            m, P, N, U, I, C, Ih, leaf = r; Pl = P
+            if leaf: Il, Pl = leaves(P, N, U, I, C, max(int(goal * len(I) / 3 / T0), 60 if big < 3 else 220))
+            else: Il = lows[id(r)]
+            for lod, ix, Q in (('hi', Ih, P), ('lo', Il, Pl)):
+                if len(ix): parts.append((m, lod, Q, N, U, ix))
+            nh += len(Ih) // 3; nl += len(Il) // 3
+        out.append((name, parts, ext, (tot, nh, nl)))
+    return slug, pack, out
+def cached(job):   # 作り直しを早くする（TK_CACHE = 覚えておくフォルダ）
+    d = os.environ.get('TK_CACHE')
+    if not d: return kit(job)
+    import pickle; src = open(os.path.abspath(__file__)).read(); k = hashlib.md5((repr(job) + src[:src.index('def cached')]).encode()).hexdigest(); f = f'{d}/{job[0]}.{k}'
+    if not os.path.exists(f): r = kit(job); pickle.dump(r, open(f + '.tmp', 'wb')); os.replace(f + '.tmp', f)
+    return pickle.load(open(f, 'rb'))
+def quad(name, im, x0, x1, y0, y1, z):
+    m = {'kind': 'o', 'im': im, 'glow': 0}; P = np.array([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], float); a = (m, None, P, np.tile([0., 0, 1], (4, 1)), np.array([[0, 1], [1, 1], [1, 0], [0, 0]], float), np.array([0, 1, 2, 0, 2, 3])); return [(a[0], l) + a[2:] for l in ('hi', 'lo')]
+def text(w, h, bg, rows, frame=None):
+    im = Image.new('RGB', (w, h), bg); d = ImageDraw.Draw(im)
+    if frame: d.rectangle((0, 0, w - 1, h - 1), outline=frame, width=max(3, h // 40))
+    for x, y, s, t, c in rows: d.text((x * w, y * h), t, font=ImageFont.truetype(FONT, s), fill=c, anchor='mm', stroke_width=max(1, s // 30), stroke_fill=c, spacing=2, align='center')
+    return im
+def vtext(t): return '\n'.join(t)
+def art():
+    A = {'map': quad('map', Image.open(HERE + '/src_map.png').convert('RGB'), -.58, .58, .89, 1.79, .078)}; F = lambda s: ImageFont.truetype(FONT, s)
+    im = Image.new('RGB', (384, 205), '#f4f4f0'); d = ImageDraw.Draw(im); d.rounded_rectangle((12, 14, 118, 120), 14, fill='#1557b0'); d.text((65, 68), 'P', font=F(100), fill='white', anchor='mm', stroke_width=3, stroke_fill='white')
+    d.text((250, 45), '有料駐車場', font=F(44), fill='#1c2a3a', anchor='mm', stroke_width=1); d.text((250, 98), '入庫24時間', font=F(34), fill='#b01c1c', anchor='mm', stroke_width=1)
+    d.rectangle((12, 134, 372, 192), fill='#ffd43a'); d.text((192, 163), '前向き駐車をお願いします', font=F(27), fill='#222', anchor='mm'); A['sign'] = quad('sign', im, -.75, .75, 1.35, 2.15, .125)
+    A['slb'] = quad('slb', text(384, 124, '#ffffff', [(.5, .36, 58, 'テナント募集中', '#c01818'), (.5, .8, 26, '貸店舗・事務所', '#223')], '#c01818'), -.86, .86, 2.65, 3.15, .165)
+    A['slf'] = quad('slf', text(256, 190, '#fbf7ea', [(.5, .27, 40, '入居者募集', '#0c5a34'), (.5, .58, 26, '空室あります', '#222'), (.5, .84, 18, '1K・2DK・駐車場あり', '#444')], '#0c5a34'), -.53, .53, 1.07, 1.83, .064)
+    A['mbs'] = quad('mbs', text(96, 200, '#fffdf2', [(.5, .5, 56, vtext('営業中'), '#b01c1c')], '#b01c1c'), -.19, .19, .2, 1.03, .152)
+    A['nbs'] = quad('nbs', text(120, 384, '#c62020', [(.5, .5, 84, vtext('営業中'), '#ffffff')]), -.17, .42, .72, 2.42, .03)
+    A['mba'] = quad('mba', text(150, 220, '#1d3328', [(.5, .16, 26, '本日の', '#f3f0dc'), (.5, .34, 30, 'おすすめ', '#ffe27a'), (.5, .58, 20, '日替わり定食', '#f3f0dc'), (.5, .76, 20, 'コーヒー付き', '#f3f0dc')]), -.24, .24, .16, .82, .23); return A
+def pack(L, W, pad):
+    L.sort(key=lambda t: (-t['im'].height, -t['im'].width)); x = y = h = 0
+    for t in L:
+        w, hh = t['im'].width + 2 * pad, t['im'].height + 2 * pad
+        if x + w > W: x, y, h = 0, y + h, 0
+        t['xy'] = (x + pad, y + pad); x += w; h = max(h, hh)
+    return max(64, -(-(y + h) // 64) * 64)
+def main():
+    jobs = [r for r in spec.rows() if r[2] and (not ONLY or r[0] in ONLY)]; jobs.sort(key=lambda r: -os.path.getsize(f'{SRC}/models/{r[0]}/{r[0]}.glb'))
+    with mp.Pool(4) as P: res = P.map(cached, jobs, 1)
+    ART = art()
+    for pk in 'AB':
+        K = sorted([r for r in res if r[1] == pk]); tiles = {}; parts = []; B = bytearray(); items = {}
+        def tid(m):
+            h = hashlib.md5(m['im'].tobytes() + bytes(str(m['im'].size) + ('o' if m['kind'] == 'g' else m['kind']), 'ascii')).hexdigest(); t = tiles.get(h)
+            if t is None: t = tiles[h] = {'im': m['im'], 'k': 'o' if m['kind'] == 'g' else m['kind']}
+            return t
+        for slug, _, out in K:
+            for name, pr, ext, n in out:
+                if name in ART: pr = pr + ART[name]
+                for m, *_ in pr: m['t'] = tid(m)
+        size = {}
+        for k, W, ext in (('o', 4096, 'jpg'), ('c', 2048, 'webp'), ('t', 4096, 'jpg'), ('u', 1024, 'webp')):
+            L = [t for t in tiles.values() if t['k'] == k]
+            if not L: continue
+            pad = 5 if k in 'oc' else 16
+            if sum(t['im'].width * t['im'].height for t in L) < W * W / 5: W //= 2
+            H = pack(L, W, pad); A = Image.new('RGB' if ext == 'jpg' else 'RGBA', (W, H), (128, 128, 128) if ext == 'jpg' else (70, 95, 50, 0)); size[k] = (W, H)
+            for i, t in enumerate(L):
+                a = np.asarray(t['im']); a = np.pad(a, ((pad, pad), (pad, pad), (0, 0)), 'edge' if k in 'oc' else 'wrap'); A.paste(Image.fromarray(a), (t['xy'][0] - pad, t['xy'][1] - pad)); t['i'] = i
+            for s, suf in ((1, ''), (2, '_s')):
+                f = f'{OUT}/{pk.lower()}_{k}{suf}.{ext}'; X = A if s == 1 else A.resize((W // 2, H // 2), Image.LANCZOS); X.save(f, quality=84) if ext == 'jpg' else X.save(f, quality=84, alpha_quality=90, method=5); print(f, X.size, len(L), '枚', os.path.getsize(f) // 1024, 'KB')
+        rect = {k: [[t['xy'][0] / size[k][0], t['xy'][1] / size[k][1], t['im'].width / size[k][0], t['im'].height / size[k][1]] for t in sorted([t for t in tiles.values() if t['k'] == k], key=lambda t: t['i'])] for k in 'tu' if k in size}
+        for slug, _, out in K:
+            for name, pr, ext, n in out:
+                if name in ART: pr = pr + ART[name]
+                J = {}; items[name] = {'e': [round(float(v), 2) for v in ext]}
+                for m, lod, P, N, U, I in pr:
+                    t = m['t']; u, inv = np.unique(I, return_inverse=True); P, N, U = P[u], N[u], U[u]; k = m['kind']
+                    if k in 'ocg': W, H = size[t['k']]; U = (np.clip(U, 0, 1) * [t['im'].width, t['im'].height] + t['xy']) / [W, H]
+                    r = J.setdefault((k, lod), [[], [], [], [], [], 0]); r[0].append(P); r[1].append(np.c_[np.clip(np.round(N * 127), -127, 127), np.full(len(P), 127 * m['glow'])]); r[2].append(U); r[3].append(np.full(len(P), t['i'])); r[4].append(inv.ravel() + r[5]); r[5] += len(P)
+                for (k, lod), r in J.items():
+                    P, N, U, T, I = [np.concatenate(v) for v in r[:5]]; Q = np.c_[np.round(P * 2000), N, np.round(U * (65535 if k in 'ocg' else 2048)), T].astype(np.int64); _, ix, inv = np.unique(Q, axis=0, return_index=True, return_inverse=True); P, N, U, T, I = P[ix], N[ix], U[ix], T[ix], inv.ravel()[I]; lo = P.min(0); sc = max(1e-6, np.ptp(P, 0).max() / 65535); us = 1 if k in 'ocg' else max(1 / 1024, U.max() / 65535); rec = {'n': len(P), 'ni': len(I), 'o': [round(float(v), 5) for v in lo], 's': float('%.6g' % sc), **({} if k in 'ocg' else {'us': float('%.6g' % us)})}
+                    F = [('p', np.c_[np.round((P - lo) / sc), T].astype('<u2')), ('q', N.astype(np.int8)), ('u', np.round(U * 65535 if k in 'ocg' else U.clip(0) / us).astype('<u2')), ('i', I.astype('<u2'))]
+                    for key, a in F: rec[key] = len(B); B.extend(a.tobytes()); B.extend(b'\0' * (-len(B) % 4))
+                    items[name].setdefault(k, {})[lod] = rec
+        open(f'{OUT}/{pk.lower()}.bin', 'wb').write(B); json.dump({'license': 'CC0-1.0 (3d.freegameui.net)', 'src': [r[0] for r in K], 'rect': rect, 'items': items}, open(f'{OUT}/{pk.lower()}.json', 'w'), separators=(',', ':'))
+        SZ = sorted(((sum(r['n'] * 16 + r['ni'] * 2 for k in 'ocgtu' for r in v.get(k, {}).values()) // 1024, n) for n, v in items.items()), reverse=True); print('重い順 KB', SZ[:40])
+        print(pk, 'bin', len(B) // 1024, 'KB', len(items), '物')
+        for slug, _, out in K:
+            for name, pr, ext, n in out: print(f"  {slug[:34]:34} {name:5} {n[0]:6} → {n[1]:5} {n[2]:4}  {'x'.join('%.1f' % v for v in ext)}")
+if __name__ == '__main__': main()

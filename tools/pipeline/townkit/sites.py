@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""街の小物（TownKit）の置き場所の表 data/tk/sites.json を作る。 python3 sites.py <リポジトリ>
+   post: 郵便ポストの追加（推定。OpenStreetMap の 56 本に無い所へ、郵便局の前・コンビニや店の前に、間を 230m 以上あけて）
+   lots: コインパーキングの設備（推定。data/missions.json の「駐車場らしい場所」のうち、ミッションに使わない小さい区画の一部）[x, z, 向き（出入口の方・度）, 半径]
+   parks: 公園（data/poi.json = OpenStreetMap の公園・緑地）[x, z, 名前] / schools: 小中高 [x, z] / shrines: 神社 j・寺 t [x, z, 名前, 種類]（どちらも poi.json。教会や他の宗教の施設は入れない）
+   works: 工事現場（推定。「駐車場らしい場所」のうち、lots に使わなかった所の一部。実在の工事ではない）/ maps: 案内地図板 [x, z]（岡山駅・電停・中心部の公園と城のそば。推定）"""
+import json, math, sys, zlib
+R = sys.argv[1]; L = lambda f: json.load(open(f'{R}/data/{f}')); h = lambda *a: zlib.crc32(repr(a).encode()) / 2**32
+S = [s for s in L('shopfronts.json')['items'] if s.get('k') == 'f' and 'nx' in s]; ex = [tuple(p) for p in L('streetprops.json')['post']]; post = []
+def run(sel, d):
+    for s in sel:
+        x, z = s['x'] + s['nx'] * 1.2, s['z'] + s['nz'] * 1.2
+        if all(math.hypot(x - a, z - b) >= d for a, b in ex): ex.append((x, z)); post.append([round(x, 1), round(z, 1)] + ([1] if h('old', x) < .04 else []))
+run([s for s in S if '〒' in (s.get('tx') or '')], 40)
+for sv, d in (('conv', 230), ('retail', 260), ('food', 260), (None, 280)): run([s for s in S if sv is None or s.get('sv') == sv], d)
+lots = []
+for a in L('missions.json')['park']:
+    x, z, yaw, r = a[0], a[1], a[2], a[6]
+    if 5 <= r < 6.5 and h('lot', x, z) < .8 and all(math.hypot(x - b[0], z - b[1]) > 45 for b in lots): lots.append([x, z, yaw, r, 1 if r < 5.6 and h('lift', x, z) < .16 else 0])
+works = []
+for a in L('missions.json')['park']:
+    x, z, yaw, r = a[0], a[1], a[2], a[6]
+    if 6.2 <= r < 11 and h('work', x, z) < .5 and all(math.hypot(x - b[0], z - b[1]) > 60 for b in lots) and all(math.hypot(x - b[0], z - b[1]) > 600 for b in works): works.append([x, z, yaw, r])
+P = L('poi.json')['p']; parks = [[p[2], p[3], p[0]] for p in P if p[1] == 12 and any(k in p[0] for k in ('公園', '遊園地', '広場', '緑地')) and '相撲' not in p[0]]
+schools = [[p[2], p[3]] for p in P if p[1] == 4 and any(k in p[0] for k in ('小学校', '中学校', '高等学校', '支援学校', '盲学校', '中等教育')) and '通信' not in p[0]]
+shrines = [[p[2], p[3], p[0], 'j' if any(k in p[0] for k in ('神社', '宮', '社')) else 't'] for p in P if p[1] == 13 and any(p[0].endswith(k) or k + ' ' in p[0] for k in ('神社', '宮', '社', '寺', '不動明王', '慈眼堂', '藥師院', '分社', '拝殿'))  and not any(k in p[0] for k in ('教会', '教団', '天理', '顕正', '本殿'))]
+print([s[2:] for s in shrines])
+rt = L('routes.json'); maps = [[-52, -40], [-60, 22], [1440, 60], [1500, -60]]
+for k in ('higashi', 'seiki'):
+    T = rt[k]['track']; arc = [0]
+    for i in range(1, len(T)): arc.append(arc[-1] + math.hypot(T[i][0] - T[i-1][0], T[i][2] - T[i-1][2]))
+    for s in rt[k]['stops'][1:]: i = min(range(len(arc)), key=lambda i: abs(arc[i] - s['arc'])); maps.append([T[i][0], T[i][2]])
+maps += [p[:2] for p in parks if math.hypot(p[0] - 500, p[1] - 100) < 1100]; M = []
+for p in maps:
+    if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 60 for q in M): M.append([round(p[0], 1), round(p[1], 1)])
+json.dump({'note': '推定の場所を含む（tools/pipeline/townkit/sites.py）。© OpenStreetMap contributors (ODbL)', 'post': post, 'lots': lots, 'parks': parks, 'schools': schools, 'shrines': shrines, 'works': works, 'maps': M}, open(f'{R}/data/tk/sites.json', 'w'), separators=(',', ':'), ensure_ascii=False)
+print({'post': len(post), 'lots': len(lots), 'parks': len(parks), 'schools': len(schools), 'shrines': len(shrines), 'works': len(works), 'maps': len(M)})

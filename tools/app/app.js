@@ -5035,7 +5035,7 @@ async function loadAll(){
   if(sc.far && bufs.far){ Heli.setFar(sc.far, bufs.far); try { await buildFarTerrain(sc.far, bufs.far); } catch(e){ console.warn("far", e); } }
   buildChunks(sc.chunks.filter(c=>!c.file.includes("@")), bufs, S._atlas, ortho);
   await _memlog("chunks");
-  await Promise.all([FgProps.start(), FgStreet.start(), HumanKit.start()]);   // v175: 写実の人（HumanKit）も先に読む   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
+  await Promise.all([FgProps.start(), FgStreet.start(), HumanKit.start(), TownKit.start()]);   // v320: 街の物（TownKit）   // v175: 写実の人（HumanKit）も先に読む   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
   buildWires(sc.wires); if(bufs.pwires) buildPowerWires(sc.pwires_enc === "sd" ? pwDecode(bufs.pwires) : new Float32Array(bufs.pwires));
   setVehicle(S.vehicle||"momo");
   // 出発地点（岡山駅前）の周りのタイルを先に読む
@@ -5048,9 +5048,9 @@ async function loadAll(){
   await _memlog("traffic");
   try { const sj = await JP.signals; S._sigLamps = sj; buildSignals(sj, rt); } catch(e){ console.warn("signals", e); }
   try { fixTramSignals(rt); } catch(e){ console.warn("tram signals", e); }
-  FgStreet.place().catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
+  FgStreet.place().then(() => TownKit.posts()).catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
   await _memlog("signals");
-  try { const pj = await JP.peds; if(pj) Peds.init(pj); } catch(e){ console.warn("peds", e); }
+  try { const pj = await JP.peds; if(pj){ Peds.init(pj); TownKit.peds(pj); } } catch(e){ console.warn("peds", e); }
   ShopSigns.build().catch(e => console.warn("signs", e));   // v50: 店名・看板
   ShopFronts.init().catch(e => console.warn("shopfronts", e));
   MarkAdd.init();   // v139b: スクランブル交差点の縞   // v139: 中心部の店・施設の看板（OpenStreetMap）
@@ -32029,7 +32029,7 @@ function loop(now){
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
-  FgProps.tick(camera.position); FgStreet.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  FgProps.tick(camera.position); FgStreet.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   RailEnv.tick();   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   if(ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
