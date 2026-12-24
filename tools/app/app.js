@@ -730,7 +730,12 @@ function noise(g,w,h,base,amp,n){
     g.fillRect(Math.random()*w,Math.random()*h,1+Math.random()*2,1+Math.random()*2); }
 }
 const TEX = {
-  asphalt: canvasTex(256,256,(g,w,h)=>{ noise(g,w,h,"#4a4b4d",0.10,9000);
+  asphalt: /[?&]asph2=0/.test(location.search) ? canvasTex(256,256,(g,w,h)=>{ noise(g,w,h,"#4a4b4d",0.10,9000);
+    g.strokeStyle="rgba(20,20,20,0.18)"; g.lineWidth=1; for(let i=0;i<6;i++){ g.beginPath(); g.moveTo(Math.random()*w,Math.random()*h); g.lineTo(Math.random()*w,Math.random()*h); g.stroke(); } })
+    : canvasTex(512,512,(g,w,h)=>{   // v314: 4m 四方に 256 画素で、近くでは 1 粒が 2〜5cm の白い点になり、駅前の目の前の路面が砂利のまだらに見えた。512 画素・細かく薄い粒に
+      g.fillStyle="#4a4b4d"; g.fillRect(0,0,w,h);
+      for(let i=0;i<60000;i++){ const v=Math.random(); g.fillStyle=`rgba(${v>0.55?255:0},${v>0.55?255:0},${v>0.55?255:0},${Math.random()*0.055})`; g.fillRect(Math.random()*w,Math.random()*h,1,1); }
+      for(let i=0;i<40;i++){ const x=Math.random()*w, y=Math.random()*h, r=20+Math.random()*60, gr=g.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,`rgba(0,0,0,${0.03+Math.random()*0.04})`); gr.addColorStop(1,"rgba(0,0,0,0)"); g.fillStyle=gr; g.fillRect(x-r,y-r,2*r,2*r); }   // 大きなむら（油じみ・補修の跡）
     g.strokeStyle="rgba(20,20,20,0.18)"; g.lineWidth=1; for(let i=0;i<6;i++){ g.beginPath(); g.moveTo(Math.random()*w,Math.random()*h); g.lineTo(Math.random()*w,Math.random()*h); g.stroke(); } }),
   paving: canvasTex(256,256,(g,w,h)=>{ // インターロッキング(約30cm角)
     // v60: ストリートビューの桃太郎大通りの歩道: 灰色の平板に、赤茶と濃い灰の市松の帯（以前は一様なベージュ）
@@ -1031,7 +1036,8 @@ function facadeMaterial(kind){
         { vec2 gu = vec2(dFdx(fuv.x), dFdy(fuv.x)); float gg = dot(gu, gu); vec2 gs = gg > 1e-12 ? vec2(dot(vec2(dFdx(vTop.x), dFdy(vTop.x)), gu), dot(vec2(dFdx(vTop.y), dFdy(vTop.y)), gu)) / gg : vec2(0.0);
           float g0 = step(flr, 0.5), uL = floor(fuv.x) + mix(${FTV_WX(kind)[0].toFixed(2)}, 0.0, g0), uR = floor(fuv.x) + mix(${FTV_WX(kind)[1].toFixed(2)}, 1.0, g0); vec2 tL = vTop + gs * (uL - fuv.x), tR = vTop + gs * (uR - fuv.x);   // 1 階は扉・店先が柱間のどこにあるか決まらないので柱間全体
           float topW = min(min(tL.x, tL.y), min(tR.x, tR.y)) * 0.1;   // v296: 傾いた上端: 窓 1 つ分の左右の端での上端（階）。窓がまるごと入らなければ窓ごと消す
-          if(vTop.x < 254.5 && flr + mix(${FTV_WTOP(kind).toFixed(2)}, 0.85, g0) > topW) capB = 1.0; }   // 1 階も、低い棟・段の所で扉・窓が上で切れるなら壁にする
+          if(vTop.x < 254.5 && flr + mix(${FTV_WTOP(kind).toFixed(2)}, 0.85, g0) > topW) capB = 1.0;
+          ${!/[?&]shedcap=1/.test(location.search) ? "" : `if(flr < 0.5 && capB < 0.5 && vTop.x < 254.5 && topW < 1.3){ float dvy = length(vec2(dFdx(fuv.y), dFdy(fuv.y))), dwy = length(vec2(dFdx(vSW.y), dFdy(vSW.y))); if(dvy > 1e-6 && dwy / dvy * topW < 3.3) capB = 1.0; }`}   /* v314 試し（?shedcap=1 の時だけ）: 低い平屋の扉を描かない。確認役に、扉の所が真っ黒な穴になると言われたので既定では切る */ }   // 1 階も、低い棟・段の所で扉・窓が上で切れるなら壁にする
         vec2 tuv = vec2(frc.x, (flr < 0.5 && capB < 0.5) ? frc.y*0.5 : 0.5 + mix(frc.y, 0.93, capB)*0.5);
         ${(kind === "house" || kind === "house_old") ? `if(capB > 0.5) tuv = vec2(${(FTV_WX(kind)[0] * 0.5).toFixed(3)}, 0.5 + frc.y*0.5);   // v296: 戸建ての窓の無い所は、窓の横の壁の縦の並び（下見板の横線が続く）` : ""}
         vec4 tex = textureGrad(map, tuv, dFdx(fuv)*vec2(1.0,0.5), dFdy(fuv)*vec2(1.0,0.5));
@@ -1965,8 +1971,8 @@ function groundDetail(m, scale){
           vec2 tp = vGW.xz / ${SC};
           vec3 D = texture2D(uDetail, tp).rgb, D2 = texture2D(uDetail, tp * 0.37 + vec2(0.13, 0.71)).rgb;
           float soil = 0.5 + (D.r - 0.47) * 0.7 + (D2.b - 0.42) * 0.5;
-          float det = wA * (0.5 + (D.r - 0.47) * ${/[?&]asph=0/.test(location.search) ? "1.15" : "0.62"} + (D2.r - 0.47) * ${/[?&]asph=0/.test(location.search) ? "0.35" : "0.3"})   /* v308: アスファルトの粒が濃すぎて砂利に見えた */
-                    + wC * (0.5 + (D.g - 0.5) * 1.0)
+          float det = wA * (0.5 + (D.r - 0.47) * ${/[?&]asph=0/.test(location.search) ? "1.15" : /[?&]asph2=0/.test(location.search) ? "0.62" : "0.44"} + (D2.r - 0.47) * ${/[?&]asph=0/.test(location.search) ? "0.35" : /[?&]asph2=0/.test(location.search) ? "0.3" : "0.24"})   /* v308: アスファルトの粒が濃すぎて砂利に見えた。v314: まだ目の前が砂利に見えたので 0.62→0.44 */
+                    + wC * (0.5 + (D.g - 0.5) * 1.0${/[?&]lotmot=0/.test(location.search) ? "" : " + (texture2D(uDetail, tp * 0.083 + vec2(0.41, 0.27)).r - 0.47) * 0.32"})   /* v314: コンクリートの空き地にしみ・汚れの大きなむら（真っさらで白く見えた） */
                     + wG * (0.5 + (D.b - 0.42) * 1.05 + (D2.b - 0.42) * 0.45)
                     + wS * soil;
           vec3 tone = mix(mac, photo, 0.28 * (1.0 - 0.7 * wC));                 // 写真の細かな模様は少しだけ残す（明るい舗装は車の影などのにじみを消す）
@@ -1987,7 +1993,12 @@ function groundDetail(m, scale){
         vec2 p = vGW.xz; float cr = (-85.0) * (p.y + 160.0) - 240.0 * (p.x + 105.0);
         float inP = uPlazaOn * step(vGW.y, 7.0) * smoothstep(0.0, 300.0, -cr) * smoothstep(-28.0, -30.0, p.x) * smoothstep(-160.0, -158.0, p.y) * smoothstep(80.0, 78.0, p.y);
         if(inP > 0.001){ vec2 dA = vec2(-0.3339, 0.9426); vec2 q = vec2(dot(p, dA), dot(p, vec2(-dA.y, dA.x)));   // 目地の向きを駅舎の正面に平行に
-          vec3 pv = texture2D(uPave, q / 6.0).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, pv * 0.92, inP); } }
+          vec3 pv = texture2D(uPave, q / 6.0).rgb;
+          ${/[?&]plaza2=0/.test(location.search) ? "pv *= 0.92;" : `{ /* v314: 広場の平板が真っ白で一様だった。明るさを抑え（御影石の反射率）、10〜40m の色むらと、駅舎に平行な排水溝（24m ごと、幅 30cm の鉄の格子ぶた）を足す */
+            float big = texture2D(uDetail, p / 37.0 + vec2(0.21, 0.63)).g, big2 = texture2D(uDetail, p / 13.0 + vec2(0.71, 0.12)).r;
+            pv *= 0.80 * (0.86 + 0.28 * big) * (0.95 + 0.10 * big2);
+            float dr = abs(fract((q.y + 7.0) / 24.0) - 0.5) * 24.0; if(dr < 0.15){ float gr = step(0.45, fract(q.x * 14.0)); pv = mix(vec3(0.20, 0.20, 0.21), vec3(0.42, 0.42, 0.43), gr * 0.6); } else if(dr < 0.22) pv *= 0.78; }`}
+          diffuseColor.rgb = mix(diffuseColor.rgb, pv, inP); } }
       { // v62: 広場の中の車路（バス・タクシー・一般車）: R=アスファルト、G=白線、B=赤い舗装（Plaza.mask）
         vec2 p = vGW.xz, mu = vec2((p.x + 200.0) / 174.0, 1.0 - (p.y + 172.0) / 280.0);
         if(uPlazaOn > 0.5 && vGW.y < 7.0 && mu.x > 0.0 && mu.x < 1.0 && mu.y > 0.0 && mu.y < 1.0){
@@ -2120,6 +2131,39 @@ function leafShader(m){
    形は 4 種類（卵形・縦長・横に広い・低木）× 3 通りを用意し、木ごとに 位置・向き・大きさ（樹高・樹冠径）・葉の色（樹種）を変えて並べる（インスタンス描画）。
    根元の高さは走行格子（歩道・道路・地面の実際の高さ）に合わせる（データの根元の高さが無い木が浮いていた）。
    樹種（PLATEAU のコード）: 15 クスノキ, 17 クロガネモチ, 24 シラカシ, 27 タイワンフウ, 37 ハナミズキ, 41 フジ, 47 ムクノキ, 50 モミジバフウ, 53 ユリノキ。その他は一般の広葉樹の形 */
+/* v314: 駅前広場の木・低木が、敷石から直接生えて見えた（確認役の指摘）。広場の中の木の根元に、低木は御影石の丸い植えます（高さ 45cm、中は土）、
+   高木は鉄の格子ぶた（1.5m 角）と石の縁を付ける。?planter=0 で付けない */
+const Planters = (() => {
+  const OFF = /[?&]planter=0/.test(location.search); let mat = null;
+  const inPlaza = (x, z, y) => y < 7 && x < -29 && z > -159 && z < 79 && ((-85) * (z + 160) - 240 * (x + 105)) < -30;
+  function ring(P, N, C, x, y, z, r0, r1, h, col, seg){
+    for(let i = 0; i < seg; i++){ const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const q = (A, B, Cc, D, n) => { for(const v of [A, B, Cc, A, Cc, D]){ P.push(v[0], v[1], v[2]); N.push(n[0], n[1], n[2]); C.push(col[0], col[1], col[2]); } };
+      const cm = Math.cos((a0 + a1) / 2), sm = Math.sin((a0 + a1) / 2);
+      q([x + c1 * r1, y, z + s1 * r1], [x + c0 * r1, y, z + s0 * r1], [x + c0 * r1, y + h, z + s0 * r1], [x + c1 * r1, y + h, z + s1 * r1], [cm, 0, sm]);   // 外側
+      q([x + c0 * r0, y, z + s0 * r0], [x + c1 * r0, y, z + s1 * r0], [x + c1 * r0, y + h, z + s1 * r0], [x + c0 * r0, y + h, z + s0 * r0], [-cm, 0, -sm]);  // 内側
+      q([x + c0 * r0, y + h, z + s0 * r0], [x + c1 * r0, y + h, z + s1 * r0], [x + c1 * r1, y + h, z + s1 * r1], [x + c0 * r1, y + h, z + s0 * r1], [0, 1, 0]);  // 上
+    } }
+  function disc(P, N, C, x, y, z, r, col, seg){ for(let i = 0; i < seg; i++){ const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
+      for(const v of [[x, y, z], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r]]){ P.push(v[0], v[1], v[2]); N.push(0, 1, 0); C.push(col[0], col[1], col[2]); } } }
+  function sq(P, N, C, x, y, z, a, col){ for(const v of [[x - a, y, z - a], [x - a, y, z + a], [x + a, y, z + a], [x - a, y, z - a], [x + a, y, z + a], [x + a, y, z - a]]){ P.push(v[0], v[1], v[2]); N.push(0, 1, 0); C.push(col[0], col[1], col[2]); } }
+  function build(L){
+    if(OFF || !L || !L.length) return null;
+    const P = [], N = [], C = [];
+    for(const p of L){ if(!inPlaza(p.x, p.z, p.y)) continue;
+      const R = (p.sxz || 0.3) * 3, low = p.shape === 3 || (p.sy || 1) * 10 < 4.5;
+      if(low){ const r1 = Math.max(0.75, Math.min(1.8, R * 0.85)), r0 = r1 - 0.16;
+        ring(P, N, C, p.x, p.y - 0.05, p.z, r0, r1, 0.5, [0.66, 0.65, 0.62], 20);
+        disc(P, N, C, p.x, p.y + 0.36, p.z, r0, [0.20, 0.16, 0.12], 20); }
+      else { sq(P, N, C, p.x, p.y + 0.012, p.z, 0.95, [0.50, 0.49, 0.47]); sq(P, N, C, p.x, p.y + 0.02, p.z, 0.75, [0.16, 0.16, 0.17]); disc(P, N, C, p.x, p.y + 0.025, p.z, 0.28, [0.22, 0.18, 0.14], 10); }
+    }
+    if(!P.length) return null;
+    if(!mat){ mat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); try { NightL.patch(mat, 0.6); } catch(e){} }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+    const m = new THREE.Mesh(g, mat); m.name = "planters"; m.receiveShadow = true; m.castShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); return m;
+  }
+  return { build, inPlaza };
+})();
 const V48T = window.__v48t = { trees: 0, fgv: 0, ntree: 0 };   // 試験用: 木・外壁の補正にかかった時間（ms）
 const Trees = (() => {
   const active = true;
@@ -2310,6 +2354,7 @@ const Trees = (() => {
     mats();
     const L = D.tiles[tk].filter(t => !Plaza.isRoad(t[0] / 10, t[1] / 10)).map(place).filter(p => !RailEnv.post(p.x, p.z, p.y, p.y + H0 * p.sy * 0.5, 0.3, true) && !RailEnv.post(p.x, p.z, p.y + H0 * p.sy * 0.35, p.y + H0 * p.sy, R0 * p.sxz * 0.8, true)), groups = new Map();   // v289: 線路の上に掛かる木は置かない   // v62: 駅前広場の車路の木は除く V48T.ntree += L.length;
     for(const p of L){ const key = p.shape * 3 + p.k; if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
+    try { const pl = Planters.build(L); if(pl) world.add(pl); } catch(e){ console.warn("planters", e); }   // v314
     const T = S.scene.tiles[tk], cx = T.x0 + T.size / 2, cz = T.z0 + T.size / 2;
     for(const [key, arr] of groups){
       const V = variant(Math.floor(key / 3), key % 3), pair = [];
@@ -3949,7 +3994,7 @@ const GroundPBR = (() => {
   const OFF = /[?&]gpbr=0/.test(location.search);
   const one = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; };
   const SETS = {
-    asphalt: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: /[?&]asph=0/.test(location.search) ? 1 / 1.5 : 1 / 1.0, k: /[?&]asph=0/.test(location.search) ? 0.5 : 0.34, nk: 0.8, g: 4 },   // v308: 粒が大きく濃すぎて砂利に見えた
+    asphalt: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: /[?&]asph=0/.test(location.search) ? 1 / 1.5 : 1 / 1.0, k: /[?&]asph=0/.test(location.search) ? 0.5 : /[?&]asph2=0/.test(location.search) ? 0.34 : 0.24, nk: /[?&]asph2=0/.test(location.search) ? 0.8 : 0.42, g: 4 },   /* v314: 0.34→0.24（駅前の交差点で、目の前のアスファルトが砂利のように粗く見えた） */   // v308: 粒が大きく濃すぎて砂利に見えた
     mixed: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: /[?&]asph=0/.test(location.search) ? 1 / 1.5 : 1 / 1.0, k: /[?&]asph=0/.test(location.search) ? 0.3 : 0.12, nk: 0.6, g: 1 },   // v308: 住宅街の道（航空写真の地面）の粒も細かく薄く
     concrete: { file: "concrete_floor_worn_001", mean: [0.337, 0.339, 0.330], sc: 1 / 3.2, k: 1.0, nk: 0.9, g: 0 },
     deck: { file: "asphalt_02", mean: [0.355, 0.351, 0.333], sc: 1 / 1.5, k: 0.5, nk: 0.8, g: 5 },   // v203: 橋・高架・立体交差の路面（補修跡だけ。マンホールは無し）
@@ -7630,6 +7675,122 @@ const RoofProps = (() => {
    壁の向き（外側）は、同じ建物の壁の輪（端点がつながる壁）に対する内外判定で決める（三角形の向きはそろっていない）。
    ベランダは、外へ 3m の間に別の壁がある面（隣の建物と接する面・狭い路地）には付けない。
    カメラから NEAR m 以内の 60m の区画ごとに作り、FAR m より離れたら捨てる。?wd=0 で無し */
+/* v314: 岡山駅の駅舎の外壁が 1 枚の平らな絵で、遠くから見ると「窓の絵を貼った箱」に見えた。外壁の絵の割り付け（u=6.3m で 1 柱間、v=壁の高さ）に
+   そろえて、ガラスの方立（縦のひれ）・無目（横の桟）・中ほどの帯の出・屋上の笠木・1 階の柱を、壁から少し出した立体で付ける。東口の入口の抜き（STCUT）では消す。
+   ?strelief=0 で前のまま */
+const StationRelief = (() => {
+  const on = !/[?&]strelief=0/.test(location.search); const st = { walls: 0, boxes: 0, len: 0 };
+  let mat = null;
+  function material(){
+    if(mat) return mat;
+    mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uStCut = STCUT.m; sh.uniforms.uStOn = STCUT.on; sh.uniforms.uSrNight = Env.NIGHT_U;
+      sh.vertexShader = "attribute float aFin; varying float vFin; varying vec3 vSrW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vSrW = (modelMatrix * vec4(transformed,1.0)).xyz; vFin = aFin;");
+      sh.fragmentShader = "uniform mat4 uStCut; uniform float uStOn; uniform float uSrNight; varying vec3 vSrW; varying float vFin;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n if(vColor.r > 0.8 && vFin < 2.5) totalEmissiveRadiance += vec3(0.24, 0.22, 0.18) * uSrNight;").replace("#include <color_fragment>", "#include <color_fragment>\n if(vFin > 0.5){ float fk = smoothstep(80.0, 150.0, distance(vSrW, cameraPosition)); vec3 bg = vFin < 1.5 ? vec3(0.50, 0.56, 0.60) : vFin < 2.5 ? vec3(0.47, 0.53, 0.57) : vec3(0.28, 0.31, 0.33); diffuseColor.rgb = mix(diffuseColor.rgb, bg, fk); }").replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n if(vFin > 0.5 && distance(vSrW, cameraPosition) > 160.0) discard;\n if(uStOn>0.5){ vec3 stq=(uStCut*vec4(vSrW,1.0)).xyz; if(all(lessThan(abs(stq),vec3(1.0)))) discard; }");
+    };
+    mat.customProgramCacheKey = () => "stRelief";
+    return mat;
+  }
+  // 箱 1 つ: 壁の上の点 (x,z) から、横 h・外向き n・上 y の向きで、横幅 w・奥行き d・高さ y0..y1
+  let FIN = null; // 縦の部材（ひれ・柱）の印を入れる配列（box を呼ぶ側で切り替える）
+  // 東口の駅名の看板（岡山駅 OKAYAMA STATION、壁から 0.25m の所の板。PLATEAU から作った位置）の前には何も出さない
+  // 2 つ目は「さんすて」の看板（data/signs.json: 中心 (-118.59, 21, -49.94)、幅 7m・高さ 1.6m）
+  const SIGNS = [[-144.4, 8.9, -25.0, -132.2, 21.5, -4.7], [-120.8, 19.8, -53.5, -116.3, 22.2, -46.4]];
+  const inSign = (x, z, y0, y1, r) => SIGNS.some(S => x + r > S[0] && x - r < S[3] && z + r > S[2] && z - r < S[5] && y1 > S[1] && y0 < S[4]);
+  function box(P, N, C, x, z, hx, hz, nx, nz, w, d, y0, y1, col){
+    if(inSign(x + nx * d * 0.5, z + nz * d * 0.5, y0, y1, Math.max(w, d) * 0.5 + 0.2)) return;
+    const a = w / 2, cs = [[-a, 0.01], [a, 0.01], [a, d], [-a, d]];
+    const pt = (i, y) => [x + hx * cs[i][0] + nx * cs[i][1], y, z + hz * cs[i][0] + nz * cs[i][1]];
+    const quad = (p0, p1, p2, p3, n) => { for(const p of [p0, p1, p2, p0, p2, p3]){ P.push(p[0], p[1], p[2]); N.push(n[0], n[1], n[2]); C.push(col[0], col[1], col[2]); if(FIN) FIN.arr.push(FIN.v); } };
+    const b = [0, 1, 2, 3].map(i => pt(i, y0)), t = [0, 1, 2, 3].map(i => pt(i, y1));
+    quad(b[3], b[2], t[2], t[3], [nx, 0, nz]);          // 前
+    quad(b[1], b[0], t[0], t[1], [-nx, 0, -nz]);        // 後ろ（壁の中。影のため）
+    quad(b[0], b[3], t[3], t[0], [-hx, 0, -hz]);        // 左
+    quad(b[2], b[1], t[1], t[2], [hx, 0, hz]);          // 右
+    quad(t[3], t[2], t[1], t[0], [0, 1, 0]);            // 上
+    quad(b[0], b[1], b[2], b[3], [0, -1, 0]);           // 下
+    st.boxes++;
+  }
+  function reg(c, q, buf, mesh){
+    if(!on || c.mat !== "facade_station" || c.uvi === undefined) return;
+    const U = new Int16Array(buf, c.uvi, c.count * 2), sc = c.scale, o = c.origin;
+    const segs = new Map(), kp = (x, z) => Math.round(x * 4) + "," + Math.round(z * 4);
+    for(let t = 0; t + 2 < c.count; t += 3){
+      const P = [0, 1, 2].map(k => [o[0] + q[(t + k) * 3] * sc, o[1] + q[(t + k) * 3 + 1] * sc, o[2] + q[(t + k) * 3 + 2] * sc]);
+      const ux = P[1][0] - P[0][0], uy = P[1][1] - P[0][1], uz = P[1][2] - P[0][2], vx = P[2][0] - P[0][0], vy = P[2][1] - P[0][1], vz = P[2][2] - P[0][2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz); if(nl < 1e-6) continue;
+      if(Math.abs(ny) / nl > 0.2) continue;
+      let ia = 0, ib = 0, d = -1; for(let i = 0; i < 3; i++) for(let j = i + 1; j < 3; j++){ const e = Math.hypot(P[i][0] - P[j][0], P[i][2] - P[j][2]); if(e > d){ d = e; ia = i; ib = j; } }
+      if(d < 1.5) continue;
+      let A = P[ia], B = P[ib]; if(A[0] > B[0] || (A[0] === B[0] && A[2] > B[2])){ const T = A; A = B; B = T; }
+      const key = kp(A[0], A[2]) + "|" + kp(B[0], B[2]);
+      let sg = segs.get(key); if(!sg){ sg = { A: [A[0], A[2]], B: [B[0], B[2]], len: d, y0: 1e9, y1: -1e9, uv: [], n: [0, 0] }; segs.set(key, sg); }
+      sg.n[0] += nx / nl; sg.n[1] += nz / nl;
+      for(let k = 0; k < 3; k++){ const y = P[k][1]; sg.y0 = Math.min(sg.y0, y); sg.y1 = Math.max(sg.y1, y);
+        sg.uv.push([P[k][0], P[k][1], P[k][2], U[(t + k) * 2] * 0.01, U[(t + k) * 2 + 1] * 0.01]); }
+    }
+    const Pp = [], Nn = [], Cc = [], Ff = []; FIN = { arr: Ff, v: 0 };
+    const WHITE = [0.90, 0.91, 0.91], GREY = [0.58, 0.60, 0.61], DARK = [0.22, 0.24, 0.26];
+    for(const sg of segs.values()){
+      const H = sg.y1 - sg.y0; if(H < 6 || sg.len < 3) continue;
+      const hx = (sg.B[0] - sg.A[0]) / sg.len, hz = (sg.B[1] - sg.A[1]) / sg.len;
+      let nx = -hz, nz = hx; if(nx * sg.n[0] + nz * sg.n[1] < 0){ nx = -nx; nz = -nz; }
+      // u・v の一次式（最小二乗）: u = u0 + s*du（s=A からの距離）、v = v0 + (y-y0)*dv
+      let S = 0, Su = 0, Ss = 0, Sss = 0, Ssu = 0, Y = 0, Yv = 0, Yy = 0, Yyy = 0, Yyv = 0, nn = 0;
+      for(const p of sg.uv){ const s = (p[0] - sg.A[0]) * hx + (p[2] - sg.A[1]) * hz, yy = p[1] - sg.y0; nn++;
+        Ss += s; Sss += s * s; Su += p[3]; Ssu += s * p[3]; Yy += yy; Yyy += yy * yy; Yv += p[4]; Yyv += yy * p[4]; }
+      const dS = nn * Sss - Ss * Ss, dY = nn * Yyy - Yy * Yy; if(Math.abs(dS) < 1e-6 || Math.abs(dY) < 1e-6) continue;
+      let du = (nn * Ssu - Ss * Su) / dS, u0 = (Su - du * Ss) / nn; const dv = (nn * Yyv - Yy * Yv) / dY, v0 = (Yv - dv * Yy) / nn;
+      { // u は三角形ごとに整数ずれている → 傾きは三角形の中で、位相は円周の平均で求める（方立が外壁の絵の方立と重なるように）
+        const sl = []; for(let i = 0; i + 2 < sg.uv.length; i += 3){ const T = sg.uv.slice(i, i + 3).map(p => [(p[0] - sg.A[0]) * hx + (p[2] - sg.A[1]) * hz, p[3]]);
+          for(let a = 0; a < 3; a++) for(let b = a + 1; b < 3; b++) if(Math.abs(T[b][0] - T[a][0]) > 1) sl.push((T[b][1] - T[a][1]) / (T[b][0] - T[a][0])); }
+        if(sl.length){ sl.sort((p, r) => p - r); du = sl[sl.length >> 1];
+          let cx = 0, cy = 0; for(const p of sg.uv){ const ph = 2 * Math.PI * (p[3] - du * ((p[0] - sg.A[0]) * hx + (p[2] - sg.A[1]) * hz)); cx += Math.cos(ph); cy += Math.sin(ph); }
+          u0 = Math.atan2(cy, cx) / (2 * Math.PI); } }
+      if(Math.abs(dv) < 1e-4 || Math.abs(du) < 1e-4) continue;
+      const yAt = (v) => sg.y0 + (v - v0) / dv, sAt = (u) => (u - u0) / du;
+      const vLo = Math.min(v0, v0 + dv * H), vHi = Math.max(v0, v0 + dv * H), uLo = Math.min(u0, u0 + du * sg.len), uHi = Math.max(u0, u0 + du * sg.len);
+      st.walls++; st.len += sg.len;
+      const run = (s0, s1, y0, y1, d, col) => {   // 壁に沿って横に長い箱（30m ごとに分ける）
+        const a = Math.max(0, Math.min(s0, s1)), b = Math.min(sg.len, Math.max(s0, s1)); if(b - a < 0.3 || y1 - y0 < 0.02) return;
+        for(let x = a; x < b - 0.01; x += (inSign(sg.A[0] + hx * (x + 15), sg.A[1] + hz * (x + 15), y0, y1, 16) ? 1 : 30)){ const e = Math.min(b, x + (inSign(sg.A[0] + hx * (x + 15), sg.A[1] + hz * (x + 15), y0, y1, 16) ? 1 : 30)), m = (x + e) / 2;
+          box(Pp, Nn, Cc, sg.A[0] + hx * m, sg.A[1] + hz * m, hx, hz, nx, nz, e - x, d, y0, y1, col); } };
+      const clipY = (y) => Math.max(sg.y0, Math.min(sg.y1, y));
+      for(let f = Math.floor(vLo); f < vHi; f++){
+        const Yf = (fr) => clipY(yAt(f + fr));
+        const yy = [Yf(0.61), Yf(0.95)].sort((p, r) => p - r);
+        // ガラスの帯の無目（横の桟）
+        for(const fr of [0.61, 0.78, 0.95]){ const y = Yf(fr); if(y > sg.y0 + 0.3 && y < sg.y1 - 0.2) run(0, sg.len, y - 0.09, y + 0.09, 0.22, WHITE); }
+        // 方立（縦のひれ）: 1 柱間に 5 本
+        FIN.v = 1;
+        if(yy[1] - yy[0] > 1.5) for(let k = Math.ceil(uLo * 5); k <= uHi * 5; k++){ const s = sAt(k / 5); if(s < 0.3 || s > sg.len - 0.3) continue;
+          box(Pp, Nn, Cc, sg.A[0] + hx * s, sg.A[1] + hz * s, hx, hz, nx, nz, 0.20, 0.65, yy[0], yy[1], WHITE); }
+        FIN.v = 0;
+        // 中ほどの白い帯の上下の出
+        for(const fr of [0.52, 0.33]){ const y = Yf(fr); if(y > sg.y0 + 0.5 && y < sg.y1 - 0.5) run(0, sg.len, y - 0.12, y + 0.12, 0.30, WHITE); }
+        // 中層の窓の間の柱（1 柱間に 4 つ）
+        const wy = [Yf(0.33), Yf(0.52)].sort((p, r) => p - r); FIN.v = 2;
+        if(wy[1] - wy[0] > 1.2) for(let k = Math.ceil(uLo * 4); k <= uHi * 4; k++){ const s = sAt(k / 4); if(s < 0.3 || s > sg.len - 0.3) continue;
+          box(Pp, Nn, Cc, sg.A[0] + hx * s, sg.A[1] + hz * s, hx, hz, nx, nz, 0.36, 0.20, wy[0], wy[1], WHITE); }
+        // 1 階の柱（1 柱間に 6 本、濃い色）
+        const gy = [Yf(0.0), Yf(0.21)].sort((p, r) => p - r); FIN.v = 3;
+        if(gy[1] - gy[0] > 1.5) for(let k = Math.ceil(uLo * 6); k <= uHi * 6; k++){ const s = sAt(k / 6); if(s < 0.3 || s > sg.len - 0.3) continue;
+          box(Pp, Nn, Cc, sg.A[0] + hx * s, sg.A[1] + hz * s, hx, hz, nx, nz, 0.16, 0.16, gy[0], gy[1], DARK); }
+        FIN.v = 0;
+      }
+      // 屋上の笠木（壁の上端に、外へ 0.5m 出す）
+      run(0, sg.len, sg.y1 - 0.9, sg.y1 + 0.15, 0.85, GREY);
+    }
+    if(!Pp.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(Pp, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3)); g.setAttribute("aFin", new THREE.Float32BufferAttribute(Ff, 1)); FIN = null;
+    const m = new THREE.Mesh(g, material()); m.name = "stRelief"; m.userData.file = c.file; m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
+    world.add(m);
+  }
+  return { reg, st, on };
+})();
+window.__StRelief = StationRelief;
 const WallDetail = (() => {
   const NL_WK = /[?&]nlwk=0/.test(location.search) ? null : 0.4;   // v302: 夜、壁の飾り・軒・塀を街灯の地図で明るくしすぎない
   const OFF = /[?&]wd=0/.test(location.search);
@@ -10411,6 +10572,7 @@ function buildChunk1(c, chunks, bufs, atlas, ortho, cutIx){
     mesh.receiveShadow = true; mesh.castShadow = /^(bldg|veg|frn|bridge|signal|stop|wire)$/.test(c.layer);
     world.add(mesh);
     if(c.layer==="bldg" && c.mat.startsWith("facade_")) WallDetail.reg(c, q, buf, mesh);
+    if(c.layer==="bldg" && c.mat==="facade_station"){ try{ StationRelief.reg(c, q, buf, mesh); }catch(e){ console.warn("StationRelief", e); } }   // v314
     if(c.layer==="bldg" && c.mat==="ortho") WallDetail.regRoof(c, q, mesh);   // v156: 外壁の立体の作り込み
     if(c.layer==="road" && EdgeWall.on){ try{ const w = EdgeWall.build(c, q, mesh); if(w){ w.userData.file = c.file; world.add(w); } }catch(e){ if(!EdgeWall.err){ EdgeWall.err = 1; console.warn("EdgeWall", e); } } }   // v117b
     if(c.layer==="bldg" && c.mat==="ortho" && !c.roof && Car.G){   // v147: 傾いた屋根の区画（roof）には縁・設備を付けない
@@ -10957,7 +11119,7 @@ const PWIRES = []; window.__PWIRES = PWIRES;   // v17: 200m 四方ごとに分�
 /* v302: 端に電柱が無い電線を消す。電柱は車線・線路の上に立つ物などを消しているが、電線は残っていて、宙で途切れたり建物の壁へ入ったりしていた。
    電線 1 本の両端それぞれについて、その辺り（96m 四方）の電柱を読み終えていて、端から 2.5m 以内に電柱が無ければ、1 本まるごと消す（長さ 0 にする）。
    電柱の一覧が変わったら掛け直す。?pwkeep=1 で消さない */
-const PW_KEEP = /[?&]pwkeep=1/.test(location.search);
+const PW_KEEP = /[?&]pwkeep=1/.test(location.search), PW_DENSE0 = /[?&]pwdense=0/.test(location.search);
 /* v302: 住宅街の電柱の防犯灯。夜、車線の無い住宅街の道には明かりが 1 つも無く、真っ暗な中に地面だけが見えていた。
    道の方（腕金の向き）に車道がある電柱のおよそ 4 割に、高さ 5.2m の短い腕と LED の灯具を付け、夜は灯具の下面と光の粒が光り、路面の光だまりの地図にも足す。
    ?polelamp=0 で付けない */
@@ -11009,6 +11171,11 @@ function pwireCheck(W){
     let cut = ends.some(([x, z]) => FgProps.polesAround(x, z) > 0 && !FgProps.poleNear(x, z, 2.5));
     // 途中で建物の屋根より低い所を通る電線（壁に入って見える）も消す。屋根は近くの建物だけ分かる
     if(!cut) for(let s = 1; s < 6 && !cut; s++){ const i = b + s * 6; if(WallDetail.roofH(O[i], O[i + 2]) > O[i + 1] - 0.3) cut = true; }
+    // v314: 線分の途中も 1m ごとに見る（幅の狭い家・電柱のすぐ横の壁を、線分の継ぎ目の 5 点だけでは見落として、電線が壁に入って見えていた）
+    if(!cut && !PW_DENSE0) for(let s = 0; s < 6 && !cut; s++){ const i = b + s * 6, x0 = O[i], y0 = O[i + 1], z0 = O[i + 2], x1 = O[i + 3], y1 = O[i + 4], z1 = O[i + 5];
+      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.min(40, Math.ceil(L)); for(let k = 1; k < n && !cut; k++){ const t = k / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+        if(Math.hypot(x - O[b], z - O[b + 2]) < 0.8 || Math.hypot(x - O[b + 33], z - O[b + 35]) < 0.8) continue;
+        if(WallDetail.roofH(x, z) > y0 + (y1 - y0) * t - 0.3) cut = true; } }
     for(let j = 0; j < 36; j++){ const v = cut ? O[b + (j % 3)] : O[b + j]; if(A[b + j] !== v){ A[b + j] = v; ch = true; } }
   }
   if(ch){ at.needsUpdate = true; W.obj.geometry.computeBoundingSphere(); }
