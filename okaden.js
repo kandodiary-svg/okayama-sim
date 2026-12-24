@@ -22063,7 +22063,7 @@ const Snd = (() => {
     play(open?"dopen":"dclose",{gain:0.6*gain,rate:1.06});
   }
   /* st: { inside: 乗っている乗り物の種類 tram/bus/jr/taxi か null、v: その速さ、open: 扉が開いているか、indoor: 駅の中、peds: 近くの人の数、pedPan、railNear・busNear: 近くを走る電車・バスの強さ } */
-  /* ---- v315: 徒歩・生活で聞こえる電車の音。1 編成ごとに 1 つの「声」（乗っている編成と、外の近い 2〜3 編成）を持ち、車両の種類の録音を速さと加速で鳴らす。
+  /* ---- v317: 徒歩・生活で聞こえる電車の音。1 編成ごとに 1 つの「声」（乗っている編成と、外の近い 2〜3 編成）を持ち、車両の種類の録音を速さと加速で鳴らす。
      録音は運転モードと同じ物: 路面電車 = 月本國の吊り掛け車（VVVF 車はモーターだけ合成）、在来線 = 115系・701系・キハ110系の車内録音（jrFam）、新幹線 = 車内録音 3 層。
      以前は、どの列車も路面電車の転動音 2 つと jr_run 1 つだけで、近づく音・発車する音は無かった。運転モードの音（jrRec など）は変えていない ---- */
   const WV = new Map(); let walkIn = false;
@@ -23495,7 +23495,7 @@ const Cab = (() => {
   }
   // 運賃箱（路面電車。運転士の左、前の扉の横）
   function rkFareBox(par, x, z, yF, top) {
-    const h = top - yF, g = new THREE.Group(); g.position.set(x, yF, z); par.add(g); g.userData.walkPos = [-0.80, -0.88];   // v315: 徒歩では、扉からの通り道を空ける位置に置く
+    const h = top - yF, g = new THREE.Group(); g.position.set(x, yF, z); par.add(g); g.userData.walkPos = [-0.80, -0.88];   // v317: 徒歩では、扉からの通り道を空ける位置に置く
     rbx(g, 0.30, h * 0.62, 0.36, RKM.grey, 0, h * 0.31, 0);
     rbx(g, 0.31, h * 0.30, 0.38, rkm(0x5c6266, { shininess: 40 }), 0, h * 0.62 + h * 0.15, 0.0);
     rbx(g, 0.28, 0.03, 0.30, RKM.blk, 0, h * 0.925, -0.01);                       // 上の投入口の面
@@ -24178,7 +24178,7 @@ const Cab = (() => {
   }
   VehPBR.apply(sceneC, { zone: "cab" }); for(const k of Object.keys(M)) if(M[k] && M[k].isMaterial) M[k] = VehPBR.conv(M[k], { zone: "cab" });
 
-  /* v315: 徒歩・生活で乗った時に見える運転台。運転モードの運転台（v296〜v311 で車両ごとに作り分けた物）を、壁・天井・ガラスを除いて
+  /* v317: 徒歩・生活で乗った時に見える運転台。運転モードの運転台（v296〜v311 で車両ごとに作り分けた物）を、壁・天井・ガラスを除いて
      1 つの形にまとめ（材質 4 つ・描画 4〜5 回）、車両ごとに使い回す。以前の徒歩の運転台は箱を並べただけの別の物だった。
      向きは運転台と同じ（目が原点、−z が前、床が y = floor）。grip = 制御器・ブレーキ弁（ワンハンドルは右手と左の手すり）の握りの位置 */
   const WKIT = new Map();
@@ -27039,7 +27039,7 @@ const HumanKit = (() => {
     const fps = J.fps, C = ch.clips;
     const set = (A, fa, B, fb, w) => { o[0] = A.row; o[1] = A.n; o[2] = fa; o[3] = B ? B.row : A.row; o[4] = B ? B.n : A.n; o[5] = B ? fb : fa; o[6] = B ? w : 0; };
     const off = hash(seed) * 97;
-    if(walk < -9.5){ const e = ch.extra && ch.extra[Math.round(-walk - 10)]; set(e || C.idle, 0); return; }   // v315: 運転士（両手を運転台のハンドルに置いた形）
+    if(walk < -9.5){ const e = ch.extra && ch.extra[Math.round(-walk - 10)]; set(e || C.idle, 0); return; }   // v317: 運転士（両手を運転台のハンドルに置いた形）
     if(walk < -2.5){ set(C.hail, (t + off) * fps); return; }
     if(walk < -1.25 && walk > -1.75){ set(C.drive, (t + off) * fps); return; }   // -1.5 = 運転席
     if(walk < -1.75 && C.ride){ set(C.ride, (phase / TAU) * C.ride.n); return; }   // -2 = 自転車をこぐ（phase 1 周 = ペダル 1 回転）
@@ -27069,7 +27069,7 @@ const HumanKit = (() => {
     const k = "sp" + row; if(ch[k]) return ch[k];
     const b = J.bones.indexOf("pelvis"), r = ch.rest[b]; return ch[k] = bonePoint(ch, row, b, r[0], r[1], r[2], new THREE.Vector3());
   }
-  /* ---- v315: 手を決めた所に置いた姿勢を 1 コマ作り、動きの表の終わりに足す（路面電車・列車の運転士。制御器とブレーキ弁を握る） ----
+  /* ---- v317: 手を決めた所に置いた姿勢を 1 コマ作り、動きの表の終わりに足す（路面電車・列車の運転士。制御器とブレーキ弁を握る） ----
      o: { base: "idle"（立つ）| "sit"（座る。原点は座面の中心の真下の床、seat = 座面の高さ）, l, r: 左手・右手の握る点（人の座標。+z が前、+x が左） }
      腕は肩・ひじ・手首の 2 本の長さを変えずに、手首が握る点の手前に来るよう曲げる。戻り値は crowd.set の walk に渡す数（負）と、頭の位置 */
   function addPose(ci, key, o){
@@ -33559,7 +33559,7 @@ const Walk=(()=>{
   const bellowsMat=()=>mat("bellows",()=>new THREE.MeshLambertMaterial({color:0x2c2f31,side:THREE.BackSide}));
   const seatList=(car)=>car.seats;
 
-  /* ================= v315: 路面電車の座席・運転台・運転士（徒歩・生活） =================
+  /* ================= v317: 路面電車の座席・運転台・運転士（徒歩・生活） =================
      座席: 以前は角の立った箱 3 つだった → 1〜2 人ごとに分かれた、角の丸いふくらみのあるクッション（JR の座席と同じ部品 rbox）と布の模様・袖仕切り */
   function tramLongSeat(ib,M,side,z0,z1,wx,F,ends){
     const n=Math.max(1,Math.round((z1-z0)/0.92)), L=(z1-z0)/n, xb=side*(wx-0.25), sh=F+0.42;
@@ -34452,8 +34452,8 @@ const Walk=(()=>{
   })();
 
 
-  const MK={ z:3.0, y:1.26, s:0.88, seat:3.18 };   // v315: 運転台を MOMO の丸い鼻に合わせる位置（z・床から目の高さ・奥行きの倍率）と椅子の z
-  function furnishMomo(body, active, line){   // v315: active = 前（進む向き）の車体
+  const MK={ z:3.0, y:1.26, s:0.88, seat:3.18 };   // v317: 運転台を MOMO の丸い鼻に合わせる位置（z・床から目の高さ・奥行きの倍率）と椅子の z
+  function furnishMomo(body, active, line){   // v317: active = 前（進む向き）の車体
     const L=8.54, hz=L/2, hw=1.2, F=0.36, C=2.86, wx=hw-0.07, ib=IB([F,C,wx,0.62]);
     const shell=body.children[0], m2=body.userData.lv==="momo2";   // v94: 1000形 MOMO2 は灰色の床・濃い灰色の座席
     const winPx=MOMO_WINPX, doorPx=MOMO_DOORPX;
@@ -34505,7 +34505,7 @@ const Walk=(()=>{
     ib.box(trim,0.06,2.05,0.08,-0.53,F+1.02,-hz+0.03); ib.box(trim,0.06,2.05,0.08,0.53,F+1.02,-hz+0.03);
     const cabZ=3.0;
     const kits=[]; let drv=null;
-    { // v94: 運転台（丸い鼻の内側）。v315: 机・画面・ハンドルは運転モードと同じ運転台（Cab の momo / momo2）。以前は箱を並べた別の物だった
+    { // v94: 運転台（丸い鼻の内側）。v317: 机・画面・ハンドルは運転モードと同じ運転台（Cab の momo / momo2）。以前は箱を並べた別の物だった
       const desk=mat("momoDesk",()=>phong(0x3b4146,30,0.08)), blk=mat("cabBlack",()=>phong(0x15181a,60,0.05)), seatM=mat("momoDrvSeat",()=>lam(0x2e3440,0.12));
       const zk=MK.z, ky=F+MK.y, K=tramCab(body,m2?"momo2":"momo",1,zk,ky,[F,C,wx,0.62],MK.s); kits.push(K);
       ib.box(desk,1.78,0.05,0.30,0,1.43,4.07);                                  // 前面窓の下の縁
@@ -34528,7 +34528,7 @@ const Walk=(()=>{
     for(const side of [1,-1]){
       const xc=side*(wx-0.36);
       for(const [zc,face] of [[2.32,-1],[0.98,1]]){
-        ib.geo(base,rbox(0.62,0.06,0.47,0.022),xc,sh-0.04,zc); ib.geo(base,rbox(0.58,0.38,0.40,0.02),xc,F+0.19,zc-face*0.02);   // v315: 木の座席の角を丸く
+        ib.geo(base,rbox(0.62,0.06,0.47,0.022),xc,sh-0.04,zc); ib.geo(base,rbox(0.58,0.38,0.40,0.02),xc,F+0.19,zc-face*0.02);   // v317: 木の座席の角を丸く
         ib.geo(back,rbox(0.62,0.86,0.10,0.045),xc,sh+0.41,zc-face*0.27,0,-face*0.06); ib.geo(base,rbox(0.64,0.045,0.12,0.018),xc,sh+0.86,zc-face*0.297);   // 布張りの背もたれと木の縁
         ib.geo(cushion,puck(0.205,0.055),xc,sh+0.015,zc+face*0.02);
         seats.push({x:xc,z:zc+face*0.02,yaw:face>0?0:Math.PI,h:sh,sx:side*0.2,sz:zc+face*0.1});
@@ -34593,7 +34593,7 @@ const Walk=(()=>{
     }
     ib.box(ceil,wx*2,0.03,L-0.3,0,C,0);
     for(const side of [1,-1]){
-      { const ze=hz-(P.vintage?0.72:0.15); wall(ib,wallM,side*wx,0.05,-ze,ze,P.step,C,open[side]); }   // v315: 3000形は前面が丸くすぼまるので、その手前まで（木の壁が前面の外へ突き出ていた）
+      { const ze=hz-(P.vintage?0.72:0.15); wall(ib,wallM,side*wx,0.05,-ze,ze,P.step,C,open[side]); }   // v317: 3000形は前面が丸くすぼまるので、その手前まで（木の壁が前面の外へ突き出ていた）
       const fr=P.vintage?mat("t3Frame",()=>lam(0x5a3318,0.12)):mat("t7Sash",()=>phong(0xb9bec3,60,0.12)), ys=yOf(P.vintage?0.32:0.29);
       for(const o of open[side]) if(o.win){ const zm=(o.z0+o.z1)/2, zl=o.z1-o.z0; ib.box(glassMat(),0.01,o.y1-o.y0,zl,side*(hw-0.02),(o.y0+o.y1)/2,zm); ib.box(trim,0.08,0.035,zl,side*(wx-0.02),o.y0-0.012,zm);
         ib.box(fr,0.05,0.035,zl,side*(wx+0.0),ys,zm);   // 2 段窓の桟
@@ -34604,7 +34604,7 @@ const Walk=(()=>{
       for(const z of [-3.2,0,3.2]){ ib.cyl(fanM,0.34,0.05,0,C-0.04,z,0,0,20); ib.geo(grill,new THREE.TorusGeometry(0.30,0.015,4,24),0,C-0.08,z,0,Math.PI/2); ib.geo(grill,new THREE.TorusGeometry(0.16,0.012,4,18),0,C-0.08,z,0,Math.PI/2); ib.cyl(grill,0.05,0.06,0,C-0.1,z); } }
     if(P.vintage){ const bulb=mat("bulb",()=>basic(0xfff0c8)), brass=mat("brass",()=>phong(0xb58a3a,70,0.1));   // むき出しの電球（天井の中央に一列）
       for(let z=-hz+1.6;z<hz-1.4;z+=1.5){ ib.cyl(brass,0.05,0.05,0,C-0.03,z); ib.geo(bulb,new THREE.SphereGeometry(0.055,10,8),0,C-0.11,z); } }
-    /* v315: 運転台は運転モードと同じ物（車両ごとに作り分けた Cab の運転台を 1 つの形にまとめた物。tramCab）。以前は箱を並べただけの別の物で、
+    /* v317: 運転台は運転モードと同じ物（車両ごとに作り分けた Cab の運転台を 1 つの形にまとめた物。tramCab）。以前は箱を並べただけの別の物で、
        運転士は客室の中ほど（扉の横）の宙に座っていた。運転士は机の前に立ち（傾いた前面の 7900形・8101 は腰掛に座り）、扉から降りる通り道を空ける */
     const V=VEHICLES[vk], ck=V?cabKindOf(V):P.vintage?"t3000":"tram7", cabZ=hz-0.78, ksz=0.85, zo=hz-0.16-1.31*ksz, y0=F+1.32, sit=ck==="tram79", dz0=zo+0.58*ksz, kits=[];   // ksz: 運転台の奥行きを車体の端に収める
     let drv=null;
@@ -34627,7 +34627,7 @@ const Walk=(()=>{
       if(e>0) blocks.push({x0:-0.30,x1:0.17,z0:zf,z1:dz0+0.05});                   // 運転士の立つ所（前だけ。後ろの運転台は空いている）
     }
     const seatEnd=P.vintage?cabZ:hz-1.90, doorEnd=P.vintage?cabZ:hz-2.40;   // doorEnd: 前の扉のある側は、運転士の横を通って扉へ抜けられるよう短く。壁ぞいの座席は運転台と前の扉の手前で終わる
-    // ロングシート（扉・運転台を除く壁ぞい）。v315: 角の丸いクッション・布の模様・袖仕切り（tramLongSeat）
+    // ロングシート（扉・運転台を除く壁ぞい）。v317: 角の丸いクッション・布の模様・袖仕切り（tramLongSeat）
     const TS=P.vintage?["t3","#6f3a2c","#86503e","#552a20"]:["t7","#84303a","#9c4c55","#66232c"];
     const SM={ moq:mat("moq94:tram"+TS[0],()=>lam(0xffffff,0.10,moquette94("tram"+TS[0],TS[1],TS[2],TS[3]))), pan:mat("tramPan",()=>phong(0x5a5f63,40,0.08)), kick:mat("tramKick",()=>phong(0x8d9397,40,0.10)), dark,
       panel:P.vintage?mat("t3SidePanel",()=>phong(0x7a4a28,40,0.10)):mat("tramSidePanel",()=>phong(0xd3d3cc,40,0.14)), steel };
@@ -34769,7 +34769,7 @@ const Walk=(()=>{
 
   // 角の丸い箱（座面・背もたれ）。w×h の面を d の厚さに押し出す
   const RBOX=new Map();
-  // v315: 角の丸みの法線を面ごとでなく丸みに沿って付ける（面ごとの法線で、丸めた角が折れた板の集まり＝かくかくに見えていた。路面電車・在来線・新幹線・バスの座席すべて）
+  // v317: 角の丸みの法線を面ごとでなく丸みに沿って付ける（面ごとの法線で、丸めた角が折れた板の集まり＝かくかくに見えていた。路面電車・在来線・新幹線・バスの座席すべて）
   // 平らな面の縁では面の向きのまま（t=0）、側面へ回り込むほど外向き（t=1）
   function roundNormals(g,ix,iy,iz,r){ const P=g.attributes.position.array, N=g.attributes.normal.array;
     for(let i=0;i<P.length;i+=3){ const x=P[i],y=P[i+1],z=P[i+2], a=x-bound(x,-ix,ix), b=y-bound(y,-iy,iy), c=(z-bound(z,-iz,iz))/r, m=Math.hypot(a,b)||1e-9, t=bound((m-r)/(0.9*r),0,1), nx=a/m*t, ny=b/m*t, l=Math.hypot(nx,ny,c); if(l>1e-4){ N[i]=nx/l; N[i+1]=ny/l; N[i+2]=c/l; } } }
@@ -34831,7 +34831,7 @@ const Walk=(()=>{
     }
   }
   /* 運転室（徒歩モードで仕切りの窓から見える）。kind: modern = 227・223・213（灰色の机・モニタ）、jnr = 115・キハ47（緑の机・丸い計器）、exp = 特急 */
-  // v315: 机・計器盤・ハンドルは運転モードと同じ運転台（Cab.walkKit）を、運転士の座る左寄り（+x）に置く。以前は箱を並べた別の物で、運転士は椅子でない車体の真ん中に浮いていた
+  // v317: 机・計器盤・ハンドルは運転モードと同じ運転台（Cab.walkKit）を、運転士の座る左寄り（+x）に置く。以前は箱を並べた別の物で、運転士は椅子でない車体の真ん中に浮いていた
   const RCAB_X=0.55;
   function walkCabKind(mk,RI){ const k=cabKindOf({jr:true,mk}); return k==="jnr115" && mk!=="y115" ? (RI.cab==="exp"?"commuter":RI.cab==="modern"?"urara":k) : k; }
   function railCab(ib,kind,e,pz,hw,F,C,body,mk,RI,nose,car){
@@ -35176,8 +35176,8 @@ const Walk=(()=>{
     for(const car of line.cars){
       for(const s of car.seats){ if(Math.random()<(line.kind==="jr"?0.2:0.24)){ s.npc=true; riders.push({car,s,look:crowd.rand()}); } }
     }
-    { const c=line.cars[0], r=c&&driverRider(c); if(r){ riders.unshift(r); return; } }   // v315: 運転台の付いた車両の運転士（描く人数の上限で消えないよう先頭に）
-    if(line.cars[0]?.hs) return;   // v315: 新幹線の運転台の窓は外から中が見えない（黒いガラス）。以前は見えない所の宙に座っていた
+    { const c=line.cars[0], r=c&&driverRider(c); if(r){ riders.unshift(r); return; } }   // v317: 運転台の付いた車両の運転士（描く人数の上限で消えないよう先頭に）
+    if(line.cars[0]?.hs) return;   // v317: 新幹線の運転台の窓は外から中が見えない（黒いガラス）。以前は見えない所の宙に座っていた
     if(line.kind!=="bus"){ const c=line.cars[0], MDh=line.kind==="jr"&&line.model&&line.model.userData&&JR.MODELS[line.model.userData.mk];
       // v177: 新幹線は鼻が長く低いので、先端の手前 1.5m では頭が鼻から外へ出ていた → 運転台の窓（鼻の付け根から 27%）の下に座らせる
       const nose=MDh&&MDh.nose>=3 ? MDh.nose : (c.hs ? 10.7 : 0), dz=nose ? (c.len/2-nose)+nose*0.27 : (line.kind==="jr"?c.len/2-1.5:3.55);
@@ -36202,7 +36202,7 @@ const Walk=(()=>{
 
   /* ================= v76: 音 ================= */
   let sndT=0, sndSt=null;
-  /* v315: 電車・列車の音（乗っている編成と、外の近い 2〜3 編成）。どれを鳴らすかは 0.25 秒ごとに選び、速さ・大きさは毎コマ渡す */
+  /* v317: 電車・列車の音（乗っている編成と、外の近い 2〜3 編成）。どれを鳴らすかは 0.25 秒ごとに選び、速さ・大きさは毎コマ渡す */
   const RV={t:0,l:[]};
   function railFam(l){ if(l._fam) return l._fam; if(l.kind==="tram"){ const V=VEHICLES[l.model.userData.kind]; return l._fam={fam:"tram",dc:!V||V.motor==="dc"||!!V.dc}; }
     if(isHSLine(l)||l.cars[0]?.hs) return l._fam={fam:"hs"}; return l._fam={fam:"jr",jr:Snd.jrFam(l.model.userData.mk)}; }
@@ -36404,7 +36404,7 @@ const Walk=(()=>{
     else if(was>0.98 && now<=0.98 && !line._cs) open=false;            // 停車が短くて間に合わなかった時・バス
     if(open===null) return;
     if(!open) line._cs=true;
-    if(open && line.kind==="tram" && !W.muted && line.src?.data?.tk && line.index<line.stops.length-1) Snd.walkOutAnn(line.key,"start_"+line.src.data.tk);   // v315: 車外スピーカーの案内
+    if(open && line.kind==="tram" && !W.muted && line.src?.data?.tk && line.index<line.stops.length-1) Snd.walkOutAnn(line.key,"start_"+line.src.data.tk);   // v317: 車外スピーカーの案内
     const aboard=W.car && W.car.line===line, d=aboard?0:hearDist(line,W.x,W.y,W.z);
     if(d>40) return;
     Snd.walkDoor(line.kind, open, aboard?1:Math.pow(1-d/40,2)*0.8, isHSLine(line));   // v251: 離れると早く小さく（10m で約 6 割・20m で 4 分の 1・40m で 0）
@@ -36750,7 +36750,7 @@ const Walk=(()=>{
   function avWalk(){ if(W.seat) return -1; if(W.hailT>0&&W.speed<0.4) return -3; return W.speed<1.5?Math.min(1,W.speed/1.25):Math.min(2,1+(W.speed-1.5)/1.6); }
   let spoken=false;
   function announce(s){
-    if(!(spoken || navigator.userActivation?.hasBeenActive)) return; const u=jaUtter(s,0.94,0.65); if(!u) return;   // v315: F を押す前でも、一度操作していれば読み上げる
+    if(!(spoken || navigator.userActivation?.hasBeenActive)) return; const u=jaUtter(s,0.94,0.65); if(!u) return;   // v317: F を押す前でも、一度操作していれば読み上げる
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   }
 
@@ -36773,7 +36773,7 @@ const Walk=(()=>{
     for(const c of line.cars){ const p=toLocal(c,W.x,W.y,W.z); if(Math.abs(p.x)<c.hw+1.3 && Math.abs(p.z)<c.len/2 && inDoor(c,p.x,p.z,-0.4)) return true; }
     return false;
   }
-  /* v315: 電停のすぐ手前（停止位置の 0〜13m 手前）やすぐ先（24m 以内。岡山駅前・田町など）に信号の停止線がある所（柳川・県庁通り・西大寺町・大雲寺前・城下など）。
+  /* v317: 電停のすぐ手前（停止位置の 0〜13m 手前）やすぐ先（24m 以内。岡山駅前・田町など）に信号の停止線がある所（柳川・県庁通り・西大寺町・大雲寺前・城下など）。
      以前は、ホームに着いているのに停止線の赤で止まり、扉を開けないまま 15〜51 秒待っていた。電停の停止位置まで進んですぐ扉を開け、青になるまで扉を開けたまま待つ */
   function atStopSignal(line,stop,sg){ const d=stop.arc-(sg.stop??sg.s); return line.kind==="tram" && sg.g!=null && d<=13 && d>=-24; }
   // x 秒後に発車したら赤にかかるか: 発車の時は青で、停止線（電停より先にある時はそこまで進む間も）を越えるまで赤にならないこと
@@ -36889,7 +36889,7 @@ const Walk=(()=>{
       const travelWant=Math.min(Math.max(0,gap),line.v*dt),ds=isRail(line)?RailGuard.advance(railLine(line),travelWant):travelWant;
       line.travel+=ds;if(ds<travelWant-1e-6 || (isRail(line)&&gap<0.05)){line.v=0;line.acc=0;} line.runT=(line.runT||0)+dt;
       if(stop.exit){ if(line.travel>=stop.arc-1){ jwEnd(line,aboard); return; } line.doors=0; place(line); return; }
-      if(aboard && !line._app && line.kind!=="bus" && stop.arc-line.travel<APP_D[line.cars[0]?.hs?"hs":line.kind]){ line._app=true; if(stop.arc-line.travel>12 && line.runT>4) railPA(line,"app"); }   // v315: 着く前の「まもなく」
+      if(aboard && !line._app && line.kind!=="bus" && stop.arc-line.travel<APP_D[line.cars[0]?.hs?"hs":line.kind]){ line._app=true; if(stop.arc-line.travel>12 && line.runT>4) railPA(line,"app"); }   // v317: 着く前の「まもなく」
       if(stop.arc-line.travel<0.21 && line.v<1 && (!isRail(line)||RailGuard.vacant(railLine(line,stop.arc)))){
         // v87: 停車時間を実際に近く（以前は 電車 24・バス 30・JR 45 秒の固定）。乗り降りの多少でばらつく。終点は降りるだけ
         line.travel=stop.arc;line.v=0;line.acc=0;line.dwell=line.dwellLength=(last?LAST_DW:DWELL[line.kind])*(0.8+Math.random()*0.45);line.held=0;line.openSide=0;
@@ -36969,7 +36969,7 @@ const Walk=(()=>{
     const R=l.route||(l.route={}), seg=R.seg||(R.seg=[]), t=l.runT||0;
     seg[l.index]=seg[l.index]==null?t:seg[l.index]*0.5+t*0.5; l.runOK=false;
   }
-  // v315: 電停に停まっている時間も、赤で待つ所は長いので、系統・電停ごとに実測で覚える（始めは信号のある電停 34 秒）
+  // v317: 電停に停まっている時間も、赤で待つ所は長いので、系統・電停ごとに実測で覚える（始めは信号のある電停 34 秒）
   function dwT(l,i){ if(l.kind!=="tram") return DWELL[l.kind]; const R=l.route||(l.route={}), dw=R.dw||(R.dw=[]);
     if(dw[i]==null) dw[i]=l.signals&&l.signals.some(sg=>atStopSignal(l,l.stops[i],sg))?34:DWELL[l.kind]; return dw[i]; }
   function learnDwell(l){ const v=dwT(l,l.index); l.route.dw[l.index]=v*0.6+bound(l.held,DWELL.tram*0.5,130)*0.4; }
