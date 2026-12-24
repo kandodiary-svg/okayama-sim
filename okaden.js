@@ -5937,14 +5937,14 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
    描き方: 40m の升ごとに、同じ材質の物を 1 つの形にまとめる（近く = 細かい形、少し離れる = 軽い形、遠く = 大きい物の軽い形だけ）
    線路・車線・横断歩道・建物・ほかの置き物の上には置かない。?tk=0 で無し */
 const TownKit = (() => {
-  const on = !/[?&]tk=0/.test(location.search), RC = 128, CELL = 40, QL = LITE ? 0.55 : 1;
+  const on = !/[?&]tk=0/.test(location.search), RC = 128, CELL = 40; let NEAR = 16, MID = 95, FAR = 330;   // LITE は app.js の後ろで決まるので、start で合わせる
   let ok = false, ready = null, sites = null, grp = null, lastT = 0, lastR = 0, railSet = false;
   const G = {}, packs = {}, mats = {};                       // G: 名前 → 形、mats: 組+種類 → 材質
   const bags = new Map(), grid = new Map();                  // bags: 持ち主 → 物の一覧、grid: 40m の升 → { items, gen, m: [細, 軽, 遠] }
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   const st = { gen: 0, build: 0, items: 0, tris: 0, draws: 0, worst: 0 };
   /* ---- 読み込み ---- */
-  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); await load("a"); return ok = true; } catch(e){ console.warn("townkit", e); return false; } })(); }
+  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; if(LITE){ NEAR = 11; MID = 52; FAR = 180; } return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); await load("a"); return ok = true; } catch(e){ console.warn("townkit", e); return false; } })(); }
   async function load(pk){ if(packs[pk]) return packs[pk]; return packs[pk] = (async () => {
       const get = f => fetch("data/tk/" + f).then(r => { if(!r.ok) throw new Error(f + " " + r.status); return r; }), sf = LITE ? "_s" : "", tl = new THREE.TextureLoader(), an = Math.min(4, renderer.capabilities.getMaxAnisotropy());
       const [J, bin] = await Promise.all([get(pk + ".json").then(r => r.json()), get(pk + ".bin").then(r => r.arrayBuffer())]), kinds = new Set(); for(const n in J.items) for(const k of "ocgtu") if(J.items[n][k]) kinds.add(k === "g" ? "o" : k);
@@ -6170,7 +6170,6 @@ const TownKit = (() => {
       if(!house && w.len > 9 && w.y1 - gy > 9){ const s = w.len * (0.3 + 0.4 * h(21)), q = at(s, -3.8), y = w.y1; let flat = true; for(const [l, d] of [[0, 0], [2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]]){ const p = at(s + l, -3.8 + d), r = roof(p[0], p[1]); if(!(Math.abs(r - y) < 0.35)){ flat = false; break; } } if(!flat || occHit(q[0], q[1], 1.8)) continue; const v = h(22), T = (n, l, d, b) => { const p = at(s + l, -3.8 + d); return put(bag, n, p[0], y, p[1], a + (b || 0), { soft: true }); };
         if(v < 0.16) T("wta", 0, 0); else if(v < 0.30) T("wtb", 0, 0); else if(v < 0.44){ T("rc", -0.9, 0); T("rc", 0.9, 0); T("sc", 0, 1.3); } else if(v < 0.52){ T("du", 0, 0); T("vtr", 1.8, 1.4); } else if(v < 0.58) T("rct", 0, 0); else if(v < 0.63) T("rcy", 0, 0); else if(v < 0.68) T("rsq", 0, 0); else if(v < 0.73 && w.y1 - gy > 18) T("rat", 0, 0); else if(v < 0.78) T("rds", 0, 0); else if(v < 0.84){ T("vtr", -1, 0); T("vtr", 0.6, 0.4); T("rld", 1.6, 0); } else if(v < 0.89) T("rph", 0, 0); else if(v < 0.92){ T("jct", 0, 0); T("jcb", 1.95, 0); } else if(v < 0.95){ T("fnm", -1, 1); T("fnm", 1, 1); T("lrd", 0, 0); } else { T("rrf", 0, 1.2); T("sc", 0, -1.4); } } } }
   /* ---- まとめて描く ---- */
-  const NEAR = 16 * (LITE ? 0.7 : 1), MID = 95 * QL, FAR = 330 * QL;
   function build(C, lod){ const by = new Map(), ox = (C.i + 0.5) * CELL, oz = (C.j + 0.5) * CELL, oy = C.y; for(const it of C.items){ if(it.g.far < lod) continue; for(const P of it.g.P){ const g = lod ? P.lo : P.hi; if(!g) continue; if(lod === 2 && it.g.big * it.k < 2.4) continue; let L = by.get(P.m); if(!L) by.set(P.m, L = { n: 0, ni: 0, L: [] }); L.n += g.n; L.ni += g.i.length; L.L.push(it, g); } }
     const o = new THREE.Group(); o.matrixAutoUpdate = false; o.name = "tk"; o.userData.tris = 0;
     for(const [mk, B] of by){ const pos = new Float32Array(B.n * 3), nr = new Int8Array(B.n * 4), uv = new Float32Array(B.n * 2), col = new Uint8Array(B.n * 4), ix = B.n > 65535 ? new Uint32Array(B.ni) : new Uint16Array(B.ni), tile = /[tu]$/.test(mk), rc = tile ? new Float32Array(B.n * 4) : null; let v = 0, ii = 0;
