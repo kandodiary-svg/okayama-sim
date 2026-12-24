@@ -3627,9 +3627,9 @@ const fetchPacked = fn => withRetry(() => fetchPackedOnce(fn), fn);
    残り（区分・ビット列など）はそのまま後ろに付け、以前と同じ並びの ArrayBuffer を返す */
 // v194: 同じ ArrayBuffer の上で戻す（以前は同じ大きさの配列をもう 1 つ作り、読み込みの途中で一時的にメモリが 2 倍になっていた）。前の 2n バイトだけ写しを取る
 function gradDecode(buf, nx, nz){
-  const n = nx * nz, src = new Uint8Array(buf.slice(0, 2 * n)), out = buf, H = new Int16Array(out, 0, n);
+  const n = nx * nz, lo = new Uint8Array(buf.slice(0,n)), hi = new Uint8Array(buf,n,n), out = buf, H = new Int16Array(out, 0, n);
   for(let j = 0, k = 0; j < nz; j++) for(let i = 0; i < nx; i++, k++){
-    const e = ((src[k] | (src[n + k] << 8)) << 16) >> 16;
+    const e = ((lo[k] | (hi[k] << 8)) << 16) >> 16;
     H[k] = e + (i ? H[k - 1] : 0) + (j ? H[k - nx] : 0) - (i && j ? H[k - nx - 1] : 0);
   }
   return out;
@@ -3637,15 +3637,19 @@ function gradDecode(buf, nx, nz){
 /* v30: 走行格子（drive, enc=gres）の高さ = 地面の格子（ground・4m 節点・cm）からの予測（双線形補間 − 12cm、重みは 1/4 単位の整数計算）＋差。
    build_v5.ground_pred と同じ整数の計算。gH は戻した後の地面の高さ（Int16Array） */
 function gresDecode(buf, nx, nz, gH, gnx, gnz){
-  const n = nx * nz, src = new Uint8Array(buf.slice(0, 2 * n)), out = buf, H = new Int16Array(out, 0, n);   // v194: 同じ ArrayBuffer の上で戻す
+  const n = nx * nz, lo = new Uint8Array(buf.slice(0,n)), hi = new Uint8Array(buf,n,n), out = buf, H = new Int16Array(out, 0, n);   // v194: 同じ ArrayBuffer の上で戻す
   const I0 = new Int32Array(nx), A = new Int32Array(nx);
   for(let i = 0; i < nx; i++){ const f = 2 * i + 1, i0 = Math.min(f >> 2, gnx - 2); I0[i] = i0; A[i] = Math.min(f - 4 * i0, 4); }
+  // 横補間の整数値を行単位で再利用する。縦補間・丸めの式は同じ。
+  if(gnx<2||gnz<2||gH.length<gnx*gnz){for(let j=0,k=0;j<nz;j++){const f=2*j+1,j0=Math.min(f>>2,gnz-2),b=Math.min(f-4*j0,4),r0=j0*gnx,r1=r0+gnx;for(let i=0;i<nx;i++,k++){const i0=I0[i],a=A[i],P16=(gH[r0+i0]*(4-a)+gH[r0+i0+1]*a)*(4-b)+(gH[r1+i0]*(4-a)+gH[r1+i0+1]*a)*b;H[k]=(((lo[k]|(hi[k]<<8))<<16)>>16)+Math.floor((P16+8)/16)-12;}}return out;}
+  let prev=-2,row0=new Int32Array(nx),row1=new Int32Array(nx);
+  const hor=(out,r)=>{for(let i=0;i<nx;i++){const a=A[i],k=r+I0[i];out[i]=gH[k]*(4-a)+gH[k+1]*a;}};
   for(let j = 0, k = 0; j < nz; j++){
-    const f = 2 * j + 1, j0 = Math.min(f >> 2, gnz - 2), b = Math.min(f - 4 * j0, 4), r0 = j0 * gnx, r1 = r0 + gnx;
+    const f = 2 * j + 1, j0 = Math.min(f >> 2, gnz - 2), b = Math.min(f - 4 * j0, 4);
+    if(j0!==prev){if(j0===prev+1){const q=row0;row0=row1;row1=q;}else hor(row0,j0*gnx);hor(row1,(j0+1)*gnx);prev=j0;}
     for(let i = 0; i < nx; i++, k++){
-      const i0 = I0[i], a = A[i];
-      const P16 = (gH[r0 + i0] * (4 - a) + gH[r0 + i0 + 1] * a) * (4 - b) + (gH[r1 + i0] * (4 - a) + gH[r1 + i0 + 1] * a) * b;
-      H[k] = (((src[k] | (src[n + k] << 8)) << 16) >> 16) + Math.floor((P16 + 8) / 16) - 12;
+      const P16 = row0[i] * (4 - b) + row1[i] * b;
+      H[k] = (((lo[k] | (hi[k] << 8)) << 16) >> 16) + Math.floor((P16 + 8) / 16) - 12;
     }
   }
   return out;
@@ -4875,9 +4879,69 @@ const ServiceTimes = (() => {
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
 async function _memlog(name){ Crumb.set(name); ShaderWarm.kick(name); /* v234: 段ごとにシェーダーを前もって作る */ if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
   window.__MEMLOG.push([name, performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : -1, window.__cdpmem ? await window.__cdpmem() : null]); }
+// 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
+// それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
+const GroundPrep = {
+  file:"data/ground_clamp_v1.json", fileSHA:"bfd89cbe291963de715982e59b6d07bcd9c46217ac071a83bfa60144c6df0761",
+  allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v"].includes(k))return false;return true;}catch(e){return false;}},
+  async hex(b){const d=await crypto.subtle.digest("SHA-256",b);return Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,"0")).join("");},
+  async fingerprint(g,buf,jrj){
+    const C=Car.G,B=BridgeKit,D=GroundDrape;
+    if(!C||!C.UM||!C.UH||!D.H||!B.B.length||!jrj||!jrj.lines||B.G)return null;
+    const enc=new TextEncoder(),parts=[];
+    const bytes=async(name,v)=>{
+      const a=v instanceof Uint8Array?v:ArrayBuffer.isView(v)?new Uint8Array(v.buffer,v.byteOffset,v.byteLength):new Uint8Array(v);
+      const hs=[];for(let i=0;i<a.length;i+=1024*1024)hs.push(await this.hex(a.subarray(i,i+1024*1024)));
+      parts.push([name,a.length,hs]);
+    };
+    const value=(name,v)=>bytes(name,enc.encode(JSON.stringify(v)));
+    // 変わった地図・道の段・トンネル・線路・橋・計算コードでは既存処理へ戻る。
+    await value("algorithm",[B.clampGroundSteps,B.at,B.beside,D.at,D.atL].map(f=>f.toString()));
+    await value("ground-meta",[g.nx,g.nz,g.x0,g.z0,g.step]);
+    await bytes("ground",buf);
+    await value("drive-meta",[C.nx,C.nz,C.x0,C.z0,C.step]);
+    await bytes("drive-H",C.H);await bytes("drive-K",C.K);await bytes("drive-UH",C.UH);
+    await value("drive-UM",[...C.UM]);
+    for(let l=0;l<D.L.length;l++){const a=D.L[l];await value("drape-meta-"+l,[a.x0,a.z0,a.nx,a.nz,a.st]);await bytes("drape-H-"+l,a.H);await bytes("drape-V-"+l,a.V);}
+    await value("bridges",[B.C,B.B,B.lcground,B.lcroad,B.lcroadr,B.bb||null]);
+    await value("bridge-map",[...B.map]);
+    await value("jr",jrj.lines.map(l=>[l.p,l.el||[],l.tun||[]]));
+    await value("tunnels",(CityTun.T||[]).map(t=>t.p));
+    return this.hex(enc.encode(JSON.stringify(parts)));
+  },
+  prefetch(){
+    if(!this.allowed())return Promise.resolve(null);
+    const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),4500);
+    return fetch(this.file,{signal:ac.signal}).then(r=>r.ok?r.text():null).catch(()=>null).finally(()=>clearTimeout(timer));
+  },
+  async apply(g,buf,jrj,promise){
+    if(!this.allowed())return false;
+    try{
+      const text=await promise;if(!text||await this.hex(new TextEncoder().encode(text))!==this.fileSHA)return false;
+      const p=JSON.parse(text);if(p.v!==2||!Number.isInteger(p.count)||p.count<1||p.count>g.nx*g.nz)return false;
+      const fingerprint=await this.fingerprint(g,buf,jrj);if(!fingerprint||fingerprint!==p.fingerprint)return false;
+      const a=Uint8Array.from(atob(p.patch),c=>c.charCodeAt(0));
+      if(!p.stats||typeof p.stats!=="object"||!Array.isArray(p.bb))return false;
+      const H=new Int16Array(buf,0,g.nx*g.nz),ix=new Uint32Array(p.count),val=new Int16Array(p.count);let prev=-1,off=0;
+      // 隣接節点の番号差を可変長整数にして転送量を削減。値は元の符号付き16bitのまま。
+      for(let i=0;i<p.count;i++){let delta=0,shift=0,b;do{if(off>=a.length||shift>21)return false;b=a[off++];delta+=(b&127)*2**shift;shift+=7;}while(b&128);
+        const k=prev+delta;if(delta<1||k>=H.length||off+2>a.length)return false;ix[i]=k;val[i]=a[off]|(a[off+1]<<8);off+=2;prev=k;}
+      if(off!==a.length)return false;
+      // 全データの検証を済ませ、ここから同期的に一括適用する。
+      const B=BridgeKit; B.G={g,H};B.jrj=jrj;B.nobkedge=false;B.nouown=false;B.noucap=false;
+      for(const k of ["gcut","tcut","graise","uraise","ulow","ufill","ucap","ctcut","despike"])if(Object.prototype.hasOwnProperty.call(p.stats,k))B[k]=p.stats[k];
+      if(p.bb)B.bb=p.bb;
+      for(let i=0;i<ix.length;i++)H[ix[i]]=val[i];
+      console.log("ground-precalc hit",p.count);
+      return true;
+    }catch(e){console.warn("ground-precalc fallback",e);return false;}
+  }
+};
+
 async function loadAll(){
   const serviceTimesReady=ServiceTimes.load();
   if(/[?&]garage=1/.test(location.search)){ window.__playReady = true; PlayOv.hide(); return; }   // v94: 車両の確認用（街を読まない）
+  const groundPrep=GroundPrep.prefetch();
   const [sc, rt] = await Promise.all([getJSON("data/scene.json"), getJSON("data/routes.json")]);
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
   RoadFix.ready = getJSON("data/roadfix.json").then(async j => { if(j && j.trib) j.tribuf = await withRetry(() => fetchOK("data/roadfix_tri.bin").then(r => r.arrayBuffer()), "roadfix_tri"); RoadFix.J = j; })   // v120: 埋めた三角形は roadfix_tri.bin（Int16）.catch(e => { console.warn("roadfix", e); });
@@ -4908,7 +4972,7 @@ async function loadAll(){
   const orthoPrime=OrthoPages.active?OrthoPages.prime({x:0,z:0}):Promise.resolve();orthoPrime.catch(()=>{});
   await _memlog("core");
   if(sc.drive && bufs.drive) Car.setGrid(sc.drive, bufs.drive);   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
-  try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground && bufs.ground) await earlySteps(BridgeKit.clampGroundSteps(sc.ground, bufs.ground, jrj),0.63); } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
+  try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground&&bufs.ground){let used=false;try{used=await earlyWork(()=>GroundPrep.apply(sc.ground,bufs.ground,jrj,groundPrep));}catch(e){console.warn("ground prep",e);}if(!used)await earlySteps(BridgeKit.clampGroundSteps(sc.ground,bufs.ground,jrj),0.63);} } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   try { if(sc.ground && bufs.ground) GroundSurf.set(sc.ground, bufs.ground); } catch(e){ console.warn("ground surf", e); }   // v116
   S._bufs = bufs; S._ortho = ortho;
   if(OrthoPages.active){ await orthoPrime; buildGroundOV(sc.ground, bufs.ground); groundTick({x:0, y:0, z:0}, false, 0, 99); }
@@ -4990,7 +5054,8 @@ const PlayOv = (() => {
 })();
 if(PAGE === "play") PlayOv.mk();
 let playLaunched = false, walkBooting=false, earlyBootBusy=false, earlyBootBarrier=null;
-async function earlySteps(it,fraction){if(PAGE!=="play")return drainBootSteps(it);earlyBootBusy=true;let release;earlyBootBarrier=new Promise(r=>release=r);try{return await runBootSteps(it,fraction);}finally{earlyBootBusy=false;earlyBootBarrier=null;release();}}
+async function earlyWork(fn){if(PAGE!=="play")return fn();earlyBootBusy=true;let release;earlyBootBarrier=new Promise(r=>release=r);try{return await fn();}finally{earlyBootBusy=false;earlyBootBarrier=null;release();}}
+async function earlySteps(it,fraction){if(PAGE!=="play")return drainBootSteps(it);return earlyWork(()=>runBootSteps(it,fraction));}
 addEventListener("keydown",e=>{if(walkBooting){e.preventDefault();e.stopImmediatePropagation();}},true);
 function drainBootSteps(it){let q;do{q=it.next();}while(!q.done);return q.value;}
 async function runBootSteps(it,fraction=0.998){
@@ -8413,7 +8478,7 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
         const D = new Int16Array(ab.slice(o, o + 2 * n)), H = new Int16Array(n); o += 2 * n;
         for(let j = 0; j < nz; j++){ let a = 0; for(let i = 0, k = j * nx; i < nx; i++, k++){ a += D[k]; H[k] = a; } }
         const V = new Uint8Array(ab.slice(o, o + ((n + 7) >> 3))); o += (n + 7) >> 3;
-        for(let k = 0; k < n; k++) if(V[k >> 3] & (128 >> (k & 7))) T.add(Math.floor((x0 + (k % nx) * st) / 64) * 4096 + Math.floor((z0 + Math.floor(k / nx) * st) / 64));
+        for(let vi=0;vi<V.length;vi++){const flags=V[vi];if(!flags)continue;for(let bit=0;bit<8;bit++){const k=vi*8+bit;if(k>=n)break;if(flags&(128>>bit))T.add(Math.floor((x0+(k%nx)*st)/64)*4096+Math.floor((z0+Math.floor(k/nx)*st)/64));}}
         L.push({ x0, z0, nx, nz, st, H, V }); }
       Object.assign(this, { L, T, H: L.length ? true : null });
     }catch(e){ console.warn("road_dem", e); }
@@ -9817,9 +9882,9 @@ const RailEnv = (() => {
         const L = Math.hypot(b[0] - a[0], b[2] - a[2]); if(L < 1e-6) continue; const m = Math.max(1, Math.ceil(L)), tx = (b[0] - a[0]) / L, tz = (b[2] - a[2]) / L;
         for(let j = 0; j < m; j++){ const f = (j + 0.5) / m; X[k] = a[0] + (b[0] - a[0]) * f; Y[k] = a[1] + (b[1] - a[1]) * f; Z[k] = a[2] + (b[2] - a[2]) * f; TX[k] = tx; TZ[k] = tz; K[k] = kk; JXS[k] = isJX; DECK[k] = a[3] && b[3] ? Math.max(a[3], b[3]) : 0;
           const key = ck(Math.floor(X[k] / CS), Math.floor(Z[k] / CS)); let c = cells.get(key); if(!c) cells.set(key, c = []); c.push(k); k++; } } }
-    N = k; coarseCells.clear(); let order=0;
+    N = k; coarseCells.clear(); let order=0,offset=0;const cellSamples=new Int32Array(N);
     for(const [key, a] of cells){ if((order&2047)===0)yield null; let lo = 1e9, hi = -1e9; for(const s of a){ if(Y[s] < lo) lo = Y[s]; if(Y[s] > hi) hi = Y[s]; }
-      const c={s:Int32Array.from(a),lo:lo+YLO,hi:hi+YHI,order:order++}; cells.set(key,c);
+      cellSamples.set(a,offset);const c={s:cellSamples.subarray(offset,offset+a.length),lo:lo+YLO,hi:hi+YHI,order:order++};offset+=a.length;cells.set(key,c);
       const k=ck(Math.floor(X[a[0]]/COARSE),Math.floor(Z[a[0]]/COARSE)); let list=coarseCells.get(k); if(!list)coarseCells.set(k,list=[]); list.push(c);
     }
     return {X,Y,Z,TX,TZ,K,JXS,DECK,N,cells,coarseCells,ids};
@@ -10009,7 +10074,9 @@ const RailEnv = (() => {
     _b.copy(g.boundingBox).applyMatrix4(m.matrixWorld); if(!nearBox(_b.min.x, _b.max.x, _b.min.z, _b.max.z, _b.min.y, _b.max.y)) return 0;
     stat.mesh++; curName = (m.name || "") + "<" + ((m.parent && m.parent.name) || "") + (m.material && m.material.color ? "#" + m.material.color.getHexString() : "");
     const e = m.matrixWorld.elements, I = g.index;
-    const get = (i, out) => { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); out[0] = e[0] * x + e[4] * y + e[8] * z + e[12]; out[1] = e[1] * x + e[5] * y + e[9] * z + e[13]; out[2] = e[2] * x + e[6] * y + e[10] * z + e[14]; };
+    const identity=m.parent?.name==="bridgekit"&&P.array instanceof Float32Array&&!P.normalized&&!P.isInterleavedBufferAttribute&&P.itemSize===3&&e.every((v,i)=>v===(i%5===0?1:0));
+    const normalGet=(i,out)=>{const x=P.getX(i),y=P.getY(i),z=P.getZ(i);out[0]=e[0]*x+e[4]*y+e[8]*z+e[12];out[1]=e[1]*x+e[5]*y+e[9]*z+e[13];out[2]=e[2]*x+e[6]*y+e[10]*z+e[14];};
+    const get=identity?(i,out)=>{const k=i*3,x=P.array[k],y=P.array[k+1],z=P.array[k+2];if(!Number.isFinite(x+y+z))return normalGet(i,out);out[0]=x+0;out[1]=y+0;out[2]=z+0;}:normalGet;
     const nt = Math.floor((I ? I.count : P.count) / 3), vtx = I ? (t, d) => I.getX(t * 3 + d) : (t, d) => t * 3 + d;
     let n;
     // 回転の無い変換（平行移動と大きさだけ）なら、高さを変えられる
@@ -18245,12 +18312,13 @@ const Car = (() => {
     if (G.UM && !/[?&]nodrivesmooth=1/.test(location.search)) { const nx = G.nx, K = G.K; const near = new Set();
       for (const [k] of G.UM) { if (K[k] !== 1) continue; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const kk = k + dj * nx + di; if (kk >= 0 && kk < K.length && K[kk] === 1) near.add(kk); } }
       const idx = [...near].filter(k => k >= 2 * nx + 2 && k < K.length - 2 * nx - 2); let H = G.H, nsm = 0;
-      for (let it = 0; it < 2; it++) { const H2 = Int16Array.from(H);
-        for (const k of idx) { const h = H[k]; let sw = 0, sh = 0;
+      const H2=new Int16Array(idx.length);
+      for (let it = 0; it < 2; it++) {
+        for (let qi=0;qi<idx.length;qi++) {const k=idx[qi],h=H[k];H2[qi]=h;let sw=0,sh=0;
           for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const kk = k + dj * nx + di; if (K[kk] !== 1) continue; const v = H[kk]; if (Math.abs(v - h) > 60) continue; const w = 1 / (1 + di * di + dj * dj); sw += w; sh += w * v; }
-          if (sw > 0) { const v = Math.round(sh / sw); if (v !== h) { H2[k] = v; if (it === 0) nsm++; } } }
-        H = H2; }
-      G.H.set(H); G.dsmooth = nsm; }
+          if (sw > 0) { const v = Math.round(sh / sw); if (v !== h) { H2[qi]=v; if (it === 0) nsm++; } } }
+        for(let qi=0;qi<idx.length;qi++)H[idx[qi]]=H2[qi]; }
+      G.dsmooth = nsm; }
   }
   // v32: 升目 k の高さ（cm）。yref（m）があり上の段がある時は、yref に近い方の段
   function hk(k, yref) {
@@ -29554,9 +29622,9 @@ const Walk=(()=>{
       g=Math.min(g,al-(o.model.userData.len||100)-30); }
     return Math.max(0,g);
   }
-  function jwReset(){
+  function jwReset(keepTimeline=false){
     for(const l of services) if(l.jw && !l.jwFree && !(W.car && W.car.line===l)) jwRelease(l);
-    JW.done.clear(); JW.delay={}; JW.tl.clear();
+    JW.done.clear(); JW.delay={}; if(!keepTimeline)JW.tl.clear();
     for(const l of services) if(l.jw && !l.jwFree) JW.done.add(l.jw.k);   // 乗っている列車はそのまま走らせる
   }
   function jwInit(){return drainBootSteps(jwInitSteps());}
@@ -31227,7 +31295,7 @@ const Walk=(()=>{
     if(on){ if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
     else { ui.hidden=false; document.body.classList.add("walk-active"); W.camY=NaN; updateCam(0.016); refresh(true); } }
   const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
-  return {life:lifeApi,startWide,get wide(){return wideSession;},start,steps:startSteps,stationSteps,trafficSteps:()=>jwUpdateSteps(0),trafficRefreshSteps:function*(){if(!JW.ready)return;jwReset();JW.lastNow=null;JW.t=0;yield* jwUpdateSteps(0);},tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
+  return {life:lifeApi,startWide,get wide(){return wideSession;},start,steps:startSteps,stationSteps,trafficSteps:()=>jwUpdateSteps(0),trafficRefreshSteps:function*(){if(!JW.ready)return;jwReset(true);JW.lastNow=null;JW.t=0;yield* jwUpdateSteps(0);},tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
     stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },platBeside(x,z,y){ try { return Station.platBeside(x,z,y); } catch(e){ return null; } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
