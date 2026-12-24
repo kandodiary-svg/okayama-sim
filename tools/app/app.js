@@ -16212,7 +16212,7 @@ const Snd = (() => {
     if(!ctx || !on) return; const V = WV.get(voice); if(!V || V.ann) return; V.ann = { id }; const table = await manifest, clip = table && table[id]; if(!clip || !clip.f){ V.ann = null; return; }
     let b = null; try { b = await annLoad(clip.f); } catch(e){} if(!b || WV.get(voice) !== V || V.v > 1){ V.ann = null; return; }
     const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = 1; s.connect(g).connect(V.hp); transients.add(s); s.onended = () => { transients.delete(s); V.ann = null; try { s.disconnect(); g.disconnect(); } catch(e){} }; s.start(); V.ann = { id, s, g };
-    (window.__annLog || (window.__annLog = [])).push("out:" + id);
+    (window.__annLog || (window.__annLog = [])).push("out:" + id); if(window.__annLog.length > 60) window.__annLog.splice(0, window.__annLog.length - 60);
   }
   function walkOutStop(voice){ const V = WV.get(voice); if(V && V.ann && V.ann.s){ V.ann.g.gain.setTargetAtTime(0, ctx.currentTime, 0.25); const s = V.ann.s; setTimeout(() => { try { s.stop(); } catch(e){} }, 1200); } }
   function walkSound(dt, st){
@@ -18289,7 +18289,13 @@ const Cab = (() => {
       for(const p of kitB) if(kVis(p.g)) wkStaff(p.cm.c);
       const mv = []; G.traverse(o => { const w = o.userData.walkPos; if(w){ mv.push([o, o.position.x, o.position.z]); o.position.x = w[0]; o.position.z = w[1]; } });
       root.position.set(0, 0, 0); root.updateMatrixWorld(true);
-      const gInv = new THREE.Matrix4().copy(G.matrixWorld).invert(), spd = lc ? lcSpeed : jc ? null : K.gauges[0] && K.gauges[0].cm;
+      const gInv = new THREE.Matrix4().copy(G.matrixWorld).invert(), kg = !lc && !jc && K.gauges.find(o => o.src === "spd"), glass = jc && urara.visible, src = lc ? lcSpeed : jc ? (glass ? uSpeed : gJS) : kg && kg.cm;
+      // 速度計だけは別の絵にして、乗っている電車の速さで描き直す（元の計器で描いて写す。運転モードの計器はそのあと必ず描き直される）
+      const spd = src ? (() => { const c = document.createElement("canvas"); c.width = src.c.width; c.height = src.c.height; const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return { c, t }; })() : null;
+      const spdDraw = (v) => { if(lc) drawGauge(src.c, v, 60, "速度計", "km/h", lc, 6, lc); else if(kg){ kg.last = null; rkDrawGauge(kg, { speed: v, notch: 0, bv: 0, t: 0, emergency: false }, 0); kg.last = null; }
+        else if(glass){ const k0 = jcSub; jcSub = kind; uSpeed.key = ""; drawUrara({ speed: v, pos: 0, doorOpen: false, stops: sim.stops, stopIndex: 0, notch: 0 }); uSpeed.key = ""; jcSub = k0; }
+        else { drawGauge(gJS.c, v, gJS.max, gJS.label, gJS.unit, gJS.red, gJS.ticks); gJS.last = null; }
+        src.t.needsUpdate = true; const g = spd.c.getContext("2d"); g.clearRect(0, 0, spd.c.width, spd.c.height); g.drawImage(src.c, 0, 0); spd.t.needsUpdate = true; };
       const AT = 1024, ac = document.createElement("canvas"); ac.width = ac.height = AT; const ag = ac.getContext("2d"); ag.fillStyle = "#fff"; ag.fillRect(0, 0, AT, AT);
       let sx = 12, sy = 2, sh = 0; const spots = new Map();
       const slot = (img, w, h) => { const k = spots.get(img); if(k) return k; const f = Math.min(1, 256 / Math.max(w, h)); w = Math.max(8, Math.round(w * f)); h = Math.max(8, Math.round(h * f));
@@ -18304,12 +18310,13 @@ const Cab = (() => {
         if(!g0.boundingBox) g0.computeBoundingBox(); bb.copy(g0.boundingBox).applyMatrix4(m4); bb.getSize(sz); bb.getCenter(ce);
         if(ce.y > (lc ? 0.14 : 0.40)) return;                                              // 窓の上・前の柱・行先表示器（徒歩の車体の側にある）
         if(!jr && !lc && ce.z < -1.18 && ce.y > -0.22 && !mt.map) return;   // 前の窓の下の縁より上に残った、窓の桟・ワイパーの切れ端
+        if(jc && !mt.map && ce.z < -0.94 && ce.y > -0.32){ const q = [sz.x, sz.y, sz.z].sort((a, b) => b - a); if(q[0] > 0.12 && q[2] < 0.07 && q[1] < 0.12 && ce.y > -0.235) return; }   // 計器の前に横たわるワイパー
         if(jr && (ce.y > 0.06 || (sz.y > 0.40 && Math.max(sz.x, sz.z) < 0.25) || (ce.x > 0.62 && ce.y > -0.15) || (!jc && ce.x > 0.50 && ce.y > -0.32 && ce.z < -0.88) || (!jc && sz.x > 0.35 && sz.y < 0.16 && ce.y > -0.25 && ce.z < -1.1) || (ce.z < -1.02 && ce.y > -0.22 && Math.min(sz.x, sz.y, sz.z) < 0.05 && !mt.map))) return;   // 前の扉・窓の柱・壁の受話器・ワイパー（徒歩の車体の側にある）
         if(sz.y > 0.85 && Math.max(sz.x, sz.z) < 0.16) return;                               // 天井までの握り棒
         if(g0.type === "TubeGeometry" && g0.index && g0.index.count > 4000) return;          // 受話器の巻いた線
         let g = g0; const raw = g0.type === "BoxGeometry" && g0.attributes.position.count > 100;
         if(raw){ const s0 = g0.boundingBox.getSize(new THREE.Vector3()); g = wkBox(s0.x, s0.y, s0.z, Math.max(s0.x, s0.y, s0.z) > 0.09 && Math.min(s0.x, s0.y, s0.z) > 0.018); }
-        const basic = mt.isMeshBasicMaterial, img = mt.map && mt.map.image, isS = spd && mt.map === spd.t, col = mt.color || new THREE.Color(1, 1, 1);
+        const basic = mt.isMeshBasicMaterial, img = mt.map && mt.map.image, isS = src && mt.map === src.t, col = mt.color || new THREE.Color(1, 1, 1);
         let q = null; if(img && !isS){ q = slot(img, img.width, img.height); if(!q) return; }
         const bin = isS ? "spd" : basic ? (o.userData.paper || (q && !/lcd/i.test(mt.name || "") && col.r > 0.9 && !lcScreens.has(mt)) ? "lit" : "glow") : q ? "lit" : (mt.metalness || 0) > 0.5 ? "metal" : "gloss";
         bins[bin].push({ g, m: m4.clone(), q, col: col.clone(), flip: m4.determinant() < 0, own: g !== g0 }); };
@@ -18331,7 +18338,7 @@ const Cab = (() => {
       const jg = (L) => { const m = L.gms.concat(L.alt.ball.children, L.alt.tall.children).find(o => o.isMesh && o.visible && o.parent.visible); return m ? new THREE.Vector3().setFromMatrixPosition(m.matrixWorld).applyMatrix4(gInv) : null; };
       const wp = (o, p) => o.localToWorld(new THREE.Vector3(...(p || [0, 0, 0]))).applyMatrix4(gInv);
       const grip = lc ? { r: wp(lcGrip), l: new THREE.Vector3(-0.09, -0.315, -0.60) } : jc ? { l: jg(jcMC), r: jg(jcBV) } : { l: wp(K.mc.obj, K.mc.gp), r: wp(K.bv.obj, K.bv.gp) };
-      let spdN = null; const spdSet = (kmh) => { const r = Math.round(kmh); if(r === spdN || !spd) return; spdN = r; drawGauge(spd.c, r, 60, "速度計", "km/h", lc, 6, lc); spd.t.needsUpdate = true; };
+      let spdN = null; const spdSet = (kmh) => { const r = Math.round(kmh); if(r === spdN || !spd) return; spdN = r; spdDraw(r); }; spdSet(0);
       out = { kind, lc, geos, atlas, spd: spd && spd.t, spdSet, grip, tris: Object.values(geos).reduce((n, g) => n + g.index.count / 3, 0) };
     } catch(e){ console.warn("walkKit", kind, e); }
     WKIT.set(kind, out); return out;
@@ -27669,12 +27676,12 @@ const Walk=(()=>{
     CAP_G=new THREE.BufferGeometry(); CAP_G.setAttribute("position",new THREE.BufferAttribute(P,3)); CAP_G.setAttribute("normal",new THREE.BufferAttribute(N,3)); CAP_G.setAttribute("color",new THREE.BufferAttribute(C,3)); CAP_G.setAttribute("uv",new THREE.BufferAttribute(U,2)); return CAP_G; }
   function driverRider(c){   // 乗務員 1 人ぶん（riders の 1 件）。c.drv が無い乗り物は null
     const p=c.drv; if(!p) return null; const seed=Math.random()*1000, look={top:"#2b3a55",bot:"#23293a",hair:"#15110e",ext:"#222",seed,want:{tag:"suit",sex:"m"},tint:[0.62,0.66,0.80,0.9]};
-    if(!HumanKit.ok) return {car:c,s:{x:p.x,z:p.z,yaw:0,h:p.y+(p.seat!=null?p.seat:0.79),driver:true,floor:p.y,walk:p.seat!=null?-1:0},look};
+    if(!HumanKit.ok) return {car:c,s:{x:p.x,z:p.z,yaw:0,h:p.y+(p.seat!=null?p.seat:0.79),driver:true,floor:p.seat!=null?p.y+p.seat-0.79:p.y,walk:p.seat!=null?-1:0},look};
     look.ci=HumanKit.pickChar(seed,look.want);
     const loc=(v)=>v?[v[0]-p.x,v[1]-p.y,v[2]-p.z]:null;
     let q=null; try { q=HumanKit.addPose(look.ci,p.key,{base:p.seat!=null?"sit":"idle",seat:p.seat,l:loc(p.l),r:loc(p.r)}); } catch(e){ console.warn("driver pose",e); }
     if(q){ if(c.capM) c.obj.remove(c.capM); const m=c.capM=new THREE.Mesh(capGeo(),mat("driverCap",()=>new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}))); m.name="interior"; m.castShadow=false; m.quaternion.copy(q.headQ); m.position.copy(q.head).add(_v.set(0,0.122,0.004).applyQuaternion(q.headQ)); m.position.x+=p.x; m.position.y+=p.y; m.position.z+=p.z; c.obj.add(m); }
-    return {car:c,s:{x:p.x,z:p.z,yaw:0,h:p.y,driver:true,floor:p.y,walk:q?q.walk:p.seat!=null?-1:0,sitH:q?null:p.seat},look};
+    return {car:c,s:{x:p.x,z:p.z,yaw:0,h:p.y,driver:true,floor:q||p.seat==null?p.y:p.y+p.seat-0.79,walk:q?q.walk:p.seat!=null?-1:0},look};
   }
   // 運転台の細かい部品は近い時だけ描く（乗っている車両はいつも）。速度計は乗っている電車の速さ
   function tramKits(){
@@ -30062,12 +30069,12 @@ const Walk=(()=>{
     c.line.initialOffer=false;
     if(c.line.kind==="bus") Snd.walkIC();   // 両備バスは乗るときに IC カードをタッチ
     rideNote("on",c);   // v258: 「岡山で生活」の運賃（生活モードの時だけ）
-    if(!c.line.greeted){ c.line.greeted=true; const nx=c.line.stops[c.line.index+1]; announce(c.line.dest+"行きです。"+(nx?"次は、"+nx.name+"です。":"")); }
+    if(!c.line.greeted){ c.line.greeted=true; const nx=c.line.stops[c.line.index+1]; railPA(c.line,"greet",c.line.dest+"行きです。"+(nx?"次は、"+nx.name+"です。":"")); }
     refresh(true);
   }
   function leaveCar(x,y,z){
     const c=W.car, cy=carYaw(c); W.yaw+=cy; const s=Math.sin(cy), co=Math.cos(cy), vx=W.vx, vz=W.vz; W.vx=vx*co+vz*s; W.vz=-vx*s+vz*co;
-    W.car=null; W.ride=null; W.seat=null; W.x=x; W.y=y; W.z=z; c.line.greeted=false;
+    W.car=null; W.ride=null; W.seat=null; W.x=x; W.y=y; W.z=z; c.line.greeted=false; Snd.cancelPA();   // 降りたら車内の放送は止める
     // 先に降車地点へ状態を移す。生活モードの運賃確定時に保存される位置もこの停留所にする。
     // 運賃の距離・停留所は c.line の乗車時記録と現在の運行位置から算出する。
     rideNote("off",c);
@@ -30285,6 +30292,7 @@ const Walk=(()=>{
   /* 放送。車内: 運転モードと同じ録音（次は・まもなく・到着）、録音の無い駅は読み上げ。車外: 路面電車の扉が開いている間、行き先と乗り方の案内 */
   function railPA(line,ev,extra){
     if(W.muted) return; const st=line.stops[line.index]; if(!st) return; const ok=()=>W.active && W.car && W.car.line===line && !W.muted, key="walk-pa", nm=st.name;
+    if(ev==="greet"){ if(line.kind==="bus") announce(extra); else if(!Snd.voices.get(line.key)?.ann) Snd.annSeq(["wx"],0,{key,valid:ok,fallback:{wx:extra}}); return; }   // 乗った時の案内。車外の案内が流れている間は重ねない
     if(line.kind==="bus"){ if(ev==="next"||ev==="arr") announce(ev==="next"?(st.exit?"この先は、再現範囲の外を走ります。":"次は、"+nm+"です。"):nm+"です。"+(extra||"")); return; }
     if(line.kind==="tram"){ const tk=line.src?.data?.tk, id={next:"dep",app:"app",arr:"arr"}[ev]+"_"+tk+"_"+line.index;
       Snd.annSeq([id].concat(ev==="arr"&&extra&&!/^終点/.test(extra)?["wx"]:[]),0.4,{key,replace:true,valid:ok,delay:ev==="next"?0.3:ev==="arr"?0.65:0,fallback:{[id]:ev==="next"?"次は、"+nm+"です。":ev==="app"?"まもなく、"+nm+"です。":nm+"です。お忘れ物のないよう、ご注意ください。",wx:extra||""}}); return; }
@@ -30294,8 +30302,8 @@ const Walk=(()=>{
     Snd.annSeq([id,id+"_en"],0.48,{key,replace:ev==="app",valid:ok,delay:ev==="next"?1.2:0,fallback:{[id]:ev==="next"?"次は、"+nm+"です。":"まもなく、"+nm+"です。"}});
   }
   const APP_D={tram:95,bus:0,jr:520,hs:2300};
-  function sounds(dt){
-    railVoices(dt);
+  function sounds(dt,sdt){
+    railVoices(sdt==null?dt:sdt);   // 電車は実際に過ぎた時間で動くので、音も同じ時間で
     // 足音: 足の運び（W.feet は 1 歩で π 進む）ごとに 1 回
     const k=Math.floor(W.feet/Math.PI);
     if(k!==W.stepK){ W.stepK=k; if(!W.taxi && !W.seat && W.speed>0.35){ const hard=!!W.car || Station.ceil(W.x,W.z,W.y)!==null || !!platformAt(W.x,W.z); Snd.walkStep(W.speed>1.9, hard, W.car?0.8:1); } }
@@ -30811,7 +30819,7 @@ const Walk=(()=>{
   function avWalk(){ if(W.seat) return -1; if(W.hailT>0&&W.speed<0.4) return -3; return W.speed<1.5?Math.min(1,W.speed/1.25):Math.min(2,1+(W.speed-1.5)/1.6); }
   let spoken=false;
   function announce(s){
-    if(!(spoken || navigator.userActivation?.hasBeenActive)) return; const u=jaUtter(s,0.94,0.65);   // v315: F を押す前でも、一度操作していれば読み上げる if(!u) return;
+    if(!(spoken || navigator.userActivation?.hasBeenActive)) return; const u=jaUtter(s,0.94,0.65); if(!u) return;   // v315: F を押す前でも、一度操作していれば読み上げる
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   }
 
@@ -30880,12 +30888,12 @@ const Walk=(()=>{
       const offer=(!aboard && line.westTrip && line.first && line.held<150) || (line.initialOffer && line.first && !aboard && stop.entry && near(W,stop.entry)<10 && line.held<75);
       if(!offer || line.dwell>8) line.dwell=Math.max(0,line.dwell-dt);
       const cs=closeStart(line), hold=Math.max(3,cs+0.1), atDoor=Math.max(2.2,cs+0.1);   // v250: 戸閉めの音を鳴らし始める前で待つ
-      if(line.dwell<atDoor && playerAtDoor(line) && line.held<line.dwellLength+15) line.dwell=atDoor;
-      if(line.held<0.1) line._sync=false;
+      if(line.dwell<atDoor && playerAtDoor(line) && line.held-(line._red||0)<line.dwellLength+15) line.dwell=atDoor;
+      if(line.held<0.1){ line._sync=false; line._red=0; }
       if(line.kind==="tram" && !last && !line._sync && line.held>9 && !line.first && line.dwell>hold && line.signals.some(sg=>atStopSignal(line,stop,sg))){ line._sync=true;   // 予定の発車が赤に当たるなら、その前の青のうちに早めに出る（赤いっぱい待たせない）
         const red=x=>line.signals.some(sg=>atStopSignal(line,stop,sg)&&phaseState(sg.g,sg.ph,S.t+x)===2);
         if(red(line.dwell)||red(line.dwell-2)) for(let x=line.dwell-1;x>=hold;x-=1) if(!red(x)&&!red(x-2)){ line.dwell=x; break; } }
-      if(line.kind==="tram" && !last && line.dwell<hold && line.dwell>hold-0.12 && line.held<line.dwellLength+100 && departRed(line,stop,hold+0.5)) line.dwell=hold;   // 赤の間は扉を開けたまま待つ
+      if(line.kind==="tram" && !last && line.dwell<hold && line.dwell>hold-0.12 && line.held<line.dwellLength+100 && departRed(line,stop,hold+0.5)){ line.dwell=hold; line._red=(line._red||0)+dt; }   // 赤の間は扉を開けたまま待つ
       const holdTerminal=!!(line.jw && stop.term && aboard);
       if(holdTerminal) line.dwell=Math.max(hold,line.dwell);
       line.doors=bound(Math.min(Math.max((line.dwellLength-line.dwell)/1.6,line.kind==="bus"?0:line.held/DOOR_OPEN_T),(line.dwell-(cs?DOOR_GO:0))/1.6),0,1);   // v250: 閉まりきる音の時に閉まり、DOOR_GO 秒あとに発車
@@ -31216,7 +31224,7 @@ const Walk=(()=>{
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
     emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）
       const T=Math.min(Math.max(dt,sdt),0.2), n=Math.max(1,Math.ceil(T/0.05-1e-6)); for(let k=0;k<n;k++) movement(T/n); }
-    updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt); stationPA(dt);
+    updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt,sdt); stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
     if(wideSession){ WestWalk.tick(p); wideLinkCheck(); } else Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
   }
@@ -31547,7 +31555,7 @@ const Walk=(()=>{
   syncPA();
   $("walk-audio").addEventListener("click",e=>{
     spoken=true;W.muted=!W.muted; syncPA(); try { Prefs.setM("walkPAoff",W.muted); } catch(x){}
-    if(W.muted && "speechSynthesis" in window) speechSynthesis.cancel();
+    if(W.muted){ Snd.cancelPA(); if("speechSynthesis" in window) speechSynthesis.cancel(); }
     toast(W.muted?"放送の読み上げを止めました":"放送を読み上げます");
   });
   { // v156: 車内の材質を写実的に（床のつや・手すりの金属・座席の生地・部屋の映り込み）。昼夜で変わる自発光（emReg）は差し替えた材質にも掛ける
@@ -31605,7 +31613,7 @@ const Walk=(()=>{
       rideHook(ev,{kind:l.kind, hs:!!c.hs, label:l.label||"", dest:l.dest||"", stop:st?st.name:"", idx:l.index|0, arc:Number.isFinite(l.travel)?l.travel:(st?st.arc:0), wide:!!wideSession}); } catch(e){ console.warn("ride", e); } }
   // v273: 自分の車を運転する間は、歩く操作・画面・自分の姿を止める（電車・バス・人の動きはそのまま）
   function lifeDrive(on){ on=!!on; if(W.drive===on) return; W.drive=on; keys.clear(); W.vx=W.vz=0;
-    if(on){ if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
+    if(on){ Snd.walkRail(0,[]); Snd.walkSound(0,null); if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
     else { ui.hidden=false; document.body.classList.add("walk-active"); W.camY=NaN; updateCam(0.016); refresh(true); } }
   const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
   return {life:lifeApi,startWide,get wide(){return wideSession;},start,steps:startSteps,stationSteps,trafficSteps:()=>jwUpdateSteps(0),trafficRefreshSteps:function*(){if(!JW.ready)return;jwReset(true);JW.lastNow=null;JW.t=0;yield* jwUpdateSteps(0);},tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
