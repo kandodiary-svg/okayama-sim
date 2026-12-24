@@ -61,6 +61,7 @@ def _simple(m, maxtex):
         alpha = keep.image.channels == 4 and float(a[3::4].min()) < 0.9
     if b and b.inputs["Alpha"].is_linked and not alpha:
         for l in list(b.inputs["Alpha"].links): nt.links.remove(l)
+    if b and "RoofPanel" in m.name: b.inputs["Alpha"].default_value = 0.45   # カーポートの屋根は半透明のポリカ板
     rough = b.inputs["Roughness"].default_value if b else 0.6; metal = b.inputs["Metallic"].default_value if b else 0.0
     if b:
         for i in ("Roughness", "Metallic", "Normal"):
@@ -77,6 +78,10 @@ def _simple(m, maxtex):
             px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, img.channels)[::-1]
             if img.channels == 3: px = np.concatenate([px, np.ones((h, w, 1), np.float32)], 2)
             im = Image.fromarray((np.clip(px, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
+            if alpha:   # 透明な所の色を葉の平均の色にする（縮めた時に縁が黒くならないように）
+                A = np.array(im).astype(np.float32); m0 = A[..., 3] > 128
+                if m0.any(): A[~m0, :3] = A[m0, :3].mean(0)
+                im = Image.fromarray(A.astype(np.uint8), "RGBA")
             im = im.convert("RGBA" if alpha else "RGB").resize((max(4, int(w * s)), max(4, int(h * s))), Image.LANCZOS)
             im.save(p, quality=84) if not alpha else im.save(p, optimize=True)
         keep.image = bpy.data.images.load(p, check_existing=True); keep.name = "albedo"
@@ -102,7 +107,8 @@ def _decimated(o, ratio):
         bpy.ops.object.modifier_apply(modifier="d"); bpy.context.collection.objects.unlink(tmp)
     _dec[key] = me; return me
 
-def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=None, scale=1.0, col=None, ratio=0.45):
+NOSHADOW = []   # 陰を焼く時に外す物（半透明の屋根）
+def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=None, scale=1.0, col=None, ratio=0.45, loose=()):
     base = lambda o: o.name.split(".")[0]
     objs = [o for o in _load(fname) if o.type == "MESH" and o.name.split("_")[0] == group and not any(base(o).endswith(d) for d in drop) and (only is None or any(base(o).endswith(k) for k in only))]
     mn = Vector((1e9,) * 3); mx = Vector((-1e9,) * 3)
@@ -123,7 +129,9 @@ def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=No
         bpy.context.view_layer.objects.active = n
         for o2 in bpy.context.scene.objects: o2.select_set(o2 == n)
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); n.select_set(False)
-        n["rep"] = 1.0; BL.BAKE.append(n); out.append(n)
+        n["rep"] = 1.0; out.append(n)
+        if any(n.name.split(".")[0].endswith(k) for k in loose): BL.LOOSE.append(n); NOSHADOW.append(n)
+        else: BL.BAKE.append(n)
         if any(n.name.split(".")[0].endswith(k) for k in colparts):   # 柱などの当たり（離れた部分ごと）
             for part in _islands(n): (col or BL.COL.append)(part)
     return out

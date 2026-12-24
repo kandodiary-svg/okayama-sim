@@ -77,7 +77,7 @@ GUTTER = mat("gutter", (0.55, 0.55, 0.52), 0.5)
 DARK = mat("dk", (0.09, 0.09, 0.09), 0.6)
 ACU = mat("acu", (0.86, 0.86, 0.83), 0.5)
 GRASS = mat("grass", img=tex_noise("grass", (0.24, 0.33, 0.17), 22), rough=1.0)
-ASPH = K.surface("asphalt-weathered-neutral", 4.0, 512, rough=1.0, q=72)   # v315: CC0 の本物の路面・土間の絵
+ASPH = K.surface("asphalt-weathered-neutral", 4.0, 384, rough=1.0, q=72)   # v315: CC0 の本物の路面・土間の絵
 CONCG = K.surface("ground-concrete-broom-finish", 2.0, 512, rough=0.95)   # 地面の土間コンクリート（刷毛引き）
 HVAC = "building-hvac-service-kit"
 def ac(x, y, z, ry, pipe=True):   # 床置きの室外機（pipe: 壁に沿う配管カバー。窓の前に置く時は付けない）
@@ -170,12 +170,12 @@ def build_apt2():
     for fl in (0, 1):
         y = 0.4 if fl == 0 else FH
         for x in (-4.8, -1.6, 1.6, 4.8):
-            window(x, y + 1.05, ZB, 1.6, 1.8, -1)
+            window(x, y + 1.05, ZB, 1.6 if fl else 1.1, 1.8, -1)   # v315: 1 階は室外機を窓の横に置くので窓を細く
             if fl == 1:
                 box(3.0, 0.12, 0.9, x, FH - 0.02, ZB - 0.45, CONC, 1.0, "balc"); railing(x - 1.5, x + 1.5, ZB - 0.88, FH, 1.0, -1)
                 ac(x + 0.9, FH + 0.04, ZB, math.pi, pipe=False)   # 窓の右下、ベランダの床の上
             else:
-                ac(x + 0.9, 0.0, ZB, math.pi, pipe=False)
+                ac(x + 1.08, 0.0, ZB, math.pi, pipe=False)   # 窓の横（窓の前をふさがない）
     # 横の窓・屋根・妻壁
     for sd, xx in ((1, X1), (-1, X0)):
         window(xx, 1.75, (ZB + ZF) / 2, 0.6, 0.9, sd, axis="x"); window(xx, FH + 1.35, (ZB + ZF) / 2, 0.6, 0.9, sd, axis="x")
@@ -224,7 +224,7 @@ def build_apt5():
     for x in (-5.0, -2.5, 0.0, 2.5, 5.0): box(0.1, 0.01, 4.6, x, 0.035, ZC + 3.2, LINE, 1.0, "pline")
     INFO["park"] = [{"x": -3.75, "z": ZC + 3.2, "yaw": math.pi}]
     INFO["size"] = [round(W + 4.2, 2), round(ZC + 6.2 - ZB + 1.6, 2)]; INFO["zfront"] = round(ZC + 6.0, 2); INFO["zfront0"] = round(ZC + 1.0, 2); INFO["zback"] = round(ZB - 1.4, 2); INFO["xmin"] = round(X0 - 0.6, 2); INFO["xmax"] = round(X1 + 3.2, 2)
-    INFO["cams"] = [((0, 6, ZC + 22), (-10, 0)), ((18, 8, ZC + 14), (-12, 50))]
+    INFO["cams"] = [((0, 6, ZC + 22), (-10, 0)), ((18, 8, ZC + 14), (-12, 50)), ((0, 6, ZB - 16), (-10, 180))]
 
 def build_nagaya():
     W, D, H = 14.4, 6.2, 2.7; X0, X1 = -W / 2, W / 2; ZB, ZF = -3.1, 3.1
@@ -241,7 +241,7 @@ def build_nagaya():
         box(0.12, 0.12, 0.1, x - 1.75, 2.15, ZF + 0.06, LAMP, 1.0, "dlamp")
         INFO["doors"].append({"fl": 0, "x": x - 0.7, "y": 0.35, "z": ZF + 0.9, "fz": ZF, "yaw": math.pi, "unit": i + 1})
         window(x, 1.4, ZB, 2.4, 1.5, -1)
-        K.kit("town-alley-potted-plant-cluster", "PMS", x + 0.85, 0.0, ZF + 0.02, 0.0); K.kit("town-alley-potted-plant-cluster", "PSG", x + 1.45, 0.0, ZF + 0.02, 0.0)
+        K.kit("town-alley-potted-plant-cluster", "PMS", x + 0.85, 0.0, ZF + 0.02, 0.0, ratio=0.3, maxtex=128); K.kit("town-alley-potted-plant-cluster", "PSG", x + 1.45, 0.0, ZF + 0.02, 0.0, ratio=0.3, maxtex=128)
         meters(x + 2.15, 0.0, ZF); ac(x + 1.85, 0.0, ZB, math.pi)
     kw = K.surface("building-roof-tile-kawara-ibushi", 2.12, 512, rough=0.7)
     gable(X0, X1, ZB, ZF, H, 1.4, kw, 0.6); gable_wall(X1, ZB, ZF, H, 1.4, wall, 1); gable_wall(X0, ZB, ZF, H, 1.4, wall, -1)
@@ -250,7 +250,7 @@ def build_nagaya():
     for x in (X0 + 0.3, X1 + 0.15): box(0.6, 0.9, 0.5, x, 0.45, ZF + 0.6, mat("bin", (0.25, 0.4, 0.55), 0.6), 1.0, "bin")   # v315: 右はメーターの前をふさがないよう端へ
     INFO["park"] = [{"x": 0.0, "z": ZF + 3.0, "yaw": math.pi / 2}]
     INFO["size"] = [round(W + 1.2, 2), round(ZF + 5.6 - ZB + 1.2, 2)]; INFO["zfront"] = round(ZF + 5.4, 2); INFO["zfront0"] = round(ZF + 1.2, 2); INFO["zback"] = round(ZB - 1.0, 2); INFO["xmin"] = round(X0 - 0.7, 2); INFO["xmax"] = round(X1 + 0.7, 2)
-    INFO["cams"] = [((0, 3, ZF + 13), (-6, 0)), ((12, 5, ZF + 8), (-12, 50))]
+    INFO["cams"] = [((0, 3, ZF + 13), (-6, 0)), ((12, 5, ZF + 8), (-12, 50)), ((0, 3, ZB - 10), (-6, 180))]
 
 def build_house2():
     W, D, FH = 9.1, 7.3, 2.9; X0, X1 = -W / 2 - 1.2, W / 2 - 1.2; ZB, ZF = -4.4, -4.4 + D
@@ -275,13 +275,13 @@ def build_house2():
     gable(X0, X1, ZB, ZF, FH * 2 + 0.1, 1.4, roofM, 0.5); gable_wall(X1, ZB, ZF, FH * 2 + 0.1, 1.4, sid, 1); gable_wall(X0, ZB, ZF, FH * 2 + 0.1, 1.4, sid, -1)
     # 車 2 台の駐車場（土間コンクリート）・庭・門柱
     floor_plane(X0 - 0.5, X1 + 3.0, ZF, ZF + 6.0, 0.03, CONCG, 2.0, "drive")
-    K.kit("town-house-carport-gatepost-kit", "CP2", X0 + 5.55, 0.03, ZF + 0.95, 0.0, colparts=("Posts",), col=lambda p: col(*p))
-    K.kit("town-alley-potted-plant-cluster", "PLB", X0 + 0.55, 0.03, ZF + 0.08, 0.0); K.kit("town-alley-potted-plant-cluster", "PSG", X0 + 3.05, 0.03, ZF + 0.08, 0.0)
+    K.kit("town-house-carport-gatepost-kit", "CP2", X0 + 5.55, 0.03, ZF + 1.1, 0.0, colparts=("Posts",), col=lambda p: col(*p), scale=0.96, loose=("RoofPanels",))   # 屋根の高さ 2.7 m（バルコニーとひさしの下）
+    K.kit("town-alley-potted-plant-cluster", "PLB", X0 + 0.55, 0.03, ZF + 0.08, 0.0, ratio=0.3, maxtex=128); K.kit("town-alley-potted-plant-cluster", "PSG", X0 + 3.05, 0.03, ZF + 0.08, 0.0, ratio=0.3, maxtex=128)
     floor_plane(X1 + 0.2, X1 + 3.0, ZB - 0.6, ZF, 0.03, GRASS, 3.0, "garden")
     K.kit("town-house-nameplate-intercom-panel", "GP", X0 + 0.2, 0.03, ZF + 5.4, 0.0, maxtex=512); col(X0 - 0.05, X0 + 0.45, ZF + 5.35, ZF + 5.85)
     INFO["park"] = [{"x": X0 + 4.2, "z": ZF + 3.4, "yaw": math.pi}, {"x": X0 + 6.9, "z": ZF + 3.4, "yaw": math.pi}]   # v315: カーポートの屋根の下
     INFO["size"] = [round(W + 4.2, 2), round(ZF + 6.2 - ZB + 1.0, 2)]; INFO["zfront"] = round(ZF + 6.0, 2); INFO["zfront0"] = round(ZF + 1.4, 2); INFO["zback"] = round(ZB - 0.8, 2); INFO["xmin"] = round(X0 - 0.6, 2); INFO["xmax"] = round(X1 + 3.2, 2)
-    INFO["cams"] = [((0, 3, ZF + 13), (-6, 0)), ((10, 6, ZF + 9), (-12, 45))]
+    INFO["cams"] = [((0, 3, ZF + 13), (-6, 0)), ((10, 6, ZF + 9), (-12, 45)), ((3, 3, ZB - 9), (-6, 180))]
 
 {"apt2": build_apt2, "apt5": build_apt5, "nagaya": build_nagaya, "house2": build_house2}[VAR]()
 
@@ -305,7 +305,9 @@ def finish_ao():
     for o in sc.objects: o.select_set(o == big)
     bpy.context.view_layer.objects.active = big; sc.cycles.samples = SAMPLES; sc.render.bake.margin = 4
     sc.world.light_settings.distance = 3.0
+    for o in K.NOSHADOW: o.hide_render = True   # 半透明の屋根は陰を落とさない
     bpy.ops.object.bake(type="AO", uv_layer="LM")
+    for o in K.NOSHADOW: o.hide_render = False
     px = np.array(img.pixels[:], dtype=np.float32).reshape(RES, RES, 4)[::-1, :, :3]
     px = np.clip(0.35 + 0.65 * px, 0, 1)   # 陰は強すぎないように（太陽と空の光はゲーム側）
     AOP = os.path.splitext(OUT)[0] + "_ao.jpg"; Image.fromarray((px * 255 + 0.5).astype(np.uint8)).save(AOP, quality=88)
