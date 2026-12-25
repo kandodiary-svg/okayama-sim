@@ -1326,13 +1326,14 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const basketTotal = () => basket.reduce((a, q) => a + q.p * q.n, 0);
 
   /* ---------- 店の一覧（コンビニ = data/shopfronts.json の店の看板、スーパー = data/poi.json） ---------- */
-  let SHOPS = null, shopsP = null, shopsBad = 0;
+  let SHOPS = null, shopsP = null, shopsBad = 0, shopsSf = null, shopsPoi = null;
   const CONV_RE = /LAWSON|ローソン|7-ELEVEN|セブン|FamilyMart|ファミリーマート|ミニストップ|デイリーヤマザキ|ヤマザキショップ|ポプラ|生活彩家|CircleK|サークルK/i;
   const SUP_SKIP = /たばこ店|クリーニング|岡山正宗|^岡ビル$|リョービ・プラッツ|パサージュ/;
   function loadShops(){
     if(shopsP) return shopsP;
     // v341: 読めなかった時は、間を空けて読み直す（以前は 1 度失敗すると、店・求人・病院が無い街のままだった）
-    shopsP = Promise.all([getJSON("data/shopfronts.json").catch(() => null), getJSON("data/poi.json").catch(() => null)]).then(([sf, poi]) => {
+    shopsP = Promise.all([shopsSf || getJSON("data/shopfronts.json").catch(() => null), shopsPoi || getJSON("data/poi.json").catch(() => null)]).then(([sf, poi]) => {
+      shopsSf = poi ? null : sf; shopsPoi = sf ? null : poi;      // 片方だけ読めた時は取っておき、足りない方だけ読み直す
       if(!sf || !poi) setTimeout(() => { shopsP = null; loadShops(); }, Math.min(60000, 5000 * ++shopsBad));
       const L = [];
       if(sf) for(const s of sf.items){ if(s.sv !== "conv" || !s.tx || !CONV_RE.test(s.tx)) continue;

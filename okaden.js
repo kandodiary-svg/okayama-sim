@@ -6344,13 +6344,14 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const basketTotal = () => basket.reduce((a, q) => a + q.p * q.n, 0);
 
   /* ---------- 店の一覧（コンビニ = data/shopfronts.json の店の看板、スーパー = data/poi.json） ---------- */
-  let SHOPS = null, shopsP = null, shopsBad = 0;
+  let SHOPS = null, shopsP = null, shopsBad = 0, shopsSf = null, shopsPoi = null;
   const CONV_RE = /LAWSON|ローソン|7-ELEVEN|セブン|FamilyMart|ファミリーマート|ミニストップ|デイリーヤマザキ|ヤマザキショップ|ポプラ|生活彩家|CircleK|サークルK/i;
   const SUP_SKIP = /たばこ店|クリーニング|岡山正宗|^岡ビル$|リョービ・プラッツ|パサージュ/;
   function loadShops(){
     if(shopsP) return shopsP;
     // v341: 読めなかった時は、間を空けて読み直す（以前は 1 度失敗すると、店・求人・病院が無い街のままだった）
-    shopsP = Promise.all([getJSON("data/shopfronts.json").catch(() => null), getJSON("data/poi.json").catch(() => null)]).then(([sf, poi]) => {
+    shopsP = Promise.all([shopsSf || getJSON("data/shopfronts.json").catch(() => null), shopsPoi || getJSON("data/poi.json").catch(() => null)]).then(([sf, poi]) => {
+      shopsSf = poi ? null : sf; shopsPoi = sf ? null : poi;      // 片方だけ読めた時は取っておき、足りない方だけ読み直す
       if(!sf || !poi) setTimeout(() => { shopsP = null; loadShops(); }, Math.min(60000, 5000 * ++shopsBad));
       const L = [];
       if(sf) for(const s of sf.items){ if(s.sv !== "conv" || !s.tx || !CONV_RE.test(s.tx)) continue;
@@ -8193,10 +8194,10 @@ const NavRoad = (() => {
   }
   function lenOf(R){ let L = 0; const P = R.path; if(P.length === 1) return R.goal.s - R.start.s; for(let k = 0; k < P.length; k++) L += k === 0 ? X.len[P[0]] - R.start.s : k === P.length - 1 ? R.goal.s : X.len[P[k]]; return L; }
   /* v341: ファイルだけ先に取っておく（車のモードの起動の時。展開と組み立ては load で） */
-  let raw = null; function prefetch(){ if(!raw && !loading){ raw = fetchPacked("navroad.bin"); raw.catch(() => {}); } }
-  function load(){ if(rdy) return Promise.resolve(true); if(loading) return loading;
+  let raw = null, tLoad = 0; function prefetch(){ if(!raw && !loading){ raw = fetchPacked("navroad.bin"); raw.catch(() => {}); } }
+  function load(){ if(rdy) return Promise.resolve(true); if(loading) return loading; tLoad = performance.now();
     loading = (raw || fetchPacked("navroad.bin")).then((b) => { raw = null; return decodeSlow(JSON.parse(new TextDecoder().decode(b))); }).catch((e) => { console.warn("navroad", e); failed = true; return false; }); return loading; }
-  return { load, prefetch, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, best, timeOf, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return rdy; }, get failed(){ return failed; }, get X(){ return rdy ? X : null; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
+  return { load, prefetch, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, best, timeOf, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return rdy; }, get failed(){ return failed; }, /* 頼んでから 8 秒たっても読めていない: 待たずに車線のつながりで進める */ get late(){ return !rdy && tLoad > 0 && performance.now() - tLoad > 8000; }, get X(){ return rdy ? X : null; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
 })();
 /* ---------------- 車のナビ（車・トラック・タクシー・配達・バイク・生活モードの自分の車）----------------
    v41.10 で追加。v336 で道探し・案内・画面を作り直し、app.js からこのファイルへ分けた。
@@ -8644,7 +8645,7 @@ const Nav = (() => {
   /* ================= 目的地の設定・解除 ================= */
   function setTarget(t, src, opt){
     opt = opt || {}; NavRoad.load();
-    st.target = { x: t.x, z: t.z, name: t.name || "目的地", r: t.r || 40, kind: t.kind || "" }; st.src = src || "user"; st.R = null; st.prog = 0; st.mi = 0; st.state = "routing"; st.fail = false; st.tPlan = -99; st.arrT = 0; st.dirty = true; st.quiet = !!opt.quiet; st.first = true; st.waitR = 0; st.tmp = false; st.mode = opt.mode || "std"; st.hist = [];
+    st.target = { x: t.x, z: t.z, name: t.name || "目的地", r: t.r || 40, kind: t.kind || "" }; st.src = src || "user"; st.R = null; st.prog = 0; st.mi = 0; st.state = "routing"; st.fail = false; st.tPlan = -99; st.arrT = 0; st.dirty = true; st.quiet = !!opt.quiet; st.first = true; st.tmp = false; st.mode = opt.mode || "std"; st.hist = [];
     if(src !== "auto" && Prefs && Prefs.setM) pushRecent(st.target);
     ui.show(true);
   }
@@ -8728,7 +8729,7 @@ const Nav = (() => {
     if(!st.target){ ui.show(false); return; }
     // 検索（初回・外れた時）。道の地図を読んでいる間は待つ（読めなければ、車線のつながりで探す）
     // v341: 道の地図が 8 秒たっても読めない時は、車線のつながりで先に案内を始め、読めたら探し直す（以前は届くまで案内が始まらなかった）
-    if(st.state === "routing" && Traffic.ready){ st.waitR += step; const rd = NavRoad.ready || NavRoad.failed; if(rd || st.waitR > 8){ st.tmp = !rd; doPlan(st.first ? "init" : "re"); st.first = false; } }
+    if(st.state === "routing" && Traffic.ready){ const rd = NavRoad.ready || NavRoad.failed; if(rd || NavRoad.late){ st.tmp = !rd; doPlan(st.first ? "init" : "re"); st.first = false; } }
     else if(st.tmp && NavRoad.ready){ st.tmp = false; doPlan("re"); }
     if(st.fail && S.t - st.tPlan > 12 && NavRoad.ready && Math.hypot(m.x - (st.failX || 0), m.z - (st.failZ || 0)) > 40){ st.failX = m.x; st.failZ = m.z; st.quiet = true; doPlan("init"); }      // 見つからなかった時は、動いてからもう一度探す
     if(st.R && st.state !== "arrived"){
@@ -8790,12 +8791,12 @@ const Nav = (() => {
   }
   function usePOI(j){ POI = j; buildIndex(); junctions(); ui.poiReady(); }
   /* v341: 読めなかった時（失敗、または返事が来ないまま）は、間を空けて何度でも読み直す。以前は 1 度失敗すると、地点が空のままだった（検索・タクシーが使えない） */
-  let poiFails = 0, poiTm = 0, poiRun = 0;
+  let poiFails = 0, poiTm = 0, poiRun = 0;      // poiFails = 失敗の数（遅いだけの時は数えない）
   function loadPOI(){
     if(POI) return; const id = ++poiRun; clearTimeout(poiTm);
-    const again = (ms) => { clearTimeout(poiTm); poiTm = setTimeout(loadPOI, ms); }, bad = () => { poiFails++; };
-    poiTm = setTimeout(() => { if(!POI && id === poiRun){ bad(); loadPOI(); } }, 30000 * (1 + Math.min(3, poiFails)));      // 返事が来ない（前の読み込みも生かしておき、先に届いた方を使う）
-    getJSON("data/poi.json").then((j) => { if(POI) return; clearTimeout(poiTm); usePOI(j); }).catch((e) => { if(POI || id !== poiRun) return; console.warn("poi", e); bad(); again(Math.min(60000, 4000 * poiFails)); });
+    const again = (ms) => { clearTimeout(poiTm); poiTm = setTimeout(loadPOI, ms); };
+    poiTm = setTimeout(() => { if(!POI && id === poiRun) loadPOI(); }, 30000 * Math.min(4, id));      // 返事が来ない（前の読み込みも生かしておき、先に届いた方を使う）
+    getJSON("data/poi.json").then((j) => { if(POI) return; clearTimeout(poiTm); usePOI(j); }).catch((e) => { if(POI || id !== poiRun) return; console.warn("poi", e); poiFails++; again(Math.min(60000, 4000 * poiFails)); });
   }
   /* v336: 交差点の名前でも探せるようにする（OSM の信号の名前。同じ名前は真ん中の 1 つにまとめる） */
   let jnDone = false;
@@ -30898,7 +30899,9 @@ function uiNotice(msg){ let el=$("ui-notice"); if(!el){ el=document.createElemen
   el.textContent=msg+"（タップで閉じる）"; el.style.display="block"; }
 /* v341: 始める時に要るデータが無かった。モードのページ（play.html）ではメニューも運転の画面も出ないまま止まっていたので、
    1 回は自動で読み込み直し、それでも駄目なら「再読み込み」のボタンを出す（起動の失敗と同じ扱い）。メニューのページでは今まで通りの知らせ */
-function startFail(msg,more){ if(PAGE==="play") Boot.fail(msg,null,true); else uiNotice(msg+(more||"")); }
+function startFail(msg,more){ if(PAGE!=="play"){ uiNotice(msg+(more||"")); return; }
+  let auto=false; try{ auto=sessionStorage.getItem("okaden.startfail")!==msg; sessionStorage.setItem("okaden.startfail",msg); }catch(e){}   // 自動の読み直しは同じ失敗に 1 回だけ（何度も繰り返さない）
+  Boot.fail(msg,null,auto); }
 // v92: 前回の選択に戻す（路線・種類・時刻・車両）
 function restoreJRPick(o){ if(!o || !JRSEL) return; const w=$("jr-routes"); if(!w) return;
   if(o.t!=null) JRSEL.wantT=o.t; if(o.typ) JRSEL.wantTyp=o.typ;
@@ -35845,18 +35848,18 @@ const Quest = (() => {
      v336 で道の地図（navroad.bin）を「車で走り始めてから読む」ようにしたため、起動の直後に 1 回だけ始めるタクシー営業は必ず間に合わず、
      「少し待ってからもう一度お試しください」のまま始まらなかった（始め直すボタンも無い）。
      待つのをやめる時: 本人が「やめる」、メニューへ戻る、別の乗り物に変える（どれも end() か S.mode で分かる） */
-  const SOFT = 8000;      // 無くても始められる物（道の地図・配達先の一覧）を待つ長さ
-  const hold = { d: null, seed: undefined, t0: 0, tm: 0 };
+  const SOFT = 8000;      // 無くても始められる物（配達先の一覧）を待つ長さ。道の地図は NavRoad.late（頼んでから 8 秒）
+  const hold = { d: null, seed: undefined, t0: 0, tm: 0, re: -1e9 };
   function lack(d0, ms){   // 足りない物（無ければ ""）
     if(d0.shift){
       if(!Traffic.ready) return "lanes";      // 車線は起動の時にだけ読む。ここで無ければ読み込みに失敗している
       if(!(NavRoad.ready || NavRoad.failed)) NavRoad.load();
       if(!Nav.POI) return "poi";
-      return NavRoad.ready || NavRoad.failed || ms > SOFT ? "" : "road";      // 道の地図が遅い時は、車線のつながりで案内する形で先に始める
+      return NavRoad.ready || NavRoad.failed || NavRoad.late ? "" : "road";      // 道の地図が遅い時は、車線のつながりで案内する形で先に始める
     }
     return d0.gen && !sitesDone && ms <= SOFT ? "sites" : "";
   }
-  function unhold(){ if(!hold.d) return; hold.d = null; clearInterval(hold.tm); const w = el("qwait"); if(w) w.classList.remove("on"); }
+  function unhold(){ if(!hold.d) return; hold.d = null; clearInterval(hold.tm); const w = el("qwait"); if(w) w.className = "qwait"; }
   function holdOn(d0, seed){ unhold(); hold.d = d0; hold.seed = seed; hold.t0 = performance.now(); hold.tm = setInterval(holdTick, 150); holdTick(); }
   function holdTick(){
     const d0 = hold.d; if(!d0) return;
@@ -35872,13 +35875,14 @@ const Quest = (() => {
       w.innerHTML = '<b id="qw-ttl"></b><p id="qw-txt"></p><div class="qbar"><i></i></div><div class="qw-b"><button type="button" id="qw-go"></button><button type="button" id="qw-no">やめる</button></div>';
       document.body.appendChild(w);
       el("qw-no").addEventListener("click", () => { const t = hold.d && (hold.d.shift || hold.d.id === "car_taxi"); end(); if(t) Car.setTaxi(""); });      // 営業をやめた時と同じく、自分の車に戻す
-      el("qw-go").addEventListener("click", () => { if(hold.d && lack(hold.d, 0) === "lanes") location.reload(); else Nav.reloadPOI(); }); }
+      el("qw-go").addEventListener("click", () => { if(hold.d && lack(hold.d, 0) === "lanes") location.reload(); else if(performance.now() - hold.re > 2500){ hold.re = performance.now(); Nav.reloadPOI(); holdTick(); } }); }
     const bad = l === "lanes" || (l === "poi" && Nav.poiFails > 0), set = (id, t) => { const e = el(id); if(e.textContent !== t) e.textContent = t; };
     set("qw-ttl", d0.name + (l === "lanes" ? "を始められません" : "の準備中"));
     set("qw-txt", l === "lanes" ? "車線のデータを読み込めませんでした。通信を確かめて、ページを読み込み直してください。"
+      : l === "poi" && performance.now() - hold.re < 2500 ? "読み直しています…"
       : bad ? "地点のデータを読み込めませんでした。自動で読み直しています。つながったら、そのまま始まります。"
       : ms > 15000 ? "読み込みに時間がかかっています。終わったら、自動で始まります。" : "データを読み込んでいます。終わったら、自動で始まります。");
-    const g = el("qw-go"); g.style.display = bad ? "" : "none"; set("qw-go", l === "lanes" ? "読み込み直す" : "今すぐ読み直す");
+    const g = el("qw-go"); g.style.display = bad || (l === "poi" && ms > 15000) ? "" : "none"; set("qw-go", l === "lanes" ? "読み込み直す" : "今すぐ読み直す");
     w.classList.toggle("bad", bad); w.classList.toggle("stop", l === "lanes"); w.classList.add("on");
   }
   function begin(id, seed){

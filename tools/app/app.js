@@ -21533,7 +21533,9 @@ function uiNotice(msg){ let el=$("ui-notice"); if(!el){ el=document.createElemen
   el.textContent=msg+"（タップで閉じる）"; el.style.display="block"; }
 /* v341: 始める時に要るデータが無かった。モードのページ（play.html）ではメニューも運転の画面も出ないまま止まっていたので、
    1 回は自動で読み込み直し、それでも駄目なら「再読み込み」のボタンを出す（起動の失敗と同じ扱い）。メニューのページでは今まで通りの知らせ */
-function startFail(msg,more){ if(PAGE==="play") Boot.fail(msg,null,true); else uiNotice(msg+(more||"")); }
+function startFail(msg,more){ if(PAGE!=="play"){ uiNotice(msg+(more||"")); return; }
+  let auto=false; try{ auto=sessionStorage.getItem("okaden.startfail")!==msg; sessionStorage.setItem("okaden.startfail",msg); }catch(e){}   // 自動の読み直しは同じ失敗に 1 回だけ（何度も繰り返さない）
+  Boot.fail(msg,null,auto); }
 // v92: 前回の選択に戻す（路線・種類・時刻・車両）
 function restoreJRPick(o){ if(!o || !JRSEL) return; const w=$("jr-routes"); if(!w) return;
   if(o.t!=null) JRSEL.wantT=o.t; if(o.typ) JRSEL.wantTyp=o.typ;
@@ -26480,18 +26482,18 @@ const Quest = (() => {
      v336 で道の地図（navroad.bin）を「車で走り始めてから読む」ようにしたため、起動の直後に 1 回だけ始めるタクシー営業は必ず間に合わず、
      「少し待ってからもう一度お試しください」のまま始まらなかった（始め直すボタンも無い）。
      待つのをやめる時: 本人が「やめる」、メニューへ戻る、別の乗り物に変える（どれも end() か S.mode で分かる） */
-  const SOFT = 8000;      // 無くても始められる物（道の地図・配達先の一覧）を待つ長さ
-  const hold = { d: null, seed: undefined, t0: 0, tm: 0 };
+  const SOFT = 8000;      // 無くても始められる物（配達先の一覧）を待つ長さ。道の地図は NavRoad.late（頼んでから 8 秒）
+  const hold = { d: null, seed: undefined, t0: 0, tm: 0, re: -1e9 };
   function lack(d0, ms){   // 足りない物（無ければ ""）
     if(d0.shift){
       if(!Traffic.ready) return "lanes";      // 車線は起動の時にだけ読む。ここで無ければ読み込みに失敗している
       if(!(NavRoad.ready || NavRoad.failed)) NavRoad.load();
       if(!Nav.POI) return "poi";
-      return NavRoad.ready || NavRoad.failed || ms > SOFT ? "" : "road";      // 道の地図が遅い時は、車線のつながりで案内する形で先に始める
+      return NavRoad.ready || NavRoad.failed || NavRoad.late ? "" : "road";      // 道の地図が遅い時は、車線のつながりで案内する形で先に始める
     }
     return d0.gen && !sitesDone && ms <= SOFT ? "sites" : "";
   }
-  function unhold(){ if(!hold.d) return; hold.d = null; clearInterval(hold.tm); const w = el("qwait"); if(w) w.classList.remove("on"); }
+  function unhold(){ if(!hold.d) return; hold.d = null; clearInterval(hold.tm); const w = el("qwait"); if(w) w.className = "qwait"; }
   function holdOn(d0, seed){ unhold(); hold.d = d0; hold.seed = seed; hold.t0 = performance.now(); hold.tm = setInterval(holdTick, 150); holdTick(); }
   function holdTick(){
     const d0 = hold.d; if(!d0) return;
@@ -26507,13 +26509,14 @@ const Quest = (() => {
       w.innerHTML = '<b id="qw-ttl"></b><p id="qw-txt"></p><div class="qbar"><i></i></div><div class="qw-b"><button type="button" id="qw-go"></button><button type="button" id="qw-no">やめる</button></div>';
       document.body.appendChild(w);
       el("qw-no").addEventListener("click", () => { const t = hold.d && (hold.d.shift || hold.d.id === "car_taxi"); end(); if(t) Car.setTaxi(""); });      // 営業をやめた時と同じく、自分の車に戻す
-      el("qw-go").addEventListener("click", () => { if(hold.d && lack(hold.d, 0) === "lanes") location.reload(); else Nav.reloadPOI(); }); }
+      el("qw-go").addEventListener("click", () => { if(hold.d && lack(hold.d, 0) === "lanes") location.reload(); else if(performance.now() - hold.re > 2500){ hold.re = performance.now(); Nav.reloadPOI(); holdTick(); } }); }
     const bad = l === "lanes" || (l === "poi" && Nav.poiFails > 0), set = (id, t) => { const e = el(id); if(e.textContent !== t) e.textContent = t; };
     set("qw-ttl", d0.name + (l === "lanes" ? "を始められません" : "の準備中"));
     set("qw-txt", l === "lanes" ? "車線のデータを読み込めませんでした。通信を確かめて、ページを読み込み直してください。"
+      : l === "poi" && performance.now() - hold.re < 2500 ? "読み直しています…"
       : bad ? "地点のデータを読み込めませんでした。自動で読み直しています。つながったら、そのまま始まります。"
       : ms > 15000 ? "読み込みに時間がかかっています。終わったら、自動で始まります。" : "データを読み込んでいます。終わったら、自動で始まります。");
-    const g = el("qw-go"); g.style.display = bad ? "" : "none"; set("qw-go", l === "lanes" ? "読み込み直す" : "今すぐ読み直す");
+    const g = el("qw-go"); g.style.display = bad || (l === "poi" && ms > 15000) ? "" : "none"; set("qw-go", l === "lanes" ? "読み込み直す" : "今すぐ読み直す");
     w.classList.toggle("bad", bad); w.classList.toggle("stop", l === "lanes"); w.classList.add("on");
   }
   function begin(id, seed){

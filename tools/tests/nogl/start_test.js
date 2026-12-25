@@ -7,12 +7,12 @@ const { spawn } = require("child_process");
 const taxi = "Taxi.T.on", ship = "Quest.on&&Quest.Q.def.id", bad = { "poi.json": { fail: 999 } };
 const T = {
   taxi:   { why: "普通の回線: 読み込み画面が終わった時には、もう始まっている", at: [[0, taxi, true], [3, "Quest.waiting", ""]] },
-  road:   { why: "道の地図（navroad.bin）の返事が来ない: 8 秒で始まり、案内も車線のつながりで出る。届いたら探し直す", net: { "navroad.bin": { rel: 15 } },
-            at: [[1, "[Taxi.T.on,Quest.waiting]", [false, "car_taxishift"]], [11, taxi, true], [12, "for(let i=0;i<220;i++)Nav.tick(0.05);[Nav.st.state,Nav.st.tmp,!!Nav.route]", ["guide", true, true]], [22, "for(let i=0;i<20;i++)Nav.tick(0.05);[NavRoad.ready,Nav.st.tmp,!!Nav.route.path]", [true, false, true]]] },
+  road:   { why: "道の地図（navroad.bin）の返事が来ない: 待たずに始まり、案内も車線のつながりで出る。届いたら探し直す", net: { "navroad.bin": { rel: 15 } },
+            at: [[9, taxi, true], [10, "for(let i=0;i<220;i++)Nav.tick(0.05);[Nav.st.state,Nav.st.tmp,!!Nav.route]", ["guide", true, true]], [22, "for(let i=0;i<20;i++)Nav.tick(0.05);[NavRoad.ready,Nav.st.tmp,!!Nav.route.path]", [true, false, true]]] },
   roadng: { why: "道の地図が読めない: 待たずに始まる", net: { "navroad.bin": { fail: 999 } }, at: [[9, taxi, true]] },
   poi:    { why: "地点（poi.json）が遅れて届く: 届いたら自動で始まる", net: { "poi.json": { rel: 4 } }, at: [[1, "[Taxi.T.on,Quest.waiting]", [false, "car_taxishift"]], [7, "[Taxi.T.on,document.getElementById('qwait').className]", [true, "qwait"]]] },
   quit:   { why: "地点が読めない: 自動で読み直し続け、「やめる」を押した後は、読めても始まらない", net: bad,
-            at: [[2, "[Nav.poiFails>0,document.getElementById('qwait').className]", [true, "qwait bad on"]], [3, "document.getElementById('qw-no').click();Quest.waiting", ""], [4, "Nav.usePOI({p:[],taxi:[],cats:[]});1", 1], [7, "[Taxi.T.on,Nav.src,S.mode]", [false, "", "car"]]] },
+            at: [[2, "[Nav.poiFails>0,document.getElementById('qwait').className]", [true, "qwait on bad"]], [3, "document.getElementById('qw-no').click();Quest.waiting", ""], [4, "Nav.usePOI({p:[],taxi:[],cats:[]});1", 1], [7, "[Taxi.T.on,Nav.src,S.mode]", [false, "", "car"]]] },
   modesw: { why: "待っている間に別の乗り物へ替えたら、始まらない", net: { "poi.json": { rel: 4 } }, at: [[2, "S.mode='bus';1", 1], [3, "S.mode='car';Quest.waiting", ""], [7, "[!!Nav.POI,Taxi.T.on]", [true, false]]] },
   pause:  { why: "一時停止の間は始めず、再開したら始まる", net: { "poi.json": { rel: 3 } }, at: [[1, "Pause.set(true);Pause.on", true], [6, "const r=[Taxi.T.on,Quest.waiting];Pause.set(false);r", [false, "car_taxishift"]], [8, taxi, true]] },
   lanes:  { why: "車線が読めない: 始められない理由と「読み込み直す」を出す", net: { "traffic.json": { fail: 999 } }, at: [[2, "[Taxi.T.on,document.getElementById('qwait').className,document.getElementById('qw-go').textContent]", [false, "qwait bad stop on", "読み込み直す"]]] },

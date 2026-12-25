@@ -444,7 +444,7 @@ const Nav = (() => {
   /* ================= 目的地の設定・解除 ================= */
   function setTarget(t, src, opt){
     opt = opt || {}; NavRoad.load();
-    st.target = { x: t.x, z: t.z, name: t.name || "目的地", r: t.r || 40, kind: t.kind || "" }; st.src = src || "user"; st.R = null; st.prog = 0; st.mi = 0; st.state = "routing"; st.fail = false; st.tPlan = -99; st.arrT = 0; st.dirty = true; st.quiet = !!opt.quiet; st.first = true; st.waitR = 0; st.tmp = false; st.mode = opt.mode || "std"; st.hist = [];
+    st.target = { x: t.x, z: t.z, name: t.name || "目的地", r: t.r || 40, kind: t.kind || "" }; st.src = src || "user"; st.R = null; st.prog = 0; st.mi = 0; st.state = "routing"; st.fail = false; st.tPlan = -99; st.arrT = 0; st.dirty = true; st.quiet = !!opt.quiet; st.first = true; st.tmp = false; st.mode = opt.mode || "std"; st.hist = [];
     if(src !== "auto" && Prefs && Prefs.setM) pushRecent(st.target);
     ui.show(true);
   }
@@ -528,7 +528,7 @@ const Nav = (() => {
     if(!st.target){ ui.show(false); return; }
     // 検索（初回・外れた時）。道の地図を読んでいる間は待つ（読めなければ、車線のつながりで探す）
     // v341: 道の地図が 8 秒たっても読めない時は、車線のつながりで先に案内を始め、読めたら探し直す（以前は届くまで案内が始まらなかった）
-    if(st.state === "routing" && Traffic.ready){ st.waitR += step; const rd = NavRoad.ready || NavRoad.failed; if(rd || st.waitR > 8){ st.tmp = !rd; doPlan(st.first ? "init" : "re"); st.first = false; } }
+    if(st.state === "routing" && Traffic.ready){ const rd = NavRoad.ready || NavRoad.failed; if(rd || NavRoad.late){ st.tmp = !rd; doPlan(st.first ? "init" : "re"); st.first = false; } }
     else if(st.tmp && NavRoad.ready){ st.tmp = false; doPlan("re"); }
     if(st.fail && S.t - st.tPlan > 12 && NavRoad.ready && Math.hypot(m.x - (st.failX || 0), m.z - (st.failZ || 0)) > 40){ st.failX = m.x; st.failZ = m.z; st.quiet = true; doPlan("init"); }      // 見つからなかった時は、動いてからもう一度探す
     if(st.R && st.state !== "arrived"){
@@ -590,12 +590,12 @@ const Nav = (() => {
   }
   function usePOI(j){ POI = j; buildIndex(); junctions(); ui.poiReady(); }
   /* v341: 読めなかった時（失敗、または返事が来ないまま）は、間を空けて何度でも読み直す。以前は 1 度失敗すると、地点が空のままだった（検索・タクシーが使えない） */
-  let poiFails = 0, poiTm = 0, poiRun = 0;
+  let poiFails = 0, poiTm = 0, poiRun = 0;      // poiFails = 失敗の数（遅いだけの時は数えない）
   function loadPOI(){
     if(POI) return; const id = ++poiRun; clearTimeout(poiTm);
-    const again = (ms) => { clearTimeout(poiTm); poiTm = setTimeout(loadPOI, ms); }, bad = () => { poiFails++; };
-    poiTm = setTimeout(() => { if(!POI && id === poiRun){ bad(); loadPOI(); } }, 30000 * (1 + Math.min(3, poiFails)));      // 返事が来ない（前の読み込みも生かしておき、先に届いた方を使う）
-    getJSON("data/poi.json").then((j) => { if(POI) return; clearTimeout(poiTm); usePOI(j); }).catch((e) => { if(POI || id !== poiRun) return; console.warn("poi", e); bad(); again(Math.min(60000, 4000 * poiFails)); });
+    const again = (ms) => { clearTimeout(poiTm); poiTm = setTimeout(loadPOI, ms); };
+    poiTm = setTimeout(() => { if(!POI && id === poiRun) loadPOI(); }, 30000 * Math.min(4, id));      // 返事が来ない（前の読み込みも生かしておき、先に届いた方を使う）
+    getJSON("data/poi.json").then((j) => { if(POI) return; clearTimeout(poiTm); usePOI(j); }).catch((e) => { if(POI || id !== poiRun) return; console.warn("poi", e); poiFails++; again(Math.min(60000, 4000 * poiFails)); });
   }
   /* v336: 交差点の名前でも探せるようにする（OSM の信号の名前。同じ名前は真ん中の 1 つにまとめる） */
   let jnDone = false;
