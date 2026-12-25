@@ -1,6 +1,7 @@
 # 出典
 
 - `*_1k.jpg`: Poly Haven（CC0 1.0）https://polyhaven.com/license
+- `fg_*`（このフォルダと `textures/fg_*`）: Free Game 3D Assets https://3d.freegameui.net/ （CC0 1.0）。古びたアスファルト・コンクリート平板・バーナー仕上げの花崗岩の材質、マンホールのふた 4 種・ふたの縁の砂汚れ・ひび 2 種・「止まれ」の字・室外機の垂れ跡・外壁の雨だれのデカールを、1024 px 以下に縮めて使用（v319）。配布元によると生成 AI で作られた素材を含むことがある
 - `tools/app/stakit.js` の一部は tokyo-platform（https://github.com/norio/tokyo-platform ）を書き換えたもの。そのライセンス:
 
 ```

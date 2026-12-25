@@ -15,10 +15,10 @@ const NavRoad = (() => {
     mid:   { k: [2.1, 1.75, 1.0, 1.0, 1.0, 1.0], nar: 1.2, tn: 1.0, dist: 0.2 },       // おすすめが最短より 2 割以上長い時の、間の案（best が使う。画面には出さない）
     short: { k: [1.25, 1.1, 1.0, 1.0, 1.0, 1.0], nar: 1.12, tn: 0.6, dist: 0.2 },      // 距離優先
     wide:  { k: [5.0, 4.0, 1.25, 1.1, 1.0, 1.0], nar: 1.5, tn: 1.5, dist: 0.04 } };    // 広い道優先
-  /* 読み込みは区切りながら進める（車を出した直後に 0.3 秒ほど止まらないように）。decode は一気に（試験用） */
+  /* 読み込みは区切りながら進める（車を出した直後に 0.3 秒ほど止まらないように）。v345: 読み込み画面の間は大きく区切って早く終える（コマの遅い PC では、5ms ずつだと何十秒もかかっていた）。decode は一気に（試験用） */
   let rdy = false;
   function decode(j){ rdy = false; const it = decodeG(j); while(!it.next().done); return true; }
-  function decodeSlow(j){ rdy = false; const it = decodeG(j); return new Promise((ok, ng) => { const go = () => { try { const t = performance.now(); while(performance.now() - t < 5) if(it.next().done){ ok(true); return; } setTimeout(go, 12); } catch(e){ ng(e); } }; go(); }); }
+  function decodeSlow(j){ rdy = false; const it = decodeG(j); return new Promise((ok, ng) => { const go = () => { try { const t = performance.now(), n = window.__playReady ? 5 : 40; while(performance.now() - t < n) if(it.next().done){ ok(true); return; } setTimeout(go, 12); } catch(e){ ng(e); } }; go(); }); }
   function* decodeG(j){
     D = j; NN = j.id.length; NE = j.e.length; nx = new Float32Array(NN); nz = new Float32Array(NN); let x = 0, z = 0;
     for(let i = 0; i < NN; i++){ x += j.xy[i * 2]; z += j.xy[i * 2 + 1]; nx[i] = x / 10; nz[i] = z / 10; }
@@ -168,7 +168,9 @@ const NavRoad = (() => {
     if(far ? lm < la * 0.9 : (lm < la * 0.97 && tm < ta - 15) || (tm < ta - 30 && lm < la * 1.01)) return M; return A;
   }
   function lenOf(R){ let L = 0; const P = R.path; if(P.length === 1) return R.goal.s - R.start.s; for(let k = 0; k < P.length; k++) L += k === 0 ? X.len[P[0]] - R.start.s : k === P.length - 1 ? R.goal.s : X.len[P[k]]; return L; }
-  function load(){ if(rdy) return Promise.resolve(true); if(loading) return loading;
-    loading = fetchPacked("navroad.bin").then((b) => { return decodeSlow(JSON.parse(new TextDecoder().decode(b))); }).catch((e) => { console.warn("navroad", e); failed = true; return false; }); return loading; }
-  return { load, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, best, timeOf, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return rdy; }, get failed(){ return failed; }, get X(){ return rdy ? X : null; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
+  /* v345: ファイルだけ先に取っておく（車のモードの起動の時。展開と組み立ては load で） */
+  let raw = null, tLoad = 0; function prefetch(){ if(!raw && !loading){ raw = fetchPacked("navroad.bin"); raw.catch(() => {}); } }
+  function load(){ if(rdy) return Promise.resolve(true); if(loading) return loading; tLoad = performance.now();
+    loading = (raw || fetchPacked("navroad.bin")).then((b) => { raw = null; return decodeSlow(JSON.parse(new TextDecoder().decode(b))); }).catch((e) => { console.warn("navroad", e); failed = true; return false; }); return loading; }
+  return { load, prefetch, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, best, timeOf, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return rdy; }, get failed(){ return failed; }, /* 頼んでから 8 秒たっても読めていない: 待たずに車線のつながりで進める */ get late(){ return !rdy && tLoad > 0 && performance.now() - tLoad > 8000; }, get X(){ return rdy ? X : null; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
 })();
