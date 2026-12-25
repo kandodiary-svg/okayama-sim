@@ -29284,7 +29284,7 @@ const Walk=(()=>{
     yield "広域鉄道を準備中…"; yield* addYosanLocalsSteps();
     yield* scheduleCopiesSteps();
     tramParkOff();
-    if(BW){ yield "時刻表どおりのバスを準備中…"; BW.prime(); }
+    if(BW){ for(const op of ["okaden","ryobi","chutetsu"]) if(!busWarm.has(op)){ busWarm.add(op); yield "時刻表どおりのバスを準備中…"; BusKit.warm(op); } yield "時刻表どおりのバスを準備中…"; BW.prime(); }
     watchJXBoards();
   }
   /* v74: 時刻表どおりの間隔で走らせる。昼間の運転間隔（秒）: 岡電 東山線 6 分・清輝橋線 8 分、両備バス 西大寺線 12 分、
@@ -30805,16 +30805,17 @@ const Walk=(()=>{
     if(BW){ const q=BusTT.near(W.x,W.z,45).find(q=>BusTT.next(q.s.id,undefined,1).length||q.s.stand), p=q&&BW.stopPos(q.s.k); if(p){ const d=Math.hypot(W.x-p.x,W.z-p.z); if(Math.abs((W.y||0)-Car.hAt(p.x,p.z))<4 && (!best||d<best.d)) best={d,s:{name:q.s.name,entry:{x:p.x,z:p.z,y:W.y}},bw:q.s}; } }
     // v92: JR の駅ののりば（時刻表どおりの便）
     for(const sp of JW.spots){ const d=near(W,sp.entry); if(Math.abs((W.y||0)-(sp.entry.y||0))>(sp.name==="岡山"?4:12)) continue; if(!best||d<best.d) best={d,s:sp,jr:true}; }
+    if(BW && !(best&&best.jr)) for(const k of [11,12]){ const p=BusPlaza.pole(k), d=Math.hypot(W.x-p.x,W.z-p.z); if(d<20 && Math.abs((W.y||0)-Car.hAt(p.x,p.z))<4 && (!best||d<best.d+0.5)) best={d,s:{name:"岡山駅",entry:{x:p.x,z:p.z,y:W.y}},uno:k}; }   // v334: 宇野バスののりば（時刻の公開データが無い）
     if(!best || best.d>(best.jr&&best.s.name==="岡山"?30:45)) return null;
     const extra=!best.jr && JW.spots.filter(s=>s.name===best.s.name && near(s.entry,best.s.entry)<16 && Math.abs(s.entry.y-best.s.entry.y)<3)
       .sort((a,b)=>near(W,a.entry)-near(W,b.entry))[0];
     if(extra) best={s:extra,jr:true,d:near(W,extra.entry)};
     const groups=[];
-    const bws=BW?(best.bw&&best.bw.stand?[best.bw]:BusTT.near(best.s.entry.x,best.s.entry.z,160).filter(q=>!q.s.stand&&(q.d<32||q.s.name===best.s.name)).map(q=>q.s)):[];
-    for(const l of services){ if(l.copy || l.jw || l.bw) continue; for(let j=0;j<l.stops.length-1;j++){ const s=l.stops[j]; if(!s.entry || s.turn) continue; if(best.bw&&best.bw.stand&&l.kind!=="bus") continue;
+    const bws=BW?(best.uno?[]:best.bw&&best.bw.stand?[best.bw]:BusTT.near(best.s.entry.x,best.s.entry.z,160).filter(q=>!q.s.stand&&(q.d<32||q.s.name===best.s.name)).map(q=>q.s)):[];
+    for(const l of services){ if(l.copy || l.jw || l.bw) continue; for(let j=0;j<l.stops.length-1;j++){ const s=l.stops[j]; if(!s.entry || s.turn) continue; if(best.bw&&best.bw.stand || best.uno&&(l.kind!=="bus"||best.uno!==11||Math.hypot(s.entry.x-best.s.entry.x,s.entry.z-best.s.entry.z)>9)) continue;
       const d=near(s.entry,best.s.entry); if(d<35 || (s.name===best.s.name && d<160)){ if(groups.some(g=>g.l===l && (g.l.stops[g.j].dest===s.dest))) continue; groups.push({l,j}); if(!l.loop) break; } } }
     if(best && best.jr) return {name:best.s.name+(best.s.name==="岡山"?"（"+[...new Set(JW.spots.filter(q=>q.name==="岡山" && ISL[q.face]===ISL[best.s.face]).map(q=>({A1:"1・2",B3:"3",B4:"4",C7:"7",C8:"8",D9:"9",D10:"10",E22:"21・22",W23:"23・24"})[q.face]))].sort((a,b)=>parseInt(a)-parseInt(b)).join("・")+"番のりば）":""),d:best.d,jr:best.s,groups};
-    return {name:best.bw&&best.bw.stand?"岡山駅東口 "+best.bw.stand+"番のりば":best.s.name,d:best.d,groups,bws};
+    const st=best.uno||best.bw&&best.bw.stand; return {name:st?"岡山駅東口 "+st+"番のりば":best.s.name,d:best.d,groups,bws,uno:best.uno};
   }
   // v90: 「あと何分」は表示している時刻（分）どうしの差（以前は秒を切り上げて、18:03発が「あと4分」になっていた）
   const minOf=(sec)=>{ const now=S.clock||0; return Math.max(0,Math.floor((now+sec)/60)-Math.floor(now/60)); };
@@ -30859,10 +30860,11 @@ const Walk=(()=>{
     let bwNote="";
     if(B.bws&&B.bws.length){ const ids=B.bws.map(s=>s.id), day=BusTT.day(), lst=BusTT.next(ids,now,ttOpen?9:B.groups.length?3:5), multi=B.bws.length>1;
       for(const e of lst){ const sec=e.dep+(e.late||0)-now, v=BW.act.get(e.trip), here=v&&v.dwell>0&&v.stops[v.index]&&v.stops[v.index].k===e.i; grows.push({key:sec,rows:["<div class=wb-row"+(here||sec<90?" data-hot":"")+"><span class=wb-line>"+escB(e.opName.replace("バス","")+(e.no?" "+e.no:""))+"</span><span class=wb-dest>"+escB(e.dest)+"行き</span><span class=wb-t>"+hhmm(e.dep)+"発</span><span class=wb-min>"+(here?"停車中":sec<60?"まもなく":"あと"+minOf(sec)+"分")+(!here&&e.late>90?"（約"+Math.round(e.late/60)+"分遅れ）":"")+"</span></div>"]}); }
-      if(!lst.length) grows.push({key:2e9,rows:["<div class=wb-row><span class=wb-line>バス</span><span class=wb-dest>"+(B.bws[0].stand===11||B.bws[0].stand===12?"宇野バスののりばです。時刻の公開データがないため、時刻は出せません":"このあと出る便はありません")+"</span></div>"]});
+      if(!lst.length) grows.push({key:2e9,rows:["<div class=wb-row><span class=wb-line>バス</span><span class=wb-dest>"+(B.bws[0].stand===8?"降車専用ののりばです。ここからは乗れません":"このあと出る便はありません")+"</span></div>"]});
       if(ttOpen){ const g=new Map(); for(const e of BusTT.timetable(ids)){ const k=e.dest+"|"+e.op; if(!g.has(k)) g.set(k,{e,by:new Map()}); const m=g.get(k).by,h=Math.floor(e.dep/3600); if(!m.has(h)) m.set(h,[]); m.get(h).push(String(Math.floor(e.dep/60)%60).padStart(2,"0")); }
         let k=3e9; for(const {e,by} of g.values()) grows.push({key:k++,rows:["<div class=wb-row><span class=wb-line>"+escB(e.opName.replace("バス",""))+"</span><span class=wb-dest>"+escB(e.dest)+"行き "+escB(day.kind)+"</span></div><div class=wb-tt>"+[...by].map(([h,m])=>"<span><b>"+h%24+"時</b> "+m.join(" ")+"</span>").join("")+"</div>"]}); }
       bwNote="バスは"+day.label+"どおりに走ります。"+(day.note?day.note+"。":"")+"出典: "+BusTT.credit+"。"; }
+    if(B.uno) grows.push({key:3e9,rows:["<div class=wb-row><span class=wb-line>宇野</span><span class=wb-dest>"+(B.groups.length?"宇野バスの時刻は公開データがないため、目安の間隔で走ります":"宇野バスののりばです。時刻の公開データがないため、時刻は出せません")+"</span></div>"]});
     grows.sort((p,q)=>p.key-q.key); for(const g of grows) rows.push(...g.rows);
     const note=B.jr?(B.groups.length?"岡山方面は収録した時刻表、予讃線の普通はシミュレーター内の発車予定です。":"収録した JR の時刻表をもとに表示しています。"):(B.groups.length?"路面電車"+(BW?"":"・バス")+"の時刻はシミュレーター内の運行から予測しています。":"")+bwNote;
     html+=rows.join("")+(ttOpen?"<p class=wb-note>"+note+(touchUI()?"":" I キーでも閉じます")+"</p>":"");
@@ -30915,7 +30917,8 @@ const Walk=(()=>{
     let shown=null;
     if(!r){ let best=Infinity;
       for(const l of services.concat(JW.pseudo)) if(!l.jw) for(const s of l.stops){ if(!s.entry) continue; const d=near(W,s.entry); if(d<best){best=d;shown={l,s,d};} }
-      if(BW){ const q=BusTT.near(W.x,W.z,Math.min(best,400))[0]; if(q&&q.d<best){ const p=BW.stopPos(q.s.k), e=BusTT.next(q.s.id,undefined,1)[0]; if(p){ best=q.d; shown={l:{label:e?e.opName:"バス停",dest:e?e.dest:"",kind:"bus"},s:{name:q.s.stand?"岡山駅東口 "+q.s.stand+"番のりば":q.s.name,entry:p},d:Math.hypot(W.x-p.x,W.z-p.z)}; } } } }
+      if(BW){ const q=BusTT.near(W.x,W.z,Math.min(best,400))[0]; if(q&&q.d<best){ const p=BW.stopPos(q.s.k), e=BusTT.next(q.s.id,undefined,1)[0]; if(p){ best=q.d; shown={l:{label:e?e.opName:"バス停",dest:e?e.dest:"",kind:"bus",off:q.s.stand===8,none:!e},s:{name:q.s.stand?"岡山駅東口 "+q.s.stand+"番のりば":q.s.name,entry:p},d:Math.hypot(W.x-p.x,W.z-p.z)}; } }
+        if(BW){ const p=BusPlaza.pole(12), d=Math.hypot(W.x-p.x,W.z-p.z); if(d<best){ best=d; shown={l:{label:"宇野バス",dest:"",kind:"bus",none:true},s:{name:"岡山駅東口 12番のりば",entry:p},d}; } } } }
     let boardable=null;
     if(!r) for(const l of services){ if(l.done || l.dwell<=1.5 || l.doors<0.6) continue; if(trainDist(l,W.x,W.z)<8 && Math.abs((W.y||0)-l.pose.y)<4.5) { boardable=l; break; } }
     const s=r?.stops[r.index];
@@ -30946,7 +30949,7 @@ const Walk=(()=>{
       }
     }
     nearby.textContent=W.taxi?(TX.phase==="drive"?"後ろの席に座っています · V で視点切替":""):TX.standNow&&!TX.c?TX.standNow.name+" · H でタクシーを呼べます":W.car?(W.seat?"座っています · W か C で立ちます":r.dwell>0?"扉から外へ歩くと降ります"+(r.kind==="bus"?"（前の扉）":""):seat?"近くの席に座れます":"走行中 · 空いている席に近づくと座れます"):
-      boardable?(boardable.kind==="bus"?"中の扉から乗ります · 座席に近づくと C で座れます":"扉に向かって歩くと乗れます"):shown?shown.l.label+" · "+shown.l.dest+"行き":"";   // v97: 乗れる便の名前を 2 行続けて出していた → 2 行目は乗り方
+      boardable?(boardable.kind==="bus"?"中の扉から乗ります · 座席に近づくと C で座れます":"扉に向かって歩くと乗れます"):shown?shown.l.off?"降車専用ののりばです":shown.l.none?(shown.l.label==="宇野バス"?"宇野バスののりばです":"このあと出る便はありません"):shown.l.label+" · "+shown.l.dest+"行き":"";   // v97: 乗れる便の名前を 2 行続けて出していた → 2 行目は乗り方
     $("walk-view").textContent=tk(W.view==="fp"?"視点: 一人称 [V]":"視点: 後ろから [V]");
     board(r);
     if(touchUI() && nearby.textContent) nearby.textContent=tk(nearby.textContent);

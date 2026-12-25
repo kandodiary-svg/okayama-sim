@@ -3310,6 +3310,11 @@
 "岡山駅東口のバスのりばと路面電車の電停の配置: 岡山市「2026年度の主な整備予定箇所」の図から読み取った位置（数十cm の誤差があります）": "Layout of the bus stops and tram stop at Okayama Station East Exit: read from Okayama City’s “Main projects planned for FY2026” drawing (accurate to a few tens of centimeters)",
 "岡山駅東口のバス: 待機場の回送バス、着いたバスがそのまま次の便になる組み合わせ、宇野バスの方面と時刻、バス運転の大元・西古松線と岡山大学線ののりばの番号は推定": "Buses at Okayama Station East Exit: out-of-service buses in the waiting area, which arriving bus becomes which departure, Uno Bus directions and times, and the stop numbers for the driving routes Omoto/Nishi-Furumatsu and Okayama University are estimated",
 "このあと出る便はありません": "No more departures today",
+"降車専用ののりばです。ここからは乗れません": "Drop-off only. You cannot board here",
+"降車専用ののりばです": "Drop-off only",
+"宇野バスののりばです": "Uno Bus stop",
+"宇野バスの時刻は公開データがないため、目安の間隔で走ります": "Uno Bus publishes no open timetable data, so buses run at approximate intervals",
+"岡電バスは年末のため土日祝日の時刻です": "Okaden Bus runs its weekend and holiday timetable at year-end",
 "宇野バスののりばです。時刻の公開データがないため、時刻は出せません": "Uno Bus stop. No open timetable data is available, so times cannot be shown",
 "時刻表どおりのバスを準備中…": "Preparing timetable buses…",
 "岡山駅東口": "Okayama Station East Exit",
@@ -5428,6 +5433,9 @@
 [
 "^バスは(\\d+)月(\\d+)日（(.+?)）の時刻表どおりに走ります。([\\s\\S]*)出典: ([\\s\\S]+)。$",
 "Buses run on the $1/$2 ($3) timetable. $4 Source: $5.",
+"Buses run on the $1/$2 ($3) timetable. $4 Source: $5."
+],
+[
 "^(\\d+)つ目の信号$",
 "signal no. $1"
 ],

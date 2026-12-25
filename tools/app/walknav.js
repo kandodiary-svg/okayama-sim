@@ -151,7 +151,7 @@ const WalkNav = (() => {
     const f = new Flood([[A[0], A[1], A[2], 0]], { lim:(x, z) => distLine(line, x, z) < 16, cost:(x, z, y) => (kind === 1 || kind === 5 ? 1 : Car.kindAt(x, z, y) === 1 ? 2.2 : 1) * (kind !== 1 && kind !== 5 && onRail(x, z, y) ? 40 : 1), two:true, goal:[B[0], B[2]], max:Math.min(40000, 5000 + e2(line) * 110) });
     let hit = -1; yield* f.steps((x, z, y, g, id) => { if(hyp(x - B[0], z - B[2]) < 0.55 && Math.abs(y - B[1]) < 0.5){ hit = id; return true; } return false; });
     if(hit < 0) return null; const p = f.path(hit); const l = p[p.length - 1]; if(hyp(l[0] - B[0], l[2] - B[2]) > 0.05) p.push([B[0], B[1], B[2]]);
-    return tidy(p); }
+    return yield* tidy(p); }
   const e2 = (line) => { let L = 0; for(let k = 1; k < line.length; k++) L += hyp(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]); return L; };
 
   const tight = (x, z, y) => { const U = usable; return U(x + 0.5, z, y) && U(x - 0.5, z, y) && U(x, z + 0.5, y) && U(x, z - 0.5, y) ? 1 : 1.35; };   // 壁ぎわを避ける
@@ -189,12 +189,12 @@ const WalkNav = (() => {
     return Math.abs(y - b[1]) < 0.3; }
   // 曲がる点が壁や柱に近すぎる時は、見通しを保ったまま少し離す
   const clear8 = (x, z, y, r) => { let n = 0; for(let a = 0; a < 8; a++){ const nx = x + Math.cos(a * 0.7854) * r, nz = z + Math.sin(a * 0.7854) * r; if(usable(nx, nz, y) && Math.abs(deck(nx, nz, y) - y) < 0.4) n++; } return n; };
-  function nudge(p){ for(let k = 1; k < p.length - 1; k++){ const [x, y, z] = p[k], c0 = clear8(x, z, y, 0.55); if(c0 === 8) continue; let b = null; for(const r of [0.15, 0.3, 0.45, 0.6]) for(let a = 0; a < 12; a++){ const nx = x + Math.cos(a / 6 * Math.PI) * r, nz = z + Math.sin(a / 6 * Math.PI) * r, ny = step0(x, z, y, nx, nz, true); if(ny !== ny || step0(nx, nz, ny, nx, nz) !== ny) continue; const c = clear8(nx, nz, ny, 0.55) - r * 0.8; if(c > c0 + 0.5 && (!b || c > b.c)){ const q = [nx, ny, nz]; if(sight(p[k - 1], q) && sight(q, p[k + 1])) b = { c, q }; } } if(b) p[k] = b.q; } return p; }
-  function tidy(p){ const o = [p[0]]; let i = 0; while(i < p.length - 1){ let j = Math.min(p.length - 1, i + 40);
+  function* nudge(p){ for(let k = 1; k < p.length - 1; k++){ if((k & 7) === 0) yield; const [x, y, z] = p[k], c0 = clear8(x, z, y, 0.55); if(c0 === 8) continue; let b = null; for(const r of [0.15, 0.3, 0.45, 0.6]) for(let a = 0; a < 12; a++){ const nx = x + Math.cos(a / 6 * Math.PI) * r, nz = z + Math.sin(a / 6 * Math.PI) * r, ny = step0(x, z, y, nx, nz, true); if(ny !== ny || step0(nx, nz, ny, nx, nz) !== ny) continue; const c = clear8(nx, nz, ny, 0.55) - r * 0.8; if(c > c0 + 0.5 && (!b || c > b.c)){ const q = [nx, ny, nz]; if(sight(p[k - 1], q) && sight(q, p[k + 1])) b = { c, q }; } } if(b) p[k] = b.q; } return p; }
+  function* tidy(p){ const o = [p[0]]; let i = 0; while(i < p.length - 1){ yield; let j = Math.min(p.length - 1, i + 40);
       for(; j > i + 1; j--){ const m = p[(i + j) >> 1], a = p[i], b = p[j], t = hyp(m[0] - a[0], m[2] - a[2]) / (hyp(b[0] - a[0], b[2] - a[2]) || 1); if(Math.abs(a[1] + (b[1] - a[1]) * t - m[1]) > 0.3) continue;
         let road = false; if(Car.kindAt(m[0], m[2], m[1]) !== 1) for(let q = 1; q < 6; q++) if(Car.kindAt(a[0] + (b[0] - a[0]) * q / 6, a[2] + (b[2] - a[2]) * q / 6, m[1]) === 1){ road = true; break; }   // 歩道を回って来た所を、車道を通って近道しない
         if(!road && sight(a, b)) break; }
-      o.push(p[j]); i = j; } return nudge(o); }
+      o.push(p[j]); i = j; } return yield* nudge(o); }
 
   /* 点（建物の中・店・電停・いまの場所）から、歩道の網の近い辺へつなぐ。戻り [{ e, s, cost, pts }]（pts は点 → 辺の上） */
   // いちばん大きくつながった網（まわりから切れた小道や城の上の道につなぐと、どこへも行けない）
@@ -218,7 +218,7 @@ const WalkNav = (() => {
     const hits = new Map(); let best = 1e9; const maxG = o.maxG || 150;
     const f = new Flood(src, { maxG, max:o.max || 26000, two:true, cost:(px, pz, py) => (onRail(px, pz, py) ? 60 : N().trackDist(px, pz) < 1.5 ? 6 : Car.kindAt(px, pz, py) === 1 ? 2.4 : 1) });
     const cand = []; yield* f.steps((px, pz, py, g, id) => { if(g > best * 1.6 + 14) return true; const b = near(px, pz, py); if(b && !hits.has(b.i)){ hits.set(b.i, 1); cand.push({ i:b.i, g, id, x:px, z:pz, y:py }); if(g < best) best = g; if(cand.length >= 8) return true; } return false; });
-    const out = []; for(const c of cand){ const g = yield* edgeSteps(c.i); if(!g.ok) continue; const q = nearOn(g, c.x, c.z); if(!q || q.d > 18) continue; let p = null, tail = null; if(q.d > 1.2 || Math.abs(q.y - c.y) > 0.6){ tail = yield* goalSteps([c.x, c.y, c.z], [q.x, q.y, q.z]); if(!tail || lenOf(tail) > q.d * 2 + 12) continue; } p = tidy(f.path(c.id)); if(tail){ p.push(...tail.slice(1)); c.g += lenOf(tail) * 1.3; } else if(q.d > 0.05) p.push([q.x, q.y, q.z]); out.push({ e:c.i, s:q.s, cost:c.g / V_WALK, pts:p, L:lenOf(p) }); yield; }
+    const out = []; for(const c of cand){ const g = yield* edgeSteps(c.i); if(!g.ok) continue; const q = nearOn(g, c.x, c.z); if(!q || q.d > 18) continue; let p = null, tail = null; if(q.d > 1.2 || Math.abs(q.y - c.y) > 0.6){ tail = yield* goalSteps([c.x, c.y, c.z], [q.x, q.y, q.z]); if(!tail || lenOf(tail) > q.d * 2 + 12) continue; } p = yield* tidy(f.path(c.id)); if(tail){ p.push(...tail.slice(1)); c.g += lenOf(tail) * 1.3; } else if(q.d > 0.05) p.push([q.x, q.y, q.z]); out.push({ e:c.i, s:q.s, cost:c.g / V_WALK, pts:p, L:lenOf(p) }); yield; }
     if(!out.length && !o.again && cand.length) return yield* snapSteps(x, z, y, { ...o, again:true });   // 触れた辺が全部だめだった時は、その辺を除いてもう一度
     return out; }
   const lenOf = (p) => { let L = 0; for(let k = 1; k < p.length; k++) L += hyp(p[k][0] - p[k - 1][0], p[k][2] - p[k - 1][2]); return L; };
@@ -315,7 +315,7 @@ const WalkNav = (() => {
     let L = pre ? adoptLazy(pre) : []; if(L.length) return sp.snaps = L; L = yield* snapSteps(sp.x, sp.z, sp.y, { maxG:120 }); if(!L.length && sp.kind === "bus") L = yield* snapSteps(sp.x, sp.z, sp.y, { maxG:320, max:90000, flood:true });
     if(!L.length && (sp.kind === "jr")) for(const [k, v] of G.plat){ const p = G.node.get(v); if(!k.startsWith(sp.name + "|") || Math.abs(p[1] - sp.y) > 1 || hyp(p[0] - sp.x, p[2] - sp.z) > 60) continue; const q = yield* goalSteps([sp.x, sp.y, sp.z], p); if(q){ L = [{ v, cost:lenOf(q) / V_WALK, pts:q }]; break; } }   // 同じホームの反対向き
     return sp.snaps = L; }
-  function* goalSteps(a, b, big, st, ex){ if(sight(a, b)) return [a, b]; const fl = new Flood([[a[0], a[1], a[2], 0]], { max:big || 9000, goal:[b[0], b[2]], maxG:big ? 400 : 200, two:true, st, ...ex }); let hit = -1; yield* fl.steps((x, z, y, g, id) => { if(hyp(x - b[0], z - b[2]) < 0.55 && Math.abs(y - b[1]) < 0.5){ hit = id; return true; } return false; }); if(hit < 0) return null; const p = tidy(fl.path(hit)); p.push(b); return p; }
+  function* goalSteps(a, b, big, st, ex){ if(sight(a, b)) return [a, b]; const fl = new Flood([[a[0], a[1], a[2], 0]], { max:big || 9000, goal:[b[0], b[2]], maxG:big ? 400 : 200, two:true, st, ...ex }); let hit = -1; yield* fl.steps((x, z, y, g, id) => { if(hyp(x - b[0], z - b[2]) < 0.55 && Math.abs(y - b[1]) < 0.5){ hit = id; return true; } return false; }); if(hit < 0) return null; const p = yield* tidy(fl.path(hit)); p.push(b); return p; }
   const XFER = 620;   // 乗り換えで歩く長さの上限（秒、約 800m）
   function* spLinksSteps(sp){ if(sp.links) return sp.links; if(sp.ext) return sp.links = SP.filter(o => o !== sp && o.ext && o.name === sp.name && o.kind.replace("hs", "jr") === sp.kind.replace("hs", "jr") && hyp(o.x - sp.x, o.z - sp.z) < 6).map(o => [o.id, 5]);   // 範囲の外の駅は、同じホームだけ
     { const Z = DATA.ln, i = Z && (Z.ix || (Z.ix = new Map(Z.k.map((k, i) => [k, i])))).get(sp.key); if(i !== undefined){ const L = Z.L[i], o = []; for(let k = 0; k < L.length; k += 2){ const q = spKey.get(Z.k[L[k]]); if(q) o.push([q.id, L[k + 1] * 2]); } return sp.links = o; } }   // 先に計算しておいた歩き（tools/work/walknav/links.js）

@@ -11,7 +11,7 @@ const PK=B.STANDS.map(k=>{ const p=B.parked(k); return [k,box([p.x-p.dx*2.75,p.z
 for(const k of B.STANDS) for(let e=0;e<3;e++){ const g=B.build(k,ENT[e],EXT[e]); for(let i=4;i<g.F.length;i++){ const b=box(g.R[i],g.F[i]); for(const [q,pb] of PK) if(q!==k){ const d=sep(b,pb); if(d<min) min=d; if(d<0.05){ ng("のりば",k,"が",q,"に触れる",d); i=1e9; break; } } } }
 // 2. 時刻表: 順に進む・停留所の並び・のりばの番号
 let n=0; for(let i=0;i<tt.trips.length;i++){ const t=X.times(i); n++; for(let k=0;k<t.arr.length;k++){ if(t.dep[k]<t.arr[k]||k&&t.arr[k]<t.dep[k-1]){ ng("時刻が戻る 便",i,k); break; } } if(t.arr.some(v=>!(v>=0&&v<100000))) ng("時刻が変",i); }
-for(const [d,lo,hi] of [["2026-12-25",1300,1420],["2026-12-26",700,1300],["2026-12-27",600,1200]]){ const m=X.dayOf(d).trips.length; if(m<lo||m>hi) ng(d,"の便の数",m); console.log(d,X.dayOf(d).kind,m,"便"); }
+for(const [d,lo,hi] of [["2026-12-25",1400,1520],["2026-12-26",1000,1150],["2026-12-27",1000,1150]]){ const m=X.dayOf(d).trips.length; if(m<lo||m>hi) ng(d,"の便の数",m); console.log(d,X.dayOf(d).kind,m,"便"); }
 // 3. 通り道: 停留所の順に進む
 let len=0; for(let i=0;i<tt.pats.length;i++){ const r=X.pathOf(i); len+=r.len; for(let k=1;k<r.stops.length;k++) if(r.stops[k].s<r.stops[k-1].s-0.5) ng("停留所が戻る 系統",i,k); for(const v of r.P) if(!v.every(Number.isFinite)){ ng("点が数でない",i); break; } }
 // 4. 案内板の行き先は、その番号から出る便にある
