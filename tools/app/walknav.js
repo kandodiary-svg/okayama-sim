@@ -621,7 +621,7 @@ const WalkNav = (() => {
   function project(p, m, from){ let b = null; const c = p.cum, P = p.pts; for(let k = 1; k < P.length; k++){ if(c[k] < from - 25 || c[k - 1] > from + 160) continue; const a = P[k - 1], q = P[k], dx = q[0] - a[0], dz = q[2] - a[2], l2 = dx * dx + dz * dz || 1e-6, t = bound(((m.x - a[0]) * dx + (m.z - a[2]) * dz) / l2, 0, 1), y = a[1] + (q[1] - a[1]) * t, d = hyp(a[0] + dx * t - m.x, a[2] + dz * t - m.z) + Math.max(0, Math.abs(y - m.y) - 1.2) * 4 + Math.max(0, Math.abs(c[k - 1] + Math.sqrt(l2) * t - from) - 30) * 0.03; if(!b || d < b.d) b = { d, s:c[k - 1] + Math.sqrt(l2) * t }; } return b || { d:1e9, s:from }; }
 
   function advance(){ const g = G1; g.i++; g.prog = 0; g.off = 0; g.offT = 0; g.said.clear(); Arrows.dirty(); pathNext(); if(g.i >= g.legs.length){ arrive(); return false; } estimate(); if(ui) ui.sync(); return true; }
-  function arrive(){ const g = G1; if(!g) return; const n = g.dest.n; stop(); note(n + " に着きました。", 6); say(n + "に着きました。案内を終わります。"); if(host && host.arrived) try { host.arrived(g.dest); } catch(e){} }
+  function arrive(){ const g = G1; if(!g) return; const n = g.dest.n, l = g.legs[g.legs.length - 1], s0 = l && l.to && l.to.snaps && l.to.snaps[0], near = s0 && s0.gap > 6; stop(); if(near){ note(n + " の近くに着きました。この先は歩いて入れません。", 7); say(n + "の近くに着きました。この先は歩いて入れません。案内を終わります。"); } else { note(n + " に着きました。", 6); say(n + "に着きました。案内を終わります。"); } if(host && host.arrived) try { host.arrived(g.dest); } catch(e){} }
 
   // 案内と違う便に乗った: その便に乗ったままの行き方を探す（見つからなければ、降りてもらう）
   function otherRide(dt, t){ const g = G1; g.wrongT = (g.wrongT || 0) + dt; if(g.wrongT > 3 && !g.wrong){ g.wrong = true; replan(t); say(t); } }
@@ -643,7 +643,7 @@ const WalkNav = (() => {
         let i = 1; while(i < c.length - 1 && c[i] <= sa) i++; let j = i; while(j < c.length - 1 && c[j] <= sb) j++; const pts = p.pts.slice(0, i).concat(D, p.pts.slice(j)), K = p.K.slice(0, i).concat(D.map(() => [-1, -1]), p.K.slice(j)), cum = cumOf(pts); return { ...p, pts, K, cum, L:cum[cum.length - 1], fixed:(p.fixed || 0) + 1, hit, base:null }; } }
     if(off && stuck < 2) return { wait:1 };
     let i = 1; while(i < c.length - 1 && c[i] < hit) i++; let j = i; while(j < p.K.length && !(p.K[j] && p.K[j][0] !== -1)) j++; if(j >= p.K.length || c[Math.min(j, c.length - 1)] > hit + 12){ j = i; while(j > 0 && !(p.K[j] && p.K[j][0] !== -1)) j--; } return { block:p.K[j] && p.K[j][0] !== -1 ? p.K[j][1] : -1, s:hit }; }   // 回り込みで差し替えた所なら、その先（無ければ手前）の道を使わないようにする
-  let blk = null;   // 出発点から道へ出る所がふさがっていた時の、探し直した場所と回数
+  let sdL = null, blk = null;   // 出発点から道へ出る所がふさがっていた時の、探し直した場所と回数
   function lookAhead(l, g, dt){ if(Math.abs(g.prog - (g.stP ?? -9)) > 0.6){ g.stP = g.prog; g.stT = 0; } else g.stT += dt; g.lookT = (g.lookT === undefined ? 0.5 : g.lookT) - dt; const lv = g.stT > 3 ? 2 : (g.off || 0) > 1 ? 1 : 0; if(g.lookT > 0 || g.looking && !(lv === 2 && g.lookLv < 2)) return; g.lookLv = lv; g.lookT = 1.6; const p = l.path; if(Math.abs(g.prog - (g.fixP ?? -99)) > 25){ g.fixP = g.prog; p.fixed = 0; } if((p.fixed || 0) > 12) return; g.looking = true; run("ahead", aheadSteps(l, Math.max(0, g.prog), mePos(), lv), (n) => { g.looking = false; if(G1 !== g || !n || l.path !== p) return; if(n.wait){ g.lookT = 4; return; }
       if(n.pts){ { const dL = n.L - p.L; for(const m of l.man || []) if(m.s > n.hit) m.s += dL; } l.path = n; Arrows.dirty(); if(ui) ui.sync(); return; } const b = n.block; if(g.stT > 6 && n.s - g.prog < 4 && !g.replanning && performance.now() - g.replanT > 6000){ if(b >= 0){ if(G.ban[b]) return; G.ban[b] = 1; G.banN = (G.banN || 0) + 1; } else { const m = mePos(); if(blk && hyp(blk.x - m.x, blk.z - m.z) < 4){ if(++blk.n > 2) return; } else blk = { x:m.x, z:m.z, n:1 }; } replan("この先が通れないので、別の道に変えます。"); } }, lv === 2); }
   function guideTick(dt){ const g = G1, W = N().W; if(!g || host && host.indoor && host.indoor()) return;
@@ -664,6 +664,8 @@ const WalkNav = (() => {
       if(de < nearE && dy < 2.5 && rem < (l.to.dest ? 25 : 10) || !rd && rem < 3 && q.d < 6){ if(l.to.dest){ if(!(l.to.snaps && l.to.snaps[0] && l.to.snaps[0].gap > 25)) arrive(); else { const n = g.dest.n; stop(); note(n + " のいちばん近い道まで来ました。", 6); } return; } if(!advance()) return; hailNext(); return; }
       if(q.d < 6) lookAhead(l, g, dt);
       if(q.d > 22){ g.offT += dt; if(g.offT > 3 && performance.now() - g.replanT > 6000){ g.offT = 0; replan("道から外れたので、案内し直します。"); } } else g.offT = 0;
+      // 線から 3.5〜22m 離れたまま 10 秒先へ進めない時（柵や段の向こうに居る時など）は、同じ場所で 1 回だけ、立っている所から案内し直す
+      if(q.d > 3.5 && q.d <= 22){ if(!g.sd || hyp(g.sd.x - m.x, g.sd.z - m.z) > 3) g.sd = { x:m.x, z:m.z, t:0 }; else g.sd.t += dt; if(g.sd.t > 10 && !(sdL && hyp(sdL.x - m.x, sdL.z - m.z) < 5) && performance.now() - g.replanT > 6000){ sdL = { x:m.x, z:m.z }; replan("立っている所から、案内し直します。"); return; } } else g.sd = null;
       // 曲がり角の声
       const nx = l.man && l.man.find(v => v.s > g.prog + 2); if(nx && !W.seat){ const d = nx.s - g.prog, k = Math.round(nx.s); if(d < 32 && d > 6 && !g.said.has(k)){ g.said.add(k); say((nx.at ? nx.at + "の所を、" : "まもなく、") + TW[nx.type] + (nx.type === "cross" ? "。車に気をつけて" : "") + "。"); } }
       const n = g.legs[g.i + 1]; if(n && n.kind === "ride") missed(n, rem / 1.4);

@@ -3796,6 +3796,7 @@
 "店への行き方": "Route to the shop",
 "ここへの行き方": "Route to here",
 "ここにする": "Choose this place",
+"立っている所から、案内し直します。": "Rerouting from where you are.",
 "ナビで行き方を見る": "See the route",
 "24 時間": "24 hours",
 "仕事をやめる": "Quit job",
@@ -4073,6 +4074,14 @@
 [
 "^(.+?) ?まで案内します。$",
 "Navigating to $1."
+],
+[
+ "^(.+)の近くに着きました。この先は歩いて入れません。案内を終わります。$",
+ "Arrived near $1. You can't walk any further. Ending navigation."
+],
+[
+ "^(.+) の近くに着きました。この先は歩いて入れません。$",
+ "Arrived near $1. You can't walk any further."
 ],
 [
 "^(.+)に着きました。案内を終わります。$",
