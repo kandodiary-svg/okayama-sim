@@ -1,4 +1,4 @@
-// 起動してすぐの始まり方の試験（v341）。画面なしで、本物の play.html・okaden.js・data を動かす（描画・音・画像は無し）。
+// 起動してすぐの始まり方の試験（v344）。画面なしで、本物の play.html・okaden.js・data を動かす（描画・音・画像は無し）。
 //   node tools/tests/nogl/start_test.js            全部（1 つ約 60〜90 秒・メモリ約 2.6GB。OKA_JOBS=3 で 3 つずつ同時に）
 //   node tools/tests/nogl/start_test.js taxi poi   名前を選んで
 // 見落としの理由（v336〜v338）: 前の試験（tools/tests/taxi_test.js）は「先にタクシー営業を始めておく」前提で、起動が済んで道の地図が読めた後から始めていた。
