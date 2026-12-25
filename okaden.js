@@ -2366,13 +2366,13 @@ const BusKit = (() => {
   /* ---- 会社ごと ---- */
   const OPS = {
     // 両備（西大寺線のエアロスターの写真）: 細かい多色の横じまの高い背もたれ・黒い握り・黒いひじ掛け・丸い点の濃い灰色の床・クリーム色の壁・中央の黒い大きな画面
-    ryobi: { moq: "ryobi", hb: 0.80, shell: 0x3a3e42, grip: "loop", arm: 1, wall: 0xe9e3d3, ceil: 0xf1eee4, floor: "dot", pole: 0xe0651c, joint: 0xc4c8cb, btn: "grey", fare: { body: 0xe8e2cf, top: 0x9cc7dc, pad: 0xd9b21e }, sign: "monitor", mir: 0xe9e9e4, strap: 0xf1efe8, belt: 0xe9e6dc, right: "single", lamp: "line", vent: 1, noWhL: 1, lowX: 0.17 },
+    ryobi: { moq: "ryobi", hb: 0.80, shell: 0x3a3e42, grip: "loop", arm: 1, wall: 0xe9e3d3, ceil: 0xf1eee4, floor: "dot", pole: 0xc05c22, joint: 0xc4c8cb, btn: "grey", fare: { body: 0xe8e2cf, top: 0x9cc7dc, pad: 0xd9b21e }, sign: "monitor", mir: 0xe9e9e4, strap: 0xf1efe8, belt: 0xe9e6dc, right: "single", lamp: "line", vent: 1, noWhL: 1, lowX: 0.17 },
     // 岡電（公式の乗り方の案内・車内の写真）: 青い座席・橙赤の運賃箱・3 段 8 列の運賃表示・銀の枠に赤い「とまります」のボタン
-    okaden: { moq: "okaden", hb: 0.68, shell: 0x9a9fa3, grip: "bar", wall: 0xe6e8e6, ceil: 0xf2f3f1, floor: "speck", pole: 0xe2671d, joint: 0xb9bec2, btn: "chrome", fare: { body: 0xd8542a, top: 0xd8542a, pad: 0x2a2d30 }, sign: "led24", mir: 0xe9e9e4, strap: 0xf3f1ea, belt: 0xe9e6dc, right: "double1", lamp: "square" },
+    okaden: { moq: "okaden", hb: 0.68, shell: 0x9a9fa3, grip: "bar", wall: 0xe6e8e6, ceil: 0xf2f3f1, floor: "speck", pole: 0xc25e24, joint: 0xb9bec2, btn: "chrome", fare: { body: 0xd8542a, top: 0xd8542a, pad: 0x2a2d30 }, sign: "led24", mir: 0xe9e9e4, strap: 0xf3f1ea, belt: 0xe9e6dc, right: "double1", lamp: "square" },
     // 宇野（車内の写真）: 緑の高い背もたれにクリーム色の葉の柄の枕カバー・明るい灰色の背・黄緑の床に濃い灰色のすじ・橙の握り棒に灰色の継ぎ手・白く丸いつり革・黄色い降車ボタン
-    uno: { moq: "uno", hb: 0.80, shell: 0xc9cccb, cover: 1, grip: "loop", wall: 0xe8e8e2, ceil: 0xf2f2ee, floor: "uno", pole: 0xe6761f, joint: 0x9ea3a6, btn: "yellow", fare: { body: 0xe4e6e5, top: 0x8f9698, pad: 0xd9b21e }, sign: "duo", mir: 0xe9e9e4, strap: 0xf6f5f0, belt: 0xf0eee6, right: "double2", lamp: "line", step: 0.53, one: 1, lift: 0.14 },
+    uno: { moq: "uno", hb: 0.80, shell: 0xc9cccb, cover: 1, grip: "loop", wall: 0xe8e8e2, ceil: 0xf2f2ee, floor: "uno", pole: 0xc66b26, joint: 0x9ea3a6, btn: "yellow", fare: { body: 0xe4e6e5, top: 0x8f9698, pad: 0xd9b21e }, sign: "duo", mir: 0xe9e9e4, strap: 0xf6f5f0, belt: 0xf0eee6, right: "double2", lamp: "line", step: 0.53, one: 1, lift: 0.14 },
     // 中鉄（関東バスから来たエアロスター ノンステップの紹介記事）: 青い座席・中扉より前は 1 人掛けと横向きの席
-    chutetsu: { moq: "chutetsu", hb: 0.60, shell: 0x8d9296, grip: "bar", wall: 0xe4e5e2, ceil: 0xf1f1ee, floor: "speck", pole: 0xdf6a1f, joint: 0xb9bec2, btn: "purple", fare: { body: 0xdcdedd, top: 0x51575b, pad: 0xd9b21e }, sign: "led24", mir: 0xe9e9e4, strap: 0xf1efe8, belt: 0xe2c25a, right: "side", lamp: "line", lowX: 0.05, pillar: 1 },
+    chutetsu: { moq: "chutetsu", hb: 0.60, shell: 0x8d9296, grip: "bar", wall: 0xe4e5e2, ceil: 0xf1f1ee, floor: "speck", pole: 0xbf6024, joint: 0xb9bec2, btn: "purple", fare: { body: 0xdcdedd, top: 0x51575b, pad: 0xd9b21e }, sign: "led24", mir: 0xe9e9e4, strap: 0xf1efe8, belt: 0xe2c25a, right: "side", lamp: "line", lowX: 0.05, pillar: 1 },
   };
   const opOf = (k) => OPS[k] ? k : "ryobi";
   const WINL = [[-4.88, -3.47], [-3.41, -2.06], [-2.00, -0.75], [0.49, 1.58], [1.64, 2.98], [3.04, 4.04]];
@@ -2819,9 +2819,12 @@ const BusKit = (() => {
   }
   /* ================= 材質 =================
      env: { mat(名前, 作る関数), lam, phong, basic, canvasTex } は徒歩の車内と同じ道具。名前で写実の材質の種類（床・生地・金属）が決まる */
+  const dim = (c, f) => new THREE.Color(c).multiplyScalar(f).getHex();
+  // 生地と床の絵: 画面では暗い色が明るく、濃い色がさらに濃く出るので、実物の写真の色に見えるように先に直しておく（本人のパソコンの画面で合わせた値）
+  function tone(g, w, h) { if (!g.getImageData) return; const d = g.getImageData(0, 0, w, h), a = d.data; for (let i = 0; i < a.length; i += 4) { const y = 0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2]; for (let j = 0; j < 3; j++) a[i + j] = 255 * Math.pow(Math.max(0, y + (a[i + j] - y) * 0.7) / 255, 1.6); } g.putImageData(d, 0, 0); }
   function material(env, op, k) {
     const O = OPS[op], { mat, lam, phong, basic } = env, T = (key, w, h, draw, rep) => { const t = env.tex("bk:" + key, w, h, draw, rep); t.encoding = THREE.LinearEncoding; return t; },   // 描画先は線形のままなので、sRGB として読むと色が暗く濃くなる
-      map = (name, spec, em, mk) => mat(name, () => { const t = T(name, spec[0], spec[0], (g, w, h) => spec[2](g, w, h), true); t.repeat.set(1 / spec[1], 1 / spec[1]); return (mk || lam)(0xffffff, em, t); });
+      map = (name, spec, em, mk) => mat(name, () => { const t = T(name, spec[0], spec[0], (g, w, h) => { spec[2](g, w, h); tone(g, w, h); }, true); t.repeat.set(1 / spec[1], 1 / spec[1]); return (mk || lam)(0xffffff, em, t); });
     const atlas = () => T("atlas", 1024, 1024, drawAtlas);
     switch (k) {
       case "moq": return map("moq:bus:" + O.moq, MOQ[O.moq], 0.12);
@@ -2832,7 +2835,7 @@ const BusKit = (() => {
       case "vGloss": return mat("bkGlossV", () => new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 36, specular: 0x2a2e32, vertexColors: true }));
       case "vMetal": return mat("bkSteelV", () => new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 90, specular: 0x8a8a8a, vertexColors: true }));
       case "cover": return mat("cov:bus:" + (O.cover ? "leaf" : "white"), () => O.cover ? (() => { const t = T("leafcov", 128, 128, (g, w, h) => { g.fillStyle = "#ece3c9"; g.fillRect(0, 0, w, h); g.strokeStyle = "#b9c08e"; g.fillStyle = "#cbd1a4"; for (let i = 0; i < 14; i++) { const x = 14 + rnd() * (w - 28), y = 10 + rnd() * (h - 20); g.save(); g.translate(x, y); g.rotate(i * 1.3); g.beginPath(); g.ellipse(0, 0, 10, 4.5, 0, 0, 7); g.fill(); g.restore(); } }, true); t.repeat.set(5, 5); return lam(0xffffff, 0.12, t); })() : lam(0xe9e8e2, 0.12));
-      case "strap": return mat("bkRing:" + op, () => phong(O.strap, 30, 0.16)); case "belt": return mat("bkBelt:" + op, () => { const m = lam(O.belt, 0.16); m.side = THREE.DoubleSide; return m; });
+      case "strap": return mat("bkRing:" + op, () => phong(dim(O.strap, 0.68), 30, 0.03)); case "belt": return mat("bkBelt:" + op, () => { const m = lam(dim(O.belt, 0.68), 0.03); m.side = THREE.DoubleSide; return m; });
       case "glass": return env.glassMat();
       case "acryl": return mat("bkAcryl", () => new THREE.MeshPhongMaterial({ color: 0xc9dde2, transparent: true, opacity: 0.16, shininess: 110, specular: 0xcccccc, depthWrite: false, side: THREE.DoubleSide }));
       case "lens": return mat("bkLens", () => new THREE.MeshPhongMaterial({ color: 0x9fb3bd, transparent: true, opacity: 0.05, shininess: 120, specular: 0x999999, depthWrite: false }));
