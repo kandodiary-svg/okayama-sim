@@ -2168,7 +2168,7 @@ const Planters = (() => {
 const V48T = window.__v48t = { trees: 0, fgv: 0, ntree: 0 };   // 試験用: 木・外壁の補正にかかった時間（ms）
 const Trees = (() => {
   const active = true;
-  let D = null, Dp = null, tex = null, leafM = null, barkM = null, depthM = null;
+  let D = null, Dp = null, tex = null, leafM = null, barkM = null, depthM = null, twTex = null, twigM = null, twigD = null;
   const VAR = [];   // [shape*3 + k] = { crown: BufferGeometry, trunk: BufferGeometry }
   const H0 = 10, R0 = 3;   // 形を作る基準の大きさ（樹高 10m・樹冠の半径 3m）。木ごとに縦横を伸び縮みさせる
   const SHAPE = [   // 樹冠下端/樹高, 樹冠の高さの半分（基準）, 塊の数, 塊の横の広がり, 上ほど細く, 塊の縦のつぶれ, 板の数
@@ -2179,6 +2179,9 @@ const Trees = (() => {
   ];
   const TINT = { 53:[1.04,1.03,0.86], 50:[0.94,0.97,0.86], 27:[0.96,0.98,0.86], 24:[0.74,0.82,0.78], 17:[0.72,0.80,0.76], 15:[1.0,1.02,0.84], 37:[1.0,0.98,0.88], 47:[0.94,0.98,0.88], 41:[0.96,1.0,0.88] };
   const SHAPE_OF = { 53:1, 50:1, 27:1, 24:0, 17:0, 15:2, 37:2, 47:2, 41:2 };
+  /* v331: 落葉樹の季節。樹種のコードが分かる木だけ（27 タイワンフウ・37 ハナミズキ・41 フジ・47 ムクノキ・50 モミジバフウ・53 ユリノキ）。12〜3 月は枝だけ、11 月は色づく。樹種の無い木は緑のまま */
+  const FALL = { 27:[1.75,0.72,0.42], 37:[1.55,0.55,0.45], 41:[1.55,1.18,0.45], 47:[1.5,1.15,0.45], 50:[1.85,0.62,0.40], 53:[1.7,1.25,0.42] };
+  const BARE = Season.M(12, 4), AUT = Season.M(11.2, 12);
   function rng(seed){ let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
   // ---- 葉の房の絵（2×2 の 4 種類）。左上の隅の小さな四角は不透明（内側の芯に使う）。縮小（ミップマップ）でも葉が消えないよう、縮小した段ほど透明度のしきいを補正 ----
   function leafTex(){
@@ -2206,6 +2209,20 @@ const Trees = (() => {
       g.restore();
     }
     g.fillStyle = "hsl(98,26%,21%)"; g.fillRect(0, 0, 16, 16);   // 芯の色（不透明）
+    return tex = mipTex(c, S);
+  }
+  // 枝の絵（2×2 の 4 種類。根もとが下のまん中）。左上の隅は幹と同じ色の不透明な四角（太い枝に使う）
+  function twigTex(){
+    if(twTex) return twTex;
+    const S = 512, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d", { willReadFrequently: true }), r = rng(4242);
+    g.clearRect(0, 0, S, S); g.lineCap = "round";
+    const seg = (x, y, a, L, w, d, ox, oy) => { const x1 = x + Math.cos(a) * L, y1 = y - Math.sin(a) * L; g.strokeStyle = `hsl(${24 + r() * 10},${10 + r() * 7}%,${27 + (4 - d) * 3 + r() * 5}%)`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.stroke(); if(!d) return;
+      const n = d > 3 ? 3 : 2 + (r() < 0.45 ? 1 : 0); for(let i = 0; i < n; i++){ const f = i ? 0.45 + r() * 0.5 : 1; seg(x + (x1 - x) * f, y + (y1 - y) * f, a + (i ? (i % 2 ? 1 : -1) * (0.35 + r() * 0.45) : (r() - 0.5) * 0.35), L * (0.62 + r() * 0.2), Math.max(1.7, w * 0.66), d - 1, ox, oy); } };
+    for(let q = 0; q < 4; q++){ const ox = (q % 2) * 256, oy = Math.floor(q / 2) * 256; g.save(); g.beginPath(); g.rect(ox + 18, oy + 18, 220, 234); g.clip(); seg(ox + 128, oy + 250, 1.571 + (r() - 0.5) * 0.2, 74, 6.5, 4, ox, oy); g.restore(); }
+    g.fillStyle = "hsl(28,14%,31%)"; g.fillRect(0, 0, 16, 16);
+    return twTex = mipTex(c, S);
+  }
+  function mipTex(c, S){
     // ミップマップ: 縮小した段の透明度を、元の段と「不透明の割合」が同じになるよう伸ばす（遠くの木が透けて消えないように）
     const mips = [c]; let src = c, s = S;
     const cover = (cv) => { const d = cv.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height).data; let n = 0; for(let i = 3; i < d.length; i += 4) if(d[i] > 127) n++; return n / (d.length / 4); };
@@ -2217,7 +2234,7 @@ const Trees = (() => {
         const k = (lo + hi) / 2; for(let i = 3; i < d.length; i += 4) d[i] = Math.min(255, d[i] * k); mg.putImageData(im, 0, 0); }
       mips.push(m); src = m;
     }
-    tex = new THREE.CanvasTexture(c); tex.mipmaps = mips; tex.generateMipmaps = false; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    const tex = new THREE.CanvasTexture(c); tex.mipmaps = mips; tex.generateMipmaps = false; tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); return tex;
   }
   function mats(){
@@ -2231,6 +2248,10 @@ const Trees = (() => {
     Env.patch(leafM, "leaf");
     if(!NLTREE0) NightL.patch(leafM, 0.7);   // v308: 夜、街灯の下の木が真っ黒な影絵だった
     depthM = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex(), alphaTest: 0.5, side: THREE.DoubleSide });
+    if(BARE){ twigM = new THREE.MeshLambertMaterial({ map: twigTex(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }); twigM.customProgramCacheKey = () => "tree48";
+      twigM.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("( gl_FrontFacing ) ? vLightFront : vLightBack", "vLightFront").replace("( gl_FrontFacing ) ? vIndirectFront : vIndirectBack", "vIndirectFront"); };
+      Env.patch(twigM, "leaf"); if(!NLTREE0) NightL.patch(twigM, 0.7);
+      twigD = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: twigTex(), alphaTest: 0.5, side: THREE.DoubleSide }); }
     barkM = new THREE.MeshLambertMaterial({ vertexColors: true }); Env.patch(barkM, "color");
   }
   // ---- 形（基準の大きさ）を作る ----
@@ -2240,7 +2261,7 @@ const Trees = (() => {
     return f.map(tr => tr.map(i => v[i]));
   }
   const ICO = ico();
-  function build(shape, k){
+  function build(shape, k, bare){
     const P = SHAPE[shape], r = rng(1000 + shape * 17 + k * 131), pos = [], nrm = [], uv = [], col = [];
     const ry = P.ry, cy = H0 - ry, cBase = H0 * P.cb;
     const blobs = [];
@@ -2253,11 +2274,12 @@ const Trees = (() => {
     const cC = [0, cy, 0];
     const push = (p, n, u, v, b) => { pos.push(p[0], p[1], p[2]); nrm.push(n[0], n[1], n[2]); uv.push(u, v); col.push(b, b, b); };
     const radN = (p) => { const d = [(p[0] - cC[0]) / R0, (p[1] - cC[1]) / ry + 0.35, (p[2] - cC[2]) / R0], l = Math.hypot(...d) || 1; return d.map(a => a / l); };
+    if(bare) branches(P, r, ry, cBase, blobs, push);
     // 内側の暗い芯（樹冠の塊ごと。小さめ）
-    for(const B of blobs){ const sc = 0.5;
+    else for(const B of blobs){ const sc = 0.5;
       for(const tr of ICO) for(const v of tr){ const p = [B.c[0] + v[0] * B.s[0] * sc, Math.max(cBase + 0.2, B.c[1] + v[1] * B.s[1] * sc), B.c[2] + v[2] * B.s[2] * sc]; push(p, radN(p), 0.01, 0.99, 0.8); } }
     // 葉の房の板
-    for(let i = 0; i < P.n; i++){
+    if(!bare) for(let i = 0; i < P.n; i++){
       const B = blobs[Math.floor(r() * blobs.length)];
       let u; do { u = [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1]; } while(Math.hypot(...u) > 1 || Math.hypot(...u) < 0.05);
       const ul = Math.hypot(...u), d = Math.pow(ul, 0.45);   // 外側の殻に寄せる
@@ -2292,16 +2314,36 @@ const Trees = (() => {
       const bark = [0.34, 0.29, 0.24], top = cBase + ry * 0.7;
       tube([0, 0, 0], [0, top, 0], 0.26, 0.12, bark);
       const nb = 4 + Math.floor(r() * 2);
-      for(let i = 0; i < nb; i++){ const a = r() * 6.283, y0 = cBase * (0.85 + r() * 0.2), L = R0 * (0.45 + r() * 0.35);
+      if(!bare) for(let i = 0; i < nb; i++){ const a = r() * 6.283, y0 = cBase * (0.85 + r() * 0.2), L = R0 * (0.45 + r() * 0.35);
         tube([0, y0, 0], [Math.cos(a) * L, y0 + ry * (0.5 + r() * 0.5), Math.sin(a) * L], 0.11, 0.04, [0.37, 0.32, 0.26]); }
-    } else {
+    } else if(bare) tube([0, 0, 0], [0, 1.2, 0], 0.15, 0.13, [0.33, 0.29, 0.23]);
+    else {
       for(let i = 0; i < 3; i++){ const a = r() * 6.283; tube([0, 0, 0], [Math.cos(a) * 0.8, 2.6, Math.sin(a) * 0.8], 0.10, 0.05, [0.33, 0.29, 0.23]); }
     }
     const trunk = new THREE.BufferGeometry();
     trunk.setAttribute("position", new THREE.Float32BufferAttribute(tp, 3)); trunk.setAttribute("normal", new THREE.Float32BufferAttribute(tn, 3)); trunk.setAttribute("color", new THREE.Float32BufferAttribute(tc, 3));
     return { crown, trunk };
   }
-  function variant(shape, k){ const i = shape * 3 + k; return VAR[i] || (VAR[i] = build(shape, k)); }
+  // 冬の枝: 幹から樹冠の塊へ伸びる枝（3 角の筒）と、その先の細い枝の板。葉のある時の樹冠と同じ大きさに収める
+  function branches(P, r, ry, cBase, blobs, push){
+    const sub = (a, b) => a.map((v, j) => v - b[j]), nor = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }, crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const limb = (a, b, r0, r1) => { const z = nor(sub(b, a)), x = nor(crs(z, Math.abs(z[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), y = crs(z, x);
+      for(let i = 0; i < 3; i++){ const d = [i, i + 1].map(q => { const t = q / 3 * 6.283; return x.map((v, j) => v * Math.cos(t) + y[j] * Math.sin(t)); }), A = d.map(e => a.map((v, j) => v + e[j] * r0)), B = d.map(e => b.map((v, j) => v + e[j] * r1));
+        for(const [p, e] of [[A[0], d[0]], [B[0], d[0]], [A[1], d[1]], [A[1], d[1]], [B[0], d[0]], [B[1], d[1]]]) push(p, e, 0.01, 0.99, 1); } };
+    const low = Math.max(cBase, 0.6), top = cBase + ry * 1.45, N = P.n > 100 ? 15 : 9;
+    limb([0, P.cb ? low * 0.9 : 0, 0], [0, top, 0], 0.13, 0.05);   // 幹の先
+    for(let i = 0; i < N; i++){
+      const f = i / (N - 1), a = i * 2.4 + r() * 0.8, B = blobs[i % blobs.length], y0 = low + (top - low) * (0.05 + f * 0.85), wide = Math.sin(Math.PI * (0.22 + f * 0.62)), R = Math.max(0.6, R0 * wide * (1 - P.taper * f) * (0.66 + r() * 0.16));
+      const e = [Math.cos(a) * R + B.c[0] * 0.15, Math.min(H0 - 0.9, y0 + R * (0.45 + r() * 0.45 + f * 0.5)), Math.sin(a) * R + B.c[2] * 0.15], s = [0, y0, 0];
+      limb(s, e, 0.075 - f * 0.03, 0.022);
+      const dir = nor(sub(e, s));
+      for(let q = 0; q < (P.n > 100 ? 5 : 4); q++){ const t = 0.42 + q * 0.145, c = s.map((v, j) => v + (e[j] - v) * t);   // 枝の途中と先から出る細い枝
+        const o = nor([dir[0] + (r() - 0.5) * 1.3, dir[1] + 0.25 + (r() - 0.3) * 0.7, dir[2] + (r() - 0.5) * 1.3]), L = (1.5 + r() * 0.7) * (P.n > 100 ? 1 : 0.8), w = nor(crs(o, nor([r() - 0.5, r() - 0.5, r() - 0.5]))), W = L * 0.46;
+        const g = Math.floor(r() * 4), u0 = (g % 2) * 0.5, v0 = Math.floor(g / 2) * 0.5, cn = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([x, y]) => c.map((v, j) => v + w[j] * W * x + o[j] * L * y)), uv = [[u0 + 0.035, v0 + 0.012], [u0 + 0.465, v0 + 0.012], [u0 + 0.465, v0 + 0.465], [u0 + 0.035, v0 + 0.465]], n = nor([c[0], 1.2, c[2]]);
+        for(const j of [0, 1, 2, 0, 2, 3]) push(cn[j], n, uv[j][0], uv[j][1], 0.95); }
+    }
+  }
+  function variant(shape, k, bare){ const i = shape * 3 + k + (bare ? 100 : 0); return VAR[i] || (VAR[i] = build(shape, k, bare)); }
   function data(){ if(!Dp) Dp = fetch("data/trees.json").then(r => r.ok ? r.json() : null).then(j => (D = j)).catch(() => null); return Dp; }
   // 1 本の木の形・大きさ・色。木ごとの乱数は位置から決める（読み直しても同じ形）
   function place(t){
@@ -2313,10 +2355,12 @@ const Trees = (() => {
     let shape = cls === 2 || h < 3 ? 3 : (SHAPE_OF[sp] !== undefined ? SHAPE_OF[sp] : (r() < 0.7 ? 0 : 2));
     const yr = t[2] > -99999 ? t[2] / 100 : undefined; let y = Car.hAt(x, z, yr);
     if(!Number.isFinite(y) || (yr !== undefined && Math.abs(y - yr) > 2.5)) y = yr !== undefined ? yr : (Number.isFinite(y) ? y : 0);
-    const tint = TINT[sp] || [0.88 + r() * 0.12, 0.94 + r() * 0.08, 0.80 + r() * 0.1], b = 0.88 + r() * 0.2;
+    const tint = TINT[sp] ? TINT[sp].slice() : [0.88 + r() * 0.12, 0.94 + r() * 0.08, 0.80 + r() * 0.1], b = 0.88 + r() * 0.2;
     // 樹冠の縦の伸び: 形の基準の樹冠の高さ（ry×2）と、実際の樹冠（樹高 −下端）の比
-    const fit = clearRoad(x, z, R, h, shape);
-    return { x, y: y - 0.05, z, rot: r() * 6.283, sy: h / H0, sxz: R / R0, shape, k: Math.floor(r() * 3), col: [tint[0] * b, tint[1] * b, tint[2] * b], fit };
+    const fit = clearRoad(x, z, R, h, shape), fall = FALL[sp];
+    if(fall && AUT) for(let i = 0; i < 3; i++) tint[i] *= 1 + (fall[i] - 1) * (0.6 + ((t[0] * 7 + t[1] * 13) & 31) / 78);
+    if(fall && BARE) tint[0] = tint[1] = tint[2] = 1;
+    return { bare: !!fall && BARE, x, y: y - 0.05, z, rot: r() * 6.283, sy: h / H0, sxz: R / R0, shape, k: Math.floor(r() * 3), col: [tint[0] * b, tint[1] * b, tint[2] * b], fit };
   }
   /* v72: 車道へせり出す樹冠を刈り込む（実際の街路樹も車道側は建築限界 4.5m まで剪定される。バス・トラックの車体を枝葉が突き抜けていた）。
      幹は元の位置のまま、樹冠だけを車道と反対へ寄せ、車道に直角な向きの幅を縮める（道に沿う向きの幅はそのまま＝道沿いに細長く刈った形）。
@@ -2346,7 +2390,7 @@ const Trees = (() => {
     Rp = Math.max(Rp, Math.min(R, 0.7));
     return { ux, uz, Rp, Ra: Math.min(R * 1.12, R + 0.6), c, all: onRoad || h < 6 };   // all: 低い木は幹ごと歩道側へ寄せる
   }
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color(), _ax = new THREE.Vector3(0, 1, 0);
+  const _m = new THREE.Matrix4(), _sh = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color(), _ax = new THREE.Vector3(0, 1, 0);
   // タイル 1 枚ぶんの木を world に足す（Stream が veg@タイル を読んだ時。外した時は Stream がまとめて外す）
   function addTile(tk){
     if(!active || !D || !D.tiles[tk]) return; const _t0 = performance.now(); try { addTile1(tk); } finally { V48T.trees += performance.now() - _t0; }
@@ -2354,23 +2398,28 @@ const Trees = (() => {
   function addTile1(tk){
     mats();
     const L = D.tiles[tk].filter(t => !Plaza.isRoad(t[0] / 10, t[1] / 10)).map(place).filter(p => !RailEnv.post(p.x, p.z, p.y, p.y + H0 * p.sy * 0.5, 0.3, true) && !RailEnv.post(p.x, p.z, p.y + H0 * p.sy * 0.35, p.y + H0 * p.sy, R0 * p.sxz * 0.8, true)), groups = new Map();   // v289: 線路の上に掛かる木は置かない   // v62: 駅前広場の車路の木は除く V48T.ntree += L.length;
-    for(const p of L){ const key = p.shape * 3 + p.k; if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
+    for(const p of L){ const key = p.shape * 3 + p.k + (p.bare ? 100 : 0); if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
     try { const pl = Planters.build(L); if(pl) world.add(pl); } catch(e){ console.warn("planters", e); }   // v314
     const T = S.scene.tiles[tk], cx = T.x0 + T.size / 2, cz = T.z0 + T.size / 2;
     for(const [key, arr] of groups){
-      const V = variant(Math.floor(key / 3), key % 3), pair = [];
+      const bare = key >= 100, k0 = bare ? key - 100 : key, V = variant(Math.floor(k0 / 3), k0 % 3, bare), pair = [];
       let ymin = 1e9, ymax = -1e9; for(const p of arr){ ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y + H0 * p.sy); }
       const bs = new THREE.Sphere(new THREE.Vector3(cx, (ymin + ymax) / 2, cz), Math.hypot(T.size * 0.75, (ymax - ymin) / 2 + 20));
       for(const part of ["crown", "trunk"]){
         const g = new THREE.BufferGeometry(); for(const a in V[part].attributes) g.setAttribute(a, V[part].attributes[a]); g.boundingSphere = bs;   // 形の配列は共有（GPU にも 1 回）。範囲だけタイルごと
-        const m = new THREE.InstancedMesh(g, part === "crown" ? leafM : barkM, arr.length);
-        arr.forEach((p, i) => { const f = part === "crown" ? p.fit : null;
+        const m = new THREE.InstancedMesh(g, part === "crown" ? (bare ? twigM : leafM) : barkM, arr.length);
+        arr.forEach((p, i) => { const f = part === "crown" ? p.fit : null, sq = bare && p.fit && !p.fit.all ? p.fit : null;
+          if(sq){   // 冬の枝は幹とつながっているので、横へずらさない。車道側の幅に合わせて左右とも細くし、足りない分だけ木ごと少し傾ける
+            const lim = sq.c + sq.Rp, Rx = Math.max(lim, sq.Rp * 0.6), kx = (lim - Rx) / (0.62 * H0 * p.sy); _p.set(p.x, p.y, p.z);
+            if(f){ _q.setFromAxisAngle(_ax, Math.atan2(-sq.uz, sq.ux)); _s.set(Rx / R0, p.sy, sq.Ra / R0); } else { _q.setFromAxisAngle(_ax, p.rot); _s.set(p.sxz, p.sy, p.sxz); }
+            _m.compose(_p, _q, _s); _sh.set(1, kx * sq.ux, 0, -kx * sq.ux * p.y, 0, 1, 0, 0, 0, kx * sq.uz, 1, -kx * sq.uz * p.y, 0, 0, 0, 1); _m.premultiply(_sh); m.setMatrixAt(i, _m);
+            if(f) m.setColorAt(i, _c.setRGB(p.col[0], p.col[1], p.col[2])); return; }
           if(f){ _q.setFromAxisAngle(_ax, Math.atan2(-f.uz, f.ux)); _s.set(f.Rp / R0, p.sy, f.Ra / R0); _p.set(p.x + f.ux * f.c, p.y, p.z + f.uz * f.c); }   // ローカル x を車道の向きへ
           else { const g = p.fit && p.fit.all ? p.fit : null; _q.setFromAxisAngle(_ax, p.rot); _s.set(p.sxz, p.sy, p.sxz); _p.set(p.x + (g ? g.ux * g.c : 0), p.y, p.z + (g ? g.uz * g.c : 0)); }
           _m.compose(_p, _q, _s); m.setMatrixAt(i, _m);
           if(part === "crown") m.setColorAt(i, _c.setRGB(p.col[0], p.col[1], p.col[2])); });
         m.instanceMatrix.needsUpdate = true; if(m.instanceColor) m.instanceColor.needsUpdate = true;
-        m.castShadow = true; m.receiveShadow = true; if(part === "crown") m.customDepthMaterial = depthM;
+        m.castShadow = true; m.receiveShadow = true; if(part === "crown") m.customDepthMaterial = bare ? twigD : depthM;
         m.name = "veg"; m.userData.shared = true; m.userData.trees = arr.length; m.matrixAutoUpdate = false; m.updateMatrix();
         pair.push(m); m.userData.pair = pair.filter(q => q !== m); if(pair.length === 2) pair[0].userData.pair = [pair[1]];   // v289: 樹冠と幹（RailEnv が一緒に消す）
         world.add(m);
