@@ -78,7 +78,7 @@ ${GL_OPEN}`);
   else if(k < 10.5){ vec2 q = fract(uv * 170.0) - 0.5; c *= mix(1.0, dot(q, q) < 0.09 ? 0.35 : 1.35, near); }
   else if(k < 11.5){ gl = 0.05; ro = 0.35; sf = 0.5; }
   else { c = texture2D(uAt, cT).rgb * 0.62; gl = 0.03; ro = 0.3; emi = uNt.y * 0.35; }
-  if(uAge > 0.0 && k != 4.0){ float d = texture2D(uGr, uv * 0.55 + 0.3).b, e = texture2D(uGr, uv * 2.1).b; float st = smoothstep(0.42, 0.85, d * 0.45 + e * 0.25 + 0.15 * texture2D(uGr, uv * 0.13).b + 0.10); c = mix(c, c * vec3(0.84, 0.81, 0.74), st * uAge * (k == 1.0 || k == 5.0 || k == 6.0 ? 0.55 : 0.25)); if(k < 0.5) c = mix(c, vec3(dot(c, vec3(0.333))) * 1.10 + 0.015, 0.35 * uAge * smoothstep(0.3, 1.0, N0.y)); }
+  if(uAge > 0.0 && k != 4.0){ float d = texture2D(uGr, uv * 0.55 + 0.3).b, e = texture2D(uGr, uv * 2.1).b; float st = smoothstep(0.42, 0.85, d * 0.45 + e * 0.25 + 0.15 * texture2D(uGr, uv * 0.13).b + 0.10); c = mix(c, c * vec3(0.84, 0.81, 0.74), st * uAge * (k == 1.0 || k == 5.0 || k == 6.0 ? 0.36 : 0.25)); if(k < 0.5) c = mix(c, vec3(dot(c, vec3(0.333))) * 1.10 + 0.015, 0.35 * uAge * smoothstep(0.3, 1.0, N0.y)); }
   vec3 sky = vec3(0.6), grd = vec3(0.25), sun = vec3(0.0);
   #if NUM_HEMI_LIGHTS > 0
     sky = hemisphereLights[0].skyColor; grd = hemisphereLights[0].groundColor;

@@ -64,7 +64,11 @@ const CarKit = (() => {
     // 窓の段（t: 0 下 〜 1 上）の内側の面
     const sideAt = (z, t) => { const h = P.ghH(z - zo), n = P.nF, s = clamp(t, 0, 1) * (n - 1), i = Math.min(n - 2, Math.floor(s)), u = s - i; return [h[i][0] + (h[i + 1][0] - h[i][0]) * u, h[i][1] + (h[i + 1][1] - h[i][1]) * u]; };
     const roofY = (z) => P.yR(z - zo) - 0.030;
-    return { S, P, g, T, zo, fl, beltY, beltX, midX, inX, sideAt, roofY, z0: g.z0 + zo, z1: g.z1 + zo, zr1: g.zr1 + zo, zr2: g.zr2 + zo, pal: T.pal };
+    // 天井の内側の高さ（横の位置も見る。端ほど低い）
+    const ceil = (x, z) => { const h = P.ghH(clamp(z - zo, g.z1 + 0.02, g.z0 - 0.02)), a = Math.abs(x); for (let i = h.length - 1; i > 0; i--) if (a <= h[i - 1][0] || i === 1) { const p = h[i], q = h[i - 1]; return p[1] + (q[1] - p[1]) * clamp((a - p[0]) / Math.max(1e-4, q[0] - p[0]), 0, 1) - 0.030; } return roofY(z); };
+    // 前と後ろの窓の間の柱（B ピラー）の真ん中の z（t: 窓の段の 0 下 〜 1 上）
+    const w0 = g.win && g.win[0], w1 = g.win && g.win[1], pz = (t) => zo + (w0 && w1 ? lerp((w0[0] + w1[2]) / 2, (w0[1] + w1[3]) / 2, t) : -0.05);
+    return { ceil, pz, S, P, g, T, zo, fl, beltY, beltX, midX, inX, sideAt, roofY, z0: g.z0 + zo, z1: g.z1 + zo, zr1: g.zr1 + zo, zr2: g.zr2 + zo, pal: T.pal };
   }
   function shell(B, X) {
     const { P, g, zo, fl, pal, T } = X, { gridMesh, clipQuad } = Veh._u, A = { tri(k, a, b, c, na, nb, nc) { let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, m = nx * na[0] + ny * na[1] + nz * na[2]; if (m < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; } B.put(map[k] || k, { P: [...a, ...b, ...c], N: [...na, ...nb, ...nc], U: [0, 0, 0, 0, 0, 0] }); } };
@@ -101,25 +105,28 @@ const CarKit = (() => {
     // 後ろの壁（荷室の扉・トランクの仕切り・トラックの後ろの壁）
     { const z = X.z1 + 0.05, yb = X.beltY(z) + 0.01, w = X.beltX(z), k = K(T.rearPanel || pal.doorLo, 0); const G = [0, 0.25, 0.5, 0.75, 1].map((t) => [-1, -0.7, -0.35, 0, 0.35, 0.7, 1].map((u) => { const y = lerp(fl, yb, t); return [u * X.inX(z, y), y, z - 0.02 * (1 - u * u)]; })); skin(B, k, G, { d: [0, 0, 1] }); }
     // 天井の前後の縁
-    if (!T.noHeader) { const w = X.sideAt(X.zr1, 1)[0] * 0.90; B.rb(K(pal.head, 6), w * 2, 0.022, 0.050, 0.010, 0, X.roofY(X.zr1 - 0.02) + 0.012, X.zr1 + 0.012, 0.35); }
+    if (!T.noHeader) { const w = X.sideAt(X.zr1 + 0.01, 1)[0] * 0.96, k = K(pal.head, 6), row = (z, dn) => Array.from({ length: 13 }, (_, i) => { const x = lerp(-w, w, i / 12); return [x, X.ceil(x, z) - dn, z]; });   // 天井の前の端から前の窓の上の縁まで（天井の丸みに沿わせる）
+      skin(B, k, [row(X.zr1 - 0.045, 0.002), row(X.zr1 - 0.020, 0.012), row(X.zr1 + 0.012, 0.012), row(X.zr1 + 0.040, 0.006)], { d: [0, -1, -0.6] }); }
   }
   /* ---- 天井まわりの部品: 日よけ・ルームミラー・室内灯・握り ---- */
   function overhead(B, X, o) {
-    const { T, pal } = X, dx = T.H[0], zv = X.zr1 - 0.005, yv = X.roofY(X.zr1 - 0.10);
-    for (const s of [-1, 1]) { const M = mtx(s * (Math.abs(dx) + 0.01), yv - 0.004, zv - 0.085, 0.10, 0, 0); B.add(sub((q) => { q.rb(K(shade(pal.head, 0.93), 6), T.visW || 0.40, 0.016, 0.155, 0.007, 0, 0, 0); q.cyl(K(shade(pal.head, 0.7), 11), 0.006, (T.visW || 0.40) * 1.02, 0, 0.006, 0.070, 0, 0, Math.PI / 2, 10); if (s < 0) q.box(K(0xe9e2c4, 11), 0.045, 0.0012, 0.030, 0.10, -0.0088, 0.02); }), M); }
+    const { T, pal } = X, dx = T.H[0], zv = X.zr1 - 0.005, yv = 0, ht = (x, z, w, d) => Math.min(X.ceil(x - w, z - d), X.ceil(x + w, z - d), X.ceil(x - w, z + d), X.ceil(x + w, z + d), X.ceil(x, z));
+    for (const s of [-1, 1]) { const vx = Math.abs(dx) - 0.02, vw = (T.visW || 0.40) / 2, yf = ht(vx, zv - 0.01, vw, 0), yb = ht(vx, zv - 0.16, vw, 0), M = mtx(s * vx, (yf + yb) / 2 - 0.030, zv - 0.085, Math.atan2(yb - yf, 0.15), 0, 0); B.add(sub((q) => { q.rb(K(shade(pal.head, 0.93), 6), T.visW || 0.40, 0.016, 0.155, 0.007, 0, 0, 0); q.cyl(K(shade(pal.head, 0.7), 11), 0.006, (T.visW || 0.40) * 1.02, 0, 0.006, 0.070, 0, 0, Math.PI / 2, 10); if (s < 0) q.box(K(0xe9e2c4, 11), 0.045, 0.0012, 0.030, 0.10, -0.0088, 0.02); }), M); }
     // 握り（助手席・後ろ）。運転席の上には付けない車が多い
-    for (const [s, z] of T.grabs || [[1, -0.02], [1, -0.85], [-1, -0.85]]) { const zz = z + X.zo, q = X.sideAt(zz, 1), x = s * (q[0] * 0.985 - 0.050), y = q[1] - 0.012, k = K(pal.grab || shade(pal.head, 0.88), 11); B.tube(k, [[x + s * 0.03, y + 0.012, zz - 0.090], [x - s * 0.012, y - 0.020, zz - 0.075], [x - s * 0.012, y - 0.020, zz + 0.075], [x + s * 0.03, y + 0.012, zz + 0.090]], 0.0085, 0.025, 8); }
+    for (const [s, z] of T.grabs || [[1, -0.02], [1, -0.85], [-1, -0.85]]) { const zz = Math.min(z + X.zo, X.zr1 - 0.13), k = K(pal.grab || shade(pal.head, 0.88), 11), p = (d, i, dn) => { const q = X.sideAt(zz + d, 1); return [s * (q[0] * 0.985 - i), q[1] - dn, zz + d]; }; B.tube(k, [p(-0.090, 0.034, 0.020), p(-0.075, 0.070, 0.050), p(0.075, 0.070, 0.050), p(0.090, 0.034, 0.020)], 0.0085, 0.025, 8); }
     // 前の室内灯（スイッチつき）と後ろの室内灯
-    { const z = X.zr1 - 0.17, y = X.roofY(z) - 0.004; B.rb(K(shade(pal.head, 0.9), 11), 0.17, 0.020, 0.115, 0.008, 0, y, z); for (const s of [-1, 1]) B.rb(K(0xf4f0e2, 11), 0.045, 0.006, 0.050, 0.004, s * 0.050, y - 0.010, z + 0.015); btns2(B, 0, y - 0.0105, z - 0.034); if (X.z0 - X.z1 > 2 && T.rows > 1) { const zr = (T.R || [])[2] !== undefined ? T.R[2] + 0.42 : -0.55, yr = X.roofY(zr); B.rb(K(shade(pal.head, 0.9), 11), 0.14, 0.014, 0.085, 0.006, 0, yr - 0.002, zr); B.rb(K(0xf6f3e6, 11), 0.105, 0.006, 0.055, 0.004, 0, yr - 0.010, zr); } }
+    { const z = X.zr1 - 0.17, y = ht(0, z, 0.085, 0.057) - 0.006; B.rb(K(shade(pal.head, 0.9), 11), 0.17, 0.020, 0.115, 0.008, 0, y, z); for (const s of [-1, 1]) B.rb(K(0xf4f0e2, 11), 0.045, 0.006, 0.050, 0.004, s * 0.050, y - 0.010, z + 0.015); btns2(B, 0, y - 0.0105, z - 0.034); if (X.z0 - X.z1 > 2 && T.rows > 1) { const zr = (T.R || [])[2] !== undefined ? T.R[2] + 0.42 : -0.55, yr = ht(0, zr, 0.07, 0.042) - 0.003; B.rb(K(shade(pal.head, 0.9), 11), 0.14, 0.014, 0.085, 0.006, 0, yr - 0.002, zr); B.rb(K(0xf6f3e6, 11), 0.105, 0.006, 0.055, 0.004, 0, yr - 0.010, zr); } }
     // 運転の記録をとる小型カメラ（前の窓の上、ミラーの助手席側）
-    if (!T.noCam) { const p = glassPt(X, 0.11, 0.86); B.add(sub((q) => { q.rb(K(0x17181a, 11), 0.030, 0.030, 0.014, 0.004, 0, 0.020, 0.010); q.rb(K(0x17181a, 11), 0.075, 0.042, 0.030, 0.007, 0, -0.012, -0.010); q.cyl(BLK, 0.012, 0.012, 0, -0.012, 0.010, Math.PI / 2, 0, 0, 16); }), mtx(p[0], p[1], p[2])); }
+    if (!T.noCam) { const p = glassPt(X, 0.11, 0.86); p[1] = X.ceil(0.15, p[2] + 0.02) - 0.020; B.add(sub((q) => { q.rb(K(0x17181a, 11), 0.030, 0.030, 0.014, 0.004, 0, 0.020, 0.010); q.rb(K(0x17181a, 11), 0.075, 0.042, 0.030, 0.007, 0, -0.012, -0.010); q.cyl(BLK, 0.012, 0.012, 0, -0.012, 0.010, Math.PI / 2, 0, 0, 16); }), mtx(p[0], p[1], p[2])); }
   }
   const btns2 = (B, x, y, z) => { for (const s of [-1, 0, 1]) B.rb(K(0x2a2c2e, 11), 0.024, 0.005, 0.014, 0.002, x + s * 0.032, y, z); };
   // 前の窓の内側の面の点（u: x、v: 0 下 〜 1 上）
   function glassPt(X, x, v) { const z = lerp(X.z0 - 0.02, X.zr1 + 0.02, v), y = X.P.yR(z - X.zo) - 0.022; return [x, y, z]; }
   const glassTilt = (X) => { const a = glassPt(X, 0, 0.3), b = glassPt(X, 0, 0.8); return Math.atan2(a[2] - b[2], b[1] - a[1]) / D2R; };
+  // 前と後ろの扉の間の柱に付ける、乗り降りの握り
+  function pilGrip(B, X, s, k, t0, t1, r) { const p = (t, d) => { const z = X.pz(t), q = X.sideAt(z, t); return [s * (q[0] - d), q[1], z]; }; B.tube(k, [p(t0, 0.038), p(t0 + 0.05, 0.074), p(t1 - 0.05, 0.074), p(t1, 0.038)], r || 0.012, 0.03, 9); }
   // ルームミラー（別の部品: 運転する視点では画面のミラーを使うので隠せるように）
-  function mirror(X) { const p = glassPt(X, 0, 0.90), e = X.T.eye, y = p[1] - 0.075, z = p[2] - 0.075, yaw = Math.atan2(e[0], e[2] - 0.9 - z) * 0.5, B = Bld();
+  function mirror(X) { const p = glassPt(X, 0, 0.90); p[1] -= 0.012; const e = X.T.eye, y = p[1] - 0.075, z = p[2] - 0.075, yaw = Math.atan2(e[0], e[2] - 0.9 - z) * 0.5, B = Bld();
     B.tube(K(0x18191b, 11), [[0, p[1], p[2] - 0.004], [0, p[1] - 0.03, z + 0.03], [0, y, z + 0.012]], 0.007, 0.02, 8);
     B.add(sub((q) => { q.rb(K(0x18191b, 11), 0.235, 0.062, 0.028, 0.012, 0, 0, 0); }), mtx(0, y, z, 0, -yaw * 0.35, 0)); return { B, y, z, yaw: -yaw * 0.35 }; }
   /* ---- ドアの部品: ひじ掛け・窓のスイッチ・取っ手・物入れ・スピーカー ---- */
@@ -259,7 +266,7 @@ const CarKit = (() => {
   const mixP = (base, list) => (x) => { let r = base; for (const [q, a, b, s] of list) { const t = bumpX(x, a, b, s || 0.03); if (t > 0) r = r.map((p, i) => [lerp(p[0], q[i][0], t), lerp(p[1], q[i][1], t)]); } return r; };
 
   /* ---- セダン: 黒を基本に、木目と銀の飾り。丸い針の計器が 2 つ、床から出る変速レバー ---- */
-  TYPES.sedan = { floor: 0.29, H: [-0.37, 0.470, -0.22], eye: [-0.37, 1.195, -0.14], hub: [-0.37, 0.83, 0.38], R: 0.186, tilt: 24, R1: [0.37, 0.475, -0.99], tunnel: 0.10, rows: 2, noCam: 0,
+  TYPES.sedan = { floor: 0.29, H: [-0.37, 0.470, -0.22], eye: [-0.37, 1.195, -0.14], hub: [-0.37, 0.83, 0.38], R: 0.186, tilt: 24, R1: [0.37, 0.455, -0.95], tunnel: 0.10, rows: 2, noCam: 0,
     pal: { pil: 0xb9b3a7, pilB: 0x3a3b3d, head: 0xc4beb1, doorUp: 0x26282b, doorMid: 0x34363a, doorMidK: 2, doorLo: 0x212326, side: 0x2a2c2f, carpet: 0x232426, arm: 0x2a2c30 },
     build(B, X) { const wood = K(0x4a2e1c, 9), up = K(0x25272a, 0), lo = K(0x2c2e31, 0), z0 = X.z0, by = X.beltY(z0 - 0.02) - 0.004;
       const top = [[z0 - 0.01, by], [0.98, by + 0.014], [0.84, by + 0.022], [0.72, by + 0.020], [0.672, by + 0.010], [0.655, by - 0.010]], topC = [[z0 - 0.01, by], [0.98, by + 0.016], [0.84, by + 0.026], [0.72, by + 0.026], [0.645, by + 0.016], [0.622, by - 0.006]];
@@ -285,7 +292,7 @@ const CarKit = (() => {
       B.rb(K(0x232528, 11), 0.024, 0.030, 0.190, 0.010, -0.082, X.conY(0.10) + 0.020, 0.135, -0.16); B.rb(CHR, 0.014, 0.012, 0.014, 0.004, -0.082, X.conY(0.2) + 0.040, 0.232, -0.16);
       const c = { main: K(0x3a3c40, 1), side: K(0x2f3135, 1), shell: K(0x2a2c2f, 0), stitch: K(0x5b5e63, 1) }, st = { c, w: 0.515, bh: 0.600, len: 0.50, bol: 0.034, fl: X.fl, rec: 21 };
       seat(B, -0.37, 0.470, -0.22, Object.assign({ lever: -1, buckle: [0.27] }, st)); seat(B, 0.37, 0.470, -0.22, Object.assign({ lever: 1, buckle: [-0.27] }, st));
-      seat(B, 0, 0.475, -0.99, { c, w: 1.32, len: 0.49, bh: 0.56, div: 3, heads: [-0.40, 0.40], hh: 0.13, hUp: -0.035, base: 0, back: 0, fl: X.fl, rec: 24, taper: 0.93, buckle: [-0.12, 0.12, 0.17] }); B.box(K(0x232426, 5), 1.36, 0.17, 0.03, 0, 0.375, -0.66);
+      seat(B, 0, 0.455, -0.95, { c, w: 1.32, len: 0.49, bh: 0.56, div: 3, heads: [-0.40, 0.40], hh: 0.13, hUp: -0.035, base: 0, back: 0, fl: X.fl, rec: 24, taper: 0.93, buckle: [-0.12, 0.12, 0.17] }); B.box(K(0x232426, 5), 1.36, 0.17, 0.03, 0, 0.375, -0.66);
       // 後ろの窓の下の棚
       B.rb(K(0x2e2f31, 5), 1.20, 0.02, 0.34, 0.006, 0, X.beltY(-1.3) - 0.030, -1.30); for (const s of [-1, 1]) B.cyl(K(0x1b1c1e, 10), 0.075, 0.008, s * 0.40, X.beltY(-1.3) - 0.018, -1.31, 0, 0, 0, 26);
       for (const s of [1, -1]) { doorTrim(B, X, s, 0.0, 0.86, { y: 0.735, main: s < 0, acc: wood, accH: 0.034, accY: 0.150, gloss: 1 }); doorTrim(B, X, s, -0.90, -0.10, { y: 0.735, acc: wood, accH: 0.034, accY: 0.150, gloss: 1 }); }
@@ -338,7 +345,7 @@ const CarKit = (() => {
       // 前の席の背の折りたたみの机
       for (const s of [-1, 1]) B.rb(K(0x4a3d33, 11), 0.30, 0.20, 0.018, 0.008, s * 0.315, 0.930, -0.385, 0.32);
       for (const s of [1, -1]) { doorTrim(B, X, s, 0.02, 0.80, { y: 0.800, main: s < 0, spk: 1, hk: K(0x8a7a68, 3) }); doorTrim(B, X, s, -1.05, -0.12, { y: 0.800, hk: K(0x8a7a68, 3), arm: 0.10 }); }
-      for (const s of [-1, 1]) B.tube(K(0x4a3d33, 11), [[s * 0.60, 1.10, -0.10], [s * 0.565, 1.14, -0.11], [s * 0.565, 1.44, -0.13], [s * 0.60, 1.48, -0.13]], 0.012, 0.03, 9);   // 乗り降りの縦の握り（後ろの引き戸の前の柱）
+      for (const s of [-1, 1]) pilGrip(B, X, s, K(0x4a3d33, 11), 0.12, 0.62);   // 乗り降りの縦の握り（後ろの引き戸の前の柱）
       mats(B, X, 0x5a4c40, [[-0.33, 0.44, 0.42, 0.42], [0.33, 0.44, 0.42, 0.42], [0, -0.50, 1.10, 0.52]]);
       X.wheel = { R: 0.180, r: 0.0150, rim: 0x3d332b, rimK: 11, sp: 0x3d332b, pad: 0x43382f, spokes: [[-14, 0.050, 0.034], [194, 0.050, 0.034], [270, 0.050, 0.040]], sw: 1, swK: K(0x2c2825, 11), pw: 0.155, ph: 0.120 }; X.col = { col: 0x43382f }; },
   };
@@ -374,7 +381,7 @@ const CarKit = (() => {
       strip(B, X, lea, mixP([[0.870, by - 0.030], [0.845, by - 0.046], [0.836, by - 0.085], [0.850, by - 0.125]], [[[[0.905, by - 0.012], [0.880, by - 0.040], [0.850, by - 0.085], [0.850, by - 0.125]], -0.70, 0.14, 0.04]]), -0.9, 0.9);
       strip(B, X, sil, () => [[0.850, by - 0.125], [0.840, by - 0.128], [0.840, by - 0.137], [0.848, by - 0.140]], -0.9, 0.9);
       const lw = [[0.848, by - 0.140], [0.856, by - 0.21], [0.862, by - 0.30], [0.890, by - 0.40], [1.00, by - 0.52]], lwC = [[0.845, by - 0.140], [0.790, by - 0.185], [0.770, by - 0.260], [0.790, by - 0.37], [0.93, by - 0.52]]; strip(B, X, lo, mixP(lw, [[lwC, -0.16, 0.16, 0.03]]), -0.9, 0.9);
-      hood(B, up, { x: -0.40, y: by - 0.010, z0: 1.08, z1: 0.850, w: 0.400, h: 0.052, p: 0.36, q: 0.42, deep: 0.07 }); meterBox(B, X, { x: -0.40, y: by - 0.051, z: 0.868, tilt: 14, w: 0.330, h: 0.098, kind: "tft" });
+      hood(B, up, { x: -0.40, y: by - 0.010, z0: 1.08, z1: 0.850, w: 0.400, h: 0.052, p: 0.36, q: 0.42, deep: 0.07 }); meterBox(B, X, { x: -0.40, y: by - 0.088, z: 0.815, tilt: 14, w: 0.330, h: 0.098, kind: "tft" });
       screenBox(B, X, { x: 0.0, y: by - 0.028, z: 0.838, tilt: 12, w: 0.250, h: 0.146, free: 1 });
       for (const s of [-1, 1]) vent(B, panel(s * 0.080, by - 0.160, 0.822, 28), 0.125, 0.026, { fr: BLK }); vent(B, panel(-0.735, by - 0.075, 0.850, 6, 5), 0.080, 0.070, { fr: sil }); vent(B, panel(0.700, by - 0.085, 0.848, 6, -5), 0.120, 0.040, { fr: sil });
       // 画面の下の台: 空調・変速・スイッチ
@@ -393,7 +400,7 @@ const CarKit = (() => {
       for (const s of [1, -1]) { doorTrim(B, X, s, 0.04, 1.00, { y: 0.905, main: s < 0, acc: sil, accH: 0.008, accY: 0.130, gloss: 1 }); doorTrim(B, X, s, -0.98, -0.08, { y: 0.905, acc: sil, accH: 0.008, accY: 0.130, arm: -0.05 });
         B.rb(lo, 0.075, 0.045, 0.62, 0.015, s * (X.inX(-1.62, 0.93) - 0.035), 0.93, -1.62); cup(B, s * (X.inX(-1.42, 0.93) - 0.040), 0.954, -1.42, 0.034);
         // 後ろの席の窓の日よけ（下げてある取っ手だけ）と、乗り降りの大きな縦の握り
-        B.box(K(0x3a3b3d, 11), 0.006, 0.012, 0.62, s * (X.inX(-0.55, X.beltY(-0.55)) - 0.012), X.beltY(-0.55) + 0.004, -0.55); B.tube(K(0x8b8881, 11), [[s * (X.sideAt(-0.05, 0.15)[0] - 0.055), 1.17, -0.075], [s * (X.sideAt(-0.05, 0.15)[0] - 0.090), 1.21, -0.080], [s * (X.sideAt(-0.05, 0.8)[0] - 0.095), 1.50, -0.095], [s * (X.sideAt(-0.05, 0.85)[0] - 0.055), 1.54, -0.095]], 0.012, 0.03, 9); }
+        B.box(K(0x3a3b3d, 11), 0.006, 0.012, 0.62, s * (X.inX(-0.55, X.beltY(-0.55)) - 0.012), X.beltY(-0.55) + 0.004, -0.55); pilGrip(B, X, s, K(0x8b8881, 11), 0.10, 0.62); }
       mats(B, X, 0x303034, [[-0.40, 0.66, 0.42, 0.48], [0.40, 0.66, 0.42, 0.48], [0, -0.50, 1.20, 0.52], [0, -1.33, 0.90, 0.30]]);
       X.wheel = { R: 0.184, r: 0.0165, spokes: [[2, 0.062, 0.040], [178, 0.062, 0.040], [270, 0.080, 0.090]], sw: 1, spTrim: sil, pw: 0.150, ph: 0.115 }; X.col = {}; },
   };
@@ -485,7 +492,7 @@ const CarKit = (() => {
       // 助手席の背: 案内の画面とお知らせ、傘と荷物のかぎ
       { const bk = (u, along, off) => mtx(0.36, 0.550, -0.15).multiply(mtx(0, -0.020, -0.150, -18 * D2R)).multiply(mtx(u, along, -0.146 - (off || 0), 0, Math.PI, 0)); B.add(sub((s) => { s.rb(K(0x17181a, 11), 0.262, 0.172, 0.018, 0.007, 0, 0, 0.004); s.card("@tablet", 0.240, 0.150, 0, 0, 0.0135); s.rb(K(0x2a2c2f, 11), 0.08, 0.05, 0.03, 0.006, 0, 0, -0.01); }), bk(0, 0.475)); B.add(sub((s) => s.card("@notice", 0.190, 0.135, 0, 0, 0.002)), bk(0, 0.280)); B.add(sub((s) => { for (const x of [-0.17, 0.17]) { s.rb(K(0x2a2c2f, 11), 0.030, 0.040, 0.014, 0.005, x, 0, 0.006); s.tube(K(0x2a2c2f, 11), [[x, 0, 0.012], [x, -0.012, 0.034], [x, 0.006, 0.040]], 0.004, 0.008, 6, true); } }), bk(0, 0.375)); }
       // 黄色い握り: 前後のドアの間の柱、後ろの引き戸、運転席の背
-      for (const s of [1, -1]) { const x = X.sideAt(-0.06, 0.2)[0]; B.tube(ye, [[s * (x - 0.040), 1.12, -0.085], [s * (x - 0.088), 1.15, -0.095], [s * (x - 0.105), 1.46, -0.110], [s * (x - 0.070), 1.49, -0.110]], 0.0135, 0.03, 10); }
+      for (const s of [1, -1]) { pilGrip(B, X, s, ye, 0.10, 0.66, 0.0135); }
       B.tube(ye, [[0.23, 1.070, -0.500], [0.23, 1.115, -0.560], [0.49, 1.115, -0.560], [0.49, 1.070, -0.500]], 0.011, 0.03, 9);
       // 天井: 後ろへ風を送る送風機、後ろの室内灯
       { const z = -0.52, y = X.roofY(z); B.add(sub((q) => { q.rb(K(0xb9b0a1, 11), 0.52, 0.055, 0.21, 0.024, 0, 0, 0); q.rb(DRK, 0.42, 0.032, 0.006, 0.003, 0, -0.004, -0.104); for (let i = 0; i < 9; i++) q.box(K(0x6d6860, 11), 0.006, 0.030, 0.006, -0.18 + i * 0.045, -0.004, -0.106); q.box(K(0x86b7e8, 8), 0.012, 0.004, 0.001, 0.225, 0.006, -0.1055); }), mtx(0, y - 0.030, z)); }
@@ -634,7 +641,7 @@ ${GL_OPEN}`);
   else if(k < 10.5){ vec2 q = fract(uv * 170.0) - 0.5; c *= mix(1.0, dot(q, q) < 0.09 ? 0.35 : 1.35, near); }
   else if(k < 11.5){ gl = 0.05; ro = 0.35; sf = 0.5; }
   else { c = texture2D(uAt, cT).rgb * 0.62; gl = 0.03; ro = 0.3; emi = uNt.y * 0.35; }
-  if(uAge > 0.0 && k != 4.0){ float d = texture2D(uGr, uv * 0.55 + 0.3).b, e = texture2D(uGr, uv * 2.1).b; float st = smoothstep(0.42, 0.85, d * 0.45 + e * 0.25 + 0.15 * texture2D(uGr, uv * 0.13).b + 0.10); c = mix(c, c * vec3(0.84, 0.81, 0.74), st * uAge * (k == 1.0 || k == 5.0 || k == 6.0 ? 0.55 : 0.25)); if(k < 0.5) c = mix(c, vec3(dot(c, vec3(0.333))) * 1.10 + 0.015, 0.35 * uAge * smoothstep(0.3, 1.0, N0.y)); }
+  if(uAge > 0.0 && k != 4.0){ float d = texture2D(uGr, uv * 0.55 + 0.3).b, e = texture2D(uGr, uv * 2.1).b; float st = smoothstep(0.42, 0.85, d * 0.45 + e * 0.25 + 0.15 * texture2D(uGr, uv * 0.13).b + 0.10); c = mix(c, c * vec3(0.84, 0.81, 0.74), st * uAge * (k == 1.0 || k == 5.0 || k == 6.0 ? 0.36 : 0.25)); if(k < 0.5) c = mix(c, vec3(dot(c, vec3(0.333))) * 1.10 + 0.015, 0.35 * uAge * smoothstep(0.3, 1.0, N0.y)); }
   vec3 sky = vec3(0.6), grd = vec3(0.25), sun = vec3(0.0);
   #if NUM_HEMI_LIGHTS > 0
     sky = hemisphereLights[0].skyColor; grd = hemisphereLights[0].groundColor;
