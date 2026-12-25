@@ -1,0 +1,10 @@
+21.8 [error] Failed to load resource: the server responded with a status of 404 ()
+129.6 [log] play launch 37709 ms
+130.5 ready
+136.6 - [60,6.5] 
+156.6 - 1 
+269.1 minivan_d 1 {"r":{"calls":5358,"tris":26429445},"v":0}
+363.9 suv_d 1 {"r":{"calls":2678,"tris":11285129},"v":0}
+397.1 - 1 
+470.3 truck_d 1 {"r":{"calls":4932,"tris":23176239},"v":0}
+530.8 truck_f 1 {"r":{"calls":2924,"tris":11900147},"v":0}
