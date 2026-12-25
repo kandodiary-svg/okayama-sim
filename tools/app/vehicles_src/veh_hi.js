@@ -20,7 +20,7 @@
     const Bw = new Builder(), r = w.r, tw = w.tw, sg = w.sg, seg = 30, a0 = sg * tw * 0.495, hi = tw;
     const one = (off) => {      // 1 本分のタイヤ（off: 車軸方向のずれ）
       const prof = [[0.61, -0.40], [0.66, -0.48], [0.80, -0.505], [0.93, -0.495], [0.985, -0.43], [1.0, -0.33], [1.0, 0.33], [0.985, 0.43], [0.93, 0.495], [0.80, 0.505], [0.66, 0.48], [0.61, 0.40]].map((p) => [p[0] * r, p[1] * tw + off]);
-      lathe(Bw, "tire", prof.reverse(), seg); };
+      lathe(Bw, "tire", prof, seg); };   // v338: 面が内向きで外から見えなかったタイヤを直した
     one(0);
     if(w.dual){ one(-sg * tw * 1.1); Bw.cyl("barrel", r * 0.5, r * 0.5, tw * 1.1, 14, -sg * tw * 0.55, 0, 0, "x"); }
     // ホイール: 内側の筒・縁の輪・ブレーキの円板・5 本のスポーク・中心のふた
@@ -284,7 +284,7 @@
       const wm = new THREE.Mesh(geo.spin, matBody); wm.castShadow = true; spin.add(wm); steer.add(spin);
       const cp = new THREE.Mesh(geo.calip, matBody); steer.add(cp); g.add(steer);
       ud.wheels.push({ steer, spin, r: w.r, front: frontZ !== undefined && Math.abs(w.z - frontZ) < 1e-6 }); }
-    { const e = (S.cab && S.cab.eye) || [-0.37, 1.2, -0.12]; ud.eye = { x: e[0], y: e[1], z: e[2], pitch: (S.cab && S.cab.pitch) || 4 }; if(kit) ud.eye = kit.eye; }
+    { const e = (S.cab && S.cab.eye) || [-0.37, 1.2, -0.12]; ud.eye = { x: e[0], y: e[1], z: e[2], pitch: (S.cab && S.cab.pitch) || 4 }; if(kit) ud.eye = kit.eye; ud.mirAt = P && P.mir; }
     // v41.14: ワイパー（フロントガラスの下に 2 本。雨の間は 1.3 秒で 1 往復して、少し休む（周期 2.6 秒）。止まっているときはガラスの下の縁に寄せる）と、ガラスの水滴の面
     const RU = matGlass.userData.RU, rots = [], SW = 1.45, SWP = 1.3, CYC = 2.6;
     if(RU && opt.wipers !== false && S.gh && S.gh.z0 !== undefined && P && P.yR){

@@ -13772,7 +13772,7 @@ function makeTruck(){
   const dark = new THREE.MeshLambertMaterial({ color: 0x1d2024 });
   const glassM = new THREE.MeshPhongMaterial({ color: 0x182229, specular: 0xaabbcc, shininess: 100 });
   const frameM = new THREE.MeshLambertMaterial({ color: 0x35383c });
-  // 荷台の側面: 長さ 4.0m × 高さ 2.0m（箱の高さ 2.0m）。左右で文字が逆さ・鏡文字にならないよう、右側面は横を反転
+  // 荷台の側面: 長さ 4.0m × 高さ 2.0m（箱の高さ 2.0m）。箱の左右の面は、外から見てどちらも正しい向きになる（v338: 右側面だけ鏡文字だったのを直した）
   const sideTex = canvasTex(1024, 512, (c, w, h) => {
     c.fillStyle = "#f6f6f3"; c.fillRect(0, 0, w, h);
     c.fillStyle = "#1c5fb0"; c.fillRect(0, h * 0.82, w, h * 0.1); c.fillStyle = "#f08a1c"; c.fillRect(0, h * 0.93, w, h * 0.04);
@@ -13781,14 +13781,12 @@ function makeTruck(){
     c.strokeStyle = "rgba(0,0,0,.12)"; c.lineWidth = 4; c.strokeRect(2, 2, w - 4, h - 4);
   });
   const sideL = new THREE.MeshPhongMaterial({ map: sideTex, shininess: 40, specular: 0x444444 });
-  const sideR = new THREE.MeshPhongMaterial({ map: sideTex.clone(), shininess: 40, specular: 0x444444 });
-  sideR.map.needsUpdate = true; sideR.map.wrapS = THREE.RepeatWrapping; sideR.map.repeat.x = -1; sideR.map.offset.x = 1;
   const rearTex = canvasTex(256, 256, (c, w, h) => { c.fillStyle = "#f6f6f3"; c.fillRect(0, 0, w, h); c.fillStyle = "#1c5fb0"; c.fillRect(0, h * 0.84, w, h * 0.1);
     c.fillStyle = "#c8202c"; c.fillRect(14, h * 0.7, 26, 30); c.fillRect(w - 40, h * 0.7, 26, 30); c.fillStyle = "#1c5fb0"; c.font = "900 44px 'Hiragino Sans','Noto Sans JP',sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("お届け便", w / 2, h * 0.3); });
   const rear = new THREE.MeshPhongMaterial({ map: rearTex, shininess: 30 });
   const outer = [];
   // 荷台（長さ 4.0m: z -3.0 〜 1.0・高さ 2.0m: y 0.85 〜 2.85）。模様は上の canvas。キャブ・フレーム・車輪・灯火・運転席は vehicles.js（Veh.hi("truckP")）
-  const box = new THREE.Mesh(new THREE.BoxGeometry(W, 2.0, 4.0), [sideL, sideR, white, dark, white, rear]); box.position.set(0, 1.85, -1.0); g.add(box);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(W, 2.0, 4.0), [sideL, sideL, white, dark, white, rear]); box.position.set(0, 1.85, -1.0); g.add(box);
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(W + 0.01, 0.07, 4.01), new THREE.MeshLambertMaterial({ color: 0xc9ccce })); stripe.position.set(0, 0.9, -1.0); g.add(stripe);
   const hi = Veh.hi("truckP", { color: new THREE.Color(0xe9ecee) }), hu = hi.userData;
   g.add(hu.body); const spin = [];
@@ -24636,7 +24634,7 @@ const Mirrors = (() => {
       }
       if (bk) { aim(M.L, C, Car.P, 0.31, 0.23, 1.2, 9, 5); aim(M.R, C, Car.P, -0.31, 0.23, 1.2, 9, 5); }
       else if (tr) { aim(M.L, C, Car.P, 1.4, 2.55, 1.95, 12, 3); aim(M.R, C, Car.P, -1.4, 2.55, 1.95, 12, 3); }
-      else if (!bus) { aim(M.L, C, Car.P, 0.98, 0.55, 1.02, 16, 2); aim(M.R, C, Car.P, -0.98, 0.55, 1.02, 16, 2); const rk = Car.rig() && Car.rig().kit, rr = rk && (rk.T.R2 || rk.T.R1); if (rr) aim(M.C, C, Car.P, 0, rr[2] + 0.16, Math.min(rr[1] + 0.80, rk.D.X.ceil(0, rr[2] + 0.16) - 0.06), 0, 3); else aim(M.C, C, Car.P, -0.1, -0.2, 1.28, 0, 1); }   // v338: 車内を作り込んだので、いちばん後ろの席の上から写す（前の席の背で後ろの車が隠れないように）
+      else if (!bus) { const mp = (Car.rig() && Car.rig().mirAt) || [0.98, 1.02, 0.55]; aim(M.L, C, Car.P, mp[0], mp[2], mp[1], 16, 2); aim(M.R, C, Car.P, -mp[0], mp[2], mp[1], 16, 2); const rc = Car.rig() && Car.rig().kit && Car.rig().kit.rearCam; if (rc) aim(M.C, C, Car.P, 0, rc[1], rc[0], 0, 3); else aim(M.C, C, Car.P, -0.1, -0.2, 1.28, 0, 1); }   // v338: 車内を作り込んだので、いちばん後ろの席の上から写す（前の席の背で後ろの車が隠れないように）
       for (const k of use) { renderer.setRenderTarget(M[k].rt); renderer.clear(); renderer.toneMappingExposure = -1; renderer.render(scene, M[k].cam); renderer.toneMappingExposure = 1; }
       renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = sm;
       if (C.onDriverView) C.onDriverView(true);
