@@ -2519,7 +2519,7 @@ const ShrineKit = (() => {
     const x1 = w / 2 - e, z1 = d / 2 + zo - (nag ? d * 0.26 : e), z0 = -d / 2 + zo + e, fl = b.fl, top = under(R, z1, z0, 0.1), x2 = w / 2 - 0.06;
     if(!det){ roofOnly(R); podium(-x2, x2, -d / 2 + zo + 0.04, d / 2 + zo - 0.04, Math.max(0.15, fl - 0.12), -b.lo - 0.2, 1); const kf = (s, i, n) => s === "f" ? "door" : b.pl ? "plas" : "board"; walls(-x1, x1, z0, z1, fl - 0.12, top, kf, [1, 1, 1], wd, 0, 1.3); }
     else { roofDet(R, b); box(0, fl - 0.12, (z1 + z0) / 2 + 0.12, 2 * x1 + 0.18, 0.09, z1 - z0 + 0.42, TX.deck, sh(wd, 1.1), { s: "" }); for(const s of [-1, 1]){ box(s * x1, fl - 0.05, z1, 0.09, top - fl, 0.09, TX.wood, wd); if(nag) box(s * (x1 - 0.02), fl - 0.12, d / 2 + zo - 0.2, 0.09, he - fl + 0.02, 0.09, TX.wood, wd); }
-      if(b.s === "j"){ shimenawa(-x1 * 0.95, x1 * 0.95, top - 0.06, z1 + 0.10, 0.05); if(w > 1.3) saisen(0, 0.02, d / 2 + zo + 0.28, Math.min(0.9, w * 0.5), sh(wd, 1.1)); } } }
+      if(b.s === "j"){ shimenawa(-x1 * 0.95, x1 * 0.95, top - 0.06, z1 + 0.10, 0.05); if(w > 1.3 && b.lo < 0.5) saisen(0, 0.02, d / 2 + zo + 0.28, Math.min(0.9, w * 0.5), sh(wd, 1.1)); } } }
   // 随神門・山門: 真ん中が通れる 3 間の門
   function gate(b, det){ const { w, d, he, rise } = b, wd = COL(b), e = Math.min(1.1, 0.16 * Math.min(w, d * 1.4)), R = { w, df: d / 2, db: d / 2, he, rise, ty: b.ty, m: b.m, tint: b.c, inn: e, wood: wd, det, tg: 0.4 }, x1 = w / 2 - Math.max(0.5, e * 0.8), z1 = d / 2 - e, top = he + rise * G(e / (d / 2)) - 0.18, g = Math.max(1.0, x1 * 0.36);
     if(!det){ roofOnly(R); podium(-x1 - 0.3, x1 + 0.3, -z1 - 0.3, z1 + 0.3, 0.12, -b.lo - 0.25); for(const s of [-1, 1]){ const a = Math.min(s * g, s * x1), c = Math.max(s * g, s * x1); walls(a, c, -z1, z1, 0.1, top, (q) => q === "f" ? "grille" : b.pl ? "plas" : "board", [1, 1, 1], wd, 0, 2.4); } box(0, top - 0.42, 0, 2 * g, 0.4, 2 * z1, TX.wood, sh(wd, 0.8), { s: "u" }); }
@@ -2542,7 +2542,7 @@ const ShrineKit = (() => {
   // 箱の三角形を潰す（チャンク "file:pos" ごとの番号）。全部消えるチャンクは true（描かない）
   function apply(c, q){ if(!J) return false; const L = J.kill[c.file + ":" + c.pos]; if(!L) return false; const nt = (c.count / 3) | 0; if(L === 1){ st.kill += nt; return true; } let t = 0; for(const d of L){ t += d; const b = t * 9; for(let k = 3; k < 9; k++) q[b + k] = q[b + (k % 3)]; } st.kill += L.length; return false; }
   function tex(u, rep, aniso){ const t = new THREE.TextureLoader().load(u); t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso || 4; return t; }
-  function materials(){ if(mats) return mats; const f = ["data/shrine_tex.jpg", "data/shrine_kawara.jpg", "data/shrine_copper.jpg"]; mats = f.map((u, i) => { const m = new THREE.MeshLambertMaterial({ map: tex(u, i > 0), vertexColors: true }); try { NightL.patch(m, 0.4); Env.patch(m, "color"); } catch(e){ console.warn("shrine mat", e); } return m; }); return mats; }
+  function materials(){ if(mats) return mats; const f = ["data/shrine_tex.jpg", "data/shrine_kawara.jpg", "data/shrine_copper.jpg"]; mats = f.map((u, i) => { const m = new THREE.MeshLambertMaterial({ map: tex(u, i > 0), vertexColors: true, color: new THREE.Color(...[[0.86, 0.96, 1.14], [1, 1, 1], [1.0, 0.88, 0.93]][i]) }); try { NightL.patch(m, 0.4); Env.patch(m, "color"); } catch(e){ console.warn("shrine mat", e); } return m; }); return mats; }
   // 地面の高さに合わせる（1 棟に 1 回）
   function seat(b){ if(b.g) return; b.g = 1; const h = (x, z) => { try { return Car.hAt(x, z, b.y + 1); } catch(e){ return NaN; } }, s = Math.sin(b.yw), c = Math.cos(b.yw), y = h(b.x + s * (b.d / 2 + 0.8), b.z + c * (b.d / 2 + 0.8)); if(!b.fix && Math.abs(y - b.y) < 0.6) b.y = y; }
   // 作る順番の列。1 棟ずつ作り、ms を超えたら次のコマへ（まとめて作ると 0.1〜0.2 秒止まる）
@@ -2555,16 +2555,21 @@ const ShrineKit = (() => {
       const m = new THREE.Mesh(geo, mt[i]); m.position.set(x0, y0, z0); m.matrixAutoUpdate = false; m.updateMatrix(); m.name = det ? "shrinedet" : "shrine"; m.castShadow = true; m.receiveShadow = true; out.push(m); st.tris += n / 3; }); return out; }
   // 地図のタイルと一緒に: 母屋。16 棟ずつに分ける
   const tiles = new Map(), drop = (ms, k) => { for(const m of ms){ k.remove(m); st.tris -= m.geometry.attributes.position.count / 3; m.geometry.dispose(); } ms.length = 0; };
-  function addTile(t){ if(!J || tiles.has(t)) return; const L = byTile.get(t); if(!L) return; const T = { ms: [], q: [] }; tiles.set(t, T); for(let i = 0; i < L.length; i += 16) T.q.push(job(L.slice(i, i + 16), 0, t, ms => { for(const m of ms){ T.ms.push(m); world.add(m); } st.base++; })); if(!window.__playReady) run(1e9); }
+  function addTile(t){ if(!J || tiles.has(t)) return; const L = byTile.get(t); if(!L) return; const T = { ms: [], q: [] }; tiles.set(t, T); for(let i = 0; i < L.length; i += 16) T.n = (T.n || 0) + 1, T.q.push(job(L.slice(i, i + 16), 0, t, ms => { T.n--; for(const m of ms){ T.ms.push(m); world.add(m); } st.base++; })); if(!window.__playReady) run(1e9); }
   function dropTile(t){ const T = tiles.get(t); if(!T) return; for(const q of T.q) q.off = 1; drop(T.ms, world); tiles.delete(t); }
   // 毎フレーム: 列を 3ms まで進める。近くの升の細部は 0.18 秒ごとに 1 升ずつ頼む
   let last = 0; function tick(c){ if(!J) return; run(window.__playReady ? 3 : 1e9); const t = now(); if(t - last < 180) return; last = t; const x = c.x, z = c.z, dist = k => { const [i, j] = k.split("_").map(Number), dx = Math.max(i * CELL - x, 0, x - (i + 1) * CELL), dz = Math.max(j * CELL - z, 0, z - (j + 1) * CELL); return Math.hypot(dx, dz); };
     for(const [k, T] of live) if(dist(k) > KEEP){ T.q.off = 1; drop(T.ms, scene); live.delete(k); st.det--; }
-    let best = null, bd = NEAR; const i0 = Math.floor((x - NEAR) / CELL), i1 = Math.floor((x + NEAR) / CELL), j0 = Math.floor((z - NEAR) / CELL), j1 = Math.floor((z + NEAR) / CELL); for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const k = i + "_" + j; if(live.has(k) || !cells.has(k)) continue; const d = dist(k); if(d < bd){ bd = d; best = k; } }
+    let best = null, bd = NEAR; const i0 = Math.floor((x - NEAR) / CELL), i1 = Math.floor((x + NEAR) / CELL), j0 = Math.floor((z - NEAR) / CELL), j1 = Math.floor((z + NEAR) / CELL); for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const k = i + "_" + j; if(live.has(k) || !cells.has(k)) continue; const T = tiles.get(Math.floor((i + 0.5) * CELL / 800) + "_" + Math.floor((j + 0.5) * CELL / 800)); if(!T || T.n) continue;   // 母屋より先に細部だけが出ないように
+      const d = dist(k); if(d < bd){ bd = d; best = k; } }
     if(best){ const T = { ms: [] }; live.set(best, T); st.det++; T.q = job(cells.get(best), 1, best, ms => { for(const m of ms){ T.ms.push(m); scene.add(m); } }); } }
+  // x,z が建物（周り m まで）に掛かるか。看板が、消した箱の壁の所の宙に浮かないように
+  function at(x, z, m){ if(!J) return false; for(let i = Math.floor((x - 25) / CELL); i <= Math.floor((x + 25) / CELL); i++) for(let j = Math.floor((z - 25) / CELL); j <= Math.floor((z + 25) / CELL); j++) for(const b of cells.get(i + "_" + j) || []){ const dx = x - b.x, dz = z - b.z, c = Math.cos(b.yw), s = Math.sin(b.yw); if(Math.abs(dx * c - dz * s) < b.w / 2 + m && Math.abs(dx * s + dz * c) < b.d / 2 + m) return true; } return false; }
+  // 神社・寺の名前を壁に書いた看板（社殿には無い）
+  const sign = it => !!J && (at(it.x, it.z, 0.9) || (it.k === "l" && /(神社|八幡宮|天満宮|六社宮|宮本殿|宮拝殿)/.test(it.tx || "")));
   // 神社の正面（鳥居・参道をそろえるため）: 名前か場所から { x, z（拝殿の前の端）, fx, fz（前の向き）, w, y, n }
   function front(x, z, r){ if(!J) return null; let b = null, bd = r || 40; for(const s of J.s){ const d = Math.hypot(s[1] - x, s[2] - z); if(d < bd){ bd = d; b = s; } } return b && { n: b[0], x: b[1], z: b[2], fx: Math.sin(b[3] * Math.PI / 180), fz: Math.cos(b[3] * Math.PI / 180), w: b[4], h: b[5], kind: b[6] }; }
-  return { on, init, apply, addTile, dropTile, tick, front, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
+  return { on, init, apply, addTile, dropTile, tick, front, at, sign, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
 })();
 if(typeof window !== "undefined") window.__ShrineKit = ShrineKit;
 /* v254: 「岡山で生活」の店の中（コンビニ・スーパー）。
@@ -9337,8 +9342,8 @@ const ShopFronts = (() => {
     let J = null; try { J = await getJSON("data/shopfronts.json" + (PAGE_VERSION ? "?v=" + PAGE_VERSION : "")); } catch(e){ return; }
     if(!J || !J.items) return;
     if(LITE){ NEAR = 170; FAR = 270; PPM = 46; }
-    cells = new Map();
-    for(const it of J.items){ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    cells = new Map(); await ShrineKit.init();
+    for(const it of J.items){ if(ShrineKit.sign(it)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
   const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;
@@ -16672,6 +16677,7 @@ function buildChunk1(c, chunks, bufs, atlas, ortho, cutIx){
     if(GroundDrape.H && (c.layer === "road" || c.layer === "mark" || c.layer === "skirt") && BridgeKit.LR && BridgeKit.LR.size) q = BridgeKit.lcSnap(c, q);   // v113d: なめらかな面へ置いた後にもう一度踏切のレール面へ（置く時に戻され、坂の線路が路面の下に潜っていた。山陽線 (280,-1048)）
     if(c.layer==="road") AvenueFix.collapse(c, q);
     if(c.layer==="bldg" && ShrineKit.apply(c, q)) return;   // 神社・お寺の箱は消して、社殿の形（ShrineKit）に
+    if(c.mat==="facade_temple" && ShrineKit.on) c = Object.assign({}, c, { mat: "facade_house" });   // 残る箱は今ふうの会館など。白壁に茶色の板の絵はやめて、窓のある外壁に
     if(c.layer==="bldg"){ RailCut.apply(c, q); PlatCut.apply(c, q); StaPlatCut.apply(c, q); }   // v90・v100・v243
     // v100: 東口の「岡山駅」の看板（1 枚の板）は、駅の内側（新幹線 21・22番のりば）を向いた面を消す（ホームから裏返しの文字が見えていた）
     if(c.mat === "stationsign"){ const o = c.origin, sc = c.scale; for(let t = 0; t + 8 < c.count * 3; t += 9){ const P = k => [o[0] + q[t + k] * sc, o[1] + q[t + k + 1] * sc, o[2] + q[t + k + 2] * sc], A = P(0), B = P(3), C = P(6);

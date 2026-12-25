@@ -34,7 +34,7 @@ MOD = [1,37,70,73,78,84,91,112,132,133,135,146,153,155,156,157,165,181,185,189,2
 MODB = {1410,1409}
 # 正面の向き（棟の番号 → 方角）
 FRONT = {65:'N',125:'S',217:'S',219:'S',235:'S',234:'S',259:'S',293:'S',300:'S',297:'S',577:'E',573:'E',720:'S',764:'S',767:'S',761:'S',806:'S',808:'S',865:'S',866:'S',869:'E',868:'E',871:'E',925:'W',1026:'S',1028:'S',1027:'S',1073:'S',1072:'S',1113:'E',1116:'E',1121:'E',1129:'S',138:'E',141:'E',148:'E',1405:'S',1221:'E',666:'S',544:'S',1438:'S',1439:'E',1446:'E',574:'E',804:'S'}
-KIND = {148:'gate',761:'gate',866:'gate',871:'gate',1027:'gate',1072:'gate',1121:'gate',299:'gate',1408:'gate',769:'house',765:'house',804:'house',1130:'house',1132:'house',142:'house',140:'house',545:'house',763:'house',719:'house',923:'house',924:'house',1025:'house',1117:'house',1118:'house',1071:'house',1450:'house',1443:'house',1442:'house',1444:'house',1448:'house',1453:'gate',1440:'house',1441:'house',1445:'house',1449:'house',1407:'house',1404:'house',138:'honden',217:'honden',234:'honden',300:'honden',573:'honden',767:'honden',808:'honden',868:'honden',1026:'honden',1113:'honden',1439:'honden'}
+KIND = {605:'house',620:'house',148:'gate',761:'gate',866:'gate',871:'gate',1027:'gate',1072:'gate',1121:'gate',299:'gate',1408:'gate',769:'house',765:'house',804:'house',1130:'house',1132:'house',142:'house',140:'house',545:'house',763:'house',719:'house',923:'house',924:'house',1025:'house',1117:'house',1118:'house',1071:'house',1450:'house',1443:'house',1442:'house',1444:'house',1448:'house',1453:'gate',1440:'house',1441:'house',1445:'house',1449:'house',1407:'house',1404:'house',138:'honden',217:'honden',234:'honden',300:'honden',573:'honden',767:'honden',808:'honden',868:'honden',1026:'honden',1113:'honden',1439:'honden'}
 MAIN = {32:65,65:141,95:219,101:235,109:259,123:293,193:544,203:577,252:720,266:764,282:806,304:865,306:869,332:925,387:1028,409:1073,434:1116,439:1129}
 # 資料で分かる形: ty 屋根の形・m 材（k 瓦 c 銅板 h 檜皮）
 FACT = {138:dict(ty='n',m='h'),767:dict(ty='i',m='c'),1408:dict(ty='k',m='k'),761:dict(ty='k')}
@@ -142,6 +142,7 @@ def emit(i, k, F, s, sep=False):
             if len(q) * CS * CS < 1.6: continue
             qz0, qz1 = z0 + q[:, 0].min() * CS, z0 + (q[:, 0].max() + 1) * CS; qx0, qx1 = x0 + q[:, 1].min() * CS, x0 + (q[:, 1].max() + 1) * CS; right = qx0 > (ax0 + ax1) / 2; sd, L = qx1 - qx0, qz1 - qz0; sF = tuple((1 if right else -1) * v for v in Rr)
             if L < 1.2 or sd < .7: continue
+            if k == 'hall' and s == 'j' and sd < 1.8: continue   # 拝殿の横の浅い出っ張りは軒の一部とみなす
             if sd < 2.6 or L > 2.4 * sd: cxl = (qx0 + qx1) / 2; px, pz = W2(cxl, (qz0 + qz1) / 2); add(b, 'lean', px, pz, sF, L, sd, max(2.0, he - .55 - .12 * sd), min(.5 + .12 * sd, .28 * sd + .15), 0, 'k', m, c, s)
             else: ov = min(1.8, w * .2); px, pz = W2((qx0 + qx1) / 2 + (-ov / 2 if right else ov / 2), (qz0 + qz1) / 2); add(b, 'neck', px, pz, sF, L, sd + ov, max(2.3, he - .25), min(.27 * L + .25, rise * .85), fl, 'k', m, c, s, **xs)
     elif k in ('hokora', 'gate'):
