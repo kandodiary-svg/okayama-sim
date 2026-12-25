@@ -3242,7 +3242,18 @@
 "（降車ボタン）次、止まります。": "(Stop button) Next stop requested.",
 "終点です。必ず停車します": "Terminus: always stop here",
 "降車ボタン: 押されていません": "Stop button: not pressed",
-"乗る人なし": "no one waiting"
+"乗る人なし": "no one waiting",
+"バス運転の停留所の順序: 晴れバスナビ（岡山の時刻表検索）。岡山駅東口ののりばの番号と行き先: 各社の GTFS と、岡電バス・岡山県バス協会ののりば案内": "Stop order in bus driving: Hare Bus Navi (Okayama timetable search). Stop numbers and destinations at Okayama Station East Exit: the operators’ GTFS and the stop guides of Okaden Bus and the Okayama Bus Association",
+"徒歩・生活モードの路線バスの時刻・停留所・経路: 両備バス・岡電バス・中鉄バスの GTFS-JP（Bus-Vision 岡山のオープンデータ、CC BY 4.0、2026年12月25日取得）を加工して使用。岡電バスの年末年始の特別ダイヤは反映していません。宇野バスは時刻の公開データが無いため、本数は目安です": "Times, stops and routes of buses in Walk and Life modes: based on GTFS-JP data of Ryobi Bus, Okaden Bus and Chutetsu Bus (Bus-Vision Okayama open data, CC BY 4.0, obtained December 25, 2026), processed. Okaden Bus’s special New Year timetable is not reflected. Uno Bus publishes no open timetable data, so its frequency is approximate",
+"岡山駅東口のバスのりばと路面電車の電停の配置: 岡山市「2026年度の主な整備予定箇所」の図から読み取った位置（数十cm の誤差があります）": "Layout of the bus stops and tram stop at Okayama Station East Exit: read from Okayama City’s “Main projects planned for FY2026” drawing (accurate to a few tens of centimeters)",
+"岡山駅東口のバス: 待機場の回送バス、着いたバスがそのまま次の便になる組み合わせ、宇野バスの方面と時刻、バス運転の大元・西古松線と岡山大学線ののりばの番号は推定": "Buses at Okayama Station East Exit: out-of-service buses in the waiting area, which arriving bus becomes which departure, Uno Bus directions and times, and the stop numbers for the driving routes Omoto/Nishi-Furumatsu and Okayama University are estimated",
+"このあと出る便はありません": "No more departures today",
+"宇野バスののりばです。時刻の公開データがないため、時刻は出せません": "Uno Bus stop. No open timetable data is available, so times cannot be shown",
+"時刻表どおりのバスを準備中…": "Preparing timetable buses…",
+"岡山駅東口": "Okayama Station East Exit",
+"平日": "Weekday",
+"土曜": "Saturday",
+"日祝": "Sunday/Holiday"
 },
 "patterns": [
 [
@@ -5204,6 +5215,26 @@
 [
 "^枠の中へ（歩道側へ）寄せる: ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
 "Move $1 m toward the curb into the box (move $2 m toward the curb)"
+],
+[
+"^岡山駅東口 (\\d+)番のりば$",
+"Okayama Station East Exit Stop $1"
+],
+[
+"^あと(\\d+)分$",
+"in $1 min"
+],
+[
+"^あと(\\d+)分（約(\\d+)分遅れ）$",
+"in $1 min (about $2 min late)"
+],
+[
+"^(\\d+:\\d+)発$",
+"$1"
+],
+[
+"^バスは(\\d+)月(\\d+)日（(.+?)）の時刻表どおりに走ります。([\\s\\S]*)出典: ([\\s\\S]+)。$",
+"Buses run on the $1/$2 ($3) timetable. $4 Source: $5."
 ]
 ]
 }
