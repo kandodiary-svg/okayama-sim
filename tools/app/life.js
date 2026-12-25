@@ -160,8 +160,9 @@ const Life = (() => {
   const homeOf = (id) => HOMES.find(h => h.id === id) || HOMES[0];
   /* v276: 家の建物（tools/blender/home_ext.py で作った外観）。町の中の空き地を探して建て、自分の部屋の扉の前を「家の入口」にする。
      2 階より上の部屋は、外階段（マンションは階段室の入口）の下が入口。持っていない家（m・t・b1・b2）は、今までどおり近くの建物の入口を使う */
+  const EXT_VER = "322";   // v315: 家の外観（GLB と AO）を作り直した版。古い物がキャッシュに残らないように
   const HOME_EXT = { h6:{ m:"apt2", unit:101 }, h1:{ m:"apt2", unit:201 }, h3:{ m:"apt2", unit:102 }, h4:{ m:"apt2", unit:203 }, h2:{ m:"apt5", unit:302 }, h5:{ m:"nagaya", unit:2 }, b3:{ m:"house2", unit:1 } };
-  const EXT = {"apt2":{"col":[[-6.4,6.4,-3.6,2.2],[-6.35,-6.15,3.2,3.4],[-2.2,-2.0,3.2,3.4],[2.0,2.2,3.2,3.4],[7.75,7.95,3.2,3.4],[6.65,7.75,-1.4,2.3]],"doors":[{"fl":0,"x":-5.35,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":101},{"fl":0,"x":-2.15,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":102},{"fl":0,"x":1.05,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":103},{"fl":0,"x":4.25,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":104},{"fl":1,"x":-5.35,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":201},{"fl":1,"x":-2.15,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":202},{"fl":1,"x":1.05,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":203},{"fl":1,"x":4.25,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":204}],"spots":[{"k":"stair","x":7.2,"z":-2.8,"yaw":0.0}],"park":[{"x":-4.25,"z":7.3,"yaw":3.14},{"x":-1.75,"z":7.3,"yaw":3.14}],"xmin":-7.0,"xmax":8.8,"zback":-4.7,"zfront":10.0,"zfront0":4.8},"apt5":{"col":[[-7.5,7.5,-4.6,3.8],[-7.5,-7.1,4.75,5.1],[-0.2,0.2,4.75,5.1],[7.1,7.5,4.75,5.1],[7.5,10.1,1.2,4.8]],"doors":[{"fl":0,"x":-6.2,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":101},{"fl":0,"x":-2.5,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":102},{"fl":0,"x":1.3,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":103},{"fl":0,"x":5.0,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":104},{"fl":1,"x":-6.2,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":201},{"fl":1,"x":-2.5,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":202},{"fl":1,"x":1.3,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":203},{"fl":1,"x":5.0,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":204},{"fl":2,"x":-6.2,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":301},{"fl":2,"x":-2.5,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":302},{"fl":2,"x":1.3,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":303},{"fl":2,"x":5.0,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":304},{"fl":3,"x":-6.2,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":401},{"fl":3,"x":-2.5,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":402},{"fl":3,"x":1.3,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":403},{"fl":3,"x":5.0,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":404},{"fl":4,"x":-6.2,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":501},{"fl":4,"x":-2.5,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":502},{"fl":4,"x":1.3,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":503},{"fl":4,"x":5.0,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":504}],"spots":[{"k":"entry","x":8.8,"z":5.7,"yaw":3.14}],"park":[{"x":-3.75,"z":8.3,"yaw":3.14}],"xmin":-8.1,"xmax":10.7,"zback":-6.0,"zfront":11.1,"zfront0":6.1},"nagaya":{"col":[[-7.2,7.2,-3.1,3.1]],"doors":[{"fl":0,"x":-5.5,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":1},{"fl":0,"x":-0.7,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":2},{"fl":0,"x":4.1,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":3}],"spots":[],"park":[{"x":0.0,"z":6.1,"yaw":1.57}],"xmin":-7.9,"xmax":7.9,"zback":-4.1,"zfront":8.5,"zfront0":4.3},"house2":{"col":[[-5.75,3.35,-4.4,2.9]],"doors":[{"fl":0,"x":-3.95,"y":0.45,"z":3.9,"fz":2.95,"yaw":3.14,"unit":1}],"spots":[],"park":[{"x":-1.55,"z":5.9,"yaw":3.14},{"x":1.15,"z":5.9,"yaw":3.14}],"xmin":-6.35,"xmax":6.55,"zback":-5.2,"zfront":8.9,"zfront0":4.3}};
+  const EXT = {"apt2":{"col":[[-6.4,6.4,-3.6,2.2],[-6.35,-6.15,3.2,3.4],[-2.2,-2.0,3.2,3.4],[2.0,2.2,3.2,3.4],[7.75,7.95,3.2,3.4],[6.65,7.75,-1.4,2.3],[6.48,8.12,3.73,4.4]],"doors":[{"fl":0,"x":-5.35,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":101},{"fl":0,"x":-2.15,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":102},{"fl":0,"x":1.05,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":103},{"fl":0,"x":4.25,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":104},{"fl":1,"x":-5.35,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":201},{"fl":1,"x":-2.15,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":202},{"fl":1,"x":1.05,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":203},{"fl":1,"x":4.25,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":204}],"spots":[{"k":"stair","x":7.2,"z":-2.8,"yaw":0.0}],"park":[{"x":-4.25,"z":7.3,"yaw":3.14},{"x":-1.75,"z":7.3,"yaw":3.14}],"xmin":-7.0,"xmax":8.8,"zback":-4.7,"zfront":10.0,"zfront0":4.8},"apt5":{"col":[[-7.5,7.5,-4.6,3.8],[-7.5,-7.1,4.75,5.1],[-0.2,0.2,4.75,5.1],[7.1,7.5,4.75,5.1],[7.5,10.1,1.2,4.8]],"doors":[{"fl":0,"x":-6.2,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":101},{"fl":0,"x":-2.5,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":102},{"fl":0,"x":1.3,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":103},{"fl":0,"x":5.0,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":104},{"fl":1,"x":-6.2,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":201},{"fl":1,"x":-2.5,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":202},{"fl":1,"x":1.3,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":203},{"fl":1,"x":5.0,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":204},{"fl":2,"x":-6.2,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":301},{"fl":2,"x":-2.5,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":302},{"fl":2,"x":1.3,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":303},{"fl":2,"x":5.0,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":304},{"fl":3,"x":-6.2,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":401},{"fl":3,"x":-2.5,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":402},{"fl":3,"x":1.3,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":403},{"fl":3,"x":5.0,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":404},{"fl":4,"x":-6.2,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":501},{"fl":4,"x":-2.5,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":502},{"fl":4,"x":1.3,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":503},{"fl":4,"x":5.0,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":504}],"spots":[{"k":"entry","x":8.8,"z":5.7,"yaw":3.14}],"park":[{"x":-3.75,"z":8.3,"yaw":3.14}],"xmin":-8.1,"xmax":10.7,"zback":-6.0,"zfront":11.1,"zfront0":6.1},"nagaya":{"col":[[-7.2,7.2,-3.1,3.1]],"doors":[{"fl":0,"x":-5.5,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":1},{"fl":0,"x":-0.7,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":2},{"fl":0,"x":4.1,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":3}],"spots":[],"park":[{"x":0.0,"z":6.1,"yaw":1.57}],"xmin":-7.9,"xmax":7.9,"zback":-4.1,"zfront":8.5,"zfront0":4.3},"house2":{"col":[[-5.75,3.35,-4.4,2.9],[-2.7,-2.5,7.93,8.13],[-2.7,-2.5,4.67,4.87],[2.1,2.3,7.93,8.13],[2.1,2.3,4.67,4.87],[-5.8,-5.3,8.25,8.75]],"doors":[{"fl":0,"x":-3.95,"y":0.45,"z":3.9,"fz":2.95,"yaw":3.14,"unit":1}],"spots":[],"park":[{"x":-1.35,"z":6.3,"yaw":3.14},{"x":0.95,"z":6.3,"yaw":3.14}],"xmin":-6.35,"xmax":6.55,"zback":-5.2,"zfront":8.9,"zfront0":4.3}};
   const outYaw = (d) => d.yaw + (d.ext ? Math.PI / 2 : Math.PI);   // 家から出た時の向き（建物を建てた家は、壁ぞいに向く。後ろからの視点が建物の中に入らない）
   const L2W = (lot, lx, lz) => { const c = Math.cos(lot.th), s = Math.sin(lot.th); return { x:lot.x + lx * c + lz * s, z:lot.z - lx * s + lz * c }; };
   // 空き地: 建物・車道・線路にかからず、ほぼ平らで、正面（駐車場の側）が車道に面している所。近い順に探す（full: 駐車場ぶんも、だめなら建物だけ）
@@ -260,17 +261,23 @@ const Life = (() => {
     }
     g.traverse(o => { if(o.isMesh) o.userData.out = true; }); g.visible = false; OUT_G.set(key, g); return g; }
   let extG = null, extKey = "", extCol = []; const EXT_AO = new Map();
-  function extAo(m){ if(!EXT_AO.has(m)) EXT_AO.set(m, new Promise(res => new THREE.TextureLoader().load("data/life/home_" + m + "_ao.jpg", t => { t.flipY = false; t.encoding = THREE.LinearEncoding; res(t); }, undefined, () => res(null)))); return EXT_AO.get(m); }
+  function extAo(m){ if(!EXT_AO.has(m)) EXT_AO.set(m, new Promise(res => new THREE.TextureLoader().load("data/life/home_" + m + "_ao.jpg?v=" + EXT_VER, t => { t.flipY = false; t.encoding = THREE.LinearEncoding; res(t); }, undefined, () => res(null)))); return EXT_AO.get(m); }
   function extClear(){ if(extG && extG.parent) extG.parent.remove(extG); extG = null; extKey = "";
     for(const b of extCol){ if(b.wc){ b.wc.y0 = b.wc.y1 = -1e9; } else if(b.car) Car.clearBlock(b.x, b.z, b.r); } extCol = []; }
   function extPlace(){ const X = home && HOME_EXT[home.id], lot = X && extLot(home); if(!X || !lot){ extClear(); return false; }
     const key = home.id + ":" + lot.x + ":" + lot.z + ":" + (P && P.name); if(extKey === key) return true; extClear(); extKey = key;
     const I = EXT[X.m], c = Math.cos(lot.th), s = Math.sin(lot.th);
-    for(const q of I.col){ const p = L2W(lot, (q[0] + q[1]) / 2, (q[2] + q[3]) / 2), hl = (q[1] - q[0]) / 2, hw = (q[3] - q[2]) / 2;
+    for(const q of I.col){ if(!lot.full && q[2] >= I.zfront0 - 0.05) continue;   // v315: 敷地が建物だけの時は、前の当たり（カーポートの柱・門柱）を付けない
+      const p = L2W(lot, (q[0] + q[1]) / 2, (q[2] + q[3]) / 2), hl = (q[1] - q[0]) / 2, hw = (q[3] - q[2]) / 2;
       if(typeof WCol !== "undefined") extCol.push({ wc:WCol.add(p.x, p.z, c, -s, hl, hw, lot.y - 0.3, lot.y + 9, "lifehome") });
-      for(let a = -hl + 0.4; a <= hl - 0.4; a += 1.2) for(let b = -hw + 0.4; b <= hw - 0.4; b += 1.2){ const x = p.x + a * c + b * s, z = p.z - a * s + b * c; Car.addBlock(x, z, 0.6, lot.y - 0.5, lot.y + 9); extCol.push({ car:true, x, z, r:0.6 }); } }
+      const thin = hl < 0.4 || hw < 0.4; if(thin && hl * hw * 4 < 0.2) continue;   // v315: 細い柱は車の升目（約 1 m）より細いので、車の当たりは付けない（駐車の位置をふさがないように）
+      const pts = (h) => { if(h < 0.4) return [0]; if(!thin){ const o = []; for(let a = -h + 0.4; a <= h - 0.4; a += 1.2) o.push(a); return o; }
+        const n = Math.max(1, Math.ceil(2 * h / 0.9)); return Array.from({ length:n }, (_, i) => -h + (i + 0.5) * 2 * h / n); };   // 細長い物は端から端まで等しく
+      const As = pts(hl), Bs = pts(hw);
+      const r = thin ? 0 : 0.6;   // v315: 郵便受け・門柱のような細長い物も、真ん中の列だけ車の当たりにする
+      for(const a of As) for(const b of Bs){ const x = p.x + a * c + b * s, z = p.z - a * s + b * c; Car.addBlock(x, z, r, lot.y - 0.5, lot.y + 9); extCol.push({ car:true, x, z, r }); } }
     const g = new THREE.Group(); g.name = "lifeHomeExt"; g.position.set(lot.x, lot.y, lot.z); g.rotation.y = lot.th; scene.add(g); extG = g;
-    extAo(X.m).then(ao => glb("home_" + X.m, { ao }).then(src => { if(!src || extG !== g) return; g.add(src.clone(true)); extNight(true); }));
+    extAo(X.m).then(ao => glb("home_" + X.m, { ao, v:EXT_VER }).then(src => { if(!src || extG !== g) return; const c = src.clone(true); c.traverse(o => { if(!lot.full && /^FRONT/.test(o.name)) o.visible = false; if(o.isMesh && o.material && LEAF_DEPTH.has(o.material)) o.customDepthMaterial = LEAF_DEPTH.get(o.material); }); g.add(c); extNight(true); }));   // v315: 駐車場ぶんの敷地が無い時は、前の小物（カーポート・門柱）を置かない
     const dd = I.doors.find(d => d.unit === X.unit) || I.doors[0];   // 表札: 自分の部屋の扉の横
     if(P && P.name){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.09), new THREE.MeshBasicMaterial({ map:nameTex(P.name) })); pl.position.set(dd.x + 0.6, dd.y + 1.5, dd.fz + 0.08); g.add(pl); }
     return true; }
@@ -1121,10 +1128,11 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const GLB = new Map();
   /* v265: opts.baked … Blender で光と影を焼き込んだ形（地下街など）。光を受けない材質にし、2 つ目の UV に焼いた光の絵（opts.lm）を掛ける。
      この描き方は描き先が線形のまま（app.js の v94 の注）なので、絵は sRGB として読まず、そのままの値で掛け合わせる */
+  const LEAF_DEPTH = new WeakMap();   // v315: 葉の材質 → 影を切り抜く深度の材質
   function glb(name, opts){
     const baked = !!(opts && opts.baked), key = name + (baked ? ":b" : "");
     if(GLB.has(key)) return GLB.get(key);
-    const pr = fetch("data/life/" + name + ".glb").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(async (buf) => {
+    const pr = fetch("data/life/" + name + ".glb" + (opts && opts.v ? "?v=" + opts.v : "")).then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(async (buf) => {
       const dv = new DataView(buf); if(dv.getUint32(0, true) !== 0x46546c67) throw new Error("not glb");
       const jl = dv.getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
       const binOff = 20 + jl + 8, bin = (bv) => { const v = J.bufferViews[bv]; return { off:binOff + (v.byteOffset || 0), len:v.byteLength, stride:v.byteStride || 0 }; };
@@ -1136,15 +1144,18 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         return { arr:out, n }; };
       const texs = await Promise.all((J.textures || []).map(async (t) => { const src = (t.extensions && t.extensions.EXT_texture_webp) ? t.extensions.EXT_texture_webp.source : t.source; const im = J.images[src]; if(!im || im.bufferView === undefined) return null;
         const v = bin(im.bufferView), blob = new Blob([new Uint8Array(buf, v.off, v.len)], { type:im.mimeType || "image/webp" });
-        try { const bmp = await createImageBitmap(blob); const tx = new THREE.Texture(bmp); tx.flipY = false; tx.encoding = baked ? THREE.LinearEncoding : THREE.sRGBEncoding; if(baked) tx.anisotropy = 4; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.needsUpdate = true; return tx; } catch(e){ return null; } }));
+        const sm = (t.sampler !== undefined && J.samplers) ? J.samplers[t.sampler] : null, wrap = (w) => w === 33071 ? THREE.ClampToEdgeWrapping : w === 33648 ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;   // v315: GLB の繰り返しの指定に従う
+        try { const bmp = await createImageBitmap(blob, { premultiplyAlpha:"none" }).catch(() => createImageBitmap(blob)); const tx = new THREE.Texture(bmp); tx.flipY = false; tx.encoding = baked ? THREE.LinearEncoding : THREE.sRGBEncoding; if(baked) tx.anisotropy = 4; tx.wrapS = wrap(sm && sm.wrapS); tx.wrapT = wrap(sm && sm.wrapT); tx.needsUpdate = true; return tx; } catch(e){ return null; } }));
       const mats = (J.materials || []).map(m => { const p = m.pbrMetallicRoughness || {}, c = p.baseColorFactor || [1, 1, 1, 1];
         if(baked){ const blend = m.alphaMode === "BLEND", ef = m.emissiveFactor || [0, 0, 0], glow = ef[0] + ef[1] + ef[2] > 0, tex = p.baseColorTexture && texs[p.baseColorTexture.index];
           const mt = new THREE.MeshBasicMaterial({ color:glow && !tex ? new THREE.Color(1, 1, 1) : new THREE.Color(c[0], c[1], c[2]).convertLinearToSRGB(), transparent:blend, opacity:blend ? Math.max(0.1, c[3]) : 1, depthWrite:!blend, side:m.doubleSided ? THREE.DoubleSide : THREE.FrontSide, toneMapped:false });
           if(tex) mt.map = tex;
           if(!glow && !blend && opts.lm){ mt.lightMap = opts.lm; mt.lightMapIntensity = opts.lmi || 1; }
+          if(m.alphaMode === "MASK"){ mt.alphaTest = m.alphaCutoff ?? 0.5; mt.side = THREE.DoubleSide; }   // v315: 葉の切り抜き
           return mt; }
         const mt = new THREE.MeshStandardMaterial({ color:new THREE.Color(c[0], c[1], c[2]).convertLinearToSRGB(), roughness:p.roughnessFactor ?? 0.8, metalness:Math.min(0.5, p.metallicFactor ?? 0), envMapIntensity:0.25, transparent:c[3] < 0.99, opacity:c[3], side:m.doubleSided ? THREE.DoubleSide : THREE.FrontSide });
         if(m.emissiveFactor){ mt.emissive = new THREE.Color(...m.emissiveFactor).convertLinearToSRGB(); }
+        if(m.alphaMode === "MASK"){ mt.alphaTest = m.alphaCutoff ?? 0.5; mt.transparent = false; mt.side = THREE.DoubleSide; }   // v315: 葉（CC0 の鉢植え）は切り抜き
         mt.name = m.name || ""; if(opts && opts.ao){ mt.aoMap = opts.ao; mt.aoMapIntensity = 1; }   // v276: 家の外観は陰（AO）の絵を 2 つ目の UV で
         if(p.baseColorTexture && texs[p.baseColorTexture.index]) mt.map = texs[p.baseColorTexture.index];
         return mt; });
@@ -1157,12 +1168,16 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         if(A.NORMAL === undefined) g.computeVertexNormals();
         return { g, m:mats[pr.material] || new THREE.MeshStandardMaterial({ color:0xcccccc }) }; }));
       const root = new THREE.Group();
-      const node = (i, parent) => { const n = J.nodes[i], o = new THREE.Group();
+      const node = (i, parent) => { const n = J.nodes[i], o = new THREE.Group(); o.name = n.name || "";
         if(n.matrix) o.applyMatrix4(new THREE.Matrix4().fromArray(n.matrix));
         else { if(n.translation) o.position.fromArray(n.translation); if(n.rotation) o.quaternion.fromArray(n.rotation); if(n.scale) o.scale.fromArray(n.scale); }
         if(n.mesh !== undefined) for(const q0 of geos[n.mesh]){ let q = q0;
           if(baked && q.m.lightMap && !q.g.attributes.uv2){ const m0 = q.m; if(!m0.userData.noLm){ const c = m0.clone(); c.lightMap = null; c.color.multiplyScalar(opts.nolm || 1); m0.userData.noLm = c; } q = { g:q.g, m:m0.userData.noLm }; }   // v282: 光の絵を焼いていない形（食品売り場の品物）
-          const m = new THREE.Mesh(q.g, q.m); m.castShadow = m.receiveShadow = !baked; if(q.m.transparent) m.renderOrder = 2; o.add(m); }
+          if(!baked && q.m.aoMap && !q.g.attributes.uv2){ const m0 = q.m; if(!m0.userData.noAo){ const c = m0.clone(); c.aoMap = null; m0.userData.noAo = c; } q = { g:q.g, m:m0.userData.noAo }; }   // v315: 陰の絵の UV が無い形（半透明の屋根）
+          const m = new THREE.Mesh(q.g, q.m); m.castShadow = m.receiveShadow = !baked; if(q.m.transparent) m.renderOrder = 2;
+          if(!baked && q.m.transparent) m.castShadow = false;   // v315: 半透明の屋根は濃い影を落とさない
+          if(!baked && q.m.alphaTest > 0 && q.m.map){ if(!LEAF_DEPTH.has(q.m)) LEAF_DEPTH.set(q.m, new THREE.MeshDepthMaterial({ depthPacking:THREE.RGBADepthPacking, map:q.m.map, alphaTest:q.m.alphaTest })); m.customDepthMaterial = LEAF_DEPTH.get(q.m); }   // 葉の影も切り抜く
+          o.add(m); }
         (n.children || []).forEach(c => node(c, o)); parent.add(o); };
       (J.scenes[J.scene || 0].nodes || []).forEach(i => node(i, root));
       return root;
