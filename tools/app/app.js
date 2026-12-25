@@ -7626,7 +7626,7 @@ const RoofProps = (() => {
           for(const i of L){ const E = bEdges[i], ax = E.a[0], az = E.a[2], bx = E.b[0], bz = E.b[2], vx = bx - ax, vz = bz - az; const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz))); m = Math.min(m, Math.hypot(x - ax - vx * t, z - az - vz * t)); } }
         return m; };
       // v279: tk = 絵の名前（ac・cub・tank・stand・pent）。絵がある時は色を絵に任せ、頂点の色は面ごとの明るさだけ。back = 裏の面に使う絵（front か side）
-      const box = (cx, y, cz, w, h, d, ang, r, g, bcol, top, tk, back) => {
+      const box = (cx, y, cz, w, h, d, ang, r, g, bcol, top, tk, back) => { TownKit.roofUsed(cx, cz, Math.hypot(w, d) / 2);   // v320: 街の物を重ねないように
         const cs = Math.cos(ang), sn = Math.sin(ang), pt = (px, py, pz) => [cx + px * cs - pz * sn, y + py, cz + px * sn + pz * cs];
         const x0 = -w / 2, x1 = w / 2, z0 = -d / 2, z1 = d / 2;
         const p000 = pt(x0, 0, z0), p100 = pt(x1, 0, z0), p110 = pt(x1, h, z0), p010 = pt(x0, h, z0), p001 = pt(x0, 0, z1), p101 = pt(x1, 0, z1), p111 = pt(x1, h, z1), p011 = pt(x0, h, z1);
