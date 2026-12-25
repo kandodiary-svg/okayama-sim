@@ -103,7 +103,7 @@ def gomi_station(x, z, ry=0.0):   # v323: ごみ置き場（月・木の朝だ�
     p, (w, h) = decal_img("town-sign-garbage-rules-night-20261016-170006", 192)
     fr(box(0.05, 1.45, 0.05, x, 0.725, z - 0.03, STEEL, 1.0, "gsignpost"))   # 看板はネットの奥の柱に（ry=0 で置く）
     fr(panel(0.36, 0.36 * h / w, x, 1.12, z + 0.005, 0.0, mat("gsign", img=p, rough=0.6), "gsign", bake=True))
-    col(x - 0.06, x + 0.06, z - 0.09, z + 0.03)   # 当たりは看板の柱だけ（ネットはごみの日しか出ないので）
+    col(x - 0.06, x + 0.06, z - 0.09, z + 0.03, walk=True)   # 当たりは看板の柱だけ（ネットはごみの日しか出ないので）。細いので車は長方形で調べる
 def bike_rack(x, z, ry=0.0):   # v323: 自転車ラック（3 台ぶん）
     K.kit("japan-bicycle-parking-rack-kit", ("RackLoop", "RackPad", "RackPlate", "RackRearStop"), x, 0.02, z, ry, front=True, ratio=0.3, maxtex=128)
 LAMP = mat("doorlamp", (1.0, 0.95, 0.8), 0.4, em=0.0)
