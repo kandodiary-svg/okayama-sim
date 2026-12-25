@@ -288,15 +288,23 @@ const Life = (() => {
   // v323: 家の敷地の塀・物置・給湯器は 1 m の升目の車の当たりを付けない（歩く通り道をふさぐので）。代わりに自分の車の車体の範囲を、その箱と比べて止める
   function extObstHook(){ if(!Car.C || Car.C._lifeObst) return; const base = Car.C.obst; Car.C._lifeObst = true;
     Car.C.obst = (x, z, fx, fz, dir) => (base && base(x, z, fx, fz, dir)) || extObstHit(x, z, fx, fz, dir); }
-  function extObstHit(x, z, fx, fz, dir){ const O = extObst; if(!O || !O.boxes.length || !extG) return null; const L = O.lot;
-    if(Math.hypot(x - L.x, z - L.z) > 40 || Math.abs((Car.C.h ?? L.y) - L.y) > 2.5) return null;
-    const P0 = Car.P, cs = (P0 && P0.corners) || [[2.2, 0.85], [-2.2, -0.85]]; let u0 = 1e9, u1 = -1e9, wm = 0;
+  function extObstHit(x, z, fx, fz, dir){ const O = extObst; if(!O || !O.boxes.length || !extG) return null; const L = O.lot, C = Car.C;
+    if(Math.hypot(x - L.x, z - L.z) > 40 || Math.abs((C.h ?? L.y) - L.y) > 2.5) return null;
+    const cs = (Car.P && Car.P.corners) || [[2.2, 0.85], [-2.2, -0.85]]; let u0 = 1e9, u1 = -1e9, wm = 0;
     for(const [u, w] of cs){ u0 = Math.min(u0, u); u1 = Math.max(u1, u); wm = Math.max(wm, Math.abs(w)); }
-    const um = (u0 + u1) / 2, ua = dir < 0 ? u0 : um, ub = dir > 0 ? u1 : um;   // 進む向きの半分だけ（めり込んでも反対へは抜けられる）
-    const sx = fz, sz = -fx, c = Math.cos(L.th), s = Math.sin(L.th), nu = Math.max(2, Math.ceil((ub - ua) / 0.4)), nw = Math.max(2, Math.ceil(2 * wm / 0.4));
-    for(let i = 0; i <= nu; i++) for(let j = 0; j <= nw; j++){ const u = ua + (ub - ua) * i / nu, w = -wm + 2 * wm * j / nw;
-      const dx = x + fx * u + sx * w - L.x, dz = z + fz * u + sz * w - L.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
-      for(const q of O.boxes) if(lx > q[0] && lx < q[1] && lz > q[2] && lz < q[3]) return "塀や物置"; }
+    const c = Math.cos(L.th), s = Math.sin(L.th), hu = (u1 - u0) / 2, uc = (u0 + u1) / 2;
+    const fl = [fx * c - fz * s, fx * s + fz * c], sl = [fl[1], -fl[0]];   // 敷地の座標での前と横の向き
+    // 車体の長方形（向きつき）と箱の、重なりの深さ（分離軸）。離れていれば 0
+    const pen = (px, pz) => { const dx = px + fx * uc - L.x, dz = pz + fz * uc - L.z, cx = dx * c - dz * s, cz = dx * s + dz * c; let worst = 0;
+      for(const q of O.boxes){ const bx = (q[0] + q[1]) / 2, bz = (q[2] + q[3]) / 2, ex = (q[1] - q[0]) / 2, ez = (q[3] - q[2]) / 2; let m = 1e9;
+        for(const a of [[1, 0], [0, 1], fl, sl]){ const r = hu * Math.abs(fl[0] * a[0] + fl[1] * a[1]) + wm * Math.abs(sl[0] * a[0] + sl[1] * a[1]) + ex * Math.abs(a[0]) + ez * Math.abs(a[1]);
+          const o = r - Math.abs((cx - bx) * a[0] + (cz - bz) * a[1]); if(o < m) m = o; if(m <= 0) break; }
+        if(m > worst) worst = m; }
+      return worst; };
+    // 今の位置から動いた先まで 0.1 m ごとに調べる（速くても突き抜けない）。もうめり込んでいる時は、浅くなる向きだけ通す（閉じ込めない）
+    const ox = Number.isFinite(C.x) ? C.x : x, oz = Number.isFinite(C.z) ? C.z : z, d = Math.hypot(x - ox, z - oz), p0 = pen(ox, oz);
+    const n = d > 3 ? 1 : Math.max(1, Math.ceil(d / 0.1));
+    for(let i = 1; i <= n; i++){ const t = i / n; if(pen(ox + (x - ox) * t, oz + (z - oz) * t) > p0 + 0.005) return "塀や物置"; }
     return null; }
   // v323: ごみ置き場のカラスよけネットとごみ袋は、燃えるごみの日（月・木）の朝 5:30〜9:30 だけ出す
   function extGomi(){ if(!extG) return; const t = tod(), wd = wdOf(dayIdx()), v = extFull && (wd === 1 || wd === 4) && t >= 5.5 * 3600 && t < 9.5 * 3600 ? 1 : 0; if(v === extGomiV) return; extGomiV = v;
