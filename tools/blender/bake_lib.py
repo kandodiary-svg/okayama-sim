@@ -99,7 +99,7 @@ def box(w, h, d, x, y, z, m, rep=1.0, name="box", bake=True, col=False):
     quad((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0), w, h)   # -z
     quad((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1), d, h)   # +x
     quad((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0), d, h)   # -x
-    return addmesh(name, V, F, U, m, bake)
+    o = addmesh(name, V, F, U, m, bake); o["rep"] = rep; return o
 def caster(w, h, d, x, y, z):
     # 影を落とすだけの箱（書き出さない）。ゲームの方で作る棚・台の代わり
     o = box(w, h, d, x, y, z, MATS.get("_cast") or mat("_cast", (0.7, 0.7, 0.7), 0.8), 1.0, "caster", bake=False)
@@ -134,7 +134,7 @@ def blob(r, x, y, z, m, name="blob"):
 def floor_plane(x0, x1, z0, z1, y, m, rep, name, down=False):
     V = [B(x0, y, z1), B(x1, y, z1), B(x1, y, z0), B(x0, y, z0)]
     U = [(x0 / rep, z1 / rep), (x1 / rep, z1 / rep), (x1 / rep, z0 / rep), (x0 / rep, z0 / rep)]
-    return addmesh(name, V, [(3, 2, 1, 0)] if down else [(0, 1, 2, 3)], U, m)
+    o = addmesh(name, V, [(3, 2, 1, 0)] if down else [(0, 1, 2, 3)], U, m); o["rep"] = rep; return o
 
 def tex_books():
     p = TEX + "/books.png"; im = Image.new("RGB", (512, 256), (60, 45, 35)); d = ImageDraw.Draw(im)
