@@ -343,6 +343,32 @@ for p in P:
     for a_ in (-1, 0, 1):
         for b_ in (-1, 0, 1): _Q[(int(p[1] // 40) + a_, int(p[2] // 40) + b_)].append(p)
 _L = [(x, z) for x, z in _G if not cov(x + .5, z + .5)]; _K = collections.Counter((x // 12 * 12, z // 12 * 12) for x, z in _L); print('建物が無くなった所 m2', len(_L), [(k_, v_) for k_, v_ in _K.most_common(14)])
+# 石垣の前庭と石段が、道・ほかの建物・線路にかからないようにする。かかるなら石段を急にし、それでもだめなら石段をやめて前庭を縮める
+_own = {(o[0], o[1] + i) for o in OP for i in range(o[2])}; _cnt = collections.Counter()
+def _hit(p, a, c, w, off=0):
+    t = math.radians(p[5]); sn, cs = math.sin(t), math.cos(t)
+    for d in np.arange(p[7] / 2 + a, p[7] / 2 + c + .01, .4):
+        for v in np.linspace(-w / 2, w / 2, max(3, int(w / .5) + 1)):
+            x, z = p[1] + sn * d + cs * (v + off), p[2] + cs * d - sn * (v + off)
+            if kd(x, z) in (1, 2) or (bk(x, z) and (int(z + 4692), int(x + 4048)) not in _own): return True
+    return False
+for p in P:
+    if len(p) < 16 or 'tr' not in p[15]: continue
+    e = p[15]['tr'][0]; t = math.radians(p[5]); sn, cs = math.sin(t), math.cos(t); off = (p[15].get('ko') or [0])[0]; sw = min(2.6, p[6] * .6) + .5; ok = None
+    if not _hit(p, .8, e, p[6] + .6):
+        for r in (1.35, 1.15, 1.):
+            g_ = 1.
+            for _ in range(14): d = p[7] / 2 + e + g_ * r; g_ = max(.2, .5 * g_ + .5 * (p[3] - ht(p[1] + sn * d + cs * off, p[2] + cs * d - sn * off)))
+            d = p[7] / 2 + e + g_ * r
+            if g_ < (3 if p[0] == 'hokora' else 9) and abs(p[3] - g_ - ht(p[1] + sn * d + cs * off, p[2] + cs * d - sn * off)) < .25 and not _hit(p, e, e + g_ * r + .4, sw, off): ok = [e, round(g_, 2), r]; break
+    if not ok:
+        while e > .7 and _hit(p, .5, e, p[6] + .6): e -= .2
+        if e > .7: ok = [round(e, 2), 0, 1]
+    _cnt['石段' if ok and ok[1] else '前庭だけ' if ok else 'なし'] += 1
+    if ok:     # 4 つ目: 前庭の石垣の深さ（四隅と前の端の地面まで）
+        p[15]['tr'] = ok + [round(max(.3, p[3] - min(ht(p[1] + sn * d + cs * v, p[2] + cs * d - sn * v) for d in (0, p[7] / 2, p[7] / 2 + ok[0]) for v in (-p[6] / 2 - .3, 0, p[6] / 2 + .3))) + .4, 2)]
+    else: del p[15]['tr']
+print('斜面の社', dict(_cnt))
 # 正面の点を、参拝する所（向拝か階段の前の端の真ん中）に合わせる
 for q in SF:
     best = None
