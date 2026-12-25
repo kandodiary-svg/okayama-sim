@@ -288,7 +288,7 @@
     // v41.14: ワイパー（フロントガラスの下に 2 本。雨の間は 1.3 秒で 1 往復して、少し休む（周期 2.6 秒）。止まっているときはガラスの下の縁に寄せる）と、ガラスの水滴の面
     const RU = matGlass.userData.RU, rots = [], SW = 1.45, SWP = 1.3, CYC = 2.6;
     if(RU && opt.wipers !== false && S.gh && S.gh.z0 !== undefined && P && P.yR){
-      const gh = S.gh, zo = S.zo || 0, zb = gh.z0 - 0.03, zt = gh.zr1 + 0.03, yb = P.yR(zb), yt = P.yR(zt);
+      const gh = S.gh, zo = S.zo || 0, hw = Math.hypot(1, (P.yR(gh.zr1) - P.yR(gh.z0)) / (gh.z0 - gh.zr1)), zb = gh.z0 - 0.035 / hw, zt = gh.zr1 + 0.03, yb = P.yR(zb), yt = P.yR(zt);
       const Av = new THREE.Vector3(1, 0, 0), Bv = new THREE.Vector3(0, yt - yb, zt - zb).normalize(), Nv = new THREE.Vector3().crossVectors(Av, Bv).normalize();
       const Ov = new THREE.Vector3(0, yb, zb + zo), hb = P.ghH(zb)[0][0];
       const WP = [[-0.58 * hb, 0.05, 0.92 * hb], [0.12 * hb, 0.05, 0.84 * hb]];   // 運転席側（右）と中央寄りの 2 本（軸の u: 左が +、v: ガラスの下の縁から上、長さ）
