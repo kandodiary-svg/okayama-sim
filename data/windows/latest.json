@@ -1,20 +1,20 @@
 {
- "version": "1.0.0",
+ "version": "1.0.1",
  "date": "2026-12-25",
- "page": "https://github.com/kandodiary-svg/okayama-sim/releases/tag/v1.0.0",
+ "page": "https://github.com/kandodiary-svg/okayama-sim/releases/tag/v1.0.1",
  "x64": {
-  "url": "https://github.com/kandodiary-svg/okayama-sim/releases/download/v1.0.0/OkayamaSimulator-1.0.0-x64-setup.exe",
-  "size": 944475372,
-  "sha256": "0a9bfdeaa8c7334c76a21ab7aca671062e25ecb88cad4f633218556f924e54a2"
+  "url": "https://github.com/kandodiary-svg/okayama-sim/releases/download/v1.0.1/OkayamaSimulator-1.0.1-x64-setup.exe",
+  "size": 929313536,
+  "sha256": "4307fe44c683f46616b93ce68cc1f0feee13c8964becdfb0cbb6aaa5e53bca9e"
  },
  "arm64": {
-  "url": "https://github.com/kandodiary-svg/okayama-sim/releases/download/v1.0.0/OkayamaSimulator-1.0.0-arm64-setup.exe",
-  "size": 938607743,
-  "sha256": "f025b25a9b6139e21d025beafc2e5209be3be3022346fc67ac5a6eb2f3999f5e"
+  "url": "https://github.com/kandodiary-svg/okayama-sim/releases/download/v1.0.1/OkayamaSimulator-1.0.1-arm64-setup.exe",
+  "size": 923445939,
+  "sha256": "677434ff41540d8705840a8dc345aade3eec62c06e53d57477fdc3af7b94b94c"
  },
  "portable": {
-  "url": "https://github.com/kandodiary-svg/okayama-sim/releases/download/v1.0.0/OkayamaSimulator-1.0.0-x64-portable.zip",
-  "size": 1045368254,
-  "sha256": "e768337cedff8d53132e706e9f7ff14d063bb56a7946cc9068410a82d10e8af2"
+  "url": "https://github.com/kandodiary-svg/okayama-sim/releases/download/v1.0.1/OkayamaSimulator-1.0.1-x64-portable.zip",
+  "size": 1029630723,
+  "sha256": "28a72022f28c0b84db22537a99e57d63393659fcd797a7c8db31d778226d745a"
  }
 }
