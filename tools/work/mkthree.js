@@ -76,6 +76,10 @@ const PATCHES = [
     "if(i.version<t.version){if(-1!==a.count)return void 0!==r&&(a.count=-1),t.okaUp=void 0,void n.update(t,34962);if(s>=t.count)return t.okaUp=void 0,void n.update(t,34962);if(t.okaUp=s,0===s)return void(i.version=t.okaVer=t.version);a.offset=0,a.count=s*t.itemSize,n.update(t,34962)}" +
     "else void 0!==r&&s>r&&(t.version++,a.offset=r*t.itemSize,a.count=(s-r)*t.itemSize,n.update(t,34962),a.offset=0,t.okaUp=s>=t.count?void 0:s)}" +
     "return{update:function(t){const a=i.render.frame,o=t.geometry,l=e.get(t,o);if(t.isInstancedMesh){const e=l.attributes;for(const n in e)e[n].isInstancedBufferAttribute&&okaU(e[n],t.count)}return r.get(l)!==a&&(e.update(l),r.set(l,a)),t.isInstancedMesh&&(!1===t.hasEventListener(\"dispose\",s)&&t.addEventListener(\"dispose\",s),okaU(t.instanceMatrix,t.count),null!==t.instanceColor&&okaU(t.instanceColor,t.count)),l}"],
+  /* 8. 何度も書き換える物（人・車・列車の位置など）は、GPU が前のコマでまだ使っている入れ物に上書きしようとして、使い終わるまで待たされていた
+        （Windows の ANGLE で実測: 岡山駅前の徒歩、標準画質で 1 コマ約 110ms のうち約 50ms が待ち）。上書きせずに、新しい入れ物で渡す。
+        一度しか送らない物・大きな物（2MB 超）・添字の並びは、今までどおり */
+  ["buffer no wait", "t.bindBuffer(r,e),-1===a.count?t.bufferSubData(r,0,s)", "t.bindBuffer(r,e),34962===r&&i.version>2&&s.byteLength<=2097152?(t.bufferData(r,s,35048),a.count=-1):-1===a.count?t.bufferSubData(r,0,s)"],
 ];
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
