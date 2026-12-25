@@ -704,7 +704,7 @@ const WalkNav = (() => {
 .wn-h button{flex:none;padding:7px 10px}
 .wn-q{display:flex;gap:8px}.wn-q input{flex:1;min-width:0;font:500 16px inherit;font-family:inherit;padding:11px 13px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
 .wn.dark .wn-q input{background:#0b1119}
-.wn-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.wn-chips button{border-radius:999px;padding:7px 12px;font-size:12.5px}.wn .wn-md{margin:0 0 12px}.wn .wn-md button[aria-pressed=true]{background:var(--a)!important;color:#fff!important;border-color:transparent!important}.wn.dark .wn-md button[aria-pressed=true]{color:#06231f!important}.wn-nt{margin:0 0 10px;color:var(--dim);font-size:13px}
+.wn-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}.wn-chips button{border-radius:999px;padding:7px 12px;font-size:12.5px}.wn .wn-md{margin:0 0 12px;flex-wrap:nowrap;gap:4px}.wn .wn-md button{flex:1 1 auto;padding:8px 5px;font-size:12px;white-space:nowrap}.wn .wn-md button[aria-pressed=true]{background:var(--a)!important;color:#fff!important;border-color:transparent!important}.wn.dark .wn-md button[aria-pressed=true]{color:#06231f!important}.wn-nt{margin:0 0 10px;color:var(--dim);font-size:13px}
 .wn-t{margin:14px 0 4px;font-size:12px;font-weight:800;color:var(--dim)}
 .wn-l{border-top:1px solid var(--line)}
 .wn .wn-r{display:flex;width:100%;gap:10px;align-items:center;text-align:left;background:none!important;border:0;border-bottom:1px solid var(--line)!important;border-radius:0;padding:10px 2px;font-weight:600}
