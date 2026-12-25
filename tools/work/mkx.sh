@@ -11,7 +11,9 @@ node --check $A/buskit.js
 node --check $A/carkit.js
 node --check $A/shrinekit.js
 node --check $A/townkit.js
-node --check $A/bustt.js && node --check $A/buslive.js && node --check $A/tramext.js
+node --check $A/bustt.js
+node --check $A/buslive.js
+node --check $A/tramext.js
 node --check $A/navroad.js && node --check $A/carnav.js   # v336: 車のナビ（道探し・案内）
 node --check $A/carin.js   # v338: 車内の表示とゲームの状態をつなぐ
 node --check $A/life.js && node --check $A/lifestore.js && node --check $A/modelkit.js
