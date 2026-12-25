@@ -3607,13 +3607,13 @@ const Life = (() => {
   function extLot(h){return drainBootSteps(extLotSteps(h));}
   function* extLotSteps(h){ if(!h || !HOME_EXT[h.id]) return null; if(P && P.lotsV !== 2){ P.lots = {}; P.lotsV = 2; }
     if(h._lot !== undefined){ if(h._lot && h._lot.town) h.town = h._lot.town; return h._lot; }
-    const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; return (h._lot = c); }
+    const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; return (h._lot = TownKit.home(c)); }
     if(!Car.G) return null;   // 道路の地図がまだ（あとでもう一度探す）
     const I = EXT[HOME_EXT[h.id].m]; let r = null;
     if(!h.lv){ const st = nearStops(h.cx, h.cz).filter(s => Number.isFinite(s.x) && s.d < 900); for(const s of st.slice(0, 3)){ r = yield* lotFindSteps(h, I, s.x, s.z, 170); if(r){ r.st = s.kind + s.name; break; } } }
     if(!r) r = yield* lotFindSteps(h, I);
     if(r){ try { const t = Loc.at(r.x, r.z); if(t && t.town) r.town = t.town; } catch(e){} if(r.town) h.town = r.town; }
-    if(P && r) (P.lots = P.lots || {})[h.id] = r; return (h._lot = r); }
+    if(P && r) (P.lots = P.lots || {})[h.id] = r; return (h._lot = TownKit.home(r)); }
   function extDoor(h){return drainBootSteps(extDoorSteps(h));}
   function* extDoorSteps(h){ const X = HOME_EXT[h.id], lot = yield* extLotSteps(h); if(!lot) return null; const I = EXT[X.m], dd = I.doors.find(d => d.unit === X.unit) || I.doors[0];
     const sp = dd.fl > 0 && I.spots[0] ? I.spots[0] : { x:dd.x, z:dd.z, yaw:dd.yaw }, p = L2W(lot, sp.x, sp.z);
@@ -5944,7 +5944,7 @@ const TownKit = (() => {
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   const st = { gen: 0, build: 0, items: 0, tris: 0, draws: 0, worst: 0 };
   /* ---- 読み込み ---- */
-  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; if(LITE){ NEAR = 11; MID = 52; FAR = 180; } return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); for(const b of sites.bld || []) reserve(b); load("c").then(() => { cReady = true; }, e => { cReady = true; console.warn("townkit c", e); }); treesAsk(); await load("a"); return ok = true; } catch(e){ console.warn("townkit", e); return false; } })(); }
+  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; if(LITE){ NEAR = 11; MID = 52; FAR = 180; } return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); for(const b of sites.bld || []) reserve(b); load("c").then(() => { cReady = true; }, e => { cReady = true; console.warn("townkit c", e); }); stopsIndex(); treesAsk(); await load("a"); return ok = true; } catch(e){ console.warn("townkit", e); return false; } })(); }
   let cReady = false;
   // 建物を建てる空き地は、ほかの物を置かないよう先に押さえる。車のミッションの駐車場にも使わない
   const BS = { rail: [48, 28], mini: [48, 28], bda: [48, 12], btl: [31, 18], bse: [18, 26], bof: [21, 22], bmi: [28, 13], bcv: [22, 16], gas: [21, 13], bza: [13, 16], bmo: [16, 16], hrw: [18, 10], hap: [20, 10], bpo: [20, 9], bkk: [14, 11], bco: [12, 12], bcr: [12, 12], hsa: [10, 12], hbx: [9, 11], bph: [8, 10], bma: [9, 11], bmb: [9, 11], hnc: [6, 12] };
@@ -5982,19 +5982,20 @@ const TownKit = (() => {
   const okey = (x, z) => Math.floor(x / OC) + "_" + Math.floor(z / OC);
   const occAdd = (x, z, r, it) => { const o = [x, z, r, it]; for(let i = Math.floor((x - r) / OC); i <= Math.floor((x + r) / OC); i++) for(let j = Math.floor((z - r) / OC); j <= Math.floor((z + r) / OC); j++){ const k = i + "_" + j; let L = occ.get(k); if(!L) occ.set(k, L = []); L.push(o); } return o; };
   const occHit = (x, z, r) => { for(let i = Math.floor((x - r - 1) / OC); i <= Math.floor((x + r + 1) / OC); i++) for(let j = Math.floor((z - r - 1) / OC); j <= Math.floor((z + r + 1) / OC); j++){ const L = occ.get(i + "_" + j); if(L) for(const o of L) if(Math.hypot(o[0] - x, o[1] - z) < o[2] + r) return true; } return false; };
-  const occDel = o => { for(let i = Math.floor((o[0] - o[2]) / OC); i <= Math.floor((o[0] + o[2]) / OC); i++) for(let j = Math.floor((o[1] - o[2]) / OC); j <= Math.floor((o[1] + o[2]) / OC); j++){ const L = occ.get(i + "_" + j), q = L ? L.indexOf(o) : -1; if(q >= 0) L.splice(q, 1); } };
+  const occDel = o => { for(let i = Math.floor((o[0] - o[2]) / OC); i <= Math.floor((o[0] + o[2]) / OC); i++) for(let j = Math.floor((o[1] - o[2]) / OC); j <= Math.floor((o[1] + o[2]) / OC); j++){ const L = occ.get(i + "_" + j), k = i + "_" + j, q = L ? L.indexOf(o) : -1; if(q >= 0){ L.splice(q, 1); if(!L.length) occ.delete(k); } } };
   const railBad = (x, y, z, h, r) => { try { return RailEnv.post(x, z, y, y + Math.max(0.3, h), r) || nearTramTrack(x, z); } catch(e){ return false; } };
   const cg = (x, z) => { const k = Math.floor(x / CELL) + "_" + Math.floor(z / CELL); let C = grid.get(k); if(!C) grid.set(k, C = { i: Math.floor(x / CELL), j: Math.floor(z / CELL), items: new Set(), gen: 0, m: [null, null, null], g: [-1, -1, -1], y: 0 }); return C; };
   /* 物を 1 つ置く。o: s 大きさ / c 色（掛ける） / wall 壁の物（当たり・重なりを見ない） / hit 徒歩の人に当たる */
   function put(bag, n, x, y, z, a, o){ const g = G[n]; o = o || {}; if(!g || !(y === y)) return false; const s = o.s || 1, r = Math.min(g.r, 4) * s; if(railBad(x, y, z, g.h * s, Math.max(0.3, r * 0.8))) return false;
     if(o.ctr){ const q = Math.cos(a), t = Math.sin(a); x -= (g.cx * q + g.cz * t) * s; z -= (g.cz * q - g.cx * t) * s; }   // 形の真ん中を (x,z) に
-    const it = { g, bag, x, y, z, c: Math.cos(a), s: Math.sin(a), k: s, col: o.c || null }; let L = bags.get(bag); if(!L) bags.set(bag, L = []); L.push(it);
-    const C = cg(x, z); C.items.add(it); C.gen++; C.y = Math.max(C.y, y); if(g.big * s > 6) C.big = 1; it.C = C; if(!o.wall) it.o = occAdd(x, z, Math.max(0.15, Math.min(g.r, 3) * s * 0.7), it);
+    const it = { g, bol: o.bol, bag, x, y, z, c: Math.cos(a), s: Math.sin(a), k: s, col: o.c || null }; let L = bags.get(bag); if(!L) bags.set(bag, L = []); L.push(it);
+    const C = cg(x, z); C.items.add(it); C.gen++; C.y = Math.max(C.y, y); if(bag[0] === "B" && g.big * s > 6) C.big = 1;   // 遠くまで描くのは建物だけ
+    it.C = C; if(!o.wall) it.o = occAdd(x, z, Math.max(0.15, Math.min(g.r, 3) * s * 0.7), it);
     if(o.trunk) it.w = WCol.add(x, z, 1, 0, 0.25, 0.25, y, y + 3, "tk"); else if(o.hit || (!o.wall && g.h * s > 0.6 && g.r * s > 0.25 && !o.soft)) it.w = WCol.add(x + (g.cx * it.c + g.cz * it.s) * s, z + (g.cz * it.c - g.cx * it.s) * s, it.c, -it.s, g.e[0] / 2 * s, g.e[2] / 2 * s, y, y + g.h * s, "tk");
     return it; }
-  const wdel = b => { if(!b) return; const R = Math.hypot(b.hl, b.hw) + 0.5, C = 2; for(let i = Math.floor((b.cx - R) / C); i <= Math.floor((b.cx + R) / C); i++) for(let j = Math.floor((b.cz - R) / C); j <= Math.floor((b.cz + R) / C); j++){ const L = WCol.grid.get(i * 100003 + j), q = L ? L.indexOf(b) : -1; if(q >= 0) L.splice(q, 1); } };
+  const wdel = b => { if(!b) return; const R = Math.hypot(b.hl, b.hw) + 0.5, C = 2; for(let i = Math.floor((b.cx - R) / C); i <= Math.floor((b.cx + R) / C); i++) for(let j = Math.floor((b.cz - R) / C); j <= Math.floor((b.cz + R) / C); j++){ const k = i * 100003 + j, L = WCol.grid.get(k), q = L ? L.indexOf(b) : -1; if(q >= 0){ L.splice(q, 1); if(!L.length) WCol.grid.delete(k); } } };
   const del = it => { it.C.items.delete(it); it.C.gen++; if(it.o) occDel(it.o); wdel(it.w); };
-  function drop(bag){ const L = bags.get(bag); if(!L) return; for(const it of L) del(it); bags.delete(bag); }
+  function drop(bag){ const L = bags.get(bag); if(!L) return; for(const it of L) del(it); bags.delete(bag); for(let i = lamps.length - 1; i >= 0; i--) if(lamps[i][2] === bag) lamps.splice(i, 1); }
   /* ---- 場所の判定 ---- */
   const plat = (x, z) => { for(let q = 0; q < 8; q++) if(nearTramTrack(x + Math.cos(q * 0.7854) * 2.6, z + Math.sin(q * 0.7854) * 2.6)) return true; return false; };   // 電停のホームの上（線路のすぐ脇）
   const kind = (x, z, y) => Car.kindAt(x, z, y), hAt = (x, z, y) => Car.hAt(x, z, y);
@@ -6006,15 +6007,16 @@ const TownKit = (() => {
   // (x,z) に半径 r の物を置けるか。want: 路面の区分（2 歩道・0 敷地・undefined どちらも）。戻り値は地面の高さ（だめなら NaN）
   function spot(x, z, r, y0, want, lane){ const k = kind(x, z, y0); if(k === 1 || k === 9 || (want !== undefined && k !== want) || Car.blocked(x, z, y0)) return NaN; const y = hAt(x, z, y0); if(!(y === y) || (y0 !== undefined && Math.abs(y - y0) > 1.6) || bridge(x, z)) return NaN;
     if(r > 0.3) for(let q = 0; q < 6; q++){ const a = q * 1.0472, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, kk = kind(px, pz, y); if(kk === 1 || kk === 9 || Car.blocked(px, pz, y) || Math.abs(hAt(px, pz, y) - y) > 0.35 + r * 0.12) return NaN; }
-    if(Traffic.ready && Traffic.laneDist(x, z, y, 6) < r + (lane === undefined ? 1.75 : lane)) return NaN; if(roof(x, z) > y + 0.4 || onCross(x, z, r) || occHit(x, z, r) || plat(x, z) || treeHit(x, z, r + 0.35)) return NaN; return y; }
+    if(Traffic.ready && Traffic.laneDist(x, z, y, 6) < r + (lane === undefined ? 1.75 : lane)) return NaN; if(roof(x, z) > y + 0.4 || onCross(x, z, r) || occHit(x, z, r) || plat(x, z) || treeHit(x, z, r + 0.35) || stopNear(x, z, 3.5 + Math.min(r, 3)) || homeNear(x, z, 12 + Math.min(r, 3))) return NaN; return y; }
   const pick = (h, L) => L[Math.min(L.length - 1, Math.floor(h * L.length))];
   /* ---- 道のデータの索引 ---- */
   let segR = null, shopR = null, junR = null, nOcc = false;
   const rk = (x, z) => Math.floor(x / RC) + "_" + Math.floor(z / RC), addR = (M, x, z, v) => { const k = rk(x, z); let L = M.get(k); if(!L) M.set(k, L = []); if(L[L.length - 1] !== v) L.push(v); };
   let shopsJ = null;
-  function index(){ // 車線 → 128m の区画、交差点、店
-    if(segR || !Traffic.ready) return !!segR; segR = new Map(); junR = new Map(); const nd = new Map();
-    for(const g of Traffic.segs){ if(!g.lane || !g.P || g.P.n < 3) continue; const A = g.P.P, n = g.P.n, m = Math.max(1, Math.floor(40 / Math.max(0.5, g.P.len / n))); for(let i = 0; i < n; i += m) addR(segR, A[i * 3], A[i * 3 + 2], g); addR(segR, A[(n - 1) * 3], A[(n - 1) * 3 + 2], g);
+  let ixRun = null, ixOk = false; const index = () => { if(ixOk) return true; if(!Traffic.ready) return false; if(!ixRun) ixRun = indexG(); const t = performance.now(); while(performance.now() - t < 6) if(ixRun.next().done){ ixRun = null; return ixOk = true; } return false; };
+  function* indexG(){ // 車線 → 128m の区画、交差点、店
+    segR = new Map(); junR = new Map(); const nd = new Map(); let c = 0;
+    for(const g of Traffic.segs){ if(!g.lane || !g.P || g.P.n < 3) continue; if(++c % 400 === 0) yield; const A = g.P.P, n = g.P.n, m = Math.max(1, Math.floor(40 / Math.max(0.5, g.P.len / n))); for(let i = 0; i < n; i += m) addR(segR, A[i * 3], A[i * 3 + 2], g); addR(segR, A[(n - 1) * 3], A[(n - 1) * 3 + 2], g);
       let e = nd.get(g.node); if(!e) nd.set(g.node, e = { x: 0, y: 0, z: 0, n: 0, sig: 0, a: [], c: "" }); const q = (n - 1) * 3, b = Math.max(0, n - 12) * 3; e.x += A[q]; e.y += A[q + 1]; e.z += A[q + 2]; e.n++; if(g.sig) e.sig = 1; e.c += g.c; e.a.push(Math.atan2(A[b + 2] - A[q + 2], A[b] - A[q])); }
     for(const e of nd.values()){ e.x /= e.n; e.y /= e.n; e.z /= e.n; addR(junR, e.x, e.z, e); }
     shopR = new Map(); fetch("data/shopfronts.json").then(r => r.json()).then(J => { shopsJ = J.items; for(const s of J.items) if(s.k === "f" && s.nx !== undefined) addR(shopR, s.x, s.z, s); shopsReady = true; }).catch(() => { shopsReady = true; });
@@ -6030,11 +6032,17 @@ const TownKit = (() => {
   const roofHit = (x, z, r) => { const i0 = Math.floor(x / 8), j0 = Math.floor(z / 8); for(let i = i0 - 1; i <= i0 + 1; i++) for(let j = j0 - 1; j <= j0 + 1; j++) for(const p of roofB.get(i + "_" + j) || []) if(Math.hypot(p[0] - x, p[1] - z) < p[2] + r) return true; return false; };
   // 前からある木（data/trees.json）の幹の場所
   const treeB = new Map(); let treeAsk = false;
-  function treesAsk(){ if(treeAsk) return; treeAsk = true; Trees.data().then(D => { if(D && D.tiles) for(const k in D.tiles) for(const t of D.tiles[k]){ const x = t[0] / 10, z = t[1] / 10, q = Math.floor(x / 8) + "_" + Math.floor(z / 8); let L = treeB.get(q); if(!L) treeB.set(q, L = []); L.push(x, z); } }).catch(() => {}); }
+  function treesAsk(){ if(treeAsk) return; treeAsk = true; Trees.data().then(D => { if(D && D.tiles) for(const k in D.tiles) for(const t of D.tiles[k]){ const x = t[0] / 10, z = t[1] / 10, q = Math.floor(x / 8) + "_" + Math.floor(z / 8); let L = treeB.get(q); if(!L) treeB.set(q, L = []); L.push(x, z); } }).catch(() => {}).then(() => { treeOk = true; }); }
   function treeHit(x, z, r){ for(let i = Math.floor((x - r) / 8); i <= Math.floor((x + r) / 8); i++) for(let j = Math.floor((z - r) / 8); j <= Math.floor((z + r) / 8); j++){ const L = treeB.get(i + "_" + j); if(L) for(let k = 0; k < L.length; k += 2) if(Math.hypot(L[k] - x, L[k + 1] - z) < r) return true; } return false; }
+  // バス停の標柱（data/tk/sites.json の stops）と、「岡山で生活」で建てた家のそばには置かない
+  const stopB = new Map(); function stopsIndex(){ for(const [x, z] of sites.stops || []){ const k = Math.floor(x / 16) + "_" + Math.floor(z / 16); let L = stopB.get(k); if(!L) stopB.set(k, L = []); L.push(x, z); } }
+  function stopNear(x, z, r){ const i = Math.floor(x / 16), j = Math.floor(z / 16); for(let u = i - 1; u <= i + 1; u++) for(let v = j - 1; v <= j + 1; v++){ const L = stopB.get(u + "_" + v); if(L) for(let k = 0; k < L.length; k += 2) if(Math.hypot(L[k] - x, L[k + 1] - z) < r) return true; } return false; }
+  const homes = []; const homeNear = (x, z, r) => homes.some(h => Math.hypot(h[0] - x, h[1] - z) < r);
+  function home(l){ if(!on || !l || homes.some(h => h[0] === l.x && h[1] === l.z)) return l; homes.push([l.x, l.z]); for(const [b, L] of bags){ if(/^[BS]/.test(b) ? L.some(it => Math.hypot(it.x - l.x, it.z - l.z) < 26) : false) drop(b); else if(L.some(it => Math.hypot(it.x - l.x, it.z - l.z) < 12)) bags.set(b, L.filter(it => { if(Math.hypot(it.x - l.x, it.z - l.z) >= 12) return true; del(it); return false; })); } return l; }
   const siteNear = (L, x, z, r) => { for(const p of L) if(Math.abs(p[0] - x) < r && Math.abs(p[1] - z) < r) return p; return null; };
+  let placedT = 0, treeOk = false; const t00 = performance.now();
   function otherOcc(){ // ほかの仕組みで置いた物（バス停・ポスト・自転車・信号など）の場所を覚える
-    if(nOcc || !FgStreet.ok) return; const R = { shelter: 2.4, rack: 1, bench: 1, bwa: 1, bwd: 1, sigpole: 0.5, ped: 0.4, stop: 0.4, post: 0.5 }; let n = 0; for(const k in FgStreet.groups){ if(k === "sigarm" || k === "sighead" || k === "shglass") continue; const I = FgStreet.groups[k].items; for(let i = 0; i < I.length; i += 5){ occAdd(I[i], I[i + 2], R[k] || 0.6, null); n++; } } if(n) nOcc = true; }
+    if(nOcc || !placedT || performance.now() - placedT < 2500) return; const R = { shelter: 2.4, rack: 1, bench: 1, bwa: 1, bwd: 1, sigpole: 0.5, ped: 0.4, stop: 0.4, post: 0.5 }; let n = 0; for(const k in FgStreet.groups){ if(k === "sigarm" || k === "sighead" || k === "shglass") continue; const I = FgStreet.groups[k].items; for(let i = 0; i < I.length; i += 5){ occAdd(I[i], I[i + 2], R[k] || 0.6, null); n++; } } nOcc = true; }
   const pole = (x, z, r) => { try { return FgProps.poleNear(x, z, r); } catch(e){ return false; } };
   /* 道の端: 車線の点 (x,z)・向き (ux,uz) から左へ。c 歩道（または道の端）の始まり、w 歩道の幅、b その先の区分 */
   function edge(x, y, z, ux, uz){ const lx = uz, lz = -ux; let d = 1, k = 1; for(; d < 13; d += 0.3){ k = kind(x + lx * d, z + lz * d, y); if(k !== 1) break; } if(k === 1 || k === 9) return null;
@@ -6042,7 +6050,7 @@ const TownKit = (() => {
   /* ---- 区画 1 つ分を作る（途中で休めるよう generator） ---- */
   function* gen(key){
     const bag = "R" + key, [ri, rj] = key.split("_").map(Number), x0 = ri * RC, z0 = rj * RC, inR = (x, z) => x >= x0 && x < x0 + RC && z >= z0 && z < z0 + RC;
-    const P = (n, x, z, a, r, y0, want, o) => { const g = G[n]; if(!g) return null; const y = spot(x, z, r === undefined ? Math.min(g.r, 1.6) : r, y0, want, o && o.lane); return y === y ? put(bag, n, x, y, z, a, o) : null; };
+    const P = (n, x, z, a, r, y0, want, o) => { const g = G[n]; if(!g) return null; const y = spot(x, z, r === undefined ? Math.min(g.r, 1.6) : r, y0, want, o && o.lane); return y === y ? put(bag, n, x, y, z, a, o) : null; }; P.bag = bag;
     yield* siteGen(key, x0, z0, inR); yield* shopGen(key, bag, P);
     const done = new Set();
     for(const g of segR.get(key) || []){ const A = g.P.P, n = g.P.n, small = g.c === "r" || g.c === "u"; let s = 0, next = 3 + 5 * H(g.i, 2.3), L = g.P.len, k = 0;
@@ -6056,11 +6064,11 @@ const TownKit = (() => {
   }
   // 置いた物と同じ場所に、もう 1 つ付ける（柵の反射板など）
   const P2 = (it, n, dy) => { const g = G[n]; if(g) it.C && put(it.bag, n, it.x, it.y + (dy || 0), it.z, Math.atan2(it.s, it.c), { wall: true }); };
-  const P2L = (n, q, y) => put("T" + rk(q[0], q[1]), n, q[0], y, q[1], 0, { wall: true });
+  const P2L = (bag, n, q, y) => put(bag, n, q[0], y, q[1], 0, { wall: true });
   // 歩道の無い広めの道: 8m の長いガードレール（端が車道や建物に掛からない所だけ）
-  function longRail(P, E, y, ux, uz, toRoad, h){ const [x, z] = E.at(0.4), sx = Math.cos(toRoad), sz = -Math.sin(toRoad); for(const q of [0, 2.7, 5.4, 8]) if(spot(x + sx * q, z + sz * q, 0.2, y, 0, 1.6) !== spot(x + sx * q, z + sz * q, 0.2, y, 0, 1.6)) return; const it = P("ggr", x, z, toRoad, 0.2, y, 0, { lane: 1.6, soft: true }); if(it){ it.w = WCol.add(x + sx * 3.9, z + sz * 3.9, sx, sz, 4.1, 0.12, y, y + 0.8, "tk"); if(h < 0.5) P2(it, h < 0.25 ? "dso" : "dsw", 0.45); } }
+  function longRail(P, E, y, ux, uz, toRoad, h){ const [x, z] = E.at(0.4), sx = Math.cos(toRoad), sz = -Math.sin(toRoad); for(const q of [0, 2.7, 5.4, 8]) if(spot(x + sx * q, z + sz * q, 0.2, y, 0, 1.6) !== spot(x + sx * q, z + sz * q, 0.2, y, 0, 1.6)) return; for(const q of [2.7, 5.4, 8]) if(railBad(x + sx * q, y, z + sz * q, 0.8, 0.4) || stopNear(x + sx * q, z + sz * q, 13)) return; const it = P("ggr", x, z, toRoad, 0.2, y, 0, { lane: 1.6, soft: true }); if(it){ it.w = WCol.add(x + sx * 3.9, z + sz * 3.9, sx, sz, 4.1, 0.12, y, y + 0.8, "tk"); if(h < 0.5) P2(it, h < 0.25 ? "dso" : "dsw", 0.45); } }
   // 歩道のある道
-  function walkSide(P, E, y, h, h2, h3, toRoad, away, along, g, s, L, small){
+  function walkSide(P, E, y, h, h2, h3, toRoad, away, along, g, s, L, small){ if(stopNear(...E.at(0.6), 13)) return;   // バスの扉の前を空ける
     const shop = shopNear(...E.at(1), 28), town = shop >= 2, wide = E.w >= 3.2, major = g.c === "p" || g.c === "s" || g.c === "t", mid = s > 14 && L - s > 14;
     // 車道側: 柵（16m ごとの組で種類を決め、切れ目を入れる）
     const grpH = H(g.i, Math.floor(s / 24)), fenceT = H(g.i, 7.7);
@@ -6071,9 +6079,9 @@ const TownKit = (() => {
     else if(h < 0.15){ const q = E.at(0.4); P("hsg", q[0], q[1], along + Math.PI, 0.25, y, 2, { lane: 1.3 }); }
     else if(h < 0.17){ const q = E.at(0.4); P(h2 < 0.6 ? "exs" : "exp", q[0], q[1], away, 0.25, y, 2, { lane: 1.3 }); }
     else if(town && wide && h < 0.36){ const q = E.at(0.6); P(pick(h2, ["pln", "plt", "plv", "pln", "bra", "tpl"]), q[0], q[1], h2 > 0.66 && h2 < 0.84 ? away : toRoad, undefined, y, 2, { lane: 1.3 }); }
-    else if(major && h < 0.44 && !pole(...E.at(0.5), 5)){ const q = E.at(0.42), n = E.w > 2.4 && g.c !== "t" ? "scl" : "srl"; if(!occLamp(q[0], q[1], 26) && P(n, q[0], q[1], toRoad, 0.25, y, 2, { lane: 1.3 })) lamps.push(q); }
-    else if(town && h < 0.56 && !pole(...E.at(0.5), 6)){ const q = E.at(0.42), n = E.w > 3.6 && major ? pick(h2, ["lsa", "lca", "lcp"]) : pick(H(g.nm || g.i, 3.1), ["dls", "dlb", "dlw"]); if(!occLamp(q[0], q[1], 17)) { if(P(n, q[0], q[1], n === "lsa" || n === "lca" || n === "lcp" ? along : along, 0.25, y, 2, { lane: 1.3 })) lamps.push(q); } }
-    else if(G.st1 && major && E.w >= 2.8 && h > 0.56 && h < 0.72 && !pole(...E.at(0.7), 3) && !treeHit(...E.at(0.8), 6)){ const q = E.at(0.8), n = H(g.nm || g.i, 5.5) < 0.5 ? "st1" : "st2"; if(P(n, q[0], q[1], h2 * 6.28, 1.1, y, 2, { lane: 1.6, trunk: true, soft: true, s: 0.85 + 0.25 * h3 })){ P2L("stg", q, y); if(h3 < 0.4) P2L("stk", q, y); } }
+    else if(major && h < 0.44 && !pole(...E.at(0.5), 4)){ const q = E.at(0.42), n = E.w > 2.4 && g.c !== "t" ? "scl" : "srl"; if(!occLamp(q[0], q[1], 26) && P(n, q[0], q[1], toRoad, 0.25, y, 2, { lane: 1.3 })) lamps.push([q[0], q[1], P.bag]); }
+    else if(town && h < 0.56 && !pole(...E.at(0.5), 4)){ const q = E.at(0.42), n = E.w > 3.6 && major ? pick(h2, ["lsa", "lca", "lcp"]) : pick(H(g.nm || g.i, 3.1), ["dls", "dlb", "dlw"]); if(!occLamp(q[0], q[1], 17)) { if(P(n, q[0], q[1], n === "lsa" || n === "lca" || n === "lcp" ? along : along, 0.25, y, 2, { lane: 1.3 })) lamps.push([q[0], q[1], P.bag]); } }
+    else if(G.st1 && major && E.w >= 2.8 && h > 0.56 && h < 0.72 && !pole(...E.at(0.7), 3) && !treeHit(...E.at(0.8), 6)){ const q = E.at(0.8), n = H(g.nm || g.i, 5.5) < 0.5 ? "st1" : "st2"; if(P(n, q[0], q[1], h2 * 6.28, 1.1, y, 2, { lane: 1.6, trunk: true, soft: true, s: 0.85 + 0.25 * h3 })){ P2L(P.bag, "stg", q, y); if(h3 < 0.4) P2L(P.bag, "stk", q, y); } }
     else if(h > 0.985 && wide){ const q = E.at(E.w - 0.9); P(pick(h2, ["phb", "pgb", "phs", "pgs"]), q[0], q[1], toRoad, undefined, y, 2); }
     else if(h > 0.965){ const q = E.at(E.w - 0.35); P(pick(h2, ["nba", "nbc", "nbp", "nbq", "map"]), q[0], q[1], toRoad, 0.3, y, 2); }
     else if(h > 0.955 && town){ const q = E.at(E.w - 0.6); P("atm", q[0], q[1], toRoad, undefined, y, 2); }
@@ -6108,7 +6116,7 @@ const TownKit = (() => {
     if(J.sig){ if(h > 0.8) return; const n = pick(h / 0.8, ["boY", "boW", "boS", "boR", "boC", "boU", "boS"]), step = n === "boU" ? 2.1 : 1.35, D = [];
       for(let q = 0; q < 120; q++){ const a = q / 120 * 6.28319, cx = Math.cos(a), cz = Math.sin(a); if(Math.min(...J.a.map(b => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))))) < 0.42) continue; let r0 = 0; for(let r = 4; r < 26; r += 0.4){ const k = kind(J.x + cx * r, J.z + cz * r, y0); if(k === 2){ r0 = r; break; } if(k === 9) break; } if(!r0) continue;
         const x = J.x + cx * (r0 + 0.45), z = J.z + cz * (r0 + 0.45); if(kind(x + cx * 1.2, z + cz * 1.2, y0) !== 2 || D.some(p => Math.hypot(p[0] - x, p[1] - z) < step) || D.filter(p => Math.hypot(p[0] - x, p[1] - z) < 6).length >= 4) continue;
-        const k = kind(x, z, y0), y = hAt(x, z, y0); if(k !== 2 || !(Math.abs(y - y0) < 1.2) || Car.blocked(x, z, y) || Traffic.laneDist(x, z, y, 3) < 1.6 || plat(x, z) || onCross(x, z, -1.25) || occHit(x, z, 0.2)) continue; if(put("J", n, x, y, z, a)) D.push([x, z]); } }
+        const k = kind(x, z, y0), y = hAt(x, z, y0); if(k !== 2 || !(Math.abs(y - y0) < 1.2) || Car.blocked(x, z, y) || Traffic.laneDist(x, z, y, 3) < 1.6 || plat(x, z) || onCross(x, z, -1.25) || occHit(x, z, 0.2) || stopNear(x, z, 5) || homeNear(x, z, 13)) continue; if(put(P.bag, n, x, y, z, a, { bol: true })) D.push([x, z]); } }
     else if(J.n >= 3 && !/[pst]/.test(J.c) && h < 0.34){ const a0 = J.a.slice().sort((p, q) => p - q); let best = 0, ga = 0; for(let i = 0; i < a0.length; i++){ const g = (i + 1 < a0.length ? a0[i + 1] : a0[0] + 6.28319) - a0[i]; if(g > best){ best = g; ga = a0[i] + g / 2; } }
       for(let r = 2; r < 8; r += 0.4) if(P("mir", J.x + Math.cos(ga) * r, J.z + Math.sin(ga) * r, Math.atan2(-Math.cos(ga), -Math.sin(ga)), 0.2, y0, undefined, { lane: 1.5 })) break; } }
   // 電柱: 町名の札・支線（電柱は後から読み込まれるので、有る物だけ）
@@ -6183,8 +6191,8 @@ const TownKit = (() => {
     S("apa", -R + 2.4, 0, 1.57, 1.8, O); S("apb", -R + 2.4, 5, 1.57, 1.6, O); S("ins", R - 2, -R * 0.4, 0, 0.6, O); S("mka", R - 2.4, 4, 1.57, 2, O); S("mkb", R - 2.4, 10, 1.57, 2, O); S("pyb", R - 2.4, -R * 0.4 + 5, 1.57, 2, O); yield; S("bgb", -R * 0.6, -R * 0.7, 0.7, 1.8, O); S("bga", R * 0.6, -R * 0.7, -0.7, 1.2, O); S("bgc", R * 0.6, R * 0.7, -2.4, 1.2, O); S("dr4", -R + 1.2, -R * 0.45, 0, 0.6, O); S("pkc", -R + 1.6, 8.5, 1.57, 0.5, O); S("bsg", -R * 0.55, R * 0.75, 2.4, 3.6, O); for(let l = -4; l < 5; l++) S("ch1", l * 2.1, -R + 0.6, 0, 0.2, Object.assign({ hit: true }, O)); S("chg", 11.2, -R + 0.6, 0, 0.3, O); S("clg", -11.2, -R + 0.6, 0, 0.3, O); yield; for(let i = 0; i < 6; i++){ const t = tree(["tc1", "tc2", "tc3", "tc4", "tc2", "ts2"][i], 0.7); S(t[0], R + 1.5, (i - 2.5) * R * 0.32, i, 1.6, Object.assign({ lane: 4 }, t[3])); } }
   /* ---- 壁と屋上（外壁の区画 60m が読めた時に 1 回） ---- */
   const wdone = new Set();
-  function wallCell(ck){ const ws = WallDetail.cells.get(ck); if(!ws) return; wdone.add(ck); const bag = "W" + ck;
-    for(const w of ws){ if(w.len < 3 || !w.nx && !w.nz) continue; const h = i => H(w.ax * 1.1 + i * 5.7, w.az * 0.8 - i * 2.9), ux = (w.bx - w.ax) / w.len, uz = (w.bz - w.az) / w.len, a = Math.atan2(w.nx, w.nz), at = (s, d) => [w.ax + ux * s + w.nx * d, w.az + uz * s + w.nz * d], house = w.kind === "house" || w.kind === "house_old", mid = at(w.len / 2, 0.8), gy = hAt(mid[0], mid[1], w.y0); if(!(gy === gy)) continue;
+  function* wallCell(ck){ const ws = WallDetail.cells.get(ck); if(!ws) return; wdone.add(ck); const bag = "W" + ck;
+    let nw = 0; for(const w of ws){ if(++nw % 5 === 0) yield; if(homeNear((w.ax + w.bx) / 2, (w.az + w.bz) / 2, 16)) continue; if(w.len < 3 || !w.nx && !w.nz) continue; const h = i => H(w.ax * 1.1 + i * 5.7, w.az * 0.8 - i * 2.9), ux = (w.bx - w.ax) / w.len, uz = (w.bz - w.az) / w.len, a = Math.atan2(w.nx, w.nz), at = (s, d) => [w.ax + ux * s + w.nx * d, w.az + uz * s + w.nz * d], house = w.kind === "house" || w.kind === "house_old", mid = at(w.len / 2, 0.8), gy = hAt(mid[0], mid[1], w.y0); if(!(gy === gy)) continue;
       const free = (s, d, r) => { const q = at(s, d), y = spot(q[0], q[1], r, gy, undefined, 1.9); return y === y && y - w.y0 < 1.2 && y - w.y0 > -1.5 ? y : NaN; }, F = (n, s, d, o) => { if(!(s === s)) return null; const g = G[n], y = free(s, d + g.e[2] / 2, 0.2); if(y !== y) return null; const q = at(s, d + g.e[2] / 2); return put(bag, n, q[0], y, q[1], a, o); }, Wl = (n, s, y, o) => { if(!(s === s)) return null; const q = at(s, o && o.d || 0.02); return put(bag, n, q[0], y, q[1], a, Object.assign({ wall: true }, o)); };
       const span = w.uB - w.uA, J = t => { if(!(Math.abs(span) > 0.05)) return NaN; const u = Math.round(w.uA + span * t), q = (u - w.uA) / span * w.len; return q > 0.45 && q < w.len - 0.45 && !shaderShop(w, q) ? q : NaN; };   // 柱間の境（窓と窓の間）。壁に付ける物は窓に掛けない
       const shop = shopOn(w), low = !shop && Math.abs(gy - w.y0) < 1.5, road = (() => { for(const t of [0.15, 0.5, 0.85]) for(let d = 0.6; d < 7; d += 0.6){ const q = at(w.len * t, d), k = kind(q[0], q[1], gy); if(k === 9) break; if(k === 1 || k === 2) return true; } return false; })();   // 表通りに面した壁（配管・裏口・搬入口は付けない）
@@ -6201,11 +6209,14 @@ const TownKit = (() => {
         if(v < 0.16) T("wta", 0, 0); else if(v < 0.30) T("wtb", 0, 0); else if(v < 0.44){ T("rc", -0.9, 0); T("rc", 0.9, 0); T("sc", 0, 1.3); } else if(v < 0.52){ T("du", 0, 0); T("vtr", 1.8, 1.4); } else if(v < 0.58) T("rct", 0, 0); else if(v < 0.63) T("rcy", 0, 0); else if(v < 0.68) T("rsq", 0, 0); else if(v < 0.73 && w.y1 - gy > 18) T("rat", 0, 0); else if(v < 0.78) T("rds", 0, 0); else if(v < 0.84){ T("vtr", -1, 0); T("vtr", 0.6, 0.4); T("rld", 1.6, 0); } else if(v < 0.89) T("rph", 0, 0); else if(v < 0.92){ T("jct", 0, 0); T("jcb", 1.95, 0); } else if(v < 0.95){ T("fnm", -1, 1); T("fnm", 1, 1); T("lrd", 0, 0); } else { T("rrf", 0, 1.2); T("sc", 0, -1.4); } } } }
   /* ---- 空き地の建物（実在しない推定の建物）・鉄道ひろば・ミニチュア広場 ---- */
   const bDone = new Set(); let bLoad = 0;
+  // 車が通り抜けないように壁を足し、ヘリの屋根の高さにも入れる
+  const tops = []; function foot(x, z, p, f, hw, hd, y0, y1){ tops.push([x, z, p, f, hw, hd, y1]); try { for(let l = -hw + 1; l <= hw; l += 2) for(let d = -hd + 1; d <= hd; d += 2) if(Math.abs(l) > hw - 3 || Math.abs(d) > hd - 3) Car.addBlock(x + p[0] * l + f[0] * d, z + p[1] * l + f[1] * d, 1, y0 - 0.5, y1); } catch(e){} }
+  const topAt = (x, z) => { let t = -1e9; for(const [cx, cz, p, f, hw, hd, y] of tops){ const dx = x - cx, dz = z - cz; if(y > t && Math.abs(dx) < 40 && Math.abs(dz) < 40 && Math.abs(dx * p[0] + dz * p[1]) < hw + 1 && Math.abs(dx * f[0] + dz * f[1]) < hd + 1) t = y; } return t; };
   function buildings(cam){ // 近い順に 1 つずつ
     if(!sites.bld || LITE) return false; let bd = 1250, bi = -1; sites.bld.forEach((b, i) => { if(bDone.has(i)) return; const d = Math.hypot(b[1] - cam.x, b[2] - cam.z); if(d < bd){ bd = d; bi = i; } }); if(bi < 0) return false;
-    if(!bLoad){ bLoad = 1; load("b").then(() => { bLoad = 2; }, e => { bLoad = 3; console.warn("townkit b", e); }); } if(bLoad !== 2) return false; bDone.add(bi); const [n, x, z, yw] = sites.bld[bi], bag = "B" + bi, a = yw * Math.PI / 180, y0 = hAt(x, z); if(!(y0 === y0)) return true;
+    if(!bLoad){ bLoad = 1; load("b").then(() => { bLoad = 2; }, e => { bLoad = 3; console.warn("townkit b", e); }); } if(bLoad !== 2) return false; bDone.add(bi); const [n, x, z, yw] = sites.bld[bi]; if((n !== "rail" && n !== "mini" && !G[n]) || homeNear(x, z, (BS[n] || [6, 9])[0] / 2 + 13)) return true; const bag = "B" + bi, a = yw * Math.PI / 180, y0 = hAt(x, z); if(!(y0 === y0)) return true;
     const f = [Math.sin(a), Math.cos(a)], p = [f[1], -f[0]], at = (l, d) => [x + p[0] * l + f[0] * d, z + p[1] * l + f[1] * d], put1 = (m, l, d, r, dy, o) => { const q = at(l, d); return put(bag, m, q[0], y0 + (dy || 0), q[1], a + (r || 0), Object.assign({ ctr: true, wall: true }, o)); };
-    if(n === "rail") rail1(put1); else if(n === "mini") mini(put1); else { let y = y0; for(const l of [-0.5, 0, 0.5]) for(const d of [-0.5, 0, 0.5]){ const q = at(l * G[n].e[0], d * G[n].e[2]); if(railBad(q[0], y0, q[1], 8, 1.5)) return true; const v = hAt(q[0], q[1], y0); if(v === v) y = Math.min(y, v); } put1(n, 0, 0, 0, y - y0 + 0.04, { hit: true });
+    if(n === "rail") rail1(put1); else if(n === "mini") mini(put1); else { let y = y0; for(const l of [-0.5, 0, 0.5]) for(const d of [-0.5, 0, 0.5]){ const q = at(l * G[n].e[0], d * G[n].e[2]); if(railBad(q[0], y0, q[1], 8, 1.5)) return true; const v = hAt(q[0], q[1], y0); if(v === v) y = Math.min(y, v); } put1(n, 0, 0, 0, y - y0 + 0.04, { hit: true }); foot(x, z, p, f, G[n].e[0] / 2, G[n].e[2] / 2, y, y + G[n].e[1]);
       const h = i => H(x + i, z - i * 2), D = G[n].e[2] / 2, W = G[n].e[0] / 2, G1 = (m, l, d, r, o) => { const q = at(l, d), k = kind(q[0], q[1], y0), yy = hAt(q[0], q[1], y0); if(k !== 0 || !(Math.abs(yy - y0) < 0.5) || Car.blocked(q[0], q[1], y0)) return; put(bag, m, q[0], yy, q[1], a + (r || 0), Object.assign({ ctr: true }, o)); };
       if(/^h(sa|bx|nc)/.test(n)){ G1(pick(h(1), ["ge1", "ge2", "ge3"]), 0, D + 0.7, 0, { wall: true }); if(h(2) < 0.6) G1(pick(h(3), ["kca", "kcb", "kta"]), W + 1.4, 0.5, Math.PI, { c: carCol(h(4)) }); if(h(5) < 0.5) G1("mlk", W - 0.4, D + 0.1, 0, { wall: true }); if(h(6) < 0.5) G1(pick(h(7), ["cby", "cbs", "cbl"]), -W + 0.6, D + 0.4); }
       else if(n === "bof"){ ["ogs", "ogc", "ogo", "ogs"].forEach((m, i) => G1(m, (i - 1.5) * 1.25, D + 1.2)); } else if(/^(bbk|bbb|bcl|bdn|btk|bla|blz|bpr|bph|bcv|bkk)$/.test(n)){ G1("nbs", W - 0.2, D + 0.8); if(h(8) < 0.6) G1(pick(h(9), ["mbs", "bsa", "raf"]), -W + 0.4, D + 0.7); if(n === "bdn") G1("bdm", 0.9, D + 0.5); if(n === "bcv"){ G1("bct", W + 4.6, 0); } } }
@@ -6242,24 +6253,26 @@ const TownKit = (() => {
     st.tris = tris; st.items = items; st.todo = todo.length; st.build = +(performance.now() - t0).toFixed(1); st.worst = Math.max(st.worst, st.build); }
   /* ---- 毎コマ ---- */
   const done = new Map(); let run = null, runK = null;
-  function rail(){ if(railSet) return; railSet = true; RailEnv.onSet(() => { for(const [b, L] of bags) bags.set(b, L.filter(it => { if(!railBad(it.x, it.y, it.z, it.g.h * it.k, Math.max(0.3, Math.min(it.g.r, 4) * it.k * 0.8))) return true; del(it); return false; })); }); }
-  function tick(cam){ if(!ok || !Car.G || !Traffic.ready) return; const now = performance.now(); if(now - lastT < 60) return; lastT = now; if(!grp){ grp = new THREE.Group(); grp.name = "tk_grp"; grp.matrixAutoUpdate = false; world.add(grp); renderer.domElement.addEventListener("webglcontextrestored", () => { for(const C of grid.values()){ C.m.forEach(free); C.m = [null, null, null]; C.g = [-1, -1, -1]; } }); }
+  function rail(){ if(railSet) return; railSet = true; RailEnv.onSet(() => { for(const [b, L] of bags) bags.set(b, L.filter(it => { if(!railBad(it.x, it.y, it.z, it.g.h * it.k, Math.max(0.3, Math.min(it.g.r, 4) * it.k * 0.8))) return true; del(it); return false; })); for(const b of [...bags.keys()]) if(b[0] === "W") drop(b); wdone.clear(); }); }
+  let fails = 0;   // 続けて失敗したら止める（本体のコマを止めない）
+  function tick(cam){ if(fails > 20) return; try { tick1(cam); } catch(e){ run = null; if(fails++ % 7 === 0) console.warn("townkit tick", e); } }
+  function tick1(cam){ if(!ok || !Car.G || !Traffic.ready) return; const now = performance.now(); if(now - lastT < 60) return; lastT = now; if(!grp){ grp = new THREE.Group(); grp.name = "tk_grp"; grp.matrixAutoUpdate = false; world.add(grp); renderer.domElement.addEventListener("webglcontextrestored", () => { for(const C of grid.values()){ C.m.forEach(free); C.m = [null, null, null]; C.g = [-1, -1, -1]; } }); }
     if(!index() || !shopsReady) return; rail(); otherOcc(); const hel = S.mode === "heli" && Heli.H && Heli.H.active, high = hel && Heli.H.agl > 160; grp.visible = !(hel && Heli.H.agl > 700); if(!grp.visible) return;
     const NG = LITE ? 150 : 290, t0 = performance.now(), B = LITE ? 4 : 7;
-    if(!cReady) return; if(!run && buildings(cam)){ draw(cam, high); return; }
+    if(!cReady || ((!nOcc || !treeOk) && now - t00 < 90000 && !(placedT && now - placedT > 12000))) return; if(!run && buildings(cam)){ draw(cam, high); return; }
     if(!run){ let bd = 1e9; const i0 = Math.floor(cam.x / RC), j0 = Math.floor(cam.z / RC); runK = null; for(let i = i0 - 3; i <= i0 + 3; i++) for(let j = j0 - 3; j <= j0 + 3; j++){ const k = i + "_" + j; if(done.has(k)) continue; const d = Math.hypot(Math.max(i * RC - cam.x, 0, cam.x - (i + 1) * RC), Math.max(j * RC - cam.z, 0, cam.z - (j + 1) * RC)); if(d < NG && d < bd){ bd = d; runK = k; } }
-      if(runK){ run = gen(runK); done.set(runK, 1); } else for(const ck of WallDetail.built.keys()) if(!wdone.has(ck)){ wallCell(ck); break; } }
-    if(run) try { while(performance.now() - t0 < B) if(run.next().done){ run = null; st.gen++; break; } } catch(e){ console.warn("townkit gen", runK, e); run = null; }
-    if(done.size > 70 && !run) for(const k of done.keys()){ const [i, j] = k.split("_").map(Number); if(Math.hypot((i + 0.5) * RC - cam.x, (j + 0.5) * RC - cam.z) < 800) continue; drop("R" + k); drop("T" + k); for(const [t, q] of (sites.R && sites.R[k]) || []) drop("S" + t + q); done.delete(k); }
+      if(runK){ run = gen(runK); done.set(runK, 1); } else for(const ck of WallDetail.built.keys()) if(!wdone.has(ck)){ run = wallCell(ck); runK = "W" + ck; break; } }
+    if(run) try { while(performance.now() - t0 < B) if(run.next().done){ run = null; if(runK[0] !== "W") st.gen++; break; } } catch(e){ console.warn("townkit gen", runK, e); run = null; }
+    if(done.size > 70 && !run) for(const k of done.keys()){ const [i, j] = k.split("_").map(Number); if(Math.hypot((i + 0.5) * RC - cam.x, (j + 0.5) * RC - cam.z) < 800) continue; drop("R" + k); for(const [t, q] of (sites.R && sites.R[k]) || []) drop("S" + t + q); done.delete(k); }
     if(wdone.size > 260) for(const k of wdone){ const [i, j] = k.split("_").map(Number); if(Math.hypot((i + 0.5) * 60 - cam.x, (j + 0.5) * 60 - cam.z) < 800) continue; drop("W" + k); wdone.delete(k); }
     draw(cam, high); }
   // 郵便ポストの追加（推定の場所）: 角形と、昔の丸形（古い町の近く）
-  function posts(){ let n = 0; if(!ok || !FgStreet.ok) return 0; for(const [x, z, t] of sites.post){ let p = null; for(let r = 0; r <= 5 && !p; r += 0.5) for(let k = 0; k < (r ? 14 : 1); k++){ const a = k / 14 * 6.2832, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if(FgStreet.free(px, pz) && !onCross(px, pz, 0.4) && !nearTramTrack(px, pz) && (r > 4 || kind(px, pz) === 2)){ p = [px, pz]; break; } } if(!p) continue; const f = FgStreet.laneDir(p[0], p[1]) || [0, 1], a = Math.atan2(f[0], f[1]), y = hAt(p[0], p[1]); if(t){ if(put("post", "pbr", p[0], y, p[1], a)) n++; } else { FgStreet.add("post", p[0], y, p[1], a); n++; } } console.log("townkit posts", n); return n; }
+  function posts(){ let n = 0; placedT = performance.now(); if(!ok || !FgStreet.ok) return 0; for(const [x, z, t] of sites.post){ let p = null; for(let r = 0; r <= 5 && !p; r += 0.5) for(let k = 0; k < (r ? 14 : 1); k++){ const a = k / 14 * 6.2832, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if(FgStreet.free(px, pz) && !onCross(px, pz, 0.4) && !nearTramTrack(px, pz) && (r > 4 || kind(px, pz) === 2)){ p = [px, pz]; break; } } if(!p) continue; const f = FgStreet.laneDir(p[0], p[1]) || [0, 1], a = Math.atan2(f[0], f[1]), y = hAt(p[0], p[1]); if(t){ if(put("post", "pbr", p[0], y, p[1], a)) n++; } else { FgStreet.add("post", p[0], y, p[1], a); n++; } } console.log("townkit posts", n); return n; }
   /* ---- 確かめ用 ---- */
   const counts = () => { const o = {}; for(const L of bags.values()) for(const it of L) o[it.g.n] = (o[it.g.n] || 0) + 1; return o; };
   const list = (n, cam, R) => { const out = []; for(const [b, L] of bags) for(const it of L) if(it.g.n === n){ const d = Math.hypot(it.x - cam.x, it.z - cam.z); if(d < (R || 500)) out.push([+it.x.toFixed(1), +it.y.toFixed(2), +it.z.toFixed(1), +Math.atan2(it.s, it.c).toFixed(2), +d.toFixed(0), b]); } return out.sort((a, b) => a[4] - b[4]); };
-  function audit(){ const bad = []; let n = 0; for(const [b, L] of bags) for(const it of L){ if(!it.o || (b[0] === "W" && roof(it.x, it.z) > hAt(it.x, it.z, it.y) + 4)) continue; n++; const r = Math.min(it.g.e[2] / 2, it.g.e[0] / 2, 3) * it.k, k = kind(it.x, it.z, it.y), ld = Traffic.laneDist(it.x, it.z, it.y, 6), why = []; if(k === 1) why.push("車道"); if(k === 9 || Car.blocked(it.x, it.z, it.y)) why.push("建物"); if(ld < 1.0 + Math.min(r, 1)) why.push("車線 " + ld.toFixed(1)); if(railBad(it.x, it.y, it.z, it.g.h * it.k, Math.max(0.3, r))) why.push("線路"); if(onCross(it.x, it.z, b === "J" ? -1.3 : -0.2)) why.push("横断歩道"); if(Math.abs(hAt(it.x, it.z, it.y) - it.y) > 0.3) why.push("高さ " + (it.y - hAt(it.x, it.z, it.y)).toFixed(2)); if(why.length) bad.push([it.g.n, +it.x.toFixed(1), +it.z.toFixed(1), b, why.join("・")]); } return { n, bad }; }
-  return { on, roofUsed, usedLot, start, load, tick, peds, posts, put, drop, counts, list, audit, bags, grid, G, done, wdone, st, get ok(){ return ok; }, get group(){ return grp; }, get sites(){ return sites; } };
+  function audit(){ const bad = []; let n = 0; for(const [b, L] of bags) for(const it of L){ if(!it.o || (b[0] === "W" && roof(it.x, it.z) > hAt(it.x, it.z, it.y) + 4)) continue; n++; const r = Math.min(it.g.e[2] / 2, it.g.e[0] / 2, 3) * it.k, k = kind(it.x, it.z, it.y), ld = Traffic.laneDist(it.x, it.z, it.y, 6), why = []; if(k === 1) why.push("車道"); if(k === 9 || Car.blocked(it.x, it.z, it.y)) why.push("建物"); if(ld < 1.0 + Math.min(r, 1)) why.push("車線 " + ld.toFixed(1)); if(railBad(it.x, it.y, it.z, it.g.h * it.k, Math.max(0.3, r))) why.push("線路"); if(onCross(it.x, it.z, it.bol ? -1.3 : -0.2)) why.push("横断歩道"); if(Math.abs(hAt(it.x, it.z, it.y) - it.y) > 0.3) why.push("高さ " + (it.y - hAt(it.x, it.z, it.y)).toFixed(2)); if(why.length) bad.push([it.g.n, +it.x.toFixed(1), +it.z.toFixed(1), b, why.join("・")]); } return { n, bad }; }
+  return { on, roofUsed, usedLot, home, topAt, start, load, tick, peds, posts, put, drop, counts, list, audit, bags, grid, G, done, wdone, st, get ok(){ return ok; }, get group(){ return grp; }, get sites(){ return sites; } };
 })();
 window.__TownKit = TownKit;
 /* =====================================================================
@@ -11297,7 +11310,7 @@ async function loadAll(){
   if(sc.far && bufs.far){ Heli.setFar(sc.far, bufs.far); try { await buildFarTerrain(sc.far, bufs.far); } catch(e){ console.warn("far", e); } }
   buildChunks(sc.chunks.filter(c=>!c.file.includes("@")), bufs, S._atlas, ortho);
   await _memlog("chunks");
-  await Promise.all([FgProps.start(), FgStreet.start(), HumanKit.start(), TownKit.start()]);   // v320: 街の物（TownKit）   // v175: 写実の人（HumanKit）も先に読む   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
+  await Promise.all([FgProps.start(), FgStreet.start(), HumanKit.start()]); TownKit.start();   // v320: 街の物（TownKit）は裏で読む   // v175: 写実の人（HumanKit）も先に読む   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
   buildWires(sc.wires); if(bufs.pwires) buildPowerWires(sc.pwires_enc === "sd" ? pwDecode(bufs.pwires) : new Float32Array(bufs.pwires));
   setVehicle(S.vehicle||"momo");
   // 出発地点（岡山駅前）の周りのタイルを先に読む
@@ -11310,7 +11323,7 @@ async function loadAll(){
   await _memlog("traffic");
   try { const sj = await JP.signals; S._sigLamps = sj; buildSignals(sj, rt); } catch(e){ console.warn("signals", e); }
   try { fixTramSignals(rt); } catch(e){ console.warn("tram signals", e); }
-  FgStreet.place().then(() => TownKit.posts()).catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
+  FgStreet.place().then(() => TownKit.start()).then(() => TownKit.posts()).catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
   await _memlog("signals");
   try { const pj = await JP.peds; if(pj){ Peds.init(pj); TownKit.peds(pj); } } catch(e){ console.warn("peds", e); }
   ShopSigns.build().catch(e => console.warn("signs", e));   // v50: 店名・看板
@@ -26015,7 +26028,7 @@ const Heli = (() => {
     if(!HM) return -1e9;
     const i = Math.floor((x - HM.x0) / HM.step), j = Math.floor((z - HM.z0) / HM.step);
     if(i < 0 || j < 0 || i >= HM.nx || j >= HM.nz) return -1e9;
-    const v = HM.A[j * HM.nx + i]; return v ? v : -1e9;
+    const v = HM.A[j * HM.nx + i], tk = TownKit.topAt(x, z); return Math.max(v ? v : -1e9, tk);
   }
   // 水面の上は 1.2m より下へは降りない（着陸できない）
   const topAt = (x, z) => Math.max(groundAt(x, z), roofAt(x, z), waterAt(x, z) + 1.2);

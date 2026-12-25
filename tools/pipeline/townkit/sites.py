@@ -36,5 +36,17 @@ for p in maps:
 # 建物などを建てる空き地（buildings.txt: 名前 → [x, z, 向き]。地面・建物の表で、広さが足りて道・建物に掛からないことを画面の中で確かめた所。実在しない推定の建物）
 import re, os
 bld = [[k] + v for k, L in json.loads(re.sub(r'([a-z]\w*):', r'"\1":', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'buildings.txt')).read())).items() for v in L]
-json.dump({'note': '推定の場所を含む（tools/pipeline/townkit/sites.py）。© OpenStreetMap contributors (ODbL)', 'post': post, 'lots': lots, 'parks': parks, 'schools': schools, 'shrines': shrines, 'works': works, 'maps': M, 'bld': bld}, open(f'{R}/data/tk/sites.json', 'w'), separators=(',', ':'), ensure_ascii=False)
+# 配送の倉庫・荷さばき場・配達先・ヘリの着陸場所（missions.json）に掛かる所は使わない
+MS = L('missions.json'); PT = [(a[0], a[1], 9) for a in MS['depot']] + [(a[4], a[5], 9) for a in MS['depot']] + [(a[6], a[7], 5) for a in MS['depot']] + [(a[0], a[1], 7) for a in MS['heli']] + [(a[0], a[1], 1.5) for a in MS['drop']]
+SZ = json.loads('{' + re.sub(r'([a-z]\w*):', r'"\1":', re.search(r'const BS = \{(.*?)\};', open(f'{R}/tools/app/townkit.js').read()).group(1)) + '}')
+def clear(x, z, yw, w, d):
+    a = math.radians(yw); f = (math.sin(a), math.cos(a)); p = (f[1], -f[0])
+    for q in PT:
+        dx, dz = q[0] - x, q[1] - z; u = max(0, abs(dx * p[0] + dz * p[1]) - w / 2); v = max(0, abs(dx * f[0] + dz * f[1]) - d / 2)
+        if math.hypot(u, v) < q[2]: return False
+    return True
+bad = [b for b in bld if not clear(b[1], b[2], b[3], *SZ.get(b[0], [5, 9]))]; print('重なりで外した建物', len(bad), bad); bld = [b for b in bld if b not in bad]
+n0 = len(works), len(lots); works = [w for w in works if clear(w[0], w[1], w[2], 12, 12)]; lots = [w for w in lots if clear(w[0], w[1], w[2], 9, 9)]; print('工事・駐車場', n0, len(works), len(lots))
+stops = {(round(q[0], 1), round(q[1], 1)) for r in [L('bus.json')] + L('bus_routes.json')['routes'] for s in r['stops'] for q in (s.get('pole'), s.get('pole_osm')) if q} | {(round(i[1], 1), round(i[2], 1)) for i in L('busstopfurn.json')['items']}
+json.dump({'note': '推定の場所を含む（tools/pipeline/townkit/sites.py）。© OpenStreetMap contributors (ODbL)', 'post': post, 'lots': lots, 'parks': parks, 'schools': schools, 'shrines': shrines, 'works': works, 'maps': M, 'bld': bld, 'stops': sorted(stops)}, open(f'{R}/data/tk/sites.json', 'w'), separators=(',', ':'), ensure_ascii=False)
 print({'post': len(post), 'lots': len(lots), 'parks': len(parks), 'schools': len(schools), 'shrines': len(shrines), 'works': len(works), 'maps': len(M)})

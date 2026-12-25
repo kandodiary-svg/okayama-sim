@@ -5035,7 +5035,7 @@ async function loadAll(){
   if(sc.far && bufs.far){ Heli.setFar(sc.far, bufs.far); try { await buildFarTerrain(sc.far, bufs.far); } catch(e){ console.warn("far", e); } }
   buildChunks(sc.chunks.filter(c=>!c.file.includes("@")), bufs, S._atlas, ortho);
   await _memlog("chunks");
-  await Promise.all([FgProps.start(), FgStreet.start(), HumanKit.start(), TownKit.start()]);   // v320: 街の物（TownKit）   // v175: 写実の人（HumanKit）も先に読む   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
+  await Promise.all([FgProps.start(), FgStreet.start(), HumanKit.start()]); TownKit.start();   // v320: 街の物（TownKit）は裏で読む   // v175: 写実の人（HumanKit）も先に読む   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
   buildWires(sc.wires); if(bufs.pwires) buildPowerWires(sc.pwires_enc === "sd" ? pwDecode(bufs.pwires) : new Float32Array(bufs.pwires));
   setVehicle(S.vehicle||"momo");
   // 出発地点（岡山駅前）の周りのタイルを先に読む
@@ -5048,7 +5048,7 @@ async function loadAll(){
   await _memlog("traffic");
   try { const sj = await JP.signals; S._sigLamps = sj; buildSignals(sj, rt); } catch(e){ console.warn("signals", e); }
   try { fixTramSignals(rt); } catch(e){ console.warn("tram signals", e); }
-  FgStreet.place().then(() => TownKit.posts()).catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
+  FgStreet.place().then(() => TownKit.start()).then(() => TownKit.posts()).catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
   await _memlog("signals");
   try { const pj = await JP.peds; if(pj){ Peds.init(pj); TownKit.peds(pj); } } catch(e){ console.warn("peds", e); }
   ShopSigns.build().catch(e => console.warn("signs", e));   // v50: 店名・看板
@@ -19753,7 +19753,7 @@ const Heli = (() => {
     if(!HM) return -1e9;
     const i = Math.floor((x - HM.x0) / HM.step), j = Math.floor((z - HM.z0) / HM.step);
     if(i < 0 || j < 0 || i >= HM.nx || j >= HM.nz) return -1e9;
-    const v = HM.A[j * HM.nx + i]; return v ? v : -1e9;
+    const v = HM.A[j * HM.nx + i], tk = TownKit.topAt(x, z); return Math.max(v ? v : -1e9, tk);
   }
   // 水面の上は 1.2m より下へは降りない（着陸できない）
   const topAt = (x, z) => Math.max(groundAt(x, z), roofAt(x, z), waterAt(x, z) + 1.2);
