@@ -5,7 +5,7 @@ SPEC = r'''
 building-hvac-service-kit|A|vtr=VT_RoofVent;rc=RC_;sc=SC_;du=DU_
 building-balcony-stair-kit|C|bst=STU@t2500
 building-rooftop-water-tank-kit|A|wta=WTA_;wtb=WTB_;rph=PH_;fnm=FNM_;lrd=LR_
-building-signage-frame-kit|A|saw=AW_@w;slb=LB_@w,y2.6;slf=LF_@w,y1.0;mba=MBA_;mbs=MBS_;spv=PS_@w,y2.6;svf=VF_@w,y3
+building-signage-frame-kit|A|saw=AW_@w,y2.35;slb=LB_@w,y2.6;slf=LF_@w,y1.0;mba=MBA_;mbs=MBS_;spv=PS_@w,y2.6;svf=VF_@w,y3
 building-window-door-kit|A|wgr=GRL_@w;wtr=TRH_@w;wsv=SVD_@w;wsh=RSC_@w,t700;wap=APD_@w;wsc=SWC_@w;wcw=CWH_@w;wsa=SWA_@w;wsb=SWB_@w;wsd=SWD_@w;wcv=CWV_@w;wed=EDS_@w;wro=RSO_@w;wsl=SHD_@w;wtp=TRP_@w;wts=TRS_@w
 cyber-alley-clutter-kit|A|cbi=BIN_;ccn=CNT_;cdr=DRM_;cpa=PAL_;cre=REL_;cst=STL_;cto=TOT_
 cyber-cable-junction-kit|A|jcb=CB_;jct=CT_;jmr=MR_@t1500;jsp=SP_@t1500
@@ -145,7 +145,7 @@ town-neighborhood-clinic-shopfront|B|bcl=.*
 town-neighborhood-gas-station-kit|B|gas=.*@k,t5000,l500
 town-neighborhood-park-play-kit|A|pyb=BAR_@t900;pyf=FTN_@t800;pys=SLD_@t1500;pyn=SND_;pyw=SWG_
 town-neighborhood-post-office-branch|B|bpf=.*
-town-neighborhood-shrine-torii-kit|A|toa=APR_;toh=(GKH|GKI|GKT)_;tok=HKR_;tol=LTN_;tor=MJM_;tos=MJS_;tot=SMT_;toe=TME_;tog=TMG_
+town-neighborhood-shrine-torii-kit|A|toa=APR_;gkh=GKH_;gki=GKI_;gkt=GKT_;tok=HKR_;tol=LTN_;tor=MJM_;tos=MJS_;tot=SMT_;toe=TME_;tog=TMG_
 town-new-year-kadomatsu-shimenawa-set|A|kad=KAD_@t3000,l300;shi=SHI_@w,y1.3,t1200
 town-outdoor-smoking-area-kit|A|sma=ATR_;smb=ATS_;smc=SPC_;sme=SPE_;sms=SPS_;smf=SSF_
 town-park-furniture-kit|A|pkn=BND_;pkb=BNP_;pkc=CLK_;pkm=NMP_;pkt=NTB_;pkr=TRL_;pkw=WC_
