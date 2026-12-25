@@ -133,8 +133,9 @@ const BusTT = (() => {
   function dayOf(date){ if(DY&&DY.date===date) return DY; const n0=dn(D.from), k=kindOf(date), OPS=["ryobi","okaden","chutetsu"], idx=[], late=[]; let out=false;
     OPS.forEach((op,o)=>{ let i=dn(date)-n0; const e=dn(D.end[op])-n0; if(i<0||i>e){ let j=i<0?0:e; const st=i<0?1:-1; while(j>=0&&j<=e&&(D.kind[j]!==k||(j>=27&&j<=33))) j+=st; i=j; late.push(OPNAME[op]); if(op!=="chutetsu") out=true; } idx.push(i); });
     const trips=[]; D.trips.forEach((t,i)=>{ const o=D.lines[t[1]][0]; if(D.masks[t[4]][idx[o]]==="1") trips.push(i); });
-    const ny=date>="2026-12-31"&&date<="2027-01-03", md=date.slice(5).replace("-","月").replace(/^0/,"").replace(/月0/,"月")+"日"; let note="";
-    if(ny) note="岡電バスの年末年始の特別ダイヤは反映していません（土日祝日の時刻です）"; else if(out) note="時刻表のデータの期間（"+D.from+"〜"+D.end.ryobi+"）の外なので、同じ曜日の時刻を基準にしています"; else if(late.length) note=late.join("・")+"は "+D.end.chutetsu+" までの時刻をもとにしています";
+    const ny=date>="2026-12-31"&&date<="2027-01-03", ye=date>="2026-12-28"&&date<="2026-12-30", md=date.slice(5).replace("-","月").replace(/^0/,"").replace(/月0/,"月")+"日"; let note="";
+    const lt=late.length&&!out?late.join("・")+"は "+D.end.chutetsu+" までの時刻をもとにしています":"";
+    if(ny) note="岡電バスの年末年始の特別ダイヤは反映していません（土日祝日の時刻です）"+(lt?"。"+lt:""); else if(ye) note="岡電バスは年末のため土日祝日の時刻です"; else if(out) note="時刻表のデータの期間（"+D.from+"〜"+D.end.ryobi+"）の外なので、同じ曜日の時刻を基準にしています"; else note=lt;
     DY={date,kind:k,label:md+"（"+k+"）の時刻表",inRange:!out,note,trips,by:null,set:new Set(trips)}; return DY; }
   const OPNAME={ryobi:"両備バス",okaden:"岡電バス",chutetsu:"中鉄バス"}, OPK=["ryobi","okaden","chutetsu"];
   const day=()=>dayOf(today());
@@ -166,11 +167,12 @@ const BusTT = (() => {
   /* 東口ののりばごとの、その日の着発の並び [便, 何番目, 着, 発, 種類]。種類: 始 この便はここから / 終 ここまで / 通 途中
      始発の便は前の便が出てから入る（早くても発車の 150 秒前）。着いた便の後、12 分以内に同じ会社・同じのりばから出る始発があり、間に他の便が無ければ、同じ車両がそのまま待つ（折り返し。推定） */
   function stands(d=day()){ if(d.st) return d.st; const S={}; for(const i of d.trips){ const p=D.pats[D.trips[i][0]], T=times(i), n=p.s.length; p.s.forEach((k,j)=>{ const q=D.stops[k][2]; if(q) (S[q]||(S[q]=[])).push({trip:i,j,arr:T.arr[j],dep:T.dep[j],kind:j===0?"始":j===n-1?"終":"通"}); }); }
-    const link=new Map(), from=new Map(), lead=new Map(), hold=new Map();
+    const link=new Map(), from=new Map(), lead=new Map(), hold=new Map(), alt=new Set();
     for(const k in S){ const L=S[k].sort((a,b)=>a.dep-b.dep||({"終":0,"通":1,"始":2})[a.kind]-({"終":0,"通":1,"始":2})[b.kind]); let free=-1e9;
       L.forEach((e,q)=>{ const nx=L[q+1]; if(e.kind==="終"&&nx&&nx.kind==="始"&&lineInfo(e.trip).op===lineInfo(nx.trip).op&&nx.dep-e.arr>=60&&nx.dep-e.arr<=720){ link.set(e.trip,nx.trip); from.set(nx.trip,e.trip); }
+        else if(e.kind==="終"&&nx&&nx.kind==="始"&&nx.dep-e.arr<150){ alt.add(e.trip); hold.set(e.trip,30); return; }   // 着いてすぐ別の便がここから出る: 着く便は降車場か空いているのりばに着け、出る便が先に入る（推定）
         if(e.kind==="始") lead.set(e.trip,Math.max(20,Math.min(150,e.dep-free-12))); if(e.kind==="終") hold.set(e.trip,Math.max(18,Math.min(40,nx?nx.arr-e.arr-20:40))); free=e.kind==="終"?e.arr+hold.get(e.trip)+6:e.dep+6; }); }
-    return d.st={S,link,from,lead,hold}; }
+    return d.st={S,link,from,lead,hold,alt}; }
   return {get ready(){ return ready; },load,day,next,trip,between,where,path,get stops(){ return stops(); },near(x,z,r){ return stops().map(s=>({s,d:hyp(s.x-x,s.z-z)})).filter(q=>q.d<=r).sort((a,b)=>a.d-b.d); },
     timetable(q){ const by=table(day()), out=[], seen=new Set(); for(const k of keys(q)) for(const [i,j] of by[k]) if(boardOK(i,j)&&!seen.has(i)){ seen.add(i); out.push(row(i,j)); } return out.sort((a,b)=>a.dep-b.dep); },
     board:()=>null, bind(h){ if(h.clock) clock=h.clock; if(h.today) today=h.today; if(h.live) live=h.live; if(h.board) this.board=h.board; DY=null; }, get credit(){ return D?D.src+"、"+D.acquired+" 取得":""; }, OPNAME,

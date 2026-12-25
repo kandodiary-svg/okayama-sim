@@ -11,7 +11,8 @@ function edge(key,P,vel,g){ let i=id.get(key); if(i===undefined){ i=pts.length; 
 const Lp=lanes.map(l=>tri(l[7])), yAt=(x,z)=>{ let b=1e9,y=0; for(const k of near(x,z)) for(const q of Lp[k]){ const d=hyp(q[0]-x,q[2]-z); if(d<b){ b=d; y=q[1]; } } return y; };
 const G=new Map(); Lp.forEach((P,i)=>{ for(const q of P){ const k=Math.floor(q[0]/40)+","+Math.floor(q[2]/40); (G.get(k)||G.set(k,new Set()).get(k)).add(i); } }); const near=(x,z)=>{ const s=new Set(); for(let i=-2;i<=2;i++) for(let j=-2;j<=2;j++) for(const k of G.get((Math.floor(x/40)+i)+","+(Math.floor(z/40)+j))||[]) s.add(k); return s; };
 // GTFS の形そのまま（車線データに無い構内・細い道）: 角を丸める
-function free(P){ const Q=P.map(q=>[q[0],q[1]]); for(let n=0;n<2;n++){ const o=[Q[0]]; for(let i=1;i<Q.length;i++){ const a=Q[i-1],b=Q[i]; o.push([a[0]*0.75+b[0]*0.25,a[1]*0.75+b[1]*0.25],[a[0]*0.25+b[0]*0.75,a[1]*0.25+b[1]*0.75]); } o.push(Q.at(-1)); Q.splice(0,Q.length,...o); } return Q.map(q=>[q[0],yAt(q[0],q[1]),q[1]]); }
+function free(P){ const Q=P.map(q=>[Math.max(-4035,Math.min(7295,q[0])),Math.max(-4675,Math.min(4420,q[1]))]);   // 地図の端から 90m まではみ出す所は、端に沿わせる
+  for(let n=0;n<2;n++){ const o=[Q[0]]; for(let i=1;i<Q.length;i++){ const a=Q[i-1],b=Q[i]; o.push([a[0]*0.75+b[0]*0.25,a[1]*0.75+b[1]*0.25],[a[0]*0.25+b[0]*0.75,a[1]*0.25+b[1]*0.75]); } o.push(Q.at(-1)); Q.splice(0,Q.length,...o); } return Q.map(q=>[q[0],yAt(q[0],q[1]),q[1]]); }
 const legs=[], legId=new Map(); let offm=0;
 const plen=t=>t[0]==="F"?(t[1].length-1)*12:t[3]-t[2];
 function legOf(raw){ const out=[]; // 交差点の中の短い切れ端の並び（車線 12m 未満・つなぎ）は捨てて、前後の長い車線を 1 本の曲線でつなぐ
@@ -24,7 +25,7 @@ function legOf(raw){ const out=[]; // 交差点の中の短い切れ端の並び
 const stops=[], sid=new Map(), names=[], nid=new Map(), lines=[], lid=new Map(), dests=[], did=new Map(), prof=[], pid=new Map(), masks=[], mid=new Map(), trips=[], P2=[], pid2=new Map(), dprof=[], dpid=new Map(), bprof=[], bpid=new Map();
 const uq=(m,L,k,val)=>{ let i=m.get(k); if(i===undefined){ i=L.length; m.set(k,i); L.push(val); } return i; };
 const OPS=["ryobi","okaden","chutetsu"]; let drop=0;
-pats.forEach((p,pi)=>{ const ml=match[pi]; if(ml.some(l=>!l.parts.length||l.parts.some(t=>t[0]==="F"&&t[1].some(q=>q[0]<-4040||q[0]>7300||q[1]<-4680||q[1]>4425)))){ drop+=p.trips.length; return; }
+pats.forEach((p,pi)=>{ const ml=match[pi]; if(ml.some(l=>!l.parts.length||l.parts.some(t=>t[0]==="F"&&t[1].some(q=>q[0]<-4130||q[0]>7390||q[1]<-4770||q[1]>4515)))){ drop+=p.trips.length; return; }
   const s=p.ids.map((x,i)=>uq(sid,stops,x,[x,uq(nid,names,p.names[i],p.names[i]),STAND[x]||0,p.xz[i][0],p.xz[i][1]])), l=ml.map(q=>[legOf(q.parts),q.a,q.b]);
   const pk=JSON.stringify([s,l,p.cut]), P=uq(pid2,P2,pk,{s,l,c:(p.cut[0]?1:0)+(p.cut[1]?2:0)});
   for(const t of p.trips){ const t0=t.t[0][1], m=days.mask[t.sv]; if(!m||!/[^0]/.test(m)) continue; const off=t.t.flatMap(([a,b],i)=>i?[a-t0,b-a]:[b-a]), H=t.hsi.map(h=>(h||t.hs).replace(/\s+/g," ").trim()), dl=[]; H.forEach((h,i)=>{ if(!i||h!==H[i-1]) dl.push(i,uq(did,dests,h,h)); });
