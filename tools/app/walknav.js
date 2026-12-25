@@ -402,7 +402,8 @@ const WalkNav = (() => {
       if((G.banN || 0) === b0){ if(w0 && w0[1]){ const [j, p] = w0; j.walkT = p.t; j.len = p.L; j.arr = P.t + p.t; } return P; } P = yield* planSteps(P.from, P.to, {}); } return P; }
   function* planV(from, to){ return yield* refineSteps(yield* planSteps(from, to, {})); }
   // いま乗っている便を、「車内」という乗り場から乗る便に作り直す（これから停まる所だけ）
-  function rideOn(list, t0){ const T = tripOfCar(list); if(!T) return null; let k = T.calls.findIndex(c => c.a && c.arr > t0 - 5); if(k < 0) return null; { const l = N().W.car.line; if(!(l.dwell > 8) && T.calls[k].arr <= t0 + 1 && T.calls[k + 1]) k++; }   // もうすぐドアが閉まる所では、次の停留所から const p = Math.max(0, k - 1), m = mePos(), sp = spOf("me", () => ({ me:true, ext:true, snaps:[], links:[] }));
+  function rideOn(list, t0){ const T = tripOfCar(list); if(!T) return null; let k = T.calls.findIndex(c => c.a && c.arr > t0 - 5); if(k < 0) return null; { const l = N().W.car.line; if(!(l.dwell > 8) && T.calls[k].arr <= t0 + 1 && T.calls[k + 1]) k++; }   // もうすぐドアが閉まる所では、次の停留所から
+    const p = Math.max(0, k - 1), m = mePos(), sp = spOf("me", () => ({ me:true, ext:true, snaps:[], links:[] }));
     Object.assign(sp, { kind:T.kind, name:"いま乗っている" + KN[T.kind], stand:"", x:m.x, y:m.y, z:m.z }); return { ...T, calls:[{ sp, arr:t0, dep:t0 + 10, b:true, a:false, j:T.calls[p].j, dest:destAt(T, p), line:lineAt(T, p) }, ...T.calls.slice(k)], dests:[{ dest:destAt(T, p) }, ...T.calls.slice(k).map((c, i) => ({ dest:destAt(T, k + i) }))] }; }
 
   function finishJ(j, acc, egr, t0){ j.rides = j.legs.filter(l => !l.walk).map(l => ({ T:l.T, i:l.i, j:l.j })); let t = t0, w = 0, wait = 0; j.ok = true;
