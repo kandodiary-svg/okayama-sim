@@ -9,7 +9,7 @@ const { DATA_DIRS } = require('./src/dirs');
 const REPO = path.join(__dirname, '..');
 /* 出典・条件を確かめられていない音は配布物に入れない（scripts/gen.js で別の音に替えている） */
 /* flight/ は、小さなファイルが 1 万個を超えるので、1 つの flight.asar にまとめて入れる（scripts/pack.js。.raw の中に出来る） */
-const EXCLUDE = { data: ['!*.txt', '!windows/**'], sfx: ['!hs_u_*', '!*-user.*'], audio: ['!life/*.mp3'] };
+const EXCLUDE = { data: ['!*.txt', '!windows/**'], sfx: ['!hs_u_*', '!*-user.*'] };
 
 module.exports = {
   appId: 'jp.okayama-sim.desktop',

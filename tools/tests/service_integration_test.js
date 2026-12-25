@@ -18,7 +18,7 @@ const syncRailPlayer=()=>{},sound=()=>{},place=T=>{if(T.path)RailGuard.put(railL
 const bound=(x,a,b)=>Math.max(a,Math.min(x,b));
 const W={car:null},JW={log:[]},OBS={};
 const probe={set(x,y,z){this.x=x;this.y=y;this.z=z;return this;}};
-const isRail=()=>true,tramClearance=()=>Infinity,jwGap=()=>Infinity,walkBlockAdmission=()=>true,doorSound=()=>{},phaseState=()=>0;
+const isRail=()=>true,tramClearance=()=>Infinity,jwGap=()=>Infinity,jbGap=()=>Infinity,walkBlockAdmission=()=>true,doorSound=()=>{},phaseState=()=>0;
 const finish=()=>{throw Error("unexpected finish")},flipLoop=()=>true,jwEnd=()=>{},setOpenSides=()=>{},learnSeg=()=>{};
 `+gc+`
 const guardJR=T=>RailGuard.record(T,"jr",T.L,T.s,T.len,MODELS[T.mk].w/2,T.dir,pt);

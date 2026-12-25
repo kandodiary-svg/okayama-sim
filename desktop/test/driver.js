@@ -26,6 +26,9 @@ async function launch({ exe, userData, args = [], env = {}, page = 'index.html' 
   let game;
   for (let i = 0; i < 150 && !game; i++) { game = browser.contexts().flatMap((c) => c.pages()).find((p) => /^okasim:\/\/game\/(index|play|flight)\.html/.test(p.url())); if (!game) await sleep(200); }
   if (!game) { child.kill(); throw new Error('ゲームの画面が開きません'); }
+  /* 読み上げの声は Windows が直接鳴らし、mute-audio が効かない。試験の間は声を出さず、話した事だけを残す（ページを移っても効く） */
+  const hush = () => { if (window.__said || !window.SpeechSynthesis) return; window.__said = []; window.SpeechSynthesis.prototype.speak = function (u) { window.__said.push(String(u.text)); setTimeout(() => { if (u.onend) u.onend({}); }, 50); }; };
+  await game.addInitScript(hush); await game.evaluate(hush);   // 起動画面の窓は途中で閉じるので、ゲームの窓だけに入れる
   const errors = []; game.on('pageerror', (e) => errors.push(e.message)); game.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /GL_INVALID|INVALID_OPERATION|INVALID_VALUE|INVALID_ENUM|OUT_OF_MEMORY/.test(m.text()) && errors.length < 40)) {   /* 描く命令の失敗は、注意として出る */ const at = m.location().url; errors.push(m.text() + (at ? ` （${at}）` : '')); } });
   if (page !== 'index.html') await game.goto(`okasim://game/${page}`, { waitUntil: 'commit' });
   const tail = () => { try { return fs.readFileSync(path.join(dir, 'logs', 'app.log'), 'utf8').split('\n').slice(-8).join('\n'); } catch { return ''; } };

@@ -11,6 +11,8 @@ function createUpdates({ portable, log, send, beforeInstall }) {
 
   function get() {
     if (updater) return updater;
+    /* ARM のパソコンで x64 版が動いている時は、更新で ARM 用を受け取る（electron-updater は process.arch の名前が入ったファイルを選ぶ） */
+    if (app.runningUnderARM64Translation) Object.defineProperty(process, 'arch', { value: 'arm64' });
     updater = require('electron-updater').autoUpdater;
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
