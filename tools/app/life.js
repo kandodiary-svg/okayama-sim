@@ -790,13 +790,13 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
      料金: 今いる所から行き先までの直線距離 × 1.3 を道のりとみなし、岡山県の普通車タクシー運賃（2025-11 改定: 初乗り 1.1 km 700 円・以降 250 m ごと 100 円）
        の 1.5 倍を 100 円単位に。一瞬で着くので割り増し 1.5 倍。最低 1,000 円（歩ける近さを安く飛ばない）、最高 15,000 円（町の端から端でも払える額）。
      払い方: 着いてから、財布 → IC カードの順。家へ帰る時だけは足りなくても行け、足りない分は未払い（ATM・レジで払う）。ほかの行き先は、足りないと使えない（着く時にも確かめる）。
-     取り消し（5 秒の間に「やめる」か Esc）、5 秒の間に店へ入った・乗った・寝たなど状況が変わった時、着けなかった時は、お金を取らない。
+     取り消し（暗転の前に「やめる」か Esc）、5 秒の間に店へ入った・乗った・寝たなど状況が変わった時、着けなかった時は、お金を取らない。
      着く所: 歩道を先に探し、無ければ車道でない地面。車道・建物・水・JR と路面電車の線路・橋の上・壁ぎわのすき間・物の中は避け、まわり 1m がほぼ開けている所。家は玄関の前。
        探すのは数こまに分けて行い（1 こま 8 ms まで）、画面を止めない。着いたあと町の読み込みを待ち、物に重なっていたら近くの開いた所へずらす。
      乗り物: 運転中は、止まっていて車道の上でなければ、車をその場に止めて置いていく（「車」アプリに場所が出る）。走っている時・車道の上では使えない。
        電車・バス・タクシーに乗っている間は使えない（降りてから）。
      中から: 店・家・モール・地下街・診療所の中からも使える（外へ出てから飛ぶ）。会計前のかご・診察の会計・料理の注文が残っている時は、済ませてから。
-     仕事: 勤務中に使うと早退になる（確かめてから） */
+     仕事: 勤務中に使っても勤務はそのまま続く（歩いて職場を離れた時と同じ）。取り消せるのは暗転が始まる 2.8 秒目まで */
   const WARP_SEC = 5;
   let warpJob = null, warpBusy = false, jrCells = null;
   function jrNear(x, z){ if(!jrCells){ const L0 = (typeof JR !== "undefined" && JR.lines) || []; if(!L0.length || !Car.G) return false; const G = Car.G, X0 = G.x0 - 50, Z0 = G.z0 - 50, X1 = G.x0 + G.nx * G.step + 50, Z1 = G.z0 + G.nz * G.step + 50;
@@ -810,7 +810,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(typeof nearTramTrack === "function" && nearTramTrack(x, z)) return false; if(jrNear(x, z) || wetAt(x, z)) return false;
     try { if(BridgeKit.B.length && BridgeKit.at(x, z, 0.5)) return false; } catch(e){}
     return Walk.life.usable(x, z, Car.hAt(x, z)); }
-  function warpFit(qx, qz, side){ if(!warpOk(qx, qz, side)) return null; let open = 0; for(let k = 0; k < 8; k++){ const b = k / 8 * Math.PI * 2; if(warpOk(qx + Math.sin(b), qz + Math.cos(b), false)) open++; } if(open < 7) return null;
+  function warpFit(qx, qz, side){ if(!warpOk(qx, qz, side)) return null; const rr = side ? 0.6 : 1.0, need = side ? 6 : 7; let open = 0; for(let k = 0; k < 8; k++){ const b = k / 8 * Math.PI * 2; if(warpOk(qx + Math.sin(b) * rr, qz + Math.cos(b) * rr, false)) open++; } if(open < need) return null;   // 歩道は細いので 0.6 m 先の 6 方向
     const p = Walk.life.landing(qx, qz); if(!p || Math.hypot(p.x - qx, p.z - qz) > 1.2) return null; const h = Car.hAt(p.x, p.z);
     if(!Number.isFinite(p.y) || Math.abs(p.y - h) > 0.9 || !warpOk(p.x, p.z, false) || boxedAt(p.x, p.z, p.y)) return null;
     try { if(WCol.depth(p.x, p.z, p.y, 0.3) > 0.004) return null; } catch(e){}
@@ -821,7 +821,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       yield r; } }
   function warpSpot(x, z){ if(!Car.G || !Number.isFinite(x) || !Number.isFinite(z)) return null; const o = {}; for(const _ of warpSpotSteps(x, z, o)); return o.p || null; }   // 試験用（一度に全部）
   function warpSpotAsync(x, z, cb){ if(!Car.G || !Number.isFinite(x) || !Number.isFinite(z)){ cb(null); return; } const o = {}, it = warpSpotSteps(x, z, o);
-    const run = () => { const t = performance.now(); while(performance.now() - t < 8){ if(it.next().done){ cb(o.p || null); return; } } setTimeout(run, 16); }; run(); }
+    const run = () => { try { const t = performance.now(); while(performance.now() - t < 8){ if(it.next().done){ cb(o.p || null); return; } } } catch(e){ console.warn("warp spot", e); cb(null); return; } setTimeout(run, 16); }; run(); }
   function warpHere(){ if(drv) return { x:Car.C.x, z:Car.C.z }; if(mode === "in" && place && place.door) return place.door; return Walk.where || door || null; }
   function warpFare(x, z){ const w = warpHere(); const km = w ? Math.hypot(x - w.x, z - w.z) / 1000 : 0, road = km * 1.3;
     const taxi = 700 + Math.max(0, Math.ceil((road - 1.1) / 0.25)) * 100; return Math.min(15000, Math.max(1000, Math.round(taxi * 1.5 / 100) * 100)); }
@@ -837,7 +837,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     { const a = el("life-ask"); if((fadeOnAt && performance.now() - fadeOnAt < 15000) || (a && !a.hidden)) return "移動や読み込みの途中です。少し待ってから使ってください。"; } return ""; }   // 押した直後の短い hold は見ない
   const kmText = (km) => km < 0.05 ? "50 m 未満" : km < 1 ? "約 " + Math.round(km * 100) * 10 + " m" : "約 " + km.toFixed(1) + " km";
   function warpDests(){ const L = [], w = warpHere();
-    if(door && !(w && mode !== "in" && Math.hypot(door.x - w.x, door.z - w.z) < 30) && !(mode === "in" && place && /^(home|mlobby|mcorr)$/.test(place.kind))) L.push({ k:"home", n:"家（" + homeOf(P.home).town + "）", x:door.x, z:door.z, fix:{ x:door.x, y:door.y, z:door.z, yaw:outYaw(door) } });
+    if(door && !(mode === "in" && place && /^(home|mlobby|mcorr)$/.test(place.kind))) L.push({ k:"home", n:"家（" + homeOf(P.home).town + "）", x:door.x, z:door.z, fix:{ x:door.x, y:door.y, z:door.z, yaw:outYaw(door) } });
     const J = P.work && P.work.job; if(J && J.shop && Number.isFinite(J.shop.x) && (J.shop.x || J.shop.z)) L.push({ k:"work", n:"勤め先（" + J.shop.name + "）", x:J.shop.x, z:J.shop.z });
     const e = ekiStart(); if(e) L.push({ k:"eki", n:"岡山駅（東口）", x:e.x, z:e.z, fix:e });
     for(const r of (Array.isArray(P.warpRecent) ? P.warpRecent : [])) if(r && Number.isFinite(r.x) && Number.isFinite(r.z) && !L.some(q => Math.hypot(q.x - r.x, q.z - r.z) < 30)) L.push({ k:"recent", n:String(r.n || "前に行った所"), x:r.x, z:r.z });
@@ -867,9 +867,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     warpBusy = true; toast("行き先の近くで、立てる場所を調べています…", 2400);
     warpSpotAsync(d.x, d.z, (spot) => { warpBusy = false; if(!spot){ toast("「" + d.n + "」の近くに、立てる場所が見つかりませんでした。別の行き先を選んでください（お金はかかっていません）。", 5200); return; } confirm(spot); }); }
   function warpKey(e){ if(!warpJob) return; if(warpJob.landing){ e.preventDefault(); e.stopPropagation(); return; } if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); warpStop("やめました。お金はかかっていません。"); } }   // 移る間は、乗る・入るなどのキーを止める
-  // 5 秒の秒読み。3.3 秒目で暗転して移り、残りの間に着く先の読み込みを待つ（取り消せるのは暗転の前まで）
-  const WARP_GO = 3.3;
-  function warpCount(d, spot, f){ let ov = el("life-warp"); if(!ov){ ov = document.createElement("div"); ov.id = "life-warp"; ov.style.cssText = "position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:60;background:rgba(13,22,40,.92);color:#f4f1e8;border-radius:14px;padding:14px 18px;text-align:center;font-weight:700;min-width:260px;box-shadow:0 6px 24px rgba(0,0,0,.4)"; document.body.appendChild(ov); }
+  // 5 秒の秒読み。2.8 秒目で暗転して（暗くなりきるまで 1 秒）移り、残りの間に着く先の読み込みを待つ（取り消せるのは暗転の前まで）
+  const WARP_GO = 2.8;
+  function warpCount(d, spot, f){ let ov = el("life-warp"); if(!ov){ ov = document.createElement("div"); ov.id = "life-warp"; ov.style.cssText = "position:fixed;left:50%;bottom:18%;transform:translateX(-50%);z-index:61;background:rgba(13,22,40,.92);color:#f4f1e8;border-radius:14px;padding:14px 18px;text-align:center;font-weight:700;min-width:260px;box-shadow:0 6px 24px rgba(0,0,0,.4)"; document.body.appendChild(ov); }
     ov.innerHTML = '<div data-wt></div><span data-wn style="font-size:28px"></span><div style="height:6px;background:#2a3656;border-radius:3px;margin:8px 0"><i data-wb style="display:block;height:6px;border-radius:3px;background:#f0a020;width:0"></i></div><button type="button" data-wcancel style="font-weight:700">やめる（Esc・お金はかかりません）</button>';
     const qT = ov.querySelector("[data-wt]"), qN = ov.querySelector("[data-wn]"), qB = ov.querySelector("[data-wb]"), qC = ov.querySelector("[data-wcancel]"); qT.textContent = "緊急ワープの準備中… " + d.n + "へ";
     const t0 = performance.now(); warpJob = { d, spot, f, t0, iv:0, mode, place, drv:!!drv, busy:!!Walk.life.busy, work:!!(P.work && P.work.on), door, home:P.home };
@@ -878,14 +878,15 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     addEventListener("keydown", warpKey, true);
     warpJob.iv = setInterval(() => { if(!warpJob || warpJob.landing) return; if(performance.now() - t0 >= WARP_GO * 1000){ clearInterval(warpJob.iv); warpLand(); } else draw(); }, 100); }
   function warpStop(msg){ if(warpJob && warpJob.landing) return; removeEventListener("keydown", warpKey, true); if(!warpJob) return; clearInterval(warpJob.iv); warpJob = null; const ov = el("life-warp"); if(ov) ov.hidden = true; if(msg) toast(msg, 4200); }
-  function warpLand(){ const J = warpJob; if(!J) return; const ov = el("life-warp");
+  function warpLand(){ try { warpLand0(); } catch(e){ console.warn("warp land", e); removeEventListener("keydown", warpKey, true); const ov = el("life-warp"); if(ov) ov.hidden = true; if(warpJob && warpJob.landing) fade(false); warpJob = null; toast("ワープできませんでした（お金はかかっていません）。", 4200); } }
+  function warpLand0(){ const J = warpJob; if(!J) return; const ov = el("life-warp");
     const quit = (msg) => { removeEventListener("keydown", warpKey, true); warpJob = null; if(ov) ov.hidden = true; if(J.landing) fade(false); toast(msg + "（お金はかかっていません）。", 5200); };
     const changed = () => mode !== J.mode || place !== J.place || !!drv !== J.drv || !!Walk.life.busy !== J.busy || !!(P.work && P.work.on) !== J.work || door !== J.door || P.home !== J.home;
     const blockedNow = () => { warpJob = null; const w = warpBlocked(); warpJob = J; return w; };
     if(changed()){ quit("準備の間に店に入る・乗る・車を動かす・仕事を始める・引っ越すなどしたので、ワープをやめました"); return; }
     { const w = blockedNow(); if(w){ quit(w); return; } }
     if(J.d.k !== "home" && warpCan() < J.f){ quit("お金が足りなくなったので、ワープをやめました"); return; }
-    const parkedCar = !!drv; if(drv){ driveEnd(); if(drv){ quit("ここでは車を降りられないので、ワープをやめました。少し動いてから使ってください"); return; } J.drv = false; }
+    const parkedCar = !!drv; if(drv){ driveEnd(); if(drv){ quit("ここでは車を降りられないので、ワープをやめました。少し動いてから使ってください"); return; } J.drv = false; J.mode = mode; J.place = place; }
     J.landing = true; if(ov) ov.querySelector("[data-wcancel]").style.visibility = "hidden"; fade(true, "緊急ワープ…");
     let rest = 0, paid = false;
     setTimeout(() => { try {
@@ -898,17 +899,18 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         if(J.d.k === "find" || J.d.k === "pick" || J.d.k === "recent"){ P.warpRecent = [{ n:J.d.n, x:+J.d.x.toFixed(1), z:+J.d.z.toFixed(1) }].concat((Array.isArray(P.warpRecent) ? P.warpRecent : []).filter(r => r && Number.isFinite(r.x) && Number.isFinite(r.z) && Math.hypot(r.x - J.d.x, r.z - J.d.z) > 30)).slice(0, 5); }
         save("warp");
       } catch(e){ console.warn("warp", e); if(!paid){ quit("ワープできませんでした"); return; } }
-      const s = J.spot, t1 = performance.now();
-      const nudge = () => { try { const q = Walk.where; if(q && Math.hypot(q.x - s.x, q.z - s.z) < 3 && WCol.depth(q.x, q.z, Walk.life.y, 0.3) > 0.004){ let best = null; for(let r = 0.75; r <= 8 && !best; r += 0.75) for(let i = 0; i < 16 && !best; i++){ const a = i / 16 * Math.PI * 2; best = warpFit(q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, false); } if(best) Walk.life.teleport(best.x, best.z, Walk.life.yaw, best.y); } } catch(e){ console.warn("warp nudge", e); } };
+      const s = J.spot, t1 = performance.now(); let lx = Walk.where ? Walk.where.x : s.x, lz = Walk.where ? Walk.where.z : s.z;
+      const nudge = () => { try { const q = Walk.where; if(J.d.fix || mode !== "out" || drv || Walk.life.busy || sleeping || !q || Math.hypot(q.x - lx, q.z - lz) > 0.3) return;   // 着いた所から動いていない時だけ（玄関の前はずらさない）
+          if(WCol.depth(q.x, q.z, Walk.life.y, 0.23) > 0.004){ let best = null; for(let r = 0.75; r <= 8 && !best; r += 0.75) for(let i = 0; i < 16 && !best; i++){ const a = i / 16 * Math.PI * 2; best = warpFit(q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, false); } if(best){ Walk.life.teleport(best.x, best.z, Walk.life.yaw, best.y); lx = best.x; lz = best.z; } } } catch(e){ console.warn("warp nudge", e); } };
       const settle = () => { let done = false; try {
           const ready = typeof RoadMap === "undefined" || !RoadMap.ready || RoadMap.ready(s.x, s.z), el2 = performance.now() - J.t0;
           if((!ready || el2 < WARP_SEC * 1000) && performance.now() - t1 < 8000){ if(ov){ const n = ov.querySelector("[data-wn]"), b = ov.querySelector("[data-wb]"); if(n) n.textContent = String(Math.max(1, Math.ceil(WARP_SEC - el2 / 1000))); if(b) b.style.width = Math.min(100, Math.round(100 * el2 / (WARP_SEC * 1000))) + "%"; } setTimeout(settle, 150); return; }
           done = true; nudge(); hudTick(true);
           toast(J.d.n + "に着きました。緊急ワープ " + yen(J.f) + (rest > 0 ? "（うち " + yen(rest) + " は未払い。ATM・レジで払えます）" : "") + "。" + (parkedCar ? "車は元の場所に止めてあります（止めた所によっては駐車料金がかかります。場所は「車」アプリで見られます）。" : "") + (J.work ? "勤務はそのまま続いています。" : ""), 6500);
-          for(const ms of [1500, 3000, 5000]) setTimeout(nudge, ms);   // 町の小物が後から置かれても、重なっていたらずらす
+          for(const ms of [1500, 3000, 5000, 8000, 12000]) setTimeout(nudge, ms);   // 町の小物が後から置かれても、重なっていたらずらす
         } catch(e){ console.warn("warp settle", e); done = true; }
         finally { if(done){ removeEventListener("keydown", warpKey, true); warpJob = null; if(ov) ov.hidden = true; fade(false); } } };
-      settle(); }, 450); }
+      settle(); }, 1000); }
   // 試験用: 町のでたらめな点と、名前の分かっている場所から着く所を決め、正しいかを数える（?dbg=1 で __Life._warpTest(n)、?dbg=1&warptest=n で自動）
   function warpTest(n, seed){ const G = Car.G; if(!G) return { err:"grid" }; let s = seed || 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
     const X0 = G.x0, Z0 = G.z0, X1 = G.x0 + G.nx * G.step, Z1 = G.z0 + G.nz * G.step; const out = { n:0, found:0, side:0, none:0, bad:0, badAt:[], maxR:0, ms:0, worstMs:0 }; const t0 = performance.now();
@@ -1225,7 +1227,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function nearAct(){ if(!place) return null; let best = null, bs = 1e9; const fx = -Math.sin(IN.yaw), fz = -Math.cos(IN.yaw);
     // 手が届く物のうち、向いている方にある物を優先（距離 − 向きの近さ）
     for(const a of place.acts){ const dx = a.x - IN.x, dz = a.z - IN.z, d = Math.hypot(dx, dz); if(d >= a.r + 0.3) continue; const dot = d > 0.05 ? (dx * fx + dz * fz) / d : 1; const sc = d - dot * 1.2; if(sc < bs){ bs = sc; best = a; } } return best; }
-  function actsRender(){ const n = nearAct(); { const sp = el("life-shop"); if(sp && !sp.hidden && !n && !(sp._o && sp._o.phone)) shopPanel(false); }   // 棚・レジ・ATM から離れたら札を閉じる
+  function actsRender(){ const n = nearAct(); { const sp = el("life-shop"); if(sp && !sp.hidden && !n && !(sp._o && (sp._o.phone || sp._o.warp || sp._o.furn || sp._o.work || sp._o.house || sp._o.car || sp._o.nav))) shopPanel(false); }   // スマホから開く札は閉じない   // 棚・レジ・ATM から離れたら札を閉じる
     const key = (n ? n.k + (n.cat || "") : "") + IN.light + IN.curtain + IN.boxes + basket.length + (place && place.kind); if(key === actsKey) return; actsKey = key;
     const L = place && place.mz === "corr" ? [] : place && place.mz === "lobby" ? [["out", "外に出る"]] : place && place.kind === "home" ? [["sleep", "布団で寝る"], ["out", mansionOf(homeOf(P.home)) ? "廊下に出る" : "外に出る"]] : place && place.floor === 4 ? [["out", "1 階へ（エスカレーター）"]] : place && place.baked ? [["out", place.outLab]] : [["out", place && (place.kind === "post" || place.kind === "clinic") ? "外に出る" : "店を出る"]]; const box = el("li-acts"); if(!box) return;
     const bk = place && place.kind !== "home" && basket.length ? '<b>かご: ' + basket.reduce((a, q) => a + q.n, 0) + " 点 " + yen(basketTotal()) + "</b>" : "";
