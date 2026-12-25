@@ -15188,7 +15188,7 @@ const RailCam = (() => {
       if(keys.q){ C.yaw += 1.2 * k; ch = true; } if(keys.e){ C.yaw -= 1.2 * k; ch = true; } if(keys.r){ C.pitch += 0.8 * k; ch = true; } if(keys.f){ C.pitch -= 0.8 * k; ch = true; }
       if(keys.z){ C.dist *= Math.exp(-1.2 * k); ch = true; } if(keys.x){ C.dist *= Math.exp(1.2 * k); ch = true; } if(ch){ clampC(); save(); } }
     const a = 1 - Math.exp(-(dt || 0.016) * 8);
-    let dy = C.yaw - cur.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cur.yaw += dy * a; cur.pitch += (C.pitch - cur.pitch) * a; cur.dist += (C.dist - cur.dist) * a;
+    let dy = C.yaw - cur.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cur.yaw += dy * a; cur.yaw = Math.atan2(Math.sin(cur.yaw), Math.cos(cur.yaw)); cur.pitch += (C.pitch - cur.pitch) * a; cur.dist += (C.dist - cur.dist) * a;
     const V = VEH(), hs = !!V.hs, len = V.len || (S.car && S.car.userData.len) || 18, sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
     // 基本の距離: 路面電車は最後尾の 14m 後ろ、在来線は先頭の 35m 後ろ（長い編成は屋根の上から）、新幹線は 47m
     const base = !V.jr ? len + 14.5 : hs ? 47 : 35, steep = sm(0.35, 0.95, cur.pitch), big = (base + (34 * (V.jr ? (V.len > 100 ? 2.2 : 1.4) : 1) - base) * steep) / 34, d = cur.dist * big;
