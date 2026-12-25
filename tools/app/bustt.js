@@ -56,9 +56,16 @@ const BusPlaza = (() => {
     { const d0=[T[0]-R1[si][0],T[1]-R1[si][1]]; let s=0; for(let i=si;i>=0&&s<7;i--){ const t=1-s/7, w=t*t*(3-2*t); R1[i]=[R1[i][0]+d0[0]*w,R1[i][1]+d0[1]*w]; if(i) s+=hyp(F1[i][0]-F1[i-1][0],F1[i][1]-F1[i-1][1]); }
       for(let i=0;i<=si;i++){ const dx=F1[i][0]-R1[i][0],dz=F1[i][1]-R1[i][1],L=hyp(dx,dz); R1[i]=[F1[i][0]-dx/L*WB,F1[i][1]-dz/L*WB]; } }
     const R2=trail(F2,T); return {F:F1.concat(F2.slice(1)), R:R1.concat(R2.slice(1)), si}; }
+  /* できあがった通り道 path（mkPath の形）の、広場の中とその出入口に、後ろの軸の表 path.R を付ける。stands: [[停留所の arc, のりばの番号]] */
+  function attach(path,stands){ const n=path.n, R=path.R=new Float64Array(n*2).fill(NaN), F=i=>[path.P[i*3],path.P[i*3+2]], inn=i=>{ const q=UV(path.P[i*3],path.P[i*3+2]); return q[0]>-75&&q[0]<95&&q[1]>-32&&q[1]<36; };
+    for(let a=0;a<n;a++){ if(!inn(a)) continue; let b=a; while(b+1<n&&inn(b+1)) b++; if(b-a>8){ const st=stands.map(([s,k])=>{ let i=a; while(i<b&&path.C[i]<s-2.05) i++; return [i,k]; }).filter(([i])=>i>a+1&&i<b), P=[]; for(let i=a;i<=b;i++) P.push(F(i)); const l=hyp(P[1][0]-P[0][0],P[1][1]-P[0][1])||1; let r=[P[0][0]-(P[1][0]-P[0][0])/l*WB,P[0][1]-(P[1][1]-P[0][1])/l*WB], from=0; const out=[];
+        for(const [i,k] of [...st.sort((x,y)=>x[0]-y[0]),[b+1,0]]){ const e=Math.min(b,i)-a, q=trail(P.slice(from,e+1),r); if(k){ const p=parked(k), T=[P[e][0]-p.dx*WB,P[e][1]-p.dz*WB], d=[T[0]-q[q.length-1][0],T[1]-q[q.length-1][1]]; let s=0; for(let j=q.length-1;j>=0&&s<7;j--){ const t=1-s/7,w=t*t*(3-2*t),f=P[from+j]; const x=q[j][0]+d[0]*w, z=q[j][1]+d[1]*w, L=hyp(f[0]-x,f[1]-z)||1; q[j]=[f[0]-(f[0]-x)/L*WB,f[1]-(f[1]-z)/L*WB]; if(j) s+=hyp(P[from+j][0]-P[from+j-1][0],P[from+j][1]-P[from+j-1][1]); } r=T; } for(let j=from?1:0;j<q.length;j++) out.push(q[j]); from=e; if(!k) break; }
+        out.forEach((q,j)=>{ if(a+j<=b){ R[(a+j)*2]=q[0]; R[(a+j)*2+1]=q[1]; } }); } a=b; } return path; }
+  /* のりばの案内板の中身。2026-12-25 の平日の便（GTFS）で多い順。11・12 番の宇野バスは時刻の公開データが無く、方面は岡山市の資料とゲームの系統から（推定） */
+  const GUIDE={1:[["岡電","岡山ふれあいセンター"],["岡電","新岡山港"],["岡電","三蟠南"],["岡電","桑野営業所"],["岡電","後楽園・藤原団地"]],2:[["岡電","大東"],["岡電","福島・築港元町"],["両備","渋川・玉野市役所（特急）"],["両備","宇野駅"],["両備","岡山南支援学校"]],3:[["岡電","岡山ろうさい病院"],["岡電","岡南飛行場"],["岡電","日赤病院"],["岡電","天満屋"]],4:[["岡電","大学病院"],["岡電","健康づくり財団"],["岡電","新保・万倍"],["岡電","平田・問屋町・北長瀬駅"]],5:[["岡電","重井付属病院"],["岡電","火の見"],["岡電","尾上かみ"],["両備","庭瀬・中庄駅・倉敷駅"]],6:[["中鉄","工業技術センター"],["中鉄","佐山団地"],["中鉄","リハビリセンター前"]],7:[["岡電","津高台・半田山ハイツ"],["岡電","運転免許センター"],["中鉄","国立病院"],["中鉄","免許センター"]],8:[],9:[["岡電","岡電高屋"],["中鉄","天満屋"],["中鉄","真庭市役所・勝山"]],10:[["両備","東山・西大寺"],["両備","西大寺（沖元経由）"],["両備","東区役所前"]],11:[["宇野","四御神・瀬戸駅 ほか"]],12:[["宇野","各方面"]],13:[["岡電","岡山理科大学東門"],["岡電","妙善寺"],["岡電","三野・津島南"]]};
   // 停車した車体（中心・向き）
   function parked(k){ const f=k===8?W(U8,V8-FO):W(frontU(k),east(k)?BE:BW), d=k===8?[EVx,EVz]:east(k)?[EUx,EUz]:[-EUx,-EUz]; return {x:f[0]-d[0]*2.55,z:f[1]-d[1]*2.55,dx:d[0],dz:d[1]}; }
-  return {W,UV,VE,VW,LE,LW,BE,BW,UX,U8,V8,U_IN,V_OUT,FO,WB,LEN,NOSE,STANDS,east,west,frontU,pole,inner,entry,exit,build,parked,trail,dense,arcTo};
+  return {W,UV,VE,VW,LE,LW,BE,BW,UX,U8,V8,U_IN,V_OUT,FO,WB,LEN,NOSE,STANDS,east,west,frontU,pole,inner,entry,exit,build,parked,attach,GUIDE,trail,dense,arcTo};
 })();
 const BusTT = (() => {
   const hyp=Math.hypot, DAY=86400;
@@ -138,7 +145,8 @@ const BusTT = (() => {
   const clean=s=>s.replace(/【特急】/,"特急 ").replace(/\s+[A-Za-z][A-Za-z .&'-]*$/,"").replace(/\s*\/\s*/g,"・").trim();
   const stopName=k=>D.names[D.stops[k][1]].replace(/[Ａ-Ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
   const boardOK=(i,k)=>{ const p=D.pats[D.trips[i][0]]; return k<p.s.length-1&&D.bprof[D.trips[i][6]][k*2]!=="1"; }, alightOK=(i,k)=>k>0&&D.bprof[D.trips[i][6]][k*2+1]!=="1";
-  const lineInfo=i=>{ const l=D.lines[D.trips[i][1]], op=OPK[l[0]]; return {op,opName:OPNAME[op],no:l[1]||"",line:l[2]||""}; };
+  // 両備の GTFS の系統名は「314 岡山駅→天満屋・東山→西大寺」の形: 頭の番号だけを系統番号に、残りは経路の説明に
+  const lineInfo=i=>{ const l=D.lines[D.trips[i][1]], op=OPK[l[0]], m=/^([A-Z]?\d+)(?=[ _]|$)/.exec(l[1]||""); return {op,opName:OPNAME[op],no:m?m[1]:"",via:(l[1]||"").slice(m?m[0].length:0).replace(/^[ _]+/,""),line:l[2]||""}; };
   let STOPS=null, IDX=null, NAMES=null;
   function stops(){ if(!STOPS&&D){ STOPS=D.stops.map((s,k)=>({k,id:s[0],name:stopName(k),stand:s[2]||null,x:s[3],z:s[4]})); for(const s of STOPS) if(s.stand){ const p=BusPlaza.pole(s.stand); s.x=p.x; s.z=p.z; } IDX=new Map(STOPS.map(s=>[s.id,s.k])); NAMES=new Map(); for(const s of STOPS) (NAMES.get(s.name)||NAMES.set(s.name,[]).get(s.name)).push(s.k); } return STOPS||[]; }
   const keys=q=>{ stops(); if(Array.isArray(q)) return q.flatMap(keys); if(typeof q==="number") return [q]; return IDX.has(q)?[IDX.get(q)]:NAMES.get(q)||[]; };

@@ -1623,7 +1623,30 @@ const Plaza = (() => {
     return tex;
   }
   // ---- 形: 縁石・分離帯の植え込み・停まっているバスとタクシー ----
+  // v328: のりばの案内板（1〜13 番）。停まったバスの鼻先の少し先、乗り場の縁の内側に、歩く向きへ向けて立てる。番号・会社・行き先
+  function standSigns(G){
+    const LV = typeof LITE_LV === "number" ? LITE_LV : 0, K = LV >= 3 ? 0.5 : 1, CWd = 306 * K, CHt = 510 * K, cv = document.createElement("canvas"); cv.width = 1536 * K; cv.height = 1536 * K; const g = cv.getContext("2d"), F = "'Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Yu Gothic',sans-serif";
+    const OP = { "岡電": "#c62f2b", "両備": "#1d3f86", "中鉄": "#d5701a", "宇野": "#2f7d4a" }, vp = [], vn = [], vt = [], pp = [], pn = [], idx = [];
+    const fit = (t, x, y, w, px, b) => { g.font = (b ? "bold " : "") + px * K + "px " + F; const m = g.measureText(t).width; if(m > w) g.font = (b ? "bold " : "") + Math.floor(px * K * w / m) + "px " + F; g.fillText(t, x, y); };
+    BusPlaza.STANDS.forEach((k, i) => { const cx = (i % 5) * CWd, cy = Math.floor(i / 5) * CHt; g.fillStyle = "#f7f7f4"; g.fillRect(cx, cy, CWd, CHt); g.fillStyle = "#1d4f8a"; g.fillRect(cx, cy, CWd, 150 * K); g.textBaseline = "middle"; g.fillStyle = "#fff"; g.textAlign = "center";
+      g.font = "bold " + 128 * K + "px " + F; g.fillText(String(k), cx + (k > 9 ? 88 : 66) * K, cy + 80 * K); g.textAlign = "left"; fit(k === 8 ? "番 降車場" : "番のりば", cx + (k > 9 ? 170 : 116) * K, cy + 72 * K, (k > 9 ? 128 : 180) * K, 44, true); fit("Bus Stop", cx + (k > 9 ? 170 : 116) * K, cy + 118 * K, 120 * K, 24);
+      const L = BusPlaza.GUIDE[k]; if(!L.length){ g.fillStyle = "#22252b"; fit("ここではお乗りに", cx + 16 * K, cy + 220 * K, 274 * K, 32, true); fit("なれません", cx + 16 * K, cy + 264 * K, 274 * K, 32, true); }
+      L.forEach(([op, d], j) => { const y = cy + (188 + j * 60) * K; g.fillStyle = OP[op]; g.fillRect(cx + 12 * K, y - 20 * K, 58 * K, 40 * K); g.fillStyle = "#fff"; fit(op, cx + 17 * K, y + K, 48 * K, 24, true); g.fillStyle = "#16181c"; fit(d, cx + 80 * K, y, 216 * K, 32, true); });
+      g.fillStyle = "#5c6168"; fit("岡山駅東口", cx + 14 * K, cy + 490 * K, 200 * K, 22);
+      // 板 0.92 × 1.53m。乗り場の縁に直角（列に沿って歩く人とバスから読める）。両面
+      let x, z, rx, rz; if(k === 8){ const q = BW(BusPlaza.U8 + 2.7, 21.8); x = q[0]; z = q[1]; const e = sub(BW(1, 0), BW(0, 0)); rx = e[0]; rz = e[1]; } else { const e = k >= 9, u = BusPlaza.NOSE[k] + (e ? 0.75 : -0.75), q = BW(u, e ? 0.75 : 31.05), r = mul(sub(BW(0, 1), BW(0, 0)), e ? 1 : -1); x = q[0]; z = q[1]; rx = r[0]; rz = r[1]; }
+      const y = Car.hAt(x, z), H = 0.46, y0 = y + 1.0, y1 = y + 2.53, u0 = cx / cv.width, u1 = (cx + CWd) / cv.width, v1 = 1 - cy / cv.height, v0 = 1 - (cy + CHt) / cv.height;
+      for(const s of [1, -1]){ const nx = -rz * s, nz = rx * s, a = [x - rx * H * s + nx * 0.03, z - rz * H * s + nz * 0.03], b = [x + rx * H * s + nx * 0.03, z + rz * H * s + nz * 0.03]; const V = [[a, y0, u0, v0], [b, y0, u1, v0], [b, y1, u1, v1], [a, y0, u0, v0], [b, y1, u1, v1], [a, y1, u0, v1]];
+        // 表から見て左が u0: (b-a)×上 が法線の向き
+        const cr = (b[0] - a[0]) * nz - (b[1] - a[1]) * nx, W = cr > 0 ? V : V.map(q => [q[0], q[1], u0 + u1 - q[2], q[3]]), T = cr > 0 ? W : [W[0], W[2], W[1], W[3], W[5], W[4]]; for(const q of T){ vp.push(q[0][0], q[1], q[0][1]); vn.push(nx, 0, nz); vt.push(q[2], q[3]); } }
+      const box = (w, d, ya, yb) => { const b = new THREE.BoxGeometry(w, yb - ya, d).toNonIndexed(), an = Math.atan2(-rz, rx); b.rotateY(an); b.translate(x, (ya + yb) / 2, z); pp.push(...b.attributes.position.array); pn.push(...b.attributes.normal.array); b.dispose(); };
+      box(0.96, 0.05, y0 - 0.02, y1 + 0.02); box(0.07, 0.07, y - 0.1, y0); box(0.5, 0.3, y - 0.05, y + 0.06);
+      if(typeof WCol !== "undefined") WCol.add(x, z, rx, rz, 0.48, 0.08, y, y1, "stand"); });
+    const mk = (p, n, t, m, nm) => { const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); q.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); if(t) q.setAttribute("uv", new THREE.Float32BufferAttribute(t, 2)); const o = new THREE.Mesh(q, m); o.name = nm; G.add(o); return o; };
+    const tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding; tx.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); mk(vp, vn, vt, new THREE.MeshLambertMaterial({ map: tx, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: 0.18 }), "plaza_stand_sign"); mk(pp, pn, null, new THREE.MeshLambertMaterial({ color: 0x3a4048 }), "plaza_stand_post").castShadow = true;
+  }
   function build3D(G){
+    try { standSigns(G); } catch(e){ console.warn("plaza signs", e); }
     const kp = [], kn = [], KW = 0.2, KH = 0.15;
     const quad = (a, b, c, d, n) => { for(const p of [a, b, c, a, c, d]){ kp.push(...p); kn.push(...n); } };
     const kerb = (P, closed, skip) => { const n = P.length, m = closed ? n : n - 1;
@@ -1659,7 +1682,7 @@ const Plaza = (() => {
     const wD = nrm(sub(WP1, WP0)), wIn = [-wD[1], wD[0]][0] > 0 ? [-wD[1], wD[0]] : [wD[1], -wD[0]];
     // v328: 徒歩・生活では、のりばのバスは時刻表どおりの本物（BusLive）なので置かない。他のモードでは飾りとして、のりばの停車位置にぴったり停める。中央の待機の車線には回送が 2 台
     const addBus = (x, z, dx, dz) => L.push({ t: BUST[L.length % 4], x, z, yaw: Math.atan2(dx, dz), c: BUSC[L.length % 4] });
-    if(PMODE !== "walk") for(const k of [1, 3, 4, 7, 10, 12]){ const p = BusPlaza.parked(k); addBus(p.x, p.z, p.dx, p.dz); }
+    if(PMODE !== "walk") for(const k of [2, 3, 5, 7, 12]){ const p = BusPlaza.parked(k); addBus(p.x, p.z, p.dx, p.dz); }
     for(const [u, v] of [[34, 15.4], [16, 18.0]]){ const p = BW(u, v); addBus(p[0], p[1], eD[0], eD[1]); }
     const tD = nrm([cE(-80) - cE(-150), 70]), tIn = [-tD[1], tD[0]][0] > 0 ? [-tD[1], tD[0]] : [tD[1], -tD[0]], T0 = [cE(-150), -150];
     let k = 0; for(const o of [4.5, 7.5]) for(let s = -4; s < 30; s += 5.6){ if((k++ % 5) === 3) continue; const p = at(T0, tD, s, tIn, o); L.push({ t: k % 4 === 0 ? "taxi2" : "taxi", x: p[0], z: p[1], yaw: Math.atan2(tD[0], tD[1]), c: k % 4 === 0 ? "#f2f2ef" : TXC[k % 4] }); }
@@ -1682,8 +1705,8 @@ const Plaza = (() => {
         G.add(im);
         if(/^bus/.test(t)){ const d = new THREE.InstancedMesh(busDecalGeo(), busDecalMat(t), A.length); for(let i = 0; i < A.length; i++){ im.getMatrixAt(i, m4); d.setMatrixAt(i, m4); } G.add(d); } }      // v94c: バスの文字
     } };
-    fetch("data/bus.json").then(r => r.ok ? r.json() : null).catch(() => null).then(j => {
-      const RP = []; if(j && j.path) for(const p of j.path){ const x = p[0], z = p[p.length - 1]; if(x > -210 && x < -20 && z > -175 && z < 110) RP.push([x, z]); }
+    Promise.all(["data/bus.json", "data/bus_routes.json"].map(u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null))).then(js => { const RT = js.flatMap(j => j ? j.path ? [j] : j.routes || [] : []);
+      const RP = []; for(const j of RT){ RP.push([1e6, 1e6]); for(const p of j.path){ const x = p[0], z = p[p.length - 1]; if(x > -210 && x < -20 && z > -175 && z < 110) RP.push([x, z]); } }
       try { place(RP); } catch(e){ console.warn("plaza vehicles", e); } });
   }
   return { mask, isRoad, keepOut, noBuild, cutVeg, trimRoof, fixGrid, build3D };
@@ -12001,7 +12024,8 @@ function smoothBusPath(D){
   const wrap=a=>{ while(a>Math.PI) a-=2*Math.PI; while(a<-Math.PI) a+=2*Math.PI; return a; };
   const dirAt=(a,b)=>{ const dx=Q[b][0]-Q[a][0], dz=Q[b][2]-Q[a][2], L=Math.hypot(dx,dz)||1; return [dx/L,dz/L]; };
   // 曲がっている所（6m で 7° 以上向きが変わる）をまとめる
-  const flag=[]; for(let k=0;k<n;k++) flag.push(k>=3 && k<n-4 && Math.abs(wrap(H(k+3)-H(k-3)))>0.12);
+  const inPlaza=q=>{ if(!D.plaza&&!(D.stops||[]).some(s=>s.bay)) return false; const a=BusPlaza.UV(q[0],q[2]); return a[0]>-52&&a[0]<90&&a[1]>-14&&a[1]<36; };   // v328: 駅前広場の中は、のりばに合わせて計算した線のまま
+  const flag=[]; for(let k=0;k<n;k++) flag.push(k>=3 && k<n-4 && !inPlaza(Q[k]) && Math.abs(wrap(H(k+3)-H(k-3)))>0.12);
   const regs=[]; for(let k=0;k<n;k++){ if(!flag[k]) continue; let e=k; while(e+1<n && (flag[e+1] || (e+12<n && flag.slice(e+1,e+13).some(Boolean)))) e++; regs.push([k,e]); k=e; }
   const out=[]; let from=0;
   for(let r=0;r<regs.length;r++){
@@ -13891,7 +13915,7 @@ const Bus = (() => {
       const box=new THREE.Mesh(new THREE.BoxGeometry(0.4,0.55,0.08), new THREE.MeshLambertMaterial({color:0xf2f2ef})); box.position.set(x,y+1.45,z); furn.add(box); s._box=box;
       const base=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.3,0.12,12), new THREE.MeshLambertMaterial({color:0x6d7176})); base.position.set(x,y+0.06,z); furn.add(base);
     });
-    buildTenmaya(); buildStationBays();
+    buildTenmaya();   // v328: 岡山駅東口ののりばの案内板は Plaza.standSigns（どのモードでも同じ物）
     // 経路の案内帯
     ribbon=new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({color:0x3fa0ff, transparent:true, opacity:0.38, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-6, polygonOffsetUnits:-10}));
     ribbon.visible=false; scene.add(ribbon);
@@ -13927,17 +13951,6 @@ const Bus = (() => {
     CEIL.push([774, 459.4, 825, 465.5, y0+4.8]);      // 南側の構内通路（2階の連絡通路の下）
     CEIL.push([809, 367.2, 829, 374.8, y0+4.8]);      // 東側の道路の上の連絡通路
   }
-  // 岡山駅東口: のりば番号の案内板（OSM の 1〜13 番の標柱位置）
-  function buildStationBays(){
-    const bays=(D.bays && D.bays.station) || [];
-    for(const b of bays){
-      const y=Car.hAt(b.x,b.z);
-      const lines = b.ref==="13" ? ["西大寺BC行（両備）","天満屋・県庁・東山経由","沖元経由 ほか"] : ["のりば "+b.ref];
-      const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.7,0.53), backFlip(new THREE.MeshLambertMaterial({map:bayTex(b.ref, lines), side:THREE.DoubleSide})));
-      sign.position.set(b.x, y+2.9, b.z); furn.add(sign); b._sign=sign;
-      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,3.0,8), new THREE.MeshLambertMaterial({color:0x2b4f86})); pole.position.set(b.x, y+1.5, b.z); furn.add(pole);
-    }
-  }
   /* ---- 待つ人 ---- */
   const people=[];
   function placePeople(){
@@ -13965,9 +13978,9 @@ const Bus = (() => {
     Car.C.passable=(x,z)=>{ for(let k=Math.max(0,st.idx-20);k<Math.min(P.n,st.idx+40);k++){ const dx=P.P[k*3]-x, dz=P.P[k*3+2]-z; if(dx*dx+dz*dz<7.3) return true; } return false; };
     Car.C.camCeil=(x,z)=>{ for(const r of CEIL) if(x>r[0]&&x<r[2]&&z>r[1]&&z<r[3]) return r[4]; return 1e9; };
     Car.setProfile("bus", model); Car.start();
-    // のりば（岡山駅東口 13 番）の少し手前、経路の向きに
-    // 前扉（車体中心から前へ 4.6m）が 13番のりばの標柱の横に来る位置
+    // 前扉（車体中心から前へ 4.6m）が、のりばの標柱の横に来る位置
     const sc=D.stops[0].arc-4.6, p=pathPt(P, sc), t=pathTan(P, sc);
+    if(D.stops[0].bay){ const q=BusPlaza.parked(+D.stops[0].bay); p.x=q.x; p.z=q.z; t.x=q.dx; t.z=q.dz; }   // v328: のりばに平行に
     Car.C.x=p.x; Car.C.z=p.z; Car.C.yaw=Math.atan2(t.x,t.z); Car.C.h=Car.hAt(p.x,p.z); Car.setView("driver");
     Object.assign(st, {idx:0, s:0, stopI:1, doors:true, doorT:1, dwell:0, dwellNeed:6, score:1000, pax:0, req:false, reqT:0, done:false, sigI:0, off:false, offT:0, comfortHits:0});
     st.waiting = D.stops.map((s,i)=> i===0 ? 7 : i===D.stops.length-1 ? 0 : Math.floor(Math.random()*(s.name==="天満屋"?7:4)));
@@ -20996,7 +21009,7 @@ S.busKey = (() => { try { return localStorage.getItem("oka_busKey") || "ryobi_sa
     b.innerHTML = '<span class="rcode" style="background:' + c + ';color:#fff">' + ch + '</span><span><strong>' + r.name + '（' + r.no + '）' + (r.dir === "in" ? " 岡山駅方面" : " " + r.dest + "行き") + '</strong><span class="dir">' + chain.join(" <i>→</i> ") + "（" + st.length + "停留所・約" + (r.len / 1000).toFixed(1) + "km）</span></span>";
     b.addEventListener("click", () => { wrap.querySelectorAll(".route-opt").forEach(x => x.classList.remove("on")); b.classList.add("on"); S.busKey = r.key; try { localStorage.setItem("oka_busKey", r.key); } catch(e){} setTimeout(applyMenu, 0); });
     wrap.appendChild(b); };
-  add({ key:"ryobi_saidaiji", op:"ryobi", no:"314", name:"両備バス 西大寺線", dest:"西大寺BC", dir:"out", len:3890, stops:["岡山駅東口 13番のりば","岡山駅前","NTT岡山前","天満屋","中銀前","県庁前","古京","門田屋敷","山陽学園中学・高校前","東山電停前","東山"] });
+  add({ key:"ryobi_saidaiji", op:"ryobi", no:"314", name:"両備バス 西大寺線", dest:"西大寺BC", dir:"out", len:3890, stops:["岡山駅東口 10番のりば","岡山駅前","NTT岡山前","天満屋","中銀前","県庁前","古京","門田屋敷","山陽学園中学・高校前","東山電停前","東山"] });
   fetch("data/bus_menu.json").then(r => r.ok ? r.json() : null).catch(() => null).then(j => { if(!j) return; for(const r of j.routes) add(r);
     if(!wrap.querySelector(".route-opt.on")){ const f = wrap.querySelector(".route-opt"); if(f){ f.classList.add("on"); S.busKey = f.dataset.key; } } applyMenu(); });
 })();
@@ -29671,6 +29684,7 @@ const Walk=(()=>{
     const signals=kind==="tram"?(data.signals||[]).filter((g,i,arr)=>i===0||g.stop-arr[i-1].stop>6):(data.signals||[]);
     const path=mkPath(data.track), line={kind,path,model,stops:[],signals,speed:data.speed,
       label:data.label,dest:data.dest,op:data.op||null,travel:0,v:0,index:0,dwell:17,wait:0,done:false,pose:new THREE.Vector3(),dir:new THREE.Vector3(),cars:[],openSide:0};
+    if(kind==="bus"&&data.stops.some(s=>s.bay)) BusPlaza.attach(path,data.stops.filter(s=>s.bay).map(s=>[s.arc,+s.bay]));   // v328: のりばにまっすぐ着く
     {const a=data.stops;for(const [i,s] of a.entries()){
       const q={...s};q.entry=kind==="bus"?busBoardPoint(line,q,i?a[i-1].arc+8:Math.max(0,s.arc-8),i<a.length-1?a[i+1].arc-8:s.arc+4):stopPoint(line,q);
       line.stops.push(q);yield kind==="bus"?"バスの乗り場を準備中…":"鉄道の乗り場を準備中…";
