@@ -276,6 +276,16 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
             { at: "R", k: "tail", x: 0.6, y: 0.8, w: 0.25, h: 0.06, r: 0.02, sh: -0.6, m: 1 },
             { at: "R", k: "plate", x: 0, y: 0.6, w: 0.165, h: 0.083, r: 0.008 } ] },
 
+    // v337: 5 ドアの小型車（コンパクトカー）。全長 4.05m・全幅 1.695m・全高 1.485m、軸距 2.60m（各社の公表寸法の中ほど）
+    compact: { L: 4.05, W: 1.695, rcF: 0.55, rcR: 0.45, nF: 3, nR: 3, endF: 0.58, endR: 0.7, trimFr: 0.2,
+      yb: [[-2.025, 0.34], [-1.65, 0.22], [-1.25, 0.18], [1.3, 0.18], [1.65, 0.22], [2.025, 0.32]],
+      top: [[-2.025, 0.96], [-1.95, 1.03], [-1.65, 1.04], [-0.7, 0.985], [0.8, 0.945], [1.05, 0.965], [1.78, 0.84], [1.99, 0.77], [2.025, 0.69]], topR: { 1: 0.06, 2: 0.25, 4: 0.3, 5: 0.3, 6: 0.18, 7: 0.1 },
+      crown: 0.04, wheels: { zf: 1.28, zr: -1.32, r: 0.30, tw: 0.185 },
+      gh: { z1: -1.88, zr2: -1.36, zr1: 0.24, z0: 1.12, yRoof: 1.475, roofR: { 1: 0.45, 2: 0.5 }, tumble: 0.17, taperF: 0.9, taperR: 0.86, crownR: 0.03,
+            win: [[0.05, 0.11, 0.90, 0.50], [-1.02, -0.88, -0.07, -0.13]], seams: [0.92, -0.03, -1.02], handles: [0.34, -0.60] },
+      fx: [ { at: "F", k: "lamp", x: 0.58, y: 0.69, w: 0.2, h: 0.055, r: 0.025, sh: 0.8, m: 1 }, { at: "F", k: "dark", x: 0, y: 0.46, w: 0.42, h: 0.09, r: 0.03 }, { at: "F", k: "plate", x: 0, y: 0.50, w: 0.165, h: 0.083, r: 0.008 },
+            { at: "R", k: "tail", x: 0.62, y: 0.88, w: 0.14, h: 0.08, r: 0.03, sh: -0.5, m: 1 }, { at: "R", k: "plate", x: 0, y: 0.64, w: 0.165, h: 0.083, r: 0.008 } ] },
+
     kei: { L: 3.4, W: 1.48, rcF: 0.45, rcR: 0.4, nF: 3, nR: 3, endF: 0.6, endR: 0.7, trimFr: 0.2, kei: 1,
       yb: [[-1.7, 0.34], [-1.35, 0.22], [-1.0, 0.19], [1.0, 0.19], [1.35, 0.22], [1.7, 0.34]],
       top: [[-1.7, 1.0], [-1.62, 1.04], [-1.4, 1.04], [-0.5, 1.0], [0.7, 0.96], [0.9, 0.98], [1.5, 0.9], [1.66, 0.84], [1.7, 0.76]], topR: { 1: 0.05, 2: 0.2, 4: 0.2, 5: 0.3, 6: 0.15, 7: 0.08 },
@@ -490,6 +500,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     const xA = hw * sideProf(1), xB = Math.max(0.02, xA - rh), arc = q >= 2 ? [30, 60, 90] : q === 1 ? [45, 90] : [90];
     for(const a of arc){ const th = a * Math.PI / 180; h.push([xB + rh * Math.cos(th), yT - rv + rv * Math.sin(th) + (a === 90 ? 0 : 0)]); }
     const tp = q >= 2 ? [0.62, 0.3] : q === 1 ? [0.5] : [];
+    if(P.hiDeck && z > S.gh.z1 && z < S.gh.z0) tp[0] = Math.max(0.35, (P.hbAt(z) - 0.060) / xB);      // v337: 自分の車は、窓の下の甲板を窓のすぐ内側までにする（車内のドアの上にはみ出して見えていた）
     for(const u of tp) h.push([xB * u, yT + cr * (1 - u * u)]);
     h.push([0, yT + cr]);
     return h;      // 左半分（+x）: 下の中心 → 外側 → 肩 → 上の中心
@@ -509,6 +520,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   function buildBody(B, S, q){
     const P = prep(S, q), g = S.gh, L = S.L;
     // ---- 下の車体 ----
+    P.hiDeck = !!B.hi;
     P.hbAt = (z) => { const hwB = P.hw(z) * (0.93 - 0.04 * (1 - sstep(g.z1, g.zr2, z))), taper = (z > 0 ? 1 - (1 - g.taperF) * sstep(0, g.z0, z) : 1 - (1 - g.taperR) * sstep(0, g.z1, z)); return hwB * taper; };
     const rad = Object.assign({ d: 0.12 }, S.topR || {}), ex = [], m = q >= 2 ? 14 : q === 1 ? 7 : 3;
     for(let k = 1; k < m; k++){ const t = k / m * Math.PI / 2; ex.push(L / 2 - S.rcF + S.rcF * Math.sin(t)); ex.push(-L / 2 + S.rcR - S.rcR * Math.sin(t)); }
@@ -714,6 +726,6 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     return { B, S, P }; };
   V.ai = (name, lod) => { const { B } = V.build(name, lod === undefined ? 1 : lod); return toMerged(B, null); };
   V.toMerged = toMerged; V.AIPAL = AIPAL;
-  V._u = { pchip, fillet, linear, clamp, sstep, Builder, rboxGeo, gridMesh };
+  V._u = { pchip, fillet, linear, clamp, sstep, Builder, rboxGeo, gridMesh, clipQuad };
   return V;
 })();
