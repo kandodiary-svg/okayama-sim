@@ -53,7 +53,7 @@ def _load(fname):
 _mats = {}
 def _simple(m, maxtex):
     # 材質を「色の絵 1 枚（小さく）＋粗さ・金属の値」にする。透明の絵は PNG のまま
-    if m.name in _mats: return _mats[m.name]
+    if (m.name, maxtex) in _mats: return _mats[(m.name, maxtex)]
     nt = m.node_tree; b = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
     keep = None
     if b and b.inputs["Base Color"].is_linked:
@@ -96,7 +96,7 @@ def _simple(m, maxtex):
             for l in list(b.inputs["Alpha"].links): nt.links.remove(l)
             r = nt.nodes.new("ShaderNodeMath"); r.operation = "ROUND"; nt.links.new(keep.outputs["Alpha"], r.inputs[0]); nt.links.new(r.outputs[0], b.inputs["Alpha"])
     m["bake"] = True; m["alpha_mask"] = alpha
-    _mats[m.name] = m; return m
+    _mats[(m.name, maxtex)] = m; return m
 
 def _rot_y(ry): return Matrix.Rotation(ry, 4, "Z")
 
@@ -116,7 +116,8 @@ def _decimated(o, ratio):
 
 NOSHADOW = []   # 陰を焼く時に外す物（半透明の屋根）
 PROPS = []   # 小物（陰の絵を持たない。書き出す前に 1 つにまとめる。建物には陰を落とす）
-def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=None, scale=1.0, col=None, ratio=0.45, loose=()):
+FRONT = []   # 駐車場の側の物（敷地が狭い時にゲームが隠す。名前を FRONT で始める）
+def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=None, scale=1.0, col=None, ratio=0.45, loose=(), front=False):
     base = lambda o: o.name.split(".")[0]
     objs = [o for o in _load(fname) if o.type == "MESH" and o.name.split("_")[0] == group and not any(base(o).endswith(d) for d in drop) and (only is None or any(base(o).endswith(k) for k in only))]
     mn = Vector((1e9,) * 3); mx = Vector((-1e9,) * 3)
@@ -138,7 +139,8 @@ def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=No
         for o2 in bpy.context.scene.objects: o2.select_set(o2 == n)
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); n.select_set(False)
         n["rep"] = 1.0; out.append(n)
-        if any(n.name.split(".")[0].endswith(k) for k in loose): BL.LOOSE.append(n); NOSHADOW.append(n)
+        if any(n.name.split(".")[0].endswith(k) for k in loose): BL.LOOSE.append(n); NOSHADOW.append(n); n.name = ("FRONT_" if front else "") + n.name
+        elif front: FRONT.append(n)
         else: PROPS.append(n)
         if any(n.name.split(".")[0].endswith(k) for k in colparts):   # 柱などの当たり（離れた部分ごと）
             for part in _islands(n): (col or BL.COL.append)(part)
@@ -171,11 +173,14 @@ def _islands(o, pad=0.05):
 
 def join_props():
     # 小物を 1 つの形にまとめる（描く回数を減らす）。陰の絵（LM）は付けず、建物の陰の絵を細かいまま使う
-    objs = [o for o in PROPS if o.name in bpy.data.objects]
-    if not objs: return None
-    for o in bpy.context.scene.objects: o.select_set(o in objs)
-    bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.join(); o = bpy.context.object; o.name = "PROPS"
-    BL.LOOSE.append(o); return o
+    out = []
+    for lst, nm in ((PROPS, "PROPS"), (FRONT, "FRONT_props")):
+        objs = [o for o in lst if o.name in bpy.data.objects]
+        if not objs: continue
+        for o in bpy.context.scene.objects: o.select_set(o in objs)
+        bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.join(); o = bpy.context.object; o.name = nm
+        BL.LOOSE.append(o); out.append(o)
+    return out
 
 def fix_uv():
     for o in BL.BAKE + BL.LOOSE:

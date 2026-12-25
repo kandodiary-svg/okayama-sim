@@ -3689,7 +3689,8 @@ const Life = (() => {
   function extPlace(){ const X = home && HOME_EXT[home.id], lot = X && extLot(home); if(!X || !lot){ extClear(); return false; }
     const key = home.id + ":" + lot.x + ":" + lot.z + ":" + (P && P.name); if(extKey === key) return true; extClear(); extKey = key;
     const I = EXT[X.m], c = Math.cos(lot.th), s = Math.sin(lot.th);
-    for(const q of I.col){ const p = L2W(lot, (q[0] + q[1]) / 2, (q[2] + q[3]) / 2), hl = (q[1] - q[0]) / 2, hw = (q[3] - q[2]) / 2;
+    for(const q of I.col){ if(!lot.full && q[2] >= I.zfront0 - 0.05) continue;   // v315: 敷地が建物だけの時は、前の当たり（カーポートの柱・門柱）を付けない
+      const p = L2W(lot, (q[0] + q[1]) / 2, (q[2] + q[3]) / 2), hl = (q[1] - q[0]) / 2, hw = (q[3] - q[2]) / 2;
       if(typeof WCol !== "undefined") extCol.push({ wc:WCol.add(p.x, p.z, c, -s, hl, hw, lot.y - 0.3, lot.y + 9, "lifehome") });
       const thin = hl < 0.4 || hw < 0.4; if(thin && hl * hw * 4 < 0.2) continue;   // v315: 細い柱は車の升目（約 1 m）より細いので、車の当たりは付けない（駐車の位置をふさがないように）
       const pts = (h) => { if(h < 0.4) return [0]; if(!thin){ const o = []; for(let a = -h + 0.4; a <= h - 0.4; a += 1.2) o.push(a); return o; }
@@ -3698,7 +3699,7 @@ const Life = (() => {
       const r = thin ? 0 : 0.6;   // v315: 郵便受け・門柱のような細長い物も、真ん中の列だけ車の当たりにする
       for(const a of As) for(const b of Bs){ const x = p.x + a * c + b * s, z = p.z - a * s + b * c; Car.addBlock(x, z, r, lot.y - 0.5, lot.y + 9); extCol.push({ car:true, x, z, r }); } }
     const g = new THREE.Group(); g.name = "lifeHomeExt"; g.position.set(lot.x, lot.y, lot.z); g.rotation.y = lot.th; scene.add(g); extG = g;
-    extAo(X.m).then(ao => glb("home_" + X.m, { ao, v:EXT_VER }).then(src => { if(!src || extG !== g) return; g.add(src.clone(true)); extNight(true); }));
+    extAo(X.m).then(ao => glb("home_" + X.m, { ao, v:EXT_VER }).then(src => { if(!src || extG !== g) return; const c = src.clone(true); if(!lot.full) c.traverse(o => { if(/^FRONT/.test(o.name)) o.visible = false; }); g.add(c); extNight(true); }));   // v315: 駐車場ぶんの敷地が無い時は、前の小物（カーポート・門柱）を置かない
     const dd = I.doors.find(d => d.unit === X.unit) || I.doors[0];   // 表札: 自分の部屋の扉の横
     if(P && P.name){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.09), new THREE.MeshBasicMaterial({ map:nameTex(P.name) })); pl.position.set(dd.x + 0.6, dd.y + 1.5, dd.fz + 0.08); g.add(pl); }
     return true; }
@@ -4588,7 +4589,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         if(A.NORMAL === undefined) g.computeVertexNormals();
         return { g, m:mats[pr.material] || new THREE.MeshStandardMaterial({ color:0xcccccc }) }; }));
       const root = new THREE.Group();
-      const node = (i, parent) => { const n = J.nodes[i], o = new THREE.Group();
+      const node = (i, parent) => { const n = J.nodes[i], o = new THREE.Group(); o.name = n.name || "";
         if(n.matrix) o.applyMatrix4(new THREE.Matrix4().fromArray(n.matrix));
         else { if(n.translation) o.position.fromArray(n.translation); if(n.rotation) o.quaternion.fromArray(n.rotation); if(n.scale) o.scale.fromArray(n.scale); }
         if(n.mesh !== undefined) for(const q0 of geos[n.mesh]){ let q = q0;
