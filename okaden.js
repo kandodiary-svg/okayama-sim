@@ -25285,7 +25285,7 @@ const Car = (() => {
 
   // ---- 車体 ----
   // 歩けない升（建物）を開ける: L = [行, 始まりの列, 長さ, …]（作り直した社殿の向拝の下・門の真ん中など。ShrineKit）
-  function openCells(L){ if(!G || !G.B) return 0; let n = 0; for(let q = 0; q + 2 < L.length; q += 3) for(let i = L[q + 1]; i < L[q + 1] + L[q + 2]; i++){ if(L[q] >= G.bnz || i >= G.bnx) continue; G.B[L[q] * G.brow + (i >> 3)] &= ~(1 << (7 - (i & 7))); n++; } return n; }
+  function openCells(L){ if(!G || !G.B) return 0; let n = 0; for(let q = 0; q + 2 < L.length; q += 3) for(let i = L[q + 1]; i < L[q + 1] + L[q + 2]; i++){ if(L[q] >= G.bnz || i >= G.bnx) continue; G.B[L[q] * G.brow + (i >> 3)] &= ~(1 << (7 - (i & 7))); const k = cell(G.x0 + (i + 0.5) * G.bstep, G.z0 + (L[q] + 0.5) * G.bstep); if(k >= 0 && G.K[k] === 9) G.K[k] = 0;   /* 2m の升の区分（9 = 建物）も */ n++; } return n; }
   function pedestrianSurface(x,z){
     if(!G || !inG(x,z)) return 0;
     const i=Math.floor((x-G.x0)/G.bstep), j=Math.floor((z-G.z0)/G.bstep);

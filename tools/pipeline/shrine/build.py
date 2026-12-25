@@ -274,32 +274,43 @@ for k, v in sorted(ck.items()): v = sorted(set(v)); kill['%s:%d' % k] = 1 if len
 P.sort(key=lambda p: (round(p[1] // 800), round(p[2] // 800)))
 # 歩けない升（建物の 1m の升）のうち、作り直した建物の外になる所を開ける: 向拝の下・門の真ん中・縁の前。[升の行, 始まりの列, 長さ, …]
 _d = SC['drive']; _n = _d['nx'] * _d['nz']; BB = np.unpackbits(np.frombuffer(buf('drive'), np.uint8, _d['bnz'] * _d['brow'], 3 * _n).reshape(_d['bnz'], _d['brow']), axis=1, bitorder='big')
-OPEN = set()
+DBG = 0; OPEN = set()
+def shut(j, k): return BB[j, k] or K[j // 2, k // 2] == 9     # 歩けない: 1m の升か、2m の区分が建物
 def solid(x, z):
     for p in P:
         dx, dz = x - p[1], z - p[2]
         if abs(dx) > 40 or abs(dz) > 40: continue
         t = math.radians(p[5]); lx, lz = dx * math.cos(t) - dz * math.sin(t), dx * math.sin(t) + dz * math.cos(t); w, d = p[6] / 2, p[7] / 2
         if p[0] == 'gate':
-            if abs(lx) < w - .3 and abs(lz) < d - .3 and abs(lx) > 1.15: return True
+            if abs(lx) < w - .3 and abs(lz) < d - .3 and abs(lx) > min(1.45, max(1.0, (w - .8) * .36)): return True
         elif abs(lx) < w - .1 and -d + .1 < lz < d - (.35 if p[0] == 'hall' else .1): return True
     return False
 for i in KILL:
     b = BL[i]; C, S = math.cos(b['th']), math.sin(b['th']); m = b['m']; nv, nu = m.shape; cu, cv = b['u0'] + nu * CS / 2, b['v0'] + nv * CS / 2; cx, cz = cu * C - cv * S, cu * S + cv * C; r = math.hypot(nu, nv) * CS / 2 + 1.5
     for j in range(int(cz - r - _d['z0']), int(cz + r - _d['z0']) + 1):
         for k in range(int(cx - r - _d['x0']), int(cx + r - _d['x0']) + 1):
-            if not (0 <= j < _d['bnz'] and 0 <= k < _d['bnx']) or not BB[j, k]: continue
+            if not (0 <= j < _d['bnz'] and 0 <= k < _d['bnx']) or not shut(j, k): continue
             x, z = _d['x0'] + k + .5, _d['z0'] + j + .5; u, v = x * C + z * S, -x * S + z * C; iu, iv = int((u - b['u0']) // CS), int((v - b['v0']) // CS); q = int(1.1 / CS) + 1
             if m[max(0, iv - q):max(0, iv + q + 1), max(0, iu - q):max(0, iu + q + 1)].any() and not solid(x, z): OPEN.add((j, k))
+for p in P:
+    if p[0] not in ('gate', 'hall'): continue
+    t = math.radians(p[5]); w, d = p[6] / 2, p[7] / 2; ko = (p[15].get('ko') if len(p) > 15 else None) or [0, 0, 0]
+    g_ = min(1.45, max(1.0, (w - .8) * .36)) if p[0] == 'gate' else 1.6; lo_, hi_, cx_ = (-d - 3, d + 3, 0) if p[0] == 'gate' else (d - .3, d + ko[2] + 3, ko[0])
+    for lz in np.arange(lo_, hi_, .4):
+        for lx in np.arange(-g_, g_ + .01, .35):
+            x, z = p[1] + (lx + cx_) * math.cos(t) + lz * math.sin(t), p[2] - (lx + cx_) * math.sin(t) + lz * math.cos(t); j, k = int(z - _d['z0']), int(x - _d['x0'])
+            if 0 <= j < _d['bnz'] and 0 <= k < _d['bnx'] and shut(j, k) and not solid(_d['x0'] + k + .5, _d['z0'] + j + .5): OPEN.add((j, k))
 _o = np.array(sorted(OPEN)); _ox, _oz = _d['x0'] + _o[:, 1] + .5, _d['z0'] + _o[:, 0] + .5; _in = np.zeros(len(_o), bool)
 for c, t in RT:
     if c['mat'] not in ('ortho', 'kawara', 'wafu'): continue
     a, z = t.reshape(-1, 3).min(0), t.reshape(-1, 3).max(0); q = np.nonzero((_ox > a[0]) & (_ox < z[0]) & (_oz > a[2]) & (_oz < z[2]) & ~_in)[0]
     if not len(q): continue
-    dead = set(ck.get((c['file'], c['pos']), [])); live = t[[n_ for n_ in range(len(t)) if n_ not in dead]]; _u, _v = live[:, 1] - live[:, 0], live[:, 2] - live[:, 0]; live = live[np.abs(_u[:, 0] * _v[:, 2] - _u[:, 2] * _v[:, 0]) > .1]
+    dead = set(ck.get((c['file'], c['pos']), [])); live = t[[n_ for n_ in range(len(t)) if n_ not in dead]]; live = live[live[..., 1].max(1) > ht(float(c['origin'][0]), float(c['origin'][2])) - 40]; _u, _v = live[:, 1] - live[:, 0], live[:, 2] - live[:, 0]; live = live[np.abs(_u[:, 0] * _v[:, 2] - _u[:, 2] * _v[:, 0]) > .1]
     for n_ in q:
         x, z_ = _ox[n_], _oz[n_]; A, B_, C_ = live[:, 0], live[:, 1], live[:, 2]; e = lambda p, r_: (r_[:, 0] - p[:, 0]) * (z_ - p[:, 2]) - (r_[:, 2] - p[:, 2]) * (x - p[:, 0]); d1, d2, d3 = e(A, B_), e(B_, C_), e(C_, A)
-        if len(live) and (((d1 >= 0) & (d2 >= 0) & (d3 >= 0)) | ((d1 <= 0) & (d2 <= 0) & (d3 <= 0))).any(): _in[n_] = True
+        h_ = (((d1 >= 0) & (d2 >= 0) & (d3 >= 0)) | ((d1 <= 0) & (d2 <= 0) & (d3 <= 0))) if len(live) else np.zeros(1, bool)
+        if h_.any() and live[h_][..., 1].max() > ht(x, z_) + 1.2: _in[n_] = True
+        if DBG and h_.any() and abs(x - 1066) < 4 and abs(z_ + 236) < 4: print('dbg', x, z_, c['file'], c['pos'], c['mat'], live[h_][..., 1].max(), ht(x, z_))
 print('ほかの建物の中なので開けない', int(_in.sum())); OPEN = {tuple(v) for v in _o[~_in].tolist()}
 OP = []
 for j, k in sorted(OPEN):
