@@ -6192,7 +6192,7 @@ const TownKit = (() => {
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   const st = { gen: 0, build: 0, items: 0, tris: 0, draws: 0, worst: 0 };
   /* ---- 読み込み ---- */
-  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; if(LITE){ NEAR = 11; MID = 52; FAR = 180; } return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); await ShrineKit.init(); sites.shrines = ShrineKit.sites(sites.shrines || []); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); for(const b of sites.bld || []) reserve(b); load("c").then(() => { for(const n of BARE){ const g = G[n]; if(g) G[n + "_"] = Object.assign({}, g, { n: n + "_", P: g.P.filter(p => p.m === "ct").map(p => Object.assign({}, p, { lo: p.hi })) }); } cReady = true; }, e => { cReady = true; console.warn("townkit c", e); }); stopsIndex(); crossIndex(); treesAsk(); koAsk(); await Promise.all([load("a"), laneAsk()]); return ok = true; } catch(e){ console.warn("townkit", e); lost = true; return false; } })(); }
+  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; if(LITE){ NEAR = 11; MID = 52; FAR = 180; } return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); await RoadMap.load(); await ShrineKit.init(); sites.shrines = ShrineKit.sites(sites.shrines || []); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); for(const b of sites.bld || []) reserve(b); load("c").then(() => { for(const n of BARE){ const g = G[n]; if(g) G[n + "_"] = Object.assign({}, g, { n: n + "_", P: g.P.filter(p => p.m === "ct").map(p => Object.assign({}, p, { lo: p.hi })) }); } cReady = true; }, e => { cReady = true; console.warn("townkit c", e); }); stopsIndex(); crossIndex(); treesAsk(); koAsk(); await Promise.all([load("a"), laneAsk()]); return ok = true; } catch(e){ console.warn("townkit", e); lost = true; return false; } })(); }
   let cReady = false, lost = false;
   // 建物を建てる空き地は、ほかの物を置かないよう先に押さえる。車のミッションの駐車場にも使わない
   const BS = { rail: [48, 28], mini: [48, 28], bda: [48, 12], btl: [31, 18], bse: [18, 26], bof: [21, 22], bmi: [28, 13], bcv: [22, 16], gas: [21, 13], bza: [13, 16], bmo: [16, 16], hrw: [18, 10], hap: [20, 10], bpo: [20, 9], bkk: [14, 11], bco: [12, 12], bcr: [12, 12], hsa: [10, 12], hbx: [9, 11], bph: [8, 10], bma: [9, 11], bmb: [9, 11], hnc: [6, 12] };
@@ -6286,7 +6286,8 @@ const TownKit = (() => {
   function drop(bag){ const L = bags.get(bag); if(!L) return; for(const it of L) del(it); bags.delete(bag); for(let i = lamps.length - 1; i >= 0; i--) if(lamps[i][2] === bag) lamps.splice(i, 1); }
   /* ---- 場所の判定 ---- */
   const plat = (x, z) => { for(let q = 0; q < 8; q++) if(nearTramTrack(x + Math.cos(q * 0.7854) * 2.6, z + Math.sin(q * 0.7854) * 2.6)) return true; return false; };   // 電停のホームの上（線路のすぐ脇）
-  const kind = (x, z, y) => Car.kindAt(x, z, y), hAt = (x, z, y) => Car.hAt(x, z, y);
+  // 走行格子（2m 升）は道の縁が粗く、細い道の舗装の一部が「道でない」になる。車道の 1m 升（RoadMap.m1、v327）でも車道なら車道とする
+  const kind = (x, z, y) => { const k = Car.kindAt(x, z, y); return (k === 0 || k === 2) && RoadMap.m1(x, z) ? 1 : k; }, hAt = (x, z, y) => Car.hAt(x, z, y);
   const bridge = (x, z) => { try { return BridgeKit.B.length && BridgeKit.hit(x, x, z, z); } catch(e){ return false; } };
   const roof = (x, z) => { try { return WallDetail.roofH(x, z); } catch(e){ return -Infinity; } };
   const XC = 4, cross = new Map();   // 横断歩道の線（4m の升）
@@ -6384,7 +6385,7 @@ const TownKit = (() => {
     else if(h > 0.90 && wide){ const q = E.at(E.w - 0.5); P(pick(h2, ["bra", "pbo", "pkn"]), q[0], q[1], toRoad, undefined, y, 2); if(h3 < 0.4){ const u = E.at(E.w - 0.4), ux = Math.sin(along) * 1.4, uz = Math.cos(along) * 1.4; P("rcy_", u[0] + ux, u[1] + uz, toRoad, 0.25, y, 2); } }
     else if(h > 0.86 && !small){ const q = E.at(0.35); P(h2 < 0.5 ? "dbw" : "dbo", q[0], q[1], along + Math.PI, 0.15, y, 2, { lane: 1.2 }); }
     if(sites.schools && h3 > 0.86 && siteNear(sites.schools, ...E.at(0), 170)){ const q = E.at(0.35); P(h2 < 0.6 ? "srs" : "srf", q[0], q[1], along + Math.PI, 0.2, y, 2, { lane: 1.2 }); }
-    if(E.w > 1 && h2 > 0.45){ const q = E.at(E.w - 0.08); P(weed(pick(h3, ["td1", "td5", "td8", "td3", "td6"])), q[0], q[1], h * 6.28, 0.1, y, undefined, { soft: true }); }
+    if(E.w > 1 && h2 > 0.45){ const q = E.at(E.w - 0.08); const w = weed(pick(h3, ["td1", "td5", "td8", "td3", "td6"])); P(w, q[0], q[1], h * 6.28, 0.1, y, undefined, { soft: true, c: dry(w) }); }
   }
   const lamps = [], occLamp = (x, z, r) => { for(const p of lamps) if(Math.abs(p[0] - x) < r && Math.abs(p[1] - z) < r) return true; return false; };
   // 歩道の無い細い道の端（家のある所）
@@ -6399,9 +6400,9 @@ const TownKit = (() => {
     else if(h < 0.10) P("hsg", x, z, along + Math.PI, 0.2, y, 0, { lane: 1.5 });
     else if(h < 0.125 && E.w > 2.6) P(pick(h2, ["sca", "scb", "scc", "mca", "mcb"]), ...n(1.3), away + (h3 - 0.5) * 0.5, 0.7, y, 0, { lane: 2.0 });
     else if(h < 0.150 && E.w > 4.6) P(pick(h2, ["kca", "kcb", "kta", "ktb"]), ...n(2.5), h3 < 0.5 ? toRoad : away, 1.9, y, 0, { lane: 2.6, c: h2 < 0.5 ? carCol(h3) : null });
-    else if(h < 0.17) P(pick(h2, ["ddo", "ddw", "dbo", "dbw"]), ...n(0.25), along + Math.PI, 0.1, y, 0, { lane: 1.4 });
+    else if(h < 0.17){ if(!occHit(...n(0.25), 1)) P(pick(h2, ["ddo", "ddw", "dbo", "dbw"]), ...n(0.25), along + Math.PI, 0.1, y, 0, { lane: 1.4 }); }   // 料金の機械や看板のすぐ前には立てない
     else if(h < 0.176) P(pick(h2, ["hwa", "hwb", "hwc"]), ...n(1.4), toRoad, undefined, y, 0);
-    if(h2 > 0.35){ const o = E.w < 6 ? Math.max(0.15, E.w - 0.12) : 0.2, q = E.at(o); P(weed(pick(h3, ["td8", "td3", "td6", "td2", "td1", "td4", "td5", "td7"])), q[0], q[1], h * 6.28, 0.1, y, 0, { soft: true, lane: 1.3 }); }
+    if(h2 > 0.35){ const o = E.w < 6 ? Math.max(0.15, E.w - 0.12) : 0.2, q = E.at(o); const w = weed(pick(h3, ["td8", "td3", "td6", "td2", "td1", "td4", "td5", "td7"])); P(w, q[0], q[1], h * 6.28, 0.1, y, 0, { soft: true, lane: 1.3, c: dry(w) }); }
     if(E.w > 7 && h3 > 0.72){ const q = E.at(0.8 + 2 * h2); const gn = weed(pick(h, ["gr6", "gr3", "gr4", "gr2", "gr6", "fe1", "gr5", "gr1"])); P(gn, q[0], q[1], h * 6.28, 0.3, y, 0, { soft: true, c: dry(gn), s: 0.7 + 0.4 * h2 }); }
     if(sites.schools && h3 > 0.93 && siteNear(sites.schools, x, z, 170)) P(pick(h2, ["srs", "srf", "srm"]), ...n(0.3), along + Math.PI, 0.18, y, 0, { lane: 1.4 });
   }
@@ -6435,7 +6436,7 @@ const TownKit = (() => {
   const tree = (n, k) => { const [m, c] = leaf(n); return [m, 2.2, null, { trunk: true, soft: true, s: k, c }]; };
   // 草: 穂の出る草とイネ科の草は、冬は枯れ草。葉を地面に広げて冬を越す草（タンポポ td1・オオバコ td5）はそのまま。ススキの穂は 9 月〜2 月
   const weed = n => M(11.9, 3.7) && /^td[34678]$/.test(n) ? "td2" : n === "td2" && !M(10.8, 4.2) ? "td8" : n === "gr4" && !M(9.2, 2.9) ? "gr3" : n === "bom" && M(11.9, 4) ? "bop" : n;
-  const dry = n => M(11.9, 3.7) ? /^gr[135]$/.test(n) ? [1, 0.76, 0.55] : n === "gr4" ? [1, 0.88, 0.72] : null : null;   // 冬は、葉の長い草（ガマ・ススキ・アシ）を枯れ色に寄せる
+  const dry = n => n === "td2" ? [0.64, 0.74, 0.8] : /^td/.test(n) ? [0.92, 0.8, 1.15] : M(11.9, 3.7) ? /^gr[135]$/.test(n) ? [1, 0.76, 0.55] : n === "gr4" ? [1, 0.88, 0.72] : null : null;   // 冬は、葉の長い草（ガマ・ススキ・アシ）を枯れ色に寄せる
   // 花壇の花: [名前, 咲く時期, 大きさ, 株の間]。冬〜春の小さい白い花（ノースポールの代わりに小さくしたデイジー）は 11 月末から
   const FL = [["fl2", 11.8, 5.3, 0.6, 0.3], ["fl6", 3.9, 4.95, 0.95, 0.24], ["fl4", 4.6, 6.1, 0.85, 0.27], ["fl2", 5.3, 7, 0.95, 0.28], ["fl3", 5.8, 7.7, 0.75, 0.42], ["fl1", 6.4, 10.4, 0.9, 0.29], ["fl5", 7.2, 8.95, 0.9, 0.4], ["fl2", 10.2, 11.8, 0.85, 0.28]].filter(f => M(f[1], f[2]));
   /* 花壇: 石の縁と土（bdf 3.2 × 1.5m、土の高さ 0.12m）に、前後の列で 1〜2 種類を植える */
