@@ -26733,7 +26733,7 @@ const TT = (() => {
   $("ttp-x").addEventListener("click", () => setOpen(false));
   { for(const id of ["tt-btn","tt-btn2","tt-btn3"]) $(id)?.addEventListener("click",toggle); }
   document.addEventListener("keydown", (e) => { if(e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing()) return; if((e.key === "i" || e.key === "I") && Clock.inSession() && S.mode!=="walk") toggle(); });
-  Clock.onShift((d) => { Dia.shift(d); Bus.bdShift(d); });
+  Clock.onShift((d) => { Dia.shift(d); Bus.bdShift(d); Walk.busShift(d); });
   return { toggle, setOpen, tick, render, fillFinish, model, get open(){ return open; } };
 })();
 
@@ -29772,7 +29772,7 @@ const Walk=(()=>{
   function* buildServicesSteps(){
     RailGuard.sync("walk",[]);RailGuard.sync("jr",[]);RailGuard.sync("player",[]);trackCells=null;
     // v328: 両備・岡電・中鉄は時刻表（GTFS）どおりに BW が走らせる。時刻の公開データが無い宇野バスだけ、これまでどおり間隔で走らせる
-    if(BusTT.ready){ BW=BusLive({services,W,riders,bound,camera,scene,furnishWalkBus,seatPeople,place,leaveCar,deck,havePole:Bus.havePole,makePole:Bus.makePole}); BW.exitSig={g:223,ph:0}; window.__BW=BW; }
+    if(BusTT.ready){ BW=BusLive({services,W,riders,bound,camera,scene,furnishWalkBus,seatPeople,place,leaveCar,deck,havePole:Bus.havePole,makePole:Bus.makePole,busWheelPose}); BW.exitSig={g:223,ph:0}; window.__BW=BW; }
     if(Bus.data?.stops?.length){
       /* v93: 西大寺線（往路）に加えて、各社の系統（往復）を走らせる。始めに全部が始発に並ばないよう、系統ごとに途中から走らせておく */
       const list=BW?Bus.routes.filter(r=>r.op==="uno"):Bus.routes; let bi=0;   // 全方向を運行し、軽さ3・4では近づくまで車体・内装を作らない
@@ -30742,7 +30742,10 @@ const Walk=(()=>{
     if((standChk-=dt)>0) return; standChk=1;
     if(W.car || W.taxi || TX.phase==="call") return;
     const P=Nav.POI; if(!P || !P.taxi) return;
-    if(TX.c){ if(TX.stand && !W.taxi && Math.hypot(TX.stand.x-W.x,TX.stand.z-W.z)>110) txDrop(); return; }
+    if(TX.c){ if(TX.stand && !W.taxi && Math.hypot(TX.stand.x-W.x,TX.stand.z-W.z)>110) txDrop();
+      // v328: 車線の上で客を待つタクシーの後ろで路線バスが動けなくなっていた。バスがつかえたら、近くに自分がいない限り場所をあける
+      else if(TX.stand && !W.taxi && Math.hypot(TX.c.x-W.x,TX.c.z-W.z)>14 && services.some(l=>l.kind==="bus"&&!l.done&&l.dwell<=0&&l.v<0.4&&Math.hypot(l.pose.x-TX.c.x,l.pose.z-TX.c.z)<18&&(TX.c.x-l.pose.x)*l.dir.x+(TX.c.z-l.pose.z)*l.dir.z>0)){ TX.standFail=TX.stand.name; TX.standFailT=S.t+90; txDrop(); }
+      return; }
     for(const t of P.taxi){ const d=Math.hypot(t[0]-W.x,t[1]-W.z); if(d<75){ if(TX.standFail===t[2] && TX.standFailT>S.t) return; if(!standTaxi({x:t[0],z:t[1],name:t[2],d},false)){ TX.standFail=t[2]; TX.standFailT=S.t+20; } return; } }
   }
   /* v98: どこでも呼べる。乗り場では待っているタクシーへ歩いて行けば乗れる（乗り場に近づくと 1 台待たせておく）。
@@ -31138,7 +31141,7 @@ const Walk=(()=>{
     }else{
       let gap=stop.exit?(line.bw?Math.max(0,stop.arc-line.travel):1e9):Math.min(stop.arc-line.travel,tramClearance(line));
       if(line.kind==="jr") gap=Math.min(gap,jwGap(line));
-      if(line.bw) gap=Math.min(gap,BW.gap(line));   // v328: 前のバスがのりばに居る間は、広場の入口で待つ
+      if(line.bw) gap=Math.min(gap,BW.gap(line),BW.clear(line,4+line.v*2.6));   // v328: 前のバスがのりばに居る間は、広場の入口で待つ
       if(isRail(line))gap=Math.min(gap,RailGuard.approach(railLine(line),Math.min(5200,20+line.v*line.v/2+line.v*3),2));
       for(const sg of line.signals){
         const distance=(sg.stop??sg.s)-line.travel;
@@ -31154,7 +31157,7 @@ const Walk=(()=>{
         const clearance=(line.kind==="bus"?1.1:0.8);
         for(let d=clearance;d<Math.min(gap,4+line.v*2.6);d+=1.3){
           pathPt(line.path,line.travel+d,probe);
-          const hit=Obs.hit(probe.x,probe.z,line.kind==="bus"?0.82:0.92,line,o=>o.walkService && (line.kind===o.kind && line.dir.x*o.dir.x+line.dir.z*o.dir.z< -0.6),probe.y);
+          const hit=Obs.hit(probe.x,probe.z,line.kind==="bus"?0.82:0.92,line,o=>o.walkService && (line.bw&&o.bw || line.kind===o.kind && line.dir.x*o.dir.x+line.dir.z*o.dir.z< -0.6),probe.y);
           if(hit){gap=Math.min(gap,d-clearance);break;}
         }
       }
@@ -31857,7 +31860,7 @@ const Walk=(()=>{
     if(on){ Snd.walkRail(0,[]); Snd.walkSound(0,null); if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
     else { ui.hidden=false; document.body.classList.add("walk-active"); W.camY=NaN; updateCam(0.016); refresh(true); } }
   const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
-  return {life:lifeApi,startWide,get wide(){return wideSession;},start,steps:startSteps,stationSteps,trafficSteps:()=>jwUpdateSteps(0),trafficRefreshSteps:function*(){if(!JW.ready)return;jwReset(true);JW.lastNow=null;JW.t=0;yield* jwUpdateSteps(0);},tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
+  return {life:lifeApi,busShift(d){ if(BW&&W.active) BW.shift(d); },startWide,get wide(){return wideSession;},start,steps:startSteps,stationSteps,trafficSteps:()=>jwUpdateSteps(0),trafficRefreshSteps:function*(){if(!JW.ready)return;jwReset(true);JW.lastNow=null;JW.t=0;yield* jwUpdateSteps(0);},tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
     stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },platBeside(x,z,y){ try { return Station.platBeside(x,z,y); } catch(e){ return null; } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 

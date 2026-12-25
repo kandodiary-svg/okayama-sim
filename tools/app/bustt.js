@@ -101,19 +101,20 @@ const BusTT = (() => {
   /* 系統の形 p（data/bus_tt.json の pats）を、ひと続きの通り道にする。戻り値: P 点, V 制限速度, R 後ろの軸（広場の中だけ、他は null）, stops 停留所の位置, sig 信号の停止線
      広場ののりばで始まる便は回送の入り、終わる便は回送の出が前後に付く */
   const cacheP=new Map();
-  function pathOf(pi){ let r=cacheP.get(pi); if(r) return r; const p=D.pats[pi], st=p.s.map(i=>D.stops[i]), legs=p.l.map(([l,a,b])=>({a,b,...assemble(D.legs[l])})), P=[],V=[],R=[],sig=[],stops=new Array(st.length); let dhIn=0, dhOut=0;
+  // alt: 終点ののりばがふさがっている時に、代わりに着ける番号
+  function pathOf(pi,alt){ const key=alt?pi+"|"+alt:pi; let r=cacheP.get(key); if(r) return r; const p=D.pats[pi], st=p.s.map(i=>D.stops[i]), legs=p.l.map(([l,a,b])=>({a,b,...assemble(D.legs[l])})), P=[],V=[],R=[],sig=[],stops=new Array(st.length); let dhIn=0, dhOut=0;
     const add=(Q,v,rr)=>{ for(let i=0;i<Q.length;i++){ if(P.length&&hyp(Q[i][0]-P[P.length-1][0],Q[i][2]-P[P.length-1][2])<0.02) continue; P.push(Q[i]); V.push(Array.isArray(v)?v[i]:v); R.push(rr?rr[i]:null); } };
     const plaza=(k,before,after,i)=>{ const e=before?{p:[before.P.at(-1)[0],before.P.at(-1)[2]],h:dirOf(before.P,1),y:before.P.at(-1)[1]}:null, x=after?{p:[after.P[0][0],after.P[0][2]],h:dirOf(after.P,0),y:after.P[0][1]}:null, g=BusPlaza.build(k,e,x), y0=e?e.y:3.7, y1=x?x.y:y0, n=g.F.length;
       const F=g.F.map((q,j)=>[q[0],y0+(y1-y0)*j/n,q[1]]); const from=P.length; add(F,18,g.R); const q=F[g.si]; stops[i]={i,q,k}; };
     const dh=(l,out)=>{ const a=assemble(D.legs[l]), S=arcs(a.P), L=S.at(-1); if(out){ let n=1; while(n<S.length-1&&S[n]<D.dh.len) n++; return {P:a.P.slice(0,n+1),V:a.V.slice(0,n+1),sig:a.sig.filter(s=>a.P.slice(0,n+1).some(q=>hyp(q[0]-s.q[0],q[2]-s.q[2])<9))}; } let n=0; while(n<S.length-2&&L-S[n+1]>D.dh.len) n++; return {P:a.P.slice(n),V:a.V.slice(n),sig:a.sig.filter(s=>a.P.slice(n).some(q=>hyp(q[0]-s.q[0],q[2]-s.q[2])<9))}; };
-    const stand=i=>st[i][2];
+    const stand=i=>alt&&i===st.length-1?alt:st[i][2];
     if(stand(0)){ const d=dh(D.dh.in,false); add(d.P,d.V); sig.push(...d.sig); plaza(stand(0),d,legs[0],0); }
     legs.forEach((l,n)=>{ add(l.P,l.V); sig.push(...l.sig); if(stand(l.b)){ const nx=legs[n+1]||dh(D.dh.out,true); plaza(stand(l.b),l,nx,l.b); if(!legs[n+1]){ add(nx.P,nx.V); sig.push(...nx.sig); } } });
     const S=arcs(P); let lo=0; r={P,V,R,S,stops,sig:[],len:S.at(-1)};
     for(let i=0;i<st.length;i++){ let s; if(stops[i]&&stops[i].q){ let b=1e9; for(let j=0;j<P.length;j++) if(S[j]>=lo&&R[j]){ const d=hyp(P[j][0]-stops[i].q[0],P[j][2]-stops[i].q[2]); if(d<b-1e-3&&d<0.6){ b=d; s=S[j]; } if(b<0.02) break; } s=(s??lo); stops[i]={s,d:0,stand:stops[i].k}; }
       else { const nxI=st.findIndex((q,j)=>j>i&&q[2]), nm=st[i+1]; const hi=lo+ (i?hyp(st[i][3]-st[i-1][3],st[i][4]-st[i-1][4]):60)*2.4+450; const q=project(P,S,st[i][3],st[i][4],lo+(i?6:0),hi); s=q.s; stops[i]={s,d:q.d,stand:0}; } lo=s; }
     let ls=-9; for(const g of sig){ const q=project(P,S,g.q[0],g.q[2],Math.max(0,ls),1e9); if(q.d<3&&q.s>ls+1){ r.sig.push({s:q.s,stop:q.s,g:g.g,ph:g.ph}); ls=q.s; } }
-    cacheP.set(pi,r); if(cacheP.size>80) cacheP.delete(cacheP.keys().next().value); return r; }
+    cacheP.set(key,r); if(cacheP.size>80) cacheP.delete(cacheP.keys().next().value); return r; }
   /* ---- 読み込み ---- */
   function load(){ return loading||(loading=(async()=>{ const get=async(f,b)=>{ for(let k=0;;k++){ try{ const r=await fetch(f); if(!r.ok) throw new Error(f+" "+r.status); return b?new Uint8Array(await r.arrayBuffer()):await r.json(); }catch(e){ if(k>=2) throw e; await new Promise(q=>setTimeout(q,600*(k+1))); } } };
       const [tt,z]=await Promise.all([get("data/bus_tt.json"),get("data/bus_net.bin",true)]), raw=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
