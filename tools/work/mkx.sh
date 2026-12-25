@@ -8,12 +8,13 @@ node --check $A/app.js
 node --check $A/stakit.js
 node --check $A/gatekit.js
 node --check $A/townkit.js
+node --check $A/navroad.js && node --check $A/carnav.js   # v330: 車のナビ（道探し・案内）
 node --check $A/life.js && node --check $A/lifestore.js
 # v253: life.js（「岡山で生活」）は app.js の囲み（(function(){ "use strict";）の中、最初に入れる（Walk・camera などを同じ範囲で使うため）
 head -n 2 $A/app.js | grep -q '^"use strict";$' || { echo "app.js の 2 行目が \"use strict\"; ではない"; exit 1; }
 node --check $A/okaui.js
 # v275: okaui.js（画面の配置係、独立した囲み）は最後に
-{ cat $A/vehicles.js $A/stakit.js $A/gatekit.js; head -n 2 $A/app.js; cat $A/lifestore.js $A/life.js $A/townkit.js; tail -n +3 $A/app.js; cat $A/okaui.js; } > $O/okaden.js
+{ cat $A/vehicles.js $A/stakit.js $A/gatekit.js; head -n 2 $A/app.js; cat $A/lifestore.js $A/life.js $A/townkit.js $A/navroad.js $A/carnav.js; tail -n +3 $A/app.js; cat $A/okaui.js; } > $O/okaden.js
 H=$(md5sum $O/okaden.js | cut -c1-10)
 # v222: 英語版の辞書と置き換え（英語を選んだ時だけ読む）。辞書は app/i18n/en.json、置き換えは app/i18n/core.js
 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' $A/i18n/en.json

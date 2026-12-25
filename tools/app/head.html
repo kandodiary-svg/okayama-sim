@@ -248,9 +248,9 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
 
 
 
-.navi{ position:fixed; right:12px; top:calc(62px + env(safe-area-inset-top,0px)); width:220px; z-index:11; display:none; pointer-events:none; }
+.navi{ position:fixed; right:12px; top:calc(62px + env(safe-area-inset-top,0px)); width:250px; z-index:11; display:none; pointer-events:none; }
 .navi.on{ display:block; }
-.navi canvas{ width:220px; height:220px; border-radius:50%; border:2px solid rgba(170,190,215,.95); box-shadow:0 4px 16px rgba(0,0,0,.55); background:#cfcab8; display:block; pointer-events:auto; }
+.navi canvas{ width:250px; height:250px; border-radius:16px; border:1px solid rgba(255,255,255,.35); box-sizing:border-box; box-shadow:0 4px 16px rgba(0,0,0,.55); background:#cfcab8; display:block; pointer-events:auto; }
 .navi-bar{ position:absolute; left:-4px; top:84px; display:flex; flex-direction:column; gap:4px; pointer-events:auto; }
 .navi-bar button{ width:30px; height:30px; border-radius:6px; border:1px solid var(--line); background:rgba(14,20,29,.9); color:var(--cream); font-size:16px; font-weight:700; font-family:inherit; cursor:pointer; line-height:1; }
 .navi-bar button.on{ background:#3a2f18; color:var(--amber); border-color:var(--amber); }
@@ -1086,7 +1086,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
 <div class="locchip" id="locchip"></div>
 <div id="fade" class="fade"><div id="fade-text"></div></div>
 <!-- CAR UI -->
-<div class="navi" id="navi"><canvas id="navi-cv" width="440" height="440"></canvas>
+<div class="navi" id="navi"><canvas id="navi-cv" width="500" height="500"></canvas>
   <div class="navi-bar"><button type="button" id="navi-zi" title="拡大（]）">＋</button><button type="button" id="navi-zo" title="縮小（[）">－</button><button type="button" id="navi-rot" title="進行方向を上／北を上">⌖</button></div>
   <div class="navi-info"><div id="navi-rd"></div><div id="navi-ll"></div></div></div>
 <div class="carui" id="carui">
