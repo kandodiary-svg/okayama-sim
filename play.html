@@ -489,6 +489,13 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
 .qtoast{ position:fixed; z-index:13; left:50%; top:calc(104px + env(safe-area-inset-top,0px)); transform:translate(-50%,-8px); max-width:min(560px, calc(100% - 24px)); padding:9px 18px; border-radius:22px; font-size:14px; font-weight:700; text-align:center;
   background:rgba(14,20,29,.92); border:1px solid var(--line); color:var(--cream); opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; }
 .qtoast.on{ opacity:1; transform:translate(-50%,0); } .qtoast.good{ border-color:#7dff9a; color:#c9ffd6; } .qtoast.bad{ border-color:#ff8a5c; color:#ffd0bd; } .qtoast.load{ border-color:#35d0ff; color:#c9f2ff; }
+/* v341: ミッションに要るデータを待つ間の板 */
+.qwait{ position:fixed; z-index:13; left:50%; top:calc(104px + env(safe-area-inset-top,0px)); transform:translateX(-50%); width:min(380px, calc(100% - 24px)); display:none; padding:12px 16px 13px; border-radius:10px; text-align:center;
+  background:rgba(14,20,29,.93); border:1px solid #35d0ff; color:var(--cream); box-shadow:0 10px 30px rgba(0,0,0,.45); }
+.qwait.on{ display:block; } .qwait.bad{ border-color:#ff8a5c; } .qwait b{ font-size:15px; } .qwait p{ margin:5px 0 0; font-size:13px; line-height:1.6; color:#d5dde7; }
+.qwait .qbar i{ width:34%; animation:qwRun 1.3s ease-in-out infinite; } .qwait.stop .qbar{ display:none; }
+@keyframes qwRun{ 0%{ transform:translateX(-100%); } 100%{ transform:translateX(300%); } } @media (prefers-reduced-motion: reduce){ .qwait .qbar i{ animation:none; width:100%; opacity:.5; } }
+.qw-b{ display:flex; justify-content:center; gap:10px; margin-top:10px; } .qw-b button{ font-family:inherit; font-size:13px; padding:7px 16px; border-radius:6px; border:1px solid var(--line); background:#1d2836; color:var(--cream); cursor:pointer; } .qw-b button:hover{ border-color:var(--amber); color:var(--amber); }
 /* v41.15: 岡山めぐり（スタンプ）・お客さんの会話 */
 .iconbtn.stbtn, .iconbtn.ttfbtn, .iconbtn.hlbtn{ width:auto; padding:0 11px; font-size:12.5px; white-space:nowrap; } .iconbtn.stbtn small, .iconbtn.ttfbtn small, .iconbtn.hlbtn small{ opacity:.55; margin-left:5px; font-size:10.5px; }   /* 点検: 「時刻表検索」のボタンは幅 38px のままで文字が隣の「時刻表」に重なっていた */
 .stpop{ position:fixed; z-index:14; left:50%; top:calc(96px + env(safe-area-inset-top,0px)); transform:translate(-50%,-14px) scale(.96); width:min(400px, calc(100% - 24px)); display:flex; gap:16px; align-items:center; padding:14px 20px 14px 16px; border-radius:10px;
@@ -1715,5 +1722,5 @@ html body.life-indoor .locchip{ display:none!important; }
 @media (prefers-reduced-motion:reduce){ html body #life-toast, html body #life-fade{ transition:none; } }
 </style>
 <script>window.OKA_PAGE="play";</script>
-<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=b6209c8e98"><\/script>')</script>
-<script src="okaden.js?v=15ab419cc1"></script>
+<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=0193bcc6ab"><\/script>')</script>
+<script src="okaden.js?v=ec495baf2c"></script>

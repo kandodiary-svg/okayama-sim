@@ -5539,6 +5539,7 @@ async function loadAll(){
      軽さ 3 以上: JR の列車・ダイヤ（JR・徒歩モード以外）。軽さ 4: 路面電車・徒歩モードの車の流れ（v212: 徒歩も）、徒歩以外の歩行者 */
   const SKIP = { jr: (LITE_LV >= 3 && !["jr", "walk"].includes(PMODE)), traffic: LITE_LV >= 4 && ["tram", "walk"].includes(PMODE), peds: LITE_LV >= 4 && PMODE !== "walk" };   // 徒歩は軽さ4でもJRの時刻表・運行を維持する
   if(SKIP.jr || SKIP.traffic || SKIP.peds) console.log("lite skip", JSON.stringify(SKIP));
+  if(PAGE === "play" && PMODE === "car") NavRoad.prefetch();   // v341
   const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json"+(PAGE_VERSION ? "?v="+PAGE_VERSION : "")).catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
   // v16: "@" の付いたファイル（建物・植生のタイル）は Stream が近くの分だけ読み込む。それ以外は最初に全部読む
   const core = Object.entries(sc.files).filter(([k])=>!k.includes("@") && (NEED.hmax || k !== "hmax"));   // v46: 屋上の高さ（hmax）はヘリだけ
@@ -5611,6 +5612,7 @@ async function loadAll(){
   try { const [bj, pj] = await Promise.all([JP.bus, JP.places]);
     Loc.init(pj, tj); if(bj) Bus.init(bj); const br = await JP.busRoutes; if(br && br.routes) Bus.setRoutes(br.routes); } catch(e){ console.warn("bus/places", e); }
   if(tj){ for(const l of tj.lanes) l.p=null; for(const c of tj.conns) c.p=null; tj.PTS=null; }   // v29: 車線の形は Traffic・Loc の中に作り終えたので、元の JSON の点は捨てる（メモリ）
+  if(PAGE === "play" && PMODE === "car") await Promise.race([NavRoad.load(), _sleep(3000)]);   // v341: 道の地図は、車のモードなら読み込み画面の間に組み立てる（車線・信号ができた後。0.3 秒ほど）。届いていなければ 3 秒で先へ進み、続きは裏で
   buildRoutePicker(); setupRoute(S.key, true);
   for(const k of Object.keys(bufs)) delete bufs[k];   // v194: loadAll の中の関数（後で走るもの）が bufs を抱えたままで、電線・線路などの元のファイル（約 27MB）が残っていた
   S._bufs = null;   // v80: 読み込んだ元のファイル（地面・電線など）への参照を手放す（使う所は自分で持っている）
@@ -21529,6 +21531,9 @@ function uiNotice(msg){ let el=$("ui-notice"); if(!el){ el=document.createElemen
     el.style.cssText="position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:70;max-width:min(440px,calc(100% - 32px));padding:16px 20px;border-radius:12px;background:#1b2421f2;border:1px solid #ffffff30;color:#f4ecd8;font-size:14px;line-height:1.6;text-align:center;cursor:pointer;box-shadow:0 10px 30px #0008";
     el.addEventListener("click",()=>{ el.style.display="none"; }); document.body.appendChild(el); }
   el.textContent=msg+"（タップで閉じる）"; el.style.display="block"; }
+/* v341: 始める時に要るデータが無かった。モードのページ（play.html）ではメニューも運転の画面も出ないまま止まっていたので、
+   1 回は自動で読み込み直し、それでも駄目なら「再読み込み」のボタンを出す（起動の失敗と同じ扱い）。メニューのページでは今まで通りの知らせ */
+function startFail(msg,more){ if(PAGE==="play") Boot.fail(msg,null,true); else uiNotice(msg+(more||"")); }
 // v92: 前回の選択に戻す（路線・種類・時刻・車両）
 function restoreJRPick(o){ if(!o || !JRSEL) return; const w=$("jr-routes"); if(!w) return;
   if(o.t!=null) JRSEL.wantT=o.t; if(o.typ) JRSEL.wantTyp=o.typ;
@@ -21537,13 +21542,13 @@ function restoreJRPick(o){ if(!o || !JRSEL) return; const w=$("jr-routes"); if(!
 function beginJR(){
   const west=PAGE==="play"?JRWest.selection():JRSEL?.west;
   if(west){ beginJRWest(west); return; }
-  if(!JRSEL || !JRSEL.def){ uiNotice("JR の線路データを読み込めませんでした。ページを読み込み直してください。"); return; }
+  if(!JRSEL || !JRSEL.def){ startFail("JR の線路データを読み込めませんでした。","ページを読み込み直してください。"); return; }
   Clock.reset(); const def=JRSEL.def, vk=JRSEL.vkey, dp=JRSEL.dep;
   const branch=def.branch||(dp&&departureCorridor(dp));
   const longDef=branch?(def.branch?def:corridorDefs().find(q=>q.branch===branch&&!q.inward)):null;
   const destination=dp?.sub==="inaba"?"上郡":dp?.dest;
   let r=longDef?buildCorridor(longDef,vk,dp,destination||longDef.to):null;
-  if(!r && def.branch){ uiNotice("この区間の線路データを読み込めませんでした。"); return; }
+  if(!r && def.branch){ startFail("この区間の線路データを読み込めませんでした。"); return; }
   if(!r) r=JR.buildRoute(def,vk);
   const key=r.corridor?"jr_corridor_"+branch+(r.corridor.inward?"_in":"_out"):def.key;
   /* v92: 時刻表の列車を選んだときは、その列車の停車駅だけに止まり（特急・快速は通過）、時計を岡山の発車の 30 秒前に合わせる */
@@ -21582,7 +21587,7 @@ async function beginJRWest(pick){
     const vk=VEHICLES[pick.vk]?.jr&&!VEHICLES[pick.vk].hs?pick.vk:(await JRWest.defaultVehicle(pick));
     const r=await JRWest.prepare(pick,vk);
     Clock.reset(); startJRRoute(r,r.key,vk);
-  }catch(err){console.warn("JR West",err);uiNotice("この広域区間の線路データを読み込めませんでした。");}
+  }catch(err){console.warn("JR West",err);startFail("この広域区間の線路データを読み込めませんでした。");}
   finally{westStarting=false;btn.disabled=false;lab.textContent=old;}
 }
 async function turnBackWest(){
@@ -21644,7 +21649,7 @@ const truckDV = (drv) => { if(!TRUCK) return; TRUCK.userData.hiU.update(Car.C); 
 function placeCar(){ Car.start(); const sp = Traffic.ready ? Traffic.startPose(40, -12, 1, 0) : null; if(sp){ Car.C.x=sp.x; Car.C.z=sp.z; Car.C.yaw=sp.yaw; Car.C.h=Car.hAt(sp.x, sp.z); } }
 function beginBus(){
   leaveJR(); Clock.reset();
-  if(!Bus.data){ uiNotice("バスの経路データを読み込めませんでした。ページを読み込み直してください。"); return; }
+  if(!Bus.data){ startFail("バスの経路データを読み込めませんでした。","ページを読み込み直してください。"); return; }
   S.mode="bus"; S.running=false; $("menu").style.display="none"; $("ui").classList.remove("on"); $("carui").classList.add("on");
   { const br=new URLSearchParams(location.search).get("br")||S.busKey; if(br) Bus.select(br); }
   $("car-mode-lbl").textContent=(Bus.data.name||"両備バス 西大寺線")+"（"+Bus.data.dest+"行き）"; $("finish-overlay").classList.remove("on");
@@ -25923,7 +25928,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
   /* ---- 営業の開始・終了 ---- */
   function begin(d0){
     dom(); Rules.reset();
-    if(!Nav.POI || !Traffic.ready || !(NavRoad.ready || NavRoad.failed)){ NavRoad.load(); const q = document.getElementById("qtoast"); if(q){ q.textContent = "地点データを読み込み中です。少し待ってからもう一度お試しください"; q.className = "qtoast on bad"; } return false; }
+    if(!Nav.POI || !Traffic.ready) return false;   // 読み込みが済むのを待つのは Quest.begin（v341: 以前はここで「もう一度お試しください」と出して終わり、始め直す方法が無かった）
     clean3d(); Object.assign(T, { on: true, st: "cruise", t: 0, money: 0, tips: 0, rides: 0, cancels: 0, passed: 0, full: 0, empty: 0, rateSum: 0, rateN: 0, goalHit: false, call: null, offer: null, ride: null, hold: 0, payT: 0, near: null, nearT: 0, hudT: 0, summary: false, pending: false, walkers: [], stands: [] });
     T.def = d0; Nav.clear();
     setupStands();
@@ -25968,7 +25973,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
     const rt = f("qf-retry"), nw = f("qf-new"); if(rt) rt.firstElementChild.textContent = "もう一度営業する"; if(nw) nw.style.display = "none";
     f("qfin").classList.add("on"); Snd.blip("done");
   }
-  function again(){ const d = T.def; document.getElementById("qfin").classList.remove("on"); const kk = document.querySelector("#qfin .kicker"); if(kk) kk.textContent = "MISSION COMPLETE"; T.summary = false; T.pending = false; if(d) begin(d); }
+  function again(){ const d = T.def; document.getElementById("qfin").classList.remove("on"); const kk = document.querySelector("#qfin .kicker"); if(kk) kk.textContent = "MISSION COMPLETE"; T.summary = false; T.pending = false; if(d) Quest.begin(d.id); }
 
   /* ---- 毎フレーム ---- */
   function tick(dt){
@@ -26211,14 +26216,14 @@ const Quest = (() => {
   /* ---- v41.8: 自動生成ミッション（配送センター・駐車場・路地・家の前）----
      data/missions.json は tools/pipeline/mission_sites.py が、土地利用・建物・道路網から検出した「それらしい場所」。実在の配送センター・駐車場ではない。
      開始のたびに 駐車場（出発）→ 配送センター（積み込み）→ 路地・家の前（配達）を組み合わせる。同じ組み合わせにならないよう、毎回乱数で選ぶ（もう一度は同じ内容）。 */
-  let SITES = null;
+  let SITES = null, sitesDone = false;   // sitesDone: 読み込みが終わった（失敗も含む。失敗なら決まったコースで始める）
   getJSON("data/missions.json").then((j) => {
     SITES = { towns: j.towns,
       drop: j.drop.map((a) => ({ x: a[0], z: a[1], yaw: a[2], typ: a[3], town: a[4], rw: a[5] / 10, side: a[6], y: a[7] })),
       depot: j.depot.map((a) => ({ bx: a[0], bz: a[1], ux: a[2], uz: a[3], dx: a[4], dz: a[5], gx: a[6], gz: a[7], town: a[8], y: a[10] })),
       park: j.park.map((a) => ({ x: a[0], z: a[1], yaw: a[2], gx: a[3], gz: a[4], town: a[5], r: a[6], y: a[8] })),
       heli: j.heli.map((a) => ({ x: a[0], z: a[1], r: a[2], town: a[3], y: a[4] })) };
-  }).catch(() => { SITES = null; });
+  }).catch(() => { SITES = null; }).then(() => { sitesDone = true; });
   const KJ = "〇一二三四五六七八九";
   const town = (i) => { const n = (SITES && SITES.towns[i]) || "住宅街"; const m = /^(.*\D)(\d)$/.exec(n); return m ? m[1] + KJ[+m[2]] + "丁目" : n; };   // 「津島東4」→「津島東四丁目」
   function rngOf(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -26471,8 +26476,52 @@ const Quest = (() => {
     }
     return d0.stops;
   }
+  /* v341: 始めるのに要る物がまだ読めていない時は、板を出して待ち、そろったら自動で始める。
+     v336 で道の地図（navroad.bin）を「車で走り始めてから読む」ようにしたため、起動の直後に 1 回だけ始めるタクシー営業は必ず間に合わず、
+     「少し待ってからもう一度お試しください」のまま始まらなかった（始め直すボタンも無い）。
+     待つのをやめる時: 本人が「やめる」、メニューへ戻る、別の乗り物に変える（どれも end() か S.mode で分かる） */
+  const SOFT = 8000;      // 無くても始められる物（道の地図・配達先の一覧）を待つ長さ
+  const hold = { d: null, seed: undefined, t0: 0, tm: 0 };
+  function lack(d0, ms){   // 足りない物（無ければ ""）
+    if(d0.shift){
+      if(!Traffic.ready) return "lanes";      // 車線は起動の時にだけ読む。ここで無ければ読み込みに失敗している
+      if(!(NavRoad.ready || NavRoad.failed)) NavRoad.load();
+      if(!Nav.POI) return "poi";
+      return NavRoad.ready || NavRoad.failed || ms > SOFT ? "" : "road";      // 道の地図が遅い時は、車線のつながりで案内する形で先に始める
+    }
+    return d0.gen && !sitesDone && ms <= SOFT ? "sites" : "";
+  }
+  function unhold(){ if(!hold.d) return; hold.d = null; clearInterval(hold.tm); const w = el("qwait"); if(w) w.classList.remove("on"); }
+  function holdOn(d0, seed){ unhold(); hold.d = d0; hold.seed = seed; hold.t0 = performance.now(); hold.tm = setInterval(holdTick, 150); holdTick(); }
+  function holdTick(){
+    const d0 = hold.d; if(!d0) return;
+    if(S.mode !== d0.mode){ unhold(); return; }
+    const ms = performance.now() - hold.t0, l = lack(d0, ms);
+    if(l){ if(ms > 400 || l === "lanes") holdCard(d0, l, ms); return; }
+    if(Pause.on) return;      // 一時停止の画面の後ろでは始めない（再開したら始まる）
+    const sd = hold.seed; unhold(); start(d0, sd);
+  }
+  function holdCard(d0, l, ms){
+    let w = el("qwait");
+    if(!w){ w = document.createElement("section"); w.id = "qwait"; w.className = "qwait"; w.setAttribute("role", "status");
+      w.innerHTML = '<b id="qw-ttl"></b><p id="qw-txt"></p><div class="qbar"><i></i></div><div class="qw-b"><button type="button" id="qw-go"></button><button type="button" id="qw-no">やめる</button></div>';
+      document.body.appendChild(w);
+      el("qw-no").addEventListener("click", () => { const t = hold.d && (hold.d.shift || hold.d.id === "car_taxi"); end(); if(t) Car.setTaxi(""); });      // 営業をやめた時と同じく、自分の車に戻す
+      el("qw-go").addEventListener("click", () => { if(hold.d && lack(hold.d, 0) === "lanes") location.reload(); else Nav.reloadPOI(); }); }
+    const bad = l === "lanes" || (l === "poi" && Nav.poiFails > 0), set = (id, t) => { const e = el(id); if(e.textContent !== t) e.textContent = t; };
+    set("qw-ttl", d0.name + (l === "lanes" ? "を始められません" : "の準備中"));
+    set("qw-txt", l === "lanes" ? "車線のデータを読み込めませんでした。通信を確かめて、ページを読み込み直してください。"
+      : bad ? "地点のデータを読み込めませんでした。自動で読み直しています。つながったら、そのまま始まります。"
+      : ms > 15000 ? "読み込みに時間がかかっています。終わったら、自動で始まります。" : "データを読み込んでいます。終わったら、自動で始まります。");
+    const g = el("qw-go"); g.style.display = bad ? "" : "none"; set("qw-go", l === "lanes" ? "読み込み直す" : "今すぐ読み直す");
+    w.classList.toggle("bad", bad); w.classList.toggle("stop", l === "lanes"); w.classList.add("on");
+  }
   function begin(id, seed){
     const d0 = def(id); if(!d0) return false;
+    unhold(); if(lack(d0, 0)){ holdOn(d0, seed); return false; }
+    return start(d0, seed);
+  }
+  function start(d0, seed){
     if(d0.shift){ clearFac(); Q.on = false; Q.done = false; Q.gen = null; Q.def = null; showHud(false); return Taxi.begin(d0); }   // v41.10: タクシー営業は Taxi が受け持つ
     clearFac(); Q.gen = null; Q.seed = undefined; Q.startName = "";
     let d = d0, gen = null;
@@ -26516,6 +26565,7 @@ const Quest = (() => {
     return true;
   }
   function end(){
+    unhold();
     if(Q.def && Q.def.id === "car_taxi"){ Q.txR = null; Car.setTaxi(""); }   // v338: 送迎をやめたら、行灯とタクシーの車を片付ける
     clearFac(); Q.gen = null;
     Q.on = false; Q.done = false; grp.visible = false; buildMarker(null); showHud(false); Nav.clear("auto"); Taxi.stop();
@@ -26633,7 +26683,7 @@ const Quest = (() => {
   const inYard = (x, z) => fac.yards.some((y) => Math.hypot(x - y.x, z - y.z) < y.r);
   Rules.on((kind) => { if(!Q.on || Q.done || heliMode() || S.mode !== "car") return;   // v41.10: 信号無視・逆走の減点
     if(kind === "red"){ Q.pen.red += 60; toast("信号無視 −60 点", "bad"); } else if(kind === "wrong"){ Q.pen.red += 30; toast("逆走 −30 点", "bad"); } });
-  return { begin, end, tick, list, def, sel, renderPicker, mapPts, Q, snapRoad, COURSES, PL, inYard, town, get sites(){ return SITES; }, get on(){ return Q.on; }, get done(){ return Q.done; }, score };
+  return { begin, end, tick, list, def, sel, renderPicker, mapPts, Q, snapRoad, COURSES, PL, inYard, town, get sites(){ return SITES; }, get on(){ return Q.on; }, get done(){ return Q.done; }, get waiting(){ return hold.d ? hold.d.id : ""; }, score };
 })();
 
 // v41.7: ミッションの画面の操作

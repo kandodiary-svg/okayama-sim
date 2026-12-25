@@ -98,6 +98,12 @@ const MODES = {
     const a = await where(g); await sleep(2500); await hold(g, 'w', 6000); const d = await moved(g, a, 8, 5000);
     const map = await g.evaluate(() => { const b = document.getElementById('navp-q'); return !!b; }); await tap(g, 'v'); await sleep(800); await shot(g, 'car-view2'); await hold(g, 's', 3000); return { moved: d, map, sound: await audio(g), env: await weather(g, 'car') };
   } },
+  /* v341: メニューでタクシー営業を選んで街を開くだけで、営業が始まる（v336〜v338 は「読み込み中です。もう一度お試しください」と出たまま始まらなかった） */
+  taxi: { mode: 'car', pick: async (g) => { await g.click('.play-opt[data-play="mission"]'); await sleep(400); await g.click('.quest-opt[data-qid="car_taxishift"]'); await sleep(400); }, play: async (g) => {
+    await shot(g, 'taxi-open'); await until(g, () => window.__Taxi.T.on, null, 30000); await sleep(1500);
+    const s = await g.evaluate(() => { const w = document.getElementById('qwait'), n = window.__Nav; return { stands: window.__Taxi.T.stands.length, target: n.target && n.target.name, wait: !!w && w.classList.contains('on') }; }); assert.ok(s.stands > 3 && s.target && !s.wait, JSON.stringify(s));
+    const a = await where(g); await hold(g, 'w', 6000); return { ...s, moved: await moved(g, a, 5, 5000) };
+  } },
   heli: { play: async (g) => { const a = await where(g); await sleep(2000); await hold(g, 'r', 8000); const h = (await where(g)).y - a.y; await hold(g, 'w', 8000); const d = await moved(g, a, 10, 8000); assert.ok(h > 3, `高さが ${h} m しか上がっていない`); await shot(g, 'heli-high'); return { moved: d, up: +h.toFixed(1) }; } },
   walk: { play: async (g) => {
     /* はじめは、停まっている路面電車の開いた扉の前に、扉の方を向いて立っている。前へ歩くと乗ってしまうので、キーで後ろを向いてから街を歩く */
