@@ -3249,7 +3249,7 @@
 "お気に入り": "Favorites",
 "最近の行き先": "Recent",
 "近くの駅・電停": "Nearby stations and tram stops",
-"道路の矢印": "Arrows on the ground",
+"道路の矢印": "Road arrows",
 "出す": "On",
 "消す": "Off",
 "声の案内": "Voice guidance",
@@ -3349,7 +3349,6 @@
 "見つかりませんでした。別の言い方（駅名・町名・交差点名）か、「地図で選ぶ」を使ってください。": "Not found. Try another name (station, town, intersection) or “Pick on map”.",
 "車線の案内": "Lane guidance",
 "道路のルートが見つかりません。直線で案内します。": "No road route found. Guiding in a straight line.",
-"道路の矢印": "Road arrows",
 "道路の矢印 ON": "Road arrows ON",
 "道路の矢印 OFF": "Road arrows OFF",
 "交差点": "Intersection",
@@ -3365,9 +3364,680 @@
 "短さや広さで選んでも、ほぼ同じ行き方です": "Shorter or wider options give nearly the same route",
 "おすすめ・広い道で曲がる所が少ない": "Recommended · wide roads, fewer turns",
 "最初にUターン。": "U-turn first.",
-"車で行けるのはここまで": "Cars can go no further"
+"車で行けるのはここまで": "Cars can go no further",
+"ＮＴＴ岡山前": "NTT Okayama-mae",
+"護国神社前": "Gokoku Jinja-mae（Gokoku Shrine）",
+"東山峠": "Higashiyama-toge",
+"池の内": "Ikenouchi",
+"池の内東": "Ikenouchi-higashi",
+"嶽": "Dake",
+"自動車学校入口": "Jidosha Gakko Iriguchi",
+"福泊": "Fukudomari",
+"オージー技研前": "OG Giken-mae(OG Wellness Technologies Co., Ltd.)",
+"海吉": "Miyoshi",
+"益野西": "Masuno-nishi",
+"益野中": "Masuno-naka",
+"千日前・岡山芸術創造劇場ハレノワ南": "Sennichimae/Okayama Geijutsu Sozo Gekijo Harenowa-minami",
+"岡山市役所北": "Okayama City Hall-kita",
+"山陽新聞社前・杜の街入口": "Sanyo Shimbunsha-mae, Morinomachi iriguchi",
+"御幸町": "Miyukicho",
+"大井手": "Oide",
+"平井元町": "Hiraimotomachi",
+"木材市場前": "Mokuzai Ichiba-mae",
+"上平井": "Kamihirai",
+"平井下町": "Hiraishimomachi",
+"江崎": "Ezaki",
+"藤崎": "Fujisaki",
+"操南中学校前": "Sonan Chugakko-mae（Sonan Junior High School）",
+"桑野": "Kuwano",
+"桑野東": "Kuwano-higashi",
+"沖元西": "Okimoto-nishi",
+"沖元": "Okimoto",
+"清内橋": "Seinaibashi",
+"光津": "Kotsu",
+"光政": "Mitsumasa",
+"桜ヶ丘": "Sakuragaoka",
+"岡山国際ホテル": "Okayama Kokusai Hotel（Okayama International Hotel）",
+"東山カントリー": "Higashiyama Country",
+"南山寮": "Nanzanryo",
+"操陽団地": "Soyo Danchi",
+"六区": "Rokku",
+"一区": "Ikku",
+"操南台団地入口": "Sonandai Danchi Iriguchi",
+"操南台団地東": "Sonandai Danchi-higashi",
+"操南台団地中": "Sonandai Danchi-naka",
+"操南台団地西": "Sonandai Danchi-nishi",
+"国清寺前": "Kokuseiji-mae",
+"協立病院前": "Kyoritsu Byoin-mae (Kyoritsu General Hospital main gate)",
+"網浜中": "Aminohama-naka",
+"網浜下": "Aminohama-shimo",
+"新道元町": "Shindo Motomachi",
+"木材市場入口": "Mokuzai Ichiba Iriguchi",
+"新道上平井": "Shindo Kami-hirai",
+"平井小学校": "Hirai Shogakko",
+"四軒屋住宅": "Shiken-ya Jutaku",
+"四軒屋": "Shiken-ya",
+"中の原・旭川荘厚生専門学院前": "Nakanohara/Asahigawasou Kousei Senmon Gakuin-mae",
+"中の原南・総合在宅支援センター前": "Nakanohara-minami/Sogo Zaitaku Shien Center-mae",
+"下の原": "Shimonohara",
+"祇園": "Gion",
+"脇田入口": "Waida Iriguchi",
+"祇園入口": "Gion Iriguchi",
+"国府市場西": "Kokufuichiba-nishi",
+"中井北": "Nakai-kita",
+"中井": "Nakai",
+"清水": "Simizu(Ryobi Bus)",
+"赤田": "Akoda",
+"藤原西町": "Fujiwaranishimachi",
+"藤原": "Fujiwara",
+"原尾島住宅": "Haraojima Jutaku",
+"原尾島": "Haraojima",
+"六枚橋": "Rokumaibashi",
+"原尾島一丁目": "Haraojima 1-chome",
+"浜・中区役所前": "Hama/Naka Kuyakusho-mae（Naka Ward Office)",
+"下の原南・旭川荘南地区前": "Shimonohara-minami/Asahigawasou Minami Chiku-mae",
+"下の原西": "Shimonohara-Nishi",
+"原": "Hara",
+"十日市": "Tokaichi",
+"十日市南": "Tokaichi-minami",
+"豊成": "Toyonari",
+"浜野西": "Hamano-nishi",
+"浜野入口": "Hamano Iriguchi",
+"青江西": "Aoe-nishi",
+"青江北": "Aoe-kita",
+"日赤病院入口": "Nisseki Byoin Iriguchi（Japanese Red Cross Okayama Hospital Main Gate）",
+"大野辻": "Onotsuji",
+"岡山ドーム入口": "Okayama Dome-Iriguchi",
+"備前野田": "Bizen-Noda",
+"野田東": "Noda-higashi",
+"大供新屋敷": "Daiku Shin-Yashiki",
+"厚生町商工会議所前": "Koseicho Shokokaigisho-mae",
+"光生病院前": "Kousei Byoin-mae（Kousei Hospital）",
+"備前白石": "Bizen-Shiraishi",
+"岡電高屋": "Okaden Takaya",
+"二本松": "Nihommatsu",
+"原東・東郵便局前": "Hara-higashi,Higashi Post Office",
+"岡山市役所前": "Okayama Shiyakusho-mae",
+"新福・岡山交通本社前": "Shinpuku/Okayama Koutsu Honsha-mae",
+"日赤病院": "Nisseki Byoin (Nisseki Hospital insight)",
+"柳町一丁目": "Yanagimachi 1-chome",
+"岡山高島屋前": "Okayama Takashimaya-mae",
+"両備前": "Ryobi-mae",
+"農業会館前": "Nogyo Kaikan-mae",
+"精神科医療センター前": "Seishinka Iryo Center-mae",
+"富田": "Tomita",
+"新屋敷": "Shin-Yashiki",
+"新保口": "Shimbo-guchi",
+"新保口下": "Shimbo-guchi-shimo",
+"新保北": "Shimbo-kita",
+"新保南": "Shimbo-minami",
+"新保": "Shimbo",
+"西市デイサービスセンター前": "Nishiichi Day Service Center-mae",
+"西市団地": "Nishiichi Danchi",
+"泉田西": "Izumida-nishi",
+"泉田北": "Izumida-kita",
+"RSK本社前・美術館前": "RSK Honsha-mae Bijutsukan-mae",
+"蓬莱橋夢二美術館前": "Horaibashi Yumeji Kyodo Bijutsukan-mae (Horaibashi Yumeji Art Museum)",
+"浜本町": "Hama-hommachi",
+"浜東・中区役所前": "Hama-higashi/Naka Kuyakusho-mae",
+"宇野団地入口": "Uno-Danchi Iriguchi",
+"東川原": "Higashi Gawara",
+"さい": "Sai",
+"樶東町一丁目": "Sai Higashimachi 1-chome",
+"原尾島橋": "Haraojimabashi",
+"団地入口": "Danchi Iriguchi",
+"藤原光町": "Fujiwara Hikarimachi",
+"藤原団地": "Fujiwara Danchi",
+"清水(岡電)": "Simizu(Okaden Bus)",
+"出石町一丁目": "Izushi-cho 1-chome",
+"美術館前・RSK本社前": "Bijutsukan-mae RSK Honsha-mae",
+"岡ビル前": "Oka Biru-mae",
+"跨線橋東": "Kosenkyo-higashi",
+"清心町": "Seishincho",
+"野球場口": "Yakyujo-guchi",
+"伊福町二丁目": "Ifuku-cho 2-chome",
+"伊福町三丁目": "Ifuku-cho 3-chome",
+"伊島校前": "Ishimako-mae",
+"生涯学習ｾﾝﾀｰ（サイピア）": "Shougai-Gakushu-Center/Saipia",
+"京山": "Kyoyama",
+"別所": "Bessho",
+"岩田町": "Iwatacho",
+"野田八幡宮前": "Noda Hachimangu-mae",
+"大元小学校前": "Omoto Shogakko-mae",
+"市町村振興センター入口": "Shichoson Shinko Center Iriguchi",
+"今村宮北": "Imamura-gu-kita",
+"今村西": "Imamura-nishi",
+"西小学校前": "Nishi Shogakko-mae",
+"精神科医療センター西": "Seishinka Iryo Center-nishi",
+"今村宮": "Imamura-gu",
+"問屋町入口": "Tonyacho Iriguchi",
+"辰巳西": "Tatsumi-nishi",
+"田中野田": "Tanaka Noda",
+"平田口": "Hirataguchi",
+"ポリテクセンター岡山前": "Polytech Center Okayama-mae",
+"健康づくり財団病院前": "Kenko-zukuri Zaidan Byoin-mae (Kenko-zukuri Zaidan Hospital)",
+"ひらた旭川荘": "Hirata Asahigawasou",
+"ポリテクセンター岡山入口": "Polytech Center Okayama Iriguchi",
+"天理教前（白髭宮入口）": "Tenrikyo-mae (Shirahige-gu Iriguchi)",
+"中仙道西": "Nakasendo-nishi",
+"御南西公民館入口": "Minan-nishi Kominkan Iriguchi",
+"御南中学校入口": "Minan Chugakko Iriguchi",
+"平田西": "Hirata-nishi",
+"平田中央": "Hirata-chuo",
+"平田東公園": "Hirata-higashi Koen",
+"西市本村公園": "Nishiichi Hommura Koen",
+"下中野本町": "Shimonakako Hommachi",
+"おおもと病院前": "Omoto Byoin-mae",
+"大元駅西": "Omoto Eki Nishi",
+"スポーツセンター前": "Sports Center-mae",
+"学南町": "Gakunancho",
+"岡山大学筋": "Okayama Daigaku Suji (Okayama University Avenue)",
+"新野": "Niino",
+"武道館口": "Budokan-guchi",
+"津島新道": "Tsushima Shin-michi",
+"西坂入口": "Nishizaka Iriguchi",
+"明誠学院前": "Meiseigakuin-mae",
+"岡山商大前": "Okayama Shodai-mae (Okayama Shoka University main gate)",
+"笹ヶ瀬": "Sasagase",
+"津高営業所妙でん寺前": "Tsudaka Eigyosho Myodenji-mae",
+"津波井": "Tsubai",
+"東原口": "Higashi Haraguchi",
+"青葉台": "Aobadai",
+"津高台団地西": "Tsudakadai Danchi-nishi",
+"津高台団地南": "Tsudakadai Danchi-minami",
+"津高台団地中": "Tsudakadai Danchi-naka",
+"半田山ハイツ南区": "Handayama Heights Minami-ku",
+"半田山ハイツ東区": "Handayama Heights Higashi-ku",
+"ゴルフセンター前": "Golf Center-mae",
+"半田山ハイツ中区": "Handayama Heights Naka-ku",
+"半田山ハイツ西区": "Handayama Heights Nishi-ku",
+"本村": "Honmura",
+"駅前町": "Ekimaecho",
+"武道館前": "Budokan-mae",
+"機動隊前": "Kidotai-mae",
+"伊福町一丁目": "Ifuku-cho 1-chome",
+"奉還町": "Hokancho",
+"京山中学校前": "Kyoyama Chugakko-mae",
+"岡山中央病院前": "Okayama Chuo Byoin-mae (Okayama Chuo Hospital main gate)",
+"伊島町二丁目": "Ishima-cho 2-chome",
+"県民局入口": "Kenminkyoku Iriguchi",
+"番町口": "Bancho-guchi",
+"長泉寺": "Chosenji",
+"大和町": "Yamatomachi",
+"御野校前": "Minoko-mae",
+"植物園口": "Shokubutsuen-guchi",
+"水源池": "Suigenchi",
+"三野": "Mino",
+"榊原病院前": "Sakakibara Byoin-mae (Sakakibara Hospital)",
+"保育所前": "Hoikusho-mae",
+"岡大東門": "Okadai higashi-mon (Okayama University east gate)",
+"岡大西門": "Okadai nishi-mon (Okayama University west gate)",
+"福居入口": "Fukui Iriguchi",
+"福居": "Fukui",
+"岡大入口": "Okadai Iriguchi",
+"岡山理科大学東門": "Okayama-Rika Daigaku higashi-mon (Okayama University of science east gate)",
+"三軒屋自衛隊前": "Sangenya Jieitai-mae",
+"理大専門学校口": "Ridai Semmon Gakko-guchi",
+"法界院参道口": "Hokaiin Sando-guchi",
+"植物園前": "Shokubutsuen-mae",
+"岡山ナザレン教会前": "Okayama Nazarenkyokai-mae",
+"中原": "Nakahara",
+"エブリイOkanaka津高店前": "Every-Okanaka,Tsudaka",
+"小幸田口": "Kokoda-guchi",
+"大岩口": "Oiwa-guchi",
+"横井小学校前": "Yokoi Shogakko-mae",
+"福居一丁目": "Fukui 1-chome",
+"福居二丁目": "Fukui 2-chome",
+"岡大北口": "Okadai Kitaguchi",
+"理大町": "Ridaicho",
+"駅元町": "Ekimotomachi",
+"河田病院前": "Kawada byoin-mae (Kawada Hospital)",
+"西署前": "Nishisho-mae",
+"野崎": "Nozaki",
+"下中野北": "Shimonakano-kita",
+"両備テクノ前": "Ryobi Tekuno-mae",
+"大角橋": "Osumibashi",
+"米倉": "Yonegura",
+"岡山芸術創造劇場ハレノワ前": "Okayama Geijutsu Sozo Gekijo Harenowa-mae",
+"元上町": "Motouecho",
+"山陽学園大学・短大前": "Sanyo Gakuen Daigaku / Tandai-mae(Sanyo Gakuen Univ. / Junior College main gate)",
+"平井小学校入口": "Hirai Shogakko",
+"川東町入口": "Hirai Shogakko Iriguchi",
+"倉田北": "Kurata-kita",
+"旭東病院前": "Kyokuto Byoin-mae (Kyokuto Hospital main gate)",
+"操南団地入口": "Sonan-Danchi Iriguchi",
+"新道江崎": "Shindo Ezaki",
+"津倉町": "Tsukuracho",
+"下伊福一丁目": "Shimo-Ifuku 1-chome",
+"三門二丁目": "Mikado 2-chome",
+"三門": "Mikado",
+"関西高校前": "Kanzei Koko-mae",
+"岩井": "Iwai",
+"万成": "Mannari",
+"楢津口": "Narazu-guchi",
+"平津橋": "Hiratsubashi",
+"平津": "Hiratsu",
+"楢津南": "Narazu-minami",
+"平津小学校前": "Hiratsu Shogakko-mae",
+"山浦口": "Yamaura-guchi",
+"緑ケ丘団地入口": "Midorigaoka Danchi Iriguchi",
+"どうどう池": "Dodoike",
+"佐山口": "Sayama-guchi",
+"晃の里前": "Hikarinosato-mae",
+"芳賀団地南": "Hagadanchi-minami",
+"芳賀団地": "Hagadanchi",
+"芳賀佐山郵便局前": "Hagasayama Yubinkyoku-mae",
+"岡山インター": "Okayama Inter",
+"旭川荘": "Asahigawasou",
+"宇野駅": "Uno Sta.",
+"たまの病院前": "Tamano Hospital",
+"渋川・マリンホテル": "Shibukawa/Diamond Setouchi Marine Hotel",
+"玉野市役所前": "Tamano Shiyakusho-mae（Tamano City Hall）",
+"岡山南支援学校": "Okayama Minami Shien Gakko",
+"深山公園入口": "Miyama Koen Iriguchi",
+"渋川三丁目": "Shibukawa 3-chome",
+"旭橋通り": "Asahibashi-dori",
+"倉敷駅": "Kurashiki Sta.",
+"中庄駅": "Nakasho Sta.",
+"築港元町": "Chikko Motomachi",
+"岡山ろうさい病院": "Okayama Rosai Byoin (Okayama Rosai Hospital insight)",
+"岡南飛行場": "Konan Airfield",
+"大東": "Ohigashi",
+"尾上かみ": "Onoue-kami",
+"国立病院": "Kokuritsu Byoin (National Hospital)",
+"辛香口": "Karako-guchi",
+"神道山": "Shintozan",
+"火の見": "Hinomi",
+"汗入": "Aseiri",
+"重井付属病院": "Shigei-fuzoku Byoin (Shigei Hospital)",
+"コンベックス岡山前": "Convex Okayama-mae",
+"桑野営業所": "Kuwano Eigyosho",
+"岡山ふれあいセンター": "Okayama Fueai Center",
+"三蟠南": "Samban-minami",
+"工業技術センター": "Kogyogijutsu Center",
+"一宮東": "Ichinomiya-higashi",
+"佐山団地": "Sayamadanchi",
+"岡山運輸支局": "Okayamaunyushikyoku",
+"リハビリセンター前": "Rehabilitation Center-mae",
+"出雲市駅前": "Izumoshieki-mae",
+"勝山〔１〕": "Katsuyama",
+"真庭市役所": "Maniwa Shiyakusho",
+"バス停": "bus stop",
+"観光": "sightseeing",
+"公園": "park",
+"電停": "tram stop",
+"設定": "Settings",
+"戻る": "Back",
+"乗り物の種類": "Mode of transport",
+"歩き": "Walk",
+"案内中": "Navigating",
+"地図と行き方を見る": "Open map and steps",
+"向きが逆です": "Wrong way",
+"左へふり返って進みます": "Turn around to the left",
+"右へふり返って進みます": "Turn around to the right",
+"いまの時刻に、この乗り物だけで行く行き方はありません。": "No route using only this mode at this time.",
+"歩いて行ける道がありません。": "No walkable route.",
+"このまま乗って行く": "Stay on board",
+"ここで降ります": "Get off here",
+"次で降ります": "Get off at the next stop",
+"まもなく発車": "Departing soon",
+"到着しています": "Arrived at the stop",
+"道が見つかりません": "No path found",
+"行き方が見つかりませんでした。": "No route found.",
+"途中の駅": "Stops on the way",
+"ナビのデータを読み込めませんでした。少し待ってから、もう一度調べてください。": "Could not load the navigation data. Please wait a moment and try again.",
+"案内と違う便に乗ったので、ここからの行き方に変えます。": "You boarded a different service, so the route is being updated.",
+"時刻が変わったので、行き方を調べ直します。": "The time changed, so the route is being recalculated.",
+"乗り場から離れたので、案内し直します。": "You left the stop, so the route is being recalculated.",
+"道を探し直しています。": "Finding the path again.",
+"この便からは行けません。次に止まる所で降りると、案内し直します。": "This service does not get you there. Get off at the next stop and the route will be recalculated.",
+"行き方が見つからないので、案内を終わります。": "No route found, so navigation has ended.",
+"行き方が見つかりませんでした。少し動いてから、もう一度探します。": "No route found. Move a little and it will search again.",
+"計算できませんでした。": "Could not calculate the route.",
+"場所を選ぶ": "Choose a place",
+"止めた車": "Parked car",
+"すぐ": "Now",
+"半田山津高台線": "Handayama,Tsudakadai Line",
+"国立病院線": "National Hospital Line",
+"免許センター線": "MenkyoCenter Line",
+"天満屋・岡山駅⇔１８０号線方面": "Route 180 Line",
+"出雲線": "Izumo Line",
+"岡山神戸": "Okayama Kobe",
+"岡山⇔真庭方面(落合・久世・勝山)": "Romantic Road",
+"岡電高屋線": "Okaden Takaya Line",
+"玉野渋川特急線": "Tamano-Shibukawa Express Line",
+"大東線": "Daito Line",
+"三蟠南線": "Sanban-minami Line",
+"高島・旭川荘/備前原線": "Takashima / Asahigawaso / Bizen-Hara Line",
+"日赤病院線": "Red Cross Hospital Line",
+"藤原団地・京山線": "Fujiwara Danchi / Kyoyama Line",
+"築港元町線": "Chikko-Motomachi Line",
+"F07 芳泉岡南支線": "F07 Hosen-Konan Branch Line",
+"中央市場線": "Central Market Line",
+"５３号線": "Route 53 Line",
+"53号線": "Route 53 Line",
+"火の見線": "Hinomi Line",
+"岡倉線（旧2号線）": "Okakura Line (old Route 2)",
+"岡倉線": "Okakura Line",
+"三野線": "Mino Line",
+"白石尾上かみ線": "Shiraishi-Onoe Line",
+"西小学校線": "Nishi Elementary School Line",
+"180号線方面": "Route 180 Line",
+"日赤病院線(臨時運行)": "Red Cross Hospital Line (extra)",
+"藤原団地・京山線(臨時運行)": "Fujiwara Danchi / Kyoyama Line (extra)",
+"妙善寺線": "Myozenji Line",
+"妙善寺線(臨時運行)": "Myozenji Line (extra)",
+"岡山ふれあいセンター線": "Okayama Fureai Center Line",
+"岡山ろうさい病院・松浜町線": "Okayama Rosai Hospital / Matsuhamacho Line",
+"岡山ろうさい病院・松浜": "Okayama Rosai Hospital",
+"理大東門線": "Ridai East Gate Line",
+"理大線": "Ridai Line",
+"小串・鉾立・上山坂線": "Kogushi / Hokotate / Kamiyamasaka Line",
+"岡山駅旭川荘線": "Okayama Station - Asahigawaso Line",
+"平田・北長瀬線": "Hirata / Kita-Nagase Line",
+"花尻入口・神道山線": "Hanajiri / Shintozan Line",
+"岡山西大寺線": "Okayama-Saidaiji Line",
+"中央病院線": "Central Hospital Line",
+"半田山津高台線(臨時運行)": "Handayama-Tsudakadai Line (extra)",
+"国道30号各線": "Route 30 Lines",
+"国道30号各線（渋川三丁目、玉野市役所、岡山南支援学校）": "Route 30 Lines",
+"コンベックス岡山線": "Convex Okayama Line",
+"東山・操南台団地線": "Higashiyama / Sonandai Danchi Line",
+"新保・万倍線": "Shinbo / Manbai Line",
+"健康づくり財団線": "Health Foundation Line",
+"国立病院線(臨時運行)": "National Hospital Line (extra)",
+"重井病院線": "Shigei Hospital Line",
+"沖元西大寺線": "Okimoto-Saidaiji Line",
+"岡南飛行場線": "Konan Airport Line",
+"桑野営業所線": "Kuwano Office Line",
+"東山公園": "Higashiyama Park",
+"津高台・半田山ハイツ": "Tsudakadai / Handayama Heights",
+"健康づくり財団": "Health Foundation",
+"平田・問屋町・北長瀬駅": "Hirata / Toiyacho / Kita-Nagase Sta.",
+"鳥城みち": "Ujo-michi",
+"庭瀬駅": "Niwase Station"
 },
 "patterns": [
+[
+"^両備 (\\S+)$",
+"Ryobi $1"
+],
+[
+"^岡山駅 ([\\d・]+)番のりば$",
+"Okayama Station, platform $1"
+],
+[
+"^岡山 ([\\d・]+)番のりば$",
+"Okayama, platform $1"
+],
+[
+"^((?:\\d+時間)?\\d*分?)・(.+? k?m)・北東の方$",
+"$1 · $2 · to the northeast"
+],
+[
+"^((?:\\d+時間)?\\d*分?)・(.+? k?m)・北西の方$",
+"$1 · $2 · to the northwest"
+],
+[
+"^((?:\\d+時間)?\\d*分?)・(.+? k?m)・南東の方$",
+"$1 · $2 · to the southeast"
+],
+[
+"^((?:\\d+時間)?\\d*分?)・(.+? k?m)・南西の方$",
+"$1 · $2 · to the southwest"
+],
+[
+"^((?:\\d+時間)?\\d*分?)・(.+? k?m)・東の方$",
+"$1 · $2 · to the east"
+],
+[
+"^((?:\\d+時間)?\\d*分?)・(.+? k?m)・西の方$",
+"$1 · $2 · to the west"
+],
+[
+"^((?:\\d+時間)?\\d*分?)・(.+? k?m)・南の方$",
+"$1 · $2 · to the south"
+],
+[
+"^((?:\\d+時間)?\\d*分?)・(.+? k?m)・北の方$",
+"$1 · $2 · to the north"
+],
+[
+"^(.+? k?m)先 (.+)の所で (右へ曲がる|左へ曲がる|ななめ右へ|ななめ左へ|来た方へ戻る|横断歩道を渡る|階段を上がる|階段を下りる)$",
+"$3 in $1 at $2"
+],
+[
+"^すぐ (.+)の所で (右へ曲がる|左へ曲がる|ななめ右へ|ななめ左へ|来た方へ戻る|横断歩道を渡る|階段を上がる|階段を下りる)$",
+"$2 now at $1"
+],
+[
+"^(.+? k?m)先 (右へ曲がる|左へ曲がる|ななめ右へ|ななめ左へ|来た方へ戻る|横断歩道を渡る|階段を上がる|階段を下りる)$",
+"$2 in $1"
+],
+[
+"^すぐ (右へ曲がる|左へ曲がる|ななめ右へ|ななめ左へ|来た方へ戻る|横断歩道を渡る|階段を上がる|階段を下りる)$",
+"$1 now"
+],
+[
+"^([\\d.,]+ k?m)先$",
+"in $1"
+],
+[
+"^(.+)の所で(右へ曲がる|左へ曲がる|ななめ右へ|ななめ左へ|来た方へ戻る|横断歩道を渡る|階段を上がる|階段を下りる)$",
+"$2 at $1"
+],
+[
+"^まもなく、(右へ曲がる|左へ曲がる|ななめ右へ|ななめ左へ|来た方へ戻る|横断歩道を渡る|階段を上がる|階段を下りる)(?:。車に気をつけて)?。$",
+"$1 soon."
+],
+[
+"^(.+)の所を、(右へ曲がる|左へ曲がる|ななめ右へ|ななめ左へ|来た方へ戻る|横断歩道を渡る|階段を上がる|階段を下りる)(?:。車に気をつけて)?。$",
+"$2 at $1."
+],
+[
+"^あと (.+? k?m)・(\\d+)分歩く$",
+"$1 left · $2 min walk"
+],
+[
+"^あと (.+? k?m)・(.+)歩く$",
+"$1 left · $2 walk"
+],
+[
+"^(.+?)(?: ([\\d・]+)番のりば)?から・乗り換え(\\d+)回・(?:([\\d,]+)円(と特急券)?・)?歩き(\\d+)分$",
+"from $1 $2 · $3 transfer(s) · ¥$4 · $6 min walk"
+],
+[
+"^(.+) ([\\d・]+)番のりばから・([\\d,]+)円と特急券・歩き(\\d+)分$",
+"from $1, platform $2 · ¥$3 + express ticket · $4 min walk"
+],
+[
+"^(.+) ([\\d・]+)番のりばから・([\\d,]+)円・歩き(\\d+)分$",
+"from $1, platform $2 · ¥$3 · $4 min walk"
+],
+[
+"^(.+)から・([\\d,]+)円と特急券・歩き(\\d+)分$",
+"from $1 · ¥$2 + express ticket · $3 min walk"
+],
+[
+"^(.+)から・([\\d,]+)円・歩き(\\d+)分$",
+"from $1 · ¥$2 · $3 min walk"
+],
+[
+"^このまま乗って行く・([\\d,]+)円・歩き(\\d+)分$",
+"Stay on board · ¥$1 · $2 min walk"
+],
+[
+"^このまま乗って行く・歩き(\\d+)分$",
+"Stay on board · $1 min walk"
+],
+[
+"^「(.+)」(?:電停|バス停)(?: ([\\d・]+)番のりば)?（(.+)待つ）$",
+"$1 $2 (wait $3)"
+],
+[
+"^(.+駅)(?: ([\\d・]+)番のりば)?（(.+)待つ）$",
+"$1 $2 (wait $3)"
+],
+[
+"^(?:「(.+)」(?:電停|バス停)|(.+駅))で降りる（(\\d+)(?:つ目|番目|駅目)・([\\d,]+)円）$",
+"Get off at $1$2 ($3 stops · ¥$4)"
+],
+[
+"^(?:「(.+)」(?:電停|バス停)|(.+駅))で降りる（(\\d+)(?:つ目|番目|駅目)）$",
+"Get off at $1$2 ($3 stops)"
+],
+[
+"^「(.+)」(?:電停|バス停) ([\\d・]+)番のりば まで歩く$",
+"Walk to $1, bay $2"
+],
+[
+"^「(.+)」(?:電停|バス停) まで歩く$",
+"Walk to $1"
+],
+[
+"^(.+駅) ([\\d・]+)番のりば まで歩く$",
+"Walk to $1, platform $2"
+],
+[
+"^「(.+)」(?:電停|バス停)(?: ([\\d・]+)番のりば)?です$",
+"$1 $2 is here"
+],
+[
+"^「(.+)」(?:電停|バス停)(?: ([\\d・]+)番のりば)?$",
+"$1 $2"
+],
+[
+"^「(.+)」(?:電停|バス停)(?: ([\\d・]+)番のりば)? まで$",
+"to $1 $2"
+],
+[
+"^運賃 ([\\d,]+)円（めやす）。特急券は別です。$",
+"Fare ¥$1 (estimate; express ticket not included)"
+],
+[
+"^運賃 ([\\d,]+)円（めやす）$",
+"Fare ¥$1 (estimate)"
+],
+[
+"^きょうの便は終わりました。いちばん早い便は (\\d+:\\d+) 発です。$",
+"No more services today. The first one leaves at $1."
+],
+[
+"^きょうの便は終わりました。次は (\\d+:\\d+)発の (.+)行きです。(?:歩く案内に変えます。)?$",
+"No more services today. The next is the $1 for $2."
+],
+[
+"^(\\d+:\\d+) に、いまの乗り物から$",
+"From your current ride at $1"
+],
+[
+"^あと(\\d+)時間(\\d+)分$",
+"in $1 h $2 min"
+],
+[
+"^あと (\\d+)時間(\\d+)分$",
+"in $1 h $2 min"
+],
+[
+"^あと (\\d+)時間$",
+"in $1 h"
+],
+[
+"^あと (\\d+)(?:駅|つ)$",
+"$1 stops left"
+],
+[
+"^(.+) で降りる（(\\d+:\\d+)着）$",
+"Get off at $1 (arr. $2)"
+],
+[
+"^(\\d+)時間(\\d+)分・(\\d+:\\d+) 着$",
+"$1 h $2 min · arrive $3"
+],
+[
+"^ここで待ちます: (.+?)(?: ([\\d・]+)番のりば)?$",
+"Wait here: $1 $2"
+],
+[
+"^(\\d+:\\d+)発 (.+) (\\S+)行き$",
+"$1 $2 for $3"
+],
+[
+"^(.+)まで案内します。まず、(.+)まで歩きます。$",
+"Navigating to $1. First, walk to $2."
+],
+[
+"^(.+)まで案内します。このまま乗って、(.+)で降ります。$",
+"Navigating to $1. Stay on board and get off at $2."
+],
+[
+"^(.+?) ?まで案内します。$",
+"Navigating to $1."
+],
+[
+"^(.+)に着きました。案内を終わります。$",
+"You have arrived at $1."
+],
+[
+"^(.+)に着きました。(\\d+:\\d+)発、(.+)行きを待ちます。(?:あと(.+)です。|まもなく来ます。)$",
+"You are at $1. Wait for the $2 for $3. $4"
+],
+[
+"^まもなく、(.+)行きが来ます。$",
+"The service for $1 is coming soon."
+],
+[
+"^(.+) (\\S+)行きに乗っています。(.+) で降ります。$",
+"On the $1 for $2. Get off at $3."
+],
+[
+"^次の (.+) で降ります。(?:降車ボタン（B）を押してください。)$",
+"Get off at the next stop, $1. Press the stop button (B)."
+],
+[
+"^次の、? ?(.+?) ?で降ります。$",
+"Get off at the next stop, $1."
+],
+[
+"^(.+?) ?です。ここで降り(?:ます|てください)。$",
+"This is $1. Get off here."
+],
+[
+"^この便は (.+) に止まらないので、ここからの行き方に変えます。$",
+"This service does not stop at $1, so the route is being updated."
+],
+[
+"^行き方を変えました。(\\d+:\\d+)発、(.+)行きに乗ります。$",
+"Route changed. Take the $1 for $2."
+],
+[
+"^(.+) への行き方が見つかりませんでした。$",
+"No route to $1 found."
+],
+[
+"^「(.+)」まで歩いて行ける道が見つかりませんでした。$",
+"No walkable route to $1 found."
+],
+[
+"^(.+) のいちばん近い道まで来ました。$",
+"You have reached the road nearest to $1."
+],
+[
+"^途中の停留所 (\\d+)$",
+"$1 stops on the way"
+],
+[
+"^途中の駅 (\\d+)$",
+"$1 stations on the way"
+],
+[
+"^(\\d\\d:\\d\\d) (?!着|発|ごろ|に)([^、。（）]+)$",
+"$1 $2"
+],
+[
+"^(.+) へ$",
+"To $1"
+],
 [
 "^道路から約 (\\d+) m$",
 "About $1 m off the road"
@@ -5494,6 +6164,10 @@
 [
 "^([^\\s、。（）]+)へ$",
 "toward $1"
+],
+[
+"^([^\\s、。（）「」・]{1,8})駅$",
+"$1 Station"
 ]
 ]
 }
