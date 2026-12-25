@@ -10207,10 +10207,10 @@ const RailEnv = (() => {
   }
   // 区画（PLATEAU の塊: Int16 の位置・origin・scale）
   function cutQ(c, q){ const r = civic(/^(frn|veg|skirt|cutface|brail)$/.test(c.layer), () => cutQ1(c, q)); if(OV) overQ(c, q); return r; }
-  /* v327: 線路の上の空き（OV）。電車の外からの視点（RailCam）が、屋根・跨線橋・駅ビルの床・トンネルの中に入らないように、
-     線路の点ごとに「レール面から何 m 上に物があるか」（中心から 1.1m 以内、高さ 4.7〜13m の物の下端。無ければ 99）を持つ。
+  /* v329: 線路の上の空き（OV）。電車の外からの視点（RailCam）が、屋根・跨線橋・駅ビルの床・トンネルの中に入らないように、
+     線路の点ごとに「レール面から何 m 上に物があるか」（中心から 0.6m 以内、高さ 4.7〜13m の物の下端。無ければ 99）を持つ。
      形を読み込んだ時（cutQ・proc）に、線路の近くの三角形だけを 1 回見る。電車・JR のページだけ。架線・電線・架線柱・信号・木は数えない */
-  const OVON = (PMODE === "tram" || PMODE === "jr" || PAGE === "all") && PAGE !== "menu" && !/[?&]railover=0/.test(location.search), OVLO = KN.map(k => k === "tram" ? 4.7 : 4.9), OVHI = 13, OVW = 1.1;
+  const OVON = (PMODE === "tram" || PMODE === "jr" || PAGE === "all") && PAGE !== "menu" && !/[?&]railover=0/.test(location.search), OVLO = KN.map(k => k === "tram" ? 4.7 : 4.9), OVHI = 13, OVW = 0.6;   // 幅を広く取ると、ホームの上屋の縁（線路の中心から約 1m まで出ている）でも下りてしまう
   const OVSKIP = /^(cat|veg|signal|stop|pwires|Line|streetlamps|wires|ground|farTerrain|track|mark|brail|skirt|cutface|water|sky|roofprops|stakitTrack)$|^outer_/, OVRK = /^(wire|pole|ballast|rail|bank)$/;
   // 速い下見: 16m 升ごとの線路の高さの範囲（OL〜OH）と、線路の点から 1.8m 以内の 4m 升の印（OB）。升の番号は混ぜて配列に入れる（ほかの升と重なっても、余分に調べるだけ）
   let OV = null, OB = null, OL = null, OH = null, ovMs = 0; const ovH = (i, j) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)), OBN = (1 << 22) - 1, OLN = (1 << 18) - 1;
@@ -15003,12 +15003,12 @@ function updateCamera(dt=0){
 }
 /* v296: 電車の外からの視点。ドラッグ（左右で回り込み・上下で角度）、ホイール・2 本指でつまむ（距離）、
    キー Q/E（回り込み）・R/F（角度）・Z/X（距離）で調節できる。調節した角度と距離は次の運転にも残す。ダブルクリックで基本に戻す。
-   v327: 基本を、見下ろし約 53° から約 12° に下げた（真上からのように街が平らに見え、前も見えなかった）。
+   v329: 基本を、見下ろし約 53° から約 12° に下げた（真上からのように街が平らに見え、前も見えなかった）。
    ・角度を下げても横の建物に列車が隠れないように、カメラは線路の真上を列車の後ろからついて行く（見る点も線路の上なので、カーブの先も見える）
    ・跨線橋・駅の屋根・トンネルの下では、上の空き（RailEnv.over）に合わせてカメラを屋根のすぐ上まで下げ、先頭に寄せる。抜けたら戻す
    ・回り込んだ時・角度を大きく上げた時は、今まで通り列車を中心に回る */
 const RailCam = (() => {
-  const DEF = { yaw: 0, pitch: 0.205, dist: 34 }, KEY = "okaden.railcam3";   // v327: 低い角度に。以前の高い角度の保存値（railcam・railcam2）は使わない
+  const DEF = { yaw: 0, pitch: 0.205, dist: 34 }, KEY = "okaden.railcam3";   // v329: 低い角度に。以前の高い角度の保存値（railcam・railcam2）は使わない
   const C = Object.assign({}, DEF); try { const o = JSON.parse(localStorage.getItem(KEY) || "null"); if(o && isFinite(o.pitch) && isFinite(o.dist)) Object.assign(C, { yaw: isFinite(o.yaw) ? o.yaw : 0, pitch: o.pitch, dist: o.dist }); } catch(e){}
   const cur = Object.assign({}, C), keys = {};
   const clampC = () => { C.pitch = Math.max(0.08, Math.min(1.50, C.pitch)); C.dist = Math.max(10, Math.min(140, C.dist)); C.yaw = Math.atan2(Math.sin(C.yaw), Math.cos(C.yaw)); };
@@ -15043,9 +15043,15 @@ const RailCam = (() => {
     // 高さ: 路面電車は架線柱の頭（レール面から 8.6m）より上、在来線・新幹線も架線と梁（6.6m・7.2m）より上
     let back = d * cp, high = 2 + d * sp + ((!V.jr ? 9.7 : hs ? 12 : 9.4) - 2 - base * Math.tan(DEF.pitch)) * (1 - steep) * Math.min(1, cur.dist / DEF.dist);
     if(fol > 0){ const lead = Math.min(60, S.speed / 3.6 * 0.8), w = need(back, high, lead, hs);
-      const k = dt > 0 ? 1 - Math.exp(-dt * (w < low.h ? 5 : 1.6)) : 1; if(!low.on || Math.abs(S.pos - low.pos) > 60){ low.on = true; low.h = w; } else low.h += (w - low.h) * k; low.pos = S.pos;
-      if(low.h < high){ const q = sm(0, 1, Math.max(0, Math.min(1, (low.h - LOW) / Math.max(0.5, high - LOW)))), bl = Math.min(back, hs ? 20 : 12); const h1 = high + (low.h - high) * fol; back += (bl + (back - bl) * q - back) * fol; high = h1; const cap = capAt(S.pos - back, hs) - 0.45; if(high > cap) high += (Math.max(LOW - 0.1, cap) - high) * fol; } }
-    else low.on = false;
+      const k = dt > 0 ? 1 - Math.exp(-dt * (w < low.h ? 5 : 1.6)) : 1; if(!low.on || Math.abs(S.pos - low.pos) > 60){ low.on = true; low.h = w; low.b = 0; } else if(low.full && w >= high) low.h = w; else low.h += (w - low.h) * k; low.pos = S.pos;
+      const h1 = Math.min(low.h, high); let b = back;
+      if(h1 < high){ const q = sm(0, 1, Math.max(0, Math.min(1, (h1 - LOW) / Math.max(0.5, high - LOW)))), bl = Math.min(back, hs ? 20 : 12); b = bl + (back - bl) * q;   // 低い時は先頭に寄せる
+        const ok = (x) => capOf(back, x) - 0.4 >= h1; if(!ok(b)) for(let k = 1; k < back; k++){ if(b + k <= back && ok(b + k)){ b += k; break; } if(b - k >= bl && ok(b - k)){ b -= k; break; } } }   // 下り切る前に屋根の中へ入らない・上がり始めに屋根の中へ戻らない
+      if(low.b === 0 || (low.full && h1 >= high)) low.b = b; low.b += Math.max(-dt * 25, Math.min(dt * 25, (b - low.b) * (1 - Math.exp(-dt * 4)))); if(Math.abs(b - low.b) > 60) low.b = b;
+      low.full = w >= high && h1 > high - 0.05 && Math.abs(b - low.b) < 0.5;   // 上がり切っている間は、角度・距離の操作にそのまま付いて行く
+      let h2 = h1; const cap = capOf(back, low.b) - 0.35; if(h2 > cap) h2 = Math.max(LOW - 0.25, cap);
+      back += (low.b - back) * fol; high += (h2 - high) * fol; }
+    else { low.on = false; low.b = 0; }
     // 見る点: 先頭のすぐ前。上から見る時は先頭より少し後ろ（車体が字幕・下の案内より上に入る）
     const hp = pointAt(S.pos + 4 * (1 - steep) - d * 0.15 * steep), tx = hp.x, ty = hp.y + 2, tz = hp.z;
     const hd = Math.atan2(t.x, t.z) + Math.PI + cur.yaw, q = pointAt(S.pos), ox = q.x + Math.sin(hd) * back, oz = q.z + Math.cos(hd) * back;
@@ -15056,13 +15062,14 @@ const RailCam = (() => {
     if(cp < 0.05) camera.up.set(t.x, 0, t.z);   // ほぼ真上: 進む向きを画面の上に
     camera.lookAt(tx, ty, tz);
   }
-  // v327: 線路の上の空き。LOW = 低い時のカメラの高さ（レール面から。架線より下・車体の屋根より上）
-  const LOW = 4.65, low = { on: false, h: 0, pos: 0 }, _o = new THREE.Vector3();
+  // v329: 線路の上の空き。LOW = 低い時のカメラの高さ（レール面から。架線より下・車体の屋根より上）
+  const LOW = 4.65, low = { on: false, h: 0, b: 0, pos: 0, full: false }, _o = new THREE.Vector3();
   function capAt(s, hs){ const a = pointAt(s - 1), b = pointAt(s + 1), L = Math.hypot(b.x - a.x, b.z - a.z) || 1; let c = 99;
     try { c = RailEnv.over((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, (b.x - a.x) / L, (b.z - a.z) / L); if(VEH().jr && JR.playerTun(s)) c = Math.min(c, hs ? 6.6 : 5.0); } catch(e){}
     return c; }
   // カメラ（先頭の back m 後ろ・高さ high）から先頭までの間に屋根があれば、その下を見通せる高さを返す。lead = 列車が lead m 進むまでの間も見通せるように
   const CS_ = 1.5, caps = [];
+  const capOf = (back, x) => { const i = Math.round((back + 3 - x) / CS_); let c = 99; for(let k = i - 1; k <= i + 1; k++) if(caps[k] < c) c = caps[k]; return c; };   // need で調べた空き（短い物を除いた後）の、先頭から x m 後ろの前後 2m
   function need(back, high, lead, hs){ const s0 = S.pos - back - 3, n = Math.ceil((back + 8 + lead) / CS_), ht = 3.2; let any = false, h = high;
     for(let i = 0; i <= n; i++){ const c = capAt(s0 + i * CS_, hs); caps[i] = c < high + 1.5 ? c : 99; if(caps[i] < 99) any = true; } if(!any) return high;
     for(let i = 0; i <= n; i++) if(caps[i] < 99 && !(i > 0 && caps[i - 1] < 99)){ let j = i; while(j < n && caps[j + 1] < 99) j++; if(j - i < 2 && i > 0 && j < n){ for(let k = i; k <= j; k++) caps[k] = 99; } i = j; }   // 3m より短い物（門・梁）は数えない
