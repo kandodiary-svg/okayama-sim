@@ -22378,7 +22378,7 @@ const Peds = (() => {
       rand(){ return {top:pick(TOPS),bot:pick(BOTS),hair:pick(HAIR),ext:pick(UMB)}; },
       commit(k){ m.count=k; m.instanceMatrix.needsUpdate=true; an.needsUpdate=true; } };
   }
-  return { init, update, register, honk, pedState, crowd, get peds(){ return peds; }, get bikes(){ return bikes; }, get ready(){ return ready; }, get E(){ return E; }, get net(){ return NODE ? { E, NODE, ADJ } : null; } };
+  return { init, update, register, honk, pedState, crowd, get peds(){ return peds; }, get bikes(){ return bikes; }, get ready(){ return ready; }, get E(){ return E; }, };
 })();
 /* ---------------- JR の列車・線路・高架橋（v23） ----------------
    線形: data/jr.json（pipeline/jr.py。OSM の山陽新幹線・山陽本線・宇野線・津山線・吉備線の本線）。
