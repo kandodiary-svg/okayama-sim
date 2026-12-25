@@ -30573,6 +30573,7 @@ const Walk=(()=>{
     if(line.done){
       line.wait-=dt;
       if(line.wait>0 || aboard) return;
+      if(line.un && BW.held(line)){ line.wait=3; return; }
       const firstArc=line.runIn&&line.stops[0].arc>150?Math.max(0,line.stops[0].arc-600):line.stops[0].arc;
       if(isRail(line)&&(!RailGuard.vacant(railLine(line,firstArc))||!walkBlockAdmission(line,firstArc))){line.wait=2;return;}
       line.index=0; line.travel=line.stops[0].arc; line.done=false; line.dwell=line.dwellLength=ORIGIN_DW[line.kind]; line.runOK=false; line.dest=line.stops[0].dest||line.dest;
@@ -30634,7 +30635,7 @@ const Walk=(()=>{
     }else{
       let gap=stop.exit?(line.bw?Math.max(0,stop.arc-line.travel):1e9):Math.min(stop.arc-line.travel,tramClearance(line));
       if(line.kind==="jr") gap=Math.min(gap,jwGap(line));
-      if(line.bw) gap=Math.min(gap,BW.gap(line),BW.clear(line,4+line.v*2.6));   // v334: 前のバスがのりばに居る間は、広場の入口で待つ
+      if(line.bw||line.un) gap=Math.min(gap,BW.gap(line),BW.clear(line,4+line.v*2.6));   // v334: 前のバスがのりばに居る間は、広場の入口で待つ
       if(isRail(line))gap=Math.min(gap,RailGuard.approach(railLine(line),Math.min(5200,20+line.v*line.v/2+line.v*3),2));
       for(const sg of line.signals){
         const distance=(sg.stop??sg.s)-line.travel;
@@ -30650,7 +30651,7 @@ const Walk=(()=>{
         const clearance=(line.kind==="bus"?1.1:0.8);
         for(let d=clearance;d<Math.min(gap,4+line.v*2.6);d+=1.3){
           pathPt(line.path,line.travel+d,probe);
-          const hit=Obs.hit(probe.x,probe.z,line.kind==="bus"?0.82:0.92,line,o=>o.walkService && (line.bw&&o.bw || line.kind===o.kind && line.dir.x*o.dir.x+line.dir.z*o.dir.z< -0.6),probe.y);
+          const hit=Obs.hit(probe.x,probe.z,line.kind==="bus"?0.82:0.92,line,o=>o.walkService && ((line.bw||line.un)&&(o.bw||o.un) || line.kind===o.kind && line.dir.x*o.dir.x+line.dir.z*o.dir.z< -0.6),probe.y);
           if(hit){gap=Math.min(gap,d-clearance);break;}
         }
       }
