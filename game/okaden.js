@@ -468,7 +468,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
             { at: "R", k: "dark", x: 0.66, y: 1.0, w: 0.17, h: 0.06, r: 0.015, sh: -0.25, m: 1 }, { at: "R", k: "tail", x: 0.66, y: 1.045, w: 0.15, h: 0.01, r: 0.005, sh: -0.25, m: 1 }, { at: "R", k: "tail", x: 0.66, y: 0.955, w: 0.15, h: 0.01, r: 0.005, sh: -0.25, m: 1 }, { at: "R", k: "tail", x: 0.52, y: 1.0, w: 0.012, h: 0.05, r: 0.006, m: 1 }, { at: "R", k: "dark", x: 0, y: 1.0, w: 0.5, h: 0.022, r: 0.008 }, { at: "R", k: "tail", x: 0, y: 1.0, w: 0.48, h: 0.006, r: 0.003, o: 1.6 },      // v94d: 尾灯をつなぐ線      // v94c: C の字の尾灯 { at: "R", k: "plate", x: 0, y: 0.8, w: 0.165, h: 0.083, r: 0.008 },
             { at: "R", k: "trim", x: 0, y: 0.48, w: 0.82, h: 0.1, r: 0.02 } ],
       extra: (B, q, P) => {       // v94b: 黒い樹脂の角ばったフェンダー・屋根のレール
-        const W = Veh.SPEC.suv.wheels; for(const z of [W.zf, W.zr]) for(const sg of [1, -1]) archTrim(B, "trim", sg * (P.hw(z) * 0.99 + 0.03), sg, W.r, z, W.r + 0.06, W.r + 0.16, q >= 1 ? 6 : 3);
+        const W = Veh.SPEC.suv.wheels; for(const z of [W.zf, W.zr]) for(const sg of [1, -1]) archTrim(B, "trim", sg * (P.hw(z) * 0.99 + 0.03), sg, W.r, z, W.r + 0.06, W.r + 0.16, B.hi ? 16 : q >= 1 ? 6 : 3);
         for(const sg of [1, -1]) B.box("trim", 0.03, 0.16, 2.0, sg * (P.hw(0) * 0.985 + 0.012), 0.35, 0.0);      // v94c: 下の黒い樹脂（厚さ 8cm ほど）
         if(q >= 1) for(const sg of [1, -1]){ B.box("trim", 0.045, 0.035, 1.7, sg * 0.6, 1.705, -0.55); for(const z of [0.25, -1.35]) B.box("trim", 0.05, 0.03, 0.1, sg * 0.6, 1.685, z); } } },
     /* van = トヨタ ハイエース バン（5 代目 200 系・標準ボディ・標準ルーフ）全長 4695・全幅 1695・全高 1980・軸距 2570・195/80R15（外径 0.69m）。短い鼻のキャブ・ほぼ垂直の前面 */
@@ -903,6 +903,8 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   function wheelAt(B, q, z, xs, r, tw, sg, dual){
     const seg = q >= 2 ? 28 : q === 1 ? 14 : 8;
     B.wheels.push({ z, xs, r, tw, sg, dual: !!dual, st: B.wstyle || "" });
+    if(B.hi){ const n = 22, b0 = -0.33, b1 = Math.PI + 0.33, R1 = r + 0.075, R0 = r * 0.97, xa = sg * (xs + 0.006), Q = (a, rad) => [xa, r + Math.sin(a) * rad, z + Math.cos(a) * rad];   // v338: 近くで見る車は、アーチの影を裾の高さまでにする（タイヤの下が平らにつぶれて見えないように）
+      for(let i = 0; i < n; i++){ const a = b0 + (b1 - b0) * i / n, b = b0 + (b1 - b0) * (i + 1) / n; B.quadN("dark", Q(a, R0), Q(a, R1), Q(b, R1), Q(b, R0), [sg, 0, 0]); } return; }
     B.disc("dark", r + 0.075, seg + 4, sg * (xs + 0.006), r, z, sg, r * 0.97);       // アーチの影（輪）
     if(B.hi) return;                                                                  // 自分の車は車輪を別の部品（回る・曲がる）として作る
     const g = new THREE.CylinderGeometry(r, r, tw, seg, 1, q === 0); g.rotateZ(Math.PI / 2); g.translate(sg * (xs + 0.02 - tw / 2), r, z); B.geo("tire", g, null);
@@ -918,8 +920,8 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     const g = S.gh, m = S.mir || {}, z = m.z !== undefined ? m.z : g.z0 - 0.28;
     if(m.fender){ for(const sg of [1, -1]){ const x = sg * (P.hw(m.z) - 0.07), y0 = P.yT(m.z); B.box("dark", 0.018, 0.12, 0.018, x, y0 + 0.06, m.z); B.rbox("dark", 0.07, 0.055, 0.1, 0.02, x + sg * 0.01, y0 + 0.14, m.z, sg * 0.25); if(q >= 1) B.box("mirror", 0.055, 0.04, 0.004, x + sg * 0.012, y0 + 0.14, m.z - 0.052); } return; }      // v94: フェンダーミラー（クラウン コンフォート）
     for(const sg of [1, -1]){ const hb = P.hbAt(z), dx = m.dx || 0.14, x = sg * (hb + dx), y = m.y !== undefined ? m.y : P.yT(z) + 0.1;
-      if(B.hi && q >= 2 && !m.mid && !m.big){ const c = Math.cos(sg * 0.12), s = Math.sin(sg * 0.12), xm = sg * (hb + 0.155), ym = y + 0.012; B.rbox("paint", 0.215, 0.135, 0.125, 0.04, xm, ym, z, sg * 0.12); B.box("dark", 0.193, 0.117, 0.006, xm - s * 0.0615, ym, z - c * 0.0615, sg * 0.12); B.box("mirror", 0.182, 0.106, 0.004, xm - s * 0.064, ym, z - c * 0.064, sg * 0.12); B.rbox("dark", 0.13, 0.04, 0.07, 0.015, sg * (hb + 0.035), ym - 0.058, z, sg * 0.12); P.mir = [Math.abs(xm), ym, z - 0.10]; continue; }      // v338: 運転席から見えるドアミラーを実物の大きさに
-      if(B.hi && q >= 2 && m.big){ B.rbox("dark", 0.19, 0.34, 0.07, 0.025, x, y, z, sg * 0.12); B.box("mirror", 0.165, 0.31, 0.004, x - Math.sin(sg * 0.12) * 0.037, y, z - 0.037, sg * 0.12); B.box("dark", dx, 0.016, 0.02, sg * (hb + dx / 2), y + 0.1, z + 0.01); B.box("dark", dx, 0.016, 0.02, sg * (hb + dx / 2), y - 0.1, z + 0.01); continue; }
+      if(B.hi && q >= 2 && !m.mid && !m.big){ const c = Math.cos(sg * 0.12), s = Math.sin(sg * 0.12), xm = sg * (hb + 0.155), ym = y + 0.012; B.rbox("paint", 0.215, 0.135, 0.125, 0.04, xm, ym, z, sg * 0.12); B.box("dark", 0.193, 0.117, 0.006, xm - s * 0.0615, ym, z - c * 0.0615, sg * 0.12); B.box("mirror", 0.182, 0.106, 0.004, xm - s * 0.064, ym, z - c * 0.064, sg * 0.12); B.rbox("dark", 0.13, 0.04, 0.07, 0.015, sg * (hb + 0.035), ym - 0.058, z, sg * 0.12); P.mir = [Math.abs(xm), ym, z - 0.10]; (P.mirG = P.mirG || []).push([xm - s * 0.067, ym, z - c * 0.067, Math.PI + sg * 0.12, 0.178, 0.102]); continue; }      // v338: 運転席から見えるドアミラーを実物の大きさに
+      if(B.hi && q >= 2 && m.big){ B.rbox("dark", 0.19, 0.34, 0.07, 0.025, x, y, z, sg * 0.12); B.box("mirror", 0.165, 0.31, 0.004, x - Math.sin(sg * 0.12) * 0.037, y, z - 0.037, sg * 0.12); (P.mirG = P.mirG || []).push([x - Math.sin(sg * 0.12) * 0.041, y, z - 0.041, Math.PI + sg * 0.12, 0.16, 0.30]); B.box("dark", dx, 0.016, 0.02, sg * (hb + dx / 2), y + 0.1, z + 0.01); B.box("dark", dx, 0.016, 0.02, sg * (hb + dx / 2), y - 0.1, z + 0.01); continue; }
       if(m.mid){ B.box("dark", 0.05, 0.16, 0.1, x, y, z); B.box("dark", dx, 0.025, 0.03, sg * (hb + dx / 2), y - 0.05, z); if(q >= 1) B.box("mirror", 0.04, 0.13, 0.004, x, y, z - 0.052); continue; }      // v94b: 軽トラの小さなミラー
       if(q >= 1){ if(m.big) B.box("mirror", 0.06, 0.26, 0.004, x, y, z - 0.082); else B.box("mirror", 0.085, 0.058, 0.004, x, y + 0.004, z - 0.101); }
       if(m.big){ B.box("dark", 0.07, 0.3, 0.16, x, y, z); B.box("dark", dx, 0.016, 0.02, sg * (hb + dx / 2), y + 0.1, z); B.box("dark", dx, 0.016, 0.02, sg * (hb + dx / 2), y - 0.1, z); }
@@ -1245,7 +1247,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       const wm = new THREE.Mesh(geo.spin, matBody); wm.castShadow = true; spin.add(wm); steer.add(spin);
       const cp = new THREE.Mesh(geo.calip, matBody); steer.add(cp); g.add(steer);
       ud.wheels.push({ steer, spin, r: w.r, front: frontZ !== undefined && Math.abs(w.z - frontZ) < 1e-6 }); }
-    { const e = (S.cab && S.cab.eye) || [-0.37, 1.2, -0.12]; ud.eye = { x: e[0], y: e[1], z: e[2], pitch: (S.cab && S.cab.pitch) || 4 }; if(kit) ud.eye = kit.eye; ud.mirAt = P && P.mir; }
+    { const e = (S.cab && S.cab.eye) || [-0.37, 1.2, -0.12]; ud.eye = { x: e[0], y: e[1], z: e[2], pitch: (S.cab && S.cab.pitch) || 4 }; if(kit) ud.eye = kit.eye; ud.mirAt = P && P.mir; ud.mirG = P && P.mirG; }
     // v41.14: ワイパー（フロントガラスの下に 2 本。雨の間は 1.3 秒で 1 往復して、少し休む（周期 2.6 秒）。止まっているときはガラスの下の縁に寄せる）と、ガラスの水滴の面
     const RU = matGlass.userData.RU, rots = [], SW = 1.45, SWP = 1.3, CYC = 2.6;
     if(RU && opt.wipers !== false && S.gh && S.gh.z0 !== undefined && P && P.yR){
@@ -3129,9 +3131,9 @@ const CarKit = (() => {
     // 背もたれの向き: 当て物の +y が前、z が下向き
     const TB = mtx(0, 0, 0).multiply(mtx(0, -0.020, -0.122, -rec, 0, 0)).multiply(mtx(0, bh / 2, 0, Math.PI / 2, 0, 0));
     const wb = (p) => { const f = clamp(0.5 - p[2] / bh, 0, 1); return [p[0] * lerp(1, top, ss(0.45, 1, f)), p[1], p[2]]; };
-    pad(s, (u, v) => pick(u), { w: w * 0.97, l: bh, t: bt, r: 0.036, nu: n > 1 ? 8 * n : 10, nv: 9, h: (u, v) => { const f = 0.5 - v / 2; return bu(u) * lerp(1.15, 0.35, ss(0.45, 0.95, f)) + ridge(u) + 0.012 * Math.exp(-Math.pow((f - 0.28) / 0.16, 2)) * (1 - u * u) + (o.quilt ? 0.004 * Math.cos(v * Math.PI * 5) * (Math.abs(u) < ins ? 1 : 0) : 0); }, warp: wb }, TB);
+    pad(s, (u, v) => pick(u), { w: w * 0.97, l: bh, t: bt - (o.back === 0 ? 0 : 0.020), r: 0.036, nu: n > 1 ? 8 * n : 10, nv: 9, h: (u, v) => { const f = 0.5 - v / 2; return bu(u) * lerp(1.15, 0.35, ss(0.45, 0.95, f)) + ridge(u) + 0.012 * Math.exp(-Math.pow((f - 0.28) / 0.16, 2)) * (1 - u * u) + (o.quilt ? 0.004 * Math.cos(v * Math.PI * 5) * (Math.abs(u) < ins ? 1 : 0) : 0); }, warp: wb }, TB);
     // 背の後ろの板と物入れ
-    if (o.back !== 0) { pad(s, c.shell, { w: w * 0.93, l: bh * 0.96, t: 0.05, r: 0.022, nu: 3, nv: 5, warp: (p) => { const q = wb([p[0], p[1], -p[2]]); return [q[0], q[1], p[2]]; } }, TB.clone().multiply(mtx(0, -bt + 0.012, 0, Math.PI, 0, 0)).multiply(mtx(0, 0, 0, 0, 0, 0)));
+    if (o.back !== 0) { pad(s, c.shell, { w: w * 0.952, l: bh * 0.986, t: 0.022, r: 0.020, nu: 3, nv: 5, warp: (p) => { const q = wb([p[0], p[1], -p[2]]); return [q[0], q[1], p[2]]; } }, TB.clone().multiply(mtx(0, -bt + 0.012, 0, Math.PI, 0, 0)).multiply(mtx(0, 0, 0, 0, 0, 0)));
       if (o.pocket !== 0) { const pM = TB.clone().multiply(mtx(0, -bt - 0.0, bh * 0.16, 0, 0, 0)); s.add(sub((q) => { q.rb(shadeK(c.shell, 0.8), w * 0.70, 0.010, bh * 0.42, 0.004, 0, -0.022, 0); q.rb(RUB, w * 0.70, 0.016, 0.012, 0.004, 0, -0.026, -bh * 0.21); }), pM); } }
     // 縫い目（中央と脇の境）
     if (c.stitch && n === 1) for (const u of [-1, 1]) { const px = u * ins * w / 2, hS = (v) => bu(ins) + 0.0135; const P1 = []; for (let i = 0; i <= 8; i++) { const v = -0.80 + 1.62 * i / 8, zz = v * len / 2; P1.push([px * (1 - 0.05 * ss(0, len / 2, zz)), 0.0050 + bu(ins) - 0.016 * Math.exp(-Math.pow((v + 0.35) / 0.45, 2)) * (1 - ins * ins), zz]); } const a = Bld(); a.tube(c.stitch, P1, 0.0022, 0, 4); s.add(a, mtx(0, 0.012, len / 2 - 0.125, -8 * D2R)); const P2 = []; for (let i = 0; i <= 8; i++) { const v = -0.86 + 1.70 * i / 8, f = 0.5 - v / 2, q = wb([px * 0.97, 0, v * bh / 2]); P2.push([q[0], 0.0050 + bu(ins) * lerp(1.15, 0.35, ss(0.45, 0.95, f)) + 0.012 * Math.exp(-Math.pow((f - 0.28) / 0.16, 2)) * (1 - ins * ins), q[2]]); } const b = Bld(); b.tube(c.stitch, P2, 0.0022, 0, 4); s.add(b, TB); }
@@ -33750,6 +33752,15 @@ const Mirrors = (() => {
     frame.renderOrder = 0; img.renderOrder = 1; ov.add(frame, img); return { frame, img };
   }
   M.L.q = quad(M.L.rt, true); M.R.q = quad(M.R.rt, true); M.C.q = quad(M.C.rt, true);
+  // v338: 車のドアミラーの面にも、同じ後ろの景色を映す（運転席から見る時だけ）。左右の順は L, R
+  let glassOn = null;
+  function glass(rig, truck) {
+    const G = rig.mirG; if (!G || !rig.body) return;
+    if (!rig.mirLive) rig.mirLive = G.map((p) => { const g = new THREE.PlaneGeometry(p[4], p[5]), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { let u = 1 - uv.getX(i); if (truck) u = 0.32 + u * 0.36; uv.setX(i, u); }
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ toneMapped: false, map: M[p[0] > 0 ? "L" : "R"].rt.texture })); m.position.set(p[0], p[1], p[2]); m.rotation.y = p[3]; m.name = "mirLive"; rig.body.add(m); return m; });
+    if (glassOn !== rig.mirLive) { if (glassOn) for (const m of glassOn) m.visible = false; glassOn = rig.mirLive; }
+    for (const m of glassOn) m.visible = true;
+  }
   let frameN = 0, tramMirrorN = 0, tramMirrorT = -Infinity;
   const place = (q, x, y, w, h) => { q.img.position.set(x, y, 0); q.img.scale.set(w, h, 1); q.frame.position.set(x, y, -0.5); q.frame.scale.set(w + 8, h + 8, 1); };
   function aim(m, C, P, side, fwd, up, outDeg, pitch) {
@@ -33782,7 +33793,7 @@ const Mirrors = (() => {
     }
   }
   function render(renderer, scene) {
-    const C = Car.C; if (!C.active || C.view !== "driver") return;
+    const C = Car.C; if (!C.active || C.view !== "driver") { if (glassOn) { for (const m of glassOn) m.visible = false; glassOn = null; } return; }
     const bus = C.profile === "bus", bk = C.profile === "bike", tr = C.profile === "truck" || bk;   // v41.7: トラックは左右ミラーだけ（荷台でルームミラーは使えない）。v41.19: バイクも左右（ハンドルのミラーの位置から後ろを写す）
     const W = renderer.domElement.clientWidth, H = renderer.domElement.clientHeight;
     frameN++;
@@ -33790,6 +33801,7 @@ const Mirrors = (() => {
     if (frameN % 2 === 0) {
       // ミラーには自分の車体（バスの外板）も写す
       if (C.onDriverView) C.onDriverView(false);
+      if (glassOn) for (const m of glassOn) m.visible = false;   // 映している絵の中に、その絵自身を入れない
       const sm = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
       if (bus) {
         // 高い縦長の鏡。車体の側面と歩道が片方に残るよう、実物の取付位置から後ろへ向ける。
@@ -33812,6 +33824,7 @@ const Mirrors = (() => {
       renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = sm;
       if (C.onDriverView) C.onDriverView(true);
     }
+    if (!bus && !bk) { const u = Car.rig(); if (u) glass(u, tr); }
     if (bus) return;    // バスは車体に固定した立体ミラーへ映す。
     ocam.left = 0; ocam.right = W; ocam.top = H; ocam.bottom = 0; ocam.updateProjectionMatrix();
     const mw = Math.min(W * 0.15, 220), mh = mw * RT_H / RT_W, y = H * 0.44;
