@@ -1561,9 +1561,9 @@ const Plaza = (() => {
     const line = (g, a, b, w, dash) => { g.strokeStyle = "#fff"; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); g.setLineDash([]); };
     const pline = (g, P, w, dash) => { g.strokeStyle = "#fff"; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.setLineDash([]); };
     // 路面の文字: 進む方向 d に向けて、縦に 2.4 倍伸ばす。h: 1 文字の幅（m）
-    const text = (g, s, at, d, h) => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.translate((at[0] - X0) * PPM, (at[1] - Z0) * PPM); g.rotate(Math.atan2(d[0], -d[1])); g.scale(1, 2.4);
+    const text = (g, s, at, d, h, one) => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.translate((at[0] - X0) * PPM, (at[1] - Z0) * PPM); g.rotate(Math.atan2(d[0], -d[1])); g.scale(1, 2.4);
       g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold " + Math.round(h * PPM) + "px 'Hiragino Sans','Noto Sans JP','Noto Sans CJK JP','Yu Gothic',sans-serif";
-      const ch = [...s]; ch.forEach((c, i) => g.fillText(c, 0, (i - (ch.length - 1) / 2) * h * 1.05)); g.restore(); };   // v313: 奥（上）から 1 文字目。路面の文字は縦書きと同じく奥から手前へ読む（「止まれ」は停止線の側が「止」。以前は手前から並べていて逆だった）
+      const ch = one ? [s] : [...s]; ch.forEach((c, i) => g.fillText(c, 0, (i - (ch.length - 1) / 2) * h * PPM * 1.05)); g.restore(); };   // v313: 奥（上）から 1 文字目。路面の文字は縦書きと同じく奥から手前へ読む（「止まれ」は停止線の側が「止」。以前は手前から並べていて逆だった）
     // 矢印（進む方向 d、長さ 5m）
     const arrow = (g, at, d, L) => { L = L || 5; const n = [-d[1], d[0]], tip = add(at, mul(d, L / 2)), tail = add(at, mul(d, -L / 2)), nb = add(at, mul(d, L / 2 - 1.6));
       g.fillStyle = "#fff"; g.beginPath(); const P = [add(tail, mul(n, 0.15)), add(nb, mul(n, 0.15)), add(nb, mul(n, 0.6)), tip, add(nb, mul(n, -0.6)), add(nb, mul(n, -0.15)), add(tail, mul(n, -0.15))];
@@ -1571,7 +1571,7 @@ const Plaza = (() => {
     // 停車枠: 乗り場の縁 a→b（進む方向）の s0..s1、内側へ dep の深さ。nIn: 内向きの法線
     const berth = (g, a, b, s0, s1, dep, nIn, label) => { const d = nrm(sub(b, a)), p0 = add(a, mul(d, s0)), p1 = add(a, mul(d, s1));
       line(g, p0, add(p0, mul(nIn, dep)), 0.15); line(g, p1, add(p1, mul(nIn, dep)), 0.3); line(g, add(p0, mul(nIn, dep)), add(p1, mul(nIn, dep)), 0.15);
-      if(label) text(g, label, add(add(p0, mul(d, (s1 - s0) * 0.5)), mul(nIn, dep * 0.5)), d, 1.5); };
+      if(label) text(g, label, add(add(p0, mul(d, (s1 - s0) * 0.5)), mul(nIn, dep * 0.5)), d, /^\d\d$/.test(label) ? 1.7 : 1.5, /^\d\d$/.test(label)); };
     // アスファルト
     poly(gA, BUS, "#fff"); poly(gA, TAXI, "#fff"); poly(gA, ROT, "#fff"); poly(gA, MED, "#000");
     gA.fillStyle = "#fff"; gA.fillRect(-60, -30, 30, 56);   // 駅前交差点の南西の角: 道路の面のすき間から平板が見えていた
@@ -1588,7 +1588,7 @@ const Plaza = (() => {
     for(const u of [-6, 26, 56]) arrow(gP, BW(u, BusPlaza.LE), eD);
     for(const u of [44, 12, -20]) arrow(gP, BW(u, BusPlaza.LW), wD);
     arrow(gP, [-126, 96], [-1, 0]);                                                   // 南の折り返し
-    text(gP, "バス専用", [-71, 18.5], [-1, 0], 1.6);                                     // 入口（市役所筋から西へ）
+    text(gP, "バス専用", [-76.6, 18.5], [-1, 0], 1.6);                                     // 入口（市役所筋から西へ）
     arrow(gP, BW(-38, 17), [0.8709, 0.4916]);                                            // 出口へ
     line(gP, BW(-24, 11.2), [-66, 9.6], 0.15);                                       // 入る車線と出る車線の境
     line(gP, BW(-46.4, 11.0), BW(-40.6, 11.0), 0.45);                                       // 出口の停止線
@@ -1598,10 +1598,10 @@ const Plaza = (() => {
     const T0 = [cE(-150), -150];
     for(const o of [3.0, 6.0, 9.0]) line(gP, add(add(T0, mul(tIn, o)), mul(tD, -10)), add(add(T0, mul(tIn, o)), mul(tD, 64)), 0.15, o === 3.0 ? [] : [3, 3]);
     for(let s = 38; s < 70; s += 6.5) line(gP, add(T0, mul(tD, s)), add(add(T0, mul(tD, s)), mul(tIn, 3.0)), 0.15);       // 乗車の枠
-    text(gP, "のりば", add(add(T0, mul(tD, 51)), mul(tIn, 1.5)), [-tD[0], -tD[1]], 1.2);
+    text(gP, "のりば", add(add(T0, mul(tD, 47.75)), mul(tIn, 1.5)), [-tD[0], -tD[1]], 0.8);
     for(const s of [8, 30]) for(const o of [4.5, 7.5]) text(gP, "タクシー", add(add(T0, mul(tD, s)), mul(tIn, o)), tD, 1.1);
     line(gP, [-62, -67.5], [-51.5, -67.5], 0.45);                                       // 出口の停止線
-    text(gP, "止まれ", [-56.5, -72.5], [0, 1], 1.4);
+    text(gP, "止まれ", [-56.5, -73.6], [0, 1], 1.4);
     for(let z = -165.5; z < -158.4; z += 0.9){ gP.fillStyle = "#fff"; gP.fillRect(-34.6, z, 4.0, 0.45); }   // 北の入口（歩道を横切る）
     // --- 一般車降車場: 赤い舗装と白線、文字、駐車枠、矢印 ---
     pline(gP, hairpin(9.6, RS1), 0.15);
