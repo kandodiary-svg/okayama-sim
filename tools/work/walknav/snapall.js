@@ -1,0 +1,3 @@
+(()=>{const N=__WalkNav,D=N._.DATA; if(!globalThis.__sv){globalThis.__sv=D.sp; D.sp={}; globalThis.__si=0; globalThis.__sl=N._.SP.filter(s=>!s.ext&&s.v===undefined&&(s.kind==="bus"||s.kind==="tram")); globalThis.__sbad=[];}
+const L=__sl,t0=performance.now();let i=__si;for(;i<L.length&&performance.now()-t0<100000;i++){ if(i%2!==__half) continue; const s=L[i]; s.snaps=undefined; const r=drive(N._.spSnapSteps(s),20000); if(!s.snaps||!s.snaps.length) __sbad.push([s.key,s.name,s.stand,+s.x.toFixed(1),+s.y.toFixed(1),+s.z.toFixed(1),r.v==="TIMEOUT"?"T":0]); }
+__si=i; return JSON.stringify({i,n:L.length,bad:__sbad.length,ex:__sbad.slice(0,30)})})()
