@@ -5913,8 +5913,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       if(e.target.closest("[data-wmap]")){ sp.hidden = true; try { if(typeof navHost === "function") navHost(); WalkNav.open({ pick:{ title:"緊急ワープ", note:"行き先を選んでください", cb(d){ if(d && Number.isFinite(d.x) && Car.inG(d.x, d.z)) warpGo({ k:"pick", n:d.n || "選んだ場所", x:d.x, z:d.z }); else if(d) toast("その場所へはワープできません（町の範囲の外です）。", 3600); } } }); } catch(err){ console.warn("warp pick", err); warpPanel(); } return; }
       const b = e.target.closest("[data-wp]"); if(!b || b.disabled) return; const d = sp._wl[Number(b.dataset.wp)]; if(d){ sp.hidden = true; warpGo(d); } }; }
   function warpFind(s){ s = String(s || "").trim(); if(!s) return; { const sp = el("life-shop"); if(sp) sp._wq = s; } let R = [];
-    try { if(typeof WalkNav !== "undefined" && WalkNav && WalkNav.search) R = WalkNav.search(s) || []; } catch(e){}
-    try { if(!R.length && typeof Nav !== "undefined" && Nav.search) R = Nav.search(s, undefined, warpHere() || undefined) || []; } catch(e){}
+    try { if(typeof Nav !== "undefined" && Nav.search) R = Nav.search(s, undefined, warpHere() || undefined) || []; } catch(e){}   // 一致の種類（mt）を付けて返す Nav を先に使う
+    try { if(!R.length && typeof WalkNav !== "undefined" && WalkNav && WalkNav.search) R = (WalkNav.search(s) || []).filter(Boolean); } catch(e){}
     { const w = warpHere(); if(w) R = R.map((r, i) => ({ r, i, d: Number.isFinite(r && r.x) ? Math.hypot(r.x - w.x, r.z - w.z) : 1e9 })).sort((a, b) => ((a.r.mt || 0) - (b.r.mt || 0)) || (a.d - b.d) || (a.i - b.i)).map(o => o.r); }   // 同じ名前の店は、今いる所に近い順
     warpPanel(R.filter(r => r && Number.isFinite(r.x) && Number.isFinite(r.z) && Car.inG(r.x, r.z)).slice(0, 8).map(r => ({ k:"find", n:String(r.n || r.name || s), x:r.x, z:r.z }))); }
   function warpGo(d){ const why = warpBlocked(); if(why){ toast(why, 4200); return; } if(!redoOk(d)){ toast("「もう一度」は使えなくなりました（3 分が過ぎたか、着いた所から離れたため）。お金はかかっていません。", 4800); return; }
@@ -5945,7 +5945,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function warpStop(msg){ if(warpJob && warpJob.landing) return; removeEventListener("keydown", warpKey, true); warpZ(false); if(!warpJob) return; clearInterval(warpJob.iv); warpJob = null; const ov = el("life-warp"); if(ov) ov.hidden = true; if(msg) toast(msg, 4200); }
   function warpLand(){ try { warpLand0(); } catch(e){ console.warn("warp land", e); removeEventListener("keydown", warpKey, true); const ov = el("life-warp"); if(ov) ov.hidden = true; if(warpJob && warpJob.landing) fade(false); warpJob = null; warpZ(false); toast("ワープできませんでした（お金はかかっていません）。", 4200); } }
   function warpLand0(){ const J = warpJob; if(!J) return; const ov = el("life-warp");
-    const quit = (msg) => { removeEventListener("keydown", warpKey, true); warpJob = null; if(ov) ov.hidden = true; if(J.landing) fade(false); warpZ(false); toast(msg + "（お金はかかっていません）。", 5200); };
+    const quit = (msg) => { removeEventListener("keydown", warpKey, true); warpJob = null; if(ov) ov.hidden = true; if(J.landing) fade(false); warpZ(false); toast(String(msg).replace(/。$/, "") + "（お金はかかっていません）。", 5200); };
     const changed = () => mode !== J.mode || place !== J.place || !!drv !== J.drv || !!Walk.life.busy !== J.busy || !!(P.work && P.work.on) !== J.work || door !== J.door || P.home !== J.home;
     const blockedNow = () => { warpJob = null; const w = warpBlocked(); warpJob = J; return w; };
     if(changed()){ quit("準備の間に状況が変わった（店に入った・乗った・車を降りた・仕事が始まった・終わった・引っ越した など）ので、ワープをやめました"); return; }
