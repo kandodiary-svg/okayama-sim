@@ -5819,7 +5819,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
      仕事: 勤務中（タイムカードの画面が出ている間）は使えない。勤務が終わるか早退してから。取り消せるのは暗転が始まる 2.8 秒目まで */
   const WARP_SEC = 5;
   // 車道か（細かい 0.5 m の地図はその場で作らせない）。1 m の車道地図があればそれ、無い軽い設定では 2 m 升を 1 m 広げて見る
-  const warpRoad1 = (x, z) => { try { if(RoadMap.OFF || (typeof LITE_LV !== "undefined" && LITE_LV >= 3)){ for(const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if(Car.kindAt(x + a, z + b) === 1) return true; return false; } return RoadMap.m1(x, z); } catch(e){ return false; } };
+  const warpRoad1 = (x, z) => { try { if(typeof Plaza !== "undefined" && Plaza.isRoad && Plaza.isRoad(x, z)) return true; } catch(e){}   // 岡山駅前広場のバス・タクシー・一般車の車路（升目では地面）
+    try { if(RoadMap.OFF || (typeof LITE_LV !== "undefined" && LITE_LV >= 3)){ for(const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if(Car.kindAt(x + a, z + b) === 1) return true; return false; } return RoadMap.m1(x, z); } catch(e){ return false; } };
   let warpJob = null, warpBusy = false, jrCells = null, warpFree = null;   // warpFree: 着いた所が囲まれていた時のための「もう一度（同じ行き先の別の所へ・無料）」の権利
   let jrJX = false;
   function jrNear(x, z, ground, rr){ const jxOk = typeof JX !== "undefined" && !!JX.ready; if(!jrCells || (jxOk && !jrJX)){ const L0 = (typeof JR !== "undefined" && JR.lines) || []; if(!L0.length || !Car.G) return false; const G = Car.G, X0 = G.x0 - 50, Z0 = G.z0 - 50, X1 = G.x0 + G.nx * G.step + 50, Z1 = G.z0 + G.nz * G.step + 50;
@@ -5834,7 +5835,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     for(const [ax, az, bx, bz, el] of a){ if(ground && el) continue; const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), ex = ax + dx * t - x, ez = az + dz * t - z; if(ex * ex + ez * ez < R2) return true; } return false; }   // 線路の中心から 6 m（32 m の升に線分を分けて置く）。ground: 高架の線路は除く（下は地面として使える）。rr: 半径
   function wetAt(x, z){ const W = S._WL; if(!W) return false; const i = Math.round((x - W.x0) / W.step), j = Math.round((z - W.z0) / W.step); return i >= 0 && j >= 0 && i < W.nx && j < W.nz && W.A[j * W.nx + i] !== -32768 && W.A[j * W.nx + i] / 100 > Car.hAt(x, z) - 0.3; }
   const warpZ = (p) => { const fe = el("life-fade"), wv = el("life-warp"), wk = el("life-work"); if(fe) fe.style.zIndex = p ? "58" : ""; if(wv) wv.style.zIndex = p ? "59" : "61"; };
-  const warpPaused = () => { const p = typeof Pause !== "undefined" && (Pause.on || Pause.held); warpZ(p); return p; };   // 止めている間は一時停止の画面を上に出す   // 止めている間は一時停止の画面を上に出す
+  const warpPaused = () => { const p = typeof Pause !== "undefined" && (Pause.on || Pause.held); warpZ(p); return p; };   // 止めている間は一時停止の画面を上に出す
   function warpOk(x, z, side){ if(!Car.inG(x, z)) return false; const k = Car.pedestrianSurface(x, z); if(side ? k !== 2 : (k !== 2 && k !== 0)) return false;
     try { if(warpRoad1(x, z) || Car.kindAt(x, z) === 1) return false; } catch(e){}   // 1 m の車道の地図でも車道でない
     if(typeof nearTramTrack === "function" && nearTramTrack(x, z)) return false; if(jrNear(x, z) || wetAt(x, z)) return false;
@@ -5914,7 +5915,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function warpFind(s){ s = String(s || "").trim(); if(!s) return; { const sp = el("life-shop"); if(sp) sp._wq = s; } let R = [];
     try { if(typeof WalkNav !== "undefined" && WalkNav && WalkNav.search) R = WalkNav.search(s) || []; } catch(e){}
     try { if(!R.length && typeof Nav !== "undefined" && Nav.search) R = Nav.search(s, undefined, warpHere() || undefined) || []; } catch(e){}
-    { const w = warpHere(); if(w) R = R.map((r, i) => ({ r, i, d: Number.isFinite(r && r.x) ? Math.hypot(r.x - w.x, r.z - w.z) : 1e9 })).sort((a, b) => ((a.r.sc || 0) - (b.r.sc || 0)) || (a.d - b.d) || (a.i - b.i)).map(o => o.r); }   // 同じ名前の店は、今いる所に近い順
+    { const w = warpHere(); if(w) R = R.map((r, i) => ({ r, i, d: Number.isFinite(r && r.x) ? Math.hypot(r.x - w.x, r.z - w.z) : 1e9 })).sort((a, b) => ((a.r.mt || 0) - (b.r.mt || 0)) || (a.d - b.d) || (a.i - b.i)).map(o => o.r); }   // 同じ名前の店は、今いる所に近い順
     warpPanel(R.filter(r => r && Number.isFinite(r.x) && Number.isFinite(r.z) && Car.inG(r.x, r.z)).slice(0, 8).map(r => ({ k:"find", n:String(r.n || r.name || s), x:r.x, z:r.z }))); }
   function warpGo(d){ const why = warpBlocked(); if(why){ toast(why, 4200); return; } if(!redoOk(d)){ toast("「もう一度」は使えなくなりました（3 分が過ぎたか、着いた所から離れたため）。お金はかかっていません。", 4800); return; }
     const f = d.k === "redo" ? 0 : warpFare(d.x, d.z), home = d.k === "home"; if(warpCan() < f && !home){ toast("お金が足りません（" + yen(f) + "）。家へは後払いで帰れます。", 4200); return; }
@@ -5986,7 +5987,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   // 試験用: 町のでたらめな点と、名前の分かっている場所から着く所を決め、正しいかを数える（?dbg=1 で __Life._warpTest(n)、?dbg=1&warptest=n で自動）
   function warpTest(n, seed){ const G = Car.G; if(!G) return { err:"grid" }; let s = seed || 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
     const X0 = G.x0, Z0 = G.z0, X1 = G.x0 + G.nx * G.step, Z1 = G.z0 + G.nz * G.step; const out = { n:0, found:0, side:0, none:0, bad:0, badAt:[], maxR:0, ms:0, worstMs:0 }; const t0 = performance.now();
-    const check = (p) => { const h = Car.hAt(p.x, p.z), k = Car.pedestrianSurface(p.x, p.z); if(k !== 0 && k !== 2) return "kind" + k; if(wetAt(p.x, p.z)) return "water"; if(jrNear(p.x, p.z)) return "jr"; if(typeof nearTramTrack === "function" && nearTramTrack(p.x, p.z)) return "tram";
+    const check = (p) => { const h = Car.hAt(p.x, p.z), k = Car.pedestrianSurface(p.x, p.z); if(k !== 0 && k !== 2) return "kind" + k; if(wetAt(p.x, p.z)) return "water"; if(warpRoad1(p.x, p.z)) return "road"; if(jrNear(p.x, p.z)) return "jr"; if(typeof nearTramTrack === "function" && nearTramTrack(p.x, p.z)) return "tram";
       try { if(BridgeKit.B.length && BridgeKit.at(p.x, p.z, 0.5)) return "bridge"; } catch(e){} if(Math.abs(p.y - h) > 0.9) return "height"; if(boxedAt(p.x, p.z, p.y)) return "boxed"; if(Car.blocked(p.x, p.z, p.y)) return "blocked"; if(!Walk.life.usable(p.x, p.z, p.y)) return "usable"; return ""; };
     const pts = []; for(let i = 0; i < n; i++) pts.push({ x:X0 + rnd() * (X1 - X0), z:Z0 + rnd() * (Z1 - Z0) });
     if(typeof Nav !== "undefined" && Nav.search) for(const q of ["駅", "公園", "神社", "病院", "学校", "コンビニ", "後楽園", "大学", "郵便局", "スーパー", "イオンモール", "県庁", "岡山城", "市役所"]) try { (Nav.search(q) || []).slice(0, 12).forEach(r => { if(Number.isFinite(r.x)) pts.push({ x:r.x, z:r.z, n:r.n }); }); } catch(e){}
@@ -8988,8 +8989,8 @@ const Nav = (() => {
       if(it.k.indexOf(k) < 0) continue; const head = it.k1.startsWith(k) || it.kr.startsWith(k); if(k.length === 1 && !head) continue;
       let sc = head ? ((it.k1 === k || it.kr === k) ? -1 : 0) : 1;   // 完全一致 → 先頭一致 → 途中に含む
       sc += (it.c === 0 ? -0.35 : it.c === 14 ? 0.4 : it.c === 15 ? 0.3 : it.c === 9 ? 0.2 : 0) + it.n.length * 0.01;       // 駅を前に・町やコンビニを後ろに・短い名前を前に
-      out.push({ n: it.n, c: it.c, x: it.x, z: it.z, d: Math.hypot(it.x - m.x, it.z - m.z), sc }); }
-    out.sort((a, b) => (a.sc - b.sc) || (a.d - b.d)); return out.slice(0, 40);
+      out.push({ n: it.n, c: it.c, x: it.x, z: it.z, d: Math.hypot(it.x - m.x, it.z - m.z), sc, mt: head ? ((it.k1 === k || it.kr === k) ? -1 : 0) : 1 }); }   // mt: 一致の種類（完全・先頭・途中）
+    if(from) out.sort((a, b) => (a.mt - b.mt) || (a.d - b.d)); else out.sort((a, b) => (a.sc - b.sc) || (a.d - b.d)); return out.slice(0, 40);   // from を渡した時は、一致の種類ごとに近い順
   }
   /* 地図の点（タップした場所）の呼び名: 近い施設（60m 以内）、無ければ町名・道路名 */
   function nameAt(x, z){

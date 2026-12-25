@@ -602,8 +602,8 @@ const Nav = (() => {
       if(it.k.indexOf(k) < 0) continue; const head = it.k1.startsWith(k) || it.kr.startsWith(k); if(k.length === 1 && !head) continue;
       let sc = head ? ((it.k1 === k || it.kr === k) ? -1 : 0) : 1;   // 完全一致 → 先頭一致 → 途中に含む
       sc += (it.c === 0 ? -0.35 : it.c === 14 ? 0.4 : it.c === 15 ? 0.3 : it.c === 9 ? 0.2 : 0) + it.n.length * 0.01;       // 駅を前に・町やコンビニを後ろに・短い名前を前に
-      out.push({ n: it.n, c: it.c, x: it.x, z: it.z, d: Math.hypot(it.x - m.x, it.z - m.z), sc }); }
-    out.sort((a, b) => (a.sc - b.sc) || (a.d - b.d)); return out.slice(0, 40);
+      out.push({ n: it.n, c: it.c, x: it.x, z: it.z, d: Math.hypot(it.x - m.x, it.z - m.z), sc, mt: head ? ((it.k1 === k || it.kr === k) ? -1 : 0) : 1 }); }   // mt: 一致の種類（完全・先頭・途中）
+    if(from) out.sort((a, b) => (a.mt - b.mt) || (a.d - b.d)); else out.sort((a, b) => (a.sc - b.sc) || (a.d - b.d)); return out.slice(0, 40);   // from を渡した時は、一致の種類ごとに近い順
   }
   /* 地図の点（タップした場所）の呼び名: 近い施設（60m 以内）、無ければ町名・道路名 */
   function nameAt(x, z){
