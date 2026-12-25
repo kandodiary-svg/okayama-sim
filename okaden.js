@@ -5036,12 +5036,17 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   // 車道か（細かい 0.5 m の地図はその場で作らせない）。1 m の車道地図があればそれ、無い軽い設定では 2 m 升を 1 m 広げて見る
   const warpRoad1 = (x, z) => { try { if(RoadMap.OFF || (typeof LITE_LV !== "undefined" && LITE_LV >= 3)){ for(const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if(Car.kindAt(x + a, z + b) === 1) return true; return false; } return RoadMap.m1(x, z); } catch(e){ return false; } };
   let warpJob = null, warpBusy = false, jrCells = null, warpFree = null;   // warpFree: 着いた所が囲まれていた時のための「もう一度（同じ行き先の別の所へ・無料）」の権利
-  function jrNear(x, z, ground){ if(!jrCells){ const L0 = (typeof JR !== "undefined" && JR.lines) || []; if(!L0.length || !Car.G) return false; const G = Car.G, X0 = G.x0 - 50, Z0 = G.z0 - 50, X1 = G.x0 + G.nx * G.step + 50, Z1 = G.z0 + G.nz * G.step + 50;
-      jrCells = new Map(); try { for(const L of L0){ const p = L.p || [], n = p.length / 3; for(let i = 0; i + 1 < n; i++){ if(L.tun && L.tun[i]) continue; const el = !!(L.el && (L.el[i] || L.el[i + 1])), ax = p[i * 3], az = p[i * 3 + 2], bx = p[i * 3 + 3], bz = p[i * 3 + 5];
-            if(Math.max(ax, bx) < X0 || Math.min(ax, bx) > X1 || Math.max(az, bz) < Z0 || Math.min(az, bz) > Z1) continue; const sg = [ax, az, bx, bz, el];
-            for(let ci = Math.floor((Math.min(ax, bx) - 7) / 32); ci <= Math.floor((Math.max(ax, bx) + 7) / 32); ci++) for(let cj = Math.floor((Math.min(az, bz) - 7) / 32); cj <= Math.floor((Math.max(az, bz) + 7) / 32); cj++){ const k = ci * 65536 + cj; let a = jrCells.get(k); if(!a) jrCells.set(k, a = []); a.push(sg); } } } } catch(e){ console.warn("warp jr", e); } }
-    const a = jrCells.get(Math.floor(x / 32) * 65536 + Math.floor(z / 32)); if(!a) return false;
-    for(const [ax, az, bx, bz, el] of a){ if(ground && el) continue; const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), ex = ax + dx * t - x, ez = az + dz * t - z; if(ex * ex + ez * ez < 36) return true; } return false; }   // 線路の中心から 6 m（32 m の升に線分を分けて置く）。ground: 高架の線路は除く（下は地面として使える）
+  let jrJX = false;
+  function jrNear(x, z, ground, rr){ const jxOk = typeof JX !== "undefined" && !!JX.ready; if(!jrCells || (jxOk && !jrJX)){ const L0 = (typeof JR !== "undefined" && JR.lines) || []; if(!L0.length || !Car.G) return false; const G = Car.G, X0 = G.x0 - 50, Z0 = G.z0 - 50, X1 = G.x0 + G.nx * G.step + 50, Z1 = G.z0 + G.nz * G.step + 50;
+      jrCells = new Map(); jrJX = jxOk;
+      const put = (ax, az, bx, bz, el) => { if(Math.max(ax, bx) < X0 || Math.min(ax, bx) > X1 || Math.max(az, bz) < Z0 || Math.min(az, bz) > Z1) return; const sg = [ax, az, bx, bz, el];
+        for(let ci = Math.floor((Math.min(ax, bx) - 7) / 32); ci <= Math.floor((Math.max(ax, bx) + 7) / 32); ci++) for(let cj = Math.floor((Math.min(az, bz) - 7) / 32); cj <= Math.floor((Math.max(az, bz) + 7) / 32); cj++){ const k = ci * 65536 + cj; let a = jrCells.get(k); if(!a) jrCells.set(k, a = []); a.push(sg); } };
+      try { for(const L of L0){ const p = L.p || [], n = p.length / 3; for(let i = 0; i + 1 < n; i++){ if(L.tun && L.tun[i]) continue; put(p[i * 3], p[i * 3 + 2], p[i * 3 + 3], p[i * 3 + 5], !!(L.el && (L.el[i] || L.el[i + 1]))); } }
+        // 広域の線（赤穂線など）。描き始め（r0）より先だけ
+        if(jxOk) for(const br of JX.BR.values()){ const P = br.P, n = br.n | 0; if(!P || !n) continue; for(let i = Math.max(0, Math.floor((br.r0 || 0) / 2)); i + 1 < n; i++){ if(br.TN && (br.TN[i] || br.TN[i + 1])) continue; put(P[i * 3], P[i * 3 + 2], P[i * 3 + 3], P[i * 3 + 5], !!(br.hs || br.el)); } }
+      } catch(e){ jrCells = new Map(); } }
+    const a = jrCells.get(Math.floor(x / 32) * 65536 + Math.floor(z / 32)); if(!a) return false; const R2 = (rr || 6) * (rr || 6);
+    for(const [ax, az, bx, bz, el] of a){ if(ground && el) continue; const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), ex = ax + dx * t - x, ez = az + dz * t - z; if(ex * ex + ez * ez < R2) return true; } return false; }   // 線路の中心から 6 m（32 m の升に線分を分けて置く）。ground: 高架の線路は除く（下は地面として使える）。rr: 半径
   function wetAt(x, z){ const W = S._WL; if(!W) return false; const i = Math.round((x - W.x0) / W.step), j = Math.round((z - W.z0) / W.step); return i >= 0 && j >= 0 && i < W.nx && j < W.nz && W.A[j * W.nx + i] !== -32768 && W.A[j * W.nx + i] / 100 > Car.hAt(x, z) - 0.3; }
   const warpZ = (p) => { const fe = el("life-fade"), wv = el("life-warp"), wk = el("life-work"); if(fe) fe.style.zIndex = p ? "58" : ""; if(wv) wv.style.zIndex = p ? "59" : "61"; };
   const warpPaused = () => { const p = typeof Pause !== "undefined" && (Pause.on || Pause.held); warpZ(p); return p; };   // 止めている間は一時停止の画面を上に出す   // 止めている間は一時停止の画面を上に出す
@@ -5086,12 +5091,12 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(drv){ if(Math.abs(Car.C.v) > 1.2) return "走っている間は使えません。止まってから使ってください（車はその場に置いていきます）。";
       const K = Car.C, fx = Math.sin(K.yaw), fz = Math.cos(K.yaw); let hl = 2.2, hw = 0.85; try { const dm = carDims(carOf(P.car.id).v); hl = dm.len / 2; hw = dm.wid / 2; } catch(e){} let bad = false, high = false, rail = false, wet = false; for(const [u, w] of [[0, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw]]){ const qx = K.x + fx * u + fz * w, qz = K.z + fz * u - fx * w, k = Car.pedestrianSurface(qx, qz); let m = false; try { m = warpRoad1(qx, qz); } catch(e){} if(k === 1 || k === 2 || m) bad = true;
         const gh = Car.hAt(qx, qz); if(Number.isFinite(K.h) && Number.isFinite(gh) && Math.abs(K.h - gh) > 1) high = true;   // 橋・高架の上
-        if(jrNear(qx, qz, true) || (typeof nearTramTrack === "function" && nearTramTrack(qx, qz))) rail = true; if(wetAt(qx, qz)) wet = true;
+        if(jrNear(qx, qz, true, 3.5) || (typeof nearTramTrack === "function" && nearTramTrack(qx, qz))) rail = true; if(wetAt(qx, qz)) wet = true;
         try { if(BridgeKit.at(qx, qz, 0.5)) high = true; } catch(e){} }
       if(high) return "橋や高架の上には車を置いていけません。下の駐車場に止めてから使ってください。";
+      if(bad) return "車道や歩道の上には車を置いていけません。駐車場に止めてから使ってください。";
       if(rail) return "線路の上には車を置いていけません。線路から離れた駐車場に止めてから使ってください。";
-      if(wet) return "水の上には車を置いていけません。駐車場に止めてから使ってください。";
-      if(bad) return "車道や歩道の上には車を置いていけません。駐車場に止めてから使ってください。"; }
+      if(wet) return "水の上には車を置いていけません。駐車場に止めてから使ってください。"; }
     if(mode === "in" && place){ if(place.kind !== "home" && basket.length) return "かごに品物があります。お会計を済ませるか棚に戻してから使ってください。";
       if(place.kind === "clinic" && clv && clv.st !== "done") return clv.st === "pay" ? "診察のお会計がまだです。払ってから使ってください。" : "受付が済んでいます。診察が終わってから使ってください。";
       if(tray && place.kind === "mall") return "注文した料理を受け取ってから使ってください。"; if(eatOrd && place.kind === "eat") return "注文した料理を食べてから使ってください。"; }
