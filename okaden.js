@@ -6000,12 +6000,14 @@ const TownKit = (() => {
   const occHit = (x, z, r) => { for(let i = Math.floor((x - r - 1) / OC); i <= Math.floor((x + r + 1) / OC); i++) for(let j = Math.floor((z - r - 1) / OC); j <= Math.floor((z + r + 1) / OC); j++){ const L = occ.get(i + "_" + j); if(L) for(const o of L) if(Math.hypot(o[0] - x, o[1] - z) < o[2] + r) return true; } return false; };
   const occDel = o => { for(let i = Math.floor((o[0] - o[2]) / OC); i <= Math.floor((o[0] + o[2]) / OC); i++) for(let j = Math.floor((o[1] - o[2]) / OC); j <= Math.floor((o[1] + o[2]) / OC); j++){ const L = occ.get(i + "_" + j), k = i + "_" + j, q = L ? L.indexOf(o) : -1; if(q >= 0){ L.splice(q, 1); if(!L.length) occ.delete(k); } } };
   // 家の塀・生垣・門柱（WallDetail）の場所。道の端の物が中に埋まらないように、先に塀があれば置かず、後から塀ができたら外す
-  const yg = new Map(), yseen = new Set();
+  const yg = new Map(), yseen = new Map();   // yseen: 区画 → { g: 形の見分け, p: [升, 点, …] }。区画が作り直されて塀が変わったら入れ直す
   const yardHit = (x, z, r) => { for(let i = Math.floor((x - r - 0.5) / OC); i <= Math.floor((x + r + 0.5) / OC); i++) for(let j = Math.floor((z - r - 0.5) / OC); j <= Math.floor((z + r + 0.5) / OC); j++){ const L = yg.get(i + "_" + j); if(L) for(const p of L) if(Math.hypot(p[0] - x, p[1] - z) < p[2] + r) return true; } return false; };
   const occR = (g, s) => Math.max(0.15, Math.min(g.r, 3) * s * 0.7);
-  function yards(ck, segs){ if(!on || yseen.has(ck)) return; yseen.add(ck); const hit = new Set();
-    for(const [x, z, ax, az, L, h] of segs){ const n = Math.max(1, Math.ceil(L / 0.5)); for(let q = 0; q <= n; q++){ const px = x + ax * L * q / n, pz = z + az * L * q / n, k = okey(px, pz), r = h + 0.05; let A = yg.get(k); if(!A) yg.set(k, A = []); A.push([px, pz, r]);
-      for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++){ const O = occ.get((Math.floor(px / OC) + i) + "_" + (Math.floor(pz / OC) + j)); if(O) for(const o of O) if(o[3] && o[3].bag[0] === "R" && Math.hypot(o[0] - px, o[1] - pz) < o[2] + r) hit.add(o[3]); } } }
+  function yards(ck, segs){ if(!on) return; const old = yseen.get(ck); let sg = segs.length; for(const q of segs) sg = (sg * 31 + Math.round((q[0] + q[1] * 1.7 + q[4] * 3.1) * 100)) | 0; if(old ? old.g === sg : !segs.length) return;
+    if(old) for(let i = 0; i < old.p.length; i += 2){ const A = yg.get(old.p[i]), q = A ? A.indexOf(old.p[i + 1]) : -1; if(q >= 0){ A.splice(q, 1); if(!A.length) yg.delete(old.p[i]); } }
+    const pts = [], hit = new Set(); yseen.set(ck, { g: sg, p: pts });
+    for(const [x, z, ax, az, L, h] of segs){ const n = Math.max(1, Math.ceil(L / 0.5)); for(let q = 0; q <= n; q++){ const px = x + ax * L * q / n, pz = z + az * L * q / n, k = okey(px, pz), r = h + 0.05; let A = yg.get(k); if(!A) yg.set(k, A = []); const pp = [px, pz, r]; A.push(pp); pts.push(k, pp);
+      for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++){ const O = occ.get((Math.floor(px / OC) + i) + "_" + (Math.floor(pz / OC) + j)); if(O) for(const o of O) if(o[3] && o[3].bag[0] === "R" && Math.hypot(o[0] - px, o[1] - pz) < (o[3].tr ? 0.3 : o[2]) + r) hit.add(o[3]); } } }
     for(const it of hit){ const B = bags.get(it.bag); if(!B) continue; for(let i = B.length - 1; i >= 0; i--) if(B[i] === it || (!B[i].o && Math.hypot(B[i].x - it.x, B[i].z - it.z) < 0.05)){ del(B[i]); B.splice(i, 1); } } st.yard = (st.yard || 0) + hit.size; }
   const railBad = (x, y, z, h, r) => { try { return RailEnv.post(x, z, y, y + Math.max(0.3, h), r) || nearTramTrack(x, z); } catch(e){ return false; } };
   const cg = (x, z) => { const k = Math.floor(x / CELL) + "_" + Math.floor(z / CELL); let C = grid.get(k); if(!C) grid.set(k, C = { i: Math.floor(x / CELL), j: Math.floor(z / CELL), items: new Set(), gen: 0, m: [null, null, null], g: [-1, -1, -1], y: 0 }); return C; };
@@ -11293,7 +11295,7 @@ async function _memlog(name){ Crumb.set(name); ShaderWarm.kick(name); /* v234: �
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
-  file:"data/ground_clamp_v1.json", fileSHA:"924d68e3d1f33c844000ead99375a83bdf2bc7cd8823cc5de3536c111b2f0119",
+  file:"data/ground_clamp_v1.json", fileSHA:"e3385c0943c03100ef88de820b14056e690c5a4f765298da4385159ff46d6842",
   allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v"].includes(k))return false;return true;}catch(e){return false;}},
   async hex(b){const d=await crypto.subtle.digest("SHA-256",b);return Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,"0")).join("");},
   async fingerprint(g,buf,jrj){
@@ -36062,7 +36064,7 @@ const Walk=(()=>{
         if(!blocked && d>0.6 && !((a.bt||0)>2)) for(const o of SC.agents){ if(o===a || o.st==="sit") continue; const ox=o.x-a.x, oz=o.z-a.z; if(Math.abs(ox)>0.7 || Math.abs(oz)>0.7) continue; const od=Math.hypot(ox,oz);
             if(od<0.6 && (ox*dx+oz*dz)>0.3*d*od){ // 前に人: 少し横へよけて進む（よけられなければ待つ）
               const sx=-dz/d*0.6*a.v*dt, sz=dx/d*0.6*a.v*dt; if(scFree(a.x+sx,a.z+sz,a.y)!==null){ a.x+=sx; a.z+=sz; } else blocked=true; break; } }
-        if(d<0.08){ a.path.shift(); if(tg.inside && a.board){ // 乗った: 車内の空いた席に
+        if(d<0.08){ a.path.shift(); if(tg.inside && !a.board){ SC.agents.splice(i,1); continue; } if(tg.inside){ // 乗った: 車内の空いた席に
             const c=a.board.c, free=c.seats.filter(s=>!s.npc && W.seat!==s); if(free.length){ const s=free[Math.floor(Math.random()*free.length)]; s.npc=true; riders.push({car:c,s,look:a.look}); }
             SC.agents.splice(i,1); continue; }
           if(!a.path.length){ if(a.seat){ a.st="sit"; a.yaw=a.seat.yaw; a.t=20+Math.random()*90; } else { a.st="wait"; a.t=a.after?1+Math.random()*4:6+Math.random()*50; if(tg.face!=null) a.yaw=tg.face; if(a.after){ a.after=false; if(!scTarget(a,40)) a.life=0; } } } }

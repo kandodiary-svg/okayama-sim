@@ -4943,7 +4943,7 @@ async function _memlog(name){ Crumb.set(name); ShaderWarm.kick(name); /* v234: �
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
-  file:"data/ground_clamp_v1.json", fileSHA:"924d68e3d1f33c844000ead99375a83bdf2bc7cd8823cc5de3536c111b2f0119",
+  file:"data/ground_clamp_v1.json", fileSHA:"e3385c0943c03100ef88de820b14056e690c5a4f765298da4385159ff46d6842",
   allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v"].includes(k))return false;return true;}catch(e){return false;}},
   async hex(b){const d=await crypto.subtle.digest("SHA-256",b);return Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,"0")).join("");},
   async fingerprint(g,buf,jrj){
@@ -29712,7 +29712,7 @@ const Walk=(()=>{
         if(!blocked && d>0.6 && !((a.bt||0)>2)) for(const o of SC.agents){ if(o===a || o.st==="sit") continue; const ox=o.x-a.x, oz=o.z-a.z; if(Math.abs(ox)>0.7 || Math.abs(oz)>0.7) continue; const od=Math.hypot(ox,oz);
             if(od<0.6 && (ox*dx+oz*dz)>0.3*d*od){ // 前に人: 少し横へよけて進む（よけられなければ待つ）
               const sx=-dz/d*0.6*a.v*dt, sz=dx/d*0.6*a.v*dt; if(scFree(a.x+sx,a.z+sz,a.y)!==null){ a.x+=sx; a.z+=sz; } else blocked=true; break; } }
-        if(d<0.08){ a.path.shift(); if(tg.inside && a.board){ // 乗った: 車内の空いた席に
+        if(d<0.08){ a.path.shift(); if(tg.inside && !a.board){ SC.agents.splice(i,1); continue; } if(tg.inside){ // 乗った: 車内の空いた席に
             const c=a.board.c, free=c.seats.filter(s=>!s.npc && W.seat!==s); if(free.length){ const s=free[Math.floor(Math.random()*free.length)]; s.npc=true; riders.push({car:c,s,look:a.look}); }
             SC.agents.splice(i,1); continue; }
           if(!a.path.length){ if(a.seat){ a.st="sit"; a.yaw=a.seat.yaw; a.t=20+Math.random()*90; } else { a.st="wait"; a.t=a.after?1+Math.random()*4:6+Math.random()*50; if(tg.face!=null) a.yaw=tg.face; if(a.after){ a.after=false; if(!scTarget(a,40)) a.life=0; } } } }

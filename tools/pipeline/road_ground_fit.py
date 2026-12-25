@@ -94,7 +94,7 @@ gs=bil(GS,x,z,X0,Z0,4); want=gs+.31; best=np.full(len(x),np.nan); bd=np.full(len
 for (x0,z0,nx,nz,st,HH,V) in drape():
     i=np.floor((x-x0)/st).astype(np.int32); j=np.floor((z-z0)/st).astype(np.int32); ok=(i>=0)&(j>=0)&(i<nx-1)&(j<nz-1); i=np.where(ok,i,0); j=np.where(ok,j,0)
     ok&=V[j,i]&V[j,i+1]&V[j+1,i]&V[j+1,i+1]; D_=np.where(ok,bil(HH,x,z,x0,z0,st),np.nan); m=ok&(np.abs(D_-want)<bd); best[m]=D_[m]; bd[m]=np.abs(D_-want)[m]
-nd=~np.isfinite(best); ki=np.clip(((x-d['x0'])//2).astype(int),0,d['nx']-1); kj=np.clip(((z-d['z0'])//2).astype(int),0,d['nz']-1)
+nd=~np.isfinite(best); NDM=np.zeros((NZ1,NX1),bool); NDM[jz[nd],ix[nd]]=True; ki=np.clip(((x-d['x0'])//2).astype(int),0,d['nx']-1); kj=np.clip(((z-d['z0'])//2).astype(int),0,d['nz']-1)
 dh=DH[kj,ki]/100; fb=nd&(K[kj,ki]==1)&(np.abs(dh-want)<1.5); best[fb]=dh[fb]
 best+=np.where(pav[jz,ix],.15,0)
 rh=RH1[jz,ix]; m=np.isfinite(rh)&~(np.isfinite(best)&(np.abs(rh-best)>1.2)); best[m]=rh[m]
@@ -185,6 +185,14 @@ for it in range(3):
     for a in(0,1):
         for b in(0,1): np.maximum.at(dn,np.minimum(jj[m]//4+a,GNZ-1)*GNX+np.minimum(ii[m]//4+b,GNX-1),np.minimum(p[m]+.02,.3))
     dn=dn.reshape(NEW.shape); dn[(Dn>.8)|keep]=0; NEW=np.maximum(NEW-dn,np.minimum(GS,NEW))
+# 道の縁の升で 8cm 超かぶる所は、縁から 2.2m までの節点も下げる（高さの違う道が隣り合う所）
+xe=x; ze=z; se=S[jz,ix]; oe=np.isfinite(se); xe,ze,se=xe[oe],ze[oe],se[oe]; je,ie=jz[oe],ix[oe]
+for it in range(3):
+    p=bil(NEW.astype(np.float32),xe,ze,X0,Z0,4)-se; m=(p>.08)&(p<1.2); print('rim poke>8cm',m.mean().round(5))
+    dn=np.zeros(NEW.size,np.float32)
+    for a in(0,1):
+        for b in(0,1): np.maximum.at(dn,np.minimum(je[m]//4+a,GNZ-1)*GNX+np.minimum(ie[m]//4+b,GNX-1),np.minimum(p[m]-.03,.4))
+    dn=dn.reshape(NEW.shape); dn[(Dn>2.2)|keep]=0; NEW=np.maximum(NEW-dn,np.minimum(GS,NEW))
 report(NEW,'final')
 NEW=NEW.astype(np.float64); off=.12+np.where(W>0,.25,0); GS0=H/100-off
 H1=np.where(np.abs(NEW-GS0)>.006,np.round((NEW+off)*100),H).astype(np.int64); print('changed',int((H1!=H).sum()),(H1-H).min(),(H1-H).max())
@@ -193,10 +201,14 @@ def enc(A):
     u=E.astype(np.int16).view(np.uint16); return (u&255).astype(np.uint8).tobytes()+(u>>8).astype(np.uint8).tobytes()
 out=enc(H1)+gb[2*gn:]; assert (grad(out,g['nx'],g['nz'])==H1).all()
 # 道の三角形が少しでもかかる 2m 升は動かさない（GroundDrape が面の無い所で走行格子の高さを路面に使う。描く路面の形を変えない）
+# 走行格子を路面に使うのは、路面の高さの面（road_dem）が無い所だけ。そこから 3 升（6m）より離れた縁の升は、描く地面より 4cm 超低ければ上げる（靴が地面に埋まっていた）
 OV=(M>0).reshape(d['nz'],4,d['nx'],4).any((1,3)); OR=OV.copy()   # 周り 2 升も、描く地面が 15cm 以上高い所のほかは動かさない（升の間の補間で路面へ伝わる）
+NF=NDM.reshape(d['nz'],2,d['nx'],2).any((1,3))
+for _ in range(3):
+    p_=np.pad(NF,1); NF=p_[1:-1,1:-1]|p_[:-2,1:-1]|p_[2:,1:-1]|p_[1:-1,:-2]|p_[1:-1,2:]|p_[:-2,:-2]|p_[2:,2:]|p_[:-2,2:]|p_[2:,:-2]
 for _ in range(2):
     p_=np.pad(OR,1); OR=p_[1:-1,1:-1]|p_[:-2,1:-1]|p_[2:,1:-1]|p_[1:-1,:-2]|p_[1:-1,2:]|p_[:-2,:-2]|p_[2:,2:]|p_[:-2,2:]|p_[2:,:-2]
-P0=pred(H,d['nx'],d['nz']); P1=pred(H1,d['nx'],d['nz']); HD=np.where((K==1)|(K==2),DH,np.where(OV|(OR&(P1-DH<15)),DH,np.where(P1>P0,np.maximum(DH,P1),DH+(P1-P0)))); E=HD-P1; assert np.abs(E).max()<32768
+P0=pred(H,d['nx'],d['nz']); P1=pred(H1,d['nx'],d['nz']); HD=np.where((K==1)|(K==2),DH,np.where(OV|(OR&(P1-DH<15)),DH,np.where(P1>P0,np.maximum(DH,P1),DH+(P1-P0)))); m_=(K!=1)&(K!=2)&(OV|OR)&~NF&(P1-HD>4)&(P1-HD<60); print('rim cells raised',int(m_.sum())); HD=np.where(m_,P1,HD); E=HD-P1; assert np.abs(E).max()<32768
 u=E.astype(np.int16).view(np.uint16).ravel(); raw=bytearray(db); n=d['nx']*d['nz']; raw[:n]=(u&255).astype(np.uint8).tobytes(); raw[n:2*n]=(u>>8).astype(np.uint8).tobytes()
 for k,b in (('ground',out),('drive',bytes(raw))):
     fn=os.path.join(D,sc['files'][k]['file']); s=base64.b64encode(zlib.compress(b,9)); open(fn,'wb').write(s); sc['files'][k]['size']=len(s); print(fn,len(s))

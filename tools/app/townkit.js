@@ -54,12 +54,14 @@ const TownKit = (() => {
   const occHit = (x, z, r) => { for(let i = Math.floor((x - r - 1) / OC); i <= Math.floor((x + r + 1) / OC); i++) for(let j = Math.floor((z - r - 1) / OC); j <= Math.floor((z + r + 1) / OC); j++){ const L = occ.get(i + "_" + j); if(L) for(const o of L) if(Math.hypot(o[0] - x, o[1] - z) < o[2] + r) return true; } return false; };
   const occDel = o => { for(let i = Math.floor((o[0] - o[2]) / OC); i <= Math.floor((o[0] + o[2]) / OC); i++) for(let j = Math.floor((o[1] - o[2]) / OC); j <= Math.floor((o[1] + o[2]) / OC); j++){ const L = occ.get(i + "_" + j), k = i + "_" + j, q = L ? L.indexOf(o) : -1; if(q >= 0){ L.splice(q, 1); if(!L.length) occ.delete(k); } } };
   // 家の塀・生垣・門柱（WallDetail）の場所。道の端の物が中に埋まらないように、先に塀があれば置かず、後から塀ができたら外す
-  const yg = new Map(), yseen = new Set();
+  const yg = new Map(), yseen = new Map();   // yseen: 区画 → { g: 形の見分け, p: [升, 点, …] }。区画が作り直されて塀が変わったら入れ直す
   const yardHit = (x, z, r) => { for(let i = Math.floor((x - r - 0.5) / OC); i <= Math.floor((x + r + 0.5) / OC); i++) for(let j = Math.floor((z - r - 0.5) / OC); j <= Math.floor((z + r + 0.5) / OC); j++){ const L = yg.get(i + "_" + j); if(L) for(const p of L) if(Math.hypot(p[0] - x, p[1] - z) < p[2] + r) return true; } return false; };
   const occR = (g, s) => Math.max(0.15, Math.min(g.r, 3) * s * 0.7);
-  function yards(ck, segs){ if(!on || yseen.has(ck)) return; yseen.add(ck); const hit = new Set();
-    for(const [x, z, ax, az, L, h] of segs){ const n = Math.max(1, Math.ceil(L / 0.5)); for(let q = 0; q <= n; q++){ const px = x + ax * L * q / n, pz = z + az * L * q / n, k = okey(px, pz), r = h + 0.05; let A = yg.get(k); if(!A) yg.set(k, A = []); A.push([px, pz, r]);
-      for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++){ const O = occ.get((Math.floor(px / OC) + i) + "_" + (Math.floor(pz / OC) + j)); if(O) for(const o of O) if(o[3] && o[3].bag[0] === "R" && Math.hypot(o[0] - px, o[1] - pz) < o[2] + r) hit.add(o[3]); } } }
+  function yards(ck, segs){ if(!on) return; const old = yseen.get(ck); let sg = segs.length; for(const q of segs) sg = (sg * 31 + Math.round((q[0] + q[1] * 1.7 + q[4] * 3.1) * 100)) | 0; if(old ? old.g === sg : !segs.length) return;
+    if(old) for(let i = 0; i < old.p.length; i += 2){ const A = yg.get(old.p[i]), q = A ? A.indexOf(old.p[i + 1]) : -1; if(q >= 0){ A.splice(q, 1); if(!A.length) yg.delete(old.p[i]); } }
+    const pts = [], hit = new Set(); yseen.set(ck, { g: sg, p: pts });
+    for(const [x, z, ax, az, L, h] of segs){ const n = Math.max(1, Math.ceil(L / 0.5)); for(let q = 0; q <= n; q++){ const px = x + ax * L * q / n, pz = z + az * L * q / n, k = okey(px, pz), r = h + 0.05; let A = yg.get(k); if(!A) yg.set(k, A = []); const pp = [px, pz, r]; A.push(pp); pts.push(k, pp);
+      for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++){ const O = occ.get((Math.floor(px / OC) + i) + "_" + (Math.floor(pz / OC) + j)); if(O) for(const o of O) if(o[3] && o[3].bag[0] === "R" && Math.hypot(o[0] - px, o[1] - pz) < (o[3].tr ? 0.3 : o[2]) + r) hit.add(o[3]); } } }
     for(const it of hit){ const B = bags.get(it.bag); if(!B) continue; for(let i = B.length - 1; i >= 0; i--) if(B[i] === it || (!B[i].o && Math.hypot(B[i].x - it.x, B[i].z - it.z) < 0.05)){ del(B[i]); B.splice(i, 1); } } st.yard = (st.yard || 0) + hit.size; }
   const railBad = (x, y, z, h, r) => { try { return RailEnv.post(x, z, y, y + Math.max(0.3, h), r) || nearTramTrack(x, z); } catch(e){ return false; } };
   const cg = (x, z) => { const k = Math.floor(x / CELL) + "_" + Math.floor(z / CELL); let C = grid.get(k); if(!C) grid.set(k, C = { i: Math.floor(x / CELL), j: Math.floor(z / CELL), items: new Set(), gen: 0, m: [null, null, null], g: [-1, -1, -1], y: 0 }); return C; };
