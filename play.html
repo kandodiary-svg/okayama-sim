@@ -4,6 +4,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0c110d"><meta name="format-detection" content="telephone=no"><meta name="description" content="岡山の街を、路面電車・JR・新幹線・路線バス・車・ヘリ・徒歩で走り回れるブラウザのシミュレーター（実際の時刻表・街並み）"><meta property="og:title" content="OKADEN 岡山シミュレーター"><meta property="og:description" content="岡山の街を、路面電車・JR・新幹線・路線バス・車・ヘリ・徒歩で走り回れるブラウザのシミュレーター"><meta property="og:type" content="website">
 <script>
+/* User-provided platform recording is bundled in this release. */
+window.OKA_SANYO_BUNDLED=true;
 /* v41.13: 起動の失敗を画面に出す。以前は three.js を外部サイトから読み込む間ページが真っ白で、読み込みに失敗すると「読み込み中…」のまま何も出なかった。
    three.js は自サイト（vendor/）から読み、画面（メニュー）を先に描く。画質・データは変えない */
 /* v222: 表示の言語（ja / en）。?lang=en で英語、?lang=ja で日本語にして覚える。英語の時だけ最後に i18n_en.js を読む（音声は日本語のまま） */
@@ -870,9 +872,9 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
               <div class="vehs" id="jr-vehs"></div>
               <details class="mn-help">
                 <summary>新幹線のホーム音源</summary>
-                <p class="foot">約74秒の山陽新幹線チャイムの参考録画を選ぶと、この端末でホームの音に使えます。</p>
+                <p class="foot">添付参考音源を接近・上り／下り等の発車メロディーに分けて使用します。別の約74秒の参考録画または音声ファイルを選ぶと、この端末で優先して使用します（運転・徒歩・生活・広域徒歩共通）。</p>
                 <input id="sanyo-audio-file" type="file" accept=".mp4,.m4a,.wav" aria-label="新幹線の参考音源">
-                <button id="sanyo-audio-clear" type="button" hidden>付属音に戻す</button>
+                <button id="sanyo-audio-clear" type="button" hidden>端末の音源を解除</button>
                 <p id="sanyo-audio-status" class="foot" role="status"></p>
               </details>
               <details class="mn-help"><summary>操作方法とデータの出どころ</summary><p class="foot" id="jr-foot">線形は OpenStreetMap の本線、駅の位置は OSM の停車位置（railway=stop）。新幹線は高架橋（レール面は地面＋10.5m と仮定）、在来線の橋・高架は地面＋6.5m と仮定。制限速度（新幹線 300・山陽本線 120・宇野線 95・津山線/吉備線 85km/h、岡山駅構内や駅の前後の減速）とカーブの制限（曲率から算出）は仮定で、実際の線区の速度表ではありません。加速・減速の数値は各形式の公表値に近い簡略モデルです。<br>操作は路面電車と同じ: マスコン（在来線は力行 1〜4・新幹線は P1〜P13）・ブレーキ弁（在来線は B1〜B5・新幹線は B1〜B7、どちらも非常あり）・D でドア。停止位置に車両の先頭を合わせて停め、ドアを開けると到着。新幹線は 285km/h からの制動に約 4km 要るので、画面の「ブレーキ目安」より速度が高ければブレーキを。</p></details>
@@ -1696,4 +1698,4 @@ html body.life-indoor .locchip{ display:none!important; }
 </style>
 <script>window.OKA_PAGE="play";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=ca2493ca54"><\/script>')</script>
-<script src="okaden.js?v=242fd91514"></script>
+<script src="okaden.js?v=dd745957bd"></script>
