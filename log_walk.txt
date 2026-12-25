@@ -1,0 +1,18 @@
+18.3 [error] Failed to load resource: the server responded with a status of 404 ()
+99.9 [log] play launch 40108 ms
+100.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+100.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+100.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+100.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+100.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+101.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+121.1 [log] JW ready 16 patterns 291 spots
+135.2 ready
+182.7 w0 1 {"ph":"","t":{"state":"空車","fare":0,"night":false},"v":null}
+231.5 w_hail 1 {"ph":"come","r":{"calls":1536,"tris":11908423},"t":{"state":"空車","fare":0,"night":false},"v":0}
+288.8 w_side [-62.29999923706055,-117.69999694824219] {"ph":"come","r":{"calls":1564,"tris":12364407},"t":{"state":"空車","fare":0,"night":false},"v":0}
+385.9 w_in 1 {"ph":"choose","r":{"calls":1701,"tris":12326274},"t":{"state":"賃走","fare":700,"night":false},"v":0}
+438.5 w_go 1 {"ph":"drive","r":{"calls":1830,"tris":12413537},"t":{"state":"賃走","fare":700,"night":false},"v":0.08000000000000002}
+543.4 w_side2 1 {"ph":"drive","r":{"calls":2669,"tris":12873912},"t":{"state":"賃走","fare":700,"night":false},"v":0.7200000000000002}
+584.6 w_tp 1 {"ph":"drive","r":{"calls":2676,"tris":12978960},"t":{"state":"賃走","fare":700,"night":false},"v":1.2000000000000006}
+652.1 w_night 1 {"ph":"drive","r":{"calls":2096,"tris":12644833},"t":{"state":"賃走","fare":700,"night":false},"v":1.7600000000000011}
