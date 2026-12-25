@@ -117,6 +117,8 @@ function BusLive(H){
   /* ---- 毎フレーム ---- */
   function tick(dt){ if(!BusTT.ready) return; A.t-=dt; if(A.t>0) return; A.t=0.4; A.n=(A.n||0)+1; plan(); const t=now();
     // 次の停留所までの時間に余りがあって長めに停まっているバスは、後ろがつかえたら出る
+    // 次の停留所の停まる所を、手前で決めておく（壁や柵で扉が歩道に出られない所は、前後 8m の中でずらす）
+    for(const l of A.act.values()){ const q=l.stops[l.index]; if(!q||q.exit||q.stand||q.fit||l.dwell>0) continue; const d=q.arc-l.travel; if(d>140||d<28) continue; q.fit=true; const e=H.busBoardPoint(l,q,q.arc,q.arc); if(e) q.entry=e; else { const nx=l.stops[l.index+1]; q.entry=H.busBoardPoint(l,q,q.arc-8,Math.min(q.arc+8,nx?nx.arc-12:q.arc+8))||undefined; } break; }
     for(const l of A.act.values()) l.muT=l.byBus&&l.byBus.byBus===l&&l.v<0.3&&l.dwell<=0?(l.muT||0)+0.4:0;
     for(const l of A.act.values()) if(l.ext>0&&l.dwell>4){ const q=l.stops[l.index], left=T0(l,q); if(left<=0||[...A.act.values()].some(o=>o.byBus===l&&o.dwell<=0&&o.v<1)){ l.dwell=Math.max(4,Math.min(l.dwell,left)); l.ext=0; } }
     for(const line of [...A.act.values()]){ if(W.car&&W.car.line===line) continue; const d=minD(line.pose.x,line.pose.z); if(d>R_OFF){ drop(line); continue; }

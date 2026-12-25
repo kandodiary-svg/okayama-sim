@@ -1670,8 +1670,8 @@ const Plaza = (() => {
       const h = new THREE.Mesh(gg, hedgeMat()); h.position.set(c[0], y + 0.15 + 0.42, c[1]); h.rotation.y = Math.atan2(d[0], d[1]); h.castShadow = true; h.receiveShadow = true; G.add(h); }
     // 市役所筋の西の歩道の植え込み（ストリートビュー 2024-12: バスターミナルの前は車道沿いに低い生け垣が続く）
     { let prev = null; const pts = [];
-      for(let z = 29; z <= 104; z += 1){ let ex = null; for(let x = -84; x <= -50; x += 0.5) if(Car.kindAt(x, z) === 1){ ex = x; break; } if(ex !== null) pts.push([ex - 1.4, z]); }
-      for(let i = 0; i + 1 < pts.length; i += 6){ const a = pts[i], b = pts[Math.min(pts.length - 1, i + 6)], d = sub(b, a), L = Math.hypot(...d); if(L < 1) continue;
+      for(let z = 29; z <= 104; z += 1){ let ex = null; for(let x = -84; x <= -50; x += 0.5) if(Car.kindAt(x, z) === 1 && !isRoad(x, z)){ ex = x; break; } if(ex !== null && !keepOut(ex - 1.4, z) && !keepOut(ex - 2.2, z)) pts.push([ex - 1.4, z]); }
+      for(let i = 0; i + 1 < pts.length; i += 6){ const a = pts[i], b = pts[Math.min(pts.length - 1, i + 6)], d = sub(b, a), L = Math.hypot(...d); if(L < 1 || L > 9) continue;
         const c = mul(add(a, b), 0.5), y = Car.hAt(c[0], c[1]); if(!(y > -50)) continue;
         const gg = new THREE.BoxGeometry(1.0, 0.75, L + 0.05); const cc = new Float32Array(gg.attributes.position.count * 3).fill(0.7); gg.setAttribute("color", new THREE.BufferAttribute(cc, 3));
         const h = new THREE.Mesh(gg, hedgeMat()); h.position.set(c[0], y + 0.37, c[1]); h.rotation.y = Math.atan2(d[0], d[1]); h.castShadow = true; G.add(h); } }
@@ -29940,7 +29940,7 @@ const Walk=(()=>{
   function* buildServicesSteps(){
     RailGuard.sync("walk",[]);RailGuard.sync("jr",[]);RailGuard.sync("player",[]);trackCells=null;
     // v328: 両備・岡電・中鉄は時刻表（GTFS）どおりに BW が走らせる。時刻の公開データが無い宇野バスだけ、これまでどおり間隔で走らせる
-    if(BusTT.ready){ BW=BusLive({services,W,riders,bound,camera,scene,furnishWalkBus,seatPeople,place,leaveCar,deck,havePole:Bus.havePole,makePole:Bus.makePole,busWheelPose}); BW.exitSig={g:223,ph:0}; window.__BW=BW; }
+    if(BusTT.ready){ BW=BusLive({services,W,riders,bound,camera,scene,furnishWalkBus,seatPeople,place,leaveCar,deck,havePole:Bus.havePole,makePole:Bus.makePole,busWheelPose,busBoardPoint}); BW.exitSig={g:223,ph:0}; window.__BW=BW; }
     if(Bus.data?.stops?.length){
       /* v93: 西大寺線（往路）に加えて、各社の系統（往復）を走らせる。始めに全部が始発に並ばないよう、系統ごとに途中から走らせておく */
       const list=BW?Bus.routes.filter(r=>r.op==="uno"):Bus.routes; let bi=0;   // 全方向を運行し、軽さ3・4では近づくまで車体・内装を作らない
