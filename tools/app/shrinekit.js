@@ -179,13 +179,13 @@ const ShrineKit = (() => {
   const F = ["k", "x", "z", "y", "lo", "yw", "w", "d", "he", "rise", "fl", "ty", "m", "c", "s", "x2"];
   function unpack(j){ J = j; byTile = new Map(); cells = new Map(); J.L = J.b.map((r, i) => { const b = {}; F.forEach((k, n) => { b[k] = r[n]; }); b.yw = b.yw * Math.PI / 180; const hx = b.c; b.c = [parseInt(hx.slice(0, 2), 16) / 255, parseInt(hx.slice(2, 4), 16) / 255, parseInt(hx.slice(4, 6), 16) / 255]; Object.assign(b, b.x2 || {}); b.i = i; return b; });
     for(const b of J.L){ const t = Math.floor(b.x / 800) + "_" + Math.floor(b.z / 800); (byTile.get(t) || byTile.set(t, []).get(t)).push(b); const c = Math.floor(b.x / CELL) + "_" + Math.floor(b.z / CELL); (cells.get(c) || cells.set(c, []).get(c)).push(b); } for(const L of byTile.values()) L.sort((a, b) => Math.floor(a.x / 200) - Math.floor(b.x / 200) || a.z - b.z); return J.L; }
-  function init(){ if(!on) return Promise.resolve(); if(ready) return ready; return ready = fetch("data/shrine.json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); }).then(j => { unpack(j); }).catch(e => { console.warn("shrine", e); J = null; }); }
+  function init(){ if(!on) return Promise.resolve(); if(ready) return ready; return ready = getJSON("data/shrine.json").then(j => { unpack(j); }).catch(e => { console.warn("shrine", e); J = null; }); }
   // 箱の三角形を潰す（チャンク "file:pos" ごとの番号）。全部消えるチャンクは true（描かない）
   function apply(c, q){ if(!J) return false; const L = J.kill[c.file + ":" + c.pos]; if(!L) return false; const nt = (c.count / 3) | 0; if(L === 1){ st.kill += nt; return true; } let t = 0; for(const d of L){ t += d; const b = t * 9; for(let k = 3; k < 9; k++) q[b + k] = q[b + (k % 3)]; } st.kill += L.length; return false; }
   function tex(u, rep, aniso){ const t = new THREE.TextureLoader().load(u); t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.anisotropy = aniso || 4; return t; }
   function materials(){ if(mats) return mats; const f = ["data/shrine_tex.jpg", "data/shrine_kawara.jpg", "data/shrine_copper.jpg"]; mats = f.map((u, i) => { const m = new THREE.MeshLambertMaterial({ map: tex(u, i > 0), vertexColors: true, color: new THREE.Color(...[[0.86, 0.96, 1.14], [1, 1, 1], [1.0, 0.88, 0.93]][i]) }); try { NightL.patch(m, 0.4); Env.patch(m, "color"); } catch(e){ console.warn("shrine mat", e); } return m; }); return mats; }
   // 地面の高さに合わせる（1 棟に 1 回）
-  function seat(b){ if(b.g) return; b.g = 1; const h = (x, z) => { try { return Car.hAt(x, z, b.y + 1); } catch(e){ return NaN; } }, s = Math.sin(b.yw), c = Math.cos(b.yw), y = h(b.x + s * (b.d / 2 + 0.8), b.z + c * (b.d / 2 + 0.8)); if(!b.fix && Math.abs(y - b.y) < 0.6) b.y = y; }
+  function seat(b){ if(b.g) return; b.g = 1; const h = (x, z) => { try { return Car.hAt(x, z, b.y + 1); } catch(e){ return NaN; } }, s = Math.sin(b.yw), c = Math.cos(b.yw), y = b.r ? h(b.r[0], b.r[1]) : h(b.x + s * (b.d / 2 + 0.8), b.z + c * (b.d / 2 + 0.8)); if(!b.fix && Math.abs(y - b.y) < 0.6) b.y = y; }
   // 作る順番の列。1 棟ずつ作り、ms を超えたら次のコマへ（まとめて作ると 0.1〜0.2 秒止まる）
   const Q = []; const now = () => performance.now();
   function job(list, det, key, done){ const q = { list, det, key, done, i: 0, bag: Bag() }; Q.push(q); return q; }
@@ -208,9 +208,9 @@ const ShrineKit = (() => {
   // x,z が建物（周り m まで）に掛かるか。看板が、消した箱の壁の所の宙に浮かないように
   function at(x, z, m){ if(!J) return false; for(let i = Math.floor((x - 25) / CELL); i <= Math.floor((x + 25) / CELL); i++) for(let j = Math.floor((z - 25) / CELL); j <= Math.floor((z + 25) / CELL); j++) for(const b of cells.get(i + "_" + j) || []){ const dx = x - b.x, dz = z - b.z, c = Math.cos(b.yw), s = Math.sin(b.yw); if(Math.abs(dx * c - dz * s) < b.w / 2 + m && Math.abs(dx * s + dz * c) < b.d / 2 + m) return true; } return false; }
   // 神社・寺の名前を壁に書いた看板（社殿には無い）
-  const sign = it => !!J && (at(it.x, it.z, 0.9) || (it.k === "l" && /(神社|八幡宮|天満宮|六社宮|宮本殿|宮拝殿)/.test(it.tx || "")));
+  const sign = it => !!J && ((it.k === "l" && at(it.x, it.z, 0.9)) || (it.k === "l" && /(神社|八幡宮|天満宮|六社宮|宮本殿|宮拝殿)/.test(it.tx || "")));
   // 神社の正面（鳥居・参道をそろえるため）: 名前か場所から { x, z（拝殿の前の端）, fx, fz（前の向き）, w, y, n }
   function front(x, z, r){ if(!J) return null; let b = null, bd = r || 40; for(const s of J.s){ const d = Math.hypot(s[1] - x, s[2] - z); if(d < bd){ bd = d; b = s; } } return b && { n: b[0], x: b[1], z: b[2], fx: Math.sin(b[3] * Math.PI / 180), fz: Math.cos(b[3] * Math.PI / 180), w: b[4], h: b[5], kind: b[6] }; }
-  return { on, init, apply, addTile, dropTile, tick, front, at, sign, open, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
+  return { on, get ok(){ return !!J; }, init, apply, addTile, dropTile, tick, front, at, sign, open, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
 })();
 if(typeof window !== "undefined") window.__ShrineKit = ShrineKit;

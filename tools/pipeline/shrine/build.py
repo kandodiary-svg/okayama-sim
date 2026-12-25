@@ -5,6 +5,7 @@
    出力: { s: [神社の正面 名前, x, z, 向き(度), 幅, 高さ, 種類], b: [1 部分ずつ], kill: { "file:pos": 1（全部）| 番号の差の列 } }"""
 import sys, json, math, pickle, zlib, re, collections, numpy as np
 from PIL import Image
+import re
 sys.argv = [sys.argv[0]] + sys.argv[1:]; REPO, WORK = sys.argv[1], sys.argv[2]
 _src = open(__file__.replace('build.py', 'extract.py')).read(); exec(_src.split('# 用途は宗教施設')[0].split('"""', 2)[2])   # buf・pos・grid・rastri・cover
 BL, SI = pickle.load(open(WORK + '/bl.pkl', 'rb')), pickle.load(open(WORK + '/sites.pkl', 'rb'))
@@ -62,7 +63,9 @@ def roofing(b, pts, big):
 def add(b, k, cx, cz, F, w, dd, he, rise, fl, ty, m, c, s, **x):    # 世界座標の中心
     yw = math.atan2(F[0], F[1]); fx, fz = cx + F[0] * (dd / 2 + .8), cz + F[1] * (dd / 2 + .8); y = ht(fx, fz); Rr = (F[1], -F[0]); lo = min(ht(cx + Rr[0] * i * w / 2 + F[0] * j * dd / 2, cz + Rr[1] * i * w / 2 + F[1] * j * dd / 2) for i in (-1, 0, 1) for j in (-1, 0, 1))
     if 'y' in b: y = b['y']; x['fix'] = 1
-    hx = ''.join('%02x' % max(0, min(255, round(v * 255))) for v in c); P.append([k, round(cx, 2), round(cz, 2), round(y, 2), round(max(0, min(4, y - lo)), 2), round(math.degrees(yw), 1), round(w, 2), round(dd, 2), round(he, 2), round(rise, 2), round(fl, 2), ty, m, hx, s] + ([x] if x else [])); return P[-1]
+    elif 'gp' in b and k != b['gk'] and (k != 'honden' or y < b['gy']): y = b['gy']; x['r'] = b['gp']     # つながった部分。本殿だけは、後ろの地面が高ければその上に
+    elif 'gp' in b and k == b['gk'] and math.hypot(fx - b['gp'][0], fz - b['gp'][1]) > .5: y = b['gy']; x['r'] = b['gp']
+    hx = ''.join('%02x' % max(0, min(255, round(v * 255))) for v in c); P.append([k, round(cx, 2), round(cz, 2), round(y, 2), round(max(0, min(6, y - lo)), 2), round(math.degrees(yw), 1), round(w, 2), round(dd, 2), round(he, 2), round(rise, 2), round(fl, 2), ty, m, hx, s] + ([x] if x else [])); return P[-1]
 def comp2(M):     # 升のつながり
     M = M.copy(); O = []
     while M.any():
@@ -94,6 +97,7 @@ def emit(i, k, F, s, sep=False):
     if fc.get('m') == 'h': m, c = 'c', [.33, .25, .19]
     elif fc.get('m') == 'k': m, c = 'k', [.44, .45, .47]
     elif fc.get('m') == 'c': m, c = 'c', [.35, .49, .435]
+    _g = W2((ax0 + ax1) / 2, az1 + .8); b['gp'] = [round(float(_g[0]), 1), round(float(_g[1]), 1)]; b['gy'] = ht(*_g); b['gk'] = k
     a = min(w, dd); xs = dict(red=1) if red else {}; pl = 1 if h01('pl', i) < (.35 if s == 'j' else .7) else 0; o0 = len(P)
     if k in ('hall', 'honden') and a < 3.0 and w * dd < 11: k = 'hokora'
     if k == 'hall' and dd > w * 1.22 and w >= 3:      # 奥に長い建物: 前を拝殿、後ろを幣殿に
@@ -185,8 +189,17 @@ def auto(i, s, near):     # 正面の向きの推定
             run = t - dd / 2
             if kd(c[0] + f[0] * t, c[1] + f[1] * t) == 1: run += 3; break
         sc += min(16, run) / 16 * 2.2
+        if s != 'j' and run < 2.5: sc -= 1.6
         if sc > bs: B, bs = f, sc
     return B
+_sg = [q for q in json.load(open(REPO + '/data/shopfronts.json'))['items'] if q['k'] in 'ft' or re.search('教会|保育|幼稚|会館|ホール|学校|売店|こども園', q.get('tx') or '')]
+for i, b in enumerate(BL):
+    if b['m'] is None: continue
+    C, S = math.cos(b['th']), math.sin(b['th'])
+    for q in _sg:
+        if not (b['lo'][0] - 1 < q['x'] < b['hi'][0] + 1 and b['lo'][2] - 1 < q['z'] < b['hi'][2] + 1): continue
+        u, v = q['x'] * C + q['z'] * S, -q['x'] * S + q['z'] * C; iu, iv = int((u - b['u0']) // CS), int((v - b['v0']) // CS); w_ = int(.7 / CS) + 1
+        if b['m'][max(0, iv - w_):max(0, iv + w_ + 1), max(0, iu - w_):max(0, iu + w_ + 1)].any(): MODB.add(i); print('箱のまま（店・会館の看板）', i, q.get('tx'), q['x'], q['z']); break
 STAT = collections.Counter(); ROLE = {}
 for si, S in enumerate(SI):
     ids = [i for i in S['b'] if BL[i]['m'] is not None and i not in MODB and i not in SKIP]; j = si in JS
@@ -243,9 +256,9 @@ ck = collections.defaultdict(list); IDX = {}
 for i, (c, t) in enumerate(RT): IDX[(c['file'], c['pos'])] = i
 kw = collections.Counter()
 def inside(b, T, pad=1):
-    C, S = math.cos(b['th']), math.sin(b['th']); m = np.pad(b['m'], 2); mm = m.copy()
-    for _ in range(pad): mm = mm | np.roll(mm, 1, 0) | np.roll(mm, -1, 0) | np.roll(mm, 1, 1) | np.roll(mm, -1, 1)
-    p = T[..., [0, 2]]; u = ((p[..., 0] * C + p[..., 1] * S - b['u0']) / CS).astype(int) + 2; v = ((-p[..., 0] * S + p[..., 1] * C - b['v0']) / CS).astype(int) + 2; ok = (u >= 0) & (v >= 0) & (u < mm.shape[1]) & (v < mm.shape[0]); o = np.zeros(ok.shape, bool); o[ok] = mm[v[ok], u[ok]]; return o.all(1)
+    C, S = math.cos(b['th']), math.sin(b['th']); P_ = pad + 1; m = np.pad(b['m'], P_); mm = m.copy()
+    for _ in range(pad): mm = mm | np.roll(mm, 1, 0) | np.roll(mm, -1, 0); mm = mm | np.roll(mm, 1, 1) | np.roll(mm, -1, 1)
+    p = T[..., [0, 2]]; u = ((p[..., 0] * C + p[..., 1] * S - b['u0']) / CS).astype(int) + P_; v = ((-p[..., 0] * S + p[..., 1] * C - b['v0']) / CS).astype(int) + P_; ok = (u >= 0) & (v >= 0) & (u < mm.shape[1]) & (v < mm.shape[0]); o = np.zeros(ok.shape, bool); o[ok] = mm[v[ok], u[ok]]; return o.all(1)
 ALL = RT + [(c, pos(c).reshape(-1, 3, 3)) for c in SC['chunks'] if c['file'].split('@')[0] in ('bldg_tex', 'bldghi') and any(abs(c['origin'][0] - (BL[i]['lo'][0])) < 900 and abs(c['origin'][2] - BL[i]['lo'][2]) < 900 for i in KILL if BL[i]['proc'])]
 CB = [(t.reshape(-1, 3).min(0), t.reshape(-1, 3).max(0)) for c, t in ALL]
 for i in KILL:
@@ -253,8 +266,8 @@ for i in KILL:
     for f, p, tr in b.get('parts', []): ck[(f, p)] += tr
     for (c, t), (a, z) in zip(ALL, CB):
         if a[0] > hi[0] or z[0] < lo[0] or a[2] > hi[2] or z[2] < lo[2] or not b['proc'] and (c['mat'] != 'ortho' or 'plain' not in c['file']): continue
-        m = t.mean(1); q = np.nonzero((m[:, 0] > lo[0] - .3) & (m[:, 0] < hi[0] + .3) & (m[:, 2] > lo[2] - .3) & (m[:, 2] < hi[2] + .3) & (t[..., 1].min(1) > lo[1] - 4) & (t[..., 1].max(1) < hi[1] + (3 if b['proc'] else .6)))[0]
-        if len(q): q = q[inside(b, t[q], 2 if b['proc'] else 1)]
+        m = t.mean(1); q = np.nonzero((m[:, 0] > lo[0] - .5) & (m[:, 0] < hi[0] + .5) & (m[:, 2] > lo[2] - .5) & (m[:, 2] < hi[2] + .5) & (t[..., 1].min(1) > lo[1] - 4) & (t[..., 1].max(1) < hi[1] + (6 if b.get('more') or c.get('roof') else 3 if b['proc'] else .6)))[0]
+        if len(q): q = q[inside(b, t[q], int(1.2 / CS) + 1 if b.get('more') or c.get('roof') else 2 if b['proc'] else 1)]
         if len(q): ck[(c['file'], c['pos'])] += q.tolist(); kw[c['file'].split('@')[0] + ':' + c['mat']] += len(q)
 cnt = {(c['file'], c['pos']): c['count'] // 3 for c in SC['chunks']}; kill = {}
 for k, v in sorted(ck.items()): v = sorted(set(v)); kill['%s:%d' % k] = 1 if len(v) == cnt[k] else [b - a for a, b in zip([0] + v, v)]
@@ -278,11 +291,40 @@ for i in KILL:
             if not (0 <= j < _d['bnz'] and 0 <= k < _d['bnx']) or not BB[j, k]: continue
             x, z = _d['x0'] + k + .5, _d['z0'] + j + .5; u, v = x * C + z * S, -x * S + z * C; iu, iv = int((u - b['u0']) // CS), int((v - b['v0']) // CS); q = int(1.1 / CS) + 1
             if m[max(0, iv - q):max(0, iv + q + 1), max(0, iu - q):max(0, iu + q + 1)].any() and not solid(x, z): OPEN.add((j, k))
+_o = np.array(sorted(OPEN)); _ox, _oz = _d['x0'] + _o[:, 1] + .5, _d['z0'] + _o[:, 0] + .5; _in = np.zeros(len(_o), bool)
+for c, t in RT:
+    if c['mat'] not in ('ortho', 'kawara', 'wafu'): continue
+    a, z = t.reshape(-1, 3).min(0), t.reshape(-1, 3).max(0); q = np.nonzero((_ox > a[0]) & (_ox < z[0]) & (_oz > a[2]) & (_oz < z[2]) & ~_in)[0]
+    if not len(q): continue
+    dead = set(ck.get((c['file'], c['pos']), [])); live = t[[n_ for n_ in range(len(t)) if n_ not in dead]]; _u, _v = live[:, 1] - live[:, 0], live[:, 2] - live[:, 0]; live = live[np.abs(_u[:, 0] * _v[:, 2] - _u[:, 2] * _v[:, 0]) > .1]
+    for n_ in q:
+        x, z_ = _ox[n_], _oz[n_]; A, B_, C_ = live[:, 0], live[:, 1], live[:, 2]; e = lambda p, r_: (r_[:, 0] - p[:, 0]) * (z_ - p[:, 2]) - (r_[:, 2] - p[:, 2]) * (x - p[:, 0]); d1, d2, d3 = e(A, B_), e(B_, C_), e(C_, A)
+        if len(live) and (((d1 >= 0) & (d2 >= 0) & (d3 >= 0)) | ((d1 <= 0) & (d2 <= 0) & (d3 <= 0))).any(): _in[n_] = True
+print('ほかの建物の中なので開けない', int(_in.sum())); OPEN = {tuple(v) for v in _o[~_in].tolist()}
 OP = []
 for j, k in sorted(OPEN):
     if OP and OP[-1][0] == j and OP[-1][1] + OP[-1][2] == k: OP[-1][2] += 1
     else: OP.append([j, k, 1])
 print('開ける升', len(OPEN), len(OP))
+# 消した屋根のうち、新しい建物が無い所（確かめ用）
+_G = set()
+for c, t in RT:
+    d_ = ck.get((c['file'], c['pos']))
+    if not d_ or c['mat'] not in ('ortho', 'kawara', 'wafu'): continue
+    for v in t[sorted(set(d_))]:
+        n_ = 1 + int(np.ptp(v[:, [0, 2]], axis=0).max())
+        for i_ in range(n_ + 1):
+            for j_ in range(n_ + 1 - i_): q = v[0] + (v[1] - v[0]) * i_ / n_ + (v[2] - v[0]) * j_ / n_; _G.add((int(q[0] // 1), int(q[2] // 1)))
+def cov(x, z):
+    for p in _Q.get((int(x // 40), int(z // 40)), []):
+        dx, dz = x - p[1], z - p[2]; t = math.radians(p[5])
+        if abs(dx * math.cos(t) - dz * math.sin(t)) < p[6] / 2 + 1 and abs(dx * math.sin(t) + dz * math.cos(t)) < p[7] / 2 + 1 + (p[15].get('ko', [0, 0, 0])[2] if len(p) > 15 else 0): return True
+    return False
+_Q = collections.defaultdict(list)
+for p in P:
+    for a_ in (-1, 0, 1):
+        for b_ in (-1, 0, 1): _Q[(int(p[1] // 40) + a_, int(p[2] // 40) + b_)].append(p)
+_L = [(x, z) for x, z in _G if not cov(x + .5, z + .5)]; _K = collections.Counter((x // 12 * 12, z // 12 * 12) for x, z in _L); print('建物が無くなった所 m2', len(_L), [(k_, v_) for k_, v_ in _K.most_common(14)])
 # 正面の点を、参拝する所（向拝か階段の前の端の真ん中）に合わせる
 for q in SF:
     best = None
