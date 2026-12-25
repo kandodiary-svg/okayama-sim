@@ -42,7 +42,7 @@ const BusKit = (() => {
     // 右
     if (O.right === "side") { for (let i = 0; i < 3; i++) add("side", -wx + 0.27, 1.52 - i * 0.46, F + 0.42, Math.PI / 2, { w: 0.44, pri: i < 2 ? 1 : 0, last: i === 2, first: i === 0 }); blk(-wx, -wx + 0.50, 0.36, 1.78); }
     else { const dbl = O.right === "double1" ? 1 : O.right === "double2" ? 2 : 0;
-      for (const [i, z] of [1.50, 0.80].entries()) { add("std", -wx + 0.24, z, F + 0.42, 0, { w: 0.43, pri: i === 0 ? 1 : 0 }); const two = i < dbl; if (two) add("std", -wx + 0.68, z, F + 0.42, 0, { w: 0.43, in: 1 }); blk(-wx, two ? -wx + 0.91 : -wx + 0.48, z - 0.28, z + 0.24); } }
+      for (const [i, z] of [1.50, 0.80].entries()) { add("std", -wx + 0.24, z, F + 0.42, 0, { w: 0.43, pri: i === 0 ? 1 : 0 }); const two = i < dbl; if (two) add("std", -wx + 0.68, z, F + 0.42, 0, { w: 0.43, in: 1, pri: i === 0 ? 1 : 0 }); blk(-wx, two ? -wx + 0.91 : -wx + 0.48, z - 0.28, z + 0.24); } }
     // 車いすの場所: 座面を上げてある折りたたみ席と、その後ろの折りたたみ席（下ろしてある）
     add("fold", -wx + 0.25, 0.02, F + 0.42, 0, { up: 1, w: 0.42 }); add("fold", -wx + 0.25, -0.66, F + 0.42, 0, { w: 0.42 });
     blk(-wx, -wx + 0.25, -0.20, 0.22); blk(-wx, -wx + 0.47, -0.93, -0.44);
@@ -51,10 +51,10 @@ const BusKit = (() => {
       const h = Fr + 0.42 + (i === 1 || i === 2 ? 0.10 : 0);
       add("std", s * (wx - 0.235), z, h, 0, { w: 0.425 }); add("std", s * (wx - 0.665), z, h, 0, { w: 0.425, in: 1 }); blk(s > 0 ? wx - 0.89 : -wx, s > 0 ? wx : -wx + 0.89, z - 0.27, z + 0.24); }
     // いちばん後ろの 5 人掛け
-    for (let k = 0; k < 5; k++) add("bench", -0.92 + k * 0.46, -4.83, Fr + 0.44, 0, { w: 0.455, ax: 0 });
+    for (let k = 0; k < 5; k++) add("bench", -0.92 + k * 0.46, -4.75, Fr + 0.44, 0, { w: 0.455, ax: 0 });
     blk(-wx, wx, -hz, -4.62);
     // 運転席の囲い・運賃箱・整理券の機械・中扉の前後の仕切り
-    blk(-hw, -0.22, 3.36, hz); blk(-0.20, 0.20, 3.98, 4.42); blk(wx - 0.42, wx, 0.44, 0.50); blk(wx - 0.42, wx, -0.80, -0.72); blk(0.60, 0.86, -0.92, -0.74);
+    blk(-hw, -0.22, 3.36, hz); blk(-0.20, 0.20, 3.98, 4.42); blk(wx - 0.42, wx, 0.44, 0.50); blk(wx - 0.42, wx, -0.80, -0.72); blk(0.60, 0.86, -0.76, -0.57);
     return LAY[op] = { op, O, F, mid, lift, floorAt, seats, blocks, ST, inDoor };
   }
   /* ================= 形を作る道具 ================= */
@@ -212,7 +212,7 @@ const BusKit = (() => {
         for (const [h, d, y, z] of [[0.035, w, y0 + 0.012, zc], [0.035, w, y1 - 0.012, zc], [y1 - y0, 0.035, (y0 + y1) / 2, o.z0 + 0.012], [y1 - y0, 0.035, (y0 + y1) / 2, o.z1 - 0.012]]) B.box("sash", 0.075, h, d, s * (hw - 0.055), y, z);
         const ys = y1 - (y1 - y0) * 0.32; if (!(s < 0 && o.z0 > 3.5)) { B.box("sash", 0.035, 0.030, w, s * (hw - 0.045), ys, zc); B.box("sash", 0.030, y1 - ys, 0.026, s * (hw - 0.045), (ys + y1) / 2, zc); for (const q of [-1, 1]) B.rb("black", 0.018, 0.026, 0.050, 0.006, s * (hw - 0.072), ys + 0.055, zc + q * (w / 2 - 0.10)); }
         else { B.box("sash", 0.035, y1 - y0, 0.030, s * (hw - 0.045), (y0 + y1) / 2, zc); B.rb("black", 0.02, 0.10, 0.03, 0.006, s * (hw - 0.072), 1.75, zc + 0.05); }
-        B.box("alumi", 0.10, 0.012, w, s * (wx - 0.028), y0 - 0.004, zc);                                                                     // 窓の下の受け
+        B.box("alumi", 0.055, 0.012, w, s * (wx + 0.006), y0 - 0.004, zc);                                                                     // 窓の下の受け
         if (!(s < 0 && o.z0 > 3.5)) { B.cyl("alumi", 0.019, w - 0.06, s * (wx - 0.028), y1 - 0.01, zc, Math.PI / 2, 0, 0, 10); B.box("blind", 0.004, 0.10, w - 0.09, s * (wx - 0.044), y1 - 0.065, zc); B.box("alumi", 0.012, 0.012, w - 0.09, s * (wx - 0.044), y1 - 0.118, zc); } }   // 巻き上げの日よけ
       // 天井の肩（冷房の吹き出しと広告の枠の付いた丸い面）
       const pro = []; for (let i = 0; i <= 7; i++) { const t = i / 7 * Math.PI / 2; pro.push([s * (wx + 0.005 - 0.40 * (1 - Math.cos(t))), 2.70 + (C - 2.70) * Math.sin(t)]); }
@@ -246,10 +246,11 @@ const BusKit = (() => {
         B.tube("poleO", [[xa, F, 3.22], [xa, 1.62, 3.22], [xa, 1.62, 2.62], [xa, WH + 0.03, 2.50]], 0.015, 0.10, 12); fl0(B, xa, F, 3.22); }   // 席の横から前へ下りる橙の握り棒
       B.rb("hump", 0.58, 1.155 - Fr, 1.30, 0.06, s * (wx - 0.28), (Fr + 1.155) / 2, -2.75); }
     /* ---- 座席 ---- */
+    const BARY = O.one ? 2.33 : 2.24, hbWh = Math.min(O.hb, BARY - (WH + 0.42) - 0.06), hbFold = Math.min(0.62, O.hb);   // タイヤの上の席の背は、つり革の棒に当たらない高さまで
     for (const s of lay.ST) { const o = { w: s.w, ax: s.ax, d: s.h - s.f, hb: O.hb, grip: 1, arm: O.arm && !s.in && s.k === "std" && s.f > F ? 1 : 0, cover: O.cover };
       if (s.k === "std" && s.in === undefined && lay.ST.some((q) => q.in && q.z === s.z && Math.sign(q.x) === Math.sign(s.x))) { o.ax = 0; o.grip = O.grip === "bar"; }   // 2 人掛けの窓側
-      if (s.k === "wh") { o.d = s.h - WH; o.leg = 0; o.arm = 0; if (O.grip === "loop") o.grip = 0; }
-      if (s.k === "side") { o.hb = 0.50; o.grip = 0; o.cover = 0; } if (s.k === "fold") { o.hb = Math.min(0.62, O.hb); o.up = s.up; o.cover = 0; o.leg = s.up ? 0 : 1; } if (s.k === "bench") { o.grip = 0; o.leg = 0; o.arm = 0; }
+      if (s.k === "wh") { o.d = s.h - WH; o.leg = 0; o.arm = 0; o.hb = hbWh; if (O.grip === "loop") o.grip = 0; }
+      if (s.k === "side") { o.hb = 0.50; o.grip = 0; o.cover = 0; } if (s.k === "fold") { o.hb = hbFold; o.up = s.up; o.cover = 0; o.leg = s.up ? 0 : 1; } if (s.k === "bench") { o.hb = Math.min(0.66, O.hb); o.grip = 0; o.leg = 0; o.arm = 0; }
       const T = seat(O, o); const m = mtx(s.x, s.h, s.z, 0, s.yaw, 0);
       if (s.pri) { for (const [k, g] of T.M) B.put(k === "moq" ? "moqPri" : k, g, m); } else B.add(T, m);
       if (s.k === "wh") B.rb("wheelbox", s.w - 0.04, s.h - WH - 0.11, 0.40, 0.02, s.x, (s.h - 0.11 + WH) / 2, s.z);
@@ -258,24 +259,24 @@ const BusKit = (() => {
     for (const z of [1.50, 0.84]) B.card("sign:pri", 0.20, 0.10, hw - 0.040, 1.46 + lay.lift, z + 0.20, 0, -Math.PI / 2); B.card("sign:wc", 0.16, 0.16, -wx + 0.012, 1.16 + lay.lift, 0.30, 0, Math.PI / 2);
     B.card("sign:pri", 0.20, 0.10, -hw + 0.040, 1.46 + lay.lift, O.right === "side" ? 1.30 : 1.70, 0, Math.PI / 2);
     B.rb("wheelbox", 0.09, 0.16, 0.24, 0.02, -wx + 0.05, F + 0.09, 0.36); B.tube("belt2", [[-wx + 0.10, F + 0.12, 0.34], [-wx + 0.14, F + 0.05, 0.30], [-wx + 0.15, F + 0.02, 0.14]], 0.010, 0.02, 6);
-    B.tube("poleO", [[-wx, F + 0.80, 0.42], [-wx + 0.075, F + 0.80, 0.42], [-wx + 0.075, F + 0.80, 0.03], [-wx, F + 0.80, 0.03]], 0.015, 0.04, 10);                                                                              // 車いすの場所の横の手すり
+    B.tube("poleO", [[-wx, F + 0.80, 0.34], [-wx + 0.075, F + 0.80, 0.34], [-wx + 0.075, F + 0.80, 0.03], [-wx, F + 0.80, 0.03]], 0.015, 0.04, 10);                                                                              // 車いすの場所の横の手すり
     /* ---- 仕切り板と握り棒 ---- */
     const panel = (x0, x1, z, y0, y1, k) => { const xc = (x0 + x1) / 2, w = Math.abs(x1 - x0); B.slab(k || "panel", w, y1 - y0, 0.018, 0.05, 0.006, xc, (y0 + y1) / 2, z, 0, 0, 0, 0, 5); B.tube("chrome", [[x1, y0 + 0.01, z], [x1, y1 + 0.012, z], [x0, y1 + 0.012, z]], 0.0125, 0.06, 10); };
     const xi = wx - 0.45;                                       // 通路側の棒の x
     panel(wx, xi, 0.47, F + 0.12, F + 0.86); panel(wx, xi, -0.76, F + 0.12, F + 0.86);
     const flange = (x, z) => { B.cyl("joint", 0.036, 0.022, x, C - 0.013, z, 0, 0, 0, 18, 0.020); };
-    const barY = O.one ? 2.33 : 2.24, bx = 0.655, joint = (x, y, z, h) => B.cyl("joint", 0.0205, h || 0.055, x, y, z, 0, 0, 0, 12);
+    const barY = BARY, bx = 0.655, joint = (x, y, z, h) => B.cyl("joint", 0.0205, h || 0.055, x, y, z, 0, 0, 0, 12);
     const btns = [], bt = (x, y, z, ry) => { B.add(button(O.btn), mtx(x, y, z, 0, ry || 0, 0)); btns.push([x, y, z]); };
     // 床から天井まで立つ棒: [x, z, 上の x, ボタン, ボタンの向き]
     const post = (x, z, xt, b, ry) => { const f = fl(x, z); B.tube("poleO", [[x, f, z], [x, 1.98, z], [xt, 2.30, z], [xt, C - 0.02, z]], 0.0155, 0.16, 12); fl0(B, x, f, z); flange(xt, z); joint(x, f + 0.92, z); if (b) bt(x, f + 1.40, z, ry); };
     // 座席の肩から天井へ立つ棒
-    const shoulder = (x, h, z, xt, b, ry) => { const y0 = h + O.hb - 0.12, zb = z - 0.225 - (O.hb - 0.12) * 0.158, yb = fl(x, z) + 1.40, y1 = Math.max(y0 + 0.16, b ? yb + 0.12 : 0), y2 = Math.min(y1 + 0.25, C - 0.10); B.tube("poleO", [[x, y0, zb], [x, y1, zb], [xt, y2, zb], [xt, C - 0.02, zb]], 0.0155, 0.12, 12); B.cyl("joint", 0.024, 0.075, x, y0, zb, 0, 0, 0, 14); flange(xt, zb); if (b) bt(x, yb, zb, Math.PI); };
+    const shoulder = (x, h, z, xt, b, ry, hb) => { if (!hb) hb = O.hb; const y0 = h + hb - 0.12, zb = z - 0.225 - (hb - 0.12) * 0.158, yb = fl(x, z) + 1.40, y1 = Math.max(y0 + 0.16, b ? yb + 0.12 : 0), y2 = Math.min(y1 + 0.25, C - 0.10); B.tube("poleO", [[x, y0, zb], [x, y1, zb], [xt, y2, zb], [xt, C - 0.02, zb]], 0.0155, 0.12, 12); B.cyl("joint", 0.024, 0.075, x, y0, zb, 0, 0, 0, 14); flange(xt, zb); if (b) bt(x, yb, zb, Math.PI); };
     post(xi, 0.47, bx, 1, -Math.PI * 0.6); post(xi, -0.76, bx, 1, -Math.PI * 0.6); post(0.66, 3.52, 0.66, 1, Math.PI);
-    shoulder(xi, F + 0.42, 1.58, bx, 1, 0); if (!O.noWhL) shoulder(wx - 0.58, WH + 0.42, 2.36, 0.60, 0);
-    { const two = O.right === "double1" || O.right === "double2", xr = O.right === "side" ? -wx + 0.52 : two ? -wx + 0.885 : -wx + 0.47;
+    shoulder(xi, F + 0.42, 1.58, bx, 1, 0); if (!O.noWhL) shoulder(wx - 0.58, WH + 0.42, 2.36, 0.60, 0, 0, hbWh);
+    { const two = O.right === "double1" || O.right === "double2", xr = O.right === "side" ? -wx + 0.52 : two ? -wx + 0.910 : -wx + 0.47;
       if (O.right === "side") { post(xr, 1.80, -bx, 1, Math.PI * 0.6); post(xr, 0.34, -bx, 1, Math.PI * 0.6); panel(-wx, xr, 1.80, F + 0.12, F + 0.86); panel(-wx, xr, 0.34, F + 0.12, F + 0.86); }
-      else { shoulder(xr, F + 0.42, 1.50, two ? -0.45 : -bx, 1, 0); const x2 = O.right === "double2" ? -wx + 0.885 : -wx + 0.47; shoulder(x2, F + 0.42, 0.80, O.right === "double2" ? -0.45 : -bx, 1, 0); }
-      shoulder(-(wx - 0.58), WH + 0.42, 2.36, -0.60, 0); shoulder(-wx + 0.47, F + 0.42, -0.66, -bx, 1, 0); }
+      else { shoulder(xr, F + 0.42, 1.50, two ? -0.45 : -bx, 1, 0); const x2 = O.right === "double2" ? -wx + 0.910 : -wx + 0.47; shoulder(x2, F + 0.42, 0.80, O.right === "double2" ? -0.45 : -bx, 1, 0); }
+      shoulder(-(wx - 0.58), WH + 0.42, 2.36, -0.60, 0, 0, hbWh); shoulder(-wx + 0.47, F + 0.42, -0.66, -bx, 1, 0, hbFold); }
     for (const s of [1, -1]) for (const [i, z] of [-1.74, -2.52, -3.30, -4.08].entries()) { const h = Fr + 0.42 + (i === 1 || i === 2 ? 0.10 : 0); shoulder(s * (wx - 0.888), h, z, s * 0.40, (i + (s > 0 ? 0 : 1)) % 2 === 0, 0); }
     // つり革の棒（低い床の所だけ）と、天井に近い後ろの横棒
     const bar = (x, y, z0, z1, k) => { B.cyl(k || "chrome", 0.0145, z1 - z0, x, y, (z0 + z1) / 2, Math.PI / 2, 0, 0, 12); for (const z of [z0, z1]) B.cyl("joint", 0.020, 0.03, x, y, z, Math.PI / 2, 0, 0, 12); };
@@ -286,17 +287,16 @@ const BusKit = (() => {
     for (const z of [0.72, 0.94, 1.42, 1.66, 1.90, 2.62, 3.10]) straps.push([bx, barY, z]);
     for (const z of [-0.58, -0.22, 0.12, 0.62, 0.88, 1.42, 1.66, 1.90, 2.62, 3.10]) straps.push([-bx, barY, z]);
     // 窓の柱の押しボタン（壁は 1.2m）
-    bt(-(wx - 0.02), 1.76, 2.21, Math.PI / 2); for (const [s, z] of [[1, 3.01], [1, -2.03], [-1, -2.03], [1, -3.44], [-1, -3.44], [-1, 0.81]]) { const f = z < S2 ? Fr : F; bt(s * (wx - 0.02), Math.max(f + 1.2, 1.44), z, -s * Math.PI / 2); }
-    bt(0, 1.72, -hz + 0.21, 0);
+    bt(-(wx - 0.02), 1.76, 2.21, Math.PI / 2); for (const [s, z] of [[1, 3.01], [1, -2.03], [-1, -2.03], [1, -3.44], [-1, -3.44], [-1, 0.81]]) { const f = z < S2 ? Fr : F; bt(s * (wx - 0.02), z < S2 ? Fr + 1.35 : Math.max(f + 1.2, 1.44), z, -s * Math.PI / 2); }
     // 右の後ろの非常口（縁のすじ・赤い取っ手の箱・印）
-    { const z0 = -3.96, z1 = -3.30, x = -wx + 0.008, y1 = 1.50; for (const [h, d, y, z] of [[y1 - Fr, 0.012, (Fr + y1) / 2, z0], [y1 - Fr, 0.012, (Fr + y1) / 2, z1], [0.012, z1 - z0, y1 - 0.01, (z0 + z1) / 2]]) B.box("sash", 0.012, h, d, x, y, z); B.rb("btnR", 0.05, 0.12, 0.17, 0.012, x + 0.02, 1.40, z1 - 0.13); B.box("glass", 0.004, 0.08, 0.12, x + 0.048, 1.40, z1 - 0.13); B.card("sign:exit", 0.30, 0.10, -wx + 0.052, 2.655, (z0 + z1) / 2, 0, Math.PI / 2, 0); }
+    { const z0 = -3.96, z1 = -3.30, x = -wx + 0.008, y1 = 1.50; for (const [h, d, y, z] of [[y1 - Fr, 0.012, (Fr + y1) / 2, z0], [y1 - Fr, 0.012, (Fr + y1) / 2, z1], [0.012, z1 - z0, y1 - 0.01, (z0 + z1) / 2]]) B.box("sash", 0.012, h, d, x, y, z); B.rb("btnR", 0.05, 0.12, 0.17, 0.012, x + 0.02, 1.40, z0 + 0.21); B.box("glass", 0.004, 0.08, 0.12, x + 0.048, 1.40, z0 + 0.21); B.card("sign:exit", 0.30, 0.10, -wx + 0.052, 2.655, (z0 + z1) / 2, 0, Math.PI / 2, 0); }
     /* ---- 中扉: 上の機械の箱・縁の注意・鏡・整理券の機械・カードを当てる機械 ---- */
     { const d = DOORS[1]; B.rb("wall", 0.20, 0.25, d.w + 0.16, 0.03, wx - 0.10, d.top + 0.125, d.z); B.card("sign:mid", 0.62, 0.075, wx - 0.202, d.top + 0.13, d.z, 0, -Math.PI / 2, 0);
       for (const q of [-1, 1]) { B.box("hazard", 0.05, d.top - 0.42, 0.03, wx - 0.012, (d.top + 0.42) / 2, d.z + q * (d.w / 2 + 0.012)); B.tube("poleO", [[wx - 0.03, 1.02, d.z + q * (d.w / 2 + 0.055)], [wx - 0.085, 1.06, d.z + q * (d.w / 2 + 0.055)], [wx - 0.085, 1.72, d.z + q * (d.w / 2 + 0.055)], [wx - 0.03, 1.76, d.z + q * (d.w / 2 + 0.055)]], 0.013, 0.03, 10); }
-      // 整理券の機械（棒に付く灰色の箱・赤い字）と、その上のカードの機械
-      const z = -0.84, x = 0.72; B.rb("machine", 0.20, 0.30, 0.17, 0.018, x, F + 0.98, z); B.card("sign:ticket", 0.15, 0.055, x + 0.10 + 0.002, F + 1.075, z, 0, Math.PI / 2, 0); B.card("sign:ticket", 0.15, 0.055, x, F + 1.075, z + 0.087, 0, 0, 0); B.rb("black", 0.10, 0.030, 0.03, 0.006, x, F + 0.99, z + 0.080); B.slab("ticket", 0.045, 0.045, 0.001, 0.002, 0.0003, x, F + 0.985, z + 0.108, -1.0);
+      // 整理券の機械（棒の扉側に金具で付く灰色の箱・赤い字）と、その上のカードの機械
+      const z = -0.655, x = 0.72; B.rb("machine", 0.20, 0.30, 0.17, 0.018, x, F + 0.98, z); B.card("sign:ticket", 0.15, 0.055, x + 0.10 + 0.002, F + 1.075, z, 0, Math.PI / 2, 0); B.card("sign:ticket", 0.15, 0.055, x, F + 1.075, z + 0.087, 0, 0, 0); B.rb("black", 0.10, 0.030, 0.03, 0.006, x, F + 0.99, z + 0.080); B.slab("ticket", 0.045, 0.045, 0.001, 0.002, 0.0003, x, F + 0.985, z + 0.108, -1.0);
       B.rb("icBody", 0.17, 0.045, 0.21, 0.016, x + 0.03, F + 1.19, z + 0.05, 0.42, 0.55, 0); B.slab("icFace", 0.13, 0.145, 0.004, 0.016, 0.0015, x + 0.045, F + 1.217, z + 0.065, -Math.PI / 2 + 0.42, 0.55, 0); B.cyl("icLamp", 0.046, 0.003, x + 0.046, F + 1.220, z + 0.066, 0.42, 0.55, 0, 24);
-      B.cyl("poleO", 0.0155, C - F, x - 0.115, (C + F) / 2, z, 0, 0, 0, 12); B.cyl("chrome", 0.014, F + 0.84 - F, x, F + 0.42, z, 0, 0, 0, 12); flange(x - 0.115, z);
+      B.cyl("chrome", 0.014, 0.84, x, F + 0.42, z, 0, 0, 0, 12); for (const y of [F + 0.90, F + 1.06]) B.rb("joint", 0.05, 0.03, 0.06, 0.006, x, y, -0.758);
       // 中扉の鏡（丸い）と天井の監視カメラ
       B.cyl("frameW", 0.135, 0.030, wx - 0.24, 2.47, d.z - 0.78, Math.PI / 2, 0.75, 0, 28, 0.12); B.cyl("mirror", 0.122, 0.006, wx - 0.24 + 0.012, 2.47, d.z - 0.78 + 0.013, Math.PI / 2, 0.75, 0, 28);
       B.cyl("black", 0.045, 0.045, 0.22, C - 0.026, 0.62, 0, 0, 0, 18, 0.035); }
@@ -305,7 +305,7 @@ const BusKit = (() => {
     const X = Bld(); { const q = (k, ...a) => X.box(k, ...a); q("floor", wx * 2, 0.02, 5.16 - S1, 0, F - 0.01, (5.16 + S1) / 2); q("floor", wx * 2, 0.02, S2 + hz - 0.1, 0, Fr - 0.01, (S2 - hz + 0.1) / 2); q("floor", wx * 2, 0.02, S1 - S2, 0, mid - 0.01, (S1 + S2) / 2); q("riser", wx * 2, Fr - F, 0.02, 0, (F + Fr) / 2, S1);
       q("ceil", wx * 2, 0.02, hz * 2 - 0.4, 0, C, -0.09); q("wall", wx * 2, 1.62 - Fr, 0.03, 0, (1.62 + Fr) / 2, -hz + 0.13); q("wall", wx * 2, 0.36, 0.03, 0, 2.68, -hz + 0.13);
       for (const s of [1, -1]) { const open = win[s].slice(); if (s > 0) for (const d of DOORS) open.push({ z0: d.z - d.w / 2, z1: d.z + d.w / 2, y0: 0.3, y1: d.top }); wallPlates(X, "wall", s, wx + 0.02, -hz + 0.10, hz - 0.22, 0.33, C, open, 0.04); for (const o of win[s]) q("glass", 0.006, o.y1 - o.y0, o.z1 - o.z0, s * (hw - 0.03), (o.y0 + o.y1) / 2, (o.z0 + o.z1) / 2); q("lamp", 0.13, 0.02, 8.6, s * 0.44, C - 0.03, -0.4); q("wheelbox", 0.68, WH - 0.33, 1.28, s * (wx - 0.34), (0.33 + WH) / 2, 2.555); q("hump", 0.58, 0.435, 1.3, s * (wx - 0.28), 0.94, -2.75); X.cyl("chrome", 0.0145, 3.6, s * bx, barY, 1.5, Math.PI / 2, 0, 0, 5); }
-      for (const s of lay.ST) { const c = Math.cos(s.yaw), n = Math.sin(s.yaw), hb = s.k === "side" ? 0.5 : O.hb; if (!s.up) q(s.pri ? "moqPri" : "moq", s.w, 0.11, 0.43, s.x, s.h - 0.055, s.z, 0, s.yaw); q(s.pri ? "moqPri" : "moq", s.w, hb, 0.09, s.x - n * 0.25, s.h + hb / 2, s.z - c * 0.25, 0, s.yaw); if (s.k !== "wh" && s.k !== "bench") q("frame", 0.05, s.h - s.f - 0.1, 0.10, s.x, (s.h - 0.1 + s.f) / 2, s.z); }
+      for (const s of lay.ST) { const c = Math.cos(s.yaw), n = Math.sin(s.yaw), hb = s.k === "side" ? 0.5 : s.k === "wh" ? hbWh : s.k === "fold" ? hbFold : s.k === "bench" ? Math.min(0.66, O.hb) : O.hb; if (!s.up) q(s.pri ? "moqPri" : "moq", s.w, 0.11, 0.43, s.x, s.h - 0.055, s.z, 0, s.yaw); q(s.pri ? "moqPri" : "moq", s.w, hb, 0.09, s.x - n * 0.25, s.h + hb / 2, s.z - c * 0.25, 0, s.yaw); if (s.k !== "wh" && s.k !== "bench") q("frame", 0.05, s.h - s.f - 0.1, 0.10, s.x, (s.h - 0.1 + s.f) / 2, s.z); }
       for (const [x, z] of [[xi, 0.47], [xi, -0.76], [0.66, 3.52], [-xi, 1.24], [0.40, -2.0], [-0.40, -2.0], [0.40, -3.56], [-0.40, -3.56]]) X.cyl("poleO", 0.0155, C - fl(x, z), x, (C + fl(x, z)) / 2, z, 0, 0, 0, 5);
       q("panel", -wx - DRV.x1 > 0 ? 0.9 : wx + DRV.x1, 1.0, 0.03, (-wx + DRV.x1) / 2, 0.95, DRV.partZ); q("dash", wx + DRV.x1, 0.55, 0.45, (-wx + DRV.x1) / 2, 0.98, 4.88); q("wall", wx * 2, 0.86, 0.05, 0, 0.79, 5.08); q("wall", wx * 2, 0.34, 0.10, 0, 2.68, 5.02); q("wheelbox", wx + DRV.x1, DRV.plat - 0.34, 1.6, (-wx + DRV.x1) / 2, (DRV.plat + 0.34) / 2, 4.25);
       q("moqDrv", 0.5, 0.1, 0.46, DRV.x, DRV.plat + DRV.seat - 0.05, DRV.z); q("moqDrv", 0.5, 0.7, 0.1, DRV.x, DRV.plat + DRV.seat + 0.33, DRV.z - 0.27); q("fareB", 0.30, 1.0, 0.36, 0, F + 0.5, 4.2); X.put("black", new THREE.TorusGeometry(DRV.R, 0.014, 5, 16), wheelM()); }
@@ -324,12 +324,12 @@ const BusKit = (() => {
     B.tube("chrome", [[X0 + 0.01, F + 0.985, zp], [X1 + 0.005, F + 0.985, zp]], 0.012, 0, 10); B.tube("chrome", [[X0 + 0.01, F + 1.745, zp], [X1 + 0.005, F + 1.745, zp]], 0.012, 0, 10);
     { const x = X1 + 0.012, y0 = F; B.tube("poleO", [[x, y0, zp], [x, C - 0.02, zp]], 0.0165, 0, 12); fl0(B, x, y0, zp); flange(x, zp); bt(x + 0.004, F + 1.40, zp - 0.012, Math.PI);
       B.tube("chrome", [[x, P + 0.62, zp], [x, P + 0.62, 3.80], [x, P + 0.02, 3.86]], 0.0145, 0.10, 12);                                                                         // 運転席の横の手すり
-      B.tube("chrome", [[X1 - 0.02, P, 4.62], [X1 - 0.02, P + 0.50, 4.62], [X1 - 0.02, P + 0.50, 4.96]], 0.0125, 0.08, 10); }
+      B.tube("chrome", [[X1 - 0.02, P, 4.62], [X1 - 0.02, P + 0.42, 4.62], [X1 - 0.02, P + 0.42, 4.71]], 0.0125, 0.08, 10); }
     B.card("sign:info", 0.42, 0.30, xm + 0.06, F + 0.70, zp - 0.0165, 0, Math.PI, 0); for (const q of [-1, 1]) B.box("alumi", 0.44, 0.010, 0.006, xm + 0.06, F + 0.70 + q * 0.153, zp - 0.017);
     B.rb("acryl", 0.24, 0.16, 0.04, 0.006, xm - 0.24, F + 0.38, zp - 0.034); B.card("sign:leaf", 0.21, 0.17, xm - 0.24, F + 0.42, zp - 0.030, 0, Math.PI, 0);
     /* 運転士の席: 空気ばねの台・座面・背・頭あて・ひじ掛け・調節のつまみ・ベルト */
     { const x = DRV.x, z = DRV.z, y = P + DRV.seat; B.rb("black", 0.42, 0.035, 0.46, 0.010, x, P + 0.024, z); for (let i = 0; i < 5; i++) B.rb("rubber", 0.33 - (i % 2) * 0.035, 0.046, 0.35 - (i % 2) * 0.035, 0.018, x, P + 0.065 + i * 0.038, z); B.rb("black", 0.46, 0.055, 0.46, 0.018, x, y - 0.175, z);
-      B.rb("moqDrv", 0.50, 0.125, 0.49, 0.045, x, y - 0.064, z + 0.01, -0.06, 0, 0, 0.012); for (const s of [-1, 1]) B.rb("moqDrv", 0.07, 0.13, 0.44, 0.032, x + s * 0.225, y - 0.045, z + 0.01, -0.06, 0, s * 0.18);
+      B.rb("moqDrv", 0.46, 0.125, 0.49, 0.045, x, y - 0.064, z + 0.01, -0.06, 0, 0, 0.012); for (const s of [-1, 1]) B.rb("moqDrv", 0.06, 0.13, 0.44, 0.028, x + s * 0.200, y - 0.045, z + 0.01, -0.06, 0, s * 0.18);
       const T = 7 * D2R, bk = (k, ww, hh, t, rc, yy, off, xx, cr, ry) => B.slab(k, ww, hh, t, rc, Math.min(0.030, t / 2 - 0.001), x + (xx || 0), y + yy * Math.cos(T) + off * Math.sin(T), z - 0.235 - yy * Math.sin(T) + off * Math.cos(T), -T, ry || 0, 0, cr || 0, 5);
       bk("moqDrv", 0.48, 0.62, 0.10, 0.09, 0.30, 0, 0, 0.014); for (const s of [-1, 1]) bk("moqDrv", 0.09, 0.50, 0.12, 0.04, 0.29, 0.022, s * 0.205, 0, -s * 0.28); bk("black", 0.47, 0.60, 0.035, 0.09, 0.30, -0.058, 0, 0);
       for (const s of [-1, 1]) bk("chrome", 0.012, 0.14, 0.012, 0.005, 0.64, -0.01, s * 0.06); bk("cover", 0.29, 0.20, 0.09, 0.05, 0.755, -0.004, 0, 0.010);
@@ -534,6 +534,7 @@ const BusKit = (() => {
     const fill = (lvl) => { const G = new THREE.Group(); G.name = "bus:" + lvl; for (const [k, g] of geos(op, lvl)) { const q = mesh(g, material(env, op, k), G); q.userData.k = k; if (k === "disp") K.disp = q; if (k === "disp2") K.disp2 = q; if (k === "btnLens") K.lens = q; } if (lvl === "near") { K.strap = mesh(strapSet(op), [material(env, op, "belt"), material(env, op, "strap")], G); K.cab = cabParts(env, op, G, mesh); } group.add(G); if (env.dress) env.dress(G); return G; };
     K.level = (n) => { if (n && !K.near) K.near = fill("near"); if (!n && !K.far) K.far = fill("far"); if (K.near) K.near.visible = !!n; if (K.far) K.far.visible = !n; K.isNear = !!n; };
     let st = null;
+    K.free = () => { if (st) { st.g.dispose(); st = null; } K.group.traverse((o) => { const t = o.material && o.material.map; if (t && t.isCanvasTexture) t.dispose(); }); };   // 運転をやめた時に絵の場所を返す（ほかで使う絵は次に描く時に入れ直される）
     K.swing = (dt, al, ax) => { if (!K.strap) return; dt = Math.min(0.05, dt); if (!st) { const g = K.strap.geometry.clone(); g.userData = K.strap.geometry.userData; g.attributes.position.setUsage(THREE.DynamicDrawUsage); st = { g, base: K.strap.geometry.attributes.position.array, a: 0, b: 0, va: 0, vb: 0, t: 0, on: false }; K.strap.geometry = g; }
       // 振り子: 長さ約 0.19m。車が加速すると後ろへ、止まる時は前へ振れて戻る
       const n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n; for (let i = 0; i < n; i++) { st.va += (-51 * st.a - 2.6 * st.va - al * 5.2) * h; st.vb += (-51 * st.b - 2.6 * st.vb - ax * 5.2) * h; st.a += st.va * h; st.b += st.vb * h; } st.a = Math.max(-0.6, Math.min(0.6, st.a)); st.b = Math.max(-0.5, Math.min(0.5, st.b)); st.t += dt;

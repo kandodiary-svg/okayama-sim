@@ -28982,12 +28982,13 @@ const Walk=(()=>{
         if(c.capM) c.capM.visible=d<70;
         if(!on || dt<=0) continue;
         const yaw=l.model.rotation.y, v=l.v||0, y0=c._yaw??yaw, v0=c._v??v; c._yaw=yaw; c._v=v;
-        if(mine){ let dy=yaw-y0; dy=Math.atan2(Math.sin(dy),Math.cos(dy)); c.kit.swing(dt,bound((v-v0)/dt,-4,4),bound(v*dy/dt,-3,3)); } const at=l.doors>0.05, s=l.stops[Math.min(l.stops.length-1,l.index+(at?1:0))]; c.kit.show({next:s?s.name:"",dest:l.dest||"",stop:at,req:false}); } }
+        if(mine){ let dy=yaw-y0; dy=Math.atan2(Math.sin(dy),Math.cos(dy)); c.kit.swing(dt,bound((v-v0)/dt,-4,4),bound(v*dy/dt,-3,3)); } const at=l.doors>0.05, s=l.stops[Math.min(l.stops.length-1,l.index+(at?1:0))]; c.kit.show({next:s?s.name:"",dest:l.dest||"",stop:at,req:!!l.requested&&!at}); } }
   }
   // 運転モード: 運転するバスの車内・運転席・運転士と乗客
+  let busCrowd=null; const busCab={id:"b",u:{value:0}};   // 運転モードの乗客は 1 組を使い回す
   function driveBus(model){
-    const car=furnishBus(model), kit=car.kit; kit.level(true); const upd=BusKit.driveParts(busEnv,kit), cab={id:"b",u:{value:0}}, N=34; let crowd2=null, order=null, last=performance.now(), v0=0, yaw0=null; const list=[], m=new THREE.Matrix4(), q=new THREE.Quaternion(), p=new THREE.Vector3(), one=new THREE.Vector3(1,1,1), dir=new THREE.Vector3(), fw=new THREE.Vector3();
-    const ready=()=>{ if(crowd2) return; crowd2=Peds.crowd(N,{cab}); const d=driverRider(car); list.push(d||{s:{x:car.drv.x,z:car.drv.z,yaw:0,h:car.drv.y+car.drv.seat},look:{}}); crowd2.look(0,list[0].look);
+    const car=furnishBus(model), kit=car.kit; kit.level(true); const upd=BusKit.driveParts(busEnv,kit), cab=busCab, N=34; let crowd2=null, order=null, last=performance.now(), v0=0, yaw0=null; const list=[], m=new THREE.Matrix4(), q=new THREE.Quaternion(), p=new THREE.Vector3(), one=new THREE.Vector3(1,1,1), dir=new THREE.Vector3(), fw=new THREE.Vector3();
+    const ready=()=>{ if(crowd2) return; crowd2=busCrowd||(busCrowd=Peds.crowd(N,{cab})); const d=driverRider(car); list.push(d||{s:{x:car.drv.x,z:car.drv.z,yaw:0,h:car.drv.y+car.drv.seat},look:{}}); crowd2.look(0,list[0].look);
       order=car.seats.map(s=>[Math.random()+(s.z>-1.4?0:0.12),s]).sort((a,b)=>a[0]-b[0]).map(a=>a[1]).slice(0,N-1); order.forEach((s,i)=>{ list.push({s,look:crowd2.rand()}); crowd2.look(i+1,list[i+1].look); }); };
     return { car, kit,
       tick(C,drv,o){
@@ -29000,7 +29001,7 @@ const Walk=(()=>{
         if(car.capM) car.capM.visible=!drv&&!far;
         if(!far) for(let i=drv?1:0;i<list.length;i++){ if(i>Math.max(0,o.pax|0)||(i&&!behind)) break; const s=list[i].s; p.set(s.x,s.floor??(s.h-0.79),s.z); model.localToWorld(p); const qq=new THREE.Quaternion().setFromAxisAngle(_up,s.yaw).premultiply(q); m.compose(p,qq,one); crowd2.look(n,list[i].look); crowd2.set(n,m,0,s.walk??-1); n++; }
         crowd2.commit(n); },
-      end(){ if(crowd2) crowd2.commit(0); kit.group.traverse(o=>{ const t=o.material&&o.material.map; if(t&&t.isCanvasTexture) t.dispose(); }); } };   // 画面の絵の場所を返す（ほかで使う絵は、次に描く時に入れ直される）
+      end(){ if(crowd2) crowd2.commit(0); kit.free(); } };
   }
   /* ---------- 227系 Urara（車 1 両。lead = 運転台つき（+z 側）） ---------- */
   /* ---------- v94: 在来線の車内（形式ごと: 座席の形・色・手すり・運転室） ----------
