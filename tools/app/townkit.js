@@ -1,3 +1,5 @@
+/* 季節は今の日本の日付で決める（岡山で生活のカレンダーと同じ）。?month=7.5 で試せる。mon = 月 + 日/31、M(a, b) = 月 a から b まで（年をまたいでよい） 。TownKit と Trees が使う（このファイルは app.js の先頭近くに入るので、ここに置く） */
+const Season = (() => { const jd = new Date(Date.now() + 324e5), q = /[?&]month=([\d.]+)/.exec(location.search), mon = q ? Math.max(1, Math.min(12.99, +q[1] || 1)) : jd.getUTCMonth() + 1 + (jd.getUTCDate() - 1) / 31; return { mon, M: (a, b) => a <= b ? mon >= a && mon < b : mon >= a || mon < b }; })();
 /* ---------------- 街の物を大量に置く（TownKit） ----------------
    集めた無料の 3D モデル 189 点（3d.freegameui.net・CC0）を、街じゅうに置く。形は data/tk（tools/pipeline/townkit/ の spec.py・bake.py・sites.py）。
    ・道: 歩道の車道側・建物側と、歩道の無い道の端。128m の区画（R 128）ごとに、近づいた時に車線・路面の区分・横断歩道から場所を決める（乱数は場所で決まるので毎回同じ）
@@ -14,7 +16,7 @@ const TownKit = (() => {
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   const st = { gen: 0, build: 0, items: 0, tris: 0, draws: 0, worst: 0 };
   /* ---- 読み込み ---- */
-  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; if(LITE){ NEAR = 11; MID = 52; FAR = 180; } return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); await ShrineKit.init(); sites.shrines = ShrineKit.sites(sites.shrines || []); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); for(const b of sites.bld || []) reserve(b); load("c").then(() => { for(const n of BARE){ const g = G[n]; if(g) G[n + "_"] = Object.assign({}, g, { n: n + "_", P: g.P.filter(p => p.m === "ct").map(p => Object.assign({}, p, { lo: p.hi })) }); } cReady = true; }, e => { cReady = true; console.warn("townkit c", e); }); stopsIndex(); crossIndex(); treesAsk(); koAsk(); await Promise.all([load("a"), laneAsk()]); return ok = true; } catch(e){ console.warn("townkit", e); lost = true; return false; } })(); }
+  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; if(LITE){ NEAR = 11; MID = 52; FAR = 180; } return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); await RoadMap.load(); await ShrineKit.init(); sites.shrines = ShrineKit.sites(sites.shrines || []); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); for(const b of sites.bld || []) reserve(b); load("c").then(() => { for(const n of BARE){ const g = G[n]; if(g) G[n + "_"] = Object.assign({}, g, { n: n + "_", P: g.P.filter(p => p.m === "ct").map(p => Object.assign({}, p, { lo: p.hi })) }); } cReady = true; }, e => { cReady = true; console.warn("townkit c", e); }); stopsIndex(); crossIndex(); treesAsk(); koAsk(); await Promise.all([load("a"), laneAsk()]); return ok = true; } catch(e){ console.warn("townkit", e); lost = true; return false; } })(); }
   let cReady = false, lost = false;
   // 建物を建てる空き地は、ほかの物を置かないよう先に押さえる。車のミッションの駐車場にも使わない
   const BS = { rail: [48, 28], mini: [48, 28], bda: [48, 12], btl: [31, 18], bse: [18, 26], bof: [21, 22], bmi: [28, 13], bcv: [22, 16], gas: [21, 13], bza: [13, 16], bmo: [16, 16], hrw: [18, 10], hap: [20, 10], bpo: [20, 9], bkk: [14, 11], bco: [12, 12], bcr: [12, 12], hsa: [10, 12], hbx: [9, 11], bph: [8, 10], bma: [9, 11], bmb: [9, 11], hnc: [6, 12] };
@@ -112,7 +114,8 @@ const TownKit = (() => {
   function drop(bag){ const L = bags.get(bag); if(!L) return; for(const it of L) del(it); bags.delete(bag); for(let i = lamps.length - 1; i >= 0; i--) if(lamps[i][2] === bag) lamps.splice(i, 1); }
   /* ---- 場所の判定 ---- */
   const plat = (x, z) => { for(let q = 0; q < 8; q++) if(nearTramTrack(x + Math.cos(q * 0.7854) * 2.6, z + Math.sin(q * 0.7854) * 2.6)) return true; return false; };   // 電停のホームの上（線路のすぐ脇）
-  const kind = (x, z, y) => Car.kindAt(x, z, y), hAt = (x, z, y) => Car.hAt(x, z, y);
+  // 走行格子（2m 升）は道の縁が粗く、細い道の舗装の一部が「道でない」になる。車道の 1m 升（RoadMap.m1、v327）でも車道なら車道とする
+  const kind = (x, z, y) => { const k = Car.kindAt(x, z, y); return (k === 0 || k === 2) && RoadMap.m1(x, z) ? 1 : k; }, hAt = (x, z, y) => Car.hAt(x, z, y);
   const bridge = (x, z) => { try { return BridgeKit.B.length && BridgeKit.hit(x, x, z, z); } catch(e){ return false; } };
   const roof = (x, z) => { try { return WallDetail.roofH(x, z); } catch(e){ return -Infinity; } };
   const XC = 4, cross = new Map();   // 横断歩道の線（4m の升）
@@ -210,7 +213,7 @@ const TownKit = (() => {
     else if(h > 0.90 && wide){ const q = E.at(E.w - 0.5); P(pick(h2, ["bra", "pbo", "pkn"]), q[0], q[1], toRoad, undefined, y, 2); if(h3 < 0.4){ const u = E.at(E.w - 0.4), ux = Math.sin(along) * 1.4, uz = Math.cos(along) * 1.4; P("rcy_", u[0] + ux, u[1] + uz, toRoad, 0.25, y, 2); } }
     else if(h > 0.86 && !small){ const q = E.at(0.35); P(h2 < 0.5 ? "dbw" : "dbo", q[0], q[1], along + Math.PI, 0.15, y, 2, { lane: 1.2 }); }
     if(sites.schools && h3 > 0.86 && siteNear(sites.schools, ...E.at(0), 170)){ const q = E.at(0.35); P(h2 < 0.6 ? "srs" : "srf", q[0], q[1], along + Math.PI, 0.2, y, 2, { lane: 1.2 }); }
-    if(E.w > 1 && h2 > 0.45){ const q = E.at(E.w - 0.08); P(weed(pick(h3, ["td1", "td5", "td8", "td3", "td6"])), q[0], q[1], h * 6.28, 0.1, y, undefined, { soft: true }); }
+    if(E.w > 1 && h2 > 0.45){ const q = E.at(E.w - 0.08); const w = weed(pick(h3, ["td1", "td5", "td8", "td3", "td6"])); P(w, q[0], q[1], h * 6.28, 0.1, y, undefined, { soft: true, c: dry(w) }); }
   }
   const lamps = [], occLamp = (x, z, r) => { for(const p of lamps) if(Math.abs(p[0] - x) < r && Math.abs(p[1] - z) < r) return true; return false; };
   // 歩道の無い細い道の端（家のある所）
@@ -225,9 +228,9 @@ const TownKit = (() => {
     else if(h < 0.10) P("hsg", x, z, along + Math.PI, 0.2, y, 0, { lane: 1.5 });
     else if(h < 0.125 && E.w > 2.6) P(pick(h2, ["sca", "scb", "scc", "mca", "mcb"]), ...n(1.3), away + (h3 - 0.5) * 0.5, 0.7, y, 0, { lane: 2.0 });
     else if(h < 0.150 && E.w > 4.6) P(pick(h2, ["kca", "kcb", "kta", "ktb"]), ...n(2.5), h3 < 0.5 ? toRoad : away, 1.9, y, 0, { lane: 2.6, c: h2 < 0.5 ? carCol(h3) : null });
-    else if(h < 0.17) P(pick(h2, ["ddo", "ddw", "dbo", "dbw"]), ...n(0.25), along + Math.PI, 0.1, y, 0, { lane: 1.4 });
+    else if(h < 0.17){ if(!occHit(...n(0.25), 1)) P(pick(h2, ["ddo", "ddw", "dbo", "dbw"]), ...n(0.25), along + Math.PI, 0.1, y, 0, { lane: 1.4 }); }   // 料金の機械や看板のすぐ前には立てない
     else if(h < 0.176) P(pick(h2, ["hwa", "hwb", "hwc"]), ...n(1.4), toRoad, undefined, y, 0);
-    if(h2 > 0.35){ const o = E.w < 6 ? Math.max(0.15, E.w - 0.12) : 0.2, q = E.at(o); P(weed(pick(h3, ["td8", "td3", "td6", "td2", "td1", "td4", "td5", "td7"])), q[0], q[1], h * 6.28, 0.1, y, 0, { soft: true, lane: 1.3 }); }
+    if(h2 > 0.35){ const o = E.w < 6 ? Math.max(0.15, E.w - 0.12) : 0.2, q = E.at(o); const w = weed(pick(h3, ["td8", "td3", "td6", "td2", "td1", "td4", "td5", "td7"])); P(w, q[0], q[1], h * 6.28, 0.1, y, 0, { soft: true, lane: 1.3, c: dry(w) }); }
     if(E.w > 7 && h3 > 0.72){ const q = E.at(0.8 + 2 * h2); const gn = weed(pick(h, ["gr6", "gr3", "gr4", "gr2", "gr6", "fe1", "gr5", "gr1"])); P(gn, q[0], q[1], h * 6.28, 0.3, y, 0, { soft: true, c: dry(gn), s: 0.7 + 0.4 * h2 }); }
     if(sites.schools && h3 > 0.93 && siteNear(sites.schools, x, z, 170)) P(pick(h2, ["srs", "srf", "srm"]), ...n(0.3), along + Math.PI, 0.18, y, 0, { lane: 1.4 });
   }
@@ -247,21 +250,21 @@ const TownKit = (() => {
       else if(h < 0.70) put(bag, h < 0.66 ? "dro" : "drw", p.x, p.y + 0.9, p.z, a, { wall: true }); } }
   /* ---- 店先 ---- */
   /* 季節は今の日本の日付で決める（岡山で生活のカレンダーと同じ）。?month=7.5 で試せる。mon = 月 + 日/31 */
-  const jd = new Date(Date.now() + 324e5), mon = (() => { const m = /[?&]month=([\d.]+)/.exec(location.search); return m ? Math.max(1, Math.min(12.99, +m[1] || 1)) : jd.getUTCMonth() + 1 + (jd.getUTCDate() - 1) / 31; })(), M = (a, b) => a <= b ? mon >= a && mon < b : mon >= a || mon < b;   // M(a, b): 月 a から b まで（年をまたいでよい）
+  const { mon, M } = Season;
   const season = M(12.38, 1.48) || /[?&]season=1/.test(location.search);   // 門松・しめ飾りの時期（12/13〜1/15）
   /* 木: 桜は 3 月末〜4 月中ごろだけ花。もみじ・ナンキンハゼは 11/10〜12/12、いちょう・やなぎは 11 月〜12 月上旬だけ色づき、ほかは緑。
-     葉の落ちる木（tc 桜・ts 色づく木・tb1 ブナ・tb2 シラカバ・st 街路樹）は、冬は幹と枝だけ（名前 + "_"）。tb3・tb4 と松・杉・竹・やしは一年じゅう緑 */
-  const BARE = ["tc1", "tc2", "tc3", "tc4", "ts1", "ts2", "ts3", "ts4", "tb1", "tb2", "st1", "st2"];
+     葉の落ちる木（tc 桜・ts 色づく木・tb1 ブナ・tb2 シラカバ・tb3 シナノキ・tb4 ナラ・st 街路樹）は、冬は幹と枝だけ（名前 + "_"）。松・杉・竹・やしは一年じゅう緑 */
+  const BARE = ["tc1", "tc2", "tc3", "tc4", "ts1", "ts2", "ts3", "ts4", "tb1", "tb2", "tb3", "tb4", "st1", "st2"];
   function leaf(n){ let c = null; const b = n + "_";
     if(/^tc/.test(n)){ if(M(11.6, 3.8)) return [b, c]; if(!M(3.8, 4.5)) c = M(10.7, 11.6) ? [0.72, 0.42, 0.22] : [0.42, 0.62, 0.30]; }
     else if(n === "ts1" || n === "ts3"){ if(M(12.4, 4.1)) return [b, c]; if(!M(11.3, 12.4)) n = n === "ts1" ? "tb2" : "tb4"; }
     else if(n === "ts2" || n === "ts4"){ if(M(12.3, 4)) return [b, c]; if(!M(11.1, 12.3)) c = [0.5, 0.86, 0.8]; }
-    else if(/^(tb[12]|st[12])$/.test(n) && M(12, 4)) return [b, c];
+    else if(/^(tb\d|st[12])$/.test(n)){ if(M(12, 4)) return [b, c]; if(M(11.2, 12)) c = [1, 0.72, 0.5]; }
     return [n, c]; }
   const tree = (n, k) => { const [m, c] = leaf(n); return [m, 2.2, null, { trunk: true, soft: true, s: k, c }]; };
   // 草: 穂の出る草とイネ科の草は、冬は枯れ草。葉を地面に広げて冬を越す草（タンポポ td1・オオバコ td5）はそのまま。ススキの穂は 9 月〜2 月
   const weed = n => M(11.9, 3.7) && /^td[34678]$/.test(n) ? "td2" : n === "td2" && !M(10.8, 4.2) ? "td8" : n === "gr4" && !M(9.2, 2.9) ? "gr3" : n === "bom" && M(11.9, 4) ? "bop" : n;
-  const dry = n => M(11.9, 3.7) ? /^gr[135]$/.test(n) ? [1, 0.76, 0.55] : n === "gr4" ? [1, 0.88, 0.72] : null : null;   // 冬は、葉の長い草（ガマ・ススキ・アシ）を枯れ色に寄せる
+  const dry = n => n === "td2" ? [0.64, 0.74, 0.8] : /^td/.test(n) ? [0.88, 0.76, 1] : M(11.9, 3.7) ? /^gr[135]$/.test(n) ? [1, 0.76, 0.55] : n === "gr4" ? [1, 0.88, 0.72] : null : null;   // 冬は、葉の長い草（ガマ・ススキ・アシ）を枯れ色に寄せる
   // 花壇の花: [名前, 咲く時期, 大きさ, 株の間]。冬〜春の小さい白い花（ノースポールの代わりに小さくしたデイジー）は 11 月末から
   const FL = [["fl2", 11.8, 5.3, 0.6, 0.3], ["fl6", 3.9, 4.95, 0.95, 0.24], ["fl4", 4.6, 6.1, 0.85, 0.27], ["fl2", 5.3, 7, 0.95, 0.28], ["fl3", 5.8, 7.7, 0.75, 0.42], ["fl1", 6.4, 10.4, 0.9, 0.29], ["fl5", 7.2, 8.95, 0.9, 0.4], ["fl2", 10.2, 11.8, 0.85, 0.28]].filter(f => M(f[1], f[2]));
   /* 花壇: 石の縁と土（bdf 3.2 × 1.5m、土の高さ 0.12m）に、前後の列で 1〜2 種類を植える */
@@ -313,13 +316,17 @@ const TownKit = (() => {
   function scatter(bag, x, z, R, y0, list, seed, want){ const out = []; for(const [n, r, face, o] of list){ const g = G[n]; if(!g) continue; for(let t = 0; t < 26; t++){ const a = H(seed + t * 1.7, n.charCodeAt(0) * 3.1 + n.charCodeAt(2) + out.length) * 6.2832, d = R * Math.sqrt(0.05 + 0.95 * H(t * 2.9 + seed, n.charCodeAt(1) + out.length * 1.3)), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, y = spot(px, pz, r || Math.min(g.r + 0.3, 5), y0, want, 2.2); if(y !== y || (AV && AV(px, pz))) continue;
         const f = face === "c" ? Math.atan2(x - px, z - pz) : face === "r" ? (() => { const q = FgStreet.laneDir(px, pz) || [0, 1]; return Math.atan2(q[0], q[1]); })() : H(px, pz) * 6.2832; const it = put(bag, n, px, y, pz, f, o); if(it) out.push(it); break; } } return out; }
   function* park(bag, [x0, z0, nm, R0]){ const y0 = hAt(x0, z0); if(!(y0 === y0)) return; const h = i => H(x0 + i * 1.3, z0 + i * 2.7), R = R0 || 24, big = /県|総合|緑地|河川|城|後楽園/.test(nm || ""), kids = !big;
-    if(kids){ scatter(bag, x0, z0, R, y0, [["pkw", 5, "c"], ["pys", 2.6, "c"], ["pyw", 2.6, "c"]], 1); yield; scatter(bag, x0, z0, R, y0, [["pyn", 1.9], ["pyb", 2.2, "c"], [h(1) < 0.5 ? "mka" : "mkb", 2.6, "c"], ["pkr", 3.6, "c"], ["pyf", 0.8, "c"], ["pkc", 0.6, "c"]], 2); yield; scatter(bag, x0, z0, R, y0, [["pkb", 1.1, "c"], ["pkb", 1.1, "c"], ["pkn", 1.1, "c"], ["bra", 1, "c"], ["pkt", 0.7, "r"], ["pkm", 0.4, "r"], ["nba", 1, "r"], ["dr2", 0.6], ["rcy_", 0.4], ["bsm", 3.4, "r"], [h(2) < 0.5 ? "bga" : "bgc", 1.6, "c"], ["sgc", 2, "c"]], 3); yield; }
+    /* 下石井公園: 2024 年 3 月に、約 2,000㎡ の芝生広場と、まわりの園路、ケヤキ 4 本の広場になった（岡山市の資料 0000046586・20240326_ropen）。遊具・ゴールは置かず、ケヤキ（tb1）を芝生の中に 4 本 */
+    const lawn = nm === "下石井公園";
+    if(lawn){ const [tn, tc] = leaf("tb1"); for(const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for(let q = 0; q < 12; q++){ const px = x0 + i * 9 + (q % 4 - 1.5) * (q ? 1.6 : 0), pz = z0 + j * 9 + (Math.floor(q / 4) - 1) * (q ? 1.8 : 0), y = spot(px, pz, 1.2, y0, undefined, 2.2); if(y === y && put(bag, tn, px, y, pz, i + j * 2, { trunk: true, soft: true, s: 0.42, c: tc })) break; } yield;
+      scatter(bag, x0, z0, R, y0, [["pkb", 1.1, "c"], ["pkb", 1.1, "c"], ["pkb", 1.1, "c"], ["pkn", 1.1, "c"], ["pkn", 1.1, "c"], ["nba", 1, "r"], ["pkc", 0.6, "c"], ["rcy_", 0.4]], 3); yield; }
+    else if(kids){ scatter(bag, x0, z0, R, y0, [["pkw", 5, "c"], ["pys", 2.6, "c"], ["pyw", 2.6, "c"]], 1); yield; scatter(bag, x0, z0, R, y0, [["pyn", 1.9], ["pyb", 2.2, "c"], [h(1) < 0.5 ? "mka" : "mkb", 2.6, "c"], ["pkr", 3.6, "c"], ["pyf", 0.8, "c"], ["pkc", 0.6, "c"]], 2); yield; scatter(bag, x0, z0, R, y0, [["pkb", 1.1, "c"], ["pkb", 1.1, "c"], ["pkn", 1.1, "c"], ["bra", 1, "c"], ["pkt", 0.7, "r"], ["pkm", 0.4, "r"], ["nba", 1, "r"], ["dr2", 0.6], ["rcy_", 0.4], ["bsm", 3.4, "r"], [h(2) < 0.5 ? "bga" : "bgc", 1.6, "c"], ["sgc", 2, "c"]], 3); yield; }
     else { scatter(bag, x0, z0, R * 1.6, y0, [["pkw", 5, "r"], ["pkr", 3.6, "c"], ["pkc", 0.6, "c"], ["pkb", 1.1, "c"], ["pkn", 1.1, "c"], ["pbo", 1.1, "c"], ["pbl", 1.1, "c"], ["pyf", 0.8, "c"], ["map", 0.9, "r"], ["dr4", 0.6], ["rso", 1, "r"], ["bsg", 4, "r"], ["ygr", 1.8, "c"], ["ykb", 1.8, "c"], ["ynd", 1.8, "c"], ["ynr", 1.2, "c"], ["ypt", 0.8], ["yst", 0.4], ["yst", 0.4], ["yst", 0.4], ["pb3", 1.1, "c"]], 4); yield; }
-    if(big || h(4) < 0.3){ const w = scatter(bag, x0, z0, R, y0, [["sma", 2.6, "r"]], 8)[0]; if(w){ const B = box(w.x, w.z, Math.atan2(w.s, w.c), y0), T = (n, l, d, a) => { const q = B.at(l, d); put(bag, n, q[0], hAt(q[0], q[1], y0), q[1], B.yaw + (a || 0)); }; T("sme", -0.9, -1.5); T("sms", 0.9, -1.5); T("sms", -1.9, -0.5, 1.5708); T("smc", 1.7, -1.1, 0); T("smf", 1.95, 0.5, 1.5708); T("smb", -1.0, -0.4); } }
-    { const f = scatter(bag, x0, z0, R, y0, [["gfc", 0.9, "r", { hit: true }]], 9); }
+    if(big || (h(4) < 0.3 && !lawn)){ const w = scatter(bag, x0, z0, R, y0, [["sma", 2.6, "r"]], 8)[0]; if(w){ const B = box(w.x, w.z, Math.atan2(w.s, w.c), y0), T = (n, l, d, a) => { const q = B.at(l, d); put(bag, n, q[0], hAt(q[0], q[1], y0), q[1], B.yaw + (a || 0)); }; T("sme", -0.9, -1.5); T("sms", 0.9, -1.5); T("sms", -1.9, -0.5, 1.5708); T("smc", 1.7, -1.1, 0); T("smf", 1.95, 0.5, 1.5708); T("smb", -1.0, -0.4); } }
+    if(!lawn){ const f = scatter(bag, x0, z0, R, y0, [["gfc", 0.9, "r", { hit: true }]], 9); }
     scatter(bag, x0, z0, R, y0, [[pick(h(3), ["ppg", "ppl", "pps_"]), 0.4], [pick(h(3), ["ppg", "ppl", "pps_"]), 0.4], [pick(h(3), ["ppg", "ppl", "pps_"]), 0.4], ["ppb", 0.3], ["ppb", 0.3], ["llc", 0.4], ["lbo", 0.3], ["lda", 0.4], ["lsg", 0.4, "r"]], 5); yield;
-    const nat = []; for(let i = 0; i < 8; i++) { const n = weed(pick(h(10 + i), ["td1", "td7", "gr6", "gr3", "gr2", "td4"])); nat.push([n, 0.3, null, { soft: true, c: dry(n) }]); }; for(const n of ["rk2", "rk3", "rk4", "rk5", "rka", "rk1", "su3", "su4", "su5", "su1", "su2", "su6", "lg4", "lg3", "lg5", "lg1", "lg2", "lg6"]) if(H(n.charCodeAt(1) + n.charCodeAt(2) * 3, x0) < (big ? 0.55 : /^r/.test(n) ? 0.12 : 0)) nat.push([n, undefined, null, {}]); scatter(bag, x0, z0, R, y0, nat, 6); yield;
-    { const TR = big ? ["tb1", "tb2", "tb3", "tb4", "tc1", "tc2", "tc3", "tc4", "tn1", "tn2", "tn3", "ts1", "ts2", "ts3", "ts4", "pa1", "pa2", "pa3", "pa4", "nb4"] : ["tb3", "tc1", "tc2", "tc4", "ts1", "ts2", "ts3", "ts4", "tb4"], N = big ? 12 : 5, L = []; for(let i = 0; i < N; i++) L.push(tree(TR[Math.floor(H(x0 + i * 2.3, z0) * TR.length)], 0.62 + 0.25 * H(i, x0))); scatter(bag, x0, z0, R * 1.25, y0, L, 11); } yield;
+    const nat = []; for(let i = 0; i < 8; i++) { const n = weed(pick(h(10 + i), ["td1", "td7", "gr6", "gr3", "gr2", "td4"])); nat.push([n, 0.3, null, { soft: true, c: dry(n) }]); }; for(const n of ["rk2", "rk3", "rk4", "rk5", "rka", "rk1", "su3", "su4", "su5", "su1", "su2", "su6", "lg4", "lg3", "lg5", "lg1", "lg2", "lg6"]) if(H(n.charCodeAt(1) + n.charCodeAt(2) * 3, x0) < (big ? 0.55 : /^r/.test(n) ? 0.12 : 0)) nat.push([n, undefined, null, {}]); if(!lawn) scatter(bag, x0, z0, R, y0, nat, 6); yield;
+    { const TR = big ? ["tb1", "tb2", "tb3", "tb4", "tc1", "tc2", "tc3", "tc4", "tn1", "tn2", "tn3", "ts1", "ts2", "ts3", "ts4", "pa1", "pa2", "pa3", "pa4", "nb4"] : ["tb3", "tc1", "tc2", "tc4", "ts1", "ts2", "ts3", "ts4", "tb4"], N = big ? 12 : 5, L = []; for(let i = 0; i < N; i++) L.push(tree(TR[Math.floor(H(x0 + i * 2.3, z0) * TR.length)], 0.62 + 0.25 * H(i, x0))); if(!lawn) scatter(bag, x0, z0, R * 1.25, y0, L, 11); } yield;
     for(let b = 0; b < (big ? 5 : 3); b++) for(let t = 0; t < 60; t++){ const a = H(x0 + b * 3.1, t) * 6.2832, d = R * (0.35 + 0.6 * H(z0 + b, t * 1.7)), bx = x0 + Math.cos(a) * d, bz = z0 + Math.sin(a) * d, y = spot(bx, bz, 1.5, y0, undefined, 2.2); if(y !== y) continue; if(!bed(bag, bx, bz, y, H(bx, bz) * 3.14, b)) continue; break; }   // 花壇
     const f = FgStreet.laneDir(x0, z0); if(f){ let d = 0; for(let s = 1; s < 60; s += 0.5) if(kind(x0 + f[0] * s, z0 + f[1] * s, y0) !== 0){ d = s; break; } if(d) for(const o of [-0.95, 0.95]){ const px = x0 + f[0] * (d - 1.2) + f[1] * o, pz = z0 + f[1] * (d - 1.2) - f[0] * o, y = spot(px, pz, 0.4, y0); if(y === y) put(bag, "boU", px, y, pz, Math.atan2(f[0], f[1])); } } }
   // 神社・寺: 参道を道の方へ。鳥居・灯籠・狛犬・手水舎・ほこら（建物の無い所だけ小さい社殿・お堂）
