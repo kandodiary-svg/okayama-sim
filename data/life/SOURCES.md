@@ -73,7 +73,7 @@
 - m_lobby_s / m_lobby_l / m_corr_s / m_corr_l（.glb・_lm.jpg・.json）: tools/blender/mansion.py で作ったオリジナルのモデル（エントランス・オートロックの操作盤・郵便受け・宅配ボックス・管理事務室・ラウンジ・エレベーターのかご・外廊下・内廊下）。ソファ・植物・ラグ・絵・低いテーブルの形は v285 と同じ cg_lib.py（ユーザーが渡した ChatGPT の台本から取り出したもの）。文字の絵は PIL で生成。光と影は Cycles で焼き込み。建物の名前「ハイツ 晴れの国」「グランフォルム岡山」は架空。
 - 窓の外の手前（バルコニー・専用庭・ブロック塀・フェンス・室外機・仕切り板）は tools/app/life.js の中で、絵を canvas で描いて作った。
 
-## v323: 家の敷地の物（CC0）
+## v335: 家の敷地の物（CC0）
 すべて https://3d.freegameui.net/ の CC0-1.0（クレジット不要）。okayama-sim の assets/freegame3d ブランチから。Blender で形を減らし（ブロック塀はそのまま、ほかは 22〜60%）、絵を 128〜512 px に縮めた。
 - model/japan-bicycle-parking-rack-kit: アパートとマンションの自転車ラック
 - model/town-garbage-bag-pile: ごみ置き場のカラスよけネットとごみ袋（月・木の朝だけ見える）
