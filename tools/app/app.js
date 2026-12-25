@@ -3652,8 +3652,10 @@ async function streamToBuf(st, raw){
   try { if(out.buffer.transfer) return out.buffer.transfer(o); } catch(e){}   // 写さずに縮める（対応するブラウザ）
   return out.buffer.slice(0, o);
 }
+// v323: 組で使う地面・走行格子・道の図は、公開の直後に片方だけ古い控えを使わないよう版を付けて読む
+const PAIRED = new Set(["geo_ground.txt", "geo_drive.txt", "road1m.bin"]);
 async function fetchPackedOnce(fn){
-  const res = await fetchOK("data/"+fn);
+  const res = await fetchOK("data/" + fn + (PAIRED.has(fn) && PAGE_VERSION ? "?v=" + PAGE_VERSION : ""));
   let got = 0;
   try {
     if(fn.endsWith(".bin")){ const u8 = new Uint8Array(await res.arrayBuffer()); got = u8.length * 1.33; loaded += got; progress();   // v26: deflate のバイナリ（base64 をやめて約 25% 小さく）
@@ -4719,7 +4721,7 @@ const Env = (() => {
             M.compose(P.set(L.x, L.y, L.z), Q.identity(), S.set(1, 1, 1)); near[0].setMatrixAt(i, M);
             M.compose(P.set(L.x, L.y + 7.86, L.z), Q.setFromAxisAngle(Y, yaw), S.set(L.al, 1, 1)); near[1].setMatrixAt(i, M);
             M.compose(P.set(L.x + L.ax * (L.al - 0.3), L.y + 7.86, L.z + L.az * (L.al - 0.3)), Q, S.set(1, 1, 1)); near[2].setMatrixAt(i, M); near[3].setMatrixAt(i, M); });
-          const far = new THREE.InstancedMesh(share(GF), mP, n); far.instanceMatrix = near[0].instanceMatrix; near[0].castShadow = true; near[0].userData.pair = near.slice(1);
+          const far = new THREE.InstancedMesh(share(GF), mP, n); far.instanceMatrix = near[0].instanceMatrix; near[0].castShadow = true; near[0].userData.pair = near.slice(1); far.userData.pair = near.slice(1);
           for(const m of [...near, far]){ m.name = "streetlamps"; m.matrixAutoUpdate = false; m.updateMatrix(); }
           return { near, far }; };
         lampG = new THREE.Group(); lampG.name = "streetlamps"; scene.add(lampG);
@@ -4941,7 +4943,7 @@ async function _memlog(name){ Crumb.set(name); ShaderWarm.kick(name); /* v234: �
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
-  file:"data/ground_clamp_v1.json", fileSHA:"ca108b28c4d1c63a3f1ab40f78da4092657bdb7847e6c15efe065d4c481334aa",
+  file:"data/ground_clamp_v1.json", fileSHA:"924d68e3d1f33c844000ead99375a83bdf2bc7cd8823cc5de3536c111b2f0119",
   allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v"].includes(k))return false;return true;}catch(e){return false;}},
   async hex(b){const d=await crypto.subtle.digest("SHA-256",b);return Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,"0")).join("");},
   async fingerprint(g,buf,jrj){
@@ -8160,7 +8162,8 @@ const WallDetail = (() => {
                壁の端の先へも、道の縁がまっすぐ続く間は 5m まで延ばして隣の家の前とつなぐ（gutReg = もう置いた所） */
             if(YARD){
               const SG = 1.2, mid = L / 2, white = fr(hbld * 2.3) < 0.7, V = [0.74, 0.74, 0.72], jc = mix(cc, [0, 0, 0], 0.3);
-              const edge = (s) => { const d = rdOut(s, 3.2, 0.02); if(!(d < 3.1)) return null; const gx = O[0] + A[0] * s, gz = O[1] + A[1] * s; if(RoadMap.at(gx + N[0] * (d + 0.3), gz + N[1] * (d + 0.3)) !== 1 || RoadMap.at(gx + N[0] * (d + 0.75), gz + N[1] * (d + 0.75)) !== 1) return null;
+              const edge = (s) => { const d = rdOut(s, 3.2, 0.02); if(!(d < 3.1)) return null; const gx = O[0] + A[0] * s, gz = O[1] + A[1] * s; if(RoadMap.at(gx + N[0] * (d - 0.35), gz + N[1] * (d - 0.35)) === 1 || RoadMap.at(gx + N[0] * (d - 0.8), gz + N[1] * (d - 0.8)) === 1) return null;   /* 道の縁でなく、道の中（交差点・横道） */
+                if(RoadMap.at(gx + N[0] * (d + 0.3), gz + N[1] * (d + 0.3)) !== 1 || RoadMap.at(gx + N[0] * (d + 0.75), gz + N[1] * (d + 0.75)) !== 1) return null;
                 const hy = (e) => { const x = gx + N[0] * (d + e), z = gz + N[1] * (d + e); let y = NaN; try { y = Car.hAt(x, z); if(GroundDrape.H){ const D = GroundDrape.at(x, z, y); if(D === D && Math.abs(D - y) < 0.5) y = D; } } catch(e2){} return y; };
                 const y0 = hy(0.05), y1 = hy(0.6); if(!(y0 === y0) || !(y1 === y1) || Math.abs(y0 - y1) > 0.12 || Math.abs(y1 - yR) > 1.0) return null; return { s, d: d - 0.05, y0, y1 }; };
               const P3 = (e, o, h) => pt(e.s, e.y0 + (e.y1 - e.y0) * o / 0.6 + h, e.d + o);
@@ -8168,8 +8171,8 @@ const WallDetail = (() => {
                 if(side) quad(P3(e, o1, -0.03), P3(f, o1, -0.03), r, t, [N[0], 0, N[1]], c); };
               const lerpE = (e, f, u) => ({ s: e.s + (f.s - e.s) * u, d: e.d + (f.d - e.d) * u, y0: e.y0 + (f.y0 - e.y0) * u, y1: e.y1 + (f.y1 - e.y1) * u });
               const put = (e, f, n) => { const m = lerpE(e, f, 0.5), kx = O[0] + A[0] * m.s + N[0] * m.d, kz = O[1] + A[1] * m.s + N[1] * m.d;
-                for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const g = gutReg.get((Math.floor(kx) + a) * 100003 + Math.floor(kz) + b); if(g && (g[2] !== ck || gutters.has(g)) && Math.hypot(g[0] - kx, g[1] - kz) < 0.95) return; }
-                const g = [kx, kz, ck]; gutReg.set(Math.floor(kx) * 100003 + Math.floor(kz), g); gutters.add(g);
+                for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ for(const g of gutReg.get((Math.floor(kx) + a) * 100003 + Math.floor(kz) + b) || []) if((g[2] !== ck || gutters.has(g)) && Math.hypot(g[0] - kx, g[1] - kz) < 0.95) return; }
+                const g = [kx, kz, ck], gk = Math.floor(kx) * 100003 + Math.floor(kz), gl = (gutReg.get(gk) || []).filter(o => o[2] !== ck || gutters.has(o)); gl.push(g); gutReg.set(gk, gl); gutters.add(g);
                 ylog("gutter", Math.min(e.s, f.s), Math.max(e.s, f.s), m.d, m.d + 0.32); slab(e, f, 0, 0.32, 0.025, cc, true);
                 for(const u of [0.02, 0.5]) slab(lerpE(e, f, u - 0.008), lerpE(e, f, u + 0.008), 0, 0.32, 0.028, jc, false);
                 if(((n % 3) + 3) % 3 === 0) slab(lerpE(e, f, 0.06), lerpE(e, f, 0.46), 0.05, 0.27, 0.030, gr, false);
@@ -9976,21 +9979,25 @@ const Soffit = { on: !/[?&]nosoffit=1/.test(location.search), dL: [], nosm: /[?&
    ・塀などの置き場所は at() / clear() で本当の道の縁を見る
    ・地面は、路面の内側（縁から 0.25〜0.5m 入った所）を描かない（win）。地面を道の縁と同じ高さまで上げても（pipeline/road_ground_fit.py）、地面が路面を突き抜けない。?rmap=0 で無効（地面のデータは上がったままなので、前の見た目に戻すには版ごと戻す） */
 const RoadMap = (() => {
-  const OFF = /[?&]rmap=0/.test(location.search), ST = 0.5, TS = 800, N = TS / ST, MAX = 9;   // 高い所の窓（1km 四方）は最大 9 区画にかかる。6 だと互いに追い出し合って作り直しが止まらなかった
+  const OFF = /[?&]rmap=0/.test(location.search), ST = 0.5, TS = 800, N = TS / ST, MAX = LITE ? 4 : 9;   // 高い所の窓（1km 四方）は最大 9 区画にかかる。6 だと互いに追い出し合って作り直しが止まらなかった
   const src = new Map(), ras = new Map();   // file → [{ mat, ox, oy, oz, sc, q, n }] / 区画 "i_j" → { a, t }
   const U = { uRMt: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.LuminanceFormat) }, uRMb: { value: new THREE.Vector4(0, 0, 0, 0) } };
   let ver = 0, tick_ = 0;
   const key = f => { const m = /@(-?\d+)_(-?\d+)/.exec(f); return m ? [+m[1], +m[2]] : null; };
-  function dirty(f){ const k = key(f); if(!k) return; for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++) ras.delete((k[0] + a) + "_" + (k[1] + b)); ver++; }
-  function add(file, mat, o, sc, q, n){ if(OFF || !key(file)) return; let L = src.get(file); if(!L) src.set(file, L = []); L.push({ v: mat === "paving" || mat === "island" || mat === "grass" ? 2 : 1, o, sc, q, n }); dirty(file); }
+  // 塊が実際にかかる区画だけを作り直す（道のファイルは自分の区画から少しはみ出す）
+  function dirty(L){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const e of L){ if(e.x0 < x0) x0 = e.x0; if(e.x1 > x1) x1 = e.x1; if(e.z0 < z0) z0 = e.z0; if(e.z1 > z1) z1 = e.z1; }
+    for(const k of [...ras.keys()]){ const [i, j] = k.split("_").map(Number); if((i + 1) * TS >= x0 && i * TS <= x1 && (j + 1) * TS >= z0 && j * TS <= z1) ras.delete(k); } ver++; }
+  function add(file, mat, o, sc, q, n){ if(OFF || !key(file)) return; let L = src.get(file); if(!L) src.set(file, L = []);
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 0; i + 2 < n * 3; i += 3){ const x = q[i], z = q[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
+    const e = { v: mat === "paving" || mat === "island" || mat === "grass" ? 2 : 1, o, sc, q, n, x0: o[0] + x0 * sc, x1: o[0] + x1 * sc, z0: o[2] + z0 * sc, z1: o[2] + z1 * sc }; L.push(e); if(fin.has(file)) dirty([e]); }   // 区画を読み終わる前は done() でまとめて 1 回
   const fin = new Set();   // 読み終わった区画（塊を全部作り、穴埋め RoadFix も済んだ）
-  function done(file){ if(!OFF && key(file)) fin.add(file); }
-  function drop(file){ fin.delete(file); if(src.delete(file)) dirty(file); }
+  function done(file){ if(OFF || !key(file)) return; fin.add(file); const L = src.get(file); if(L) dirty(L); }
+  function drop(file){ fin.delete(file); const L = src.get(file); if(L){ src.delete(file); dirty(L); } }
   function has(i, j){ return src.has("road@" + i + "_" + j); }
   function build(i, j){
     const A = new Uint8Array(N * N), X0 = i * TS, Z0 = j * TS, gs = GroundSurf.H ? GroundSurf : null;
     for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const L = src.get("road@" + (i + a) + "_" + (j + b)); if(!L) continue;
-      for(const e of L){ const q = e.q, sc = e.sc / ST, sy = e.sc, ox = (e.o[0] - X0) / ST - 0.5, oy = e.o[1], oz = (e.o[2] - Z0) / ST - 0.5;
+      for(const e of L){ if(e.x1 < X0 - 1 || e.x0 > X0 + TS + 1 || e.z1 < Z0 - 1 || e.z0 > Z0 + TS + 1) continue; const q = e.q, sc = e.sc / ST, sy = e.sc, ox = (e.o[0] - X0) / ST - 0.5, oy = e.o[1], oz = (e.o[2] - Z0) / ST - 0.5;
         for(let t = 0; t + 8 < e.n * 3; t += 9){
           const ax = ox + q[t] * sc, az = oz + q[t + 2] * sc, bx = ox + q[t + 3] * sc, bz = oz + q[t + 5] * sc, cx = ox + q[t + 6] * sc, cz = oz + q[t + 8] * sc;
           const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz); if(x1 < 0 || z1 < 0 || x0 > N - 1 || z0 > N - 1) continue;

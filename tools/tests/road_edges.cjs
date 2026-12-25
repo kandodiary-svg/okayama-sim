@@ -25,7 +25,7 @@ GroundSurf.set(sc.ground, gb);
 ${cut('const WallDetail = (() => {', '/* v61: ストリートビューでは、柳川より東')}
 const roadOf = (t) => { const fk = "road@" + t; if(!sc.files[fk]) return; const buf = packed(sc.files[fk].file);
   for(const c of sc.chunks){ if(c.file !== fk || c.layer !== "road") continue; const q = new Int16Array(buf, c.pos, c.count * 3); for(const k of clr[fk + ":" + c.pos] || []){ const b = k * 9; if(b + 8 < q.length) for(let i = 3; i < 9; i++) q[b + i] = q[b + i % 3]; } RoadMap.add(fk, c.mat, c.origin, c.scale, q, c.count); }
-  const m = rfj.trib && rfj.trib[fk]; if(m){ const n = m[1], a = new Int16Array(rfb.buffer.slice(rfb.byteOffset + m[0], rfb.byteOffset + m[0] + n * 6)), [i, j] = t.split("_").map(Number), T = new Float32Array(n * 3); for(let v = 0; v < n; v++){ T[v * 3] = a[v * 3] * 0.025 + i * 800 + 400; T[v * 3 + 1] = a[v * 3 + 1] / 100; T[v * 3 + 2] = a[v * 3 + 2] * 0.025 + j * 800 + 400; } RoadMap.add(fk, "asphalt", [0, 0, 0], 1, T, n); } };
+  const m = rfj.trib && rfj.trib[fk]; if(m){ const n = m[1], a = new Int16Array(rfb.buffer.slice(rfb.byteOffset + m[0], rfb.byteOffset + m[0] + n * 6)), [i, j] = t.split("_").map(Number), T = new Float32Array(n * 3); for(let v = 0; v < n; v++){ T[v * 3] = a[v * 3] * 0.025 + i * 800 + 400; T[v * 3 + 1] = a[v * 3 + 1] / 100; T[v * 3 + 2] = a[v * 3 + 2] * 0.025 + j * 800 + 400; } RoadMap.add(fk, "asphalt", [0, 0, 0], 1, T, n); }   RoadMap.done(fk); };
 return { S, world, WallDetail, RoadMap, roadOf, Car, GroundSurf };`);
 const win = {}; const app = F(THREE, sc, packed, { search: mode === 'old' ? '?yard=0' : '' }, clr, rfj, rfb, process, win, console);
 const tiles = Object.keys(sc.tiles).sort().filter((t, k) => only ? t === only : k % pn === pi), tot = {}, bad = [];
@@ -37,6 +37,8 @@ for(const t of tiles){ const [i, j] = t.split('_').map(Number), near = []; for(l
   app.WallDetail.extractAll(); win.__yardLog = [];
   for(const ck of app.WallDetail.cells.keys()){ const m = (win.__yardLog.push(null), app.WallDetail.buildCell(ck)); if(m) m.traverse(o => o.geometry && o.geometry.dispose()); }
   // はみ出し: 足元の四角の 0.1m ごとの点が、道の縁から 0.1m より内側に入っているか（道の升の周り 4 点とも道）
+  // 側溝のふた: 壁の側 0.35m・0.6m・1m の 3 点とも車道なら、縁でなく道の中（交差点・横道）にある
+  { const T = tot.gutter || (tot.gutter = { n: 0, on: 0, len: 0, over: 0, d: [] }); for(const e of win.__yardLog) if(e && e[0] === 'gutter'){ const [, x, z, ax, az, nx, nz, L] = e, mx = x + ax * L / 2, mz = z + az * L / 2; T.n++; T.len += L; if([0.35, 0.6, 1].every(b => app.RoadMap.at(mx - nx * b, mz - nz * b) === 1)){ T.on++; T.over += L; if(bad.length < 4000) bad.push(['gutter', +mx.toFixed(1), +mz.toFixed(1), 0]); } } }
   for(const e of win.__yardLog){ if(!e || e[0] === 'gutter') continue;   // 側溝のふたは道の縁の上に置く物
     const [k, x, z, ax, az, nx, nz, L, D] = e, T = tot[k] || (tot[k] = { n: 0, on: 0, len: 0, over: 0, d: [] }); T.n++; T.len += L; let dm = 0, ov = 0, ns = 0;
     for(let u = 0; ; u = Math.min(L, u + 0.2)){ let hit = 0; for(let v = 0; ; v = Math.min(D, v + 0.1)){ const px = x + ax * u + nx * v, pz = z + az * u + nz * v; const q = [[0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].every(([a, b]) => { const r = app.RoadMap.raw(px + a, pz + b); return r > 0 && (r & 3); }); if(q) hit += 0.1; if(v >= D) break; } ns++; if(hit) ov++; dm = Math.max(dm, hit); if(u >= L) break; }

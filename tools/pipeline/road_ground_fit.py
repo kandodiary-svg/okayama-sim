@@ -152,16 +152,23 @@ up_=near_&(diff>0); NEW=np.where(up_,np.maximum(GS+np.minimum(diff,.6)*w, np.whe
 dn_=near_&(diff<0)&(diff>-1.0); NEW=np.where(dn_,np.minimum(GS,EH-GAP+.25*Dn),NEW)
 # 低い別の道の上へ出ない: 節点から 4m 以内の道の升 S −GAP + 0.25*距離 を超えない
 cap=np.full(NEW.shape,1e9,np.float32)
+# 道の三角形が無い車道・歩道の升（走る高さだけがある）も、地面が上に出ない相手に入れる
+SC=S.copy(); kz_,kx_=np.nonzero(((K==1)|(K==2)));
+for a_ in(0,1):
+    for b_ in(0,1):
+        jq=kz_*2+a_; iq=kx_*2+b_; o=~np.isfinite(SC[jq,iq])&(np.abs(DH[kz_,kx_]/100-bil(GS,iq+.5+X0,jq+.5+Z0,X0,Z0,4)-.3)<1.2); SC[jq[o],iq[o]]=DH[kz_[o],kx_[o]]/100
 for p in range(-4,5):
     for q in range(-4,5):
         r=np.hypot(p+.5,q+.5)
         if r>4.3: continue
-        v=S[np.clip(cj+p,0,NZ1-1),np.clip(ci+q,0,NX1-1)]; v=np.where(np.isfinite(v),v-GAP+.25*r,1e9); cap=np.minimum(cap,v)
+        v=SC[np.clip(cj+p,0,NZ1-1),np.clip(ci+q,0,NX1-1)]; v=np.where(np.isfinite(v),v-GAP+.25*r,1e9); cap=np.minimum(cap,v)
 NEW=np.where(near_,np.maximum(np.minimum(NEW,cap),np.minimum(NEW,GS)),NEW)
 inner=FULL&near_; NEW=np.where(inner,np.minimum(GS,EH-.30),NEW)      # 道の内側の節点は深いまま
 # 建物の足元（節点の 4m 以内に建物の升）は 0.45m まで。盛土の道の脇の家を 1〜2m 埋めない（残りの段は擁壁 = EdgeWall のまま）
 b9=np.pad((K==9).astype(np.int32),((1,0),(1,0))).cumsum(0).cumsum(1); a0=np.clip(gj*2-2,0,d['nz']); a1=np.clip(gj*2+2,0,d['nz']); c0=np.clip(gi*2-2,0,d['nx']); c1=np.clip(gi*2+2,0,d['nx'])
 BL=(b9[a1,c1]-b9[a0,c1]-b9[a1,c0]+b9[a0,c0])>0; lg('building nodes',int(BL.sum()),'capped',int((BL&(NEW>GS+.45)).sum())); NEW=np.where(BL,np.minimum(NEW,GS+.45),NEW)
+# 岸の節点（W でないが水位より低い所）は水位より上へ出さない（細い水路の水面が減っていた）
+WL=np.frombuffer(gb,np.uint8,2*gn,5*gn).copy().view('<i2').reshape(g['nz'],g['nx']); bank=(W==0)&(WL!=-32768)&(GS<WL/100); lg('bank',int(bank.sum())); NEW=np.where(bank,np.minimum(NEW,np.maximum(GS,WL/100-.03)),NEW)
 keep=(W>0)|((Dt<4)&(Dn>.6))|((Dt<2.5)); NEW=np.where(keep,GS,NEW)
 ch=np.abs(NEW-GS)>.004
 lg('nodes changed',int(ch.sum()),'inner',int(inner.sum()),'up pct',np.percentile((NEW-GS)[ch],[1,5,25,50,75,95,99]).round(3))
@@ -186,8 +193,10 @@ def enc(A):
     u=E.astype(np.int16).view(np.uint16); return (u&255).astype(np.uint8).tobytes()+(u>>8).astype(np.uint8).tobytes()
 out=enc(H1)+gb[2*gn:]; assert (grad(out,g['nx'],g['nz'])==H1).all()
 # 道の三角形が少しでもかかる 2m 升は動かさない（GroundDrape が面の無い所で走行格子の高さを路面に使う。描く路面の形を変えない）
-OV=(M>0).reshape(d['nz'],4,d['nx'],4).any((1,3))
-P0=pred(H,d['nx'],d['nz']); P1=pred(H1,d['nx'],d['nz']); HD=np.where((K==1)|(K==2),DH,np.where(OV,DH,np.where(P1>P0,np.maximum(DH,P1),DH+(P1-P0)))); E=HD-P1; assert np.abs(E).max()<32768
+OV=(M>0).reshape(d['nz'],4,d['nx'],4).any((1,3)); OR=OV.copy()   # 周り 2 升も、描く地面が 15cm 以上高い所のほかは動かさない（升の間の補間で路面へ伝わる）
+for _ in range(2):
+    p_=np.pad(OR,1); OR=p_[1:-1,1:-1]|p_[:-2,1:-1]|p_[2:,1:-1]|p_[1:-1,:-2]|p_[1:-1,2:]|p_[:-2,:-2]|p_[2:,2:]|p_[:-2,2:]|p_[2:,:-2]
+P0=pred(H,d['nx'],d['nz']); P1=pred(H1,d['nx'],d['nz']); HD=np.where((K==1)|(K==2),DH,np.where(OV|(OR&(P1-DH<15)),DH,np.where(P1>P0,np.maximum(DH,P1),DH+(P1-P0)))); E=HD-P1; assert np.abs(E).max()<32768
 u=E.astype(np.int16).view(np.uint16).ravel(); raw=bytearray(db); n=d['nx']*d['nz']; raw[:n]=(u&255).astype(np.uint8).tobytes(); raw[n:2*n]=(u>>8).astype(np.uint8).tobytes()
 for k,b in (('ground',out),('drive',bytes(raw))):
     fn=os.path.join(D,sc['files'][k]['file']); s=base64.b64encode(zlib.compress(b,9)); open(fn,'wb').write(s); sc['files'][k]['size']=len(s); print(fn,len(s))
