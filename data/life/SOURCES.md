@@ -74,7 +74,7 @@
 - 窓の外の手前（バルコニー・専用庭・ブロック塀・フェンス・室外機・仕切り板）は tools/app/life.js の中で、絵を canvas で描いて作った。
 
 ## v323: 家の敷地の物（CC0）
-すべて https://3d.freegameui.net/ の CC0-1.0（クレジット不要）。okayama-sim の assets/freegame3d ブランチから。Blender で形を減らし（22〜60%）、絵を 128〜512 px に縮めた。
+すべて https://3d.freegameui.net/ の CC0-1.0（クレジット不要）。okayama-sim の assets/freegame3d ブランチから。Blender で形を減らし（ブロック塀はそのまま、ほかは 22〜60%）、絵を 128〜512 px に縮めた。
 - model/japan-bicycle-parking-rack-kit: アパートとマンションの自転車ラック
 - model/town-garbage-bag-pile: ごみ置き場のカラスよけネットとごみ袋（月・木の朝だけ見える）
 - model/town-house-service-yard-kit: 長屋の裏のプロパンボンベ、一戸建ての横のエコキュート
