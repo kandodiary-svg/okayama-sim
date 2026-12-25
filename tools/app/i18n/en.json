@@ -3281,7 +3281,10 @@
 "で左折": "turn left",
 "で右折": "turn right",
 "左": "left",
-"右": "right"
+"右": "right",
+"矢印 ON": "Arrows ON",
+"矢印 OFF": "Arrows OFF",
+"終了": "End"
 },
 "patterns": [
 [

@@ -660,10 +660,12 @@ const Nav = (() => {
 .navb-nx{ display:none; align-items:center; gap:7px; padding:6px 14px; font-size:13.5px; border-top:1px solid var(--oka-line,rgba(255,255,255,.13)); color:var(--oka-paper,#eef2f6); } .navb-nx.on{ display:flex; } .navb-nx canvas{ width:24px; height:24px; } .navb-nx b{ color:#fff; }
 .navb-sub{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:7px 14px; border-top:1px solid var(--oka-line,rgba(255,255,255,.13)); font-size:13px; color:var(--oka-dim,#a3afbf); white-space:nowrap; } .navb-sub b{ color:#fff; font-size:16px; font-variant-numeric:tabular-nums; } #navb-to{ overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; min-width:0; order:9; }
 .navb-btns{ display:flex; gap:6px; padding:0 12px 10px; } .navb-btns button{ flex:1; font:600 12px var(--oka-sans,inherit); color:var(--oka-paper,#eef2f6); background:rgba(255,255,255,.07); border:1px solid var(--oka-line-2,rgba(255,255,255,.22)); border-radius:var(--oka-r-s,10px); padding:6px 4px; cursor:pointer; white-space:nowrap; } .navb-btns button:hover{ background:rgba(255,255,255,.14); } .navb-btns button.on{ border-color:#19d3c5; color:#7ff0e6; } #navb-stop{ border-color:#e85a39; color:#ffc4b3; }
-@media (min-width:901px){ body.nav-on:not(.life-drive) .qhud{ top:calc(330px + env(safe-area-inset-top,0px)); } }
-@media (max-width:900px){ body.nav-on .qhud, body.nav-on .navi{ top:calc(250px + env(safe-area-inset-top,0px)); } }
+/* 広い画面: 帯は左上に置いて前の道と信号をふさがない。ミッション・タクシーの札はその下（--navb-b = 帯の下端） */
+@media (min-width:901px) and (min-height:481px){ body:not(.life-drive) .navb{ left:12px; transform:none; width:338px; } body:not(.life-drive) .navb-main{ grid-template-columns:76px 1fr; gap:12px; } body:not(.life-drive) .navb-main canvas{ width:76px; height:76px; }
+  html body.nav-on:not(.life-drive) .qhud, html body.nav-on:not(.life-drive) .txcol{ top:calc(var(--navb-b,320px) + 8px); } html body.nav-on:not(.life-drive) .stpop{ top:calc(96px + env(safe-area-inset-top,0px)); } }
+@media (max-width:900px) and (min-height:481px){ html body.nav-on .qhud, html body.nav-on .txcol, html body.nav-on .navi, html body.nav-on .stpop{ top:calc(var(--navb-b,250px) + 8px); } }
 @media (max-width:619px){ .navb-main{ grid-template-columns:58px 1fr; padding:7px 10px 7px 8px; gap:10px; } .navb-main canvas{ width:58px; height:58px; } .navb-t b{ font-size:27px; } .navb-t span{ font-size:15px; margin-top:3px; } .navb-t small{ font-size:12px; min-height:0; } .navb-ln span{ height:32px; } .navb-ln svg{ height:28px; }
-  body.nav-on .navi{ transform:scale(.62); transform-origin:top right; top:calc(210px + env(safe-area-inset-top,0px)); } body.nav-on .qhud{ top:calc(210px + env(safe-area-inset-top,0px)); }
+  body.nav-on .navi{ transform:scale(.62); transform-origin:top right; }
   .qtoast{ left:12px; width:calc(100% - 24px); max-width:none; box-sizing:border-box; transform:translate(0,-8px); } .qtoast.on{ transform:translate(0,0); }
   body.nav-on .qtoast{ top:auto; bottom:calc(206px + env(safe-area-inset-bottom,0px)); max-width:none; }
   .navb:not(.open) .navb-btns{ display:none; } .navb.open{ z-index:14; } .navb-main{ cursor:pointer; } .navb-btns{ flex-wrap:wrap; } .navb-btns button{ flex:1 0 30%; }
@@ -707,7 +709,7 @@ const Nav = (() => {
 <div class="navb" id="navb" role="status" aria-live="off"><div class="navb-main"><canvas id="navb-ic" width="168" height="168"></canvas><div class="navb-t"><b id="navb-dist">--</b><span id="navb-act">--</span><small id="navb-road"></small></div></div>
 <div class="navb-ln" id="navb-ln"></div><div class="navb-nx" id="navb-nx"><span>その先</span><canvas id="navb-ic2" width="56" height="56"></canvas><b id="navb-nd"></b><span id="navb-nn"></span></div>
 <div class="navb-sub"><span id="navb-arr">--</span><span id="navb-eta">--</span><span id="navb-rem">--</span><span id="navb-to">目的地</span></div>
-<div class="navb-btns"><button type="button" id="navb-voice">音声 ON</button><button type="button" id="navb-line">道路の矢印 ON</button><button type="button" id="navb-map">地図</button><button type="button" id="navb-set">目的地</button><button type="button" id="navb-stop">案内終了</button></div></div>
+<div class="navb-btns"><button type="button" id="navb-voice">音声 ON</button><button type="button" id="navb-line" title="道路の矢印">矢印 ON</button><button type="button" id="navb-map">地図</button><button type="button" id="navb-set">目的地</button><button type="button" id="navb-stop" title="案内終了">終了</button></div></div>
 <div class="navp" id="navp"><div class="navp-card"><div class="navp-h"><b>どこへ行きますか</b><button class="navp-x" id="navp-x" type="button" aria-label="閉じる">×</button></div>
 <div class="navp-cur" id="navp-cur"></div>
 <div class="navp-in"><input id="navp-q" type="search" placeholder="名前で探す（岡山城、イオン、柳川、北長瀬駅）" autocomplete="off" enterkeyhint="search"><button type="button" id="navp-map">地図で選ぶ</button></div>
@@ -738,12 +740,13 @@ const Nav = (() => {
         if((e.key === "g" || e.key === "G") && carOn()){ if(mapEl.classList.contains("on")) closeMap(); else if(panel.classList.contains("on")) closePanel(); else openPanel(); }
         else if(e.key === "Enter" && mapEl.classList.contains("on") && pick && !(a && a.tagName === "BUTTON")) go();
         else if(e.key === "Escape"){ if(mapEl.classList.contains("on")) closeMap(); else if(panel.classList.contains("on")) closePanel(); } });
+      { let hb = -1; const mz_ = () => { const r = banner.getBoundingClientRect(), b = r.height ? Math.round(r.bottom) : 0; if(b && b !== hb){ hb = b; document.documentElement.style.setProperty("--navb-b", b + "px"); } }; if(typeof ResizeObserver === "function") new ResizeObserver(mz_).observe(banner); addEventListener("resize", mz_); }
       mapBind(); syncOpts();
     }
     function savePref(){ if(Prefs.setM) Prefs.setM("nav", { voice: OPT.voice, line: OPT.line, ver: 3 }); }
     function loadPref(){ if(Prefs.getM){ const o = Prefs.getM("nav", null); if(o){ OPT.voice = o.voice !== false; OPT.line = o.ver >= 3 ? o.line !== false : true; } } }      // v330: 道路の矢印は、作り直したので最初は出す
     function syncOpts(){ const t = (id, on, a) => { const e = $(id); if(e){ e.textContent = a + (on ? " ON" : " OFF"); e.classList.toggle("on", on); e.setAttribute("aria-pressed", on); } };
-      t("navb-voice", OPT.voice, "音声"); t("navb-line", OPT.line, "道路の矢印"); t("navp-voice", OPT.voice, "音声案内"); t("navp-line", OPT.line, "道路の矢印"); }
+      t("navb-voice", OPT.voice, "音声"); t("navb-line", OPT.line, "矢印"); t("navp-voice", OPT.voice, "音声案内"); t("navp-line", OPT.line, "道路の矢印"); }
 
     // ----- 検索 -----
     let catSel = null, listNow = [];
@@ -790,7 +793,7 @@ const Nav = (() => {
       else { act = "ルートを探しています"; dist = dT; }
       const far = pic.type === "straight" && mv; banner.classList.toggle("near", !!mv && !far && dist < 120 && mv.type !== "arrive");
       const key = pic.type + "|" + (pic.ang === undefined ? "" : Math.round(pic.ang / 4)) + "|" + (R ? st.mi : ""); if(key !== lastIc){ lastIc = key; icon(ic, pic); }
-      setT("navb-dist", st.state === "arrived" ? "" : mv && mv.start ? "" : fmtD(dist)); setT("navb-act", act); setT("navb-road", road || (Loc.last && Loc.last.road ? "いま " + Loc.last.road : ""));
+      setT("navb-dist", st.state === "arrived" ? "" : mv && mv.start ? "" : mv && dist < 15 && mv.type !== "arrive" ? "まもなく" : fmtD(dist)); setT("navb-act", act); setT("navb-road", road || (Loc.last && Loc.last.road ? "いま " + Loc.last.road : ""));
       // 車線（曲がる 400m 手前から）
       const ln = mv && mv.lanes && !far && dist < 400 ? mv.lanes : null, lk = ln ? ln.map((q) => q.d + q.ok).join() : ""; if(lk !== lastLn){ lastLn = lk; const e = $("navb-ln"); e.classList.toggle("on", !!ln); e.innerHTML = ln ? ln.map(laneSvg).join("") : ""; e.setAttribute("aria-label", "車線の案内"); }
       // その次の案内（400m 以内に続く時）

@@ -476,7 +476,6 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
 .stpop{ position:fixed; z-index:14; left:50%; top:calc(96px + env(safe-area-inset-top,0px)); transform:translate(-50%,-14px) scale(.96); width:min(400px, calc(100% - 24px)); display:flex; gap:16px; align-items:center; padding:14px 20px 14px 16px; border-radius:10px;
   background:rgba(14,20,29,.95); border:1px solid var(--brass); box-shadow:0 18px 50px rgba(0,0,0,.55); opacity:0; pointer-events:none; transition:opacity .3s, transform .3s; }
 .stpop.on{ opacity:1; transform:translate(-50%,0) scale(1); }
-body.nav-on .stpop{ top:calc(320px + env(safe-area-inset-top,0px)); }   /* v42: 道の真ん中（画面の中央）をふさがないよう上へ。ナビの案内が出ている時はその下 */
 .stpop-mark{ flex:0 0 auto; width:66px; height:66px; border-radius:50%; display:grid; place-items:center; color:#e0634c; font-size:32px; font-weight:900; font-family:'Zen Kaku Gothic New','Hiragino Sans',sans-serif;
   border:3px solid #e0634c; box-shadow:inset 0 0 0 3px rgba(14,20,29,.95), inset 0 0 0 5px #e0634c; transform:rotate(-9deg); }
 .stpop.on .stpop-mark{ animation:stpIn .5s cubic-bezier(.2,1.5,.4,1) both; }
@@ -1696,5 +1695,5 @@ html body.life-indoor .locchip{ display:none!important; }
 @media (prefers-reduced-motion:reduce){ html body #life-toast, html body #life-fade{ transition:none; } }
 </style>
 <script>window.OKA_PAGE="play";</script>
-<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=951c60d704"><\/script>')</script>
-<script src="okaden.js?v=d1b555ffc4"></script>
+<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=8cefb37b79"><\/script>')</script>
+<script src="okaden.js?v=578ab6ec30"></script>
