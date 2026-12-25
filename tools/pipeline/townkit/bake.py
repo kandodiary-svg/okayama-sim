@@ -209,7 +209,8 @@ def kit(job):
             if not len(r[6]) or r[0]['kind'] not in 'ot': continue
             C = comps(r[1], r[6]); a, b = boxes(r[1], r[6], C); T = r[6].reshape(-1, 3); add = []
             h_ = (b - a)[:, 1]; thin = np.maximum((b - a)[:, 0], (b - a)[:, 2]) < np.minimum(max(.3, .12 * Hh), .22 * h_)
-            for c in np.where((h_ > .4 * Hh) | ((a[:, 1] < y0 + .06 * Hh) & (h_ > max(.05, .06 * Hh))))[0]:
+            wide = np.maximum((b - a)[:, 0], (b - a)[:, 2]) > 4 * h_   # 横に長い物（ガードレールの板など）は脚ではない
+            for c in np.where(((h_ > .4 * Hh) & ~wide) | ((a[:, 1] < y0 + .06 * Hh) & (h_ > max(.05, .06 * Hh))))[0]:
                 near = T[C == c]; slim = thin[c]
                 if standing(LT, a[c], b[c], r[1][near], .95 if slim else .8): continue
                 if slim: x = post(r, near)
