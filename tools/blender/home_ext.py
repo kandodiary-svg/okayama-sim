@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw
 random.seed({"apt2": 3, "apt5": 5, "nagaya": 8, "house2": 13}[VAR])
 
 INFO = {"var": VAR, "col": [], "doors": [], "spots": []}
-def col(x0, x1, z0, z1, walk=False):   # walk: 車の来ない所の物（歩く当たりだけ。車の当たりの 1 m の升目で通り道をふさがない）
+def col(x0, x1, z0, z1, walk=False):   # walk: 1 m の升目の車の当たりを付けない物（自分の車はゲームが長方形で調べる。歩く通り道をふさがない）
     INFO["col"].append([round(x0, 2), round(x1, 2), round(z0, 2), round(z1, 2)] + ([1] if walk else []))
 
 # ---------- 絵 ----------
@@ -311,16 +311,13 @@ def build_house2():
     floor_plane(X1 + 0.2, X1 + 2.2, ZB - 0.2, ZF, 0.03, GRASS, 3.0, "garden")
     # v323: 横の壁の前のエコキュート、庭の物置、庭の境のブロック塀、玄関の訪問販売お断りのシール
     # 背の高い物は、空き地を探す時に調べる範囲（x ≤ X1+2.3、z ≥ ZB−0.2）の内側に置く
-    K.kit("town-house-service-yard-kit", "HPW", X1, 0.03, ZB + 1.7, math.pi / 2, drop=("HPW_Base", "StubCaps"), ratio=0.35, maxtex=256); col(X1, X1 + 0.82, ZB + 0.85, ZB + 2.55)   # 横の壁の前の奥（物置と室外機の間。庭の入口は広く空ける）
-    K.kit("town-residential-outdoor-storage-shed", "SH", X1 + 1.05, 0.03, ZB, 0.0, drop=("InteriorShelf0", "InteriorShelf1"), ratio=0.6, maxtex=256); col(X1 + 0.27, X1 + 1.83, ZB, ZB + 0.8)
+    K.kit("town-house-service-yard-kit", "HPW", X1, 0.03, ZF - 0.85, math.pi / 2, drop=("HPW_Base", "StubCaps"), ratio=0.35, maxtex=256); col(X1, X1 + 0.82, ZF - 1.7, ZF, walk=True)   # 横の壁の前（メーターと角の間）。塀との間 1.3 m は人だけ通れる
+    K.kit("town-residential-outdoor-storage-shed", "SH", X1 + 1.05, 0.03, ZB, 0.0, drop=("InteriorShelf0", "InteriorShelf1"), ratio=0.6, maxtex=256); col(X1 + 0.27, X1 + 1.83, ZB, ZB + 0.8, walk=True)
     for k in range(5): K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 2.12, 0.0, ZB + 0.6 + 1.6 * k, math.pi / 2, ratio=1.0, maxtex=256)
     K.kit("town-concrete-block-wall-kit", "BW6S", X1 + 2.12, 0.0, ZB + 8.2, math.pi / 2, ratio=1.0, maxtex=256)
-    col(X1 + 2.11, X1 + 2.31, ZB - 0.2, ZF, walk=True); col(X1 + 2.11, X1 + 2.31, ZF, ZB + 8.6)   # 車が来るのは土間の横の所だけ
+    col(X1 + 2.11, X1 + 2.31, ZB - 0.2, ZB + 8.6, walk=True)
     K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 0.545, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256); K.kit("town-concrete-block-wall-kit", "BW6S", X1 + 1.745, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256)   # 横の塀のブロックの面までつなぐ
     col(X1 - 0.255, X1 + 2.15, ZB - 0.2, ZB - 0.02, walk=True)
-    # 車の当たりは塀の外側 0.55 m と給湯器の駐車場側に点で置く（1 m の升目が庭の通り道に入らないように）
-    # [x, z, 内側の x, 内側の z]: 外側の点が車道の升に当たる時は、ゲームが塀の線の上（内側）に置く
-    INFO["carpts"] = [[round(X1 + 2.86, 2), round(z, 2), round(X1 + 2.21, 2), round(z, 2)] for z in [ZB - 0.6 + 0.9 * k for k in range(9)] if z <= ZF] + [[round(x, 2), round(ZB - 0.75, 2), round(x, 2), round(ZB - 0.11, 2)] for x in (X1 - 0.1, X1 + 0.8, X1 + 1.7, X1 + 2.6)]
     p, (w, h) = decal_img("signboard-no-solicitation-sales-refused", 256, crop=True)
     panel(0.2, 0.2 * h / w, X0 + 2.55, 1.45, ZF + 0.07, 0.0, mat("nosol", img=p, rough=0.5), "nosol", bake=True)
     K.kit("town-house-nameplate-intercom-panel", "GP", X0 + 0.2, 0.03, ZF + 5.4, 0.0, front=True, drop=("Nameplate_Artwork",)); col(X0 - 0.05, X0 + 0.45, ZF + 5.35, ZF + 5.85)

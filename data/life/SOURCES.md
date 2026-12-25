@@ -77,7 +77,7 @@
 すべて https://3d.freegameui.net/ の CC0-1.0（クレジット不要）。okayama-sim の assets/freegame3d ブランチから。Blender で形を減らし（ブロック塀はそのまま、ほかは 22〜60%）、絵を 128〜512 px に縮めた。
 - model/japan-bicycle-parking-rack-kit: アパートとマンションの自転車ラック
 - model/town-garbage-bag-pile: ごみ置き場のカラスよけネットとごみ袋（月・木の朝だけ見える）
-- model/town-house-service-yard-kit: 長屋の裏のプロパンボンベ、一戸建ての横の庭の奥のエコキュート
+- model/town-house-service-yard-kit: 長屋の裏のプロパンボンベ、一戸建ての横のエコキュート
 - model/town-residential-outdoor-storage-shed: 一戸建ての庭の物置
 - model/town-concrete-block-wall-kit: 一戸建ての庭の境のブロック塀
 - material/wood-yakisugi-board: 長屋の腰の板壁
