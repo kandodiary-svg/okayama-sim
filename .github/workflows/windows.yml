@@ -51,7 +51,7 @@ jobs:
       - name: アプリを開かずにできる試験
         run: node --test desktop/test/store.test.js desktop/test/unit.test.js
       - name: 運転・乗り降り・歩きの計算の試験（前からある、画面を開かない物）
-        run: for t in rail_guard_test service_integration_test tram_integration_test tram_timetable_test walk_boarding_grid_test walk_gait_test walk_jr_doors_test; do node "tools/tests/$t.js" > /tmp/t.log 2>&1 || { tail -30 /tmp/t.log; exit 1; }; echo "$t 合格"; done
+        run: for t in rail_guard_test single_track_test service_integration_test tram_integration_test tram_timetable_test walk_boarding_grid_test walk_gait_test walk_jr_doors_test; do node "tools/tests/$t.js" > /tmp/t.log 2>&1 || { tail -30 /tmp/t.log; exit 1; }; echo "$t 合格"; done
       - name: 公開する版かどうか
         id: v
         env: { GH_TOKEN: '${{ github.token }}' }
