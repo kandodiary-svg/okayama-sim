@@ -4944,7 +4944,7 @@ async function _memlog(name){ Crumb.set(name); ShaderWarm.kick(name); /* v234: �
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
   file:"data/ground_clamp_v1.json", fileSHA:"e3385c0943c03100ef88de820b14056e690c5a4f765298da4385159ff46d6842",
-  allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v"].includes(k))return false;return true;}catch(e){return false;}},
+  allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v","mute"].includes(k))return false;return true;}catch(e){return false;}},
   async hex(b){const d=await crypto.subtle.digest("SHA-256",b);return Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,"0")).join("");},
   async fingerprint(g,buf,jrj){
     const C=Car.G,B=BridgeKit,D=GroundDrape;
