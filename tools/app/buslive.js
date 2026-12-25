@@ -78,13 +78,13 @@ function BusLive(H){
   // 出た先の車線に 1 台分のあきがあるか（交差点の中で止まらない）
   function clearOut(line,b){ const p=pathPt(line.path,Math.min(line.path.len,b+4)); for(const o of A.act.values()) if(o!==line&&o.v<1.5&&Math.hypot(o.pose.x-p.x,o.pose.z-p.z)<11&&o.dir.x*line.dir.x+o.dir.z*line.dir.z>-0.9) return false; return true; }
   // service() から: 次ののりばがふさがっていれば、その入口までの距離。空いていれば使い始める
-  function gap(line){ const st=line.stops[line.index]; for(const b in A.bay) if(A.bay[b]===line){ const q=line.stops.find(s=>s.stand===+b&&line.travel<=s.clear+0.01&&line.travel>=s.hold-1); if(!q) delete A.bay[b]; }
+  function gap(line){ const st=line.stops[line.index]; for(const b in A.bay) if(A.bay[b]===line){ const q=line.stops.find(s=>s.stand===+b&&line.travel<=s.clear+0.01&&line.travel>=Math.min(s.hold,s.gate)-7); if(!q) delete A.bay[b]; }
     { const g=A.gate; if(g&&(g.l.done||!g.l.bw||g.l.bw.i!==g.i||g.l.travel>g.end)) A.gate=null; }
     // 出口（停止線〜車道に出きる所）も同じ場所を通るので、入るバスと 1 台ずつ。青の時だけ場所を取る
     let eg=1e9; for(const [s,b] of line.bw.R.ex){ const z=s-line.travel, g=A.gate; if(z>-0.5&&z<25){ if(g&&g.l!==line) eg=Math.max(0,z); else if(z<4&&phaseState(A.exitSig.g,A.exitSig.ph,S.t)!==2&&clearOut(line,b)) A.gate={l:line,i:line.bw.i,end:b}; else eg=Math.max(0,z); } }
     if(!st||!st.stand||line.travel>st.arc) return eg;
-    // 広場の入口（車線の終わり〜入口の線）に入れるのは 1 台ずつ。ほかは手前の車線の停止線で待つ
-    { const z=st.gate-line.travel, g=A.gate; if(z>-1&&z<30){ if(!line.alt&&(line.altT||0)<=A.n){ line.altT=A.n+3; if(reroute(line)) return gap(line); } if(g&&g.l!==line) return Math.max(0,z); if(z<5&&!line.signals.some(q=>q.stop>line.travel-0.5&&q.stop<st.hold&&phaseState(q.g,q.ph,S.t)===2)) A.gate={l:line,i:line.bw.i,end:st.hold+11}; else if(z<=5) return Math.max(0,z); } }
+    // 広場の入口に入れるのは 1 台ずつ、のりばがあいてから（入口の中で待つと、出るバスと待ち合って動けなくなる）。ほかは手前の車線の停止線で待つ
+    { const z=st.gate-line.travel, g=A.gate; if(z>-1&&z<30){ if(!line.alt&&(line.altT||0)<=A.n){ line.altT=A.n+3; if(reroute(line)) return gap(line); } if(g&&g.l!==line||bayBusy(st.stand,line)) return Math.max(0,z); if(z<5&&!line.signals.some(q=>q.stop>line.travel-0.5&&q.stop<st.hold&&phaseState(q.g,q.ph,S.t)===2)) { A.gate={l:line,i:line.bw.i,end:st.hold+11}; A.bay[st.stand]=line; } else if(z<=5) return Math.max(0,z); } }
     const d=st.hold-line.travel; if(d<-1) { if(!A.bay[st.stand]) A.bay[st.stand]=line; return 1e9; } if(d>30) return 1e9;
     if(bayBusy(st.stand,line)) return Math.max(0,d); if(d<9) A.bay[st.stand]=line; return 1e9; }
   /* ほかの時刻表のバスとの間: これから通る所の車体の四角が、相手の車体（まわり 0.3m）に掛かる手前まで。
