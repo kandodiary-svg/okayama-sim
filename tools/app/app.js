@@ -9986,7 +9986,7 @@ const Soffit = { on: !/[?&]nosoffit=1/.test(location.search), dL: [], nosm: /[?&
    ・塀などの置き場所は at() / clear() で本当の道の縁を見る
    ・地面は、路面の内側（縁から 0.25〜0.5m 入った所）を描かない（win）。地面を道の縁と同じ高さまで上げても（pipeline/road_ground_fit.py）、地面が路面を突き抜けない。?rmap=0 で無効（地面のデータは上がったままなので、前の見た目に戻すには版ごと戻す） */
 const RoadMap = (() => {
-  const OFF = /[?&]rmap=0/.test(location.search), ST = 0.5, TS = 800, N = TS / ST, MAX = LITE ? 4 : 9;   // 高い所の窓（1km 四方）は最大 9 区画にかかる。6 だと互いに追い出し合って作り直しが止まらなかった
+  const OFF = /[?&]rmap=0/.test(location.search), ST = 0.5, TS = 800, N = TS / ST, MAX = LITE ? 4 : 9;   // 高い所の窓（1km 四方）は最大 9 区画にかかる（軽い設定は 512m 四方までで 4 区画）。6 だと互いに追い出し合って作り直しが止まらなかった
   const src = new Map(), ras = new Map();   // file → [{ mat, ox, oy, oz, sc, q, n }] / 区画 "i_j" → { a, t }
   const U = { uRMt: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.LuminanceFormat) }, uRMb: { value: new THREE.Vector4(0, 0, 0, 0) } };
   let ver = 0, tick_ = 0;
@@ -10037,14 +10037,16 @@ const RoadMap = (() => {
   function clear(x, z, r){ if(at(x, z)) return false; const n = Math.max(6, Math.ceil(r * 8)); for(let i = 0; i < n; i++){ const a = i / n * 6.2832; if(at(x + Math.cos(a) * r, z + Math.sin(a) * r)) return false; } return true; }
   /* 地面を描かない所の窓（カメラの周り 512 升四方。低い所は 0.5m 升 = 256m 四方、高い所は 1m・2m 升） */
   const W = 512; let tex = null, buf = null, lv = -1, lx = 1e9, lz = 1e9, lt = 0;
-  /* 路面の下敷き: 地面の 35cm 下に暗いアスファルト色の面を 1 枚だけ置く。路面の三角形どうしの細いすき間や、もともと地面の無い升（MK = 0）から、空の色が見えないように（v323） */
-  let shm = null; function sheet(x0, z0, st){ const n = 64, d = W * st / n;
+  /* 路面の下敷き: 地面の 35cm 下に暗いアスファルト色の面を 1 枚だけ置く。路面の三角形どうしの細いすき間や歩道の縁の下から、空の色が見えないように（v323） */
+  let shm = null; function sheet(x0, z0, st){ if(st > 0.5){ if(shm) shm.visible = false; return; }   // 高い所からはすき間が見えない（粗い格子にすると谷や川の上へ突き出る）
+    const n = 64, d = W * st / n;
     if(!shm){ const g = new THREE.BufferGeometry(), I = []; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((n + 1) * (n + 1) * 3), 3)); const nr = new Float32Array((n + 1) * (n + 1) * 3); for(let i = 1; i < nr.length; i += 3) nr[i] = 1; g.setAttribute("normal", new THREE.BufferAttribute(nr, 3));
       for(let j = 0; j < n; j++) for(let i = 0; i < n; i++){ const a = j * (n + 1) + i; I.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); } g.setIndex(I);
-      shm = new THREE.Mesh(g, CityTun.patch(new THREE.MeshLambertMaterial({ color: 0x48494c }), true)); shm.name = "roadunder"; shm.frustumCulled = false; shm.matrixAutoUpdate = false; shm.receiveShadow = true; shm.renderOrder = 2; scene.add(shm); }
-    const P = shm.geometry.attributes.position, A = P.array; for(let j = 0, k = 0; j <= n; j++) for(let i = 0; i <= n; i++, k += 3){ const x = x0 + i * d, z = z0 + j * d, y = GroundSurf.at(x, z); A[k] = x; A[k + 1] = (y === y ? y : -50) - 0.35 * Math.max(1, st); A[k + 2] = z; } P.needsUpdate = true; }
+      shm = new THREE.Mesh(g, CityTun.patch(new THREE.MeshLambertMaterial({ color: 0x48494c }), true)); shm.material.polygonOffset = true; shm.material.polygonOffsetFactor = 4; shm.material.polygonOffsetUnits = 12;   // 地面（2, 4）より強く奥へ。弱いと遠くで地面に勝って暗い面が出る
+      shm.name = "roadunder"; shm.frustumCulled = false; shm.matrixAutoUpdate = false; shm.receiveShadow = true; shm.renderOrder = 2; scene.add(shm); }
+    shm.visible = true; const P = shm.geometry.attributes.position, A = P.array; for(let j = 0, k = 0; j <= n; j++) for(let i = 0; i <= n; i++, k += 3){ const x = x0 + i * d, z = z0 + j * d, y = GroundSurf.at(x, z); A[k] = x; A[k + 1] = (y === y ? y : -50) - 0.35; A[k + 2] = z; } P.needsUpdate = true; }
   function tick(c, agl){ if(OFF || !GroundSurf.H || !src.size) return; const now = performance.now(); if(now - lt < 250) return;
-    const st = agl > 160 ? 2 : agl > 60 ? 1 : 0.5, mv = Math.max(Math.abs(c.x - lx), Math.abs(c.z - lz)); if(lv === ver && mv < st * 48 && U.uRMb.value.z === 1 / (W * st)) return; lt = now;
+    const st = agl > 160 && !LITE ? 2 : agl > 60 ? 1 : 0.5 /* 軽い設定は 4 区画までしか持たないので 512m 四方まで */, mv = Math.max(Math.abs(c.x - lx), Math.abs(c.z - lz)); if(lv === ver && mv < st * 48 && U.uRMb.value.z === 1 / (W * st)) return; lt = now;
     const x0 = Math.floor((c.x - W * st / 2) / 8) * 8, z0 = Math.floor((c.z - W * st / 2) / 8) * 8;
     // 窓にかかる区画を 1 回に 1 つだけ作る（残りは次に）
     let made = 0, pend = 0; for(let i = Math.floor(x0 / TS); i <= Math.floor((x0 + W * st) / TS); i++) for(let j = Math.floor(z0 / TS); j <= Math.floor((z0 + W * st) / TS); j++){ if(!ras.has(i + "_" + j) && has(i, j)){ if(made){ pend = 1; continue; } get(i, j, true); made = 1; } }
