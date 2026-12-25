@@ -9,7 +9,7 @@ const packed = f => { const b = zlib.inflateSync(Buffer.from(fs.readFileSync('da
 const clr = JSON.parse(fs.readFileSync('data/clear.json')).chunks, rfj = JSON.parse(fs.readFileSync('data/roadfix.json')), rfb = fs.readFileSync('data/roadfix_tri.bin');
 const F = new Function('THREE', 'sc', 'packed', 'location', 'clr', 'rfj', 'rfb', 'process', 'window', 'console', `
 const S = { scene: sc, mode: "walk" }, world = new THREE.Group(), scene = world, camera = { position: new THREE.Vector3() }, LITE = false, LQ = {}, MWMASK = { tex: null, b: new THREE.Vector4() };
-const nop = () => {}; const BridgeKit = { B: [] }, C = { h: 0 }; let ext = null, G = null;
+const nop = () => {}; const BridgeKit = { B: [] }, ModelKit = { cuts: 0 }, C = { h: 0 }; let ext = null, G = null;
 const NightL = { patch: m => m }, Env = { patch: m => m }, PropTex = { on: false, WU: [0, 0], use: nop, uv: () => null }, FacTop = { caps: new WeakMap(), on: false }, RailCut = { inHS: () => false, near: () => false }, Trees = { inst: () => [] }, HEDGE_TEX = null, Heli = {}, renderer = { capabilities: { getMaxAnisotropy: () => 1 } };
 const canvasTex = () => new THREE.Texture(); const HB = new Map();
 ${cut('function gradDecode(buf, nx, nz){', '/* v30: 電線の線分')}

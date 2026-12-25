@@ -1,0 +1,97 @@
+/* three.js r128（vendor/three.r128.min.js、MIT License）に、重さの原因だった所だけ手を入れた版を作る。
+     node tools/work/mkthree.js            → vendor/three.r128.oka.js を書く
+     node tools/work/mkthree.js --check    → 今あるファイルが元と手直しから作った物と同じかを確かめる（自動テスト用）
+   どの手直しも、元の文字列が「ちょうど 1 か所」見つからなければ止まる（元のファイルが変わった時に、気付かず壊れた物を作らないため）。
+   描く絵は変えない。変えるのは、同じ仕事を何度もやり直していた所と、出来上がりを待って画面を止めていた所だけ。 */
+"use strict";
+const fs = require("fs"), path = require("path"), crypto = require("crypto");
+const V = path.join(__dirname, "..", "..", "vendor"), SRC = path.join(V, "three.r128.min.js"), OUT = path.join(V, "three.r128.oka.js");
+const SRC_SHA256 = "9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2";
+
+const PATCHES = [
+  /* 1. InstancedMesh は、描くたびに頂点の並び（最大 10 回ほどの GL 呼び出し）を毎回つなぎ直していた。
+        つなぐ先の置き場所（instanceMatrix・instanceColor の GPU の入れ物）が変わった時だけにする */
+  ["instanced attributes",
+    "!0===r.isInstancedMesh&&(_=!0),null!==x&&n.update(x,34963)",
+    "if(!0===r.isInstancedMesh){const t=n.get(r.instanceMatrix),e=r.instanceColor?n.get(r.instanceColor):void 0,i=t?t.buffer:null,s=e?e.buffer:null;(c.okaM!==i||c.okaC!==s)&&(c.okaM=i,c.okaC=s,_=!0)}null!==x&&n.update(x,34963)"],
+
+  /* 2. シェーダーは作り始めた直後に「出来たか」を尋ねており、出来上がるまで画面も読み込みも止まっていた。
+        renderer.asyncPrograms が真の間は、裏（GPU の側の別の処理）で作らせ、出来た物から使う */
+  ["program check", "a.linkProgram(x),t.debug.checkShaderErrors){", "a.linkProgram(x),t.debug.checkShaderErrors&&!t.asyncPrograms){"],
+  ["program ready",
+    "return a.deleteShader(S),a.deleteShader(T),this.getUniforms=function(){",
+    "return a.deleteShader(S),a.deleteShader(T),this.okaWait=!0===t.asyncPrograms&&null!==a.getExtension(\"KHR_parallel_shader_compile\"),this.okaFrame=-1," +
+    "this.isReady=function(t){if(!this.okaWait)return!0;if(this.okaFrame===t)return!1;this.okaFrame=t;if(!a.getProgramParameter(x,37297))return!1;this.okaWait=!1;" +
+    "if(!1===a.getProgramParameter(x,35714))console.error(\"THREE.WebGLProgram: shader error (async): \"+n.shaderName,a.getProgramInfoLog(x));return!0}," +
+    "this.getUniforms=function(){"],
+  ["renderer flags", "this.debug={checkShaderErrors:!0},", "this.debug={checkShaderErrors:!0},this.asyncPrograms=!1,this.asyncSkipped=0,"],
+  /* 初めて使う材質だけ待たずに飛ばす（次のコマで見直す）。既に描けている材質が光の数などで別のシェーダーに替わる時は、消えて見えないよう今まで通りその場で作る */
+  ["program pending",
+    "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;const u=i.uniforms;",
+    "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;if(!0===f.asyncPrograms&&void 0===i.currentProgram&&!h.isReady(Y.render.frame))return i.okaPend=h,i.__version=-1,null;i.okaPend=void 0;const u=i.uniforms;"],
+  ["setProgram pending",
+    "function It(t,e,n,i){!0!==e.isScene&&(e=k),J.resetTextureUnits();",
+    "function It(t,e,n,i){if(!0===f.asyncPrograms){const t=Z.get(n).okaPend;if(void 0!==t&&!t.isReady(Y.render.frame))return f.asyncSkipped++,null}!0!==e.isScene&&(e=k),J.resetTextureUnits();"],
+  ["setProgram result", "!0===u&&(p=Pt(n,e,i));let m=!1", "!0===u&&(p=Pt(n,e,i));if(null===p)return f.asyncSkipped++,null;let m=!1"],
+  ["draw skip", "o=It(t,e,i,r);q.setMaterial(i,a);", "o=It(t,e,i,r);if(null===o)return;q.setMaterial(i,a);"],
+  ["immediate skip", "const i=It(n,e,r,t);q.setMaterial(r),", "const i=It(n,e,r,t);if(null===i)return;q.setMaterial(r),"],
+
+  /* 2b. GPU に送った形の、JavaScript 側の写しを手放せるようにする（app.js の MemTrim）。送った先と版を覚えておき、手放した形は、
+         片付け（dispose）の後にもう一度使われても描けるよう、GPU の入れ物をすぐには消さない（使われなくなれば、ブラウザがごみ集めの時に消す） */
+  /* 絵を GPU に送った時に知らせる（app.js の TexPack が、写真を圧縮形式に直す）。直した後の絵が送り直される時は、入れ物から作り直す */
+  ["texture hook", "z(i,h)&&F(a,i,c.width,c.height),e.__version=i.version,i.onUpdate&&i.onUpdate(i)}function J(", "z(i,h)&&F(a,i,c.width,c.height),e.__version=i.version,n.okaTex&&n.okaTex(i,e),i.onUpdate&&i.onUpdate(i)}function J("],
+  ["texture remake", "Y(e,i),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)", "Y(e,i),!0===e.okaPack&&(t.deleteTexture(e.__webglTexture),e.__webglTexture=t.createTexture(),e.okaPack=!1,e.__currentAnisotropy=0),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)"],
+  ["buffer handle", "t.bufferData(i,r,s),e.onUploadCallback();let o=5126;", "t.bufferData(i,r,s),e.okaBuf=a,e.okaVer=e.version,e.okaAt=performance.now(),e.onUploadCallback();let o=5126;"],
+  ["buffer handle update", "}(s.buffer,e,r),s.version=e.version)", "}(s.buffer,e,r),e.okaVer=s.version=e.version,e.okaAt=performance.now())"],
+  ["buffer handle remove", "const n=i.get(e);n&&(t.deleteBuffer(n.buffer),i.delete(e))}", "const n=i.get(e);n&&!0!==e.okaTrim&&(t.deleteBuffer(n.buffer),i.delete(e),e.okaBuf=null)}"],
+
+  /* 3. 1 万個ほどの動かない物の行列を毎コマ計算し直していた。位置・向き・大きさ・親が前と同じなら、前の結果をそのまま使う */
+  ["matrix cache",
+    "updateMatrixWorld(t){this.matrixAutoUpdate&&this.updateMatrix(),(this.matrixWorldNeedsUpdate||t)",
+    "updateMatrixWorld(t){if(this.matrixAutoUpdate){const t=this.position,e=this.quaternion,n=this.scale,i=this.matrix.elements,r=this.okaT;" +
+    "void 0!==r&&r[0]===t.x&&r[1]===t.y&&r[2]===t.z&&r[3]===e._x&&r[4]===e._y&&r[5]===e._z&&r[6]===e._w&&r[7]===n.x&&r[8]===n.y&&r[9]===n.z&&this.okaP===this.parent&&i[12]===t.x&&i[13]===t.y&&i[14]===t.z||" +
+    "(this.updateMatrix(),this.okaP=this.parent,void 0===r?this.okaT=[t.x,t.y,t.z,e._x,e._y,e._z,e._w,n.x,n.y,n.z]:(r[0]=t.x,r[1]=t.y,r[2]=t.z,r[3]=e._x,r[4]=e._y,r[5]=e._z,r[6]=e._w,r[7]=n.x,r[8]=n.y,r[9]=n.z))}(this.matrixWorldNeedsUpdate||t)"],
+  /* 4. 車両などの小さな部品は、描く時だけ材質ごとに 1 つへまとめた形（app.js の Batch）で描く。元の部品は場面に置いたまま（ゲームの処理はそのまま触れる）、描く対象からだけ外す */
+  ["one child only", "const r=t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}", "const r=t.okaOnly||t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}"],
+  ["one child only shadow", "const l=n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}", "const l=n.okaOnly||n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}"],
+  ["hidden part", "function At(t,e,n,i){if(!1===t.visible)return;if(t.layers.test(e.layers))if(t.isGroup)", "function At(t,e,n,i){if(!1===t.visible)return;if(!0!==t.okaHide&&!0!==t.okaShadowOnly&&!okaNone(t)&&t.layers.test(e.layers))if(t.isGroup)"],
+  ["hidden part shadow", "function M(n,r,s,a,o){if(!1===n.visible)return;if(n.layers.test(r.layers)&&", "function M(n,r,s,a,o){if(!1===n.visible)return;if(!0!==n.okaHide&&!okaNone(n)&&n.layers.test(r.layers)&&"],
+  /* 5. 配列の値（影の行列・窓の一覧・灯火など）は、同じ値でも材質が替わるたびに GPU へ送り直していた（1 コマに数千回）。1 つの値と同じように、変わった時だけ送る */
+  ["array cache 1f","function or(t,e){t.uniform1fv(this.addr,e)}","function okaSame(t,e){const n=t.okaA,i=e.length;if(void 0!==n&&n.length===i){let t=0;for(;t<i&&n[t]===e[t];)t++;if(t===i)return!0;for(;t<i;t++)n[t]=e[t];return!1}return t.okaA=Float32Array.from(e),!1}function or(t,e){okaSame(this,e)||t.uniform1fv(this.addr,e)}" +
+    /* 1 つも置いていない物は、描く支度（材質の切り替え）もしない。はじめの 240 回だけは、シェーダーを作っておくため今までどおり通す */
+    "function okaNone(t){return 0===t.count&&!0===t.isInstancedMesh&&(t.okaZ=(t.okaZ||0)+1)>240}"],
+  ["array cache 2f","function lr(t,e){const n=Oi(e,this.size,2);t.uniform2fv(this.addr,n)}","function lr(t,e){const n=Oi(e,this.size,2);okaSame(this,n)||t.uniform2fv(this.addr,n)}"],
+  ["array cache 3f","function cr(t,e){const n=Oi(e,this.size,3);t.uniform3fv(this.addr,n)}","function cr(t,e){const n=Oi(e,this.size,3);okaSame(this,n)||t.uniform3fv(this.addr,n)}"],
+  ["array cache 4f","function hr(t,e){const n=Oi(e,this.size,4);t.uniform4fv(this.addr,n)}","function hr(t,e){const n=Oi(e,this.size,4);okaSame(this,n)||t.uniform4fv(this.addr,n)}"],
+  ["array cache m9","function dr(t,e){const n=Oi(e,this.size,9);t.uniformMatrix3fv(this.addr,!1,n)}","function dr(t,e){const n=Oi(e,this.size,9);okaSame(this,n)||t.uniformMatrix3fv(this.addr,!1,n)}"],
+  ["array cache m16","function pr(t,e){const n=Oi(e,this.size,16);t.uniformMatrix4fv(this.addr,!1,n)}","function pr(t,e){const n=Oi(e,this.size,16);okaSame(this,n)||t.uniformMatrix4fv(this.addr,!1,n)}"],
+  /* 6. まとめて置いた物（InstancedMesh: 木・枕木・小物）は、範囲の球（okaBound）が分かっていれば、画面・影・ミラーの範囲の外なら描かない（元は 1 個ぶんの球しか見ないので使えず、いつも全部描いていた） */
+  ["instance bound", "intersectsObject(t){const e=t.geometry;", "intersectsObject(t){if(void 0!==t.okaBound)return this.intersectsSphere(t.okaBound);const e=t.geometry;"],
+  /* 7. まとめて動かす物（人・車）は、置ける数（1 種類 240〜870）の分の入れ物を、使うのが数個でも、毎コマ丸ごと GPU へ送り直していた（岡山駅前で 1 コマに 420 回・4.1MB、使うのは 1% ほど）。
+        今使っている数の分だけ送る。okaUp = 送ってある数（無ければ全部）。送り直しの合図なしで数だけ増えた時は、足りない分を足して送る。
+        ゲームが送る範囲を自分で決めている物は、その通りに送る（一部しか送っていない物だけは、全部送り直す） */
+  ["instance upload",
+    "return{update:function(t){const a=i.render.frame,o=t.geometry,l=e.get(t,o);return r.get(l)!==a&&(e.update(l),r.set(l,a)),t.isInstancedMesh&&(!1===t.hasEventListener(\"dispose\",s)&&t.addEventListener(\"dispose\",s),n.update(t.instanceMatrix,34962),null!==t.instanceColor&&n.update(t.instanceColor,34962)),l}",
+    "function okaU(t,e){const i=t.isInterleavedBufferAttribute?void 0:n.get(t);if(void 0===i)return t.okaUp=void 0,void n.update(t,34962);const r=t.okaUp,s=Math.min(t.count,Math.ceil(e/(t.meshPerAttribute||1))),a=t.updateRange;" +
+    "if(i.version<t.version){if(-1!==a.count)return void 0!==r&&(a.count=-1),t.okaUp=void 0,void n.update(t,34962);if(s>=t.count)return t.okaUp=void 0,void n.update(t,34962);if(t.okaUp=s,0===s)return void(i.version=t.okaVer=t.version);a.offset=0,a.count=s*t.itemSize,n.update(t,34962)}" +
+    "else void 0!==r&&s>r&&(t.version++,a.offset=r*t.itemSize,a.count=(s-r)*t.itemSize,n.update(t,34962),a.offset=0,t.okaUp=s>=t.count?void 0:s)}" +
+    "return{update:function(t){const a=i.render.frame,o=t.geometry,l=e.get(t,o);if(t.isInstancedMesh){const e=l.attributes;for(const n in e)e[n].isInstancedBufferAttribute&&okaU(e[n],t.count)}return r.get(l)!==a&&(e.update(l),r.set(l,a)),t.isInstancedMesh&&(!1===t.hasEventListener(\"dispose\",s)&&t.addEventListener(\"dispose\",s),okaU(t.instanceMatrix,t.count),null!==t.instanceColor&&okaU(t.instanceColor,t.count)),l}"],
+];
+
+const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
+function build() {
+  let s = fs.readFileSync(SRC, "utf8");
+  if (sha(s) !== SRC_SHA256) throw new Error("vendor/three.r128.min.js が想定した r128 の配布物と違います");
+  for (const [name, from, to] of PATCHES) {
+    const n = s.split(from).length - 1;
+    if (n !== 1) throw new Error(`手直し「${name}」の場所が ${n} か所見つかりました（1 か所のはず）`);
+    s = s.replace(from, () => to);
+  }
+  return "/* three.js r128 (MIT License, Copyright 2010-2021 Three.js Authors) + okayama-sim patches. Generated by tools/work/mkthree.js. Do not edit. */\n" + s + "\ntypeof THREE!==\"undefined\"&&(THREE.okaPatch=1);\n";
+}
+module.exports = { build, PATCHES };
+if (require.main === module) {
+  const out = build();
+  if (process.argv.includes("--check")) { if (fs.readFileSync(OUT, "utf8") !== out) { console.error("vendor/three.r128.oka.js が古いです。node tools/work/mkthree.js で作り直してください"); process.exit(1); } console.log("three.r128.oka.js ok"); }
+  else { fs.writeFileSync(OUT, out); console.log("wrote", OUT, sha(out).slice(0, 12), PATCHES.length + " patches"); }
+}

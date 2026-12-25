@@ -131,12 +131,12 @@ const Life = (() => {
     const period = realPeriod(), track = period === "evening" || period === "night" ? "audio/life/evening-regional-city.mp3" : "audio/life/cozy-game-loop.mp3";
     if(track !== bgmTrack){ if(bgm){ bgm.pause(); bgm.removeAttribute("src"); bgm.load(); } bgm = null; bgmTrack = track; bgmFailed = false; }
     if(bgmBlocked || bgmFailed) return;
-    if(!bgm){ bgm = new Audio(track); bgm.loop = true; bgm.preload = "none"; bgm.volume = 0.12;
+    if(!bgm){ bgm = new Audio(track); bgm.loop = true; bgm.preload = "none"; bgm.volume = 0.12 * VOL.k("bgm");
       const current = bgm; bgm.addEventListener("error", () => { if(bgm === current){ bgmFailed = true; console.warn("life BGM unavailable"); } }); }
     if(!bgm.paused) return;
     bgmPending = true; Promise.resolve(bgm.play()).then(() => { if(!bgmEnabled || !Prefs.soundOn || document.hidden || sleeping) bgm.pause(); }, () => { bgmBlocked = true; }).finally(() => { bgmPending = false; });
   }
-  function bgmInit(){ const retry = () => bgmTick(true); document.addEventListener("pointerdown", retry, true); document.addEventListener("keydown", retry, true);
+  function bgmInit(){ VOL.on(() => { if(bgm) bgm.volume = 0.12 * VOL.k("bgm"); }); const retry = () => bgmTick(true); document.addEventListener("pointerdown", retry, true); document.addEventListener("keydown", retry, true);
     document.addEventListener("visibilitychange", () => bgmTick(false)); addEventListener("pagehide", () => { if(bgm) bgm.pause(); }); }
   function toggleBgm(){ bgmEnabled = !bgmEnabled; try { localStorage.setItem(BGM_KEY,bgmEnabled?"on":"off"); } catch(e){} bgmTick(true); }
   /* ---------- 家の候補（物件は架空。町の代表点 cx,cz は data/poi.json） ---------- */
@@ -1350,7 +1350,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function glb(name, opts){
     const baked = !!(opts && opts.baked), key = name + (baked ? ":b" : "");
     if(GLB.has(key)) return GLB.get(key);
-    const pr = fetch("data/life/" + name + ".glb" + (opts && opts.v ? "?v=" + opts.v : "")).then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(async (buf) => {
+    const pr = ModelKit.file(name).then(mk => mk || own()); GLB.set(key, pr); return pr;   // v323: model.json の replace.file で差し替えられる（ModelKit）
+    function own(){ return fetch("data/life/" + name + ".glb" + (opts && opts.v ? "?v=" + opts.v : "")).then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(async (buf) => {
       const dv = new DataView(buf); if(dv.getUint32(0, true) !== 0x46546c67) throw new Error("not glb");
       const jl = dv.getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
       const binOff = 20 + jl + 8, bin = (bv) => { const v = J.bufferViews[bv]; return { off:binOff + (v.byteOffset || 0), len:v.byteLength, stride:v.byteStride || 0 }; };
@@ -1399,8 +1400,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         (n.children || []).forEach(c => node(c, o)); parent.add(o); };
       (J.scenes[J.scene || 0].nodes || []).forEach(i => node(i, root));
       return root;
-    }).catch(e => { console.warn("life glb", name, e); return null; });
-    GLB.set(key, pr); return pr;
+    }).catch(e => { console.warn("life glb", name, e); return null; }); }
   }
   // 読めたら置く（読み終わる前に店を出ても大丈夫なように、置き先の箱へ足す）
   function putGLB(g, name, x, y, z, ry, s){ glb(name).then(src => { if(!src) return; const o = src.clone(true); o.position.set(x, y, z); o.rotation.y = ry || 0; if(s) o.scale.setScalar(s); g.add(o); }); }
@@ -1789,7 +1789,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(J.staff) pl.staff = J.staff.map((s, i) => ({ x:s[0], z:s[1], yaw:s[2], seed:3100 + i, sex:"f" }));
     g.traverse(o => { if(o.isMesh) o.userData.out = false; }); }
   function evDing(){ try { if(typeof Prefs !== "undefined" && !Prefs.soundOn) return; audioC = audioC || new (window.AudioContext || window.webkitAudioContext)(); const t = audioC.currentTime, o = audioC.createOscillator(), g = audioC.createGain(); o.type = "sine"; o.frequency.value = 1046;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.4); o.connect(g); g.connect(audioC.destination); o.start(t); o.stop(t + 1.5); } catch(e){} }
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.4); o.connect(g); g.connect(VOL.out(audioC)); o.start(t); o.stop(t + 1.5); } catch(e){} }
   function mzLoad(H0, zone){ const M = mansionOf(H0); return bakedLoad("m_" + zone + (M.lux ? "_l" : "_s")).then(r => r ? { r, M } : null); }
   function mzBuild(zone, r, M){ const id = "m_" + zone + (M.lux ? "_l" : "_s"), pl = bakedPlace(id, r); pl.kind = "m" + zone; pl.name = zone === "lobby" ? M.name : M.name + " " + M.fl + " 階"; mzParts(pl, r.J, M); return pl; }
   function mzSwap(){ const pl0 = place; if(!pl0) return; if(staffC) staffC.commit(0); if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); place = null; }
@@ -1822,7 +1822,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(kk === "ride"){ if(ev.ride) return; ev.want = 0; ev.ride = { t:0, from:pl.fl, to:pl.mz === "lobby" ? M.fl : 1, go:false }; const zone = pl.mz === "lobby" ? "corr" : "lobby"; ev.ride.next = mzLoad(homeOf(P.home), zone); beep(); return; }
   }
   function beep(){ try { if(typeof Prefs !== "undefined" && !Prefs.soundOn) return; audioC = audioC || new (window.AudioContext || window.webkitAudioContext)(); const t = audioC.currentTime, o = audioC.createOscillator(), g = audioC.createGain(); o.type = "square"; o.frequency.value = 2000;
-      g.gain.setValueAtTime(0.03, t); g.gain.setValueAtTime(0, t + 0.12); o.connect(g); g.connect(audioC.destination); o.start(t); o.stop(t + 0.15); } catch(e){} }
+      g.gain.setValueAtTime(0.03, t); g.gain.setValueAtTime(0, t + 0.12); o.connect(g); g.connect(VOL.out(audioC)); o.start(t); o.stop(t + 0.15); } catch(e){} }
   // 毎こま: 扉の開け閉め・自動ドア・乗ってからの移動
   function mzTick(dt){ const pl = place; if(!pl || !pl.mz) return; const ev = pl.ev, E = ev.E;
     const inCar = Math.abs(IN.x - E.in[0]) < 0.9 && (E.f > 0 ? IN.z < E.z - 0.05 : IN.z > E.z + 0.05);
@@ -2085,9 +2085,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
      ガソリン代はカード払いとして走った分をまとめて 27 日に銀行から。車の近くで F を押すと、行き先を選んで出かけられる（道のりと時間は直線の 1.35 倍・平均 22 km/h の目安。
      着くまでの時間は時計を進める）。止めた場所にコインパーキングの料金（1 時間 200 円・1 日 1,200 円まで）がかかる所は、出る時に財布か IC で払う。金額はすべてシミュレーター用の目安。 */
   const CARS = [
-    { id:"kei_used", n:"中古の軽自動車（2018 年式）", v:"kei", p:480000, lv:4, eff:18, tax:10800, ins:5500 },
-    { id:"kei_new", n:"新車の軽自動車（背の高い型）", v:"kei2", p:1650000, lv:5, eff:20, tax:10800, ins:6000 },
-    { id:"compact", n:"コンパクトカー（ハイブリッド）", v:"sedan", p:2150000, lv:8, eff:28, tax:30500, ins:7000 },
+    { id:"kei_used", n:"中古の軽自動車（2018 年式）", v:"kei2", p:480000, lv:4, eff:18, tax:10800, ins:5500 },
+    { id:"kei_new", n:"新車の軽自動車（背の高い型）", v:"kei", p:1650000, lv:5, eff:20, tax:10800, ins:6000 },
+    { id:"compact", n:"コンパクトカー（ハイブリッド）", v:"compact", p:2150000, lv:8, eff:28, tax:30500, ins:7000 },
     { id:"minivan", n:"ミニバン（7 人乗り）", v:"minivan", p:3300000, lv:12, eff:13, tax:36000, ins:8000 },
     { id:"suv", n:"SUV", v:"suv", p:3900000, lv:15, eff:14, tax:36000, ins:8500 } ];
   const CAR_COL = [["白", "#e8eaec"], ["銀", "#c9ccd0"], ["黒", "#1c1d20"], ["赤", "#8a1d1d"], ["紺", "#1f3f78"], ["若草", "#7a9a5a"]];
@@ -2133,7 +2133,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function carHomeSpot(){ if(!door) return null;
     { const X = HOME_EXT[P.home], h = homeOf(P.home), lot = X && door.ext && extLot(h); if(lot && lot.full){ const q = EXT[X.m].park[0], p = L2W(lot, q.x, q.z), sp = { x:+p.x.toFixed(2), z:+p.z.toFixed(2), yaw:q.yaw + lot.th, h:P.home, ext:1 }; if(P.car) P.car.home = sp; return sp; } } if(P.car && P.car.home && P.car.home.h === P.home) return P.car.home; const sp = carSpot(door.x, door.z, door); if(sp){ sp.h = P.home; if(P.car) P.car.home = sp; } return sp; }
   function carMesh(){ carNorm(); const C = P && P.car; if(!C){ if(carG) carG.visible = false; return; } const it = carOf(C.id), at = C.at || carHomeSpot(); if(!it || !at){ if(carG) carG.visible = false; return; }
-    const key = C.id + C.col; if(!carG || carKey !== key){ if(carG && carG.parent) carG.parent.remove(carG); try { const hi = Veh.hi(it.v, { color:new THREE.Color(C.col) }), u = hi.userData, g = new THREE.Group(); g.add(u.body); for(const w of u.wheels || []) if(w.steer) g.add(w.steer); g.name = "lifeMyCar"; scene.add(g); carG = g; carKey = key; } catch(e){ carG = null; return; } }
+    const key = C.id + C.col; if(!carG || carKey !== key){ if(carG && carG.parent) carG.parent.remove(carG); if(carG && carG.userData.off) carG.userData.off(); try { const hi = Veh.hi(it.v, { color:new THREE.Color(C.col) }), u = hi.userData, g = new THREE.Group(); g.add(u.body); for(const w of u.wheels || []) if(w.steer) g.add(w.steer); g.name = "lifeMyCar"; g.userData.off = u.dispose; scene.add(g); carG = g; carKey = key; } catch(e){ carG = null; return; } }
     carG.position.set(at.x, Car.hAt(at.x, at.z), at.z); carG.rotation.y = at.yaw; carG.visible = mode !== "in" && !at.hide; }
   const carAt = () => { carNorm(); return P && P.car ? (P.car.at || carHomeSpot()) : null; };
   function nearCar(){ const w = Walk.where, a = carAt(); return !!(w && a && !Walk.life.busy && Math.hypot(w.x - a.x, w.z - a.z) < 3.6); }
@@ -2186,7 +2186,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     toast("運転を始めました。W か ↑ でアクセル、S か ↓ でブレーキ（止まって押し続けるとバック）、← → でハンドル、V で運転席の視点。止まってから F で降ります。", 8000); hudTick(true); }
   function driveTick(dt){ const K = Car.C; if(!drv || !K.active) return;
     const d = Math.hypot(K.x - drv.x, K.z - drv.z); if(d < 40) drv.km += d / 1000; drv.x = K.x; drv.z = K.z;   // 「道路に戻る」で動いた分は数えない
-    { const C = P.car, it = carOf(C.id), f = fuelOf(C); if(d < 40 && it){ C.fuel = Math.max(0, f.L - d / 1000 / it.eff); drv.L += d / 1000 / it.eff; }   // v283: ガソリンを使う
+    { const C = P.car, it = carOf(C.id), f = fuelOf(C); if(d < 40 && it){ C.fuel = Math.max(0, f.L - d / 1000 / it.eff); drv.L += d / 1000 / it.eff; } K.fuel = fuelOf(C).L / f.T;   // v338: 車内の燃料計
+        // v283: ガソリンを使う
       if(C.fuel <= 0){ K.v *= Math.pow(0.35, dt || 0.016); if(!drvOut){ drvOut = true; toast("ガス欠です。車が止まります。止まったら F で降り、スマホの「車」からロードサービスを呼べます。", 7000); } }
       else if(C.fuel < f.T * 0.12 && !drvLow){ drvLow = true; const g = gsNearest(K.x, K.z); toast("ガソリンが残り少なくなりました（" + C.fuel.toFixed(1) + " L）。" + (g ? "近くのガソリンスタンド: " + g.n + "（約 " + Math.round(g.d) + " m）。止まって F で給油できます。" : ""), 6500); } }
     if(carG && carG.visible) carG.visible = false;
@@ -2204,7 +2205,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     else { C.at = { x, z, yaw }; C.paid = road || shop ? 0 : S.clock; msg = road ? "道路の上に止めました。長く止めると駐車違反になります。家の駐車場か、お店・コインパーキングに止めましょう。" : shop ? "お店の駐車場に止めました。" : "コインパーキングに止めました（1 時間 200 円の目安。次に乗る時に払います）。"; }
     const km = drv.km, min = Math.max(1, Math.round((S.clock - drv.t0) / 60)), usedL = drv.L || 0; C.km = (C.km || 0) + km;   // v283: ガソリン代は給油の時に払う
     if(typeof Nav !== "undefined" && Nav.active) Nav.clear("user");
-    Car.stop(); Car.setProfile("sedan"); Car.C.onDriverView = null; { const ui = document.getElementById("carui"); if(ui) ui.classList.remove("on"); }
+    Car.stop(); Car.C.fuel = undefined; const used = Car.rig(); Car.setProfile("sedan"); if(used && used.dispose) used.dispose(); Car.C.onDriverView = null; { const ui = document.getElementById("carui"); if(ui) ui.classList.remove("on"); }
     S.mode = "walk"; Walk.life.drive(false); Walk.life.teleport(pt.x, pt.z, yaw, pt.y);   // 車と同じ向きに立つ（後ろからの視点が車の中に入らない）
     mode = "out"; document.body.classList.remove("life-drive"); drv = null; { const p = el("life-prompt"); if(p){ p.hidden = true; p._lab = ""; } }
     if(km > 0.05){ statAdd2(-1, -Math.min(8, min / 8)); xpAdd(Math.min(30, 3 + Math.round(km * 3)), "運転"); if(!(P.mem || []).some(m => m.n === "自分の車で走った")) memAdd("自分の車で走った", km.toFixed(1) + " km"); }
@@ -2563,7 +2564,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function logMoney(where, amt, what){ P.log = P.log || []; P.log.push({ d:P.day + Math.floor(S.clock / 86400), t:Math.round(((S.clock % 86400) + 86400) % 86400), w:where, a:amt, x:what }); if(P.log.length > 60) P.log.splice(0, P.log.length - 60); }
   let audioC = null;
   function chime(){ try { if(typeof Prefs !== "undefined" && !Prefs.soundOn) return; audioC = audioC || new (window.AudioContext || window.webkitAudioContext)(); const t = audioC.currentTime;
-    [[784, 0], [659, 0.32]].forEach(([f, d]) => { const o = audioC.createOscillator(), g = audioC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.08, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0008, t + d + 0.9); o.connect(g).connect(audioC.destination); o.start(t + d); o.stop(t + d + 1); }); } catch(e){} }
+    [[784, 0], [659, 0.32]].forEach(([f, d]) => { const o = audioC.createOscillator(), g = audioC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.08, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0008, t + d + 0.9); o.connect(g).connect(VOL.out(audioC)); o.start(t + d); o.stop(t + d + 1); }); } catch(e){} }
 
   /* ---------- 空腹・体力（0〜100）。起きている間に減り、食べる・飲む・寝ると戻る ---------- */
   function statInit(){ P.inv = P.inv || []; P.st = P.st || { full:70, en:90 }; if(P.st.mood == null) P.st.mood = 70; if(P.st.clean == null) P.st.clean = 80; P.stock = P.stock || { tp:5, det:10, bag:10 }; P.wst = P.wst || 0; }

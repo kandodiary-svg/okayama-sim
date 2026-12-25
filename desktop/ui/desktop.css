@@ -1,0 +1,40 @@
+/* Windows 版だけの部品（設定・計測）。色と文字はゲームの中の案内板に合わせる */
+#oka-dt, #oka-dt *{ box-sizing:border-box; }
+#oka-dt{ position:fixed; inset:0; z-index:2147483000; display:none; place-items:center; background:rgba(6,10,14,.62); font-family:"Yu Gothic UI","Meiryo",sans-serif; font-size:14px; line-height:1.6; color:#eef1ee; }
+#oka-dt.on{ display:grid; }
+#oka-dt .w{ width:min(860px,calc(100vw - 32px)); height:min(620px,calc(100vh - 32px)); display:grid; grid-template:auto 1fr / 180px 1fr; background:#121b24; border:1px solid #ffffff24; border-radius:14px; overflow:hidden; box-shadow:0 24px 70px #000a; }
+#oka-dt header{ grid-column:1/3; display:flex; align-items:center; gap:12px; padding:14px 18px; border-bottom:1px solid #ffffff1c; }
+#oka-dt h2{ margin:0; font-size:17px; font-weight:700; letter-spacing:.04em; flex:1; }
+#oka-dt nav{ padding:12px 8px; border-right:1px solid #ffffff1c; display:grid; gap:4px; align-content:start; }
+#oka-dt nav button{ text-align:left; background:none; border:0; border-radius:8px; padding:9px 12px; color:#c9d1d2; font:inherit; cursor:pointer; }
+#oka-dt nav button:hover{ background:#ffffff12; }
+#oka-dt nav button[aria-selected=true]{ background:#e5a54b; color:#17130a; font-weight:700; }
+#oka-dt section{ padding:18px 22px 26px; overflow:auto; display:none; }
+#oka-dt section.on{ display:block; }
+#oka-dt h3{ margin:20px 0 8px; font-size:14px; color:#f0c274; font-weight:700; }
+#oka-dt h3:first-child{ margin-top:0; }
+#oka-dt p{ margin:6px 0; color:#b9c3c5; font-size:13px; }
+#oka-dt .r{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+#oka-dt .r label{ min-width:92px; }
+#oka-dt .b{ background:#22303c; color:#eef1ee; border:1px solid #ffffff2b; border-radius:9px; padding:8px 14px; font:inherit; cursor:pointer; }
+#oka-dt .b:hover{ background:#2d3e4d; }
+#oka-dt .b.on{ background:#e5a54b; border-color:#e5a54b; color:#17130a; font-weight:700; }
+#oka-dt .b:disabled{ opacity:.45; cursor:default; }
+#oka-dt :focus-visible{ outline:2px solid #7fc4ff; outline-offset:2px; }
+#oka-dt select{ background:#22303c; color:#eef1ee; border:1px solid #ffffff2b; border-radius:9px; padding:8px 10px; font:inherit; }
+#oka-dt input[type=range]{ width:min(300px,50vw); accent-color:#e5a54b; }
+#oka-dt output{ min-width:48px; font-variant-numeric:tabular-nums; }
+#oka-dt table{ border-collapse:collapse; width:100%; font-size:13px; }
+#oka-dt td{ padding:6px 8px; border-top:1px solid #ffffff14; font-variant-numeric:tabular-nums; }
+#oka-dt td:last-child{ text-align:right; }
+#oka-dt .msg{ min-height:22px; color:#ffd99a; }
+#oka-perf{ position:fixed; left:8px; bottom:8px; z-index:2147482000; display:none; pointer-events:none; background:rgba(8,12,16,.78); color:#e8efe9; border:1px solid #ffffff22; border-radius:8px; padding:8px 11px; font:12px/1.55 Consolas,"Yu Gothic UI",monospace; white-space:pre; }
+#oka-perf.on{ display:block; }
+#oka-gear{ position:fixed; right:14px; bottom:14px; z-index:2147481000; background:#121b24; color:#eef1ee; border:1px solid #ffffff33; border-radius:10px; padding:9px 15px; font:14px "Yu Gothic UI","Meiryo",sans-serif; cursor:pointer; }
+#oka-gear:hover{ background:#22303c; }
+#oka-toast{ position:fixed; left:50%; bottom:60px; transform:translateX(-50%); z-index:2147482500; max-width:min(560px,calc(100vw - 40px)); display:none; gap:10px; align-items:center; background:#121b24; color:#eef1ee; border:1px solid #e5a54b88; border-radius:12px; padding:12px 16px; font:14px/1.6 "Yu Gothic UI","Meiryo",sans-serif; box-shadow:0 12px 40px #0009; }
+#oka-toast.on{ display:flex; }
+#oka-toast button{ background:#e5a54b; color:#17130a; border:0; border-radius:8px; padding:7px 13px; font:inherit; font-weight:700; cursor:pointer; white-space:nowrap; }
+#oka-toast button.x{ background:#22303c; color:#eef1ee; font-weight:400; }
+/* 上の帯: 設定のボタンが 1 つ増えた分だけ広げる（900px のままだと、路線名と時計がボタンの下に入ってしまう） */
+@media (min-width:1000px){ html .topbar{ max-width:min(1080px, calc(100% - 24px)); } }

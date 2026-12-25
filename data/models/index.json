@@ -1,0 +1,5 @@
+{
+  "models": [
+    { "id": "sample-kiosk", "enabled": false }
+  ]
+}
