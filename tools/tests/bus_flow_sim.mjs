@@ -1,4 +1,4 @@
-// 岡山駅前の広場のバスの流れだけを、ゲームを開かずに速く回す試し場（v347）。bustt.js・buslive.js をそのまま読み、車の流れは無し、電車は決まった間隔、信号は bus_flow_sig.json（ゲームの現示を写した物。信号を変えたら作り直す）
+// 岡山駅前の広場のバスの流れだけを、ゲームを開かずに速く回す試し場（v348）。bustt.js・buslive.js をそのまま読み、車の流れは無し、電車は決まった間隔、信号は bus_flow_sig.json（ゲームの現示を写した物。信号を変えたら作り直す）
 // node bus_flow_sim.mjs 開始(分) 終わり(分) 刻み(分) 長さ(分) [LITE 0-3] [日付] [のりば,…]   出力: 定刻・90 秒より遅い便・出なかった便・150 秒より長く止まった便・重なり・近くに突然出た便
 import fs from "node:fs"; import vm from "node:vm"; import zlib from "node:zlib"; import path from "node:path";
 const R=process.env.REPO||path.resolve(import.meta.dirname,"../.."), rd=f=>fs.readFileSync(path.join(R,f)), SG=JSON.parse(fs.readFileSync(path.join(import.meta.dirname,"bus_flow_sig.json")));
