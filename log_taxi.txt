@@ -1,0 +1,10 @@
+20.4 [error] Failed to load resource: the server responded with a status of 404 ()
+151.3 [log] play launch 34346 ms
+152.3 ready
+158.3 - [60,6.5] 
+260.8 taxi_d 1 {"r":{"calls":2441,"tris":9663057},"v":0}
+355.8 taxi_ride 1 {"r":{"calls":2313,"tris":10872246},"v":0}
+511.5 taxi_n 1 {"r":{"calls":2421,"tris":11090974},"v":0}
+556.8 - 1 
+665.2 taxi_back 1 {"r":{"calls":3122,"tris":11969424},"v":0}
+752.1 taxi_x 1 {"r":{"calls":4105,"tris":12960944},"v":0}
