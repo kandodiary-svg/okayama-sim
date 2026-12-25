@@ -8730,7 +8730,7 @@ const Nav = (() => {
     // 検索（初回・外れた時）。道の地図を読んでいる間は待つ（読めなければ、車線のつながりで探す）
     // v341: 道の地図が 8 秒たっても読めない時は、車線のつながりで先に案内を始め、読めたら探し直す（以前は届くまで案内が始まらなかった）
     if(st.state === "routing" && Traffic.ready){ const rd = NavRoad.ready || NavRoad.failed; if(rd || NavRoad.late){ st.tmp = !rd; doPlan(st.first ? "init" : "re"); st.first = false; } }
-    else if(st.tmp && NavRoad.ready){ st.tmp = false; doPlan("re"); }
+    else if(st.tmp && NavRoad.ready && st.state !== "arrived"){ st.tmp = false; doPlan("re"); }
     if(st.fail && S.t - st.tPlan > 12 && NavRoad.ready && Math.hypot(m.x - (st.failX || 0), m.z - (st.failZ || 0)) > 40){ st.failX = m.x; st.failZ = m.z; st.quiet = true; doPlan("init"); }      // 見つからなかった時は、動いてからもう一度探す
     if(st.R && st.state !== "arrived"){
       const R = st.R;
