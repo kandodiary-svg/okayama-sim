@@ -4944,7 +4944,7 @@ async function _memlog(name){ Crumb.set(name); ShaderWarm.kick(name); /* v234: �
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
   file:"data/ground_clamp_v1.json", fileSHA:"e3385c0943c03100ef88de820b14056e690c5a4f765298da4385159ff46d6842",
-  allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v"].includes(k))return false;return true;}catch(e){return false;}},
+  allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v","mute"].includes(k))return false;return true;}catch(e){return false;}},
   async hex(b){const d=await crypto.subtle.digest("SHA-256",b);return Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,"0")).join("");},
   async fingerprint(g,buf,jrj){
     const C=Car.G,B=BridgeKit,D=GroundDrape;
@@ -10184,7 +10184,7 @@ const RailEnv = (() => {
     return T;
   }
   function build(T){const q=drainBootSteps(buildSteps(T));install(q);}
-  function install(q){({X,Y,Z,TX,TZ,K,JXS,DECK,N}=q);cells=q.cells;coarseCells=q.coarseCells;ids.length=0;ids.push(...q.ids);}
+  function install(q){({X,Y,Z,TX,TZ,K,JXS,DECK,N}=q);cells=q.cells;coarseCells=q.coarseCells;ids.length=0;ids.push(...q.ids);overSet();}
   function* buildSteps(T){
     yield "広域線路の衝突判定を構築中…";
     let X,Y,Z,TX,TZ,K,JXS,DECK,N;const cells=new Map(),coarseCells=new Map(),ids=[];
@@ -10360,7 +10360,62 @@ const RailEnv = (() => {
     even(); return n + 1;
   }
   // 区画（PLATEAU の塊: Int16 の位置・origin・scale）
-  function cutQ(c, q){ return civic(/^(frn|veg|skirt|cutface|brail)$/.test(c.layer), () => cutQ1(c, q)); }
+  function cutQ(c, q){ const r = civic(/^(frn|veg|skirt|cutface|brail)$/.test(c.layer), () => cutQ1(c, q)); if(OV) overTry(() => overQ(c, q)); return r; }
+  /* v329: 線路の上の空き（OV）。電車の外からの視点（RailCam）が、屋根・跨線橋・駅ビルの床・トンネルの中に入らないように、
+     線路の点ごとに「レール面から何 m 上に物があるか」（中心から 0.6m 以内、高さ 4.7〜13m の物の下端。無ければ 99）を持つ。
+     形を読み込んだ時（cutQ・proc）に、線路の近くの三角形だけを 1 回見る。JR のページだけ（路面電車は 4 経路とも線路の上に掛かる物が無いので、調べない）。架線・電線・架線柱・信号・木は数えない */
+  const OVON = (PMODE === "jr" || PAGE === "all") && PAGE !== "menu" && !/[?&]railover=0/.test(location.search), OVLO = KN.map(k => k === "tram" ? 4.7 : 4.9), OVHI = 13, OVW = 0.6;   // 幅を広く取ると、ホームの上屋の縁（線路の中心から約 1m まで出ている）でも下りてしまう
+  const OVSKIP = /^(cat|veg|signal|stop|pwires|Line|streetlamps|wires|ground|farTerrain|track|mark|brail|skirt|cutface|water|sky|roofprops|stakitTrack)$|^outer_/, OVRK = /^(wire|pole|ballast|rail|bank)$/;
+  // 速い下見: 16m 升ごとの線路の高さの範囲（OL〜OH）と、線路の点から 1.8m 以内の 4m 升の印（OB）。升の番号は混ぜて配列に入れる（ほかの升と重なっても、余分に調べるだけ）
+  let OV = null, OB = null, OL = null, OH = null, ovMs = 0; const ovH = (i, j) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)), OBN = (1 << 22) - 1, OLN = (1 << 18) - 1;
+  function overSet(){ if(!OVON || !N){ OV = null; return; } OV = new Float32Array(N).fill(99); OB = new Uint8Array(OBN + 1); OL = new Float32Array(OLN + 1).fill(1e9); OH = new Float32Array(OLN + 1).fill(-1e9);
+    for(let s = 0; s < N; s++){ if(PAGE !== "all" && KN[K[s]] === "tram") continue;
+      const x = X[s], z = Z[s], y = Y[s];
+      for(let dx = -1.8; dx < 2; dx += 3.6) for(let dz = -1.8; dz < 2; dz += 3.6){ OB[ovH(Math.floor((x + dx) / CS), Math.floor((z + dz) / CS)) & OBN] = 1; const h = ovH(Math.floor((x + dx) / 16), Math.floor((z + dz) / 16)) & OLN; if(y < OL[h]) OL[h] = y; if(y > OH[h]) OH[h] = y; } } }
+  function overTri(ax_, ay, az, bx, by, bz, cx, cy, cz){
+    let x0 = ax_ < bx ? ax_ : bx, x1 = ax_ > bx ? ax_ : bx, z0 = az < bz ? az : bz, z1 = az > bz ? az : bz, ya = ay < by ? ay : by, yb = ay > by ? ay : by; if(cx < x0) x0 = cx; if(cx > x1) x1 = cx; if(cz < z0) z0 = cz; if(cz > z1) z1 = cz; if(cy < ya) ya = cy; if(cy > yb) yb = cy;
+    if(x1 - x0 < 0.4 && z1 - z0 < 0.4) return;   // 小さな部品は見ない（屋根・床・桁は大きな面）
+    const I0 = Math.floor(x0 / 16), I1 = Math.floor(x1 / 16), J0 = Math.floor(z0 / 16), J1 = Math.floor(z1 / 16); if((I1 - I0 + 1) * (J1 - J0 + 1) > 400) return;   // 差し渡し 300m を超える面（遠景など）は見ない
+    let hit = false; for(let i = I0; i <= I1 && !hit; i++) for(let j = J0; j <= J1; j++){ const h = ovH(i, j) & OLN; if(yb > OL[h] + 4.7 && ya < OH[h] + OVHI){ hit = true; break; } } if(!hit) return;
+    hit = false; for(let i = Math.floor(x0 / CS), e = Math.floor(x1 / CS), f = Math.floor(z1 / CS); i <= e && !hit; i++) for(let j = Math.floor(z0 / CS); j <= f; j++) if(OB[ovH(i, j) & OBN]){ hit = true; break; } if(!hit) return;
+    x0 -= 1.8; x1 += 1.8; z0 -= 1.8; z1 += 1.8;
+    const i0 = Math.floor(x0 / CS), i1 = Math.floor(x1 / CS), j0 = Math.floor(z0 / CS), j1 = Math.floor(z1 / CS);
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c || yb < c.lo + 4 || ya > c.hi + OVHI - 6) continue;
+      for(const s of c.s){ const ry = Y[s], lo = OVLO[K[s]]; if(yb < ry + lo || ya > ry + OVHI || OV[s] <= Math.max(lo, ya - ry)) continue;
+        const tx = TX[s], tz = TZ[s], la = (ax_ - X[s]) * tx + (az - Z[s]) * tz, lb = (bx - X[s]) * tx + (bz - Z[s]) * tz, lc = (cx - X[s]) * tx + (cz - Z[s]) * tz;
+        if((la > HALF && lb > HALF && lc > HALF) || (la < -HALF && lb < -HALF && lc < -HALF)) continue;
+        const da = -(ax_ - X[s]) * tz + (az - Z[s]) * tx, db = -(bx - X[s]) * tz + (bz - Z[s]) * tx, dc = -(cx - X[s]) * tz + (cz - Z[s]) * tx; if((da > OVW && db > OVW && dc > OVW) || (da < -OVW && db < -OVW && dc < -OVW)) continue;
+        const hc = ry + (lo + OVHI) / 2; v0[0] = la; v0[1] = da; v0[2] = ay - hc; v1[0] = lb; v1[1] = db; v1[2] = by - hc; v2[0] = lc; v2[1] = dc; v2[2] = cy - hc;
+        hb[0] = HALF; hb[1] = OVW; hb[2] = (OVHI - lo) / 2; if(triBox()) OV[s] = Math.max(lo, ya - ry); } }
+  }
+  // 視点のためだけの調べ物なので、失敗しても線路の点検と描画は止めない
+  function overTry(f){ try { f(); } catch(e){ OV = null; console.warn("railenv over", e); } }
+  // 箱の範囲の線路の高さ → ov0〜ov1 = 調べる高さの範囲（この外の三角形は位置を計算する前に飛ばす）。線路が無ければ false
+  let ov0 = 0, ov1 = 0;
+  function overNear(x0, x1, z0, z1, y0, y1){ const i0 = Math.floor(x0 / 16), i1 = Math.floor(x1 / 16), j0 = Math.floor(z0 / 16), j1 = Math.floor(z1 / 16); ov0 = -1e9; ov1 = 1e9; if((i1 - i0 + 1) * (j1 - j0 + 1) > 20000) return true;
+    let lo = 1e9, hi = -1e9; for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const h = ovH(i, j) & OLN; if(OL[h] < lo) lo = OL[h]; if(OH[h] > hi) hi = OH[h]; } ov0 = lo + 4.7; ov1 = hi + OVHI; return y1 > ov0 && y0 < ov1; }
+  function overQ(c, q){
+    if(!c.origin || c.count < 3 || OVSKIP.test(c.layer)) return; const t0 = performance.now(), o = c.origin, sc = c.scale, n = c.count * 3; let x0 = 32767, x1 = -32768, z0 = 32767, z1 = -32768, y0 = 32767, y1 = -32768;
+    for(let v = 0; v < n; v += 3){ const x = q[v], y = q[v + 1], z = q[v + 2]; if(y < y0) y0 = y; if(y > y1) y1 = y; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
+    if(overNear(o[0] + x0 * sc, o[0] + x1 * sc, o[2] + z0 * sc, o[2] + z1 * sc, o[1] + y0 * sc, o[1] + y1 * sc)) { const a0 = (ov0 - o[1]) / sc, a1 = (ov1 - o[1]) / sc; for(let t = 0; t + 8 < n; t += 9){ const p = q[t + 1], u = q[t + 4], w = q[t + 7]; if((p < a0 && u < a0 && w < a0) || (p > a1 && u > a1 && w > a1)) continue; overTri(o[0] + q[t] * sc, o[1] + q[t + 1] * sc, o[2] + q[t + 2] * sc, o[0] + q[t + 3] * sc, o[1] + q[t + 4] * sc, o[2] + q[t + 5] * sc, o[0] + q[t + 6] * sc, o[1] + q[t + 7] * sc, o[2] + q[t + 8] * sc); } }
+    ovMs += performance.now() - t0;
+  }
+  function overMesh(m){
+    const g = m.geometry, P = g.attributes && g.attributes.position; if(!m.isMesh || m.isInstancedMesh || !P || P.isInterleavedBufferAttribute || !P.array || OVSKIP.test(m.name || "") || (m.userData && OVRK.test(m.userData.rk || "")) || (CHUNK.has(m.name) && P.array instanceof Int16Array)) return;
+    const t0 = performance.now(); m.updateWorldMatrix(true, false); if(!g.boundingSphere) g.computeBoundingSphere();   // 球は描く時にも使うので、作っても無駄にならない。大きな形だけ箱で絞る
+    if(!g.boundingBox && g.boundingSphere.radius < 60){ const S0 = g.boundingSphere, r = S0.radius; _b.min.set(S0.center.x - r, S0.center.y - r, S0.center.z - r); _b.max.set(S0.center.x + r, S0.center.y + r, S0.center.z + r); } else { if(!g.boundingBox) g.computeBoundingBox(); _b.copy(g.boundingBox); }
+    _b.applyMatrix4(m.matrixWorld); if(!_b.isEmpty() && overNear(_b.min.x, _b.max.x, _b.min.z, _b.max.z, _b.min.y, _b.max.y)){ const e = m.matrixWorld.elements, I = g.index && g.index.array, A = P.array, K3 = P.itemSize, n = I ? I.length : P.count, e0 = e[0], e1 = e[1], e2 = e[2], e4 = e[4], e5 = e[5], e6 = e[6], e8 = e[8], e9 = e[9], e10 = e[10], ex = e[12], ey = e[13], ez = e[14];
+      for(let t = 0; t + 2 < n; t += 3){ const a = (I ? I[t] : t) * K3, b = (I ? I[t + 1] : t + 1) * K3, c = (I ? I[t + 2] : t + 2) * K3, xa = A[a], ya = A[a + 1], za = A[a + 2], xb = A[b], yb = A[b + 1], zb = A[b + 2], xc = A[c], yc = A[c + 1], zc = A[c + 2], y1 = e1 * xa + e5 * ya + e9 * za + ey, y2 = e1 * xb + e5 * yb + e9 * zb + ey, y3 = e1 * xc + e5 * yc + e9 * zc + ey; if((y1 < ov0 && y2 < ov0 && y3 < ov0) || (y1 > ov1 && y2 > ov1 && y3 > ov1)) continue;
+        overTri(e0 * xa + e4 * ya + e8 * za + ex, y1, e2 * xa + e6 * ya + e10 * za + ez, e0 * xb + e4 * yb + e8 * zb + ex, y2, e2 * xb + e6 * yb + e10 * zb + ez, e0 * xc + e4 * yc + e8 * zc + ex, y3, e2 * xc + e6 * yc + e10 * zc + ez); } }
+    ovMs += performance.now() - t0;
+  }
+  // 線路の上の点 (x,y,z)・向き (tx,tz) の上の空き（m）。線路の点が無い所は 99
+  function over(x, y, z, tx, tz){
+    if(!OV) return 99; let best = 99; const i0 = Math.floor((x - 1) / CS), i1 = Math.floor((x + 1) / CS), j0 = Math.floor((z - 1) / CS), j1 = Math.floor((z + 1) / CS);
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c) continue;
+      for(const s of c.s){ if(OV[s] >= best || Math.abs(Y[s] - y) > 1.5) continue; const dx = X[s] - x, dz = Z[s] - z; if(Math.abs(dx * tx + dz * tz) < 0.8 && Math.abs(-dx * tz + dz * tx) < 0.9) best = OV[s] + Y[s] - y; } }
+    return best;
+  }
   function cutQ1(c, q){
     if(!X || OFF || !c.origin) return 0;
     const o = c.origin, sc = c.scale, nv = c.count; if(nv < 3) return 0;
@@ -10480,7 +10535,7 @@ const RailEnv = (() => {
   function trainSet(){ const D = new Set(); try { for(const T of JR.trains) if(T.g) D.add(T.g); } catch(e){} return D; }
   function proc(o){
     const g = o.geometry; if(!g || done(o)) return; if(o.isInstancedMesh) doneI.set(o, ver); else doneV.set(g, ver);
-    try { proc1(o, g); } finally { if(g.__liteWant){ g.__liteWant = false; liteDropOne(g); for(const k in g.attributes){ const at = g.attributes[k]; if(!at.isInterleavedBufferAttribute && at.array) at.needsUpdate = true; } if(g.index && g.index.array) g.index.needsUpdate = true; } }   // 送り直した時に捨てる
+    try { proc1(o, g); if(OV) overTry(() => overMesh(o)); } finally { if(g.__liteWant){ g.__liteWant = false; liteDropOne(g); for(const k in g.attributes){ const at = g.attributes[k]; if(!at.isInterleavedBufferAttribute && at.array) at.needsUpdate = true; } if(g.index && g.index.array) g.index.needsUpdate = true; } }   // 送り直した時に捨てる
   }
   function proc1(o, g){ return civic(!railOwn(o) && !stnAnc(o) && /^(streetprops|shopsigns|shopfronts|roofprops|walldetail|edgewall|frn|veg|skirt|cutface|brail|pwires)$/.test(o.name || ""), () => proc2(o,g)); }
   function proc2(o, g){
@@ -10537,7 +10592,7 @@ const RailEnv = (() => {
     for(const f of hooks) try { f(); } catch(e){ console.warn("railenv hook", e); }
     console.log("railenv", ver, "pts", N, "ms", Math.round(performance.now() - t0));
   }
-  return { set, setSteps, tick, settle, mark, now, isDone(g){ return doneV.get(g) === ver; }, redo(g){ if(g) doneV.delete(g); }, tri, triWide(...v){ return wide(KBW, () => tri(...v)); }, post, nearBox, cutQ, cutMesh, cutInst, lowerTerrain, onSet(f){ hooks.push(f); }, get ready(){ return !!X && !OFF; }, get ver(){ return ver; }, stat, log, get n(){ return N; }, ids, off: OFF, get pending(){ return queue.length - qi; } };
+  return { set, setSteps, tick, settle, mark, now, isDone(g){ return doneV.get(g) === ver; }, redo(g){ if(g) doneV.delete(g); }, tri, triWide(...v){ return wide(KBW, () => tri(...v)); }, post, over, overQ, overMesh, nearBox, cutQ, cutMesh, cutInst, lowerTerrain, get overMs(){ return ovMs; }, onSet(f){ hooks.push(f); }, get ready(){ return !!X && !OFF; }, get ver(){ return ver; }, stat, log, get n(){ return N; }, ids, off: OFF, get pending(){ return queue.length - qi; } };
 })();
 /* v100: 駅のホーム・線路に立つ「謎の建物の壁」を消す。
    PLATEAU の建物（LOD1 の箱）は地面から立ち上げた形なので、駅舎・跨線橋・駅ビル（実物は線路の上にまたがる・線路の脇にある）や、
@@ -15108,14 +15163,17 @@ function updateCamera(dt=0){
   if(S.view==="cab") updateRailCab(dt);
   else RailCam.place(dt, p, t);
 }
-/* v296: 電車の外からの視点。以前は斜め後ろ（横 13m・後ろ 32m・高さ 16m）からの見下ろしで、横の建物に列車が隠れることがあった。
-   真後ろの高い所（見下ろし約 57°）を基本にし、ドラッグ（左右で回り込み・上下で角度）、ホイール・2 本指でつまむ（距離）、
-   キー Q/E（回り込み）・R/F（角度）・Z/X（距離）で調節できる。調節した角度と距離は次の運転にも残す。ダブルクリックで基本に戻す */
+/* v296: 電車の外からの視点。ドラッグ（左右で回り込み・上下で角度）、ホイール・2 本指でつまむ（距離）、
+   キー Q/E（回り込み）・R/F（角度）・Z/X（距離）で調節できる。調節した角度と距離は次の運転にも残す。ダブルクリックで基本に戻す。
+   v329: 基本を、見下ろし約 53° から約 12° に下げた（真上からのように街が平らに見え、前も見えなかった）。
+   ・角度を下げても横の建物に列車が隠れないように、カメラは線路の真上を列車の後ろからついて行く（見る点も線路の上なので、カーブの先も見える）
+   ・跨線橋・駅の屋根・トンネルの下では、上の空き（RailEnv.over）に合わせてカメラを屋根のすぐ上まで下げ、先頭に寄せる。抜けたら戻す
+   ・回り込んだ時・角度を大きく上げた時は、今まで通り列車を中心に回る */
 const RailCam = (() => {
-  const DEF = { yaw: 0, pitch: 0.92, dist: 34 }, KEY = "okaden.railcam2";   // v296: 2 回目の確認で「列車が画面の中央にあり前方が短い」→ 見る点を先頭より前へ。以前の保存値（railcam）は使わない
+  const DEF = { yaw: 0, pitch: 0.205, dist: 34 }, KEY = "okaden.railcam3";   // v329: 低い角度に。以前の高い角度の保存値（railcam・railcam2）は使わない
   const C = Object.assign({}, DEF); try { const o = JSON.parse(localStorage.getItem(KEY) || "null"); if(o && isFinite(o.pitch) && isFinite(o.dist)) Object.assign(C, { yaw: isFinite(o.yaw) ? o.yaw : 0, pitch: o.pitch, dist: o.dist }); } catch(e){}
   const cur = Object.assign({}, C), keys = {};
-  const clampC = () => { C.pitch = Math.max(0.12, Math.min(1.50, C.pitch)); C.dist = Math.max(10, Math.min(140, C.dist)); C.yaw = Math.atan2(Math.sin(C.yaw), Math.cos(C.yaw)); };
+  const clampC = () => { C.pitch = Math.max(0.08, Math.min(1.50, C.pitch)); C.dist = Math.max(10, Math.min(140, C.dist)); C.yaw = Math.atan2(Math.sin(C.yaw), Math.cos(C.yaw)); };
   let saveT = 0; const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify({ yaw: +C.yaw.toFixed(3), pitch: +C.pitch.toFixed(3), dist: +C.dist.toFixed(1) })); } catch(e){} }, 400); };
   const on = () => S.running && S.mode === "tram" && S.view === "chase";
   function reset(){ Object.assign(C, DEF); save(); }
@@ -15136,16 +15194,57 @@ const RailCam = (() => {
       if(keys.q){ C.yaw += 1.2 * k; ch = true; } if(keys.e){ C.yaw -= 1.2 * k; ch = true; } if(keys.r){ C.pitch += 0.8 * k; ch = true; } if(keys.f){ C.pitch -= 0.8 * k; ch = true; }
       if(keys.z){ C.dist *= Math.exp(-1.2 * k); ch = true; } if(keys.x){ C.dist *= Math.exp(1.2 * k); ch = true; } if(ch){ clampC(); save(); } }
     const a = 1 - Math.exp(-(dt || 0.016) * 8);
-    let dy = C.yaw - cur.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cur.yaw += dy * a; cur.pitch += (C.pitch - cur.pitch) * a; cur.dist += (C.dist - cur.dist) * a;
-    const V = VEH(), big = V.jr ? (V.len > 100 ? 2.2 : 1.4) : 1, d = cur.dist * big;
-    const hp = pointAt(S.pos - d * 0.15);   // 先頭より少し後ろを見る: 先頭は画面の中ほどより上、車体も字幕・下の案内より上に入り、前方の線路は画面の上に入る
-    const hd = Math.atan2(t.x, t.z) + Math.PI + cur.yaw, hz = Math.cos(cur.pitch) * d;
-    const tx = hp.x, ty = hp.y + 2, tz = hp.z;
-    camera.position.set(tx + Math.sin(hd) * hz, ty + Math.sin(cur.pitch) * d, tz + Math.cos(hd) * hz);
-    if(Math.cos(cur.pitch) < 0.05) camera.up.set(t.x, 0, t.z);   // ほぼ真上: 進む向きを画面の上に
+    let dy = C.yaw - cur.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cur.yaw += dy * a; cur.yaw = Math.atan2(Math.sin(cur.yaw), Math.cos(cur.yaw)); cur.pitch += (C.pitch - cur.pitch) * a; cur.dist += (C.dist - cur.dist) * a;
+    const V = VEH(), hs = !!V.hs, len = V.len || (S.car && S.car.userData.len) || 18, sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+    // 基本の距離: 路面電車は最後尾の 14m 後ろ、在来線は先頭の 35m 後ろ（長い編成は屋根の上から）、新幹線は 47m
+    const base = !V.jr ? len + 14.5 : hs ? 47 : 35, steep = sm(0.35, 0.95, cur.pitch), big = (base + (34 * (V.jr ? (V.len > 100 ? 2.2 : 1.4) : 1) - base) * steep) / 34, d = cur.dist * big;
+    // 線路の上をついて行く割合（回り込んだ時・上から見る時は、列車を中心に回る）
+    const side = sm(0.12, 0.6, Math.abs(cur.yaw)), fol = (1 - side) * (1 - sm(0.45, 0.8, cur.pitch));
+    // 回り込んだ時は、線路の横の建物の中に入らないように少し上から見る（F・下へのドラッグで角度を下げれば、低い横顔も見られる）
+    const pt = cur.pitch + side * 0.30 * sm(0.08, 0.205, cur.pitch) * (1 - sm(0.205, 1.0, cur.pitch)), cp = Math.cos(pt), sp = Math.sin(pt);
+    // 高さ: 路面電車は架線柱の頭（レール面から 8.6m）より上、在来線・新幹線も架線と梁（6.6m・7.2m）より上
+    let back = d * cp, high = 2 + d * sp + ((!V.jr ? 9.7 : hs ? 12 : 9.4) - 2 - base * Math.tan(DEF.pitch)) * (1 - steep) * Math.min(1, cur.dist / DEF.dist);
+    // 角度を下げて近寄せても、車体・パンタグラフの中に入らない高さ（屋根の下では need が LOW まで下げる）。路面電車は、最後尾より後ろなら低い所まで下げてよい
+    { const min = V.jr ? 5.7 : 2.6 + 2.8 * (1 - sm(len, len + 4, back)); if(high < min) high += (min - high) * fol; }
+    const back0 = back;
+    if(fol > 0){ const lead = Math.min(60, S.speed / 3.6 * 0.8), w = need(back, high, lead, hs);
+      const h_ = dt || 0.016, k = 1 - Math.exp(-h_ * (w < low.h ? 5 : 1.6)); if(!low.on || Math.abs(S.pos - low.pos) > 60){ low.on = true; low.h = w; low.b = 0; } else if(low.full && w >= high) low.h = w; else low.h += (w - low.h) * k; low.pos = S.pos;
+      const h1 = Math.min(low.h, high); let b = back;
+      if(h1 < high){ const q = sm(0, 1, Math.max(0, Math.min(1, (h1 - LOW) / Math.max(0.5, high - LOW)))), bl = Math.min(back, hs ? 20 : 12); b = bl + (back - bl) * q;   // 低い時は先頭に寄せる
+        const ok = (x) => capOf(back, x) - 0.4 >= h1; if(!ok(b)) for(let k = 1; k < back; k++){ if(b + k <= back && ok(b + k)){ b += k; break; } if(b - k >= bl && ok(b - k)){ b -= k; break; } } }   // 下り切る前に屋根の中へ入らない・上がり始めに屋根の中へ戻らない
+      if(low.b === 0 || (low.full && h1 >= high)) low.b = b; low.b += Math.max(-h_ * 25, Math.min(h_ * 25, (b - low.b) * (1 - Math.exp(-h_ * 4)))); if(Math.abs(b - low.b) > 60) low.b = b;
+      low.full = w >= high && h1 > high - 0.05 && Math.abs(b - low.b) < 0.5;   // 上がり切っている間は、角度・距離の操作にそのまま付いて行く
+      let h2 = h1; const cap = capOf(back, low.b) - 0.35; if(h2 > cap) h2 = Math.max(LOW - 0.25, cap);
+      back += (low.b - back) * fol; high += (h2 - high) * fol; }
+    else { low.on = false; low.b = 0; }
+    // 見る点: 先頭のすぐ前。上から見る時は先頭より少し後ろ（車体が字幕・下の案内より上に入る）
+    const hp = pointAt(S.pos + 4 * (1 - steep) - d * 0.15 * steep), tx = hp.x, ty = hp.y + 2, tz = hp.z;
+    const hd = Math.atan2(t.x, t.z) + Math.PI + cur.yaw, q = pointAt(S.pos), ox = q.x + Math.sin(hd) * back, oz = q.z + Math.cos(hd) * back;
+    if(fol > 0){ const r = pointAt(S.pos - back); if(V.jr && high < 8){ const u = tangentAt(S.pos - back), k = 0.45 * (1 - sm(6.6, 8, high)); r.x -= u.z * k; r.z += u.x * k; }   // 低い時は架線（線路の真上 5.1m）が目の前に来ないよう、横へ 45cm よける
+      camera.position.set(ox + (r.x - ox) * fol, q.y + (r.y - q.y) * fol + high, oz + (r.z - oz) * fol); }
+    else camera.position.set(ox, q.y + high, oz);
+    if(steep > 0) camera.position.add(_o.set(hp.x - q.x, hp.y - q.y, hp.z - q.z).multiplyScalar(steep));
+    if(fol < 1){ const c = camera.position; let g = NaN; try { g = Car.hAt(c.x, c.z, c.y); if(g !== g) g = Outer.h(c.x, c.z); } catch(e){} 
+      const h_ = dt || 0.016, cov = fol > 0 && capOf(back0, low.b) < 99, w = g + 1.5 > c.y && !cov ? (g + 1.5 - c.y) * Math.min(1, (1 - fol) * 3) : 0;   // 回り込んだ先の地面より下に入らない（跨線橋の下では、橋の上の面を地面とみなさない）
+      lift += Math.max(-h_ * 6, Math.min(fol > 0 ? h_ * 6 : 99, w - lift)); c.y += lift; } else lift = 0;
+    if(cp < 0.05) camera.up.set(t.x, 0, t.z);   // ほぼ真上: 進む向きを画面の上に
     camera.lookAt(tx, ty, tz);
   }
-  return { place, reset, C };
+  // v329: 線路の上の空き。LOW = 低い時のカメラの高さ（レール面から。架線より下・車体の屋根より上）
+  const LOW = 4.65, low = { on: false, h: 0, b: 0, pos: 0, full: false }, _o = new THREE.Vector3();
+  let lift = 0;
+  function capAt(s, hs){ const a = pointAt(s - 1), b = pointAt(s + 1), L = Math.hypot(b.x - a.x, b.z - a.z) || 1; let c = 99;
+    try { c = RailEnv.over((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, (b.x - a.x) / L, (b.z - a.z) / L); if(VEH().jr && JR.playerTun(s)) c = Math.min(c, hs ? 6.6 : 5.0); } catch(e){}
+    return c; }
+  // カメラ（先頭の back m 後ろ・高さ high）から先頭までの間に屋根があれば、その下を見通せる高さを返す。lead = 列車が lead m 進むまでの間も見通せるように
+  const CS_ = 1.5, caps = [];
+  const capOf = (back, x) => { const i = Math.round((back + 3 - x) / CS_); let c = 99; for(let k = i - 1; k <= i + 1; k++) if(caps[k] < c) c = caps[k]; return c; };   // need で調べた空き（短い物を除いた後）の、先頭から x m 後ろの前後 2m
+  function need(back, high, lead, hs){ const s0 = S.pos - back - 3, n = Math.ceil((back + 8 + lead) / CS_), ht = 3.2; let any = false, h = high;
+    for(let i = 0; i <= n; i++){ const c = capAt(s0 + i * CS_, hs); caps[i] = c < high + 1.5 ? c : 99; if(caps[i] < 99) any = true; } if(!any) return high;
+    for(let i = 0; i <= n; i++) if(caps[i] < 99 && !(i > 0 && caps[i - 1] < 99)){ let j = i; while(j < n && caps[j + 1] < 99) j++; if(j - i < 2 && i > 0 && j < n){ for(let k = i; k <= j; k++) caps[k] = 99; } i = j; }   // 3m より短い物（門・梁）は数えない
+    for(const adv of lead > 2 ? [0, lead * 0.5, lead] : [0]) for(let i = 0; i <= n; i++){ if(caps[i] >= 99) continue; const f = (i * CS_ - 3 - adv) / (back + 5); if(f < -0.12 || f > 1) continue; const q = Math.max(0, Math.min(0.96, f)); h = Math.min(h, Math.max(LOW, (Math.max(LOW, caps[i] - 0.6) - ht * q) / (1 - q))); }
+    return h; }
+  return { place, reset, C, need, capAt, low };
 })();
 window.__RailCam = RailCam;
 
