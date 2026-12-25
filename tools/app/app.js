@@ -18980,7 +18980,7 @@ const Car = (() => {
   const taxiL = { g: null, face: [], on: false, tex: {} };
   const lampTex = (txt, col) => canvasTex(128, 64, (g, w, h) => { g.fillStyle = col; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 5; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = "#fff"; g.font = "bold 42px 'Hiragino Sans','Noto Sans JP',sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, w / 2, h / 2 + 2); });
   function setTaxi(mode, col){
-    if(!mode){ if(taxiL.g) taxiL.g.visible = false; taxiL.on = false; ownKind = "sedan"; return; }   // 白い車へは、次に車を使う時（beginCar）に替える
+    if(!mode){ if(taxiL.g) taxiL.g.visible = false; taxiL.on = false; ownKind = "sedan"; if(C.active && hiU && hiU === OWN.taxi) setTimeout(() => { if(C.active && !taxiL.on && ownKind === "sedan") ownCar(); }, 700); return; }   // 白い車へは、結果の画面が出てから（自由に走る時のため）か、次に車を使う時（beginCar）に替える
     if(!taxiL.g){ const g = new THREE.Group();
       for(const sg of [1, -1]){ const f = new THREE.Mesh(new THREE.PlaneGeometry(0.385, 0.125), new THREE.MeshBasicMaterial({ color: 0xffffff })); f.position.z = 0.0665 * sg; if(sg < 0) f.rotation.y = Math.PI; g.add(f); taxiL.face.push(f); }
       g.position.set(0, 1.885, 0); body.add(g); taxiL.g = g; }   // v338: タクシーの車体の屋根の行灯（灯の箱）に、状態の文字の面を重ねる
@@ -21139,9 +21139,10 @@ Heli.bindUI();
 function beginCar(){
   MWT.reset();   leaveJR(); Clock.reset(); S.mode="car"; S.running=false; $("menu").style.display="none"; $("ui").classList.remove("on"); $("carui").classList.add("on");
   Quest.end(); Nav.clear(); const truck = S.cveh==="truck", bike = S.cveh==="bike", mission = S.play==="mission" && Quest.def(Quest.sel.car);
+  if(TRUCK && TRUCK.userData.hiU && TRUCK.userData.hiU.dispose){ const old = TRUCK; Car.setProfile("sedan"); old.userData.hiU.dispose(); }   // v338: 前のトラックの絵と形を片付ける
   if(truck){ TRUCK = makeTruck(); Car.setProfile("truck", TRUCK); Car.C.onDriverView = truckDV; }
   else if(bike){ TRUCK = null; const bk = makeBike(); if(mission && mission.id === "bike_courier") bk.userData.setCargo(true); Car.setProfile("bike", bk); Car.C.onDriverView = null; }   // バイク便は後ろにリアボックス   // v41.19: バイク
-  else { TRUCK = null; Car.setProfile("sedan"); Car.ownCar(mission && mission.shift ? "taxi" : "sedan"); Car.C.onDriverView = null; }
+  else { TRUCK = null; Car.setProfile("sedan"); Car.ownCar(mission && (mission.shift || mission.id === "car_taxi") ? "taxi" : "sedan"); Car.C.onDriverView = null; }
   $("car-mode-lbl").textContent = mission ? mission.name : truck ? "トラックで自由に走る" : bike ? "バイクで自由に走る" : "車で自由に走る"; $("busui").classList.remove("on");
   setupRoute("higashi", true); S.pos=S.cum[0]+60;
   Snd.init(); Snd.hush(); placeCar();
@@ -25231,7 +25232,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
   const say = (txt, urgent) => { try{ Nav.Voice.say(txt, urgent); }catch(e){} };
 
   /* ---- 車の見た目（黄色い車体・屋根の行灯） ---- */
-  const LAMP = { "空車": "#18a05a", "迎車": "#e08a12", "賃走": "#d8352a" };
+  const LAMP = { "支払": "#3a62a0", "空車": "#18a05a", "迎車": "#e08a12", "賃走": "#d8352a" };
   const lamp = (m) => { try{ Car.setTaxi(m, LAMP[m]); }catch(e){} };
 
   /* ---- 乗り場 ---- */
@@ -25423,7 +25424,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
       '<div class="r"><span>運賃' + (R.night ? "（深夜早朝 2 割増）" : "") + "</span><span>" + yen(fare) + "</span></div>" +
       (fee ? '<div class="r"><span>迎車料金</span><span>' + yen(fee) + "</span></div>" : "") + (tip ? '<div class="r"><span>おつりはいらない</span><span>+' + yen(tip) + "</span></div>" : "") + (sightTip ? '<div class="r"><span>観光チップ（名所 ' + R.sights + ' か所）</span><span>+' + yen(sightTip) + "</span></div>" : "") + (tourTip ? '<div class="r"><span>観光案内のお礼</span><span>+' + yen(tourTip) + "</span></div>" : "") +
       '<div class="r tot"><span>合計</span><span>' + yen(base + tip + sightTip + tourTip) + '</span></div><div class="cm">「' + cm + "」</div>";
-    rc.classList.add("on"); T.payT = 3.4; T.paid = base; T.paidNight = R.night; T.st = "pay"; T.hold = 0; markerOff(); Nav.clear("auto"); lamp("空車"); Snd.blip("done");
+    rc.classList.add("on"); T.payT = 3.4; T.paid = base; T.paidNight = R.night; T.st = "pay"; T.hold = 0; markerOff(); Nav.clear("auto"); lamp("支払"); Snd.blip("done");
     // お客さんが降りて歩いていく
     const C = Car.C, lx = Math.cos(C.yaw), lz = -Math.sin(C.yaw);
     for(let k = 0; k < R.n; k++){ const p = person(R.dest.name.length * 3 + k * 5); const x0 = C.x + lx * 1.9 + Math.sin(C.yaw) * (-0.8 + k * 0.6), z0 = C.z + lz * 1.9 + Math.cos(C.yaw) * (-0.8 + k * 0.6); p.position.set(x0, Car.hAt(x0, z0), z0); p.rotation.y = Math.atan2(lx, lz); grp.add(p); T.walkers.push({ m: p, vx: lx * 1.3, vz: lz * 1.3, t: 5 }); }
@@ -25493,7 +25494,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
     for(let i = T.walkers.length - 1; i >= 0; i--){ const w = T.walkers[i]; w.t -= dt; w.m.position.x += w.vx * dt; w.m.position.z += w.vz * dt; w.m.position.y = Car.hAt(w.m.position.x, w.m.position.z); if(w.t <= 0){ grp.remove(w.m); T.walkers.splice(i, 1); } }
     if(mk && mk.g.visible){ const k = performance.now() / 1000, p = 0.6 + 0.4 * Math.sin(k * 3.2); mk.beam.material.opacity = 0.28 + 0.2 * p; mk.ring.material.opacity = 0.6 + 0.35 * p; }
     if(T.st === "ride" && T.ride){ const R = T.ride; R.dist += m.v * dt; T.full += m.v * dt; if(m.v < FARE.slowV) R.slowT += dt; } else T.empty += m.v * dt;
-    if(T.st === "pay"){ T.payT -= dt; if(T.payT <= 0){ T.st = "cruise"; $e("txrc").classList.remove("on"); } }
+    if(T.st === "pay"){ T.payT -= dt; if(T.payT <= 0){ T.st = "cruise"; lamp("空車"); $e("txrc").classList.remove("on"); } }
     // 依頼の受付
     if(T.offer){ T.offer.left -= dt; $e("txc-bar").style.width = Math.max(0, T.offer.left / 20 * 100) + "%"; if(T.offer.left <= 0){ closeOffer(); T.passed++; T.nextCall = T.t + 20 + rnd() * 40; toast("依頼は他の車へ回りました", ""); } }
     else if(T.st === "cruise" && T.t >= T.nextCall && !T.offer){ if(T.t < 5) T.nextCall = T.t + 5; else { offerCall(); if(!T.offer) T.nextCall = T.t + 15; else T.nextCall = T.t + 30 + rnd() * 50 / Math.max(0.6, tf(hr())); } }
@@ -26005,7 +26006,7 @@ const Quest = (() => {
       if(gen.park && d.mode === "car") buildPark(gen.park);
       for(const s of d.stops) if(s.prop) buildDropProp(s.prop);
     }
-    Q.def = d; Q.on = true; Q.done = false; Q.i = 0; Q.t = 0; Q.hold = 0; Q.loaded = false; Q.hits = 0; Q.lastHit = false; Q.comfortT = 0; Q.speedT = 0; Q.tdSeen = Heli.H.tdT || 0; Q.log = [];
+    Q.def = d; Q.on = true; Q.done = false; Q.i = 0; Q.t = 0; Q.hold = 0; Q.loaded = false; Q.hits = 0; Q.lastHit = false; Q.comfortT = 0; Q.speedT = 0; Q.tdSeen = Heli.H.tdT || 0; Q.log = []; Q.txR = null; if(d.id === "car_taxi") Car.setTaxi("迎車", "#e08a12");   // v338: タクシー送迎もタクシーの車で
     Q.pen = { time: 0, hit: 0, hard: 0, comfort: 0, speed: 0, red: 0 }; Q.bonus = { soft: 0, pin: 0 };
     const heli = d.mode === "heli", m = me();
     // 地点を解決（車: 道路へ吸着・高さ。ヘリ: 地面の高さ・輪の向き）
@@ -26040,8 +26041,8 @@ const Quest = (() => {
   /* ---- 毎フレーム ---- */
   function nextStop(){
     const s = Q.stops[Q.i], i = Q.i;
-    if(s.kind === "load"){ Q.loaded = true; setPod(heliMode(), Q.def.pod); toast(s.name + " — " + s.verb + "。次は「" + (Q.stops[i + 1] ? Q.stops[i + 1].name : "") + "」へ", "load"); }
-    else if(s.kind === "drop"){ const more = Q.stops[i + 1] && Q.stops[i + 1].kind === "drop"; if(!more){ Q.loaded = false; setPod(false); }
+    if(s.kind === "load"){ Q.loaded = true; if(Q.def.id === "car_taxi"){ const h = (S.clock / 3600) % 24; Q.txR = { dist: 0, slowT: 0, fee: 0, night: h >= 22 || h < 5, n: 1, t0: Q.i + 2.3 }; Car.setTaxi("賃走", "#d8352a"); } setPod(heliMode(), Q.def.pod); toast(s.name + " — " + s.verb + "。次は「" + (Q.stops[i + 1] ? Q.stops[i + 1].name : "") + "」へ", "load"); }
+    else if(s.kind === "drop"){ const more = Q.stops[i + 1] && Q.stops[i + 1].kind === "drop"; if(!more){ Q.loaded = false; setPod(false); if(Q.def.id === "car_taxi"){ Q.txR = null; Car.setTaxi(Q.stops[i + 1] ? "迎車" : "空車", Q.stops[i + 1] ? "#e08a12" : "#18a05a"); } }
       toast(s.name + " に" + s.verb + "（" + (i + 1) + "/" + Q.stops.length + "）", "good"); }
     else toast(s.name + " 通過（" + (i + 1) + "/" + Q.stops.length + "）", "good");
     Q.i++; Q.hold = 0;
@@ -26073,6 +26074,7 @@ const Quest = (() => {
     if(Q.done) return;
     // ---- 減点・加点 ----
     if(m.hit && !Q.lastHit){ Q.pen.hit += 30; Q.hits++; toast("衝突 −30 点", "bad"); } Q.lastHit = m.hit;
+    if(Q.txR){ Q.txR.dist += m.v * dt; if(m.v < Taxi.FARE.slowV) Q.txR.slowT += dt; }
     if(Q.t > Q.parT) Q.pen.time = Math.min(300, (Q.t - Q.parT) * 1.2);
     if(heli){
       const H = Heli.H;

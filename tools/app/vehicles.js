@@ -777,7 +777,8 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       if(jjj <= nF - 2) return (Q) => clipQuad(B, Q, [gz[i], gz[i + 1]], [FSn[ja], FSn[jb]], winP, false);       // 側面（窓の段）
       if(jjj <= nF) return "paint";                                           // 窓の上の縁・ピラー・屋根の縁
       // 屋根の面: フロントガラス・リアガラス・屋根
-      if(zm > g.zr1 + 0.03 && zm < g.z0 - 0.03) return "glass";
+      const mF = B.hi ? 0.03 / Math.hypot(1, (P.yR(g.z0) - P.yR(g.zr1)) / (g.z0 - g.zr1)) : 0.03;      // 近くで見る車: 立った前の窓では、縁の幅を窓の面に沿って測る
+      if(zm > g.zr1 + mF && zm < g.z0 - mF) return "glass";
       { const mg = Math.min(0.03, (g.zr2 - g.z1) * 0.2); if(zm < g.zr2 - mg && zm > g.z1 + mg) return "glass"; }      // v94b: ほぼ垂直の後ろの窓（箱形の車）も作る
       return "paint";
     }, false, false);
