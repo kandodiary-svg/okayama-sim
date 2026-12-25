@@ -169,7 +169,7 @@ const Life = (() => {
   function lotFind(h,I,ox,oz,rmax){return drainBootSteps(lotFindSteps(h,I,ox,oz,rmax));}
   function* lotFindSteps(h, I, ox, oz, rmax){ ox = ox ?? h.cx; oz = oz ?? h.cz; rmax = rmax || 240;
     const W = Walk.life, tram = (x, z) => typeof nearTramTrack === "function" && nearTramTrack(x, z);
-    const okIn = (x, z, h0) => { if(!Car.inG(x, z) || Car.pedestrianSurface(x, z) === 9 || Car.kindAt(x, z) === 1 || tram(x, z)) return false; const y = Car.hAt(x, z); return Math.abs(y - h0) < 0.7 && W.usable(x, z, y); };
+    const okIn = (x, z, h0) => { if(!Car.inG(x, z) || Car.pedestrianSurface(x, z) === 9 || Car.kindAt(x, z) === 1 || RoadMap.m1(x, z) || tram(x, z)) return false; const y = Car.hAt(x, z); return Math.abs(y - h0) < 0.7 && W.usable(x, z, y); };
     const road = (x, z) => Car.inG(x, z) && Car.kindAt(x, z) === 1;
     const tryAt = (cx, cz, th, zf) => { const c = Math.cos(th), s = Math.sin(th);
       // 道に面していない候補は建物の衝突判定の前に除く。同じ二条件を満たす最初の候補を選ぶ。
@@ -186,7 +186,7 @@ const Life = (() => {
   function extLot(h){return drainBootSteps(extLotSteps(h));}
   function* extLotSteps(h){ if(!h || !HOME_EXT[h.id]) return null; if(P && P.lotsV !== 2){ P.lots = {}; P.lotsV = 2; }
     if(h._lot !== undefined){ if(h._lot && h._lot.town) h.town = h._lot.town; return h._lot; }
-    const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; return (h._lot = TownKit.home(c)); }
+    const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; try { const y = Car.G && Car.hAt(c.x, c.z); if(y === y && Math.abs(y - c.y) < 1.5) c.y = +y.toFixed(2); } catch(e){} return (h._lot = TownKit.home(c)); }   // 地面の高さが変わった版でも、建てた家が浮いたり沈んだりしないよう今の高さに合わせる
     if(!Car.G) return null;   // 道路の地図がまだ（あとでもう一度探す）
     const I = EXT[HOME_EXT[h.id].m]; let r = null;
     if(!h.lv){ const st = nearStops(h.cx, h.cz).filter(s => Number.isFinite(s.x) && s.d < 900); for(const s of st.slice(0, 3)){ r = yield* lotFindSteps(h, I, s.x, s.z, 170); if(r){ r.st = s.kind + s.name; break; } } }
@@ -1231,14 +1231,16 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       for(const q of B){ const p = q._bp; qn.setFromAxisAngle(up, p.yw + Math.PI); m.compose(new THREE.Vector3(p.x, p.y + 0.04, p.z), qn, one); for(const im of [ib, ic, il, is, ip, is2, it, iL]) im.setMatrixAt(n, m); n++; }
       const g = new THREE.Group(); g.name = "lifePostBox"; for(const im of [ib, ic, il, is, ip, is2, it, iL]){ im.count = n; im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; g.add(im); } scene.add(g); postBoxG = g; if(old){ scene.remove(old); old.traverse(o => { if(o.isInstancedMesh && o.dispose) o.dispose(); }); }   /* 新しい並びができてから古いのを外す */ } catch(e){ console.warn("post box", e); if(postBoxG){ try { scene.remove(postBoxG); } catch(_){} postBoxG = null; } for(const q of (SHOPS || [])) if(q.kind === "post") q._bp = undefined; postBoxDone = false; if(++postBoxErr > 5) postBoxDone = true; } }
   const atBox = (s) => !!(s && s._bp && Walk.where && Math.hypot(s._bp.x - Walk.where.x, s._bp.z - Walk.where.z) < 1.6);   // ポストのそばにいる時だけ、ポストに出せる
-  function shrineMark(){ try { const s = (SPOTS || []).find(q => q.kind === "shrine"); if(!s || shrineG) return; const p = carSpot(s.x, s.z); if(!p) return;
-      const yaw = Math.atan2(s.x - p.x, s.z - p.z), y = Car.hAt(p.x, p.z), g = new THREE.Group(), red = shrineRed = new THREE.MeshStandardMaterial({ color:0xc8361e, roughness:0.6, emissive:0x000000 }), blk = new THREE.MeshStandardMaterial({ color:0x1d1b1a, roughness:0.7 });
+  function shrineMark(){ try { const s = (SPOTS || []).find(q => q.kind === "shrine"); if(!s || shrineG) return; const F = ShrineKit.front(s.x, s.z, 40, "岡山神社"); let p = null;
+      if(F){ let d = 6; for(; d < 70; d += 0.5) if(Car.pedestrianSurface(F.x + F.fx * d, F.z + F.fz * d) === 1) break; d = d < 70 ? d - 2.5 : 14; p = { x: F.x + F.fx * d, z: F.z + F.fz * d }; }   // 鳥居は拝殿の正面、参道の道側の端に
+      else p = carSpot(s.x, s.z); if(!p) return;
+      const yaw = F ? Math.atan2(-F.fx, -F.fz) : Math.atan2(s.x - p.x, s.z - p.z), y = Car.hAt(p.x, p.z), g = new THREE.Group(), red = shrineRed = new THREE.MeshStandardMaterial({ color:0xc8361e, roughness:0.6, emissive:0x000000 }), blk = new THREE.MeshStandardMaterial({ color:0x1d1b1a, roughness:0.7 });
       for(const sx of [-1.35, 1.35]){ const c = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.3, 12), red); c.position.set(sx, 1.65, 0); g.add(c); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12), blk); b.position.set(sx, 0.15, 0); g.add(b); }
       const ka = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.22, 0.42), blk); ka.position.set(0, 3.42, 0); g.add(ka); const sh = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.2, 0.34), red); sh.position.set(0, 3.22, 0); g.add(sh);
       const nu = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.2), red); nu.position.set(0, 2.55, 0); g.add(nu);
       const cv = document.createElement("canvas"); cv.width = 64; cv.height = 160; const q = cv.getContext("2d"); q.fillStyle = "#1d1b1a"; q.fillRect(0, 0, 64, 160); q.strokeStyle = "#d8b24a"; q.lineWidth = 4; q.strokeRect(4, 4, 56, 152); q.fillStyle = "#f2e6c4"; q.font = "bold 34px sans-serif"; q.textAlign = "center"; ["岡", "山", "神", "社"].forEach((c, i) => q.fillText(c, 32, 40 + i * 34));
       const gk = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.62), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(cv) })); gk.position.set(0, 2.66, 0.14); g.add(gk);
-      g.position.set(p.x, y, p.z); g.rotation.y = yaw + Math.PI; g.name = "lifeShrine"; scene.add(g); shrineG = g; boxGlowV = -1; boxGlow(); s.x = p.x; s.z = p.z; s.r = 7; } catch(e){ console.warn("shrine mark", e); } }
+      g.position.set(p.x, y, p.z); g.rotation.y = yaw + Math.PI; g.name = "lifeShrine"; if(F) g.scale.setScalar(1.45); scene.add(g); shrineG = g; boxGlowV = -1; boxGlow(); if(F){ s.x = F.x + F.fx * 1.6; s.z = F.z + F.fz * 1.6; } else { s.x = p.x; s.z = p.z; } s.r = 7; } catch(e){ console.warn("shrine mark", e); } }
   const OMIKUJI = [["大吉", 16, "願い事はかなう。新しいことを始めるのによい年。"], ["吉", 34, "落ち着いて進めば、よい知らせがある。"], ["中吉", 15, "人の助けで運がひらける。"], ["小吉", 12, "小さなことを大切に。"], ["末吉", 13, "あせらず待てば、のちによくなる。"], ["凶", 10, "今は控えめに。ていねいに過ごせば運は上向く。"]];
   function shrinePanel(s){ const md = mdNow(), hatsu = inMd(md, 101, 107);
     let h = '<div class="ls-h"><b>' + esc(s.name) + "</b><button type=\"button\" data-x>閉じる</button></div><small>" + (hatsu ? "初詣の参拝の人でにぎわっています。" : "岡山城の近くの神社です。") + "お金の額はシミュレーター用の目安です。</small>";
@@ -1869,7 +1871,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const carOf = (id) => CARS.find(c => c.id === id);
   let carG = null, carKey = "";
   // 車を止められる場所: 人の歩ける地面（車道や線路ではない所）で、車の四すみも地面の上
-  function carSpot(x, z, avoid){ const W = Walk.life; const ok = (qx, qz) => Car.inG(qx, qz) && Car.pedestrianSurface(qx, qz) !== 9 && W.usable(qx, qz, Car.hAt(qx, qz)) && !(typeof nearTramTrack === "function" && nearTramTrack(qx, qz));
+  function carSpot(x, z, avoid){ return carSpot1(x, z, avoid, true) || carSpot1(x, z, avoid, false); }   // まず車道の外、無ければ前と同じ探し方
+  function carSpot1(x, z, avoid, offRoad){ const W = Walk.life; const ok = (qx, qz) => Car.inG(qx, qz) && Car.pedestrianSurface(qx, qz) !== 9 && (!offRoad || (Car.kindAt(qx, qz) !== 1 && !RoadMap.m1(qx, qz))) && W.usable(qx, qz, Car.hAt(qx, qz)) && !(typeof nearTramTrack === "function" && nearTramTrack(qx, qz));
     let best = null;
     for(let r = 3; r <= 24 && !best; r += 1.5) for(let a = 0; a < 16; a++){ const an = a / 16 * Math.PI * 2, cx = x + Math.sin(an) * r, cz = z + Math.cos(an) * r; if(avoid && Math.hypot(cx - avoid.x, cz - avoid.z) < 2.6) continue;
       for(const yaw of [an + Math.PI / 2, an]){ const fx = Math.sin(yaw), fz = Math.cos(yaw), L = 2.4, Wd = 1.0;
