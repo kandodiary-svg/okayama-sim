@@ -181,7 +181,17 @@ def kit(job):
         for f in (60, 40, 28, 20, 14, 10):
             if sum(len(I) // 3 for I in lows) < 1.3 * goal: break
             lows = [cluster(r[1], r[2], r[3], I, big / f, 16) for r, I in zip(sol, lows)]
-        lows = budget([(r[1], I) for r, I in zip(sol, lows)], goal * 1.5); lows = {id(r): I for r, I in zip(sol, lows)}
+        lows = budget([(r[1], I) for r, I in zip(sol, lows)], goal * 1.5)
+        # 脚・柱: 遠く用で消えて物が宙に浮かないよう、縦に長いまとまり・地面に着くまとまりが抜けていたら、粗くして戻す
+        Hh = ext[1]; y0 = sh[1] + lo[1]; low = np.concatenate([r[1][I] for r, I in zip(sol, lows)] or [np.zeros((0, 3))])
+        for q, r in enumerate(sol if big < 25 and Hh > .3 else []):
+            if not len(r[6]): continue
+            C = comps(r[1], r[6]); a, b = boxes(r[1], r[6], C); T = r[6].reshape(-1, 3); add = []
+            for c in np.where(((b[:, 1] - a[:, 1]) > .4 * Hh) | ((a[:, 1] < y0 + .06 * Hh) & ((b[:, 1] - a[:, 1]) > .2 * Hh)))[0]:
+                m_ = ((low >= a[c] - .03) & (low <= b[c] + .03)).all(1); h_ = np.ptp(low[m_][:, 1]) if m_.any() else 0
+                if h_ < .6 * (b[c] - a[c])[1]: add.append(simp(r[1], r[2], r[3], T[C == c].ravel(), 10, .05))
+            if add and len(add) <= 24: lows[q] = np.concatenate([lows[q], *add]).astype(int)
+        lows = {id(r): I for r, I in zip(sol, lows)}
         for r in S1:
             m, P, N, U, I, C, Ih, leaf = r; Pl = P
             if leaf: Il, Pl = leaves(P, N, U, I, C, max(int(goal * len(I) / 3 / T0), 60 if big < 3 else 220))
