@@ -225,7 +225,7 @@ def pack(L, W, pad):
 def bedding():
     """花壇（自作）: 石の縁 3.2 × 1.5m・幅 0.13・高さ 0.17（傾いた地面のために 0.2m 下まで）と、土の面。縁の絵は素材の stone-granite-flamed-slab（CC0）の 1 段分"""
     K = Image.open(HERE + '/src_kerb.png').convert('RGB'); L, D, w, h, g = 1.6, .75, .13, .17, .2; st = Image.new('RGB', (640, 74)); [st.paste(K.resize((160, 74)), (x, 0)) for x in range(0, 640, 160)]
-    R = np.random.RandomState(7); a = sum(np.kron(R.rand(140 // k + 1, 300 // k + 1), np.ones((k, k)))[:140, :300] * v for k, v in ((1, .3), (2, .3), (4, .25), (10, .15))); so = Image.fromarray(np.clip(np.array([84, 62, 44]) * (.55 + .9 * a[..., None]), 0, 255).astype(np.uint8))
+    R = np.random.RandomState(7); a = sum(np.kron(R.rand(140 // k + 1, 300 // k + 1), np.ones((k, k)))[:140, :300] * v for k, v in ((1, .3), (2, .3), (4, .25), (10, .15))); so = Image.fromarray(np.clip(np.array([72, 62, 51]) * (.55 + .9 * a[..., None]), 0, 255).astype(np.uint8))
     ms, mg = [{'kind': 'o', 'im': i, 'glow': 0} for i in (st, so)]; out = []
     def face(m, q, n, uv): out.extend([(m, l, np.array(q, float), np.tile(np.array(n, float), (4, 1)), np.array(uv, float), wind(np.array(q, float), np.tile(np.array(n, float), (4, 1)), np.array([0, 1, 2, 0, 2, 3]))) for l in ('hi', 'lo')])
     for ax, s, A, B in ((0, 1, L, D), (0, -1, L, D), (1, 1, D, L), (1, -1, D, L)):   # A: 辺の半分の長さ、B: 真ん中から外の面まで
