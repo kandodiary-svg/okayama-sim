@@ -186,13 +186,13 @@ const Life = (() => {
   function extLot(h){return drainBootSteps(extLotSteps(h));}
   function* extLotSteps(h){ if(!h || !HOME_EXT[h.id]) return null; if(P && P.lotsV !== 2){ P.lots = {}; P.lotsV = 2; }
     if(h._lot !== undefined){ if(h._lot && h._lot.town) h.town = h._lot.town; return h._lot; }
-    const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; return (h._lot = c); }
+    const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; return (h._lot = TownKit.home(c)); }
     if(!Car.G) return null;   // 道路の地図がまだ（あとでもう一度探す）
     const I = EXT[HOME_EXT[h.id].m]; let r = null;
     if(!h.lv){ const st = nearStops(h.cx, h.cz).filter(s => Number.isFinite(s.x) && s.d < 900); for(const s of st.slice(0, 3)){ r = yield* lotFindSteps(h, I, s.x, s.z, 170); if(r){ r.st = s.kind + s.name; break; } } }
     if(!r) r = yield* lotFindSteps(h, I);
     if(r){ try { const t = Loc.at(r.x, r.z); if(t && t.town) r.town = t.town; } catch(e){} if(r.town) h.town = r.town; }
-    if(P && r) (P.lots = P.lots || {})[h.id] = r; return (h._lot = r); }
+    if(P && r) (P.lots = P.lots || {})[h.id] = r; return (h._lot = TownKit.home(r)); }
   function extDoor(h){return drainBootSteps(extDoorSteps(h));}
   function* extDoorSteps(h){ const X = HOME_EXT[h.id], lot = yield* extLotSteps(h); if(!lot) return null; const I = EXT[X.m], dd = I.doors.find(d => d.unit === X.unit) || I.doors[0];
     const sp = dd.fl > 0 && I.spots[0] ? I.spots[0] : { x:dd.x, z:dd.z, yaw:dd.yaw }, p = L2W(lot, sp.x, sp.z);
