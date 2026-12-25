@@ -90,13 +90,15 @@ def fr(o):   # v323: 敷地が建物だけの時にゲームが隠す、建物�
     o["front"] = 1; return o
 def lot2(x0, x1, z0, z1, zcut, m, rep, name):   # v323: 地面を、建物だけの敷地に入る所（zcut まで）と前の所に分ける
     floor_plane(x0, x1, z0, zcut, 0.02, m, rep, name); fr(floor_plane(x0, x1, zcut, z1, 0.02, m, rep, name + "_f"))
-def decal_img(name, w, crop=False, rot=0):   # v323: CC0 のデカール（看板・シール）を JPEG にする。透明の余白は白で埋める
+def decal_img(name, w, crop=False):   # v323: CC0 のデカール（看板・シール）を JPEG にする。透明の余白は白で埋める
     im = Image.open(os.path.join(K.CC0DIR, "decals", name, name + ".png")).convert("RGBA")
     if crop: im = im.crop(im.getbbox())
     bg = Image.new("RGBA", im.size, (246, 246, 242, 255)); bg.alpha_composite(im); im = bg.convert("RGB")
     im = im.resize((w, max(8, int(w * im.size[1] / im.size[0]))), Image.LANCZOS); p = os.path.join(TEX, "dec_" + name[:40] + ".jpg"); im.save(p, quality=88); K.USED.append("decal/" + name); return p, im.size
 def gomi_station(x, z, ry=0.0):   # v323: ごみ置き場（月・木の朝だけ、ごみの山にかぶせたカラスよけネット。ルールの看板は常に）
     K.kit("town-garbage-bag-pile", "GBN", x, 0.02, z, ry, loose=("CrowNet",), front=True, ratio=0.35, maxtex=256)
+    for (bx, bz, br) in ((-0.62, 1.2, 0.25), (0.05, 1.22, -0.35), (0.62, 1.16, 0.6)):   # ネットからはみ出したごみ袋（ネットと同じ時だけ見える）
+        K.kit("town-garbage-bag-pile", "GB", x + bx, 0.02, z + bz, br, loose=("Bag",), front=True, ratio=0.5, maxtex=256)
     p, (w, h) = decal_img("town-sign-garbage-rules-night-20261016-170006", 192)
     fr(box(0.05, 1.45, 0.05, x, 0.725, z - 0.03, STEEL, 1.0, "gsignpost"))   # 看板はネットの奥の柱に（ry=0 で置く）
     fr(panel(0.36, 0.36 * h / w, x, 1.12, z + 0.005, 0.0, mat("gsign", img=p, rough=0.6), "gsign", bake=True))
@@ -270,7 +272,7 @@ def build_nagaya():
         window(x, 1.4, ZB, 2.4, 1.5, -1)
         K.kit("town-alley-potted-plant-cluster", "PMS", x + 0.85, 0.02, ZF + 0.02, 0.0, ratio=0.2, maxtex=128); K.kit("town-alley-potted-plant-cluster", "PSG", x + 1.45, 0.02, ZF + 0.02, 0.0, ratio=0.2, maxtex=128)
         meters(x + 2.15, 0.02, ZF); ac(x + 1.85, 0.0, ZB, math.pi)
-        K.kit("town-house-service-yard-kit", "LPG", x - 1.88, 0.0, ZB, math.pi, drop=("Chains", "FootRings", "Handwheels", "OutletStub", "ValveNecks", "Valves"), ratio=0.22, maxtex=256); col(x - 2.46, x - 1.3, ZB - 0.7, ZB)   # v323: 裏のプロパンボンベ（2 本）
+        K.kit("town-house-service-yard-kit", "LPG", x - 1.88, 0.0, ZB, math.pi, drop=("Chains", "FootRings", "Handwheels", "OutletStub", "ValveNecks", "Valves", "Pad", "StandPlates", "StandPosts", "StandRails"), ratio=0.22, maxtex=256); col(x - 2.33, x - 1.43, ZB - 0.4, ZB)   # 台は外して壁ぎわに（空き地を探す時に調べる範囲の内側）   # v323: 裏のプロパンボンベ（2 本）
     kw = K.surface("building-roof-tile-kawara-ibushi", 2.12, 512, rough=0.7, relief=0.6)   # 丸い山の陰を焼き込む
     gable(X0, X1, ZB, ZF, H, 1.4, kw, 0.6); gable_wall(X1, ZB, ZF, H, 1.4, wall, 1); gable_wall(X0, ZB, ZF, H, 1.4, wall, -1)
     box(W + 1.4, 0.22, 0.26, 0, H + 1.45, 0, mat("ridge", (0.28, 0.29, 0.3), 0.6), 1.0, "ridge")
@@ -305,19 +307,20 @@ def build_house2():
     floor_plane(X0 - 0.5, X1 + 3.0, ZF, ZF + 1.4, 0.03, CONCG, 2.0, "drive"); fr(floor_plane(X0 - 0.5, X1 + 3.0, ZF + 1.4, ZF + 6.0, 0.03, CONCG, 2.0, "drive_f"))   # v323: 前の所は敷地が狭い時に隠す
     K.kit("town-house-carport-gatepost-kit", "CP2", X0 + 5.55, 0.03, ZF + 1.1, 0.0, colparts=("Posts",), col=lambda p: col(*p), scale=0.96, loose=("RoofPanels",), front=True)   # 屋根の高さ 2.7 m（バルコニーとひさしの下）
     K.kit("town-alley-potted-plant-cluster", "PLB", X0 + 0.55, 0.03, ZF + 0.08, 0.0, ratio=0.2, maxtex=128); K.kit("town-alley-potted-plant-cluster", "PSG", X0 + 3.05, 0.03, ZF + 0.08, 0.0, ratio=0.2, maxtex=128)
-    floor_plane(X1 + 0.2, X1 + 3.0, ZB - 0.6, ZF, 0.03, GRASS, 3.0, "garden")
+    floor_plane(X1 + 0.2, X1 + 2.2, ZB - 0.2, ZF, 0.03, GRASS, 3.0, "garden")
     # v323: 裏のエコキュート（窓と窓の間）、庭の物置、庭の境のブロック塀、玄関の訪問販売お断りのシール
-    K.kit("town-house-service-yard-kit", "HPW", xc - 0.1, 0.03, ZB, math.pi, drop=("HPW_Base", "StubCaps"), ratio=0.35, maxtex=256); col(xc - 0.96, xc + 0.76, ZB - 0.82, ZB)
-    K.kit("town-residential-outdoor-storage-shed", "SH", X1 + 1.7, 0.03, ZB - 0.5, 0.0, drop=("InteriorShelf0", "InteriorShelf1"), ratio=0.6, maxtex=256); col(X1 + 0.92, X1 + 2.48, ZB - 0.5, ZB + 0.3)
-    for k in range(5): K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 2.95, 0.0, ZB + 0.2 + 1.6 * k, math.pi / 2, ratio=1.0, maxtex=256)
-    K.kit("town-concrete-block-wall-kit", "BW6S", X1 + 2.95, 0.0, ZB + 7.8, math.pi / 2, ratio=1.0, maxtex=256)
-    col(X1 + 2.94, X1 + 3.14, ZB - 0.6, ZB + 8.2)
-    for k in range(2): K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 0.8 + 1.6 * k, 0.0, ZB - 0.78, 0.0, ratio=1.0, maxtex=256)
-    col(X1, X1 + 3.2, ZB - 0.8, ZB - 0.6)
+    # 背の高い物は、空き地を探す時に調べる範囲（x ≤ X1+2.3、z ≥ ZB−0.2）の内側に置く
+    K.kit("town-house-service-yard-kit", "HPW", X1, 0.03, ZF - 0.85, math.pi / 2, drop=("HPW_Base", "StubCaps"), ratio=0.35, maxtex=256); col(X1, X1 + 0.82, ZF - 1.7, ZF)   # 横の壁の前（メーターと玄関側の角の間）
+    K.kit("town-residential-outdoor-storage-shed", "SH", X1 + 1.05, 0.03, ZB, 0.0, drop=("InteriorShelf0", "InteriorShelf1"), ratio=0.6, maxtex=256); col(X1 + 0.27, X1 + 1.83, ZB, ZB + 0.8)
+    for k in range(5): K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 2.12, 0.0, ZB + 0.6 + 1.6 * k, math.pi / 2, ratio=1.0, maxtex=256)
+    K.kit("town-concrete-block-wall-kit", "BW6S", X1 + 2.12, 0.0, ZB + 8.2, math.pi / 2, ratio=1.0, maxtex=256)
+    col(X1 + 2.11, X1 + 2.31, ZB - 0.2, ZB + 8.6)
+    K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 0.52, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256); K.kit("town-concrete-block-wall-kit", "BW6S", X1 + 1.72, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256)   # 横の塀の裏の面で止める（重ならない）
+    col(X1 - 0.28, X1 + 2.12, ZB - 0.2, ZB - 0.02)
     p, (w, h) = decal_img("signboard-no-solicitation-sales-refused", 256, crop=True)
     panel(0.2, 0.2 * h / w, X0 + 2.55, 1.45, ZF + 0.07, 0.0, mat("nosol", img=p, rough=0.5), "nosol", bake=True)
     K.kit("town-house-nameplate-intercom-panel", "GP", X0 + 0.2, 0.03, ZF + 5.4, 0.0, front=True, drop=("Nameplate_Artwork",)); col(X0 - 0.05, X0 + 0.45, ZF + 5.35, ZF + 5.85)
-    INFO["gpname"] = {"x": round(X0 + 0.2, 3), "y": round(0.03 + 1.52, 3), "z": round(ZF + 5.4 + 0.27 + 0.004, 3), "w": 0.29, "h": 0.11}   # v323: 門柱の表札（名前はゲームが書く）
+    INFO["gpname"] = {"x": round(X0 + 0.2, 3), "y": round(0.03 + 1.52, 3), "z": round(ZF + 5.4 + 0.27 + 0.004, 3), "w": 0.29, "h": 0.097}   # v323: 門柱の表札（名前はゲームが書く）
     INFO["park"] = [{"x": X0 + 4.4, "z": ZF + 3.4, "yaw": math.pi}, {"x": X0 + 6.7, "z": ZF + 3.4, "yaw": math.pi}]   # v315: カーポートの屋根の下
     INFO["size"] = [round(W + 4.2, 2), round(ZF + 6.2 - ZB + 1.0, 2)]; INFO["zfront"] = round(ZF + 6.0, 2); INFO["zfront0"] = round(ZF + 1.4, 2); INFO["zback"] = round(ZB - 0.9, 2); INFO["xmin"] = round(X0 - 0.6, 2); INFO["xmax"] = round(X1 + 3.2, 2)
     INFO["cams"] = [((0, 3, ZF + 13), (-6, 0)), ((10, 6, ZF + 9), (-12, 45)), ((xc, 3, ZB - 10), (-6, 180)), ((X1 + 8, 3, ZB - 5), (-8, 125))]
