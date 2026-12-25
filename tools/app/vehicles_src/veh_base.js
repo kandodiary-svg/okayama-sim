@@ -903,7 +903,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   function wheelAt(B, q, z, xs, r, tw, sg, dual){
     const seg = q >= 2 ? 28 : q === 1 ? 14 : 8;
     B.wheels.push({ z, xs, r, tw, sg, dual: !!dual, st: B.wstyle || "" });
-    if(B.hi){ const n = 22, b0 = -0.33, b1 = Math.PI + 0.33, R1 = r + 0.075, R0 = r * 0.97, xa = sg * (xs + 0.006), Q = (a, rad) => [xa, r + Math.sin(a) * rad, z + Math.cos(a) * rad];   // v338: 近くで見る車は、アーチの影を裾の高さまでにする（タイヤの下が平らにつぶれて見えないように）
+    if(B.hi){ const n = 22, b0 = -Math.asin(Math.max(-0.6, Math.min(0.45, (r - (B.sill === undefined ? 0.2 : B.sill)) / (r + 0.04)))), b1 = Math.PI - b0, R1 = r + 0.075, R0 = r * 0.97, xa = sg * (xs + 0.006), Q = (a, rad) => [xa, r + Math.sin(a) * rad, z + Math.cos(a) * rad];   // v338: 近くで見る車は、アーチの影を裾の高さまでにする（タイヤの下が平らにつぶれて見えないように）
       for(let i = 0; i < n; i++){ const a = b0 + (b1 - b0) * i / n, b = b0 + (b1 - b0) * (i + 1) / n; B.quadN("dark", Q(a, R0), Q(a, R1), Q(b, R1), Q(b, R0), [sg, 0, 0]); } return; }
     B.disc("dark", r + 0.075, seg + 4, sg * (xs + 0.006), r, z, sg, r * 0.97);       // アーチの影（輪）
     if(B.hi) return;                                                                  // 自分の車は車輪を別の部品（回る・曲がる）として作る
@@ -914,7 +914,8 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   }
   function addWheels(B, S, P, q){
     const W = S.wheels, axles = [W.zf, W.zr, W.zr2].filter((v) => typeof v === "number");
-    for(const z of axles) for(const sg of [1, -1]) wheelAt(B, q, z, P.hw(z) * 1.0, W.r, W.tw, sg, false);
+    const yb = S.yb || [], sill = (z) => { for(let i = 0; i < yb.length - 1; i++) if(z <= yb[i + 1][0]) return yb[i][1] + (yb[i + 1][1] - yb[i][1]) * Math.max(0, (z - yb[i][0]) / (yb[i + 1][0] - yb[i][0])); return yb.length ? yb[yb.length - 1][1] : 0.2; };
+    for(const z of axles) for(const sg of [1, -1]){ B.sill = sill(z); wheelAt(B, q, z, P.hw(z) * 1.0, W.r, W.tw, sg, false); } B.sill = 0.95;
   }
   function addMirrors(B, S, P, q){
     const g = S.gh, m = S.mir || {}, z = m.z !== undefined ? m.z : g.z0 - 0.28;

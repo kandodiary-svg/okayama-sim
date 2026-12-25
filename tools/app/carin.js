@@ -40,7 +40,7 @@ const CarIn = (() => {
     const kit = own && own.kit, C = Car.C, show = kit && C.active && HumanKit.ok && parent.visible; if(!show){ hide(); return; }
     if(!grpH) grpH = HumanKit.group(5, { capNear: 5, hq: true, shadow: false }); grpH._on = true; grpH.begin(); const body = own.body; body.updateWorldMatrix(true, false); const T = kit.T, M = body.matrixWorld;
     if(C.view !== "driver"){ const p = driver(kit.name); if(p) put(M, p.ci, p.x, p.floor, p.z, p.walk, 3.7); }
-    const R = Taxi.T.on && kit.name === "taxi" && Taxi.T.st === "ride" && Taxi.T.ride; if(R){ const H = T.R1; for(let i = 0; i < Math.min(3, R.n || 1); i++){ const sd = Math.round((R.t0 || 0) * 10) % 997 + i * 7.3, ci = HumanKit.pickChar(sd, i === 0 ? { tag: R.tour ? "young" : "suit" } : null); put(M, ci, [H[0], -H[0], 0][i], H[1] - 0.79, H[2], -1, sd); } }
+    const R = Taxi.T.on && kit.name === "taxi" && Taxi.T.st === "ride" && Taxi.T.ride; if(R){ const H = T.R1, D = driver(kit.name); for(let i = 0; i < Math.min(D ? 4 : 3, R.n || 1); i++){ const sd = Math.round((R.t0 || 0) * 10) % 997 + i * 7.3, ci = HumanKit.pickChar(sd, i === 0 ? { tag: R.tour ? "young" : "suit" } : null); if(i === 3) put(M, ci, -D.x, (D.walk < 0 ? D.floor + 0.79 : D.floor + D.seat) - 0.79, D.z, -1, sd); else put(M, ci, [H[0], -H[0], 0][i], H[1] - 0.79, H[2], -1, sd); } }
     grpH.end(); }
   // 運転者 1 人: ハンドルを握り、足をペダルに置いた姿勢（車種ごとに 1 回だけ作る）
   function driver(spec, want){

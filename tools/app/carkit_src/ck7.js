@@ -7,6 +7,6 @@
     if (DONE[name]) return DONE[name]; const T = Object.assign({ yaw: 0 }, TYPES[name]); const X = frame(S, P, T), B = Bld();
     shell(B, X); T.build(B, X); overhead(B, X); stickers(B, X); footrest(B, X); for (const s of [-1, 1]) belt(B, X, s, (T.beltZ === undefined ? (T.seams || S.gh.seams)[1] : T.beltZ) + X.zo - 0.02);
     const E = envOf(X), W = wheel(X.wheel), hubM = panel(T.hub[0], T.hub[1], T.hub[2], T.tilt), colB = Bld(); colB.add(column(X.col), hubM); B.add(colB);
-    const mir = T.noMirror ? null : mirror(X), ped = pedals(X); if (mir && X.charm) { }
+    const mir = T.noMirror ? null : mirror(X), ped = pedals(X);
     return DONE[name] = { T, X, E, B, W, hubM, mir, ped, name };
   }

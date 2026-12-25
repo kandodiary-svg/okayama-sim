@@ -18,6 +18,10 @@
   function shell(B, X) {
     const { P, g, zo, fl, pal, T } = X, { gridMesh, clipQuad } = Veh._u, A = { tri(k, a, b, c, na, nb, nc) { let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, m = nx * na[0] + ny * na[1] + nz * na[2]; if (m < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; } B.put(map[k] || k, { P: [...a, ...b, ...c], N: [...na, ...nb, ...nc], U: [0, 0, 0, 0, 0, 0] }); } };
     const map = { pillarA: K(pal.pil, 6), pillarB: K(pal.pilB || pal.pil, 11), head: K(pal.head, 6), door: K(pal.doorUp, 0) };
+    // 前後の窓のふちの幅: 窓の面に沿って 2.5cm（立った窓で z のまま 3cm 寄せると、高さで 10cm 以上ずれる）
+    const hF = Math.hypot(1, (P.yR(g.z0) - P.yR(g.zr1)) / (g.z0 - g.zr1)), hR = Math.hypot(1, (P.yR(g.zr2) - P.yR(g.z1)) / Math.max(0.02, g.zr2 - g.z1)), mF = 0.012 / hF, mR = 0.012 / hR, zmid = (i) => (P.gz[i] + P.gz[i + 1]) / 2, mg = Math.min(0.03, (g.zr2 - g.z1) * 0.2);
+    // ガラスの範囲は車体（veh_base.js）と同じ決まりで求める（車体のガラスのふちと、車内の穴と黒い枠をそろえる）
+    const isF = (i) => zmid(i) > g.zr1 + 0.03 && zmid(i) < g.z0 - 0.03, isR = (i) => zmid(i) < g.zr2 - mg && zmid(i) > g.z1 + mg, edge = (f) => { let a = null, b = null; for (let i = 0; i < P.gz.length - 1; i++) if (f(i)) { if (a === null) a = P.gz[i]; b = P.gz[i + 1]; } return [a, b]; }, [fa, fb] = edge(isF), [ra, rb] = edge(isR);
     // 窓の段と天井: 車体の形を 3cm 内側に写す（法線は内向き）
     const gz = P.gz, FSn = P.FSn, nF = P.nF, rings = gz.map((zl) => { const h = P.ghH(zl), o = h.map((p) => [p[0], p[1], zl + zo]); for (let k = h.length - 2; k >= 0; k--) o.push([-h[k][0], h[k][1], zl + zo]); return o; }), nc = rings[0].length, Hh = (nc + 1) / 2;
     const G2 = { tri: (k, a, b, c, na, nb, nc) => A.tri(k, a, b, c, na.map((v) => -v), nb.map((v) => -v), nc.map((v) => -v)) };
@@ -25,15 +29,15 @@
     gridMesh(G2, rings, (i, j) => { const left = j < Hh - 1, ja = left ? j : nc - 1 - j, jb = left ? j + 1 : nc - 2 - j, jg = Math.min(ja, jb), zm = (gz[i] + gz[i + 1]) / 2;
       if (jg <= nF - 2) return (Q) => clipQuad(G2, Q, [gz[i], gz[i + 1]], [FSn[ja], FSn[jb]], winI, false, zm < (T.pilRear || -9) ? "pillarB" : "pillarB");
       if (jg <= nF) return zm > g.zr1 - 0.02 ? "pillarA" : "head";
-      if (zm > g.zr1 + 0.03 && zm < g.z0 - 0.03) return null; if (zm < g.zr2 - 0.03 && zm > g.z1 + 0.03) return null; return "head"; }, false, false, -0.030);
+      return isF(i) || isR(i) ? null : "head"; }, false, false, -0.030);
     // ガラスの縁の黒い帯（セラミックの黒ふち）とゴム: 窓の形に沿わせる
     for (const w of P.winPi) if (w.k === "glass") for (const s of [1, -1]) { const pts = [], n = w.pts.length; for (let i = 0; i < n; i++) { const a = w.pts[i], b = w.pts[(i + 1) % n], m = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], (a[1] - b[1]) * 0.45) / 0.14)); for (let k = 0; k < m; k++) pts.push([lerp(a[0], b[0], k / m), lerp(a[1], b[1], k / m)]); }
       const cz = pts.reduce((q, p) => q + p[0], 0) / pts.length, at = (p, f, off) => { const z = cz + (p[0] - cz) * f, t = 0.5 + (p[1] - 0.5) * f, q = X.sideAt(z + zo, t); return [s * (q[0] - off), q[1], z + zo]; };
       const rg = [[1.045, 0.031], [1.035, 0.040], [0.995, 0.040], [0.975, 0.012]].map(([f, off]) => pts.map((p) => at(p, f, off))); skin(B, RUB, rg, { d: [-s, 0, 0] }, true); }
-    // 前後の窓: 内張りと車体の間のすき間をふさぎ、ガラスの縁に黒い帯を付ける
-    for (const [a, b] of [[g.zr1 + 0.03, g.z0 - 0.03], [g.z1 + 0.03, g.zr2 - 0.03]]) { if (T.noRear && b < 0) continue; for (const s of [1, -1]) { const G = []; for (let i = 0; i <= 12; i++) { const z = lerp(a, b, i / 12), h = P.ghH(z), q = h[nF + 1], e = h[nF + 2], u = 0.035 / Math.max(0.05, q[0] - e[0]), dy = (P.yR(z + 0.03) - P.yR(z - 0.03)) / 0.06, l = Math.hypot(1, dy), ny = -1 / l, nz = dy / l, o = (d, x) => [s * (q[0] - x), q[1] + ny * d, z + zo + nz * d]; G.push([o(0.032, 0.004), o(0.018, 0.002), o(0.004, 0.004), [s * lerp(q[0], e[0], u), lerp(q[1], e[1], u) + ny * 0.005, z + zo + nz * 0.005]]); } skin(B, RUB, G, { d: [-s, -0.6, 0] }); }
-      for (const [z, d, dy] of [[a, 1, b > 0 ? 1 : 0], [b, -1, 0]]) { const G = [-1, -0.6, -0.2, 0.2, 0.6, 1].map((u) => { const h = P.ghH(z), dq = 0.040 / Math.hypot(1, (P.yR(b) - P.yR(a)) / (b - a)), h2 = P.ghH(z + d * dq), x = u * h[nF + 1][0], at = (H) => { const k = Math.abs(u) > 0.6 ? 1 : 2; const p = H[nF + k], q = H[nF + k + 1] || p; return lerp(q[1], p[1], clamp((Math.abs(x) - (q[0] || 0)) / Math.max(0.01, p[0] - (q[0] || 0)), 0, 1)); }; return [[x, at(h) - 0.034, z + zo - d * 0.004], [x, at(h) - 0.004, z + zo], [x, at(h2) - 0.005, z + zo + d * dq]]; }); skin(B, RUB, G, { d: [0, -1, d * 0.5] }); } }
-    // 床と、前の足もとの斜めの板
+    // 前後の窓: 内張りと車体の間のすき間をふさぎ（上は天井まで、下は計器盤の奥まで）、ガラスの縁に黒い帯を付ける
+    for (const [a, b] of [[fa + mF, fb - mF], [ra + mR, rb - mR]]) { if (a !== a || (b < 0 && (T.noRear || ra === null))) continue; for (const s of [1, -1]) { const G = []; for (let i = 0; i <= 12; i++) { const z = lerp(a, b, i / 12), h = P.ghH(z), q = h[nF + 1], e = h[nF + 2], u = 0.035 / Math.max(0.05, q[0] - e[0]), dy = (P.yR(z + 0.03) - P.yR(z - 0.03)) / 0.06, l = Math.hypot(1, dy), ny = -1 / l, nz = dy / l, o = (d, x) => [s * (q[0] - x), q[1] + ny * d, z + zo + nz * d]; G.push([o(0.032, 0.004), o(0.018, 0.002), o(0.004, 0.004), [s * lerp(q[0], e[0], u), lerp(q[1], e[1], u) + ny * 0.005, z + zo + nz * 0.005]]); } skin(B, RUB, G, { d: [-s, -0.6, 0] }); }
+      for (const [z, d, dy] of [[a, 1, b > 0 ? 1 : 0], [b, -1, 0]]) { const G = [-1, -0.6, -0.2, 0.2, 0.6, 1].map((u) => { const h = P.ghH(z), dq = 0.040 / Math.hypot(1, (P.yR(b) - P.yR(a)) / (b - a)), h2 = P.ghH(z + d * dq), x = u * h[nF + 1][0], at = (H) => { const k = Math.abs(u) > 0.6 ? 1 : 2; const p = H[nF + k], q = H[nF + k + 1] || p; return lerp(q[1], p[1], clamp((Math.abs(x) - (q[0] || 0)) / Math.max(0.01, p[0] - (q[0] || 0)), 0, 1)); }; const low = b > 0 ? d < 0 : d > 0, y0 = at(h); return [low ? [x * 1.02, y0 - 0.150, z + zo - d * 0.012] : [x, y0 - 0.008, z + zo - d * 0.050], [x, y0 - 0.034, z + zo - d * 0.004], [x, at(h) - 0.004, z + zo], [x, at(h2) - 0.005, z + zo + d * dq]]; }); skin(B, RUB, G, { d: [0, -1, d * 0.5] }); } }
+    // 床と、前の足もとの斜めの板 
     const zs = []; const zF = X.z0 - (T.fire || 0.10), zB = X.z1 + 0.03; for (let z = zB; z < zF - 0.02; z += 0.11) zs.push(z); zs.push(zF); const xs = [-1, -0.86, -0.62, -0.4, -0.22, -0.13, -0.10, 0, 0.10, 0.13, 0.22, 0.4, 0.62, 0.86, 1], tn = T.tunnel || 0, flr = T.floorAt || (() => 0);
     const floor = zs.map((z) => { const w = X.inX(z, fl) - 0.012, up = z > zF - 0.40 ? Math.pow((z - (zF - 0.40)) / 0.40, 1.6) * 0.26 : 0; return xs.map((x) => { const ax = Math.abs(x), px = ax < 0.2 ? x : x * w; return [px, fl + flr(z) + up + (ax < 0.12 ? tn : 0) + (ax > 0.95 ? 0.02 : 0), z]; }); });
     skin(B, K(pal.carpet, 5), floor, { d: [0, 1, 0] });
@@ -51,7 +55,7 @@
     { const z = X.z1 + 0.05, yb = X.beltY(z) + 0.01, w = X.beltX(z), k = K(T.rearPanel || pal.doorLo, 0); const G = [0, 0.25, 0.5, 0.75, 1].map((t) => [-1, -0.7, -0.35, 0, 0.35, 0.7, 1].map((u) => { const y = lerp(fl, yb, t); return [u * X.inX(z, y), y, z - 0.02 * (1 - u * u)]; })); skin(B, k, G, { d: [0, 0, 1] }); }
     // 天井の前後の縁
     if (!T.noHeader) { const w = X.sideAt(X.zr1 + 0.01, 1)[0] * 0.96, k = K(pal.head, 6), row = (z, dn) => Array.from({ length: 13 }, (_, i) => { const x = lerp(-w, w, i / 12); return [x, X.ceil(x, z) - dn, z]; });   // 天井の前の端から前の窓の上の縁まで（天井の丸みに沿わせる）
-      skin(B, k, [row(X.zr1 - 0.045, 0.002), row(X.zr1 - 0.020, 0.012), row(X.zr1 + 0.012, 0.012), row(X.zr1 + 0.040, 0.006)], { d: [0, -1, -0.6] }); }
+      skin(B, k, [row(X.zr1 - 0.045, 0.002), row(X.zr1 - 0.020, 0.012), row(X.zr1 + 0.012 / hF, 0.012), row(Math.max(X.zr1 + 0.045 / hF, fa + zo + 0.022 / hF), 0.006)], { d: [0, -1, -0.6] }); }
   }
   /* ---- 天井まわりの部品: 日よけ・ルームミラー・室内灯・握り ---- */
   function overhead(B, X, o) {
