@@ -798,7 +798,7 @@ const Nav = (() => {
       const ln = mv && mv.lanes && !far && dist < 400 ? mv.lanes : null, lk = ln ? ln.map((q) => q.d + q.ok).join() : ""; if(lk !== lastLn){ lastLn = lk; const e = $("navb-ln"); e.classList.toggle("on", !!ln); e.innerHTML = ln ? ln.map(laneSvg).join("") : ""; e.setAttribute("aria-label", "車線の案内"); }
       // その次の案内（400m 以内に続く時）
       const show2 = nx && mv && !far && nx.d - mv.d1 < 400 && mv.type !== "arrive", nk2 = show2 ? st.mi + "|" + Math.round((nx.d - mv.d1) / 10) : ""; if(nk2 !== lastNx){ lastNx = nk2; $("navb-nx").classList.toggle("on", !!show2); if(show2){ icon(ic2, { type: nx.type, ang: nx.ang }, 56); setT("navb-nd", fmtD(Math.max(10, nx.d - mv.d1))); setT("navb-nn", nx.type === "arrive" ? "で目的地" : (nx.jn ? nx.jn + "を" : "で") + ACT[nx.type][0]); } }
-      const rd = remDist(), rt = remTime(); setH("navb-arr", "<b>" + hhmm((S.clock || 0) + rt) + "</b> 着"); setH("navb-eta", "<b>" + fmtMin(rt) + "</b>"); setH("navb-rem", "<b>" + fmtD(rd) + "</b>");
+      const rd = remDist(), rt = remTime(); setH("navb-arr", "<b>" + hhmm((S.clock || 0) + rt + 30) + "</b> 着"); setH("navb-eta", "<b>" + fmtMin(rt) + "</b>"); setH("navb-rem", "<b>" + fmtD(rd) + "</b>");
     }
     function show(on){ dom(); if(!on){ if(banner.classList.contains("on")){ banner.classList.remove("on"); document.body.classList.remove("nav-on"); } } else { banner.classList.add("on"); document.body.classList.add("nav-on"); lastIc = lastLn = lastNx = ""; } st.dirty = true; }
 
@@ -855,9 +855,9 @@ const Nav = (() => {
         alts = L; cards(); fit(L); rebuild(); };
       NavRoad.load().then(() => setTimeout(run, 20));
     }
-    function cards(){ const c0 = S.clock || 0, n = alts.length; $("navmap-sd").textContent = n > 1 ? "行き方が " + n + " つあります" : "行き方はこの 1 つです（ほかの選び方でも同じ道）";
+    function cards(){ const c0 = S.clock || 0, n = alts.length; $("navmap-sd").textContent = n > 1 ? "行き方が " + n + " つあります" : "短さや広さで選んでも、ほぼ同じ行き方です";
       const T = alts.map((R) => (R.path ? etaFrom(R, 0, st.pace) : R.time) + R.legSL / 6), fast = T.indexOf(Math.min(...T)), near = alts.reduce((b, R, i) => R.total < alts[b].total - 30 ? i : b, 0);
-      $("navmap-r").innerHTML = alts.map((R, i) => { const tn = R.man.filter((m) => m.type !== "arrive" && !m.start).length, tag = i === 0 ? "おすすめ" : i === near ? "距離が短い" : R.mode === "wide" ? "広い道が多い" : KIND[R.mode] || "別の道"; return '<button type="button" data-r="' + i + '" class="' + (i === sel ? "on" : "") + '"><span class="t">' + fmtMin(T[i]) + '</span><span class="k">' + tag + (n > 1 && i === fast && T[i] < Math.max(...T) - 45 && i !== 0 ? "・いちばん早い" : "") + '</span><span class="d">' + fmtD(R.total) + '</span><span class="v">' + esc((R.via && R.via.length ? R.via.join("、") + " を通る。" : "") + hhmm(c0 + T[i]) + " 着、曲がる所 " + tn + "、信号 " + R.sig.length) + "</span></button>"; }).join("");
+      $("navmap-r").innerHTML = alts.map((R, i) => { const tn = R.man.filter((m) => m.type !== "arrive" && !m.start).length, tag = i === 0 ? "おすすめ" : i === near ? "距離が短い" : R.mode === "wide" ? "広い道が多い" : KIND[R.mode] || "別の道"; return '<button type="button" data-r="' + i + '" class="' + (i === sel ? "on" : "") + '"><span class="t">' + fmtMin(T[i]) + '</span><span class="k">' + tag + (n > 1 && i === fast && T[i] < Math.max(...T) - 45 && i !== 0 ? "・いちばん早い" : "") + '</span><span class="d">' + fmtD(R.total) + '</span><span class="v">' + esc((R.via && R.via.length ? R.via.join("、") + " を通る。" : "") + hhmm(c0 + T[i] + 30) + " 着、曲がる所 " + tn + "、信号 " + R.sig.length) + "</span></button>"; }).join("");
       $("navmap-r").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { sel = +b.dataset.r; cards(); redraw(); })); }
     function go(){ if(!pick) return; const R = alts && alts[sel]; setTarget({ x: pick.x, z: pick.z, name: pick.name }, "user", { mode: R && R.mode ? R.mode : "std" }); closeMap(); }
     function mapBind(){
