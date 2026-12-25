@@ -73,7 +73,7 @@
 - m_lobby_s / m_lobby_l / m_corr_s / m_corr_l（.glb・_lm.jpg・.json）: tools/blender/mansion.py で作ったオリジナルのモデル（エントランス・オートロックの操作盤・郵便受け・宅配ボックス・管理事務室・ラウンジ・エレベーターのかご・外廊下・内廊下）。ソファ・植物・ラグ・絵・低いテーブルの形は v285 と同じ cg_lib.py（ユーザーが渡した ChatGPT の台本から取り出したもの）。文字の絵は PIL で生成。光と影は Cycles で焼き込み。建物の名前「ハイツ 晴れの国」「グランフォルム岡山」は架空。
 - 窓の外の手前（バルコニー・専用庭・ブロック塀・フェンス・室外機・仕切り板）は tools/app/life.js の中で、絵を canvas で描いて作った。
 
-## v315: 家の外観に CC0 の素材（3d.freegameui.net）
+## v322: 家の外観に CC0 の素材（3d.freegameui.net）
 - home_apt2 / home_apt5 / home_nagaya / home_house2（.glb と _ao.jpg）を tools/blender/home_ext.py と tools/blender/cc0kit.py で作り直した。素材は okayama-sim の assets/freegame3d ブランチ（3d.freegameui.net から集めた物。index.md に出所を記録）。どれも CC0-1.0（クレジット不要・改変と再配布可）。
 - 外壁・屋根・地面の絵（色の絵に AO を掛け、384〜512 px の JPEG に縮小）: material/wall-siding-tile-pattern（アパート）、material/building-fiber-cement と material/wall-siding-woodgrain-pattern-muted-brown（一戸建て）、material/rough-plaster-warm-gray（マンション・長屋の壁）、material/building-roof-tile-kawara-ibushi（長屋の瓦）、material/ground-concrete-broom-finish（土間）、material/asphalt-weathered-neutral（駐車場）。
 - 模型（面を 15〜45% に減らし、色の絵だけ 128〜256 px に縮小）: model/building-hvac-service-kit（床置きの室外機 ACF、メーター MT）、model/town-mailbox-delivery-locker-kit（集合郵便受け MBX、宅配ボックス DLKA）、model/town-house-carport-gatepost-kit（2 台用カーポート CP2）、model/town-house-nameplate-intercom-panel（機能門柱 GP）、model/town-alley-potted-plant-cluster（鉢植え PMS・PSG・PLB）。
