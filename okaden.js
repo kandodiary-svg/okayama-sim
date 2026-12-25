@@ -2389,7 +2389,7 @@ const BusKit = (() => {
     const floorAt = (x, z) => F > 0.37 && x > wx - 0.42 && inDoor(z) ? 0.36 : z > S1 ? F : z > S2 ? mid : Fr;
     const seats = [], blocks = [], ST = [];
     // k: 種類、ax: 通路のある側（+1/-1/0）、f: 足もとの床
-    const add = (k, x, z, h, yaw, o) => { const f = floorAt(x, z), w = (o && o.w) || 0.44; ST.push(Object.assign({ k, x, z, h, yaw, f, w, ax: x > 0 ? -1 : 1 }, o)); if (!(o && o.up)) seats.push({ x, z: z + (Math.abs(yaw) < 1 ? 0.0 : 0), yaw, h, sx: Math.abs(yaw) > 1 ? x + 0.42 : x > 0 ? Math.min(x, 0.25) - 0.05 : Math.max(x, -0.25) + 0.05, sz: Math.abs(yaw) > 1 ? z : z + 0.5 }); };
+    const add = (k, x, z, h, yaw, o) => { const f = floorAt(x, z), w = (o && o.w) || 0.44; ST.push(Object.assign({ k, x, z, h, yaw, f, w, ax: x > 0 ? -1 : 1 }, o)); if (!(o && o.up)) seats.push({ x, z, yaw, h, sx: 0, sz: k === "bench" ? -4.40 : z + 0.06 }); };
     const blk = (x0, x1, z0, z1) => blocks.push({ x0, x1, z0, z1 });
     // 前のタイヤの上の席（床から約 1.1m。手前の段に足をかけて上がる）
     for (const s of [1, -1]) { add("wh", s * (wx - 0.29), 2.36, 1.46, 0, { w: 0.46 }); blk(s > 0 ? wx - 0.60 : -wx, s > 0 ? wx : -wx + 0.60, 1.92, 3.34); }
@@ -37163,7 +37163,7 @@ const Walk=(()=>{
     return moved;
   }
   function nearestSeat(){
-    if(!W.car) return null; let best=null, bd=0.95;
+    if(!W.car) return null; let best=null, bd=W.car.kit?1.08:0.95;
     for(const s of W.car.seats){ if(s.npc) continue; const d=Math.hypot(s.x-W.lx,s.z-W.lz); if(d<bd){ bd=d; best=s; } }
     return best;
   }
