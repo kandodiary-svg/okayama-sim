@@ -76,7 +76,7 @@ function BusLive(H){
     sign(L.model,info,dest); return L; }
   const label=info=>info.opName+(info.no?" "+info.no:"")+(info.line&&info.op!=="ryobi"?" "+info.line.replace(/（.*?）/g,"").replace(/^天満屋・岡山駅⇔/,"").replace("１８０","180"):"");
   function setTrip(line,i){ const D=BusTT._.D, tr=BusTT.trip(i), info={op:tr.op,opName:BusTT.OPNAME[tr.op],no:tr.no,line:tr.line}, R=pathFor(D.trips[i][0]), T=BusTT._.times(i), n=tr.stops.length;
-    line.bw={i,T,R,n,lead:0}; line.late=0; line.alt=0; line.ext=0; line.byBus=null; line.altT=0; line.ignO=null; line.pull=null; line.gw=null; line.stuckS=-9; line.path=R.path; line.signals=R.sig; line.speed=R.speed; line.trkX=null; line.label=label(info); line.op=info.op; line.info=info;
+    line.bw={i,T,R,n,lead:0}; line.late=0; line.alt=0; line.ext=0; line.byBus=null; line.altT=0; line.ign=null; line.muO=null; line.muT=0; line.pull=null; line.gw=null; line.stuckS=-9; line.path=R.path; line.signals=R.sig; line.speed=R.speed; line.trkX=null; line.label=label(info); line.op=info.op; line.info=info;
     line.stops=tr.stops.map((s,k)=>({name:s.name,arc:R.stops[k].arc,stand:s.stand,pole:[s.x,s.z],bw:true,k,skip:R.stops[k].skip,dest:BusTT._.destAt(i,k),legEnd:n-1,hold:R.stops[k].hold,gate:R.stops[k].gate,clear:R.stops[k].clear,entry:undefined})).filter(q=>!q.skip);
     const last=line.stops[line.stops.length-1]; last.term=true; if(last.stand&&!A.st.link.has(i)) line.stops.push({name:"",arc:R.path.len-3,exit:true,k:n}); line.dest=line.stops[0].dest; line.src={data:{key:"bw",op:info.op,no:info.no,dest:line.dest}}; }
   const bayXZ=k=>{ const p=BusPlaza.parked(k); return [p.x,p.z]; };
@@ -144,7 +144,7 @@ function BusLive(H){
     return Math.abs(dx*a.fx+dz*a.fz)>L+t+g||Math.abs(dx*a.fz-dz*a.fx)>H+u+g*0.8||Math.abs(dx*b.fx+dz*b.fz)>L+t+g||Math.abs(dx*b.fz-dz*b.fx)>H+u+g*0.8; };
   function clear(line,look){ let best=1e9; line.byBus=null; if(A.act.size<2) return best; const me=line.pose, uv=BusPlaza.UV(me.x,me.z), M=uv[0]>-50&&uv[0]<90&&uv[1]>0&&uv[1]<34?0.05:0.3;   // のりばの横を通る時のすき間は 0.15m ほど（計算ずみの線の上なので触れない）
     for(const o of A.act.values()){ if(o===line||Math.abs(o.pose.y-me.y)>2.5||line.dir.x*o.dir.x+line.dir.z*o.dir.z<-0.6) continue; if(Math.hypot(o.pose.x-me.x,o.pose.z-me.z)>13+look) continue;
-      const mu=o.byBus===line&&line.bw.i<o.bw.i; if(line.ignO===o&&A.n<line.ignN) continue; if(mu&&(line.muT||0)>(minD(me.x,me.z)<60||seen(me)?45:12)){ line.ignO=o; line.ignN=A.n+30; continue; } box(H.busWheelPose(o.path,o.travel),BB); if(!apart(box(H.busWheelPose(line.path,line.travel),BA),BB,0.02)){ if(!mu&&(BB.x-BA.x)*BA.fx+(BB.z-BA.z)*BA.fz>1){ best=0; line.byBus=o; } continue; }
+      const mu=o.byBus===line&&line.bw.i<o.bw.i; if(line.ign&&A.n<line.ign.get(o)) continue; if(mu&&line.muO===o&&(line.muT||0)>(minD(me.x,me.z)<60||seen(me)?25:12)){ (line.ign||(line.ign=new Map())).set(o,A.n+40); continue; } box(H.busWheelPose(o.path,o.travel),BB); if(!apart(box(H.busWheelPose(line.path,line.travel),BA),BB,0.02)){ if(!mu&&(BB.x-BA.x)*BA.fx+(BB.z-BA.z)*BA.fz>1){ best=0; line.byBus=o; } continue; }
       if(o.pull&&o.travel<o.pull.end&&!line.pull&&!o.pull.S.some(q=>!apart(BA,q,0.02))) for(let d=0.6;d<look+0.6;d+=1){ if(d-0.6>=best) break; box(H.busWheelPose(line.path,Math.min(line.path.len,line.travel+d)),BA); if(o.pull.S.some(q=>Math.hypot(q.x-BA.x,q.z-BA.z)<13&&!apart(BA,q,0.05))){ best=Math.max(0,d-0.6); line.byBus=o; break; } }
       for(let d=0.6;d<look+0.6;d+=d<4?0.6:1.4){ if(d-0.6>=best) break; if(!apart(box(H.busWheelPose(line.path,Math.min(line.path.len,line.travel+d)),BA),BB,mu?0.02:M)){ best=Math.max(0,d-0.6); line.byBus=o; break; } } }
     return best; }
@@ -170,7 +170,7 @@ function BusLive(H){
     // 次の停留所までの時間に余りがあって長めに停まっているバスは、後ろがつかえたら出る
     // 次の停留所の停まる所を、手前で決めておく（壁や柵で扉が歩道に出られない所は、前後 8m の中でずらす）
     for(const l of A.act.values()){ const q=l.stops[l.index]; if(!q||q.exit||q.stand||q.fit||l.dwell>0) continue; const d=q.arc-l.travel; if(d>140||d<28) continue; q.fit=true; const e=H.busBoardPoint(l,q,q.arc,q.arc); if(e) q.entry=e; else { const nx=l.stops[l.index+1]; q.entry=H.busBoardPoint(l,q,q.arc-8,Math.min(q.arc+8,nx?nx.arc-12:q.arc+8))||undefined; } break; }
-    for(const l of A.act.values()) l.muT=l.byBus&&l.byBus.byBus===l&&l.v<0.3&&l.dwell<=0?(l.muT||0)+0.4:0;
+    for(const l of A.act.values()){ const o=l.byBus&&l.byBus.byBus===l&&l.v<0.3&&l.dwell<=0?l.byBus:null; l.muT=o&&o===l.muO?(l.muT||0)+0.4:0; l.muO=o; }   // 見合っている相手と、その長さ
     for(const l of A.act.values()) if(l.ext>0&&l.dwell>4){ const q=l.stops[l.index], left=T0(l,q); if(left<=0||[...A.act.values()].some(o=>o.byBus===l&&o.dwell<=0&&o.v<1)){ l.dwell=Math.max(4,Math.min(l.dwell,left)); l.ext=0; } }
     for(const line of [...A.act.values()]){ if(W.car&&W.car.line===line) continue; const d=minD(line.pose.x,line.pose.z); if(d>R_OFF){ drop(line); continue; }
       if(line.dwell>0||Math.abs(line.travel-(line.stuckS??-9))>1.5){ line.stuckS=line.travel; line.stuckT=t; } else if(t-line.stuckT>90&&d>70&&!seen(line.pose)){ A.stat.unstick=(A.stat.unstick||0)+1; drop(line); } }   // 見えていない所で 90 秒動けない便は、時刻表の位置から出し直す
