@@ -5,11 +5,12 @@
   2. 節点: 道の縁の近くは縁の高さ −0.02m。縁から 12m でなめらかに元の高さへ（段が 0.6m を超える盛土は縁から 3m 平ら＋1:3 の法）。9m 四方が全部道の節点は −0.30m のまま
      近くの低い道（4m 以内）の上へは出さない。水面・線路の 4m 以内は動かさない
   3. 路面を 4cm 超突き抜ける所は、道の中の節点を下げる
+     建物の足元の節点は 0.45m まで（盛土の道の脇の家を埋めない）
   4. 走行格子（geo_drive.txt）は、道・歩道でない升だけ地面と同じだけ動かす
   5. data/road1m.bin: 車道の 1m 升のビット（app の RoadMap.m1。読み込んでいない区画でも、道の縁を 0.5m の細かさで見る）
   6. data/trees.json: 車道の中に幹がある街路樹を縁の外 0.35m へ（1.8m より深い物は消す）
 使い方: python3 tools/pipeline/road_ground_fit.py ; node tools/work/gen_ground_clamp.cjs ; bash tools/work/mkx.sh
-注意: 高さは「git の版の地面」からではなく今の data から測る。もう一度流しても、縁はもう合っているのでほとんど変わらない"""
+注意: 今の data の地面から測る。やり直す時は、geo_ground.txt・geo_drive.txt・scene.json・trees.json をこの直しの前（009772b）の版に戻してから流す"""
 import json, zlib, base64, os, sys, struct, ctypes, subprocess, tempfile
 import numpy as np
 D = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../data"))
@@ -148,6 +149,9 @@ for p in range(-4,5):
         v=S[np.clip(cj+p,0,NZ1-1),np.clip(ci+q,0,NX1-1)]; v=np.where(np.isfinite(v),v-GAP+.25*r,1e9); cap=np.minimum(cap,v)
 NEW=np.where(near_,np.maximum(np.minimum(NEW,cap),np.minimum(NEW,GS)),NEW)
 inner=FULL&near_; NEW=np.where(inner,np.minimum(GS,EH-.30),NEW)      # 道の内側の節点は深いまま
+# 建物の足元（節点の 4m 以内に建物の升）は 0.45m まで。盛土の道の脇の家を 1〜2m 埋めない（残りの段は擁壁 = EdgeWall のまま）
+b9=np.pad((K==9).astype(np.int32),((1,0),(1,0))).cumsum(0).cumsum(1); a0=np.clip(gj*2-2,0,d['nz']); a1=np.clip(gj*2+2,0,d['nz']); c0=np.clip(gi*2-2,0,d['nx']); c1=np.clip(gi*2+2,0,d['nx'])
+BL=(b9[a1,c1]-b9[a0,c1]-b9[a1,c0]+b9[a0,c0])>0; lg('building nodes',int(BL.sum()),'capped',int((BL&(NEW>GS+.45)).sum())); NEW=np.where(BL,np.minimum(NEW,GS+.45),NEW)
 keep=(W>0)|((Dt<4)&(Dn>.6))|((Dt<2.5)); NEW=np.where(keep,GS,NEW)
 ch=np.abs(NEW-GS)>.004
 lg('nodes changed',int(ch.sum()),'inner',int(inner.sum()),'up pct',np.percentile((NEW-GS)[ch],[1,5,25,50,75,95,99]).round(3))
