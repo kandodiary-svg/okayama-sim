@@ -1,7 +1,7 @@
 """描く地面を道の縁の高さに合わせる（「道路が周りの地面より一段高い」の直し）。numpy と gcc だけで動く。
 地面の格子（geo_ground.txt、4m）は標高 −0.12m で描き、道の縁では路面より中央値 0.30m 低かった（縁の 99.7% が 5cm 超）。EdgeWall がその段にコンクリート色の壁を立て、
 どの道も一段高い台に見えていた。路面の内側の地面を描かないようにした（app の RoadMap）ので、地面を縁の 2cm 下まで上げられる。
-  1. 路面: PLATEAU の道路の三角形（clear.json で消すものを除く）を 0.5m 升に塗る。高さは road_dem.bin のなめらかな面（無ければ走行格子）、歩道は +0.15m。地面と ±1.2m 以内の物だけ（高架は除く）
+  1. 路面: PLATEAU の道路の三角形（clear.json で消すものを除く）を 0.5m 升に塗る。高さは実際に描く三角形（road_drape.cjs）、無ければ road_dem.bin の面・走行格子、歩道は +0.15m。地面と ±1.2m 以内の物だけ（高架は除く）
   2. 節点: 道の縁の近くは縁の高さ −0.02m。縁から 12m でなめらかに元の高さへ（段が 0.6m を超える盛土は縁から 3m 平ら＋1:3 の法）。9m 四方が全部道の節点は −0.30m のまま
      近くの低い道（4m 以内）の上へは出さない。水面・線路の 4m 以内は動かさない
   3. 路面を 4cm 超突き抜ける所は、道の中の節点を下げる
@@ -9,7 +9,8 @@
   4. 走行格子（geo_drive.txt）は、道・歩道でない升だけ、描く地面より低くならないように上げる（前から道の高さに合わせてあった升は、そのままで合う）
   5. data/road1m.bin: 車道の 1m 升のビット（app の RoadMap.m1。読み込んでいない区画でも、道の縁を 0.5m の細かさで見る）
   6. data/trees.json: 車道の中に幹がある街路樹を縁の外 0.35m へ（1.8m より深い物は消す）
-使い方: python3 tools/pipeline/road_ground_fit.py ; node tools/work/gen_ground_clamp.cjs ; bash tools/work/mkx.sh
+使い方: python3 tools/pipeline/road_ground_fit.py --check（段を測るだけ、約 45 秒）
+        python3 tools/pipeline/road_ground_fit.py ; node tools/work/gen_ground_clamp.cjs ; bash tools/work/mkx.sh
 注意: 今の data の地面から測る。やり直す時は、geo_ground.txt・geo_drive.txt・scene.json・trees.json をこの直しの前（009772b）の版に戻してから流す"""
 import json, zlib, base64, os, sys, struct, ctypes, subprocess, tempfile
 import numpy as np
@@ -85,6 +86,9 @@ off=.12+np.where(W>0,.25,0); GS=(H/100-off).astype(np.float32)
 def bil(A,x,z,x0,z0,st):
     fx=(x-x0)/st; fz=(z-z0)/st; i=np.clip(np.floor(fx).astype(np.int32),0,A.shape[1]-2); j=np.clip(np.floor(fz).astype(np.int32),0,A.shape[0]-2); tx=np.clip(fx-i,0,1); tz=np.clip(fz-j,0,1)
     return (A[j,i]*(1-tx)+A[j,i+1]*tx)*(1-tz)+(A[j+1,i]*(1-tx)+A[j+1,i+1]*tx)*tz
+# 描く路面の高さ（GroundDrape を通した三角形。road_drape.cjs）を 0.5m 升に塗り、1m 升の平均にする
+subprocess.check_call(['node',os.path.join(D,'../tools/pipeline/road_drape.cjs'),_t+'/d.f32']); DT=np.fromfile(_t+'/d.f32','<f4').reshape(-1,9); RHH=np.full((NZ,NX),np.nan,np.float32)
+rast(DT,X0,Z0,.5,NX,NZ,1,np.zeros((NZ,NX),np.uint8),RHH); del DT; q4=RHH.reshape(NZ1,2,NX1,2); hc=np.isfinite(q4).sum((1,3)); RH1=np.where(hc>0,np.nansum(np.where(np.isfinite(q4),q4,0),(1,3))/np.maximum(hc,1),np.nan).astype(np.float32); del RHH,q4; lg('drape')
 jz,ix=np.nonzero(ANY); x=ix+X0+.5; z=jz+Z0+.5
 gs=bil(GS,x,z,X0,Z0,4); want=gs+.31; best=np.full(len(x),np.nan); bd=np.full(len(x),9e9)
 for (x0,z0,nx,nz,st,HH,V) in drape():
@@ -93,6 +97,7 @@ for (x0,z0,nx,nz,st,HH,V) in drape():
 nd=~np.isfinite(best); ki=np.clip(((x-d['x0'])//2).astype(int),0,d['nx']-1); kj=np.clip(((z-d['z0'])//2).astype(int),0,d['nz']-1)
 dh=DH[kj,ki]/100; fb=nd&(K[kj,ki]==1)&(np.abs(dh-want)<1.5); best[fb]=dh[fb]
 best+=np.where(pav[jz,ix],.15,0)
+rh=RH1[jz,ix]; m=np.isfinite(rh)&~(np.isfinite(best)&(np.abs(rh-best)>1.2)); best[m]=rh[m]
 grade=np.isfinite(best)&(np.abs(best-want)<1.2)
 lg('road cells',len(x),'noDEM',nd.mean().round(3),'at grade',grade.mean().round(4),'diff pct',np.percentile((best-gs)[grade],[1,5,25,50,75,95,99]).round(3))
 S=np.full((NZ1,NX1),np.nan,np.float32); S[jz[grade],ix[grade]]=best[grade]
@@ -103,6 +108,11 @@ val=np.isfinite(S); dx,dz=near(val); lg('near')
 jj,ii=np.nonzero(ANY&~val); a=dx[jj,ii].astype(int); b=dz[jj,ii].astype(int); o=np.hypot(a,b)<=5; jj,ii,a,b=jj[o],ii[o],a[o],b[o]
 h=S[jj+b,ii+a]; gg=bil(GS,ii+X0+.5,jj+Z0+.5,X0,Z0,4); ok=np.abs(h-gg-.31)<1.2; S[jj[ok],ii[ok]]=h[ok]; lg('filled',ok.sum(),'left',int((ANY&~np.isfinite(S)).sum()))
 val=np.isfinite(S); dx,dz=near(val)
+# 効き目: 縁のすぐ外（道でない升で道の升に隣り合う）での 路面 − 地面
+def report(G_,nm):
+    m=np.zeros_like(val); m[1:-1,1:-1]=val[1:-1,1:-1]&~(ANY[:-2,1:-1]&ANY[2:,1:-1]&ANY[1:-1,:-2]&ANY[1:-1,2:]); jj,ii=np.nonzero(m); v=S[jj,ii]-bil(G_,ii+X0+.5,jj+Z0+.5,X0,Z0,4)
+    print(nm,'edge cells',len(v),'pct',np.percentile(v,[1,5,25,50,75,95,99]).round(3),'>5cm %.3f >10cm %.3f >20cm %.3f  < -3cm %.3f < -10cm %.3f'%tuple([(v>.05).mean(),(v>.1).mean(),(v>.2).mean(),(v<-.03).mean(),(v<-.1).mean()]))
+if '--check' in sys.argv: report(GS,'now'); sys.exit()   # 今の data の、道の縁の段だけを測る（書き換えない）
 # 線路（track 層・trackbed）の 3m 以内
 TR=np.zeros((NZ1,NX1),np.uint8); bufs={}
 for c in sc['chunks']:
@@ -156,10 +166,6 @@ keep=(W>0)|((Dt<4)&(Dn>.6))|((Dt<2.5)); NEW=np.where(keep,GS,NEW)
 ch=np.abs(NEW-GS)>.004
 lg('nodes changed',int(ch.sum()),'inner',int(inner.sum()),'up pct',np.percentile((NEW-GS)[ch],[1,5,25,50,75,95,99]).round(3))
 
-# 効き目: 縁のすぐ外（道でない升で道の升に隣り合う）での 路面 − 地面
-def report(G_,nm):
-    m=np.zeros_like(val); m[1:-1,1:-1]=val[1:-1,1:-1]&~(ANY[:-2,1:-1]&ANY[2:,1:-1]&ANY[1:-1,:-2]&ANY[1:-1,2:]); jj,ii=np.nonzero(m); v=S[jj,ii]-bil(G_,ii+X0+.5,jj+Z0+.5,X0,Z0,4)
-    print(nm,'edge cells',len(v),'pct',np.percentile(v,[1,5,25,50,75,95,99]).round(3),'>5cm %.3f >10cm %.3f >20cm %.3f  < -3cm %.3f < -10cm %.3f'%tuple([(v>.05).mean(),(v>.1).mean(),(v>.2).mean(),(v<-.03).mean(),(v<-.1).mean()]))
 report(GS,'before'); report(NEW.astype(np.float32),'after'); lg('done')
 
 NEW=NEW.astype(np.float32); in1=val.copy()
@@ -179,7 +185,9 @@ def enc(A):
     A=A.astype(np.int32); E=A.copy(); E[:,1:]-=A[:,:-1]; E[1:,:]-=A[:-1,:]; E[1:,1:]+=A[:-1,:-1]; assert np.abs(E).max()<32768
     u=E.astype(np.int16).view(np.uint16); return (u&255).astype(np.uint8).tobytes()+(u>>8).astype(np.uint8).tobytes()
 out=enc(H1)+gb[2*gn:]; assert (grad(out,g['nx'],g['nz'])==H1).all()
-P0=pred(H,d['nx'],d['nz']); P1=pred(H1,d['nx'],d['nz']); HD=np.where((K==1)|(K==2),DH,np.where(P1>P0,np.maximum(DH,P1),DH+(P1-P0))); E=HD-P1; assert np.abs(E).max()<32768
+# 道の三角形が少しでもかかる 2m 升は動かさない（GroundDrape が面の無い所で走行格子の高さを路面に使う。描く路面の形を変えない）
+OV=(M>0).reshape(d['nz'],4,d['nx'],4).any((1,3))
+P0=pred(H,d['nx'],d['nz']); P1=pred(H1,d['nx'],d['nz']); HD=np.where((K==1)|(K==2),DH,np.where(OV,DH,np.where(P1>P0,np.maximum(DH,P1),DH+(P1-P0)))); E=HD-P1; assert np.abs(E).max()<32768
 u=E.astype(np.int16).view(np.uint16).ravel(); raw=bytearray(db); n=d['nx']*d['nz']; raw[:n]=(u&255).astype(np.uint8).tobytes(); raw[n:2*n]=(u>>8).astype(np.uint8).tobytes()
 for k,b in (('ground',out),('drive',bytes(raw))):
     fn=os.path.join(D,sc['files'][k]['file']); s=base64.b64encode(zlib.compress(b,9)); open(fn,'wb').write(s); sc['files'][k]['size']=len(s); print(fn,len(s))

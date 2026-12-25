@@ -41,6 +41,10 @@ for(const t of tiles){ const [i, j] = t.split('_').map(Number), near = []; for(l
     const [k, x, z, ax, az, nx, nz, L, D] = e, T = tot[k] || (tot[k] = { n: 0, on: 0, len: 0, over: 0, d: [] }); T.n++; T.len += L; let dm = 0, ov = 0, ns = 0;
     for(let u = 0; ; u = Math.min(L, u + 0.2)){ let hit = 0; for(let v = 0; ; v = Math.min(D, v + 0.1)){ const px = x + ax * u + nx * v, pz = z + az * u + nz * v; const q = [[0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].every(([a, b]) => { const r = app.RoadMap.raw(px + a, pz + b); return r > 0 && (r & 3); }); if(q) hit += 0.1; if(v >= D) break; } ns++; if(hit) ov++; dm = Math.max(dm, hit); if(u >= L) break; }
     if(ov){ T.on++; T.over += L * ov / ns; T.d.push(dm); if(bad.length < 4000) bad.push([k, +x.toFixed(1), +z.toFixed(1), +dm.toFixed(1)]); } }
+  // 塀の無い所に門柱だけが立っていないか（同じ壁の並びで、0.75m 以内に塀の端が無い門柱）
+  { const E = []; for(const e of win.__yardLog) if(e && /^(block|hedge|fence)$/.test(e[0])){ const [, x, z, ax, az, , , L] = e; E.push([x, z], [x + ax * L, z + az * L]); }
+    const g = new Map(); for(const p of E){ const k = Math.floor(p[0] / 2) + '_' + Math.floor(p[1] / 2); (g.get(k) || (g.set(k, []), g.get(k))).push(p); }
+    const T = tot.lonegate || (tot.lonegate = { n: 0, on: 0, len: 0, over: 0, d: [] }); for(const e of win.__yardLog) if(e && e[0] === 'gate'){ T.n++; const x = e[1] + e[3] * 0.14, z = e[2] + e[4] * 0.14; let hit = false; for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++) for(const p of g.get((Math.floor(x / 2) + a) + '_' + (Math.floor(z / 2) + b)) || []) if(Math.hypot(p[0] - x, p[1] - z) < 0.75) hit = true; if(!hit) T.on++; } }
   for(const m of ms) app.world.remove(m); app.WallDetail.reset(); try { win.__yardLog = null; app.WallDetail.clearAll(); } catch(e){ console.error(e); } for(const n of near) app.RoadMap.drop('road@' + n); }
 fs.writeFileSync('/tmp/re_' + mode + '_' + pi + '.json', JSON.stringify({ tiles: tiles.length, tot, bad }));
 for(const k in tot) console.log(mode, k, 'n', tot[k].n, 'on road', tot[k].on, (100 * tot[k].on / tot[k].n).toFixed(2) + '%', 'len', tot[k].len.toFixed(0), 'over', tot[k].over.toFixed(0));
