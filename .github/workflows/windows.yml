@@ -106,7 +106,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix: { mode: [tram, walk, car, bus, jr, shinkansen, heli, life, models] }
+      matrix: { mode: [tram, walk, car, taxi, bus, jr, shinkansen, heli, life, models] }
     env:
       OKASIM_ARGS: '--enable-unsafe-swiftshader --force-device-scale-factor=0.5'   # この機械には絵を描く部品が無いので、CPU で描く。1 コマに何秒もかかるので、細かさは半分・画質は低で、動きを確かめる
       OKASIM_GFX: low
