@@ -13599,6 +13599,9 @@ function makeRyobiBus0(dest){
     const mg=new THREE.Mesh(lens,mirG);
     mg.position.set(s*1.23,2.48,Lb/2+0.256); mg.rotation.y=Math.PI; g.add(mg);
     mirrors.push({face:mg, live:new THREE.MeshBasicMaterial({toneMapped:false})}); }
+  { // v329: 左前の角の下を映す丸い鏡（アンダーミラー）
+    const um=new THREE.Mesh(new THREE.SphereGeometry(0.15,20,10,0,Math.PI*2,0,1.0), mirG); um.scale.set(1,0.55,1); um.rotation.x=Math.PI*0.70; um.position.set(0.98,2.62,Lb/2+0.30); g.add(um);
+    const ua=new THREE.Mesh(new THREE.CylinderGeometry(0.011,0.011,0.36,8), dark); ua.position.set(0.98,2.83,Lb/2+0.17); ua.rotation.x=0.85; g.add(ua); }
   outer.push(body, ac, details);
   // 運転席（運転席視点で表示）と車輪: vehicles.js（Veh.hi("busP")）。運転席の内側は車体の中に隠れていて、運転席視点のときだけ車体を消して見せる
   const hi=Veh.hi("busP", {color:new THREE.Color(0xf2f3f1)}), hu=hi.userData, cab=hu.cab;
@@ -21222,6 +21225,13 @@ const HumanKit = (() => {
     else { const pv = id("pelvis"), dx = at(P[pv], rest(pv)).sub(rest(pv));   // 立つ: 休めの足（片足を引いた形）でなく、両足をそろえてまっすぐ立つ
       for(const m of P) m.t.y -= dx.y;
       for(let k = 0; k < N.length; k++){ let c = k, leg = false; while(c >= 0){ if(/^thigh_/.test(N[c])){ leg = true; break; } c = J.parents[c]; } if(leg) P[k] = { q: new THREE.Quaternion(), t: new THREE.Vector3(dx.x, 0, dx.z) }; } }
+    // v329: 背もたれへの傾き（lean）と、足首を置く所（fl・fr、つま先の上がり fp）。腰・ひざで曲げ、長さは変えない
+    { const kids = (root) => N.map((_, k) => k).filter(k => { let c = k; while(c >= 0 && c !== root) c = J.parents[c]; return c === root; }), spin = (list, c, q) => { for(const k of list) P[k] = { q: q.clone().multiply(P[k].q), t: P[k].t.clone().sub(c).applyQuaternion(q).add(c) }; };
+      if(o.lean){ const b = id("spine_01"), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -o.lean); if(b >= 0) spin(kids(b), at(P[b], rest(b)), q); }
+      for(const sd of ["l", "r"]){ const G = o["f" + sd]; if(!G) continue; const u = id("thigh_" + sd), f = id("calf_" + sd), h = id("foot_" + sd); if(u < 0 || f < 0 || h < 0) continue;
+        const S0 = at(P[u], rest(u)), E0 = at(P[f], rest(f)), W0 = at(P[h], rest(h)), a = S0.distanceTo(E0), b = E0.distanceTo(W0), T = new THREE.Vector3(...G), d = Math.min(a + b - 0.012, S0.distanceTo(T)), n = T.sub(S0).normalize(), Tw = S0.clone().addScaledVector(n, d), x = (a * a - b * b + d * d) / (2 * d), y = Math.sqrt(Math.max(0, a * a - x * x)), pole = new THREE.Vector3(sd === "l" ? 0.22 : -0.16, 1, 0.3); pole.addScaledVector(n, -pole.dot(n)).normalize();
+        const E = S0.clone().addScaledVector(n, x).addScaledVector(pole, y), fq = P[h].q.clone(), rot = (p, q) => new THREE.Quaternion().setFromUnitVectors(p.normalize(), q.normalize());
+        spin(kids(u), S0, rot(E0.clone().sub(S0), E.clone().sub(S0))); const W1 = at(P[h], rest(h)); spin(kids(f), E, rot(W1.sub(E), Tw.clone().sub(E))); const W2 = at(P[h], rest(h)); spin(kids(h), W2, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -(o.fp || 0)).multiply(fq).multiply(P[h].q.clone().invert())); } }
     for(const sd of ["l", "r"]){ const G = o[sd]; if(!G) continue;
       const u = id("upperarm_" + sd), f = id("lowerarm_" + sd), h = id("hand_" + sd), S0 = at(P[u], rest(u)), E0 = at(P[f], rest(f)), W0 = at(P[h], rest(h)), a = S0.distanceTo(E0), b = E0.distanceTo(W0);
       const tgt = new THREE.Vector3(...G), dir = tgt.clone().sub(S0).normalize(), T = tgt.clone().addScaledVector(new THREE.Vector3(dir.x * 0.5, 0, 1).normalize(), -0.080); T.y -= 0.022;
@@ -27749,7 +27759,7 @@ const Walk=(()=>{
     if(!HumanKit.ok) return {car:c,s:{x:p.x,z:p.z,yaw:0,h:p.y+(p.seat!=null?p.seat:0.79),driver:true,floor:p.seat!=null?p.y+p.seat-0.79:p.y,walk:p.seat!=null?-1:0},look};
     look.ci=HumanKit.pickChar(seed,look.want);
     const loc=(v)=>v?[v[0]-p.x,v[1]-p.y,v[2]-p.z]:null;
-    let q=null; try { q=HumanKit.addPose(look.ci,p.key,{base:p.seat!=null?"sit":"idle",seat:p.seat,l:loc(p.l),r:loc(p.r)}); } catch(e){ console.warn("driver pose",e); }
+    let q=null; try { q=HumanKit.addPose(look.ci,p.key,{base:p.seat!=null?"sit":"idle",seat:p.seat,l:loc(p.l),r:loc(p.r),lean:p.lean,fl:loc(p.fl),fr:loc(p.fr),fp:p.fp}); } catch(e){ console.warn("driver pose",e); }
     if(q){ if(c.capM) c.obj.remove(c.capM); const m=c.capM=new THREE.Mesh(capGeo(),mat("driverCap",()=>new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}))); m.name="interior"; m.castShadow=false; m.quaternion.copy(q.headQ); m.position.copy(q.head).add(_v.set(0,0.122,0.004).applyQuaternion(q.headQ)); m.position.x+=p.x; m.position.y+=p.y; m.position.z+=p.z; c.obj.add(m); }
     return {car:c,s:{x:p.x,z:p.z,yaw:0,h:p.y,driver:true,floor:q||p.seat==null?p.y:p.y+p.seat-0.79,walk:q?q.walk:p.seat!=null?-1:0},look};
   }
@@ -28806,7 +28816,7 @@ const Walk=(()=>{
     g.traverse(o=>{ if(o.name==="busRecess") o.visible=false; });
     const kit=BusKit.mount(busEnv,op); g.add(kit.group); kit.level(false);
     const doors=BusKit.DOORS.map((d,i)=>({z:d.z,w:d.w,side:1,y0:0.33,y1:d.top,bus:i===0?"out":"in"}));
-    const drv={ x:D.x, z:D.z-0.05, y:D.plat, seat:D.seat, key:"bus", l:BusKit.RIM(0.16), r:BusKit.RIM(Math.PI-0.16) };
+    const drv={ x:D.x, z:D.z-0.07, y:D.plat, seat:D.seat, key:"bus", l:BusKit.RIM(0.16), r:BusKit.RIM(Math.PI-0.16), lean:0.12, fl:[D.x+0.24,D.plat+0.13,4.52], fr:[D.x-0.15,D.plat+0.115,4.52], fp:0.35 };   // 右足はアクセル、左足は足のせ
     return { obj:g, kind:"bus", hw, wx, len:L, zMin:-hz+0.15, zMax:hz-0.2, floor:lay.floorAt, ceil:C, doors, seats:lay.seats.map(s=>({...s})), blocks:lay.blocks, places:[()=>{}], eye:1.6, bus:true, kit, drv };
   }
   // 徒歩: 乗っているバスと、すぐ近くのバスだけ細かい車内にする。つり革の揺れと前の表示は乗っているバスだけ
