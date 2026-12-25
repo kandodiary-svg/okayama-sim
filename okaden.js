@@ -3699,7 +3699,7 @@ const Life = (() => {
       const As = pts(hl), Bs = pts(hw);
       const r = thin ? 0 : 0.6;   // v315: 郵便受け・門柱のような細長い物も、真ん中の列だけ車の当たりにする
       for(const a of As) for(const b of Bs){ const x = p.x + a * c + b * s, z = p.z - a * s + b * c; Car.addBlock(x, z, r, lot.y - 0.5, lot.y + 9); extCol.push({ car:true, x, z, r }); } }
-    for(const [x, z] of I.carpts || []){ if(!lot.full && z >= I.zfront0 - 0.05) continue; const p = L2W(lot, x, z); Car.addBlock(p.x, p.z, 0, lot.y - 0.5, lot.y + 9); extCol.push({ car:true, x:p.x, z:p.z, r:0 }); }   // v323: 塀の外・給湯器の前の車の当たり
+    for(const [x, z] of I.carpts || []){ if(!lot.full && z >= I.zfront0 - 0.05) continue; const p = L2W(lot, x, z); if(Car.inG(p.x, p.z) && Car.kindAt(p.x, p.z) === 1) continue; Car.addBlock(p.x, p.z, 0, lot.y - 0.5, lot.y + 9);   /* 車道の升はふさがない */ extCol.push({ car:true, x:p.x, z:p.z, r:0 }); }   // v323: 塀の外・給湯器の前の車の当たり
     const g = new THREE.Group(); g.name = "lifeHomeExt"; g.position.set(lot.x, lot.y, lot.z); g.rotation.y = lot.th; scene.add(g); extG = g;
     extAo(X.m).then(ao => glb("home_" + X.m, { ao, v:EXT_VER }).then(src => { if(!src || extG !== g) return; const c = src.clone(true); extFull = !!lot.full; extGomiV = -1; c.traverse(o => { if(!lot.full && /^FRONT/.test(o.name)) o.visible = false; if(/GBN?_/.test(o.name)) o.visible = false; if(o.isMesh && o.material && LEAF_DEPTH.has(o.material)) o.customDepthMaterial = LEAF_DEPTH.get(o.material); }); g.add(c); extNight(true); }));   // v315: 駐車場ぶんの敷地が無い時は、前の小物（カーポート・門柱）を置かない
     const dd = I.doors.find(d => d.unit === X.unit) || I.doors[0];   // 表札: 自分の部屋の扉の横
