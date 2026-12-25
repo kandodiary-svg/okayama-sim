@@ -403,6 +403,17 @@ for q in SF:
         if d < 9 and (best is None or d < best[0]): best = (d, ex, ez, p)
     if best: q[1], q[2], q[3], q[4], q[6] = round(best[1], 1), round(best[2], 1), best[3][5], best[3][6], best[3][0]
 print('正面を合わせた残り', [q for q in SF if q[6] not in ('hall', 'honden', 'hokora')])
-json.dump({'note': '神社・寺の建物の形（推定を含む）。平面形・高さ: PLATEAU 岡山市（CC BY 4.0）、名前: © OpenStreetMap contributors（ODbL）。tools/pipeline/shrine', 's': SF, 'b': P, 'open': sum(OP, []), 'kill': kill}, open(REPO + '/data/shrine.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+# 水面の升（もとの地図の 4 m の升）のうち、社殿の下・まわり 2 m と、正面の前の参道（水が 4 m 以内から始まる時だけ、幅は社殿、長さ 14 m）を陸にする
+_W = np.frombuffer(raw[n * 5:n * 7], np.int16).reshape(nz, nx); _dry = set()
+def _wet(x, z): i, j = int((x - g['x0']) // g['step']), int((z - g['z0']) // g['step']); return (j, i) if 0 <= j < nz and 0 <= i < nx and _W[j, i] != -32768 else None
+for p in P:
+    t = math.radians(p[5]); sn, cs = math.sin(t), math.cos(t); w, d_ = p[6] / 2 + 2, p[7] / 2 + 2; x2 = p[15] if len(p) > 15 else {}
+    A_ = [(u, v) for u in np.linspace(-w, w, max(3, int(w) + 1)) for v in np.linspace(-d_, d_, max(3, int(d_) + 1))]
+    if p[0] in ('hall', 'gate') and any(_wet(p[1] + sn * v, p[2] + cs * v) for v in np.arange(p[7] / 2, p[7] / 2 + 4.1, .5)): A_ += [(u, v) for u in np.linspace(-w, w, int(w) + 3) for v in np.arange(d_, d_ + 12.1, 1)]
+    for u, v in A_:
+        c = _wet(p[1] + cs * u + sn * v, p[2] - sn * u + cs * v)
+        if c: _dry.add(c[0] * nx + c[1])
+_dry = sorted(_dry); print('陸にする水の升', len(_dry))
+json.dump({'dry': [int(b - a) for a, b in zip([0] + _dry, _dry)], 'note': '神社・寺の建物の形（推定を含む）。平面形・高さ: PLATEAU 岡山市（CC BY 4.0）、名前: © OpenStreetMap contributors（ODbL）。tools/pipeline/shrine', 's': SF, 'b': P, 'open': sum(OP, []), 'kill': kill}, open(REPO + '/data/shrine.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 pickle.dump((ROLE, KILL, SF), open(WORK + '/role.pkl', 'wb'))
 print(dict(STAT)); print('部分', len(P), collections.Counter(p[0] for p in P)); print('正面', len(SF), '消す', sum(len(set(v)) for v in ck.values()), '丸ごと', sum(v == 1 for v in kill.values()), '屋根ほか', dict(kw))

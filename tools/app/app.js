@@ -7009,6 +7009,7 @@ function buildWater(g, buf, lazy){
   // 水面（v11）: 川・池。水位は OSM の水域内の地形を平滑化した値（ビルド時）
   if(buf.byteLength >= N*7){
     const WL = (N*5) % 2 === 0 ? new Int16Array(buf, N*5, N) : new Int16Array(buf.slice(N*5, N*7));   // v29: 升目の数が奇数だと位置が 2 の倍数にならない
+    ShrineKit.dry(WL);
     S._WL = { x0:g.x0, z0:g.z0, step:g.step, nx, nz, A:WL };   // v17: ヘリが水面に降りないように
     const TS=800, per=Math.round(TS/g.step), byT=new Map();
     for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){ const k=j*nx+i; if(WL[k]===-32768) continue;

@@ -2533,6 +2533,8 @@ const ShrineKit = (() => {
   function lean(b, det){ if(det) return; const { w, d, he } = b, wd = COL(b), rise = b.rise, K = b.m === "k" ? 1 : 2, US = K === 1 ? 2.4 : 2.7, h = w / 2, q = d / 2, th = 0.14, y0 = he, y1 = he + rise, U = p => [p[0] / US, -p[2] / US], A = [-h, y0, q], D = [h, y0, q], E = [h, y1, -q], F = [-h, y1, -q], c = sh(b.c, 0.9); tri(K, A, D, E, U(A), U(D), U(E), c); tri(K, A, E, F, U(A), U(E), U(F), c);
     quad(0, [-h, y0 - th, q], [h, y0 - th, q], D, A, TX.wood, wd); for(const s of [-1, 1]){ let P = [[s * h, y0 - th, q], [s * h, y1 - th, -q], [s * h, y1, -q], [s * h, y0, q]]; if(s < 0) P = [P[1], P[0], P[3], P[2]]; quad(0, P[0], P[1], P[2], P[3], TX.wood, wd); } quad(0, [-h, y1 - th, -q], [h, y1 - th, -q], [h, y0 - th, q], [-h, y0 - th, q], TX.wood, sh(wd, 0.5));
     const e = Math.min(0.45, d * 0.2), x1 = h - Math.min(0.3, w * 0.08), z1 = q - e, yt = y0 - th + rise * e / d; podium(-x1, x1, -q, z1, 0.25, -b.lo - 0.25, 0.8); walls(-x1, x1, -q, z1, 0.22, yt, (s, i) => s === "b" ? null : H(i + b.x, b.z) < 0.4 ? "win" : b.s === "j" ? "board" : "plas", [1, 1, 1], wd, 0); }
+  // もとの地図で池や川の水面が境内にかかる所は、社殿のまわりと参道だけ陸にする。W = 水位の升
+  function dry(W){ if(J && J.dry){ let k = 0; for(const d of J.dry){ k += d; if(k < W.length) W[k] = -32768; } } }
   const KIND = { hall, neck, honden, hokora, gate, house, lean };
   // 斜面の社: 石垣の上の前庭と、下の地面までの石段。b.tr = [前へ出す長さ, 段の高さの合計（0 なら石段なし）, 段の勾配（奥行き÷高さ）]
   const SW = b => Math.min(2.6, b.w * 0.6);
@@ -2580,7 +2582,7 @@ const ShrineKit = (() => {
   function front(x, z, r, n){ if(!J) return null; const b = near(x, z, r || 40, n); return b && FR(b); }
   // 鳥居・参道・狛犬（TownKit）を置く神社の一覧。L = [x, z, 名前, 種類, …]。拝殿の分かる神社は 12 番目に正面を入れ、同じ拝殿を 2 回使わない。一覧に無い神社（名前の分からない社）も足す
   function sites(L){ if(!J) return L; const used = new Set(), out = []; for(const v of L){ if(v[3] !== "j"){ out.push(v); continue; } const b = near(v[0], v[1], 32, v[2]); if(!b){ out.push(v); continue; } if(used.has(b)) continue; used.add(b); const q = v.slice(0, 4); q[12] = FR(b); out.push(q); } for(const s of J.s) if(!used.has(s) && s[6] === "hall" && ![...used].some(u => Math.hypot(u[1] - s[1], u[2] - s[2]) < 18)){ used.add(s); const q = [s[1], s[2], s[0], "j"]; q[12] = FR(s); out.push(q); } return out; }
-  return { on, get ok(){ return !!J; }, sites, init, apply, addTile, dropTile, tick, front, at, step, sign, open, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
+  return { on, get ok(){ return !!J; }, sites, init, apply, addTile, dropTile, tick, front, at, step, dry, sign, open, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
 })();
 if(typeof window !== "undefined") window.__ShrineKit = ShrineKit;
 /* v254: 「岡山で生活」の店の中（コンビニ・スーパー）。
@@ -13601,6 +13603,7 @@ function buildWater(g, buf, lazy){
   // 水面（v11）: 川・池。水位は OSM の水域内の地形を平滑化した値（ビルド時）
   if(buf.byteLength >= N*7){
     const WL = (N*5) % 2 === 0 ? new Int16Array(buf, N*5, N) : new Int16Array(buf.slice(N*5, N*7));   // v29: 升目の数が奇数だと位置が 2 の倍数にならない
+    ShrineKit.dry(WL);
     S._WL = { x0:g.x0, z0:g.z0, step:g.step, nx, nz, A:WL };   // v17: ヘリが水面に降りないように
     const TS=800, per=Math.round(TS/g.step), byT=new Map();
     for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){ const k=j*nx+i; if(WL[k]===-32768) continue;
