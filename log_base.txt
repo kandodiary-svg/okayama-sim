@@ -1,0 +1,10 @@
+18.2 [error] Failed to load resource: the server responded with a status of 404 ()
+122.5 [log] play launch 33838 ms
+123.8 ready
+129.8 - [60,6.5] 
+188.4 b_sedan_d 1 {"r":{"calls":2370,"tris":9532811},"v":0}
+261.7 b_kei_d 1 {"r":{"calls":2552,"tris":10469630},"v":0}
+373.5 b_kei2_d 1 {"r":{"calls":2693,"tris":11195364},"v":0}
+440.1 b_minivan_d 1 {"r":{"calls":2775,"tris":11681190},"v":0}
+540.8 b_suv_d 1 {"r":{"calls":2900,"tris":11898184},"v":0}
+615.2 b_truck_d 1 {"r":{"calls":5040,"tris":23252852},"v":0}
