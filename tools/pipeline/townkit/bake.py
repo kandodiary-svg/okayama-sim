@@ -91,6 +91,35 @@ def leaves(P, N, U, I, C, n):
     m = C.max() + 1; tris = np.bincount(C); keep = max(1, int(np.ceil(m * min(1, n / max(1, len(C)))))); step = max(1, m // keep); sel = np.arange(0, m, step); sc = min(2.2, step ** .5); Q = P.copy(); T = I.reshape(-1, 3)
     for r in sel: v = np.unique(T[C == r]); c = P[v].mean(0); Q[v] = c + (P[v] - c) * sc
     return T[np.isin(C, sel)].ravel(), Q
+def wind(P, N, I):
+    """三角形の回る向きを法線に合わせる（three.js の両面の材質は、裏向きの面を反対の明るさで塗るため）"""
+    T = I.reshape(-1, 3).copy(); b = (np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]) * N[T].sum(1)).sum(1) < 0; T[b] = T[b][:, [0, 2, 1]]; return T.ravel()
+def flower(sel, sh):
+    """花（nature-flower-kit）: 近く用は茎・葉・しべだけ粗く、花びらはそのまま。遠く用は花 1 輪（ラベンダーは穂 1 本）を 8 面、茎 1 本を 2 面、葉を間引いて、色の見え方を残す"""
+    H, L = [], []; T = lambda I: I.reshape(-1, 3)
+    for nm, P, N, U, I, mi in sel:
+        P = P + sh; k = nm.split('_')[1]; C = comps(P, I); petal = k in ('Pink', 'White', 'Red', 'Violet') or nm == 'FlowerSunflower_Yellow'; core = k in ('Cone', 'Yellow', 'Seed', 'Dark')
+        H.append((P, N, U, I if petal else simp(P, N, U, I, max(C.max() * 2 + 2, len(I) // 3 * 2 // 5), .02)))
+        if petal or core:
+            n = C.max() + 1; V = [np.unique(T(I)[C == c]) for c in range(n)]; ct = np.array([P[v].mean(0) for v in V]); big = max(np.ptp(P[v], 0).max() for v in V); g = np.arange(n); lim = .02 if k == 'Violet' else .03 if k == 'White' else max(.04, .62 * big)
+            for a in range(n):
+                for b in range(a): 
+                    if np.linalg.norm(ct[a] - ct[b]) < lim: g[g == g[a]] = g[b]
+            for q in np.unique(g):
+                v = np.concatenate([V[c] for c in np.where(g == q)[0]]); X = P[v]; c = (X.min(0) + X.max(0)) / 2; _, _, A = np.linalg.svd(X - X.mean(0)); Y = (X - c) @ A.T; lo, hi = Y.min(0), Y.max(0); c = c + ((lo + hi) / 2) @ A; e = (hi - lo) / 2 * [1, 1, 1.7 if core else 1]
+                if e[0] < .012: continue
+                O = np.array([c + s_ * e[i] * A[i] for i in range(3) for s_ in (1, -1)]); M = np.array([s_ * A[i] for i in range(3) for s_ in (1, -1)]); J = wind(O, M, np.array([[a, b, d] for a in (0, 1) for b in (2, 3) for d in (4, 5)]).ravel()); M = M * .5 + [0, .8, 0]; L.append((O, M / np.linalg.norm(M, axis=1)[:, None], np.tile(U[v].mean(0), (6, 1)), J))
+        elif k == 'Stem':
+            for c in range(C.max() + 1):
+                v = np.unique(T(I)[C == c]); X = P[v]
+                if np.ptp(X, 0).max() < .05: continue
+                a, b = X[X[:, 1] <= X[:, 1].min() + .01].mean(0), X[X[:, 1] >= X[:, 1].max() - .01].mean(0); w = np.array([.006 + .004 * np.ptp(X[:, 1]), 0, .003]); L.append((np.array([a - w, a + w, b + w, b - w]), np.tile([0, .5, .87], (4, 1)), np.tile(U[v].mean(0), (4, 1)), np.array([0, 1, 2, 0, 2, 3])))
+        else:
+            if nm == 'FlowerPoppy_Leaf': I = T(I)[np.array([P[np.unique(T(I)[C == c])][:, 1].mean() for c in range(C.max() + 1)])[C] < .15].ravel(); C = comps(P, I)   # 下を向いたつぼみは省く
+            J, Q = leaves(P, N, U, I, C, 40 if k == "Grey" else 16); L.append((Q, N, U, simp(Q, N, U, J, 30, .04)))
+    def cat(X):
+        o = np.cumsum([0] + [len(x[0]) for x in X]); return [np.concatenate([x[i] for x in X]) for i in range(3)] + [np.concatenate([x[3] + o[i] for i, x in enumerate(X)])]
+    return cat(H), cat(L)
 def kit(job):
     slug, pack, items = job; g = Glb(f'{SRC}/models/{slug}/{slug}.glb'); pr = [p for p in g.prims() if p[6] is not None]; out = []; mats = {}; rng = {}
     for nm, pa, P, N, U, I, mi in pr:
@@ -105,6 +134,8 @@ def kit(job):
         if not sel: raise Exception(f'{slug} {name}: 部品が無い')
         lo = np.min([s[1].min(0) for s in sel], 0); hi = np.max([s[1].max(0) for s in sel], 0); ext = hi - lo; big = ext.max()
         sh = {'c': [-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2], 'w': [-(lo[0] + hi[0]) / 2, 0, -lo[2]], 'k': [0, 0, 0]}[o['mode']]; sh = np.array(sh) + [0, o['dy'], 0]
+        if slug == 'nature-flower-kit':
+            size = o['size'] or 256; key = (sel[0][5], size); m = mats.setdefault(key, None) or material(g, sel[0][5], size, False); mats[key] = m; h, l = flower(sel, sh); out.append((name, [(m, 'hi', *h), (m, 'lo', *l)], ext, (sum(len(s[4]) // 3 for s in sel), len(h[3]) // 3, len(l[3]) // 3))); continue
         G = {}; tot = 0
         for nm, P, N, U, I, mi in sel:
             tiled = rng[mi] > .02; size = o['size'] or (256 if big > 1.6 else 160 if big > .5 else 96)
@@ -191,10 +222,20 @@ def pack(L, W, pad):
         if x + w > W: x, y, h = 0, y + h, 0
         t['xy'] = (x + pad, y + pad); x += w; h = max(h, hh)
     return max(64, -(-(y + h) // 64) * 64)
+def bedding():
+    """花壇（自作）: 石の縁 3.2 × 1.5m・幅 0.13・高さ 0.17（傾いた地面のために 0.2m 下まで）と、土の面。縁の絵は素材の stone-granite-flamed-slab（CC0）の 1 段分"""
+    K = Image.open(HERE + '/src_kerb.png').convert('RGB'); L, D, w, h, g = 1.6, .75, .13, .17, .2; st = Image.new('RGB', (640, 74)); [st.paste(K.resize((160, 74)), (x, 0)) for x in range(0, 640, 160)]
+    R = np.random.RandomState(7); a = sum(np.kron(R.rand(140 // k + 1, 300 // k + 1), np.ones((k, k)))[:140, :300] * v for k, v in ((1, .3), (2, .3), (4, .25), (10, .15))); so = Image.fromarray(np.clip(np.array([72, 62, 51]) * (.55 + .9 * a[..., None]), 0, 255).astype(np.uint8))
+    ms, mg = [{'kind': 'o', 'im': i, 'glow': 0} for i in (st, so)]; out = []
+    def face(m, q, n, uv): out.extend([(m, l, np.array(q, float), np.tile(np.array(n, float), (4, 1)), np.array(uv, float), wind(np.array(q, float), np.tile(np.array(n, float), (4, 1)), np.array([0, 1, 2, 0, 2, 3]))) for l in ('hi', 'lo')])
+    for ax, s, A, B in ((0, 1, L, D), (0, -1, L, D), (1, 1, D, L), (1, -1, D, L)):   # A: 辺の半分の長さ、B: 真ん中から外の面まで
+        p = lambda u, y, d: [u, y, d * s] if ax == 0 else [d * s, y, u]; nn = lambda v: [0, 0, v * s] if ax == 0 else [v * s, 0, 0]; e = A / L; t = h / (h + g)
+        face(ms, [p(-A, -g, B), p(A, -g, B), p(A, h, B), p(-A, h, B)], nn(1), [[0, 1], [e, 1], [e, 0], [0, 0]]); face(ms, [p(-A, h, B), p(A, h, B), p(A - w, h, B - w), p(-A + w, h, B - w)], [0, 1, 0], [[0, 0], [e, 0], [e, .35], [0, .35]]); face(ms, [p(-A + w, .1, B - w), p(A - w, .1, B - w), p(A - w, h, B - w), p(-A + w, h, B - w)], nn(-1), [[0, .2], [e, .2], [e, 0], [0, 0]])
+    x, z = L - w + .01, D - w + .01; face(mg, [[-x, .12, z], [x, .12, z], [x, .12, -z], [-x, .12, -z]], [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]); return ('（自作の花壇）', 'A', [('bdf', out, np.array([3.2, .17, 1.5]), (26, 26, 26))])
 def main():
     jobs = [r for r in spec.rows() if r[2] and (not ONLY or r[0] in ONLY)]; jobs.sort(key=lambda r: -os.path.getsize(f'{SRC}/models/{r[0]}/{r[0]}.glb'))
     with mp.Pool(4) as P: res = P.map(cached, jobs, 1)
-    ART = art()
+    ART = art(); res.append(bedding())
     for pk in 'ABC':
         K = sorted([r for r in res if r[1] == pk]); tiles = {}; parts = []; B = bytearray(); items = {}
         def tid(m):
@@ -231,7 +272,7 @@ def main():
                     for key, a in F: rec[key] = len(B); B.extend(a.tobytes()); B.extend(b'\0' * (-len(B) % 4))
                     items[name].setdefault(k, {})[lod] = rec
         import zlib, glob; [os.remove(f) for f in glob.glob(f'{OUT}/{pk.lower()}_[ocgtu]*') if os.path.basename(f)[2] not in size]; open(f'{OUT}/{pk.lower()}.bin', 'wb').write(B); open(f'{OUT}/{pk.lower()}.bin.z', 'wb').write(zlib.compress(bytes(B), 9));   # 公開するのは .z（ブラウザーの DecompressionStream で開く）。.bin は確かめ用
-        json.dump({'license': 'CC0-1.0 (3d.freegameui.net)', 'src': [r[0] for r in K], 'rect': rect, 'items': items}, open(f'{OUT}/{pk.lower()}.json', 'w'), separators=(',', ':'))
+        json.dump({'license': 'CC0-1.0 (3d.freegameui.net)', 'src': [r[0] for r in K if r[0][0] != '（'], 'rect': rect, 'items': items}, open(f'{OUT}/{pk.lower()}.json', 'w'), separators=(',', ':'))
         SZ = sorted(((sum(r['n'] * 16 + r['ni'] * 2 for k in 'ocgtu' for r in v.get(k, {}).values()) // 1024, n) for n, v in items.items()), reverse=True); print('重い順 KB', SZ[:40])
         print(pk, 'bin', len(B) // 1024, 'KB', len(items), '物')
         for slug, _, out in K:
