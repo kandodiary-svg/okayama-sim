@@ -119,7 +119,7 @@ def emit(i, k, F, s, sep=False):
             wc = max(1.75 * dd, .40 * w); mx = (ax0 + ax1) / 2; ww = (w - wc) / 2
             for sg in (1, -1): px, pz = W2(mx + sg * (wc / 2 + ww / 2 - .5), (az0 + az1) / 2); add(b, 'neck', px, pz, tuple(sg * v for v in Rr), dd * .86, ww + 1, he - .5, rise * .74, fl, 'k', m, c, s, **xs)
             w = wc; he += .35; rise *= 1.12
-            if x.get('ko'): x['ko'][1] = round(min(x['ko'][1], .5 * wc), 2)
+            if x.get('ko'): x['ko'][1] = round(min(x['ko'][1], .5 * wc), 2); q = wc / 2 - x['ko'][1] / 2; x['ko'][0] = round(max(-q, min(q, x['ko'][0])), 2)
         cx, cz = W2((ax0 + ax1) / 2, (az0 + az1) / 2); add(b, k, cx, cz, F, w, dd, he, rise, fl, ty, m, c, s, **x)
         # 後ろ: 幣殿（細い）と、奥の広い所か端 = 本殿
         for q in comp2(BQ):
@@ -257,6 +257,16 @@ for i in KILL:
 cnt = {(c['file'], c['pos']): c['count'] // 3 for c in SC['chunks']}; kill = {}
 for k, v in sorted(ck.items()): v = sorted(set(v)); kill['%s:%d' % k] = 1 if len(v) == cnt[k] else [b - a for a, b in zip([0] + v, v)]
 P.sort(key=lambda p: (round(p[1] // 800), round(p[2] // 800)))
+# 正面の点を、参拝する所（向拝か階段の前の端の真ん中）に合わせる
+for q in SF:
+    best = None
+    for p in P:
+        if p[0] not in ('hall', 'honden', 'hokora') or abs((p[5] - q[3] + 180) % 360 - 180) > 12: continue
+        t = math.radians(p[5]); sn, cs = math.sin(t), math.cos(t); ko = (p[15].get('ko') if len(p) > 15 else None) or [0, 0, 0]
+        ex, ez = p[1] + ko[0] * cs + (p[7] / 2 + ko[2]) * sn, p[2] - ko[0] * sn + (p[7] / 2 + ko[2]) * cs; d = math.hypot(ex - q[1], ez - q[2]) + (0 if p[0] == 'hall' else 1.5)
+        if d < 9 and (best is None or d < best[0]): best = (d, ex, ez, p)
+    if best: q[1], q[2], q[3], q[4], q[6] = round(best[1], 1), round(best[2], 1), best[3][5], best[3][6], best[3][0]
+print('正面を合わせた残り', [q for q in SF if q[6] not in ('hall', 'honden', 'hokora')])
 json.dump({'note': '神社・寺の建物の形（推定を含む）。平面形・高さ: PLATEAU 岡山市（CC BY 4.0）、名前: © OpenStreetMap contributors（ODbL）。tools/pipeline/shrine', 's': SF, 'b': P, 'kill': kill}, open(REPO + '/data/shrine.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 pickle.dump((ROLE, KILL, SF), open(WORK + '/role.pkl', 'wb'))
 print(dict(STAT)); print('部分', len(P), collections.Counter(p[0] for p in P)); print('正面', len(SF), '消す', sum(len(set(v)) for v in ck.values()), '丸ごと', sum(v == 1 for v in kill.values()), '屋根ほか', dict(kw))

@@ -2355,6 +2355,8 @@ const GateKit = (() => {
   return { row, attach, update, cabinet, mats, L, W, H, get ic(){ return IC; } };
 })();
 window.__GateKit = GateKit;
+(function(){
+"use strict";
 /* ---------------- 神社・寺の建物（ShrineKit） ----------------
    PLATEAU の宗教施設の建物は、中心部の外では高さだけの箱（LOD1）で、平らな屋根のクリーム色の箱に茶色の板が付いた形に描かれていた。
    data/shrine.json（tools/pipeline/shrine/）に、その建物ごとの平面形（軒先の線）を拝殿・幣殿・本殿・向拝・門・ほこら・庫裏などに分けた一覧と、消す箱の三角形の番号がある。
@@ -2565,8 +2567,6 @@ const ShrineKit = (() => {
   return { on, init, apply, addTile, dropTile, tick, front, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
 })();
 if(typeof window !== "undefined") window.__ShrineKit = ShrineKit;
-(function(){
-"use strict";
 /* v254: 「岡山で生活」の店の中（コンビニ・スーパー）。
    品物は 1 つずつ形で作り（ペットボトル・缶・おにぎり・弁当・カップ麺・袋菓子・箱・野菜・肉や魚のパック など）、
    ラベルの絵はキャンバスで描く。同じ品物はまとめて 1 回で描く（InstancedMesh）ので、何千個並べても軽い。
