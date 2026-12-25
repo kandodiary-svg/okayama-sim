@@ -1517,12 +1517,15 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const basketTotal = () => basket.reduce((a, q) => a + q.p * q.n, 0);
 
   /* ---------- 店の一覧（コンビニ = data/shopfronts.json の店の看板、スーパー = data/poi.json） ---------- */
-  let SHOPS = null, shopsP = null;
+  let SHOPS = null, shopsP = null, shopsBad = 0, shopsSf = null, shopsPoi = null;
   const CONV_RE = /LAWSON|ローソン|7-ELEVEN|セブン|FamilyMart|ファミリーマート|ミニストップ|デイリーヤマザキ|ヤマザキショップ|ポプラ|生活彩家|CircleK|サークルK/i;
   const SUP_SKIP = /たばこ店|クリーニング|岡山正宗|^岡ビル$|リョービ・プラッツ|パサージュ/;
   function loadShops(){
     if(shopsP) return shopsP;
-    shopsP = Promise.all([fetch("data/shopfronts.json").then(r => r.json()).catch(() => null), fetch("data/poi.json").then(r => r.json()).catch(() => null)]).then(([sf, poi]) => {
+    // v345: 読めなかった時は、間を空けて読み直す（以前は 1 度失敗すると、店・求人・病院が無い街のままだった）
+    shopsP = Promise.all([shopsSf || getJSON("data/shopfronts.json").catch(() => null), shopsPoi || getJSON("data/poi.json").catch(() => null)]).then(([sf, poi]) => {
+      shopsSf = poi ? null : sf; shopsPoi = sf ? null : poi;      // 片方だけ読めた時は取っておき、足りない方だけ読み直す
+      if(!sf || !poi) setTimeout(() => { shopsP = null; loadShops(); }, Math.min(60000, 5000 * ++shopsBad));
       const L = [];
       if(sf) for(const s of sf.items){ if(s.sv !== "conv" || !s.tx || !CONV_RE.test(s.tx)) continue;
         const nx = s.nx || 0, nz = s.nz || 0, dx = s.x + nx * 1.4, dz = s.z + nz * 1.4;
@@ -1552,7 +1555,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         L.push({ kind:"clinic", name:nm, x:dx, z:dz, yaw:Math.atan2(-nx, -nz) }); }
       SPOTS = spotsFrom(poi); chikaSpotAdd(); shrineMark();
       if(poi){ const ci = poi.cats.indexOf("スーパー"); for(const p of poi.p){ if(p[1] !== ci || SUP_SKIP.test(p[0])) continue; L.push({ kind:"super", name:p[0], cx:p[2], cz:p[3], x:p[2], z:p[3], lazy:true }); } }
-      SHOPS = L; return L; });
+      SHOPS = L; { const sp = el("life-shop"); if(sp && !sp.hidden && sp._o && sp._o.workWait) workPanel(); }   // 求人の画面を開いて待っていた時は、読めたら出す
+      return L; });
     return shopsP;
   }
   function convName(t){ return /LAWSON|ローソン/i.test(t) ? "ローソン" : /7-ELEVEN|セブン/i.test(t) ? "セブン-イレブン" : /FamilyMart|ファミリーマート/i.test(t) ? "ファミリーマート" : /ポプラ/.test(t) ? "ポプラ" : /ミニストップ/.test(t) ? "ミニストップ" : /ヤマザキ/.test(t) ? "デイリーヤマザキ" : t; }
@@ -2101,7 +2105,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const GS_RE = /^(ENEOS|エネオス|出光|apollostation|コスモ石油|昭和シェル|シェル石油|キグナス|JA-SS)/;
   function gsLoad(){ if(gsP) return gsP; gsP = fetch("data/shopfronts.json").then(r => r.json()).then(d => { const L = [];
       for(const it of (d && d.items) || []){ if(!GS_RE.test(it.tx || "")) continue; if(L.some(q => Math.hypot(q.x - it.x, q.z - it.z) < 45)) continue; L.push({ x:it.x, z:it.z, n:it.tx === "apollostation" ? "出光（apollostation）" : it.tx }); }
-      GSS = L; return L; }).catch(() => (GSS = [])); return gsP; }
+      GSS = L; return L; }).catch(() => { gsP = null; return []; }); return gsP; }   /* v345: 失敗したら、次に要る時に読み直す */
   const nearGS = (x, z, r) => (GSS || []).find(q => Math.hypot(q.x - x, q.z - z) < (r || 30));
   function gsNearest(x, z){ let b = null, bd = 1e9; for(const q of GSS || []){ const d = Math.hypot(q.x - x, q.z - z); if(d < bd){ bd = d; b = q; } } return b ? Object.assign({ d:bd }, b) : null; }
   function gsPanel(gs){ const C = P.car, f = fuelOf(C), room = Math.max(0, f.T - f.L);
@@ -2290,14 +2294,14 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     for(let k = 0; k < 8; k++){ const d = d0 + k; if(d < W.job.from || !J.days.includes(wdOf(d))) continue; if(W.hist.some(h => h.d === d)) continue; if(k === 0 && tod() > J.s * 3600 + 3600) continue; return { d, s:J.s * 3600, e:J.e * 3600 }; } return null; }
   function jobLine(){ workInit(); const W = P.work, J = W.job && jobOf(W.job.id); if(J){ const n = nextShift(); return esc(J.n) + "（" + esc(W.job.shop.name) + "）・次は " + (n ? dateText(n.d) + " " + J.s + ":00" : "なし"); } if(W.iv) return "面接: " + dateText(W.iv.d) + " 10:00〜12:00・" + esc(W.iv.shop.name); return "仕事はまだありません"; }
   function workPanel(){
-    workInit(); const W = P.work, J = W.job && jobOf(W.job.id); let h = '<button type="button" class="ls-x" data-x aria-label="閉じる">×</button>';
+    workInit(); const W = P.work, J = W.job && jobOf(W.job.id), jobWait = !J && !W.iv && !(SHOPS && SHOPS.length); let h = '<button type="button" class="ls-x" data-x aria-label="閉じる">×</button>';
     if(J){ const n = nextShift(); h += "<b>仕事</b><small>" + esc(J.n) + "・" + esc(W.job.shop.name) + "<br>時給 " + yen(J.wage) + "・" + shiftText(J) + "<br>次のシフト: " + (n ? dateText(n.d) + " " + J.s + ":00" : "なし") + "<br>今月の分 " + yen(W.earn[ymOf(dayIdx())] || 0) + "（月末締め・翌月 25 日に銀行へ）<br>欠勤 " + W.miss + " 回・遅刻 " + W.late + " 回（欠勤 3 回でやめさせられます）</small>" + '<button type="button" data-quit="1">仕事をやめる</button>'; }
     else if(W.iv){ h += "<b>面接の予定</b><small>" + esc(W.iv.n) + "<br>" + esc(W.iv.shop.name) + "・" + dateText(W.iv.d) + " 10:00〜12:00<br>時間内にその店へ行き、レジで「面接を受ける」を選んでください。</small>" + '<button type="button" data-ivx="1">面接を取り消す</button>'; }
     else { const L = offers(); h += "<b>求人（家の近く）</b><small>時給は岡山県の最低賃金 1,104 円より少し上の目安です。応募すると、次の日にその店で面接があります。</small>" +
-      (L.length ? L.map((o, i) => '<div class="ls-row"><span>' + esc(o.j.n) + "<i>" + esc(o.shop.name) + "・家から約 " + (Math.round(o.d / 100) / 10) + " km・" + shiftText(o.j) + "</i></span><span>" + yen(o.j.wage) + ' <button type="button" data-apply="' + i + '">応募</button></span></div>').join("") : "<small>求人を読み込み中です。少し待ってから開き直してください。</small>");
+      (L.length ? L.map((o, i) => '<div class="ls-row"><span>' + esc(o.j.n) + "<i>" + esc(o.shop.name) + "・家から約 " + (Math.round(o.d / 100) / 10) + " km・" + shiftText(o.j) + "</i></span><span>" + yen(o.j.wage) + ' <button type="button" data-apply="' + i + '">応募</button></span></div>').join("") : jobWait ? "<small>求人を読み込み中です。読めたら、ここに出ます。</small>" : "<small>家の近くには、いま求人がありません。</small>");
       const lv = lvOf(P.xp || 0); h += "<b>正社員・契約社員の求人（レベル 5 から）</b><small>勤め先は駅の中・地下街・モールです。面接とタイムカードは、その場所のスタッフ入口で。時給は月給を時間で割った目安です。</small>" +
         JOBS.filter(j => j.full).map(j => '<div class="ls-row"><span>' + esc(j.n) + "<i>" + esc(JOB_AT[j.kind].n) + "・" + shiftText(j) + "</i></span><span>" + yen(j.wage) + " " + (lv >= j.lv ? '<button type="button" data-fapply="' + j.id + '">応募</button>' : "<b>Lv " + j.lv + " から</b>") + "</span></div>").join(""); }
-    const sp = el("life-shop") || (shopPanel(true, {}), el("life-shop")); shopPanel(false); sp.hidden = false; sp._o = { work:true }; sp.innerHTML = h;
+    const sp = el("life-shop") || (shopPanel(true, {}), el("life-shop")); shopPanel(false); sp.hidden = false; sp._o = { work:true, workWait:jobWait }; sp.innerHTML = h;
     sp.onclick = (e) => { const t = e.target;
       if(t.closest("[data-x]")){ sp.hidden = true; return; }
       const ap = t.closest("[data-apply]"); if(ap){ const o = offers()[Number(ap.dataset.apply)]; if(!o) return; W.iv = { id:o.j.id, n:o.j.n, shop:o.shop, d:dayIdx() + 1 }; save("job"); hudTick(true); toast(o.shop.name + " に応募しました。" + dateText(W.iv.d) + " 10:00〜12:00 に店で面接です。"); workPanel(); return; }

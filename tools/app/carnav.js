@@ -444,7 +444,7 @@ const Nav = (() => {
   /* ================= 目的地の設定・解除 ================= */
   function setTarget(t, src, opt){
     opt = opt || {}; NavRoad.load();
-    st.target = { x: t.x, z: t.z, name: t.name || "目的地", r: t.r || 40, kind: t.kind || "" }; st.src = src || "user"; st.R = null; st.prog = 0; st.mi = 0; st.state = "routing"; st.fail = false; st.tPlan = -99; st.arrT = 0; st.dirty = true; st.quiet = !!opt.quiet; st.first = true; st.mode = opt.mode || "std"; st.hist = [];
+    st.target = { x: t.x, z: t.z, name: t.name || "目的地", r: t.r || 40, kind: t.kind || "" }; st.src = src || "user"; st.R = null; st.prog = 0; st.mi = 0; st.state = "routing"; st.fail = false; st.tPlan = -99; st.arrT = 0; st.dirty = true; st.quiet = !!opt.quiet; st.first = true; st.tmp = false; st.mode = opt.mode || "std"; st.hist = [];
     if(src !== "auto" && Prefs && Prefs.setM) pushRecent(st.target);
     ui.show(true);
   }
@@ -527,7 +527,9 @@ const Nav = (() => {
     const m = me();
     if(!st.target){ ui.show(false); return; }
     // 検索（初回・外れた時）。道の地図を読んでいる間は待つ（読めなければ、車線のつながりで探す）
-    if(st.state === "routing" && Traffic.ready && (NavRoad.ready || NavRoad.failed)) doPlan(st.first ? "init" : "re"), st.first = false;
+    // v345: 道の地図が 8 秒たっても読めない時は、車線のつながりで先に案内を始め、読めたら探し直す（以前は届くまで案内が始まらなかった）
+    if(st.state === "routing" && Traffic.ready){ const rd = NavRoad.ready || NavRoad.failed; if(rd || NavRoad.late){ st.tmp = !rd; doPlan(st.first ? "init" : "re"); st.first = false; } }
+    else if(st.tmp && NavRoad.ready && st.state !== "arrived"){ st.tmp = false; doPlan("re"); }
     if(st.fail && S.t - st.tPlan > 12 && NavRoad.ready && Math.hypot(m.x - (st.failX || 0), m.z - (st.failZ || 0)) > 40){ st.failX = m.x; st.failZ = m.z; st.quiet = true; doPlan("init"); }      // 見つからなかった時は、動いてからもう一度探す
     if(st.R && st.state !== "arrived"){
       const R = st.R;
@@ -586,8 +588,15 @@ const Nav = (() => {
     // k1 = 名前、kr = 名前の中の語（岡山駅 など）をひらがなに置き換えたもの（「おかやまえき」で始まる名前も先頭一致にするため）、k = 検索に使う全部
     IDX = POI.p.map(([n, c, x, z]) => { const k1 = nk(n); let kr = k1, ex = ""; for(const [a, b] of READ) if(n.includes(a)){ kr = kr.split(nk(a)).join(nk(b.split(" ")[0])); ex += " " + nk(b); } return { n, c, x, z, k1, kr, k: k1 + " " + kr + ex }; });
   }
-  function usePOI(j){ POI = j; buildIndex(); junctions(); }
-  function loadPOI(){ getJSON("data/poi.json").then(usePOI).catch((e) => { console.warn("poi", e); }); }
+  function usePOI(j){ POI = j; buildIndex(); junctions(); ui.poiReady(); }
+  /* v345: 読めなかった時（失敗、または返事が来ないまま）は、間を空けて何度でも読み直す。以前は 1 度失敗すると、地点が空のままだった（検索・タクシーが使えない） */
+  let poiFails = 0, poiTm = 0, poiRun = 0;      // poiFails = 失敗の数（遅いだけの時は数えない）
+  function loadPOI(){
+    if(POI) return; const id = ++poiRun; clearTimeout(poiTm);
+    const again = (ms) => { clearTimeout(poiTm); poiTm = setTimeout(loadPOI, ms); };
+    poiTm = setTimeout(() => { if(!POI && id === poiRun) loadPOI(); }, 30000 * Math.min(4, id));      // 返事が来ない（前の読み込みも生かしておき、先に届いた方を使う）
+    getJSON("data/poi.json").then((j) => { if(POI) return; clearTimeout(poiTm); usePOI(j); }).catch((e) => { if(POI || id !== poiRun) return; console.warn("poi", e); poiFails++; again(Math.min(60000, 4000 * poiFails)); });
+  }
   /* v336: 交差点の名前でも探せるようにする（OSM の信号の名前。同じ名前は真ん中の 1 つにまとめる） */
   let jnDone = false;
   function junctions(){ if(jnDone || !IDX || !NavRoad.ready) return; jnDone = true; const D = NavRoad.D, by = new Map(); for(const n in D.jn){ const s = D.names[D.jn[n]]; let a = by.get(s); if(!a) by.set(s, a = []); a.push(+n); }
@@ -810,6 +819,7 @@ const Nav = (() => {
       res.innerHTML = L.map((r, i) => { const tw = townOf(r.x, r.z), cn = r.label || (r.c >= 0 ? catName(r.c) : ""); return '<button type="button" class="navp-row" data-i="' + i + '"><span><span class="nm">' + esc(r.n) + '</span><span class="sb">' + esc([cn, tw && !r.n.includes(tw) ? tw : ""].filter((s) => s).join("・")) + '</span></span><span class="ds">' + fmtD(r.d) + "</span></button>"; }).join("");
       res.querySelectorAll(".navp-row").forEach((e) => e.addEventListener("click", () => choose(listNow[+e.dataset.i])));
     }
+    function poiReady(){ if(panel && panel.classList.contains("on")) renderList(); }      // 検索の板を開いたまま待っていた時は、読めたら中身を出す
     function openPanel(){
       dom(); if(!carOn()) return; closeMap(); panel.classList.add("on");
       const cur = $("navp-cur");
@@ -898,7 +908,7 @@ const Nav = (() => {
       dom(); mapEl.classList.add("on"); picking = true; pick = t; alts = null; sel = 0; $("navmap-ttl").textContent = "ルートを選ぶ"; $("navmap-sn").textContent = t.name; $("navmap-sd").textContent = "ルートを探しています…"; $("navmap-r").innerHTML = ""; sheet(true);
       const run = () => { if(pick !== t) return; const m = me(), L = routes(m.x, m.z, m.yaw, t.x, t.z, 0); if(!L.length || !L[0]){ $("navmap-sd").textContent = "道路のルートが見つかりません。直線で案内します。"; mcx = (m.x + t.x) / 2; mcz = (m.z + t.z) / 2; rebuild(); return; }
         alts = L; cards(); fit(L); rebuild(); };
-      NavRoad.load().then(() => setTimeout(run, 20));
+      Promise.race([NavRoad.load(), new Promise((ok) => setTimeout(ok, 8000))]).then(() => setTimeout(run, 20));      // v345: 道の地図が届かない時も、8 秒で車線のつながりから探す
     }
     function cards(){ const c0 = S.clock || 0, n = alts.length; $("navmap-sd").textContent = n > 1 ? "行き方が " + n + " つあります" : "短さや広さで選んでも、ほぼ同じ行き方です";
       const avg = (R) => { let t = 0; for(let q = 0; q < 6; q++) t += etaFrom(R, 0, st.pace, q * 20); return t / 6; };      // 道を比べる時は、出発が何秒ずれても同じ答えになるよう、信号の待ちをならして見る
@@ -927,9 +937,9 @@ const Nav = (() => {
     function zoomMap(d){ const n = clamp(mz + d, 0, MZ.length - 1); if(n === mz) return; mz = n; rebuild(); }
     /* 大きな地図を開いている間は、いまの位置・通った所・残りを 0.5 秒ごとに描き直す */
     function live(){ if(!mapEl || !mapEl.classList.contains("on") || !base) return; if(st.target && !picking) $("navmap-ttl").textContent = "案内中: " + st.target.name + "　あと " + fmtD(remDist()) + "・" + fmtMin(remTime()); redraw(); }
-    return { dom, show, render, openPanel, closePanel, openMap, closeMap, syncOpts, live, preview, loadPref };
+    return { dom, show, render, openPanel, closePanel, openMap, closeMap, syncOpts, live, preview, loadPref, poiReady };
   })();
   function init(){ loadPOI(); ui.loadPref(); ui.dom(); }
 
-  return { usePOI, tick, init, setTarget, clear, search, nameAt, plan, routes, mapPoly, nextPoint, ui, OPT, st, Draw, icon, Arrows, get active(){ return !!st.target; }, get target(){ return st.target; }, get src(){ return st.src; }, get route(){ return st.R; }, remDist, remTime, etaFrom, Voice, catName, get POI(){ return POI; }, get ready(){ return !!graph(); }, astar, graph, project, turnsOf };
+  return { usePOI, tick, init, setTarget, clear, search, nameAt, plan, routes, mapPoly, nextPoint, ui, OPT, st, Draw, icon, Arrows, get active(){ return !!st.target; }, get target(){ return st.target; }, get src(){ return st.src; }, get route(){ return st.R; }, remDist, remTime, etaFrom, Voice, catName, get POI(){ return POI; }, get poiFails(){ return poiFails; }, reloadPOI: loadPOI, get ready(){ return !!graph(); }, astar, graph, project, turnsOf };
 })();

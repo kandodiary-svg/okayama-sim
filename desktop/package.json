@@ -1,7 +1,7 @@
 {
   "name": "okayama-sim",
   "productName": "岡山シミュレーター",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "private": true,
   "description": "実在の岡山の街を電車・バス・車・ヘリ・徒歩で動ける 3D シミュレーター（Windows 版）",
   "author": "okayama-sim",

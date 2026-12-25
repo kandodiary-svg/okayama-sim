@@ -98,6 +98,12 @@ const MODES = {
     const a = await where(g); await sleep(2500); await hold(g, 'w', 6000); const d = await moved(g, a, 8, 5000);
     const map = await g.evaluate(() => { const b = document.getElementById('navp-q'); return !!b; }); await tap(g, 'v'); await sleep(800); await shot(g, 'car-view2'); await hold(g, 's', 3000); return { moved: d, map, sound: await audio(g), env: await weather(g, 'car') };
   } },
+  /* v345: メニューでタクシー営業を選んで街を開くだけで、営業が始まる（v336〜v338 は「読み込み中です。もう一度お試しください」と出たまま始まらなかった） */
+  taxi: { mode: 'car', pick: async (g) => { await g.click('.play-opt[data-play="mission"]'); await sleep(400); await g.click('.quest-opt[data-qid="car_taxishift"]'); await sleep(400); }, play: async (g) => {
+    await shot(g, 'taxi-open'); await until(g, () => window.__Taxi.T.on, null, 30000); await sleep(1500);
+    const s = await g.evaluate(() => { const w = document.getElementById('qwait'), n = window.__Nav; return { stands: window.__Taxi.T.stands.length, target: n.target && n.target.name, wait: !!w && w.classList.contains('on') }; }); assert.ok(s.stands > 3 && s.target && !s.wait, JSON.stringify(s));
+    const a = await where(g); await hold(g, 'w', 6000); return { ...s, moved: await moved(g, a, 5, 5000) };
+  } },
   heli: { play: async (g) => { const a = await where(g); await sleep(2000); await hold(g, 'r', 8000); const h = (await where(g)).y - a.y; await hold(g, 'w', 8000); const d = await moved(g, a, 10, 8000); assert.ok(h > 3, `高さが ${h} m しか上がっていない`); await shot(g, 'heli-high'); return { moved: d, up: +h.toFixed(1) }; } },
   walk: { play: async (g) => {
     /* はじめは、停まっている路面電車の開いた扉の前に、扉の方を向いて立っている。前へ歩くと乗ってしまうので、キーで後ろを向いてから街を歩く */
@@ -170,8 +176,8 @@ async function life(g) {
   const inside = await g.evaluate(() => { const i = window.__Life._in(); return { kind: i.kind, acts: i.acts.map((a) => a.lab) }; }); assert.equal(inside.kind !== 'home', true);
   await g.evaluate(() => { const i = window.__Life._in(), a = i.acts.find((q) => /出|外/.test(q.lab)); i.set(a.x, a.z); }); await sleep(1200 * slow); await g.keyboard.press('f'); await until(g, () => window.__Life.mode === 'out', null, 30000); await sleep(1500);
   /* BGM が本当に鳴って進んでいるか（時間帯で曲が替わる）と、季節の表示（パソコンの日付で決まる） */
-  await until(g, () => (window.__media || []).some((m) => /audio\/life\/|desktop\/bgm_/.test(m.src) && !m.paused && !m.error && m.currentTime > 1), null, 30000);
-  const bgm = await g.evaluate(() => { const m = window.__media.find((x) => /audio\/life\/|desktop\/bgm_/.test(x.src) && !x.paused); return { src: m.src.split('/').pop(), volume: +m.volume.toFixed(3), seconds: Math.round(m.duration) }; });
+  await until(g, () => (window.__media || []).some((m) => /audio\/life\//.test(m.src) && !m.paused && !m.error && m.currentTime > 1), null, 30000);
+  const bgm = await g.evaluate(() => { const m = window.__media.find((x) => /audio\/life\//.test(x.src) && !x.paused); return { src: m.src.split('/').pop(), volume: +m.volume.toFixed(3), seconds: Math.round(m.duration) }; });
   const seasons = await g.evaluate(() => { const now = Date.now, D = Date, out = []; try { for (const m of [3, 6, 9, 0]) { const at = new D(2027, m, 15, 12).getTime(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }; out.push(window.__Life.seasonName()); } } finally { window.Date = D; D.now = now; } return out; }); assert.deepEqual(seasons, ['春', '夏', '秋', '冬']);
   const p = await g.evaluate(() => { window.__Life.save('test'); const P = window.__Life._P(); return { name: P.name, home: P.home, money: P.money, day: P.day, at: window.__Life._where() }; }); return { shop, inside, player: p, bgm, seasons };
 }
