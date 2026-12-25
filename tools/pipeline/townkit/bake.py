@@ -131,13 +131,13 @@ def bins(X, a, b, n=16):
         pts = np.concatenate(pts); pts = pts[((pts >= a[[0, 2]] - .03) & (pts <= b[[0, 2]] + .03)).all(1)]
         if len(pts): W[i] = np.hypot(*np.ptp(pts, 0)) + 1e-4
     return W
-def standing(L, a, b, N):
+def standing(L, a, b, N, k=.8):
     """遠く用の三角形 L に、近く用のまとまり N（箱 a〜b）の柱が残っているか: 8 割の高さで、幅が半分以上"""
     w = bins(N, a, b); m = w > 0
-    return not m.any() or (bins(L, a, b)[m] >= .5 * w[m]).mean() >= .8
+    return not m.any() or (bins(L, a, b)[m] >= .5 * w[m]).mean() >= k
 def post(r, T):
     """細い柱 1 本を、上下の端を結ぶ四角い筒（8 面）に置きかえる。頂点は r の後ろに足す"""
-    v = np.unique(T); X = r[1][v]; y0, y1 = X[:, 1].min(), X[:, 1].max(); h = y1 - y0; B, U = X[X[:, 1] < y0 + .12 * h], X[X[:, 1] > y1 - .12 * h]; w = bins(r[1][T], X.min(0), X.max(0)); w = np.median(w[w > 0]) if (w > 0).any() else .05; d = max(.012, w * .36)
+    v = np.unique(T); X = r[1][v]; y0, y1 = X[:, 1].min(), X[:, 1].max(); h = y1 - y0; B, U = X[X[:, 1] < y0 + .12 * h], X[X[:, 1] > y1 - .12 * h]; w = bins(r[1][T], X.min(0), X.max(0)); w = np.median(w[w > 0]) if (w > 0).any() else .05; d = max(.0015, w * .36)
     c = [((Q.min(0) + Q.max(0)) / 2)[[0, 2]] for Q in (B, U)]; K = [(-1, -1), (1, -1), (1, 1), (-1, 1)]; P = np.array([[c[k][0] + i * d, (y0, y1)[k], c[k][1] + j * d] for k in (0, 1) for i, j in K]); N = np.array([[i, 0, j] for _ in (0, 1) for i, j in K]) / 2 ** .5; o = len(r[1])
     I = np.array([[i, (i + 1) % 4, 4 + (i + 1) % 4, i, 4 + (i + 1) % 4, 4 + i] for i in range(4)]).ravel(); I = wind(P, N, I)
     r[1], r[2], r[3] = np.concatenate([r[1], P]), np.concatenate([r[2], N]), np.concatenate([r[3], np.tile(r[3][T[np.linalg.norm(np.cross(r[1][T[:, 1]] - r[1][T[:, 0]], r[1][T[:, 2]] - r[1][T[:, 0]]), axis=1).argmax()]].mean(0), (8, 1))]); return I + o   # 絵の色は、いちばん大きい面の真ん中から
@@ -210,7 +210,7 @@ def kit(job):
             C = comps(r[1], r[6]); a, b = boxes(r[1], r[6], C); T = r[6].reshape(-1, 3); add = []
             for c in np.where(((b[:, 1] - a[:, 1]) > .4 * Hh) | ((a[:, 1] < y0 + .06 * Hh) & ((b[:, 1] - a[:, 1]) > .2 * Hh)))[0]:
                 near = T[C == c]; e = b[c] - a[c]; slim = max(e[0], e[2]) < max(.3, .12 * Hh)
-                if standing(LT, a[c], b[c], r[1][near]): continue
+                if standing(LT, a[c], b[c], r[1][near], .95 if slim else .8): continue
                 if slim: x = post(r, near)
                 else:
                     x = simp(r[1], r[2], r[3], near.ravel(), 10, .05)
