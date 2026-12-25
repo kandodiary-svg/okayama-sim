@@ -80,6 +80,8 @@ const PATCHES = [
         （Windows の ANGLE で実測: 岡山駅前の徒歩、標準画質で 1 コマ約 110ms のうち約 50ms が待ち）。上書きせずに、新しい入れ物で渡す。
         一度しか送らない物・大きな物（2MB 超）・添字の並びは、今までどおり */
   ["buffer no wait", "t.bindBuffer(r,e),-1===a.count?t.bufferSubData(r,0,s)", "t.bindBuffer(r,e),34962===r&&i.version>2&&s.byteLength<=2097152?(t.bufferData(r,s,35048),a.count=-1):-1===a.count?t.bufferSubData(r,0,s)"],
+  /* 9. okaStop の付いた物は、中の部品の位置を計算しない（描く距離の外にいる列車。app.js の trainDetail） */
+  ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop)return;const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
 ];
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");

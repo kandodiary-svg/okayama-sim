@@ -27860,6 +27860,7 @@ const Walk=(()=>{
             IB_GEO.set(key2,geo); liteDropOne(geo); }   // v212: スマホは GPU に送った後の車内の形の写しを捨てる
           const m=new THREE.Mesh(geo,mat); m.name="interior"; m.receiveShadow=false; m.castShadow=false; parent.add(m);
         }
+        parts.clear();   // v347: まとめる前の部品（岡山駅前で 4.8 万個・約 600MB）を手放す。扉を動かす処理などがこの道具を持ち続けるので、消さないと残っていた
       }
     };
   }
@@ -31650,6 +31651,20 @@ const Walk=(()=>{
     if(touchUI() && nearby.textContent) nearby.textContent=tk(nearby.textContent);
     syncQuick();
   }
+  /* v347: 列車の細かさを、カメラからの距離で 1 両ごとに変える。車内は座席・手すり・網棚などが 1 両で 1〜13 万個の三角形になり、数百 m 先の新幹線 1 編成（16 両）だけで描く支度の約 3 割を使っていた。
+     1 = 300m から先: 座席・手すりなどの細かい車内だけ描かない（窓の高さが数画素になる距離。乗客は元から 140m まで）。壁・床・窓枠・灯りは残す（壁まで省くと、600m 先でも窓の帯の色が変わって見えた）
+     2 = 描く距離（camera.far）の外: 1 両まるごと、描く相手探しと位置の計算をしない（四国の列車など。運行の計算は続ける）。双眼鏡のように画角を狭めた時は、その分近い物として扱う */
+  const TD={far:300,keep:/wall|ceil|floor|glass|blind|sash|bellows|lamp|vest|leaf/i,none:[],v:new THREE.Vector3()};
+  function trainDetail(){
+    const cp=camera.position, z=Math.min(1,Math.tan(camera.fov*Math.PI/360)/0.5774);
+    for(const l of services){ if(l.kind!=="jr"||!l.model.visible) continue;
+      for(const c of l.model.userData.cars){ const m=c.m, d=TD.v.setFromMatrixPosition(m.matrixWorld).distanceTo(cp), e=d*z, was=c.det||0;
+        let lv=d>camera.far+80?2:e>TD.far?1:0; if(lv<was && d>(was===2?camera.far+40:TD.far*0.92/z)) lv=was;   // 境目で行き来しないよう、近い方へ戻すのは少し近付いてから
+        if(lv===was) continue; c.det=lv;
+        if(lv===2){ m.okaOnly=TD.none; m.okaStop=true; continue; }
+        if(was===2){ m.okaOnly=null; m.okaStop=false; m.updateMatrixWorld(true); }
+        if(!c.detIn){ c.detIn=[]; m.traverse(o=>{ if(o.name!=="interior"||!o.isMesh||o.userData.liner||o.layers.mask!==1) return; const q=Array.isArray(o.material)?o.material[0]:o.material; if(q.isMeshBasicMaterial||q.emissiveMap||TD.keep.test(q.name)) return; c.detIn.push(o); }); }
+        for(const o of c.detIn) o.layers.mask=lv?0:1; } } }
   function tick(dt,sdt){
     if(!W.active) return;
     if(!(sdt>0)) sdt=dt;
@@ -31659,6 +31674,7 @@ const Walk=(()=>{
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
     }else { jwUpdate(sdt); if(BW) BW.tick(sdt); }
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW?services.slice():services) service(l,h); }
+    trainDetail();
     if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
     emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）

@@ -7780,7 +7780,7 @@ const WalkNav = (() => {
     if(WCol.depth(nx, nz, ny, RB) > 0.004 && (!special(nx, nz) || N().Station.walk(nx, nz, ny) === null)) return NaN;
     return ny; }
   function step(x, z, y, nx, nz){   // 岡山駅の中（重なった階段・床）は細かく刻む
-    if(hyp(nx - x, nz - z) > 0.2 && (staFloor(x, z, y) !== null || staFloor(nx, nz, y) !== null)){ let px = x, pz = z, py = y; for(let k = 1; k <= 5; k++){ const qx = x + (nx - x) * k / 5, qz = z + (nz - z) * k / 5, q = step0(px, pz, py, qx, qz, k < 5); if(q !== q) return NaN; px = qx; pz = qz; py = q; } return py; }
+    if(hyp(nx - x, nz - z) > 0.2 && (staFloor(x, z, y) !== null || staFloor(nx, nz, y) !== null)){ let px = x, pz = z, py = y; for(let k = 1; k <= 5; k++){ const qx = x + (nx - x) * k / 5, qz = z + (nz - z) * k / 5, q = step0(px, pz, py, qx, qz, false); if(q !== q) return NaN; px = qx; pz = qz; py = q; } return py; }
     return step0(x, z, y, nx, nz); }
   // 両方の向きに歩ける 1 歩
   const step2 = (x, z, y, nx, nz) => { const q = step(x, z, y, nx, nz); if(q !== q) return NaN; const b = step(nx, nz, q, x, z); if(!(b === b && Math.abs(b - y) < 0.12)) return NaN;
@@ -7930,8 +7930,9 @@ const WalkNav = (() => {
     cell(id, i, j, nx, nz){ const y = this.Y[id], k = (i + 1000) * 2000 + j + 1000; let L = this.C.get(k), c = null; if(L) for(const q of L) if(Math.abs(q.y0 - y) < 0.3){ c = q; break; }
       if(!c){ const ny = deck(nx, nz, y), ok = Number.isFinite(ny) && Math.abs(ny - y) <= 0.6 && step0(nx, nz, ny, nx, nz) === ny; c = { y0:y, y:ok ? ny : NaN, w:ok ? (this.o.cost ? this.o.cost(nx, nz, ny) : 1) * tight(nx, nz, ny) : 0 }; if(!L) this.C.set(k, L = []); L.push(c); }
       if(c.y !== c.y || Math.abs(c.y - y) > 0.62) return NaN; const x = this.x(id), z = this.z(id);
-      if(Math.abs(c.y - y) > 0.32){ const hx = c.y > y ? nx : x, hz = c.y > y ? nz : z, lx = c.y > y ? x : nx, lz = c.y > y ? z : nz, hy = Math.max(c.y, y); if(StopTops.at(hx, hz, hy) === null || N().trackDist(lx, lz) <= 1.9) return NaN; }
+      if(Math.abs(c.y - y) > 0.32){ const hx = c.y > y ? nx : x, hz = c.y > y ? nz : z, lx = c.y > y ? x : nx, lz = c.y > y ? z : nz, hy = Math.max(c.y, y); if(StopTops.at(hx, hz, hy) === null || N().trackDist(lx, lz) <= 2.3) return NaN; }
       if(this.st > 0.25) for(const t of [0.35, 0.65]) if(WCol.depth(x + (nx - x) * t, z + (nz - z) * t, y + (c.y - y) * t, RB) > 0.01 && staFloor(x, z, y) === null) return NaN;   // 看板や柱をまたがない
+      if(staFloor(x, z, y) !== null || staFloor(nx, nz, c.y) !== null){ const q = step(x, z, y, nx, nz); if(q !== q) return NaN; }   // 駅の中の薄い仕切りをまたがない
       if(rail2(x, z, y, nx, nz, c.y)) return NaN; this.w = c.w; return c.y; }
     path(id){ const o = []; while(id >= 0){ o.push([this.x(id), this.Y[id], this.z(id)]); id = this.p[id]; } return o.reverse(); } }
 
@@ -7969,7 +7970,7 @@ const WalkNav = (() => {
       if(out.length) return out; }
     const near = (px, pz, py) => { let b = null; const L = G.grid.get(Math.floor(px / GC) * 100003 + Math.floor(pz / GC)); if(L) for(const i of L){ if(G.ban[i] || island(i)) continue; const e = G.E[i], P = e.P; for(let k = 0; k + 3 < P.length; k += 2){ const dx = P[k + 2] - P[k], dz = P[k + 3] - P[k + 1], l2 = dx * dx + dz * dz; if(l2 < 1e-4) continue; const t = bound(((px - P[k]) * dx + (pz - P[k + 1]) * dz) / l2, 0, 1), d = hyp(P[k] + dx * t - px, P[k + 1] + dz * t - pz); if(d < 0.45 && (!b || d < b.d)) b = { d, i }; } } return b; };
     const hits = new Map(); let best = 1e9; const maxG = o.maxG || 150;
-    const f = new Flood(src, { maxG, max:o.max || 26000, two:true, cost:(px, pz, py) => (onRail(px, pz, py) ? 60 : N().trackDist(px, pz) < 1.5 ? 6 : Car.kindAt(px, pz, py) === 1 ? 2.4 : 1) });
+    const f = new Flood(src, { maxG, max:o.max || 26000, two:true, cost:(px, pz, py) => (onRail(px, pz, py) ? 60 : N().trackDist(px, pz) < 1.9 ? 14 : Car.kindAt(px, pz, py) === 1 ? 2.4 : 1) });
     const cand = []; yield* f.steps((px, pz, py, g, id) => { if(g > best * 1.6 + 14) return true; const b = near(px, pz, py); if(b && !hits.has(b.i)){ hits.set(b.i, 1); cand.push({ i:b.i, g, id, x:px, z:pz, y:py }); if(g < best) best = g; if(cand.length >= 8) return true; } return false; });
     const out = []; for(const c of cand){ const g = yield* edgeSteps(c.i); if(!g.ok) continue; const q = nearOn(g, c.x, c.z); if(!q || q.d > 18) continue; let p = null, tail = null; if(q.d > 1.2 || Math.abs(q.y - c.y) > 0.6){ tail = yield* goalSteps([c.x, c.y, c.z], [q.x, q.y, q.z]); if(!tail || lenOf(tail) > q.d * 2 + 12) continue; } p = yield* tidy(f.path(c.id)); if(tail){ p.push(...tail.slice(1)); c.g += lenOf(tail) * 1.3; } else if(q.d > 0.05) p.push([q.x, q.y, q.z]); out.push({ e:c.i, s:q.s, cost:c.g / V_WALK, pts:p, L:lenOf(p) }); yield; }
     if(!out.length && !o.again && cand.length) return yield* snapSteps(x, z, y, { ...o, again:true });   // 触れた辺が全部だめだった時は、その辺を除いてもう一度
@@ -8176,12 +8177,12 @@ const WalkNav = (() => {
         if(h){ const pts = yield* tidy(fl.path(id)); pts.push(h.p); const q = nearOn(G.geom[h.i], h.p[0], h.p[2]); return [{ e:h.i, s:q.s, cost:lenOf(pts) / V_WALK, pts }]; } } }
     if(near.length && (staFloor(f.x, f.z, f.y) !== null || near[0][0] < 25 && onFloor(f.x, f.z, f.y))){ const L = [], me = [f.x, f.y, f.z];
       for(const [d, i, q] of near){ if(L.length >= 8 || d > 14 && L.length) break; if(d < 0.3 || sight(me, [q.x, q.y, q.z])) L.push({ e:i, s:q.s, cost:d / V_WALK, pts:[me, [q.x, q.y, q.z]] }); yield; }
-      if(L.length) return L; const [, i, q] = near[0], pts = yield* goalSteps(me, [q.x, q.y, q.z]); if(pts) return [{ e:i, s:q.s, cost:lenOf(pts) / V_WALK, pts }]; }
+      if(L.length) return L; const [, i, q] = near[0], pts = (yield* goalSteps(me, [q.x, q.y, q.z])) || (yield* goalSteps(me, [q.x, q.y, q.z], 40000, 0.25)); if(pts) return [{ e:i, s:q.s, cost:lenOf(pts) / V_WALK, pts }]; }
     const L = yield* snapSteps(f.x, f.z, f.y); return L.length ? L : yield* gapSnaps(f.x, f.z, f.y); }
   // どうしてもつながらない時（柵や塀に囲まれた所）: 一番近い歩道まで。gap = 残りの直線距離
   function* gapSnaps(x, z, y){ const C = [], seen = new Set(), ci = Math.floor(x / GC), cj = Math.floor(z / GC); for(let r = 0; r < 14; r++){ for(let i = -r; i <= r; i++) for(let j = -r; j <= r; j++){ if(Math.max(Math.abs(i), Math.abs(j)) !== r) continue; for(const e of G.grid.get((ci + i) * 100003 + cj + j) || []) if(!G.ban[e] && !seen.has(e) && !island(e)){ seen.add(e); const P = G.E[e].P; let d = 1e9; for(let k = 0; k + 3 < P.length; k += 2) d = Math.min(d, distLine([[P[k], P[k + 1]], [P[k + 2], P[k + 3]]], x, z)); C.push([d, e]); } } if(C.length > 6 && r > 1) break; yield; }
     C.sort((a, b) => a[0] - b[0]); let far = null; for(const [, e] of C.slice(0, 16)){ const g = yield* edgeSteps(e); if(!g.ok) continue; const q = nearOn(g, x, z); if(!q) continue; const o = [{ e, s:q.s, cost:q.d / V_WALK, pts:[[q.x, q.y, q.z]], gap:q.d }]; if(!Number.isFinite(y) || Math.abs(q.y - y) < 2.5) return o; far = far || o; } return far || []; }   // 上や下を通る道より、同じ高さの道を先に
-  function* destSnaps(t){ if(t.station && G.gate && G.gate.has(t.station)) return G.gate.get(t.station).map(v => ({ v, cost:0, pts:[G.node.get(v)] })); const L = yield* snapSteps(t.x, t.z, t.y); return L.length ? L : yield* gapSnaps(t.x, t.z); }
+  function* destSnaps(t){ if(t.station && G.gate && G.gate.has(t.station)) return G.gate.get(t.station).map(v => ({ v, cost:0, pts:[G.node.get(v)] })); if(Number.isFinite(t.y) && staFloor(t.x, t.z, t.y) !== null){ const L = yield* originSnaps(t); if(L.length) return L; } const L = yield* snapSteps(t.x, t.z, t.y); return L.length ? L : yield* gapSnaps(t.x, t.z); }
 
   // 行って戻るだけの出っぱり（つなぎ目の点まで行ってから同じ所を戻る）を、手前どうしをつないで切り落とす
   function unspur(p){ let n = 0; for(let k = 1; k < p.pts.length - 1 && n < 30; k++){ const P = p.pts, a = P[k - 1], q = P[k], b = P[k + 1], ax = q[0] - a[0], az = q[2] - a[2], bx = b[0] - q[0], bz = b[2] - q[2], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz); if(la < 0.05 || lb < 0.05 || (ax * bx + az * bz) / (la * lb) > -0.72) continue;
@@ -8244,6 +8245,8 @@ const WalkNav = (() => {
     if(busTT()) for(const s of busTT().stops) if(!s.stand && Car.inG(s.x, s.z)) add(s.name, "bus", s.x, s.z);
     for(const p of L) if(p.c === 0){ const m = /^(.*)駅$/.exec(p.n); if(m && p.n !== "岡山駅" && N().JW.spots.some(s => s.name === m[1])) p.station = m[1]; }
     for(const s of N().JW.spots) if(s.entry && !Car.inG(s.entry.x, s.entry.z)) add(s.name + "駅", "jr", s.entry.x, s.entry.z, { ext:s.name, lab:N().isHS(s.ln) ? "駅（新幹線）" : "駅（JR）" });
+    // 駅ビルの中の店は、屋根の上ではなく、2階の通路か1階の床にする
+    for(const q of L){ if(q.y !== undefined || q.ext || hyp(q.x + 130, q.z + 20) > 260 || !special(q.x, q.z)) continue; const d = deck(q.x, q.z); if(!(d > 4.5)) continue; for(const h of [9.6, 3.4]){ const y = deck(q.x, q.z, h); if(Number.isFinite(y) && Math.abs(y - h) < 1){ q.y = y; break; } } }
     for(const q of L) q.k = nk(q.n); IDX = L; L.sp = N().JW.ready; return L; }
   const mePos = () => { const W = N().W; try { const h = host && host.at && host.at(); if(h) return { x:h.x, y:h.y != null && h.y === h.y ? h.y : W.y, z:h.z }; } catch(e){} if(W.car){ const p = N().toWorld(W.car, W.lx, 0, W.lz); return { x:p.x, y:W.y, z:p.z }; } if(W.drive && typeof Car !== "undefined") return { x:Car.C.x, y:Car.C.h, z:Car.C.z }; return { x:W.x, y:W.y, z:W.z }; };
   const withD = (q, m) => Object.assign({}, q, { d:hyp(q.x - m.x, q.z - m.z) });
@@ -8362,9 +8365,6 @@ const WalkNav = (() => {
   function otherRide(dt, t){ const g = G1; g.wrongT = (g.wrongT || 0) + dt; if(g.wrongT > 3 && !g.wrong){ g.wrong = true; replan(t); say(t); } }
   // 車道に立っているか
   const onRoad = (m) => Car.pedestrianSurface(m.x, m.z) === 1 && staFloor(m.x, m.z, m.y) === null;
-  // 次に乗るバスの通る線に、乗り場の点より近づいていないか
-  function offLane(m, l){ const r = l && l.r, B = busTT(); if(!r || r.T.bt == null || !B) return true; if(!r.lane){ r.lane = []; const P = B._.pathOf(B._.D.trips[r.T.bt][0]).P; for(let k = 1; k < P.length; k++) if(Math.min(hyp(P[k][0] - r.from.x, P[k][2] - r.from.z), distLine([[P[k - 1][0], P[k - 1][2]], [P[k][0], P[k][2]]], r.from.x, r.from.z)) < 14) r.lane.push([[P[k - 1][0], P[k - 1][2]], [P[k][0], P[k][2]]]); }
-    const d = (x, z) => { let b = 99; for(const q of r.lane) b = Math.min(b, distLine(q, x, z)); return b; }; return d(m.x, m.z) >= Math.min(2, d(r.from.x, r.from.z) - 0.2); }
   // のりばのホームの上にいるか（長いホームでは、のりばの点から 200m 離れることもある）
   let spT = 0, spK = "", spV = false;
   function onSamePlat(m, r, i){ const T = r.T, sp = i === r.i ? r.from : r.to; if(sp.kind !== "jr" && sp.kind !== "hs" || !onFloor(m.x, m.z, m.y) || Math.abs(m.y - sp.y) > 1) return false; const c = T.calls[i]; if(!T.tl || !c) return hyp(m.x - sp.x, m.z - sp.z) < 260;
@@ -8372,7 +8372,7 @@ const WalkNav = (() => {
   let liveT = 0;
   // 歩く先 26m に、近くへ来てから置かれた物（駐輪・植木鉢・柵など）があれば、その手前から先の所までだけ回り込む道に差し替える
   function* aheadSteps(l, s0, me){ const p = l.path, c = p.cum, walk = function*(A, from, to){ let q = A.slice(), n = 0; for(let s = from + 0.2; s < to; s += 0.2){ const b = ptAt(p, s), y = step(q[0], q[2], q[1], b[0], b[2]); if(y !== y) return s; q = [b[0], y, b[2]]; if((++n & 7) === 0) yield; } return -1; };
-    if(special(ptAt(p, s0)[0], ptAt(p, s0)[2])) return null; const end = Math.min(p.L, s0 + 26), hit = yield* walk(ptAt(p, s0), s0, end); if(hit < 0) return null; let sa = Math.max(s0, hit - 3), A = ptAt(p, sa); if(hit - s0 < 1.2 && me && hyp(me.x - A[0], me.z - A[2]) < 3.5){ sa = s0; A = [me.x, me.y, me.z]; }
+    const end = Math.min(p.L, s0 + 26), hit = yield* walk(ptAt(p, s0), s0, end); if(hit < 0) return null; let sa = Math.max(s0, hit - 3), A = ptAt(p, sa); if(hit - s0 < 1.2 && me && hyp(me.x - A[0], me.z - A[2]) < 3.5){ sa = s0; A = [me.x, me.y, me.z]; }
     for(let sb = hit + 0.8; sb < Math.min(p.L, hit + 22); sb += 0.8){ const B = ptAt(p, sb); if(!usable(B[0], B[2], B[1]) || clear8(B[0], B[2], B[1], RB) < 8 || (yield* walk(B, sb, Math.min(p.L, sb + 1.6))) >= 0) continue;
       for(const st of [undefined, 0.25]){ const D = yield* goalSteps(A, B, false, st); if(!D) continue; let L = 0; for(let k = 1; k < D.length; k++) L += hyp(D[k][0] - D[k - 1][0], D[k][2] - D[k - 1][2]); if(L > (sb - sa) * 2 + 25) continue;
         let i = 1; while(i < c.length - 1 && c[i] <= sa) i++; let j = i; while(j < c.length - 1 && c[j] <= sb) j++; const pts = p.pts.slice(0, i).concat(D, p.pts.slice(j)), K = p.K.slice(0, i).concat(D.map(() => [-1, -1]), p.K.slice(j)), cum = cumOf(pts); return { ...p, pts, K, cum, L:cum[cum.length - 1], fixed:(p.fixed || 0) + 1, hit, base:null }; } }
@@ -8393,7 +8393,7 @@ const WalkNav = (() => {
       if(!l.path){ if(l.fail){ if(g.i === g.legs.length - 1 && hyp(g.dest.x - m.x, g.dest.z - m.z) < 18) arrive(); else if(performance.now() - g.replanT > 9000) replan("道を探し直しています。"); } return; }
       const q = project(l.path, m, g.prog); g.off = q.d; if(q.d < 14) g.prog = Math.max(g.prog - 8, q.s); const rem = l.path.L - g.prog;
       const e = l.path.pts[l.path.pts.length - 1], de = hyp(e[0] - m.x, e[2] - m.z), dy = Math.abs(e[1] - m.y);
-      const rd = !l.to.dest && (l.to.kind === "bus" || l.to.kind === "tram"), nearE = rd ? (offLane(m, g.legs[g.i + 1]) ? 2.2 : 0.5) : l.to.dest ? 7 : 5;   // バス停・電停は、本当の待つ所まで（手前の車道で待つと、バスが来られない）
+      const rd = !l.to.dest && (l.to.kind === "bus" || l.to.kind === "tram"), nearE = rd ? (onRoad(m) ? 0.9 : 2.2) : l.to.dest ? 7 : 5;   // バス停・電停は、本当の待つ所まで（手前の車道で待つと、バスが来られない）
       if(de < nearE && dy < 2.5 && rem < (l.to.dest ? 25 : 10) || !rd && rem < 3 && q.d < 6){ if(l.to.dest){ if(!(l.to.snaps && l.to.snaps[0] && l.to.snaps[0].gap > 25)) arrive(); else { const n = g.dest.n; stop(); note(n + " のいちばん近い道まで来ました。", 6); } return; } if(!advance()) return; hailNext(); return; }
       if(q.d < 6) lookAhead(l, g, dt);
       if(q.d > 22){ g.offT += dt; if(g.offT > 3 && performance.now() - g.replanT > 6000){ g.offT = 0; replan("道から外れたので、案内し直します。"); } } else g.offT = 0;
@@ -8610,7 +8610,7 @@ body.oka-life #wn-hud{right:auto;width:calc(100% - 274px);min-width:200px}body.o
       if(l.kind === "walk"){ const to = l.to.dest ? g.dest.n : spName(l.to); if(!l.path) return { ...o, big:l.fail ? "道が見つかりません" : "道を調べています", sub:to + " まで" }; const rem = Math.max(0, l.path.L - g.prog), m = (l.man || []).find(v => v.s + (v.len || 0) > g.prog + 1.5), d = m ? m.s - g.prog : rem, pt = at(l.path, Math.min(l.path.L, g.prog + 7)), me = mePos(), rel = angd(Math.atan2(pt[0] - me.x, pt[2] - me.z) - W.yaw);
         if(Math.abs(rel) > 2.0 && !W.car && rem > 8){ o.icon = ARW.uturn; o.big = "向きが逆です"; o.sub = (rel > 0 ? "左" : "右") + "へふり返って進みます"; } else if(m && (d < 60 || m.type === "cross" || m.type === "up" || m.type === "down") && d < 90){ o.icon = ARW[m.type]; o.big = d < 6 ? TW[m.type] : fmtD(Math.max(10, d)) + "先"; o.sub = (m.at ? m.at + "の所で" : "") + TW[m.type]; } else { o.icon = m || rem > 25 ? ARW.straight : ARW.flag; o.big = rem < 25 ? "まもなく" : fmtD(m ? d : rem); o.sub = rem < 25 ? to + "です" : m ? "まっすぐ進みます" : to + " まで"; }
         o.rem = "あと " + fmtD(rem) + "・" + mins(l.path.t ? l.path.t * rem / Math.max(1, l.path.L) : rem / 1.35) + "分歩く"; if(nr) o.next = nr.r; o.to = to; return o; }
-      const r = l.r; o.c = KC[r.T.kind]; o.ride = true; if(!l.on){ const w = r.dep - now(), a = (r.arr0 || r.dep) - now(); o.icon = ICO[r.T.kind]; o.big = w < -20 ? "遅れています" : w < 20 ? "まもなく発車" : a < 20 ? "到着しています" : "あと " + (w < 100 ? Math.max(0, Math.round(w / 5) * 5) + "秒" : dur(w)); o.sub = hhmm(r.dep) + "発 " + rideLn(r) + " " + rideDest(r) + "行き"; o.rem = "ここで待ちます: " + r.from.name + (rideStand(r) ? " " + rideStand(r) + "番のりば" : ""); if(!W.car && (r.from.kind === "bus" || r.from.kind === "tram")){ const me = mePos(); if(onRoad(me) && !offLane(me, l)) o.rem = "車道にいます。" + r.from.name + "の札の下で待ってください"; } return o; }
+      const r = l.r; o.c = KC[r.T.kind]; o.ride = true; if(!l.on){ const w = r.dep - now(), a = (r.arr0 || r.dep) - now(); o.icon = ICO[r.T.kind]; o.big = w < -20 ? "遅れています" : w < 20 ? "まもなく発車" : a < 20 ? "到着しています" : "あと " + (w < 100 ? Math.max(0, Math.round(w / 5) * 5) + "秒" : dur(w)); o.sub = hhmm(r.dep) + "発 " + rideLn(r) + " " + rideDest(r) + "行き"; o.rem = "ここで待ちます: " + r.from.name + (rideStand(r) ? " " + rideStand(r) + "番のりば" : ""); if(!W.car && (r.from.kind === "bus" || r.from.kind === "tram")){ const me = mePos(); if(onRoad(me) && hyp(me.x - r.from.x, me.z - r.from.z) > 1.4) o.rem = "車道にいます。" + r.from.name + "の札の下で待ってください"; } return o; }
       o.icon = ICO[r.T.kind]; const L = g.left || 0; o.big = L <= 0 ? "ここで降ります" : L === 1 ? "次で降ります" : "あと " + L + (r.T.kind === "jr" || r.T.kind === "hs" ? "駅" : "つ"); o.sub = r.to.name + " で降りる（" + hhmm(r.arr) + "着）"; o.rem = g.nextStop ? "次は " + g.nextStop : ""; const n2 = g.legs.slice(g.i + 1).find(q => q.kind === "ride"); if(n2) o.next = n2.r; return o; }
     function hudDraw(force){ const g = G1; if(!g || g.pause || host && host.indoor && host.indoor()){ if(!hud.hidden) hud.hidden = true; return; } if(hud.hidden){ hud.hidden = false; force = true; } const o = hudInfo(); if(!o) return; const n = o.next, cd = n ? n.dep - now() : 0; const key = JSON.stringify([o.big, o.sub, o.rem, o.icon.length, n && [n.dep | 0, rideDest(n), mins(cd)], hhmm(g.arr), OPT.arrow, OPT.voice]);
       if(key !== lastHud){ lastHud = key; const h = '<div class="t' + (o.ride ? " ride" : "") + '" style="--c:' + o.c + '"><i>' + svg(o.icon, 38, "#fff") + "</i><div><b>" + esc(o.big) + "</b><span>" + esc(o.sub) + "</span></div></div>" + (n ? '<div class="n"><span class="cd">' + (cd < -15 ? "発車ずみ" : cd < 45 ? "まもなく" : "あと" + dur(cd)) + '</span><b><span class="wn-ln" style="background:' + KC[n.T.kind] + '">' + hhmm(n.dep) + "発</span></b> " + esc(rideDest(n)) + "行き<br>" + esc(n.from.name) + (rideStand(n) ? " " + esc(rideStand(n)) + "番のりば" : "") + "</div>" : "");
@@ -8641,7 +8641,7 @@ body.oka-life #wn-hud{right:auto;width:calc(100% - 274px);min-width:200px}body.o
     pump(); if(Tiles.left) Tiles.tick(ui.open ? 14 : 5); guideTick(sdt || dt); Arrows.tick(dt); ui.tick(dt); }
   // ナビで次に乗るバス（発車の 6 分前から）。buslive.js が必ず走らせる
   const wantBus = () => { const g = G1; if(!g) return null; for(let k = g.i; k < g.legs.length; k++){ const l = g.legs[k]; if(l.kind === "ride") return !l.on && l.r.T.bt != null && l.r.dep - now() < 360 ? l.r.T.bt : null; } return null; };
-  return { tick, wantBus, open, go, board, standAt, stop, get guiding(){ return G1; }, get ui(){ return ui; }, get host(){ return host; }, set host(h){ host = h; }, search, OPT, setOpt, warm, planSteps, planV, refineSteps, graphSteps, legPathSteps, walkSteps, manOf, edgeSteps, snapSteps, tripsSteps, loadData, hhmm, fmtD, _:{ rideLine, fit, setG(g){ G1 = g; }, nudge, clear8, get RB(){ return RB; }, set RB(v){ RB = v; }, Arrows, Tiles, drawMap, maneuvers, at, startJ, guideTick, refreshTrips, category, index, run, pump, get Q(){ return Q.length + (curQ ? 1 : 0); }, mePos, onTrip, KC, goalSteps, sight, tidy, addEdge, Flood, nodeAt, lenOf, get DATA(){ return DATA; }, special, usable, deck, get G(){ return G; }, SP, step, step0, step2, spreadSteps, reachOf, onRail, get TR(){ return TR; }, liveTripsSteps, jrTripsSteps, netPathSteps, spSnapSteps, spLinksSteps, destSnaps, set TR(v){ TR = v; } } };
+  return { tick, wantBus, open, go, board, standAt, stop, get guiding(){ return G1; }, get ui(){ return ui; }, get host(){ return host; }, set host(h){ host = h; }, search, OPT, setOpt, warm, planSteps, planV, refineSteps, graphSteps, legPathSteps, walkSteps, manOf, edgeSteps, snapSteps, tripsSteps, loadData, hhmm, fmtD, _:{ originSnaps, rideLine, fit, setG(g){ G1 = g; }, nudge, clear8, get RB(){ return RB; }, set RB(v){ RB = v; }, Arrows, Tiles, drawMap, maneuvers, at, startJ, guideTick, refreshTrips, category, index, run, pump, get Q(){ return Q.length + (curQ ? 1 : 0); }, mePos, onTrip, KC, goalSteps, sight, tidy, addEdge, Flood, nodeAt, lenOf, get DATA(){ return DATA; }, special, usable, deck, get G(){ return G; }, SP, step, step0, step2, spreadSteps, reachOf, onRail, get TR(){ return TR; }, liveTripsSteps, jrTripsSteps, netPathSteps, spSnapSteps, spLinksSteps, destSnaps, set TR(v){ TR = v; } } };
 })();
 /* 季節は今の日本の日付で決める（岡山で生活のカレンダーと同じ）。?month=7.5 で試せる。mon = 月 + 日/31、M(a, b) = 月 a から b まで（年をまたいでよい） 。TownKit と Trees が使う（このファイルは app.js の先頭近くに入るので、ここに置く） */
 const Season = (() => { const jd = new Date(Date.now() + 324e5), q = /[?&]month=([\d.]+)/.exec(location.search), mon = q ? Math.max(1, Math.min(12.99, +q[1] || 1)) : jd.getUTCMonth() + 1 + (jd.getUTCDate() - 1) / 31; return { mon, M: (a, b) => a <= b ? mon >= a && mon < b : mon >= a || mon < b }; })();
@@ -38729,6 +38729,7 @@ const Walk=(()=>{
             IB_GEO.set(key2,geo); liteDropOne(geo); }   // v212: スマホは GPU に送った後の車内の形の写しを捨てる
           const m=new THREE.Mesh(geo,mat); m.name="interior"; m.receiveShadow=false; m.castShadow=false; parent.add(m);
         }
+        parts.clear();   // v347: まとめる前の部品（岡山駅前で 4.8 万個・約 600MB）を手放す。扉を動かす処理などがこの道具を持ち続けるので、消さないと残っていた
       }
     };
   }
@@ -41783,7 +41784,8 @@ const Walk=(()=>{
     txDoorTick(dt);
     if(W.taxi || !TX.c || W.car || !txStopped() || TX.phase!=="come"){ TX.nearT=0; return; }
     const d=txDoor(TX.c), m=Math.hypot(d.x-W.x,d.z-W.z);
-    TX.nearT=m<1.9 && TXD.a>0.6?(TX.nearT||0)+dt:0;
+    const nv=!TX.called && window.__WalkNav && window.__WalkNav.guiding;   // 徒歩の案内中に、乗り場の前を通っただけで乗ってしまわない（キーやボタンでは乗れる。自分で呼んだ車は今までどおり）
+    TX.nearT=m<1.9 && TXD.a>0.6 && !nv?(TX.nearT||0)+dt:0;
     if(TX.nearT>0.25){ if(TXD.g) TXD.g.visible=false; TXD.a=0; TXD.open=false; txBoard(); }
   }
   // v98: 乗り場に近づいたら 1 台待たせておく（乗り場の車は、離れたら回送で去る）
@@ -42518,6 +42520,20 @@ const Walk=(()=>{
     if(touchUI() && nearby.textContent) nearby.textContent=tk(nearby.textContent);
     syncQuick();
   }
+  /* v347: 列車の細かさを、カメラからの距離で 1 両ごとに変える。車内は座席・手すり・網棚などが 1 両で 1〜13 万個の三角形になり、数百 m 先の新幹線 1 編成（16 両）だけで描く支度の約 3 割を使っていた。
+     1 = 300m から先: 座席・手すりなどの細かい車内だけ描かない（窓の高さが数画素になる距離。乗客は元から 140m まで）。壁・床・窓枠・灯りは残す（壁まで省くと、600m 先でも窓の帯の色が変わって見えた）
+     2 = 描く距離（camera.far）の外: 1 両まるごと、描く相手探しと位置の計算をしない（四国の列車など。運行の計算は続ける）。双眼鏡のように画角を狭めた時は、その分近い物として扱う */
+  const TD={far:300,keep:/wall|ceil|floor|glass|blind|sash|bellows|lamp|vest|leaf/i,none:[],v:new THREE.Vector3()};
+  function trainDetail(){
+    const cp=camera.position, z=Math.min(1,Math.tan(camera.fov*Math.PI/360)/0.5774);
+    for(const l of services){ if(l.kind!=="jr"||!l.model.visible) continue;
+      for(const c of l.model.userData.cars){ const m=c.m, d=TD.v.setFromMatrixPosition(m.matrixWorld).distanceTo(cp), e=d*z, was=c.det||0;
+        let lv=d>camera.far+80?2:e>TD.far?1:0; if(lv<was && d>(was===2?camera.far+40:TD.far*0.92/z)) lv=was;   // 境目で行き来しないよう、近い方へ戻すのは少し近付いてから
+        if(lv===was) continue; c.det=lv;
+        if(lv===2){ m.okaOnly=TD.none; m.okaStop=true; continue; }
+        if(was===2){ m.okaOnly=null; m.okaStop=false; m.updateMatrixWorld(true); }
+        if(!c.detIn){ c.detIn=[]; m.traverse(o=>{ if(o.name!=="interior"||!o.isMesh||o.userData.liner||o.layers.mask!==1) return; const q=Array.isArray(o.material)?o.material[0]:o.material; if(q.isMeshBasicMaterial||q.emissiveMap||TD.keep.test(q.name)) return; c.detIn.push(o); }); }
+        for(const o of c.detIn) o.layers.mask=lv?0:1; } } }
   function tick(dt,sdt){
     if(!W.active) return;
     if(!(sdt>0)) sdt=dt;
@@ -42527,6 +42543,7 @@ const Walk=(()=>{
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
     }else { jwUpdate(sdt); if(BW) BW.tick(sdt); }
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW?services.slice():services) service(l,h); }
+    trainDetail();
     if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
     emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）
