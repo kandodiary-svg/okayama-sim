@@ -338,7 +338,7 @@ const Life = (() => {
       car(d){ const a = P.car && carAt(), w = Walk.where; return !!(a && w && mode === "out" && Math.hypot(d.x - w.x, d.z - w.z) > 400); }, goCar(d){ navCarGo(d); }, arrived(d){ if(navBack && Math.hypot(d.x - navBack.x, d.z - navBack.z) < 40) navBack = null; } }; }
   // 「車で行く」: 車まで歩いて案内し、乗ったら車のナビに行き先を渡す。降りたら、残りの道を歩いて案内する
   function navCarGo(d){ const a = carAt(); if(!a) return; navCar = { n:d.n, x:d.x, z:d.z }; if(nearCar()){ toast("車に乗ると、" + d.n + " までを車のナビで案内します。", 4800); carPanel(); return; }
-    toast("まず、止めてある車まで案内します。乗ったあとは、車のナビが " + d.n + " まで案内します。", 5600); WalkNav.go({ n:"止めた車", x:a.x, z:a.z, y:a.y }, "walk", true); }
+    toast("まず、止めてある車まで案内します。乗ったあとは、車のナビが " + d.n + " まで案内します。", 5600); WalkNav.go({ n:"止めた車", x:a.x, z:a.z, y:a.y, nr:true }, "walk", true); }
   function navGo(d){ if(!d || typeof WalkNav === "undefined") return; if(driving()){ if(typeof Nav !== "undefined"){ Nav.setTarget({ x:d.x, z:d.z, name:d.n, r:30, kind:"drop" }, "user"); navCar = { n:d.n, x:d.x, z:d.z }; toast(d.n + " を車のナビの行き先にしました。"); } return; }
     navHost(); WalkNav.open({ dest:d }); }
   function navPanel(){ if(!P) return; if(driving()){ if(typeof Nav !== "undefined" && Nav.ui && Nav.ui.openPanel) Nav.ui.openPanel(); else toast("運転中は、右上の車のナビから行き先を選べます。"); return; } navHost(); if(WalkNav.ui && WalkNav.ui.open) WalkNav.ui.hide(); else WalkNav.open(navGuide() ? { cur:true } : null); }
