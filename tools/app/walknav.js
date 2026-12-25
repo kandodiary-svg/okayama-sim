@@ -23,8 +23,11 @@ const WalkNav = (() => {
   const usable = (x, z, y) => special(x, z) ? N().usable(x, z, y) : Car.inG(x, z) && Car.pedestrianSurface(x, z) !== 9 && !Car.blocked(x, z, y);
   const deck = (x, z, y) => special(x, z) ? N().deck(x, z, y) : N().deckStreet(x, z, y);
   const staFloor = (x, z, y) => special(x, z) ? N().Station.floor(x, z, y) : null;
+  // 川・池・堀の水の中か（水面が足もとより 0.3m より高い所）。ゲームでは川底を歩けてしまうが、道には使わない
+  const wetAt = (x, z, y) => { const A = S._WL; if(!A) return false; const i = Math.round((x - A.x0) / A.step), j = Math.round((z - A.z0) / A.step); if(i < 0 || j < 0 || i >= A.nx || j >= A.nz) return false; const v = A.A[j * A.nx + i]; return v !== -32768 && v / 100 - y > 0.3; };
   function step0(x, z, y, nx, nz, lite){
     const W = N(), ny = deck(nx, nz, y); if(!Number.isFinite(ny) || Math.abs(ny - y) > 0.6) return NaN;
+    if(wetAt(nx, nz, ny) && !wetAt(x, z, y)) return NaN;   // もう水の中に居る人は、岸へ上がれる
     if(y - ny > 0.32 && !(y - ny <= 0.62 && StopTops.at(x, z, y) !== null && W.trackDist(nx, nz) > 1.9)) return NaN;
     if(!usable(nx, nz, y)) return NaN;
     if(RB > 0.23) for(const r of [RB, RB * 0.55]) for(let a = 0; a < 8; a++) if(!usable(nx + Math.cos(a * 0.7854 + 0.2) * r, nz + Math.sin(a * 0.7854 + 0.2) * r, y)) return NaN;   // 道すじを作る時は、細い柱や仕切りも見落とさないように細かく
@@ -75,6 +78,7 @@ const WalkNav = (() => {
       cost[i] = (L / V_WALK * KF[k0] + (k0 === 1 ? (r[5] >= 0 && r[5] != null ? 16 : 3) : 0)) * (1 + 1.6 * on / Math.max(1, tot) + 0.8 * bad / Math.max(1, tot));
       len[i] = L; rt[i] = L / V_WALK + (k0 === 1 ? (r[5] >= 0 && r[5] != null ? 16 : 3) : 0);   // 画面に出す時間と長さ（避けたい道の重みは入れない）
       if((i & 255) === 0) yield; }
+    for(const i of DATA.wet || []) if(i < E.length && !ban[i]) ban[i] = 1;   // 川底・堀の中を通る線と、水辺で歩けない線（tools/work/walknav/wet2.js で調べた物）
     const g = { n:nN, E, rt, len, NODE:RAW.nodes.slice(), ADJ, cost, grid, geom:new Array(E.length), ban, node:new Map(), base:E.length, plat:new Map() }; DATA.peds = null; yield;
     { // つながりの大きい網だけを使う（離れ小島の道へつながない）
       const comp = new Int32Array(g.n).fill(-1), size = []; for(let v = 0; v < g.n; v++){ if(comp[v] >= 0) continue; const st = [v], c = size.length; let m = 0; comp[v] = c; while(st.length){ const u = st.pop(); m++; for(const i of g.ADJ[u]){ const e = g.E[i], w = e.a === u ? e.b : e.a; if(comp[w] < 0){ comp[w] = c; st.push(w); } } } size.push(m); }
@@ -141,7 +145,7 @@ const WalkNav = (() => {
       const pts = walkLine(line, A[1]);
       if(pts && Math.abs(pts[pts.length - 1][1] - B[1]) < 0.5) g.pts = pts;
       else { const p = yield* detourSteps(A, B, line, e.k); if(p){ g.pts = p; g.fix = true; } } }
-    if(g.pts){ g.ok = true; g.cum = cumOf(g.pts); g.L = g.cum[g.cum.length - 1]; if(g.L > e.L * 2 + 25){ g.ok = false; } }
+    if(g.pts){ g.ok = true; g.cum = cumOf(g.pts); g.L = g.cum[g.cum.length - 1]; if(g.L > e.L * 2 + 25 || g.pts.some((q, k) => k && [0, 0.33, 0.67, 1].some(t => { const a = g.pts[k - 1]; return wetAt(a[0] + (q[0] - a[0]) * t, a[2] + (q[2] - a[2]) * t, a[1] + (q[1] - a[1]) * t); }))){ g.ok = false; } }   // 水の中を通る線は使わない
     if(!g.ok){ G.ban[i] = 1; G.banN = (G.banN || 0) + 1; } else if(g.L > e.L * 1.15){ const f = g.L / Math.max(1, e.L); G.cost[i] *= f; G.rt[i] *= f; G.len[i] *= f; }
     G.geom[i] = g; return g; }
   const cumOf = (p) => { const c = new Float32Array(p.length); for(let k = 1; k < p.length; k++) c[k] = c[k - 1] + hyp(p[k][0] - p[k - 1][0], p[k][2] - p[k - 1][2]); return c; };
@@ -183,8 +187,8 @@ const WalkNav = (() => {
           this.add(this.I[id] + a, this.J[id] + b, ny, g + c, id); } } }
     // 升ごとに「立てるか・高さ・重さ」を 1 回だけ調べて使い回す。升から升へは、両方の向きに越えられる段差と柵だけを見る
     cell(id, i, j, nx, nz){ const y = this.Y[id], k = (i + 1000) * 2000 + j + 1000; let L = this.C.get(k), c = null; if(L) for(const q of L) if(Math.abs(q.y0 - y) < 0.3){ c = q; break; }
-      if(!c){ const ny = deck(nx, nz, y), ok = Number.isFinite(ny) && Math.abs(ny - y) <= 0.6 && step0(nx, nz, ny, nx, nz) === ny; c = { y0:y, y:ok ? ny : NaN, w:ok ? (this.o.cost ? this.o.cost(nx, nz, ny) : 1) * tight(nx, nz, ny) : 0 }; if(!L) this.C.set(k, L = []); L.push(c); }
-      if(c.y !== c.y || Math.abs(c.y - y) > 0.62) return NaN; const x = this.x(id), z = this.z(id);
+      if(!c){ const ny = deck(nx, nz, y), ok = Number.isFinite(ny) && Math.abs(ny - y) <= 0.6 && step0(nx, nz, ny, nx, nz) === ny; c = { y0:y, y:ok ? ny : NaN, w:ok ? (this.o.cost ? this.o.cost(nx, nz, ny) : 1) * tight(nx, nz, ny) : 0, wet:ok && wetAt(nx, nz, ny) }; if(!L) this.C.set(k, L = []); L.push(c); }
+      if(c.y !== c.y || Math.abs(c.y - y) > 0.62) return NaN; const x = this.x(id), z = this.z(id); if(c.wet && !wetAt(x, z, y)) return NaN;
       if(Math.abs(c.y - y) > 0.32){ const hx = c.y > y ? nx : x, hz = c.y > y ? nz : z, lx = c.y > y ? x : nx, lz = c.y > y ? z : nz, hy = Math.max(c.y, y); if(StopTops.at(hx, hz, hy) === null || N().trackDist(lx, lz) <= 2.3) return NaN; }
       if(this.st > 0.25) for(const t of [0.35, 0.65]) if(WCol.depth(x + (nx - x) * t, z + (nz - z) * t, y + (c.y - y) * t, RB) > 0.01 && staFloor(x, z, y) === null) return NaN;   // 看板や柱をまたがない
       if(staFloor(x, z, y) !== null || staFloor(nx, nz, c.y) !== null){ const q = step(x, z, y, nx, nz); if(q !== q) return NaN; }   // 駅の中の薄い仕切りをまたがない
@@ -437,7 +441,10 @@ const WalkNav = (() => {
   // どうしてもつながらない時（柵や塀に囲まれた所）: 一番近い歩道まで。gap = 残りの直線距離
   function* gapSnaps(x, z, y){ const C = [], seen = new Set(), ci = Math.floor(x / GC), cj = Math.floor(z / GC); for(let r = 0; r < 14; r++){ for(let i = -r; i <= r; i++) for(let j = -r; j <= r; j++){ if(Math.max(Math.abs(i), Math.abs(j)) !== r) continue; for(const e of G.grid.get((ci + i) * 100003 + cj + j) || []) if(!G.ban[e] && !seen.has(e) && !island(e)){ seen.add(e); const P = G.E[e].P; let d = 1e9; for(let k = 0; k + 3 < P.length; k += 2) d = Math.min(d, distLine([[P[k], P[k + 1]], [P[k + 2], P[k + 3]]], x, z)); C.push([d, e]); } } if(C.length > 6 && r > 1) break; yield; }
     C.sort((a, b) => a[0] - b[0]); let far = null; for(const [, e] of C.slice(0, 16)){ const g = yield* edgeSteps(e); if(!g.ok) continue; const q = nearOn(g, x, z); if(!q) continue; const o = [{ e, s:q.s, cost:q.d / V_WALK, pts:[[q.x, q.y, q.z]], gap:q.d }]; if(!Number.isFinite(y) || Math.abs(q.y - y) < 2.5) return o; far = far || o; } return far || []; }   // 上や下を通る道より、同じ高さの道を先に
-  function* destSnaps(t){ if(t.station && G.gate && G.gate.has(t.station)) return G.gate.get(t.station).map(v => ({ v, cost:0, pts:[G.node.get(v)] })); if(Number.isFinite(t.y) && staFloor(t.x, t.z, t.y) !== null){ const L = yield* originSnaps(t); if(L.length) return L; } const L = yield* snapSteps(t.x, t.z, t.y); return L.length ? L : yield* gapSnaps(t.x, t.z); }
+  function* destSnaps(t){ if(t.station && G.gate && G.gate.has(t.station)) return G.gate.get(t.station).map(v => ({ v, cost:0, pts:[G.node.get(v)] })); if(Number.isFinite(t.y) && staFloor(t.x, t.z, t.y) !== null){ const L = yield* originSnaps(t); if(L.length) return L; } const wy = Number.isFinite(t.y) ? t.y : deck(t.x, t.z), L = wetAt(t.x, t.z, wy) ? [] : yield* snapSteps(t.x, t.z, t.y); return L.length ? L : yield* closerSteps(yield* gapSnaps(t.x, t.z), t); }
+  // 目的地まで歩いて入れない時（石垣の上・池の中など）: いちばん近い道から、歩けるいちばん近い所まで足す
+  function* closerSteps(L, t){ const s = L[0]; if(!s || !(s.gap > 8)) return L; const p = s.pts[0], f = new Flood([[p[0], p[1], p[2], 0]], { st:1, two:true, max:36000, maxG:Math.min(300, s.gap * 3 + 60), cost:(x, z, y) => onRail(x, z, y) ? 60 : 1 }); let b = -1, bd = s.gap;
+    yield* f.steps((x, z, y, g, id) => { const d = hyp(x - t.x, z - t.z); if(d < bd - 0.5){ bd = d; b = id; } return d < 1.5; }); if(b < 0 || bd > s.gap - 6) return L; const q = yield* tidy(f.path(b)); if(!q || q.length < 2) return L; return [{ ...s, cost:lenOf(q) / V_WALK, pts:q.slice().reverse(), gap:bd > 6 ? bd : 0 }]; }
 
   // 行って戻るだけの出っぱり（つなぎ目の点まで行ってから同じ所を戻る）を、手前どうしをつないで切り落とす
   function unspur(p){ let n = 0; for(let k = 1; k < p.pts.length - 1 && n < 30; k++){ const P = p.pts, a = P[k - 1], q = P[k], b = P[k + 1], ax = q[0] - a[0], az = q[2] - a[2], bx = b[0] - q[0], bz = b[2] - q[2], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz); if(la < 0.05 || lb < 0.05 || (ax * bx + az * bz) / (la * lb) > -0.72) continue;
@@ -451,7 +458,7 @@ const WalkNav = (() => {
 
   /* 歩く区間の形: a・b = { snaps } か SP。戻り { pts, K, L } */
   function* legPathSteps(A, B){ if(A.at && !A.snaps) A.snaps = yield* originSnaps(A.at); if(!A.snaps) yield* spSnapSteps(A); if(!B.snaps) yield* spSnapSteps(B); if(A.key) yield* realSnaps(A); if(B.key) yield* realSnaps(B); const SA = A.snaps || (yield* spSnapSteps(A)), SB = B.snaps || (yield* spSnapSteps(B)); if(!SA.length || !SB.length) return null; let p = yield* netPathSteps(SA, SB); if(!p && (yield* fixGates())) p = yield* netPathSteps(SA, SB);
-    if(!p){ const re = function*(q){ if(q.v !== undefined || q.ext || q.station || q.at) return; q.links = null; const L = yield* snapSteps(q.x, q.z, q.y, {}); if(L.length) q.snaps = L; else if(!q.key) q.snaps = yield* gapSnaps(q.x, q.z); }; yield* re(A); yield* re(B); p = yield* netPathSteps(A.snaps, B.snaps); }   // つないだ小道が、まわりから切れていた時
+    if(!p){ const re = function*(q){ if(q.v !== undefined || q.ext || q.station || q.at) return; q.links = null; const L = yield* snapSteps(q.x, q.z, q.y, {}); if(L.length) q.snaps = L; else if(!q.key) q.snaps = yield* closerSteps(yield* gapSnaps(q.x, q.z), q); }; for(let n = 0; n < 3 && !p; n++){ yield* re(A); yield* re(B); p = yield* netPathSteps(A.snaps, B.snaps); } }   // つないだ小道が、まわりから切れていた時
     if(!p) return null; p.cum = cumOf(p.pts); unspur(p); yield* groundSteps(p); p.L = p.cum[p.cum.length - 1]; { const cr = new Set(); let t = p.L / V_WALK; for(const k of p.K) if(k[0] === 1 && k[1] >= 0 && !cr.has(k[1])){ cr.add(k[1]); const e = G.E[k[1]]; t += e && e.g >= 0 && e.g != null ? 16 : 3; } for(let k = 1; k < p.pts.length; k++) if(p.K[k][0] === 7) t += Math.abs(p.pts[k][1] - p.pts[k - 1][1]) * 1.4; p.t = t; } return p; }   // 時間は、道のりと信号待ちだけで見る（避けたい道の重みは入れない）
   /* 歩道の無い道・細い道の網は道の真ん中の線なので、歩道があれば歩道へ、無ければ道の端（ふつうは右側）へ寄せる。
      2m ごとに 左・真ん中・右 の立てる点を出し、続けて歩けて、車の通る所を何度も横切らない並びを選ぶ */
@@ -900,5 +907,5 @@ body.oka-life #wn-hud{right:auto;width:calc(100% - 274px);min-width:200px}body.o
     pump(); if(Tiles.left) Tiles.tick(ui.open ? 14 : 5); guideTick(sdt || dt); Arrows.tick(dt); ui.tick(dt); }
   // ナビで次に乗るバス（発車の 6 分前から）。buslive.js が必ず走らせる
   const wantBus = () => { const g = G1; if(!g) return null; for(let k = g.i; k < g.legs.length; k++){ const l = g.legs[k]; if(l.kind === "ride") return !l.on && l.r.T.bt != null && l.r.dep - now() < 360 ? l.r.T.bt : null; } return null; };
-  return { tick, wantBus, open, go, board, standAt, stop, get guiding(){ return G1; }, get ui(){ return ui; }, get host(){ return host; }, set host(h){ host = h; }, search, OPT, setOpt, warm, planSteps, planV, refineSteps, graphSteps, legPathSteps, walkSteps, manOf, edgeSteps, snapSteps, tripsSteps, loadData, hhmm, fmtD, _:{ aheadSteps, originSnaps, rideLine, fit, setG(g){ G1 = g; }, nudge, clear8, get RB(){ return RB; }, set RB(v){ RB = v; }, Arrows, Tiles, drawMap, maneuvers, at, startJ, guideTick, refreshTrips, category, index, run, pump, get Q(){ return Q.length + (curQ ? 1 : 0); }, mePos, onTrip, KC, goalSteps, sight, tidy, addEdge, Flood, nodeAt, lenOf, get DATA(){ return DATA; }, special, usable, deck, get G(){ return G; }, SP, step, step0, step2, spreadSteps, reachOf, onRail, get TR(){ return TR; }, liveTripsSteps, jrTripsSteps, netPathSteps, spSnapSteps, spLinksSteps, destSnaps, set TR(v){ TR = v; } } };
+  return { tick, wantBus, open, go, board, standAt, stop, get guiding(){ return G1; }, get ui(){ return ui; }, get host(){ return host; }, set host(h){ host = h; }, search, OPT, setOpt, warm, planSteps, planV, refineSteps, graphSteps, legPathSteps, walkSteps, manOf, edgeSteps, snapSteps, tripsSteps, loadData, hhmm, fmtD, _:{ aheadSteps, edgeSteps, wetAt, originSnaps, rideLine, fit, setG(g){ G1 = g; }, nudge, clear8, get RB(){ return RB; }, set RB(v){ RB = v; }, Arrows, Tiles, drawMap, maneuvers, at, startJ, guideTick, refreshTrips, category, index, run, pump, get Q(){ return Q.length + (curQ ? 1 : 0); }, mePos, onTrip, KC, goalSteps, sight, tidy, addEdge, Flood, nodeAt, lenOf, get DATA(){ return DATA; }, special, usable, deck, get G(){ return G; }, SP, step, step0, step2, spreadSteps, reachOf, onRail, get TR(){ return TR; }, liveTripsSteps, jrTripsSteps, netPathSteps, spSnapSteps, spLinksSteps, destSnaps, set TR(v){ TR = v; } } };
 })();
