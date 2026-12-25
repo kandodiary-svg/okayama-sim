@@ -3757,9 +3757,95 @@
 "健康づくり財団": "Health Foundation",
 "平田・問屋町・北長瀬駅": "Hirata / Toiyacho / Kita-Nagase Sta.",
 "鳥城みち": "Ujo-michi",
-"庭瀬駅": "Niwase Station"
+"庭瀬駅": "Niwase Station",
+"ホーム": "Home",
+"‹ ホーム": "‹ Home",
+"家へ帰る": "Go home",
+"岡山駅へ": "To Okayama Station",
+"持ち物・お金": "Items & money",
+"仕事": "Work",
+"住まい": "Housing",
+"家具の通販": "Furniture shop",
+"お店": "Shops",
+"保存": "Save",
+"家へ行く": "Go to home",
+"次の電車・バス": "Next trains and buses",
+"メッセージ": "Messages",
+"母": "Mom",
+"岡山に着いた？ 落ち着いたら連絡してね。体に気をつけて。": "Have you arrived in Okayama? Call me when you have settled in. Take care.",
+"近く": "Nearby",
+"飲食店": "Restaurants",
+"薬": "Pharmacy",
+"診療所": "Clinics",
+"名所": "Sights",
+"いま開いている、近くのお店です。": "Shops near you that are open now.",
+"営業中": "Open",
+"時間外": "Closed",
+"行く": "Go",
+"店への行き方": "Route to the shop",
+"ここへの行き方": "Route to here",
+"ナビで行き方を見る": "See the route",
+"24 時間": "24 hours",
+"仕事をやめる": "Quit job",
+"遅れています": "Delayed",
+"発車ずみ": "Departed",
+"行きたい所を押してください。動かす・つまむ・ホイールで見る所を変えられます。": "Press the place you want to go. Drag, pinch or scroll to move the map.",
+"地図で選んだ場所": "Place chosen on the map",
+"案内に沿って新居に着き、買い物・食事をして、布団で寝る": "Follow the guide to your new home, shop, eat, and sleep in your futon"
 },
 "patterns": [
+[
+"^あと (\\d+) 分$",
+"in $1 min"
+],
+[
+"^(駅|電停|バス停)・約 (.+)$",
+"$1 · about $2"
+],
+[
+"^(.+) 行き・([\\d・]+)番のりば$",
+"for $1 · platform $2"
+],
+[
+"^(.+) 行き$",
+"for $1"
+],
+[
+"^(飲食店|ドラッグストア|診療所|スーパー|コンビニ|郵便局|名所|病院)・(.+? k?m)$",
+"$1 · $2"
+],
+[
+"^Lv (\\d+)（次まで (\\d+)）・ストーリー (\\d+) / (\\d+) 章$",
+"Lv $1 ($2 to next) · Story $3 / $4"
+],
+[
+"^まず、止めてある車まで案内します。乗ったあとは、車のナビが (.+) まで案内します。$",
+"First, walk to your parked car. Then the car navigation takes you to $1."
+],
+[
+"^車に乗ると、(.+) までを車のナビで案内します。$",
+"Get in the car and the car navigation takes you to $1."
+],
+[
+"^(\\d+:\\d+)発の (.+)行きに間に合わなくなったので、次の便に変えます。$",
+"You can no longer make the $1 for $2, so the route is changed to the next service."
+],
+[
+"^車道にいます。(.+)の札の下で待ってください$",
+"You are on the road. Wait under the sign at $1"
+],
+[
+"^「(.+)」へ行ける列車が見つかりませんでした。乗り換える駅でホームを渡れない時は、行き方を出せません。$",
+"No train to $1 found. Routes cannot be shown when a transfer needs crossing to another platform."
+],
+[
+"^営業中 (.+)$",
+"Open $1"
+],
+[
+"^時間外 (.+)$",
+"Closed $1"
+],
 [
 "^両備 (\\S+)$",
 "Ryobi $1"
