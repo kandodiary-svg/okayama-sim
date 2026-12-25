@@ -25,7 +25,7 @@ export function graft(R,k,dir){ const P=R.path, S=arcs(P), L=S.at(-1);
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const f1=path.join(ROOT,"data/bus.json"), f2=path.join(ROOT,"data/bus_routes.json"), t1=fs.readFileSync(f1,"utf8"), t2=fs.readFileSync(f2,"utf8"), b=JSON.parse(t1), d=JSON.parse(t2); if(b.plaza||d.plaza){ console.error("もう置き換えてあります（もとの data に戻してから）"); process.exit(1); }
   const go=(R,key)=>{ const k=STAND[key]; if(!k) return; const n=R.path.length, o=graft(R,k,key.endsWith("_r")?"in":"out"); console.log(key,"のりば",o.k,"つなぎ目のずれ",o.d.toFixed(1)+"m","点",n,"→",R.path.length,"停留所",R.stops[0].arc,R.stops.at(-1).arc); };
-  go(b,"ryobi_saidaiji"); for(const r of d.routes) go(r,r.key); b.plaza=d.plaza="v328";
+  go(b,"ryobi_saidaiji"); for(const r of d.routes) go(r,r.key); b.plaza=d.plaza="v331";
   // 街の標柱の表: 新しい置き方
   b.bays.station=B.STANDS.map(k=>{ const p=B.pole(k); return {ref:String(k),x:r2(p.x),z:r2(p.z)}; });
   const nl=t=>t.endsWith("\n")?"\n":"", ind=t=>/^\{\n/.test(t)?1:0; fs.writeFileSync(path.join(OUT,"bus.json"),JSON.stringify(b,null,ind(t1)||undefined)+nl(t1)); fs.writeFileSync(path.join(OUT,"bus_routes.json"),JSON.stringify(d,null,ind(t2)||undefined)+nl(t2)); }
