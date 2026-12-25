@@ -26,6 +26,7 @@
 このリポジトリの `LICENSE`（Unlicense）は、このシミュレーター独自のプログラム（`index.html` の中のコード）にだけ適用されます。
 データは次のそれぞれのライセンスに従います。
 
+- 路線バスの時刻・停留所・経路（`data/bus_tt.json`・`data/bus_net.bin`）: 両備バス・岡電バス・中鉄バスの GTFS-JP（Bus-Vision 岡山のオープンデータ、2026-12-25 取得）を `tools/pipeline/bus_gtfs` で加工 — CC BY 4.0。道の線は OpenStreetMap（ODbL）から作った車線に合わせています
 - 建物・道路・植生・地形（`data/` の建物・道路などの形と外壁写真）: 国土交通省 Project PLATEAU 岡山市（2025年度）— CC BY 4.0
 - 中心部の外の通りに面した建物の外壁の色（一部）: Mapillary の路上写真（CC BY-SA 4.0、© Mapillary と各撮影者）から推定。この色のデータ（`data/` の外壁の頂点の色のうち該当分）は CC BY-SA 4.0（`tools/pipeline/mapillary/`）
 - 線路・電停・道路網・信号・横断歩道・歩道・バス停・JR の線路: © OpenStreetMap contributors — ODbL（中心部は 2026年9月26日時点、v29 で広げた所は 9月28日時点、v30 で広げた所は 9月29日時点、山陽自動車道と山陽新幹線の福山〜相生は 10月1日時点のデータ）
