@@ -205,16 +205,19 @@ def kit(job):
         lows = budget([(r[1], I) for r, I in zip(sol, lows)], goal * 1.5)
         # 脚・柱: 遠く用で消えて物が宙に浮かないよう、縦に長いまとまり・地面に着くまとまりが抜けていたら、粗くして戻す
         Hh = ext[1]; y0 = sh[1] + lo[1]; LT = [r[1][I].reshape(-1, 3, 3) for r, I in zip(sol, lows) if len(I)]; LT = np.concatenate(LT) if LT else np.zeros((0, 3, 3))
-        for q, r in enumerate(sol if big < 40 and Hh > .3 and 'tree' not in slug else []):
+        for q, r in enumerate(sol if big < 40 and Hh > .3 and '-tree' not in slug else []):
             if not len(r[6]) or r[0]['kind'] not in 'ot': continue
             C = comps(r[1], r[6]); a, b = boxes(r[1], r[6], C); T = r[6].reshape(-1, 3); add = []
-            for c in np.where(((b[:, 1] - a[:, 1]) > .4 * Hh) | ((a[:, 1] < y0 + .06 * Hh) & ((b[:, 1] - a[:, 1]) > .2 * Hh)))[0]:
-                near = T[C == c]; e = b[c] - a[c]; slim = max(e[0], e[2]) < max(.3, .12 * Hh)
+            h_ = (b - a)[:, 1]; thin = np.maximum((b - a)[:, 0], (b - a)[:, 2]) < np.minimum(max(.3, .12 * Hh), .22 * h_)
+            for c in np.where((h_ > .4 * Hh) | ((a[:, 1] < y0 + .06 * Hh) & (h_ > max(.05, .06 * Hh))))[0]:
+                near = T[C == c]; slim = thin[c]
                 if standing(LT, a[c], b[c], r[1][near], .95 if slim else .8): continue
                 if slim: x = post(r, near)
                 else:
-                    x = simp(r[1], r[2], r[3], near.ravel(), 10, .05)
-                    if not standing(r[1][x].reshape(-1, 3, 3), a[c], b[c], r[1][near]): x = simp(r[1], r[2], r[3], near.ravel(), 24, .015)
+                    for g_, e_ in ((10, .05), (24, .015), (60, .004), (0, 0)):   # 柱が残る、いちばん粗い形
+                        x = simp(r[1], r[2], r[3], near.ravel(), g_, e_) if g_ else near.ravel()
+                        if len(x) and standing(r[1][x].reshape(-1, 3, 3), a[c], b[c], r[1][near], .95): break
+                    if len(x) > 1200 and h_[c] < .5 * Hh: continue
                 add.append(x)
             if add and len(add) <= (24 if big < 6 else 60): lows[q] = np.concatenate([lows[q], *add]).astype(int)
         lows = {id(r): I for r, I in zip(sol, lows)}
