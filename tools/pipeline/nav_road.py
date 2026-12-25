@@ -73,6 +73,20 @@ def rivers(d):
         out.append(r)
     return out
 
+def rails(d):
+    """JR の線路（目的地が線路の向こうの道に付かないように使う）"""
+    seen = {}
+    for f in ("osm_core/osm_core/osm.json", "osm_v29_fetch/osm_cur.json", "osm_v30_fetch/osm_cur.json"):
+        for e in json.load(open(os.path.join(d, f)))["elements"]:
+            t = e.get("tags") or {}
+            if e["type"] == "way" and t.get("railway") == "rail" and not t.get("service") and e.get("geometry"): seen[e["id"]] = [proj(g["lat"], g["lon"]) for g in e["geometry"] if g]
+    out = []
+    for p in seen.values():
+        q = simplify(p, 3); r = []; px = pz = 0
+        for x, z in q: X, Z = round(x * 10), round(z * 10); r += [X - px, Z - pz]; px, pz = X, Z
+        out.append(r)
+    return out
+
 def main():
     osm = load_osm(sys.argv[1]); T = json.load(open(os.path.join(DATA, "traffic.json")))
     lk = Counter((l["fr"], l["to"]) for l in T["lanes"])
@@ -172,7 +186,7 @@ def main():
             if deg[int(i)] >= 3 and int(i) not in jn: jn[int(i)] = nm(s)
     xy = []; px = pz = 0
     for x, z in nxy: X, Z = round(x * 10), round(z * 10); xy += [X - px, Z - pz]; px, pz = X, Z
-    out = dict(v=1, src="OpenStreetMap contributors (ODbL)", id=nids, xy=xy, nf=nf, jn=jn, names=names, e=E, riv=rivers(sys.argv[1]))
+    out = dict(v=1, src="OpenStreetMap contributors (ODbL)", id=nids, xy=xy, nf=nf, jn=jn, names=names, e=E, riv=rivers(sys.argv[1]), rail=rails(sys.argv[1]))
     s = json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode(); z = zlib.compress(s, 9)
     open(os.path.join(DATA, "navroad.bin"), "wb").write(z)
     print("節点", len(nids), "区間", len(E), "名前", len(names), "交差点の名前", len(jn), "bytes", len(s), "→", len(z)); print(dict(st))

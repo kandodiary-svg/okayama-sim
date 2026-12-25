@@ -3284,10 +3284,10 @@
 "矢印 OFF": "Arrows OFF",
 "終了": "End",
 "目的地の近くに着きました": "Arrived near the destination",
-"この先に車の道はありません": "No drivable road beyond here",
 "短さや広さで選んでも、ほぼ同じ行き方です": "Shorter or wider options give nearly the same route",
 "おすすめ・広い道で曲がる所が少ない": "Recommended · wide roads, fewer turns",
-"最初にUターン。": "U-turn first."
+"最初にUターン。": "U-turn first.",
+"車で行けるのはここまで": "Cars can go no further"
 },
 "patterns": [
 [
@@ -3295,8 +3295,8 @@
 "About $1 m off the road"
 ],
 [
-"^車の道はここまで（目的地まで ([\\d.]+ k?m)）$",
-"Road ends here ($1 to destination)"
+"^車はここまで・あと約 ([\\d.]+ k?m)$",
+"Cars stop here · $1 to go"
 ],
 [
 "^あと ([\\d.]+ k?m)・約 (.+)$",
