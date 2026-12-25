@@ -30914,7 +30914,8 @@ const Walk=(()=>{
     txDoorTick(dt);
     if(W.taxi || !TX.c || W.car || !txStopped() || TX.phase!=="come"){ TX.nearT=0; return; }
     const d=txDoor(TX.c), m=Math.hypot(d.x-W.x,d.z-W.z);
-    TX.nearT=m<1.9 && TXD.a>0.6?(TX.nearT||0)+dt:0;
+    const nv=!TX.called && window.__WalkNav && window.__WalkNav.guiding;   // 徒歩の案内中に、乗り場の前を通っただけで乗ってしまわない（キーやボタンでは乗れる。自分で呼んだ車は今までどおり）
+    TX.nearT=m<1.9 && TXD.a>0.6 && !nv?(TX.nearT||0)+dt:0;
     if(TX.nearT>0.25){ if(TXD.g) TXD.g.visible=false; TXD.a=0; TXD.open=false; txBoard(); }
   }
   // v98: 乗り場に近づいたら 1 台待たせておく（乗り場の車は、離れたら回送で去る）
