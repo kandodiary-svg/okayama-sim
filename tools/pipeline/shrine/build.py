@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""神社・寺の建物の一覧 data/shrine.json を作る（extract.py の後に）。 python3 build.py <リポジトリ> <作業フォルダ>
+   1 棟ずつ、平面形（PLATEAU の軒先の線）を長方形に分け、拝殿・幣殿・本殿・向拝・翼・下屋に割り当てる。正面の向き・屋根の色は航空写真と周りの空き地・道から推定し、
+   写真で確かめた物は下の FRONT・KIND に手で書いた。屋根の形・材が資料で分かるもの（岡山市の指定文化財一覧）は FACT に。ほかの形・高さの割り振りは推定。
+   出力: { s: [神社の正面 名前, x, z, 向き(度), 幅, 高さ, 種類], b: [1 部分ずつ], kill: { "file:pos": 1（全部）| 番号の差の列 } }"""
+import sys, json, math, pickle, zlib, re, collections, numpy as np
+from PIL import Image
+sys.argv = [sys.argv[0]] + sys.argv[1:]; REPO, WORK = sys.argv[1], sys.argv[2]
+_src = open(__file__.replace('build.py', 'extract.py')).read(); exec(_src.split('# 用途は宗教施設')[0].split('"""', 2)[2])   # buf・pos・grid・rastri・cover
+BL, SI = pickle.load(open(WORK + '/bl.pkl', 'rb')), pickle.load(open(WORK + '/sites.pkl', 'rb'))
+# ---- 地面・道・建物の升 ----
+g, d = SC['ground'], SC['drive']; nx, nz = g['nx'], g['nz']; raw = buf('ground'); n = nx * nz
+e = (np.frombuffer(raw, np.uint8, n).astype(np.int32) | (np.frombuffer(raw, np.uint8, n, n).astype(np.int32) << 8)).astype(np.uint16).view(np.int16).reshape(nz, nx).astype(np.int64); H = (np.cumsum(np.cumsum(e, 0), 1) + 32768) % 65536 - 32768; H = H / 100 - .12
+r = buf('drive'); N = d['nx'] * d['nz']; K = np.frombuffer(r, np.uint8, N, 2 * N).reshape(d['nz'], d['nx']); BB = np.unpackbits(np.frombuffer(r, np.uint8, d['bnz'] * d['brow'], 3 * N).reshape(d['bnz'], d['brow']), axis=1, bitorder='little'); X0, Z0 = d['x0'], d['z0']
+def ht(x, z): a, b = (x - X0) / 4, (z - Z0) / 4; i, j = int(max(0, min(nx - 2, a))), int(max(0, min(nz - 2, b))); a, b = min(1, max(0, a - i)), min(1, max(0, b - j)); return float((H[j, i] * (1 - a) + H[j, i + 1] * a) * (1 - b) + (H[j + 1, i] * (1 - a) + H[j + 1, i + 1] * a) * b)
+def kd(x, z): i, j = int((x - X0) / 2), int((z - Z0) / 2); return int(K[j, i]) if 0 <= i < K.shape[1] and 0 <= j < K.shape[0] else 9
+def bk(x, z): i, j = int(x - X0), int(z - Z0); return int(BB[j, i]) if 0 <= i < BB.shape[1] and 0 <= j < BB.shape[0] else 1
+_im = {}
+def photo(pts):    # 航空写真の色（中央値）
+    o = [];
+    for x, z in pts:
+        for t in SC['ortho']:
+            if t['x0'] <= x < t['x0'] + t['size'] and t['z0'] <= z < t['z0'] + t['size']:
+                if t['file'] not in _im: _im[t['file']] = np.asarray(Image.open(R + t['file']).convert('RGB'))
+                a = _im[t['file']]; k = a.shape[0] / t['size']; o.append(a[min(a.shape[0] - 1, int((z - t['z0']) * k)), min(a.shape[1] - 1, int((x - t['x0']) * k))]); break
+    return np.median(np.array(o), 0) if o else np.array([110, 110, 110])
+h01 = lambda *a: zlib.crc32(repr(a).encode()) / 2**32
+# ---- 手で決めた物（航空写真を 1 か所ずつ見て） ----
+# 神社（名前は OpenStreetMap。名前の無い所は、林・拝殿と本殿の並び・小さい社の列から神社と見た推定）
+JN = {32:'北向神社',62:'妙見神社',89:'木野山神社 笹ヶ瀬分社',95:'國神社',101:'野田八幡宮',109:'尾針神社',123:'石門別神社',126:'天神社',154:'子守神社',193:'伊勢神社',203:'春日神社',230:'宿本町の六社宮',252:'若宮八幡宮',265:'正一位玉満稲荷神社',266:'玉井宮東照宮',267:'倉稲魂社',282:'備前八幡宮',304:'素盞鳴神社',306:'木野山神社',308:'',332:'岡山県護国神社',339:'三郎稲荷神社',387:'石高神社',388:'',409:'春日神社',410:'',434:'吉備津岡辛木神社',435:'',439:'沖田神社',477:'道通神社',489:'榎本神社',490:'甚九郎稲荷神社',491:'',492:'岡山神社',65:'今村宮'}
+JU = [5,11,13,18,21,25,35,45,47,49,54,56,61,66,74,86,88,94,97,117,118,122,124,128,139,143,182,184,191,201,202,207,211,225,226,228,232,233,238,254,259,274,285,287,292,301,302,314,315,322,326,336,341,342,345,352,379,404,405,406,408,419,420,422,423,425,426,430,433,441,442,448,452,453,456,457,460]
+# 大きいビル・陸屋根の新しい建物（航空写真で平らな屋根）: 箱のまま
+MOD = [1,37,70,73,78,84,91,112,132,133,135,146,153,155,156,157,165,181,185,189,212,217,245,263,264,278,284,309,327,328,330,337,338,344,378,401,461,470,471,473,478,493,494]
+MODB = {1410,1409}
+# 正面の向き（棟の番号 → 方角）
+FRONT = {65:'N',125:'S',217:'S',219:'S',235:'S',234:'S',259:'S',293:'S',300:'S',297:'S',577:'E',573:'E',720:'S',764:'S',767:'S',761:'S',806:'S',808:'S',865:'S',866:'S',869:'E',868:'E',871:'E',925:'W',1026:'S',1028:'S',1027:'S',1073:'S',1072:'S',1113:'E',1116:'E',1121:'E',1129:'S',138:'E',141:'E',148:'E',1405:'S',1221:'E',666:'S',544:'S',1438:'S',1439:'E',1446:'E',574:'E',804:'S'}
+KIND = {148:'gate',761:'gate',866:'gate',871:'gate',1027:'gate',1072:'gate',1121:'gate',299:'gate',1408:'gate',769:'house',765:'house',804:'house',1130:'house',1132:'house',142:'house',140:'house',545:'house',763:'house',719:'house',923:'house',924:'house',1025:'house',1117:'house',1118:'house',1071:'house',1450:'house',1443:'house',1442:'house',1444:'house',1448:'house',1453:'gate',1440:'house',1441:'house',1445:'house',1449:'house',1407:'house',1404:'house',138:'honden',217:'honden',234:'honden',300:'honden',573:'honden',767:'honden',808:'honden',868:'honden',1026:'honden',1113:'honden',1439:'honden'}
+MAIN = {32:65,65:141,95:219,101:235,109:259,123:293,193:544,203:577,252:720,266:764,282:806,304:865,306:869,332:925,387:1028,409:1073,434:1116,439:1129}
+# 資料で分かる形: ty 屋根の形・m 材（k 瓦 c 銅板 h 檜皮）
+FACT = {138:dict(ty='n',m='h'),767:dict(ty='i',m='c'),1408:dict(ty='k',m='k'),761:dict(ty='k')}
+CHIGI = {138:0,234:1,1026:1}
+JS = set(JN) | set(JU); J2 = {i for i, s in enumerate(SI) if any(BL[k]['more'] for k in s['b'])}; JS |= J2
+SKIP = {1446}
+DV = {'N':(0,-1),'S':(0,1),'E':(1,0),'W':(-1,0)}
+# ---- 1 棟を部分に分ける ----
+P, KILL, SF, used = [], [], [], set()
+def loc(b, f):    # 升を、正面 f を +z とする座標へ。返り値 (r, f, 升の配列 M[z][x], x0, z0)
+    C, S = math.cos(b['th']), math.sin(b['th']); U, V = (C, S), (-S, C); q = max(((s, a) for s in (1, -1) for a in (0, 1)), key=lambda q: q[0] * (f[0] * (U, V)[q[1]][0] + f[1] * (U, V)[q[1]][1])); s, a = q; F = tuple(s * c for c in (U, V)[a]); Rr = (F[1], -F[0])   # 右 = (cos yw, -sin yw)、yw = atan2(fx, fz)
+    m = b['m']; nv, nu = m.shape
+    if a == 1:    # 前 = ±v、右 = ±u
+        su = 1 if Rr[0] * U[0] + Rr[1] * U[1] > 0 else -1; M = m[::s, ::su]; x0 = b['u0'] if su > 0 else -(b['u0'] + nu * CS); z0 = b['v0'] if s > 0 else -(b['v0'] + nv * CS)
+    else: sv = 1 if Rr[0] * V[0] + Rr[1] * V[1] > 0 else -1; M = m.T[::s, ::sv]; x0 = b['v0'] if sv > 0 else -(b['v0'] + nv * CS); z0 = b['u0'] if s > 0 else -(b['u0'] + nu * CS)
+    return Rr, F, M, x0, z0
+def roofing(b, pts, big):
+    c = photo(pts); L = c.mean(); g_ = c[1] - (c[0] + c[2]) / 2; b_ = c[2] - c[0]
+    if c[0] > c[2] + 26 and c[0] > c[1] + 14 and L > 80: return 'k', [.50, .30, .23]     # 赤い瓦
+    if g_ >= 7.5 and c[1] - c[0] >= 14 and L > 108: return 'c', [.35, .49, .435]                               # 緑青の銅板
+    if L > 178: return 'c', [.52, .55, .56]                                            # 明るい金属の屋根
+    if b_ > 45 and L > 90: return 'c', [.30, .42, .58]                                 # 青い屋根
+    k = .40 + .10 * h01('t', round(float(b['lo'][0]))); return 'k', [k * .97, k, k * 1.04]
+def add(b, k, cx, cz, F, w, dd, he, rise, fl, ty, m, c, s, **x):    # 世界座標の中心
+    yw = math.atan2(F[0], F[1]); fx, fz = cx + F[0] * (dd / 2 + .8), cz + F[1] * (dd / 2 + .8); y = ht(fx, fz); Rr = (F[1], -F[0]); lo = min(ht(cx + Rr[0] * i * w / 2 + F[0] * j * dd / 2, cz + Rr[1] * i * w / 2 + F[1] * j * dd / 2) for i in (-1, 0, 1) for j in (-1, 0, 1))
+    if 'y' in b: y = b['y']; x['fix'] = 1
+    hx = ''.join('%02x' % max(0, min(255, round(v * 255))) for v in c); P.append([k, round(cx, 2), round(cz, 2), round(y, 2), round(max(0, min(4, y - lo)), 2), round(math.degrees(yw), 1), round(w, 2), round(dd, 2), round(he, 2), round(rise, 2), round(fl, 2), ty, m, hx, s] + ([x] if x else [])); return P[-1]
+def comp2(M):     # 升のつながり
+    M = M.copy(); O = []
+    while M.any():
+        j, i = np.argwhere(M)[0]; st = [(j, i)]; M[j, i] = False; q = []
+        while st:
+            j, i = st.pop(); q.append((j, i))
+            for a, c in ((j + 1, i), (j - 1, i), (j, i + 1), (j, i - 1)):
+                if 0 <= a < M.shape[0] and 0 <= c < M.shape[1] and M[a, c]: M[a, c] = False; st.append((a, c))
+        O.append(np.array(q))
+    return O
+def free(cx, cz, F, w, a, c):    # 前 a〜c m が空いているか（道・建物でない）
+    Rr = (F[1], -F[0]); return all(kd(cx + F[0] * t + Rr[0] * s, cz + F[1] * t + Rr[1] * s) == 0 and not bk(cx + F[0] * t + Rr[0] * s, cz + F[1] * t + Rr[1] * s) for t in np.arange(a, c, .5) for s in (-w / 2, 0, w / 2))
+def dims(k, w, dd, hb):     # 軒の高さ・屋根の立ち上がり
+    D, W_ = min(w, dd) if k != 'hall' else dd, w
+    if k == 'house': rise = .30 * min(w, dd) + .25; fl = 0; he = max(2.7, min(9.5, hb - rise * .45))
+    elif k == 'gate': rise = .42 * dd; fl = 0; he = max(2.5, min(4.6, hb - rise * .4))
+    elif k == 'hokora': a = min(w, dd); rise = .40 * dd + .06; fl = .28 + .16 * a; he = max(.75 + .50 * a, min(1.2 + .62 * a, hb - rise * .5))
+    elif k == 'honden': rise = .44 * dd + .15; fl = max(.6, min(1.5, .16 * dd + .35)); he = max(2.2 + .22 * min(w, dd), min(3.0 + .28 * min(w, dd), hb - rise * .4))
+    else: rise = .335 * min(dd, w * 1.15) + .3; fl = .45 if dd < 5.5 else .62 if dd < 9 else .85; he = max(2.35 + .10 * min(w, dd), min(3.1 + .13 * min(w, dd), hb - rise * .4))
+    return he, rise, fl
+def emit(i, k, F, s, sep=False):
+    """棟 i を、種類 k・正面 F・神社か s で部分にして P へ"""
+    b = BL[i]; Rr, F, M, x0, z0 = loc(b, F); hb = float(b['hi'][1] - b['lo'][1]); nz_, nx_ = M.shape; W2 = lambda x, z: (Rr[0] * x + F[0] * z, Rr[1] * x + F[1] * z); fc = FACT.get(i, {})
+    RS = cover((0, x0, z0, M)); 
+    if not RS: return None
+    key = lambda q: (q[2] - q[0]) * (q[3] - q[1]) * (1.6 if k in ('hall', 'honden') and q[2] - q[0] >= .95 * (q[3] - q[1]) else 1)
+    A = max(RS, key=key); ax0, az0, ax1, az1 = A; w, dd = ax1 - ax0, az1 - az0; red = 1 if '稲荷' in b.get('nm', '') else 0
+    pts = [W2(x, z) for x in np.linspace(ax0 + .2 * w, ax1 - .2 * w, 6) for z in np.linspace(az0 + .2 * dd, az1 - .2 * dd, 6)]; m, c = roofing(b, pts, w * dd > 40)
+    if fc.get('m') == 'h': m, c = 'c', [.33, .25, .19]
+    elif fc.get('m') == 'k': m, c = 'k', [.44, .45, .47]
+    elif fc.get('m') == 'c': m, c = 'c', [.35, .49, .435]
+    a = min(w, dd); xs = dict(red=1) if red else {}; pl = 1 if h01('pl', i) < (.35 if s == 'j' else .7) else 0; o0 = len(P)
+    if k in ('hall', 'honden') and a < 3.0 and w * dd < 11: k = 'hokora'
+    if k == 'hall' and dd > w * 1.22 and w >= 3:      # 奥に長い建物: 前を拝殿、後ろを幣殿に
+        nd = min(dd, max(w * .82, 3.2)); az0 = az1 - nd; dd = nd
+    back = []
+    if k in ('hall', 'honden'):
+        he, rise, fl = dims(k, w, dd, hb); ty = fc.get('ty') or (('n' if k == 'honden' else 'i' if a > 4.6 else 'k') if s == 'j' else 'h' if .84 < w / dd < 1.2 and a > 5 else 'i' if a > 4.2 else 'k'); x = dict(xs); 
+        if pl: x['pl'] = 1
+        if k == 'honden' and (i in CHIGI and CHIGI[i] or i not in CHIGI and s == 'j' and h01('cg', i) < .35 and w > 3): x['chigi'] = round(min(1, w / 6), 2)
+        # 残りの升: 前・後ろ・横に分ける
+        Q = M.copy(); ii = lambda v, o: int(round((v - o) / CS)); jz0, jz1, ix0, ix1 = max(0, ii(az0, z0)), ii(az1, z0), max(0, ii(ax0, x0)), ii(ax1, x0); Q[jz0:jz1, ix0:ix1] = False; ko = None
+        FQ, BQ = Q.copy(), Q.copy(); FQ[:jz1] = False; BQ[jz0:] = False; SQ = Q.copy(); SQ[:jz0] = False; SQ[jz1:] = False
+        for q in comp2(FQ):
+            if len(q) * CS * CS < .7: continue
+            qx0, qx1, dp = x0 + q[:, 1].min() * CS, x0 + (q[:, 1].max() + 1) * CS, (q[:, 0].max() + 1 - jz1) * CS
+            if ko is None or qx1 - qx0 > ko[1]: ko = [round((qx0 + qx1) / 2 - (ax0 + ax1) / 2, 2), round(max(1.6, qx1 - qx0), 2), round(min(3.4, max(.7, dp)), 2)]
+        fcx, fcz = W2((ax0 + ax1) / 2, az1)
+        if ko and w > 7: ko[1] = round(min(ko[1], max(3.4, .5 * w)), 2)
+        if ko and ko[1] > .8 * w: ko[1] = round(.8 * w, 2)
+        if k == 'hall' and not ko and w >= 5 and dd >= 3.6 and free(fcx, fcz, F, 3, .4, 2.4): ko = [0, round(min(4.6, max(2.2, .34 * w)), 2), 1.15]
+        if ko and k == 'hall': x['ko'] = ko
+        elif ko and k == 'honden': pass
+        if k == 'hall' and w > 2.7 * dd and w > 11:
+            wc = max(1.75 * dd, .40 * w); mx = (ax0 + ax1) / 2; ww = (w - wc) / 2
+            for sg in (1, -1): px, pz = W2(mx + sg * (wc / 2 + ww / 2 - .5), (az0 + az1) / 2); add(b, 'neck', px, pz, tuple(sg * v for v in Rr), dd * .86, ww + 1, he - .5, rise * .74, fl, 'k', m, c, s, **xs)
+            w = wc; he += .35; rise *= 1.12
+            if x.get('ko'): x['ko'][1] = round(min(x['ko'][1], .5 * wc), 2)
+        cx, cz = W2((ax0 + ax1) / 2, (az0 + az1) / 2); add(b, k, cx, cz, F, w, dd, he, rise, fl, ty, m, c, s, **x)
+        # 後ろ: 幣殿（細い）と、奥の広い所か端 = 本殿
+        for q in comp2(BQ):
+            if len(q) * CS * CS < 2: continue
+            lines = {j: (q[q[:, 0] == j][:, 1].min(), q[q[:, 0] == j][:, 1].max() + 1) for j in np.unique(q[:, 0])}; js = sorted(lines); wid = np.array([lines[j][1] - lines[j][0] for j in js]) * CS; zb0, zb1 = z0 + js[0] * CS, z0 + (js[-1] + 1) * CS; dp = zb1 - zb0; cut = None
+            if s == 'j' and k == 'hall' and not sep and dp > 3.0:
+                nw = np.median(wid[-max(3, len(js) // 4):]); fw = wid[:len(js) * 2 // 3 + 1]; big = np.nonzero(wid > max(nw * 1.22, nw + .9))[0]
+                if len(big) and big[0] < 6 and big[-1] * CS > 1.6: cut = zb0 + (big[-1] + 1) * CS
+                elif dp > 4.4: cut = zb0 + min(5.5, max(2.6, .52 * dp))
+            seg = lambda a_, b_: (x0 + np.median([lines[j][0] for j in js if a_ <= z0 + (j + .5) * CS < b_]) * CS, x0 + np.median([lines[j][1] for j in js if a_ <= z0 + (j + .5) * CS < b_]) * CS)
+            if cut:
+                hx0, hx1 = seg(zb0, cut); hw, hd = hx1 - hx0, cut - zb0; hh, hr, hf = dims('honden', hw, hd, hb); xo = dict(xs); ch = CHIGI.get(i, 1 if h01('cg', i) < .4 else 0)
+                if ch and hw > 2.6: xo['chigi'] = round(min(1, hw / 6), 2)
+                px, pz = W2((hx0 + hx1) / 2, (zb0 + cut) / 2); hp = [W2(x_, z_) for x_ in np.linspace(hx0 + .3, hx1 - .3, 5) for z_ in np.linspace(zb0 + .3, cut - .3, 5)]; mm, cc = roofing(b, hp, False); add(b, 'honden' if min(hw, hd) > 2.2 else 'hokora', px, pz, F, hw, hd, hh if min(hw, hd) > 2.2 else dims('hokora', hw, hd, hb)[0], hr, hf, 'n', mm, cc, s, **xo); zb0 = cut
+            if zb1 - zb0 > .9:
+                nx0, nx1 = seg(zb0, zb1); nw = nx1 - nx0
+                if nw < 1.2: continue
+                ov = min(1.6, dd * .22); nd = zb1 - zb0 + ov; nr = .27 * nw + .25; nh = min(he + .1, max(2.2, he - .12)); nr = min(nr, he + rise - nh - .35); px, pz = W2((nx0 + nx1) / 2, zb0 + nd / 2); add(b, 'neck', px, pz, F, nw, nd, nh, nr, fl, 'k', m, c, s, **xs)
+        for q in comp2(SQ):
+            if len(q) * CS * CS < 1.6: continue
+            qz0, qz1 = z0 + q[:, 0].min() * CS, z0 + (q[:, 0].max() + 1) * CS; qx0, qx1 = x0 + q[:, 1].min() * CS, x0 + (q[:, 1].max() + 1) * CS; right = qx0 > (ax0 + ax1) / 2; sd, L = qx1 - qx0, qz1 - qz0; sF = tuple((1 if right else -1) * v for v in Rr)
+            if L < 1.2 or sd < .7: continue
+            if sd < 2.6 or L > 2.4 * sd: cxl = (qx0 + qx1) / 2; px, pz = W2(cxl, (qz0 + qz1) / 2); add(b, 'lean', px, pz, sF, L, sd, max(2.0, he - .55 - .12 * sd), min(.5 + .12 * sd, .28 * sd + .15), 0, 'k', m, c, s)
+            else: ov = min(1.8, w * .2); px, pz = W2((qx0 + qx1) / 2 + (-ov / 2 if right else ov / 2), (qz0 + qz1) / 2); add(b, 'neck', px, pz, sF, L, sd + ov, max(2.3, he - .25), min(.27 * L + .25, rise * .85), fl, 'k', m, c, s, **xs)
+    elif k in ('hokora', 'gate'):
+        he, rise, fl = dims(k, w, dd, hb); ty = fc.get('ty') or ('k' if k == 'gate' and (dd < 5.4 or h01('g', i) < .5) else 'i' if k == 'gate' else 'n' if s == 'j' and dd > .7 * w else 'h' if s != 'j' and .85 < w / dd < 1.18 and a > 2.2 else 'k'); x = dict(xs)
+        if k == 'hokora' and pl and s != 'j': x['pl'] = 1
+        if k == 'gate' and pl: x['pl'] = 1
+        cx, cz = W2((ax0 + ax1) / 2, (az0 + az1) / 2); add(b, k, cx, cz, F, w, dd, he, rise, fl, ty, m, c, s, **x)
+    else:     # house: 長方形ごとに棟を架ける
+        he, rise, fl = dims('house', w, dd, hb); L = [A] + [q for q in RS if q is not A]; cov = np.zeros_like(M); done = 0
+        for q in L:
+            j0, j1, i0, i1 = [int(round(v)) for v in ((q[1] - z0) / CS, (q[3] - z0) / CS, (q[0] - x0) / CS, (q[2] - x0) / CS)]; new = (M[j0:j1, i0:i1] & ~cov[j0:j1, i0:i1]).sum() * CS * CS; qw, qd = q[2] - q[0], q[3] - q[1]
+            if done and (new < 3 or min(qw, qd) < 2.2):     # 細い残りは下屋
+                if new > 1.5 and done < 9:
+                    nn = np.argwhere(M[j0:j1, i0:i1] & ~cov[j0:j1, i0:i1]); a0, b0 = nn.min(0); a1, b1 = nn.max(0) + 1; lx0, lx1, lz0, lz1 = q[0] + b0 * CS, q[0] + b1 * CS, q[1] + a0 * CS, q[1] + a1 * CS; ddx = {'E': lx0 - (ax0 + ax1) / 2, 'W': (ax0 + ax1) / 2 - lx1, 'S': lz0 - (az0 + az1) / 2, 'N': (az0 + az1) / 2 - lz1}; sd_ = max(ddx, key=lambda t: ddx[t] / (w if t in 'EW' else dd)); sF = {'E': Rr, 'W': (-Rr[0], -Rr[1]), 'S': F, 'N': (-F[0], -F[1])}[sd_]; lw, ld = (lz1 - lz0, lx1 - lx0) if sd_ in 'EW' else (lx1 - lx0, lz1 - lz0)
+                    if min(lw, ld) > .7 and ld < 4.2: px, pz = W2((lx0 + lx1) / 2, (lz0 + lz1) / 2); add(b, 'lean', px, pz, sF, lw, ld, max(2.1, min(he - .5, 2.9)), .22 * ld + .12, 0, 'k', m, c, s); done += 1
+                cov[j0:j1, i0:i1] = True; continue
+            cov[j0:j1, i0:i1] = True
+            if done >= 9: continue
+            px, pz = W2((q[0] + q[2]) / 2, (q[1] + q[3]) / 2); big = max(qw, qd) >= 1.05 * min(qw, qd); fF = F if qw >= qd * .95 else Rr; hw, hd = (qw, qd) if fF is F else (qd, qw); hr = .30 * hd + .25; hh = he - (.0 if not done else .18 * (done % 3 + 1) * .6)
+            hh = min(hh, he + rise - hr - .1) if done else hh; hh = max(2.4, hh); ty = 'i' if hd > 5 and h01('ht', i, done) < .6 else 'k'; add(b, 'house', px, pz, fF, hw, hd, hh, hr, 0, ty, m, c, s); done += 1
+    KILL.append(i); return dict(A=A, F=F, c=W2((ax0 + ax1) / 2, az1), w=w, h=P[o0][8] + P[o0][9], k=P[o0][0], cc=W2((ax0 + ax1) / 2, (az0 + az1) / 2))
+def dirs(b): C, S = math.cos(b['th']), math.sin(b['th']); return [(C, S), (-C, -S), (-S, C), (S, -C)]
+def ctr(b): return (b['lo'][[0, 2]] + b['hi'][[0, 2]]) / 2
+def auto(i, s, near):     # 正面の向きの推定
+    b = BL[i]
+    if i in FRONT: v = DV[FRONT[i]]; return max(dirs(b), key=lambda f: f[0] * v[0] + f[1] * v[1])
+    B, bs = None, -9; c = ctr(b); sz = max(b['hi'][0] - b['lo'][0], b['hi'][2] - b['lo'][2]) / 2
+    for f in dirs(b):
+        Rr, F, M, x0, z0 = loc(b, f); nz_, nx_ = M.shape; w, dd = nx_ * CS, nz_ * CS; col_ = M.sum(1) * CS; full = np.nonzero(col_ > .72 * w)[0]; sc = 1.1 * f[1] + .25 * f[0]
+        if len(full) and min(w, dd) > 4: bl, fl = full[0] * CS, (nz_ - 1 - full[-1]) * CS; sc += min(3, bl) * .9 - (max(0, fl - 2.6) * 1.0) + (1.0 if .6 <= fl <= 2.6 else 0)
+        if min(w, dd) > 3: sc += .8 if w > 1.12 * dd else -.5 if dd > 1.35 * w else 0
+        for j in near:     # 後ろに小さい棟（本殿）が並ぶ
+            if j == i: continue
+            o = ctr(BL[j]) - c; al, la = o[0] * f[0] + o[1] * f[1], o[0] * Rr[0] + o[1] * Rr[1]; jw = min(BL[j]['hi'][0] - BL[j]['lo'][0], BL[j]['hi'][2] - BL[j]['lo'][2])
+            if abs(la) < 2 and jw > 1.8 and jw < 2 * sz: sc += 2.2 if -dd / 2 - jw - 7 < al < 0 else 0
+        run = 0
+        for t in np.arange(dd / 2 + .8, dd / 2 + 16, .8):
+            if bk(c[0] + f[0] * t, c[1] + f[1] * t): break
+            run = t - dd / 2
+            if kd(c[0] + f[0] * t, c[1] + f[1] * t) == 1: run += 3; break
+        sc += min(16, run) / 16 * 2.2
+        if sc > bs: B, bs = f, sc
+    return B
+STAT = collections.Counter(); ROLE = {}
+for si, S in enumerate(SI):
+    ids = [i for i in S['b'] if BL[i]['m'] is not None and i not in MODB and i not in SKIP]; j = si in JS
+    if si in MOD or not ids: STAT['箱のまま'] += len(S['b']); continue
+    if not j: ids = [i for i in ids if not BL[i]['proc'] and float(BL[i]['hi'][1] - BL[i]['lo'][1]) < 13]    # LOD2 の寺は、屋根の形が元からある
+    else: ids = [i for i in ids if not BL[i]['proc']]
+    # LOD2 の建物のかけら（壁の一部だけ）は触らない
+    if not ids: continue
+    area = {i: BL[i]['m'].sum() * CS * CS for i in ids}; s = 'j' if j else 't'; nm = JN.get(si, '')
+    for i in ids: BL[i]['nm'] = nm
+    ms = MAIN.get(si); cand = [i for i in ids if KIND.get(i) not in ('house', 'gate', 'honden')]; ms = ms if ms in ids else max(cand, key=lambda i: area[i]) if cand else None
+    if ms is not None and area[ms] < 1: ms = None
+    F = auto(ms, s, ids) if ms is not None else None; order = ([ms] if ms is not None else []) + sorted((i for i in ids if i != ms), key=lambda i: -area[i]); mr = None
+    for i in order:
+        if area[i] < .8: continue
+        b = BL[i]; w0 = min(b['m'].shape) * CS; k = KIND.get(i); f = None; ext = max(b['m'].shape) * CS
+        if i == ms:
+            f = F; sep = False
+            if j: k = k or 'hall'
+            else: k = 'hokora' if area[i] < 16 else 'hall' if area[i] < 420 and (len(ids) > 1 or area[i] < 190) and float(b['hi'][1] - b['lo'][1]) < 11 else 'house'
+            for q in ids:     # 本殿が別の棟か
+                if q == i or KIND.get(q) in ('house', 'gate'): continue
+                o = ctr(BL[q]) - ctr(b); al, la = o[0] * F[0] + o[1] * F[1], o[0] * F[1] - o[1] * F[0]
+                if j and abs(la) < 2.2 and -max(b['m'].shape) * CS / 2 - 12 < al < -2 and area[q] > 4: sep = True; KIND.setdefault(q, 'honden'); FRONT.setdefault(q, None)
+            mr = emit(i, k, F, s, sep)
+        else:
+            if mr and j:
+                o = ctr(b) - np.array(mr['cc']); al, la = o[0] * mr['F'][0] + o[1] * mr['F'][1], o[0] * mr['F'][1] - o[1] * mr['F'][0]
+                if not k and al > 6 and abs(la) < 3 and 12 < area[i] < 62: k = 'gate'
+                if k in ('gate', 'honden'): f = mr['F']; f = max(dirs(b), key=lambda q: q[0] * f[0] + q[1] * f[1])
+                elif not k and area[i] < 9 and i not in FRONT: f = max(dirs(b), key=lambda q: q[0] * mr['F'][0] + q[1] * mr['F'][1])
+            k = k or ('hokora' if area[i] < (16 if not j else 13) else 'house')
+            if f is None: f = auto(i, s, ids)
+            emit(i, k, f, s)
+        ROLE[i] = k; STAT[s + ':' + k] += 1
+    if j and mr:
+        SF.append([nm, round(mr['c'][0], 1), round(mr['c'][1], 1), round(math.degrees(math.atan2(mr['F'][0], mr['F'][1])), 1), round(mr['w'], 1), round(mr['h'], 1), mr['k']])
+# ---- 中心部の神社（LOD2。屋根の三角形から平面形）と、つながった 1 棟（宗忠神社） ----
+RT = [(c, pos(c).reshape(-1, 3, 3)) for c in SC['chunks'] if c['layer'] == 'bldg' and c['file'].split('@')[0] in ('bldg_plain', 'bldg_proc')]
+def lod2(name, ids, box, k, face, hb, y=None, **kw):
+    x0, z0, x1, z1 = box; T = []
+    for c, t in RT:
+        o = c['origin']
+        if abs(o[0] - x0) > 900 or abs(o[2] - z0) > 900 or c['mat'] != 'ortho': continue
+        m = t.mean(1); T.append(t[(m[:, 0] > x0) & (m[:, 0] < x1) & (m[:, 2] > z0) & (m[:, 2] < z1)])
+    T = np.concatenate(T); th, u0, v0, m = rastri(T); p = T.reshape(-1, 3); b = dict(th=th, u0=u0, v0=v0, m=m, lo=p.min(0) * 1.0, hi=p.max(0), V=T, nm=name, proc=True, box=box); b['lo'][1] = b['hi'][1] - hb; BL.append(b); i = len(BL) - 1; v = DV[face] if isinstance(face, str) else face; f = max(dirs(b), key=lambda q: q[0] * v[0] + q[1] * v[1]); r_ = emit(i, k, f, 'j', kw.get('sep', False)); ROLE[i] = k; STAT['j:' + k + '（LOD2）'] += 1; return r_
+def rect(name, r, k, face, hb, s='j', **kw):     # 長方形を直接
+    x0, z0, x1, z1 = r; m = np.ones((int((z1 - z0) / CS), int((x1 - x0) / CS)), bool); b = dict(th=0., u0=x0, v0=z0, m=m, lo=np.array([x0, 0, z0]), hi=np.array([x1, hb, z1]), nm=name, proc=False); BL.append(b); i = len(BL) - 1; FACT[i] = kw; r_ = emit(i, k, DV[face], s, kw.get('sep', False)); KILL.pop(); ROLE[i] = k; STAT[s + ':' + k] += 1; return r_
+def sf(nm, r): SF.append([nm, round(r['c'][0], 1), round(r['c'][1], 1), round(math.degrees(math.atan2(r['F'][0], r['F'][1])), 1), round(r['w'], 1), round(r['h'], 1), r['k']])
+if __name__ == '__main__' and len(sys.argv) > 3 and sys.argv[3] == 'dry': pass
+exec(open(__file__.replace('build.py', 'center.py')).read())
+# ---- 消す三角形 ----
+ck = collections.defaultdict(list); IDX = {}
+for i, (c, t) in enumerate(RT): IDX[(c['file'], c['pos'])] = i
+kw = collections.Counter()
+def inside(b, T, pad=1):
+    C, S = math.cos(b['th']), math.sin(b['th']); m = np.pad(b['m'], 2); mm = m.copy()
+    for _ in range(pad): mm = mm | np.roll(mm, 1, 0) | np.roll(mm, -1, 0) | np.roll(mm, 1, 1) | np.roll(mm, -1, 1)
+    p = T[..., [0, 2]]; u = ((p[..., 0] * C + p[..., 1] * S - b['u0']) / CS).astype(int) + 2; v = ((-p[..., 0] * S + p[..., 1] * C - b['v0']) / CS).astype(int) + 2; ok = (u >= 0) & (v >= 0) & (u < mm.shape[1]) & (v < mm.shape[0]); o = np.zeros(ok.shape, bool); o[ok] = mm[v[ok], u[ok]]; return o.all(1)
+ALL = RT + [(c, pos(c).reshape(-1, 3, 3)) for c in SC['chunks'] if c['file'].split('@')[0] in ('bldg_tex', 'bldghi') and any(abs(c['origin'][0] - (BL[i]['lo'][0])) < 900 and abs(c['origin'][2] - BL[i]['lo'][2]) < 900 for i in KILL if BL[i]['proc'])]
+CB = [(t.reshape(-1, 3).min(0), t.reshape(-1, 3).max(0)) for c, t in ALL]
+for i in KILL:
+    b = BL[i]; lo, hi = b['lo'], b['hi']
+    for f, p, tr in b.get('parts', []): ck[(f, p)] += tr
+    for (c, t), (a, z) in zip(ALL, CB):
+        if a[0] > hi[0] or z[0] < lo[0] or a[2] > hi[2] or z[2] < lo[2] or not b['proc'] and (c['mat'] != 'ortho' or 'plain' not in c['file']): continue
+        m = t.mean(1); q = np.nonzero((m[:, 0] > lo[0] - .3) & (m[:, 0] < hi[0] + .3) & (m[:, 2] > lo[2] - .3) & (m[:, 2] < hi[2] + .3) & (t[..., 1].min(1) > lo[1] - 4) & (t[..., 1].max(1) < hi[1] + (3 if b['proc'] else .6)))[0]
+        if len(q): q = q[inside(b, t[q], 2 if b['proc'] else 1)]
+        if len(q): ck[(c['file'], c['pos'])] += q.tolist(); kw[c['file'].split('@')[0] + ':' + c['mat']] += len(q)
+cnt = {(c['file'], c['pos']): c['count'] // 3 for c in SC['chunks']}; kill = {}
+for k, v in sorted(ck.items()): v = sorted(set(v)); kill['%s:%d' % k] = 1 if len(v) == cnt[k] else [b - a for a, b in zip([0] + v, v)]
+P.sort(key=lambda p: (round(p[1] // 800), round(p[2] // 800)))
+json.dump({'note': '神社・寺の建物の形（推定を含む）。平面形・高さ: PLATEAU 岡山市（CC BY 4.0）、名前: © OpenStreetMap contributors（ODbL）。tools/pipeline/shrine', 's': SF, 'b': P, 'kill': kill}, open(REPO + '/data/shrine.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+pickle.dump((ROLE, KILL, SF), open(WORK + '/role.pkl', 'wb'))
+print(dict(STAT)); print('部分', len(P), collections.Counter(p[0] for p in P)); print('正面', len(SF), '消す', sum(len(set(v)) for v in ck.values()), '丸ごと', sum(v == 1 for v in kill.values()), '屋根ほか', dict(kw))
