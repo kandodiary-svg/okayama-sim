@@ -24577,6 +24577,15 @@ const Mirrors = (() => {
     frame.renderOrder = 0; img.renderOrder = 1; ov.add(frame, img); return { frame, img };
   }
   M.L.q = quad(M.L.rt, true); M.R.q = quad(M.R.rt, true); M.C.q = quad(M.C.rt, true);
+  // v338: 車のドアミラーの面にも、同じ後ろの景色を映す（運転席から見る時だけ）。左右の順は L, R
+  let glassOn = null;
+  function glass(rig, truck) {
+    const G = rig.mirG; if (!G || !rig.body) return;
+    if (!rig.mirLive) rig.mirLive = G.map((p) => { const g = new THREE.PlaneGeometry(p[4], p[5]), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { let u = 1 - uv.getX(i); if (truck) u = 0.32 + u * 0.36; uv.setX(i, u); }
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ toneMapped: false, map: M[p[0] > 0 ? "L" : "R"].rt.texture })); m.position.set(p[0], p[1], p[2]); m.rotation.y = p[3]; m.name = "mirLive"; rig.body.add(m); return m; });
+    if (glassOn !== rig.mirLive) { if (glassOn) for (const m of glassOn) m.visible = false; glassOn = rig.mirLive; }
+    for (const m of glassOn) m.visible = true;
+  }
   let frameN = 0, tramMirrorN = 0, tramMirrorT = -Infinity;
   const place = (q, x, y, w, h) => { q.img.position.set(x, y, 0); q.img.scale.set(w, h, 1); q.frame.position.set(x, y, -0.5); q.frame.scale.set(w + 8, h + 8, 1); };
   function aim(m, C, P, side, fwd, up, outDeg, pitch) {
@@ -24609,7 +24618,7 @@ const Mirrors = (() => {
     }
   }
   function render(renderer, scene) {
-    const C = Car.C; if (!C.active || C.view !== "driver") return;
+    const C = Car.C; if (!C.active || C.view !== "driver") { if (glassOn) { for (const m of glassOn) m.visible = false; glassOn = null; } return; }
     const bus = C.profile === "bus", bk = C.profile === "bike", tr = C.profile === "truck" || bk;   // v41.7: トラックは左右ミラーだけ（荷台でルームミラーは使えない）。v41.19: バイクも左右（ハンドルのミラーの位置から後ろを写す）
     const W = renderer.domElement.clientWidth, H = renderer.domElement.clientHeight;
     frameN++;
@@ -24617,6 +24626,7 @@ const Mirrors = (() => {
     if (frameN % 2 === 0) {
       // ミラーには自分の車体（バスの外板）も写す
       if (C.onDriverView) C.onDriverView(false);
+      if (glassOn) for (const m of glassOn) m.visible = false;   // 映している絵の中に、その絵自身を入れない
       const sm = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
       if (bus) {
         // 高い縦長の鏡。車体の側面と歩道が片方に残るよう、実物の取付位置から後ろへ向ける。
@@ -24639,6 +24649,7 @@ const Mirrors = (() => {
       renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = sm;
       if (C.onDriverView) C.onDriverView(true);
     }
+    if (!bus && !bk) { const u = Car.rig(); if (u) glass(u, tr); }
     if (bus) return;    // バスは車体に固定した立体ミラーへ映す。
     ocam.left = 0; ocam.right = W; ocam.top = H; ocam.bottom = 0; ocam.updateProjectionMatrix();
     const mw = Math.min(W * 0.15, 220), mh = mw * RT_H / RT_W, y = H * 0.44;
