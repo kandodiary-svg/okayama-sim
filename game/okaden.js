@@ -387,7 +387,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       cab: { digital: 1, bigScreen: [0.31, 0.17, 0.1] },      // 7 インチの液晶メーター（奥・上）と 12.3 インチの大きな画面
       extra: (B, q) => { if(q >= 1) for(const s of [1, -1]) B.box("chrome", 0.006, 0.02, 0.07, s * 0.835, 0.93, -0.98); } },     // 後席の取っ手（窓の後ろの角）
 
-    /* v337: compact = 5 ドアの小型ハイブリッド車（特定の車種ではなく、各社の公表寸法の中ほど）。全長 4050・全幅 1695・全高 1485・軸距 2600・185/65R15（外径 0.62m） */
+    /* v338: compact = 5 ドアの小型ハイブリッド車（特定の車種ではなく、各社の公表寸法の中ほど）。全長 4050・全幅 1695・全高 1485・軸距 2600・185/65R15（外径 0.62m） */
     compact: { L: 4.05, W: 1.695, rcF: 0.52, rcR: 0.36, nF: 2.7, nR: 3, endF: 0.55, endR: 0.74, trimFr: 0.17,
       yb: [[-2.025, 0.34], [-1.65, 0.2], [-1.25, 0.16], [1.3, 0.16], [1.65, 0.2], [2.025, 0.32]],
       top: [[-2.025, 0.92], [-1.96, 0.99], [-1.65, 1.02], [-0.7, 0.98], [0.8, 0.95], [1.05, 0.965], [1.72, 0.85], [1.97, 0.76], [2.025, 0.68]], topR: { 1: 0.06, 2: 0.25, 4: 0.3, 5: 0.3, 6: 0.18, 7: 0.1 },
@@ -697,7 +697,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     const xA = hw * sideProf(1), xB = Math.max(0.02, xA - rh), arc = q >= 2 ? [30, 60, 90] : q === 1 ? [45, 90] : [90];
     for(const a of arc){ const th = a * Math.PI / 180; h.push([xB + rh * Math.cos(th), yT - rv + rv * Math.sin(th) + (a === 90 ? 0 : 0)]); }
     const tp = q >= 2 ? [0.62, 0.3] : q === 1 ? [0.5] : [];
-    if(P.hiDeck && z > S.gh.z1 && z < S.gh.z0) tp[0] = Math.max(0.35, (P.hbAt(z) - 0.060) / xB);      // v337: 自分の車は、窓の下の甲板を窓のすぐ内側までにする（車内のドアの上にはみ出して見えていた）
+    if(P.hiDeck && z > S.gh.z1 && z < S.gh.z0) tp[0] = Math.max(0.35, (P.hbAt(z) - 0.060) / xB);      // v338: 自分の車は、窓の下の甲板を窓のすぐ内側までにする（車内のドアの上にはみ出して見えていた）
     for(const u of tp) h.push([xB * u, yT + cr * (1 - u * u)]);
     h.push([0, yT + cr]);
     return h;      // 左半分（+x）: 下の中心 → 外側 → 肩 → 上の中心
@@ -1231,7 +1231,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     const gm = new THREE.Mesh(toGeo(B, PALH, ["glass"]), matGlass); gm.renderOrder = 2; body.add(gm);
     // 車内
     const cab = new THREE.Group(); body.add(cab); ud.cab = cab;
-    // v337: 車種ごとの車内（carkit.js）。無い車（バスなど）は、前からの共通の車内
+    // v338: 車種ごとの車内（carkit.js）。無い車（バスなど）は、前からの共通の車内
     const CK = opt.interior !== false && typeof window !== "undefined" && window.__CarKit, ck = CK && S.interior !== false && P ? CK.typeOf(name) : null, kit = ck ? CK.mount(ck, S, P, opt) : null;
     if(kit){ cab.add(kit.group); ud.kit = kit; ud.steerG = null; }
     else if(S.interior !== false && P){ const Bc = new Builder(); buildInterior(S, P, Bc, ud); const cm = new THREE.Mesh(toGeo(Bc, PALH), matCab); cab.add(cm); for(const it of ud.cabItems) cab.add(it); }
@@ -2959,7 +2959,7 @@ const BusKit = (() => {
   return { OPS, opOf, layout, build, geos, warm, strapSet, mount, driveParts, windows, DRV, RIM, DOORS, CLU, GAUGE, drawDisp, material, L, wx, hw, C, tools: { Bld, mtx, txt, rrect } };
 })();
 if (typeof window !== "undefined") window.__BusKit = BusKit;
-/* v337: 自家用車・タクシー・トラックの車内（CarKit）。運転する時・タクシーに乗る時・外から窓ごしに見る時で、同じ 1 つの形と位置を使う。
+/* v338: 自家用車・タクシー・トラックの車内（CarKit）。運転する時・タクシーに乗る時・外から窓ごしに見る時で、同じ 1 つの形と位置を使う。
    座標は車体と同じ: +x = 左（助手席側）、+z = 前、y = 地面から。長さは m。右ハンドルなので運転席は x < 0。
    車種ごとの室内の広さ・前後の席の間隔・部品の置き方は、各社が公表している室内寸法と室内の案内（どの部品がどこにあるか）を読んで決めた。
    形・色・模様はすべてここで描き起こした物で、実在の車の写真・ロゴ・車名・3D モデルは使っていない。
@@ -3433,7 +3433,7 @@ const CarKit = (() => {
       gate(B, panel(-0.100, by - 0.232, 0.648, 4), 0.046, 0.125); B.add(shifter("panel", {}), mtx(-0.106, by - 0.215, 0.648)); B.add(sub((s) => { s.box(DRK, 0.17, 0.055, 0.004, 0, 0, 0); s.rb(K(0x34363a, 11), 0.17, 0.010, 0.03, 0.003, 0, -0.030, 0.010); }), panel(0.030, by - 0.290, 0.662, -4));
       for (const s of [-1, 1]) vent(B, panel(s * 0.690, by - 0.055, 0.710, 4, -s * 6), 0.090, 0.058, { fr: K(0x3a3c3f, 11) }); glovebox(B, X, 0.42, by - 0.200, 0.709, 0.38, 0.15, 3); kneeR(B, X, -0.625, by - 0.135, 0.705, 4);
       // 料金の表示器（計器盤の上、真ん中より助手席寄り。後ろの席からも読める）
-      { const M = panel(-0.020, by + 0.066, 0.775, 6, 0); B.add(sub((s) => { s.rb(K(0x17181a, 11), 0.196, 0.082, 0.052, 0.008, 0, 0, -0.027); s.rb(BLK, 0.184, 0.062, 0.006, 0.003, 0, 0.007, 0.000); for (let i = 0; i < 5; i++) s.rb(K([0x2f7d4a, 0xb8362c, 0xc9c9c4, 0xc9c9c4, 0x3a62a0][i], 11), 0.028, 0.0095, 0.006, 0.002, -0.066 + i * 0.033, -0.0325, 0.001); s.rb(K(0x1f2123, 11), 0.05, 0.030, 0.04, 0.006, 0, -0.052, -0.024); }), M); (X.live = X.live || []).push({ id: "fare", M: M.clone().multiply(mtx(0, 0.007, 0.0034)), w: 0.178, h: 0.056 }); }
+      { const M = panel(-0.075, by + 0.066, 0.775, 6, 0); B.add(sub((s) => { s.rb(K(0x17181a, 11), 0.196, 0.082, 0.052, 0.008, 0, 0, -0.027); s.rb(BLK, 0.184, 0.062, 0.006, 0.003, 0, 0.007, 0.000); for (let i = 0; i < 5; i++) s.rb(K([0x2f7d4a, 0xb8362c, 0xc9c9c4, 0xc9c9c4, 0x3a62a0][i], 11), 0.028, 0.0095, 0.006, 0.002, -0.066 + i * 0.033, -0.0325, 0.001); s.rb(K(0x1f2123, 11), 0.05, 0.030, 0.04, 0.006, 0, -0.052, -0.024); }), M); (X.live = X.live || []).push({ id: "fare", M: M.clone().multiply(mtx(0, 0.007, 0.0034)), w: 0.178, h: 0.056 }); }
       // 窓の外に向いた「空車」の表示器（中からは裏が見える）
       { const M = mtx(0.430, by + 0.075, 0.850, -0.10, 0, 0); B.add(sub((s) => { s.rb(K(0x16171a, 11), 0.250, 0.088, 0.030, 0.007, 0, 0, 0); s.rb(BLK, 0.232, 0.070, 0.004, 0.002, 0, 0, 0.0145); s.box(K(0x2a2c2f, 11), 0.05, 0.035, 0.03, 0, -0.055, 0); for (let i = 0; i < 5; i++) s.box(DRK, 0.16, 0.003, 0.001, 0, -0.024 + i * 0.012, -0.0155); }), M); (X.live).push({ id: "super", M: M.clone().multiply(mtx(0, 0, 0.0168)), w: 0.224, h: 0.063 }); }
       // 乗務員証（後ろの席に向けて、助手席の前）
@@ -3580,7 +3580,7 @@ float cgOpen(vec3 p, vec3 d, float s){
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aC; attribute vec2 aT; attribute vec4 aL; varying vec4 cC; varying vec2 cT; varying vec3 cL; varying vec3 cP; varying vec3 cN; uniform mat4 uToCar;").replace("#include <begin_vertex>", "#include <begin_vertex>\n cC = vec4(aC.rgb / 255.0, aC.a); cT = aT; cL = aL.xyz; cP = (uToCar * vec4(position, 1.0)).xyz; cN = mat3(uToCar) * normal;");
       let f = sh.fragmentShader.replace("#include <common>", `#include <common>
 varying vec4 cC; varying vec2 cT; varying vec3 cL; varying vec3 cP; varying vec3 cN;
-uniform sampler2D uGr; uniform sampler2D uAt; uniform vec3 uEye; uniform vec3 uSun; uniform vec4 uNt; uniform vec4 uDome; uniform float uShBias; uniform float uAge;
+uniform sampler2D uGr; uniform sampler2D uAt; uniform vec3 uEye; uniform vec3 uSun; uniform vec4 uNt; uniform vec4 uDome; uniform float uShBias; uniform float uAge; uniform float uGain;
 ${GL_OPEN}`);
       for (const k of ["lights_phong_fragment", "lights_fragment_begin", "lights_fragment_maps", "lights_fragment_end", "aomap_fragment", "envmap_fragment", "specularmap_fragment", "normal_fragment_maps", "emissivemap_fragment"]) f = f.replace("#include <" + k + ">", "");
       f = f.replace("vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;", "vec3 outgoingLight = vec3(0.0);")
@@ -3617,6 +3617,7 @@ ${GL_OPEN}`);
     float sg = cgOpen(cP, uSun, 0.0) * smoothstep(0.004, 0.035, o1 + o2) * sh; amb += sun * sh * (0.05 + 0.10 * cL.z) * max(uSun.y, 0.0);   // 差し込んだ日光の照り返し
     amb += sun * (max(dot(N, uSun), 0.0) * sg * 0.92);
   #endif
+  amb = amb * uGain + mid * (uGain - 1.0) * 0.22;   // ゲームの画面の仕上げは暗い所が沈むので、そのぶん持ち上げる
   // 夜: 計器と画面の明かり、室内灯
   { vec3 d = uDome.xyz - cP; float l = length(d); amb += vec3(1.0, 0.93, 0.78) * uDome.w * (0.35 + 0.65 * max(dot(N, d / l), 0.0)) / (0.55 + l * l) * (0.25 + 0.75 * cL.z + o1); }
   { vec3 d = vec3(uNt.zw, 0.0) ; vec3 q = vec3(d.x, d.y, uEw.y) - cP; float l = length(q); amb += vec3(0.55, 0.72, 1.0) * uNt.x * 0.045 * max(dot(N, q / l), 0.0) / (0.10 + l * l); }
@@ -3634,7 +3635,7 @@ ${GL_OPEN}`);
   }
   /* ================= 動く表示 =================
      live: app が入れる今の値。clock 時刻の文字、night 夜の度合い、fuel 燃料（0〜1）、navi(g, w, h) 案内の地図を描く関数、taxi { state, fare, night } */
-  const live = { clock: () => "", night: () => 0, fuel: () => null, navi: null, taxi: () => null, sun: null, rain: () => 0, light: () => 0, dome: () => 0, temp: null };
+  const live = { clock: () => "", night: () => 0, fuel: () => null, navi: null, taxi: () => null, sun: null, rain: () => 0, light: () => 0, dome: () => 0, gain: 1, temp: null };
   const FONT = "'Hiragino Sans','Noto Sans JP',sans-serif";
   const T_ = (g, t, x, y, px, c, al, w) => { g.font = (w || "bold") + " " + px + "px " + FONT; g.fillStyle = c; g.textAlign = al || "center"; g.textBaseline = "middle"; g.fillText(t, x, y); };
   function dialBg(g, cx, cy, r, o) { const a0 = o.a0 === undefined ? 135 : o.a0, sw = o.sw || 270; const q = g.createRadialGradient(cx, cy, r * 0.1, cx, cy, r); q.addColorStop(0, o.in || "#1c2025"); q.addColorStop(1, o.out || "#090a0c"); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.strokeStyle = o.ring || "#8a9095"; g.lineWidth = r * 0.03; g.stroke();
@@ -3677,10 +3678,10 @@ ${GL_OPEN}`);
   const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _n3 = new THREE.Matrix3();
   function mount(name, S, P, o) {
     const q = geos(name, S, P), D = q.D, T = D.T, E = D.E, X = D.X, V4 = (a, b, c, d) => ({ value: new THREE.Vector4(a, b, c, d) }), mt = X.meter ? new THREE.Vector3().setFromMatrixPosition(X.meter.M) : new THREE.Vector3();
-    const sh = { uE0: V4(E.bx, E.by, E.tx, E.ty), uE1: V4(E.ry, E.z0, E.y0, E.zr1), uE2: V4(E.z1, E.y1, E.zr2, E.rear), uE3: V4(...E.w[0]), uE4: V4(...E.w[1]), uE5: V4(...E.w[2]), uEw: { value: new THREE.Vector3(E.bs, mt.z - 0.10, 0) }, uGr: { value: grain() }, uAt: { value: atlas() }, uEye: { value: new THREE.Vector3(0, 1.2, 0) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uNt: V4(0, 0.6, mt.x, mt.y), uDome: V4(0, E.ry - 0.06, X.zr1 - 0.3, 0), uShBias: { value: -0.002 }, uAge: { value: T.age ? 1 : 0 } };
+    const sh = { uE0: V4(E.bx, E.by, E.tx, E.ty), uE1: V4(E.ry, E.z0, E.y0, E.zr1), uE2: V4(E.z1, E.y1, E.zr2, E.rear), uE3: V4(...E.w[0]), uE4: V4(...E.w[1]), uE5: V4(...E.w[2]), uEw: { value: new THREE.Vector3(E.bs, mt.z - 0.10, 0) }, uGr: { value: grain() }, uAt: { value: atlas() }, uEye: { value: new THREE.Vector3(0, 1.2, 0) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uNt: V4(0, 0.6, mt.x, mt.y), uDome: V4(0, E.ry - 0.06, X.zr1 - 0.3, 0), uShBias: { value: -0.002 }, uGain: { value: live.gain || 1 }, uAge: { value: T.age ? 1 : 0 } };
     const group = new THREE.Group(), near = new THREE.Group(); group.name = "carInterior"; group.add(near); const mesh = (g, m, p) => { const r = new THREE.Mesh(g, m); r.name = "carInterior"; r.castShadow = false; r.receiveShadow = true; r.userData.noPBR = true; (p || group).add(r); return r; };
     const mat = material(E, sh), K_ = { group, name, T, D, near, shared: sh, dist: 0 }; const main = mesh(q.main, mat);
-    const sync = (camera) => { _m.copy(group.matrixWorld).invert(); sh.uEye.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_m); const L = live.sun; if (L) { _v.copy(L.position); if (L.target) _v.sub(L.target.position); sh.uSun.value.copy(_v.normalize()).transformDirection(_m); const c = L.shadow && L.shadow.camera; if (c) sh.uShBias.value = -4.5 / Math.max(10, c.far - c.near); } sh.uNt.value.x = live.night(); sh.uDome.value.w = K_.dome === undefined ? 0 : K_.dome; };
+    const sync = (camera) => { _m.copy(group.matrixWorld).invert(); sh.uEye.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_m); const L = live.sun; if (L) { _v.copy(L.position); if (L.target) _v.sub(L.target.position); sh.uSun.value.copy(_v.normalize()).transformDirection(_m); const c = L.shadow && L.shadow.camera; if (c) sh.uShBias.value = -4.5 / Math.max(10, c.far - c.near); } sh.uNt.value.x = live.night(); sh.uGain.value = live.gain; sh.uDome.value.w = K_.dome === undefined ? 0 : K_.dome; };
     main.onBeforeRender = (r, s, camera) => { sync(camera); const e = sh.uEye.value, d = Math.max(0, Math.hypot(Math.max(0, Math.abs(e.x) - 0.8), Math.max(0, e.y - 1.8), Math.max(0, Math.max(e.z - X.z0, X.z1 - e.z)))), n = q.main.userData.lod; K_.dist = d; q.main.drawRange.count = d < 2.2 ? n[3] : d < 6 ? n[2] : d < 14 ? n[1] : d < 60 ? n[0] : 0; near.visible = d < 9; };
     const moving = (g, M0, par) => { const m = material(E, sh); const h = new THREE.Group(); h.matrixAutoUpdate = false; h.matrix.copy(M0); h.matrixWorldNeedsUpdate = true; par.add(h); const r = mesh(g, m, h), U = m.userData.U.uToCar.value; r.onBeforeRender = (a, b, camera) => { sync(camera); r.updateMatrix(); U.multiplyMatrices(M0, r.matrix); }; return r; };
     const wheelM = moving(q.wheel, D.hubM, near), ped = {}; for (const k of ["gas", "brk"]) ped[k] = moving(q.ped[k], new THREE.Matrix4().makeTranslation(...D.ped[k].p), near);
@@ -6999,7 +7000,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     toast("運転を始めました。W か ↑ でアクセル、S か ↓ でブレーキ（止まって押し続けるとバック）、← → でハンドル、V で運転席の視点。止まってから F で降ります。", 8000); hudTick(true); }
   function driveTick(dt){ const K = Car.C; if(!drv || !K.active) return;
     const d = Math.hypot(K.x - drv.x, K.z - drv.z); if(d < 40) drv.km += d / 1000; drv.x = K.x; drv.z = K.z;   // 「道路に戻る」で動いた分は数えない
-    { const C = P.car, it = carOf(C.id), f = fuelOf(C); if(d < 40 && it){ C.fuel = Math.max(0, f.L - d / 1000 / it.eff); drv.L += d / 1000 / it.eff; } K.fuel = fuelOf(C).L / f.T;   // v337: 車内の燃料計
+    { const C = P.car, it = carOf(C.id), f = fuelOf(C); if(d < 40 && it){ C.fuel = Math.max(0, f.L - d / 1000 / it.eff); drv.L += d / 1000 / it.eff; } K.fuel = fuelOf(C).L / f.T;   // v338: 車内の燃料計
         // v283: ガソリンを使う
       if(C.fuel <= 0){ K.v *= Math.pow(0.35, dt || 0.016); if(!drvOut){ drvOut = true; toast("ガス欠です。車が止まります。止まったら F で降り、スマホの「車」からロードサービスを呼べます。", 7000); } }
       else if(C.fuel < f.T * 0.12 && !drvLow){ drvLow = true; const g = gsNearest(K.x, K.z); toast("ガソリンが残り少なくなりました（" + C.fuel.toFixed(1) + " L）。" + (g ? "近くのガソリンスタンド: " + g.n + "（約 " + Math.round(g.d) + " m）。止まって F で給油できます。" : ""), 6500); } }
@@ -9112,7 +9113,7 @@ const Nav = (() => {
 
   return { usePOI, tick, init, setTarget, clear, search, nameAt, plan, routes, mapPoly, nextPoint, ui, OPT, st, Draw, icon, Arrows, get active(){ return !!st.target; }, get target(){ return st.target; }, get src(){ return st.src; }, get route(){ return st.R; }, remDist, remTime, etaFrom, Voice, catName, get POI(){ return POI; }, get ready(){ return !!graph(); }, astar, graph, project, turnsOf };
 })();
-/* v337: 車の中の表示をゲームの状態とつなぐ（CarKit は形と絵、ここは時刻・地図・料金・乗っている人）。app.js の囲みの中で使う */
+/* v338: 車の中の表示をゲームの状態とつなぐ（CarKit は形と絵、ここは時刻・地図・料金・乗っている人）。app.js の囲みの中で使う */
 const CarIn = (() => {
   const CK = window.__CarKit; if(!CK) return { init(){}, tick(){}, warm(){} };
   const cl = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -9162,7 +9163,7 @@ const CarIn = (() => {
     const o = { ci, x: p.x, z: p.z, floor: q ? p.y : p.y + p.seat - 0.79, walk: q ? q.walk : -1, seat: p.seat, head: q ? q.head : null }; looks.set(k, o); return o; }
 
   function init(){
-    const L = CK.live; L.clock = clock; L.night = () => Env.NIGHT_U.value || 0; L.light = () => (Env.NIGHT_U.value || 0) > 0.3 ? 1 : 0; L.rain = () => Env.st.rain ? 1 : 0; L.sun = sun; L.navi = navi; L.taxi = taxi; L.fuel = () => null; CK.setFare(Taxi.FARE); }
+    const L = CK.live; L.clock = clock; L.night = () => Env.NIGHT_U.value || 0; L.light = () => (Env.NIGHT_U.value || 0) > 0.3 ? 1 : 0; L.rain = () => Env.st.rain ? 1 : 0; L.sun = sun; L.navi = navi; L.gain = 1.4; L.taxi = taxi; L.fuel = () => null; CK.setFare(Taxi.FARE); }
   return { init, tick, driver, navi, taxi, clock, warm: (k) => { try{ CK.warm(k); }catch(e){ console.warn("CarKit warm", k, e); } } };
 })();
 /* =====================================================================
@@ -22959,7 +22960,7 @@ function makeTruck(){
   g.add(hu.body); const spin = [];
   for(const w of hu.wheels){ g.add(w.steer); spin.push({ m: w.spin, grp: w.steer, front: w.front }); }
   g.userData = { outer, cab: hu.cab, wheelG: { rotation: { z: 0 } }, spin, len: 6.0, hiU: hu };
-  g.traverse(o => { if(o.isMesh && o.name !== "carInterior") o.castShadow = true; });   // v337: 車内の部品は影を作らない（重さのため）
+  g.traverse(o => { if(o.isMesh && o.name !== "carInterior") o.castShadow = true; });   // v338: 車内の部品は影を作らない（重さのため）
   return g;
 }
 function makeRyobiBus(dest, op, no){ return VehPBR.apply(makeRyobiBus_0(dest,op,no), { zone: "ext", room: [0.36, 2.8] }); }   // v173: 窓ごしの車内（床 0.36・天井 2.8）   // v156: 写実的な材質に
@@ -28134,7 +28135,7 @@ const Car = (() => {
   const car = new THREE.Group();
   const body = new THREE.Group(); car.add(body);
   // v41.9: 自分の車は vehicles.js の曲面の車体（窓は透明・車内あり・車輪は回る/曲がる）
-  // v337: 車体は使う時に作る（電車・バス・徒歩では作らない）。タクシー営業の間は、背の高いタクシーの車体と車内に替える
+  // v338: 車体は使う時に作る（電車・バス・徒歩では作らない）。タクシー営業の間は、背の高いタクシーの車体と車内に替える
   const OWN = {}; let hiU = null, ownKind = "sedan";
   function ownCar(kind) {
     ownKind = kind || ownKind; let o = OWN[ownKind];
@@ -28150,7 +28151,7 @@ const Car = (() => {
     if(!mode){ if(taxiL.g) taxiL.g.visible = false; if(taxiL.on || ownKind === "taxi"){ taxiL.on = false; ownCar("sedan"); } return; }
     if(!taxiL.g){ const g = new THREE.Group();
       for(const sg of [1, -1]){ const f = new THREE.Mesh(new THREE.PlaneGeometry(0.385, 0.125), new THREE.MeshBasicMaterial({ color: 0xffffff })); f.position.z = 0.0665 * sg; if(sg < 0) f.rotation.y = Math.PI; g.add(f); taxiL.face.push(f); }
-      g.position.set(0, 1.885, 0); body.add(g); taxiL.g = g; }   // v337: タクシーの車体の屋根の行灯（灯の箱）に、状態の文字の面を重ねる
+      g.position.set(0, 1.885, 0); body.add(g); taxiL.g = g; }   // v338: タクシーの車体の屋根の行灯（灯の箱）に、状態の文字の面を重ねる
     const k = mode + col; if(!taxiL.tex[k]) taxiL.tex[k] = lampTex(mode, col);
     for(const f of taxiL.face){ f.material.map = taxiL.tex[k]; f.material.needsUpdate = true; }
     taxiL.g.visible = true; if(!taxiL.on){ taxiL.on = true; ownCar("taxi"); }
@@ -28575,7 +28576,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  // v337: いま使っている車体（車内の表示と、外から見える運転者に使う）
+  // v338: いま使っている車体（車内の表示と、外から見える運転者に使う）
   const rig = () => P === PROFILES.sedan ? hiU : extBody && extBody.userData.hiU || null;
   return { C, rig, ownCar, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, openCells, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
@@ -39413,10 +39414,14 @@ const Walk=(()=>{
     TX.c=d.c; TX.phase="come"; TX.waitT=0; TX.stand=null; TX.called=true; TX.etaD=d.dist; TX.progRem=null; TX.progT=0;
     toast("タクシーがこちらへ向かっています"); refresh(true);
   }
+  function txMake(){ if(!TX.g){ const hi=Veh.hi("taxi",{color:new THREE.Color(0x1f2440)}), u=hi.userData, g=new THREE.Group(); g.add(u.body); for(const w of u.wheels) g.add(w.steer); scene.add(g); TX.g=g; TX.u=u; } }
+  // v338: タクシーの形と車内を読み込みの間に作り、絵を出す準備（シェーダー）も済ませる。読み込みが終わるまで地面の下に置き、終わったら隠す
+  function txPre(){ if(TX.g) return; try{ CarIn.warm("taxi"); txMake(); const L=[]; TX.g.position.set(0,-400,0); TX.g.traverse(o=>{ if(o.frustumCulled && (o.isMesh||o.isLine)){ o.frustumCulled=false; L.push(o); } });
+      const end=()=>{ if(!window.__playReady && !TX.c){ setTimeout(end,400); return; } for(const o of L) o.frustumCulled=true; if(!TX.c) TX.g.visible=false; }; end(); }catch(e){ console.warn("taxi prep",e); } }
   function txModel(c){
-    if(!TX.g){ const hi=Veh.hi("taxi",{color:new THREE.Color(0x1f2440)}), u=hi.userData, g=new THREE.Group(); g.add(u.body); for(const w of u.wheels) g.add(w.steer); scene.add(g); TX.g=g; TX.u=u; }
+    txMake();
     TX.u.setPaint(c.color); TX.g.visible=true;
-    if(!TX.driver || (!TX.driver.posed && HumanKit.ok)){ const d=CarIn.driver?CarIn.driver("taxi",{tag:"suit",sex:"m"}):null;   // v337: 新しい車内の運転席に、ハンドルを握って座る
+    if(!TX.driver || (!TX.driver.posed && HumanKit.ok)){ const d=CarIn.driver?CarIn.driver("taxi",{tag:"suit",sex:"m"}):null;   // v338: 新しい車内の運転席に、ハンドルを握って座る
       const i=riders.indexOf(TX.driver); if(i>=0) riders.splice(i,1);
       TX.driver={posed:!!d,car:{obj:TX.g,line:{model:TX.g}},s:d?{x:d.x,z:d.z,yaw:0,h:d.floor+d.seat,floor:d.floor,walk:d.walk,driver:true}:{x:-0.36,z:-0.18,yaw:0,h:0.55,driver:true},look:{top:"#eeeeea",bot:"#22262e",hair:"#2a2724",ext:"#333"}}; if(d) Object.assign(TX.driver.look,{ci:d.ci,seed:5.3,tint:[0.62,0.66,0.80,0.9]}); }
     if(!riders.includes(TX.driver)) riders.push(TX.driver);
@@ -39426,7 +39431,7 @@ const Walk=(()=>{
     const c=TX.c, g=TX.g; if(!c || !g) return;
     g.position.set(c.x,c.y,c.z); g.rotation.set(0,0,0); g.rotateY(Math.atan2(c.dx,c.dz)); g.rotateX(-c.pitch||0);
     g.updateMatrixWorld(true);
-    const cw=c._cw=(c._cw||0)+(bound(((c._yaw===undefined?0:Math.atan2(Math.sin(Math.atan2(c.dx,c.dz)-c._yaw),Math.cos(Math.atan2(c.dx,c.dz)-c._yaw)))/Math.max(dt||1,1e-3))*2.7/Math.max(2,c.v||0),-0.5,0.5)-(c._cw||0))*Math.min(1,(dt||0)*5); c._yaw=Math.atan2(c.dx,c.dz);   // v337: 曲がった分だけ前輪とハンドルを回す
+    const cw=c._cw=(c._cw||0)+(bound(((c._yaw===undefined?0:Math.atan2(Math.sin(Math.atan2(c.dx,c.dz)-c._yaw),Math.cos(Math.atan2(c.dx,c.dz)-c._yaw)))/Math.max(dt||1,1e-3))*2.7/Math.max(2,c.v||0),-0.5,0.5)-(c._cw||0))*Math.min(1,(dt||0)*5); c._yaw=Math.atan2(c.dx,c.dz);   // v338: 曲がった分だけ前輪とハンドルを回す
     if(dt) TX.u.drive(c.v,dt,cw);
     if(TX.u.kit){ const v0=TX.v0===undefined?c.v:TX.v0, a=dt?(c.v-v0)/dt:0; TX.v0=c.v; TX.ac=(TX.ac||0)+(a-(TX.ac||0))*Math.min(1,(dt||0)*4);
       TX.odo=(TX.odo||0)+(c.v||0)*(dt||0); const stop=TX.phase==="choose"||TX.phase==="arrive"||(TX.phase==="come"&&TXD.open); TX.u.kit.dome=(TX.u.kit.dome||0)+((stop?1:0)-(TX.u.kit.dome||0))*Math.min(1,(dt||0)*3);   // 乗り降りの間は車内の灯りがつく
@@ -39534,7 +39539,7 @@ const Walk=(()=>{
     const c=TX.c, g=TX.g; if(!c || !g) return;
     const cy=Math.atan2(c.dx,c.dz), yaw=cy+W.yaw, p=W.pitch;
     if(W.view==="fp"){
-      const K=TX.u.kit, H=K?K.T.R1:[0.36,0.56,-1.185], e=_v.set(H[0]-0.03,H[1]+0.715,H[2]+0.07).applyMatrix4(g.matrixWorld);   // v337: 左の後ろの席に座った人の目
+      const K=TX.u.kit, H=K?K.T.R1:[0.36,0.56,-1.185], e=_v.set(H[0]-0.03,H[1]+0.715,H[2]+0.07).applyMatrix4(g.matrixWorld);   // v338: 左の後ろの席に座った人の目
       camera.position.copy(e); camera.lookAt(e.x+Math.sin(yaw)*Math.cos(p),e.y+Math.sin(p),e.z+Math.cos(yaw)*Math.cos(p));
       TX.u.setInside(true);
       if(avatar) avatar.commit(0);
@@ -40226,7 +40231,7 @@ const Walk=(()=>{
     crowd=Peds.crowd(160,{cab:CAB_R});yield "駅の人を準備中…";SC.mesh=Peds.crowd(SC_N);
     avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true,cab:CAB_A});avatar.look(0,avatarLook());
     yield* buildServicesSteps();yield* Bus.walkPolesSteps();
-    yield "タクシーの車内を準備中…"; CarIn.warm("taxi");   // v337: 乗る時に止まらないよう先に作る
+    yield "タクシーの車内を準備中…"; txPre();   // v338: 乗る時に止まらないよう先に作る
     const startKind=new URLSearchParams(location.search).get("start");
     const named=stName && !opt?.at ? stationSpot(stName) : null;
     const departing=named?null:services.find(l=>l.kind===startKind && l.stops[0].entry)||
@@ -40969,7 +40974,7 @@ async function bootWideWalk(p){
   await Walk.startWide(p);PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
 }
 (PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
-CarIn.init();   // v337
+CarIn.init();   // v338
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
 window.__ROOM_G = ROOM_G; window.__PropTex = PropTex; window.__ROOM_U = ROOM_U; window.__Life = Life; window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
