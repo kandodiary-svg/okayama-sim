@@ -114,5 +114,56 @@ const BusTT = (() => {
       else { const nxI=st.findIndex((q,j)=>j>i&&q[2]), nm=st[i+1]; const hi=lo+ (i?hyp(st[i][3]-st[i-1][3],st[i][4]-st[i-1][4]):60)*2.4+450; const q=project(P,S,st[i][3],st[i][4],lo+(i?6:0),hi); s=q.s; stops[i]={s,d:q.d,stand:0}; } lo=s; }
     let ls=-9; for(const g of sig){ const q=project(P,S,g.q[0],g.q[2],Math.max(0,ls),1e9); if(q.d<3&&q.s>ls+1){ r.sig.push({s:q.s,stop:q.s,g:g.g,ph:g.ph}); ls=q.s; } }
     cacheP.set(pi,r); if(cacheP.size>80) cacheP.delete(cacheP.keys().next().value); return r; }
-  return {_:{unpack,pack,arcs,cut,assemble,project,pathOf,set(d,e){ D=d; E=e; ready=true; cacheP.clear(); },get D(){ return D; }}};
+  /* ---- 読み込み ---- */
+  function load(){ return loading||(loading=(async()=>{ const get=async(f,b)=>{ for(let k=0;;k++){ try{ const r=await fetch(f); if(!r.ok) throw new Error(f+" "+r.status); return b?new Uint8Array(await r.arrayBuffer()):await r.json(); }catch(e){ if(k>=2) throw e; await new Promise(q=>setTimeout(q,600*(k+1))); } } };
+      const [tt,z]=await Promise.all([get("data/bus_tt.json"),get("data/bus_net.bin",true)]), raw=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+      D=tt; E={pts:unpack(raw,tt.net.n),v:tt.net.v,sig:tt.net.sig}; ready=true; return true; })().catch(e=>{ console.warn("bus timetable",e); loading=null; return false; })); }
+  /* ---- 日付 → 走る便。データの期間の外（中鉄は 12/30 まで）は、同じ種類の日のうち一番近い日の時刻を使い、断りを付ける ---- */
+  const HOL=["2027-01-01","2027-01-11","2027-02-11","2027-02-23","2027-03-21","2027-03-22"], dn=s=>Math.round(Date.parse(s+"T00:00:00Z")/864e5), ds=n=>new Date(n*864e5).toISOString().slice(0,10);
+  const kindOf=s=>{ const w=new Date(s+"T00:00:00Z").getUTCDay(); return w===0||HOL.includes(s)?"日祝":w===6?"土曜":"平日"; };
+  let DY=null;
+  function dayOf(date){ if(DY&&DY.date===date) return DY; const n0=dn(D.from), k=kindOf(date), OPS=["ryobi","okaden","chutetsu"], idx=[], late=[]; let out=false;
+    OPS.forEach((op,o)=>{ let i=dn(date)-n0; const e=dn(D.end[op])-n0; if(i<0||i>e){ let j=i<0?0:e; const st=i<0?1:-1; while(j>=0&&j<=e&&(D.kind[j]!==k||(j>=27&&j<=33))) j+=st; i=j; late.push(OPNAME[op]); if(op!=="chutetsu") out=true; } idx.push(i); });
+    const trips=[]; D.trips.forEach((t,i)=>{ const o=D.lines[t[1]][0]; if(D.masks[t[4]][idx[o]]==="1") trips.push(i); });
+    const ny=date>="2026-12-31"&&date<="2027-01-03", md=date.slice(5).replace("-","月").replace(/^0/,"").replace(/月0/,"月")+"日"; let note="";
+    if(ny) note="岡電バスの年末年始の特別ダイヤは反映していません（土日祝日の時刻です）"; else if(out) note="時刻表のデータの期間（"+D.from+"〜"+D.end.ryobi+"）の外なので、同じ曜日の時刻を基準にしています"; else if(late.length) note=late.join("・")+"は "+D.end.chutetsu+" までの時刻をもとにしています";
+    DY={date,kind:k,label:md+"（"+k+"）の時刻表",inRange:!out,note,trips,by:null,set:new Set(trips)}; return DY; }
+  const OPNAME={ryobi:"両備バス",okaden:"岡電バス",chutetsu:"中鉄バス"}, OPK=["ryobi","okaden","chutetsu"];
+  const day=()=>dayOf(today());
+  /* ---- 便 ---- */
+  const TC=new Map();
+  function times(i){ let r=TC.get(i); if(r) return r; const t=D.trips[i], o=D.prof[t[3]], n=D.pats[t[0]].s.length, arr=new Array(n), dep=new Array(n); arr[0]=t[2]-o[0]; dep[0]=t[2]; for(let k=1;k<n;k++){ arr[k]=t[2]+o[k*2-1]; dep[k]=arr[k]+o[k*2]; } r={arr,dep}; TC.set(i,r); if(TC.size>4000) TC.clear(); return r; }
+  function destAt(i,k){ const L=D.dprof[D.trips[i][5]]; let q=L[1]; for(let j=0;j<L.length;j+=2) if(L[j]<=k) q=L[j+1]; return clean(D.dests[q]); }
+  const clean=s=>s.replace(/【特急】/,"特急 ").replace(/\s+[A-Za-z][A-Za-z .&'-]*$/,"").replace(/\s*\/\s*/g,"・").trim();
+  const stopName=k=>D.names[D.stops[k][1]].replace(/[Ａ-Ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
+  const boardOK=(i,k)=>{ const p=D.pats[D.trips[i][0]]; return k<p.s.length-1&&D.bprof[D.trips[i][6]][k*2]!=="1"; }, alightOK=(i,k)=>k>0&&D.bprof[D.trips[i][6]][k*2+1]!=="1";
+  const lineInfo=i=>{ const l=D.lines[D.trips[i][1]], op=OPK[l[0]]; return {op,opName:OPNAME[op],no:l[1]||"",line:l[2]||""}; };
+  let STOPS=null, IDX=null, NAMES=null;
+  function stops(){ if(!STOPS&&D){ STOPS=D.stops.map((s,k)=>({k,id:s[0],name:stopName(k),stand:s[2]||null,x:s[3],z:s[4]})); for(const s of STOPS) if(s.stand){ const p=BusPlaza.pole(s.stand); s.x=p.x; s.z=p.z; } IDX=new Map(STOPS.map(s=>[s.id,s.k])); NAMES=new Map(); for(const s of STOPS) (NAMES.get(s.name)||NAMES.set(s.name,[]).get(s.name)).push(s.k); } return STOPS||[]; }
+  const keys=q=>{ stops(); if(Array.isArray(q)) return q.flatMap(keys); if(typeof q==="number") return [q]; return IDX.has(q)?[IDX.get(q)]:NAMES.get(q)||[]; };
+  // その日の、停留所ごとの便（発車の早い順）
+  function table(d){ if(d.by) return d.by; const by=D.stops.map(()=>[]); for(const i of d.trips){ const p=D.pats[D.trips[i][0]].s, T=times(i); for(let k=0;k<p.length;k++) by[p[k]].push([i,k,T.dep[k]]); } for(const L of by) L.sort((a,b)=>a[2]-b[2]); return d.by=by; }
+  let live=()=>null;
+  function row(i,k){ const T=times(i), l=lineInfo(i), s=stops()[D.pats[D.trips[i][0]].s[k]], v=live(i); return {trip:i,i:k,...l,dest:destAt(i,k),stand:s.stand,stop:s,arr:T.arr[k],dep:T.dep[k],late:v?v.late||0:0,real:!!v}; }
+  const near0=(t)=>((t%DAY)+DAY)%DAY;
+  function next(q,t,n=5,filter){ if(!ready) return []; t=near0(t??clock()); const by=table(day()), out=[], seen=new Set(); for(const k of keys(q)) for(const [i,j,dep] of by[k]){ if(dep<t-30) continue; if(!boardOK(i,j)) continue; { const v=live(i); if(v&&v.passed>=j) continue; } if(seen.has(i)) continue; const r=row(i,j); if(filter&&!filter(r)) continue; seen.add(i); out.push(r); if(!Array.isArray(q)&&out.length>=n*3) break; } out.sort((a,b)=>a.dep-b.dep); return out.slice(0,n); }
+  function trip(i){ if(!ready||!D.trips[i]) return null; const T=times(i), p=D.pats[D.trips[i][0]].s; return {trip:i,...lineInfo(i),dest:destAt(i,0),stops:p.map((k,j)=>{ const s=stops()[k]; return {id:s.id,name:s.name,stand:s.stand,x:s.x,z:s.z,arr:T.arr[j],dep:T.dep[j],board:boardOK(i,j),alight:alightOK(i,j)}; })}; }
+  function between(a,b,t,n=5){ if(!ready) return []; const B=new Set(keys(b)); return next(Array.isArray(a)?a:[a],t,1e9).map(r=>{ const p=D.pats[D.trips[r.trip][0]].s; for(let j=r.i+1;j<p.length;j++) if(B.has(p[j])&&alightOK(r.trip,j)) return {...r,j,arrB:times(r.trip).arr[j],stopB:stops()[p[j]]}; return null; }).filter(Boolean).slice(0,n); }
+  // 時刻表から計算した、時刻 t の位置（通り道の上の距離）
+  function arcAt(i,t){ const T=times(i), r=pathOf(D.trips[i][0]), n=T.arr.length; if(t<=T.dep[0]) return {s:r.stops[0].s,i:0,state:t<T.dep[0]-240?"before":"stop"}; for(let k=1;k<n;k++){ if(t<T.arr[k]||k===n-1&&t<=T.arr[k]){ const a=r.stops[k-1].s,b=r.stops[k].s,d0=T.dep[k-1],d=Math.max(20,T.arr[k]-d0); return {s:a+(b-a)*Math.min(1,(t-d0)/d),i:k,state:"run"}; } if(t<=T.dep[k]) return {s:r.stops[k].s,i:k,state:"stop"}; } return {s:r.stops[n-1].s,i:n-1,state:t<T.arr[n-1]+40?"stop":"done"}; }
+  function ptAt(r,s){ const S=r.S; let lo=0,hi=S.length-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(S[m]<=s) lo=m; else hi=m; } const a=r.P[lo],b=r.P[hi],t=(s-S[lo])/((S[hi]-S[lo])||1),L=hyp(b[0]-a[0],b[2]-a[2])||1; return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,z:a[2]+(b[2]-a[2])*t,hx:(b[0]-a[0])/L,hz:(b[2]-a[2])/L}; }
+  function where(i,t){ const v=live(i); if(v) return {state:v.state,i:v.i,x:v.x,z:v.z,hx:v.hx,hz:v.hz,real:true}; const q=arcAt(i,near0(t??clock())), p=ptAt(pathOf(D.trips[i][0]),q.s); return {state:q.state,i:q.i,x:p.x,z:p.z,hx:p.hx,hz:p.hz,real:false}; }
+  function path(i,a=0,b=1e9){ const r=pathOf(D.trips[i][0]), n=r.stops.length, s0=r.stops[Math.max(0,a)].s, s1=r.stops[Math.min(n-1,b)].s, out=[]; const A=ptAt(r,s0),B=ptAt(r,s1); out.push([A.x,A.z]); for(let k=0;k<r.P.length;k++) if(r.S[k]>s0+0.5&&r.S[k]<s1-0.5) out.push([r.P[k][0],r.P[k][2]]); out.push([B.x,B.z]); return out; }
+  /* 東口ののりばごとの、その日の着発の並び [便, 何番目, 着, 発, 種類]。種類: 始 この便はここから / 終 ここまで / 通 途中
+     始発の便は前の便が出てから入る（早くても発車の 150 秒前）。着いた便の後、12 分以内に同じ会社・同じのりばから出る始発があり、間に他の便が無ければ、同じ車両がそのまま待つ（折り返し。推定） */
+  function stands(d=day()){ if(d.st) return d.st; const S={}; for(const i of d.trips){ const p=D.pats[D.trips[i][0]], T=times(i), n=p.s.length; p.s.forEach((k,j)=>{ const q=D.stops[k][2]; if(q) (S[q]||(S[q]=[])).push({trip:i,j,arr:T.arr[j],dep:T.dep[j],kind:j===0?"始":j===n-1?"終":"通"}); }); }
+    const link=new Map(), from=new Map(), lead=new Map(), hold=new Map();
+    for(const k in S){ const L=S[k].sort((a,b)=>a.dep-b.dep||({"終":0,"通":1,"始":2})[a.kind]-({"終":0,"通":1,"始":2})[b.kind]); let free=-1e9;
+      L.forEach((e,q)=>{ const nx=L[q+1]; if(e.kind==="終"&&nx&&nx.kind==="始"&&lineInfo(e.trip).op===lineInfo(nx.trip).op&&nx.dep-e.arr>=60&&nx.dep-e.arr<=720){ link.set(e.trip,nx.trip); from.set(nx.trip,e.trip); }
+        if(e.kind==="始") lead.set(e.trip,Math.max(20,Math.min(150,e.dep-free-12))); if(e.kind==="終") hold.set(e.trip,Math.max(18,Math.min(40,nx?nx.arr-e.arr-20:40))); free=e.kind==="終"?e.arr+hold.get(e.trip)+6:e.dep+6; }); }
+    return d.st={S,link,from,lead,hold}; }
+  return {get ready(){ return ready; },load,day,next,trip,between,where,path,get stops(){ return stops(); },near(x,z,r){ return stops().map(s=>({s,d:hyp(s.x-x,s.z-z)})).filter(q=>q.d<=r).sort((a,b)=>a.d-b.d); },
+    timetable(q){ const by=table(day()), out=[], seen=new Set(); for(const k of keys(q)) for(const [i,j] of by[k]) if(boardOK(i,j)&&!seen.has(i)){ seen.add(i); out.push(row(i,j)); } return out.sort((a,b)=>a.dep-b.dep); },
+    board:()=>null, bind(h){ if(h.clock) clock=h.clock; if(h.today) today=h.today; if(h.live) live=h.live; if(h.board) this.board=h.board; DY=null; }, get credit(){ return D?D.src+"、"+D.acquired+" 取得":""; }, OPNAME,
+    _:{unpack,pack,arcs,cut,assemble,project,pathOf,ptAt,arcAt,times,stands,dayOf,destAt,set(d,e){ D=d; E=e; ready=true; cacheP.clear(); },get D(){ return D; }}};
 })();
