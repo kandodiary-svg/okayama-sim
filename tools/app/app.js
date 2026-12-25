@@ -5050,7 +5050,7 @@ async function loadAll(){
   try { fixTramSignals(rt); } catch(e){ console.warn("tram signals", e); }
   FgStreet.place().then(() => TownKit.start()).then(() => TownKit.posts()).catch(e => console.warn("streetprops", e));   // v152: 郵便ポスト・一時停止の標識・駐輪場の自転車
   await _memlog("signals");
-  try { const pj = await JP.peds; if(pj){ Peds.init(pj); TownKit.peds(pj); } } catch(e){ console.warn("peds", e); }
+  try { const pj = await JP.peds; if(pj) Peds.init(pj); } catch(e){ console.warn("peds", e); }
   ShopSigns.build().catch(e => console.warn("signs", e));   // v50: 店名・看板
   ShopFronts.init().catch(e => console.warn("shopfronts", e));
   MarkAdd.init();   // v139b: スクランブル交差点の縞   // v139: 中心部の店・施設の看板（OpenStreetMap）
