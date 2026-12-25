@@ -27684,10 +27684,14 @@ const Walk=(()=>{
       (y===undefined || Math.abs(y-3.16)<0.72)) return 3.16;
     return deckStreet(x,z,y);
   }
+  // v349: 橋の床のつなぎ目に立つ、厚さ数 cm・高さ 40cm ほどのひれ（鶴見橋の西の端など）。上ると、下りられる段より高くて動けなくなるので、無い物として下の床を使う
+  const FIN=[[0.22,0],[0,0.22],[0.16,0.16],[0.16,-0.16]];
+  function thinFin(x,z,y,g){ for(const [a,b] of FIN){ const p=Car.hAt(x+a,z+b,y), q=Car.hAt(x-a,z-b,y); if(p<g-0.24 && q<g-0.24 && Math.abs(p-q)<0.2) return Math.max(p,q); } return g; }
   // 駅・ホームでない、ふつうの街の足もとの高さ（v329: ナビの計算でもここを使う）
   function deckStreet(x,z,y){
     { const rp=TramRamps.at(x,z,y); if(rp!==null){ const t2=StopTops.at(x,z,rp); return t2!==null && t2>rp && t2-rp<0.62 ? t2 : rp; } }   // v99: 電停のスロープ（ホームと重なる所はホームの高さ）
-    const g=Car.hAt(x,z,y), tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
+    let g=Car.hAt(x,z,y); if(y!==undefined && g-y>0.24 && g-y<0.75) g=thinFin(x,z,y,g);
+    const tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
     const sk=ShrineKit.step(x,z); if(sk!==null && sk>g+0.03 && (y===undefined || sk-y<0.62)) return sk;   // 斜面の神社の石段と前庭
     if(tp!==null && tp>g+0.05 && (y===undefined || tp-y<(Math.abs(y-g)<0.1?0.62:0.45))) return tp;   // 0.45m までの段は上がる。v85: 道路から電停のホーム（約 0.5m）へは 0.62m まで
     return g;
