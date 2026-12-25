@@ -70,7 +70,7 @@ const NavRoad = (() => {
     for(let i = 0; i < X.M; i++){ if(X.from[i] < 0) continue; X.t[i] = X.len[i] / speedOf(i); X.sig[i] = X.sigs[i] ? sigWait(X.sigs[i]) : 0; }
     for(const m in MODES){ const q = MODES[m], w = X.W[m] = new Float32Array(X.M);
       for(let i = 0; i < X.M; i++){ if(X.from[i] < 0) continue; const c = X.cls[i]; let k = q.k[c];
-        if(c <= 1){ const wd = X.wid[i]; if(wd < 5.5) k *= q.nar; else if(wd >= 9 && c === 1) k = 1 + (k - 1) * 0.5; }      // 広い「ふつうの道」は市道に近い扱い
+        if(c <= 1){ const wd = X.wid[i]; if(wd < 2.6) k *= q.nar * 1.7; else if(wd < 5.5) k *= q.nar; else if(wd >= 9 && c === 1) k = 1 + (k - 1) * 0.5; }      // 広い「ふつうの道」は市道に近い扱い
         if(D.nf[X.to[i]] & 2) k *= 40;      // 車止めのある所へは入らない
         w[i] = X.t[i] * k + X.sig[i] + X.len[i] * q.dist; } }
   }

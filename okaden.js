@@ -6678,7 +6678,7 @@ const NavRoad = (() => {
     for(let i = 0; i < X.M; i++){ if(X.from[i] < 0) continue; X.t[i] = X.len[i] / speedOf(i); X.sig[i] = X.sigs[i] ? sigWait(X.sigs[i]) : 0; }
     for(const m in MODES){ const q = MODES[m], w = X.W[m] = new Float32Array(X.M);
       for(let i = 0; i < X.M; i++){ if(X.from[i] < 0) continue; const c = X.cls[i]; let k = q.k[c];
-        if(c <= 1){ const wd = X.wid[i]; if(wd < 5.5) k *= q.nar; else if(wd >= 9 && c === 1) k = 1 + (k - 1) * 0.5; }      // 広い「ふつうの道」は市道に近い扱い
+        if(c <= 1){ const wd = X.wid[i]; if(wd < 2.6) k *= q.nar * 1.7; else if(wd < 5.5) k *= q.nar; else if(wd >= 9 && c === 1) k = 1 + (k - 1) * 0.5; }      // 広い「ふつうの道」は市道に近い扱い
         if(D.nf[X.to[i]] & 2) k *= 40;      // 車止めのある所へは入らない
         w[i] = X.t[i] * k + X.sig[i] + X.len[i] * q.dist; } }
   }
@@ -6985,16 +6985,18 @@ const Nav = (() => {
     while(k < K){
       const a = path[k - 1], b = path[k]; let th = NavRoad.turnDeg(a, b); const n = X.to[a];
       if((a ^ b) === 1){ out.push({ a: k - 1, b: k, type: "uturn", ang: 180, node: n }); k++; continue; }
-      if(X.deg[n] < 3 || Math.abs(th) < 13){ k++; continue; }
+      // 浅い角度で分かれる左折専用の道・渡り線も、その先まで合わせて大きく曲がるなら、分かれる所で案内する
+      const viaLink = (e) => { const LK = NavRoad.F_LINK; if(!(X.fl[path[e]] & LK) || (X.fl[a] & LK)) return null; let j2 = e, l2 = 0; while(j2 < K - 1 && (X.fl[path[j2]] & LK) && l2 < 170){ l2 += X.len[path[j2]]; j2++; } if(X.fl[path[j2]] & LK) return null; return { e: j2, w: wrapA(X.h0[path[j2]] - X.h1[a]) / D2R }; };
+      if(X.deg[n] < 3) { k++; continue; } if(Math.abs(th) < 13){ const v = viaLink(k); if(v && Math.abs(v.w) >= 45){ const w = v.w; out.push({ a: k - 1, b: v.e, type: (w > 0 ? ["left", "sharpL"] : ["right", "sharpR"])[Math.abs(w) >= 124 ? 1 : 0], ang: w, node: X.to[path[v.e - 1]], n0: n }); k = v.e + 1; } else k++; continue; }
       let e = k, tot = th, L = X.len[b], j = k + 1;                      // e: まとめた最後の曲がり
-      while(j < K && L < 32){ const t2 = X.deg[X.to[path[j - 1]]] >= 3 ? NavRoad.turnDeg(path[j - 1], path[j]) : 0; if(Math.abs(t2) >= 13){ if(t2 * tot < 0) break; tot += t2; e = j; } L += X.len[path[j]]; j++; }
+      while(j < K && L < 32){ const t2 = X.deg[X.to[path[j - 1]]] >= 3 ? NavRoad.turnDeg(path[j - 1], path[j]) : 0; if(Math.abs(t2) >= 13){ if(t2 * tot < 0 && L > 15) break; tot += t2; e = j; } L += X.len[path[j]]; j++; }
       // 左折専用の短い道（スリップレーン）や渡り線を通る時は、その先のふつうの道に入るまでを 1 つの曲がりとして、全体の向きの変わりで言う
-      const LK = NavRoad.F_LINK; let lkEnd = -1; if((X.fl[path[e]] & LK) && !(X.fl[a] & LK)){ let j2 = e, l2 = 0; while(j2 < K - 1 && (X.fl[path[j2]] & LK) && l2 < 170){ l2 += X.len[path[j2]]; j2++; } if(!(X.fl[path[j2]] & LK)) lkEnd = j2; }
+      const vl = viaLink(e), lkEnd = vl ? vl.e : -1;
       if(lkEnd > 0){ const w = wrapA(X.h0[path[lkEnd]] - X.h1[a]) / D2R; if(Math.abs(w) >= 32 && !(Math.abs(th) >= 45 && (w * th < 0 || Math.abs(w) < Math.abs(th) * 0.6))){ e = lkEnd; tot = w; } }
       else if(e > k){ const w = wrapA(X.h0[path[e]] - X.h1[a]) / D2R; tot = Math.abs(tot) > 165 ? Math.sign(th) * Math.min(180, Math.abs(tot)) : w; }
       const at = Math.abs(tot), ot = others(a, b), c = path[e], same = X.cls[a] === X.cls[c] && nameOf(a) === nameOf(c);
       let type = "";
-      if(at >= 158) type = "uturn"; else if(at >= 124) type = tot > 0 ? "sharpL" : "sharpR"; else if(at >= 52) type = tot > 0 ? "left" : "right";
+      if(at >= 158 && tot < 0) type = "uturn"; else if(at >= 124) type = tot > 0 ? "sharpL" : "sharpR"; else if(at >= 52) type = tot > 0 ? "left" : "right";
       else { const str = ot.filter((o) => { const t = Math.abs(NavRoad.turnDeg(a, o)); return t < 48 && X.cls[o] + ((X.fl[o] & NavRoad.F_LINK) ? 0 : 1) >= Math.min(2, X.cls[c]); });      // 同じくらいの道が、ほかにも前へ続いている
         const main = same && !str.some((o) => X.cls[o] >= X.cls[c] && Math.abs(NavRoad.turnDeg(a, o)) < at);
         if(!main && (at >= 32 || str.some((o) => Math.abs(NavRoad.turnDeg(a, o)) < at + 4))) type = tot > 0 ? "slightL" : "slightR"; }
@@ -7017,7 +7019,7 @@ const Nav = (() => {
      曲がり角から曲がり角までを 1 続きの「区間の束」とし、車線の点をつないで 2m おきに並べ直す。車線が変わる所は前後 30m ほどかけてなめらかに寄せる。
      曲がり角は 3 次曲線でつなぐ */
   function compose(sol, no){
-    const X = NavRoad.X, D = NavRoad.D, segs = Traffic.segs, path = sol.path, K = path.length, turns = turnsOf(path).filter((t) => !no || !no.has(t.a)), want = lanesFor(path, turns);
+    const X = NavRoad.X, D = NavRoad.D, segs = Traffic.segs, path = sol.path, K = path.length, turns = turnsOf(path).filter((t) => !no || !no.has(t.a)).map((t) => { const c = no && no.flip && no.flip.get(t.a); return c === undefined || c === null ? t : Object.assign(t, { ang: c, type: c > 0 ? "sharpL" : Math.abs(c) >= 158 ? "uturn" : "sharpR" }); }), want = lanesFor(path, turns);
     const PX = [], PY = [], PZ = [], PV = [], dA = [], marks = []; let nP = 0;
     const add = (x, y, z, v) => { if(nP){ const d = Math.hypot(x - PX[nP - 1], z - PZ[nP - 1]); if(d < 0.05) return; dA.push(dA[nP - 1] + d); } else dA.push(0); PX.push(x); PY.push(y); PZ.push(z); PV.push(v); nP++; };
     const hy = (x, z, y) => { try { const h = Car.G ? Car.hAt(x, z, y) : NaN; return h === h ? h : y; } catch(e){ return y; } };
@@ -7100,12 +7102,15 @@ const Nav = (() => {
     for(const t of turns){ const a = path[t.a], b = path[t.b], d = marks[t.a].d1, d1 = Math.max(d + 0.5, marks[t.b].d0); let jn = ""; for(let k = t.a; k < t.b && !jn; k++) jn = jnOf(X.to[path[k]]); if(!jn && X.cls[a] >= 2 && X.cls[b] >= 2){ let bd = 55; const nx = NavRoad.nx, nz = NavRoad.nz; for(let k = t.a; k < t.b; k++){ const n = X.to[path[k]]; for(const q in D.jn){ const d = Math.hypot(nx[q] - nx[n], nz[q] - nz[n]); if(d < bd){ bd = d; jn = D.names[D.jn[q]]; } } } }
       R.man.push({ d, d1, ta: t.a, type: t.type, ang: t.ang, signal: !!(X.sigs[a] || (D.nf[X.to[a]] & 1)), from: roadOf(a), to: roadOf(b), jn, lanes: laneInfo(a, t) || (X.len[a] < 45 && t.a > 0 && Math.abs(NavRoad.turnDeg(path[t.a - 1], a)) < 25 ? laneInfo(path[t.a - 1], t) : null), arms: armsOf(a, b, t), s: 0 }); }
     // できた線の、曲がる前後の向きと見くらべる。「斜め」でも続くカーブまで合わせて直角に近い所は「左折・右折」に、「左折・右折」でも実はほぼまっすぐな所（ずれた交差点・道のつなぎ目）は案内しない（車線の寄せ方も変わるので作り直す）
-    { const hd = (p, q) => { const a = R.ptAt(p), b = R.ptAt(q); return Math.atan2(b[0] - a[0], b[1] - a[1]); }, drop = new Set(), M = R.man;
-      M.forEach((m, k) => { if(m.start || m.type === "uturn") return; const pv = M[k - 1], nx = M[k + 1], lo = Math.max(0, m.d - 40, pv ? pv.d1 + 1 : 0), hi = Math.min(R.total, m.d1 + 42, nx ? nx.d - 1 : R.total), b0 = Math.max(lo, m.d - 8), a0 = Math.min(hi, m.d1 + 8); if(b0 - lo < 8 || hi - a0 < 8) return;
+    { const hd = (p, q) => { const a = R.ptAt(p), b = R.ptAt(q); return Math.atan2(b[0] - a[0], b[1] - a[1]); }, drop = new Set(), flip = new Map(), M = R.man;
+      M.forEach((m, k) => { if(m.start) return;
+        // 折り返しに近い曲がりは、線を少しずつたどって左右を決める（180°の前後では角度の正負が当てにならない）
+        if(m.type === "uturn" && m.ang === 180) return;      // 行き止まりの折り返し
+        if(Math.abs(m.ang) >= 124 || m.type === "uturn"){ let c = 0, p = hd(Math.max(0, m.d - 6), Math.max(0.5, m.d - 1)); for(let d = m.d; d < Math.min(R.total - 2, m.d1 + 8); d += 1.5){ const q = hd(d, d + 1.5); c += wrapA(q - p); p = q; } c /= D2R; if(Math.abs(c) >= 100){ m.ang = c; m.type = c > 0 ? "sharpL" : Math.abs(c) >= 158 ? "uturn" : "sharpR"; m.lanes = laneInfo(path[m.ta], m) || m.lanes; if((c > 0) !== (turns.find((t) => t.a === m.ta).ang > 0) && !no) flip.set(m.ta, c); } return; } const pv = M[k - 1], nx = M[k + 1], lo = Math.max(0, m.d - 40, pv ? pv.d1 + 1 : 0), hi = Math.min(R.total, m.d1 + 42, nx ? nx.d - 1 : R.total), b0 = Math.max(lo, m.d - 8), a0 = Math.min(hi, m.d1 + 8); if(b0 - lo < 8 || hi - a0 < 8) return;
         const h = wrapA(hd(a0, hi) - hd(lo, b0)) / D2R, e = wrapA(hd(Math.max(a0, hi - 12), hi) - hd(Math.max(lo, m.d - 14), m.d)) / D2R;
         if(/slight/.test(m.type)){ if(Math.abs(e) >= 58 && Math.abs(e) < 150){ m.type = e > 0 ? "left" : "right"; m.ang = e; } else if(Math.abs(h) < 12 && Math.abs(m.ang) > 25) drop.add(m.ta); return; }
         if((Math.abs(h) < 26 && Math.abs(e) < 34) || (m.from && m.from === m.to && Math.abs(h) < 38)) drop.add(m.ta); else if(Math.abs(h) < 46 && Math.abs(m.ang) < 90){ m.type = h > 0 ? "slightL" : "slightR"; m.ang = h; } });
-      if(drop.size && !no) return compose(sol, drop); }
+      if((drop.size || flip.size) && !no) return compose(sol, { has: (a) => drop.has(a), flip }); }
     R.man.push({ d: R.total, d1: R.total, type: "arrive", ang: 0, signal: false, from: "", to: "", jn: "", lanes: null, s: 0 });
     // 曲がる所・信号の時間を足した所要時間（平均）
     let ex = 0; for(const m of R.man) ex += lossOf(m); for(const s of R.sig) ex += s.g >= 0 ? NavRoad.sigWait(s) : 12; R.time = R.T[n - 1] + ex;
@@ -7156,11 +7161,11 @@ const Nav = (() => {
   function viaOf(R){ const L = new Map(), X = NavRoad.X; R.path.forEach((i, k) => { const n = roadOf(i); if(!n) return; const q = L.get(n) || { n, l: 0, k }; q.l += X.len[i]; L.set(n, q); }); return [...L.values()].filter((q) => q.l > Math.min(250, R.total * 0.12)).sort((a, b) => b.l - a.l).slice(0, 2).sort((a, b) => a.k - b.k).map((q) => q.n); }
 
   /* 残りの時間（秒）: 先の信号に着く時刻の現示を見て、赤なら青まで待つ */
-  function etaFrom(R, prog, pace){
+  function etaFrom(R, prog, pace, t0){
     const T = (d) => { const k = idxAt(R, d), j = Math.min(R.n - 1, k + 1), L = R.D[j] - R.D[k] || 1; return R.T[k] + (R.T[j] - R.T[k]) * (d - R.D[k]) / L; };
     let t = 0, d0 = prog, T0 = T(prog); const E = []; for(const m of R.man) if(m.type !== "arrive" && m.d > prog - 1) E.push([m.d, lossOf(m), null]); for(const s of R.sig) if(s.d > prog - 1) E.push([s.d, 0, s]); E.sort((a, b) => a[0] - b[0]);
     for(const [d, loss, s] of E){ const T1 = T(d); t += (T1 - T0) / pace + loss; T0 = T1; if(!s) continue;
-      if(s.g < 0){ t += 10; continue; } let w = 0; try { while(w < 130 && phaseState(s.g, s.ph, S.t + t + w) !== 0) w += 1; } catch(e){ w = 10; } if(w > 0) t += w + 3.5; }
+      if(s.g < 0){ t += 10; continue; } let w = 0; try { while(w < 130 && phaseState(s.g, s.ph, S.t + (t0 || 0) + t + w) !== 0) w += 1; } catch(e){ w = 10; } if(w > 0) t += w + 3.5; }
     return t + (T(R.total) - T0) / pace + (R.legEL || 0) / 6;
   }
 
@@ -7209,7 +7214,7 @@ const Nav = (() => {
     const near = Math.max(45, v * 6.5 + 12), midD = Math.max(200, Math.min(400, v * 21)), far = v > 11 ? 700 : 0;
     if(mv.type === "arrive"){ if(mv.s < 3 && d < Math.max(100, v * 9) && st.src !== "auto"){ mv.s = 3; Voice.say("まもなく目的地です。" + (R.endSide ? "目的地は、" + R.endSide + "側です。" : "")); } return; }
     if(mv.start) return;
-    const act = ACT[mv.type][1], w = whereOf(R, mv, st.prog), at = w ? w + "を、" : "";
+    const act = ACT[mv.type][1], w = whereOf(R, mv, st.prog), at = w ? w + (mv.type === "uturn" ? "で、" : "を、") : "";
     if(mv.s < 3 && d < near){ mv.s = 3; const nx = R.man[R.man.indexOf(mv) + 1]; let tail = ""; if(nx && nx.type !== "arrive" && nx.d - mv.d1 < 130){ tail = "そのあとすぐ、" + ACT[nx.type][1] + "です。"; nx.s = Math.max(nx.s, 2); } else if(nx && nx.type === "arrive" && nx.d - mv.d1 < 130) tail = "そのあとすぐ、目的地です。"; Voice.say("まもなく、" + (/つ目/.test(w) ? "" : at) + act + "です。" + tail, true); }
     else if(mv.s < 2 && d < midD && d > near + 25){ mv.s = 2; let ln = ""; if(mv.lanes && mv.lanes.length >= 2 && !/slight/.test(mv.type)) ln = (/R$|right|uturn/.test(mv.type) ? "右" : "左") + "側の車線を走ってください。"; Voice.say(distSay(d) + "先、" + at + act + "です。" + ln); }
     else if(mv.s < 1 && far && d < far && d > midD + 180){ mv.s = 1; Voice.say(distSay(d) + "先、" + at + act + "です。"); }
@@ -7302,6 +7307,7 @@ const Nav = (() => {
     if(!st.target){ ui.show(false); return; }
     // 検索（初回・外れた時）。道の地図を読んでいる間は待つ（読めなければ、車線のつながりで探す）
     if(st.state === "routing" && Traffic.ready && (NavRoad.ready || NavRoad.failed)) doPlan(st.first ? "init" : "re"), st.first = false;
+    if(st.fail && S.t - st.tPlan > 12 && NavRoad.ready && Math.hypot(m.x - (st.failX || 0), m.z - (st.failZ || 0)) > 40){ st.failX = m.x; st.failZ = m.z; st.quiet = true; doPlan("init"); }      // 見つからなかった時は、動いてからもう一度探す
     if(st.R && st.state !== "arrived"){
       const R = st.R;
       // 乗ってからは「いまの位置の少し前後」だけを探す（折り返しや平行な道が近いと、先の区間に飛んで案内が飛ぶため）
@@ -7606,7 +7612,7 @@ const Nav = (() => {
       else if(R){ mv = R.man[st.mi]; if(mv){ dist = Math.max(0, mv.d - st.prog); pic = mv; nx = R.man[st.mi + 1];
           if(mv.type === "arrive"){ act = "目的地" + (R.endSide ? "（" + R.endSide + "側）" : ""); road = R.legEL > 120 ? "車はここまで・あと約 " + fmtD(R.legEL) : R.legE ? "道路から約 " + Math.round(R.legEL / 10) * 10 + " m" : ""; }
           else if(mv.start){ act = "Uターンして出発"; road = mv.to ? mv.to + "を反対の向きへ" : "反対の向きへ"; dist = 0; }
-          else { const w = mv.jn || (dist < 900 ? whereOf(R, mv, st.prog) : ""); act = (w ? w + "を" : "") + ACT[mv.type][0]; road = mv.to ? mv.to + "へ" : ""; }
+          else { const w = mv.jn || (dist < 900 ? whereOf(R, mv, st.prog) : ""); act = (w ? w + (mv.type === "uturn" ? "で" : "を") : "") + ACT[mv.type][0]; road = mv.to ? mv.to + "へ" : ""; }
            } }
       else { act = "ルートを探しています"; dist = dT; }
       const far = pic.type === "straight" && mv; banner.classList.toggle("near", !!mv && !far && dist < 120 && mv.type !== "arrive");
@@ -7674,7 +7680,8 @@ const Nav = (() => {
       NavRoad.load().then(() => setTimeout(run, 20));
     }
     function cards(){ const c0 = S.clock || 0, n = alts.length; $("navmap-sd").textContent = n > 1 ? "行き方が " + n + " つあります" : "短さや広さで選んでも、ほぼ同じ行き方です";
-      const T = alts.map((R) => (R.path ? etaFrom(R, 0, st.pace) : R.time) + R.legSL / 6), fast = T.indexOf(Math.min(...T)), near = alts.reduce((b, R, i) => R.total < alts[b].total - 30 ? i : b, 0);
+      const avg = (R) => { let t = 0; for(let q = 0; q < 6; q++) t += etaFrom(R, 0, st.pace, q * 20); return t / 6; };      // 道を比べる時は、出発が何秒ずれても同じ答えになるよう、信号の待ちをならして見る
+      const T = alts.map((R) => (R.path ? avg(R) : R.time) + R.legSL / 6), fast = T.indexOf(Math.min(...T)), near = alts.reduce((b, R, i) => R.total < alts[b].total - 30 ? i : b, 0);
       $("navmap-r").innerHTML = alts.map((R, i) => { const tn = R.man.filter((m) => m.type !== "arrive" && !m.start).length, tag = i === 0 ? "おすすめ" + (n > 1 && fast !== 0 && T[0] > T[fast] + 45 ? "・広い道で曲がる所が少ない" : "") : i === near ? "距離が短い" : R.mode === "wide" ? "広い道が多い" : KIND[R.mode] || "別の道"; return '<button type="button" data-r="' + i + '" class="' + (i === sel ? "on" : "") + '"><span class="t">' + fmtMin(T[i]) + '</span><span class="k">' + tag + (n > 1 && i === fast && T[i] < Math.max(...T) - 45 && i !== 0 ? "・いちばん早い" : "") + '</span><span class="d">' + fmtD(R.total) + '</span><span class="v">' + esc((R.man[0] && R.man[0].start ? "最初にUターン。" : "") + (R.via && R.via.length ? R.via.join("、") + " を通る。" : "") + hhmm(c0 + T[i] + 30) + " 着、曲がる所 " + tn + "、信号 " + R.sig.length) + "</span></button>"; }).join("");
       $("navmap-r").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { sel = +b.dataset.r; cards(); redraw(); })); }
     function go(){ if(!pick) return; const R = alts && alts[sel]; setTarget({ x: pick.x, z: pick.z, name: pick.name }, "user", { mode: R && R.mode ? R.mode : "std" }); closeMap(); }
