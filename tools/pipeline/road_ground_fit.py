@@ -6,7 +6,7 @@
      近くの低い道（4m 以内）の上へは出さない。水面・線路の 4m 以内は動かさない
   3. 路面を 4cm 超突き抜ける所は、道の中の節点を下げる
      建物の足元の節点は 0.45m まで（盛土の道の脇の家を埋めない）
-  4. 走行格子（geo_drive.txt）は、道・歩道でない升だけ地面と同じだけ動かす
+  4. 走行格子（geo_drive.txt）は、道・歩道でない升だけ、描く地面より低くならないように上げる（前から道の高さに合わせてあった升は、そのままで合う）
   5. data/road1m.bin: 車道の 1m 升のビット（app の RoadMap.m1。読み込んでいない区画でも、道の縁を 0.5m の細かさで見る）
   6. data/trees.json: 車道の中に幹がある街路樹を縁の外 0.35m へ（1.8m より深い物は消す）
 使い方: python3 tools/pipeline/road_ground_fit.py ; node tools/work/gen_ground_clamp.cjs ; bash tools/work/mkx.sh
@@ -179,7 +179,7 @@ def enc(A):
     A=A.astype(np.int32); E=A.copy(); E[:,1:]-=A[:,:-1]; E[1:,:]-=A[:-1,:]; E[1:,1:]+=A[:-1,:-1]; assert np.abs(E).max()<32768
     u=E.astype(np.int16).view(np.uint16); return (u&255).astype(np.uint8).tobytes()+(u>>8).astype(np.uint8).tobytes()
 out=enc(H1)+gb[2*gn:]; assert (grad(out,g['nx'],g['nz'])==H1).all()
-P0=pred(H,d['nx'],d['nz']); P1=pred(H1,d['nx'],d['nz']); HD=np.where((K==1)|(K==2),DH,DH+(P1-P0)); E=HD-P1; assert np.abs(E).max()<32768
+P0=pred(H,d['nx'],d['nz']); P1=pred(H1,d['nx'],d['nz']); HD=np.where((K==1)|(K==2),DH,np.where(P1>P0,np.maximum(DH,P1),DH+(P1-P0))); E=HD-P1; assert np.abs(E).max()<32768
 u=E.astype(np.int16).view(np.uint16).ravel(); raw=bytearray(db); n=d['nx']*d['nz']; raw[:n]=(u&255).astype(np.uint8).tobytes(); raw[n:2*n]=(u>>8).astype(np.uint8).tobytes()
 for k,b in (('ground',out),('drive',bytes(raw))):
     fn=os.path.join(D,sc['files'][k]['file']); s=base64.b64encode(zlib.compress(b,9)); open(fn,'wb').write(s); sc['files'][k]['size']=len(s); print(fn,len(s))
