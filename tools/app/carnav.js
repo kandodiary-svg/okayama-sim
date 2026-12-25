@@ -316,7 +316,7 @@ const Nav = (() => {
     // 曲がり角
     if(sol.start.uturn) R.man.push({ d: 0, d1: 4, type: "uturn", start: true, ang: 180, signal: false, from: "", to: roadOf(path[0]), jn: "", lanes: null, s: 0 });
     for(const t of turns){ const a = path[t.a], b = path[t.b], d = marks[t.a].d1, d1 = Math.max(d + 0.5, marks[t.b].d0); let jn = ""; for(let k = t.a; k < t.b && !jn; k++) jn = jnOf(X.to[path[k]]); if(!jn && X.cls[a] >= 2 && X.cls[b] >= 2){ let bd = 55; const nx = NavRoad.nx, nz = NavRoad.nz; for(let k = t.a; k < t.b; k++){ const n = X.to[path[k]]; for(const q in D.jn){ const d = Math.hypot(nx[q] - nx[n], nz[q] - nz[n]); if(d < bd){ bd = d; jn = D.names[D.jn[q]]; } } } }
-      R.man.push({ d, d1, type: t.type, ang: t.ang, signal: !!(X.sigs[a] || (D.nf[X.to[a]] & 1)), from: roadOf(a), to: roadOf(b), jn, lanes: laneInfo(a, t), arms: armsOf(a, b, t), s: 0 }); }
+      R.man.push({ d, d1, type: t.type, ang: t.ang, signal: !!(X.sigs[a] || (D.nf[X.to[a]] & 1)), from: roadOf(a), to: roadOf(b), jn, lanes: laneInfo(a, t) || (X.len[a] < 45 && t.a > 0 && Math.abs(NavRoad.turnDeg(path[t.a - 1], a)) < 25 ? laneInfo(path[t.a - 1], t) : null), arms: armsOf(a, b, t), s: 0 }); }
     // 「斜め」としたが、続くカーブまで合わせると直角に近く曲がる所は「左折・右折」に直す
     R.man.forEach((m, k) => { if(!/slight/.test(m.type)) return; const nx = R.man[k + 1], e = Math.min(m.d1 + 45, nx ? nx.d - 1 : R.total), hd = (p, q) => { const a = R.ptAt(p), b = R.ptAt(q); return Math.atan2(b[0] - a[0], b[1] - a[1]); }; if(e < m.d1 + 6) return; const h = wrapA(hd(Math.max(0, e - 12), e) - hd(Math.max(0, m.d - 14), m.d)) / D2R; if(Math.abs(h) >= 58 && Math.abs(h) < 150){ m.type = h > 0 ? "left" : "right"; m.ang = h; } });
     R.man.push({ d: R.total, d1: R.total, type: "arrive", ang: 0, signal: false, from: "", to: "", jn: "", lanes: null, s: 0 });
@@ -359,7 +359,7 @@ const Nav = (() => {
   function routes(px, pz, yaw, tx, tz, v){
     const out = []; for(const mode of ["std", "short", "wide"]){ const R = plan(px, pz, yaw, tx, tz, { mode, v }); if(!R || !R.path) { if(R && !out.length) out.push(R); continue; }
       const set = new Set(R.path); let dup = false; for(const Q of out){ let same = 0, all = 0; for(const i of R.path){ const l = NavRoad.X.len[i]; all += l; if(Q.set.has(i)) same += l; } if(same / all > 0.85) dup = true; }
-      const A0 = out[0]; if(A0 && A0.path){ const nar = (Q) => { let s = 0; for(const i of Q.path) if(NavRoad.X.cls[i] <= 1) s += NavRoad.X.len[i]; return s; }; if(!(R.total < A0.total - Math.max(80, A0.total * 0.03) || R.time < A0.time - 40 || (mode === "wide" && nar(R) < nar(A0) - 120))) dup = true; }      // 短くも早くも広くもない案は出さない
+      const A0 = out[0]; if(A0 && A0.path){ const nar = (Q) => { let s = 0; for(const i of Q.path) if(NavRoad.X.cls[i] <= 1) s += NavRoad.X.len[i]; return s; }; if(!(R.total < A0.total - Math.max(80, A0.total * 0.03) || R.time < A0.time - 75 || (mode === "wide" && nar(R) < nar(A0) - 120))) dup = true; }      // 短くも早くも広くもない案は出さない
       if(dup) continue; R.set = set; R.via = viaOf(R); out.push(R); }
     return out;
   }
