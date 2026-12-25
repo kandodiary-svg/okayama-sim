@@ -8610,7 +8610,7 @@ unlink(line); A.stat.alt=(A.stat.alt||0)+1; return true; }
   // 先頭が渡り口を過ぎても、車体が通り切るまでは待つ
   function tramSoon(p){ for(const l of services){ if(l.kind!=="tram"||l.done||!l.pose||Math.abs(l.pose.y-p.y)>3) continue; const D=Math.hypot(l.pose.x-p.x,l.pose.z-p.z), len=l.model&&l.model.userData&&l.model.userData.len||18;
     if(D<len+8) for(let s=0;s<=len+2;s+=1.5){ const q=pathPt(l.path,Math.max(0,l.travel-s)); if(Math.abs(q.x-p.x)<3.5&&Math.abs(q.z-p.z)<3.5) return true; }
-    if(l.v<=1&&l.dwell>7) continue; const far=l.v>1?l.v*11+6:16; if(Math.hypot(l.pose.x-p.x,l.pose.z-p.z)>far+30) continue; for(let s=0;s<=far&&l.travel+s<l.path.len;s+=2){ const q=pathPt(l.path,l.travel+s); if(Math.abs(q.x-p.x)<3.5&&Math.abs(q.z-p.z)<3.5) return true; } } return false; }
+    if(l.v<=1&&(l.dwell>7||now()-(l._still?.[1]??now())>100)) continue;   // 線路がふさがって動けない電車を、いつまでも待たない（信号 1 回分は待つ） const far=l.v>1?l.v*11+6:16; if(Math.hypot(l.pose.x-p.x,l.pose.z-p.z)>far+30) continue; for(let s=0;s<=far&&l.travel+s<l.path.len;s+=2){ const q=pathPt(l.path,l.travel+s); if(Math.abs(q.x-p.x)<3.5&&Math.abs(q.z-p.z)<3.5) return true; } } return false; }
   function dwell(line,stop){ const t=now(), T=line.bw.T, k=stop.k, i=line.bw.i; A.log.push([i,k,Math.round(t),T.arr[k],T.dep[k]]); if(A.log.length>400) A.log.splice(0,200); line.late=Math.max(0,wrap(t-T.arr[k]));
     if(k===line.bw.n-1){ const nx=A.st.link.get(i); return A.st.hold.get(i)||22; } const d=wrap(T.dep[k]-t);
     // 時刻表に大きな余りがある区間（天満屋の手前・駅前の手前）は、着きすぎないように前の停留所で待つ
@@ -8630,6 +8630,7 @@ unlink(line); A.stat.alt=(A.stat.alt||0)+1; return true; }
     // 次の停留所までの時間に余りがあって長めに停まっているバスは、後ろがつかえたら出る
     // 次の停留所の停まる所を、手前で決めておく（壁や柵で扉が歩道に出られない所は、前後 8m の中でずらす）
     for(const l of A.act.values()){ const q=l.stops[l.index]; if(!q||q.exit||q.stand||q.fit||l.dwell>0) continue; const d=q.arc-l.travel; if(d>140||d<28) continue; q.fit=true; const e=H.busBoardPoint(l,q,q.arc,q.arc); if(e) q.entry=e; else { const nx=l.stops[l.index+1]; q.entry=H.busBoardPoint(l,q,q.arc-8,Math.min(q.arc+8,nx?nx.arc-12:q.arc+8))||undefined; } break; }
+    for(const l of services) if(l.kind==="tram"&&(!l._still||Math.abs(l.travel-l._still[0])>0.5||l.dwell>0||t<l._still[1])) l._still=[l.travel,t];
     for(const l of all()) l.muT=l.byBus&&l.byBus.byBus===l&&l.v<0.3&&l.dwell<=0?(l.muT||0)+0.4:0;
     for(const l of A.act.values()) if(l.ext>0&&l.dwell>4){ const q=l.stops[l.index], left=T0(l,q); if(left<=0||[...A.act.values()].some(o=>o.byBus===l&&o.dwell<=0&&o.v<1)){ const nx=l.stops[l.index+1], early=nx&&nx.stand&&!(nx.k===l.bw.T.arr.length-1&&!A.st.link.has(l.bw.i))?wrap(l.bw.T.arr[nx.k]-t)-(nx.arc-q.arc)/4.6-(nx.k===l.bw.T.arr.length-1?260:120):0; l.dwell=Math.max(4,Math.min(l.dwell,Math.max(left,early))); if(l.dwell<15) l.ext=0; }   // のりばへ早く着きすぎないように（途中の便は 2 分、折り返す便は 4 分ほど前まで。降ろして回送になる便は別）
     }
