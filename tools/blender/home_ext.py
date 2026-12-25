@@ -95,12 +95,12 @@ def decal_img(name, w, crop=False, rot=0):   # v323: CC0 のデカール（看�
     if crop: im = im.crop(im.getbbox())
     bg = Image.new("RGBA", im.size, (246, 246, 242, 255)); bg.alpha_composite(im); im = bg.convert("RGB")
     im = im.resize((w, max(8, int(w * im.size[1] / im.size[0]))), Image.LANCZOS); p = os.path.join(TEX, "dec_" + name[:40] + ".jpg"); im.save(p, quality=88); K.USED.append("decal/" + name); return p, im.size
-def gomi_station(x, z, ry=0.0):   # v323: ごみ置き場（月・木の朝だけ、カラスよけネットとごみ袋。ルールの看板は常に）
+def gomi_station(x, z, ry=0.0):   # v323: ごみ置き場（月・木の朝だけ、ごみの山にかぶせたカラスよけネット。ルールの看板は常に）
     K.kit("town-garbage-bag-pile", "GBN", x, 0.02, z, ry, loose=("CrowNet",), front=True, ratio=0.35, maxtex=256)
     p, (w, h) = decal_img("town-sign-garbage-rules-night-20261016-170006", 192)
     fr(box(0.05, 1.45, 0.05, x, 0.725, z - 0.03, STEEL, 1.0, "gsignpost"))   # 看板はネットの奥の柱に（ry=0 で置く）
     fr(panel(0.36, 0.36 * h / w, x, 1.12, z + 0.005, 0.0, mat("gsign", img=p, rough=0.6), "gsign", bake=True))
-    col(x - 1.05, x + 1.05, z - 0.06, z + 1.45)
+    col(x - 0.06, x + 0.06, z - 0.09, z + 0.03)   # 当たりは看板の柱だけ（ネットはごみの日しか出ないので）
 def bike_rack(x, z, ry=0.0):   # v323: 自転車ラック（3 台ぶん）
     K.kit("japan-bicycle-parking-rack-kit", ("RackLoop", "RackPad", "RackPlate", "RackRearStop"), x, 0.02, z, ry, front=True, ratio=0.3, maxtex=128)
 LAMP = mat("doorlamp", (1.0, 0.95, 0.8), 0.4, em=0.0)
@@ -214,7 +214,7 @@ def build_apt2():
     for x in (3.1, 6.1): fr(box(0.07, 2.2, 0.07, x, 1.1, ZC + 1.5, STEEL, 1.0, "cpost"))
     for x in (3.85, 5.35): bike_rack(x, ZC + 1.6)   # v323: 屋根の下の自転車ラック（後ろの止めを建物の側に）
     col(3.1, 6.1, ZC + 1.6, ZC + 2.25)
-    gomi_station(7.5, ZC + 1.5)   # v323: 郵便受けの前のごみ置き場
+    gomi_station(0.75, ZC + 1.45)   # v323: 使わない 3 台目の駐車枠の奥のごみ置き場（郵便受けと右の通り道は空ける）
     INFO["park"] = [{"x": -4.25, "z": ZC + 3.9, "yaw": math.pi}, {"x": -1.75, "z": ZC + 3.9, "yaw": math.pi}]
     INFO["size"] = [round(W + 3.2, 2), round(ZC + 6.8 - ZB + 1.2, 2)]; INFO["zfront"] = round(ZC + 6.6, 2); INFO["zfront0"] = round(ZC + 1.4, 2); INFO["zback"] = round(ZB - 1.1, 2); INFO["xmin"] = round(X0 - 0.6, 2); INFO["xmax"] = round(X1 + 2.4, 2)
     INFO["cams"] = [((0, 4, ZC + 14), (-8, 0)), ((14, 6, ZC + 9), (-12, 50)), ((-6, 3, ZB - 8), (-6, 210))]
@@ -270,7 +270,7 @@ def build_nagaya():
         window(x, 1.4, ZB, 2.4, 1.5, -1)
         K.kit("town-alley-potted-plant-cluster", "PMS", x + 0.85, 0.02, ZF + 0.02, 0.0, ratio=0.2, maxtex=128); K.kit("town-alley-potted-plant-cluster", "PSG", x + 1.45, 0.02, ZF + 0.02, 0.0, ratio=0.2, maxtex=128)
         meters(x + 2.15, 0.02, ZF); ac(x + 1.85, 0.0, ZB, math.pi)
-        K.kit("town-house-service-yard-kit", "LPG", x - 1.75, 0.0, ZB, math.pi, drop=("Chains", "FootRings", "Handwheels", "OutletStub", "ValveNecks", "Valves"), ratio=0.22, maxtex=256); col(x - 2.22, x - 1.28, ZB - 0.47, ZB)   # v323: 裏のプロパンボンベ（2 本）
+        K.kit("town-house-service-yard-kit", "LPG", x - 1.88, 0.0, ZB, math.pi, drop=("Chains", "FootRings", "Handwheels", "OutletStub", "ValveNecks", "Valves"), ratio=0.22, maxtex=256); col(x - 2.46, x - 1.3, ZB - 0.7, ZB)   # v323: 裏のプロパンボンベ（2 本）
     kw = K.surface("building-roof-tile-kawara-ibushi", 2.12, 512, rough=0.7, relief=0.6)   # 丸い山の陰を焼き込む
     gable(X0, X1, ZB, ZF, H, 1.4, kw, 0.6); gable_wall(X1, ZB, ZF, H, 1.4, wall, 1); gable_wall(X0, ZB, ZF, H, 1.4, wall, -1)
     box(W + 1.4, 0.22, 0.26, 0, H + 1.45, 0, mat("ridge", (0.28, 0.29, 0.3), 0.6), 1.0, "ridge")
