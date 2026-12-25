@@ -3300,6 +3300,7 @@
 "地図を小さく": "Zoom out",
 "案内をやめました。": "Guidance stopped.",
 "道から外れたので、案内し直します。": "You left the route. Finding a new one.",
+"この先が通れないので、別の道に変えます。": "The way ahead is blocked. Finding another way.",
 "降りた所から案内し直します。": "Continuing from where you got off.",
 "案内と違う乗り物です。次に止まる所で降りると、そこから案内し直します。": "This is not the vehicle on your route. Get off at the next stop and guidance will continue from there.",
 "道路の矢印を出しました。": "Ground arrows on.",
