@@ -206,7 +206,10 @@ const Nav = (() => {
       if(X.deg[n] < 3 || Math.abs(th) < 13){ k++; continue; }
       let e = k, tot = th, L = X.len[b], j = k + 1;                      // e: まとめた最後の曲がり
       while(j < K && L < 32){ const t2 = X.deg[X.to[path[j - 1]]] >= 3 ? NavRoad.turnDeg(path[j - 1], path[j]) : 0; if(Math.abs(t2) >= 13){ if(t2 * tot < 0) break; tot += t2; e = j; } L += X.len[path[j]]; j++; }
-      if(e > k){ const w = wrapA(X.h0[path[e]] - X.h1[a]) / D2R; tot = Math.abs(tot) > 165 ? Math.sign(th) * Math.min(180, Math.abs(tot)) : w; }
+      // 左折専用の短い道（スリップレーン）や渡り線を通る時は、その先のふつうの道に入るまでを 1 つの曲がりとして、全体の向きの変わりで言う
+      const LK = NavRoad.F_LINK; let lkEnd = -1; if((X.fl[path[e]] & LK) && !(X.fl[a] & LK)){ let j2 = e, l2 = 0; while(j2 < K - 1 && (X.fl[path[j2]] & LK) && l2 < 170){ l2 += X.len[path[j2]]; j2++; } if(!(X.fl[path[j2]] & LK)) lkEnd = j2; }
+      if(lkEnd > 0){ const w = wrapA(X.h0[path[lkEnd]] - X.h1[a]) / D2R; if(Math.abs(w) >= 32){ e = lkEnd; tot = w; } }
+      else if(e > k){ const w = wrapA(X.h0[path[e]] - X.h1[a]) / D2R; tot = Math.abs(tot) > 165 ? Math.sign(th) * Math.min(180, Math.abs(tot)) : w; }
       const at = Math.abs(tot), ot = others(a, b), c = path[e], same = X.cls[a] === X.cls[c] && nameOf(a) === nameOf(c);
       let type = "";
       if(at >= 158) type = "uturn"; else if(at >= 124) type = tot > 0 ? "sharpL" : "sharpR"; else if(at >= 52) type = tot > 0 ? "left" : "right";
@@ -258,31 +261,49 @@ const Nav = (() => {
       }
       return { pts: out, sg, lane };
     }
-    let run = null, prevEnd = null;      // run = { P: 点, S: 距離, J: 車線がずれるつなぎ目の距離, E: 区間 }
+    let run = null, prevEnd = null, skip = 0;      // run = { P: 点, S: 距離, J: 車線がずれるつなぎ目の距離, E: 区間 }
     const newRun = () => ({ P: [], J: [], E: [] });
+    /* 曲がり角: 手前の線と先の線（それぞれまっすぐ延ばした物）の交わる点を求め、手前の線が行き過ぎている分と、先の線が手前から始まっている分を切る。行き過ぎて戻る「かぎ」の形や、歩道へのはみ出しを防ぐ */
+    function trimCorner(A, E){
+      if((path[E[0].k - 1] ^ E[0].i) === 1) return A; const lo = marks.length ? marks.findIndex((m) => m.run === runN - 1) : -1, base = lo >= 0 ? marks[lo].d0 : 0;
+      const inn = []; let q = nP - 1; const dE = dA[nP - 1], maxB = Math.min(40, (dE - base) * 0.6); while(q >= 0 && dE - dA[q] <= maxB){ inn.unshift([PX[q], PZ[q], dA[q]]); q--; } if(inn.length < 2) return A;
+      const sA = arcOf(A), maxF = Math.min(40, sA[sA.length - 1] * 0.6), ou = []; for(let u = 0; u < A.length && sA[u] <= maxF; u++) ou.push([A[u][0], A[u][2], sA[u]]); if(ou.length < 2) return A;
+      const l0 = inn[inn.length - 1], o0 = ou[0], h1 = headAt(A, sA, false); inn.push([l0[0] + prevEnd.tx * 40, l0[1] + prevEnd.tz * 40, l0[2] + 40]); ou.unshift([o0[0] - h1[0] * 40, o0[1] - h1[1] * 40, -40]);
+      let hit = null; for(let a = 1; a < inn.length && !hit; a++) for(let b = 1; b < ou.length; b++){ const p = inn[a - 1], p2 = inn[a], r = ou[b - 1], r2 = ou[b], x1 = p2[0] - p[0], z1 = p2[1] - p[1], x2 = r2[0] - r[0], z2 = r2[1] - r[1], den = x1 * z2 - z1 * x2; if(Math.abs(den) < 1e-9) continue; const t = ((r[0] - p[0]) * z2 - (r[1] - p[1]) * x2) / den, u = ((r[0] - p[0]) * z1 - (r[1] - p[1]) * x1) / den; if(t >= 0 && t <= 1 && u >= 0 && u <= 1){ hit = [p[2] + (p2[2] - p[2]) * t, r[2] + (r2[2] - r[2]) * u]; break; } }
+      if(!hit) return A; const rr = 7, wantIn = Math.max(dE - maxB, hit[0] - rr), wantOut = Math.min(maxF, hit[1] + rr);
+      if(dE > wantIn + 0.5 && hit[0] - rr < dE){ while(nP > 2 && dA[nP - 1] > wantIn){ PX.pop(); PY.pop(); PZ.pop(); PV.pop(); dA.pop(); nP--; } const dl = dA[nP - 1]; for(const m of marks){ if(m.d0 > dl) m.d0 = dl; if(m.d1 > dl) m.d1 = dl; if(m.sd > dl) m.sd = dl; }
+        let g = nP - 1; while(g > 0 && dl - dA[g] < 3) g--; const L = Math.hypot(PX[nP - 1] - PX[g], PZ[nP - 1] - PZ[g]) || 1; prevEnd = { x: PX[nP - 1], y: PY[nP - 1], z: PZ[nP - 1], tx: (PX[nP - 1] - PX[g]) / L, tz: (PZ[nP - 1] - PZ[g]) / L }; }
+      if(wantOut > 0.5){ let u = 0; while(u < A.length - 2 && sA[u] < wantOut) u++; const c = sA[u]; for(const e of E){ e.s0 = Math.max(0, e.s0 - c); e.s1 = Math.max(0, e.s1 - c); } trimmed = c; return A.slice(u); }
+      return A; }
+    let runN = 0, trimmed = 0;
     function flush(){ // 束を 2m おきに並べ直し、ずれるつなぎ目のまわりをならして、線に足す
       if(!run || !run.P.length) return; const S0 = arcOf(run.P), len = S0[S0.length - 1], n = Math.max(1, Math.ceil(len / 2)), Q = []; let j = 0;
       for(let q = 0; q <= n; q++){ const s = len * q / n; while(j < S0.length - 2 && S0[j + 1] < s) j++; const a = run.P[j], b = run.P[Math.min(j + 1, run.P.length - 1)], l = S0[Math.min(j + 1, S0.length - 1)] - S0[j], t = l > 0 ? clamp((s - S0[j]) / l, 0, 1) : 0; Q.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3]]); }
       const W = new Uint8Array(n + 1).fill(1); for(const [s, w] of run.J){ const c = s / len * n; for(let q = Math.max(0, Math.floor(c - 2 * w)); q <= Math.min(n, c + 2 * w); q++) W[q] = Math.max(W[q], Math.round(w * (1 - Math.max(0, Math.abs(q - c) - w) / (w + 1)))); }
       let A = Q; for(let it = 0; it < 2; it++){ const B = A.map((p) => p.slice()); for(let q = 1; q < n; q++){ const w = Math.min(W[q], q, n - q); if(w < 1) continue; let x = 0, y = 0, z = 0; for(let u = q - w; u <= q + w; u++){ x += A[u][0]; y += A[u][1]; z += A[u][2]; } const c = 2 * w + 1; B[q][0] = x / c; B[q][1] = y / c; B[q][2] = z / c; } A = B; }
+      if(prevEnd && run.E[0].k > 0) A = trimCorner(A, run.E);
       if(prevEnd){ // 前の束から曲がってくる所
         const B = A[0], tb = headAt(A, arcOf(A), false) || [Math.sin(X.h0[run.E[0].i]), Math.cos(X.h0[run.E[0].i])], a = prevEnd, Dj = Math.hypot(B[0] - a.x, B[2] - a.z); if(Dj > 0.8){ const cr = Math.abs(a.tx * tb[0] + a.tz * tb[1]), c = Dj * (cr > 0.9 && a.tx * tb[0] + a.tz * tb[1] < 0 ? 0.66 : 0.42), m = Math.max(5, Math.ceil(Dj / 1.4));
           for(let q = 1; q < m; q++){ const t = q / m, f = 1 - t, c0 = f * f * f, c1 = 3 * f * f * t, c2 = 3 * f * t * t, c3 = t * t * t; add(c0 * a.x + c1 * (a.x + a.tx * c) + c2 * (B[0] - tb[0] * c) + c3 * B[0], a.y + (B[1] - a.y) * t * t * (3 - 2 * t), c0 * a.z + c1 * (a.z + a.tz * c) + c2 * (B[2] - tb[1] * c) + c3 * B[2], 6); } } }
-      const p0 = nP; for(const p of A) add(p[0], p[1], p[2], p[3]); const d0 = dA[Math.min(p0, nP - 1)], d1 = dA[nP - 1], f = len > 0.1 ? (d1 - d0) / len : 0;
-      for(const e of run.E) marks.push({ i: e.i, d0: d0 + e.s0 * f, d1: d0 + e.s1 * f, lane: e.lane, sd: e.sg ? Math.min(d0 + e.s1 * f, d0 + (e.s0 + e.sg.ds) * f) : -1, sg: e.sg });
-      const e = A[A.length - 1], h = headAt(A, arcOf(A), true) || [Math.sin(X.h1[run.E[run.E.length - 1].i]), Math.cos(X.h1[run.E[run.E.length - 1].i])]; prevEnd = { x: e[0], y: e[1], z: e[2], tx: h[0], tz: h[1] }; run = null;
+      const p0 = nP; for(const p of A) add(p[0], p[1], p[2], p[3]); const d0 = dA[Math.min(p0, nP - 1)], d1 = dA[nP - 1], f = len - trimmed > 0.1 ? (d1 - d0) / (len - trimmed) : 0; trimmed = 0;
+      for(const e of run.E) marks.push({ i: e.i, d0: d0 + e.s0 * f, d1: d0 + e.s1 * f, lane: e.lane, run: runN, sd: e.sg ? Math.min(d0 + e.s1 * f, d0 + (e.s0 + e.sg.ds) * f) : -1, sg: e.sg });
+      const e = A[A.length - 1], h = headAt(A, arcOf(A), true) || [Math.sin(X.h1[run.E[run.E.length - 1].i]), Math.cos(X.h1[run.E[run.E.length - 1].i])]; prevEnd = { x: e[0], y: e[1], z: e[2], tx: h[0], tz: h[1] }; run = null; runN++;
     }
     for(let k = 0; k < K; k++){
       const i = path[k], th = k ? Math.abs(NavRoad.turnDeg(path[k - 1], i)) : 0, E = edgePts(k, run && run.P.length ? run.P[run.P.length - 1][1] : prevEnd ? prevEnd.y : undefined); let pts = E.pts;
       if(k && ((path[k - 1] ^ i) === 1 || th >= 32)) flush();
       if(!run) run = newRun(); const P = run.P;
-      if(!P.length){ for(const p of pts) P.push(p); const s = arcOf(P); run.E.push({ i, s0: 0, s1: s[s.length - 1], sg: E.sg, lane: E.lane }); continue; }
-      const s = arcOf(P), end = P[P.length - 1], sE = s[s.length - 1], tA = (sE > 6 && headAt(P, s, true)) || [Math.sin(X.h1[path[k - 1]]), Math.cos(X.h1[path[k - 1]])], behind = () => (pts[0][0] - end[0]) * tA[0] + (pts[0][2] - end[2]) * tA[1]; let cut = 0;
+      if(!P.length){ for(const p of pts) P.push(p); const s = arcOf(P); run.E.push({ i, k, s0: 0, s1: s[s.length - 1], sg: E.sg, lane: E.lane }); continue; }
+      const s = arcOf(P), end = P[P.length - 1], sE = s[s.length - 1], tA = (sE > 6 && headAt(P, s, true)) || [Math.sin(X.h1[path[k - 1]]), Math.cos(X.h1[path[k - 1]])]; let cut = 0;
       // 前の区間の終わりより後ろから始まる点は捨てる（線が戻って折れないように）。ごく短い区間（交差点の中の切れ端）の車線は使わない
-      while(pts.length > 2 && cut < 14 && behind() < 1){ cut += Math.hypot(pts[1][0] - pts[0][0], pts[1][2] - pts[0][2]); pts.shift(); }
-      const pl = arcOf(pts), pL = pl[pl.length - 1]; if(k < K - 1 && (pL < 7 || (pL < 25 && behind() < 0.5))){ run.E.push({ i, s0: sE, s1: sE, sg: E.sg ? { ds: 0, g: E.sg.g, ph: E.sg.ph } : null, lane: E.lane }); continue; }
+// この区間の線の上で、前の区間の終わりにいちばん近い所を探し、そこより手前の点を捨てる（前の車線の終わりが先まで延びている時に、線が戻って折れないように）
+      const p1 = arcOf(pts); let bd = 1e9, bs = 0; for(let q = 1; q < pts.length; q++){ const a = pts[q - 1], b = pts[q], dx = b[0] - a[0], dz = b[2] - a[2], l = dx * dx + dz * dz, t = l ? clamp(((end[0] - a[0]) * dx + (end[2] - a[2]) * dz) / l, 0, 1) : 0, d = Math.hypot(a[0] + dx * t - end[0], a[2] + dz * t - end[2]); if(d < bd - 1e-6){ bd = d; bs = p1[q - 1] + Math.sqrt(l) * t; } }
+      const tot = p1[p1.length - 1]; if(bs > 0.01 && bd < 16){ cut = Math.min(tot, bs + 1); while(pts.length > 2 && p1[p1.length - pts.length + 1] <= cut) pts.shift(); const q = p1.length - pts.length, l = p1[q + 1] - p1[q]; if(l > 0){ const u = clamp((cut - p1[q]) / l, 0, 1); pts[0] = pts[0].map((v, w) => w === 3 ? v : v + (pts[1][w] - v) * u); } }
+      const pL = Math.max(0, tot - cut);
+      // まるごと後ろにある区間は飛ばす。ごく短い切れ端は、続けて 16m までだけ飛ばす（続けて飛ばすと線が道を外れて近道するため）
+      if(k < K - 1 && ((cut > 0 && pL < 1.2 && bd < 5 + X.wid[i] / 4) || (pL < 7 && skip + X.len[i] < 16))){ skip += X.len[i]; run.E.push({ i, k, s0: sE, s1: sE, sg: E.sg ? { ds: 0, g: E.sg.g, ph: E.sg.ph } : null, lane: E.lane }); continue; } skip = 0;
       const gx = pts[0][0] - end[0], gz = pts[0][2] - end[2], gap = Math.hypot(gx, gz), off = Math.abs(gx * tA[1] - gz * tA[0]); if(off > 0.5 || th > 8) run.J.push([sE + gap / 2, Math.round(clamp(off * 2.2 + th * 0.12, 2, 8))]);
-      for(const p of pts) P.push(p); run.E.push({ i, s0: sE + gap, s1: sE + gap + pL, sg: E.sg ? { ds: Math.max(0, E.sg.ds - cut), g: E.sg.g, ph: E.sg.ph } : null, lane: E.lane });
+      for(const p of pts) P.push(p); run.E.push({ i, k, s0: sE + gap, s1: sE + gap + pL, sg: E.sg ? { ds: Math.max(0, E.sg.ds - cut), g: E.sg.g, ph: E.sg.ph } : null, lane: E.lane });
     }
     flush();
     if(nP < 2) add(PX[0] + 0.6, PY[0], PZ[0], 5);
@@ -294,8 +315,10 @@ const Nav = (() => {
     for(const m of marks) if(m.sg){ const d = m.sd, l = R.sig[R.sig.length - 1]; if(l && ((m.sg.g >= 0 && l.g === m.sg.g) || d - l.d < 30)) continue; R.sig.push({ d, g: m.sg.g, ph: m.sg.ph }); }
     // 曲がり角
     if(sol.start.uturn) R.man.push({ d: 0, d1: 4, type: "uturn", start: true, ang: 180, signal: false, from: "", to: roadOf(path[0]), jn: "", lanes: null, s: 0 });
-    for(const t of turns){ const a = path[t.a], b = path[t.b], d = marks[t.a].d1, d1 = Math.max(d + 0.5, marks[t.b].d0); let jn = ""; for(let k = t.a; k < t.b && !jn; k++) jn = jnOf(X.to[path[k]]);
+    for(const t of turns){ const a = path[t.a], b = path[t.b], d = marks[t.a].d1, d1 = Math.max(d + 0.5, marks[t.b].d0); let jn = ""; for(let k = t.a; k < t.b && !jn; k++) jn = jnOf(X.to[path[k]]); if(!jn && X.cls[a] >= 2 && X.cls[b] >= 2){ let bd = 55; const nx = NavRoad.nx, nz = NavRoad.nz; for(let k = t.a; k < t.b; k++){ const n = X.to[path[k]]; for(const q in D.jn){ const d = Math.hypot(nx[q] - nx[n], nz[q] - nz[n]); if(d < bd){ bd = d; jn = D.names[D.jn[q]]; } } } }
       R.man.push({ d, d1, type: t.type, ang: t.ang, signal: !!(X.sigs[a] || (D.nf[X.to[a]] & 1)), from: roadOf(a), to: roadOf(b), jn, lanes: laneInfo(a, t), arms: armsOf(a, b, t), s: 0 }); }
+    // 「斜め」としたが、続くカーブまで合わせると直角に近く曲がる所は「左折・右折」に直す
+    R.man.forEach((m, k) => { if(!/slight/.test(m.type)) return; const nx = R.man[k + 1], e = Math.min(m.d1 + 45, nx ? nx.d - 1 : R.total), hd = (p, q) => { const a = R.ptAt(p), b = R.ptAt(q); return Math.atan2(b[0] - a[0], b[1] - a[1]); }; if(e < m.d1 + 6) return; const h = wrapA(hd(Math.max(0, e - 12), e) - hd(Math.max(0, m.d - 14), m.d)) / D2R; if(Math.abs(h) >= 58 && Math.abs(h) < 150){ m.type = h > 0 ? "left" : "right"; m.ang = h; } });
     R.man.push({ d: R.total, d1: R.total, type: "arrive", ang: 0, signal: false, from: "", to: "", jn: "", lanes: null, s: 0 });
     // 曲がる所・信号の時間を足した所要時間（平均）
     let ex = 0; for(const m of R.man) ex += lossOf(m); for(const s of R.sig) ex += s.g >= 0 ? NavRoad.sigWait(s) : 12; R.time = R.T[n - 1] + ex;
@@ -313,12 +336,17 @@ const Nav = (() => {
   function armsOf(a, b, t){ const X = NavRoad.X, n = X.to[a], out = []; for(let q = X.o0[n]; q < X.o0[n + 1]; q++){ const o = X.out[q]; if((o ^ a) === 1) continue; out.push([Math.round(NavRoad.turnDeg(a, o)), X.cls[o]]); }
     return out.filter((q) => Math.abs(q[0] - t.ang) > 22); }
 
+  /* 目的地の付け方: タクシー・配達（auto）は車線の上の点なので、その車線の道へ。駅は出入口が両側にあるので、少し離れた側の道も候補にする */
+  function goalOpt(tx, tz, opt){
+    if(opt.exact){ const q = Traffic.locate(tx, tz, null, 6, 1, null)[0]; if(q && NavRoad.X.laneEdge && NavRoad.X.laneEdge.has(q.i)) return { lane: q.i }; }
+    if(IDX && IDX.some((it) => it.c === 0 && Math.abs(it.x - tx) < 40 && Math.abs(it.z - tz) < 40)) return { wide: true };
+    return null; }
   /* 目的地までの経路を探す。戻り: ルート / null。opt.mode: std・short・wide。道の地図がまだ読めていない時は、車線のつながりで探す */
   function plan(px, pz, yaw, tx, tz, opt){
     const t0 = performance.now(); opt = opt || {};
     if(!Traffic.ready) return null;
     if(!NavRoad.ready || !NavRoad.X.linked){ if(NavRoad.ready) NavRoad.relink(); else return planLane(px, pz, yaw, tx, tz); }
-    const ST = NavRoad.starts(px, pz, yaw, opt.v || 0), GL = NavRoad.goals(tx, tz); if(!ST.length || !GL.length) return planLane(px, pz, yaw, tx, tz);
+    const ST = NavRoad.starts(px, pz, yaw, opt.v || 0), GL = NavRoad.goals(tx, tz, goalOpt(tx, tz, opt)); if(!ST.length || !GL.length) return planLane(px, pz, yaw, tx, tz);
     const sol = NavRoad.best(ST, GL, opt.mode || "std"); if(!sol) return planLane(px, pz, yaw, tx, tz);
     const R = compose(sol); R.mode = opt.mode || "std"; R.ms = performance.now() - t0; R.iters = sol.it; legs(R, px, pz, tx, tz); return R;
   }
@@ -393,7 +421,7 @@ const Nav = (() => {
     if(mv.type === "arrive"){ if(mv.s < 3 && d < Math.max(100, v * 9) && st.src !== "auto"){ mv.s = 3; Voice.say("まもなく目的地です。" + (R.endSide ? "目的地は、" + R.endSide + "側です。" : "")); } return; }
     if(mv.start) return;
     const act = ACT[mv.type][1], w = whereOf(R, mv, st.prog), at = w ? w + "を、" : "";
-    if(mv.s < 3 && d < near){ mv.s = 3; const nx = R.man[R.man.indexOf(mv) + 1]; let tail = ""; if(nx && nx.type !== "arrive" && nx.d - mv.d1 < 130){ tail = "そのあとすぐ、" + ACT[nx.type][1] + "です。"; nx.s = Math.max(nx.s, 2); } else if(nx && nx.type === "arrive" && nx.d - mv.d1 < 130) tail = "そのあとすぐ、目的地です。"; Voice.say("まもなく、" + at + act + "です。" + tail, true); }
+    if(mv.s < 3 && d < near){ mv.s = 3; const nx = R.man[R.man.indexOf(mv) + 1]; let tail = ""; if(nx && nx.type !== "arrive" && nx.d - mv.d1 < 130){ tail = "そのあとすぐ、" + ACT[nx.type][1] + "です。"; nx.s = Math.max(nx.s, 2); } else if(nx && nx.type === "arrive" && nx.d - mv.d1 < 130) tail = "そのあとすぐ、目的地です。"; Voice.say("まもなく、" + (/つ目/.test(w) ? "" : at) + act + "です。" + tail, true); }
     else if(mv.s < 2 && d < midD && d > near + 25){ mv.s = 2; let ln = ""; if(mv.lanes && mv.lanes.length >= 2 && !/slight/.test(mv.type)) ln = (/R$|right|uturn/.test(mv.type) ? "右" : "左") + "側の車線を走ってください。"; Voice.say(distSay(d) + "先、" + at + act + "です。" + ln); }
     else if(mv.s < 1 && far && d < far && d > midD + 180){ mv.s = 1; Voice.say(distSay(d) + "先、" + at + act + "です。"); }
   }
@@ -415,7 +443,7 @@ const Nav = (() => {
   }
   function doPlan(reason){
     const m = me(), t = st.target; if(!t) return;
-    const R = plan(m.x, m.z, m.yaw, t.x, t.z, { mode: st.mode, v: reason === "init" ? 0 : m.v }); st.tPlan = S.t; st.nPlan++;
+    const R = plan(m.x, m.z, m.yaw, t.x, t.z, { mode: st.mode, exact: st.src === "auto", v: reason === "init" ? 0 : m.v }); st.tPlan = S.t; st.nPlan++;
     if(!R){
       st.R = null; st.fail = true; st.state = "fail"; st.dirty = true;
       if(!st.quiet || reason !== "init") Voice.say("この目的地までのルートが見つかりません。直線で案内します。", true);
@@ -485,7 +513,7 @@ const Nav = (() => {
     if(!st.target){ ui.show(false); return; }
     // 検索（初回・外れた時）。道の地図を読んでいる間は待つ（読めなければ、車線のつながりで探す）
     if(st.state === "routing" && Traffic.ready && (NavRoad.ready || NavRoad.failed)) doPlan(st.first ? "init" : "re"), st.first = false;
-    if(st.R){
+    if(st.R && st.state !== "arrived"){
       const R = st.R;
       // 乗ってからは「いまの位置の少し前後」だけを探す（折り返しや平行な道が近いと、先の区間に飛んで案内が飛ぶため）
       let p = st.joined ? project(R, m.x, m.z, st.prog - 25, st.prog + Math.max(50, m.v * step * 2.5 + 30)) : project(R, m.x, m.z, st.prog - 40, st.prog + 160);
@@ -493,7 +521,7 @@ const Nav = (() => {
       st.lat = p.lat;
       const tg0 = tangentAt(R, p.arc), hd = [Math.sin(m.yaw), Math.cos(m.yaw)], cosH = tg0[0] * hd[0] + tg0[1] * hd[1];
       // 外れた: 道の幅（中央の線は車線なので 12m）より離れて、線から離れる向きに走っている → すぐ。向きが合っている間（車線の違い・右折の膨らみ）は待つ
-      const lim = cosH > 0.7 ? 16 : 10;
+      const mvN = R.man[st.mi], lim = mvN && mvN.type !== "arrive" && st.prog > mvN.d - 45 && st.prog < mvN.d1 + 45 ? 19 : cosH > 0.7 ? 16 : 10;      // 大きな交差点の中は、曲がり方の違いで離れやすい
       if(p.lat <= lim || (p.lat <= 22 && m.v < 1.5)){ st.offT = 0; st.joined = true; if(p.arc > st.prog - 30) { if(Math.abs(p.arc - st.prog) > 0.2) st.dirty = true; st.prog = p.arc; } }
       else st.offT += step * (p.lat > 30 ? 2 : 1);
       // まだ道路に乗っていない間（駐車場・敷地から出る途中）は「外れた」と数えない（40 秒たっても乗れなければ探し直す）
@@ -542,12 +570,13 @@ const Nav = (() => {
     // k1 = 名前、kr = 名前の中の語（岡山駅 など）をひらがなに置き換えたもの（「おかやまえき」で始まる名前も先頭一致にするため）、k = 検索に使う全部
     IDX = POI.p.map(([n, c, x, z]) => { const k1 = nk(n); let kr = k1, ex = ""; for(const [a, b] of READ) if(n.includes(a)){ kr = kr.split(nk(a)).join(nk(b.split(" ")[0])); ex += " " + nk(b); } return { n, c, x, z, k1, kr, k: k1 + " " + kr + ex }; });
   }
-  function loadPOI(){ getJSON("data/poi.json").then((j) => { POI = j; buildIndex(); junctions(); }).catch((e) => { console.warn("poi", e); }); }
+  function usePOI(j){ POI = j; buildIndex(); junctions(); }
+  function loadPOI(){ getJSON("data/poi.json").then(usePOI).catch((e) => { console.warn("poi", e); }); }
   /* v330: 交差点の名前でも探せるようにする（OSM の信号の名前。同じ名前は真ん中の 1 つにまとめる） */
   let jnDone = false;
   function junctions(){ if(jnDone || !IDX || !NavRoad.ready) return; jnDone = true; const D = NavRoad.D, by = new Map(); for(const n in D.jn){ const s = D.names[D.jn[n]]; let a = by.get(s); if(!a) by.set(s, a = []); a.push(+n); }
     for(const [s, a] of by){ if(/交差点$/.test(s) && by.has(s.replace(/交差点$/, ""))) continue; const x = a.reduce((q, i) => q + NavRoad.nx[i], 0) / a.length, z = a.reduce((q, i) => q + NavRoad.nz[i], 0) / a.length, nm = /交差点$/.test(s) ? s : s + "交差点", k1 = nk(nm); let kr = k1; for(const [p, r] of READ) if(nm.includes(p)) kr = kr.split(nk(p)).join(nk(r.split(" ")[0])); IDX.push({ n: nm, c: 15, x, z, k1, kr, k: k1 + " " + kr }); } }
-  const catName = (c) => c === 15 ? "交差点" : (POI && POI.cats[c]) || "";
+  const catName = (c) => c === 15 ? "交差点" : c === 1 ? "バス・電停" : (POI && POI.cats[c]) || "";
   function search(q, cat){
     if(!IDX) return []; const m = me(), out = [];
     if(cat === "taxi"){ if(!POI.taxi) return out; for(const s of POI.taxi){ out.push({ n: s[2], c: -1, x: s[0], z: s[1], d: Math.hypot(s[0] - m.x, s[1] - m.z), label: "タクシー乗り場" }); } out.sort((a, b) => a.d - b.d); return out.slice(0, 30); }
@@ -786,10 +815,10 @@ const Nav = (() => {
       if(st.fail){ dist = dT; act = "直線で案内しています"; road = "道路のルートが見つかりません"; }
       else if(st.state === "arrived"){ pic = { type: "arrive" }; act = st.farEnd ? "目的地の近くに着きました" : "到着しました"; if(st.farEnd) road = "この先に車の道はありません"; }
       else if(R){ mv = R.man[st.mi]; if(mv){ dist = Math.max(0, mv.d - st.prog); pic = mv; nx = R.man[st.mi + 1];
-          if(mv.type === "arrive"){ act = "目的地" + (R.endSide ? "（" + R.endSide + "側）" : ""); road = R.legEL > 120 ? "車の道はここまで（目的地まで " + fmtD(R.legEL) + "）" : R.legE ? "着いたら、道路を外れてすぐです" : ""; }
+          if(mv.type === "arrive"){ act = "目的地" + (R.endSide ? "（" + R.endSide + "側）" : ""); road = R.legEL > 120 ? "車の道はここまで（目的地まで " + fmtD(R.legEL) + "）" : R.legE ? "道路から約 " + Math.round(R.legEL / 10) * 10 + " m" : ""; }
           else if(mv.start){ act = "Uターンして出発"; road = mv.to ? mv.to + "を反対の向きへ" : "反対の向きへ"; dist = 0; }
           else { const w = mv.jn || (dist < 900 ? whereOf(R, mv, st.prog) : ""); act = (w ? w + "を" : "") + ACT[mv.type][0]; road = mv.to ? mv.to + "へ" : ""; }
-          if(mv.type !== "arrive" && !mv.start && dist > 1200){ pic = { type: "straight" }; } } }
+           } }
       else { act = "ルートを探しています"; dist = dT; }
       const far = pic.type === "straight" && mv; banner.classList.toggle("near", !!mv && !far && dist < 120 && mv.type !== "arrive");
       const key = pic.type + "|" + (pic.ang === undefined ? "" : Math.round(pic.ang / 4)) + "|" + (R ? st.mi : ""); if(key !== lastIc){ lastIc = key; icon(ic, pic); }
@@ -797,7 +826,7 @@ const Nav = (() => {
       // 車線（曲がる 400m 手前から）
       const ln = mv && mv.lanes && !far && dist < 400 ? mv.lanes : null, lk = ln ? ln.map((q) => q.d + q.ok).join() : ""; if(lk !== lastLn){ lastLn = lk; const e = $("navb-ln"); e.classList.toggle("on", !!ln); e.innerHTML = ln ? ln.map(laneSvg).join("") : ""; e.setAttribute("aria-label", "車線の案内"); }
       // その次の案内（400m 以内に続く時）
-      const show2 = nx && mv && !far && nx.d - mv.d1 < 400 && mv.type !== "arrive", nk2 = show2 ? st.mi + "|" + Math.round((nx.d - mv.d1) / 10) : ""; if(nk2 !== lastNx){ lastNx = nk2; $("navb-nx").classList.toggle("on", !!show2); if(show2){ icon(ic2, { type: nx.type, ang: nx.ang }, 56); setT("navb-nd", fmtD(Math.max(10, nx.d - mv.d1))); setT("navb-nn", nx.type === "arrive" ? "で目的地" : (nx.jn ? nx.jn + "を" : "で") + ACT[nx.type][0]); } }
+      const show2 = nx && mv && !far && dist < 1200 && nx.d - mv.d1 < 400 && mv.type !== "arrive", nk2 = show2 ? st.mi + "|" + Math.round((nx.d - mv.d1) / 10) : ""; if(nk2 !== lastNx){ lastNx = nk2; $("navb-nx").classList.toggle("on", !!show2); if(show2){ icon(ic2, { type: nx.type, ang: nx.ang }, 56); setT("navb-nd", fmtD(Math.max(10, nx.d - mv.d1))); setT("navb-nn", nx.type === "arrive" ? "で目的地" : (nx.jn ? nx.jn + "を" : "で") + ACT[nx.type][0]); } }
       const rd = remDist(), rt = remTime(); setH("navb-arr", "<b>" + hhmm((S.clock || 0) + rt + 30) + "</b> 着"); setH("navb-eta", "<b>" + fmtMin(rt) + "</b>"); setH("navb-rem", "<b>" + fmtD(rd) + "</b>");
     }
     function show(on){ dom(); if(!on){ if(banner.classList.contains("on")){ banner.classList.remove("on"); document.body.classList.remove("nav-on"); } } else { banner.classList.add("on"); document.body.classList.add("nav-on"); lastIc = lastLn = lastNx = ""; } st.dirty = true; }
@@ -857,7 +886,7 @@ const Nav = (() => {
     }
     function cards(){ const c0 = S.clock || 0, n = alts.length; $("navmap-sd").textContent = n > 1 ? "行き方が " + n + " つあります" : "短さや広さで選んでも、ほぼ同じ行き方です";
       const T = alts.map((R) => (R.path ? etaFrom(R, 0, st.pace) : R.time) + R.legSL / 6), fast = T.indexOf(Math.min(...T)), near = alts.reduce((b, R, i) => R.total < alts[b].total - 30 ? i : b, 0);
-      $("navmap-r").innerHTML = alts.map((R, i) => { const tn = R.man.filter((m) => m.type !== "arrive" && !m.start).length, tag = i === 0 ? "おすすめ" : i === near ? "距離が短い" : R.mode === "wide" ? "広い道が多い" : KIND[R.mode] || "別の道"; return '<button type="button" data-r="' + i + '" class="' + (i === sel ? "on" : "") + '"><span class="t">' + fmtMin(T[i]) + '</span><span class="k">' + tag + (n > 1 && i === fast && T[i] < Math.max(...T) - 45 && i !== 0 ? "・いちばん早い" : "") + '</span><span class="d">' + fmtD(R.total) + '</span><span class="v">' + esc((R.via && R.via.length ? R.via.join("、") + " を通る。" : "") + hhmm(c0 + T[i] + 30) + " 着、曲がる所 " + tn + "、信号 " + R.sig.length) + "</span></button>"; }).join("");
+      $("navmap-r").innerHTML = alts.map((R, i) => { const tn = R.man.filter((m) => m.type !== "arrive" && !m.start).length, tag = i === 0 ? "おすすめ" + (n > 1 && fast !== 0 && T[0] > T[fast] + 45 ? "・広い道で曲がる所が少ない" : "") : i === near ? "距離が短い" : R.mode === "wide" ? "広い道が多い" : KIND[R.mode] || "別の道"; return '<button type="button" data-r="' + i + '" class="' + (i === sel ? "on" : "") + '"><span class="t">' + fmtMin(T[i]) + '</span><span class="k">' + tag + (n > 1 && i === fast && T[i] < Math.max(...T) - 45 && i !== 0 ? "・いちばん早い" : "") + '</span><span class="d">' + fmtD(R.total) + '</span><span class="v">' + esc((R.man[0] && R.man[0].start ? "最初にUターン。" : "") + (R.via && R.via.length ? R.via.join("、") + " を通る。" : "") + hhmm(c0 + T[i] + 30) + " 着、曲がる所 " + tn + "、信号 " + R.sig.length) + "</span></button>"; }).join("");
       $("navmap-r").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { sel = +b.dataset.r; cards(); redraw(); })); }
     function go(){ if(!pick) return; const R = alts && alts[sel]; setTarget({ x: pick.x, z: pick.z, name: pick.name }, "user", { mode: R && R.mode ? R.mode : "std" }); closeMap(); }
     function mapBind(){
@@ -874,7 +903,7 @@ const Nav = (() => {
       cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomMap(e.deltaY < 0 ? -1 : 1); }, { passive: false });
       $("navmap-x").addEventListener("click", closeMap); $("navmap-zi").addEventListener("click", () => zoomMap(-1)); $("navmap-zo").addEventListener("click", () => zoomMap(1));
       $("navmap-me").addEventListener("click", () => { mcx = Car.C.x; mcz = Car.C.z; rebuild(); });
-      $("navmap-cancel").addEventListener("click", () => { pick = null; alts = null; sheet(false); redraw(); });
+      $("navmap-cancel").addEventListener("click", () => { pick = null; alts = null; sheet(false); $("navmap-ttl").textContent = "地図を押して目的地を選ぶ"; redraw(); });
       $("navmap-go").addEventListener("click", go);
       addEventListener("resize", () => { if(mapEl.classList.contains("on")) rebuild(); });
     }
@@ -885,5 +914,5 @@ const Nav = (() => {
   })();
   function init(){ loadPOI(); ui.loadPref(); ui.dom(); }
 
-  return { tick, init, setTarget, clear, search, nameAt, plan, routes, mapPoly, nextPoint, ui, OPT, st, Draw, icon, Arrows, get active(){ return !!st.target; }, get target(){ return st.target; }, get src(){ return st.src; }, get route(){ return st.R; }, remDist, remTime, etaFrom, Voice, catName, get POI(){ return POI; }, get ready(){ return !!graph(); }, astar, graph, project, turnsOf };
+  return { usePOI, tick, init, setTarget, clear, search, nameAt, plan, routes, mapPoly, nextPoint, ui, OPT, st, Draw, icon, Arrows, get active(){ return !!st.target; }, get target(){ return st.target; }, get src(){ return st.src; }, get route(){ return st.R; }, remDist, remTime, etaFrom, Voice, catName, get POI(){ return POI; }, get ready(){ return !!graph(); }, astar, graph, project, turnsOf };
 })();

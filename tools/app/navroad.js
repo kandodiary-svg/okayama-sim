@@ -15,13 +15,17 @@ const NavRoad = (() => {
     mid:   { k: [2.1, 1.75, 1.0, 1.0, 1.0, 1.0], nar: 1.2, tn: 1.0, dist: 0.2 },       // おすすめが最短より 2 割以上長い時の、間の案（best が使う。画面には出さない）
     short: { k: [1.25, 1.1, 1.0, 1.0, 1.0, 1.0], nar: 1.12, tn: 0.6, dist: 0.2 },      // 距離優先
     wide:  { k: [5.0, 4.0, 1.25, 1.1, 1.0, 1.0], nar: 1.5, tn: 1.5, dist: 0.04 } };    // 広い道優先
-  function decode(j){
+  /* 読み込みは区切りながら進める（車を出した直後に 0.3 秒ほど止まらないように）。decode は一気に（試験用） */
+  let rdy = false;
+  function decode(j){ rdy = false; const it = decodeG(j); while(!it.next().done); return true; }
+  function decodeSlow(j){ rdy = false; const it = decodeG(j); return new Promise((ok, ng) => { const go = () => { try { const t = performance.now(); while(performance.now() - t < 5) if(it.next().done){ ok(true); return; } setTimeout(go, 12); } catch(e){ ng(e); } }; go(); }); }
+  function* decodeG(j){
     D = j; NN = j.id.length; NE = j.e.length; nx = new Float32Array(NN); nz = new Float32Array(NN); let x = 0, z = 0;
     for(let i = 0; i < NN; i++){ x += j.xy[i * 2]; z += j.xy[i * 2 + 1]; nx[i] = x / 10; nz[i] = z / 10; }
     const M = NE * 2;      // 向きのある区間: 2e = 前向き、2e+1 = 逆向き（通れない時は len=0）
     X = { M, from: new Int32Array(M).fill(-1), to: new Int32Array(M).fill(-1), len: new Float32Array(M), h0: new Float32Array(M), h1: new Float32Array(M), cls: new Uint8Array(M), wid: new Float32Array(M), nl: new Uint8Array(M), sig: new Float32Array(M), t: new Float32Array(M), fl: new Uint8Array(M), geo: new Array(NE), sigs: null, W: {}, deg: new Uint8Array(NN) };
     const outN = new Int32Array(NN + 1);
-    for(let e = 0; e < NE; e++){
+    for(let e = 0; e < NE; e++){ if(e % 400 === 399) yield;
       const q = j.e[e], p = [[nx[q[0]], nz[q[0]]]]; let gx = Math.round(nx[q[0]] * 10), gz = Math.round(nz[q[0]] * 10);
       for(let k = 0; k < q[9].length; k += 2){ gx += q[9][k]; gz += q[9][k + 1]; p.push([gx / 10, gz / 10]); }
       p.push([nx[q[1]], nz[q[1]]]); X.geo[e] = p; let L = 0; for(let k = 1; k < p.length; k++) L += Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]);
@@ -35,21 +39,29 @@ const NavRoad = (() => {
     for(let i = 0; i < M; i++) if(X.from[i] >= 0) X.out[f[X.from[i]]++] = i;
     // 近い区間を探す升目（200m）
     X.bk = new Map(); const BS = 200; X.BS = BS;
-    for(let e = 0; e < NE; e++){ const p = X.geo[e], seen = new Set(); for(let k = 1; k < p.length; k++){ const n = Math.max(1, Math.ceil(Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]) / 60)); for(let u = 0; u <= n; u++){ const key = Math.floor((p[k - 1][0] + (p[k][0] - p[k - 1][0]) * u / n) / BS) * 4096 + Math.floor((p[k - 1][1] + (p[k][1] - p[k - 1][1]) * u / n) / BS); if(seen.has(key)) continue; seen.add(key); let a = X.bk.get(key); if(!a) X.bk.set(key, a = []); a.push(e); } } }
+    for(let e = 0; e < NE; e++){ if(e % 600 === 599) yield; const p = X.geo[e], seen = new Set(); for(let k = 1; k < p.length; k++){ const n = Math.max(1, Math.ceil(Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]) / 60)); for(let u = 0; u <= n; u++){ const key = Math.floor((p[k - 1][0] + (p[k][0] - p[k - 1][0]) * u / n) / BS) * 4096 + Math.floor((p[k - 1][1] + (p[k][1] - p[k - 1][1]) * u / n) / BS); if(seen.has(key)) continue; seen.add(key); let a = X.bk.get(key); if(!a) X.bk.set(key, a = []); a.push(e); } } }
     X.idx = new Map(); for(let i = 0; i < NN; i++) X.idx.set(j.id[i], i);
-    link(); weights(); comps(); X.gs = new Float64Array(M); X.pv = new Int32Array(M); X.stamp = new Uint32Array(M); X.run = 0;
+    yield* linkG(); yield; weights(); yield; comps(); yield; X.gs = new Float64Array(M); X.pv = new Int32Array(M); X.stamp = new Uint32Array(M); X.run = 0; rdy = true;
     return true;
   }
   /* 車線（traffic.json）と結び付ける。X.lanes[向きのある区間] = その区間の車線の番号（右端から順）。信号（交差点の番号・現示）も車線から取る */
-  function link(){
-    X.lanes = new Array(X.M); X.sigs = new Array(X.M); X.linked = false; if(typeof Traffic === "undefined" || !Traffic.ready) return; X.linked = true;
+  function link(){ const it = linkG(); while(!it.next().done); }
+  function* linkG(){
+    X.lanes = new Array(X.M); X.sigs = new Array(X.M); X.linked = false; if(typeof Traffic === "undefined" || !Traffic.ready) return;
     const segs = Traffic.segs, by = new Map(), NL = Traffic.NL;
     for(let i = 0; i < NL; i++){ const g = segs[i]; const k = g.fr + ">" + g.node; let a = by.get(k); if(!a) by.set(k, a = []); a.push(i); }
-    for(let i = 0; i < X.M; i++){ if(X.from[i] < 0) continue; let L = by.get(D.id[X.from[i]] + ">" + D.id[X.to[i]]); if(!L) continue;
-      if(L.length > 1){ const m = mid(i); const ok = L.filter((l) => { const q = Traffic.segs[l].P, h = (q.n >> 1) * 3; return Math.hypot(q.P[h] - m[0], q.P[h + 2] - m[1]) < Math.max(30, X.len[i] * 0.35); }); if(ok.length) L = ok; }   // 同じ交差点の間に道が 2 本ある時は近い方
+    // 同じ 2 つの交差点の間に道が 2 本以上ある時（大きな道と裏の路地など）は、車線を形のいちばん近い道だけに付ける。道の形から大きく離れた車線は使わない
+    const pair = new Map(); for(let i = 0; i < X.M; i++) if(X.from[i] >= 0){ const k = D.id[X.from[i]] + ">" + D.id[X.to[i]]; let a = pair.get(k); if(!a) pair.set(k, a = []); a.push(i); }
+    const farOf = (l, i) => { const q = segs[l].P, g = X.geo[i >> 1]; let m = 0; for(let u = 1; u < 8; u++){ const h = Math.round((q.n - 1) * u / 8) * 3; m = Math.max(m, distGeo(g, q.P[h], q.P[h + 2])); } return m; };
+    X.laneEdge = new Map(); let cnt = 0;
+    for(const [key, E] of pair){ if(++cnt % 300 === 0) yield; const LL = by.get(key); if(!LL) continue; const got = new Map();
+      for(const l of LL){ let bi = -1, bd = 1e9; for(const i of E){ const d = LL.length === 1 && E.length === 1 ? 0 : farOf(l, i); if(d < bd){ bd = d; bi = i; } } if(E.length > 1 && bd > Math.max(13, X.wid[bi] / 2 + 5)) continue; let a = got.get(bi); if(!a) got.set(bi, a = []); a.push([l, bd]); }
+      for(const [i, A] of got){ const lim = Math.max(13, X.wid[i] / 2 + 5); let ok = A.filter((q) => q[1] <= lim); if(!ok.length) ok = [A.reduce((p, q) => q[1] < p[1] ? q : p)]; const L = ok.map((q) => q[0]); for(const l of L) X.laneEdge.set(l, i);
       L.sort((a, b) => segs[a].k - segs[b].k); X.lanes[i] = L; X.nl[i] = Math.max(1, L.length);
-      const s = L.map((l) => segs[l].sig).find((q) => q); if(s) X.sigs[i] = { g: s.g, ph: s.ph }; }
+      const s = L.map((l) => segs[l].sig).find((q) => q); if(s) X.sigs[i] = { g: s.g, ph: s.ph }; } }
+    X.linked = true;
   }
+  function distGeo(g, x, z){ let b = 1e18; for(let k = 1; k < g.length; k++){ const x0 = g[k - 1][0], z0 = g[k - 1][1], dx = g[k][0] - x0, dz = g[k][1] - z0, l = dx * dx + dz * dz; let t = l ? ((x - x0) * dx + (z - z0) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = (x0 + dx * t - x) ** 2 + (z0 + dz * t - z) ** 2; if(d < b) b = d; } return Math.sqrt(b); }
   const mid = (i) => { const p = X.geo[i >> 1]; let h = X.len[i] / 2; for(let k = 1; k < p.length; k++){ const l = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); if(h <= l){ const t = l ? h / l : 0; return [p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t]; } h -= l; } return p[p.length - 1]; };
   /* 信号 1 つの待ち時間の平均（秒）。120 秒の周期のうち赤 r 秒なら、r²/(2×120) */
   function sigWait(s){ let G = s.ph ? 48 : 62; try { const I = S.scene && S.scene.isects && S.scene.isects[s.g]; if(I && I.phs && I.phs[s.ph] != null) G = I.phs[s.ph]; } catch(e){} const r = 120 - G; return r * r / 240 + 2; }
@@ -113,11 +125,13 @@ const NavRoad = (() => {
     if(!RV){ RV = []; for(const r of D.riv || []){ let px = 0, pz = 0, q = null; for(let i = 0; i < r.length; i += 2){ px += r[i]; pz += r[i + 1]; const c = [px / 10, pz / 10]; if(q) RV.push([q[0], q[1], c[0], c[1]]); q = c; } } }
     const o = (x0, z0, x1, z1, x, z) => (x1 - x0) * (z - z0) - (z1 - z0) * (x - x0);
     for(const [x0, z0, x1, z1] of RV) if(o(ax, az, bx, bz, x0, z0) * o(ax, az, bx, bz, x1, z1) < 0 && o(x0, z0, x1, z1, ax, az) * o(x0, z0, x1, z1, bx, bz) < 0) return true; return false; }
-  function goals(x, z){
+  /* opt.lane: 目的地が車線の上にある時（タクシー・配達）は、その車線の道だけ。opt.wide: 駅のように入口が両側にある所は、200m 先の道まで（歩く手間つき）候補にする */
+  function goals(x, z, opt){
+    if(opt && opt.lane !== undefined && X.laneEdge && X.laneEdge.has(opt.lane)){ const i = X.laneEdge.get(opt.lane), q = near(x, z, 60).find((q) => q.e === i >> 1); if(q && X.canGoal[i]) return [{ i, s: i & 1 ? X.len[i] - q.s : q.s, d: q.d, x: q.x, z: q.z, side: 1, c: 0 }]; }
     let L = [], wet = null; for(const r of [120, 320, 900]){ const A = near(x, z, r).filter((q) => X.canGoal[q.e * 2] || X.canGoal[q.e * 2 + 1]); L = A.filter((q) => q.d < 25 || !acrossRiver(x, z, q.x, q.z)); if(L.length) break; if(A.length && !wet) wet = A; }
     if(wet && (!L.length || L[0].d > wet[0].d + 350)) L = wet;      // こちら岸の道がとても遠い時だけ、川の向こうの道へ
-    if(!L.length) return []; const d0 = L[0].d, out = [];
-    for(const q of L.filter((q) => q.d < d0 + 45).slice(0, 14)) for(const s of [0, 1]){ const i = q.e * 2 + s; if(X.from[i] < 0 || !X.canGoal[i]) continue;
+    if(!L.length) return []; const d0 = L[0].d, out = []; if(opt && opt.wide) L = near(x, z, d0 + 200).filter((q) => (X.canGoal[q.e * 2] || X.canGoal[q.e * 2 + 1]) && (q.d < 25 || !acrossRiver(x, z, q.x, q.z)));
+    for(const q of opt && opt.wide ? L.slice(0, 60) : L.filter((q) => q.d < d0 + 45).slice(0, 14)) for(const s of [0, 1]){ const i = q.e * 2 + s; if(X.from[i] < 0 || !X.canGoal[i]) continue;
       const h = q.h + (s ? Math.PI : 0), side = (x - q.x) * Math.cos(h) - (z - q.z) * Math.sin(h);      // 正 = 目的地が左（歩道の側）
       out.push({ i, s: s ? X.len[i] - q.s : q.s, d: q.d, x: q.x, z: q.z, side, c: (q.d - d0) / 1.6 + (q.d > 3 && side < 0 ? (X.nl[i] >= 2 ? 9 : 3) : 0) }); }
     return out;
@@ -142,14 +156,17 @@ const NavRoad = (() => {
     if(!bg) return null; const path = []; if(bp === -2) path.push(bg.i); else { let c = bp; while(c !== -1){ path.push(c); c = pv[c]; } path.reverse(); bs = from.get(path[0]); path.push(bg.i); }
     return { path, start: bs, goal: bg, cost: best, it };
   }
-  /* 選び方ごとの道。おすすめは、広い道にこだわって最短より 2 割以上（200m 以上）長くなる時だけ、間の重みでも探して 1 割以上短ければそちらにする */
+  /* 道の所要時間の見積り（秒）: 走る時間・信号の平均の待ち・曲がる手間 */
+  function timeOf(R){ let t = 0; const P = R.path; if(P.length === 1) return X.t[P[0]] * Math.abs(R.goal.s - R.start.s) / Math.max(1, X.len[P[0]]); for(let k = 0; k < P.length; k++){ const i = P[k], f = (k === 0 ? X.len[i] - R.start.s : k === P.length - 1 ? R.goal.s : X.len[i]) / Math.max(1, X.len[i]); t += X.t[i] * f + (k < P.length - 1 ? X.sig[i] + ((i ^ P[k + 1]) === 1 ? 14 : turnCost(i, P[k + 1], 1)) : 0); } return t; }
+  /* 選び方ごとの道。おすすめは、広い道にこだわって最短よりずっと長い（2 割かつ 200m 以上）時や、少し長いうえに 1 分近く遅い時は、間の重みで探した道にする（そちらがはっきり短いか早い時だけ） */
   function best(ST, GL, mode){
-    const A = solve(ST, GL, mode); if(!A || mode !== "std") return A; const P = A.path, la = lenOf(A), a = A.start, g = A.goal; if(P.length < 3 || la < Math.hypot(a.x - g.x, a.z - g.z) * 1.12 + 150) return A;
-    const S = solve(ST, GL, "short"); if(!S) return A; const ls = lenOf(S); if(la < ls * 1.2 || la - ls < 200) return A;
-    const M = solve(ST, GL, "mid"); return M && lenOf(M) < la * 0.9 ? M : A;
+    const A = solve(ST, GL, mode); if(!A || mode !== "std") return A; const P = A.path, la = lenOf(A), a = A.start, g = A.goal; if(P.length < 3 || la < Math.hypot(a.x - g.x, a.z - g.z) * 1.08 + 100) return A;
+    const S = solve(ST, GL, "short"); if(!S) return A; const ls = lenOf(S), ta = timeOf(A), ts = timeOf(S), far = la > ls * 1.2 && la - ls > 200, slow = la > ls * 1.05 && la - ls > 120 && ta > ts + 45; if(!far && !slow) return A;
+    const M = solve(ST, GL, "mid"); if(!M) return A; const lm = lenOf(M), tm = timeOf(M);
+    if(far ? lm < la * 0.9 : (lm < la * 0.97 && tm < ta - 15) || (tm < ta - 30 && lm < la * 1.01)) return M; return A;
   }
   function lenOf(R){ let L = 0; const P = R.path; if(P.length === 1) return R.goal.s - R.start.s; for(let k = 0; k < P.length; k++) L += k === 0 ? X.len[P[0]] - R.start.s : k === P.length - 1 ? R.goal.s : X.len[P[k]]; return L; }
   function load(){ if(D) return Promise.resolve(true); if(loading) return loading;
-    loading = fetchPacked("navroad.bin").then((b) => { decode(JSON.parse(new TextDecoder().decode(b))); return true; }).catch((e) => { console.warn("navroad", e); failed = true; return false; }); return loading; }
-  return { load, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, best, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return !!X; }, get failed(){ return failed; }, get X(){ return X; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
+    loading = fetchPacked("navroad.bin").then((b) => { return decodeSlow(JSON.parse(new TextDecoder().decode(b))); }).catch((e) => { console.warn("navroad", e); failed = true; return false; }); return loading; }
+  return { load, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, best, timeOf, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return rdy; }, get failed(){ return failed; }, get X(){ return rdy ? X : null; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
 })();

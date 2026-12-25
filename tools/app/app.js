@@ -25162,7 +25162,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
         const ln = laneAt(it[2], it[3], 90); if(!ln || ln.d > 60) continue;
         c = { kind: "poi", name: it[0] + "前", x: ln.x, z: ln.z, y: ln.y, r: 11, px: ln.x + ln.tz * 2.4, pz: ln.z - ln.tx * 2.4, dist: d };
       }
-      const R = Nav.plan(m.x, m.z, m.yaw, c.x, c.z); if(!R) continue;   // 行き着けない場所は選ばない
+      const R = Nav.plan(m.x, m.z, m.yaw, c.x, c.z, { exact: true }); if(!R) continue;   // 行き着けない場所は選ばない
       if(R.total > 3600 || R.total > Math.max(1500, c.dist * 2.2)) continue;   // 一方通行などで大回りになる依頼は出さない（待ってもらえる時間に間に合わない）
       c.route = R.total; c.eta = R.time * 1.12 + 15;
       c.n = rnd() < 0.7 ? 1 : rnd() < 0.75 ? 2 : 3; c.fee = FARE.dispatch; c.seed = Math.floor(rnd() * 99);
@@ -25180,7 +25180,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
   function decline(){ if(!T.offer) return; closeOffer(); T.passed++; T.nextCall = T.t + 25 + rnd() * 45; toast("依頼を見送りました", ""); }
   function accept(){
     const o = T.offer; if(!o || T.st !== "cruise") return; const c = o.c; closeOffer();
-    { const m = me(), R = Nav.plan(m.x, m.z, m.yaw, c.x, c.z); if(R){ c.route = R.total; c.eta = R.time * 1.12 + 15; } }   // 受けた時点の位置から、もう一度道のりを計算
+    { const m = me(), R = Nav.plan(m.x, m.z, m.yaw, c.x, c.z, { exact: true }); if(R){ c.route = R.total; c.eta = R.time * 1.12 + 15; } }   // 受けた時点の位置から、もう一度道のりを計算
     T.call = c; c.t0 = T.t; c.limit = Math.max(150, c.eta * 1.7 + 60); c.promised = c.eta * 1.4 + 40; T.st = "pick"; T.hold = 0; lamp("迎車");
     c.figs = []; for(let k = 0; k < c.n; k++){ const p = person(c.seed + k * 5); p.position.set(c.px + k * 0.6, Car.hAt(c.px, c.pz), c.pz + k * 0.15); p.rotation.y = rnd() * 6; grp.add(p); c.figs.push(p); }
     markerSet(c.x, c.z, c.y + 0.1, c.r, 0x35d0ff);
@@ -25209,7 +25209,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
       cand.sort((a, b) => a.e - b.e);
       for(const { c } of cand.slice(0, 3)){
         if(!c.home){ const ln = laneAt(c.x, c.z, c.stamp ? 260 : 140); if(!ln || ln.d > (c.stamp ? 260 : 120)) continue; c.x = ln.x; c.z = ln.z; c.y = ln.y; }   // 名所は敷地が広く、道が遠いことがある（岡山城・後楽園）
-        const R = Nav.plan(startPlan.x, startPlan.z, startPlan.yaw, c.x, c.z); if(!R) continue;
+        const R = Nav.plan(startPlan.x, startPlan.z, startPlan.yaw, c.x, c.z, { exact: true }); if(!R) continue;
         if(R.total > 9000 || R.total > Math.max(2600, Math.hypot(c.x - fx, c.z - fz) * 3.0)) continue;   // 直線の 3 倍を超える大回りは選ばない
         c.routeM = R.total; c.eta = R.time * 1.12; return c;
       }

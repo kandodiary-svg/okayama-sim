@@ -39,7 +39,7 @@ function load(opt){
     vm.runInContext(fs.readFileSync(f, "utf8").replace(/^const NavRoad/m, "var NavRoad"), box, { filename: "navroad.js" });
     box.S.scene = { isects: JSON.parse(fs.readFileSync(path.join(dir, "scene.json"), "utf8")).isects };
     box.navJ = 0; box.NavRoad.decode(JSON.parse(zlib.inflateSync(fs.readFileSync(path.join(dir, "navroad.bin"))))); }
-  const poi = JSON.parse(fs.readFileSync(path.join(dir, "poi.json"), "utf8"));
+  const poi = JSON.parse(fs.readFileSync(path.join(dir, "poi.json"), "utf8")); if(box.Nav.usePOI) box.Nav.usePOI(poi);
   return { box, tj, Traffic: box.Traffic, Nav: box.Nav, NavRoad: box.NavRoad, poi, src };
 }
 module.exports = { load, slice, ROOT };

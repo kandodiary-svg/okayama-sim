@@ -166,6 +166,10 @@ def main():
         d = np.hypot(*(P - pos).T)
         for i in np.nonzero(d < 35)[0]:
             if deg[int(i)] >= 3 and int(i) not in jn: jn[int(i)] = nm(s)
+    # OSM に名前の無い、よく知られた交差点（桃太郎大通りの両端）: x, z, 半径, 名前
+    for x, z, r, s in ((984, -22, 48, "城下"), (-46, -8, 34, "岡山駅前")):
+        for i in np.nonzero(np.hypot(P[:, 0] - x, P[:, 1] - z) < r)[0]:
+            if deg[int(i)] >= 3 and int(i) not in jn: jn[int(i)] = nm(s)
     xy = []; px = pz = 0
     for x, z in nxy: X, Z = round(x * 10), round(z * 10); xy += [X - px, Z - pz]; px, pz = X, Z
     out = dict(v=1, src="OpenStreetMap contributors (ODbL)", id=nids, xy=xy, nf=nf, jn=jn, names=names, e=E, riv=rivers(sys.argv[1]))
