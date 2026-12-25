@@ -2141,7 +2141,8 @@ const Plaza = (() => {
       const RP = []; if(j && j.path) for(const p of j.path){ const x = p[0], z = p[p.length - 1]; if(x > -210 && x < -20 && z > -175 && z < 110) RP.push([x, z]); }
       try { place(RP); } catch(e){ console.warn("plaza vehicles", e); } });
   }
-  return { mask, isRoad, build3D };
+  const isLot = (x, z) => x >= -205 && x <= -20 && z >= -170 && z <= 106 && inPoly(ISL, x, z);   // v336: 一般車降車場の島の中（駐車枠）
+  return { mask, isRoad, isLot, build3D };
 })();
 /* v117: 道の下の地面の色。見える路面（PLATEAU の道路＋穴埋め）の 1m 升が節点の周り 4m 四方に占める割合（data/road_mask.bin、pipeline/ground_raise.py）。
    路面の三角形のすき間・橋の下に、航空写真の橋の床・車・白線のまだらが見えていたので、道の中の地面はアスファルトの色にする。?nortint=1 で元の写真 */

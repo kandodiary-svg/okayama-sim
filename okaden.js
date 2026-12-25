@@ -5875,7 +5875,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function warpBlocked(){ if(mode === "setup" || !P) return "今は使えません。"; if(sleeping) return "寝ている間は使えません。";
     if(Walk.life.busy && !drv) return "電車・バス・タクシーに乗っている間は使えません。降りてから使ってください。";
     if(drv){ if(Math.abs(Car.C.v) > 1.2) return "走っている間は使えません。止まってから使ってください（車はその場に置いていきます）。";
-      const K = Car.C, fx = Math.sin(K.yaw), fz = Math.cos(K.yaw); let hl = 2.2, hw = 0.85; try { const dm = carDims(carOf(P.car.id).v); hl = dm.len / 2; hw = dm.wid / 2; } catch(e){} let bad = false, high = false, rail = false, wet = false; for(const [u, w] of [[0, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw]]){ const qx = K.x + fx * u + fz * w, qz = K.z + fz * u - fx * w, k = Car.pedestrianSurface(qx, qz); let m = false; try { m = warpRoad1(qx, qz); } catch(e){} if(k === 1 || k === 2 || m) bad = true;
+      const K = Car.C, fx = Math.sin(K.yaw), fz = Math.cos(K.yaw); let hl = 2.2, hw = 0.85; try { const dm = carDims(carOf(P.car.id).v); hl = dm.len / 2; hw = dm.wid / 2; } catch(e){} let bad = false, high = false, rail = false, wet = false; for(const [u, w] of [[0, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw]]){ const qx = K.x + fx * u + fz * w, qz = K.z + fz * u - fx * w, k = Car.pedestrianSurface(qx, qz); let m = false; try { m = warpRoad1(qx, qz); } catch(e){} let lot = false; try { lot = !!(Plaza.isLot && Plaza.isLot(qx, qz)); } catch(e){} if(!lot && (k === 1 || k === 2 || m)) bad = true;   // 駅前の島の中の駐車枠は置いていける
         const gh = Car.hAt(qx, qz); if(Number.isFinite(K.h) && Number.isFinite(gh) && Math.abs(K.h - gh) > 1) high = true;   // 橋・高架の上
         if(jrNear(qx, qz, true, 3.5) || (typeof nearTramTrack === "function" && nearTramTrack(qx, qz))) rail = true; if(wetAt(qx, qz)) wet = true;
         try { if(BridgeKit.at(qx, qz, 0.5)) high = true; } catch(e){} }
@@ -11683,7 +11683,8 @@ const Plaza = (() => {
       const RP = []; if(j && j.path) for(const p of j.path){ const x = p[0], z = p[p.length - 1]; if(x > -210 && x < -20 && z > -175 && z < 110) RP.push([x, z]); }
       try { place(RP); } catch(e){ console.warn("plaza vehicles", e); } });
   }
-  return { mask, isRoad, build3D };
+  const isLot = (x, z) => x >= -205 && x <= -20 && z >= -170 && z <= 106 && inPoly(ISL, x, z);   // v336: 一般車降車場の島の中（駐車枠）
+  return { mask, isRoad, isLot, build3D };
 })();
 /* v117: 道の下の地面の色。見える路面（PLATEAU の道路＋穴埋め）の 1m 升が節点の周り 4m 四方に占める割合（data/road_mask.bin、pipeline/ground_raise.py）。
    路面の三角形のすき間・橋の下に、航空写真の橋の床・車・白線のまだらが見えていたので、道の中の地面はアスファルトの色にする。?nortint=1 で元の写真 */
