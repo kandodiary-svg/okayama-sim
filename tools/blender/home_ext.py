@@ -18,7 +18,8 @@ from PIL import Image, ImageDraw
 random.seed({"apt2": 3, "apt5": 5, "nagaya": 8, "house2": 13}[VAR])
 
 INFO = {"var": VAR, "col": [], "doors": [], "spots": []}
-def col(x0, x1, z0, z1): INFO["col"].append([round(x0, 2), round(x1, 2), round(z0, 2), round(z1, 2)])
+def col(x0, x1, z0, z1, walk=False):   # walk: 車の来ない所の物（歩く当たりだけ。車の当たりの 1 m の升目で通り道をふさがない）
+    INFO["col"].append([round(x0, 2), round(x1, 2), round(z0, 2), round(z1, 2)] + ([1] if walk else []))
 
 # ---------- 絵 ----------
 def tex_siding(name, base, gap=0.18, line=(0.75, 0.75, 0.75)):
@@ -216,7 +217,7 @@ def build_apt2():
     for x in (3.1, 6.1): fr(box(0.07, 2.2, 0.07, x, 1.1, ZC + 1.5, STEEL, 1.0, "cpost"))
     for x in (3.85, 5.35): bike_rack(x, ZC + 1.6)   # v323: 屋根の下の自転車ラック（後ろの止めを建物の側に）
     col(3.1, 6.1, ZC + 1.6, ZC + 2.25)
-    gomi_station(0.75, ZC + 1.45)   # v323: 使わない 3 台目の駐車枠の奥のごみ置き場（郵便受けと右の通り道は空ける）
+    gomi_station(0.75, ZC + 5.0)   # v323: 使わない 3 台目の駐車枠の道路側のごみ置き場（収集の車の側）
     INFO["park"] = [{"x": -4.25, "z": ZC + 3.9, "yaw": math.pi}, {"x": -1.75, "z": ZC + 3.9, "yaw": math.pi}]
     INFO["size"] = [round(W + 3.2, 2), round(ZC + 6.8 - ZB + 1.2, 2)]; INFO["zfront"] = round(ZC + 6.6, 2); INFO["zfront0"] = round(ZC + 1.4, 2); INFO["zback"] = round(ZB - 1.1, 2); INFO["xmin"] = round(X0 - 0.6, 2); INFO["xmax"] = round(X1 + 2.4, 2)
     INFO["cams"] = [((0, 4, ZC + 14), (-8, 0)), ((14, 6, ZC + 9), (-12, 50)), ((-6, 3, ZB - 8), (-6, 210))]
@@ -247,9 +248,9 @@ def build_apt5():
     panel(2.0, 0.5, X1 + 2.62, 3.2, ZF + 0.2, math.pi / 2, mat("plate5", img=tex_plate("plate_rc", "第二清輝マンション", "SEIKI MANSION No.2"), rough=0.6), "plate", bake=True)
     lot2(X0 - 0.4, X1 + 3.0, ZC, ZC + 6.0, ZC + 1.0, ASPH, 4.0, "lot")   # v323: 前の所は敷地が狭い時に隠す
     for x in (-5.0, -2.5, 0.0, 2.5, 5.0): fr(box(0.1, 0.01, 4.6, x, 0.035, ZC + 3.2, LINE, 1.0, "pline"))
-    for x in (5.95, 7.45): bike_rack(x, ZC + 1.1)   # v323: 階段室の入口の左に自転車ラック
-    col(5.2, 8.2, ZC + 1.1, ZC + 1.75)
-    gomi_station(-6.4, ZC + 1.1)   # v323: 左の端のごみ置き場
+    for x in (5.85, 7.33): bike_rack(x, ZC + 1.1)   # v323: 階段室の入口の左に自転車ラック（扉の枠から離す）
+    col(5.11, 8.07, ZC + 1.1, ZC + 1.75)
+    gomi_station(-6.4, ZC + 4.4)   # v323: 左の端の道路側のごみ置き場
     INFO["park"] = [{"x": -3.75, "z": ZC + 3.2, "yaw": math.pi}]
     INFO["size"] = [round(W + 4.2, 2), round(ZC + 6.2 - ZB + 1.6, 2)]; INFO["zfront"] = round(ZC + 6.0, 2); INFO["zfront0"] = round(ZC + 1.0, 2); INFO["zback"] = round(ZB - 1.4, 2); INFO["xmin"] = round(X0 - 0.6, 2); INFO["xmax"] = round(X1 + 3.2, 2)
     INFO["cams"] = [((0, 6, ZC + 22), (-10, 0)), ((18, 8, ZC + 14), (-12, 50)), ((0, 6, ZB - 16), (-10, 180))]
@@ -272,7 +273,7 @@ def build_nagaya():
         window(x, 1.4, ZB, 2.4, 1.5, -1)
         K.kit("town-alley-potted-plant-cluster", "PMS", x + 0.85, 0.02, ZF + 0.02, 0.0, ratio=0.2, maxtex=128); K.kit("town-alley-potted-plant-cluster", "PSG", x + 1.45, 0.02, ZF + 0.02, 0.0, ratio=0.2, maxtex=128)
         meters(x + 2.15, 0.02, ZF); ac(x + 1.85, 0.0, ZB, math.pi)
-        K.kit("town-house-service-yard-kit", "LPG", x - 1.88, 0.0, ZB, math.pi, drop=("Chains", "FootRings", "Handwheels", "OutletStub", "ValveNecks", "Valves", "Pad", "StandPlates", "StandPosts", "StandRails"), ratio=0.22, maxtex=256); col(x - 2.33, x - 1.43, ZB - 0.4, ZB)   # 台は外して壁ぎわに（室外機と同じくらいの出っぱり）   # v323: 裏のプロパンボンベ（2 本）
+        K.kit("town-house-service-yard-kit", "LPG", x - 1.88, 0.0, ZB, math.pi, drop=("Chains", "FootRings", "Handwheels", "OutletStub", "ValveNecks", "Valves", "Pad", "StandPlates", "StandPosts", "StandRails"), ratio=0.22, maxtex=256)   # 台は外して壁ぎわに。室外機と同じく当たりは付けない（裏の端は空き地を調べる点の外）   # v323: 裏のプロパンボンベ（2 本）
     kw = K.surface("building-roof-tile-kawara-ibushi", 2.12, 512, rough=0.7, relief=0.6)   # 丸い山の陰を焼き込む
     gable(X0, X1, ZB, ZF, H, 1.4, kw, 0.6); gable_wall(X1, ZB, ZF, H, 1.4, wall, 1); gable_wall(X0, ZB, ZF, H, 1.4, wall, -1)
     box(W + 1.4, 0.22, 0.26, 0, H + 1.45, 0, mat("ridge", (0.28, 0.29, 0.3), 0.6), 1.0, "ridge")
@@ -310,13 +311,13 @@ def build_house2():
     floor_plane(X1 + 0.2, X1 + 2.2, ZB - 0.2, ZF, 0.03, GRASS, 3.0, "garden")
     # v323: 横の壁の前のエコキュート、庭の物置、庭の境のブロック塀、玄関の訪問販売お断りのシール
     # 背の高い物は、空き地を探す時に調べる範囲（x ≤ X1+2.3、z ≥ ZB−0.2）の内側に置く
-    K.kit("town-house-service-yard-kit", "HPW", X1, 0.03, ZF - 0.85, math.pi / 2, drop=("HPW_Base", "StubCaps"), ratio=0.35, maxtex=256); col(X1, X1 + 0.82, ZF - 1.7, ZF)   # 横の壁の前（メーターと玄関側の角の間）
-    K.kit("town-residential-outdoor-storage-shed", "SH", X1 + 1.05, 0.03, ZB, 0.0, drop=("InteriorShelf0", "InteriorShelf1"), ratio=0.6, maxtex=256); col(X1 + 0.27, X1 + 1.83, ZB, ZB + 0.8)
+    K.kit("town-house-service-yard-kit", "HPW", X1, 0.03, ZF - 0.85, math.pi / 2, drop=("HPW_Base", "StubCaps"), ratio=0.35, maxtex=256); col(X1, X1 + 0.82, ZF - 1.7, ZF, walk=True)   # 横の壁の前（メーターと玄関側の角の間）
+    K.kit("town-residential-outdoor-storage-shed", "SH", X1 + 1.05, 0.03, ZB, 0.0, drop=("InteriorShelf0", "InteriorShelf1"), ratio=0.6, maxtex=256); col(X1 + 0.27, X1 + 1.83, ZB, ZB + 0.8, walk=True)
     for k in range(5): K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 2.12, 0.0, ZB + 0.6 + 1.6 * k, math.pi / 2, ratio=1.0, maxtex=256)
     K.kit("town-concrete-block-wall-kit", "BW6S", X1 + 2.12, 0.0, ZB + 8.2, math.pi / 2, ratio=1.0, maxtex=256)
-    col(X1 + 2.11, X1 + 2.31, ZB - 0.2, ZB + 8.6)
-    K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 0.52, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256); K.kit("town-concrete-block-wall-kit", "BW6S", X1 + 1.745, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256)   # 横の塀のブロックの面までつなぐ
-    col(X1 - 0.28, X1 + 2.15, ZB - 0.2, ZB - 0.02)
+    col(X1 + 2.11, X1 + 2.31, ZB - 0.2, ZF, walk=True); col(X1 + 2.11, X1 + 2.31, ZF, ZB + 8.6)   # 車が来るのは土間の横の所だけ
+    K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 0.545, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256); K.kit("town-concrete-block-wall-kit", "BW6S", X1 + 1.745, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256)   # 横の塀のブロックの面までつなぐ
+    col(X1 - 0.255, X1 + 2.15, ZB - 0.2, ZB - 0.02, walk=True)
     p, (w, h) = decal_img("signboard-no-solicitation-sales-refused", 256, crop=True)
     panel(0.2, 0.2 * h / w, X0 + 2.55, 1.45, ZF + 0.07, 0.0, mat("nosol", img=p, rough=0.5), "nosol", bake=True)
     K.kit("town-house-nameplate-intercom-panel", "GP", X0 + 0.2, 0.03, ZF + 5.4, 0.0, front=True, drop=("Nameplate_Artwork",)); col(X0 - 0.05, X0 + 0.45, ZF + 5.35, ZF + 5.85)
