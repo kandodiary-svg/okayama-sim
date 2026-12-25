@@ -5,7 +5,7 @@ SPEC = r'''
 building-hvac-service-kit|A|vtr=VT_RoofVent;rc=RC_;sc=SC_;du=DU_
 building-balcony-stair-kit|C|bst=STU@t2500
 building-rooftop-water-tank-kit|A|wta=WTA_;wtb=WTB_;rph=PH_;fnm=FNM_;lrd=LR_
-building-signage-frame-kit|A|saw=AW_@w,y2.35;slb=LB_@w,y2.6;slf=LF_@w,y1.0;mba=MBA_;mbs=MBS_;spv=PS_@w,y2.6;svf=VF_@w,y3
+building-signage-frame-kit|A|saw=AW_@w,y1.95;slb=LB_@w,y2.6;slf=LF_@w,y1.0;mba=MBA_;mbs=MBS_;spv=PS_@w,y2.6;svf=VF_@w,y3
 building-window-door-kit|A|wgr=GRL_@w;wtr=TRH_@w;wsv=SVD_@w;wsh=RSC_@w,t700;wap=APD_@w;wsc=SWC_@w;wcw=CWH_@w;wsa=SWA_@w;wsb=SWB_@w;wsd=SWD_@w;wcv=CWV_@w;wed=EDS_@w;wro=RSO_@w;wsl=SHD_@w;wtp=TRP_@w;wts=TRS_@w
 cyber-alley-clutter-kit|A|cbi=BIN_;ccn=CNT_;cdr=DRM_;cpa=PAL_;cre=REL_;cst=STL_;cto=TOT_
 cyber-cable-junction-kit|A|jcb=CB_;jct=CT_;jmr=MR_@t1500;jsp=SP_@t1500
