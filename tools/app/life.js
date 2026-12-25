@@ -784,7 +784,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const q = Walk.life.landing(p.x, p.z) || p; Walk.life.teleport(q.x, q.z, Walk.life.yaw, q.y); toast(manual ? "近くの歩ける所に出ました。" : "建物のすき間に入って動けなくなっていたので、近くの歩ける所に出ました。", 3600); return true; }
   function stuckTick(dt){ stuckT += dt; if(stuckT < 0.5) return; stuckT = 0; const w = Walk.where;
     if(!w || driving() || Walk.life.busy || warpJob){ stuckN = 0; return; } if(boxedAt(w.x, w.z, Walk.life.y)){ if(++stuckN >= 3){ stuckN = 0; unstick(false); } } else stuckN = 0; }
-  /* ---------- v336: 緊急ワープサービス（2026-12-25 本人の依頼: 変な所に来て帰れない・面倒な時に、お金を払って 5 秒ほどで指定した場所へ）
+  /* ---------- v346: 緊急ワープサービス（2026-12-25 本人の依頼: 変な所に来て帰れない・面倒な時に、お金を払って 5 秒ほどで指定した場所へ）
      スマホの「緊急ワープ」（生活メニューにも）から開く。行き先: 家（いちばん上。家・エントランス・廊下の中では出さない）・車を止めた所・勤め先・岡山駅・最近ワープした所・名前で探した所。
        ナビの WalkNav（選ぶ画面 open({pick}) と standAt を持つ版）が入っていれば、その「地図や一覧から選ぶ」も出す。
      料金: 今いる所から行き先までの直線距離 × 1.3 を道のりとみなし、岡山県の普通車タクシー運賃（2025-11 改定: 初乗り 1.1 km 700 円・以降 250 m ごと 100 円）
