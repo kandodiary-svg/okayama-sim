@@ -8,7 +8,7 @@
   const mixP = (base, list) => (x) => { let r = base; for (const [q, a, b, s] of list) { const t = bumpX(x, a, b, s || 0.03); if (t > 0) r = r.map((p, i) => [lerp(p[0], q[i][0], t), lerp(p[1], q[i][1], t)]); } return r; };
 
   /* ---- セダン: 黒を基本に、木目と銀の飾り。丸い針の計器が 2 つ、床から出る変速レバー ---- */
-  TYPES.sedan = { floor: 0.29, H: [-0.37, 0.470, -0.22], eye: [-0.37, 1.195, -0.14], hub: [-0.37, 0.83, 0.38], R: 0.186, tilt: 24, R1: [0.37, 0.455, -0.95], tunnel: 0.10, rows: 2, noCam: 0,
+  TYPES.sedan = { floor: 0.29, H: [-0.37, 0.470, -0.22], eye: [-0.37, 1.195, -0.180], hub: [-0.37, 0.83, 0.38], R: 0.186, tilt: 24, R1: [0.37, 0.455, -0.95], tunnel: 0.10, rows: 2, noCam: 0,
     pal: { pil: 0xb9b3a7, pilB: 0x3a3b3d, head: 0xc4beb1, doorUp: 0x26282b, doorMid: 0x34363a, doorMidK: 2, doorLo: 0x212326, side: 0x2a2c2f, carpet: 0x232426, arm: 0x2a2c30 },
     build(B, X) { const wood = K(0x4a2e1c, 9), up = K(0x25272a, 0), lo = K(0x2c2e31, 0), z0 = X.z0, by = X.beltY(z0 - 0.02) - 0.004;
       const top = [[z0 - 0.01, by], [0.98, by + 0.014], [0.84, by + 0.022], [0.72, by + 0.020], [0.672, by + 0.010], [0.655, by - 0.010]], topC = [[z0 - 0.01, by], [0.98, by + 0.016], [0.84, by + 0.026], [0.72, by + 0.026], [0.645, by + 0.016], [0.622, by - 0.006]];
@@ -43,7 +43,7 @@
   };
 
   /* ---- コンパクト（ハイブリッド）: 前寄りの細長い液晶の計器、立てた大きな画面、小さなつまみの変速 ---- */
-  TYPES.compact = { floor: 0.28, H: [-0.36, 0.480, -0.16], eye: [-0.36, 1.200, -0.09], hub: [-0.36, 0.825, 0.42], R: 0.180, tilt: 23, R1: [0.36, 0.485, -0.93], tunnel: 0.07, rows: 2,
+  TYPES.compact = { floor: 0.28, H: [-0.36, 0.480, -0.16], eye: [-0.36, 1.200, -0.130], hub: [-0.36, 0.825, 0.42], R: 0.180, tilt: 23, R1: [0.36, 0.485, -0.93], tunnel: 0.07, rows: 2,
     pal: { pil: 0x8d9093, pilB: 0x2a2c2e, head: 0xb4b5b4, doorUp: 0x1f2124, doorMid: 0x31404f, doorMidK: 1, doorLo: 0x202225, side: 0x25272a, carpet: 0x1e1f21, arm: 0x26282b },
     build(B, X) { const up = K(0x1f2124, 0), lo = K(0x26282b, 0), sof = K(0x33414f, 1), z0 = X.z0, by = X.beltY(z0 - 0.02) - 0.004;
       const top = [[z0 - 0.01, by], [1.00, by + 0.008], [0.88, by + 0.004], [0.78, by - 0.010], [0.735, by - 0.024], [0.722, by - 0.042]]; strip(B, X, up, () => top, -0.9, 0.9, [0, 1, -0.3]);
@@ -66,7 +66,7 @@
   };
 
   /* ---- 新しい背の高い軽: ベージュと茶。遠くの高い所に細い計器、広い棚、計器盤から出る変速、つながった前の席 ---- */
-  TYPES.kei = { floor: 0.32, H: [-0.33, 0.610, 0.0], eye: [-0.33, 1.335, 0.05], hub: [-0.33, 0.930, 0.455], R: 0.180, tilt: 27, R1: [0.30, 0.615, -0.99], tunnel: 0, rows: 2, grabs: [[1, -0.05], [1, -0.80], [-1, -0.80]], visW: 0.42, pz: 0.61,
+  TYPES.kei = { floor: 0.32, H: [-0.33, 0.610, 0.0], eye: [-0.33, 1.335, 0.010], hub: [-0.33, 0.930, 0.455], R: 0.180, tilt: 27, R1: [0.30, 0.615, -0.99], tunnel: 0, rows: 2, grabs: [[1, -0.05], [1, -0.80], [-1, -0.80]], visW: 0.42, pz: 0.61,
     pal: { pil: 0xcfc7b5, pilB: 0x5d4c3e, head: 0xd6cfbf, doorUp: 0x55463a, doorMid: 0xc3b59c, doorMidK: 0, doorLo: 0xb3a58c, side: 0xbcae95, carpet: 0x55493e, arm: 0x8a765f, armK: 1, pocket: 0x6a594b },
     build(B, X) { const up = K(0x4c3f35, 0), be = K(0xc2b49b, 0), br = K(0x6a584a, 0), z0 = X.z0, by = X.beltY(z0 - 0.02) - 0.004;
       strip(B, X, up, mixP([[z0 - 0.01, by], [0.88, by + 0.012], [0.80, by + 0.016], [0.735, by + 0.012], [0.712, by - 0.004]], [[[[z0 - 0.01, by], [0.90, by + 0.012], [0.84, by + 0.018], [0.80, by + 0.016], [0.785, by + 0.000]], -0.62, -0.04, 0.04]]), -0.8, 0.8, [0, 1, -0.3]);
@@ -85,7 +85,7 @@
       seat(B, -0.315, 0.610, 0.0, Object.assign({ lever: -1, arm: 1, buckle: [0.255] }, st)); seat(B, 0.315, 0.610, 0.0, Object.assign({ lever: 1, buckle: [-0.255] }, st)); pad(B, c.main, { w: 0.13, l: 0.40, t: 0.12, r: 0.03, nu: 2, nv: 4 }, mtx(0, 0.600, 0.10, -0.10));
       for (const s of [-1, 1]) seat(B, s * 0.305, 0.615, -0.99, { c, w: 0.590, len: 0.46, bh: 0.55, bol: 0.012, heads: [0], hh: 0.14, fl: X.fl, rec: 20, taper: 0.93, buckle: [-s * 0.26], pocket: 0 });
       // 前の席の背の折りたたみの机
-      for (const s of [-1, 1]) B.rb(K(0x4a3d33, 11), 0.30, 0.20, 0.018, 0.008, s * 0.315, 0.930, -0.385, 0.32);
+      for (const s of [-1, 1]) B.rb(K(0x4a3d33, 11), 0.30, 0.20, 0.018, 0.008, s * 0.315, 0.930, -0.330, 0.27);
       for (const s of [1, -1]) { doorTrim(B, X, s, 0.02, 0.80, { y: 0.800, main: s < 0, spk: 1, hk: K(0x8a7a68, 3) }); doorTrim(B, X, s, -1.05, -0.12, { y: 0.800, hk: K(0x8a7a68, 3), arm: 0.10 }); }
       for (const s of [-1, 1]) pilGrip(B, X, s, K(0x4a3d33, 11), 0.12, 0.62);   // 乗り降りの縦の握り（後ろの引き戸の前の柱）
       mats(B, X, 0x5a4c40, [[-0.33, 0.44, 0.42, 0.42], [0.33, 0.44, 0.42, 0.42], [0, -0.50, 1.10, 0.52]]);
@@ -93,7 +93,7 @@
   };
 
   /* ---- 中古の軽: 飾りのない灰色。針の計器 1 つ、回すつまみの空調、CD の付いた古いラジオ。色あせ・すれ・後から付けた物 ---- */
-  TYPES.kei2 = { floor: 0.27, H: [-0.33, 0.450, -0.14], eye: [-0.33, 1.170, -0.08], hub: [-0.33, 0.800, 0.395], R: 0.182, tilt: 25, R1: [0.30, 0.460, -0.88], tunnel: 0.05, rows: 2, noCam: 1, age: 1, grabs: [[1, -0.05]], visW: 0.36, pz: 0.60,
+  TYPES.kei2 = { floor: 0.27, H: [-0.33, 0.450, -0.14], eye: [-0.33, 1.170, -0.120], hub: [-0.33, 0.800, 0.395], R: 0.182, tilt: 25, R1: [0.30, 0.460, -0.88], tunnel: 0.05, rows: 2, noCam: 1, age: 1, grabs: [[1, -0.05]], visW: 0.36, pz: 0.60,
     pal: { pil: 0xa9a496, pilB: 0x9a9587, head: 0xb3ad9c, doorUp: 0x5a5a56, doorMid: 0x6f6e68, doorMidK: 0, doorLo: 0x5f5e59, side: 0x66655f, carpet: 0x3f3d39, arm: 0x55544f, armK: 0, sill: 0x9c9a92 },
     build(B, X) { const up = K(0x4a4a47, 0), lo = K(0x5d5c57, 0), z0 = X.z0, by = X.beltY(z0 - 0.02) - 0.004;
       strip(B, X, up, () => [[z0 - 0.01, by], [0.86, by + 0.012], [0.76, by + 0.012], [0.700, by - 0.002], [0.682, by - 0.024]], -0.8, 0.8, [0, 1, -0.3]);

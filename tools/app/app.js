@@ -30369,7 +30369,7 @@ const Walk=(()=>{
     const c=TX.c, g=TX.g; if(!c || !g) return;
     const cy=Math.atan2(c.dx,c.dz), yaw=cy+W.yaw, p=W.pitch;
     if(W.view==="fp"){
-      const K=TX.u.kit, H=K?K.T.R1:[0.36,0.56,-1.185], e=_v.set(H[0]-0.02,H[1]+0.715,H[2]+0.10).applyMatrix4(g.matrixWorld);   // v337: 左の後ろの席に座った人の目
+      const K=TX.u.kit, H=K?K.T.R1:[0.36,0.56,-1.185], e=_v.set(H[0]-0.03,H[1]+0.715,H[2]+0.07).applyMatrix4(g.matrixWorld);   // v337: 左の後ろの席に座った人の目
       camera.position.copy(e); camera.lookAt(e.x+Math.sin(yaw)*Math.cos(p),e.y+Math.sin(p),e.z+Math.cos(yaw)*Math.cos(p));
       TX.u.setInside(true);
       if(avatar) avatar.commit(0);

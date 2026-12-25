@@ -8,10 +8,10 @@ const CarIn = (() => {
     const C = Car.C, t = Nav.target; return { x: C.x, z: C.z, yaw: C.yaw, to: t ? { x: t.x, z: t.z, n: t.name } : null, rem: t ? Nav.remDist() : null, R: Nav.active ? Nav.st.R : null, prog: Nav.st.prog }; };
 
   /* ---- 中央の画面: 車のナビと同じ地図・同じ道筋（北が上）。下の地図は、車が画面の 1/5 ほど動いた時だけ描き直す ---- */
-  const bc = document.createElement("canvas"), pc = document.createElement("canvas"); let base = null;
+  const bc = document.createElement("canvas"), pc = document.createElement("canvas"); let base = null, asked = false;
   const MPP = 1.25;   // 1 画素あたりの長さ（m）
   function navi(g, w, h, dark){
-    if(!NavRoad.X) return false; const D = Nav.Draw, m = mine(), bw = Math.round(w * 1.5), bh = Math.round(h * 1.7), P = D.pal();
+    if(!NavRoad.X){ if(!asked && !NavRoad.failed){ asked = true; NavRoad.load(); } return false; } const D = Nav.Draw, m = mine(), bw = Math.round(w * 1.5), bh = Math.round(h * 1.7), P = D.pal();
     if(!base || base.w !== bw || base.h !== bh || base.P !== P || Math.abs(m.x - base.cx) > w * 0.22 * MPP || Math.abs(m.z - base.cz) > h * 0.30 * MPP){
       bc.width = bw; bc.height = bh; const b = bc.getContext("2d"), ps = 4, pw = Math.ceil(bw / ps), ph = Math.ceil(bh / ps), x0 = m.x - bw / 2 * MPP, z0 = m.z - bh / 2 * MPP; pc.width = pw; pc.height = ph; const pg = pc.getContext("2d"), im = pg.createImageData(pw, ph); D.ground(im, pw, ph, x0, z0, MPP * ps); pg.putImageData(im, 0, 0); b.imageSmoothingEnabled = true; b.drawImage(pc, 0, 0, pw * ps, ph * ps);
       const v = { x0, z0, x1: x0 + bw * MPP, z1: z0 + bh * MPP, mpp: MPP * 1.6, k: 1.5, sx: (x) => (x - x0) / MPP, sz: (z) => (z - z0) / MPP }; D.roads(b, v); D.rails(b, v); D.names(b, v, (x, z) => [v.sx(x), v.sz(z)], bw, bh, []); base = { w: bw, h: bh, P, cx: m.x, cz: m.z, x0, z0 }; }

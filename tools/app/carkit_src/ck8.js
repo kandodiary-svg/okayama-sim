@@ -66,7 +66,7 @@ ${GL_OPEN}`);
   // 質感ごとの細かい模様・つや（gl: 正面からの映り込み、ro: ぼけ）
   float gl = 0.045, ro = 0.75, sf = 0.8;
   if(k < 0.5){ vec2 q = uv * 13.0; float h = texture2D(uGr, q).r; c *= mix(1.0, 0.86 + 0.20 * h, near); if(near > 0.01){ vec2 dh = vec2(texture2D(uGr, q + vec2(0.006, 0.0)).r - h, texture2D(uGr, q + vec2(0.0, 0.006)).r - h) * near * 0.35; N = normalize(N + (A.y > A.x && A.y > A.z ? vec3(-dh.x, 0.0, -dh.y) : A.x > A.z ? vec3(0.0, -dh.y, -dh.x) : vec3(-dh.x, -dh.y, 0.0))); } }
-  else if(k < 1.5){ float w = texture2D(uGr, uv * 7.0).g, b = texture2D(uGr, uv * 1.7).b; c *= mix(1.0, 0.62 + 0.62 * w, max(near, 0.35)) * (0.95 + 0.10 * b); gl = 0.0; float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0); c *= 1.0 + 0.5 * rim; }
+  else if(k < 1.5){ float w = texture2D(uGr, uv * 7.0).g, b = texture2D(uGr, uv * 1.7).b; float lt = 1.0 - 0.8 * smoothstep(0.35, 0.62, dot(c, vec3(0.3333))); c *= mix(1.0, 0.62 + 0.62 * w, max(near, 0.35) * lt) * (1.0 + (0.10 * b - 0.05) * lt); gl = 0.0; float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0); c *= 1.0 + 0.5 * rim; }
   else if(k < 2.5){ vec2 q = uv * 14.0; float h = texture2D(uGr, q).r; c *= mix(1.0, 0.92 + 0.10 * h, near); if(near > 0.01){ vec2 dh = vec2(texture2D(uGr, q + vec2(0.006, 0.0)).r - h, texture2D(uGr, q + vec2(0.0, 0.006)).r - h) * near * 0.22; N = normalize(N + (A.y > A.x && A.y > A.z ? vec3(-dh.x, 0.0, -dh.y) : A.x > A.z ? vec3(0.0, -dh.y, -dh.x) : vec3(-dh.x, -dh.y, 0.0))); } gl = 0.055; ro = 0.45; sf = 1.0; }
   else if(k < 3.5){ gl = 0.72; ro = 0.10; sf = 0.35; }
   else if(k < 4.5){ gl = 0.07; ro = 0.0; sf = 0.05; }
