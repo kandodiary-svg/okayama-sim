@@ -1,5 +1,6 @@
 name: car interior game shots
 on: { push: { branches: ["lab/car-interior"], paths: ["game/**", "gshoot.js", ".github/workflows/game.yml"] } }
+concurrency: { group: game, cancel-in-progress: true }
 permissions: { contents: write }
 jobs:
   g:

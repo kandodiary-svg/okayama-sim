@@ -7,5 +7,5 @@ const ride = '(()=>{const T=Taxi.T; const q=T.stands[0]; T.ride={n:2,from:"å²¡å±
 const three = '(()=>{const c=Car.C; Car.setView("chase"); const o=Car.updateCam; Car.updateCam=function(d){o.call(Car,d); const f=[Math.sin(c.yaw),Math.cos(c.yaw)], r=[-Math.cos(c.yaw),Math.sin(c.yaw)]; camera.position.set(c.x+f[0]*3.1+r[0]*2.3,c.h+1.75,c.z+f[1]*3.1+r[1]*2.3); camera.lookAt(c.x+r[0]*0.2,c.h+0.95,c.z);}; return 1;})()';
 module.exports = { q: "m=car&dbg=1&mute=1&lite=0", shots: [
   { do: '(()=>{Quest.end(); try{Nav.clear("user");Nav.clear("auto");}catch(e){} Car.start(); S.clock=10*3600; return [Car.C.x,Car.C.z];})()', wait: 6000 },
-  { do: nav, wait: 3000 }, ...["minivan|#e8eaec", "suv|#8a1d1d"].map((q) => { const [v, c] = q.split("|"); return { id: v + "_d", do: life(v, c, "driver"), wait: 7000, info: I }; }), { id: "truck_d", do: truck, wait: 7000, info: I }, { id: "truck_f", do: three, wait: 5000, info: I },
+  { do: nav, wait: 20000 }, ...["minivan|#e8eaec", "suv|#8a1d1d"].map((q) => { const [v, c] = q.split("|"); return { id: v + "_d", do: life(v, c, "driver"), wait: 7000, info: I }; }), { do: truck, wait: 9000 }, { id: "truck_d", do: "1", wait: 12000, info: I }, { id: "truck_f", do: three, wait: 5000, info: I },
 ] };
