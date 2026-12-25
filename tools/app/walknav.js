@@ -381,6 +381,7 @@ const WalkNav = (() => {
     // 路線の組み合わせが同じ物は早い方だけ、ほかの行き方より全部の点で悪い物は出さない
     good.sort((a, b) => a.score - b.score); const keep = [], sig = new Set();
     for(const j of good){ const g = j.rides.map(r => r.T.kind + rideLn(r) + rideDest(r)).join(">"); if(sig.has(g)) continue; if(keep.some(q => q.rides.length < j.rides.length && q.arr <= j.arr + 60 && q.walkT <= j.walkT + 300)) continue; if(keep.some(q => q.arr <= j.arr + 30 && q.walkT <= j.walkT + 30 && q.rides.length <= j.rides.length && !(j.tags.has("train") && !q.rides.some(r => r.T.kind === "jr" || r.T.kind === "hs")) && !(j.tags.has("bus") && !q.rides.some(r => r.T.kind === "bus")) && !(j.tags.has("tram") && !q.rides.some(r => r.T.kind === "tram")))) continue; sig.add(g); keep.push(j); if(keep.length >= 6) break; }
+    { const d = Math.min(wt, ...keep.map(j => j.arr - t0)), lim = d * 2.2 + 900; for(let k = keep.length - 1; k >= 0; k--) if(keep.length > 1 && keep[k].arr - t0 > lim) keep.splice(k, 1); }   // いちばん早い行き方より、ずっと遅い物は出さない
     if(wt < Infinity) keep.push({ walk:true, tags:new Set(["walk"]), rides:[], legs:[], dep:t0, arr:t0 + wt, walkT:wt, len:direct.m, wait:0, score:wt * 1.6 + 0, ok:true, fare:0 });
     keep.sort((a, b) => a.score - b.score);
     // 乗り物を 1 種類だけにした時の行き方（歩く方が早くても出す）
