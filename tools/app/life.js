@@ -800,6 +800,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
      中から: 店・家・モール・地下街・診療所の中からも使える（外へ出てから飛ぶ）。会計前のかご・診察の会計・料理の注文が残っている時は、済ませてから。
      仕事: 勤務中（タイムカードの画面が出ている間）は使えない。勤務が終わるか早退してから。取り消せるのは暗転が始まる 2.8 秒目まで */
   const WARP_SEC = 5;
+  const warpRoad1 = (x, z) => { try { return RoadMap.at(x, z) === 1; } catch(e){ return false; } };   // 1 m の車道（軽い設定で 1 m の地図が無い時は 2 m 升を広げて見る RoadMap.at）
   let warpJob = null, warpBusy = false, jrCells = null, warpFree = null;   // warpFree: 着いた所が囲まれていた時のための「もう一度（同じ行き先の別の所へ・無料）」の権利
   function jrNear(x, z){ if(!jrCells){ const L0 = (typeof JR !== "undefined" && JR.lines) || []; if(!L0.length || !Car.G) return false; const G = Car.G, X0 = G.x0 - 50, Z0 = G.z0 - 50, X1 = G.x0 + G.nx * G.step + 50, Z1 = G.z0 + G.nz * G.step + 50;
       jrCells = new Map(); try { for(const L of L0){ const p = L.p || [], n = p.length / 3; for(let i = 0; i + 1 < n; i++){ if(L.tun && L.tun[i]) continue; const ax = p[i * 3], az = p[i * 3 + 2], bx = p[i * 3 + 3], bz = p[i * 3 + 5];
@@ -811,7 +812,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const warpZ = (p) => { const fe = el("life-fade"), wv = el("life-warp"), wk = el("life-work"); if(fe) fe.style.zIndex = p ? "58" : ""; if(wv) wv.style.zIndex = p ? "59" : "61"; };
   const warpPaused = () => { const p = typeof Pause !== "undefined" && (Pause.on || Pause.held); warpZ(p); return p; };   // 止めている間は一時停止の画面を上に出す   // 止めている間は一時停止の画面を上に出す
   function warpOk(x, z, side){ if(!Car.inG(x, z)) return false; const k = Car.pedestrianSurface(x, z); if(side ? k !== 2 : (k !== 2 && k !== 0)) return false;
-    try { if(RoadMap.m1(x, z) || Car.kindAt(x, z) === 1) return false; } catch(e){}   // 1 m の車道の地図でも車道でない
+    try { if(warpRoad1(x, z) || Car.kindAt(x, z) === 1) return false; } catch(e){}   // 1 m の車道の地図でも車道でない
     if(typeof nearTramTrack === "function" && nearTramTrack(x, z)) return false; if(jrNear(x, z) || wetAt(x, z)) return false;
     try { if(BridgeKit.B.length && BridgeKit.at(x, z, 0.5)) return false; } catch(e){}
     return Walk.life.usable(x, z, Car.hAt(x, z)); }
@@ -819,7 +820,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const p = Walk.life.landing(qx, qz); if(!p || Math.hypot(p.x - qx, p.z - qz) > 1.2) return null; const h = Car.hAt(p.x, p.z);
     if(!Number.isFinite(p.y) || Math.abs(p.y - h) > 0.9 || !warpOk(p.x, p.z, false) || boxedAt(p.x, p.z, p.y)) return null;
     try { if(WCol.depth(p.x, p.z, p.y, 0.3) > 0.004) return null; } catch(e){}
-    { const rd = (b) => { for(let d = 1; d <= 5; d += 1){ const qx = p.x + Math.sin(b) * d, qz = p.z + Math.cos(b) * d, kk = Car.pedestrianSurface(qx, qz); if(kk === 9) return false; let m = false; try { m = RoadMap.m1(qx, qz); } catch(e){} if(kk === 1 || m) return true; } return false; };
+    { const rd = (b) => { for(let d = 1; d <= 5; d += 1){ const qx = p.x + Math.sin(b) * d, qz = p.z + Math.cos(b) * d, kk = Car.pedestrianSurface(qx, qz); if(kk === 9) return false; let m = false; try { m = warpRoad1(qx, qz); } catch(e){} if(kk === 1 || m) return true; } return false; };
       for(let k = 0; k < 4; k++){ const b = k / 8 * Math.PI * 2; if(rd(b) && rd(b + Math.PI)) return null; } }   // 向かい合う両側が 5 m 以内で車道なら、中央分離帯か交差点の島
     return p; }
   // 探した点から着く所までの間に川・堀・JR の線路があれば使わない（向こう岸へ飛ばない）
@@ -849,7 +850,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function warpBlocked(){ if(mode === "setup" || !P) return "今は使えません。"; if(sleeping) return "寝ている間は使えません。";
     if(Walk.life.busy && !drv) return "電車・バス・タクシーに乗っている間は使えません。降りてから使ってください。";
     if(drv){ if(Math.abs(Car.C.v) > 1.2) return "走っている間は使えません。止まってから使ってください（車はその場に置いていきます）。";
-      const K = Car.C, fx = Math.sin(K.yaw), fz = Math.cos(K.yaw); let bad = false; for(const [u, w] of [[0, 0], [2.2, 0.9], [2.2, -0.9], [-2.2, 0.9], [-2.2, -0.9]]){ const qx = K.x + fx * u + fz * w, qz = K.z + fz * u - fx * w, k = Car.pedestrianSurface(qx, qz); let m = false; try { m = RoadMap.m1(qx, qz); } catch(e){} if(k === 1 || k === 2 || m) bad = true; }
+      const K = Car.C, fx = Math.sin(K.yaw), fz = Math.cos(K.yaw); let bad = false; for(const [u, w] of [[0, 0], [2.2, 0.9], [2.2, -0.9], [-2.2, 0.9], [-2.2, -0.9]]){ const qx = K.x + fx * u + fz * w, qz = K.z + fz * u - fx * w, k = Car.pedestrianSurface(qx, qz); let m = false; try { m = warpRoad1(qx, qz); } catch(e){} if(k === 1 || k === 2 || m) bad = true; }
       if(bad) return "車道や歩道の上には車を置いていけません。駐車場に止めてから使ってください。"; }
     if(mode === "in" && place){ if(place.kind !== "home" && basket.length) return "かごに品物があります。お会計を済ませるか棚に戻してから使ってください。";
       if(place.kind === "clinic" && clv && clv.st !== "done") return clv.st === "pay" ? "診察のお会計がまだです。払ってから使ってください。" : "受付が済んでいます。診察が終わってから使ってください。";
@@ -1995,7 +1996,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         (here ? "<b>住んでいます</b>" : (o.room ? '<button type="button" data-view="' + o.id + '">内見</button>' : "") + (lock ? "<b>Lv " + o.lv + " から</b>" : needJob ? "<b>正社員のみ</b>" : '<button type="button" data-see="' + o.id + '">見に行く</button><button type="button" data-move="' + o.id + '">' + (o.price ? "買う" : "借りる") + "</button>")) + "</span></div>"; });
     const sp = el("life-shop") || (shopPanel(true, {}), el("life-shop")); shopPanel(false); sp.hidden = false; sp._o = { house:true }; sp.innerHTML = h;
     sp.onclick = (e) => { const t = e.target; if(t.closest("[data-x]")){ sp.hidden = true; return; }
-      const se = t.closest("[data-see]"); if(se){ if(mode !== "out" || drv){ toast("物件を見に行くのは、外を歩いている時にしてください。", 3600); return; } const o = homeOf(se.dataset.see), dd = findDoor(o); sp.hidden = true; if(!dd){ toast("その物件の場所が見つかりませんでした。"); return; } fade(true, o.town + " へ見に行きます…"); setTimeout(() => { Walk.life.teleport(dd.x, dd.z, dd.yaw + Math.PI, dd.y); fade(false); toast(o.town + " の物件の前です。" + o.note + "。", 5200); }, 900); return; }
+      const se = t.closest("[data-see]"); if(se){ if(mode !== "out" || drv || Walk.life.busy || warpJob || warpBusy){ toast("物件を見に行くのは、外を歩いている時にしてください。", 3600); return; } const o = homeOf(se.dataset.see), dd = findDoor(o); sp.hidden = true; if(!dd){ toast("その物件の場所が見つかりませんでした。"); return; } fade(true, o.town + " へ見に行きます…"); setTimeout(() => { Walk.life.teleport(dd.x, dd.z, dd.yaw + Math.PI, dd.y); fade(false); toast(o.town + " の物件の前です。" + o.note + "。", 5200); }, 900); return; }
       const vw = t.closest("[data-view]"); if(vw){ sp.hidden = true; viewHome(homeOf(vw.dataset.view)); return; }
       const mv = t.closest("[data-move]"); if(mv) moveTo(homeOf(mv.dataset.move)); }; }
   // v269: 内見（その場で部屋の中を見られる。出ると元の場所に戻る。レベルが足りない物件も見るだけはできる）
