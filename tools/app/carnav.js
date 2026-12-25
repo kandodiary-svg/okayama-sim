@@ -511,10 +511,10 @@ const Nav = (() => {
       const mv = R.man[st.mi]; if(mv){ announce(R, mv, Math.max(0, mv.d - st.prog), m.v); }
     }
     // 到着
-    const dT = Math.hypot(st.target.x - m.x, st.target.z - m.z), done = st.R && st.joined && st.R.total - st.prog < 12 && st.R.legEL < 160;
+    const dT = Math.hypot(st.target.x - m.x, st.target.z - m.z), done = st.R && st.joined && st.R.total - st.prog < 12;
     if(st.state !== "arrived" && st.state !== "routing" && (dT < (st.target.r || 40) || done) && (st.src !== "auto" || dT < 30)){
       if(st.src === "auto"){ if(st.state !== "near"){ st.state = "near"; } }
-      else { st.state = "arrived"; st.arrT = 0; Voice.say("目的地に着きました。案内を終わります。"); st.dirty = true; Snd.blip("done"); }
+      else { st.state = "arrived"; st.arrT = 0; st.farEnd = dT > 160; Voice.say(st.farEnd ? "目的地の近くに着きました。この先に車の道はありません。案内を終わります。" : "目的地に着きました。案内を終わります。"); st.dirty = true; Snd.blip("done"); }
     }
     if(st.state === "arrived"){ st.arrT += step; if(st.arrT > 5){ clear(); return; } }
     mapAcc += step; if(mapAcc >= 0.5){ mapAcc = 0; ui.live(); }
@@ -784,9 +784,9 @@ const Nav = (() => {
       setT("navb-to", st.target ? st.target.name : "");
       let mv = null, dist = 0, act = "道なり", road = "", nx = null, pic = { type: "straight" };
       if(st.fail){ dist = dT; act = "直線で案内しています"; road = "道路のルートが見つかりません"; }
-      else if(st.state === "arrived"){ pic = { type: "arrive" }; act = "到着しました"; }
+      else if(st.state === "arrived"){ pic = { type: "arrive" }; act = st.farEnd ? "目的地の近くに着きました" : "到着しました"; if(st.farEnd) road = "この先に車の道はありません"; }
       else if(R){ mv = R.man[st.mi]; if(mv){ dist = Math.max(0, mv.d - st.prog); pic = mv; nx = R.man[st.mi + 1];
-          if(mv.type === "arrive"){ act = "目的地" + (R.endSide ? "（" + R.endSide + "側）" : ""); road = R.legE ? "着いたら、道路を外れてすぐです" : ""; }
+          if(mv.type === "arrive"){ act = "目的地" + (R.endSide ? "（" + R.endSide + "側）" : ""); road = R.legEL > 120 ? "車の道はここまで（目的地まで " + fmtD(R.legEL) + "）" : R.legE ? "着いたら、道路を外れてすぐです" : ""; }
           else if(mv.start){ act = "Uターンして出発"; road = mv.to ? mv.to + "を反対の向きへ" : "反対の向きへ"; dist = 0; }
           else { const w = mv.jn || (dist < 900 ? whereOf(R, mv, st.prog) : ""); act = (w ? w + "を" : "") + ACT[mv.type][0]; road = mv.to ? mv.to + "へ" : ""; }
           if(mv.type !== "arrive" && !mv.start && dist > 1200){ pic = { type: "straight" }; } } }

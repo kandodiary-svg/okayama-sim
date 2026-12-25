@@ -107,8 +107,15 @@ const NavRoad = (() => {
     } else { const d0 = L[0].d; for(const q of L.filter((q) => q.d < d0 + 25).slice(0, 6)) for(const s of [0, 1]){ const c = Math.cos(q.h + (s ? Math.PI : 0) - yaw); push(q, s, c < -0.3 ? 4 : 0, false); } }
     return out;
   }
+  /* a → b の直線が大きな川（旭川・百間川など）の中心線をまたぐか。後楽園のような川に囲まれた目的地で、対岸の道に案内しないため */
+  let RV = null;
+  function acrossRiver(ax, az, bx, bz){
+    if(!RV){ RV = []; for(const r of D.riv || []){ let px = 0, pz = 0, q = null; for(let i = 0; i < r.length; i += 2){ px += r[i]; pz += r[i + 1]; const c = [px / 10, pz / 10]; if(q) RV.push([q[0], q[1], c[0], c[1]]); q = c; } } }
+    const o = (x0, z0, x1, z1, x, z) => (x1 - x0) * (z - z0) - (z1 - z0) * (x - x0);
+    for(const [x0, z0, x1, z1] of RV) if(o(ax, az, bx, bz, x0, z0) * o(ax, az, bx, bz, x1, z1) < 0 && o(x0, z0, x1, z1, ax, az) * o(x0, z0, x1, z1, bx, bz) < 0) return true; return false; }
   function goals(x, z){
-    let L = []; for(const r of [120, 320, 900]){ L = near(x, z, r).filter((q) => X.canGoal[q.e * 2] || X.canGoal[q.e * 2 + 1]); if(L.length) break; }
+    let L = [], wet = null; for(const r of [120, 320, 900]){ const A = near(x, z, r).filter((q) => X.canGoal[q.e * 2] || X.canGoal[q.e * 2 + 1]); L = A.filter((q) => q.d < 25 || !acrossRiver(x, z, q.x, q.z)); if(L.length) break; if(A.length && !wet) wet = A; }
+    if(wet && (!L.length || L[0].d > wet[0].d + 350)) L = wet;      // こちら岸の道がとても遠い時だけ、川の向こうの道へ
     if(!L.length) return []; const d0 = L[0].d, out = [];
     for(const q of L.filter((q) => q.d < d0 + 45).slice(0, 14)) for(const s of [0, 1]){ const i = q.e * 2 + s; if(X.from[i] < 0 || !X.canGoal[i]) continue;
       const h = q.h + (s ? Math.PI : 0), side = (x - q.x) * Math.cos(h) - (z - q.z) * Math.sin(h);      // 正 = 目的地が左（歩道の側）

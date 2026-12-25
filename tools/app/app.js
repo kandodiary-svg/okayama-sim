@@ -25309,9 +25309,10 @@ const NaviMap = (() => {
     cache = { x: cx, z: cz, mpp, nr: NavRoad.ready, pal: Nav.Draw.pal() };
   }
   function src(){ return S.mode === "heli" ? { x: Heli.H.x, z: Heli.H.z, yaw: Heli.H.yaw } : { x: Car.C.x, z: Car.C.z, yaw: Car.C.yaw }; }
+  let cssWv = 0, cssT = -1e9; const cssW = () => { const n = performance.now(); if(n - cssT > 1500 || !cssWv){ cssT = n; cssWv = Math.max(100, cv.clientWidth || 250); } return cssWv; };      // 画面での大きさ（横向きのスマホは 124px）。文字と線が同じ太さに見えるように
   const rrect = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
   function draw(p){
-    const D = cv.width, mpp = ZOOMS[zi], k = D / VIEW, H = D, ox = D / 2, oy = northUp ? H / 2 : H * 0.68, P = Nav.Draw.pal(), ui = D / 250;      // 進む向きが上の時は、自車を下寄りに置いて先を広く見せる
+    const D = cv.width, mpp = ZOOMS[zi], k = D / VIEW, H = D, ox = D / 2, oy = northUp ? H / 2 : H * 0.68, P = Nav.Draw.pal(), ui = D / cssW();      // 進む向きが上の時は、自車を下寄りに置いて先を広く見せる
     g.fillStyle = P.bg; g.fillRect(0, 0, D, H);
     const a = northUp ? 0 : p.yaw + Math.PI, ca = Math.cos(a), sa = Math.sin(a), to = (x, z) => { const u = (x - p.x) / mpp * k, v = (z - p.z) / mpp * k; return [ox + u * ca - v * sa, oy + u * sa + v * ca]; };
     g.save(); g.translate(ox, oy); g.rotate(a); g.scale(k, k); g.imageSmoothingEnabled = true; g.drawImage(base, -N / 2 + (cache.x - p.x) / mpp, -N / 2 + (cache.z - p.z) / mpp); g.restore();
@@ -25320,7 +25321,7 @@ const NaviMap = (() => {
       if(rp && rp.length > 3){ const out = new Array(rp.length); for(let i = 0; i < rp.length; i += 2){ const q = to(rp[i], rp[i + 1]); out[i] = q[0]; out[i + 1] = q[1]; } Nav.Draw.route(g, out, ui, { w: 7 });
         const np = Nav.nextPoint(); if(np && np.type !== "arrive"){ const q = to(np.x, np.z); g.beginPath(); g.arc(q[0], q[1], 7 * ui, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 3 * ui; g.strokeStyle = "#d5482a"; g.stroke(); box.push([q[0] - 9 * ui, q[1] - 9 * ui, q[0] + 9 * ui, q[1] + 9 * ui]); } } }
     // 道・交差点の名前（立てたまま）
-    { const r = Math.hypot(D, H) / k * mpp * 0.75; Nav.Draw.names(g, { x0: p.x - r, z0: p.z - r, x1: p.x + r, z1: p.z + r, mpp: mpp * (250 / VIEW), k: ui }, to, D, H - 20 * ui, box); }
+    { const r = Math.hypot(D, H) / k * mpp * 0.75; Nav.Draw.names(g, { x0: p.x - r, z0: p.z - r, x1: p.x + r, z1: p.z + r, mpp: mpp * (cssW() / VIEW), k: ui }, to, D, H - 20 * ui, box); }
     // v42: まだ押していないスタンプ（岡山めぐり）の場所。地図の中にあるものだけ、小さな赤い丸（寄り道の目安）
     try { for(const q of Stamps.uncollected()){ const [X, Y] = to(q.x, q.z); if(X < 14 || Y < 14 || X > D - 14 || Y > H - 14) continue;
         g.save(); g.translate(X, Y); g.beginPath(); g.arc(0, 0, 12, 0, 7); g.fillStyle = "rgba(255,255,255,.95)"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#e0634c"; g.stroke();

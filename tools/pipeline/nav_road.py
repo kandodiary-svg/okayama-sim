@@ -58,6 +58,21 @@ def simplify(p, tol):
         if m[0] > tol: keep.append(m[1]); st += [(a, m[1]), (m[1], b)]
     return [p[i] for i in sorted(set(keep))]
 
+BIG = ("旭川", "百間川", "笹ヶ瀬川", "足守川", "吉井川", "砂川")
+def rivers(d):
+    """歩いて渡れない大きな川の中心線（目的地が川の向こうの道に付かないように使う）。[[x, z, dx, dz, …]（0.1m）]"""
+    seen = {}; J = lambda f: json.load(open(os.path.join(d, f)))["elements"]
+    for f in ("osm_core/osm_core/extra.json", "osm_v29_fetch/extra_cur.json", "osm_v30_fetch/extra_cur.json"):
+        for e in J(f):
+            t = e.get("tags") or {}
+            if e["type"] == "way" and t.get("waterway") == "river" and t.get("name") in BIG and e.get("geometry"): seen[e["id"]] = [proj(g["lat"], g["lon"]) for g in e["geometry"] if g]
+    out = []
+    for p in seen.values():
+        q = simplify(p, 4); r = []; px = pz = 0
+        for x, z in q: X, Z = round(x * 10), round(z * 10); r += [X - px, Z - pz]; px, pz = X, Z
+        out.append(r)
+    return out
+
 def main():
     osm = load_osm(sys.argv[1]); T = json.load(open(os.path.join(DATA, "traffic.json")))
     lk = Counter((l["fr"], l["to"]) for l in T["lanes"])
@@ -153,7 +168,7 @@ def main():
             if deg[int(i)] >= 3 and int(i) not in jn: jn[int(i)] = nm(s)
     xy = []; px = pz = 0
     for x, z in nxy: X, Z = round(x * 10), round(z * 10); xy += [X - px, Z - pz]; px, pz = X, Z
-    out = dict(v=1, src="OpenStreetMap contributors (ODbL)", id=nids, xy=xy, nf=nf, jn=jn, names=names, e=E)
+    out = dict(v=1, src="OpenStreetMap contributors (ODbL)", id=nids, xy=xy, nf=nf, jn=jn, names=names, e=E, riv=rivers(sys.argv[1]))
     s = json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode(); z = zlib.compress(s, 9)
     open(os.path.join(DATA, "navroad.bin"), "wb").write(z)
     print("節点", len(nids), "区間", len(E), "名前", len(names), "交差点の名前", len(jn), "bytes", len(s), "→", len(z)); print(dict(st))

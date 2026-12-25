@@ -3284,9 +3284,15 @@
 "右": "right",
 "矢印 ON": "Arrows ON",
 "矢印 OFF": "Arrows OFF",
-"終了": "End"
+"終了": "End",
+"目的地の近くに着きました": "Arrived near the destination",
+"この先に車の道はありません": "No drivable road beyond here"
 },
 "patterns": [
+[
+"^車の道はここまで（目的地まで ([\\d.]+ k?m)）$",
+"Road ends here ($1 to destination)"
+],
 [
 "^あと ([\\d.]+ k?m)・約 (.+)$",
 "$1 left · about $2"
