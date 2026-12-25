@@ -105,7 +105,7 @@ const BusKit = (() => {
     if (crown) for (const f of [0.6]) { const ins = Math.min(X, Y) * (1 - f); R.push(ring(Math.max(ins, re), cz(f), 0, 1)); const m = 2 * crown * f / Math.min(X, Y); for (const q of R[R.length - 1]) { const n = q[1]; const l = Math.hypot(q[0][0], q[0][1]) || 1; n[0] = q[0][0] / l * m; n[1] = q[0][1] / l * m; n[2] = 1; const s = Math.hypot(n[0], n[1], n[2]); n[0] /= s; n[1] /= s; n[2] /= s; } }
     for (const f of K) { const a = f * Math.PI / 2; R.push(ring(re * (1 - Math.sin(a)), t / 2 - re * (1 - Math.cos(a)), Math.sin(a), Math.cos(a))); }
     for (const f of K) { const a = f * Math.PI / 2; R.push(ring(re * (1 - Math.cos(a)), -t / 2 + re * (1 - Math.sin(a)), Math.cos(a), -Math.sin(a))); }
-    const push = (q) => { P.push(q[0][0], q[0][1], q[0][2]); N.push(q[1][0], q[1][1], q[1][2]); U.push(q[0][0], q[0][1]); };
+    const push = (q) => { P.push(q[0][0], q[0][1], q[0][2]); N.push(q[1][0], q[1][1], q[1][2]); U.push(q[0][0], q[0][1] + t / 2 - Math.min(t / 2, q[0][2])); };
     const c0 = [[0, 0, crown ? cz(0) : t / 2], [0, 0, 1]], c1 = [[0, 0, -t / 2], [0, 0, -1]], n = R[0].length, last = R[R.length - 1];
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; push(c0); push(R[0][i]); push(R[0][j]); push(c1); push(last[j]); push(last[i]); for (let k = 0; k < R.length - 1; k++) { push(R[k][i]); push(R[k + 1][i]); push(R[k + 1][j]); push(R[k][i]); push(R[k + 1][j]); push(R[k][j]); } }
     g = { P, N, U }; RB.set(key, g); return g;
@@ -428,7 +428,7 @@ const BusKit = (() => {
   const MOQ = {
     ryobi: [256, 0.25, (g, w, h) => { const c = ["#7b3f33", "#b8683a", "#c39a4c", "#5b7a55", "#41618a", "#7f9fb3", "#94503e", "#474a66"]; g.fillStyle = "#4a3a38"; g.fillRect(0, 0, w, h); let y = 0, i = 0; while (y < h) { const t = [7, 5, 4, 6, 7, 4, 6, 5][i % 8]; g.fillStyle = c[(i * 5) % 8]; g.fillRect(0, y, w, t); g.fillStyle = "#17151a"; g.fillRect(0, y + t, w, 2); y += t + 2; i++; } weave(g, w, h, 0.10); }],
     uno: [256, 0.36, (g, w, h) => { g.fillStyle = "#3a8058"; g.fillRect(0, 0, w, h); for (let i = 0; i < 260; i++) { g.fillStyle = ["#3f8f66", "#256647", "#5aa57c"][i % 3]; g.fillRect(rnd() * w, rnd() * h, 5, 2); } weave(g, w, h, 0.10); }],
-    okaden: [256, 0.32, (g, w, h) => { g.fillStyle = "#23509c"; g.fillRect(0, 0, w, h); for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const v = (i * 7 + j * 11) % 9; if (v < 3) { g.fillStyle = ["#3f73bf", "#173a78", "#6d9ad4"][v]; g.fillRect(i * 16 + (j % 2) * 8, j * 16 + 3, 8, 8); } } weave(g, w, h, 0.10); }],
+    okaden: [256, 0.32, (g, w, h) => { g.fillStyle = "#23509c"; g.fillRect(0, 0, w, h); for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const v = Math.floor(rnd() * 8); if (v < 3) { g.fillStyle = ["#3f73bf", "#173a78", "#6d9ad4"][v]; g.fillRect(i * 16 + (j % 2) * 8, j * 16 + 3, 8, 8); } } weave(g, w, h, 0.10); }],
     chutetsu: [256, 0.28, (g, w, h) => { g.fillStyle = "#2b4f8f"; g.fillRect(0, 0, w, h); for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) { g.fillStyle = (i + j) % 3 ? "#3a62a6" : "#b8577a"; g.beginPath(); g.arc(i * 21.3 + (j % 2) * 10.6 + 6, j * 21.3 + 8, 2.6, 0, 7); g.fill(); } weave(g, w, h, 0.10); }],
   };
   function weave(g, w, h, a) { for (let y = 0; y < h; y += 2) { g.fillStyle = "rgba(0,0,0," + a * (y % 4 ? 0.6 : 1.2) + ")"; g.fillRect(0, y, w, 1); } for (let i = 0; i < w * h / 24; i++) { g.fillStyle = i % 2 ? "rgba(255,255,255,.05)" : "rgba(0,0,0,.07)"; g.fillRect(rnd() * w, rnd() * h, 2, 1); } }
