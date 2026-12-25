@@ -24580,7 +24580,7 @@ const Mirrors = (() => {
   // v338: 車のドアミラーの面にも、同じ後ろの景色を映す（運転席から見る時だけ）。左右の順は L, R
   let glassOn = null;
   function glass(rig, truck) {
-    const G = rig.mirG; if (!G || !rig.body) return;
+    const G = rig.mirG; if (!G || !rig.body || !M.L.done) return;   // 1 枚目の絵ができるまでは付けない（黒く見えるため）
     if (!rig.mirLive) rig.mirLive = G.map((p) => { const g = new THREE.PlaneGeometry(p[4], p[5]), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { let u = 1 - uv.getX(i); if (truck) u = 0.32 + u * 0.36; uv.setX(i, u); }
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ toneMapped: false, map: M[p[0] > 0 ? "L" : "R"].rt.texture })); m.position.set(p[0], p[1], p[2]); m.rotation.y = p[3]; m.name = "mirLive"; rig.body.add(m); return m; });
     if (glassOn !== rig.mirLive) { if (glassOn) for (const m of glassOn) m.visible = false; glassOn = rig.mirLive; }
@@ -24647,7 +24647,7 @@ const Mirrors = (() => {
       else if (!bus) { const mp = (Car.rig() && Car.rig().mirAt) || [0.98, 1.02, 0.55]; aim(M.L, C, Car.P, mp[0], mp[2], mp[1], 16, 2); aim(M.R, C, Car.P, -mp[0], mp[2], mp[1], 16, 2); const rc = Car.rig() && Car.rig().kit && Car.rig().kit.rearCam; if (rc) aim(M.C, C, Car.P, 0, rc[1], rc[0], 0, 3); else aim(M.C, C, Car.P, -0.1, -0.2, 1.28, 0, 1); }   // v338: 車内を作り込んだので、いちばん後ろの席の上から写す（前の席の背で後ろの車が隠れないように）
       for (const k of use) { renderer.setRenderTarget(M[k].rt); renderer.clear(); renderer.toneMappingExposure = -1; renderer.render(scene, M[k].cam); renderer.toneMappingExposure = 1; }
       renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = sm;
-      if (C.onDriverView) C.onDriverView(true);
+      M.L.done = true; if (C.onDriverView) C.onDriverView(true);
     }
     if (!bus && !bk) { const u = Car.rig(); if (u) glass(u, tr); }
     if (bus) return;    // バスは車体に固定した立体ミラーへ映す。
