@@ -3242,7 +3242,67 @@
 "（降車ボタン）次、止まります。": "(Stop button) Next stop requested.",
 "終点です。必ず停車します": "Terminus: always stop here",
 "降車ボタン: 押されていません": "Stop button: not pressed",
-"乗る人なし": "no one waiting"
+"乗る人なし": "no one waiting",
+"行き先を探す（例: 後楽園）": "Search places (e.g. Korakuen)",
+"行き先を探す": "Search places",
+"よく行く所": "Your places",
+"お気に入り": "Favorites",
+"最近の行き先": "Recent",
+"近くの駅・電停": "Nearby stations and tram stops",
+"道路の矢印": "Arrows on the ground",
+"出す": "On",
+"消す": "Off",
+"声の案内": "Voice guidance",
+"小さい地図の向き": "Small map direction",
+"進む向き": "Heading up",
+"北が上": "North up",
+"‹ 戻る": "‹ Back",
+"☆ お気に入りに入れる": "☆ Add to favorites",
+"★ お気に入り": "★ Favorite",
+"車で行く": "Go by car",
+"行き方を調べています": "Finding routes…",
+"はじめての時は、街の道を調べるので少しかかります": "The first search takes a little longer while the streets are checked",
+"もう一度調べる": "Search again",
+"いまの時刻で調べ直す": "Search again from now",
+"いちばん早い": "Fastest",
+"歩きが少ない": "Less walking",
+"安い": "Cheapest",
+"歩くだけ": "Walk only",
+"乗り換えなし": "No transfers",
+"この行き方で案内を始める": "Start guidance",
+"案内をやめる": "Stop guidance",
+"いまの行き方": "Current route",
+"いまの場所から調べ直す": "Search again from here",
+"曲がる所を見る": "See turns",
+"矢印": "Arrows",
+"声": "Voice",
+"左へ曲がる": "Turn left",
+"右へ曲がる": "Turn right",
+"ななめ左へ": "Bear left",
+"ななめ右へ": "Bear right",
+"来た方へ戻る": "Turn back",
+"横断歩道を渡る": "Cross at the crosswalk",
+"階段を上がる": "Go up the stairs",
+"階段を下りる": "Go down the stairs",
+"まっすぐ進みます": "Go straight",
+"道を調べています": "Finding the way",
+"調べ直しています": "Finding a new route",
+"そのまま少しお待ちください": "One moment",
+"歩くより早い電車・バスは、いまの時刻にはありません。": "No train, tram or bus is faster than walking right now.",
+"駅（東口の改札の外）": "Station (outside the east gates)",
+"ナビ [L]": "Navigation [L]",
+"地図を大きく": "Zoom in",
+"地図を小さく": "Zoom out",
+"案内をやめました。": "Guidance stopped.",
+"道から外れたので、案内し直します。": "You left the route. Finding a new one.",
+"降りた所から案内し直します。": "Continuing from where you got off.",
+"案内と違う乗り物です。次に止まる所で降りると、そこから案内し直します。": "This is not the vehicle on your route. Get off at the next stop and guidance will continue from there.",
+"道路の矢印を出しました。": "Ground arrows on.",
+"道路の矢印を消しました。": "Ground arrows off.",
+"乗り遅れたので、次の行き方に変えます。": "You missed it. Switching to the next route.",
+"この便には間に合わないので、次の行き方に変えます。": "You won't make this one. Switching to the next route.",
+"途中で降りたので、案内し直します。": "You got off early. Finding a new route.",
+"降りる所を過ぎたので、案内し直します。": "You passed your stop. Finding a new route."
 },
 "patterns": [
 [
@@ -5204,6 +5264,82 @@
 [
 "^枠の中へ（歩道側へ）寄せる: ([\\d.]+) m（歩道側へ寄せる: ([\\d.]+) m）$",
 "Move $1 m toward the curb into the box (move $2 m toward the curb)"
+],
+[
+"^(\\d\\d?:\\d\\d) 着$",
+"arrive $1"
+],
+[
+"^(\\d\\d?:\\d\\d)着$",
+"arr. $1"
+],
+[
+"^(\\d\\d?:\\d\\d)発$",
+"dep. $1"
+],
+[
+"^(\\d\\d?:\\d\\d) に出る時の行き方$",
+"Routes leaving at $1"
+],
+[
+"^(\\d\\d?:\\d\\d) ごろ着く$",
+"Arrive around $1"
+],
+[
+"^(\\d\\d?:\\d\\d) ごろ着く見込み$",
+"Arrive around $1"
+],
+[
+"^(\\d+)分・(\\d\\d?:\\d\\d) 着$",
+"$1 min · arrive $2"
+],
+[
+"^(.+) まで歩く$",
+"Walk to $1"
+],
+[
+"^(.+) へ案内中$",
+"Guiding to $1"
+],
+[
+"^(\\d+)分・(.+)$",
+"$1 min · $2"
+],
+[
+"^あと (.+)・(\\d+)分歩く$",
+"$1 left · $2 min walk"
+],
+[
+"^あと (\\d+)分$",
+"in $1 min"
+],
+[
+"^まもなく来ます$",
+"Arriving soon"
+],
+[
+"^ここで待ちます: (.+)$",
+"Wait here: $1"
+],
+[
+"^歩く道のり (.+)$",
+"Walking distance $1"
+],
+[
+"^(.+) (\\S+)行き$",
+"$1 for $2"
+],
+[
+"^途中の(停留所|駅) (\\d+)$",
+"$2 stops between"
+],
+[
+"^(.+) に着きました。$",
+"Arrived at $1."
+],
+[
+"^近くの(.+)$",
+"Nearby: $1"
 ]
 ]
 }
