@@ -51,11 +51,11 @@ def cluster(P, N, U, I, cell, dense=30):
     d = ((P[u] - c[g]) ** 2).sum(1); o = np.lexsort((d, g)); rep = np.zeros(n, int); rep[g[o][::-1]] = u[o][::-1]; R = rep[g][inv]; pp = np.round(P[R] * 1e4)
     ok = (pp[:, 0] != pp[:, 1]).any(1) & (pp[:, 1] != pp[:, 2]).any(1) & (pp[:, 0] != pp[:, 2]).any(1); R = R[ok]; R = R[np.unique(np.sort(R, 1), axis=0, return_index=True)[1]] if len(R) else R
     return np.concatenate([T[~big], R]).ravel()
-def boxify(P, N, U, I):
+def boxify(P, N, U, I, full):
     """角を丸めた箱のような細かいまとまり（12 面より多い）を、同じ大きさの箱 12 面に置きかえる"""
     C = comps(P, I); lo, hi = boxes(P, I, C); T = I.reshape(-1, 3); e = hi - lo; A = 2 * (e[:, 0] * e[:, 1] + e[:, 1] * e[:, 2] + e[:, 0] * e[:, 2]); X = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); a = np.linalg.norm(X, axis=1) / 2; S = np.bincount(C, a); cnt = np.bincount(C)
     ax_ = np.stack([e[:, 1] * e[:, 2], e[:, 0] * e[:, 2], e[:, 0] * e[:, 1]], 1); big_ = ax_.argmax(1); face = np.bincount(C, np.abs(X[np.arange(len(T)), big_[C]]) / 2) / np.maximum(2 * ax_.max(1), 1e-9)   # いちばん広い面が埋まっている割合。窓の穴がある壁は箱にしない
-    ok = (cnt > 16) & (S > .72 * A) & (S < 1.35 * A) & (face > .93); d1, d2 = U[T[:, 1]] - U[T[:, 0]], U[T[:, 2]] - U[T[:, 0]]; ua = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2; den = np.sqrt(np.bincount(C, ua) / np.maximum(S, 1e-9)); PP, NN, UU, II = [P], [N], [U], [T[~ok[C]].ravel()]; n = len(P)
+    ok = (cnt > 16) & (S > .72 * A) & (S < 1.35 * A) & (face > full); d1, d2 = U[T[:, 1]] - U[T[:, 0]], U[T[:, 2]] - U[T[:, 0]]; ua = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2; den = np.sqrt(np.bincount(C, ua) / np.maximum(S, 1e-9)); PP, NN, UU, II = [P], [N], [U], [T[~ok[C]].ravel()]; n = len(P)
     for c in np.where(ok)[0]:
         l, h, d = lo[c], hi[c], den[c]
         for ax in range(3):
@@ -74,7 +74,7 @@ def bleed(im):
 def material(g, mi, size, tiled):
     m = g.j['materials'][mi]; nm = m['name']; pb = m.get('pbrMetallicRoughness', {}); bt = pb.get('baseColorTexture'); et = m.get('emissiveTexture'); ef = m.get('emissiveFactor', [0, 0, 0]); am = m.get('alphaMode')
     fac = np.array(pb.get('baseColorFactor', [1, 1, 1, 1])[:3]) ** (1 / 2.2); st = m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1); glow = max(ef) * st > .15
-    if am == 'BLEND' and DARK.search(nm) and not CLEAR.search(nm): return {'kind': 'o', 'im': Image.new('RGB', (16, 16), (52, 62, 69)), 'glow': 0}
+    if am == 'BLEND' and DARK.search(nm) and not CLEAR.search(nm): return {'kind': 'o', 'im': Image.new('RGB', (16, 16), (52, 62, 69)), 'glow': 0, 'pane': 1}
     cut = am == 'MASK' or (am == 'BLEND' and bt is not None and re.search(r'Baluster|Net|noren|holo|Sign', nm)); clear = am == 'BLEND' and CLEAR.search(nm) is not None
     if bt is None and et is None: im = Image.new('RGB', (16, 16), tuple(int(255 * v) for v in (fac if max(fac) > .02 or not glow else np.array(ef) ** (1 / 2.2))))
     else:
@@ -172,14 +172,14 @@ def kit(job):
             P, N, U, I, F = np.concatenate(P), np.concatenate(N), np.concatenate(U), np.concatenate(I), np.concatenate(F); n0 = len(I) // 3; C = comps(P, I); a, b = boxes(P, I, C); s = (b - a).max(1)
             if m['kind'] in 'tu':   # くり返しの絵: まとまりごとに整数だけずらして、0 の近くへ
                 T = I.reshape(-1, 3); u, inv = np.unique(np.c_[I, np.repeat(C, 3)], axis=0, return_inverse=True); P, N, U = P[u[:, 0]], N[u[:, 0]], U[u[:, 0]].copy(); I = inv.ravel(); mn = np.full((C.max() + 1, 2), 1e9); np.minimum.at(mn, u[:, 1], U); U -= np.floor(mn)[u[:, 1]]
-            leaf = m['kind'] in 'cu' and C.max() > 30
+            leaf = m['kind'] in 'cu' and C.max() > 30; If = None
             if leaf: Ih = I
             else:
                 Ih = I.reshape(-1, 3)[s[C] > min(.02, .012 * big)].ravel(); Ih = Ih if len(Ih) else I; Ih = simp(P, N, U, Ih, 8, .0012 if big < 8 else .004)
                 cap = max(8, int(th * n0 / tot)) if o['hi'] else 1000 * n0 / tot if big < 6 else 1e9
                 if len(Ih) // 3 > cap: Ih = simp(P, N, U, Ih, int(max(12, cap)), max(.012, .004 * big) if big < 12 else .15)
-                if o['hi'] and big > 12 and m['kind'] == 't' and len(Ih) // 3 > 1.25 * cap: P, N, U, Ih = boxify(P, N, U, Ih)
-            S1.append([m, P, N, U, I, C, Ih, leaf])
+                if o['hi'] and big > 12 and m['kind'] == 't' and len(Ih) // 3 > 1.25 * cap: P, N, U, If = boxify(P, N, U, Ih, 0); P, N, U, Ih = boxify(P, N, U, Ih, .93)   # 遠く用は壁の穴も埋めた箱（粗くすると、穴のある壁は裂けて見える）
+            S1.append([m, P, N, U, I, C, Ih, leaf, If])
         def budget(L, n):   # 全部の材質のまとまりを大きい順に、合わせて n 三角形まで残す（同じ大きさの組は、残すか省くかをそろえる）
             Z = []
             for q, (P, I) in enumerate(L):
@@ -200,7 +200,9 @@ def kit(job):
                 if sum(len(r[6]) // 3 for r in sol) < 1.2 * o['hi']: break
             for r, I in zip(sol, budget([(r[1], r[6]) for r in sol], 1.2 * o['hi'])): r[6] = I
         goal = tl or max(24, min(400, int(min(T0, o['hi'] or 1000) * .2))); T1 = max(1, sum(len(r[6]) // 3 for r in sol)); lows = []
-        for m, P, N, U, I, C, Ih, leaf in sol: lows.append(simp(P, N, U, Ih, max(2, int(goal * len(Ih) / 3 / T1)), .02 * big + .01) if len(Ih) else Ih)
+        for m, P, N, U, I, C, Ih, leaf, If in sol:
+            if If is not None: Ih = If
+            lows.append(simp(P, N, U, Ih, max(2, int(goal * len(Ih) / 3 / T1)), .02 * big + .01) if len(Ih) else Ih)
         for f in (60, 40, 28, 20, 14, 10):
             if sum(len(I) // 3 for I in lows) < 1.3 * goal: break
             lows = [cluster(r[1], r[2], r[3], I, big / f, 16) for r, I in zip(sol, lows)]
@@ -225,9 +227,13 @@ def kit(job):
             if add and len(add) <= (24 if big < 6 else 60): lows[q] = np.concatenate([lows[q], *add]).astype(int)
         lows = {id(r): I for r, I in zip(sol, lows)}
         for r in S1:
-            m, P, N, U, I, C, Ih, leaf = r; Pl = P
+            m, P, N, U, I, C, Ih, leaf, _ = r; Pl = P
             if leaf: Il, Pl = leaves(P, N, U, I, C, max(int(goal * len(I) / 3 / T0), 60 if big < 3 else 220))
-            else: Il = lows[id(r)]
+            else:
+                Il = lows[id(r)]
+                if m.get('pane') and big > 12 and 'escalator' not in slug:   # 遠く用は壁が箱なので、窓ガラスを壁の前に出す。小さい窓も省かない
+                    Pl = P + N * .3; F_ = Ih.reshape(-1, 3); nv = N[F_].mean(1); F_ = F_[np.abs(nv[:, 1]) < .5]; ar = np.linalg.norm(np.cross(P[F_[:, 1]] - P[F_[:, 0]], P[F_[:, 2]] - P[F_[:, 0]]), axis=1); F_ = F_[ar > .15]
+                    if len(F_) <= 1600: Il = F_.ravel()
             for lod, ix, Q in (('hi', Ih, P), ('lo', Il, Pl)):
                 if len(ix): parts.append((m, lod, Q, N, U, ix))
             nh += len(Ih) // 3; nl += len(Il) // 3
