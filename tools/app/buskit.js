@@ -578,6 +578,6 @@ const BusKit = (() => {
       pbA += (((xo && X.pb) ? -0.55 : 0.3) - pbA) * 0.3; pb.rotation.x = pbA;
       const lab = xo ? (X.gear < 0 ? "R" : X.gear === 0 ? "N" : String(X.gear)) : gear, k2 = lab + "|" + Math.floor((odo || 0) / 100); if (k2 !== mk1) { mk1 = k2; const g = mc.getContext("2d"); g.fillStyle = "#0f1a14"; g.fillRect(0, 0, 160, 176); txt(g, lab, 80, 66, 86, gear === "R" ? "#ff9a5a" : "#a9f0b4"); txt(g, ((odo || 0) / 1000).toFixed(1) + " km", 80, 146, 26, "#cfe6d4"); mt.needsUpdate = true; } };
   }
-  return { OPS, opOf, layout, build, geos, warm, strapSet, mount, driveParts, windows, DRV, RIM, DOORS, CLU, GAUGE, drawDisp, material, L, wx, hw, C };
+  return { OPS, opOf, layout, build, geos, warm, strapSet, mount, driveParts, windows, DRV, RIM, DOORS, CLU, GAUGE, drawDisp, material, L, wx, hw, C, tools: { Bld, mtx, txt, rrect } };
 })();
 if (typeof window !== "undefined") window.__BusKit = BusKit;
