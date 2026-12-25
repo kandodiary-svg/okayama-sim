@@ -15206,6 +15206,7 @@ const RailCam = (() => {
     let back = d * cp, high = 2 + d * sp + ((!V.jr ? 9.7 : hs ? 12 : 9.4) - 2 - base * Math.tan(DEF.pitch)) * (1 - steep) * Math.min(1, cur.dist / DEF.dist);
     // 角度を下げて近寄せても、車体・パンタグラフの中に入らない高さ（屋根の下では need が LOW まで下げる）。路面電車は、最後尾より後ろなら低い所まで下げてよい
     { const min = V.jr ? 5.7 : 2.6 + 2.8 * (1 - sm(len, len + 4, back)); if(high < min) high += (min - high) * fol; }
+    const back0 = back;
     if(fol > 0){ const lead = Math.min(60, S.speed / 3.6 * 0.8), w = need(back, high, lead, hs);
       const h_ = dt || 0.016, k = 1 - Math.exp(-h_ * (w < low.h ? 5 : 1.6)); if(!low.on || Math.abs(S.pos - low.pos) > 60){ low.on = true; low.h = w; low.b = 0; } else if(low.full && w >= high) low.h = w; else low.h += (w - low.h) * k; low.pos = S.pos;
       const h1 = Math.min(low.h, high); let b = back;
@@ -15223,12 +15224,15 @@ const RailCam = (() => {
       camera.position.set(ox + (r.x - ox) * fol, q.y + (r.y - q.y) * fol + high, oz + (r.z - oz) * fol); }
     else camera.position.set(ox, q.y + high, oz);
     if(steep > 0) camera.position.add(_o.set(hp.x - q.x, hp.y - q.y, hp.z - q.z).multiplyScalar(steep));
-    if(fol < 1){ const c = camera.position; let g = NaN; try { g = Car.hAt(c.x, c.z, c.y); if(g !== g) g = Outer.h(c.x, c.z); } catch(e){} if(g + 1.5 > c.y) c.y = g + 1.5; }   // 回り込んだ先の地面より下に入らない
+    if(fol < 1){ const c = camera.position; let g = NaN; try { g = Car.hAt(c.x, c.z, c.y); if(g !== g) g = Outer.h(c.x, c.z); } catch(e){} 
+      const h_ = dt || 0.016, cov = fol > 0 && capOf(back0, low.b) < 99, w = g + 1.5 > c.y && !cov ? (g + 1.5 - c.y) * Math.min(1, (1 - fol) * 3) : 0;   // 回り込んだ先の地面より下に入らない（跨線橋の下では、橋の上の面を地面とみなさない）
+      lift += Math.max(-h_ * 6, Math.min(fol > 0 ? h_ * 6 : 99, w - lift)); c.y += lift; } else lift = 0;
     if(cp < 0.05) camera.up.set(t.x, 0, t.z);   // ほぼ真上: 進む向きを画面の上に
     camera.lookAt(tx, ty, tz);
   }
   // v329: 線路の上の空き。LOW = 低い時のカメラの高さ（レール面から。架線より下・車体の屋根より上）
   const LOW = 4.65, low = { on: false, h: 0, b: 0, pos: 0, full: false }, _o = new THREE.Vector3();
+  let lift = 0;
   function capAt(s, hs){ const a = pointAt(s - 1), b = pointAt(s + 1), L = Math.hypot(b.x - a.x, b.z - a.z) || 1; let c = 99;
     try { c = RailEnv.over((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, (b.x - a.x) / L, (b.z - a.z) / L); if(VEH().jr && JR.playerTun(s)) c = Math.min(c, hs ? 6.6 : 5.0); } catch(e){}
     return c; }
