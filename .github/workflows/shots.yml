@@ -1,0 +1,17 @@
+name: car interior lab shots
+on: { push: { branches: ["lab/car-interior"] } }
+permissions: { contents: write }
+concurrency: { group: carlab, cancel-in-progress: true }
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get install -y fonts-noto-cjk >/dev/null 2>&1 || true
+          npm i --no-save --silent puppeteer-core@23
+          node shoot.js
+      - run: |
+          mkdir pub && cp -r out/* pub/ && cd pub && git init -q -b lab/car-interior-out && git config user.name lab && git config user.email lab@users.noreply.github.com && git add -A && git commit -qm "[CF-Pages-Skip] lab shots" 
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" lab/car-interior-out

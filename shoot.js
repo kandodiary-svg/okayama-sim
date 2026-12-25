@@ -1,0 +1,8 @@
+const pp = require("puppeteer-core"), http = require("http"), fs = require("fs"), path = require("path");
+(async () => { fs.mkdirSync("out", { recursive: true }); const S = JSON.parse(fs.readFileSync("shots.json", "utf8"));
+  const srv = http.createServer((q, r) => { const f = path.join(process.cwd(), decodeURIComponent(q.url.split("?")[0])); fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { "content-type": f.endsWith(".html") ? "text/html" : f.endsWith(".js") ? "text/javascript" : "application/octet-stream" }); r.end(d); }); }).listen(8123);
+  const run = async (list, id) => { const b = await pp.launch({ executablePath: "/usr/bin/google-chrome", headless: "new", args: ["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--mute-audio"] }), log = [];
+    const p = await b.newPage(); p.on("console", (m) => log.push(m.text())); p.on("pageerror", (e) => log.push("ERR " + e.message)); await p.setViewport({ width: S.w || 960, height: S.h || 600 }); await p.goto("http://localhost:8123/lab.html", { waitUntil: "load" });
+    for (const s of list) { try { const t = Date.now(); const info = await p.evaluate((q) => window.shot(q), s); await p.screenshot({ path: "out/" + s.id + ".jpg", type: "jpeg", quality: 90 }); log.push(s.id + " " + (Date.now() - t) + "ms " + JSON.stringify(info)); } catch (e) { log.push("FAIL " + s.id + " " + e.message); } }
+    fs.writeFileSync("out/log" + id + ".txt", log.join("\n")); await b.close(); };
+  const n = 3, L = Array.from({ length: n }, () => []); S.shots.forEach((s, i) => L[i % n].push(s)); await Promise.all(L.map(run)); srv.close(); process.exit(0); })();

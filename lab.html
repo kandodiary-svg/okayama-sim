@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000}canvas{display:block}</style><body><script src="lib/three.js"></script>
+<script>
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }","float v90sh( float x ){ if( x <= 0.66 ) return x; float r = 0.975 - 0.66, t = ( x - 0.66 ) / r; return 0.66 + r * t * inversesqrt( 1.0 + t * t ); }\nvec3 CustomToneMapping( vec3 color ){ if( toneMappingExposure < 0.0 ) return color * -toneMappingExposure; color *= toneMappingExposure; float m = max( max( color.r, color.g ), color.b ); if( m <= 0.66 ) return color; return color * ( v90sh( m ) / m ); }");
+</script>
+<script>var OLD=(function(){ const s=new XMLHttpRequest(); s.open("GET","lib/old_vehicles.js",false); s.send(); return new Function(s.responseText+"\n;return Veh;")(); })();</script>
+<script src="lib/all.js"></script>
+<script>
+const W=innerWidth,H=innerHeight,r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(W,H); r.toneMapping=THREE.CustomToneMapping; document.body.appendChild(r.domElement);
+r.shadowMap.enabled=true; r.shadowMap.type=THREE.PCFSoftShadowMap;
+const sc=new THREE.Scene(), hemi=new THREE.HemisphereLight(0xd6e4f6,0xb0a690,0.78), sun=new THREE.DirectionalLight(0xfff1da,1.14); sc.add(hemi,sun,sun.target); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); { const c=sun.shadow.camera; c.left=-170;c.right=170;c.top=170;c.bottom=-170;c.near=50;c.far=2600; } sun.shadow.bias=-0.0005; sun.shadow.normalBias=0.35;
+const lam=(c)=>new THREE.MeshLambertMaterial({color:c}), box=(w,h,d,c,x,y,z)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),lam(c)); m.position.set(x,y,z); m.castShadow=m.receiveShadow=true; sc.add(m); return m; };
+const gr=new THREE.Mesh(new THREE.PlaneGeometry(600,600),lam(0x8d8a7e)); gr.rotation.x=-Math.PI/2; gr.receiveShadow=true; sc.add(gr);
+const rd=new THREE.Mesh(new THREE.PlaneGeometry(9,600),lam(0x55575a)); rd.rotation.x=-Math.PI/2; rd.position.set(-1.5,0.01,0); rd.receiveShadow=true; sc.add(rd);
+for(let z=-60;z<200;z+=10){ const l=new THREE.Mesh(new THREE.PlaneGeometry(0.15,5),lam(0xe6e6e0)); l.rotation.x=-Math.PI/2; l.position.set(-1.6,0.02,z); sc.add(l); } for(const x of [2.4,-5.6]){ const l=new THREE.Mesh(new THREE.PlaneGeometry(0.15,600),lam(0xe6e6e0)); l.rotation.x=-Math.PI/2; l.position.set(x,0.02,0); sc.add(l); }
+let sd=5; const rn=()=>(sd=(sd*16807)%2147483647)/2147483647; for(let i=0;i<34;i++){ const s=i%2?1:-1,h=5+rn()*14; box(9+rn()*4,h,9,[0xb9a893,0x9aa3a8,0xc4beb0,0x8f7f72][i%4],s>0?13+rn()*3:-17-rn()*3,h/2,-60+Math.floor(i/2)*12+12); }
+const cam=new THREE.PerspectiveCamera(60,W/H,0.08,900), cache={};
+const CK=window.__CarKit; CK.live.sun=sun; CK.live.clock=()=>"14:25"; CK.live.fuel=()=>0.62; let NG=0, TX=null; CK.live.night=()=>NG; CK.live.light=()=>NG; CK.live.taxi=()=>TX;
+const PRE={noon:[[-0.45,0.82,0.38],0xfff1da,1.14,0xd6e4f6,0xb0a690,0.78,0xa8c7e6,0],evening:[[-0.86,0.2,0.1],0xffac68,1.26,0xe2c8c0,0xa48468,0.80,0xe6b98f,0.35],night:[[-0.3,0.7,0.5],0x8da6d6,0.12,0x46587a,0x1c2028,0.40,0x121a2a,1],back:[[0.35,0.55,-0.7],0xfff1da,1.14,0xd6e4f6,0xb0a690,0.78,0xa8c7e6,0]};
+window.shot=(q)=>{ const p=PRE[q.env||"noon"]; const S=new THREE.Vector3(...p[0]).normalize(); sun.color.setHex(p[1]); sun.intensity=p[2]; hemi.color.setHex(p[3]); hemi.groundColor.setHex(p[4]); hemi.intensity=p[5]; sc.background=new THREE.Color(p[6]); NG=p[7]; TX=q.tx||null;
+  const V=q.old?OLD:Veh, k=(q.old?"o":"n")+q.t; if(V.setNight) V.setNight(NG); let t0=performance.now(); if(!cache[k]){ const h=V.hi(q.t,{color:new THREE.Color(q.c||0xe9eaec)}); sc.add(h); cache[k]=h; } const tb=performance.now()-t0; for(const i in cache) cache[i].visible=i===k; const h=cache[k],u=h.userData;
+  if(q.dome!==undefined&&u.kit) u.kit.dome=q.dome; u.setInside(!!q.inside); u.setSky(hemi.color); u.update(Object.assign({v:0,rpm:850,gear:"D",wheel:0,brk:0,thr:0,odo:23400},q.C||{}));
+  const e=q.eye==="drv"?[u.eye.x,u.eye.y,u.eye.z]:q.eye; let at=q.at; if(!at){ const yw=(q.yaw||0)*Math.PI/180, pt=(q.pitch===undefined?u.eye.pitch:q.pitch)*Math.PI/180; at=[e[0]+Math.sin(yw)*20,e[1]-Math.tan(pt)*20,e[2]+Math.cos(yw)*20]; }
+  cam.fov=q.fov||Math.max(62,Math.min(88,2*Math.atan(Math.tan(50*Math.PI/180)/cam.aspect)*180/Math.PI)); cam.near=q.near||0.08; cam.updateProjectionMatrix(); cam.position.set(...e); cam.lookAt(...at);
+  sun.target.position.set(0,0,30); sun.position.copy(sun.target.position).addScaledVector(S,1200); sun.target.updateMatrixWorld(); r.render(sc,cam); r.info.autoReset=true; r.render(sc,cam); const t1=performance.now(); r.render(sc,cam); const px=new Uint8Array(4); r.getContext().readPixels(0,0,1,1,6408,5121,px);
+  let n=0; h.traverse((o)=>{ if(o.isMesh) n++; }); return { build:Math.round(tb), calls:r.info.render.calls, tris:r.info.render.triangles, ms:Math.round(performance.now()-t1), meshes:n }; };
+</script>
