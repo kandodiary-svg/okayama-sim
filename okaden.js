@@ -7004,6 +7004,9 @@ const Nav = (() => {
       if(type) out.push({ a: k - 1, b: e, type, ang: tot, node: X.to[path[e - 1]], n0: n });
       k = e + 1;
     }
+    // 左へ曲がってすぐ右へ鋭く戻る、のような続きは、実際には 1 回の曲がり。全体の向きの変わりで 1 つの案内にする
+    for(let q = 0; q < out.length - 1; q++){ const t = out[q], u = out[q + 1]; if(t.ang === 180 || u.ang === 180 || t.ang * u.ang > 0 || Math.max(Math.abs(t.ang), Math.abs(u.ang)) < 124) continue; let l = 0; for(let i = t.b; i <= u.a; i++) l += X.len[path[i]]; if(l > 18) continue;
+      const w = wrapA(X.h0[path[u.b]] - X.h1[path[t.a]]) / D2R, at = Math.abs(w); if(at < 45 || at > 150) continue; out.splice(q, 2, { a: t.a, b: u.b, type: w > 0 ? (at >= 124 ? "sharpL" : "left") : at >= 124 ? "sharpR" : "right", ang: w, node: u.node, n0: t.n0 === undefined ? t.node : t.n0 }); q--; if(q < -1) q = -1; }
     return out;
   }
   /* 区間ごとに走る車線（X.lanes の番目。0 = いちばん右）。曲がる手前 260m（同じ道の間）は曲がる側へ寄せる */
@@ -7298,7 +7301,7 @@ const Nav = (() => {
   let acc = 0, uiAcc = 0, mapAcc = 0, warm = false, lastMode = "";
   function tick(dt){
     const on = carOn();
-    if(S.mode !== lastMode){ lastMode = S.mode; const nb = document.getElementById("nav-btn"); if(nb) nb.style.display = S.mode === "car" ? "" : "none"; }   // バスは専用の案内線があるので、ナビのボタンは出さない
+    if(S.mode !== lastMode){ lastMode = S.mode; const nb = document.getElementById("nav-btn"); if(nb) nb.style.display = S.mode === "car" ? "" : "none"; if(S.mode !== "car"){ ui.closeMap(); ui.closePanel(); } }   // バスは専用の案内線があるので、ナビのボタンは出さない
     if(!on){ if(st.target && S.mode !== "car"){ clear(); } Arrows.hide(); return; }
     if(!warm && Traffic.ready){ warm = true; setTimeout(() => NavRoad.load().then(() => { if(NavRoad.ready && !NavRoad.X.linked) NavRoad.relink(); junctions(); }), 400); }   // 道の地図（450KB）は、車で走る時だけ読む
     Arrows.update(dt);
@@ -7682,7 +7685,7 @@ const Nav = (() => {
     function cards(){ const c0 = S.clock || 0, n = alts.length; $("navmap-sd").textContent = n > 1 ? "行き方が " + n + " つあります" : "短さや広さで選んでも、ほぼ同じ行き方です";
       const avg = (R) => { let t = 0; for(let q = 0; q < 6; q++) t += etaFrom(R, 0, st.pace, q * 20); return t / 6; };      // 道を比べる時は、出発が何秒ずれても同じ答えになるよう、信号の待ちをならして見る
       const T = alts.map((R) => (R.path ? avg(R) : R.time) + R.legSL / 6), fast = T.indexOf(Math.min(...T)), near = alts.reduce((b, R, i) => R.total < alts[b].total - 30 ? i : b, 0);
-      $("navmap-r").innerHTML = alts.map((R, i) => { const tn = R.man.filter((m) => m.type !== "arrive" && !m.start).length, tag = i === 0 ? "おすすめ" + (n > 1 && fast !== 0 && T[0] > T[fast] + 45 ? "・広い道で曲がる所が少ない" : "") : i === near ? "距離が短い" : R.mode === "wide" ? "広い道が多い" : KIND[R.mode] || "別の道"; return '<button type="button" data-r="' + i + '" class="' + (i === sel ? "on" : "") + '"><span class="t">' + fmtMin(T[i]) + '</span><span class="k">' + tag + (n > 1 && i === fast && T[i] < Math.max(...T) - 45 && i !== 0 ? "・いちばん早い" : "") + '</span><span class="d">' + fmtD(R.total) + '</span><span class="v">' + esc((R.man[0] && R.man[0].start ? "最初にUターン。" : "") + (R.via && R.via.length ? R.via.join("、") + " を通る。" : "") + hhmm(c0 + T[i] + 30) + " 着、曲がる所 " + tn + "、信号 " + R.sig.length) + "</span></button>"; }).join("");
+      $("navmap-r").innerHTML = alts.map((R, i) => { const tn = R.man.filter((m) => m.type !== "arrive" && !m.start).length, tag = i === 0 ? "おすすめ" + (n > 1 && fast !== 0 && T[0] > T[fast] + 45 ? "・広い道で曲がる所が少ない" : "") : i === near ? "距離が短い" : R.mode === "wide" ? "広い道が多い" : "別の道"; return '<button type="button" data-r="' + i + '" class="' + (i === sel ? "on" : "") + '"><span class="t">' + fmtMin(T[i]) + '</span><span class="k">' + tag + (n > 1 && i === fast && T[i] < Math.max(...T) - 45 && i !== 0 ? "・いちばん早い" : "") + '</span><span class="d">' + fmtD(R.total) + '</span><span class="v">' + esc((R.man[0] && R.man[0].start ? "最初にUターン。" : "") + (R.via && R.via.length ? R.via.join("、") + " を通る。" : "") + hhmm(c0 + T[i] + 30) + " 着、曲がる所 " + tn + "、信号 " + R.sig.length) + "</span></button>"; }).join("");
       $("navmap-r").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { sel = +b.dataset.r; cards(); redraw(); })); }
     function go(){ if(!pick) return; const R = alts && alts[sel]; setTarget({ x: pick.x, z: pick.z, name: pick.name }, "user", { mode: R && R.mode ? R.mode : "std" }); closeMap(); }
     function mapBind(){
