@@ -9,7 +9,7 @@ const S={mode:"car",running:false,clock:43200}, Walk={active:false}, camera={pos
 const ServiceTimes={trips:(kind,key)=>timetable[key]||[]};
 const LIVERIES_7000=[{}], scene={add(){},remove(){}}, JR={MODELS:{}},VEHICLES={momo:{len:18},t3005:{len:12},t3007:{len:12}}, VEH=()=>VEHICLES.momo;
 const makeVehicle=k=>({userData:{len:VEHICLES[k]?.len||12},traverse(){}}), makeTram7000=()=>new THREE.Group();
-const Car={C:{active:false}},placeOn=()=>{},phaseState=()=>0;
+const Car={C:{active:false}},placeOn=()=>{},phaseState=()=>0,batchVeh=()=>{},ModelKit={host(){}};
 const PathPool={take:n=>new Float64Array(n)};
 `+cut('function mkPath(track){','function roadTurnPath(')+cut('function pathIdx(p, s){','/* 車体の配置（連接車・単車とも）')+cut('const Obs = (()=>{','/* ---------- 自動車（AI） ---------- */')+'\n globalThis.T=Trams;globalThis.G=RailGuard;globalThis.S_ = S;globalThis.Obs_=Obs;',ctx);
 const T=ctx.T;T.init(R);

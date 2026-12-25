@@ -4,6 +4,8 @@
 中心部（岡山駅〜表町〜岡山城の周り）は建物の外壁写真と車道・歩道の詳しいデータ（PLATEAU）があり、その外の建物は箱形（高さは実測・外壁は推定）です。
 路面電車（東山線・清輝橋線）・両備バス 西大寺線・車・ヘリコプター・JR（山陽新幹線は広島〜新神戸、在来線の広域モードあり）で街を動けます。車は山陽自動車道（県内の約 100km）も走れます。歩行者・自転車・周りの車・JR の列車も走ります。
 
+- **Windows 版**: [ダウンロード](https://github.com/kandodiary-svg/okayama-sim/releases/latest)・[遊び方の手引き](docs/WINDOWS.md)（インターネットにつながっていなくても遊べます。無料）
+- 自分で作った 3D モデル（Blender の GLB）を街に入れる: [3D モデルの手引き](docs/MODELS.md)。Windows 版の作り方と公開のしかた: [docs/RELEASE.md](docs/RELEASE.md)
 - 動かし方: `index.html` をブラウザで開く（同じ場所に `data/`・`audio/`・`sfx/` が必要）。GitHub Pages / Cloudflare Pages でそのまま公開できます
 - 基準時点・出典・推定している所の一覧は、画面のメニューの「このシミュレーターの基準時点・出典・推定している所」
 
@@ -36,6 +38,7 @@
 - 自動販売機・電柱の 3D モデル（`data/fgp/`）: Free Game 3D Assets（https://3d.freegameui.net/ ）の `model/town-vending-machine`・`model/japan-town-utility-pole-kit-astra-v001`（CC0 1.0）を `tools/pipeline/fgprops/bake.mjs` で軽量化
 - 信号機・歩行者信号・「止まれ」標識・郵便ポスト・駐輪中の自転車・駐輪ラックの 3D モデル（`data/fgp/street.*`・`st_*.jpg`）: Free Game 3D Assets の `tokyo-vehicle-signal-kit`・`japan-pedestrian-signal-kit`・`japan-road-sign-kit`・`town-street-post-box-kit`・`town-parked-bicycle-kit`・`japan-bicycle-parking-rack-kit`（CC0 1.0）を `tools/pipeline/fgprops/bake2.mjs` で軽量化。郵便ポスト・一時停止・駐輪場の場所（`data/streetprops.json`）は © OpenStreetMap contributors（ODbL）から `tools/pipeline/fgprops/street_osm.py` で作成
 - バス停の屋根（上屋）・ベンチの 3D モデル（`data/fgp/bstop.*`・`st_shelter*.jpg`・`st_bench*.jpg`・`st_bw*.jpg`）: Free Game 3D Assets の `town-bus-stop-kit`・`town-sidewalk-standalone-bench`（CC0 1.0）を `tools/pipeline/fgprops/bake3.mjs` で軽量化。屋根・ベンチのあるバス停（`tools/pipeline/fgprops/bstop_osm.json`）は © OpenStreetMap contributors（ODbL、2026年12月14日取得）から `bstop_osm.py` で作成し、置き場所（`data/busstopfurn.json`）は `bstop_place.js` で街を読み込んで推定
+- 街の置き物・小さな建物・駅の設備など（`data/tk/`、v325）: Free Game 3D Assets（https://3d.freegameui.net/ ）の 3D モデル 189 点（CC0 1.0）を `tools/pipeline/townkit/`（元の素材の一覧は `spec.py`）で軽量化
 - 人の 3D モデルと動き（`data/human/`）: 体・服・髪は MakeHuman（MPFB2 2.0、makehuman_system_assets と MakeHuman コミュニティの素材集 shirts01/pants01/skirts01/dress01/suits01/hair01/shoes01/glasses01、すべて CC0）、動きは Quaternius「Universal Animation Library」1・2（CC0）。`tools/pipeline/human/` で Blender（bpy）を使って作る（動きの移し替え・服の下の体を消す・2 段階の細かさ・絵の詰め合わせ）
 - 効果音（`sfx/`）: Freesound の CC0 素材
 - 「岡山で生活」（`tools/app/life.js`、v253〜）: 家の候補の町の位置は `data/poi.json`（町丁の代表点、© OpenStreetMap contributors, ODbL）。物件は架空で、家賃・築年はアットホームの岡山市北区の家賃相場（1K 平均 4.28 万円、2026年12月に確認）より安い古い部屋として決めた値。部屋の中と玄関はコードで作った形。店のレジの機械（`data/life/till.glb`）は 3DAssets.dev の CC0 素材（AI で作られたモデル。一覧は `data/life/SOURCES.md`）。コンビニの位置は `data/shopfronts.json`、スーパーの位置は `data/poi.json`。品物の値段・営業時間・ATM の手数料はシミュレーター用の目安。店の中（`tools/app/lifestore.js`）の品物と什器はすべてコードで作った形で、品物の名前は架空。並べ方と置く物（特売台・マルチ端末・中華まんのケースなど）は [Sakuragaoka Station](https://github.com/Kenton-GMI/sakuragaoka-station)（MIT License, © 2026 Sakuragaoka Station contributors）のコンビニを手本にした（コードは写していない）
@@ -45,4 +48,5 @@
 - 壁と屋上の設備の絵（`data/props_tex.jpg`）・屋根の瓦・スレート・金属の凹凸（`data/roof_tex.jpg`、v279）: `tools/blender/props.py`・`tools/blender/roofs.py` で Blender（Cycles）で作ったもの（外部の素材は使っていない）
 - 外壁の絵（`data/facades.jpg`・材質の別案 `data/facades_var.jpg`、v279）: `tools/blender/facades.py` で Blender（Cycles）で窓枠・窓台・サイディング・扉などを形で作り、正面から撮ったもの。別案の石・煉瓦・板・御影石・パネル・打ち放しの模様は、ユーザーが ChatGPT で作って渡した建物パック（okayama-city-building-variants-32、使用・改変・再配布自由、クレジット不要）の `source/*.jpg` を灰色にして使った
 - 窓の向こうの住まいの部屋 4 種（`data/rooms.jpg` の居間・寝室・台所・和室、v279）と、歩く人 10 人（`data/human/h_gp1`〜`h_gp10`、v279）: ユーザーが ChatGPT で作って渡したオリジナル生成の Blender データ（住まい 2 棟・歩く人パック v2。どちらも同梱の説明で CC0 相当、実在の人のスキャン・写真・有料素材なし）。部屋は `tools/blender/rooms.py`（RES_DIR）で焼き直し、人は `tools/pipeline/human/gpt_peds.py` で HumanKit の形式に変換（遠くの形は Blender で間引き）
+- 3D モデル（GLB）の読み込み: three.js r128 の `GLTFLoader`（MIT License。`vendor/GLTFLoader.r128.js`）。`vendor/three.r128.oka.js` は、three.js r128 に `tools/work/mkthree.js` で手を入れた版（同じ MIT License）
 - 3D 表示: three.js r128（MIT License。`vendor/three.r128.min.js` に同梱して読み込む。同梱ファイルが読めない時だけ cdnjs から読む）
