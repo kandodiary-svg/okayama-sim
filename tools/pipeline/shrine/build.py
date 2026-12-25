@@ -56,7 +56,7 @@ def loc(b, f):    # 升を、正面 f を +z とする座標へ。返り値 (r, 
 def roofing(b, pts, big):
     c = photo(pts); L = c.mean(); g_ = c[1] - (c[0] + c[2]) / 2; b_ = c[2] - c[0]
     if c[0] > c[2] + 26 and c[0] > c[1] + 14 and L > 80: return 'k', [.50, .30, .23]     # 赤い瓦
-    if g_ >= 7.5 and c[1] - c[0] >= 14 and L > 108: return 'c', [.35, .49, .435]                               # 緑青の銅板
+    if g_ >= 7.5 and c[1] - c[0] >= 14 and L > 108: return 'c', [.35, .43, .405]                               # 緑青の銅板
     if L > 178: return 'c', [.52, .55, .56]                                            # 明るい金属の屋根
     if b_ > 45 and L > 90: return 'c', [.30, .42, .58]                                 # 青い屋根
     k = .40 + .10 * h01('t', round(float(b['lo'][0]))); return 'k', [k * .97, k, k * 1.04]
@@ -96,7 +96,7 @@ def emit(i, k, F, s, sep=False):
     pts = [W2(x, z) for x in np.linspace(ax0 + .2 * w, ax1 - .2 * w, 6) for z in np.linspace(az0 + .2 * dd, az1 - .2 * dd, 6)]; m, c = roofing(b, pts, w * dd > 40)
     if fc.get('m') == 'h': m, c = 'c', [.33, .25, .19]
     elif fc.get('m') == 'k': m, c = 'k', [.44, .45, .47]
-    elif fc.get('m') == 'c': m, c = 'c', [.35, .49, .435]
+    elif fc.get('m') == 'c': m, c = 'c', [.35, .43, .405]
     _g = W2((ax0 + ax1) / 2, az1 + .8); b['gp'] = [round(float(_g[0]), 1), round(float(_g[1]), 1)]; b['gy'] = ht(*_g); b['gk'] = k
     a = min(w, dd); xs = dict(red=1) if red else {}; pl = 1 if h01('pl', i) < (.35 if s == 'j' else .7) else 0; o0 = len(P)
     if k in ('hall', 'honden') and a < 3.0 and w * dd < 11: k = 'hokora'
