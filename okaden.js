@@ -22459,6 +22459,25 @@ const SanyoRecording = (() => {
     });
   }
   const read = () => access("readonly", store => store.get("sanyo"));
+  // The optional bundled asset is enabled only in a build whose distributor has
+  // explicitly included the user's supplied source. User-selected audio wins.
+  const bundled = () => window.OKA_SANYO_BUNDLED === true;
+  async function load(context){
+    let file=null;
+    try{ file=await read(); }catch(e){}
+    if(file) try{ return await decode(context,file); }catch(e){}
+    if(!bundled()) return null;
+    try{
+      const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),3000);
+      try{
+        const response=await fetch("sfx/sanyo-platform-user.m4a",{signal:controller.signal});
+        if(!response.ok) return null;
+        const asset=await response.blob();
+        if(asset.size>20_000_000) return null;
+        return await decode(context,asset);
+      }finally{clearTimeout(timer);}
+    }catch(e){return null;}
+  }
   async function decode(context, file){
     const source = await context.decodeAudioData(await file.arrayBuffer());
     if(Math.abs(source.duration - 74.07) > 0.45) throw new Error("recording duration");
@@ -22493,9 +22512,9 @@ const SanyoRecording = (() => {
     if(!input || PAGE !== "menu") return;
     const update = file => {
       clear.hidden = !file;
-      status.textContent = file ? "参考音源を使用中" : "付属の合成音を使用中";
+      status.textContent = file ? "端末に保存した参考音源を使用中" : bundled() ? "添付参考音源を使用（本版に同梱）" : "付属の合成音を使用中";
     };
-    read().then(update).catch(() => { status.textContent = "このブラウザーでは音源を保存できません。"; });
+    read().then(update).catch(() => { status.textContent = bundled() ? "同梱の参考音源を使用（端末への保存は不可）" : "このブラウザーでは音源を保存できません。"; });
     input.onchange = async () => {
       const file = input.files[0];
       if(!file) return;
@@ -22518,7 +22537,7 @@ const SanyoRecording = (() => {
       catch(e){ status.textContent = "参考音源の削除に失敗しました。"; }
     };
   }
-  return {read,decode,setup};
+  return {read,decode,setup,load};
 })();
 SanyoRecording.setup();
 const Snd = (() => {
@@ -23659,17 +23678,26 @@ const Snd = (() => {
     if(cr) cr.g.gain.setTargetAtTime(inTaxi?Math.min(0.3,v/35):0,t,0.3);
   }
   /* v149: 駅の放送の音を 1 つ鳴らす。戻り値の set(音量, こもり) で距離に合わせて変え、stop(秒) で消す。読み込み前なら null */
-  let stCustom = null, stCustomRequested = false;
+  let stCustom = null, stCustomRequested = false, stCustomPending=false;
+  const stRecordedNames=new Set(["st_hs_dep_dn","st_hs_dep_up","st_hs_dep_b","st_hs_app"]);
+  const stOtherNames=STF.filter(k=>!stRecordedNames.has(k)),stFallbackNames=STF.filter(k=>stRecordedNames.has(k));
+  function stRecordingPending(name){return stCustomPending&&stRecordedNames.has(name);}
   function stWant(){
     if(!ctx) return;
-    want(...STF);
+    // While selecting the actual recording, never start the substitute melody;
+    // otherwise an approaching train may use the old sound and never retry.
+    want(...stOtherNames);
     if(!stCustomRequested){
-      stCustomRequested = true;
-      SanyoRecording.read().then(file => file ? SanyoRecording.decode(ctx,file) : null)
-        .then(clips => { stCustom = clips; }).catch(() => {});
+      stCustomRequested=true;stCustomPending=true;
+      let timer;
+      Promise.race([SanyoRecording.load(ctx),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),4500);})])
+        .then(clips=>{stCustom=clips;})
+        .catch(()=>{})
+        .finally(()=>{clearTimeout(timer);stCustomPending=false;
+          if(!stCustom)want(...stFallbackNames);});
     }
   }
-  const stBuffer = name => stCustom?.[name] || buf[name] || (name==="st_hs_dep_b" ? buf.st_hs_buzz : null);
+  const stBuffer = name => stRecordingPending(name) ? null : stCustom?.[name] || buf[name] || (name==="st_hs_dep_b" ? buf.st_hs_buzz : null);
   function stDur(name){ return stBuffer(name)?.duration || 0; }
   function stPlay(name, opt){
     opt = opt || {};
@@ -23687,7 +23715,7 @@ const Snd = (() => {
   }
   function pause(p){ try { if("speechSynthesis" in window){ if(p) speechSynthesis.pause(); else speechSynthesis.resume(); } } catch(e){}   // v97: 一時停止中は読み上げ（放送）も止める
     if(!ctx) return; try { if(p) ctx.suspend(); else ctx.resume(); } catch(e){} }
-  return {stWant, stPlay, stDur, rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkDoorShut, walkSound, walkRail, walkOutAnn, walkOutStop, jrFam, get voices(){ return WV; }, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, doorShut, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, trBell, wiper, get on(){ return on; }};
+  return {stWant, stPlay, stDur, stRecordingPending, rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkDoorShut, walkSound, walkRail, walkOutAnn, walkOutStop, jrFam, get voices(){ return WV; }, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, doorShut, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, trBell, wiper, get on(){ return on; }};
 })();
 
 /* 放送文は audio/ann.json（提供の書き起こしを整えた文面。広告は除外、運賃は改定があるため入れていない）。 */
@@ -26668,7 +26696,7 @@ const CabPA = (() => {
     run.time += dt;
     if(!run.started){
       const length = Snd.stDur(run.name);
-      if(!length && run.time < 0.8) return;
+      if(!length && run.time < (Snd.stRecordingPending(run.name)?5:0.8)) return;
       run.started = true;
       run.time = 0;
       run.length = run.hs ? (run.name==="st_hs_buzz" ? 2.5 : length) : 5.5;
@@ -37722,6 +37750,7 @@ const Walk=(()=>{
       const head=isHS(r.ln)?(nm||o.kind):(o.kind==="普通"?"普通":o.kind+(nm?" "+nm.replace(/^(特急|快速)\s*/,""):""));
       const dest=st.dest||o.dest||L.dest||"";
       return {head, dest:dest==="回送"?"":dest, num:ok?String(r.num||""):"", cars:r.cars||0, term}; }
+    if(L.westTrip && isHSLine(L))return {head:"新幹線",dest:L.dest||"",num:"",cars:L.cars?.length||0,term:st===L.stops.at(-1)};
     const k=(L.label||"").split(" ").slice(1).join(" ")||"普通";
     return {head:k, dest:L.dest||"", num:"", cars:0, term:false};
   }
@@ -37757,10 +37786,13 @@ const Walk=(()=>{
       if(!st || st.exit || st.virt || !st.entry){ if(L.pa){ paStopAll(L.pa); L.pa=null; } continue; }
       const key=L.index+"|"+Math.round(st.arc)+"|"+(L.jw?L.jw.k:L.label);
       if(!L.pa || L.pa.key!==key){ if(L.pa) for(const k in L.pa.h){ const h=L.pa.h[k]; if(h && h.s.loop) h.stop(0.3); } L.pa={key,f:{},h:{},at:{}}; }   // 鳴り終わる音（ホーム柵の合図など）は最後まで
-      const P=L.pa, hs=!!(L.jw && isHS(L.jw.run.ln)), ok=!!st.ok, aboard=!!(W.car && W.car.line===L);
+      const P=L.pa, hs=isHSLine(L)||!!L.src?.data?.highSpeed, ok=!!st.ok, aboard=!!(W.car && W.car.line===L);
       const hsStation=hs ? SanyoPlatform.station(st) : "";
       // 聞こえる大きさ: 乗っていれば扉が開いている間だけ（閉まっていればこもった小さな音）
       let g=paGain(L,st,p), muf=false;
+      // Station PA is local to the platform level; don't carry the melody
+      // loudly through the station concourse or a lower street.
+      if(hs&&!aboard)g*=bound(1-Math.max(0,Math.abs(p.y-st.entry.y)-2)/6,0,1);
       if(aboard){ g=L.doors>0.3?0.6:0.12; muf=L.doors<=0.3; } else if(W.car){ g*=0.3; muf=true; }
       const G=g*PA_G;
       for(const k in P.h){ const h=P.h[k]; if(!h) continue; if(h.done){ P.h[k]=null; continue; } h.set(G*(h.k||1),muf); }
@@ -37770,7 +37802,7 @@ const Walk=(()=>{
         // ---- 接近 ----
         const rem=st.arc-L.travel;
         const far=hs?(ok?2600:2000):ok?900:520;
-        if(!P.f.app && rem<far && rem>(hs?250:60) && g>0.03){
+        if(!P.f.app && rem<far && rem>(hs?250:60) && g>0.03 && !(hsStation&&Snd.stRecordingPending("st_hs_app"))){
           P.f.app=true; P.tApp=now; const n=nm();
           const where=n.num?n.num+"番のりばに、":"", cars=n.cars?"、"+n.cars+"両"+(hs?"編成":"")+"で":"";
           const what=n.term?"当駅止まりの、"+n.head+"が":n.head+(n.dest?"、"+n.dest+"行き":"")+"が";
@@ -37805,7 +37837,7 @@ const Walk=(()=>{
           const doorAt=Math.max(SanyoPlatform.doorTravel,closeStart(L));   // v250: 戸閉めの音を鳴らし始める時刻に合わせる
           const warningAt=doorAt+SanyoPlatform.warningLead;
           const speechAt=warningAt+SanyoPlatform.speechLead;
-          const mel=SanyoPlatform.departure(hsStation,L.jw.run.ln==="hs_e",n.num);
+          const mel=SanyoPlatform.departure(hsStation,L.jw?L.jw.run.ln==="hs_e":L.westDirection==="east",n.num);
           const buzz=mel==="st_hs_buzz";
           const length=buzz ? 2.5 : Snd.stDur(mel);
           const startAt=speechAt+length;
@@ -38696,6 +38728,7 @@ const Walk=(()=>{
     const dest=ordered.at(-1).name, km=WestWalk.current.path.len;
     const stops=ordered.map(st=>{const cen=reverse?km-st.cen:st.cen;return {...st,dest,cen,arc:cen+len/2};});
     for(const l of [...services])if(l.westTrip){
+      paStopAll(l.pa);
       RailGuard.remove(l);scene.remove(l.model);services.splice(services.indexOf(l),1);
       for(let k=riders.length-1;k>=0;k--)if(riders[k].car.line===l)riders.splice(k,1);
     }
