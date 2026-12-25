@@ -160,9 +160,9 @@ const Life = (() => {
   const homeOf = (id) => HOMES.find(h => h.id === id) || HOMES[0];
   /* v276: 家の建物（tools/blender/home_ext.py で作った外観）。町の中の空き地を探して建て、自分の部屋の扉の前を「家の入口」にする。
      2 階より上の部屋は、外階段（マンションは階段室の入口）の下が入口。持っていない家（m・t・b1・b2）は、今までどおり近くの建物の入口を使う */
-  const EXT_VER = "322";   // v315: 家の外観（GLB と AO）を作り直した版。古い物がキャッシュに残らないように
+  const EXT_VER = "335";   // v315: 家の外観（GLB と AO）を作り直した版。古い物がキャッシュに残らないように
   const HOME_EXT = { h6:{ m:"apt2", unit:101 }, h1:{ m:"apt2", unit:201 }, h3:{ m:"apt2", unit:102 }, h4:{ m:"apt2", unit:203 }, h2:{ m:"apt5", unit:302 }, h5:{ m:"nagaya", unit:2 }, b3:{ m:"house2", unit:1 } };
-  const EXT = {"apt2":{"col":[[-6.4,6.4,-3.6,2.2],[-6.35,-6.15,3.2,3.4],[-2.2,-2.0,3.2,3.4],[2.0,2.2,3.2,3.4],[7.75,7.95,3.2,3.4],[6.65,7.75,-1.4,2.3],[6.48,8.12,3.73,4.4]],"doors":[{"fl":0,"x":-5.35,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":101},{"fl":0,"x":-2.15,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":102},{"fl":0,"x":1.05,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":103},{"fl":0,"x":4.25,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":104},{"fl":1,"x":-5.35,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":201},{"fl":1,"x":-2.15,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":202},{"fl":1,"x":1.05,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":203},{"fl":1,"x":4.25,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":204}],"spots":[{"k":"stair","x":7.2,"z":-2.8,"yaw":0.0}],"park":[{"x":-4.25,"z":7.3,"yaw":3.14},{"x":-1.75,"z":7.3,"yaw":3.14}],"xmin":-7.0,"xmax":8.8,"zback":-4.7,"zfront":10.0,"zfront0":4.8},"apt5":{"col":[[-7.5,7.5,-4.6,3.8],[-7.5,-7.1,4.75,5.1],[-0.2,0.2,4.75,5.1],[7.1,7.5,4.75,5.1],[7.5,10.1,1.2,4.8]],"doors":[{"fl":0,"x":-6.2,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":101},{"fl":0,"x":-2.5,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":102},{"fl":0,"x":1.3,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":103},{"fl":0,"x":5.0,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":104},{"fl":1,"x":-6.2,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":201},{"fl":1,"x":-2.5,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":202},{"fl":1,"x":1.3,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":203},{"fl":1,"x":5.0,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":204},{"fl":2,"x":-6.2,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":301},{"fl":2,"x":-2.5,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":302},{"fl":2,"x":1.3,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":303},{"fl":2,"x":5.0,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":304},{"fl":3,"x":-6.2,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":401},{"fl":3,"x":-2.5,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":402},{"fl":3,"x":1.3,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":403},{"fl":3,"x":5.0,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":404},{"fl":4,"x":-6.2,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":501},{"fl":4,"x":-2.5,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":502},{"fl":4,"x":1.3,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":503},{"fl":4,"x":5.0,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":504}],"spots":[{"k":"entry","x":8.8,"z":5.7,"yaw":3.14}],"park":[{"x":-3.75,"z":8.3,"yaw":3.14}],"xmin":-8.1,"xmax":10.7,"zback":-6.0,"zfront":11.1,"zfront0":6.1},"nagaya":{"col":[[-7.2,7.2,-3.1,3.1]],"doors":[{"fl":0,"x":-5.5,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":1},{"fl":0,"x":-0.7,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":2},{"fl":0,"x":4.1,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":3}],"spots":[],"park":[{"x":0.0,"z":6.1,"yaw":1.57}],"xmin":-7.9,"xmax":7.9,"zback":-4.1,"zfront":8.5,"zfront0":4.3},"house2":{"col":[[-5.75,3.35,-4.4,2.9],[-2.7,-2.5,7.93,8.13],[-2.7,-2.5,4.67,4.87],[2.1,2.3,7.93,8.13],[2.1,2.3,4.67,4.87],[-5.8,-5.3,8.25,8.75]],"doors":[{"fl":0,"x":-3.95,"y":0.45,"z":3.9,"fz":2.95,"yaw":3.14,"unit":1}],"spots":[],"park":[{"x":-1.35,"z":6.3,"yaw":3.14},{"x":0.95,"z":6.3,"yaw":3.14}],"xmin":-6.35,"xmax":6.55,"zback":-5.2,"zfront":8.9,"zfront0":4.3}};
+  const EXT = {"apt2":{"col":[[-6.4,6.4,-3.6,2.2],[-6.35,-6.15,3.2,3.4],[-2.2,-2.0,3.2,3.4],[2.0,2.2,3.2,3.4],[7.75,7.95,3.2,3.4],[6.65,7.75,-1.4,2.3],[6.48,8.12,3.73,4.4],[3.1,6.1,5.0,5.65],[0.69,0.81,8.31,8.43,1]],"doors":[{"fl":0,"x":-5.35,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":101},{"fl":0,"x":-2.15,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":102},{"fl":0,"x":1.05,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":103},{"fl":0,"x":4.25,"y":0.4,"z":3.1,"fz":2.2,"yaw":3.14,"unit":104},{"fl":1,"x":-5.35,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":201},{"fl":1,"x":-2.15,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":202},{"fl":1,"x":1.05,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":203},{"fl":1,"x":4.25,"y":2.75,"z":2.8,"fz":2.2,"yaw":3.14,"unit":204}],"spots":[{"k":"stair","x":7.2,"z":-2.8,"yaw":0.0}],"park":[{"x":-4.25,"z":7.3,"yaw":3.14},{"x":-1.75,"z":7.3,"yaw":3.14}],"xmin":-7.0,"xmax":8.8,"zback":-4.7,"zfront":10.0,"zfront0":4.8},"apt5":{"col":[[-7.5,7.5,-4.6,3.8],[-7.5,-7.1,4.75,5.1],[-0.2,0.2,4.75,5.1],[7.1,7.5,4.75,5.1],[7.5,10.1,1.2,4.8],[5.11,8.07,6.2,6.85],[-6.46,-6.34,9.41,9.53,1]],"doors":[{"fl":0,"x":-6.2,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":101},{"fl":0,"x":-2.5,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":102},{"fl":0,"x":1.3,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":103},{"fl":0,"x":5.0,"y":0.2,"z":4.6,"fz":3.8,"yaw":3.14,"unit":104},{"fl":1,"x":-6.2,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":201},{"fl":1,"x":-2.5,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":202},{"fl":1,"x":1.3,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":203},{"fl":1,"x":5.0,"y":2.9,"z":4.6,"fz":3.8,"yaw":3.14,"unit":204},{"fl":2,"x":-6.2,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":301},{"fl":2,"x":-2.5,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":302},{"fl":2,"x":1.3,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":303},{"fl":2,"x":5.0,"y":5.8,"z":4.6,"fz":3.8,"yaw":3.14,"unit":304},{"fl":3,"x":-6.2,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":401},{"fl":3,"x":-2.5,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":402},{"fl":3,"x":1.3,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":403},{"fl":3,"x":5.0,"y":8.7,"z":4.6,"fz":3.8,"yaw":3.14,"unit":404},{"fl":4,"x":-6.2,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":501},{"fl":4,"x":-2.5,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":502},{"fl":4,"x":1.3,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":503},{"fl":4,"x":5.0,"y":11.6,"z":4.6,"fz":3.8,"yaw":3.14,"unit":504}],"spots":[{"k":"entry","x":8.8,"z":5.7,"yaw":3.14}],"park":[{"x":-3.75,"z":8.3,"yaw":3.14}],"xmin":-8.1,"xmax":10.7,"zback":-6.0,"zfront":11.1,"zfront0":6.1},"nagaya":{"col":[[-7.2,7.2,-3.1,3.1]],"doors":[{"fl":0,"x":-5.5,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":1},{"fl":0,"x":-0.7,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":2},{"fl":0,"x":4.1,"y":0.35,"z":4.0,"fz":3.1,"yaw":3.14,"unit":3}],"spots":[],"park":[{"x":0.0,"z":6.1,"yaw":1.57}],"xmin":-7.9,"xmax":7.9,"zback":-4.1,"zfront":8.5,"zfront0":4.3},"house2":{"col":[[-5.75,3.35,-4.4,2.9],[-2.7,-2.5,7.93,8.13],[-2.7,-2.5,4.67,4.87],[2.1,2.3,7.93,8.13],[2.1,2.3,4.67,4.87],[3.35,4.17,1.2,2.9,1],[3.62,5.18,-4.4,-3.6,1],[5.46,5.66,-4.6,4.2,1],[3.09,5.5,-4.6,-4.42,1],[-5.8,-5.3,8.25,8.75]],"doors":[{"fl":0,"x":-3.95,"y":0.45,"z":3.9,"fz":2.95,"yaw":3.14,"unit":1}],"spots":[],"park":[{"x":-1.35,"z":6.3,"yaw":3.14},{"x":0.95,"z":6.3,"yaw":3.14}],"xmin":-6.35,"xmax":6.55,"zback":-5.3,"zfront":8.9,"zfront0":4.3,"gpname":{"x":-5.55,"y":1.55,"z":8.574,"w":0.29,"h":0.097}}};
   const outYaw = (d) => d.yaw + (d.ext ? Math.PI / 2 : Math.PI);   // 家から出た時の向き（建物を建てた家は、壁ぞいに向く。後ろからの視点が建物の中に入らない）
   const L2W = (lot, lx, lz) => { const c = Math.cos(lot.th), s = Math.sin(lot.th); return { x:lot.x + lx * c + lz * s, z:lot.z - lx * s + lz * c }; };
   // 空き地: 建物・車道・線路にかからず、ほぼ平らで、正面（駐車場の側）が車道に面している所。近い順に探す（full: 駐車場ぶんも、だめなら建物だけ）
@@ -262,7 +262,7 @@ const Life = (() => {
     g.traverse(o => { if(o.isMesh) o.userData.out = true; }); g.visible = false; OUT_G.set(key, g); return g; }
   let extG = null, extKey = "", extCol = []; const EXT_AO = new Map();
   function extAo(m){ if(!EXT_AO.has(m)) EXT_AO.set(m, new Promise(res => new THREE.TextureLoader().load("data/life/home_" + m + "_ao.jpg?v=" + EXT_VER, t => { t.flipY = false; t.encoding = THREE.LinearEncoding; res(t); }, undefined, () => res(null)))); return EXT_AO.get(m); }
-  function extClear(){ if(extG && extG.parent) extG.parent.remove(extG); extG = null; extKey = "";
+  function extClear(){ if(extG && extG.parent) extG.parent.remove(extG); extG = null; extKey = ""; extObst = null; extObstLast = null;
     for(const b of extCol){ if(b.wc){ b.wc.y0 = b.wc.y1 = -1e9; } else if(b.car) Car.clearBlock(b.x, b.z, b.r); } extCol = []; }
   function extPlace(){ const X = home && HOME_EXT[home.id], lot = X && extLot(home); if(!X || !lot){ extClear(); return false; }
     const key = home.id + ":" + lot.x + ":" + lot.z + ":" + (P && P.name); if(extKey === key) return true; extClear(); extKey = key;
@@ -270,18 +270,47 @@ const Life = (() => {
     for(const q of I.col){ if(!lot.full && q[2] >= I.zfront0 - 0.05) continue;   // v315: 敷地が建物だけの時は、前の当たり（カーポートの柱・門柱）を付けない
       const p = L2W(lot, (q[0] + q[1]) / 2, (q[2] + q[3]) / 2), hl = (q[1] - q[0]) / 2, hw = (q[3] - q[2]) / 2;
       if(typeof WCol !== "undefined") extCol.push({ wc:WCol.add(p.x, p.z, c, -s, hl, hw, lot.y - 0.3, lot.y + 9, "lifehome") });
+      if(q[4]) continue;   // v335: 車の来ない所の物（裏・横の庭）は歩く当たりだけ
       const thin = hl < 0.4 || hw < 0.4; if(thin && hl * hw * 4 < 0.2) continue;   // v315: 細い柱は車の升目（約 1 m）より細いので、車の当たりは付けない（駐車の位置をふさがないように）
       const pts = (h) => { if(h < 0.4) return [0]; if(!thin){ const o = []; for(let a = -h + 0.4; a <= h - 0.4; a += 1.2) o.push(a); return o; }
         const n = Math.max(1, Math.ceil(2 * h / 0.9)); return Array.from({ length:n }, (_, i) => -h + (i + 0.5) * 2 * h / n); };   // 細長い物は端から端まで等しく
       const As = pts(hl), Bs = pts(hw);
       const r = thin ? 0 : 0.6;   // v315: 郵便受け・門柱のような細長い物も、真ん中の列だけ車の当たりにする
       for(const a of As) for(const b of Bs){ const x = p.x + a * c + b * s, z = p.z - a * s + b * c; Car.addBlock(x, z, r, lot.y - 0.5, lot.y + 9); extCol.push({ car:true, x, z, r }); } }
+    extObst = { lot, boxes:I.col.filter(q => q[4] && (lot.full || q[2] < I.zfront0 - 0.05)) }; extObstHook();   // v335: 升目の車の当たりを付けない物は、自分の車だけ長方形で調べる
     const g = new THREE.Group(); g.name = "lifeHomeExt"; g.position.set(lot.x, lot.y, lot.z); g.rotation.y = lot.th; scene.add(g); extG = g;
-    extAo(X.m).then(ao => glb("home_" + X.m, { ao, v:EXT_VER }).then(src => { if(!src || extG !== g) return; const c = src.clone(true); c.traverse(o => { if(!lot.full && /^FRONT/.test(o.name)) o.visible = false; if(o.isMesh && o.material && LEAF_DEPTH.has(o.material)) o.customDepthMaterial = LEAF_DEPTH.get(o.material); }); g.add(c); extNight(true); }));   // v315: 駐車場ぶんの敷地が無い時は、前の小物（カーポート・門柱）を置かない
+    extAo(X.m).then(ao => glb("home_" + X.m, { ao, v:EXT_VER }).then(src => { if(!src || extG !== g) return; const c = src.clone(true); extFull = !!lot.full; extGomiV = -1; c.traverse(o => { if(!lot.full && /^FRONT/.test(o.name)) o.visible = false; if(/GBN?_/.test(o.name)) o.visible = false; if(o.isMesh && o.material && LEAF_DEPTH.has(o.material)) o.customDepthMaterial = LEAF_DEPTH.get(o.material); }); g.add(c); extNight(true); }));   // v315: 駐車場ぶんの敷地が無い時は、前の小物（カーポート・門柱）を置かない
     const dd = I.doors.find(d => d.unit === X.unit) || I.doors[0];   // 表札: 自分の部屋の扉の横
     if(P && P.name){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.09), new THREE.MeshBasicMaterial({ map:nameTex(P.name) })); pl.position.set(dd.x + 0.6, dd.y + 1.5, dd.fz + 0.08); g.add(pl); }
+    const gp = I.gpname; if(gp && lot.full && P && P.name){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(gp.w, gp.h), new THREE.MeshBasicMaterial({ map:nameTex(P.name) })); pl.position.set(gp.x, gp.y, gp.z); g.add(pl); }   // v335: 一戸建ての門柱の表札
     return true; }
-  let extNightV = -1;
+  let extNightV = -1, extGomiV = -1, extFull = false, extObst = null, extObstLast = null;
+  // v335: 家の敷地の塀・物置・給湯器は 1 m の升目の車の当たりを付けない（歩く通り道をふさぐので）。代わりに自分の車の車体の範囲を、その箱と比べて止める
+  function extObstHook(){ if(!Car.C || Car.C._lifeObst) return; const base = Car.C.obst; Car.C._lifeObst = true;
+    Car.C.obst = (x, z, fx, fz, dir) => (base && base(x, z, fx, fz, dir)) || extObstHit(x, z, fx, fz, dir); }
+  function extObstHit(x, z, fx, fz, dir){ const O = extObst; if(!O || !O.boxes.length || !extG) return null; const L = O.lot, C = Car.C;
+    if(Math.hypot(x - L.x, z - L.z) > 40 || Math.abs((C.h ?? L.y) - L.y) > 2.5) return null;
+    const cs = (Car.P && Car.P.corners) || [[2.2, 0.85], [-2.2, -0.85]]; let u0 = 1e9, u1 = -1e9, wm = 0;
+    for(const [u, w] of cs){ u0 = Math.min(u0, u); u1 = Math.max(u1, u); wm = Math.max(wm, Math.abs(w)); }
+    const c = Math.cos(L.th), s = Math.sin(L.th), hu = (u1 - u0) / 2, uc = (u0 + u1) / 2;
+    // 車体の長方形（向き gx, gz）と箱の、重なりの深さ（分離軸）。離れていれば 0
+    const pen = (px, pz, gx, gz) => { const fl = [gx * c - gz * s, gx * s + gz * c], sl = [fl[1], -fl[0]], AX = [[1, 0], [0, 1], fl, sl];   // 敷地の座標での前と横の向き
+      const dx = px + gx * uc - L.x, dz = pz + gz * uc - L.z, cx = dx * c - dz * s, cz = dx * s + dz * c; let worst = 0;
+      for(const q of O.boxes){ const bx = (q[0] + q[1]) / 2, bz = (q[2] + q[3]) / 2, ex = (q[1] - q[0]) / 2, ez = (q[3] - q[2]) / 2; let m = 1e9;
+        for(const a of AX){ const r = hu * Math.abs(fl[0] * a[0] + fl[1] * a[1]) + wm * Math.abs(sl[0] * a[0] + sl[1] * a[1]) + ex * Math.abs(a[0]) + ez * Math.abs(a[1]);
+          const o = r - Math.abs((cx - bx) * a[0] + (cz - bz) * a[1]); if(o < m) m = o; if(m <= 0) break; }
+        if(m > worst) worst = m; }
+      return worst; };
+    // 今の位置と向き（前に通した向き）から、動いた先まで 0.1 m ごとに調べる（速くても突き抜けない）。
+    // 通すのは、どこも重ならない（2 mm まで）か、今よりはっきり浅くなる動きだけ（ゆるみを積み重ねない。めり込んでいても抜ける向きには動ける）
+    const ox = Number.isFinite(C.x) ? C.x : x, oz = Number.isFinite(C.z) ? C.z : z, d = Math.hypot(x - ox, z - oz);
+    const last = extObstLast && Math.hypot(extObstLast.x - ox, extObstLast.z - oz) < 0.5 ? extObstLast : null;
+    const p0 = pen(ox, oz, last ? last.fx : fx, last ? last.fz : fz), n = d > 3 ? 1 : Math.max(1, Math.ceil(d / 0.1));
+    for(let i = 1; i <= n; i++){ const t = i / n, p = pen(ox + (x - ox) * t, oz + (z - oz) * t, fx, fz); if(p > 0.002 && p > p0 - 0.002) return "塀や物置"; }
+    extObstLast = { x, z, fx, fz }; return null; }
+  // v335: ごみ置き場のカラスよけネットとごみ袋は、燃えるごみの日（月・木）の朝 5:30〜9:30 だけ出す
+  function extGomi(){ if(!extG) return; const t = tod(), wd = wdOf(dayIdx()), v = extFull && (wd === 1 || wd === 4) && t >= 5.5 * 3600 && t < 9.5 * 3600 ? 1 : 0; if(v === extGomiV) return; extGomiV = v;
+    extG.traverse(o => { if(/GBN?_/.test(o.name)) o.visible = !!v; }); }
   function extNight(force){ if(!extG) return; const hr = viewHour(), n = hr < 5.5 || hr >= 17.5 ? 1 : 0; if(!force && n === extNightV) return; extNightV = n;
     extG.traverse(o => { const m = o.material; if(!m || !m.emissive) return; if(m.name === "win"){ m.emissive.setHex(n ? 0x6a5132 : 0x000000); } else if(m.name === "doorlamp"){ m.emissive.setHex(n ? 0xffe2a0 : 0x000000); m.emissiveIntensity = 1; } }); }
 
@@ -2477,7 +2506,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     else if(mode === "drive"){ driveTick(dt); navTick(dt); }
     else {
       const w = Walk.where, p = el("life-prompt") || (() => { const e = document.createElement("div"); e.id = "life-prompt"; e.hidden = true; e.addEventListener("click", () => promptGo()); document.body.appendChild(e); return e; })();
-      shopScanT += dt; if(shopScanT > 0.4){ shopScanT = 0; shopScan(); spotScan(); carMesh(); extNight(false); }
+      shopScanT += dt; if(shopScanT > 0.4){ shopScanT = 0; shopScan(); spotScan(); carMesh(); extNight(false); extGomi(); }
       stuckTick(dt);
       navTick(dt); if(extG && !extG.visible) extG.visible = true;
       if(d1On()){ d1T += dt; if(d1T > 0.2){ d1T = 0; if(w && door && P.d1.from === "eki" && !P.d1.done.arrive && Math.hypot(w.x - door.x, w.z - door.z) < 12) d1("arrive"); d1Render(false); } }
