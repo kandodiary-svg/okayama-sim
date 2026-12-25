@@ -58,10 +58,20 @@ function start() {
     }
     guard.install(manifest, log);
     ipc();
+    if (!behind) archNote();
     openSplash();
     openGame();
     if (settings.v.updateCheck) setTimeout(() => updates.check(), 15000);
   });
+
+  /* ARM のパソコンでは x64 版も動くが、変換しながらなので遅い。気づけるよう、ARM 用の案内を出す */
+  function archNote() {
+    if (!app.runningUnderARM64Translation || !settings.v.archNote) return;
+    log.info('x64 build on an ARM64 PC');
+    const r = dialog.showMessageBoxSync({ type: 'info', title: TITLE, message: 'このパソコンには、もっと速く動く「ARM 用」があります', detail: 'いま入っているのは、ほかの種類のパソコン用（x64 版）です。このままでも遊べますが、変換しながら動くので重くなります。\n\nダウンロードのページの「ARM のパソコン用」を、そのまま上から入れてください。セーブデータは残ります。', buttons: ['ダウンロードのページを開く', 'このまま遊ぶ', '次から出さない'], defaultId: 0, cancelId: 1, noLink: true });
+    if (r === 0) shell.openExternal('https://okayama-sim.pages.dev/data/windows/');
+    if (r === 2) settings.set({ archNote: false });
+  }
 
   function openSplash() {
     splash = new BrowserWindow({ width: 640, height: 360, frame: false, resizable: false, movable: true, show: false, center: true, skipTaskbar: true, title: TITLE, backgroundColor: '#10201c', webPreferences: secure({ preload: undefined }) });

@@ -38,7 +38,7 @@ function html(repo, here) {
     ['車両・音・時刻表・そのほか', `<ul>${list}</ul>`],
     ['JR 在来線（広域）・新幹線の延長', markdown(read('JR_WEST.md').split('\n').filter((l) => /^- (鉄道データ|地形)/.test(l)).join('\n') + '\n' + read('SHINKANSEN_EXTENSION.md').split('\n').filter((l) => /^- (延伸部分|地形と)/.test(l)).join('\n'))],
     ['生活モードの 3D モデル', markdown(read('data/life/SOURCES.md').split('\n').slice(1).join('\n'))],
-    ['生活モードの BGM', '<p>Windows 版の 2 曲（昼・夕方から夜）は、このゲームのために計算で作ったオリジナルです（desktop/scripts/bgm.js）。録音は使っていません。</p>'],
+    ['生活モードの BGM', '<p>2 曲（昼・夕方から夜）は、このゲームの作者が Suno で作った曲です。作者が利用の許諾を得て収録しています。</p>'],
     ['バスの上級者モードの音', markdown(read('sfx/CREDITS_bx.md').split('\n').slice(1).join('\n'))],
     ['駅の部品と質感', markdown(read('textures/pbr/NOTICE.md').split('\n').slice(1).join('\n'))],
     ['書体（DotGothic16）', `<pre>${esc(read('fonts/OFL-DotGothic16.txt'))}</pre>`],

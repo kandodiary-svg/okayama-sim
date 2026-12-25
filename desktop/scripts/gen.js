@@ -60,9 +60,6 @@ for (const f of ['i18n_en.js', 'menu_bg.jpg', 'LICENSE']) fs.copyFileSync(path.j
      走行音・轟音 = 同じ場面用の CC0 の録音（v39 の物）、到着のチャイム = scripts/chime.js で作るオリジナル */
   let js = read('okaden.js');
   js = once(js, '"sfx/hs_u_cruise.wav"', '"sfx/hs_cruise.wav"'); js = once(js, '"sfx/hs_u_roar.wav"', '"sfx/hs_roar.wav"'); js = once(js, '"sfx/hs_u_chime.mp3"', '"desktop/hs_chime.wav"');
-  /* 生活モードの BGM 2 曲（audio/life/*.mp3）は、出どころの記録が無いので収録せず、scripts/bgm.js で作るオリジナルの曲で代える。確かめられたら、この 2 行と electron-builder.config.js・licenses.js の指定を外す */
-  js = once(js, '"audio/life/cozy-game-loop.mp3"', '"desktop/bgm_day.wav"'); js = once(js, '"audio/life/evening-regional-city.mp3"', '"desktop/bgm_evening.wav"');
-  { const bgm = require('./bgm'); fs.writeFileSync(path.join(OUT, 'desktop', 'bgm_day.wav'), bgm.day()); fs.writeFileSync(path.join(OUT, 'desktop', 'bgm_evening.wav'), bgm.evening()); }
   fs.writeFileSync(path.join(OUT, 'okaden.js'), js);
   fs.writeFileSync(path.join(OUT, 'desktop', 'hs_chime.wav'), require('./chime').wav());
 }
