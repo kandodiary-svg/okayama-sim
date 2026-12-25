@@ -1,0 +1,2 @@
+// 両方の計算を合わせ、もういらない物を落とす
+(()=>{const G=WN._.G,U=WN._,L=JSON.parse(require0("/home/claude/h/gpall.json"));const keep=[];const E0=G.E.length;for(const e of L){const [a,b,p,len,s]=e;const D=drive(U.spreadSteps([{v:a,cost:0,pts:[]}],(s*2+260)/1.28),2000).v.D;if(D[b]*1.28<s*2+260)continue;const q=U.addEdge(a,b,p,0);G.cost[q]*=1.12;keep.push([a,b,p])}globalThis.EXT=keep;return keep.length+" of "+L.length})()

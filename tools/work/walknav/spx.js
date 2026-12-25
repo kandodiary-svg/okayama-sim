@@ -1,0 +1,1 @@
+(()=>{const o={};const r=p=>p.map(q=>q.map(v=>+v.toFixed(2)));for(const s of WN._.SP)if(!s.ext&&s.v===undefined&&s.snaps&&s.snaps.length&&s.snaps[0].e!==undefined)o[s.key]=s.snaps.map(q=>r(q.pts));return JSON.stringify(o)})()
