@@ -554,7 +554,7 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
 .mn-brand span{ font-size:14px; color:var(--navy-sub); }
 .mn-lead{ flex:1; margin:0; font-size:13px; color:var(--navy-sub); }
 .mn-info{ display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border:1px solid var(--navy-line); border-radius:999px; background:transparent; color:var(--navy-ink); font-size:13px; cursor:pointer; white-space:nowrap; }
-.mn-info .s{ display:none; }
+.mn-info .s{ display:none; } a.mn-info{ text-decoration:none; } a.mn-info[hidden]{ display:none; }
 .mn-lang{ font-weight:700; letter-spacing:.02em; }   /* v222: 言語の切り替え（English ⇄ 日本語） */
 /* v222 英語表示: 英語は日本語より横に長いので、1 文字ぶんの幅のボタンと路線名の欄を広げる */
 html[lang=en] .iconbtn{ width:auto; min-width:38px; padding:0 8px; white-space:nowrap; } html[lang=en] .chip .rname{ min-width:min(11em, 34vw); }
@@ -823,6 +823,7 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
       <div class="mn-brand"><b>OKADEN</b><span>岡山シミュレーター</span></div>
       <p class="mn-lead">PLATEAU・OpenStreetMap・国土地理院のデータで再現した岡山の街を、運転できます。</p>
       <button type="button" id="src-btn" class="mn-info"><span class="l">出典・基準時点・推定について</span><span class="s">出典</span><i>ⓘ</i></button>
+      <a id="win-btn" class="mn-info" href="data/windows/index.html" hidden><span class="l">Windows 版をダウンロード</span><span class="s">Windows 版</span></a>
       <button type="button" id="lang-btn" class="mn-info mn-lang" data-noi18n aria-label="Language"><span lang="en">English</span></button>
       <script>(function(){ var b=document.getElementById("lang-btn"), en=window.OKA_LANG==="en", t=b.firstChild;
         t.textContent=en?"日本語":"English"; t.lang=en?"ja":"en";
@@ -1353,7 +1354,8 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
   </div>
 </div>
 
-<script src="vendor/three.r128.min.js"></script>
+<script src="vendor/three.r128.oka.js"></script>
+<script>window.THREE||document.write('<script src="vendor/three.r128.min.js"><\/script>')</script>
 <script>window.THREE||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>')</script>
 <script>window.THREE||window.OkadenBoot.fail("3D の部品（three.js）を読み込めませんでした。インターネットの接続を確認してください。",null,true)</script>
 
@@ -1716,5 +1718,5 @@ html body.life-indoor .locchip{ display:none!important; }
 @media (prefers-reduced-motion:reduce){ html body #life-toast, html body #life-fade{ transition:none; } }
 </style>
 <script>window.OKA_PAGE="menu";</script>
-<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=c17ff8566e"><\/script>')</script>
-<script src="okaden.js?v=341096d388"></script>
+<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=faff956043"><\/script>')</script>
+<script src="okaden.js?v=43d8e0ae53"></script>
