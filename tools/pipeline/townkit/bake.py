@@ -214,8 +214,8 @@ def main():
             H = pack(L, W, pad); A = Image.new('RGB' if ext == 'jpg' else 'RGBA', (W, H), (128, 128, 128) if ext == 'jpg' else (70, 95, 50, 0)); size[k] = (W, H)
             for i, t in enumerate(L):
                 a = np.asarray(t['im']); a = np.pad(a, ((pad, pad), (pad, pad), (0, 0)), 'edge' if k in 'oc' else 'wrap'); A.paste(Image.fromarray(a), (t['xy'][0] - pad, t['xy'][1] - pad)); t['i'] = i
-            for s, suf in ((1, ''), (2, '_s')):
-                f = f'{OUT}/{pk.lower()}_{k}{suf}.{ext}'; X = A if s == 1 else A.resize((W // 2, H // 2), Image.LANCZOS); X.save(f, quality=84) if ext == 'jpg' else X.save(f, quality=84, alpha_quality=90, method=5); print(f, X.size, len(L), '枚', os.path.getsize(f) // 1024, 'KB')
+            for s, suf in (({'A': 4 / 3, 'B': 2}.get(pk, 1), ''), (2, '_s')):   # PC でも GPU のメモリを食わないよう、A は 3/4・B は半分
+                f = f'{OUT}/{pk.lower()}_{k}{suf}.{ext}'; X = A if s == 1 else A.resize((round(W / s), round(H / s)), Image.LANCZOS); X.save(f, quality=84) if ext == 'jpg' else X.save(f, quality=84, alpha_quality=90, method=5); print(f, X.size, len(L), '枚', os.path.getsize(f) // 1024, 'KB')
         rect = {k: [[t['xy'][0] / size[k][0], t['xy'][1] / size[k][1], t['im'].width / size[k][0], t['im'].height / size[k][1]] for t in sorted([t for t in tiles.values() if t['k'] == k], key=lambda t: t['i'])] for k in 'tu' if k in size}
         for slug, _, out in K:
             for name, pr, ext, n in out:
