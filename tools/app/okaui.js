@@ -5,7 +5,7 @@
    ・life.js の作りには手を入れず、id で外から見る（別の作業が機能を足しても見た目がそろうように） */
 (function(){
   "use strict";
-  const PHONE = ["phone", "furn", "car", "house", "work", "nav", "shops"];   // v276: ナビの行き先選びもスマホのアプリ
+  const PHONE = ["phone", "furn", "car", "house", "work", "nav", "shops", "warp"];   // v276: ナビの行き先選びもスマホのアプリ
   const qs = new URLSearchParams(location.search);
   const isLife = qs.has("life");
   const $ = (i) => document.getElementById(i);
