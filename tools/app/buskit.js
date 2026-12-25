@@ -463,7 +463,8 @@ const BusKit = (() => {
   /* ================= 材質 =================
      env: { mat(名前, 作る関数), lam, phong, basic, canvasTex } は徒歩の車内と同じ道具。名前で写実の材質の種類（床・生地・金属）が決まる */
   function material(env, op, k) {
-    const O = OPS[op], { mat, lam, phong, basic } = env, T = (key, w, h, draw, rep) => env.tex("bk:" + key, w, h, draw, rep), map = (name, spec, em, mk) => mat(name, () => { const t = T(name, spec[0], spec[0], (g, w, h) => spec[2](g, w, h), true); t.repeat.set(1 / spec[1], 1 / spec[1]); return (mk || lam)(0xffffff, em, t); });
+    const O = OPS[op], { mat, lam, phong, basic } = env, T = (key, w, h, draw, rep) => { const t = env.tex("bk:" + key, w, h, draw, rep); t.encoding = THREE.LinearEncoding; return t; },   // 描画先は線形のままなので、sRGB として読むと色が暗く濃くなる
+      map = (name, spec, em, mk) => mat(name, () => { const t = T(name, spec[0], spec[0], (g, w, h) => spec[2](g, w, h), true); t.repeat.set(1 / spec[1], 1 / spec[1]); return (mk || lam)(0xffffff, em, t); });
     const atlas = () => T("atlas", 1024, 1024, drawAtlas);
     switch (k) {
       case "moq": return map("moq:bus:" + O.moq, MOQ[O.moq], 0.12);
@@ -474,7 +475,7 @@ const BusKit = (() => {
       case "vGloss": return mat("bkGlossV", () => new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 36, specular: 0x2a2e32, vertexColors: true }));
       case "vMetal": return mat("bkSteelV", () => new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 90, specular: 0x8a8a8a, vertexColors: true }));
       case "cover": return mat("cov:bus:" + (O.cover ? "leaf" : "white"), () => O.cover ? (() => { const t = T("leafcov", 128, 128, (g, w, h) => { g.fillStyle = "#ece3c9"; g.fillRect(0, 0, w, h); g.strokeStyle = "#b9c08e"; g.fillStyle = "#cbd1a4"; for (let i = 0; i < 14; i++) { const x = 14 + rnd() * (w - 28), y = 10 + rnd() * (h - 20); g.save(); g.translate(x, y); g.rotate(i * 1.3); g.beginPath(); g.ellipse(0, 0, 10, 4.5, 0, 0, 7); g.fill(); g.restore(); } }, true); t.repeat.set(5, 5); return lam(0xffffff, 0.12, t); })() : lam(0xe9e8e2, 0.12));
-      case "strap": return mat("bkRing:" + op, () => phong(O.strap, 60, 0.16)); case "belt": return mat("bkBelt:" + op, () => { const m = lam(O.belt, 0.16); m.side = THREE.DoubleSide; return m; });
+      case "strap": return mat("bkRing:" + op, () => phong(O.strap, 30, 0.16)); case "belt": return mat("bkBelt:" + op, () => { const m = lam(O.belt, 0.16); m.side = THREE.DoubleSide; return m; });
       case "glass": return env.glassMat();
       case "acryl": return mat("bkAcryl", () => new THREE.MeshPhongMaterial({ color: 0xc9dde2, transparent: true, opacity: 0.16, shininess: 110, specular: 0xcccccc, depthWrite: false, side: THREE.DoubleSide }));
       case "lens": return mat("bkLens", () => new THREE.MeshPhongMaterial({ color: 0x9fb3bd, transparent: true, opacity: 0.05, shininess: 120, specular: 0x999999, depthWrite: false }));
@@ -543,7 +544,7 @@ const BusKit = (() => {
       for (let v = 0; v < own.length; v++) { const i = own[v], p = pv[i], c = cs[i], j = v * 3, x = B[j] - p[0], y = B[j + 1] - p[1], z = B[j + 2] - p[2], z1 = z * c[1] - y * c[0], y1 = y * c[1] + z * c[0]; P[j] = p[0] + x * c[3] - y1 * c[2]; P[j + 1] = p[1] + y1 * c[3] + x * c[2]; P[j + 2] = p[2] + z1; }
       st.g.attributes.position.needsUpdate = true; };
     let lv = null; K.show = (s) => { if (!K.disp) return; const key = [s.next, s.dest, s.req ? 1 : 0, s.stop ? 1 : 0].join("|"); if (lv && lv.key === key) return; const O = OPS[op];
-      if (!lv) { lv = { d: [] }; for (const [q, kind, h] of [[K.disp, O.sign === "duo" ? "duo" : O.sign, 250], [K.disp2, "led", 96]]) if (q) { const c = document.createElement("canvas"); c.width = 512; c.height = h; const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; const m = new THREE.MeshBasicMaterial({ color: 0xe6e6e6, map: t }); q.material = m; lv.d.push([c, t, kind]); } }
+      if (!lv) { lv = { d: [] }; for (const [q, kind, h] of [[K.disp, O.sign === "duo" ? "duo" : O.sign, 250], [K.disp2, "led", 96]]) if (q) { const c = document.createElement("canvas"); c.width = 512; c.height = h; const t = new THREE.CanvasTexture(c); t.encoding = THREE.LinearEncoding; const m = new THREE.MeshBasicMaterial({ color: 0xe6e6e6, map: t }); q.material = m; lv.d.push([c, t, kind]); } }
       lv.key = key; for (const [c, t, kind] of lv.d) { drawDisp(c.getContext("2d"), c.width, c.height, kind, s); t.needsUpdate = true; } if (K.lens) K.lens.material = env.conv(material(env, op, s.req ? "btnLit" : "btnLens")); };
     return K;
   }
@@ -558,7 +559,7 @@ const BusKit = (() => {
   // 運転モード用の部品（変速の灯・液晶・警告灯・駐車ブレーキ・上級者の変速レバー）を足し、毎フレームの更新を返す
   function driveParts(env, K) {
     const c = K.cab, near = K.near, mk = (M, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); near.add(g); c.G(M, g); return g; };
-    const cv = (w, h) => { const q = document.createElement("canvas"); q.width = w; q.height = h; const t = new THREE.CanvasTexture(q); t.encoding = THREE.sRGBEncoding; return [q, t]; }, card = (w, h, t, p, m) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); q.name = "interior"; q.applyMatrix4(m); p.add(q); return q; };
+    const cv = (w, h) => { const q = document.createElement("canvas"); q.width = w; q.height = h; const t = new THREE.CanvasTexture(q); t.encoding = THREE.LinearEncoding; return [q, t]; }, card = (w, h, t, p, m) => { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); q.name = "interior"; q.applyMatrix4(m); p.add(q); return q; };
     const [mc, mt] = cv(160, 176); card(0.066, 0.072, mt, c.clu, mtx(GAUGE.mid[0], GAUGE.mid[1], 0.003)); const [wc, wt] = cv(256, 48), warn = card(0.150, 0.028, wt, c.clu, mtx(0, -0.090, 0.004));
     // 変速の押しボタン: R・N・D
     const gearM = {}; for (const [i, t] of ["R", "N", "D"].entries()) { const [q, x] = cv(64, 64), g = q.getContext("2d"); g.fillStyle = "#e8ebe8"; g.fillRect(0, 0, 64, 64); g.fillStyle = "#1a1d20"; g.fillRect(3, 3, 58, 58); txt(g, t, 32, 35, 44, "#fff"); gearM[t] = card(0.040, 0.040, x, near, mtx(-0.345 + (1 - i) * 0.047, 1.2895, 4.7170, -Math.PI / 2 + 0.30, Math.PI, 0)).material; }
