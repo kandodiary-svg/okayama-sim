@@ -1,0 +1,9 @@
+Failed to load resource: the server responded with a status of 404 (Not Found)
+sedan_r 5533ms {"build":821,"calls":69,"tris":54361,"ms":3940,"meshes":24}
+compact_r 3550ms {"build":295,"calls":69,"tris":52689,"ms":3158,"meshes":24}
+kei_r 3496ms {"build":342,"calls":69,"tris":51272,"ms":3070,"meshes":24}
+kei2_r 4216ms {"build":272,"calls":68,"tris":47289,"ms":3871,"meshes":23}
+minivan_r 4032ms {"build":486,"calls":69,"tris":67692,"ms":3441,"meshes":24}
+suv_r 4010ms {"build":309,"calls":69,"tris":59007,"ms":3630,"meshes":24}
+taxi_r 2318ms {"build":329,"calls":71,"tris":57148,"ms":1910,"meshes":27}
+truckP_r 1267ms {"build":92,"calls":61,"tris":34940,"ms":1132,"meshes":21}
