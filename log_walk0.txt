@@ -1,0 +1,18 @@
+19.4 [error] Failed to load resource: the server responded with a status of 404 ()
+92.7 [log] play launch 16560 ms
+93.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+93.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+93.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+93.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+93.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+94.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+123.8 [log] JW ready 16 patterns 291 spots
+140.4 ready
+209.8 b_w0 1 {"ph":"","t":0,"v":null}
+269.9 b_w_hail 1 {"ph":"come","r":{"calls":1540,"tris":12057799},"t":0,"v":0}
+325.2 b_w_side [-62.29999923706055,-117.69999694824219] {"ph":"come","r":{"calls":1615,"tris":12196729},"t":0,"v":0}
+430.3 b_w_in 1 {"ph":"choose","r":{"calls":1669,"tris":12252813},"t":0,"v":0}
+505.7 b_w_go 1 {"ph":"drive","r":{"calls":1775,"tris":12324520},"t":0,"v":0.08000000000000002}
+570.9 b_w_side2 1 {"ph":"drive","r":{"calls":1776,"tris":12445748},"t":0,"v":0.4800000000000001}
+620.6 b_w_tp 1 {"ph":"drive","r":{"calls":2670,"tris":12861794},"t":0,"v":0.8800000000000003}
+688.6 b_w_night 1 {"ph":"drive","r":{"calls":2041,"tris":12583849},"t":0,"v":1.4400000000000008}
