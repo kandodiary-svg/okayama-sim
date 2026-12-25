@@ -3706,7 +3706,7 @@ const Life = (() => {
     if(P && P.name){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.09), new THREE.MeshBasicMaterial({ map:nameTex(P.name) })); pl.position.set(dd.x + 0.6, dd.y + 1.5, dd.fz + 0.08); g.add(pl); }
     const gp = I.gpname; if(gp && lot.full && P && P.name){ const pl = new THREE.Mesh(new THREE.PlaneGeometry(gp.w, gp.h), new THREE.MeshBasicMaterial({ map:nameTex(P.name) })); pl.position.set(gp.x, gp.y, gp.z); g.add(pl); }   // v323: 一戸建ての門柱の表札
     return true; }
-  let extNightV = -1, extGomiV = -1, extFull = false, extObst = null;
+  let extNightV = -1, extGomiV = -1, extFull = false, extObst = null, extObstLast = null;
   // v323: 家の敷地の塀・物置・給湯器は 1 m の升目の車の当たりを付けない（歩く通り道をふさぐので）。代わりに自分の車の車体の範囲を、その箱と比べて止める
   function extObstHook(){ if(!Car.C || Car.C._lifeObst) return; const base = Car.C.obst; Car.C._lifeObst = true;
     Car.C.obst = (x, z, fx, fz, dir) => (base && base(x, z, fx, fz, dir)) || extObstHit(x, z, fx, fz, dir); }
@@ -3715,19 +3715,21 @@ const Life = (() => {
     const cs = (Car.P && Car.P.corners) || [[2.2, 0.85], [-2.2, -0.85]]; let u0 = 1e9, u1 = -1e9, wm = 0;
     for(const [u, w] of cs){ u0 = Math.min(u0, u); u1 = Math.max(u1, u); wm = Math.max(wm, Math.abs(w)); }
     const c = Math.cos(L.th), s = Math.sin(L.th), hu = (u1 - u0) / 2, uc = (u0 + u1) / 2;
-    const fl = [fx * c - fz * s, fx * s + fz * c], sl = [fl[1], -fl[0]];   // 敷地の座標での前と横の向き
-    // 車体の長方形（向きつき）と箱の、重なりの深さ（分離軸）。離れていれば 0
-    const pen = (px, pz) => { const dx = px + fx * uc - L.x, dz = pz + fz * uc - L.z, cx = dx * c - dz * s, cz = dx * s + dz * c; let worst = 0;
+    // 車体の長方形（向き gx, gz）と箱の、重なりの深さ（分離軸）。離れていれば 0
+    const pen = (px, pz, gx, gz) => { const fl = [gx * c - gz * s, gx * s + gz * c], sl = [fl[1], -fl[0]];   // 敷地の座標での前と横の向き
+      const dx = px + gx * uc - L.x, dz = pz + gz * uc - L.z, cx = dx * c - dz * s, cz = dx * s + dz * c; let worst = 0;
       for(const q of O.boxes){ const bx = (q[0] + q[1]) / 2, bz = (q[2] + q[3]) / 2, ex = (q[1] - q[0]) / 2, ez = (q[3] - q[2]) / 2; let m = 1e9;
         for(const a of [[1, 0], [0, 1], fl, sl]){ const r = hu * Math.abs(fl[0] * a[0] + fl[1] * a[1]) + wm * Math.abs(sl[0] * a[0] + sl[1] * a[1]) + ex * Math.abs(a[0]) + ez * Math.abs(a[1]);
           const o = r - Math.abs((cx - bx) * a[0] + (cz - bz) * a[1]); if(o < m) m = o; if(m <= 0) break; }
         if(m > worst) worst = m; }
       return worst; };
-    // 今の位置から動いた先まで 0.1 m ごとに調べる（速くても突き抜けない）。もうめり込んでいる時は、浅くなる向きだけ通す（閉じ込めない）
-    const ox = Number.isFinite(C.x) ? C.x : x, oz = Number.isFinite(C.z) ? C.z : z, d = Math.hypot(x - ox, z - oz), p0 = pen(ox, oz);
-    const n = d > 3 ? 1 : Math.max(1, Math.ceil(d / 0.1));
-    for(let i = 1; i <= n; i++){ const t = i / n; if(pen(ox + (x - ox) * t, oz + (z - oz) * t) > p0 + 0.005) return "塀や物置"; }
-    return null; }
+    // 今の位置と向き（前に通した向き）から、動いた先まで 0.1 m ごとに調べる（速くても突き抜けない）。
+    // 通すのは、どこも重ならない（2 mm まで）か、今よりはっきり浅くなる動きだけ（ゆるみを積み重ねない。めり込んでいても抜ける向きには動ける）
+    const ox = Number.isFinite(C.x) ? C.x : x, oz = Number.isFinite(C.z) ? C.z : z, d = Math.hypot(x - ox, z - oz);
+    const last = extObstLast && Math.hypot(extObstLast.x - ox, extObstLast.z - oz) < 0.5 ? extObstLast : null;
+    const p0 = pen(ox, oz, last ? last.fx : fx, last ? last.fz : fz), n = d > 3 ? 1 : Math.max(1, Math.ceil(d / 0.1));
+    for(let i = 1; i <= n; i++){ const t = i / n, p = pen(ox + (x - ox) * t, oz + (z - oz) * t, fx, fz); if(p > 0.002 && p > p0 - 0.002) return "塀や物置"; }
+    extObstLast = { x, z, fx, fz }; return null; }
   // v323: ごみ置き場のカラスよけネットとごみ袋は、燃えるごみの日（月・木）の朝 5:30〜9:30 だけ出す
   function extGomi(){ if(!extG) return; const t = tod(), wd = wdOf(dayIdx()), v = extFull && (wd === 1 || wd === 4) && t >= 5.5 * 3600 && t < 9.5 * 3600 ? 1 : 0; if(v === extGomiV) return; extGomiV = v;
     extG.traverse(o => { if(/GBN?_/.test(o.name)) o.visible = !!v; }); }
