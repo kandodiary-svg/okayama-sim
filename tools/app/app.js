@@ -30040,7 +30040,7 @@ const Walk=(()=>{
   function jwSpawn(tl,now){return drainBootSteps(jwSpawnSteps(tl,now));}
   function* jwSpawnSteps(tl,now){
     if((["kibi","tsuyama"].includes(tl.run.ln) && services.some(l=>!l.done&&!l.jwFree&&l.jw?.run.ln===tl.run.ln)) ||
-      !RailGuard.vacant(RailGuard.record(null,"walk",tl.P.path,jwArcAt(tl,now),tl.len,(JR.MODELS[VEHICLES[tl.run.veh]?.mk]?.w||2.95)/2))){
+      !jbVacant(tl.P.path,jwArcAt(tl,now),tl.len) || !RailGuard.vacant(RailGuard.record(null,"walk",tl.P.path,jwArcAt(tl,now),tl.len,(JR.MODELS[VEHICLES[tl.run.veh]?.mk]?.w||2.95)/2))){
       JW.delay[tl.k]=tl.dl+2;
       return null;
     }
@@ -30061,7 +30061,8 @@ const Walk=(()=>{
       for(let j=0;j<line.index;j++) if(line.stops[j].ok){ line.jw.outPart=true; line.label=line.jw.outLabel; }
       if(line.stops[line.index-1]?.turn){ line.jw.outPart=true; line.label=line.jw.outLabel; }
       line.dest=line.stops[line.index].dest||line.dest; }
-    if(!RailGuard.vacant(railLine(line))){line.done=true;line.model.visible=false;line.jwFree=false;pool.push(line);JW.delay[tl.k]=tl.dl+2;return null;}
+    line.jbOk=null;
+    if(!jbVacant(line.path,line.travel,jbLen(line)) || !RailGuard.vacant(railLine(line))){line.done=true;line.model.visible=false;line.jwFree=false;pool.push(line);JW.delay[tl.k]=tl.dl+2;return null;}
     line.model.visible=true; services.push(line); place(line);
     JW.act.set(tl.k,line);
     return line;
@@ -30107,6 +30108,79 @@ const Walk=(()=>{
       g=Math.min(g,al-(o.model.userData.len||100)-30); }
     return Math.max(0,g);
   }
+  /* v339: 宇野線・瀬戸大橋線の単線区間の閉そく。以前は前の車体だけを見て走り、単線の途中で向かいの列車と見合ったまま動けなくなっていた。
+     岡山へ向かう線路（leg 0）と出ていく線路（leg 1）の車体どうしが当たる近さの所を1つの区間とし、入る前に次をすべて確かめる:
+     向かいの列車が区間にいない・抜けた先の行き違いの線路に自分が入りきる（入りきらなければ次の区間もまとめて取る）・のりばは1本だけ */
+  const JB={blocks:[],grid:new Map(),ready:false}, JB_NEAR=3.3, JB_GAP=32;   // JB_GAP: 続く列車との間（jwGap の 30m より広く）
+  const jbKey=(x,z)=>Math.floor(x/10)*65536+Math.floor(z/10);
+  function jbNear(grid,q,R=JB_NEAR){
+    const cx=Math.floor(q.x/10),cz=Math.floor(q.z/10); let best=null,bd=R;
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) for(const e of grid.get((cx+i)*65536+cz+j)||[]){
+      if(Math.abs(e.y-q.y)>3.8) continue; const d=Math.hypot(e.x-q.x,e.z-q.z); if(d<bd){ bd=d; best=e; } }
+    return best;
+  }
+  const jbPut=(grid,e)=>{ const k=jbKey(e.x,e.z), a=grid.get(k); if(a) a.push(e); else grid.set(k,[e]); };
+  function* jbInitSteps(){
+    JB.blocks=[]; JB.grid=new Map(); JB.ready=false;
+    const pats=Object.values(JW.pats).filter(P=>P && P.ln==="uno" && P.turn), legs=[]; if(!pats.length) return;
+    for(const P of pats){
+      const okI=P.stops.findIndex(s=>s.name==="岡山"&&s.leg===0), okO=P.stops.findIndex(s=>s.name==="岡山"&&s.leg===1); if(okI<0||okO<0) continue;
+      // 岡山のホームの北は、折り返す列車が使う所（先頭の 130m）まで
+      const a1=jwOkCen(P,P.stops[okI],100)+130, b0=jwOkCen(P,P.stops[okO],100)-130, rd=(a,b)=>{ const o=[]; for(let s=a;s<=b;s+=4){ const q=pathPt(P.path,s); o.push({x:q.x,y:q.y,z:q.z,s}); } return o; };
+      legs.push({P,ok:a1-130,in:rd(0,a1),out:rd(b0,P.path.len)}); yield "単線の区間を準備中…";
+    }
+    // のりばや行先で線路の点が少しずつ違うので、ほぼ同じ点（5cm）だけを省く
+    const inn=new Map(), out=new Map(); for(const L of legs) for(const [g,pts] of [[inn,L.in],[out,L.out]]){ for(const e of pts) if(!jbNear(g,e,0.05)) jbPut(g,e); yield "単線の区間を準備中…"; }
+    // のりばの区間と、のりばに分かれる手前の区間を分ける（隣ののりばの列車が邪魔をしないように）
+    const cut=L=>{ let t=0; for(const M of legs) if(M.P.face!==L.P.face){ const g=new Map(); for(const e of M.in) if(M.ok-e.s<700) jbPut(g,e);
+      for(const e of L.in) if(L.ok-e.s<700 && e.s<=L.ok && jbNear(g,e)) t=Math.max(t,e.s); } return t?t+4:L.ok-200; };
+    for(const L of legs){ const c=cut(L); let run=null;
+      const close=()=>{ if(run && run.pts.length>4){ const b=JB.blocks.length; JB.blocks.push({term:run.term}); for(const e of run.pts) jbPut(JB.grid,{x:e.x,y:e.y,z:e.z,b}); } run=null; };
+      for(const e of L.in){ const term=e.s>c, hit=jbNear(out,e) && !jbNear(JB.grid,e);
+        if(run && (run.term!==term || e.s-run.last>40)) close();
+        if(hit){ run=run||{pts:[],term}; run.pts.push(e); run.last=e.s; } }
+      close(); yield "単線の区間を準備中…"; }
+    for(const L of legs){ const iv=[]; let dir=0;
+      for(const [pts,opp] of [[L.in,out],[L.out,inn]]){ for(const e of pts){ const h=jbNear(opp,e) && jbNear(JB.grid,e,8); if(!h) continue; const q=iv.at(-1);
+          if(q && q.dir===dir && q.b===h.b && e.s-q.s1<60) q.s1=e.s; else iv.push({b:h.b,dir,s0:e.s,s1:e.s,term:JB.blocks[h.b].term}); } dir=1; }
+      for(let i=iv.length-1;i>=0;i--) if(iv[i].s1-iv[i].s0<8 && !iv[i].term) iv.splice(i,1);
+      for(const q of iv){ q.s0-=12; q.s1+=12; }   // 分かれ目のそばで待つ列車に、すれ違う列車が触れないように
+      L.P.path.jb=iv; yield "単線の区間を準備中…"; }
+    JB.ready=true;
+  }
+  const jbLen=l=>l.model.userData.len||100, jbLive=(o,me)=>o!==me && o.path?.jb && !o.done && !o.jwFree;
+  // 列車 o が区間 b にいるか、入る許しを得ているか → その向き（0 岡山へ・1 岡山から）。いなければ −1
+  function jbHold(o,b){ const t=o.travel-jbLen(o)-1; for(const [k,q] of o.path.jb.entries()) if(q.b===b && t<=q.s1 && (o.travel+1>=q.s0 || o.jbOk?.has(k))) return q.dir; return -1; }
+  // 区間 b を向き dir に抜けた先（次の区間の手前まで）で、もう場所を取っている長さ
+  function jbTaken(b,dir,me){ let n=0;
+    for(const o of services){ if(!jbLive(o,me)) continue; const iv=o.path.jb, k=iv.findIndex(q=>q.b===b && q.dir===dir); if(k<0) continue;
+      if((o.travel+1>=iv[k].s0 || o.jbOk?.has(k)) && !(iv[k+1] && o.travel-jbLen(o)-1>iv[k+1].s0)) { if(!iv[k+1] && o.travel>iv[k].s1+2000) continue; n+=jbLen(o)+JB_GAP; } }
+    return n; }
+  // iv[k] へ入ってよければ、まとめて取る区間の番号の並び。だめなら null
+  function jbAdmit(me,iv,k,len){
+    const ks=[]; let e=k;
+    for(;;e++){ const q=iv[e]; ks.push(e);
+      for(const o of services) if(jbLive(o,me)){ const d=jbHold(o,q.b); if(d>=0 && (q.term || d!==q.dir)) return null; }
+      const nx=iv[e+1]; if(q.term && q.dir===0) return ks; if(!nx || nx.s0-q.s1>=len+12) break; }
+    const q=iv[e], nx=iv[e+1]; if(nx && nx.s0-q.s1<jbTaken(q.b,q.dir,me)+len+12) return null;
+    return ks; }
+  function jbGap(line,stop){
+    const iv=line.path.jb; if(!iv) return Infinity;
+    const len=jbLen(line), look=60+line.v*line.v/2+line.v*3;
+    for(let k=0;k<iv.length;k++){ const q=iv[k]; if(line.travel-len-1>q.s1){ line.jbOk?.delete(k); continue; }
+      if(line.travel+1>=q.s0) continue;
+      const d=q.s0-5-line.travel; if(d>look || !stop.exit && q.s0>stop.arc+1) break;
+      if(line.jbOk?.has(k)) continue;
+      const ks=jbAdmit(line,iv,k,len); if(!ks) return Math.max(0,d);
+      line.jbOk=line.jbOk||new Set(); for(const i of ks) line.jbOk.add(i); }
+    return Infinity; }
+  // 途中から出す列車: 向かいの列車のいる区間や、行き違いの線路のあふれる所には出さない
+  function jbVacant(path,front,len){
+    const iv=path.jb; if(!iv) return true; let last=-1;
+    for(let k=0;k<iv.length;k++){ const q=iv[k]; if(front+6<q.s0) break; last=k;
+      if(front-len-1<=q.s1 && !jbAdmit(null,iv,k,len)) return false; }
+    const q=iv[last], nx=iv[last+1];
+    return !(q && nx && !(q.term&&q.dir===0)) || nx.s0-q.s1>=jbTaken(q.b,q.dir,null)+len+12 || nx.s0-q.s1<len+12; }
   function jwReset(keepTimeline=false){
     for(const l of services) if(l.jw && !l.jwFree && !(W.car && W.car.line===l)) jwRelease(l);
     JW.done.clear(); JW.delay={}; if(!keepTimeline)JW.tl.clear();
@@ -30127,6 +30201,7 @@ const Walk=(()=>{
         const k=s.name+"|"+ln+"|"+s.leg+"|"+(s.name==="岡山"?f:s.ext||""); if(seen.has(k)) continue; seen.add(k);
         const sp={name:s.name,entry:e,ln,face:f,leg:s.leg,ext:s.ext,P}; JW.spots.push(sp); pst.push({name:s.name,entry:e}); }
       JW.pseudo.push({kind:"jr",pseudo:true,done:true,label:JRT.LNAME[ln],dest:PDEST[ln].replace(/方面$/,""),stops:pst,model:{visible:false},cars:[],pose:{x:1e9,y:0,z:1e9}}); }
+    try{ yield* jbInitSteps(); }catch(e){ console.warn("JW block",e); }
     JW.ready=true; JW.lastNow=null; console.log("JW ready", Object.keys(JW.pats).length, "patterns", JW.spots.length, "spots");
   }
   function watchJXBoards(){
@@ -31155,7 +31230,7 @@ const Walk=(()=>{
       }
     }else{
       let gap=stop.exit?(line.bw?Math.max(0,stop.arc-line.travel):1e9):Math.min(stop.arc-line.travel,tramClearance(line));
-      if(line.kind==="jr") gap=Math.min(gap,jwGap(line));
+      if(line.kind==="jr") gap=Math.min(gap,jwGap(line),jbGap(line,stop));
       if(line.bw) gap=Math.min(gap,BW.gap(line),BW.clear(line,4+line.v*2.6));   // v334: 前のバスがのりばに居る間は、広場の入口で待つ
       if(isRail(line))gap=Math.min(gap,RailGuard.approach(railLine(line),Math.min(5200,20+line.v*line.v/2+line.v*3),2));
       for(const sg of line.signals){

@@ -27,7 +27,7 @@ summary{ cursor:pointer; } details p{ margin:8px 0; } main a{ color:#0a4f9e; }
   <div class="get" id="get" hidden>
     <a class="main" id="x64"><b>Windows 版をダウンロード</b><span>Windows 10・11（64bit）。迷ったらこれ</span><em></em></a>
     <a id="portable"><b>インストールしない ZIP 版</b><span>展開するだけ。USB メモリーにも入れられます</span><em></em></a>
-    <a id="arm64"><b>ARM のパソコン用</b><span>Snapdragon などを積んだパソコン向け</span><em></em></a>
+    <a id="arm64"><b>ARM のパソコン用</b><span>Snapdragon などを積んだパソコン向け（この種類で x64 版を使うと、遅くなります）</span><em></em></a>
   </div>
   <p id="none">ダウンロードの準備をしています。<a href="https://github.com/kandodiary-svg/okayama-sim/releases">配布のページ（GitHub）</a>を確かめてください。</p>
   <p>空き容量 3GB、メモリー 16GB 以上をおすすめします。</p>
@@ -54,6 +54,9 @@ summary{ cursor:pointer; } details p{ margin:8px 0; } main a{ color:#0a4f9e; }
     $("ver").textContent = `（${d.version}・${d.date.replace(/-/g, "/")}）`; $("get").hidden = false; $("none").hidden = true;
     for (const k of ["x64", "portable", "arm64"]) { const f = d[k], a = $(k); if (!f || !good(f.url)) { a.remove(); continue; } a.href = f.url; a.querySelector("em").textContent = `約 ${Math.round(f.size / 1e6)} MB`; const p = document.createElement("p"); p.append(f.url.split("/").pop(), document.createElement("br"), Object.assign(document.createElement("code"), { textContent: f.sha256 })); $("sha").querySelector("div").append(p); }
     $("sha").hidden = false;
+    /* ARM のパソコンだと分かった時は、ARM 用を一番上の大きいボタンにする（x64 版も動くが、変換しながらなので遅い） */
+    const ua = navigator.userAgentData, h = ua && ua.getHighEntropyValues ? await ua.getHighEntropyValues(["architecture"]) : null, arm = $("arm64");
+    if (h && h.architecture === "arm" && arm) { arm.className = "main"; $("x64").className = ""; $("get").prepend(arm); arm.querySelector("b").textContent = "Windows 版をダウンロード（ARM 用）"; arm.querySelector("span").textContent = "お使いのパソコンに合う版です"; $("x64").querySelector("b").textContent = "ほかのパソコン用（x64）"; $("x64").querySelector("span").textContent = "インテルや AMD のパソコン向け"; }
   } catch (e) { /* 読めない時は、配布のページへの案内を出したままにする */ }
 })();
 </script>

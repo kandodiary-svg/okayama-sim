@@ -42,14 +42,15 @@ test('Windows 版のページを作れて、外のサイトの script が残ら�
     const h = fs.readFileSync(path.join(G, f), 'utf8'); assert.equal(/<script[^>]+src="https?:/i.test(h), false, f); assert.ok(h.includes('desktop/bridge.js'), f); assert.equal(h.includes('OKA_SANYO_BUNDLED=true'), false, f);
     for (const m of h.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)) assert.ok(M.inlineScripts.includes('sha256-' + crypto.createHash('sha256').update(m[1]).digest('base64')), f);
   }
-  const js = fs.readFileSync(path.join(G, 'okaden.js'), 'utf8'); for (const s of ['sfx/hs_u_', 'audio/life/']) assert.equal(js.includes(s), false, '条件を確かめられていない音を使っていない');
-  for (const f of ['hs_chime', 'bgm_day', 'bgm_evening']) assert.ok(fs.statSync(path.join(G, 'desktop', `${f}.wav`)).size > 1e5, f);
+  const js = fs.readFileSync(path.join(G, 'okaden.js'), 'utf8'); assert.equal(js.includes('sfx/hs_u_'), false, '条件を確かめられていない音を使っていない');
+  for (const f of ['cozy-game-loop', 'evening-regional-city']) { assert.ok(js.includes(`audio/life/${f}.mp3`), f); assert.ok(fs.existsSync(path.join(__dirname, '..', '..', 'audio', 'life', `${f}.mp3`)), f); }
+  assert.ok(fs.statSync(path.join(G, 'desktop', 'hs_chime.wav')).size > 1e5);
   assert.equal(/確認中/.test(fs.readFileSync(path.join(G, 'desktop', 'licenses.html'), 'utf8')), false);
 });
 
 test('配布物に入れない物の指定', () => {
   const c = require('../electron-builder.config'), of = (n) => c.extraResources.find((r) => r.to === `game/${n}`).filter;
-  assert.ok(of('sfx').includes('!hs_u_*')); assert.ok(of('sfx').includes('!*-user.*')); assert.ok(of('audio').includes('!life/*.mp3')); assert.ok(of('data').includes('!*.txt')); assert.equal(c.extraResources.some((r) => r.to === 'game/flight'), false, 'flight は 1 つにまとめた物だけ'); assert.equal(c.nsis.deleteAppDataOnUninstall, false);
+  assert.ok(of('sfx').includes('!hs_u_*')); assert.ok(of('sfx').includes('!*-user.*')); assert.ok(!of('audio').some((f) => /life/.test(f)), '生活モードの BGM は収録する'); assert.ok(of('data').includes('!*.txt')); assert.equal(c.extraResources.some((r) => r.to === 'game/flight'), false, 'flight は 1 つにまとめた物だけ'); assert.equal(c.nsis.deleteAppDataOnUninstall, false);
   for (const k of ['runAsNode', 'enableNodeOptionsEnvironmentVariable', 'enableNodeCliInspectArguments', 'grantFileProtocolExtraPrivileges']) assert.equal(c.electronFuses[k], false, k);
   for (const k of ['enableEmbeddedAsarIntegrityValidation', 'onlyLoadAppFromAsar']) assert.equal(c.electronFuses[k], true, k);
 });
