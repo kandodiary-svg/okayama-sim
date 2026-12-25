@@ -3264,6 +3264,8 @@
 "はじめての時は、街の道を調べるので少しかかります": "The first search takes a little longer while the streets are checked",
 "もう一度調べる": "Search again",
 "いまの時刻で調べ直す": "Search again from now",
+"岡山駅の西口は工事中で通れないので、東口へ回ります。": "The west exit of Okayama Station is under construction, so the route goes round to the east exit.",
+"岡山駅の中は、西口が工事中で通り抜けられません。駅の外を回ります。": "You cannot pass through Okayama Station because the west exit is under construction, so the route goes around it.",
 "いちばん早い": "Fastest",
 "歩きが少ない": "Less walking",
 "安い": "Cheapest",
