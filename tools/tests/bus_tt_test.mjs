@@ -1,4 +1,4 @@
-// 時刻表どおりのバス（v331）の計算だけの試験。画面は使わない。  node tools/tests/bus_tt_test.mjs
+// 時刻表どおりのバス（v334）の計算だけの試験。画面は使わない。  node tools/tests/bus_tt_test.mjs
 import fs from "node:fs"; import path from "node:path"; import vm from "node:vm"; import zlib from "node:zlib"; import crypto from "node:crypto"; import assert from "node:assert/strict"; import { fileURLToPath } from "node:url";
 const R=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../.."), rd=f=>fs.readFileSync(path.join(R,f));
 const c={console,Math,Date}; vm.createContext(c); vm.runInContext(rd("tools/app/bustt.js")+";globalThis.B=BusPlaza;globalThis.T=BusTT;",c); const {B,T}=c, X=T._, tt=JSON.parse(rd("data/bus_tt.json")), bin=zlib.inflateSync(rd("data/bus_net.bin")); X.set(tt,{pts:X.unpack(bin,tt.net.n),v:tt.net.v,sig:tt.net.sig});
