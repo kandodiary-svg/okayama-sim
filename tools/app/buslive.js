@@ -54,7 +54,7 @@ function BusLive(H){
   function scrap(l){ const u=l.model.userData, o=TEX.get(u.signKey); if(o) o.n--; H.scene.remove(l.model); const mine=new Set(), keep=new Set(); l.model.traverse(m=>{ if(m.geometry) mine.add(m.geometry); }); for(const q of [...A.pool,...A.act.values()]) q.model.traverse(m=>{ if(m.geometry) keep.add(m.geometry); }); for(const g of mine) if(!keep.has(g)&&g.dispose) g.dispose(); }
   function take(info,dest){ let k=A.pool.findIndex(l=>l.op===info.op), L; if(k<0&&A.made>=BODY){ if(!A.pool.length) return null; const n={}; for(const l of A.pool) n[l.op]=(n[l.op]||0)+1; const j=A.pool.reduce((b,l,q)=>b<0||n[l.op]>n[A.pool[b].op]?q:b,-1), old=A.pool.splice(j,1)[0]; A.made--; scrap(old); }   // 余っているほかの会社の車体を 1 台やめて作る
    
-    if(k>=0){ L=A.pool.splice(k,1)[0]; } else { A.made++; const model=makeRyobiBus(dest,info.op,info.no); L={op:info.op,model,cars:null}; const has=new Set(); model.traverse(o=>has.add(o)); H.furnishWalkBus(L,model); H.seatPeople(L); L.inn=[]; model.traverse(o=>{ if(!has.has(o)&&has.has(o.parent)) L.inn.push(o); }); }   // inn = 後から付けた車内。遠い時は描かない
+    if(k>=0){ L=A.pool.splice(k,1)[0]; } else { A.made++; const model=makeRyobiBus(dest,info.op,info.no); L={op:info.op,model,cars:null}; H.furnishWalkBus(L,model); H.seatPeople(L); }
     sign(L.model,info,dest); return L; }
   const label=info=>info.opName+(info.no?" "+info.no:"")+(info.line&&info.op!=="ryobi"?" "+info.line.replace(/（.*?）/g,"").replace(/^天満屋・岡山駅⇔/,"").replace("１８０","180"):"");
   function setTrip(line,i){ const D=BusTT._.D, tr=BusTT.trip(i), info={op:tr.op,opName:BusTT.OPNAME[tr.op],no:tr.no,line:tr.line}, R=pathFor(D.trips[i][0]), T=BusTT._.times(i), n=tr.stops.length;
@@ -151,7 +151,7 @@ function BusLive(H){
     for(const l of A.act.values()){ const q=l.stops[l.index]; if(!q||q.exit||q.stand||q.fit||l.dwell>0) continue; const d=q.arc-l.travel; if(d>140||d<28) continue; q.fit=true; const e=H.busBoardPoint(l,q,q.arc,q.arc); if(e) q.entry=e; else { const nx=l.stops[l.index+1]; q.entry=H.busBoardPoint(l,q,q.arc-8,Math.min(q.arc+8,nx?nx.arc-12:q.arc+8))||undefined; } break; }
     for(const l of A.act.values()) l.muT=l.byBus&&l.byBus.byBus===l&&l.v<0.3&&l.dwell<=0?(l.muT||0)+0.4:0;
     for(const l of A.act.values()) if(l.ext>0&&l.dwell>4){ const q=l.stops[l.index], left=T0(l,q); if(left<=0||[...A.act.values()].some(o=>o.byBus===l&&o.dwell<=0&&o.v<1)){ l.dwell=Math.max(4,Math.min(l.dwell,left)); l.ext=0; } }
-    for(const line of [...A.act.values()]){ if(W.car&&W.car.line===line) continue; const d=minD(line.pose.x,line.pose.z); if(d>R_OFF){ drop(line); continue; } const cab=line.model.userData.cab; if(cab) cab.visible=d<(cab.visible?58:52); const far=d>(line.farIn?62:70); if(far!==!!line.farIn){ line.farIn=far; for(const o of line.inn){ if(far){ o.userData._v=o.visible; o.visible=false; } else o.visible=o.userData._v!==false; } }
+    for(const line of [...A.act.values()]){ if(W.car&&W.car.line===line) continue; const d=minD(line.pose.x,line.pose.z); if(d>R_OFF){ drop(line); continue; }
       if(line.dwell>0||Math.abs(line.travel-(line.stuckS??-9))>1.5){ line.stuckS=line.travel; line.stuckT=t; } else if(t-line.stuckT>90&&d>70&&!seen(line.pose)){ A.stat.unstick=(A.stat.unstick||0)+1; drop(line); } }   // 見えていない所で 90 秒動けない便は、時刻表の位置から出し直す
     // 近くを通る便を、近い順に
     const C=cands(t,false); let made=0; for(const [r,,e] of C)if(spawn(e,t,r)&&++made>=1) break;

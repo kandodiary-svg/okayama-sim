@@ -101,9 +101,9 @@
 "ドアの開閉（D）": "Open/close doors (D)",
 "ドアを閉める": "Close the doors",
 "ドアを開ける": "Open the doors",
-"ナビ: G キー（画面の「ナビ」ボタン）で目的地を地名・施設名で探すか、地図で選ぶと、ミニマップと大きな地図の青い線（これから走る所は青・通過ずみは灰色）・画面上部の案内・音声で案内します。ルートは大きな道を優先して探します（道路の上の青い帯は、ナビ画面の「道路の線」で ON にできます）（ミッションでは次の目的地が自動で入ります）。タクシー営業（ミッションの「タクシー営業」）: 配車依頼は Y（または画面の「受ける」）で受け、乗り場の光の柱の円の中で止まるとお客さんが乗ります。終わる時は「営業終了」。": "Navigation: press G (or the on-screen “Nav” button) to search for a destination by place or facility name, or pick one on the map; you're guided by a blue line on the minimap and the large map (blue ahead, gray already passed), directions at the top of the screen, and voice. Routes prefer major roads (the blue band over the road can be turned ON with “Road line” in the navigation screen) (in missions the next destination is set automatically). Taxi service (the “Taxi service” mission): accept a dispatch request with Y (or the on-screen “Accept”), and the customer gets in when you stop inside the circle of the light pillar at the stand. Use “End service” to finish.",
+"ナビ: G キー（画面の「ナビ」ボタン）で目的地を施設名・町名・交差点名で探すか、地図で選ぶと、道の候補（おすすめ・距離が短い・広い道が多い）を所要時間つきで比べて選べます。走り出すと、曲がる交差点・走る車線・到着時刻を画面の上に出し、道路の上の矢印と音声で案内します。矢印と音声は「道路の矢印」「音声」で出す・消すを切り替えられます。おすすめは、遠回りにならない範囲で広い道を通ります（ミッションでは次の目的地が自動で入ります）。タクシー営業（ミッションの「タクシー営業」）: 配車依頼は Y（または画面の「受ける」）で受け、乗り場の光の柱の円の中で止まるとお客さんが乗ります。終わる時は「営業終了」。": "Navigation: press G (or the on-screen “Nav” button) to search for a destination by facility, town or intersection name, or pick one on the map; you can then compare route options (recommended, shorter, wider roads) with travel times. Once you set off, the turn, the lane to use and the arrival time are shown at the top of the screen, with arrows on the road and voice guidance. Arrows and voice can each be turned on or off. The recommended route prefers wide roads as long as they are not a detour (in missions the next destination is set automatically). Taxi service (the “Taxi service” mission): accept a dispatch request with Y (or the on-screen “Accept”), and the customer gets in when you stop inside the circle of the light pillar at the stand. Use “End service” to finish.",
 "ナビの目的地（駅・病院・学校・店・観光地など約 1,260 地点）とタクシー乗り場（30 か所）: © OpenStreetMap contributors（ODbL。2026年10月6日取得）。町名の代表点は PLATEAU の町丁界から計算。タクシー運賃の基準: 岡山県の普通車運賃の改定（2025年11月27日から。初乗り 1.1km で 700 円・250m ごとに 100 円）の報道（KSB）": "Navigation destinations (about 1,260 stations, hospitals, schools, shops, sights, etc.) and taxi stands (30): © OpenStreetMap contributors (ODbL, retrieved 6 Oct 2026). Representative points for town names are calculated from PLATEAU town-block boundaries. Taxi fare basis: news report (KSB) on the revision of Okayama Prefecture's standard-size taxi fares (from 27 Nov 2025: 700 yen for the first 1.1km, then 100 yen every 250m)",
-"ナビの経路: AI の車が走る車線網（OSM の車線・一方通行・信号の位置）で、所要時間が最短になる道を探す（制限速度×0.85・信号 6 秒・右折 4 秒・左折 1.5 秒・細い道は 1.2 倍、は仮定）。通行止め・工事・渋滞は考えない。山陽自動車道と駐車場・敷地の中は案内できない（道路から外れた部分は点線で直線に示す）。実際のカーナビの経路とは一致しないことがある": "Navigation routes: finds the fastest road on the lane network used by AI cars (OSM lanes, one-way streets and signal positions) (speed limit ×0.85, 6 s per signal, 4 s per right turn, 1.5 s per left turn, narrow roads ×1.2 are assumptions). Road closures, roadworks and traffic jams are not considered. Cannot guide on the Sanyo Expressway or inside parking lots/premises (off-road parts are shown as a straight dotted line). May differ from real car navigation routes",
+"ナビの経路: OpenStreetMap の車道（一方通行・道の種類・車線数・道の名前・信号と交差点名）から作った道の地図で、距離・所要時間・信号・曲がる回数・道の広さを合わせて選ぶ（重みは仮定）。到着時刻はこのシミュレーターの信号の変わり方で計算する。右折禁止などの曲がり方の規制・通行止め・工事・渋滞は入っていない。山陽自動車道と駐車場・敷地の中は案内できない（道路から外れた部分は点線で直線に示す）。実際のカーナビの経路とは一致しないことがある": "Navigation routes: chosen on a road map built from OpenStreetMap (one-way streets, road class, lane counts, road names, signals and intersection names) by combining distance, time, signals, number of turns and road width (the weights are assumptions). Arrival time is calculated from this simulator's signal timing. Turn restrictions such as no right turn, closures, roadworks and traffic jams are not included. Cannot guide on the Sanyo Expressway or inside parking lots/premises (off-road parts are shown as a straight dotted line). May differ from real car navigation routes",
 "ニーリング": "Kneeling",
 "ハザード": "Hazards",
 "ハンドル": "Steering",
@@ -3258,9 +3258,66 @@
 "岡山駅東口": "Okayama Station East Exit",
 "平日": "Weekday",
 "土曜": "Saturday",
-"日祝": "Sunday/Holiday"
+"日祝": "Sunday/Holiday",
+"Uターンして出発": "Make a U-turn to start",
+"反対の向きへ": "the other way",
+"おすすめ": "Recommended",
+"その先": "Then",
+"で目的地": "to destination",
+"どこへ行きますか": "Where to?",
+"ルートを探しています…": "Finding routes…",
+"ルートを選ぶ": "Choose a route",
+"・いちばん早い": " · fastest",
+"別の道": "Another route",
+"距離優先": "Shortest",
+"広い道優先": "Wide roads",
+"広い道が多い": "Wider roads",
+"距離が短い": "Shorter",
+"名前で探す（岡山城、イオン、柳川、北長瀬駅）": "Search by name (岡山城, イオン, 柳川, 北長瀬駅)",
+"名前を入れるか、上の分類（駅・病院・コンビニなど）を押してください。": "Type a name or press a category above.",
+"地図を押して目的地を選ぶ": "Tap the map to pick a destination",
+"案内を始める": "Start",
+"案内を終わる": "End navigation",
+"拡大": "Zoom in",
+"縮小": "Zoom out",
+"左へ鋭く曲がる": "Sharp left",
+"右へ鋭く曲がる": "Sharp right",
+"次の信号": "next signal",
+"直線で案内しています": "Straight-line guidance",
+"見つかりませんでした。別の言い方（駅名・町名・交差点名）か、「地図で選ぶ」を使ってください。": "Not found. Try another name (station, town, intersection) or “Pick on map”.",
+"車線の案内": "Lane guidance",
+"道路のルートが見つかりません。直線で案内します。": "No road route found. Guiding in a straight line.",
+"道路の矢印": "Road arrows",
+"道路の矢印 ON": "Road arrows ON",
+"道路の矢印 OFF": "Road arrows OFF",
+"交差点": "Intersection",
+"で直進": "straight on",
+"で左折": "turn left",
+"で右折": "turn right",
+"左": "left",
+"右": "right",
+"矢印 ON": "Arrows ON",
+"矢印 OFF": "Arrows OFF",
+"終了": "End",
+"目的地の近くに着きました": "Arrived near the destination",
+"短さや広さで選んでも、ほぼ同じ行き方です": "Shorter or wider options give nearly the same route",
+"おすすめ・広い道で曲がる所が少ない": "Recommended · wide roads, fewer turns",
+"最初にUターン。": "U-turn first.",
+"車で行けるのはここまで": "Cars can go no further"
 },
 "patterns": [
+[
+"^道路から約 (\\d+) m$",
+"About $1 m off the road"
+],
+[
+"^車はここまで・あと約 ([\\d.]+ k?m)$",
+"Cars stop here · $1 to go"
+],
+[
+"^あと ([\\d.]+ k?m)・約 (.+)$",
+"$1 left · about $2"
+],
 [
 "^(\\S+?線)（(\\d+)） (.+)$",
 "$1 ($2) $3"
@@ -5240,6 +5297,66 @@
 [
 "^バスは(\\d+)月(\\d+)日（(.+?)）の時刻表どおりに走ります。([\\s\\S]*)出典: ([\\s\\S]+)。$",
 "Buses run on the $1/$2 ($3) timetable. $4 Source: $5."
+],
+[
+"^(\\d+)つ目の信号$",
+"signal no. $1"
+],
+[
+"^(.+)でUターン$",
+"U-turn at $1"
+],
+[
+"^(.+)を(直進|左折|右折|斜め左|斜め右|左へ鋭く曲がる|右へ鋭く曲がる|Uターン)$",
+"$2 at $1"
+],
+[
+"^で(直進|左折|右折|斜め左|斜め右|左へ鋭く曲がる|右へ鋭く曲がる|Uターン)$",
+"$1"
+],
+[
+"^(.+)を反対の向きへ$",
+"the other way on $1"
+],
+[
+"^目的地（(左|右)側）$",
+"Destination ($1 side)"
+],
+[
+"^行き方が (\\d+) つあります$",
+"$1 routes"
+],
+[
+"^(最初にUターン。)?(?:(.+) を通る。)?(\\d\\d:\\d\\d) 着、曲がる所 (\\d+)、信号 (\\d+)$",
+"$1 $2 Arrive $3, $4 turns, $5 signals"
+],
+[
+"^案内中: (.+)$",
+"Navigating to: $1"
+],
+[
+"^(.+)・いちばん早い$",
+"$1 · fastest"
+],
+[
+"^(.+)（近い順）$",
+"$1 (nearest first)"
+],
+[
+"^(\\d+) 件$",
+"$1 results"
+],
+[
+"^いま (.+)$",
+"On $1"
+],
+[
+"^(\\d+)時間$",
+"$1 h"
+],
+[
+"^([^\\s、。（）]+)へ$",
+"toward $1"
 ]
 ]
 }
