@@ -777,7 +777,8 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       if(jjj <= nF - 2) return (Q) => clipQuad(B, Q, [gz[i], gz[i + 1]], [FSn[ja], FSn[jb]], winP, false);       // 側面（窓の段）
       if(jjj <= nF) return "paint";                                           // 窓の上の縁・ピラー・屋根の縁
       // 屋根の面: フロントガラス・リアガラス・屋根
-      if(zm > g.zr1 + 0.03 && zm < g.z0 - 0.03) return "glass";
+      const mF = B.hi ? 0.03 / Math.hypot(1, (P.yR(g.z0) - P.yR(g.zr1)) / (g.z0 - g.zr1)) : 0.03;      // 近くで見る車: 立った前の窓では、縁の幅を窓の面に沿って測る
+      if(zm > g.zr1 + mF && zm < g.z0 - mF) return "glass";
       { const mg = Math.min(0.03, (g.zr2 - g.z1) * 0.2); if(zm < g.zr2 - mg && zm > g.z1 + mg) return "glass"; }      // v94b: ほぼ垂直の後ろの窓（箱形の車）も作る
       return "paint";
     }, false, false);
@@ -3041,9 +3042,9 @@ const CarKit = (() => {
     const { P, g, zo, fl, pal, T } = X, { gridMesh, clipQuad } = Veh._u, A = { tri(k, a, b, c, na, nb, nc) { let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, m = nx * na[0] + ny * na[1] + nz * na[2]; if (m < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; } B.put(map[k] || k, { P: [...a, ...b, ...c], N: [...na, ...nb, ...nc], U: [0, 0, 0, 0, 0, 0] }); } };
     const map = { pillarA: K(pal.pil, 6), pillarB: K(pal.pilB || pal.pil, 11), head: K(pal.head, 6), door: K(pal.doorUp, 0) };
     // 前後の窓のふちの幅: 窓の面に沿って 2.5cm（立った窓で z のまま 3cm 寄せると、高さで 10cm 以上ずれる）
-    const hF = Math.hypot(1, (P.yR(g.z0) - P.yR(g.zr1)) / (g.z0 - g.zr1)), hR = Math.hypot(1, (P.yR(g.zr2) - P.yR(g.z1)) / Math.max(0.02, g.zr2 - g.z1)), mF = 0.012 / hF, mR = 0.012 / hR, zmid = (i) => (P.gz[i] + P.gz[i + 1]) / 2, mg = Math.min(0.03, (g.zr2 - g.z1) * 0.2);
+    const hF = Math.hypot(1, (P.yR(g.z0) - P.yR(g.zr1)) / (g.z0 - g.zr1)), hR = Math.hypot(1, (P.yR(g.zr2) - P.yR(g.z1)) / Math.max(0.02, g.zr2 - g.z1)), mF = 0.012 / hF, mR = 0.012 / hR, zmid = (i) => (P.gz[i] + P.gz[i + 1]) / 2, mg = Math.min(0.03, (g.zr2 - g.z1) * 0.2), mgF = 0.03 / hF;
     // ガラスの範囲は車体（veh_base.js）と同じ決まりで求める（車体のガラスのふちと、車内の穴と黒い枠をそろえる）
-    const isF = (i) => zmid(i) > g.zr1 + 0.03 && zmid(i) < g.z0 - 0.03, isR = (i) => zmid(i) < g.zr2 - mg && zmid(i) > g.z1 + mg, edge = (f) => { let a = null, b = null; for (let i = 0; i < P.gz.length - 1; i++) if (f(i)) { if (a === null) a = P.gz[i]; b = P.gz[i + 1]; } return [a, b]; }, [fa, fb] = edge(isF), [ra, rb] = edge(isR);
+    const isF = (i) => zmid(i) > g.zr1 + mgF && zmid(i) < g.z0 - mgF, isR = (i) => zmid(i) < g.zr2 - mg && zmid(i) > g.z1 + mg, edge = (f) => { let a = null, b = null; for (let i = 0; i < P.gz.length - 1; i++) if (f(i)) { if (a === null) a = P.gz[i]; b = P.gz[i + 1]; } return [a, b]; }, [fa, fb] = edge(isF), [ra, rb] = edge(isR);
     // 窓の段と天井: 車体の形を 3cm 内側に写す（法線は内向き）
     const gz = P.gz, FSn = P.FSn, nF = P.nF, rings = gz.map((zl) => { const h = P.ghH(zl), o = h.map((p) => [p[0], p[1], zl + zo]); for (let k = h.length - 2; k >= 0; k--) o.push([-h[k][0], h[k][1], zl + zo]); return o; }), nc = rings[0].length, Hh = (nc + 1) / 2;
     const G2 = { tri: (k, a, b, c, na, nb, nc) => A.tri(k, a, b, c, na.map((v) => -v), nb.map((v) => -v), nc.map((v) => -v)) };
@@ -3054,11 +3055,11 @@ const CarKit = (() => {
       return isF(i) || isR(i) ? null : "head"; }, false, false, -0.030);
     // ガラスの縁の黒い帯（セラミックの黒ふち）とゴム: 窓の形に沿わせる
     for (const w of P.winPi) if (w.k === "glass") for (const s of [1, -1]) { const pts = [], n = w.pts.length; for (let i = 0; i < n; i++) { const a = w.pts[i], b = w.pts[(i + 1) % n], m = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], (a[1] - b[1]) * 0.45) / 0.14)); for (let k = 0; k < m; k++) pts.push([lerp(a[0], b[0], k / m), lerp(a[1], b[1], k / m)]); }
-      const cz = pts.reduce((q, p) => q + p[0], 0) / pts.length, at = (p, f, off) => { const z = cz + (p[0] - cz) * f, t = 0.5 + (p[1] - 0.5) * f, q = X.sideAt(z + zo, t); return [s * (q[0] - off), q[1], z + zo]; };
+      const cz = pts.reduce((q, p) => q + p[0], 0) / pts.length, at = (p, f, off) => { const z = cz + (p[0] - cz) * f, t = 0.5 + (p[1] - 0.5) * f, q = X.sideAt(z + zo, t), a = X.sideAt(z + zo, Math.max(0, t - 0.04)), b = X.sideAt(z + zo, Math.min(1, t + 0.04)), k = Math.min(1.9, Math.hypot(1, (b[0] - a[0]) / Math.max(1e-4, b[1] - a[1]))); return [s * (q[0] - off * k), q[1], z + zo]; };   // 内に傾いた窓では、そのぶん室内側へ出す（内張りに埋まらないように）
       const rg = [[1.045, 0.031], [1.035, 0.040], [0.995, 0.040], [0.975, 0.012]].map(([f, off]) => pts.map((p) => at(p, f, off))); skin(B, RUB, rg, { d: [-s, 0, 0] }, true); }
     // 前後の窓: 内張りと車体の間のすき間をふさぎ（上は天井まで、下は計器盤の奥まで）、ガラスの縁に黒い帯を付ける
-    for (const [a, b] of [[fa + mF, fb - mF], [ra + mR, rb - mR]]) { if (a !== a || (b < 0 && (T.noRear || ra === null))) continue; for (const s of [1, -1]) { const G = []; for (let i = 0; i <= 12; i++) { const z = lerp(a, b, i / 12), h = P.ghH(z), q = h[nF + 1], e = h[nF + 2], u = 0.035 / Math.max(0.05, q[0] - e[0]), dy = (P.yR(z + 0.03) - P.yR(z - 0.03)) / 0.06, l = Math.hypot(1, dy), ny = -1 / l, nz = dy / l, o = (d, x) => [s * (q[0] - x), q[1] + ny * d, z + zo + nz * d]; G.push([o(0.024, -0.045), o(0.031, -0.004), o(0.032, 0.004), o(0.018, 0.002), o(0.004, 0.004), [s * lerp(q[0], e[0], u), lerp(q[1], e[1], u) + ny * 0.005, z + zo + nz * 0.005]]); } skin(B, RUB, G, { d: [-s, -0.6, 0] }); }
-      for (const [z, d, dy] of [[a, 1, b > 0 ? 1 : 0], [b, -1, 0]]) { const G = [-1, -0.6, -0.2, 0.2, 0.6, 1].map((u) => { const h = P.ghH(z), dq = 0.040 / Math.hypot(1, (P.yR(b) - P.yR(a)) / (b - a)), h2 = P.ghH(z + d * dq), x = u * h[nF + 1][0], at = (H) => { const k = Math.abs(u) > 0.6 ? 1 : 2; const p = H[nF + k], q = H[nF + k + 1] || p; return lerp(q[1], p[1], clamp((Math.abs(x) - (q[0] || 0)) / Math.max(0.01, p[0] - (q[0] || 0)), 0, 1)); }; const low = b > 0 ? d < 0 : d > 0, y0 = at(h); return [low ? [x * 1.02, y0 - 0.150, z + zo - d * 0.012] : [x, y0 - 0.008, z + zo - d * 0.050], [x, y0 - 0.034, z + zo - d * 0.004], [x, at(h) - 0.004, z + zo], [x, at(h2) - 0.005, z + zo + d * dq]]; }); skin(B, RUB, G, { d: [0, -1, d * 0.5] }); } }
+    for (const [a, b] of [[fa + mF, fb - mF], [ra + mR, rb - mR]]) { if (a !== a || (b < 0 && (T.noRear || ra === null))) continue; for (const s of [1, -1]) { const G = []; for (let i = 0; i <= 12; i++) { const z = lerp(a, b, i / 12), h = P.ghH(z), q = h[nF + 1], e = h[nF + 2], u = 0.022 / Math.max(0.05, q[0] - e[0]), dy = (P.yR(z + 0.03) - P.yR(z - 0.03)) / 0.06, l = Math.hypot(1, dy), ny = -1 / l, nz = dy / l, o = (d, x) => [s * (q[0] - x), q[1] + ny * d, z + zo + nz * d]; G.push([o(0.024, -0.045), o(0.031, -0.004), o(0.032, 0.004), o(0.018, 0.002), o(0.004, 0.004), [s * lerp(q[0], e[0], u), lerp(q[1], e[1], u) + ny * 0.005, z + zo + nz * 0.005]]); } skin(B, RUB, G, { d: [-s, -0.6, 0] }); }
+      for (const [z, d, dy] of [[a, 1, b > 0 ? 1 : 0], [b, -1, 0]]) { const G = [-1, -0.6, -0.2, 0.2, 0.6, 1].map((u) => { const h = P.ghH(z), dq = 0.040 / Math.hypot(1, (P.yR(b) - P.yR(a)) / (b - a)), h2 = P.ghH(z + d * dq), x = u * h[nF + 1][0], at = (H) => { const k = Math.abs(u) > 0.6 ? 1 : 2; const p = H[nF + k], q = H[nF + k + 1] || p; return lerp(q[1], p[1], clamp((Math.abs(x) - (q[0] || 0)) / Math.max(0.01, p[0] - (q[0] || 0)), 0, 1)); }; const low = b > 0 ? d < 0 : d > 0, y0 = at(h); return [low ? [x * 1.02, y0 - 0.150, z + zo - d * 0.012] : [x, y0 - 0.008, z + zo - d * 0.050], [x, y0 - (low ? 0.034 : 0.018), z + zo - d * 0.004], [x, at(h) - 0.004, z + zo], [x, at(h2) - 0.005, z + zo + d * dq]]; }); skin(B, RUB, G, { d: [0, -1, d * 0.5] }); } }
     // 床と、前の足もとの斜めの板 
     const zs = []; const zF = X.z0 - (T.fire || 0.10), zB = X.z1 + 0.03; for (let z = zB; z < zF - 0.02; z += 0.11) zs.push(z); zs.push(zF); const xs = [-1, -0.86, -0.62, -0.4, -0.22, -0.13, -0.10, 0, 0.10, 0.13, 0.22, 0.4, 0.62, 0.86, 1], tn = T.tunnel || 0, flr = T.floorAt || (() => 0);
     const floor = zs.map((z) => { const w = X.inX(z, fl) - 0.012, up = z > zF - 0.40 ? Math.pow((z - (zF - 0.40)) / 0.40, 1.6) * 0.26 : 0; return xs.map((x) => { const ax = Math.abs(x), px = ax < 0.2 ? x : x * w; return [px, fl + flr(z) + up + (ax < 0.12 ? tn : 0) + (ax > 0.95 ? 0.02 : 0), z]; }); });
@@ -3077,7 +3078,7 @@ const CarKit = (() => {
     { const z = X.z1 + 0.05, yb = X.beltY(z) + 0.01, w = X.beltX(z), k = K(T.rearPanel || pal.doorLo, 0); const G = [0, 0.25, 0.5, 0.75, 1].map((t) => [-1, -0.7, -0.35, 0, 0.35, 0.7, 1].map((u) => { const y = lerp(fl, yb, t); return [u * X.inX(z, y), y, z - 0.02 * (1 - u * u)]; })); skin(B, k, G, { d: [0, 0, 1] }); }
     // 天井の前後の縁
     if (!T.noHeader) { const w = X.sideAt(X.zr1 + 0.01, 1)[0] * 0.96, k = K(pal.head, 6), row = (z, dn) => Array.from({ length: 13 }, (_, i) => { const x = lerp(-w, w, i / 12); return [x, X.ceil(x, z) - dn, z]; });   // 天井の前の端から前の窓の上の縁まで（天井の丸みに沿わせる）
-      skin(B, k, [row(X.zr1 - 0.045, 0.002), row(X.zr1 - 0.020, 0.012), row(X.zr1 + 0.012 / hF, 0.012), row(Math.max(X.zr1 + 0.045 / hF, fa + zo + 0.022 / hF), 0.006)], { d: [0, -1, -0.6] }); }
+      skin(B, k, [row(X.zr1 - 0.045, 0.002), row(X.zr1 - 0.020, 0.012), row(fa + zo - 0.004 / hF, 0.012), row(fa + zo + 0.006 / hF, 0.010)], { d: [0, -1, -0.6] }); }
   }
   /* ---- 天井まわりの部品: 日よけ・ルームミラー・室内灯・握り ---- */
   function overhead(B, X, o) {
@@ -3405,7 +3406,7 @@ const CarKit = (() => {
   };
 
   /* ---- 2 トントラック: 高く起きた姿勢、大きく寝たハンドル、大きな針の計器、運行の記録計、真ん中の席は背を倒して机 ---- */
-  TYPES.truck = { floor: 0.95, H: [-0.45, 1.265, 1.500], eye: [-0.45, 1.985, 1.520], hub: [-0.45, 1.600, 1.960], R: 0.205, tilt: 52, R1: [0.52, 1.265, 1.50], tunnel: 0, rows: 1, fire: 0.05, noRear: 1, noMirror: 1, pitch: 8, beltZ: -0.50, grabs: [[1, 0.0], [-1, 0.10]], visW: 0.52, pz: 2.44, beltC: 0x2a2c2f,
+  TYPES.truck = { floor: 0.95, H: [-0.45, 1.265, 1.500], eye: [-0.45, 1.945, 1.520], hub: [-0.45, 1.600, 1.960], R: 0.205, tilt: 52, R1: [0.52, 1.265, 1.50], tunnel: 0, rows: 1, fire: 0.05, noRear: 1, noMirror: 1, pitch: 8, beltZ: -0.50, grabs: [[1, 0.0], [-1, 0.10]], visW: 0.52, pz: 2.44, beltC: 0x2a2c2f,
     pal: { pil: 0x8d8f8e, pilB: 0x7b7d7c, head: 0xa3a5a2, doorUp: 0x4a4d50, doorMid: 0x6d7072, doorMidK: 0, doorLo: 0x5c5f61, side: 0x5c5f61, carpet: 0x2b2c2d, arm: 0x2f3133, armK: 0 },
     build(B, X) { const up = K(0x3a3d40, 0), lo = K(0x5a5d60, 0), bk = K(0x232527, 0), z0 = X.z0, by = X.beltY(z0 - 0.02) - 0.004, Y = by + 0.018;
       strip(B, X, up, () => [[z0 - 0.01, by], [2.66, Y], [2.54, Y + 0.010], [2.42, Y + 0.006], [2.385, Y - 0.018]], -0.95, 0.95, [0, 1, -0.3]);
@@ -3460,7 +3461,7 @@ const CarKit = (() => {
       const cr = { main: K(br, 2), side: K(0x5a3f2d, 2), shell: K(0x3a2d25, 0), head: K(br, 2) }; seat(B, 0, 0.560, -1.185, { c: cr, w: 1.340, len: 0.490, bh: 0.600, div: 3, heads: [-0.42, 0, 0.42], hh: 0.14, hUp: -0.02, fl: f, base: 0, rec: 22, taper: 0.95, ct: 0.13, buckle: [-0.12, 0.12, 0.18], pocket: 0 }); B.box(K(0x3a2d25, 0), 1.30, 0.17, 0.02, 0, f + 0.085, -0.860);
       for (const x of [-0.42, 0, 0.42]) B.add(sub((q) => { pad(q, K(0xd4d2ca, 1), { w: 0.262, l: 0.148, t: 0.03, r: 0.036, nu: 4, nv: 3 }, mtx(0, 0.006, 0.047, Math.PI / 2)); }), mtx(x, 0.540, -1.307, -17.6 * D2R, 0, 0).multiply(mtx(0, 0.600 + 0.035 + 0.07 - 0.02, 0.012, 0.06, 0, 0)));
       // 運転席の後ろの透明な仕切りの枠（板は別に描く）
-      { const zq = -0.505, x0 = -0.655, x1 = -0.075, y0 = 0.94, y1 = X.roofY(zq) - 0.10, k = K(0x8d9296, 3); B.tube(k, [[x0, y0, zq], [x0 + 0.02, y1, zq - 0.03], [x1, y1, zq - 0.03], [x1, y0, zq], [x0, y0, zq]], 0.0065, 0.03, 8); X.acryl = { p: [[x0, y0, zq], [x1, y0, zq], [x1, y1, zq - 0.03], [x0 + 0.02, y1, zq - 0.03]] }; B.add(sub((s) => s.card("@farelist", 0.200, 0.090, 0, 0, 0)), mtx(-0.36, 1.02, -0.514, 0, Math.PI, 0)); }
+      { const zq = -0.505, x0 = -0.655, x1 = -0.075, y0 = 0.94, y1 = X.roofY(zq) - 0.10, k = K(0x8d9296, 3); B.tube(k, [[x0, y0, zq], [x0 + 0.02, y1, zq - 0.03], [x1, y1, zq - 0.03], [x1, y0, zq], [x0, y0, zq]], 0.0065, 0.03, 8); for(const [x, z] of [[x0 + 0.05, zq - 0.03], [x1 - 0.04, zq - 0.03]]) B.tube(k, [[x, y1, z], [x, X.ceil(x, z) + 0.004, z]], 0.0065, 0, 8); for (const x of [-0.52, -0.20]) B.rb(K(0x2a2c2f, 11), 0.05, 0.075, 0.075, 0.010, x, y0 - 0.012, zq + 0.030); X.acryl = { p: [[x0, y0, zq], [x1, y0, zq], [x1, y1, zq - 0.03], [x0 + 0.02, y1, zq - 0.03]] }; B.add(sub((s) => s.card("@farelist", 0.200, 0.090, 0, 0, 0)), mtx(-0.36, 1.02, -0.514, 0, Math.PI, 0)); }
       // 助手席の背: 案内の画面とお知らせ、傘と荷物のかぎ
       { const bk = (u, along, off) => mtx(0.36, 0.550, -0.15).multiply(mtx(0, -0.020, -0.122, -14.4 * D2R)).multiply(mtx(u, along, -0.146 - (off || 0), 0, Math.PI, 0)); B.add(sub((s) => { s.rb(K(0x17181a, 11), 0.262, 0.172, 0.018, 0.007, 0, 0, 0.004); s.card("@tablet", 0.240, 0.150, 0, 0, 0.0135); s.rb(K(0x2a2c2f, 11), 0.08, 0.05, 0.03, 0.006, 0, 0, -0.01); }), bk(0, 0.475)); B.add(sub((s) => s.card("@notice", 0.190, 0.135, 0, 0, 0.002)), bk(0, 0.280)); B.add(sub((s) => { for (const x of [-0.17, 0.17]) { s.rb(K(0x2a2c2f, 11), 0.030, 0.040, 0.014, 0.005, x, 0, 0.006); s.tube(K(0x2a2c2f, 11), [[x, 0, 0.012], [x, -0.012, 0.034], [x, 0.006, 0.040]], 0.004, 0.008, 6, true); } }), bk(0, 0.375)); }
       // 黄色い握り: 前後のドアの間の柱、後ろの引き戸、運転席の背
@@ -3666,11 +3667,11 @@ ${GL_OPEN}`);
     single: { w: 512, h: 263, bg(g, w, h) { g.fillStyle = "#101110"; g.fillRect(0, 0, w, h); dialBg(g, w / 2, 140, 122, { max: 140, major: 20, minor: 10, unit: "km/h", in: "#23241f", out: "#141512", ring: "#6d6f6a", fs: 0.165 }); g.fillStyle = "#8f9a84"; g.fillRect(w / 2 - 52, 206, 104, 30); g.fillStyle = "#1c1d1b"; for (const x of [62, w - 62]) { g.beginPath(); g.arc(x, 170, 44, 0, 7); g.fill(); g.strokeStyle = "#55574f"; g.lineWidth = 3; g.stroke(); } T_(g, "E", 34, 194, 17, "#e8e8df"); T_(g, "F", 90, 194, 17, "#e8e8df"); T_(g, "C", w - 90, 194, 17, "#e8e8df"); T_(g, "H", w - 34, 194, 17, "#d0533f"); T_(g, "燃料", 62, 204, 11, "#b9bab0"); T_(g, "水温", w - 62, 204, 11, "#b9bab0"); },
       draw(g, w, h, s) { needle(g, w / 2, 140, 122, s.kmh, { max: 140 }, "#e8562a"); needle(g, 62, 170, 44, s.fuel === null ? 0.5 : s.fuel, { max: 1, a0: 55, sw: 110 }, "#e8562a"); needle(g, w - 62, 170, 44, 0.45, { max: 1, a0: 55, sw: 110 }, "#e8562a"); T_(g, String(Math.floor(118240 + s.odo / 1000)).padStart(6, "0"), w / 2, 222, 24, "#20241d"); T_(g, s.gear, w - 62, 60, 30, s.gear === "R" ? "#ff8a4a" : "#dfe0d6"); lampRow(g, 40, 60, s, 18); } },
     tft: { w: 720, h: 214, bg(g, w, h) { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, "#101418"); q.addColorStop(1, "#05070a"); g.fillStyle = q; g.fillRect(0, 0, w, h); g.strokeStyle = "#2c4b66"; g.lineWidth = 2; g.strokeRect(8, 8, w - 16, h - 16); dialBg(g, 122, 107, 90, { max: 8, major: 2, minor: 1, red: 6.5, ring: "#3f86b8", out: "#0a1016", fs: 0.2 }); },
-      draw(g, w, h, s) { needle(g, 122, 107, 90, s.rpm / 1000, { max: 8 }, "#7fc8f0"); T_(g, String(Math.round(s.kmh)), w / 2 + 34, 98, 110, "#f4f8fa", "right"); T_(g, "km/h", w / 2 + 48, 132, 24, "#9fb5c2", "left"); T_(g, s.gear, 560, 62, 58, s.gear === "R" ? "#ff8a4a" : "#cfe8f6"); T_(g, s.clock, 646, 34, 24, "#cfd9df"); T_(g, "走行 " + (s.odo / 1000).toFixed(1) + " km", 590, 122, 22, "#d6e0e5"); fuelBar(g, 530, 158, 130, 14, s.fuel, "#7fc8f0"); lampRow(g, w / 2 - 40, 178, s, 20); } },
+      draw(g, w, h, s) { needle(g, 122, 107, 90, s.rpm / 1000, { max: 8 }, "#7fc8f0"); T_(g, String(Math.round(s.kmh)), w / 2 + 34, 98, 110, "#f4f8fa", "right"); T_(g, "km/h", w / 2 + 48, 132, 24, "#9fb5c2", "left"); T_(g, s.gear, 560, 62, 58, s.gear === "R" ? "#ff8a4a" : "#cfe8f6"); T_(g, s.clock, 590, 194, 22, "#cfd9df"); T_(g, "走行 " + (s.odo / 1000).toFixed(1) + " km", 590, 122, 22, "#d6e0e5"); fuelBar(g, 530, 158, 130, 14, s.fuel, "#7fc8f0"); lampRow(g, w / 2 - 40, 178, s, 20); } },
     suv: { w: 720, h: 269, bg(g, w, h) { g.fillStyle = "#07080a"; g.fillRect(0, 0, w, h); dialBg(g, w / 2, 134, 122, { max: 200, major: 20, minor: 10, unit: "", ring: "#b7bbbe", out: "#0b0d10", fs: 0.135 }); g.fillStyle = "#07080a"; g.beginPath(); g.arc(w / 2, 134, 60, 0, 7); g.fill(); },
-      draw(g, w, h, s) { needle(g, w / 2, 134, 122, s.kmh, { max: 200 }, "#ff8a3a"); g.fillStyle = "#07080a"; g.beginPath(); g.arc(w / 2, 134, 58, 0, 7); g.fill(); T_(g, s.gear, w / 2, 94, 32, s.gear === "R" ? "#ff8a4a" : "#9fd8b4"); T_(g, String(Math.round(s.kmh)), w / 2, 136, 56, "#fff"); T_(g, "km/h", w / 2, 170, 15, "#a9afb2"); const arc = (cx, f, c, l, t) => { g.lineWidth = 16; g.strokeStyle = "#23272b"; g.beginPath(); g.arc(cx, 134, 84, Math.PI * 0.75, Math.PI * 1.75); g.stroke(); g.strokeStyle = c; g.beginPath(); g.arc(cx, 134, 84, Math.PI * 0.75, Math.PI * (0.75 + clamp(f, 0.001, 1))); g.stroke(); T_(g, l, cx, 118, 34, "#eef0ec"); T_(g, t, cx, 150, 16, "#a9afb2"); }; arc(150, s.rpm / 7000, "#e8a05a", (s.rpm / 1000).toFixed(1), "×1000r/min"); if (s.fuel !== null) arc(w - 150, s.fuel, s.fuel < 0.15 ? "#ffb02e" : "#9fc9b0", Math.round(s.fuel * 100) + "%", "燃料"); T_(g, (s.odo / 1000).toFixed(1) + " km", w / 2, 248, 20, "#cfd3d4"); T_(g, s.clock, w - 150, 236, 24, "#cfd3d4"); lampRow(g, 128, 236, s, 20); } },
+      draw(g, w, h, s) { needle(g, w / 2, 134, 122, s.kmh, { max: 200 }, "#ff8a3a"); g.fillStyle = "#07080a"; g.beginPath(); g.arc(w / 2, 134, 58, 0, 7); g.fill(); T_(g, s.gear, w / 2, 94, 32, s.gear === "R" ? "#ff8a4a" : "#9fd8b4"); T_(g, String(Math.round(s.kmh)), w / 2, 136, 56, "#fff"); T_(g, "km/h", w / 2, 170, 15, "#a9afb2"); const arc = (cx, f, c, l, t) => { g.lineWidth = 13; g.strokeStyle = "#23272b"; g.beginPath(); g.arc(cx, 150, 56, Math.PI * 0.75, Math.PI * 1.75); g.stroke(); g.strokeStyle = c; g.beginPath(); g.arc(cx, 150, 56, Math.PI * 0.75, Math.PI * (0.75 + clamp(f, 0.001, 1))); g.stroke(); T_(g, l, cx, 144, 30, "#eef0ec"); T_(g, t, cx, 172, 13, "#a9afb2"); }; arc(182, s.rpm / 7000, "#e8a05a", (s.rpm / 1000).toFixed(1), "×1000r/min"); if (s.fuel !== null) arc(w - 182, s.fuel, s.fuel < 0.15 ? "#ffb02e" : "#9fc9b0", Math.round(s.fuel * 100) + "%", "燃料"); T_(g, (s.odo / 1000).toFixed(1) + " km", w / 2, 248, 20, "#cfd3d4"); T_(g, s.clock, w - 182, 236, 22, "#cfd3d4"); lampRow(g, 164, 236, s, 20); } },
     truck: { w: 720, h: 244, bg(g, w, h) { g.fillStyle = "#0c0d0e"; g.fillRect(0, 0, w, h); dialBg(g, 178, 122, 112, { max: 6, major: 1, minor: 0.5, red: 5, unit: "×1000r/min", ring: "#8d9294" }); g.strokeStyle = "#3f9a5a"; g.lineWidth = 7; g.beginPath(); g.arc(178, 122, 98, (-135 + 270 * 1.1 / 6 - 90) * D2R, (-135 + 270 * 2.4 / 6 - 90) * D2R); g.stroke(); dialBg(g, w - 178, 122, 112, { max: 120, major: 20, minor: 5, unit: "km/h", ring: "#8d9294" }); for (const [x, a, b, t] of [[36, "E", "F", "燃料"], [w - 36, "C", "H", "水温"]]) { g.fillStyle = "#16181a"; g.beginPath(); g.arc(x, 122, 32, 0, 7); g.fill(); T_(g, a, x - 17, 142, 13, "#e6e8e2"); T_(g, b, x + 17, 142, 13, "#e6e8e2"); T_(g, t, x, 166, 12, "#a9afad"); } g.fillStyle = "#14181b"; g.fillRect(w / 2 - 58, 30, 116, 184); },
-      draw(g, w, h, s) { needle(g, 178, 122, 112, s.rpm / 1000 * 0.62, { max: 6 }); needle(g, w - 178, 122, 112, s.kmh, { max: 120 }); needle(g, 36, 122, 32, s.fuel === null ? 0.7 : s.fuel, { max: 1, a0: 55, sw: 110 }); needle(g, w - 36, 122, 32, 0.42, { max: 1, a0: 55, sw: 110 }); T_(g, s.gear, w / 2, 62, 48, s.gear === "R" ? "#ff8a4a" : "#bfe6a8"); T_(g, String(Math.round(s.kmh)) + " km/h", w / 2, 108, 22, "#dfe6df"); T_(g, (s.odo / 1000).toFixed(1) + " km", w / 2, 144, 19, "#dfe6df"); T_(g, s.clock, w / 2, 178, 22, "#dfe6df"); T_(g, s.kmh > 82 ? "速度注意" : "", w / 2, 203, 17, "#ffb02e"); lampRow(g, w / 2 - 20, 20, s, 16); } },
+      draw(g, w, h, s) { needle(g, 178, 122, 112, s.rpm / 1000 * 0.62, { max: 6 }); needle(g, w - 178, 122, 112, s.kmh, { max: 120 }); needle(g, 36, 122, 32, s.fuel === null ? 0.7 : s.fuel, { max: 1, a0: 55, sw: 110 }); needle(g, w - 36, 122, 32, 0.42, { max: 1, a0: 55, sw: 110 }); T_(g, s.gear, w / 2, 62, 48, s.gear === "R" ? "#ff8a4a" : "#bfe6a8"); T_(g, String(Math.round(s.kmh)) + " km/h", w / 2, 108, 22, "#dfe6df"); T_(g, (s.odo / 1000).toFixed(1) + " km", w / 2, 144, 19, "#dfe6df"); T_(g, s.clock, w / 2, 178, 22, "#dfe6df"); T_(g, s.kmh > 82 ? "速度注意" : "", w / 2, 203, 17, "#ffb02e"); lampRow(g, w / 2 - 14, 228, s, 16); } },
     taxi: { w: 720, h: 268, bg(g, w, h) { g.fillStyle = "#08090b"; g.fillRect(0, 0, w, h); dialBg(g, 250, 134, 122, { max: 180, major: 20, minor: 10, unit: "km/h", ring: "#7c8286", fs: 0.15 }); g.fillStyle = "#0d141a"; g.fillRect(400, 26, 296, 216); },
       draw(g, w, h, s) { needle(g, 250, 134, 122, s.kmh, { max: 180 }); T_(g, String(Math.round(s.kmh)), 590, 76, 64, "#eef3f4", "right"); T_(g, "km/h", 562, 116, 18, "#9fb0b8"); T_(g, s.gear, 440, 78, 56, s.gear === "R" ? "#ff8a4a" : "#8fe0a8"); T_(g, "走行 " + (s.odo / 1000).toFixed(1) + " km", 500, 150, 21, "#cfd8dc"); T_(g, s.clock, 500, s.fuel === null ? 194 : 216, 24, "#cfd8dc"); fuelBar(g, 440, 178, 120, 13, s.fuel, "#8fe0a8"); lampRow(g, 60, 40, s, 20); const q = s.taxi; if (q && q.state) { g.fillStyle = STATE[q.state] || "#555"; rrect(g, 10, 196, 92, 40, 6); g.fill(); T_(g, q.state, 56, 217, 25, "#fff"); } } },
   };
@@ -3703,7 +3704,7 @@ ${GL_OPEN}`);
     const pot = (v) => v;   // 幅と高さは絵の比に合わせる（WebGL2 では 2 のべき乗でなくてよい）
     const MT = X.meter && METER[X.meter.kind], met = MT ? mkLive(X.meter, MT.w, Math.round(MT.w * X.meter.h / X.meter.w), 0.92) : null; let mbg = null, tick = 0, mtick = 0;
     const scr = X.screen ? mkLive(X.screen, 512, Math.round(512 * X.screen.h / X.screen.w), 0.92) : null, LV = {}; for (const e of X.live || []) LV[e.id] = mkLive(e, 384, Math.round(384 * e.h / e.w), 1.0);
-    K_.update = (C, force) => { wheelM.rotation.z = C.wheel || 0; ped.gas.rotation.x = 0.16 * clamp(C.thr || 0, 0, 1); ped.brk.rotation.x = 0.14 * clamp(C.brk || 0, 0, 1); if (!near.visible && !force) return; const now = performance.now(), look = force || (K_.dist < 2.5 && (typeof _lastSub === "undefined" || _lastSub));   // 計器と地図は、読める近さの時だけ、1 秒に 12 回まで描き直す
+    K_.update = (C, force) => { wheelM.rotation.z = C.wheel || 0; ped.gas.rotation.x = 0.16 * clamp(C.thr || 0, 0, 1); ped.brk.rotation.x = 0.14 * clamp(C.brk || 0, 0, 1); if (!near.visible && !force) return; const now = performance.now(), look = force || (K_.dist < 2.5 && (!live.last || live.last()));   // 計器と地図は、読める近さの時だけ、1 秒に 12 回まで描き直す
       const nt = live.night(), tx = live.taxi && live.taxi(K_), s = { kmh: Math.abs(C.v || 0) * 3.6, rpm: C.rpm === undefined ? 800 : C.rpm, gear: C.gear === "R" ? "R" : C.park ? "P" : "D", odo: C.odo || 0, fuel: C.fuel === undefined ? live.fuel() : C.fuel, clock: live.clock(), night: nt, brk: C.brk || 0, thr: C.thr || 0, light: live.light(), rain: live.rain(), taxi: tx };
       const br = lerp(0.95, 0.62, nt);   // 夜はまぶしくないよう暗くする
       if (met && look && (force || now - mtick > 80)) { mtick = now; const key = [Math.round(s.kmh * 4), Math.round(s.rpm / 25), s.gear, Math.floor(s.odo / 100), s.fuel === null ? "" : Math.round(s.fuel * 60), s.clock, Math.round(s.thr * 20), Math.round(s.brk * 10), tx ? tx.state : "", s.light > 0.5].join("|"); if (key !== met.key) { met.key = key; const { w, h, g } = met; if (!mbg) { mbg = cvs(w, h); const q2 = mbg.getContext("2d"); q2.scale(1, h / MT.h); MT.bg(q2, MT.w, MT.h); } g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(mbg, 0, 0); g.setTransform(1, 0, 0, h / MT.h, 0, 0); MT.draw(g, MT.w, MT.h, s); met.t.needsUpdate = true; } met.r.material.color.setScalar(br); }
@@ -3711,7 +3712,7 @@ ${GL_OPEN}`);
       if (scr && look && (force || now - tick > 330)) { tick = now; const key = live.navi ? null : s.clock; if (key === null || key !== scr.key) { scr.key = key; drawScreen(scr.g, scr.w, scr.h, s); scr.t.needsUpdate = true; } scr.r.material.color.setScalar(br); } };
     K_.dispose = () => { const own = new Set(), sharedG = new Set([q.main, q.wheel, q.mir, q.ped.gas, q.ped.brk]); group.traverse((o) => { if (!o.isMesh) return; own.add(o.material); if (!sharedG.has(o.geometry)) o.geometry.dispose(); }); for (const e of [met, scr, ...Object.values(LV)]) if (e) { e.t.dispose(); e.c.width = e.c.height = 1; } if (mbg) mbg.width = mbg.height = 1; for (const m of own) m.dispose(); };
     K_.setInside = (b) => { if (mir) mir.visible = !b; }; K_.setSky = (c) => { if (K_.mirGlass) K_.mirGlass.material.color.copy(c).multiplyScalar(0.8); };
-    K_.eye = { x: T.eye[0], y: T.eye[1], z: T.eye[2], pitch: T.pitch === undefined ? 4 : T.pitch }; K_.wheel = wheelM; { const rr = T.R2 || T.R1, z = Math.min(D.E.z1 + 1.45, -0.6); K_.rearCam = rr ? [Math.min(Math.max(rr[1] + 0.80, D.E.y1 + 0.42), D.X.ceil(0, z) - 0.09), z] : null; }   // ルームミラーに写す所: 後ろの席の頭あての上から、後ろの窓越しに
+    K_.eye = { x: T.eye[0], y: T.eye[1], z: T.eye[2], pitch: T.pitch === undefined ? 4 : T.pitch }; K_.wheel = wheelM; { const rr = T.R2 || T.R1, z = Math.min(D.E.z1 + 1.45, -0.6); K_.rearCam = rr ? [Math.max(rr[1] + 0.80, Math.min(D.E.y1 + 0.42, D.X.ceil(0, z) - 0.16)), z] : null; }   // ルームミラーに写す所: 後ろの席の頭あての上から、後ろの窓越しに
     group.traverse((o) => { if (o.isMesh && !o.material.userData.U) { o.material.defines = Object.assign(o.material.defines || {}, { NO_SNOW: "" }); o.material.userData.noPBR = true; } }); K_.update({ v: 0, rpm: 800, gear: "D", wheel: 0, brk: 0, odo: 0 }, true); return K_;
   }
   /* 運転者の姿勢（人の形を座らせる時に使う）: 床の上の原点、座面の高さ、ハンドルを握る左右の手、ペダルに置く足 */
@@ -9140,6 +9141,7 @@ const CarIn = (() => {
   const bc = document.createElement("canvas"), pc = document.createElement("canvas"); let base = null, asked = false;
   const MPP = 1.25;   // 1 画素あたりの長さ（m）
   function navi(g, w, h, dark){
+    if(!NavRoad.X && !Car.C.active && !(window.__Walk && window.__Walk.taxi)) return false;   // 乗るまでは道のデータを読まない
     if(!NavRoad.X){ if(!asked && !NavRoad.failed){ asked = true; NavRoad.load(); } return false; } const D = Nav.Draw, m = mine(), bw = Math.round(w * 1.5), bh = Math.round(h * 1.7), P = D.pal();
     if(!base || base.w !== bw || base.h !== bh || base.P !== P || Math.abs(m.x - base.cx) > w * 0.22 * MPP || Math.abs(m.z - base.cz) > h * 0.30 * MPP){
       bc.width = bw; bc.height = bh; const b = bc.getContext("2d"), ps = 4, pw = Math.ceil(bw / ps), ph = Math.ceil(bh / ps), x0 = m.x - bw / 2 * MPP, z0 = m.z - bh / 2 * MPP; pc.width = pw; pc.height = ph; const pg = pc.getContext("2d"), im = pg.createImageData(pw, ph); D.ground(im, pw, ph, x0, z0, MPP * ps); pg.putImageData(im, 0, 0); b.imageSmoothingEnabled = true; b.drawImage(pc, 0, 0, pw * ps, ph * ps);
@@ -9157,7 +9159,8 @@ const CarIn = (() => {
   /* ---- タクシーの表示: 画面の上の料金と同じ数を出す ---- */
   function taxi(kit){
     const X = walkTaxi(); if(X && X.u && X.u.kit === kit){ if(X.R && (X.phase === "drive" || X.phase === "arrive")) return { state: X.phase === "arrive" ? "支払" : "賃走", fare: Taxi.meterFare(X.R), night: !!X.R.night }; return { state: X.phase === "choose" ? "賃走" : X.called ? "迎車" : "空車", fare: X.phase === "choose" ? Taxi.FARE.base : 0, night: false }; }
-    const T = Taxi.T; if(!T.on) return { state: "空車", fare: 0, night: false };
+    const T = Taxi.T, Qx = !T.on && Quest.on && Quest.Q.def && Quest.Q.def.id === "car_taxi" ? Quest.Q : null; if(Qx) return Qx.txR ? { state: "賃走", fare: Taxi.meterFare(Qx.txR), night: Qx.txR.night } : { state: Qx.stops && Qx.stops[Qx.i] ? "迎車" : "空車", fare: 0, night: false };
+    if(!T.on) return { state: "空車", fare: 0, night: false };
     if(T.ride && (T.st === "ride" || T.st === "pay")) return { state: "賃走", fare: Taxi.meterFare(T.ride) + (T.ride.fee || 0), night: !!T.ride.night };
     if(T.st === "pay") return { state: "支払", fare: T.paid || 0, night: !!T.paidNight }; if(T.st === "pick") return { state: "迎車", fare: T.call ? T.call.fee || 0 : 0, night: false }; return { state: "空車", fare: 0, night: false }; }
 
@@ -9169,7 +9172,7 @@ const CarIn = (() => {
     const kit = own && own.kit, C = Car.C, show = kit && C.active && HumanKit.ok && parent.visible; if(!show){ hide(); return; }
     if(!grpH) grpH = HumanKit.group(5, { capNear: 5, hq: true, shadow: false }); grpH._on = true; grpH.begin(); const body = own.body; body.updateWorldMatrix(true, false); const T = kit.T, M = body.matrixWorld;
     if(C.view !== "driver"){ const p = driver(kit.name); if(p) put(M, p.ci, p.x, p.floor, p.z, p.walk, 3.7); }
-    const R = Taxi.T.on && kit.name === "taxi" && Taxi.T.st === "ride" && Taxi.T.ride; if(R){ const H = T.R1, D = driver(kit.name); for(let i = 0; i < Math.min(D ? 4 : 3, R.n || 1); i++){ const sd = Math.round((R.t0 || 0) * 10) % 997 + i * 7.3, ci = HumanKit.pickChar(sd, i === 0 ? { tag: R.tour ? "young" : "suit" } : null); if(i === 3) put(M, ci, -D.x, (D.walk < 0 ? D.floor + 0.79 : D.floor + D.seat) - 0.79, D.z, -1, sd); else put(M, ci, [H[0], -H[0], 0][i], H[1] - 0.79, H[2], -1, sd); } }
+    const R = kit.name === "taxi" && (Taxi.T.on ? Taxi.T.st === "ride" && Taxi.T.ride : Quest.on && Quest.Q.txR); if(R){ const H = T.R1, D = driver(kit.name); for(let i = 0; i < Math.min(D ? 4 : 3, R.n || 1); i++){ const sd = Math.round((R.t0 || 0) * 10) % 997 + i * 7.3, ci = HumanKit.pickChar(sd, i === 0 ? { tag: R.tour ? "young" : "suit" } : null); if(i === 3) put(M, ci, -D.x, (D.walk < 0 ? D.floor + 0.79 : D.floor + D.seat) - 0.79, D.z, -1, sd); else put(M, ci, [H[0], -H[0], 0][i], H[1] - 0.79, H[2], -1, sd); } }
     grpH.end(); }
   // 運転者 1 人: ハンドルを握り、足をペダルに置いた姿勢（車種ごとに 1 回だけ作る）
   function driver(spec, want){
@@ -9178,7 +9181,7 @@ const CarIn = (() => {
     const o = { ci, x: p.x, z: p.z, floor: q ? p.y : p.y + p.seat - 0.79, walk: q ? q.walk : -1, seat: p.seat, head: q ? q.head : null }; looks.set(k, o); return o; }
 
   function init(){
-    const L = CK.live; L.clock = clock; L.night = () => Env.NIGHT_U.value || 0; L.light = () => (Env.NIGHT_U.value || 0) > 0.3 ? 1 : 0; L.rain = () => Env.st.rain ? 1 : 0; L.sun = sun; L.navi = navi; L.gain = 1.4; L.taxi = taxi; L.fuel = () => null; CK.setFare(Taxi.FARE); }
+    const L = CK.live; L.clock = clock; L.night = () => Env.NIGHT_U.value || 0; L.light = () => (Env.NIGHT_U.value || 0) > 0.3 ? 1 : 0; L.rain = () => Env.st.rain ? 1 : 0; L.sun = sun; L.navi = navi; L.gain = 1.4; L.taxi = taxi; L.last = () => _lastSub; L.fuel = () => null; CK.setFare(Taxi.FARE); }
   return { init, tick, hide, driver, navi, taxi, clock, warm: (k) => { try{ CK.warm(k); }catch(e){ console.warn("CarKit warm", k, e); } } };
 })();
 /* =====================================================================
@@ -28161,7 +28164,7 @@ const Car = (() => {
   const taxiL = { g: null, face: [], on: false, tex: {} };
   const lampTex = (txt, col) => canvasTex(128, 64, (g, w, h) => { g.fillStyle = col; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 5; g.strokeRect(4, 4, w - 8, h - 8); g.fillStyle = "#fff"; g.font = "bold 42px 'Hiragino Sans','Noto Sans JP',sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, w / 2, h / 2 + 2); });
   function setTaxi(mode, col){
-    if(!mode){ if(taxiL.g) taxiL.g.visible = false; taxiL.on = false; ownKind = "sedan"; return; }   // 白い車へは、次に車を使う時（beginCar）に替える
+    if(!mode){ if(taxiL.g) taxiL.g.visible = false; taxiL.on = false; ownKind = "sedan"; if(C.active && hiU && hiU === OWN.taxi) setTimeout(() => { if(C.active && !taxiL.on && ownKind === "sedan") ownCar(); }, 700); return; }   // 白い車へは、結果の画面が出てから（自由に走る時のため）か、次に車を使う時（beginCar）に替える
     if(!taxiL.g){ const g = new THREE.Group();
       for(const sg of [1, -1]){ const f = new THREE.Mesh(new THREE.PlaneGeometry(0.385, 0.125), new THREE.MeshBasicMaterial({ color: 0xffffff })); f.position.z = 0.0665 * sg; if(sg < 0) f.rotation.y = Math.PI; g.add(f); taxiL.face.push(f); }
       g.position.set(0, 1.885, 0); body.add(g); taxiL.g = g; }   // v338: タクシーの車体の屋根の行灯（灯の箱）に、状態の文字の面を重ねる
@@ -30320,9 +30323,10 @@ Heli.bindUI();
 function beginCar(){
   MWT.reset();   leaveJR(); Clock.reset(); S.mode="car"; S.running=false; $("menu").style.display="none"; $("ui").classList.remove("on"); $("carui").classList.add("on");
   Quest.end(); Nav.clear(); const truck = S.cveh==="truck", bike = S.cveh==="bike", mission = S.play==="mission" && Quest.def(Quest.sel.car);
+  if(TRUCK && TRUCK.userData.hiU && TRUCK.userData.hiU.dispose){ const old = TRUCK; Car.setProfile("sedan"); old.userData.hiU.dispose(); }   // v338: 前のトラックの絵と形を片付ける
   if(truck){ TRUCK = makeTruck(); Car.setProfile("truck", TRUCK); Car.C.onDriverView = truckDV; }
   else if(bike){ TRUCK = null; const bk = makeBike(); if(mission && mission.id === "bike_courier") bk.userData.setCargo(true); Car.setProfile("bike", bk); Car.C.onDriverView = null; }   // バイク便は後ろにリアボックス   // v41.19: バイク
-  else { TRUCK = null; Car.setProfile("sedan"); Car.ownCar(mission && mission.shift ? "taxi" : "sedan"); Car.C.onDriverView = null; }
+  else { TRUCK = null; Car.setProfile("sedan"); Car.ownCar(mission && (mission.shift || mission.id === "car_taxi") ? "taxi" : "sedan"); Car.C.onDriverView = null; }
   $("car-mode-lbl").textContent = mission ? mission.name : truck ? "トラックで自由に走る" : bike ? "バイクで自由に走る" : "車で自由に走る"; $("busui").classList.remove("on");
   setupRoute("higashi", true); S.pos=S.cum[0]+60;
   Snd.init(); Snd.hush(); placeCar();
@@ -34412,7 +34416,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
   const say = (txt, urgent) => { try{ Nav.Voice.say(txt, urgent); }catch(e){} };
 
   /* ---- 車の見た目（黄色い車体・屋根の行灯） ---- */
-  const LAMP = { "空車": "#18a05a", "迎車": "#e08a12", "賃走": "#d8352a" };
+  const LAMP = { "支払": "#3a62a0", "空車": "#18a05a", "迎車": "#e08a12", "賃走": "#d8352a" };
   const lamp = (m) => { try{ Car.setTaxi(m, LAMP[m]); }catch(e){} };
 
   /* ---- 乗り場 ---- */
@@ -34604,7 +34608,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
       '<div class="r"><span>運賃' + (R.night ? "（深夜早朝 2 割増）" : "") + "</span><span>" + yen(fare) + "</span></div>" +
       (fee ? '<div class="r"><span>迎車料金</span><span>' + yen(fee) + "</span></div>" : "") + (tip ? '<div class="r"><span>おつりはいらない</span><span>+' + yen(tip) + "</span></div>" : "") + (sightTip ? '<div class="r"><span>観光チップ（名所 ' + R.sights + ' か所）</span><span>+' + yen(sightTip) + "</span></div>" : "") + (tourTip ? '<div class="r"><span>観光案内のお礼</span><span>+' + yen(tourTip) + "</span></div>" : "") +
       '<div class="r tot"><span>合計</span><span>' + yen(base + tip + sightTip + tourTip) + '</span></div><div class="cm">「' + cm + "」</div>";
-    rc.classList.add("on"); T.payT = 3.4; T.paid = base; T.paidNight = R.night; T.st = "pay"; T.hold = 0; markerOff(); Nav.clear("auto"); lamp("空車"); Snd.blip("done");
+    rc.classList.add("on"); T.payT = 3.4; T.paid = base; T.paidNight = R.night; T.st = "pay"; T.hold = 0; markerOff(); Nav.clear("auto"); lamp("支払"); Snd.blip("done");
     // お客さんが降りて歩いていく
     const C = Car.C, lx = Math.cos(C.yaw), lz = -Math.sin(C.yaw);
     for(let k = 0; k < R.n; k++){ const p = person(R.dest.name.length * 3 + k * 5); const x0 = C.x + lx * 1.9 + Math.sin(C.yaw) * (-0.8 + k * 0.6), z0 = C.z + lz * 1.9 + Math.cos(C.yaw) * (-0.8 + k * 0.6); p.position.set(x0, Car.hAt(x0, z0), z0); p.rotation.y = Math.atan2(lx, lz); grp.add(p); T.walkers.push({ m: p, vx: lx * 1.3, vz: lz * 1.3, t: 5 }); }
@@ -34674,7 +34678,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
     for(let i = T.walkers.length - 1; i >= 0; i--){ const w = T.walkers[i]; w.t -= dt; w.m.position.x += w.vx * dt; w.m.position.z += w.vz * dt; w.m.position.y = Car.hAt(w.m.position.x, w.m.position.z); if(w.t <= 0){ grp.remove(w.m); T.walkers.splice(i, 1); } }
     if(mk && mk.g.visible){ const k = performance.now() / 1000, p = 0.6 + 0.4 * Math.sin(k * 3.2); mk.beam.material.opacity = 0.28 + 0.2 * p; mk.ring.material.opacity = 0.6 + 0.35 * p; }
     if(T.st === "ride" && T.ride){ const R = T.ride; R.dist += m.v * dt; T.full += m.v * dt; if(m.v < FARE.slowV) R.slowT += dt; } else T.empty += m.v * dt;
-    if(T.st === "pay"){ T.payT -= dt; if(T.payT <= 0){ T.st = "cruise"; $e("txrc").classList.remove("on"); } }
+    if(T.st === "pay"){ T.payT -= dt; if(T.payT <= 0){ T.st = "cruise"; lamp("空車"); $e("txrc").classList.remove("on"); } }
     // 依頼の受付
     if(T.offer){ T.offer.left -= dt; $e("txc-bar").style.width = Math.max(0, T.offer.left / 20 * 100) + "%"; if(T.offer.left <= 0){ closeOffer(); T.passed++; T.nextCall = T.t + 20 + rnd() * 40; toast("依頼は他の車へ回りました", ""); } }
     else if(T.st === "cruise" && T.t >= T.nextCall && !T.offer){ if(T.t < 5) T.nextCall = T.t + 5; else { offerCall(); if(!T.offer) T.nextCall = T.t + 15; else T.nextCall = T.t + 30 + rnd() * 50 / Math.max(0.6, tf(hr())); } }
@@ -35186,7 +35190,7 @@ const Quest = (() => {
       if(gen.park && d.mode === "car") buildPark(gen.park);
       for(const s of d.stops) if(s.prop) buildDropProp(s.prop);
     }
-    Q.def = d; Q.on = true; Q.done = false; Q.i = 0; Q.t = 0; Q.hold = 0; Q.loaded = false; Q.hits = 0; Q.lastHit = false; Q.comfortT = 0; Q.speedT = 0; Q.tdSeen = Heli.H.tdT || 0; Q.log = [];
+    Q.def = d; Q.on = true; Q.done = false; Q.i = 0; Q.t = 0; Q.hold = 0; Q.loaded = false; Q.hits = 0; Q.lastHit = false; Q.comfortT = 0; Q.speedT = 0; Q.tdSeen = Heli.H.tdT || 0; Q.log = []; Q.txR = null; if(d.id === "car_taxi") Car.setTaxi("迎車", "#e08a12");   // v338: タクシー送迎もタクシーの車で
     Q.pen = { time: 0, hit: 0, hard: 0, comfort: 0, speed: 0, red: 0 }; Q.bonus = { soft: 0, pin: 0 };
     const heli = d.mode === "heli", m = me();
     // 地点を解決（車: 道路へ吸着・高さ。ヘリ: 地面の高さ・輪の向き）
@@ -35221,8 +35225,8 @@ const Quest = (() => {
   /* ---- 毎フレーム ---- */
   function nextStop(){
     const s = Q.stops[Q.i], i = Q.i;
-    if(s.kind === "load"){ Q.loaded = true; setPod(heliMode(), Q.def.pod); toast(s.name + " — " + s.verb + "。次は「" + (Q.stops[i + 1] ? Q.stops[i + 1].name : "") + "」へ", "load"); }
-    else if(s.kind === "drop"){ const more = Q.stops[i + 1] && Q.stops[i + 1].kind === "drop"; if(!more){ Q.loaded = false; setPod(false); }
+    if(s.kind === "load"){ Q.loaded = true; if(Q.def.id === "car_taxi"){ const h = (S.clock / 3600) % 24; Q.txR = { dist: 0, slowT: 0, fee: 0, night: h >= 22 || h < 5, n: 1, t0: Q.i + 2.3 }; Car.setTaxi("賃走", "#d8352a"); } setPod(heliMode(), Q.def.pod); toast(s.name + " — " + s.verb + "。次は「" + (Q.stops[i + 1] ? Q.stops[i + 1].name : "") + "」へ", "load"); }
+    else if(s.kind === "drop"){ const more = Q.stops[i + 1] && Q.stops[i + 1].kind === "drop"; if(!more){ Q.loaded = false; setPod(false); if(Q.def.id === "car_taxi"){ Q.txR = null; Car.setTaxi(Q.stops[i + 1] ? "迎車" : "空車", Q.stops[i + 1] ? "#e08a12" : "#18a05a"); } }
       toast(s.name + " に" + s.verb + "（" + (i + 1) + "/" + Q.stops.length + "）", "good"); }
     else toast(s.name + " 通過（" + (i + 1) + "/" + Q.stops.length + "）", "good");
     Q.i++; Q.hold = 0;
@@ -35254,6 +35258,7 @@ const Quest = (() => {
     if(Q.done) return;
     // ---- 減点・加点 ----
     if(m.hit && !Q.lastHit){ Q.pen.hit += 30; Q.hits++; toast("衝突 −30 点", "bad"); } Q.lastHit = m.hit;
+    if(Q.txR){ Q.txR.dist += m.v * dt; if(m.v < Taxi.FARE.slowV) Q.txR.slowT += dt; }
     if(Q.t > Q.parT) Q.pen.time = Math.min(300, (Q.t - Q.parT) * 1.2);
     if(heli){
       const H = Heli.H;
