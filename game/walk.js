@@ -1,4 +1,4 @@
-const I = "({ph:window.__TX.phase,calls:renderer.info.render.calls,tris:renderer.info.render.triangles,t:window.__TX.u?CarIn.taxi(window.__TX.u.kit):0,v:window.__TX.c&&window.__TX.c.v})";
+const I = "({ph:window.__TX.phase,r:window.__last,t:window.__TX.u?CarIn.taxi(window.__TX.u.kit):0,v:window.__TX.c&&window.__TX.c.v})";
 module.exports = { q: "m=walk&dbg=1&mute=1&lite=0&start=tram", shots: [
   { id: "w0", do: '(()=>{const W=window.__Walk; W.x=-77.9+3; W.z=-93.6; W.y=Car.hAt(W.x,W.z); return 1;})()', wait: 4000, info: I },
   { id: "w_hail", do: 'window.__taxiDo("hail"); 1', wait: 9000, info: I },
