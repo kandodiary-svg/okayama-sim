@@ -37,7 +37,8 @@ for(const t of tiles){ const [i, j] = t.split('_').map(Number), near = []; for(l
   app.WallDetail.extractAll(); win.__yardLog = [];
   for(const ck of app.WallDetail.cells.keys()){ const m = (win.__yardLog.push(null), app.WallDetail.buildCell(ck)); if(m) m.traverse(o => o.geometry && o.geometry.dispose()); }
   // はみ出し: 足元の四角の 0.1m ごとの点が、道の縁から 0.1m より内側に入っているか（道の升の周り 4 点とも道）
-  for(const e of win.__yardLog){ if(!e) continue; const [k, x, z, ax, az, nx, nz, L, D] = e, T = tot[k] || (tot[k] = { n: 0, on: 0, len: 0, over: 0, d: [] }); T.n++; T.len += L; let dm = 0, ov = 0, ns = 0;
+  for(const e of win.__yardLog){ if(!e || e[0] === 'gutter') continue;   // 側溝のふたは道の縁の上に置く物
+    const [k, x, z, ax, az, nx, nz, L, D] = e, T = tot[k] || (tot[k] = { n: 0, on: 0, len: 0, over: 0, d: [] }); T.n++; T.len += L; let dm = 0, ov = 0, ns = 0;
     for(let u = 0; ; u = Math.min(L, u + 0.2)){ let hit = 0; for(let v = 0; ; v = Math.min(D, v + 0.1)){ const px = x + ax * u + nx * v, pz = z + az * u + nz * v; const q = [[0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].every(([a, b]) => { const r = app.RoadMap.raw(px + a, pz + b); return r > 0 && (r & 3); }); if(q) hit += 0.1; if(v >= D) break; } ns++; if(hit) ov++; dm = Math.max(dm, hit); if(u >= L) break; }
     if(ov){ T.on++; T.over += L * ov / ns; T.d.push(dm); if(bad.length < 4000) bad.push([k, +x.toFixed(1), +z.toFixed(1), +dm.toFixed(1)]); } }
   for(const m of ms) app.world.remove(m); app.WallDetail.reset(); try { win.__yardLog = null; app.WallDetail.clearAll(); } catch(e){ console.error(e); } for(const n of near) app.RoadMap.drop('road@' + n); }

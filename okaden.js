@@ -10610,6 +10610,11 @@ const Env = (() => {
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", hlBind); else hlBind();
   /* v234: 前照灯の光を先に置いておけるようにする（明るさ 0 なので見た目は同じ。シェーダーの下準備で光の数を始めた後と同じにするため） */
   function prepHead(){ if(!head){ head = new THREE.SpotLight(0xfff2d8, 0, 90, 0.45, 0.6, 1.2); head.castShadow=false; scene.add(head); scene.add(head.target); } }
+  const lampCells = []; let lampT = 0, lampG = null;
+  function lampLod(force){ const now = performance.now(); if(!lampCells.length || (!force && now - lampT < 300)) return; lampT = now; const cx = camera.position.x, cz = camera.position.z;
+    for(const c of lampCells){ const d = Math.max(Math.abs(cx - c.x), Math.abs(cz - c.z)) - 200, st = d < 300 ? 2 : d < 1400 ? 1 : 0; if(st === c.st) continue; c.st = st;
+      if(!c.m){ if(!st) continue; c.m = c.mk(); } const on = (m, v) => { if(v) lampG.add(m); else lampG.remove(m); };
+      for(let i = 0; i < 4; i++) on(c.m.near[i], st === 2 || (st === 1 && i === 1)); on(c.m.far, st === 1); } }
   function buildLamps(){
     if(lamps || !Traffic.ready) return;
     // v36: 街灯は「小さく鋭い光源 + 弱いにじみ」。両方向の車線で重なる分は 7m 以内で1本にまとめる。色は LED の白 6割・ナトリウム灯の橙 4割
@@ -10627,7 +10632,7 @@ const Env = (() => {
     const tex = canvasTex(64,64,(c,w,h)=>{ const gr=c.createRadialGradient(32,32,0,32,32,32); gr.addColorStop(0,"rgba(255,255,255,1)"); gr.addColorStop(0.07,"rgba(255,255,255,0.95)"); gr.addColorStop(0.16,"rgba(255,255,255,0.32)"); gr.addColorStop(0.4,"rgba(255,255,255,0.07)"); gr.addColorStop(1,"rgba(255,255,255,0)"); c.fillStyle=gr; c.fillRect(0,0,w,h); });
     NightL.setLamps(pts, cols);   // v42: 路面の光だまり
     /* v302: 街灯の光の粒は柱が無く、夜に宙に浮く光の玉に見えていた（駅前の空に月が 2 つあるように見えた）。
-       光の粒ごとに、すぐ近く（4m 以内）の車道・建物・線路でない所へ柱（高さ 8m）と腕を立て、腕の先に灯具を付けて光らせる。
+       光の粒ごとに、すぐ近く（8m 以内。v323: 広い道は車線から道の縁まで 4m より遠く、柱が立たない所があった）の車道・建物・線路でない所へ柱（高さ 8m）と腕を立て、腕の先に灯具を付けて光らせる。
        立てる所が無い粒は光の玉を出さない（路面の光だまりは残す）。?lamppole=0 で前のまま */
     if(!/[?&]lamppole=0/.test(location.search)){
       const keepP = [], keepC = [], PL = [], dirs = [], dropP = [], dropC = []; for(let k = 0; k < 16; k++) dirs.push([Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)]);
@@ -10636,26 +10641,34 @@ const Env = (() => {
       for(let i = 0; i < pts.length; i += 3){
         const x = pts[i], ly = pts[i + 1], z = pts[i + 2], gy = ly - 8.0; let hit = null;
         if(okAt(x, z, gy)) hit = [x, z, 0, 0];
-        for(let d = 0.5; !hit && d <= 4.0; d += 0.5) for(const [dx, dz] of dirs){ if(okAt(x + dx * d, z + dz * d, gy)){ hit = [x + dx * d, z + dz * d, -dx, -dz]; break; } }
+        for(let d = 0.5; !hit && d <= 8.0; d += 0.5) for(const [dx, dz] of dirs){ if(okAt(x + dx * d, z + dz * d, gy)){ hit = [x + dx * d, z + dz * d, -dx, -dz]; break; } }
         if(!hit){ dropP.push(x, ly, z); dropC.push(cols[i], cols[i + 1], cols[i + 2]); continue; }
         let [px, pz, ax, az] = hit; if(!ax && !az){ for(const [dx, dz] of dirs) if(Car.kindAt(x + dx * 2.5, z + dz * 2.5) === 1){ ax = dx; az = dz; break; } if(!ax && !az) ax = 1; }
-        const pg = Car.hAt(px, pz), al = Math.max(1.0, Math.hypot(x - px, z - pz) + 0.3), hx = px + ax * al, hz = pz + az * al;
+        const pg = Car.hAt(px, pz), al = Math.min(3.2, Math.max(1.0, Math.hypot(x - px, z - pz) + 0.3)), hx = px + ax * al, hz = pz + az * al;
         PL.push({ x: px, z: pz, y: pg, ax, az, al }); keepP.push(hx, pg + 7.75, hz); keepC.push(cols[i], cols[i + 1], cols[i + 2]);
       }
       if(PL.length){
-        const n = PL.length, mP = new THREE.MeshLambertMaterial({ color: 0x8d9195 });
-        const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.085, 0.12, 8.0, 8).translate(0, 4.0, 0), mP, n);
-        const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.07, 0.07).translate(0.5, 0, 0), mP, n);
-        const hm = new THREE.MeshLambertMaterial({ color: 0x6f7377, emissive: 0x000000 });
-        const headG = new THREE.BoxGeometry(0.62, 0.11, 0.26).translate(0.31, 0, 0);
-        const lens = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.02, 0.2).translate(0.31, -0.065, 0), new THREE.MeshBasicMaterial({ color: 0x777777 }), n);
-        const head = new THREE.InstancedMesh(headG, hm, n), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(), P = new THREE.Vector3();
-        PL.forEach((L, i) => { const yaw = Math.atan2(-L.az, L.ax); Q.setFromAxisAngle(Y, yaw);
-          M.compose(P.set(L.x, L.y, L.z), Q.identity(), S.set(1, 1, 1)); pole.setMatrixAt(i, M);
-          M.compose(P.set(L.x, L.y + 7.86, L.z), Q.setFromAxisAngle(Y, yaw), S.set(L.al, 1, 1)); arm.setMatrixAt(i, M);
-          M.compose(P.set(L.x + L.ax * (L.al - 0.3), L.y + 7.86, L.z + L.az * (L.al - 0.3)), Q, S.set(1, 1, 1)); head.setMatrixAt(i, M); lens.setMatrixAt(i, M); });
-        for(const m of [pole, arm, head, lens]){ m.name = "streetlamps"; m.matrixAutoUpdate = false; m.updateMatrix(); m.frustumCulled = false; scene.add(m); }
-        pole.castShadow = true; lamps_lens = lens;
+        /* v323: 街灯 8 万本を 1 つの物として毎回全部描いていた（600 万三角形、影でもう一度）。400m 升ごとに分け、画面に入る近くの升だけ描く。
+           近い升は丸い柱、300m より遠い升は 4 面の柱と腕だけ、1.4km より遠い升は描かない（柱の太さが 0.1 画素より細い） */
+        const mP = new THREE.MeshLambertMaterial({ color: 0x8d9195 }), hm = new THREE.MeshLambertMaterial({ color: 0x6f7377, emissive: 0x000000 }), lm = new THREE.MeshBasicMaterial({ color: 0x777777 }), CS = 400;
+        const G4 = [new THREE.CylinderGeometry(0.085, 0.12, 8.0, 8, 1, true).translate(0, 4.0, 0), new THREE.BoxGeometry(1, 0.07, 0.07).translate(0.5, 0, 0), new THREE.BoxGeometry(0.62, 0.11, 0.26).translate(0.31, 0, 0), new THREE.BoxGeometry(0.5, 0.02, 0.2).translate(0.31, -0.065, 0)], GF = new THREE.CylinderGeometry(0.085, 0.12, 8.0, 4, 1, true).translate(0, 4.0, 0);
+        const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), S = new THREE.Vector3(), P = new THREE.Vector3(), CE = new Map();
+        for(const L of PL){ const k = Math.floor(L.x / CS) + "_" + Math.floor(L.z / CS); let c = CE.get(k); if(!c) CE.set(k, c = []); c.push(L); }
+        // 升の形は、初めて近づいた時に作る
+        const mk = (k, C) => { const n = C.length; let y0 = Infinity, y1 = -Infinity; for(const L of C){ y0 = Math.min(y0, L.y); y1 = Math.max(y1, L.y + 8); }
+          const [ci, cj] = k.split("_").map(Number), bs = new THREE.Sphere(new THREE.Vector3((ci + 0.5) * CS, (y0 + y1) / 2, (cj + 0.5) * CS), Math.hypot(CS / 2 + 4, CS / 2 + 4, (y1 - y0) / 2 + 1));
+          const share = (g) => { const q = new THREE.BufferGeometry(); q.index = g.index; for(const a in g.attributes) q.setAttribute(a, g.attributes[a]); q.boundingSphere = bs; return q; };
+          const near = [0, 1, 2, 3].map(i => new THREE.InstancedMesh(share(G4[i]), [mP, mP, hm, lm][i], n));
+          C.forEach((L, i) => { const yaw = Math.atan2(-L.az, L.ax);
+            M.compose(P.set(L.x, L.y, L.z), Q.identity(), S.set(1, 1, 1)); near[0].setMatrixAt(i, M);
+            M.compose(P.set(L.x, L.y + 7.86, L.z), Q.setFromAxisAngle(Y, yaw), S.set(L.al, 1, 1)); near[1].setMatrixAt(i, M);
+            M.compose(P.set(L.x + L.ax * (L.al - 0.3), L.y + 7.86, L.z + L.az * (L.al - 0.3)), Q, S.set(1, 1, 1)); near[2].setMatrixAt(i, M); near[3].setMatrixAt(i, M); });
+          const far = new THREE.InstancedMesh(share(GF), mP, n); far.instanceMatrix = near[0].instanceMatrix; near[0].castShadow = true; near[0].userData.pair = near.slice(1);
+          for(const m of [...near, far]){ m.name = "streetlamps"; m.matrixAutoUpdate = false; m.updateMatrix(); }
+          return { near, far }; };
+        lampG = new THREE.Group(); lampG.name = "streetlamps"; scene.add(lampG);
+        for(const [k, C] of CE){ const [ci, cj] = k.split("_").map(Number); lampCells.push({ x: (ci + 0.5) * CS, z: (cj + 0.5) * CS, mk: () => mk(k, C), m: null, st: 0 }); }
+        lamps_lens = lm; lampLod(true);
       }
       pts.length = 0; cols.length = 0; for(const v of keepP) pts.push(v); for(const v of keepC) cols.push(v);
       if(!POOL0) NightL.setLamps(keepP.concat(dropP), keepC.concat(dropC));   // 柱を立てられなかった灯りも、路面の光だまりは残す（駅前の道が真っ暗になった）   // v308: 光だまりも、実際に立てた灯具の真下に（前は車線の上の元の位置で、柱の下が暗かった）
@@ -10699,7 +10712,7 @@ const Env = (() => {
     Snow.set(sn, Object.assign({ time: st.time }, p));   // v41.14: 雨の日は車の窓に水滴・ワイパー
     for(const [k, m] of Object.entries(MATS)){ const kind = k.replace(/_\d+$/,""); apply1(m, kind); }
     buildLamps(); if(lamps){ lamps.visible = p.night > 0.3; lamps.material.opacity = p.night; }
-    if(lamps_lens) lamps_lens.material.color.setScalar(p.night > 0.3 ? 1.0 : 0.47);   // v302: 夜は灯具の下面が光る
+    if(lamps_lens) lamps_lens.color.setScalar(p.night > 0.3 ? 1.0 : 0.47);   // v302: 夜は灯具の下面が光る
     if(window.__PoleLamps) window.__PoleLamps.night(p.night);
     if(!rain) buildRain(); rain.visible = wet;
     // 自分の車・電車の前照灯（夜・雨）
@@ -10710,7 +10723,7 @@ const Env = (() => {
   }
   const _v = new THREE.Vector3(), _f = new THREE.Vector3();
   function tick(dt){
-    SKY_U.uT.value = performance.now() / 1000; SkyEnv.tick(); if(typeof StaKit !== "undefined") StaKit.tick(camera.position);
+    SKY_U.uT.value = performance.now() / 1000; SkyEnv.tick(); lampLod(); if(typeof StaKit !== "undefined") StaKit.tick(camera.position);
     NightL.tick(P[st.time].night);
     if(head && head.intensity > 0) NightL.head(headK(), head.position.x, head.position.y, head.position.z, head.target.position.x, head.target.position.y, head.target.position.z); else NightL.head(0);
     if(rain && rain.visible){ rain.position.copy(camera.position); rain.position.y = camera.position.y - 20 - ((performance.now()/1000*22) % 20); }
@@ -13753,6 +13766,7 @@ const WallDetail = (() => {
   const cells = new Map();      // 区画 → [壁]
   const built = new Map();      // 区画 → Mesh
   const segGrid = new Map(); const SG = 6;
+  const gutReg = new Map();   // v323: 置いた側溝のふた（家と家の間で重ねない）
   const mirrorReg = new Map();   // v297: カーブミラーの位置（区画をまたいで交差点ごとに 1 本）   // 壁の線の格子（ベランダの前が空いているか）
   let lastT = 0, mtl = null, grp = null;
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -13902,7 +13916,7 @@ const WallDetail = (() => {
   // 区画の中の壁から形を作る
   function buildCell(ck){
     const ws = cells.get(ck); if(!ws || !ws.length) return null;
-    let pos = [], col = [], uvs = []; const gardens = [], mirrors = new Set(), HG = { p: [], c: [], u: [] };
+    let pos = [], col = [], uvs = []; const gardens = [], mirrors = new Set(), gutters = new Set(), HG = { p: [], c: [], u: [] };
     // v297: 葉の模様の材質（生け垣・鉢植え）へ描く時は into(HG, ...)
     const into = (B, f) => { const sp = pos, sc = col, su = uvs; pos = B.p; col = B.c; uvs = B.u; try { f(); } finally { pos = sp; col = sc; uvs = su; } };
     let O = [0, 0], A = [1, 0], N = [0, 1];
@@ -14084,12 +14098,33 @@ const WallDetail = (() => {
             ds.push(d0); if(d0 < Infinity){ let y = NaN; try { y = Car.hAt(x + N[0] * (d0 + 0.6), z + N[1] * (d0 + 0.6)); } catch(e){} if(Number.isFinite(y)) ys.push(y); } }
           const dmin = Math.min(...ds), dmax = Math.max(...ds);
           // v297: 車の通る所の端が壁から 2m より遠い所は付けない（その間にもアスファルトや舗装があり、側溝のふたが道の真ん中寄りに並んで見えた）
-          if(dmax < 2.0 && dmax - dmin < 0.5 && ys.length >= 2 && Math.abs(ys[0] - ys[ys.length - 1]) < 0.6 && Math.abs(ys[0] - gY) < 1.2 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dmin - 0.1, gY + 0.3)){
+          if(dmax < 2.0 && dmax - dmin < (YARD ? 1.5 : 0.5) && ys.length >= 2 && Math.abs(ys[0] - ys[ys.length - 1]) < 0.6 && Math.abs(ys[0] - gY) < 1.2 && !blocked(w, w.ax + A[0] * L * 0.5, w.az + A[1] * L * 0.5, dmin - 0.1, gY + 0.3)){
             const yR = ys.reduce((p, q) => p + q, 0) / ys.length, d0 = (dmin + dmax) / 2 - (YARD ? 0.02 : 0.08), cc = [0.66, 0.66, 0.63], gr = [0.30, 0.30, 0.30];
+            /* v323: 側溝のふたと白線を、道の縁に沿って 1.2m ごとに置く。高さは描いている路面（GroundDrape）と同じにして 2.5cm だけ出す（前は 1 枚の水平な板で、坂や角の近くで路面から 5〜10cm 浮き、家ごとに短く途切れていた）。
+               壁の端の先へも、道の縁がまっすぐ続く間は 5m まで延ばして隣の家の前とつなぐ（gutReg = もう置いた所） */
+            if(YARD){
+              const SG = 1.2, mid = L / 2, white = fr(hbld * 2.3) < 0.7, V = [0.74, 0.74, 0.72], jc = mix(cc, [0, 0, 0], 0.3);
+              const edge = (s) => { const d = rdOut(s, 3.2, 0.02); if(!(d < 3.1)) return null; const gx = O[0] + A[0] * s, gz = O[1] + A[1] * s; if(RoadMap.at(gx + N[0] * (d + 0.3), gz + N[1] * (d + 0.3)) !== 1 || RoadMap.at(gx + N[0] * (d + 0.75), gz + N[1] * (d + 0.75)) !== 1) return null;
+                const hy = (e) => { const x = gx + N[0] * (d + e), z = gz + N[1] * (d + e); let y = NaN; try { y = Car.hAt(x, z); if(GroundDrape.H){ const D = GroundDrape.at(x, z, y); if(D === D && Math.abs(D - y) < 0.5) y = D; } } catch(e2){} return y; };
+                const y0 = hy(0.05), y1 = hy(0.6); if(!(y0 === y0) || !(y1 === y1) || Math.abs(y0 - y1) > 0.12 || Math.abs(y1 - yR) > 1.0) return null; return { s, d: d - 0.05, y0, y1 }; };
+              const P3 = (e, o, h) => pt(e.s, e.y0 + (e.y1 - e.y0) * o / 0.6 + h, e.d + o);
+              const slab = (e, f, o0, o1, h, c, side) => { const p = P3(e, o0, h), q = P3(f, o0, h), r = P3(f, o1, h), t = P3(e, o1, h); quad(p, q, r, t, [0, 1, 0], [c[0] * 1.04, c[1] * 1.04, c[2] * 1.04]);
+                if(side) quad(P3(e, o1, -0.03), P3(f, o1, -0.03), r, t, [N[0], 0, N[1]], c); };
+              const lerpE = (e, f, u) => ({ s: e.s + (f.s - e.s) * u, d: e.d + (f.d - e.d) * u, y0: e.y0 + (f.y0 - e.y0) * u, y1: e.y1 + (f.y1 - e.y1) * u });
+              const put = (e, f, n) => { const m = lerpE(e, f, 0.5), kx = O[0] + A[0] * m.s + N[0] * m.d, kz = O[1] + A[1] * m.s + N[1] * m.d;
+                for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const g = gutReg.get((Math.floor(kx) + a) * 100003 + Math.floor(kz) + b); if(g && (g[2] !== ck || gutters.has(g)) && Math.hypot(g[0] - kx, g[1] - kz) < 0.95) return; }
+                const g = [kx, kz, ck]; gutReg.set(Math.floor(kx) * 100003 + Math.floor(kz), g); gutters.add(g);
+                ylog("gutter", Math.min(e.s, f.s), Math.max(e.s, f.s), m.d, m.d + 0.32); slab(e, f, 0, 0.32, 0.025, cc, true);
+                for(const u of [0.02, 0.5]) slab(lerpE(e, f, u - 0.008), lerpE(e, f, u + 0.008), 0, 0.32, 0.028, jc, false);
+                if(((n % 3) + 3) % 3 === 0) slab(lerpE(e, f, 0.06), lerpE(e, f, 0.46), 0.05, 0.27, 0.030, gr, false);
+                if(white) slab(e, f, 0.44, 0.58, 0.020, V, false); };
+              for(const sg of [1, -1]){ let e = edge(mid); for(let n = 0; e && n < 60; n++){ const s = mid + sg * (n + 1) * SG; if(s < -5 || s > L + 5) break; const f = edge(s); if(!f || Math.abs(f.d - e.d) > 0.3 || f.d > 2.2 || Math.abs(f.y1 - e.y1) > 0.2) break; const c0 = edge((e.s + f.s) / 2); if(!c0 || Math.abs(c0.d - (e.d + f.d) / 2) > 0.22) break; if(sg > 0) put(e, f, n); else put(f, e, -n - 1); e = f; } }
+            } else {
             box(0, L, yR - 0.02, yR + 0.03, d0, d0 + 0.32, cc, false);                                             // 側溝のふた
             for(let sx = 0.25; sx + 0.5 < L; sx += 2.0) box(sx, sx + 0.5, yR + 0.03, yR + 0.036, d0 + 0.05, d0 + 0.27, gr, false);   // グレーチング（2m ごと）
             for(let sx = 0.6; sx < L; sx += 0.6) box(sx - 0.01, sx + 0.01, yR + 0.03, yR + 0.033, d0, d0 + 0.32, mix(cc, [0, 0, 0], 0.3), false);   // ふたの継ぎ目
             if(fr(hbld * 2.3) < 0.7) box(0, L, yR + 0.004, yR + 0.012, d0 + 0.42, d0 + 0.57, [0.74, 0.74, 0.72], false);   // 路側帯の白線（v313: 0.86 だと影の中・夜も白く光って見えた）
+            }
             /* v297: 角のカーブミラー。壁の端の先にも道路がある（= 交差点の角）時、角の側溝の内側にオレンジの柱と丸い鏡を立てる。角ごとに 1 本 */
             if(STREETK && MIRROR) for(const end of [0, 1]){
               const sg = end ? 1 : -1, ex = w.ax + A[0] * (end ? L : 0), ez = w.az + A[1] * (end ? L : 0); let side = 0;
