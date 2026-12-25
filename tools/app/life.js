@@ -314,7 +314,7 @@ const Life = (() => {
   function extNight(force){ if(!extG) return; const hr = viewHour(), n = hr < 5.5 || hr >= 17.5 ? 1 : 0; if(!force && n === extNightV) return; extNightV = n;
     extG.traverse(o => { const m = o.material; if(!m || !m.emissive) return; if(m.name === "win"){ m.emissive.setHex(n ? 0x6a5132 : 0x000000); } else if(m.name === "doorlamp"){ m.emissive.setHex(n ? 0xffe2a0 : 0x000000); m.emissiveIntensity = 1; } }); }
 
-  /* v340: ナビは徒歩と同じ walknav.js（歩き・路面電車・バス・電車）。ここは生活モードの行き先・お店の営業時間・スマホの画面・車への引き渡しをつなぐ */
+  /* v349: ナビは徒歩と同じ walknav.js（歩き・路面電車・バス・電車）。ここは生活モードの行き先・お店の営業時間・スマホの画面・車への引き渡しをつなぐ */
   let navCar = null, navOn = false, navBack = null;
   const navGuide = () => typeof WalkNav !== "undefined" ? WalkNav.guiding : null;
   const jobShop = () => { const W = P && P.work; return W && W.job && W.job.shop && Number.isFinite(W.job.shop.x) && (W.job.shop.x || W.job.shop.z) ? W.job.shop : null; };
@@ -419,8 +419,9 @@ const Life = (() => {
 
   /* ---------- 近くの電停・バス停・駅（運行データから） ---------- */
   function nearStops(x, z){
-    const out = [];
-    try { for(const l of (Walk.svc || [])) for(const s of (l.stops || [])){ const e = s.entry; if(!e || !s.name) continue; const d = Math.hypot(e.x - x, e.z - z); const kind = l.kind === "tram" ? "電停" : l.kind === "bus" ? "バス停" : l.kind === "jr" ? "駅" : "";
+    const out = [], tt = typeof BusTT !== "undefined" && BusTT.ready;
+    if(tt) for(const q of BusTT.near(x, z, 1500)){ const s = q.s, key = "バス停" + s.name; if(out.some(o => o.key === key)) continue; out.push({ key, kind:"バス停", name:s.name, d:q.d, x:s.x, z:s.z }); }   // v348: 時刻表のバス停（走っている便だけを見ると、時刻で変わるため）
+    try { for(const l of (Walk.svc || [])) for(const s of (l.stops || [])){ const e = s.entry; if(!e || !s.name || tt && l.bw) continue; const d = Math.hypot(e.x - x, e.z - z); const kind = l.kind === "tram" ? "電停" : l.kind === "bus" ? "バス停" : l.kind === "jr" ? "駅" : "";
       const key = kind + s.name; const o = out.find(q => q.key === key); if(o){ if(d < o.d){ o.d = d; o.x = e.x; o.z = e.z; } continue; } out.push({ key, kind, name:s.name, d, x:e.x, z:e.z }); } } catch(e){}
     out.sort((a, b) => a.d - b.d); return out;
   }
@@ -2723,7 +2724,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   }
 
   if(PAGE_ === "menu") try { menuInit(); } catch(e){ console.warn("life menu", e); }
-  // v340: ナビに出す運賃の見込み（onRide と同じ決まり）
+  // v349: ナビに出す運賃の見込み（onRide と同じ決まり）
   const fareFor = (kind, km, hs, n) => kind === "bus" ? busFare(km) : jrFare(km) + (hs ? hsExpress(km, n) : 0);
   return { fareFor, get wanted(){ return wanted; }, get on(){ return on; }, get mode(){ return mode; }, realSec, realPeriod, seasonName, boot, steps:bootSteps, bootClock:()=>realSync(1.1), tick, go, menuLabel, startLabel, save, HOMES, _P:() => P, _warpTest:(n, sd) => warpTest(n || 400, sd), _warpSpot:(x, z) => warpSpot(x, z), _spots:() => SPOTS, _xp:(v) => xpAdd(v, "試し"), _house:() => housePanel(), _phone:() => phonePanel(), _work:() => workPanel(), _home:() => enterHome(false), _lv:() => lvOf(P.xp || 0), _spotGo:(id) => { const s = (SPOTS || []).find(v => v.id === id); if(s) spotGo(s); }, _ride:(ev, r) => onRide(ev, r), _door:() => door, _shops:() => SHOPS, _tp:(x, z, yaw) => Walk.life.teleport(x, z, yaw), _near:() => nearShop, _skip:(t) => Clock.skipTo(t), _clock:() => S.clock, _dayProc:() => dayProc(), _surf:(x, z) => Car.inG(x, z) ? Car.pedestrianSurface(x, z) : -1, _where:() => Walk.where && { x:Walk.where.x, z:Walk.where.z, yaw:Walk.life.yaw }, _eki:() => ekiStart(), _stops:(re) => { const o = []; for(const l of (Walk.svc || [])) for(const st of (l.stops || [])) if(st.entry && new RegExp(re).test(st.name || "")) o.push({ k:l.kind, n:st.name, x:st.entry.x, z:st.entry.z, y:st.entry.y }); return o; }, _usable:(x, z) => Walk.life.usable(x, z, Car.hAt(x, z)), _land:(x, z) => Walk.life.landing(x, z), _d1:() => d1Target(), _pl:() => place, _in:() => place && { kind:place.kind, x:IN.x, z:IN.z, yaw:IN.yaw, acts:place.acts.map(a => ({k:a.k, cat:a.cat, lab:a.lab, x:a.x, z:a.z, r:a.r})), near:nearAct()?.lab, set:(x, z, yaw) => { IN.x = x; IN.z = z; if(yaw != null) IN.yaw = yaw; actsKey = ""; }, act } };   // _ で始まるのは試験用
 })();

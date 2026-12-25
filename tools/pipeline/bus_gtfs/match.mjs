@@ -64,8 +64,10 @@ function expand(seq,fromSt,toSt){ const out=[]; const lane=(l,a,b)=>{ const q=ou
   if(toSt&&p.l>=0){ let b=1e9,be=-1; for(const e of ENTRIES){ if(!LN[e]) continue; const w=0.35*(LN[e].n-1-LN[e].k); if(e===p.l&&w<b){ b=w; be=e; } const r=reach(p.l).get(e); if(r&&(r.c+LN[p.l].L-p.s)*0.02+w<b){ b=(r.c+LN[p.l].L-p.s)*0.02+w; be=e; } } if(be>=0){ if(be!==p.l) go(p.l,be); out.at(-1)[3]=LN[be].L; } }
   return out; }
 export const STANDS=new Set(["18_2","18_3","18_4","18_5","18_6","18_7","18_8","18_11","18_1","18_9","18_10"]);
-const pairs=new Map(); for(const p of pats) if(p.pts.length>1){ const o=mk(p.pts.flatMap(q=>[q[0],0,q[1]])); let lo=-1; const ss=p.xz.map((q,i)=>{ const D=i?hyp(q[0]-p.xz[i-1][0],q[1]-p.xz[i-1][1]):0, r=proj(o,q[0],q[1],lo,i?lo+D*2.2+500:1e9); lo=r.s; return r.s; }), D=dense(p.pts,6), n=D.length-1;
-  for(let i=1;i<p.ids.length;i++){ const k=p.ids[i-1]+">"+p.ids[i]; if(!pairs.has(k)&&ss[i]>ss[i-1]) pairs.set(k,D.filter((_,j)=>o.L*j/n>=ss[i-1]&&o.L*j/n<=ss[i])); } }
+// 形の点が粗い経路（中鉄の一部。点の間が平均 400m より離れている）は、同じ停留所の間を細かい形で走る経路の線を借りる
+const rough=p=>{ if(p.pts.length<2) return true; if(p.rough===undefined){ let L=0; for(let i=1;i<p.pts.length;i++) L+=hyp(p.pts[i][0]-p.pts[i-1][0],p.pts[i][1]-p.pts[i-1][1]); p.rough=L/p.pts.length>400; } return p.rough; };
+const pairs=new Map(), fine=new Set(); for(const p of [...pats].sort((a,b)=>rough(a)-rough(b))) if(p.pts.length>1){ const o=mk(p.pts.flatMap(q=>[q[0],0,q[1]])); let lo=-1; const ss=p.xz.map((q,i)=>{ const D=i?hyp(q[0]-p.xz[i-1][0],q[1]-p.xz[i-1][1]):0, r=proj(o,q[0],q[1],lo,i?lo+D*2.2+500:1e9); lo=r.s; return r.s; }), D=dense(p.pts,6), n=D.length-1;
+  for(let i=1;i<p.ids.length;i++){ const k=p.ids[i-1]+">"+p.ids[i]; if(!pairs.has(k)&&ss[i]>ss[i-1]) if(!rough(p)) fine.add(k); if(!pairs.has(k)&&ss[i]>ss[i-1]) pairs.set(k,D.filter((_,j)=>o.L*j/n>=ss[i-1]&&o.L*j/n<=ss[i])); } }
 const cache=new Map(), res=[]; let gaps=new Map(); let t0=Date.now();
 for(const [pi,p] of pats.entries()){
   // 停留所の列を、東口ののりばで脚に分ける
@@ -73,7 +75,7 @@ for(const [pi,p] of pats.entries()){
   for(let c=1;c<cut.length;c++){ const a=cut[c-1],b=cut[c]; if(a===b) continue; const A=p.xz[a],B=p.xz[b]; let pts=null;
     if(p.pts.length>1){ // shape の上の停留所の位置（順に進む）
       const o=mk(p.pts.flatMap(q=>[q[0],0,q[1]])); let s=0; const ss=[]; let lo=-1; if(p.pre&&p.pre.length){ const Q=[...p.pre,p.xz[0]]; Q.forEach((q,i)=>{ const D=i?hyp(q[0]-Q[i-1][0],q[1]-Q[i-1][1]):0; lo=proj(o,q[0],q[1],lo,i?lo+D*2.2+500:1500).s; }); lo-=1; } for(let i=0;i<=b;i++){ const D=i?hyp(p.xz[i][0]-p.xz[i-1][0],p.xz[i][1]-p.xz[i-1][1]):0; let q=i||!p.cut[0]||p.pre&&p.pre.length?proj(o,p.xz[i][0],p.xz[i][1],lo,i?lo+D*2.2+500:lo<0?1500:lo+30):proj(o,p.xz[i][0],p.xz[i][1]); if(!i&&q.d>200) q=proj(o,p.xz[0][0],p.xz[0][1]); ss.push(q.s); lo=q.s; }   // 形が便の始めより手前から描かれている（高速バス）
-      const s0=ss[a],s1=ss[b]; if(s1-s0>30) { pts=[]; const D=dense(p.pts,6), n=D.length-1; for(let i=0;i<=n;i++){ const s=o.L*i/n; if(s>=s0&&s<=s1) pts.push(D[i]); } } }
+      const s0=ss[a],s1=ss[b], D=dense(p.pts,6), n=D.length-1, part=(u,v)=>{ for(let i=0;i<=n;i++){ const s=o.L*i/n; if(s>=u&&s<=v) pts.push(D[i]); } }; if(s1-s0>30){ pts=[]; if(!rough(p)) part(s0,s1); else for(let i=a+1;i<=b;i++){ const k=p.ids[i-1]+">"+p.ids[i]; if(fine.has(k)) pts.push(...pairs.get(k)); else part(ss[i-1],ss[i]); } } }
     if(!pts||pts.length<4){ pts=[p.xz[a]]; for(let i=a+1;i<=b;i++){ const q=pairs.get(p.ids[i-1]+">"+p.ids[i]); if(q) pts.push(...q); else { gaps.set(p.names[i-1]+">"+p.names[i]+" "+p.ids[i-1]+">"+p.ids[i],1); } pts.push(p.xz[i]); } }
     const fs_=STANDS.has(p.ids[a]),ts=STANDS.has(p.ids[b]), key=fs_+"|"+ts+"|"+pts.map(q=>q[0].toFixed(0)+","+q[1].toFixed(0)).join(";");
     let r=cache.get(key); if(!r){ SPARSE=p.op==="chutetsu"; const m=match(pts,fs_,ts); r=m?{parts:expand(m.seq,fs_,ts),cost:m.cost,off:m.seq.filter(c=>c.l<0).length*ST,len:m.seq.length*ST}:{parts:[],cost:99,off:0,len:0}; cache.set(key,r); }
