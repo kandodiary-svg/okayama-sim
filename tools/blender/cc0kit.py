@@ -120,7 +120,7 @@ PROPS = []   # 小物（陰の絵を持たない。書き出す前に 1 つに�
 FRONT = []   # 駐車場の側の物（敷地が狭い時にゲームが隠す。名前を FRONT で始める）
 def kit(fname, group, x, y, z, ry=0.0, drop=(), maxtex=256, colparts=(), only=None, scale=1.0, col=None, ratio=0.45, loose=(), front=False):
     base = lambda o: o.name.split(".")[0]
-    objs = [o for o in _load(fname) if o.type == "MESH" and o.name.split("_")[0] == group and not any(base(o).endswith(d) for d in drop) and (only is None or any(base(o).endswith(k) for k in only))]
+    objs = [o for o in _load(fname) if o.type == "MESH" and o.name.split("_")[0] in (group if isinstance(group, tuple) else (group,)) and not any(base(o).endswith(d) for d in drop) and (only is None or any(base(o).endswith(k) for k in only))]
     mn = Vector((1e9,) * 3); mx = Vector((-1e9,) * 3)
     for o in objs:
         for c in o.bound_box: w = o.matrix_world @ Vector(c); mn = Vector(map(min, mn, w)); mx = Vector(map(max, mx, w))
