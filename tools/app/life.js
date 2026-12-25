@@ -169,7 +169,7 @@ const Life = (() => {
   function lotFind(h,I,ox,oz,rmax){return drainBootSteps(lotFindSteps(h,I,ox,oz,rmax));}
   function* lotFindSteps(h, I, ox, oz, rmax){ ox = ox ?? h.cx; oz = oz ?? h.cz; rmax = rmax || 240;
     const W = Walk.life, tram = (x, z) => typeof nearTramTrack === "function" && nearTramTrack(x, z);
-    const okIn = (x, z, h0) => { if(!Car.inG(x, z) || Car.pedestrianSurface(x, z) === 9 || Car.kindAt(x, z) === 1 || tram(x, z)) return false; const y = Car.hAt(x, z); return Math.abs(y - h0) < 0.7 && W.usable(x, z, y); };
+    const okIn = (x, z, h0) => { if(!Car.inG(x, z) || Car.pedestrianSurface(x, z) === 9 || Car.kindAt(x, z) === 1 || RoadMap.m1(x, z) || tram(x, z)) return false; const y = Car.hAt(x, z); return Math.abs(y - h0) < 0.7 && W.usable(x, z, y); };
     const road = (x, z) => Car.inG(x, z) && Car.kindAt(x, z) === 1;
     const tryAt = (cx, cz, th, zf) => { const c = Math.cos(th), s = Math.sin(th);
       // 道に面していない候補は建物の衝突判定の前に除く。同じ二条件を満たす最初の候補を選ぶ。
@@ -186,7 +186,7 @@ const Life = (() => {
   function extLot(h){return drainBootSteps(extLotSteps(h));}
   function* extLotSteps(h){ if(!h || !HOME_EXT[h.id]) return null; if(P && P.lotsV !== 2){ P.lots = {}; P.lotsV = 2; }
     if(h._lot !== undefined){ if(h._lot && h._lot.town) h.town = h._lot.town; return h._lot; }
-    const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; return (h._lot = TownKit.home(c)); }
+    const c = P && P.lots && P.lots[h.id]; if(c){ if(c.town) h.town = c.town; try { const y = Car.G && Car.hAt(c.x, c.z); if(y === y && Math.abs(y - c.y) < 1.5) c.y = +y.toFixed(2); } catch(e){} return (h._lot = TownKit.home(c)); }   // 地面の高さが変わった版でも、建てた家が浮いたり沈んだりしないよう今の高さに合わせる
     if(!Car.G) return null;   // 道路の地図がまだ（あとでもう一度探す）
     const I = EXT[HOME_EXT[h.id].m]; let r = null;
     if(!h.lv){ const st = nearStops(h.cx, h.cz).filter(s => Number.isFinite(s.x) && s.d < 900); for(const s of st.slice(0, 3)){ r = yield* lotFindSteps(h, I, s.x, s.z, 170); if(r){ r.st = s.kind + s.name; break; } } }
@@ -1902,7 +1902,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const carOf = (id) => CARS.find(c => c.id === id);
   let carG = null, carKey = "";
   // 車を止められる場所: 人の歩ける地面（車道や線路ではない所）で、車の四すみも地面の上
-  function carSpot(x, z, avoid){ const W = Walk.life; const ok = (qx, qz) => Car.inG(qx, qz) && Car.pedestrianSurface(qx, qz) !== 9 && W.usable(qx, qz, Car.hAt(qx, qz)) && !(typeof nearTramTrack === "function" && nearTramTrack(qx, qz));
+  function carSpot(x, z, avoid){ return carSpot1(x, z, avoid, true) || carSpot1(x, z, avoid, false); }   // まず車道の外、無ければ前と同じ探し方
+  function carSpot1(x, z, avoid, offRoad){ const W = Walk.life; const ok = (qx, qz) => Car.inG(qx, qz) && Car.pedestrianSurface(qx, qz) !== 9 && (!offRoad || (Car.kindAt(qx, qz) !== 1 && !RoadMap.m1(qx, qz))) && W.usable(qx, qz, Car.hAt(qx, qz)) && !(typeof nearTramTrack === "function" && nearTramTrack(qx, qz));
     let best = null;
     for(let r = 3; r <= 24 && !best; r += 1.5) for(let a = 0; a < 16; a++){ const an = a / 16 * Math.PI * 2, cx = x + Math.sin(an) * r, cz = z + Math.cos(an) * r; if(avoid && Math.hypot(cx - avoid.x, cz - avoid.z) < 2.6) continue;
       for(const yaw of [an + Math.PI / 2, an]){ const fx = Math.sin(yaw), fz = Math.cos(yaw), L = 2.4, Wd = 1.0;
