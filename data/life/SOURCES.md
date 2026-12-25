@@ -73,6 +73,18 @@
 - m_lobby_s / m_lobby_l / m_corr_s / m_corr_l（.glb・_lm.jpg・.json）: tools/blender/mansion.py で作ったオリジナルのモデル（エントランス・オートロックの操作盤・郵便受け・宅配ボックス・管理事務室・ラウンジ・エレベーターのかご・外廊下・内廊下）。ソファ・植物・ラグ・絵・低いテーブルの形は v285 と同じ cg_lib.py（ユーザーが渡した ChatGPT の台本から取り出したもの）。文字の絵は PIL で生成。光と影は Cycles で焼き込み。建物の名前「ハイツ 晴れの国」「グランフォルム岡山」は架空。
 - 窓の外の手前（バルコニー・専用庭・ブロック塀・フェンス・室外機・仕切り板）は tools/app/life.js の中で、絵を canvas で描いて作った。
 
+## v335: 家の敷地の物（CC0）
+すべて https://3d.freegameui.net/ の CC0-1.0（クレジット不要）。okayama-sim の assets/freegame3d ブランチから。Blender で形を減らし（ブロック塀はそのまま、ほかは 22〜60%）、絵を 128〜512 px に縮めた。
+- model/japan-bicycle-parking-rack-kit: アパートとマンションの自転車ラック
+- model/town-garbage-bag-pile: ごみ置き場のカラスよけネットとごみ袋（月・木の朝だけ見える）
+- model/town-house-service-yard-kit: 長屋の裏のプロパンボンベ、一戸建ての横のエコキュート
+- model/town-residential-outdoor-storage-shed: 一戸建ての庭の物置
+- model/town-concrete-block-wall-kit: 一戸建ての庭の境のブロック塀
+- material/wood-yakisugi-board: 長屋の腰の板壁
+- material/metal-corrugated-sheet-painted: 長屋の玄関のひさし
+- decal/town-sign-garbage-rules-night-20261016-170006: ごみ置き場の「ゴミ出しのルール」の看板
+- decal/signboard-no-solicitation-sales-refused: 一戸建ての玄関の「訪問販売・勧誘はお断りします」のシール
+
 ## v322: 家の外観に CC0 の素材（3d.freegameui.net）
 - home_apt2 / home_apt5 / home_nagaya / home_house2（.glb と _ao.jpg）を tools/blender/home_ext.py と tools/blender/cc0kit.py で作り直した。素材は okayama-sim の assets/freegame3d ブランチ（3d.freegameui.net から集めた物。index.md に出所を記録）。どれも CC0-1.0（クレジット不要・改変と再配布可）。
 - 外壁・屋根・地面の絵（色の絵に AO を掛け、384〜512 px の JPEG に縮小）: material/wall-siding-tile-pattern（アパート）、material/building-fiber-cement と material/wall-siding-woodgrain-pattern-muted-brown（一戸建て）、material/rough-plaster-warm-gray（マンション・長屋の壁）、material/building-roof-tile-kawara-ibushi（長屋の瓦）、material/ground-concrete-broom-finish（土間）、material/asphalt-weathered-neutral（駐車場）。
