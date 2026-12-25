@@ -581,7 +581,7 @@ const WalkNav = (() => {
     else { j.rides.forEach((r, q) => { if(q === 0 ? !r.from.me : j.rides[q - 1].to !== r.from) legs.push({ kind:"walk", from:prev, to:toSP(r), t:r.walk }); legs.push({ kind:"ride", r:{ ...r } }); prev = r.to; }); if(!plan.to.ext) legs.push({ kind:"walk", from:prev, to:{ snaps:plan.to.snaps, dest:true, n:plan.to.name }, t:j.egress }); }
     G1 = { dest:plan.dest, to:plan.to, j, legs, i:0, prog:0, off:0, offT:0, t0:now(), said:new Set(), pref:j.walk ? "walk" : [...new Set(j.rides.map(r => r.T.kind))].join("+"), replanT:0, arr:j.arr, liveT:0, mode:plan.mode || "all", fails:0, last:now() };
     { const l = legs[0]; if(l.kind === "ride" && l.r.from.me && N().W.car) boarded(l); }
-    pathNext(); lastHud = ""; Arrows.dirty(); if(!quiet){ addRecent(plan.dest); const f = legs.find(l => l.kind === "ride"); say(plan.dest.n + "まで案内します。" + (!f ? "" : f.r.from.me ? "このまま乗って、" + f.r.to.name + "で降ります。" : "まず、" + spName(toSP(f.r)).replace(/[「」]/g, "") + "まで歩きます。")); } if(ui) ui.sync(); }
+    pathNext(); lastHud = ""; Arrows.dirty(); if(!quiet){ sdL = null; addRecent(plan.dest); const f = legs.find(l => l.kind === "ride"); say(plan.dest.n + "まで案内します。" + (!f ? "" : f.r.from.me ? "このまま乗って、" + f.r.to.name + "で降ります。" : "まず、" + spName(toSP(f.r)).replace(/[「」]/g, "") + "まで歩きます。")); } if(ui) ui.sync(); }
   function stop(msg){ cancel("go"); if(!G1) return; G1 = null; cancel("path"); cancel("replan"); cancel("live"); Arrows.hide(); if(msg) note(msg); if(ui) ui.sync(); }
   // 歩く区間の形を、いまの区間から順に計算する
   function pathNext(){ const g = G1; if(!g) return; const l = g.legs.find((q, k) => k >= g.i && q.kind === "walk" && !q.path && !q.fail) || g.legs.find(q => q.kind === "ride" && !q.line); if(!l) return;
@@ -596,7 +596,7 @@ const WalkNav = (() => {
   const rideDest = (r) => destAt(r.T, r.i), rideLn = (r) => lineAt(r.T, r.i), rideStand = (r) => standAt0(r.T, r.i) || r.from.stand;   // 途中の駅・停留所で、行き先や列車の名前の表示が変わる
   // いま乗っている車両が、便 T か
   // 乗る便が、いま乗り場に止まって扉を開けているか
-  function hereNow(r){ const T = r.T, a = T.calls[r.i]; if(!a) return null; const m = mePos(); for(const l of N().services){ if(l.done || l.copy || !(l.dwell > 1.5) || l.doors < 0.6) continue; if(!(T.tl ? l.jw && l.jw.tl && l.jw.tl.k === T.tl.k : T.bt != null ? l.bw && l.bw.i === T.bt : T.l === l && (l.tripN || 0) === T.trip)) continue; const q = l.stops[l.index]; if(!q || (l.bw ? q.k !== a.j : q.name !== r.from.name) || hyp(l.pose.x - m.x, l.pose.z - m.z) > (l.jw || T.tl ? 260 : 60)) return null; return l; } return null; }
+  function hereNow(r){ const T = r.T, a = T.calls[r.i]; if(!a) return null; const m = mePos(); for(const l of N().services){ if(l.done || l.copy || !(l.dwell > 1.5) || l.doors < 0.6) continue; if(!(T.tl ? l.jw && l.jw.tl && l.jw.tl.k === T.tl.k : T.bt != null ? l.bw && l.bw.i === T.bt : T.l === l && (l.tripN || 0) === T.trip)) continue; const q = l.stops[l.index]; if(!q || (l.bw ? q.k !== a.j : l.index !== a.j) || hyp(l.pose.x - m.x, l.pose.z - m.z) > (l.jw || T.tl ? 260 : 60)) return null; return l; } return null; }
   function onTrip(T){ const W = N().W, l = W.car && W.car.line; if(!l) return false; if(T.tl) return !!(l.jw && l.jw.tl && l.jw.tl.k === T.tl.k); if(T.bt != null) return !!l.bw && l.bw.i === T.bt; return T.l === l && (l.tripN || 0) === T.trip; }
   // いま乗っている車両の便（一覧から）
   function tripOfCar(list){ const W = N().W, l = W.car && W.car.line; if(!l) return null; return list.find(T => onTrip(T) && T.calls.some(c => c.a && c.arr > now() - 5)) || null; }
@@ -623,7 +623,8 @@ const WalkNav = (() => {
   function project(p, m, from){ let b = null; const c = p.cum, P = p.pts; for(let k = 1; k < P.length; k++){ if(c[k] < from - 25 || c[k - 1] > from + 160) continue; const a = P[k - 1], q = P[k], dx = q[0] - a[0], dz = q[2] - a[2], l2 = dx * dx + dz * dz || 1e-6, t = bound(((m.x - a[0]) * dx + (m.z - a[2]) * dz) / l2, 0, 1), y = a[1] + (q[1] - a[1]) * t, d = hyp(a[0] + dx * t - m.x, a[2] + dz * t - m.z) + Math.max(0, Math.abs(y - m.y) - 1.2) * 4 + Math.max(0, Math.abs(c[k - 1] + Math.sqrt(l2) * t - from) - 30) * 0.03; if(!b || d < b.d) b = { d, s:c[k - 1] + Math.sqrt(l2) * t }; } return b || { d:1e9, s:from }; }
 
   function advance(){ const g = G1; g.i++; g.prog = 0; g.off = 0; g.offT = 0; g.said.clear(); Arrows.dirty(); pathNext(); if(g.i >= g.legs.length){ arrive(); return false; } estimate(); if(ui) ui.sync(); return true; }
-  function arrive(){ const g = G1; if(!g) return; const n = g.dest.n, l = g.legs[g.legs.length - 1], s0 = l && l.to && l.to.snaps && l.to.snaps[0], near = s0 && s0.gap > 6; stop(); if(near){ note(n + " の近くに着きました。この先は歩いて入れません。", 7); say(n + "の近くに着きました。この先は歩いて入れません。案内を終わります。"); } else { note(n + " に着きました。", 6); say(n + "に着きました。案内を終わります。"); } if(host && host.arrived) try { host.arrived(g.dest); } catch(e){} }
+  function arrive(){ const g = G1; if(!g) return; const n = g.dest.n, l = g.legs[g.legs.length - 1], s0 = l && l.to && l.to.snaps && l.to.snaps[0], near = s0 && s0.gap > (g.dest.c === 11 || g.dest.c === 12 ? 25 : 6);   // 公園や庭園は、中へ入れば着いた事にする
+     stop(); if(near){ note(n + " の近くに着きました。この先は歩いて入れません。", 7); say(n + "の近くに着きました。この先は歩いて入れません。案内を終わります。"); } else { note(n + " に着きました。", 6); say(n + "に着きました。案内を終わります。"); } if(host && host.arrived) try { host.arrived(g.dest); } catch(e){} }
 
   // 案内と違う便に乗った: その便に乗ったままの行き方を探す（見つからなければ、降りてもらう）
   function otherRide(dt, t){ const g = G1; g.wrongT = (g.wrongT || 0) + dt; if(g.wrongT > 3 && !g.wrong){ g.wrong = true; replan(t); say(t); } }
