@@ -7618,6 +7618,8 @@ function BusLive(H){
   function pace(line,stop){ if(stop.exit) return 8; const r=wrap(line.bw.T.arr[stop.k]-now()); if(r<=0) return 11; return Math.max(3.6,(stop.arc-line.travel)/Math.max(4,r-4)*(r>150?1.18:1.35)); }
   const T0=(l,q)=>wrap(l.bw.T.dep[q.k]-now());
   // 停留所に着いた: 発時刻まで停まる（遅れていれば乗り降りの分だけ）
+  // 線路を渡る所のすぐ手前に停まっていて、もうすぐ動き出す電車（tramComing は動いている電車だけを見る）
+  function tramSoon(p){ for(const l of services){ if(l.kind!=="tram"||l.done||!l.pose||l.v>1||l.dwell>7||Math.hypot(l.pose.x-p.x,l.pose.z-p.z)>45) continue; for(let s=0;s<=16&&l.travel+s<l.path.len;s+=2){ const q=pathPt(l.path,l.travel+s); if(Math.abs(q.x-p.x)<3.5&&Math.abs(q.z-p.z)<3.5) return true; } } return false; }
   function dwell(line,stop){ const t=now(), T=line.bw.T, k=stop.k, i=line.bw.i; A.log.push([i,k,Math.round(t),T.arr[k],T.dep[k]]); if(A.log.length>400) A.log.splice(0,200); line.late=Math.max(0,wrap(t-T.arr[k]));
     if(k===line.bw.n-1){ const nx=A.st.link.get(i); return A.st.hold.get(i)||22; } const d=wrap(T.dep[k]-t);
     // 時刻表に大きな余りがある区間（天満屋の手前・駅前の手前）は、着きすぎないように前の停留所で待つ
@@ -7638,7 +7640,7 @@ function BusLive(H){
     // 次の停留所の停まる所を、手前で決めておく（壁や柵で扉が歩道に出られない所は、前後 8m の中でずらす）
     for(const l of A.act.values()){ const q=l.stops[l.index]; if(!q||q.exit||q.stand||q.fit||l.dwell>0) continue; const d=q.arc-l.travel; if(d>140||d<28) continue; q.fit=true; const e=H.busBoardPoint(l,q,q.arc,q.arc); if(e) q.entry=e; else { const nx=l.stops[l.index+1]; q.entry=H.busBoardPoint(l,q,q.arc-8,Math.min(q.arc+8,nx?nx.arc-12:q.arc+8))||undefined; } break; }
     for(const l of all()) l.muT=l.byBus&&l.byBus.byBus===l&&l.v<0.3&&l.dwell<=0?(l.muT||0)+0.4:0;
-    for(const l of A.act.values()) if(l.ext>0&&l.dwell>4){ const q=l.stops[l.index], left=T0(l,q); if(left<=0||[...A.act.values()].some(o=>o.byBus===l&&o.dwell<=0&&o.v<1)){ const nx=l.stops[l.index+1], early=nx&&nx.stand?wrap(l.bw.T.arr[nx.k]-t)-(nx.arc-q.arc)/4.6-90:0; l.dwell=Math.max(4,Math.min(l.dwell,Math.max(left,early))); if(l.dwell<15) l.ext=0; }   // のりばへは 90 秒より早く着かないように
+    for(const l of A.act.values()) if(l.ext>0&&l.dwell>4){ const q=l.stops[l.index], left=T0(l,q); if(left<=0||[...A.act.values()].some(o=>o.byBus===l&&o.dwell<=0&&o.v<1)){ const nx=l.stops[l.index+1], early=nx&&nx.stand&&!(nx.k===l.bw.T.arr.length-1&&!A.st.link.has(l.bw.i))?wrap(l.bw.T.arr[nx.k]-t)-(nx.arc-q.arc)/4.6-(nx.k===l.bw.T.arr.length-1?260:120):0; l.dwell=Math.max(4,Math.min(l.dwell,Math.max(left,early))); if(l.dwell<15) l.ext=0; }   // のりばへ早く着きすぎないように（途中の便は 2 分、折り返す便は 4 分ほど前まで。降ろして回送になる便は別）
     }
     for(const line of [...A.act.values()]){ if(W.car&&W.car.line===line) continue; const d=minD(line.pose.x,line.pose.z); if(d>R_OFF){ drop(line); continue; }
       if(line.dwell>0||Math.abs(line.travel-(line.stuckS??-9))>1.5){ line.stuckS=line.travel; line.stuckT=t; } else { const w=t-line.stuckT, q=line.stops[line.index], wait=q&&q.stand&&q.gate-line.travel<45&&q.gate-line.travel>-1; if(!(w>(wait?240:90)&&d>70&&!seen(line.pose)||w>210&&d>30&&!seen(line.pose)||w>330)) continue; A.stat.unstick=(A.stat.unstick||0)+1; drop(line); } }   // 見えていない所で 90 秒動けない便は、時刻表の位置から出し直す
@@ -7667,7 +7669,7 @@ function BusLive(H){
     for(const [k,o] of G.m) if(!keep.has(k)){ if(o){ G.g.remove(o); o.traverse(m=>{ if(m.userData.own){ m.geometry.dispose(); } if(m.material&&m.material.userData&&m.material.userData.own){ m.material.map&&m.material.map.dispose(); m.material.dispose(); } }); } G.m.delete(k); } }
   function board(id){ const s=BusTT.stops.find(q=>q.id===id); if(!s) return null; const p=stopPos(s.k); if(!p) return null; const y=H.deck(p.x,p.z,Car.hAt(p.x,p.z)); return {x:p.x,y:Number.isFinite(y)?y:Car.hAt(p.x,p.z),z:p.z}; }
   BusTT.bind({clock:()=>S.clock||0,live,board});
-  return Object.assign(A,{held,all,tick,prime,reset,shift,gap,clear,pace,dwell,turn,ended,depart,pathFor,spawn,drop,stopPos,now,CAP});
+  return Object.assign(A,{held,all,tramSoon,tick,prime,reset,shift,gap,clear,pace,dwell,turn,ended,depart,pathFor,spawn,drop,stopPos,now,CAP});
 }
 /* ================= v336: 車のナビの道探し（NavRoad）=================
    data/navroad.bin（tools/pipeline/nav_road.py。OSM の道を交差点で区切った「道 1 本 = 1 区間」の地図）の上で、王道のルートを選ぶ。
@@ -40077,7 +40079,7 @@ const Walk=(()=>{
       /* v235: 路線バスは、線路を横切る手前で、近づく電車があれば待つ（信号が青でも、右左折で電車の前へ出ていた）。止まりきれない速さならそのまま渡る */
       if(line.kind==="bus"){
         if(!line.trkX && TrackGrid.ready()) line.trkX=TrackGrid.crossings(line.path);
-        if(line.trkX) for(const x of line.trkX){ const d=x.s-line.travel; if(d>0.3 && d<26 && d-0.5<gap && line.v*line.v<2*2.2*d && Traffic.tramComing(x.p)) gap=Math.max(0,d-0.5); }
+        if(line.trkX) for(const x of line.trkX){ const d=x.s-line.travel; if(d>0.3 && d<26 && d-0.5<gap && line.v*line.v<2*2.2*d && (Traffic.tramComing(x.p) || (line.bw||line.un) && BW.tramSoon(x.p))) gap=Math.max(0,d-0.5); }
       }
       if(line.kind!=="jr"){
         const clearance=(line.kind==="bus"?1.1:0.8);

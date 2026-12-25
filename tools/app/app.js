@@ -31133,7 +31133,7 @@ const Walk=(()=>{
       /* v235: 路線バスは、線路を横切る手前で、近づく電車があれば待つ（信号が青でも、右左折で電車の前へ出ていた）。止まりきれない速さならそのまま渡る */
       if(line.kind==="bus"){
         if(!line.trkX && TrackGrid.ready()) line.trkX=TrackGrid.crossings(line.path);
-        if(line.trkX) for(const x of line.trkX){ const d=x.s-line.travel; if(d>0.3 && d<26 && d-0.5<gap && line.v*line.v<2*2.2*d && Traffic.tramComing(x.p)) gap=Math.max(0,d-0.5); }
+        if(line.trkX) for(const x of line.trkX){ const d=x.s-line.travel; if(d>0.3 && d<26 && d-0.5<gap && line.v*line.v<2*2.2*d && (Traffic.tramComing(x.p) || (line.bw||line.un) && BW.tramSoon(x.p))) gap=Math.max(0,d-0.5); }
       }
       if(line.kind!=="jr"){
         const clearance=(line.kind==="bus"?1.1:0.8);
