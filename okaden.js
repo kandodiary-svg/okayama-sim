@@ -3299,7 +3299,7 @@ const CarKit = (() => {
   TYPES.kei = { floor: 0.32, H: [-0.33, 0.610, 0.0], eye: [-0.33, 1.335, 0.010], hub: [-0.33, 0.930, 0.455], R: 0.180, tilt: 27, R1: [0.30, 0.615, -0.99], tunnel: 0, rows: 2, grabs: [[1, -0.05], [1, -0.80], [-1, -0.80]], visW: 0.42, pz: 0.61,
     pal: { pil: 0xcfc7b5, pilB: 0x5d4c3e, head: 0xd6cfbf, doorUp: 0x55463a, doorMid: 0xc3b59c, doorMidK: 0, doorLo: 0xb3a58c, side: 0xbcae95, carpet: 0x55493e, arm: 0x8a765f, armK: 1, pocket: 0x6a594b },
     build(B, X) { const up = K(0x4c3f35, 0), be = K(0xc2b49b, 0), br = K(0x6a584a, 0), z0 = X.z0, by = X.beltY(z0 - 0.02) - 0.004;
-      strip(B, X, up, mixP([[z0 - 0.04, by], [0.88, by + 0.012], [0.80, by + 0.016], [0.735, by + 0.012], [0.712, by - 0.004]], [[[[z0 - 0.04, by], [0.90, by + 0.012], [0.84, by + 0.018], [0.80, by + 0.016], [0.785, by + 0.000]], -0.62, -0.04, 0.04]]), -0.8, 0.8, [0, 1, -0.3]);
+      strip(B, X, (i, j) => j ? up : RUB, mixP([[z0 - 0.04, by], [z0 - 0.095, by + 0.004], [0.88, by + 0.012], [0.80, by + 0.016], [0.735, by + 0.012], [0.712, by - 0.004]], [[[[z0 - 0.04, by], [z0 - 0.095, by + 0.004], [0.90, by + 0.012], [0.84, by + 0.018], [0.80, by + 0.016], [0.785, by + 0.000]], -0.62, -0.04, 0.04]]), -0.8, 0.8, [0, 1, -0.3]);
       // 棚: 上の段と下の段の間が、奥まった物置き
       strip(B, X, br, mixP([[0.712, by - 0.004], [0.735, by - 0.018], [0.795, by - 0.030], [0.800, by - 0.088], [0.720, by - 0.100], [0.690, by - 0.096]], [[[[0.785, by + 0.000], [0.786, by - 0.018], [0.788, by - 0.030], [0.782, by - 0.088], [0.720, by - 0.100], [0.690, by - 0.096]], -0.62, -0.14, 0.03], [[[0.712, by - 0.004], [0.690, by - 0.018], [0.672, by - 0.030], [0.668, by - 0.088], [0.668, by - 0.098], [0.668, by - 0.100]], -0.135, 0.135, 0.015]]), -0.8, 0.8, [0, 0.6, -0.8]);
       const lw = [[0.690, by - 0.096], [0.668, by - 0.108], [0.664, by - 0.16], [0.668, by - 0.24], [0.690, by - 0.33], [0.80, by - 0.46]], lwC = [[0.668, by - 0.100], [0.650, by - 0.112], [0.640, by - 0.17], [0.646, by - 0.25], [0.676, by - 0.33], [0.79, by - 0.46]]; strip(B, X, be, mixP(lw, [[lwC, -0.135, 0.135, 0.02]]), -0.8, 0.8);
@@ -35191,7 +35191,7 @@ const Quest = (() => {
       if(gen.park && d.mode === "car") buildPark(gen.park);
       for(const s of d.stops) if(s.prop) buildDropProp(s.prop);
     }
-    Q.def = d; Q.on = true; Q.done = false; Q.i = 0; Q.t = 0; Q.hold = 0; Q.loaded = false; Q.hits = 0; Q.lastHit = false; Q.comfortT = 0; Q.speedT = 0; Q.tdSeen = Heli.H.tdT || 0; Q.log = []; Q.txR = null; if(d.id === "car_taxi") Car.setTaxi("迎車", "#e08a12");   // v338: タクシー送迎もタクシーの車で
+    Q.def = d; Q.on = true; Q.done = false; Q.i = 0; Q.t = 0; Q.hold = 0; Q.loaded = false; Q.hits = 0; Q.lastHit = false; Q.comfortT = 0; Q.speedT = 0; Q.tdSeen = Heli.H.tdT || 0; Q.log = []; Q.txR = null; if(d.id === "car_taxi") Car.setTaxi("迎車", "#c77a12");   // v338: タクシー送迎もタクシーの車で
     Q.pen = { time: 0, hit: 0, hard: 0, comfort: 0, speed: 0, red: 0 }; Q.bonus = { soft: 0, pin: 0 };
     const heli = d.mode === "heli", m = me();
     // 地点を解決（車: 道路へ吸着・高さ。ヘリ: 地面の高さ・輪の向き）

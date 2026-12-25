@@ -26007,7 +26007,7 @@ const Quest = (() => {
       if(gen.park && d.mode === "car") buildPark(gen.park);
       for(const s of d.stops) if(s.prop) buildDropProp(s.prop);
     }
-    Q.def = d; Q.on = true; Q.done = false; Q.i = 0; Q.t = 0; Q.hold = 0; Q.loaded = false; Q.hits = 0; Q.lastHit = false; Q.comfortT = 0; Q.speedT = 0; Q.tdSeen = Heli.H.tdT || 0; Q.log = []; Q.txR = null; if(d.id === "car_taxi") Car.setTaxi("迎車", "#e08a12");   // v338: タクシー送迎もタクシーの車で
+    Q.def = d; Q.on = true; Q.done = false; Q.i = 0; Q.t = 0; Q.hold = 0; Q.loaded = false; Q.hits = 0; Q.lastHit = false; Q.comfortT = 0; Q.speedT = 0; Q.tdSeen = Heli.H.tdT || 0; Q.log = []; Q.txR = null; if(d.id === "car_taxi") Car.setTaxi("迎車", "#c77a12");   // v338: タクシー送迎もタクシーの車で
     Q.pen = { time: 0, hit: 0, hard: 0, comfort: 0, speed: 0, red: 0 }; Q.bonus = { soft: 0, pin: 0 };
     const heli = d.mode === "heli", m = me();
     // 地点を解決（車: 道路へ吸着・高さ。ヘリ: 地面の高さ・輪の向き）
