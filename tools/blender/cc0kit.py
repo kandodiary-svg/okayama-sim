@@ -74,6 +74,7 @@ def _simple(m, maxtex):
         for i in ("Roughness", "Metallic", "Normal"):
             for l in list(b.inputs[i].links): nt.links.remove(l)
         b.inputs["Roughness"].default_value = max(0.35, min(0.9, rough if rough > 0.01 else 0.6)); b.inputs["Metallic"].default_value = min(0.4, metal)
+        if any(k in m.name.lower() for k in ("leaf", "pot", "soil", "planter", "gatepost")): b.inputs["Roughness"].default_value = 0.85   # 素焼きの鉢・葉・門柱は照り返さない
     for n in list(nt.nodes):
         if n.type in ("TEX_IMAGE", "NORMAL_MAP", "SEPARATE_COLOR", "SEPRGB") and (keep is None or n.name != keep.name): nt.nodes.remove(n)
     if keep:
@@ -180,6 +181,7 @@ def join_props():
         for o in bpy.context.scene.objects: o.select_set(o in objs)
         bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.join(); o = bpy.context.object; o.name = nm
         BL.LOOSE.append(o); out.append(o)
+        if nm.startswith("FRONT"): NOSHADOW.append(o)   # 敷地が狭い時に隠すので、建物の陰の絵には陰を残さない
     return out
 
 def fix_uv():
