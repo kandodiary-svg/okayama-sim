@@ -6349,7 +6349,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const SUP_SKIP = /たばこ店|クリーニング|岡山正宗|^岡ビル$|リョービ・プラッツ|パサージュ/;
   function loadShops(){
     if(shopsP) return shopsP;
-    // v344: 読めなかった時は、間を空けて読み直す（以前は 1 度失敗すると、店・求人・病院が無い街のままだった）
+    // v345: 読めなかった時は、間を空けて読み直す（以前は 1 度失敗すると、店・求人・病院が無い街のままだった）
     shopsP = Promise.all([shopsSf || getJSON("data/shopfronts.json").catch(() => null), shopsPoi || getJSON("data/poi.json").catch(() => null)]).then(([sf, poi]) => {
       shopsSf = poi ? null : sf; shopsPoi = sf ? null : poi;      // 片方だけ読めた時は取っておき、足りない方だけ読み直す
       if(!sf || !poi) setTimeout(() => { shopsP = null; loadShops(); }, Math.min(60000, 5000 * ++shopsBad));
@@ -6932,7 +6932,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   const GS_RE = /^(ENEOS|エネオス|出光|apollostation|コスモ石油|昭和シェル|シェル石油|キグナス|JA-SS)/;
   function gsLoad(){ if(gsP) return gsP; gsP = fetch("data/shopfronts.json").then(r => r.json()).then(d => { const L = [];
       for(const it of (d && d.items) || []){ if(!GS_RE.test(it.tx || "")) continue; if(L.some(q => Math.hypot(q.x - it.x, q.z - it.z) < 45)) continue; L.push({ x:it.x, z:it.z, n:it.tx === "apollostation" ? "出光（apollostation）" : it.tx }); }
-      GSS = L; return L; }).catch(() => { gsP = null; return []; }); return gsP; }   /* v344: 失敗したら、次に要る時に読み直す */
+      GSS = L; return L; }).catch(() => { gsP = null; return []; }); return gsP; }   /* v345: 失敗したら、次に要る時に読み直す */
   const nearGS = (x, z, r) => (GSS || []).find(q => Math.hypot(q.x - x, q.z - z) < (r || 30));
   function gsNearest(x, z){ let b = null, bd = 1e9; for(const q of GSS || []){ const d = Math.hypot(q.x - x, q.z - z); if(d < bd){ bd = d; b = q; } } return b ? Object.assign({ d:bd }, b) : null; }
   function gsPanel(gs){ const C = P.car, f = fuelOf(C), room = Math.max(0, f.T - f.L);
@@ -8040,7 +8040,7 @@ const NavRoad = (() => {
     mid:   { k: [2.1, 1.75, 1.0, 1.0, 1.0, 1.0], nar: 1.2, tn: 1.0, dist: 0.2 },       // おすすめが最短より 2 割以上長い時の、間の案（best が使う。画面には出さない）
     short: { k: [1.25, 1.1, 1.0, 1.0, 1.0, 1.0], nar: 1.12, tn: 0.6, dist: 0.2 },      // 距離優先
     wide:  { k: [5.0, 4.0, 1.25, 1.1, 1.0, 1.0], nar: 1.5, tn: 1.5, dist: 0.04 } };    // 広い道優先
-  /* 読み込みは区切りながら進める（車を出した直後に 0.3 秒ほど止まらないように）。v344: 読み込み画面の間は大きく区切って早く終える（コマの遅い PC では、5ms ずつだと何十秒もかかっていた）。decode は一気に（試験用） */
+  /* 読み込みは区切りながら進める（車を出した直後に 0.3 秒ほど止まらないように）。v345: 読み込み画面の間は大きく区切って早く終える（コマの遅い PC では、5ms ずつだと何十秒もかかっていた）。decode は一気に（試験用） */
   let rdy = false;
   function decode(j){ rdy = false; const it = decodeG(j); while(!it.next().done); return true; }
   function decodeSlow(j){ rdy = false; const it = decodeG(j); return new Promise((ok, ng) => { const go = () => { try { const t = performance.now(), n = window.__playReady ? 5 : 40; while(performance.now() - t < n) if(it.next().done){ ok(true); return; } setTimeout(go, 12); } catch(e){ ng(e); } }; go(); }); }
@@ -8193,7 +8193,7 @@ const NavRoad = (() => {
     if(far ? lm < la * 0.9 : (lm < la * 0.97 && tm < ta - 15) || (tm < ta - 30 && lm < la * 1.01)) return M; return A;
   }
   function lenOf(R){ let L = 0; const P = R.path; if(P.length === 1) return R.goal.s - R.start.s; for(let k = 0; k < P.length; k++) L += k === 0 ? X.len[P[0]] - R.start.s : k === P.length - 1 ? R.goal.s : X.len[P[k]]; return L; }
-  /* v344: ファイルだけ先に取っておく（車のモードの起動の時。展開と組み立ては load で） */
+  /* v345: ファイルだけ先に取っておく（車のモードの起動の時。展開と組み立ては load で） */
   let raw = null, tLoad = 0; function prefetch(){ if(!raw && !loading){ raw = fetchPacked("navroad.bin"); raw.catch(() => {}); } }
   function load(){ if(rdy) return Promise.resolve(true); if(loading) return loading; tLoad = performance.now();
     loading = (raw || fetchPacked("navroad.bin")).then((b) => { raw = null; return decodeSlow(JSON.parse(new TextDecoder().decode(b))); }).catch((e) => { console.warn("navroad", e); failed = true; return false; }); return loading; }
@@ -8728,7 +8728,7 @@ const Nav = (() => {
     const m = me();
     if(!st.target){ ui.show(false); return; }
     // 検索（初回・外れた時）。道の地図を読んでいる間は待つ（読めなければ、車線のつながりで探す）
-    // v344: 道の地図が 8 秒たっても読めない時は、車線のつながりで先に案内を始め、読めたら探し直す（以前は届くまで案内が始まらなかった）
+    // v345: 道の地図が 8 秒たっても読めない時は、車線のつながりで先に案内を始め、読めたら探し直す（以前は届くまで案内が始まらなかった）
     if(st.state === "routing" && Traffic.ready){ const rd = NavRoad.ready || NavRoad.failed; if(rd || NavRoad.late){ st.tmp = !rd; doPlan(st.first ? "init" : "re"); st.first = false; } }
     else if(st.tmp && NavRoad.ready && st.state !== "arrived"){ st.tmp = false; doPlan("re"); }
     if(st.fail && S.t - st.tPlan > 12 && NavRoad.ready && Math.hypot(m.x - (st.failX || 0), m.z - (st.failZ || 0)) > 40){ st.failX = m.x; st.failZ = m.z; st.quiet = true; doPlan("init"); }      // 見つからなかった時は、動いてからもう一度探す
@@ -8790,7 +8790,7 @@ const Nav = (() => {
     IDX = POI.p.map(([n, c, x, z]) => { const k1 = nk(n); let kr = k1, ex = ""; for(const [a, b] of READ) if(n.includes(a)){ kr = kr.split(nk(a)).join(nk(b.split(" ")[0])); ex += " " + nk(b); } return { n, c, x, z, k1, kr, k: k1 + " " + kr + ex }; });
   }
   function usePOI(j){ POI = j; buildIndex(); junctions(); ui.poiReady(); }
-  /* v344: 読めなかった時（失敗、または返事が来ないまま）は、間を空けて何度でも読み直す。以前は 1 度失敗すると、地点が空のままだった（検索・タクシーが使えない） */
+  /* v345: 読めなかった時（失敗、または返事が来ないまま）は、間を空けて何度でも読み直す。以前は 1 度失敗すると、地点が空のままだった（検索・タクシーが使えない） */
   let poiFails = 0, poiTm = 0, poiRun = 0;      // poiFails = 失敗の数（遅いだけの時は数えない）
   function loadPOI(){
     if(POI) return; const id = ++poiRun; clearTimeout(poiTm);
@@ -9109,7 +9109,7 @@ const Nav = (() => {
       dom(); mapEl.classList.add("on"); picking = true; pick = t; alts = null; sel = 0; $("navmap-ttl").textContent = "ルートを選ぶ"; $("navmap-sn").textContent = t.name; $("navmap-sd").textContent = "ルートを探しています…"; $("navmap-r").innerHTML = ""; sheet(true);
       const run = () => { if(pick !== t) return; const m = me(), L = routes(m.x, m.z, m.yaw, t.x, t.z, 0); if(!L.length || !L[0]){ $("navmap-sd").textContent = "道路のルートが見つかりません。直線で案内します。"; mcx = (m.x + t.x) / 2; mcz = (m.z + t.z) / 2; rebuild(); return; }
         alts = L; cards(); fit(L); rebuild(); };
-      Promise.race([NavRoad.load(), new Promise((ok) => setTimeout(ok, 8000))]).then(() => setTimeout(run, 20));      // v344: 道の地図が届かない時も、8 秒で車線のつながりから探す
+      Promise.race([NavRoad.load(), new Promise((ok) => setTimeout(ok, 8000))]).then(() => setTimeout(run, 20));      // v345: 道の地図が届かない時も、8 秒で車線のつながりから探す
     }
     function cards(){ const c0 = S.clock || 0, n = alts.length; $("navmap-sd").textContent = n > 1 ? "行き方が " + n + " つあります" : "短さや広さで選んでも、ほぼ同じ行き方です";
       const avg = (R) => { let t = 0; for(let q = 0; q < 6; q++) t += etaFrom(R, 0, st.pace, q * 20); return t / 6; };      // 道を比べる時は、出発が何秒ずれても同じ答えになるよう、信号の待ちをならして見る
@@ -14937,7 +14937,7 @@ async function loadAll(){
      軽さ 3 以上: JR の列車・ダイヤ（JR・徒歩モード以外）。軽さ 4: 路面電車・徒歩モードの車の流れ（v212: 徒歩も）、徒歩以外の歩行者 */
   const SKIP = { jr: (LITE_LV >= 3 && !["jr", "walk"].includes(PMODE)), traffic: LITE_LV >= 4 && ["tram", "walk"].includes(PMODE), peds: LITE_LV >= 4 && PMODE !== "walk" };   // 徒歩は軽さ4でもJRの時刻表・運行を維持する
   if(SKIP.jr || SKIP.traffic || SKIP.peds) console.log("lite skip", JSON.stringify(SKIP));
-  if(PAGE === "play" && PMODE === "car") NavRoad.prefetch();   // v344
+  if(PAGE === "play" && PMODE === "car") NavRoad.prefetch();   // v345
   const JP = { traffic: SKIP.traffic ? Promise.resolve(null) : jget("traffic.json").then(loadTrafficPts).catch(e=>{ console.warn("traffic pts", e); return null; }), signals: jget("signals.json"), peds: SKIP.peds ? Promise.resolve(null) : jget("peds.json"), jr: jget("jr.json"), dia: SKIP.jr ? Promise.resolve(null) : jget("jr_dia.json"), bus: jget("bus.json"), busRoutes: ["walk","bus"].includes(PMODE) ? jget("bus_routes.json"+(PAGE_VERSION ? "?v="+PAGE_VERSION : "")).catch(e=>{ console.warn("bus routes", e); return null; }) : Promise.resolve(null), places: jget("places.json") };
   // v16: "@" の付いたファイル（建物・植生のタイル）は Stream が近くの分だけ読み込む。それ以外は最初に全部読む
   const core = Object.entries(sc.files).filter(([k])=>!k.includes("@") && (NEED.hmax || k !== "hmax"));   // v46: 屋上の高さ（hmax）はヘリだけ
@@ -15010,7 +15010,7 @@ async function loadAll(){
   try { const [bj, pj] = await Promise.all([JP.bus, JP.places]);
     Loc.init(pj, tj); if(bj) Bus.init(bj); const br = await JP.busRoutes; if(br && br.routes) Bus.setRoutes(br.routes); } catch(e){ console.warn("bus/places", e); }
   if(tj){ for(const l of tj.lanes) l.p=null; for(const c of tj.conns) c.p=null; tj.PTS=null; }   // v29: 車線の形は Traffic・Loc の中に作り終えたので、元の JSON の点は捨てる（メモリ）
-  if(PAGE === "play" && PMODE === "car") await Promise.race([NavRoad.load(), _sleep(3000)]);   // v344: 道の地図は、車のモードなら読み込み画面の間に組み立てる（車線・信号ができた後。0.3 秒ほど）。届いていなければ 3 秒で先へ進み、続きは裏で
+  if(PAGE === "play" && PMODE === "car") await Promise.race([NavRoad.load(), _sleep(3000)]);   // v345: 道の地図は、車のモードなら読み込み画面の間に組み立てる（車線・信号ができた後。0.3 秒ほど）。届いていなければ 3 秒で先へ進み、続きは裏で
   buildRoutePicker(); setupRoute(S.key, true);
   for(const k of Object.keys(bufs)) delete bufs[k];   // v194: loadAll の中の関数（後で走るもの）が bufs を抱えたままで、電線・線路などの元のファイル（約 27MB）が残っていた
   S._bufs = null;   // v80: 読み込んだ元のファイル（地面・電線など）への参照を手放す（使う所は自分で持っている）
@@ -30944,7 +30944,7 @@ function uiNotice(msg){ let el=$("ui-notice"); if(!el){ el=document.createElemen
     el.style.cssText="position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:70;max-width:min(440px,calc(100% - 32px));padding:16px 20px;border-radius:12px;background:#1b2421f2;border:1px solid #ffffff30;color:#f4ecd8;font-size:14px;line-height:1.6;text-align:center;cursor:pointer;box-shadow:0 10px 30px #0008";
     el.addEventListener("click",()=>{ el.style.display="none"; }); document.body.appendChild(el); }
   el.textContent=msg+"（タップで閉じる）"; el.style.display="block"; }
-/* v344: 始める時に要るデータが無かった。モードのページ（play.html）ではメニューも運転の画面も出ないまま止まっていたので、
+/* v345: 始める時に要るデータが無かった。モードのページ（play.html）ではメニューも運転の画面も出ないまま止まっていたので、
    1 回は自動で読み込み直し、それでも駄目なら「再読み込み」のボタンを出す（起動の失敗と同じ扱い）。メニューのページでは今まで通りの知らせ */
 function startFail(msg,more){ if(PAGE!=="play"){ uiNotice(msg+(more||"")); return; }
   let auto=false; try{ auto=sessionStorage.getItem("okaden.startfail")!==msg; sessionStorage.setItem("okaden.startfail",msg); }catch(e){}   // 自動の読み直しは同じ失敗に 1 回だけ（何度も繰り返さない）
@@ -35343,7 +35343,7 @@ body.nav-on .txcol{ top:calc(58px + env(safe-area-inset-top,0px)); }
   /* ---- 営業の開始・終了 ---- */
   function begin(d0){
     dom(); Rules.reset();
-    if(!Nav.POI || !Traffic.ready) return false;   // 読み込みが済むのを待つのは Quest.begin（v344: 以前はここで「もう一度お試しください」と出して終わり、始め直す方法が無かった）
+    if(!Nav.POI || !Traffic.ready) return false;   // 読み込みが済むのを待つのは Quest.begin（v345: 以前はここで「もう一度お試しください」と出して終わり、始め直す方法が無かった）
     clean3d(); Object.assign(T, { on: true, st: "cruise", t: 0, money: 0, tips: 0, rides: 0, cancels: 0, passed: 0, full: 0, empty: 0, rateSum: 0, rateN: 0, goalHit: false, call: null, offer: null, ride: null, hold: 0, payT: 0, near: null, nearT: 0, hudT: 0, summary: false, pending: false, walkers: [], stands: [] });
     T.def = d0; Nav.clear();
     setupStands();
@@ -35891,7 +35891,7 @@ const Quest = (() => {
     }
     return d0.stops;
   }
-  /* v344: 始めるのに要る物がまだ読めていない時は、板を出して待ち、そろったら自動で始める。
+  /* v345: 始めるのに要る物がまだ読めていない時は、板を出して待ち、そろったら自動で始める。
      v336 で道の地図（navroad.bin）を「車で走り始めてから読む」ようにしたため、起動の直後に 1 回だけ始めるタクシー営業は必ず間に合わず、
      「少し待ってからもう一度お試しください」のまま始まらなかった（始め直すボタンも無い）。
      待つのをやめる時: 本人が「やめる」、メニューへ戻る、別の乗り物に変える（どれも end() か S.mode で分かる） */

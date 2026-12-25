@@ -527,7 +527,7 @@ const Nav = (() => {
     const m = me();
     if(!st.target){ ui.show(false); return; }
     // 検索（初回・外れた時）。道の地図を読んでいる間は待つ（読めなければ、車線のつながりで探す）
-    // v344: 道の地図が 8 秒たっても読めない時は、車線のつながりで先に案内を始め、読めたら探し直す（以前は届くまで案内が始まらなかった）
+    // v345: 道の地図が 8 秒たっても読めない時は、車線のつながりで先に案内を始め、読めたら探し直す（以前は届くまで案内が始まらなかった）
     if(st.state === "routing" && Traffic.ready){ const rd = NavRoad.ready || NavRoad.failed; if(rd || NavRoad.late){ st.tmp = !rd; doPlan(st.first ? "init" : "re"); st.first = false; } }
     else if(st.tmp && NavRoad.ready && st.state !== "arrived"){ st.tmp = false; doPlan("re"); }
     if(st.fail && S.t - st.tPlan > 12 && NavRoad.ready && Math.hypot(m.x - (st.failX || 0), m.z - (st.failZ || 0)) > 40){ st.failX = m.x; st.failZ = m.z; st.quiet = true; doPlan("init"); }      // 見つからなかった時は、動いてからもう一度探す
@@ -589,7 +589,7 @@ const Nav = (() => {
     IDX = POI.p.map(([n, c, x, z]) => { const k1 = nk(n); let kr = k1, ex = ""; for(const [a, b] of READ) if(n.includes(a)){ kr = kr.split(nk(a)).join(nk(b.split(" ")[0])); ex += " " + nk(b); } return { n, c, x, z, k1, kr, k: k1 + " " + kr + ex }; });
   }
   function usePOI(j){ POI = j; buildIndex(); junctions(); ui.poiReady(); }
-  /* v344: 読めなかった時（失敗、または返事が来ないまま）は、間を空けて何度でも読み直す。以前は 1 度失敗すると、地点が空のままだった（検索・タクシーが使えない） */
+  /* v345: 読めなかった時（失敗、または返事が来ないまま）は、間を空けて何度でも読み直す。以前は 1 度失敗すると、地点が空のままだった（検索・タクシーが使えない） */
   let poiFails = 0, poiTm = 0, poiRun = 0;      // poiFails = 失敗の数（遅いだけの時は数えない）
   function loadPOI(){
     if(POI) return; const id = ++poiRun; clearTimeout(poiTm);
@@ -908,7 +908,7 @@ const Nav = (() => {
       dom(); mapEl.classList.add("on"); picking = true; pick = t; alts = null; sel = 0; $("navmap-ttl").textContent = "ルートを選ぶ"; $("navmap-sn").textContent = t.name; $("navmap-sd").textContent = "ルートを探しています…"; $("navmap-r").innerHTML = ""; sheet(true);
       const run = () => { if(pick !== t) return; const m = me(), L = routes(m.x, m.z, m.yaw, t.x, t.z, 0); if(!L.length || !L[0]){ $("navmap-sd").textContent = "道路のルートが見つかりません。直線で案内します。"; mcx = (m.x + t.x) / 2; mcz = (m.z + t.z) / 2; rebuild(); return; }
         alts = L; cards(); fit(L); rebuild(); };
-      Promise.race([NavRoad.load(), new Promise((ok) => setTimeout(ok, 8000))]).then(() => setTimeout(run, 20));      // v344: 道の地図が届かない時も、8 秒で車線のつながりから探す
+      Promise.race([NavRoad.load(), new Promise((ok) => setTimeout(ok, 8000))]).then(() => setTimeout(run, 20));      // v345: 道の地図が届かない時も、8 秒で車線のつながりから探す
     }
     function cards(){ const c0 = S.clock || 0, n = alts.length; $("navmap-sd").textContent = n > 1 ? "行き方が " + n + " つあります" : "短さや広さで選んでも、ほぼ同じ行き方です";
       const avg = (R) => { let t = 0; for(let q = 0; q < 6; q++) t += etaFrom(R, 0, st.pace, q * 20); return t / 6; };      // 道を比べる時は、出発が何秒ずれても同じ答えになるよう、信号の待ちをならして見る
