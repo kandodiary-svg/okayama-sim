@@ -37,7 +37,7 @@ const WalkNav = (() => {
     return step0(x, z, y, nx, nz); }
   // 両方の向きに歩ける 1 歩
   const step2 = (x, z, y, nx, nz) => { const q = step(x, z, y, nx, nz); if(q !== q) return NaN; const b = step(nx, nz, q, x, z); if(!(b === b && Math.abs(b - y) < 0.12)) return NaN;
-    if(hyp(nx - x, nz - z) > 0.25 && !special(x, z)) for(const t of [0.33, 0.67]){ const m = y + (q - y) * t, h = deck(x + (nx - x) * t, z + (nz - z) * t, m); if(!Number.isFinite(h) || Math.abs(h - m) > 0.33 || WCol.depth(x + (nx - x) * t, z + (nz - z) * t, h, RB) > 0.01) return NaN; }   // 間にある細い縁、低い塀、看板や柱をまたがない
+    const sp = special(x, z); if(hyp(nx - x, nz - z) > 0.25 && (!sp || staFloor(x, z, y) === null && staFloor(nx, nz, q) === null)) for(const t of [0.33, 0.67]){ const m = y + (q - y) * t, h = deck(x + (nx - x) * t, z + (nz - z) * t, m); if(!Number.isFinite(h) || !sp && Math.abs(h - m) > 0.33 || !sp && !usable(x + (nx - x) * t, z + (nz - z) * t, h) || WCol.depth(x + (nx - x) * t, z + (nz - z) * t, h, RB) > 0.01) return NaN; }   // 間にある細い縁、低い塀、看板や柱をまたがない
     return q; };
 
   /* JR の地上の線路（中心から 1.9m）。踏切の横断は網の辺が通るので、辺の外を自由に歩く時だけ避ける */
@@ -134,7 +134,7 @@ const WalkNav = (() => {
       if(pts && Math.abs(pts[pts.length - 1][1] - B[1]) < 0.5) g.pts = pts;
       else { const p = yield* detourSteps(A, B, line, e.k); if(p){ g.pts = p; g.fix = true; } } }
     if(g.pts){ g.ok = true; g.cum = cumOf(g.pts); g.L = g.cum[g.cum.length - 1]; if(g.L > e.L * 2 + 25){ g.ok = false; } }
-    if(!g.ok) G.ban[i] = 1; else if(g.L > e.L * 1.15) G.cost[i] *= g.L / Math.max(1, e.L);
+    if(!g.ok){ G.ban[i] = 1; G.banN = (G.banN || 0) + 1; } else if(g.L > e.L * 1.15) G.cost[i] *= g.L / Math.max(1, e.L);
     G.geom[i] = g; return g; }
   const cumOf = (p) => { const c = new Float32Array(p.length); for(let k = 1; k < p.length; k++) c[k] = c[k - 1] + hyp(p[k][0] - p[k - 1][0], p[k][2] - p[k - 1][2]); return c; };
   // 折れ線の上を両方の向きに歩けるか。歩けたら [x, y, z] の点の列（曲がる所と、高さの変わる所）
@@ -178,6 +178,7 @@ const WalkNav = (() => {
       if(!c){ const ny = deck(nx, nz, y), ok = Number.isFinite(ny) && Math.abs(ny - y) <= 0.6 && step0(nx, nz, ny, nx, nz) === ny; c = { y0:y, y:ok ? ny : NaN, w:ok ? (this.o.cost ? this.o.cost(nx, nz, ny) : 1) * tight(nx, nz, ny) : 0 }; if(!L) this.C.set(k, L = []); L.push(c); }
       if(c.y !== c.y || Math.abs(c.y - y) > 0.62) return NaN; const x = this.x(id), z = this.z(id);
       if(Math.abs(c.y - y) > 0.32){ const hx = c.y > y ? nx : x, hz = c.y > y ? nz : z, lx = c.y > y ? x : nx, lz = c.y > y ? z : nz, hy = Math.max(c.y, y); if(StopTops.at(hx, hz, hy) === null || N().trackDist(lx, lz) <= 1.9) return NaN; }
+      if(this.st > 0.25) for(const t of [0.35, 0.65]) if(WCol.depth(x + (nx - x) * t, z + (nz - z) * t, y + (c.y - y) * t, RB) > 0.01 && staFloor(x, z, y) === null) return NaN;   // 看板や柱をまたがない
       if(rail2(x, z, y, nx, nz, c.y)) return NaN; this.w = c.w; return c.y; }
     path(id){ const o = []; while(id >= 0){ o.push([this.x(id), this.Y[id], this.z(id)]); id = this.p[id]; } return o.reverse(); } }
 
@@ -196,6 +197,10 @@ const WalkNav = (() => {
       o.push(p[j]); i = j; } return nudge(o); }
 
   /* 点（建物の中・店・電停・いまの場所）から、歩道の網の近い辺へつなぐ。戻り [{ e, s, cost, pts }]（pts は点 → 辺の上） */
+  // いちばん大きくつながった網（まわりから切れた小道や城の上の道につなぐと、どこへも行けない）
+  function island(e){ if(!G.main || G.mainN !== (G.banN || 0) + G.E.length * 1e4){ G.mainN = (G.banN || 0) + G.E.length * 1e4; let mx = 0; for(const q of G.E) mx = Math.max(mx, q.a, q.b); const U = new Int32Array(mx + 1).fill(-1), f = (v) => { while(U[v] >= 0){ if(U[U[v]] >= 0) U[v] = U[U[v]]; v = U[v]; } return v; };
+      for(let i = 0; i < G.E.length; i++){ if(G.ban[i]) continue; let a = f(G.E[i].a), b = f(G.E[i].b); if(a === b) continue; if(U[a] > U[b]){ const t = a; a = b; b = t; } U[a] += U[b]; U[b] = a; } let b = 0; for(let v = 0; v <= mx; v++) if(U[v] < U[b]) b = v; G.main = new Uint8Array(mx + 1); for(let v = 0; v <= mx; v++) G.main[v] = f(v) === b ? 1 : 0; }
+    return !G.main[G.E[e].a]; }
   function* snapSteps(x, z, y, o){ o = o || {}; const src = []; const yy = y === undefined || y === null || !Number.isFinite(y) ? deck(x, z) : y;
     const ok0 = (px, pz, py) => Number.isFinite(py) && step0(px, pz, py, px, pz) === py;
     if(ok0(x, z, yy)) src.push([x, yy, z, 0]);
@@ -205,11 +210,11 @@ const WalkNav = (() => {
       if(!src.length) return []; const m = src[0]; for(const s of src){ s[0] = m[0] + Math.round((s[0] - m[0]) / ST) * ST; s[2] = m[2] + Math.round((s[2] - m[2]) / ST) * ST; const q = deck(s[0], s[2], s[1]); if(ok0(s[0], s[2], q)) s[1] = q; else s[3] = 1e9; }
       for(let k = src.length - 1; k >= 0; k--) if(src[k][3] >= 1e9) src.splice(k, 1); if(!src.length) return []; }
     if(!o.flood && src.length === 1){ const Q = []; const seen = new Set();   // すぐ横に歩道の線がある時（ほとんどの停留所）は、まっすぐつなぐ
-      for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++) for(const e of G.grid.get((Math.floor(x / GC) + i) * 100003 + Math.floor(z / GC) + j) || []) if(!seen.has(e) && !G.ban[e]){ seen.add(e); const P = G.E[e].P; let b = null; for(let k = 0; k + 3 < P.length; k += 2){ const dx = P[k + 2] - P[k], dz = P[k + 3] - P[k + 1], l2 = dx * dx + dz * dz || 1e-6, t = bound(((x - P[k]) * dx + (z - P[k + 1]) * dz) / l2, 0, 1), d = hyp(P[k] + dx * t - x, P[k + 1] + dz * t - z); if(!b || d < b) b = d; } if(b < 10) Q.push([b, e]); }
+      for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++) for(const e of G.grid.get((Math.floor(x / GC) + i) * 100003 + Math.floor(z / GC) + j) || []) if(!seen.has(e) && !G.ban[e] && !island(e)){ seen.add(e); const P = G.E[e].P; let b = null; for(let k = 0; k + 3 < P.length; k += 2){ const dx = P[k + 2] - P[k], dz = P[k + 3] - P[k + 1], l2 = dx * dx + dz * dz || 1e-6, t = bound(((x - P[k]) * dx + (z - P[k + 1]) * dz) / l2, 0, 1), d = hyp(P[k] + dx * t - x, P[k + 1] + dz * t - z); if(!b || d < b) b = d; } if(b < 10) Q.push([b, e]); }
       Q.sort((a, b) => a[0] - b[0]); const out = []; for(const [d0, e] of Q.slice(0, 9)){ if(out.length >= 5) break; const g = yield* edgeSteps(e); if(!g.ok) continue; const q = nearOn(g, x, z); if(!q) continue; const a = [x, yy, z], b = [q.x, q.y, q.z]; if(q.d > 0.3){ let road = false; const n = Math.ceil(q.d / 0.5); for(let k = 1; k < n; k++){ const px = x + (q.x - x) * k / n, pz = z + (q.z - z) * k / n; if(Car.kindAt(px, pz, yy) === 1 && G.E[e].k !== 5 || N().trackDist(px, pz) < 1.9 || onRail(px, pz, yy)){ road = true; break; } } if(road || !sight(a, b)) continue; }
         out.push({ e, s:q.s, cost:q.d / V_WALK, pts:[a, b], L:q.d }); yield; }
       if(out.length) return out; }
-    const near = (px, pz, py) => { let b = null; const L = G.grid.get(Math.floor(px / GC) * 100003 + Math.floor(pz / GC)); if(L) for(const i of L){ if(G.ban[i]) continue; const e = G.E[i], P = e.P; for(let k = 0; k + 3 < P.length; k += 2){ const dx = P[k + 2] - P[k], dz = P[k + 3] - P[k + 1], l2 = dx * dx + dz * dz; if(l2 < 1e-4) continue; const t = bound(((px - P[k]) * dx + (pz - P[k + 1]) * dz) / l2, 0, 1), d = hyp(P[k] + dx * t - px, P[k + 1] + dz * t - pz); if(d < 0.45 && (!b || d < b.d)) b = { d, i }; } } return b; };
+    const near = (px, pz, py) => { let b = null; const L = G.grid.get(Math.floor(px / GC) * 100003 + Math.floor(pz / GC)); if(L) for(const i of L){ if(G.ban[i] || island(i)) continue; const e = G.E[i], P = e.P; for(let k = 0; k + 3 < P.length; k += 2){ const dx = P[k + 2] - P[k], dz = P[k + 3] - P[k + 1], l2 = dx * dx + dz * dz; if(l2 < 1e-4) continue; const t = bound(((px - P[k]) * dx + (pz - P[k + 1]) * dz) / l2, 0, 1), d = hyp(P[k] + dx * t - px, P[k + 1] + dz * t - pz); if(d < 0.45 && (!b || d < b.d)) b = { d, i }; } } return b; };
     const hits = new Map(); let best = 1e9; const maxG = o.maxG || 150;
     const f = new Flood(src, { maxG, max:o.max || 26000, two:true, cost:(px, pz, py) => (onRail(px, pz, py) ? 60 : N().trackDist(px, pz) < 1.5 ? 6 : Car.kindAt(px, pz, py) === 1 ? 2.4 : 1) });
     const cand = []; yield* f.steps((px, pz, py, g, id) => { if(g > best * 1.6 + 14) return true; const b = near(px, pz, py); if(b && !hits.has(b.i)){ hits.set(b.i, 1); cand.push({ i:b.i, g, id, x:px, z:pz, y:py }); if(g < best) best = g; if(cand.length >= 8) return true; } return false; });
@@ -348,7 +353,8 @@ const WalkNav = (() => {
     const SA = from.snaps || (from.snaps = yield* originSnaps(from)); const ST0 = to.ext ? [] : to.snaps || (to.snaps = yield* destSnaps(to));
     if(!to.ext && !ST0.length) return { err:"「" + to.name + "」まで歩いて行ける道が見つかりませんでした。" };
     const out = []; let TA = null, TB = null; if(SA.length) TA = yield* spreadSteps(SA, 1e9); if(ST0.length) TB = yield* spreadSteps(ST0, 1e9);
-    const direct = SA.length && ST0.length ? reachOf(TA, ST0) : null, wt = direct && direct.t < 1e8 ? direct.t : Infinity;
+    let direct = SA.length && ST0.length ? reachOf(TA, ST0) : null; if(SA.length && ST0.length && !(direct && direct.t < 1e8) && !o.again){ from.snaps = null; if(!to.ext) to.snaps = null; return yield* planSteps(from, to, { ...o, again:true }); }
+    const wt = direct && direct.t < 1e8 ? direct.t : Infinity;
     const list = o.trips || (yield* tripsSteps(H)); yield* netSteps(list);
     const n = SP.length, acc = new Float64Array(n).fill(Infinity), egr = new Float64Array(n).fill(Infinity);
     for(const s of SP){ if(s.ext){ if(from.spot && s.name === from.spot.name && hyp(s.x - from.x, s.z - from.z) < 160 && Math.abs(s.y - from.y) < 1.2) acc[s.id] = hyp(s.x - from.x, s.z - from.z) / V_WALK; if(to.ext && s.name === to.ext) egr[s.id] = 0; continue; }
@@ -385,7 +391,7 @@ const WalkNav = (() => {
       if(L.length) return L; const [, i, q] = near[0], pts = yield* goalSteps(me, [q.x, q.y, q.z]); if(pts) return [{ e:i, s:q.s, cost:lenOf(pts) / V_WALK, pts }]; }
     const L = yield* snapSteps(f.x, f.z, f.y); return L.length ? L : yield* gapSnaps(f.x, f.z); }
   // どうしてもつながらない時（柵や塀に囲まれた所）: 一番近い歩道まで。gap = 残りの直線距離
-  function* gapSnaps(x, z){ const C = [], seen = new Set(), ci = Math.floor(x / GC), cj = Math.floor(z / GC); for(let r = 0; r < 14; r++){ for(let i = -r; i <= r; i++) for(let j = -r; j <= r; j++){ if(Math.max(Math.abs(i), Math.abs(j)) !== r) continue; for(const e of G.grid.get((ci + i) * 100003 + cj + j) || []) if(!G.ban[e] && !seen.has(e)){ seen.add(e); const P = G.E[e].P; let d = 1e9; for(let k = 0; k + 3 < P.length; k += 2) d = Math.min(d, distLine([[P[k], P[k + 1]], [P[k + 2], P[k + 3]]], x, z)); C.push([d, e]); } } if(C.length > 6 && r > 1) break; yield; }
+  function* gapSnaps(x, z){ const C = [], seen = new Set(), ci = Math.floor(x / GC), cj = Math.floor(z / GC); for(let r = 0; r < 14; r++){ for(let i = -r; i <= r; i++) for(let j = -r; j <= r; j++){ if(Math.max(Math.abs(i), Math.abs(j)) !== r) continue; for(const e of G.grid.get((ci + i) * 100003 + cj + j) || []) if(!G.ban[e] && !seen.has(e) && !island(e)){ seen.add(e); const P = G.E[e].P; let d = 1e9; for(let k = 0; k + 3 < P.length; k += 2) d = Math.min(d, distLine([[P[k], P[k + 1]], [P[k + 2], P[k + 3]]], x, z)); C.push([d, e]); } } if(C.length > 6 && r > 1) break; yield; }
     C.sort((a, b) => a[0] - b[0]); for(const [, e] of C.slice(0, 12)){ const g = yield* edgeSteps(e); if(!g.ok) continue; const q = nearOn(g, x, z); if(q) return [{ e, s:q.s, cost:q.d / V_WALK, pts:[[q.x, q.y, q.z]], gap:q.d }]; } return []; }
   function* destSnaps(t){ if(t.station && G.gate && G.gate.has(t.station)) return G.gate.get(t.station).map(v => ({ v, cost:0, pts:[G.node.get(v)] })); const L = yield* snapSteps(t.x, t.z, t.y); return L.length ? L : yield* gapSnaps(t.x, t.z); }
 
@@ -393,10 +399,16 @@ const WalkNav = (() => {
   function unspur(p){ let n = 0; for(let k = 1; k < p.pts.length - 1 && n < 30; k++){ const P = p.pts, a = P[k - 1], q = P[k], b = P[k + 1], ax = q[0] - a[0], az = q[2] - a[2], bx = b[0] - q[0], bz = b[2] - q[2], la = Math.hypot(ax, az), lb = Math.hypot(bx, bz); if(la < 0.05 || lb < 0.05 || (ax * bx + az * bz) / (la * lb) > -0.72) continue;
       for(const s of [16, 11, 8, 5, 3, 1.8, 1, 0.6]){ const c = p.cum, s0 = c[k] - s, s1 = c[k] + s; if(s0 < 0 || s1 > c[c.length - 1]) continue; const u = ptAt(p, s0), v = ptAt(p, s1), d = hyp(u[0] - v[0], u[2] - v[2]); if(d > s * 0.9 || Math.abs(u[1] - v[1]) > 1.2 || !(sight(u, v) && sight(v, u))) continue;
         let i = k; while(i > 0 && c[i] > s0) i--; let j = k; while(j < P.length - 1 && c[j] < s1) j++; p.pts.splice(i + 1, j - i - 1, u, v); p.K.splice(i + 1, j - i - 1, p.K[i + 1], p.K[j]); p.cum = cumOf(p.pts); n++; k = Math.max(0, i - 1); break; } } }
+  // 坂や段のある所は、点を足して道の高さを地面に合わせる（矢印が地面に埋まらないように）
+  function* groundSteps(p){ const P = p.pts, K = p.K, o = [P[0]], k2 = [K[0]]; let c = 0; for(let k = 1; k < P.length; k++){ const a = P[k - 1], b = P[k], l = hyp(b[0] - a[0], b[2] - a[2]), n = Math.floor(l / 0.8); let y = a[1], last = a; if(n > 1 && staFloor(a[0], a[2], a[1]) === null && staFloor(b[0], b[2], b[1]) === null){ const S = []; for(let q = 1; q < n; q++){ const t = q / n, x = a[0] + (b[0] - a[0]) * t, z = a[2] + (b[2] - a[2]) * t, h = deck(x, z, y); if(Number.isFinite(h) && Math.abs(h - y) < 0.75) y = h; S.push([x, y, z]); if((++c & 127) === 0) yield; }
+          for(let q = 0; q < S.length; q++){ const s = S[q], w = hyp(s[0] - last[0], s[2] - last[2]) / Math.max(0.01, hyp(b[0] - last[0], b[2] - last[2])), iy = last[1] + (b[1] - last[1]) * w; if(Math.abs(iy - s[1]) > 0.07){ o.push(s); k2.push(K[k]); last = s; } } }
+      o.push(b); k2.push(K[k]); } if(o.length > P.length){ p.pts = o; p.K = k2; p.cum = cumOf(o); } }
   const ptAt = (p, s) => { const c = p.cum; let k = 1; while(k < c.length - 1 && c[k] < s) k++; const a = p.pts[k - 1], b = p.pts[k], t = bound((s - c[k - 1]) / ((c[k] - c[k - 1]) || 1e-6), 0, 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
 
   /* 歩く区間の形: a・b = { snaps } か SP。戻り { pts, K, L } */
-  function* legPathSteps(A, B){ if(A.key) yield* realSnaps(A); if(B.key) yield* realSnaps(B); const SA = A.snaps || (yield* spSnapSteps(A)), SB = B.snaps || (yield* spSnapSteps(B)); if(!SA.length || !SB.length) return null; const p = yield* netPathSteps(SA, SB); if(!p) return null; p.cum = cumOf(p.pts); unspur(p); p.L = p.cum[p.cum.length - 1]; { const cr = new Set(); let t = p.L / V_WALK; for(const k of p.K) if(k[0] === 1 && k[1] >= 0 && !cr.has(k[1])){ cr.add(k[1]); const e = G.E[k[1]]; t += e && e.g >= 0 && e.g != null ? 16 : 3; } p.t = t; } return p; }   // 時間は、道のりと信号待ちだけで見る（避けたい道の重みは入れない）
+  function* legPathSteps(A, B){ if(!A.snaps) yield* spSnapSteps(A); if(!B.snaps) yield* spSnapSteps(B); if(A.key) yield* realSnaps(A); if(B.key) yield* realSnaps(B); const SA = A.snaps || (yield* spSnapSteps(A)), SB = B.snaps || (yield* spSnapSteps(B)); if(!SA.length || !SB.length) return null; let p = yield* netPathSteps(SA, SB);
+    if(!p){ const re = function*(q){ if(q.v !== undefined || q.ext || q.station) return; q.links = null; const L = yield* snapSteps(q.x, q.z, q.y, {}); if(L.length) q.snaps = L; else if(!q.key) q.snaps = yield* gapSnaps(q.x, q.z); }; yield* re(A); yield* re(B); p = yield* netPathSteps(A.snaps, B.snaps); }   // つないだ小道が、まわりから切れていた時
+    if(!p) return null; p.cum = cumOf(p.pts); unspur(p); yield* groundSteps(p); p.L = p.cum[p.cum.length - 1]; { const cr = new Set(); let t = p.L / V_WALK; for(const k of p.K) if(k[0] === 1 && k[1] >= 0 && !cr.has(k[1])){ cr.add(k[1]); const e = G.E[k[1]]; t += e && e.g >= 0 && e.g != null ? 16 : 3; } p.t = t; } return p; }   // 時間は、道のりと信号待ちだけで見る（避けたい道の重みは入れない）
 //__UI__
 
   /* ================= 計算の順番待ち（1 コマに少しずつ） ================= */
