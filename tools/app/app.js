@@ -10206,7 +10206,7 @@ const RailEnv = (() => {
     even(); return n + 1;
   }
   // 区画（PLATEAU の塊: Int16 の位置・origin・scale）
-  function cutQ(c, q){ const r = civic(/^(frn|veg|skirt|cutface|brail)$/.test(c.layer), () => cutQ1(c, q)); if(OV) overQ(c, q); return r; }
+  function cutQ(c, q){ const r = civic(/^(frn|veg|skirt|cutface|brail)$/.test(c.layer), () => cutQ1(c, q)); if(OV) overTry(() => overQ(c, q)); return r; }
   /* v329: 線路の上の空き（OV）。電車の外からの視点（RailCam）が、屋根・跨線橋・駅ビルの床・トンネルの中に入らないように、
      線路の点ごとに「レール面から何 m 上に物があるか」（中心から 0.6m 以内、高さ 4.7〜13m の物の下端。無ければ 99）を持つ。
      形を読み込んだ時（cutQ・proc）に、線路の近くの三角形だけを 1 回見る。JR のページだけ（路面電車は 4 経路とも線路の上に掛かる物が無いので、調べない）。架線・電線・架線柱・信号・木は数えない */
@@ -10234,6 +10234,8 @@ const RailEnv = (() => {
         const hc = ry + (lo + OVHI) / 2; v0[0] = la; v0[1] = da; v0[2] = ay - hc; v1[0] = lb; v1[1] = db; v1[2] = by - hc; v2[0] = lc; v2[1] = dc; v2[2] = cy - hc;
         hb[0] = HALF; hb[1] = OVW; hb[2] = (OVHI - lo) / 2; if(triBox()) OV[s] = Math.max(lo, ya - ry); } }
   }
+  // 視点のためだけの調べ物なので、失敗しても線路の点検と描画は止めない
+  function overTry(f){ try { f(); } catch(e){ OV = null; console.warn("railenv over", e); } }
   // 箱の範囲の線路の高さ → ov0〜ov1 = 調べる高さの範囲（この外の三角形は位置を計算する前に飛ばす）。線路が無ければ false
   let ov0 = 0, ov1 = 0;
   function overNear(x0, x1, z0, z1, y0, y1){ const i0 = Math.floor(x0 / 16), i1 = Math.floor(x1 / 16), j0 = Math.floor(z0 / 16), j1 = Math.floor(z1 / 16); ov0 = -1e9; ov1 = 1e9; if((i1 - i0 + 1) * (j1 - j0 + 1) > 20000) return true;
@@ -10379,7 +10381,7 @@ const RailEnv = (() => {
   function trainSet(){ const D = new Set(); try { for(const T of JR.trains) if(T.g) D.add(T.g); } catch(e){} return D; }
   function proc(o){
     const g = o.geometry; if(!g || done(o)) return; if(o.isInstancedMesh) doneI.set(o, ver); else doneV.set(g, ver);
-    try { proc1(o, g); if(OV) overMesh(o); } finally { if(g.__liteWant){ g.__liteWant = false; liteDropOne(g); for(const k in g.attributes){ const at = g.attributes[k]; if(!at.isInterleavedBufferAttribute && at.array) at.needsUpdate = true; } if(g.index && g.index.array) g.index.needsUpdate = true; } }   // 送り直した時に捨てる
+    try { proc1(o, g); if(OV) overTry(() => overMesh(o)); } finally { if(g.__liteWant){ g.__liteWant = false; liteDropOne(g); for(const k in g.attributes){ const at = g.attributes[k]; if(!at.isInterleavedBufferAttribute && at.array) at.needsUpdate = true; } if(g.index && g.index.array) g.index.needsUpdate = true; } }   // 送り直した時に捨てる
   }
   function proc1(o, g){ return civic(!railOwn(o) && !stnAnc(o) && /^(streetprops|shopsigns|shopfronts|roofprops|walldetail|edgewall|frn|veg|skirt|cutface|brail|pwires)$/.test(o.name || ""), () => proc2(o,g)); }
   function proc2(o, g){
@@ -15039,15 +15041,17 @@ const RailCam = (() => {
     // 線路の上をついて行く割合（回り込んだ時・上から見る時は、列車を中心に回る）
     const side = sm(0.12, 0.6, Math.abs(cur.yaw)), fol = (1 - side) * (1 - sm(0.45, 0.8, cur.pitch));
     // 回り込んだ時は、線路の横の建物の中に入らないように少し上から見る（F・下へのドラッグで角度を下げれば、低い横顔も見られる）
-    const pt = cur.pitch + side * 0.35 * sm(0.08, 0.205, cur.pitch) * (1 - sm(0.205, 0.6, cur.pitch)), cp = Math.cos(pt), sp = Math.sin(pt);
+    const pt = cur.pitch + side * 0.30 * sm(0.08, 0.205, cur.pitch) * (1 - sm(0.205, 1.0, cur.pitch)), cp = Math.cos(pt), sp = Math.sin(pt);
     // 高さ: 路面電車は架線柱の頭（レール面から 8.6m）より上、在来線・新幹線も架線と梁（6.6m・7.2m）より上
     let back = d * cp, high = 2 + d * sp + ((!V.jr ? 9.7 : hs ? 12 : 9.4) - 2 - base * Math.tan(DEF.pitch)) * (1 - steep) * Math.min(1, cur.dist / DEF.dist);
+    // 角度を下げて近寄せても、車体・パンタグラフの中に入らない高さ（屋根の下では need が LOW まで下げる）。路面電車は、最後尾より後ろなら低い所まで下げてよい
+    { const min = V.jr ? 5.7 : 2.6 + 2.8 * (1 - sm(len, len + 4, back)); if(high < min) high += (min - high) * fol; }
     if(fol > 0){ const lead = Math.min(60, S.speed / 3.6 * 0.8), w = need(back, high, lead, hs);
-      const k = dt > 0 ? 1 - Math.exp(-dt * (w < low.h ? 5 : 1.6)) : 1; if(!low.on || Math.abs(S.pos - low.pos) > 60){ low.on = true; low.h = w; low.b = 0; } else if(low.full && w >= high) low.h = w; else low.h += (w - low.h) * k; low.pos = S.pos;
+      const h_ = dt || 0.016, k = 1 - Math.exp(-h_ * (w < low.h ? 5 : 1.6)); if(!low.on || Math.abs(S.pos - low.pos) > 60){ low.on = true; low.h = w; low.b = 0; } else if(low.full && w >= high) low.h = w; else low.h += (w - low.h) * k; low.pos = S.pos;
       const h1 = Math.min(low.h, high); let b = back;
       if(h1 < high){ const q = sm(0, 1, Math.max(0, Math.min(1, (h1 - LOW) / Math.max(0.5, high - LOW)))), bl = Math.min(back, hs ? 20 : 12); b = bl + (back - bl) * q;   // 低い時は先頭に寄せる
         const ok = (x) => capOf(back, x) - 0.4 >= h1; if(!ok(b)) for(let k = 1; k < back; k++){ if(b + k <= back && ok(b + k)){ b += k; break; } if(b - k >= bl && ok(b - k)){ b -= k; break; } } }   // 下り切る前に屋根の中へ入らない・上がり始めに屋根の中へ戻らない
-      if(low.b === 0 || (low.full && h1 >= high)) low.b = b; low.b += Math.max(-dt * 25, Math.min(dt * 25, (b - low.b) * (1 - Math.exp(-dt * 4)))); if(Math.abs(b - low.b) > 60) low.b = b;
+      if(low.b === 0 || (low.full && h1 >= high)) low.b = b; low.b += Math.max(-h_ * 25, Math.min(h_ * 25, (b - low.b) * (1 - Math.exp(-h_ * 4)))); if(Math.abs(b - low.b) > 60) low.b = b;
       low.full = w >= high && h1 > high - 0.05 && Math.abs(b - low.b) < 0.5;   // 上がり切っている間は、角度・距離の操作にそのまま付いて行く
       let h2 = h1; const cap = capOf(back, low.b) - 0.35; if(h2 > cap) h2 = Math.max(LOW - 0.25, cap);
       back += (low.b - back) * fol; high += (h2 - high) * fol; }
