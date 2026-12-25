@@ -5100,6 +5100,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     for(const q of pts){ out.n++; const p = warpSpot(q.x, q.z); if(!p){ out.none++; continue; } out.found++; out.maxR = Math.max(out.maxR, Math.round(Math.hypot(p.x - q.x, p.z - q.z)));
       const b = check(p); if(b){ out.bad++; if(out.badAt.length < 12) out.badAt.push([Math.round(p.x), Math.round(p.z), b, q.n || ""]); } }
     out.ms = Math.round(performance.now() - t0); return out; }
+  { const m = /[?&]warptest=(\d+)/.exec(location.search); if(m){ const iv = setInterval(() => { if(!Car.G || !Walk.where) return; clearInterval(iv); setTimeout(() => { let r; try { r = warpTest(Number(m[1]), 11); } catch(e){ r = { err:String(e) }; } const d = document.createElement("pre"); d.id = "warptest"; d.style.cssText = "position:fixed;left:8px;top:8px;z-index:99;background:#fff;color:#000;font:12px monospace;padding:6px;max-width:90vw;white-space:pre-wrap"; d.textContent = "WARPTEST " + JSON.stringify(r); document.body.appendChild(d); console.log("WARPTEST", JSON.stringify(r)); }, 4000); }, 1000); } }   // 試験用（?warptest=数）
   function lifeMenu(){
     let m = el("life-menu"); if(!m){ m = document.createElement("div"); m.id = "life-menu"; document.body.appendChild(m); }
     if(!m.hidden && m.innerHTML){ m.hidden = true; return; }
