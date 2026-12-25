@@ -5944,7 +5944,7 @@ const TownKit = (() => {
   const H = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   const st = { gen: 0, build: 0, items: 0, tris: 0, draws: 0, worst: 0 };
   /* ---- 読み込み ---- */
-  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; if(LITE){ NEAR = 11; MID = 52; FAR = 180; } return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); for(const b of sites.bld || []) reserve(b); load("c").then(() => { cReady = true; }, e => { cReady = true; console.warn("townkit c", e); }); await load("a"); return ok = true; } catch(e){ console.warn("townkit", e); return false; } })(); }
+  function start(){ if(!on) return Promise.resolve(false); if(ready) return ready; if(LITE){ NEAR = 11; MID = 52; FAR = 180; } return ready = (async () => { try { sites = await fetch("data/tk/sites.json").then(r => r.json()); sites.R = {}; for(const t of ["lots", "parks", "shrines", "schools", "works", "maps"]) (sites[t] || []).forEach((v, i) => { const k = Math.floor(v[0] / RC) + "_" + Math.floor(v[1] / RC); (sites.R[k] = sites.R[k] || []).push([t, i]); }); for(const b of sites.bld || []) reserve(b); load("c").then(() => { cReady = true; }, e => { cReady = true; console.warn("townkit c", e); }); treesAsk(); await load("a"); return ok = true; } catch(e){ console.warn("townkit", e); return false; } })(); }
   let cReady = false;
   // 建物を建てる空き地は、ほかの物を置かないよう先に押さえる。車のミッションの駐車場にも使わない
   const BS = { rail: [48, 28], mini: [48, 28], bda: [48, 12], btl: [31, 18], bse: [18, 26], bof: [21, 22], bmi: [28, 13], bcv: [22, 16], gas: [21, 13], bza: [13, 16], bmo: [16, 16], hrw: [18, 10], hap: [20, 10], bpo: [20, 9], bkk: [14, 11], bco: [12, 12], bcr: [12, 12], hsa: [10, 12], hbx: [9, 11], bph: [8, 10], bma: [9, 11], bmb: [9, 11], hnc: [6, 12] };
@@ -6006,7 +6006,7 @@ const TownKit = (() => {
   // (x,z) に半径 r の物を置けるか。want: 路面の区分（2 歩道・0 敷地・undefined どちらも）。戻り値は地面の高さ（だめなら NaN）
   function spot(x, z, r, y0, want, lane){ const k = kind(x, z, y0); if(k === 1 || k === 9 || (want !== undefined && k !== want) || Car.blocked(x, z, y0)) return NaN; const y = hAt(x, z, y0); if(!(y === y) || (y0 !== undefined && Math.abs(y - y0) > 1.6) || bridge(x, z)) return NaN;
     if(r > 0.3) for(let q = 0; q < 6; q++){ const a = q * 1.0472, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, kk = kind(px, pz, y); if(kk === 1 || kk === 9 || Car.blocked(px, pz, y) || Math.abs(hAt(px, pz, y) - y) > 0.35 + r * 0.12) return NaN; }
-    if(Traffic.ready && Traffic.laneDist(x, z, y, 6) < r + (lane === undefined ? 1.75 : lane)) return NaN; if(roof(x, z) > y + 0.4 || onCross(x, z, r) || occHit(x, z, r) || plat(x, z)) return NaN; return y; }
+    if(Traffic.ready && Traffic.laneDist(x, z, y, 6) < r + (lane === undefined ? 1.75 : lane)) return NaN; if(roof(x, z) > y + 0.4 || onCross(x, z, r) || occHit(x, z, r) || plat(x, z) || treeHit(x, z, r + 0.35)) return NaN; return y; }
   const pick = (h, L) => L[Math.min(L.length - 1, Math.floor(h * L.length))];
   /* ---- 道のデータの索引 ---- */
   let segR = null, shopR = null, junR = null, nOcc = false;
@@ -6028,6 +6028,10 @@ const TownKit = (() => {
   // 屋上に前からある設備（RoofProps）の場所
   const roofB = new Map(); function roofUsed(x, z, r){ const k = Math.floor(x / 8) + "_" + Math.floor(z / 8); let L = roofB.get(k); if(!L) roofB.set(k, L = []); if(!L.some(p => Math.abs(p[0] - x) < 0.05 && Math.abs(p[1] - z) < 0.05)) L.push([x, z, r]); }
   const roofHit = (x, z, r) => { const i0 = Math.floor(x / 8), j0 = Math.floor(z / 8); for(let i = i0 - 1; i <= i0 + 1; i++) for(let j = j0 - 1; j <= j0 + 1; j++) for(const p of roofB.get(i + "_" + j) || []) if(Math.hypot(p[0] - x, p[1] - z) < p[2] + r) return true; return false; };
+  // 前からある木（data/trees.json）の幹の場所
+  const treeB = new Map(); let treeAsk = false;
+  function treesAsk(){ if(treeAsk) return; treeAsk = true; Trees.data().then(D => { if(D && D.tiles) for(const k in D.tiles) for(const t of D.tiles[k]){ const x = t[0] / 10, z = t[1] / 10, q = Math.floor(x / 8) + "_" + Math.floor(z / 8); let L = treeB.get(q); if(!L) treeB.set(q, L = []); L.push(x, z); } }).catch(() => {}); }
+  function treeHit(x, z, r){ for(let i = Math.floor((x - r) / 8); i <= Math.floor((x + r) / 8); i++) for(let j = Math.floor((z - r) / 8); j <= Math.floor((z + r) / 8); j++){ const L = treeB.get(i + "_" + j); if(L) for(let k = 0; k < L.length; k += 2) if(Math.hypot(L[k] - x, L[k + 1] - z) < r) return true; } return false; }
   const siteNear = (L, x, z, r) => { for(const p of L) if(Math.abs(p[0] - x) < r && Math.abs(p[1] - z) < r) return p; return null; };
   function otherOcc(){ // ほかの仕組みで置いた物（バス停・ポスト・自転車・信号など）の場所を覚える
     if(nOcc || !FgStreet.ok) return; const R = { shelter: 2.4, rack: 1, bench: 1, bwa: 1, bwd: 1, sigpole: 0.5, ped: 0.4, stop: 0.4, post: 0.5 }; let n = 0; for(const k in FgStreet.groups){ if(k === "sigarm" || k === "sighead" || k === "shglass") continue; const I = FgStreet.groups[k].items; for(let i = 0; i < I.length; i += 5){ occAdd(I[i], I[i + 2], R[k] || 0.6, null); n++; } } if(n) nOcc = true; }
@@ -6069,7 +6073,7 @@ const TownKit = (() => {
     else if(town && wide && h < 0.36){ const q = E.at(0.6); P(pick(h2, ["pln", "plt", "plv", "pln", "bra", "tpl"]), q[0], q[1], h2 > 0.66 && h2 < 0.84 ? away : toRoad, undefined, y, 2, { lane: 1.3 }); }
     else if(major && h < 0.44 && !pole(...E.at(0.5), 5)){ const q = E.at(0.42), n = E.w > 2.4 && g.c !== "t" ? "scl" : "srl"; if(!occLamp(q[0], q[1], 26) && P(n, q[0], q[1], toRoad, 0.25, y, 2, { lane: 1.3 })) lamps.push(q); }
     else if(town && h < 0.56 && !pole(...E.at(0.5), 6)){ const q = E.at(0.42), n = E.w > 3.6 && major ? pick(h2, ["lsa", "lca", "lcp"]) : pick(H(g.nm || g.i, 3.1), ["dls", "dlb", "dlw"]); if(!occLamp(q[0], q[1], 17)) { if(P(n, q[0], q[1], n === "lsa" || n === "lca" || n === "lcp" ? along : along, 0.25, y, 2, { lane: 1.3 })) lamps.push(q); } }
-    else if(G.st1 && major && E.w >= 2.8 && h > 0.56 && h < 0.72 && !pole(...E.at(0.7), 3)){ const q = E.at(0.8), n = H(g.nm || g.i, 5.5) < 0.5 ? "st1" : "st2"; if(P(n, q[0], q[1], h2 * 6.28, 1.1, y, 2, { lane: 1.6, trunk: true, soft: true, s: 0.85 + 0.25 * h3 })){ P2L("stg", q, y); if(h3 < 0.4) P2L("stk", q, y); } }
+    else if(G.st1 && major && E.w >= 2.8 && h > 0.56 && h < 0.72 && !pole(...E.at(0.7), 3) && !treeHit(...E.at(0.8), 6)){ const q = E.at(0.8), n = H(g.nm || g.i, 5.5) < 0.5 ? "st1" : "st2"; if(P(n, q[0], q[1], h2 * 6.28, 1.1, y, 2, { lane: 1.6, trunk: true, soft: true, s: 0.85 + 0.25 * h3 })){ P2L("stg", q, y); if(h3 < 0.4) P2L("stk", q, y); } }
     else if(h > 0.985 && wide){ const q = E.at(E.w - 0.9); P(pick(h2, ["phb", "pgb", "phs", "pgs"]), q[0], q[1], toRoad, undefined, y, 2); }
     else if(h > 0.965){ const q = E.at(E.w - 0.35); P(pick(h2, ["nba", "nbc", "nbp", "nbq", "map"]), q[0], q[1], toRoad, 0.3, y, 2); }
     else if(h > 0.955 && town){ const q = E.at(E.w - 0.6); P("atm", q[0], q[1], toRoad, undefined, y, 2); }
