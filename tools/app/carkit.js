@@ -345,7 +345,7 @@ const CarKit = (() => {
       for (const s of [-1, 1]) { B.rb(br, 0.090, 0.022, 0.080, 0.008, s * 0.585, by - 0.118, 0.655); cup(B, s * 0.585, by - 0.106, 0.648, 0.033, K(0x8a7a68, 11)); }
       const c = { main: K(0xb7a78d, 1), side: K(0x6e5b4b, 1), shell: K(0x5d4d41, 0), stitch: K(0xe0d5c0, 1) }, st = { c, w: 0.545, bh: 0.590, len: 0.49, bol: 0.018, fl: X.fl, rec: 18, taper: 0.88, ct: 0.16, pocket: 0 };
       seat(B, -0.315, 0.610, 0.0, Object.assign({ lever: -1, arm: 1, buckle: [0.255] }, st)); seat(B, 0.315, 0.610, 0.0, Object.assign({ lever: 1, buckle: [-0.255] }, st)); pad(B, c.main, { w: 0.13, l: 0.40, t: 0.12, r: 0.03, nu: 2, nv: 4 }, mtx(0, 0.600, 0.10, -0.10));
-      for (const s of [-1, 1]) for (const [y, h, z, r] of [[1.02, 0.32, -1.640, 0.09], [1.42, 0.52, -1.608, 0.09]]) B.box(RUB, 0.100, h, 0.012, s * 0.482, y, z, 0, r);   // 後ろの窓の左右の黒い縁（外の縦長の尾灯の裏を隠す）
+      for (const s of [-1, 1]) for (const [y, h, z, r] of [[1.02, 0.32, -1.640, 0.09], [1.37, 0.42, -1.612, 0.09]]) B.box(RUB, 0.100, h, 0.012, s * 0.482, y, z, 0, r);   // 後ろの窓の左右の黒い縁（外の縦長の尾灯の裏を隠す）
       for (const s of [-1, 1]) seat(B, s * 0.305, 0.615, -0.99, { c, w: 0.590, len: 0.46, bh: 0.55, bol: 0.012, heads: [0], hh: 0.14, fl: X.fl, rec: 20, taper: 0.93, buckle: [-s * 0.26], pocket: 0 });
       // 前の席の背の折りたたみの机
       for (const s of [-1, 1]) B.rb(K(0x4a3d33, 11), 0.30, 0.20, 0.018, 0.008, s * 0.315, 0.930, -0.330, 0.27);
