@@ -845,7 +845,7 @@ const Nav = (() => {
       const show2 = nx && mv && !far && dist < 1200 && nx.d - mv.d1 < 400 && mv.type !== "arrive", nk2 = show2 ? st.mi + "|" + Math.round((nx.d - mv.d1) / 10) : ""; if(nk2 !== lastNx){ lastNx = nk2; $("navb-nx").classList.toggle("on", !!show2); if(show2){ icon(ic2, { type: nx.type, ang: nx.ang }, 56); setT("navb-nd", fmtD(Math.max(10, nx.d - mv.d1))); setT("navb-nn", nx.type === "arrive" ? "で目的地" : (nx.jn ? nx.jn + "を" : "で") + ACT[nx.type][0]); } }
       const rd = remDist(), rt = remTime(); setH("navb-arr", "<b>" + hhmm((S.clock || 0) + rt + 30) + "</b> 着"); setH("navb-eta", "<b>" + fmtMin(rt) + "</b>"); setH("navb-rem", "<b>" + fmtD(rd) + "</b>");
     }
-    function show(on){ dom(); if(!on){ if(banner.classList.contains("on")){ banner.classList.remove("on"); document.body.classList.remove("nav-on"); } } else { banner.classList.add("on"); document.body.classList.add("nav-on"); lastIc = lastLn = lastNx = ""; } st.dirty = true; }
+    function show(on){ dom(); if(!on){ if(banner.classList.contains("on")){ banner.classList.remove("on"); document.body.classList.remove("nav-on"); } } else { banner.classList.add("on"); document.body.classList.add("nav-on"); lastIc = lastLn = lastNx = "?"; } st.dirty = true; }
 
     // ----- 大きな地図 -----
     const MZ = [1, 1.5, 2.2, 3.3, 5, 7.5, 11, 16, 24, 36]; let mz = 3, mcx = 0, mcz = 0, base = null, pick = null, offX = 0, offZ = 0, picking = false, alts = null, sel = 0, dpr = 1;
