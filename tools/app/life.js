@@ -810,7 +810,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         for(let ci = Math.floor((Math.min(ax, bx) - 7) / 32); ci <= Math.floor((Math.max(ax, bx) + 7) / 32); ci++) for(let cj = Math.floor((Math.min(az, bz) - 7) / 32); cj <= Math.floor((Math.max(az, bz) + 7) / 32); cj++){ const k = ci * 65536 + cj; let a = jrCells.get(k); if(!a) jrCells.set(k, a = []); a.push(sg); } };
       try { for(const L of L0){ const p = L.p || [], n = p.length / 3; for(let i = 0; i + 1 < n; i++){ if(L.tun && L.tun[i]) continue; put(p[i * 3], p[i * 3 + 2], p[i * 3 + 3], p[i * 3 + 5], !!(L.el && (L.el[i] || L.el[i + 1]))); } }
         // 広域の線（赤穂線など）。描き始め（r0）より先だけ
-        if(jxOk) for(const br of JX.BR.values()){ const P = br.P, n = br.n | 0; if(!P || !n) continue; for(let i = Math.max(0, Math.floor((br.r0 || 0) / 2)); i + 1 < n; i++){ if(br.TN && (br.TN[i] || br.TN[i + 1])) continue; put(P[i * 3], P[i * 3 + 2], P[i * 3 + 3], P[i * 3 + 5], !!(br.hs || br.el)); } }
+        if(jxOk) for(const br of JX.BR.values()){ const P = br.P, n = br.n | 0; if(!P || !n) continue; for(let i = Math.max(0, Math.floor((br.r0 || 0) / 2)); i + 1 < n; i++){ if(br.TN && (br.TN[i] || br.TN[i + 1])) continue; put(P[i * 3], P[i * 3 + 2], P[i * 3 + 3], P[i * 3 + 5], !!(br.hs || (br.BG && (br.BG[i] || br.BG[i + 1])))); } }   // br.el は電化の印。高架は点ごとの BG
       } catch(e){ jrCells = new Map(); } }
     const a = jrCells.get(Math.floor(x / 32) * 65536 + Math.floor(z / 32)); if(!a) return false; const R2 = (rr || 6) * (rr || 6);
     for(const [ax, az, bx, bz, el] of a){ if(ground && el) continue; const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), ex = ax + dx * t - x, ez = az + dz * t - z; if(ex * ex + ez * ez < R2) return true; } return false; }   // 線路の中心から 6 m（32 m の升に線分を分けて置く）。ground: 高架の線路は除く（下は地面として使える）。rr: 半径
@@ -930,6 +930,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     const blockedNow = () => { warpJob = null; const w = warpBlocked(); warpJob = J; return w; };
     if(changed()){ quit("準備の間に状況が変わった（店に入った・乗った・車を降りた・仕事が始まった・終わった・引っ越した など）ので、ワープをやめました"); return; }
     { const w = blockedNow(); if(w){ quit(w); return; } }
+    { const f2 = J.d.k === "redo" ? 0 : warpFare(J.d.x, J.d.z); if(f2 > J.f){ quit("確認の後に動いて料金が変わった（" + yen(J.f) + " → " + yen(f2) + "）ので、ワープをやめました。もう一度選んでください"); return; } J.f = f2; }   // 確認の画面を開いたまま走った時
     if(J.d.k !== "home" && warpCan() < J.f){ quit("お金が足りなくなったので、ワープをやめました"); return; }
     if(!redoOk(J.d)){ quit("「もう一度」は使えなくなったので、ワープをやめました"); return; }
     const parkedCar = !!drv; if(drv){ driveEnd(); if(drv){ quit("ここでは車を降りられないので、ワープをやめました。少し動いてから使ってください"); return; } J.drv = false; J.mode = mode; J.place = place; }
