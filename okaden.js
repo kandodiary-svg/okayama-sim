@@ -6003,7 +6003,7 @@ const TownKit = (() => {
   const yg = new Map(), yseen = new Map();   // yseen: 区画 → { g: 形の見分け, p: [升, 点, …] }。区画が作り直されて塀が変わったら入れ直す
   const yardHit = (x, z, r) => { for(let i = Math.floor((x - r - 0.5) / OC); i <= Math.floor((x + r + 0.5) / OC); i++) for(let j = Math.floor((z - r - 0.5) / OC); j <= Math.floor((z + r + 0.5) / OC); j++){ const L = yg.get(i + "_" + j); if(L) for(const p of L) if(Math.hypot(p[0] - x, p[1] - z) < p[2] + r) return true; } return false; };
   const occR = (g, s) => Math.max(0.15, Math.min(g.r, 3) * s * 0.7);
-  function yards(ck, segs){ if(!on) return; const old = yseen.get(ck); let sg = segs.length; for(const q of segs) sg = (sg * 31 + Math.round((q[0] + q[1] * 1.7 + q[4] * 3.1) * 100)) | 0; if(old ? old.g === sg : !segs.length) return;
+  function yards(ck, segs){ if(!on) return; const old = yseen.get(ck); let sg = segs.length; for(const q of segs) for(const v of q) sg = (sg * 31 + Math.round(v * 100)) | 0; if(old ? old.g === sg : !segs.length) return;
     if(old) for(let i = 0; i < old.p.length; i += 2){ const A = yg.get(old.p[i]), q = A ? A.indexOf(old.p[i + 1]) : -1; if(q >= 0){ A.splice(q, 1); if(!A.length) yg.delete(old.p[i]); } }
     const pts = [], hit = new Set(); yseen.set(ck, { g: sg, p: pts });
     for(const [x, z, ax, az, L, h] of segs){ const n = Math.max(1, Math.ceil(L / 0.5)); for(let q = 0; q <= n; q++){ const px = x + ax * L * q / n, pz = z + az * L * q / n, k = okey(px, pz), r = h + 0.05; let A = yg.get(k); if(!A) yg.set(k, A = []); const pp = [px, pz, r]; A.push(pp); pts.push(k, pp);
@@ -36056,7 +36056,7 @@ const Walk=(()=>{
       else if(a.st==="sit"){ a.t-=dt; if(a.t<=0){ a.st="wait"; a.x+=Math.sin(a.yaw)*0.5; a.z+=Math.cos(a.yaw)*0.5; a.seat=null; a.t=0.5; } }
       else if(a.st==="walk"){
         const tg=a.path[0], dx=tg.x-a.x, dz=tg.z-a.z, d=Math.hypot(dx,dz);
-        if(a.board && (a.board.l.dwell<=1.2 || a.board.l.doors<0.9)){ a.board=null; a.path=[{x:a.x,z:a.z,y:a.y}]; }
+        if(a.board && (a.board.l.dwell<=1.2 || a.board.l.doors<0.9)){ a.board=null; if(tg.inside){ SC.agents.splice(i,1); continue; } a.path=[{x:a.x,z:a.z,y:a.y}]; }   // ホームと車両の間で乗りそこねた人は、宙に立たないように消す
         // 自分（プレイヤー）にぶつからないよう、前にいたら待つ
         const px=W.car?1e9:W.x-a.x, pz=W.car?1e9:W.z-a.z, pd=Math.hypot(px,pz);
         let blocked=pd<1.1 && (px*dx+pz*dz)>0.2*d*pd && Math.abs((W.y||0)-a.y)<1;

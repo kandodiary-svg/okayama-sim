@@ -29704,7 +29704,7 @@ const Walk=(()=>{
       else if(a.st==="sit"){ a.t-=dt; if(a.t<=0){ a.st="wait"; a.x+=Math.sin(a.yaw)*0.5; a.z+=Math.cos(a.yaw)*0.5; a.seat=null; a.t=0.5; } }
       else if(a.st==="walk"){
         const tg=a.path[0], dx=tg.x-a.x, dz=tg.z-a.z, d=Math.hypot(dx,dz);
-        if(a.board && (a.board.l.dwell<=1.2 || a.board.l.doors<0.9)){ a.board=null; a.path=[{x:a.x,z:a.z,y:a.y}]; }
+        if(a.board && (a.board.l.dwell<=1.2 || a.board.l.doors<0.9)){ a.board=null; if(tg.inside){ SC.agents.splice(i,1); continue; } a.path=[{x:a.x,z:a.z,y:a.y}]; }   // ホームと車両の間で乗りそこねた人は、宙に立たないように消す
         // 自分（プレイヤー）にぶつからないよう、前にいたら待つ
         const px=W.car?1e9:W.x-a.x, pz=W.car?1e9:W.z-a.z, pd=Math.hypot(px,pz);
         let blocked=pd<1.1 && (px*dx+pz*dz)>0.2*d*pd && Math.abs((W.y||0)-a.y)<1;
