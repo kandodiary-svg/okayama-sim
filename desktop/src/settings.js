@@ -5,7 +5,7 @@ const path = require('node:path');
 const { writeAtomic } = require('./store');
 
 const SIZES = [[960, 540], [1024, 576], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1440], [3840, 2160]];
-const DEFAULTS = { fullscreen: false, maximized: false, width: 1600, height: 900, x: null, y: null, updateCheck: true };
+const DEFAULTS = { fullscreen: false, maximized: false, width: 1600, height: 900, x: null, y: null, updateCheck: true, archNote: true };
 
 const int = (v, lo, hi, d) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d);
 
@@ -19,6 +19,7 @@ function clean(raw) {
     x: Number.isFinite(r.x) ? Math.round(r.x) : null,
     y: Number.isFinite(r.y) ? Math.round(r.y) : null,
     updateCheck: r.updateCheck !== false,
+    archNote: r.archNote !== false,
   };
 }
 

@@ -170,8 +170,8 @@ async function life(g) {
   const inside = await g.evaluate(() => { const i = window.__Life._in(); return { kind: i.kind, acts: i.acts.map((a) => a.lab) }; }); assert.equal(inside.kind !== 'home', true);
   await g.evaluate(() => { const i = window.__Life._in(), a = i.acts.find((q) => /出|外/.test(q.lab)); i.set(a.x, a.z); }); await sleep(1200 * slow); await g.keyboard.press('f'); await until(g, () => window.__Life.mode === 'out', null, 30000); await sleep(1500);
   /* BGM が本当に鳴って進んでいるか（時間帯で曲が替わる）と、季節の表示（パソコンの日付で決まる） */
-  await until(g, () => (window.__media || []).some((m) => /audio\/life\/|desktop\/bgm_/.test(m.src) && !m.paused && !m.error && m.currentTime > 1), null, 30000);
-  const bgm = await g.evaluate(() => { const m = window.__media.find((x) => /audio\/life\/|desktop\/bgm_/.test(x.src) && !x.paused); return { src: m.src.split('/').pop(), volume: +m.volume.toFixed(3), seconds: Math.round(m.duration) }; });
+  await until(g, () => (window.__media || []).some((m) => /audio\/life\//.test(m.src) && !m.paused && !m.error && m.currentTime > 1), null, 30000);
+  const bgm = await g.evaluate(() => { const m = window.__media.find((x) => /audio\/life\//.test(x.src) && !x.paused); return { src: m.src.split('/').pop(), volume: +m.volume.toFixed(3), seconds: Math.round(m.duration) }; });
   const seasons = await g.evaluate(() => { const now = Date.now, D = Date, out = []; try { for (const m of [3, 6, 9, 0]) { const at = new D(2027, m, 15, 12).getTime(); window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }; out.push(window.__Life.seasonName()); } } finally { window.Date = D; D.now = now; } return out; }); assert.deepEqual(seasons, ['春', '夏', '秋', '冬']);
   const p = await g.evaluate(() => { window.__Life.save('test'); const P = window.__Life._P(); return { name: P.name, home: P.home, money: P.money, day: P.day, at: window.__Life._where() }; }); return { shop, inside, player: p, bgm, seasons };
 }
