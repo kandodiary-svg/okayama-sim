@@ -25,6 +25,10 @@ KX = math.cos(math.radians(LAT0)) * 111320.0; KZ = 110540.0
 proj = lambda lat, lon: ((lon - LON0) * KX, -(lat - LAT0) * KZ)
 B = json.load(open(os.path.join(HERE, "bounds.json")))
 
+def road_name(t):
+    """道の名前。県道・国道に、ふだん呼ばれる通り名（桃太郎大通り・城下筋・柳川筋・東山通り など。OSM の alt_name）があれば、そちらを使う"""
+    a = t.get("alt_name:ja") or t.get("alt_name") or ""
+    return a if a.endswith(("通り", "筋")) else t.get("name:ja") or t.get("name")
 def touches(e, b):
     if e["type"] == "node": return b[0] <= e["lat"] <= b[1] and b[2] <= e["lon"] <= b[3]
     bb = e.get("bounds")
@@ -123,7 +127,7 @@ def main():
             q = simplify(p, 0.6); A = node(ns[i], p[0]); C = node(ns[j], p[-1])
             mid = []; px, pz = round(p[0][0] * 10), round(p[0][1] * 10)
             for x, z in q[1:-1]: X, Z = round(x * 10), round(z * 10); mid += [X - px, Z - pz]; px, pz = X, Z
-            ref = t.get("ref", ""); E.append([A, C, c, fl, nm(t.get("name:ja") or t.get("name")), nm(ref), max(f, lf) if f else lf, 0 if one else (max(r, lb) if r else lb), round(width(p) * 10), mid])
+            ref = t.get("ref", ""); E.append([A, C, c, fl, nm(road_name(t)), nm(ref), max(f, lf) if f else lf, 0 if one else (max(r, lb) if r else lb), round(width(p) * 10), mid])
     nf = [0] * len(nids); jn = {}
     for q, i in nid.items():
         t = tagn.get(q)

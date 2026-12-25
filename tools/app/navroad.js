@@ -12,6 +12,7 @@ const NavRoad = (() => {
   /* 重みの付け方（道の選び方ごと）。k = 種別ごとの走りにくさの倍率（住宅街・細い道・市道・県道・主要・国道）、nar = 幅 5.5m 未満の細い道の追加、tn = 曲がる手間の倍率 */
   const MODES = {
     std:   { k: [3.4, 2.6, 1.0, 1.0, 1.0, 1.0], nar: 1.25, tn: 1.2, dist: 0.12 },      // おすすめ: 時間がほとんど同じなら広い道。1 m ごとに 0.12 秒を足し、早くても大きく遠回りする道は選ばない
+    mid:   { k: [2.1, 1.75, 1.0, 1.0, 1.0, 1.0], nar: 1.2, tn: 1.0, dist: 0.2 },       // おすすめが最短より 2 割以上長い時の、間の案（best が使う。画面には出さない）
     short: { k: [1.25, 1.1, 1.0, 1.0, 1.0, 1.0], nar: 1.12, tn: 0.6, dist: 0.2 },      // 距離優先
     wide:  { k: [5.0, 4.0, 1.25, 1.1, 1.0, 1.0], nar: 1.5, tn: 1.5, dist: 0.04 } };    // 広い道優先
   function decode(j){
@@ -96,11 +97,12 @@ const NavRoad = (() => {
     let L = near(x, z, 60); for(const r of [150, 400]) if(!L.some((q) => X.canStart[q.e * 2] || X.canStart[q.e * 2 + 1])) L = near(x, z, r);
     L = L.filter((q) => X.canStart[q.e * 2] || X.canStart[q.e * 2 + 1]); if(!L.length) return [];
     const half = (q) => Math.max(3.5, X.wid[q.e * 2] / 2 + 1), al = (q) => Math.cos(q.h - yaw), out = [];
+    // 折り返しの手間を約 80 秒と見るのは、遠回りがほとんど増えずに（平均 16m）折り返しでの出発が 35% → 21% に減るため（130 組 × 両方の向き）
     // いま乗っている道: 幅の中にいて、向きがその道に沿っている（一方通行の道の反対の車線は別の区間なので、向きの合う方だけ）
     const on = L.filter((q) => q.d < half(q) && Math.abs(al(q)) > 0.5 && (al(q) > 0 || (X.fl[q.e * 2] & F_BI) || q.d < 3)).sort((a, b) => (a.d + (1 - Math.abs(al(a))) * 12) - (b.d + (1 - Math.abs(al(b))) * 12))[0];
     const push = (q, s, extra, ut) => { const i = q.e * 2 + s; if(X.from[i] < 0 || !X.canStart[i]) return; out.push({ i, s: s ? X.len[i] - q.s : q.s, d: q.d, x: q.x, z: q.z, c: q.d * 0.35 + extra, uturn: !!ut }); };
     if(on){ const f = al(on) > 0 ? 0 : 1; push(on, f, 0, false);
-      const w = X.wid[on.e * 2], many = X.nl[on.e * 2 + f] >= 2; push(on, 1 - f, (v > 3 ? 45 : 22) + (w < 7.5 ? 22 : w < 10 ? 10 : 0) + (many ? 14 : 0), true);
+      const w = X.wid[on.e * 2], many = X.nl[on.e * 2 + f] >= 2; push(on, 1 - f, (v > 3 ? 100 : 78) + (w < 7.5 ? 22 : w < 10 ? 10 : 0) + (many ? 14 : 0), true);
       if(!out.length) for(const q of L.slice(0, 6)){ push(q, 0, 10, false); push(q, 1, 10, false); }
     } else { const d0 = L[0].d; for(const q of L.filter((q) => q.d < d0 + 25).slice(0, 6)) for(const s of [0, 1]){ const c = Math.cos(q.h + (s ? Math.PI : 0) - yaw); push(q, s, c < -0.3 ? 4 : 0, false); } }
     return out;
@@ -133,8 +135,14 @@ const NavRoad = (() => {
     if(!bg) return null; const path = []; if(bp === -2) path.push(bg.i); else { let c = bp; while(c !== -1){ path.push(c); c = pv[c]; } path.reverse(); bs = from.get(path[0]); path.push(bg.i); }
     return { path, start: bs, goal: bg, cost: best, it };
   }
+  /* 選び方ごとの道。おすすめは、広い道にこだわって最短より 2 割以上（200m 以上）長くなる時だけ、間の重みでも探して 1 割以上短ければそちらにする */
+  function best(ST, GL, mode){
+    const A = solve(ST, GL, mode); if(!A || mode !== "std") return A; const P = A.path, la = lenOf(A), a = A.start, g = A.goal; if(P.length < 3 || la < Math.hypot(a.x - g.x, a.z - g.z) * 1.12 + 150) return A;
+    const S = solve(ST, GL, "short"); if(!S) return A; const ls = lenOf(S); if(la < ls * 1.2 || la - ls < 200) return A;
+    const M = solve(ST, GL, "mid"); return M && lenOf(M) < la * 0.9 ? M : A;
+  }
   function lenOf(R){ let L = 0; const P = R.path; if(P.length === 1) return R.goal.s - R.start.s; for(let k = 0; k < P.length; k++) L += k === 0 ? X.len[P[0]] - R.start.s : k === P.length - 1 ? R.goal.s : X.len[P[k]]; return L; }
   function load(){ if(D) return Promise.resolve(true); if(loading) return loading;
     loading = fetchPacked("navroad.bin").then((b) => { decode(JSON.parse(new TextDecoder().decode(b))); return true; }).catch((e) => { console.warn("navroad", e); failed = true; return false; }); return loading; }
-  return { load, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return !!X; }, get failed(){ return failed; }, get X(){ return X; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
+  return { load, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, best, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return !!X; }, get failed(){ return failed; }, get X(){ return X; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
 })();

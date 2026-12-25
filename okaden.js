@@ -6377,6 +6377,7 @@ const NavRoad = (() => {
   /* 重みの付け方（道の選び方ごと）。k = 種別ごとの走りにくさの倍率（住宅街・細い道・市道・県道・主要・国道）、nar = 幅 5.5m 未満の細い道の追加、tn = 曲がる手間の倍率 */
   const MODES = {
     std:   { k: [3.4, 2.6, 1.0, 1.0, 1.0, 1.0], nar: 1.25, tn: 1.2, dist: 0.12 },      // おすすめ: 時間がほとんど同じなら広い道。1 m ごとに 0.12 秒を足し、早くても大きく遠回りする道は選ばない
+    mid:   { k: [2.1, 1.75, 1.0, 1.0, 1.0, 1.0], nar: 1.2, tn: 1.0, dist: 0.2 },       // おすすめが最短より 2 割以上長い時の、間の案（best が使う。画面には出さない）
     short: { k: [1.25, 1.1, 1.0, 1.0, 1.0, 1.0], nar: 1.12, tn: 0.6, dist: 0.2 },      // 距離優先
     wide:  { k: [5.0, 4.0, 1.25, 1.1, 1.0, 1.0], nar: 1.5, tn: 1.5, dist: 0.04 } };    // 広い道優先
   function decode(j){
@@ -6461,11 +6462,12 @@ const NavRoad = (() => {
     let L = near(x, z, 60); for(const r of [150, 400]) if(!L.some((q) => X.canStart[q.e * 2] || X.canStart[q.e * 2 + 1])) L = near(x, z, r);
     L = L.filter((q) => X.canStart[q.e * 2] || X.canStart[q.e * 2 + 1]); if(!L.length) return [];
     const half = (q) => Math.max(3.5, X.wid[q.e * 2] / 2 + 1), al = (q) => Math.cos(q.h - yaw), out = [];
+    // 折り返しの手間を約 80 秒と見るのは、遠回りがほとんど増えずに（平均 16m）折り返しでの出発が 35% → 21% に減るため（130 組 × 両方の向き）
     // いま乗っている道: 幅の中にいて、向きがその道に沿っている（一方通行の道の反対の車線は別の区間なので、向きの合う方だけ）
     const on = L.filter((q) => q.d < half(q) && Math.abs(al(q)) > 0.5 && (al(q) > 0 || (X.fl[q.e * 2] & F_BI) || q.d < 3)).sort((a, b) => (a.d + (1 - Math.abs(al(a))) * 12) - (b.d + (1 - Math.abs(al(b))) * 12))[0];
     const push = (q, s, extra, ut) => { const i = q.e * 2 + s; if(X.from[i] < 0 || !X.canStart[i]) return; out.push({ i, s: s ? X.len[i] - q.s : q.s, d: q.d, x: q.x, z: q.z, c: q.d * 0.35 + extra, uturn: !!ut }); };
     if(on){ const f = al(on) > 0 ? 0 : 1; push(on, f, 0, false);
-      const w = X.wid[on.e * 2], many = X.nl[on.e * 2 + f] >= 2; push(on, 1 - f, (v > 3 ? 45 : 22) + (w < 7.5 ? 22 : w < 10 ? 10 : 0) + (many ? 14 : 0), true);
+      const w = X.wid[on.e * 2], many = X.nl[on.e * 2 + f] >= 2; push(on, 1 - f, (v > 3 ? 100 : 78) + (w < 7.5 ? 22 : w < 10 ? 10 : 0) + (many ? 14 : 0), true);
       if(!out.length) for(const q of L.slice(0, 6)){ push(q, 0, 10, false); push(q, 1, 10, false); }
     } else { const d0 = L[0].d; for(const q of L.filter((q) => q.d < d0 + 25).slice(0, 6)) for(const s of [0, 1]){ const c = Math.cos(q.h + (s ? Math.PI : 0) - yaw); push(q, s, c < -0.3 ? 4 : 0, false); } }
     return out;
@@ -6498,10 +6500,16 @@ const NavRoad = (() => {
     if(!bg) return null; const path = []; if(bp === -2) path.push(bg.i); else { let c = bp; while(c !== -1){ path.push(c); c = pv[c]; } path.reverse(); bs = from.get(path[0]); path.push(bg.i); }
     return { path, start: bs, goal: bg, cost: best, it };
   }
+  /* 選び方ごとの道。おすすめは、広い道にこだわって最短より 2 割以上（200m 以上）長くなる時だけ、間の重みでも探して 1 割以上短ければそちらにする */
+  function best(ST, GL, mode){
+    const A = solve(ST, GL, mode); if(!A || mode !== "std") return A; const P = A.path, la = lenOf(A), a = A.start, g = A.goal; if(P.length < 3 || la < Math.hypot(a.x - g.x, a.z - g.z) * 1.12 + 150) return A;
+    const S = solve(ST, GL, "short"); if(!S) return A; const ls = lenOf(S); if(la < ls * 1.2 || la - ls < 200) return A;
+    const M = solve(ST, GL, "mid"); return M && lenOf(M) < la * 0.9 ? M : A;
+  }
   function lenOf(R){ let L = 0; const P = R.path; if(P.length === 1) return R.goal.s - R.start.s; for(let k = 0; k < P.length; k++) L += k === 0 ? X.len[P[0]] - R.start.s : k === P.length - 1 ? R.goal.s : X.len[P[k]]; return L; }
   function load(){ if(D) return Promise.resolve(true); if(loading) return loading;
     loading = fetchPacked("navroad.bin").then((b) => { decode(JSON.parse(new TextDecoder().decode(b))); return true; }).catch((e) => { console.warn("navroad", e); failed = true; return false; }); return loading; }
-  return { load, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return !!X; }, get failed(){ return failed; }, get X(){ return X; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
+  return { load, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, best, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return !!X; }, get failed(){ return failed; }, get X(){ return X; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
 })();
 /* ---------------- 車のナビ（車・トラック・タクシー・配達・バイク・生活モードの自分の車）----------------
    v41.10 で追加。v330 で道探し・案内・画面を作り直し、app.js からこのファイルへ分けた。
@@ -6824,7 +6832,7 @@ const Nav = (() => {
     if(!Traffic.ready) return null;
     if(!NavRoad.ready || !NavRoad.X.linked){ if(NavRoad.ready) NavRoad.relink(); else return planLane(px, pz, yaw, tx, tz); }
     const ST = NavRoad.starts(px, pz, yaw, opt.v || 0), GL = NavRoad.goals(tx, tz); if(!ST.length || !GL.length) return planLane(px, pz, yaw, tx, tz);
-    const sol = NavRoad.solve(ST, GL, opt.mode || "std"); if(!sol) return planLane(px, pz, yaw, tx, tz);
+    const sol = NavRoad.best(ST, GL, opt.mode || "std"); if(!sol) return planLane(px, pz, yaw, tx, tz);
     const R = compose(sol); R.mode = opt.mode || "std"; R.ms = performance.now() - t0; R.iters = sol.it; legs(R, px, pz, tx, tz); return R;
   }
   function legs(R, px, pz, tx, tz){
@@ -6836,6 +6844,7 @@ const Nav = (() => {
   function routes(px, pz, yaw, tx, tz, v){
     const out = []; for(const mode of ["std", "short", "wide"]){ const R = plan(px, pz, yaw, tx, tz, { mode, v }); if(!R || !R.path) { if(R && !out.length) out.push(R); continue; }
       const set = new Set(R.path); let dup = false; for(const Q of out){ let same = 0, all = 0; for(const i of R.path){ const l = NavRoad.X.len[i]; all += l; if(Q.set.has(i)) same += l; } if(same / all > 0.85) dup = true; }
+      const A0 = out[0]; if(A0 && A0.path){ const nar = (Q) => { let s = 0; for(const i of Q.path) if(NavRoad.X.cls[i] <= 1) s += NavRoad.X.len[i]; return s; }; if(!(R.total < A0.total - Math.max(80, A0.total * 0.03) || R.time < A0.time - 40 || (mode === "wide" && nar(R) < nar(A0) - 120))) dup = true; }      // 短くも早くも広くもない案は出さない
       if(dup) continue; R.set = set; R.via = viaOf(R); out.push(R); }
     return out;
   }
@@ -7325,6 +7334,7 @@ const Nav = (() => {
         if(MZ[mz] <= 12){ let no = 0; g.font = "800 " + 11 * k + "px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; for(const mv of R.man){ if(mv.type === "arrive" || mv.start) continue; no++; if(mv.d < p0 - 5) continue; const q = R.ptAt((mv.d + mv.d1) / 2), x = sx(q[0]), y = sz(q[1]); if(x < -10 || x > w + 10 || y < -10 || y > h + 10) continue; g.beginPath(); g.arc(x, y, 9 * k, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 2.5 * k; g.strokeStyle = Draw.ROUTE_D; g.stroke(); g.fillStyle = Draw.ROUTE_D; g.fillText(String(no), x, y + 0.5 * k); box.push([x - 11 * k, y - 11 * k, x + 11 * k, y + 11 * k]); } } }
       // 名前: 目的地 → 交差点・道 → 施設の順に、重ならない物だけ
       const T = pick || st.target; if(T){ const x = sx(T.x), y = sz(T.z); box.push([x - 16 * k, y - 38 * k, x + 16 * k, y + 4 * k]); }
+      box.push([w - 260 * k, h - 44 * k, w, h], [w - 60 * k, 0, w, 160 * k], [0, 0, 240 * k, 60 * k]); if(POI && POI.taxi && MZ[mz] <= 16) for(const [ti, s] of POI.taxi.entries()){ if(MZ[mz] > 4 && !(typeof Taxi !== "undefined" && Taxi.standCount(ti))) continue; const x = sx(s[0]), y = sz(s[1]); box.push([x - 10 * k, y - 10 * k, x + 10 * k, y + 10 * k]); }      // 縮尺・ボタン・タクシー乗り場の印の場所には名前を重ねない
       const v = { x0: mcx - (w / 2 + offX) * mpp, z0: mcz - (h / 2 + offZ) * mpp, x1: mcx + (w / 2 - offX) * mpp, z1: mcz + (h / 2 - offZ) * mpp, mpp: MZ[mz], k }; Draw.names(g, v, (x, z) => [sx(x), sz(z)], w, h, box);
       if(POI && IDX){ const lim = MZ[mz] <= 1.2 ? 0 : MZ[mz] <= 2.5 ? 1.8 : MZ[mz] <= 4 ? 2.4 : MZ[mz] <= 8 ? 4.5 : 11; g.font = "600 " + 11.5 * k + "px 'Hiragino Sans','Noto Sans JP',system-ui,sans-serif"; g.textBaseline = "middle"; g.textAlign = "left"; if(MZ[mz] <= 25) for(const it of IDX){ const wt = WT[it.c] === undefined ? 0 : WT[it.c]; if(wt < lim || it.c >= 14) continue; const x = sx(it.x), y = sz(it.z); if(x < 0 || x > w || y < 0 || y > h) continue; const b = [x - 5 * k, y - 9 * k, x + (9 + it.n.length * 11.8) * k, y + 9 * k]; if(box.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]))) continue; box.push(b);
           g.fillStyle = it.c === 0 ? "#35588f" : it.c === 2 ? "#c0392b" : it.c === 11 || it.c === 12 ? "#3d7a4a" : "#8a5a24"; g.beginPath(); g.arc(x, y, 4 * k, 0, 7); g.fill(); g.lineWidth = 1.4 * k; g.strokeStyle = "#fff"; g.stroke(); g.lineWidth = 3.2 * k; g.strokeStyle = P.halo; g.strokeText(it.n, x + 8 * k, y); g.fillStyle = P.txt; g.fillText(it.n, x + 8 * k, y); }
@@ -32702,7 +32712,7 @@ const NaviMap = (() => {
     g.fillStyle = P.bg; g.fillRect(0, 0, D, H);
     const a = northUp ? 0 : p.yaw + Math.PI, ca = Math.cos(a), sa = Math.sin(a), to = (x, z) => { const u = (x - p.x) / mpp * k, v = (z - p.z) / mpp * k; return [ox + u * ca - v * sa, oy + u * sa + v * ca]; };
     g.save(); g.translate(ox, oy); g.rotate(a); g.scale(k, k); g.imageSmoothingEnabled = true; g.drawImage(base, -N / 2 + (cache.x - p.x) / mpp, -N / 2 + (cache.z - p.z) / mpp); g.restore();
-    const box = [[ox - 16 * ui, oy - 18 * ui, ox + 16 * ui, oy + 16 * ui]];
+    const box = [[ox - 16 * ui, oy - 18 * ui, ox + 16 * ui, oy + 16 * ui], [D - 41 * ui, 0, D, 41 * ui], [D * 0.62, H - 32 * ui, D, H], [0, H * 0.58, 42 * ui, H]];      // 自車・方位・縮尺・左下のボタンの場所には名前を出さない
     { const rp = S.mode === "car" ? Nav.mapPoly(Math.max(900, mpp * 420)) : null;
       if(rp && rp.length > 3){ const out = new Array(rp.length); for(let i = 0; i < rp.length; i += 2){ const q = to(rp[i], rp[i + 1]); out[i] = q[0]; out[i + 1] = q[1]; } Nav.Draw.route(g, out, ui, { w: 7 });
         const np = Nav.nextPoint(); if(np && np.type !== "arrive"){ const q = to(np.x, np.z); g.beginPath(); g.arc(q[0], q[1], 7 * ui, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 3 * ui; g.strokeStyle = "#d5482a"; g.stroke(); box.push([q[0] - 9 * ui, q[1] - 9 * ui, q[0] + 9 * ui, q[1] + 9 * ui]); } } }

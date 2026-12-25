@@ -319,7 +319,7 @@ const Nav = (() => {
     if(!Traffic.ready) return null;
     if(!NavRoad.ready || !NavRoad.X.linked){ if(NavRoad.ready) NavRoad.relink(); else return planLane(px, pz, yaw, tx, tz); }
     const ST = NavRoad.starts(px, pz, yaw, opt.v || 0), GL = NavRoad.goals(tx, tz); if(!ST.length || !GL.length) return planLane(px, pz, yaw, tx, tz);
-    const sol = NavRoad.solve(ST, GL, opt.mode || "std"); if(!sol) return planLane(px, pz, yaw, tx, tz);
+    const sol = NavRoad.best(ST, GL, opt.mode || "std"); if(!sol) return planLane(px, pz, yaw, tx, tz);
     const R = compose(sol); R.mode = opt.mode || "std"; R.ms = performance.now() - t0; R.iters = sol.it; legs(R, px, pz, tx, tz); return R;
   }
   function legs(R, px, pz, tx, tz){
@@ -331,6 +331,7 @@ const Nav = (() => {
   function routes(px, pz, yaw, tx, tz, v){
     const out = []; for(const mode of ["std", "short", "wide"]){ const R = plan(px, pz, yaw, tx, tz, { mode, v }); if(!R || !R.path) { if(R && !out.length) out.push(R); continue; }
       const set = new Set(R.path); let dup = false; for(const Q of out){ let same = 0, all = 0; for(const i of R.path){ const l = NavRoad.X.len[i]; all += l; if(Q.set.has(i)) same += l; } if(same / all > 0.85) dup = true; }
+      const A0 = out[0]; if(A0 && A0.path){ const nar = (Q) => { let s = 0; for(const i of Q.path) if(NavRoad.X.cls[i] <= 1) s += NavRoad.X.len[i]; return s; }; if(!(R.total < A0.total - Math.max(80, A0.total * 0.03) || R.time < A0.time - 40 || (mode === "wide" && nar(R) < nar(A0) - 120))) dup = true; }      // 短くも早くも広くもない案は出さない
       if(dup) continue; R.set = set; R.via = viaOf(R); out.push(R); }
     return out;
   }
@@ -820,6 +821,7 @@ const Nav = (() => {
         if(MZ[mz] <= 12){ let no = 0; g.font = "800 " + 11 * k + "px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; for(const mv of R.man){ if(mv.type === "arrive" || mv.start) continue; no++; if(mv.d < p0 - 5) continue; const q = R.ptAt((mv.d + mv.d1) / 2), x = sx(q[0]), y = sz(q[1]); if(x < -10 || x > w + 10 || y < -10 || y > h + 10) continue; g.beginPath(); g.arc(x, y, 9 * k, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 2.5 * k; g.strokeStyle = Draw.ROUTE_D; g.stroke(); g.fillStyle = Draw.ROUTE_D; g.fillText(String(no), x, y + 0.5 * k); box.push([x - 11 * k, y - 11 * k, x + 11 * k, y + 11 * k]); } } }
       // 名前: 目的地 → 交差点・道 → 施設の順に、重ならない物だけ
       const T = pick || st.target; if(T){ const x = sx(T.x), y = sz(T.z); box.push([x - 16 * k, y - 38 * k, x + 16 * k, y + 4 * k]); }
+      box.push([w - 260 * k, h - 44 * k, w, h], [w - 60 * k, 0, w, 160 * k], [0, 0, 240 * k, 60 * k]); if(POI && POI.taxi && MZ[mz] <= 16) for(const [ti, s] of POI.taxi.entries()){ if(MZ[mz] > 4 && !(typeof Taxi !== "undefined" && Taxi.standCount(ti))) continue; const x = sx(s[0]), y = sz(s[1]); box.push([x - 10 * k, y - 10 * k, x + 10 * k, y + 10 * k]); }      // 縮尺・ボタン・タクシー乗り場の印の場所には名前を重ねない
       const v = { x0: mcx - (w / 2 + offX) * mpp, z0: mcz - (h / 2 + offZ) * mpp, x1: mcx + (w / 2 - offX) * mpp, z1: mcz + (h / 2 - offZ) * mpp, mpp: MZ[mz], k }; Draw.names(g, v, (x, z) => [sx(x), sz(z)], w, h, box);
       if(POI && IDX){ const lim = MZ[mz] <= 1.2 ? 0 : MZ[mz] <= 2.5 ? 1.8 : MZ[mz] <= 4 ? 2.4 : MZ[mz] <= 8 ? 4.5 : 11; g.font = "600 " + 11.5 * k + "px 'Hiragino Sans','Noto Sans JP',system-ui,sans-serif"; g.textBaseline = "middle"; g.textAlign = "left"; if(MZ[mz] <= 25) for(const it of IDX){ const wt = WT[it.c] === undefined ? 0 : WT[it.c]; if(wt < lim || it.c >= 14) continue; const x = sx(it.x), y = sz(it.z); if(x < 0 || x > w || y < 0 || y > h) continue; const b = [x - 5 * k, y - 9 * k, x + (9 + it.n.length * 11.8) * k, y + 9 * k]; if(box.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]))) continue; box.push(b);
           g.fillStyle = it.c === 0 ? "#35588f" : it.c === 2 ? "#c0392b" : it.c === 11 || it.c === 12 ? "#3d7a4a" : "#8a5a24"; g.beginPath(); g.arc(x, y, 4 * k, 0, 7); g.fill(); g.lineWidth = 1.4 * k; g.strokeStyle = "#fff"; g.stroke(); g.lineWidth = 3.2 * k; g.strokeStyle = P.halo; g.strokeText(it.n, x + 8 * k, y); g.fillStyle = P.txt; g.fillText(it.n, x + 8 * k, y); }

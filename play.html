@@ -252,7 +252,7 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
 .navi{ position:fixed; right:12px; top:calc(62px + env(safe-area-inset-top,0px)); width:250px; z-index:11; display:none; pointer-events:none; }
 .navi.on{ display:block; }
 .navi canvas{ width:250px; height:250px; border-radius:16px; border:1px solid rgba(255,255,255,.35); box-sizing:border-box; box-shadow:0 4px 16px rgba(0,0,0,.55); background:#cfcab8; display:block; pointer-events:auto; }
-.navi-bar{ position:absolute; left:-4px; top:84px; display:flex; flex-direction:column; gap:4px; pointer-events:auto; }
+.navi-bar{ position:absolute; left:8px; bottom:auto; top:148px; display:flex; flex-direction:column; gap:4px; pointer-events:auto; }
 .navi-bar button{ width:30px; height:30px; border-radius:6px; border:1px solid var(--line); background:rgba(14,20,29,.9); color:var(--cream); font-size:16px; font-weight:700; font-family:inherit; cursor:pointer; line-height:1; }
 .navi-bar button.on{ background:#3a2f18; color:var(--amber); border-color:var(--amber); }
 .navi-info{ margin-top:6px; background:rgba(14,20,29,.88); border:1px solid var(--line); border-radius:3px; padding:5px 9px; text-align:center; }
@@ -476,7 +476,7 @@ body.ctl-hide #car-wheel, body.ctl-hide .pedals, body.ctl-hide .hpad{ display:no
 .stpop{ position:fixed; z-index:14; left:50%; top:calc(96px + env(safe-area-inset-top,0px)); transform:translate(-50%,-14px) scale(.96); width:min(400px, calc(100% - 24px)); display:flex; gap:16px; align-items:center; padding:14px 20px 14px 16px; border-radius:10px;
   background:rgba(14,20,29,.95); border:1px solid var(--brass); box-shadow:0 18px 50px rgba(0,0,0,.55); opacity:0; pointer-events:none; transition:opacity .3s, transform .3s; }
 .stpop.on{ opacity:1; transform:translate(-50%,0) scale(1); }
-body.nav-on .stpop{ top:calc(210px + env(safe-area-inset-top,0px)); }   /* v42: 道の真ん中（画面の中央）をふさがないよう上へ。ナビの案内が出ている時はその下 */
+body.nav-on .stpop{ top:calc(320px + env(safe-area-inset-top,0px)); }   /* v42: 道の真ん中（画面の中央）をふさがないよう上へ。ナビの案内が出ている時はその下 */
 .stpop-mark{ flex:0 0 auto; width:66px; height:66px; border-radius:50%; display:grid; place-items:center; color:#e0634c; font-size:32px; font-weight:900; font-family:'Zen Kaku Gothic New','Hiragino Sans',sans-serif;
   border:3px solid #e0634c; box-shadow:inset 0 0 0 3px rgba(14,20,29,.95), inset 0 0 0 5px #e0634c; transform:rotate(-9deg); }
 .stpop.on .stpop-mark{ animation:stpIn .5s cubic-bezier(.2,1.5,.4,1) both; }
@@ -1697,4 +1697,4 @@ html body.life-indoor .locchip{ display:none!important; }
 </style>
 <script>window.OKA_PAGE="play";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=951c60d704"><\/script>')</script>
-<script src="okaden.js?v=3060100d2b"></script>
+<script src="okaden.js?v=d1b555ffc4"></script>
