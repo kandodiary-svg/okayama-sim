@@ -2039,7 +2039,7 @@ const CityTun = (() => {
     }
     U.uCTN.value = n; if(n) U.uCTB.value.set(B[0], B[1], B[2], B[3]);
   }
-  function patch(m, under){   // under: 路面の下敷き（地面を描かない所だけに描く）
+  function patch(m, under){   // under: 路面の下敷き（路面の内側も描く）
     if(m.userData.ct43) return m; m.userData.ct43 = 1;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
     m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|ct43rt|rm" + (under ? "u" : "");
@@ -2048,7 +2048,7 @@ const CityTun = (() => {
       for(const k in U) sh.uniforms[k] = U[k]; for(const k in RoadMap.U) sh.uniforms[k] = RoadMap.U[k]; for(const k in RT_U) sh.uniforms[k] = RT_U[k];   // v244: 鉄道のトンネルの管の中も
       sh.vertexShader = "varying vec3 vCTW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vCTW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = "uniform vec4 uCT[" + N + "]; uniform float uCTN; uniform vec4 uCTB; uniform sampler2D uRMt; uniform vec4 uRMb; varying vec3 vCTW;\n" + RT_HEAD + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-        ${under ? "bool rIn = false; " : ""}if(uRMb.w > 0.5){ vec2 ru = (vCTW.xz - uRMb.xy) * uRMb.z; if(ru.x > 0.0 && ru.y > 0.0 && ru.x < 1.0 && ru.y < 1.0 && texture2D(uRMt, ru).r > 0.985) ${under ? "rIn = true; } if(!rIn) discard;" : "discard; }"}   // 路面の内側の地面は描かない（RoadMap）。under は逆
+        ${under ? "" : "if(uRMb.w > 0.5){ vec2 ru = (vCTW.xz - uRMb.xy) * uRMb.z; if(ru.x > 0.0 && ru.y > 0.0 && ru.x < 1.0 && ru.y < 1.0 && texture2D(uRMt, ru).r > 0.985) discard; }"}   // 路面の内側の地面は描かない（RoadMap）。下敷きは全部描く
         ${RT_GLSL("vCTW")}
         if(uCTN > 1.5 && vCTW.x > uCTB.x && vCTW.x < uCTB.z && vCTW.z > uCTB.y && vCTW.z < uCTB.w){
           for(int i = 0; i < ${N - 1}; i++){
@@ -9891,7 +9891,7 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       const lo = c.mat === "paving" || c.mat === "island" || c.mat === "grass" ? 0.20 : 0.05, ba = Math.min(ga - 0.05, A[1] - lo), bb = Math.min(gb - 0.05, B[1] - lo);
       if(A[1] - ba < 0.08 && B[1] - bb < 0.08) return null; if(A[1] - ba > this.MAXD || B[1] - bb > this.MAXD) return null;
       // v118: 道の色に塗った地面（路面のすき間・陸橋の下）の上の低い縁（0.35m 未満）には壁を立てない（穴の縁の小さな壁がのこぎり歯に見えた）
-      if(A[1] - ba < 0.35 && B[1] - bb < 0.35 && !this.lowok && !(lo > 0.1 && ga > A[1] - 0.1 && gb > B[1] - 0.1) && RoadTint.at((A[0] + B[0]) / 2, (A[2] + B[2]) / 2) > 0.5) return null;
+      if(A[1] - ba < 0.35 && B[1] - bb < 0.35 && !this.lowok && lo < 0.1 && RoadTint.at((A[0] + B[0]) / 2, (A[2] + B[2]) / 2) > 0.5) return null;
       if(BridgeKit.B.length && (BridgeKit.covers(A[0], A[2], A[1], 0.5) || BridgeKit.covers(B[0], B[2], B[1], 0.5))) return null;
       // v159: 縁の下が盛土の坂（fill の床版）なら壁を立てない（坂の脇の床版の面＝擁壁が段をふさぐ。壁と縁のまっすぐにする埋め物が坂の上へ歯のように張り出した。泉田 b14 の東行きオフランプ (-560,3897)）
       if(BridgeKit.B.length && (BridgeKit.fillBelow(A[0], A[2], A[1]) || BridgeKit.fillBelow(B[0], B[2], B[1]))) return null;
@@ -10037,7 +10037,7 @@ const RoadMap = (() => {
   function clear(x, z, r){ if(at(x, z)) return false; const n = Math.max(6, Math.ceil(r * 8)); for(let i = 0; i < n; i++){ const a = i / n * 6.2832; if(at(x + Math.cos(a) * r, z + Math.sin(a) * r)) return false; } return true; }
   /* 地面を描かない所の窓（カメラの周り 512 升四方。低い所は 0.5m 升 = 256m 四方、高い所は 1m・2m 升） */
   const W = 512; let tex = null, buf = null, lv = -1, lx = 1e9, lz = 1e9, lt = 0;
-  /* 路面の下敷き: 地面を描かない所の、地面の 35cm 下に暗いアスファルト色の面を 1 枚だけ置く。路面の三角形どうしの細いすき間から、空の色が見えないように（v323） */
+  /* 路面の下敷き: 地面の 35cm 下に暗いアスファルト色の面を 1 枚だけ置く。路面の三角形どうしの細いすき間や、もともと地面の無い升（MK = 0）から、空の色が見えないように（v323） */
   let shm = null; function sheet(x0, z0, st){ const n = 64, d = W * st / n;
     if(!shm){ const g = new THREE.BufferGeometry(), I = []; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((n + 1) * (n + 1) * 3), 3)); const nr = new Float32Array((n + 1) * (n + 1) * 3); for(let i = 1; i < nr.length; i += 3) nr[i] = 1; g.setAttribute("normal", new THREE.BufferAttribute(nr, 3));
       for(let j = 0; j < n; j++) for(let i = 0; i < n; i++){ const a = j * (n + 1) + i; I.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); } g.setIndex(I);
