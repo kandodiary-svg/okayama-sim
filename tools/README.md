@@ -20,6 +20,8 @@
 - `tests/`: ブラウザ（Playwright）での試験・画面の撮影
   - v41.10: `nav_plan_test.js`（ナビの経路計算: 1548 通りで失敗 0・計算時間）、`taxi_test.js`（タクシー営業の流れ: 乗り場・メーター・配車・迎車・取り消し・見送りの 13 項目）。どちらも `repl.js` の命令ファイル
   - v41.11: `nav_route_stats.js`（ランダムな出発地・目的地の経路が大通りをどれだけ通るか・遠回り率）、`nav_plan_leg_test.js`（経路計算の成功数と、経路の終点と目的地のずれ）、`traffic_dist_test.js`（道の大きさ別の車の密度・平均速度・停止率）。いずれも `repl.js` の命令ファイル
+  - v330: 車のナビを道単位の地図で作り直した。`pipeline/nav_road.py <osm の展開先>` が OSM（`tools/osm` の 3 段）から `data/navroad.bin`（車道のつながり・種別・車線数・一方通行・道と交差点の名前・大きな川）を作る。`app/navroad.js`（道探し。重みは `MODES`）、`app/carnav.js`（車線の割り付け・案内・音声・道路の矢印・地図・検索）。AI の車が使う `data/traffic.json` は変えていない。
+    確かめ方: `tests/nav_compare.cjs 700 i/4 --json f` を 4 つ並べて `--sum f…`（直す前の v325 と、最短との比・細い道・曲がる回数を比べる）、`tests/nav_guide_test.cjs 240 i/4`（線の切れ・折れ・道からのずれ・矢印の向き・案内の左右）、`tests/nav_drive_test.cjs i/4`（選んだ道のとおりに走る車で、まちがった引き直しが無いか）、`tests/lab/nav_lab.html`（3D なしで案内の画面だけを動かす）。
   - v41.12: `lane_common.py`（車線データの読み込み）、`lane_vs_lines.py`（大通りの車線と白線の位置関係: 最寄りの平行な白線までの距離・左右の白線の真ん中からのずれ）、`lane_spacing.py`・`lane_group_spacing.py`（隣の車線との間隔: 同じ向き・反対向き）、`traffic_jitter_fixed.js`（決めた 4 地点で車の横ぶれ・向きの急変を測る。`repl.js` の命令ファイル）。`OUT_DIR` で測るデータの場所を変える（白線の点は `traffic_align2.py` が `/tmp/markq.npy`・`/tmp/markdirs.npz` に作る）
   - v41.14: `glass_rain.html` と `glass_rain_shot.js`（車のガラスの雨だけを映す軽い確認。街なしで、雨が降り始めてから何秒の水滴・ワイパーを撮る。晴れは `rain=0`）
   - v41.15: `stamp_tour_test.js`（観光のお客さん: 岡山城・後楽園だけ未取得にして乗せ、降ろしたらスタンプ・お礼の行を確かめる。`car_taxishift` を始めてから流す）、`stamp_lane_check.js`（20 か所のスタンプそれぞれの最寄りの車線までの距離と範囲の比較。どちらも `repl.js` の命令ファイル）
