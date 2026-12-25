@@ -280,7 +280,7 @@ html body.life-indoor .locchip{ display:none!important; }
   html body #life-toast{ top:calc(var(--oka-top) + 8px); }
 }
 @media (prefers-reduced-motion:reduce){ html body #life-toast, html body #life-fade{ transition:none; } }
-/* v329: スマホのホーム（行き先・次の電車とバス・お店） */
+/* v333: スマホのホーム（行き先・次の電車とバス・お店） */
 html body #life-shop.oka-phone .lp-q{ display:block; width:100%; margin:4px 0 8px; padding:12px 14px; text-align:left; border-radius:12px; background:#fff; border:1.5px solid #0b9c94; color:var(--oka-screen-dim); font:600 15px var(--oka-sans); }
 html body #life-shop.oka-phone .lp-now{ display:block; width:100%; margin:4px 0 8px; padding:11px 14px; text-align:left; border-radius:12px; background:#0b7f78; border-color:#0b7f78; color:#fff; }
 html body #life-shop.oka-phone .lp-now:hover:not(:disabled){ background:#096b65; }
