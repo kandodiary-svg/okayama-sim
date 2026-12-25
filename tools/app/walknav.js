@@ -295,9 +295,9 @@ const WalkNav = (() => {
   function spBus(s){ let q = busSP.get(s.id); if(q !== undefined) return q; q = null; if(Car.inG(s.x, s.z)){ const p = DATA && DATA.bs && DATA.bs[s.id] || (() => { const e = BusTT.board(s.id); return e && [e.x, e.y, e.z]; })(); if(p && Car.inG(p[0], p[2])) q = spOf("bus#" + s.id, () => ({ kind:"bus", name:s.stand ? "岡山駅" : s.name, stand:s.stand ? String(s.stand) : "", x:p[0], y:p[1], z:p[2], bid:s.id })); } busSP.set(s.id, q); return q; }
   const skipOf = (pi) => { let r = busSkip.get(pi); if(!r){ r = BusTT._.pathOf(pi).stops.map(q => q.d > 45); busSkip.set(pi, r); } return r; };   // 通り道から遠すぎて停まらない停留所（buslive と同じ条件）
   const busLabel = (T) => BusTT.OPNAME[T.op] + (T.no ? " " + T.no : "") + (T.line && T.op !== "ryobi" ? " " + T.line.replace(/（.*?）/g, "").replace(/^天満屋・岡山駅⇔/, "").replace("１８０", "180") : "");
-  function* busTripsSteps(t0, H){ const B = busTT(), out = []; if(!B) return out; const day = Math.floor(t0 / DAY) * DAY, tod = t0 - day, D = B._.D, d = B.day(); let n = 0;
+  function* busTripsSteps(t0, H, only){ const B = busTT(), out = []; if(!B) return out; const day = Math.floor(t0 / DAY) * DAY, tod = t0 - day, D = B._.D, d = B.day(); let n = 0;
     if(!busSP.size) for(const s of B.stops){ spBus(s); if((++n & 15) === 0) yield; }
-    for(const i of d.trips){ const tm = B._.times(i), N1 = tm.arr.length; if(tm.dep[0] > tod + H || tm.arr[N1 - 1] < tod - 1800) continue; const v = liveBus(i); if(!v && (tm.arr[N1 - 1] < tod || window.__BW.done && window.__BW.done.has(i))) continue; if((++n & 31) === 0) yield;
+    for(const i of only || d.trips){ if(only && !d.set.has(i)) continue; const tm = B._.times(i), N1 = tm.arr.length; if(tm.dep[0] > tod + H || tm.arr[N1 - 1] < tod - 1800) continue; const v = liveBus(i); if(!v && (tm.arr[N1 - 1] < tod || window.__BW.done && window.__BW.done.has(i))) continue; if((++n & 31) === 0) yield;
       let q = busCalls.get(i); if(!q){ const T = B.trip(i), sk = skipOf(D.trips[i][0]); q = { T, line:busLabel(T), stops:T.stops.map((s, k) => ({ sp:sk[k] ? null : spBus(s), b:s.board !== false && k < N1 - 1, a:s.alight !== false && k > 0, dest:B._.destAt(i, k) })) }; busCalls.set(i, q); }
       const at = v ? Math.max(0, Math.min(v.index, v.stops.length - 1)) : -1, k0 = v && v.stops[at] ? v.stops[at].k : -1; let late = 0, off = v && v.bw && v.bw.T !== tm ? v.bw.T.arr[0] - tm.arr[0] : 0;
       if(v && k0 < N1 && k0 >= 0) late = v.dwell > 0 ? tod + v.dwell - tm.dep[k0] - off : tod - tm.arr[k0] - off + Math.max(0, (v.stops[at].arc - v.travel) / 9);   // 走っている便: 次の停留所へ着く（停まっている所から出る）時刻の見込み
@@ -307,8 +307,9 @@ const WalkNav = (() => {
     return out; }
 
   let TR = null;   // { t, H, list }
-  function* tripsSteps(H){ const t0 = now(); if(TR && t0 >= TR.t && t0 - TR.t < 12 && TR.H >= H) return TR.list;
-    const a = yield* liveTripsSteps(t0, H), b = yield* jrTripsSteps(t0, H), c = yield* busTripsSteps(t0, H); const list = a.concat(b, c).filter(q => q.calls.some(x => x.sp && x.b && x.dep >= t0)); TR = { t:t0, H, list }; return list; }
+  // only = 案内中に見るバスの便だけ（全部のバスを並べ直すと、案内の間ずっと計算が続くため）
+  function* tripsSteps(H, only){ const t0 = now(); if(TR && !(TR.part && !only) && t0 >= TR.t && t0 - TR.t < 12 && TR.H >= H) return TR.list;
+    const a = yield* liveTripsSteps(t0, H), b = yield* jrTripsSteps(t0, H), c = yield* busTripsSteps(t0, H, only); const list = a.concat(b, c).filter(q => q.calls.some(x => x.sp && x.b && x.dep >= t0)); TR = { t:t0, H, list, part:!!only }; return list; }
 
   /* のりばから街の歩道までのつなぎ目と、近くの別ののりばまでの歩き（一度計算したら覚えておく） */
   function* spSnapSteps(sp){ if(sp.snaps) return sp.snaps; if(sp.v !== undefined) return sp.snaps = [{ v:sp.v, cost:0, pts:[[sp.x, sp.y, sp.z]] }]; if(sp.ext) return sp.snaps = []; const pre = DATA.sp && DATA.sp[sp.key]; if(pre && !pre.length) return sp.snaps = [];   // 歩道の網から歩いて行けないと分かっている停留所（町はずれ）
@@ -507,8 +508,9 @@ const WalkNav = (() => {
   function tripOfCar(list){ const W = N().W, l = W.car && W.car.line; if(!l) return null; return list.find(T => onTrip(T) && T.calls.some(c => c.a && c.arr > now() - 5)) || null; }
   const curStop = () => { const l = N().W.car && N().W.car.line; return l ? { l, i:l.index, dwell:l.dwell > 0 } : null; };
 
+  const busOf = () => { const s = new Set(), l = N().W.car && N().W.car.line; if(G1) for(const q of G1.legs) if(q.kind === "ride" && q.r.T.bt != null) s.add(q.r.T.bt); if(l && l.bw) s.add(l.bw.i); return [...s]; };
   // 便の時刻を、いまの運行に合わせて新しくする
-  function refreshTrips(cb){ run("live", (function*(){ TR = null; return yield* tripsSteps(G1 && G1.arr - now() > 5400 ? 3 * 3600 : 2 * 3600); })(), (list) => { const g = G1; if(!g || !Array.isArray(list)) return; let t = null;
+  function refreshTrips(cb){ run("live", (function*(){ TR = null; return yield* tripsSteps(G1 && G1.arr - now() > 5400 ? 3 * 3600 : 2 * 3600, busOf()); })(), (list) => { const g = G1; if(!g || !Array.isArray(list)) return; let t = null;
       for(let k = g.i; k < g.legs.length; k++){ const q = g.legs[k]; if(q.kind !== "ride") continue; const r = q.r, T = list.find(x => x.key === r.T.key); if(T){ const a = T.calls.find(c => c.j === r.T.calls[r.i].j && c.sp === r.from), b = T.calls.find(c => c.j === r.T.calls[r.j].j && c.sp === r.to); if(b){ if(a){ r.dep = a.dep; r.arr0 = a.arr; r.i = T.calls.indexOf(a); r.j = T.calls.indexOf(b); r.T = T; } r.arr = b.arr; } } else if(k > g.i || !N().W.car) r.gone = !(r.T.calls[r.i].dep > now() + 60 && r.T.kind === "jr"); }
       estimate(); if(cb) cb(list); }); }
   // 着く時刻の見込み
@@ -556,7 +558,7 @@ const WalkNav = (() => {
   function hailNext(){ const l = G1 && G1.legs[G1.i]; if(l && l.kind === "ride"){ const w = l.r.dep - now(); say(spName(l.r.from).replace(/[「」]/g, "") + "に着きました。" + hhmm(l.r.dep) + "発、" + rideDest(l.r) + "行きを待ちます。" + (w > 90 ? "あと" + mins(w) + "分です。" : "まもなく来ます。")); } }
   // 乗った車両がこの区間で使えるか。使えれば便を差し替えて「乗車中」にする
   function boarded(l){ const W = N().W, line = W.car.line, r = l.r, ix = line.index + (line.dwell > 0 ? 1 : 0), bk = line.bw && onTrip(r.T) ? r.T.calls[r.j].j : -1, j = line.stops.findIndex((s, k) => k >= ix && (bk >= 0 ? s.k === bk && !s.exit : s.name === r.to.name && !s.virt && !s.exit && !(s.turn && r.to.name !== s.name))); if(j < 0) return false;
-    if(!onTrip(r.T)){ const list = TR && TR.list, T = list && tripOfCar(list); if(T){ const b = T.calls.findIndex(c => c.sp && c.sp.name === r.to.name && c.a && c.arr > now()); if(b < 0) return false; r.T = T; r.j = b; r.i = Math.max(0, T.calls.findIndex(c => c.sp === r.from)); r.to = T.calls[b].sp; r.arr = T.calls[b].arr; r.dep = now(); } else if(!line.jw && line.kind !== r.T.kind) return false; }
+    if(!onTrip(r.T)){ let list = TR && TR.list; if(line.bw){ const g = busTripsSteps(now(), 7200, [line.bw.i]); for(;;){ const q = g.next(); if(q.done){ list = q.value; break; } } } const T = list && tripOfCar(list); if(T){ const b = T.calls.findIndex(c => c.sp && c.sp.name === r.to.name && c.a && c.arr > now()); if(b < 0) return false; r.T = T; r.j = b; r.i = Math.max(0, T.calls.findIndex(c => c.sp === r.from)); r.to = T.calls[b].sp; r.arr = T.calls[b].arr; r.dep = now(); } else if(!line.jw && line.kind !== r.T.kind) return false; }
     l.on = true; l.tj = j; const g = G1; g.said.clear(); g.wrong = false; Arrows.dirty(); if(g.legs[g.i] !== l) g.i = g.legs.indexOf(l); note(r.T.line + " " + rideDest(r) + "行きに乗りました。" + r.to.name + " で降ります。", 5); estimate(); if(ui) ui.sync(); return true; }
   function missed(l, need){ const r = l.r, w = r.dep - now(); if(r.live0 === undefined) r.live0 = 0; if(w < -12 || r.gone || (need > 0 && need > w + 75 && need / 2.6 > w)){ // 走っても間に合わない
       r.live0 += 1; if(r.live0 > 40 && performance.now() - G1.replanT > 5000){ r.live0 = 0; replan(w < -12 ? "乗り遅れたので、次の行き方に変えます。" : "この便には間に合わないので、次の行き方に変えます。"); } } else r.live0 = 0; }
