@@ -276,6 +276,14 @@ for i in KILL:
         m = t.mean(1); q = np.nonzero((m[:, 0] > lo[0] - .5) & (m[:, 0] < hi[0] + .5) & (m[:, 2] > lo[2] - .5) & (m[:, 2] < hi[2] + .5) & (t[..., 1].min(1) > lo[1] - 4) & (t[..., 1].max(1) < hi[1] + (6 if b.get('more') or c.get('roof') else 3 if b['proc'] else .6)))[0]
         if len(q): q = q[inside(b, t[q], int(1.2 / CS) + 1 if b.get('more') or c.get('roof') else 2 if b['proc'] else 1)]
         if len(q): ck[(c['file'], c['pos'])] += q.tolist(); kw[c['file'].split('@')[0] + ':' + c['mat']] += len(q)
+# 宗教施設の印は無いが、社殿の入口の前に付いた小さな箱（向拝と思われる）と、斜面で宙に浮く箱: 消す
+XB = [(5774, -571.5, 5778, -570), (-454, 2271, -451.4, 2274.3), (2991.4, 3358.2, 2992.9, 3361.1), (1968.2, 306.5, 1972.7, 310.5), (-2444.9, -4245, -2440.9, -4241)]
+for c in SC['chunks']:
+    if c['file'].split('@')[0] != 'bldg_plain': continue
+    for q in XB:
+        if abs(c['origin'][0] - q[0]) > 900 or abs(c['origin'][2] - q[1]) > 900: continue
+        t = pos(c).reshape(-1, 3, 3); v = np.nonzero((t[..., 0].min(1) > q[0]) & (t[..., 0].max(1) < q[2]) & (t[..., 2].min(1) > q[1]) & (t[..., 2].max(1) < q[3]))[0]
+        if len(v): ck[(c['file'], c['pos'])] += v.tolist(); kw['入口の箱'] += len(v)
 cnt = {(c['file'], c['pos']): c['count'] // 3 for c in SC['chunks']}; kill = {}
 for k, v in sorted(ck.items()): v = sorted(set(v)); kill['%s:%d' % k] = 1 if len(v) == cnt[k] else [b - a for a, b in zip([0] + v, v)]
 P.sort(key=lambda p: (round(p[1] // 800), round(p[2] // 800)))
@@ -299,6 +307,11 @@ for i in KILL:
             if not (0 <= j < _d['bnz'] and 0 <= k < _d['bnx']) or not shut(j, k): continue
             x, z = _d['x0'] + k + .5, _d['z0'] + j + .5; u, v = x * C + z * S, -x * S + z * C; iu, iv = int((u - b['u0']) // CS), int((v - b['v0']) // CS); q = int(1.1 / CS) + 1
             if m[max(0, iv - q):max(0, iv + q + 1), max(0, iu - q):max(0, iu + q + 1)].any() and not solid(x, z): OPEN.add((j, k))
+for q in XB:
+    for x in np.arange(q[0] - .5, q[2] + 1, .5):
+        for z in np.arange(q[1] - .5, q[3] + 1, .5):
+            j, k = int(z - _d['z0']), int(x - _d['x0'])
+            if shut(j, k) and not solid(x, z): OPEN.add((j, k))
 for p in P:
     if p[0] not in ('gate', 'hall'): continue
     t = math.radians(p[5]); w, d = p[6] / 2, p[7] / 2; ko = (p[15].get('ko') if len(p) > 15 else None) or [0, 0, 0]
@@ -352,6 +365,12 @@ def _hit(p, a, c, w, off=0):
             x, z = p[1] + sn * d + cs * (v + off), p[2] + cs * d - sn * (v + off)
             if kd(x, z) in (1, 2) or (bk(x, z) and (int(z + 4692), int(x + 4048)) not in _own): return True
     return False
+for p in P:     # 横に傾いた所: 前庭の隅が宙に浮くなら、ここも石垣の前庭にする
+    if p[0] not in ('hall', 'honden') or len(p) > 15 and ('tr' in p[15] or 'r' in p[15]): continue
+    t = math.radians(p[5]); sn, cs = math.sin(t), math.cos(t); e = 1.3 + ((p[15].get('ko') if len(p) > 15 else None) or [0, 0, 0])[2]
+    if p[3] - min(ht(p[1] + sn * (p[7] / 2 + e) + cs * v, p[2] + cs * (p[7] / 2 + e) - sn * v) for v in (-p[6] / 2, 0, p[6] / 2)) > .5:
+        if len(p) < 16: p.append({})
+        p[15]['tr'] = [round(e, 2), 0]; _cnt['横の斜面'] += 1
 for p in P:
     if len(p) < 16 or 'tr' not in p[15]: continue
     e = p[15]['tr'][0]; t = math.radians(p[5]); sn, cs = math.sin(t), math.cos(t); off = (p[15].get('ko') or [0])[0]; sw = min(2.6, p[6] * .6) + .5; ok = None
@@ -365,6 +384,7 @@ for p in P:
         while e > .7 and _hit(p, .5, e, p[6] + .6): e -= .2
         if e > .7: ok = [round(e, 2), 0, 1]
     _cnt['石段' if ok and ok[1] else '前庭だけ' if ok else 'なし'] += 1
+    if ok and ok[1] < .45: ok = [ok[0], 0, 1]
     if ok:     # 4 つ目: 前庭の石垣の深さ（四隅と前の端の地面まで）
         p[15]['tr'] = ok + [round(max(.3, p[3] - min(ht(p[1] + sn * d + cs * v, p[2] + cs * d - sn * v) for d in (0, p[7] / 2, p[7] / 2 + ok[0]) for v in (-p[6] / 2 - .3, 0, p[6] / 2 + .3))) + .4, 2)]
     else: del p[15]['tr']
