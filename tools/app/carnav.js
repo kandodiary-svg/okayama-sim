@@ -1,5 +1,5 @@
 /* ---------------- 車のナビ（車・トラック・タクシー・配達・バイク・生活モードの自分の車）----------------
-   v41.10 で追加。v330 で道探し・案内・画面を作り直し、app.js からこのファイルへ分けた。
+   v41.10 で追加。v336 で道探し・案内・画面を作り直し、app.js からこのファイルへ分けた。
    経路: navroad.js（道単位の地図）で選ぶ。おすすめ（時間がほぼ同じなら広い道、大きな遠回りはしない）・距離優先・広い道優先の 3 通り。
          選んだ道の上で「どの車線を走るか」（曲がる手前は曲がる側の車線、ふだんは左側の車線）を決め、車線の線（traffic.json）をつないで引く。
    到着の見込み: 制限速度・曲がる所の減速・信号の実際の現示（phaseState。着く時刻に赤なら青まで待つ）を先まで計算し、本人の走る速さに合わせて直す。
@@ -588,7 +588,7 @@ const Nav = (() => {
   }
   function usePOI(j){ POI = j; buildIndex(); junctions(); }
   function loadPOI(){ getJSON("data/poi.json").then(usePOI).catch((e) => { console.warn("poi", e); }); }
-  /* v330: 交差点の名前でも探せるようにする（OSM の信号の名前。同じ名前は真ん中の 1 つにまとめる） */
+  /* v336: 交差点の名前でも探せるようにする（OSM の信号の名前。同じ名前は真ん中の 1 つにまとめる） */
   let jnDone = false;
   function junctions(){ if(jnDone || !IDX || !NavRoad.ready) return; jnDone = true; const D = NavRoad.D, by = new Map(); for(const n in D.jn){ const s = D.names[D.jn[n]]; let a = by.get(s); if(!a) by.set(s, a = []); a.push(+n); }
     for(const [s, a] of by){ if(/交差点$/.test(s) && by.has(s.replace(/交差点$/, ""))) continue; const x = a.reduce((q, i) => q + NavRoad.nx[i], 0) / a.length, z = a.reduce((q, i) => q + NavRoad.nz[i], 0) / a.length, nm = /交差点$/.test(s) ? s : s + "交差点", k1 = nk(nm); let kr = k1; for(const [p, r] of READ) if(nm.includes(p)) kr = kr.split(nk(p)).join(nk(r.split(" ")[0])); IDX.push({ n: nm, c: 15, x, z, k1, kr, k: k1 + " " + kr }); } }
@@ -789,7 +789,7 @@ const Nav = (() => {
       mapBind(); syncOpts();
     }
     function savePref(){ if(Prefs.setM) Prefs.setM("nav", { voice: OPT.voice, line: OPT.line, ver: 3 }); }
-    function loadPref(){ if(Prefs.getM){ const o = Prefs.getM("nav", null); if(o){ OPT.voice = o.voice !== false; OPT.line = o.ver >= 3 ? o.line !== false : true; } } }      // v330: 道路の矢印は、作り直したので最初は出す
+    function loadPref(){ if(Prefs.getM){ const o = Prefs.getM("nav", null); if(o){ OPT.voice = o.voice !== false; OPT.line = o.ver >= 3 ? o.line !== false : true; } } }      // v336: 道路の矢印は、作り直したので最初は出す
     function syncOpts(){ const t = (id, on, a) => { const e = $(id); if(e){ e.textContent = a + (on ? " ON" : " OFF"); e.classList.toggle("on", on); e.setAttribute("aria-pressed", on); } };
       t("navb-voice", OPT.voice, "音声"); t("navb-line", OPT.line, "矢印"); t("navp-voice", OPT.voice, "音声案内"); t("navp-line", OPT.line, "道路の矢印"); }
 
