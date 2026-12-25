@@ -174,7 +174,9 @@ const ShrineKit = (() => {
     quad(0, [-h, y0 - th, q], [h, y0 - th, q], D, A, TX.wood, wd); for(const s of [-1, 1]){ let P = [[s * h, y0 - th, q], [s * h, y1 - th, -q], [s * h, y1, -q], [s * h, y0, q]]; if(s < 0) P = [P[1], P[0], P[3], P[2]]; quad(0, P[0], P[1], P[2], P[3], TX.wood, wd); } quad(0, [-h, y1 - th, -q], [h, y1 - th, -q], [h, y0 - th, q], [-h, y0 - th, q], TX.wood, sh(wd, 0.5));
     const e = Math.min(0.45, d * 0.2), x1 = h - Math.min(0.3, w * 0.08), z1 = q - e, yt = y0 - th + rise * e / d; podium(-x1, x1, -q, z1, 0.25, -b.lo - 0.25, 0.8); walls(-x1, x1, -q, z1, 0.22, yt, (s, i) => s === "b" ? null : H(i + b.x, b.z) < 0.4 ? "win" : b.s === "j" ? "board" : "plas", [1, 1, 1], wd, 0); }
   const KIND = { hall, neck, honden, hokora, gate, house, lean };
-  function make(b, det){ M = shift(b, 0, 0); KIND[b.k](b, det); }
+  // 斜面の社: 石垣の上の前庭と、下の地面までの石段。b.tr = [前へ出す長さ, 段の高さの合計]
+  function terrace(b){ const [e, g] = b.tr, h = b.w / 2 + 0.3, z = b.d / 2 + e, n = Math.max(1, Math.round(g / 0.19)), r = g * 1.35 / n, sw = Math.min(2.6, b.w * 0.6), x = b.ko ? b.ko[0] : 0; podium(-h, h, -b.d / 2, z, 0.02, -b.lo - 0.4, 0.95); for(let i = 1; i < n; i++) box(x, -g - 0.4, z + r * (i - 0.5), sw, g + 0.4 - g * i / n, r, TX.stone, STONE, { ao: 0.8 }); for(const s of [-1, 1]) beam([x + s * (sw / 2 + 0.13), 0.12, z - 0.1], [x + s * (sw / 2 + 0.13), 0.12 - g, z + g * 1.35], 0.26, 0.42, TX.stone, sh(STONE, 0.95)); }
+  function make(b, det){ M = shift(b, 0, 0); if(b.tr && !det) terrace(b); KIND[b.k](b, det); }
   /* ---- 一覧の読み込み・箱を消す ---- */
   const F = ["k", "x", "z", "y", "lo", "yw", "w", "d", "he", "rise", "fl", "ty", "m", "c", "s", "x2"];
   function unpack(j){ J = j; byTile = new Map(); cells = new Map(); J.L = J.b.map((r, i) => { const b = {}; F.forEach((k, n) => { b[k] = r[n]; }); b.yw = b.yw * Math.PI / 180; const hx = b.c; b.c = [parseInt(hx.slice(0, 2), 16) / 255, parseInt(hx.slice(2, 4), 16) / 255, parseInt(hx.slice(4, 6), 16) / 255]; Object.assign(b, b.x2 || {}); b.i = i; return b; });

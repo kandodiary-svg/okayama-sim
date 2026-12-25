@@ -32,7 +32,7 @@ JN = {32:'北向神社',62:'妙見神社',89:'木野山神社 笹ヶ瀬分社',9
 JU = [5,11,13,18,21,25,35,45,47,49,54,56,61,66,74,86,88,94,97,117,118,122,124,128,139,143,182,184,191,201,202,207,211,225,226,228,232,233,238,254,259,274,285,287,292,301,302,314,315,322,326,336,341,342,345,352,379,404,405,406,408,419,420,422,423,425,426,430,433,441,442,448,452,453,456,457,460]
 # 大きいビル・陸屋根の新しい建物（航空写真で平らな屋根）: 箱のまま
 MOD = [1,37,70,73,78,84,91,112,132,133,135,146,153,155,156,157,165,181,185,189,212,217,245,263,264,278,284,309,327,328,330,337,338,344,378,401,461,470,471,473,478,493,494]
-MODB = {1410,1409}
+MODB = {1410,1409,436,439,1319,1320,1323}
 # 正面の向き（棟の番号 → 方角）
 FRONT = {65:'N',125:'S',217:'S',219:'S',235:'S',234:'S',259:'S',293:'S',300:'S',297:'S',577:'E',573:'E',720:'S',764:'S',767:'S',761:'S',806:'S',808:'S',865:'S',866:'S',869:'E',868:'E',871:'E',925:'W',1026:'S',1028:'S',1027:'S',1073:'S',1072:'S',1113:'E',1116:'E',1121:'E',1129:'S',138:'E',141:'E',148:'E',1405:'S',1221:'E',666:'S',544:'S',1438:'S',1439:'E',1446:'E',574:'E',804:'S'}
 KIND = {605:'house',620:'house',148:'gate',761:'gate',866:'gate',871:'gate',1027:'gate',1072:'gate',1121:'gate',299:'gate',1408:'gate',769:'house',765:'house',804:'house',1130:'house',1132:'house',142:'house',140:'house',545:'house',763:'house',719:'house',923:'house',924:'house',1025:'house',1117:'house',1118:'house',1071:'house',1450:'house',1443:'house',1442:'house',1444:'house',1448:'house',1453:'gate',1440:'house',1441:'house',1445:'house',1449:'house',1407:'house',1404:'house',138:'honden',217:'honden',234:'honden',300:'honden',573:'honden',767:'honden',808:'honden',868:'honden',1026:'honden',1113:'honden',1439:'honden'}
@@ -62,10 +62,15 @@ def roofing(b, pts, big):
     k = .40 + .10 * h01('t', round(float(b['lo'][0]))); return 'k', [k * .97, k, k * 1.04]
 def add(b, k, cx, cz, F, w, dd, he, rise, fl, ty, m, c, s, **x):    # 世界座標の中心
     yw = math.atan2(F[0], F[1]); fx, fz = cx + F[0] * (dd / 2 + .8), cz + F[1] * (dd / 2 + .8); y = ht(fx, fz); Rr = (F[1], -F[0]); lo = min(ht(cx + Rr[0] * i * w / 2 + F[0] * j * dd / 2, cz + Rr[1] * i * w / 2 + F[1] * j * dd / 2) for i in (-1, 0, 1) for j in (-1, 0, 1))
-    if 'y' in b: y = b['y']; x['fix'] = 1
+    if 'y' in b:
+        y = b['y']; x['fix'] = 1
+        if b.get('tr') and k == b['gk'] and k in ('hall', 'honden', 'hokora') and not b.get('trd'):     # 石垣の上の前庭と石段。段の下の端の地面まで
+            b['trd'] = 1; e = 1.3 + (x.get('ko') or [0, 0, 0])[2]; g_ = 1.
+            for _ in range(6): g_ = max(.2, y - ht(cx + F[0] * (dd / 2 + e + g_ * 1.35), cz + F[1] * (dd / 2 + e + g_ * 1.35)))
+            x['tr'] = [round(e, 2), round(min(6., g_), 2)]
     elif 'gp' in b and k != b['gk'] and (k != 'honden' or y < b['gy']): y = b['gy']; x['r'] = b['gp']     # つながった部分。本殿だけは、後ろの地面が高ければその上に
     elif 'gp' in b and k == b['gk'] and math.hypot(fx - b['gp'][0], fz - b['gp'][1]) > .5: y = b['gy']; x['r'] = b['gp']
-    hx = ''.join('%02x' % max(0, min(255, round(v * 255))) for v in c); P.append([k, round(cx, 2), round(cz, 2), round(y, 2), round(max(0, min(6, y - lo)), 2), round(math.degrees(yw), 1), round(w, 2), round(dd, 2), round(he, 2), round(rise, 2), round(fl, 2), ty, m, hx, s] + ([x] if x else [])); return P[-1]
+    hx = ''.join('%02x' % max(0, min(255, round(v * 255))) for v in c); P.append([k, round(cx, 2), round(cz, 2), round(y, 2), round(max(0, min(9, y - lo)), 2), round(math.degrees(yw), 1), round(w, 2), round(dd, 2), round(he, 2), round(rise, 2), round(fl, 2), ty, m, hx, s] + ([x] if x else [])); return P[-1]
 def comp2(M):     # 升のつながり
     M = M.copy(); O = []
     while M.any():
@@ -97,7 +102,8 @@ def emit(i, k, F, s, sep=False):
     if fc.get('m') == 'h': m, c = 'c', [.33, .25, .19]
     elif fc.get('m') == 'k': m, c = 'k', [.44, .45, .47]
     elif fc.get('m') == 'c': m, c = 'c', [.35, .43, .405]
-    _g = W2((ax0 + ax1) / 2, az1 + .8); b['gp'] = [round(float(_g[0]), 1), round(float(_g[1]), 1)]; b['gy'] = ht(*_g); b['gk'] = k
+    _g = W2((ax0 + ax1) / 2, az1 + .8); b['gp'] = [round(float(_g[0]), 1), round(float(_g[1]), 1)]; b['gy'] = ht(*_g); b['gk'] = k; _c = ht(*W2((ax0 + ax1) / 2, (az0 + az1) / 2))
+    if _c - b['gy'] > 1.2 and 'y' not in b: b['y'] = _c - .3; b['tr'] = 1     # 斜面に埋もれないように、建物の真ん中の地面に置く（下は石垣）
     a = min(w, dd); xs = dict(red=1) if red else {}; pl = 1 if h01('pl', i) < (.35 if s == 'j' else .7) else 0; o0 = len(P)
     if k in ('hall', 'honden') and a < 3.0 and w * dd < 11: k = 'hokora'
     if k == 'hall' and dd > w * 1.22 and w >= 3:      # 奥に長い建物: 前を拝殿、後ろを幣殿に
@@ -120,6 +126,7 @@ def emit(i, k, F, s, sep=False):
         if k == 'hall' and not ko and w >= 5 and dd >= 3.6 and free(fcx, fcz, F, 3, .4, 2.4): ko = [0, round(min(4.6, max(2.2, .34 * w)), 2), 1.15]
         if ko and k == 'hall': x['ko'] = ko
         elif ko and k == 'honden': pass
+        if x.get('ko'): q = max(0, w / 2 - x['ko'][1] / 2); x['ko'][0] = round(max(-q, min(q, x['ko'][0])), 2)     # 向拝は拝殿の幅の中に
         if k == 'hall' and w > 2.7 * dd and w > 11:
             wc = max(1.75 * dd, .40 * w); mx = (ax0 + ax1) / 2; ww = (w - wc) / 2
             for sg in (1, -1): px, pz = W2(mx + sg * (wc / 2 + ww / 2 - .5), (az0 + az1) / 2); add(b, 'neck', px, pz, tuple(sg * v for v in Rr), dd * .86, ww + 1, he - .5, rise * .74, fl, 'k', m, c, s, **xs)
