@@ -1896,9 +1896,9 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
      ガソリン代はカード払いとして走った分をまとめて 27 日に銀行から。車の近くで F を押すと、行き先を選んで出かけられる（道のりと時間は直線の 1.35 倍・平均 22 km/h の目安。
      着くまでの時間は時計を進める）。止めた場所にコインパーキングの料金（1 時間 200 円・1 日 1,200 円まで）がかかる所は、出る時に財布か IC で払う。金額はすべてシミュレーター用の目安。 */
   const CARS = [
-    { id:"kei_used", n:"中古の軽自動車（2018 年式）", v:"kei", p:480000, lv:4, eff:18, tax:10800, ins:5500 },
-    { id:"kei_new", n:"新車の軽自動車（背の高い型）", v:"kei2", p:1650000, lv:5, eff:20, tax:10800, ins:6000 },
-    { id:"compact", n:"コンパクトカー（ハイブリッド）", v:"sedan", p:2150000, lv:8, eff:28, tax:30500, ins:7000 },
+    { id:"kei_used", n:"中古の軽自動車（2018 年式）", v:"kei2", p:480000, lv:4, eff:18, tax:10800, ins:5500 },
+    { id:"kei_new", n:"新車の軽自動車（背の高い型）", v:"kei", p:1650000, lv:5, eff:20, tax:10800, ins:6000 },
+    { id:"compact", n:"コンパクトカー（ハイブリッド）", v:"compact", p:2150000, lv:8, eff:28, tax:30500, ins:7000 },
     { id:"minivan", n:"ミニバン（7 人乗り）", v:"minivan", p:3300000, lv:12, eff:13, tax:36000, ins:8000 },
     { id:"suv", n:"SUV", v:"suv", p:3900000, lv:15, eff:14, tax:36000, ins:8500 } ];
   const CAR_COL = [["白", "#e8eaec"], ["銀", "#c9ccd0"], ["黒", "#1c1d20"], ["赤", "#8a1d1d"], ["紺", "#1f3f78"], ["若草", "#7a9a5a"]];
@@ -1944,7 +1944,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function carHomeSpot(){ if(!door) return null;
     { const X = HOME_EXT[P.home], h = homeOf(P.home), lot = X && door.ext && extLot(h); if(lot && lot.full){ const q = EXT[X.m].park[0], p = L2W(lot, q.x, q.z), sp = { x:+p.x.toFixed(2), z:+p.z.toFixed(2), yaw:q.yaw + lot.th, h:P.home, ext:1 }; if(P.car) P.car.home = sp; return sp; } } if(P.car && P.car.home && P.car.home.h === P.home) return P.car.home; const sp = carSpot(door.x, door.z, door); if(sp){ sp.h = P.home; if(P.car) P.car.home = sp; } return sp; }
   function carMesh(){ carNorm(); const C = P && P.car; if(!C){ if(carG) carG.visible = false; return; } const it = carOf(C.id), at = C.at || carHomeSpot(); if(!it || !at){ if(carG) carG.visible = false; return; }
-    const key = C.id + C.col; if(!carG || carKey !== key){ if(carG && carG.parent) carG.parent.remove(carG); try { const hi = Veh.hi(it.v, { color:new THREE.Color(C.col) }), u = hi.userData, g = new THREE.Group(); g.add(u.body); for(const w of u.wheels || []) if(w.steer) g.add(w.steer); g.name = "lifeMyCar"; scene.add(g); carG = g; carKey = key; } catch(e){ carG = null; return; } }
+    const key = C.id + C.col; if(!carG || carKey !== key){ if(carG && carG.parent) carG.parent.remove(carG); if(carG && carG.userData.off) carG.userData.off(); try { const hi = Veh.hi(it.v, { color:new THREE.Color(C.col) }), u = hi.userData, g = new THREE.Group(); g.add(u.body); for(const w of u.wheels || []) if(w.steer) g.add(w.steer); g.name = "lifeMyCar"; g.userData.off = u.dispose; scene.add(g); carG = g; carKey = key; } catch(e){ carG = null; return; } }
     carG.position.set(at.x, Car.hAt(at.x, at.z), at.z); carG.rotation.y = at.yaw; carG.visible = mode !== "in" && !at.hide; }
   const carAt = () => { carNorm(); return P && P.car ? (P.car.at || carHomeSpot()) : null; };
   function nearCar(){ const w = Walk.where, a = carAt(); return !!(w && a && !Walk.life.busy && Math.hypot(w.x - a.x, w.z - a.z) < 3.6); }
@@ -1997,7 +1997,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     toast("運転を始めました。W か ↑ でアクセル、S か ↓ でブレーキ（止まって押し続けるとバック）、← → でハンドル、V で運転席の視点。止まってから F で降ります。", 8000); hudTick(true); }
   function driveTick(dt){ const K = Car.C; if(!drv || !K.active) return;
     const d = Math.hypot(K.x - drv.x, K.z - drv.z); if(d < 40) drv.km += d / 1000; drv.x = K.x; drv.z = K.z;   // 「道路に戻る」で動いた分は数えない
-    { const C = P.car, it = carOf(C.id), f = fuelOf(C); if(d < 40 && it){ C.fuel = Math.max(0, f.L - d / 1000 / it.eff); drv.L += d / 1000 / it.eff; }   // v283: ガソリンを使う
+    { const C = P.car, it = carOf(C.id), f = fuelOf(C); if(d < 40 && it){ C.fuel = Math.max(0, f.L - d / 1000 / it.eff); drv.L += d / 1000 / it.eff; } K.fuel = fuelOf(C).L / f.T;   // v338: 車内の燃料計
+        // v283: ガソリンを使う
       if(C.fuel <= 0){ K.v *= Math.pow(0.35, dt || 0.016); if(!drvOut){ drvOut = true; toast("ガス欠です。車が止まります。止まったら F で降り、スマホの「車」からロードサービスを呼べます。", 7000); } }
       else if(C.fuel < f.T * 0.12 && !drvLow){ drvLow = true; const g = gsNearest(K.x, K.z); toast("ガソリンが残り少なくなりました（" + C.fuel.toFixed(1) + " L）。" + (g ? "近くのガソリンスタンド: " + g.n + "（約 " + Math.round(g.d) + " m）。止まって F で給油できます。" : ""), 6500); } }
     if(carG && carG.visible) carG.visible = false;
@@ -2015,7 +2016,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     else { C.at = { x, z, yaw }; C.paid = road || shop ? 0 : S.clock; msg = road ? "道路の上に止めました。長く止めると駐車違反になります。家の駐車場か、お店・コインパーキングに止めましょう。" : shop ? "お店の駐車場に止めました。" : "コインパーキングに止めました（1 時間 200 円の目安。次に乗る時に払います）。"; }
     const km = drv.km, min = Math.max(1, Math.round((S.clock - drv.t0) / 60)), usedL = drv.L || 0; C.km = (C.km || 0) + km;   // v283: ガソリン代は給油の時に払う
     if(typeof Nav !== "undefined" && Nav.active) Nav.clear("user");
-    Car.stop(); Car.setProfile("sedan"); Car.C.onDriverView = null; { const ui = document.getElementById("carui"); if(ui) ui.classList.remove("on"); }
+    Car.stop(); Car.C.fuel = undefined; const used = Car.rig(); Car.setProfile("sedan"); if(used && used.dispose) used.dispose(); Car.C.onDriverView = null; { const ui = document.getElementById("carui"); if(ui) ui.classList.remove("on"); }
     S.mode = "walk"; Walk.life.drive(false); Walk.life.teleport(pt.x, pt.z, yaw, pt.y);   // 車と同じ向きに立つ（後ろからの視点が車の中に入らない）
     mode = "out"; document.body.classList.remove("life-drive"); drv = null; { const p = el("life-prompt"); if(p){ p.hidden = true; p._lab = ""; } }
     if(km > 0.05){ statAdd2(-1, -Math.min(8, min / 8)); xpAdd(Math.min(30, 3 + Math.round(km * 3)), "運転"); if(!(P.mem || []).some(m => m.n === "自分の車で走った")) memAdd("自分の車で走った", km.toFixed(1) + " km"); }

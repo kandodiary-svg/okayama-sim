@@ -5,7 +5,7 @@
     glass: [0x1c262c, 2], tire: [0x131313, 0],
     dash: [0x24272b, 7], dashHi: [0x32363c, 7], visor: [0x17181a, 7], door: [0x30333a, 7], doorLow: [0x26272a, 0], carpet: [0x2a2928, 0],
     head: [0xc2c0b8, 0], pillarA: [0x4f5154, 0], pillarB: [0x4f5154, 0], seat: [0x3a3835, 0], seatLt: [0x4b4743, 0], steer: [0x1a1a1b, 7],
-    metalS: [0x9a9ea4, 3], shelf: [0x222324, 0], discM: [0x4a4d50, 0], spoke: [0xcdd0d4, 3], calip: [0x2d2f32, 0], barrel: [0x2a2c2f, 0], rubber: [0x161617, 0],
+    metalS: [0x9a9ea4, 3], steelH: [0xb9bcc0, 3], shelf: [0x222324, 0], discM: [0x4a4d50, 0], spoke: [0xcdd0d4, 3], calip: [0x2d2f32, 0], barrel: [0x2a2c2f, 0], rubber: [0x161617, 0],
   });
   const R2D = Math.PI / 180;
   function canvasT(w, h, draw){ const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.needsUpdate = true; return t; }
@@ -20,7 +20,7 @@
     const Bw = new Builder(), r = w.r, tw = w.tw, sg = w.sg, seg = 30, a0 = sg * tw * 0.495, hi = tw;
     const one = (off) => {      // 1 本分のタイヤ（off: 車軸方向のずれ）
       const prof = [[0.61, -0.40], [0.66, -0.48], [0.80, -0.505], [0.93, -0.495], [0.985, -0.43], [1.0, -0.33], [1.0, 0.33], [0.985, 0.43], [0.93, 0.495], [0.80, 0.505], [0.66, 0.48], [0.61, 0.40]].map((p) => [p[0] * r, p[1] * tw + off]);
-      lathe(Bw, "tire", prof.reverse(), seg); };
+      lathe(Bw, "tire", prof, seg); };   // v338: 面が内向きで外から見えなかったタイヤを直した
     one(0);
     if(w.dual){ one(-sg * tw * 1.1); Bw.cyl("barrel", r * 0.5, r * 0.5, tw * 1.1, 14, -sg * tw * 0.55, 0, 0, "x"); }
     // ホイール: 内側の筒・縁の輪・ブレーキの円板・5 本のスポーク・中心のふた
@@ -31,13 +31,21 @@
     Bw.disc("discM", r * 0.52, seg, a0 - sg * tw * 0.30, 0, 0, sg, r * 0.18);
     Bw.disc("dark", r * 0.20, 14, a0 - sg * tw * 0.31, 0, 0, sg);
     const n = [sg, 0, 0], ph = 0.31;
-    for(let i = 0; i < 5; i++){ const a = ph + i * Math.PI * 2 / 5, ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca, xf = a0 - sg * tw * 0.04, dep = (rho) => xf - sg * tw * 0.06 * (1 - rho / 0.6);
+    if(w.st === "steel" || w.st === "bus" || w.st === "cap"){      // v94b: 鉄のホイール・キャップ（スポークの代わりに円板と穴・ハブ）
+      Bw.disc(w.st === "cap" ? "spoke" : "steelH", r * 0.6, seg, a0 - sg * tw * 0.04, 0, 0, sg);
+      const nh = w.st === "bus" ? 8 : w.st === "cap" ? 8 : 6; for(let i = 0; i < nh; i++){ const a = i * Math.PI * 2 / nh + 0.2; Bw.disc("dark", r * 0.07, 6, a0 - sg * tw * 0.035, Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, sg); }
+      const hubR = r * (w.st === "bus" ? 0.3 : 0.22); Bw.cyl(w.st === "bus" ? "spoke" : "steelH", hubR, hubR, 0.04, 16, a0 - sg * tw * 0.02, 0, 0, "x");
+      const ns = w.st === "bus" ? 10 : w.st === "cap" ? 0 : 6; for(let i = 0; i < ns; i++){ const a = i * Math.PI * 2 / ns; Bw.cyl("spoke", r * 0.028, r * 0.028, 0.03, 6, a0 + sg * 0.004, Math.cos(a) * hubR * 0.72, Math.sin(a) * hubR * 0.72, "x"); }
+      Bw.disc("dark", hubR * 0.4, 10, a0 + sg * 0.0, 0, 0, sg);
+    } else
+    for(let i = 0; i < (w.st === "two" ? 10 : 5); i++){ if(w.st === "two"){ const a = ph + Math.floor(i / 2) * Math.PI * 2 / 5 + (i % 2 ? 0.17 : -0.17), ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca, xf = a0 - sg * tw * 0.04;
+        const q2 = (rho, wd) => [xf + sg * 0.004, ca * rho * r + px * wd * r, sa * rho * r + pz * wd * r]; Bw.quadN("spoke", q2(0.17, -0.03), q2(0.17, 0.03), q2(0.62, 0.045), q2(0.62, -0.045), n); continue; } const a = ph + i * Math.PI * 2 / 5, ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca, xf = a0 - sg * tw * 0.04, dep = (rho) => xf - sg * tw * 0.06 * (1 - rho / 0.6);
       const q2 = (rho, wd, dd) => [dep(rho) + sg * (dd || 0), ca * rho * r + px * wd * r, sa * rho * r + pz * wd * r];
       Bw.quadN("spoke", q2(0.17, -0.075, 0.004), q2(0.17, 0.075, 0.004), q2(0.62, 0.12, 0.004), q2(0.62, -0.12, 0.004), n);
       // 側面の縁（スポークの厚み）
       Bw.quadN("discM", q2(0.17, 0.075, 0.004), q2(0.17, 0.075, -0.02), q2(0.62, 0.12, -0.02), q2(0.62, 0.12, 0.004), [0, px, pz]);
       Bw.quadN("discM", q2(0.17, -0.075, 0.004), q2(0.17, -0.075, -0.02), q2(0.62, -0.12, -0.02), q2(0.62, -0.12, 0.004), [0, -px, -pz]); }
-    Bw.disc("spoke", r * 0.19, 16, a0 - sg * tw * 0.01, 0, 0, sg); Bw.disc("dark", r * 0.12, 14, a0 - sg * tw * 0.005 + sg * 0.003, 0, 0, sg);
+    if(!(w.st === "steel" || w.st === "bus" || w.st === "cap")) Bw.disc("spoke", r * 0.19, 16, a0 - sg * tw * 0.01, 0, 0, sg); Bw.disc("dark", r * 0.12, 14, a0 - sg * tw * 0.005 + sg * 0.003, 0, 0, sg);
     const spin = toGeo(Bw, PALH);
     const Bc = new Builder();      // キャリパー（回らない）: 円板の上の方
     Bc.rbox("calip", tw * 0.22, r * 0.32, r * 0.24, 0.012, 0, r * 0.36, r * 0.1);
@@ -68,6 +76,17 @@
       // 警告灯（消灯の暗い色）
       const ic = [["#5a1a14", w * 0.40], ["#5a4a14", w * 0.44], ["#164a22", w * 0.56], ["#14304e", w * 0.60]];
       for(const [c, x] of ic){ g.fillStyle = c; g.beginPath(); g.arc(x, h * 0.13, h * 0.032, 0, Math.PI * 2); g.fill(); }
+    });
+  }
+  function digitalTex(){      // v94: 液晶メーターの枠（左: 運転支援の表示・右: 燃費とハイブリッドの表示。中央の数字は別の板）
+    return canvasT(1024, 364, (g, w, h) => {
+      g.fillStyle = "#06080a"; g.fillRect(0, 0, w, h);
+      g.strokeStyle = "#1f2a33"; g.lineWidth = 6; g.strokeRect(8, 8, w - 16, h - 16);
+      g.fillStyle = "#3fa9f5"; for(let i = 0; i < 10; i++) g.fillRect(w * 0.06 + i * 22, h * 0.72, 16, -h * (0.08 + 0.04 * Math.sin(i)));
+      g.strokeStyle = "#cfd6dc"; g.lineWidth = 4; g.beginPath(); g.moveTo(w * 0.1, h * 0.55); g.lineTo(w * 0.16, h * 0.25); g.moveTo(w * 0.26, h * 0.55); g.lineTo(w * 0.2, h * 0.25); g.stroke();
+      g.fillStyle = "#7be08a"; g.font = "bold 44px sans-serif"; g.textAlign = "center"; g.fillText("READY", w * 0.82, h * 0.3);
+      g.fillStyle = "#8c959c"; g.font = "bold 30px sans-serif"; g.fillText("27.4 km/L", w * 0.82, h * 0.6);
+      g.fillStyle = "#2b3a46"; g.fillRect(w * 0.7, h * 0.72, w * 0.24, 12); g.fillStyle = "#3fa9f5"; g.fillRect(w * 0.7, h * 0.72, w * 0.15, 12);
     });
   }
   function screenTex(){      // 中央の画面（地図風の絵）
@@ -114,7 +133,7 @@
         const inner = aPil ? "pillarA" : (bPil ? "pillarB" : "head");
         if(jg <= nF - 2) return (Q) => clipQuad(Bc, Q, [gz[i], gz[i + 1]], j < nL - 1 ? [FSn[jg], FSn[jg + 1]] : [FSn[jg + 1], FSn[jg]], winP, false, "pillarB");
         if(jg <= nF) return inner;
-        if(zm > g.zr1 + 0.03 && zm < g.z0 - 0.03) return null; if(zm < g.zr2 - 0.03 && zm > g.z1 + 0.03) return null;
+        if(zm > g.zr1 + 0.03 && zm < g.z0 - 0.03) return null; { const mg = Math.min(0.03, (g.zr2 - g.z1) * 0.2); if(zm < g.zr2 - mg && zm > g.z1 + mg) return null; }
         return "head"; };
       gridMesh(Bc, rings, cls, false, false, -0.028);
       // 後ろ（リアシートの背・荷室との仕切り）
@@ -143,13 +162,18 @@
       const midC = document.createElement("canvas"); midC.width = 256; midC.height = 192; const midT = new THREE.CanvasTexture(midC);
       const mid = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.075), new THREE.MeshBasicMaterial({ map: midT })); mid.position.set(0, -0.004, 0.002); clu.add(mid);
       ud.mid = { c: midC, t: midT, key: "" };
+      if(cb.digital){      // v94: プリウスの 7 インチの液晶メーター（針はなく、中央の数字が速度）。ハンドルの上の奥（トップマウント）
+        face.material.map = digitalTex(); face.scale.set(0.62, 0.62, 1);
+        clu.children.forEach((o) => { if(o !== face) o.visible = false; }); mid.visible = true; mid.scale.set(1.55, 1.12, 1); mid.position.set(0.0, 0.0, 0.003); }
       ud.clu = clu; ud.cabItems.push(clu);
     }
     // ---- 中央の画面・空調の吹き出し口 ----
     { const ff = (x, y) => dashFaceAt(x, y, tf), sy = cy - 0.09;
       const f = ff(0.09, by - 0.08), pos = new THREE.Vector3(f.p[0], f.p[1], f.p[2]), nn = new THREE.Vector3(f.n[0], f.n[1], f.n[2]).normalize();
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.135), new THREE.MeshBasicMaterial({ map: screenTex() })); scr.position.copy(pos).addScaledVector(nn, 0.006); scr.lookAt(pos.clone().add(nn)); ud.screen = scr; ud.cabItems.push(scr);
-      patch(Bc, "dark", ff, 0.09, by - 0.08, rr(0.155, 0.078, 0.01, 3, 0), 1, 0.003);
+      if(cb.bigScreen){ const bs = cb.bigScreen; scr.scale.set(bs[0] / 0.27, bs[1] / 0.135, 1); scr.position.y += bs[2]; scr.position.z += bs[3] || 0;      // v94: ダッシュの上に立つ大きな画面（プリウス 12.3 インチ）
+        Bc.rbox("visor", bs[0] + 0.03, bs[1] + 0.03, 0.025, 0.01, scr.position.x, scr.position.y, scr.position.z - 0.016, 0, -0.18, 0); }
+      else patch(Bc, "dark", ff, 0.09, by - 0.08, rr(0.155, 0.078, 0.01, 3, 0), 1, 0.003);
       const vent = (x, y, w, h) => { patch(Bc, "dark", ff, x, y, rr(w, h, 0.012, 3, 0), 1, 0.003); for(let k = -1; k <= 1; k++) patch(Bc, "metalS", ff, x, y + k * h * 0.52, rr(w * 0.86, h * 0.06, 0.002, 2, 0), 1, 0.006); };
       vent(0.40, by - 0.04, 0.075, 0.036); vent(0.60, by - 0.04, 0.075, 0.036); vent(0.72, by - 0.05, 0.05, 0.034);
       patch(Bc, "metalS", ff, 0.46, by - 0.093, rr(0.34, 0.004, 0.001, 2, 0), 1, 0.004);
@@ -248,7 +272,10 @@
     const gm = new THREE.Mesh(toGeo(B, PALH, ["glass"]), matGlass); gm.renderOrder = 2; body.add(gm);
     // 車内
     const cab = new THREE.Group(); body.add(cab); ud.cab = cab;
-    if(S.interior !== false && P){ const Bc = new Builder(); buildInterior(S, P, Bc, ud); const cm = new THREE.Mesh(toGeo(Bc, PALH), matCab); cab.add(cm); for(const it of ud.cabItems) cab.add(it); }
+    // v338: 車種ごとの車内（carkit.js）。無い車（バスなど）は、前からの共通の車内
+    const CK = opt.interior !== false && typeof window !== "undefined" && window.__CarKit, ck = CK && S.interior !== false && P ? CK.typeOf(name) : null, kit = ck ? CK.mount(ck, S, P, opt) : null;
+    if(kit){ cab.add(kit.group); ud.kit = kit; ud.steerG = null; }
+    else if(S.interior !== false && P){ const Bc = new Builder(); buildInterior(S, P, Bc, ud); const cm = new THREE.Mesh(toGeo(Bc, PALH), matCab); cab.add(cm); for(const it of ud.cabItems) cab.add(it); }
     // 車輪
     ud.wheels = []; const frontZ = S.wheels && S.wheels.zf !== undefined ? S.wheels.zf + (S.zo || 0) : undefined, zo = 0;
     const cache = {};
@@ -257,11 +284,11 @@
       const wm = new THREE.Mesh(geo.spin, matBody); wm.castShadow = true; spin.add(wm); steer.add(spin);
       const cp = new THREE.Mesh(geo.calip, matBody); steer.add(cp); g.add(steer);
       ud.wheels.push({ steer, spin, r: w.r, front: frontZ !== undefined && Math.abs(w.z - frontZ) < 1e-6 }); }
-    { const e = (S.cab && S.cab.eye) || [-0.37, 1.2, -0.12]; ud.eye = { x: e[0], y: e[1], z: e[2], pitch: (S.cab && S.cab.pitch) || 4 }; }
+    { const e = (S.cab && S.cab.eye) || [-0.37, 1.2, -0.12]; ud.eye = { x: e[0], y: e[1], z: e[2], pitch: (S.cab && S.cab.pitch) || 4 }; if(kit) ud.eye = kit.eye; ud.mirAt = P && P.mir; ud.mirG = P && P.mirG && P.mirG.map(p => [p[0], p[1], p[2] + (S.zo || 0), p[3], p[4], p[5]]); }
     // v41.14: ワイパー（フロントガラスの下に 2 本。雨の間は 1.3 秒で 1 往復して、少し休む（周期 2.6 秒）。止まっているときはガラスの下の縁に寄せる）と、ガラスの水滴の面
     const RU = matGlass.userData.RU, rots = [], SW = 1.45, SWP = 1.3, CYC = 2.6;
     if(RU && opt.wipers !== false && S.gh && S.gh.z0 !== undefined && P && P.yR){
-      const gh = S.gh, zo = S.zo || 0, zb = gh.z0 - 0.03, zt = gh.zr1 + 0.03, yb = P.yR(zb), yt = P.yR(zt);
+      const gh = S.gh, zo = S.zo || 0, hw = Math.hypot(1, (P.yR(gh.zr1) - P.yR(gh.z0)) / (gh.z0 - gh.zr1)), zb = gh.z0 - 0.035 / hw, zt = gh.zr1 + 0.03, yb = P.yR(zb), yt = P.yR(zt);
       const Av = new THREE.Vector3(1, 0, 0), Bv = new THREE.Vector3(0, yt - yb, zt - zb).normalize(), Nv = new THREE.Vector3().crossVectors(Av, Bv).normalize();
       const Ov = new THREE.Vector3(0, yb, zb + zo), hb = P.ghH(zb)[0][0];
       const WP = [[-0.58 * hb, 0.05, 0.92 * hb], [0.12 * hb, 0.05, 0.84 * hb]];   // 運転席側（右）と中央寄りの 2 本（軸の u: 左が +、v: ガラスの下の縁から上、長さ）
@@ -290,11 +317,13 @@
       } else if(ud._rain){ ud._rain = false; RU.uRain.value = 0; RU.uWipeT.value = -1; for(const r of rots) r.rotation.z = 0; }
     };
     ud.drive = (v, dt, steer) => { for(const w of ud.wheels){ w.spin.rotation.x += v * dt / w.r; if(w.front) w.steer.rotation.y = steer; } };
-    ud.setInside = (inside) => { if(ud.rvmG) ud.rvmG.visible = !inside; };      // 運転席視点では画面上のルームミラー（街側で実際の後方映像を重ねる）を使うので、立体のルームミラーは隠す
-    ud.setSky = (c) => { if(ud.rvm) ud.rvm.material.color.copy(c).multiplyScalar(1.05); };
+    ud.dispose = () => { const M = new Set(); g.traverse(o => { if(!o.isMesh || o.name === "carInterior") return; o.geometry.dispose(); M.add(o.material); }); body.traverse(o => { if(o.isMesh && o.name !== "carInterior"){ o.geometry.dispose(); M.add(o.material); } }); for(const w of ud.wheels) w.steer.traverse(o => { if(o.isMesh){ o.geometry.dispose(); M.add(o.material); } }); for(const m of M) m.dispose(); if(kit) kit.dispose(); };   // v338: もう使わない車の GPU の置き場を空ける
+    ud.setInside = (inside) => { if(kit) kit.setInside(inside); if(ud.rvmG) ud.rvmG.visible = !inside; };      // 運転席視点では画面上のルームミラー（街側で実際の後方映像を重ねる）を使うので、立体のルームミラーは隠す
+    ud.setSky = (c) => { if(kit) kit.setSky(c); if(ud.rvm) ud.rvm.material.color.copy(c).multiplyScalar(1.05); };
     ud.update = (C) => {
       const kmh = Math.abs(C.v || 0) * 3.6, rpm = C.rpm === undefined ? 800 : C.rpm;
       if(ud.nSpeed){ ud.nSpeed.rotation.z = -(-135 + 270 * Math.min(1.04, kmh / 180)) * R2D; ud.nTacho.rotation.z = -(-135 + 270 * Math.min(1.02, rpm / 8000)) * R2D; }
+      if(kit) kit.update(C);
       if(ud.steerG) ud.steerG.rotation.z = -(C.wheel || 0);
       matBody.userData.U.uBrake.value = (C.brk || 0) > 0.05 ? 1 : 0;
       rainUp();
