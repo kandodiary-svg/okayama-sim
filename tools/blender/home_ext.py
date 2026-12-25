@@ -318,6 +318,8 @@ def build_house2():
     col(X1 + 2.11, X1 + 2.31, ZB - 0.2, ZF, walk=True); col(X1 + 2.11, X1 + 2.31, ZF, ZB + 8.6)   # 車が来るのは土間の横の所だけ
     K.kit("town-concrete-block-wall-kit", "BW6L", X1 + 0.545, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256); K.kit("town-concrete-block-wall-kit", "BW6S", X1 + 1.745, 0.0, ZB - 0.2, 0.0, ratio=1.0, maxtex=256)   # 横の塀のブロックの面までつなぐ
     col(X1 - 0.255, X1 + 2.15, ZB - 0.2, ZB - 0.02, walk=True)
+    # 車の当たりは塀の外側 0.55 m と給湯器の駐車場側に点で置く（1 m の升目が庭の通り道に入らないように）
+    INFO["carpts"] = [[round(X1 + 2.86, 2), round(z, 2)] for z in [ZB - 0.6 + 0.9 * k for k in range(9)] if z <= ZF] + [[round(x, 2), round(ZB - 0.75, 2)] for x in (X1 - 0.1, X1 + 0.8, X1 + 1.7, X1 + 2.6)] + [[round(X1 + 0.41, 2), round(ZF + 0.5, 2)]]
     p, (w, h) = decal_img("signboard-no-solicitation-sales-refused", 256, crop=True)
     panel(0.2, 0.2 * h / w, X0 + 2.55, 1.45, ZF + 0.07, 0.0, mat("nosol", img=p, rough=0.5), "nosol", bake=True)
     K.kit("town-house-nameplate-intercom-panel", "GP", X0 + 0.2, 0.03, ZF + 5.4, 0.0, front=True, drop=("Nameplate_Artwork",)); col(X0 - 0.05, X0 + 0.45, ZF + 5.35, ZF + 5.85)
