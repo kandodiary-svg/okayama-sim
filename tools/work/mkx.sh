@@ -12,7 +12,7 @@ node --check $A/carkit.js
 node --check $A/shrinekit.js
 node --check $A/townkit.js
 node --check $A/navroad.js && node --check $A/carnav.js   # v336: 車のナビ（道探し・案内）
-node --check $A/carin.js   # v337: 車内の表示とゲームの状態をつなぐ
+node --check $A/carin.js   # v338: 車内の表示とゲームの状態をつなぐ
 node --check $A/life.js && node --check $A/lifestore.js
 # v253: life.js（「岡山で生活」）は app.js の囲み（(function(){ "use strict";）の中、最初に入れる（Walk・camera などを同じ範囲で使うため）
 head -n 2 $A/app.js | grep -q '^"use strict";$' || { echo "app.js の 2 行目が \"use strict\"; ではない"; exit 1; }

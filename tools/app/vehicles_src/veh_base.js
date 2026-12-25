@@ -387,7 +387,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       cab: { digital: 1, bigScreen: [0.31, 0.17, 0.1] },      // 7 インチの液晶メーター（奥・上）と 12.3 インチの大きな画面
       extra: (B, q) => { if(q >= 1) for(const s of [1, -1]) B.box("chrome", 0.006, 0.02, 0.07, s * 0.835, 0.93, -0.98); } },     // 後席の取っ手（窓の後ろの角）
 
-    /* v337: compact = 5 ドアの小型ハイブリッド車（特定の車種ではなく、各社の公表寸法の中ほど）。全長 4050・全幅 1695・全高 1485・軸距 2600・185/65R15（外径 0.62m） */
+    /* v338: compact = 5 ドアの小型ハイブリッド車（特定の車種ではなく、各社の公表寸法の中ほど）。全長 4050・全幅 1695・全高 1485・軸距 2600・185/65R15（外径 0.62m） */
     compact: { L: 4.05, W: 1.695, rcF: 0.52, rcR: 0.36, nF: 2.7, nR: 3, endF: 0.55, endR: 0.74, trimFr: 0.17,
       yb: [[-2.025, 0.34], [-1.65, 0.2], [-1.25, 0.16], [1.3, 0.16], [1.65, 0.2], [2.025, 0.32]],
       top: [[-2.025, 0.92], [-1.96, 0.99], [-1.65, 1.02], [-0.7, 0.98], [0.8, 0.95], [1.05, 0.965], [1.72, 0.85], [1.97, 0.76], [2.025, 0.68]], topR: { 1: 0.06, 2: 0.25, 4: 0.3, 5: 0.3, 6: 0.18, 7: 0.1 },
@@ -697,7 +697,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     const xA = hw * sideProf(1), xB = Math.max(0.02, xA - rh), arc = q >= 2 ? [30, 60, 90] : q === 1 ? [45, 90] : [90];
     for(const a of arc){ const th = a * Math.PI / 180; h.push([xB + rh * Math.cos(th), yT - rv + rv * Math.sin(th) + (a === 90 ? 0 : 0)]); }
     const tp = q >= 2 ? [0.62, 0.3] : q === 1 ? [0.5] : [];
-    if(P.hiDeck && z > S.gh.z1 && z < S.gh.z0) tp[0] = Math.max(0.35, (P.hbAt(z) - 0.060) / xB);      // v337: 自分の車は、窓の下の甲板を窓のすぐ内側までにする（車内のドアの上にはみ出して見えていた）
+    if(P.hiDeck && z > S.gh.z1 && z < S.gh.z0) tp[0] = Math.max(0.35, (P.hbAt(z) - 0.060) / xB);      // v338: 自分の車は、窓の下の甲板を窓のすぐ内側までにする（車内のドアの上にはみ出して見えていた）
     for(const u of tp) h.push([xB * u, yT + cr * (1 - u * u)]);
     h.push([0, yT + cr]);
     return h;      // 左半分（+x）: 下の中心 → 外側 → 肩 → 上の中心

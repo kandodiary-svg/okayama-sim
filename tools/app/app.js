@@ -13794,7 +13794,7 @@ function makeTruck(){
   g.add(hu.body); const spin = [];
   for(const w of hu.wheels){ g.add(w.steer); spin.push({ m: w.spin, grp: w.steer, front: w.front }); }
   g.userData = { outer, cab: hu.cab, wheelG: { rotation: { z: 0 } }, spin, len: 6.0, hiU: hu };
-  g.traverse(o => { if(o.isMesh && o.name !== "carInterior") o.castShadow = true; });   // v337: 車内の部品は影を作らない（重さのため）
+  g.traverse(o => { if(o.isMesh && o.name !== "carInterior") o.castShadow = true; });   // v338: 車内の部品は影を作らない（重さのため）
   return g;
 }
 function makeRyobiBus(dest, op, no){ return VehPBR.apply(makeRyobiBus_0(dest,op,no), { zone: "ext", room: [0.36, 2.8] }); }   // v173: 窓ごしの車内（床 0.36・天井 2.8）   // v156: 写実的な材質に
@@ -18969,7 +18969,7 @@ const Car = (() => {
   const car = new THREE.Group();
   const body = new THREE.Group(); car.add(body);
   // v41.9: 自分の車は vehicles.js の曲面の車体（窓は透明・車内あり・車輪は回る/曲がる）
-  // v337: 車体は使う時に作る（電車・バス・徒歩では作らない）。タクシー営業の間は、背の高いタクシーの車体と車内に替える
+  // v338: 車体は使う時に作る（電車・バス・徒歩では作らない）。タクシー営業の間は、背の高いタクシーの車体と車内に替える
   const OWN = {}; let hiU = null, ownKind = "sedan";
   function ownCar(kind) {
     ownKind = kind || ownKind; let o = OWN[ownKind];
@@ -18985,7 +18985,7 @@ const Car = (() => {
     if(!mode){ if(taxiL.g) taxiL.g.visible = false; if(taxiL.on || ownKind === "taxi"){ taxiL.on = false; ownCar("sedan"); } return; }
     if(!taxiL.g){ const g = new THREE.Group();
       for(const sg of [1, -1]){ const f = new THREE.Mesh(new THREE.PlaneGeometry(0.385, 0.125), new THREE.MeshBasicMaterial({ color: 0xffffff })); f.position.z = 0.0665 * sg; if(sg < 0) f.rotation.y = Math.PI; g.add(f); taxiL.face.push(f); }
-      g.position.set(0, 1.885, 0); body.add(g); taxiL.g = g; }   // v337: タクシーの車体の屋根の行灯（灯の箱）に、状態の文字の面を重ねる
+      g.position.set(0, 1.885, 0); body.add(g); taxiL.g = g; }   // v338: タクシーの車体の屋根の行灯（灯の箱）に、状態の文字の面を重ねる
     const k = mode + col; if(!taxiL.tex[k]) taxiL.tex[k] = lampTex(mode, col);
     for(const f of taxiL.face){ f.material.map = taxiL.tex[k]; f.material.needsUpdate = true; }
     taxiL.g.visible = true; if(!taxiL.on){ taxiL.on = true; ownCar("taxi"); }
@@ -19410,7 +19410,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  // v337: いま使っている車体（車内の表示と、外から見える運転者に使う）
+  // v338: いま使っている車体（車内の表示と、外から見える運転者に使う）
   const rig = () => P === PROFILES.sedan ? hiU : extBody && extBody.userData.hiU || null;
   return { C, rig, ownCar, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, openCells, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
@@ -30248,10 +30248,14 @@ const Walk=(()=>{
     TX.c=d.c; TX.phase="come"; TX.waitT=0; TX.stand=null; TX.called=true; TX.etaD=d.dist; TX.progRem=null; TX.progT=0;
     toast("タクシーがこちらへ向かっています"); refresh(true);
   }
+  function txMake(){ if(!TX.g){ const hi=Veh.hi("taxi",{color:new THREE.Color(0x1f2440)}), u=hi.userData, g=new THREE.Group(); g.add(u.body); for(const w of u.wheels) g.add(w.steer); scene.add(g); TX.g=g; TX.u=u; } }
+  // v338: タクシーの形と車内を読み込みの間に作り、絵を出す準備（シェーダー）も済ませる。読み込みが終わるまで地面の下に置き、終わったら隠す
+  function txPre(){ if(TX.g) return; try{ CarIn.warm("taxi"); txMake(); const L=[]; TX.g.position.set(0,-400,0); TX.g.traverse(o=>{ if(o.frustumCulled && (o.isMesh||o.isLine)){ o.frustumCulled=false; L.push(o); } });
+      const end=()=>{ if(!window.__playReady && !TX.c){ setTimeout(end,400); return; } for(const o of L) o.frustumCulled=true; if(!TX.c) TX.g.visible=false; }; end(); }catch(e){ console.warn("taxi prep",e); } }
   function txModel(c){
-    if(!TX.g){ const hi=Veh.hi("taxi",{color:new THREE.Color(0x1f2440)}), u=hi.userData, g=new THREE.Group(); g.add(u.body); for(const w of u.wheels) g.add(w.steer); scene.add(g); TX.g=g; TX.u=u; }
+    txMake();
     TX.u.setPaint(c.color); TX.g.visible=true;
-    if(!TX.driver || (!TX.driver.posed && HumanKit.ok)){ const d=CarIn.driver?CarIn.driver("taxi",{tag:"suit",sex:"m"}):null;   // v337: 新しい車内の運転席に、ハンドルを握って座る
+    if(!TX.driver || (!TX.driver.posed && HumanKit.ok)){ const d=CarIn.driver?CarIn.driver("taxi",{tag:"suit",sex:"m"}):null;   // v338: 新しい車内の運転席に、ハンドルを握って座る
       const i=riders.indexOf(TX.driver); if(i>=0) riders.splice(i,1);
       TX.driver={posed:!!d,car:{obj:TX.g,line:{model:TX.g}},s:d?{x:d.x,z:d.z,yaw:0,h:d.floor+d.seat,floor:d.floor,walk:d.walk,driver:true}:{x:-0.36,z:-0.18,yaw:0,h:0.55,driver:true},look:{top:"#eeeeea",bot:"#22262e",hair:"#2a2724",ext:"#333"}}; if(d) Object.assign(TX.driver.look,{ci:d.ci,seed:5.3,tint:[0.62,0.66,0.80,0.9]}); }
     if(!riders.includes(TX.driver)) riders.push(TX.driver);
@@ -30261,7 +30265,7 @@ const Walk=(()=>{
     const c=TX.c, g=TX.g; if(!c || !g) return;
     g.position.set(c.x,c.y,c.z); g.rotation.set(0,0,0); g.rotateY(Math.atan2(c.dx,c.dz)); g.rotateX(-c.pitch||0);
     g.updateMatrixWorld(true);
-    const cw=c._cw=(c._cw||0)+(bound(((c._yaw===undefined?0:Math.atan2(Math.sin(Math.atan2(c.dx,c.dz)-c._yaw),Math.cos(Math.atan2(c.dx,c.dz)-c._yaw)))/Math.max(dt||1,1e-3))*2.7/Math.max(2,c.v||0),-0.5,0.5)-(c._cw||0))*Math.min(1,(dt||0)*5); c._yaw=Math.atan2(c.dx,c.dz);   // v337: 曲がった分だけ前輪とハンドルを回す
+    const cw=c._cw=(c._cw||0)+(bound(((c._yaw===undefined?0:Math.atan2(Math.sin(Math.atan2(c.dx,c.dz)-c._yaw),Math.cos(Math.atan2(c.dx,c.dz)-c._yaw)))/Math.max(dt||1,1e-3))*2.7/Math.max(2,c.v||0),-0.5,0.5)-(c._cw||0))*Math.min(1,(dt||0)*5); c._yaw=Math.atan2(c.dx,c.dz);   // v338: 曲がった分だけ前輪とハンドルを回す
     if(dt) TX.u.drive(c.v,dt,cw);
     if(TX.u.kit){ const v0=TX.v0===undefined?c.v:TX.v0, a=dt?(c.v-v0)/dt:0; TX.v0=c.v; TX.ac=(TX.ac||0)+(a-(TX.ac||0))*Math.min(1,(dt||0)*4);
       TX.odo=(TX.odo||0)+(c.v||0)*(dt||0); const stop=TX.phase==="choose"||TX.phase==="arrive"||(TX.phase==="come"&&TXD.open); TX.u.kit.dome=(TX.u.kit.dome||0)+((stop?1:0)-(TX.u.kit.dome||0))*Math.min(1,(dt||0)*3);   // 乗り降りの間は車内の灯りがつく
@@ -30369,7 +30373,7 @@ const Walk=(()=>{
     const c=TX.c, g=TX.g; if(!c || !g) return;
     const cy=Math.atan2(c.dx,c.dz), yaw=cy+W.yaw, p=W.pitch;
     if(W.view==="fp"){
-      const K=TX.u.kit, H=K?K.T.R1:[0.36,0.56,-1.185], e=_v.set(H[0]-0.03,H[1]+0.715,H[2]+0.07).applyMatrix4(g.matrixWorld);   // v337: 左の後ろの席に座った人の目
+      const K=TX.u.kit, H=K?K.T.R1:[0.36,0.56,-1.185], e=_v.set(H[0]-0.03,H[1]+0.715,H[2]+0.07).applyMatrix4(g.matrixWorld);   // v338: 左の後ろの席に座った人の目
       camera.position.copy(e); camera.lookAt(e.x+Math.sin(yaw)*Math.cos(p),e.y+Math.sin(p),e.z+Math.cos(yaw)*Math.cos(p));
       TX.u.setInside(true);
       if(avatar) avatar.commit(0);
@@ -31061,7 +31065,7 @@ const Walk=(()=>{
     crowd=Peds.crowd(160,{cab:CAB_R});yield "駅の人を準備中…";SC.mesh=Peds.crowd(SC_N);
     avatar=Peds.crowd(1,{hq:true,lod:0,capNear:1,hiTex:true,plainIdle:true,cab:CAB_A});avatar.look(0,avatarLook());
     yield* buildServicesSteps();yield* Bus.walkPolesSteps();
-    yield "タクシーの車内を準備中…"; CarIn.warm("taxi");   // v337: 乗る時に止まらないよう先に作る
+    yield "タクシーの車内を準備中…"; txPre();   // v338: 乗る時に止まらないよう先に作る
     const startKind=new URLSearchParams(location.search).get("start");
     const named=stName && !opt?.at ? stationSpot(stName) : null;
     const departing=named?null:services.find(l=>l.kind===startKind && l.stops[0].entry)||
@@ -31804,7 +31808,7 @@ async function bootWideWalk(p){
   await Walk.startWide(p);PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
 }
 (PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
-CarIn.init();   // v337
+CarIn.init();   // v338
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
 window.__ROOM_G = ROOM_G; window.__PropTex = PropTex; window.__ROOM_U = ROOM_U; window.__Life = Life; window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;

@@ -56,7 +56,7 @@ float cgOpen(vec3 p, vec3 d, float s){
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aC; attribute vec2 aT; attribute vec4 aL; varying vec4 cC; varying vec2 cT; varying vec3 cL; varying vec3 cP; varying vec3 cN; uniform mat4 uToCar;").replace("#include <begin_vertex>", "#include <begin_vertex>\n cC = vec4(aC.rgb / 255.0, aC.a); cT = aT; cL = aL.xyz; cP = (uToCar * vec4(position, 1.0)).xyz; cN = mat3(uToCar) * normal;");
       let f = sh.fragmentShader.replace("#include <common>", `#include <common>
 varying vec4 cC; varying vec2 cT; varying vec3 cL; varying vec3 cP; varying vec3 cN;
-uniform sampler2D uGr; uniform sampler2D uAt; uniform vec3 uEye; uniform vec3 uSun; uniform vec4 uNt; uniform vec4 uDome; uniform float uShBias; uniform float uAge;
+uniform sampler2D uGr; uniform sampler2D uAt; uniform vec3 uEye; uniform vec3 uSun; uniform vec4 uNt; uniform vec4 uDome; uniform float uShBias; uniform float uAge; uniform float uGain;
 ${GL_OPEN}`);
       for (const k of ["lights_phong_fragment", "lights_fragment_begin", "lights_fragment_maps", "lights_fragment_end", "aomap_fragment", "envmap_fragment", "specularmap_fragment", "normal_fragment_maps", "emissivemap_fragment"]) f = f.replace("#include <" + k + ">", "");
       f = f.replace("vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;", "vec3 outgoingLight = vec3(0.0);")
@@ -93,6 +93,7 @@ ${GL_OPEN}`);
     float sg = cgOpen(cP, uSun, 0.0) * smoothstep(0.004, 0.035, o1 + o2) * sh; amb += sun * sh * (0.05 + 0.10 * cL.z) * max(uSun.y, 0.0);   // 差し込んだ日光の照り返し
     amb += sun * (max(dot(N, uSun), 0.0) * sg * 0.92);
   #endif
+  amb = amb * uGain + mid * (uGain - 1.0) * 0.22;   // ゲームの画面の仕上げは暗い所が沈むので、そのぶん持ち上げる
   // 夜: 計器と画面の明かり、室内灯
   { vec3 d = uDome.xyz - cP; float l = length(d); amb += vec3(1.0, 0.93, 0.78) * uDome.w * (0.35 + 0.65 * max(dot(N, d / l), 0.0)) / (0.55 + l * l) * (0.25 + 0.75 * cL.z + o1); }
   { vec3 d = vec3(uNt.zw, 0.0) ; vec3 q = vec3(d.x, d.y, uEw.y) - cP; float l = length(q); amb += vec3(0.55, 0.72, 1.0) * uNt.x * 0.045 * max(dot(N, q / l), 0.0) / (0.10 + l * l); }

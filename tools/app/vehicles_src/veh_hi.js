@@ -272,7 +272,7 @@
     const gm = new THREE.Mesh(toGeo(B, PALH, ["glass"]), matGlass); gm.renderOrder = 2; body.add(gm);
     // 車内
     const cab = new THREE.Group(); body.add(cab); ud.cab = cab;
-    // v337: 車種ごとの車内（carkit.js）。無い車（バスなど）は、前からの共通の車内
+    // v338: 車種ごとの車内（carkit.js）。無い車（バスなど）は、前からの共通の車内
     const CK = opt.interior !== false && typeof window !== "undefined" && window.__CarKit, ck = CK && S.interior !== false && P ? CK.typeOf(name) : null, kit = ck ? CK.mount(ck, S, P, opt) : null;
     if(kit){ cab.add(kit.group); ud.kit = kit; ud.steerG = null; }
     else if(S.interior !== false && P){ const Bc = new Builder(); buildInterior(S, P, Bc, ud); const cm = new THREE.Mesh(toGeo(Bc, PALH), matCab); cab.add(cm); for(const it of ud.cabItems) cab.add(it); }

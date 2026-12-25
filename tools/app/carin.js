@@ -1,4 +1,4 @@
-/* v337: 車の中の表示をゲームの状態とつなぐ（CarKit は形と絵、ここは時刻・地図・料金・乗っている人）。app.js の囲みの中で使う */
+/* v338: 車の中の表示をゲームの状態とつなぐ（CarKit は形と絵、ここは時刻・地図・料金・乗っている人）。app.js の囲みの中で使う */
 const CarIn = (() => {
   const CK = window.__CarKit; if(!CK) return { init(){}, tick(){}, warm(){} };
   const cl = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -48,6 +48,6 @@ const CarIn = (() => {
     const o = { ci, x: p.x, z: p.z, floor: q ? p.y : p.y + p.seat - 0.79, walk: q ? q.walk : -1, seat: p.seat, head: q ? q.head : null }; looks.set(k, o); return o; }
 
   function init(){
-    const L = CK.live; L.clock = clock; L.night = () => Env.NIGHT_U.value || 0; L.light = () => (Env.NIGHT_U.value || 0) > 0.3 ? 1 : 0; L.rain = () => Env.st.rain ? 1 : 0; L.sun = sun; L.navi = navi; L.taxi = taxi; L.fuel = () => null; CK.setFare(Taxi.FARE); }
+    const L = CK.live; L.clock = clock; L.night = () => Env.NIGHT_U.value || 0; L.light = () => (Env.NIGHT_U.value || 0) > 0.3 ? 1 : 0; L.rain = () => Env.st.rain ? 1 : 0; L.sun = sun; L.navi = navi; L.gain = 1.4; L.taxi = taxi; L.fuel = () => null; CK.setFare(Taxi.FARE); }
   return { init, tick, driver, navi, taxi, clock, warm: (k) => { try{ CK.warm(k); }catch(e){ console.warn("CarKit warm", k, e); } } };
 })();

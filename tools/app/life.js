@@ -1997,7 +1997,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     toast("運転を始めました。W か ↑ でアクセル、S か ↓ でブレーキ（止まって押し続けるとバック）、← → でハンドル、V で運転席の視点。止まってから F で降ります。", 8000); hudTick(true); }
   function driveTick(dt){ const K = Car.C; if(!drv || !K.active) return;
     const d = Math.hypot(K.x - drv.x, K.z - drv.z); if(d < 40) drv.km += d / 1000; drv.x = K.x; drv.z = K.z;   // 「道路に戻る」で動いた分は数えない
-    { const C = P.car, it = carOf(C.id), f = fuelOf(C); if(d < 40 && it){ C.fuel = Math.max(0, f.L - d / 1000 / it.eff); drv.L += d / 1000 / it.eff; } K.fuel = fuelOf(C).L / f.T;   // v337: 車内の燃料計
+    { const C = P.car, it = carOf(C.id), f = fuelOf(C); if(d < 40 && it){ C.fuel = Math.max(0, f.L - d / 1000 / it.eff); drv.L += d / 1000 / it.eff; } K.fuel = fuelOf(C).L / f.T;   // v338: 車内の燃料計
         // v283: ガソリンを使う
       if(C.fuel <= 0){ K.v *= Math.pow(0.35, dt || 0.016); if(!drvOut){ drvOut = true; toast("ガス欠です。車が止まります。止まったら F で降り、スマホの「車」からロードサービスを呼べます。", 7000); } }
       else if(C.fuel < f.T * 0.12 && !drvLow){ drvLow = true; const g = gsNearest(K.x, K.z); toast("ガソリンが残り少なくなりました（" + C.fuel.toFixed(1) + " L）。" + (g ? "近くのガソリンスタンド: " + g.n + "（約 " + Math.round(g.d) + " m）。止まって F で給油できます。" : ""), 6500); } }

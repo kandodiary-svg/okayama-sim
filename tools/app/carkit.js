@@ -1,4 +1,4 @@
-/* v337: 自家用車・タクシー・トラックの車内（CarKit）。運転する時・タクシーに乗る時・外から窓ごしに見る時で、同じ 1 つの形と位置を使う。
+/* v338: 自家用車・タクシー・トラックの車内（CarKit）。運転する時・タクシーに乗る時・外から窓ごしに見る時で、同じ 1 つの形と位置を使う。
    座標は車体と同じ: +x = 左（助手席側）、+z = 前、y = 地面から。長さは m。右ハンドルなので運転席は x < 0。
    車種ごとの室内の広さ・前後の席の間隔・部品の置き方は、各社が公表している室内寸法と室内の案内（どの部品がどこにあるか）を読んで決めた。
    形・色・模様はすべてここで描き起こした物で、実在の車の写真・ロゴ・車名・3D モデルは使っていない。
@@ -472,7 +472,7 @@ const CarKit = (() => {
       gate(B, panel(-0.100, by - 0.232, 0.648, 4), 0.046, 0.125); B.add(shifter("panel", {}), mtx(-0.106, by - 0.215, 0.648)); B.add(sub((s) => { s.box(DRK, 0.17, 0.055, 0.004, 0, 0, 0); s.rb(K(0x34363a, 11), 0.17, 0.010, 0.03, 0.003, 0, -0.030, 0.010); }), panel(0.030, by - 0.290, 0.662, -4));
       for (const s of [-1, 1]) vent(B, panel(s * 0.690, by - 0.055, 0.710, 4, -s * 6), 0.090, 0.058, { fr: K(0x3a3c3f, 11) }); glovebox(B, X, 0.42, by - 0.200, 0.709, 0.38, 0.15, 3); kneeR(B, X, -0.625, by - 0.135, 0.705, 4);
       // 料金の表示器（計器盤の上、真ん中より助手席寄り。後ろの席からも読める）
-      { const M = panel(-0.020, by + 0.066, 0.775, 6, 0); B.add(sub((s) => { s.rb(K(0x17181a, 11), 0.196, 0.082, 0.052, 0.008, 0, 0, -0.027); s.rb(BLK, 0.184, 0.062, 0.006, 0.003, 0, 0.007, 0.000); for (let i = 0; i < 5; i++) s.rb(K([0x2f7d4a, 0xb8362c, 0xc9c9c4, 0xc9c9c4, 0x3a62a0][i], 11), 0.028, 0.0095, 0.006, 0.002, -0.066 + i * 0.033, -0.0325, 0.001); s.rb(K(0x1f2123, 11), 0.05, 0.030, 0.04, 0.006, 0, -0.052, -0.024); }), M); (X.live = X.live || []).push({ id: "fare", M: M.clone().multiply(mtx(0, 0.007, 0.0034)), w: 0.178, h: 0.056 }); }
+      { const M = panel(-0.075, by + 0.066, 0.775, 6, 0); B.add(sub((s) => { s.rb(K(0x17181a, 11), 0.196, 0.082, 0.052, 0.008, 0, 0, -0.027); s.rb(BLK, 0.184, 0.062, 0.006, 0.003, 0, 0.007, 0.000); for (let i = 0; i < 5; i++) s.rb(K([0x2f7d4a, 0xb8362c, 0xc9c9c4, 0xc9c9c4, 0x3a62a0][i], 11), 0.028, 0.0095, 0.006, 0.002, -0.066 + i * 0.033, -0.0325, 0.001); s.rb(K(0x1f2123, 11), 0.05, 0.030, 0.04, 0.006, 0, -0.052, -0.024); }), M); (X.live = X.live || []).push({ id: "fare", M: M.clone().multiply(mtx(0, 0.007, 0.0034)), w: 0.178, h: 0.056 }); }
       // 窓の外に向いた「空車」の表示器（中からは裏が見える）
       { const M = mtx(0.430, by + 0.075, 0.850, -0.10, 0, 0); B.add(sub((s) => { s.rb(K(0x16171a, 11), 0.250, 0.088, 0.030, 0.007, 0, 0, 0); s.rb(BLK, 0.232, 0.070, 0.004, 0.002, 0, 0, 0.0145); s.box(K(0x2a2c2f, 11), 0.05, 0.035, 0.03, 0, -0.055, 0); for (let i = 0; i < 5; i++) s.box(DRK, 0.16, 0.003, 0.001, 0, -0.024 + i * 0.012, -0.0155); }), M); (X.live).push({ id: "super", M: M.clone().multiply(mtx(0, 0, 0.0168)), w: 0.224, h: 0.063 }); }
       // 乗務員証（後ろの席に向けて、助手席の前）
@@ -619,7 +619,7 @@ float cgOpen(vec3 p, vec3 d, float s){
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aC; attribute vec2 aT; attribute vec4 aL; varying vec4 cC; varying vec2 cT; varying vec3 cL; varying vec3 cP; varying vec3 cN; uniform mat4 uToCar;").replace("#include <begin_vertex>", "#include <begin_vertex>\n cC = vec4(aC.rgb / 255.0, aC.a); cT = aT; cL = aL.xyz; cP = (uToCar * vec4(position, 1.0)).xyz; cN = mat3(uToCar) * normal;");
       let f = sh.fragmentShader.replace("#include <common>", `#include <common>
 varying vec4 cC; varying vec2 cT; varying vec3 cL; varying vec3 cP; varying vec3 cN;
-uniform sampler2D uGr; uniform sampler2D uAt; uniform vec3 uEye; uniform vec3 uSun; uniform vec4 uNt; uniform vec4 uDome; uniform float uShBias; uniform float uAge;
+uniform sampler2D uGr; uniform sampler2D uAt; uniform vec3 uEye; uniform vec3 uSun; uniform vec4 uNt; uniform vec4 uDome; uniform float uShBias; uniform float uAge; uniform float uGain;
 ${GL_OPEN}`);
       for (const k of ["lights_phong_fragment", "lights_fragment_begin", "lights_fragment_maps", "lights_fragment_end", "aomap_fragment", "envmap_fragment", "specularmap_fragment", "normal_fragment_maps", "emissivemap_fragment"]) f = f.replace("#include <" + k + ">", "");
       f = f.replace("vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;", "vec3 outgoingLight = vec3(0.0);")
@@ -656,6 +656,7 @@ ${GL_OPEN}`);
     float sg = cgOpen(cP, uSun, 0.0) * smoothstep(0.004, 0.035, o1 + o2) * sh; amb += sun * sh * (0.05 + 0.10 * cL.z) * max(uSun.y, 0.0);   // 差し込んだ日光の照り返し
     amb += sun * (max(dot(N, uSun), 0.0) * sg * 0.92);
   #endif
+  amb = amb * uGain + mid * (uGain - 1.0) * 0.22;   // ゲームの画面の仕上げは暗い所が沈むので、そのぶん持ち上げる
   // 夜: 計器と画面の明かり、室内灯
   { vec3 d = uDome.xyz - cP; float l = length(d); amb += vec3(1.0, 0.93, 0.78) * uDome.w * (0.35 + 0.65 * max(dot(N, d / l), 0.0)) / (0.55 + l * l) * (0.25 + 0.75 * cL.z + o1); }
   { vec3 d = vec3(uNt.zw, 0.0) ; vec3 q = vec3(d.x, d.y, uEw.y) - cP; float l = length(q); amb += vec3(0.55, 0.72, 1.0) * uNt.x * 0.045 * max(dot(N, q / l), 0.0) / (0.10 + l * l); }
@@ -673,7 +674,7 @@ ${GL_OPEN}`);
   }
   /* ================= 動く表示 =================
      live: app が入れる今の値。clock 時刻の文字、night 夜の度合い、fuel 燃料（0〜1）、navi(g, w, h) 案内の地図を描く関数、taxi { state, fare, night } */
-  const live = { clock: () => "", night: () => 0, fuel: () => null, navi: null, taxi: () => null, sun: null, rain: () => 0, light: () => 0, dome: () => 0, temp: null };
+  const live = { clock: () => "", night: () => 0, fuel: () => null, navi: null, taxi: () => null, sun: null, rain: () => 0, light: () => 0, dome: () => 0, gain: 1, temp: null };
   const FONT = "'Hiragino Sans','Noto Sans JP',sans-serif";
   const T_ = (g, t, x, y, px, c, al, w) => { g.font = (w || "bold") + " " + px + "px " + FONT; g.fillStyle = c; g.textAlign = al || "center"; g.textBaseline = "middle"; g.fillText(t, x, y); };
   function dialBg(g, cx, cy, r, o) { const a0 = o.a0 === undefined ? 135 : o.a0, sw = o.sw || 270; const q = g.createRadialGradient(cx, cy, r * 0.1, cx, cy, r); q.addColorStop(0, o.in || "#1c2025"); q.addColorStop(1, o.out || "#090a0c"); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.strokeStyle = o.ring || "#8a9095"; g.lineWidth = r * 0.03; g.stroke();
@@ -716,10 +717,10 @@ ${GL_OPEN}`);
   const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _n3 = new THREE.Matrix3();
   function mount(name, S, P, o) {
     const q = geos(name, S, P), D = q.D, T = D.T, E = D.E, X = D.X, V4 = (a, b, c, d) => ({ value: new THREE.Vector4(a, b, c, d) }), mt = X.meter ? new THREE.Vector3().setFromMatrixPosition(X.meter.M) : new THREE.Vector3();
-    const sh = { uE0: V4(E.bx, E.by, E.tx, E.ty), uE1: V4(E.ry, E.z0, E.y0, E.zr1), uE2: V4(E.z1, E.y1, E.zr2, E.rear), uE3: V4(...E.w[0]), uE4: V4(...E.w[1]), uE5: V4(...E.w[2]), uEw: { value: new THREE.Vector3(E.bs, mt.z - 0.10, 0) }, uGr: { value: grain() }, uAt: { value: atlas() }, uEye: { value: new THREE.Vector3(0, 1.2, 0) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uNt: V4(0, 0.6, mt.x, mt.y), uDome: V4(0, E.ry - 0.06, X.zr1 - 0.3, 0), uShBias: { value: -0.002 }, uAge: { value: T.age ? 1 : 0 } };
+    const sh = { uE0: V4(E.bx, E.by, E.tx, E.ty), uE1: V4(E.ry, E.z0, E.y0, E.zr1), uE2: V4(E.z1, E.y1, E.zr2, E.rear), uE3: V4(...E.w[0]), uE4: V4(...E.w[1]), uE5: V4(...E.w[2]), uEw: { value: new THREE.Vector3(E.bs, mt.z - 0.10, 0) }, uGr: { value: grain() }, uAt: { value: atlas() }, uEye: { value: new THREE.Vector3(0, 1.2, 0) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uNt: V4(0, 0.6, mt.x, mt.y), uDome: V4(0, E.ry - 0.06, X.zr1 - 0.3, 0), uShBias: { value: -0.002 }, uGain: { value: live.gain || 1 }, uAge: { value: T.age ? 1 : 0 } };
     const group = new THREE.Group(), near = new THREE.Group(); group.name = "carInterior"; group.add(near); const mesh = (g, m, p) => { const r = new THREE.Mesh(g, m); r.name = "carInterior"; r.castShadow = false; r.receiveShadow = true; r.userData.noPBR = true; (p || group).add(r); return r; };
     const mat = material(E, sh), K_ = { group, name, T, D, near, shared: sh, dist: 0 }; const main = mesh(q.main, mat);
-    const sync = (camera) => { _m.copy(group.matrixWorld).invert(); sh.uEye.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_m); const L = live.sun; if (L) { _v.copy(L.position); if (L.target) _v.sub(L.target.position); sh.uSun.value.copy(_v.normalize()).transformDirection(_m); const c = L.shadow && L.shadow.camera; if (c) sh.uShBias.value = -4.5 / Math.max(10, c.far - c.near); } sh.uNt.value.x = live.night(); sh.uDome.value.w = K_.dome === undefined ? 0 : K_.dome; };
+    const sync = (camera) => { _m.copy(group.matrixWorld).invert(); sh.uEye.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_m); const L = live.sun; if (L) { _v.copy(L.position); if (L.target) _v.sub(L.target.position); sh.uSun.value.copy(_v.normalize()).transformDirection(_m); const c = L.shadow && L.shadow.camera; if (c) sh.uShBias.value = -4.5 / Math.max(10, c.far - c.near); } sh.uNt.value.x = live.night(); sh.uGain.value = live.gain; sh.uDome.value.w = K_.dome === undefined ? 0 : K_.dome; };
     main.onBeforeRender = (r, s, camera) => { sync(camera); const e = sh.uEye.value, d = Math.max(0, Math.hypot(Math.max(0, Math.abs(e.x) - 0.8), Math.max(0, e.y - 1.8), Math.max(0, Math.max(e.z - X.z0, X.z1 - e.z)))), n = q.main.userData.lod; K_.dist = d; q.main.drawRange.count = d < 2.2 ? n[3] : d < 6 ? n[2] : d < 14 ? n[1] : d < 60 ? n[0] : 0; near.visible = d < 9; };
     const moving = (g, M0, par) => { const m = material(E, sh); const h = new THREE.Group(); h.matrixAutoUpdate = false; h.matrix.copy(M0); h.matrixWorldNeedsUpdate = true; par.add(h); const r = mesh(g, m, h), U = m.userData.U.uToCar.value; r.onBeforeRender = (a, b, camera) => { sync(camera); r.updateMatrix(); U.multiplyMatrices(M0, r.matrix); }; return r; };
     const wheelM = moving(q.wheel, D.hubM, near), ped = {}; for (const k of ["gas", "brk"]) ped[k] = moving(q.ped[k], new THREE.Matrix4().makeTranslation(...D.ped[k].p), near);
