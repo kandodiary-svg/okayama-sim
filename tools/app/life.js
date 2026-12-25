@@ -1944,7 +1944,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function carHomeSpot(){ if(!door) return null;
     { const X = HOME_EXT[P.home], h = homeOf(P.home), lot = X && door.ext && extLot(h); if(lot && lot.full){ const q = EXT[X.m].park[0], p = L2W(lot, q.x, q.z), sp = { x:+p.x.toFixed(2), z:+p.z.toFixed(2), yaw:q.yaw + lot.th, h:P.home, ext:1 }; if(P.car) P.car.home = sp; return sp; } } if(P.car && P.car.home && P.car.home.h === P.home) return P.car.home; const sp = carSpot(door.x, door.z, door); if(sp){ sp.h = P.home; if(P.car) P.car.home = sp; } return sp; }
   function carMesh(){ carNorm(); const C = P && P.car; if(!C){ if(carG) carG.visible = false; return; } const it = carOf(C.id), at = C.at || carHomeSpot(); if(!it || !at){ if(carG) carG.visible = false; return; }
-    const key = C.id + C.col; if(!carG || carKey !== key){ if(carG && carG.parent) carG.parent.remove(carG); try { const hi = Veh.hi(it.v, { color:new THREE.Color(C.col) }), u = hi.userData, g = new THREE.Group(); g.add(u.body); for(const w of u.wheels || []) if(w.steer) g.add(w.steer); g.name = "lifeMyCar"; scene.add(g); carG = g; carKey = key; } catch(e){ carG = null; return; } }
+    const key = C.id + C.col; if(!carG || carKey !== key){ if(carG && carG.parent) carG.parent.remove(carG); if(carG && carG.userData.off) carG.userData.off(); try { const hi = Veh.hi(it.v, { color:new THREE.Color(C.col) }), u = hi.userData, g = new THREE.Group(); g.add(u.body); for(const w of u.wheels || []) if(w.steer) g.add(w.steer); g.name = "lifeMyCar"; g.userData.off = u.dispose; scene.add(g); carG = g; carKey = key; } catch(e){ carG = null; return; } }
     carG.position.set(at.x, Car.hAt(at.x, at.z), at.z); carG.rotation.y = at.yaw; carG.visible = mode !== "in" && !at.hide; }
   const carAt = () => { carNorm(); return P && P.car ? (P.car.at || carHomeSpot()) : null; };
   function nearCar(){ const w = Walk.where, a = carAt(); return !!(w && a && !Walk.life.busy && Math.hypot(w.x - a.x, w.z - a.z) < 3.6); }
@@ -2016,7 +2016,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     else { C.at = { x, z, yaw }; C.paid = road || shop ? 0 : S.clock; msg = road ? "道路の上に止めました。長く止めると駐車違反になります。家の駐車場か、お店・コインパーキングに止めましょう。" : shop ? "お店の駐車場に止めました。" : "コインパーキングに止めました（1 時間 200 円の目安。次に乗る時に払います）。"; }
     const km = drv.km, min = Math.max(1, Math.round((S.clock - drv.t0) / 60)), usedL = drv.L || 0; C.km = (C.km || 0) + km;   // v283: ガソリン代は給油の時に払う
     if(typeof Nav !== "undefined" && Nav.active) Nav.clear("user");
-    Car.stop(); Car.C.fuel = undefined; Car.setProfile("sedan"); Car.C.onDriverView = null; { const ui = document.getElementById("carui"); if(ui) ui.classList.remove("on"); }
+    Car.stop(); Car.C.fuel = undefined; const used = Car.rig(); Car.setProfile("sedan"); if(used && used.dispose) used.dispose(); Car.C.onDriverView = null; { const ui = document.getElementById("carui"); if(ui) ui.classList.remove("on"); }
     S.mode = "walk"; Walk.life.drive(false); Walk.life.teleport(pt.x, pt.z, yaw, pt.y);   // 車と同じ向きに立つ（後ろからの視点が車の中に入らない）
     mode = "out"; document.body.classList.remove("life-drive"); drv = null; { const p = el("life-prompt"); if(p){ p.hidden = true; p._lab = ""; } }
     if(km > 0.05){ statAdd2(-1, -Math.min(8, min / 8)); xpAdd(Math.min(30, 3 + Math.round(km * 3)), "運転"); if(!(P.mem || []).some(m => m.n === "自分の車で走った")) memAdd("自分の車で走った", km.toFixed(1) + " km"); }

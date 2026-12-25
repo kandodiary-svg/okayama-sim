@@ -1,6 +1,6 @@
 /* v338: 車の中の表示をゲームの状態とつなぐ（CarKit は形と絵、ここは時刻・地図・料金・乗っている人）。app.js の囲みの中で使う */
 const CarIn = (() => {
-  const CK = window.__CarKit; if(!CK) return { init(){}, tick(){}, warm(){} };
+  const CK = window.__CarKit; if(!CK) return { init(){}, tick(){}, hide(){}, warm(){} };
   const cl = (v, a, b) => Math.max(a, Math.min(b, v));
   const walkTaxi = () => typeof window.__TX !== "undefined" ? window.__TX : null;
   // いま地図の中心にする車: 徒歩で乗っているタクシーか、自分の車
@@ -30,13 +30,14 @@ const CarIn = (() => {
     const X = walkTaxi(); if(X && X.u && X.u.kit === kit){ if(X.R && (X.phase === "drive" || X.phase === "arrive")) return { state: X.phase === "arrive" ? "支払" : "賃走", fare: Taxi.meterFare(X.R), night: !!X.R.night }; return { state: X.phase === "choose" ? "賃走" : X.called ? "迎車" : "空車", fare: X.phase === "choose" ? Taxi.FARE.base : 0, night: false }; }
     const T = Taxi.T; if(!T.on) return { state: "空車", fare: 0, night: false };
     if(T.ride && (T.st === "ride" || T.st === "pay")) return { state: "賃走", fare: Taxi.meterFare(T.ride) + (T.ride.fee || 0), night: !!T.ride.night };
-    if(T.st === "pay") return { state: "支払", fare: T.paid || 0, night: false }; if(T.st === "pick") return { state: "迎車", fare: T.call ? T.call.fee || 0 : 0, night: false }; return { state: "空車", fare: 0, night: false }; }
+    if(T.st === "pay") return { state: "支払", fare: T.paid || 0, night: !!T.paidNight }; if(T.st === "pick") return { state: "迎車", fare: T.call ? T.call.fee || 0 : 0, night: false }; return { state: "空車", fare: 0, night: false }; }
 
   /* ---- 乗っている人: 外から見た時の自分の車の運転者と、営業中のタクシーのお客さん。運転席の視点では運転者は描かない ---- */
   let grpH = null, looks = new Map(); const _m = new THREE.Matrix4(), _l = new THREE.Matrix4(), tint = [1, 1, 1, 1];
   const put = (car, ci, x, y, z, walk, seed) => { _l.makeTranslation(x, y, z); _m.multiplyMatrices(car, _l); HumanKit.tintOf(seed, tint, ci); grpH.add(ci, _m, 0, walk, seed, tint, null, 0); };
+  function hide(){ if(grpH && grpH._on){ grpH.hide(); grpH._on = false; } }
   function tick(own, parent){   // own = 自分の車の userData（carInterior のある物だけ）、parent = 車体の付いている組
-    const kit = own && own.kit, C = Car.C, show = kit && C.active && HumanKit.ok && parent.visible; if(!show){ if(grpH && grpH._on){ grpH.hide(); grpH._on = false; } return; }
+    const kit = own && own.kit, C = Car.C, show = kit && C.active && HumanKit.ok && parent.visible; if(!show){ hide(); return; }
     if(!grpH) grpH = HumanKit.group(5, { capNear: 5, hq: true, shadow: false }); grpH._on = true; grpH.begin(); const body = own.body; body.updateWorldMatrix(true, false); const T = kit.T, M = body.matrixWorld;
     if(C.view !== "driver"){ const p = driver(kit.name); if(p) put(M, p.ci, p.x, p.floor, p.z, p.walk, 3.7); }
     const R = Taxi.T.on && kit.name === "taxi" && Taxi.T.st === "ride" && Taxi.T.ride; if(R){ const H = T.R1; for(let i = 0; i < Math.min(3, R.n || 1); i++){ const sd = Math.round((R.t0 || 0) * 10) % 997 + i * 7.3, ci = HumanKit.pickChar(sd, i === 0 ? { tag: R.tour ? "young" : "suit" } : null); put(M, ci, [H[0], -H[0], 0][i], H[1] - 0.79, H[2], -1, sd); } }
@@ -49,5 +50,5 @@ const CarIn = (() => {
 
   function init(){
     const L = CK.live; L.clock = clock; L.night = () => Env.NIGHT_U.value || 0; L.light = () => (Env.NIGHT_U.value || 0) > 0.3 ? 1 : 0; L.rain = () => Env.st.rain ? 1 : 0; L.sun = sun; L.navi = navi; L.gain = 1.4; L.taxi = taxi; L.fuel = () => null; CK.setFare(Taxi.FARE); }
-  return { init, tick, driver, navi, taxi, clock, warm: (k) => { try{ CK.warm(k); }catch(e){ console.warn("CarKit warm", k, e); } } };
+  return { init, tick, hide, driver, navi, taxi, clock, warm: (k) => { try{ CK.warm(k); }catch(e){ console.warn("CarKit warm", k, e); } } };
 })();
