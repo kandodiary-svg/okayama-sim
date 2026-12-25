@@ -3694,6 +3694,10 @@
 "ここで降ります": "Get off here",
 "次で降ります": "Get off at the next stop",
 "まもなく発車": "Departing soon",
+"バスが来ています": "Your bus is here",
+"次の行き方を調べます": "Looking for the next way",
+"発車しました": "It has left",
+"電車が来ています": "Your train is here",
 "到着しています": "Arrived at the stop",
 "道が見つかりません": "No path found",
 "行き方が見つかりませんでした。": "No route found.",
@@ -4054,6 +4058,38 @@
 [
 "^(\\d+)時間(\\d+)分・(\\d+:\\d+) 着$",
 "$1 h $2 min · arrive $3"
+],
+[
+"^中の扉から乗ってください・発車まで(\\d+)秒$",
+"Board at the middle door · leaves in $1 s"
+],
+[
+"^中の扉から乗ってください・発車まで(\\d+)分$",
+"Board at the middle door · leaves in $1 min"
+],
+[
+"^中の扉から乗ってください・まもなく発車$",
+"Board at the middle door · leaving soon"
+],
+[
+"^開いている扉から乗ってください・発車まで(\\d+)秒$",
+"Board at an open door · leaves in $1 s"
+],
+[
+"^開いている扉から乗ってください・発車まで(\\d+)分$",
+"Board at an open door · leaves in $1 min"
+],
+[
+"^開いている扉から乗ってください・まもなく発車$",
+"Board at an open door · leaving soon"
+],
+[
+"^(.+)行きが来ています。中の扉から乗ってください。$",
+"The bus for $1 is here. Board at the middle door."
+],
+[
+"^(.+)行きが来ています。開いている扉から乗ってください。$",
+"The service for $1 is here. Board at an open door."
 ],
 [
 "^ここで待ちます: (.+?)(?: ([\\d・]+)番のりば)?$",
