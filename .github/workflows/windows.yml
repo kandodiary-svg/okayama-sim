@@ -1,0 +1,186 @@
+# Windows 版: 検証 → 作成 → 動作の試験 → GitHub Releases への登録 → ダウンロードのリンクの更新
+#   新しい版を出す時: desktop/package.json の version を上げて main に入れるだけ（その版がまだ無ければ、試験に合格した物が公開される）
+#   くわしくは docs/RELEASE.md。有料のサービスは使っていない（公開リポジトリの GitHub Actions と Releases は無料）
+name: Windows 版
+
+on:
+  push:
+    branches: [main, 'claude/windows-*']
+    paths-ignore: ['**/*.md', 'data/windows/**']
+  pull_request:
+    paths-ignore: ['**/*.md', 'data/windows/**']
+  workflow_dispatch:
+    inputs:
+      itch:
+        description: 'itch.io にも送る（あらかじめ BUTLER_API_KEY と ITCH_TARGET の設定が必要）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  NODE: '26.15.1'
+
+jobs:
+  check:
+    name: コードの検証
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE }}' }
+      - name: 組み立てたページが、元のファイルと合っているか
+        run: |
+          node tools/work/mkthree.js --check
+          bash tools/work/mkx.sh
+          git diff --stat --exit-code -- okaden.js i18n_en.js index.html play.html
+      - name: 書き方の検査
+        run: |
+          for f in okaden.js i18n_en.js desktop/src/*.js desktop/scripts/*.js desktop/test/*.js desktop/ui/*.js desktop/*.js; do node --check "$f"; done
+          for f in $(git ls-files 'data/*.json' 'data/models/**/*.json' 'desktop/package*.json'); do node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$f" || exit 1; done
+      - name: アプリを開かずにできる試験
+        run: node --test desktop/test/store.test.js desktop/test/unit.test.js
+      - name: 運転・乗り降り・歩きの計算の試験（前からある、画面を開かない物）
+        run: for t in rail_guard_test service_integration_test tram_integration_test tram_timetable_test walk_boarding_grid_test walk_gait_test walk_jr_doors_test; do node "tools/tests/$t.js" > /tmp/t.log 2>&1 || { tail -30 /tmp/t.log; exit 1; }; echo "$t 合格"; done
+      - name: 公開する版かどうか
+        id: v
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          V=$(node -p 'require("./desktop/package.json").version'); echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" = refs/heads/main ] && ! gh release view "v$V" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "release=true" >> "$GITHUB_OUTPUT"; echo "v$V を公開します"; else echo "release=false" >> "$GITHUB_OUTPUT"; echo "v$V の公開はしません"; fi
+
+  build:
+    name: 作成と導入の試験
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env: { OKASIM_ARGS: '--enable-unsafe-swiftshader' }   # この機械には絵を描く部品が無いので、CPU で描く
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE }}', cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - name: 道具を入れる
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: インストーラーとポータブル版を作る
+        id: dist
+        working-directory: desktop
+        env: { ELECTRON_BUILDER_COMPRESSION_LEVEL: '3', CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        run: node scripts/ci.js scripts/dist.js
+      - name: インストール → 起動・設定・セーブ・再起動 → 上書き → 削除
+        working-directory: desktop
+        run: node scripts/ci.js test/install.js dist
+      - name: ポータブル版を展開して起動
+        if: ${{ !cancelled() && steps.dist.outcome == 'success' }}
+        working-directory: desktop
+        run: node scripts/ci.js test/portable.js dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.check.outputs.release == 'true' || inputs.itch
+        with:
+          name: dist
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.zip
+            desktop/dist/*.blockmap
+            desktop/dist/latest.yml
+            desktop/dist/SHA256SUMS.txt
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+
+  play:
+    name: 遊ぶ試験（${{ matrix.mode }}）
+    needs: check
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { mode: [tram, walk, car, bus, jr, shinkansen, heli, life, models] }
+    env:
+      OKASIM_ARGS: '--enable-unsafe-swiftshader --force-device-scale-factor=0.5'   # この機械には絵を描く部品が無いので、CPU で描く。1 コマに何秒もかかるので、細かさは半分・画質は低で、動きを確かめる
+      OKASIM_GFX: low
+      OKASIM_MODES: '${{ matrix.mode }}'
+      OKASIM_SLOW: '4'
+      OKASIM_THIN: '1'   # 街を描く回数を減らし、動きの計算は毎コマ進める（desktop/test/driver.js の thin）
+      OKASIM_LIMIT: '2400'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ env.NODE }}', cache: npm, cache-dependency-path: desktop/package-lock.json }
+      - name: 道具を入れる
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: アプリを作る（配布の形にまとめる前まで）
+        working-directory: desktop
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        run: node scripts/ci.js scripts/dist.js --arch x64 --dir
+      - name: 街を開いて遊ぶ
+        working-directory: desktop
+        env: { OKASIM_EXE: '${{ github.workspace }}\desktop\dist\win-unpacked\OkayamaSimulator.exe', OKASIM_OUT: '${{ github.workspace }}\desktop\dist\play' }
+        run: node scripts/ci.js --test test/${{ matrix.mode == 'models' && 'models' || 'play' }}.test.js
+      - name: 試験の画面と記録を残す
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'play-${{ matrix.mode }}', path: desktop/dist/play, retention-days: 14, if-no-files-found: ignore }
+
+  release:
+    name: GitHub Releases への登録とリンクの更新
+    needs: [check, build, play]
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, sparse-checkout: "docs\ndesktop\ndata/windows" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: dist, path: dist }
+      - name: 登録する（全部そろってから公開に切り替える）
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          node desktop/scripts/release-notes.js "$VERSION" dist > notes.md
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "岡山シミュレーター Windows 版 $VERSION" --notes-file notes.md dist/*.exe dist/*.zip dist/*.blockmap dist/latest.yml dist/SHA256SUMS.txt
+          gh release edit "v$VERSION" --draft=false --latest
+      - name: ダウンロードのリンクを更新する
+        run: |
+          node desktop/scripts/release-link.js "$VERSION" dist data/windows/latest.json
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/windows/latest.json; git diff --cached --quiet && exit 0
+          git commit -m "Windows 版 $VERSION のダウンロードのリンクに更新"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 10; done; exit 1
+
+  itch:
+    name: itch.io へ送る
+    needs: [check, build]
+    if: inputs.itch
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: dist, path: dist }
+      - name: butler で送る
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          [ -n "$BUTLER_API_KEY" ] && [ -n "$ITCH_TARGET" ] || { echo '::error::BUTLER_API_KEY（Secrets）と ITCH_TARGET（Variables。例: name/okayama-sim）を設定してください（docs/RELEASE.md）'; exit 1; }
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default && unzip -q butler.zip -d butler && chmod +x butler/butler
+          unzip -q "dist/OkayamaSimulator-$VERSION-x64-portable.zip" -d itch
+          ./butler/butler push "itch/OkayamaSimulator-$VERSION-x64-portable" "$ITCH_TARGET:windows" --userversion "$VERSION"

@@ -131,12 +131,12 @@ const Life = (() => {
     const period = realPeriod(), track = period === "evening" || period === "night" ? "audio/life/evening-regional-city.mp3" : "audio/life/cozy-game-loop.mp3";
     if(track !== bgmTrack){ if(bgm){ bgm.pause(); bgm.removeAttribute("src"); bgm.load(); } bgm = null; bgmTrack = track; bgmFailed = false; }
     if(bgmBlocked || bgmFailed) return;
-    if(!bgm){ bgm = new Audio(track); bgm.loop = true; bgm.preload = "none"; bgm.volume = 0.12;
+    if(!bgm){ bgm = new Audio(track); bgm.loop = true; bgm.preload = "none"; bgm.volume = 0.12 * VOL.k("bgm");
       const current = bgm; bgm.addEventListener("error", () => { if(bgm === current){ bgmFailed = true; console.warn("life BGM unavailable"); } }); }
     if(!bgm.paused) return;
     bgmPending = true; Promise.resolve(bgm.play()).then(() => { if(!bgmEnabled || !Prefs.soundOn || document.hidden || sleeping) bgm.pause(); }, () => { bgmBlocked = true; }).finally(() => { bgmPending = false; });
   }
-  function bgmInit(){ const retry = () => bgmTick(true); document.addEventListener("pointerdown", retry, true); document.addEventListener("keydown", retry, true);
+  function bgmInit(){ VOL.on(() => { if(bgm) bgm.volume = 0.12 * VOL.k("bgm"); }); const retry = () => bgmTick(true); document.addEventListener("pointerdown", retry, true); document.addEventListener("keydown", retry, true);
     document.addEventListener("visibilitychange", () => bgmTick(false)); addEventListener("pagehide", () => { if(bgm) bgm.pause(); }); }
   function toggleBgm(){ bgmEnabled = !bgmEnabled; try { localStorage.setItem(BGM_KEY,bgmEnabled?"on":"off"); } catch(e){} bgmTick(true); }
   /* ---------- 家の候補（物件は架空。町の代表点 cx,cz は data/poi.json） ---------- */
@@ -1161,7 +1161,8 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function glb(name, opts){
     const baked = !!(opts && opts.baked), key = name + (baked ? ":b" : "");
     if(GLB.has(key)) return GLB.get(key);
-    const pr = fetch("data/life/" + name + ".glb" + (opts && opts.v ? "?v=" + opts.v : "")).then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(async (buf) => {
+    const pr = ModelKit.file(name).then(mk => mk || own()); GLB.set(key, pr); return pr;   // v323: model.json の replace.file で差し替えられる（ModelKit）
+    function own(){ return fetch("data/life/" + name + ".glb" + (opts && opts.v ? "?v=" + opts.v : "")).then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(async (buf) => {
       const dv = new DataView(buf); if(dv.getUint32(0, true) !== 0x46546c67) throw new Error("not glb");
       const jl = dv.getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
       const binOff = 20 + jl + 8, bin = (bv) => { const v = J.bufferViews[bv]; return { off:binOff + (v.byteOffset || 0), len:v.byteLength, stride:v.byteStride || 0 }; };
@@ -1210,8 +1211,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
         (n.children || []).forEach(c => node(c, o)); parent.add(o); };
       (J.scenes[J.scene || 0].nodes || []).forEach(i => node(i, root));
       return root;
-    }).catch(e => { console.warn("life glb", name, e); return null; });
-    GLB.set(key, pr); return pr;
+    }).catch(e => { console.warn("life glb", name, e); return null; }); }
   }
   // 読めたら置く（読み終わる前に店を出ても大丈夫なように、置き先の箱へ足す）
   function putGLB(g, name, x, y, z, ry, s){ glb(name).then(src => { if(!src) return; const o = src.clone(true); o.position.set(x, y, z); o.rotation.y = ry || 0; if(s) o.scale.setScalar(s); g.add(o); }); }
@@ -1600,7 +1600,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(J.staff) pl.staff = J.staff.map((s, i) => ({ x:s[0], z:s[1], yaw:s[2], seed:3100 + i, sex:"f" }));
     g.traverse(o => { if(o.isMesh) o.userData.out = false; }); }
   function evDing(){ try { if(typeof Prefs !== "undefined" && !Prefs.soundOn) return; audioC = audioC || new (window.AudioContext || window.webkitAudioContext)(); const t = audioC.currentTime, o = audioC.createOscillator(), g = audioC.createGain(); o.type = "sine"; o.frequency.value = 1046;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.4); o.connect(g); g.connect(audioC.destination); o.start(t); o.stop(t + 1.5); } catch(e){} }
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.4); o.connect(g); g.connect(VOL.out(audioC)); o.start(t); o.stop(t + 1.5); } catch(e){} }
   function mzLoad(H0, zone){ const M = mansionOf(H0); return bakedLoad("m_" + zone + (M.lux ? "_l" : "_s")).then(r => r ? { r, M } : null); }
   function mzBuild(zone, r, M){ const id = "m_" + zone + (M.lux ? "_l" : "_s"), pl = bakedPlace(id, r); pl.kind = "m" + zone; pl.name = zone === "lobby" ? M.name : M.name + " " + M.fl + " 階"; mzParts(pl, r.J, M); return pl; }
   function mzSwap(){ const pl0 = place; if(!pl0) return; if(staffC) staffC.commit(0); if(walkC) walkC.commit(0); if(pl0.g.parent) pl0.g.parent.remove(pl0.g); place = null; }
@@ -1633,7 +1633,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
     if(kk === "ride"){ if(ev.ride) return; ev.want = 0; ev.ride = { t:0, from:pl.fl, to:pl.mz === "lobby" ? M.fl : 1, go:false }; const zone = pl.mz === "lobby" ? "corr" : "lobby"; ev.ride.next = mzLoad(homeOf(P.home), zone); beep(); return; }
   }
   function beep(){ try { if(typeof Prefs !== "undefined" && !Prefs.soundOn) return; audioC = audioC || new (window.AudioContext || window.webkitAudioContext)(); const t = audioC.currentTime, o = audioC.createOscillator(), g = audioC.createGain(); o.type = "square"; o.frequency.value = 2000;
-      g.gain.setValueAtTime(0.03, t); g.gain.setValueAtTime(0, t + 0.12); o.connect(g); g.connect(audioC.destination); o.start(t); o.stop(t + 0.15); } catch(e){} }
+      g.gain.setValueAtTime(0.03, t); g.gain.setValueAtTime(0, t + 0.12); o.connect(g); g.connect(VOL.out(audioC)); o.start(t); o.stop(t + 0.15); } catch(e){} }
   // 毎こま: 扉の開け閉め・自動ドア・乗ってからの移動
   function mzTick(dt){ const pl = place; if(!pl || !pl.mz) return; const ev = pl.ev, E = ev.E;
     const inCar = Math.abs(IN.x - E.in[0]) < 0.9 && (E.f > 0 ? IN.z < E.z - 0.05 : IN.z > E.z + 0.05);
@@ -2374,7 +2374,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function logMoney(where, amt, what){ P.log = P.log || []; P.log.push({ d:P.day + Math.floor(S.clock / 86400), t:Math.round(((S.clock % 86400) + 86400) % 86400), w:where, a:amt, x:what }); if(P.log.length > 60) P.log.splice(0, P.log.length - 60); }
   let audioC = null;
   function chime(){ try { if(typeof Prefs !== "undefined" && !Prefs.soundOn) return; audioC = audioC || new (window.AudioContext || window.webkitAudioContext)(); const t = audioC.currentTime;
-    [[784, 0], [659, 0.32]].forEach(([f, d]) => { const o = audioC.createOscillator(), g = audioC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.08, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0008, t + d + 0.9); o.connect(g).connect(audioC.destination); o.start(t + d); o.stop(t + d + 1); }); } catch(e){} }
+    [[784, 0], [659, 0.32]].forEach(([f, d]) => { const o = audioC.createOscillator(), g = audioC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.08, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0008, t + d + 0.9); o.connect(g).connect(VOL.out(audioC)); o.start(t + d); o.stop(t + d + 1); }); } catch(e){} }
 
   /* ---------- 空腹・体力（0〜100）。起きている間に減り、食べる・飲む・寝ると戻る ---------- */
   function statInit(){ P.inv = P.inv || []; P.st = P.st || { full:70, en:90 }; if(P.st.mood == null) P.st.mood = 70; if(P.st.clean == null) P.st.clean = 80; P.stock = P.stock || { tp:5, det:10, bag:10 }; P.wst = P.wst || 0; }
