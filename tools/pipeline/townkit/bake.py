@@ -191,10 +191,20 @@ def pack(L, W, pad):
         if x + w > W: x, y, h = 0, y + h, 0
         t['xy'] = (x + pad, y + pad); x += w; h = max(h, hh)
     return max(64, -(-(y + h) // 64) * 64)
+def bedding():
+    """花壇（自作）: 石の縁 3.2 × 1.5m・幅 0.13・高さ 0.17（傾いた地面のために 0.2m 下まで）と、土の面。縁の絵は素材の stone-granite-flamed-slab（CC0）の 1 段分"""
+    K = Image.open(HERE + '/src_kerb.png').convert('RGB'); L, D, w, h, g = 1.6, .75, .13, .17, .2; st = Image.new('RGB', (640, 74)); [st.paste(K.resize((160, 74)), (x, 0)) for x in range(0, 640, 160)]
+    R = np.random.RandomState(7); a = sum(np.kron(R.rand(140 // k + 1, 300 // k + 1), np.ones((k, k)))[:140, :300] * v for k, v in ((1, .3), (2, .3), (4, .25), (10, .15))); so = Image.fromarray(np.clip(np.array([84, 62, 44]) * (.55 + .9 * a[..., None]), 0, 255).astype(np.uint8))
+    ms, mg = [{'kind': 'o', 'im': i, 'glow': 0} for i in (st, so)]; out = []
+    def face(m, q, n, uv): out.extend([(m, l, np.array(q, float), np.tile(np.array(n, float), (4, 1)), np.array(uv, float), np.array([0, 1, 2, 0, 2, 3])) for l in ('hi', 'lo')])
+    for ax, s, A, B in ((0, 1, L, D), (0, -1, L, D), (1, 1, D, L), (1, -1, D, L)):   # A: 辺の半分の長さ、B: 真ん中から外の面まで
+        p = lambda u, y, d: [u, y, d * s] if ax == 0 else [d * s, y, u]; nn = lambda v: [0, 0, v * s] if ax == 0 else [v * s, 0, 0]; e = A / L; t = h / (h + g)
+        face(ms, [p(-A, -g, B), p(A, -g, B), p(A, h, B), p(-A, h, B)], nn(1), [[0, 1], [e, 1], [e, 0], [0, 0]]); face(ms, [p(-A, h, B), p(A, h, B), p(A - w, h, B - w), p(-A + w, h, B - w)], [0, 1, 0], [[0, 0], [e, 0], [e, .35], [0, .35]]); face(ms, [p(-A + w, .1, B - w), p(A - w, .1, B - w), p(A - w, h, B - w), p(-A + w, h, B - w)], nn(-1), [[0, .2], [e, .2], [e, 0], [0, 0]])
+    x, z = L - w + .01, D - w + .01; face(mg, [[-x, .12, z], [x, .12, z], [x, .12, -z], [-x, .12, -z]], [0, 1, 0], [[0, 1], [1, 1], [1, 0], [0, 0]]); return ('（自作の花壇）', 'A', [('bdf', out, np.array([3.2, .17, 1.5]), (26, 26, 26))])
 def main():
     jobs = [r for r in spec.rows() if r[2] and (not ONLY or r[0] in ONLY)]; jobs.sort(key=lambda r: -os.path.getsize(f'{SRC}/models/{r[0]}/{r[0]}.glb'))
     with mp.Pool(4) as P: res = P.map(cached, jobs, 1)
-    ART = art()
+    ART = art(); res.append(bedding())
     for pk in 'ABC':
         K = sorted([r for r in res if r[1] == pk]); tiles = {}; parts = []; B = bytearray(); items = {}
         def tid(m):
@@ -231,7 +241,7 @@ def main():
                     for key, a in F: rec[key] = len(B); B.extend(a.tobytes()); B.extend(b'\0' * (-len(B) % 4))
                     items[name].setdefault(k, {})[lod] = rec
         import zlib, glob; [os.remove(f) for f in glob.glob(f'{OUT}/{pk.lower()}_[ocgtu]*') if os.path.basename(f)[2] not in size]; open(f'{OUT}/{pk.lower()}.bin', 'wb').write(B); open(f'{OUT}/{pk.lower()}.bin.z', 'wb').write(zlib.compress(bytes(B), 9));   # 公開するのは .z（ブラウザーの DecompressionStream で開く）。.bin は確かめ用
-        json.dump({'license': 'CC0-1.0 (3d.freegameui.net)', 'src': [r[0] for r in K], 'rect': rect, 'items': items}, open(f'{OUT}/{pk.lower()}.json', 'w'), separators=(',', ':'))
+        json.dump({'license': 'CC0-1.0 (3d.freegameui.net)', 'src': [r[0] for r in K if r[0][0] != '（'], 'rect': rect, 'items': items}, open(f'{OUT}/{pk.lower()}.json', 'w'), separators=(',', ':'))
         SZ = sorted(((sum(r['n'] * 16 + r['ni'] * 2 for k in 'ocgtu' for r in v.get(k, {}).values()) // 1024, n) for n, v in items.items()), reverse=True); print('重い順 KB', SZ[:40])
         print(pk, 'bin', len(B) // 1024, 'KB', len(items), '物')
         for slug, _, out in K:
