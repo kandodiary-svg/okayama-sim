@@ -2166,8 +2166,6 @@ const Planters = (() => {
   return { build, inPlaza };
 })();
 const V48T = window.__v48t = { trees: 0, fgv: 0, ntree: 0 };   // 試験用: 木・外壁の補正にかかった時間（ms）
-/* 季節は今の日本の日付で決める（岡山で生活のカレンダーと同じ）。?month=7.5 で試せる。mon = 月 + 日/31、M(a, b) = 月 a から b まで（年をまたいでよい） */
-const Season = (() => { const jd = new Date(Date.now() + 324e5), q = /[?&]month=([\d.]+)/.exec(location.search), mon = q ? Math.max(1, Math.min(12.99, +q[1] || 1)) : jd.getUTCMonth() + 1 + (jd.getUTCDate() - 1) / 31; return { mon, M: (a, b) => a <= b ? mon >= a && mon < b : mon >= a || mon < b }; })();
 const Trees = (() => {
   const active = true;
   let D = null, Dp = null, tex = null, leafM = null, barkM = null, depthM = null, twTex = null, twigM = null, twigD = null;
@@ -2316,9 +2314,10 @@ const Trees = (() => {
       const bark = [0.34, 0.29, 0.24], top = cBase + ry * 0.7;
       tube([0, 0, 0], [0, top, 0], 0.26, 0.12, bark);
       const nb = 4 + Math.floor(r() * 2);
-      for(let i = 0; i < nb; i++){ const a = r() * 6.283, y0 = cBase * (0.85 + r() * 0.2), L = R0 * (0.45 + r() * 0.35);
+      if(!bare) for(let i = 0; i < nb; i++){ const a = r() * 6.283, y0 = cBase * (0.85 + r() * 0.2), L = R0 * (0.45 + r() * 0.35);
         tube([0, y0, 0], [Math.cos(a) * L, y0 + ry * (0.5 + r() * 0.5), Math.sin(a) * L], 0.11, 0.04, [0.37, 0.32, 0.26]); }
-    } else {
+    } else if(bare) tube([0, 0, 0], [0, 1.2, 0], 0.15, 0.13, [0.33, 0.29, 0.23]);
+    else {
       for(let i = 0; i < 3; i++){ const a = r() * 6.283; tube([0, 0, 0], [Math.cos(a) * 0.8, 2.6, Math.sin(a) * 0.8], 0.10, 0.05, [0.33, 0.29, 0.23]); }
     }
     const trunk = new THREE.BufferGeometry();
@@ -2359,7 +2358,7 @@ const Trees = (() => {
     const tint = TINT[sp] ? TINT[sp].slice() : [0.88 + r() * 0.12, 0.94 + r() * 0.08, 0.80 + r() * 0.1], b = 0.88 + r() * 0.2;
     // 樹冠の縦の伸び: 形の基準の樹冠の高さ（ry×2）と、実際の樹冠（樹高 −下端）の比
     const fit = clearRoad(x, z, R, h, shape), fall = FALL[sp];
-    if(fall && AUT) for(let i = 0; i < 3; i++) tint[i] *= 1 + (fall[i] - 1) * (0.6 + r() * 0.4);
+    if(fall && AUT) for(let i = 0; i < 3; i++) tint[i] *= 1 + (fall[i] - 1) * (0.6 + ((t[0] * 7 + t[1] * 13) & 31) / 78);
     if(fall && BARE) tint[0] = tint[1] = tint[2] = 1;
     return { bare: !!fall && BARE, x, y: y - 0.05, z, rot: r() * 6.283, sy: h / H0, sxz: R / R0, shape, k: Math.floor(r() * 3), col: [tint[0] * b, tint[1] * b, tint[2] * b], fit };
   }
@@ -2391,7 +2390,7 @@ const Trees = (() => {
     Rp = Math.max(Rp, Math.min(R, 0.7));
     return { ux, uz, Rp, Ra: Math.min(R * 1.12, R + 0.6), c, all: onRoad || h < 6 };   // all: 低い木は幹ごと歩道側へ寄せる
   }
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color(), _ax = new THREE.Vector3(0, 1, 0);
+  const _m = new THREE.Matrix4(), _sh = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color(), _ax = new THREE.Vector3(0, 1, 0);
   // タイル 1 枚ぶんの木を world に足す（Stream が veg@タイル を読んだ時。外した時は Stream がまとめて外す）
   function addTile(tk){
     if(!active || !D || !D.tiles[tk]) return; const _t0 = performance.now(); try { addTile1(tk); } finally { V48T.trees += performance.now() - _t0; }
@@ -2409,7 +2408,12 @@ const Trees = (() => {
       for(const part of ["crown", "trunk"]){
         const g = new THREE.BufferGeometry(); for(const a in V[part].attributes) g.setAttribute(a, V[part].attributes[a]); g.boundingSphere = bs;   // 形の配列は共有（GPU にも 1 回）。範囲だけタイルごと
         const m = new THREE.InstancedMesh(g, part === "crown" ? (bare ? twigM : leafM) : barkM, arr.length);
-        arr.forEach((p, i) => { const f = part === "crown" ? p.fit : null;
+        arr.forEach((p, i) => { const f = part === "crown" ? p.fit : null, sq = bare && p.fit && !p.fit.all ? p.fit : null;
+          if(sq){   // 冬の枝は幹とつながっているので、横へずらさない。車道側の幅に合わせて左右とも細くし、足りない分だけ木ごと少し傾ける
+            const lim = sq.c + sq.Rp, Rx = Math.max(lim, sq.Rp * 0.6), kx = (lim - Rx) / (0.62 * H0 * p.sy); _p.set(p.x, p.y, p.z);
+            if(f){ _q.setFromAxisAngle(_ax, Math.atan2(-sq.uz, sq.ux)); _s.set(Rx / R0, p.sy, sq.Ra / R0); } else { _q.setFromAxisAngle(_ax, p.rot); _s.set(p.sxz, p.sy, p.sxz); }
+            _m.compose(_p, _q, _s); _sh.set(1, kx * sq.ux, 0, -kx * sq.ux * p.y, 0, 1, 0, 0, 0, kx * sq.uz, 1, -kx * sq.uz * p.y, 0, 0, 0, 1); _m.premultiply(_sh); m.setMatrixAt(i, _m);
+            if(f) m.setColorAt(i, _c.setRGB(p.col[0], p.col[1], p.col[2])); return; }
           if(f){ _q.setFromAxisAngle(_ax, Math.atan2(-f.uz, f.ux)); _s.set(f.Rp / R0, p.sy, f.Ra / R0); _p.set(p.x + f.ux * f.c, p.y, p.z + f.uz * f.c); }   // ローカル x を車道の向きへ
           else { const g = p.fit && p.fit.all ? p.fit : null; _q.setFromAxisAngle(_ax, p.rot); _s.set(p.sxz, p.sy, p.sxz); _p.set(p.x + (g ? g.ux * g.c : 0), p.y, p.z + (g ? g.uz * g.c : 0)); }
           _m.compose(_p, _q, _s); m.setMatrixAt(i, _m);

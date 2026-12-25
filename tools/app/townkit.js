@@ -1,3 +1,5 @@
+/* 季節は今の日本の日付で決める（岡山で生活のカレンダーと同じ）。?month=7.5 で試せる。mon = 月 + 日/31、M(a, b) = 月 a から b まで（年をまたいでよい） 。TownKit と Trees が使う（このファイルは app.js の先頭近くに入るので、ここに置く） */
+const Season = (() => { const jd = new Date(Date.now() + 324e5), q = /[?&]month=([\d.]+)/.exec(location.search), mon = q ? Math.max(1, Math.min(12.99, +q[1] || 1)) : jd.getUTCMonth() + 1 + (jd.getUTCDate() - 1) / 31; return { mon, M: (a, b) => a <= b ? mon >= a && mon < b : mon >= a || mon < b }; })();
 /* ---------------- 街の物を大量に置く（TownKit） ----------------
    集めた無料の 3D モデル 189 点（3d.freegameui.net・CC0）を、街じゅうに置く。形は data/tk（tools/pipeline/townkit/ の spec.py・bake.py・sites.py）。
    ・道: 歩道の車道側・建物側と、歩道の無い道の端。128m の区画（R 128）ごとに、近づいた時に車線・路面の区分・横断歩道から場所を決める（乱数は場所で決まるので毎回同じ）
