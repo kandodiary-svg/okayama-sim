@@ -54,7 +54,8 @@ def cluster(P, N, U, I, cell, dense=30):
 def boxify(P, N, U, I):
     """角を丸めた箱のような細かいまとまり（12 面より多い）を、同じ大きさの箱 12 面に置きかえる"""
     C = comps(P, I); lo, hi = boxes(P, I, C); T = I.reshape(-1, 3); e = hi - lo; A = 2 * (e[:, 0] * e[:, 1] + e[:, 1] * e[:, 2] + e[:, 0] * e[:, 2]); X = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); a = np.linalg.norm(X, axis=1) / 2; S = np.bincount(C, a); cnt = np.bincount(C)
-    ok = (cnt > 16) & (S > .72 * A) & (S < 1.35 * A); d1, d2 = U[T[:, 1]] - U[T[:, 0]], U[T[:, 2]] - U[T[:, 0]]; ua = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2; den = np.sqrt(np.bincount(C, ua) / np.maximum(S, 1e-9)); PP, NN, UU, II = [P], [N], [U], [T[~ok[C]].ravel()]; n = len(P)
+    ax_ = np.stack([e[:, 1] * e[:, 2], e[:, 0] * e[:, 2], e[:, 0] * e[:, 1]], 1); big_ = ax_.argmax(1); face = np.bincount(C, np.abs(X[np.arange(len(T)), big_[C]]) / 2) / np.maximum(2 * ax_.max(1), 1e-9)   # いちばん広い面が埋まっている割合。窓の穴がある壁は箱にしない
+    ok = (cnt > 16) & (S > .72 * A) & (S < 1.35 * A) & (face > .93); d1, d2 = U[T[:, 1]] - U[T[:, 0]], U[T[:, 2]] - U[T[:, 0]]; ua = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / 2; den = np.sqrt(np.bincount(C, ua) / np.maximum(S, 1e-9)); PP, NN, UU, II = [P], [N], [U], [T[~ok[C]].ravel()]; n = len(P)
     for c in np.where(ok)[0]:
         l, h, d = lo[c], hi[c], den[c]
         for ax in range(3):
