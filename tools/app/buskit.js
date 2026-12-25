@@ -325,7 +325,7 @@ const BusKit = (() => {
     /* 運転士の席: 空気ばねの台・座面・背・頭あて・ひじ掛け・調節のつまみ・ベルト */
     { const x = DRV.x, z = DRV.z, y = P + DRV.seat; B.rb("black", 0.42, 0.035, 0.46, 0.010, x, P + 0.024, z); for (let i = 0; i < 5; i++) B.rb("rubber", 0.33 - (i % 2) * 0.035, 0.046, 0.35 - (i % 2) * 0.035, 0.018, x, P + 0.065 + i * 0.038, z); B.rb("black", 0.46, 0.055, 0.46, 0.018, x, y - 0.175, z);
       B.rb("moq", 0.50, 0.125, 0.49, 0.045, x, y - 0.064, z + 0.01, -0.06, 0, 0, 0.012); for (const s of [-1, 1]) B.rb("moq", 0.07, 0.13, 0.44, 0.032, x + s * 0.225, y - 0.045, z + 0.01, -0.06, 0, s * 0.18);
-      const T = 11 * D2R, bk = (k, ww, hh, t, rc, yy, off, xx, cr, ry) => B.slab(k, ww, hh, t, rc, Math.min(0.030, t / 2 - 0.001), x + (xx || 0), y + yy * Math.cos(T) + off * Math.sin(T), z - 0.235 - yy * Math.sin(T) + off * Math.cos(T), -T, ry || 0, 0, cr || 0, 5);
+      const T = 7 * D2R, bk = (k, ww, hh, t, rc, yy, off, xx, cr, ry) => B.slab(k, ww, hh, t, rc, Math.min(0.030, t / 2 - 0.001), x + (xx || 0), y + yy * Math.cos(T) + off * Math.sin(T), z - 0.235 - yy * Math.sin(T) + off * Math.cos(T), -T, ry || 0, 0, cr || 0, 5);
       bk("moq", 0.48, 0.62, 0.10, 0.09, 0.30, 0, 0, 0.014); for (const s of [-1, 1]) bk("moq", 0.09, 0.50, 0.12, 0.04, 0.29, 0.022, s * 0.205, 0, -s * 0.28); bk("black", 0.47, 0.60, 0.035, 0.09, 0.30, -0.058, 0, 0);
       for (const s of [-1, 1]) bk("chrome", 0.012, 0.14, 0.012, 0.005, 0.64, -0.01, s * 0.06); bk("cover", 0.29, 0.20, 0.09, 0.05, 0.755, -0.004, 0, 0.010);
       B.rb("black", 0.05, 0.035, 0.30, 0.015, x + 0.275, y + 0.21, z - 0.07, 0.05); B.cyl("black", 0.030, 0.022, x - 0.262, y - 0.055, z - 0.16, 0, 0, Math.PI / 2, 18); B.rb("black", 0.012, 0.022, 0.11, 0.005, x - 0.262, y - 0.115, z + 0.12); B.rb("black", 0.012, 0.022, 0.09, 0.005, x + 0.262, y - 0.115, z + 0.10);
@@ -458,17 +458,11 @@ const BusKit = (() => {
     switch (k) {
       case "moq": return map("moq:bus:" + O.moq, MOQ[O.moq], 0.12);
       case "floor": return map("busFloor:" + O.floor, FLOOR[O.floor], 0.10);
-      case "wall": return mat("bkWall:" + op, () => lam(O.wall, 0.18));
-      case "wallLow": return mat("bkWallLow:" + op, () => lam(new THREE.Color(O.wall).multiplyScalar(0.82).getHex(), 0.14));
-      case "ceil": return mat("bkCeil:" + op, () => { const m = lam(O.ceil, 0.24); m.side = THREE.DoubleSide; return m; });
-      case "poleO": return mat("busPole:" + op, () => phong(O.pole, 55, 0.16));
-      case "joint": return mat("bkJointSteel:" + op, () => phong(O.joint, 85, 0.10));
-      case "shell": return mat("bkShell:" + op, () => phong(O.shell, 22, 0.08));
-      case "shellHi": return mat("bkShellHi", () => phong(0xb9bdbf, 20, 0.10));
+      case "vMatte": return mat("bkMatteV", () => new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }));
+      case "vGloss": return mat("bkGlossV", () => new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 36, specular: 0x2a2e32, vertexColors: true }));
+      case "vMetal": return mat("bkSteelV", () => new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 90, specular: 0x8a8a8a, vertexColors: true }));
       case "cover": return mat("cov:bus:" + (O.cover ? "leaf" : "white"), () => O.cover ? (() => { const t = T("leafcov", 128, 128, (g, w, h) => { g.fillStyle = "#ece3c9"; g.fillRect(0, 0, w, h); g.strokeStyle = "#b9c08e"; g.fillStyle = "#cbd1a4"; for (let i = 0; i < 14; i++) { const x = 14 + rnd() * (w - 28), y = 10 + rnd() * (h - 20); g.save(); g.translate(x, y); g.rotate(i * 1.3); g.beginPath(); g.ellipse(0, 0, 10, 4.5, 0, 0, 7); g.fill(); g.restore(); } }, true); t.repeat.set(5, 5); return lam(0xffffff, 0.12, t); })() : lam(0xe9e8e2, 0.12));
-      case "fareB": return mat("bkFare:" + op, () => phong(O.fare.body, 35, 0.12)); case "fareT": return mat("bkFareT:" + op, () => phong(O.fare.top, 35, 0.12)); case "pad": return mat("bkPad:" + op, () => phong(O.fare.pad, 20, 0.12));
       case "strap": return mat("bkRing:" + op, () => phong(O.strap, 60, 0.16)); case "belt": return mat("bkBelt:" + op, () => { const m = lam(O.belt, 0.16); m.side = THREE.DoubleSide; return m; });
-      case "mirBody": return mat("bkMirBody", () => phong(O.mir, 30, 0.12));
       case "glass": return env.glassMat();
       case "acryl": return mat("bkAcryl", () => new THREE.MeshPhongMaterial({ color: 0xc9dde2, transparent: true, opacity: 0.16, shininess: 110, specular: 0xcccccc, depthWrite: false, side: THREE.DoubleSide }));
       case "lens": return mat("bkLens", () => new THREE.MeshPhongMaterial({ color: 0x9fb3bd, transparent: true, opacity: 0.05, shininess: 120, specular: 0x999999, depthWrite: false }));
@@ -478,7 +472,7 @@ const BusKit = (() => {
       case "lamp": return mat("lamp", () => basic(0xfff6e2));
       case "hazard": return mat("bkHaz", () => { const t = T("haz", 64, 64, (g, w, h) => { g.fillStyle = "#e6b80f"; g.fillRect(0, 0, w, h); g.fillStyle = "#17181a"; g.beginPath(); g.moveTo(0, h); g.lineTo(w / 2, h); g.lineTo(w, h / 2); g.lineTo(w, 0); g.fill(); g.beginPath(); g.moveTo(0, h / 2); g.lineTo(0, 0); g.lineTo(w / 2, 0); g.fill(); }, true); t.repeat.set(1 / 0.12, 1 / 0.12); return lam(0xffffff, 0.12, t); });
     }
-    const S = SIMPLE[k] || [0xff00ff, 0.1]; return mat("bk:" + (S[3] || k), () => S[1] > 1 ? phong(S[0], S[1], S[2] || 0.1) : lam(S[0], S[1]));
+    return mat("bkNone", () => lam(0x808080, 0.1));
   }
   // [色, 1 より大きければつやの強さ・小さければ自発光の割合, 自発光, 名前]
   const SIMPLE = { riser: [0x3c4043, 0.08], nose: [0xd9ab12, 0.12], chrome: [0xccd1d4, 95, 0.10, "chromeSteel"], alumi: [0xb9bdc0, 70, 0.10, "alumiSteel"], sash: [0x24282b, 40, 0.06], black: [0x1b1d1f, 40, 0.05], rubber: [0x26282a, 0.05], frame: [0x5b6063, 40, 0.08], blind: [0x9a9ea0, 0.12, 0, "blindSeat"], frameW: [0xeceeec, 30, 0.18], duct: [0xe2e2dc, 0.16], mesh: [0x55595b, 0.08], vent: [0xe6dcc3, 30, 0.14], adP: [0xf3f1ea, 0.20],
@@ -487,19 +481,39 @@ const BusKit = (() => {
     dash: [0x4a4744, 14, 0.06], dashHi: [0x3a3836, 0.05], dashLo: [0x3b3937, 0.05], paperB: [0x3b6ea5, 30, 0.10], signBox: [0x26292b, 25, 0.06], fan: [0x55606a, 40, 0.08], wheelR: [0x17181a, 28, 0.05], wheelP: [0x2c2e30, 30, 0.05] };
   const WUV = new Set(["floor", "plat", "hazard", "nose", "blind"]);
   /* 部品の表 → 三角形の形（材質ごとに 1 つ）。会社ごとに 1 回だけ作って使い回す */
-  const GEO = {};
-  function geos(op, lvl) {
-    const key = op + lvl; if (GEO[key]) return GEO[key]; const src = build(op)[lvl], lay = layout(op), M = new Map();
-    for (const [k, a] of src) { let kk = k, uv = a.U; const R = AT[k]; if (R) { kk = /^(cluster|scr:)/.test(k) ? "glow" : "atlas"; uv = a.U.map((v, i) => i % 2 ? 1 - (R[1] + 1 + (1 - v) * (R[3] - 2)) / 1024 : (R[0] + 1 + v * (R[2] - 2)) / 1024); }
+  /* 描く回数を減らす: 無地の部品は、つや消し・つや・金属の 3 つの材質にまとめ、色は頂点に持たせる */
+  const plain = (op, k) => { const O = OPS[op], dim = (c, q) => new THREE.Color(c).multiplyScalar(q).getHex();
+    const t = { wall: [O.wall, 0], wallLow: [dim(O.wall, 0.82), 0], ceil: [O.ceil, 0], poleO: [O.pole, 55], joint: [O.joint, 85], shell: [O.shell, 22], shellHi: [0xb9bdbf, 20], fareB: [O.fare.body, 35], fareT: [O.fare.top, 35], pad: [O.fare.pad, 20], mirBody: [O.mir, 30] }[k] || (SIMPLE[k] && [SIMPLE[k][0], SIMPLE[k][1] > 1 ? SIMPLE[k][1] : 0]);
+    if (!t) return null; const c = new THREE.Color(t[0]), mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return [c, !t[1] ? "vMatte" : t[1] >= 65 && (mx - mn) / mx < 0.35 && mx > 0.4 ? "vMetal" : "vGloss"]; };
+  function regroup(op, src) {
+    const M = new Map(), car = [layout(op).F, C, wx, 0.44];
+    for (const [k, a] of src) { let kk = k, uv = a.U, col = null; const R = AT[k], pl = plain(op, k); if (R) { kk = /^(cluster|scr:)/.test(k) ? "glow" : "atlas"; uv = a.U.map((v, i) => i % 2 ? 1 - (R[1] + 1 + (1 - v) * (R[3] - 2)) / 1024 : (R[0] + 1 + v * (R[2] - 2)) / 1024); }
       else if (WUV.has(k)) { uv = new Array(a.U.length); for (let i = 0; i < uv.length / 2; i++) { const nx = Math.abs(a.N[i * 3]), ny = Math.abs(a.N[i * 3 + 1]); uv[i * 2] = ny > 0.5 ? a.P[i * 3] : nx > 0.5 ? a.P[i * 3 + 2] : a.P[i * 3]; uv[i * 2 + 1] = ny > 0.5 ? a.P[i * 3 + 2] : a.P[i * 3 + 1]; } }
-      const o = M.get(kk) || (M.set(kk, { P: [], N: [], U: [] }), M.get(kk)); for (const [x, y] of [[o.P, a.P], [o.N, a.N], [o.U, uv]]) for (let i = 0; i < y.length; i++) x.push(y[i]); }
-    return GEO[key] = [...M].map(([k, o]) => [k, toGeo(o, [lay.F, C, wx, 0.44])]);
+      if (pl) { kk = pl[1]; col = pl[0]; uv = null; } if (/^(glass|acryl|lens|lamp|btnLens)$/.test(k)) uv = null;
+      const o = M.get(kk) || (M.set(kk, { L: [], n: 0, c: !!pl }), M.get(kk)); o.L.push([a.P, a.N, uv, col]); o.n += a.P.length / 3; }
+    return [...M].map(([k, o]) => [k, pack(o, car)]);
   }
-  function toGeo(o, car) { const g = new THREE.BufferGeometry(), n = o.P.length / 3; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(o.P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(o.N), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(o.U), 2)); const A = new Float32Array(n * 4); for (let i = 0; i < n; i++) A.set(car, i * 4); g.setAttribute("vpCar", new THREE.BufferAttribute(A, 4)); return g; }
+  // 同じ点をまとめて（索引つき）、GPU に送る量と計算を減らす
+  function pack(o, car) {
+    const n = o.n, W = o.c ? 11 : 8, V = new Float32Array(n * W), idx = new Uint32Array(n); let size = 1; while (size < n * 2) size *= 2; const T = new Int32Array(size).fill(-1); let m = 0, q = 0; const e = new Float32Array(W), I = new Uint32Array(W), F = new Float32Array(I.buffer);
+    for (const [P, N, U, c] of o.L) for (let i = 0; i < P.length / 3; i++) { e[0] = P[i * 3]; e[1] = P[i * 3 + 1]; e[2] = P[i * 3 + 2]; e[3] = N[i * 3]; e[4] = N[i * 3 + 1]; e[5] = N[i * 3 + 2]; e[6] = U ? U[i * 2] : 0; e[7] = U ? U[i * 2 + 1] : 0; if (c) { e[8] = c.r; e[9] = c.g; e[10] = c.b; }
+      let h = 17; for (let k = 0; k < W; k++) { F[k] = Math.round(e[k] * 8192) + 0.5; h = Math.imul(h ^ I[k], 0x5bd1e995); h ^= h >>> 15; } let s = h & (size - 1), hit = -1;
+      while (T[s] >= 0) { const b = T[s] * W; let ok = true; for (let k = 0; k < W; k++) if (Math.abs(V[b + k] - e[k]) > 1.3e-4) { ok = false; break; } if (ok) { hit = T[s]; break; } s = (s + 1) & (size - 1); }
+      if (hit < 0) { hit = m; T[s] = m; V.set(e, m * W); m++; } idx[q++] = hit; }
+    const g = new THREE.BufferGeometry(), A = (sz, off) => { const a = new Float32Array(m * sz); for (let i = 0; i < m; i++) for (let k = 0; k < sz; k++) a[i * sz + k] = V[i * W + off + k]; return new THREE.BufferAttribute(a, sz); };
+    g.setAttribute("position", A(3, 0)); g.setAttribute("normal", A(3, 3)); g.setAttribute("uv", A(2, 6)); if (o.c) g.setAttribute("color", A(3, 8)); { const a = new Float32Array(m * 4); for (let i = 0; i < m; i++) a.set(car, i * 4); g.setAttribute("vpCar", new THREE.BufferAttribute(a, 4)); }
+    g.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(idx) : idx, 1)); return g;
+  }
+  const GEO = {};
+  function geos(op, lvl) { const key = op + lvl; if (!GEO[key]) { GEO[key] = regroup(op, build(op)[lvl]); build(op)[lvl] = null; } return GEO[key]; }   // 組み立て途中の並びは捨てる（メモリ）
+  // 読み込みの間に作っておく（近づいた時に止まらないように）
+  function warm(op) { op = opOf(op); geos(op, "far"); geos(op, "near"); strapSet(op); }
+  function toGeo(o, car) { return pack({ L: [[o.P, o.N, o.U, null]], n: o.P.length / 3, c: false }, car); }
   // つり革（1 台ぶんを 1 つの形に。組 0 = 帯、組 1 = 輪）
-  function strapSet(op) { const key = op + "S"; if (GEO[key]) return GEO[key]; const [b, r] = strapGeo(), list = build(op).straps, o = { P: [], N: [], U: [] }, own = []; const cnt = [0, 0];
-    [[b, "belt"], [r, "strap"]].forEach(([T, k], gi) => list.forEach((p, i) => { const g = T.M.get(k), n = g.P.length / 3; for (let v = 0; v < n; v++) { o.P.push(g.P[v * 3] + p[0], g.P[v * 3 + 1] + p[1], g.P[v * 3 + 2] + p[2]); own.push(i); } o.N.push(...g.N); o.U.push(...g.U); cnt[gi] += n; }));
-    const g = toGeo(o, [layout(op).F, C, wx, 0.44]); g.addGroup(0, cnt[0], 0); g.addGroup(cnt[0], cnt[1], 1); g.userData.own = new Uint8Array(own); g.userData.piv = list; g.computeBoundingSphere(); return GEO[key] = g; }
+  function strapSet(op) { const key = op + "S"; if (GEO[key]) return GEO[key]; const list = build(op).straps, car = [layout(op).F, C, wx, 0.44], one = strapGeo().map((B) => toGeo([...B.M.values()].reduce((o, a) => { for (const k of ["P", "N", "U"]) for (const v of a[k]) o[k].push(v); return o; }, { P: [], N: [], U: [] }), car));
+    const nv = one.reduce((q, g) => q + g.attributes.position.count, 0) * list.length, g = new THREE.BufferGeometry(), own = new Uint8Array(nv), idx = []; const at = {}; for (const [k, z] of [["position", 3], ["normal", 3], ["uv", 2], ["vpCar", 4]]) at[k] = new Float32Array(nv * z); let v0 = 0;
+    one.forEach((q, gi) => { const s0 = idx.length, n = q.attributes.position.count; list.forEach((p, i) => { for (const [k, z] of [["position", 3], ["normal", 3], ["uv", 2], ["vpCar", 4]]) at[k].set(q.attributes[k].array, v0 * z); for (let v = 0; v < n; v++) { own[v0 + v] = i; for (let d = 0; d < 3; d++) at.position[(v0 + v) * 3 + d] += p[d]; } for (const t of q.index.array) idx.push(t + v0); v0 += n; }); g.addGroup(s0, idx.length - s0, gi); });
+    for (const [k, z] of [["position", 3], ["normal", 3], ["uv", 2], ["vpCar", 4]]) g.setAttribute(k, new THREE.BufferAttribute(at[k], z)); g.setIndex(idx); g.userData.own = own; g.userData.piv = list; g.computeBoundingSphere(); return GEO[key] = g; }
   /* ================= 取り付け =================
      mount(env, op, { drive }) → { group, near, far, level(near か), live(動く表示とつり革を自分用に), swing(dt, 前後の加速度, 左右), show({next,dest,req,stop}), cab } */
   function mount(env, op, o) {
@@ -522,7 +536,7 @@ const BusKit = (() => {
   }
   /* 運転席の動く部分。update(C, { door, gear, xo, X }) は運転する時だけ呼ぶ */
   function cabParts(env, op, parent, mesh) {
-    const mv = moving(), car = [layout(op).F, C, wx, 0.44], lay = layout(op), G = (M, p) => { for (const [k, a] of M) { const key = k + "|" + op; a.geo = a.geo || {}; mesh(a.geo[op] || (a.geo[op] = toGeo(a, car)), material(env, op, k), p); } };
+    const mv = moving(), G = (M, p) => { M.geo = M.geo || {}; for (const [k, g] of M.geo[op] || (M.geo[op] = regroup(op, M))) mesh(g, material(env, op, k), p); };
     const base = new THREE.Group(); base.position.set(...DRV.hub); base.rotation.x = DRV.tilt * D2R; const wheel = new THREE.Group(); base.add(wheel); parent.add(base); G(mv.wheel, wheel);
     const clu = new THREE.Group(); clu.applyMatrix4(cluM()); parent.add(clu); const nm = env.mat("bkNeedle", () => env.basic(0xff6a2b)), cm = env.mat("bkNeedleCap", () => env.basic(0x15181b)), nd = (q, small) => { const n = mesh(small ? mv.small : mv.needle, nm, clu); n.position.set(q[0], q[1], 0.004); n.rotation.z = GAUGE.a0 * D2R; const c = mesh(mv.cap, cm, clu); c.position.set(q[0], q[1], 0.0052); if (small) c.scale.setScalar(0.55); return n; };
     const spd = nd(GAUGE.spd), tac = nd(GAUGE.tac), fuel = nd(GAUGE.fuel, 1), temp = nd(GAUGE.temp, 1); fuel.rotation.z = -30 * D2R; temp.rotation.z = 12 * D2R;
@@ -537,7 +551,7 @@ const BusKit = (() => {
     const gearM = {}; for (const [i, t] of ["R", "N", "D"].entries()) { const [q, x] = cv(64, 64), g = q.getContext("2d"); g.fillStyle = "#e8ebe8"; g.fillRect(0, 0, 64, 64); g.fillStyle = "#1a1d20"; g.fillRect(3, 3, 58, 58); txt(g, t, 32, 35, 44, "#fff"); gearM[t] = card(0.040, 0.040, x, near, mtx(-0.345 + (1 - i) * 0.047, 1.2835, 4.7185, -Math.PI / 2 + 0.30, Math.PI, 0)).material; }
     const [dc, dt] = cv(32, 32); { const g = dc.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 32, 32); } const door = card(0.026, 0.026, dt, near, mtx(-1.085, 1.1755, 4.13, -Math.PI / 2, Math.PI, 0)).material;
     mk(c.mv.pbBase, -1.08, 1.182, 3.93); const pb = mk(c.mv.pbArm, -1.08, 1.190, 3.93); const lever = new THREE.Group(); lever.position.set(-0.40, DRV.plat, 4.36); near.add(lever); c.G(c.mv.boot, lever); const lv = new THREE.Group(); lever.add(lv); c.G(c.mv.lever, lv);
-    const clutch = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.075, 0.018), material(env, K.op, "rubber")); clutch.position.set(DRV.x + 0.14, DRV.plat + 0.15, 4.78); clutch.rotation.x = 0.85; clutch.name = "interior"; near.add(clutch); if (env.dress) env.dress(near);
+    const clutch = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.075, 0.018), env.mat("bkClutch", () => env.lam(0x26282a, 0.05))); clutch.position.set(DRV.x + 0.14, DRV.plat + 0.15, 4.78); clutch.rotation.x = 0.85; clutch.name = "interior"; near.add(clutch); if (env.dress) env.dress(near);
     let mk1 = "", wk = "", sLat = 0, sLon = 0, pbA = 0.3;
     return (S) => { const { v, rpm, wheel, gear, doorOpen, xo, X, odo } = S;
       c.wheel.rotation.z = -(wheel || 0); const a = (q, max) => (GAUGE.a0 - 2 * GAUGE.a0 * Math.max(0, Math.min(1.02, q / max))) * D2R; c.spd.rotation.z = a(Math.abs(v) * 3.6, 140); c.tac.rotation.z = a(rpm / 100, 30);
@@ -547,6 +561,6 @@ const BusKit = (() => {
       pbA += (((xo && X.pb) ? -0.55 : 0.3) - pbA) * 0.3; pb.rotation.x = pbA;
       const lab = xo ? (X.gear < 0 ? "R" : X.gear === 0 ? "N" : String(X.gear)) : gear, k2 = lab + "|" + Math.floor((odo || 0) / 100); if (k2 !== mk1) { mk1 = k2; const g = mc.getContext("2d"); g.fillStyle = "#0f1a14"; g.fillRect(0, 0, 160, 176); txt(g, lab, 80, 66, 86, gear === "R" ? "#ff9a5a" : "#a9f0b4"); txt(g, ((odo || 0) / 1000).toFixed(1) + " km", 80, 146, 26, "#cfe6d4"); mt.needsUpdate = true; } };
   }
-  return { OPS, opOf, layout, build, geos, strapSet, mount, driveParts, windows, DRV, RIM, DOORS, CLU, GAUGE, drawDisp, material, L, wx, hw, C };
+  return { OPS, opOf, layout, build, geos, warm, strapSet, mount, driveParts, windows, DRV, RIM, DOORS, CLU, GAUGE, drawDisp, material, L, wx, hw, C };
 })();
 if (typeof window !== "undefined") window.__BusKit = BusKit;
