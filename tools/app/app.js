@@ -2166,9 +2166,11 @@ const Planters = (() => {
   return { build, inPlaza };
 })();
 const V48T = window.__v48t = { trees: 0, fgv: 0, ntree: 0 };   // 試験用: 木・外壁の補正にかかった時間（ms）
+/* 季節は今の日本の日付で決める（岡山で生活のカレンダーと同じ）。?month=7.5 で試せる。mon = 月 + 日/31、M(a, b) = 月 a から b まで（年をまたいでよい） */
+const Season = (() => { const jd = new Date(Date.now() + 324e5), q = /[?&]month=([\d.]+)/.exec(location.search), mon = q ? Math.max(1, Math.min(12.99, +q[1] || 1)) : jd.getUTCMonth() + 1 + (jd.getUTCDate() - 1) / 31; return { mon, M: (a, b) => a <= b ? mon >= a && mon < b : mon >= a || mon < b }; })();
 const Trees = (() => {
   const active = true;
-  let D = null, Dp = null, tex = null, leafM = null, barkM = null, depthM = null;
+  let D = null, Dp = null, tex = null, leafM = null, barkM = null, depthM = null, twTex = null, twigM = null, twigD = null;
   const VAR = [];   // [shape*3 + k] = { crown: BufferGeometry, trunk: BufferGeometry }
   const H0 = 10, R0 = 3;   // 形を作る基準の大きさ（樹高 10m・樹冠の半径 3m）。木ごとに縦横を伸び縮みさせる
   const SHAPE = [   // 樹冠下端/樹高, 樹冠の高さの半分（基準）, 塊の数, 塊の横の広がり, 上ほど細く, 塊の縦のつぶれ, 板の数
@@ -2179,6 +2181,9 @@ const Trees = (() => {
   ];
   const TINT = { 53:[1.04,1.03,0.86], 50:[0.94,0.97,0.86], 27:[0.96,0.98,0.86], 24:[0.74,0.82,0.78], 17:[0.72,0.80,0.76], 15:[1.0,1.02,0.84], 37:[1.0,0.98,0.88], 47:[0.94,0.98,0.88], 41:[0.96,1.0,0.88] };
   const SHAPE_OF = { 53:1, 50:1, 27:1, 24:0, 17:0, 15:2, 37:2, 47:2, 41:2 };
+  /* v331: 落葉樹の季節。樹種のコードが分かる木だけ（27 タイワンフウ・37 ハナミズキ・41 フジ・47 ムクノキ・50 モミジバフウ・53 ユリノキ）。12〜3 月は枝だけ、11 月は色づく。樹種の無い木は緑のまま */
+  const FALL = { 27:[1.75,0.72,0.42], 37:[1.55,0.55,0.45], 41:[1.55,1.18,0.45], 47:[1.5,1.15,0.45], 50:[1.85,0.62,0.40], 53:[1.7,1.25,0.42] };
+  const BARE = Season.M(12, 4), AUT = Season.M(11.2, 12);
   function rng(seed){ let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
   // ---- 葉の房の絵（2×2 の 4 種類）。左上の隅の小さな四角は不透明（内側の芯に使う）。縮小（ミップマップ）でも葉が消えないよう、縮小した段ほど透明度のしきいを補正 ----
   function leafTex(){
@@ -2206,6 +2211,20 @@ const Trees = (() => {
       g.restore();
     }
     g.fillStyle = "hsl(98,26%,21%)"; g.fillRect(0, 0, 16, 16);   // 芯の色（不透明）
+    return tex = mipTex(c, S);
+  }
+  // 枝の絵（2×2 の 4 種類。根もとが下のまん中）。左上の隅は幹と同じ色の不透明な四角（太い枝に使う）
+  function twigTex(){
+    if(twTex) return twTex;
+    const S = 512, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d", { willReadFrequently: true }), r = rng(4242);
+    g.clearRect(0, 0, S, S); g.lineCap = "round";
+    const seg = (x, y, a, L, w, d, ox, oy) => { const x1 = x + Math.cos(a) * L, y1 = y - Math.sin(a) * L; g.strokeStyle = `hsl(${24 + r() * 10},${10 + r() * 7}%,${27 + (4 - d) * 3 + r() * 5}%)`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.stroke(); if(!d) return;
+      const n = d > 3 ? 3 : 2 + (r() < 0.45 ? 1 : 0); for(let i = 0; i < n; i++){ const f = i ? 0.45 + r() * 0.5 : 1; seg(x + (x1 - x) * f, y + (y1 - y) * f, a + (i ? (i % 2 ? 1 : -1) * (0.35 + r() * 0.45) : (r() - 0.5) * 0.35), L * (0.62 + r() * 0.2), Math.max(1.7, w * 0.66), d - 1, ox, oy); } };
+    for(let q = 0; q < 4; q++){ const ox = (q % 2) * 256, oy = Math.floor(q / 2) * 256; g.save(); g.beginPath(); g.rect(ox + 18, oy + 18, 220, 234); g.clip(); seg(ox + 128, oy + 250, 1.571 + (r() - 0.5) * 0.2, 74, 6.5, 4, ox, oy); g.restore(); }
+    g.fillStyle = "hsl(28,14%,31%)"; g.fillRect(0, 0, 16, 16);
+    return twTex = mipTex(c, S);
+  }
+  function mipTex(c, S){
     // ミップマップ: 縮小した段の透明度を、元の段と「不透明の割合」が同じになるよう伸ばす（遠くの木が透けて消えないように）
     const mips = [c]; let src = c, s = S;
     const cover = (cv) => { const d = cv.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height).data; let n = 0; for(let i = 3; i < d.length; i += 4) if(d[i] > 127) n++; return n / (d.length / 4); };
@@ -2217,7 +2236,7 @@ const Trees = (() => {
         const k = (lo + hi) / 2; for(let i = 3; i < d.length; i += 4) d[i] = Math.min(255, d[i] * k); mg.putImageData(im, 0, 0); }
       mips.push(m); src = m;
     }
-    tex = new THREE.CanvasTexture(c); tex.mipmaps = mips; tex.generateMipmaps = false; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    const tex = new THREE.CanvasTexture(c); tex.mipmaps = mips; tex.generateMipmaps = false; tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); return tex;
   }
   function mats(){
@@ -2231,6 +2250,10 @@ const Trees = (() => {
     Env.patch(leafM, "leaf");
     if(!NLTREE0) NightL.patch(leafM, 0.7);   // v308: 夜、街灯の下の木が真っ黒な影絵だった
     depthM = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex(), alphaTest: 0.5, side: THREE.DoubleSide });
+    if(BARE){ twigM = new THREE.MeshLambertMaterial({ map: twigTex(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide }); twigM.customProgramCacheKey = () => "tree48";
+      twigM.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("( gl_FrontFacing ) ? vLightFront : vLightBack", "vLightFront").replace("( gl_FrontFacing ) ? vIndirectFront : vIndirectBack", "vIndirectFront"); };
+      Env.patch(twigM, "leaf"); if(!NLTREE0) NightL.patch(twigM, 0.7);
+      twigD = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: twigTex(), alphaTest: 0.5, side: THREE.DoubleSide }); }
     barkM = new THREE.MeshLambertMaterial({ vertexColors: true }); Env.patch(barkM, "color");
   }
   // ---- 形（基準の大きさ）を作る ----
@@ -2240,7 +2263,7 @@ const Trees = (() => {
     return f.map(tr => tr.map(i => v[i]));
   }
   const ICO = ico();
-  function build(shape, k){
+  function build(shape, k, bare){
     const P = SHAPE[shape], r = rng(1000 + shape * 17 + k * 131), pos = [], nrm = [], uv = [], col = [];
     const ry = P.ry, cy = H0 - ry, cBase = H0 * P.cb;
     const blobs = [];
@@ -2253,11 +2276,12 @@ const Trees = (() => {
     const cC = [0, cy, 0];
     const push = (p, n, u, v, b) => { pos.push(p[0], p[1], p[2]); nrm.push(n[0], n[1], n[2]); uv.push(u, v); col.push(b, b, b); };
     const radN = (p) => { const d = [(p[0] - cC[0]) / R0, (p[1] - cC[1]) / ry + 0.35, (p[2] - cC[2]) / R0], l = Math.hypot(...d) || 1; return d.map(a => a / l); };
+    if(bare) branches(P, r, ry, cBase, blobs, push);
     // 内側の暗い芯（樹冠の塊ごと。小さめ）
-    for(const B of blobs){ const sc = 0.5;
+    else for(const B of blobs){ const sc = 0.5;
       for(const tr of ICO) for(const v of tr){ const p = [B.c[0] + v[0] * B.s[0] * sc, Math.max(cBase + 0.2, B.c[1] + v[1] * B.s[1] * sc), B.c[2] + v[2] * B.s[2] * sc]; push(p, radN(p), 0.01, 0.99, 0.8); } }
     // 葉の房の板
-    for(let i = 0; i < P.n; i++){
+    if(!bare) for(let i = 0; i < P.n; i++){
       const B = blobs[Math.floor(r() * blobs.length)];
       let u; do { u = [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1]; } while(Math.hypot(...u) > 1 || Math.hypot(...u) < 0.05);
       const ul = Math.hypot(...u), d = Math.pow(ul, 0.45);   // 外側の殻に寄せる
@@ -2301,7 +2325,26 @@ const Trees = (() => {
     trunk.setAttribute("position", new THREE.Float32BufferAttribute(tp, 3)); trunk.setAttribute("normal", new THREE.Float32BufferAttribute(tn, 3)); trunk.setAttribute("color", new THREE.Float32BufferAttribute(tc, 3));
     return { crown, trunk };
   }
-  function variant(shape, k){ const i = shape * 3 + k; return VAR[i] || (VAR[i] = build(shape, k)); }
+  // 冬の枝: 幹から樹冠の塊へ伸びる枝（3 角の筒）と、その先の細い枝の板。葉のある時の樹冠と同じ大きさに収める
+  function branches(P, r, ry, cBase, blobs, push){
+    const sub = (a, b) => a.map((v, j) => v - b[j]), nor = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }, crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const limb = (a, b, r0, r1) => { const z = nor(sub(b, a)), x = nor(crs(z, Math.abs(z[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), y = crs(z, x);
+      for(let i = 0; i < 3; i++){ const d = [i, i + 1].map(q => { const t = q / 3 * 6.283; return x.map((v, j) => v * Math.cos(t) + y[j] * Math.sin(t)); }), A = d.map(e => a.map((v, j) => v + e[j] * r0)), B = d.map(e => b.map((v, j) => v + e[j] * r1));
+        for(const [p, e] of [[A[0], d[0]], [B[0], d[0]], [A[1], d[1]], [A[1], d[1]], [B[0], d[0]], [B[1], d[1]]]) push(p, e, 0.01, 0.99, 1); } };
+    const low = Math.max(cBase, 0.6), top = cBase + ry * 1.45, N = P.n > 100 ? 15 : 9;
+    limb([0, P.cb ? low * 0.9 : 0, 0], [0, top, 0], 0.13, 0.05);   // 幹の先
+    for(let i = 0; i < N; i++){
+      const f = i / (N - 1), a = i * 2.4 + r() * 0.8, B = blobs[i % blobs.length], y0 = low + (top - low) * (0.05 + f * 0.85), wide = Math.sin(Math.PI * (0.22 + f * 0.62)), R = Math.max(0.6, R0 * wide * (1 - P.taper * f) * (0.66 + r() * 0.16));
+      const e = [Math.cos(a) * R + B.c[0] * 0.15, Math.min(H0 - 0.9, y0 + R * (0.45 + r() * 0.45 + f * 0.5)), Math.sin(a) * R + B.c[2] * 0.15], s = [0, y0, 0];
+      limb(s, e, 0.075 - f * 0.03, 0.022);
+      const dir = nor(sub(e, s));
+      for(let q = 0; q < (P.n > 100 ? 5 : 4); q++){ const t = 0.42 + q * 0.145, c = s.map((v, j) => v + (e[j] - v) * t);   // 枝の途中と先から出る細い枝
+        const o = nor([dir[0] + (r() - 0.5) * 1.3, dir[1] + 0.25 + (r() - 0.3) * 0.7, dir[2] + (r() - 0.5) * 1.3]), L = (1.5 + r() * 0.7) * (P.n > 100 ? 1 : 0.8), w = nor(crs(o, nor([r() - 0.5, r() - 0.5, r() - 0.5]))), W = L * 0.46;
+        const g = Math.floor(r() * 4), u0 = (g % 2) * 0.5, v0 = Math.floor(g / 2) * 0.5, cn = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([x, y]) => c.map((v, j) => v + w[j] * W * x + o[j] * L * y)), uv = [[u0 + 0.035, v0 + 0.012], [u0 + 0.465, v0 + 0.012], [u0 + 0.465, v0 + 0.465], [u0 + 0.035, v0 + 0.465]], n = nor([c[0], 1.2, c[2]]);
+        for(const j of [0, 1, 2, 0, 2, 3]) push(cn[j], n, uv[j][0], uv[j][1], 0.95); }
+    }
+  }
+  function variant(shape, k, bare){ const i = shape * 3 + k + (bare ? 100 : 0); return VAR[i] || (VAR[i] = build(shape, k, bare)); }
   function data(){ if(!Dp) Dp = fetch("data/trees.json").then(r => r.ok ? r.json() : null).then(j => (D = j)).catch(() => null); return Dp; }
   // 1 本の木の形・大きさ・色。木ごとの乱数は位置から決める（読み直しても同じ形）
   function place(t){
@@ -2313,10 +2356,12 @@ const Trees = (() => {
     let shape = cls === 2 || h < 3 ? 3 : (SHAPE_OF[sp] !== undefined ? SHAPE_OF[sp] : (r() < 0.7 ? 0 : 2));
     const yr = t[2] > -99999 ? t[2] / 100 : undefined; let y = Car.hAt(x, z, yr);
     if(!Number.isFinite(y) || (yr !== undefined && Math.abs(y - yr) > 2.5)) y = yr !== undefined ? yr : (Number.isFinite(y) ? y : 0);
-    const tint = TINT[sp] || [0.88 + r() * 0.12, 0.94 + r() * 0.08, 0.80 + r() * 0.1], b = 0.88 + r() * 0.2;
+    const tint = TINT[sp] ? TINT[sp].slice() : [0.88 + r() * 0.12, 0.94 + r() * 0.08, 0.80 + r() * 0.1], b = 0.88 + r() * 0.2;
     // 樹冠の縦の伸び: 形の基準の樹冠の高さ（ry×2）と、実際の樹冠（樹高 −下端）の比
-    const fit = clearRoad(x, z, R, h, shape);
-    return { x, y: y - 0.05, z, rot: r() * 6.283, sy: h / H0, sxz: R / R0, shape, k: Math.floor(r() * 3), col: [tint[0] * b, tint[1] * b, tint[2] * b], fit };
+    const fit = clearRoad(x, z, R, h, shape), fall = FALL[sp];
+    if(fall && AUT) for(let i = 0; i < 3; i++) tint[i] *= 1 + (fall[i] - 1) * (0.6 + r() * 0.4);
+    if(fall && BARE) tint[0] = tint[1] = tint[2] = 1;
+    return { bare: !!fall && BARE, x, y: y - 0.05, z, rot: r() * 6.283, sy: h / H0, sxz: R / R0, shape, k: Math.floor(r() * 3), col: [tint[0] * b, tint[1] * b, tint[2] * b], fit };
   }
   /* v72: 車道へせり出す樹冠を刈り込む（実際の街路樹も車道側は建築限界 4.5m まで剪定される。バス・トラックの車体を枝葉が突き抜けていた）。
      幹は元の位置のまま、樹冠だけを車道と反対へ寄せ、車道に直角な向きの幅を縮める（道に沿う向きの幅はそのまま＝道沿いに細長く刈った形）。
@@ -2354,23 +2399,23 @@ const Trees = (() => {
   function addTile1(tk){
     mats();
     const L = D.tiles[tk].filter(t => !Plaza.isRoad(t[0] / 10, t[1] / 10)).map(place).filter(p => !RailEnv.post(p.x, p.z, p.y, p.y + H0 * p.sy * 0.5, 0.3, true) && !RailEnv.post(p.x, p.z, p.y + H0 * p.sy * 0.35, p.y + H0 * p.sy, R0 * p.sxz * 0.8, true)), groups = new Map();   // v289: 線路の上に掛かる木は置かない   // v62: 駅前広場の車路の木は除く V48T.ntree += L.length;
-    for(const p of L){ const key = p.shape * 3 + p.k; if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
+    for(const p of L){ const key = p.shape * 3 + p.k + (p.bare ? 100 : 0); if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
     try { const pl = Planters.build(L); if(pl) world.add(pl); } catch(e){ console.warn("planters", e); }   // v314
     const T = S.scene.tiles[tk], cx = T.x0 + T.size / 2, cz = T.z0 + T.size / 2;
     for(const [key, arr] of groups){
-      const V = variant(Math.floor(key / 3), key % 3), pair = [];
+      const bare = key >= 100, k0 = bare ? key - 100 : key, V = variant(Math.floor(k0 / 3), k0 % 3, bare), pair = [];
       let ymin = 1e9, ymax = -1e9; for(const p of arr){ ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y + H0 * p.sy); }
       const bs = new THREE.Sphere(new THREE.Vector3(cx, (ymin + ymax) / 2, cz), Math.hypot(T.size * 0.75, (ymax - ymin) / 2 + 20));
       for(const part of ["crown", "trunk"]){
         const g = new THREE.BufferGeometry(); for(const a in V[part].attributes) g.setAttribute(a, V[part].attributes[a]); g.boundingSphere = bs;   // 形の配列は共有（GPU にも 1 回）。範囲だけタイルごと
-        const m = new THREE.InstancedMesh(g, part === "crown" ? leafM : barkM, arr.length);
+        const m = new THREE.InstancedMesh(g, part === "crown" ? (bare ? twigM : leafM) : barkM, arr.length);
         arr.forEach((p, i) => { const f = part === "crown" ? p.fit : null;
           if(f){ _q.setFromAxisAngle(_ax, Math.atan2(-f.uz, f.ux)); _s.set(f.Rp / R0, p.sy, f.Ra / R0); _p.set(p.x + f.ux * f.c, p.y, p.z + f.uz * f.c); }   // ローカル x を車道の向きへ
           else { const g = p.fit && p.fit.all ? p.fit : null; _q.setFromAxisAngle(_ax, p.rot); _s.set(p.sxz, p.sy, p.sxz); _p.set(p.x + (g ? g.ux * g.c : 0), p.y, p.z + (g ? g.uz * g.c : 0)); }
           _m.compose(_p, _q, _s); m.setMatrixAt(i, _m);
           if(part === "crown") m.setColorAt(i, _c.setRGB(p.col[0], p.col[1], p.col[2])); });
         m.instanceMatrix.needsUpdate = true; if(m.instanceColor) m.instanceColor.needsUpdate = true;
-        m.castShadow = true; m.receiveShadow = true; if(part === "crown") m.customDepthMaterial = depthM;
+        m.castShadow = true; m.receiveShadow = true; if(part === "crown") m.customDepthMaterial = bare ? twigD : depthM;
         m.name = "veg"; m.userData.shared = true; m.userData.trees = arr.length; m.matrixAutoUpdate = false; m.updateMatrix();
         pair.push(m); m.userData.pair = pair.filter(q => q !== m); if(pair.length === 2) pair[0].userData.pair = [pair[1]];   // v289: 樹冠と幹（RailEnv が一緒に消す）
         world.add(m);
@@ -3185,8 +3230,8 @@ const ShopFronts = (() => {
     let J = null; try { J = await getJSON("data/shopfronts.json" + (PAGE_VERSION ? "?v=" + PAGE_VERSION : "")); } catch(e){ return; }
     if(!J || !J.items) return;
     if(LITE){ NEAR = 170; FAR = 270; PPM = 46; }
-    cells = new Map();
-    for(const it of J.items){ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    cells = new Map(); await ShrineKit.init();
+    for(const it of J.items){ if(ShrineKit.sign(it)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
   const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;
@@ -5006,6 +5051,7 @@ async function loadAll(){
   const [sc, rt] = await Promise.all([getJSON("data/scene.json"), getJSON("data/routes.json")]);
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
   RoadFix.ready = getJSON("data/roadfix.json").then(async j => { if(j && j.trib) j.tribuf = await withRetry(() => fetchOK("data/roadfix_tri.bin").then(r => r.arrayBuffer()), "roadfix_tri"); RoadFix.J = j; })   // v120: 埋めた三角形は roadfix_tri.bin（Int16）.catch(e => { console.warn("roadfix", e); });
+  ShrineKit.init();
   const roadBits = RoadMap.load();   // 車道の 1m 升（街灯などを置く前に読み終える）
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
   Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => fetch("data/ramps.json").then(r => r.ok && /json/.test(r.headers.get("content-type") || "") ? r.json() : null).then(j => { if(j) BridgeKit.addRamps(j); }).catch(e => { console.warn("ramps", e); }))   /* v306: ramps.json は今はデータに無い（作る道具の入力が無い）。無ければ読み直さずに進む（3 回の読み直しで約 6 秒待っていた） */.catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
@@ -5033,7 +5079,7 @@ async function loadAll(){
   // 地面の調整中に出発地点の写真を先に受け取る。同じ写真の先行ロードは共有する。
   const orthoPrime=OrthoPages.active?OrthoPages.prime({x:0,z:0}):Promise.resolve();orthoPrime.catch(()=>{});
   await _memlog("core");
-  if(sc.drive && bufs.drive) Car.setGrid(sc.drive, bufs.drive);   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
+  if(sc.drive && bufs.drive){ Car.setGrid(sc.drive, bufs.drive); await ShrineKit.init(); ShrineKit.open(); }   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
   try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground&&bufs.ground){let used=false;try{used=await earlyWork(()=>GroundPrep.apply(sc.ground,bufs.ground,jrj,groundPrep));}catch(e){console.warn("ground prep",e);}if(!used)await earlySteps(BridgeKit.clampGroundSteps(sc.ground,bufs.ground,jrj),0.63);} } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   try { if(sc.ground && bufs.ground) GroundSurf.set(sc.ground, bufs.ground); } catch(e){ console.warn("ground surf", e); }   // v116
   S._bufs = bufs; S._ortho = ortho;
@@ -5277,18 +5323,20 @@ const Stream = (() => {
     if(fk.startsWith("road@") && RoadFix.ready) await RoadFix.ready;   // v86
     if(Lift.ready) await Lift.ready;   // v102
     if(Clear.ready) await Clear.ready;   // v107
+    if(fk.startsWith("bldg")) await ShrineKit.init();   // 社殿の一覧（箱を消す番号）
     if(fk.startsWith("detail@") && FgProps.ready) await FgProps.ready;   // v150
     if(fk.startsWith("veg@") && Trees.active) await Trees.data();   // v48: 街路樹の一覧（画面側で木を作る）
     const chunks = S.scene.chunks.filter(c=>c.file===fk);
     const pages = [...new Set(chunks.filter(c=>c.page!==undefined && c.mat==="tex").map(c=>c.page))];
     if(pages.length) await loadPages(pages);
-    const meshes = await BuildQ.run(chunks, {[fk]:buf}, S._atlas, S._ortho, () => { if(fk.startsWith("veg@")) Trees.addTile(fk.slice(4)); });   // v240
+    const meshes = await BuildQ.run(chunks, {[fk]:buf}, S._atlas, S._ortho, () => { if(fk.startsWith("veg@")) Trees.addTile(fk.slice(4)); if(fk.startsWith("bldg_plain@")) ShrineKit.addTile(fk.slice(11)); });   // v240
     loaded.set(fk, {meshes, pages});
   }
   function unload(fk){
     const e = loaded.get(fk); if(!e) return;
     for(const m of e.meshes){ world.remove(m); if(!m.userData.shared) m.geometry.dispose(); else if(m.isInstancedMesh) m.dispatchEvent({ type: "dispose" }); OrthoPages.unreg(m); }   // v48: 木は形を共有（捨てない）
     if(e.pages.length) releasePages(e.pages);
+    if(fk.startsWith("bldg_plain@")) ShrineKit.dropTile(fk.slice(11));
     RoofLazy.dropFile(fk); RoadMap.drop(fk);
     loaded.delete(fk);
   }
@@ -7024,6 +7072,7 @@ function buildWater(g, buf, lazy){
   // 水面（v11）: 川・池。水位は OSM の水域内の地形を平滑化した値（ビルド時）
   if(buf.byteLength >= N*7){
     const WL = (N*5) % 2 === 0 ? new Int16Array(buf, N*5, N) : new Int16Array(buf.slice(N*5, N*7));   // v29: 升目の数が奇数だと位置が 2 の倍数にならない
+    ShrineKit.dry(WL);
     S._WL = { x0:g.x0, z0:g.z0, step:g.step, nx, nz, A:WL };   // v17: ヘリが水面に降りないように
     const TS=800, per=Math.round(TS/g.step), byT=new Map();
     for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){ const k=j*nx+i; if(WL[k]===-32768) continue;
@@ -7123,7 +7172,7 @@ const HiStream = (() => {
   async function load(key){
     const c = S.scene.hicells[key], f = S.scene.files[c.file]; if(!f) return;
     if(!bufs.has(c.file)) bufs.set(c.file, fetchPacked(f.file));
-    const buf = await bufs.get(c.file);
+    const buf = await bufs.get(c.file); await ShrineKit.init();
     const pages = c.pages, ps = new Set(pages); S._hiAtlas = S._hiAtlas || [];
     await Promise.all(pages.map(async p => { if(!S._hiAtlas[p]) S._hiAtlas[p] = await loadPhoto(S.scene.hiatlas[p], 2); }));
     const chunks = S.scene.chunks.filter(q => q.file === c.file && ps.has(q.page));
@@ -10665,6 +10714,8 @@ function buildChunk1(c, chunks, bufs, atlas, ortho, cutIx){
     try{ q = GroundDrape.shard(c, q); }catch(e){ if(!GroundDrape.err2){ GroundDrape.err2 = 1; console.warn("GroundDrape.shard", e); } }   // v115: 折れた切れ端を潰す
     if(GroundDrape.H && (c.layer === "road" || c.layer === "mark" || c.layer === "skirt") && BridgeKit.LR && BridgeKit.LR.size) q = BridgeKit.lcSnap(c, q);   // v113d: なめらかな面へ置いた後にもう一度踏切のレール面へ（置く時に戻され、坂の線路が路面の下に潜っていた。山陽線 (280,-1048)）
     if(c.layer==="road") AvenueFix.collapse(c, q);
+    if(c.layer==="bldg" && ShrineKit.apply(c, q)) return;   // 神社・お寺の箱は消して、社殿の形（ShrineKit）に
+    if(c.mat==="facade_temple" && ShrineKit.ok) c = Object.assign({}, c, { mat: "facade_office" });   // 残る箱は今ふうの会館など。白壁に茶色の板の絵はやめて、窓のある外壁に
     if(c.layer==="bldg"){ RailCut.apply(c, q); PlatCut.apply(c, q); StaPlatCut.apply(c, q); }   // v90・v100・v243
     // v100: 東口の「岡山駅」の看板（1 枚の板）は、駅の内側（新幹線 21・22番のりば）を向いた面を消す（ホームから裏返しの文字が見えていた）
     if(c.mat === "stationsign"){ const o = c.origin, sc = c.scale; for(let t = 0; t + 8 < c.count * 3; t += 9){ const P = k => [o[0] + q[t + k] * sc, o[1] + q[t + k + 1] * sc, o[2] + q[t + k + 2] * sc], A = P(0), B = P(3), C = P(6);
@@ -18870,6 +18921,8 @@ const Car = (() => {
       if (hy) { const k = j * G.bnx + i; let a = HB.get(k); if (!a) HB.set(k, a = []); a.push(y0, y1); } else G.B[j * G.brow + (i >> 3)] |= (1 << (7 - (i & 7))); } }
 
   // ---- 車体 ----
+  // 歩けない升（建物）を開ける: L = [行, 始まりの列, 長さ, …]（作り直した社殿の向拝の下・門の真ん中など。ShrineKit）
+  function openCells(L){ if(!G || !G.B) return 0; let n = 0; for(let q = 0; q + 2 < L.length; q += 3) for(let i = L[q + 1]; i < L[q + 1] + L[q + 2]; i++){ if(L[q] >= G.bnz || i >= G.bnx) continue; G.B[L[q] * G.brow + (i >> 3)] &= ~(1 << (7 - (i & 7))); const k = cell(G.x0 + (i + 0.5) * G.bstep, G.z0 + (L[q] + 0.5) * G.bstep); if(k >= 0 && G.K[k] === 9) G.K[k] = 0;   /* 2m の升の区分（9 = 建物）も */ n++; } return n; }
   function pedestrianSurface(x,z){
     if(!G || !inG(x,z)) return 0;
     const i=Math.floor((x-G.x0)/G.bstep), j=Math.floor((z-G.z0)/G.bstep);
@@ -19316,7 +19369,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
+  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, openCells, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
 
 /* ---------------- 運転 ---------------- */
@@ -27661,6 +27714,7 @@ const Walk=(()=>{
       (y===undefined || Math.abs(y-3.16)<0.72)) return 3.16;
     { const rp=TramRamps.at(x,z,y); if(rp!==null){ const t2=StopTops.at(x,z,rp); return t2!==null && t2>rp && t2-rp<0.62 ? t2 : rp; } }   // v99: 電停のスロープ（ホームと重なる所はホームの高さ）
     const g=Car.hAt(x,z,y), tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
+    const sk=ShrineKit.step(x,z); if(sk!==null && sk>g+0.03 && (y===undefined || sk-y<0.62)) return sk;   // 斜面の神社の石段と前庭
     if(tp!==null && tp>g+0.05 && (y===undefined || tp-y<(Math.abs(y-g)<0.1?0.62:0.45))) return tp;   // 0.45m までの段は上がる。v85: 道路から電停のホーム（約 0.5m）へは 0.62m まで
     return g;
   }
@@ -27695,7 +27749,7 @@ const Walk=(()=>{
     const down=W.y-y; if(down<=0.08) return true;
     let onTop=false;
     if(Station.floor(W.x,W.z,W.y)===null && !platformAt(W.x,W.z)){ const g=Car.hAt(W.x,W.z,W.y), tp=StopTops.at(W.x,W.z,W.y); onTop=tp!==null && Math.abs(tp-W.y)<0.1 && tp>g+0.05; }
-    if(!onTop) return down<=0.32;
+    if(!onTop){ if(down<=0.62){ const a=ShrineKit.step(W.x,W.z); if(a!==null && Math.abs(a-W.y)<0.1) return true; } return down<=0.32; }
     return down<=0.65 && trackDist(x,z)>1.9;
   }
   // v90: 見えている物（WCol の箱・岡山駅の柱など）にめり込むか。今すでにめり込んでいるときは、浅くなる向きなら動ける
@@ -27715,6 +27769,7 @@ const Walk=(()=>{
     const pl=platformAt(x,z,undefined,y);
     if(pl && Math.abs(pl.y-y)<0.72) return true;
     if(pl && y<pl.y-0.72 && y>pl.y-3.2) return false;   // v90: ホームの塊の中（下の地面から入り込めた）
+    { const sk=ShrineKit.step(x,z); if(sk!==null && sk-y>=0.62) return false; }   // 石垣の中
     return Car.inG(x,z) && Car.pedestrianSurface(x,z)!==9 && !Car.blocked(x,z,y);
   }
   function landing(x,z){
@@ -32183,7 +32238,7 @@ function loop(now){
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
-  FgProps.tick(camera.position); FgStreet.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  FgProps.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   RailEnv.tick();   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   if(ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
