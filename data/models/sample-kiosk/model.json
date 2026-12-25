@@ -1,0 +1,11 @@
+{
+  "file": "kiosk.glb",
+  "name": "見本: 案内所の小屋",
+  "kind": "building",
+  "unit": "m",
+  "front": "+z",
+  "origin": "floor",
+  "collider": "box",
+  "animation": { "play": "Spin", "loop": true, "speed": 0.5 },
+  "place": [{ "lat": 34.66532, "lon": 133.92, "heading": 180 }]
+}
