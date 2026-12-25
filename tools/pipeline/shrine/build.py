@@ -11,7 +11,7 @@ BL, SI = pickle.load(open(WORK + '/bl.pkl', 'rb')), pickle.load(open(WORK + '/si
 # ---- 地面・道・建物の升 ----
 g, d = SC['ground'], SC['drive']; nx, nz = g['nx'], g['nz']; raw = buf('ground'); n = nx * nz
 e = (np.frombuffer(raw, np.uint8, n).astype(np.int32) | (np.frombuffer(raw, np.uint8, n, n).astype(np.int32) << 8)).astype(np.uint16).view(np.int16).reshape(nz, nx).astype(np.int64); H = (np.cumsum(np.cumsum(e, 0), 1) + 32768) % 65536 - 32768; H = H / 100 - .12
-r = buf('drive'); N = d['nx'] * d['nz']; K = np.frombuffer(r, np.uint8, N, 2 * N).reshape(d['nz'], d['nx']); BB = np.unpackbits(np.frombuffer(r, np.uint8, d['bnz'] * d['brow'], 3 * N).reshape(d['bnz'], d['brow']), axis=1, bitorder='little'); X0, Z0 = d['x0'], d['z0']
+r = buf('drive'); N = d['nx'] * d['nz']; K = np.frombuffer(r, np.uint8, N, 2 * N).reshape(d['nz'], d['nx']); BB = np.unpackbits(np.frombuffer(r, np.uint8, d['bnz'] * d['brow'], 3 * N).reshape(d['bnz'], d['brow']), axis=1, bitorder='big'); X0, Z0 = d['x0'], d['z0']
 def ht(x, z): a, b = (x - X0) / 4, (z - Z0) / 4; i, j = int(max(0, min(nx - 2, a))), int(max(0, min(nz - 2, b))); a, b = min(1, max(0, a - i)), min(1, max(0, b - j)); return float((H[j, i] * (1 - a) + H[j, i + 1] * a) * (1 - b) + (H[j + 1, i] * (1 - a) + H[j + 1, i + 1] * a) * b)
 def kd(x, z): i, j = int((x - X0) / 2), int((z - Z0) / 2); return int(K[j, i]) if 0 <= i < K.shape[1] and 0 <= j < K.shape[0] else 9
 def bk(x, z): i, j = int(x - X0), int(z - Z0); return int(BB[j, i]) if 0 <= i < BB.shape[1] and 0 <= j < BB.shape[0] else 1
@@ -41,6 +41,7 @@ FACT = {138:dict(ty='n',m='h'),767:dict(ty='i',m='c'),1408:dict(ty='k',m='k'),76
 CHIGI = {138:0,234:1,1026:1}
 JS = set(JN) | set(JU); J2 = {i for i, s in enumerate(SI) if any(BL[k]['more'] for k in s['b'])}; JS |= J2
 SKIP = {1446}
+FRONT.update({k: v for k, v in {26: -7, 95: -9, 99: -6, 202: 0, 284: 1, 332: 17, 645: 75, 659: -7, 738: -9, 780: -159, 948: 43, 961: 8, 1112: 97, 1160: 6, 1172: 0}.items() if k not in FRONT})   # 本殿まで一直線に並ぶ形から決めた向き（度）
 DV = {'N':(0,-1),'S':(0,1),'E':(1,0),'W':(-1,0)}
 # ---- 1 棟を部分に分ける ----
 P, KILL, SF, used = [], [], [], set()
@@ -168,7 +169,7 @@ def dirs(b): C, S = math.cos(b['th']), math.sin(b['th']); return [(C, S), (-C, -
 def ctr(b): return (b['lo'][[0, 2]] + b['hi'][[0, 2]]) / 2
 def auto(i, s, near):     # 正面の向きの推定
     b = BL[i]
-    if i in FRONT: v = DV[FRONT[i]]; return max(dirs(b), key=lambda f: f[0] * v[0] + f[1] * v[1])
+    if i in FRONT: v = DV[FRONT[i]] if isinstance(FRONT[i], str) else (math.sin(math.radians(FRONT[i])), math.cos(math.radians(FRONT[i]))); return max(dirs(b), key=lambda f: f[0] * v[0] + f[1] * v[1])
     B, bs = None, -9; c = ctr(b); sz = max(b['hi'][0] - b['lo'][0], b['hi'][2] - b['lo'][2]) / 2
     for f in dirs(b):
         Rr, F, M, x0, z0 = loc(b, f); nz_, nx_ = M.shape; w, dd = nx_ * CS, nz_ * CS; col_ = M.sum(1) * CS; full = np.nonzero(col_ > .72 * w)[0]; sc = 1.1 * f[1] + .25 * f[0]
@@ -258,6 +259,30 @@ for i in KILL:
 cnt = {(c['file'], c['pos']): c['count'] // 3 for c in SC['chunks']}; kill = {}
 for k, v in sorted(ck.items()): v = sorted(set(v)); kill['%s:%d' % k] = 1 if len(v) == cnt[k] else [b - a for a, b in zip([0] + v, v)]
 P.sort(key=lambda p: (round(p[1] // 800), round(p[2] // 800)))
+# 歩けない升（建物の 1m の升）のうち、作り直した建物の外になる所を開ける: 向拝の下・門の真ん中・縁の前。[升の行, 始まりの列, 長さ, …]
+_d = SC['drive']; _n = _d['nx'] * _d['nz']; BB = np.unpackbits(np.frombuffer(buf('drive'), np.uint8, _d['bnz'] * _d['brow'], 3 * _n).reshape(_d['bnz'], _d['brow']), axis=1, bitorder='big')
+OPEN = set()
+def solid(x, z):
+    for p in P:
+        dx, dz = x - p[1], z - p[2]
+        if abs(dx) > 40 or abs(dz) > 40: continue
+        t = math.radians(p[5]); lx, lz = dx * math.cos(t) - dz * math.sin(t), dx * math.sin(t) + dz * math.cos(t); w, d = p[6] / 2, p[7] / 2
+        if p[0] == 'gate':
+            if abs(lx) < w - .3 and abs(lz) < d - .3 and abs(lx) > 1.15: return True
+        elif abs(lx) < w - .1 and -d + .1 < lz < d - (.35 if p[0] == 'hall' else .1): return True
+    return False
+for i in KILL:
+    b = BL[i]; C, S = math.cos(b['th']), math.sin(b['th']); m = b['m']; nv, nu = m.shape; cu, cv = b['u0'] + nu * CS / 2, b['v0'] + nv * CS / 2; cx, cz = cu * C - cv * S, cu * S + cv * C; r = math.hypot(nu, nv) * CS / 2 + 1.5
+    for j in range(int(cz - r - _d['z0']), int(cz + r - _d['z0']) + 1):
+        for k in range(int(cx - r - _d['x0']), int(cx + r - _d['x0']) + 1):
+            if not (0 <= j < _d['bnz'] and 0 <= k < _d['bnx']) or not BB[j, k]: continue
+            x, z = _d['x0'] + k + .5, _d['z0'] + j + .5; u, v = x * C + z * S, -x * S + z * C; iu, iv = int((u - b['u0']) // CS), int((v - b['v0']) // CS); q = int(1.1 / CS) + 1
+            if m[max(0, iv - q):max(0, iv + q + 1), max(0, iu - q):max(0, iu + q + 1)].any() and not solid(x, z): OPEN.add((j, k))
+OP = []
+for j, k in sorted(OPEN):
+    if OP and OP[-1][0] == j and OP[-1][1] + OP[-1][2] == k: OP[-1][2] += 1
+    else: OP.append([j, k, 1])
+print('開ける升', len(OPEN), len(OP))
 # 正面の点を、参拝する所（向拝か階段の前の端の真ん中）に合わせる
 for q in SF:
     best = None
@@ -268,6 +293,6 @@ for q in SF:
         if d < 9 and (best is None or d < best[0]): best = (d, ex, ez, p)
     if best: q[1], q[2], q[3], q[4], q[6] = round(best[1], 1), round(best[2], 1), best[3][5], best[3][6], best[3][0]
 print('正面を合わせた残り', [q for q in SF if q[6] not in ('hall', 'honden', 'hokora')])
-json.dump({'note': '神社・寺の建物の形（推定を含む）。平面形・高さ: PLATEAU 岡山市（CC BY 4.0）、名前: © OpenStreetMap contributors（ODbL）。tools/pipeline/shrine', 's': SF, 'b': P, 'kill': kill}, open(REPO + '/data/shrine.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+json.dump({'note': '神社・寺の建物の形（推定を含む）。平面形・高さ: PLATEAU 岡山市（CC BY 4.0）、名前: © OpenStreetMap contributors（ODbL）。tools/pipeline/shrine', 's': SF, 'b': P, 'open': sum(OP, []), 'kill': kill}, open(REPO + '/data/shrine.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 pickle.dump((ROLE, KILL, SF), open(WORK + '/role.pkl', 'wb'))
 print(dict(STAT)); print('部分', len(P), collections.Counter(p[0] for p in P)); print('正面', len(SF), '消す', sum(len(set(v)) for v in ck.values()), '丸ごと', sum(v == 1 for v in kill.values()), '屋根ほか', dict(kw))

@@ -2563,13 +2563,14 @@ const ShrineKit = (() => {
     let best = null, bd = NEAR; const i0 = Math.floor((x - NEAR) / CELL), i1 = Math.floor((x + NEAR) / CELL), j0 = Math.floor((z - NEAR) / CELL), j1 = Math.floor((z + NEAR) / CELL); for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const k = i + "_" + j; if(live.has(k) || !cells.has(k)) continue; const T = tiles.get(Math.floor((i + 0.5) * CELL / 800) + "_" + Math.floor((j + 0.5) * CELL / 800)); if(!T || T.n) continue;   // 母屋より先に細部だけが出ないように
       const d = dist(k); if(d < bd){ bd = d; best = k; } }
     if(best){ const T = { ms: [] }; live.set(best, T); st.det++; T.q = job(cells.get(best), 1, best, ms => { for(const m of ms){ T.ms.push(m); scene.add(m); } }); } }
+  function open(){ if(J && J.open) st.open = Car.openCells(J.open); }
   // x,z が建物（周り m まで）に掛かるか。看板が、消した箱の壁の所の宙に浮かないように
   function at(x, z, m){ if(!J) return false; for(let i = Math.floor((x - 25) / CELL); i <= Math.floor((x + 25) / CELL); i++) for(let j = Math.floor((z - 25) / CELL); j <= Math.floor((z + 25) / CELL); j++) for(const b of cells.get(i + "_" + j) || []){ const dx = x - b.x, dz = z - b.z, c = Math.cos(b.yw), s = Math.sin(b.yw); if(Math.abs(dx * c - dz * s) < b.w / 2 + m && Math.abs(dx * s + dz * c) < b.d / 2 + m) return true; } return false; }
   // 神社・寺の名前を壁に書いた看板（社殿には無い）
   const sign = it => !!J && (at(it.x, it.z, 0.9) || (it.k === "l" && /(神社|八幡宮|天満宮|六社宮|宮本殿|宮拝殿)/.test(it.tx || "")));
   // 神社の正面（鳥居・参道をそろえるため）: 名前か場所から { x, z（拝殿の前の端）, fx, fz（前の向き）, w, y, n }
   function front(x, z, r){ if(!J) return null; let b = null, bd = r || 40; for(const s of J.s){ const d = Math.hypot(s[1] - x, s[2] - z); if(d < bd){ bd = d; b = s; } } return b && { n: b[0], x: b[1], z: b[2], fx: Math.sin(b[3] * Math.PI / 180), fz: Math.cos(b[3] * Math.PI / 180), w: b[4], h: b[5], kind: b[6] }; }
-  return { on, init, apply, addTile, dropTile, tick, front, at, sign, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
+  return { on, init, apply, addTile, dropTile, tick, front, at, sign, open, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
 })();
 if(typeof window !== "undefined") window.__ShrineKit = ShrineKit;
 /* v254: 「岡山で生活」の店の中（コンビニ・スーパー）。
@@ -4899,14 +4900,16 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       for(const q of B){ const p = q._bp; qn.setFromAxisAngle(up, p.yw + Math.PI); m.compose(new THREE.Vector3(p.x, p.y + 0.04, p.z), qn, one); for(const im of [ib, ic, il, is, ip, is2, it, iL]) im.setMatrixAt(n, m); n++; }
       const g = new THREE.Group(); g.name = "lifePostBox"; for(const im of [ib, ic, il, is, ip, is2, it, iL]){ im.count = n; im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; g.add(im); } scene.add(g); postBoxG = g; if(old){ scene.remove(old); old.traverse(o => { if(o.isInstancedMesh && o.dispose) o.dispose(); }); }   /* 新しい並びができてから古いのを外す */ } catch(e){ console.warn("post box", e); if(postBoxG){ try { scene.remove(postBoxG); } catch(_){} postBoxG = null; } for(const q of (SHOPS || [])) if(q.kind === "post") q._bp = undefined; postBoxDone = false; if(++postBoxErr > 5) postBoxDone = true; } }
   const atBox = (s) => !!(s && s._bp && Walk.where && Math.hypot(s._bp.x - Walk.where.x, s._bp.z - Walk.where.z) < 1.6);   // ポストのそばにいる時だけ、ポストに出せる
-  function shrineMark(){ try { const s = (SPOTS || []).find(q => q.kind === "shrine"); if(!s || shrineG) return; const p = carSpot(s.x, s.z); if(!p) return;
-      const yaw = Math.atan2(s.x - p.x, s.z - p.z), y = Car.hAt(p.x, p.z), g = new THREE.Group(), red = shrineRed = new THREE.MeshStandardMaterial({ color:0xc8361e, roughness:0.6, emissive:0x000000 }), blk = new THREE.MeshStandardMaterial({ color:0x1d1b1a, roughness:0.7 });
+  function shrineMark(){ try { const s = (SPOTS || []).find(q => q.kind === "shrine"); if(!s || shrineG) return; const F = ShrineKit.front(s.x, s.z, 40); let p = null;
+      if(F){ let d = 6; for(; d < 70; d += 0.5) if(Car.pedestrianSurface(F.x + F.fx * d, F.z + F.fz * d) === 1) break; d = d < 70 ? d - 2.5 : 14; p = { x: F.x + F.fx * d, z: F.z + F.fz * d }; }   // 鳥居は拝殿の正面、参道の道側の端に
+      else p = carSpot(s.x, s.z); if(!p) return;
+      const yaw = F ? Math.atan2(-F.fx, -F.fz) : Math.atan2(s.x - p.x, s.z - p.z), y = Car.hAt(p.x, p.z), g = new THREE.Group(), red = shrineRed = new THREE.MeshStandardMaterial({ color:0xc8361e, roughness:0.6, emissive:0x000000 }), blk = new THREE.MeshStandardMaterial({ color:0x1d1b1a, roughness:0.7 });
       for(const sx of [-1.35, 1.35]){ const c = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.3, 12), red); c.position.set(sx, 1.65, 0); g.add(c); const b = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12), blk); b.position.set(sx, 0.15, 0); g.add(b); }
       const ka = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.22, 0.42), blk); ka.position.set(0, 3.42, 0); g.add(ka); const sh = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.2, 0.34), red); sh.position.set(0, 3.22, 0); g.add(sh);
       const nu = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.2), red); nu.position.set(0, 2.55, 0); g.add(nu);
       const cv = document.createElement("canvas"); cv.width = 64; cv.height = 160; const q = cv.getContext("2d"); q.fillStyle = "#1d1b1a"; q.fillRect(0, 0, 64, 160); q.strokeStyle = "#d8b24a"; q.lineWidth = 4; q.strokeRect(4, 4, 56, 152); q.fillStyle = "#f2e6c4"; q.font = "bold 34px sans-serif"; q.textAlign = "center"; ["岡", "山", "神", "社"].forEach((c, i) => q.fillText(c, 32, 40 + i * 34));
       const gk = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.62), new THREE.MeshBasicMaterial({ map:new THREE.CanvasTexture(cv) })); gk.position.set(0, 2.66, 0.14); g.add(gk);
-      g.position.set(p.x, y, p.z); g.rotation.y = yaw + Math.PI; g.name = "lifeShrine"; scene.add(g); shrineG = g; boxGlowV = -1; boxGlow(); s.x = p.x; s.z = p.z; s.r = 7; } catch(e){ console.warn("shrine mark", e); } }
+      g.position.set(p.x, y, p.z); g.rotation.y = yaw + Math.PI; g.name = "lifeShrine"; if(F) g.scale.setScalar(1.45); scene.add(g); shrineG = g; boxGlowV = -1; boxGlow(); if(F){ s.x = F.x + F.fx * 1.6; s.z = F.z + F.fz * 1.6; } else { s.x = p.x; s.z = p.z; } s.r = 7; } catch(e){ console.warn("shrine mark", e); } }
   const OMIKUJI = [["大吉", 16, "願い事はかなう。新しいことを始めるのによい年。"], ["吉", 34, "落ち着いて進めば、よい知らせがある。"], ["中吉", 15, "人の助けで運がひらける。"], ["小吉", 12, "小さなことを大切に。"], ["末吉", 13, "あせらず待てば、のちによくなる。"], ["凶", 10, "今は控えめに。ていねいに過ごせば運は上向く。"]];
   function shrinePanel(s){ const md = mdNow(), hatsu = inMd(md, 101, 107);
     let h = '<div class="ls-h"><b>' + esc(s.name) + "</b><button type=\"button\" data-x>閉じる</button></div><small>" + (hatsu ? "初詣の参拝の人でにぎわっています。" : "岡山城の近くの神社です。") + "お金の額はシミュレーター用の目安です。</small>";
@@ -11175,7 +11178,7 @@ async function loadAll(){
   // 地面の調整中に出発地点の写真を先に受け取る。同じ写真の先行ロードは共有する。
   const orthoPrime=OrthoPages.active?OrthoPages.prime({x:0,z:0}):Promise.resolve();orthoPrime.catch(()=>{});
   await _memlog("core");
-  if(sc.drive && bufs.drive) Car.setGrid(sc.drive, bufs.drive);   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
+  if(sc.drive && bufs.drive){ Car.setGrid(sc.drive, bufs.drive); await ShrineKit.init(); ShrineKit.open(); }   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
   try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground&&bufs.ground){let used=false;try{used=await earlyWork(()=>GroundPrep.apply(sc.ground,bufs.ground,jrj,groundPrep));}catch(e){console.warn("ground prep",e);}if(!used)await earlySteps(BridgeKit.clampGroundSteps(sc.ground,bufs.ground,jrj),0.63);} } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   try { if(sc.ground && bufs.ground) GroundSurf.set(sc.ground, bufs.ground); } catch(e){ console.warn("ground surf", e); }   // v116
   S._bufs = bufs; S._ortho = ortho;
@@ -24879,6 +24882,8 @@ const Car = (() => {
       if (hy) { const k = j * G.bnx + i; let a = HB.get(k); if (!a) HB.set(k, a = []); a.push(y0, y1); } else G.B[j * G.brow + (i >> 3)] |= (1 << (7 - (i & 7))); } }
 
   // ---- 車体 ----
+  // 歩けない升（建物）を開ける: L = [行, 始まりの列, 長さ, …]（作り直した社殿の向拝の下・門の真ん中など。ShrineKit）
+  function openCells(L){ if(!G || !G.B) return 0; let n = 0; for(let q = 0; q + 2 < L.length; q += 3) for(let i = L[q + 1]; i < L[q + 1] + L[q + 2]; i++){ if(L[q] >= G.bnz || i >= G.bnx) continue; G.B[L[q] * G.brow + (i >> 3)] &= ~(1 << (7 - (i & 7))); n++; } return n; }
   function pedestrianSurface(x,z){
     if(!G || !inG(x,z)) return 0;
     const i=Math.floor((x-G.x0)/G.bstep), j=Math.floor((z-G.z0)/G.bstep);
@@ -25325,7 +25330,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
+  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, openCells, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
 
 /* ---------------- 運転 ---------------- */

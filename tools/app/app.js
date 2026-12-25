@@ -5017,7 +5017,7 @@ async function loadAll(){
   // 地面の調整中に出発地点の写真を先に受け取る。同じ写真の先行ロードは共有する。
   const orthoPrime=OrthoPages.active?OrthoPages.prime({x:0,z:0}):Promise.resolve();orthoPrime.catch(()=>{});
   await _memlog("core");
-  if(sc.drive && bufs.drive) Car.setGrid(sc.drive, bufs.drive);   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
+  if(sc.drive && bufs.drive){ Car.setGrid(sc.drive, bufs.drive); await ShrineKit.init(); ShrineKit.open(); }   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
   try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground&&bufs.ground){let used=false;try{used=await earlyWork(()=>GroundPrep.apply(sc.ground,bufs.ground,jrj,groundPrep));}catch(e){console.warn("ground prep",e);}if(!used)await earlySteps(BridgeKit.clampGroundSteps(sc.ground,bufs.ground,jrj),0.63);} } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   try { if(sc.ground && bufs.ground) GroundSurf.set(sc.ground, bufs.ground); } catch(e){ console.warn("ground surf", e); }   // v116
   S._bufs = bufs; S._ortho = ortho;
@@ -18721,6 +18721,8 @@ const Car = (() => {
       if (hy) { const k = j * G.bnx + i; let a = HB.get(k); if (!a) HB.set(k, a = []); a.push(y0, y1); } else G.B[j * G.brow + (i >> 3)] |= (1 << (7 - (i & 7))); } }
 
   // ---- 車体 ----
+  // 歩けない升（建物）を開ける: L = [行, 始まりの列, 長さ, …]（作り直した社殿の向拝の下・門の真ん中など。ShrineKit）
+  function openCells(L){ if(!G || !G.B) return 0; let n = 0; for(let q = 0; q + 2 < L.length; q += 3) for(let i = L[q + 1]; i < L[q + 1] + L[q + 2]; i++){ if(L[q] >= G.bnz || i >= G.bnx) continue; G.B[L[q] * G.brow + (i >> 3)] &= ~(1 << (7 - (i & 7))); n++; } return n; }
   function pedestrianSurface(x,z){
     if(!G || !inG(x,z)) return 0;
     const i=Math.floor((x-G.x0)/G.bstep), j=Math.floor((z-G.z0)/G.bstep);
@@ -19167,7 +19169,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
+  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, openCells, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
 
 /* ---------------- 運転 ---------------- */

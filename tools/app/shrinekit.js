@@ -204,12 +204,13 @@ const ShrineKit = (() => {
     let best = null, bd = NEAR; const i0 = Math.floor((x - NEAR) / CELL), i1 = Math.floor((x + NEAR) / CELL), j0 = Math.floor((z - NEAR) / CELL), j1 = Math.floor((z + NEAR) / CELL); for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const k = i + "_" + j; if(live.has(k) || !cells.has(k)) continue; const T = tiles.get(Math.floor((i + 0.5) * CELL / 800) + "_" + Math.floor((j + 0.5) * CELL / 800)); if(!T || T.n) continue;   // 母屋より先に細部だけが出ないように
       const d = dist(k); if(d < bd){ bd = d; best = k; } }
     if(best){ const T = { ms: [] }; live.set(best, T); st.det++; T.q = job(cells.get(best), 1, best, ms => { for(const m of ms){ T.ms.push(m); scene.add(m); } }); } }
+  function open(){ if(J && J.open) st.open = Car.openCells(J.open); }
   // x,z が建物（周り m まで）に掛かるか。看板が、消した箱の壁の所の宙に浮かないように
   function at(x, z, m){ if(!J) return false; for(let i = Math.floor((x - 25) / CELL); i <= Math.floor((x + 25) / CELL); i++) for(let j = Math.floor((z - 25) / CELL); j <= Math.floor((z + 25) / CELL); j++) for(const b of cells.get(i + "_" + j) || []){ const dx = x - b.x, dz = z - b.z, c = Math.cos(b.yw), s = Math.sin(b.yw); if(Math.abs(dx * c - dz * s) < b.w / 2 + m && Math.abs(dx * s + dz * c) < b.d / 2 + m) return true; } return false; }
   // 神社・寺の名前を壁に書いた看板（社殿には無い）
   const sign = it => !!J && (at(it.x, it.z, 0.9) || (it.k === "l" && /(神社|八幡宮|天満宮|六社宮|宮本殿|宮拝殿)/.test(it.tx || "")));
   // 神社の正面（鳥居・参道をそろえるため）: 名前か場所から { x, z（拝殿の前の端）, fx, fz（前の向き）, w, y, n }
   function front(x, z, r){ if(!J) return null; let b = null, bd = r || 40; for(const s of J.s){ const d = Math.hypot(s[1] - x, s[2] - z); if(d < bd){ bd = d; b = s; } } return b && { n: b[0], x: b[1], z: b[2], fx: Math.sin(b[3] * Math.PI / 180), fz: Math.cos(b[3] * Math.PI / 180), w: b[4], h: b[5], kind: b[6] }; }
-  return { on, init, apply, addTile, dropTile, tick, front, at, sign, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
+  return { on, init, apply, addTile, dropTile, tick, front, at, sign, open, unpack, st, get ready(){ return ready; }, get list(){ return J ? J.L : []; }, _t: { Bag, make, set(b){ B = b; } } };
 })();
 if(typeof window !== "undefined") window.__ShrineKit = ShrineKit;
