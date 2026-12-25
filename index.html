@@ -4,6 +4,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0c110d"><meta name="format-detection" content="telephone=no"><meta name="description" content="岡山の街を、路面電車・JR・新幹線・路線バス・車・ヘリ・徒歩で走り回れるブラウザのシミュレーター（実際の時刻表・街並み）"><meta property="og:title" content="OKADEN 岡山シミュレーター"><meta property="og:description" content="岡山の街を、路面電車・JR・新幹線・路線バス・車・ヘリ・徒歩で走り回れるブラウザのシミュレーター"><meta property="og:type" content="website">
 <script>
+/* v329: 試験用の無音。?mute=1 を付けて開いたタブだけ、効果音・放送・読み上げ・BGM を全部消す（保存した「音」の設定は変えない）。
+   同じタブならページを移っても続き、タブを閉じるか ?mute=0 で終わる。付けない時は何もしない */
+(function(){
+  try { var q = /[?&]mute=([01])(&|$)/.exec(location.search); if(q){ if(q[1] === "1") sessionStorage.setItem("okaden.mute", "1"); else sessionStorage.removeItem("okaden.mute"); }
+    if(!(q ? q[1] === "1" : sessionStorage.getItem("okaden.mute") === "1")) return; } catch(e){ if(!/[?&]mute=1(&|$)/.test(location.search)) return; }
+  window.OKA_MUTE = true;
+  try { if(window.AudioNode && window.AudioDestinationNode){ var con = AudioNode.prototype.connect, zero = new WeakMap(), Off = window.OfflineAudioContext;
+    AudioNode.prototype.connect = function(d){
+      if(d instanceof AudioDestinationNode && !(Off && d.context instanceof Off)){ var g = zero.get(d); if(!g){ g = d.context.createGain(); g.gain.value = 0; con.call(g, d); zero.set(d, g); }
+        if(arguments.length > 1) con.call(this, g, arguments[1]); else con.call(this, g); return d; }
+      return con.apply(this, arguments); }; } } catch(e){}
+  try { var MP = HTMLMediaElement.prototype, play = MP.play; MP.play = function(){ this.muted = true; return play.apply(this, arguments); }; } catch(e){}
+  try { if(window.speechSynthesis){ var sp = speechSynthesis.speak; speechSynthesis.speak = function(u){ try { u.volume = 0; } catch(e){} return sp.call(speechSynthesis, u); }; } } catch(e){}
+})();
+</script>
+<script>
 /* User-provided platform recording is bundled in this release. */
 window.OKA_SANYO_BUNDLED=true;
 /* v41.13: 起動の失敗を画面に出す。以前は three.js を外部サイトから読み込む間ページが真っ白で、読み込みに失敗すると「読み込み中…」のまま何も出なかった。
@@ -1699,4 +1715,4 @@ html body.life-indoor .locchip{ display:none!important; }
 </style>
 <script>window.OKA_PAGE="menu";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=89ee22448c"><\/script>')</script>
-<script src="okaden.js?v=bb43eb4cd6"></script>
+<script src="okaden.js?v=24af0bfc41"></script>
