@@ -134,7 +134,8 @@ def bins(X, a, b, n=16):
 def standing(L, a, b, N, k=.8):
     """遠く用の三角形 L に、近く用のまとまり N（箱 a〜b）の柱が残っているか: 8 割の高さで、幅が半分以上"""
     w = bins(N, a, b); m = w > 0
-    return not m.any() or (bins(L, a, b)[m] >= .5 * w[m]).mean() >= k
+    if not m.any(): return True
+    v = bins(L, a, b)[m] / w[m]; return (v >= .5).mean() >= k and (v[:2] > .1).any()   # いちばん下が抜けていたら、割合に関係なく不合格（浮いて見える）
 def post(r, T):
     """細い柱 1 本を、上下の端を結ぶ四角い筒（8 面）に置きかえる。頂点は r の後ろに足す"""
     v = np.unique(T); X = r[1][v]; y0, y1 = X[:, 1].min(), X[:, 1].max(); h = y1 - y0; B, U = X[X[:, 1] < y0 + .12 * h], X[X[:, 1] > y1 - .12 * h]; w = bins(r[1][T], X.min(0), X.max(0)); w = np.median(w[w > 0]) if (w > 0).any() else .05; d = max(.0015, w * .36)
