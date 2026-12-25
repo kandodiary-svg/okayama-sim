@@ -312,7 +312,7 @@ const Life = (() => {
     toast("まず、止めてある車まで案内します。乗ったあとは、車のナビが " + d.n + " まで案内します。", 5600); WalkNav.go({ n:"止めた車", x:a.x, z:a.z, y:a.y }, "walk", true); }
   function navGo(d){ if(!d || typeof WalkNav === "undefined") return; if(driving()){ if(typeof Nav !== "undefined"){ Nav.setTarget({ x:d.x, z:d.z, name:d.n, r:30, kind:"drop" }, "user"); navCar = { n:d.n, x:d.x, z:d.z }; toast(d.n + " を車のナビの行き先にしました。"); } return; }
     navHost(); WalkNav.open({ dest:d }); }
-  function navPanel(){ if(!P) return; if(driving()){ if(typeof Nav !== "undefined" && Nav.ui && Nav.ui.openPanel) Nav.ui.openPanel(); else toast("運転中は、右上の車のナビから行き先を選べます。"); return; } navHost(); WalkNav.open(navGuide() ? { cur:true } : null); }
+  function navPanel(){ if(!P) return; if(driving()){ if(typeof Nav !== "undefined" && Nav.ui && Nav.ui.openPanel) Nav.ui.openPanel(); else toast("運転中は、右上の車のナビから行き先を選べます。"); return; } navHost(); if(WalkNav.ui && WalkNav.ui.open) WalkNav.ui.hide(); else WalkNav.open(navGuide() ? { cur:true } : null); }
   // 文の中に出てくる場所（メッセージや章の目標から、そのまま行けるように）
   function placesIn(txt, from){ const L = [], t = String(txt || ""); const add = (d, n) => { if(d && !L.some(q => Math.hypot(q.d.x - d.x, q.d.z - d.z) < 5)) L.push({ d, n:n || d.n }); };
     for(const s of SPOTS || []){ const n = s.name.replace(/（.*?）/g, ""), a = [n, s.poi, n.replace(/^岡山/, "")].filter(v => v && v.length >= 3); if(a.some(v => t.includes(v))) add({ n:s.name, x:s.x, z:s.z, spot:s, lab:"岡山の名所" }, n); }
@@ -334,7 +334,7 @@ const Life = (() => {
   function goClick(e){ const b = e.target.closest("[data-go]"); if(!b) return false; const d = goL[+b.dataset.go]; if(d){ if(noDrive()) return true; navGo(d); } return true; }
   // ホームの「次の電車・バス」
   let depT = 0; function depsFill(force){ const e = el("lp-dep"); if(!e || typeof WalkNav === "undefined" || !WalkNav.board) return; if(!force && performance.now() - depT < 12000) return; depT = performance.now(); navHost();
-    WalkNav.board(3, (L) => { const q = el("lp-dep"); if(!q) return; q.innerHTML = L && L.length ? L.map(s => '<div class="lp-st"><b>' + esc(s.n) + "<small>" + esc(s.kn) + "・約 " + (Math.round(s.d / 10) * 10) + ' m</small></b>' + s.L.map(v => '<div><i style="background:' + v.c + '">' + esc(v.line) + "</i><span>" + esc(v.dest) + " 行き" + (v.stand ? "・" + esc(v.stand) + "番のりば" : "") + "</span><time>" + hm(v.dep) + "</time><em>" + (v.dep - S.clock < 60 ? "まもなく" : "あと " + Math.floor((v.dep - S.clock) / 60) + " 分") + "</em></div>").join("") + "</div>").join("") : "<small>近くに、これから 1 時間以内に出る便はありません。</small>"; }); }
+    WalkNav.board(3, (L) => { const q = el("lp-dep"); if(!q) return; if(!L){ depT = performance.now() - 9000; return; } q.innerHTML = L && L.length ? L.map(s => '<div class="lp-st"><b>' + esc(s.n) + "<small>" + esc(s.kn) + "・約 " + (Math.round(s.d / 10) * 10) + ' m</small></b>' + s.L.map(v => '<div><i style="background:' + v.c + '">' + esc(v.line) + "</i><span>" + esc(v.dest) + " 行き" + (v.stand ? "・" + esc(v.stand) + "番のりば" : "") + "</span><time>" + hm(v.dep) + "</time><em>" + (v.dep - S.clock < 60 ? "まもなく" : "あと " + Math.floor((v.dep - S.clock) / 60) + " 分") + "</em></div>").join("") + "</div>").join("") : "<small>近くに、これから 1 時間以内に出る便はありません。</small>"; }); }
 
   /* ---------- 見た目 ---------- */
   const ORIGINS = ["東京都", "大阪府", "兵庫県", "広島県", "愛知県", "福岡県", "北海道", "香川県", "鳥取県", "海外", "そのほか"];
