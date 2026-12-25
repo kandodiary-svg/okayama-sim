@@ -16819,6 +16819,8 @@ const FgProps = (() => {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3)); g.computeBoundingSphere(); return g;
   }
   // ---- 区画の読み取り（buildChunks から。最終の頂点 q で）。描かない区画なら true ----
+  // v323: 自販機・電柱の足元を、描いている地面・歩道の高さに合わせる（データは前の地面より 10〜35cm 上に置かれていて、宙に浮いて見えた）。電柱は浮いている時だけ下げる
+  const foot = (x, y, z, up) => { if(!Car.G) return y; let h = NaN; try { h = Car.hAt(x, z, y); } catch(e){} return h === h && y - h < 0.8 && y - h > (up ? -0.5 : 0.03) ? h - 0.02 : y; };
   function take(c, q, buf){
     if(!ok || c.layer !== "frn" || !c.file.startsWith("detail@")) return false;
     const o = c.origin, sc = c.scale, n = c.count;
@@ -16831,7 +16833,8 @@ const FgProps = (() => {
         const A = V(t), B = V(t + 1); const sx = B[0] - A[0], sz = B[2] - A[2], L = Math.hypot(sx, sz); if(L < 0.5) continue;   // 潰れた面
         const fx = -sz / L, fz = sx / L;   // 道の方（前）
         const k = U ? Math.round(U[t * 2] / 65535 * 4) % 4 : 0;
-        F.vend.push({ x: (A[0] + B[0]) / 2 - fx * 0.376, z: (A[2] + B[2]) / 2 - fz * 0.376, y: Math.min(A[1], B[1]) - 0.1, a: Math.atan2(fx, fz), k: k === 3 ? (t / 6) % 3 : k });
+        const vx = (A[0] + B[0]) / 2 - fx * 0.376, vz = (A[2] + B[2]) / 2 - fz * 0.376;
+        F.vend.push({ x: vx, z: vz, y: foot(vx, Math.min(A[1], B[1]) - 0.1, vz, true), a: Math.atan2(fx, fz), k: k === 3 ? (t / 6) % 3 : k });
       }
       return true;
     }
@@ -16857,7 +16860,7 @@ const FgProps = (() => {
       const t = typeOf(e); if(!t) return false; if(type && t !== type) return false; type = t; }
     if(!type) return false;
     for(let s = 0, j = 0; s < n; s += grp, j++){ const e = E[j]; if(e.w < 0.05 && e.h < 0.05) continue;
-      if(type === "pole"){ const p = { x: (e.x0 + e.x1) / 2, z: (e.z0 + e.z1) / 2, y: e.y0 + 0.1 }; F.pole.push(p);
+      if(type === "pole"){ const p = { x: (e.x0 + e.x1) / 2, z: (e.z0 + e.z1) / 2, y: 0 }; p.y = foot(p.x, e.y0 + 0.1, p.z, false); F.pole.push(p);
         for(let dx = -1; dx <= 1; dx++) for(let dz = -1; dz <= 1; dz++){ const k = (Math.floor(p.x / 4) + dx) + "," + (Math.floor(p.z / 4) + dz); let a = F.pg.get(k); if(!a) F.pg.set(k, a = []); a.push(p); } }
       else if(type === "tr") F.tr.push({ x: (e.x0 + e.x1) / 2, z: (e.z0 + e.z1) / 2 });
     }
