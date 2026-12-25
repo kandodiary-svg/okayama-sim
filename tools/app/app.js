@@ -26215,7 +26215,7 @@ const Quest = (() => {
     return picks;
   }
   /* 駐車場の中心から出入口まで、車幅（左右 1m）ぶん塞がれていないか */
-  const parkOk = (p) => { const L = Math.hypot(p.gx - p.x, p.gz - p.z) || 1, n = Math.max(2, Math.ceil(L)), nx = -(p.gz - p.z) / L, nz = (p.gx - p.x) / L;
+  const parkOk = (p) => { if(TownKit.usedLot(p.x, p.z)) return false; const L = Math.hypot(p.gx - p.x, p.gz - p.z) || 1, n = Math.max(2, Math.ceil(L)), nx = -(p.gz - p.z) / L, nz = (p.gx - p.x) / L;
     for(let i = 0; i <= n; i++){ const x = p.x + (p.gx - p.x) * i / n, z = p.z + (p.gz - p.z) * i / n; for(const o of [-1, 0, 1]) if(Car.blocked(x + nx * o, z + nz * o)) return false; } return true; };
   function genTruck(far, rnd, bike){
     const deps = SITES.depot.filter((s) => Math.hypot(s.bx, s.bz) < 5000);

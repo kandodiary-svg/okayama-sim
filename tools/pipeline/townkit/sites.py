@@ -33,5 +33,8 @@ for k in ('higashi', 'seiki'):
 maps += [p[:2] for p in parks if math.hypot(p[0] - 500, p[1] - 100) < 1100]; M = []
 for p in maps:
     if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 60 for q in M): M.append([round(p[0], 1), round(p[1], 1)])
-json.dump({'note': '推定の場所を含む（tools/pipeline/townkit/sites.py）。© OpenStreetMap contributors (ODbL)', 'post': post, 'lots': lots, 'parks': parks, 'schools': schools, 'shrines': shrines, 'works': works, 'maps': M}, open(f'{R}/data/tk/sites.json', 'w'), separators=(',', ':'), ensure_ascii=False)
+# 建物などを建てる空き地（buildings.txt: 名前 → [x, z, 向き]。地面・建物の表で、広さが足りて道・建物に掛からないことを画面の中で確かめた所。実在しない推定の建物）
+import re, os
+bld = [[k] + v for k, L in json.loads(re.sub(r'([a-z]\w*):', r'"\1":', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'buildings.txt')).read())).items() for v in L]
+json.dump({'note': '推定の場所を含む（tools/pipeline/townkit/sites.py）。© OpenStreetMap contributors (ODbL)', 'post': post, 'lots': lots, 'parks': parks, 'schools': schools, 'shrines': shrines, 'works': works, 'maps': M, 'bld': bld}, open(f'{R}/data/tk/sites.json', 'w'), separators=(',', ':'), ensure_ascii=False)
 print({'post': len(post), 'lots': len(lots), 'parks': len(parks), 'schools': len(schools), 'shrines': len(shrines), 'works': len(works), 'maps': len(M)})

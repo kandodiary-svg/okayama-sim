@@ -3,14 +3,14 @@
    指定: w 壁に付く物（奥 z=0・高さは素材のまま） / k 原点は素材のまま / sN 絵の大きさ N px / tN 近く用の三角形の上限 / lN 遠く用の三角形の数 / G 透けるガラスのまま / yN 高さを N ずらす"""
 SPEC = r'''
 building-hvac-service-kit|A|vtr=VT_RoofVent;rc=RC_;sc=SC_;du=DU_
-building-balcony-stair-kit|B|bst=STU@t2500
+building-balcony-stair-kit|C|bst=STU@t2500
 building-rooftop-water-tank-kit|A|wta=WTA_;wtb=WTB_;rph=PH_;fnm=FNM_;lrd=LR_
 building-signage-frame-kit|A|saw=AW_@w;slb=LB_@w,y2.6;slf=LF_@w,y1.0;mba=MBA_;mbs=MBS_;spv=PS_@w,y2.6;svf=VF_@w,y3
 building-window-door-kit|A|wgr=GRL_@w;wtr=TRH_@w;wsv=SVD_@w;wsh=RSC_@w,t700;wap=APD_@w;wsc=SWC_@w;wcw=CWH_@w;wsa=SWA_@w;wsb=SWB_@w;wsd=SWD_@w;wcv=CWV_@w;wed=EDS_@w;wro=RSO_@w;wsl=SHD_@w;wtp=TRP_@w;wts=TRS_@w
 cyber-alley-clutter-kit|A|cbi=BIN_;ccn=CNT_;cdr=DRM_;cpa=PAL_;cre=REL_;cst=STL_;cto=TOT_
 cyber-cable-junction-kit|A|jcb=CB_;jct=CT_;jmr=MR_@t1500;jsp=SP_@t1500
 cyber-collapsible-gate-kit|A|gac=AC_@t2500;gic=IC_@t1200;gif=IF_@t1200;gsw=SW_@t1000
-cyber-fire-escape-stair-kit|B|fcw=CW_;fld=LD_;flp=LP_;fst=ST_;fsw=SW_
+cyber-fire-escape-stair-kit|C|fcw=CW_;fld=LD_;flp=LP_;fst=ST_;fsw=SW_
 cyber-floodlight-kit|A|flr=FLR_@t900;ftr=TRI_@t1500;ftw=TWR_@t4000
 cyber-generator-kit|A|giv=INV_@t700;gof=OFG_@t1800;gtd=TDG_@t3500
 cyber-rooftop-equipment-kit|A|rat=AT_;rct=CT_;rcy=CY_;rds=DS_;rld=LD_;rrf=RF_;rsq=SQ_
@@ -28,20 +28,20 @@ japan-pedestrian-signal-kit|-|
 japan-road-sign-kit|-|
 japan-town-utility-pole-kit-astra-v001|-|
 kabukicho-night-facade-kit|B|bkb=.*@t5000,l600
-nature-bamboo-kit|B|nb1=BCL_;nb2=BCN_;nb3=BCT_;nb4=BGR_
+nature-bamboo-kit|C|nb1=BCL_;nb2=BCN_;nb3=BCT_;nb4=BGR_
 nature-boulder-rounded-kit|A|rk1=RK_LayeredSlab;rk2=RK_MountainBlock;rk3=RK_MountainLeaning;rk4=RK_MountainSplit;rk5=RK_MountainTalus;rk6=RK_RiverCobbles;rk7=RK_RiverEgg;rk8=RK_RiverFlat;rk9=RK_RiverOval;rka=RK_LayeredLedge;rkb=RK_Volcanic
 nature-fern-kit|A|fe1=FernBracken;fe2=FernLady
 nature-flower-kit|A|fl1=FlowerConeflower@s1024;fl2=FlowerDaisy@s1024;fl3=FlowerLavender@s1024;fl4=FlowerPoppy@s1024;fl5=FlowerSunflower@s1024;fl6=FlowerTulip@s1024
 nature-grass-reed-kit|A|gr1=GrassCattail@s512;gr2=GrassDune@s512;gr3=GrassMiscanthusLeaf@s512;gr4=GrassMiscanthusPlume@s512;gr5=GrassReedClump@s512;gr6=GrassTussock@s512
 nature-log-kit|A|lg1=LG_Branched;lg2=LG_Broken;lg3=LG_Debarked;lg4=LG_Felled;lg5=LG_Hollow;lg6=LG_Rotten
-nature-palm-kit|B|pa1=PCO_;pa2=PDT_;pa3=PRY_;pa4=PWA_
+nature-palm-kit|C|pa1=PCO_;pa2=PDT_;pa3=PRY_;pa4=PWA_
 nature-stump-kit|A|su1=ST_Coppice;su2=ST_Decayed;su3=ST_Fresh;su4=ST_Mossy;su5=ST_RootFlare;su6=ST_Snapped
 nature-terrain-grass-detail-kit|A|td1=TD_Dandelion@s512;td2=TD_Dry@s512;td3=TD_Foxtail@s512;td4=TD_Horsetail@s512;td5=TD_Plantain@s512;td6=TD_SeedGrass@s512;td7=TD_Turf@s512;td8=TD_Weed@s512
-nature-tree-broadleaf-kit|B|tb1=TBE_;tb2=TBI_;tb3=TLI_;tb4=TOK_
-nature-tree-cherry-kit|B|tc1=CSM_;tc2=CSW_;tc3=CSY_;tc4=CSYAE_
-nature-tree-conifer-kit|B|tn1=CFI_;tn2=CPS_;tn3=CSP_
-nature-tree-japan-conifer-kit|B|tj1=JAK_;tj2=JHN_;tj3=JKR_;tj4=JSG_
-nature-tree-seasonal-kit|B|ts1=TCH_;ts2=TGI_;ts3=TMA_;ts4=TWI_
+nature-tree-broadleaf-kit|C|tb1=TBE_;tb2=TBI_;tb3=TLI_;tb4=TOK_
+nature-tree-cherry-kit|C|tc1=CSM_;tc2=CSW_;tc3=CSY_;tc4=CSYAE_
+nature-tree-conifer-kit|C|tn1=CFI_;tn2=CPS_;tn3=CSP_
+nature-tree-japan-conifer-kit|C|tj1=JAK_;tj2=JHN_;tj3=JKR_;tj4=JSG_
+nature-tree-seasonal-kit|C|ts1=TCH_;ts2=TGI_;ts3=TMA_;ts4=TWI_
 office-belt-stanchion-kit|A|bsb=(BL_|BP_|RPT_BP)@t900;bss=SS_@t500;bsa=AF_@t600
 office-planter-divider-kit|A|pln=PLN_;plv=LVR_;plt=TRL_
 office-security-gate-kit|B|ogc=FC_;ogo=FO_;ogs=SW_
@@ -65,7 +65,7 @@ restaurant-signage-partition|A|raf=AF_;rlt=LT_;rnr=NR_@w;rrn=RN_@w;rtm=TM_@w;rts
 restaurant-waiting-area|A|wes=ES_;wmr=MR_;wwb=WB_
 room-bonsai-kit|A|bom=Maple@t2500;bop=Pine@t2500
 room-clothes-drying-rack-kit|A|crh=DRH_;crx=DRX_
-room-genkan-kit|B|ge1=G12_;ge2=G18_;ge3=G24_
+room-genkan-kit|C|ge1=G12_;ge2=G18_;ge3=G24_
 room-houseplant-kit|A|hpf=HPF_;hpm=HPM_;hps=HPS_
 room-step-ladder-kit|A|sla=AL_@t700;slf_=FS_@t700;slp=PL_;slr=RD_
 room-umbrella-stand-kit|A|usr=USR_;uss=USS_
@@ -158,7 +158,7 @@ town-parking-lot-equipment-kit|A|pay=PAY_@s512;gate=GATE_;lock=LOCKDN_;sign=SIGN
 town-pedestrian-guard-fence-kit|A|gfs=(GPS_|GPE_|GPA_)@xge1.9,zge-3.5;gfe=GPE_;gfc=GPC_;ggr=(GR4_|GRA_)@k;gge=GRE_;gg2=GR2_;gcs=CFS_
 town-pedestrian-overpass-kit|B|og1=G10_@k;og8=G18_@k;opm=PM_@k;otw=TWR_@k
 town-pharmacy-drugstore-storefront|B|bph=.*
-town-produce-flower-shopfront|B|bpr=PF_;sdf=DF_;sdp=DP_
+town-produce-flower-shopfront|C|bpr=PF_;sdf=DF_;sdp=DP_
 town-public-phone-booth-kit|A|phb=PHB_@t1400,G;phs=PHS_@t1500;pgb=PGB_@t1400,G;pgs=PGS_@t1500
 town-railway-level-crossing-kit|B|xbl=(BBL|BRH)_;xbr=(BBR)_;xrs=RLS_;xrw=RLW_@t1800
 town-recycling-bin-kit|A|rcy_=CYL_;rbx=RBX_;rso=SORT_@t900
@@ -182,7 +182,7 @@ town-standalone-security-camera-pole|A|sca_=SCP_A;scn=SCP_N
 town-station-ticket-gate-kit|B|tga=(AGE|AGC|RPT|GFN)@t7000,l900
 town-station-ticket-machine-kit|B|tvm=TVM_@t1800
 town-street-post-box-kit|A|pbr=PBR_@t1500
-town-street-tree-kit|B|st1=TDW_;st2=TGK_;stk=STK_;stg=TPG_
+town-street-tree-kit|C|st1=TDW_[A-Za-z]+$;st2=TGK_[A-Za-z]+$;stk=STK_;stg=TPG_
 town-suburban-station-building-kit|B|bsu=(STB|CNP|HSB)_@t5000,l600
 town-tiled-condominium-tower|B|btl=.*@t4000,l500
 town-tobacco-kiosk-shop|B|btk=TKM_@t3000

@@ -195,7 +195,7 @@ def main():
     jobs = [r for r in spec.rows() if r[2] and (not ONLY or r[0] in ONLY)]; jobs.sort(key=lambda r: -os.path.getsize(f'{SRC}/models/{r[0]}/{r[0]}.glb'))
     with mp.Pool(4) as P: res = P.map(cached, jobs, 1)
     ART = art()
-    for pk in 'AB':
+    for pk in 'ABC':
         K = sorted([r for r in res if r[1] == pk]); tiles = {}; parts = []; B = bytearray(); items = {}
         def tid(m):
             h = hashlib.md5(m['im'].tobytes() + bytes(str(m['im'].size) + ('o' if m['kind'] == 'g' else m['kind']), 'ascii')).hexdigest(); t = tiles.get(h)
