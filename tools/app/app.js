@@ -1540,7 +1540,8 @@ const Plaza = (() => {
     return inPoly(TAXI, x, z) || inPoly(ROT, x, z);
   }
   // v328: 物（木・街灯・植え込み）を置かない所: 車路と、新しい位置の電停・線路
-  const keepOut = (x, z) => isRoad(x, z) || TramExt.hits(x, z);
+  const keepOut = (x, z) => x < -20 && x > -205 && z > -170 && z < 106 && (isRoad(x, z) || TramExt.hits(x, z));
+  const noBuild = (x, z) => x > -190 && x < -56 && z > -165 && z < 106;   // 駅前広場の中に建物は建てない（v325 で雑居ビルが 6 番のりばとバスの道の上に建っていた）
   function cutVeg(c, q){ const o = c.origin, sc = c.scale; if(Math.abs(o[0]) > 900 || Math.abs(o[2]) > 900) return; for(let t = 0; t + 8 < c.count * 3; t += 9){ const x = o[0] + (q[t] + q[t + 3] + q[t + 6]) / 3 * sc, z = o[2] + (q[t + 2] + q[t + 5] + q[t + 8]) / 3 * sc; if(x < -130 || x > -40 || z < -60 || z > 60 || !keepOut(x, z)) continue; for(let k = 3; k < 9; k++) q[t + k] = q[t + (k % 3)]; } }
   // 西の乗り場の上屋（PLATEAU）の北の端を、電停の手前（公式図の u=-45.8）までに縮める（電車とホームの上にかかっていた）
   function trimRoof(c, q){ const o = c.origin, sc = c.scale, W0 = BusPlaza.W(-45.8, 0); if(TramExt.OFF || Math.abs(o[0]) > 700 || Math.abs(o[2]) > 700) return; const eu = [BusPlaza.W(1, 0)[0] - BusPlaza.W(0, 0)[0], BusPlaza.W(1, 0)[1] - BusPlaza.W(0, 0)[1]];
@@ -1685,7 +1686,7 @@ const Plaza = (() => {
       const RP = []; if(j && j.path) for(const p of j.path){ const x = p[0], z = p[p.length - 1]; if(x > -210 && x < -20 && z > -175 && z < 110) RP.push([x, z]); }
       try { place(RP); } catch(e){ console.warn("plaza vehicles", e); } });
   }
-  return { mask, isRoad, keepOut, cutVeg, trimRoof, fixGrid, build3D };
+  return { mask, isRoad, keepOut, noBuild, cutVeg, trimRoof, fixGrid, build3D };
 })();
 /* v117: 道の下の地面の色。見える路面（PLATEAU の道路＋穴埋め）の 1m 升が節点の周り 4m 四方に占める割合（data/road_mask.bin、pipeline/ground_raise.py）。
    路面の三角形のすき間・橋の下に、航空写真の橋の床・車・白線のまだらが見えていたので、道の中の地面はアスファルトの色にする。?nortint=1 で元の写真 */
@@ -14329,7 +14330,7 @@ const Bus = (() => {
     const q=pathPt(P,s), t=pathTan(P,s); st.idx=Math.max(0,bi-2); return {x:q.x, z:q.z, yaw:Math.atan2(t.x,t.z)};
   }
   function onRoute(){ return !st.off; }
-  return { init, prep, walkPoles,walkPolesSteps, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
+  return { init, prep, walkPoles,walkPolesSteps, havePole, makePole, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
 })();
 
 /* ================= v136: バスの上級者モード（BusX） =================
@@ -31160,6 +31161,7 @@ const Walk=(()=>{
       // バスは降車ボタンが押されていない・待つ人がいない停留所は通過しない（実際は通過することもあるが、ここでは毎回停まる）
       const max=line.kind==="bus"?9.2:line.kind==="jr"?(line.vmax||19):10.5;
       let limit=max;
+      if(line.bw) limit=Math.min(limit,BW.pace(line,stop));   // v328: 着時刻より早く着きすぎない速さ
       if(line.speed) for(const d of [0,6,14,28]){
         const k=pathIdx(line.path,Math.min(line.path.len,line.travel+d));
         const v=(line.speed[k]||max*3.6)/3.6;

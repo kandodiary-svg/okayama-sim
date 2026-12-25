@@ -65,6 +65,8 @@ function BusLive(H){
   function gap(line){ const st=line.stops[line.index]; for(const b in A.bay) if(A.bay[b]===line){ const q=line.stops.find(s=>s.stand===+b&&line.travel<=s.clear+0.01&&line.travel>=s.hold-1); if(!q) delete A.bay[b]; }
     if(!st||!st.stand||line.travel>st.arc) return 1e9; const d=st.hold-line.travel; if(d<-1) { if(!A.bay[st.stand]) A.bay[st.stand]=line; return 1e9; } if(d>30) return 1e9;
     if(bayBusy(st.stand,line)) return Math.max(0,d); if(d<9) A.bay[st.stand]=line; return 1e9; }
+  // 着時刻に合わせた速さ（信号待ちの分を見て 1.35 倍。遅すぎて不自然にならないよう 18km/h より下げない）
+  function pace(line,stop){ if(stop.exit) return 8; let r=line.bw.T.arr[stop.k]-now(); if(r<-43200) r+=86400; if(r<=0) return 11; return Math.max(5,(stop.arc-line.travel)/Math.max(4,r-4)*1.35); }
   // 停留所に着いた: 発時刻まで停まる（遅れていれば乗り降りの分だけ）
   function dwell(line,stop){ const t=now(), T=line.bw.T, k=stop.k, i=line.bw.i; A.log.push([i,k,Math.round(t),T.arr[k],T.dep[k]]); if(A.log.length>400) A.log.splice(0,200); line.late=Math.max(0,t-T.arr[k]);
     if(k===line.bw.n-1){ const nx=A.st.link.get(i); return A.st.hold.get(i)||22; } let d=T.dep[k]-t; if(d<-43200) d+=86400; return Math.max(k===0?20:9,d); }
@@ -96,5 +98,5 @@ function BusLive(H){
     for(const [k,o] of G.m) if(!keep.has(k)){ if(o){ G.g.remove(o); o.traverse(m=>{ if(m.userData.own){ m.geometry.dispose(); } if(m.material&&m.material.userData&&m.material.userData.own){ m.material.map&&m.material.map.dispose(); m.material.dispose(); } }); } G.m.delete(k); } }
   function board(id){ const s=BusTT.stops.find(q=>q.id===id); if(!s) return null; const p=stopPos(s.k); if(!p) return null; const y=H.deck(p.x,p.z,Car.hAt(p.x,p.z)); return {x:p.x,y:Number.isFinite(y)?y:Car.hAt(p.x,p.z),z:p.z}; }
   BusTT.bind({live,board});
-  return Object.assign(A,{tick,prime,reset,gap,dwell,turn,ended,depart,pathFor,spawn,drop,stopPos,now,CAP});
+  return Object.assign(A,{tick,prime,reset,gap,pace,dwell,turn,ended,depart,pathFor,spawn,drop,stopPos,now,CAP});
 }
