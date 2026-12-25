@@ -3185,8 +3185,8 @@ const ShopFronts = (() => {
     let J = null; try { J = await getJSON("data/shopfronts.json" + (PAGE_VERSION ? "?v=" + PAGE_VERSION : "")); } catch(e){ return; }
     if(!J || !J.items) return;
     if(LITE){ NEAR = 170; FAR = 270; PPM = 46; }
-    cells = new Map();
-    for(const it of J.items){ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    cells = new Map(); await ShrineKit.init();
+    for(const it of J.items){ if(ShrineKit.sign(it)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
   const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;
@@ -5006,6 +5006,7 @@ async function loadAll(){
   const [sc, rt] = await Promise.all([getJSON("data/scene.json"), getJSON("data/routes.json")]);
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
   RoadFix.ready = getJSON("data/roadfix.json").then(async j => { if(j && j.trib) j.tribuf = await withRetry(() => fetchOK("data/roadfix_tri.bin").then(r => r.arrayBuffer()), "roadfix_tri"); RoadFix.J = j; })   // v120: 埋めた三角形は roadfix_tri.bin（Int16）.catch(e => { console.warn("roadfix", e); });
+  ShrineKit.init();
   const roadBits = RoadMap.load();   // 車道の 1m 升（街灯などを置く前に読み終える）
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
   Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => fetch("data/ramps.json").then(r => r.ok && /json/.test(r.headers.get("content-type") || "") ? r.json() : null).then(j => { if(j) BridgeKit.addRamps(j); }).catch(e => { console.warn("ramps", e); }))   /* v306: ramps.json は今はデータに無い（作る道具の入力が無い）。無ければ読み直さずに進む（3 回の読み直しで約 6 秒待っていた） */.catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
@@ -5033,7 +5034,7 @@ async function loadAll(){
   // 地面の調整中に出発地点の写真を先に受け取る。同じ写真の先行ロードは共有する。
   const orthoPrime=OrthoPages.active?OrthoPages.prime({x:0,z:0}):Promise.resolve();orthoPrime.catch(()=>{});
   await _memlog("core");
-  if(sc.drive && bufs.drive) Car.setGrid(sc.drive, bufs.drive);   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
+  if(sc.drive && bufs.drive){ Car.setGrid(sc.drive, bufs.drive); await ShrineKit.init(); ShrineKit.open(); }   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
   try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground&&bufs.ground){let used=false;try{used=await earlyWork(()=>GroundPrep.apply(sc.ground,bufs.ground,jrj,groundPrep));}catch(e){console.warn("ground prep",e);}if(!used)await earlySteps(BridgeKit.clampGroundSteps(sc.ground,bufs.ground,jrj),0.63);} } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   try { if(sc.ground && bufs.ground) GroundSurf.set(sc.ground, bufs.ground); } catch(e){ console.warn("ground surf", e); }   // v116
   S._bufs = bufs; S._ortho = ortho;
@@ -5277,18 +5278,20 @@ const Stream = (() => {
     if(fk.startsWith("road@") && RoadFix.ready) await RoadFix.ready;   // v86
     if(Lift.ready) await Lift.ready;   // v102
     if(Clear.ready) await Clear.ready;   // v107
+    if(fk.startsWith("bldg")) await ShrineKit.init();   // 社殿の一覧（箱を消す番号）
     if(fk.startsWith("detail@") && FgProps.ready) await FgProps.ready;   // v150
     if(fk.startsWith("veg@") && Trees.active) await Trees.data();   // v48: 街路樹の一覧（画面側で木を作る）
     const chunks = S.scene.chunks.filter(c=>c.file===fk);
     const pages = [...new Set(chunks.filter(c=>c.page!==undefined && c.mat==="tex").map(c=>c.page))];
     if(pages.length) await loadPages(pages);
-    const meshes = await BuildQ.run(chunks, {[fk]:buf}, S._atlas, S._ortho, () => { if(fk.startsWith("veg@")) Trees.addTile(fk.slice(4)); });   // v240
+    const meshes = await BuildQ.run(chunks, {[fk]:buf}, S._atlas, S._ortho, () => { if(fk.startsWith("veg@")) Trees.addTile(fk.slice(4)); if(fk.startsWith("bldg_plain@")) ShrineKit.addTile(fk.slice(11)); });   // v240
     loaded.set(fk, {meshes, pages});
   }
   function unload(fk){
     const e = loaded.get(fk); if(!e) return;
     for(const m of e.meshes){ world.remove(m); if(!m.userData.shared) m.geometry.dispose(); else if(m.isInstancedMesh) m.dispatchEvent({ type: "dispose" }); OrthoPages.unreg(m); }   // v48: 木は形を共有（捨てない）
     if(e.pages.length) releasePages(e.pages);
+    if(fk.startsWith("bldg_plain@")) ShrineKit.dropTile(fk.slice(11));
     RoofLazy.dropFile(fk); RoadMap.drop(fk);
     loaded.delete(fk);
   }
@@ -7024,6 +7027,7 @@ function buildWater(g, buf, lazy){
   // 水面（v11）: 川・池。水位は OSM の水域内の地形を平滑化した値（ビルド時）
   if(buf.byteLength >= N*7){
     const WL = (N*5) % 2 === 0 ? new Int16Array(buf, N*5, N) : new Int16Array(buf.slice(N*5, N*7));   // v29: 升目の数が奇数だと位置が 2 の倍数にならない
+    ShrineKit.dry(WL);
     S._WL = { x0:g.x0, z0:g.z0, step:g.step, nx, nz, A:WL };   // v17: ヘリが水面に降りないように
     const TS=800, per=Math.round(TS/g.step), byT=new Map();
     for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){ const k=j*nx+i; if(WL[k]===-32768) continue;
@@ -7123,7 +7127,7 @@ const HiStream = (() => {
   async function load(key){
     const c = S.scene.hicells[key], f = S.scene.files[c.file]; if(!f) return;
     if(!bufs.has(c.file)) bufs.set(c.file, fetchPacked(f.file));
-    const buf = await bufs.get(c.file);
+    const buf = await bufs.get(c.file); await ShrineKit.init();
     const pages = c.pages, ps = new Set(pages); S._hiAtlas = S._hiAtlas || [];
     await Promise.all(pages.map(async p => { if(!S._hiAtlas[p]) S._hiAtlas[p] = await loadPhoto(S.scene.hiatlas[p], 2); }));
     const chunks = S.scene.chunks.filter(q => q.file === c.file && ps.has(q.page));
@@ -10720,6 +10724,8 @@ function buildChunk1(c, chunks, bufs, atlas, ortho, cutIx){
     try{ q = GroundDrape.shard(c, q); }catch(e){ if(!GroundDrape.err2){ GroundDrape.err2 = 1; console.warn("GroundDrape.shard", e); } }   // v115: 折れた切れ端を潰す
     if(GroundDrape.H && (c.layer === "road" || c.layer === "mark" || c.layer === "skirt") && BridgeKit.LR && BridgeKit.LR.size) q = BridgeKit.lcSnap(c, q);   // v113d: なめらかな面へ置いた後にもう一度踏切のレール面へ（置く時に戻され、坂の線路が路面の下に潜っていた。山陽線 (280,-1048)）
     if(c.layer==="road") AvenueFix.collapse(c, q);
+    if(c.layer==="bldg" && ShrineKit.apply(c, q)) return;   // 神社・お寺の箱は消して、社殿の形（ShrineKit）に
+    if(c.mat==="facade_temple" && ShrineKit.ok) c = Object.assign({}, c, { mat: "facade_office" });   // 残る箱は今ふうの会館など。白壁に茶色の板の絵はやめて、窓のある外壁に
     if(c.layer==="bldg"){ RailCut.apply(c, q); PlatCut.apply(c, q); StaPlatCut.apply(c, q); }   // v90・v100・v243
     // v100: 東口の「岡山駅」の看板（1 枚の板）は、駅の内側（新幹線 21・22番のりば）を向いた面を消す（ホームから裏返しの文字が見えていた）
     if(c.mat === "stationsign"){ const o = c.origin, sc = c.scale; for(let t = 0; t + 8 < c.count * 3; t += 9){ const P = k => [o[0] + q[t + k] * sc, o[1] + q[t + k + 1] * sc, o[2] + q[t + k + 2] * sc], A = P(0), B = P(3), C = P(6);
@@ -15458,6 +15464,25 @@ const SanyoRecording = (() => {
     });
   }
   const read = () => access("readonly", store => store.get("sanyo"));
+  // The optional bundled asset is enabled only in a build whose distributor has
+  // explicitly included the user's supplied source. User-selected audio wins.
+  const bundled = () => window.OKA_SANYO_BUNDLED === true;
+  async function load(context){
+    let file=null;
+    try{ file=await read(); }catch(e){}
+    if(file) try{ return await decode(context,file); }catch(e){}
+    if(!bundled()) return null;
+    try{
+      const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),3000);
+      try{
+        const response=await fetch("sfx/sanyo-platform-user.m4a",{signal:controller.signal});
+        if(!response.ok) return null;
+        const asset=await response.blob();
+        if(asset.size>20_000_000) return null;
+        return await decode(context,asset);
+      }finally{clearTimeout(timer);}
+    }catch(e){return null;}
+  }
   async function decode(context, file){
     const source = await context.decodeAudioData(await file.arrayBuffer());
     if(Math.abs(source.duration - 74.07) > 0.45) throw new Error("recording duration");
@@ -15492,9 +15517,9 @@ const SanyoRecording = (() => {
     if(!input || PAGE !== "menu") return;
     const update = file => {
       clear.hidden = !file;
-      status.textContent = file ? "参考音源を使用中" : "付属の合成音を使用中";
+      status.textContent = file ? "端末に保存した参考音源を使用中" : bundled() ? "添付参考音源を使用（本版に同梱）" : "付属の合成音を使用中";
     };
-    read().then(update).catch(() => { status.textContent = "このブラウザーでは音源を保存できません。"; });
+    read().then(update).catch(() => { status.textContent = bundled() ? "同梱の参考音源を使用（端末への保存は不可）" : "このブラウザーでは音源を保存できません。"; });
     input.onchange = async () => {
       const file = input.files[0];
       if(!file) return;
@@ -15517,7 +15542,7 @@ const SanyoRecording = (() => {
       catch(e){ status.textContent = "参考音源の削除に失敗しました。"; }
     };
   }
-  return {read,decode,setup};
+  return {read,decode,setup,load};
 })();
 SanyoRecording.setup();
 const Snd = (() => {
@@ -16658,17 +16683,26 @@ const Snd = (() => {
     if(cr) cr.g.gain.setTargetAtTime(inTaxi?Math.min(0.3,v/35):0,t,0.3);
   }
   /* v149: 駅の放送の音を 1 つ鳴らす。戻り値の set(音量, こもり) で距離に合わせて変え、stop(秒) で消す。読み込み前なら null */
-  let stCustom = null, stCustomRequested = false;
+  let stCustom = null, stCustomRequested = false, stCustomPending=false;
+  const stRecordedNames=new Set(["st_hs_dep_dn","st_hs_dep_up","st_hs_dep_b","st_hs_app"]);
+  const stOtherNames=STF.filter(k=>!stRecordedNames.has(k)),stFallbackNames=STF.filter(k=>stRecordedNames.has(k));
+  function stRecordingPending(name){return stCustomPending&&stRecordedNames.has(name);}
   function stWant(){
     if(!ctx) return;
-    want(...STF);
+    // While selecting the actual recording, never start the substitute melody;
+    // otherwise an approaching train may use the old sound and never retry.
+    want(...stOtherNames);
     if(!stCustomRequested){
-      stCustomRequested = true;
-      SanyoRecording.read().then(file => file ? SanyoRecording.decode(ctx,file) : null)
-        .then(clips => { stCustom = clips; }).catch(() => {});
+      stCustomRequested=true;stCustomPending=true;
+      let timer;
+      Promise.race([SanyoRecording.load(ctx),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),4500);})])
+        .then(clips=>{stCustom=clips;})
+        .catch(()=>{})
+        .finally(()=>{clearTimeout(timer);stCustomPending=false;
+          if(!stCustom)want(...stFallbackNames);});
     }
   }
-  const stBuffer = name => stCustom?.[name] || buf[name] || (name==="st_hs_dep_b" ? buf.st_hs_buzz : null);
+  const stBuffer = name => stRecordingPending(name) ? null : stCustom?.[name] || buf[name] || (name==="st_hs_dep_b" ? buf.st_hs_buzz : null);
   function stDur(name){ return stBuffer(name)?.duration || 0; }
   function stPlay(name, opt){
     opt = opt || {};
@@ -16686,7 +16720,7 @@ const Snd = (() => {
   }
   function pause(p){ try { if("speechSynthesis" in window){ if(p) speechSynthesis.pause(); else speechSynthesis.resume(); } } catch(e){}   // v97: 一時停止中は読み上げ（放送）も止める
     if(!ctx) return; try { if(p) ctx.suspend(); else ctx.resume(); } catch(e){} }
-  return {stWant, stPlay, stDur, rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkDoorShut, walkSound, walkRail, walkOutAnn, walkOutStop, jrFam, get voices(){ return WV; }, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, doorShut, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, trBell, wiper, get on(){ return on; }};
+  return {stWant, stPlay, stDur, stRecordingPending, rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkDoorShut, walkSound, walkRail, walkOutAnn, walkOutStop, jrFam, get voices(){ return WV; }, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, doorShut, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, trBell, wiper, get on(){ return on; }};
 })();
 
 /* 放送文は audio/ann.json（提供の書き起こしを整えた文面。広告は除外、運賃は改定があるため入れていない）。 */
@@ -18965,6 +18999,8 @@ const Car = (() => {
       if (hy) { const k = j * G.bnx + i; let a = HB.get(k); if (!a) HB.set(k, a = []); a.push(y0, y1); } else G.B[j * G.brow + (i >> 3)] |= (1 << (7 - (i & 7))); } }
 
   // ---- 車体 ----
+  // 歩けない升（建物）を開ける: L = [行, 始まりの列, 長さ, …]（作り直した社殿の向拝の下・門の真ん中など。ShrineKit）
+  function openCells(L){ if(!G || !G.B) return 0; let n = 0; for(let q = 0; q + 2 < L.length; q += 3) for(let i = L[q + 1]; i < L[q + 1] + L[q + 2]; i++){ if(L[q] >= G.bnz || i >= G.bnx) continue; G.B[L[q] * G.brow + (i >> 3)] &= ~(1 << (7 - (i & 7))); const k = cell(G.x0 + (i + 0.5) * G.bstep, G.z0 + (L[q] + 0.5) * G.bstep); if(k >= 0 && G.K[k] === 9) G.K[k] = 0;   /* 2m の升の区分（9 = 建物）も */ n++; } return n; }
   function pedestrianSurface(x,z){
     if(!G || !inG(x,z)) return 0;
     const i=Math.floor((x-G.x0)/G.bstep), j=Math.floor((z-G.z0)/G.bstep);
@@ -19411,7 +19447,7 @@ const Car = (() => {
     const fx = (x - G.x0) / G.step - 0.5, fz = (z - G.z0) / G.step - 0.5; const i = Math.max(0, Math.min(G.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(G.nz - 2, Math.floor(fz)));
     const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j)), k = j * G.nx + i;
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
-  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
+  return { C, get obj() { return car; }, setGrid, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, openCells, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
 
 /* ---------------- 運転 ---------------- */
@@ -19665,7 +19701,7 @@ const CabPA = (() => {
     run.time += dt;
     if(!run.started){
       const length = Snd.stDur(run.name);
-      if(!length && run.time < 0.8) return;
+      if(!length && run.time < (Snd.stRecordingPending(run.name)?5:0.8)) return;
       run.started = true;
       run.time = 0;
       run.length = run.hs ? (run.name==="st_hs_buzz" ? 2.5 : length) : 5.5;
@@ -27756,6 +27792,7 @@ const Walk=(()=>{
       (y===undefined || Math.abs(y-3.16)<0.72)) return 3.16;
     { const rp=TramRamps.at(x,z,y); if(rp!==null){ const t2=StopTops.at(x,z,rp); return t2!==null && t2>rp && t2-rp<0.62 ? t2 : rp; } }   // v99: 電停のスロープ（ホームと重なる所はホームの高さ）
     const g=Car.hAt(x,z,y), tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
+    const sk=ShrineKit.step(x,z); if(sk!==null && sk>g+0.03 && (y===undefined || sk-y<0.62)) return sk;   // 斜面の神社の石段と前庭
     if(tp!==null && tp>g+0.05 && (y===undefined || tp-y<(Math.abs(y-g)<0.1?0.62:0.45))) return tp;   // 0.45m までの段は上がる。v85: 道路から電停のホーム（約 0.5m）へは 0.62m まで
     return g;
   }
@@ -27790,7 +27827,7 @@ const Walk=(()=>{
     const down=W.y-y; if(down<=0.08) return true;
     let onTop=false;
     if(Station.floor(W.x,W.z,W.y)===null && !platformAt(W.x,W.z)){ const g=Car.hAt(W.x,W.z,W.y), tp=StopTops.at(W.x,W.z,W.y); onTop=tp!==null && Math.abs(tp-W.y)<0.1 && tp>g+0.05; }
-    if(!onTop) return down<=0.32;
+    if(!onTop){ if(down<=0.62){ const a=ShrineKit.step(W.x,W.z); if(a!==null && Math.abs(a-W.y)<0.1) return true; } return down<=0.32; }
     return down<=0.65 && trackDist(x,z)>1.9;
   }
   // v90: 見えている物（WCol の箱・岡山駅の柱など）にめり込むか。今すでにめり込んでいるときは、浅くなる向きなら動ける
@@ -27810,6 +27847,7 @@ const Walk=(()=>{
     const pl=platformAt(x,z,undefined,y);
     if(pl && Math.abs(pl.y-y)<0.72) return true;
     if(pl && y<pl.y-0.72 && y>pl.y-3.2) return false;   // v90: ホームの塊の中（下の地面から入り込めた）
+    { const sk=ShrineKit.step(x,z); if(sk!==null && sk-y>=0.62) return false; }   // 石垣の中
     return Car.inG(x,z) && Car.pedestrianSurface(x,z)!==9 && !Car.blocked(x,z,y);
   }
   function landing(x,z){
@@ -30759,6 +30797,7 @@ const Walk=(()=>{
       const head=isHS(r.ln)?(nm||o.kind):(o.kind==="普通"?"普通":o.kind+(nm?" "+nm.replace(/^(特急|快速)\s*/,""):""));
       const dest=st.dest||o.dest||L.dest||"";
       return {head, dest:dest==="回送"?"":dest, num:ok?String(r.num||""):"", cars:r.cars||0, term}; }
+    if(L.westTrip && isHSLine(L))return {head:"新幹線",dest:L.dest||"",num:"",cars:L.cars?.length||0,term:st===L.stops.at(-1)};
     const k=(L.label||"").split(" ").slice(1).join(" ")||"普通";
     return {head:k, dest:L.dest||"", num:"", cars:0, term:false};
   }
@@ -30794,10 +30833,13 @@ const Walk=(()=>{
       if(!st || st.exit || st.virt || !st.entry){ if(L.pa){ paStopAll(L.pa); L.pa=null; } continue; }
       const key=L.index+"|"+Math.round(st.arc)+"|"+(L.jw?L.jw.k:L.label);
       if(!L.pa || L.pa.key!==key){ if(L.pa) for(const k in L.pa.h){ const h=L.pa.h[k]; if(h && h.s.loop) h.stop(0.3); } L.pa={key,f:{},h:{},at:{}}; }   // 鳴り終わる音（ホーム柵の合図など）は最後まで
-      const P=L.pa, hs=!!(L.jw && isHS(L.jw.run.ln)), ok=!!st.ok, aboard=!!(W.car && W.car.line===L);
+      const P=L.pa, hs=isHSLine(L)||!!L.src?.data?.highSpeed, ok=!!st.ok, aboard=!!(W.car && W.car.line===L);
       const hsStation=hs ? SanyoPlatform.station(st) : "";
       // 聞こえる大きさ: 乗っていれば扉が開いている間だけ（閉まっていればこもった小さな音）
       let g=paGain(L,st,p), muf=false;
+      // Station PA is local to the platform level; don't carry the melody
+      // loudly through the station concourse or a lower street.
+      if(hs&&!aboard)g*=bound(1-Math.max(0,Math.abs(p.y-st.entry.y)-2)/6,0,1);
       if(aboard){ g=L.doors>0.3?0.6:0.12; muf=L.doors<=0.3; } else if(W.car){ g*=0.3; muf=true; }
       const G=g*PA_G;
       for(const k in P.h){ const h=P.h[k]; if(!h) continue; if(h.done){ P.h[k]=null; continue; } h.set(G*(h.k||1),muf); }
@@ -30807,7 +30849,7 @@ const Walk=(()=>{
         // ---- 接近 ----
         const rem=st.arc-L.travel;
         const far=hs?(ok?2600:2000):ok?900:520;
-        if(!P.f.app && rem<far && rem>(hs?250:60) && g>0.03){
+        if(!P.f.app && rem<far && rem>(hs?250:60) && g>0.03 && !(hsStation&&Snd.stRecordingPending("st_hs_app"))){
           P.f.app=true; P.tApp=now; const n=nm();
           const where=n.num?n.num+"番のりばに、":"", cars=n.cars?"、"+n.cars+"両"+(hs?"編成":"")+"で":"";
           const what=n.term?"当駅止まりの、"+n.head+"が":n.head+(n.dest?"、"+n.dest+"行き":"")+"が";
@@ -30842,7 +30884,7 @@ const Walk=(()=>{
           const doorAt=Math.max(SanyoPlatform.doorTravel,closeStart(L));   // v250: 戸閉めの音を鳴らし始める時刻に合わせる
           const warningAt=doorAt+SanyoPlatform.warningLead;
           const speechAt=warningAt+SanyoPlatform.speechLead;
-          const mel=SanyoPlatform.departure(hsStation,L.jw.run.ln==="hs_e",n.num);
+          const mel=SanyoPlatform.departure(hsStation,L.jw?L.jw.run.ln==="hs_e":L.westDirection==="east",n.num);
           const buzz=mel==="st_hs_buzz";
           const length=buzz ? 2.5 : Snd.stDur(mel);
           const startAt=speechAt+length;
@@ -31733,6 +31775,7 @@ const Walk=(()=>{
     const dest=ordered.at(-1).name, km=WestWalk.current.path.len;
     const stops=ordered.map(st=>{const cen=reverse?km-st.cen:st.cen;return {...st,dest,cen,arc:cen+len/2};});
     for(const l of [...services])if(l.westTrip){
+      paStopAll(l.pa);
       RailGuard.remove(l);scene.remove(l.model);services.splice(services.indexOf(l),1);
       for(let k=riders.length-1;k>=0;k--)if(riders[k].car.line===l)riders.splice(k,1);
     }
@@ -32278,7 +32321,7 @@ function loop(now){
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
-  FgProps.tick(camera.position); FgStreet.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  FgProps.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   RailEnv.tick();   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   if(ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
