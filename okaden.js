@@ -7983,16 +7983,16 @@ const CityTun = (() => {
     }
     U.uCTN.value = n; if(n) U.uCTB.value.set(B[0], B[1], B[2], B[3]);
   }
-  function patch(m){
+  function patch(m, under){   // under: 路面の下敷き（地面を描かない所だけに描く）
     if(m.userData.ct43) return m; m.userData.ct43 = 1;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
-    m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|ct43rt|rm";
+    m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|ct43rt|rm" + (under ? "u" : "");
     m.onBeforeCompile = (sh, r) => {
       if(prev) prev(sh, r);
       for(const k in U) sh.uniforms[k] = U[k]; for(const k in RoadMap.U) sh.uniforms[k] = RoadMap.U[k]; for(const k in RT_U) sh.uniforms[k] = RT_U[k];   // v244: 鉄道のトンネルの管の中も
       sh.vertexShader = "varying vec3 vCTW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vCTW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = "uniform vec4 uCT[" + N + "]; uniform float uCTN; uniform vec4 uCTB; uniform sampler2D uRMt; uniform vec4 uRMb; varying vec3 vCTW;\n" + RT_HEAD + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
-        if(uRMb.w > 0.5){ vec2 ru = (vCTW.xz - uRMb.xy) * uRMb.z; if(ru.x > 0.0 && ru.y > 0.0 && ru.x < 1.0 && ru.y < 1.0 && texture2D(uRMt, ru).r > 0.985) discard; }   // 路面の内側の地面は描かない（RoadMap）
+        ${under ? "bool rIn = false; " : ""}if(uRMb.w > 0.5){ vec2 ru = (vCTW.xz - uRMb.xy) * uRMb.z; if(ru.x > 0.0 && ru.y > 0.0 && ru.x < 1.0 && ru.y < 1.0 && texture2D(uRMt, ru).r > 0.985) ${under ? "rIn = true; } if(!rIn) discard;" : "discard; }"}   // 路面の内側の地面は描かない（RoadMap）。under は逆
         ${RT_GLSL("vCTW")}
         if(uCTN > 1.5 && vCTW.x > uCTB.x && vCTW.x < uCTB.z && vCTW.z > uCTB.y && vCTW.z < uCTB.w){
           for(int i = 0; i < ${N - 1}; i++){
@@ -8005,7 +8005,7 @@ const CityTun = (() => {
           }
         }`);
     };
-    RoadMap.mat(m); m.needsUpdate = true; return m;
+    if(!under) RoadMap.mat(m); m.needsUpdate = true; return m;
   }
   return { tick, patch, U, ready, get T(){ return T; } };
 })();
@@ -14121,7 +14121,13 @@ const WallDetail = (() => {
                 for(const u of [0.02, 0.5]) slab(lerpE(e, f, u - 0.008), lerpE(e, f, u + 0.008), 0, 0.32, 0.028, jc, false);
                 if(((n % 3) + 3) % 3 === 0) slab(lerpE(e, f, 0.06), lerpE(e, f, 0.46), 0.05, 0.27, 0.030, gr, false);
                 if(white) slab(e, f, 0.44, 0.58, 0.020, V, false); };
-              for(const sg of [1, -1]){ let e = edge(mid); for(let n = 0; e && n < 60; n++){ const s = mid + sg * (n + 1) * SG; if(s < -5 || s > L + 5) break; const f = edge(s); if(!f || Math.abs(f.d - e.d) > 0.3 || f.d > 2.2 || Math.abs(f.y1 - e.y1) > 0.2) break; const c0 = edge((e.s + f.s) / 2); if(!c0 || Math.abs(c0.d - (e.d + f.d) / 2) > 0.22) break; if(sg > 0) put(e, f, n); else put(f, e, -n - 1); e = f; } }
+              // 真ん中から両側へ、道の縁がつながる間をたどる → 縁のぎざぎざ（元データの細かい折れ）をならして、3.6m 以上続く所だけに置く
+              const R = [[], []]; for(const h of [0, 1]){ const sg = h ? -1 : 1; let e = edge(mid); if(!e) break; if(!h) R[0].push(e);
+                for(let n = 0; n < 60; n++){ const s = mid + sg * (n + 1) * SG; if(s < -5 || s > L + 5) break; const f = edge(s); if(!f || Math.abs(f.d - e.d) > 0.3 || f.d > 2.2 || Math.abs(f.y1 - e.y1) > 0.2) break; const c0 = edge((e.s + f.s) / 2); if(!c0 || Math.abs(c0.d - (e.d + f.d) / 2) > 0.22) break; R[h].push(f); e = f; } }
+              const Q = R[1].reverse().concat(R[0]), n0 = R[1].length; if(Q.length >= 4){
+                const av = (k, i) => { let t = 0, w = 0; for(let a = -3; a <= 3; a++){ const q = Q[i + a]; if(!q) continue; const v = 4 - Math.abs(a); t += q[k] * v; w += v; } return t / w; };
+                const T = Q.map((e, i) => ({ s: e.s, d: Math.max(e.d - 0.12, Math.min(e.d + 0.25, av("d", i))), y0: e.y0, y1: e.y1 }));
+                for(let i = 0; i + 1 < T.length; i++) put(T[i], T[i + 1], i - n0); }
             } else {
             box(0, L, yR - 0.02, yR + 0.03, d0, d0 + 0.32, cc, false);                                             // 側溝のふた
             for(let sx = 0.25; sx + 0.5 < L; sx += 2.0) box(sx, sx + 0.5, yR + 0.03, yR + 0.036, d0 + 0.05, d0 + 0.27, gr, false);   // グレーチング（2m ごと）
@@ -15825,10 +15831,11 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
     const elig = (i, j) => {
       if(sof && (sof.has(i) || sof.has(j))) return null;
       const A = W(i), B = W(j), ga = GroundSurf.at(A[0], A[2]), gb = GroundSurf.at(B[0], B[2]); if(!(ga === ga) || !(gb === gb)) return null;
-      const ba = Math.min(ga - 0.05, A[1] - 0.05), bb = Math.min(gb - 0.05, B[1] - 0.05);
+      // v323: 歩道・中央帯の縁は、地面が高くても 20cm 下まで（縁石）。地面を歩道の高さまで上げたので、車道との 15cm の段が開いて下が見えていた
+      const lo = c.mat === "paving" || c.mat === "island" || c.mat === "grass" ? 0.20 : 0.05, ba = Math.min(ga - 0.05, A[1] - lo), bb = Math.min(gb - 0.05, B[1] - lo);
       if(A[1] - ba < 0.08 && B[1] - bb < 0.08) return null; if(A[1] - ba > this.MAXD || B[1] - bb > this.MAXD) return null;
       // v118: 道の色に塗った地面（路面のすき間・陸橋の下）の上の低い縁（0.35m 未満）には壁を立てない（穴の縁の小さな壁がのこぎり歯に見えた）
-      if(A[1] - ba < 0.35 && B[1] - bb < 0.35 && !this.lowok && RoadTint.at((A[0] + B[0]) / 2, (A[2] + B[2]) / 2) > 0.5) return null;
+      if(A[1] - ba < 0.35 && B[1] - bb < 0.35 && !this.lowok && !(lo > 0.1 && ga > A[1] - 0.1 && gb > B[1] - 0.1) && RoadTint.at((A[0] + B[0]) / 2, (A[2] + B[2]) / 2) > 0.5) return null;
       if(BridgeKit.B.length && (BridgeKit.covers(A[0], A[2], A[1], 0.5) || BridgeKit.covers(B[0], B[2], B[1], 0.5))) return null;
       // v159: 縁の下が盛土の坂（fill の床版）なら壁を立てない（坂の脇の床版の面＝擁壁が段をふさぐ。壁と縁のまっすぐにする埋め物が坂の上へ歯のように張り出した。泉田 b14 の東行きオフランプ (-560,3897)）
       if(BridgeKit.B.length && (BridgeKit.fillBelow(A[0], A[2], A[1]) || BridgeKit.fillBelow(B[0], B[2], B[1]))) return null;
@@ -15974,6 +15981,12 @@ const RoadMap = (() => {
   function clear(x, z, r){ if(at(x, z)) return false; const n = Math.max(6, Math.ceil(r * 8)); for(let i = 0; i < n; i++){ const a = i / n * 6.2832; if(at(x + Math.cos(a) * r, z + Math.sin(a) * r)) return false; } return true; }
   /* 地面を描かない所の窓（カメラの周り 512 升四方。低い所は 0.5m 升 = 256m 四方、高い所は 1m・2m 升） */
   const W = 512; let tex = null, buf = null, lv = -1, lx = 1e9, lz = 1e9, lt = 0;
+  /* 路面の下敷き: 地面を描かない所の、地面の 35cm 下に暗いアスファルト色の面を 1 枚だけ置く。路面の三角形どうしの細いすき間から、空の色が見えないように（v323） */
+  let shm = null; function sheet(x0, z0, st){ const n = 64, d = W * st / n;
+    if(!shm){ const g = new THREE.BufferGeometry(), I = []; g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((n + 1) * (n + 1) * 3), 3)); const nr = new Float32Array((n + 1) * (n + 1) * 3); for(let i = 1; i < nr.length; i += 3) nr[i] = 1; g.setAttribute("normal", new THREE.BufferAttribute(nr, 3));
+      for(let j = 0; j < n; j++) for(let i = 0; i < n; i++){ const a = j * (n + 1) + i; I.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); } g.setIndex(I);
+      shm = new THREE.Mesh(g, CityTun.patch(new THREE.MeshLambertMaterial({ color: 0x48494c }), true)); shm.name = "roadunder"; shm.frustumCulled = false; shm.matrixAutoUpdate = false; shm.receiveShadow = true; shm.renderOrder = 2; scene.add(shm); }
+    const P = shm.geometry.attributes.position, A = P.array; for(let j = 0, k = 0; j <= n; j++) for(let i = 0; i <= n; i++, k += 3){ const x = x0 + i * d, z = z0 + j * d, y = GroundSurf.at(x, z); A[k] = x; A[k + 1] = (y === y ? y : -50) - 0.35 * Math.max(1, st); A[k + 2] = z; } P.needsUpdate = true; }
   function tick(c, agl){ if(OFF || !GroundSurf.H || !src.size) return; const now = performance.now(); if(now - lt < 250) return;
     const st = agl > 160 ? 2 : agl > 60 ? 1 : 0.5, mv = Math.max(Math.abs(c.x - lx), Math.abs(c.z - lz)); if(lv === ver && mv < st * 48 && U.uRMb.value.z === 1 / (W * st)) return; lt = now;
     const x0 = Math.floor((c.x - W * st / 2) / 8) * 8, z0 = Math.floor((c.z - W * st / 2) / 8) * 8;
@@ -15986,7 +15999,7 @@ const RoadMap = (() => {
       for(let v = v0; v < v1; v++){ const r = ((z0 + v * st - j * TS) / ST) * N, b = (x0 - i * TS) / ST; for(let u = u0, k = r + b + u0 * s; u < u1; u++, k += s){ let on = A[k] & 4; if(on && s > 1) on = A[k + s - 1] & A[k + (s - 1) * N] & A[k + (s - 1) * (N + 1)] & 4; if(on) buf[v * W + u] = 255; } } }
     // 山陽道の型（MWMASK）の中は、街の路面を消しているので地面を残す
     if(MWMASK.tex && MWMASK.b.z > 0 && MWMASK.tex.image && MWMASK.tex.image.data){ const im = MWMASK.tex.image, M = MWMASK.b; for(let v = 0; v < W; v++) for(let u = 0; u < W; u++){ if(!buf[v * W + u]) continue; const mx = (x0 + (u + 0.5) * st - M.x) * M.z, mz = (z0 + (v + 0.5) * st - M.y) * M.w; if(mx > 0 && mz > 0 && mx < 1 && mz < 1 && im.data[(Math.floor(mz * im.height) * im.width + Math.floor(mx * im.width)) * 4 + 2] > 127) buf[v * W + u] = 0; } }
-    tex.needsUpdate = true; U.uRMb.value.set(x0, z0, 1 / (W * st), 1); lv = pend ? -1 : ver; lx = c.x; lz = c.z; }
+    sheet(x0, z0, st); tex.needsUpdate = true; U.uRMb.value.set(x0, z0, 1 / (W * st), 1); lv = pend ? -1 : ver; lx = c.x; lz = c.z; }
   // (x,z) の道のデータを読み終わっているか（道の無い区画は true）
   function ready(x, z){ if(OFF || !S.scene || !S.scene.files) return true; const f = "road@" + Math.floor(x / TS) + "_" + Math.floor(z / TS); return !S.scene.files[f] || fin.has(f); }
   // 窓の外・遠くは、地面を奥へずらして路面を勝たせる
