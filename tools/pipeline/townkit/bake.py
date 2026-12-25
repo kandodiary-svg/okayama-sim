@@ -120,6 +120,27 @@ def flower(sel, sh):
     def cat(X):
         o = np.cumsum([0] + [len(x[0]) for x in X]); return [np.concatenate([x[i] for x in X]) for i in range(3)] + [np.concatenate([x[3] + o[i] for i, x in enumerate(X)])]
     return cat(H), cat(L)
+def bins(X, a, b, n=16):
+    """箱 a〜b の中の三角形を、高さ n 段の線で切った時の、段ごとの横幅（無い段は 0）"""
+    W = np.zeros(n); X = X[((X.max(1) >= a - .03) & (X.min(1) <= b + .03)).all(1)]
+    if not len(X): return W
+    for i, y in enumerate(a[1] + (b[1] - a[1]) * (np.arange(n) + .5) / n):
+        pts = []
+        for u, v in ((0, 1), (1, 2), (2, 0)):
+            p, r = X[:, u], X[:, v]; m = (p[:, 1] - y) * (r[:, 1] - y) < 0; t = ((y - p[m, 1]) / (r[m, 1] - p[m, 1]))[:, None]; pts.append((p[m] + (r[m] - p[m]) * t)[:, [0, 2]])
+        pts = np.concatenate(pts); pts = pts[((pts >= a[[0, 2]] - .03) & (pts <= b[[0, 2]] + .03)).all(1)]
+        if len(pts): W[i] = np.hypot(*np.ptp(pts, 0)) + 1e-4
+    return W
+def standing(L, a, b, N):
+    """遠く用の三角形 L に、近く用のまとまり N（箱 a〜b）の柱が残っているか: 8 割の高さで、幅が半分以上"""
+    w = bins(N, a, b); m = w > 0
+    return not m.any() or (bins(L, a, b)[m] >= .5 * w[m]).mean() >= .8
+def post(r, T):
+    """細い柱 1 本を、上下の端を結ぶ四角い筒（8 面）に置きかえる。頂点は r の後ろに足す"""
+    v = np.unique(T); X = r[1][v]; y0, y1 = X[:, 1].min(), X[:, 1].max(); h = y1 - y0; B, U = X[X[:, 1] < y0 + .12 * h], X[X[:, 1] > y1 - .12 * h]; w = bins(r[1][T], X.min(0), X.max(0)); w = np.median(w[w > 0]) if (w > 0).any() else .05; d = max(.012, w * .36)
+    c = [((Q.min(0) + Q.max(0)) / 2)[[0, 2]] for Q in (B, U)]; K = [(-1, -1), (1, -1), (1, 1), (-1, 1)]; P = np.array([[c[k][0] + i * d, (y0, y1)[k], c[k][1] + j * d] for k in (0, 1) for i, j in K]); N = np.array([[i, 0, j] for _ in (0, 1) for i, j in K]) / 2 ** .5; o = len(r[1])
+    I = np.array([[i, (i + 1) % 4, 4 + (i + 1) % 4, i, 4 + (i + 1) % 4, 4 + i] for i in range(4)]).ravel(); I = wind(P, N, I)
+    r[1], r[2], r[3] = np.concatenate([r[1], P]), np.concatenate([r[2], N]), np.concatenate([r[3], np.tile(r[3][T[np.linalg.norm(np.cross(r[1][T[:, 1]] - r[1][T[:, 0]], r[1][T[:, 2]] - r[1][T[:, 0]]), axis=1).argmax()]].mean(0), (8, 1))]); return I + o   # 絵の色は、いちばん大きい面の真ん中から
 def kit(job):
     slug, pack, items = job; g = Glb(f'{SRC}/models/{slug}/{slug}.glb'); pr = [p for p in g.prims() if p[6] is not None]; out = []; mats = {}; rng = {}
     for nm, pa, P, N, U, I, mi in pr:
@@ -183,14 +204,19 @@ def kit(job):
             lows = [cluster(r[1], r[2], r[3], I, big / f, 16) for r, I in zip(sol, lows)]
         lows = budget([(r[1], I) for r, I in zip(sol, lows)], goal * 1.5)
         # 脚・柱: 遠く用で消えて物が宙に浮かないよう、縦に長いまとまり・地面に着くまとまりが抜けていたら、粗くして戻す
-        Hh = ext[1]; y0 = sh[1] + lo[1]; low = np.concatenate([r[1][I] for r, I in zip(sol, lows)] or [np.zeros((0, 3))])
-        for q, r in enumerate(sol if big < 25 and Hh > .3 else []):
-            if not len(r[6]): continue
+        Hh = ext[1]; y0 = sh[1] + lo[1]; LT = [r[1][I].reshape(-1, 3, 3) for r, I in zip(sol, lows) if len(I)]; LT = np.concatenate(LT) if LT else np.zeros((0, 3, 3))
+        for q, r in enumerate(sol if big < 40 and Hh > .3 and 'tree' not in slug else []):
+            if not len(r[6]) or r[0]['kind'] not in 'ot': continue
             C = comps(r[1], r[6]); a, b = boxes(r[1], r[6], C); T = r[6].reshape(-1, 3); add = []
             for c in np.where(((b[:, 1] - a[:, 1]) > .4 * Hh) | ((a[:, 1] < y0 + .06 * Hh) & ((b[:, 1] - a[:, 1]) > .2 * Hh)))[0]:
-                m_ = ((low >= a[c] - .03) & (low <= b[c] + .03)).all(1); h_ = np.ptp(low[m_][:, 1]) if m_.any() else 0
-                if h_ < .6 * (b[c] - a[c])[1]: add.append(simp(r[1], r[2], r[3], T[C == c].ravel(), 10, .05))
-            if add and len(add) <= 24: lows[q] = np.concatenate([lows[q], *add]).astype(int)
+                near = T[C == c]; e = b[c] - a[c]; slim = max(e[0], e[2]) < max(.3, .12 * Hh)
+                if standing(LT, a[c], b[c], r[1][near]): continue
+                if slim: x = post(r, near)
+                else:
+                    x = simp(r[1], r[2], r[3], near.ravel(), 10, .05)
+                    if not standing(r[1][x].reshape(-1, 3, 3), a[c], b[c], r[1][near]): x = simp(r[1], r[2], r[3], near.ravel(), 24, .015)
+                add.append(x)
+            if add and len(add) <= (24 if big < 6 else 60): lows[q] = np.concatenate([lows[q], *add]).astype(int)
         lows = {id(r): I for r, I in zip(sol, lows)}
         for r in S1:
             m, P, N, U, I, C, Ih, leaf = r; Pl = P
