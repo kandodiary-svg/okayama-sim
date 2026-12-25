@@ -5952,7 +5952,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
    描き方: 40m の升ごとに、同じ材質の物を 1 つの形にまとめる（近く = 細かい形、少し離れる = 軽い形、遠く = 大きい物の軽い形だけ）
    線路・車線・横断歩道・建物・ほかの置き物の上には置かない。?tk=0 で無し */
 const TownKit = (() => {
-  const on = !/[?&]tk=0/.test(location.search), RC = 128, CELL = 40; let NEAR = 16, MID = 95, FAR = 330;   // LITE は app.js の後ろで決まるので、start で合わせる
+  const on = !/[?&]tk=0/.test(location.search), RC = 128, CELL = 40; let NEAR = 16, MID = 95, FAR = 270;   // LITE は app.js の後ろで決まるので、start で合わせる
   let ok = false, ready = null, sites = null, grp = null, lastT = 0, lastR = 0, railSet = false;
   const G = {}, packs = {}, mats = {};                       // G: 名前 → 形、mats: 組+種類 → 材質
   const bags = new Map(), grid = new Map();                  // bags: 持ち主 → 物の一覧、grid: 40m の升 → { items, gen, m: [細, 軽, 遠] }
@@ -6193,7 +6193,7 @@ const TownKit = (() => {
   const weed = n => M(11.9, 3.7) && /^td[34678]$/.test(n) ? "td2" : n === "td2" && !M(10.8, 4.2) ? "td8" : n === "gr4" && !M(9.2, 2.9) ? "gr3" : n === "bom" && M(11.9, 4) ? "bop" : n;
   const dry = n => M(11.9, 3.7) ? /^gr[135]$/.test(n) ? [1, 0.76, 0.55] : n === "gr4" ? [1, 0.88, 0.72] : null : null;   // 冬は、葉の長い草（ガマ・ススキ・アシ）を枯れ色に寄せる
   // 花壇の花: [名前, 咲く時期, 大きさ, 株の間]。冬〜春の小さい白い花（ノースポールの代わりに小さくしたデイジー）は 11 月末から
-  const FL = [["fl2", 11.8, 5.3, 0.55, 0.27], ["fl6", 3.9, 4.95, 0.95, 0.24], ["fl4", 4.6, 6.1, 0.85, 0.27], ["fl2", 5.3, 7, 0.95, 0.28], ["fl3", 5.8, 7.7, 0.75, 0.42], ["fl1", 6.4, 10.4, 0.9, 0.29], ["fl5", 7.2, 8.95, 0.9, 0.4], ["fl2", 10.2, 11.8, 0.85, 0.28]].filter(f => M(f[1], f[2]));
+  const FL = [["fl2", 11.8, 5.3, 0.6, 0.3], ["fl6", 3.9, 4.95, 0.95, 0.24], ["fl4", 4.6, 6.1, 0.85, 0.27], ["fl2", 5.3, 7, 0.95, 0.28], ["fl3", 5.8, 7.7, 0.75, 0.42], ["fl1", 6.4, 10.4, 0.9, 0.29], ["fl5", 7.2, 8.95, 0.9, 0.4], ["fl2", 10.2, 11.8, 0.85, 0.28]].filter(f => M(f[1], f[2]));
   /* 花壇: 石の縁と土（bdf 3.2 × 1.5m、土の高さ 0.12m）に、前後の列で 1〜2 種類を植える */
   // 花壇の四角（少し広め）が、近くの物（床の板も）や、枝が低く垂れる木の下に掛かるか。まわりも、置ける地面か
   function bedHit(x, z, y, a){ const c = Math.cos(a), t = Math.sin(a), hx = 1.75, hz = 0.9; for(let u = -hx; u <= hx; u += 0.43) for(const v of [-hz, 0, hz]){ const px = x + c * u + t * v, pz = z - t * u + c * v, q = spot(px, pz, 0.1, y, undefined, 1.9); if(q !== q || inLane(px, pz)) return true; }
@@ -6327,12 +6327,12 @@ const TownKit = (() => {
         for(let i = 0, b = v; i < g.n; i++, b++){ const x = p[i * 3], z = p[i * 3 + 2], nx = g.q[i * 4], nz = g.q[i * 4 + 2]; pos[b * 3] = dx + (x * c + z * s) * k; pos[b * 3 + 1] = dy + p[i * 3 + 1] * k; pos[b * 3 + 2] = dz + (z * c - x * s) * k; nr[b * 4] = nx * c + nz * s; nr[b * 4 + 1] = g.q[i * 4 + 1]; nr[b * 4 + 2] = nz * c - nx * s; nr[b * 4 + 3] = g.q[i * 4 + 3]; uv[b * 2] = g.u[i * 2] * us; uv[b * 2 + 1] = g.u[i * 2 + 1] * us; col[b * 4] = cr; col[b * 4 + 1] = cgn; col[b * 4 + 2] = cb; if(rc){ const R = g.R[g.rc[i]]; rc[b * 4] = R[0]; rc[b * 4 + 1] = R[1]; rc[b * 4 + 2] = R[2]; rc[b * 4 + 3] = R[3]; } }
         for(let i = 0; i < g.i.length; i++) ix[ii++] = g.i[i] + v; v += g.n; }
       const ge = new THREE.BufferGeometry(), nb = new THREE.InterleavedBuffer(nr, 4); ge.setAttribute("position", new THREE.BufferAttribute(pos, 3)); ge.setAttribute("normal", new THREE.InterleavedBufferAttribute(nb, 3, 0, true)); ge.setAttribute("aE", new THREE.InterleavedBufferAttribute(nb, 1, 3, true)); ge.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); ge.setAttribute("color", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(col, 4), 3, 0, true)); if(rc) ge.setAttribute("aR", new THREE.BufferAttribute(rc, 4)); ge.setIndex(new THREE.BufferAttribute(ix, 1)); ge.computeBoundingSphere(); for(const a of [ge.attributes.position, nb, ge.attributes.uv, ge.attributes.color.data, ge.attributes.aR, ge.index]) if(a) a.onUpload(function(){ this.array = null; });   // GPU に送ったら手元の写しは捨てる（メモリ）
-      const m = new THREE.Mesh(ge, mats[mk]); m.name = "tk_" + mk; m.userData.shared = 1; m.castShadow = lod < 2 && !/g$/.test(mk); m.receiveShadow = true; m.matrixAutoUpdate = false; o.add(m); o.userData.tris += B.ni / 3; }
+      const m = new THREE.Mesh(ge, mats[mk]); m.name = "tk_" + mk; m.userData.shared = 1; m.castShadow = lod < 2 && !/g$/.test(mk) && !(lod && /^a[cu]$/.test(mk)); /* 少し離れた草・花・葉は影を落とさない */ m.receiveShadow = true; m.matrixAutoUpdate = false; o.add(m); o.userData.tris += B.ni / 3; }
     o.position.set(ox, oy, oz); o.updateMatrix(); o.updateMatrixWorld(true); o.visible = false; grp.add(o); return o; }
   const free = o => { if(!o) return; grp.remove(o); for(const m of o.children) m.geometry.dispose(); };
   let job = null;
   function draw(cam, high){ const t0 = performance.now(), R = high ? FAR * 1.6 : FAR, c0 = Math.floor((cam.x - R) / CELL), c1 = Math.floor((cam.x + R) / CELL), d0 = Math.floor((cam.z - R) / CELL), d1 = Math.floor((cam.z + R) / CELL); let todo = [], tris = 0, items = 0;
-    for(const [k, C] of grid){ const dx = Math.max(C.i * CELL - cam.x, 0, cam.x - (C.i + 1) * CELL), dz = Math.max(C.j * CELL - cam.z, 0, cam.z - (C.j + 1) * CELL), dy = Math.max(0, cam.y - C.y - 12), d = Math.hypot(dx, dz, dy); const RR = C.big && !LITE ? 1300 : R; if(d > RR + 60){ if(!C.items.size && d > 400){ C.m.forEach(free); grid.delete(k); } else for(let l = 0; l < 3; l++) if(C.m[l]){ free(C.m[l]); C.m[l] = null; C.g[l] = -1; } continue; }
+    for(const [k, C] of grid){ const dx = Math.max(C.i * CELL - cam.x, 0, cam.x - (C.i + 1) * CELL), dz = Math.max(C.j * CELL - cam.z, 0, cam.z - (C.j + 1) * CELL), dy = Math.max(0, cam.y - C.y - 12), d = Math.hypot(dx, dz, dy); const RR = C.big && !LITE ? Math.max(700, R) : R; if(d > RR + 60){ if(!C.items.size && d > 400){ C.m.forEach(free); grid.delete(k); } else for(let l = 0; l < 3; l++) if(C.m[l]){ free(C.m[l]); C.m[l] = null; C.g[l] = -1; } continue; }
       const l = d < NEAR ? 0 : d < MID ? 1 : 2; if(d > RR){ for(const m of C.m) if(m) m.visible = false; continue; } if(C.g[l] !== C.gen) todo.push([d + (C.m[l] ? 30 : 0), C, l]);
       let sh = C.m[l] ? l : C.m[1] ? 1 : C.m[2] ? 2 : 0; for(let q = 0; q < 3; q++) if(C.m[q]) C.m[q].visible = q === sh; if(C.m[sh]) tris += C.m[sh].userData.tris; items += C.items.size; }
     todo.sort((a, b) => a[0] - b[0]); const lim = LITE ? 4 : 6; let ti = 0; while(performance.now() - t0 < lim){   // 1 升を組み立てる途中でも、時間が来たら次のコマへ

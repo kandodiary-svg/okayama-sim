@@ -91,6 +91,30 @@ def leaves(P, N, U, I, C, n):
     m = C.max() + 1; tris = np.bincount(C); keep = max(1, int(np.ceil(m * min(1, n / max(1, len(C)))))); step = max(1, m // keep); sel = np.arange(0, m, step); sc = min(2.2, step ** .5); Q = P.copy(); T = I.reshape(-1, 3)
     for r in sel: v = np.unique(T[C == r]); c = P[v].mean(0); Q[v] = c + (P[v] - c) * sc
     return T[np.isin(C, sel)].ravel(), Q
+def flower(sel, sh):
+    """花（nature-flower-kit）: 近く用は茎・葉・しべだけ粗く、花びらはそのまま。遠く用は花 1 輪（ラベンダーは穂 1 本）を 8 面、茎 1 本を 2 面、葉を間引いて、色の見え方を残す"""
+    H, L = [], []; T = lambda I: I.reshape(-1, 3)
+    for nm, P, N, U, I, mi in sel:
+        P = P + sh; k = nm.split('_')[1]; C = comps(P, I); petal = k in ('Pink', 'White', 'Red', 'Violet') or nm == 'FlowerSunflower_Yellow'; core = k in ('Cone', 'Yellow', 'Seed', 'Dark')
+        H.append((P, N, U, I if petal else simp(P, N, U, I, max(C.max() * 2 + 2, len(I) // 3 * 2 // 5), .02)))
+        if petal or core:
+            n = C.max() + 1; V = [np.unique(T(I)[C == c]) for c in range(n)]; ct = np.array([P[v].mean(0) for v in V]); big = max(np.ptp(P[v], 0).max() for v in V); g = np.arange(n); lim = .02 if k == 'Violet' else max(.04, .62 * big)
+            for a in range(n):
+                for b in range(a): 
+                    if np.linalg.norm(ct[a] - ct[b]) < lim: g[g == g[a]] = g[b]
+            for q in np.unique(g):
+                v = np.concatenate([V[c] for c in np.where(g == q)[0]]); X = P[v]; c = (X.min(0) + X.max(0)) / 2; _, _, A = np.linalg.svd(X - X.mean(0)); Y = (X - c) @ A.T; lo, hi = Y.min(0), Y.max(0); c = c + ((lo + hi) / 2) @ A; e = (hi - lo) / 2 * [1, 1, 1.7 if core else 1]
+                if e[0] < .012: continue
+                O = np.array([c + s_ * e[i] * A[i] for i in range(3) for s_ in (1, -1)]); M = np.array([s_ * A[i] for i in range(3) for s_ in (1, -1)]); L.append((O, M, np.tile(U[v].mean(0), (6, 1)), np.array([[a, b, d] for a in (0, 1) for b in (2, 3) for d in (4, 5)]).ravel()))
+        elif k == 'Stem':
+            for c in range(C.max() + 1):
+                v = np.unique(T(I)[C == c]); X = P[v]
+                if np.ptp(X, 0).max() < .05: continue
+                a, b = X[X[:, 1] <= X[:, 1].min() + .01].mean(0), X[X[:, 1] >= X[:, 1].max() - .01].mean(0); w = np.array([.006 + .004 * np.ptp(X[:, 1]), 0, .003]); L.append((np.array([a - w, a + w, b + w, b - w]), np.tile([0, .5, .87], (4, 1)), np.tile(U[v].mean(0), (4, 1)), np.array([0, 1, 2, 0, 2, 3])))
+        else: J, Q = leaves(P, N, U, I, C, 40 if k == "Grey" else 16); L.append((Q, N, U, simp(Q, N, U, J, 30, .04)))
+    def cat(X):
+        o = np.cumsum([0] + [len(x[0]) for x in X]); return [np.concatenate([x[i] for x in X]) for i in range(3)] + [np.concatenate([x[3] + o[i] for i, x in enumerate(X)])]
+    return cat(H), cat(L)
 def kit(job):
     slug, pack, items = job; g = Glb(f'{SRC}/models/{slug}/{slug}.glb'); pr = [p for p in g.prims() if p[6] is not None]; out = []; mats = {}; rng = {}
     for nm, pa, P, N, U, I, mi in pr:
@@ -105,6 +129,8 @@ def kit(job):
         if not sel: raise Exception(f'{slug} {name}: 部品が無い')
         lo = np.min([s[1].min(0) for s in sel], 0); hi = np.max([s[1].max(0) for s in sel], 0); ext = hi - lo; big = ext.max()
         sh = {'c': [-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2], 'w': [-(lo[0] + hi[0]) / 2, 0, -lo[2]], 'k': [0, 0, 0]}[o['mode']]; sh = np.array(sh) + [0, o['dy'], 0]
+        if slug == 'nature-flower-kit':
+            size = o['size'] or 256; key = (sel[0][5], size); m = mats.setdefault(key, None) or material(g, sel[0][5], size, False); mats[key] = m; h, l = flower(sel, sh); out.append((name, [(m, 'hi', *h), (m, 'lo', *l)], ext, (sum(len(s[4]) // 3 for s in sel), len(h[3]) // 3, len(l[3]) // 3))); continue
         G = {}; tot = 0
         for nm, P, N, U, I, mi in sel:
             tiled = rng[mi] > .02; size = o['size'] or (256 if big > 1.6 else 160 if big > .5 else 96)
