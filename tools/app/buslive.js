@@ -70,7 +70,7 @@ function BusLive(H){
     const p=pathPt(R.path,s), d=minD(p.x,p.z); if(d>(r<0?Math.min(R_ON,300):R_ON)) return false;
     if(d<75&&!e.force&&(d<32||seen(p))) return false;                       // 目の前に急に出さない（遠くから走ってくる）
     const st=R.stops[idx]; if(st.stand&&s>st.hold){ if(bayBusy(st.stand,null)) return false; }
-    for(const l of services){ if(l.done||l.jwFree||l.kind==="jr") continue; if(Math.hypot(l.pose.x-p.x,l.pose.z-p.z)<14) return false; } if(Traffic.ready&&Traffic.busyAt&&Traffic.busyAt(p.x,p.z,9)) return false;
+    for(const l of services){ if(l.done||l.jwFree||l.kind==="jr") continue; if(Math.hypot(l.pose.x-p.x,l.pose.z-p.z)<(l.kind==="tram"?27:14)) return false; } if(Traffic.ready&&Traffic.busyAt&&Traffic.busyAt(p.x,p.z,9)) return false;
     if(A.act.size>=CAP+(r<0?OVER:0)&&!makeRoom(r,i)) return false; const L=take(info,BusTT._.destAt(i,idx)); if(!L) return false;
     const line=Object.assign(L,{kind:"bus",v:0,acc:0,index:idx,dwell:0,dwellLength:18,wait:0,done:false,travel:s,held:0,first:false,openSide:0,doors:0,intervals:[],loop:false,hide:null,runIn:false,exiting:false,requested:false,runT:0,runOK:false,greeted:false,hinted:false,busDetached:false,key:"bw"+i,pose:L.pose||new THREE.Vector3(),dir:L.dir||new THREE.Vector3(),route:{H:0,seg:[]}});
     setTrip(line,i); line.index=Math.max(0,line.stops.findIndex(q=>q.k>=idx)); for(const c of line.cars){ c.line=line; c.openSide=undefined; for(const q of c.doors) q.ok=undefined; }
