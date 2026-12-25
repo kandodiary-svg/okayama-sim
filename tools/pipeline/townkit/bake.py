@@ -230,7 +230,8 @@ def main():
                     F = [('p', np.c_[np.round((P - lo) / sc), T].astype('<u2')), ('q', N.astype(np.int8)), ('u', np.round(U * 65535 if k in 'ocg' else U.clip(0) / us).astype('<u2')), ('i', I.astype('<u2'))]
                     for key, a in F: rec[key] = len(B); B.extend(a.tobytes()); B.extend(b'\0' * (-len(B) % 4))
                     items[name].setdefault(k, {})[lod] = rec
-        open(f'{OUT}/{pk.lower()}.bin', 'wb').write(B); json.dump({'license': 'CC0-1.0 (3d.freegameui.net)', 'src': [r[0] for r in K], 'rect': rect, 'items': items}, open(f'{OUT}/{pk.lower()}.json', 'w'), separators=(',', ':'))
+        import zlib, glob; [os.remove(f) for f in glob.glob(f'{OUT}/{pk.lower()}_[ocgtu]*') if os.path.basename(f)[2] not in size]; open(f'{OUT}/{pk.lower()}.bin', 'wb').write(B); open(f'{OUT}/{pk.lower()}.bin.z', 'wb').write(zlib.compress(bytes(B), 9));   # 公開するのは .z（ブラウザーの DecompressionStream で開く）。.bin は確かめ用
+        json.dump({'license': 'CC0-1.0 (3d.freegameui.net)', 'src': [r[0] for r in K], 'rect': rect, 'items': items}, open(f'{OUT}/{pk.lower()}.json', 'w'), separators=(',', ':'))
         SZ = sorted(((sum(r['n'] * 16 + r['ni'] * 2 for k in 'ocgtu' for r in v.get(k, {}).values()) // 1024, n) for n, v in items.items()), reverse=True); print('重い順 KB', SZ[:40])
         print(pk, 'bin', len(B) // 1024, 'KB', len(items), '物')
         for slug, _, out in K:
