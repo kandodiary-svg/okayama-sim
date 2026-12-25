@@ -5999,6 +5999,14 @@ const TownKit = (() => {
   const occAdd = (x, z, r, it) => { const o = [x, z, r, it]; for(let i = Math.floor((x - r) / OC); i <= Math.floor((x + r) / OC); i++) for(let j = Math.floor((z - r) / OC); j <= Math.floor((z + r) / OC); j++){ const k = i + "_" + j; let L = occ.get(k); if(!L) occ.set(k, L = []); L.push(o); } return o; };
   const occHit = (x, z, r) => { for(let i = Math.floor((x - r - 1) / OC); i <= Math.floor((x + r + 1) / OC); i++) for(let j = Math.floor((z - r - 1) / OC); j <= Math.floor((z + r + 1) / OC); j++){ const L = occ.get(i + "_" + j); if(L) for(const o of L) if(Math.hypot(o[0] - x, o[1] - z) < o[2] + r) return true; } return false; };
   const occDel = o => { for(let i = Math.floor((o[0] - o[2]) / OC); i <= Math.floor((o[0] + o[2]) / OC); i++) for(let j = Math.floor((o[1] - o[2]) / OC); j <= Math.floor((o[1] + o[2]) / OC); j++){ const L = occ.get(i + "_" + j), k = i + "_" + j, q = L ? L.indexOf(o) : -1; if(q >= 0){ L.splice(q, 1); if(!L.length) occ.delete(k); } } };
+  // 家の塀・生垣・門柱（WallDetail）の場所。道の端の物が中に埋まらないように、先に塀があれば置かず、後から塀ができたら外す
+  const yg = new Map(), yseen = new Set();
+  const yardHit = (x, z, r) => { for(let i = Math.floor((x - r - 0.5) / OC); i <= Math.floor((x + r + 0.5) / OC); i++) for(let j = Math.floor((z - r - 0.5) / OC); j <= Math.floor((z + r + 0.5) / OC); j++){ const L = yg.get(i + "_" + j); if(L) for(const p of L) if(Math.hypot(p[0] - x, p[1] - z) < p[2] + r) return true; } return false; };
+  const occR = (g, s) => Math.max(0.15, Math.min(g.r, 3) * s * 0.7);
+  function yards(ck, segs){ if(!on || yseen.has(ck)) return; yseen.add(ck); const hit = new Set();
+    for(const [x, z, ax, az, L, h] of segs){ const n = Math.max(1, Math.ceil(L / 0.5)); for(let q = 0; q <= n; q++){ const px = x + ax * L * q / n, pz = z + az * L * q / n, k = okey(px, pz), r = h + 0.05; let A = yg.get(k); if(!A) yg.set(k, A = []); A.push([px, pz, r]);
+      for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++){ const O = occ.get((Math.floor(px / OC) + i) + "_" + (Math.floor(pz / OC) + j)); if(O) for(const o of O) if(o[3] && o[3].bag[0] === "R" && Math.hypot(o[0] - px, o[1] - pz) < o[2] + r) hit.add(o[3]); } } }
+    for(const it of hit){ const B = bags.get(it.bag); if(!B) continue; for(let i = B.length - 1; i >= 0; i--) if(B[i] === it || (!B[i].o && Math.hypot(B[i].x - it.x, B[i].z - it.z) < 0.05)){ del(B[i]); B.splice(i, 1); } } st.yard = (st.yard || 0) + hit.size; }
   const railBad = (x, y, z, h, r) => { try { return RailEnv.post(x, z, y, y + Math.max(0.3, h), r) || nearTramTrack(x, z); } catch(e){ return false; } };
   const cg = (x, z) => { const k = Math.floor(x / CELL) + "_" + Math.floor(z / CELL); let C = grid.get(k); if(!C) grid.set(k, C = { i: Math.floor(x / CELL), j: Math.floor(z / CELL), items: new Set(), gen: 0, m: [null, null, null], g: [-1, -1, -1], y: 0 }); return C; };
   /* 人に当たる所: 高さ 0.25〜1.7m の形だけ（鳥居・山門の柱の間、街灯の腕の下、給油所の屋根の下は通れる）。三角形を水平な 4 つの面で切った線と、その高さの中にある辺をたどる */
@@ -6028,6 +6036,7 @@ const TownKit = (() => {
   const slope = (g, x, z, y, a, s, lim) => { const c = Math.cos(a), t = Math.sin(a), hx = g.e[0] / 2 * s, hz = g.e[2] / 2 * s; for(const i of [-1, 1]) for(const j of [-1, 1]){ const v = Car.hAt(x + hx * i * c + hz * j * t, z - hx * i * t + hz * j * c, y); if(v === v && Math.abs(v - y) > lim) return true; } return false; };   // 四隅の地面が傾いて浮く・埋まる所
   /* 物を 1 つ置く。o: s 大きさ / c 色（掛ける） / wall 壁の物（当たり・重なりを見ない） / hit 徒歩の人に当たる */
   function put(bag, n, x, y, z, a, o){ const g = G[n]; o = o || {}; if(!g || !(y === y)) return false; const s = o.s || 1, r = Math.min(g.r, 4) * s; if(railBad(x, y, z, g.h * s, Math.max(0.3, r * 0.8))) return false; if(!o.wall && bag[0] !== "B" && koHit(x, z, Math.min(o.trunk ? 0.5 : r, 3))) return false;
+    if(!o.wall && bag[0] === "R" && yardHit(x, z, o.trunk ? 0.3 : occR(g, s))) return false;
     if(bag[0] !== "B" && !(o.wall && y - hAt(x, z, y) > 2.2) && laneHit(g, x, z, a, s, o.ctr, o.trunk)) return false;
     if(!o.wall && bag[0] !== "B" && g.e[0] * s > 1.1 && g.e[0] > g.e[2] * 3){ const c = Math.cos(a), t = Math.sin(a); for(const q of [-0.46, 0.46]){ const ex = x + c * g.e[0] * s * q, ez = z - t * g.e[0] * s * q; if(Car.blocked(ex, ez, y) || (/^[RS]/.test(bag) && deep(ex, ez, y, c, t))) return false; } }   // 長い柵は両端も建物や車道に入らないこと
     if(o.sink){ const c = Math.cos(a), t = Math.sin(a), hx = g.e[0] / 2 * s; let lo = y, hi = y; for(const i of [-1, 1]){ const v = hAt(x + hx * i * c, z - hx * i * t, y); if(v === v){ lo = Math.min(lo, v); hi = Math.max(hi, v); } } if(hi - lo > 0.8) return false; y = lo; }   // 鳥居: 低い方の足に合わせる（高い方は少し埋まる）
@@ -6035,7 +6044,7 @@ const TownKit = (() => {
     if(o.ctr){ const q = Math.cos(a), t = Math.sin(a); x -= (g.cx * q + g.cz * t) * s; z -= (g.cz * q - g.cx * t) * s; }   // 形の真ん中を (x,z) に
     const it = { g, bol: o.bol, bag, x, y, z, c: Math.cos(a), s: Math.sin(a), k: s, col: o.c || null, tr: o.trunk }; let L = bags.get(bag); if(!L) bags.set(bag, L = []); L.push(it);
     const C = cg(x, z); C.items.add(it); C.gen++; C.y = Math.max(C.y, y); if(bag[0] === "B" && g.big * s > 6) C.big = 1;   // 遠くまで描くのは建物だけ
-    it.C = C; if(!o.wall) it.o = occAdd(x, z, Math.max(0.15, Math.min(g.r, 3) * s * 0.7), it);
+    it.C = C; if(!o.wall) it.o = occAdd(x, z, occR(g, s), it);
     if(o.trunk) it.w = WCol.add(x, z, 1, 0, 0.25, 0.25, y, y + 3, "tk"); else if(o.hit || (!o.wall && g.h * s > 0.6 && g.r * s > 0.25 && !o.soft)) it.w = (s < 0.5 ? [[g.cx, g.cz, g.e[0] / 2, g.e[2] / 2]] : colOf(g)).map(b => WCol.add(x + (b[0] * it.c + b[1] * it.s) * s, z + (b[1] * it.c - b[0] * it.s) * s, it.c, -it.s, b[2] * s, b[3] * s, y, y + g.h * s, "tk"));
     return it; }
   const wdel = b => { if(!b) return; if(Array.isArray(b)){ b.forEach(wdel); return; } const R = Math.hypot(b.hl, b.hw) + 0.5, C = 2; for(let i = Math.floor((b.cx - R) / C); i <= Math.floor((b.cx + R) / C); i++) for(let j = Math.floor((b.cz - R) / C); j <= Math.floor((b.cz + R) / C); j++){ const k = i * 100003 + j, L = WCol.grid.get(k), q = L ? L.indexOf(b) : -1; if(q >= 0){ L.splice(q, 1); if(!L.length) WCol.grid.delete(k); } } };
@@ -6338,7 +6347,7 @@ const TownKit = (() => {
   const counts = () => { const o = {}; for(const L of bags.values()) for(const it of L) o[it.g.n] = (o[it.g.n] || 0) + 1; return o; };
   const list = (n, cam, R) => { const out = []; for(const [b, L] of bags) for(const it of L) if(it.g.n === n){ const d = Math.hypot(it.x - cam.x, it.z - cam.z); if(d < (R || 500)) out.push([+it.x.toFixed(1), +it.y.toFixed(2), +it.z.toFixed(1), +Math.atan2(it.s, it.c).toFixed(2), +d.toFixed(0), b]); } return out.sort((a, b) => a[4] - b[4]); };
   function audit(){ const bad = []; let n = 0; for(const [b, L] of bags) for(const it of L){ const gl = hAt(it.x, it.z, it.y), al = b[0] !== "B" && it.y - gl < 2.2 && laneHit(it.g, it.x, it.z, Math.atan2(it.s, it.c), it.k, false, it.tr); if(!it.o && al) bad.push([it.g.n, +it.x.toFixed(1), +it.z.toFixed(1), b, "路地"]); if(!it.o || (b[0] === "W" && roof(it.x, it.z) > hAt(it.x, it.z, it.y) + 4)) continue; n++; const r = Math.min(it.g.e[2] / 2, it.g.e[0] / 2, 3) * it.k, k = kind(it.x, it.z, it.y), ld = Traffic.laneDist(it.x, it.z, it.y, 6), why = []; if(k === 1) why.push("車道"); if(al) why.push("路地"); if(k === 9 || Car.blocked(it.x, it.z, it.y)) why.push("建物"); if(ld < 1.0 + Math.min(r, 1)) why.push("車線 " + ld.toFixed(1)); if(railBad(it.x, it.y, it.z, it.g.h * it.k, Math.max(0.3, r))) why.push("線路"); if(onCross(it.x, it.z, it.bol ? -1.3 : -0.2)) why.push("横断歩道"); if(Math.abs(hAt(it.x, it.z, it.y) - it.y) > 0.3) why.push("高さ " + (it.y - hAt(it.x, it.z, it.y)).toFixed(2)); if(why.length) bad.push([it.g.n, +it.x.toFixed(1), +it.z.toFixed(1), b, why.join("・")]); } return { n, bad }; }
-  return { on, roofUsed, usedLot, home, topAt, start, load, tick, posts, put, drop, counts, list, audit, bags, grid, G, done, wdone, st, get ok(){ return ok; }, get group(){ return grp; }, get sites(){ return sites; } };
+  return { on, yards, roofUsed, usedLot, home, topAt, start, load, tick, posts, put, drop, counts, list, audit, bags, grid, G, done, wdone, st, get ok(){ return ok; }, get group(){ return grp; }, get sites(){ return sites; } };
 })();
 window.__TownKit = TownKit;
 /* =====================================================================
@@ -14313,7 +14322,8 @@ const WallDetail = (() => {
   }
   function gy(x, z){ try { const h = Car.hAt(x, z); return isFinite(h) ? h : null; } catch(e){ return null; } }
   // 区画の中の壁から形を作る
-  function buildCell(ck){
+  let yseg = [];   // 作った塀・生垣・門柱の場所（街の物 TownKit と重ならないように渡す）
+  function buildCell(ck){ yseg = [];
     const ws = cells.get(ck); if(!ws || !ws.length) return null;
     let pos = [], col = [], uvs = []; const gardens = [], mirrors = new Set(), gutters = new Set(), HG = { p: [], c: [], u: [] };
     // v297: 葉の模様の材質（生け垣・鉢植え）へ描く時は into(HG, ...)
@@ -14351,7 +14361,7 @@ const WallDetail = (() => {
     const AC = [0.86, 0.86, 0.83], FAN = [0.30, 0.31, 0.32], METAL = [0.55, 0.56, 0.57], DARK = [0.24, 0.25, 0.26];
     // 室外機（前に丸い送風口・横に配管カバー）
     const acT = PropTex.on ? { f: PropTex.uv("ac_front"), s: PropTex.uv("ac_side"), t: PropTex.uv("ac_top") } : null;
-    const YL = window.__yardLog, ylog = (t, s0, s1, d0, d1) => { if(YL) YL.push([t, O[0] + A[0] * s0 + N[0] * d0, O[1] + A[1] * s0 + N[1] * d0, A[0], A[1], N[0], N[1], s1 - s0, d1 - d0]); };   // 数える用（tools/tests/road_edges.cjs）
+    const YL = window.__yardLog, ylog = (t, s0, s1, d0, d1) => { if(t === "block" || t === "hedge" || t === "fence" || t === "gate") yseg.push([O[0] + A[0] * s0 + N[0] * (d0 + d1) / 2, O[1] + A[1] * s0 + N[1] * (d0 + d1) / 2, A[0], A[1], s1 - s0, (d1 - d0) / 2]); if(YL) YL.push([t, O[0] + A[0] * s0 + N[0] * d0, O[1] + A[1] * s0 + N[1] * d0, A[0], A[1], N[0], N[1], s1 - s0, d1 - d0]); };   // 数える用（tools/tests/road_edges.cjs）
     const rdOut = (s, max, d = 0.1) => RoadMap.out(O[0] + A[0] * s + N[0] * d, O[1] + A[1] * s + N[1] * d, N[0], N[1], max) + d;   // 壁に沿って s m の所から外へ、道までの距離
     const rdFree = (s, d0, d1) => { for(let d = d0; ; d = Math.min(d1, d + 0.2)){ if(RoadMap.at(O[0] + A[0] * s + N[0] * d, O[1] + A[1] * s + N[1] * d)) return false; if(d >= d1) return true; } };
     const acUnit = (s, y, d0, hR, up) => {
@@ -14785,7 +14795,7 @@ const WallDetail = (() => {
       const d = Math.hypot(Math.max(i * CELL - cam.x, 0, cam.x - (i + 1) * CELL), Math.max(j * CELL - cam.z, 0, cam.z - (j + 1) * CELL)); if(d < NEAR && (!YARD || (rmReady(i * CELL - 10, j * CELL - 10) && rmReady((i + 1) * CELL + 10, j * CELL - 10) && rmReady(i * CELL - 10, (j + 1) * CELL + 10) && rmReady((i + 1) * CELL + 10, (j + 1) * CELL + 10)))) todo.push([d, k]); }
     todo.sort((a, b) => a[0] - b[0]);
     t0 = performance.now();
-    for(const [, k] of todo){ const m = buildCell(k); built.set(k, m); if(m) grp.add(m); if(performance.now() - t0 > 25) break; }
+    for(const [, k] of todo){ const m = buildCell(k); built.set(k, m); if(m) grp.add(m); if(typeof TownKit !== "undefined") TownKit.yards(k, yseg); if(performance.now() - t0 > 25) break; }
   }
   function stats(){ let tris = 0; for(const m of built.values()) if(m) m.traverse(o => { if(o.geometry) tris += o.geometry.attributes.position.count / 3; }); return { chunks: chunks.size, extracted: [...chunks.values()].filter(e => e.walls).length, cells: cells.size, built: built.size, tris }; }
   // 撮影・確認用: 壁 w の中央から外へ d m の間に、ほかの壁が無いか

@@ -7972,7 +7972,8 @@ const WallDetail = (() => {
   }
   function gy(x, z){ try { const h = Car.hAt(x, z); return isFinite(h) ? h : null; } catch(e){ return null; } }
   // 区画の中の壁から形を作る
-  function buildCell(ck){
+  let yseg = [];   // 作った塀・生垣・門柱の場所（街の物 TownKit と重ならないように渡す）
+  function buildCell(ck){ yseg = [];
     const ws = cells.get(ck); if(!ws || !ws.length) return null;
     let pos = [], col = [], uvs = []; const gardens = [], mirrors = new Set(), gutters = new Set(), HG = { p: [], c: [], u: [] };
     // v297: 葉の模様の材質（生け垣・鉢植え）へ描く時は into(HG, ...)
@@ -8010,7 +8011,7 @@ const WallDetail = (() => {
     const AC = [0.86, 0.86, 0.83], FAN = [0.30, 0.31, 0.32], METAL = [0.55, 0.56, 0.57], DARK = [0.24, 0.25, 0.26];
     // 室外機（前に丸い送風口・横に配管カバー）
     const acT = PropTex.on ? { f: PropTex.uv("ac_front"), s: PropTex.uv("ac_side"), t: PropTex.uv("ac_top") } : null;
-    const YL = window.__yardLog, ylog = (t, s0, s1, d0, d1) => { if(YL) YL.push([t, O[0] + A[0] * s0 + N[0] * d0, O[1] + A[1] * s0 + N[1] * d0, A[0], A[1], N[0], N[1], s1 - s0, d1 - d0]); };   // 数える用（tools/tests/road_edges.cjs）
+    const YL = window.__yardLog, ylog = (t, s0, s1, d0, d1) => { if(t === "block" || t === "hedge" || t === "fence" || t === "gate") yseg.push([O[0] + A[0] * s0 + N[0] * (d0 + d1) / 2, O[1] + A[1] * s0 + N[1] * (d0 + d1) / 2, A[0], A[1], s1 - s0, (d1 - d0) / 2]); if(YL) YL.push([t, O[0] + A[0] * s0 + N[0] * d0, O[1] + A[1] * s0 + N[1] * d0, A[0], A[1], N[0], N[1], s1 - s0, d1 - d0]); };   // 数える用（tools/tests/road_edges.cjs）
     const rdOut = (s, max, d = 0.1) => RoadMap.out(O[0] + A[0] * s + N[0] * d, O[1] + A[1] * s + N[1] * d, N[0], N[1], max) + d;   // 壁に沿って s m の所から外へ、道までの距離
     const rdFree = (s, d0, d1) => { for(let d = d0; ; d = Math.min(d1, d + 0.2)){ if(RoadMap.at(O[0] + A[0] * s + N[0] * d, O[1] + A[1] * s + N[1] * d)) return false; if(d >= d1) return true; } };
     const acUnit = (s, y, d0, hR, up) => {
@@ -8444,7 +8445,7 @@ const WallDetail = (() => {
       const d = Math.hypot(Math.max(i * CELL - cam.x, 0, cam.x - (i + 1) * CELL), Math.max(j * CELL - cam.z, 0, cam.z - (j + 1) * CELL)); if(d < NEAR && (!YARD || (rmReady(i * CELL - 10, j * CELL - 10) && rmReady((i + 1) * CELL + 10, j * CELL - 10) && rmReady(i * CELL - 10, (j + 1) * CELL + 10) && rmReady((i + 1) * CELL + 10, (j + 1) * CELL + 10)))) todo.push([d, k]); }
     todo.sort((a, b) => a[0] - b[0]);
     t0 = performance.now();
-    for(const [, k] of todo){ const m = buildCell(k); built.set(k, m); if(m) grp.add(m); if(performance.now() - t0 > 25) break; }
+    for(const [, k] of todo){ const m = buildCell(k); built.set(k, m); if(m) grp.add(m); if(typeof TownKit !== "undefined") TownKit.yards(k, yseg); if(performance.now() - t0 > 25) break; }
   }
   function stats(){ let tris = 0; for(const m of built.values()) if(m) m.traverse(o => { if(o.geometry) tris += o.geometry.attributes.position.count / 3; }); return { chunks: chunks.size, extracted: [...chunks.values()].filter(e => e.walls).length, cells: cells.size, built: built.size, tris }; }
   // 撮影・確認用: 壁 w の中央から外へ d m の間に、ほかの壁が無いか
