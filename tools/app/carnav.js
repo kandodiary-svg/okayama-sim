@@ -586,7 +586,7 @@ const Nav = (() => {
   const READ = [["岡山駅", "おかやまえき"], ["岡山城", "おかやまじょう うじょう からすじょう"], ["後楽園", "こうらくえん"], ["岡山大学", "おかやまだいがく"], ["県庁", "けんちょう"], ["市役所", "しやくしょ"], ["市民病院", "しみんびょういん"], ["大学病院", "だいがくびょういん"], ["赤十字", "せきじゅうじ"], ["川崎医科", "かわさきいか"], ["ハレノワ", "はれのわ"], ["オリエント", "おりえんと"], ["天満屋", "てんまや"], ["高島屋", "たかしまや"], ["北長瀬", "きたながせ"], ["大元", "おおもと"], ["西川原", "にしがわら"], ["法界院", "ほうかいいん"], ["備前三門", "びぜんみかど"], ["大安寺", "だいあんじ"], ["備前西市", "びぜんにしいち"], ["高島", "たかしま"], ["東岡山", "ひがしおかやま"], ["備前原", "びぜんはら"], ["津島", "つしま"], ["表町", "おもてちょう"], ["動物園", "どうぶつえん"], ["東山", "ひがしやま"], ["清輝橋", "せいきばし"], ["柳川", "やながわ"], ["城下", "しろした"], ["西川", "にしがわ"], ["岡南", "こうなん"], ["青江", "あおえ"], ["大供", "だいく"], ["奉還町", "ほうかんちょう"], ["中山下", "なかさんげ"], ["下石井", "しもいしい"], ["野田", "のだ"], ["平井", "ひらい"], ["南方", "みなみがた"], ["丸の内", "まるのうち"], ["駅", "えき"], ["病院", "びょういん"], ["学校", "がっこう"], ["小学校", "しょうがっこう"], ["中学", "ちゅうがく"], ["郵便局", "ゆうびんきょく"], ["公園", "こうえん"], ["神社", "じんじゃ"], ["美術館", "びじゅつかん"], ["博物館", "はくぶつかん"]];
   function buildIndex(){
     // k1 = 名前、kr = 名前の中の語（岡山駅 など）をひらがなに置き換えたもの（「おかやまえき」で始まる名前も先頭一致にするため）、k = 検索に使う全部
-    IDX = POI.p.map(([n, c, x, z]) => { const k1 = nk(n); let kr = k1, ex = ""; for(const [a, b] of READ) if(n.includes(a)){ kr = kr.split(nk(a)).join(nk(b.split(" ")[0])); ex += " " + nk(b); } return { n, c, x, z, k1, kr, k: k1 + " " + kr + ex }; });
+    IDX = POI.p.map(([n, c, x, z, al]) => { const k1 = nk(n); let kr = k1, ex = ""; for(const [a, b] of READ) if(n.includes(a)){ kr = kr.split(nk(a)).join(nk(b.split(" ")[0])); ex += " " + nk(b); } const A = al ? al.split(" ").map(nk) : null; return { n, c, x, z, k1, kr, A, k: k1 + " " + kr + ex + (A ? " " + A.join(" ") : "") }; });   // al = 別名・読み（「日赤」「どっぽかん」など。tools/pipeline/landmark/poi_names.py）
   }
   function usePOI(j){ POI = j; buildIndex(); junctions(); ui.poiReady(); }
   /* v345: 読めなかった時（失敗、または返事が来ないまま）は、間を空けて何度でも読み直す。以前は 1 度失敗すると、地点が空のままだった（検索・タクシーが使えない） */
@@ -608,10 +608,10 @@ const Nav = (() => {
     if(cat !== undefined && cat !== null && cat >= 0){ for(const it of IDX) if(it.c === cat){ out.push({ n: it.n, c: it.c, x: it.x, z: it.z, d: Math.hypot(it.x - m.x, it.z - m.z) }); } out.sort((a, b) => a.d - b.d); return out.slice(0, 30); }
     const k = nk(q || ""); if(!k) return out;
     for(const it of IDX){
-      if(it.k.indexOf(k) < 0) continue; const head = it.k1.startsWith(k) || it.kr.startsWith(k); if(k.length === 1 && !head) continue;
-      let sc = head ? ((it.k1 === k || it.kr === k) ? -1 : 0) : 1;   // 完全一致 → 先頭一致 → 途中に含む
+      if(it.k.indexOf(k) < 0) continue; const same = it.k1 === k || it.kr === k || !!(it.A && it.A.includes(k)), head = same || it.k1.startsWith(k) || it.kr.startsWith(k) || !!(it.A && it.A.some((a) => a.startsWith(k))); if(k.length === 1 && !head) continue;
+      let sc = head ? (same ? -1 : 0) : 1;   // 完全一致 → 先頭一致 → 途中に含む
       sc += (it.c === 0 ? -0.35 : it.c === 14 ? 0.4 : it.c === 15 ? 0.3 : it.c === 9 ? 0.2 : 0) + it.n.length * 0.01;       // 駅を前に・町やコンビニを後ろに・短い名前を前に
-      out.push({ n: it.n, c: it.c, x: it.x, z: it.z, d: Math.hypot(it.x - m.x, it.z - m.z), sc, mt: head ? ((it.k1 === k || it.kr === k) ? -1 : 0) : 1 }); }   // mt: 一致の種類（完全・先頭・途中）
+      out.push({ n: it.n, c: it.c, x: it.x, z: it.z, d: Math.hypot(it.x - m.x, it.z - m.z), sc, mt: head ? (same ? -1 : 0) : 1 }); }   // mt: 一致の種類（完全・先頭・途中）
     if(from) out.sort((a, b) => (a.mt - b.mt) || (a.d - b.d)); else out.sort((a, b) => (a.sc - b.sc) || (a.d - b.d)); return out.slice(0, 40);   // from を渡した時は、一致の種類ごとに近い順
   }
   /* 地図の点（タップした場所）の呼び名: 近い施設（60m 以内）、無ければ町名・道路名 */

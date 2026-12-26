@@ -1,0 +1,77 @@
+"""tools/pipeline/landmark/sites.json → data/lm.json。python3 build.py
+   sites.json: [{ id, n 名前, x, z, yaw, rad, r [入口の前 x, z], kill [[世界座標の多角形 か 円 [x, z, r]]…], poly（省けば kill） }]"""
+import json, math; from city import *
+S = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json'))); kill = {}; out = []; OLD = []
+BW = np.array([[a, q, 1 - a - q] for a in np.linspace(.05, .9, 8) for q in np.linspace(.05, .9, 8) if a + q < 1])
+def grow(P, d):
+    P = np.array(P, float); c = P.mean(0); a = sum(P[i][0] * P[(i + 1) % len(P)][1] - P[(i + 1) % len(P)][0] * P[i][1] for i in range(len(P))); s = 1 if a > 0 else -1; O = []
+    for i in range(len(P)):
+        u = P[i] - P[i - 1]; v = P[(i + 1) % len(P)] - P[i]; u /= np.hypot(*u) or 1; v /= np.hypot(*v) or 1; n = np.array([u[1] + v[1], -u[0] - v[0]]) * s; q = 1 + u @ v; O.append(P[i] + n * d / max(q, .4))
+    return O
+for s in S:
+    if not s['kill']: out.append({k: v for k, v in s.items() if k != 'kill'}); continue
+    P = [p for p in s['kill'] if len(p)]; A = np.concatenate([np.array(p) for p in P]); x0, z0 = A.min(0) - 90; x1, z1 = A.max(0) + 90; G = [grow(p, .7) for p in P]; low = []
+    ins = lambda x, z: np.any([inpoly(g, x, z) for g in G], 0)
+    for c in SC['chunks']:
+        if c['layer'] != 'bldg' or c['file'].split('@')[0] not in ('bldg_plain', 'bldg_proc', 'bldg_tex', 'bldghi'): continue
+        o = c['origin']; h = 32768 * c['scale']
+        if o[0] - h > x1 or o[0] + h < x0 or o[2] - h > z1 or o[2] + h < z0: continue
+        T = pos(c).reshape(-1, 3, 3); M = T.mean(1); k = np.nonzero((M[:, 0] > x0) & (M[:, 0] < x1) & (M[:, 2] > z0) & (M[:, 2] < z1))[0]
+        if not len(k): continue
+        v = T[k].reshape(-1, 3); f = ins(v[:, 0], v[:, 2]).reshape(-1, 3)
+        if c['mat'].startswith('facade_'):
+            cid = comps(T[k]); also = s.get('comp', [])      # comp: 範囲に一部だけ掛かる棟を、広がり [x0, x1, z0, z1] を指して消す（left.py の出力から）
+            def gone(i):
+                q = T[k][cid == i].reshape(-1, 3); b = [q[:, 0].min(), q[:, 0].max(), q[:, 2].min(), q[:, 2].max()]; return f[cid == i].mean() > .8 or any(max(abs(u - w) for u, w in zip(a, b)) < 1.1 for a in also)
+            ok = np.array([gone(i) for i in range(cid.max() + 1)])[cid]
+        else: Q = np.einsum('wk,tkc->twc', BW, T[k]); ok = f.all(1) | ins(M[k, 0], M[k, 2]) & (f.mean(1) > .6) | (ins(Q[:, :, 0], Q[:, :, 2]).mean(1) > .38)   # 大きな屋根の三角形は、頂点が外でも中がほとんど範囲に入る
+        ti = k[ok]
+        if len(ti): low.append(T[ti][:, :, 1].min()); kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, ti))
+    OLD.append((s, P, float(min(low)) if low else 0))
+    y = s.get('y', float(min(low)) if low else 0); r = s.get('rad') or float(np.hypot(A[:, 0] - s['x'], A[:, 1] - s['z']).max())
+    out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), no=s.get('no'), lv=s.get('lv'), cap=s.get('cap'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
+# 消した棟の壁に付いていた突き出し看板（街の小物の層。2〜4 三角形の板）も消す。残ると、新しい壁の前に柱のように浮く
+def near(P, x, z):
+    d = 1e9
+    for i in range(len(P)):
+        a, b = np.array(P[i - 1], float), np.array(P[i], float); u = b - a; t = min(1, max(0, float(np.dot([x - a[0], z - a[1]], u) / (u @ u or 1)))); d = min(d, float(np.hypot(*(a + u * t - [x, z]))))
+    return d
+nf = 0
+for c in SC['chunks']:
+    if c['layer'] != 'frn': continue
+    T = pos(c).reshape(-1, 3, 3); M = T.mean(1)
+    for s, P, y in OLD:
+        k = np.nonzero((abs(M[:, 0] - s['x']) < 130) & (abs(M[:, 2] - s['z']) < 130))[0]
+        if not len(k): continue
+        cid = comps(T[k])
+        for i in range(cid.max() + 1):
+            m = cid == i
+            if m.sum() > 4: continue
+            v = T[k][m].reshape(-1, 3); lo, hi = v.min(0), v.max(0); x, z = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+            if max(hi[0] - lo[0], hi[2] - lo[2]) > 1.3 or lo[1] < y + 1.5 or not (any(inpoly(p, np.array(x), np.array(z)) for p in P) or min(near(p, x, z) for p in P) < 1.4): continue
+            kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, k[m])); nf += 1
+print('古い突き出し看板', nf)
+# 店先と看板（shopfronts.json・signs.json）のうち、付いていた壁が消えて、まわりに残る壁も無い物 → off（画面側で出さない）
+def segd(T, x, z):
+    if not len(T): return 99
+    A = T[:, :, [0, 2]]; d = 1e9
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        a = A[:, i]; u = A[:, j] - a; t = np.clip(((x - a[:, 0]) * u[:, 0] + (z - a[:, 1]) * u[:, 1]) / np.maximum((u ** 2).sum(1), 1e-9), 0, 1); q = a + u * t[:, None]; d = min(d, float(np.hypot(q[:, 0] - x, q[:, 1] - z).min()))
+    return d
+its = [(i['x'], i['z']) for i in json.load(open(R + 'shopfronts.json'))['items']]; sg = json.load(open(R + 'signs.json')); its += [(q['c'][0], q['c'][2]) for q in (sg if isinstance(sg, list) else sg.get('items') or sg.get('signs')) if 'c' in q]
+off = set()
+for s, P, y in OLD:
+    if s.get('sg'): continue
+    A = np.concatenate([np.array(p) for p in P]); x0, z0 = A.min(0) - 60; x1, z1 = A.max(0) + 60; G, N = [], []
+    for c, k, T in tris(x0, z0, x1, z1, ('bldg_plain', 'bldg_proc')):
+        if not (c['mat'].startswith('facade_') or c['mat'] == 'wafu'): continue
+        g = np.zeros(c['count'] // 3, bool); g[list(kill.get((c['file'], c['pos'], c['count'] // 3), ()))] = True; g = g[k]; G.append(T[g]); N.append(T[~g])
+    G = np.concatenate(G); N = np.concatenate(N)
+    for x, z in its:
+        if x0 + 20 < x < x1 - 20 and z0 + 20 < z < z1 - 20 and segd(G, x, z) < 0.6 and segd(N, x, z) > 1.2: off.add((round(x, 1), round(z, 1)))
+print('壁の消えた店先と看板', len(off))
+K = {}
+for (f, p, n), t in kill.items():
+    if len(t) >= n: K[f'{f}:{p}'] = 1; continue
+    t = sorted(t); K[f'{f}:{p}'] = [t[0]] + [b - a for a, b in zip(t, t[1:])]
+json.dump(dict(b=out, kill=K, off=[v for q in sorted(off) for v in q]), open(R + 'lm.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('棟', len(out), '三角形', sum(len(t) for t in kill.values()), os.path.getsize(R + 'lm.json'), 'B')
