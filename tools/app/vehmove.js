@@ -42,7 +42,7 @@ const VehMove = (() => {
     const T = c.type, X = T.ax; let m = c.m; if(!m || m.T !== T){ m = c.m = { T, od: NaN, kap: 0, st: 0, rl: 0, pt: 0, rlv: 0, ptv: 0, v: c.v || 0, ax: 0, spin: Math.random() * 6, blur: 0, lat: 0, x: c.x, y: c.y, z: c.z, dx: c.dx, dz: c.dz, yaw: 0, pitch: 0, rx: 0, rz: 0, cx: c.x, cz: c.z }; }
     const cx = c.x - camera.position.x, cz = c.z - camera.position.z, D = Math.hypot(cx, cz);
     if(c.free || !X || D > NEAR || !(c.od === c.od)){ m.od = NaN; m.x = c.x; m.y = c.y; m.z = c.z; m.dx = c.dx; m.dz = c.dz; m.yaw = Math.atan2(c.dx, c.dz); m.pitch = c.pitch || 0; m.kap = m.st = m.rl = m.pt = 0; m.v = c.v || 0; if(X) roll(m, (c.v || 0) * dt, X.r, dt); return m; }
-    const L = X.L, a = L * REF, f = X.zr + a, lat = c.laT || 0; let d = c.od - m.od; if(Math.hypot(c.x - m.cx, c.z - m.cz) > Math.abs(d) + 3) d = NaN; m.cx = c.x; m.cz = c.z;
+    const L = X.L, a = L * REF, f = X.zr + a, lat = c.laT || 0; let d = c.od - m.od; if(c.chg !== m.chg){ const g = c.chg; if(g && !g.p && !g.vm){ g.vm = 1; m.lat += g.o; } m.chg = g; }   /* となりの車線へ移る: 線はもう移った先なので、車体は元の位置から寄せていく */ if(Math.hypot(c.x - m.cx, c.z - m.cz) > Math.abs(d) + 3) d = NaN; m.cx = c.x; m.cz = c.z;
     if(!(d > -0.002) || d > 14){      // 初めて・置き直した・後ろへ下がった: 手前から引いて来た形にする
       const back = d < 0 && d > -3; const s0 = L * 2.6; at(f - s0 - 0.6, _p); at(f - s0, _q); let ex = _q.x - _p.x, ez = _q.z - _p.z, el = Math.hypot(ex, ez); if(el < 0.05){ ex = c.dx; ez = c.dz; el = 1; }   /* 車線の始まりより手前には線が無い */ m.lat = back ? m.lat : lat;
       m.rx = _q.x - ex / el * a + ez / el * m.lat; m.rz = _q.z - ez / el * a - ex / el * m.lat; m.dx = ex / el; m.dz = ez / el; const n = Math.ceil(s0 / 0.7);

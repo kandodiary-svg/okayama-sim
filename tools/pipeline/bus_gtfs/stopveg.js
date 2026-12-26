@@ -4,7 +4,7 @@
    つながった形（植え込み 1 株・1 列）ごとに丸ごと消す。所の決め方は BusStops.keep と同じ（半径 0） */
 globalThis.__stopVeg = () => { const Z = globalThis.__stopVegOut = { n: 0, comp: 0, tri: 0, stops: {}, e: [], chunks: {}, done: false };
   (async () => { const by = new Map(); for(const c of S.scene.chunks) if(c.layer === "veg" && c.mat === "leaf" && c.nrm === undefined) (by.get(c.file) || by.set(c.file, []).get(c.file)).push(c);
-    if(Clear.ready) await Clear.ready;
+    if(Clear.ready) await Clear.ready; Clear.M = (await (await fetch("data/clear.json")).json()).chunks;   // 前に作った stopclear.json の分は数えない
     for(const [fk, L] of by){ try { const F = S.scene.files[fk], buf = await fetchPacked(F ? F.file : fk + ".bin");
       for(const c of L){ const M = Clear.M, k0 = c.file + ":" + c.pos, had = new Set(M && M[k0] || []), q = new Int16Array(buf, c.pos, c.count * 3), o = c.origin, sc = c.scale, n = c.count, P = i => [o[0] + q[i * 3] * sc, o[1] + q[i * 3 + 1] * sc, o[2] + q[i * 3 + 2] * sc];
         const hit = []; for(let t = 0; t + 2 < n; t += 3){ const a = P(t), b = P(t + 1), d = P(t + 2), R = Math.max(Math.hypot(a[0] - b[0], a[2] - b[2]), Math.hypot(a[0] - d[0], a[2] - d[2]), Math.hypot(b[0] - d[0], b[2] - d[2])), N = Math.min(24, Math.max(2, Math.ceil(R / 0.25))); let s = null;
