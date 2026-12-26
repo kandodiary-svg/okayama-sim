@@ -1,12 +1,12 @@
 name: 車の動きの試し撮り
 on: { push: { branches: ["lab/vehicle-motion"] } }
-concurrency: { group: vehlab, cancel-in-progress: true }
+concurrency: { group: "vehlab-${{ github.run_id }}" }
 permissions: { contents: write }
 jobs:
   g:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { k: [car], v: [old, new] } }
+    strategy: { fail-fast: false, matrix: { k: [walk], v: [old, new] } }
     steps:
       - uses: actions/checkout@v4
       - run: |
