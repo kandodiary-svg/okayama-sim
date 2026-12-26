@@ -2,6 +2,7 @@ const fs=require('fs'),zlib=require('zlib'),crypto=require('crypto'),assert=requ
 // node tools/work/gen_ground_clamp.cjs ; then bash tools/work/mkx.sh
 // Recalculate only from the current checkout. A mismatch in the game always falls back to the original computation.
 process.chdir(path.resolve(__dirname,'../..'));
+require('vm').runInThisContext(fs.readFileSync('tools/app/fast.js','utf8'));   // ゲームと同じ計算（Math.hypot）で
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);return s.slice(i,j)};
 const sc=JSON.parse(fs.readFileSync('data/scene.json')),jrj=JSON.parse(fs.readFileSync('data/jr.json')),bridges=JSON.parse(fs.readFileSync('data/bridges.json')),tunnels=JSON.parse(fs.readFileSync('data/tunnels_v.json'));
 function ab(f,b64=true){const b=zlib.inflateSync(b64?Buffer.from(fs.readFileSync(f,'utf8').trim(),'base64'):fs.readFileSync(f));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);}
