@@ -28,7 +28,7 @@ for s in S:
         ti = k[ok]
         if len(ti): low.append(T[ti][:, :, 1].min()); kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, ti))
     y = s.get('y', float(min(low)) if low else 0); r = s.get('rad') or float(np.hypot(A[:, 0] - s['x'], A[:, 1] - s['z']).max())
-    out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), lv=s.get('lv'), cap=s.get('cap'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
+    out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), no=s.get('no'), lv=s.get('lv'), cap=s.get('cap'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
 K = {}
 for (f, p, n), t in kill.items():
     if len(t) >= n: K[f'{f}:{p}'] = 1; continue

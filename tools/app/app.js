@@ -8673,6 +8673,7 @@ const WallDetail = (() => {
     }
     for(const w of walls){
       const mx = (w.ax + w.bx) / 2, mz = (w.az + w.bz) / 2, ck = Math.floor(mx / CELL) + "_" + Math.floor(mz / CELL);
+      if(LmKit.at(mx, mz, 0.6)) continue;   // 特徴的な建物の敷地に残った壁の切れ端には、雨どいなどを付けない
       if(!cells.has(ck)) cells.set(ck, []); cells.get(ck).push(w);
       const gx0 = Math.floor(Math.min(w.ax, w.bx) / SG), gx1 = Math.floor(Math.max(w.ax, w.bx) / SG), gz0 = Math.floor(Math.min(w.az, w.bz) / SG), gz1 = Math.floor(Math.max(w.az, w.bz) / SG);
       for(let gx = gx0; gx <= gx1; gx++) for(let gz = gz0; gz <= gz1; gz++){ const k = gx + "_" + gz; if(!segGrid.has(k)) segGrid.set(k, []); segGrid.get(k).push(w); }
@@ -11985,7 +11986,7 @@ const FgStreet = (() => {
     }
   }
   // ---- OpenStreetMap の郵便ポスト・一時停止・駐輪場を置く（車線・路面の区分が読めてから） ----
-  const free = (x, z) => { const k = Car.kindAt(x, z); if(k === 1 || k === 9 || RoadMap.m1(x, z) || Car.blocked(x, z)) return false; const y = Car.hAt(x, z); if(!(y === y)) return false;
+  const free = (x, z) => { const k = Car.kindAt(x, z); if(k === 1 || k === 9 || RoadMap.m1(x, z) || Car.blocked(x, z) || LmKit.no(x, z)) return false; const y = Car.hAt(x, z); if(!(y === y)) return false;
     return !(Traffic.ready && Traffic.laneDist(x, z, y, 3) < 1.5); };
   function spot(x, z, rmax){ if(free(x, z)) return [x, z];
     for(let r = 0.5; r <= rmax; r += 0.5) for(let k = 0; k < 16; k++){ const a = k / 16 * 6.2832, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if(free(px, pz)) return [px, pz]; }

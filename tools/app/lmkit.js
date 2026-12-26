@@ -155,7 +155,8 @@ const LmKit = (() => {
     float wh(vec2 c, vec2 s, float k){ float n = m251(c.x * 17.0 + c.y * 59.0 + s.x * 7.0 + s.y * 13.0 + k + 502.0); n = m251(n * 73.0 + m251(n * n) * 5.0 + 11.0); return m251(n * 37.0 + m251(n * n + 3.0) * 9.0 + k); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
     // 目地の線: x = 位置（1 = 目地の間隔）, w = 線の太さ（間隔に対する割合）
-    float jl(float x, float w){ float a = fwidth(x), d = abs(fract(x + 0.5) - 0.5); return (1.0 - smoothstep(w * 0.5, w * 0.5 + a * 1.2, d)) * (1.0 - smoothstep(0.25, 0.7, a)); }
+    float jla(float x, float w, float a){ float d = abs(fract(x + 0.5) - 0.5); return (1.0 - smoothstep(w * 0.5, w * 0.5 + a * 1.2, d)) * (1.0 - smoothstep(0.25, 0.7, a)); }
+    float jl(float x, float w){ return jla(x, w, fwidth(x)); }
     vec3 tintC(float i){ return i < 0.5 ? vec3(0.115, 0.14, 0.15) : i < 1.5 ? vec3(0.10, 0.16, 0.22) : i < 2.5 ? vec3(0.20, 0.15, 0.10) : i < 3.5 ? vec3(0.07, 0.085, 0.10) : i < 4.5 ? vec3(0.13, 0.20, 0.185) : i < 5.5 ? vec3(0.62, 0.66, 0.67) : i < 6.5 ? vec3(0.07, 0.13, 0.24) : i < 7.5 ? vec3(0.03, 0.035, 0.04) : vec3(0.80, 0.80, 0.77); }
     vec3 frameC(float i){ return i < 0.5 ? vec3(0.17, 0.17, 0.17) : i < 1.5 ? vec3(0.60, 0.62, 0.63) : i < 2.5 ? vec3(0.86, 0.86, 0.84) : i < 3.5 ? vec3(0.06, 0.06, 0.065) : i < 4.5 ? vec3(0.27, 0.19, 0.13) : i < 5.5 ? vec3(0.20, 0.33, 0.28) : vec3(0.70, 0.63, 0.52); }
     void main() {`)
@@ -172,7 +173,7 @@ const LmKit = (() => {
         else if(kd < 2.5){ vec2 t = vec2(al / 1.8, hv / 0.9); float j = max(jl(t.x, 0.010), jl(t.y, 0.018)); vec2 q = abs(fract(t * vec2(3.0, 2.0)) - 0.5) * vec2(0.6, 0.45); bc *= mot * (1.0 - j * 0.22 + (b - 0.5) * 0.06) * (1.0 - 0.35 * (1.0 - smoothstep(0.010, 0.022, length(q))) * nr); }
         else if(kd < 3.5){ float x = al / 0.45; bc *= (1.0 + (a - 0.5) * 0.04) * (1.0 - jl(x, 0.045) * 0.30 + jl(x + 0.07, 0.05) * 0.10); }
         else if(kd < 4.5 || kd > 16.5 && kd < 17.5){ vec2 t = vec2(al, hv) / max(vW.xy * 10.0, vec2(0.05)); float j = max(jl(t.x, 0.016 / max(vW.x * 10.0, 0.05)), jl(t.y, 0.016 / max(vW.y * 10.0, 0.05))); bc *= mot * (1.0 + (h21(floor(t)) - 0.5) * (kd > 5.0 ? 0.07 : 0.04)) * (1.0 - j * 0.15); if(kd > 5.0) bc *= 1.0 + (h21(floor(vec2(al, hv) * 90.0)) - 0.5) * 0.08 * nr; }
-        else if(kd < 5.5){ vec2 t = vec2(al / 0.22, hv / 0.075); t.x += 0.5 * mod(floor(t.y), 2.0); float j = max(jl(t.x, 0.05), jl(t.y, 0.14)); bc *= mot * (1.0 + (h21(floor(t)) - 0.5) * 0.30 * (1.0 - smoothstep(0.2, 0.7, fwidth(t.y)))); bc = mix(bc, vec3(0.62, 0.60, 0.56), j * 0.45); }
+        else if(kd < 5.5){ vec2 t = vec2(al / 0.22, hv / 0.075); float ax = fwidth(t.x), ay = fwidth(t.y); t.x += 0.5 * mod(floor(t.y), 2.0); float j = max(jla(t.x, 0.05, ax) * (1.0 - smoothstep(0.15, 0.4, ay)), jl(t.y, 0.14)); bc *= mot * (1.0 + (h21(floor(t)) - 0.5) * 0.30 * (1.0 - smoothstep(0.2, 0.7, fwidth(t.y)))); bc = mix(bc, vec3(0.62, 0.60, 0.56), j * 0.45); }
         else if(kd < 6.5){ float p = max(vW.x * 2.0, 0.05), x = hv / p, f = fract(x), w = fwidth(x); bc *= mix(0.55 + 0.55 * smoothstep(0.05, 0.6, f), 0.86, smoothstep(0.25, 0.7, w)); }
         else if(kd < 7.5){ float p = max(vW.x * 2.0, 0.05), x = al / p, f = abs(fract(x) - 0.5) * 2.0, w = fwidth(x); bc *= mix(0.62 + 0.42 * smoothstep(0.15, 0.55, f), 0.86, smoothstep(0.25, 0.7, w)); }
         else if(kd < 8.5) bc *= (0.92 + 0.16 * vn(vSW.xz * 0.35)) * (1.0 + (vn(vSW.xz * 3.1) - 0.5) * 0.10 * nr) * (1.0 - 0.10 * max(jl(vSW.x / 3.0, 0.01), jl(vSW.z / 3.0, 0.01)));
@@ -219,7 +220,7 @@ const LmKit = (() => {
       sh.vertexShader = "varying vec3 vMO;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vMO = modelMatrix[3].xyz;");
       sh.fragmentShader = "varying vec3 vMO;\n#define seedOf() mod(floor(vMO.xz + 0.25), 97.0)\n#define baseY() vMO.y\n" + sh.fragmentShader;
     };
-    m.customProgramCacheKey = () => "lmk11"; m.extensions = { derivatives: true };
+    m.customProgramCacheKey = () => "lmk12"; m.extensions = { derivatives: true };
     m.defaultAttributeValues = Object.assign({}, m.defaultAttributeValues); m.name = "lmk"; mat = m; return m;
   }
   /* ---- 看板の絵 ---- */
@@ -268,6 +269,8 @@ const LmKit = (() => {
     if(best){ try { best.near = timed(() => build(best.b, 1)); add(best.near, scene); st.near++; for(const m of best.far) m.visible = false; if(best.near.cars) carList(best.b, best.near.cars); } catch(e){ console.warn("lm near", best.b.id, e); best.near = []; } } carTick(c, !!best); }
   // x,z が作り直した建物（まわり m まで）に掛かるか。看板・ベランダなどを、消した箱の壁に付けないように
   function at(x, z, m, sg){ if(!J) return false; for(const b of J.L){ if(sg && b.sg) continue;   /* sg: 1 階の本物の店の看板を残す建物 */ if(Math.hypot(x - b.x, z - b.z) > (b.rad || 40) + 30) continue; for(const P of b.poly || []) if(inP(P, x, z) || m > 0 && edge(P, x, z) < m) return true; } return false; }
+  // 敷地の中で、街の小物（自販機・のぼり・郵便ポストなど）を置かない所（no = 建物から見た多角形）
+  function no(x, z){ if(!J) return false; for(const b of J.L){ if(!b.no || Math.hypot(x - b.x, z - b.z) > (b.rad || 40) + 30) continue; const a = (b.yaw || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), dx = x - b.x, dz = z - b.z; if(b.no.some(P => inP(P, dx * c - dz * s, dx * s + dz * c))) return true; } return false; }
   /* 歩ける所: 建物の下を通れるようにした所（op = 建物から見た多角形）の升を開け、新しく足した所（bk = [多角形, 高さ]）は通れなくする。d = scene.json の drive */
   function walk(d){ if(!J || !Car.openCells) return; const L = []; let nb = 0; for(const b of J.L){ if(!b.op && !b.bk) continue; const a = (b.yaw || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), W = P => P.map(([x, z]) => [b.x + x * c + z * s, b.z - x * s + z * c]);
       const each = (P, f) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const [x, z] of P){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } for(let j = Math.floor((z0 - d.z0) / d.bstep); j <= (z1 - d.z0) / d.bstep; j++) for(let i = Math.floor((x0 - d.x0) / d.bstep); i <= (x1 - d.x0) / d.bstep; i++){ const x = d.x0 + (i + 0.5) * d.bstep, z = d.z0 + (j + 0.5) * d.bstep; if(inP(P, x, z)) f(i, j, x, z); } };
@@ -278,6 +281,6 @@ const LmKit = (() => {
       for(let j = Math.floor((Math.min(...Z) - g.z0) / g.step); j <= (Math.max(...Z) - g.z0) / g.step; j++) for(let i = Math.floor((Math.min(...X) - g.x0) / g.step); i <= (Math.max(...X) - g.x0) / g.step; i++){ const k = j * g.nx + i; if(H[k] < h - 12 && inP(P, g.x0 + (i + e) * g.step, g.z0 + (j + e) * g.step)){ H[k] = h; n++; } } } return n; }
   const inP = (P, x, z) => { let c = false; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[i], b = P[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   const edge = (P, x, z) => { let d = 1e9; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[j], b = P[i], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t)); } return d; };
-  return { on, def, init, apply, addTile, dropTile, tick, at, walk, level, build, unpack, Kit, defs, st, live, get ok(){ return !!J; }, get list(){ return J ? J.L : []; }, set near(v){ NEAR = v; KEEP = v * 1.25; } };
+  return { on, def, init, apply, addTile, dropTile, tick, at, no, walk, level, build, unpack, Kit, defs, st, live, get ok(){ return !!J; }, get list(){ return J ? J.L : []; }, set near(v){ NEAR = v; KEEP = v * 1.25; } };
 })();
 if(typeof window !== "undefined") window.__LmKit = LmKit;
