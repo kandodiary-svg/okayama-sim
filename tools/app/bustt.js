@@ -178,7 +178,7 @@ const BusTT = (() => {
     board:()=>null, bind(h){ if(h.clock) clock=h.clock; if(h.today) today=h.today; if(h.live) live=h.live; if(h.due) due=h.due; if(h.board) this.board=h.board; DY=null; }, get credit(){ return D?D.src+"、"+D.acquired+" 取得":""; }, OPNAME,
     _:{by:()=>table(day()),unpack,pack,arcs,cut,assemble,project,pathOf,ptAt,arcAt,times,stands,dayOf,destAt,set(d,e){ D=d; E=e; ready=true; cacheP.clear(); },get D(){ return D; }}};
 })();
-/* ================= v352: 街のバス停の位置と停まる所（BusStops） =================
+/* ================= v355: 街のバス停の位置と停まる所（BusStops） =================
    data/bus_stops.json（tools/pipeline/bus_gtfs/stopfit.js が、描いている路面と歩道から決めた物）: 標柱は進む向きの左の歩道の縁、停まる車体は縁から約 0.3m、前扉が標柱のすぐ手前。
    時刻表のバス・宇野バス・バス運転・ほかのモードの街のバスが、同じ標柱と同じ停車位置を使う。ここも画面（THREE）を使わない計算だけ */
 const BusStops = (() => {
