@@ -588,7 +588,9 @@ const ShaderBank = (() => {
   const KEY = "shaders/" + PMODE + "-" + LITE_LV, gl = renderer.getContext();
   let had = "";
   async function load(){
-    const c = await caches.open("oka-shaders"), r = await c.match(KEY); if(!r || window.__playReady) return;
+    const c = await caches.open("oka-shaders"); let r = await c.match(KEY);
+    if(!r && !LITE_LV){ r = await fetch("data/shaders/" + PMODE + ".bin"); if(!r.ok) return; }   // 初めて開いた時は、前もって書き出しておいた一覧（tools/work/README の mkshaders）。古くなっていても、中身が違う分が使われないだけ
+    if(!r || window.__playReady) return;
     const o = JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).text()); if(o.v !== 1) return; had = o.h;
     const T = o.T.map(a => { let t = ""; for(const k of a) t += o.L[k]; return t; });
     for(const [i, v, f] of o.P){ if(Q.pre(T[v], T[f], i)) st.n++; }
@@ -6072,7 +6074,7 @@ function playLaunch(){
         if(Life.on){Life.bootClock();if(Math.abs(S.clock-trafficClock)>3){await runBootSteps(Walk.trafficRefreshSteps());Life.bootClock();}}
         if(StaKit.skyPending){const t1=performance.now();while(!StaKit.skyStep(12))await new Promise(r=>setTimeout(r,StaKit.skyAway()?15:0));console.log("sky wait",Math.round(performance.now()-t1),"ms");}
         splitBig();   // v356: 街全体で 1 つの形の物を範囲ごとに分ける（徒歩と生活だけ抜けていて、いつも街じゅうの橋を描いていた）
-        PlayOv.end("trains"); GpuPrep.scan(300, false); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
+        PlayOv.end("trains"); GpuPrep.scan(300); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
         syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();if(ShaderBank.done)ShaderBank.done();Crumb.ready();LiteNote.done();
       }catch(e){DRAW.gate=railBusy=false;console.error("walk boot",e);Boot.fail("徒歩の開始に失敗しました。",e,true);}
       finally{walkBooting=!window.__playReady;} return;
@@ -33081,7 +33083,7 @@ let _skyObj = null;
    今までは最初の画面を出す時に 1 つずつ作っては待っていた（PC で読み込みの最後に 10〜20 秒止まる一因）。作るシェーダーと見た目は同じ。
    作り途中の間は、読み込み画面の下の 3D を描かずに待つ（見えない）。拡張（KHR_parallel_shader_compile）の無い端末・スマホ（LITE）・?noshwarm=1 では今まで通り */
 const ShaderWarm = (() => {
-  const gl = renderer.getContext(), ext = PAGE === "play" && !LITE && (window.__OKAT || {}).sw !== 0 && !/[?&]noshwarm=1/.test(location.search) ? gl.getExtension("KHR_parallel_shader_compile") : null;
+  const gl = renderer.getContext(), ext = PAGE === "play" && !LITE && !/[?&]noshwarm=1/.test(location.search) ? gl.getExtension("KHR_parallel_shader_compile") : null;
   let pend = [], t0 = 0, n = 0, kicked = false; const WFR = new THREE.Frustum(), WPM = new THREE.Matrix4(), log = [];   // log は確認用: [時刻, 段, 新しく作った数, 光]
   /* v356: R を付けると、向きによらず R m 以内の物を全部（歩き始める場所のまわり。向きは始める直前に決まる）。駅や乗り場の準備と同時に作らせておき、最後にまとめて待たない */
   function kick(st, R){
@@ -33097,7 +33099,7 @@ const ShaderWarm = (() => {
       else if(o.frustumCulled && ((o.isMesh || o.isLine || o.isPoints) ? !WFR.intersectsObject(o) : o.isSprite ? !WFR.intersectsSprite(o) : false)) return; cb(o); }); };
     try { renderer.compile(scene, camera); } catch(e){ console.warn("shader warm", e); } finally { renderer.asyncPrograms = ap; renderer.debug.checkShaderErrors = ce; delete scene.traverse; if(scene.traverse !== tv) scene.traverse = tv; }
     let k = 0; for(const p of renderer.info.programs) if(!before.has(p)){ pend.push(p); k++; } if(k){ n += k; t0 = performance.now(); }
-    let L = ""; scene.traverseVisible(o => { if(o.isLight) L += o.type[0] + (o.castShadow ? "s" : ""); }); log.push([Math.round(performance.now()), st || "", k, L]); if(R || st === "stream" || st === "jr" || st === "end" || st === "taxi") GpuPrep.scan(R || 300, !!R || st === "taxi"); }
+    let L = ""; scene.traverseVisible(o => { if(o.isLight) L += o.type[0] + (o.castShadow ? "s" : ""); }); log.push([Math.round(performance.now()), st || "", k, L]); if(R || st === "stream" || st === "jr" || st === "end" || st === "taxi") GpuPrep.scan(R || 300); }
   // 描いてよいか（読み込み中、作り途中のシェーダーがある間だけ false。30 秒で打ち切り）
   function ready(){
     if(!ext || !pend.length) return true;
@@ -33115,7 +33117,7 @@ const ShaderWarm = (() => {
    開くのは createImageBitmap（別の処理）、送るのは作業の合間に 1 枚ずつ。送る絵・設定は、描く時に three.js が送る物と同じ。
    使うのはパソコンの Chrome・Edge（SAVER）だけ。だめだった絵は、今まで通り描く時に送られる。?gpuprep=0 で切れる */
 const GpuPrep = (() => {
-  const on = PAGE === "play" && SAVER && !LITE && typeof createImageBitmap === "function" && (window.__OKAT || {}).gp === 1, seen = new WeakSet(), q = [], G = [], st = { on, n: 0, cv: 0, geo: 0, fail: 0, left: 0 }; let busy = 0, gb = false;
+  const on = PAGE === "play" && SAVER && !LITE && typeof createImageBitmap === "function" && !/[?&]gpuprep=0/.test(location.search) && (window.__OKAT || {}).gp !== 0, seen = new WeakSet(), q = [], st = { on, n: 0, cv: 0, fail: 0, left: 0 }; let busy = 0;
   const sent = (t) => { const p = renderer.properties.get(t); return !!p.__webglTexture || p.__version === t.version; };
   async function one(t){ const im = t.image;
     if(window.__playReady || sent(t)) return;
@@ -33126,23 +33128,20 @@ const GpuPrep = (() => {
       b.src = im.src; t.image = b; t.okaBmp = true; try { renderer.initTexture(t); st.n++; } finally { t.okaBmp = false; if(t.image === b) t.image = im; b.close(); }
     } catch(e){ st.fail++; if(b) b.close(); } }
   async function pump(){ if(busy >= 3) return; busy++; try { while(q.length){ const t = q.shift(); st.left = q.length; await one(t); await yieldNow(); } } finally { busy--; } }
-  // 形を送る（1 回 6ms まで。番号の並びは描く時に送る）
-  async function pumpG(){ if(gb) return; gb = true; try { while(G.length && !window.__playReady){ const t0 = performance.now(); while(G.length && performance.now() - t0 < 6){ const o = G.shift(); if(o.parent) try { renderer.okaPrep(o); st.geo++; } catch(e){ st.fail++; } } await yieldNow(); } } finally { gb = false; } }
-  // 描かれる物（見えていて R m 以内）の絵を集める。geo: 形も（線路の調べで形が変わり終わった後だけ）
-  function scan(R, geo){ if(!on || window.__playReady) return; const cp = camera.position, sp = new THREE.Sphere(), mats = new Set(); G.length = 0;
-    scene.traverseVisible(o => { if(!o.material || !o.geometry) return; const M = Array.isArray(o.material) ? o.material : [o.material], old = M.every(m => mats.has(m)); if(old && !geo) return;
+  // 描かれる物（見えていて R m 以内）の絵を集める
+  function scan(R){ if(!on || window.__playReady) return; const cp = camera.position, sp = new THREE.Sphere(), mats = new Set();
+    scene.traverseVisible(o => { if(!o.material || !o.geometry) return; const M = Array.isArray(o.material) ? o.material : [o.material], old = M.every(m => mats.has(m)); if(old) return;
       if(o.frustumCulled){ if(!o.geometry.boundingSphere) return; sp.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); if(sp.center.distanceTo(cp) > sp.radius + R) return; }
-      if(geo && !o.okaHide && (o.isMesh || o.isLine || o.isPoints)){ const g = o.geometry, n = g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0; if(n < 9000) G.push(o); } if(old) return;   // 大きな形は、始める直前に TriCull が並べ替えるので、ここで送ると 2 度送ることになる
       for(const m of M){ if(mats.has(m)) continue; mats.add(m); for(const k in m){ const t = m[k]; if(!t || !t.isTexture || seen.has(t) || !t.version || t.isCubeTexture || t.isDataTexture || t.isCompressedTexture || t.isVideoTexture || t.isRenderTargetTexture) continue;
           const im = t.image; if(!im || !(im instanceof HTMLImageElement ? im.complete && im.naturalWidth : im instanceof HTMLCanvasElement)) continue; if(im.width * im.height < 65536) continue; seen.add(t); if(!sent(t)) q.push(t); } } });
-    st.left = q.length; for(let i = 0; i < 3; i++) pump(); if(G.length) pumpG(); }
+    st.left = q.length; for(let i = 0; i < 3; i++) pump(); }
   return { scan, st };
 })();
 window.__GpuPrep = GpuPrep.st;
 /* v337: 読み込み画面（全面を覆う）の後ろの街を、毎コマ描いていた。CPU と GPU の順番待ちを取り合い、読み込みが 2〜3 倍に延びていた。
    画面が見えるまでは 1.5 秒に 1 回だけ描く（形・絵を GPU へ少しずつ送っておくため） */
 let bootDrawT = 0;
-function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000) || bootDrawT && (GpuPrep.st.on || (window.__OKAT || {}).bd === 1)) return false;   // v384: 絵と形は GpuPrep が送るので、見えない街を描くのは最初の 1 回だけ
+function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000) || bootDrawT && GpuPrep.st.on) return false;   // v384: 絵と形は GpuPrep が送るので、見えない街を描くのは最初の 1 回だけ
   bootDrawT = performance.now(); return true; }
 function loop(now){
   if(walkBooting||earlyBootBusy||railBusy){last=now;requestAnimationFrame(loop);return;}
