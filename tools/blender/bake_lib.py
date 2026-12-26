@@ -1,6 +1,6 @@
 # 岡山駅の地下街（試し・店名は架空）を Blender で作り、光と影を焼き込んで GLB にする。
-# 共通の部品（形・絵・材質・光の焼き込みと書き出し）。場所ごとの台本（chika.py など）が読み込む
-# 使い方（台本）: python3 tools/blender/chika.py OUT.glb [preview.png] [samples]
+# 共通の部品（形・絵・材質・光の焼き込みと書き出し）。場所ごとの台本（mall1f.py など）が読み込む
+# 使い方（台本）: python3 tools/blender/mall1f.py OUT.glb [preview.png] [samples]
 # 座標（ゲーム側と同じ）: x 右、y 上、z は入口から奥へ負。Blender では (x, -z, y) に置く。
 # 焼き込む物（床・壁・天井・柱・店の中）は 1 枚の絵（BAKED）にまとめ、看板・ガラスは焼かずに別にする。
 import bpy, bmesh, math, os, random, sys, time
