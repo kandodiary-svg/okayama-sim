@@ -19098,7 +19098,7 @@ function playLaunch(){
         if(Life.on){Life.bootClock();if(Math.abs(S.clock-trafficClock)>3){await runBootSteps(Walk.trafficRefreshSteps());Life.bootClock();}}
         if(StaKit.skyPending){const t1=performance.now();while(!StaKit.skyStep(12))await new Promise(r=>setTimeout(r,StaKit.skyAway()?15:0));console.log("sky wait",Math.round(performance.now()-t1),"ms");}
         splitBig();   // v356: 街全体で 1 つの形の物を範囲ごとに分ける（徒歩と生活だけ抜けていて、いつも街じゅうの橋を描いていた）
-        PlayOv.end("trains"); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
+        PlayOv.end("trains"); GpuPrep.scan(300); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
         syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
       }catch(e){DRAW.gate=railBusy=false;console.error("walk boot",e);Boot.fail("徒歩の開始に失敗しました。",e,true);}
       finally{walkBooting=!window.__playReady;} return;
@@ -45870,7 +45870,7 @@ const ShaderWarm = (() => {
       else if(o.frustumCulled && ((o.isMesh || o.isLine || o.isPoints) ? !WFR.intersectsObject(o) : o.isSprite ? !WFR.intersectsSprite(o) : false)) return; cb(o); }); };
     try { renderer.compile(scene, camera); } catch(e){ console.warn("shader warm", e); } finally { renderer.asyncPrograms = ap; renderer.debug.checkShaderErrors = ce; delete scene.traverse; if(scene.traverse !== tv) scene.traverse = tv; }
     let k = 0; for(const p of renderer.info.programs) if(!before.has(p)){ pend.push(p); k++; } if(k){ n += k; t0 = performance.now(); }
-    let L = ""; scene.traverseVisible(o => { if(o.isLight) L += o.type[0] + (o.castShadow ? "s" : ""); }); log.push([Math.round(performance.now()), st || "", k, L]); }
+    let L = ""; scene.traverseVisible(o => { if(o.isLight) L += o.type[0] + (o.castShadow ? "s" : ""); }); log.push([Math.round(performance.now()), st || "", k, L]); if(R || st === "stream" || st === "jr" || st === "end" || st === "taxi") GpuPrep.scan(R || 300); }
   // 描いてよいか（読み込み中、作り途中のシェーダーがある間だけ false。30 秒で打ち切り）
   function ready(){
     if(!ext || !pend.length) return true;
@@ -45882,6 +45882,32 @@ const ShaderWarm = (() => {
   function settled(){ if(!ext) return true; if(!kicked){ kicked = true; kick("gate"); } return ready(); }
   return { kick, ready, settled, log, get n(){ return n; }, get on(){ return !!ext; } };
 })();
+/* v384: 始まりの画面で使う絵を、街を作っている間に裏で開いて GPU へ送っておく。
+   今までは最初の 1 コマを描く時に、約 100 枚の JPEG などを 1 枚ずつ開いて送り、GPU の側の順番待ちも重なって、ここだけで 9〜13 秒かかっていた（本人のパソコン）。
+   開くのは createImageBitmap（別の処理）、送るのは作業の合間に 1 枚ずつ。送る絵・設定は、描く時に three.js が送る物と同じ。
+   使うのはパソコンの Chrome・Edge（SAVER）だけ。だめだった絵は、今まで通り描く時に送られる。?gpuprep=0 で切れる */
+const GpuPrep = (() => {
+  const on = PAGE === "play" && SAVER && !LITE && typeof createImageBitmap === "function" && !/[?&]gpuprep=0/.test(location.search), seen = new WeakSet(), q = [], st = { on, n: 0, cv: 0, fail: 0, left: 0 }; let busy = 0;
+  const sent = (t) => { const p = renderer.properties.get(t); return !!p.__webglTexture || p.__version === t.version; };
+  async function one(t){ const im = t.image;
+    if(window.__playReady || sent(t)) return;
+    if(!(im instanceof HTMLImageElement)){ renderer.initTexture(t); st.cv++; return; }
+    let b = null; try { const f = await fetch(im.currentSrc || im.src, { cache: "force-cache" }); if(!f.ok) throw 0;
+      const flip = t.flipY, pm = t.premultiplyAlpha; b = await createImageBitmap(await f.blob(), { imageOrientation: flip ? "flipY" : "none", premultiplyAlpha: pm ? "premultiply" : "none" });
+      if(t.image !== im || t.flipY !== flip || t.premultiplyAlpha !== pm || b.width !== im.naturalWidth || b.height !== im.naturalHeight || sent(t) || !t.version){ b.close(); return; }
+      b.src = im.src; t.image = b; t.okaBmp = true; try { renderer.initTexture(t); st.n++; } finally { t.okaBmp = false; if(t.image === b) t.image = im; b.close(); }
+    } catch(e){ st.fail++; if(b) b.close(); } }
+  async function pump(){ if(busy >= 3) return; busy++; try { while(q.length){ const t = q.shift(); st.left = q.length; await one(t); await yieldNow(); } } finally { busy--; } }
+  // 描かれる物（見えていて R m 以内）の絵を集める
+  function scan(R){ if(!on || window.__playReady) return; const cp = camera.position, sp = new THREE.Sphere(), mats = new Set();
+    scene.traverseVisible(o => { if(!o.material || !o.geometry) return; const M = Array.isArray(o.material) ? o.material : [o.material]; if(M.every(m => mats.has(m))) return;
+      if(o.frustumCulled){ if(!o.geometry.boundingSphere) return; sp.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); if(sp.center.distanceTo(cp) > sp.radius + R) return; }
+      for(const m of M){ if(mats.has(m)) continue; mats.add(m); for(const k in m){ const t = m[k]; if(!t || !t.isTexture || seen.has(t) || !t.version || t.isCubeTexture || t.isDataTexture || t.isCompressedTexture || t.isVideoTexture || t.isRenderTargetTexture) continue;
+          const im = t.image; if(!im || !(im instanceof HTMLImageElement ? im.complete && im.naturalWidth : im instanceof HTMLCanvasElement)) continue; if(im.width * im.height < 65536) continue; seen.add(t); if(!sent(t)) q.push(t); } } });
+    st.left = q.length; for(let i = 0; i < 3; i++) pump(); }
+  return { scan, st };
+})();
+window.__GpuPrep = GpuPrep.st;
 /* v337: 読み込み画面（全面を覆う）の後ろの街を、毎コマ描いていた。CPU と GPU の順番待ちを取り合い、読み込みが 2〜3 倍に延びていた。
    画面が見えるまでは 1.5 秒に 1 回だけ描く（形・絵を GPU へ少しずつ送っておくため） */
 let bootDrawT = 0;
