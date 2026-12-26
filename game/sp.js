@@ -1,0 +1,2 @@
+const { cam, tp, SETUP } = require("./lib.js");
+module.exports = { q: "m=walk&dbg=1&mute=1&lite=0&start=tram", w: 1200, h: 675, shots: [SETUP, { do: "(()=>{const w=Chika.toW(120,-150);__Walk.x=w[0];__Walk.z=w[1];__Walk.y=4;return [Chika.ready]})()", wait: 8000 }, cam("hall", [1172, 200, 1.6], [1100, 175, 1.6]), cam("n4", [1200, 205, 1.6], [1100, 185, 1.5]), cam("gate", [1112, 258, 1.6], [1118, 200, 1.7]), cam("plaza_up", [712, 480, 1.6], [738, 466, 3.2]), cam("east", [1010, 520, 1.6], [1030, 600, 1.5]), tp("up64", -1.4, 0, "64", 1, 0.6)] };
