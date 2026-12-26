@@ -1,3 +1,37 @@
+/* 計測専用（?perf=1）。公開しない */
+(()=>{ if(!/[?&]perf=1/.test(location.search)) return;
+const now=()=>performance.now(), P=window.__PF={t0:now(),marks:[],st:{},laf:[],prog:0,exp:[],ready:0};
+let cur="boot", last="";
+P.mark=(n)=>{ n=String(n).replace(/[0-9]+%/,"").replace(/^(3D都市モデルを読み込み中… |準備中… .*)$/,""); if(!n||n===last) return; last=n; cur=n; P.marks.push([Math.round(now()),n]); };
+const add=(b,ms,n)=>{ const s=P.st[cur]||(P.st[cur]={}); const q=s[b]||(s[b]=[0,0,0]); q[0]+=ms; q[1]++; if(n) q[2]+=n; };
+const pr=WebGL2RenderingContext.prototype; let inR=0;
+const wrap=(k,b,sz)=>{ const f=pr[k]; pr[k]=function(...a){ const t=now(); const r=f.apply(this,a); add(b,now()-t,sz?sz(a):0); return r; }; };
+const bl=a=>{ for(const x of a) if(x&&x.byteLength) return x.byteLength; return 0; };
+const im=a=>{ for(const x of a) if(x&&x.byteLength) return x.byteLength; const s=a[a.length-1]; return s&&s.width?s.width*s.height*4:0; };
+wrap("bufferData","buf",bl);wrap("bufferSubData","bufsub",bl);wrap("texImage2D","tex",im);wrap("texSubImage2D","tex",im);wrap("compressedTexImage2D","ctex",bl);wrap("generateMipmap","mip");
+wrap("linkProgram","link");wrap("compileShader","compile");wrap("getProgramInfoLog","proglog");wrap("getProgramParameter","progparam");wrap("getShaderInfoLog","shlog");wrap("getUniformLocation","uloc");wrap("getActiveUniform","auni");wrap("readPixels","readpx");wrap("getError","err");wrap("finish","finish");wrap("clientWaitSync","sync");wrap("getParameter","getparam");
+{ const f=pr.linkProgram; pr.linkProgram=function(p){ P.prog++; return f.call(this,p); }; }
+P.rend=(r)=>{ const f=r.render; r.render=function(a,b){ if(inR) return f.call(this,a,b); inR=1; const t=now(); try{ return f.call(this,a,b); } finally { inR=0; add("render",now()-t); P.fr=(P.fr||0)+(now()-t); } }; };
+const raf=window.requestAnimationFrame.bind(window); P.loopMs=[]; P.gap=[]; let lastT=0,frameCpu=0;
+window.requestAnimationFrame=(cb)=>raf((t)=>{ const s=now(); cb(t); const d=now()-s; if(cb.name==="loop"){ add("loop",d); if(P.rec){ P.loopMs.push(d); if(lastT) P.gap.push(t-lastT); lastT=t; P.rms.push(P.fr||0); } P.fr=0; } });
+try{ new PerformanceObserver(l=>{ for(const e of l.getEntries()){ if(e.duration<150) continue; const sc=(e.scripts||[]).slice().sort((a,b)=>b.duration-a.duration).slice(0,3).map(s=>[Math.round(s.duration),(s.invoker||"").slice(0,40),(s.sourceFunctionName||""),s.sourceCharPosition]); P.laf.push([Math.round(e.startTime),Math.round(e.duration),Math.round(e.renderStart?e.startTime+e.duration-e.renderStart:0),sc,P.ready?1:0]); } }).observe({type:"long-animation-frame",buffered:true}); }catch(e){}
+const med=a=>{ a=a.slice().sort((x,y)=>x-y); return a.length?+a[a.length>>1].toFixed(1):0; };
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+P.measure=async(name,ms=4000)=>{ P.loopMs=[];P.gap=[];P.rms=[];lastT=0;P.rec=true;await sleep(ms);P.rec=false; const i=__renderer.info.render; const o={name,n:P.gap.length,gap:med(P.gap),loop:med(P.loopMs),render:med(P.rms),p90:P.gap.slice().sort((a,b)=>a-b)[Math.floor(P.gap.length*.9)]|0}; P.exp.push(o); return o; };
+// 1 コマの全部の描画の数
+P.count=async()=>{ const i=__renderer.info, a=i.autoReset; i.autoReset=false; i.reset(); await new Promise(r=>raf(()=>raf(r))); const o={calls:i.render.calls,tris:i.render.triangles,geo:i.memory.geometries,tex:i.memory.textures,prog:i.programs.length}; i.autoReset=a; i.reset(); return o; };
+P.cat=()=>{ const cam=__camera, F=new THREE.Frustum(), M=new THREE.Matrix4(); M.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);F.setFromProjectionMatrix(M); const C={};
+ const walk=(o,top)=>{ if(!o.visible) return; let n=o.name||(o.userData&&o.userData.rk)||""; const t=top||n; if((o.isMesh)&&!o.okaHide&&o.layers.test(cam.layers)&&(!o.frustumCulled||F.intersectsObject(o))){ const g=o.geometry; let k=0; if(g&&(g.index||g.attributes.position)){ k=(g.index?g.index.count:g.attributes.position.count)/3; if(g.drawRange.count!==Infinity) k=Math.min(k,g.drawRange.count/3); if(o.isInstancedMesh) k*=o.count; } const mt=Array.isArray(o.material)?o.material[0]:o.material; const key=(o.name||t||"?")+"|"+(mt.type||"").replace("Mesh","").replace("Material","")+(o.isInstancedMesh?"*":""); const c=C[key]||(C[key]=[0,0,0]); c[0]++; c[1]+=Math.round(k); if(o.castShadow) c[2]+=Math.round(k); }
+  const ch=o.okaOnly||o.children; for(const c of ch) walk(c,o===__scene?"":t); }; walk(__scene,""); return Object.entries(C).sort((a,b)=>b[1][1]-a[1][1]).slice(0,45); };
+P.report=()=>({ready:P.ready,prog:P.prog,marks:P.marks,laf:P.laf,st:Object.fromEntries(Object.entries(P.st).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).filter(([a,q])=>q[0]>20||a==="buf"||a==="tex").map(([a,q])=>[a,[Math.round(q[0]),q[1],+(q[2]/1e6).toFixed(1)]]))])),exp:P.exp});
+P.run=async()=>{ const R=__renderer, sh=R.shadowMap, G=__GFX; const out=P; P.exp=[]; await P.measure("base "+G.id); P.cnt=await P.count(); P.cats=P.cat();
+ const Post=window.__Post; const on0=G.id;
+ sh.autoUpdate=false; await sleep(400); await P.measure("shadow frozen"); sh.autoUpdate=true;
+ for(const id of ["high","std"]){ G.set(id,false); await sleep(1500); await P.measure("gfx "+id+" k="+G.k); }
+ G.set(on0,false); await sleep(800);
+ R.setPixelRatio(0.75); await sleep(800); await P.measure("pr .75"); R.setPixelRatio(G.pr()); await sleep(500);
+ const cam=__camera; P.done=true; return P.exp; };
+})();
 /* ---------------- v41.9: 車・トラックの形（曲面の車体）----------------
    以前は箱を組み合わせた形だった。ここでは「側面の輪郭線（ボンネット・屋根・トランク）」「平面の丸み」「断面（肩・ガラス面の傾き）」から
    なめらかな車体を作る（断面を車の前後に並べて面でつなぐ）。AI の車（インスタンス描画。軽い形）と、自分の車（細部まで作る形）で同じ寸法・同じ関数を使う。
@@ -11129,7 +11163,7 @@ const renderer = (() => {
   try { return new THREE.WebGLRenderer({canvas, antialias:LQ.aa, powerPreference:"high-performance", logarithmicDepthBuffer:false}); }
   catch(e){ Boot.fail("この端末・ブラウザでは 3D 表示（WebGL）を始められませんでした。ブラウザを最新にするか、「ハードウェアアクセラレーション」を有効にして、もう一度開いてください。", e, false); throw e; }
 })();
-window.__renderer = renderer;
+window.__renderer = renderer; if(window.__PF)__PF.rend(renderer);
 /* v90: 「画質: 標準」（後処理なし）で画面へ直接描くときも、明るい所が真っ白に飛ばないよう同じ肩（0.66 から上をなだらかに 0.975 まで）をかける。
    r128 は描画先がテクスチャでも toneMapping をかけるので、後処理（Post）の時は露出を負にして肩を外す（Post の合成で 1 回だけかける） */
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }",
@@ -16493,13 +16527,13 @@ const ServiceTimes = (() => {
 })();
 
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
-async function _memlog(name){ Crumb.set(name); ShaderWarm.kick(name); /* v234: 段ごとにシェーダーを前もって作る */ if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
+async function _memlog(name){ if(window.__PF)__PF.mark('M:'+name); Crumb.set(name); ShaderWarm.kick(name); /* v234: 段ごとにシェーダーを前もって作る */ if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
   window.__MEMLOG.push([name, performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : -1, window.__cdpmem ? await window.__cdpmem() : null]); }
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
   file:"data/ground_clamp_v1.json", fileSHA:"e3385c0943c03100ef88de820b14056e690c5a4f765298da4385159ff46d6842",
-  allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v","mute"].includes(k))return false;return true;}catch(e){return false;}},
+  allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!["m","life","lite","lang","dbg","v","mute","perf"].includes(k))return false;return true;}catch(e){return false;}},
   async hex(b){const d=await crypto.subtle.digest("SHA-256",b);return Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,"0")).join("");},
   async fingerprint(g,buf,jrj){
     const C=Car.G,B=BridgeKit,D=GroundDrape;
@@ -16674,8 +16708,8 @@ const PlayOv = (() => {
   function mk(){ if(el || done || PAGE !== "play") return; el = document.createElement("div"); el.id = "playload";
     el.innerHTML = '<div class="pl-card"><div class="pl-brand">OKADEN <span>岡山シミュレーター</span></div><div class="pl-mode">' + (PMODE === "walk" && new URLSearchParams(location.search).has("life") ? "岡山で生活" : NAMES[PMODE]) + '</div><div class="pl-bar"><i></i></div><div class="pl-txt">読み込み中…</div><a class="pl-back" href="./">メニューへ戻る</a></div>';
     document.body.appendChild(el); bar = el.querySelector(".pl-bar i"); txt = el.querySelector(".pl-txt"); }
-  function set(t, f){ mk(); if(!el) return; if(t) txt.textContent = t; if(f !== undefined) bar.style.width = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + "%"; }
-  function hide(){ done = true; if(el){ el.remove(); el = null; } }   // 始めた後のタイルの読み込み（progress）で出し直さない
+  function set(t, f){ if(window.__PF)__PF.mark(t); mk(); if(!el) return; if(t) txt.textContent = t; if(f !== undefined) bar.style.width = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + "%"; }
+  function hide(){ done = true; if(window.__PF&&!__PF.ready){__PF.ready=Math.round(performance.now());__PF.mark('PLAY');} if(el){ el.remove(); el = null; } }   // 始めた後のタイルの読み込み（progress）で出し直さない
   return { mk, set, hide };
 })();
 if(PAGE === "play") PlayOv.mk();
