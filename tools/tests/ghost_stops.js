@@ -48,7 +48,7 @@ window.__gcfg=window.__gcfg||{spots:[[-300,0],[-797,4014],[-1090,1793],[-1500,-5
             if(h.blockedBy && h.blockedBy.ped) why+='/ped';
             if(h.blockedBy && !h.blockedBy.type && !h.blockedBy.ped && !h.blockedBy.kind) why+='/obj';
             cnt[why]=(cnt[why]||0)+1; e.why=cyc?'CYCLE':why;
-            if(why==='jn'){ const tn=segs[h.plan[1]], J=tn&&T.jnode.get(tn.node); let rel='?';
+            if(why==='jn'){ const tn=segs[h.plan[1]], J=tn&&T.jnode&&T.jnode.get(tn.node); let rel='?';
               if(J){ const rs=[]; for(const o of J.active){ if(o.c===h) continue; const r=(o.turn.from===tn.from?'F':'')+(o.turn.next[0]===tn.next[0]?'N':'')+(o.turn===tn?'=':'')||'g'; rs.push(r+(o.c.v<0.3?'s':'m')+Math.round(Math.hypot(o.c.x-h.x,o.c.z-h.z))+(o.c.blockedBy?'b':'')); } rel=rs.slice(0,3).join(','); }
               const kk='jn:'+rel.replace(/\d+/g,'').split(',')[0]; cnt[kk]=(cnt[kk]||0)+1; why='jn '+rel; }
             if(cyc){ const mem=[]; let q=h; for(let j=0;j<8;j++){ mem.push([Math.round(q.x),Math.round(q.z),Math.round(Math.atan2(q.dx,q.dz)*57.3),segs[q.plan[0]].lane?'L':'C',q.gsrc,+q.v.toFixed(1),+(q.dlk||0).toFixed(0),q.avT!=null?+q.avT.toFixed(1):null,q.ign?1:0]); q=q.blockedBy; if(q===h||!q||!q.type) break; } why='CYCLE'; if(ev.length<6000) ev.push({why,mem,t:i,sp:sp.join(',')}); }
