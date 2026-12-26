@@ -150,6 +150,9 @@ const LmKit = (() => {
       sh.fragmentShader = "uniform sampler2D uRoomTex; uniform float uRoomOn; uniform float uRoomGain; uniform float uRoomPow; uniform float uRoomNight; uniform float uRoomLod; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; varying float vK; varying vec4 vW; varying vec4 vG; varying vec2 vC; varying vec3 vSW; varying vec3 vWN;\n" + sh.fragmentShader
         .replace("void main() {", FROOM_GLSL + `
     float h21(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+    // 窓ごとの乱数。整数だけで計算する（小数の乱数は誤差が増えて、1 つの窓の中で画素ごとに明るさが変わっていた）
+    float m251(float a){ a = floor(a + 0.5); return floor(a - 251.0 * floor((a + 0.5) / 251.0) + 0.5); }
+    float wh(vec2 c, vec2 s, float k){ float n = m251(c.x * 17.0 + c.y * 59.0 + s.x * 7.0 + s.y * 13.0 + k + 502.0); n = m251(n * 73.0 + m251(n * n) * 5.0 + 11.0); return m251(n * 37.0 + m251(n * n + 3.0) * 9.0 + k); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
     // 目地の線: x = 位置（1 = 目地の間隔）, w = 線の太さ（間隔に対する割合）
     float jl(float x, float w){ float a = fwidth(x), d = abs(fract(x + 0.5) - 0.5); return (1.0 - smoothstep(w * 0.5, w * 0.5 + a * 1.2, d)) * (1.0 - smoothstep(0.25, 0.7, a)); }
@@ -190,15 +193,15 @@ const LmKit = (() => {
         inW = ax * smoothstep(vW.z - aa.y * 0.5, vW.z + aa.y * 0.5, fr.y) * (1.0 - smoothstep(vW.w - aa.y * 0.5, vW.w + aa.y * 0.5, fr.y)); float av = max(vW.y - vW.x, 0.0) * max(vW.w - vW.z, 0.0); inW = mix(inW, av, smoothstep(0.5, 1.4, max(aa.x, aa.y))); }
       if(inW > 0.003){
         float ti = mod(G.x, 16.0), fi = floor(G.x / 16.0), mu = mod(G.y, 16.0), tr = floor(G.y / 16.0) / 15.0; vec2 q = farW > 0.5 ? (fr - vW.xz) / max(vW.yw - vW.xz, vec2(0.01)) : fr;
-        vec3 tc = tintC(ti); float hh = h21(cell + seedOf() * 0.37), r2 = fract(hh * 91.7), r3 = fract(hh * 37.3);
+        vec3 tc = tintC(ti); float hn = wh(cell, seedOf(), 0.0), hh = (hn + 0.5) / 252.0, r2 = m251(hn * 89.0 + 31.0) / 251.0, r3 = m251(hn * 157.0 + 7.0) / 251.0;
         vec3 gc = tc * (0.75 + 0.5 * r2); float cur = use > 0.5 && use < 1.5 ? step(0.45, r3) : step(0.80, r3) * (1.0 - step(1.5, use)); if(ti > 4.5 && ti < 5.5 || ti > 7.5) cur = 0.0;
         gc = mix(gc, vec3(0.66, 0.65, 0.61) * (0.8 + 0.3 * r2), cur * (use > 0.5 && use < 1.5 ? 0.55 : 0.45) * step(1.0 - 0.9 * r2, q.y));
         gc *= farW > 0.5 ? mix(0.62, 1.0, smoothstep(1.0, 0.72, q.y)) : 1.0;   // 遠く用: 窓の奥行きの影
-        float litR = step(h21(cell.yx + seedOf() * 0.71 + 5.0), G.w / 255.0) * step(use, 3.5);
+        float litR = step(wh(cell, seedOf(), 83.0) / 251.0 + 0.002, G.w / 255.0) * step(use, 3.5);
         vec3 lc = use > 0.5 && use < 1.5 ? mix(vec3(1.0, 0.78, 0.52), vec3(1.0, 0.93, 0.80), r2) : use > 1.5 ? vec3(1.0, 0.95, 0.86) : mix(vec3(0.92, 0.97, 1.0), vec3(1.0, 0.95, 0.84), step(0.7, r2));
         gEm = lc * litR * uRoomNight * (0.34 + 0.30 * r3) * (0.75 + 0.35 * q.y);
         if(farW < 0.5 && ti < 4.5 + 3.0 * step(5.5, ti) && use < 3.5){   // 近く: ガラスの奥の部屋
-          vec3 dq1 = dFdx(vSW), dq2 = dFdy(vSW); vec2 du1 = dFdx(vC), du2 = dFdy(vC); vec3 Vw = normalize(vSW - cameraPosition), fn = dot(wn, Vw) > 0.0 ? -wn : wn; vec3 p2p = cross(dq2, fn), p1p = cross(fn, dq1); float det = dot(dq1, p2p); float nw = 1.0 - smoothstep(0.10, 0.30, max(abs(du1.y) + abs(du2.y), abs(du1.x) + abs(du2.x)));
+          vec3 dq1 = (vec4(-dFdx(vViewPosition), 0.0) * viewMatrix).xyz, dq2 = (vec4(-dFdy(vViewPosition), 0.0) * viewMatrix).xyz; vec2 du1 = dFdx(vC), du2 = dFdy(vC); vec3 Vw = normalize(vSW - cameraPosition), fn = dot(wn, Vw) > 0.0 ? -wn : wn; vec3 p2p = cross(dq2, fn), p1p = cross(fn, dq1); float det = dot(dq1, p2p); float nw = 1.0 - smoothstep(0.10, 0.30, max(abs(du1.y) + abs(du2.y), abs(du1.x) + abs(du2.x)));
           if(abs(det) > 1e-10 && nw > 0.0){ vec3 gU = (p2p * du1.x + p1p * du2.x) / det, gV = (p2p * du1.y + p1p * du2.y) / det; float vin = max(dot(Vw, -fn), 0.08); vec2 shv = vec2(dot(Vw, gU), dot(Vw, gV)) / vin; float face, dk, cf, rid = use < 0.5 ? (r2 < 0.5 ? 4.0 : r2 < 0.72 ? 5.0 : r2 < 0.88 ? 6.0 : 7.0) : use < 1.5 ? floor(r2 * 3.99) : use < 2.5 ? (r2 < 0.3 ? 8.0 : r2 < 0.55 ? 9.0 : 10.0) : 11.0;
             vec3 ic = fRoom(fr, shv, use > 1.5 ? 7.0 : 4.5, hh, 2.0, rid, face, dk, cf); vec3 tn = mix(vec3(1.0), tc / max(max(tc.r, tc.g), tc.b), 0.55); vec3 room = ic * dk * tn; float bl = cur * step(1.0 - 0.9 * r2, fr.y); room = mix(room, vec3(0.70, 0.68, 0.63) * (0.92 + 0.08 * step(0.5, fract(fr.y * 40.0))), bl);
             float lit = mix(1.0, max(litR, 0.05), step(0.5, uRoomNight)); gEm = mix(gEm, room * uRoomGain * lit * (1.0 - bl * 0.6) * (ti > 2.5 && ti < 3.5 || ti > 6.5 ? 0.45 : 1.0), nw); gc = mix(gc, room * 0.22 + tc * 0.35, nw * 0.85); } }
@@ -214,9 +217,9 @@ const LmKit = (() => {
         float fres = 0.10 + 0.70 * pow(1.0 - clamp(dot(vd, normal), 0.0, 1.0), 3.5); outgoingLight = mix(outgoingLight, sky, clamp(glF * (fres + mirK), 0.0, 0.92)) + gEm * inW; outgoingLight = mix(outgoingLight, bc * mix(0.95, 1.05, uRoomNight), lkF); }`);
       // 建物の基準（乱数の種と足元の高さ）は頂点から渡さず、行列の位置を使う
       sh.vertexShader = "varying vec3 vMO;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vMO = modelMatrix[3].xyz;");
-      sh.fragmentShader = "varying vec3 vMO;\n#define seedOf() mod(floor(vMO.xz), 97.0)\n#define baseY() vMO.y\n" + sh.fragmentShader;
+      sh.fragmentShader = "varying vec3 vMO;\n#define seedOf() mod(floor(vMO.xz + 0.25), 97.0)\n#define baseY() vMO.y\n" + sh.fragmentShader;
     };
-    m.customProgramCacheKey = () => "lmk6"; m.extensions = { derivatives: true };
+    m.customProgramCacheKey = () => "lmk11"; m.extensions = { derivatives: true };
     m.defaultAttributeValues = Object.assign({}, m.defaultAttributeValues); m.name = "lmk"; mat = m; return m;
   }
   /* ---- 看板の絵 ---- */
@@ -268,8 +271,11 @@ const LmKit = (() => {
       const each = (P, f) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const [x, z] of P){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } for(let j = Math.floor((z0 - d.z0) / d.bstep); j <= (z1 - d.z0) / d.bstep; j++) for(let i = Math.floor((x0 - d.x0) / d.bstep); i <= (x1 - d.x0) / d.bstep; i++){ const x = d.x0 + (i + 0.5) * d.bstep, z = d.z0 + (j + 0.5) * d.bstep; if(inP(P, x, z)) f(i, j, x, z); } };
       for(const P of b.op || []) each(W(P), (i, j) => L.push(j, i, 1)); for(const [P, h] of b.bk || []) each(W(P), (i, j, x, z) => { Car.addBlock(x, z, 0, b.y - 0.5, b.y + h); nb++; }); }
     st.open = Car.openCells(L); st.block = nb; }
+  // 測量の地面が大きくくぼんでいる敷地（lv: [範囲, 高さ m]）を、まわりの高さまで上げる。見える地面（step ごとの点）と、歩く・走る格子（升の真ん中）の両方
+  function level(g, H, cell){ if(!J || !g || !H) return 0; let n = 0; const e = cell ? 0.5 : 0; for(const b of J.L){ if(!b.lv) continue; const [P, y] = b.lv, h = Math.round(y * 100), X = P.map(p => p[0]), Z = P.map(p => p[1]);
+      for(let j = Math.floor((Math.min(...Z) - g.z0) / g.step); j <= (Math.max(...Z) - g.z0) / g.step; j++) for(let i = Math.floor((Math.min(...X) - g.x0) / g.step); i <= (Math.max(...X) - g.x0) / g.step; i++){ const k = j * g.nx + i; if(H[k] < h - 12 && inP(P, g.x0 + (i + e) * g.step, g.z0 + (j + e) * g.step)){ H[k] = h; n++; } } } return n; }
   const inP = (P, x, z) => { let c = false; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[i], b = P[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   const edge = (P, x, z) => { let d = 1e9; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[j], b = P[i], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t)); } return d; };
-  return { on, def, init, apply, addTile, dropTile, tick, at, walk, build, unpack, Kit, defs, st, live, get ok(){ return !!J; }, get list(){ return J ? J.L : []; }, set near(v){ NEAR = v; KEEP = v * 1.25; } };
+  return { on, def, init, apply, addTile, dropTile, tick, at, walk, level, build, unpack, Kit, defs, st, live, get ok(){ return !!J; }, get list(){ return J ? J.L : []; }, set near(v){ NEAR = v; KEEP = v * 1.25; } };
 })();
 if(typeof window !== "undefined") window.__LmKit = LmKit;
