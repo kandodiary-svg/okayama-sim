@@ -57,10 +57,19 @@ const NavRoad = (() => {
     for(const [key, E] of pair){ if(++cnt % 300 === 0) yield; const LL = by.get(key); if(!LL) continue; const got = new Map();
       for(const l of LL){ let bi = -1, bd = 1e9; for(const i of E){ const d = LL.length === 1 && E.length === 1 ? 0 : farOf(l, i); if(d < bd){ bd = d; bi = i; } } if(E.length > 1 && bd > Math.max(13, X.wid[bi] / 2 + 5)) continue; let a = got.get(bi); if(!a) got.set(bi, a = []); a.push([l, bd]); }
       for(const [i, A] of got){ const lim = Math.max(13, X.wid[i] / 2 + 5); let ok = A.filter((q) => q[1] <= lim); if(!ok.length) ok = [A.reduce((p, q) => q[1] < p[1] ? q : p)]; const L = ok.map((q) => q[0]); for(const l of L) X.laneEdge.set(l, i);
+      // v337: 右折車線の手前で 2 つに切れている車線は、交差点に着く方だけを数える（手前の分は laneP でつなぐ）
+      const E1 = L.filter((l) => !segs[l].mid); if(E1.length && E1.length < L.length){ L.length = 0; L.push(...E1); }
       L.sort((a, b) => segs[a].k - segs[b].k); X.lanes[i] = L; X.nl[i] = Math.max(1, L.length);
       const s = L.map((l) => segs[l].sig).find((q) => q); if(s) X.sigs[i] = { g: s.g, ph: s.ph }; } }
     X.linked = true;
   }
+  /* 車線の線（手前で切れている車線は、手前の車線・つなぎとまとめて 1 本にする）。戻り { P: 形, off: 元の車線の始まりまでの長さ } */
+  const LP = new Map();
+  function laneP(l){ const segs = Traffic.segs, g = segs[l]; if(!g.pre) return { P: g.P, off: 0 }; let r = LP.get(l); if(r) return r;
+    const pts = [], put = (P) => { for(let q = 0; q < P.n; q++){ const a = [P.P[q * 3], P.P[q * 3 + 1], P.P[q * 3 + 2]], e = pts[pts.length - 1]; if(!e || Math.hypot(a[0] - e[0], a[2] - e[2]) > 0.05) pts.push(a); } };
+    put(segs[g.pre[0]].P); put(segs[g.pre[1]].P); const off = segs[g.pre[0]].P.len + segs[g.pre[1]].P.len; put(g.P);
+    const n = pts.length, A = new Float32Array(n * 3), C = new Float32Array(n); pts.forEach((a, q) => { A.set(a, q * 3); if(q) C[q] = C[q - 1] + Math.hypot(a[0] - pts[q - 1][0], a[2] - pts[q - 1][2]); });
+    r = { P: Object.assign({}, g.P, { P: A, C, n, len: C[n - 1] }), off }; LP.set(l, r); return r; }
   function distGeo(g, x, z){ let b = 1e18; for(let k = 1; k < g.length; k++){ const x0 = g[k - 1][0], z0 = g[k - 1][1], dx = g[k][0] - x0, dz = g[k][1] - z0, l = dx * dx + dz * dz; let t = l ? ((x - x0) * dx + (z - z0) * dz) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const d = (x0 + dx * t - x) ** 2 + (z0 + dz * t - z) ** 2; if(d < b) b = d; } return Math.sqrt(b); }
   const mid = (i) => { const p = X.geo[i >> 1]; let h = X.len[i] / 2; for(let k = 1; k < p.length; k++){ const l = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); if(h <= l){ const t = l ? h / l : 0; return [p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t]; } h -= l; } return p[p.length - 1]; };
   /* 信号 1 つの待ち時間の平均（秒）。120 秒の周期のうち赤 r 秒なら、r²/(2×120) */
@@ -172,5 +181,5 @@ const NavRoad = (() => {
   let raw = null, tLoad = 0; function prefetch(){ if(!raw && !loading){ raw = fetchPacked("navroad.bin"); raw.catch(() => {}); } }
   function load(){ if(rdy) return Promise.resolve(true); if(loading) return loading; tLoad = performance.now();
     loading = (raw || fetchPacked("navroad.bin")).then((b) => { raw = null; return decodeSlow(JSON.parse(new TextDecoder().decode(b))); }).catch((e) => { console.warn("navroad", e); failed = true; return false; }); return loading; }
-  return { load, prefetch, decode, relink(){ link(); weights(); return X.linked; }, near, starts, goals, solve, best, timeOf, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return rdy; }, get failed(){ return failed; }, /* 頼んでから 8 秒たっても読めていない: 待たずに車線のつながりで進める */ get late(){ return !rdy && tLoad > 0 && performance.now() - tLoad > 8000; }, get X(){ return rdy ? X : null; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
+  return { load, prefetch, decode, relink(){ link(); weights(); return X.linked; }, laneP, near, starts, goals, solve, best, timeOf, lenOf, turnDeg, turnCost, mid, sigWait, speedOf, MODES, weights, get ready(){ return rdy; }, get failed(){ return failed; }, /* 頼んでから 8 秒たっても読めていない: 待たずに車線のつながりで進める */ get late(){ return !rdy && tLoad > 0 && performance.now() - tLoad > 8000; }, get X(){ return rdy ? X : null; }, get D(){ return D; }, get nx(){ return nx; }, get nz(){ return nz; }, F_LINK, F_BI, F_NOLANE, F_RB, F_BRIDGE };
 })();
