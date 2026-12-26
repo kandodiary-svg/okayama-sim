@@ -4078,6 +4078,14 @@
 "Board at the middle door · leaves in $1 min"
 ],
 [
+"^バスは約([\\d.]+k?m)手前で止まっています$",
+"The bus is held up about $1 away"
+],
+[
+"^電車は約([\\d.]+k?m)手前で止まっています$",
+"The tram is held up about $1 away"
+],
+[
 "^バスは約([\\d.]+k?m)手前です$",
 "The bus is about $1 away"
 ],
