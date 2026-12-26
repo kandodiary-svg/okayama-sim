@@ -215,13 +215,14 @@ unlink(line); A.stat.alt=(A.stat.alt||0)+1; return true; }
       for(let d=0.6;d<look+0.6;d+=d<4?0.6:1.4){ if(d-0.6>=best) break; if(!apart(box(H.busWheelPose(line.path,Math.min(line.path.len,line.travel+d)),BA),BB,mu?0.02:M)){ best=Math.max(0,d-0.6); line.byBus=o; break; } } }
     return best; }
   /* 広場の口のまわりで、曲がる車体（前の角と後ろの内側）が、止まっている街の車に掛かる手前まで。10 秒待っても動かなければ、今までどおり進む */
-  function street(line,look){ const me=line.pose; if(!Traffic.ready||Math.hypot(me.x+48,me.z-5)>48) return 1e9; const t=S.t; if(line.cIgn>t&&line.cIgn<t+13) return 1e9; let best=1e9, hit=false; const at=line.v<2&&(line.signals||[]).some(g=>Math.abs((g.stop??g.s)-line.travel)<2.5); if(at) look=Math.max(look,28);   // 停止線で動き出す時は、交差点の先まで見て、中で止まっている車がいる間は出ない
+  function street(line,look){ const me=line.pose; if(!Traffic.ready) return 1e9; const far=Math.hypot(me.x+48,me.z-5)>48; if(far){ const n=line.stops[line.index], q=line.stops[line.index-1]; if(!(n&&n.arc-line.travel<32||q&&line.travel-q.arc<32)) return 1e9; }   // v367: 停留所へ寄る所・出る所でも、止まっている街の車の角に触れない
+    const t=S.t; if(line.cIgn>t&&line.cIgn<t+13) return 1e9; let best=1e9, hit=false; const at=!far&&line.v<2&&(line.signals||[]).some(g=>Math.abs((g.stop??g.s)-line.travel)<2.5); if(at) look=Math.max(look,28);   // 停止線で動き出す時は、交差点の先まで見て、中で止まっている車がいる間は出ない
     for(const c of Traffic.cars){ if(!c.type||c.x===undefined||c.v>1.5||Math.abs((c.y||0)-me.y)>2.5||Math.hypot(c.x-me.x,c.z-me.z)>12+look) continue; const L=c.type.l/2, W2=c.type.w/2;
       for(let d=0;d<look+0.6;d+=0.6){ if(d-0.6>=best) break; const q=H.busWheelPose(line.path,Math.min(line.path.len,line.travel+d)), dx=c.x-q.x, dz=c.z-q.z, co=Math.abs(q.fx*c.dx+q.fz*c.dz), si=Math.abs(q.fx*c.dz-q.fz*c.dx), g=0.12;
         if(Math.abs(dx*q.fx+dz*q.fz)>5.22+L*co+W2*si+g||Math.abs(dx*q.fz-dz*q.fx)>1.24+L*si+W2*co+g||Math.abs(dx*c.dx+dz*c.dz)>L+5.22*co+1.24*si+g||Math.abs(dx*c.dz-dz*c.dx)>W2+5.22*si+1.24*co+g) continue;
         if(d===0) break; best=Math.max(0,d-0.6); hit=true; break; } }
     if(hit&&at) best=0;
-    if(hit&&best<0.7&&line.v<0.2){ if(!(line.cT0<=t&&t-line.cT0<11)) line.cT0=t; else if(t-line.cT0>10){ line.cIgn=t+12; line.cT0=undefined; } } else line.cT0=undefined; return best; }
+    if(hit&&best<0.7&&line.v<0.2){ if(!(line.cT0<=t&&t-line.cT0<(far?71:11))) line.cT0=t; else if(t-line.cT0>(far?70:10)){ line.cIgn=t+12; line.cT0=undefined; } } else line.cT0=undefined; return best; }
   // 着時刻に合わせた速さ（信号待ちの分を見て 1.2〜1.35 倍。遅すぎて不自然にならないよう 13km/h より下げない）
   function pace(line,stop){ if(stop.exit) return 8; const r=wrap((stop.k===0&&!stop.stand?line.bw.T.dep[0]-24:line.bw.T.arr[stop.k])-now()); if(r<=0) return 11; return Math.max(3.6,(stop.arc-line.travel)/Math.max(4,r-4)*(r>150?1.18:1.35)); }
   const T0=(l,q)=>wrap(l.bw.T.dep[q.k]-now());
