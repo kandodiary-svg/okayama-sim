@@ -1,0 +1,21 @@
+/home/runner/work/okayama-sim/okayama-sim/dn/dn.py:11: DeprecationWarning: 'Scene.compositing_node_group' is expected to be removed in Blender 6.0
+  if hasattr(sc, "compositing_node_group"):
+/home/runner/work/okayama-sim/okayama-sim/dn/dn.py:12: DeprecationWarning: 'Scene.compositing_node_group' is expected to be removed in Blender 6.0
+  ng = bpy.data.node_groups.new("dn", "CompositorNodeTree"); sc.compositing_node_group = ng; ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor"); out = ng.nodes.new("NodeGroupOutput"); osock = out.inputs[0]
+00:00.445  gpu.vulkan       | WARNING Unable to initialize a Vulkan 1.1 instance.
+00:02.212  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/dn_out.exr'
+denoise (768, 1024, 3) mean 0.032773428 -> 0.032757357 diff 0.006036776 1.8 s
+/home/runner/work/okayama-sim/okayama-sim/dn/dn.py:11: DeprecationWarning: 'Scene.compositing_node_group' is expected to be removed in Blender 6.0
+  if hasattr(sc, "compositing_node_group"):
+/home/runner/work/okayama-sim/okayama-sim/dn/dn.py:12: DeprecationWarning: 'Scene.compositing_node_group' is expected to be removed in Blender 6.0
+  ng = bpy.data.node_groups.new("dn", "CompositorNodeTree"); sc.compositing_node_group = ng; ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor"); out = ng.nodes.new("NodeGroupOutput"); osock = out.inputs[0]
+00:01.149  gpu.vulkan       | WARNING Unable to initialize a Vulkan 1.1 instance.
+00:17.628  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/dn_out.exr'
+denoise (3328, 3072, 3) mean 0.07173777 -> 0.07162456 diff 0.010232917 17.3 s
+/home/runner/work/okayama-sim/okayama-sim/dn/dn.py:11: DeprecationWarning: 'Scene.compositing_node_group' is expected to be removed in Blender 6.0
+  if hasattr(sc, "compositing_node_group"):
+/home/runner/work/okayama-sim/okayama-sim/dn/dn.py:12: DeprecationWarning: 'Scene.compositing_node_group' is expected to be removed in Blender 6.0
+  ng = bpy.data.node_groups.new("dn", "CompositorNodeTree"); sc.compositing_node_group = ng; ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor"); out = ng.nodes.new("NodeGroupOutput"); osock = out.inputs[0]
+00:00.446  gpu.vulkan       | WARNING Unable to initialize a Vulkan 1.1 instance.
+00:01.752  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/dn_out.exr'
+denoise (768, 1024, 3) mean 0.06816871 -> 0.068396695 diff 0.005558992 1.4 s
