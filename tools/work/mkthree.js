@@ -97,6 +97,13 @@ const PATCHES = [
   ["range draw", "d.renderInstances(y,_,t)}else d.render(y,_)}}", "d.renderInstances(y,_,t)}else{const t=void 0!==r.okaR&&null===s&&1===u?r.okaR.get(okaS,n,y,_):null;null===t?d.render(y,_):d.okaMulti(t)}}}"],
   ["range arrays", "this.render=function(e,i){t.drawArrays(s,e,i),n.update(i,s,1)},", "this.render=function(e,i){t.drawArrays(s,e,i),n.update(i,s,1)},this.okaMulti=function(i){const r=i.n>2&&e.has(\"WEBGL_multi_draw\")?e.get(\"WEBGL_multi_draw\"):null;if(null!==r)r.multiDrawArraysWEBGL(s,i.s,0,i.c,0,i.n);else for(let e=0;e<i.n;e++)t.drawArrays(s,i.s[e],i.c[e]);n.update(i.t,s,1)},"],
   ["range elements", "this.render=function(e,i){t.drawElements(s,i,a,e*o),n.update(i,s,1)},", "this.render=function(e,i){t.drawElements(s,i,a,e*o),n.update(i,s,1)},this.okaMulti=function(i){const r=i.n>2&&e.has(\"WEBGL_multi_draw\")?e.get(\"WEBGL_multi_draw\"):null;if(null!==r){for(let t=0;t<i.n;t++)i.o[t]=i.s[t]*o;r.multiDrawElementsWEBGL(s,i.c,0,a,i.o,0,i.n)}else for(let e=0;e<i.n;e++)t.drawElements(s,i.c[e],a,i.s[e]*o);n.update(i.t,s,1)},"],
+  /* 13. 描く命令の支度の無駄: 影の絵などの一覧（1 つの材質に 1〜2 個）を材質が替わるたびに送り直し、同じ絵が付いている差し込み口も毎回選び直していた。変わった時だけにする */
+  ["sampler list cache", "function br(t,e,n){const i=e.length,r=Ui(n,i);t.uniform1iv(this.addr,r);", "function br(t,e,n){const i=e.length,r=Ui(n,i);okaSame(this,r)||t.uniform1iv(this.addr,r);"],
+  ["bind if changed", "activeTexture:W,bindTexture:function(e,n){", "activeTexture:W,okaBind:function(e,n,r){const i=P[e];void 0!==i&&i.type===n&&i.texture===r||(W(e),this.bindTexture(n,r))},bindTexture:function(e,n){"],
+  ["bind if changed 2d", "n.activeTexture(33984+e),n.bindTexture(3553,r.__webglTexture)}function W(e,r){", "n.okaBind(33984+e,3553,r.__webglTexture)}function W(e,r){"],
+  /* 14. 電車・バスは、全体を囲む球（okaGB。app.js の VehCull が毎コマ動かす）が画面・影・ミラーの範囲の外なら、中の数十〜数百の部品を 1 つずつ調べない */
+  ["group bound", "function At(t,e,n,i){if(!1===t.visible)return;", "function At(t,e,n,i){if(!1===t.visible||void 0!==t.okaGB&&!F.intersectsSphere(t.okaGB))return;"],
+  ["group bound shadow", "function M(n,r,s,a,o){if(!1===n.visible)return;", "function M(n,r,s,a,o){if(!1===n.visible||void 0!==n.okaGB&&!i.intersectsSphere(n.okaGB))return;"],
 ];
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
