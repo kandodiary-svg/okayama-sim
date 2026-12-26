@@ -655,11 +655,11 @@ const TriCull = (() => {
 })();
 window.__TriCull = TriCull;
 /* v364: まとめて動かす物（人・遠い車）の並べ替え。影の範囲に居る物を前に、次に画面に入る物を置き、どちらでもない物は描かない。影は前の okaShN 個だけを描く。
-   画面に入るかは、向きの速い変化に間に合うよう、画面の端より 25 度外まで入る物とする。ミラーなど別の向きの絵もある時（徒歩以外）は、画面の外の物も残す。?instcut=0 で前のまま */
+   画面に入るかは、向きの速い変化に間に合うよう、画面の端より 35 度外まで入る物とする。ミラーなど別の向きの絵もある時（徒歩以外）は、画面の外の物も残す。?instcut=0 で前のまま */
 const InstCut = (() => { const ON = !!THREE.okaPatch && !/[?&]instcut=0/.test(location.search), D = new THREE.Vector3(), T = new Float32Array(16);
   function swap(L, i, j){ if(i === j) return; for(const [at, w] of L){ const a = at.array, p = i * w, q = j * w; for(let k = 0; k < w; k++){ T[k] = a[p + k]; a[p + k] = a[q + k]; a[q + k] = T[k]; } } }
   function part(m, n, L, sh2, pad){ const a = m.instanceMatrix.array, P = camera.position; let k = 0; for(let i = 0; i < n; i++){ const x = a[i * 16 + 12] - P.x, z = a[i * 16 + 14] - P.z; if(x * x + z * z < sh2){ swap(L, i, k); k++; } } m.okaShN = k; if(S.mode !== "walk") return n;
-    camera.getWorldDirection(D); const h = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + 0.44; if(h >= 1.5) return n; const c = Math.cos(h); let e = k;
+    camera.getWorldDirection(D); const h = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + 0.62; if(h >= 1.5) return n; const c = Math.cos(h); let e = k;
     for(let i = k; i < n; i++){ const x = a[i * 16 + 12] - P.x, y = a[i * 16 + 13] - P.y, z = a[i * 16 + 14] - P.z, d = Math.sqrt(x * x + y * y + z * z); if(d < 30 || x * D.x + y * D.y + z * D.z + pad * 2 > d * c){ swap(L, i, e); e++; } } return e; }
   return { part, get on(){ return ON; } }; })();
 /* v364: 街を走る電車・列車・バスは 1 台が 60〜500 個の部品でできていて、画面の外に居ても、部品 1 つずつが画面・影に入るかを毎コマ調べていた（岡山駅前で約 2,800 個）。
@@ -22472,7 +22472,7 @@ const HumanKit = (() => {
     const hq = !!opts.hq, shadow = opts.shadow !== false;
     const sets = new Map();   // key ci*2+lod -> { mesh, n, iA, iB, iT, cap }
     const pa = new Float32Array(7), _v = new THREE.Vector3(), _w = new THREE.Vector3();
-    const shR2 = () => SHADOW_SPAN <= 100 ? 10404 : 14400;   // 人の影を描く遠さ: 徒歩は影の範囲の端（102m）まで。範囲が広い時は 120m まで（その先は影の絵で 1〜2 画素）
+    const shR2 = () => { const r = SHADOW_SPAN <= 100 ? 102 : SHADOW_SPAN > 340 ? SHADOW_SPAN * 0.75 + 600 : SHADOW_SPAN * 0.75 + 90; return r * r; };   // 人の影を描く遠さ: 影の絵の範囲の端まで
     let umb = null, umbN = 0, umbNear = false;
     function get(ci, lod){
       const key = ci * 2 + lod; let s = sets.get(key); if(s) return s;
