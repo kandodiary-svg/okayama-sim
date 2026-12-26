@@ -24,11 +24,11 @@ const PATCHES = [
     "this.isReady=function(t){if(!this.okaWait)return!0;if(this.okaFrame===t)return!1;this.okaFrame=t;if(!a.getProgramParameter(x,37297))return!1;this.okaWait=!1;" +
     "if(!1===a.getProgramParameter(x,35714))console.error(\"THREE.WebGLProgram: shader error (async): \"+n.shaderName,a.getProgramInfoLog(x));return!0}," +
     "this.getUniforms=function(){"],
-  ["renderer flags", "this.debug={checkShaderErrors:!0},", "this.debug={checkShaderErrors:!0},this.asyncPrograms=!1,this.asyncSkipped=0,"],
-  /* 初めて使う材質だけ待たずに飛ばす（次のコマで見直す）。既に描けている材質が光の数などで別のシェーダーに替わる時は、消えて見えないよう今まで通りその場で作る */
+  ["renderer flags", "this.debug={checkShaderErrors:!0},", "this.debug={checkShaderErrors:!0},this.asyncPrograms=!1,this.asyncAll=!1,this.asyncSkipped=0,"],
+  /* 初めて使う材質だけ待たずに飛ばす（次のコマで見直す）。既に描けている材質が光の数などで別のシェーダーに替わる時は、消えて見えないよう今まで通りその場で作る（読み込み画面が覆っている間 = asyncAll は、それも待たない） */
   ["program pending",
     "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;const u=i.uniforms;",
-    "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;if(!0===f.asyncPrograms&&void 0===i.currentProgram&&!h.isReady(Y.render.frame))return i.okaPend=h,i.__version=-1,null;i.okaPend=void 0;const u=i.uniforms;"],
+    "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;if(!0===f.asyncPrograms&&(void 0===i.currentProgram||!0===f.asyncAll)&&!h.isReady(Y.render.frame))return i.okaPend=h,i.__version=-1,null;i.okaPend=void 0;const u=i.uniforms;"],
   ["setProgram pending",
     "function It(t,e,n,i){!0!==e.isScene&&(e=k),J.resetTextureUnits();",
     "function It(t,e,n,i){if(!0===f.asyncPrograms){const t=Z.get(n).okaPend;if(void 0!==t&&!t.isReady(Y.render.frame))return f.asyncSkipped++,null}!0!==e.isScene&&(e=k),J.resetTextureUnits();"],
@@ -59,7 +59,9 @@ const PATCHES = [
   /* 5. 配列の値（影の行列・窓の一覧・灯火など）は、同じ値でも材質が替わるたびに GPU へ送り直していた（1 コマに数千回）。1 つの値と同じように、変わった時だけ送る */
   ["array cache 1f","function or(t,e){t.uniform1fv(this.addr,e)}","function okaSame(t,e){const n=t.okaA,i=e.length;if(void 0!==n&&n.length===i){let t=0;for(;t<i&&n[t]===e[t];)t++;if(t===i)return!0;for(;t<i;t++)n[t]=e[t];return!1}return t.okaA=Float32Array.from(e),!1}function or(t,e){okaSame(this,e)||t.uniform1fv(this.addr,e)}" +
     /* 1 つも置いていない物は、描く支度（材質の切り替え）もしない。はじめの 240 回だけは、シェーダーを作っておくため今までどおり通す */
-    "function okaNone(t){return 0===t.count&&!0===t.isInstancedMesh&&(t.okaZ=(t.okaZ||0)+1)>240}"],
+    "function okaNone(t){return 0===t.count&&!0===t.isInstancedMesh&&(t.okaZ=(t.okaZ||0)+1)>240}" +
+    "function okaTiny(t,e,n){if(!(t>0)||!0!==e.isMesh||!0===e.isInstancedMesh||void 0!==e.okaBound||!0===e.isSkinnedMesh)return!1;const i=e.material;if(Array.isArray(i)||!0===i.transparent||!0===i.isMeshBasicMaterial||!0===i.isShaderMaterial||void 0!==i.emissive&&(i.emissive.r>0||i.emissive.g>0||i.emissive.b>0))return!1;" +
+    "const r=ri,s=n.matrixWorld.elements,a=r.center.x-s[12],o=r.center.y-s[13],l=r.center.z-s[14],c=r.radius*t;return c*c<a*a+o*o+l*l}"],
   ["array cache 2f","function lr(t,e){const n=Oi(e,this.size,2);t.uniform2fv(this.addr,n)}","function lr(t,e){const n=Oi(e,this.size,2);okaSame(this,n)||t.uniform2fv(this.addr,n)}"],
   ["array cache 3f","function cr(t,e){const n=Oi(e,this.size,3);t.uniform3fv(this.addr,n)}","function cr(t,e){const n=Oi(e,this.size,3);okaSame(this,n)||t.uniform3fv(this.addr,n)}"],
   ["array cache 4f","function hr(t,e){const n=Oi(e,this.size,4);t.uniform4fv(this.addr,n)}","function hr(t,e){const n=Oi(e,this.size,4);okaSame(this,n)||t.uniform4fv(this.addr,n)}"],
@@ -82,6 +84,8 @@ const PATCHES = [
   ["buffer no wait", "t.bindBuffer(r,e),-1===a.count?t.bufferSubData(r,0,s)", "t.bindBuffer(r,e),34962===r&&i.version>2&&s.byteLength<=2097152?(t.bufferData(r,s,35048),a.count=-1):-1===a.count?t.bufferSubData(r,0,s)"],
   /* 9. okaStop の付いた物は、中の部品の位置を計算しない（描く距離の外にいる列車。app.js の trainDetail） */
   ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop)return;const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
+  /* 11. 画面で 1 画素に満たない物は描く命令を出さない（renderer.okaPx = 画面の高さ × 投影の倍率。0 なら今までどおり）。影・まとめて置いた物・透ける物・光る物は対象にしない */
+  ["tiny skip", "!t.frustumCulled||F.intersectsObject(t))){", "!t.frustumCulled||F.intersectsObject(t)&&!okaTiny(f.okaPx,t,e))){"],
   /* 10. 読み込みの間に、シェーダーをまとめて裏で作らせる所（app.js の ShaderWarm → renderer.compile）で、1 つ作るたびに値の一覧（uniform）を尋ね、出来上がるまで待っていた
          （このため裏で作る意味がなく、Windows の Chrome で実測 37 秒止まっていた）。一覧は、初めて描く時に作る（three.js r15x と同じ直し方） */
   ["lazy uniforms", "const p=h.getUniforms(),m=Cr.seqWithValue(p.seq,u);return i.currentProgram=h,i.uniformsList=m,h}", "return i.currentProgram=h,i.uniformsList=null,h}"],
