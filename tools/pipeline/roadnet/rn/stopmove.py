@@ -53,7 +53,7 @@ for key,I in G.items():
 print("動かした停止線",nb,"見つからない",len(miss),miss[:6],"切った線の三角形",nc)
 # 停止線の無い車線
 M=[]
-for key,I in ap.items():
+for key,I in ({} if len(_a)>3 and _a[3]=='nodraw' else ap).items():
     need=[]
     for i in I:
         q,v=pt(i,J["lanes"][i]["sig"]["s"]); C_=around(*q[[0,2]],8)

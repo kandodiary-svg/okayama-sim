@@ -88,3 +88,12 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
 4. rn/unsw.py → rn/wapply.py → rn/revsw.py: 曲がる前に反対側へふくらむ線を直す。rn/hairna.py: 曲がれない折り返しを、街の車だけ通さない
 5. rn/relines.py・rn/relines2.py: 車線を動かした所の白線を引き直す。rn/ext2.py: 街の端の手前で切れていた大通りを、道の絵の端まで延ばす（車線が 6 本増える）
 6. rn/fillgap.py → rn/rexp.py（見て待つ組 `x`・大型の `bs` を今の線から計算し直す）→ rn/tight.py → rn/marksnap.py（路面の下に隠れた白線・浮いた白線を、路面の上へ）
+7. rn/fix503.py・rn/recip.py（3 回）: 交差点の中で、行く線と帰る線が交わる所を離す
+8. **画面に出る形で合わせる。** 路面は読み込む時に持ち上げ・車線へ合わせ・橋・ならしが入るので、geo_road のままの高さで数えると間違う
+   - 試験台（tools/pipeline/bus_gtfs のハーネスと同じ、本体を画面なしで動かす物）で rn/dump.js（路面・白線）と rn/bk.js（橋の床版）を動かし、rn/shown.py で npz にする
+   - rn/edge.js → rn/splitroad.py（5 回）: なめらかな面から離れる大きな路面の三角形を割る。clear.json・bridges.json の番号も直す
+   - rn/settle.py: 車線の高さを、見える路面の段へ。rn/innerna.py: 高架の坂の中を通る側道の内側の車線を使わない形に。rn/br156.py: 途中で終わっていた下り坂の橋を地面まで
+   - rn/gapfill2.py・rn/gapmark.py: 路面の無い所へ帯を足す。rn/marklift.py・rn/marksnap2.py（2 回）: 白線を見える路面の上へ
+   - rn/lanelv.py: 走行格子の高さの表（lanecut.json の lo・up。app.js の Car.laneCut が読む）
+   - 数える道具: rn/nosurf.py（路面の無い所・高さのずれ）、rn/markshown.py（隠れた・浮いた白線）
+   - 最後に rn/rexp.py・rn/tight.py をもう一度

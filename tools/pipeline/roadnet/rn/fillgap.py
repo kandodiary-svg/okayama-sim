@@ -8,7 +8,7 @@ def ev(p):
     b=np.stack([bits(q[:,0]-t[:,1]*w,q[:,2]+t[:,0]*w) for w in(-.9,-.45,0,.45,.9)],1); return q,((b&7)==0).any(1),((b&5)>0).any(1)
 ms0=ms1=pv0=pv1=0; n=0; seen=set(); ad=0; ch=0
 import itertools
-n0,n1=len(A['lanes']),len(B['lanes']); P0=E0[:n0]+E0[n0:]; assert n0==n1
+n0,n1=len(A['lanes']),len(B['lanes']); PAD_=dict(p=np.array([[-4000.,0,-4600],[-4000.,0,-4600]])); E0=A['lanes']+[PAD_]*(n1-n0)+A['conns']   # 足した車線は、比べる相手なし
 for a,b in itertools.zip_longest(E0,E1,fillvalue=dict(p=np.array([[-4000.,0,-4600],[-4000.,0,-4600]]))):
     if b.get('na') or a["p"].shape==b["p"].shape and np.abs(a["p"]-b["p"]).max()<.03 or len(b["p"])<2: continue
     ch+=1; _,m0,v0=ev(a["p"]); q,m1,v1=ev(b["p"]); ms0+=m0.sum(); ms1+=m1.sum(); pv0+=v0.sum(); pv1+=v1.sum()
