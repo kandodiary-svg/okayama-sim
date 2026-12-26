@@ -3790,8 +3790,8 @@ const ShopFronts = (() => {
     if(!J || !J.items) return;
     if(LITE){ NEAR = 170; FAR = 270; PPM = 46; }
     cells = new Map(); await ShrineKit.init();
-    // v370: 店先のガラスの板が、バスの扉と待つ所の間（車体から 0.9m 以内）に立つ店は出さない（天満屋のバスのりば）
-    const inWay = it => it.k === "f" && [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45].some(q => BusStops.keep(it.x + it.nz * it.w * q, it.z - it.nx * it.w * q, -0.8));
+    // v370: 天満屋のバスのりば（建物の中）で、店先のガラスの板がバスの扉と待つ所の間に立つ店は出さない。ほかの停留所の店先は本当の壁に付いているので、そのまま
+    const inWay = it => it.k === "f" && [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45].some(q => { const s = BusStops.keep(it.x + it.nz * it.w * q, it.z - it.nx * it.w * q, -0.8); return s && s.name.startsWith("天満屋"); });
     for(const it of J.items){ if(ShrineKit.sign(it) || inWay(it)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
@@ -11826,7 +11826,9 @@ const FgProps = (() => {
     if(q !== undefined){ const at = m.geometry.attributes.aQ; at.array[i * 2] = q === 1 ? 0.5 : 0; at.array[i * 2 + 1] = q === 2 ? 0.5 : 0; }
   }
   const fit = (K, lod, n) => { if(n > K[lod].userData.cap) make(K, lod, 1 << Math.ceil(Math.log2(n + 1))); };
-  const moved = (x, z, y) => { if(!BusStops.keep(x, z, 0.3, y)) return [x, z]; return BusStops.shift(x, z, 0.3, (a, b) => { const k = Car.kindAt(a, b); return k !== 1 && k !== 9 && !Car.blocked(a, b) && !nearTramTrack(a, b); }, y); };
+  // 同じ電柱を、柱（タイル）と電線（別のファイル）の両方から聞く。数 mm の違いで別の所へ動かさないよう、10cm 以内の前の答えを使う
+  const MV = [], moved = (x, z, y) => { if(!BusStops.keep(x, z, 0.4, y)) return [x, z]; let q = MV.find(q => Math.abs(q.x - x) < 0.1 && Math.abs(q.z - z) < 0.1); if(!q){ const m = moved0(x, z, y); MV.push(q = { x, z, d: m && [m[0] - x, m[1] - z] }); } return q.d && [x + q.d[0], z + q.d[1]]; };
+  const moved0 = (x, z, y) => { if(!BusStops.keep(x, z, 0.3, y)) return [x, z]; return BusStops.shift(x, z, 0.3, (a, b) => { const k = Car.kindAt(a, b); return k !== 1 && k !== 9 && !Car.blocked(a, b) && !nearTramTrack(a, b); }, y); };
   // 毎コマ: カメラが 4m 以上動いたら、近い物を細かいモデルへ
   function tick(cam){
     if(!ok) return;
@@ -12023,7 +12025,7 @@ const FgStreet = (() => {
   async function placeBusStops(){
     if(!groups.shelter) return;
     const J = await fetch("data/busstopfurn.json").then(r => r.json()); let n = 0;
-    for(let [k, x, z, a, y0] of J.items){ if(!groups[k]) continue; if(k !== "shelter" && BusStops.keep(x, z, 0.6, y0)){ const q = BusStops.shift(x, z, 0.7, (u, v) => Car.kindAt(u, v) === 2 && !Car.blocked(u, v), y0); if(!q || Math.hypot(q[0] - x, q[1] - z) > 4) continue; [x, z] = q; } let y = Car.hAt(x, z, y0); if(!(Math.abs(y - y0) < 0.5)) y = y0;   // 決めた時の地面の高さ（高架の下などで上の段を拾わない）
+    for(let [k, x, z, a, y0] of J.items){ if(!groups[k]) continue; if(k !== "shelter" && BusStops.keep(x, z, 0.6, y0)){ const k0 = Car.kindAt(x, z), q = BusStops.shift(x, z, 0.7, (u, v) => (Car.kindAt(u, v) === 2 || Car.kindAt(u, v) === k0 && k0 !== 1 && k0 !== 9) && !Car.blocked(u, v), y0); if(!q || Math.hypot(q[0] - x, q[1] - z) > 4) continue; [x, z] = q; } let y = Car.hAt(x, z, y0); if(!(Math.abs(y - y0) < 0.5)) y = y0;   // 決めた時の地面の高さ（高架の下などで上の段を拾わない）
       add(k, x, y, z, a); if(k === "shelter") add("shglass", x, y, z, a); n++; }
     console.log("busstopfurn", n);
   }
