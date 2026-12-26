@@ -7946,7 +7946,7 @@ function mat(c, atlas, ortho){
       else m = new THREE.MeshLambertMaterial({vertexColors:true});
   }
   if(c.layer==="track" && c.mat!=="rail") Object.assign(m, off);
-  Env.patch(m, c.mat); MATS[key]=m; if(MWMASK.tex && MWMASK_KINDS.has(c.mat)) mwMaskPatch(m); return m;
+  Env.patch(m, c.mat); MATS[key]=m; if(MWMASK.tex && MWMASK_KINDS.has(c.mat)) mwMaskPatch(m); if(c.mat === "paving") Chika.cut(m); return m;   // v368: 地下への階段の口にかぶさる歩道は描かない
 }
 const MarkFix = { n: 0 };   // v43: 潰した標示の三角形の数（確認用）
 /* v48: 窓割りの外壁の「階」（UV の v、1 = 1 階分）は、パイプラインで PLATEAU の建物の基準の高さから数えている。
@@ -10642,7 +10642,7 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
     if(!this.M){ this.M = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); try { Env.patch(this.M, "color"); } catch(e){}
       // 高架下 v119m: 山陽道の路面（MWMASK）の ±2.6m の壁・天井・幕は描かない（山陽道に消された街の路面の切れ端に付いた天井の幕が、山陽道の下に黒いとげとしてぶら下がっていた (-2050,-4540)）。?noewmw=1 で無効
-      if(!/[?&]noewmw=1/.test(location.search)) mwMaskPatch(this.M, !/[?&]noewmwb=1/.test(location.search)); }   // 高架下 v119p: 山陽道の路面の型の中では、路面より下の壁・天井・幕も描かない（山陽道に消された街の路面の縁から地面まで下ろした壁が、山陽道の下にぎざぎざのコンクリートの塊として残っていた (-3864,-3282)）。?noewmwb=1 で ±2.6m だけ
+      if(!/[?&]noewmw=1/.test(location.search)) mwMaskPatch(this.M, !/[?&]noewmwb=1/.test(location.search)); Chika.cut(this.M); }   // 高架下 v119p: 山陽道の路面の型の中では、路面より下の壁・天井・幕も描かない（山陽道に消された街の路面の縁から地面まで下ろした壁が、山陽道の下にぎざぎざのコンクリートの塊として残っていた (-3864,-3282)）。?noewmwb=1 で ±2.6m だけ
     const m = new THREE.Mesh(g, this.M); m.name = "edgewall"; m.receiveShadow = true; m.castShadow = true; m.matrixAutoUpdate = false; this.n += P.length / 18; return m; } };
 /* 高架下 v119c: 作り直していない（BridgeKit でない）高架・ランプの裏。PLATEAU の橋の下面は向きも高さもばらばらの三角形で、
    下の道から見上げると黒い破片がぶら下がって見えた（青江の国道2号のランプ (-2310,4035)）。

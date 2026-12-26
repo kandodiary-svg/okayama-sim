@@ -740,6 +740,36 @@ def lmuv(i, q, zn):
         g = CH[q[5]]; x, y = pos[q[5]]; w, h = info[q[5]]; sx = (w - 2 * PAD) / (g[2] - g[0]); sy = (h - 2 * PAD) / (g[3] - g[1]); return [((x + PAD + (p[0] - g[0]) * sx) / W, (y + PAD + (p[2] - g[1]) * sy) / H) for p in q[1]]
     P, u0, v0, sx, sy = info[i]; x, y = pos[i]; return [((x + PAD + (p[0] - u0) * sx) / W, (y + PAD + (p[1] - v0) * sy) / H) for p in P]
 # ---------- 書き出し ----------
+# 階段の下り口をふさぐ通路の壁を切り抜く（図の外の壁がそのまま下り口になる東の出口など）。広告が重なる所は広告ごと外す。
+# 面の割り付け（charts）は変えないので、焼き直しは要らない
+def ro(s, p): dx, dz = p[0] - s["x"], p[2] - s["z"]; return dx * s["dx"] + dz * s["dz"], -dx * s["dz"] + dz * s["dx"]
+def mouth_drop():
+    o = []
+    for q in Q:
+        if q[0] != "sign" or q[7] != "B": continue
+        for s in st:
+            R = [ro(s, p) for p in q[1]]
+            if max(abs(r) for r, _ in R) < .25 and max(abs(v) for _, v in R) < s["w"] / 2 + 3 and min(p[1] for p in q[1]) < 2 and max(v for _, v in R) > -s["w"] / 2 and min(v for _, v in R) < s["w"] / 2: o.append((s, min(v for _, v in R) - .1, max(v for _, v in R) + .1))
+    return o
+MDROP = mouth_drop(); mcut = [0, 0]
+def pieces(q, uv, lm):
+    whole = [(q[1], uv, lm)]
+    if q[7] != "B" or q[0] not in ("wall", "col", "sign"): return whole
+    for s in st:
+        R = [ro(s, p) for p in q[1]]; h = s["w"] / 2
+        if max(abs(r) for r, _ in R) > .25: continue
+        a, b = min(v for _, v in R), max(v for _, v in R)
+        if any(t is s and a >= o0 and b <= o1 and min(p[1] for p in q[1]) > .5 for t, o0, o1 in MDROP): mcut[1] += 1; return []
+        if b <= -h + .01 or a >= h - .01 or b - a < .05 or max(r for r, _ in R) - min(r for r, _ in R) > .02: continue
+        v0, v1 = R[0][1], R[1][1]   # 0-1 と 3-2 が横の辺
+        if abs(v1 - v0) < .05: continue
+        o = []; mcut[0] += 1
+        for lo, hi in ((a, -h), (h, b)):
+            if hi - lo < .01: continue
+            t0, t1 = sorted(((lo - v0) / (v1 - v0), (hi - v0) / (v1 - v0))); mix = lambda A, B, t: tuple(x + (y - x) * t for x, y in zip(A, B))
+            o.append(tuple([mix(L_[0], L_[1], t0), mix(L_[0], L_[1], t1), mix(L_[3], L_[2], t1), mix(L_[3], L_[2], t0)] for L_ in (q[1], uv, lm)))
+        return o
+    return whole
 HX = "_"; meta = dict(top=[], mall=[], signs=[], lm={}); BLOBS = {"top": bytearray(), "mall": bytearray()}; bake = []
 seen = set()
 for i, q in enumerate(SIGNS):
@@ -757,15 +787,16 @@ for zn in "BAX":
             if m == "sign": x, y, w, h = rects[col]; uv = [((x + u * w) / AT, 1 - (y + h - v * h) / ATH) for u, v in uv]; col = (1, 1, 1)
             lm = lmuv(i, q, zn) if zn != "X" and m not in ("glow", "sign", "glass") else [(0, 0)] * 4
             if zn == "X": a, b, c, d = q[1]; n = unit(crs(sub(b, a), sub(c, a))); lm = [(n[0], n[2])] * 4; ny = n[1]
-            ii = []
             c8 = tuple(max(0, min(255, int(round(c * 200)))) for c in col)   # 200 = 1.0（1.27 倍まで明るくできる）
-            for p, u, l in zip(q[1], uv, lm):
-                k = (round(p[0], 4), round(p[1], 4), round(p[2], 4), round(u[0], 4), round(u[1], 4), round(l[0], 6), round(l[1], 6), c8)
-                if k not in vm: vm[k] = len(VX_); VX_.append((p, u, l, c8, (ny if zn == "X" else 0)))
-                ii.append(vm[k])
-            for t in ((0, 1, 2), (0, 2, 3)):
-                a, b, c = (q[1][j] for j in t); n_ = crs(sub(b, a), sub(c, a))
-                if dot3(n_, n_) > 1e-14: IX += [ii[j] for j in t]
+            for qp, uv_, lm_ in pieces(q, uv, lm):
+                ii = []
+                for p, u, l in zip(qp, uv_, lm_):
+                    k = (round(p[0], 4), round(p[1], 4), round(p[2], 4), round(u[0], 4), round(u[1], 4), round(l[0], 6), round(l[1], 6), c8)
+                    if k not in vm: vm[k] = len(VX_); VX_.append((p, u, l, c8, (ny if zn == "X" else 0)))
+                    ii.append(vm[k])
+                for t in ((0, 1, 2), (0, 2, 3)):
+                    a, b, c = (qp[j] for j in t); n_ = crs(sub(b, a), sub(c, a))
+                    if dot3(n_, n_) > 1e-14: IX += [ii[j] for j in t]
         n = len(VX_); P = np.array([v[0] for v in VX_], np.float32); U = np.array([v[1] for v in VX_], np.float32); LM = np.array([v[2] for v in VX_], np.float32); C = np.array([v[3] for v in VX_], np.uint8)
         g = dict(z=zn, m=m, n=n, i=len(IX), o=len(blob)); lo, hi = P.min(0), P.max(0); st_ = float(max((hi - lo).max() / 65530, 1e-5)); g["p0"] = [round(float(v), 4) for v in lo]; g["ps"] = st_
         blob += np.round((P - lo) / st_).astype("<u2").tobytes(); blob += b"\0" * (-len(blob) % 4); blob += U.astype("<f4").tobytes()
@@ -776,12 +807,14 @@ for zn in "BAX":
         if m not in ("glass",):   # 焼き込み用
             em = np.array([Q[i][6] for i in idx], np.float32); alb = ALB.get(m)
             bake.append((zn, m, idx))
-print("tris", cnt)
+print("tris", cnt, "mouth", mcut)
 # 焼き込み用の元データ（面ごと）
 bv, buv, bcol, bem, bzn = [], [], [], [], []
 for zn, m, idx in bake:
     for i in idx:
-        q = Q[i]; bv.append(q[1]); buv.append(lmuv(i, q, zn) if zn != "X" and m not in ("glow", "sign") else [(0, 0)] * 4); a = ALB.get(m, (1, 1, 1)); c = q[3] if m != "sign" else (.6, .6, .6); bcol.append([min(.92, a[j] * c[j]) ** (2.2) for j in range(3)]); bem.append(q[6] if m in ("glow", "sign") else 0); bzn.append({"B": 0, "A": 1, "X": 2}[zn] + (10 if m in ("glow", "sign") else 0))
+        q = Q[i]
+        for qp, _u, lm_ in pieces(q, [(0, 0)] * 4, lmuv(i, q, zn) if zn != "X" and m not in ("glow", "sign") else [(0, 0)] * 4):
+            bv.append(qp); buv.append(lm_); a = ALB.get(m, (1, 1, 1)); c = q[3] if m != "sign" else (.6, .6, .6); bcol.append([min(.92, a[j] * c[j]) ** (2.2) for j in range(3)]); bem.append(q[6] if m in ("glow", "sign") else 0); bzn.append({"B": 0, "A": 1, "X": 2}[zn] + (10 if m in ("glow", "sign") else 0))
 np.savez_compressed(OUTD + "/bake.npz", v=np.array(bv, np.float32), uv=np.array(buv, np.float32), col=np.array(bcol, np.float32), em=np.array(bem, np.float32), zn=np.array(bzn, np.int32))
 meta["atlas"] = [AT, ATH]; meta["lm"] = {z: out[z][:2] for z in "BA"}
 # ---------- 当たり: 0.12m の升 ----------

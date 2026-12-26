@@ -11401,6 +11401,13 @@ const Chika = (() => {
   const N = 20, U = { uCkA: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uCkB: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uCkN: { value: 0 } };
   const HEAD = `uniform vec4 uCkA[${N}]; uniform vec4 uCkB[${N}]; uniform float uCkN;\n`;
   const GLSL = v => `if(uCkN > 0.5 && ${v}.x > -190.0 && ${v}.x < 8.0 && ${v}.z > -100.0 && ${v}.z < 115.0 && ${v}.y > 1.0 && ${v}.y < 5.4){ for(int i = 0; i < ${N}; i++){ if(float(i) >= uCkN) break; vec2 q = ${v}.xz - uCkA[i].xy; float r = dot(q, uCkA[i].zw); if(r > uCkB[i].x && r < uCkB[i].y && abs(q.y * uCkA[i].z - q.x * uCkA[i].w) < uCkB[i].z) discard; } }`;
+  // 上のほかに、階段の口にかぶさる物（歩道の板、路面の縁の壁）の材質に付ける。?m= の種類によらず同じ
+  function cut(m){ if(!m || m.userData.ckCut) return m; m.userData.ckCut = 1; const prev = m.onBeforeCompile, pk = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
+    m.customProgramCacheKey = () => (pk ? pk() : "") + "|ckc";
+    m.onBeforeCompile = (sh, r) => { if(prev) prev(sh, r); for(const k in U) sh.uniforms[k] = U[k];
+      sh.vertexShader = "varying vec3 vCkC;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vCkC = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = "varying vec3 vCkC;\n" + HEAD + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n " + GLSL("vCkC")); };
+    m.needsUpdate = true; return m; }
   { let i = 0; const put = (s, a, b, w) => { const [wx, wz] = toW(s.x, s.z), dx = s.dx * VX - s.dz * UX, dz = s.dx * VZ - s.dz * UZ; U.uCkA.value[i].set(wx, wz, dx, dz); U.uCkB.value[i].set(a, b, w, 0); i++; };
     for(const s of ST) put(s, s.RO - 0.1, s.L - 0.02, s.w / 2 + 0.1); for(const e of EV) put(e, -1.0, 1.0, 1.0); }
   const NH = ST.length + EV.length;
@@ -11587,7 +11594,7 @@ const Chika = (() => {
     for(const g of G){ if(g.x1 - g.x0 > 0.6 || g.z1 - g.z0 > 0.6) continue; const [X, Z] = toL((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2); if(CLR.some(([s, a, b, w]) => { const [r, p] = rs(s, X, Z); return r > a && r < b && Math.abs(p) < w; })) for(const t of g.t) for(let k = 3; k < 9; k++) q[t * 9 + k] = q[t * 9 + k - 3]; } }
   // 本当は地下にある店（岡山一番街の店）の看板が、近くの地上の建物に付いていた物。地下に本物の場所ができたので、地上には出さない
   const DUP = new Set(["o97133dce-df7f", "o0d813c1e-ec20", "ob2eaa522-c8a2"]), dup = it => !OFF && DUP.has(it.id);
-  return { dup, OFF, D, U, inHall, routes, PLACES, solid, bend, trim, HEAD, GLSL, floor, walk, ceil, belt, stairAt, below, keepOut, tick, pre, post, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
+  return { dup, OFF, D, U, inHall, routes, PLACES, solid, bend, trim, HEAD, GLSL, cut, floor, walk, ceil, belt, stairAt, below, keepOut, tick, pre, post, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
 })();
 /* =====================================================================
    OKADEN 運転席 v4 — 実データ版
@@ -19535,7 +19542,7 @@ function mat(c, atlas, ortho){
       else m = new THREE.MeshLambertMaterial({vertexColors:true});
   }
   if(c.layer==="track" && c.mat!=="rail") Object.assign(m, off);
-  Env.patch(m, c.mat); MATS[key]=m; if(MWMASK.tex && MWMASK_KINDS.has(c.mat)) mwMaskPatch(m); return m;
+  Env.patch(m, c.mat); MATS[key]=m; if(MWMASK.tex && MWMASK_KINDS.has(c.mat)) mwMaskPatch(m); if(c.mat === "paving") Chika.cut(m); return m;   // v368: 地下への階段の口にかぶさる歩道は描かない
 }
 const MarkFix = { n: 0 };   // v43: 潰した標示の三角形の数（確認用）
 /* v48: 窓割りの外壁の「階」（UV の v、1 = 1 階分）は、パイプラインで PLATEAU の建物の基準の高さから数えている。
@@ -22231,7 +22238,7 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
     if(!this.M){ this.M = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); try { Env.patch(this.M, "color"); } catch(e){}
       // 高架下 v119m: 山陽道の路面（MWMASK）の ±2.6m の壁・天井・幕は描かない（山陽道に消された街の路面の切れ端に付いた天井の幕が、山陽道の下に黒いとげとしてぶら下がっていた (-2050,-4540)）。?noewmw=1 で無効
-      if(!/[?&]noewmw=1/.test(location.search)) mwMaskPatch(this.M, !/[?&]noewmwb=1/.test(location.search)); }   // 高架下 v119p: 山陽道の路面の型の中では、路面より下の壁・天井・幕も描かない（山陽道に消された街の路面の縁から地面まで下ろした壁が、山陽道の下にぎざぎざのコンクリートの塊として残っていた (-3864,-3282)）。?noewmwb=1 で ±2.6m だけ
+      if(!/[?&]noewmw=1/.test(location.search)) mwMaskPatch(this.M, !/[?&]noewmwb=1/.test(location.search)); Chika.cut(this.M); }   // 高架下 v119p: 山陽道の路面の型の中では、路面より下の壁・天井・幕も描かない（山陽道に消された街の路面の縁から地面まで下ろした壁が、山陽道の下にぎざぎざのコンクリートの塊として残っていた (-3864,-3282)）。?noewmwb=1 で ±2.6m だけ
     const m = new THREE.Mesh(g, this.M); m.name = "edgewall"; m.receiveShadow = true; m.castShadow = true; m.matrixAutoUpdate = false; this.n += P.length / 18; return m; } };
 /* 高架下 v119c: 作り直していない（BridgeKit でない）高架・ランプの裏。PLATEAU の橋の下面は向きも高さもばらばらの三角形で、
    下の道から見上げると黒い破片がぶら下がって見えた（青江の国道2号のランプ (-2310,4035)）。
