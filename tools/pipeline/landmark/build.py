@@ -9,7 +9,7 @@ def grow(P, d):
     return O
 for s in S:
     if not s['kill']: out.append({k: v for k, v in s.items() if k != 'kill'}); continue
-    P = [p for p in s['kill'] if len(p)]; A = np.concatenate([np.array(p) for p in P]); x0, z0 = A.min(0) - 5; x1, z1 = A.max(0) + 5; G = [grow(p, .7) for p in P]; low = []
+    P = [p for p in s['kill'] if len(p)]; A = np.concatenate([np.array(p) for p in P]); x0, z0 = A.min(0) - (30 if s.get('comp') else 5); x1, z1 = A.max(0) + (30 if s.get('comp') else 5); G = [grow(p, .7) for p in P]; low = []
     ins = lambda x, z: np.any([inpoly(g, x, z) for g in G], 0)
     for c in SC['chunks']:
         if c['layer'] != 'bldg' or c['file'].split('@')[0] not in ('bldg_plain', 'bldg_proc', 'bldg_tex', 'bldghi'): continue
@@ -19,7 +19,10 @@ for s in S:
         if not len(k): continue
         v = T[k].reshape(-1, 3); f = ins(v[:, 0], v[:, 2]).reshape(-1, 3)
         if c['mat'].startswith('facade_'):
-            cid = comps(T[k]); ok = np.array([f[cid == i].mean() > .8 for i in range(cid.max() + 1)])[cid]
+            cid = comps(T[k]); also = s.get('comp', [])      # comp: 範囲に一部だけ掛かる棟を、広がり [x0, x1, z0, z1] を指して消す（left.py の出力から）
+            def gone(i):
+                q = T[k][cid == i].reshape(-1, 3); b = [q[:, 0].min(), q[:, 0].max(), q[:, 2].min(), q[:, 2].max()]; return f[cid == i].mean() > .8 or any(max(abs(u - w) for u, w in zip(a, b)) < 1.1 for a in also)
+            ok = np.array([gone(i) for i in range(cid.max() + 1)])[cid]
         else: ok = f.all(1) | ins(M[k, 0], M[k, 2]) & (f.mean(1) > .6)
         ti = k[ok]
         if len(ti): low.append(T[ti][:, :, 1].min()); kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, ti))
