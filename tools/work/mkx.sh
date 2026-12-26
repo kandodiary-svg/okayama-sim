@@ -16,7 +16,7 @@ node --check $A/townkit.js
 node --check $A/bustt.js
 node --check $A/buslive.js
 node --check $A/tramext.js
-node --check $A/tramwire.js   # v369: 路面電車の架線と支え
+node --check $A/tramwire.js   # v373: 路面電車の架線と支え
 node --check $A/walkfree.js   # 徒歩で電車・バス・車に挟まらないようにする係
 node --check $A/navroad.js && node --check $A/carnav.js   # v336: 車のナビ（道探し・案内）
 node --check $A/vehmove.js   # v361: 車の体の動き（後輪の通り道・タイヤの回転・傾き・車の下の影）

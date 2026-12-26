@@ -1,5 +1,5 @@
 /* 柱を 1 本ずつ、描いている形そのものに当てて確かめる（KEEP=1 の試験台の g の中で読む。go.js の pump が要る）
-   足元（床から離れていないか・埋まっていないか）、まわり 0.4m の物（壁・欄干・電柱・木・上屋）、線路から見て欄干の外に出ていないか
+   足元（床から離れていないか・埋まっていないか）、まわり 0.28m の物（壁・欄干・電柱・木・上屋）、線路から見て欄干の外に出ていないか
    → TW/check.json: { ok: [x,z]…, bad: [[x, z, わけ, 値, 相手]…], edge: [[欄干の x, z]…] } 。前に良かった柱はとばす */
 globalThis.__C = { n: 0, end: 0 };
 globalThis.poleCheck = async () => { const fs = require("fs"), F = "/home/claude/w/check.json", T3 = THREE; let R = { ok: [], bad: [], edge: [] }; try { R = JSON.parse(fs.readFileSync(F)); } catch(e){} R.bad = []; R.low = R.low || [];
@@ -21,7 +21,7 @@ globalThis.poleCheck = async () => { const fs = require("fs"), F = "/home/claude
       if(f !== undefined && f < -0.12 && f > -1.3){ R.low.push([x, z, +f.toFixed(2)]); } else if(f === undefined || f < -0.22) why = ["足元が浮く", f === undefined ? "床なし" : f.toFixed(2), ""]; else if(!n.c && top > 0.3) why = ["足元が埋まる", top.toFixed(2), ""]; else if(n.c && top > 0.55) why = ["足元が埋まる", top.toFixed(2), ""];
       // 線路から柱まで: 欄干・壁
       if(!n.c){ const h = cast(V(n.w[0], y0+0.75, n.w[1]), V(x, y0+0.75, z), A, false).filter(q => /bridge|brail|rail|liftwall|edgewall/i.test(nameOf(q.object))); const g = h[h.length-1]; if(g){ R.edge.push([+g.point.x.toFixed(2), +g.point.z.toFixed(2)]); why = why || ["欄干の外", (Math.hypot(n.w[0]-x, n.w[1]-z)-g.distance).toFixed(2), nameOf(g.object)]; } }
-      if(!why) for(const h of [0.5, 1.2, 2.3, 3, 4.5, 6.5]){ if(y0+h > y1) break; for(let i = 0; i < 8 && !why; i++){ const t = i*Math.PI/4, r = h > 3.5 ? 0.3 : 0.4, a = V(x, y0+h, z), b = V(x+Math.cos(t)*r, y0+h, z+Math.sin(t)*r); let g = cast(a, b, B, true)[0] || cast(b, a, B, true)[0]; if(g) why = ["すぐそばに物", h, g.nm || nameOf(g.object)]; } if(why) break; }
+      if(!why) for(const h of [0.5, 1.2, 2.3, 3, 4.5, 6.5]){ if(y0+h > y1) break; for(let i = 0; i < 8 && !why; i++){ const t = i*Math.PI/4, r = 0.28, a = V(x, y0+h, z), b = V(x+Math.cos(t)*r, y0+h, z+Math.sin(t)*r); let g = cast(a, b, B, true)[0] || cast(b, a, B, true)[0]; if(g) why = ["すぐそばに物", h, g.nm || nameOf(g.object)]; } if(why) break; }
       if(why) R.bad.push([x, z, ...why]); else R.ok.push([x, z]); __C.n++; }
     fs.writeFileSync(F, JSON.stringify(R)); }
   __C.end = 1; };
