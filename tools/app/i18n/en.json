@@ -3704,7 +3704,7 @@
 "扉が開くのを待ってください": "Please wait for the doors to open",
 "扉が閉まります": "The doors are closing",
 "バスはまだ近くに来ていません": "The bus is not nearby yet",
-"電車はまだ近くに来ていません": "The tram is not nearby yet",
+"電車はまだ近くに来ていません": "The train is not nearby yet",
 "予定のバスが来ないので、次の行き方に変えます。": "The scheduled bus is not coming, so I am switching to the next route.",
 "次の行き方を調べます": "Looking for the next way",
 "発車しました": "It has left",
@@ -4084,7 +4084,7 @@
 ],
 [
 "^電車は約([\\d.]+k?m)手前で止まっています$",
-"The tram is held up about $1 away"
+"The train is held up about $1 away"
 ],
 [
 "^バスは約([\\d.]+k?m)手前です$",
@@ -4092,7 +4092,7 @@
 ],
 [
 "^電車は約([\\d.]+k?m)手前です$",
-"The tram is about $1 away"
+"The train is about $1 away"
 ],
 [
 "^バスは約(\\d+)m先に停まっています$",
@@ -4100,7 +4100,7 @@
 ],
 [
 "^電車は約(\\d+)m先に停まっています$",
-"The tram has stopped about $1 m ahead"
+"The train has stopped about $1 m ahead"
 ],
 [
 "^中の扉から乗ってください・まもなく発車$",
