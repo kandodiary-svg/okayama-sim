@@ -1040,11 +1040,11 @@ const Batch = (() => {
   function scan(e){
     const nodes = [], cand = [];
     const walk = (o, M) => { for(const c of o.children){ if(o.okaOf && c.parent !== o.okaOf) continue; if(e.bad.has(c) || c.okaNoBatch || c.name === "okaBatch" || c.isLight || c.isCamera || c.isBone) continue;
-        const n = { o: c, p: o.okaOf || o, t: T10(c), v: c.visible, k: c.children.length, auto: c.matrixAutoUpdate, m: c.material || null, g: null, ga: null, gv: 0 };
+        const n = { o: c, p: o.okaOf || o, t: T10(c), v: c.visible, k: c.children.length, auto: c.matrixAutoUpdate, m: c.material || null, l: c.layers.mask, g: null, ga: null, gv: 0 };
         if(!c.matrixAutoUpdate) n.e = c.matrix.elements.slice();
         nodes.push(n); if(!c.visible) continue;
         if(c.matrixAutoUpdate) c.updateMatrix(); const W = new THREE.Matrix4().multiplyMatrices(M, c.matrix);
-        if(c.isMesh && !c.isInstancedMesh && !c.isSkinnedMesh && !c.okaHide && c.onBeforeRender === OBR && !c.customDepthMaterial && !c.customDistanceMaterial && c.frustumCulled && c.layers.mask === 1 && !(c.userData && c.userData.noBatch) && geoOK(c.geometry)){
+        if(c.isMesh && !c.isInstancedMesh && !c.isSkinnedMesh && !c.okaHide && c.onBeforeRender === OBR && !c.customDepthMaterial && !c.customDistanceMaterial && c.frustumCulled && c.layers.mask === 1 && !(c.userData && c.userData.noBatch) && geoOK(c.geometry) && c.geometry.attributes.position.count <= e.maxv){
           const id = isIdent(W), ms = Array.isArray(c.material) ? c.material : [c.material], g = c.geometry, cnt = g.index ? g.index.count : g.attributes.position.count;
           const gr = Array.isArray(c.material) ? g.groups : [{ start: 0, count: cnt, materialIndex: 0 }];
           if(gr.length && gr.every(q => matOK(ms[q.materialIndex], id))){ const base = (c.castShadow ? 1 : 0) + "," + (c.receiveShadow ? 1 : 0) + "," + c.renderOrder + "," + sigOf(g); const P = g.attributes.position;
@@ -1084,12 +1084,13 @@ const Batch = (() => {
       if(o.parent !== n.p){ ok = false; continue; }
       if(o.children.length !== n.k){ ok = false; continue; }
       if(o.visible !== n.v || o.matrixAutoUpdate !== n.auto || !same10(o, n.t) || (n.m !== (o.material || null))){ ok = false; e.bad.add(o); continue; }
+      if(o.layers.mask !== n.l){ ok = false; continue; }   // v352: 遠くの列車で、細かい車内を描かないようにした時（trainDetail）
       if(n.e){ const a = o.matrix.elements; for(let i = 0; i < 16; i++) if(a[i] !== n.e[i]){ ok = false; e.bad.add(o); break; } }
       if(n.g && (o.geometry !== n.g || n.g.attributes.position !== n.ga || n.ga.version !== n.gv || n.g.index !== n.gi)){ ok = false; continue; }
       if(n.ms) for(let i = 0; i < n.ms.length; i++) if(o.material[i] !== n.ms[i]){ ok = false; e.bad.add(o); break; } }
     if(e.root.children.length !== e.k) ok = false;
     return ok; }
-  function add(root, opt){ if(!ON || !root) return root; for(const e of list) if(e.root === root) return root; list.add({ root, out: null, hid: null, nodes: null, bad: new Set(), wait: (opt && opt.wait) || 2, tries: 0, k: 0, gone: 0, still: !!(opt && opt.still) }); return root; }
+  function add(root, opt){ if(!ON || !root) return root; for(const e of list) if(e.root === root) return root; list.add({ root, out: null, hid: null, nodes: null, bad: new Set(), wait: (opt && opt.wait) || 2, tries: 0, k: 0, gone: 0, still: !!(opt && opt.still), maxv: (opt && opt.maxv) || MAXV }); return root; }
   /* v351: 街に置いたままの小物（停留所の屋根・柵・看板の枠など）は、同じ材質でも 1 つずつ描いていた。60m 四方ごとに 1 つへまとめる。
      元の物は場面に残るので、線路の上の物を消す処理（RailEnv）などで形や位置が変われば、上の check が見つけて作り直す */
   function cells(G, size = 60){ if(!ON || !G) return G; const C = new Map(), b = new THREE.Vector3();
@@ -1200,6 +1201,9 @@ function splitBig(){ const t = performance.now(); let n = 0, c = 0; const L = []
     for(const o of L){ const k = splitCells(o, 500); if(k){ n++; c += k; } } } catch(e){ console.warn("split", e); } console.log("split big meshes", n, "->", c, Math.round(performance.now() - t), "ms"); }
 window.__InstNear = InstNear;
 // 電車 1 編成: 車体ごと（連結した車両は 1 両ずつ別に動く）にまとめる
+/* v352: 徒歩・生活モードの電車・列車・バスは、車内の小さな部品（手すり・吊り革の棒・枠など、1 両で数十個）を 1 つずつ描いていた。車体ごとにまとめる。
+   大きな形（座席の並びなど）は、写しを増やすとメモリーが増えるので、まとめない */
+function batchCar(o){ if(o) Batch.add(o, { wait: 60, maxv: 800 }); }
 function batchVeh(o){ if(!o) return; for(const c of o.children) if(c.children.length) Batch.add(c); }
 
 /* ---------------- 手続き的テクスチャ（路面材質） ---------------- */
@@ -29770,7 +29774,7 @@ const Walk=(()=>{
   }
   function furnishWalkBus(line,model){
     line.cars=[furnishBus(model)];
-    for(const c of line.cars){c.line=line;c.inv=new THREE.Matrix4();}
+    for(const c of line.cars){c.line=line;c.inv=new THREE.Matrix4();batchCar(c.obj);}
   }
   function ensureWalkBus(line){
     if(LITE_LV<3||!line.src)return;
@@ -29836,7 +29840,7 @@ const Walk=(()=>{
       ib.box(mat("momoHerring"),1.0,0.04,2.1,0,0.36-1.75-0.02,0); ib.build(j); }
     else if(kind==="bus"){ if(!busWarm.has(data.op)){ busWarm.add(data.op); yield "バスの車内を準備中…"; BusKit.warm(data.op); yield "バスの車内を準備中…"; } if(!model.userData.walkBusPending)furnishWalkBus(line,model); }
     else { const f=JR.MODELS[model.userData.mk]?.hs||data.highSpeed?furnishHS:furnish227; if(data.westDisplay)line.westLCD=(wideSession.display??=makeWestLCD()); for(const [i,c] of model.userData.cars.entries()){line.cars.push(f(c.m,i===0||i===model.userData.cars.length-1,model.userData.mk,c.m.userData.flip?-1:1,line.westLCD?.mat));yield "鉄道車内を準備中…";} }
-    for(const c of line.cars){ c.line=line; c.inv=new THREE.Matrix4(); }
+    for(const c of line.cars){ c.line=line; c.inv=new THREE.Matrix4(); batchCar(c.obj); }
     if(isRail(line) && (!RailGuard.vacant(railLine(line)) || !walkBlockAdmission(line,line.travel))){line.done=true;line.wait=2;model.visible=false;line.v=0;}
     services.push(line); if(line.cars.length)seatPeople(line); place(line);
     if(isRail(line)&&!line.done) RailGuard.put(railLine(line));
@@ -30157,7 +30161,7 @@ const Walk=(()=>{
     const line={kind:"jr",path:null,model,stops:[],signals:[],speed:null,label:"",dest:"",travel:0,v:0,index:0,dwell:0,wait:0,done:true,pose:new THREE.Vector3(),dir:new THREE.Vector3(),cars:[],openSide:0,intervals:[],held:0,first:false,loop:false,hide:null,runIn:false,doors:0,vkey:veh,key:"jw"+(JW.nk++)};
     model.visible=false; scene.add(model);
     for(const [i,c] of model.userData.cars.entries()){const end=i===0||i===model.userData.cars.length-1;line.cars.push(hs?furnishHS(c.m,end,mk,c.m.userData.flip?-1:1):furnish227(c.m,end,mk,c.m.userData.flip?-1:1));yield "鉄道車内を準備中…";}
-    for(const c of line.cars){ c.line=line; c.inv=new THREE.Matrix4(); }
+    for(const c of line.cars){ c.line=line; c.inv=new THREE.Matrix4(); batchCar(c.obj); }
     seatPeople(line);
     return line;
   }
