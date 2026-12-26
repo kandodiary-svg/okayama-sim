@@ -1287,13 +1287,17 @@ const InstNear = (() => {
     let p = pools.get(key); if(!p){ p = { key, geo: g, mat: src.material, dep: src.customDepthMaterial, cast: src.castShadow, recv: src.receiveShadow, ro: src.renderOrder, col: !!src.instanceColor, r: (opt && opt.r) || 0, slim: null, cells: new Map(), A: null, B: null, dirty: true, n: 0 }; pools.set(key, p); }
     const e = { src, p, v: -1, cv: -1, cnt: -1, vis: false, cells: [], c: 0, nc: src.frustumCulled }; srcs.set(src, e); src.okaHide = true; p.n++; return true; }
   function unpack(e){ for(const k of e.cells){ const c = e.p.cells.get(k); if(!c) continue; const i = c.findIndex(q => q.e === e); if(i >= 0) c.splice(i, 1); if(!c.length) e.p.cells.delete(k); } e.cells = []; e.p.dirty = true; }
-  function pack(e){ unpack(e); const s = e.src, a = s.instanceMatrix.array, col = s.instanceColor ? s.instanceColor.array : null, G = new Map(); s.updateWorldMatrix(true, false); const W = s.matrixWorld, we = W.elements, idt = we[0] === 1 && we[5] === 1 && we[10] === 1 && !we[12] && !we[13] && !we[14] && !we[1] && !we[2] && !we[4];
+  /* v372: 区画が 1 つ増えるたびに、同じ形の木・街灯など数万個を並べ直し、1 回で 0.1 秒ほど止まっていた。升の番号を文字列で引くのと、1 個ずつの写しをやめ、続きの番号はまとめて写す（結果は同じ） */
+  function pack(e){ unpack(e); const s = e.src, a = s.instanceMatrix.array, col = s.instanceColor ? s.instanceColor.array : null; s.updateWorldMatrix(true, false); const W = s.matrixWorld, we = W.elements, idt = we[0] === 1 && we[5] === 1 && we[10] === 1 && !we[12] && !we[13] && !we[14] && !we[1] && !we[2] && !we[4];
     e.v = s.instanceMatrix.version; e.cnt = s.count; e.cv = s.instanceColor ? s.instanceColor.version : 0; if(!s.geometry.boundingSphere) s.geometry.computeBoundingSphere();
-    for(let i = 0; i < s.count; i++){ const o = i * 16; if(!a[o] && !a[o + 1] && !a[o + 2]) continue; let x = a[o + 12], z = a[o + 14]; if(!idt){ PV.set(x, a[o + 13], z).applyMatrix4(W); x = PV.x; z = PV.z; }   // 消された物（大きさ 0）は入れない
-      const k = Math.floor(x / CELL) + "," + Math.floor(z / CELL); let g = G.get(k); if(!g) G.set(k, g = []); g.push(i); }
-    for(const [k, L] of G){ const m = new Float32Array(L.length * 16), c = col ? new Float32Array(L.length * 3) : null; let y0 = 1e9, y1 = -1e9;
-      L.forEach((i, q) => { if(idt) m.set(a.subarray(i * 16, i * 16 + 16), q * 16); else { M1.fromArray(a, i * 16).premultiply(W); M1.toArray(m, q * 16); } const y = m[q * 16 + 13]; if(y < y0) y0 = y; if(y > y1) y1 = y; if(c){ c[q * 3] = col[i * 3]; c[q * 3 + 1] = col[i * 3 + 1]; c[q * 3 + 2] = col[i * 3 + 2]; } });
-      const [ix, iz] = k.split(",").map(Number); let arr = e.p.cells.get(k); if(!arr) e.p.cells.set(k, arr = []); arr.push({ e, m, c, n: L.length, x: (ix + 0.5) * CELL, z: (iz + 0.5) * CELL, y: (y0 + y1) / 2, r: HC + (y1 - y0) / 2 + 12 }); e.cells.push(k); }
+    const N = s.count, at = new Int32Array(N), ks = new Map(), cn = []; let lk = NaN, li = -1;
+    for(let i = 0, o = 0; i < N; i++, o += 16){ if(!a[o] && !a[o + 1] && !a[o + 2]){ at[i] = -1; continue; } let x = a[o + 12], z = a[o + 14]; if(!idt){ PV.set(x, a[o + 13], z).applyMatrix4(W); x = PV.x; z = PV.z; }   // 消された物（大きさ 0）は入れない
+      const k = (Math.floor(x / CELL) + 32768) * 65536 + Math.floor(z / CELL) + 32768; if(k !== lk){ lk = k; li = ks.get(k); if(li === undefined){ ks.set(k, li = cn.length); cn.push(0); } } at[i] = li; cn[li]++; }
+    const C = [], K = [...ks.keys()]; let tot = 0; for(const n of cn) tot += n; const BM = new Float32Array(tot * 16), BC = col ? new Float32Array(tot * 3) : null;   // 升ごとに小さな入れ物を作ると、片付けで止まる。1 本を切り分けて使う
+    for(let q = 0, o = 0; q < cn.length; o += cn[q++]) C.push({ m: BM.subarray(o * 16, (o + cn[q]) * 16), c: col ? BC.subarray(o * 3, (o + cn[q]) * 3) : null, n: 0, y0: 1e9, y1: -1e9 });
+    for(let i = 0; i < N;){ const q = at[i]; if(q < 0){ i++; continue; } let j = i + 1; while(j < N && at[j] === q) j++; const g = C[q], m = g.m, w = g.n * 16; if(idt) m.set(a.subarray(i * 16, j * 16), w); else for(let r = i; r < j; r++){ M1.fromArray(a, r * 16).premultiply(W); M1.toArray(m, w + (r - i) * 16); }
+      for(let y = w + 13, ye = w + (j - i) * 16; y < ye; y += 16){ const v = m[y]; if(v < g.y0) g.y0 = v; if(v > g.y1) g.y1 = v; } if(g.c) g.c.set(col.subarray(i * 3, j * 3), g.n * 3); g.n += j - i; i = j; }
+    for(let q = 0; q < C.length; q++){ const g = C[q], ix = Math.floor(K[q] / 65536) - 32768, iz = K[q] % 65536 - 32768, k = ix + "," + iz; let arr = e.p.cells.get(k); if(!arr) e.p.cells.set(k, arr = []); arr.push({ e, m: g.m, c: g.c, n: g.n, x: (ix + 0.5) * CELL, z: (iz + 0.5) * CELL, y: (g.y0 + g.y1) / 2, r: HC + (g.y1 - g.y0) / 2 + 12 }); e.cells.push(k); }
     e.p.dirty = true; }
   /* v364: 近い組（A）と遠い組（B）が同じ形の入れ物を使うと、描くたびに頂点の並びをつなぎ直す（1 コマに約 60 回、命令で約 400 回）。中身の配列は共有のまま、入れ物だけ別にする */
   function shell(p, w){ const s = w === "B" && p.slim ? p.slim : p.geo, k = "g" + w; if(p[k] && p[k].okaFrom === s) return p[k]; const g = new THREE.BufferGeometry(); for(const n in s.attributes) g.setAttribute(n, s.attributes[n]); if(s.index) g.setIndex(s.index); if(!s.boundingSphere) s.computeBoundingSphere(); g.boundingSphere = s.boundingSphere; g.okaFrom = s; return p[k] = g; }
@@ -1323,9 +1327,12 @@ const InstNear = (() => {
   function bound(o){ const g = o.geometry; if(!g.boundingSphere) g.computeBoundingSphere(); BX.makeEmpty(); let r = 0; const a = o.instanceMatrix.array;
     for(let i = 0; i < o.count; i++){ S1.copy(g.boundingSphere).applyMatrix4(M1.fromArray(a, i * 16)); if(!(S1.radius > 0)) continue; BX.expandByPoint(S1.center); if(S1.radius > r) r = S1.radius; }
     const b = new THREE.Sphere(); if(BX.isEmpty()){ b.radius = 0.01; return b; } BX.getBoundingSphere(b); b.radius += r + 4; o.updateWorldMatrix(true, false); return b.applyMatrix4(o.matrixWorld); }
-  function scan(){ const now = performance.now(); if(now < next) return; next = now + (window.__playReady ? 1000 : 5000);
-    const L = [], T = TriCull.on && window.__playReady; scene.traverse(o => { if(o.isInstancedMesh){ if(o.name !== "okaNear" && !o.okaHide) L.push(o); } else if(T && o.isMesh && (!o.okaR || o.okaR.bad)) TriCull.see(o); });
-    for(const o of L){ const d = o.userData, im = o.instanceMatrix; if(im.usage !== THREE.StaticDrawUsage || !im.array || o.onBeforeRender !== OBR || d.dyn) continue;
+  /* v372: 場面の約 1 万個を 1 秒ごとに一度に見て回り、そのたびに引っかかっていた。始まった後は、1 コマに 400 個ずつ見る */
+  let walk = null, found = [];
+  function scan(){ const now = performance.now(), live = !!window.__playReady; if(!walk){ if(now < next) return; next = now + (live ? 1000 : 5000); walk = [scene]; found = []; }
+    const T = TriCull.on && live; for(let k = live ? 400 : 1e9; k > 0 && walk.length; k--){ const o = walk.pop(); if(o.isInstancedMesh){ if(o.name !== "okaNear" && !o.okaHide) found.push(o); } else if(T && o.isMesh && (!o.okaR || o.okaR.bad)) TriCull.see(o); const C = o.children; for(let i = 0; i < C.length; i++) walk.push(C[i]); }
+    if(walk.length) return; const L = found; walk = null; found = [];
+    for(const o of L){ if(topOf(o) !== scene) continue; const d = o.userData, im = o.instanceMatrix; if(im.usage !== THREE.StaticDrawUsage || !im.array || o.onBeforeRender !== OBR || d.dyn) continue;
       const e = d.okaB || (d.okaB = { v: im.version, n: o.count, c: 0, t: 0, nc: !o.frustumCulled }); if(e.off) continue;
       if(e.v !== im.version || e.n !== o.count){ e.v = im.version; e.n = o.count; e.t = 0; if(++e.c > 12){ e.off = true; delete o.okaBound; o.frustumCulled = !e.nc; continue; } }   // よく動く物は今まで通り
       if(++e.t === 2 && eligible(o) && add(o)) continue;
@@ -6170,7 +6177,7 @@ const Stream = (() => {
   // 毎フレーム呼ぶ（0.5 秒ごとに判定）
   const _fp = {x:0, z:0};
   function tick(){
-    const now=performance.now(); if(now-lastT<500) return; lastT=now;
+    const now=performance.now(); if(now-lastT<500){ RoadMap.step(camera.position); return; } lastT=now;
     const c = camera.position, heli = S.mode==="heli" && Heli.H.active;
     const agl = heli ? Math.max(0, Heli.H.agl) : 0;
     R.near = heli ? Math.min(250, agl*0.5) : 0; R.far = heli ? Math.min(LITE ? 1400 : 3200, agl*4) : 0;
@@ -10885,21 +10892,28 @@ const RoadMap = (() => {
   const U = { uRMt: { value: new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.LuminanceFormat) }, uRMb: { value: new THREE.Vector4(0, 0, 0, 0) } };
   let ver = 0, tick_ = 0;
   const key = f => { const m = /@(-?\d+)_(-?\d+)/.exec(f); return m ? [+m[1], +m[2]] : null; };
-  // 塊が実際にかかる区画だけを作り直す（道のファイルは自分の区画から少しはみ出す）
-  function dirty(L){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const e of L){ if(e.x0 < x0) x0 = e.x0; if(e.x1 > x1) x1 = e.x1; if(e.z0 < z0) z0 = e.z0; if(e.z1 > z1) z1 = e.z1; }
-    for(const k of [...ras.keys()]){ const [i, j] = k.split("_").map(Number); if((i + 1) * TS >= x0 && i * TS <= x1 && (j + 1) * TS >= z0 && j * TS <= z1) ras.delete(k); } ver++; }
+  /* 塊が実際にかかる区画だけを直す（道のファイルは自分の区画から少しはみ出す）。
+     v372: 道が増えた時は、区画を捨てて初めから塗り直すのをやめ、増えた分だけを書き足す（車道が歩道に勝つ・同じ高さの印は足し合わせ、という決まりなので、塗る順番を変えても、同じ所を 2 度塗っても、結果は同じ）。道が無くなった時だけ捨てる。
+     道の点は読んだ後で少し動くことがある（継ぎ目の高さ合わせなど）ので、書き足した区画（re）は、手が空いた時に裏で初めから塗り直して入れ替える */
+  let job = null;   // 塗りかけの区画 { i, j, k, r: { a, t, todo }, it, n, add }
+  function dirty(L, gone){ const hit = (i, j, e) => (i + 1) * TS >= e.x0 - 1 && i * TS <= e.x1 + 1 && (j + 1) * TS >= e.z0 - 1 && j * TS <= e.z1 + 1;
+    for(const [k, r] of [...ras]){ const [i, j] = k.split("_").map(Number), H = L.filter(e => hit(i, j, e)); if(!H.length) continue; if(gone) ras.delete(k); else { r.todo.push(...H); r.re = 1; } }
+    if(job){ const H = L.filter(e => hit(job.i, job.j, e)); if(H.length){ if(gone) job = null; else if(!job.add){ job.r.todo.push(...H); job.r.re = 1; } } } ver++; }
   function add(file, mat, o, sc, q, n){ if(OFF || !key(file)) return; let L = src.get(file); if(!L) src.set(file, L = []);
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 0; i + 2 < n * 3; i += 3){ const x = q[i], z = q[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
     const e = { v: mat === "paving" || mat === "island" || mat === "grass" ? 2 : 1, o, sc, q, n, x0: o[0] + x0 * sc, x1: o[0] + x1 * sc, z0: o[2] + z0 * sc, z1: o[2] + z1 * sc }; L.push(e); if(fin.has(file)) dirty([e]); }   // 区画を読み終わる前は done() でまとめて 1 回
   const fin = new Set();   // 読み終わった区画（塊を全部作り、穴埋め RoadFix も済んだ）
   function done(file){ if(OFF || !key(file)) return; fin.add(file); const L = src.get(file); if(L) dirty(L); }
-  function drop(file){ fin.delete(file); const L = src.get(file); if(L){ src.delete(file); dirty(L); } }
+  function drop(file){ fin.delete(file); const L = src.get(file); if(L){ src.delete(file); dirty(L, true); } }
   function has(i, j){ return src.has("road@" + i + "_" + j); }
-  function build(i, j){
-    const A = new Uint8Array(N * N), X0 = i * TS, Z0 = j * TS, gs = GroundSurf.H ? GroundSurf : null;
-    for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const L = src.get("road@" + (i + a) + "_" + (j + b)); if(!L) continue;
+  function build(i, j){ return drainBootSteps(buildSteps(i, j)); }
+  /* v372: 1 区画（800m 四方）を一度に塗ると 0.03〜0.08 秒止まるので、三角形 1,500 個ごとに区切れる形にした（step が毎コマ少しずつ進める）。すぐ要る所（raw）は、残りをその場で塗る */
+  function* buildSteps(i, j){ const A = new Uint8Array(N * N);
+    for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const L = src.get("road@" + (i + a) + "_" + (j + b)); if(L) yield* stampSteps(A, i, j, L); }
+    return A; }
+  function* stampSteps(A, i, j, L){ const X0 = i * TS, Z0 = j * TS, gs = GroundSurf.H ? GroundSurf : null; let left = 1500;
       for(const e of L){ if(e.x1 < X0 - 1 || e.x0 > X0 + TS + 1 || e.z1 < Z0 - 1 || e.z0 > Z0 + TS + 1) continue; const q = e.q, sc = e.sc / ST, sy = e.sc, ox = (e.o[0] - X0) / ST - 0.5, oy = e.o[1], oz = (e.o[2] - Z0) / ST - 0.5;
-        for(let t = 0; t + 8 < e.n * 3; t += 9){
+        for(let t = 0; t + 8 < e.n * 3; t += 9){ if(--left < 0){ left = 1500; yield; }
           const ax = ox + q[t] * sc, az = oz + q[t + 2] * sc, bx = ox + q[t + 3] * sc, bz = oz + q[t + 5] * sc, cx = ox + q[t + 6] * sc, cz = oz + q[t + 8] * sc;
           const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz); if(x1 < 0 || z1 < 0 || x0 > N - 1 || z0 > N - 1) continue;
           const d = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if(Math.abs(d) < 1e-6) continue;
@@ -10912,9 +10926,11 @@ const RoadMap = (() => {
               const g = gs ? gs.at(X0 + (um + 0.5) * ST, Z0 + (v + 0.5) * ST) : NaN; if(g === g && Math.abs(y - g) > 3) continue;   // 高架・深い掘割は平面図に入れない
               const val = e.v | (Math.abs(y - g) < 0.6 ? 4 : 0);
               for(let k = v * N + u, ke = v * N + ue; k <= ke; k++){ const old = A[k]; A[k] = (old & 3) === 1 ? old | (val & 4) : val | (old & 4); } } } } } }
-    return A; }
-  function get(i, j, mk){ const k = i + "_" + j; let r = ras.get(k); if(!r){ if(!mk || !has(i, j) || !GroundSurf.H) return null; r = { a: build(i, j), t: 0 }; ras.set(k, r); ver++;
-      if(ras.size > MAX){ let ok = null, ot = Infinity; for(const [kk, e] of ras) if(kk !== k && e.t < ot){ ot = e.t; ok = kk; } if(ok) ras.delete(ok); } } r.t = ++tick_; return r.a; }
+  function get(i, j, mk){ const k = i + "_" + j; let r = ras.get(k);
+    if(r && mk && r.todo.length){ drainBootSteps(stampSteps(r.a, i, j, r.todo)); r.todo = []; if(job && job.r === r) job = null; }
+    if(!r){ if(!mk || !has(i, j) || !GroundSurf.H) return null; if(job && job.k === k && !job.add){ const g = job; job = null; r = g.r; r.a = drainBootSteps(g.it); if(r.todo.length){ drainBootSteps(stampSteps(r.a, i, j, r.todo)); r.todo = []; } } else r = { a: build(i, j), t: 0, todo: [] }; put(k, r); } r.t = ++tick_; return r.a; }
+  function put(k, r){ ras.set(k, r); r.t = ++tick_; ver++;
+      if(ras.size > MAX){ let ok = null, ot = Infinity; for(const [kk, e] of ras) if(kk !== k && e.t < ot){ ot = e.t; ok = kk; } if(ok) ras.delete(ok); } }
   // 車道の 1m 升のビット（data/road1m.bin、pipeline/road_ground_fit.py）。街全体。読み込んでいない区画の道の縁を見る（街灯・郵便ポスト・家を建てる空き地・駐車）
   let M1 = null, m1p = null;
   function load(){ if(OFF || LITE_LV >= 3) return Promise.resolve(); return m1p || (m1p = fetchPacked("road1m.bin").then(ab => { const h = new Int32Array(ab, 0, 4); M1 = { nx: h[0], nz: h[1], x0: h[2], z0: h[3], row: (h[0] + 7) >> 3, a: new Uint8Array(ab, 16) }; }).catch(e => console.warn("road1m", e))); }
@@ -10939,11 +10955,27 @@ const RoadMap = (() => {
       shm = new THREE.Mesh(g, CityTun.patch(new THREE.MeshLambertMaterial({ color: 0x48494c }), true)); shm.material.polygonOffset = true; shm.material.polygonOffsetFactor = 4; shm.material.polygonOffsetUnits = 12;   // 地面（2, 4）より強く奥へ。弱いと遠くで地面に勝って暗い面が出る
       shm.name = "roadunder"; shm.frustumCulled = false; shm.matrixAutoUpdate = false; shm.receiveShadow = true; shm.renderOrder = 2; scene.add(shm); }
     shm.visible = true; const P = shm.geometry.attributes.position, A = P.array; for(let j = 0, k = 0; j <= n; j++) for(let i = 0; i <= n; i++, k += 3){ const x = x0 + i * d, z = z0 + j * d, y = GroundSurf.at(x, z); A[k] = x; A[k + 1] = (y === y ? y : -50) - 0.35; A[k + 2] = z; } P.needsUpdate = true; }
-  function tick(c, agl){ if(OFF || !GroundSurf.H || !src.size) return; const now = performance.now(); if(now - lt < 250) return;
-    const st = agl > 160 && !LITE ? 2 : agl > 60 ? 1 : 0.5 /* 軽い設定は 4 区画までしか持たないので 512m 四方まで */, mv = Math.max(Math.abs(c.x - lx), Math.abs(c.z - lz)); if(lv === ver && mv < st * 48 && U.uRMb.value.z === 1 / (W * st)) return; lt = now;
+  /* v372: 塗りかけの区画（job）は、毎コマ 8 ミリ秒まで（裏の塗り直しは 4 ミリ秒まで。遠くへ飛んだ直後や、近くの道を読み終えた直後で、窓に足りない区画がある間は 12 ミリ秒まで）ずつ進める（step）。窓の書き換え（tick）は 0.5 秒ごとと、区画が 1 つ塗り終わった時。窓が今の場所に合っているかを先に見て、合っている時だけ、裏の塗り直し（re）を始める */
+  let la = 0, rush = false, lack = new Set();   // 最後に見た高さ / 急ぐか / 今の窓の範囲にあって、まだ描けていない区画（道を読んでいない・塗っていない）
+  function step(c){ if(!job) return; const t = performance.now(); const lim = rush ? 12 : job.re ? 4 : 8; let q; do { q = job.it.next(); } while(!q.done && performance.now() - t < lim); if(!q.done) return; const g = job; job = null;
+    if(g.add) g.r.todo.splice(0, g.n); else if(!g.re || ras.has(g.k)){ g.r.a = q.value; put(g.k, g.r); }
+    if(GroundSurf.H && src.size) win(c, la); }
+  function tick(c, agl){ if(OFF || !GroundSurf.H || !src.size) return; const now = performance.now(); if(now - lt < 250) return; lt = now; win(c, la = agl); }
+  function win(c, agl){
+    const st = agl > 160 && !LITE ? 2 : agl > 60 ? 1 : 0.5 /* 軽い設定は 4 区画までしか持たないので 512m 四方まで */, mv = Math.max(Math.abs(c.x - lx), Math.abs(c.z - lz)); if(lv === ver && mv < st * 48 && U.uRMb.value.z === 1 / (W * st)){
+      if(!job && window.__playReady) for(const [k, r] of ras) if(r.re && !r.todo.length){ const [i, j] = k.split("_").map(Number); if(!has(i, j)){ r.re = 0; continue; } job = { i, j, k, r: { a: null, t: 0, todo: [] }, it: buildSteps(i, j), re: 1 }; break; }
+      return; }
     const x0 = Math.floor((c.x - W * st / 2) / 8) * 8, z0 = Math.floor((c.z - W * st / 2) / 8) * 8;
-    // 窓にかかる区画を 1 回に 1 つだけ作る（残りは次に）
-    let made = 0, pend = 0; for(let i = Math.floor(x0 / TS); i <= Math.floor((x0 + W * st) / TS); i++) for(let j = Math.floor(z0 / TS); j <= Math.floor((z0 + W * st) / TS); j++){ if(!ras.has(i + "_" + j) && has(i, j)){ if(made){ pend = 1; continue; } get(i, j, true); made = 1; } }
+    /* 窓にかかる区画を 1 回に 1 つだけ作る（残りは次に）。遊んでいる間で、今の窓がまだカメラの周りを覆っていれば、裏で少しずつ塗る（job）。
+       窓に新しく入る区画がまだの間は、今の窓を書き換えない（穴の所で地面が道を突き抜けるため）。今の窓でも足りない区画なら、待たずに、塗れた所から出す。遠くへ飛んだ時は、足元の区画からその場で塗る。書き足し待ちの区画は、前の絵のまま使えるので窓は書き換える */
+    let made = 0, pend = 0, hole = 0, gap = 0, best = null, bd = 1e9; const soft = window.__playReady && tex && mv < W * st / 4;
+    if(!soft){ const i = Math.floor(c.x / TS), j = Math.floor(c.z / TS), r = ras.get(i + "_" + j); if(r ? r.todo.length : has(i, j)){ get(i, j, true); made = 1; } }
+    const now = new Set(); for(let i = Math.floor(x0 / TS); i <= Math.floor((x0 + W * st - 1e-3) / TS); i++) for(let j = Math.floor(z0 / TS); j <= Math.floor((z0 + W * st - 1e-3) / TS); j++){ const k = i + "_" + j, r = ras.get(k); if(r ? !r.todo.length : !has(i, j)){ if(!r) now.add(k); continue; }
+      if(!soft && !made){ get(i, j, true); made = 1; continue; }
+      pend = 1; if(!r){ hole = 1; now.add(k); if(lack.has(k)) gap = 1; } const d = Math.abs((i + 0.5) * TS - c.x) + Math.abs((j + 0.5) * TS - c.z) + (r ? 1e6 : 0); if(d < bd){ bd = d; best = { i, j, k, r }; } }   // 足りない区画を先に、近い順に
+    if(best && window.__playReady && (!job || job.re)){ const { i, j, k, r } = best; job = r ? { i, j, k, r, it: stampSteps(r.a, i, j, r.todo.slice()), n: r.todo.length, add: 1 } : { i, j, k, r: { a: null, t: 0, todo: [] }, it: buildSteps(i, j) }; }
+    rush = !!hole && (!soft || !!gap); if(soft && hole && !gap) return;
+    lack = now;
     if(!tex){ buf = new Uint8Array(W * W); tex = new THREE.DataTexture(buf, W, W, THREE.LuminanceFormat); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.unpackAlignment = 1; U.uRMt.value = tex; }
     buf.fill(0); const s = st / ST;
     for(let i = Math.floor(x0 / TS); i <= Math.floor((x0 + W * st - 1e-3) / TS); i++) for(let j = Math.floor(z0 / TS); j <= Math.floor((z0 + W * st - 1e-3) / TS); j++){ const A = get(i, j, false); if(!A) continue;
@@ -10956,7 +10988,7 @@ const RoadMap = (() => {
   function ready(x, z){ if(OFF || !S.scene || !S.scene.files) return true; const f = "road@" + Math.floor(x / TS) + "_" + Math.floor(z / TS); return !S.scene.files[f] || fin.has(f); }
   // 窓の外・遠くは、地面を奥へずらして路面を勝たせる
   function mat(m){ if(OFF) return m; m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 4; return m; }
-  return { OFF, U, add, done, drop, load, m1, raw, at, out, clear, ready, tick, mat, get st(){ return { files: src.size, ras: [...ras.keys()], ver }; } };
+  return { OFF, U, add, done, drop, load, m1, raw, at, out, clear, ready, tick, step, mat, get st(){ return { files: src.size, ras: [...ras.keys()], ver }; } };
 })();
 window.__RoadMap = RoadMap;
 // v116: 地面の高さ（描く地面と同じ 4m 格子の三角形。buildGround の h と同じ下げ幅）。法面を地面へ寄せるのに使う
@@ -28242,6 +28274,14 @@ const Walk=(()=>{
   // 同じ材質の部品を 1 つの形にまとめる（描画の負担を小さく）
   const IB_GEO=new Map();
   function ibHash(A){ const u=new Uint32Array(A.buffer,A.byteOffset,A.length); let h1=0x811c9dc5, h2=0x12345; for(let i=0;i<u.length;i++){ const v=u[i]; h1=Math.imul(h1^v,16777619); h2=Math.imul(h2+v,2246822519)^(h2>>>13); } return (h1>>>0).toString(36)+(h2>>>0).toString(36); }
+  /* v372: 箱 1 つごとに BoxGeometry を作って頂点をばらすと、1 両で数百回・0.03 秒ほどかかっていた。ばらした後の並びは寸法によらず同じなので、向きを変えない箱は、寸法の半分に符号を掛けて中心を足すだけにする（数値は前と同じ） */
+  let BOX_T=null;
+  function ibBox(w,h,d,x,y,z){
+    if(!BOX_T){ const g=new THREE.BoxGeometry(2,2,2).toNonIndexed(); g.translate(0,0,0); BOX_T={P:g.attributes.position.array,N:g.attributes.normal.array,U:g.attributes.uv.array}; }
+    const T=BOX_T.P, n=T.length, P=new Float32Array(n), f=Math.fround, a=f(w/2), b=f(h/2), c=f(d/2), g=new THREE.BufferGeometry();
+    for(let i=0;i<n;i+=3){ P[i]=(T[i]>0?a:-a)+x; P[i+1]=(T[i+1]>0?b:-b)+y; P[i+2]=(T[i+2]>0?c:-c)+z; }
+    g.setAttribute("position",new THREE.BufferAttribute(P,3)); g.setAttribute("normal",new THREE.BufferAttribute(BOX_T.N,3)); g.setAttribute("uv",new THREE.BufferAttribute(BOX_T.U,2)); return g;
+  }
   function IB(car){   // v158: car = [床の高さ, 天井の高さ, 壁の内側の x, 照明の列の x]。車内の照明の当たり方と隅の陰りを材質で計算する（VehPBR の VP_INT）
     const parts=new Map();
     const put=(g,mat,x,y,z,ry,rx,rz)=>{
@@ -28251,10 +28291,11 @@ const Walk=(()=>{
       if(!parts.has(mat)) parts.set(mat,[]); parts.get(mat).push(g);
     };
     return {
-      box(mat,w,h,d,x,y,z,ry,rx,rz){ if(w<=0.001||h<=0.001||d<=0.001) return; put(new THREE.BoxGeometry(w,h,d),mat,x,y,z,ry,rx,rz); },
+      box(mat,w,h,d,x,y,z,ry,rx,rz){ if(w<=0.001||h<=0.001||d<=0.001) return; if(!rx&&!ry&&!rz){ let L=parts.get(mat); if(!L) parts.set(mat,L=[]); L.push(ibBox(w,h,d,x,y,z)); return; } put(new THREE.BoxGeometry(w,h,d),mat,x,y,z,ry,rx,rz); },
       cyl(mat,r,h,x,y,z,rx,rz,seg){ put(new THREE.CylinderGeometry(r,r,h,seg||(r>0.009?14:8)),mat,x,y,z,0,rx,rz); },   // v158: 手すりは角ばって見えないよう 14 角
       geo(mat,g,x,y,z,ry,rx,rz){ put(g,mat,x,y,z,ry,rx,rz); },
-      build(parent){
+      build(parent){ drainBootSteps(this.buildSteps(parent)); },
+      *buildSteps(parent){   // v372: 材質 1 つごとに区切れる（遊んでいる間に作る列車の車内）
         for(const [mat,list] of parts){
           let n=0; for(const g of list) n+=g.attributes.position.count;
           const P=new Float32Array(n*3),N=new Float32Array(n*3),U=new Float32Array(n*2); let o=0;
@@ -28269,7 +28310,7 @@ const Walk=(()=>{
           if(!geo){ geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.BufferAttribute(P,3)); geo.setAttribute("normal",new THREE.BufferAttribute(N,3)); geo.setAttribute("uv",new THREE.BufferAttribute(U,2));
             if(car){ const A=new Float32Array(n*4); for(let i=0;i<n;i++) A.set(car,i*4); geo.setAttribute("vpCar",new THREE.BufferAttribute(A,4)); }
             IB_GEO.set(key2,geo); liteDropOne(geo); }   // v212: スマホは GPU に送った後の車内の形の写しを捨てる
-          const m=new THREE.Mesh(geo,mat); m.name="interior"; m.receiveShadow=false; m.castShadow=false; parent.add(m);
+          const m=new THREE.Mesh(geo,mat); m.name="interior"; m.receiveShadow=false; m.castShadow=false; parent.add(m); yield "鉄道車内を準備中…";
         }
         parts.clear();   // v347: まとめる前の部品（岡山駅前で 4.8 万個・約 600MB）を手放す。扉を動かす処理などがこの道具を持ち続けるので、消さないと残っていた
       }
@@ -29655,7 +29696,9 @@ const Walk=(()=>{
     else { const st=["倉敷","中庄","庭瀬","北長瀬","岡山"]; c.strokeStyle="#1d2a44"; c.lineWidth=8; c.beginPath(); c.moveTo(40,130); c.lineTo(472,130); c.stroke();
       st.forEach((n,i)=>{ const x=40+i*108; c.fillStyle=i===3?"#e07a8c":"#1d2a44"; c.beginPath(); c.arc(x,130,i===3?14:10,0,7); c.fill(); c.font=(i===3?"bold 26px ":"22px ")+F; c.textAlign="center"; c.fillText(n,x,i%2?180:88); }); c.textAlign="left"; }
     const t=new THREE.CanvasTexture(cv); t.anisotropy=4; const m=new THREE.MeshBasicMaterial({color:new THREE.Color(0.92,0.92,0.92),map:t}); return m; }); }
-  function furnish227(m, lead, mk="u227", fdir=1, display=null){   // fdir: 進行方向（+1 = この車の +z）。回転できる座席はそちらを向ける
+  function furnish227(m, lead, mk, fdir, display){ return drainBootSteps(furnish227Steps(m, lead, mk, fdir, display)); }
+  /* v372: 1 両の車内を一度に作ると 0.1〜0.2 秒止まるので、途中で区切れる形にした（jwBuild が 1 コマ 5 ミリ秒までで進める）。作る物は同じ */
+  function* furnish227Steps(m, lead, mk="u227", fdir=1, display=null){   // fdir: 進行方向（+1 = この車の +z）。回転できる座席はそちらを向ける
     const MD=JR.MODELS[mk]||JR.MODELS.u227, RI=RAIL_IN[mk]||RAIL_IN.u227, WN=JR.WIN[mk]||JR.WIN.u227;
     const L=lead?MD.lead:MD.len, e=L/2, hw=MD.w/2, wx=hw-0.09, F=1.15, C=MD.h>3.85?3.55:3.37, ib=IB([F,C,wx,0.6]);
     const shell=m.children[0];
@@ -29668,7 +29711,7 @@ const Walk=(()=>{
       for(const w of wins) open[side].push({z0:w.z0,z1:w.z1,y0:w.y0+0.04,y1:w.y1-0.04,win:true});
       for(const w of cabWins) open[side].push({z0:w.z0+0.03,z1:w.z1-0.03,y0:w.y0+0.03,y1:w.y1-0.03,win:true,cab:true});
       for(const z of doorsZ){ open[side].push({z0:z-dw/2+0.02,z1:z+dw/2-0.02,y0:1.12,y1:3.0}); doors.push({z,w:dw-0.04,side,y0:F,y1:3.0}); }
-      cutSide(shell,side>0?0:1,sideRects(side,L,0.99,2.76,2048,448,open[side]));
+      cutSide(shell,side>0?0:1,sideRects(side,L,0.99,2.76,2048,448,open[side])); yield "鉄道車内を準備中…";
     }
     { // v154: 妻（連結側）の貫通路の口を外の絵からも抜く（隣の車の妻の絵が通路をふさいでいた）。内張りは前面の窓と貫通路だけ抜く
       const fu=(x)=>0.5+x/MD.w, fv=(y)=>(y-0.99)/(top-0.99), gang=[fu(-0.47),fv(1.11),fu(0.47),fv(F+2.02),0.01];
@@ -29677,7 +29720,7 @@ const Walk=(()=>{
       const fh=lead?GR.front.map(([x0,y0,x1,y1,r])=>[fu(x0+0.02),fv(y0+0.02),fu(x1-0.02),fv(y1-0.02),r/MD.w]):[gang];
       addLiner(shell,{color:RI.wall,colors:{2:0xf1f1ee,3:0x3a3d40},holes:{4:fh,5:[gang]}});
       if(lead) tintFace(shell,4,fh,0.55);
-    }
+    } yield "鉄道車内を準備中…";
     const floor=mat("rf:"+RI.floor,()=>{ const t=tex("rfl:"+RI.floor,256,256,(c,w,h)=>{ noise(c,w,h,RI.floor,RI.carpet?0.2:0.05,RI.carpet?16000:9000); if(!RI.carpet){ c.fillStyle="rgba(0,0,0,.08)"; for(let i=0;i<w;i+=64) c.fillRect(i,0,1,h); } },true);   /* v158: 細かい粒と、ゆるい色むら（粒が粗く石の床に見えていた） */ const mm=lam(0xffffff,0.12,t); mm.userData.wuv=1.2; return mm; });
     const white=mat("rw:"+RI.wall,()=>lam(RI.wall,0.22)), ceilM=mat("u227Ceil",()=>lam(0xf6f6f4,0.85)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
     const M={ moq:mat("moq94:"+RI.moq[0],()=>lam(0xffffff,0.16,moquette94(...RI.moq))), cover:RI.cover?mat("cov:"+RI.cover,()=>lam(RI.cover,0.22)):null,
@@ -29695,13 +29738,14 @@ const Walk=(()=>{
       if(lead){ const zW=Math.min(e-0.3,e-JR.noseIn(mk,wx,C)-0.08); wall(ib,white,side*wx,0.05,zA,zW,F,C,open[side]);
         for(let y=F;y<C-0.01;y+=0.2){ const y1=Math.min(C,y+0.2), z1=Math.min(e-0.3,e-JR.noseIn(mk,wx,y1)-0.08,e-JR.noseIn(mk,wx,y)-0.08); if(z1>zW+0.02) ib.box(white,0.05,y1-y,z1-zW,side*wx,(y+y1)/2,(zW+z1)/2); } }
       else wall(ib,white,side*wx,0.05,zA,zB,F,C,open[side]);
+      yield "鉄道車内を準備中…";
       for(const o of open[side]) if(o.win) ib.box(glassMat(),0.01,o.y1-o.y0,o.z1-o.z0,side*(hw-0.03),(o.y0+o.y1)/2,(o.z0+o.z1)/2);
       // v154: 窓枠（内側のアルミの枠・下の桟・上の巻き上げカーテンの箱）。国鉄形は上下 2 段の窓
       for(const o of open[side]) if(o.win){ const zc=(o.z0+o.z1)/2, zw=o.z1-o.z0, yc=(o.y0+o.y1)/2, yh=o.y1-o.y0, xf=side*(wx-0.012);
         ib.box(sash,0.05,0.028,zw+0.05,xf,o.y0-0.008,zc); ib.box(sash,0.05,0.028,zw+0.05,xf,o.y1+0.008,zc);
         for(const zz of [o.z0-0.008,o.z1+0.008]) ib.box(sash,0.05,yh+0.04,0.028,xf,yc,zz);
         if(WN.split && !o.cab){ ib.box(sash,0.045,0.03,zw,side*(hw-0.05),o.y0+yh*0.62,zc); }
-        if(!o.cab) ib.box(blind,0.035,0.05,zw+0.02,side*(wx-0.045),o.y1-0.03,zc); }
+        if(!o.cab) ib.box(blind,0.035,0.05,zw+0.02,side*(wx-0.045),o.y1-0.03,zc); yield "鉄道車内を準備中…"; }
       // v156: 天井の照明は、乳白のカバー（丸みのある帯）と枠。以前は細い板だった
       ib.box(mat("lampHouse",()=>phong(0xe9ebea,40,0.3)),0.30,0.022,zB-zA-0.55,side*0.6,C-0.012,(zA+zB)/2);
       ib.geo(lampM,VehPBR.rbox(0.23,0.034,zB-zA-0.62,0.014),side*0.6,C-0.035,(zA+zB)/2);
@@ -29709,13 +29753,13 @@ const Walk=(()=>{
       for(const o of open[side]) if(o.win && !o.cab){ const y0=o.y1+0.07, y1=Math.min(RI.rack?C-0.40:C-0.12, y0+0.30); if(y1-y0<0.18) continue;
         const zw=Math.min(o.z1-o.z0-0.1, (y1-y0)*3.0), zc=(o.z0+o.z1)/2, ai=Math.abs(Math.round(zc*7+side*3))%AD_N;
         ib.box(trim,0.012,y1-y0+0.03,zw+0.03,side*(wx-0.006),(y0+y1)/2,zc);
-        ib.geo(adMat(),adGeo(ai,zw,y1-y0),side*(wx-0.014),(y0+y1)/2,zc,side>0?-Math.PI/2:Math.PI/2); }
+        ib.geo(adMat(),adGeo(ai,zw,y1-y0),side*(wx-0.014),(y0+y1)/2,zc,side>0?-Math.PI/2:Math.PI/2); yield "鉄道車内を準備中…"; }
       if(RI.rack){ for(const k of [0,1]) ib.cyl(steel,0.011,zB-zA-1.0,side*(wx-0.12-k*0.16),C-0.36,(zA+zB)/2,Math.PI/2); ib.box(mat("rackPlate",()=>phong(0xb0b6ba,60,0.12)),0.34,0.01,zB-zA-1.0,side*(wx-0.2),C-0.38,(zA+zB)/2); }
       for(const z of doorsZ){
         ib.box(yellow,0.55,0.006,dw,side*(wx-0.3),F+0.004,z);                                   // 扉の前の黄色い床
         if(RI.lcd){ for(let k=0;k<RI.lcd;k++){ const zz=z+(RI.lcd>1?(k-0.5)*0.42:0); ib.box(mat("lcd",()=>basic(0x0d1013)),0.06,0.22,0.40,side*(wx-0.03),3.20,zz); ib.box(k===0&&display?display:lcdMat(k),0.065,0.16,0.34,side*(wx-0.035),3.20,zz); } }
         for(const k of [-1,1]) ib.cyl(M.pole,0.018,1.2,side*(wx-0.1),F+1.2,z+k*(dw/2+0.08));      // 扉の横の握り棒
-      }
+      } yield "鉄道車内を準備中…";
     }
     // 妻（貫通路）・運転台の仕切り
     const endWall=(z)=>{ for(const x of [-1,1]) ib.box(white,wx-0.46,C-F,0.06,x*(wx+0.46)/2,(F+C)/2,z);
@@ -29723,19 +29767,20 @@ const Walk=(()=>{
       const s=Math.sign(z); ib.geo(bellowsMat(),tubeGeo(1.04,2.08,0.44),0,F+1.02,z+s*0.22);
       ib.box(floor,0.98,0.04,0.42,0,F-0.02,z+s*0.21); };
     endWall(-e+0.1); if(!lead) endWall(e-0.1);
+    yield "鉄道車内を準備中…";
     if(lead){
       const pz=e-cabLen;
       for(const x of [-1,1]) ib.box(white,wx-0.75,C-F,0.06,x*(wx+0.75)/2,(F+C)/2,pz);
       ib.box(white,1.5,C-F-2.05,0.06,0,F+2.05+(C-F-2.05)/2,pz); ib.box(white,1.5,1.0,0.06,0,F+0.5,pz);
-      ib.box(glassMat(),1.5,1.05,0.01,0,F+1.53,pz);
+      ib.box(glassMat(),1.5,1.05,0.01,0,F+1.53,pz); yield "鉄道車内を準備中…";
       rc=railCab(ib,RI.cab,e,pz,hw,F,C,m,mk,RI,Math.max(0,JR.noseIn(mk,hw-0.12,F+1.3)),[F,C,wx,0.6]);   // v97: 机が前面の曲面から出ないように
       blocks.push({x0:-hw,x1:hw,z0:pz-0.05,z1:e});
-    }
+    } yield "鉄道車内を準備中…";
     // 座席の並び（窓の柱に合わせる）
     const turnRow=(z,face0)=>{ const face=RI.seat==="box"?face0:face0*fdir; for(const side of [1,-1]){ const xc=side*(RI.seat==="exp"?0.73:0.88); seatPair(ib,M,RI.seat,xc,z,face,-side,F,RI.seat==="exp"?0.98:0.92);
       for(const k of [-1,1]) seats.push({x:xc+k*0.22,z,yaw:face>0?0:Math.PI,h:F+0.47,sx:side*0.18,sz:z});
       blocks.push({x0:side>0?xc-0.47:-wx,x1:side>0?wx:xc+0.47,z0:face>0?z-0.34:z-0.28,z1:face>0?z+0.28:z+0.34}); } };
-    const bench=(z0,z1)=>{ if(z1-z0<0.4) return; for(const side of [1,-1]){
+    const bench=function*(z0,z1){ if(z1-z0<0.4) return; for(const side of [1,-1]){
       if(RI.wheel&&z0<-e+.7&&side>0){
         const mid=(z0+z1)/2, clear=Math.min(1.7,z1-z0);
         const teal=mat("accessZone",()=>lam(0x63989e,.20));
@@ -29753,7 +29798,7 @@ const Walk=(()=>{
       }
       const xb=side*(wx-0.27);
       { const nn=Math.max(1,Math.round((z1-z0)/0.46)), cl=(z1-z0)/nn;   // v165: ロングシートも 1 人ずつのふくらみ
-        for(let k=0;k<nn;k++){ const zc=z0+cl*(k+0.5); ib.geo(M.moq,rbox(0.50,0.12,cl-0.012,0.05),xb,F+0.40,zc); ib.geo(M.moq,rbox(0.10,0.52,cl-0.012,0.045).rotateZ(-side*0.12),side*(wx-0.07),F+0.76,zc); } }
+        for(let k=0;k<nn;k++){ const zc=z0+cl*(k+0.5); ib.geo(M.moq,rbox(0.50,0.12,cl-0.012,0.05),xb,F+0.40,zc); ib.geo(M.moq,rbox(0.10,0.52,cl-0.012,0.045).rotateZ(-side*0.12),side*(wx-0.07),F+0.76,zc); yield "鉄道車内を準備中…"; } }
       ib.geo(M.shell,rbox(0.46,0.3,z1-z0,0.02),xb,F+0.17,(z0+z1)/2);
       if(RI.priorityArm&&z0<-e+.7){
         const gray=mat("priorityArm",()=>phong(0xa8aaae,35,.18));
@@ -29770,7 +29815,7 @@ const Walk=(()=>{
       const ranges=[[-e+.38,doorsZ[0]-dw/2-.20]];
       for(let i=0;i<doorsZ.length-1;i++)ranges.push([doorsZ[i]+dw/2+.22,doorsZ[i+1]-dw/2-.22]);
       ranges.push([dLast+dw/2+.22,zB-.28]);
-      for(const [a,b] of ranges)bench(a,b);
+      for(const [a,b] of ranges){ yield* bench(a,b); yield "鉄道車内を準備中…"; }
     } else if(RI.seat==="exp"){   // 特急: 扉と扉の間に前向きの座席（デッキ・仕切りは空ける）
       const a=doorsZ[0]+dw/2+1.0, b=(lead?Math.min(dLast-dw/2-0.6,zB-0.3):dLast-dw/2-1.0), pitch=0.98, n=Math.floor((b-a)/pitch), s0=(a+b)/2-(n-1)*pitch/2;
       if(mk==="k285"){   // v94: 285 系の「ノビノビ座席」: 座席はなく、通路の両側にじゅうたん敷きの上下 2 段の寝台（1 人ずつ低い仕切り）
@@ -29783,26 +29828,26 @@ const Walk=(()=>{
           blocks.push({x0:side>0?wx-pw:-wx,x1:side>0?wx:-wx+pw,z0:a,z1:b}); }
         ib.box(mat("lamp",()=>basic(0xfff6e2)),0.1,0.012,b-a,0,C-0.02,(a+b)/2);
       } else
-      for(let k=0;k<n;k++) turnRow(s0+k*pitch,1);
+      for(let k=0;k<n;k++){ turnRow(s0+k*pitch,1); yield "鉄道車内を準備中…"; }
       for(const z of [doorsZ[0]+dw/2+0.55, b+0.45]) if(z<zB-0.1){ for(const x of [-1,1]) ib.box(white,wx-0.6,C-F,0.05,x*(wx+0.6)/2,(F+C)/2,z); ib.box(white,1.2,C-F-2.05,0.05,0,F+2.05+(C-F-2.05)/2,z); ib.box(glassMat(),1.1,2.0,0.01,0,F+1.0,z); }   // デッキの仕切り（自動ドアの枠）
     } else if(RI.seat==="box"){   // ボックスシート: 向かい合わせ（扉の近くはロングシート）
       for(let i=0;i<doorsZ.length-1;i++){
         const a=doorsZ[i]+dw/2+0.15, b=doorsZ[i+1]-dw/2-0.15, lb=mk==="kiha47"?0.0:1.0;
-        bench(a,a+lb); bench(b-lb,b);
+        yield* bench(a,a+lb); yield* bench(b-lb,b);
         const a2=a+lb+0.05, b2=b-lb-0.05, n=Math.max(1,Math.floor((b2-a2)/1.50)), s0=(a2+b2)/2-(n-1)*0.75;
-        for(let k=0;k<n;k++){ const zc=s0+k*1.5; turnRow(zc-0.40,1); turnRow(zc+0.40,-1); }
+        for(let k=0;k<n;k++){ const zc=s0+k*1.5; turnRow(zc-0.40,1); turnRow(zc+0.40,-1); yield "鉄道車内を準備中…"; }
       }
-      const r0=-e+0.35, r1=doorsZ[0]-dw/2-0.15; if(mk==="kiha47"){ const n=Math.floor((r1-r0)/1.5); for(let k=0;k<n;k++){ const zc=r1-0.75-k*1.5; turnRow(zc-0.40,1); turnRow(zc+0.40,-1); } } else bench(r0,r1);
-      if(!lead) bench(dLast+dw/2+0.15,e-0.35); else if(mk==="kiha47"){ const r2=dLast+dw/2+0.15, r3=zB-0.2; if(r3-r2>1.5){ turnRow(r2+0.45,-1); } }
+      const r0=-e+0.35, r1=doorsZ[0]-dw/2-0.15; if(mk==="kiha47"){ const n=Math.floor((r1-r0)/1.5); for(let k=0;k<n;k++){ const zc=r1-0.75-k*1.5; turnRow(zc-0.40,1); turnRow(zc+0.40,-1); yield "鉄道車内を準備中…"; } } else yield* bench(r0,r1);
+      if(!lead) yield* bench(dLast+dw/2+0.15,e-0.35); else if(mk==="kiha47"){ const r2=dLast+dw/2+0.15, r3=zB-0.2; if(r3-r2>1.5){ turnRow(r2+0.45,-1); } }
     } else {
       for(let i=0;i<doorsZ.length-1;i++){
         const a=doorsZ[i]+dw/2+0.22, b=doorsZ[i+1]-dw/2-0.22;
-        if(!RI.rows){bench(a,a+0.88); bench(b-0.88,b);}
+        if(!RI.rows){yield* bench(a,a+0.88); yield* bench(b-0.88,b);}
         const n=RI.rows??Math.floor((b-a-1.9)/0.9), pitch=Math.min(.91,Math.max(.73,(b-a-1.24)/n)), s0=(a+b)/2-(n-1)*pitch/2;
-        for(let k=0;k<n;k++) turnRow(s0+k*pitch,1);
+        for(let k=0;k<n;k++){ turnRow(s0+k*pitch,1); yield "鉄道車内を準備中…"; }
       }
-      bench(-e+0.35,doorsZ[0]-dw/2-0.22);
-      if(!lead) bench(dLast+dw/2+0.22,e-0.35); else if(doorsZ.length===2) { const a=dLast+dw/2+0.22, b=zB-0.15, n=Math.floor((b-a-0.95)/0.9); bench(a,a+0.88); for(let k=0;k<n;k++) turnRow(a+1.4+k*0.9,1); }
+      yield "鉄道車内を準備中…"; yield* bench(-e+0.35,doorsZ[0]-dw/2-0.22);
+      if(!lead) yield* bench(dLast+dw/2+0.22,e-0.35); else if(doorsZ.length===2) { const a=dLast+dw/2+0.22, b=zB-0.15, n=Math.floor((b-a-0.95)/0.9); yield* bench(a,a+0.88); for(let k=0;k<n;k++) turnRow(a+1.4+k*0.9,1); }
     }
     // v156: 中づり広告（通路の真上に前後 2 枚、扉と扉の間ごと）。特急には無い
     if(RI.seat!=="exp") for(let i=0;i<doorsZ.length-1;i++){ const zc=(doorsZ[i]+doorsZ[i+1])/2;
@@ -29810,17 +29855,20 @@ const Walk=(()=>{
         ib.cyl(M.pole,0.005,1.15,0,C-0.06,z,0,Math.PI/2);
         for(const sx of [-0.3,0.3]) ib.cyl(M.pole,0.003,0.05,sx,C-0.09,z);
         ib.geo(adMat(),adGeo(ai,0.72,0.51),0,C-0.37,z+0.004,0); ib.geo(adMat(),adGeo((ai+4)%AD_N,0.72,0.51),0,C-0.37,z-0.004,Math.PI); } }
+    yield "鉄道車内を準備中…";
     // つり革・手すり（特急には無い）
     if(RI.seat!=="exp") for(const x of [-0.62,0.62]){ ib.cyl(M.pole,0.016,zB-zA-0.4,x,C-0.14,(zA+zB)/2,Math.PI/2);
-      for(let z=zA+0.4;z<zB-0.3;z+=0.38){ if(RI.strapTri){ ib.geo(M.pole,triStrap().clone(),x,C-0.5,z); } else ib.geo(mat("strapW",()=>lam(0xf2f0e8,0.2)),new THREE.TorusGeometry(0.056,0.01,8,24),x,C-0.5,z,Math.PI/2); ib.box(M.pole,0.026,0.26,0.01,x,C-0.3,z); } }
-    const n0=m.children.length; ib.build(m);
+      for(let z=zA+0.4,kz=0;z<zB-0.3;z+=0.38){ if(++kz%8===0) yield "鉄道車内を準備中…"; if(RI.strapTri){ ib.geo(M.pole,triStrap().clone(),x,C-0.5,z); } else ib.geo(mat("strapW",()=>lam(0xf2f0e8,0.2)),new THREE.TorusGeometry(0.056,0.01,8,24),x,C-0.5,z,Math.PI/2); ib.box(M.pole,0.026,0.26,0.01,x,C-0.3,z); } }
+    yield "鉄道車内を準備中…";
+    const n0=m.children.length; yield* ib.buildSteps(m);
     // v97: 車内（壁・天井・仕切り・運転台）を車体の断面と前面の曲面の内側に収める。273 系などの振子式は窓の上から屋根へ大きくすぼまり、
     //   先頭は上ほど後ろへ下がるので、まっすぐな箱のままだと天井の板や壁が車体の外へ突き出していた。角の点を内側へ寄せる（断面は凸なので辺も内側に入る）
+    const PX=new Map(), pX=y=>{ let v=PX.get(y); if(v===undefined) PX.set(y,v=JR.profX(mk,y)); return v; }; let nv=0;   // v372: 同じ高さの点が多いので、断面の幅は高さごとに 1 回だけ計算する
     if(JR.profX(mk,2)!=null) for(const ch of m.children.slice(n0)){ const P=ch.geometry&&ch.geometry.attributes.position; if(!P?.array) continue; const a=P.array; let hit=false;
       for(let i=0;i<a.length;i+=3){ const x=a[i]+ch.position.x, y=a[i+1]+ch.position.y, z=a[i+2]+ch.position.z;
-        const lim=Math.max(0.05,JR.profX(mk,Math.min(y,3.9))-0.035); if(Math.abs(x)>lim){ a[i]=Math.sign(x)*lim-ch.position.x; hit=true; }
+        const lim=Math.max(0.05,pX(Math.min(y,3.9))-0.035); if(++nv%4000===0) yield "鉄道車内を準備中…"; if(Math.abs(x)>lim){ a[i]=Math.sign(x)*lim-ch.position.x; hit=true; }
         if(lead && z>e-4.5){ const zl=e-JR.noseIn(mk,Math.min(Math.abs(a[i]+ch.position.x),hw-0.01),y)-0.04; if(z>zl){ a[i+2]=zl-ch.position.z; hit=true; } } }
-      if(hit){ P.needsUpdate=true; ch.geometry.computeVertexNormals(); ch.geometry.computeBoundingSphere(); } }
+      if(hit){ P.needsUpdate=true; ch.geometry.computeVertexNormals(); ch.geometry.computeBoundingSphere(); } yield "鉄道車内を準備中…"; }
     { // v154: 扉の敷居（床の端から扉の板の下まで）。車体の断面が下ですぼまる形式で、床と扉の間から下が見えていた。車体の内側へ寄せる処理の後で付ける
       const ib2=IB(), sill=mat("doorSill",()=>phong(0xa7adb1,70,0.12));
       for(const d of doors) ib2.box(sill,0.16,0.035,d.w+0.10,d.side*(hw-0.065),F-0.016,d.z);
@@ -29869,7 +29917,8 @@ const Walk=(()=>{
     const gr=c.createLinearGradient(0,y0,0,y1); gr.addColorStop(0,"rgba(60,82,92,.40)"); gr.addColorStop(0.5,"rgba(120,140,148,.20)"); gr.addColorStop(1,"rgba(55,74,84,.38)");
     c.fillStyle=gr; c.fillRect(x0,y0,ww,y1-y0); c.fillStyle="rgba(230,240,245,.45)"; c.fillRect(x0+2,y0+4,ww-4,2);
   }
-  function furnishHS(m, lead, mk, face){
+  function furnishHS(m, lead, mk, face){ return drainBootSteps(furnishHSSteps(m, lead, mk, face)); }
+  function* furnishHSSteps(m, lead, mk, face){
     const MD=JR.MODELS[mk], L=lead?MD.lead:MD.len, e=L/2, hw=MD.w/2, wx=hw-0.14, F=1.28, C=3.22, ib=IB([F,C,wx,0.55]), start=lead?e-MD.nose:e;
     const shell=m.children[0];
     const HL=JR.hsLayout(mk,lead), doorsZ=HL.doors, dw=0.9, wins=HL.wins;   // v215: 外の絵と同じ並び（窓は客室だけ。デッキの扉に窓が重なっていた）
@@ -29884,7 +29933,8 @@ const Walk=(()=>{
         const t=new THREE.CanvasTexture(c); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
         const mm=VehPBR.copy(src); mm.map=t; mm.alphaTest=0.5; mm.transparent=false; mm.needsUpdate=true; CUT_CACHE.set(ck,mm); shell.material=mm; }
     }
-    addLiner(shell,{color:0xeceeec});   // v154: 内張り
+    yield "鉄道車内を準備中…";
+    addLiner(shell,{color:0xeceeec}); yield "鉄道車内を準備中…";   // v154: 内張り
     const open={1:[],[-1]:[]}, doors=[];
     for(const side of [1,-1]){
       for(const [a,b] of wins) open[side].push({z0:a,z1:b,y0:2.12,y1:2.70,win:true});
@@ -29904,14 +29954,14 @@ const Walk=(()=>{
     ib.box(floor,wx*2,0.04,zB-zA,0,F-0.02,(zA+zB)/2);
     ib.box(ceilM,wx*2,0.03,zB-zA,0,C,(zA+zB)/2);
     for(const side of [1,-1]){
-      wall(ib,white,side*wx,0.05,zA,zB,F,C,open[side]);
+      wall(ib,white,side*wx,0.05,zA,zB,F,C,open[side]); yield "鉄道車内を準備中…";
       for(const o of open[side]) if(o.win) ib.box(glassMat(),0.01,o.y1-o.y0,o.z1-o.z0,side*(hw-0.08),(o.y0+o.y1)/2,(o.z0+o.z1)/2);
       for(const z of doorsZ) for(const s2 of [-1,1]) ib.box(trim,0.06,3.0-F,0.04,side*(wx+0.03),(F+3.0)/2,z+s2*(dw/2+0.02));   // 扉の枠
       // v154: 窓枠（内側の枠）と、上の巻き上げ式の日よけ
       { const sash=mat("winSash",()=>phong(0xb4babd,70,0.14)), blind=mat("winBlind",()=>lam(0xd9d6cc,0.2));
         for(const o of open[side]) if(o.win){ const zc=(o.z0+o.z1)/2, zw=o.z1-o.z0, yc=(o.y0+o.y1)/2, yh=o.y1-o.y0, xf=side*(wx-0.012);
           ib.box(sash,0.05,0.026,zw+0.05,xf,o.y0-0.008,zc); ib.box(sash,0.05,0.026,zw+0.05,xf,o.y1+0.008,zc); for(const zz of [o.z0-0.008,o.z1+0.008]) ib.box(sash,0.05,yh+0.04,0.026,xf,yc,zz);
-          ib.box(blind,0.03,0.07,zw+0.02,side*(wx-0.05),o.y1-0.04,zc); } }
+          ib.box(blind,0.03,0.07,zw+0.02,side*(wx-0.05),o.y1-0.04,zc); yield "鉄道車内を準備中…"; } }
     }
     // デッキの仕切り（真ん中に自動ドアの口）と、車端の貫通路
     const zP1=HL.zP1, zP2=HL.zP2;
@@ -29939,10 +29989,10 @@ const Walk=(()=>{
         for(let k=0;k<=n;k++) put(armM,rbox(0.055,0.05,0.46,0.022),x0+k*sw,0.665,0.0);   // 肘掛け
         put(shellG,rbox(w-0.04,0.28,0.40,0.03),x0+w/2,0.16,0.0);                           // 台
         blocks.push({x0:x0-0.02,x1:x0+w+0.02,z0:z-0.34,z1:z+0.3}); } };
-    for(const z of HL.rows) row(z);   // v215: 列は窓と同じ所（向きが変わっても窓と座席がずれない）
+    for(const z of HL.rows){ row(z); yield "鉄道車内を準備中…"; }   // v215: 列は窓と同じ所（向きが変わっても窓と座席がずれない）
     for(const side of [1,-1]){ ib.box(rack,0.42,0.03,zP2-zP1-0.2,side*(wx-0.22),C-0.42,(zP1+zP2)/2); ib.box(lampM,0.10,0.012,zP2-zP1-0.4,side*0.55,C-0.02,(zP1+zP2)/2); }
     for(const d of doors) ib.box(mat("doorSill",()=>phong(0xa7adb1,70,0.12)),0.2,0.035,d.w+0.10,d.side*(hw-0.07),F-0.016,d.z);   // v154: 扉の敷居
-    ib.build(m);
+    yield* ib.buildSteps(m);
     const base=new THREE.Color(MD.body).getStyle(), band=new THREE.Color(MD.band).getStyle();
     // v177: 扉の外側は胴の絵と同じ色・同じ高さの帯（前は MODELS の色・別の高さの帯で、車内の照明の材質にもなって色が違って見えた）
     const ST=(JR.HS_STYLE&&JR.HS_STYLE[mk])||{body:base,stripe:band,thin:band};
@@ -30548,7 +30598,7 @@ const Walk=(()=>{
     const model=yield* JR.makePlayerSteps(veh), mk=model.userData.mk, hs=/^(n700|rs700)/.test(mk);
     const line={kind:"jr",path:null,model,stops:[],signals:[],speed:null,label:"",dest:"",travel:0,v:0,index:0,dwell:0,wait:0,done:true,pose:new THREE.Vector3(),dir:new THREE.Vector3(),cars:[],openSide:0,intervals:[],held:0,first:false,loop:false,hide:null,runIn:false,doors:0,vkey:veh,key:"jw"+(JW.nk++)};
     model.visible=false; scene.add(model);
-    for(const [i,c] of model.userData.cars.entries()){const end=i===0||i===model.userData.cars.length-1;line.cars.push(hs?furnishHS(c.m,end,mk,c.m.userData.flip?-1:1):furnish227(c.m,end,mk,c.m.userData.flip?-1:1));yield "鉄道車内を準備中…";}
+    for(const [i,c] of model.userData.cars.entries()){const end=i===0||i===model.userData.cars.length-1;const car=yield* (hs?furnishHSSteps(c.m,end,mk,c.m.userData.flip?-1:1):furnish227Steps(c.m,end,mk,c.m.userData.flip?-1:1)); yield; dressInt(c.m); line.cars.push(car);yield "鉄道車内を準備中…";}
     for(const c of line.cars){ c.line=line; c.inv=new THREE.Matrix4(); batchCar(c.obj); }
     seatPeople(line);
     return line;
@@ -30749,7 +30799,7 @@ const Walk=(()=>{
   }
   function jwUpdate(dt){return drainBootSteps(jwUpdateSteps(dt));}
   function* jwUpdateSteps(dt,boot){
-    if(!JW.ready) return; if(!boot) jwBuild(5);
+    if(!JW.ready) return; if(!boot) jwBuild(8);
     const now=jwNow(), jump=JW.lastNow!=null && Math.abs(now-JW.lastNow-dt)>20; JW.lastNow=now;
     if(jump) jwReset();
     for(let i=services.length-1;i>=0;i--){ const l=services[i]; if(!l.jwFree) continue; services.splice(i,1); l.jwFree=false; (JW.pool[l.vkey]||(JW.pool[l.vkey]=[])).push(l); }

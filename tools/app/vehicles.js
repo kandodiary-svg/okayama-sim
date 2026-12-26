@@ -1289,16 +1289,19 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     return geo;
   };
 
+  /* v372: 街のバスが 1 台現れるたびに、車体の形を計算から作り直して 0.05 秒ほど止まっていた。車種ごとの元の形を 1 つ取っておき、2 台目からは写しを使う（写しなので、後で窓を抜いたり片付けたりしても、ほかの車に響かない） */
+  const HI = new Map(); const hiGeo = (k, f) => { let q = HI.get(k); if(!q) HI.set(k, q = f()); return q.clone(); };
   V.hi = (name, opt) => {
     opt = opt || {};
-    const S = SPEC[name], { B, P } = V.build(name, 2, true), g = new THREE.Group(), ud = g.userData; ud.cabItems = [];
+    let bp = HI.get("bp|" + name); if(!bp) HI.set("bp|" + name, bp = V.build(name, 2, true));
+    const S = SPEC[name], { B, P } = bp, g = new THREE.Group(), ud = g.userData; ud.cabItems = [];
     const matBody = opt.mat || V.makeMat(), matGlass = V.makeMat({ glass: true, rainGlass: true }), matCab = V.makeMat({ cabin: true, side: THREE.DoubleSide });
     matCab.userData.U.uCabin.value.set(0.55, 0.95); ud.matBody = matBody; ud.matCab = matCab; ud.matGlass = matGlass;
     if(opt.color) matBody.userData.U.uPaint.value.copy(opt.color);
     ud.setPaint = (c) => matBody.userData.U.uPaint.value.copy(c);
     const body = new THREE.Group(); g.add(body); ud.body = body;
-    const bm = new THREE.Mesh(toGeo(B, PALH, null, ["glass"]), matBody); bm.castShadow = true; body.add(bm);
-    const gm = new THREE.Mesh(toGeo(B, PALH, ["glass"]), matGlass); gm.renderOrder = 2; body.add(gm);
+    const bm = new THREE.Mesh(hiGeo("b|" + name, () => toGeo(B, PALH, null, ["glass"])), matBody); bm.castShadow = true; body.add(bm);
+    const gm = new THREE.Mesh(hiGeo("g|" + name, () => toGeo(B, PALH, ["glass"])), matGlass); gm.renderOrder = 2; body.add(gm);
     // 車内
     const cab = new THREE.Group(); body.add(cab); ud.cab = cab;
     // v338: 車種ごとの車内（carkit.js）。無い車（バスなど）は、前からの共通の車内
@@ -1308,7 +1311,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     // 車輪
     ud.wheels = []; const frontZ = S.wheels && S.wheels.zf !== undefined ? S.wheels.zf + (S.zo || 0) : undefined, zo = 0;
     const cache = {}, matWheel = B.wheels.length ? V.makeMat({ wheelR: B.wheels[0].r }) : matBody; ud.matWheel = matWheel;
-    for(const w of B.wheels){ const key = [w.r, w.tw, w.sg, w.dual].join(); const geo = cache[key] || (cache[key] = buildWheel(w));
+    for(const w of B.wheels){ const key = [w.r, w.tw, w.sg, w.dual, w.st].join(); const geo = cache[key] || (cache[key] = { spin: hiGeo("ws|" + key, () => { const q = buildWheel(w); HI.set("wc|" + key, q.calip); return q.spin; }), calip: HI.get("wc|" + key).clone() });
       const steer = new THREE.Group(), spin = new THREE.Group(); steer.position.set(w.sg * (w.xs + 0.02 - w.tw / 2), w.r, w.z + zo);
       const wm = new THREE.Mesh(geo.spin, matWheel); wm.castShadow = true; spin.add(wm); steer.add(spin);
       const cp = new THREE.Mesh(geo.calip, matBody); steer.add(cp); g.add(steer);
