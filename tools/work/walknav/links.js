@@ -1,0 +1,4 @@
+/* のりばどうしの歩き（秒）。__lk = {i} を続けて呼ぶ。バスどうしは 330 秒まで、ほかは 620 秒まで。__half で 2 つの試験台に分ける */
+(()=>{const _=__WalkNav._,st=globalThis.__lk||(globalThis.__lk={i:0,o:{}});const L=_.SP,t0=performance.now();for(const s of L)if(!s.snaps)drive(_.spSnapSteps(s),20000);const run=g=>drive(g,20000).v;
+for(;st.i<L.length&&performance.now()-t0<90000;st.i++){if(st.i%2!==__half)continue;const s=L[st.i];if(s.ext||!s.snaps.length)continue;const T=run(_.spreadSteps(s.snaps,620)),o=[];for(const q of L){if(q===s||q.ext||!q.snaps||!q.snaps.length||Math.hypot(q.x-s.x,q.z-s.z)>900)continue;const r=_.reachOf(T,q.snaps);if(r&&r.t<=(s.kind==="bus"&&q.kind==="bus"?330:620))o.push([q.key,Math.round(r.t/2)]);}st.o[s.key]=o;}
+return JSON.stringify([st.i,L.length,Object.keys(st.o).length,Object.values(st.o).reduce((a,b)=>a+b.length,0)])})()

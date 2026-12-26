@@ -1,0 +1,2 @@
+(()=>{const r=[];const chk=(n,p)=>{let bad=0,on=0;for(let k=1;k<p.length;k++){const a=p[k-1],b=p[k],L=Math.hypot(b[0]-a[0],b[2]-a[2])||1;for(let s=0;s<L;s+=0.5){const x=a[0]+(b[0]-a[0])*s/L,z=a[2]+(b[2]-a[2])*s/L,y=a[1]+(b[1]-a[1])*s/L;const bl=Station.belt(x,z,y);if(bl){on++;if(bl[0]*(b[0]-a[0])+bl[1]*(b[2]-a[2])<0)bad++}}}if(on)r.push(n+" belt "+on+" against "+bad)};
+for(const k in ALL)chk(k,ALL[k]);return r.join("\n")||"no belts"})()
