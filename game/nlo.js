@@ -1,0 +1,2 @@
+const chk = (id, js, wait) => ({ id, wait: wait || 9000, info: "JSON.stringify([window.__jev('renderer').info.render.frame, S.clock, LITE, window.__EE, renderer.asyncSkipped])", do: js });
+module.exports = { three: "three_old.js", ls: { "okaden.v1": JSON.stringify({ set: { mode: "walk", time: "night", wclock: 72000 } }), "okaden.litelv": "2" }, q: "m=walk&dbg=1&mute=1&start=tram", w: 1000, h: 562, shots: [chk("a", "1"), chk("b", "1"), chk("c", "(()=>{const w=Chika.toW(120,-150);__Walk.x=w[0];__Walk.z=w[1];__Walk.y=4;return 1})()")] };
