@@ -21,12 +21,10 @@
 
 ## v265: Blender で作った場所（このリポジトリで作ったもの。外の素材は使っていない）
 
-`tools/blender/` の台本（chika.py・sanste.py・mall1f.py・mall4f.py と共通の bake_lib.py）が Blender 5.3（pip の bpy）で形と絵を作り、Cycles で光と影だけを 2 つ目の UV の絵（`*_lm.jpg`）に焼いて書き出したもの。文字は IPA ゴシック（IPA フォントライセンス v1.0）で描いた。店の名前は架空。
+`tools/blender/` の台本（mall1f.py・mall4f.py と共通の bake_lib.py）が Blender 5.3（pip の bpy）で形と絵を作り、Cycles で光と影だけを 2 つ目の UV の絵（`*_lm.jpg`）に焼いて書き出したもの。文字は IPA ゴシック（IPA フォントライセンス v1.0）で描いた。店の名前は架空。
 
 | ファイル | 中身 |
 | --- | --- |
-| `chika.glb`・`chika_lm.jpg`・`chika.json` | 岡山駅の地下街（試し）。通路・店 18 軒・広場・案内表示。json は当たり・出入口・歩く人の線 |
-| `sanste.glb`・`sanste_lm.jpg`・`sanste.json` | 岡山駅の中（中央改札のまわり）とさんすて岡山の通り（試し） |
 | `mall1f.glb`・`mall1f_lm.jpg`・`mall1f.json` | イオンモール岡山（試し）1 階の床・天井・壁・柱・吹き抜け。棚や看板はゲームが作る |
 | `mall4f.glb`・`mall4f_lm.jpg`・`mall4f.json` | 同じく 4 階フードコートの床・天井・壁・照明 |
 | `room_man.glb`・`room_man_lm.jpg`・`room_man.json` | マンション 1LDK の部屋（v285 で作り直し。家具・台所は ChatGPT の台本の形。tools/blender/room_ldk.py man） |
@@ -34,6 +32,8 @@
 | `room_tower.glb`・`room_tower_lm.jpg`・`room_tower.json` | タワーマンションの部屋（v285 で作り直し。床から天井までの窓。tools/blender/room_ldk.py tower） |
 | `room_k1.glb`・`room_k1_lm.jpg`・`room_k1.json` | 最初のアパートの 1K 洋室（v285 で作り直し。鉄の扉・靴箱・流しとガスコンロ・冷蔵庫と電子レンジ・浴室の折れ戸・網戸・カーテン・エアコン。tools/blender/room_k1r.py k1） |
 | `room_wa.glb`・`room_wa_lm.jpg`・`room_wa.json` | 最初の家の和室（v285 で作り直し。8 畳の畳・障子・ふすま・ちゃぶ台・布団・たんす。tools/blender/room_k1r.py wa） |
+
+駅の地下街とさんすて岡山は、v358 で街の中の本物の場所として作り直した（`data/chika/`、台本は `tools/blender/ichibangai/`）。
 
 ## v270: 部屋に置ける家具（ユーザーが渡した 573 点のうち 16 点。中身はそのままで名前だけ短く）
 
