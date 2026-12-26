@@ -21602,15 +21602,16 @@ function facadeContU(c, buf, q){
   const mod = { office: 3.6, apt: 3.6, warehouse: 6.0, temple: 3.0, house_old: 1.8, station: 6.3 }[c.mat.slice(7)] || 2.7;
   const U = new Int16Array(buf, c.uvi, c.count * 2), C = new Uint8Array(buf, c.col, c.count * 4), sc = c.scale, o = c.origin;
   const segs = new Map(), ends = new Map();
-  const kp = (x, z) => Math.round(x * 5) + "," + Math.round(z * 5);
-  for(let t = 0; t + 2 < c.count; t += 3){
-    const P = [0, 1, 2].map(k => [o[0] + q[(t + k) * 3] * sc, o[1] + q[(t + k) * 3 + 1] * sc, o[2] + q[(t + k) * 3 + 2] * sc]);
-    let ia = 0, ib = 0, d = -1; for(let i = 0; i < 3; i++) for(let j = i + 1; j < 3; j++){ const e = Math.hypot(P[i][0] - P[j][0], P[i][2] - P[j][2]); if(e > d){ d = e; ia = i; ib = j; } }
-    if(d < 0.3) continue;
-    let A = P[ia], B = P[ib]; if(A[0] > B[0] || (A[0] === B[0] && A[2] > B[2])){ const T = A; A = B; B = T; }
-    const col = C[t * 4] + "," + C[t * 4 + 1] + "," + C[t * 4 + 2], ka = kp(A[0], A[2]) + "," + col, kb = kp(B[0], B[2]) + "," + col, key = ka + "|" + kb;
-    let sg = segs.get(key); if(!sg){ sg = { ka, kb, A, B, len: d, tris: [] }; segs.set(key, sg); for(const k of [ka, kb]){ if(!ends.has(k)) ends.set(k, []); ends.get(k).push(sg); } }
-    sg.tris.push(t);
+  // v384: 面ごとの点の配列と文字の印をやめ、端の点（0.2m の丸め＋色）に番号を付けて見分ける（つなぎ方は同じ）
+  const nT = Math.floor(c.count / 3), E6 = new Float64Array(nT * 6), LN = new Float64Array(nT);
+  for(let f = 0; f < nT; f++){ const p = f * 9, x0 = o[0] + q[p] * sc, z0 = o[2] + q[p + 2] * sc, x1 = o[0] + q[p + 3] * sc, z1 = o[2] + q[p + 5] * sc, x2 = o[0] + q[p + 6] * sc, z2 = o[2] + q[p + 8] * sc;
+    let a = 0, b = 1, d = Math.hypot(x0 - x1, z0 - z1); { const e = Math.hypot(x0 - x2, z0 - z2); if(e > d){ d = e; b = 2; } } { const e = Math.hypot(x1 - x2, z1 - z2); if(e > d){ d = e; a = 1; b = 2; } }
+    LN[f] = d; if(d < 0.3) continue; const ax = a ? x1 : x0, az = a ? z1 : z0, bx = b === 1 ? x1 : x2, bz = b === 1 ? z1 : z2; if(ax > bx || (ax === bx && az > bz)){ const t = a; a = b; b = t; }
+    for(const [k, v] of [[0, a], [3, b]]){ const g = p + v * 3; E6[f * 6 + k] = o[0] + q[g] * sc; E6[f * 6 + k + 1] = o[1] + q[g + 1] * sc; E6[f * 6 + k + 2] = o[2] + q[g + 2] * sc; } }
+  const EID = vertIds(nT * 2, (i) => Math.round(E6[i * 3] * 5), (i) => { const t = (i >> 1) * 12; return C[t] * 65536 + C[t + 1] * 256 + C[t + 2]; }, (i) => Math.round(E6[i * 3 + 2] * 5));
+  for(let f = 0; f < nT; f++){ if(LN[f] < 0.3) continue; const ka = EID[f * 2], kb = EID[f * 2 + 1], key = ka * 67108864 + kb;
+    let sg = segs.get(key); if(!sg){ const k = f * 6; sg = { ka, kb, A: [E6[k], E6[k + 1], E6[k + 2]], B: [E6[k + 3], E6[k + 4], E6[k + 5]], len: LN[f], tris: [] }; segs.set(key, sg); for(const k of [ka, kb]){ if(!ends.has(k)) ends.set(k, []); ends.get(k).push(sg); } }
+    sg.tris.push(f * 3);
   }
   // 細い面（2 柱間未満）を含む連なりだけ直す
   const dirOf = (sg, fromK) => { const s = fromK === sg.ka ? sg.A : sg.B, e = fromK === sg.ka ? sg.B : sg.A; return [(e[0] - s[0]) / sg.len, (e[2] - s[2]) / sg.len]; };
@@ -21930,10 +21931,9 @@ const RoofProps = (() => {
         if(L < 1e-6 || Math.abs(ny) / L < 0.985) continue;   // 平らな面だけ
         const a = P(t), b = P(t + 1), d = P(t + 2);   // v384: 点の配列は、使う面の分だけ作る
         tris.push([a, b, d, L / 2]);
-        const tp = tris[tris.length - 1];
         for(let k = 0; k < 3; k++){ const j3 = (k + 1) % 3;
           const ki = ID[t + k], kj = ID[t + j3], ek = ki < kj ? ki * 67108864 + kj : kj * 67108864 + ki;
-          const e = edges.get(ek); if(e) e.n++; else edges.set(ek, { n: 1, a: tp[k], b: tp[j3], c: tp[(k + 2) % 3] }); }
+          const e = edges.get(ek); if(e === undefined) edges.set(ek, t + k); else if(e >= 0) edges.set(ek, -1); }   // 1 回だけ現れる辺は、その角の番号。2 回以上は -1
       }
       if(!tris.length) return null;
       const pos = new NumBuf(1024), col = new NumBuf(1024), uvs = new NumBuf(1024);
@@ -21944,11 +21944,11 @@ const RoofProps = (() => {
       // 縁（1 回だけ現れる辺）
       const bEdges = [], grid = new Map(), G = 8;
       for(const e of edges.values()){
-        if(e.n !== 1) continue; const { a, b } = e;
+        if(e < 0) continue; const e0 = e % 3, a = P(e), b = P(e - e0 + (e0 + 1) % 3), ec = P(e - e0 + (e0 + 2) % 3);
         const len = Math.hypot(b[0] - a[0], b[2] - a[2]); if(len < 0.4 || Math.abs(a[1] - b[1]) > 0.05) continue;
         const mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2, hgt = a[1] - gy(mx, mz);
         let ix = -(b[2] - a[2]) / len, iz = (b[0] - a[0]) / len;   // 内側の向き（三つ目の頂点の側）
-        if((e.c[0] - a[0]) * ix + (e.c[2] - a[2]) * iz < 0){ ix = -ix; iz = -iz; }
+        if((ec[0] - a[0]) * ix + (ec[2] - a[2]) * iz < 0){ ix = -ix; iz = -iz; }
         bEdges.push({ a, b, ix, iz, len, hgt });
         const gx0 = Math.floor(Math.min(a[0], b[0]) / G), gx1 = Math.floor(Math.max(a[0], b[0]) / G), gz0 = Math.floor(Math.min(a[2], b[2]) / G), gz1 = Math.floor(Math.max(a[2], b[2]) / G);
         for(let gx = gx0; gx <= gx1; gx++) for(let gz = gz0; gz <= gz1; gz++){ const k = gx + "," + gz; (grid.get(k) || grid.set(k, []).get(k)).push(bEdges.length - 1); }
@@ -24030,7 +24030,7 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
 const CutFix = { n: 0,
   index(chunks, bufs, file){ const G = this.indexG(chunks, bufs, file); for(;;){ const r = G.next(); if(r.done) return r.value; } },
   *indexG(chunks, bufs, file){
-    const T = []; const B = 4, map = new Map(); let ny = 0;
+    const T = new NumBuf(4096), B = 4, map = new Map(); let ny = 0;
     for(const r of chunks){ if(r.file !== file || r.layer !== "road" || !bufs[r.file]) continue;
       const q = new Int16Array(bufs[r.file], r.pos, r.count * 3), o = r.origin, sc = r.scale;
       for(let t = 0; t + 8 < r.count * 3; t += 9){ if(++ny % 1024 === 0) yield;
@@ -24045,7 +24045,7 @@ const CutFix = { n: 0,
       const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if(Math.abs(d) < 1e-4) continue; const k = T.length; T.push(ax, ay + 0.03, az, bx, by + 0.03, bz, cx, cy + 0.03, cz, d);
       const i0 = Math.floor(Math.min(ax, bx, cx) / B), i1 = Math.floor(Math.max(ax, bx, cx) / B), j0 = Math.floor(Math.min(az, bz, cz) / B), j1 = Math.floor(Math.max(az, bz, cz) / B);
       for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const key = i * 65536 + j; let a = map.get(key); if(!a) map.set(key, a = []); a.push(k); } }
-    return { T, map, B };
+    return { T: T.arr().slice(), map, B };
   },
   // (x,z) の路面のうち、y より下 4m 以内で一番高いもの（無ければ NaN）
   below(ix, x, y, z){
@@ -25845,9 +25845,9 @@ function buildPowerWires(pos){
   // v302: 電線 1 本（電柱から電柱まで 6 つの線分 = 36 個の数）を分けずに同じ組へ入れる（端の電柱が無い線を、1 本まるごと消せるように）
   const SPAN = pos.length % 36 === 0 ? 36 : 6;
   for(let i=0;i<pos.length;i+=SPAN){ const mx=(pos[i]+pos[i+SPAN-3])/2, mz=(pos[i+2]+pos[i+SPAN-1])/2, k=Math.floor(mx/T)+","+Math.floor(mz/T);
-    let a=groups.get(k); if(!a){ a=[]; groups.set(k,a); } for(let j=0;j<SPAN;j++) a.push(pos[i+j]); }
+    let a=groups.get(k); if(!a){ a=new NumBuf(144); groups.set(k,a); } for(let j=0;j<SPAN;j+=3) a.p3(pos[i+j],pos[i+j+1],pos[i+j+2]); }
   const all=new THREE.Group(); all.name="pwires"; world.add(all); all.okaStop=true;   // v364: 電線の区画（約 2,300 個、ほとんどは遠くて見えない）は動かない。位置の計算を毎コマしない
-  for(const [k,a] of groups){ const [ix,iz]=k.split(",").map(Number); const g=new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(a),3));
+  for(const [k,a] of groups){ const [ix,iz]=k.split(",").map(Number); const g=new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(a.arr()),3));
     const l=new THREE.LineSegments(g, m); l.name="pwires"; l.visible=false; all.add(l); if(RailEnv.ready) RailEnv.now(l); PWIRES.push({x0:ix*T, z0:iz*T, size:T, obj:l, span:SPAN, gen:-1}); }
 }
 function buildWires(lines){
