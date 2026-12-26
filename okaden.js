@@ -9952,7 +9952,7 @@ unlink(line); A.stat.alt=(A.stat.alt||0)+1; return true; }
   // 先頭が渡り口を過ぎても、車体が通り切るまでは待つ
   function tramSoon(p){ for(const l of services){ if(l.kind!=="tram"||l.done||!l.pose||Math.abs(l.pose.y-p.y)>3) continue; const D=Math.hypot(l.pose.x-p.x,l.pose.z-p.z), len=l.model&&l.model.userData&&l.model.userData.len||18;
     if(D<len+8) for(let s=0;s<=len+2;s+=1.5){ const q=pathPt(l.path,Math.max(0,l.travel-s)); if(Math.abs(q.x-p.x)<3.5&&Math.abs(q.z-p.z)<3.5) return true; }
-    if(l.v<=1&&(l.dwell>7||now()-(l._still?.[1]??now())>100)) continue; /* 線路がふさがって動けない電車を、いつまでも待たない（信号 1 回分は待つ） */ const far=l.v>1?l.v*11+6:16; if(Math.hypot(l.pose.x-p.x,l.pose.z-p.z)>far+30) continue; for(let s=0;s<=far&&l.travel+s<l.path.len;s+=2){ const q=pathPt(l.path,l.travel+s); if(Math.abs(q.x-p.x)<3.5&&Math.abs(q.z-p.z)<3.5) return true; } } return false; }
+    if(l.v<=1&&(l.dwell>7||now()-(l._still?.[1]??now())>100)) continue; if(l.v<=1&&(l.signals||[]).some(g=>{ const d=(g.stop??g.s)-l.travel; return g.g!=null&&d>-1.5&&d<6&&phaseState(g.g,g.ph,S.t)===2&&phaseState(g.g,g.ph,S.t+9)===2; })) continue; /* v367: 停止線の赤で止まっていて、9 秒先も赤の電車は来ない（交差点の中でバスが待ち続け、車も路面電車も止まっていた） */ /* 線路がふさがって動けない電車を、いつまでも待たない（信号 1 回分は待つ） */ const far=l.v>1?l.v*11+6:16; if(Math.hypot(l.pose.x-p.x,l.pose.z-p.z)>far+30) continue; for(let s=0;s<=far&&l.travel+s<l.path.len;s+=2){ const q=pathPt(l.path,l.travel+s); if(Math.abs(q.x-p.x)<3.5&&Math.abs(q.z-p.z)<3.5) return true; } } return false; }
   function dwell(line,stop){ const t=now(), T=line.bw.T, k=stop.k, i=line.bw.i; A.log.push([i,k,Math.round(t),T.arr[k],T.dep[k]]); if(A.log.length>400) A.log.splice(0,200); line.late=Math.max(0,wrap(t-T.arr[k]));
     if(k===line.bw.n-1){ const nx=A.st.link.get(i); return A.st.hold.get(i)||22; } const d=wrap(T.dep[k]-t);
     // 時刻表に大きな余りがある区間（天満屋の手前・駅前の手前）は、着きすぎないように前の停留所で待つ
@@ -25233,10 +25233,12 @@ const Traffic = (()=>{
       R.push({i:o.from,X}); } return g.bs=R; }
   const KR={s:3,l:2,r:1,u:0};
   // 2 本の線のどちらが優先か。+1: 相手 o が優先, −1: 自分 g が優先, 0: 先に着いた方
+  // 停止線を越えてすぐの、信号の無い短い車線（交差点の中）: 入って来る車線が全部同じ信号なら、その信号の車として順番を決める（青で入った直進が、中で対向の右折に道をゆずり続けていた）
+  function esig(a){ if(a.sig || !a.lane) return a.sig; if(a.es===undefined || !a.esOk){ a.esOk=!!_nodeConns; a.es=null; if(a.P.len<25 && (a.prev||[]).length){ const F=a.prev.map(p=>segs[segs[p].from]&&segs[segs[p].from].sig); if(F.every(q=>q && q.g===(F[0]||{}).g && q.ph===F[0].ph)) a.es=F[0]; } } return a.es; }
   function yields(g,o){ if(o.lane) return 1;
-    const a=segs[g.from], b=segs[o.from];
-    if(a.sig && b.sig && a.sig.g===b.sig.g){ const d=(KR[o.kind]||0)-(KR[g.kind]||0); return d>0?1:d<0?-1:0; }   // 同じ信号で同時に青: 直進 > 左折 > 右折
-    if(!a.sig!==!b.sig) return b.sig?1:-1;
+    const a=segs[g.from], b=segs[o.from], sa=esig(a), sb=esig(b);
+    if(sa && sb && sa.g===sb.g){ const d=(KR[o.kind]||0)-(KR[g.kind]||0); return d>0?1:d<0?-1:0; }   // 同じ信号で同時に青: 直進 > 左折 > 右折
+    if(!sa!==!sb) return sb?1:-1;
     if(g.mg!==o.mg && g.next[0]===o.next[0]) return g.mg?1:-1;        // 本線へ合流する車がゆずる
     const ia=a.imp||1, ib=b.imp||1; if(ib>ia*1.2) return 1; if(ia>ib*1.2) return -1;
     const d=(KR[o.kind]||0)-(KR[g.kind]||0); return d>0?1:d<0?-1:0; }
@@ -25518,7 +25520,7 @@ const Traffic = (()=>{
          車が 8 秒以上止まっていたら、車がその人を気にせず（ゆっくり）抜ける */
       if(c.gsrc===4 && c.v<0.1 && (c.stopT||0)>6 && !c.ign && prevB && prevB.type){ c.blockedBy=prevB; crossLock(c,simT); c.blockedBy=null; }
       // v367: 線路を渡る途中で、電車（または曲がってくる時刻表のバス）と車が互いに待って動けない時は、車が少し下がって先に通す
-      if(c.gsrc===6 && c.v<0.1 && (c.stopT||0)>4 && !c.bk && !seg.lane && (seg.trkP || prevB===SVC) && prevB && !prevB.type && !prevB.ped && prevB!==Trams.PLAYER && (prevB.v||0)<0.3 && canBack(c,2.5,prevB===SVC)) c.bk={o:prevB,D:Math.min(6,c.s-hl-0.3),T:0,tr:true};
+      if(c.gsrc===6 && c.v<0.1 && (c.stopT||0)>4 && !c.bk && !seg.lane && (seg.trkP || prevB===SVC) && prevB && !prevB.type && !prevB.ped && prevB!==Trams.PLAYER && (prevB.v||0)<0.3 && canBack(c,2,true)) c.bk={o:prevB,D:Math.min(6,c.s-hl-0.3),T:0,tr:true};
       if(prevB && prevB.ped && c.v<0.3 && (c.stopT||0)>8 && (prevB.carWait||0)>0.5 && !c.ign){ c.ign=prevB; c.ignT=simT; }
       if(prevB && prevB.ped && c.v<0.1 && (c.stopT||0)>6 && !(prevB.v>0.1)) prevB.shoo=1;
       const latN=(c.lat||0)+(c.dlat||0); let vS=-1;   // vS: 前にいる時刻表のバスが、同じ向きへ走る速さ
@@ -25578,7 +25580,7 @@ const Traffic = (()=>{
       // 進める
       const room=gsrc===0?Infinity:Math.max(0,gap-(gsrc===3?1.0:0.42));
       if(c.bk){ const b=c.bk, o=b.o; b.T+=dt; if(b.tr ? b.T>12 : !o.type || b.T>20 || Math.hypot(o.x-c.x,o.z-c.z)>15 || (o.x-c.x)*c.dx+(o.z-c.z)*c.dz<-c.type.l/2) c.bk=null;
-        else { c.v=0; if(b.D>0 && canBack(c,0.3,o===SVC)){ const q=Math.min(b.D,1.2*dt); c.s-=q; b.D-=q; } } }   // v367: 細い道で向かい合って動けない時は、片方が少し下がって道をあける
+        else { c.v=0; if(b.D>0 && canBack(c,0.3,o===SVC||b.tr)){ const q=Math.min(b.D,1.2*dt); c.s-=q; b.D-=q; } } }   // v367: 細い道で向かい合って動けない時は、片方が少し下がって道をあける
       const ds=Math.min(c.v*dt,room);
       if(ds<c.v*dt){ c.v=ds/Math.max(dt,1e-4); c.brake=true; }
       c.s+=ds; c.od=(c.od||0)+ds; if(c.chg){ c.chg.s+=ds; if(c.chg.s>=c.chg.L) c.chg=null; } if(c.stopRem!=null){ c.stopRem-=ds; if(c.stopRem<0.35 && c.v<0.6){ c.v=0; } }
