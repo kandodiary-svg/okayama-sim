@@ -1,3 +1,45 @@
+/* 計測専用（?perf=1）。公開しない */
+(()=>{ if(!/[?&]perf=1/.test(location.search)) return;
+const now=()=>performance.now(), P=window.__PF={t0:now(),marks:[],st:{},laf:[],prog:0,exp:[],ready:0};
+let cur="boot", last="";
+P.mark=(n)=>{ n=String(n).replace(/[0-9]+%/,"").replace(/^(3D都市モデルを読み込み中… |準備中… .*)$/,""); if(!n||n===last) return; last=n; cur=n; P.marks.push([Math.round(now()),n]); };
+const add=(b,ms,n)=>{ const s=P.st[cur]||(P.st[cur]={}); const q=s[b]||(s[b]=[0,0,0]); q[0]+=ms; q[1]++; if(n) q[2]+=n; };
+const pr=WebGL2RenderingContext.prototype; let inR=0;
+const wrap=(k,b,sz)=>{ const f=pr[k]; pr[k]=function(...a){ const t=now(); const r=f.apply(this,a); add(b,now()-t,sz?sz(a):0); return r; }; };
+const bl=a=>{ for(const x of a) if(x&&x.byteLength) return x.byteLength; return 0; };
+const im=a=>{ for(const x of a) if(x&&x.byteLength) return x.byteLength; const s=a[a.length-1]; return s&&s.width?s.width*s.height*4:0; };
+wrap("bufferData","buf",bl);wrap("bufferSubData","bufsub",bl);wrap("texImage2D","tex",im);wrap("texSubImage2D","tex",im);wrap("compressedTexImage2D","ctex",bl);wrap("generateMipmap","mip");
+wrap("linkProgram","link");wrap("compileShader","compile");wrap("getProgramInfoLog","proglog");wrap("getProgramParameter","progparam");wrap("getShaderInfoLog","shlog");wrap("getUniformLocation","uloc");wrap("getActiveUniform","auni");wrap("readPixels","readpx");wrap("getError","err");wrap("finish","finish");wrap("clientWaitSync","sync");wrap("getParameter","getparam");
+{ const f=pr.linkProgram; pr.linkProgram=function(p){ P.prog++; return f.call(this,p); }; }
+P.rend=(r)=>{ const f=r.render; r.render=function(a,b){ if(inR) return f.call(this,a,b); inR=1; const t=now(); try{ return f.call(this,a,b); } finally { inR=0; add("render",now()-t); P.fr=(P.fr||0)+(now()-t); } }; };
+const raf=window.requestAnimationFrame.bind(window); P.loopMs=[]; P.gap=[]; let lastT=0,frameCpu=0;
+window.requestAnimationFrame=(cb)=>raf((t)=>{ const s=now(); cb(t); const d=now()-s; if(cb.name==="loop"){ add("loop",d); if(P.rec){ P.loopMs.push(d); if(lastT) P.gap.push(t-lastT); lastT=t; P.rms.push(P.fr||0); } P.fr=0; } });
+try{ new PerformanceObserver(l=>{ for(const e of l.getEntries()){ if(e.duration<150) continue; const sc=(e.scripts||[]).slice().sort((a,b)=>b.duration-a.duration).slice(0,3).map(s=>[Math.round(s.duration),(s.invoker||"").slice(0,40),(s.sourceFunctionName||""),s.sourceCharPosition]); P.laf.push([Math.round(e.startTime),Math.round(e.duration),Math.round(e.renderStart?e.startTime+e.duration-e.renderStart:0),sc,P.ready?1:0]); } }).observe({type:"long-animation-frame",buffered:true}); }catch(e){}
+const TK={}; let tkF=0; window.__TK=(n,t)=>{ const d=performance.now()-t; const q=TK[n]||(TK[n]=[0,0,0]); q[0]+=d; q[1]++; if(d>q[2]) q[2]=d; };
+P.tk=async(ms=6000)=>{ for(const k in TK) delete TK[k]; let f=0,go=1; const c=()=>{ f++; if(go) raf(c); }; raf(c); await sleep(ms); go=0; return f+" frames | "+Object.entries(TK).sort((a,b)=>b[1][0]-a[1][0]).slice(0,34).map(([k,q])=>k+" "+(q[0]/f).toFixed(2)+(q[2]>40?" max"+Math.round(q[2]):"")).join(" | "); };
+const med=a=>{ a=a.slice().sort((x,y)=>x-y); return a.length?+a[a.length>>1].toFixed(1):0; };
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+P.measure=async(name,ms=4000)=>{ P.loopMs=[];P.gap=[];P.rms=[];lastT=0;P.rec=true;await sleep(ms);P.rec=false; const i=__renderer.info.render; const o={name,n:P.gap.length,gap:med(P.gap),loop:med(P.loopMs),render:med(P.rms),p90:P.gap.slice().sort((a,b)=>a-b)[Math.floor(P.gap.length*.9)]|0}; P.exp.push(o); return o; };
+// 1 コマの全部の描画の数
+P.count=async()=>{ const i=__renderer.info, a=i.autoReset; i.autoReset=false; i.reset(); await new Promise(r=>raf(()=>raf(r))); const o={calls:i.render.calls,tris:i.render.triangles,geo:i.memory.geometries,tex:i.memory.textures,prog:i.programs.length}; i.autoReset=a; i.reset(); return o; };
+P.cat=()=>{ const cam=__camera, F=new THREE.Frustum(), M=new THREE.Matrix4(); M.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);F.setFromProjectionMatrix(M); const C={};
+ const walk=(o,top)=>{ if(!o.visible) return; let n=o.name||(o.userData&&o.userData.rk)||""; const t=top||n; if((o.isMesh)&&!o.okaHide&&o.layers.test(cam.layers)&&(!o.frustumCulled||F.intersectsObject(o))){ const g=o.geometry; let k=0; if(g&&(g.index||g.attributes.position)){ k=(g.index?g.index.count:g.attributes.position.count)/3; if(g.drawRange.count!==Infinity) k=Math.min(k,g.drawRange.count/3); if(o.isInstancedMesh) k*=o.count; } const mt=Array.isArray(o.material)?o.material[0]:o.material; const key=(o.name||t||"?")+"|"+(mt.type||"").replace("Mesh","").replace("Material","")+(o.isInstancedMesh?"*":""); const c=C[key]||(C[key]=[0,0,0]); c[0]++; c[1]+=Math.round(k); if(o.castShadow) c[2]+=Math.round(k); }
+  const ch=o.okaOnly||o.children; for(const c of ch) walk(c,o===__scene?"":t); }; walk(__scene,""); return Object.entries(C).sort((a,b)=>b[1][1]-a[1][1]).slice(0,45); };
+// 本物の標本（JS Self-Profiling。_headers の Document-Policy: js-profiling が要る）
+P.pstart=()=>{ try{ P.pf=new Profiler({sampleInterval:10,maxBufferSize:60000}); return "on"; }catch(e){ return String(e); } };
+P.pstop=async(n=40)=>{ const T=await P.pf.stop(); const S={},I={}; let tot=0; const nm=(f)=>{ const q=T.frames[f]; return q.name+":"+(q.line||0); }; const sm=T.samples;
+ for(let i=0;i<sm.length;i++){ const dt=Math.min(60,(i+1<sm.length?sm[i+1].timestamp:sm[i].timestamp)-sm[i].timestamp); let k=sm[i].stackId; if(k===undefined) continue; tot+=dt; let st=T.stacks[k]; const a=nm(st.frameId); S[a]=(S[a]||0)+dt; const seen=new Set(); while(st){ const b=nm(st.frameId); if(!seen.has(b)){ seen.add(b); I[b]=(I[b]||0)+dt; } st=st.parentId===undefined?null:T.stacks[st.parentId]; } }
+ const top=(o)=>Object.entries(o).sort((x,y)=>y[1]-x[1]).slice(0,n).map(([a,v])=>a+" "+Math.round(v)).join(" | "); return {tot:Math.round(tot),n:sm.length,self:top(S),incl:top(I)}; };
+if(/[?&]pf=boot/.test(location.search)) P.pstart();
+P.report=()=>({ready:P.ready,prog:P.prog,marks:P.marks,laf:P.laf,st:Object.fromEntries(Object.entries(P.st).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).filter(([a,q])=>q[0]>20||a==="buf"||a==="tex").map(([a,q])=>[a,[Math.round(q[0]),q[1],+(q[2]/1e6).toFixed(1)]]))])),exp:P.exp});
+P.run=async()=>{ const R=__renderer, sh=R.shadowMap, G=__GFX; const out=P; P.exp=[]; await P.measure("base "+G.id); P.cnt=await P.count(); P.cats=P.cat();
+ const Post=window.__Post; const on0=G.id;
+ sh.autoUpdate=false; await sleep(400); await P.measure("shadow frozen"); sh.autoUpdate=true;
+ for(const id of ["high","std"]){ G.set(id,false); await sleep(1500); await P.measure("gfx "+id+" k="+G.k); }
+ G.set(on0,false); await sleep(800);
+ R.setPixelRatio(0.75); await sleep(800); await P.measure("pr .75"); R.setPixelRatio(G.pr()); await sleep(500);
+ const cam=__camera; P.done=true; return P.exp; };
+})();
 /* v356: 距離を求める Math.hypot を、ふつうの式（√(a²+b²)）に替える。
    元の Math.hypot は、けた落ちを避ける長い手順で、呼ぶたびに小さな入れ物を作る。街の読み込みでは 4000 万回ほど呼ばれ、その片付け（2.8GB 分）も含めて数秒かかっていた。
    この街で使う数（1mm〜数百 km）では、結果は 16 けた目が違うことがあるだけ */
@@ -11162,7 +11204,7 @@ const renderer = (() => {
   try { return new THREE.WebGLRenderer({canvas, antialias:LQ.aa, powerPreference:"high-performance", logarithmicDepthBuffer:false}); }
   catch(e){ Boot.fail("この端末・ブラウザでは 3D 表示（WebGL）を始められませんでした。ブラウザを最新にするか、「ハードウェアアクセラレーション」を有効にして、もう一度開いてください。", e, false); throw e; }
 })();
-window.__renderer = renderer;
+window.__renderer = renderer; if(window.__PF)__PF.rend(renderer);
 /* v90: 「画質: 標準」（後処理なし）で画面へ直接描くときも、明るい所が真っ白に飛ばないよう同じ肩（0.66 から上をなだらかに 0.975 まで）をかける。
    r128 は描画先がテクスチャでも toneMapping をかけるので、後処理（Post）の時は露出を負にして肩を外す（Post の合成で 1 回だけかける） */
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }",
@@ -16550,14 +16592,14 @@ const ServiceTimes = (() => {
 })();
 
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
-async function _memlog(name){ Crumb.set(name); PlayOv.end(name); ShaderWarm.kick(name); /* v234: 段ごとにシェーダーを前もって作る */ if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
+async function _memlog(name){ if(window.__PF)__PF.mark('M:'+name); Crumb.set(name); PlayOv.end(name); ShaderWarm.kick(name); /* v234: 段ごとにシェーダーを前もって作る */ if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
   window.__MEMLOG.push([name, performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : -1, window.__cdpmem ? await window.__cdpmem() : null]); }
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
   file:"data/ground_clamp_v1.json", fileSHA:"2ffb6470b113ee1578ced369276722e3a4dcdc3313ded34992229027f4ada3dd",
   /* 地面の計算に関わらない住所の印。v356: メニューが付ける印（start・cab・br など）が抜けていて、徒歩とバスでは一度も使われていなかった */
-  KEYS:["m","life","lite","lang","dbg","v","mute","start","sn","wc","fresh","cab","br","wv","west","wa","wb","wl","gfx","gfxscale"],
+  KEYS:["m","life","lite","lang","dbg","v","mute","perf","start","sn","wc","fresh","cab","br","wv","west","wa","wb","wl","gfx","gfxscale"],
   allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!GroundPrep.KEYS.includes(k))return false;return true;}catch(e){return false;}},
   async hex(b){const d=await crypto.subtle.digest("SHA-256",b);return Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,"0")).join("");},
   async fingerprint(g,buf,jrj){
@@ -16756,7 +16798,7 @@ const PlayOv = (() => {
   function run(){ if(!bar || !plan) return; const d = Math.max(0.2, PLAN[cur][1]) * 1000, k = f => "scaleX(" + Math.min(0.99, from + (to - from) * f).toFixed(4) + ")";
     try { const a = bar.animate([{ transform: k(0) }, { transform: k(0.9), offset: 0.25 }, { transform: k(0.98) }], { duration: d * 4, fill: "forwards" }); if(anim) anim.cancel(); anim = a; } catch(e){ bar.style.transform = k(0.5); } }
   // 段 id が終わった → 次の段へ
-  function end(id){ if(done || !plan) return; const i = PLAN.findIndex(q => q[0] === id); if(i < cur) return; const p = now(); for(let k = cur; k <= i; k++) sec[PLAN[k][0]] = k === cur ? (performance.now() - t0) / 1000 : 0;
+  function end(id){ if(window.__PF)__PF.mark('E:'+id); if(done || !plan) return; const i = PLAN.findIndex(q => q[0] === id); if(i < cur) return; const p = now(); for(let k = cur; k <= i; k++) sec[PLAN[k][0]] = k === cur ? (performance.now() - t0) / 1000 : 0;
     cur = Math.min(PLAN.length - 1, i + 1); t0 = performance.now(); from = Math.max(p, upto(cur)); to = Math.max(from, upto(cur + 1)); label(PLAN[cur][2]); run(); draw(); }
   function label(t){ if(t === lab || !txt) return; lab = t; txt.textContent = t; }
   function mk(){ if(el || done || PAGE !== "play") return; el = document.createElement("div"); el.id = "playload";
@@ -16764,9 +16806,9 @@ const PlayOv = (() => {
     document.body.appendChild(el); bar = el.querySelector(".pl-bar i"); txt = el.querySelector(".pl-txt"); pct = el.querySelector(".pl-pct"); to = upto(1); label(PLAN[0][2]); run(); draw();
     const iv = setInterval(() => { if(done) clearInterval(iv); else draw(); }, 250); }
   // f を渡すのは、段の表を使わない画面（広域の徒歩など）だけ
-  function set(t, f){ mk(); if(!el) return; if(t) label(t); if(f === undefined){ draw(); return; }
+  function set(t, f){ if(window.__PF)__PF.mark(t); mk(); if(!el) return; if(t) label(t); if(f === undefined){ draw(); return; }
     plan = false; if(anim){ anim.cancel(); anim = null; } f = Math.max(0, Math.min(1, f)); bar.style.transform = "scaleX(" + f.toFixed(4) + ")"; pct.textContent = Math.round(f * 100) + "%"; }
-  function hide(){ if(!done && plan && el){ sec[PLAN[cur][0]] = (performance.now() - t0) / 1000; console.log("boot seconds", JSON.stringify(sec));
+  function hide(){ if(window.__PF&&!__PF.ready){__PF.ready=Math.round(performance.now());__PF.mark('PLAY');} if(!done && plan && el){ sec[PLAN[cur][0]] = (performance.now() - t0) / 1000; console.log("boot seconds", JSON.stringify(sec));
       if(!document.hidden && cur === PLAN.length - 1) try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.entries(sec).map(([k, v]) => [k, Math.max(0.05, +v.toFixed(2))])))); } catch(e){} }
     done = true; if(el){ el.remove(); el = null; } }   // 始めた後のタイルの読み込み（progress）で出し直さない
   return { mk, set, end, hide, get sec(){ return sec; } };
@@ -36247,18 +36289,18 @@ const JRWestStock=(()=>{
 
 const _cen=new THREE.Vector3();
 function simTraffic(dt){
-  MWT.update(dt); Obs.clear(); Trams.registerAll(); Traffic.register(); Peds.register(); JR.register(); MWT.register();
+  {const t_=performance.now();MWT.update(dt);__TK('MWT.update',t_);} Obs.clear(); {const t_=performance.now();Trams.registerAll();__TK('Trams.registerAll',t_);} Traffic.register(); {const t_=performance.now();Peds.register();__TK('Peds.register',t_);} JR.register(); {const t_=performance.now();MWT.register();__TK('MWT.register',t_);}
   PLAYER_POS.on=false;
-  if(Walk.active){ Walk.register(); const p=Walk.position; _cen.set(p.x,0,p.z); }
-  else if((S.mode==="car"||S.mode==="bus") && Car.C.active){ const C=Car.C, fx=Math.sin(C.yaw), fz=Math.cos(C.yaw), bl=Car.P.len; Obs.addBody(C.x+fx*bl/2, C.z+fz*bl/2, fx, fz, bl, Car.P.wid/2+0.1, PCAR, C.h); _cen.set(C.x,0,C.z);
+  if(Walk.active){ {const t_=performance.now();Walk.register();__TK('Walk.register',t_);} const p=Walk.position; _cen.set(p.x,0,p.z); }
+  else if((S.mode==="car"||S.mode==="bus") && Car.C.active){ const C=Car.C, fx=Math.sin(C.yaw), fz=Math.cos(C.yaw), bl=Car.P.len; {const t_=performance.now();Obs.addBody(C.x+fx*bl/2, C.z+fz*bl/2, fx, fz, bl, Car.P.wid/2+0.1, PCAR, C.h);__TK('Obs.addBody',t_);} _cen.set(C.x,0,C.z);
     PLAYER_POS.on=true; PLAYER_POS.x=C.x; PLAYER_POS.z=C.z; PLAYER_POS.y=C.h; PLAYER_POS.r=Car.P.wid/2; PLAYER_POS.pts.length=0;
     for(let u=-bl/2; u<=bl/2+0.01; u+=Math.max(1.5, bl/6)) PLAYER_POS.pts.push([C.x+fx*u, C.z+fz*u]); }
-  else if(S.track){ const len=VEH().len, jr=VEH().jr; for(let s=S.pos-1.3; s>S.pos-len; s-=2.6){ if(jr && JR.playerEl(s)) continue; const p=pointAt(s); Obs.add(p.x,p.z,1.25,Trams.PLAYER,p.y); } _cen.copy(pointAt(S.pos));
-    if(jr && S.running && S.speed>10){ const v=S.speed/3.6, reach=Math.min(300,3*v+30); for(let d=8; d<=reach; d+=10){ if(JR.playerEl(S.pos+d)) continue; const p=pointAt(S.pos+d); Obs.add(p.x,p.z,3.0,Trams.PLAYER,p.y); } } }
+  else if(S.track){ const len=VEH().len, jr=VEH().jr; for(let s=S.pos-1.3; s>S.pos-len; s-=2.6){ if(jr && JR.playerEl(s)) continue; const p=pointAt(s); {const t_=performance.now();Obs.add(p.x,p.z,1.25,Trams.PLAYER,p.y);__TK('Obs.add',t_);} } _cen.copy(pointAt(S.pos));
+    if(jr && S.running && S.speed>10){ const v=S.speed/3.6, reach=Math.min(300,3*v+30); for(let d=8; d<=reach; d+=10){ if(JR.playerEl(S.pos+d)) continue; const p=pointAt(S.pos+d); {const t_=performance.now();Obs.add(p.x,p.z,3.0,Trams.PLAYER,p.y);__TK('Obs.add',t_);} } } }
   if(S.mode==="heli" && Heli.H.active){ const f=Heli.focus({x:0,z:0}); _cen.set(f.x, 0, f.z); }
   else if(!Walk.active && S.mode!=="car" && S.mode!=="bus" && !S.running) _cen.copy(camera.position);
   const t = S.t;
-  Trams.update(dt, t); Traffic.update(dt, t, _cen); Peds.update(dt, t, _cen); JR.update(dt, t, Walk.active);   // v74: 徒歩でも新幹線・津山線・吉備線は走る（山陽本線・宇野線は乗れる列車を徒歩側で走らせる）
+  {const t_=performance.now();Trams.update(dt, t);__TK('Trams.update',t_);} Traffic.update(dt, t, _cen); {const t_=performance.now();Peds.update(dt, t, _cen);__TK('Peds.update',t_);} JR.update(dt, t, Walk.active);   // v74: 徒歩でも新幹線・津山線・吉備線は走る（山陽本線・宇野線は乗れる列車を徒歩側で走らせる）
 }
 window.__simTraffic=(dt)=>{ S.t+=dt; simTraffic(dt); }; window.__pp=pathPt;   // 試験用
 /* ---------------- サイドミラー・ルームミラー（v15: 車・バスの運転席視点） ----------------
@@ -42799,19 +42841,19 @@ const Walk=(()=>{
     if(!W.active) return;
     if(!(sdt>0)) sdt=dt;
     hudT-=dt; toastT-=dt; W.clock=(W.clock||0)+sdt;
-    syncWalkRails();
+    {const t_=performance.now();syncWalkRails();__TK('syncWalkRails',t_);}
     if(wideSession){
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
-    }else { jwUpdate(sdt); if(BW) BW.tick(sdt); }
-    { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW?services.slice():services) service(l,h); }
-    trainDetail();
-    if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
-      const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
-    emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）
-      const T=Math.min(Math.max(dt,sdt),0.2), n=Math.max(1,Math.ceil(T/0.05-1e-6)); for(let k=0;k<n;k++) movement(T/n); }
-    updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt,sdt); stationPA(dt);
+    }else { {const t_=performance.now();jwUpdate(sdt);__TK('jwUpdate',t_);} if(BW) {const t_=performance.now();BW.tick(sdt);__TK('BW.tick',t_);} }
+    { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW?services.slice():services) {const t_=performance.now();service(l,h);__TK('service',t_);} }
+    {const t_=performance.now();trainDetail();__TK('trainDetail',t_);}
+    if(W.drive){ {const t_=performance.now();WalkGait.reset(W.gait);__TK('WalkGait.reset',t_);}  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
+      const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; {const t_=performance.now();emUpdate();__TK('emUpdate',t_);} drawPeople(); {const t_=performance.now();stationCrowd(dt);__TK('stationCrowd',t_);} stationPA(dt); return; }
+    {const t_=performance.now();emUpdate();__TK('emUpdate',t_);} taxiTick(dt); if(wideSession?.lift) {const t_=performance.now();liftTick(dt);__TK('liftTick',t_);} else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）
+      const T=Math.min(Math.max(dt,sdt),0.2), n=Math.max(1,Math.ceil(T/0.05-1e-6)); for(let k=0;k<n;k++) {const t_=performance.now();movement(T/n);__TK('movement',t_);} }
+    {const t_=performance.now();updateCam(dt);__TK('updateCam',t_);} drawPeople(); {const t_=performance.now();stationCrowd(dt);__TK('stationCrowd',t_);} refresh(false); {const t_=performance.now();sounds(dt,sdt);__TK('sounds',t_);} stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
-    if(wideSession){ WestWalk.tick(p); wideLinkCheck(); } else Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
+    if(wideSession){ {const t_=performance.now();WestWalk.tick(p);__TK('WestWalk.tick',t_);} wideLinkCheck(); } else {const t_=performance.now();Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");__TK('Loc.update',t_);}
   }
   function register(){
     if(!W.active) return;
@@ -43411,55 +43453,55 @@ let bootDrawT = 0;
 function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000)) return false; bootDrawT = performance.now(); return true; }
 function loop(now){
   if(walkBooting||earlyBootBusy||railBusy){last=now;requestAnimationFrame(loop);return;}
-  if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Post.render(scene,camera); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
+  if(Pause.on || Pause.held){ last=now; if(Pause.on) {const t_=performance.now();Pad.poll(0, true);__TK('Pad.poll',t_);} if(Pause.frameDue(now) || DRAW.gate){ {const t_=performance.now();Snow.frame(0, Env.head);__TK('Snow.frame',t_);} if(ShaderWarm.ready()) {const t_=performance.now();Post.render(scene,camera);__TK('Post.render',t_);} if(Cab.active){ renderer.autoClear=false; {const t_=performance.now();Cab.render(renderer);__TK('Cab.render',t_);} renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   /* 点検: 車とヘリも入れる。描画が 1 秒 8 コマほどの端末では 0.05 秒で切り詰めていたため、車・ヘリの動きと時計が実際の半分以下の速さになっていた（夕方の空から 8.6 コマで、時計が 10 秒に 4 秒） */
   const driving=S.mode==="bus" || S.mode==="car" || (S.mode==="tram" && S.running) || (S.mode==="heli" && Heli.H.active);
   // 描画が遅れても物理の刻みを維持する。長いタブ中断からの復帰で一度に進めない。
   const dt=Math.min(driving ? 0.20 : 0.05, elapsed);
-  Pad.poll(dt);
-  if(Trams.ready && (PAGE!=="play" || window.__playReady || DRAW.gate)) simTraffic(Math.min(dt,0.075));   // v356: 読み込みの間は動かさない
-  Stream.tick(); HiStream.tick(); ShopFronts.tick(); WallDetail.tick(); MarkAdd.tick(); Env.tick(dt); HumanKit.tick(dt);
-  updateSun(); if(S._waterTex){ S._waterTex.offset.x=(S.t*0.012)%1; S._waterTex.offset.y=(S.t*0.007)%1; }
+  {const t_=performance.now();Pad.poll(dt);__TK('Pad.poll',t_);}
+  if(Trams.ready && (PAGE!=="play" || window.__playReady || DRAW.gate)) {const t_=performance.now();simTraffic(Math.min(dt,0.075));__TK('simTraffic',t_);}   // v356: 読み込みの間は動かさない
+  {const t_=performance.now();Stream.tick();__TK('Stream.tick',t_);} HiStream.tick(); {const t_=performance.now();ShopFronts.tick();__TK('ShopFronts.tick',t_);} WallDetail.tick(); {const t_=performance.now();MarkAdd.tick();__TK('MarkAdd.tick',t_);} Env.tick(dt); {const t_=performance.now();HumanKit.tick(dt);__TK('HumanKit.tick',t_);}
+  {const t_=performance.now();updateSun();__TK('updateSun',t_);} if(S._waterTex){ S._waterTex.offset.x=(S.t*0.012)%1; S._waterTex.offset.y=(S.t*0.007)%1; }
   if(S.mode==="car"||S.mode==="bus"){ const lifeDrv=Walk.active;   // v273: 「岡山で生活」で自分の車を運転中（時計と運行は徒歩の側で進める）
-    if(!lifeDrv) S.t+=dt; advanceDriving(Car.tick,dt); Stuck.tick(dt); if(S.car) S.car.visible=false; Car.updateCam(dt); CarIn.tick(Car.rig(),Car.obj); Car.hud();
-    if(S.mode==="bus"){ Bus.tick(dt, S.t); S.clock=Bus.bd.clk; const L=Loc.update(dt, Car.C.x, Car.C.z, (Bus.data&&Bus.data.short)||"西大寺線"); if(L && L.v) Bus.setLimit(L.v); }
-    else { if(!lifeDrv) S.clock+=dt; Loc.update(dt, Car.C.x, Car.C.z, ""); }
-    Snd.carSound(Car.C); }
-  if(S.mode!=="car" && S.mode!=="bus") Snd.carSound(Car.C);   // 他のモードでは車・バスの音を止めておく
+    if(!lifeDrv) S.t+=dt; advanceDriving(Car.tick,dt); {const t_=performance.now();Stuck.tick(dt);__TK('Stuck.tick',t_);} if(S.car) S.car.visible=false; {const t_=performance.now();Car.updateCam(dt);__TK('Car.updateCam',t_);} CarIn.tick(Car.rig(),Car.obj); {const t_=performance.now();Car.hud();__TK('Car.hud',t_);}
+    if(S.mode==="bus"){ {const t_=performance.now();Bus.tick(dt, S.t);__TK('Bus.tick',t_);} S.clock=Bus.bd.clk; const L=Loc.update(dt, Car.C.x, Car.C.z, (Bus.data&&Bus.data.short)||"西大寺線"); if(L && L.v) {const t_=performance.now();Bus.setLimit(L.v);__TK('Bus.setLimit',t_);} }
+    else { if(!lifeDrv) S.clock+=dt; {const t_=performance.now();Loc.update(dt, Car.C.x, Car.C.z, "");__TK('Loc.update',t_);} }
+    {const t_=performance.now();Snd.carSound(Car.C);__TK('Snd.carSound',t_);} }
+  if(S.mode!=="car" && S.mode!=="bus") {const t_=performance.now();Snd.carSound(Car.C);__TK('Snd.carSound',t_);}   // 他のモードでは車・バスの音を止めておく
   { const carM = S.mode==="car" || S.mode==="bus";   // v41.14: 雨音（走っているときだけ。運転席・運転台の中では小さく）
     const live = Walk.active || (carM ? Car.C.active : S.mode==="heli" ? Heli.H.active : S.running);
     const inCab = carM ? Car.C.view==="driver" : (S.mode==="tram" && S.view==="cab");
-    Snd.rainSound(dt, !!(Env.st.rain && live), S.mode==="heli" ? "heli" : inCab ? "cab" : "out"); }
-  Stamps.tick(Math.min(0.5, elapsed));   // v41.15: 岡山めぐり（v97: 実際に過ぎた時間で。遅い端末では「9 秒待つ」が 30 秒以上になっていた）
-  if(S.mode!=="heli") Snd.heliSound(Heli.H);
-  Snd.audioSpace(); Snd.ambience(dt);
+    {const t_=performance.now();Snd.rainSound(dt, !!(Env.st.rain && live), S.mode==="heli" ? "heli" : inCab ? "cab" : "out");__TK('Snd.rainSound',t_);} }
+  {const t_=performance.now();Stamps.tick(Math.min(0.5, elapsed));__TK('Stamps.tick',t_);}   // v41.15: 岡山めぐり（v97: 実際に過ぎた時間で。遅い端末では「9 秒待つ」が 30 秒以上になっていた）
+  if(S.mode!=="heli") {const t_=performance.now();Snd.heliSound(Heli.H);__TK('Snd.heliSound',t_);}
+  {const t_=performance.now();Snd.audioSpace();__TK('Snd.audioSpace',t_);} Snd.ambience(dt);
   /* v93: 徒歩では、時計と電車・バスの運行は実際に過ぎた時間で進める（描画が遅い端末で 1 コマ 0.05 秒に切り詰めていたため、
      時刻表の「あと 3 分」が実際には 6〜10 分かかり、電車・バスが来ないように感じられた）。運行は 0.05 秒ずつに分けて進める */
-  if(Walk.active){ const wdt=Math.min(0.5, elapsed); S.t+=wdt; S.clock+=wdt; Walk.tick(dt, wdt); if(Life.on) Life.tick(wdt); WalkNav.tick(dt, wdt); }   // v253: 「岡山で生活」
+  if(Walk.active){ const wdt=Math.min(0.5, elapsed); S.t+=wdt; S.clock+=wdt; {const t_=performance.now();Walk.tick(dt, wdt);__TK('Walk.tick',t_);} if(Life.on) {const t_=performance.now();Life.tick(wdt);__TK('Life.tick',t_);} WalkNav.tick(dt, wdt); }   // v253: 「岡山で生活」
   else if(S.mode==="car"||S.mode==="bus"){}
-  else if(S.mode==="heli"){ S.t+=dt; S.clock+=dt; advanceDriving(Heli.tick,dt); if(S.car) S.car.visible=false; Heli.updateCam(dt); Heli.hud(); Loc.update(dt, Heli.H.x, Heli.H.z, ""); Snd.heliSound(Heli.H); }
-  else if(S.running){ advanceDriving(tick,dt); if(S.track){ const p=pointAt(S.pos); Loc.update(dt, p.x, p.z, S.route && S.route.name ? S.route.name.replace(/（.*$/,"") : ""); } } else { S.t+=dt; if(S.track && $("menu").style.display!=="none"){ S.pos=S.cum[0]+40+((S.t*5)%Math.max(1,S.endArc-120)); } }
-  Quest.tick(dt); Rules.tick(dt); Taxi.tick(dt); Nav.tick(dt);
-  NaviMap.update(dt);
-  lampT+=dt; if(lampT>0.25){ lampT=0; updateLamps(S.t); }
-  if(S.mode!=="car" && S.mode!=="bus" && S.mode!=="heli" && !Walk.active) updateCamera(dt); else setRChase(false);
+  else if(S.mode==="heli"){ S.t+=dt; S.clock+=dt; advanceDriving(Heli.tick,dt); if(S.car) S.car.visible=false; {const t_=performance.now();Heli.updateCam(dt);__TK('Heli.updateCam',t_);} Heli.hud(); {const t_=performance.now();Loc.update(dt, Heli.H.x, Heli.H.z, "");__TK('Loc.update',t_);} Snd.heliSound(Heli.H); }
+  else if(S.running){ advanceDriving(tick,dt); if(S.track){ const p=pointAt(S.pos); {const t_=performance.now();Loc.update(dt, p.x, p.z, S.route && S.route.name ? S.route.name.replace(/（.*$/,"") : "");__TK('Loc.update',t_);} } } else { S.t+=dt; if(S.track && $("menu").style.display!=="none"){ S.pos=S.cum[0]+40+((S.t*5)%Math.max(1,S.endArc-120)); } }
+  {const t_=performance.now();Quest.tick(dt);__TK('Quest.tick',t_);} Rules.tick(dt); {const t_=performance.now();Taxi.tick(dt);__TK('Taxi.tick',t_);} Nav.tick(dt);
+  {const t_=performance.now();NaviMap.update(dt);__TK('NaviMap.update',t_);}
+  lampT+=dt; if(lampT>0.25){ lampT=0; {const t_=performance.now();updateLamps(S.t);__TK('updateLamps',t_);} }
+  if(S.mode!=="car" && S.mode!=="bus" && S.mode!=="heli" && !Walk.active) {const t_=performance.now();updateCamera(dt);__TK('updateCamera',t_);} else setRChase(false);
   { const hk = S.mode==="heli" && Heli.H.active ? Heli.fogK : 1;   // v17: 高い所では霧・描画距離を遠く
     scene.fog.near = FOG_BASE.near*hk; scene.fog.far = FOG_BASE.far*hk; const cf = hk>1 ? 14000 : LITE ? LQ.camF : 3500; if(camera.far!==cf){ camera.far=cf; camera.updateProjectionMatrix(); } }   // v209: スマホは霧の少し先までしか描かない（その先の形は GPU に送らない）
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
-  FgProps.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
-  RailEnv.tick();   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
-  MemTrim.tick(performance.now()); CvFree.tick(performance.now()); TexPack.tick(); ModelKit.tick(dt, camera); Batch.tick(); InstNear.tick(camera);   // v337
-  Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
-  GFX.frame(now, !!window.__playReady);
+  {const t_=performance.now();FgProps.tick(camera.position);__TK('FgProps.tick',t_);} FgStreet.tick(camera.position); {const t_=performance.now();ShrineKit.tick(camera.position);__TK('ShrineKit.tick',t_);} TownKit.tick(camera.position); {const t_=performance.now();PoleLamps.update();__TK('PoleLamps.update',t_);} ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  {const t_=performance.now();RailEnv.tick();__TK('RailEnv.tick',t_);}   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
+  {const t_=performance.now();MemTrim.tick(performance.now());__TK('MemTrim.tick',t_);} CvFree.tick(performance.now()); {const t_=performance.now();TexPack.tick();__TK('TexPack.tick',t_);} ModelKit.tick(dt, camera); {const t_=performance.now();Batch.tick();__TK('Batch.tick',t_);} InstNear.tick(camera);   // v337
+  {const t_=performance.now();Snow.frame(dt, Env.head);__TK('Snow.frame',t_);}   // v177: 雪（真上からの高さ・車線の地図、降る雪）
+  {const t_=performance.now();GFX.frame(now, !!window.__playReady);__TK('GFX.frame',t_);}
   if(!bootDraw(now)){ requestAnimationFrame(loop); return; }   // v337
-  if(ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
-  if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
+  if(ShaderWarm.ready()) {const t_=performance.now();Post.render(scene,camera);__TK('Post.render',t_);}   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
+  if(S.mode==="car"||S.mode==="bus") {const t_=performance.now();Mirrors.render(renderer, scene);__TK('Mirrors.render',t_);}
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
-  if(Cab.active){ Mirrors.renderTram(renderer, scene); Cab.update(dt,S); renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; }
-  layoutHud(); Clock.render(); if(S.mode==="bus" && Bus.active) Cab.updateStaff(); TT.tick(dt); TTFind.tick(Math.max(dt,elapsed||0));
+  if(Cab.active){ {const t_=performance.now();Mirrors.renderTram(renderer, scene);__TK('Mirrors.renderTram',t_);} Cab.update(dt,S); renderer.autoClear=false; {const t_=performance.now();Cab.render(renderer);__TK('Cab.render',t_);} renderer.autoClear=true; }
+  {const t_=performance.now();layoutHud();__TK('layoutHud',t_);} Clock.render(); if(S.mode==="bus" && Bus.active) {const t_=performance.now();Cab.updateStaff();__TK('Cab.updateStaff',t_);} TT.tick(dt); {const t_=performance.now();TTFind.tick(Math.max(dt,elapsed||0));__TK('TTFind.tick',t_);}
   requestAnimationFrame(loop);
 }
 /* ---------------- v79: スマートフォン対応（画面の並べ方・タッチ操作） ----------------
