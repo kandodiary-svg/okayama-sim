@@ -7,8 +7,10 @@ def ev(p):
     d=np.r_[0,np.cumsum(np.hypot(*np.diff(p[:,[0,2]],axis=0).T))]; m=max(3,int(d[-1]/.5)+1); s=np.linspace(0,d[-1],m); q=np.stack([np.interp(s,d,p[:,k]) for k in range(3)],1); t=np.gradient(q[:,[0,2]],axis=0); t/=np.hypot(*t.T)[:,None]+1e-9
     b=np.stack([bits(q[:,0]-t[:,1]*w,q[:,2]+t[:,0]*w) for w in(-.9,-.45,0,.45,.9)],1); return q,((b&7)==0).any(1),((b&5)>0).any(1)
 ms0=ms1=pv0=pv1=0; n=0; seen=set(); ad=0; ch=0
-for a,b in zip(E0,E1):
-    if a["p"].shape==b["p"].shape and np.abs(a["p"]-b["p"]).max()<.03 or len(b["p"])<2: continue
+import itertools
+n0,n1=len(A['lanes']),len(B['lanes']); P0=E0[:n0]+E0[n0:]; assert n0==n1
+for a,b in itertools.zip_longest(E0,E1,fillvalue=dict(p=np.array([[-4000.,0,-4600],[-4000.,0,-4600]]))):
+    if b.get('na') or a["p"].shape==b["p"].shape and np.abs(a["p"]-b["p"]).max()<.03 or len(b["p"])<2: continue
     ch+=1; _,m0,v0=ev(a["p"]); q,m1,v1=ev(b["p"]); ms0+=m0.sum(); ms1+=m1.sum(); pv0+=v0.sum(); pv1+=v1.sum()
     k=np.r_[0,m1.astype(int),0]; st=np.nonzero(np.diff(k)==1)[0]; en=np.nonzero(np.diff(k)==-1)[0]
     for i,j in zip(st,en):

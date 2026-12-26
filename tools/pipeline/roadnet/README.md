@@ -80,3 +80,11 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
 - (1378,-548) の信号のずれ 101: 13800 の左折が先の 51m を埋めて、35517 の直進が青で進めなかった所
 - rn/fillgap.py: 動かした線の下で路面が欠けた所に帯を足す（roadfix）
 - この後: busall.sh → nav_road.py → gen_ground_clamp.cjs → 停留所（tools/pipeline/bus_gtfs/stopfit.js の順、stoproad.js・stopveg.js まで）→ 徒歩ナビの bs・sp・ln
+
+## v383 の後の仕上げ（final42.sh の後に、この順）
+1. rn/joinshort.py: 交差点の中の短い車線をまとめて 1 本の線にする（まとめた車線は `na:1` で残し、番号は変えない）。まとめた線の `k`（l・r・s）は、元の線から付け直す
+2. rn/dub.py → rn/wapply.py: きつい曲がりを、円弧と直線で引き直す（停止線を下げる量は stop.json へ）→ rn/stopmove.py・rn/zebstop.py: 描いた停止線を合わせる
+3. rn/lsm.py（ふらつきをならす）、rn/yfix.py（立体交差の下の路面を平らに・床版を薄く）、rn/opengap.py（途中で切れていた大通りをつなぐ）、rn/apart.py（重なって並ぶ車線を離す）
+4. rn/unsw.py → rn/wapply.py → rn/revsw.py: 曲がる前に反対側へふくらむ線を直す。rn/hairna.py: 曲がれない折り返しを、街の車だけ通さない
+5. rn/relines.py・rn/relines2.py: 車線を動かした所の白線を引き直す。rn/ext2.py: 街の端の手前で切れていた大通りを、道の絵の端まで延ばす（車線が 6 本増える）
+6. rn/fillgap.py → rn/rexp.py（見て待つ組 `x`・大型の `bs` を今の線から計算し直す）→ rn/tight.py → rn/marksnap.py（路面の下に隠れた白線・浮いた白線を、路面の上へ）
