@@ -93,18 +93,18 @@ LmKit.def("harenowa", { make(K){
   const N = K.near, bx = { c: "#6a625d", k: "rib", pitch: 0.9, fill: 0.72 }, bk = { c: "#2c2b2b", k: "rib", pitch: 0.3, fill: 0.6 }, T = { par: 0.7, pc: "#5d5651", top: "#8a8782", tk: "conc" }, gl = (h, l) => ({ c: "#cfd3d3", k: "metal", fh: h, nf: 1, bay: 2.1, m: 0.05, wy: [0.35, h - 0.3], dep: 0.08, tint: "clear", fr: "silver", mu: 0, use: "lobby", lit: l || 0.9 });
   // 大劇場の箱（北へ少しずつ低い）と中劇場の箱
   const S = (x0, z0, x1, z1, h) => { K.prism(K.rect(x0, z0, x1, z1), 9.6, h, { side: bx, ...T, nob: 1 }); if(N) for(let x = x0; x <= x1 + 0.1; x += 3.1) for(const z of [z0 - 0.12, z1 + 0.12]) K.box(x, 9.6, z, 0.22, h - 8.9, 0.24, "#7b736d", { k: "metal" }); if(N) for(let z = z0; z <= z1 + 0.1; z += 3.1) for(const x of [x0 - 0.12, x1 + 0.12]) K.box(x, 9.6, z, 0.24, h - 8.9, 0.22, "#7b736d", { k: "metal" }); };
-  S(-42.6, 24, -3, 47, 31.4); S(-42.6, 8, -3, 24, 29.6); S(-42.6, -8, -3, 8, 26); S(12, 25, 44, 42, 28.6); S(12, 9, 44, 25, 27); S(14, 2, 42, 9, 23);
+  S(-42.6, 24, -3, 47, 31.4); S(-42.6, 8, -3, 24, 29.6); S(-42.6, -4.6, -3, 8, 26); S(12, 25, 44, 42, 28.6); S(12, 9, 44, 25, 27); S(14, 2, 42, 9, 23);
   // 2 階のガラスの帯（南・西・東）と、その上の西の帯
-  K.prism(K.rect(-46.8, -8, 46, 53.5), 4.9, 9.7, { side: i => i === 2 ? { c: "#54504c", k: "metal" } : gl(4.8), par: 0.35, pc: "#d6d8d7", top: "#b9b8b2", tk: "conc", under: "#d8d6cf" });
+  K.prism(K.rect(-46.8, -4.6, 46, 53.5), 4.9, 9.7, { side: i => i === 2 ? { c: "#54504c", k: "metal" } : gl(4.8), par: 0.35, pc: "#d6d8d7", top: "#b9b8b2", tk: "conc", under: "#d8d6cf" });
   K.prism(K.rect(-46.6, -26, -40, 30), 9.7, 14.3, { side: i => i === 3 || i === 0 ? gl(4.6) : { c: "#54504c", k: "metal" }, par: 0.3, pc: "#d6d8d7", top: "#b9b8b2", tk: "conc", nob: 1 }); K.box(-45, 14.4, 27, 9, 0.35, 8, "#d6d8d7", { k: "metal", s: "" });
   if(N) for(let x = -45; x < 45; x += 4.2) for(const o of [0, 0.6, 1.2]) K.box(x + o, 5.3, 52.2, 0.45, 4, 0.25, "#b99a5a", { k: "rib" });   // カーテン
   // 1 階（奥に下がった黒い壁）、玄関、植え込み
-  K.prism(K.rect(-43, -8, 42, 48.5), 0, 4.9, { side: i => i === 3 ? [[0, 4.9, { ...bk, fh: 4.9, nf: 1, n: 7, m: [1, 1], ww: 7, wy: [0.1, 4.2], dep: 0.4, tint: "clear", fr: "black", mu: 5, use: "lobby", lit: 1, skip: k => k < 3 }]] : bk, top: null });
+  K.prism(K.rect(-43, -4.6, 42, 48.5), 0, 4.9, { side: i => i === 3 ? [[0, 4.9, { ...bk, fh: 4.9, nf: 1, n: 7, m: [1, 1], ww: 7, wy: [0.1, 4.2], dep: 0.4, tint: "clear", fr: "black", mu: 5, use: "lobby", lit: 1, skip: k => k < 3 }]] : bk, top: null });
   K.prism(K.rect(-46, 45.5, -40, 52.8), 0, 4.9, { side: { ...gl(4.9), c: "#3a3b3b" }, top: null }); for(const [a, b] of [[-36, -8], [6, 36]]){ K.box((a + b) / 2, 0, 54.5, b - a, 1.3, 1.6, "#3b3a38", { k: "metal" }); for(let x = a + 0.7; x < b; x += N ? 1.1 : 4) K.box(x, 1.2, 54.5, N ? 0.95 : 3.8, 0.7, 1.4, "#55713f", { k: "leaf", s: "" }); }
   K.sign("岡山芸術創造劇場", -36.5, 10.9, 53.55, 17, 1.7, 0, { fg: "#f4f5f4", big: 1 }); K.sign("ハレノワ", -46.05, 3.4, 49, 4.5, 0.8, 270, { fg: "#f0f0ee" });
   // マンション棟（21 階）と間の棟
   const bal = { c: "#b9b2a6", k: "tile", fh: 3.35, nf: 21, bay: 6, m: 0.6, ww: 4.4, wy: [0.15, 2.3], dep: 0.2, tint: "dark", fr: "silver", mu: 2, use: "home", lit: 0.6, bal: { d: 1.7, h: 1.1, c: "#cdd3d3", k: "glass", tint: "frost", t: 0.3, sc: "#e2e0d9", full: 1, sep: 1 } };
-  K.prism(K.rect(-41, -26, -3, -8), 0, 19.6, { side: { c: "#8b857c", k: "panel", pw: 1.8, ph: 1.2 }, ...T }); K.prism(K.rect(-39.8, -48, -4, -27), 5, 77.6, { side: i => i === 0 || i === 3 ? [[5, 77.6, bal]] : { ...bal, bal: null, bay: 5, ww: 1.8, wy: [0.9, 2.2] }, par: 1, pc: "#d9d6cf", top: "#a8a59d", tk: "conc" }); K.prism(K.rect(-32, -46, -10, -31), 77.6, 83, { side: { c: "#d9d6cf", k: "louver" }, top: "#b4b1a9" }); K.prism(K.rect(-45, -57, -3, -26), 0, 5, { side: { c: "#6b655e", k: "panel" }, top: "#a8a59d", tk: "conc" });
+  K.prism(K.rect(-41, -26, -3, -4.7), 0, 19.6, { side: { c: "#8b857c", k: "panel", pw: 1.8, ph: 1.2 }, ...T }); K.prism(K.rect(-39.8, -48, -4, -27), 5, 77.6, { side: i => i === 0 || i === 3 ? [[5, 77.6, bal]] : { ...bal, bal: null, bay: 5, ww: 1.8, wy: [0.9, 2.2] }, par: 1, pc: "#d9d6cf", top: "#a8a59d", tk: "conc" }); K.prism(K.rect(-32, -46, -10, -31), 77.6, 83, { side: { c: "#d9d6cf", k: "louver" }, top: "#b4b1a9" }); K.prism(K.rect(-45, -57, -3, -26), 0, 5, { side: { c: "#6b655e", k: "panel" }, top: "#a8a59d", tk: "conc" });
 } });
 /* 岡山市立オリエント美術館（1979 年、岡田新一）: 明るい砂色の溝のあるタイル、段々に重なる箱、黒い金属の帯。東に階段とガラスの玄関。西と北の面は (推定) */
 LmKit.def("orient", { make(K){
@@ -255,7 +255,9 @@ LmKit.def("saisei2", { make(K){
   K.sign("岡山済生会外来センター病院", 10, 55.2, -9.0, 26, 2.3, 180, { fg: "#2f6b4a", big: 1 }); K.sign("岡山済生会外来センター病院", 31.5, 50.6, 1, 15, 1.5, 90, { fg: "#2f6b4a", big: 1 });
   // 名前の柱（北東の角）
   K.box(27.4, 0, -25.4, 2.2, 9, 0.8, "#e9ebe6", { k: "metal" }); for(const a of [0, 180]) K.sign("岡山済生会外来センター病院", 27.4, 5, -25.4 + (a ? -0.42 : 0.42), 1.5, 7.4, a, { fg: "#2f6b4a", v: 1 });
-  K.prism(K.rect(27.3, 11.2, 30.8, 31), 0, 4.6, { side: w, ...T }); K.prism(K.rect(10, 10.6, 27.3, 14.6), 0, 4.6, { side: { ...w, fh: 4.6, nf: 1, bay: 3.4, m: 0.6, wy: [0.2, 3.6], dep: 0.2, tint: "clear", fr: "silver", mu: 0, use: "lobby", lit: 0.9 }, ...T });
+  // 南東のかぎ形の屋根つき通路（柱と屋根だけ。下を車道が通る）
+  for(const [a, b, d, e] of [[27.3, 11.2, 31.2, 31], [10, 10.6, 27.3, 13.6]]) K.prism(K.rect(a, b, d, e), 4.3, 4.75, { side: { c: "#dcdcd6", k: "metal" }, top: "#d9d9d3", under: "#e6e6e1" });
+  for(const [x, z] of [[27.6, 11.9], [30.8, 11.9], [27.6, 18.6], [30.8, 18.6], [27.6, 24.6], [30.8, 24.6], [27.6, 30.6], [30.8, 30.6], [11, 12.4], [16, 12.4], [21.5, 12.4]]) K.box(x, 0, z, 0.24, 4.35, 0.24, "#cfcfca", { k: "metal" });
   K.plant([[-20, 2, 14, 9, 3.4], [6, 1, 12, 9, 3.2]], 49); for(const x of [16, 23]) K.box(x, 57.5, 1, 4, 2.6, 5, "#a39d90", { k: "louver" });
 } });
 /* 岡山ドーム（北長瀬、2003 年）: 白い膜の屋根が北へ丸く閉じ、南の正面だけ大きな弓形に開く。膜は骨に沿って縦に波打つ。外形と高さは航空写真と街のデータ、正面の中の形は (推定) */
