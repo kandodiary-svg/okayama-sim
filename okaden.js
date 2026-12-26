@@ -24498,14 +24498,15 @@ const Traffic = (()=>{
   // v41.9: 車の形は vehicles.js（曲面の車体・ホイール・灯火・ナンバー。遠い車は軽い形）。ブレーキランプは車体の尾灯が光る
   const LOD_NEAR = 60;
   function buildMeshes(){
-    meshes={}; const mat=Veh.makeMat({wheels:true});
+    meshes={}; const mat=Veh.makeMat({wheels:true}); let still=null;
     for(const T of TYPES) for(const lod of [0,1]){
       const g=Veh.ai(T.name, lod); g.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(MAXN),1)); T.ax=g.userData.axle;
       if(lod===1){ const a=new THREE.InstancedBufferAttribute(new Float32Array(MAXN*4),4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aMv", a); }   // v353: 車輪の回転・前輪の切れ角・車体の傾き（VehMove）
+      else { if(!still){ const A=new Float32Array(MAXN*4); for(let i=3;i<A.length;i+=4) A[i]=1; still=new THREE.InstancedBufferAttribute(A,4); } g.setAttribute("aWh", still); g.setAttribute("aMv", still); }   // 遠い形は車輪が動かない: 「動かない」の値を必ず渡す
       const m=new THREE.InstancedMesh(g, mat, MAXN); m.setColorAt(0, new THREE.Color(1,1,1)); m.count=0; m.frustumCulled=false; m.castShadow=true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); meshes[T.name+lod]=m;
       if(InstNear.on && lod===1){ const n=meshes[T.name+0], c=new THREE.InstancedMesh(g, InstNear.shadowMat(mat.side), 1); n.castShadow=false; c.instanceMatrix=n.instanceMatrix; c.okaShadowOnly=true; c.castShadow=true; c.frustumCulled=false; c.name="okaCarShadow"; c.userData.dyn=true;   // v337
         Object.defineProperty(c,"count",{get:()=>n.count,set(){}}); Object.defineProperty(c,"visible",{get:()=>n.visible,set(){}}); scene.add(c); }
-      if(T.bus && lod===1){ const dg=new THREE.BufferGeometry(); { const o=busDecalGeo(); for(const k in o.attributes) dg.setAttribute(k,o.attributes[k]); dg.setIndex(o.index); dg.setAttribute("aMv",g.attributes.aMv); }   /* v353: 車体の傾きを文字にも同じだけ */ const d=new THREE.InstancedMesh(dg, busDecalMat(T.name), MAXN); d.count=0; d.frustumCulled=false; d.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(d); m.userData.decal=d; } }      // v94c: バスの文字
+      if(T.bus && lod===1){ const dg=new THREE.BufferGeometry(); { const o=busDecalGeo(); for(const k in o.attributes) dg.setAttribute(k,o.attributes[k]); dg.setIndex(o.index); dg.setAttribute("aMv",g.attributes.aMv); }   /* v353: 車体の傾きを文字にも同じだけ */ const d=new THREE.InstancedMesh(dg, busDecalMat(T.name,true), MAXN); d.count=0; d.frustumCulled=false; d.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(d); m.userData.decal=d; } }      // v94c: バスの文字
   }
   function init(data){
     D=data; NL=D.lanes.length; segs=[];
@@ -25375,16 +25376,17 @@ function busDecalGeo(){
   const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(P,3)); g.setAttribute("normal",new THREE.Float32BufferAttribute(N,3)); g.setAttribute("uv",new THREE.Float32BufferAttribute(U,2)); g.setIndex(I);
   return BUS_DECAL_GEO=g;
 }
-function busDecalMat(t){
-  const op=BUS_AI_OP[t]||"ryobi"; if(BUS_DECAL_MAT[op]) return BUS_DECAL_MAT[op];
+// tilt: 走るバス（形に aMv がある物）だけ true。aMv の無い形に傾ける材質を使うと、前に描いた物の値が残っていて板が遠くへ飛ぶ
+function busDecalMat(t,tilt){
+  const op=BUS_AI_OP[t]||"ryobi", mk=op+(tilt?"+t":""); if(BUS_DECAL_MAT[mk]) return BUS_DECAL_MAT[mk];
   const O=BUS_OPS[op], D=BUS_AI_DEST[op];
-  const tex=halfTex(canvasTex(512,256,(c,w,h)=>{ c.clearRect(0,0,w,h);
+  const o0=BUS_DECAL_MAT[tilt?op:op+"+t"], tex=o0?o0.userData.tex0:halfTex(canvasTex(512,256,(c,w,h)=>{ c.clearRect(0,0,w,h);
     exteriorPanel(c,0,0,w,64,"#0b0f10"); exteriorLettering(c,D[0],62,33,40,"#ffc860"); exteriorLettering(c,D[1],300,33,46,"#ffc040",360);
     exteriorLettering(c,O.name,256,96,56,O.txt);
     exteriorLettering(c,O.en,256,160,48,"#e9eff5");
     exteriorPanel(c,0,192,256,64,"#0b0f10"); exteriorLettering(c,D[0]+" "+D[1],128,225,30,"#ffa940",236); }));
   tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
-  const mt=BUS_DECAL_MAT[op]=new THREE.MeshLambertMaterial({map:tex, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:0.35, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2});
+  const mt=BUS_DECAL_MAT[mk]=new THREE.MeshLambertMaterial({map:tex, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:0.35, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2}); Object.defineProperty(mt.userData,"tex0",{value:tex,enumerable:false}); if(!tilt) return mt;
   // v353: 車体がばねの上で傾く分（aMv の z = 横、w − 1 = 前後）を、文字の板にも同じだけ掛ける（掛けないと、ブレーキの時に行先が車体の中へ隠れる。車体は veh_base.js の begin_vertex）
   mt.onBeforeCompile=(sh)=>{ sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nattribute vec4 aMv;").replace("#include <begin_vertex>","#include <begin_vertex>\n{ float pt = aMv.w - 1.0, yh = transformed.y - 0.45; transformed += vec3(-aMv.z * yh, aMv.z * transformed.x + pt * transformed.z, -pt * yh); }"); };
   mt.customProgramCacheKey=()=>"busDecalTilt"; return mt;

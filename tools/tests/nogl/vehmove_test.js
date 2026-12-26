@@ -16,5 +16,8 @@ const path = require("path"), out = s => process.stdout.write(s + "\n");
     const r = ev(`(()=>{const A=__A,g=A.gap.sort((a,b)=>a-b);return {d:A.d,slip:A.s/A.d,spin:A.sp/A.n,st:A.st,up:A.up,gap:g[Math.floor(g.length*.95)],n:g.length};})()`);
     out(nm + "（" + Math.round(r.d) + "m 走行）"); ck("後ろの車輪の横すべり（1m あたり、上限 0.006）", r.slip < 0.006, r.slip.toFixed(4)); ck("動いている車のうち車輪が回っている割合", r.spin > 0.995, r.spin.toFixed(3));
     ck("車輪と道の面のすき間（95%、上限 3cm）", r.gap < 0.03 && r.n > 20, (r.gap * 100).toFixed(1) + "cm"); if(nm === "柳川") ck("曲がる時の前輪の切れ角（最大、5 度以上）", r.st > 0.09, (r.st * 57.3).toFixed(0) + "度"); ck("バスの加速（上限 1.35 m/s²）", r.up <= 1.36, r.up.toFixed(2)); }
+  // 傾き・車輪の材質を使う形には、その値（aMv・aWh）が必ずある（無いと、前に描いた物の値が残っていて形が飛ぶ）
+  const at = ev(`(()=>{ let n=0,bad=[]; scene.traverse(m=>{ if(!m.isMesh) return; for(const t of [].concat(m.material)){ if(!t) continue; const A=m.geometry.attributes, w=!!(t.defines&&"WHEELS" in t.defines), d=/busDecalTilt/.test(t.customProgramCacheKey?String(t.customProgramCacheKey()):""); if(!w&&!d) continue; n++; if(!A.aMv||w&&!A.aWh) bad.push(m.name||m.parent&&m.parent.name||"?"); } }); return {n,bad}; })()`);
+  ck("車輪・傾きの値がそろっている", at.n > 20 && !at.bad.length, at.n + " 個のうち、無い物 " + at.bad.length);
   out(ng ? ng + " 件が不合格" : "すべて合格"); process.exit(ng ? 1 : 0);
 })().catch(e => { out("FATAL " + e.stack); process.exit(1); });
