@@ -127,7 +127,9 @@ const StaKit = (() => {
   /* v307: 空の見える割合（skyAt）を頂点ごとに全部の屋根で調べていた（岡山駅では 1 回で 1 分以上止まっていた）。
      屋根ごとに「この範囲の外なら必ず飛ばす」範囲（地図の上の四角）を先に求め、32m の升目に入れておく。頂点ではその升目の屋根だけを、元の順番のまま調べる。
      飛ばす屋根は元の式でも必ず飛ばされる物だけなので、結果は今までと同じ。屋根が高さで傾いて置かれている時は今まで通り全部を調べる */
-  const SKY_LP = new THREE.Vector3(), SKY_C = 32;
+  /* v350: 下の計算（SkyCore）は外の物を使わない。同じ文字列を裏側（Worker）にも渡して、画面を止めずに同じ値を求める */
+  const SkyCore = function(){
+  const SKY_C = 32;
   function skyPrep(K){
     const R = K.roofs, n = R.length; if(K._skyN === n) return K._sky;
     const cells = new Map(); let all = false;
@@ -148,28 +150,78 @@ const StaKit = (() => {
   const SKY_MM = 65535, SKY_F = new Float64Array(1), SKY_U = new Uint32Array(SKY_F.buffer);
   function SKY_HI(v){ SKY_F[0] = v; return SKY_U[0] ^ SKY_U[1]; }
   const SKY_NONE = [];
+  function skyCand(K, x, z){ const cells = skyPrep(K); if(!cells) return K.roofs; return cells.get(Math.floor(x / SKY_C) * 1000003 + Math.floor(z / SKY_C)) || SKY_NONE; }
+  function skyAt(K, x, y, z, ny){ let occ = 0;
+        // v307: 同じ点（箱の角は 3 面 × 2 枚の三角で何度も出る）は、前に求めた値をそのまま使う。値は点の位置と屋根だけで決まる
+        skyPrep(K); const C = K._skyMemo, hh = ((Math.imul(SKY_HI(x), 73856093) ^ Math.imul(SKY_HI(y), 19349663) ^ Math.imul(SKY_HI(z), 83492791)) >>> 0) & SKY_MM;
+        if(C.k[hh] && C.x[hh] === x && C.y[hh] === y && C.z[hh] === z) occ = C.o[hh];
+        else { const RL = skyCand(K, x, z);
+        for(const r of RL){ let px = x, py = y, pz = z; if(r.inv){ const e = r.inv.elements, w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]); px = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; py = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; pz = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w; }
+          if(Math.abs(px - (r.x0 + r.x1) / 2) > (r.x1 - r.x0) / 2 + 40 || Math.abs(pz - (r.z0 + r.z1) / 2) > (r.z1 - r.z0) / 2 + 40) continue;
+          const h = r.y - py; if(h < 0.02) continue;
+          const f = (a, b) => { const A = a / h, B = b / h, sa = Math.sqrt(1 + A * A), sb = Math.sqrt(1 + B * B); return (A / sa * Math.atan(B / sa) + B / sb * Math.atan(A / sb)) / (2 * Math.PI); };
+          const F = f(r.x1 - px, r.z1 - pz) - f(r.x0 - px, r.z1 - pz) - f(r.x1 - px, r.z0 - pz) + f(r.x0 - px, r.z0 - pz);
+          occ += Math.max(0, F); if(occ >= 1) break; }   // v307: 足す値は 0 以上なので、1 を超えたら後の屋根を見ても結果（下で 1 に切る）は同じ
+        occ = Math.min(1, occ); C.k[hh] = 1; C.x[hh] = x; C.y[hh] = y; C.z[hh] = z; C.o[hh] = occ; }
+        // 横・下向きの面は、屋根より地面・まわりを見ている分だけ陰りを弱く
+        const k = 0.55 + 0.45 * Math.abs(ny);
+        return Math.max(0.04, 1 - occ * k * 1.08); }
+  /* 頂点の並び i0〜i1 をまとめて求める（sq: その刻みごとに同じ値を使う） */
+  function range(K, P, N, i0, i1, sq){ const o = new Float32Array(i1 - i0), sc = sq ? new Map() : null;
+    for(let i = i0; i < i1; i++){ const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ny = N[i * 3 + 1];
+      if(sc){ const key = Math.round(x / sq) + "," + Math.round(z / sq) + "," + Math.round(y * 2) + (ny > 0.5 ? "u" : "s"); let v = sc.get(key); if(v === undefined){ v = skyAt(K, x, y, z, ny); sc.set(key, v); } o[i - i0] = v; }
+      else o[i - i0] = skyAt(K, x, y, z, ny); }
+    return o; }
+  return { skyAt, range };
+  };
+  const Sky = SkyCore();
   /* v312: 空の見える割合を後で求める仕組み。deferSky(fn) の中で作った Kit の分を SKY_JOBS に積み、skyStep(ms) で ms ずつ求める。全部終わったら true */
   let SKY_DEFER = false; const SKY_JOBS = [];
   function deferSky(fn){ SKY_DEFER = true; try { return fn(); } finally { SKY_DEFER = false; } }
   /* v351: 岡山駅の陰りの値を先に計算したファイル（data/station_sky.bin。tools/work/prep/run.sh で作る）。
-     形（頂点の位置・向き）と屋根の並びから作った印が同じ時だけ使う。形が変わって印が合わない時は、今まで通りここで計算する。値は 255 段に丸めてある */
+     形（頂点の位置・向き）と屋根の並びから作った印が同じ時だけ使う。形が変わって印が合わない時は、今まで通りここで計算する。値は 255 段に丸めてある。印が合わない分だけ、下の裏側（Worker）か skyStep で求める */
   let SKY_BAKE = null; const SKY_LOG = { hit: 0, miss: 0, dump: null };
   function skyKey(j){ let a = 0x811c9dc5 | 0, b = 0x1b873593 | 0; const mix = (u) => { for(let i = 0; i < u.length; i++){ a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b ^ u[i], 0x5bd1e995); a ^= a >>> 15; b = (b << 13) | (b >>> 19); } };
     const w = (f) => new Uint32Array(f.buffer, f.byteOffset, f.length), R = []; for(const r of j.K.roofs) R.push(r.x0, r.x1, r.z0, r.z1, r.y, ...(r.inv ? r.inv.elements : [0]));
     mix(w(Float32Array.from(R))); mix(w(j.P)); mix(w(j.N)); return (a >>> 0).toString(36) + "-" + (b >>> 0).toString(36) + "-" + j.n + "-" + (j.sq || 0); }
   // buf: [見出しの長さ(4)] [見出し JSON: {印: 始まりの位置}] [値 0〜255 …]
   function skyBake(buf){ const n = new DataView(buf).getUint32(0, true), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); SKY_BAKE = { ix, v: new Uint8Array(buf, 4 + n) }; }
+  /* 積んだ仕事を、先に計算した値で済ませる（済んだ分は SKY_JOBS から外す）。合わない分は裏側へ送る */
+  function skyTake(ms){ if(!(SKY_BAKE || SKY_LOG.dump)) return true; const t0 = performance.now();
+    for(let q = 0; q < SKY_JOBS.length; q++){ const j = SKY_JOBS[q]; if(j.key || j.away || j.i) continue; if(performance.now() - t0 > ms) return false;
+      j.key = skyKey(j); const o = SKY_BAKE && !SKY_LOG.dump ? SKY_BAKE.ix[j.key] : undefined;
+      if(o !== undefined && o + j.n <= SKY_BAKE.v.length){ const v = SKY_BAKE.v, SK = j.SK; for(let i = 0; i < j.n; i++) SK[i] = v[o + i] / 255; SKY_LOG.hit++; const a = j.g && j.g.getAttribute("aSky"); if(a) a.needsUpdate = true; SKY_JOBS.splice(q--, 1); }
+      else { SKY_LOG.miss++; if(!SKY_LOG.dump) swSend(j); } }
+    return true; }
+  /* v350: 積んだ仕事を裏側（Worker、1〜3 個）で求める。屋根の数が後で変わった・裏側が使えない・失敗した時は、今まで通り skyStep が求める */
+  const SW = { on: !/[?&]skyworker=0/.test(location.search) && typeof Worker === "function" && (navigator.hardwareConcurrency || 1) >= 4, list: [], next: 0, id: 0, wait: new Map(), url: null, n: 0 };
+  function swStop(bad){ if(bad){ SW.on = false; for(const j of SKY_JOBS) if(j.left) j.left = 0; } for(const w of SW.list) w.terminate(); SW.list = []; SW.wait.clear(); if(SW.url){ URL.revokeObjectURL(SW.url); SW.url = null; } }
+  function swSend(j){
+    if(!SW.on || j.n < 1) return;
+    try {
+      if(!SW.list.length){ SW.url = URL.createObjectURL(new Blob(["const S=(" + SkyCore.toString() + ")(),R=new Map();onmessage=e=>{const d=e.data;if(d.roofs)R.set(d.rk,{roofs:d.roofs});const o=S.range(R.get(d.rk),d.P,d.N,0,d.N.length/3,d.sq);postMessage({id:d.id,o},[o.buffer]);};"], { type: "text/javascript" }));
+        for(let i = Math.min(3, (navigator.hardwareConcurrency || 4) - 2); i > 0; i--){ const w = new Worker(SW.url); w.rk = new Map(); w.onerror = (e) => { console.warn("sky worker", e.message); swStop(true); };
+          w.onmessage = (e) => { const q = SW.wait.get(e.data.id); if(!q) return; SW.wait.delete(e.data.id); if(!q.j.away) return; q.j.SK.set(e.data.o, q.i0); q.j.left--; if(SKY_JOBS.every(j => j.away && !j.left)) skyStep(0); }; SW.list.push(w); } }
+      const step = j.sq ? j.n : 24000; j.rn = j.K.roofs.length; j.left = 0; SW.n++;
+      for(let i0 = 0; i0 < j.n; i0 += step){ const i1 = Math.min(j.n, i0 + step), w = SW.list[SW.next++ % SW.list.length], P = j.P.slice(i0 * 3, i1 * 3), N = j.N.slice(i0 * 3, i1 * 3), id = ++SW.id, m = { id, P, N, sq: j.sq || 0 };
+        let r = w.rk.get(j.K); if(!r || r.n !== j.rn){ r = { n: j.rn, k: id }; w.rk.set(j.K, r); m.roofs = j.K.roofs.map(q => ({ x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1, y: q.y, inv: q.inv ? { elements: Array.from(q.inv.elements) } : null })); }
+        m.rk = r.k; j.left++; SW.wait.set(id, { j, i0 }); w.postMessage(m, [P.buffer, N.buffer]); }
+      j.away = true;
+    } catch(e){ console.warn("sky worker", e); swStop(true); } }
+  const skyAway = () => SW.on && SKY_JOBS.length > 0 && SKY_JOBS.every(j => j.away);
   function skyStep(ms){ const t0 = performance.now();
-    while(SKY_JOBS.length){ const j = SKY_JOBS[0], K = j.K, P = j.P, N = j.N, SK = j.SK, sc = j.sc, sq = j.sq;
-      if(!j.i && !j.key && (SKY_BAKE || SKY_LOG.dump)){ j.key = skyKey(j); const o = SKY_BAKE ? SKY_BAKE.ix[j.key] : undefined;
-        if(o !== undefined && o + j.n <= SKY_BAKE.v.length){ const v = SKY_BAKE.v; for(let i = 0; i < j.n; i++) SK[i] = v[o + i] / 255; j.i = j.n; SKY_LOG.hit++; } else SKY_LOG.miss++; }
+    if(!skyTake(ms)) return false;
+    while(SKY_JOBS.length){ const j = SKY_JOBS[0];
+      if(SW.on && j.away && j.K.roofs.length === j.rn){ if(j.left) return false; const a = j.g && j.g.getAttribute("aSky"); if(a) a.needsUpdate = true; SKY_JOBS.shift(); continue; }
+      if(j.away){ j.away = false; j.i = 0; }   // 裏側の分は使わない
+      const K = j.K, P = j.P, N = j.N, SK = j.SK, sc = j.sc, sq = j.sq;
       for(; j.i < j.n; j.i++){ if((j.i & 127) === 0 && performance.now() - t0 > ms) return false;
         const i = j.i, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ny = N[i * 3 + 1];
         if(sc){ const key = Math.round(x / sq) + "," + Math.round(z / sq) + "," + Math.round(y * 2) + (ny > 0.5 ? "u" : "s"); let v = sc.get(key); if(v === undefined){ v = K.skyAt(x, y, z, ny); sc.set(key, v); } SK[i] = v; }
         else SK[i] = K.skyAt(x, y, z, ny); }
       const a = j.g && j.g.getAttribute("aSky"); if(a) a.needsUpdate = true; if(SKY_LOG.dump) SKY_LOG.dump(j); SKY_JOBS.shift(); if(performance.now() - t0 > ms && SKY_JOBS.length) return false; }
+    if(SW.list.length) swStop(false);
     return true; }
-  function skyCand(K, x, z){ const cells = skyPrep(K); if(!cells) return K.roofs; return cells.get(Math.floor(x / SKY_C) * 1000003 + Math.floor(z / SKY_C)) || SKY_NONE; }
   function Kit(){
     const parts = new Map();
     const root = { M: new THREE.Matrix4(), K: null };
@@ -187,21 +239,7 @@ const StaKit = (() => {
       geo(F, mat, g, x = 0, y = 0, z = 0, ry = 0, sx = 1, sy = 1, sz = 1){ _e.set(0, ry, 0); _q.setFromEuler(_e); K.put(mat, g, new THREE.Matrix4().compose(_p.set(x, y, z), _q, _s.set(sx, sy, sz)), F); },
       block(F, x, z, w, d){ const p = new THREE.Vector3(x, 0, z).applyMatrix4((F || root).M); const ax = new THREE.Vector3(1, 0, 0).transformDirection((F || root).M); K.blocks.push({ x: p.x, z: p.z, ax: ax.x, az: ax.z, w: w / 2, d: d / 2 }); },
       // 空の見える割合（屋根: {x0,x1,z0,z1,y} キットの座標）
-      skyAt(x, y, z, ny){ let occ = 0;
-        // v307: 同じ点（箱の角は 3 面 × 2 枚の三角で何度も出る）は、前に求めた値をそのまま使う。値は点の位置と屋根だけで決まる
-        skyPrep(K); const C = K._skyMemo, hh = ((Math.imul(SKY_HI(x), 73856093) ^ Math.imul(SKY_HI(y), 19349663) ^ Math.imul(SKY_HI(z), 83492791)) >>> 0) & SKY_MM;
-        if(C.k[hh] && C.x[hh] === x && C.y[hh] === y && C.z[hh] === z) occ = C.o[hh];
-        else { const lp = SKY_LP, RL = skyCand(K, x, z);
-        for(const r of RL){ let px = x, py = y, pz = z; if(r.inv){ lp.set(x, y, z).applyMatrix4(r.inv); px = lp.x; py = lp.y; pz = lp.z; }
-          if(Math.abs(px - (r.x0 + r.x1) / 2) > (r.x1 - r.x0) / 2 + 40 || Math.abs(pz - (r.z0 + r.z1) / 2) > (r.z1 - r.z0) / 2 + 40) continue;
-          const h = r.y - py; if(h < 0.02) continue;
-          const f = (a, b) => { const A = a / h, B = b / h, sa = Math.sqrt(1 + A * A), sb = Math.sqrt(1 + B * B); return (A / sa * Math.atan(B / sa) + B / sb * Math.atan(A / sb)) / (2 * Math.PI); };
-          const F = f(r.x1 - px, r.z1 - pz) - f(r.x0 - px, r.z1 - pz) - f(r.x1 - px, r.z0 - pz) + f(r.x0 - px, r.z0 - pz);
-          occ += Math.max(0, F); if(occ >= 1) break; }   // v307: 足す値は 0 以上なので、1 を超えたら後の屋根を見ても結果（下で 1 に切る）は同じ
-        occ = Math.min(1, occ); C.k[hh] = 1; C.x[hh] = x; C.y[hh] = y; C.z[hh] = z; C.o[hh] = occ; }
-        // 横・下向きの面は、屋根より地面・まわりを見ている分だけ陰りを弱く
-        const k = 0.55 + 0.45 * Math.abs(ny);
-        return Math.max(0.04, 1 - occ * k * 1.08); },
+      skyAt(x, y, z, ny){ return Sky.skyAt(K, x, y, z, ny); },
       build(parent,opt={}){const it=K.buildSteps(parent,opt,SKY_DEFER);let q;do{q=it.next();}while(!q.done);return q.value;},
       *buildSteps(parent,opt={},defer=SKY_DEFER){
         const out = [];
@@ -235,7 +273,7 @@ const StaKit = (() => {
             ED[i] = opt.edge ? opt.edge(x, y, z) : 0; }
           const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(UV, 2));
           g.setAttribute("aSky", new THREE.BufferAttribute(SK, 1)); g.setAttribute("aEdge", new THREE.BufferAttribute(ED, 1));
-          if(job){ job.g = g; SKY_JOBS.push(job); }
+          if(job){ job.g = g; SKY_JOBS.push(job); if(!SKY_BAKE) swSend(job); }
           if(mat.normalMap) try { g.computeTangents && 0; } catch(e){}
           const me = new THREE.Mesh(g, mat); me.name = opt.name || "stakit"; me.receiveShadow = opt.recv !== false; me.castShadow = opt.cast !== false && !mat.userData.noCast && !mat.transparent && mat.userData.finish !== "label" && !(mat.emissive && mat.emissive.getHex() && mat.emissiveIntensity > 0.3);
           if(mat.transparent) me.renderOrder = 2;
@@ -652,6 +690,6 @@ const StaKit = (() => {
         if(it.track){ builtT++; cut = true; } else built++; }
       else if(it.mesh && d > far){ it.parent.remove(it.mesh); it.mesh.traverse(o => { if(o.geometry) o.geometry.dispose(); }); it.mesh = null; if(it.track) cut = true; } }
     if(cut) cutRefresh(); }
-  return { lazy, tick, LAZY, Kit, deferSky, skyStep, skyBake, skyLog: SKY_LOG, get skyPending(){ return SKY_JOBS.length; }, trackSeg, trkCols, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
+  return { lazy, tick, LAZY, Kit, deferSky, skyStep, skyAway, SW, skyBake, skyLog: SKY_LOG, get skyPending(){ return SKY_JOBS.length; }, trackSeg, trkCols, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
 })();
 window.__StaKit = StaKit;

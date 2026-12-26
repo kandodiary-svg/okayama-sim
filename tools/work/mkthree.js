@@ -67,7 +67,7 @@ const PATCHES = [
   ["array cache m16","function pr(t,e){const n=Oi(e,this.size,16);t.uniformMatrix4fv(this.addr,!1,n)}","function pr(t,e){const n=Oi(e,this.size,16);okaSame(this,n)||t.uniformMatrix4fv(this.addr,!1,n)}"],
   /* 6. まとめて置いた物（InstancedMesh: 木・枕木・小物）は、範囲の球（okaBound）が分かっていれば、画面・影・ミラーの範囲の外なら描かない（元は 1 個ぶんの球しか見ないので使えず、いつも全部描いていた） */
   ["instance bound", "intersectsObject(t){const e=t.geometry;return null===e.boundingSphere&&e.computeBoundingSphere(),ri.copy(e.boundingSphere).applyMatrix4(t.matrixWorld),this.intersectsSphere(ri)}",
-    /* 10. 画面に入っていても、2〜3 画素にしかならない小さな物と、霧で背景と同じ色になる遠さの物は描かない（決まりは app.js の FarCull。街・ミラーを描く間だけ on） */
+    /* 11. 画面に入っていても、2〜3 画素にしかならない小さな物と、霧で背景と同じ色になる遠さの物は描かない（決まりは app.js の FarCull。街・ミラーを描く間だけ on） */
     "intersectsObject(t){let e=t.okaBound;if(void 0===e){const n=t.geometry;null===n.boundingSphere&&n.computeBoundingSphere(),e=ri.copy(n.boundingSphere).applyMatrix4(t.matrixWorld)}const n=this.constructor.okaC;return this.intersectsSphere(e)&&!(void 0!==n&&n.on&&n.test(t,e))}"],
   /* 7. まとめて動かす物（人・車）は、置ける数（1 種類 240〜870）の分の入れ物を、使うのが数個でも、毎コマ丸ごと GPU へ送り直していた（岡山駅前で 1 コマに 420 回・4.1MB、使うのは 1% ほど）。
         今使っている数の分だけ送る。okaUp = 送ってある数（無ければ全部）。送り直しの合図なしで数だけ増えた時は、足りない分を足して送る。
@@ -84,6 +84,10 @@ const PATCHES = [
   ["buffer no wait", "t.bindBuffer(r,e),-1===a.count?t.bufferSubData(r,0,s)", "t.bindBuffer(r,e),34962===r&&i.version>2&&s.byteLength<=2097152?(t.bufferData(r,s,35048),a.count=-1):-1===a.count?t.bufferSubData(r,0,s)"],
   /* 9. okaStop の付いた物は、中の部品の位置を計算しない（描く距離の外にいる列車。app.js の trainDetail） */
   ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop)return;const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
+  /* 10. 読み込みの間に、シェーダーをまとめて裏で作らせる所（app.js の ShaderWarm → renderer.compile）で、1 つ作るたびに値の一覧（uniform）を尋ね、出来上がるまで待っていた
+         （このため裏で作る意味がなく、Windows の Chrome で実測 37 秒止まっていた）。一覧は、初めて描く時に作る（three.js r15x と同じ直し方） */
+  ["lazy uniforms", "const p=h.getUniforms(),m=Cr.seqWithValue(p.seq,u);return i.currentProgram=h,i.uniformsList=m,h}", "return i.currentProgram=h,i.uniformsList=null,h}"],
+  ["lazy uniforms use", "const y=p.getUniforms(),x=c.uniforms;", "const y=p.getUniforms(),x=c.uniforms;null===c.uniformsList&&(c.uniformsList=Cr.seqWithValue(y.seq,x));"],
 ];
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
