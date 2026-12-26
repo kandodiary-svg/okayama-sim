@@ -13542,20 +13542,24 @@ const Traffic = (()=>{
       if(avoidView){ const v=new THREE.Vector3(p.x-camera.position.x, 0, p.z-camera.position.z); const f=new THREE.Vector3(); camera.getWorldDirection(f); f.y=0; if(d<320 && v.normalize().dot(f.normalize())>0.2) continue; }
       if(Obs.hit(p.x,p.z,7,null,null,p.y)) continue;
       if(cars.some(o=>o!==c && o.type && o.x!==undefined && Math.hypot(o.x-p.x,o.z-p.z)<9)) continue;
-      const T=pickType(); c.type=T; c.plan=[seg.i]; c.history=[]; c.junctionWait=0; c.junctionHold=false; c.s=s; c.v=Math.min(seg.v/3.6*0.9, nearSig?1.5:12); c.passedG=undefined; c.passedT=0; c.stopT=0; c.v0=(0.98+Math.random()*0.2)*(T.bus||T.name==="truck4"?0.88:T.name==="truck"?0.95:1); /* v41.11: 流れに乗る速さ（制限の 98〜118%。以前は 72〜90%） */ c.dead=false; c.deadT=0; c.blockedBy=null; c.honkT=0; c.honkDly=0; c.nd=0; c.spImp=seg.imp;
+      const T=pickType(seg,s,p); c.type=T; c.plan=[seg.i]; c.history=[]; c.junctionWait=0; c.junctionHold=false; c.s=s; c.v=Math.min(seg.v/3.6*0.9, nearSig?1.5:12); c.passedG=undefined; c.passedT=0; c.stopT=0; c.v0=(0.98+Math.random()*0.2)*(T.bus||T.name==="truck4"?0.88:T.name==="truck"?0.95:1); /* v41.11: 流れに乗る速さ（制限の 98〜118%。以前は 72〜90%） */ c.dead=false; c.deadT=0; c.blockedBy=null; c.honkT=0; c.honkDly=0; c.nd=0; c.spImp=seg.imp;
       c.color=new THREE.Color(T.bus ? ["#f3f3ef","#eef1f2","#f4f4f1"][Math.floor(Math.random()*3)] : T.name==="taxi" ? (Math.random()<0.85?"#1f2440":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#f0c419":"#f2f2ef") : T.name==="kei2" ? (Math.random()<0.3?"#6fa9b5":paint()) : T.name==="moto" ? ["#c8303a","#c8303a","#2f5a9a","#3a3d42"][Math.floor(Math.random()*4)] : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#e8eaec":paint()) : T.name==="truck4" ? (Math.random()<0.85?"#e8eaec":["#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*3)]) : T.name==="truck" ? ["#e8eaec","#e8eaec","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
       c.occ=(T.name==="taxi"||T.name==="taxi2") && Math.random()<0.4; c.keep=false; c.call=null; c.called=null; c.route=null; c.stopRem=null; c.hideInst=false; c.lat=0; c.latT=null; c.dlat=0; c.dlatT=0; c.ign=null; c.avT=null; c.avO=null; c.dlk=0; c.exT=0; c.clrT=0; c.forceT=0;   // v75: 4 割は実車（手を上げても止まらない）
       planAhead(c); pose(c); return true;
     }
     return false;
   }
-  // v352: 徒歩・生活では、時刻表どおりのバス（BusLive）が走るので、行き先の無い路線バスは混ぜない
-  function pickType(){ for(let q=0;;q++){ let r=Math.random(), t=TYPES[0]; for(const T of TYPES){ if((r-=T.p)<=0){ t=T; break; } } if(!t.bus || q>20 || !(window.__BW && Walk.active)) return t; } }
-  /* v352: ほかのモードの街の路線バスも、バス停の標柱の前で歩道へ寄って停まる（以前は全部通り過ぎていた）。この先 55m の、同じ向きで左の歩道側 3.6m までにある停車位置を探す */
+  /* v352: 徒歩・生活では、時刻表どおりのバス（BusLive）が走るので、行き先の無い路線バスは混ぜない。
+     ほかのモードの路線バスは、バス停に寄れる一番左の車線（すぐ左が歩道）にだけ出す。その車線では倍の割合にして、街を走る台数は変えない */
+  function kerbLane(seg,s,p){ const t=pathTan(seg.P,s); for(let d=1.6;d<=4;d+=0.6) if(Car.pedestrianSurface(p.x+t.z*d,p.z-t.x*d)===2) return true; return false; }
+  function pickType(seg,s,p){ const roll=()=>{ let r=Math.random(); for(const T of TYPES) if((r-=T.p)<=0) return T; return TYPES[0]; }; let t=roll(); if(window.__BW && Walk.active){ while(t.bus) t=roll(); return t; }
+    const k=(t.bus||Math.random()<0.05)&&kerbLane(seg,s,p); if(k&&!t.bus){ const B=TYPES.filter(T=>T.bus); t=B[Math.floor(Math.random()*B.length)]; } else if(!k) while(t.bus) t=roll(); return t; }
+  /* v352: ほかのモードの街の路線バスも、バス停の標柱の前で歩道へ寄って停まる（以前は全部通り過ぎていた）。この先 90m までの、同じ向きで左の歩道側 3.6m までにある停車位置を探す */
   function busCall(c,dt){ const B=c.call; if(B){ if(c.stopRem!=null && c.stopRem<0.6 && c.v<0.05){ B.t+=dt; if(B.t>B.dw){ c.stopRem=null; c.keep=false; c.call=null; c.stopT=0; } } else if(B.t<=0 && (B.w+=dt)>90){ c.stopRem=null; c.keep=false; c.call=null; } return; }
-    if((c.callT=(c.callT||0)-dt)>0 || c.stopRem!=null || c.route || c.keep || !BusStops.ready) return; c.callT=0.5; const g=segs[c.plan[0]]; if(!g || !g.lane) return; const P=g.P, br=c.v*c.v/3.2+7;
-    for(const {s} of BusStops.near(c.x,c.z,66)){ if(c.called===s.id) continue; const b=s.b[0]; if(b[2]*c.dx+b[3]*c.dz<0.8 || Math.abs(s.y-(c.y||0))>2.5) continue; const u=(b[0]-c.x)*c.dx+(b[1]-c.z)*c.dz; if(u<br || u>58) continue; let bs=0, bd=1e9, bl=0; for(let q=c.s+br;q<Math.min(P.len-3,c.s+62);q+=1){ pathPt(P,q,_q); const d=Math.hypot(_q.x-b[0],_q.z-b[1]); if(d<bd){ bd=d; bs=q; bl=(b[0]-_q.x)*b[3]-(b[1]-_q.z)*b[2]; } }
-      if(bd>4 || bl<-0.6 || bl>3.6 || Math.abs(bd-Math.abs(bl))>0.8 || g.sig && bs>g.sig.s-5.5 && bs<g.sig.s+8) continue; c.called=s.id; c.call={t:0,w:0,dw:11+Math.random()*7}; c.keep=true; c.stopRem=bs-c.s; c.latT=Math.max(0,bl); return; } }
+    if((c.callT=(c.callT||0)-dt)>0 || c.stopRem!=null || c.route || c.keep || !BusStops.ready) return; c.callT=0.5; const br=c.v*c.v/3.2+7; if(!segs[c.plan[0]]) return;
+    for(const {s} of BusStops.near(c.x,c.z,95)){ if(c.called===s.id) continue; const b=s.b[0], u=(b[0]-c.x)*c.dx+(b[1]-c.z)*c.dz; if(u<3 || Math.abs(s.y-(c.y||0))>2.5) continue; let bs=0, bd=4, bl=0, a=-c.s;   // a = この区間の始めまでの道のり
+      for(let i=0;i<c.plan.length&&a<90;i++){ const g=segs[c.plan[i]], P=g.P; if(g.lane) for(let q=Math.max(1,br-a);q<Math.min(P.len-1,90-a);q+=1){ if(g.sig && q>g.sig.s-5.5 && q<g.sig.s+8) continue; pathPt(P,q,_q); const e=(b[0]-_q.x)*b[2]+(b[1]-_q.z)*b[3], d=Math.hypot(_q.x-b[0],_q.z-b[1]); if(d<bd && Math.abs(e)<0.8){ const t=pathTan(P,q); if(t.x*b[2]+t.z*b[3]<0.85) continue; bd=d; bs=a+q; bl=(b[0]-_q.x)*b[3]-(b[1]-_q.z)*b[2]; } } a+=P.len; }
+      if(bd>=4 || bl<-2.4 || bl>3.8) continue; c.called=s.id; c.call={t:0,w:0,dw:11+Math.random()*7}; c.keep=true; c.stopRem=bs; c.latT=Math.max(0,bl); return; } }
   const _a=new THREE.Vector3(), _b=new THREE.Vector3(), _q=new THREE.Vector3();
   function pose(c){
     const axle=c.type.l*0.30; aheadPtBack(c,axle,_a); aheadPtBack(c,-axle,_b);
