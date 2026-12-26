@@ -205,7 +205,7 @@ const Chika = (() => {
     const pp = P || c, dn = P ? below(P.x, P.z, P.y) : false; let mouth = 99; { const [X, Z] = toL(pp.x, pp.z); for(const s of ST){ const [r, o] = rs(s, X, Z); mouth = Math.min(mouth, hyp(Math.max(0, r - s.L, -r), Math.max(0, Math.abs(o) - s.w / 2))); } for(const e of EV) mouth = Math.min(mouth, hyp(X - e.x, Z - e.z) - 1.5); }
     if(mall){ const v = walkM && (dn || mouth < 10 || c.y < FY + 3.4 && d < 5); mall.visible = v; capM.visible = !v; if(v){ crowdTick(dt); act = 1; } else if(act){ act = 0; if(crowdC) crowdC.commit(0); } }
     if(dn || mouth < 60 || !walkM && d < 60) escAnim(now / 1000); evTick(dt);
-    deep = !!(mall && mall.visible && P && dn && isDeep(c)); { const [X, Z] = toL(c.x, c.z); under = !!(mall && mall.visible && P && dn && c.y < FY + 3.2 && cell(X, Z)); }
+    deep = !!(mall && mall.visible && P && dn && isDeep(c)); { const [X, Z] = toL(c.x, c.z); under = !!(mall && mall.visible && P && dn && c.y < FY + 3.2 && cell(X, Z)); } low = !!(walkM && P && (dn || stairAt(P.x, P.z, P.y)));
     { const w = dn ? clamp((FY + 4.4 - pp.y) / 3.6, 0, 1) : 0; if(Math.abs(w - quiet) > 0.02 || (w !== quiet && (w === 0 || w === 1))){ quiet = w; if(typeof Snd !== "undefined" && Snd.under) Snd.under(w); } }   // 下りるほど、街の音が遠くなる
 
     if((skyT -= dt) < 0 && typeof hemi !== "undefined"){ skyT = 0.5; if(!light.save){ const k = hemi.intensity * 1.05 + sun.intensity * 0.35; if(sgnM) sgnM.emissiveIntensity = 0.35 + 0.5 * clamp(1 - k / 0.8, 0, 1); LU.uSkyL.value.copy(hemi.color).lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(Math.pow(Math.max(0.01, k), 1.6)); } } }
@@ -219,10 +219,15 @@ const Chika = (() => {
   /* 描く直前と直後（Post.render を囲む）。地下の奥では、地下と人のほかは描かない。人には地下の明かりを当てる */
   const hid = [], light = { save: null };
   let inP = null;
-  function pre(){ if(under && inP === null && typeof Post !== "undefined"){ inP = !!Post.indoor; Post.indoor = true; } if(under && !deep) for(const o of scene.children) if(o.visible && !o.frustumCulled && (o.isLineSegments || o.name === "snowflakes")){ o.visible = false; hid.push(o); }   // 雨と雪は地下に降らない   // 夜の街の強いにじみを、明るい地下にかけない
+  /* 道の白線などは、路面とのちらつきを防ぐために手前へずらして描いている（polygonOffset の傾きの分）。階段の途中や地下からは路面を真横から見るので、
+     ずれがとても大きくなり、壁の手前に白い点が並んで見えた。地下と階段に居る間だけ、傾きの分を止める */
+  let low = false, poL = [], poT = -1e9; const poS = [];
+  function poOff(){ const now = performance.now(); if(now - poT > 1500){ poT = now; const S0 = new Set(); scene.traverseVisible(o => { const m = o.material; if(!m) return; if(Array.isArray(m)){ for(const q of m) if(q && q.polygonOffset && q.polygonOffsetFactor < 0) S0.add(q); } else if(m.polygonOffset && m.polygonOffsetFactor < 0) S0.add(m); }); poL = [...S0]; }
+    for(const m of poL){ poS.push(m, m.polygonOffsetFactor); m.polygonOffsetFactor = 0; } }
+  function pre(){ if(low && !deep) poOff(); if(under && inP === null && typeof Post !== "undefined"){ inP = !!Post.indoor; Post.indoor = true; } if(under && !deep) for(const o of scene.children) if(o.visible && !o.frustumCulled && (o.isLineSegments || o.name === "snowflakes")){ o.visible = false; hid.push(o); }   // 雨と雪は地下に降らない   // 夜の街の強いにじみを、明るい地下にかけない
     if(!deep || !root) return; const L = scene.children; for(let i = 0; i < L.length; i++){ const o = L[i]; if(!o.visible || o === root || o.userData.deepOk || o.isLight || o.userData.hk || o.isCamera) continue; o.visible = false; hid.push(o); }
     if(!light.save && typeof hemi !== "undefined"){ light.save = [hemi.intensity, hemi.color.getHex(), hemi.groundColor.getHex(), sun.intensity]; hemi.intensity = 0.92; hemi.color.setHex(0xfff6ea); hemi.groundColor.setHex(0x9a948a); sun.intensity = 0.12; } }
-  function post(){ if(inP !== null){ Post.indoor = inP; inP = null; } for(const o of hid) o.visible = true; hid.length = 0; if(light.save){ const s = light.save; hemi.intensity = s[0]; hemi.color.setHex(s[1]); hemi.groundColor.setHex(s[2]); sun.intensity = s[3]; light.save = null; } }
+  function post(){ for(let i = 0; i < poS.length; i += 2) poS[i].polygonOffsetFactor = poS[i + 1]; poS.length = 0; if(inP !== null){ Post.indoor = inP; inP = null; } for(const o of hid) o.visible = true; hid.length = 0; if(light.save){ const s = light.save; hemi.intensity = s[0]; hemi.color.setHex(s[1]); hemi.groundColor.setHex(s[2]); sun.intensity = s[3]; light.save = null; } }
   // ---------- 後ろから見る視点: 地下と階段で、壁・天井・段にめり込まない所まで寄せる ----------
   /* 出口の看板は口のすぐ手前の 2.37m に下がっている。その前後では、看板の下をくぐる高さまでカメラを下げる。店先の帯（2.36m）と、棚（約 2.05m）も同じ */
   const byFront = (X, Z) => { if(!META || !META.fr) return false; for(const f of META.fr){ const dx = f[2] - f[0], dz = f[3] - f[1], l2 = dx * dx + dz * dz, t = clamp(((X - f[0]) * dx + (Z - f[1]) * dz) / l2, 0, 1), a = X - f[0] - dx * t, b = Z - f[1] - dz * t; if(a * a + b * b < 0.16) return true; } return false; };

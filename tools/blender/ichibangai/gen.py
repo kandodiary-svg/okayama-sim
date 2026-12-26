@@ -237,7 +237,7 @@ for a, b in edges(OUT):
         if f: corridor_wall(lerp(a, b, t0), lerp(a, b, t1), n, "out")
 for s in st:   # 天井の高い改札前にある階段の口: 口の上から天井までの壁
     q = s["pt"](-.6, 0)
-    if inside(HALL, -q[1] / K, q[0] / K): A, B = s["pt"](-.03, -s["w"] / 2 - .06), s["pt"](-.03, s["w"] / 2 + .06); wallq("wall", A, B, q, HC, HC + .5, s=1.8, dens=8); print("mouth fascia", s["n"])
+    if inside(HALL, -q[1] / K, q[0] / K): A, B = s["pt"](-.02, -s["w"] / 2 - .06), s["pt"](-.02, s["w"] / 2 + .06); wallq("wall", A, B, q, HC, HC + .5, s=1.8, dens=8); print("mouth fascia", s["n"])
 for s in st:   # 階段の横の壁のうち、通路に向く所
     P = s["foot"]
     for i, (a, b) in enumerate(edges(P)):
@@ -528,12 +528,18 @@ hang((960, 439), (0, 1), 3.4, T("桃太郎大通り・市役所筋", "Momotaro-o
 hang((1006, 300), (1, 0), 3.4, T("地下改札口・さんすて岡山", "Gate / Sun Station", ar="U", ic="train"), T("桃太郎大通り 方面", "Momotaro-odori Ave.", ar="U"))
 hang((388, 300), (1, 0), 3.2, T("岡山駅・エスカレーター", "Okayama Sta.", ar="U", ic="train"), T("イオンモール岡山 方面", "AEON MALL", ar="U"))
 hang((388, 640), (1, 0), 3.2, T("岡山駅・ハレチカ広場", "Okayama Sta.", ar="U", ic="train"), T("イオンモール岡山 方面", "AEON MALL", ar="U"))
+# 改札前の天井の段差のうち、北館の階段の手前だけ抜けていた垂れ壁（光は床の絵を借りる）
+wallq("col", L2((1177.5, 232.7)), L2((1187.5, 232.7)), L2((1182, 226)), HC, HC + .5, col=(.9, .9, .88)); q = Q.pop(); Q.append(q[:5] + ("floor",) + q[6:])
 # 点字ブロック
 def tact(p0, p1):
     A, B = L2(p0), L2(p1); L = math.dist(A, B); d = ((B[0] - A[0]) / L, (B[1] - A[1]) / L); n = (-d[1] * .15, d[0] * .15); V = [(A[0] + n[0], .016, A[1] + n[1]), (B[0] + n[0], .016, B[1] + n[1]), (B[0] - n[0], .016, B[1] - n[1]), (A[0] - n[0], .016, A[1] - n[1])]
     if up(V) < 0: V = V[::-1]
     quad("col", *V, col=(.86, .68, .16), dens=7)
 for a, b in (((388, 264), (1130, 264)), ((388, 208), (388, 262)), ((705, 210), (705, 262.5)), ((705, 265.5), (705, 424)), ((1147, 176), (1147, 262)), ((1126, 176), (1145.5, 176))): tact(a, b)
+DROPQ = {id(q) for q in Q[-6:]}   # 上の 6 本は光の絵の割り付けのためだけに残し、描くのは下の線（床の光の絵を使う。柱をよけ、途中で切れない）
+def tact2(p0, p1):
+    tact(p0, p1); q = Q.pop(); Q.append(q[:5] + ("floor",) + q[6:])
+for a, b in (((388, 264), (1142.8, 264)), ((388, 208), (388, 263.2)), ((705, 210), (705, 263.2)), ((705, 264.8), (705, 424)), ((1142, 176.8), (1142, 263.2)), ((1126, 176), (1142.8, 176))): tact2(a, b)
 # ---------- 階段（A: 光を焼く内側、X: 地上に見える外側） ----------
 TILE = (1, 1, 1); STONE = (.56, .55, .53)
 EXT = []
@@ -755,6 +761,10 @@ def lmuv(i, q, zn):
     if q[5]:
         g = CH[q[5]]; x, y = pos[q[5]]; w, h = info[q[5]]; sx = (w - 2 * PAD) / (g[2] - g[0]); sy = (h - 2 * PAD) / (g[3] - g[1]); return [((x + PAD + (p[0] - g[0]) * sx) / W, (y + PAD + (p[2] - g[1]) * sy) / H) for p in q[1]]
     P, u0, v0, sx, sy = info[i]; x, y = pos[i]; return [((x + PAD + (p[0] - u0) * sx) / W, (y + PAD + (p[1] - v0) * sy) / H) for p in P]
+# 光の絵の直し（compose.py が使う）: 古い点字ブロックの下で暗くなった床と、裏表に重ねたので暗く焼けた献立の板
+_W, _H, _pos, _info = out["B"]; _g = CH["floor"]; _x, _y = _pos["floor"]; _w, _h = _info["floor"]; _sx = (_w - 2 * PAD) / (_g[2] - _g[0]); _sy = (_h - 2 * PAD) / (_g[3] - _g[1])
+_px = lambda p: (_x + PAD + (p[0] - _g[0]) * _sx, _y + PAD + (p[2] - _g[1]) * _sy)
+json.dump(dict(strips=[[_px(p) for p in q[1]] for q in Q if id(q) in DROPQ], boards=[[*_pos[i], math.dist(q[1][0], q[1][1]) * q[4], math.dist(q[1][1], q[1][2]) * q[4]] for i, q in enumerate(Q) if q[7] == "B" and q[0] == "goods" and abs(q[1][0][1] - .75) < .01 and abs(q[1][2][1] - 1.75) < .01]), open(OUTD + "/patch.json", "w"))
 # ---------- 書き出し ----------
 # 階段の下り口をふさぐ通路の壁を切り抜く（図の外の壁がそのまま下り口になる東の出口など）。広告が重なる所は広告ごと外す。
 # 面の割り付け（charts）は変えないので、焼き直しは要らない
@@ -768,7 +778,17 @@ def mouth_drop():
             if max(abs(r) for r, _ in R) < .25 and max(abs(v) for _, v in R) < s["w"] / 2 + 3 and min(p[1] for p in q[1]) < 2 and max(v for _, v in R) > -s["w"] / 2 and min(v for _, v in R) < s["w"] / 2: o.append((s, min(v for _, v in R) - .1, max(v for _, v in R) + .1))
     return o
 MDROP = mouth_drop(); mcut = [0, 0]
+def snap(P):   # 階段の幅の中へ数ミリ出ている棚や柱を、階段の壁の裏へ引っこめる
+    o = []
+    for p in P:
+        for s in st:
+            r, v = ro(s, p); h = s["w"] / 2
+            if .02 < r < 6.6 and h - .06 < abs(v) < h + .012: v2 = math.copysign(h + .012, v); x, z = s["pt"](r, v2); p = (x, p[1], z); break
+        o.append(p)
+    return o
 def pieces(q, uv, lm):
+    if id(q) in DROPQ: return []
+    if q[7] == "B" and q[0] in ("wall", "col", "goods", "wood", "floor") and max(p[1] for p in q[1]) > .1: q = q[:1] + (snap(q[1]),) + q[2:]
     whole = [(q[1], uv, lm)]
     if q[7] == "B" and q[0] == "goods" and abs(q[1][0][1] - .75) < .01 and abs(q[1][2][1] - 1.75) < .01: o = [1, 0, 3, 2]; return whole + [([q[1][i] for i in o], [uv[0]] * 4, [lm[i] for i in o])]   # 店先の献立の板: 店の中から見た裏
     if q[7] != "B" or q[0] not in ("wall", "col", "sign"): return whole
@@ -883,6 +903,7 @@ D_st = [dict(n=s["n"], x=round(s["x"], 3), z=round(s["z"], 3), dx=round(s["dx"],
 D_ev = [dict(n=e["n"], x=round(e["x"], 3), z=round(e["z"], 3), dx=e["dx"], dz=e["dz"], rise=round(e["rise"], 3), to=e["to"]) for e in evs]
 D_hall = [[round(v, 2) for v in L2(p)] for p in HALL]
 meta["lanes"] = [[round(v, 2) for p in l for v in L2(p)] for l in LANES]
+meta["fr"] = [[round(v, 2) for v in (*f[0], *f[1])] for F_ in FRONTS.values() for f in F_]   # 店先の帯（後ろからの視点が中に入らないように）
 meta["shops"] = [dict(n=num, t=nm, k=kind, c=[round(v, 2) for v in L2((sum(p[0] for p in P) / len(P), sum(p[1] for p in P) / len(P)))], f=[[round(v, 2) for v in ((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, nn[0], nn[1])] for A, B, nn, *_ in FRONTS.get(num, [])], r=[round(v, 2) for v in FRONTS[num][0][3]] if num in FRONTS and len(FRONTS[num][0]) > 3 else None) for num, nm, kind, colh, P in SHOPS]
 D_ov = [round(ox, 2), round(oz, 2), round(RX_, 2), round(RZ_, 2)]
 import zlib
