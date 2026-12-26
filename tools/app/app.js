@@ -31591,7 +31591,7 @@ const Walk=(()=>{
         const h=sitting?W.seat.h-0.79-(c?c.floor(W.lx,W.lz):0)+fy:fy;
         _e.set(0,ay,lean,"YXZ"); _q.setFromEuler(_e); _v.set(fx,h,fz); _m.compose(_v,_q,_s);
         if(W.avLook) W.avLook.outdoor=!c && Station.ceil(fx,fz,fy)===null;   // 雨の日は外を歩くときだけ傘
-        avatar.set(0,_m,W.feet,avWalk()); avatar.commit(!c && !window.__camfix && Math.hypot(camera.position.x-fx,camera.position.z-fz)<0.5 && camera.position.y<fy+2.3 && Chika.below(fx,fz,fy) ? 0 : 1);   // v368: 地下の壁ぎわで、視点が頭の中まで寄った時は、自分の姿を出さない
+        avatar.set(0,_m,W.feet,avWalk()); avatar.commit(!c && !window.__camfix && Math.hypot(camera.position.x-fx,camera.position.z-fz)<0.5 && camera.position.y<fy+2.3 && (Chika.below(fx,fz,fy) || Chika.inCab(fx,fz,fy)) ? 0 : 1);   // v368: 地下の壁ぎわで、視点が頭の中まで寄った時は、自分の姿を出さない
       }else avatar.commit(0);
     }
   }
@@ -32669,7 +32669,7 @@ let bootDrawT = 0;
 function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000)) return false; bootDrawT = performance.now(); return true; }
 function loop(now){
   if(walkBooting||earlyBootBusy||railBusy){last=now;requestAnimationFrame(loop);return;}
-  if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) (Chika.pre(),Post.render(scene,camera),Chika.post()); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
+  if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   /* 点検: 車とヘリも入れる。描画が 1 秒 8 コマほどの端末では 0.05 秒で切り詰めていたため、車・ヘリの動きと時計が実際の半分以下の速さになっていた（夕方の空から 8.6 コマで、時計が 10 秒に 4 秒） */
   const driving=S.mode==="bus" || S.mode==="car" || (S.mode==="tram" && S.running) || (S.mode==="heli" && Heli.H.active);
@@ -32716,7 +32716,7 @@ function loop(now){
   if(!bootDraw(now)){ requestAnimationFrame(loop); return; }   // v337
   VehMove.flush();   // v361: 車の下の影
   VehCull.tick(now);
-  if(ShaderWarm.ready()) (Chika.pre(),Post.render(scene,camera),Chika.post());   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
+  if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera));   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
   if(Cab.active){ Mirrors.renderTram(renderer, scene); Cab.update(dt,S); renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; }

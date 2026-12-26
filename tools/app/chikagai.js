@@ -53,7 +53,7 @@ const Chika = (() => {
       if(h > l.h - 0.75 && h < s.rise - 0.9) return false; }   // 階段の横の壁
     const e = evAt(X, Z); if(e){ const [E, r, o] = e, dn = h < 1.9 ? 0 : 1; if(Math.abs(h - (dn ? E.rise : 0)) < 1.2 || Math.abs(h - E.y) < 0.8){
       const inCab = Math.abs(o) < 0.80 && r > -0.80 && r < 0.84, still = Math.abs(E.y - (dn ? E.rise : 0)) < 0.02;
-      if(inCab) return Math.abs(h - E.y) < 0.75; return Math.abs(o) < 0.42 && r > 0 && still && E.door[dn] > 0.75; } }
+      if(inCab) return Math.abs(h - E.y) < 0.75; return Math.abs(o) < 0.52 && r > 0 && still && E.door[dn] > 0.75; } }
     if(h < 1.9) return cell(X, Z) === 1;
     return null; }
   function ceil(x, z, y){
@@ -228,15 +228,17 @@ const Chika = (() => {
     if(!deep || !root) return; const L = scene.children; for(let i = 0; i < L.length; i++){ const o = L[i]; if(!o.visible || o === root || o.userData.deepOk || o.isLight || o.userData.hk || o.isCamera) continue; o.visible = false; hid.push(o); }
     if(!light.save && typeof hemi !== "undefined"){ light.save = [hemi.intensity, hemi.color.getHex(), hemi.groundColor.getHex(), sun.intensity]; hemi.intensity = 0.92; hemi.color.setHex(0xfff6ea); hemi.groundColor.setHex(0x9a948a); sun.intensity = 0.12; } }
   function post(){ for(let i = 0; i < poS.length; i += 2) poS[i].polygonOffsetFactor = poS[i + 1]; poS.length = 0; if(inP !== null){ Post.indoor = inP; inP = null; } for(const o of hid) o.visible = true; hid.length = 0; if(light.save){ const s = light.save; hemi.intensity = s[0]; hemi.color.setHex(s[1]); hemi.groundColor.setHex(s[2]); sun.intensity = s[3]; light.save = null; } }
+  function draw(f){ pre(); try { f(); } finally { post(); } }   // 描画が途中で止まっても、隠した物と光を必ず戻す
   // ---------- 後ろから見る視点: 地下と階段で、壁・天井・段にめり込まない所まで寄せる ----------
   /* 出口の看板は口のすぐ手前の 2.37m に下がっている。その前後では、看板の下をくぐる高さまでカメラを下げる。店先の帯（2.36m）と、棚（約 2.05m）も同じ */
   const byFront = (X, Z) => { if(!META || !META.fr) return false; for(const f of META.fr){ const dx = f[2] - f[0], dz = f[3] - f[1], l2 = dx * dx + dz * dz, t = clamp(((X - f[0]) * dx + (Z - f[1]) * dz) / l2, 0, 1), a = X - f[0] - dx * t, b = Z - f[1] - dz * t; if(a * a + b * b < 0.16) return true; } return false; };
   const mouthHi = (r, o, s) => r > -1.4 && r < 0.6 && Math.abs(o) < s.w / 2 + 0.3;
   function air(X, Z, h, own){   // その所の [床, 天井]。居られない所は null
-    for(const s of ST){ const [r, o] = rs(s, X, Z); if(Math.abs(o) > s.w / 2 - 0.12 || r < 0) continue; if(r <= s.L){ const l = lane(s, r, o), hi = r < 0.6 ? 2.2 : r < 1 ? HC : r < s.RO ? slabY(s) : s.rise + 2.6; let lo = l.h; if(s.esc.length && r > 0.6) for(const e of s.esc){ const q = Math.abs(Math.abs(o - e.o) - 0.62); if(q < 0.24) lo = Math.max(lo, eprof(s, r) + 0.8); } if(h > l.h - 1.2 && h < Math.max(hi, HC) + 0.9) return [lo, hi]; } else if(own === s && r < s.L + 5) return [s.rise, 99]; }
+    for(const s of ST){ const [r, o] = rs(s, X, Z); if(Math.abs(o) > s.w / 2 - 0.12 || r < -0.35) continue; if(r < 0){ if(h < HC + 0.9) return [0, 2.2]; continue; } if(r <= s.L){ const l = lane(s, r, o), hi = r < 0.6 ? 2.2 : r < 1 ? HC : r < s.RO ? slabY(s) : s.rise + 2.6; let lo = l.h; if(s.esc.length && r > 0.6) for(const e of s.esc){ const q = Math.abs(Math.abs(o - e.o) - 0.62); if(q < 0.24) lo = Math.max(lo, eprof(s, r) + 0.8); } if(h > l.h - 1.2 && h < Math.max(hi, HC) + 0.9) return [lo, hi]; } else if(own === s && r < s.L + 5) return [s.rise, 99]; }
     if(h < HC + 1.2 && cell(X, Z)){ let hi = hcAt(X, Z); for(const s of ST){ const [r, o] = rs(s, X, Z); if(mouthHi(r, o, s)) hi = 2.2; } if(hi > 2.36 && byFront(X, Z)) hi = 2.36; return [cell(X, Z) === 2 ? 1.85 : 0, hi]; }
     return null; }
-  function cam(fx, fy, fz, px, py, pz){ if(OFF || !grid && !top || !below(fx, fz, fy) && !stairAt(fx, fz, fy)) return null; const [X0, Z0] = toL(fx, fz), [X1, Z1] = toL(px, pz), h0 = fy - FY, H0 = h0 + 1.5, H1 = py - FY, hit = stairHit(X0, Z0, h0, 0), own = hit && hit[0]; let X = X0, Z = Z0, H = H0; const n = 16;
+  const inCab = (x, z, y) => { if(OFF) return false; const e = evAt(...toL(x, z)); return !!e && Math.abs(e[1]) < 0.86 && Math.abs(e[2]) < 0.86 && Math.abs(y - FY - e[0].y) < 0.8; };
+  function cam(fx, fy, fz, px, py, pz){ if(OFF || !grid && !top || !below(fx, fz, fy) && !stairAt(fx, fz, fy) && !inCab(fx, fz, fy)) return null; const [X0, Z0] = toL(fx, fz), [X1, Z1] = toL(px, pz), h0 = fy - FY, H0 = h0 + 1.5, H1 = py - FY, hit = stairHit(X0, Z0, h0, 0), own = hit && hit[0]; let X = X0, Z = Z0, H = H0; const n = 16;
     for(let i = 1; i <= n; i++){ const t = i / n, x = X0 + (X1 - X0) * t, z = Z0 + (Z1 - Z0) * t; let h = H0 + (H1 - H0) * t; const a = air(x, z, h, own); if(!a) break; const m = 0.16; let ok = true; for(const [p, q] of [[m, 0], [-m, 0], [0, m], [0, -m]]) if(!air(x + p, z + q, h, own)){ ok = false; break; } if(!ok) break; h = Math.max(Math.min(Math.max(h, a[0] + 0.45), a[1] - 0.2), 0.3); X = x; Z = z; H = h; }
     if(X === X0 && Z === Z0) H = Math.min(H0 + 0.1, H1 > H0 ? H0 + 0.1 : H0); const w = toW(X, Z); return [w[0], FY + H, w[1]]; }
   /* 地下から地上へ出る道（徒歩のナビ用）。いまの場所から、歩いて行ける階段ごとに { pts:[[x,y,z]…], len, n } 。地下の外なら null、まだ読めていなければ [] */
@@ -282,5 +284,5 @@ const Chika = (() => {
     for(const g of G){ if(g.x1 - g.x0 > 0.6 || g.z1 - g.z0 > 0.6) continue; const [X, Z] = toL((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2); if(CLR.some(([s, a, b, w]) => { const [r, p] = rs(s, X, Z); return r > a && r < b && Math.abs(p) < w; })) for(const t of g.t) for(let k = 3; k < 9; k++) q[t * 9 + k] = q[t * 9 + k - 3]; } }
   // 本当は地下にある店（岡山一番街の店）の看板が、近くの地上の建物に付いていた物。地下に本物の場所ができたので、地上には出さない
   const DUP = new Set(["o97133dce-df7f", "o0d813c1e-ec20", "ob2eaa522-c8a2"]), dup = it => !OFF && DUP.has(it.id);
-  return { dup, OFF, D, U, inHall, routes, PLACES, solid, bend, trim, HEAD, GLSL, cut, waiting, inBox, floor, walk, ceil, belt, stairAt, below, keepOut, tick, pre, post, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
+  return { dup, OFF, D, U, inHall, routes, PLACES, solid, bend, trim, HEAD, GLSL, cut, waiting, inBox, floor, walk, ceil, belt, stairAt, below, inCab, keepOut, tick, pre, post, draw, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
 })();
