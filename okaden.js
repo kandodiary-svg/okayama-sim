@@ -14024,7 +14024,38 @@ window.__VOL = VOL;
 const DRAW = { async: PAGE === "play" && !/[?&]asyncsh=0/.test(location.search) && !!renderer.getContext().getExtension("KHR_parallel_shader_compile"), miss: 0, miss2: 0, miss3: 0, fresh: false, n: 0, gate: false, cabShadow: false };
 /* v392: 裏で作らせるシェーダーを、同時に頼むのは数個まで（残りは順番待ち）。1 つ作るのに CPU を 0.7 秒ほど使うので、30 個を一度に頼むと、
    CPU 10 個のパソコンでも全部が 2 秒ふさがり、読み込みも、ほかの窓も止まっていた */
-if(DRAW.async && THREE.okaLinkQ){ const hc = navigator.hardwareConcurrency || 4; renderer.okaLinks = THREE.okaLinkQ(renderer.getContext(), (window.__OKAT || {}).k || (hc >= 12 ? 4 : hc >= 8 ? 3 : hc >= 6 ? 2 : 1)); }
+if(DRAW.async && THREE.okaLinkQ){ const hc = navigator.hardwareConcurrency || 4; renderer.okaLinks = THREE.okaLinkQ(renderer.getContext(), (window.__OKAT || {}).k || (hc >= 16 ? 3 : hc >= 8 ? 2 : 1)); }
+/* v392: 前に遊んだ時に使ったシェーダーの中身を、この端末のブラウザ（Cache Storage）に覚えておき、次に開いた時は、街を作り始める前から裏で作り始める。
+   今までは、物が出来てから作り始めるので、読み込みの最後にまとめて待っていた。中身がまったく同じ時だけ使い（okaLinks.take）、違えば今まで通りに作る。
+   使わなかった物は、始まって少ししたら捨て、覚える一覧からも消える。?shbank=0 で切れる */
+const ShaderBank = (() => {
+  const Q = renderer.okaLinks, on = !!Q && typeof caches !== "undefined" && typeof CompressionStream === "function" && !/[?&]shbank=0/.test(location.search) && (window.__OKAT || {}).sb !== 0;
+  const st = { on, n: 0, left: 0, saved: 0 }; if(!on) return { st };
+  const KEY = "shaders/" + PMODE + "-" + LITE_LV, gl = renderer.getContext();
+  let had = "";
+  async function load(){
+    const c = await caches.open("oka-shaders"), r = await c.match(KEY); if(!r || window.__playReady) return;
+    const o = JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).text()); if(o.v !== 1) return; had = o.h;
+    const T = o.T.map(a => { let t = ""; for(const k of a) t += o.L[k]; return t; });
+    for(const [i, v, f] of o.P){ if(Q.pre(T[v], T[f], i)) st.n++; }
+  }
+  async function save(){
+    const L = [], LI = new Map(), T = [], TI = new Map(), P = [], PS = new Set(); let t0 = performance.now();
+    const text = async (x) => { const s = gl.getShaderSource(x); if(!s) return -1; let k = TI.get(s); if(k !== undefined) return k; const a = []; for(const l of s.split(/(?<=\n)/)){ let q = LI.get(l); if(q === undefined){ LI.set(l, q = L.length); L.push(l); } a.push(q); }
+      k = T.length; T.push(a); TI.set(s, k); if(performance.now() - t0 > 4){ await new Promise(r => setTimeout(r, 30)); t0 = performance.now(); } return k; };
+    for(const p of renderer.info.programs.slice()){ if(!p.program || p.program.okaQ === undefined) continue;   // 裏で作れない所（待って使う絵）の分は入れない
+      const sh = gl.getAttachedShaders(p.program); if(!sh || sh.length < 2) continue; const f = sh.find(x => gl.getShaderParameter(x, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER), v = sh.find(x => x !== f); if(!f || !v) continue;
+      const a = await text(v), b = await text(f); if(a < 0 || b < 0) continue; const i = p.okaI || "", k = i + "|" + a + "|" + b; if(PS.has(k)) continue; PS.add(k); P.push([i, a, b]); }
+    if(P.length < 20) return; let h = 0; for(const l of L) for(let i = 0; i < l.length; i += 7) h = (h * 31 + l.charCodeAt(i)) | 0; h = P.length + ":" + L.length + ":" + h; if(h === had) return;
+    const body = new Blob([JSON.stringify({ v: 1, h, L, T, P })]).stream().pipeThrough(new CompressionStream("gzip"));
+    const b = await new Response(body).blob(); await (await caches.open("oka-shaders")).put(KEY, new Response(b)); st.saved = P.length; st.bytes = b.size;
+  }
+  // 始まった後: 使わなかった物を捨て、使った物を覚える
+  function done(){ setTimeout(() => { st.left = Q.drop(); save().catch(e => console.warn("shader bank", e)); }, 25000); }
+  load().catch(e => console.warn("shader bank", e));
+  return { st, done };
+})();
+window.__ShaderBank = ShaderBank.st;
 /* shadow: 1 = 街、2 = 運転台。影の画像は画質の段の間隔（GFX.p.sh コマに 1 回）でだけ描き直す（街と運転台は別のコマに）。間のコマは前の影をそのまま使う */
 let shTurn = 0, shSun = 0, shAt = 0, shMs = 16, shSlow = false;
 /* v356: 画面に入っていても、見えない物は描かない（FarCull）。
@@ -18715,7 +18746,7 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
         const sh = gl.getAttachedShaders(p.program); if(!sh || sh.length < 2) continue;
         const f = sh.find(x => gl.getShaderParameter(x, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER), v = sh.find(x => x !== f); if(!f || !v) continue;
         const F = gl.getShaderSource(f); if(!/#define USE_FOG\n/.test(F) || /#define NO_SNOW/.test(F) || /#define OKA_SNOW\n/.test(F) || F.indexOf("uSnowP[0] > 0.001") < 0) continue;
-        const x = Q.pre(gl.getShaderSource(v), F.replace(/(uniform float okaAT;\n#define ALPHATEST okaAT\n)?#define GAMMA_FACTOR /, "#define OKA_SNOW\n$&"), p.okaI || ""); if(x) pre.push(x); }
+        const x = Q.pre(gl.getShaderSource(v), F.replace(/(uniform float okaAT;\n#define ALPHATEST okaAT\n)?#define GAMMA_FACTOR /, "#define OKA_SNOW\n$&"), p.okaI || "", true); if(x) pre.push(x); }
       pre.t = performance.now(); }
     if(performance.now() - pre.t < 40000 && !pre.every(x => Q.ready(x))) return false;
     Q.max = pre.max; pre = null; renderer.okaSnow = true; return true;
@@ -19465,7 +19496,7 @@ async function firstView(){ const t1=performance.now(), tm=window.__FVT=[], lap=
   railBusy=true;   // 下の間は描かない（途中の景色を何度も描いて、ここだけで 5 秒以上かかっていた）
   try { if(Trams.ready) for(let i=0;i<27;i++){ simTraffic(0.075); if((i&3)===3){ lap(); await yieldNow(); } } } catch(e){ console.warn("first sim", e); } finally { railBusy=false; }
   const t2=performance.now(), n0=renderer.info.programs.length; if(!DRAW.async || document.hidden) return; let ok=0; for(let i=0;i<2;i++) await new Promise(r=>requestAnimationFrame(r)); Pause.hold("gate",true);
-  try{ while(ok<3 && performance.now()-t1<12000){ await new Promise(r=>requestAnimationFrame(r)); ok = DRAW.miss===0 && DRAW.miss2===0 && !DRAW.miss3 ? ok+1 : 0; } } finally { Pause.hold("gate",false); } window.__FV=[Math.round(t2-t1),Math.round(performance.now()-t2),renderer.info.programs.length-n0]; console.log("first view",Math.round(performance.now()-t1),"ms"); }
+  try{ while(ok<3 && performance.now()-t1<(renderer.okaLinks?30000:12000)){ await new Promise(r=>requestAnimationFrame(r)); ok = DRAW.miss===0 && DRAW.miss2===0 && !DRAW.miss3 ? ok+1 : 0; } } finally { Pause.hold("gate",false); } window.__FV=[Math.round(t2-t1),Math.round(performance.now()-t2),renderer.info.programs.length-n0]; console.log("first view",Math.round(performance.now()-t1),"ms"); }
 function playLaunch(){
   if(playLaunched) return; playLaunched = true; PlayOv.end("gate"); railBusy = true;   // v356: 始める前の仕上げの間は、街を動かす・描く仕事（loop）を止める。待ち時間の半分以上をこれが使っていた
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
@@ -19488,14 +19519,14 @@ function playLaunch(){
         if(StaKit.skyPending){const t1=performance.now();while(!StaKit.skyStep(12))await new Promise(r=>setTimeout(r,StaKit.skyAway()?15:0));console.log("sky wait",Math.round(performance.now()-t1),"ms");}
         splitBig();   // v356: 街全体で 1 つの形の物を範囲ごとに分ける（徒歩と生活だけ抜けていて、いつも街じゅうの橋を描いていた）
         PlayOv.end("trains"); GpuPrep.scan(300, false); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
-        syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();Crumb.ready();LiteNote.done();
+        syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();if(ShaderBank.done)ShaderBank.done();Crumb.ready();LiteNote.done();
       }catch(e){DRAW.gate=railBusy=false;console.error("walk boot",e);Boot.fail("徒歩の開始に失敗しました。",e,true);}
       finally{walkBooting=!window.__playReady;} return;
     }
     try{
       splitBig();
       DRAW.gate=true; $("start").click(); await firstView();
-      DRAW.gate=false; tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();Crumb.ready();LiteNote.done();
+      DRAW.gate=false; tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();if(ShaderBank.done)ShaderBank.done();Crumb.ready();LiteNote.done();
     }catch(e){DRAW.gate=railBusy=false;console.error("play boot",e);Boot.fail("開始に失敗しました。",e,true);}   // 途中で失敗した時に、読み込みの画面のまま止まらないように
   };
   // v312: 徒歩（「岡山で生活」も）は、線路まわりの調べが終わった後、始める前に岡山駅を作り、空の見える割合を読み込み画面の間に少しずつ求める（今までは始める時に 1 回で約 15 秒止まっていた）。
@@ -19551,7 +19582,8 @@ function startGate(){
   const step = () => {
     const it = items(), done = it.filter(x => x[1]).length, all = done === it.length, late = performance.now() - t0 > 90000;
     window.__gate = { wait: Math.round(performance.now() - t0), boot: Math.round(t0), items: it.map(x => x[0] + ":" + (x[1] ? 1 : 0)) };
-    if((all || late) && !ShaderWarm.settled()){ lab.textContent = "表示の準備中…"; PlayOv.set(lab.textContent); setTimeout(step, 100); return; }   // v234
+    // v392: 裏で作れる端末では、ここで待たない（この後の仕上げの間に出来る。最後に firstView で待つ）
+    if((all || late) && !ShaderWarm.settled() && !DRAW.async){ lab.textContent = "表示の準備中…"; PlayOv.set(lab.textContent); setTimeout(step, 100); return; }   // v234
     if(all || late){ btn.disabled = false; btn.classList.remove("waiting"); applyMenu(); if(!all){ lab.textContent += "（一部の読み込みが遅れています）"; } if(PAGE === "play") playLaunch(); return; }
     btn.disabled = true; btn.classList.add("waiting");
     const left = it.filter(x => !x[1]).map(x => x[0] + (x[2] ? "（" + x[2] + "）" : "")).join("・");
@@ -46883,7 +46915,7 @@ async function bootWideWalk(p){
   S.routes=await getJSON("data/routes.json");setupRoute(S.key,true);
   Prefs.restore();
   try{await HumanKit.start();}catch(e){console.warn("wide walk avatar",e);}
-  await Walk.startWide(p);tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();Crumb.ready();LiteNote.done();
+  await Walk.startWide(p);tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();if(ShaderBank.done)ShaderBank.done();Crumb.ready();LiteNote.done();
 }
 (PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 CarIn.init();   // v338
