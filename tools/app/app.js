@@ -4173,7 +4173,7 @@ const OrthoPages = (() => {
 })();
 /* ---------------- 読み込み ---------------- */
 let loaded=0, toLoad=1;
-function progress(){ const p=Math.min(1,loaded/toLoad); $("loadbar").style.width=(p*100).toFixed(1)+"%"; if($("start").disabled) $("start-label").textContent="3D都市モデルを読み込み中… "+Math.round(p*100)+"%"; if(typeof PlayOv !== "undefined") PlayOv.set("3D都市モデルを読み込み中… "+Math.round(p*100)+"%", p*0.85); }
+function progress(){ const p=Math.min(1,loaded/toLoad); $("loadbar").style.width=(p*100).toFixed(1)+"%"; if($("start").disabled) $("start-label").textContent="3D都市モデルを読み込み中… "+Math.round(p*100)+"%"; }
 /* v41.13: 通信の一時的な失敗（切れた・混み合っている）は少し待って自動で再試行する。404（無いファイル）は再試行しない */
 const _sleep = ms => new Promise(r => setTimeout(r, ms));
 /* v351: 読み込みの間に、画面の描き直しなどへ順番を譲る。setTimeout は続けて使うと 1 回 4ms、別のタブを見ている間は 1 回 1 秒待たされるので、MessageChannel で譲る。
@@ -5537,7 +5537,7 @@ const ServiceTimes = (() => {
 })();
 
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
-async function _memlog(name){ Crumb.set(name); ShaderWarm.kick(name); /* v234: 段ごとにシェーダーを前もって作る */ if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
+async function _memlog(name){ Crumb.set(name); PlayOv.end(name); ShaderWarm.kick(name); /* v234: 段ごとにシェーダーを前もって作る */ if(!window.__MEMLOG) return; if(typeof gc==="function"){ gc(); await new Promise(r=>setTimeout(r,50)); gc(); }
   window.__MEMLOG.push([name, performance.memory ? Math.round(performance.memory.usedJSHeapSize/1e6) : -1, window.__cdpmem ? await window.__cdpmem() : null]); }
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
@@ -5641,7 +5641,7 @@ async function loadAll(){
   const orthoPrime=OrthoPages.active?OrthoPages.prime({x:0,z:0}):Promise.resolve();orthoPrime.catch(()=>{});
   await _memlog("core");
   if(sc.drive && bufs.drive){ Car.setGrid(sc.drive, bufs.drive); await ShrineKit.init(); }   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
-  try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground&&bufs.ground){let used=false;try{used=await earlyWork(()=>GroundPrep.apply(sc.ground,bufs.ground,jrj,groundPrep));}catch(e){console.warn("ground prep",e);}if(!used)await earlySteps(BridgeKit.clampGroundSteps(sc.ground,bufs.ground,jrj),0.63);} } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
+  try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground&&bufs.ground){let used=false;try{used=await earlyWork(()=>GroundPrep.apply(sc.ground,bufs.ground,jrj,groundPrep));}catch(e){console.warn("ground prep",e);}if(!used)await earlySteps(BridgeKit.clampGroundSteps(sc.ground,bufs.ground,jrj));} } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   /* v351: 社殿の床を歩けるようにする印は、地面の調整の後で付ける。v328 で前に付けるようにしてから、先に計算した調整（GroundPrep）の照合が合わず、全モードで毎回計算し直していた。
      付ける印は「建物 9 → 0」だけで、調整が見るのは「車道 1」だけなので、順番を替えても地面は同じ */
   if(Car.G) ShrineKit.open();
@@ -5656,7 +5656,7 @@ async function loadAll(){
   await roadBits;
   await Lift.ready; try { Lift.build(); } catch(e){ console.warn("lift walls", e); }   // v102
   try { const t0 = await JP.traffic; BridgeKit.PTS = (t0 && t0.PTS) || null; } catch(e){ BridgeKit.PTS = null; }   // v213: 下敷きの ulow 判定で車線の高さを見る
-  try { await earlySteps(BridgeKit.buildSteps(),0.68); } catch(e){ console.warn("bridgekit", e); } BridgeKit.PTS = null;   // v112。v337: 車線の点（約 100MB）を、使い終えたら手放す
+  try { await earlySteps(BridgeKit.buildSteps()); } catch(e){ console.warn("bridgekit", e); } BridgeKit.PTS = null;   // v112。v337: 車線の点（約 100MB）を、使い終えたら手放す
   Car.setExt({ road:(x,z,yr)=>{ const r=MW.roadAt(x,z,yr); if(r && Math.abs(r.y-yr)<4) return r.y; const l=MW.lotAt(x,z,yr); return l ? l.y : NaN; }, h:(x,z)=>{ const o=Outer.h(x,z); return isNaN(o)?Heli.farH(x,z):o; }, blocked:(x,z,yr)=>MW.wallAt(x,z,yr) });
   if(sc.hmax && bufs.hmax) Heli.setHmax(sc.hmax, bufs.hmax);
   await _memlog("ground");
@@ -5688,11 +5688,11 @@ async function loadAll(){
   try { StreetProps.build(); } catch(e){ console.warn("props", e); }   // v51: 電停の上屋・花壇・屋上の鉄骨・大型ビジョン
   await _memlog("peds");
   if(SKIP.jr) JP.jr = Promise.resolve(null);   // 地面の調整（clampGround）にだけ使い、列車は作らない
-  try { const jj = await JP.jr; if(jj){ await earlySteps(JR.initSteps(jj),0.81); try { JRT.init(await JP.dia); } catch(e){ console.warn("jr dia", e); } buildJRPicker(); } } catch(e){ console.warn("jr", e); }
+  try { const jj = await JP.jr; if(jj){ await earlySteps(JR.initSteps(jj)); try { JRT.init(await JP.dia); } catch(e){ console.warn("jr dia", e); } buildJRPicker(); } } catch(e){ console.warn("jr", e); }
   if(needExt) try {
     const [ext,himeji,hs]=await extReady;
     const branches=hs?.branches || himeji?.branches?.map(b=>({...b,lanes:himeji.lanes})) || [];
-    await earlySteps(JX.initSteps({branches:[...(ext?.branches||[]),...branches]}),0.84);
+    await earlySteps(JX.initSteps({branches:[...(ext?.branches||[]),...branches]}));
     if(JR.ready) buildJRPicker();
   } catch(e){ console.warn("jr ext", e); }   // v102: 再現範囲の外の在来線
   if(!RailEnv.ready) RailEnv.set();
@@ -5719,44 +5719,70 @@ async function loadAll(){
    読み込みに失敗したものは待たない。90 秒たっても終わらなければ、その旨を出して押せるようにする */
 window.__startGate = () => startGate();
 /* v46: play.html の読み込み中の画面（メニューの代わり）と、開始。メニューへ戻るボタンは index.html へ */
+/* v351: 棒は「かかる時間」で進める。今までは読んだファイルの量で進めていたので、読み終わった時に満タンに見え、その後の作る作業（パソコンで 40 秒ほど）の間、止まって見えた。
+   作業の段ごとの秒数（PLAN。前に同じモードを開いた時の実際の秒数を覚えていれば、それ）を足した物を全体にする。
+   棒は transform の動きで進めるので、作る作業で画面の処理が詰まっている間も、ブラウザが止めずに動かせる。満タンになるのは、遊べるようになった時だけ */
 const PlayOv = (() => {
-  let el = null, bar = null, txt = null, done = false;
+  let el = null, bar = null, txt = null, pct = null, done = false;
   const NAMES = { walk:"徒歩", tram: "路面電車", jr: "JR・新幹線", bus: "路線バス", car: "車・トラック・バイク", heli: "ヘリコプター" };
+  const LIFEQ = (() => { try { return PMODE === "walk" && new URLSearchParams(location.search).has("life"); } catch(e){ return false; } })();
+  // [段の名前, 目安の秒数, 画面に出す言葉]
+  const PLAN = [["core", 6, "街のデータを読み込み中…"], ["ground", 7, "地面と橋を準備中…"], ["chunks", 2, "まわりの地形を準備中…"], ["stream", 10, "周りの建物と道路を準備中…"], ["traffic", 4, "車の流れを準備中…"], ["signals", 3, "信号を準備中…"], ["peds", 1, "歩行者を準備中…"],
+    ["jr", 7, "線路と駅を準備中…"], ["bus_loc_free", 2, "バスと地点を準備中…"], ["end", 1, "街の仕上げをしています…"], ["gate", 1, "周りの建物と道路を準備中…"], ["rail", 6, "線路のまわりを仕上げ中…"]]
+    .concat(PMODE === "walk" ? [["station", 3, "岡山駅の中を準備中…"], ["boot", 7, "駅の人・バス・電車を準備中…"], ["trains", 3, "列車・バスの運行を準備中…"]] : [["first", 4, "最初の画面を準備中…"]]);
+  const KEY = "okaden.bootsec." + (LIFEQ ? "life" : PMODE) + (LITE_LV || "");
+  try { const m = JSON.parse(localStorage.getItem(KEY) || "null"); if(m) for(const q of PLAN) if(m[q[0]] >= 0.05 && m[q[0]] < 120) q[1] = m[q[0]]; } catch(e){}
+  const sec = {}; let cur = 0, t0 = performance.now(), from = 0, to = 0, anim = null, plan = PAGE === "play", lab = "";
+  const total = PLAN.reduce((a, q) => a + q[1], 0), upto = i => PLAN.slice(0, i).reduce((a, q) => a + q[1], 0) / total;
+  // 段の中の進み: 目安の時間で 9 割まで、その後はゆっくり（目安の 4 倍で段の終わりの手前まで）
+  const inner = () => { const u = (performance.now() - t0) / 1000 / Math.max(0.2, PLAN[cur][1]); return u < 1 ? 0.9 * u : 0.9 + 0.08 * Math.min(1, (u - 1) / 3); };
+  const now = () => Math.min(0.99, from + (to - from) * inner());
+  function draw(){ if(pct && plan){ const v = Math.floor(now() * 100) + "%"; if(pct.textContent !== v) pct.textContent = v; } }
+  function run(){ if(!bar || !plan) return; const d = Math.max(0.2, PLAN[cur][1]) * 1000, k = f => "scaleX(" + Math.min(0.99, from + (to - from) * f).toFixed(4) + ")";
+    try { const a = bar.animate([{ transform: k(0) }, { transform: k(0.9), offset: 0.25 }, { transform: k(0.98) }], { duration: d * 4, fill: "forwards" }); if(anim) anim.cancel(); anim = a; } catch(e){ bar.style.transform = k(0.5); } }
+  // 段 id が終わった → 次の段へ
+  function end(id){ if(done || !plan) return; const i = PLAN.findIndex(q => q[0] === id); if(i < cur) return; const p = now(); for(let k = cur; k <= i; k++) sec[PLAN[k][0]] = k === cur ? (performance.now() - t0) / 1000 : 0;
+    cur = Math.min(PLAN.length - 1, i + 1); t0 = performance.now(); from = Math.max(p, upto(cur)); to = Math.max(from, upto(cur + 1)); label(PLAN[cur][2]); run(); draw(); }
+  function label(t){ if(t === lab || !txt) return; lab = t; txt.textContent = t; }
   function mk(){ if(el || done || PAGE !== "play") return; el = document.createElement("div"); el.id = "playload";
-    el.innerHTML = '<div class="pl-card"><div class="pl-brand">OKADEN <span>岡山シミュレーター</span></div><div class="pl-mode">' + (PMODE === "walk" && new URLSearchParams(location.search).has("life") ? "岡山で生活" : NAMES[PMODE]) + '</div><div class="pl-bar"><i></i></div><div class="pl-txt">読み込み中…</div><a class="pl-back" href="./">メニューへ戻る</a></div>';
-    document.body.appendChild(el); bar = el.querySelector(".pl-bar i"); txt = el.querySelector(".pl-txt"); }
-  function set(t, f){ mk(); if(!el) return; if(t) txt.textContent = t; if(f !== undefined) bar.style.width = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + "%"; }
-  function hide(){ done = true; if(el){ el.remove(); el = null; } }   // 始めた後のタイルの読み込み（progress）で出し直さない
-  return { mk, set, hide };
+    el.innerHTML = '<div class="pl-card"><div class="pl-brand">OKADEN <span>岡山シミュレーター</span></div><div class="pl-mode">' + (LIFEQ ? "岡山で生活" : NAMES[PMODE]) + '</div><div class="pl-bar"><i></i></div><div class="pl-row"><span class="pl-spin" aria-hidden="true"></span><span class="pl-txt">読み込み中…</span><span class="pl-pct"></span></div><a class="pl-back" href="./">メニューへ戻る</a></div>';
+    document.body.appendChild(el); bar = el.querySelector(".pl-bar i"); txt = el.querySelector(".pl-txt"); pct = el.querySelector(".pl-pct"); to = upto(1); label(PLAN[0][2]); run(); draw();
+    const iv = setInterval(() => { if(done) clearInterval(iv); else draw(); }, 250); }
+  // f を渡すのは、段の表を使わない画面（広域の徒歩など）だけ
+  function set(t, f){ mk(); if(!el) return; if(t) label(t); if(f === undefined){ draw(); return; }
+    plan = false; if(anim){ anim.cancel(); anim = null; } f = Math.max(0, Math.min(1, f)); bar.style.transform = "scaleX(" + f.toFixed(4) + ")"; pct.textContent = Math.round(f * 100) + "%"; }
+  function hide(){ if(!done && plan && el){ sec[PLAN[cur][0]] = (performance.now() - t0) / 1000; console.log("boot seconds", JSON.stringify(sec));
+      if(!document.hidden && cur === PLAN.length - 1) try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.entries(sec).map(([k, v]) => [k, Math.max(0.05, +v.toFixed(2))])))); } catch(e){} }
+    done = true; if(el){ el.remove(); el = null; } }   // 始めた後のタイルの読み込み（progress）で出し直さない
+  return { mk, set, end, hide, get sec(){ return sec; } };
 })();
 if(PAGE === "play") PlayOv.mk();
 let playLaunched = false, walkBooting=false, earlyBootBusy=false, earlyBootBarrier=null;
 async function earlyWork(fn){if(PAGE!=="play")return fn();earlyBootBusy=true;let release;earlyBootBarrier=new Promise(r=>release=r);try{return await fn();}finally{earlyBootBusy=false;earlyBootBarrier=null;release();}}
-async function earlySteps(it,fraction){if(PAGE!=="play")return drainBootSteps(it);return earlyWork(()=>runBootSteps(it,fraction));}
+async function earlySteps(it){if(PAGE!=="play")return drainBootSteps(it);return earlyWork(()=>runBootSteps(it));}
 addEventListener("keydown",e=>{if(walkBooting){e.preventDefault();e.stopImmediatePropagation();}},true);
 function drainBootSteps(it){let q;do{q=it.next();}while(!q.done);return q.value;}
-async function runBootSteps(it,fraction=0.998){
-  let t=performance.now(),label="";
+async function runBootSteps(it){
+  let t=performance.now();
   for(;;){const q=it.next();if(q.done)return q.value;
-    if(q.value&&q.value!==label){label=q.value;PlayOv.set(label,fraction);}
     if(performance.now()-t>=24){await yieldNow();t=performance.now();}   // v351: 12ms ごと → 24ms ごと
   }
 }
 function playLaunch(){
-  if(playLaunched) return; playLaunched = true;
+  if(playLaunched) return; playLaunched = true; PlayOv.end("gate");
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
   // v289: 始める前に、読み込んだ物を全部調べ終える。v307: 80ms ずつに分けて、その間も読み込み画面を動かす（今までは 1 回に 20〜30 秒ページが止まっていた）
   const t0 = performance.now(), mc = new MessageChannel();
   const go = async () => { mc.port1.onmessage=null; console.log("play launch",Math.round(performance.now()-t0),"ms");applyMenu();
     if(PMODE==="walk"){
-      walkBooting=true;PlayOv.set("徒歩の準備中…",0.998);
+      walkBooting=true;
       try{
         await new Promise(r=>setTimeout(r,0));
-        if(!LITE)await runBootSteps(Walk.stationSteps());
+        if(!LITE)await runBootSteps(Walk.stationSteps()); PlayOv.end("station");
         await runBootSteps(Life.wanted?Life.steps():Walk.steps());
         if(!Walk.active)return;
         if(Life.on)Life.bootClock();
-        PlayOv.set("列車・バスの運行を準備中…",0.999);
+        PlayOv.end("boot");
         const trafficClock=S.clock;await runBootSteps(Walk.trafficSteps());
         // 長い読込で日本の現時刻が進んだ時、初回に作った編成を使い回して最新時刻へ置く。
         // 開始直後の大きな時計ジャンプで、同じ編成を一斉に作り直すことを防ぐ。
@@ -5767,7 +5793,7 @@ function playLaunch(){
     }
     splitBig();
     // v337: 運転台・街の最初の画面を読み込み画面の後ろで描き、シェーダーが全部できてから見せる（長くても 12 秒）
-    PlayOv.set("最初の画面を準備中…",0.999); DRAW.gate=true; $("start").click();
+    DRAW.gate=true; $("start").click();
     if(DRAW.async){ const t1=performance.now(); let ok=0; for(let i=0;i<2;i++) await new Promise(r=>requestAnimationFrame(r)); Pause.hold("gate",true); try{ while(ok<3 && performance.now()-t1<12000){ await new Promise(r=>requestAnimationFrame(r)); ok = DRAW.miss===0 && DRAW.miss2===0 ? ok+1 : 0; } } finally { Pause.hold("gate",false); } console.log("first view",Math.round(performance.now()-t1),"ms"); }
     DRAW.gate=false; tidy();PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
   };
@@ -5776,13 +5802,13 @@ function playLaunch(){
   let phase = 0;
   const slice = () => { const ms = document.hidden ? 400 : 80;
     if(phase === 0){ let done = true; try { done = RailEnv.settle(ms); } catch(e){ console.warn("railenv", e); }
-      if(!done && performance.now() - t0 <= 180000){ PlayOv.set("線路のまわりを仕上げ中…", 0.995); mc.port2.postMessage(0); return; }
-      if(!done){ go(); return; }   // 念のため: 3 分たったら始める（残りは今まで通り、毎コマ少しずつ調べる）
+      if(!done && performance.now() - t0 <= 180000){ mc.port2.postMessage(0); return; }
+      PlayOv.end("rail"); if(!done){ go(); return; }   // 念のため: 3 分たったら始める（残りは今まで通り、毎コマ少しずつ調べる）
       phase = 1;
       // 徒歩の駅は go() 内の分割ステップで作成する（PC・スマホ共通）。
     }
     if(phase === 1){ let sd = true; try { sd = typeof StaKit === "undefined" || !StaKit.skyStep || StaKit.skyStep(ms); } catch(e){ console.warn("station sky", e); }
-      if(!sd){ PlayOv.set("駅の中を仕上げ中…", 0.997); mc.port2.postMessage(0); return; } }
+      if(!sd){ mc.port2.postMessage(0); return; } }
     go(); };
   mc.port1.onmessage = slice; slice();
 }
@@ -5824,11 +5850,11 @@ function startGate(){
   const step = () => {
     const it = items(), done = it.filter(x => x[1]).length, all = done === it.length, late = performance.now() - t0 > 90000;
     window.__gate = { wait: Math.round(performance.now() - t0), boot: Math.round(t0), items: it.map(x => x[0] + ":" + (x[1] ? 1 : 0)) };
-    if((all || late) && !ShaderWarm.settled()){ lab.textContent = "表示の準備中…"; PlayOv.set(lab.textContent, 0.99); setTimeout(step, 100); return; }   // v234
+    if((all || late) && !ShaderWarm.settled()){ lab.textContent = "表示の準備中…"; PlayOv.set(lab.textContent); setTimeout(step, 100); return; }   // v234
     if(all || late){ btn.disabled = false; btn.classList.remove("waiting"); applyMenu(); if(!all){ lab.textContent += "（一部の読み込みが遅れています）"; } if(PAGE === "play") playLaunch(); return; }
     btn.disabled = true; btn.classList.add("waiting");
     const left = it.filter(x => !x[1]).map(x => x[0] + (x[2] ? "（" + x[2] + "）" : "")).join("・");
-    lab.textContent = "準備中… " + left + "（" + done + "/" + it.length + "）"; bar.style.width = (90 + 10 * done / it.length).toFixed(1) + "%"; PlayOv.set(lab.textContent, 0.9 + 0.1 * done / it.length);
+    lab.textContent = "準備中… " + left + "（" + done + "/" + it.length + "）"; bar.style.width = (90 + 10 * done / it.length).toFixed(1) + "%"; PlayOv.set(lab.textContent);
     setTimeout(step, 400); };
   step();
 }
@@ -12918,7 +12944,9 @@ function smoothBusPath(D){
     const dth=Math.abs(wrap(h1-h0)), ds=np.C[b]-np.C[a]||1, R=dth>1e-3?ds/dth:1e9; sp[k]=Math.min(60,Math.max(9,Math.sqrt(1.3*R)*3.6)); }
   D.speed=sp; return sp;
 }
-function pathIdx(p, s){ let lo=0, hi=p.n-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(p.C[m]<=s) lo=m; else hi=m; } return lo; }
+// v351: 前に見た区間（とその次）の中なら、二分探索をしない。車・電車は同じ線の上を少しずつ進むので、ほとんどここで決まる（答えは同じ）
+function pathIdx(p, s){ const C=p.C, m1=p.n-2, h=p._i|0; if(h<=m1 && C[h]<=s){ if(h===m1 || C[h+1]>s) return h; if(h+1===m1 || C[h+2]>s) return p._i=h+1; } return p._i=pathIdx0(p,s); }
+function pathIdx0(p, s){ let lo=0, hi=p.n-1; while(hi-lo>1){ const m=(lo+hi)>>1; if(p.C[m]<=s) lo=m; else hi=m; } return lo; }
 function pathPt(p, s, out){
   out=out||new THREE.Vector3();
   if(s<0 || s>p.len){ const e=s<0, a=e?0:p.n-1, b=e?Math.min(4,p.n-1):Math.max(0,p.n-5);
@@ -12940,18 +12968,21 @@ function placeOn(car, P, pos){
 const Obs = (()=>{
   const CELL=8, map=new Map(); let list=[];
   const key=(ix,iz)=>ix*73856093 ^ iz*19349663;
-  function clear(){ map.clear(); list.length=0; }
+  // v351: 物のある升とそのまわり 8 升の印。印の無い升の点は、9 升を引かずに「無し」と分かる（番号が重なった升は、今まで通り調べるだけ）
+  const NM=(1<<16)-1, near=new Uint32Array(NM+1); let gen=1; const nh=(ix,iz)=>{ const k=key(ix,iz); return (k ^ k>>>15) & NM; };
+  function clear(){ map.clear(); list.length=0; gen++; }
   // v39: 高さ y（任意）。橋の上と下を通る車・電車は別の高さにあるので、高さが ZSEP(2.6m) 以上違えば互いを障害物にしない
   const ZSEP=2.6;
   function add(x, z, r, o, y){
     const e={x,z,r,o,y:(y===undefined||y===null||y!==y)?NaN:y}; list.push(e);
     const ix=Math.floor(x/CELL), iz=Math.floor(z/CELL), k=key(ix,iz);
     let a=map.get(k); if(!a){ a=[]; map.set(k,a); } a.push(e);
+    for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++) near[nh(ix+dx,iz+dz)]=gen;
   }
   /* (x,z) から rad 以内にある自分以外の障害物（最初の1つ） */
   function hit(x, z, rad, self, skip, y){
     const hy=(y!==undefined && y!==null && y===y);
-    const ix=Math.floor(x/CELL), iz=Math.floor(z/CELL);
+    const ix=Math.floor(x/CELL), iz=Math.floor(z/CELL); if(near[nh(ix,iz)]!==gen) return null;
     for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){
       const a=map.get(key(ix+dx,iz+dz)); if(!a) continue;
       for(const e of a){ if(e.o===self) continue; if(hy && e.y===e.y && Math.abs(e.y-y)>ZSEP) continue; const d=Math.hypot(e.x-x, e.z-z); if(d<e.r+rad && !(skip && skip(e.o))) return e; }
@@ -12969,7 +13000,7 @@ const Obs = (()=>{
    接近・分岐・逆方向・出現・折返しを同じ地理座標で判定。線路 ID が違っても有効。 */
 const RailGuard=(()=>{
   const CELL=12, grid=new Map(), records=new Map(), groups=new Map(), previews=new WeakMap(), SEP=3.8, PAD=0.8;
-  const key=(x,z)=>x+","+z; // pathPt は set() が必要
+  const key=(x,z)=>(x+0x8000)*0x10000+(z+0x8000);   // v351: 升の番号は文字でなく数で（±39 万 m まで重ならない）
   const v=()=>({x:0,y:0,z:0,set(x,y,z){this.x=x;this.y=y;this.z=z;return this;}});
   function record(owner,group,path,front,len,half,dir=1,at=pathPt){return {owner,group,path,front,len,half,dir,at};}
   function remove(owner){
@@ -24831,7 +24862,7 @@ const JR = (() => {
      始めた時点ですでに走っている列車は、途中の位置から出す。徒歩では乗れる列車（Walk）が走るので、ここでは走らせない */
   const lineOf = (k) => lines.find(l => l.key === k[0] && l.ti === k[1]) || (k[1] === 1 ? lines.find(l => l.key === k[0] && l.ti === 0) : null);
   const okS = (L) => { const q = L.stops.find(x => x.name === "岡山"); return q ? q.s : L.stop; };
-  const spawned = new Set(); let ck = null, lastSC = null, PLrun = null;
+  const spawned = new Set(); let ck = null, lastSC = null, PLrun = null, scanT = NaN;
   function stopAt(L, dir, len){ const c = okS(L); return dir > 0 ? Math.min(L.len - 5, Math.max(len + 5, c + len / 2)) : Math.max(5, Math.min(L.len - len - 5, c - len / 2)); }
   // 止まる位置まで rem 秒の列車の、止まる位置からの距離と速さ（最高速度で走ってきて、一定の減速で止まる）
   const before = (rem, sv) => { const tb = sv.vmax / sv.dec; return rem <= tb ? [0.5 * sv.dec * rem * rem, sv.dec * rem] : [sv.vmax * sv.vmax / (2 * sv.dec) + sv.vmax * (rem - tb), sv.vmax]; };
@@ -24864,8 +24895,8 @@ const JR = (() => {
     if(S.clock !== lastSC || ck == null){ ck = S.clock; lastSC = S.clock; } else ck += dt;   // メニューの間など S.clock が止まっていても列車は進める
     const now = ck;
     syncRailPlayer(); RailGuard.sync("jr",walk?[]:trains.map(guardJR));
-    if(walk){ for(let i = trains.length - 1; i >= 0; i--){ root.remove(trains[i].g); trains.splice(i, 1); } spawned.clear(); sound(); return; }
-    if(JRT.ready){
+    if(walk){ for(let i = trains.length - 1; i >= 0; i--){ root.remove(trains[i].g); trains.splice(i, 1); } spawned.clear(); scanT = NaN; sound(); return; }
+    if(JRT.ready && !(Math.abs(now - scanT) < 0.5)){ scanT = now;   // v351: 新しく出す列車は 0.5 秒ごとに探す（毎コマ、1 日の全列車を見ていた）。出す位置は時刻から決めるので同じ
       const day = Math.floor(now / JRT.DAY) * JRT.DAY;
       for(const d0 of [day - JRT.DAY, day]) for(const r of JRT.runs){
         const key = r.id + "@" + d0; if(spawned.has(key)) continue; if(PLrun === r) continue;
