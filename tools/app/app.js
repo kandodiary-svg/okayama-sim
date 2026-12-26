@@ -5750,7 +5750,7 @@ const PlayOv = (() => {
   // [段の名前, 目安の秒数, 画面に出す言葉]
   const PLAN = [["core", 6, "街のデータを読み込み中…"], ["ground", 7, "地面と橋を準備中…"], ["chunks", 2, "まわりの地形を準備中…"], ["stream", 10, "周りの建物と道路を準備中…"], ["traffic", 4, "車の流れを準備中…"], ["signals", 3, "信号を準備中…"], ["peds", 1, "歩行者を準備中…"],
     ["jr", 7, "線路と駅を準備中…"], ["bus_loc_free", 2, "バスと地点を準備中…"], ["end", 1, "街の仕上げをしています…"], ["gate", 1, "周りの建物と道路を準備中…"], ["rail", 6, "線路のまわりを仕上げ中…"]]
-    .concat(PMODE === "walk" ? [["station", 3, "岡山駅の中を準備中…"], ["boot", 7, "駅の人・バス・電車を準備中…"], ["trains", 3, "列車・バスの運行を準備中…"]] : [["first", 4, "最初の画面を準備中…"]]);
+    .concat(PMODE === "walk" ? [["station", 3, "岡山駅の中を準備中…"], ["boot", 7, "駅の人・バス・電車を準備中…"], ["trains", 3, "列車・バスの運行を準備中…"]] : []).concat([["first", 3, "最初の画面を準備中…"]]);
   const KEY = "okaden.bootsec." + (LIFEQ ? "life" : PMODE) + (LITE_LV || "");
   try { const m = JSON.parse(localStorage.getItem(KEY) || "null"); if(m) for(const q of PLAN) if(m[q[0]] >= 0.05 && m[q[0]] < 120) q[1] = m[q[0]]; } catch(e){}
   const sec = {}; let cur = 0, t0 = performance.now(), from = 0, to = 0, anim = null, plan = PAGE === "play", lab = "";
@@ -5778,7 +5778,7 @@ const PlayOv = (() => {
   return { mk, set, end, hide, get sec(){ return sec; } };
 })();
 if(PAGE === "play") PlayOv.mk();
-let playLaunched = false, walkBooting=false, earlyBootBusy=false, earlyBootBarrier=null;
+let playLaunched = false, railBusy=false, walkBooting=false, earlyBootBusy=false, earlyBootBarrier=null;
 async function earlyWork(fn){if(PAGE!=="play")return fn();earlyBootBusy=true;let release;earlyBootBarrier=new Promise(r=>release=r);try{return await fn();}finally{earlyBootBusy=false;earlyBootBarrier=null;release();}}
 async function earlySteps(it){if(PAGE!=="play")return drainBootSteps(it);return earlyWork(()=>runBootSteps(it));}
 addEventListener("keydown",e=>{if(walkBooting){e.preventDefault();e.stopImmediatePropagation();}},true);
@@ -5789,19 +5789,25 @@ async function runBootSteps(it){
     if(performance.now()-t>=24){await yieldNow();t=performance.now();}   // v351: 12ms ごと → 24ms ごと
   }
 }
+/* v337: 最初の画面を読み込み画面の後ろで描き、シェーダーが全部できて、絵と形が GPU に届いてから見せる（長くても 12 秒）。v351: 徒歩と生活モードでも。
+   車は、読み込みの間は動かさなくなったので、ここで 2 秒分だけ先に走らせて道に散らしておく（始まった後に目の前へ現れないように） */
+async function firstView(){ const t1=performance.now();
+  try { if(Trams.ready) for(let i=0;i<27;i++){ simTraffic(0.075); if((i&3)===3) await yieldNow(); } } catch(e){ console.warn("first sim", e); }
+  if(!DRAW.async || document.hidden) return; let ok=0; for(let i=0;i<2;i++) await new Promise(r=>requestAnimationFrame(r)); Pause.hold("gate",true);
+  try{ while(ok<3 && performance.now()-t1<12000){ await new Promise(r=>requestAnimationFrame(r)); ok = DRAW.miss===0 && DRAW.miss2===0 ? ok+1 : 0; } } finally { Pause.hold("gate",false); } console.log("first view",Math.round(performance.now()-t1),"ms"); }
 function playLaunch(){
-  if(playLaunched) return; playLaunched = true; PlayOv.end("gate");
+  if(playLaunched) return; playLaunched = true; PlayOv.end("gate"); railBusy = true;   // v351: 始める前の仕上げの間は、街を動かす・描く仕事（loop）を止める。待ち時間の半分以上をこれが使っていた
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
   // v289: 始める前に、読み込んだ物を全部調べ終える。v307: 80ms ずつに分けて、その間も読み込み画面を動かす（今までは 1 回に 20〜30 秒ページが止まっていた）
   const t0 = performance.now(), mc = new MessageChannel();
-  const go = async () => { mc.port1.onmessage=null; console.log("play launch",Math.round(performance.now()-t0),"ms");applyMenu();
+  const go = async () => { mc.port1.onmessage=null; if(PMODE!=="walk") railBusy=false; console.log("play launch",Math.round(performance.now()-t0),"ms");applyMenu();
     if(PMODE==="walk"){
       walkBooting=true;
       try{
         await new Promise(r=>setTimeout(r,0));
         if(!LITE)await runBootSteps(Walk.stationSteps()); PlayOv.end("station");
         await runBootSteps(Life.wanted?Life.steps():Walk.steps());
-        if(!Walk.active)return;
+        if(!Walk.active){railBusy=false;return;}
         if(Life.on)Life.bootClock();
         PlayOv.end("boot");
         const trafficClock=S.clock;await runBootSteps(Walk.trafficSteps());
@@ -5810,20 +5816,19 @@ function playLaunch(){
         if(Life.on){Life.bootClock();if(Math.abs(S.clock-trafficClock)>3){await runBootSteps(Walk.trafficRefreshSteps());Life.bootClock();}}
         if(StaKit.skyPending){const t1=performance.now();while(!StaKit.skyStep(12))await new Promise(r=>setTimeout(r,StaKit.skyAway()?15:0));console.log("sky wait",Math.round(performance.now()-t1),"ms");}
         splitBig();   // v351: 街全体で 1 つの形の物を範囲ごとに分ける（徒歩と生活だけ抜けていて、いつも街じゅうの橋を描いていた）
+        PlayOv.end("trains"); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
         syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
-      }catch(e){console.error("walk boot",e);Boot.fail("徒歩の開始に失敗しました。",e,true);}
+      }catch(e){DRAW.gate=railBusy=false;console.error("walk boot",e);Boot.fail("徒歩の開始に失敗しました。",e,true);}
       finally{walkBooting=!window.__playReady;} return;
     }
     splitBig();
-    // v337: 運転台・街の最初の画面を読み込み画面の後ろで描き、シェーダーが全部できてから見せる（長くても 12 秒）
-    DRAW.gate=true; $("start").click();
-    if(DRAW.async){ const t1=performance.now(); let ok=0; for(let i=0;i<2;i++) await new Promise(r=>requestAnimationFrame(r)); Pause.hold("gate",true); try{ while(ok<3 && performance.now()-t1<12000){ await new Promise(r=>requestAnimationFrame(r)); ok = DRAW.miss===0 && DRAW.miss2===0 ? ok+1 : 0; } } finally { Pause.hold("gate",false); } console.log("first view",Math.round(performance.now()-t1),"ms"); }
+    DRAW.gate=true; $("start").click(); await firstView();
     DRAW.gate=false; tidy();PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
   };
   // v312: 徒歩（「岡山で生活」も）は、線路まわりの調べが終わった後、始める前に岡山駅を作り、空の見える割合を読み込み画面の間に少しずつ求める（今までは始める時に 1 回で約 15 秒止まっていた）。
   // 駅は線路の調べ（消した柱）を見て通れない所を決めるので、必ず調べの後に作る。3 分の打ち切りで始める時は、今まで通り始める時に作る
   let phase = 0;
-  const slice = () => { const ms = document.hidden ? 400 : 80;
+  const slice = () => { const ms = document.hidden ? 400 : 80; try { ShopFronts.tick(); WallDetail.tick(); MarkAdd.tick(); } catch(e){ console.warn("boot tick", e); }   // loop を止めている間も、店先と壁の作り込みは進める
     if(phase === 0){ let done = true; try { done = RailEnv.settle(ms); } catch(e){ console.warn("railenv", e); }
       if(!done && performance.now() - t0 <= 180000){ mc.port2.postMessage(0); return; }
       PlayOv.end("rail"); if(!done){ go(); return; }   // 念のため: 3 分たったら始める（残りは今まで通り、毎コマ少しずつ調べる）
@@ -30245,7 +30250,7 @@ const Walk=(()=>{
   function jwSpawn(tl,now){return drainBootSteps(jwSpawnSteps(tl,now));}
   /* v351: 遊んでいる間に要る編成は、裏で 1 両ずつ作っておき、できてから時刻表の位置に出す（以前は 1 編成をその場で全部作り、0.3〜1 秒止まっていた）。
      読み込みの間は、始める所の近く（JW_BOOT）の列車だけを作り、霧の向こうの列車は始まった後にこの仕組みで作る */
-  const JW_BOOT=1300; let jwJob=null;
+  const JW_BOOT=500; let jwJob=null;
   function jwWant(veh){ if((JW.pool[veh]||[]).length) return true; if(!jwJob) jwJob={veh,it:jwMakeSteps(veh)}; return false; }
   function jwBuild(ms){ if(!jwJob) return; const t0=performance.now(); try{ let q; do{ q=jwJob.it.next(); }while(!q.done && performance.now()-t0<ms); if(q.done){ const l=q.value; (JW.pool[jwJob.veh]||(JW.pool[jwJob.veh]=[])).push(l); jwJob=null; } }catch(e){ console.warn("jw make",e); jwJob=null; } }
   function* jwSpawnSteps(tl,now){
@@ -32386,9 +32391,9 @@ const ShaderWarm = (() => {
 /* v337: 読み込み画面（全面を覆う）の後ろの街を、毎コマ描いていた。CPU と GPU の順番待ちを取り合い、読み込みが 2〜3 倍に延びていた。
    画面が見えるまでは 1.5 秒に 1 回だけ描く（形・絵を GPU へ少しずつ送っておくため） */
 let bootDrawT = 0;
-function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < 1500) return false; bootDrawT = performance.now(); return true; }
+function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000)) return false; bootDrawT = performance.now(); return true; }
 function loop(now){
-  if(walkBooting||earlyBootBusy){last=now;requestAnimationFrame(loop);return;}
+  if(walkBooting||earlyBootBusy||railBusy){last=now;requestAnimationFrame(loop);return;}
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Post.render(scene,camera); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   /* 点検: 車とヘリも入れる。描画が 1 秒 8 コマほどの端末では 0.05 秒で切り詰めていたため、車・ヘリの動きと時計が実際の半分以下の速さになっていた（夕方の空から 8.6 コマで、時計が 10 秒に 4 秒） */
@@ -32396,7 +32401,7 @@ function loop(now){
   // 描画が遅れても物理の刻みを維持する。長いタブ中断からの復帰で一度に進めない。
   const dt=Math.min(driving ? 0.20 : 0.05, elapsed);
   Pad.poll(dt);
-  if(Trams.ready) simTraffic(Math.min(dt,0.075));
+  if(Trams.ready && (PAGE!=="play" || window.__playReady || DRAW.gate)) simTraffic(Math.min(dt,0.075));   // v351: 読み込みの間は動かさない
   Stream.tick(); HiStream.tick(); ShopFronts.tick(); WallDetail.tick(); MarkAdd.tick(); Env.tick(dt); HumanKit.tick(dt);
   updateSun(); if(S._waterTex){ S._waterTex.offset.x=(S.t*0.012)%1; S._waterTex.offset.y=(S.t*0.007)%1; }
   if(S.mode==="car"||S.mode==="bus"){ const lifeDrv=Walk.active;   // v273: 「岡山で生活」で自分の車を運転中（時計と運行は徒歩の側で進める）
