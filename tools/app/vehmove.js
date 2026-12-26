@@ -68,11 +68,14 @@ const VehMove = (() => {
     const W = 32, H = 64, D = new Uint8Array(W * H * 4); for(let j = 0; j < H; j++) for(let i = 0; i < W; i++){ const u = Math.abs((i + 0.5) / W * 2 - 1), v = Math.abs((j + 0.5) / H * 2 - 1), e = (t, a) => { t = bnd((1 - t) / a, 0, 1); return t * t * (3 - 2 * t); }; D[(j * W + i) * 4 + 3] = Math.round(255 * e(u, 0.6) * e(v, 0.26)); }
     const tx = new THREE.DataTexture(D, W, H, THREE.RGBAFormat); tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.needsUpdate = true;
     const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
-    sh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, map: tx, transparent: true, opacity: 0.44, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24 }), CAP);
+    sh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, map: tx, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24 }), CAP);
     sh.name = "vehShadow"; sh.frustumCulled = false; sh.count = 0; sh.renderOrder = 1; sh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); sh.userData.dyn = true; sh.userData.noPBR = true; sh.raycast = () => {}; scene.add(sh); }
   // 車の行列 M（道の上の位置と向き）と、幅・長さ・前後の中心
-  function shadow(M, w, l, zc){ if(n >= CAP) return; if(!sh) shadowMesh(); S4.makeScale(w + 0.7, 1, l + 0.7); S4.setPosition(0, 0.035, zc || 0); S4.premultiply(M); S4.toArray(sh.instanceMatrix.array, n * 16); n++; }
-  function flush(){ if(sh && (n || sh.count)){ sh.count = n; sh.instanceMatrix.updateRange.count = n * 16; sh.instanceMatrix.needsUpdate = true; } n = 0; }
+  // key = 車ごとの物（1 コマに何度も置き直す車は、最後の位置だけを使う。前は古い位置の影が重なって、まっ黒にずれて見えた）
+  let frame = 1; const slot = new WeakMap();
+  function shadow(M, w, l, zc, key){ let i = n; const k = key && slot.get(key); if(k && k.f === frame) i = k.i; else { if(n >= CAP) return; if(key){ if(k){ k.f = frame; k.i = n; } else slot.set(key, { f: frame, i: n }); } n++; }
+    if(!sh) shadowMesh(); S4.makeScale(w + 0.7, 1, l + 0.7); S4.setPosition(0, 0.035, zc || 0); S4.premultiply(M); S4.toArray(sh.instanceMatrix.array, i * 16); }
+  function flush(){ frame++; if(sh && Pause.on && n < sh.count){ n = 0; return; } if(sh && (n || sh.count)){ sh.count = n; sh.instanceMatrix.updateRange.count = n * 16; sh.instanceMatrix.needsUpdate = true; } n = 0; }
   function matrix(x, y, z, pitch, yaw, rz, out){ EU.set(-pitch, yaw, rz || 0); QT.setFromEuler(EU); V1.set(x, y, z); return (out || M4).compose(V1, QT, ONE); }
 
   /* ---- 1 台ずつ部品で作った車（時刻表のバス・乗れるタクシー・自分の車） ----
