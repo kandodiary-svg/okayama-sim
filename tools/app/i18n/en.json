@@ -6316,5 +6316,27 @@
 ],
 ["^(.+?)の準備中$", "Getting $1 ready"],
 ["^(.+?)を始められません$", "Cannot start $1"]
-]
+],
+"酒工房 独歩館": "Doppokan (Miyashita Sake Brewery)",
+"山陽新聞社": "Sanyo Shimbun Newspaper",
+"中国銀行 本店": "Chugoku Bank Head Office",
+"岡山髙島屋": "Okayama Takashimaya",
+"天満屋 岡山本店": "Tenmaya Okayama",
+"GEEKS OKAYAMA（旧クレド岡山）": "GEEKS OKAYAMA (formerly Cred Okayama)",
+"岡山大学 本部棟": "Okayama University Administration Building",
+"岡山大学 附属図書館（時計台）": "Okayama University Library (Clock Tower)",
+"岡山大学 創立五十周年記念館": "Okayama University 50th Anniversary Hall",
+"岡山大学 Jテラス": "Okayama University J-Terrace",
+"岡山大学病院 Jホール": "Okayama University Hospital J-Hall",
+"シゲトーアリーナ岡山（旧ジップアリーナ）": "Shigeto Arena Okayama (formerly Zip Arena)",
+"岡山赤十字病院": "Okayama Red Cross Hospital",
+"ベネッセコーポレーション 岡山本社": "Benesse Corporation Okayama Headquarters",
+"RSK山陽放送（イノベイティブ・メディアセンター）": "RSK Sanyo Broadcasting (Innovative Media Center)",
+"ホームセンターコーナン 岡山駅北店": "Kohnan Home Center, Okayama Station North",
+"ホームセンターコーナン 高柳店": "Kohnan Home Center, Takayanagi",
+"コーナンPRO 岡山豊成店": "Kohnan PRO, Okayama Toyonari",
+"ホームセンタータイム 大安寺店": "Home Center Time, Daianji",
+"ホームセンタータイム 平井店": "Home Center Time, Hirai",
+"ホームセンタータイム 一宮店": "Home Center Time, Ichinomiya",
+"DCM 津高店": "DCM Tsudaka"
 }
