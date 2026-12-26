@@ -212,7 +212,7 @@ def out_n(P, a, b):   # 外向き（単位、図の座標）
 WALLC = (1, 1, 1); posters = []
 # 通路に向いた壁（入れない所と、外の壁）
 def shift(A, B, see, o):
-    e = (B[0] - A[0], B[1] - A[1]); l = math.hypot(*e) or 1; m = ((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); n = (-e[1] / l, e[0] / l); s = 1 if (see[0] - m[0]) * n[0] + (see[1] - m[1]) * n[1] > 0 else -1; return (A[0] + n[0] * o * s, A[1] + n[1] * o * s), (B[0] + n[0] * o * s, B[1] + n[1] * o * s)
+    e = (B[0] - A[0], B[1] - A[1]); l = math.hypot(*e) or 1; m = ((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); n = (-e[1] / l, e[0] / l); s = 1 if (see[0] - m[0]) * n[0] + (see[1] - m[1]) * n[1] > 0 else -1; k = o / l; return (A[0] + n[0] * o * s - e[0] * k, A[1] + n[1] * o * s - e[1] * k), (B[0] + n[0] * o * s + e[0] * k, B[1] + n[1] * o * s + e[1] * k)   # 角ですき間が出ないよう、両端も同じだけ延ばす
 def corridor_wall(a, b, n, tag):   # n: 通路の側
     A, B = L2(a), L2(b); see = L2((lerp(a, b, .5)[0] + n[0], lerp(a, b, .5)[1] + n[1])); L = math.dist(A, B)
     hall = 1003 < lerp(a, b, .5)[0] < 1270 and lerp(a, b, .5)[1] < 233; top = HC + .5 if hall else HC
@@ -301,7 +301,7 @@ for num, nm, kind, colh, P in SHOPS:
                     gq("menu1" if num % 2 else "menu2", at(t0 + .15, -.05), at(min(t1 - .1, t0 + 1.15), -.05), at((t0 + t1) / 2, 2), .75, 1.75, 1.0, 12)
             if kind == "rest":   # のれん
                 w = door - .1; k = 5
-                for q in range(k): x = c - w / 2 + w * (q + .5) / k; a0, b0 = at(x - w / k * .47, .0), at(x + w / k * .47, .0); wallq("col", a0, b0, at(x, 2), 1.78, 2.34, col=mix(fc, (.1, .1, .25), .3), dens=8); wallq("col", a0, b0, at(x, -2), 1.78, 2.34, col=mix(fc, (.1, .1, .25), .3), dens=8)
+                for q in range(k): x = c - w / 2 + w * (q + .5) / k; a0, b0 = at(x - w / k * .47, .0), at(x + w / k * .47, .0); wallq("col", at(x - w / k * .47, .012), at(x + w / k * .47, .012), at(x, 2), 1.78, 2.34, col=mix(fc, (.1, .1, .25), .3), dens=8); wallq("col", a0, b0, at(x, -2), 1.78, 2.34, col=mix(fc, (.1, .1, .25), .3), dens=8)
         FRONTS.setdefault(num, []).append((A, B, nn))
     # 中の物
     ware, tbl = WARE[kind]; xs = [p[0] for p in PL]; zs = [p[1] for p in PL]

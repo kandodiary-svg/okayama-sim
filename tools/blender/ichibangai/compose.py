@@ -17,7 +17,7 @@ for z, k in enumerate("BA"):
             if zz != z: continue
             q = a[y + 1:y + h - 1, x + 1:x + w - 1]
             if m == "sky" and q.max() < .002: continue
-            q = blur(med(q), 2 if min(w, h) > 40 else 1); a[y + 1:y + h - 1, x + 1:x + w - 1] = q; a[y, x + 1:x + w - 1] = q[0]; a[y + h - 1, x + 1:x + w - 1] = q[-1]; a[y:y + h, x] = a[y:y + h, x + 1]; a[y:y + h, x + w - 1] = a[y:y + h, x + w - 2]
+            if m == "int": q = np.where(q > 1.1, 1.1 + (q - 1.1) * .3, q); q = .15 + q * .88   # 照明のすぐそばの強すぎる光をおさえ、地下のどこも真っ黒にならないよう底上げ a[y + 1:y + h - 1, x + 1:x + w - 1] = q; a[y, x + 1:x + w - 1] = q[0]; a[y + h - 1, x + 1:x + w - 1] = q[-1]; a[y:y + h, x] = a[y:y + h, x + 1]; a[y:y + h, x + w - 1] = a[y:y + h, x + w - 2]
         if m == "sky" and k == "B":   # 外の壁の継ぎ目から漏れた細い光と、地下の光が届かない見えない面を消す
             p = np.pad(a, 2, mode="edge"); mn = p[2:-2, 2:-2].copy()
             for i, j in ((0, 2), (4, 2), (2, 0), (2, 4), (1, 2), (3, 2), (2, 1), (2, 3)): mn = np.minimum(mn, p[i:i + a.shape[0], j:j + a.shape[1]])
