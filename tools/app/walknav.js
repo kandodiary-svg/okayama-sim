@@ -647,7 +647,9 @@ const WalkNav = (() => {
   // 車道に立っているか
   // v363: 歩道の無い所では、標柱のそば（停まるバスの左の外側）も車道の升になる。そこは待ってよい所
   const byPole = (m) => BusStops.near(m.x, m.z, 9).some(({ s }) => { const [cx, cz, hx, hz] = s.b[0], u = (m.x - cx) * hx + (m.z - cz) * hz, o = (m.x - cx) * hz - (m.z - cz) * hx; return u > -8 && u < 9 && o > 1.4 && o < 5; });
-  const onRoad = (m) => Car.pedestrianSurface(m.x, m.z) === 1 && staFloor(m.x, m.z, m.y) === null && !byPole(m);
+  // v363: バスの車体が来て停まる所（地面の種類が歩道になっている所でも、ここに立つとバスが手前で止まったままになる）
+  const inBerth = (m) => BusStops.near(m.x, m.z, 18).some(({ s }) => s.b.some(([cx, cz, hx, hz]) => { const u = (m.x - cx) * hx + (m.z - cz) * hz, o = (m.x - cx) * hz - (m.z - cz) * hx; return u > -13 && u < 9 && o > -1.7 && o < 1.7; }));
+  const onRoad = (m) => inBerth(m) && staFloor(m.x, m.z, m.y) === null || Car.pedestrianSurface(m.x, m.z) === 1 && staFloor(m.x, m.z, m.y) === null && !byPole(m);
   // のりばのホームの上にいるか（長いホームでは、のりばの点から 200m 離れることもある）
   let spT = 0, spK = "", spV = false;
   function onSamePlat(m, r, i){ const T = r.T, sp = i === r.i ? r.from : r.to; if(sp.kind !== "jr" && sp.kind !== "hs" || !onFloor(m.x, m.z, m.y) || Math.abs(m.y - sp.y) > 1) return false; const c = T.calls[i]; if(!T.tl || !c) return hyp(m.x - sp.x, m.z - sp.z) < 260;
@@ -714,7 +716,7 @@ const WalkNav = (() => {
     l.on = true; l.tj = j; const g = G1; { const c = curStop(); g.left = j - c.i + (c.dwell ? 0 : 1); g.nextStop = (c.l.stops[Math.min(c.dwell ? c.i + 1 : c.i, c.l.stops.length - 1)] || {}).name; } g.said.clear(); g.wrong = false; Arrows.dirty(); if(g.legs[g.i] !== l) g.i = g.legs.indexOf(l); note(rideLn(r) + " " + rideDest(r) + "行きに乗っています。" + r.to.name + " で降ります。", 5); estimate(); if(ui) ui.sync(); return true; }
   // v363: 時刻は過ぎても、これから来るバス（遅れている便）は待つ。来ないまま「乗り遅れた」と言って行き方を変えていた
   const coming = r => { const B = r.T.bt != null && window.__BW; return !!(B && B.due && B.due(r.T.bt, r.T.calls[r.i].j)); };
-  function missed(l, need){ const r = l.r, w = r.dep - now(); if(r.live0 === undefined) r.live0 = 0; if(!need && r.T.bt != null){ const c = carState(r).st; if(c === "none" && !r.gone && w < -12 && w > -900 && coming(r)){ r.live0 = 0; return; } if(c === "here" || c === "stop" || c === "run"){ r.live0 = 0; r.gone = false; r.saw = true; return; } if(c === "none" && !r.saw && !r.gone && w < -12 && w > -100){ r.live0 = 0; return; } if(c === "none" && !r.saw && w <= -100 && performance.now() - G1.replanT > 5000){ replan("予定のバスが来ないので、次の行き方に変えます。"); return; } }
+  function missed(l, need){ const r = l.r, w = r.dep - now(); if(r.live0 === undefined) r.live0 = 0; if(!need && r.T.bt != null){ const c = carState(r).st; if(c === "none" && w < -12 && w > -400 && coming(r)){ r.live0 = 0; return; } if(c === "here" || c === "stop" || c === "run"){ r.live0 = 0; r.gone = false; r.saw = true; return; } if(c === "none" && !r.saw && !r.gone && w < -12 && w > -100){ r.live0 = 0; return; } if(c === "none" && !r.saw && w <= -100 && performance.now() - G1.replanT > 5000){ replan("予定のバスが来ないので、次の行き方に変えます。"); return; } }
       if(w < -12 || r.gone || (need > 0 && need > w + 75 && need / 2.6 > w)){ // 走っても間に合わない
       r.live0 += 1; if(r.live0 > 40 && performance.now() - G1.replanT > 5000){ r.live0 = 0; replan(w < -12 ? "乗り遅れたので、次の行き方に変えます。" : "この便には間に合わないので、次の行き方に変えます。"); } } else r.live0 = 0; }
 
