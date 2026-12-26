@@ -12905,7 +12905,7 @@ const Obs = (()=>{
   // v39: 高さ y（任意）。橋の上と下を通る車・電車は別の高さにあるので、高さが ZSEP(2.6m) 以上違えば互いを障害物にしない
   const ZSEP=2.6;
   function add(x, z, r, o, y){
-    const e={x,z,r,o,y:(y===undefined||y===null||y!==y)?NaN:y}; list.push(e);
+    const e={x,z,r,o,y:(y===undefined||y===null||y!==y)?NaN:y,a:null}, q=list[list.length-1]; if(q && q.o===o && Math.abs(q.x-x)+Math.abs(q.z-z)<4.4) e.a=q; list.push(e);   // a = 同じ車体の 1 つ前の円（deep で、円と円の間も車体として見る）
     const ix=Math.floor(x/CELL), iz=Math.floor(z/CELL), k=key(ix,iz);
     let a=map.get(k); if(!a){ a=[]; map.set(k,a); } a.push(e);
   }
@@ -12919,9 +12919,20 @@ const Obs = (()=>{
     }
     return null;
   }
+  /* いちばん深く重なっている障害物の深さ（m。無ければ 0）。full で {d,e} */
+  function deep(x, z, rad, self, skip, y, full){
+    const hy=(y!==undefined && y!==null && y===y); let best=0, be=null, bx=0, bz=0;
+    const ix=Math.floor(x/CELL), iz=Math.floor(z/CELL);
+    for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){
+      const a=map.get(key(ix+dx,iz+dz)); if(!a) continue;
+      for(const e of a){ if(e.o===self) continue; if(hy && e.y===e.y && Math.abs(e.y-y)>ZSEP) continue; let ex=e.x, ez=e.z; if(e.a){ const ux=e.a.x-ex, uz=e.a.z-ez, L=ux*ux+uz*uz, t=L>0?Math.max(0,Math.min(1,((x-ex)*ux+(z-ez)*uz)/L)):0; ex+=ux*t; ez+=uz*t; }
+        const d=e.r+rad-Math.hypot(ex-x, ez-z); if(d>best && !(skip && skip(e.o))){ best=d; be=e; bx=ex; bz=ez; } }
+    }
+    return full ? (be ? {d:best, e:be, x:bx, z:bz} : null) : best;
+  }
   /* 車体に沿った円（長さ len、先頭 fx,fz、向き dx,dz） */
   function addBody(fx, fz, dx, dz, len, r, o, y){ const n=Math.max(2, Math.ceil(len/2.6)); for(let i=0;i<n;i++){ const t=(i+0.5)/n*len; add(fx-dx*t, fz-dz*t, r, o, y); } }
-  return {clear, add, hit, addBody, get list(){ return list; }};
+  return {clear, add, hit, deep, addBody, get list(){ return list; }};
 })();
 
 /* ---------- 電車（AI） ---------- */
@@ -19861,7 +19872,7 @@ const Car = (() => {
     for (const [u, w] of P.corners) { const px = nx + f2x * u + sx * w, pz = nz + f2z * u + sz * w;
       if (inB(px, pz) && !inB(C.x + f0x * u + sx0 * w, C.z + f0z * u + sz0 * w)) hit = true; }
     C.hitWhat = "建物";
-    if (!hit && C.obst) { const w = C.obst(nx, nz, f2x, f2z, Math.sign(C.v)); if (w) { hit = true; C.hitWhat = w; } }
+    if (!hit && C.obst) { const w = C.obst(nx, nz, f2x, f2z, Math.sign(C.v), C.x, C.z, f0x, f0z); if (w) { hit = true; C.hitWhat = w; } }
     if (hit) { const bf = P.bike && C.fall; if (Math.abs(C.v) > 1.5 && !bf) C._impact = Math.abs(C.v);
       if (Math.abs(C.v) > 3 && !bf) { C.hitT = 1.2; Snd.carHit && Snd.carHit(Math.abs(C.v)); }
       if (P.bike && !bf && Math.abs(C.v) > 5.5) bikeFall(C.lean >= 0 ? 1 : -1, "壁や障害物にぶつかって転倒しました", true);
@@ -21904,10 +21915,13 @@ document.querySelectorAll(".shadow-opt").forEach(b=>b.addEventListener("click",(
 if(!LQ.shadow) document.querySelectorAll(".shadow-opt").forEach(b=>{ b.classList.remove("on"); b.textContent="影: なし"; });
 Car.bindUI();
 // 車モード: 他の車・電車との接触（進む先の車体の範囲に何かあれば止める）
-const CAR_OBST = (x, z, fx, fz, dir) => { if (!Trams.ready) return null; const hl = Car.P.len / 2 - 0.3, sx = fz, sz = -fx, hw = Car.P.wid / 2 - 0.35;
+const CAR_OBST = (x, z, fx, fz, dir, x0, z0, f0x, f0z) => { if (!Trams.ready) return null; const hl = Car.P.len / 2 - 0.3, sx = fz, sz = -fx, hw = Car.P.wid / 2 - 0.35;
   // 進む向きの半分だけ調べる（前に何かあっても後ろへは下がれる）
   const u0 = dir < 0 ? 0 : hl, u1 = dir > 0 ? 0 : -hl;
-  for (let u = u0; u >= u1; u -= 1.3) for (const w of (hw > 0.6 ? [hw, -hw] : [0])) { const e = Obs.hit(x + fx * u + sx * w, z + fz * u + sz * w, 0.55, PCAR, (o) => !!(o && (o.ped || o.danger)), Car.C.h); if (e) return e.o && e.o.ped !== undefined ? "歩行者" : e.o && e.o.type ? (e.o.type.bus ? "バス" : "他の車") : "電車"; } return null; };
+  for (let u = u0; u >= u1; u -= 1.3) for (const w of (hw > 0.6 ? [hw, -hw] : [0])) { const skip = (o) => !!(o && (o.ped || o.danger)), e = Obs.hit(x + fx * u + sx * w, z + fz * u + sz * w, 0.55, PCAR, skip, Car.C.h);
+    // 横から来た電車・バスともう重なっている時は、離れる（深くならない）動きは止めない
+    if (e && x0 !== undefined) { const d0 = Obs.deep(x0 + f0x * u + f0z * w, z0 + f0z * u - f0x * w, 0.55, PCAR, skip, Car.C.h); if (d0 > 0 && Obs.deep(x + fx * u + sx * w, z + fz * u + sz * w, 0.55, PCAR, skip, Car.C.h) <= d0 + 1e-6) continue; }
+    if (e) return e.o && e.o.ped !== undefined ? "歩行者" : e.o && e.o.type ? (e.o.type.bus ? "バス" : "他の車") : "電車"; } return null; };
 Car.C.obst = CAR_OBST;
 Cab.bind({ getMC:()=>S.mc, setMC:(n)=>{ if(S.running) setMC(n); }, getBV:()=>S.bv, setBV:(n)=>{ if(S.running) setBV(n); } });
 function syncAudioButtons(){
@@ -30451,15 +30465,16 @@ const Walk=(()=>{
   // 車内での 1 歩: 戻り値 "ok" | "exit"（扉から外へ） | "gang"（隣の車へ） | false
   function stepInside(c,lx,lz){
     const r=R_IN, d=inDoor(c,lx,lz,0.12), lim=c.wx-r;
-    if(Math.abs(lx)>lim){
+    const here=W.car===c;   // すでに扉の敷居・壁ぎわ・物の中に居る時は、内側へ戻る（浅くなる）動きを止めない
+    if(Math.abs(lx)>lim && !(here && Math.abs(lx)<Math.abs(W.lx)-1e-9 && (!d || doorOpen(c,d)<0.7 || Math.abs(lz-d.z)>d.w/2-r))){
       if(!d || doorOpen(c,d)<0.7) return false;
       if(Math.abs(lz-d.z)>d.w/2-r) return false;
       if(Math.abs(lx)>c.hw+0.12) return "exit";
     }
     const gangOk=Math.abs(lx)<0.42;
-    if(lz<c.zMin+r){ if(!(c.gangMin && gangOk)) return false; if(lz<c.zMin-c.gangExt) return "gang"; }
-    if(lz>c.zMax-r){ if(!(c.gangMax && gangOk)) return false; if(lz>c.zMax+c.gangExt) return "gang"; }
-    if(blockedIn(c,lx,lz)) return false;
+    if(lz<c.zMin+r){ if(!(c.gangMin && gangOk)){ if(!(here && lz>W.lz)) return false; } else if(lz<c.zMin-c.gangExt) return "gang"; }
+    if(lz>c.zMax-r){ if(!(c.gangMax && gangOk)){ if(!(here && lz<W.lz)) return false; } else if(lz>c.zMax+c.gangExt) return "gang"; }
+    if(blockedIn(c,lx,lz) && !(here && Free.blockDepth(c,lx,lz)<=Free.blockDepth(c,W.lx,W.lz)+1e-9)) return false;
     return "ok";
   }
   function enterCar(c,lx,lz){
@@ -30493,28 +30508,57 @@ const Walk=(()=>{
   }
   // 外を歩いているとき、乗り物の車体にぶつかるか・扉から入るか
   function vehicleAt(x,z,y){
-    for(const line of services){
+    if(Free.st.noVeh) return null;
+    for(const line of Free.lines()){
       if(line.done || line.busDetached || line.model.userData.walkBusPending || !line.model.visible) continue;
       if(trainDist(line,x,z)>45) continue;
       for(const c of line.cars){
         const p=toLocal(c,x,y,z);
         if(Math.abs(p.y-c.floor(p.x,p.z))>2.4) continue;
-        if(Math.abs(p.z)>c.len/2+0.05) continue;
-        const d=inDoor(c,p.x,p.z,R_BODY+0.02);
+        if(p.z>Free.zHi(c) || p.z<-Free.zLo(c)) continue;   // 車両と車両の間のすき間にも入れない
+        const d=inDoor(c,p.x,p.z,R_BODY+0.02), skirt=Math.abs(p.x)>c.hw+0.18;   // skirt: 車体から 0.18m より外（開いた扉の前だけの区間）。乗れない扉の前なら、ただの地面
         const reach=line.kind==="jr" && d?.landing && doorOpen(c,d)>=0.7?d.reach+R_BODY:0;
         if(Math.abs(p.x)>Math.max(c.hw+0.5,reach)) continue;
         if(Math.abs(p.x)>c.hw+0.18 && !(d && doorOpen(c,d)>=0.7)) continue;   // 車体の外 0.18〜0.5m: 開いた扉の前だけ、ホームとの隙間をまたげる
         if(!d) return {block:true};
-        if(doorOpen(c,d)<0.7 || line.kind==="jr" && !d.landing) return {block:true,closed:true};
-        if(c.bus && d.bus==="out"){ return {block:true,msg:"バスは中扉（入口）から乗ります"}; }
+        if(doorOpen(c,d)<0.7 || line.kind==="jr" && !d.landing){ if(skirt) continue; return {block:true,closed:true}; }
+        if(c.bus && d.bus==="out"){ if(skirt) continue; return {block:true,msg:"バスは中扉（入口）から乗ります"}; }
         const step=c.floor(p.x,p.z)-p.y;
-        if(step>0.5 || step<-0.5) return {block:true};
+        if(step>0.5 || step<-0.5){ if(skirt) continue; return {block:true}; }
         if(Math.abs(p.x)<c.wx-0.02) return {enter:c,lx:p.x,lz:p.z};
         const fy=c.floor(p.x,p.z); return {door:true,y:toWorld(c,p.x,fy,p.z).y};
       }
     }
     return null;
   }
+
+  /* ================= 歩ける所の決まりと、挟まらないようにする係（walkfree.js） ================= */
+  // 外での 1 歩ぶんの地面の決まり（壁・段・柵・見えている物）。立てれば足の高さ、だめなら NaN。乗り物は見ない
+  function ground(x,z){
+    if(!usable(x,z,W.y)) return NaN;
+    for(const [a,b] of [[R_BODY,0],[-R_BODY,0],[0,R_BODY],[0,-R_BODY]]) if(!usable(x+a,z+b,W.y)){ const q=vehicleAt(x+a,z+b,W.y); if(q && (q.door||q.enter)) continue;
+      if(a*(x-W.x)+b*(z-W.z)>1e-7 || usable(W.x+a,W.z+b,W.y)) return NaN; }   // 今も壁ぎわに居る（降りた所が狭かったなど）なら、その壁へ近づかない動きは通す
+    const y=deck(x,z,W.y);
+    if(!Number.isFinite(y)||Math.abs(y-W.y)>0.65 || !stepDownOk(x,z,y) || StopTops.crossRail(W.x,W.z,x,z,Math.min(y,W.y),railPass)) return NaN;   // ホームの縁から線路へは降りない
+    return solidHit(x,z,y) ? NaN : y;   // v90: 見えている柵・柱・壁にめり込まない
+  }
+  // 外での 1 歩。戻り値 = 進んだ長さ（m）、-1 = 進めない。dry = 下調べ（乗らない・言葉を出さない。扉から乗れる時は -2）
+  function outStep(x,z,dry){
+    const v=vehicleAt(x,z,W.y);
+    if(v){ if(v.msg && !dry && !Free.easing(x,z)) toast(v.msg); if(v.enter){ if(dry) return -2; enterCar(v.enter,v.lx,v.lz); return 0; }
+      if(v.block && !Free.easing(x,z)) return -1;   // もう重なっている時は、外へ出る動きは止めない
+      if(v.door){ const m=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=v.y; W.onStep=true; return m; } }
+    W.onStep=false;
+    const y=ground(x,z);
+    if(y!==y || !Free.st.noVeh && Free.obsStops(x,z,y)) return -1;
+    const m=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=y; return m;
+  }
+  // 立てる所か（乗り物は見ない）。足の高さか null
+  function standY(x,z,y0){ const y=deck(x,z,y0); if(!Number.isFinite(y)||!usable(x,z,y)) return null; if(!wideSession&&Station.walk(x,z,y)===null&&WCol.depth(x,z,y,R_BODY)>0.004) return null; for(const [a,b] of [[R_BODY,0],[-R_BODY,0],[0,R_BODY],[0,-R_BODY]]) if(!usable(x+a,z+b,y)) return null; return y; }
+  const Free=WalkFree({W,services,own,R_BODY,R_IN,Obs,toLocal,inDoor,doorOpen,trainDist,toast,vehicleAt:(x,z,y)=>vehicleAt(x,z,y),ground,outStep,stepInside:(c,x,z)=>stepInside(c,x,z),stand:standY,wide:()=>!!wideSession,
+    indoor:()=>Station.floor(W.x,W.z,W.y)!==null||!!platformAt(W.x,W.z,undefined,W.y),
+    onRoad:(x,z,y)=>!wideSession&&Station.floor(x,z,y)===null&&!platformAt(x,z,undefined,y)&&StopTops.at(x,z,y)===null&&Car.pedestrianSurface(x,z)===1,
+    onRail:(x,z,y)=>!wideSession&&Station.floor(x,z,y)===null&&!platformAt(x,z,undefined,y)&&StopTops.at(x,z,y)===null&&trackDist(x,z)<1.75});
 
   /* ================= 操作 ================= */
   function has(k){ return keys.has(k)||[...press.values()].includes(k); }
@@ -30537,7 +30581,7 @@ const Walk=(()=>{
     if(Pad.WALK.on){ W.yaw-=Pad.WALK.lx*2.4*dt; W.pitch=bound(W.pitch-Pad.WALK.ly*1.6*dt,-1.2,1.15); }   // v97: 右スティックで見回す
     if(W.seat){
       if(f>0 || st || has("c_up")){ standUp(); }
-      W.vx=W.vz=0; W.speed=0; return;
+      W.vx=W.vz=0; W.speed=0; W.want=false; return;
     }
     // v90: 走る（Shift を押している間・スマホは「走る」ボタン）。歩く 1.4 m/s、走る 4.2 m/s。スティックをいっぱいに倒すと早歩き 2.0 m/s
     //      車内は 1.8 m/s、階段・エスカレーターは 2.5 m/s まで
@@ -30567,6 +30611,7 @@ const Walk=(()=>{
     { const sp=Math.hypot(W.vx,W.vz); if(sp>vmax+0.15 && vmax<=2.5){ W.vx*=(vmax+0.15)/sp; W.vz*=(vmax+0.15)/sp; } }   // 車内・階段に入ったらすぐ落とす
     // 1 回に進むのは 0.1m まで（速く走っても薄い壁を抜けないように）
     const fullX=W.vx*dt, fullZ=W.vz*dt, nSub=Math.max(1,Math.ceil(Math.hypot(fullX,fullZ)/0.1));
+    W.want=len>0 && vmax>0.3;   // 歩こうとしているか（WalkFree が見る）
     let moved=0;
     for(let sub=0; sub<nSub; sub++){ const carBefore=W.car; moved+=moveStep(fullX/nSub,fullZ/nSub,dt/nSub); if(W.car!==carBefore) break; }
     W.speed+=(moved/Math.max(dt,0.001)-W.speed)*Math.min(1,dt*8);
@@ -30618,18 +30663,7 @@ const Walk=(()=>{
       };
       if(dx||dz){ if(!tryIn(W.lx+dx,W.lz+dz)){ if(!(dx && tryIn(W.lx+dx,W.lz))) W.vx*=0.3; if(W.car===c && !(dz && tryIn(W.lx,W.lz+dz))) W.vz*=0.3; } }
     }else{
-      const advance=(x,z)=>{
-        const v=vehicleAt(x,z,W.y);
-        if(v){ if(v.msg) toast(v.msg); if(v.enter){ enterCar(v.enter,v.lx,v.lz); return true; } if(v.block) return false;
-          if(v.door){ moved+=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=v.y; W.onStep=true; return true; } }
-        W.onStep=false;
-        if(!usable(x,z,W.y)) return false;
-        for(const [a,b] of [[R_BODY,0],[-R_BODY,0],[0,R_BODY],[0,-R_BODY]]) if(!usable(x+a,z+b,W.y)){ const q=vehicleAt(x+a,z+b,W.y); if(!q || !(q.door||q.enter)) return false; }
-        const y=deck(x,z,W.y);
-        if(!Number.isFinite(y)||Math.abs(y-W.y)>0.65 || !stepDownOk(x,z,y) || StopTops.crossRail(W.x,W.z,x,z,Math.min(y,W.y),railPass) || Obs.hit(x,z,0.18,own,o=>o.ped||o.walkService,y)) return false;   // ホームの縁から線路へは降りない
-        if(solidHit(x,z,y)) return false;   // v90: 見えている柵・柱・壁にめり込まない
-        moved+=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=y; return true;
-      };
+      const advance=(x,z)=>{ const m=outStep(x,z); if(m<0) return false; moved+=m; return true; };
       if(dx||dz){
         if(!advance(W.x+dx,W.z+dz)){
           let ok=false;
@@ -31689,7 +31723,7 @@ const Walk=(()=>{
     if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
     emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）
-      const T=Math.min(Math.max(dt,sdt),0.2), n=Math.max(1,Math.ceil(T/0.05-1e-6)); for(let k=0;k<n;k++) movement(T/n); }
+      const T=Math.min(Math.max(dt,sdt),0.2), n=Math.max(1,Math.ceil(T/0.05-1e-6)); Free.before(T); for(let k=0;k<n;k++) movement(T/n); Free.after(T); }
     updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt,sdt); stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
     if(wideSession){ WestWalk.tick(p); wideLinkCheck(); } else Loc.update(dt,p.x,p.z,W.car?"乗車中":"徒歩");
