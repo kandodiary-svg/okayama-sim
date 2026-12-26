@@ -576,6 +576,9 @@ window.__VOL = VOL;
 /* v337: 街・ミラー・運転台を描く時だけ、初めて使うシェーダーの出来上がりを待たない（裏で作らせ、出来た物から描く。three.r128.oka.js の asyncPrograms）。
    空の写し・外壁の焼き付けなど 1 回だけ描いて取っておく絵は、欠けると困るので今まで通り待つ。DRAW.miss = 最後に街を描いた時にまだ出来ていなかった数 */
 const DRAW = { async: PAGE === "play" && !/[?&]asyncsh=0/.test(location.search) && !!renderer.getContext().getExtension("KHR_parallel_shader_compile"), miss: 0, miss2: 0, miss3: 0, fresh: false, n: 0, gate: false, cabShadow: false };
+/* v392: 裏で作らせるシェーダーを、同時に頼むのは数個まで（残りは順番待ち）。1 つ作るのに CPU を 0.7 秒ほど使うので、30 個を一度に頼むと、
+   CPU 10 個のパソコンでも全部が 2 秒ふさがり、読み込みも、ほかの窓も止まっていた */
+if(DRAW.async && THREE.okaLinkQ){ const hc = navigator.hardwareConcurrency || 4; renderer.okaLinks = THREE.okaLinkQ(renderer.getContext(), (window.__OKAT || {}).k || (hc >= 12 ? 4 : hc >= 8 ? 3 : hc >= 6 ? 2 : 1)); }
 /* shadow: 1 = 街、2 = 運転台。影の画像は画質の段の間隔（GFX.p.sh コマに 1 回）でだけ描き直す（街と運転台は別のコマに）。間のコマは前の影をそのまま使う */
 let shTurn = 0, shSun = 0, shAt = 0, shMs = 16, shSlow = false;
 /* v356: 画面に入っていても、見えない物は描かない（FarCull）。
@@ -33044,7 +33047,8 @@ const ShaderWarm = (() => {
   // 描いてよいか（読み込み中、作り途中のシェーダーがある間だけ false。30 秒で打ち切り）
   function ready(){
     if(!ext || !pend.length) return true;
-    pend = pend.filter(p => { if(!p.program) return false; if(!gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) return true;
+    if(renderer.okaLinks) renderer.okaLinks.pump();
+    pend = pend.filter(p => { if(!p.program) return false; if(p.program.okaQ === 1 || !gl.getProgramParameter(p.program, ext.COMPLETION_STATUS_KHR)) return true;
       if(gl.getProgramParameter(p.program, gl.LINK_STATUS) === false) console.error("THREE.WebGLProgram: shader error (warm)", p.name, gl.getProgramInfoLog(p.program)); return false; });
     if(pend.length && (window.__playReady || performance.now() - t0 > 30000)) pend = [];
     return !pend.length; }
