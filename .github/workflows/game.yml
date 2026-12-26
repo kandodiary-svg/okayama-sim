@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          sudo apt-get install -y fonts-noto-cjk >/dev/null 2>&1 || true
+          timeout 150 sudo apt-get install -y --no-install-recommends fonts-noto-cjk >/dev/null 2>&1 || true
           npm i --no-save --silent puppeteer-core@23
           node gshoot.js ${{ matrix.k }} ${{ matrix.v }}
       - if: always()
