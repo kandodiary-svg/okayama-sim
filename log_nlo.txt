@@ -1,0 +1,16 @@
+81.5 [log] play launch 6589 ms
+82.2 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+82.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+82.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+82.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+82.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+83.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+86.5 [log] JW ready 16 patterns 291 spots
+153.7 ready
+200.7 a 1 "[86,72002.1334,true,[],0]"
+264.5 b 1 "[93,72005.6334,true,[],0]"
+305.1 c ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=6cbfdd36f0:38303:61), <anonymous>:1:15)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=6cbfdd36f0:38303:61), <anonymous>:1:84)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=6cbfdd36f0:38303:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:46 "[101,72009.6334,true,[],0]"
