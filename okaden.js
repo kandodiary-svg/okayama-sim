@@ -11504,11 +11504,11 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
     if(!P){ P = init(); return; }
     if(!P.ready){ if(P.async && !gl.getProgramParameter(P.pr, P.async.COMPLETION_STATUS_KHR)) return; if(!gl.getProgramParameter(P.pr, gl.LINK_STATUS)){ console.warn("texpack: shader", gl.getProgramInfoLog(P.pr)); st.on = false; return; } const U = (k) => gl.getUniformLocation(P.pr, k); P.U = { t: U("t"), lv: U("lv"), sz: U("sz"), at: U("at") }; P.ready = true; }
     /* v356: 1 コマが長い機械で多めに進めていたのをやめる。遅い機械ほど 1 コマがさらに長くなり、始まってから 2〜3 分、動きがずっと重くなっていた（本人のパソコンで 1 コマ平均 54ms・最長 324ms をここで使っていた）。
-       0.1 秒に 1 回・決まった量だけにし、ここで使った時間の 12 倍は休む（全体の 8% まで）。全部終わるのは 2 分ほど後になるだけで、絵は同じ */
+       決まった量だけにし、ここで使った時間の 12 倍は休む（全体の 8% まで）。全部終わるのは 2 分ほど後になるだけで、絵は同じ */
     const now = performance.now(); if(now < rest) return; renderer.resetState(); let left = SLICE >> 1;
     jobs = jobs.filter(j => { if(!alive(j)){ if(j.d) gl.deleteTexture(j.d); drop(j); return false; } const n = step(j, left); if(n < 0){ drop(j); return false; } left -= n; return true; });   // 途中で要らなくなった絵は、やめる
-    while(jobs.length < 4 && left > 0 && q.length && st.on){ const j = q.shift(); if(!alive(j)) continue; begin(j); left -= step(j, left); jobs.push(j); }
-    st.left = q.length + jobs.length; renderer.resetState(); const t = performance.now(); rest = Math.max(now + 100, t + (t - now) * 12);
+    while(jobs.length < 10 && left > 0 && q.length && st.on){ const j = q.shift(); if(!alive(j)) continue; begin(j); left -= step(j, left); jobs.push(j); }
+    st.left = q.length + jobs.length; renderer.resetState(); const t = performance.now(); rest = Math.max(now + 45, t + (t - now) * 12);
   }
   return { tick, st, pack };
 })();
@@ -12317,6 +12317,9 @@ function splitCells(m, cell){
   if(!InstNear.on || !m || !m.isMesh || m.isInstancedMesh || Array.isArray(m.material) || m.okaHide) return 0;
   const g = m.geometry, P = g.attributes.position; if(!P || !P.array || g.index || g.groups.length || g.morphAttributes.position || P.count < 30000) return 0; for(const k in g.attributes) if(!g.attributes[k].array || g.attributes[k].isInterleavedBufferAttribute) return 0;
   const n = P.count / 3 | 0, key = new Int32Array(n), C = new Map(), a = P.array, z = P.itemSize; for(let t = 0; t < n; t++){ const i = t * 3 * z, k = (Math.floor((a[i] + a[i + z] + a[i + 2 * z]) / 3 / cell) + 512) * 1024 + Math.floor((a[i + 2] + a[i + z + 2] + a[i + 2 * z + 2]) / 3 / cell) + 512; key[t] = k; C.set(k, (C.get(k) || 0) + 1); }
+  /* v364: 500m ごとに分けると、三角形が少ない所まで細かく分かれ、1 コマに 200 回以上も余計に描いていた。隣り合う 4 マスを合わせても三角形が BIGT 以下なら 1 つのまま（1km、2km と広げる） */
+  { const BIGT = 24000, up = (k, l) => l * 4194304 + ((k >> 10) >> l) * 1024 + ((k & 1023) >> l), U1 = new Map(), U2 = new Map(), to = new Map(); for(const [k, c] of C){ const a = up(k, 1), b = up(k, 2); U1.set(a, (U1.get(a) || 0) + c); U2.set(b, (U2.get(b) || 0) + c); }
+    for(const k of C.keys()) to.set(k, U2.get(up(k, 2)) <= BIGT ? up(k, 2) : U1.get(up(k, 1)) <= BIGT ? up(k, 1) : k); C.clear(); for(let t = 0; t < n; t++){ const k = key[t] = to.get(key[t]); C.set(k, (C.get(k) || 0) + 1); } }
   if(C.size < 3) return 0; const st = new Map(); let o = 0; for(const [k, c] of [...C].sort((p, q) => p[0] - q[0])){ st.set(k, [o, o, c]); o += c; }
   const to = new Uint32Array(n); for(let t = 0; t < n; t++) to[t] = st.get(key[t])[1]++;
   for(const k in g.attributes){ const at = g.attributes[k], w = at.itemSize * 3, src = at.array, dst = new src.constructor(src.length); for(let t = 0; t < n; t++){ const i = t * w, j = to[t] * w; for(let q = 0; q < w; q++) dst[j + q] = src[i + q]; } src.set(dst); at.needsUpdate = true; }
@@ -21618,7 +21621,7 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       for(const e of L) done.add(e[0] * 1048576 + e[1]); this.nh++; } }
     if(FP.length){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(FP, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(FC, 3));
       const tm = TEX_SCALE[c.mat]; if(tm){ const uv = []; for(let i = 0; i < FP.length; i += 3) uv.push(FP[i] / tm, FP[i + 2] / tm); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); }
-      g.computeVertexNormals(); const m = new THREE.Mesh(g, rmesh.material); m.name = "roadhole"; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.file = c.file; world.add(m); }
+      g.computeVertexNormals(); const m = new THREE.Mesh(g, rmesh.material); m.name = "roadhole"; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.file = c.file; this.keep(m); }
     return done; },
   // v120: 高い縁（地面から 0.5m 以上）の壁を、縁の折れ線を間引いた（横 0.7m・高さ 0.12m 以内の）まっすぐな線の上に立てる。縁のぎざぎざ
   //       （細かく割った路面の升目の段・潰した切れ端の欠け）は外側のまっすぐな線まで路面の色の面で埋める（段々の壁・のこぎり歯の壁が並んで見えた
@@ -21699,8 +21702,13 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       for(const e of es){ const E0 = Ed[e]; done.add(E0.i * 1048576 + E0.j); } this.ns++; }
     if(FP.length){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(FP, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(FC, 3));
       const tm = TEX_SCALE[c.mat]; if(tm){ const uv = []; for(let i = 0; i < FP.length; i += 3) uv.push(FP[i] / tm, FP[i + 2] / tm); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); }
-      g.computeVertexNormals(); const m = new THREE.Mesh(g, rmesh.material); m.name = "roadcap"; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.file = c.file; world.add(m); }
+      g.computeVertexNormals(); const m = new THREE.Mesh(g, rmesh.material); m.name = "roadcap"; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.file = c.file; this.keep(m); }
     return done; },
+  /* v364: 縁の壁・縁の埋め物・穴の埋め物は道の区画ごとに別の物だった。タイルの中で同じ材質の物は 1 つにまとめて置く（buildChunksEnd から flush） */
+  pend: new Map(), keep(w){ let L = this.pend.get(w.userData.file); if(!L) this.pend.set(w.userData.file, L = []); L.push(w); },
+  flush(file){ const all = this.pend.get(file); if(!all) return; this.pend.delete(file); const G = new Map(); for(const w of all){ const k = w.material.uuid + Object.keys(w.geometry.attributes).sort().join(); let L = G.get(k); if(!L) G.set(k, L = []); L.push(w); }
+    for(const L of G.values()){ const m = L[0]; if(L.length > 1){ const g = new THREE.BufferGeometry(); for(const k in m.geometry.attributes){ const at = m.geometry.attributes[k], A = L.map(w => w.geometry.attributes[k].array), B = new at.array.constructor(A.reduce((n, a) => n + a.length, 0)); let o = 0; for(const a of A){ B.set(a, o); o += a.length; } g.setAttribute(k, new THREE.BufferAttribute(B, at.itemSize, at.normalized)); }
+        for(const w of L) w.geometry.dispose(); m.geometry = g; } world.add(m); } },
   // v356: 点の印を文字から番号に替え（同じ点には同じ番号）、途中で一息つけるようにした。できる壁は同じ
   build(c, q, rmesh){ const G = this.buildG(c, q, rmesh); for(;;){ const r = G.next(); if(r.done) return r.value; } },
   *buildG(c, q, rmesh){
@@ -22650,7 +22658,7 @@ function* chunkGen(c, chunks, bufs, atlas, ortho, cutIx){
     yield; if(c.layer==="bldg" && c.mat.startsWith("facade_")) WallDetail.reg(c, q, buf, mesh);
     if(c.layer==="bldg" && c.mat==="facade_station"){ try{ StationRelief.reg(c, q, buf, mesh); }catch(e){ console.warn("StationRelief", e); } }   // v314
     if(c.layer==="bldg" && c.mat==="ortho") WallDetail.regRoof(c, q, mesh);   // v156: 外壁の立体の作り込み
-    yield; if(c.layer==="road" && EdgeWall.on){ try{ const w = yield* EdgeWall.buildG(c, q, mesh); if(w){ w.userData.file = c.file; world.add(w); } }catch(e){ if(!EdgeWall.err){ EdgeWall.err = 1; console.warn("EdgeWall", e); } } }   // v117b
+    yield; if(c.layer==="road" && EdgeWall.on){ try{ const w = yield* EdgeWall.buildG(c, q, mesh); if(w){ w.userData.file = c.file; EdgeWall.keep(w); } }catch(e){ if(!EdgeWall.err){ EdgeWall.err = 1; console.warn("EdgeWall", e); } } }   // v117b
     yield; if(c.layer==="bldg" && c.mat==="ortho" && !c.roof && Car.G){   // v147: 傾いた屋根の区画（roof）には縁・設備を付けない
       const mkRP = () => { const rp = RoofProps.build(c, q); if(rp){ rp.userData.file = c.file; rp.userData.rebuild = () => RoofProps.build(c, q); world.add(rp);
         const rg = rp.geometry; if(rg && rg.attributes && rg.attributes.position){ const nm = Object.keys(rg.attributes); GeoMem.release(rg, nm, () => { const t = RoofProps.build(c, q), o = {}; for(const k of nm) o[k] = t.geometry.attributes[k].array; t.geometry.dispose(); return o; }); } } return rp; };
@@ -22658,7 +22666,7 @@ function* chunkGen(c, chunks, bufs, atlas, ortho, cutIx){
 }
 function buildChunksEnd(chunks, bufs, atlas, ortho){
   FgProps.flush();   // v150
-  for(const f of new Set(chunks.filter(c => c.layer === "road" && bufs[c.file]).map(c => c.file))){ RoadFix.build(f, atlas, ortho); RoadMap.done(f); }   // v86
+  for(const f of new Set(chunks.filter(c => c.layer === "road" && bufs[c.file]).map(c => c.file))){ EdgeWall.flush(f); RoadFix.build(f, atlas, ortho); RoadMap.done(f); }   // v86
   // v113d: 踏切を渡る車線に沿うアスファルトの帯（bridges.json lcband。路面の 4.5cm 下。踏切のそばの路面の穴から草の地面が見えていた）。一度だけ作る
   if(!RoadFix.lcb && RoadFix.J && ((BridgeKit.lcband && BridgeKit.lcband.length) || (BridgeKit.lcfill && BridgeKit.lcfill.length))){ RoadFix.lcb = 1; RoadFix.J.files = RoadFix.J.files || {}; RoadFix.J.files["lcband"] = BridgeKit.lcband; RoadFix.J.tri = RoadFix.J.tri || {}; RoadFix.J.tri["lcband"] = BridgeKit.lcfill; RoadFix.build("lcband", atlas, ortho); }   // lcfill: 踏切のまわりの路面の穴を 1m 升で埋めた三角形
 }
@@ -23270,7 +23278,7 @@ function buildPowerWires(pos){
   const SPAN = pos.length % 36 === 0 ? 36 : 6;
   for(let i=0;i<pos.length;i+=SPAN){ const mx=(pos[i]+pos[i+SPAN-3])/2, mz=(pos[i+2]+pos[i+SPAN-1])/2, k=Math.floor(mx/T)+","+Math.floor(mz/T);
     let a=groups.get(k); if(!a){ a=[]; groups.set(k,a); } for(let j=0;j<SPAN;j++) a.push(pos[i+j]); }
-  const all=new THREE.Group(); all.name="pwires"; world.add(all);
+  const all=new THREE.Group(); all.name="pwires"; world.add(all); all.okaStop=true;   // v364: 電線の区画（約 2,300 個、ほとんどは遠くて見えない）は動かない。位置の計算を毎コマしない
   for(const [k,a] of groups){ const [ix,iz]=k.split(",").map(Number); const g=new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(a),3));
     const l=new THREE.LineSegments(g, m); l.name="pwires"; l.visible=false; all.add(l); if(RailEnv.ready) RailEnv.now(l); PWIRES.push({x0:ix*T, z0:iz*T, size:T, obj:l, span:SPAN, gen:-1}); }
 }
@@ -33511,8 +33519,13 @@ const HumanKit = (() => {
         }
       },
       end(){
-        for(const s of sets.values()){ s.mesh.count = s.n; s.mesh.visible = s.n > 0;
-          if(s.n){ s.mesh.instanceMatrix.needsUpdate = true; s.iA.needsUpdate = true; s.iB.needsUpdate = true; s.iT.needsUpdate = true; } }
+        /* v364: 人は種類ごとに 1 つの命令で描くが、画面の外・影の範囲の外にしか居ない種類まで毎コマ描いて、全員分の置き場所を GPU へ送っていた。
+           居る所を囲む球を付けて、入らない種類は描かない・送らない。送る量も居る人数分だけにする */
+        for(const s of sets.values()){ const m = s.mesh, n = s.n; m.count = n; m.visible = n > 0;
+          if(n){ const a = m.instanceMatrix.array; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 12; i < n * 16; i += 16){ const x = a[i], y = a[i + 1], z = a[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; if(z < z0) z0 = z; if(z > z1) z1 = z; }
+            if(shadow){ let near = 1e9; for(let i = 12; i < n * 16; i += 16){ const x = a[i] - camera.position.x, z = a[i + 2] - camera.position.z, d = x * x + z * z; if(d < near) near = d; } m.castShadow = near < 3600; }   // 60m より遠い人の影は、影の絵では 2〜3 画素にしかならない
+            if(!m.okaBound) m.okaBound = new THREE.Sphere(); m.okaBound.center.set((x0 + x1) / 2, (y0 + y1) / 2 + 0.9, (z0 + z1) / 2); m.okaBound.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 3; m.frustumCulled = m.okaBound.radius < 1e6;
+            m.instanceMatrix.updateRange.count = n * 16; s.iA.updateRange.count = s.iB.updateRange.count = s.iT.updateRange.count = n * 4; m.instanceMatrix.needsUpdate = true; s.iA.needsUpdate = true; s.iB.needsUpdate = true; s.iT.needsUpdate = true; } }
         if(umb){ umb.count = umbN; umb.visible = umbN > 0; if(umbN){ umb.instanceMatrix.needsUpdate = true; umb.instanceColor.needsUpdate = true; } }
       },
       hide(){ this.begin(); this.end(); }
