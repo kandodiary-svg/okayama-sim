@@ -15059,17 +15059,31 @@ const Bus = (() => {
   function onRoute(){ return !st.off; }
   return { init, prep, walkPoles,walkPolesSteps, havePole, makePole, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
 })();
-/* v352: 街のバス停の標柱（BusStops の表の位置）。どのモードでも、カメラの近くの分だけ立てる。運転中の系統の停留所は Bus の標柱があるので出さない。
-   歩道の無い広い所（駅前広場・病院の構内）の乗り場には、舗装の色の待つ場所を敷く */
+/* v352: 街のバス停の標柱（BusStops の表の位置）。どのモードでも、カメラの近くの分だけ立てる。運転中の系統の停留所は Bus の標柱があるので、舗装だけ出す。
+   歩道が描かれていない道（岡大西門など 300 か所ほど）は、草地や空き地に標柱だけが立って見えたので、縁石と点字ブロックの付いた乗り場の舗装を、停まるバスの横に敷く。
+   車道も描かれていない所（病院・駅前の構内）は、バスの停まる所にアスファルトも敷く */
 const StopPoles = (() => {
-  let g = null, at = 0, padG = null, padM = null; const have = new Map(), R0 = 170, R1 = 210, MAX = 22;
-  function pad(s){ if(!padG){ padG = new THREE.PlaneGeometry(1.7, 8.4); padG.rotateX(-Math.PI / 2); padM = new THREE.MeshLambertMaterial({ map: canvasTex(64, 256, (c, w, h) => { c.fillStyle = "#b9b6ae"; c.fillRect(0, 0, w, h); c.strokeStyle = "rgba(90,88,84,.45)"; c.lineWidth = 1; for(let y = 0; y <= h; y += 16){ c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); } for(let x = 0; x <= w; x += 16){ c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } c.fillStyle = "#e3c23a"; c.fillRect(w - 9, 0, 6, h); }), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); }
-    const [cx, cz, hx, hz] = s.b[0], m = new THREE.Mesh(padG, padM), o = 1.245 + 0.35 + 0.85, u = 1.6, x = cx + hx * u + hz * o, z = cz + hz * u - hx * o; m.position.set(x, Car.hAt(x, z, s.y) + 0.05, z); m.rotation.y = Math.atan2(hx, hz) + Math.PI; m.receiveShadow = true; return m; }
-  function make(s){ const q = new THREE.Group(), y = Car.hAt(s.x, s.z, s.y), b = s.b[0]; q.add(Bus.makePole(s.name, s.op, { x: s.x, z: s.z, y: Math.abs(y - s.y) < 1 ? y : s.y, a: Math.atan2(-b[3], b[2]) })); if(s.pad) q.add(pad(s)); q.traverse(m => { m.matrixAutoUpdate = false; m.updateMatrix(); }); return q; }
-  function free(q){ g.remove(q); q.traverse(m => { const a = m.material; if(a && a.userData && a.userData.own){ if(a.map) a.map.dispose(); a.dispose(); } }); }
+  let g = null, at = 0, M = null; const have = new Map(), laid = new Set(), R0 = 170, R1 = 210, MAX = 22, IN = 1.545, H = 0.13;
+  function mats(){ if(M) return M; const tex = canvasTex(256, 256, (c, w, h) => { c.fillStyle = "#aeaba3"; c.fillRect(0, 0, w, h);   // 2.6m 四方。左の端が縁石、その奥に点字ブロック
+        for(let y = 0; y < 13; y++) for(let x = 0; x < 13; x++){ const v = 160 + ((x * 7 + y * 13 + (x * y) % 5) % 9) * 3; c.fillStyle = `rgb(${v},${v - 3},${v - 11})`; c.fillRect(x * w / 13 + 0.7, y * h / 13 + 0.7, w / 13 - 1.4, h / 13 - 1.4); }
+        const y0 = 0.62 / 2.6 * w, y1 = 0.3 / 2.6 * w; c.fillStyle = "#d9b83c"; c.fillRect(y0, 0, y1, h); c.fillStyle = "#c4a22c"; for(let y = 0; y < 26; y++) for(const d of [0.18, 0.5, 0.82]) c.fillRect(y0 + y1 * d - 1.4, (y + 0.5) * h / 26 - 1.4, 2.8, 2.8);
+        c.fillStyle = "#c9c8c4"; c.fillRect(0, 0, 0.17 / 2.6 * w, h); c.fillStyle = "#a5a49f"; c.fillRect(0.17 / 2.6 * w, 0, 1.2, h); for(let y = 0; y < 4; y++) c.fillRect(0, y * h / 4, 0.17 / 2.6 * w, 1.2); });
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; return M = { pave: new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }), road: new THREE.MeshLambertMaterial({ color: 0x5f6165, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }) }; }
+  // のりばの舗装（高さ 13cm。両端はなだらか）。歩く人の足もとの高さにも使う
+  function pads(s){ const [kind, a, z, w] = s.pv, [cx, cz, hx, hz] = s.b[0], X = (u, o) => cx + hx * u + hz * o, Z = (u, o) => cz + hz * u - hx * o, gy = (u, o) => { const y = Car.hAt(X(u, o), Z(u, o), s.y); return Math.abs(y - s.y) < 1.2 ? y : s.y; }, out = [];
+    { const n = Math.max(2, Math.ceil((z - a) / 0.9)), P = [], UV = [], I = [], row = []; for(let k = 0; k <= n; k++){ const u = a + (z - a) * k / n, e = Math.min(1, Math.min(u - a, z - u) / 0.9 + 0.12), r = gy(u, IN - 0.35), y = Math.max(r, gy(u, IN + 0.4) - 0.05) + H * e, yb = Math.max(y, gy(u, IN + w) + 0.02), v = u / 2.6, b0 = P.length / 3;
+        P.push(X(u, IN), r - 0.12, Z(u, IN), X(u, IN), y, Z(u, IN), X(u, IN + w), yb, Z(u, IN + w), X(u, IN + w), Math.min(yb, gy(u, IN + w)) - 0.15, Z(u, IN + w)); UV.push(0.03, v, 0.001, v, w / 2.6, v, w / 2.6 - 0.02, v); row.push(b0); if(k){ const c = row[k - 1]; for(let q = 0; q < 3; q++) I.push(c + q, c + q + 1, b0 + q, b0 + q, c + q + 1, b0 + q + 1); } }
+      const f = new THREE.BufferGeometry(); f.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); f.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); f.setIndex(I); f.computeVertexNormals(); const N = f.attributes.normal; for(let k = 0; k < N.count; k++) if(k % 4 === 1 || k % 4 === 2) N.setXYZ(k, 0, 1, 0); const m = new THREE.Mesh(f, mats().pave); m.receiveShadow = true; out.push(m);
+      if(!laid.has(s.id)){ laid.add(s.id); const o = [cx, s.y, cz], sc = 0.002, q = new Int16Array((row.length - 1) * 18); let c = 0; for(let k = 1; k < row.length; k++) for(const v of [row[k - 1] + 1, row[k - 1] + 2, row[k] + 1, row[k] + 1, row[k - 1] + 2, row[k] + 2]) for(let e = 0; e < 3; e++) q[c++] = Math.round((P[v * 3 + e] - o[e]) / sc); StopTops.add({ layer: "stop", origin: o, scale: sc, count: c / 3 }, q); } }
+    if(kind === 2){ const a1 = a - 9, z1 = z + 7, n = Math.ceil((z1 - a1) / 1.2), P = [], I = []; for(let k = 0; k <= n; k++){ const u = a1 + (z1 - a1) * k / n; for(const o of [-2.4, -0.4, IN]) P.push(X(u, o), gy(u, o) + 0.04, Z(u, o)); if(k) for(let q = 0; q < 2; q++){ const c = (k - 1) * 3 + q, d = k * 3 + q; I.push(c, c + 1, d, d, c + 1, d + 1); } }
+      const f = new THREE.BufferGeometry(); f.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); f.setIndex(I); f.computeVertexNormals(); { const N = f.attributes.normal; if(N.getY(0) < 0){ for(let k = 0; k < N.count; k++) N.setXYZ(k, 0, 1, 0); for(let k = 0; k < I.length; k += 3){ const q = I[k]; I[k] = I[k + 1]; I[k + 1] = q; } f.setIndex(I); } } const m = new THREE.Mesh(f, mats().road); m.receiveShadow = true; out.push(m); }
+    return out; }
+  function make(s, only){ const q = new THREE.Group(), y = Car.hAt(s.x, s.z, s.y), b = s.b[0]; let y0 = Math.abs(y - s.y) < 1 ? y : s.y; if(s.pv){ for(const m of pads(s)) q.add(m); const t = StopTops.at(s.x, s.z, y0); if(t !== null && t > y0 && t < y0 + 0.4) y0 = t; }
+    if(!only) q.add(Bus.makePole(s.name, s.op, { x: s.x, z: s.z, y: y0, a: Math.atan2(-b[3], b[2]) })); q.userData.only = !!only; q.traverse(m => { m.matrixAutoUpdate = false; m.updateMatrix(); }); return q; }
+  function free(q){ g.remove(q); q.traverse(m => { if(m.isMesh && M && (m.material === M.pave || m.material === M.road)) m.geometry.dispose(); const a = m.material; if(a && a.userData && a.userData.own){ if(a.map) a.map.dispose(); a.dispose(); } }); }
   function tick(p){ if(!BusStops.ready || !Car.G) return; const t = performance.now(); if(t < at) return; at = t + 250; if(!g){ g = new THREE.Group(); g.name = "busStops"; scene.add(g); }
     const mine = new Set((Bus.data && Bus.data.stops || []).map(s => s.sid).filter(Boolean)), keep = new Set(), pos = []; let one = false, n = 0;
-    for(const { s, d } of BusStops.near(p.x, p.z, R1)){ if(n >= MAX) break; if(mine.has(s.id) || pos.some(q => Math.hypot(q[0] - s.x, q[1] - s.z) < 1)) continue; pos.push([s.x, s.z]); if(!have.has(s.id)){ if(d > R0 || one) continue; one = true; const q = make(s); g.add(q); have.set(s.id, q); } keep.add(s.id); n++; }
+    for(const { s, d } of BusStops.near(p.x, p.z, R1)){ if(n >= MAX) break; const only = mine.has(s.id); if(only && !s.pv || pos.some(q => Math.hypot(q[0] - s.x, q[1] - s.z) < 1)) continue; pos.push([s.x, s.z]); { const q = have.get(s.id); if(q && q.userData.only !== only){ free(q); have.delete(s.id); } } if(!have.has(s.id)){ if(d > R0 || one) continue; one = true; const q = make(s, only); g.add(q); have.set(s.id, q); } keep.add(s.id); n++; }
     for(const [k, q] of have) if(!keep.has(k)){ free(q); have.delete(k); } }
   return { tick, have };
 })();
@@ -30963,7 +30977,7 @@ const Walk=(()=>{
     const P=Nav.POI; if(!P || !P.taxi) return;
     if(TX.c){ if(TX.stand && !W.taxi && Math.hypot(TX.stand.x-W.x,TX.stand.z-W.z)>110) txDrop();
       // v348: 車線の上で客を待つタクシーの後ろで路線バスが動けなくなっていた。バスがつかえたら、近くに自分がいない限り場所をあける
-      else if(TX.stand && !W.taxi && Math.hypot(TX.c.x-W.x,TX.c.z-W.z)>14 && services.some(l=>l.kind==="bus"&&!l.done&&l.dwell<=0&&l.v<0.4&&Math.hypot(l.pose.x-TX.c.x,l.pose.z-TX.c.z)<18&&(TX.c.x-l.pose.x)*l.dir.x+(TX.c.z-l.pose.z)*l.dir.z>0)){ TX.standFail=TX.stand.name; TX.standFailT=S.t+90; txDrop(); }
+      else if(TX.stand && !W.taxi && Math.hypot(TX.c.x-W.x,TX.c.z-W.z)>5 && services.some(l=>l.kind==="bus"&&!l.done&&l.dwell<=0&&l.v<4&&Math.hypot(l.pose.x-TX.c.x,l.pose.z-TX.c.z)<80&&(TX.c.x-l.pose.x)*l.dir.x+(TX.c.z-l.pose.z)*l.dir.z>0&&onWay(l,TX.c,80))){ TX.standFail=TX.stand.name; TX.standFailT=S.t+90; txDrop(); }
       return; }
     for(const t of P.taxi){ const d=Math.hypot(t[0]-W.x,t[1]-W.z); if(d<75){ if(TX.standFail===t[2] && TX.standFailT>S.t) return; if(!standTaxi({x:t[0],z:t[1],name:t[2],d},false)){ TX.standFail=t[2]; TX.standFailT=S.t+20; } return; } }
   }
@@ -30985,6 +30999,8 @@ const Walk=(()=>{
     TX.phase="call"; TX.callAt={x:W.x,z:W.z}; TX.callEl=0; TX.progRem=null; TX.progT=0; TX.callT=25+Math.random()*55; TX.callTry=0; TX.callAll=TX.callT+60;
     toast("タクシーを呼びました。この場所でお待ちください（到着まで約"+Math.max(1,Math.round(TX.callAll/60))+"分）"); refresh(true);
   }
+  // v352: バス l のこれから通る道（r m 先まで）の上に c が居るか。バス停のすぐ前で客を待つタクシーが、後ろの車とバスを何分も止めていた（スポーツセンター前など）
+  function onWay(l,c,r){ const dx=c.x-l.pose.x, dz=c.z-l.pose.z; if(l.v<0.8 && Math.abs(dx*l.dir.z-dz*l.dir.x)<3.6 && dx*l.dir.x+dz*l.dir.z>0) return true; for(let s=l.travel+3;s<Math.min(l.path.len,l.travel+r);s+=3){ const q=pathPt(l.path,s); if(Math.hypot(q.x-c.x,q.z-c.z)<2.8) return true; } return false; }
   function standTaxi(st,say){
     const pool=Math.hypot(st.x-POOL[0][0],st.z-POOL[0][1])<45, c=pool?Traffic.freeTaxi(POOL):Traffic.spawnTaxi(st.x,st.z);
     if(c){ TX.c=c; TX.phase="come"; TX.waitT=0; TX.stand=st; TX.called=false; if(say) toast(st.name+"のタクシーが待っています。近づくと乗れます"); return true; }
@@ -31544,7 +31560,7 @@ const Walk=(()=>{
       .sort((a,b)=>near(W,a.entry)-near(W,b.entry))[0];
     if(extra) best={s:extra,jr:true,d:near(W,extra.entry)};
     const groups=[];
-    const bws=BW?(best.uno?[]:best.bw&&best.bw.stand?[best.bw]:BusTT.near(best.s.entry.x,best.s.entry.z,160).filter(q=>!q.s.stand&&(q.d<32||q.s.name===best.s.name)).map(q=>q.s)):[];
+    const bws=BW?(best.uno?[]:best.bw&&best.bw.stand?[best.bw]:BusTT.near(best.bw?best.bw.x:best.s.entry.x,best.bw?best.bw.z:best.s.entry.z,best.bw?9:32).filter(q=>!q.s.stand).map(q=>q.s)   /* v352: 立っている標柱に来る便だけ。以前は 160m 以内の同じ名前（向かい側など）の便も混ぜていて、目の前に居ないバスを「停車中」と出していた */):[];
     for(const l of services){ if(l.copy || l.jw || l.bw) continue; for(let j=0;j<l.stops.length-1;j++){ const s=l.stops[j]; if(!s.entry || s.turn) continue; if(best.bw&&best.bw.stand || best.uno&&(l.kind!=="bus"||best.uno!==11||Math.hypot(s.entry.x-best.s.entry.x,s.entry.z-best.s.entry.z)>9)) continue;
       const d=near(s.entry,best.s.entry); if(d<35 || (s.name===best.s.name && d<160)){ if(groups.some(g=>g.l===l && (g.l.stops[g.j].dest===s.dest))) continue; groups.push({l,j}); if(!l.loop) break; } } }
     if(best && best.jr) return {name:best.s.name+(best.s.name==="岡山"?"（"+[...new Set(JW.spots.filter(q=>q.name==="岡山" && ISL[q.face]===ISL[best.s.face]).map(q=>({A1:"1・2",B3:"3",B4:"4",C7:"7",C8:"8",D9:"9",D10:"10",E22:"21・22",W23:"23・24"})[q.face]))].sort((a,b)=>parseInt(a)-parseInt(b)).join("・")+"番のりば）":""),d:best.d,jr:best.s,groups};
@@ -31592,7 +31608,7 @@ const Walk=(()=>{
     // v348: 時刻表どおりのバス
     let bwNote="";
     if(B.bws&&B.bws.length){ const ids=B.bws.map(s=>s.id), day=BusTT.day(), lst=BusTT.next(ids,now,ttOpen?9:B.groups.length?3:5), multi=B.bws.length>1;
-      for(const e of lst){ const sec=e.dep+(e.late||0)-now, v=BW.act.get(e.trip), here=v&&v.dwell>0&&v.stops[v.index]&&v.stops[v.index].k===e.i; grows.push({key:sec,rows:["<div class=wb-row"+(here||sec<90?" data-hot":"")+"><span class=wb-line>"+escB(e.opName.replace("バス","")+(e.no?" "+e.no:""))+"</span><span class=wb-dest>"+escB(e.dest)+"行き</span><span class=wb-t>"+hhmm(e.dep)+"発</span><span class=wb-min>"+(here?"停車中":sec<60?"まもなく":"あと"+minOf(sec)+"分")+(!here&&e.late>90?"（約"+Math.round(e.late/60)+"分遅れ）":"")+"</span></div>"]}); }
+      for(const e of lst){ const sec=e.dep+(e.late||0)-now, v=BW.act.get(e.trip), here=v&&v.dwell>0&&v.stops[v.index]&&v.stops[v.index].k===e.i&&Math.hypot(v.pose.x-W.x,v.pose.z-W.z)<60; grows.push({key:sec,rows:["<div class=wb-row"+(here||sec<90?" data-hot":"")+"><span class=wb-line>"+escB(e.opName.replace("バス","")+(e.no?" "+e.no:""))+"</span><span class=wb-dest>"+escB(e.dest)+"行き</span><span class=wb-t>"+hhmm(e.dep)+"発</span><span class=wb-min>"+(here?"停車中":sec<-40?"遅れています":sec<60?"まもなく":"あと"+minOf(sec)+"分")+(!here&&e.late>90?"（約"+Math.round(e.late/60)+"分遅れ）":"")+"</span></div>"]}); }
       if(!lst.length) grows.push({key:2e9,rows:["<div class=wb-row><span class=wb-line>バス</span><span class=wb-dest>"+(B.bws[0].stand===8?"降車専用ののりばです。ここからは乗れません":"このあと出る便はありません")+"</span></div>"]});
       if(ttOpen){ const g=new Map(); for(const e of BusTT.timetable(ids)){ const k=e.dest+"|"+e.op; if(!g.has(k)) g.set(k,{e,by:new Map()}); const m=g.get(k).by,h=Math.floor(e.dep/3600); if(!m.has(h)) m.set(h,[]); m.get(h).push(String(Math.floor(e.dep/60)%60).padStart(2,"0")); }
         let k=3e9; for(const {e,by} of g.values()) grows.push({key:k++,rows:["<div class=wb-row><span class=wb-line>"+escB(e.opName.replace("バス",""))+"</span><span class=wb-dest>"+escB(e.dest)+"行き "+escB(day.kind)+"</span></div><div class=wb-tt>"+[...by].map(([h,m])=>"<span><b>"+h%24+"時</b> "+m.join(" ")+"</span>").join("")+"</div>"]}); }
