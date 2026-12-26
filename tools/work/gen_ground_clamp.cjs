@@ -7,13 +7,15 @@ const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i,a);re
 const sc=JSON.parse(fs.readFileSync('data/scene.json')),jrj=JSON.parse(fs.readFileSync('data/jr.json')),bridges=JSON.parse(fs.readFileSync('data/bridges.json')),tunnels=JSON.parse(fs.readFileSync('data/tunnels_v.json'));
 function ab(f,b64=true){const b=zlib.inflateSync(b64?Buffer.from(fs.readFileSync(f,'utf8').trim(),'base64'):fs.readFileSync(f));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);}
 const packed=f=>ab('data/'+f,!f.endsWith('.bin'));const gb=packed(sc.files.ground.file),db=packed(sc.files.drive.file),road=packed('road_dem.bin');
+const lanecut=JSON.parse(fs.readFileSync('data/lanecut.json'));   // v367: 車線の上にかぶる橋の升を外したあとの地面で計算する（ゲームと同じ順）
 const ramps=fs.existsSync('data/ramps.json')?JSON.parse(fs.readFileSync('data/ramps.json')):null;
 const s=fs.readFileSync('tools/app/app.js','utf8'),src=cut(s,'const GroundDrape = {','const BridgeKit = {')+cut(s,'const BridgeKit = {','window.__BK =');
 const helper=cut(s,'const GroundPrep = {','async function loadAll(){');const hash=b=>crypto.createHash('sha256').update(Buffer.from(b)).digest('hex');
 (async()=>{
-const f=new Function('sc','jrj','bridges','ramps','tunnels','gb','db','road','crypto','console',`return(async()=>{const location={search:''};let G;const Car={get G(){return G}},CityTun={T:tunnels};const bound=(x,a,b)=>Math.max(a,Math.min(b,x));const fetchPacked=async()=>road;function drainBootSteps(it){let q;do{q=it.next()}while(!q.done);return q.value;}
+const f=new Function('lanecut','sc','jrj','bridges','ramps','tunnels','gb','db','road','crypto','console',`return(async()=>{const location={search:''};let G;const Car={get G(){return G}},CityTun={T:tunnels};const bound=(x,a,b)=>Math.max(a,Math.min(b,x));const fetchPacked=async()=>road;function drainBootSteps(it){let q;do{q=it.next()}while(!q.done);return q.value;}
 ${cut(s,'function gradDecode(buf, nx, nz){','/* v30: 電線の線分')}${cut(s,'  function setGrid(meta, buf) {','  // v32: 升目 k の高さ')}
-if(sc.ground.enc==="grad2")gradDecode(gb,sc.ground.nx,sc.ground.nz);if(sc.drive.enc==="grad2")gradDecode(db,sc.drive.nx,sc.drive.nz);if(sc.drive.enc==="gres")gresDecode(db,sc.drive.nx,sc.drive.nz,new Int16Array(gb,0,sc.ground.nx*sc.ground.nz),sc.ground.nx,sc.ground.nz);setGrid(sc.drive,db);
+${cut(s,'  function laneCut(d) {','\n')}
+if(sc.ground.enc==="grad2")gradDecode(gb,sc.ground.nx,sc.ground.nz);if(sc.drive.enc==="grad2")gradDecode(db,sc.drive.nx,sc.drive.nz);if(sc.drive.enc==="gres")gresDecode(db,sc.drive.nx,sc.drive.nz,new Int16Array(gb,0,sc.ground.nx*sc.ground.nz),sc.ground.nx,sc.ground.nz);setGrid(sc.drive,db);laneCut(lanecut.d);
 ${src}${helper}
 await GroundDrape.load();BridgeKit.init(bridges);if(ramps)BridgeKit.addRamps(ramps);
 const before=gb.slice(0);let t=performance.now();const fingerprint=await GroundPrep.fingerprint(sc.ground,gb,jrj),fpMS=performance.now()-t;
@@ -22,7 +24,7 @@ const H0=new Int16Array(before,0,sc.ground.nx*sc.ground.nz),H1=new Int16Array(gb
 for(let k=0;k<H0.length;k++)if(H0[k]!==H1[k])patch.push([k,H1[k]]);
 const stats=Object.fromEntries(["gcut","tcut","graise","uraise","ulow","ufill","ucap","ctcut","despike"].map(k=>[k,BridgeKit[k]]));
 return {fingerprint,fpMS,ms,stats,bb:BridgeKit.bb||null,patch,before,after:gb,drive:db};})()`);
-const r=await f(sc,jrj,bridges,ramps,tunnels,gb,db,road,crypto.webcrypto,console);assert(r.fingerprint);
+const r=await f(lanecut,sc,jrj,bridges,ramps,tunnels,gb,db,road,crypto.webcrypto,console);assert(r.fingerprint);
 const bytes=[];let prev=-1;for(const [k,v] of r.patch){let d=k-prev;while(d>=128){bytes.push((d&127)|128);d>>>=7;}bytes.push(d,v&255,(v>>8)&255);prev=k;}const p=Buffer.from(bytes);
 const file=JSON.stringify({v:2,fingerprint:r.fingerprint,count:r.patch.length,patch:p.toString('base64'),stats:r.stats,bb:r.bb});
 fs.writeFileSync('data/ground_clamp_v1.json',file);
