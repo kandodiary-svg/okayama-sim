@@ -962,19 +962,20 @@ const VehPBR = (() => {
   //   onBeforeCompile の時点では #include は展開前なので、チャンクの中身を書き換えたものと差し替える
   const LFM = THREE.ShaderChunk.lights_fragment_maps
     .replace("iblIrradiance += getLightProbeIndirectIrradiance( geometry, maxMipLevel );", "iblIrradiance += min( getLightProbeIndirectIrradiance( geometry, maxMipLevel ), vec3( 1.2 ) ) * uEnvD;")
-    .replace("radiance += getLightProbeIndirectRadiance( geometry.viewDir, geometry.normal, material.specularRoughness, maxMipLevel );", "radiance += min( getLightProbeIndirectRadiance( geometry.viewDir, geometry.normal, material.specularRoughness, maxMipLevel ), vec3( VP_ENVC * envMapIntensity ) ) * mix( 1.0, VP_STK, vpSt );")
-    .replace("clearcoatRadiance += getLightProbeIndirectRadiance( geometry.viewDir, geometry.clearcoatNormal, material.clearcoatRoughness, maxMipLevel );", "clearcoatRadiance += min( getLightProbeIndirectRadiance( geometry.viewDir, geometry.clearcoatNormal, material.clearcoatRoughness, maxMipLevel ), vec3( VP_ENVC * envMapIntensity ) );");
-  if((LFM.match(/VP_ENVC|uEnvD/g) || []).length < 3) console.warn("VehPBR: lights_fragment_maps の書き換えができませんでした");
+    .replace("radiance += getLightProbeIndirectRadiance( geometry.viewDir, geometry.normal, material.specularRoughness, maxMipLevel );", "radiance += min( getLightProbeIndirectRadiance( geometry.viewDir, geometry.normal, material.specularRoughness, maxMipLevel ), vec3( uVpK.w * envMapIntensity ) ) * mix( 1.0, 1.5, vpSt );")
+    .replace("clearcoatRadiance += getLightProbeIndirectRadiance( geometry.viewDir, geometry.clearcoatNormal, material.clearcoatRoughness, maxMipLevel );", "clearcoatRadiance += min( getLightProbeIndirectRadiance( geometry.viewDir, geometry.clearcoatNormal, material.clearcoatRoughness, maxMipLevel ), vec3( uVpK.w * envMapIntensity ) );");
+  if((LFM.match(/uVpK|uEnvD/g) || []).length < 3) console.warn("VehPBR: lights_fragment_maps の書き換えができませんでした");
   // 表面のムラ・ガラスの映り込みの濃さ・描かれた窓・ステンレスの地肌（材質ごとに defines で切り替え）
   function patch(m, kind){
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uEnvD = U.uEnvD; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uAmb = U.uAmb; sh.uniforms.uNightV = (typeof Env !== "undefined" && Env.NIGHT_U) || { value: 0 };
+      sh.uniforms.uVpK = { value: m.userData.vpK }; if(m.userData.vpRm) sh.uniforms.uVpRm = { value: m.userData.vpRm };   // v392: 数だけが違う材質が別のシェーダーにならないよう、ムラの細かさ・強さなどは uniform で渡す
       if(m.userData.vpLmp){ sh.uniforms.uLmp = { value: m.userData.vpLmp }; sh.uniforms.uLmpC = { value: m.userData.vpLmpC }; }
       if(m.userData.vpWin){ sh.uniforms.uWin = { value: m.userData.vpWin }; sh.uniforms.uWinN = { value: m.userData.vpWinN }; }
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vVP; varying vec3 vVN;\n#ifdef VP_INT\nattribute vec4 vpCar; varying vec4 vCar;\n#endif\n#ifdef VP_ROOM\nvarying vec3 vDirO;\n#endif").replace("#include <begin_vertex>", "#include <begin_vertex>\nvVP = position; vVN = objectNormal;\n#ifdef VP_INT\nvCar = vpCar;\n#endif\n#ifdef VP_ROOM\n{ vec3 dw = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition; vDirO = vec3(dot(dw, normalize(modelMatrix[0].xyz)), dot(dw, normalize(modelMatrix[1].xyz)), dot(dw, normalize(modelMatrix[2].xyz))); }\n#endif");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>
-varying vec3 vVP; varying vec3 vVN; uniform float uEnvD, uLamp, uAmb, uNightV;
+varying vec3 vVP; varying vec3 vVN; uniform float uEnvD, uLamp, uAmb, uNightV; uniform vec4 uVpK;
 #ifdef VP_INT
 varying vec4 vCar;
 #endif
@@ -982,7 +983,7 @@ varying vec4 vCar;
 uniform vec4 uLmp[6]; uniform vec3 uLmpC[6];
 #endif
 #ifdef VP_ROOM
-varying vec3 vDirO; uniform vec4 uWin[32]; uniform int uWinN;
+varying vec3 vDirO; uniform vec4 uWin[32]; uniform int uWinN; uniform vec2 uVpRm;
 float vpInWin(vec3 p, vec2 uv){
   #ifdef VP_WINUV
   for(int i = 0; i < 32; i++){ if(i >= uWinN) break; vec4 w = uWin[i]; if(uv.x > w.x + 0.002 && uv.x < w.y - 0.002 && uv.y > w.z + 0.004 && uv.y < w.w - 0.004) return 1.0; } return 0.0;
@@ -992,9 +993,9 @@ float vpInWin(vec3 p, vec2 uv){
 vec3 vpRoom(vec3 p, vec3 d, float side, out float ok){
   ok = 0.0; vec3 c = vec3(0.0); float rin = -side * d.x; if(rin < 0.02) return c; ok = 1.0;
   float W = abs(p.x); float t = (W * 1.92) / rin; float hit = 0.0;
-  if(d.y < 0.0){ float tf = (VP_ROOM.x - p.y) / d.y; if(tf < t){ t = tf; hit = 1.0; } }
-  if(d.y > 0.0){ float tc = (VP_ROOM.y - p.y) / d.y; if(tc < t){ t = tc; hit = 2.0; } }
-  vec3 h = p + d * max(t, 0.0); float yr = h.y - VP_ROOM.x;
+  if(d.y < 0.0){ float tf = (uVpRm.x - p.y) / d.y; if(tf < t){ t = tf; hit = 1.0; } }
+  if(d.y > 0.0){ float tc = (uVpRm.y - p.y) / d.y; if(tc < t){ t = tc; hit = 2.0; } }
+  vec3 h = p + d * max(t, 0.0); float yr = h.y - uVpRm.x;
   if(hit < 0.5){
     c = vec3(0.78, 0.79, 0.78);
     if(yr > 0.85 && yr < 1.95) c = mix(vec3(0.55, 0.62, 0.70), vec3(0.26, 0.27, 0.29), uNightV) * (fract(h.z * 0.42) < 0.9 ? 1.0 : 0.4);
@@ -1026,9 +1027,9 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     float hl = vpN(vec3(vVP.x * 3.0, vVP.y * 260.0, vVP.z * 0.7)) - 0.5;
     diffuseColor.rgb *= 1.0 + hl * 0.035 * vpSt; }
   #endif
-  { float n1 = vpN(vVP * VP_GS) - 0.5; diffuseColor.rgb *= 1.0 + n1 * VP_GC; }`)
+  { float n1 = vpN(vVP * uVpK.x) - 0.5; diffuseColor.rgb *= 1.0 + n1 * uVpK.y; }`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-  { float n2 = vpN(vVP * VP_GS * 2.7 + 7.0) - 0.5; roughnessFactor = clamp(roughnessFactor * (1.0 + n2 * VP_GR), 0.03, 1.0); }
+  { float n2 = vpN(vVP * uVpK.x * 2.7 + 7.0) - 0.5; roughnessFactor = clamp(roughnessFactor * (1.0 + n2 * uVpK.z), 0.03, 1.0); }
   roughnessFactor = mix(roughnessFactor, 0.06, vpGl);
   #ifdef VP_STAINLESS
   roughnessFactor = mix(roughnessFactor, 0.3 + (vpN(vec3(vVP.x * 3.0, vVP.y * 200.0, vVP.z * 0.5)) - 0.5) * 0.1, vpSt);
@@ -1064,7 +1065,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   for(int i = 0; i < 6; i++){ vec2 d = (vUv - uLmp[i].xy) / uLmp[i].zw; if(uLmpC[i].x < 0.0){ if(abs(d.x) < 1.0 && abs(d.y) < 1.0) { vpLE = 1.0; float lm = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); outgoingLight = max(outgoingLight, diffuseColor.rgb * -uLmpC[i].x * mix(0.8, 1.6, uNightV) * smoothstep(0.12, 0.35, lm)); } } else { float q = dot(d, d); if(q < 1.0) outgoingLight = max(outgoingLight, uLmpC[i] * (1.0 - 0.35 * q) * mix(0.5, 1.0, uNightV)); }   /* v188: 昼は灯火の光を半分に（昼の鼻で前照灯がにじんで見えた） */ }   /* v168: 負の色 = 絵の色のまま光る四角（LED 行先表示） */
   #endif
   #ifdef VP_ROOM
-  { vec3 vn = normalize(vVN); float sd = sign(vn.x), yr = vVP.y - VP_ROOM.x;
+  { vec3 vn = normalize(vVN); float sd = sign(vn.x), yr = vVP.y - uVpRm.x;
     float m = smoothstep(0.5, 0.8, abs(vn.x)) * vpInWin(vVP, vUv) * (1.0 - vpLE);   // v173: LED の行先表示の所は車内を描かない
     { float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)); m *= smoothstep(0.035, 0.06, mx) * (1.0 - smoothstep(0.55, 0.7, mx)); }   // 窓枠（ほぼ黒）・車体の地（明るい）には描かない
     if(m > 0.0){ vec3 d = normalize(vDirO); float ok; vec3 rc = vpRoom(vVP, d, sd, ok);
@@ -1076,7 +1077,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   #endif
   gl_FragColor = vec4( outgoingLight, diffuseColor.a );`);   /* v159: r128 には output_fragment が無い（以前の VP_GLASS は効いていなかった） */
     };
-    m.customProgramCacheKey = () => "vpbr:" + kind + ":" + Object.keys(m.defines || {}).join(",");
+    m.customProgramCacheKey = () => "vpbr:" + Object.keys(m.defines || {}).join(",");
   }
   function conv(m, ctx){
     if(!m || m.isMeshStandardMaterial || m.isMeshBasicMaterial || m.isShaderMaterial || m.isPointsMaterial || m.isLineBasicMaterial || m.isSpriteMaterial) return m;
@@ -1111,7 +1112,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if(coat){ n = new THREE.MeshPhysicalMaterial(P); n.clearcoat = m.map ? 0.55 : 0.8; n.clearcoatRoughness = 0.09; }
     else n = new THREE.MeshStandardMaterial(P);
     n.name = (m.name || "") + "~pbr"; n.userData = Object.assign({}, m.userData, { pbrFrom: m.type, pbrKind: kind });
-    n.defines = Object.assign({}, n.defines || {}, { VP_GS: gs.toFixed(2), VP_GC: gc.toFixed(3), VP_GR: gr.toFixed(3), VP_ENVC: (kind === "glass" || kind === "metal" ? 1.6 : 0.9).toFixed(2), VP_STK: "1.5" });
+    n.defines = Object.assign({}, n.defines || {}); n.userData.vpK = new THREE.Vector4(gs, gc, gr, kind === "glass" || kind === "metal" ? 1.6 : 0.9);
     if(kind === "glass" && zone !== "cab") n.defines.VP_GLASS = "";   // v163: 運転台のガラスは部屋の映り込み（低解像の箱）が階段状に濃く出るので濃くしない
     if(kind === "glass" && zone === "cab") n.envMapIntensity = 0.35;
     if(zone === "int" && kind !== "glass") n.defines.VP_INT = "";
@@ -1119,7 +1120,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if(zone === "ext" && kind !== "glass") n.defines.VP_KNEE = "";
     n.defines.NO_SNOW = "";   /* v192: 車両には雪を積もらせない（走る列車の鼻・屋根が雪で白く覆われ、運転台の窓が消え、帯が途中でかすれて見えた） */
     const uvW = m.map && m.map.image && m.map.image.__wins;
-    if(zone === "ext" && m.map && kind !== "glass" && ctx.room && !lite && (ctx.wins || uvW)) n.defines.VP_ROOM = "vec2(" + ctx.room[0].toFixed(2) + "," + ctx.room[1].toFixed(2) + ")";
+    if(zone === "ext" && m.map && kind !== "glass" && ctx.room && !lite && (ctx.wins || uvW)) { n.defines.VP_ROOM = ""; n.userData.vpRm = new THREE.Vector2(+ctx.room[0].toFixed(2), +ctx.room[1].toFixed(2)); }
     if(n.defines.VP_ROOM && uvW) n.defines.VP_WINUV = "";
     const lmp = zone === "ext" && m.map && m.map.image && m.map.image.__lamps;
     if(lmp && kind !== "glass"){ n.defines.VP_LAMPUV = ""; n.userData.vpLmp = [0, 1, 2, 3, 4, 5].map(i => { const l = lmp[i]; return l ? new THREE.Vector4(l[0], l[1], l[2], l[3]) : new THREE.Vector4(-9, -9, 0.001, 0.001); });
@@ -4758,18 +4759,18 @@ const NightL = (() => {
   function patch(m, wallK){
     if(wallK != null) m.extensions = Object.assign(m.extensions || {}, { derivatives: true });
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : null;
-    m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|nl42" + (wallK != null ? "w" + wallK : "");
+    m.customProgramCacheKey = () => (prevKey ? prevKey() : "") + "|nl42" + (wallK != null ? "w" : "");
     m.onBeforeCompile = (sh, r) => {
       if(prev) prev(sh, r);
-      if(wallK != null) sh.defines = Object.assign(sh.defines || {}, { NL_WALLK: wallK.toFixed(3) });
+      if(wallK != null) sh.uniforms.uNLW = { value: wallK };
       for(const k in U) sh.uniforms[k] = U[k];
       sh.vertexShader = "varying vec3 vNW;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vNW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-      sh.fragmentShader = "uniform sampler2D uNL; uniform vec3 uNLR; uniform float uNK; uniform vec3 uHP; uniform vec3 uHD; uniform float uHK; varying vec3 vNW;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+      sh.fragmentShader = (wallK != null ? "#define NL_WALL\nuniform float uNLW;\n" : "") + "uniform sampler2D uNL; uniform vec3 uNLR; uniform float uNK; uniform vec3 uHP; uniform vec3 uHD; uniform float uHK; varying vec3 vNW;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         if(uNK > 0.01 || uHK > 0.01){
           vec2 q = (vNW.xz - uNLR.xy) / uNLR.z; vec3 nl = vec3(0.0);
           if(uNK > 0.01 && q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) nl = min(texture2D(uNL, q).rgb * 1.25, vec3(0.85)) * uNK;
-          #ifdef NL_WALLK
-          { float upw = abs(normalize(cross(dFdx(vNW), dFdy(vNW))).y); nl *= mix(NL_WALLK, 0.85, smoothstep(0.5, 0.9, upw)) * (1.0 - 0.35 * smoothstep(0.45, 0.85, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)))); }   /* 白線・側溝のふたなど白い面は光りすぎない */   /* v302: 壁・軒裏など横や下を向いた面は、地面の灯りの地図で明るくしすぎない（外壁は暗いまま） */
+          #ifdef NL_WALL
+          { float upw = abs(normalize(cross(dFdx(vNW), dFdy(vNW))).y); nl *= mix(uNLW, 0.85, smoothstep(0.5, 0.9, upw)) * (1.0 - 0.35 * smoothstep(0.45, 0.85, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)))); }   /* 白線・側溝のふたなど白い面は光りすぎない */   /* v302: 壁・軒裏など横や下を向いた面は、地面の灯りの地図で明るくしすぎない（外壁は暗いまま） */
           #endif
           vec3 Lh = vNW - uHP; float dh = length(Lh);
           float sp = uHK * smoothstep(0.80, 0.95, dot(Lh / max(dh, 0.01), uHD)) * smoothstep(1.5, 10.0, dh) / (1.0 + 0.0012 * dh * dh);   /* v248: すぐ手前（6m まで）を控えめに */
@@ -5042,7 +5043,7 @@ float snwOcc(vec3 w){
     C.alphamap_fragment = `
 #define SNOW_ON
 float snC = 0.0, snWet = 0.0, snSp = 0.0;
-#if defined(USE_FOG) && !defined(NO_SNOW) && __VERSION__ >= 300
+#if defined(OKA_SNOW) && defined(USE_FOG) && !defined(NO_SNOW) && __VERSION__ >= 300
 if(uSnowP[0] > 0.001 && opacity > 0.75){
   vec3 snw = vSnW, snCam = vec3(uSnowP[16], uSnowP[17], uSnowP[18]);
   vec3 snG = cross(dFdx(snw), dFdy(snw)); float snGl = length(snG);
@@ -5254,6 +5255,25 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
 
   const last = { o0: null, o1: null, t0: null, t1: null, tm: 0 };
   let tA = 0, frameN = 0;
+  /* v392: 積もった雪の計算は、雪の時だけシェーダーに入れる（renderer.okaSnow）。晴れの日も全部の材質に入っていて、シェーダー 1 つを作る時間の約 8 割を占めていた。
+     遊んでいる途中で雪になった時は、雪の入ったシェーダーを裏で全部作ってから切り替える（それまでは積もらせない。降る雪は出る）。
+     裏で作れない端末は、今まで通り最初から入れておく。一度入れたら、晴れに戻しても入れたままにする（量が 0 なら描かれない） */
+  let pre = null;
+  if(!OFF && !renderer.okaLinks) renderer.okaSnow = true;
+  function shaders(){
+    if(OFF || renderer.okaSnow) return true;
+    if(!window.__playReady || document.hidden){ pre = null; renderer.okaSnow = true; return true; }
+    const gl = renderer.getContext(), Q = renderer.okaLinks;
+    if(!pre){ pre = []; pre.max = Q.max; Q.max = Math.max(Q.max, Math.min(4, (navigator.hardwareConcurrency || 4) >> 2));
+      for(const p of renderer.info.programs){ if(!p.program || p.name === "ShaderMaterial" || p.name === "RawShaderMaterial") continue;
+        const sh = gl.getAttachedShaders(p.program); if(!sh || sh.length < 2) continue;
+        const f = sh.find(x => gl.getShaderParameter(x, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER), v = sh.find(x => x !== f); if(!f || !v) continue;
+        const F = gl.getShaderSource(f); if(!/#define USE_FOG\n/.test(F) || /#define NO_SNOW/.test(F) || /#define OKA_SNOW\n/.test(F) || F.indexOf("uSnowP[0] > 0.001") < 0) continue;
+        const x = Q.pre(gl.getShaderSource(v), F.replace(/(uniform float okaAT;\n#define ALPHATEST okaAT\n)?#define GAMMA_FACTOR /, "#define OKA_SNOW\n$&"), p.okaI || ""); if(x) pre.push(x); }
+      pre.t = performance.now(); }
+    if(performance.now() - pre.t < 40000 && !pre.every(x => Q.ready(x))) return false;
+    Q.max = pre.max; pre = null; renderer.okaSnow = true; return true;
+  }
   // 天気が変わった時（Env.apply）
   function set(mode, time){   // mode: 0 なし 1 降っている 2 積もって晴れ
     const p = time; st.night = p.night;
@@ -5262,13 +5282,14 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     if(!mode){ st.amt = 0; }
     else if(!was || st.amt <= 0){ st.amt = mode === 2 ? 1 : 0.62; }
     if(mode === 2) st.amt = 1;
+    const rdy = !mode || shaders();
     st.melt = mode === 1 ? 0.8 : mode ? 1.35 : 0;   // 降っている間は車線にも薄く積もる、翌日は轍が黒く出る st.spark = mode === 2 ? (p.night > 0.5 ? 0 : 1) : (mode === 1 && p.night < 0.5 ? 0.12 : 0);
     st.wet = mode ? (mode === 1 ? 1 : 0.8) : 0;
     if(mode && !flakes) buildFlakes();
     if(flakes) flakes.visible = mode === 1;
     if(mode){ last.o0 = last.o1 = last.t0 = last.t1 = null; hideT = -99; }
     FU.uCol.value.setRGB(...(p.night > 0.5 ? [0.30, 0.32, 0.36] : time.time === "evening" ? [0.86, 0.80, 0.78] : [0.93, 0.95, 0.97]));
-    P[0] = st.amt; P[1] = st.melt; P[2] = st.spark; P[3] = st.wet;
+    P[0] = rdy ? st.amt : 0; P[1] = st.melt; P[2] = st.spark; P[3] = st.wet;
   }
   /* v221: 自分の乗り物の箱。運転している車（Car）は高さの地図から外し、箱の中に降る雪を出さない。徒歩で乗っている電車・バスは箱の中に降らせないだけ */
   let shObj = null, shHide = false, shBox = null, shKey = "", shT = -99;
@@ -5299,8 +5320,9 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     if(OFF || !st.want){ P[0] = 0; return; }
     frameN++;
     // 降っている間は少しずつ深くなる（4 分ほどで最大）
+    const rdy = renderer.okaSnow || shaders();
     if(st.falling && st.amt < 1) st.amt = Math.min(1, st.amt + dt / 240);
-    P[0] = st.amt; P[1] = st.melt; P[2] = st.spark; P[3] = st.wet;
+    P[0] = rdy ? st.amt : 0; P[1] = st.melt; P[2] = st.spark; P[3] = st.wet;
     const cp = camera.position, now = performance.now() / 1000;
     if(now - hideT > 3){ hideT = now; collectHide(); }
     shield(now);

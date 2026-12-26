@@ -19,17 +19,28 @@ const PATCHES = [
         renderer.asyncPrograms が真の間は、裏（GPU の側の別の処理）で作らせ、出来た物から使う */
   /* v392: 裏で作らせる物は、頼む数を絞って順番に頼む（renderer.okaLinks、下の okaLinkQ）。何十個も一度に頼むと、Windows では作る仕事がパソコンの全部の CPU を使い切り、
      そのたびに 1〜2 秒、読み込みもほかの窓も止まっていた（読み込み全体で約 10 秒） */
-  ["program check", "a.linkProgram(x),t.debug.checkShaderErrors){", "t.asyncPrograms&&t.okaLinks?t.okaLinks.add(x):a.linkProgram(x),t.debug.checkShaderErrors&&!t.asyncPrograms){"],
+  ["program check", "const M=b+w+u,S=Pr(a,35633,b+_+h),T=Pr(a,35632,M);if(a.attachShader(x,S),a.attachShader(x,T),void 0!==n.index0AttributeName?a.bindAttribLocation(x,0,n.index0AttributeName):!0===n.morphTargets&&a.bindAttribLocation(x,0,\"position\"),a.linkProgram(x),t.debug.checkShaderErrors){",
+    "const M=b+w+u,okV=b+_+h,okI=void 0!==n.index0AttributeName?n.index0AttributeName:!0===n.morphTargets?\"position\":\"\",okP=t.okaLinks?t.okaLinks.take(okV,M,okI):null;null!==okP&&(a.deleteProgram(x),x=okP);const S=null===okP?Pr(a,35633,okV):null,T=null===okP?Pr(a,35632,M):null;" +
+    "if(null===okP&&(a.attachShader(x,S),a.attachShader(x,T),okI&&a.bindAttribLocation(x,0,okI),t.asyncPrograms&&t.okaLinks?t.okaLinks.add(x):a.linkProgram(x)),null===okP&&t.debug.checkShaderErrors&&!t.asyncPrograms){"],
+  ["program handle", "x=a.createProgram();let _,w,b=n.glslVersion", "x0=0;let x=a.createProgram(),_,w,b=n.glslVersion"],
+  /* v392: 同じ計算で数だけが違う材質が、数ごとに別のシェーダーになっていた。透け抜きのしきい値（alphaTest）は、数を uniform で渡して 1 つにまとめる */
+  ["alpha test uniform", "n.alphaTest?\"#define ALPHATEST \"+n.alphaTest+(n.alphaTest%1?\"\":\".0\"):\"\",", "okaSnw(t,n)?\"#define OKA_SNOW\":\"\",n.alphaTest?\"uniform float okaAT;\\n#define ALPHATEST okaAT\":\"\","],
+  ["alpha test key", "for(let t=0;t<g.length;t++)n.push(e[g[t]]);n.push(t.outputEncoding),n.push(t.gammaFactor)}", "for(let t=0;t<g.length;t++)n.push(\"alphaTest\"===g[t]?!!e.alphaTest:e[g[t]]);n.push(t.outputEncoding),n.push(t.gammaFactor),okaSnw(t,e)&&n.push(\"okaSnow\")}"],
+  ["alpha test value", "g&&(y.setValue(pt,\"toneMappingExposure\",f.toneMappingExposure),", "g&&(n.alphaTest&&y.setValue(pt,\"okaAT\",n.alphaTest),y.setValue(pt,\"toneMappingExposure\",f.toneMappingExposure),"],
+  /* v392: 積もった雪の計算（app.js の Snow）は、雪の時だけシェーダーに入れる（renderer.okaSnow）。晴れの日も全部の材質に入っていて、1 つ作る時間の 8 割ほどを占めていた。
+     切り替わったら、材質ごとに次に描く時に選び直す */
+  ["snow pick", "let u=!1;n.version===c.__version?", "let u=void 0!==c.currentProgram&&c.okaSn!==f.okaSnow;n.version===c.__version?"],
+  ["snow mark", "function Pt(t,e,n){!0!==e.isScene&&(e=k);const i=Z.get(t),", "function Pt(t,e,n){!0!==e.isScene&&(e=k);const i=Z.get(t);i.okaSn=f.okaSnow;const "],
   ["program ready",
     "return a.deleteShader(S),a.deleteShader(T),this.getUniforms=function(){",
-    "const r0=t;return a.deleteShader(S),a.deleteShader(T),this.okaWait=!0===t.asyncPrograms&&null!==a.getExtension(\"KHR_parallel_shader_compile\"),this.okaFrame=-1," +
+    "const r0=t;this.okaI=okI;return a.deleteShader(S),a.deleteShader(T),this.okaWait=!0===t.asyncPrograms&&null!==a.getExtension(\"KHR_parallel_shader_compile\"),this.okaFrame=-1," +
     "this.isReady=function(t){if(!this.okaWait)return!0;if(this.okaFrame===t)return!1;this.okaFrame=t;if(1===x.okaQ&&!r0.okaLinks.first(x)||!a.getProgramParameter(x,37297))return!1;this.okaWait=!1;" +
     "if(!1===a.getProgramParameter(x,35714))console.error(\"THREE.WebGLProgram: shader error (async): \"+n.shaderName,a.getProgramInfoLog(x));return!0}," +
     "this.getUniforms=function(){"],
   ["program uniforms", "return void 0===E&&(E=new Cr(a,x)),E}", "return void 0===E&&(1===x.okaQ&&r0.okaLinks.now(x),E=new Cr(a,x)),E}"],
   ["program attributes", "this.getAttributes=function(){return void 0===A&&(A=function(t,e){", "this.getAttributes=function(){return void 0===A&&(1===x.okaQ&&r0.okaLinks.now(x),A=function(t,e){"],
   ["program destroy", "i.releaseStatesOfProgram(this),a.deleteProgram(x),this.program=void 0}", "i.releaseStatesOfProgram(this),x.okaQ=1===x.okaQ?3:x.okaQ,a.deleteProgram(x),this.program=void 0}"],
-  ["renderer flags", "this.debug={checkShaderErrors:!0},", "this.debug={checkShaderErrors:!0},this.asyncPrograms=!1,this.asyncAll=!1,this.asyncSkipped=0,this.okaLinks=null,"],
+  ["renderer flags", "this.debug={checkShaderErrors:!0},", "this.debug={checkShaderErrors:!0},this.asyncPrograms=!1,this.asyncAll=!1,this.asyncSkipped=0,this.okaLinks=null,this.okaSnow=!1,"],
   /* 初めて使う材質だけ待たずに飛ばす（次のコマで見直す）。既に描けている材質が光の数などで別のシェーダーに替わる時は、消えて見えないよう今まで通りその場で作る（読み込み画面が覆っている間 = asyncAll は、それも待たない） */
   /* v385: 待つ間に戻る時は、光の版（lightsStateVersion）も忘れさせる。同じ材質を、並べた物（Instanced）とふつうの物の両方で使っていると、
      待っていた方の新しい変数の入れ物（uniforms）に差し替わった後で、前のシェーダーが「何も変わっていない」とみなされ、光がつながらないまま描いて止まっていた（夜・軽い設定の徒歩で、始まった直後に画面が固まる） */
@@ -73,6 +84,7 @@ const PATCHES = [
   ["array cache 1f","function or(t,e){t.uniform1fv(this.addr,e)}","function okaSame(t,e){const n=t.okaA,i=e.length;if(void 0!==n&&n.length===i){let t=0;for(;t<i&&n[t]===e[t];)t++;if(t===i)return!0;for(;t<i;t++)n[t]=e[t];return!1}return t.okaA=Float32Array.from(e),!1}function or(t,e){okaSame(this,e)||t.uniform1fv(this.addr,e)}" +
     /* 1 つも置いていない物は、描く支度（材質の切り替え）もしない。はじめの 240 回だけは、シェーダーを作っておくため今までどおり通す */
     "function okaLocal(o){const t=o.position,e=o.quaternion,n=o.scale,i=o.matrix.elements,r=o.okaT;void 0!==r&&r[0]===t.x&&r[1]===t.y&&r[2]===t.z&&r[3]===e._x&&r[4]===e._y&&r[5]===e._z&&r[6]===e._w&&r[7]===n.x&&r[8]===n.y&&r[9]===n.z&&o.okaP===o.parent&&i[12]===t.x&&i[13]===t.y&&i[14]===t.z||(o.updateMatrix(),o.okaP=o.parent,void 0===r?o.okaT=[t.x,t.y,t.z,e._x,e._y,e._z,e._w,n.x,n.y,n.z]:(r[0]=t.x,r[1]=t.y,r[2]=t.z,r[3]=e._x,r[4]=e._y,r[5]=e._z,r[6]=e._w,r[7]=n.x,r[8]=n.y,r[9]=n.z))}" +
+    "function okaSnw(t,e){return!0===t.okaSnow&&!0===e.fog&&!!e.useFog&&!e.isRawShaderMaterial&&!(e.defines&&\"NO_SNOW\"in e.defines)}" +
     "function okaNone(t){return 0===t.count&&!0===t.isInstancedMesh&&(t.okaZ=(t.okaZ||0)+1)>240}"],
   ["array cache 2f","function lr(t,e){const n=Oi(e,this.size,2);t.uniform2fv(this.addr,n)}","function lr(t,e){const n=Oi(e,this.size,2);okaSame(this,n)||t.uniform2fv(this.addr,n)}"],
   ["array cache 3f","function cr(t,e){const n=Oi(e,this.size,3);t.uniform3fv(this.addr,n)}","function cr(t,e){const n=Oi(e,this.size,3);okaSame(this,n)||t.uniform3fv(this.addr,n)}"],
@@ -122,13 +134,16 @@ const PATCHES = [
 ];
 
 /* シェーダーを裏で作らせる順番待ち。同時に頼むのは max 個まで。x.okaQ: 1 = まだ頼んでいない、0 = 頼んだ、3 = 待っている間に捨てられた。
-   add = 頼む、first = 今描くのに要るので先頭へ（もう頼んであれば真）、now = 待てない所から使う物をその場で頼む */
-const LINKQ = `function(gl,max){const q=[],o={max,q,run:[],n:0,tm:0,t:0,ms:[],
+   add = 頼む、pre = 材質より先に中身だけで作っておく、take = 同じ中身で先に作った物があれば渡す、first = 今描くのに要るので先頭へ（もう頼んであれば真）、now = 待てない所から使う物をその場で頼む */
+const LINKQ = `function(gl,max){const q=[],o={max,q,run:[],n:0,tm:0,t:0,ms:[],p:new Map,
 add(x){x.okaQ=1;q.push(x);o.n++;o.pump(!0);o.arm()},
 arm(){o.tm||!q.length&&!o.run.length||(o.tm=setTimeout(()=>{o.tm=0;o.pump(!0);o.arm()},8))},
 go(x){x.okaQ=0;x.okaT=performance.now();gl.linkProgram(x)},
 pump(f){const t=performance.now();if(!q.length&&!o.run.length||!f&&t-o.t<4)return;o.t=t;let r=o.run.filter(x=>gl.isProgram(x)&&!gl.getProgramParameter(x,37297)||(o.ms.push(Math.round(t-x.okaT)),!1));while(r.length<o.max&&q.length){const x=q.shift();if(1!==x.okaQ)continue;o.go(x);r.push(x)}o.run=r},
 first(x){const i=q.indexOf(x);i>0&&(q.splice(i,1),q.unshift(x));o.pump();return 1!==x.okaQ},
+pre(v,f,i){const k=i+"\\0"+v+"\\0"+f;if(o.p.has(k))return null;const x=gl.createProgram();for(const[t,s]of[[35633,v],[35632,f]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);gl.attachShader(x,h);gl.deleteShader(h)}i&&gl.bindAttribLocation(x,0,i);o.p.set(k,x);o.add(x);return x},
+take(v,f,i){if(!o.p.size)return null;const k=i+"\\0"+v+"\\0"+f,x=o.p.get(k);if(!x)return null;o.p.delete(k);return x},
+ready(x){o.pump();return 1!==x.okaQ&&!!gl.getProgramParameter(x,37297)},
 now(x){const i=q.indexOf(x);i>=0&&q.splice(i,1);1===x.okaQ&&o.go(x)}};return o}`;
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
