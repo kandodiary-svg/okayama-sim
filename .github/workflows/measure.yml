@@ -6,10 +6,12 @@ jobs:
   load:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { include: [ { n: walk, u: 'play.html?m=walk' }, { n: tram, u: 'play.html?m=tram' }, { n: jr, u: 'play.html?m=jr' } ] } }
+    strategy: { fail-fast: false, matrix: { m: [walk, tram], v: [old, new], include: [ { v: old, ref: '2172adbff10f07d5b41317479c3193f2f8885f40' }, { v: new, ref: '4dd2f5d7eca7bb9af6a4afb7cf77c5813a88cbd1' } ] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, ref: '${{ matrix.ref }}', path: site }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: { node-version: '26.15.1' }
-      - run: npm i --no-save --prefix /tmp/pw playwright-core@1.66.1 && NODE_PATH=/tmp/pw/node_modules node tools/perf/load.js '${{ matrix.u }}' ${{ matrix.n }}
+      - run: npm i --no-save --prefix /tmp/pw playwright-core@1.66.1 && ROOT=$PWD/site NODE_PATH=/tmp/pw/node_modules node tools/perf/load.js 'play.html?m=${{ matrix.m }}' ${{ matrix.m }}-${{ matrix.v }}
