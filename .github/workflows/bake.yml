@@ -13,6 +13,8 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6 libgl1 libegl1
       - run: pip install --quiet bpy==5.3.1 numpy
       - run: python bake/bake.py ${{ matrix.k }} 2>&1 | grep -v "^Fra\|^$" | tee log.txt | tail -60
+      - run: |
+          for f in out/*.npz; do mv $f raw.npz; python dn/dn.py raw.npz $f 2>&1 | grep "^denoise" | tee -a log.txt; [ -f $f ] || mv raw.npz $f; done
       - if: always()
         run: |
           mkdir pub && cp -r out/* log.txt pub/ ; cd pub && git init -q -b lab/sanste-chika-${{ matrix.k }} && git config user.name lab && git config user.email lab@users.noreply.github.com && git add -A && git commit -qm "[CF-Pages-Skip] bake"
