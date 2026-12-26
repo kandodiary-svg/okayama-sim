@@ -4428,6 +4428,8 @@ const _sleep = ms => new Promise(r => setTimeout(r, ms));
 /* v356: 読み込みの間に、画面の描き直しなどへ順番を譲る。setTimeout は続けて使うと 1 回 4ms、別のタブを見ている間は 1 回 1 秒待たされるので、MessageChannel で譲る。
    画面が見えている時だけ、8 回に 1 回は setTimeout にして、読み込みの棒が動く間を作る */
 const yieldNow = (() => { const c = new MessageChannel(), q = []; let n = 0; c.port1.onmessage = () => { const r = q.shift(); if(r) r(); };
+  if((window.__OKAT || {}).yt){ const Y = window.__YT = {}; let lt = 0; window.__YL = d => { lt += d; }; const base = () => (++n % 8 === 0 && !document.hidden) ? new Promise(r => setTimeout(r, 0)) : new Promise(r => { q.push(r); c.port2.postMessage(0); });
+    return () => { const i = window.__m ? window.__m.length - 1 : 0, y = Y[i] || (Y[i] = [0, 0, 0, 0]), t = performance.now(), l0 = lt, st = (n + 1) % 8 === 0; return base().then(() => { const g = performance.now() - t, l = lt - l0; y[0]++; y[1] += g; y[2] += l; if(g - l > y[3]) y[3] = g - l; if(st) y[4] = (y[4] || 0) + g - l; }); }; }
   return () => (++n % 8 === 0 && !document.hidden) ? new Promise(r => setTimeout(r, 0)) : new Promise(r => { q.push(r); c.port2.postMessage(0); }); })();
 async function withRetry(fn, label, tries){
   tries = tries || 3; let err;
@@ -33135,7 +33137,8 @@ const ShaderWarm = (() => {
 let bootDrawT = 0;
 function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000) || bootDrawT && WarmDraw.st.on && (window.__OKAT || {}).bd) return false;   // v384: 絵と形は GpuPrep が送るので、見えない街を描くのは最初の 1 回だけ
   bootDrawT = performance.now(); return true; }
-function loop(now){
+function loop(now){ if(window.__YL){ const t = performance.now(); try { loop1(now); } finally { window.__YL(performance.now() - t); } } else loop1(now); }
+function loop1(now){
   if(walkBooting||earlyBootBusy||railBusy){last=now;WarmDraw.step(now);requestAnimationFrame(loop);return;}
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
