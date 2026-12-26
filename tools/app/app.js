@@ -22924,7 +22924,7 @@ const Peds = (() => {
       rand(){ return {top:pick(TOPS),bot:pick(BOTS),hair:pick(HAIR),ext:pick(UMB)}; },
       commit(k){ m.count=k; m.instanceMatrix.needsUpdate=true; an.needsUpdate=true; } };
   }
-  return { init, update, register, honk, pedState, crowd, get peds(){ return peds; }, get bikes(){ return bikes; }, get ready(){ return ready; }, get E(){ return E; } };
+  return { init, update, register, honk, pedState, crowd, get peds(){ return peds; }, get bikes(){ return bikes; }, get ready(){ return ready; }, get E(){ return E; }, };
 })();
 /* ---------------- JR の列車・線路・高架橋（v23） ----------------
    線形: data/jr.json（pipeline/jr.py。OSM の山陽新幹線・山陽本線・宇野線・津山線・吉備線の本線）。
@@ -27682,8 +27682,18 @@ const Walk=(()=>{
     if(pl && (y===undefined || Math.abs(pl.y-y)<0.72)) return pl.y;
     if((x>=-6 && x<=27 && z>=-4.45 && z<=-1.75 || x>=57.4 && x<=84.1 && z>=-5 && z<=-2.75) &&
       (y===undefined || Math.abs(y-3.16)<0.72)) return 3.16;
+    return deckStreet(x,z,y);
+  }
+  // v349: 橋の床のつなぎ目に立つ、厚さ数 cm・高さ 40cm ほどのひれ（鶴見橋の西の端など）。上ると、下りられる段より高くて動けなくなるので、無い物として下の床を使う
+  const FIN=[[0.22,0],[0,0.22],[0.16,0.16],[0.16,-0.16]];
+  function thinFin(x,z,y,g){ for(const [a,b] of FIN){ const p=Car.hAt(x+a,z+b,y), q=Car.hAt(x-a,z-b,y); if(p<g-0.24 && q<g-0.24 && Math.abs(p-q)<0.2) return Math.max(p,q); } return g; }
+  // 逆に、坂と橋の床のすき間など、幅 40cm までの細い溝は、両側の床と同じ高さとして渡る（段が深くて前へ出られなくなっていた）
+  function thinSlit(x,z,y,g){ for(const [a,b] of FIN){ const p=Car.hAt(x+a,z+b,y), q=Car.hAt(x-a,z-b,y); if(p>g+0.24 && q>g+0.24 && Math.abs(p-q)<0.2 && Math.abs(p-y)<0.3) return Math.min(p,q); } return g; }
+  // 駅・ホームでない、ふつうの街の足もとの高さ（v329: ナビの計算でもここを使う）
+  function deckStreet(x,z,y){
     { const rp=TramRamps.at(x,z,y); if(rp!==null){ const t2=StopTops.at(x,z,rp); return t2!==null && t2>rp && t2-rp<0.62 ? t2 : rp; } }   // v99: 電停のスロープ（ホームと重なる所はホームの高さ）
-    const g=Car.hAt(x,z,y), tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
+    let g=Car.hAt(x,z,y); if(y!==undefined){ if(g-y>0.24 && g-y<0.75) g=thinFin(x,z,y,g); else if(y-g>0.24) g=thinSlit(x,z,y,g); }
+    const tp=StopTops.at(x,z,y===undefined?g+0.3:y);   // 電停のホームなどの台の上
     const sk=ShrineKit.step(x,z); if(sk!==null && sk>g+0.03 && (y===undefined || sk-y<0.62)) return sk;   // 斜面の神社の石段と前庭
     if(tp!==null && tp>g+0.05 && (y===undefined || tp-y<(Math.abs(y-g)<0.1?0.62:0.45))) return tp;   // 0.45m までの段は上がる。v85: 道路から電停のホーム（約 0.5m）へは 0.62m まで
     return g;
@@ -27707,11 +27717,11 @@ const Walk=(()=>{
   const trackDir=[1,0];
   /* 電停のホームの端（線路と直角）の手すりは、データでは端をふさいでいることが多い（岡山駅前の駅側の端・柳川の横断歩道側など）が、
      実際は端から広場や横断歩道へ出る。その先 1m が線路・建物でなければ通してよい。線路沿いの手すりは通さない */
-  function railPass(s,x,z){
+  function railPass(s,x,z,fromX=W.x,fromZ=W.z){
     if(trackDist((s[0]+s[2])/2,(s[1]+s[3])/2)>8) return false;
     const sx=s[2]-s[0], sz=s[3]-s[1], tl=Math.hypot(trackDir[0],trackDir[1])||1, sl=Math.hypot(sx,sz)||1;
     if(Math.abs((sx*trackDir[0]+sz*trackDir[1])/(tl*sl))>0.5) return false;
-    const mx=x-W.x, mz=z-W.z, ml=Math.hypot(mx,mz)||1, fx=x+mx/ml*1.0, fz=z+mz/ml*1.0;
+    const mx=x-fromX, mz=z-fromZ, ml=Math.hypot(mx,mz)||1, fx=x+mx/ml*1.0, fz=z+mz/ml*1.0;
     return Car.pedestrianSurface(fx,fz)!==9 && trackDist(fx,fz)>1.9;
   }
   // 段を降りてよいか。普通は 0.32m まで。電停などの台（StopTops）の上からは 0.65m まで降りられるが、線路の上（中心線から 1.9m 以内）へは降りない
@@ -30911,7 +30921,8 @@ const Walk=(()=>{
     txDoorTick(dt);
     if(W.taxi || !TX.c || W.car || !txStopped() || TX.phase!=="come"){ TX.nearT=0; return; }
     const d=txDoor(TX.c), m=Math.hypot(d.x-W.x,d.z-W.z);
-    TX.nearT=m<1.9 && TXD.a>0.6?(TX.nearT||0)+dt:0;
+    const nv=!TX.called && window.__WalkNav && window.__WalkNav.guiding;   // 徒歩の案内中に、乗り場の前を通っただけで乗ってしまわない（キーやボタンでは乗れる。自分で呼んだ車は今までどおり）
+    TX.nearT=m<1.9 && TXD.a>0.6 && !nv?(TX.nearT||0)+dt:0;
     if(TX.nearT>0.25){ if(TXD.g) TXD.g.visible=false; TXD.a=0; TXD.open=false; txBoard(); }
   }
   // v98: 乗り場に近づいたら 1 台待たせておく（乗り場の車は、離れたら回送で去る）
@@ -31271,7 +31282,7 @@ const Walk=(()=>{
       if(line.un && BW.held(line)){ line.wait=3; return; }
       const firstArc=line.runIn&&line.stops[0].arc>150?Math.max(0,line.stops[0].arc-600):line.stops[0].arc;
       if(isRail(line)&&(!RailGuard.vacant(railLine(line,firstArc))||!walkBlockAdmission(line,firstArc))){line.wait=2;return;}
-      line.index=0; line.travel=line.stops[0].arc; line.done=false; line.dwell=line.dwellLength=ORIGIN_DW[line.kind]; line.runOK=false; line.dest=line.stops[0].dest||line.dest;
+      line.index=0; line.travel=line.stops[0].arc; line.done=false; line.tripN=(line.tripN||0)+1; line.dwell=line.dwellLength=ORIGIN_DW[line.kind]; line.runOK=false; line.dest=line.stops[0].dest||line.dest;
       line.held=0; line.openSide=0; line.doors=0; line.hinted=false; line.greeted=false;
       // v90: 山陽本線は範囲の外（最初の駅の 600m 手前）から走ってきて停まる
       if(line.runIn && line.stops[0].arc>150){ line.travel=Math.max(0,line.stops[0].arc-600); line.dwell=0; line.v=12; line.acc=0; }
@@ -32067,8 +32078,11 @@ const Walk=(()=>{
   function lifeDrive(on){ on=!!on; if(W.drive===on) return; W.drive=on; keys.clear(); W.vx=W.vz=0;
     if(on){ Snd.walkRail(0,[]); Snd.walkSound(0,null); if(avatar) avatar.commit(0); ui.hidden=true; document.body.classList.remove("walk-active"); }
     else { ui.hidden=false; document.body.classList.add("walk-active"); W.camY=NaN; updateCam(0.016); refresh(true); } }
+  // v329: ナビ（walknav.js）が使う物。時刻・床・歩けるかの決まりはここの物をそのまま渡し、二重に作らない
+  const navApi={W,services,JW,get Station(){return Station;},etaOf,onward,tramOff,jwTimeline:(r,d)=>jwTimeline(r,d),jwLabel,isHS,lineName,DWELL,ORIGIN_DW,LAST_DW,deck,deckStreet,usable,trackDist,near,toWorld,toast,announce,has,railPass:(s,x,z,fx,fz)=>railPass(s,x,z,fx,fz),
+    onPlatform:(x,z,y)=>{const p=platformAt(x,z,undefined,y);return !!p&&Math.abs(p.y-y)<0.9;},get wide(){return !!wideSession;},get ready(){return W.active&&!wideSession;}};
   const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
-  return {life:lifeApi,driveBus,busShift(d){ if(BW&&W.active) BW.shift(d); },startWide,get wide(){return wideSession;},start,steps:startSteps,stationSteps,trafficSteps:()=>jwUpdateSteps(0),trafficRefreshSteps:function*(){if(!JW.ready)return;jwReset(true);JW.lastNow=null;JW.t=0;yield* jwUpdateSteps(0);},tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
+  return {life:lifeApi,driveBus,nav:navApi,busShift(d){ if(BW&&W.active) BW.shift(d); },startWide,get wide(){return wideSession;},start,steps:startSteps,stationSteps,trafficSteps:()=>jwUpdateSteps(0),trafficRefreshSteps:function*(){if(!JW.ready)return;jwReset(true);JW.lastNow=null;JW.t=0;yield* jwUpdateSteps(0);},tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
     stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },platBeside(x,z,y){ try { return Station.platBeside(x,z,y); } catch(e){ return null; } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
 
@@ -32294,7 +32308,7 @@ function loop(now){
   Snd.audioSpace(); Snd.ambience(dt);
   /* v93: 徒歩では、時計と電車・バスの運行は実際に過ぎた時間で進める（描画が遅い端末で 1 コマ 0.05 秒に切り詰めていたため、
      時刻表の「あと 3 分」が実際には 6〜10 分かかり、電車・バスが来ないように感じられた）。運行は 0.05 秒ずつに分けて進める */
-  if(Walk.active){ const wdt=Math.min(0.5, elapsed); S.t+=wdt; S.clock+=wdt; Walk.tick(dt, wdt); if(Life.on) Life.tick(wdt); }   // v253: 「岡山で生活」
+  if(Walk.active){ const wdt=Math.min(0.5, elapsed); S.t+=wdt; S.clock+=wdt; Walk.tick(dt, wdt); if(Life.on) Life.tick(wdt); WalkNav.tick(dt, wdt); }   // v253: 「岡山で生活」
   else if(S.mode==="car"||S.mode==="bus"){}
   else if(S.mode==="heli"){ S.t+=dt; S.clock+=dt; advanceDriving(Heli.tick,dt); if(S.car) S.car.visible=false; Heli.updateCam(dt); Heli.hud(); Loc.update(dt, Heli.H.x, Heli.H.z, ""); Snd.heliSound(Heli.H); }
   else if(S.running){ advanceDriving(tick,dt); if(S.track){ const p=pointAt(S.pos); Loc.update(dt, p.x, p.z, S.route && S.route.name ? S.route.name.replace(/（.*$/,"") : ""); } } else { S.t+=dt; if(S.track && $("menu").style.display!=="none"){ S.pos=S.cum[0]+40+((S.t*5)%Math.max(1,S.endArc-120)); } }
@@ -32595,5 +32609,5 @@ async function bootWideWalk(p){
 CarIn.init();   // v338
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
-window.__ROOM_G = ROOM_G; window.__PropTex = PropTex; window.__ROOM_U = ROOM_U; window.__Life = Life; window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
+window.__ROOM_G = ROOM_G; window.__PropTex = PropTex; window.__ROOM_U = ROOM_U; window.__WalkNav = WalkNav; window.__Life = Life; window.__ShaderWarm = ShaderWarm; window.__BuildQ = BuildQ; window.__doHorn = doHorn; window.__S = S; window.__Snd = Snd; window.__Heli = Heli; window.__Env = Env; window.__Stream = Stream; window.__world = world; window.__cabpos = () => Cab.screenPos(); window.__Car = Car; window.__DETAIL_U = DETAIL_U; window.__Peds = Peds; window.__JR = JR; window.__RailCut = RailCut; window.__JRT = JRT; window.__FACADE_U = FACADE_U; window.__HiStream = HiStream; window.__Stamps = Stamps; window.__ShopSigns = ShopSigns; window.__GD = GroundDrape; window.__CutFix = CutFix; window.__GSurf = GroundSurf; window.__RoadTint = RoadTint; window.__EdgeWall = EdgeWall; window.__Soffit = Soffit; window.__WallDetail = WallDetail;
 })();

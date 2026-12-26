@@ -1,0 +1,2 @@
+/* のりば → 歩道のつなぎ目。snapall.js（全部のりばを __half で分けて計算）の後に呼ぶ。最後の点の 4 つ目 = 辺の番号 */
+(()=>{const _=__WalkNav._,o={},bs={};const r=(p,e)=>p.map((q,i)=>[+q[0].toFixed(2),+q[1].toFixed(2),+q[2].toFixed(2)].concat(i===p.length-1?[e]:[]));__sl.forEach((s,i)=>{ if(i%2!==__half) return; if(s.bid) bs[s.bid]=[+s.x.toFixed(2),+s.y.toFixed(3),+s.z.toFixed(2)]; const L=(s.snaps||[]).filter(q=>q.e!==undefined&&q.pts).sort((a,b)=>a.cost-b.cost).slice(0,s.stand||s.kind==="tram"?6:4); if(L.length||s.bid) o[s.key]=L.map(q=>r(q.pts,q.e)); });return JSON.stringify([o,bs])})()
