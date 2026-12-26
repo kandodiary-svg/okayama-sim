@@ -51,14 +51,17 @@ const PATCHES = [
     "updateMatrixWorld(t){if(this.matrixAutoUpdate){const t=this.position,e=this.quaternion,n=this.scale,i=this.matrix.elements,r=this.okaT;" +
     "void 0!==r&&r[0]===t.x&&r[1]===t.y&&r[2]===t.z&&r[3]===e._x&&r[4]===e._y&&r[5]===e._z&&r[6]===e._w&&r[7]===n.x&&r[8]===n.y&&r[9]===n.z&&this.okaP===this.parent&&i[12]===t.x&&i[13]===t.y&&i[14]===t.z||" +
     "(this.updateMatrix(),this.okaP=this.parent,void 0===r?this.okaT=[t.x,t.y,t.z,e._x,e._y,e._z,e._w,n.x,n.y,n.z]:(r[0]=t.x,r[1]=t.y,r[2]=t.z,r[3]=e._x,r[4]=e._y,r[5]=e._z,r[6]=e._w,r[7]=n.x,r[8]=n.y,r[9]=n.z))}(this.matrixWorldNeedsUpdate||t)"],
+  /* 16. 位置を 1 つ尋ねるだけの updateWorldMatrix（getWorldPosition なども使う）が、親をたどる全部の物に「位置が変わった」の印を付け、次に描く時、街全体の 5,000 個ほどの位置が計算し直しになっていた。本当に変わった時だけ印を付ける */
+  ["matrix cache world", "n.updateWorldMatrix(!0,!1),this.matrixAutoUpdate&&this.updateMatrix(),", "n.updateWorldMatrix(!0,!1),this.matrixAutoUpdate&&okaLocal(this),"],
   /* 4. 車両などの小さな部品は、描く時だけ材質ごとに 1 つへまとめた形（app.js の Batch）で描く。元の部品は場面に置いたまま（ゲームの処理はそのまま触れる）、描く対象からだけ外す */
-  ["one child only", "const r=t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}", "const r=t.okaOnly||t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}"],
-  ["one child only shadow", "const l=n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}", "const l=n.okaOnly||n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}"],
+  ["one child only", "const r=t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}", "const r=t.okaOnly||t.okaView||t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}"],
+  ["one child only shadow", "const l=n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}", "const l=n.okaOnly||n.okaView||n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}"],
   ["hidden part", "function At(t,e,n,i){if(!1===t.visible)return;if(t.layers.test(e.layers))if(t.isGroup)", "function At(t,e,n,i){if(!1===t.visible)return;if(!0!==t.okaHide&&!0!==t.okaShadowOnly&&!okaNone(t)&&t.layers.test(e.layers))if(t.isGroup)"],
   ["hidden part shadow", "function M(n,r,s,a,o){if(!1===n.visible)return;if(n.layers.test(r.layers)&&", "function M(n,r,s,a,o){if(!1===n.visible)return;if(!0!==n.okaHide&&!okaNone(n)&&n.layers.test(r.layers)&&"],
   /* 5. 配列の値（影の行列・窓の一覧・灯火など）は、同じ値でも材質が替わるたびに GPU へ送り直していた（1 コマに数千回）。1 つの値と同じように、変わった時だけ送る */
   ["array cache 1f","function or(t,e){t.uniform1fv(this.addr,e)}","function okaSame(t,e){const n=t.okaA,i=e.length;if(void 0!==n&&n.length===i){let t=0;for(;t<i&&n[t]===e[t];)t++;if(t===i)return!0;for(;t<i;t++)n[t]=e[t];return!1}return t.okaA=Float32Array.from(e),!1}function or(t,e){okaSame(this,e)||t.uniform1fv(this.addr,e)}" +
     /* 1 つも置いていない物は、描く支度（材質の切り替え）もしない。はじめの 240 回だけは、シェーダーを作っておくため今までどおり通す */
+    "function okaLocal(o){const t=o.position,e=o.quaternion,n=o.scale,i=o.matrix.elements,r=o.okaT;void 0!==r&&r[0]===t.x&&r[1]===t.y&&r[2]===t.z&&r[3]===e._x&&r[4]===e._y&&r[5]===e._z&&r[6]===e._w&&r[7]===n.x&&r[8]===n.y&&r[9]===n.z&&o.okaP===o.parent&&i[12]===t.x&&i[13]===t.y&&i[14]===t.z||(o.updateMatrix(),o.okaP=o.parent,void 0===r?o.okaT=[t.x,t.y,t.z,e._x,e._y,e._z,e._w,n.x,n.y,n.z]:(r[0]=t.x,r[1]=t.y,r[2]=t.z,r[3]=e._x,r[4]=e._y,r[5]=e._z,r[6]=e._w,r[7]=n.x,r[8]=n.y,r[9]=n.z))}" +
     "function okaNone(t){return 0===t.count&&!0===t.isInstancedMesh&&(t.okaZ=(t.okaZ||0)+1)>240}"],
   ["array cache 2f","function lr(t,e){const n=Oi(e,this.size,2);t.uniform2fv(this.addr,n)}","function lr(t,e){const n=Oi(e,this.size,2);okaSame(this,n)||t.uniform2fv(this.addr,n)}"],
   ["array cache 3f","function cr(t,e){const n=Oi(e,this.size,3);t.uniform3fv(this.addr,n)}","function cr(t,e){const n=Oi(e,this.size,3);okaSame(this,n)||t.uniform3fv(this.addr,n)}"],
@@ -82,8 +85,9 @@ const PATCHES = [
         （Windows の ANGLE で実測: 岡山駅前の徒歩、標準画質で 1 コマ約 110ms のうち約 50ms が待ち）。上書きせずに、新しい入れ物で渡す。
         一度しか送らない物・大きな物（2MB 超）・添字の並びは、今までどおり */
   ["buffer no wait", "t.bindBuffer(r,e),-1===a.count?t.bufferSubData(r,0,s)", "t.bindBuffer(r,e),34962===r&&i.version>2&&s.byteLength<=2097152?(t.bufferData(r,s,35048),a.count=-1):-1===a.count?t.bufferSubData(r,0,s)"],
+  /* 15. 動かない物が何百個も入った入れ物は、app.js の StatCull が毎コマ選んだ分（okaView: 画面・影に入る物、okaUM: 位置を計算し直す物）だけを見る。okaFar = 画面の外の遠い電車・バス（VehCull） */
   /* 9. okaStop の付いた物は、中の部品の位置を計算しない（描く距離の外にいる列車。app.js の trainDetail） */
-  ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop)return;const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
+  ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop||!0===this.okaFar)return;const e=!t&&this.okaUM||this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
   /* 10. 読み込みの間に、シェーダーをまとめて裏で作らせる所（app.js の ShaderWarm → renderer.compile）で、1 つ作るたびに値の一覧（uniform）を尋ね、出来上がるまで待っていた
          （このため裏で作る意味がなく、Windows の Chrome で実測 37 秒止まっていた）。一覧は、初めて描く時に作る（three.js r15x と同じ直し方） */
   ["lazy uniforms", "const p=h.getUniforms(),m=Cr.seqWithValue(p.seq,u);return i.currentProgram=h,i.uniformsList=m,h}", "return i.currentProgram=h,i.uniformsList=null,h}"],
