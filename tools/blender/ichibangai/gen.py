@@ -655,6 +655,40 @@ for n, p, d, to in EV:
     si = sgn(k="guide", t="エレベーター  " + to, s="Elevator to street", bg="#f2c200", fg="#111111", ic="ev", w=1.8, h=.34); signq(si, e["pt"](hw + .08, -.9), e["pt"](hw + .08, .9), e["pt"](5, 0), 2.24, 2.58)
 from collections import Counter
 if os.environ.get('CNT'): print(Counter((q[7],q[0]) for q in Q))
+# ---------- 壁の裏の下地 ----------
+# 壁どうしの継ぎ目や角の細いすき間から、外の街や空が見えないように、床のまわりをひと回り外で囲む（光の絵は使わない）
+from PIL import Image as _I, ImageDraw as _D
+_S = 10; _x0, _z0 = min(min(p[0] for p in q[1]) for q in Q if q[7] == "B") - 2, min(min(p[2] for p in q[1]) for q in Q if q[7] == "B") - 2; _x1, _z1 = max(max(p[0] for p in q[1]) for q in Q if q[7] == "B") + 2, max(max(p[2] for p in q[1]) for q in Q if q[7] == "B") + 2
+for s in st: _x0 = min(_x0, s["pt"](s["L"], 0)[0] - 3); _x1 = max(_x1, s["pt"](s["L"], 0)[0] + 3); _z0 = min(_z0, s["pt"](s["L"], 0)[1] - 3); _z1 = max(_z1, s["pt"](s["L"], 0)[1] + 3)
+_W, _H = int((_x1 - _x0) * _S), int((_z1 - _z0) * _S); _a = _I.new("L", (_W, _H), 0); _b = _I.new("L", (_W, _H), 0); _da, _db = _D.Draw(_a), _D.Draw(_b); _px = lambda P: [((x - _x0) * _S, (z - _z0) * _S) for x, z in P]
+for q in Q:
+    if q[7] == "B" and all(-.02 < p[1] < .05 for p in q[1]): _da.polygon(_px([(p[0], p[2]) for p in q[1]]), fill=255)
+HT = {}
+for i, s in enumerate(st): h = s["w"] / 2; _db.polygon(_px([s["pt"](r, o) for r, o in ((-.3, -h), (s["L"], -h), (s["L"], h), (-.3, h))]), fill=i + 1); HT[i + 1] = s["rise"] - .5
+for i, e in enumerate(evs): _db.polygon(_px([e["pt"](r, o) for r, o in ((-1.05, -1.05), (1.05, -1.05), (1.05, 1.05), (-1.05, 1.05))]), fill=100 + i); HT[100 + i] = e["rise"] - .5
+_a = np.array(_a) > 0; _b = np.array(_b)
+def _dl(m, n):
+    for _ in range(n):
+        o = m.copy()
+        for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)): o = np.maximum(o, np.roll(m, d, ax))
+        m = o
+    return m
+_b = _dl(_b, 3); _m = _dl(_a, 3) | (_b > 0); ZN = "B"; _n0 = len(Q); SHC = (.40, .395, .38)
+def _shell(ax):
+    M = _m if ax == 0 else _m.T; B = _b if ax == 0 else _b.T; n = 0
+    for j in range(M.shape[0] - 1):
+        d = M[j].astype(int) - M[j + 1].astype(int); nz = np.nonzero(d)[0]
+        if not len(nz): continue
+        t = np.maximum(B[j], B[j + 1]).astype(int) * 4 + d + 1; i = 0; xs = np.nonzero(np.diff(np.concatenate([[99999], t, [99999]])))[0]
+        for u, v in zip(xs[:-1], xs[1:]):
+            if d[u] == 0: continue
+            b = int(max(B[j][u], B[j + 1][u])); y1 = HT[b] if b else HC + .74; c = (j + 1) / _S; u_, v_ = u / _S, v / _S
+            P, R = ((_x0 + u_, _z0 + c), (_x0 + v_, _z0 + c)) if ax == 0 else ((_x0 + c, _z0 + u_), (_x0 + c, _z0 + v_))
+            V = [(P[0], -.05, P[1]), (R[0], -.05, R[1]), (R[0], y1, R[1]), (P[0], y1, P[1])]; nn = np.cross(np.subtract(V[1], V[0]), np.subtract(V[2], V[0])); k = -d[u]   # 表は床のある側
+            if (nn[2] if ax == 0 else nn[0]) * k < 0: V = [V[1], V[0], V[3], V[2]]
+            quad("glow", *V, col=SHC); n += 1
+    return n
+print("shell", _shell(0), _shell(1), len(Q) - _n0)
 # ---------- 看板の絵の場所割り ----------
 AT = 4096; PXM = 150; cx = cy = rh = 0; uniq = {}
 order = sorted(range(len(SIGNS)), key=lambda i: -SIGNS[i]["h"] if SIGNS[i]["k"] == "poster" else 0); rects = [None] * len(SIGNS)
