@@ -5,6 +5,7 @@
 set -e
 R=$(cd "$(dirname "$0")/../.." && pwd); A=$R/tools/app; O=${1:-$R}
 node --check $A/app.js
+node --check $A/fast.js   # v356: 計算の速い置き換え（いちばん先に読む）
 node --check $A/stakit.js
 node --check $A/gatekit.js
 node --check $A/buskit.js
@@ -23,7 +24,7 @@ node --check $A/life.js && node --check $A/lifestore.js && node --check $A/model
 head -n 2 $A/app.js | grep -q '^"use strict";$' || { echo "app.js の 2 行目が \"use strict\"; ではない"; exit 1; }
 node --check $A/okaui.js
 # v275: okaui.js（画面の配置係、独立した囲み）は最後に
-{ cat $A/vehicles.js $A/stakit.js $A/gatekit.js $A/buskit.js $A/carkit.js; head -n 2 $A/app.js; cat $A/shrinekit.js $A/lmkit.js $A/lmspec.js $A/lifestore.js $A/life.js $A/walkfree.js $A/walknav.js $A/townkit.js $A/bustt.js $A/tramext.js $A/buslive.js $A/navroad.js $A/carnav.js $A/carin.js $A/modelkit.js; tail -n +3 $A/app.js; cat $A/okaui.js; } > $O/okaden.js
+{ cat $A/fast.js $A/vehicles.js $A/stakit.js $A/gatekit.js $A/buskit.js $A/carkit.js; head -n 2 $A/app.js; cat $A/shrinekit.js $A/lmkit.js $A/lmspec.js $A/lifestore.js $A/life.js $A/walkfree.js $A/walknav.js $A/townkit.js $A/bustt.js $A/tramext.js $A/buslive.js $A/navroad.js $A/carnav.js $A/carin.js $A/modelkit.js; tail -n +3 $A/app.js; cat $A/okaui.js; } > $O/okaden.js
 H=$(md5sum $O/okaden.js | cut -c1-10)
 # v222: 英語版の辞書と置き換え（英語を選んだ時だけ読む）。辞書は app/i18n/en.json、置き換えは app/i18n/core.js
 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' $A/i18n/en.json
