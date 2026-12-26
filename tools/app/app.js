@@ -6016,7 +6016,7 @@ function playLaunch(){
         if(Life.on){Life.bootClock();if(Math.abs(S.clock-trafficClock)>3){await runBootSteps(Walk.trafficRefreshSteps());Life.bootClock();}}
         if(StaKit.skyPending){const t1=performance.now();while(!StaKit.skyStep(12))await new Promise(r=>setTimeout(r,StaKit.skyAway()?15:0));console.log("sky wait",Math.round(performance.now()-t1),"ms");}
         splitBig();   // v356: 街全体で 1 つの形の物を範囲ごとに分ける（徒歩と生活だけ抜けていて、いつも街じゅうの橋を描いていた）
-        PlayOv.end("trains"); GpuPrep.scan(300, true); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
+        PlayOv.end("trains"); GpuPrep.scan(300, false); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
         syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
       }catch(e){DRAW.gate=railBusy=false;console.error("walk boot",e);Boot.fail("徒歩の開始に失敗しました。",e,true);}
       finally{walkBooting=!window.__playReady;} return;
@@ -33070,7 +33070,7 @@ const GpuPrep = (() => {
   function scan(R, geo){ if(!on || window.__playReady) return; const cp = camera.position, sp = new THREE.Sphere(), mats = new Set(); G.length = 0;
     scene.traverseVisible(o => { if(!o.material || !o.geometry) return; const M = Array.isArray(o.material) ? o.material : [o.material], old = M.every(m => mats.has(m)); if(old && !geo) return;
       if(o.frustumCulled){ if(!o.geometry.boundingSphere) return; sp.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); if(sp.center.distanceTo(cp) > sp.radius + R) return; }
-      if(geo && !o.okaHide && (o.isMesh || o.isLine || o.isPoints)) G.push(o); if(old) return;
+      if(geo && !o.okaHide && (o.isMesh || o.isLine || o.isPoints)){ const g = o.geometry, n = g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0; if(n < 9000) G.push(o); } if(old) return;   // 大きな形は、始める直前に TriCull が並べ替えるので、ここで送ると 2 度送ることになる
       for(const m of M){ if(mats.has(m)) continue; mats.add(m); for(const k in m){ const t = m[k]; if(!t || !t.isTexture || seen.has(t) || !t.version || t.isCubeTexture || t.isDataTexture || t.isCompressedTexture || t.isVideoTexture || t.isRenderTargetTexture) continue;
           const im = t.image; if(!im || !(im instanceof HTMLImageElement ? im.complete && im.naturalWidth : im instanceof HTMLCanvasElement)) continue; if(im.width * im.height < 65536) continue; seen.add(t); if(!sent(t)) q.push(t); } } });
     st.left = q.length; for(let i = 0; i < 3; i++) pump(); if(G.length) pumpG(); }
