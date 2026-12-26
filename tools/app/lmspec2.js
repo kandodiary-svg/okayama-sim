@@ -258,4 +258,27 @@ LmKit.def("saisei2", { make(K){
   K.prism(K.rect(27.3, 11.2, 30.8, 31), 0, 4.6, { side: w, ...T }); K.prism(K.rect(10, 10.6, 27.3, 14.6), 0, 4.6, { side: { ...w, fh: 4.6, nf: 1, bay: 3.4, m: 0.6, wy: [0.2, 3.6], dep: 0.2, tint: "clear", fr: "silver", mu: 0, use: "lobby", lit: 0.9 }, ...T });
   K.plant([[-20, 2, 14, 9, 3.4], [6, 1, 12, 9, 3.2]], 49); for(const x of [16, 23]) K.box(x, 57.5, 1, 4, 2.6, 5, "#a39d90", { k: "louver" });
 } });
+/* 岡山ドーム（北長瀬、2003 年）: 白い膜の屋根が北へ丸く閉じ、南の正面だけ大きな弓形に開く。膜は骨に沿って縦に波打つ。外形と高さは航空写真と街のデータ、正面の中の形は (推定) */
+LmKit.def("dome", { make(K){
+  const N = K.near, W = 57, B = 58, S = 76, Z1 = 41, H = 25.4, y0 = 2.6, nu = N ? 28 : 16, nv = N ? 14 : 7, c = "#eceeed";
+  // 子午線は北の端と、南の先の 1 点に集まる。f = 膜のたるみ（骨と骨の間を少し下げる）
+  const pt = (i, j, sag) => { const a = Math.PI * i / nu, t = j / nv, z = -B * Math.cos(Math.PI / 2 * Math.min(1, t * 1.55)) + (t * 1.55 > 1 ? Z1 * (t * 1.55 - 1) / 0.55 : 0), r = Math.sqrt(Math.max(0, 1 - Math.pow(z / (z < 0 ? B : S), 2))), q = sag ? 0.985 : 1; return [-Math.cos(a) * W * r * q, y0 + Math.sin(a) * (H - y0) * r * q, z]; };
+  for(let j = 0; j < nv; j++) for(let i = 0; i < nu; i++){ const a = pt(i, j), b = pt(i + 1, j), d = pt(i, j + 1), e = pt(i + 1, j + 1); if(!N){ K.quad(d, e, b, a, c, { k: "plain" }); continue; }
+    const m = pt(i + 0.5, j, 1), n = pt(i + 0.5, j + 1, 1); K.quad(d, n, m, a, c, { k: "plain" }); K.quad(n, e, b, m, c, { k: "plain" }); }
+  // 裾のコンクリートの輪
+  const ring = (z, o) => { const r = Math.sqrt(Math.max(0, 1 - Math.pow(z / (z < 0 ? B : S), 2))); return [W * r + o, z]; }, zs = []; for(let i = 0; i <= (N ? 14 : 7); i++) zs.push(-B * 0.999 + (Z1 + B * 0.999) * i / (N ? 14 : 7));
+  for(let i = 0; i + 1 < zs.length; i++) for(const s of [1, -1]){ const a = ring(zs[i], 0.4), b = ring(zs[i + 1], 0.4), P = [s * a[0], a[1]], Q = [s * b[0], b[1]]; s > 0 ? K.wall(Q[0], Q[1], P[0], P[1], 0, y0 + 0.5, { c: "#c9c8c2", k: "conc" }) : K.wall(P[0], P[1], Q[0], Q[1], 0, y0 + 0.5, { c: "#c9c8c2", k: "conc" }); }
+  // 正面の弓: 太い骨と、少し張り出すひさし
+  const R = Math.sqrt(1 - Math.pow(Z1 / S, 2)), n = N ? 24 : 12, A = (i, o, z) => { const a = Math.PI * i / n; return [-Math.cos(a) * (W * R + o), y0 + Math.sin(a) * ((H - y0) * R + o), z]; };
+  for(let i = 0; i < n; i++){ K.quad(A(i, 0.3, Z1 + 4.5), A(i + 1, 0.3, Z1 + 4.5), A(i + 1, 0.4, Z1 - 0.4), A(i, 0.4, Z1 - 0.4), "#f3f4f3"); K.quad(A(i + 1, -0.6, Z1 + 4.4), A(i, -0.6, Z1 + 4.4), A(i, -0.6, Z1 - 0.4), A(i + 1, -0.6, Z1 - 0.4), "#d5d8d8"); K.quad(A(i, -0.6, Z1 + 4.5), A(i + 1, -0.6, Z1 + 4.5), A(i + 1, 0.3, Z1 + 4.5), A(i, 0.3, Z1 + 4.5), "#fafafa"); }
+  // 正面の中: 上は白い格子、下は大きなガラスの引き戸
+  const X = W * R - 1.2, top = x => y0 + (H - y0) * R * Math.sqrt(Math.max(0, 1 - Math.pow(x / (W * R), 2))) - 0.7, m = N ? 22 : 11;
+  for(let i = 0; i < m; i++){ const a = -X + 2 * X * i / m, b = -X + 2 * X * (i + 1) / m, ya = Math.max(0.2, top(a)), yb = Math.max(0.2, top(b)), l = Math.min(7.6, ya, yb); K.wall(a, Z1, b, Z1, 0, l, { c: "#d9dcdc", k: "metal", fh: l, nf: 1, n: 2, m: 0.05, wy: [0.1, l - 0.4], dep: 0.1, tint: "clear", fr: "silver", mu: 0, use: "lobby", lit: 0.8 }); if(Math.max(ya, yb) > l + 0.1) K.quad([a, l, Z1], [b, l, Z1], [b, Math.max(l, yb), Z1], [a, Math.max(l, ya), Z1], "#dfe3e3", { k: "panel", w: [0.2, 0.2, 0, 0] });
+    if(N && ya > 1) K.beam([a, 0, Z1 + 0.25], [a, ya, Z1 + 0.25], 0.28, 0.28, "#f2f3f2"); }
+  K.box(0, 7.5, Z1 + 0.3, X * 1.9, 0.5, 0.6, "#f2f3f2", { k: "metal" }); K.sign("岡山ドーム", 0, 10.4, Z1 + 0.42, 17, 3, 0, { fg: "#3d5f86", big: 1 });
+  // 周りの園路と前の広場、東の運動場
+  { const O = [], I = []; for(let i = 0; i <= 28; i++){ const a = Math.PI * 2 * i / 28; O.push([Math.cos(a) * 66, Math.sin(a) * 66 - 2]); } K.path(O, 9, "#b39c84", { e: 0.05 }); }
+  K.lay([[-46, 47], [50, 47], [88, 66], [80, 78], [40, 72], [-30, 82], [-54, 66]], "#a3a29c", { e: 0.06, cell: 8 }); K.lay([[74, -122], [153, -122], [153, 42], [74, 42]], "#c3ad8a", { e: 0.05, cell: 14 });
+  if(N) for(const [x, z] of [[-70, -20], [-71, 8], [-66, 34], [-60, -44], [-44, -62], [-18, -72], [12, -73], [38, -64], [70, 52], [64, 70], [-62, 72], [-48, 88], [-10, 92], [26, 90]]) K.tree(x, z, 7.5, 2.6);
+} });
 }
