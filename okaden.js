@@ -10,15 +10,20 @@
    数を 1 本の Float64Array に入れる。値は配列と同じ（undefined は、どちらも Float32Array にした時に NaN）。a[i] で読む時は arr() を使う */
 class NumBuf {
   constructor(n = 64){ this.a = new Float64Array(n); this.length = 0; this.v = undefined; }
-  grow(m){ const b = new Float64Array(Math.max(m, this.a.length * 2)); b.set(this.a); this.a = b; }
+  /* 大きな入れ物は使い回す（新しい入れ物は、初めて書く時に OS が場所を用意するので、Windows の Chrome では 1MB で約 0.8 ミリ秒かかる）。
+     使い回すのは読み込みの間だけ。arr() で渡した並びは、その後に push か free をした時点で中身が変わりうるので、写してから手放す */
+  grow(m){ let n = 64; while(n < m || n < this.a.length * 2) n *= 2; const b = NumBuf.take(n), o = this.a; b.set(o); this.a = b; NumBuf.give(o); }
+  static take(n){ const L = n >= 8192 && NumBuf.pool.get(n); return L && L.length ? L.pop() : new Float64Array(n); }
+  static give(a){ if(a.length < 8192 || a.byteLength !== a.buffer.byteLength || (typeof window !== "undefined" && window.__playReady)) return; const L = NumBuf.pool.get(a.length); if(!L) NumBuf.pool.set(a.length, [a]); else if(L.length < 4) L.push(a); }
   push(){ const n = arguments.length, k = this.length; if(k + n > this.a.length) this.grow(k + n); const a = this.a; for(let i = 0; i < n; i++) a[k + i] = arguments[i]; return this.length = k + n; }
   p2(x, y){ const k = this.length; if(k + 2 > this.a.length) this.grow(k + 2); const a = this.a; a[k] = x; a[k + 1] = y; this.length = k + 2; }
   p3(x, y, z){ const k = this.length; if(k + 3 > this.a.length) this.grow(k + 3); const a = this.a; a[k] = x; a[k + 1] = y; a[k + 2] = z; this.length = k + 3; }
   v3(p, q, r){ const k = this.length; if(k + 9 > this.a.length) this.grow(k + 9); const a = this.a; a[k] = p[0]; a[k + 1] = p[1]; a[k + 2] = p[2]; a[k + 3] = q[0]; a[k + 4] = q[1]; a[k + 5] = q[2]; a[k + 6] = r[0]; a[k + 7] = r[1]; a[k + 8] = r[2]; this.length = k + 9; }
   arr(){ const v = this.v; return v !== undefined && v.length === this.length && v.buffer === this.a.buffer ? v : (this.v = this.a.subarray(0, this.length)); }
   static of(v){ const b = new NumBuf(0); b.a = Float64Array.from(v); b.length = b.a.length; return b; }
-  free(){ this.a = new Float64Array(0); this.length = 0; this.v = undefined; }
+  free(){ NumBuf.give(this.a); this.a = new Float64Array(0); this.length = 0; this.v = undefined; }
 }
+NumBuf.pool = new Map();   // 長さ → 空いている入れ物。始まったら捨てる（playLaunch）
 
 /* 同じ場所の点に同じ番号を付ける（0 から順）。以前は "x,z" のような文字を作って見分けていて、道や屋根の形を作る時間の多くがそれだった。x, y, z は i 番目の点の値を返す（y は無くてもよい） */
 function vertIds(n, x, y, z){
@@ -3080,7 +3085,7 @@ const BusKit = (() => {
     g.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(idx) : idx, 1)); return g;
   }
   const GEO = {};
-  function geos(op, lvl) { const key = op + lvl; if (!GEO[key]) { GEO[key] = regroup(op, build(op)[lvl]); build(op)[lvl] = null; } return GEO[key]; }   // 組み立て途中の並びは捨てる（メモリ）
+  function geos(op, lvl) { const key = op + lvl; if (!GEO[key]) { const b = build(op), M = b[lvl]; GEO[key] = regroup(op, M); b[lvl] = null; for (const a of M.values()) if (a.p) { a.p.free(); a.n.free(); a.u.free(); } } return GEO[key]; }   // 組み立て途中の並びは捨てる（メモリ）
   // 読み込みの間に作っておく（近づいた時に止まらないように）
   function warm(op) { op = opOf(op); geos(op, "far"); geos(op, "near"); strapSet(op); }
   function toGeo(o, car) { return pack({ L: [[o.P, o.N, o.U, null]], n: o.P.length / 3, c: false }, car); }
@@ -19458,14 +19463,14 @@ function playLaunch(){
         if(StaKit.skyPending){const t1=performance.now();while(!StaKit.skyStep(12))await new Promise(r=>setTimeout(r,StaKit.skyAway()?15:0));console.log("sky wait",Math.round(performance.now()-t1),"ms");}
         splitBig();   // v356: 街全体で 1 つの形の物を範囲ごとに分ける（徒歩と生活だけ抜けていて、いつも街じゅうの橋を描いていた）
         PlayOv.end("trains"); GpuPrep.scan(300, false); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
-        syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
+        syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();Crumb.ready();LiteNote.done();
       }catch(e){DRAW.gate=railBusy=false;console.error("walk boot",e);Boot.fail("徒歩の開始に失敗しました。",e,true);}
       finally{walkBooting=!window.__playReady;} return;
     }
     try{
       splitBig();
       DRAW.gate=true; $("start").click(); await firstView();
-      DRAW.gate=false; tidy();PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
+      DRAW.gate=false; tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();Crumb.ready();LiteNote.done();
     }catch(e){DRAW.gate=railBusy=false;console.error("play boot",e);Boot.fail("開始に失敗しました。",e,true);}   // 途中で失敗した時に、読み込みの画面のまま止まらないように
   };
   // v312: 徒歩（「岡山で生活」も）は、線路まわりの調べが終わった後、始める前に岡山駅を作り、空の見える割合を読み込み画面の間に少しずつ求める（今までは始める時に 1 回で約 15 秒止まっていた）。
@@ -22007,7 +22012,7 @@ const RoofProps = (() => {
       }
       if(!pos.length) return null;
       const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(pos.arr(), 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col.arr(), 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs.arr(), 2));
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos.arr(), 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col.arr(), 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs.arr(), 2)); pos.free(); col.free(); uvs.free();
       g.computeVertexNormals(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, material()); m.name = "roofprops"; m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
       return m;
@@ -24045,7 +24050,7 @@ const CutFix = { n: 0,
       const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if(Math.abs(d) < 1e-4) continue; const k = T.length; T.push(ax, ay + 0.03, az, bx, by + 0.03, bz, cx, cy + 0.03, cz, d);
       const i0 = Math.floor(Math.min(ax, bx, cx) / B), i1 = Math.floor(Math.max(ax, bx, cx) / B), j0 = Math.floor(Math.min(az, bz, cz) / B), j1 = Math.floor(Math.max(az, bz, cz) / B);
       for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const key = i * 65536 + j; let a = map.get(key); if(!a) map.set(key, a = []); a.push(k); } }
-    return { T: T.arr().slice(), map, B };
+    const T1 = T.arr().slice(); T.free(); return { T: T1, map, B };
   },
   // (x,z) の路面のうち、y より下 4m 以内で一番高いもの（無ければ NaN）
   below(ix, x, y, z){
@@ -37787,7 +37792,7 @@ const JR = (() => {
         }
       }
     }
-    for(const g of Gm.values()) for(const q in g) g[q] = g[q].arr();   // v384: ここから先は、ふつうの並びとして読む
+    for(const g of Gm.values()) for(const q in g){ const b = g[q]; g[q] = b.arr().slice(); b.free(); }   // v384: ここから先は、ふつうの並びとして読む
     return { G: Gm, poles };
   }
   function ballastUV(q){ const uv = []; for(let k = 0; k < q.length / 3; k += 6){ const a = k * 3, c = (k + 2) * 3; const L_ = Math.hypot(q[c] - q[a], q[c + 2] - q[a + 2]) / 2.4;
@@ -46498,7 +46503,7 @@ const ShaderWarm = (() => {
    開くのは createImageBitmap（別の処理）、送るのは作業の合間に 1 枚ずつ。送る絵・設定は、描く時に three.js が送る物と同じ。
    使うのはパソコンの Chrome・Edge（SAVER）だけ。だめだった絵は、今まで通り描く時に送られる。?gpuprep=0 で切れる */
 const GpuPrep = (() => {
-  const on = PAGE === "play" && SAVER && !LITE && typeof createImageBitmap === "function" && !/[?&]gpuprep=0/.test(location.search), seen = new WeakSet(), q = [], G = [], st = { on, n: 0, cv: 0, geo: 0, fail: 0, left: 0 }; let busy = 0, gb = false;
+  const on = PAGE === "play" && SAVER && !LITE && typeof createImageBitmap === "function" && (window.__OKAT || {}).gp === 1, seen = new WeakSet(), q = [], G = [], st = { on, n: 0, cv: 0, geo: 0, fail: 0, left: 0 }; let busy = 0, gb = false;
   const sent = (t) => { const p = renderer.properties.get(t); return !!p.__webglTexture || p.__version === t.version; };
   async function one(t){ const im = t.image;
     if(window.__playReady || sent(t)) return;
@@ -46525,7 +46530,7 @@ window.__GpuPrep = GpuPrep.st;
 /* v337: 読み込み画面（全面を覆う）の後ろの街を、毎コマ描いていた。CPU と GPU の順番待ちを取り合い、読み込みが 2〜3 倍に延びていた。
    画面が見えるまでは 1.5 秒に 1 回だけ描く（形・絵を GPU へ少しずつ送っておくため） */
 let bootDrawT = 0;
-function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000) || bootDrawT && GpuPrep.st.on) return false;   // v384: 絵と形は GpuPrep が送るので、見えない街を描くのは最初の 1 回だけ
+function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000) || bootDrawT && (GpuPrep.st.on || (window.__OKAT || {}).bd === 1)) return false;   // v384: 絵と形は GpuPrep が送るので、見えない街を描くのは最初の 1 回だけ
   bootDrawT = performance.now(); return true; }
 function loop(now){
   if(walkBooting||earlyBootBusy||railBusy){last=now;requestAnimationFrame(loop);return;}
@@ -46852,7 +46857,7 @@ async function bootWideWalk(p){
   S.routes=await getJSON("data/routes.json");setupRoute(S.key,true);
   Prefs.restore();
   try{await HumanKit.start();}catch(e){console.warn("wide walk avatar",e);}
-  await Walk.startWide(p);tidy();PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
+  await Walk.startWide(p);tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();Crumb.ready();LiteNote.done();
 }
 (PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 CarIn.init();   // v338

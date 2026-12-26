@@ -541,7 +541,7 @@ const BusKit = (() => {
     g.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(idx) : idx, 1)); return g;
   }
   const GEO = {};
-  function geos(op, lvl) { const key = op + lvl; if (!GEO[key]) { GEO[key] = regroup(op, build(op)[lvl]); build(op)[lvl] = null; } return GEO[key]; }   // 組み立て途中の並びは捨てる（メモリ）
+  function geos(op, lvl) { const key = op + lvl; if (!GEO[key]) { const b = build(op), M = b[lvl]; GEO[key] = regroup(op, M); b[lvl] = null; for (const a of M.values()) if (a.p) { a.p.free(); a.n.free(); a.u.free(); } } return GEO[key]; }   // 組み立て途中の並びは捨てる（メモリ）
   // 読み込みの間に作っておく（近づいた時に止まらないように）
   function warm(op) { op = opOf(op); geos(op, "far"); geos(op, "near"); strapSet(op); }
   function toGeo(o, car) { return pack({ L: [[o.P, o.N, o.U, null]], n: o.P.length / 3, c: false }, car); }
