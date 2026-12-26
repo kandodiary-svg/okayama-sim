@@ -1,0 +1,15 @@
+name: 読み込みの計測（一時的）
+on: { push: { branches: ['claude/measure-web*'] } }
+permissions: { contents: read }
+concurrency: { group: 'measure-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { include: [ { n: walk, u: 'play.html?m=walk' }, { n: tram, u: 'play.html?m=tram' }, { n: jr, u: 'play.html?m=jr' } ] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with: { node-version: '26.15.1' }
+      - run: npm i --no-save --prefix /tmp/pw playwright-core@1.66.1 && NODE_PATH=/tmp/pw/node_modules node tools/perf/load.js '${{ matrix.u }}' ${{ matrix.n }}
