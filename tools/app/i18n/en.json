@@ -3875,6 +3875,10 @@
 "You can no longer make the $1 for $2, so the route is changed to the next service."
 ],
 [
+"^車道にいます。札の下まで進んでください$",
+"You are on the road. Go on to the sign"
+],
+[
 "^車道にいます。(.+)の札の下で待ってください$",
 "You are on the road. Wait under the sign at $1"
 ],

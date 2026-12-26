@@ -79,7 +79,7 @@ const EkiKit = (() => {
           else if(roof){ S.slope("glass", (a + b) / 2 - 0.01, (a + b) / 2 + 0.01, za, zb, ya + WB, ya + WT, yb + WB, yb + WT); S.slope(q.m || "wall", a, b, za, zb, ya + WT, ya + WT + 0.25, yb + WT, yb + WT + 0.25);
             const m = Math.max(1, Math.round(Math.abs(zb - za) / 2)); for(let i = 0; i <= m; i++){ const t = i / m, zz = za + (zb - za) * t, yy = ya + (yb - ya) * t; S.box("frame", a + 0.01, b - 0.01, yy + WB - 0.05, yy + WT + 0.1, zz - 0.05, zz + 0.05); } } });
         if(roof){ S.slope("roof", x0 - TH - ev[0], x1 + TH + ev[1], za, zb, ya + WT + 0.25, ya + WT + 0.37, yb + WT + 0.25, yb + WT + 0.37); S.slope("ceil", x0, x1, za, zb, ya + WT + 0.2, ya + WT + 0.25, yb + WT + 0.2, yb + WT + 0.25);
-          const zz = (za + zb) / 2, yy = (ya + yb) / 2; S.box("light", xm - 0.09, xm + 0.09, yy + WT + 0.13, yy + WT + 0.2, zz - 0.5, zz + 0.5); }
+          const l = Math.abs(zb - za), f = Math.min(0.5, l * 0.4) / l, L = (t) => [za + (zb - za) * t, ya + (yb - ya) * t + WT]; const [z0, y0] = L(0.5 - f), [z1, y1] = L(0.5 + f); S.slope("light", xm - 0.09, xm + 0.09, z0, z1, y0 + 0.14, y0 + 0.2, y1 + 0.14, y1 + 0.2); }   // 灯りも屋根と同じ傾き（水平な板だと屋根を突き抜ける）
       }
       return z; };
     S.stairLen = (h) => { const n = Math.max(1, Math.ceil(h / RISE - 1e-6)); return n * TREAD + (Math.ceil(n / FMAX) - 1) * LAND; };
@@ -265,11 +265,11 @@ const EkiKit = (() => {
     return R;
   }
   /* ---- 形を作る・捨てる（近い駅だけ） ---- */
-  let lastT = 0; const root = new THREE.Group(); root.name = "ekikit"; const NEAR = 700, FAR = 950;
+  let lastT = 0; const root = new THREE.Group(); root.name = "ekikit"; const NEAR = 1100, FAR = 1400;
   function show(it){ const g = new THREE.Group(); g.name = "eki_" + it.name; const K = StaKit.Kit(); for(const pt of it.parts){ try { pt.build(maker(pt.o, K)); } catch(e){ console.warn("ekikit", it.name, e); } } K.build(g, { name: "stakit" }); it.mesh = g; root.add(g); try { RailEnv.now(g); } catch(e){} return g; }
-  function hide(it){ if(!it.mesh) return; root.remove(it.mesh); it.mesh.traverse(q => { if(q.geometry) q.geometry.dispose(); }); it.mesh = null; }
-  function tick(c, force){ const now = performance.now(); if(!force && now - lastT < 500) return; lastT = now; if(!root.parent) scene.add(root); const k = LITE ? 0.6 : 1;
-    let b = null, bd = 1e9; for(const it of items){ const o = it.parts[0].o, d = Math.hypot(o.x - c.x, o.z - c.z); if(!it.mesh && d < NEAR * k && d < bd){ b = it; bd = d; } else if(it.mesh && d > FAR * k) hide(it); }
+  function hide(it){ if(!it.mesh) return; root.remove(it.mesh); it.mesh.traverse(q => { if(q.geometry) q.geometry.dispose(); }); StaKit.freeLabels(it.mesh, "eki:"); it.mesh = null; }
+  function tick(c, force, city){ /* city: 街の駅だけ（山陽本線の西の区間では、広域の駅のホームが別の作りになる） */ const now = performance.now(); if(!force && now - lastT < 500) return; lastT = now; if(!root.parent) scene.add(root); const k = LITE ? 0.6 : 1;
+    let b = null, bd = 1e9; for(const it of items){ if(city && (it.type !== "C" || it.jx)){ hide(it); continue; } const o = it.parts[0].o, d = Math.hypot(o.x - c.x, o.z - c.z); if(!it.mesh && d < NEAR * k && d < bd){ b = it; bd = d; } else if(it.mesh && d > FAR * k) hide(it); }
     if(b) show(b); holeTick(c); }
   // 地下道: 地形の三角形を、いちばん近い駅の通路の中だけ描かない（terrainFX の uEk）
   const EK_U = { uEkO: { value: new THREE.Vector4(0, 0, 0, 1) }, uEkY: { value: new THREE.Vector2(0, 0) }, uEkR: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0)) } };

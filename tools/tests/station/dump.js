@@ -23,6 +23,6 @@ globalThis.__dump=(name,cx,cz,R,skip)=>{ scene.updateMatrixWorld(true); const P=
           if(X[0]===X[1]&&Y[0]===Y[1]&&Z[0]===Z[1]) continue; if(!(X[0]===X[0])) continue;
           const o1=flip?2:1,o2=flip?1:2; P.push(X[0],Y[0],Z[0],X[o1],Y[o1],Z[o1],X[o2],Y[o2],Z[o2]); let r=col.r,gg=col.g,bb=col.b; if(ca&&m.vertexColors){ r*=ca.getX(k0);gg*=ca.getY(k0);bb*=ca.getZ(k0); }
           C.push(Math.min(255,r*255),Math.min(255,gg*255),Math.min(255,bb*255)); M.push(id); } } } });
-  fs.writeFileSync("/tmp/station/dump/"+name+".pos",Buffer.from(Float32Array.from(P).buffer)); fs.writeFileSync("/tmp/station/dump/"+name+".col",Buffer.from(Uint8Array.from(C).buffer)); fs.writeFileSync("/tmp/station/dump/"+name+".mid",Buffer.from(Uint16Array.from(M).buffer)); fs.writeFileSync("/tmp/station/dump/"+name+".json",JSON.stringify({cx,cz,R,names}));
+  fs.writeFileSync("/home/claude/w/dump/"+name+".pos",Buffer.from(Float32Array.from(P).buffer)); fs.writeFileSync("/home/claude/w/dump/"+name+".col",Buffer.from(Uint8Array.from(C).buffer)); fs.writeFileSync("/home/claude/w/dump/"+name+".mid",Buffer.from(Uint16Array.from(M).buffer)); fs.writeFileSync("/home/claude/w/dump/"+name+".json",JSON.stringify({cx,cz,R,names}));
   return M.length; };
 return "ok"; })()

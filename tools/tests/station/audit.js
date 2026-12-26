@@ -3,7 +3,7 @@ const R=require("./ras.js"),fs=require("fs");const V=process.env.V;
 const short=(nm)=>{ let p=nm.p.replace(/Group|Scene|Mesh/g,"").replace(/_-?\d+(_-?\d+)*/g,"_#"); return p.slice(0,60)+"|"+(nm.name||nm.type.replace("Mesh","").replace("Material","")); };
 function clip(poly,pl){ const out=[]; for(let i=0;i<poly.length;i++){ const a=poly[i],b=poly[(i+1)%poly.length],da=pl[0]*a[0]+pl[1]*a[1]+pl[2]*a[2]-pl[3],db=pl[0]*b[0]+pl[1]*b[1]+pl[2]*b[2]-pl[3]; if(da<=0) out.push(a); if((da<0)!==(db<0)&&da!==db){ const t=da/(da-db); if(t>0&&t<1) out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]); } } return out; }
 const area=(p)=>{ let x=0,y=0,z=0; for(let i=1;i+1<p.length;i++){ const a=p[0],b=p[i],c=p[i+1],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]]; x+=u[1]*v[2]-u[2]*v[1]; y+=u[2]*v[0]-u[0]*v[2]; z+=u[0]*v[1]-u[1]*v[0]; } return Math.hypot(x,y,z)/2; };
-let HOLE=null;for(const k of process.argv.slice(2)){ const D=R.load("A_"+k),E=JSON.parse(fs.readFileSync("/tmp/station/dump/A_"+k+".eki.json")),{P,M,J}=D,N=M.length;
+let HOLE=null;for(const k of process.argv.slice(2)){ const D=R.load("A_"+k),E=JSON.parse(fs.readFileSync("dump/A_"+k+".eki.json")),{P,M,J}=D,N=M.length;
  { const h=E.items.map(i=>i.hole).find(Boolean); HOLE=h?(x,y,z)=>{ if(y<h.y-1) return false; const dx=x-h.o.x,dz=z-h.o.z,a=dx*h.o.tz-dz*h.o.tx,b=dx*h.o.tx+dz*h.o.tz; return h.rects.some(r=>a>r[0]&&a<r[1]&&b>r[2]&&b<r[3]); }:null; }
  // 三角形の升目（4m）
  const C=4,G=new Map(),own=J.names.map(n=>/eki_/.test(n.p)),skip=J.names.map(n=>/shadow|skid|decal|rain|glow|people|npc/i.test(n.p)||n.op<.05);
