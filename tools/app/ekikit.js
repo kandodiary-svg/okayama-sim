@@ -19,18 +19,18 @@ const EkiKit = (() => {
   // ---- 材質（StaKit の塗りと同じ仕上げ。駅ごとの色は accent だけ）
   const MT = {};
   function mat(k){
-    if(MT[k]) return MT[k]; const P = StaKit.paint;
+    if(MT[k]) return MT[k]; const und = k.endsWith("~"), k0 = und ? k.slice(0, -1) : k, P = und ? (c, r, m, e) => StaKit.paint(c, r, m, e || 0, "in") : StaKit.paint;   // ~: 地下の部品（日が差さない）
     const def = { conc: () => P(0xa9a79f, .9, 0), wall: () => P(0xe4e2da, .7, .05), cream: () => P(0xd9cfb8, .8, 0), brown: () => P(0x7a5b43, .8, 0), gray: () => P(0x8f959a, .6, .25), roof: () => P(0x5f676d, .6, .3), tile: () => P(0x55606c, .8, .05),
       floor: () => P(0xb9b5aa, .85, 0), step: () => P(0xc1beb5, .9, 0), nose: () => P(0xe0b52a, .7, 0), frame: () => P(0x6f777d, .5, .5), rail: () => P(0xc8ccd0, .35, .8), ceil: () => P(0xf0efea, .9, 0), dark: () => P(0x3a3f44, .7, .2),
       light: () => P(0xfff6e0, .5, 0, 1.4), blue: () => P(0x1f5fa8, .5, .1), green: () => P(0x5f7355, .95, 0), pave: () => P(0xb7b3a9, .95, 0), curb: () => P(0xcfccc4, .9, 0), wood: () => P(0x9a7650, .75, 0), board: () => P(0x6b6257, .9, 0), yellow: () => P(0xe8b320, .6, 0) };
-    return MT[k] = k === "glass" ? StaKit.glass() : (def[k] || def.conc)(); }
+    return MT[k] = k0 === "glass" ? StaKit.glass() : (def[k0] || def.conc)(); }
   // ---- 作る人（下書きと形の両方）
   function maker(o, K){
     const F = K ? K.group(null, o.x, 0, o.z, Math.atan2(o.tx, o.tz)) : null, W = (x, z) => [o.x + x * o.tz + z * o.tx, o.z - x * o.tx + z * o.tz];
     const S = { K, F, W, y: null };
     // 閉じた六面体。p[i]: i のビット 0 = x の側、1 = y（上）、2 = z の側
     const FACE = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
-    S.hex = (m, p) => { if(!K) return; const M = mat(m), a = p[0], u = [p[1][0] - a[0], p[1][1] - a[1], p[1][2] - a[2]], v = [p[2][0] - a[0], p[2][1] - a[1], p[2][2] - a[2]], w = [p[4][0] - a[0], p[4][1] - a[1], p[4][2] - a[2]];
+    S.hex = (m, p) => { if(!K) return; const M = mat(S.und ? m + "~" : m), a = p[0], u = [p[1][0] - a[0], p[1][1] - a[1], p[1][2] - a[2]], v = [p[2][0] - a[0], p[2][1] - a[1], p[2][2] - a[2]], w = [p[4][0] - a[0], p[4][1] - a[1], p[4][2] - a[2]];
       const det = u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0]) + u[2] * (v[0] * w[1] - v[1] * w[0]);
       for(const f of FACE){ const q = f.map(i => p[i]); if(det > 0) K.quad(F, M, q[0], q[1], q[2], q[3]); else K.quad(F, M, q[3], q[2], q[1], q[0]); } };
     S.box = (m, x0, x1, y0, y1, z0, z1) => { if(!K) return; if(x0 > x1) [x0, x1] = [x1, x0]; if(z0 > z1) [z0, z1] = [z1, z0]; if(x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return;
@@ -243,10 +243,10 @@ const EkiKit = (() => {
       box(-X1, X1, -z1, z1, yu - 0.5, yu + H, 2); for(const q of sides) box(q * X, q * X1, -z1, zt + 2.4, yu, yp + 3); box(sg * X, sg * (X + 27), -15, -2.4, gy - 1, yp + 5); if(two) box(-sg * X, -sg * (X + 17), -11, -2.4, gy - 1, yp + 2.6);
       put(zt - 0.05, zt + 2.3, sides); put(-13.6, -3.6, [sg]); if(two) put(-8.0, -5.6, [-sg]); R.zone = mm(zc + m(-16), zc + m(zt + 3)); R.cutBank = [zc - 2.2, zc + 2.2];
       R.hole = { o, y: yu, rects: [[-(X1 - TH), X1 - TH, ...span(-z1 - 0.02, z1 + 0.14)], ...sides.map(q => [...lane(q), ...span(z1, zt)])] };
-      R.parts.push({ o, build(S){ const [a, b] = span(-z1, z1), gp = {}; gp[w] = sides.map(q => [...lane(q), H - 0.02]); S.room(-(X1 - TH), X1 - TH, a, b, yu, H, gp, { under: 0.5, solid: true, eave: 0, m: "cream", roof: "conc" });
+      R.parts.push({ o, build(S){ const [a, b] = span(-z1, z1), gp = {}; gp[w] = sides.map(q => [...lane(q), H - 0.02]); S.und = true; S.room(-(X1 - TH), X1 - TH, a, b, yu, H, gp, { under: 0.5, solid: true, eave: 0, m: "cream", roof: "conc" });
         // 線路のわきからホームの裏まで: 通路の上の土と、両わきの土留め
         for(const q of sides){ S.box("conc", q * (src.at(zc).h + 2.0), q * X, yu + H, rl - 0.57, a - TH, b + TH); S.box("conc", q * (X - 0.02), q * X1, yu + H, yp + 0.3, a - TH, b + TH);
-          const [l0, l1] = lane(q), e = m(zt); S.stair(l0, l1, e, -dir, yp, yu, b3, { solid: true, eave: q > 0 ? [0.02, 0.2] : [0.2, 0.02] }); mouth(S, q, e, "地下道 ↓", base()); }
+          const [l0, l1] = lane(q), e = m(zt); S.stair(l0, l1, e, -dir, yp, yu, b3, { solid: true, eave: q > 0 ? [0.02, 0.2] : [0.2, 0.02] }); S.und = false; mouth(S, q, e, "地下道 ↓", base()); S.und = true; } S.und = false;
         house(S, o, sg, X, ...span(-13.6, -3.6), yp, gy, bs, src.name); if(two) sideExit(S, o, -sg, X, ...span(-8.0, -5.6), yp, gy, src.name); } });
       return R; }
     return null;
