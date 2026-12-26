@@ -31402,7 +31402,7 @@ const Walk=(()=>{
     scene.add(g); TXD.g=g; TXD.pv=pv; TXD.gap=gap; g.visible=false; return g;
   }
   function txDoorTick(dt){
-    const c=TX.c, show=!!c && !W.taxi && TX.phase==="come" && txStopped();
+    const c=TX.c, show=!!c && !W.taxi && TX.phase==="come" && txStopped() && !Chika.below(W.x,W.z,W.y);
     if(!show){ if(TXD.g){ TXD.g.visible=false; } TXD.a=0; TXD.open=false; return; }
     const d=txDoor(c), m=Math.hypot(d.x-W.x,d.z-W.z), want=m<4.5;
     if(want!==TXD.open){ TXD.open=want; Snd.walkDoor("taxi",want,1); }
@@ -31413,7 +31413,7 @@ const Walk=(()=>{
   }
   function txAuto(dt){
     txDoorTick(dt);
-    if(W.taxi || !TX.c || W.car || !txStopped() || TX.phase!=="come"){ TX.nearT=0; return; }
+    if(W.taxi || !TX.c || W.car || !txStopped() || TX.phase!=="come" || Chika.below(W.x,W.z,W.y)){ TX.nearT=0; return; }   // v377: 地下に居る時は、真上の車に乗らない
     const d=txDoor(TX.c), m=Math.hypot(d.x-W.x,d.z-W.z);
     const nv=!TX.called && window.__WalkNav && window.__WalkNav.guiding;   // 徒歩の案内中に、乗り場の前を通っただけで乗ってしまわない（キーやボタンでは乗れる。自分で呼んだ車は今までどおり）
     TX.nearT=m<1.9 && TXD.a>0.6 && !nv?(TX.nearT||0)+dt:0;
@@ -31438,10 +31438,10 @@ const Walk=(()=>{
     Snd.init(); spoken=true;
     if(TX.phase==="call"){ txCancel("タクシーの配車を取り消しました"); return; }
     if(TX.c && !TX.c.free && TX.stand==null && TX.phase==="come" && !txStopped() && TX.called){ txCancel("タクシーの配車を取り消しました"); return; }
+    if(Chika.below(W.x,W.z,W.y)){ toast("車道に面した歩道で呼んでください（駅の中・ホームでは呼べません）"); refresh(true); return; }
     W.hailT=4;
     if(TX.c && TX.stand && Math.hypot(TX.stand.x-W.x,TX.stand.z-W.z)>32) txDrop();
     if(TX.c) return;
-    if(Chika.below(W.x,W.z,W.y)){ toast("車道に面した歩道で呼んでください（駅の中・ホームでは呼べません）"); refresh(true); return; }
     const st=standNear();
     if(st){ standTaxi(st,true); refresh(true); return; }
     if(hailTry()) return;

@@ -3853,6 +3853,10 @@
 },
 "patterns": [
 [
+"^岡山駅前の地下街 · (.+) の前$",
+"Underground mall at Okayama Station · in front of $1"
+],
+[
 "^あと (\\d+) 分$",
 "in $1 min"
 ],
