@@ -6,7 +6,7 @@ jobs:
   load:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { m: [walk, tram], v: [old, new], include: [ { v: old, ref: '2172adbff10f07d5b41317479c3193f2f8885f40' }, { v: new, ref: '4dd2f5d7eca7bb9af6a4afb7cf77c5813a88cbd1' } ] } }
+    strategy: { fail-fast: false, matrix: { m: [walk, tram], v: [new], include: [ { v: new, ref: '9ac3ce2b1c7ebda536339bb5449a5a0eb0116ee6' } ] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
