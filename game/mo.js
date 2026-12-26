@@ -1,0 +1,2 @@
+const { cam, tp, SETUP } = require("./lib.js"); const { all } = { all: ["37e","39","40e","43","28","29","30","50","33","45","4","18","64","65","68","N1e","En","Es"] };
+module.exports = (part) => ({ q: "m=walk&dbg=1&mute=1&lite=0&start=tram", w: 900, h: 506, shots: [SETUP, { do: "(()=>{const w=Chika.toW(120,-150);__Walk.x=w[0];__Walk.z=w[1];__Walk.y=4;return [Chika.ready]})()", wait: 8000 }, ...all.filter((n, i) => i % 3 === part).flatMap(n => [tp("u_" + n, -2.2, 0, n, 1, 0.45), tp("d_" + n, 7.5, 0, n, -1, 0)])] });
