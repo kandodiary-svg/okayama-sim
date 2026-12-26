@@ -321,9 +321,10 @@ const Life = (() => {
   const homeDest = () => door ? { n:"家（" + homeOf(P.home).town + "）", x:door.x, z:door.z, k:"home", icon:"home", lab:"" } : null;
   const shopDest = (q) => ({ n:q.name, x:q.x, z:q.z, y:q.lazy ? undefined : q.y, shop:q, lab:KIND_N[q.kind] || "お店" });
   const KIND_N = { conv:"コンビニ", super:"スーパー", eat:"飲食店", drug:"ドラッグストア", clinic:"診療所", post:"郵便局" };
+  const staffAt = s => { const a = Chika.D.acts.find(q => q.k === s.kind); if(!a) return null; const w = Chika.toW(a.x, a.z); return { x:w[0], y:Chika.FY, z:w[1] }; };   // 駅の地下の勤め先は、通路のスタッフ入口まで案内する
   function navPlaces(){ if(!P) return []; const L = [], h = homeDest(); if(h) L.push(h);
-    const j = jobShop(); if(j){ const n = nextShift(); L.push({ n:"勤め先（" + j.name + "）", x:j.x, z:j.z, k:"work", icon:"work", lab:n ? "次は " + dateText(n.d) + " " + hm(n.s) : "" }); }
-    const iv = P.work && P.work.iv; if(iv && iv.shop && Number.isFinite(iv.shop.x) && (iv.shop.x || iv.shop.z)) L.push({ n:"面接（" + iv.shop.name + "）", x:iv.shop.x, z:iv.shop.z, k:"iv", icon:"work", lab:dateText(iv.d) + " 10:00〜12:00" });
+    const j = jobShop(); if(j){ const n = nextShift(); L.push({ n:"勤め先（" + j.name + "）", x:j.x, z:j.z, ...staffAt(j), k:"work", icon:"work", lab:n ? "次は " + dateText(n.d) + " " + hm(n.s) : "" }); }
+    const iv = P.work && P.work.iv; if(iv && iv.shop && Number.isFinite(iv.shop.x) && (iv.shop.x || iv.shop.z)) L.push({ n:"面接（" + iv.shop.name + "）", x:iv.shop.x, z:iv.shop.z, ...staffAt(iv.shop), k:"iv", icon:"work", lab:dateText(iv.d) + " 10:00〜12:00" });
     const c = mode !== "drive" && carAt(); if(c && P.car.at) L.push({ n:"止めた車（" + (P.car.kind || "車") + "）", x:c.x, z:c.z, k:"car", lab:"" });
     (SPOTS || []).forEach(s => L.push({ n:s.name, x:s.x, z:s.z, spot:s, lab:"岡山の名所" })); (SHOPS || []).forEach(q => L.push(shopDest(q))); return L; }
   // お店の営業時間: 行き先の札と案内に出す
@@ -667,10 +668,10 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
       for(const l of (Walk.svc || [])) for(const st of (l.stops || [])){ if(!st.entry) continue; if(l.kind === "tram" && /岡山駅前/.test(st.name || "")) tram.push(st.entry); if(l.kind === "jr" && st.name === "岡山") jr.push(st.entry); }
       if(!tram.length) return null; const t = tram[0];
       // JR 岡山駅の改札（東口）から、電停の方へ 10〜40m 進んだ所（駅を出たところ）。電停の上や線路は避ける
-      const ok = (x, z) => { if(!Car.inG(x, z)) return false; if(typeof nearTramTrack === "function" && nearTramTrack(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && W.usable(x, z, Car.hAt(x, z)); };
+      const ok = (x, z) => { if(!Car.inG(x, z)) return false; if(typeof nearTramTrack === "function" && nearTramTrack(x, z)) return false; const k = Car.pedestrianSurface(x, z); return k !== 9 && k !== 1 && !Chika.inBox(x, z, 2) && W.usable(x, z, Car.hAt(x, z)); };
       const g = jr.slice().sort((a, b) => Math.hypot(a.x - t.x, a.z - t.z) - Math.hypot(b.x - t.x, b.z - t.z))[0];
       if(g){ const L = Math.hypot(t.x - g.x, t.z - g.z) || 1, ux = (t.x - g.x) / L, uz = (t.z - g.z) / L;
-        for(let d = 12; d <= Math.min(40, L - 12); d += 2){ const x = g.x + ux * d, z = g.z + uz * d; if(!ok(x, z)) continue; const p = W.landing(x, z); if(p) return { x:p.x, y:p.y, z:p.z, yaw:Math.atan2(ux, uz) }; } }
+        for(let d = 12; d <= Math.min(40, L - 12); d += 2){ const x = g.x + ux * d, z = g.z + uz * d; if(!ok(x, z)) continue; const p = W.landing(x, z); if(p && !Chika.inBox(p.x, p.z, 1)) return { x:p.x, y:p.y, z:p.z, yaw:Math.atan2(ux, uz) }; } }
       for(let r = 12; r <= 60; r += 3) for(let i = 0; i < 16; i++){ const a = i / 16 * Math.PI * 2, x = t.x + r * Math.cos(a), z = t.z + r * Math.sin(a);
         if(!ok(x, z) || !ok(x + 3, z) || !ok(x - 3, z) || !ok(x, z + 3) || !ok(x, z - 3)) continue; const p = W.landing(x, z); if(!p) continue;
         return { x:p.x, y:p.y, z:p.z, yaw:door ? Math.atan2(door.x - p.x, door.z - p.z) : 0 }; } } catch(e){} return null; }
@@ -2245,7 +2246,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
   function workPanel(){
     workInit(); const W = P.work, J = W.job && jobOf(W.job.id), jobWait = !J && !W.iv && !(SHOPS && SHOPS.length); let h = '<button type="button" class="ls-x" data-x aria-label="閉じる">×</button>';
     if(J){ const n = nextShift(); h += "<b>仕事</b><small>" + esc(J.n) + "・" + esc(W.job.shop.name) + "<br>時給 " + yen(J.wage) + "・" + shiftText(J) + "<br>次のシフト: " + (n ? dateText(n.d) + " " + J.s + ":00" : "なし") + "<br>今月の分 " + yen(W.earn[ymOf(dayIdx())] || 0) + "（月末締め・翌月 25 日に銀行へ）<br>欠勤 " + W.miss + " 回・遅刻 " + W.late + " 回（欠勤 3 回でやめさせられます）</small>" + (jobShop() ? '<button type="button" data-wgo="work">職場への行き方</button>' : "") + '<button type="button" data-quit="1">仕事をやめる</button>'; }
-    else if(W.iv){ h += "<b>面接の予定</b><small>" + esc(W.iv.n) + "<br>" + esc(W.iv.shop.name) + "・" + dateText(W.iv.d) + " 10:00〜12:00<br>時間内にその店へ行き、レジで「面接を受ける」を選んでください。</small>" + (navPlaces().some(q => q.k === "iv") ? '<button type="button" data-wgo="iv">店への行き方</button>' : "") + '<button type="button" data-ivx="1">面接を取り消す</button>'; }
+    else if(W.iv){ h += "<b>面接の予定</b><small>" + esc(W.iv.n) + "<br>" + esc(W.iv.shop.name) + "・" + dateText(W.iv.d) + " 10:00〜12:00<br>時間内に" + (JOB_AT[W.iv.shop.kind] ? "スタッフ入口" : "その店") + "へ行き、" + (JOB_AT[W.iv.shop.kind] ? "" : "レジで") + "「面接を受ける」を選んでください。</small>" + (navPlaces().some(q => q.k === "iv") ? '<button type="button" data-wgo="iv">店への行き方</button>' : "") + '<button type="button" data-ivx="1">面接を取り消す</button>'; }
     else { const L = offers(); h += "<b>求人（家の近く）</b><small>時給は岡山県の最低賃金 1,104 円より少し上の目安です。応募すると、次の日にその店で面接があります。</small>" +
       (L.length ? L.map((o, i) => '<div class="ls-row"><span>' + esc(o.j.n) + "<i>" + esc(o.shop.name) + "・家から約 " + (Math.round(o.d / 100) / 10) + " km・" + shiftText(o.j) + "</i></span><span>" + yen(o.j.wage) + ' <button type="button" data-apply="' + i + '">応募</button></span></div>').join("") : jobWait ? "<small>求人を読み込み中です。読めたら、ここに出ます。</small>" : "<small>家の近くには、いま求人がありません。</small>");
       const lv = lvOf(P.xp || 0); h += "<b>正社員・契約社員の求人（レベル 5 から）</b><small>勤め先は駅の中・地下街・モールです。面接とタイムカードは、その場所のスタッフ入口で。時給は月給を時間で割った目安です。</small>" +

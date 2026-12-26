@@ -204,7 +204,7 @@ def runs(a, b, test, step=.25):
             else: o2.append(r)
         o = o2
     return o
-SIGNS = []; WALLS = []; BL = []; LAMPS = []; ZONE = {}
+SIGNS = []; WALLS = []; BL = []; FULL = []; LAMPS = []; ZONE = {}
 def lerp(a, b, t): return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 def sgn(**k): SIGNS.append(k); return len(SIGNS) - 1
 def signq(idx, A, B, see, y0, y1, em=.9):   # 看板の板。uv は 0〜1、番号は色に入れて後で絵の場所に直す
@@ -296,7 +296,7 @@ for num, nm, kind, colh, P in SHOPS:
             si = sgn(k="shop", t=nm, bg=bgc, fg=fg, f=(num * 7) % 5 if nm.isascii() else 5 + num % 2, w=sw, h=.34)
             for t in ([L / 2] if L < 11 else [L * .27, L * .73]): signq(si, at(t - sw / 2, .055), at(t + sw / 2, .055), at(t, 2), 2.42, 2.76)
         # 両端の柱
-        for t in (.1, L - .1): obox("col", *at(t, -.12), *d, .2, .30, 0, 2.36, fc if dark else (.9, .89, .86), dens=8); BL.append((at(t, -.12), d, .2, .3))
+        for t in (.1, L - .1): obox("col", *at(t, -.12), *d, .2, .30, 0, 2.36, fc if dark else (.9, .89, .86), dens=8); BL.append((at(t, -.12), d, .2, .3)); FULL.append(BL[-1])
         if glassy or kind in ("game",):   # ガラスの正面。まん中に入口
             door = min(2.2, L - 1.0) if L > 3 else L - .4; c = L / 2 if i == 0 else L / 2
             for t0, t1 in ((.2, c - door / 2), (c + door / 2, L - .2)):
@@ -457,8 +457,9 @@ for i in range(0, 100):
 for wx in np.arange(-53, -20, 2.4): lamp(*L2(w2m(wx, -12.0 + (wx + 55) * .134)), HC - .01, .9, .16, 8)
 for wz in np.arange(-23, 20, 2.4): lamp(*L2(w2m(-19.5, wz)), HC - .01, .5, .5, 6)
 # 北館の入口の並び（門のような幅広い開口）: 間の柱の上の下がり壁
+LOWC = []   # 天井が低い所（後ろからの視点が中に入らないように）
 for x0, x1 in ((1070, 1096), (1101, 1127), (1132, 1158)):
-    (Xa, Za), (Xb, Zb) = L2((x0, 222.5)), L2((x1, 230.5)); box("col", Xa, Xb, 2.45, HC + .5, Zb, Za, (.95, .95, .94), dens=8, bottom=True, top=False)
+    (Xa, Za), (Xb, Zb) = L2((x0, 222.5)), L2((x1, 230.5)); box("col", Xa, Xb, 2.45, HC + .5, Zb, Za, (.95, .95, .94), dens=8, bottom=True, top=False); LOWC.append([min(Xa, Xb), min(Za, Zb), max(Xa, Xb), max(Za, Zb), 2.45])
     m = (x0 + x1) / 2
     for yy, see in ((230.7, 240), (222.3, 210)):
         A, B, S_ = L2((m - 3, yy)), L2((m + 3, yy)), L2((m, see)); 
@@ -466,7 +467,7 @@ for x0, x1 in ((1070, 1096), (1101, 1127), (1132, 1158)):
     si = sgn(k="num", t={1070: "1", 1101: "2", 1132: "3"}[x0], bg="#1c5fae", fg="#ffffff", w=.26, h=.26); signq(si, L2((x0 + 1.4, 230.75)), L2((x0 + 2.75, 230.75)), L2((x0, 240)), 2.52, 2.78); signq(si, L2((x0 + 1.4, 222.25)), L2((x0 + 2.75, 222.25)), L2((x0, 210)), 2.52, 2.78)
 # 柱
 for x, y, w in COLS:
-    X, Z = L2((x, y)); h = HC + .5 if inhall(x, y) else HC; box("floor", X - w / 2, X + w / 2, 0, h, Z - w / 2, Z + w / 2, (1.12, 1.1, 1.06), s=2.4, dens=9, top=False); BL.append(((X, Z), (1, 0), w, w))
+    X, Z = L2((x, y)); h = HC + .5 if inhall(x, y) else HC; box("floor", X - w / 2, X + w / 2, 0, h, Z - w / 2, Z + w / 2, (1.12, 1.1, 1.06), s=2.4, dens=9, top=False); BL.append(((X, Z), (1, 0), w, w)); FULL.append(BL[-1])
     si = sgn(k="poster", t=str(len(SIGNS) % 8), w=.56, h=1.5)
     for dx in (-1, 1): signq(si, (X + dx * (w / 2 + .03), Z - .28), (X + dx * (w / 2 + .03), Z + .28), (X + dx * 3, Z), .7, 2.2, 1.6); box("col", *((X + dx * w / 2, X + dx * (w / 2 + .025)) if dx > 0 else (X - w / 2 - .025, X - w / 2)), .64, 2.26, Z - .33, Z + .33, (.1, .1, .11), dens=5)
 # 壁の広告
@@ -599,6 +600,9 @@ for s in st:
                         if -e[1] * d[0] + e[0] * d[1] < 0: V = [V[1], V[0], V[3], V[2]]
                         quad("col", *V, col=(.70, .72, .74), dens=7)
                     P = [s["pt"](a, c + q - .06), s["pt"](b, c + q - .06), s["pt"](b, c + q + .06), s["pt"](a, c + q + .06)]; V = [(P[0][0], yb(a) + .95, P[0][1]), (P[1][0], yb(b) + .95, P[1][1]), (P[2][0], yb(b) + .95, P[2][1]), (P[3][0], yb(a) + .95, P[3][1])]; V = V if up(V) > 0 else V[::-1]; quad("col", *V, col=(.08, .08, .09), dens=6)
+                    for f in (-1, 1):   # 手すりのゴムと板の間のすき間
+                        A, B = s["pt"](a, c + q + f * .056), s["pt"](b, c + q + f * .056); V = [(A[0], yb(a) + .90, A[1]), (B[0], yb(b) + .90, B[1]), (B[0], yb(b) + .952, B[1]), (A[0], yb(a) + .952, A[1])]
+                        for V_ in (V, [V[1], V[0], V[3], V[2]]): quad("glow", *V_, col=(.05, .05, .055))
                 for r_, f in ((R_[0], -1), (R_[3], 1)): scross(s, r_, c + q - .06, c + q + .06, f, yb(r_) - .02, yb(r_) + .95, "col", (.6, .62, .64), 5)
             sflat(s, 0, 1.0, c - .55, c + .55, .012, False, "col", (.45, .47, .49), 7); sflat(s, Le - .7, L + .0, c - .55, c + .55, rise + .004, False, "col", (.45, .47, .49), 7)
         # 上の床（エスカレーターの上り口から階段の端まで）と、階段との間のふさぎ
@@ -616,6 +620,7 @@ for s in st:
                     if -e[1] * d[0] + e[0] * d[1] < 0: V = [V[1], V[0], V[3], V[2]]
                     quad("col", *V, col=(.78, .78, .76), dens=6)
                 P = [s["pt"](a, q - .06), s["pt"](b, q - .06), s["pt"](b, q + .06), s["pt"](a, q + .06)]; V = [(P[0][0], t0, P[0][1]), (P[1][0], t1, P[1][1]), (P[2][0], t1, P[2][1]), (P[3][0], t0, P[3][1])]; V = V if up(V) > 0 else V[::-1]; quad("col", *V, col=(.7, .72, .73), dens=5)
+            for r_, f in ((0, -1), (L - .3, 1)): t_ = max(prof(s, r_), yb(r_)) + (.9 if r_ else .3); scross(s, r_, q - .06, q + .06, f, min(prof(s, r_), yb(r_)) - .3, t_, "glow", (.40, .40, .39))   # 低い壁の端のふた
         # 段の下の見えない底
         for a, b in zip([1.4, 1.4 + rise / .577], [1.4 + rise / .577, Le]):
             P = [s["pt"](a, lo), s["pt"](b, lo), s["pt"](b, hi), s["pt"](a, hi)]; V = [(P[0][0], yb(a) - .3, P[0][1]), (P[1][0], yb(b) - .3, P[1][1]), (P[2][0], yb(b) - .3, P[2][1]), (P[3][0], yb(a) - .3, P[3][1])]; V = V if up(V) > 0 else V[::-1]; quad("col", *V, col=(.16, .16, .17), dens=4)
@@ -624,6 +629,7 @@ for s in st:
     w_ = min(s["w"] - .3, 3.2); si = sgn(k="guide", t="出口  " + s["to"], s="Exit to street", bg="#f2c200", fg="#111111", ar="U", ic="exit", w=w_, h=.36); sbox(s, .02, .10, -w_ / 2 - .03, w_ / 2 + .03, HC - .43, HC - .01, "col", (.12, .12, .13), 5, True)
     signq(si, s["pt"](.01, -w_ / 2), s["pt"](.01, w_ / 2), s["pt"](-3, 0), HC - .40, HC - .04)
     nm_ = "さんすて岡山・地下改札口" if s["n"] in ("N1e", "43") else "岡山一番街"; si = sgn(k="guide", t=nm_, s="ICHIBANGAI" if nm_ == "岡山一番街" else "Sun Station Okayama", bg="#263240", fg="#ffffff", w=min(s["w"] - .3, 2.6), h=.42); w2 = min(s["w"] - .3, 2.6) / 2; yy = (HC + slab) / 2 + .25; signq(si, s["pt"](1.02, -w2), s["pt"](1.02, w2), s["pt"](5, 0), yy - .21, yy + .21)
+    scross(s, RO + .004, -h, h, 1, rise - .52, rise - .40, "glow", (.44, .43, .41)); sflat(s, RO - .21, RO + .004, -h, h, rise - .515, True, "glow", (.36, .355, .34))   # 垂れ壁の下の縁: 地上の腰壁の裏が見えていた
     # ---- 地上 ----
     ZN = "X"; t = .2; WH = (.86, .86, .84); G = rise
     ZN = "A"   # 横の壁の継ぎ目の細いすき間から外が点々と光らないように、壁の中に下地を 1 枚
@@ -710,7 +716,15 @@ for s in st:   # 階段の口の両わき: 壁の裏に細い板を立てて、�
     h = s["w"] / 2; q = s["pt"](-.6, 0); y1 = HC + (.5 if inside(HALL, -q[1] / K, q[0] / K) else 0)
     for sg in (-1, 1):
         A, B = s["pt"](-.012, sg * (h - .002)), s["pt"](-.012, sg * (h + .075))
-        for P_, R_ in ((A, B), (B, A)): quad("glow", (P_[0], -.05, P_[1]), (R_[0], -.05, R_[1]), (R_[0], y1, R_[1]), (P_[0], y1, P_[1]), col=SHC)
+        for P_, R_ in ((A, B), (B, A)): quad("glow", (P_[0], -.05, P_[1]), (R_[0], -.05, R_[1]), (R_[0], y1, R_[1]), (P_[0], y1, P_[1]), col=tuple(min(.95, c * 1.55) for c in SHC))
+# 出口 64 の右: 通路の壁の端で光の絵がぎざぎざになる所に、細い柱を立てて隠す
+_s = next(s for s in st if s["n"] == "64"); _h = _s["w"] / 2
+def _post(r0, r1, o0, o1, y1, a, b):
+    P_ = [_s["pt"](r0, o0), _s["pt"](r0, o1), _s["pt"](r1, o1), _s["pt"](r1, o0)]
+    for i_, c_ in ((0, a), (3, b)):   # 通路側の面、階段側の面
+        A, B = P_[i_], P_[(i_ + 1) % 4]
+        for F_, G_ in ((A, B), (B, A)): quad("glow", (F_[0], 0, F_[1]), (G_[0], 0, G_[1]), (G_[0], y1, G_[1]), (F_[0], y1, F_[1]), col=c_)
+_post(-.24, -.02, _h + .002, _h + .13, HC, (.80, .785, .75), (.72, .705, .675))
 # ---------- 看板の絵の場所割り ----------
 AT = 4096; PXM = 150; cx = cy = rh = 0; uniq = {}
 order = sorted(range(len(SIGNS)), key=lambda i: -SIGNS[i]["h"] if SIGNS[i]["k"] == "poster" else 0); rects = [None] * len(SIGNS)
@@ -786,10 +800,15 @@ def snap(P):   # 階段の幅の中へ数ミリ出ている棚や柱を、階段
             if .02 < r < 6.6 and h - .06 < abs(v) < h + .012: v2 = math.copysign(h + .012, v); x, z = s["pt"](r, v2); p = (x, p[1], z); break
         o.append(p)
     return o
+def back(P, dy, e=.012):
+    cx, cz = sum(p[0] for p in P) / len(P), sum(p[2] for p in P) / len(P); o = []
+    for x, y, z in P: l = math.hypot(x - cx, z - cz) or 1; o.append((x + (x - cx) / l * e * 1.5, y + dy, z + (z - cz) / l * e * 1.5))
+    return o
 def pieces(q, uv, lm):
     if id(q) in DROPQ: return []
     if q[7] == "B" and q[0] in ("wall", "col", "goods", "wood", "floor") and max(p[1] for p in q[1]) > .1: q = q[:1] + (snap(q[1]),) + q[2:]
     whole = [(q[1], uv, lm)]
+    if q[7] == "B" and q[0] in ("ceil", "slat", "floor", "plaza", "wood") and max(p[1] for p in q[1]) - min(p[1] for p in q[1]) < .001: return whole + [(back(q[1], -.01 if q[1][0][1] < 1 else .01), uv, lm)]   # 天井と床の裏: 継ぎ目に黒い点が出ないように、少し大きい同じ面を重ねる
     if q[7] == "B" and q[0] == "goods" and abs(q[1][0][1] - .75) < .01 and abs(q[1][2][1] - 1.75) < .01: o = [1, 0, 3, 2]; return whole + [([q[1][i] for i in o], [uv[0]] * 4, [lm[i] for i in o])]   # 店先の献立の板: 店の中から見た裏
     if q[7] != "B" or q[0] not in ("wall", "col", "sign"): return whole
     for s in st:
@@ -870,6 +889,7 @@ def clr(c, d, l, w, val=0):
     R_ = math.hypot(l, w) / 2 + .2; i0 = max(0, int((c[0] - R_ - gx0) / CS)); i1 = int((c[0] + R_ - gx0) / CS) + 1; j0 = max(0, int((c[1] - R_ - gz0) / CS)); j1 = int((c[1] + R_ - gz0) / CS) + 1
     X_, Z_ = XX[j0:j1, i0:i1] - c[0], ZZ[j0:j1, i0:i1] - c[1]; GR[j0:j1, i0:i1][(abs(X_ * d[0] + Z_ * d[1]) <= l / 2) & (abs(-X_ * d[1] + Z_ * d[0]) <= w / 2)] = val
 for c, d, l, w in BL: clr(c, d, l + .02, w + .02, 2)
+for c, d, l, w in FULL: clr(c, d, l + .02, w + .02, 0)   # 天井まである柱
 GR[~base] = 0
 for A, B in WALLS: L_ = math.dist(A, B); clr(((A[0] + B[0]) / 2, (A[1] + B[1]) / 2), ((B[0] - A[0]) / L_, (B[1] - A[1]) / L_), L_, .13)
 for e in evs: clr(e["pt"](0, 0), (e["dx"], e["dz"]), 2.2, 2.2)
@@ -904,6 +924,7 @@ D_ev = [dict(n=e["n"], x=round(e["x"], 3), z=round(e["z"], 3), dx=e["dx"], dz=e[
 D_hall = [[round(v, 2) for v in L2(p)] for p in HALL]
 meta["lanes"] = [[round(v, 2) for p in l for v in L2(p)] for l in LANES]
 meta["fr"] = [[round(v, 2) for v in (*f[0], *f[1])] for F_ in FRONTS.values() for f in F_]   # 店先の帯（後ろからの視点が中に入らないように）
+meta["lo"] = [[round(v, 2) for v in q] for q in LOWC]
 meta["shops"] = [dict(n=num, t=nm, k=kind, c=[round(v, 2) for v in L2((sum(p[0] for p in P) / len(P), sum(p[1] for p in P) / len(P)))], f=[[round(v, 2) for v in ((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, nn[0], nn[1])] for A, B, nn, *_ in FRONTS.get(num, [])], r=[round(v, 2) for v in FRONTS[num][0][3]] if num in FRONTS and len(FRONTS[num][0]) > 3 else None) for num, nm, kind, colh, P in SHOPS]
 D_ov = [round(ox, 2), round(oz, 2), round(RX_, 2), round(RZ_, 2)]
 import zlib
