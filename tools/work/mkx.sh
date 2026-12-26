@@ -17,7 +17,7 @@ node --check $A/buslive.js
 node --check $A/tramext.js
 node --check $A/walkfree.js   # 徒歩で電車・バス・車に挟まらないようにする係
 node --check $A/navroad.js && node --check $A/carnav.js   # v336: 車のナビ（道探し・案内）
-node --check $A/chikagai.js   # v363: 駅前の地下
+node --check $A/chikagai.js   # v368: 駅前の地下
 node --check $A/vehmove.js   # v361: 車の体の動き（後輪の通り道・タイヤの回転・傾き・車の下の影）
 node --check $A/carin.js   # v338: 車内の表示とゲームの状態をつなぐ
 node --check $A/life.js && node --check $A/lifestore.js && node --check $A/modelkit.js && node --check $A/walknav.js

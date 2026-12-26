@@ -2047,7 +2047,7 @@ const Plaza = (() => {
     return inPoly(TAXI, x, z) || inPoly(ROT, x, z);
   }
   // v348: 物（木・街灯・植え込み）を置かない所: 車路と、新しい位置の電停・線路
-  const keepOut = (x, z) => x < -20 && x > -205 && z > -170 && z < 106 && (isRoad(x, z) || TramExt.hits(x, z)) || Chika.keepOut(x, z);   // v363: 地下への階段の口
+  const keepOut = (x, z) => x < -20 && x > -205 && z > -170 && z < 106 && (isRoad(x, z) || TramExt.hits(x, z)) || Chika.keepOut(x, z);   // v368: 地下への階段の口
   const noBuild = (x, z) => x > -190 && x < -56 && z > -165 && z < 106;   // 駅前広場の中に建物は建てない（v325 で雑居ビルが 6 番のりばとバスの道の上に建っていた）
   function cutVeg(c, q){ const o = c.origin, sc = c.scale; if(Math.abs(o[0]) > 900 || Math.abs(o[2]) > 900) return; for(let t = 0; t + 8 < c.count * 3; t += 9){ const x = o[0] + (q[t] + q[t + 3] + q[t + 6]) / 3 * sc, z = o[2] + (q[t + 2] + q[t + 5] + q[t + 8]) / 3 * sc; if(x < -130 || x > -40 || z < -60 || z > 60 || !keepOut(x, z)) continue; for(let k = 3; k < 9; k++) q[t + k] = q[t + (k % 3)]; } }
   // 西の乗り場の上屋（PLATEAU）の北の端を、電停の手前（公式図の u=-45.8）までに縮める（電車とホームの上にかかっていた）
@@ -2142,7 +2142,7 @@ const Plaza = (() => {
       g.fillStyle = "#5c6168"; fit("岡山駅東口", cx + 14 * K, cy + 490 * K, 200 * K, 22);
       // 板 0.92 × 1.53m。乗り場の縁に直角（列に沿って歩く人とバスから読める）。両面
       let x, z, rx, rz; if(k === 8){ const q = BW(BusPlaza.U8 + 2.7, 21.8); x = q[0]; z = q[1]; const e = sub(BW(1, 0), BW(0, 0)); rx = e[0]; rz = e[1]; } else { const e = k >= 9, u = BusPlaza.NOSE[k] + (e ? 0.75 : -0.75), q = BW(u, e ? 0.75 : 31.05), r = mul(sub(BW(0, 1), BW(0, 0)), e ? 1 : -1); x = q[0]; z = q[1]; rx = r[0]; rz = r[1]; }
-      if(Chika.keepOut(x, z)){ let b = null; for(let d = 0.5; d < 7 && !b; d += 0.5) for(let t = 0; t < 16; t++){ const X = x + Math.cos(t * Math.PI / 8) * d, Z = z + Math.sin(t * Math.PI / 8) * d; if(!Chika.keepOut(X, Z) && !isRoad(X, Z) && !Car.blocked(X, Z, Car.hAt(X, Z))){ b = [X, Z]; break; } } if(b){ x = b[0]; z = b[1]; } }   // v363: 地下への階段の口をよける
+      if(Chika.keepOut(x, z)){ let b = null; for(let d = 0.5; d < 7 && !b; d += 0.5) for(let t = 0; t < 16; t++){ const X = x + Math.cos(t * Math.PI / 8) * d, Z = z + Math.sin(t * Math.PI / 8) * d; if(!Chika.keepOut(X, Z) && !isRoad(X, Z) && !Car.blocked(X, Z, Car.hAt(X, Z))){ b = [X, Z]; break; } } if(b){ x = b[0]; z = b[1]; } }   // v368: 地下への階段の口をよける
       const y = Car.hAt(x, z), H = 0.46, y0 = y + 1.0, y1 = y + 2.53, u0 = cx / cv.width, u1 = (cx + CWd) / cv.width, v1 = 1 - cy / cv.height, v0 = 1 - (cy + CHt) / cv.height;
       for(const s of [1, -1]){ const nx = -rz * s, nz = rx * s, a = [x - rx * H * s + nx * 0.03, z - rz * H * s + nz * 0.03], b = [x + rx * H * s + nx * 0.03, z + rz * H * s + nz * 0.03]; const V = [[a, y0, u0, v0], [b, y0, u1, v0], [b, y1, u1, v1], [a, y0, u0, v0], [b, y1, u1, v1], [a, y1, u0, v1]];
         // 表から見て左が u0: (b-a)×上 が法線の向き
@@ -2603,7 +2603,7 @@ const CityTun = (() => {
       sh.fragmentShader = "uniform vec4 uCT[" + N + "]; uniform float uCTN; uniform vec4 uCTB; uniform sampler2D uRMt; uniform vec4 uRMb; varying vec3 vCTW;\n" + RT_HEAD + Chika.HEAD + sh.fragmentShader.replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
         ${under ? "" : "if(uRMb.w > 0.5){ vec2 ru = (vCTW.xz - uRMb.xy) * uRMb.z; if(ru.x > 0.0 && ru.y > 0.0 && ru.x < 1.0 && ru.y < 1.0 && texture2D(uRMt, ru).r > 0.985) discard; }"}   // 路面の内側の地面は描かない（RoadMap）。下敷きは全部描く
         ${RT_GLSL("vCTW")}
-        ${Chika.GLSL("vCTW")}   // v363: 駅の地下へ下りる階段の口
+        ${Chika.GLSL("vCTW")}   // v368: 駅の地下へ下りる階段の口
         if(uCTN > 1.5 && vCTW.x > uCTB.x && vCTW.x < uCTB.z && vCTW.z > uCTB.y && vCTW.z < uCTB.w){
           for(int i = 0; i < ${N - 1}; i++){
             if(float(i) >= uCTN - 1.0) break;
@@ -17423,7 +17423,7 @@ const Snd = (() => {
   }
   function pause(p){ try { if("speechSynthesis" in window){ if(p) speechSynthesis.pause(); else speechSynthesis.resume(); } } catch(e){}   // v97: 一時停止中は読み上げ（放送）も止める
     if(!ctx) return; try { if(p) ctx.suspend(); else ctx.resume(); } catch(e){} }
-  let underK = 0; function under(k){ underK = k; if(ctx && sfxBus) sfxBus.gain.setTargetAtTime(1.30 * (1 - 0.72 * k), ctx.currentTime, 0.4); }   // v363: 地下に居る間、街の音を遠くする
+  let underK = 0; function under(k){ underK = k; if(ctx && sfxBus) sfxBus.gain.setTargetAtTime(1.30 * (1 - 0.72 * k), ctx.currentTime, 0.4); }   // v368: 地下に居る間、街の音を遠くする
   return {under, stWant, stPlay, stDur, stRecordingPending, rideBump, setVol, level, bx, bxWant, bxLoop, bxDoor, init, pause, walkStep, walkVoice, walkIC, walkDoor, walkDoorShut, walkSound, walkRail, walkOutAnn, walkOutStop, jrFam, get voices(){ return WV; }, annSeq, audioSpace, ambience, after, cancelPA:clearPA, update, notch, levers, debug, brakeRelease, door, doorShut, horn, atc, chime, blip, hsChime, ann, preload, text, hush, toggle, carSound, carHit, heliSound, jrSound, rainSound, buzz, trBell, wiper, get on(){ return on; }};
 })();
 
@@ -19654,7 +19654,7 @@ const Car = (() => {
   }
   // v14: 建物に入っているか（1m のビット列。無ければ 2m 格子の種類）
   // v37: データ（PLATEAU）の範囲の外（山陽道など）は ext（MW）から高さ・種類・壁を得る
-  let hard = null;   // v363: 車を運転している間だけ当たる物（地下への階段の囲い）。chikagai.js が入れる
+  let hard = null;   // v368: 車を運転している間だけ当たる物（地下への階段の囲い）。chikagai.js が入れる
   let ext = null; const inG = (x, z) => G && x >= G.x0 && z >= G.z0 && x < G.x0 + G.nx * G.step && z < G.z0 + G.nz * G.step;
   function blocked(x, z, yref=C.h) {
     if (hard && hard(x, z, yref)) return 1;
@@ -22513,7 +22513,7 @@ const Peds = (() => {
       }
       return hasSpan && length>0.12;
     };
-    const edges=J.edges.filter(valid).filter(e=>{ const P=Chika.bend(e[8]); if(P) e[8]=P; return !!P; });   // v363: 地下への階段の口をよけて通る
+    const edges=J.edges.filter(valid).filter(e=>{ const P=Chika.bend(e[8]); if(P) e[8]=P; return !!P; });   // v368: 地下への階段の口をよけて通る
     E = edges.map((e,i)=>{
       const P = new Float32Array(e[8]), n = P.length / 2, cum = new Float32Array(n);
       for(let k = 1; k < n; k++) cum[k] = cum[k - 1] + Math.hypot(P[2*k] - P[2*k-2], P[2*k+1] - P[2*k-1]);
@@ -29061,7 +29061,7 @@ const Walk=(()=>{
       if(gates){ const t=performance.now()/1000, dt=Math.min(0.1,gateT?t-gateT:0); gateT=t; const on=Math.abs(y-YC)<0.8; for(const R of gates) GateKit.update(R,dt,v,u,on,gateSnd); }   // v184: 改札の扉・表示器
       if(escMesh && Math.hypot(u+11,v+26)<140){ escT=performance.now()/1000; escAnim(escT); } setCut(u>-33 && u<11 && v>-81 && v<27.0 && y>YG-1.5); const t=performance.now(); if(cutIn && t-jrT>1000){ jrT=t; jrScan(); } }
     function eastEntrance(){ build(); if(!built) return null; const [x,z]=xzOf(0,31); return {x,z,y:Car.hAt(x,z),yaw:Math.atan2(-N.x,-N.z)}; }
-    // v363: 駅前の地下（Chika）に居る時は、その床・壁・天井・エスカレーター。ほかは駅の中の決まり
+    // v368: 駅前の地下（Chika）に居る時は、その床・壁・天井・エスカレーター。ほかは駅の中の決まり
     const ck=(a,b)=>(x,z,y)=>{ const r=a(x,z,y); return r!==null?r:b(x,z,y); };
     return { build, steps:buildSteps, buildLite, floor:ck(Chika.floor,floor), walk:ck(Chika.walk,walk), ceil:ck(Chika.ceil,ceil), belt:ck(Chika.belt,belt), platformFor, platBeside, faceTrack, eastEntrance, update, get inner(){return inner;}, get hidden(){return instHide.map(r=>r.list.length);}, get cutIn(){return cutIn;}, uvOf, xzOf, get built(){return built;}, get parked(){return parked;}, get floors(){return floors;}, get gates(){return gates;}, parkTrack, stairAt(x,z,y){ if(Chika.stairAt(x,z,y)) return true; const p=pick(x,z,y); return !!(p&&p.f&&typeof p.f.y==="function"); } };
   })();
@@ -31398,7 +31398,7 @@ const Walk=(()=>{
         t1=Math.max(0.04,t1);
         const w=toWorld(c,A[0]+(Q[0]-A[0])*t1,bound(A[1]+(Q[1]-A[1])*t1,lo[1],hi[1]),A[2]+(Q[2]-A[2])*t1); px=w.x; py=w.y; pz=w.z;
       }else{
-        const ck=Chika.cam(fx,fy,fz,px,py,pz);   // v363: 駅前の地下と階段
+        const ck=Chika.cam(fx,fy,fz,px,py,pz);   // v368: 駅前の地下と階段
         if(ck){ px=ck[0]; py=ck[1]; pz=ck[2]; } else {
         const roof=Station.ceil(fx,fz,fy);
         if(roof!==null && py>roof-0.25) py=roof-0.25;
@@ -31431,7 +31431,7 @@ const Walk=(()=>{
         const h=sitting?W.seat.h-0.79-(c?c.floor(W.lx,W.lz):0)+fy:fy;
         _e.set(0,ay,lean,"YXZ"); _q.setFromEuler(_e); _v.set(fx,h,fz); _m.compose(_v,_q,_s);
         if(W.avLook) W.avLook.outdoor=!c && Station.ceil(fx,fz,fy)===null;   // 雨の日は外を歩くときだけ傘
-        avatar.set(0,_m,W.feet,avWalk()); avatar.commit(!c && !window.__camfix && Math.hypot(camera.position.x-fx,camera.position.z-fz)<0.5 && camera.position.y<fy+2.3 && Chika.below(fx,fz,fy) ? 0 : 1);   // v363: 地下の壁ぎわで、視点が頭の中まで寄った時は、自分の姿を出さない
+        avatar.set(0,_m,W.feet,avWalk()); avatar.commit(!c && !window.__camfix && Math.hypot(camera.position.x-fx,camera.position.z-fz)<0.5 && camera.position.y<fy+2.3 && Chika.below(fx,fz,fy) ? 0 : 1);   // v368: 地下の壁ぎわで、視点が頭の中まで寄った時は、自分の姿を出さない
       }else avatar.commit(0);
     }
   }
@@ -32546,7 +32546,7 @@ function loop(now){
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
   FgProps.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
-  Chika.tick(dt, camera, Walk.active ? Walk.outside : null);   // v363: 駅前の地下
+  Chika.tick(dt, camera, Walk.active ? Walk.outside : null);   // v368: 駅前の地下
   RailEnv.tick();   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   MemTrim.tick(performance.now()); CvFree.tick(performance.now()); TexPack.tick(); ModelKit.tick(dt, camera); Batch.tick(); InstNear.tick(camera);   // v337
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
