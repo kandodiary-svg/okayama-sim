@@ -72,3 +72,11 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
 - rn/pedmx.py: 横断歩道でないのに大通りの車線を横切る・たどる歩行者の道を数え、peds.json の `mx` に書く（街を歩く人は使わない）
 - 走行格子や橋を変えた後は tools/work/prep/run.sh を回す（地面の調整の先の計算。lanecut.json も数えに入る）
 - rn/lowroad.py（post.py の後）: 国道2号の高架のすぐ下の側道で、線が高架の高さに引っぱられて浮いた所を地面へ戻す。先に rn/low/comp.py（路面・走行格子・橋のどれとも合わない線を集める）を動かす。桁の下が低い側道は大型車を通さない
+
+## 最後の仕上げ（rn/final42.sh 前のDATA 新しいDATA。lowroad.py の後、busall.sh の前）
+- rn/bldg.py: 住宅街で、建物の角を通る線を外へ寄せる（近くの線をまとめて動かすので、つなぎ目は切れない）。rn/nabld.py: それでも 2m 以上通る細い道は AI の車を通さない
+- rn/wall.py: 地下道などで車体が壁に入る、片側 2 車線以上の車線を内側へ寄せる
+- rn/stopfix.py: 絵の停止線を越えて止まる車線を、線の手前へ戻す。rn/pedph.py: 人の青が直進の車の青と重なる横断歩道を、重ならない現示へ付け替える
+- (1378,-548) の信号のずれ 101: 13800 の左折が先の 51m を埋めて、35517 の直進が青で進めなかった所
+- rn/fillgap.py: 動かした線の下で路面が欠けた所に帯を足す（roadfix）
+- この後: busall.sh → nav_road.py → gen_ground_clamp.cjs → 停留所（tools/pipeline/bus_gtfs/stopfit.js の順、stoproad.js・stopveg.js まで）→ 徒歩ナビの bs・sp・ln
