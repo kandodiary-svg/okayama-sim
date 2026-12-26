@@ -85,7 +85,7 @@ LmKit.def("cityhall", { make(K){
   K.box(-6, H + 1.2, 18, 22, 0.5, 22, "#a98d72", { k: "conc", s: "" }); K.plant([[-30, 18, 10, 20, 2.6], [10, 8, 9, 6, 1.6]], H);
   if(N) for(let x = X0 + 2; x < X1; x += 4) K.beam([x, H + 1.2, Z0 + 0.4], [x, H + 3.4, Z0 + 1.4], 0.08, 0.08, "#c4c8ca");
   // 低層: 6 階建て、屋上は芝と木の広場
-  const PX0 = -44, PX1 = 14, PZ = -27, L = { c: "#33373a", k: "metal", fh: 5, nf: 4, bay: 1.75, m: 1, wy: [0.3, 4.6], dep: 0.5, tint: "dark", fr: "black", mu: 0, use: "lobby", lit: 0.8 };
+  const PX0 = -44, PX1 = 14, PZ = -25.2, L = { c: "#33373a", k: "metal", fh: 5, nf: 4, bay: 1.75, m: 1, wy: [0.3, 4.6], dep: 0.5, tint: "dark", fr: "black", mu: 0, use: "lobby", lit: 0.8 };
   K.prism(K.rect(PX0, PZ, PX1, Z0), 0, 21.5, { side: i => i === 0 ? null : i === 1 ? dk : [[0, 20, L], [20, 21.5, { c: "#3a3e42", k: "metal" }]], par: 0.5, top: "#b8a488", tk: "conc" }); K.prism(K.rect(PX1, -14, 21, Z0), 0, 27, { side: i => i === 0 ? null : { c: "#8b8e8f", k: "conc" }, par: 0.4, top: "#6f7376", tk: "conc" });
   for(const [a, b, c, d] of [[-41, -24, -28, -3], [-24, -24, -8, -14], [-23, -11, -3, -3], [-4, -24, 11, -13], [2, -9, 12, -2]]) K.lay && K.slab([[a, d], [c, d - 3], [c - 1.5, b], [a + 1.5, b + 2]], 21.5, 0.35, "#8f9a56", { k: "grass", tk: "grass" });
   for(const [y, e] of [[5, 2.2], [10, 2.8], [15, 1.8], [20.6, 1.6]]){ K.box((PX0 + PX1) / 2, y, PZ - e / 2, PX1 - PX0, 0.35, e, wh, { k: "seam", s: "" }); if(N) for(let x = PX0 + 2; x < PX1 - 1; x += 2.2) K.box(x, y + 0.35, PZ - e + 0.35, 1.7, 0.55, 0.5, "#4f6b3a", { k: "leaf", s: "" }); }

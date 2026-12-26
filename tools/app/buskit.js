@@ -58,7 +58,7 @@ const BusKit = (() => {
     return LAY[op] = { op, O, F, mid, lift, floorAt, seats, blocks, ST, inDoor };
   }
   /* ================= 形を作る道具 ================= */
-  // 材質 1 つぶんの三角形の並び。足す時は NumBuf（v384）、読む時はふつうの並び（P・N・U）として見える
+  // 材質 1 つぶんの三角形の並び。足す時は NumBuf（v392）、読む時はふつうの並び（P・N・U）として見える
   class Part { constructor() { this.p = new NumBuf(256); this.n = new NumBuf(256); this.u = new NumBuf(256); }
     get P() { return this.p.arr(); } get N() { return this.n.arr(); } get U() { return this.u.arr(); }
     set P(v) { this.p = NumBuf.of(v); } set N(v) { this.n = NumBuf.of(v); } set U(v) { this.u = NumBuf.of(v); } }
