@@ -53,7 +53,7 @@
   // 橋の欄干（check.json の edge）: 柱はその 0.3m 内側まで
   let CK = { edge: [] }; try { CK = J("check.json"); } catch(e){}
   let EDGE = CK.edge; try { EDGE = EDGE.concat(J("edge.json")); } catch(e){}
-  const clampEdge = (p, t, n, q) => { let lim = 1e9; for(const e of EDGE){ const dx = e[0]-p[0], dz = e[1]-p[1], al = dx*t[0]+dz*t[1], of = dx*n[0]+dz*n[1]; if(Math.abs(al) < 32 && of > 2.3 && of < q[2]+0.6) lim = Math.min(lim, of); } if(lim > 1e8 || q[2] <= lim-0.28) return q; for(const g of [0.3, 0.2, 0.12]){ const d = lim-g, x = p[0]+n[0]*d, z = p[1]+n[1]*d; if(Traffic.laneDist(x, z, Car.hAt(x, z)+0.5, 3) >= 1.25) return [x, z, d, 1]; } return null; };
+  const clampEdge = (p, t, n, q) => { let lim = 1e9; for(const e of EDGE){ const dx = e[0]-p[0], dz = e[1]-p[1], al = dx*t[0]+dz*t[1], of = dx*n[0]+dz*n[1]; if(Math.abs(al) < 32 && of > 2.3 && of < q[2]+0.6) lim = Math.min(lim, of); } if(lim > 1e8 || q[2] <= lim-0.28) return q; for(const g of [0.3, 0.2, 0.12]){ const d = lim-g, x = p[0]+n[0]*d, z = p[1]+n[1]*d; if(Traffic.laneDist(x, z, Car.hAt(x, z)+0.5, 3) >= 1.25 && inRoad(x, z) <= 1.7 && dC(x, z) >= 2.4) return [x, z, d, 1]; } return null; };
   const colOf = x => x < -5 ? 2 : x > 850 ? 1 : 0;
   const POLE = (x, z, wy) => { const h = Car.hAt(x, z); return [R2(x), R2(z), R2(h), R2(Math.max(wy+1.9, h+8))]; };
   /* 点 p（線の上、向き t）から横へ、柱を立てられる最初の所。歩道の縁から 0.5m 内側、橋では端、車道のわきの建物の前 */
