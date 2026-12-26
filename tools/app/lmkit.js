@@ -274,7 +274,7 @@ const LmKit = (() => {
   /* 歩ける所: 建物の下を通れるようにした所（op = 建物から見た多角形）の升を開け、新しく足した所（bk = [多角形, 高さ]）は通れなくする。d = scene.json の drive */
   function walk(d){ if(!J || !Car.openCells) return; const L = []; let nb = 0; for(const b of J.L){ if(!b.op && !b.bk) continue; const a = (b.yaw || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), W = P => P.map(([x, z]) => [b.x + x * c + z * s, b.z - x * s + z * c]);
       const each = (P, f) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const [x, z] of P){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } for(let j = Math.floor((z0 - d.z0) / d.bstep); j <= (z1 - d.z0) / d.bstep; j++) for(let i = Math.floor((x0 - d.x0) / d.bstep); i <= (x1 - d.x0) / d.bstep; i++){ const x = d.x0 + (i + 0.5) * d.bstep, z = d.z0 + (j + 0.5) * d.bstep; if(inP(P, x, z)) f(i, j, x, z); } };
-      for(const P of b.op || []) each(W(P), (i, j) => L.push(j, i, 1)); for(const [P, h] of b.bk || []) each(W(P), (i, j, x, z) => { Car.addBlock(x, z, 0, b.y - 0.5, b.y + h); nb++; }); }
+      const Q = (b.bk || []).map(q => W(q[0])); for(const P of b.op || []) each(W(P), (i, j, x, z) => { if(!Q.some(q => inP(q, x, z))) L.push(j, i, 1); });   /* 新しい壁の中は、元の「建物」のまま残す */ for(const [P, h] of b.bk || []) each(W(P), (i, j, x, z) => { Car.addBlock(x, z, 0, b.y - 0.5, b.y + h); nb++; }); }
     st.open = Car.openCells(L); st.block = nb; }
   // 測量の地面が大きくくぼんでいる敷地（lv: [範囲, 高さ m]）を、まわりの高さまで上げる。見える地面（step ごとの点）と、歩く・走る格子（升の真ん中）の両方
   function level(g, H, cell){ if(!J || !g || !H) return 0; let n = 0; const e = cell ? 0.5 : 0; for(const b of J.L){ if(!b.lv) continue; const [P, y] = b.lv, h = Math.round(y * 100), X = P.map(p => p[0]), Z = P.map(p => p[1]);
