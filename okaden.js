@@ -13035,7 +13035,7 @@ const MemTrim = (() => {
   function trim(a, now, size){
     if(a.okaTrim || a.okaKeep || !a.okaBuf || a.okaUp !== undefined || a.okaVer !== a.version || a.usage !== 35044 || now - a.okaAt < 12000) return 0;
     const v = a.array; if(!v || !v.byteLength || v.byteLength < 2048) return 0;
-    const C = v.constructor, len = v.length, bytes = v.byteLength; if(size) single(a, v, size); a.okaTrim = true; st.n++; st.freed += bytes;
+    const C = v.constructor, len = v.length, bytes = v.byteLength; if(size) single(a, v, size); a.okaTrim = true; a.okaArr = C; st.n++; st.freed += bytes;
     Object.defineProperty(a, "array", { configurable: true, enumerable: true, set: (x) => { a.okaTrim = false; st.n--; st.freed -= bytes; plain(a, x); }, get: () => {
       const t0 = performance.now(), r = new C(len); gl.bindBuffer(gl.COPY_READ_BUFFER, a.okaBuf); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, r); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
       a.okaTrim = false; a.okaAt = performance.now(); if(a.okaOnce) a.okaKeep = true; a.okaOnce = true;   // 2 度読まれた形は、よく使う形なので持ったままにする
@@ -13066,9 +13066,11 @@ const MemTrim = (() => {
     gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null); gl.disable(gl.RASTERIZER_DISCARD); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null); gl.bindVertexArray(vao); gl.useProgram(prog); q.length = 0;
   }
   let list = [], i = 0, next = 0, swept = 0;
+  /* v377: まとめて描く車両など（Batch）の部品は、まとめ直すたびに形を読む。手放すと GPU から読み戻すことになり、その命令が GPU の仕事を待つ間（最長 0.58 秒）画面が止まった。小さい形なので、手放さずに持っておく */
+  function keep(g){ for(const n in g.attributes) g.attributes[n].okaKeep = true; if(g.index) g.index.okaKeep = true; }
   function tick(now){
     if(!st.on || !window.__playReady) return; if(!next) next = now + 15000; if(now < next) return;
-    if(i >= list.length){ list = []; i = 0; const seen = new Set(); scene.traverse(o => { if(o.geometry && !seen.has(o.geometry)){ seen.add(o.geometry); list.push(o.geometry); } }); if(!list.length) next = now + 15000; return; }
+    if(i >= list.length){ list = []; i = 0; const seen = new Set(); const go = (o, v) => { if(o.okaBatchV > v) v = o.okaBatchV; const g = o.geometry; if(g){ if(v && o.isMesh && g.attributes && g.attributes.position && g.attributes.position.count <= v) keep(g); if(!seen.has(g)){ seen.add(g); list.push(g); } } for(const c of o.children) go(c, v); }; go(scene, 0); if(!list.length) next = now + 15000; return; }
     const end = performance.now() + 1; while(i < list.length && performance.now() < end){ const g = list[i++]; if(!g.boundingSphere) continue;   // まだ一度も調べられていない形は、大きさを測る時に読まれるので後で
       for(const k in g.attributes){ const a = g.attributes[k]; if(a.isGLBufferAttribute) continue; if(a.isInterleavedBufferAttribute) trim(a.data, now, a.data.stride); else trim(a, now, a.itemSize); } if(g.index) trim(g.index, now, 0); if(q.length > 60) break; }
     flush();
@@ -13986,11 +13988,10 @@ const Batch = (() => {
   function matOK(m, ident){ if(!m || !m.isMaterial || m.transparent || !m.visible || m.isShaderMaterial || m.wireframe || m.skinning || m.morphTargets || m.alphaTest > 0 && m.alphaMap || m.displacementMap) return false;
     if(ident) return true; if(m.defines) for(const k of LOCAL) if(k in m.defines) return false;
     return m.onBeforeCompile === OBC || !!(m.userData && m.userData.pbrKind); }
+  const arrOf = (a) => a.okaTrim ? a.okaArr : a.array && a.array.constructor;   // 配列の種類。手放した形（MemTrim）を、調べるためだけに読み戻さない
   function geoOK(g){ if(!g || !g.isBufferGeometry || g.isInstancedBufferGeometry || (g.morphAttributes && Object.keys(g.morphAttributes).length)) return false;
-    const P = g.attributes.position; if(!P || !P.array || P.count > MAXV || (g.index && !g.index.array)) return false; if(g.drawRange.start || g.drawRange.count !== Infinity) return false;
-    for(const n in g.attributes){ const a = g.attributes[n]; if(!a.array || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.normalized || !(a.array instanceof Float32Array)) return false; } return true; }
-  /* v377: まとめ直す時に、手放した形（MemTrim）を GPU から読み戻していて、その命令が GPU の仕事を待つ間（最長 0.58 秒）画面が止まった。まとめる部品の形は小さい（街全体で約 4MB）ので、手放さずに持っておく */
-  const keep = (g) => { for(const n in g.attributes) g.attributes[n].okaKeep = true; if(g.index) g.index.okaKeep = true; };
+    const P = g.attributes.position; if(!P || !arrOf(P) || P.count > MAXV || (g.index && !arrOf(g.index))) return false; if(g.drawRange.start || g.drawRange.count !== Infinity) return false;
+    for(const n in g.attributes){ const a = g.attributes[n]; if(a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.normalized || arrOf(a) !== Float32Array) return false; } return true; }
   const sigOf = (g) => Object.keys(g.attributes).sort().map(n => n + g.attributes[n].itemSize).join(",");
   const isIdent = (M) => { const e = M.elements; return Math.abs(e[0] - 1) + Math.abs(e[5] - 1) + Math.abs(e[10] - 1) + Math.abs(e[1]) + Math.abs(e[2]) + Math.abs(e[4]) + Math.abs(e[6]) + Math.abs(e[8]) + Math.abs(e[9]) + Math.abs(e[12]) + Math.abs(e[13]) + Math.abs(e[14]) < 1e-7; };
   function scan(e){
@@ -14004,7 +14005,7 @@ const Batch = (() => {
           const id = isIdent(W), ms = Array.isArray(c.material) ? c.material : [c.material], g = c.geometry, cnt = g.index ? g.index.count : g.attributes.position.count;
           const gr = Array.isArray(c.material) ? g.groups : [{ start: 0, count: cnt, materialIndex: 0 }];
           if(gr.length && gr.every(q => matOK(ms[q.materialIndex], id))){ const base = (c.castShadow ? 1 : 0) + "," + (c.receiveShadow ? 1 : 0) + "," + c.renderOrder + "," + sigOf(g); const P = g.attributes.position;
-            keep(g); n.g = g; n.ga = P; n.gv = P.version; n.gi = g.index; n.ms = Array.isArray(c.material) ? c.material.slice() : null;
+            n.g = g; n.ga = P; n.gv = P.version; n.gi = g.index; n.ms = Array.isArray(c.material) ? c.material.slice() : null;
             cand.push({ o: c, W, flip: W.determinant() < 0, pcs: gr.map(q => ({ key: ms[q.materialIndex].uuid + "," + base, mat: ms[q.materialIndex], s: q.start, n: Math.min(q.count, cnt - q.start) })) }); } }
         walk(c, W); } };
     walk(e.root, new THREE.Matrix4()); return { nodes, cand };
@@ -14046,12 +14047,13 @@ const Batch = (() => {
       if(n.ms) for(let i = 0; i < n.ms.length; i++) if(o.material[i] !== n.ms[i]){ ok = false; e.bad.add(o); break; } }
     if(e.root.children.length !== e.k) ok = false;
     return ok; }
-  function add(root, opt){ if(!ON || !root) return root; for(const e of list) if(e.root === root) return root; list.add({ root, out: null, hid: null, nodes: null, bad: new Set(), wait: (opt && opt.wait) || 2, tries: 0, k: 0, gone: 0, still: !!(opt && opt.still), maxv: (opt && opt.maxv) || MAXV }); return root; }
+  function add(root, opt){ if(!ON || !root) return root; for(const e of list) if(e.root === root) return root; if(root.isObject3D) root.okaBatchV = (opt && opt.maxv) || MAXV; list.add({ root, out: null, hid: null, nodes: null, bad: new Set(), wait: (opt && opt.wait) || 2, tries: 0, k: 0, gone: 0, still: !!(opt && opt.still), maxv: (opt && opt.maxv) || MAXV }); return root; }
   /* v358: 街に置いたままの小物（停留所の屋根・柵・看板の枠など）は、同じ材質でも 1 つずつ描いていた。60m 四方ごとに 1 つへまとめる。
      元の物は場面に残るので、線路の上の物を消す処理（RailEnv）などで形や位置が変われば、上の check が見つけて作り直す */
   function cells(G, size = 60){ if(!ON || !G) return G; const C = new Map(), b = new THREE.Vector3();
     for(const o of G.children){ if(!o.isMesh || o.isInstancedMesh || o.children.length || !o.geometry || !o.geometry.attributes.position) continue; if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if(o.matrixAutoUpdate) o.updateMatrix();
       b.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrix); const k = Math.floor(b.x / size) + "," + Math.floor(b.z / size); let L = C.get(k); if(!L) C.set(k, L = []); L.push(o); }
+    for(const L of C.values()) if(L.length > 3) for(const o of L) o.okaBatchV = MAXV;
     for(const L of C.values()) if(L.length > 3) add({ children: L, parent: G, visible: true, okaOf: G, get matrixWorld(){ return G.matrixWorld; } }, { still: true, wait: 200 });
     return G; }
   function drop(root){ for(const e of list) if(e.root === root){ undo(e); list.delete(e); } }
