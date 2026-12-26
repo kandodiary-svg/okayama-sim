@@ -5694,7 +5694,7 @@ async function loadAll(){
   // 出発地点（岡山駅前）の周りのタイルを先に読む
   $("start-label").textContent="周りの建物を読み込み中…";
   // v29: 最初は出発地点の近く（700m）だけ読み終わるのを待つ。その先は走り出してから順に読む（範囲拡大で数が多い）
-  if(RoadTint.ready) await RoadTint.ready;   // v356: 道の色の地図が届く前に道を作ると、縁に余計な小さい壁が立つ
+  if(RoadTint.ready) await Promise.race([RoadTint.ready, new Promise(r => setTimeout(r, 8000))]);   // v356: 道の色の地図が届く前に道を作ると、縁に余計な小さい壁が立つ
   await Stream.update(0, 0, true, 700); Stream.dropEarly();
   await _memlog("stream");
   let tj=null;
@@ -11560,8 +11560,9 @@ const BuildQ = (() => {
     try {
       const cutIx = {};
       for(const c of chunks){
+        // 区画の途中で休むのは、始まった後だけ。読み込み中に途中で止まると、その間に進む線路の準備（建物の切り取り・点検済みの印）から、作りかけの区画が漏れる
         for(const G = chunkGen(c, chunks, bufs, atlas, ortho, cutIx);;){ const e = G.next().done;
-          if(sliced && performance.now() - t > B){ lap(); col = null; if(window.__playReady)await frame();else await yieldNow();while(earlyBootBarrier)await earlyBootBarrier;col = out; t = t0 = performance.now(); }
+          if(sliced && (e || window.__playReady) && performance.now() - t > B){ lap(); col = null; if(window.__playReady)await frame();else await yieldNow();while(earlyBootBarrier)await earlyBootBarrier;col = out; t = t0 = performance.now(); }
           if(e) break; }
       }
       buildChunksEnd(chunks, bufs, atlas, ortho);
@@ -30473,7 +30474,7 @@ const Walk=(()=>{
     for(let i=services.length-1;i>=0;i--){ const l=services[i]; if(!l.jwFree) continue; services.splice(i,1); l.jwFree=false; (JW.pool[l.vkey]||(JW.pool[l.vkey]=[])).push(l); }
     JW.t-=dt; if(JW.t>0 && !jump) return; JW.t=1;
     // v102: 遠くの列車はしまう（乗っている列車は残す）。範囲の外まで走るので、時刻表の位置が近く（3.4km、スマホ 2km）にある便だけを出す
-    const cam=camera.position, RF=jwRadius()+900;
+    const cam=camera.position, RF=jwRadius()+900; let want=null, wd=1e9;
     for(const l of services) if(l.jw && !l.jwFree && !l.done && !(W.car && W.car.line===l) && Math.hypot(l.pose.x-cam.x,l.pose.z-cam.z)>RF) jwPark(l);
     const day=Math.floor(now/DAY)*DAY;
     for(const d of [day-DAY,day,day+DAY]) for(const r of JRT.runs){
@@ -30484,9 +30485,10 @@ const Walk=(()=>{
       if(now<tl.tS) continue;
       const p=pathPt(tl.P.path,jwArcAt(tl,now),_jn); if(!jwNearCam(p.x,p.z)) continue;
       if(boot===true){ if(Math.hypot(p.x-camera.position.x,p.z-camera.position.z)>JW_BOOT) continue; }
-      else if(!jump && !jwWant(r.veh)) continue;   // v356: 編成ができてから（次の 1 秒で）出す
+      else if(!jump && !(JW.pool[r.veh]||[]).length){ const q=Math.hypot(p.x-cam.x,p.z-cam.z); if(q<wd){ wd=q; want=r.veh; } continue; }   // v356: 編成ができてから（次の 1 秒で）出す
       yield* jwSpawnSteps(tl,now);
     }
+    if(want) jwWant(want);   // 足りない編成は、近い列車の分から裏で作る
   }
   // 掲示用: 停留所 sp（JW.spots）に来る便を早い順に（[時刻, 便, 行先, 種別ラベル]）
   function jwDepsAt(sp,now,horizon){
