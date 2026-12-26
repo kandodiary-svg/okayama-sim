@@ -1,0 +1,37 @@
+/home/runner/work/okayama-sim/okayama-sim/bake/bake.py:7: DeprecationWarning: 'World.use_nodes' is expected to be removed in Blender 6.0
+  sc.world = bpy.data.worlds.new("w"); sc.world.use_nodes = True; bgn = sc.world.node_tree.nodes["Background"]; bgn.inputs[0].default_value = (1, 1, 1, 1); bgn.inputs[1].default_value = 1.0 if mode == "sky" else (.8 if mode == "prev" else 0.0)
+/home/runner/work/okayama-sim/okayama-sim/bake/bake.py:9: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); o = nt.nodes.new("ShaderNodeOutputMaterial"); a = nt.nodes.new("ShaderNodeAttribute"); a.attribute_name = "col"
+0.1 built
+00:52.239  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_plaza.jpg'
+52.0 plaza
+01:45.125  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_plaza_up.jpg'
+104.9 plaza_up
+02:28.821  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_main_n.jpg'
+148.6 main_n
+03:13.324  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_main_s.jpg'
+193.1 main_s
+04:00.339  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_ew.jpg'
+240.1 ew
+04:48.233  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_stair28.jpg'
+288.0 stair28
+05:39.207  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_stairup.jpg'
+338.9 stairup
+06:21.372  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_esc37.jpg'
+381.1 esc37
+07:01.494  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_hall.jpg'
+421.2 hall
+07:47.139  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_gate.jpg'
+466.9 gate
+08:27.717  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_shop31.jpg'
+507.4 shop31
+09:02.820  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_rest.jpg'
+542.6 rest
+09:52.039  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_south.jpg'
+591.8 south
+10:10.500  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_out28.jpg'
+610.2 out28
+10:31.060  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_out37.jpg'
+630.8 out37
+11:18.109  render           | Saved: '/home/runner/work/okayama-sim/okayama-sim/out/prev_east.jpg'
+677.8 east
