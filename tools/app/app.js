@@ -3504,8 +3504,8 @@ const ShopSigns = (() => {
     if(made) return; made = true;
     let L = null; try { L = await getJSON("data/signs.json"+(PAGE_VERSION ? "?v="+PAGE_VERSION : "")); } catch(e){ return; }
     if(!L) return;
-    const grp = new THREE.Group(); grp.name = "shopsigns";
-    for(const S of L){
+    const grp = new THREE.Group(); grp.name = "shopsigns"; await LmKit.init();
+    for(const S of L){ if(LmKit.at(S.c[0], S.c[2], 1.6, 1)) continue;   // 建て替えた建物は、看板も LmKit 側で付ける
       const t = tex(S);
       const m = new THREE.MeshLambertMaterial({ map: t, transparent: !S.bg, alphaTest: S.bg ? 0 : 0.36, side:THREE.FrontSide,
         emissive: S.glow ? 0x2a2a2a : 0x000000, emissiveMap: S.glow ? t : null, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
@@ -3755,8 +3755,8 @@ const ShopFronts = (() => {
     let J = null; try { J = await getJSON("data/shopfronts.json" + (PAGE_VERSION ? "?v=" + PAGE_VERSION : "")); } catch(e){ return; }
     if(!J || !J.items) return;
     if(LITE){ NEAR = 170; FAR = 270; PPM = 46; }
-    cells = new Map(); await ShrineKit.init();
-    for(const it of J.items){ if(ShrineKit.sign(it)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    cells = new Map(); await ShrineKit.init(); await LmKit.init();
+    for(const it of J.items){ if(ShrineKit.sign(it) || LmKit.at(it.x, it.z, 1.6, 1)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
   const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;
@@ -5606,7 +5606,7 @@ async function loadAll(){
   TramExt.routes(rt);   // v348: 岡山駅前電停を公式図の位置へ
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
   RoadFix.ready = getJSON("data/roadfix.json").then(async j => { if(j && j.trib) j.tribuf = await withRetry(() => fetchOK("data/roadfix_tri.bin").then(r => r.arrayBuffer()), "roadfix_tri"); RoadFix.J = j; })   // v120: 埋めた三角形は roadfix_tri.bin（Int16）.catch(e => { console.warn("roadfix", e); });
-  ShrineKit.init();
+  ShrineKit.init(); LmKit.init();
   const roadBits = RoadMap.load();   // 車道の 1m 升（街灯などを置く前に読み終える）
   Clear.ready = getJSON("data/clear.json").then(j => Clear.init(j)).catch(e => { console.warn("clear", e); });   // v107
   Lift.ready = Promise.all([getJSON("data/lift.json").then(j => Lift.init(j)).catch(e => { console.warn("lift", e); }), Conform.load(), GroundDrape.load(), getJSON("data/bridges.json").then(j => BridgeKit.init(j)).then(() => fetch("data/ramps.json").then(r => r.ok && /json/.test(r.headers.get("content-type") || "") ? r.json() : null).then(j => { if(j) BridgeKit.addRamps(j); }).catch(e => { console.warn("ramps", e); }))   /* v306: ramps.json は今はデータに無い（作る道具の入力が無い）。無ければ読み直さずに進む（3 回の読み直しで約 6 秒待っていた） */.catch(e => { console.warn("bridges", e); })]);   // v112: 橋   // v102   // v86   // v22: タイルの読み込み（Stream）が先に始まっても落ちないよう最初に用意
@@ -5635,7 +5635,7 @@ async function loadAll(){
   // 地面の調整中に出発地点の写真を先に受け取る。同じ写真の先行ロードは共有する。
   const orthoPrime=OrthoPages.active?OrthoPages.prime({x:0,z:0}):Promise.resolve();orthoPrime.catch(()=>{});
   await _memlog("core");
-  if(sc.drive && bufs.drive){ Car.setGrid(sc.drive, bufs.drive); await ShrineKit.init(); ShrineKit.open(); }   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
+  if(sc.drive && bufs.drive){ Car.setGrid(sc.drive, bufs.drive); await ShrineKit.init(); ShrineKit.open(); await LmKit.init(); LmKit.walk(sc.drive); }   // 高架下 v119: 地面の調整（clampGround）で上の段のある升を使うので先に
   try { await Lift.ready; await CityTun.ready.catch(() => null); const jrj = await JP.jr.catch(() => null); if(sc.ground&&bufs.ground){let used=false;try{used=await earlyWork(()=>GroundPrep.apply(sc.ground,bufs.ground,jrj,groundPrep));}catch(e){console.warn("ground prep",e);}if(!used)await earlySteps(BridgeKit.clampGroundSteps(sc.ground,bufs.ground,jrj),0.63);} } catch(e){ console.warn("bridge ground", e); }   // v112: 橋の下から突き出た地面（堤防など）を桁の下へ
   // v348: 電停の移動に合わせて地面の高さも写す（見える地面 ground と、走行・歩行の格子 drive）
   try { if(sc.ground && bufs.ground) TramExt.grid(sc.ground, new Int16Array(bufs.ground, 0, sc.ground.nx * sc.ground.nz)); if(Car.G) TramExt.grid({ ...Car.G, cell: true }, Car.G.H, Car.G.K); Plaza.fixGrid(); TramExt.blocks(Car.G); } catch(e){ console.warn("tramext ground", e); }
@@ -5888,20 +5888,20 @@ const Stream = (() => {
     if(fk.startsWith("road@") && RoadFix.ready) await RoadFix.ready;   // v86
     if(Lift.ready) await Lift.ready;   // v102
     if(Clear.ready) await Clear.ready;   // v107
-    if(fk.startsWith("bldg")) await ShrineKit.init();   // 社殿の一覧（箱を消す番号）
+    if(fk.startsWith("bldg")){ await ShrineKit.init(); await LmKit.init(); }   // 社殿の一覧（箱を消す番号）
     if(fk.startsWith("detail@") && FgProps.ready) await FgProps.ready;   // v150
     if(fk.startsWith("veg@") && Trees.active) await Trees.data();   // v48: 街路樹の一覧（画面側で木を作る）
     const chunks = S.scene.chunks.filter(c=>c.file===fk);
     const pages = [...new Set(chunks.filter(c=>c.page!==undefined && c.mat==="tex").map(c=>c.page))];
     if(pages.length) await loadPages(pages);
-    const meshes = await BuildQ.run(chunks, {[fk]:buf}, S._atlas, S._ortho, () => { if(fk.startsWith("veg@")) Trees.addTile(fk.slice(4)); if(fk.startsWith("bldg_plain@")) ShrineKit.addTile(fk.slice(11)); });   // v240
+    const meshes = await BuildQ.run(chunks, {[fk]:buf}, S._atlas, S._ortho, () => { if(fk.startsWith("veg@")) Trees.addTile(fk.slice(4)); if(fk.startsWith("bldg_plain@")){ ShrineKit.addTile(fk.slice(11)); LmKit.addTile(fk.slice(11)); } });   // v240
     loaded.set(fk, {meshes, pages});
   }
   function unload(fk){
     const e = loaded.get(fk); if(!e) return;
     for(const m of e.meshes){ world.remove(m); if(!m.userData.shared) m.geometry.dispose(); else if(m.isInstancedMesh) m.dispatchEvent({ type: "dispose" }); OrthoPages.unreg(m); }   // v48: 木は形を共有（捨てない）
     if(e.pages.length) releasePages(e.pages);
-    if(fk.startsWith("bldg_plain@")) ShrineKit.dropTile(fk.slice(11));
+    if(fk.startsWith("bldg_plain@")){ ShrineKit.dropTile(fk.slice(11)); LmKit.dropTile(fk.slice(11)); }
     RoofLazy.dropFile(fk); RoadMap.drop(fk);
     loaded.delete(fk);
   }
@@ -7737,7 +7737,7 @@ const HiStream = (() => {
   async function load(key){
     const c = S.scene.hicells[key], f = S.scene.files[c.file]; if(!f) return;
     if(!bufs.has(c.file)) bufs.set(c.file, fetchPacked(f.file));
-    const buf = await bufs.get(c.file); await ShrineKit.init();
+    const buf = await bufs.get(c.file); await ShrineKit.init(); await LmKit.init();
     const pages = c.pages, ps = new Set(pages); S._hiAtlas = S._hiAtlas || [];
     await Promise.all(pages.map(async p => { if(!S._hiAtlas[p]) S._hiAtlas[p] = await loadPhoto(S.scene.hiatlas[p], 2); }));
     const chunks = S.scene.chunks.filter(q => q.file === c.file && ps.has(q.page));
@@ -11351,6 +11351,7 @@ function buildChunk1(c, chunks, bufs, atlas, ortho, cutIx){
     if(GroundDrape.H && (c.layer === "road" || c.layer === "mark" || c.layer === "skirt") && BridgeKit.LR && BridgeKit.LR.size) q = BridgeKit.lcSnap(c, q);   // v113d: なめらかな面へ置いた後にもう一度踏切のレール面へ（置く時に戻され、坂の線路が路面の下に潜っていた。山陽線 (280,-1048)）
     if(c.layer==="road") AvenueFix.collapse(c, q);
     if(c.layer==="bldg") ModelKit.cutChunk(c, q);   // v337: 建て替えの指定（data/models の clear）がある棟を先に消す
+    if(c.layer==="bldg" && LmKit.apply(c, q)) return;   // 特徴的な建物の箱は消して、LmKit の形に
     if(c.layer==="bldg" && ShrineKit.apply(c, q)) return;   // 神社・お寺の箱は消して、社殿の形（ShrineKit）に
     if(c.mat==="facade_temple" && ShrineKit.ok) c = Object.assign({}, c, { mat: "facade_office" });   // 残る箱は今ふうの会館など。白壁に茶色の板の絵はやめて、窓のある外壁に
     if(c.layer==="bldg"){ Plaza.trimRoof(c, q); RailCut.apply(c, q); PlatCut.apply(c, q); StaPlatCut.apply(c, q); }   // v90・v100・v243
@@ -32325,7 +32326,7 @@ function loop(now){
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
-  FgProps.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  FgProps.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); LmKit.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   RailEnv.tick();   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   MemTrim.tick(performance.now()); CvFree.tick(performance.now()); TexPack.tick(); ModelKit.tick(dt, camera); Batch.tick(); InstNear.tick(camera);   // v337
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）

@@ -1,0 +1,32 @@
+"""tools/pipeline/landmark/sites.json → data/lm.json。python3 build.py
+   sites.json: [{ id, n 名前, x, z, yaw, rad, r [入口の前 x, z], kill [[世界座標の多角形 か 円 [x, z, r]]…], poly（省けば kill） }]"""
+import json, math; from city import *
+S = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json'))); kill = {}; out = []
+def grow(P, d):
+    P = np.array(P, float); c = P.mean(0); a = sum(P[i][0] * P[(i + 1) % len(P)][1] - P[(i + 1) % len(P)][0] * P[i][1] for i in range(len(P))); s = 1 if a > 0 else -1; O = []
+    for i in range(len(P)):
+        u = P[i] - P[i - 1]; v = P[(i + 1) % len(P)] - P[i]; u /= np.hypot(*u) or 1; v /= np.hypot(*v) or 1; n = np.array([u[1] + v[1], -u[0] - v[0]]) * s; q = 1 + u @ v; O.append(P[i] + n * d / max(q, .4))
+    return O
+for s in S:
+    if not s['kill']: out.append({k: v for k, v in s.items() if k != 'kill'}); continue
+    P = [p for p in s['kill'] if len(p)]; A = np.concatenate([np.array(p) for p in P]); x0, z0 = A.min(0) - 5; x1, z1 = A.max(0) + 5; G = [grow(p, .7) for p in P]; low = []
+    ins = lambda x, z: np.any([inpoly(g, x, z) for g in G], 0)
+    for c in SC['chunks']:
+        if c['layer'] != 'bldg' or c['file'].split('@')[0] not in ('bldg_plain', 'bldg_proc', 'bldg_tex', 'bldghi'): continue
+        o = c['origin']; h = 32768 * c['scale']
+        if o[0] - h > x1 or o[0] + h < x0 or o[2] - h > z1 or o[2] + h < z0: continue
+        T = pos(c).reshape(-1, 3, 3); M = T.mean(1); k = np.nonzero((M[:, 0] > x0) & (M[:, 0] < x1) & (M[:, 2] > z0) & (M[:, 2] < z1))[0]
+        if not len(k): continue
+        v = T[k].reshape(-1, 3); f = ins(v[:, 0], v[:, 2]).reshape(-1, 3)
+        if c['mat'].startswith('facade_'):
+            cid = comps(T[k]); ok = np.array([f[cid == i].mean() > .8 for i in range(cid.max() + 1)])[cid]
+        else: ok = f.all(1) | ins(M[k, 0], M[k, 2]) & (f.mean(1) > .6)
+        ti = k[ok]
+        if len(ti): low.append(T[ti][:, :, 1].min()); kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, ti))
+    y = s.get('y', float(min(low)) if low else 0); r = s.get('rad') or float(np.hypot(A[:, 0] - s['x'], A[:, 1] - s['z']).max())
+    out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
+K = {}
+for (f, p, n), t in kill.items():
+    if len(t) >= n: K[f'{f}:{p}'] = 1; continue
+    t = sorted(t); K[f'{f}:{p}'] = [t[0]] + [b - a for a, b in zip(t, t[1:])]
+json.dump(dict(b=out, kill=K), open(R + 'lm.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('棟', len(out), '三角形', sum(len(t) for t in kill.values()), os.path.getsize(R + 'lm.json'), 'B')
