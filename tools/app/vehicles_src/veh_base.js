@@ -37,14 +37,14 @@ const Veh = (() => {
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
   /* ---------- 部品をためる入れ物 ---------- */
-  function Builder(){ this.g = {}; this.wheels = []; this.hi = false; }
-  Builder.prototype.grp = function(k){ return this.g[k] || (this.g[k] = { p: [], n: [], u: [] }); };
-  Builder.prototype.tri = function(k, a, b, c, na, nb, nc){ const g = this.grp(k); g.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); g.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]); };
+  function Builder(){ this.g = {}; this.wheels = []; this.hi = false; this.cw = 0; }      // cw: いま作っている部品の車輪の番号（0 = 車体。1 から）
+  Builder.prototype.grp = function(k){ return this.g[k] || (this.g[k] = { p: [], n: [], u: [], w: [] }); };
+  Builder.prototype.tri = function(k, a, b, c, na, nb, nc){ const g = this.grp(k); g.w.push(this.cw, this.cw, this.cw); g.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); g.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]); };
   // BufferGeometry を行列で変換して入れる
   Builder.prototype.geo = function(k, geom, m){
     const gi = geom.index ? geom.toNonIndexed() : geom; const g = this.grp(k);
     const p = gi.attributes.position.array, n = gi.attributes.normal ? gi.attributes.normal.array : null, uv = gi.attributes.uv ? gi.attributes.uv.array : null;
-    if(m){ N3.getNormalMatrix(m); }
+    if(m){ N3.getNormalMatrix(m); } for(let i = 0; i < p.length; i += 3) g.w.push(this.cw);
     for(let i = 0; i < p.length; i += 3){ V3.set(p[i], p[i + 1], p[i + 2]); if(m) V3.applyMatrix4(m); g.p.push(V3.x, V3.y, V3.z);
       if(n){ V3.set(n[i], n[i + 1], n[i + 2]); if(m) V3.applyMatrix3(N3).normalize(); g.n.push(V3.x, V3.y, V3.z); } else g.n.push(0, 1, 0); }
     if(uv) for(let i = 0; i < uv.length; i++) g.u.push(uv[i]); else for(let i = 0; i < p.length / 3; i++) g.u.push(0, 0);
@@ -135,6 +135,7 @@ const Veh = (() => {
     const mat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0xffffff, shininess: opt.shininess || 70 });
     mat.defines = {};
     if(!opt.snow) mat.defines.NO_SNOW = "";   /* v221: 走る車（自分の車・周りの車）には雪を積もらせない。雪の模様は世界に貼ってあるので、動く車の屋根の上を雪が流れて見えた（v192 の電車と同じ）。停めてある車は opt.snow で積もらせる */
+    if(opt.wheels) mat.defines.WHEELS = "";      // 走る車（車輪が回る・切れる・車体が傾く）。形に aWh、インスタンスに aMv
     if(opt.cabin) mat.defines.CABIN = "";
     if(opt.side) mat.side = opt.side;
     if(opt.glass){ mat.defines.GLASS = ""; mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide; }
@@ -150,7 +151,7 @@ const Veh = (() => {
       { const SE = window.__SkyEnv; sh.uniforms.uSkyCube = SE ? SE.U.uSkyCube : { value: null }; sh.uniforms.uSkyK = SE ? SE.U.uSkyK : { value: 0 }; } sh.uniforms.uPaint = U.uPaint; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uBrake = U.uBrake; sh.uniforms.uCabin = U.uCabin;
       if(RU) for(const k in RU) sh.uniforms[k] = RU[k];
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float aPaint;\nattribute float aBrake;\nvarying float vK;\nvarying float vBr;\nuniform vec3 uPaint;\nuniform float uBrake;\n#ifdef RAINGLASS\nvarying vec3 vLoc;\nvarying vec3 vNL;\n#endif")
+        .replace("#include <common>", "#include <common>\nattribute float aPaint;\nattribute float aBrake;\n#ifdef WHEELS\nattribute vec4 aWh; attribute vec4 aMv;\nvec3 okWh(vec3 v){ float s = aMv.x - 10.0 * floor(aMv.x * 0.1), c = cos(s), n = sin(s); v.yz = vec2(v.y * c - v.z * n, v.y * n + v.z * c); if(aWh.x > 1.5){ c = cos(aMv.y); n = sin(aMv.y); v.xz = vec2(v.x * c + v.z * n, v.z * c - v.x * n); } return v; }\n#endif\nvarying float vK;\nvarying float vBr;\nuniform vec3 uPaint;\nuniform float uBrake;\n#ifdef RAINGLASS\nvarying vec3 vLoc;\nvarying vec3 vNL;\n#endif")
         .replace("#include <color_vertex>", `vK = aPaint; vBr = aBrake + uBrake;
           #ifdef RAINGLASS
             vLoc = position; vNL = normal;
@@ -164,6 +165,19 @@ const Veh = (() => {
             vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, isP);
           #else
             vColor.xyz *= mix(vec3(1.0), uPaint, isP);
+          #endif
+          #ifdef WHEELS
+            if(aWh.x > 0.5 && length(position.yz - aWh.zw) < aWh.z * 0.72) vColor.xyz = mix(vColor.xyz, vec3(0.30, 0.31, 0.32), 0.8 * min(1.0, floor(aMv.x * 0.1) / 8.0));   // 速く回るホイールはスポークが流れて見える
+          #endif`)
+        // 走る車: 車輪は回って切れ、車体はばねの上で傾く（aMv = [回った角 + 10 × ぼけ, 前輪の切れ角, 横の傾き, 前後の傾き + 1]。車輪と道の位置は変えない）
+        .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
+          #ifdef WHEELS
+            if(aWh.x > 0.5) objectNormal = okWh(objectNormal);
+          #endif`)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+          #ifdef WHEELS
+            if(aWh.x > 0.5){ vec3 wc = vec3(aWh.y, aWh.z, aWh.w); transformed = okWh(transformed - wc) + wc; }
+            else { float pt = aMv.w - 1.0, yh = transformed.y - 0.45; transformed += vec3(-aMv.z * yh, aMv.z * transformed.x + pt * transformed.z, -pt * yh); }
           #endif`);
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>
@@ -638,11 +652,11 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     moto: { custom: (B, q) => {      // v94b: 細い針金のスポークの 17 インチ車輪・足もとの開いた低い骨組・レッグシールド・ハンドルの覆いの丸い前照灯・前の泥よけ・後ろの荷台
       const r = 0.295, zF = 0.6, zR = -0.6, ts = q >= 1 ? 18 : 10;
       for(const z of [zF, zR]){
-        const tg = new THREE.TorusGeometry(r - 0.032, 0.032, 6, ts); tg.rotateY(Math.PI / 2); tg.translate(0, r, z); B.geo("tire", tg, null);
+        B.wheels.push({ z, xs: 0, xb: 0, r, tw: 0.064, sg: 1, moto: true, st: "" }); B.cw = B.wheels.length; const tg = new THREE.TorusGeometry(r - 0.032, 0.032, 6, ts); tg.rotateY(Math.PI / 2); tg.translate(0, r, z); B.geo("tire", tg, null);
         if(q >= 1){ const rg = new THREE.TorusGeometry(r - 0.07, 0.009, 4, ts); rg.rotateY(Math.PI / 2); rg.translate(0, r, z); B.geo("rim", rg, null);
           for(let i = 0; i < 12; i++){ const a = i * Math.PI / 6, sx = (i % 2 ? 1 : -1) * 0.022; tubeB(B, "rim", [sx, r + Math.cos(a) * 0.04, z + Math.sin(a) * 0.04], [sx * 0.2, r + Math.cos(a + 0.25) * (r - 0.075), z + Math.sin(a + 0.25) * (r - 0.075)], 0.003, 3); } }
         else B.disc("rim", r - 0.07, 8, 0.002, r, z, 1, r - 0.085);
-        B.cyl("rim", 0.055, 0.055, 0.09, 10, 0, r, z, "x"); }
+        B.cyl("rim", 0.055, 0.055, 0.09, 10, 0, r, z, "x"); B.cw = 0; }
       // 前: ボトムリンクのフォーク・泥よけ・ハンドルの覆い（丸い前照灯）
       for(const s of [1, -1]) tubeB(B, "dark", [s * 0.06, r + 0.02, zF - 0.06], [s * 0.06, 0.92, 0.45], 0.018, 6);
       arcB(B, "frameR", 0, r, zF, r + 0.03, 0.1, -1.0, 1.25, q >= 1 ? 7 : 4, 0.01);
@@ -902,21 +916,47 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   }
   /* 車輪 1 つ（z: 前後位置、xs: 側面の一番外側の x、dual: 後ろの双輪） */
   function wheelAt(B, q, z, xs, r, tw, sg, dual){
-    const seg = q >= 2 ? 28 : q === 1 ? 14 : 8;
-    B.wheels.push({ z, xs, r, tw, sg, dual: !!dual, st: B.wstyle || "" });
-    if(B.hi){ const n = 22, b0 = -Math.asin(Math.max(-0.6, Math.min(0.45, (r - (B.sill === undefined ? 0.2 : B.sill)) / (r + 0.04)))), b1 = Math.PI - b0, R1 = r + 0.075, R0 = r * 0.97, xa = sg * (xs + 0.006), Q = (a, rad) => [xa, r + Math.sin(a) * rad, z + Math.cos(a) * rad];   // v338: 近くで見る車は、アーチの影を裾の高さまでにする（タイヤの下が平らにつぶれて見えないように）
-      for(let i = 0; i < n; i++){ const a = b0 + (b1 - b0) * i / n, b = b0 + (b1 - b0) * (i + 1) / n; B.quadN("dark", Q(a, R0), Q(a, R1), Q(b, R1), Q(b, R0), [sg, 0, 0]); } return; }
-    B.disc("dark", r + 0.075, seg + 4, sg * (xs + 0.006), r, z, sg, r * 0.97);       // アーチの影（輪）
+    const seg = q >= 2 ? 28 : q === 1 ? 20 : 8, cut = q >= 1, xo = cut ? xs - INSET : xs + 0.02;      // xo: タイヤの外の面。近い形は、くりぬいたアーチの中へ少し入れる
+    B.wheels.push({ z, xs: cut ? xs - INSET - 0.02 : xs, xb: xs, r, tw, sg, dual: !!dual, st: B.wstyle || "", cut });
+    if(!cut) B.disc("dark", r + 0.075, seg + 4, sg * (xs + 0.006), r, z, sg, r * 0.97);       // 遠い形: アーチの影（輪）だけ
     if(B.hi) return;                                                                  // 自分の車は車輪を別の部品（回る・曲がる）として作る
-    const g = new THREE.CylinderGeometry(r, r, tw, seg, 1, q === 0); g.rotateZ(Math.PI / 2); g.translate(sg * (xs + 0.02 - tw / 2), r, z); B.geo("tire", g, null);
-    if(dual){ const g2 = new THREE.CylinderGeometry(r, r, tw, seg, 1, true); g2.rotateZ(Math.PI / 2); g2.translate(sg * (xs + 0.02 - tw * 1.55), r, z); B.geo("tire", g2, null);
-      B.cyl("dark", r * 0.5, r * 0.5, tw * 0.9, 8, sg * (xs - tw * 0.9), r, z, "x"); }
-    wheelFace(B, sg, sg * (xs + 0.0215), r, z, r, q, seg);
+    B.cw = B.wheels.length;
+    const g = new THREE.CylinderGeometry(r, r, tw, seg, 1, q === 0); g.rotateZ(Math.PI / 2); g.translate(sg * (xo - tw / 2), r, z); B.geo("tire", g, null);
+    if(dual){ const g2 = new THREE.CylinderGeometry(r, r, tw, seg, 1, true); g2.rotateZ(Math.PI / 2); g2.translate(sg * (xo - tw * 1.55), r, z); B.geo("tire", g2, null);
+      B.cyl("dark", r * 0.5, r * 0.5, tw * 0.9, 8, sg * (xo - 0.02 - tw * 0.9), r, z, "x"); }
+    wheelFace(B, sg, sg * (xo + 0.0015), r, z, r, q, seg); B.cw = 0;
+  }
+  /* 車輪のアーチを本当にくりぬく。車体の三角形から、車輪のまわりの筒（半径 r + すき間・車体の側面から奥行き dep）の中に入る部分を切り取り、内側に暗い壁を張る。
+     以前は側面に黒い輪を貼っていただけなので、前輪を切ると半分が車体の中に隠れてしまい、曲げられなかった */
+  const INSET = 0.035, ARCH = 0.06;
+  function cutArches(B, q){
+    const N = q >= 2 ? 24 : 16, zf = Math.max(...B.wheels.map((w) => w.z));
+    for(const w of B.wheels){ if(!w.cut) continue;
+      const front = Math.abs(w.z - zf) < 1e-6, R = w.r + ARCH, xo = w.xb - INSET, dep = front ? Math.min(w.xb - 0.12, INSET + w.tw * 0.95 + w.r * 0.56) : INSET + w.tw * (w.dual ? 2.15 : 1.12), xi = w.xb - dep, sg = w.sg, cy = w.r;
+      // 切り取る形 = 正 N 角形の筒と、内側の壁 x > xi の重なり。面ごとに [nx, ny, nz, d]（n·p < d が内側）
+      const Rk = R / Math.cos(Math.PI / N), PL = [[-sg, 0, 0, -xi]]; for(let i = 0; i < N; i++){ const a = (i + 0.5) * 2 * Math.PI / N, c = Math.cos(a), n = Math.sin(a); PL.push([0, n, c, R + n * cy + c * w.z]); }
+      for(const [k, g] of Object.entries(B.g)){ const P = g.p, M = g.n, W = g.w, nT = W.length / 3; let out = null, last = 0;
+        const flush = (t) => { if(!out) out = { p: [], n: [], w: [] }; for(let i = last * 9; i < t * 9; i++){ out.p.push(P[i]); out.n.push(M[i]); } for(let i = last * 3; i < t * 3; i++) out.w.push(W[i]); };
+        for(let t = 0; t < nT; t++){ if(W[t * 3]) continue; const o = t * 9;
+          if(Math.max(sg * P[o], sg * P[o + 3], sg * P[o + 6]) <= xi || Math.max(P[o + 2], P[o + 5], P[o + 8]) < w.z - Rk || Math.min(P[o + 2], P[o + 5], P[o + 8]) > w.z + Rk || Math.min(P[o + 1], P[o + 4], P[o + 7]) > cy + Rk) continue;
+          let poly = [0, 3, 6].map((i) => [P[o + i], P[o + i + 1], P[o + i + 2], M[o + i], M[o + i + 1], M[o + i + 2]]); const keep = [];
+          for(const pl of PL){ const D = poly.map((v) => pl[0] * v[0] + pl[1] * v[1] + pl[2] * v[2] - pl[3]); if(D.every((d) => d >= -1e-7)){ keep.push(poly); poly = []; break; } if(D.every((d) => d <= 1e-7)) continue;
+            const A = [], C = []; for(let i = 0; i < poly.length; i++){ const j = (i + 1) % poly.length, a = poly[i], b = poly[j], da = D[i], db = D[j]; (da > 0 ? A : C).push(a); if((da > 0) !== (db > 0)){ const f = da / (da - db), m = a.map((v, z) => v + (b[z] - v) * f); A.push(m); C.push(m); } }
+            if(A.length > 2) keep.push(A); poly = C; if(poly.length < 3) break; }
+          if(poly.length < 3) continue;      // 筒の中に入る所が無い: 元の三角形のまま
+          flush(t); last = t + 1;
+          for(const Q of keep) for(let i = 1; i + 1 < Q.length; i++) for(const v of [Q[0], Q[i], Q[i + 1]]){ out.p.push(v[0], v[1], v[2]); out.n.push(v[3], v[4], v[5]); out.w.push(0); } }
+        if(out){ flush(nT); g.p = out.p; g.n = out.n; g.w = out.w; } }
+      // 内側の壁: 筒の内側（車輪の方を向く面）と、奥の円
+      const yLow = Math.max(0.12, (w.sill === undefined ? 0.2 : w.sill) - 0.02), a0 = Math.asin(Math.max(-0.95, Math.min(0.7, (yLow - cy) / R))), a1 = Math.PI - a0, xe = sg * (w.xb - 0.012), xn = sg * xi, V3P = (a, x) => [x, cy + Math.sin(a) * R, w.z + Math.cos(a) * R];
+      const m = q >= 2 ? 18 : 10; for(let i = 0; i < m; i++){ const p = a0 + (a1 - a0) * i / m, r2 = a0 + (a1 - a0) * (i + 1) / m, am = (p + r2) / 2;
+        B.quadN("under", V3P(p, xe), V3P(p, xn), V3P(r2, xn), V3P(r2, xe), [0, -Math.sin(am), -Math.cos(am)]);
+        const c = [xn, yLow, w.z], A = V3P(p, xn), C = V3P(r2, xn); B.quadN("under", c, A, C, c, [sg, 0, 0]); } }
   }
   function addWheels(B, S, P, q){
     const W = S.wheels, axles = [W.zf, W.zr, W.zr2].filter((v) => typeof v === "number");
     const yb = S.yb || [], sill = (z) => { for(let i = 0; i < yb.length - 1; i++) if(z <= yb[i + 1][0]) return yb[i][1] + (yb[i + 1][1] - yb[i][1]) * Math.max(0, (z - yb[i][0]) / (yb[i + 1][0] - yb[i][0])); return yb.length ? yb[yb.length - 1][1] : 0.2; };
-    for(const z of axles) for(const sg of [1, -1]){ B.sill = sill(z); wheelAt(B, q, z, P.hw(z) * 1.0, W.r, W.tw, sg, false); } B.sill = 0.95;
+    for(const z of axles) for(const sg of [1, -1]){ wheelAt(B, q, z, P.hw(z) * 1.0, W.r, W.tw, sg, false); B.wheels[B.wheels.length - 1].sill = sill(z); }
   }
   function addMirrors(B, S, P, q){
     const g = S.gh, m = S.mir || {}, z = m.z !== undefined ? m.z : g.z0 - 0.28;
@@ -946,22 +986,25 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   /* ---------- 出力 ---------- */
   const AIPAL = { paint: [0xffffff, 1], glass: [0x2c353d, 2], trim: [0x232527, 0], under: [0x161616, 0], tire: [0x141414, 0], rim: [0xa8acb0, 3], lamp: [0xf4f0e2, 4], tail: [0xb3160f, 6], plate: [0xf4f4ee, 0], plateK: [0xf2d84a, 0], chrome: [0xc4c8cc, 3], dark: [0x0f1012, 0], red: [0xc02018, 0], amber: [0xe89a20, 0], white: [0xe6e6e0, 0], body2: [0xd8dadc, 1], green: [0x2b6c3f, 0], blue: [0x1f4d8c, 0], blue2: [0x4a86cc, 0], gray: [0x8d9094, 0], box: [0xe6e8ea, 0], steel: [0xc3c6c9, 1.0], gun: [0x2b2d31, 3], lvNavy: [0x1b2c66, 0], lvRoyal: [0x2c5cc0, 0], lvTeal: [0x1f9fb0, 0], lvBlue: [0x2d5fa8, 0], lvPink: [0xd83a58, 0], lvGreen: [0x3f9a55, 0], lvSky: [0x5ab8e6, 0], jacket: [0x2a2c30, 0], jeans: [0x2a2f3a, 0], mirror: [0x7d8b97, 3], andon: [0xf3ecd2, 4], plateTx: [0x1f5a3a, 0], led: [0xffb030, 4], lvLB: [0x6fb7d8, 0], lvNavy2: [0x284a8c, 0], lvCyan: [0x3cc3e2, 0], lvPink2: [0xd9668a, 0], lvBlue3: [0x2f4f9a, 0], bar: [0xc0c4c8, 0], gloss: [0x0d0e11, 2], glassD: [0x10151a, 2], ivory: [0xefe8d6, 0], frameR: [0xc8303a, 0], green2: [0x2e8b57, 0], plateTxK: [0x202020, 0], glassT: [0x46525c, 2] };
   function toMerged(B, pal){
-    const pos = [], nrm = [], col = [], pnt = [];
+    const pos = [], nrm = [], col = [], pnt = [], wh = [], zf = B.wheels.length ? Math.max(...B.wheels.map((w) => w.z)) : 0; let mv = false;
     for(const [k, g] of Object.entries(B.g)){ const pp = (pal && pal[k]) || AIPAL[k] || [0x888888, 0], c = new THREE.Color(pp[0]);
-      for(let i = 0; i < g.p.length; i++){ pos.push(g.p[i]); nrm.push(g.n[i]); } for(let i = 0; i < g.p.length / 3; i++){ col.push(c.r, c.g, c.b); pnt.push(pp[1]); } }
+      for(let i = 0; i < g.p.length; i++){ pos.push(g.p[i]); nrm.push(g.n[i]); } for(let i = 0; i < g.p.length / 3; i++){ col.push(c.r, c.g, c.b); pnt.push(pp[1]);
+        const w = g.w && g.w[i] ? B.wheels[g.w[i] - 1] : null; if(w){ mv = true; wh.push(Math.abs(w.z - zf) < 1e-6 ? 2 : 1, w.moto ? 0 : w.sg * (w.xs + 0.02 - w.tw / 2), w.r, w.z); } else wh.push(0, 0, 0, 1); } }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
     geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute("aPaint", new THREE.Float32BufferAttribute(pnt, 1));
+    if(mv) geo.setAttribute("aWh", new THREE.Float32BufferAttribute(wh, 4));      // 回る・曲がる車輪の頂点: [1 後輪 / 2 前輪, 軸の x, 半径 = 軸の高さ, 軸の z]
     return geo;
   }
   Builder.prototype.shiftZ = function(dz){ for(const g of Object.values(this.g)) for(let i = 2; i < g.p.length; i += 3) g.p[i] += dz; };
   V.build = (name, q, hi) => { const B = new Builder(), S = SPEC[name]; B.hi = !!hi; B.wstyle = (S.wheels && S.wheels.style) || S.wstyle || "";
-    if(S.custom){ S.custom(B, q); return { B, S, P: null }; }
+    if(S.custom){ S.custom(B, q); if(q >= 1) cutArches(B, q); return { B, S, P: null }; }
     const { P } = buildBody(B, S, q); addFx(B, S, P, q); addWheels(B, S, P, q); addMirrors(B, S, P, q); addDoors(B, S, P, q);
     if(S.zo){ B.shiftZ(S.zo); for(const w of B.wheels) w.z += S.zo; }       // 車輪の位置も車体と同じだけずらす（この後の extra の車輪は最初から最終位置）
     if(S.extra) S.extra(B, q, P);
+    if(q >= 1) cutArches(B, q);
     return { B, S, P }; };
-  V.ai = (name, lod) => { const { B } = V.build(name, lod === undefined ? 1 : lod); return toMerged(B, null); };
+  V.ai = (name, lod) => { const { B } = V.build(name, lod === undefined ? 1 : lod), g = toMerged(B, null); if(lod === 0) g.deleteAttribute("aWh"); const zf = Math.max(...B.wheels.map((w) => w.z)), zr = Math.min(...B.wheels.map((w) => w.z)); g.userData.axle = { zf, zr, L: zf - zr, r: B.wheels[0].r }; return g; };
   V.toMerged = toMerged; V.AIPAL = AIPAL;
   V._u = { pchip, fillet, linear, clamp, sstep, Builder, rboxGeo, gridMesh, clipQuad };
   return V;

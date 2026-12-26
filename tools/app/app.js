@@ -7403,7 +7403,8 @@ const MWT = (() => {
   const box = (w, h, l, x, y, z) => { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return g; };
   function build(){
     // v43: 街の車と同じ形（vehicles.js）。以前は箱を重ねた形だった。尾灯・ブレーキは車体の灯火（aBrake）
-    const gCar = Veh.ai("sedan", 1), gTruck = Veh.ai("truck4", 1), vmat = Veh.makeMat();
+    const gCar = Veh.ai("sedan", 1), gTruck = Veh.ai("truck4", 1), vmat = Veh.makeMat({ wheels: true });   // v353: 高速の車も車輪が回る
+    for(const [g, n] of [[gCar, MAXN], [gTruck, 40]]){ const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aMv", a); }
     gCar.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(MAXN), 1)); gTruck.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(40), 1));
     const mk = (g, n) => { const m = new THREE.InstancedMesh(g, vmat, n); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = false; scene.add(m); return m; };
     imC = mk(gCar, MAXN); imT = mk(gTruck, 40);
@@ -7451,7 +7452,7 @@ const MWT = (() => {
       for(const q of cars){ if(q === o || q.c !== o.c || q.lane !== o.lane) continue; const d = q.s - o.s - (q.l + o.l) / 2; if(d > -1 && d < gap){ gap = d; lv = q.v; } }
       if(player.on && player.c === o.c && player.lane === o.lane){ const d = player.s - o.s - (Car.P.len + o.l) / 2; if(d > -1 && d < gap){ gap = d; lv = Math.abs(C.v); } }
       const safe = 5 + o.v * 1.5; let vt = o.vmax; if(gap < safe * 2.2) vt = Math.max(0, Math.min(o.vmax, lv + (gap - safe) * 0.45)); if(gap < 3.5) vt = 0;
-      const a = Math.max(-7, Math.min(1.8, (vt - o.v) * 0.9)); o.v = Math.max(0, o.v + a * dt); o.brake = a < -1.2 ? 1 : 0; o.s += o.v * dt;
+      const a = Math.max(-7, Math.min(1.8, (vt - o.v) * 0.9)); o.v = Math.max(0, o.v + a * dt); o.brake = a < -1.2 ? 1 : 0; o.s += o.v * dt; VehMove.roll(o, o.v * dt, o.truck ? 0.5 : 0.335, dt); VehMove.dyn(o.m || (o.m = { kap: 0, st: 0, rl: 0, pt: 0, rlv: 0, ptv: 0, v: o.v, ax: 0 }), o.truck ? VehMove.SOFT.truck : VehMove.SOFT.car, 2.8, 0, o.v, 0, dt, true); o.m.spin = o.spin; o.m.blur = o.blur;
       const c = o.c, f = o.s / c.ds; if(f >= c.n - 3 || f < 2 || c.skip[Math.round(f)] || c.skip[Math.min(c.n - 1, Math.round(f) + 2)]){ cars.splice(k, 1); continue; }
       const q = MW.fracPoint(c, f), u = laneU(c, o.lane), q2 = MW.fracPoint(c, Math.min(c.n - 1, f + 1.2)), q0 = MW.fracPoint(c, Math.max(0, f - 1.2));
       o.x = q.x + q.rx * u; o.z = q.z + q.rz * u; o.y = q.y + (C0 - q.e) * u; o.dx = q.tx; o.dz = q.tz; o.yaw = Math.atan2(q.tx, q.tz);
@@ -7462,10 +7463,12 @@ const MWT = (() => {
     for(const o of cars){
       if(Math.hypot(o.x - camera.position.x, o.z - camera.position.z) > 1300) continue;
       eu.set(o.pitch, o.yaw, 0, "YXZ"); qt.setFromEuler(eu); p3.set(o.x, o.y, o.z); m4.compose(p3, qt, sc1);
-      if(o.truck){ if(nt >= 40) continue; imT.setMatrixAt(nt, m4); imT.setColorAt(nt, o.col); imT.geometry.attributes.aBrake.array[nt] = o.brake; nt++; } else { if(nc >= MAXN) continue; imC.setMatrixAt(nc, m4); imC.setColorAt(nc, o.col); imC.geometry.attributes.aBrake.array[nc] = o.brake; nc++; } }
+      if(o.truck){ if(nt >= 40) continue; imT.setMatrixAt(nt, m4); imT.setColorAt(nt, o.col); imT.geometry.attributes.aBrake.array[nt] = o.brake; if(o.m) VehMove.attr(imT.geometry.attributes.aMv.array, nt, o.m, false); nt++; } else { if(nc >= MAXN) continue; imC.setMatrixAt(nc, m4); imC.setColorAt(nc, o.col); imC.geometry.attributes.aBrake.array[nc] = o.brake; if(o.m) VehMove.attr(imC.geometry.attributes.aMv.array, nc, o.m, false); nc++; }
+      if(Math.hypot(o.x - camera.position.x, o.z - camera.position.z) < 150) VehMove.shadow(m4, o.w, o.l, 0); }
     imC.count = nc; imT.count = nt; imL.count = nl;
     imC.instanceMatrix.needsUpdate = imT.instanceMatrix.needsUpdate = imL.instanceMatrix.needsUpdate = true;
     if(imC.instanceColor) imC.instanceColor.needsUpdate = true; if(imT.instanceColor) imT.instanceColor.needsUpdate = true; if(imL.instanceColor) imL.instanceColor.needsUpdate = true;
+    imC.geometry.attributes.aMv.needsUpdate = imT.geometry.attributes.aMv.needsUpdate = true;
     imC.geometry.attributes.aBrake.needsUpdate = imT.geometry.attributes.aBrake.needsUpdate = true;
   }
   function register(){ if(!(S.mode === "car" && Car.C.active) || !cars.length) return; for(const o of cars){ if(Math.hypot(o.x - Car.C.x, o.z - Car.C.z) > 80) continue; Obs.addBody(o.x, o.z, o.dx, o.dz, o.l, o.w / 2 + 0.1, o, o.y); } }
@@ -13344,9 +13347,10 @@ const Traffic = (()=>{
   // v41.9: 車の形は vehicles.js（曲面の車体・ホイール・灯火・ナンバー。遠い車は軽い形）。ブレーキランプは車体の尾灯が光る
   const LOD_NEAR = 60;
   function buildMeshes(){
-    meshes={}; const mat=Veh.makeMat();
+    meshes={}; const mat=Veh.makeMat({wheels:true});
     for(const T of TYPES) for(const lod of [0,1]){
-      const g=Veh.ai(T.name, lod); g.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(MAXN),1));
+      const g=Veh.ai(T.name, lod); g.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(MAXN),1)); T.ax=g.userData.axle;
+      if(lod===1){ const a=new THREE.InstancedBufferAttribute(new Float32Array(MAXN*4),4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aMv", a); }   // v353: 車輪の回転・前輪の切れ角・車体の傾き（VehMove）
       const m=new THREE.InstancedMesh(g, mat, MAXN); m.setColorAt(0, new THREE.Color(1,1,1)); m.count=0; m.frustumCulled=false; m.castShadow=true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); meshes[T.name+lod]=m;
       if(InstNear.on && lod===1){ const n=meshes[T.name+0], c=new THREE.InstancedMesh(g, InstNear.shadowMat(mat.side), 1); n.castShadow=false; c.instanceMatrix=n.instanceMatrix; c.okaShadowOnly=true; c.castShadow=true; c.frustumCulled=false; c.name="okaCarShadow"; c.userData.dyn=true;   // v337
         Object.defineProperty(c,"count",{get:()=>n.count,set(){}}); Object.defineProperty(c,"visible",{get:()=>n.visible,set(){}}); scene.add(c); }
@@ -13551,7 +13555,7 @@ const Traffic = (()=>{
     c.x=(_a.x+_b.x)/2; c.y=(_a.y+_b.y)/2; c.z=(_a.z+_b.z)/2;
     c.dx=_a.x-_b.x; c.dz=_a.z-_b.z; const L=Math.hypot(c.dx,c.dz)||1; c.dx/=L; c.dz/=L;
     c.pitch=Math.atan2(_a.y-_b.y, L);
-    const la=(c.lat||0)+(c.dlat||0); if(la){ c.x+=c.dz*la; c.z-=c.dx*la; }   // v75: 止まるタクシーは歩道の側へ寄せる・v86: 人をよける
+    const la=(c.lat||0)+(c.dlat||0); c.laT=la; if(la){ c.x+=c.dz*la; c.z-=c.dx*la; }   // v75: 止まるタクシーは歩道の側へ寄せる・v86: 人をよける
   }
   // 後ろ側（現在の区間の手前）は、区間の始点より前なら直線延長
 
@@ -13932,7 +13936,7 @@ const Traffic = (()=>{
       const room=gsrc===0?Infinity:Math.max(0,gap-(gsrc===3?1.0:0.42));
       const ds=Math.min(c.v*dt,room);
       if(ds<c.v*dt){ c.v=ds/Math.max(dt,1e-4); c.brake=true; }
-      c.s+=ds; if(c.stopRem!=null){ c.stopRem-=ds; if(c.stopRem<0.35 && c.v<0.6){ c.v=0; } }
+      c.s+=ds; c.od=(c.od||0)+ds; if(c.stopRem!=null){ c.stopRem-=ds; if(c.stopRem<0.35 && c.v<0.6){ c.v=0; } }
       if(c.keep){ c.dead=false; c.deadT=0; c.nd=0; }
       { const t_=c.dlatT||0, cur=c.dlat||0; if(t_||cur){ c.dlat=cur+Math.max(-0.9*dt,Math.min(0.9*dt,t_-cur)); if(Math.abs(c.dlat)<0.005 && !t_) c.dlat=0; } }   // v86: 人をよける横のずれ（0.9m/s で寄せる・戻す）
       if(c.latT!=null){ const k=c.keep&&c.stopRem!=null?Math.max(0,Math.min(1,1-(c.stopRem-1)/22)):0, want=c.latT*k*k*(3-2*k); c.lat=(c.lat||0)+Math.max(-1.1*dt,Math.min(1.1*dt,want-(c.lat||0))); if(!c.keep && c.lat<0.01){ c.lat=0; c.latT=null; } }
@@ -13944,16 +13948,21 @@ const Traffic = (()=>{
       planAhead(c);
       pose(c);
     }
-    draw();
+    draw(dt);
   }
   const _m=new THREE.Matrix4(), _e=new THREE.Euler(), _qt=new THREE.Quaternion(), _s=new THREE.Vector3(1,1,1), _v=new THREE.Vector3();
-  function draw(){
+  /* v353: 描く位置は VehMove（後輪は横すべりせずに付いて来る・前輪が切れる・車輪が回る・坂と加減速で傾く）。c.x などの計算の位置は変えない。
+     以前は、車の真ん中を軸にして曲がり、車輪は回らず、東西の道の坂では前後でなく横に傾いていた（回す順番の誤り） */
+  let _dc=null; const _at=(d,out)=>aheadPtBack(_dc,d,out);
+  function draw(dt){
     const cnt={}; for(const T of TYPES){ cnt[T.name+"0"]=0; cnt[T.name+"1"]=0; }
     const cx=camera.position.x, cz=camera.position.z, n2=LOD_NEAR*LOD_NEAR;
-    for(const c of cars){ if(!c.type || c.hideInst) continue; const dx=c.x-cx, dz=c.z-cz, key=c.type.name+((dx*dx+dz*dz<n2)?"1":"0"); const m=meshes[key]; const i=cnt[key]++;
-      _e.set(-c.pitch, Math.atan2(c.dx,c.dz), 0); _qt.setFromEuler(_e); _v.set(c.x, c.y, c.z); _m.compose(_v,_qt,_s); m.setMatrixAt(i,_m); m.setColorAt(i,c.color); if(m.userData.decal) m.userData.decal.setMatrixAt(i,_m);
+    for(const c of cars){ if(!c.type) continue; _dc=c; const v=VehMove.car(c,_at,dt||0); if(c.hideInst) continue;
+      const dx=c.x-cx, dz=c.z-cz, d2=dx*dx+dz*dz, near=d2<n2, key=c.type.name+(near?"1":"0"), m=meshes[key], i=cnt[key]++, moto=c.type.name==="moto";
+      VehMove.matrix(v.x,v.y,v.z,v.pitch,v.yaw,moto?VehMove.lean(c,v):0,_m); m.setMatrixAt(i,_m); m.setColorAt(i,c.color); if(m.userData.decal) m.userData.decal.setMatrixAt(i,_m);
+      if(near) VehMove.attr(m.geometry.attributes.aMv.array,i,v,moto); if(d2<150*150) VehMove.shadow(_m,c.type.w,c.type.l,0);
       m.geometry.attributes.aBrake.array[i]=c.brake?1:0; }
-    for(const T of TYPES) for(const lod of [0,1]){ const key=T.name+lod, m=meshes[key]; m.count=cnt[key]; m.instanceMatrix.needsUpdate=true; if(m.instanceColor) m.instanceColor.needsUpdate=true; m.geometry.attributes.aBrake.needsUpdate=true; const d=m.userData.decal; if(d){ d.count=cnt[key]; d.instanceMatrix.needsUpdate=true; } }
+    for(const T of TYPES) for(const lod of [0,1]){ const key=T.name+lod, m=meshes[key]; m.count=cnt[key]; m.instanceMatrix.needsUpdate=true; if(m.instanceColor) m.instanceColor.needsUpdate=true; m.geometry.attributes.aBrake.needsUpdate=true; if(lod && m.count){ const a=m.geometry.attributes.aMv; a.updateRange.count=m.count*4; a.needsUpdate=true; } const d=m.userData.decal; if(d){ d.count=cnt[key]; d.instanceMatrix.needsUpdate=true; } }
   }
   /* v41.8: 利用者のクラクション。前方（左右 4.5m＋距離×0.12 の扇形・55m 以内）で、同じ向きに止まっている・遅い車が聞く。
      対向車・横切る車は対象外。赤信号で止まっている車は動かない（update 側で信号は守る） */
@@ -19872,6 +19881,7 @@ const Car = (() => {
       const vmax = (3 + 0.2 * Math.abs(C.v)) * dt;   // 上下は秒速 3m + 速度×0.2 まで（段差でも瞬間移動しない）
       C.h = Math.abs(hn - C.h) > 4 ? hn : C.h + Math.max(-vmax, Math.min(vmax, hn - C.h)); }
     const bank = Math.atan((lz-rz)/(P.wid*0.9)), corner = yawRate*C.v;
+    { const k = 1 - Math.exp(-dt / 0.12); C.gr = (C.gr || 0) + (grade - (C.gr || 0)) * k; C.bk = (C.bk || 0) + (Math.max(-0.08, Math.min(0.08, bank)) - (C.bk || 0)) * k; }   // v353: 車輪が乗る道の傾き
     rideStep(dt, grade, bank, corner, sp, hit);
     if (P.bike) C.roll = -C.lean;   // バイクは傾き＝車体のロール
     // エンジン回転（6速 AT の簡易シフト）
@@ -19885,15 +19895,23 @@ const Car = (() => {
     C.rpm += (Math.min(6500, target) - C.rpm) * Math.min(1, dt * 6); C.gearN = gearN; }
     place(dt);
   }
+  const roll = { d: 0, spin: 0, blur: 0 };
   function place(dt) {
     car.position.set(C.x, C.h, C.z);
     car.rotation.set(0, 0, 0); car.rotateY(C.yaw); body.rotation.set(-C.pitch, 0, C.roll); if (extBody) extBody.rotation.set(-C.pitch, 0, C.roll);
     body.position.y = C.heave || 0; if (extBody) { if (extBody.userData._y0 === undefined) extBody.userData._y0 = extBody.position.y; extBody.position.y = extBody.userData._y0 + (C.heave || 0); }   // v143: 車体の上下の揺れ
-    if (P === PROFILES.sedan) { if (!hiU) ownCar(); hiU.drive(C.v, dt || 0.016, C.steer); hiU.update(C); }
+    if (P === PROFILES.sedan) { if (!hiU) ownCar(); hiU.update(C); }
     else if (P === PROFILES.truck && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C);   // v41.14: トラックのワイパー・水滴
     else if (P.bike && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C, dt || 0.016);   // v41.19: バイクの車輪・ハンドル・ライダーの腕・計器
-    else if (P.life && extBody && extBody.userData.hiU) { const u = extBody.userData.hiU; u.drive(C.v, dt || 0.016, C.steer); u.update(C); }   // v273: 「岡山で生活」の自分の車
-    if (extBody && extBody.userData.spin) for (const w of extBody.userData.spin) { w.m.rotation.x += C.v * 0.016 / (w.r || 0.42); if (w.front) w.grp.rotation.y = C.steer; }
+    else if (P.life && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C);   // v273: 「岡山で生活」の自分の車
+    /* v353: 車輪は進んだ距離だけ回る（以前、バスとトラックは 1 コマ = 1/60 秒と決めて回していたので、重いパソコンではすべって見えた）。
+       車体がばねで傾いても・坂でも、車輪は道に着いたまま */
+    roll.d += C.v * (dt || 0); if (!_lastSub) return;
+    const own = P === PROFILES.sedan, W = own ? hiU.wheels : P.life && extBody && extBody.userData.wheels || extBody && extBody.userData.spin;
+    if (W && !P.bike) { const r0 = W[0].r || 0.42; VehMove.roll(roll, roll.d, r0, 0); const gr = C.gr || 0, bk = C.bk || 0, tz = own ? 0 : C.pitch, tx = own ? 0 : C.roll, hv = own ? 0 : C.heave || 0;
+      for (const w of W) { const g = w.grp || w.steer, m = w.m || w.spin, z = g.position.z, x = g.position.x; if (w.y0 === undefined) w.y0 = g.position.y; g.position.y = w.y0 + (gr - tz) * z + (bk - tx) * x - hv; m.rotation.x = roll.spin; if (w.front) g.rotation.y = C.steer; } }
+    roll.d = 0;
+    if (C.active && car.visible) { car.updateMatrixWorld(true); VehMove.shadow(VehMove.matrix(C.x, C.h, C.z, C.gr || 0, C.yaw, C.bk || 0), P.wid, P.len, 0); }
   }
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
   function updateCam(dt) {
@@ -27770,7 +27788,7 @@ const Walk=(()=>{
     // 車輪下の道路が経路とほぼ同じ高さなら、小さな標高のずれだけ補正する。
     // 別階の橋・道路へ移らない（高さの異なる候補は採用しない）。
     const fix=Number.isFinite(da)&&Number.isFinite(db)&&Math.abs(da)<0.75&&Math.abs(db)<0.75&&Math.abs(da-db)<0.35?bound((da+db)*0.5,-0.42,0.42):0;
-    return {x,y:y+fix,z,fx:dx/L,fz:dz/L};
+    return {x,y:y+fix,z,fx:dx/L,fz:dz/L,yf:a.y+fix,yr:b.y+fix};
   }
   // 中扉の車体寸法と実地面を使い、扉の外から歩ける場所を探す。
   // 乗り場に近い停車位置の微調整だけ許可し、信号の停止線を飛び越えない。
@@ -29837,9 +29855,8 @@ const Walk=(()=>{
     if(line.kind==="bus"){
       // v72: 前輪（車体中心から前 2.55m）と後輪（後ろ 2.75m）を経路に乗せ、車体の向きは後輪→前輪（後輪は内側を通り、車体は自然に回り込む）
       if(g.userData.walkBusPending||line.busDetached)return;
-      const p=busWheelPose(path,s);
-      g.position.set(p.x,p.y,p.z);
-      g.rotation.y=Math.atan2(p.fx,p.fz);
+      // v353: 街の道では、後ろの車軸が横すべりせずに付いて来る形（VehMove.bus）。車輪が回り、前輪が切れ、坂では前後に傾く。駅前広場ののりばでは busWheelPose のまま
+      const p=VehMove.bus(line,g,path,s,busWheelPose(path,s),line.v||0);
       if(!g.userData.walkBusPending)setBusDoors(g,line.doors);
     }else if(line.kind==="jr") JR.placePlayer(g,s,a=>pathPt(path,a));
     else {
@@ -29847,7 +29864,7 @@ const Walk=(()=>{
       const joint=g.userData.j;
       if(joint) joint.visible=true;
     }
-    g.updateMatrixWorld(true);
+    g.updateMatrixWorld(true); if(line.kind==="bus" && g.visible && Math.hypot(g.position.x-camera.position.x,g.position.z-camera.position.z)<150) VehMove.shadow(g.matrixWorld,2.49,10.5,0);
     for(const c of line.cars){
       c.inv.copy(c.obj.matrixWorld).invert();
       const open=line.kind==="bus" ? line.doors : line.doors;
@@ -31010,10 +31027,11 @@ const Walk=(()=>{
   }
   function txPose(dt){
     const c=TX.c, g=TX.g; if(!c || !g) return;
-    g.position.set(c.x,c.y,c.z); g.rotation.set(0,0,0); g.rotateY(Math.atan2(c.dx,c.dz)); g.rotateX(-c.pitch||0);
-    g.updateMatrixWorld(true);
+    const M=c.m; g.rotation.order="YXZ";   // v353: 街の車と同じ動き（VehMove）
+    if(M){ g.position.set(M.x,M.y,M.z); g.rotation.set(-M.pitch,M.yaw,0); TX.u.body.rotation.set(-M.pt,0,M.rl); } else { g.position.set(c.x,c.y,c.z); g.rotation.set(-c.pitch||0,Math.atan2(c.dx,c.dz),0); }
+    g.updateMatrixWorld(true); if(g.visible && dt) VehMove.shadow(g.matrixWorld,1.7,4.4,0);
     const cw=c._cw=(c._cw||0)+(bound(((c._yaw===undefined?0:Math.atan2(Math.sin(Math.atan2(c.dx,c.dz)-c._yaw),Math.cos(Math.atan2(c.dx,c.dz)-c._yaw)))/Math.max(dt||1,1e-3))*2.7/Math.max(2,c.v||0),-0.5,0.5)-(c._cw||0))*Math.min(1,(dt||0)*5); c._yaw=Math.atan2(c.dx,c.dz);   // v338: 曲がった分だけ前輪とハンドルを回す
-    if(dt) TX.u.drive(c.v,dt,cw);
+    if(dt) TX.u.drive(c.v,dt,M?M.st:cw);
     if(TX.u.kit){ const v0=TX.v0===undefined?c.v:TX.v0, a=dt?(c.v-v0)/dt:0; TX.v0=c.v; TX.ac=(TX.ac||0)+(a-(TX.ac||0))*Math.min(1,(dt||0)*4);
       TX.odo=(TX.odo||0)+(c.v||0)*(dt||0); const stop=TX.phase==="choose"||TX.phase==="arrive"||(TX.phase==="come"&&TXD.open); TX.u.kit.dome=(TX.u.kit.dome||0)+((stop?1:0)-(TX.u.kit.dome||0))*Math.min(1,(dt||0)*3);   // 乗り降りの間は車内の灯りがつく
       TX.u.update({v:c.v,rpm:850+(c.v||0)*95,gear:"D",park:stop,wheel:cw*15,steer:cw,thr:bound(TX.ac/2,0,1),brk:c.v<0.1?0.4:bound(-TX.ac/3,0,1),odo:TX.odo},dt||0.016); }
@@ -32327,6 +32345,7 @@ function loop(now){
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   GFX.frame(now, !!window.__playReady);
   if(!bootDraw(now)){ requestAnimationFrame(loop); return; }   // v337
+  VehMove.flush();   // v353: 車の下の影
   if(ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
