@@ -1,0 +1,54 @@
+101.7 [log] play launch 6799 ms
+102.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+102.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+102.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+102.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+102.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+103.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+107.3 [log] JW ready 16 patterns 291 spots
+174.3 ready
+184.2 - ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:158)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:262)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:4 
+243.8 En ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:16)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:352)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:46 {"calls":1492,"tris":9075489}
+297.7 Es ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:16)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:353)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:46 {"calls":1511,"tris":9118103}
+365.8 Es2 ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:16)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:349)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:46 {"calls":1536,"tris":9180029}
+422.5 s4 ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:16)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:350)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:46 {"calls":1573,"tris":9233235}
+466.3 s40 ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:16)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:351)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:46 {"calls":1632,"tris":9256017}
+510.3 ev ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:16)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:351)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:46 {"calls":1641,"tris":9270207}
+554.3 w64 ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:38)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:429)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:46 {"calls":1646,"tris":9273646}
+631.4 w4 ERR ReferenceError: Chika is not defined
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:38)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61), <anonymous>:1:425)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=bba46669de:36321:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2Fgshoot.js%3A9%3A913:1:46 {"calls":1647,"tris":9302044}
