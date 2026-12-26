@@ -1754,6 +1754,7 @@ const StaKit = (() => {
   let SKY_BAKE = null; const SKY_LOG = { hit: 0, miss: 0, dump: null };
   function skyKey(j){ let a = 0x811c9dc5 | 0, b = 0x1b873593 | 0; const mix = (u) => { for(let i = 0; i < u.length; i++){ a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b ^ u[i], 0x5bd1e995); a ^= a >>> 15; b = (b << 13) | (b >>> 19); } };
     const w = (f) => new Uint32Array(f.buffer, f.byteOffset, f.length), R = []; for(const r of j.K.roofs) R.push(r.x0, r.x1, r.z0, r.z1, r.y, ...(r.inv ? r.inv.elements : [0]));
+    if(!SKY_LOG.src){ const s = SkyCore.toString(); SKY_LOG.src = Uint32Array.from(s, (_, i) => s.charCodeAt(i)); } mix(SKY_LOG.src);   // 計算の式を変えた時も、古い値を使わない
     mix(w(Float32Array.from(R))); mix(w(j.P)); mix(w(j.N)); return (a >>> 0).toString(36) + "-" + (b >>> 0).toString(36) + "-" + j.n + "-" + (j.sq || 0); }
   // buf: [見出しの長さ(4)] [見出し JSON: {印: 始まりの位置}] [値 0〜255 …]
   function skyBake(buf){ const n = new DataView(buf).getUint32(0, true), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); SKY_BAKE = { ix, v: new Uint8Array(buf, 4 + n) }; }
@@ -16663,7 +16664,7 @@ async function loadAll(){
   S._bufs = bufs; S._ortho = ortho;
   if(OrthoPages.active){ await orthoPrime; buildGroundOV(sc.ground, bufs.ground); groundTick({x:0, y:0, z:0}, false, 0, 99); }
   else buildGround(sc.ground, bufs.ground, ortho);
-  if(sc.drive && bufs.drive){ RoadTint.load(sc.ground); try { AvenueFix.apply(); } catch(e){ console.warn("avenue", e); } }
+  if(sc.drive && bufs.drive){ RoadTint.ready = RoadTint.load(sc.ground); try { AvenueFix.apply(); } catch(e){ console.warn("avenue", e); } }
   if(Clear.ready) await Clear.ready;   // v107
   await roadBits;
   await Lift.ready; try { Lift.build(); } catch(e){ console.warn("lift walls", e); }   // v102
@@ -16683,6 +16684,7 @@ async function loadAll(){
   // 出発地点（岡山駅前）の周りのタイルを先に読む
   $("start-label").textContent="周りの建物を読み込み中…";
   // v29: 最初は出発地点の近く（700m）だけ読み終わるのを待つ。その先は走り出してから順に読む（範囲拡大で数が多い）
+  if(RoadTint.ready) await RoadTint.ready;   // v356: 道の色の地図が届く前に道を作ると、縁に余計な小さい壁が立つ
   await Stream.update(0, 0, true, 700); Stream.dropEarly();
   await _memlog("stream");
   let tj=null;
@@ -16718,7 +16720,8 @@ async function loadAll(){
   S._bufs = null;   // v80: 読み込んだ元のファイル（地面・電線など）への参照を手放す（使う所は自分で持っている）
   await _memlog("bus_loc_free");
   Prefs.restore();
-  await serviceTimesReady; if(busTTReady) await busTTReady; if(skyReady) await skyReady;
+  await serviceTimesReady; if(busTTReady) await busTTReady; if(skyReady) await Promise.race([skyReady, new Promise(r => setTimeout(r, 6000))]);   // 応答が無い時は待たずに、その場で計算する
+ 
   // 徒歩・生活では Walk.start が乗車可能な車両を作る。運転用 AI をここで作成・破棄しない。
   if(!(PAGE === "play" && PMODE === "walk")) Trams.populate(S.key, S.cum[0]+40, S.vehicle);
   if(PMODE !== "walk" && PAGE !== "menu" && JR.ready) Walk.stationLite();   // v243: 岡山駅のホーム（徒歩と同じ形）を運転・ヘリなどでも出す
@@ -16972,7 +16975,8 @@ const Stream = (() => {
     // 近いものから
     const todo = [...want].filter(fk=>!loaded.has(fk) && !loading.has(fk) && S.scene.files[fk])
       .sort((a,b)=>tileDist(a.split("@")[1],x,z)-tileDist(b.split("@")[1],x,z) || (PRI(a)-PRI(b)));
-    const run = async (fk)=>{ const pr = load(fk).catch(e=>console.warn("tile", fk, e)).finally(()=>loading.delete(fk)); loading.set(fk, pr); return pr; };
+    const run = async (fk)=>{ if(loaded.has(fk)) return; if(loading.has(fk)) return loading.get(fk);   // v356: 待っている間に、毎コマの処理が同じタイルを取りに行っていて、二重に作ることがあった
+      const pr = load(fk).catch(e=>console.warn("tile", fk, e)).finally(()=>loading.delete(fk)); loading.set(fk, pr); return pr; };
     if(wait){
       const now_ = waitDist ? todo.filter(fk=>tileDist(fk.split("@")[1],x,z) < waitDist) : todo;   // v29: 近いものだけ待つ（残りは tick で）
       for(let i=0;i<now_.length;i+=3) await Promise.all(now_.slice(i,i+3).map(run)); return; }
@@ -22507,7 +22511,7 @@ function* chunkGen(c, chunks, bufs, atlas, ortho, cutIx){
     if(OPG) OrthoPages.reg(mesh, c.page, "roof");
     mesh.position.set(c.origin[0],c.origin[1],c.origin[2]); mesh.scale.setScalar(c.scale); if(RailEnv.ready) RailEnv.mark(geo);
     mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name=c.layer; mesh.userData.file=c.file;
-    mesh.receiveShadow = true; mesh.castShadow = /^(bldg|veg|frn|bridge|signal|stop|wire)$/.test(c.layer); mesh.okaFog = /^(bldg|road|mark|bridge|frn|cat|veg|stop|track|signal|skirt|cutface|brail|arcade)$/.test(c.layer) && mesh.material.fog === true;
+    mesh.receiveShadow = true; mesh.castShadow = /^(bldg|veg|frn|bridge|signal|stop|wire)$/.test(c.layer); mesh.okaFog = /^(road|mark|frn|cat|stop|track|signal|skirt|cutface|brail|arcade)$/.test(c.layer) && mesh.material.fog === true;
     world.add(mesh);
     if(c.layer==="road") RoadMap.add(c.file, c.mat, c.origin, c.scale, q, c.count);
     yield; if(c.layer==="bldg" && c.mat.startsWith("facade_")) WallDetail.reg(c, q, buf, mesh);
