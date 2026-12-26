@@ -1,0 +1,25 @@
+107.7 [log] play launch 18922 ms
+122.7 ready
+171.9 - ["suv","kei","sedan","bus","taxi","moto","minivan","truck4","busUn","kei2","busOk","truck","keitruck","busCh","van","taxi2"] 
+211.9 - [-137.21946716308594,3.6258678436279297,77.07620239257812] 
+233.8 park_a [-97.39987182617188,3.604464054107666,6.5333051681518555,2] 
+258.8 park_b [-105.3637924194336,3.6911542415618896,20.64188575744629,2] 
+308.1 - [56839,27.3328914642334] 
+311.6 - {"n":181,"x":432.9289746993044,"y":3.450000047683716,"z":-647.111141441866,"v":3.888889327743058,"dx":0.6390522315266867,"dz":-0.7691633411576257,"s":15.105060252297136} [{"calls":858,"tris":2789324},1]
+331.1 tilt_front ERR TypeError: Cannot set properties of undefined (setting 'pt')
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=cfe3dfdcdc:36167:61), <anonymous>:1:40)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=cfe3dfdcdc:36167:61), <anonymous>:1:130)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=cfe3dfdcdc:36167:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2F 
+350.0 tilt_rear ERR TypeError: Cannot set properties of undefined (setting 'pt')
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=cfe3dfdcdc:36167:61), <anonymous>:1:40)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=cfe3dfdcdc:36167:61), <anonymous>:1:132)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=cfe3dfdcdc:36167:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2F 
+371.5 - ["night",true] 
+402.8 night_rain ERR TypeError: Cannot set properties of undefined (setting 'pt')
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=cfe3dfdcdc:36167:61), <anonymous>:1:40)
+    at eval (eval at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=cfe3dfdcdc:36167:61), <anonymous>:1:125)
+    at window.__jev (https://kandodiary-svg.github.io/okayama-sim/okaden.js?v=cfe3dfdcdc:36167:61)
+    at pptr:evaluate;%2Fhome%2Frunner%2Fwork%2Fokayama-sim%2Fokayama-sim%2F 
+431.0 - ["noon",2] 
