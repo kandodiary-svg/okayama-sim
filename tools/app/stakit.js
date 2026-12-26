@@ -80,6 +80,8 @@ const StaKit = (() => {
         .replace("#include <begin_vertex>", "#include <begin_vertex>\n vSky = aSky; kEdge = aEdge; kPos = position; kNrm = normal; kAx = normalize(mat3(modelViewMatrix) * vec3(1., 0., 0.)); kAz = normalize(mat3(modelViewMatrix) * vec3(0., 0., 1.));");
       let extra = "";
       if(f === "floor" || f === "edge") extra = FLOOR; else if(f === "tactile") extra = TACTILE; else if(f === "aged") extra = AGED;
+      if(f === "in0") sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight );", "getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight ); directLight.color = vec3(0.);"));
+      if(f === "in") sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("directionalLightShadow.shadowBias", "directionalLightShadow.shadowBias * .03"));
       sh.fragmentShader = "uniform float uNight; uniform sampler2D kNoise; uniform vec2 uTile; uniform float kBase; varying float vSky; varying float kEdge; varying vec3 kPos; varying vec3 kNrm; varying vec3 kAx; varying vec3 kAz;\n" + sh.fragmentShader
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + extra)
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
@@ -114,6 +116,9 @@ const StaKit = (() => {
     const m = new THREE.MeshStandardMaterial({ map: t, roughness: .5, metalness: 0, emissive: glow ? 0xffffff : 0x000000, emissiveMap: glow ? t : null, emissiveIntensity: glow || 1 });
     patch(m, "label"); if(key) LBL.set(key, m); return m;
   }
+  // 見えなくなった駅の看板の絵を捨てる（pre で始まる名前の物だけ。また近づけば作り直す）
+  function holdLabels(g, pre){ const M = new Set(); g.traverse(o => { if(o.isMesh && o.material && o.material.map) M.add(o.material); }); for(const [k, m] of LBL) if(k.startsWith(pre) && M.has(m)) m.userData.used = (m.userData.used || 0) + 1; }   // 使っている数を数える（「出口」などは隣の駅と共用）
+  function freeLabels(g, pre){ const M = new Set(); g.traverse(o => { if(o.isMesh && o.material && o.material.map) M.add(o.material); }); for(const [k, m] of LBL) if(k.startsWith(pre) && M.has(m)){ if(--m.userData.used > 0) continue; m.map.dispose(); m.dispose(); LBL.delete(k); } }
   // 既にある絵（CanvasTexture）を使う板の材質
   const TM = new Map();
   function texMat(t, glow = 0){ const k = t.uuid + "/" + glow; if(TM.has(k)) return TM.get(k); t.encoding = THREE.LinearEncoding; t.needsUpdate = true;
@@ -320,9 +325,10 @@ const StaKit = (() => {
         if(pcs.length !== 1 || pcs[0][0] > Math.min(a0, a1) + 1e-6 || pcs[0][1] < Math.max(b0, b1) - 1e-6){ for(const [p, q] of pcs){ const pa = Math.max(p, Math.min(a0, a1)), qb = Math.min(q, Math.max(b0, b1)); if(qb - pa > 0.01) K.quad(F, m, [pa, yy, z0], [pa, yy, z1], [qb, yy, z1], [qb, yy, z0]); } continue; }
         K.quad(F, m, [a0, yy, z0], [a1, yy, z1], [b1, yy, z1], [b0, yy, z0]);
         if(h > 0){ K.quad(F, m, [a0, y, z0], [a1, y, z1], [a1, yy, z1], [a0, yy, z0]); K.quad(F, m, [b1, y, z1], [b0, y, z0], [b0, yy, z0], [b1, yy, z1]); } }
+      if(o.under){ const p = o.trackA ? 0.3 : 0, q = o.trackB ? 0.3 : 0; for(const [e0, e1] of cut((z0 + z1) / 2, -1e9, 1e9)){ const L = (v, z) => Math.max(e0, Math.min(e1, v)), a0 = L(A(z0) + p), a1 = L(A(z1) + p), b0 = L(B(z0) - q), b1 = L(B(z1) - q); if(b0 - a0 > 0.01 || b1 - a1 > 0.01) K.quad(F, c.concrete, [a0, yb, z0], [b0, yb, z0], [b1, yb, z1], [a1, yb, z1]); } }   // 床の裏（高架のホームは下から見ると透けていた）
       for(const [t, f, s] of [[o.trackA, A, 1], [o.trackB, B, -1]]){ const x0 = f(z0), x1 = f(z1);
         // 側面（外向き）。線路側は縁が 0.3m 張り出し、その下は引っ込んだ壁（退避の空間）
-        const face = (xa, xb, ya, yb2, m) => s > 0 ? K.quad(F, m, [xb, ya, z1], [xa, ya, z0], [xa, yb2, z0], [xb, yb2, z1]) : K.quad(F, m, [xa, ya, z0], [xb, ya, z1], [xb, yb2, z1], [xa, yb2, z0]);
+        const face = (xa, xb, ya, yb2, m) => s < 0 ? K.quad(F, m, [xb, ya, z1], [xa, ya, z0], [xa, yb2, z0], [xb, yb2, z1]) : K.quad(F, m, [xa, ya, z0], [xb, ya, z1], [xb, yb2, z1], [xa, yb2, z0]);
         if(t){ face(x0, x1, y - 0.2, y, c.edge); const r0 = x0 + s * 0.3, r1 = x1 + s * 0.3; face(r0, r1, yb, y - 0.2, c.concrete);
           if(s > 0) K.quad(F, c.concrete, [x0, y - 0.2, z0], [x1, y - 0.2, z1], [r1, y - 0.2, z1], [r0, y - 0.2, z0]); else K.quad(F, c.concrete, [x1, y - 0.2, z1], [x0, y - 0.2, z0], [r0, y - 0.2, z0], [r1, y - 0.2, z1]);
           const w0 = x0 + s * 0.4, w1 = x1 + s * 0.4, v0 = x0 + s * 0.5, v1 = x1 + s * 0.5;   // 白線
@@ -369,9 +375,9 @@ const StaKit = (() => {
         K.box(F, c.web, mid, ym - 0.17, z, L, 0.34, 0.035, 0, 0, -ang);   // 梁の腹
         for(const hh of [0, -0.34]) K.box(F, c.cream, mid, ym + hh, z, L, 0.035, 0.17, 0, 0, -ang);   // フランジ
         for(let k = 0; k < 5; k++){ const ww = 0.3 + (L - 0.4) * k / 4, x = xr + s * ww; K.box(F, c.web, x, yR(x, xr) - 0.17, z, 0.025, 0.3, 0.15); }
-        const yb2 = yR(xc + s * 0.62, xr) - 0.5;
-        K.box(F, c.web, xc + s * 0.62, yb2, z, 1.3, 0.085, 0.03, 0, 0, s * 0.45);   // 方杖
-        K.box(F, c.cream, xc + s * 0.62, yb2 - 0.025, z, 1.3, 0.018, 0.09, 0, 0, s * 0.45); }
+        const bl = Math.min(1.3, ((xr - xc) * s + h) / 0.9), bo = 0.035 + 0.45 * bl; if(bl < 0.35) continue; const yb2 = yR(xc + s * bo, xr) - 0.5;   // 細いホームで、方杖が車体の上まで出ていた
+        K.box(F, c.web, xc + s * bo, yb2, z, bl, 0.085, 0.03, 0, 0, s * 0.45);   // 方杖
+        K.box(F, c.cream, xc + s * bo, yb2 - 0.025, z, bl, 0.018, 0.09, 0, 0, s * 0.45); }
       K.box(F, c.web, xc, y + 0.06, z, 0.62, 0.12, 0.6); K.box(F, c.oxide, xc, y + 0.14, z, 0.5, 0.05, 0.5);
       for(const a of [-1, 1]) for(const b of [-1, 1]) K.rod(F, c.iron, xc + a * 0.2, y + 0.12, z + b * 0.2, xc + a * 0.2, y + 0.2, z + b * 0.2, 0.024, 6);
       const yTopC = yR(xc, xr) - 0.1; K.box(F, c.cream, xc, y + (yTopC - y) / 2, z, 0.3, yTopC - y, 0.3);   // 柱
@@ -659,22 +665,22 @@ const StaKit = (() => {
     const J = window.__JR, scene = window.__scene; if(!J || !J.ready || !scene) return; const lines = J.lines || []; if(!lines.length){ if(++TRK.tries > 40) TRK.init = true; return; }
     TRK.init = true; if(lite() || /[?&]trackkit=0/.test(location.search)) return;
     const DI = typeof dataIn === "function" ? dataIn : null;   // v356: このファイルからは見えない（いつも null）。以前は区間ごとに例外を投げて捕まえていて、それだけで1秒かかっていた
-    const S = TRK.S, tiles = new Map(), put = (k, L, i) => { let t = tiles.get(k); if(!t) tiles.set(k, t = []); t.push([L, i]); };
+    const S = TRK.S, tiles = new Map(), put = (k, L, i, pr) => { let t = tiles.get(k); if(!t) tiles.set(k, t = []); t.push([L, i, pr]); };
     for(const L of lines){ if(!L.p || L.n < 2) continue;
       if(!L.s){ L.s = new Float64Array(L.n); for(let i = 1; i < L.n; i++) L.s[i] = L.s[i - 1] + Math.hypot(L.p[3 * i] - L.p[3 * i - 3], L.p[3 * i + 2] - L.p[3 * i - 1]); }
       for(let i = 0; i < L.n - 1; i++){
         const ax = L.p[3 * i], az = L.p[3 * i + 2], bx = L.p[3 * i + 3], bz = L.p[3 * i + 5];
         if(DI && !(DI(ax, az, 2) && DI(bx, bz, 2))) continue;
-        if(L.xg && (L.xg[i] || L.xg[i + 1])) continue;
+        let part = null; if(L.xg && (L.xg[i] || L.xg[i + 1])){ if(!L.xf) continue; part = [[0, 1]]; for(const r of L.xf){ const a = r[0] - i, b = r[1] - i; if(b <= 0 || a >= 1) continue; part = part.flatMap(([u, v]) => b <= u || a >= v ? [[u, v]] : [[u, a], [b, v]].filter(q => q[1] - q[0] > 0.02)); } if(!part.length) continue; }   // 踏切板の外の分だけ作る
         if(L.tun && L.tun[i] && L.tun[i + 1] && L.hs) continue;
         if(L.stn && L.stn[i] && L.stn[i + 1]) continue;
         // v356: 升の番号は数で持つ（線路の点 14 万か所ごとに文字列と Set を作っていて、始める前に約 1 秒かかっていた）。入れる順番は同じ
         const k0 = (Math.floor(ax / S) + 32768) * 65536 + Math.floor(az / S) + 32768, k1 = (Math.floor(bx / S) + 32768) * 65536 + Math.floor(bz / S) + 32768;
-        put(k0, L, i); if(k1 !== k0) put(k1, L, i); } }
+        for(const pr of part || [null]){ put(k0, L, i, pr); if(k1 !== k0) put(k1, L, i, pr); } } }
     for(const [key, segs] of tiles){ const tx = Math.floor(key / 65536) - 32768, tz = key % 65536 - 32768, rect = [tx * S, tz * S, tx * S + S, tz * S + S];
       lazy({ x: rect[0] + S / 2, z: rect[1] + S / 2, near: TRK.near, far: TRK.far, track: true, rect,
         build(K){ for(const { obj, r } of ROOFS){ obj.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert(); K.roofs.push(Object.assign({}, r, { inv: r.inv ? r.inv.clone().multiply(inv) : inv })); }
-          for(const [L, i] of segs){ const p = L.p, ct = clipT(p[3 * i], p[3 * i + 2], p[3 * i + 3], p[3 * i + 5], rect); if(ct) trackSeg(K, L, i, ct[0], ct[1], L.s[i]); } },
+          for(const [L, i, pr] of segs){ const p = L.p, ct = clipT(p[3 * i], p[3 * i + 2], p[3 * i + 3], p[3 * i + 5], rect); if(ct && pr){ ct[0] = Math.max(ct[0], pr[0]); ct[1] = Math.min(ct[1], pr[1]); } if(ct && ct[1] - ct[0] > 1e-3) trackSeg(K, L, i, ct[0], ct[1], L.s[i]); } },
         opt: { name: "stakitTrack", skyQ: 1 } }, scene); }
     console.log("trackkit tiles", tiles.size);
   }
@@ -691,6 +697,6 @@ const StaKit = (() => {
         if(it.track){ builtT++; cut = true; } else built++; }
       else if(it.mesh && d > far){ it.parent.remove(it.mesh); it.mesh.traverse(o => { if(o.geometry) o.geometry.dispose(); }); it.mesh = null; if(it.track) cut = true; } }
     if(cut) cutRefresh(); }
-  return { lazy, tick, LAZY, Kit, deferSky, skyStep, skyAway, SW, skyBake, skyLog: SKY_LOG, get skyPending(){ return SKY_JOBS.length; }, trackSeg, trkCols, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
+  return { lazy, tick, LAZY, Kit, deferSky, skyStep, skyAway, SW, skyBake, skyLog: SKY_LOG, get skyPending(){ return SKY_JOBS.length; }, trackSeg, trkCols, holdLabels, freeLabels, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
 })();
 window.__StaKit = StaKit;
