@@ -23955,10 +23955,12 @@ const JR = (() => {
       g.strokeStyle = "#7b8086"; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
     });
   }
+  function boxOf(xy){ const b=[1e9,-1e9,1e9,-1e9]; for(const q of xy){ if(q[0]<b[0]) b[0]=q[0]; if(q[0]>b[1]) b[1]=q[0]; if(q[1]<b[2]) b[2]=q[1]; if(q[1]>b[3]) b[3]=q[1]; } return b; }
   function platformAt(x,z,station){
     let best=null;
     for(const p of D?.platforms||[]){
       if(station && p.st!==station) continue;
+      const b4=p._b4||(p._b4=boxOf(p.xy)); if(x<b4[0]||x>b4[1]||z<b4[2]||z>b4[3]) continue;   // v392: 囲む四角の外なら、辺を 1 本ずつ見るまでもない
       let inside=false;
       for(let i=0,j=p.xy.length-1;i<p.xy.length;j=i++){
         const a=p.xy[i],b=p.xy[j];

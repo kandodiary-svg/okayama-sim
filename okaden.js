@@ -10331,8 +10331,8 @@ const WalkNav = (() => {
   function run(name, g, cb, ur){ for(let i = Q.length - 1; i >= 0; i--) if(Q[i].name === name) Q.splice(i, 1); if(curQ && curQ.name === name) curQ = null; const q = { name, g, cb, ur:!!ur }; if(ur) Q.unshift(q); else Q.push(q); }
   const cancel = (name) => { for(let i = Q.length - 1; i >= 0; i--) if(Q[i].name === name) Q.splice(i, 1); if(curQ && curQ.name === name) curQ = null; };
   function pump(){ if(!curQ || Q.length && Q[0].ur && !curQ.ur){ if(!Q.length && !curQ) return; if(curQ) Q.splice(1, 0, curQ); curQ = Q.shift(); if(!curQ) return; }
-    // 急ぎの計算は 1 コマの 1/3 まで（遅い PC で待たせすぎない）、下ごしらえは 1/12 まで
-    const ms = curQ.ur ? (ui && ui.open || curQ.name === "go" || Q.some(q => q.name === "go") ? bound(frameMs * 0.6, 12, 120) : bound(frameMs * 0.33, 8, 36)) : bound(frameMs * 0.08, 2, 7), t = performance.now();
+    // 急ぎの計算は 1 コマの 1/3 まで（遅い PC で待たせすぎない）、下ごしらえは 1/20 まで（v392: 1/12 から。始まってすぐの重い時間に重なっていた）
+    const ms = curQ.ur ? (ui && ui.open || curQ.name === "go" || Q.some(q => q.name === "go") ? bound(frameMs * 0.6, 12, 120) : bound(frameMs * 0.33, 8, 36)) : bound(frameMs * 0.05, 1.5, 4), t = performance.now();
     while(performance.now() - t < ms){ let r; try { r = curQ.g.next(); } catch(e){ console.warn("walknav " + curQ.name, e); r = { done:true, value:{ err:"計算できませんでした。" } }; }
       if(r.done){ const q = curQ; curQ = null; try { q.cb && q.cb(r.value); } catch(e){ console.warn("walknav cb", e); } return; } if(r.value === true) return; } }   // true = 読み込み待ち
 
@@ -37401,10 +37401,12 @@ const JR = (() => {
       g.strokeStyle = "#7b8086"; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
     });
   }
+  function boxOf(xy){ const b=[1e9,-1e9,1e9,-1e9]; for(const q of xy){ if(q[0]<b[0]) b[0]=q[0]; if(q[0]>b[1]) b[1]=q[0]; if(q[1]<b[2]) b[2]=q[1]; if(q[1]>b[3]) b[3]=q[1]; } return b; }
   function platformAt(x,z,station){
     let best=null;
     for(const p of D?.platforms||[]){
       if(station && p.st!==station) continue;
+      const b4=p._b4||(p._b4=boxOf(p.xy)); if(x<b4[0]||x>b4[1]||z<b4[2]||z>b4[3]) continue;   // v392: 囲む四角の外なら、辺を 1 本ずつ見るまでもない
       let inside=false;
       for(let i=0,j=p.xy.length-1;i<p.xy.length;j=i++){
         const a=p.xy[i],b=p.xy[j];
