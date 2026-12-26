@@ -7800,7 +7800,7 @@ function WalkFree(H){
   function bodyDepth(x,z,y,ex=0){ let best=0; for(const l of lines()){ if(!alive(l)||trainDist(l,x,z)>45) continue; for(const c of l.cars){ const d=carDepth(c,x,z,y,ex); if(d>best) best=d; } } return best; }
   const obsDepth=(x,z,y,rad=PAD)=>Obs.deep(x,z,rad,H.own,skipObs,y);
   // 重なっている所から外へ出る動きか（深くならない）
-  const easing=(x,z)=>{ const a=bodyDepth(W.x,W.z,W.y); return a>0 && bodyDepth(x,z,W.y)<=a+1e-6; };
+  const easing=(x,z)=>{ if(W.onStep) return false; const a=bodyDepth(W.x,W.z,W.y); return a>0 && bodyDepth(x,z,W.y)<=a+1e-6; };
   const obsStops=(x,z,y)=>{ const d=obsDepth(x,z,y); return d>0 && !(d<=obsDepth(W.x,W.z,W.y)+1e-6); };
 
   /* ---- 押し出し ---- */
@@ -7880,8 +7880,8 @@ function WalkFree(H){
   function* rescueG(why){ if(why==="walk"&&(yield* leaveG())) return null; return (yield* byWalk())||(yield* byTrail())||(H.wide()?null:yield* byRing()); }
   function out(why){ const s0=keep(), own=st.near; st.near=nearLines(18); let q=null; try{ q=drain(rescueG(why)); }finally{ back(s0); st.near=own; st.noVeh=false; } return q?put(q,why):false; }   // 一度に全部（試しで使う）
   // ふだんは 1 コマ 6 ミリ秒（コマの遅い端末では、その 2 割ほど）までに分けて探し、画面を止めない
-  function begin(why){ if(!st.job) st.job={g:null,why,x:W.x,z:W.z,near:null,s:null,t:0}; }
-  function work(dt){ const J=st.job; if(!J) return; J.t+=dt; if(W.car||J.t>12||J.why==="walk"&&Math.hypot(W.x-J.x,W.z-J.z)>0.5||J.why==="body"&&pinDepth()<=0.03){ st.job=null; return; }
+  function begin(why){ if(!st.job) st.job={g:null,why,x:W.x,y:W.y,z:W.z,near:null,s:null,t:0}; }
+  function work(dt){ const J=st.job; if(!J) return; J.t+=dt; if(W.car||J.t>12||J.why==="walk"&&(Math.hypot(W.x-J.x,W.z-J.z)>0.5||Math.abs(W.y-J.y)>0.6)||J.why==="body"&&pinDepth()<=0.03){ st.job=null; return; }
     const s0=keep(), own=st.near; if(!J.g){ J.near=nearLines(18); J.g=rescueG(J.why); } else back(J.s); st.near=J.near; const ms=Math.max(6,Math.min(40,dt*200)); let r, t0=performance.now(); try{ do r=J.g.next(); while(!r.done&&performance.now()-t0<ms); }finally{ J.s=keep(); back(s0); st.near=own; st.noVeh=false; }
     if(!r.done) return; st.job=null; const q=r.value; if(q&&okSpot(q.x,q.z,q.y)) put(q,J.why); else st.cool=1.5; }
   function put(q,why){ const f={x:W.x,y:W.y,z:W.z}; W.x=q.x; W.y=q.y; W.z=q.z; W.vx=W.vz=0; W.onStep=false; st.anchor=null; st.t=0; st.cool=1; st.sq=0; if(Math.hypot(q.x-f.x,q.z-f.z)>2.5) W.camY=NaN; st.stat.out++; st.last={why,from:f,to:{x:q.x,y:q.y,z:q.z}};
@@ -41551,18 +41551,20 @@ const Walk=(()=>{
     for(const b of c.blocks) if(lx>b.x0-r && lx<b.x1+r && lz>b.z0-r && lz<b.z1+r) return true;
     return false;
   }
+  // 側の壁の中か（開いた扉の幅の中は違う）
+  function sideOut(c,lx,lz){ if(Math.abs(lx)<=c.wx-R_IN) return false; const d=inDoor(c,lx,lz,0.12); return !d || doorOpen(c,d)<0.7 || Math.abs(lz-d.z)>d.w/2-R_IN; }
+  // 車端の壁に入っている深さ（m）。隣の車両への通路（幅 0.84m）の中は 0
+  function endOut(c,lx,lz){ const g=Math.abs(lx)-0.42; return Math.max(0, Math.min(c.zMin+R_IN-lz, c.gangMin?g:9), Math.min(lz-c.zMax+R_IN, c.gangMax?g:9)); }
   // 車内での 1 歩: 戻り値 "ok" | "exit"（扉から外へ） | "gang"（隣の車へ） | false
   function stepInside(c,lx,lz){
     const r=R_IN, d=inDoor(c,lx,lz,0.12), lim=c.wx-r;
-    const here=W.car===c;   // すでに扉の敷居・壁ぎわ・物の中に居る時は、内側へ戻る（浅くなる）動きを止めない
-    if(Math.abs(lx)>lim && !(here && Math.abs(lx)<Math.abs(W.lx)-1e-9 && (!d || doorOpen(c,d)<0.7 || Math.abs(lz-d.z)>d.w/2-r))){
-      if(!d || doorOpen(c,d)<0.7) return false;
-      if(Math.abs(lz-d.z)>d.w/2-r) return false;
+    // すでに扉の敷居（閉まった扉）・壁ぎわ・物の中に居る時だけ、浅くなる（出る）動きを通す。深くなる動きと、壁の外からの出入りは今までどおり止める
+    const here=W.car===c, gangOk=Math.abs(lx)<0.42;
+    if(Math.abs(lx)>lim && !(here && Math.abs(lx)<Math.abs(W.lx)-1e-9 && sideOut(c,W.lx,W.lz))){
+      if(sideOut(c,lx,lz)) return false;
       if(Math.abs(lx)>c.hw+0.12) return "exit";
     }
-    const gangOk=Math.abs(lx)<0.42;
-    if(lz<c.zMin+r){ if(!(c.gangMin && gangOk)){ if(!(here && lz>W.lz)) return false; } else if(lz<c.zMin-c.gangExt) return "gang"; }
-    if(lz>c.zMax-r){ if(!(c.gangMax && gangOk)){ if(!(here && lz<W.lz)) return false; } else if(lz>c.zMax+c.gangExt) return "gang"; }
+    if(lz<c.zMin+r || lz>c.zMax-r){ const o=endOut(c,lx,lz); if(o>0 && !(here && o<=endOut(c,W.lx,W.lz)+1e-9)) return false; if(gangOk && (c.gangMin && lz<c.zMin-c.gangExt || c.gangMax && lz>c.zMax+c.gangExt)) return "gang"; }
     if(blockedIn(c,lx,lz) && !(here && Free.blockDepth(c,lx,lz)<=Free.blockDepth(c,W.lx,W.lz)+1e-9)) return false;
     return "ok";
   }
