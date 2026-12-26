@@ -938,12 +938,25 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     const lo = [9, 9]; for(const g of Object.values(B.g)){ const P = g.p, W = g.w; for(let t = 0; t < W.length; t += 3){ if(W[t]) continue; const o = t * 3;
       for(let s = 0; s < 2; s++){ const zz = w.z + (s ? -1 : 1) * (R + 0.03); for(let i = 0; i < 3; i++){ const a = o + i * 3, b = o + (i + 1) % 3 * 3, da = P[a + 2] - zz, db = P[b + 2] - zz; if((da > 0) === (db > 0)) continue; const f = da / (da - db); if(w.sg * (P[a] + (P[b] - P[a]) * f) > w.xb - 0.16) lo[s] = Math.min(lo[s], P[a + 1] + (P[b + 1] - P[a + 1]) * f); } } } }
     const v = lo.filter((q) => q < 9); return v.length ? Math.max(...v) : (w.sill === undefined ? 0.2 : w.sill); }
+  // アーチの切り口の点 [y, z]（正 N 角形の角と、辺の真ん中。下は yLow まで）
+  function rimPts(N, Rk, cy, cz, yLow){
+    const V = [], O = []; for(let i = 0; i <= N; i++){ const a = -Math.PI / 2 + i * 2 * Math.PI / N; V.push([cy + Math.sin(a) * Rk, cz + Math.cos(a) * Rk]); }
+    for(let i = 0; i < N; i++) for(const f of [0, 0.5]) O.push([V[i][0] + (V[i + 1][0] - V[i][0]) * f, V[i][1] + (V[i + 1][1] - V[i][1]) * f]); O.push(V[N]);
+    const out = []; for(let i = 0; i + 1 < O.length; i++){ const a = O[i], b = O[i + 1], ia = a[0] >= yLow, ib = b[0] >= yLow; if(ia !== ib){ const f = (yLow - a[0]) / (b[0] - a[0]), c = [yLow, a[1] + (b[1] - a[1]) * f]; if(ia){ out.push(a, c); } else out.push(c); } else if(ia) out.push(a); }
+    return out; }
+  // (y, z) での車体の側面の一番外の位置（無ければ null）
+  function skinAt(B, w, y, z){
+    let m = null; for(const g of Object.values(B.g)){ const P = g.p, W = g.w; for(let t = 0; t < W.length; t += 3){ if(W[t]) continue; const o = t * 3, ay = P[o + 1] - y, az = P[o + 2] - z, by = P[o + 4] - y, bz = P[o + 5] - z, cy = P[o + 7] - y, cz = P[o + 8] - z;
+      const u = by * cz - bz * cy, v = cy * az - cz * ay, k = ay * bz - az * by, d = u + v + k; if(Math.abs(d) < 1e-9 || Math.min(u / d, v / d, k / d) < -1e-4) continue; const x = w.sg * (P[o] * u + P[o + 3] * v + P[o + 6] * k) / d; if(x > w.xb - 0.25 && x < w.xb + 0.06 && (m === null || x > m)) m = x; } }
+    return m; }
   function cutArches(B, q){
     const N = q >= 2 ? 24 : 16, zf = Math.max(...B.wheels.map((w) => w.z));
     for(const w of B.wheels){ if(!w.cut) continue;
       const front = Math.abs(w.z - zf) < 1e-6, R = w.r + ARCH, xo = w.xb - INSET, dep = front ? Math.min(w.xb - 0.12, INSET + w.tw * 0.95 + w.r * 0.56) : INSET + w.tw * (w.dual ? 2.15 : 1.12), xi = w.xb - dep, sg = w.sg, cy = w.r;
       // 切り取る形 = 正 N 角形の筒と、内側の壁 x > xi の重なり。面ごとに [nx, ny, nz, d]（n·p < d が内側）
       const Rk = R / Math.cos(Math.PI / N), PL = [[-sg, 0, 0, -xi]]; for(let i = 0; i < N; i++){ const a = (i + 0.5) * 2 * Math.PI / N, c = Math.cos(a), n = Math.sin(a); PL.push([0, n, c, R + n * cy + c * w.z]); }
+      // 内側の壁の外のふちを、車体の切り口にぴったり合わせる（すき間があると、斜めから見た時に車の向こう側が見える）。切る形と同じ角の点で、切る前の車体の側面の位置を測る
+      const yLow = Math.max(0.12, Math.min(cy + 0.12, sillAt(B, w, R) + 0.012)), E = rimPts(N, Rk, cy, w.z, yLow).map((p) => [p[0], p[1], skinAt(B, w, p[0], p[1])]);
       for(const [k, g] of Object.entries(B.g)){ const P = g.p, M = g.n, W = g.w, nT = W.length / 3; let out = null, last = 0;
         const flush = (t) => { if(!out) out = { p: [], n: [], w: [] }; for(let i = last * 9; i < t * 9; i++){ out.p.push(P[i]); out.n.push(M[i]); } for(let i = last * 3; i < t * 3; i++) out.w.push(W[i]); };
         for(let t = 0; t < nT; t++){ if(W[t * 3]) continue; const o = t * 9;
@@ -957,10 +970,9 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
           for(const Q of keep) for(let i = 1; i + 1 < Q.length; i++) for(const v of [Q[0], Q[i], Q[i + 1]]){ out.p.push(v[0], v[1], v[2]); out.n.push(v[3], v[4], v[5]); out.w.push(0); } }
         if(out){ flush(nT); g.p = out.p; g.n = out.n; g.w = out.w; } }
       // 内側の壁: 筒の内側（車輪の方を向く面）と、奥の円
-      const yLow = Math.max(0.12, Math.min(cy + 0.12, sillAt(B, w, R) + 0.012)), a0 = Math.asin(Math.max(-0.95, Math.min(0.7, (yLow - cy) / R))), a1 = Math.PI - a0, xe = sg * (w.xb + (w.lip === undefined ? -0.012 : w.lip)), xn = sg * xi, V3P = (a, x) => [x, cy + Math.sin(a) * R, w.z + Math.cos(a) * R];
-      const m = q >= 2 ? 18 : 10; for(let i = 0; i < m; i++){ const p = a0 + (a1 - a0) * i / m, r2 = a0 + (a1 - a0) * (i + 1) / m, am = (p + r2) / 2;
-        B.quadN("under", V3P(p, xe), V3P(p, xn), V3P(r2, xn), V3P(r2, xe), [0, -Math.sin(am), -Math.cos(am)]);
-        const c = [xn, yLow, w.z], A = V3P(p, xn), C = V3P(r2, xn); B.quadN("under", c, A, C, c, [sg, 0, 0]); } }
+      const xf = w.xb + (w.lip === undefined ? -0.012 : w.lip), xn = sg * xi; for(let i = 0; i + 1 < E.length; i++){ const [y0, z0, s0] = E[i], [y1, z1, s1] = E[i + 1], my = (y0 + y1) / 2 - cy, mz = (z0 + z1) / 2 - w.z, l = Math.hypot(my, mz), x0 = sg * ((s0 === null ? (s1 === null ? xf : s1) : s0) + 0.003), x1 = sg * ((s1 === null ? (s0 === null ? xf : s0) : s1) + 0.003);
+        B.quadN("under", [x0, y0, z0], [xn, y0, z0], [xn, y1, z1], [x1, y1, z1], [0, -my / l, -mz / l]);
+        const c = [xn, yLow, w.z]; B.quadN("under", c, [xn, y0, z0], [xn, y1, z1], c, [sg, 0, 0]); } }
   }
   function addWheels(B, S, P, q){
     const W = S.wheels, axles = [W.zf, W.zr, W.zr2].filter((v) => typeof v === "number");
