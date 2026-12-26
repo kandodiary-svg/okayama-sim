@@ -181,6 +181,19 @@ const BusKit = (() => {
     for (let i = 0; i < zs.length - 1; i++) { const z0 = zs[i], z1 = zs[i + 1], zm = (z0 + z1) / 2; if (z1 - z0 < 0.004) continue; let y = yA;
       for (const [a, b] of open.filter((o) => o.z0 <= zm && o.z1 >= zm).map((o) => [Math.max(yA, o.y0), Math.min(yB, o.y1)]).filter((a) => a[1] > a[0]).sort((a, b) => a[0] - b[0])) { if (a > y) B.box(k, thick, a - y, z1 - z0, s * x, (y + a) / 2, zm); y = Math.max(y, b); }
       if (yB > y) B.box(k, thick, yB - y, z1 - z0, s * x, (y + yB) / 2, zm); } }
+  // v361: 車輪のアーチの中（車体の側面から内へ 0.6m）に張り出した壁・床・タイヤの箱の外側を切り取る。外から見ると、車輪を白い壁や床が横切っていた（車内からは箱の中なので見えない）
+  function carve(B) {
+    const X0 = 0.64, HZ = 0.60, Y1 = WH - 0.03;
+    for (const [k, g] of B.M) { if (!/^(wall|wallLow|floor|riser|nose|wheelbox|hump)$/.test(k)) continue; const P = [], N = [], U = [], q = g.P, nT = q.length / 9; let hit = false;
+      for (let t = 0; t < nT; t++) { const o = t * 9; let polys = [[0, 1, 2].map((i) => [q[o + i * 3], q[o + i * 3 + 1], q[o + i * 3 + 2], g.N[o + i * 3], g.N[o + i * 3 + 1], g.N[o + i * 3 + 2], g.U[t * 6 + i * 2], g.U[t * 6 + i * 2 + 1]])];
+        for (const zc of [2.55, -2.75]) for (const s of [1, -1]) { const PL = [[-s, 0, 0, -X0], [0, 1, 0, Y1], [0, 0, 1, zc + HZ], [0, 0, -1, HZ - zc]], out = [];
+          for (const poly0 of polys) { if (PL.some((p) => poly0.every((v) => p[0] * v[0] + p[1] * v[1] + p[2] * v[2] >= p[3] - 1e-6))) { out.push(poly0); continue; } let poly = poly0; hit = true;
+            for (const p of PL) { const D = poly.map((v) => p[0] * v[0] + p[1] * v[1] + p[2] * v[2] - p[3]), A = [], C = [];
+              for (let i = 0; i < poly.length; i++) { const j = (i + 1) % poly.length, a = poly[i], b = poly[j]; (D[i] > 0 ? A : C).push(a); if ((D[i] > 0) !== (D[j] > 0)) { const f = D[i] / (D[i] - D[j]), m = a.map((v, z) => v + (b[z] - v) * f); A.push(m); C.push(m); } }
+              if (A.length > 2) out.push(A); poly = C; if (poly.length < 3) break; } }
+          polys = out; }
+        for (const Q of polys) for (let i = 1; i + 1 < Q.length; i++) for (const v of [Q[0], Q[i], Q[i + 1]]) { P.push(v[0], v[1], v[2]); N.push(v[3], v[4], v[5]); U.push(v[6], v[7]); } }
+      if (hit) { g.P = P; g.N = N; g.U = U; } } }
   const CACHE = {};
   function build(op) {
     op = opOf(op); if (CACHE[op]) return CACHE[op];
@@ -309,6 +322,7 @@ const BusKit = (() => {
       for (const [x, z] of [[xi, 0.47], [xi, -0.76], [0.66, 3.52], [-xi, 1.24], [0.40, -2.0], [-0.40, -2.0], [0.40, -3.56], [-0.40, -3.56]]) X.cyl("poleO", 0.0155, C - fl(x, z), x, (C + fl(x, z)) / 2, z, 0, 0, 0, 5);
       q("panel", -wx - DRV.x1 > 0 ? 0.9 : wx + DRV.x1, 1.0, 0.03, (-wx + DRV.x1) / 2, 0.95, DRV.partZ); q("dash", wx + DRV.x1, 0.55, 0.45, (-wx + DRV.x1) / 2, 0.98, 4.88); q("wall", wx * 2, 0.86, 0.05, 0, 0.79, 5.08); q("wall", wx * 2, 0.34, 0.10, 0, 2.68, 5.02); q("wheelbox", wx + DRV.x1, DRV.plat - 0.34, 1.6, (-wx + DRV.x1) / 2, (DRV.plat + 0.34) / 2, 4.25);
       q("moqDrv", 0.5, 0.1, 0.46, DRV.x, DRV.plat + DRV.seat - 0.05, DRV.z); q("moqDrv", 0.5, 0.7, 0.1, DRV.x, DRV.plat + DRV.seat + 0.33, DRV.z - 0.27); q("fareB", 0.30, 1.0, 0.36, 0, F + 0.5, 4.2); X.put("black", new THREE.TorusGeometry(DRV.R, 0.014, 5, 16), wheelM()); }
+    carve(B); carve(X);
     return CACHE[op] = { near: B.M, far: X.M, straps };
   }
   const fl0 = (B, x, f, z) => { B.cyl("joint", 0.030, 0.020, x, f + 0.010, z, 0, 0, 0, 16, 0.036); };
