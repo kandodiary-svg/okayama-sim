@@ -64,7 +64,7 @@ const TramWire = (() => {
   function supports(world, laneDist){ const T = new Map(); DONE.clear();
     for(const S of SUP){ let bad = false; try { bad = S.p.some(p => laneDist && laneDist(p[0], p[1], p[2]+0.5, 2) < 1.2); } catch(e){} if(bad){ stat.lane++; stat.list.push([S.p[0][0], S.p[0][1]]); continue; } stat.on++; const k = Math.floor(S.w[0][0]/400)+","+Math.floor(S.w[0][1]/400); let B = T.get(k); if(!B) T.set(k, B = Buf()); try { support(B, S); } catch(e){ console.warn("tramwire", S.p[0], e); } }
     const m = mat({ mat: "color", layer: "cat" }), G = new THREE.Group(); G.name = "tramwire";
-    for(const B of T.values()){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(B.P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(B.N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(B.C, 3)); const o = new THREE.Mesh(g, m); o.name = "tramwire"; o.receiveShadow = true; o.matrixAutoUpdate = false; G.add(o); }
+    for(const B of T.values()){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(B.P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(B.N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(B.C, 3)); const o = new THREE.Mesh(g, m); o.name = "tramwire"; o.okaFog = m.fog === true; o.receiveShadow = true; o.matrixAutoUpdate = false; G.add(o); }
     world.add(G); if(stat.lane) console.warn("tramwire: 車線にかかる柱", stat.lane, stat.list.slice(0, 8)); return G; }
   return { OFF, ADD, SUP, relines, setEnd: e => { D.end = e; }, H, lines, wires, supports, support, Buf, stat };
 })();
