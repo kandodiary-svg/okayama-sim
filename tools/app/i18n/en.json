@@ -3695,6 +3695,16 @@
 "次で降ります": "Get off at the next stop",
 "まもなく発車": "Departing soon",
 "バスが来ています": "Your bus is here",
+"バスが着きました": "The bus has arrived",
+"電車が着きました": "The train has arrived",
+"まもなく来ます": "Arriving soon",
+"向かっています": "On its way",
+"予定の時刻です": "Due now",
+"扉が開くのを待ってください": "Please wait for the doors to open",
+"扉が閉まります": "The doors are closing",
+"バスはまだ近くに来ていません": "The bus is not nearby yet",
+"電車はまだ近くに来ていません": "The tram is not nearby yet",
+"予定のバスが来ないので、次の行き方に変えます。": "The scheduled bus is not coming, so I am switching to the next route.",
 "次の行き方を調べます": "Looking for the next way",
 "発車しました": "It has left",
 "電車が来ています": "Your train is here",
@@ -4066,6 +4076,22 @@
 [
 "^中の扉から乗ってください・発車まで(\\d+)分$",
 "Board at the middle door · leaves in $1 min"
+],
+[
+"^バスは約([\\d.]+k?m)手前です$",
+"The bus is about $1 away"
+],
+[
+"^電車は約([\\d.]+k?m)手前です$",
+"The tram is about $1 away"
+],
+[
+"^バスは約(\\d+)m先に停まっています$",
+"The bus has stopped about $1 m ahead"
+],
+[
+"^電車は約(\\d+)m先に停まっています$",
+"The tram has stopped about $1 m ahead"
 ],
 [
 "^中の扉から乗ってください・まもなく発車$",
