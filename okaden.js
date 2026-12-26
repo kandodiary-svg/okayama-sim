@@ -4053,7 +4053,7 @@ const EkiKit = (() => {
     const xe = stepsX(S, xp, sg, zm - 2.4, zm + 2.4, yp, gy); S.rect(xe - sg * 0.1, xe + sg * 0.6, zm - 2.4, zm + 2.4, gy, true);
     // 段の両わき（地面の高さ）は植え込み
     for(const [a, b] of [[z0 - 1, zm - 2.62], [zm + 2.62, z1 + 1]]) if(b - a > 0.3){ S.box("curb", xs, xe, lo, gy + 0.16, a, b); S.box("green", xs + sg * 0.1, xe - sg * 0.1, gy + 0.16, gy + 0.6, a + 0.1, b - 0.1); S.stop(xe - sg * 0.05, a, xe - sg * 0.05, b, gy, gy + 2, 0.1); }
-    S.plaza(xe, xe + sg * 15, z0 - 1, z1 + 1, gy, name); return xe; }
+    S.plaza(xe, xe + sg * Math.min(15, Math.max(10, 20.2 - Math.abs(xe - xp))), z0 - 1, z1 + 1, gy, name); return xe; }
   // 反対側の小さな出口: 裏のさくの切れ目 → 改札 → 段 → 小さな広場
   function sideExit(S, o, sg, X, z0, z1, yp, gy, name){ const lo = Math.min(gy, yp - 0.5) - 1, xa = sg * X, xp = xa + sg * 2.2; pad(S, o, sg, X, z0, z1, yp, lo); S.box("conc", xa, xp, lo, yp, z0, z1); S.rect(xa - sg * 0.1, xp, z0, z1, yp, true); S.gates("z", xa + sg * 1.1, z0, z1, yp); for(const z of [z0 + 0.04, z1 - 0.04]) fenceX(S, xa, xp, z, yp);
     const xe = stepsX(S, xp, sg, z0 + 0.22, z1 - 0.22, yp, gy); S.rect(xe - sg * 0.1, xe + sg * 0.6, z0, z1, gy, true); S.plaza(xe, xe + sg * 9, z0 - 3, z1 + 3, gy, name); for(const [a, b] of [[z0 - 3, z0], [z1, z1 + 3]]){ S.box("curb", xe, xe + sg * 0.15, gy, gy + 0.4, a, b); S.stop(xe, a, xe, b, gy, gy + 2, 0.1); }
@@ -4062,7 +4062,7 @@ const EkiKit = (() => {
   /* 種類ごとの組み立て。dir: 階段がホームの +z / −z のどちら側へ伸びるか */
   function layout(t, src, o, sg, dir, bs, two, half, zc){
     const LW = LANE + 2 * TH, yp = src.yp, X = o.back, X1 = X + LW, m = (z) => dir * z, rl = o.rail, R = { type: t, z: zc, parts: [], open: [], boxes: [] }, sides = [-1, 1];
-    const gy = Math.max(Math.min(o.g + 0.05, yp - 0.32), yp - 2.6), base = () => Math.min(o.g, gy) - 1.2, w = dir > 0 ? "zb" : "za", fwd = dir > 0 ? 0 : 1, bwd = 1 - fwd;
+    const gy = Math.max(Math.min(o.g + 0.05, yp - 0.32), yp - 4.4), base = () => Math.min(o.g, gy) - 1.2, w = dir > 0 ? "zb" : "za", fwd = dir > 0 ? 0 : 1, bwd = 1 - fwd;
     const span = (a, b) => dir > 0 ? [a, b] : [-b, -a], put = (za, zb, sgs) => { const [a, b] = span(za, zb); for(const q of sgs) R.open.push({ sg: q, z0: zc + a, z1: zc + b }); };
     const lane = (q) => mm(q * (X + TH), q * (X + TH + LANE)), box = (x0, x1, za, zb, y0, y1, over) => R.boxes.push([...mm(x0, x1), ...span(za, zb), y0, y1, over || 0]), fits = (z) => Math.abs(zc + dir * z) <= half;
     // ホームの側の階段の口: 縁との間の床・さく・案内
@@ -4126,7 +4126,7 @@ const EkiKit = (() => {
   /* 構内踏切: ホームの端から坂で線路の高さへ下り、板の上を渡って、向かいの坂を上がる */
   function crossing(src, frame, zc, sg, dir, bs){
     const yp = src.yp, half = src.L / 2, run = 9.5; if(Math.abs(zc) + 8 > half || (src.solidAt && !(src.solidAt(dir * (half + 2)) && src.solidAt(dir * (half + run + 3))))) return null;
-    const o1 = frame(zc, -7, 7), zE = dir * half, oc = src.at(zE + dir * (run / 2 + 1)), gy = Math.max(Math.min(o1.g + 0.05, yp - 0.32), yp - 2.6), X = o1.back, y2 = src.at(zE + dir * (run + 1.2)).y - 0.012;
+    const o1 = frame(zc, -7, 7), zE = dir * half, oc = src.at(zE + dir * (run / 2 + 1)), gy = Math.max(Math.min(o1.g + 0.05, yp - 0.32), yp - 4.4), X = o1.back, y2 = src.at(zE + dir * (run + 1.2)).y - 0.012;
     const o2 = { name: src.name, x: oc.x, z: oc.z, tx: oc.tx, tz: oc.tz, rail: oc.y, g: o1.g }, pE = src.at(zE), z0 = (pE.x - o2.x) * o2.tx + (pE.z - o2.z) * o2.tz;
     const lat = (q) => { const l = q * (pE.h + src.E + src.W), x = pE.x + pE.tz * l, z = pE.z - pE.tx * l; return (x - o2.x) * o2.tz - (z - o2.z) * o2.tx; }, R = { type: "X", z: zc, parts: [], open: [{ sg, z0: zc - 5, z1: zc + 5 }], endGap: dir, zone: [zc - 7, zc + 7], boxes: [[...mm(sg * X, sg * (X + 27)), -7, 7, gy - 1, yp + 5, 0]] };
     const xr = Math.max(Math.abs(lat(1)), Math.abs(lat(-1))); R.boxes2 = [o2, [[-xr, xr, ...mm(z0, z0 + dir * (run + 3.4)), y2 - 0.3, y2 + 2.4, 3]]]; R.xing = mm(zE, zE + dir * (run + 4));
