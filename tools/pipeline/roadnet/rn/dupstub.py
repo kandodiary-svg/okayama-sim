@@ -10,6 +10,9 @@ for i in range(len(L)):
 for v in G.values():
     for i in v:
         if le(i)<12 and rk[L[i]["c"]]==3 and any(rk[L[j]["c"]]<2 and le(j)<40 for j in v): off.add(i)
+# 本線（t/p/s）のただ一つの入り口は閉じない（城下の西向き）
+sole=lambda i:any(C[c]["a"]==i and L[C[c]["b"]]["c"] in "tps" and all(C[k]["a"] in off or C[k].get("na") for k in range(len(C)) if C[k]["b"]==C[c]["b"]) for c in range(len(C)))
+off={i for i in off if not sole(i)}
 n=0
 for i in off:
     src=[c for c in range(len(C)) if C[c]["b"]==i]

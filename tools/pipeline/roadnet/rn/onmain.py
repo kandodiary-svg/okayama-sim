@@ -33,6 +33,8 @@ print("本線と交わる細い道",len(cut),"通さない線",len(cc),"見て�
 n0=len(cut); out=defaultdict(set)
 for j,c in enumerate(C):
     if not c.get("na") and j not in cc: out[c["a"]].add(c["b"])
+inn=defaultdict(set); [inn[b].add(a) for a,q in out.items() for b in q]
+keep={i for i in cut if L[i]["c"] not in "tps" for b in out[i] if L[b]["c"] in "tps" and not L[b].get("na") and all(q in cut or L[q].get("na") for q in inn[b])}; cut-=keep; print("本線のただ一つの入り口なので開けておく",sorted(keep))
 dead=lambda i:i in cut or L[i].get("na")
 while True:
     add={a for a,b in out.items() if not dead(a) and L[a]["c"] not in "tps" and all(dead(q) for q in b) and b&cut}
