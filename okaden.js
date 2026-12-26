@@ -2602,7 +2602,7 @@ const BusKit = (() => {
     return LAY[op] = { op, O, F, mid, lift, floorAt, seats, blocks, ST, inDoor };
   }
   /* ================= 形を作る道具 ================= */
-  // 材質 1 つぶんの三角形の並び。足す時は NumBuf（v392）、読む時はふつうの並び（P・N・U）として見える
+  // 材質 1 つぶんの三角形の並び。足す時は NumBuf（v396）、読む時はふつうの並び（P・N・U）として見える
   class Part { constructor() { this.p = new NumBuf(256); this.n = new NumBuf(256); this.u = new NumBuf(256); }
     get P() { return this.p.arr(); } get N() { return this.n.arr(); } get U() { return this.u.arr(); }
     set P(v) { this.p = NumBuf.of(v); } set N(v) { this.n = NumBuf.of(v); } set U(v) { this.u = NumBuf.of(v); } }
@@ -5354,11 +5354,12 @@ const HomeCenter = (K, o) => {
   const lon = P.map((p, i) => i).filter(i => fr.some(f => Math.abs(mid(i)[0] - f[0]) + Math.abs(mid(i)[1] - f[1]) < f[2])); const y1 = 4.4, pl = { c: o.c || "#dedfdc", k: "panel", pw: 1.0, ph: 6 };
   const base = { c: "#cfc9b8", fh: y1, nf: 1, bay: 6, m: 0.8, ww: 4.9, wy: [0.05, 3.1], dep: 0.35, tint: "clear", fr: "silver", mu: 4, tr: 0.75, use: "shop", lit: 1 };
   K.prism(o.P, 0, h, { side: (e, a, b) => { const i = P.findIndex(p => Math.abs(p[0] - a[0]) < 0.01 && Math.abs(p[1] - a[1]) < 0.01), L = Math.hypot(a[0] - b[0], a[1] - b[1]); return lon.includes(i) ? [[0, y1, base], ...(h > 11 ? [[y1, y1 + 3.6, { ...pl, fh: 3.6, nf: 1, bay: 9, m: 4, ww: 4.4, wy: [2.2, 2.8], dep: 0.1, tint: "dark", fr: "silver", mu: 2, lit: 0.3 }], [y1 + 3.6, h, pl]] : [[y1, h, pl]])] : [[0, 0.7, { c: "#a9a69e", k: "conc" }], [0.7, h, L > 14 && h > 11 ? { ...pl, fh: (h - 0.7) / 3, nf: 3, bay: 12, m: 4, ww: 3, wy: [1.6, 2.4], dep: 0.1, tint: "dark", fr: "silver", mu: 2, lit: 0.3 } : pl]]; }, par: o.deck ? 1.2 : 0.7, top: o.deck ? "#7d9d84" : "#cfccc3", tk: o.deck ? "asph" : "seam" });
+  if(o.stripe) K.slab(K.inset(o.P, 0.14), h - 2.0, 0.5, o.stripe, { k: "metal" });
   // 正面: ひさし、棚、看板
   for(const i of lon){ const [mx, mz, L] = mid(i); K.put(mx, 0, mz, ang(i), () => { const d = o.can || 5, [ta, tb] = o.trim || [0, 0], xa = -L / 2 + ta, xb = L / 2 - tb; K.quad([xa, y1 - 0.5, d], [xb, y1 - 0.5, d], [xb, y1 + 0.5, 0], [xa, y1 + 0.5, 0], "#8d8f8f", { k: "seam" }); K.quad([xb, y1 - 0.62, d], [xa, y1 - 0.62, d], [xa, y1 + 0.38, 0], [xb, y1 + 0.38, 0], "#6f716f"); K.box((xa + xb) / 2, y1 - 0.8, d, xb - xa, 0.34, 0.12, "#7b7d7c", { s: "" }); for(let x = -L / 2 + 4; x < xb; x += 11.5){ K.cyl(x, 0, d - 0.5, 0.11, y1 - 0.6, "#c3c5c4", { n: 8 }); if(K.near && Math.abs(x - (o.sign ? o.sign[0] : 0)) > (o.sign ? o.sign[2] : L * 0.5) / 2 + 2.5) K.beam([x, y1 - 0.4, d - 0.3], [x, y1 + 3.4, 0.05], 0.1, 0.1, "#c9cbca"); }
       const q = K.near ? 1 : 3; for(let x = -L / 2 + 3, j = 0; x < L / 2 - (o.trim ? o.trim[1] : 0) - 3; x += 3.1 * q, j++){ const c = ["#3f6f9c", "#7d6a4e", "#4f7d55", "#a3a49f", "#8a4b3d", "#d3cdb8"][(j * 5 + 3) % 6]; if(j % 4 === 3) continue; if(!K.near){ K.box(x, 0, 1.3, 2.4 * q, 1.0, 1.1, c); continue; } if(j % 4 === 1){ for(let r = 0; r < 3; r++) for(let u = 0; u < 7; u++){ const X = x - 1.2 + u * 0.4, Z = 1.0 + r * 0.42, H = 0.16 + ((u * 7 + r * 3 + j) % 5) * 0.03; K.box(X, 0.22 + 0.16 * (2 - r), Z, 0.26, H, 0.26, ["#9c5b3c", "#7c4a34", "#c9c3b4"][(u + r + j) % 3], { s: "nsew" }); if((u * 3 + r + j) % 4) K.cyl(X, 0.22 + 0.16 * (2 - r) + H, Z, 0.15, 0.2, ["#56793f", "#6f8a48", "#a85a6a", "#c9a54a"][(u * 5 + r * 3 + j) % 4], { n: 5, r2: 0.06, k: "leaf" }); } for(let r = 0; r < 3; r++) K.box(x, 0, 1.0 + r * 0.42, 2.8, 0.22 + 0.16 * (2 - r), 0.42, "#8a8d8c", { k: "metal" }); }
         else { for(const Y of [0.12, 0.72, 1.32]) K.box(x, Y - 0.05, 0.75, 2.7, 0.05, 0.62, "#9da1a2", { k: "metal", s: "nsew" }); for(const X of [-1.35, 1.35]) K.box(x + X, 0, 0.75, 0.05, 1.9, 0.62, "#7f8486", { k: "metal" }); for(let r = 0; r < 3; r++) for(let u = 0; u < 5; u++){ const H = 0.28 + ((u * 5 + r * 3 + j) % 4) * 0.07; K.box(x - 1.06 + u * 0.53, 0.12 + 0.6 * r, 0.75, 0.46, H, 0.5, ["#4f6f8c", "#b8b3a4", "#7d6a4e", "#8a4b3d", "#5d7a60", "#d3cdb8", "#a9a9a5"][(u * 3 + r * 5 + j * 2) % 7]); } } }
-      const s = o.sign || [0, h - 2.4, Math.min(24, L * 0.5), 2.7]; if(i !== lon[0]) return; K.sign(o.name, s[0], s[1], 0.14, s[2], s[3], 0, { fg: o.fg || "#1f5f9e", big: 1 }); if(o.sub) K.sign(o.sub, s[0] - s[2] / 2 - s[3] * 1.35, s[1], 0.14, s[3] * 2.2, s[3] * 0.95, 0, { fg: o.fg || "#1f5f9e", big: 1 }); if(K.near) for(let x = s[0] - s[2] * 0.8; x < s[0] + s[2] * 0.62; x += 1.9){ K.beam([x, h + 0.7, 0], [x, h + 1.5, 1.1], 0.06, 0.06, "#c3c5c6"); K.box(x, h + 1.4, 1.2, 0.3, 0.14, 0.3, "#e3e4e4", { s: "" }); } }); }
+      const s = o.sign || [0, h - 2.4, Math.min(24, L * 0.5), 2.7]; if(i !== lon[0]) return; if(o.box){ const [x, y, w, H] = o.box; K.box(x, y, 0.4, w, H, 1.6, "#2b2927", { k: "panel", s: "" }); K.sign("Time", x, y + H * 0.62, 1.28, w * 0.8, H * 0.66, 0, { fg: "#ffd21a", big: 1 }); K.sign("HOME CENTER", x, y + H * 0.2, 1.28, w * 0.7, H * 0.22, 0, { fg: "#ffffff", big: 1 }); if(K.near) for(let u = -0.4; u < 0.5; u += 0.2){ K.beam([x + u * w, y + H, 0.6], [x + u * w, y + H + 0.7, 2.2], 0.06, 0.06, "#4a4745"); K.box(x + u * w, y + H + 0.6, 2.3, 0.4, 0.14, 0.3, "#5a5755", { s: "" }); } return; } K.sign(o.name, s[0], s[1], 0.14, s[2], s[3], 0, { fg: o.fg || "#1f5f9e", big: 1 }); if(o.sub) K.sign(o.sub, s[0] - s[2] / 2 - s[3] * 1.35, s[1], 0.14, s[3] * 2.2, s[3] * 0.95, 0, { fg: o.fg || "#1f5f9e", big: 1 }); if(K.near) for(let x = s[0] - s[2] * 0.8; x < s[0] + s[2] * 0.62; x += 1.9){ K.beam([x, h + 0.7, 0], [x, h + 1.5, 1.1], 0.06, 0.06, "#c3c5c6"); K.box(x, h + 1.4, 1.2, 0.3, 0.14, 0.3, "#e3e4e4", { s: "" }); } }); }
   // 屋上駐車場の白線と車路の壁
   const line = (x0, z0, x1, z1, y, c) => { const a = Math.atan2(z1 - z0, x1 - x0), dx = -Math.sin(a) * 0.06, dz = Math.cos(a) * 0.06; K.quad([x0 + dx, y(x0, z0), z0 + dz], [x1 + dx, y(x1, z1), z1 + dz], [x1 - dx, y(x1, z1), z1 - dz], [x0 - dx, y(x0, z0), z0 - dz], c || "#e3e3dc"); };
   const stalls = (x0, z0, x1, z1, y, deck) => { const L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L, m = Math.floor(L / 2.6); for(let i = 0; i <= m; i++){ const x = x0 + ux * i * 2.6, z = z0 + uz * i * 2.6; line(x - uz * 5, z + ux * 5, x + uz * 5, z - ux * 5, y); } line(x0, z0, x0 + ux * m * 2.6, z0 + uz * m * 2.6, y); if(!deck) for(let i = 0; i < m; i++) for(const s of [-1, 1]){ const x = x0 + ux * (i + 0.5) * 2.6 - uz * 2.5 * s, z = z0 + uz * (i + 0.5) * 2.6 + ux * 2.5 * s, v = Math.sin(x * 7.3 + z * 3.9 + i) * 9431.7; if(v - Math.floor(v) < 0.48) K.car(x, z, Math.atan2(-uz * s, ux * s) * 180 / Math.PI + (v - Math.floor(v) < 0.3 ? 180 : 0)); } };
@@ -5385,9 +5386,16 @@ LmKit.def("konan1", { make(K){
 } });
 /* コーナン（南区、国道のわき）: 正面の向きは (推定) */
 LmKit.def("konan3", { make(K){ HomeCenter(K, { P: K.rect(-18.6, -23.9, 18.6, 23.8), h: 9, front: [[18.6, 0, 3]], name: "コーナンPRO", can: 4.5, trim: [0, 19], sign: [3, 6.9, 18, 2.9], lots: [[29, 2, 29, 24]] }); K.sign("コーナン", 0, 6.8, 23.95, 16, 2.6, 0, { fg: "#1f5f9e", big: 1 }); } });
-/* ホームセンタータイム 大安寺店・平井店。壁の色と看板の色は (推定) */
-LmKit.def("time1", { make(K){ HomeCenter(K, { P: [[-64.8, -27.2], [30, -27], [29.7, -19.7], [65.5, -19.6], [64.8, 26.2], [-62.5, 25.2]], h: 7.6, c: "#dcd6c6", front: [[-17.4, -27.1, 4]], name: "タイム", sub: "ホーム\nセンター", fg: "#1d6b48", can: 5, sign: [6, 5.95, 15, 2.5], solar: [[-32, -24, 28, -4, 4, 1], [28, -12, 44, -4, 1, 1], [-62, 0, 60, 24, 8, 2]], lots: [[-50, -46, 14, -46], [-50, -64, 14, -64]], pole: [-60, -80, 90] }); } });
-LmKit.def("time2", { make(K){ HomeCenter(K, { P: [[24.9, -22.8], [16.2, -30.9], [-30.8, -29.7], [-29.5, 17.5], [-6.9, 23.4], [0.3, 23.5], [0.1, 10.3], [24.9, 9.5], [25.2, 23], [38.9, 22.4], [38.4, -5.4], [25.3, -5.1]], h: 9.4, c: "#dcd6c6", front: [[-7.3, -30.3, 4]], name: "タイム", sub: "ホーム\nセンター", fg: "#1d6b48", can: 4.6, sign: [3, 7.1, 16, 2.8], lots: [[-24, -46, 18, -46]] }); } });
+/* ホームセンタータイム: こげ茶の壁に橙の帯、入口の上に黒い箱の看板（黄色い Time と白い HOME CENTER）。店の名前の図案は写さず、ふつうの字で書く。入口の位置は (推定) */
+const timeOf = o => ({ c: "#443d38", stripe: "#e2571e", name: "Time", sub: "HOME CENTER", fg: "#e0ac00", can: 5, ...o });
+LmKit.def("time1", { make(K){ HomeCenter(K, timeOf({ P: [[-64.8, -27.2], [30, -27], [29.7, -19.7], [65.5, -19.6], [64.8, 26.2], [-62.5, 25.2]], h: 7.6, front: [[-17.4, -27.1, 4]], box: [6, 5.2, 11, 4.6], sign: [6, 5.95, 11, 2.5], solar: [[-32, -24, 28, -4, 4, 1], [28, -12, 44, -4, 1, 1], [-62, 0, 60, 24, 8, 2]], lots: [[-50, -46, 14, -46], [-50, -64, 14, -64]], pole: [-60, -80, 90] })); } });
+LmKit.def("time2", { make(K){ HomeCenter(K, timeOf({ P: [[24.9, -22.8], [16.2, -30.9], [-30.8, -29.7], [-29.5, 17.5], [-6.9, 23.4], [0.3, 23.5], [0.1, 10.3], [24.9, 9.5], [25.2, 23], [38.9, 22.4], [38.4, -5.4], [25.3, -5.1]], h: 9.4, front: [[-7.3, -30.3, 4]], can: 4.6, box: [3, 6.4, 11, 4.8], sign: [3, 7.1, 11, 2.8], lots: [[-24, -46, 18, -46]] })); } });
+/* ホームセンタータイム 高屋店 */
+LmKit.def("time3", { make(K){ HomeCenter(K, timeOf({ P: [[-45.2, 30.8], [45.2, 30.8], [45.2, -31], [-45.1, -30.7]], h: 7, front: [[0, -30.8, 4]], can: 6, box: [6, 5.4, 11, 4.6], sign: [6, 5.8, 11, 2.5], lots: [[-52, -65, -6, -65], [-52, -83, -6, -83]], solar: [[-41, -26, -13, 23, 3, 5], [-11, -19, 13, 23, 3, 4], [16, -19, 40, 23, 3, 4]] })); const N = K.near, gy = (x, z) => K.gy(x, z);
+  K.prism([[-45.2, 30.8], [45.2, 30.8], [45.2, -31], [-45.1, -30.7]], -1.8, 0.02, { side: { c: "#b9b4a8", k: "conc" }, top: null });
+  // 北の園芸売場: 柱と、半透明の波板の屋根、苗の棚
+  K.quad([-33, 3.4, -36.8], [-33, 3.8, -45.4], [1, 3.8, -45.4], [1, 3.4, -36.8], "#cfd4d4", { k: "seam" }); K.quad([1, 3.3, -36.8], [1, 3.7, -45.4], [-33, 3.7, -45.4], [-33, 3.3, -36.8], "#b9bfbf", { k: "seam" }); for(let x = -32.6; x <= 1; x += 6.6) for(const z of [-37.2, -45]) K.cyl(x, -1.2, z, 0.1, 4.7, "#5a4f49", { n: 6 });
+  if(N) for(let r = 0; r < 3; r++) for(let i = 0; i < 9; i++){ const x = -30.5 + i * 3.6, z = -39 - r * 2.4, y = gy(x, z) + 0.05; K.box(x, y + 0.45, z, 2.8, 0.12, 1.1, "#8f9490", { k: "metal", s: "" }); for(const q of [-1.3, 1.3]) K.box(x + q, y - 0.2, z, 0.06, 0.65, 1.0, "#8f9490"); for(let k = 0; k < 6; k++) K.cyl(x - 1.15 + k * 0.46, y + 0.57, z, 0.21, 0.4 + ((k * 5 + i * 3 + r) % 4) * 0.08, ["#5a7d42", "#6f8f4a", "#c25a6a", "#d8b04a", "#4f7038"][(k * 3 + i + r * 2) % 5], { n: 5, r2: 0.08, k: "leaf" }); } } });
 /* DCM 津高店。壁の色は (推定) */
 LmKit.def("dcm1", { make(K){ HomeCenter(K, { P: [[-24.6, -33.8], [-25.2, 43.7], [30.4, 42.6], [30.7, -41.8], [-23.7, -42.1]], h: 7.2, front: [[2.6, 43.1, 4]], name: "DCM", fg: "#1c3f7c", can: 5, sign: [0, 5.85, 10, 2.2], solar: [[-2, -40, 29, 34, 2, 5]], lots: [[-24, 62, 26, 61], [-24, 80, 26, 79]] }); K.box(-29.4, 0, 4.4, 8.4, 4.6, 19.6, "#c9c6bd", { k: "panel" }); } });
 /* 岡山大学病院 Ｊホール（鹿田）: 花びらのように切れ込んだ薄い白い屋根が重なり、まわりはガラス */
@@ -6323,6 +6331,331 @@ LmKit.def("ridaiA2", { make(K){
   K.prism(K.rect(X0 - 0.3, Z0 - 1.4, X1 + 0.3, Z1 + 0.3), -9, 0.3, { side: { c: "#a58d6c", k: "stone", pw: 0.95, ph: 0.6 }, top: "#b8b09c", tk: "conc", nob: 1 }); if(N) for(const z of [0, 2.4, 4.8]) K.cyl(X1 + 5, -1, z, 0.06, 10, "#dfe2e3", { n: 5 });
   // 渡り廊下（A1 号館へ）
   K.prism(K.rect(-16.2, -29.2, -10, Z0 + 0.2), -1.4, 3.6, { side: i => i % 2 ? [[-1.4, -0.2, w], [-0.2, 2.6, { c: "#e5e7e3", k: "metal", fh: 2.8, nf: 1, bay: 2.2, m: 0.3, wy: [0.15, 2.6], dep: 0.08, tint: "green", fr: "white", mu: 1, tr: 0.3, lit: 0.8, use: "lobby" }], [2.6, 3.6, w]] : w, top: "#cfccc3", tk: "conc" }); for(const z of [-26, -17, -8]) for(const x of [-15.4, -10.8]) K.box(x, -12, z, 0.8, 10.7, 0.8, "#d9d5ca", { k: "conc" });
+} });
+}
+/* 特徴的な建物の形（4 回目）。書き方は lmspec.js と同じ。写真で見えない面は (推定) と書く */
+{
+/* 駐車場の白線と車 [x0, z0, x1, z1]（近くだけ） */
+const lots = (K, L) => { if(!K.near) return; const Y = (x, z) => K.gy(x, z) + 0.06, ln = (a, b, c, d) => { const l = Math.hypot(c - a, d - b), u = -(d - b) / l * 0.06, v = (c - a) / l * 0.06; K.quad([a + u, Y(a, b), b + v], [c + u, Y(c, d), d + v], [c - u, Y(c, d), d - v], [a - u, Y(a, b), b - v], "#dcdcd5"); };
+  for(const [x0, z0, x1, z1] of L){ const l = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / l, uz = (z1 - z0) / l, m = Math.floor(l / 2.6); for(let i = 0; i <= m; i++){ const x = x0 + ux * i * 2.6, z = z0 + uz * i * 2.6; ln(x - uz * 5, z + ux * 5, x + uz * 5, z - ux * 5); if(i < m) for(const s of [-1, 1]){ const X = x + ux * 1.3 - uz * 2.5 * s, Z = z + uz * 1.3 + ux * 2.5 * s, v = Math.sin(X * 7.3 + Z * 3.9 + i) * 9431.7; if(v - Math.floor(v) < 0.42) K.car(X, Z, Math.atan2(-uz * s, ux * s) * 180 / Math.PI); } } ln(x0, z0, x0 + ux * m * 2.6, z0 + uz * m * 2.6); } };
+const T = (pc, top, par) => ({ par: par || 0.6, pc, top: top || "#b3b0a8", tk: "conc" });
+/* アパホテル＆リゾート 岡山駅新幹線口（2026 年 8 月開業、14 階）: 紺がかった黒の細かい縦すじの壁に、窓の列の間だけ明るい灰色の縦帯。屋上の縁に橙と白の板と白い APA HOTEL、東の端に橙の 2 階分の門。西は貸部屋の棟の工事中。平面は敷地と写真から (推定) */
+LmKit.def("apa", { make(K){
+  const N = K.near, c = "#707889", g = "#bcc1ca", w = { c, k: "rib", pitch: 0.34, fill: 0.5 }, up = n => ({ ...w, fh: 3.02, nf: 12, n, m: 0.8, ww: 1.05, wy: [0.95, 2.35], dep: 0.14, tint: "clear", fr: "white", mu: 0, lit: 0.6, use: "home" });
+  const lo = { c: "#2f3239", k: "panel", pw: 6, ph: 0.55, fh: 6.6, nf: 1, bay: 3.4, m: 0.6, ww: 2.7, wy: [0.2, 4.9], dep: 0.4, tint: "clear", fr: "black", mu: 1, use: "lobby", lit: 0.9 }, pk = { ...lo, bay: 5.6, m: 0.4, ww: 4.9, wy: [0, 3.6], dep: 3.2, tint: "black", fr: "black", mu: 0, lit: 0 };
+  const F = K.rect(11, -13.5, 25, 20), L = K.rect(-37, -11, 11, 4), S = n => [[0, 6.6, lo], [6.6, 42.9, up(n)], [42.9, 45, w]];
+  K.prism(F, 0, 45, { side: i => i === 1 ? S(11) : i === 2 ? [[0, 6.6, { c: "#2f3239", k: "panel", pw: 6, ph: 0.55 }], [6.6, 42.9, up(3)], [42.9, 45, w]] : i === 0 ? S(3) : S(10), ...T(c, "#8f9196") });
+  K.prism(L, 0, 45, { side: i => i === 1 ? null : i === 2 ? [[0, 6.6, pk], [6.6, 42.9, up(15)], [42.9, 45, w]] : i === 0 ? S(15) : [[0, 45, w]], ...T(c, "#8f9196") });
+  // 窓の列の間の明るい縦帯
+  for(let i = 0; i <= 11; i++) K.box(25.06, 6.6, -12.7 + i * (31.9 / 11), 0.12, 36.3, 0.95, g, { k: "rib", s: "dl" }); for(let i = 0; i <= 15; i++) for(const z of [-11.06, 4.06]) K.box(-36.2 + i * (46.4 / 15), 6.6, z, 0.95, 36.3, 0.12, g, { k: "rib", s: "d" });
+  // 南の角の 1 階: 白と黒の横じまの壁が、西の面の端まで回り込む
+  { const n = N ? 9 : 5; for(let j = 0; j < n; j++){ const y = 0.7 + j * 5.4 / n; K.box(18, y, -13.47, 14.02, 2.9 / n, 0.1, "#c9cbce", { s: "" }); K.box(25.0, y, -10.3, 0.1, 2.9 / n, 6.4, "#c9cbce", { s: "" }); } K.box(25.0, 0, -10.3, 0.06, 6.4, 6.4, "#2f3239", { k: "metal", s: "" }); }
+  // 屋上の縁: 薄い板と、橙・白の板、店名
+  K.slab(K.inset(F, 1.0), 48.2, 0.35, "#2b2d33", { k: "metal" }); K.slab(K.inset(L, 0.9), 48.2, 0.35, "#2b2d33", { k: "metal" });
+  const band = (x0, z0, x1, z1, L, seg) => { const a = Math.atan2(-(z1 - z0), x1 - x0) * 180 / Math.PI, m = [(x0 + x1) / 2, (z0 + z1) / 2]; K.put(m[0], 0, m[1], a, () => { K.box(0, 45, 0.1, L, 3.2, 0.2, "#3a3e48", { k: "metal", s: "d" }); for(const [u, w, c] of seg) K.box(u * L / 2, 45.05, 0.26, w, 3.1, 0.16, c, { k: "metal", s: "d" }); K.sign("APA HOTEL", 0.02 * L, 46.6, 0.3, Math.min(15, L * 0.42), 2.3, 0, { fg: "#ffffff", big: 1 }); }); };
+  const or = "#ee5a24", gy = "#d9dadb"; band(25, 20, 25, -13.5, 33.5, [[-0.95, 1.6, or], [-0.6, 1.4, or], [-0.52, 0.8, gy], [0.52, 1.6, or], [0.62, 1.1, gy], [0.94, 2.0, or]]); band(11, -11, -37, -11, 48, [[-0.95, 1.6, or], [-0.55, 1.4, or], [0.5, 1.6, or], [0.58, 1.1, gy], [0.95, 1.8, or]]); band(-37, 4, 25, 4, 1, []); 
+  K.plant([[18, 4, 9, 18, 2.4], [-14, -3.5, 34, 8, 2.2]], 45.1);
+  // 東の端の橙の門と車寄せ
+  for(const z of [15.6, 19.2]) K.box(26.6, 0, z, 3.0, 6.9, 0.7, or, { k: "metal" }); K.box(26.6, 6.0, 17.4, 3.0, 1.1, 4.3, or, { k: "metal", s: "" }); K.box(26.6, 3.1, 17.4, 2.8, 0.5, 3.4, "#d24a18", { k: "metal", s: "" });
+  // 西の自走でない駐車場の塔と、南西の工事の囲い
+  K.prism(K.rect(-52, -9, -40, 4), 0, 30, { side: { c: "#343840", k: "rib", pitch: 0.4, fill: 0.5 }, ...T("#343840") }); for(const x of [-49.5, -46, -42.5]) K.box(x, 3, -9.06, 1.5, 26, 0.1, g, { k: "rib", s: "d" }); K.sign("P", -51.0, 27.4, -9.1, 2.2, 2.4, 180, { fg: "#fff", big: 1 });
+  for(const [x, z, a, d] of [[-24, 25.6, 58, 0.12], [-24, 8.2, 58, 0.12]]) K.box(x, 0, z, a, 2.9, d, "#eef0ef", { k: "rib", s: "d" }); for(const x of [-53, 5]) K.box(x, 0, 16.9, 0.12, 2.9, 17.4, "#eef0ef", { k: "rib", s: "d" });
+} });
+/* 東横イン岡山駅西口広場（14 階）: 下 11 階は茶色のタイル、上 3 階は明るい灰色。屋上いっぱいに、高さ 10m の白い箱の看板 */
+LmKit.def("toyoko", { make(K){
+  const N = K.near, b = { c: "#b3947a", k: "tile", pw: 0.24, ph: 0.12 }, g = { c: "#cdc8bf", k: "tile", pw: 0.24, ph: 0.12 }, o = { fh: 2.8, m: 0.7, ww: 1.15, wy: [0.9, 2.15], dep: 0.16, tint: "dark", fr: "white", mu: 0, lit: 0.5, use: "home", band: { y: 0.78, h: 0.1, d: 0.1, c: "#ece9e2" } };
+  const W = n => [[0, 3.4, { c: "#5b4b40", k: "stone", fh: 3.4, nf: 1, bay: 3.4, m: 0.5, ww: 2.7, wy: [0.1, 2.8], dep: 0.4, tint: "clear", fr: "black", mu: 1, use: "lobby", lit: 0.9 }], [3.4, 31.4, { ...b, ...o, nf: 10, n }], [31.4, 31.9, { c: "#eeebe4", k: "conc" }], [31.9, 40.3, { ...g, ...o, nf: 3, n }], [40.3, 41, g]];
+  K.prism([[-6.4, 12.2], [1.6, 12.2], [1.6, 9.4], [6.4, 9.4], [6.4, -9.6], [4, -12.2], [-6.4, -12.2]], 0, 41, { side: i => i === 6 || i === 3 ? W(i === 3 ? 6 : 7) : i === 5 ? W(3) : i === 0 ? W(2) : i === 2 ? [[0, 3.4, b], [3.4, 31.4, { ...b, fh: 2.8, nf: 10, n: 1, m: 0.5, wy: [0.1, 2.2], dep: 0.1, tint: "dark", fr: "silver", mu: 1, lit: 0.3, bal: { d: 1.5, h: 1.15, c: "#8f6b4d", from: 0 } }], [31.4, 41, { ...g, fh: 3.2, nf: 3, n: 1, m: 0.5, wy: [0.2, 2.3], dep: 0.1, tint: "dark", fr: "silver", mu: 1, lit: 0.3, bal: { d: 1.5, h: 1.15, c: "#cdc8bf" } }]] : [[0, 31.9, b], [31.9, 41, g]], ...T("#c3beb4") });
+  for(const [x, z] of [[-5.6, 7.8], [4.6, 7.8], [-5.6, -10.8], [4.6, -10.8], [-5.6, -1.5], [4.6, -1.5]]) K.box(x, 41, z, 0.25, 1.4, 0.25, "#9a9c9d", { k: "metal" });
+  K.box(-0.5, 42.2, -1.5, 11.4, 8.9, 19.8, "#f1f3f5", { k: "panel", s: "", top: "#4b4e52", tk: "louver" });
+  for(const [x, z, a, w] of [[-6.24, -1.5, 270, 17], [5.24, -1.5, 90, 17], [-0.5, 8.44, 0, 10], [-0.5, -11.44, 180, 10]]){ K.sign("東横イン", x, w > 12 ? 45.3 : 46.0, z, w, w > 12 ? 4.4 : 2.9, a, { fg: "#2f4c9a", big: 1 }); K.sign("toyoko-inn.com", x, 49.1, z, w * 0.92, w > 12 ? 2.0 : 1.5, a, { fg: "#2f4c9a", big: 1 }); }
+  K.box(-7.0, 3.0, 3, 1.3, 0.4, 8, "#38507f", { k: "metal", s: "" }); K.sign("東横イン 岡山駅西口広場", -6.46, 3.9, 3, 7.5, 0.7, 270, { fg: "#fff", bg: "#2f4c9a" });
+} });
+/* ターミナルスクエア（13 階、岡山情報ビジネス学院）: 青みの灰色のガラスの面を細い帯が 11 段で区切る。東の端は白い無地の壁、西の端は縦のガラスに学校の名前。南の面は (推定) */
+LmKit.def("termsq", { make(K){
+  const N = K.near, c = "#c6cad3", s = { c, k: "panel", pw: 1.8, ph: 3.9 }, gl = { c: "#8d99a8", k: "metal", fh: 3.75, nf: 11, bay: 1.5, m: 0.05, wy: [0.75, 3.7], dep: 0.08, tint: "blue", fr: "silver", mu: 0, tr: 0.6, use: "office", lit: 0.6, band: { y: 0.1, h: 0.6, d: 0.14, c: "#a9b4c0", k: "metal" } };
+  const lo = { c: "#7f858d", k: "stone", fh: 5, nf: 1, bay: 4.2, m: 0.6, ww: 3.6, wy: [0.1, 4.1], dep: 0.8, tint: "clear", fr: "silver", mu: 1, use: "shop", lit: 0.95 };
+  K.prism(K.rect(-18.5, -8.3, 18.2, 8.3), 0, 54.7, { side: i => i === 1 || i === 3 ? null : [[0, 5, lo], [5, 50, { ...gl, nf: 12 }], [50, 54.7, { c: "#d4d9df", k: "panel", pw: 3, ph: 2.1 }]], ...T("#d5d8df") });
+  K.prism(K.rect(18.2, -8.8, 25.5, 8.8), 0, 54.7, { side: i => i === 1 ? [[0, 5, lo], [5, 50, { ...s, fh: 3.75, nf: 12, n: 5, m: 1, ww: 1.6, wy: [1.0, 2.8], dep: 0.15, tint: "blue", fr: "silver", mu: 0, lit: 0.5 }], [50, 54.7, s]] : s, ...T("#d5d8df") });
+  K.prism(K.rect(-25.6, -8.8, -18.5, 8.8), 0, 54.7, { side: i => i === 1 ? s : i === 3 ? [[0, 5, lo], [5, 50, { ...s, fh: 3.75, nf: 12, n: 5, m: 1, ww: 1.6, wy: [1.0, 2.8], dep: 0.15, tint: "blue", fr: "silver", mu: 0, lit: 0.5 }], [50, 54.7, s]] : [[0, 5, lo], [5, 50, { ...gl, nf: 12, n: 3, m: 1.0, band: null, wy: [0.1, 3.7] }], [50, 54.7, s]], ...T("#d5d8df") });
+  K.sign("TERMINAL\nSQUARE", 21.9, 49.6, -8.86, 5.2, 2.5, 180, { fg: "#3a3f49", big: 1 }); K.sign("専\n門\n学\n校\n\n岡\n山\n情\n報\nビ\nジ\nネ\nス\n学\n院", -22, 28, -8.95, 2.1, 27, 180, { fg: "#2458a8", big: 1 }); K.sign("oic", -22, 44.6, -8.95, 4.4, 2.6, 180, { fg: "#2458a8", big: 1 });
+  if(N) for(let i = 0; i < 12; i++) K.box(-24.2 + (i % 4) * 1.45, 47.2 + Math.floor(i / 4) * 1.3, -8.86, 1.1, 1.0, 0.1, ["#4f86c6", "#7fb069", "#e6aa3c", "#d4574e", "#8d9bd0"][(i * 7 + 2) % 5], { k: "metal", s: "" });
+  for(const [t, x, fg] of [["Kabaya", 12, "#c02c33"], ["OHAYO", 0, "#27407c"], ["SXL", -11, "#39404a"]]) K.sign(t, x, 52.5, -8.36, 9, 2.6, 180, { fg, big: 1 });
+  K.plant([[0, 0, 30, 9, 1.2]], 54.8);
+} });
+/* ロイヤルガーデンタワー岡山幸町（19 階、2021 年。岡山ビブレ B 館の跡）: 細長い棟が 2 つ、くの字に並び、間に奥まった棟、北西に立体駐車場の塔。南と東は、茶色の手すりのベランダが全階に回る */
+LmKit.def("rgtower", { make(K){
+  const N = K.near, c = "#78695f", e = { c, k: "tile", pw: 0.24, ph: 0.12 }, fh = 3.02, b = (n, h) => ({ c: "#93837a", k: "tile", pw: 0.24, ph: 0.12, fh, nf: h, n, m: 0.3, ww: 4.4, wy: [0.05, 2.25], dep: 0.1, tint: "dark", fr: "black", mu: 2, lit: 0.5, use: "home", bal: { d: 1.8, h: 1.15, c: "#b39c8c", k: "panel", sep: 1 } }), q = (n, h) => ({ ...e, fh, nf: h, n, m: 1.4, ww: 1.0, wy: [0.9, 2.1], dep: 0.15, tint: "dark", fr: "black", mu: 0, lit: 0.4, use: "home" });
+  const lo = { c: "#3f3b3a", k: "stone", fh: 6.4, nf: 1, bay: 4.4, m: 0.6, ww: 3.4, wy: [0.2, 4.6], dep: 0.5, tint: "clear", fr: "black", mu: 2, use: "lobby", lit: 0.9 }, H = 6.4 + fh * 17.5, t = T("#7a6b62", "#c5c0b8", 0.8);
+  K.prism(K.rect(5.2, -18, 18.9, 16), 0, H, { side: i => i === 1 ? [[0, 6.4, lo], [6.4, 6.4 + fh * 17, b(6, 17)], [6.4 + fh * 17, H, e]] : i === 3 ? [[0, 6.4, lo], [6.4, H, q(7, 17)]] : [[0, 6.4, lo], [6.4, H, q(3, 17)]], ...t });
+K.prism(K.rect(-23.6, 18.2, 13.4, 33), 0, H, { side: i => i === 0 ? [[0, 6.4, lo], [6.4, 6.4 + fh * 17, b(6, 17)], [6.4 + fh * 17, H, e]] : i === 2 ? [[0, 6.4, lo], [6.4, H, { ...q(9, 17), bal: { d: 1.2, h: 1.1, c: "#a08b7e", k: "panel", from: 0 } }]] : [[0, 6.4, lo], [6.4, H, q(3, 17)]], ...t });
+  K.prism(K.rect(-20.6, -3.7, -1.4, 18.2), 0, H, { side: i => i === 0 ? null : [[0, 6.4, lo], [6.4, H, q(i === 2 ? 4 : 5, 17)]], ...t });
+  K.prism(K.rect(-1.4, -0.6, 5.2, 4), 0, H - 2, { side: i => i === 1 || i === 3 ? null : { ...e, c: "#5d5450", fh, nf: 19, n: 2, m: 0.3, ww: 2.4, wy: [1.2, 2.8], dep: 0.6, tint: "black", fr: "black", mu: 0, lit: 0.2 }, ...t });
+  K.prism(K.rect(-18.1, -19.6, -4.3, -5), 0, 45, { side: { c: "#8f959c", k: "rib", pitch: 0.5, fill: 0.5 }, ...T("#8f959c") });
+  K.prism(K.rect(9, -4, 15.6, 3), H, 66.4, { side: { c: "#9a887a", k: "panel", pw: 2, ph: 2 }, ...t }); for(const [x, z, a] of [[15.66, -0.5, 90], [12.3, 3.06, 0], [8.94, -0.5, 270]]) K.sign("RG", x, 63.6, z, 4.6, 3.2, a, { fg: "#d8bd84", big: 1, serif: 1 });
+  K.box(20.6, 6.3, -1, 3.2, 0.5, 24, "#d9d3c7", { k: "conc", s: "" }); K.box(20.8, 5.5, -1, 2.8, 0.8, 23, "#8a6243", { k: "wood", s: "" }); if(N) for(let z = -11; z <= 9; z += 5) K.cyl(21.8, 0, z, 0.22, 5.6, "#4a4544", { n: 8 }); K.sign("ROYAL GARDEN TOWER", 22.24, 6.55, -1, 9, 0.36, 90, { fg: "#4a4038" });
+} });
+/* 西川アイプラザ・幸町図書館: 灰色がかったベージュのタイルの箱。南東の丸い壁の前に、角のまっすぐな青緑の鏡のガラスの箱が張り出す。西の面は青いガラスに白い斜めの線。屋上に青いガラスと金属のかまぼこ屋根。西に、壁をのぼる丸い外階段 */
+LmKit.def("aiplaza", { make(K){
+  const N = K.near, t = { c: "#bbb2a5", k: "tile", pw: 0.3, ph: 0.15 }, w = (n, nf, o) => ({ ...t, fh: 3.6, nf, n, m: 2, ww: 1.5, wy: [1.1, 2.5], dep: 0.25, tint: "dark", fr: "dark", mu: 0, lit: 0.6, ...o }), lo = { c: "#c8c0b2", k: "stone", pw: 1.2, ph: 0.6, fh: 5.6, nf: 1, bay: 4.2, m: 1.0, ww: 2.7, wy: [0.2, 4.0], dep: 0.8, tint: "dark", fr: "black", mu: 1, use: "lobby", lit: 0.9 };
+  const A = K.arc(9.5, -4.6, 13.4, 5, 86, N ? 12 : 6), P = [[-20, 9.3], [10.4, 9.3], ...A.slice().reverse(), [22.9, -10.9], [-20, -10.9]];
+  K.prism(K.rect(-20, -10.9, 22.9, 9.4), 0, 5.6, { side: i => i === 1 ? { ...lo, n: 4 } : lo, ...T("#c8c0b2", "#aaa49a", 0.9) });
+  const body = { ...T("#c4bbad", "#77756f", 1) }, slot = { ...t, fh: 15.4, nf: 1, n: 1, m: 0.35, wy: [12.6, 14.2], dep: 0.7, tint: "black", fr: "black", mu: 0, lit: 0 };
+  K.prism(P, 5.6, 21, { side: (i, a, b) => { const L = Math.hypot(a[0] - b[0], a[1] - b[1]); return L < 6 && a[0] > 9 && b[0] > 9 && a[1] > -6 && b[1] > -6 ? slot : a[1] > 9 && b[1] > 9 ? w(6, 4, { skip: (x, y) => (x * 3 + y * 5) % 4 === 1 }) : a[0] > 22 && b[0] > 22 ? t : a[0] < -19 && b[0] < -19 ? { c: "#24466f", k: "metal", fh: 3.85, nf: 4, n: 7, m: 0.2, wy: [0.04, 3.81], dep: 0.04, tint: "navy", fr: "silver", mu: 0, lit: 0.15 } : w(8, 4, { skip: (x, y) => (x + y * 2) % 3 === 0 }); }, ...body });
+  // 南東の角に張り出す、青緑の鏡のガラスの箱（角はまっすぐ、上へ行くほど少し外へ傾く）
+  { const g = (a, b, u, v) => K.quad([a[0], 5.4, a[1]], [b[0], 5.4, b[1]], [b[2], 18.6, b[3]], [a[2], 18.6, a[3]], [0.42, 0.78, 0.95], { k: "glass", uv: [0, 0, u, v], g: [1 + 16, 0, 4, 20], w: [0, 1, 0, 1] }), A0 = [10.4, 9.6, 10.4, 9.8], A1 = [23.0, 9.6, 23.9, 10.4], A2 = [23.0, -2.6, 23.9, -2.6]; g(A0, A1, 8, 8); g(A1, A2, 8, 8); K.flat([[10.4, 9.8], [23.9, 10.4], [23.9, -2.6], [16, 3]], 18.6, "#8fa3a8", { k: "metal" }); K.wall(10.4, 9.35, 10.4, 9.7, 5.4, 18.6, t);
+    const L = (p, q, y) => { const f = (y - 5.4) / 13.2, dx = p === A0 ? 0 : 0.1, dz = p === A0 ? 0.1 : 0, m = (a) => [a[0] + (a[2] - a[0]) * f + dx, y, a[1] + (a[3] - a[1]) * f + dz]; return [m(p), m(q)]; }, W0 = N ? 0.13 : 0.16; for(let j = 0; j <= (N ? 9 : 4); j++) for(const [p, q] of [[A0, A1], [A1, A2]]){ const [a, b] = L(p, q, 5.4 + 13.2 * j / (N ? 9 : 4)); K.beam(a, b, W0, W0, "#c5d2d6", { k: "metal" }); }
+    const nn = N ? 8 : 4; for(const [p, q] of [[A0, A1], [A1, A2]]) for(let i = 0; i <= nn; i++){ const f = i / nn, a = L(p, q, 5.4), b = L(p, q, 18.6), M = v => [0, 1, 2].map(k => v[0][k] + (v[1][k] - v[0][k]) * f); K.beam(M(a), M(b), W0, W0, "#c5d2d6", { k: "metal" }); } }
+  // かまぼこ屋根: 上は明るい金属、東の端は青いガラスに白い線
+  K.vault(-20, -8.8, 11, 9.3, 21.2, 6.2, "x", "#35558c", { k: "seam", wc: "#2d4e86", wk: "metal" });
+  { const y = 21.2, W = 18.1, h = 6.2, r = (W * W / 4 + h * h) / (2 * h), z0 = 0.25, zy = z => Math.sqrt(Math.max(0, r * r - (z - z0) ** 2)) - r + h; for(const x of [11.08, -20.08]){ for(let z = -7; z <= 7.6; z += 1.8) K.beam([x, y, z], [x, y + zy(z), z], 0.1, 0.1, "#dfe6ee", { k: "metal" }); for(const q of [1.6, 3.2, 4.8]){ const zz = Math.sqrt(Math.max(0, r * r - (q + r - h) ** 2)); K.beam([x, y + q, z0 - zz], [x, y + q, z0 + zz], 0.1, 0.1, "#dfe6ee", { k: "metal" }); } } 
+    for(let z = -8.4; z < -1; z += 1.5) for(const x of [-14, -2]) K.beam([x, y + zy(z) + 0.05, z], [x, y + zy(z + 1.5) + 0.05, z + 1.5], 12, 0.12, "#2d4e86", { k: "seam" }); }
+  // 西の面: 壁いっぱいの青いガラスを、放射の白い線が横切る
+  for(const [a, b] of [[[-8.4, 5.8], [0.25, 27.2]], [[9, 5.8], [0.25, 27.2]], [[-8.4, 21.2], [9, 5.8]], [[9, 21.2], [-8.4, 5.8]], [[-8.4, 13.5], [9, 13.5]]]) K.beam([-20.12, a[1], a[0]], [-20.12, b[1], b[0]], 0.2, 0.2, "#e8edf2", { k: "metal" });
+  // 西の丸い外階段
+  { const q = N ? 16 : 8, X = -11.5, Z = 0.2, R = 11.9; let L = null; for(let k = 0; k <= q; k++){ const a = (222 - 160 * k / q) * Math.PI / 180, h = 1.4 + 7.4 * k / q, p = [X + R * Math.cos(a), Z + R * Math.sin(a)], i = [X + (R - 2.4) * Math.cos(a), Z + (R - 2.4) * Math.sin(a)]; if(L){ K.quad([L.p[0], -0.4, L.p[1]], [p[0], -0.4, p[1]], [p[0], h + 1.1, p[1]], [L.p[0], L.h + 1.1, L.p[1]], "#c9c1b4", { k: "stone", w: [0.12, 0.06, 0, 0] }); K.quad([p[0], -0.4, p[1]], [L.p[0], -0.4, L.p[1]], [L.p[0], L.h + 1.1, L.p[1]], [p[0], h + 1.1, p[1]], "#c9c1b4", { k: "stone", w: [0.12, 0.06, 0, 0] }); K.quad([L.p[0], L.h, L.p[1]], [p[0], h, p[1]], [i[0], h, i[1]], [L.i[0], L.h, L.i[1]], "#a9a397", { k: "conc" }); K.quad([L.i[0], L.h, L.i[1]], [i[0], h, i[1]], [p[0], h, p[1]], [L.p[0], L.h, L.p[1]], "#a9a397", { k: "conc" }); } L = { p, i, h }; } }
+  K.sign("西川アイプラザ\n幸町図書館", 22.96, 19.0, -7.7, 5.6, 1.9, 90, { fg: "#39434a" }); K.sign("西川アイプラザ", 1, 4.95, 9.46, 7, 0.6, 0, { fg: "#39434a" });
+} });
+/* アークホテル岡山（10 階、1987 年）: 白い長い板。北の道の側だけ角が丸く、屋上の高い壁に筆文字の店名。足元の低い棟も丸い。南に暗い屋根の宴会場。東の面は (推定) */
+LmKit.def("ark", { make(K){
+  const N = K.near, c = "#e2e3e1", w = { c }, R = N ? 7 : 4, q = (n, m, nf) => ({ ...w, fh: 2.95, nf: nf || 8, n, m, ww: 0.95, wy: [0.9, 2.15], dep: 0.2, tint: "dark", fr: "silver", mu: 0, lit: 0.5, use: "home" });
+  const P = [[-0.2, 14.8], [11.2, 14.8], ...K.arc(5.2, -31, 10.2, -56, -124, R * 2)], B = [[-4.6, 14.8], [16.4, 14.8], ...K.arc(5.9, -30, 15.2, -46.3, -133.7, R * 2)], len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const lo = { ...w, fh: 4.3, nf: 1, bay: 4.4, m: 0.8, ww: 3.4, wy: [0.2, 3.2], dep: 0.5, tint: "clear", fr: "black", mu: 1, use: "lobby", lit: 0.8 };
+  K.prism(B, 0, 13, { side: (i, a, b) => len(a, b) > 20 ? [[0, 4.3, lo], [4.3, 13, { ...q(16, 2, 3), fh: 2.9 }]] : [[0, 3.4, lo.ww && { ...lo, n: 1, m: 0.05, ww: undefined, bay: undefined }], [3.4, 13, w]], ...T("#8a7f73", "#9b8f7f", 0.7) });
+  K.prism(P, 13, 39, { side: (i, a, b) => len(a, b) > 20 ? q(12, a[0] < 5 ? [6, 6] : [6, 6]) : w, par: 0.3, pc: c, top: "#75736e", tk: "conc" });
+  // 道の側の半分の、機械を隠す高い壁
+  { const Q = [[-0.2, -12], [10.9, -12], ...K.arc(5.2, -31, 10.2, -56, -124, R * 2)]; K.prism(Q, 39, 40.2, { side: w, no: [0], par: 3.2, pt: 0.3, pc: "#cfd0ce", top: "#6d6c69", tk: "deck", nob: 1 }); K.plant([[5, -18, 7, 6, 2.6], [5, -27, 7, 8, 2.2], [6, 2, 6, 12, 2.2]], 40); }
+  K.sign("アークホテル", -0.3, 39.8, -26, 13, 3.0, 270, { fg: "#33383c", big: 1, serif: 1 }); K.sign("アークホテル", 11.0, 39.8, -26, 13, 3.0, 90, { fg: "#33383c", big: 1, serif: 1 }); K.sign("アーク\nホテル", 5.2, 38.4, -41.3, 5, 2.6, 180, { fg: "#33383c", serif: 1 }); K.box(5.2, 40.6, -41.25, 1.6, 1.2, 0.12, "#4d9a5b", { k: "metal", s: "" });
+  // 西の箱と、南の宴会場
+  K.prism(K.rect(-17.3, -7, -4.6, 0.5), 0, 26, { side: w, ...T(c, "#75736e") }); K.prism(K.rect(-16.8, 0.5, 1.6, 18.7), 0, 14.4, { side: w, ...T(c, "#8a8881") }); K.plant([[-8, 9, 10, 12, 2.4]], 14.5);
+  K.prism([[-16.7, 44.6], [16.4, 44.4], [16.2, 31.3], [5, 31.3], [4.8, 18.7], [-15, 18.7]], 0, 15.4, { side: { ...w, c: "#cfcfcc", fh: 5, nf: 3, bay: 8, m: 3, ww: 1.6, wy: [1.6, 3.4], dep: 0.2, tint: "dark", fr: "silver", mu: 0, lit: 0.3 }, ...T("#c9c9c5", "#4a4c50", 0.8) });
+  K.slab([...K.arc(10.5, 24, 6.5, -80, 80, N ? 10 : 5), [4.8, 30.4], [4.8, 18.7]], 4.2, 0.5, "#c9c9c5", { k: "conc" });
+} });
+/* 岡山シティホテル桑田町: サーモン色のタイルの長い板に、小さな四角い窓が碁盤の目に並ぶ。北に、波形の縁の青緑のひさしが付いた半円の玄関。南の面は (推定) */
+LmKit.def("cityhotel", { make(K){
+  const N = K.near, t = { c: "#e2b69e", k: "tile", pw: 0.3, ph: 0.15 }, up = n => ({ ...t, fh: 2.9, nf: 9, n, m: 1.2, ww: 1.15, wy: [0.85, 2.1], dep: 0.18, tint: "dark", fr: "white", mu: 0, lit: 0.55, use: "home", band: { y: 0.02, h: 0.1, d: 0.06, c: "#f0cdb9" } }), lo = { ...t, c: "#d3a488", fh: 4, nf: 1, bay: 4.2, m: 1, ww: 3.0, wy: [0.4, 3.0], dep: 0.35, tint: "clear", fr: "brown", mu: 1, use: "lobby", lit: 0.85 };
+  K.prism([[-27.3, 8.5], [27.3, 8.5], [27.3, -1.7], [25.5, -1.7], [25.5, -8.5], [-27.3, -8.5]], 0, 30.6, { side: (i, a, b) => { const L = Math.hypot(a[0] - b[0], a[1] - b[1]); return L < 3 ? t : [[0, 4, lo], [4, 30.1, up(Math.max(2, Math.round(L / 3.55)))], [30.1, 30.6, t]]; }, ...T("#5e7f78", "#b5afa3", 0.8) });
+  K.slab(K.inset([[-27.3, 8.5], [27.3, 8.5], [27.3, -8.5], [-27.3, -8.5]], 0.35), 30.7, 0.5, "#5e7f78", { k: "metal" }); K.prism(K.rect(-4, 2.4, 2, 8), 30.6, 34.2, { side: t, ...T("#c08d70") }); 
+  // 北の玄関
+  { const Zg = [[-20, -8.5], [-20, -12.4], [-18, -13.6], [-16, -12.4], [-14, -13.6], [-12, -12.4], [-10, -13.6], [-8.4, -12.9]], Zh = Zg.map(([x, z]) => [-3.6 - x, z]).reverse(), E = [...Zg, ...K.arc(-1.8, -12.4, 6.6, 184, 356, N ? 20 : 10), ...Zh], k = { k: "panel" };
+    K.slab(E, 3.5, 0.5, "#566b66", k); K.slab(K.inset(E, 0.28), 4.0, 0.75, "#5f756f", { k: "seam", top: "#7d938c", tk: "seam" }); K.slab(K.inset(E, 0.1), 4.75, 0.16, "#83978f", k);
+    for(const [x, z] of [[-18.6, -11.9], [-12, -11.7], [-7.4, -13.6], [-4.4, -17.2], [0.8, -17.2], [3.8, -13.6], [8.4, -11.7], [15, -11.9]]) K.cyl(x, 0, z, 0.32, 3.5, "#3f4b49", { n: N ? 12 : 6 });
+    K.prism(K.rect(-7.4, -10.4, 3.8, -8.5), 0, 3.5, { side: i => i === 0 ? null : { c: "#3b403f", k: "metal", fh: 3.5, nf: 1, bay: 1.8, m: 0.05, wy: [0.05, 3.2], dep: 0.05, tint: "dark", fr: "brown", mu: 0, use: "lobby", lit: 1 }, top: null }); for(const x of [-9.5, 5.9]) K.box(x, 0, -13.4, 2.2, 0.7, 1.4, "#b98f82", { k: "brick" }); }
+  K.sign("OKAYAMA CITY HOTEL", -1.8, 4.4, -19.4, 4.6, 0.46, 180, { fg: "#f0f2f1", big: 1 }); K.sign("OKAYAMA CITY HOTEL", 14, 32.5, -8.92, 23, 1.9, 180, { fg: "#6f7b7d", big: 1 }); for(const x of [4, 9, 14, 19, 24]) K.box(x, 31.2, -8.6, 0.12, 1.4, 0.12, "#8a9593");
+  K.box(-18, 0, -21, 5.4, 3.6, 0.5, "#7a2036", { k: "metal", s: "d" }); K.sign("岡山シティホテル桑田町\nOKAYAMA CITY HOTEL", -18, 2.1, -21.28, 5, 1.9, 180, { fg: "#fff" }); K.sign("岡山シティホテル桑田町\nOKAYAMA CITY HOTEL", -18, 2.1, -20.72, 5, 1.9, 0, { fg: "#fff" });
+} });
+/* ホテルマイステイズ岡山: 南の道に、細かい灰色のれんがの 2 階の前棟（左右対称、銅の緑の傾いた笠、奥まった玄関と白い門形の枠）。後ろに白い板の客室棟。北と東は (推定) */
+LmKit.def("mystays", { make(K){
+  const N = K.near, b = { c: "#b6ab9b", k: "brick" }, w = { c: "#f1f2f1", k: "panel", pw: 2.6, ph: 2.9 }, q = (n, nf) => ({ ...w, fh: 2.95, nf, n, m: 0.8, ww: 0.95, wy: [0.95, 2.15], dep: 0.14, tint: "dark", fr: "silver", mu: 0, lit: 0.5, use: "home" });
+  K.prism(K.rect(-19, -9.6, -0.7, 1.6), 0, 34, { side: i => i === 0 ? [[0, 7.4, w], [7.4, 34, q(7, 9)]] : i === 2 ? q(7, 11) : [[0, 7.4, w], [7.4, 34, q(3, 9)]], ...T("#e9eae9") }); K.prism(K.rect(-0.7, -9.6, 20.3, -2.6), 0, 28, { side: i => i === 3 ? null : { ...q(i === 1 ? 2 : 7, 9), fh: 3.1 }, ...T("#e9eae9") }); K.prism(K.rect(-8.5, -9.6, -0.8, -3.1), 34, 37, { side: w, ...T("#e9eae9") });
+  for(let j = 1; j < 3; j++) K.box(-2.4, 26.4 + j * 2.95, 1.63, 1.7, 1.9, 0.06, "#3a4348", { k: "metal", s: "" }); for(let j = 1; j < 3; j++) K.box(-2.4, 25.4 + j * 2.95, 2.1, 2.6, 1.05, 1.0, "#e6e8e8", { k: "conc", s: "" });
+  // 前棟
+  const gl = { ...b, fh: 7, nf: 1, n: 2, m: 0.8, ww: 2.3, wy: [0.35, 2.9], dep: 0.3, tint: "dark", fr: "black", mu: 1, use: "lobby", lit: 0.8 };
+  for(const [x0, x1] of [[-19.6, -12.8], [-7.2, -0.4]]){ K.prism(K.rect(x0, 1.6, x1, 9.4), 0, 6.6, { side: i => i === 0 ? gl : i === 2 ? null : b, top: "#9d998f" }); const y = 6.6, a = [x0 - 0.2, y, 9.7], B = [x1 + 0.2, y, 9.7], C = [x1 - 0.2, y + 1.5, 8.5], D = [x0 + 0.4, y + 1.5, 8.5]; K.quad(a, B, C, D, "#a5c0b0", { k: "seam" }); K.quad([x0 - 0.2, y, 1.6], a, D, [x0 + 0.4, y + 1.5, 1.6], "#a5c0b0", { k: "seam" }); K.quad(B, [x1 + 0.2, y, 1.6], [x1 - 0.2, y + 1.5, 1.6], C, "#a5c0b0", { k: "seam" }); K.quad(D, C, [x1 - 0.2, y + 1.5, 1.6], [x0 + 0.4, y + 1.5, 1.6], "#9aa09a", { k: "seam" }); K.box((x0 + x1) / 2, y - 0.3, 5.6, x1 - x0 + 0.5, 0.3, 8.3, "#d8d3c8", { k: "conc", s: "" });
+    for(const x of [x0 + 1.5, x1 - 1.5]){ K.box(x, 3.0, 9.42, 1.15, 2.75, 0.1, "#d9d3c6", { s: "" }); K.box(x, 3.1, 9.48, 0.95, 2.55, 0.06, "#4f6a78", { k: "metal", s: "" }); K.box(x, 3.1, 9.52, 0.07, 2.55, 0.05, "#e4e2dc", { s: "" }); K.box(x, 4.7, 9.52, 0.95, 0.07, 0.05, "#e4e2dc", { s: "" });
+      K.lathe(x, 9.4, [[0.95, 5.6], [0.95, 5.95], [0.8, 6.15], [0, 6.2]], "#d6cfc2", { n: N ? 12 : 6, a0: 0, a1: 180 }); K.lathe(x, 9.4, [[0, 5.62], [0.95, 5.6]], "#b9b2a5", { n: N ? 12 : 6, a0: 0, a1: 180 }); K.lathe(x, 9.4, [[0, 2.2], [0.35, 2.25], [0.62, 2.55], [0.85, 2.62], [0.85, 2.95], [0, 2.97]], "#d6cfc2", { n: N ? 12 : 6, a0: 0, a1: 180 });
+      if(N){ const P = (i, y) => { const a = i / 10 * Math.PI; return [x + 0.86 * Math.cos(a), y, 9.42 + 0.86 * Math.sin(a)]; }; for(let i = 0; i <= 10; i++){ const p = P(i, 2.95); K.box(p[0], p[1], p[2], 0.035, 0.95, 0.035, "#e9e8e4"); if(i < 10) for(const y of [3.4, 3.9]) K.beam(P(i, y), P(i + 1, y), 0.045, 0.045, "#e9e8e4"); } } } }
+  K.prism(K.rect(-12.8, 1.6, -7.2, 3.6), 0, 7.6, { side: i => i === 0 ? { c: "#3b3e42", k: "metal", fh: 7.6, nf: 1, n: 3, m: 0.2, wy: [0.1, 5.4], dep: 0.1, tint: "black", fr: "silver", mu: 1, use: "none", lit: 0.2 } : b, top: "#9d998f" }); for(const x of [-12.5, -7.5]) K.box(x, 0, 8.2, 0.6, 5.6, 1.0, "#c9cbca", { k: "conc" }); K.box(-10, 5.5, 7.2, 6.4, 0.6, 5.6, "#c9cbca", { k: "conc", s: "" }); for(let i = 0; i < 3; i++) K.box(-10, 0, 7.8 + i * 0.35, 5, 0.45 - i * 0.15, 6 - i * 0.2, "#a0664b", { k: "brick" });
+  K.box(-0.1, 2.6, 10.1, 0.35, 5.4, 1.3, "#1e2f6b", { k: "metal", s: "" }); for(const [x, a] of [[0.1, 90], [-0.3, 270]]) K.sign("H\nO\nT\nE\nL\n\nM\nY\nS\nT\nA\nY\nS", x, 5.3, 10.1, 0.8, 4.9, a, { fg: "#fff" }); K.sign("HOTEL MYSTAYS", -10, 5.8, 10.04, 4.4, 0.42, 0, { fg: "#2a3a70" });
+  for(const x of [-16.2, -3.8]){ K.box(x, 0, 11, 5, 0.6, 1.2, "#a59a8a", { k: "brick" }); K.tree(x, 11, 3.4, 1.5, { y: 0.4 }); }
+} });
+/* 天然温泉 吉備の湯 ドーミーイン岡山（11 階、2022 年）: クリーム色に藤色がかった茶の縦帯。北西の角に縦長の看板、足元は炭色の石と大きなガラス。北東に紺の縦すじの塔。東と南は (推定) */
+LmKit.def("dormy", { make(K){
+  const N = K.near, c = "#e2d5b5", t = "#9c8b83", w = { c, k: "panel", pw: 3.2, ph: 3.05 }, up = (n, m) => ({ ...w, fh: 3.05, nf: 10, n, m: m || 1.6, ww: 1.05, wy: [0.85, 2.2], dep: 0.16, tint: "dark", fr: "white", mu: 0, lit: 0.55, use: "home" }), st = { c: "#3b4046", k: "stone", pw: 0.6, ph: 0.25 }, lo = { ...st, fh: 4.5, nf: 1, bay: 4.6, m: 1.6, ww: 3.9, wy: [0.5, 3.5], dep: 0.3, tint: "clear", fr: "white", mu: 2, use: "lobby", lit: 1 };
+  const P = [[-11, 4.9], [-8, 4.9], [-8, 13.9], [0.9, 13.9], [0.9, 10.7], [4.7, 10.7], [4.7, -0.8], [6, -0.8], [6, -13.9], [-11, -13.9]], S = (n, m) => [[0, 4.5, lo], [4.5, 35, up(n, m)], [35, 36.2, { c: "#4a3a30", k: "louver", pitch: 0.2, fill: 0.5 }], [36.2, 37, w]];
+  K.prism(P, 0, 37, { side: (i, a, b) => { const L = Math.hypot(a[0] - b[0], a[1] - b[1]); return L < 5 ? [[0, 4.5, st], [4.5, 37, w]] : a[1] < -13 && b[1] < -13 ? S(6, 0.6) : a[0] < -10 && b[0] < -10 ? S(6, 0.7) : a[0] < -7 && b[0] < -7 ? S(3, 0.95) : S(Math.max(2, Math.round(L / 2.9))); }, ...T(c, "#b9b4a8", 0.7) });
+  // 縦の帯
+  for(let i = 0; i <= 3; i++) K.box(-10.4 + i * 5.3, 4.5, -13.96, i ? 0.9 : 1.5, 30.5, 0.12, t, { k: "panel", s: "d" }); for(let i = 0; i <= 3; i++) K.box(-11.06, 4.5, -13.2 + i * 5.8, 0.12, 30.5, i ? 0.9 : 1.5, t, { k: "panel", s: "d" }); for(let i = 0; i < 2; i++) K.box(-8.06, 4.5, 5.35 + i * 8.1, 0.12, 30.5, 0.8, t, { k: "panel", s: "d" });
+  K.prism(K.rect(6, -12.2, 11, -0.8), 0, 34, { side: { c: "#2b3a4a", k: "rib", pitch: 0.36, fill: 0.5 }, ...T("#2b3a4a", "#5a6068") });
+  // 角の縦看板: 上は白地、下は黒地
+  K.box(-11.8, 12, -13.2, 1.5, 7.6, 0.6, "#26282c", { k: "metal", s: "" }); K.box(-11.8, 19.6, -13.2, 1.5, 7.8, 0.6, "#f4f4f1", { k: "metal", s: "" }); for(const [z, a] of [[-13.54, 180], [-12.86, 0]]){ K.sign("天\n然\n温\n泉\n\n吉\n備\nの\n湯", -11.8, 23.5, z, 1.2, 7.4, a, { fg: "#26282c" }); K.sign("d\no\nr\nm\ny\n\ni\nn\nn", -11.8, 15.8, z, 1.0, 7.0, a, { fg: "#fff" }); }
+  K.sign("天然温泉 吉備の湯  dormy inn", -11.2, 38.3, -4.5, 17, 1.4, 270, { fg: "#f2f0ea", big: 1 }); for(let z = -12; z < 4; z += 4) K.box(-10.9, 37.4, z, 0.1, 0.7, 0.1, "#8d8d8b"); K.sign("dormy inn", -7, 3.94, -14.1, 4.6, 0.92, 180, { fg: "#fff", big: 1 }); K.box(-6.8, 3.15, -14.8, 7, 0.22, 1.8, "#2b2e33", { k: "metal", s: "" }); K.plant([[-3, -4, 10, 14, 2.4]], 37);
+} });
+/* ホテルエクセル岡山（11 階）: 城下の角に立つ、灰色がかったベージュの塔。正面（南）はほとんど無地で、切り落とした両角に縦長の暗い溝。屋上の西の角に紺の箱看板。東に低い棟 */
+LmKit.def("excel", { make(K){
+  const N = K.near, c = "#d2cbc1", w = { c, k: "panel", pw: 1.5, ph: 3.1 }, q = (n, o) => ({ ...w, fh: 3.1, nf: 10, n, m: 1.4, ww: 1.0, wy: [1.0, 2.2], dep: 0.2, tint: "dark", fr: "silver", mu: 0, lit: 0.5, use: "home", ...o }), lo = { c: "#6b625a", k: "stone", fh: 4, nf: 1, bay: 3.4, m: 0.5, ww: 2.6, wy: [0.1, 3.0], dep: 0.8, tint: "clear", fr: "black", mu: 1, use: "lobby", lit: 0.9 };
+  const P = [[-13.4, 9.2], [-9.2, 13.4], [-2.0, 13.4], [2.2, 9.6], [2.2, -11], [-10.4, -11], [-13.1, -7]];
+  const slot = [[0, 4, lo], [4, 35, { ...w, fh: 3.1, nf: 10, n: 1, m: 1.7, ww: 1.3, wy: [0.02, 3.08], dep: 0.5, tint: "frost", fr: "silver", mu: 0, lit: 0.5 }], [35, 38, w]];
+  K.prism(P, 0, 38, { side: i => i === 0 || i === 2 ? slot : i === 1 ? [[0, 4, lo], [4, 38, w]] : i === 6 ? [[0, 4, lo], [4, 35, q(4)], [35, 38, w]] : i === 3 ? [[0, 8, w], [8, 35.9, q(5, { nf: 9 })], [35.9, 38, w]] : [[0, 4, w], [4, 35, q(2)], [35, 38, w]], ...T("#cbc4ba", "#a8a59d", 0.8) });
+  for(const x of [-6.7, -4.5]) K.box(x, 9, 13.42, 0.16, 25.6, 0.08, "#7d766d", { k: "metal", s: "" }); for(const y of [9, 34.5]) K.box(-5.6, y, 13.42, 2.36, 0.16, 0.08, "#7d766d", { k: "metal", s: "" }); K.box(-5.6, 35, 13.44, 1.5, 0.22, 0.06, "#7d766d", { k: "metal", s: "" });
+  // 左の肩に下がる紺の看板
+  K.box(-13.9, 33.4, 8.6, 4.4, 8.6, 1.5, "#1d2f55", { k: "metal", a: -45, s: "" }); K.sign("K", -14.47, 39.0, 9.17, 3.2, 3.2, -45, { fg: "#fff", big: 1, serif: 1 }); K.sign("ホテル\nエクセル岡山", -14.47, 35.4, 9.17, 3.8, 1.8, -45, { fg: "#fff" }); K.sign("ホテル エクセル岡山", -5.6, 5.6, 13.52, 6, 0.75, 0, { fg: "#3a3532", big: 1 });
+  K.slab([[-12.6, 10.6], [-8.8, 15.6], [-1.6, 15.6], [1.6, 11]], 3.7, 0.45, "#8d8a84", { k: "conc" }); K.plant([[-5, -3, 9, 9, 3.4]], 38); if(N) for(const [x, z, h] of [[-2, 4, 6], [-9, 2, 8], [-1, -8, 5]]) K.cyl(x, 38, z, 0.07, h, "#c9cccd", { n: 5 });
+  K.prism([[2.2, 10.4], [5.4, 10.4], [13, 7.5], [16, 5], [10.8, -11], [2.2, -11]], 0, 8, { side: (i, a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 5 ? [[0, 4, { ...lo, c: "#a69d92" }], [4, 8, { ...w, fh: 4, nf: 1, bay: 3.2, m: 0.6, ww: 2.2, wy: [0.9, 2.9], dep: 0.2, tint: "dark", fr: "silver", mu: 1, lit: 0.6 }]] : w, ...T("#c4bdb2") });
+} });
+/* 岡山中央病院（伊島）: 桃色がかった茶のタイルの Y 字の 8 階。南へ伸びる病棟はのこぎりの歯のような出窓の列で、先が丸い。東に、白い帯と四角い窓のクリーム色の 5 階の新棟、西に低い外来棟 */
+LmKit.def("chuohp", { make(K){
+  const N = K.near, t = { c: "#c39f8b", k: "tile", pw: 0.24, ph: 0.12 }, F = 3.7, q = { ...t, fh: F, nf: 6, tint: "dark", fr: "silver", dep: 0.18, lit: 0.55, use: "home" };
+  const P = [[3, -8.2], [24.9, -8.5], [25.2, -2], [24.2, -0.7], [25.5, 0.5], [22.7, 3.1], [22.6, 8.4], [-4.9, 8.6], [-4.8, 11], [-7.3, 11.1], [-7.3, 13.7], [-9.7, 13.9], [-9.8, 16.6], [-11.8, 16.8], [-11.9, 19.2], [-14.3, 19], [-14.5, 21.4], [-16.9, 21.4], [-17.1, 24.2], [-19.3, 23.6], [-20.3, 24.6], [-23.9, 21.5], [-23.5, 20.9], [-24.6, 19.8], [-25.4, 20.5], [-26.8, 19], [-28.1, 16.1], [-27.3, 15.4], [-27.4, 13.3], [-25.5, 13.1], [-25.6, 10.4], [-23.3, 10.3], [-23, 7.6], [-21.3, 7.7], [-21.1, 4.8], [-18.6, 4.8], [-18.7, 2.4], [-16.3, 2.3], [-16.4, -0.1], [-13.6, -0.1], [-13.7, -26.2], [-10.7, -29], [-7.2, -27.6], [2.9, -27.9]];
+  const W = (a, b) => { const L = Math.hypot(a[0] - b[0], a[1] - b[1]); return L > 8 ? { ...q, n: Math.round(L / 3.3), m: 0.8, ww: 1.7, wy: [1.0, 2.7], mu: 1 } : L > 2 ? { ...q, n: 1, m: 0.35, ww: 1.25, wy: [0.7, 2.9], mu: 0 } : t; };
+  K.prism(P, 0, 31.4, { side: (i, a, b) => [[0, 9, { ...W(a, b), fh: 4.5, nf: 2 }], [9, 31.4, W(a, b)]], ...T("#b08d79", "#a8a49b", 0.7) });
+  const B = [[4.2, -41.6], [39.2, -6.6], [36.6, 3.2], [26.0, 13.8], [23.5, 18.3], [10.1, 26.1], [-1.2, 26.2], [-6.2, 21.2], [-13.2, 25.5], [-25.3, 13.5], [-20.4, 7.1], [-25.3, 2.2], [-25.8, -13.8], [-15.2, -24.4]], lo = { ...t, c: "#cbb09c", fh: 4.5, nf: 2, bay: 4.2, m: 0.8, ww: 2.9, wy: [0.8, 3.3], dep: 0.3, tint: "dark", fr: "silver", mu: 1, lit: 0.7, use: "lobby" };
+  K.prism(B, 0, 9, { side: (i, a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 5 ? lo : t, ...T("#cfc4b4", "#b0aca2", 0.8) }); K.plant([[4, -3, 10, 8, 3.2], [-6, -14, 6, 12, 3]], 31.4); K.box(6, 31.4, 1, 12, 6.6, 7, "#c39f8b", { k: "tile" });
+  for(const [x, z, a, w] of [[6, 4.6, 0, 11], [-0.1, 1, 270, 6.4]]) K.sign("岡山中央病院", x, 36.6, z, w, 1.6, a, { fg: "#f3f1ea", big: 1 });
+  // 玄関の丸い車寄せ（南の先）
+  { const D = K.arc(-20, 17, 11.5, 60, 210, N ? 16 : 8), E = K.arc(-20, 17, 8.6, 60, 210, N ? 16 : 8); for(let i = 0; i + 1 < D.length; i++) K.slab([D[i], D[i + 1], E[i + 1], E[i]], 4, 0.4, "#e2ddd2", { k: "conc" }); for(let i = 0; i < D.length; i += N ? 4 : 4) K.cyl(D[i][0] * 0.97 - 0.6, 0, D[i][1] * 0.97 + 0.5, 0.25, 4, "#d9d3c7", { n: 8 }); }
+} });
+/* 岡山中央病院 新棟（5 階）: クリーム色の壁に四角い窓の碁盤の目、白い帯。北と東は (推定) */
+LmKit.def("chuohpE", { make(K){
+  const N = K.near, c = "#ddd6bf", w = { c, k: "conc" }, len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), rw = (n, nf) => ({ ...w, fh: 4.35, nf, n, m: 0.9, ww: 2.3, wy: [1.1, 3.1], dep: 0.35, tint: "dark", fr: "white", mu: 1, lit: 0.6, use: "office", band: { y: -0.15, h: 0.45, d: 0.18, c: "#efecdf", far: 1, top: 1 } });
+  // 後ろの高い棟（西の端だけ前へ出る）
+  const T0 = [[-23.9, 23.4], [-13, 23.4], [-13, 14], [21.3, 14], [21.3, 8], [6.9, 8], [6.9, -4.2], [8.6, -7.7], [24, -7.8], [24, -20.3], [21.9, -24.2], [-23.9, -24.1]], bs = { c: "#cbc3ab", k: "stone" };
+  K.prism(T0, 0, 22, { side: (i, a, b) => { const L = len(a, b), n = Math.max(1, Math.round(L / 3.9)); return L < 5 ? w : i === 0 ? [[0, 9, w], [9, 22, { ...rw(3, 3), fh: 4.33 }]] : i === 2 ? [[0, 13.4, w], [13.4, 22, { ...rw(n, 2), fh: 4.3 }]] : [[0, 4.6, { ...rw(n, 1), fh: 4.6 }], [4.6, 22, rw(n, 4)]]; }, ...T("#efecdf", "#c2cfc9", 0.9) }); K.prism(T0, -1.2, 0.02, { side: bs, top: null });
+  // 前の低い棟: 1 階は柱の並ぶ暗い回廊、上は 2 階分の窓、屋上はテラス
+  const F0 = [[-13, 24.2], [24, 24.2], [24, 8], [21.3, 8], [21.3, 14], [-13, 14]]; K.prism(F0, 0, 13.4, { side: (i, a, b) => { const L = len(a, b), n = Math.round(L / 3.7); return i === 0 || i === 1 ? [[0, 4.7, { ...w, fh: 4.7, nf: 1, n, m: 0.5, ww: 3.0, wy: [0.05, 3.7], dep: 1.6, tint: "black", fr: "dark", mu: 0, lit: 0.5, use: "lobby" }], [4.7, 13.4, rw(n, 2)]] : i === 3 || i === 4 ? null : w; }, ...T("#efecdf", "#b7b3a6", 0.9) }); K.prism(F0, -1.2, 0.02, { side: bs, top: null });
+  for(let x = -12; x <= 23; x += N ? 2.5 : 7) K.box(x, 14.3, 24.0, 0.06, 0.7, 0.06, "#8f9693", { k: "metal" }); K.box(5.5, 15.0, 24.0, 36.6, 0.08, 0.08, "#8f9693", { k: "metal", s: "" }); K.slab(K.rect(-9, 14, 20, 17.5), 17.2, 0.3, "#efecdf", { k: "conc" });
+  // 西の端の大きなアーチ窓
+  { const x = -18.4, z = 23.46, R = 2.1, ys = 4.6, n = N ? 14 : 7, P = (i, r, d) => [x + r * Math.cos(i / n * Math.PI), ys + r * Math.sin(i / n * Math.PI), z + d]; K.quad([x - R, 0.3, z], [x + R, 0.3, z], [x + R, ys, z], [x - R, ys, z], "#33434b", { k: "metal" }); for(let i = 0; i < n; i++){ K.tri([x, ys, z], P(i, R, 0), P(i + 1, R, 0), "#33434b", { k: "metal" }); K.quad(P(i, R, 0.12), P(i, R + 0.5, 0.12), P(i + 1, R + 0.5, 0.12), P(i + 1, R, 0.12), "#efecdf", { k: "stone" }); } for(const q of [-1, 1]) K.box(x + q * (R + 0.25), 0, z + 0.05, 0.5, ys, 0.2, "#efecdf", { k: "stone" }); for(let i = -1; i <= 1; i++) K.box(x + i * 1.05, 0.3, z + 0.05, 0.09, ys + (i ? 1.7 : 2.0) - 0.3, 0.08, "#e9e8e2"); for(const y of [1.8, 3.3, 4.6]) K.box(x, y, z + 0.05, 2 * R, 0.09, 0.08, "#e9e8e2", { s: "" }); }
+  K.plant([[-8, -10, 12, 10, 3], [-16, 6, 8, 12, 2.4]], 22);
+} });
+/* 岡山中央病院 外来棟（低い 2 階） */
+LmKit.def("chuohpW", { make(K){
+  const w = { c: "#cdbb9c", k: "panel", pw: 2.4, ph: 1.6 };
+  K.prism([[-21.5, 20], [11, 19.8], [11, -15.9], [3.7, -15.9], [3.7, -20], [-14.7, -19.9], [-14.7, -17.4], [-21.6, -17.4]], 0, 9.6, { side: (i, a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 6 ? w : [[0, 4.6, { ...w, fh: 4.6, nf: 1, bay: 4.4, m: 1, ww: 3.4, wy: [0.3, 3.4], dep: 0.4, tint: "clear", fr: "silver", mu: 2, use: "lobby", lit: 0.9 }], [4.6, 9.6, { ...w, fh: 5, nf: 1, bay: 4.4, m: 1, ww: 2.6, wy: [0.9, 2.5], dep: 0.2, tint: "dark", fr: "silver", mu: 1, lit: 0.6 }]], ...T("#e9e2d3", "#b9b5ab", 0.8) });
+  K.slab(K.rect(-10, 19.8, 6, 25.6), 4, 0.5, "#e9e2d3", { k: "conc" }); for(const x of [-9, 5]) K.box(x, 0, 25, 0.6, 4, 0.6, "#d9d0bd", { k: "conc" }); K.sign("岡山中央病院", -2, 9.35, 20.0, 9, 1.0, 0, { fg: "#3a4a78", big: 1 });
+} });
+/* 岡山ハートクリニック（3 階）: 白い板張りの箱。南東の角をくさび形に切り取り、緑のガラスの縁のベランダ。1 階は奥まった緑のガラスと、濃い灰色の厚いひさし。北に茶色の塔 */
+LmKit.def("heart", { make(K){
+  const N = K.near, c = "#f1f1ee", w = { c, k: "panel", pw: 1.8, ph: 1.8 }, rib = n => ({ ...w, fh: 3.8, nf: 2, n, m: 1.6, ww: 1.9, wy: [1.0, 2.6], dep: 0.18, tint: "green", fr: "silver", mu: 0, lit: 0.7, use: "office" }), lo = { c: "#d9dbd8", k: "metal", fh: 4.2, nf: 1, bay: 2.6, m: 0.3, wy: [0.1, 4.0], dep: 0.1, tint: "green", fr: "silver", mu: 0, use: "lobby", lit: 0.95 };
+  K.prism([[-15.2, 12.4], [12.6, 12.4], [14.6, 9], [14.6, -13.4], [-11.8, -13.4], [-11.8, 1.4], [-15.2, 1.4]], 0, 4.2, { side: (i, a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 3 ? lo : { ...w }, top: null });
+  K.prism([[-16.3, 14.5], [4.5, 14.5], [16.2, 3], [16.2, -14.9], [-11.8, -14.9], [-11.8, 1.4], [-16.3, 1.4]], 4.2, 12, { side: (i, a, b) => a[0] > 0 && b[0] > 0 && Math.abs(a[1] - b[1]) > 5 && Math.abs(a[0] - b[0]) > 5 ? { ...lo, fh: 3.9, nf: 2, bay: 3.2 } : Math.hypot(a[0] - b[0], a[1] - b[1]) < 6 ? w : rib(Math.max(3, Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) / 2.2))), ...T(c, "#c6c6c1", 0.8), under: "#e3e3df" });
+  // 角: 2 階だけが開いたベランダ。3 階は角まで白い壁と横の窓、その上に看板
+  { const V = [[4.5, 14.5], [16.2, 14.5], [16.2, 3]], gr = { c: "#9ccfc0", k: "metal", fh: 1.05, nf: 1, n: 8, m: 0, wy: [0, 1.05], dep: 0.01, tint: "green", fr: "silver", mu: 0, lit: 0.4 }; K.slab(V, 4.0, 0.45, "#e9e9e5", { k: "conc" }); K.wall(4.5, 14.4, 16.2, 14.4, 4.45, 5.5, gr); K.wall(16.1, 14.5, 16.1, 3, 4.45, 5.5, gr);
+    K.prism(V, 8.0, 12.8, { side: i => i === 2 ? null : [[8.0, 11.0, { ...w, fh: 3.0, nf: 1, n: 5, m: 1.0, ww: 1.9, wy: [0.8, 2.4], dep: 0.18, tint: "green", fr: "silver", mu: 0, lit: 0.7, use: "office" }], [11.0, 12.8, w]], top: "#c6c6c1", under: "#e3e3df", par: 0 }); K.box(15.8, 4.2, 14.1, 0.7, 4.2, 0.7, c, { k: "conc" }); }
+  K.slab([[-17.5, 17.4], [17.6, 17.4], [17.6, 2.4], [14.6, 2.4], [14.6, 12.4], [-17.5, 12.4]], 3.7, 0.7, "#5a5d60", { k: "metal" }); for(const x of [-12, 1, 14]){ const q = [[-0.9, 0.35], [0.9, 0.35], [0.9, -0.35], [-0.9, -0.35]]; K.beam([x, 0, 15.6], [x + 0.7, 3.8, 16.2], 0.9, 0.8, "#85766c", { k: "conc" }); }
+  K.sign("岡山ハートクリニック", 9.6, 11.95, 14.6, 9.6, 1.15, 0, { fg: "#2b7f86", big: 1 }); K.sign("OKAYAMA HEART CLINIC", 9.6, 11.15, 14.6, 8, 0.42, 0, { fg: "#2b7f86" }); K.sign("♥", 3.6, 11.7, 14.6, 1.7, 1.7, 0, { fg: "#cf2e3a", big: 1 });
+  K.prism(K.rect(2, -17, 8, -14.9), 0, 15, { side: { c: "#a5714f", k: "panel", pw: 1.5, ph: 1.5 }, ...T("#a5714f") }); K.sign("♥", 5, 12.8, -17.06, 2.4, 2.4, 180, { fg: "#e9e4dc", big: 1 }); K.plant([[-1, -3, 14, 12, 2]], 12);
+  K.box(-13.5, 0, 21, 1.8, 6, 0.6, "#e6e8e8", { k: "conc" }); K.sign("♥", -13.5, 4.9, 21.32, 1.2, 1.2, 0, { fg: "#cf2e3a", big: 1 }); K.sign("岡\n山\nハ\nー\nト\nク\nリ\nニ\nッ\nク", -13.5, 2.25, 21.32, 1.2, 4, 0, { fg: "#2b5f6a" });
+} });
+/* 岡山市水道記念館（1905 年の送水ポンプ室・動力室、三野）: 赤れんがに花崗岩の角石と帯、大きな丸い窓。寄棟の瓦屋根の真ん中に小さな破風、下に白い木の切妻の玄関。北に噴水と石段。南は (推定) */
+LmKit.def("suido", { make(K){
+  const N = K.near, b = { c: "#a04f3c", k: "brick" }, g = "#cfc9bb", X = 18.5, Z = 7.7, H = 7.2, R = N ? 10 : 5;
+  K.prism(K.rect(-X, -Z, X, Z), 0, H, { side: b, no: [], top: "#777" }); K.prism(K.inset(K.rect(-X, -Z, X, Z), 0.12), -2.6, 1.0, { side: { c: g, k: "stone", pw: 1.0, ph: 0.45 }, top: g }); K.slab(K.inset(K.rect(-X, -Z, X, Z), 0.16), 5.55, 0.22, g, { k: "stone" }); K.slab(K.inset(K.rect(-X, -Z, X, Z), 0.5), H, 0.4, g, { k: "stone" });
+  K.gable(-X - 0.3, -Z - 0.3, X + 0.3, Z + 0.3, H + 0.4, 4.0, "x", "#5a6066", { k: "kawara", hip: 8, t: 0.12 });
+  // 角: れんがのままで、縦の樋
+  for(const x of [-X, X]) for(const z of [-Z, Z]) K.box(x - Math.sign(x) * 0.7, 0.9, z + Math.sign(z) * 0.12, 0.13, H - 0.9, 0.13, "#8b8f8d", { k: "metal" });
+  // 丸い窓: 石の枠、白い桟
+  const win = (u, w, h, o) => { const r = w / 2, y0 = 1.5, ys = y0 + h - r, L = []; for(let i = 0; i <= R; i++){ const a = Math.PI * i / R; L.push([r * Math.cos(a), ys + r * Math.sin(a)]); }
+    const f = (q, y, z) => [u + q, y, z]; K.quad(f(-r, y0, 0.03), f(r, y0, 0.03), f(r, ys, 0.03), f(-r, ys, 0.03), [1, 1, 1], { k: "glass", uv: [0, 0, 1, 1], g: [3 + 32, 0, 3, 150], w: [0, 1, 0, 1] }); for(let i = 0; i < R; i++) K.tri(f(0, ys, 0.03), f(L[i][0], L[i][1], 0.03), f(L[i + 1][0], L[i + 1][1], 0.03), "#39464c");
+    for(let i = 0; i < R; i++){ const p = L[i], q = L[i + 1], k = (r + 0.42) / r; K.quad(f(p[0], p[1], 0.1), f(p[0] * k, ys + (p[1] - ys) * k, 0.1), f(q[0] * k, ys + (q[1] - ys) * k, 0.1), f(q[0], q[1], 0.1), i % 2 ? "#b5614b" : g, { k: "stone" }); if(N) K.beam(f(p[0], p[1], 0.07), f(q[0], q[1], 0.07), 0.13, 0.1, "#efece3"); }
+    K.box(u, y0 - 0.28, 0.1, w + 0.7, 0.28, 0.24, g, { k: "stone", s: "" }); for(const s of [-1, 1]) K.box(u + s * (r + 0.02), y0, 0.07, 0.14, ys - y0, 0.1, "#efece3"); K.box(u, ys - 0.05, 0.08, w, 0.14, 0.1, "#efece3", { s: "" }); if(N){ for(let i = 1; i < o.v; i++) K.box(u - r + w * i / o.v, y0, 0.07, 0.07, ys - y0, 0.08, "#efece3"); for(let i = 1; i < 3; i++) K.box(u, y0 + (ys - y0) * i / 3, 0.07, w, 0.06, 0.08, "#efece3", { s: "" }); if(w > 1.6) for(const a of [0.785, 1.571, 2.356]) K.beam(f(0, ys, 0.07), f(r * Math.cos(a), ys + r * Math.sin(a), 0.07), 0.07, 0.07, "#efece3"); K.box(u, L[Math.floor(R / 2)][1] + 0.1, 0.16, 0.42, 0.6, 0.2, g, { k: "stone", s: "" }); } };
+  for(const [z, a] of [[-Z, 180], [Z, 0]]) K.put(0, 0, z, a, () => { for(const u of [-15.2, -11.4, -7.6, 7.6, 11.4, 15.2]) win(u, 2.3, 3.6, { v: 4 }); for(const u of [-4.3, 4.3]) win(u, 1.0, 3.2, { v: 2 }); if(a === 0) win(0, 2.3, 3.6, { v: 4 }); }); for(const [x, a] of [[-X, 270], [X, 90]]) K.put(x, 0, 0, a, () => { for(const u of [-5.4, -2.7, 0, 2.7, 5.4]) win(u, 1.1, 3.3, { v: 2 }); });
+  // 真ん中の張り出しと破風、玄関
+  for(const [s, a] of [[-1, 180], [1, 0]]) K.put(0, 0, s * Z, a, () => { const bk = { k: "brick" }, st = { k: "stone" }, y = H + 0.4, rd = "#a04f3c"; K.box(0, 0, 0.1, 6.4, y, 0.5, rd, bk); K.box(0, 5.75, 0.38, 6.5, 0.25, 0.2, g, { k: "stone", s: "" }); K.box(0, y - 0.35, 0.15, 6.8, 0.4, 0.75, g, st);
+    // 肩の流れと、真ん中の高い額（名前の板）、その上の曲がった飾り
+    for(const q of [-1, 1]){ K.tri([q * 3.2, y, 0.32 * 1], [q * 1.7, y, 0.32], [q * 1.7, y + 0.9, 0.32], rd, bk); K.tri([q * 1.7, y, 0.32], [q * 3.2, y, 0.32], [q * 1.7, y + 0.9, 0.32], rd, bk); const n = N ? 7 : 3; for(let i = 0; i < n; i++){ const S = t => { const e = t * 1.571; return [q * (3.35 - 1.65 * Math.sin(e)), y + 0.12 + 1.05 * (1 - Math.cos(e)), 0.28]; }; K.beam(S(i / n), S((i + 1) / n), 0.24, 0.42, g, st); } K.cyl(q * 3.35, y, 0.28, 0.22, 0.45, g, { n: 8, k: "stone" }); }
+    K.box(0, y, 0.0, 3.4, 1.75, 0.66, rd, bk); K.box(0, y + 0.45, 0.36, 2.2, 0.8, 0.08, g, { k: "stone", s: "" }); for(const q of [-1, 1]) K.box(q * 1.55, y, 0.05, 0.34, 1.75, 0.72, g, st); K.box(0, y + 1.7, 0.02, 3.9, 0.22, 0.86, g, st);
+    for(const q of [-1, 1]){ const n = N ? 9 : 4, S = t => { const e = t * 1.35; return [q * (1.9 - 1.42 * Math.sin(e) / 0.976), y + 1.95 + 0.95 * (1 - Math.cos(e)) / 0.78, 0.05]; }; for(let i = 0; i < n; i++) K.beam(S(i / n), S((i + 1) / n), 0.2, 0.7, g, st); { const m = N ? 10 : 6, c0 = [q * 0.6, y + 2.86], R0 = 0.3, P = (i, z) => [c0[0] + R0 * Math.cos(i / m * 6.2832), c0[1] + R0 * Math.sin(i / m * 6.2832), z]; for(let i = 0; i < m; i++){ K.tri([c0[0], c0[1], 0.42], P(i, 0.42), P(i + 1, 0.42), g, st); K.tri([c0[0], c0[1], -0.3], P(i + 1, -0.3), P(i, -0.3), g, st); K.quad(P(i, 0.42), P(i, -0.3), P(i + 1, -0.3), P(i + 1, 0.42), g, st); } } K.tri([q * 1.8, y + 1.92, 0.3], [0, y + 1.92, 0.3], [q * 0.5, y + 2.7, 0.3], rd, bk); K.tri([0, y + 1.92, 0.3], [q * 1.8, y + 1.92, 0.3], [q * 0.5, y + 2.7, 0.3], rd, bk); }
+    K.cyl(0, y + 1.9, 0.05, 0.22, 0.7, g, { n: 8, k: "stone" }); K.cyl(0, y + 2.6, 0.05, 0.3, 0.3, g, { n: 8, r2: 0.12, k: "stone" }); K.cyl(0, y + 2.9, 0.05, 0.12, 0.55, g, { n: 6, r2: 0.02, k: "stone" }); K.quad([-1.7, y + 1.5, -0.3], [1.7, y + 1.5, -0.3], [1.7, y + 1.5, -3], [-1.7, y + 1.5, -3], "#6e747a", { k: "seam" }); K.box(0, y, -1.6, 3.2, 1.5, 2.7, rd, bk); });
+  K.put(0, 0, -Z, 180, () => { const wh = "#efede6", e = 3.9, rz = 4.6, o = {}; K.box(0, 0, 0.42, 2.3, 3.0, 0.1, "#d8cdc9"); for(const q of [-0.58, 0.58]){ K.box(q, 0.25, 0.5, 0.8, 1.0, 0.05, "#c3b6b2", { s: "" }); K.box(q, 1.45, 0.5, 0.8, 1.35, 0.05, "#39464c", { s: "" }); K.box(q, 2.1, 0.53, 0.8, 0.06, 0.04, "#d8cdc9", { s: "" }); K.box(q, 1.45, 0.53, 0.06, 1.35, 0.04, "#d8cdc9", { s: "" }); } { const L = []; for(let i = 0; i <= R; i++){ const a = Math.PI * i / R; L.push([1.15 * Math.cos(a), 3.0 + 1.15 * Math.sin(a), 0.47]); } for(let i = 0; i < R; i++){ K.tri([0, 3.0, 0.47], L[i], L[i + 1], "#39464c"); K.beam(L[i], L[i + 1], 0.16, 0.12, wh); } for(const a of [0.785, 1.571, 2.356]) K.beam([0, 3.0, 0.5], [1.1 * Math.cos(a), 3 + 1.1 * Math.sin(a), 0.5], 0.07, 0.06, wh); K.box(0, 2.95, 0.5, 2.4, 0.12, 0.1, wh, { s: "" }); K.box(0, 0, 0.49, 0.08, 3.0, 0.06, "#8f8582"); }
+    K.box(0, -1.5, 2.4, 5.2, 1.85, 4.6, g, { k: "stone" }); K.box(0, -1.5, 5.0, 3.6, 1.68, 0.8, g, { k: "stone" });
+    for(const x of [-2.1, 2.1]) for(const z of [0.75, 4.2]){ K.box(x, 0.35, z, 0.42, 0.9, 0.42, g, { k: "stone" }); K.box(x, 1.25, z, 0.24, e - 1.25, 0.24, wh, o); for(let i = 0; i < 4; i++){ const p = t => [x - Math.sign(x) * 1.15 * (1 - Math.cos(t)), e - 1.25 + 1.36 * Math.sin(t), z]; K.beam(p(i * 0.3927), p((i + 1) * 0.3927), 0.12, 0.12, wh); } }
+    for(const x of [-2.1, 2.1]) K.box(x, e, 2.45, 0.24, 0.28, 3.9, wh, o); for(const z of [0.75, 4.2]) K.box(0, e, z, 4.4, 0.28, 0.24, wh, { s: "" }); K.tri([-2.75, e + 0.2, 4.28], [2.75, e + 0.2, 4.28], [0, e + 2.05, 4.28], "#f1efe9"); K.tri([2.75, e + 0.2, 4.2], [-2.75, e + 0.2, 4.2], [0, e + 2.05, 4.2], "#e6e4dd");
+    // 屋根と、破風の透かしの飾り
+    for(const q of [-1, 1]){ const a = [q * 3.0, e + 0.05, 5.1], b = [0, e + 2.15, 5.1], c = [0, e + 2.15, 0.35], d = [q * 3.0, e + 0.05, 0.35]; if(q < 0) K.quad(a, b, c, d, "#7b8186", { k: "seam" }); else K.quad(b, a, d, c, "#7b8186", { k: "seam" }); if(q < 0) K.quad(b, a, d, c, wh, { k: "wood" }); else K.quad(a, b, c, d, wh, { k: "wood" }); K.beam([a[0], a[1] - 0.12, 5.12], [0, b[1] - 0.12, 5.12], 0.34, 0.12, wh); const n = N ? 10 : 5; for(let i = 0; i < n; i++){ const f = (i + 0.5) / n; K.box(q * 3.0 * (1 - f), e + 0.05 + 2.1 * f - 0.62, 5.12, 0.13, 0.34, 0.06, wh, { s: "" }); } K.beam([q * 1.5, e + 0.3, 4.2], [0, e + 1.7, 4.2], 0.12, 0.1, wh); if(N) for(let i = 0; i < 12; i++) K.box(q * 2.95, e - 0.3, 0.7 + i * 0.39, 0.06, 0.32, 0.13, wh, { s: "" }); } K.box(0, e + 0.2, 4.2, 0.12, 1.7, 0.1, wh); K.cyl(0, e + 2.1, 5.1, 0.12, 0.7, wh, { n: 6, r2: 0.02 }); });
+  // 前庭: 噴水、石段、松と、刈り込んだつつじ（斜面の高さに合わせる）
+  { const q = (x, z) => { let t = 0; for(const a of [-3, 0, 3]) for(const b of [-3, 0, 3]) t += K.gy(x + a, Math.max(-30, Math.min(-Z - 1, z + b))); return Math.max(t / 9, K.gy(x, z) - 0.05); }, Y = q(0, -Z - 10.2) + 0.65; K.cyl(0, Y - 0.6, -Z - 10.2, 1.9, 1.05, g, { n: N ? 16 : 8, cap: true }); K.cyl(0, Y + 0.4, -Z - 10.2, 0.28, 1.4, "#4b7f76", { n: 8 }); K.lathe(0, -Z - 10.2, [[0.2, Y + 1.6], [0.95, Y + 1.95], [1.0, Y + 2.02], [0.2, Y + 1.85]], "#4b7f76", { n: N ? 14 : 8 }); K.cyl(0, Y + 1.9, -Z - 10.2, 0.14, 0.9, "#4b7f76", { n: 6 });
+    { const X0 = -24, X1 = 21, Z0 = -29, Z1 = -Z - 0.6, nx = N ? 30 : 12, nz = N ? 14 : 6, V = (i, j) => { const x = X0 + (X1 - X0) * i / nx, z = Z0 + (Z1 - Z0) * j / nz; return [x, q(x, z) + (i === 0 || i === nx || j === 0 ? -0.05 : 0.22), z]; }; for(let i = 0; i < nx; i++) for(let j = 0; j < nz; j++) K.quad(V(i, j + 1), V(i + 1, j + 1), V(i + 1, j), V(i, j), "#5f7446", { k: "grass" }); } { const L = [-Z - 4.6, -Z - 6, -Z - 7.4]; let p = -Z - 0.8; for(const z of [...L]){ K.quad([-1.6, q(0, p) + 0.34, p], [1.6, q(0, p) + 0.34, p], [1.6, q(0, z) + 0.34, z], [-1.6, q(0, z) + 0.34, z], "#b9b2a4", { k: "stone" }); p = z; } K.cyl(0, Y - 3, -Z - 10.2, 3.9, 2.72, "#b9b2a4", { n: N ? 24 : 12, cap: true, k: "stone" }); }
+    for(let i = 0; i < 9; i++){ const z = -21.4 - i * 0.93, t = Y - 0.42 + (q(0, -29) + 0.05 - Y + 0.42) * (i + 1) / 9.5; K.box(0, t - 4, z, 3.4, 4, 1.0, "#c9c3b4", { k: "stone" }); } for(const x of [-2.1, 2.1]) for(const z of [-21, -29.6]){ K.box(x, q(x, z) - 5.0, z, 0.6, 6.1, 0.6, g, { k: "stone" }); }
+    for(const [x, z, h, r] of [[-6.4, -14.5, 6.5, 2.0], [6.6, -14.8, 6, 1.9], [-13, -15.2, 5, 1.8], [13, -15.6, 5.4, 1.8]]) K.tree(x, z, h, r, { y: q(x, z) - 0.1, c: [0.16, 0.30, 0.17] });
+    for(let i = 0; i < (N ? 46 : 16); i++){ const k = N ? i : i * 3, x = -20 + (k * 7.7) % 38, z = -21 - (k * 3.37) % 8; if(Math.abs(x) < 3) continue; const y = q(x, z) - 0.15, m = 0.85 + (k * 0.37) % 0.5; K.lathe(x, z, [[0.9 * m, y - 1.2], [1.1 * m, y], [1.25 * m, y + 0.6 * m], [0.8 * m, y + 1.15 * m], [0, y + 1.3 * m]], ["#41602f", "#4c6b35", "#3a5a2c"][k % 3], { n: N ? 8 : 5, k: "leaf" }); } }
+} });
+/* 吉備路文学館: 灰色の長い屋根が 2 段に重なる、低い和風の現代建築。クリーム色の壁、深い軒、前は石積みと刈り込んだ生け垣、もみじ。北は (推定) */
+LmKit.def("kibiji", { make(K){
+  const N = K.near, w = { c: "#d9cbb2", k: "conc" }, rf = "#6f7478", o = { k: "kawara", t: 0.28, hip: 3.5, sf: "#6a4a33" }, g = { ...w, fh: 3.4, nf: 1, bay: 3.2, m: 0.4, ww: 2.7, wy: [0.2, 2.6], dep: 0.25, tint: "dark", fr: "brown", mu: 1, use: "lobby", lit: 0.7 }, hi = { c: "#5b4231", k: "wood", fh: 1.6, nf: 1, bay: 1.6, m: 0.2, wy: [0.15, 1.35], dep: 0.05, tint: "dark", fr: "brown", mu: 0, lit: 0.6 };
+  K.prism(K.rect(-16.4, -2.6, 16.4, 15.2), 0, 3.6, { side: i => i === 0 ? { ...g, skip: x => x === 5 || x === 6 } : i === 2 ? w : g, top: null }); K.gable(-18.2, -4.0, 18.2, 17.6, 3.7, 2.2, "x", rf, o);
+  K.prism(K.rect(-9, -1, 11, 10.4), 4.6, 6.6, { side: [[4.6, 5.0, w], [5.0, 6.6, hi]], top: null, nob: 1 }); K.gable(-11.4, -3.2, 13.4, 12.8, 6.6, 2.1, "x", rf, o);
+  K.prism(K.rect(-12, -9.8, 12.4, -2.6), 0, 3.8, { side: i => i === 0 ? null : g, top: null }); K.gable(-13, -11, 13.8, -1.6, 3.8, 1.9, "x", rf, { ...o, hip: 2.6 }); K.prism(K.rect(-1.1, -17, 12.4, -9.8), 0, 3.8, { side: i => i === 0 ? null : g, top: null }); K.gable(-2.2, -18.2, 13.6, -8.8, 3.8, 1.8, "x", rf, { ...o, hip: 2.6 });
+  // 玄関（南）と石畳、石積みと生け垣、名前の石
+  K.prism(K.rect(-4.8, 15.2, 4.4, 17.4), 0, 3.5, { side: i => i === 0 ? { ...w, fh: 3.5, nf: 1, n: 1, m: [2.8, 2.8], wy: [0.05, 2.7], dep: 0.8, tint: "dark", fr: "black", mu: 1, use: "lobby", lit: 0.9 } : w, top: null }); K.gable(-6.2, 11, 5.8, 19.4, 3.55, 1.5, "z", rf, { ...o, hip: 0, wc: "#d9cbb2" }); K.lay(K.rect(-2.4, 17.4, 2.2, 27.4), "#9d968a", { k: "stone", e: 0.06 });
+  for(const [a, b, h0] of [[-17.5, -3.2, -17.5], [3.2, 17.5, 7.2]]){ const m = (a + b) / 2, L = b - a, e = a < 0 ? -3.4 : 17.3, f = a < 0 ? -17.3 : h0; K.box(m, 0, 27.0, L, 0.75, 0.7, "#a59b89", { k: "stone" }); K.box((e + f) / 2, 0.7, 26.7, e - f, 0.75, 1.1, "#4b6b35", { k: "leaf" }); } K.box(5.2, 0.7, 27.0, 3.0, 1.9, 0.5, "#85868a", { k: "stone" }); K.sign("吉備路文学館", 5.2, 2.05, 27.28, 2.6, 0.6, 0, { fg: "#f0eee8", serif: 1 });
+  for(const [x, z, h, r, c] of [[-8, 23, 5, 2.2, [0.62, 0.20, 0.14]], [9, 23.5, 5.4, 2.3, [0.66, 0.24, 0.13]], [14, 21.5, 5, 1.9, [0.22, 0.36, 0.18]], [-14, 21.5, 5.6, 2.0, [0.22, 0.36, 0.18]]]) K.tree(x, z, h, r, { c });
+} });
+/* おかでんチャギントンミュージアム（東山の車庫）: 北西の角に、段のついた破風のクリーム色の小さな店。北に赤い柵と灰色の格子戸、東（線路の側）は赤い 2 階で OKADEN MUSEUM の文字と額縁のような窓 */
+LmKit.def("okadenm", { make(K){
+  const N = K.near, cr = { c: "#e7d9ab", k: "conc" }, rd = { c: "#a82a2c", k: "panel", pw: 0.3, ph: 3 }, W = { fh: 3.3, nf: 1, wy: [0.8, 2.5], dep: 0.12, tint: "clear", fr: "white", mu: 1, use: "shop", lit: 0.95 };
+  K.prism(K.rect(-6.6, -8.3, 0.4, 0.4), 0, 3.7, { side: i => i === 3 ? { ...cr, ...W, fh: 3.7, n: 3, m: 0.7, ww: 1.5 } : i === 2 ? { ...cr, ...W, fh: 3.7, n: 1, m: [2.4, 2.4], wy: [0.1, 2.5], fr: "brown" } : cr, par: 0.4, pc: "#d8c995", top: "#5c646a", tk: "seam" });
+  for(const [w, h] of [[7.2, 4.4], [5.0, 5.2], [2.8, 6.0]]) K.box(-3.1, 0, -8.42, w, h, 0.24, "#e7d9ab", { k: "conc", s: "d" }); K.box(-3.1, 6.0, -8.42, 3.1, 0.18, 0.44, "#b5a36f", { s: "" }); for(const x of [-6.2, 0]) K.box(x, 5.2 - 0.8, -8.42, 1.3, 0.16, 0.44, "#b5a36f", { s: "" }); K.box(-3.1, 0, -8.6, 2.0, 2.7, 0.14, "#8d3a2c", { k: "wood" }); K.quad([-2.4, 0.2, -8.69], [-3.8, 0.2, -8.69], [-3.8, 2.4, -8.69], [-2.4, 2.4, -8.69], [1, 1, 1], { k: "glass", g: [64, 1, 2, 255], w: [0, 1, 0, 1] }); K.sign("おかでん\nチャギントンミュージアム", -3.1, 3.9, -8.58, 4.4, 0.95, 180, { fg: "#8d2a24" }); K.sign("OKADEN MUSEUM", -3.1, 5.0, -8.58, 2.6, 0.4, 180, { fg: "#8d2a24" });
+  // 東の赤い 2 階
+  K.prism(K.rect(0.4, -8.3, 6.4, 8.3), 0, 6.2, { side: i => i === 1 ? [[0, 3.1, { ...rd, ...W, fh: 3.1, n: 5, m: 0.6, ww: 2.0, wy: [0.5, 2.4], fr: "beige" }], [3.1, 6.2, { ...rd, ...W, fh: 3.1, n: 6, m: 0.8, ww: 1.3, wy: [0.5, 1.9], fr: "beige" }]] : i === 2 ? [[0, 6.2, { ...rd, ...W, fh: 3.1, nf: 2, n: 2, m: 0.7, ww: 1.4, wy: [0.8, 2.2], fr: "beige" }]] : rd, par: 0.35, pc: "#8c2224", top: "#5c646a", tk: "seam" }); K.box(6.44, 5.3, 0, 0.1, 1.0, 15.6, "#a82a2c", { s: "" }); K.sign("O K A D E N   M U S E U M", 6.54, 5.8, 0, 13.5, 0.85, 90, { fg: "#f3e6bd", big: 1 });
+  K.prism([[-5.1, 8.3], [0.4, 8.3], [0.4, 0.4], [-5.1, 0.4]], 0, 4.2, { side: i => i === 1 ? null : { ...cr, ...W, fh: 4.2, n: 3, m: 0.6, ww: 1.4 }, par: 0.3, pc: "#d8c995", top: "#5c646a", tk: "seam" });
+  // 北の線路ぎわ: 灰色のよろい板の塀と瓦の小屋根、その先へ赤い格子の低い柵（表の扉の前は空ける）
+  K.box(2.7, 0, -8.75, 4.4, 2.6, 0.14, "#8f9396", { k: "louver" }); for(const x of [0.6, 2.7, 4.8]) K.box(x, 0, -8.85, 0.16, 2.75, 0.16, "#6f7376", { k: "metal" }); K.quad([5.3, 2.75, -9.7], [0.5, 2.75, -9.7], [0.5, 3.5, -8.3], [5.3, 3.5, -8.3], "#5c646a", { k: "kawara" }); K.quad([0.5, 2.7, -9.7], [5.3, 2.7, -9.7], [5.3, 3.4, -8.3], [0.5, 3.4, -8.3], "#7b6a58", { k: "wood" });
+  { const F = [[5.0, -8.9], [4.5, -11.2], [2.6, -13.2]], c = "#c42a2e"; for(let i = 0; i < F.length; i++){ const p = F[i]; K.box(p[0], 0, p[1], 0.18, 1.5, 0.18, c); if(!i) continue; const a = F[i - 1], L = Math.hypot(p[0] - a[0], p[1] - a[1]), n = N ? Math.round(L / 0.2) : 4; for(const y of [0.2, 0.75, 1.3]) K.beam([a[0], y, a[1]], [p[0], y, p[1]], 0.08, 0.08, c); for(let k = 1; k < n; k++) K.box(a[0] + (p[0] - a[0]) * k / n, 0.1, a[1] + (p[1] - a[1]) * k / n, 0.06, 1.25, 0.06, c); } }
+} });
+/* ブランチ岡山北長瀬: 北と南の建物の間にかかる、紺色の鉄骨の大きな切妻の屋根。東西の妻に白い BRANCH と色の点の木。まわりは白と灰色の金属板の 2 階、東に平屋の店が並ぶ。平屋の店ごとの看板は作っていない */
+LmKit.def("branch", { make(K){
+  const N = K.near, nv = "#3a4452", wh = "#e6e8e6", gy = "#8f9498", w = { c: "#f0f1ee", k: "panel", pw: 1.8, ph: 5.3 }, G = { c: "#3f444c", k: "metal", fh: 4.4, nf: 1, bay: 4, m: 0.5, ww: 3.5, wy: [0.1, 3.4], dep: 0.4, tint: "clear", fr: "black", mu: 1, use: "shop", lit: 0.95 }, U = { ...w, fh: 5, nf: 1, bay: 4, m: 1.2, ww: 3.2, wy: [1.0, 3.2], dep: 0.2, tint: "dark", fr: "black", mu: 1, lit: 0.6 };
+  const S = L => L > 12 ? [[0, 4.4, G], [4.4, 9.7, { ...U, fh: 5.3 }]] : [[0, 4.4, { ...w, c: gy }], [4.4, 9.7, w]], len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), top = { par: 0.6, pc: "#d3d6d6", top: "#c9ccca", tk: "seam" };
+  // 北と南の建物
+  K.prism([[-5.2, -16.4], [-5.2, -46], [-13.2, -46], [-13.2, -53.4], [-37.2, -53.2], [-37, -16.4]], 0, 9.7, { side: (i, a, b) => S(len(a, b)), ...top });
+  K.prism([[-4.6, 47.9], [-4.9, 8.9], [-36.8, 8.7], [-36.8, 20.7], [-54.8, 20.8], [-56.2, 21.8], [-57.5, 23.4], [-57.7, 26.2], [-112.1, 26.4], [-112.1, 42.5], [-57.8, 42.5], [-57.5, 44.9], [-56.9, 46.3], [-54.5, 48.3], [-52.8, 48.7], [-44.3, 48.7], [-44.3, 47.9]], 0, 9.7, { side: (i, a, b) => S(len(a, b)), ...top }); K.plant([[-20, 30, 12, 6, 2.2], [-30, 18, 10, 5, 2], [-80, 34, 20, 6, 1.8], [-22, -34, 12, 6, 2]], 9.8);
+  // 大屋根: 棟は東西、鉄骨の骨組みと白い膜
+  { const x0 = -39, x1 = -3, z0 = -16.4, z1 = 8.8, zm = -3.8, e = 9.9, r = 15.1; for(const [a, b] of [[z0, zm], [zm, z1]]){ const ya = a === z0 ? e : r, yb = a === z0 ? r : e; K.quad([x0 - 0.5, ya + 0.35, a], [x0 - 0.5, yb + 0.35, b], [x1 + 0.5, yb + 0.35, b], [x1 + 0.5, ya + 0.35, a], "#e9ebea", { k: "seam" }); K.quad([x1 + 0.5, ya + 0.2, a], [x1 + 0.5, yb + 0.2, b], [x0 - 0.5, yb + 0.2, b], [x0 - 0.5, ya + 0.2, a], "#d9dcda", { k: "seam" }); }
+    const n = N ? 9 : 4; for(let i = 0; i <= n; i++){ const x = x0 + (x1 - x0) * i / n, t = i === 0 || i === n ? 0.55 : 0.32; for(const [z, s] of [[z0 + 0.4, 1], [z1 - 0.4, -1]]){ K.beam([x, e, z], [x, r, zm], t, t, nv, { k: "metal" }); K.beam([x, e - 1.5, z], [x, r - 1.7, zm], t * 0.7, t * 0.7, nv, { k: "metal" }); K.box(x, 0, z, 0.45, e, 0.45, nv, { k: "metal" }); if(N) for(let j = 1; j < 6; j++){ const f = j / 6, g = (j - 1) / 6, L = (q, d) => [x, e + (r - e) * q - d, z + (zm - z) * q]; K.beam(L(g, 0), L(f, 1.6), 0.13, 0.13, nv, { k: "metal" }); K.beam(L(f, 1.6), L(f, 0), 0.13, 0.13, nv, { k: "metal" }); } } }
+    for(let j = 0; j <= 4; j++) for(const s of [0, 1]){ const f = j / 4, z = s ? z1 + (zm - z1) * f : z0 + (zm - z0) * f, y = e + (r - e) * f; K.box((x0 + x1) / 2, y - 0.25, z, x1 - x0, 0.26, 0.26, nv, { k: "metal", s: "" }); }
+    for(const [x, a] of [[x1 + 0.35, 90], [x0 - 0.35, 270]]){ K.box(x, 10.6, zm, 0.12, 0.5, 14.5, nv, { k: "metal", s: "" }); K.box(x, 11.0, zm, 0.1, 1.6, 8.2, nv, { k: "metal", s: "" }); K.sign("BRANCH", x + (a === 90 ? 0.08 : -0.08), 11.8, zm, 7.4, 1.5, a, { fg: "#ffffff", big: 1 }); if(N) for(let i = 0; i < 11; i++){ const q = [[0, 0], [1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1], [0, 2], [2, 0.5], [-2, 0.5], [0.5, 3], [-0.6, 3]][i]; K.box(x + (a === 90 ? 0.1 : -0.1), 12.95 + q[1] * 0.33, zm + q[0] * 0.55, 0.08, 0.24, 0.42, i % 3 ? "#4fb3a2" : "#e8735e", { s: "" }); } }
+    K.lay(K.rect(x0 - 3, z0, x1 + 5, z1), "#b8aea0", { k: "stone", e: 0.05 }); for(const [x, z] of [[-10, -6], [-18, -1], [-26, -6], [-32, 0]]){ K.box(x, 0, z, 2.6, 0.45, 0.7, "#8a6a4a", { k: "wood" }); K.tree(x + 2.6, z, 4, 1.3, {}); } }
+  // 東の平屋の店
+  const shop = (P, c, tp, sd) => { K.prism(P, 0, 4.3, { side: (i, a, b) => len(a, b) > 7 ? { ...G, c, k: "rib", pitch: 0.4, fh: 4.3, bay: 4.2, ww: 3.2, wy: [0.1, 2.8], dep: 0.3 } : { c, k: "rib", pitch: 0.4, fill: 0.5 }, par: 0.9, pc: c, top: tp, tk: "seam" }); }, dk = "#6a6f76";
+  shop([[12.7, 44.3], [23.6, 44.3], [24.4, 36.3], [24.4, 28.1], [26.5, 28.1], [26.5, 20.3], [24.4, 20.3], [24.4, 12.5], [12.7, 12.5]], wh, dk); shop([[49.8, 4], [79.5, 3.5], [79.2, -8.7], [49.8, -8.1]], gy, dk); shop([[13.1, -0.5], [36.4, -0.4], [36.4, -13.4], [27.2, -13.4], [27.3, -18.9], [13, -18.9]], "#4a4f57", dk); shop([[12.9, 72.7], [25.8, 72.3], [25.7, 56.1], [23.7, 56.1], [23.6, 48.3], [12.8, 48.4]], "#c9b79c", dk); shop([[34.5, 42.2], [46.5, 41.9], [46.4, 29.9], [48.9, 29.8], [48.5, 17.9], [36.2, 18.2], [36.5, 30.1], [34.1, 30.2]], wh, dk); shop([[37.8, 69.2], [49.6, 69], [49.6, 49.9], [37.7, 49.9]], "#c9b79c", dk); shop([[74.3, 73.1], [77.7, 59.3], [59.1, 54.7], [55.7, 68.5]], wh, dk);
+  if(N) for(const [x, z, w, a] of [[27.4, 24, 7, 90], [24.6, 40, 6, 90], [64, 4.6, 24, 0], [25, 0.4, 20, 0], [33.6, 36, 9, 270], [36.9, 60, 14, 270]]) K.put(x, 0, z, a, () => { K.quad([-w / 2, 2.7, 1.4], [w / 2, 2.7, 1.4], [w / 2, 3.4, 0], [-w / 2, 3.4, 0], "#2c3f63", { k: "seam" }); K.quad([w / 2, 2.7, 1.4], [-w / 2, 2.7, 1.4], [-w / 2, 3.4, 0], [w / 2, 3.4, 0], "#25344f"); });
+  // 店の看板（名前と場所は OpenStreetMap と Overture Maps、色は一般的な色）
+  for(const [t, x, z, w, a, bg, fg, y] of [["カラオケ まねきねこ", -5.0, -21, 5.6, 90, "#d62828", "#fff"], ["USSU", -4.6, 17.5, 3.2, 90, "#f5f0e6", "#5b3a7a"], ["Cafe Tokidoki Koeido", -4.6, 25.5, 6.4, 90, "#fffaf0", "#7a4b2a"], ["天満屋ハピーズ", -37.2, -21, 5.6, 270, "#3d2b1f", "#fff"], ["マツモトキヨシ", -37.2, -28.6, 5.6, 270, "#ffe100", "#1d2c8f"], ["米屋のにぎりめし 山田村", -37.2, -36.2, 6.4, 270, "#2b1d14", "#f3e6cf"], ["キャンドゥ", -37.3, -43.4, 4.0, 270, "#fffaf0", "#7a4b2a"], ["アカチャンホンポ", -45.8, 20.55, 8, 180, "#14213d", "#fff"],
+    ["Mare", 24.55, 16.4, 4, 90, "#fff", "#111", 3.5], ["とんかつ羅凰", 24.4, 40.4, 5, 90, "#f3ead8", "#1a1a1a", 3.5], ["中華そば 藤もと", 42.4, 17.85, 6.4, 180, "#f3ead8", "#1a1a1a", 3.5], ["おまち堂＆FRUTAS", 36.15, 24, 6, 270, "#f5f0e6", "#8b1e1e", 3.5], ["マター", 34.05, 36.2, 4.4, 270, "#3d2b1f", "#fff", 3.7], ["茶千樹", 40.5, 42.3, 4.4, 0, "#2a2a2a", "#fff", 3.5], ["本の森セルバ", 71.5, 3.85, 6.4, 0, "#f5f0e6", "#8b1e1e", 3.75], ["コストトレーダーマート", 58, 4.1, 8, 0, "#e63946", "#fff", 3.75], ["フェリヌ.de.riz", 20.5, -0.35, 5.6, 0, "#3d2b1f", "#fff", 3.85], ["ARCH BRANCH", 25.95, 62, 6, 90, "#fff", "#1a1a1a", 3.5]]) K.put(x, 0, z, a, () => { K.box(0, (y || 3.9) - 0.4, 0.02, w, 0.8, 0.22, bg, { k: "metal", s: "d" }); K.sign(t, 0, y || 3.9, 0.16, w - 0.2, 0.7, 0, { fg, bg }); });
+} });
+/* イオンスタイル岡山青江（2019 年、平屋）: 白と濃い灰色の縦すじの金属板の低い長い箱。北の駐車場の側に、薄い白い屋根と赤茶の帯の玄関、西の端に赤紫の看板の塔。南は (推定) */
+LmKit.def("aeonaoe", { make(K){
+  const N = K.near, w = { c: "#eeeeeb", k: "panel", pw: 1.8, ph: 2.6 }, dk = { c: "#5a5c60", k: "rib", pitch: 0.5, fill: 0.5 }, gl = { c: "#d9dad8", k: "metal", fh: 4.4, nf: 1, bay: 3.2, m: 0.4, wy: [0.1, 3.7], dep: 0.2, tint: "clear", fr: "silver", mu: 1, use: "shop", lit: 1 }, len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const P = [[-68.4, 13.2], [-66.2, 13.3], [-66, 34.8], [18.6, 33.4], [18.6, 31.3], [45.6, 31.1], [45.5, 19.3], [70.8, 19.1], [70.5, -20.3], [56.7, -26.8], [8.5, -26.3], [-19.6, -25.6], [-36.7, -24.3], [-68.5, -24.3]];
+  K.prism(P, 0, 7, { side: (i, a, b) => len(a, b) < 8 ? dk : (a[1] < -20 && b[1] < -20) ? [[0, 4.4, gl], [4.4, 7, w]] : [[0, 3.2, dk], [3.2, 7, w]], par: 0.9, pc: "#d5d6d3", top: "#eceeec", tk: "seam" }); K.plant([[-40, 0, 14, 6, 1.6], [0, 5, 18, 6, 1.6], [40, 0, 12, 6, 1.6]], 7.1);
+  // 北（駐車場の側）: 駐車場から見て右＝西の端に看板の塔、左＝東寄りに ÆON STYLE の玄関
+  K.box(-14, 4.4, -28.2, 56, 0.45, 5.0, "#f1f1ef", { k: "metal", s: "" }); for(let x = -41; x < 13; x += N ? 7.6 : 15.2) K.box(x, 0, -30.2, 0.5, 4.4, 0.5, "#f1f1ef", { k: "metal" });
+  K.box(2.5, 4.9, -26.4, 21, 3.0, 0.9, "#55575c", { k: "rib", pitch: 0.5, fill: 0.5 }); K.box(-16, 4.9, -26.0, 15, 3.3, 1.0, "#f1f1ef", { k: "metal" }); K.sign("ÆON", -14, 6.6, -26.56, 3.6, 1.7, 180, { fg: "#fff", bg: "#a6116e" });
+  for(const [x, bg, t] of [[-4.6, "#7a5a3a", "パン"], [0.4, "#2d5a93", "暮らし"], [5.4, "#c9482f", "食品"], [10.2, "#2f6b4a", "薬"]]){ K.box(x, 5.5, -26.9, 3.6, 1.8, 0.2, bg, { k: "metal" }); K.sign(t, x, 6.4, -27.06, 3.2, 1.4, 180, { fg: "#fff", bg }); }
+  // ÆON STYLE の玄関: 暗い壁とガラス、水平な赤茶の帯、すき間をあけて薄い白い屋根
+  { const x0 = 14, x1 = 46, B = K.rect(x0, -29.4, x1, -26), dg = { c: "#3d4044", k: "rib", pitch: 0.5, fill: 0.5 }; K.prism(B, 0, 5.9, { side: i => i === 2 ? [[0, 4.3, { ...gl, bay: 4, c: "#3d4044", fr: "black" }], [4.3, 5.9, dg]] : i === 0 ? null : dg, top: null }); K.box((x0 + x1) / 2, 5.9, -27.9, x1 - x0 + 1.2, 2.9, 4.0, "#8e4a33", { k: "wood", s: "" }); K.box((x0 + x1) / 2, 10.0, -27.2, x1 - x0 + 5, 0.6, 9, "#f4f4f2", { k: "metal", s: "" }); for(let x = x0 + 1; x <= x1; x += 6) K.box(x, 8.8, -27.6, 0.25, 1.2, 0.25, "#5a5d61", { k: "metal" }); K.box((x0 + x1) / 2, 7, -24.6, x1 - x0, 3.0, 0.5, "#55575c", { k: "rib" }); K.sign("ÆON STYLE", (x0 + x1) / 2, 5.1, -29.5, 11, 1.4, 180, { fg: "#fff", big: 1 }); }
+  // 西の端の塔: ガラスの 1 階、張り出した白いひさし 2 段、その間に赤茶の帯、上は濃い灰色の壁に赤紫の看板
+  { const B = K.rect(-69.4, -30.5, -42, -19), dg = { c: "#55575c", k: "rib", pitch: 0.5, fill: 0.5 }; K.prism(B, 0, 11.6, { side: i => i === 0 || i === 1 ? [[0, 11.6, dg]] : [[0, 4.5, { ...gl, bay: 3.8 }], [5.3, 7.6, { c: "#8e4a33", k: "wood" }], [7.6, 11.6, dg]], top: "#d5d6d3", tk: "seam" }); K.slab(K.inset(B, 2.2), 4.5, 0.8, "#f4f4f2", { k: "metal" }); K.slab(K.inset(B, 0.9), 7.5, 0.3, "#f4f4f2", { k: "metal" }); K.slab(K.inset(B, 2.0), 11.6, 0.8, "#f4f4f2", { k: "metal" }); for(const [x, z] of [[-41, -31.8], [-50.6, -31.8], [-60.2, -31.8], [-70.5, -31.8], [-70.5, -25], [-70.5, -19.5]]) K.box(x, 0, z, 0.6, 4.5, 0.6, "#f4f4f2", { k: "metal" });
+    K.sign("ÆON", -63.6, 9.7, -30.62, 9.6, 3.3, 180, { fg: "#fff", bg: "#a6116e", big: 1 }); K.sign("ÆON", -69.52, 9.7, -25.4, 8, 3.2, 270, { fg: "#fff", bg: "#a6116e", big: 1 }); }
+  lots(K, [[-48, -44, 20, -44], [-40, -60, 8, -60], [-32, -76, -2, -76]]);
+  // 道ぎわの看板の塔: 2 本の脚、上に赤紫の看板、下は店の名前の段（字は入れない）
+  for(const x of [-61.7, -58.3]) K.box(x, 0, -52, 0.8, 14, 1.0, "#26272a", { k: "metal" }); K.box(-60, 5.2, -52, 4.2, 8.8, 1.1, "#26272a", { k: "metal", s: "" }); for(const [z, a] of [[-52.6, 180], [-51.4, 0]]){ K.sign("ÆON", -60, 12.3, z, 3.9, 2.9, a, { fg: "#fff", bg: "#a6116e", big: 1 }); K.sign("ÆON STYLE", -60, 10.1, z, 3.6, 0.9, a, { fg: "#fff", big: 1 }); ["#f1f0ec", "#d9453a", "#f1f0ec", "#e8b23c", "#a6116e"].forEach((q, i) => K.box(-60, 8.5 - i * 0.78, z + (a ? -0.02 : 0.02), 3.5, 0.66, 0.08, q, { s: "" })); }
+} });
+/* 岡山理科大学 正門: 赤れんがの 2 本の太い柱（石の台、四角い紋の板、縦の表札、四角すいの石の笠と玉）。間に黒い鉄の横木と、丸い紋を抱いた唐草の飾り。左右はれんがと石の低い塀に縦の柵 */
+LmKit.def("ridaigate", { make(K){
+  const N = K.near, b = "#84483a", g = "#d5d0c5", ir = "#23272b", st = { k: "stone" }, B = (p, q, w) => K.beam(p, q, w, w, ir, { k: "metal" });
+  const pil = (x, w, h, ball) => { K.box(x, -3.5, 0, w, h + 3.5, w, b, { k: "brick" }); K.box(x, -3.5, 0, w + 0.22, 4.15, w + 0.22, g, st); K.box(x, h - 0.02, 0, w + 0.18, 0.24, w + 0.18, g, { k: "stone", s: "" }); K.box(x, h + 0.2, 0, w + 0.4, 0.2, w + 0.4, g, { k: "stone", s: "" }); const e = w / 2 + 0.12, y = h + 0.38, t = y + 0.42; for(let i = 0; i < 4; i++){ const P = [[-e, -e], [-e, e], [e, e], [e, -e]], p = P[i], q = P[(i + 1) % 4]; K.tri([x + p[0], y, p[1]], [x + q[0], y, q[1]], [x, t + 0.1, 0], g, st); } K.cyl(x, t, 0, 0.09, 0.2, ball || g, { n: 8 }); K.lathe(x, 0, [[0.02, t + 0.18], [0.17, t + 0.3], [0.17, t + 0.42], [0.02, t + 0.54]], ball || g, { n: N ? 10 : 6 }); };
+  for(const s of [-1, 1]) pil(s * 3.8, 1.6, 5.2); for(const x of [-7.6, -11, -14, 7.8]) pil(x, 1.1, 3.0, "#4c5054"); pil(12.2, 1.2, 3.2, "#4c5054");
+  // 低い塀: れんがの腰、縦の柵、上のれんがの帯と石
+  const wall = (a, c) => { const m = (a + c) / 2, L = Math.abs(c - a); K.box(m, -3.5, 0, L, 4.0, 0.4, b, { k: "brick" }); K.box(m, 0.5, 0, L, 0.1, 0.5, g, { k: "stone", s: "" }); K.box(m, 2.25, 0, L, 0.4, 0.4, b, { k: "brick" }); K.box(m, 2.65, 0, L, 0.14, 0.55, g, st); const n = N ? Math.round(L / 0.17) : 6; for(let i = 1; i < n; i++) K.box(a + (c - a) * i / n, 0.6, 0, 0.045, 1.65, 0.045, ir, { k: "metal" }); K.box(m, 1.9, 0, L, 0.06, 0.06, ir, { k: "metal", s: "" }); };
+  wall(-7.1, -4.6); wall(-10.5, -8.1); wall(-13.5, -11.5); wall(4.6, 7.3);
+  // 開いた扉（右の脇の通用口も）
+  const gate = (x0, z0, x1, z1, h) => { const L = Math.hypot(x1 - x0, z1 - z0), n = N ? Math.round(L / 0.16) : 6; for(let i = 0; i <= n; i++) K.box(x0 + (x1 - x0) * i / n, 0.15, z0 + (z1 - z0) * i / n, 0.05, h, 0.05, "#4d5a66", { k: "metal" }); for(const y of [0.2, 1.2, h * 0.62, h]) K.beam([x0, y, z0], [x1, y, z1], 0.08, 0.08, "#4d5a66", { k: "metal" }); }; gate(-2.95, -0.5, -2.75, -3.6, 4.1); gate(2.95, -0.5, 2.75, -3.6, 4.1); gate(11.5, 0.2, 10.1, -1.6, 2.5);
+  // 横木（真ん中が低い弧でふくらむ）と唐草、丸い紋
+  const Y = t => 4.45 + (Math.abs(t) < 0.62 ? 0.42 * Math.pow(Math.cos(t / 0.62 * 1.571), 0.8) : 0), n = N ? 24 : 12; for(let i = 0; i < n; i++){ const a = i / n * 2 - 1, c = (i + 1) / n * 2 - 1; B([a * 3, Y(a), 0], [c * 3, Y(c), 0], 0.13); }
+  const curl = (x, y, r0, q, w) => { const m = N ? 14 : 7; let p = null; for(let i = 0; i <= m; i++){ const f = i / m, a = f * 7.6, r = r0 * (1 - f * 0.75), c = [x + q * r * Math.cos(a), y + r * Math.sin(a), 0]; if(p) B(p, c, w); p = c; } };
+  for(const q of [-1, 1]){ for(const [x, y, r] of N ? [[2.55, 4.85, 0.32], [2.0, 5.05, 0.3], [1.5, 5.3, 0.34], [1.02, 5.62, 0.36], [0.8, 6.35, 0.28], [0.45, 6.72, 0.2], [2.25, 5.35, 0.18], [1.72, 5.72, 0.2]] : [[2.5, 4.85, 0.32], [1.7, 5.3, 0.36], [1.0, 5.8, 0.4]]) curl(q * x, y, r, q, 0.05); let p = null; for(let i = 0; i <= (N ? 12 : 6); i++){ const f = i / (N ? 12 : 6), c = [q * (2.9 - 2.4 * f), 4.6 + 2.0 * Math.pow(f, 1.6) + 0.18 * Math.sin(f * 9.4), 0]; if(p) B(p, c, 0.06); p = c; } B([q * 0.35, 4.85, 0], [q * 0.45, 5.4, 0], 0.07); }
+  { const m = N ? 24 : 12, R = 0.55, y = 5.95, P = (i, e, z) => [e * Math.cos(i / m * 6.2832), y + e * Math.sin(i / m * 6.2832), z]; for(let i = 0; i < m; i++){ K.tri([0, y, 0.07], P(i, R, 0.07), P(i + 1, R, 0.07), "#9aa09c", { k: "metal" }); K.tri([0, y, -0.07], P(i + 1, R, -0.07), P(i, R, -0.07), "#9aa09c", { k: "metal" }); B(P(i, R, 0), P(i + 1, R, 0), 0.14); } K.sign("KAKE", 0, y - 0.22, 0.1, 0.7, 0.24, 0, { fg: "#59605c", serif: 1 }); K.lathe(0, 0.1, [[0.02, y - 0.05], [0.3, y + 0.24], [0.02, y + 0.34]], "#6f7773", { n: 6 }); K.sign("1961", 0, 5.2, 0.06, 0.5, 0.2, 0, { fg: "#23272b" }); B([0, 6.5, 0], [0, 6.95, 0], 0.07); }
+  // 紋の板と表札
+  for(const [s, t, h] of [[-1, "岡\n山\n理\n科\n大\n学", 1.75], [1, "岡\n山\n理\n科\n大\n学\n大\n学\n院", 1.8]]){ const x = s * 3.8; K.box(x, 4.0, 0.82, 0.82, 1.0, 0.08, g, { k: "stone", s: "" }); K.sign("理", x, 4.5, 0.87, 0.66, 0.66, 0, { fg: "#8d897e", serif: 1 }); K.box(x, 3.5, 0.82, 0.82, 0.36, 0.08, g, { k: "stone", s: "" }); K.box(x, 1.5, 0.82, 0.62, 1.86, 0.1, "#e6e2d8", { s: "" }); K.sign(t, x, 2.43, 0.88, 0.56, h, 0, { fg: "#1a1a1a", serif: 1 }); }
+} });
+/* 岡山理科大学 正門の正面に見える校舎: 茶色の細長い塔。門へ向いた妻の面いっぱいに青いガラス。横の面は (推定) */
+LmKit.def("ridaitower", { make(K){
+  const br = { c: "#5d4a42", k: "tile", pw: 0.3, ph: 0.12 }, sd = n => ({ ...br, fh: 3.4, nf: 6, n, m: 0.8, ww: 1.7, wy: [1.0, 2.5], dep: 0.2, tint: "dark", fr: "silver", mu: 1, lit: 0.5, use: "office" });
+  K.prism([[-9.7, 4], [6.2, 4], [10.3, 3.6], [10.3, -3.1], [3.9, -3.5], [-9.7, -4]], 0, 21, { side: (i, a, b) => a[0] > 10 && b[0] > 10 ? [[0, 20.2, { ...br, fh: 2.02, nf: 10, n: 5, m: 0.12, wy: [0.05, 1.97], dep: 0.05, tint: "blue", fr: "silver", mu: 0, lit: 0.25 }], [20.2, 21, br]] : Math.hypot(a[0] - b[0], a[1] - b[1]) > 6 ? sd(4) : br, ...T("#5d4a42", "#9d9a93", 0.5) });
+  for(const z of [3.45, -2.95]) K.box(10.2, 0, z, 0.7, 21.8, 0.6, "#5d4a42", { k: "tile" }); K.plant([[-4, 0, 6, 4, 2]], 21);
+} });
+/* ポレスター岡山運動公園（15 階、2025 年。岡山ロイヤルホテルの跡）: 炭色の枠に、ベージュの縦の柱形が上まで通り、淡い緑の青のガラスの手すり。後ろは明るい灰色の壁と階段の塔。足元は石積みと 2 階分のガラスの玄関。平面は敷地から (推定) */
+LmKit.def("polestar", { make(K){
+  const N = K.near, dk = "#4a4541", bg = "#b7a18c", F = 2.96, b = n => ({ c: dk, k: "panel", pw: 2, ph: 3, fh: F, nf: 13, n, m: 0.2, ww: 4.6, wy: [0.05, 2.25], dep: 0.1, tint: "dark", fr: "black", mu: 2, lit: 0.5, use: "home", bal: { d: 1.8, h: 1.15, k: "glass", tint: "green", c: "#9cc4bc", sc: "#57514c", sep: 1, pc: dk } }), r = n => ({ c: "#c9c9c4", k: "panel", pw: 3, ph: 3, fh: F, nf: 13, n, m: 0.8, ww: 1.3, wy: [0.9, 2.2], dep: 0.2, tint: "dark", fr: "silver", mu: 0, lit: 0.4, use: "home", band: { y: 0.0, h: 1.05, d: 1.3, c: "#d8d8d3", far: 1 } });
+  const lo = { c: "#b9a48d", k: "stone", pw: 0.9, ph: 0.4, fh: 6.4, nf: 1, bay: 5, m: 0.7, ww: 3.8, wy: [0.2, 4.9], dep: 0.6, tint: "clear", fr: "black", mu: 2, use: "lobby", lit: 0.95 }, top = T("#3f3a37", "#a9a69e", 0.6), H = 6.4 + F * 13;
+  const S = f => [[0, 6.4, lo], [6.4, H, f]]; K.prism(K.rect(-22, 1, 14, 14), 0, H, { side: i => i === 0 ? S(b(6)) : i === 1 ? S(b(2)) : i === 2 ? S(r(6)) : S(b(2)), ...top }); K.prism(K.rect(-22, -27, -9, 1), 0, H - F, { side: i => i === 0 ? null : i === 3 ? S({ ...b(5), nf: 12 }) : S({ ...r(5), nf: 12 }), ...top });
+  // 縦の柱形
+  for(let i = 0; i <= 6; i++) K.box(-21.8 + i * 5.93, 0, 15.9, 0.85, H + 0.4, 0.7, bg, { k: "stone" }); for(const z of [1.4, 7.5, 13.6]) for(const x of [-23.9, 15.9]) K.box(x, 0, z, 0.7, H + 0.4, 0.85, bg, { k: "stone" }); for(let i = 1; i <= 4; i++) K.box(-23.9, 0, 1.4 - i * 5.6, 0.7, H - F + 0.4, 0.85, bg, { k: "stone" });
+  K.slab(K.rect(-24.4, -0.4, 16.4, 16.4), H + 0.5, 0.3, "#35312f", { k: "metal" }); K.prism(K.rect(-9, -4.5, -3, 1), 0, H + 2.2, { side: { c: "#d3d3ce", k: "panel", pw: 3, ph: 3 }, ...T("#c9c9c4") }); K.prism(K.rect(7, -3.6, 11, 1), 0, H + 1, { side: { c: "#d3d3ce", k: "panel", pw: 3, ph: 3 }, ...T("#c9c9c4") });
+  K.box(1, 5.2, 18, 12, 0.5, 5.4, "#3a3634", { k: "metal", s: "" }); for(const x of [-4, 6]) K.box(x, 0, 20, 0.7, 5.2, 0.7, bg, { k: "stone" }); K.box(-13, 0, 21.4, 8, 2.0, 0.6, "#a8957f", { k: "stone" }); K.sign("ポレスター岡山運動公園", -13, 1.3, 21.74, 5.4, 0.5, 0, { fg: "#33302e" }); for(const [x, z, h] of [[-19, 19.8, 6], [-9, 19.6, 5], [10, 19.6, 6]]) K.tree(x, z, h, 1.6, {});
+  K.lay(K.rect(-34, 16.4, 28, 30), "#8d8a84", { k: "stone", e: 0.05 }); K.lay(K.rect(-34, -56, 28, -28), "#4c4d4e", { k: "asph", e: 0.05 }); if(N) for(let i = 0; i < 18; i++) if((i * 7) % 5 < 3) K.car(-26 + i * 2.7, -40, 0);
 } });
 }
 /* v254: 「岡山で生活」の店の中（コンビニ・スーパー）。
@@ -10746,7 +11079,7 @@ const WalkNav = (() => {
   function run(name, g, cb, ur){ for(let i = Q.length - 1; i >= 0; i--) if(Q[i].name === name) Q.splice(i, 1); if(curQ && curQ.name === name) curQ = null; const q = { name, g, cb, ur:!!ur }; if(ur) Q.unshift(q); else Q.push(q); }
   const cancel = (name) => { for(let i = Q.length - 1; i >= 0; i--) if(Q[i].name === name) Q.splice(i, 1); if(curQ && curQ.name === name) curQ = null; };
   function pump(){ if(!curQ || Q.length && Q[0].ur && !curQ.ur){ if(!Q.length && !curQ) return; if(curQ) Q.splice(1, 0, curQ); curQ = Q.shift(); if(!curQ) return; }
-    // 急ぎの計算は 1 コマの 1/3 まで（遅い PC で待たせすぎない）、下ごしらえは 1/20 まで（v392: 1/12 から。始まってすぐの重い時間に重なっていた）
+    // 急ぎの計算は 1 コマの 1/3 まで（遅い PC で待たせすぎない）、下ごしらえは 1/20 まで（v396: 1/12 から。始まってすぐの重い時間に重なっていた）
     const ms = curQ.ur ? (ui && ui.open || curQ.name === "go" || Q.some(q => q.name === "go") ? bound(frameMs * 0.6, 12, 120) : bound(frameMs * 0.33, 8, 36)) : bound(frameMs * 0.05, 1.5, 4), t = performance.now();
     while(performance.now() - t < ms){ let r; try { r = curQ.g.next(); } catch(e){ console.warn("walknav " + curQ.name, e); r = { done:true, value:{ err:"計算できませんでした。" } }; }
       if(r.done){ const q = curQ; curQ = null; try { q.cb && q.cb(r.value); } catch(e){ console.warn("walknav cb", e); } return; } if(r.value === true) return; } }   // true = 読み込み待ち
@@ -12007,7 +12340,7 @@ function BusLive(H){
   /* 始発の停留所（駅前広場以外）へ入ってくる道: 車の車線を後ろへたどって 130m ほど足す。先に待っている人の前へ、遠くから走ってくるため */
   let REV=null, REVn=0; const LEAD=135;
   function leadIn(q){ const G=Traffic.segs, a=q.P[0]; let u=null; for(let k=1;k<q.P.length;k++){ const dx=q.P[k][0]-a[0], dz=q.P[k][2]-a[2], l=Math.hypot(dx,dz); if(l>6){ u=[dx/l,dz/l]; break; } } if(!u) return null;
-    if(!REV||REVn!==G.length){ REVn=G.length; const o=new Int32Array(G.length+1); let m=0; for(const g of G) for(const j of g.next){ o[j+1]++; m++; } for(let i=0;i<G.length;i++) o[i+1]+=o[i]; const f=o.slice(), v=new Int32Array(m); for(const g of G) for(const j of g.next) v[f[j]++]=g.i; REV=(i)=>v.subarray(o[i],o[i+1]); }   // v392: 車線ごとの配列（約 10 万個）を 1 本の並びに（順番は同じ）
+    if(!REV||REVn!==G.length){ REVn=G.length; const o=new Int32Array(G.length+1); let m=0; for(const g of G) for(const j of g.next){ o[j+1]++; m++; } for(let i=0;i<G.length;i++) o[i+1]+=o[i]; const f=o.slice(), v=new Int32Array(m); for(const g of G) for(const j of g.next) v[f[j]++]=g.i; REV=(i)=>v.subarray(o[i],o[i+1]); }   // v396: 車線ごとの配列（約 10 万個）を 1 本の並びに（順番は同じ）
     const T=new THREE.Vector3(), O=new THREE.Vector3(); let g=null, s0=0, bd=1e9;
     for(const h of G){ const P=h.P; if(!h.lane||P.n<2||Math.abs(P.P[0]-a[0])>P.len+30||Math.abs(P.P[2]-a[2])>P.len+30) continue; for(let k=0;k<P.n;k++){ const dx=P.P[k*3]-a[0], dz=P.P[k*3+2]-a[2]; if(dx>30||dx<-30||dz>30||dz<-30) continue; for(let s=Math.max(0,P.C[k]-16);s<=Math.min(P.len,P.C[k]+16);s+=1){ pathPt(P,s,O); pathTan(P,s,T); const d=Math.hypot(O.x-a[0],O.z-a[2]); if(d<bd&&d<4.6&&Math.abs(O.y-a[1])<2&&T.x*u[0]+T.z*u[1]>0.9){ bd=d; g=h; s0=s; } } } }
     if(!g) return leadBus(a,u); const L=[a.slice()], sig=[]; let s=s0-12, len=0, n=0; const seen=new Set([g.i]); let last=a;
@@ -14429,6 +14762,8 @@ if(!LQ.shadow){ renderer.shadowMap.enabled = false; sun.castShadow = false; }   
 /* v247: 保存した設定が「影: なし」なら、最初から影なしで始める。以前は読み込みの最後（Prefs.restore）で切り替えていたので、
    影ありで作ったシェーダー（約 50 個）を影なしで全部作り直していた。見た目は前と同じ（設定どおり影なし） */
 try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j && j.set && j.set.mode && j.set.shadow === false){ renderer.shadowMap.enabled = false; sun.castShadow = false; } } catch(e){}
+/* v396: 保存した設定が雪なら、最初から雪の計算を入れたシェーダーを作る（下の Snow）。設定が戻るのは読み込みの途中なので、そこから全部作り直すと、始まる時に間に合わない物が出た */
+try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j && j.set && j.set.mode && (j.set.snow | 0) && !/[?&]snow=0/.test(location.search)) renderer.okaSnow = true; } catch(e){}
 let SHADOW_SPAN = 340, SUN_Y = 0;
 function updateSun(){
   if(!renderer.shadowMap.enabled) return;
@@ -14507,20 +14842,20 @@ window.__VOL = VOL;
 /* v337: 街・ミラー・運転台を描く時だけ、初めて使うシェーダーの出来上がりを待たない（裏で作らせ、出来た物から描く。three.r128.oka.js の asyncPrograms）。
    空の写し・外壁の焼き付けなど 1 回だけ描いて取っておく絵は、欠けると困るので今まで通り待つ。DRAW.miss = 最後に街を描いた時にまだ出来ていなかった数 */
 const DRAW = { async: PAGE === "play" && !/[?&]asyncsh=0/.test(location.search) && !!renderer.getContext().getExtension("KHR_parallel_shader_compile"), miss: 0, miss2: 0, miss3: 0, fresh: false, n: 0, gate: false, cabShadow: false };
-/* v392: 裏で作らせるシェーダーを、同時に頼むのは数個まで（残りは順番待ち）。1 つ作るのに CPU を 0.7 秒ほど使うので、30 個を一度に頼むと、
+/* v396: 裏で作らせるシェーダーを、同時に頼むのは数個まで（残りは順番待ち）。1 つ作るのに CPU を 0.7 秒ほど使うので、30 個を一度に頼むと、
    CPU 10 個のパソコンでも全部が 2 秒ふさがり、読み込みも、ほかの窓も止まっていた */
 if(DRAW.async && THREE.okaLinkQ){ const hc = navigator.hardwareConcurrency || 4; renderer.okaLinks = THREE.okaLinkQ(renderer.getContext(), hc >= 16 ? 3 : hc >= 8 ? 2 : 1); }
-/* v392: 前に遊んだ時に使ったシェーダーの中身を、この端末のブラウザ（Cache Storage）に覚えておき、次に開いた時は、街を作り始める前から裏で作り始める。
+/* v396: 前に遊んだ時に使ったシェーダーの中身を、この端末のブラウザ（Cache Storage）に覚えておき、次に開いた時は、街を作り始める前から裏で作り始める。
    今までは、物が出来てから作り始めるので、読み込みの最後にまとめて待っていた。中身がまったく同じ時だけ使い（okaLinks.take）、違えば今まで通りに作る。
    使わなかった物は、始まって少ししたら捨て、覚える一覧からも消える。?shbank=0 で切れる */
 const ShaderBank = (() => {
   const Q = renderer.okaLinks, on = !!Q && typeof caches !== "undefined" && typeof CompressionStream === "function" && !/[?&]shbank=0/.test(location.search);
   const st = { on, n: 0, left: 0, saved: 0 }; if(!on) return { st };
-  const KEY = "shaders/" + PMODE + "-" + LITE_LV, gl = renderer.getContext();
+  const SNOWY = renderer.okaSnow, KEY = "shaders/" + PMODE + "-" + LITE_LV + (SNOWY ? "-snow" : ""), gl = renderer.getContext();
   let had = "";
   async function load(){
     const c = await caches.open("oka-shaders"); let r = await c.match(KEY);
-    if(!r && !LITE_LV){ r = await fetch("data/shaders/" + PMODE + ".bin"); if(!r.ok) return; }   // 初めて開いた時は、前もって書き出しておいた一覧（tools/work/shaders/mk.js）。古くなっていても、中身が違う分が使われないだけ（初めの 13 個が 1 つも当たらなければ、残りは作らずにやめる）
+    if(!r && !LITE_LV && !SNOWY){ r = await fetch("data/shaders/" + PMODE + ".bin"); if(!r.ok) return; }   // 初めて開いた時は、前もって書き出しておいた一覧（tools/work/shaders/mk.js）。古くなっていても、中身が違う分が使われないだけ（初めの 13 個が 1 つも当たらなければ、残りは作らずにやめる）
     if(!r || window.__playReady) return;
     const o = JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).text()); if(o.v !== 1) return; had = o.h;
     const T = o.T.map(a => { let t = ""; for(const k of a) t += o.L[k]; return t; });
@@ -14538,7 +14873,7 @@ const ShaderBank = (() => {
     const b = await new Response(body).blob(); await (await caches.open("oka-shaders")).put(KEY, new Response(b)); st.saved = P.length; st.bytes = b.size;
   }
   // 始まった後: 使わなかった物を捨て、使った物を覚える
-  function done(){ setTimeout(() => { st.left = Q.drop(); save().catch(e => { st.err = String(e); console.warn("shader bank", e); }); }, 20000); }
+  function done(){ setTimeout(() => { st.left = Q.drop(); if(renderer.okaSnow === SNOWY) save().catch(e => { st.err = String(e); console.warn("shader bank", e); }); }, 20000); }
   load().catch(e => { st.err = String(e); console.warn("shader bank", e); });
   return { st, done };
 })();
@@ -14933,7 +15268,7 @@ const VehPBR = (() => {
   function patch(m, kind){
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uEnvD = U.uEnvD; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uAmb = U.uAmb; sh.uniforms.uNightV = (typeof Env !== "undefined" && Env.NIGHT_U) || { value: 0 };
-      sh.uniforms.uVpK = { value: m.userData.vpK }; if(m.userData.vpRm) sh.uniforms.uVpRm = { value: m.userData.vpRm };   // v392: 数だけが違う材質が別のシェーダーにならないよう、ムラの細かさ・強さなどは uniform で渡す
+      sh.uniforms.uVpK = { value: m.userData.vpK }; if(m.userData.vpRm) sh.uniforms.uVpRm = { value: m.userData.vpRm };   // v396: 数だけが違う材質が別のシェーダーにならないよう、ムラの細かさ・強さなどは uniform で渡す
       if(m.userData.vpLmp){ sh.uniforms.uLmp = { value: m.userData.vpLmp }; sh.uniforms.uLmpC = { value: m.userData.vpLmpC }; }
       if(m.userData.vpWin){ sh.uniforms.uWin = { value: m.userData.vpWin }; sh.uniforms.uWinN = { value: m.userData.vpWinN }; }
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vVP; varying vec3 vVN;\n#ifdef VP_INT\nattribute vec4 vpCar; varying vec4 vCar;\n#endif\n#ifdef VP_ROOM\nvarying vec3 vDirO;\n#endif").replace("#include <begin_vertex>", "#include <begin_vertex>\nvVP = position; vVN = objectNormal;\n#ifdef VP_INT\nvCar = vpCar;\n#endif\n#ifdef VP_ROOM\n{ vec3 dw = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition; vDirO = vec3(dot(dw, normalize(modelMatrix[0].xyz)), dot(dw, normalize(modelMatrix[1].xyz)), dot(dw, normalize(modelMatrix[2].xyz))); }\n#endif");
@@ -15085,13 +15420,13 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     n.defines.NO_SNOW = "";   /* v192: 車両には雪を積もらせない（走る列車の鼻・屋根が雪で白く覆われ、運転台の窓が消え、帯が途中でかすれて見えた） */
     const uvW = m.map && m.map.image && m.map.image.__wins;
     if(zone === "ext" && m.map && kind !== "glass" && ctx.room && !lite && (ctx.wins || uvW)) { n.defines.VP_ROOM = ""; n.userData.vpRm = new THREE.Vector2(+ctx.room[0].toFixed(2), +ctx.room[1].toFixed(2)); }
-    if(n.defines.VP_ROOM && uvW) n.defines.VP_WINUV = "";
+    if("VP_ROOM" in n.defines && uvW) n.defines.VP_WINUV = "";
     const lmp = zone === "ext" && m.map && m.map.image && m.map.image.__lamps;
     if(lmp && kind !== "glass"){ n.defines.VP_LAMPUV = ""; n.userData.vpLmp = [0, 1, 2, 3, 4, 5].map(i => { const l = lmp[i]; return l ? new THREE.Vector4(l[0], l[1], l[2], l[3]) : new THREE.Vector4(-9, -9, 0.001, 0.001); });
       n.userData.vpLmpC = [0, 1, 2, 3, 4, 5].map(i => { const l = lmp[i]; return !l ? new THREE.Vector3() : l[4] === "e" ? new THREE.Vector3(-2.2, 0, 0) : l[4] === "t" ? new THREE.Vector3(2.0, 0.12, 0.1) : new THREE.Vector3(3.2, 3.1, 2.7); }); }   // v162: 窓の位置を絵の UV で持つ（MOMO）
     if(zone === "ext" && ctx.metal && m.map && kind !== "glass") n.defines.VP_STAINLESS = "";
     if(zone !== "ext"){ const r = roomTex(); if(r.day){ n.envMap = nightNow ? r.night : r.day; ROOM.add(n); } }
-    if(n.defines.VP_ROOM){ const A = [], LS = uvW ? uvW.map(r => [r[0], r[2], r[1], r[3]]) : ctx.wins.list; for(let i = 0; i < 32; i++){ const w = LS[i]; A.push(w ? new THREE.Vector4(w[0], w[1], w[2], w[3]) : new THREE.Vector4(0, 0, -9, -9)); } n.userData.vpWin = A; n.userData.vpWinN = Math.min(32, LS.length); }
+    if("VP_ROOM" in n.defines){ const A = [], LS = uvW ? uvW.map(r => [r[0], r[2], r[1], r[3]]) : ctx.wins.list; for(let i = 0; i < 32; i++){ const w = LS[i]; A.push(w ? new THREE.Vector4(w[0], w[1], w[2], w[3]) : new THREE.Vector4(0, 0, -9, -9)); } n.userData.vpWin = A; n.userData.vpWinN = Math.min(32, LS.length); }
     patch(n, kind);
     cache.set(key, n);
     return n;
@@ -19219,14 +19554,14 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
 
   const last = { o0: null, o1: null, t0: null, t1: null, tm: 0 };
   let tA = 0, frameN = 0;
-  /* v392: 積もった雪の計算は、雪の時だけシェーダーに入れる（renderer.okaSnow）。晴れの日も全部の材質に入っていて、シェーダー 1 つを作る時間の約 8 割を占めていた。
+  /* v396: 積もった雪の計算は、雪の時だけシェーダーに入れる（renderer.okaSnow）。晴れの日も全部の材質に入っていて、シェーダー 1 つを作る時間の約 8 割を占めていた。
      遊んでいる途中で雪になった時は、雪の入ったシェーダーを裏で全部作ってから切り替える（それまでは積もらせない。降る雪は出る）。
      裏で作れない端末は、今まで通り最初から入れておく。一度入れたら、晴れに戻しても入れたままにする（量が 0 なら描かれない） */
   let pre = null;
   if(!OFF && !renderer.okaLinks) renderer.okaSnow = true;
   function shaders(){
     if(OFF || renderer.okaSnow) return true;
-    if(!window.__playReady || document.hidden){ pre = null; renderer.okaSnow = true; return true; }
+    if(!window.__playReady){ drop(); renderer.okaSnow = true; return true; }
     const gl = renderer.getContext(), Q = renderer.okaLinks;
     if(!pre){ pre = []; pre.max = Q.max; Q.max = Math.max(Q.max, Math.min(4, (navigator.hardwareConcurrency || 4) >> 2));
       for(const p of renderer.info.programs){ if(!p.program || p.name === "ShaderMaterial" || p.name === "RawShaderMaterial") continue;
@@ -19235,9 +19570,10 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
         const F = gl.getShaderSource(f); if(!/#define USE_FOG\n/.test(F) || /#define NO_SNOW/.test(F) || /#define OKA_SNOW\n/.test(F) || F.indexOf("uSnowP[0] > 0.001") < 0) continue;
         const x = Q.pre(gl.getShaderSource(v), F.replace(/(uniform float okaAT;\n#define ALPHATEST okaAT\n)?#define GAMMA_FACTOR /, "#define OKA_SNOW\n$&"), p.okaI || "", true); if(x) pre.push(x); }
       pre.t = performance.now(); }
-    if(performance.now() - pre.t < 40000 && !pre.every(x => Q.ready(x))) return false;
-    Q.max = pre.max; pre = null; renderer.okaSnow = true; return true;
+    if(performance.now() - pre.t < 120000 && !pre.every(x => Q.ready(x))) return false;
+    drop(); renderer.okaSnow = true; return true;
   }
+  function drop(){ if(pre){ renderer.okaLinks.max = pre.max; pre = null; } }   // 頼む数を元に戻す（作りかけの物は残し、次に雪になった時に使う）
   // 天気が変わった時（Env.apply）
   function set(mode, time){   // mode: 0 なし 1 降っている 2 積もって晴れ
     const p = time; st.night = p.night;
@@ -19246,7 +19582,7 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     if(!mode){ st.amt = 0; }
     else if(!was || st.amt <= 0){ st.amt = mode === 2 ? 1 : 0.62; }
     if(mode === 2) st.amt = 1;
-    const rdy = !mode || shaders();
+    if(!mode) drop(); const rdy = !mode || shaders();
     st.melt = mode === 1 ? 0.8 : mode ? 1.35 : 0;   // 降っている間は車線にも薄く積もる、翌日は轍が黒く出る st.spark = mode === 2 ? (p.night > 0.5 ? 0 : 1) : (mode === 1 && p.night < 0.5 ? 0.12 : 0);
     st.wet = mode ? (mode === 1 ? 1 : 0.8) : 0;
     if(mode && !flakes) buildFlakes();
@@ -19980,12 +20316,13 @@ async function runBootSteps(it){
 }
 /* v337: 最初の画面を読み込み画面の後ろで描き、シェーダーが全部できて、絵と形が GPU に届いてから見せる（長くても 12 秒）。v356: 徒歩と生活モードでも。
    車は、読み込みの間は動かさなくなったので、ここで 2 秒分だけ先に走らせて道に散らしておく（始まった後に目の前へ現れないように） */
-async function firstView(){ const t1=performance.now(), tm=window.__FVT=[], lap=()=>tm.push(Math.round(performance.now()-t1));
+async function firstView(){ const Q=renderer.okaLinks, qm=Q&&Q.max; if(Q) Q.max=Math.max(qm,Math.min(6,(navigator.hardwareConcurrency||4)-1));   // v396: ここでは待つだけなので、作らせる数を増やす
+  const t1=performance.now(), tm=window.__FVT=[], lap=()=>tm.push(Math.round(performance.now()-t1));
   for(let i=0;i<2;i++) await new Promise(r=>{ const k=setTimeout(r,600); requestAnimationFrame(()=>{ clearTimeout(k); r(); }); }).then(lap);   // 先に 1 コマ描いて、カメラを始まりの位置に置き、足りないシェーダーを裏で作らせ始める
   railBusy=true;   // 下の間は描かない（途中の景色を何度も描いて、ここだけで 5 秒以上かかっていた）
   try { if(Trams.ready) for(let i=0;i<27;i++){ simTraffic(0.075); if((i&3)===3){ lap(); await yieldNow(); } } } catch(e){ console.warn("first sim", e); } finally { railBusy=false; }
-  const t2=performance.now(), n0=renderer.info.programs.length; if(!DRAW.async || document.hidden) return; let ok=0; for(let i=0;i<2;i++) await new Promise(r=>requestAnimationFrame(r)); Pause.hold("gate",true);
-  try{ while(ok<3 && performance.now()-t1<(renderer.okaLinks?30000:12000)){ await new Promise(r=>requestAnimationFrame(r)); ok = DRAW.miss===0 && DRAW.miss2===0 && !DRAW.miss3 ? ok+1 : 0; } } finally { Pause.hold("gate",false); } window.__FV=[Math.round(t2-t1),Math.round(performance.now()-t2),renderer.info.programs.length-n0]; console.log("first view",Math.round(performance.now()-t1),"ms"); }
+  const t2=performance.now(), n0=renderer.info.programs.length; if(!DRAW.async || document.hidden){ if(Q) Q.max=qm; return; } let ok=0; for(let i=0;i<2;i++) await new Promise(r=>requestAnimationFrame(r)); Pause.hold("gate",true);
+  try{ while(ok<3 && performance.now()-t1<(Q?Q.q.length||Q.run.length?90000:30000:12000)){ await new Promise(r=>requestAnimationFrame(r)); ok = DRAW.miss===0 && DRAW.miss2===0 && !DRAW.miss3 ? ok+1 : 0; } } finally { Pause.hold("gate",false); if(Q) Q.max=qm; } window.__FV=[Math.round(t2-t1),Math.round(performance.now()-t2),renderer.info.programs.length-n0]; console.log("first view",Math.round(performance.now()-t1),"ms"); }
 function playLaunch(){
   if(playLaunched) return; playLaunched = true; PlayOv.end("gate"); railBusy = true;   // v356: 始める前の仕上げの間は、街を動かす・描く仕事（loop）を止める。待ち時間の半分以上をこれが使っていた
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
@@ -20071,7 +20408,7 @@ function startGate(){
   const step = () => {
     const it = items(), done = it.filter(x => x[1]).length, all = done === it.length, late = performance.now() - t0 > 90000;
     window.__gate = { wait: Math.round(performance.now() - t0), boot: Math.round(t0), items: it.map(x => x[0] + ":" + (x[1] ? 1 : 0)) };
-    // v392: 裏で作れる端末では、ここで待たない（この後の仕上げの間に出来る。最後に firstView で待つ）
+    // v396: 裏で作れる端末では、ここで待たない（この後の仕上げの間に出来る。最後に firstView で待つ）
     if((all || late) && !ShaderWarm.settled() && !DRAW.async){ lab.textContent = "表示の準備中…"; PlayOv.set(lab.textContent); setTimeout(step, 100); return; }   // v234
     if(all || late){ btn.disabled = false; btn.classList.remove("waiting"); applyMenu(); if(!all){ lab.textContent += "（一部の読み込みが遅れています）"; } if(PAGE === "play") playLaunch(); return; }
     btn.disabled = true; btn.classList.add("waiting");
@@ -22153,7 +22490,7 @@ function facadeContU(c, buf, q){
   const mod = { office: 3.6, apt: 3.6, warehouse: 6.0, temple: 3.0, house_old: 1.8, station: 6.3 }[c.mat.slice(7)] || 2.7;
   const U = new Int16Array(buf, c.uvi, c.count * 2), C = new Uint8Array(buf, c.col, c.count * 4), sc = c.scale, o = c.origin;
   const segs = new Map(), ends = new Map();
-  // v392: 面ごとの点の配列と文字の印をやめ、端の点（0.2m の丸め＋色）に番号を付けて見分ける（つなぎ方は同じ）
+  // v396: 面ごとの点の配列と文字の印をやめ、端の点（0.2m の丸め＋色）に番号を付けて見分ける（つなぎ方は同じ）
   const nT = Math.floor(c.count / 3), E6 = new Float64Array(nT * 6), LN = new Float64Array(nT);
   for(let f = 0; f < nT; f++){ const p = f * 9, x0 = o[0] + q[p] * sc, z0 = o[2] + q[p + 2] * sc, x1 = o[0] + q[p + 3] * sc, z1 = o[2] + q[p + 5] * sc, x2 = o[0] + q[p + 6] * sc, z2 = o[2] + q[p + 8] * sc;
     let a = 0, b = 1, d = Math.hypot(x0 - x1, z0 - z1); { const e = Math.hypot(x0 - x2, z0 - z2); if(e > d){ d = e; b = 2; } } { const e = Math.hypot(x1 - x2, z1 - z2); if(e > d){ d = e; a = 1; b = 2; } }
@@ -22480,7 +22817,7 @@ const RoofProps = (() => {
         const ux = o[0] + q[k0 + 3] * sc - ax, uy = o[1] + q[k0 + 4] * sc - ay, uz = o[2] + q[k0 + 5] * sc - az, vx = o[0] + q[k0 + 6] * sc - ax, vy = o[1] + q[k0 + 7] * sc - ay, vz = o[2] + q[k0 + 8] * sc - az;
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz);
         if(L < 1e-6 || Math.abs(ny) / L < 0.985) continue;   // 平らな面だけ
-        const a = P(t), b = P(t + 1), d = P(t + 2);   // v392: 点の配列は、使う面の分だけ作る
+        const a = P(t), b = P(t + 1), d = P(t + 2);   // v396: 点の配列は、使う面の分だけ作る
         tris.push([a, b, d, L / 2]);
         for(let k = 0; k < 3; k++){ const j3 = (k + 1) % 3;
           const ki = ID[t + k], kj = ID[t + j3], ek = ki < kj ? ki * 67108864 + kj : kj * 67108864 + ki;
@@ -22745,7 +23082,7 @@ const WallDetail = (() => {
   function indexRoofs(cx, cz, R){
     for(const e of roofs){ if(roofDone.has(e.c) || !e.mesh.parent) continue; const bs = e.mesh.geometry.boundingSphere; if(!bs) continue;
       const c = e.c, sc = c.scale, o = c.origin; if(Math.hypot(o[0] + bs.center.x * sc - cx, o[2] + bs.center.z * sc - cz) - bs.radius * sc > R) continue;
-      roofDone.add(c); rGen++; const q = e.q, TT = new Float32Array(Math.floor(c.count / 3) * 9); let nT = 0;   // v392: 三角形を 1 つずつの並びで持たず、1 本の並び（9 つで 1 枚）と番号で持つ
+      roofDone.add(c); rGen++; const q = e.q, TT = new Float32Array(Math.floor(c.count / 3) * 9); let nT = 0;   // v396: 三角形を 1 つずつの並びで持たず、1 本の並び（9 つで 1 枚）と番号で持つ
       for(let t = 0; t + 2 < c.count; t += 3){
         const T = TT, b = nT++ * 9; for(let k = 0; k < 9; k++) T[b + k] = o[k % 3] + q[t * 3 + k] * sc;
         const ux = T[b + 3] - T[b], uz = T[b + 5] - T[b + 2], vx = T[b + 6] - T[b], vz = T[b + 8] - T[b + 2]; if(Math.abs(ux * vz - uz * vx) < 1e-4) continue;
@@ -22757,7 +23094,7 @@ const WallDetail = (() => {
      （= 勾配屋根の下の端・軒先）を、屋根の傾きのまま外へ 0.5m 延ばす（屋根の面・鼻隠し・軒裏）。以前は屋根が壁の線でぴったり終わっていた */
   const eGrid = new Map();
   function eaveEdges(TT, nT){
-    // v392: 文字の印（"x,y,z|x,y,z"）を番号に。同じ点 ⇔ 同じ番号 は変わらない
+    // v396: 文字の印（"x,y,z|x,y,z"）を番号に。同じ点 ⇔ 同じ番号 は変わらない
     const V = (o) => (i) => { const v = Math.round(TT[i * 3 + o] * 20); return v === v ? v : 1e15; }, ID = vertIds(nT * 3, V(0), V(1), V(2)), cnt = new Map(), ek = (a, b) => a < b ? a * 67108864 + b : b * 67108864 + a;
     for(let t = 0; t < nT * 3; t += 3) for(let i = 0; i < 3; i++){ const k = ek(ID[t + i], ID[t + (i + 1) % 3]); cnt.set(k, (cnt.get(k) || 0) + 1); }
     for(let q = 0; q < nT; q++){ const T = TT.subarray(q * 9, q * 9 + 9); for(let i = 0; i < 3; i++){
@@ -23444,7 +23781,7 @@ const AvenueFix = (() => {
 const MedTop = { M: new Set(["paving", "island", "grass"]), n: 0, off: /[?&]nomedtop=1/.test(location.search), nolane: /[?&]nomtlane=1/.test(location.search), R: 1.5,
   // 頂点ごと: まわり 1.5m の走行格子の車道（この頂点より 0.3〜2.5m 高い段）の一番高い所 + 舗装の厚み まで上げる（同じ位置の頂点は同じ高さ＝段にならない）
   //       反対側（高い車道と逆向き）に、この頂点の高さ以下の車道がある時だけ（2 本の車道の間）。建物の脇の歩道などは上げない（s2 で箱になった）
-  D12: [1, 0, -1, 0, 0, 1, 0, -1, 0.7, 0.7, -0.7, 0.7, 0.7, -0.7, -0.7, -0.7, 2, 0, -2, 0, 0, 2, 0, -2], SH: new Float64Array(12),   // v392: 頂点ごとに小さな配列を作らない（調べる所と答えは同じ）
+  D12: [1, 0, -1, 0, 0, 1, 0, -1, 0.7, 0.7, -0.7, 0.7, 0.7, -0.7, -0.7, -0.7, 2, 0, -2, 0, 0, 2, 0, -2], SH: new Float64Array(12),   // v396: 頂点ごとに小さな配列を作らない（調べる所と答えは同じ）
   hmax(x, z, y){ if(!Car.G || !Car.inG(x, z)) return NaN; const R = this.R, D = this.D12, S = this.SH; let any = false;
     for(let i = 0; i < 12; i++){ S[i] = NaN;
       const X = x + R * D[i * 2], Z = z + R * D[i * 2 + 1]; if(Car.kindAt(X, Z) !== 1) continue; const h = Car.hAt(X, Z, y + 1.5); if(h === h && h < y + 2.5){ S[i] = h; any = true; } }
@@ -24094,7 +24431,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
     yield "橋・高架の床版と橋脚を作成中…";
     if(this.mesh || !this.B.length) return;
     const PIERS = [];   // v119f: 柱の [cx, cz, ux, uz, W, g, 頂点の始め, 終わり]（山陽道の上の柱を後で消す）
-    const [CP, CC, AP, AU, RP, RU, RC, SP, SU] = Array.from({ length: 9 }, () => new NumBuf(4096));   // v392: 配列の代わり（値は同じ）
+    const [CP, CC, AP, AU, RP, RU, RC, SP, SU] = Array.from({ length: 9 }, () => new NumBuf(4096));   // v396: 配列の代わり（値は同じ）
     const conc = [0.72, 0.71, 0.68], concD = [0.60, 0.60, 0.58], girder = [0.66, 0.65, 0.62], pierC = [0.68, 0.67, 0.64], steel = [0.50, 0.54, 0.58];
     const tri = (P, C, a, b, c, col) => { P.v3(a, b, c); if(C) C.v3(col, col, col); };
     const quad = (P, C, a, b, c, d, col) => { tri(P, C, a, b, c, col); tri(P, C, a, c, d, col); };
@@ -25108,7 +25445,7 @@ const RailEnv = (() => {
   function* collectSteps(){
     yield "線路の建築限界を整理中…";
     const T = [];
-    const add = function*(id, kind, get, n, skip){ const V = new Float64Array(n * 4), ok = new Uint8Array(n); for(let i = 0; i < n; i++){ if((i&4095)===0)yield null; const q = get(i); if(!q || skip && skip(i)) continue; const k = i * 4; ok[i] = 1; V[k] = q[0]; V[k + 1] = q[1]; V[k + 2] = q[2]; V[k + 3] = q[3] || 0; } T.push({ id, kind, n, V, ok }); };   // v392: 点を 1 つずつの配列で持たず、[x, y, z, 床の幅] の 1 本の並びに
+    const add = function*(id, kind, get, n, skip){ const V = new Float64Array(n * 4), ok = new Uint8Array(n); for(let i = 0; i < n; i++){ if((i&4095)===0)yield null; const q = get(i); if(!q || skip && skip(i)) continue; const k = i * 4; ok[i] = 1; V[k] = q[0]; V[k + 1] = q[1]; V[k + 2] = q[2]; V[k + 3] = q[3] || 0; } T.push({ id, kind, n, V, ok }); };   // v396: 点を 1 つずつの配列で持たず、[x, y, z, 床の幅] の 1 本の並びに
     try { for(const L of JR.lines){ const kind = L.hs ? "hs" : (L.key === "sanyo" || L.key === "uno") ? "jre" : "jr";
       yield* add("jr:" + L.key + L.ti, kind, i => [L.p[3 * i], L.p[3 * i + 1], L.p[3 * i + 2], L.el && L.el[i] ? (L.hs ? 3.5 : 2.4) : 0], L.n, i => !!(L.tun && L.tun[i])); } } catch(e){}
     try { if(JX.ready) for(const br of JX.BR.values()){ const kind = br.hs ? "hs" : (br.el ? "jre" : "jr"), A = {};
@@ -25143,7 +25480,7 @@ const RailEnv = (() => {
         for(let j = 0; j < m; j++){ const f = (j + 0.5) / m; X[k] = a0 + (b0 - a0) * f; Y[k] = a1 + (b1 - a1) * f; Z[k] = a2 + (b2 - a2) * f; TX[k] = tx; TZ[k] = tz; K[k] = kk; JXS[k] = isJX; DECK[k] = a3 && b3 ? Math.max(a3, b3) : 0;
           const key = ck(Math.floor(X[k] / CS), Math.floor(Z[k] / CS)); let c = cells.get(key); if(c === undefined){ cells.set(key, c = nc++); if(c >= cn.length){ const q = new Int32Array(cn.length * 2); q.set(cn); cn = q; } } cn[c]++; ci[k] = c; k++; } } }
     N = k; coarseCells.clear(); let order=0;const cellSamples=new Int32Array(N);
-    // v392: 升ごとの番号の並びを、配列に 1 つずつ足すのではなく、先に数えてから 1 本の並びに入れる（並び順は同じ）
+    // v396: 升ごとの番号の並びを、配列に 1 つずつ足すのではなく、先に数えてから 1 本の並びに入れる（並び順は同じ）
     const co = new Int32Array(nc + 1); for(let i = 0; i < nc; i++) co[i + 1] = co[i] + cn[i]; { const f = co.slice(0, nc); for(let i = 0; i < N; i++) cellSamples[f[ci[i]]++] = i; }
     for(const [key, id] of cells){ const a = co[id], b = co[id + 1]; if((order&2047)===0)yield null; let lo = 1e9, hi = -1e9; for(let m = a; m < b; m++){ const s = cellSamples[m]; if(Y[s] < lo) lo = Y[s]; if(Y[s] > hi) hi = Y[s]; }
       const s0=cellSamples[a],c={a,b,lo:lo+YLO,hi:hi+YHI,order:order++};cells.set(key,c);   // 升の中の点 = CSM の a 番目から b の手前まで（升ごとの小さな並びを約 20 万個作らない）
@@ -26002,7 +26339,7 @@ const FgProps = (() => {
   // 腕金・変圧器・がいし・根元の支線は柱から 1.4m ほど出る（素材の幅 ±1.25m × 大きさ 1.15）ので、柱の全部の高さを半径 1.5m で見る
   const railOk = { pole: p => !RailEnv.post(p.x, p.z, p.y - 0.4, p.y + 12.0, 1.5, true),
     vend: p => !BusStops.keep(p.x, p.z, 0.6, p.y) && !RailEnv.post(p.x, p.z, p.y, p.y + 2.0, 1.0) };
-  RailEnv.onSet(() => { for(const F of files.values()){ F.pole = F.pole.filter(railOk.pole); F.vend = F.vend.filter(railOk.vend); } dirty = true; pIdx = null; wireGen++; });   // v392: 消した電柱の防犯灯が宙に残ることがあったので、灯りと電線も見直す
+  RailEnv.onSet(() => { for(const F of files.values()){ F.pole = F.pole.filter(railOk.pole); F.vend = F.vend.filter(railOk.vend); } dirty = true; pIdx = null; wireGen++; });   // v396: 消した電柱の防犯灯が宙に残ることがあったので、灯りと電線も見直す
   /* v302: 立っている電柱の索引（電線の端に電柱があるかを見る）。PF: 4m 升 → 電柱、PC: 32m 升 → 電柱の数（その辺りの電柱を読み終えたか） */
   let pIdx = null;
   function poleIndex(){
@@ -26074,7 +26411,7 @@ const FgProps = (() => {
   // ---- 電線（build_v5.py: 電柱ごとに 3 本。道の方 0.3m・1.0m の高さ 10.3m と柱の中心 9.0m。1 本 = 6 つの線分）を、素材のがいしへ付け替える ----
   function rewire(pos){
     if(!on || !pos || pos.length % 36) return 0;
-    const NW = pos.length / 36, NE = NW * 2, ends = new Int32Array(NE);   // v392: 端・升・ずれを、小さな配列や文字の印ではなく番号の並びで持つ（結果は同じ）
+    const NW = pos.length / 36, NE = NW * 2, ends = new Int32Array(NE);   // v396: 端・升・ずれを、小さな配列や文字の印ではなく番号の並びで持つ（結果は同じ）
     for(let w = 0; w < NW; w++){ const b = w * 36; for(let s = 0; s < 5; s++){ const e = b + s * 6; if(Math.abs(pos[e + 3] - pos[e + 6]) + Math.abs(pos[e + 4] - pos[e + 7]) + Math.abs(pos[e + 5] - pos[e + 8]) > 0.02) return 0; }   // 6 本続きでなければやめる
       ends[w * 2] = b; ends[w * 2 + 1] = b + 33; }
     const C = 2, ck = (ix, iz) => ix * 1048576 + iz, head = new Map(), tail = new Map(), nxt = new Int32Array(NE).fill(-1);
@@ -30123,7 +30460,7 @@ const Loc = (() => {
       names = traffic.names || [];
       // v31: 升目ごとの点を小さな配列の並びではなく、1 本の Float64Array（x, z, 名前の番号, 制限速度 の繰り返し）で持つ（値と順番は同じ。メモリだけ減る）
       const cnt = new Map();
-      const each = f => { for(const ln of traffic.lanes){ if(ln.p) for(let k=0;k<ln.p.length;k+=2) f(ln, ln.p[k][0], ln.p[k][2]); else { const A=traffic.PTS; for(let k=0;k<ln.m;k+=2){ const q=(ln.o+k)*3; f(ln, A[q], A[q+2]); } } } };   // v392: 1 点ずつの入れ物を作らない
+      const each = f => { for(const ln of traffic.lanes){ if(ln.p) for(let k=0;k<ln.p.length;k+=2) f(ln, ln.p[k][0], ln.p[k][2]); else { const A=traffic.PTS; for(let k=0;k<ln.m;k+=2){ const q=(ln.o+k)*3; f(ln, A[q], A[q+2]); } } } };   // v396: 1 点ずつの入れ物を作らない
       each((ln,x,z)=>{ const key=Math.floor(x/20)*100003+Math.floor(z/20); cnt.set(key, (cnt.get(key)||0)+1); });
       LG = new Map(); const fill = new Map();
       for(const [key, n] of cnt){ LG.set(key, LITE ? new Float32Array(n*4) : new Float64Array(n*4)); fill.set(key, 0); }   // v212: スマホは半分の大きさ（座標の差は 1mm 未満）
@@ -37894,7 +38231,7 @@ const JR = (() => {
     let best=null;
     for(const p of D?.platforms||[]){
       if(station && p.st!==station) continue;
-      const b4=p.xy._b4||(p.xy._b4=boxOf(p.xy)); if(x<b4[0]||x>b4[1]||z<b4[2]||z>b4[3]) continue;   // v392: 囲む四角の外なら、辺を 1 本ずつ見るまでもない
+      const b4=p.xy._b4||(p.xy._b4=boxOf(p.xy)); if(x<b4[0]||x>b4[1]||z<b4[2]||z>b4[3]) continue;   // v396: 囲む四角の外なら、辺を 1 本ずつ見るまでもない
       let inside=false;
       for(let i=0,j=p.xy.length-1;i<p.xy.length;j=i++){
         const a=p.xy[i],b=p.xy[j];
@@ -38341,7 +38678,7 @@ const JR = (() => {
         }
       }
     }
-    for(const g of Gm.values()) for(const q in g){ const b = g[q]; g[q] = b.arr().slice(); b.free(); }   // v392: ここから先は、ふつうの並びとして読む
+    for(const g of Gm.values()) for(const q in g){ const b = g[q]; g[q] = b.arr().slice(); b.free(); }   // v396: ここから先は、ふつうの並びとして読む
     return { G: Gm, poles };
   }
   function ballastUV(q){ const uv = []; for(let k = 0; k < q.length / 3; k += 6){ const a = k * 3, c = (k + 2) * 3; const L_ = Math.hypot(q[c] - q[a], q[c + 2] - q[a + 2]) / 2.4;
@@ -47014,7 +47351,7 @@ const Pause = (() => { let on = false, el = null;
   function frameDue(now){ if(now - redraw < 500) return false; redraw = now; return true; }
   return { get on(){ return on; }, get held(){ return holds.size > 0; }, set, hold, frameDue }; })();
 window.__Pause = Pause;
-/* v392: シェーダーは、出来上がった後も、初めて描く時に GPU の側でもう一度手間がかかる（Windows で 1 つ 0.06〜0.8 秒。その間、絵を塗る側は止まる）。
+/* v396: シェーダーは、出来上がった後も、初めて描く時に GPU の側でもう一度手間がかかる（Windows で 1 つ 0.06〜0.8 秒。その間、絵を塗る側は止まる）。
    約 120 個が最初の 1 コマに集まり、読み込みの最後に 10 秒前後止まっていた。街を作っている間に、出来上がった物から 1 つにつき 1 つの物だけを、
    読み込み画面の後ろで 1 回描いておく（塗る側の手間は、街を作る計算と並んで進む）。描く物・材質・光は本番と同じ。始まる前だけ働く。?warmdraw=0 で切れる */
 const WarmDraw = (() => {
@@ -47027,7 +47364,7 @@ const WarmDraw = (() => {
     st.left = q.length; if(!R.length) return; const t0 = performance.now(), L = [], ch = scene.children, au = scene.autoUpdate, K = [], ap = renderer.asyncPrograms, aa = renderer.asyncAll, held = R.map(o => [o, o.children, o.frustumCulled, o.okaR]);
     scene.traverseVisible(o => { if(o.isLight && o.layers.test(camera.layers)) L.push(o); }); for(const o of L) if(o.children.length){ K.push([o, o.children]); }
     try { for(const h of K) h[0].children = []; for(const o of R){ o.updateWorldMatrix(true, false); o.children = []; o.frustumCulled = false; o.okaR = undefined; } scene.children = L.concat(R); scene.autoUpdate = false; renderer.asyncPrograms = true; renderer.asyncAll = true; renderer.render(scene, camera); st.n += R.length; st.fr++; }
-    catch(e){ console.warn("warm draw", e); } finally { scene.children = ch; scene.autoUpdate = au; renderer.asyncPrograms = ap; renderer.asyncAll = aa; for(const h of K) h[0].children = h[1]; for(const h of held){ h[0].children = h[1]; h[0].frustumCulled = h[2]; if(h[3] === undefined) delete h[0].okaR; else h[0].okaR = h[3]; } }
+    catch(e){ console.warn("warm draw", e); } finally { scene.children = ch; scene.autoUpdate = au; renderer.asyncPrograms = ap; renderer.asyncAll = aa; for(const h of K) h[0].children = h[1]; for(const h of held){ h[0].children = h[1]; h[0].frustumCulled = h[2]; if(h[3] === undefined) delete h[0].okaR; else h[0].okaR = h[3]; } SH_AT.set(1e9, 0, 0); }   // 影の絵は、次に街を描く時に必ず描き直す
     st.ms += performance.now() - t0; }
   return { add, step, st };
 })();
