@@ -11517,12 +11517,12 @@ function BusLive(H){
   /* 始発の停留所（駅前広場以外）へ入ってくる道: 車の車線を後ろへたどって 130m ほど足す。先に待っている人の前へ、遠くから走ってくるため */
   let REV=null, REVn=0; const LEAD=135;
   function leadIn(q){ const G=Traffic.segs, a=q.P[0]; let u=null; for(let k=1;k<q.P.length;k++){ const dx=q.P[k][0]-a[0], dz=q.P[k][2]-a[2], l=Math.hypot(dx,dz); if(l>6){ u=[dx/l,dz/l]; break; } } if(!u) return null;
-    if(!REV||REVn!==G.length){ REVn=G.length; REV=new Map(); for(const g of G) for(const j of g.next){ let L=REV.get(j); if(!L) REV.set(j,L=[]); L.push(g.i); } }
+    if(!REV||REVn!==G.length){ REVn=G.length; const o=new Int32Array(G.length+1); let m=0; for(const g of G) for(const j of g.next){ o[j+1]++; m++; } for(let i=0;i<G.length;i++) o[i+1]+=o[i]; const f=o.slice(), v=new Int32Array(m); for(const g of G) for(const j of g.next) v[f[j]++]=g.i; REV=(i)=>v.subarray(o[i],o[i+1]); }   // v384: 車線ごとの配列（約 10 万個）を 1 本の並びに（順番は同じ）
     const T=new THREE.Vector3(), O=new THREE.Vector3(); let g=null, s0=0, bd=1e9;
     for(const h of G){ const P=h.P; if(!h.lane||P.n<2||Math.abs(P.P[0]-a[0])>P.len+30||Math.abs(P.P[2]-a[2])>P.len+30) continue; for(let k=0;k<P.n;k++){ const dx=P.P[k*3]-a[0], dz=P.P[k*3+2]-a[2]; if(dx>30||dx<-30||dz>30||dz<-30) continue; for(let s=Math.max(0,P.C[k]-16);s<=Math.min(P.len,P.C[k]+16);s+=1){ pathPt(P,s,O); pathTan(P,s,T); const d=Math.hypot(O.x-a[0],O.z-a[2]); if(d<bd&&d<4.6&&Math.abs(O.y-a[1])<2&&T.x*u[0]+T.z*u[1]>0.9){ bd=d; g=h; s0=s; } } } }
     if(!g) return leadBus(a,u); const L=[a.slice()], sig=[]; let s=s0-12, len=0, n=0; const seen=new Set([g.i]); let last=a;
     for(;;){ if(g.sig&&g.sig.s<s) sig.push([len+(s-g.sig.s),g.sig]); for(;s>0;s-=3){ pathPt(g.P,s,O); const l=Math.hypot(O.x-last[0],O.z-last[2]); last=[O.x,O.y,O.z]; L.push(last); len+=l; if(len>=LEAD) break; } if(len>=LEAD||++n>14) break;
-      pathTan(g.P,Math.min(0.5,g.P.len),T); const ex=T.x, ez=T.z; let b=null, bs=0.2; for(const i of REV.get(g.i)||[]){ const h=G[i]; if(seen.has(i)||h.kind==="u"||h.P.n<2) continue; pathTan(h.P,Math.max(0,h.P.len-0.5),T); let c=T.x*ex+T.z*ez; if(!h.lane){ pathTan(h.P,0.2,T); c=Math.min(c,T.x*ex+T.z*ez); } if(c>bs){ bs=c; b=h; } } if(!b) break; g=b; seen.add(g.i); s=g.P.len-0.01; }
+      pathTan(g.P,Math.min(0.5,g.P.len),T); const ex=T.x, ez=T.z; let b=null, bs=0.2; for(const i of REV(g.i)){ const h=G[i]; if(seen.has(i)||h.kind==="u"||h.P.n<2) continue; pathTan(h.P,Math.max(0,h.P.len-0.5),T); let c=T.x*ex+T.z*ez; if(!h.lane){ pathTan(h.P,0.2,T); c=Math.min(c,T.x*ex+T.z*ez); } if(c>bs){ bs=c; b=h; } } if(!b) break; g=b; seen.add(g.i); s=g.P.len-0.01; }
     if(len<30) return null; L.reverse(); return {P:L,len,sig:sig.map(([d,o])=>({b:d,g:o.g,ph:o.ph}))}; }
   // 車の車線が無い所（駅のロータリーや病院の中）: 同じ所を同じ向きに通る、ほかのバスの通り道の手前を使う
   function leadBus(a,u){ const D=BusTT._.D; let best=null, bl=30; const near=new Set(); D.stops.forEach((q,k)=>{ const s=BusTT.stops[k]; if(s&&Math.hypot(s.x-a[0],s.z-a[2])<130) near.add(k); });
@@ -21924,10 +21924,11 @@ const RoofProps = (() => {
       const tris = [], edges = new Map();
       const ID = vertIds(n, (i) => q[i * 3], (i) => q[i * 3 + 1], (i) => q[i * 3 + 2]);   // v356: 文字の印を番号に
       for(let t = 0; t + 2 < n; t += 3){
-        const a = P(t), b = P(t + 1), d = P(t + 2);
-        const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+        const k0 = t * 3, ax = o[0] + q[k0] * sc, ay = o[1] + q[k0 + 1] * sc, az = o[2] + q[k0 + 2] * sc;
+        const ux = o[0] + q[k0 + 3] * sc - ax, uy = o[1] + q[k0 + 4] * sc - ay, uz = o[2] + q[k0 + 5] * sc - az, vx = o[0] + q[k0 + 6] * sc - ax, vy = o[1] + q[k0 + 7] * sc - ay, vz = o[2] + q[k0 + 8] * sc - az;
         const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz);
         if(L < 1e-6 || Math.abs(ny) / L < 0.985) continue;   // 平らな面だけ
+        const a = P(t), b = P(t + 1), d = P(t + 2);   // v384: 点の配列は、使う面の分だけ作る
         tris.push([a, b, d, L / 2]);
         const tp = tris[tris.length - 1];
         for(let k = 0; k < 3; k++){ const j3 = (k + 1) % 3;
@@ -21935,7 +21936,7 @@ const RoofProps = (() => {
           const e = edges.get(ek); if(e) e.n++; else edges.set(ek, { n: 1, a: tp[k], b: tp[j3], c: tp[(k + 2) % 3] }); }
       }
       if(!tris.length) return null;
-      const pos = [], col = [], uvs = [];
+      const pos = new NumBuf(1024), col = new NumBuf(1024), uvs = new NumBuf(1024);
       // v279: uvr = 絵の場所 [u0, v0, u1, v1]（4 隅 = 左下・右下・右上・左上）。無ければ白い所
       const quad = (p0, p1, p2, p3, cr, cg, cb, uvr) => { pos.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p0[0], p0[1], p0[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]); for(let k = 0; k < 6; k++) col.push(cr, cg, cb);
         const t = PropTex.corners(uvr), a = t[0], b = t[1], c = t[2], d = t[3]; uvs.push(a[0], a[1], b[0], b[1], c[0], c[1], a[0], a[1], c[0], c[1], d[0], d[1]); };
@@ -22006,7 +22007,7 @@ const RoofProps = (() => {
       }
       if(!pos.length) return null;
       const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos.arr(), 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col.arr(), 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs.arr(), 2));
       g.computeVertexNormals(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, material()); m.name = "roofprops"; m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
       return m;
@@ -22186,28 +22187,29 @@ const WallDetail = (() => {
     return [0.85, 0.85, 0.84];
   }
   // 屋根（航空写真の屋根の面）の三角形: 壁の外側の判定に使う
-  const roofs = [], rGrid = new Map(), RG = 8; let roofDone = new WeakSet();
+  const roofs = [], rGrid = new Map(), RG = 8, rKey = (i, j) => i * 1048576 + j;   // rGrid: 升 → { T: 屋根ごとの並び, i: その中の三角形の始まり }
+  let roofDone = new WeakSet();
   function regRoof(c, q, mesh){ if(c.layer === "bldg" && c.mat === "ortho") roofs.push({ c, q, mesh }); }
   let rGen = 0;   // v302: 屋根の索引が増えた回数（電線が屋根を突き抜けていないかの見直しに使う）
   function indexRoofs(cx, cz, R){
     for(const e of roofs){ if(roofDone.has(e.c) || !e.mesh.parent) continue; const bs = e.mesh.geometry.boundingSphere; if(!bs) continue;
       const c = e.c, sc = c.scale, o = c.origin; if(Math.hypot(o[0] + bs.center.x * sc - cx, o[2] + bs.center.z * sc - cz) - bs.radius * sc > R) continue;
-      roofDone.add(c); rGen++; const q = e.q; const TT = [];
+      roofDone.add(c); rGen++; const q = e.q, TT = new Float32Array(Math.floor(c.count / 3) * 9); let nT = 0;   // v384: 三角形を 1 つずつの並びで持たず、1 本の並び（9 つで 1 枚）と番号で持つ
       for(let t = 0; t + 2 < c.count; t += 3){
-        const T = new Float32Array(9); for(let k = 0; k < 9; k++) T[k] = o[k % 3] + q[t * 3 + k] * sc; TT.push(T);
-        const ux = T[3] - T[0], uz = T[5] - T[2], vx = T[6] - T[0], vz = T[8] - T[2]; if(Math.abs(ux * vz - uz * vx) < 1e-4) continue;
-        const gx0 = Math.floor(Math.min(T[0], T[3], T[6]) / RG), gx1 = Math.floor(Math.max(T[0], T[3], T[6]) / RG), gz0 = Math.floor(Math.min(T[2], T[5], T[8]) / RG), gz1 = Math.floor(Math.max(T[2], T[5], T[8]) / RG);
-        for(let gx = gx0; gx <= gx1; gx++) for(let gz = gz0; gz <= gz1; gz++){ const k = gx + "_" + gz; let L = rGrid.get(k); if(!L) rGrid.set(k, L = []); L.push(T); } }
-      if(EAVES) eaveEdges(TT); }
+        const T = TT, b = nT++ * 9; for(let k = 0; k < 9; k++) T[b + k] = o[k % 3] + q[t * 3 + k] * sc;
+        const ux = T[b + 3] - T[b], uz = T[b + 5] - T[b + 2], vx = T[b + 6] - T[b], vz = T[b + 8] - T[b + 2]; if(Math.abs(ux * vz - uz * vx) < 1e-4) continue;
+        const gx0 = Math.floor(Math.min(T[b], T[b + 3], T[b + 6]) / RG), gx1 = Math.floor(Math.max(T[b], T[b + 3], T[b + 6]) / RG), gz0 = Math.floor(Math.min(T[b + 2], T[b + 5], T[b + 8]) / RG), gz1 = Math.floor(Math.max(T[b + 2], T[b + 5], T[b + 8]) / RG);
+        for(let gx = gx0; gx <= gx1; gx++) for(let gz = gz0; gz <= gz1; gz++){ const k = rKey(gx, gz); let L = rGrid.get(k); if(!L) rGrid.set(k, L = { T: [], i: [] }); const n = L.T.length; if(!n || L.T[n - 1] !== T){ L.T.push(T); L.i.push([]); } L.i[L.i.length - 1].push(b); } }
+      if(EAVES) eaveEdges(TT, nT); }
   }
   /* v284: 軒（のき）の出。屋根の三角形の縁（ほかの三角形と共有しない辺）のうち、水平で、三角形のもう 1 つの頂点がそれより高い辺
      （= 勾配屋根の下の端・軒先）を、屋根の傾きのまま外へ 0.5m 延ばす（屋根の面・鼻隠し・軒裏）。以前は屋根が壁の線でぴったり終わっていた */
   const eGrid = new Map();
-  function eaveEdges(TT){
+  function eaveEdges(TT, nT){
     // v384: 文字の印（"x,y,z|x,y,z"）を番号に。同じ点 ⇔ 同じ番号 は変わらない
-    const V = (o) => (i) => { const v = Math.round(TT[(i / 3) | 0][(i % 3) * 3 + o] * 20); return v === v ? v : 1e15; }, ID = vertIds(TT.length * 3, V(0), V(1), V(2)), cnt = new Map(), ek = (a, b) => a < b ? a * 67108864 + b : b * 67108864 + a;
-    for(let t = 0; t < TT.length * 3; t += 3) for(let i = 0; i < 3; i++){ const k = ek(ID[t + i], ID[t + (i + 1) % 3]); cnt.set(k, (cnt.get(k) || 0) + 1); }
-    for(let q = 0; q < TT.length; q++){ const T = TT[q]; for(let i = 0; i < 3; i++){
+    const V = (o) => (i) => { const v = Math.round(TT[i * 3 + o] * 20); return v === v ? v : 1e15; }, ID = vertIds(nT * 3, V(0), V(1), V(2)), cnt = new Map(), ek = (a, b) => a < b ? a * 67108864 + b : b * 67108864 + a;
+    for(let t = 0; t < nT * 3; t += 3) for(let i = 0; i < 3; i++){ const k = ek(ID[t + i], ID[t + (i + 1) % 3]); cnt.set(k, (cnt.get(k) || 0) + 1); }
+    for(let q = 0; q < nT; q++){ const T = TT.subarray(q * 9, q * 9 + 9); for(let i = 0; i < 3; i++){
       const j = (i + 1) % 3, m = (i + 2) % 3;
       if(cnt.get(ek(ID[q * 3 + i], ID[q * 3 + j])) !== 1) continue;
       const x0 = T[i * 3], y0 = T[i * 3 + 1], z0 = T[i * 3 + 2], x1 = T[j * 3], y1 = T[j * 3 + 1], z1 = T[j * 3 + 2], x2 = T[m * 3], y2 = T[m * 3 + 1], z2 = T[m * 3 + 2];
@@ -22220,18 +22222,18 @@ const WallDetail = (() => {
     } }
   }
   function roofOver(x, z, y){
-    const L = rGrid.get(Math.floor(x / RG) + "_" + Math.floor(z / RG)); if(!L) return false;
-    for(const T of L){ const ux = T[3] - T[0], uz = T[5] - T[2], vx = T[6] - T[0], vz = T[8] - T[2], d = ux * vz - uz * vx, px = x - T[0], pz = z - T[2];
+    const L = rGrid.get(rKey(Math.floor(x / RG), Math.floor(z / RG))); if(!L) return false;
+    for(let g = 0; g < L.T.length; g++){ const T = L.T[g]; for(const o of L.i[g]){ const ux = T[o + 3] - T[o], uz = T[o + 5] - T[o + 2], vx = T[o + 6] - T[o], vz = T[o + 8] - T[o + 2], d = ux * vz - uz * vx, px = x - T[o], pz = z - T[o + 2];
       const a = (px * vz - pz * vx) / d, b = (ux * pz - uz * px) / d; if(a < 0 || b < 0 || a + b > 1) continue;
-      if(T[1] + a * (T[4] - T[1]) + b * (T[7] - T[1]) > y) return true; }
+      if(T[o + 1] + a * (T[o + 4] - T[o + 1]) + b * (T[o + 7] - T[o + 1]) > y) return true; } }
     return false;
   }
   // v284: (x, z) の屋根の一番高い所（無ければ -Infinity）。軒の出を屋根の形から決めるのに使う
   function roofH(x, z){
-    const L = rGrid.get(Math.floor(x / RG) + "_" + Math.floor(z / RG)); let h = -Infinity; if(!L) return h;
-    for(const T of L){ const ux = T[3] - T[0], uz = T[5] - T[2], vx = T[6] - T[0], vz = T[8] - T[2], d = ux * vz - uz * vx, px = x - T[0], pz = z - T[2];
+    const L = rGrid.get(rKey(Math.floor(x / RG), Math.floor(z / RG))); let h = -Infinity; if(!L) return h;
+    for(let g = 0; g < L.T.length; g++){ const T = L.T[g]; for(const o of L.i[g]){ const ux = T[o + 3] - T[o], uz = T[o + 5] - T[o + 2], vx = T[o + 6] - T[o], vz = T[o + 8] - T[o + 2], d = ux * vz - uz * vx, px = x - T[o], pz = z - T[o + 2];
       const a = (px * vz - pz * vx) / d, b = (ux * pz - uz * px) / d; if(a < -1e-3 || b < -1e-3 || a + b > 1.001) continue;
-      h = Math.max(h, T[1] + a * (T[4] - T[1]) + b * (T[7] - T[1])); }
+      h = Math.max(h, T[o + 1] + a * (T[o + 4] - T[o + 1]) + b * (T[o + 7] - T[o + 1])); } }
     return h;
   }
   // 1 つのチャンクの外壁の四角形を取り出す
@@ -22891,14 +22893,16 @@ const AvenueFix = (() => {
 const MedTop = { M: new Set(["paving", "island", "grass"]), n: 0, off: /[?&]nomedtop=1/.test(location.search), nolane: /[?&]nomtlane=1/.test(location.search), R: 1.5,
   // 頂点ごと: まわり 1.5m の走行格子の車道（この頂点より 0.3〜2.5m 高い段）の一番高い所 + 舗装の厚み まで上げる（同じ位置の頂点は同じ高さ＝段にならない）
   //       反対側（高い車道と逆向き）に、この頂点の高さ以下の車道がある時だけ（2 本の車道の間）。建物の脇の歩道などは上げない（s2 で箱になった）
-  hmax(x, z, y){ if(!Car.G || !Car.inG(x, z)) return NaN; const R = this.R, S = [];
-    for(const [dx, dz] of [[R, 0], [-R, 0], [0, R], [0, -R], [R * 0.7, R * 0.7], [-R * 0.7, R * 0.7], [R * 0.7, -R * 0.7], [-R * 0.7, -R * 0.7], [2 * R, 0], [-2 * R, 0], [0, 2 * R], [0, -2 * R]]){
-      const X = x + dx, Z = z + dz; if(Car.kindAt(X, Z) !== 1) continue; const h = Car.hAt(X, Z, y + 1.5); if(h === h && h < y + 2.5) S.push([dx, dz, h]); }
-    let m = -1e9, mx = 0, mz = 0; for(const [dx, dz, h] of S) if(h > m && Math.hypot(dx, dz) <= R + 0.01){ m = h; mx = dx; mz = dz; }
+  D12: [1, 0, -1, 0, 0, 1, 0, -1, 0.7, 0.7, -0.7, 0.7, 0.7, -0.7, -0.7, -0.7, 2, 0, -2, 0, 0, 2, 0, -2], SH: new Float64Array(12),   // v384: 頂点ごとに小さな配列を作らない（調べる所と答えは同じ）
+  hmax(x, z, y){ if(!Car.G || !Car.inG(x, z)) return NaN; const R = this.R, D = this.D12, S = this.SH; let any = false;
+    for(let i = 0; i < 12; i++){ S[i] = NaN;
+      const X = x + R * D[i * 2], Z = z + R * D[i * 2 + 1]; if(Car.kindAt(X, Z) !== 1) continue; const h = Car.hAt(X, Z, y + 1.5); if(h === h && h < y + 2.5){ S[i] = h; any = true; } }
+    if(!any) return NaN;
+    let m = -1e9, mx = 0, mz = 0; for(let i = 0; i < 8; i++) if(S[i] > m){ m = S[i]; mx = R * D[i * 2]; mz = R * D[i * 2 + 1]; }   // 近い 8 か所（R 以内）
     if(m < -1e8) return NaN;
     // v124: 高い方は車線の通る車道だけ（車線の無い高架下の歩道だけの道の升で、低い方の歩道が 0.6m 上がり板になった (2870,-982)）。?nomtlane=1 で無効
     if(!this.nolane && typeof Traffic !== "undefined" && Traffic.ready && !(Traffic.laneDist(x + mx, z + mz, m, 3, 1.0) < 3)){ this.nl = (this.nl || 0) + 1; return NaN; }
-    for(const [dx, dz, h] of S) if(dx * mx + dz * mz < 0 && Car.hAt(x + dx, z + dz, y - 0.5) <= y + 0.15) return m;
+    for(let i = 0; i < 12; i++){ if(S[i] !== S[i]) continue; const dx = R * D[i * 2], dz = R * D[i * 2 + 1]; if(dx * mx + dz * mz < 0 && Car.hAt(x + dx, z + dz, y - 0.5) <= y + 0.15) return m; }
     return NaN; },
   apply(c, q){ const o = c.origin, sc = c.scale, n = c.count, up = GroundDrape.SURF[c.mat] || 0.15; let out = null;
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc, H = this.hmax(x, z, y);
@@ -25446,7 +25450,7 @@ const FgProps = (() => {
   // 腕金・変圧器・がいし・根元の支線は柱から 1.4m ほど出る（素材の幅 ±1.25m × 大きさ 1.15）ので、柱の全部の高さを半径 1.5m で見る
   const railOk = { pole: p => !RailEnv.post(p.x, p.z, p.y - 0.4, p.y + 12.0, 1.5, true),
     vend: p => !BusStops.keep(p.x, p.z, 0.6, p.y) && !RailEnv.post(p.x, p.z, p.y, p.y + 2.0, 1.0) };
-  RailEnv.onSet(() => { for(const F of files.values()){ F.pole = F.pole.filter(railOk.pole); F.vend = F.vend.filter(railOk.vend); } dirty = true; pIdx = null; });
+  RailEnv.onSet(() => { for(const F of files.values()){ F.pole = F.pole.filter(railOk.pole); F.vend = F.vend.filter(railOk.vend); } dirty = true; pIdx = null; wireGen++; });   // v384: 消した電柱の防犯灯が宙に残ることがあったので、灯りと電線も見直す
   /* v302: 立っている電柱の索引（電線の端に電柱があるかを見る）。PF: 4m 升 → 電柱、PC: 32m 升 → 電柱の数（その辺りの電柱を読み終えたか） */
   let pIdx = null;
   function poleIndex(){
@@ -25518,25 +25522,25 @@ const FgProps = (() => {
   // ---- 電線（build_v5.py: 電柱ごとに 3 本。道の方 0.3m・1.0m の高さ 10.3m と柱の中心 9.0m。1 本 = 6 つの線分）を、素材のがいしへ付け替える ----
   function rewire(pos){
     if(!on || !pos || pos.length % 36) return 0;
-    const NW = pos.length / 36, ends = [];
+    const NW = pos.length / 36, NE = NW * 2, ends = new Int32Array(NE);   // v384: 端・升・ずれを、小さな配列や文字の印ではなく番号の並びで持つ（結果は同じ）
     for(let w = 0; w < NW; w++){ const b = w * 36; for(let s = 0; s < 5; s++){ const e = b + s * 6; if(Math.abs(pos[e + 3] - pos[e + 6]) + Math.abs(pos[e + 4] - pos[e + 7]) + Math.abs(pos[e + 5] - pos[e + 8]) > 0.02) return 0; }   // 6 本続きでなければやめる
-      ends.push([b, 0], [b + 33, 1]); }
-    const C = 2, cell = new Map(), key = (x, z) => Math.floor(x / C) + "," + Math.floor(z / C);
-    for(const e of ends){ const i = e[0]; const k = key(pos[i], pos[i + 2]); let a = cell.get(k); if(!a) cell.set(k, a = []); a.push(e); }
-    const near = (x, z) => { const out = [], ix = Math.floor(x / C), iz = Math.floor(z / C); for(let dx = -1; dx <= 1; dx++) for(let dz = -1; dz <= 1; dz++){ const a = cell.get((ix + dx) + "," + (iz + dz)); if(a) out.push(...a); } return out; };
-    const dst = new Map(); let nm = 0;
-    for(const e of ends){
-      const i = e[0], x = pos[i], y = pos[i + 1], z = pos[i + 2];
+      ends[w * 2] = b; ends[w * 2 + 1] = b + 33; }
+    const C = 2, ck = (ix, iz) => ix * 1048576 + iz, head = new Map(), tail = new Map(), nxt = new Int32Array(NE).fill(-1);
+    for(let e = 0; e < NE; e++){ const i = ends[e], k = ck(Math.floor(pos[i] / C), Math.floor(pos[i + 2] / C)), t = tail.get(k); if(t === undefined) head.set(k, e); else nxt[t] = e; tail.set(k, e); }
+    const NR = [], near = (x, z) => { NR.length = 0; const ix = Math.floor(x / C), iz = Math.floor(z / C); for(let dx = -1; dx <= 1; dx++) for(let dz = -1; dz <= 1; dz++){ const a = head.get(ck(ix + dx, iz + dz)); if(a !== undefined) for(let e = a; e >= 0; e = nxt[e]) NR.push(ends[e]); } return NR; };
+    const dst = new Float64Array(NE * 3), has = new Uint8Array(NE); let nm = 0;
+    for(let en = 0; en < NE; en++){
+      const i = ends[en], x = pos[i], y = pos[i + 1], z = pos[i + 2];
       // 同じ電柱の 3 つの留め点: 柱の中心（低い方）を探す
       let base = null;
-      for(const f of near(x, z)){ const j = f[0]; const h = Math.hypot(pos[j] - x, pos[j + 2] - z); if(h > 1.3) continue;
+      for(const j of near(x, z)){ const h = Math.hypot(pos[j] - x, pos[j + 2] - z); if(h > 1.3) continue;
         const dy = y - pos[j + 1];
         if(Math.abs(dy) < 0.03 && h < 0.03){ /* 自分と同じ点 */ }
         if(Math.abs(dy - 1.3) < 0.06){ base = [pos[j], pos[j + 1], pos[j + 2]]; break; } }
       let kind = null, r = null;
       if(base){ const h = Math.hypot(x - base[0], z - base[2]); if(h > 0.15){ r = [(x - base[0]) / h, (z - base[2]) / h]; kind = Math.abs(h - 0.3) < 0.12 ? "a" : Math.abs(h - 1.0) < 0.12 ? "b" : null; } }
       else {   // 自分が柱の中心の点か: 1.3m 上・0.3m/1.0m 先に留め点がある
-        for(const f of near(x, z)){ const j = f[0]; const h = Math.hypot(pos[j] - x, pos[j + 2] - z); if(Math.abs(pos[j + 1] - y - 1.3) < 0.06 && h > 0.15 && h < 1.3){ r = [(pos[j] - x) / h, (pos[j + 2] - z) / h]; kind = "c"; base = [x, y, z]; break; } }
+        for(const j of near(x, z)){ const h = Math.hypot(pos[j] - x, pos[j + 2] - z); if(Math.abs(pos[j + 1] - y - 1.3) < 0.06 && h > 0.15 && h < 1.3){ r = [(pos[j] - x) / h, (pos[j + 2] - z) / h]; kind = "c"; base = [x, y, z]; break; } }
       }
       if(!kind || !r) continue;
       const y0 = base[1] - 9.0;
@@ -25544,11 +25548,11 @@ const FgProps = (() => {
               : kind === "b" ? [base[0] + r[0] * INS_X, y0 + INS_TOP, base[2] + r[1] * INS_X]
               :                [base[0] + r[0] * INS_X, y0 + INS_LOW, base[2] + r[1] * INS_X];
       { const m = moved(base[0], base[2], y0); if(m){ t[0] += m[0] - base[0]; t[2] += m[1] - base[2]; } }   // v370: ずらした電柱
-      dst.set(i, [t[0] - x, t[1] - y, t[2] - z]);
+      has[en] = 1; dst[en * 3] = t[0] - x; dst[en * 3 + 1] = t[1] - y; dst[en * 3 + 2] = t[2] - z;
     }
-    for(let w = 0; w < NW; w++){ const b = w * 36, d0 = dst.get(b), d1 = dst.get(b + 33); if(!d0 && !d1) continue; nm++;
+    for(let w = 0; w < NW; w++){ const b = w * 36, d0 = has[w * 2], d1 = has[w * 2 + 1], o0 = w * 6, o1 = o0 + 3; if(!d0 && !d1) continue; nm++;
       for(let s = 0; s < 6; s++) for(const end of [0, 1]){ const k = (s + end) / 6, i = b + s * 6 + end * 3;
-        for(let c = 0; c < 3; c++) pos[i + c] += (d0 ? d0[c] : 0) * (1 - k) + (d1 ? d1[c] : 0) * k; } }
+        for(let c = 0; c < 3; c++) pos[i + c] += (d0 ? dst[o0 + c] : 0) * (1 - k) + (d1 ? dst[o1 + c] : 0) * k; } }
     return nm;
   }
   return { start, get ready(){ return ready; }, get ok(){ return ok; }, on, take, flush, tick, rewire, moved, files, kinds, poleNear, polesAround, get wireGen(){ return wireGen; } };
