@@ -19,7 +19,8 @@ const EkiKit = (() => {
   // ---- 材質（StaKit の塗りと同じ仕上げ。駅ごとの色は accent だけ）
   const MT = {};
   function mat(k){
-    if(MT[k]) return MT[k]; const und = k.endsWith("~"), k0 = k.replace(/~+$/, ""), fin = k.endsWith("~~") ? "in0" : "in", P = und ? (c, r, m, e) => StaKit.paint(c, r, m, e || 0, fin) : StaKit.paint;   // ~: 地下の部品（~~: 通路の中。日が当たらない。~: 階段。影のずれを小さく）
+    if(MT[k]) return MT[k]; const und = k.endsWith("~"), k0 = k.replace(/~+$/, ""), fin = k.endsWith("~~") ? "in0" : und ? "in" : "eki", P = (c, r, m, e) => { const q = StaKit.paint(c, r, m, e || 0, fin); if(!q.userData.eki){ q.userData.eki = 1; q.envMapIntensity = 0.3; q.color.multiplyScalar(0.72); } return q; };   // 空の映り込みと日なたが重なると壁が真っ白に飛ぶので、映り込みを弱く、色を少し暗く（本物の画面で合わせた値）
+      // ~: 地下の部品（~~: 通路の中。日が当たらない。~: 階段。影のずれを小さく）
     const def = { conc: () => P(0xa9a79f, .9, 0), wall: () => P(0xe4e2da, .7, .05), cream: () => P(0xd9cfb8, .8, 0), brown: () => P(0x7a5b43, .8, 0), gray: () => P(0x8f959a, .6, .25), roof: () => P(0x5f676d, .6, .3), tile: () => P(0x55606c, .8, .05),
       floor: () => P(0xb9b5aa, .85, 0), step: () => P(0xc1beb5, .9, 0), nose: () => P(0xe0b52a, .7, 0), frame: () => P(0x6f777d, .5, .5), rail: () => P(0xc8ccd0, .35, .8), ceil: () => P(0xf0efea, .9, 0), dark: () => P(0x3a3f44, .7, .2),
       light: () => P(0xfff6e0, .5, 0, 1.4), blue: () => P(0x1f5fa8, .5, .1), green: () => P(0x5f7355, .95, 0), pave: () => P(0xb7b3a9, .95, 0), curb: () => P(0xcfccc4, .9, 0), wood: () => P(0x9a7650, .75, 0), board: () => P(0x6b6257, .9, 0), yellow: () => P(0xe8b320, .6, 0) };
@@ -47,7 +48,7 @@ const EkiKit = (() => {
     S.solid = (m, x0, x1, y0, y1, z0, z1) => { S.box(m, x0, x1, y0, y1, z0, z1); if(!K){ const xm = (x0 + x1) / 2; S.stop(xm, Math.min(z0, z1), xm, Math.max(z0, z1), y0, y1, Math.abs(x1 - x0)); } };
     S.sign = (text, x, y, z, w, h, dir, bg = "#123f73", fg = "#fff", glow = 0.5) => { if(!K) return;   // dir: 0 = +z 向き, 1 = −z, 2 = +x, 3 = −x
       const ry = [0, Math.PI, Math.PI / 2, -Math.PI / 2][dir], d = [[0, 1], [0, -1], [1, 0], [-1, 0]][dir], t = 0.05;
-      const M = StaKit.label(Math.min(1024, Math.round(w / h * 128)), 128, (g, W_, H_) => { StaKit.rect(g, bg, 0, 0, W_, H_); StaKit.txt(g, text, W_ / 2, H_ * 0.53, H_ * 0.62, fg, 700, undefined, W_ * 0.94); }, glow, "eki:" + text + "|" + bg + "|" + Math.round(w / h * 128));
+      const M = StaKit.label(Math.min(1024, Math.round(w / h * 128)), 128, (g, W_, H_) => { StaKit.rect(g, bg, 0, 0, W_, H_); StaKit.txt(g, text, W_ / 2, H_ * 0.53, H_ * 0.62, fg, 700, undefined, W_ * 0.94); }, glow, "eki:" + text + "|" + bg + "|" + Math.round(w / h * 128)); if(!M.userData.eki){ M.userData.eki = 1; M.envMapIntensity = 0.25; M.color.setScalar(0.6); M.emissiveIntensity *= 0.55; }
       if(d[0]) S.box("frame", x - t / 2, x + t / 2, y - h / 2 - 0.03, y + h / 2 + 0.03, z - w / 2 - 0.03, z + w / 2 + 0.03); else S.box("frame", x - w / 2 - 0.03, x + w / 2 + 0.03, y - h / 2 - 0.03, y + h / 2 + 0.03, z - t / 2, z + t / 2);
       K.sheet(F, M, x + d[0] * (t / 2 + 0.008), y, z + d[1] * (t / 2 + 0.008), w, h, ry); };
     // 壁（厚み TH、線路の向き or 横向き）。gaps: [a, b, 高さ（床から）] = 通れる口。腰壁・窓・上の梁
