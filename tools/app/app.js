@@ -23960,7 +23960,7 @@ const JR = (() => {
     let best=null;
     for(const p of D?.platforms||[]){
       if(station && p.st!==station) continue;
-      const b4=p._b4||(p._b4=boxOf(p.xy)); if(x<b4[0]||x>b4[1]||z<b4[2]||z>b4[3]) continue;   // v392: 囲む四角の外なら、辺を 1 本ずつ見るまでもない
+      const b4=p.xy._b4||(p.xy._b4=boxOf(p.xy)); if(x<b4[0]||x>b4[1]||z<b4[2]||z>b4[3]) continue;   // v392: 囲む四角の外なら、辺を 1 本ずつ見るまでもない
       let inside=false;
       for(let i=0,j=p.xy.length-1;i<p.xy.length;j=i++){
         const a=p.xy[i],b=p.xy[j];
