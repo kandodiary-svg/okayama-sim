@@ -51,8 +51,27 @@ for c in SC['chunks']:
             if max(hi[0] - lo[0], hi[2] - lo[2]) > 1.3 or lo[1] < y + 1.5 or not (any(inpoly(p, np.array(x), np.array(z)) for p in P) or min(near(p, x, z) for p in P) < 1.4): continue
             kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, k[m])); nf += 1
 print('古い突き出し看板', nf)
+# 店先と看板（shopfronts.json・signs.json）のうち、付いていた壁が消えて、まわりに残る壁も無い物 → off（画面側で出さない）
+def segd(T, x, z):
+    if not len(T): return 99
+    A = T[:, :, [0, 2]]; d = 1e9
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        a = A[:, i]; u = A[:, j] - a; t = np.clip(((x - a[:, 0]) * u[:, 0] + (z - a[:, 1]) * u[:, 1]) / np.maximum((u ** 2).sum(1), 1e-9), 0, 1); q = a + u * t[:, None]; d = min(d, float(np.hypot(q[:, 0] - x, q[:, 1] - z).min()))
+    return d
+its = [(i['x'], i['z']) for i in json.load(open(R + 'shopfronts.json'))['items']]; sg = json.load(open(R + 'signs.json')); its += [(q['c'][0], q['c'][2]) for q in (sg if isinstance(sg, list) else sg.get('items') or sg.get('signs')) if 'c' in q]
+off = set()
+for s, P, y in OLD:
+    if s.get('sg'): continue
+    A = np.concatenate([np.array(p) for p in P]); x0, z0 = A.min(0) - 60; x1, z1 = A.max(0) + 60; G, N = [], []
+    for c, k, T in tris(x0, z0, x1, z1, ('bldg_plain', 'bldg_proc')):
+        if not (c['mat'].startswith('facade_') or c['mat'] == 'wafu'): continue
+        g = np.zeros(c['count'] // 3, bool); g[list(kill.get((c['file'], c['pos'], c['count'] // 3), ()))] = True; g = g[k]; G.append(T[g]); N.append(T[~g])
+    G = np.concatenate(G); N = np.concatenate(N)
+    for x, z in its:
+        if x0 + 20 < x < x1 - 20 and z0 + 20 < z < z1 - 20 and segd(G, x, z) < 0.6 and segd(N, x, z) > 1.2: off.add((round(x, 1), round(z, 1)))
+print('壁の消えた店先と看板', len(off))
 K = {}
 for (f, p, n), t in kill.items():
     if len(t) >= n: K[f'{f}:{p}'] = 1; continue
     t = sorted(t); K[f'{f}:{p}'] = [t[0]] + [b - a for a, b in zip(t, t[1:])]
-json.dump(dict(b=out, kill=K), open(R + 'lm.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('棟', len(out), '三角形', sum(len(t) for t in kill.values()), os.path.getsize(R + 'lm.json'), 'B')
+json.dump(dict(b=out, kill=K, off=[v for q in sorted(off) for v in q]), open(R + 'lm.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('棟', len(out), '三角形', sum(len(t) for t in kill.values()), os.path.getsize(R + 'lm.json'), 'B')

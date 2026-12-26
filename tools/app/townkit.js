@@ -136,7 +136,7 @@ const TownKit = (() => {
     for(const g of Traffic.segs){ if(!g.lane || !g.P || g.P.n < 3) continue; if(++c % 400 === 0) yield; const A = g.P.P, n = g.P.n, m = Math.max(1, Math.floor(40 / Math.max(0.5, g.P.len / n))); for(let i = 0; i < n; i += m) addR(segR, A[i * 3], A[i * 3 + 2], g); addR(segR, A[(n - 1) * 3], A[(n - 1) * 3 + 2], g);
       let e = nd.get(g.node); if(!e) nd.set(g.node, e = { x: 0, y: 0, z: 0, n: 0, sig: 0, a: [], c: "" }); const q = (n - 1) * 3, b = Math.max(0, n - 12) * 3; e.x += A[q]; e.y += A[q + 1]; e.z += A[q + 2]; e.n++; if(g.sig) e.sig = 1; e.c += g.c; e.a.push(Math.atan2(A[b + 2] - A[q + 2], A[b] - A[q])); }
     for(const e of nd.values()){ e.x /= e.n; e.y /= e.n; e.z /= e.n; addR(junR, e.x, e.z, e); }
-    shopR = new Map(); fetch("data/shopfronts.json").then(r => r.json()).then(J => { shopsJ = J.items; for(const s of J.items) if(s.k === "f" && s.nx !== undefined) addR(shopR, s.x, s.z, s); shopsReady = true; }).catch(() => { shopsReady = true; });
+    shopR = new Map(); fetch("data/shopfronts.json").then(r => r.json()).then(J => { shopsJ = J.items; for(const s of J.items) if(s.k === "f" && s.nx !== undefined && !LmKit.at(s.x, s.z, 1.6, 1)) addR(shopR, s.x, s.z, s); shopsReady = true; }).catch(() => { shopsReady = true; });
     return true; }
   let shopsReady = false;
   const shopNear = (x, z, r) => { let n = 0; for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++){ const L = shopR.get((Math.floor(x / RC) + i) + "_" + (Math.floor(z / RC) + j)); if(L) for(const s of L) if(Math.abs(s.x - x) < r && Math.abs(s.z - z) < r) n++; } return n; };
