@@ -2,6 +2,7 @@
    sites.json: [{ id, n 名前, x, z, yaw, rad, r [入口の前 x, z], kill [[世界座標の多角形 か 円 [x, z, r]]…], poly（省けば kill） }]"""
 import json, math; from city import *
 S = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json'))); kill = {}; out = []
+BW = np.array([[a, q, 1 - a - q] for a in np.linspace(.05, .9, 8) for q in np.linspace(.05, .9, 8) if a + q < 1])
 def grow(P, d):
     P = np.array(P, float); c = P.mean(0); a = sum(P[i][0] * P[(i + 1) % len(P)][1] - P[(i + 1) % len(P)][0] * P[i][1] for i in range(len(P))); s = 1 if a > 0 else -1; O = []
     for i in range(len(P)):
@@ -9,7 +10,7 @@ def grow(P, d):
     return O
 for s in S:
     if not s['kill']: out.append({k: v for k, v in s.items() if k != 'kill'}); continue
-    P = [p for p in s['kill'] if len(p)]; A = np.concatenate([np.array(p) for p in P]); x0, z0 = A.min(0) - (30 if s.get('comp') else 5); x1, z1 = A.max(0) + (30 if s.get('comp') else 5); G = [grow(p, .7) for p in P]; low = []
+    P = [p for p in s['kill'] if len(p)]; A = np.concatenate([np.array(p) for p in P]); x0, z0 = A.min(0) - 90; x1, z1 = A.max(0) + 90; G = [grow(p, .7) for p in P]; low = []
     ins = lambda x, z: np.any([inpoly(g, x, z) for g in G], 0)
     for c in SC['chunks']:
         if c['layer'] != 'bldg' or c['file'].split('@')[0] not in ('bldg_plain', 'bldg_proc', 'bldg_tex', 'bldghi'): continue
@@ -23,11 +24,11 @@ for s in S:
             def gone(i):
                 q = T[k][cid == i].reshape(-1, 3); b = [q[:, 0].min(), q[:, 0].max(), q[:, 2].min(), q[:, 2].max()]; return f[cid == i].mean() > .8 or any(max(abs(u - w) for u, w in zip(a, b)) < 1.1 for a in also)
             ok = np.array([gone(i) for i in range(cid.max() + 1)])[cid]
-        else: ok = f.all(1) | ins(M[k, 0], M[k, 2]) & (f.mean(1) > .6)
+        else: Q = np.einsum('wk,tkc->twc', BW, T[k]); ok = f.all(1) | ins(M[k, 0], M[k, 2]) & (f.mean(1) > .6) | (ins(Q[:, :, 0], Q[:, :, 2]).mean(1) > .38)   # 大きな屋根の三角形は、頂点が外でも中がほとんど範囲に入る
         ti = k[ok]
         if len(ti): low.append(T[ti][:, :, 1].min()); kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, ti))
     y = s.get('y', float(min(low)) if low else 0); r = s.get('rad') or float(np.hypot(A[:, 0] - s['x'], A[:, 1] - s['z']).max())
-    out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), lv=s.get('lv'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
+    out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), lv=s.get('lv'), cap=s.get('cap'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
 K = {}
 for (f, p, n), t in kill.items():
     if len(t) >= n: K[f'{f}:{p}'] = 1; continue
