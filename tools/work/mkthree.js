@@ -87,9 +87,9 @@ const PATCHES = [
         （Windows の ANGLE で実測: 岡山駅前の徒歩、標準画質で 1 コマ約 110ms のうち約 50ms が待ち）。上書きせずに、新しい入れ物で渡す。
         一度しか送らない物・大きな物（2MB 超）・添字の並びは、今までどおり */
   ["buffer no wait", "t.bindBuffer(r,e),-1===a.count?t.bufferSubData(r,0,s)", "t.bindBuffer(r,e),34962===r&&i.version>2&&s.byteLength<=2097152?(t.bufferData(r,s,35048),a.count=-1):-1===a.count?t.bufferSubData(r,0,s)"],
-  /* 15. 動かない物が何百個も入った入れ物は、app.js の StatCull が毎コマ選んだ分（okaView: 画面・影に入る物、okaUM: 位置を計算し直す物）だけを見る。okaFar = 画面の外の遠い電車・バス（VehCull） */
+  /* 15. 動かない物が何百個も入った入れ物は、app.js の StatCull が毎コマ選んだ分（okaView: 画面・影に入る物、okaUM: 位置を計算し直す物）だけを見る。選んだ後に物が足された・消えた時（数 okaUN か最後の物 okaUL が違う）は、全部を計算する。okaFar = 画面の外の遠い電車・バス（VehCull） */
   /* 9. okaStop の付いた物は、中の部品の位置を計算しない（描く距離の外にいる列車。app.js の trainDetail） */
-  ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop||!0===this.okaFar)return;const e=!t&&this.okaUM||this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
+  ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop||!0===this.okaFar)return;const e=!t&&void 0!==this.okaUM&&this.okaUN===this.children.length&&this.okaUL===this.children[this.okaUN-1]?this.okaUM:this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
   /* 10. 読み込みの間に、シェーダーをまとめて裏で作らせる所（app.js の ShaderWarm → renderer.compile）で、1 つ作るたびに値の一覧（uniform）を尋ね、出来上がるまで待っていた
          （このため裏で作る意味がなく、Windows の Chrome で実測 37 秒止まっていた）。一覧は、初めて描く時に作る（three.js r15x と同じ直し方） */
   ["lazy uniforms", "const p=h.getUniforms(),m=Cr.seqWithValue(p.seq,u);return i.currentProgram=h,i.uniformsList=m,h}", "return i.currentProgram=h,i.uniformsList=null,h}"],
