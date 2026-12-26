@@ -226,9 +226,12 @@ function tidy(later){ if(typeof gc !== "function") return 0; const t0 = performa
 /* v337: 街を開くと、形の写し（GPU に送った後は、ほとんど使わない配列）だけで 1GB を超え、メモリの足りないパソコンでは、ディスクへの出し入れで動きが止まっていた。
    GPU に送って 12 秒たった動かない形の写しを手放し、後から読もうとした時だけ GPU から読み戻す（GeoMem と違い、作り直し方を知らない形にも使える。値は 1 ビットも変わらない）。
    描画が一度止まると GPU の側も消えるので、その時はページを開き直す。Windows 版で使う（ブラウザ版は ?memtrim=1 で試せる） */
+/* v350: 下の 3 つの節約（MemTrim・TexPack・CvFree）を、ブラウザ版でもパソコンの Chrome・Edge なら使う。今までは Windows 版だけで、ブラウザ版は同じ街で数 GB 多く使っていた。
+   スマホ・タブレット・Mac・ほかのブラウザ（確かめていない物）は今まで通り。?memtrim=0 &texpack=0 &cvfree=0 で切れる */
+const SAVER = !!window.okaDesktop || (() => { try { const u = navigator.userAgentData; return !!u && !u.mobile && /^(Windows|Linux|Chrome ?OS)$/.test(u.platform) && u.brands.some(b => b.brand === "Chromium"); } catch(e){ return false; } })();
 const MemTrim = (() => {
   const Q = /[?&]memtrim=([01])/.exec(location.search), gl = renderer.getContext();
-  const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : !!window.okaDesktop) && !!renderer.capabilities.isWebGL2, freed: 0, single: 0, n: 0, back: 0, backMs: 0, by: null };
+  const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!renderer.capabilities.isWebGL2, freed: 0, single: 0, n: 0, back: 0, backMs: 0, by: null };
   const plain = (a, v) => Object.defineProperty(a, "array", { value: v, writable: true, configurable: true, enumerable: true });
   function trim(a, now, size){
     if(a.okaTrim || a.okaKeep || !a.okaBuf || a.okaUp !== undefined || a.okaVer !== a.version || a.usage !== 35044 || now - a.okaAt < 12000) return 0;
@@ -281,7 +284,7 @@ const MemTrim = (() => {
    1 コマに 512×1024 画素分ずつ進め、出来上がりは数コマ待ってから受け取るので、画面は止まらない。?texpack=0 で切れる */
 const TexPack = (() => {
   const Q = /[?&]texpack=([01])/.exec(location.search), gl = renderer.getContext(), ext = renderer.capabilities.isWebGL2 && gl.getExtension("EXT_texture_compression_bptc");
-  const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : !!window.okaDesktop) && !!ext, n: 0, cv: 0, saved: 0, skip: 0, err: 0, left: 0 };
+  const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!ext, n: 0, cv: 0, saved: 0, skip: 0, err: 0, left: 0 };
   window.__TexPack = st; if(!st.on) return { tick(){}, st, pack(){} };
   try { const d = gl.getExtension("WEBGL_debug_renderer_info"); if(d && /SwiftShader|Basic Render/i.test(gl.getParameter(d.UNMASKED_RENDERER_WEBGL))) st.on = false; } catch(e){}   // CPU で描いている機械では、圧縮の方が重い
   const FS = `#version 300 es
@@ -390,7 +393,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
    まだ画面に出ていない絵も、手の空いた時に 1 コマ 1 枚ずつ先に送って、同じように手放す（初めて見えた時の引っかかりも減る）。Windows 版で使う（ブラウザ版は ?cvfree=1 で試せる） */
 const CvFree = (() => {
   const Q = /[?&]cvfree=([01])/.exec(location.search), gl = renderer.getContext(), MAX = renderer.capabilities.maxTextureSize;
-  const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : !!window.okaDesktop) && !!renderer.capabilities.isWebGL2 && typeof WeakRef === "function", held: 0, gone: 0, mb: 0, back: 0, backMs: 0, pre: 0 };
+  const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!renderer.capabilities.isWebGL2 && typeof WeakRef === "function", held: 0, gone: 0, mb: 0, back: 0, backMs: 0, pre: 0 };
   window.__CvFree = st; if(!st.on) return { tick(){}, st };
   const plain = (t, v) => Object.defineProperty(t, "image", { value: v, writable: true, configurable: true, enumerable: true });
   const ok = (t, c) => c instanceof HTMLCanvasElement && c.width * c.height >= 4096 && c.width <= MAX && c.height <= MAX && t.type === THREE.UnsignedByteType && (t.format === THREE.RGBAFormat || t.format === THREE.RGBFormat) && !t.premultiplyAlpha && !(t.mipmaps && t.mipmaps.length);
@@ -1189,8 +1192,8 @@ window.__InstNear = InstNear;
 function batchVeh(o){ if(!o) return; for(const c of o.children) if(c.children.length) Batch.add(c); }
 
 /* ---------------- 手続き的テクスチャ（路面材質） ---------------- */
-function canvasTex(w,h,draw,repeat){
-  const c=document.createElement("canvas"); c.width=w; c.height=h; draw(c.getContext("2d"),w,h);
+function canvasTex(w,h,draw,repeat,opt){
+  const c=document.createElement("canvas"); c.width=w; c.height=h; draw(c.getContext("2d",opt),w,h);
   const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping;
   t.anisotropy=Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t;
 }
@@ -1343,7 +1346,7 @@ function facadeTex(kind){
     } else {
       glass(136,Y+190,240,210); box(130,Y+184,252,8,"#3a3f44"); box(130,Y+400,252,12,"#c8c6c0");   // v145: 1 階の窓も小さく（以前は 1 階じゅう大きなガラス）
     }
-  });
+  }, false, {willReadFrequently:true});   // v350: 後で中身を読み戻すので、GPU ではなく普通の記憶の上に描く（読み戻しのたびに GPU の仕事が全部終わるのを待っていた）
   FacadeBake.apply(kind, ft); return ft;
 }
 /* 外壁の材質: 1階と上の階を描き分け、ガラスには空の映り込み・窓ごとに少し違う色（カーテン・ブラインド） */
@@ -5755,6 +5758,7 @@ function playLaunch(){
         // 長い読込で日本の現時刻が進んだ時、初回に作った編成を使い回して最新時刻へ置く。
         // 開始直後の大きな時計ジャンプで、同じ編成を一斉に作り直すことを防ぐ。
         if(Life.on){Life.bootClock();if(Math.abs(S.clock-trafficClock)>3){await runBootSteps(Walk.trafficRefreshSteps());Life.bootClock();}}
+        if(StaKit.skyPending){PlayOv.set("駅の照明・陰影を準備中…",0.999);const t1=performance.now();while(!StaKit.skyStep(12))await new Promise(r=>setTimeout(r,StaKit.skyAway()?15:0));console.log("sky wait",Math.round(performance.now()-t1),"ms");}
         syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;Crumb.ready();LiteNote.done();
       }catch(e){console.error("walk boot",e);Boot.fail("徒歩の開始に失敗しました。",e,true);}
       finally{walkBooting=!window.__playReady;} return;
@@ -27881,7 +27885,7 @@ const Walk=(()=>{
   const phong=(color,sh=60,em=0.12)=>{ const m=new THREE.MeshPhongMaterial({color,shininess:sh,specular:0x666666}); emReg(m,color,em); return m; };
   const basic=(color)=>new THREE.MeshBasicMaterial({color});
   const glassMat=()=>mat("glass",()=>new THREE.MeshPhongMaterial({color:0x8fa9b0,transparent:true,opacity:0.22,shininess:120,specular:0xdddddd,depthWrite:false,side:THREE.DoubleSide}));   // v154: 少し濃く・つやを強く（ガラスが入っているのが分かるように）
-  function tex(key,w,h,draw,rep){ return mat("tex:"+key,()=>{ const t=canvasTex(w,h,draw); t.encoding=THREE.sRGBEncoding; if(rep){ t.wrapS=t.wrapT=THREE.RepeatWrapping; } return t; }); }
+  function tex(key,w,h,draw,rep){ return mat("tex:"+key,()=>{ const t=canvasTex(w,h,draw,false,key.startsWith("bk:")?{willReadFrequently:true}:undefined); t.encoding=THREE.sRGBEncoding; if(rep){ t.wrapS=t.wrapT=THREE.RepeatWrapping; } return t; }); }
   function moquette(key,base,dots,dot2){
     return tex(key,128,128,(c,w,h)=>{ noise(c,w,h,base,0.22,2200);
       for(let i=0;i<w;i+=8) for(let j=(i/8%2)*4;j<h;j+=8){ c.fillStyle=(i+j)%24?dots:dot2; c.fillRect(i,j,3,3); } },true);
@@ -31839,7 +31843,7 @@ const Walk=(()=>{
     updateCam(.016);refresh(true);
   }
   function* stationSteps(){yield* Station.steps(true);
-    if(typeof StaKit!=="undefined"&&StaKit.skyStep)while(!StaKit.skyStep(12))yield "駅の照明・陰影を準備中…";
+    if(typeof StaKit!=="undefined"&&StaKit.skyStep)while(!StaKit.skyAway()&&!StaKit.skyStep(12))yield "駅の照明・陰影を準備中…";   // v350: 裏側（Worker）で求めている分は、待たずに先へ進む（始める直前に受け取る）
   }
   function start(opt){return drainBootSteps(startSteps(opt));}
   function* startSteps(opt){   // v253: opt = {at:{x,z,y,yaw}, clock}（「岡山で生活」が家の前から始める時だけ）
