@@ -13951,7 +13951,8 @@ const Traffic = (()=>{
       let bs=0,bd=1e9; for(let u=Math.max(0,c.s-14);u<=Math.min(P.len,c.s+14);u+=0.5){ const a=pathPt(P,u), d=Math.hypot(a.x-c.x,a.z-c.z); if(d<bd){ bd=d; bs=u; } }
       if(bd>4.6 || bd<1.6 || P.len-bs<c.type.l/2+22) continue;
       const a=pathPt(P,bs), t=pathTan(P,bs), tl=Math.hypot(t.x,t.z)||1, tx=t.x/tl, tz=t.z/tl, o=(c.x-a.x)*tz-(c.z-a.z)*tx; let ok=true;
-      for(const w of cars){ if(w===c || !w.type) continue; const X=w.x-a.x, Z=w.z-a.z, f=X*tx+Z*tz; if(f>40 || f<-60) continue; const la=X*tz-Z*tx; if(Math.abs(la)>1.7) continue;
+      for(const w of cars){ if(w===c || !w.type) continue; const X=w.x-a.x, Z=w.z-a.z, f=X*tx+Z*tz; if(f>40 || f<-60) continue; const la=X*tz-Z*tx; if(Math.abs(la)>1.7 && !(w.plan && w.plan[0]===i && Math.abs(la)<4.5)) continue;   // 同じ車線へ移っている途中の車も数える
+       
         const hh=c.type.l/2+w.type.l/2; if(f>0 ? f<hh+5+(w.v<1?6:0) : -f<hh+2+w.v*2.6){ ok=false; break; } }
       if(ok && (!best || bd<best.bd)) best={i,s:bs,o,bd}; }
     if(!best) return; c.plan=[best.i]; c.s=best.s; c.chg={o:best.o,L:13,s:0}; c.hold=null; c.go=null; c.ign=null; c.bk=null; c.jw=0; planAhead(c); }
@@ -14017,7 +14018,9 @@ const Traffic = (()=>{
   function sideBySide(g,o){ if(g.kind!=="s" || o.kind!=="s") return false; const a=segs[g.from], b=segs[o.from], c=segs[g.next[0]], d=segs[o.next[0]]; return !!(a&&b&&c&&d) && a.fr===b.fr && a.node===b.node && c.fr===d.fr && c.node===d.node && (a.k-b.k)*(c.k-d.k)>0 && !zoneOf(g,o,2.5,2.5,true); }
   // ふつうの車どうしなら並んで通れるが、バスや大きいトラックだと車体が当たる線（間が 2.15〜2.75m）
   //  最後: 左折する大型車の後ろは、曲がり始めに右へふくらむ。向かいから大型車が来ている間は、すれ違ってから曲がる
-  function rivalsW(g){ if(g.rw && _nodeConns) return g.rw; const R=[]; if(g.kind!=="u"){ rivals(g); for(const o of _nodeConns.get(g.node)||[]){ if(o===g || o.from===g.from || zone(g,o) || sideBySide(g,o)) continue; let z=zoneOf(g,o,g.kind!=="s"||o.kind!=="s"?3.1:2.75,2.3,true); if(z) R.push({o,z,big:3.75}); else if(g.kind!=="s" && o.kind!=="s" && (z=zoneOf(g,o,3.3,3.2,true))) R.push({o,z,big:4.15}); else if(z=zoneOf(g,o,g.kind!=="s"&&o.kind!=="s"?3.7:3.15,g.kind!=="s"&&o.kind!=="s"?3.6:2.9,true)) R.push({o,z,big:4.6}); else if((g.kind==="l")!==(o.kind==="l") && (g.kind==="s"||o.kind==="s") && (z=zoneOf(g,o,3.35))) R.push({o,z,big:4.6}); } } return g.rw=R; }
+  // 同じ 2 本の道の間を行き来する左折と右折（道の曲がり角）: 車体は内側へ入りこむので、線の間が 2.65m より狭ければ乗用車どうしでも 1 台ずつ通る
+  function bendMate(g,o){ if(!(g.kind==="l"&&o.kind==="r" || g.kind==="r"&&o.kind==="l")) return false; const a=segs[g.from], b=segs[o.from], c=segs[g.next[0]], d=segs[o.next[0]]; return !!(a&&b&&c&&d) && a.fr===d.node && b.fr===c.node; }
+  function rivalsW(g){ if(g.rw && _nodeConns) return g.rw; const R=[]; if(g.kind!=="u"){ rivals(g); for(const o of _nodeConns.get(g.node)||[]){ if(o===g || o.from===g.from || zone(g,o) || sideBySide(g,o)) continue; let z=bendMate(g,o)&&zoneOf(g,o,2.65); if(z){ R.push({o,z,big:3.2}); continue; } z=zoneOf(g,o,g.kind!=="s"||o.kind!=="s"?3.1:2.75,2.3,true); if(z) R.push({o,z,big:3.75}); else if(g.kind!=="s" && o.kind!=="s" && (z=zoneOf(g,o,3.3,3.2,true))) R.push({o,z,big:4.15}); else if(z=zoneOf(g,o,g.kind!=="s"&&o.kind!=="s"?3.7:3.15,g.kind!=="s"&&o.kind!=="s"?3.6:2.9,true)) R.push({o,z,big:4.6}); else if((g.kind==="l")!==(o.kind==="l") && (g.kind==="s"||o.kind==="s") && (z=zoneOf(g,o,3.35))) R.push({o,z,big:4.6}); } } return g.rw=R; }
   /* 車線が減って 1 本になる所: 短い方の線（本線）の車線が、こちらの線のわきをまだ続いている。[{i:車線番号, X:並び始めから車線の終わりまで}] */
   function beside(g){ if(g.bs && _nodeConns) return g.bs; const R=[]; if(g.P.len>6) for(const o of _nodeConns.get(g.node)||[]){ if(o===g || o.from===g.from || o.next[0]!==g.next[0] || R.some(q=>q.i===o.from)) continue;
       const l=segs[o.from], p=ptsOf(g), v=new THREE.Vector3(); let X=0; for(let d=1;d<Math.min(60,l.P.len);d+=1.5){ pathPt(l.P,l.P.len-d,v); let bd=1e9; for(let i=0;i<=p.n;i++){ const e=(p.A[i*3]-v.x)**2+(p.A[i*3+2]-v.z)**2; if(e<bd && Math.abs(p.A[i*3+1]-v.y)<2) bd=e; } if(bd<2.3*2.3) X=d; else if(d>X+6) break; }
@@ -14165,7 +14168,7 @@ const Traffic = (()=>{
       aheadPt(c,hl+d+0.8,_q2); let tx=_q2.x-_q.x, tz=_q2.z-_q.z; const tl=Math.hypot(tx,tz); if(tl<0.05) break; tx/=tl; tz/=tl;
       if(c.chg){ const w=chgAt(c,hl+d), w2=chgAt(c,hl+d+0.8), ox=tx, oz=tz; _q.x+=oz*w; _q.z-=ox*w; tx+=oz*(w2-w)/0.8; tz-=ox*(w2-w)/0.8; const l=Math.hypot(tx,tz); tx/=l; tz/=l; }
       else if(lat && d<24){ _q.x+=c.dz*lat; _q.z-=c.dx*lat; }
-      for(const o of _cl){ const ux=_q.x-o.x, uz=_q.z-o.z; if(Math.abs(ux)+Math.abs(uz)>14 || Math.abs(_q.y-o.y)>2.4) continue; const oh=o.type.l/2+0.15, dot=tx*o.dx+tz*o.dz, ow=o.type.w/2+(dot>0.97?(o.plan[0]!==c.plan[0]&&dv(o,c)?0.06:o.chg||c.call&&lat>0.3||o.call&&o.lat>0.3?0.05:-0.2):dot<-0.94?-0.04:0.12);   // すれ違う車とは、車体が触れない所まで寄れる
+      for(const o of _cl){ const ux=_q.x-o.x, uz=_q.z-o.z; if(Math.abs(ux)+Math.abs(uz)>14 || Math.abs(_q.y-o.y)>2.4) continue; const oh=o.type.l/2+0.15, dot=tx*o.dx+tz*o.dz, ow=o.type.w/2+(o.chg&&!o.chg.p&&!c.chg&&o.plan[0]===c.plan[0]?1.9:dot>0.97?(o.plan[0]!==c.plan[0]&&dv(o,c)?0.06:c.call&&lat>0.3?0.28:o.chg||o.call&&o.lat>0.3?0.05:-0.2):dot<-0.94?-0.04:0.12);   // すれ違う車とは、車体が触れない所まで寄れる。前で自分の車線へ移って来る途中の車は、横にいても前の車として見る
        
         for(const k of [0,1,-1]){ const px=ux+tz*hw*k, pz=uz-tx*hw*k, al=px*o.dx+pz*o.dz, la=px*o.dz-pz*o.dx; if(Math.abs(al)<oh && Math.abs(la)<ow){ _ca.o=o; _ca.d=Math.max(0,d-0.35); return; } } } } }
   /* 車体どうしがぐるりと塞ぎ合って動けない時（節点の無い所で交わる細い道など）: 横向きに塞がれている車のうち番号のいちばん小さい 1 台だけが、先に抜ける */
