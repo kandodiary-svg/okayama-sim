@@ -46470,7 +46470,7 @@ let _skyObj = null;
    今までは最初の画面を出す時に 1 つずつ作っては待っていた（PC で読み込みの最後に 10〜20 秒止まる一因）。作るシェーダーと見た目は同じ。
    作り途中の間は、読み込み画面の下の 3D を描かずに待つ（見えない）。拡張（KHR_parallel_shader_compile）の無い端末・スマホ（LITE）・?noshwarm=1 では今まで通り */
 const ShaderWarm = (() => {
-  const gl = renderer.getContext(), ext = PAGE === "play" && !LITE && !/[?&]noshwarm=1/.test(location.search) ? gl.getExtension("KHR_parallel_shader_compile") : null;
+  const gl = renderer.getContext(), ext = PAGE === "play" && !LITE && (window.__OKAT || {}).sw !== 0 && !/[?&]noshwarm=1/.test(location.search) ? gl.getExtension("KHR_parallel_shader_compile") : null;
   let pend = [], t0 = 0, n = 0, kicked = false; const WFR = new THREE.Frustum(), WPM = new THREE.Matrix4(), log = [];   // log は確認用: [時刻, 段, 新しく作った数, 光]
   /* v356: R を付けると、向きによらず R m 以内の物を全部（歩き始める場所のまわり。向きは始める直前に決まる）。駅や乗り場の準備と同時に作らせておき、最後にまとめて待たない */
   function kick(st, R){
