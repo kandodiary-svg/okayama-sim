@@ -1,0 +1,22 @@
+70.9 [log] play launch 5809 ms
+71.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+71.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+71.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+71.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+71.5 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+72.8 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+75.9 [log] JW ready 16 patterns 291 spots
+143.2 ready
+152.2 - 1 
+171.3 - [true] 
+187.1 [error] Failed to load resource: the server responded with a status of 503 ()
+188.7 lac_seam {"deep":false,"ready":true} {"calls":2227,"tris":7377118}
+228.7 diana2 {"deep":true,"ready":true} {"calls":1605,"tris":6224473}
+243.9 lacoste {"deep":false,"ready":true} {"calls":1626,"tris":6233214}
+283.1 dn37 [true,2.522] {"calls":1104,"tris":4917268}
+313.4 dn37b [false,2.3206] {"calls":1104,"tris":4837734}
+348.7 dn40 [false,2.522] {"calls":1114,"tris":4872838}
+386.2 dnN1 [false,2.8399999999999994] {"calls":1519,"tris":5959767}
+455.6 dnN1b [false,2.2782000000000004] {"calls":2912,"tris":7858901}
+528.5 u37e [false,-1.4] {"calls":3759,"tris":8652373}
+597.0 upN1 [false,0.19000000000000017] {"calls":1344,"tris":5669927}
