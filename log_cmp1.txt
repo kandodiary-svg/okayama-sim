@@ -1,0 +1,17 @@
+9.7 [error] Failed to load resource: the server responded with a status of 404 (Not Found)
+11.1 [error] Failed to load resource: the server responded with a status of 404 (Not Found)
+88.2 [log] play launch 40161 ms
+88.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+88.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+88.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+88.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+88.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+90.6 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+93.7 [log] JW ready 16 patterns 291 spots
+100.9 ready
+109.9 - 1 
+170.0 c_plaza [1] {"calls":1608,"tris":8767095}
+218.9 c_front [1] {"calls":3254,"tris":10116894}
+263.8 c_street [1] {"calls":3330,"tris":11052065}
+319.8 c_north [1] {"calls":3692,"tris":11383409}
+361.1 c_south [1] {"calls":3167,"tris":11458036}
