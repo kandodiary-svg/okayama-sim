@@ -9849,13 +9849,15 @@ function BusLive(H){
     const n=T.length, sh=new Float32Array(n), stops=[];
     for(const [i,s] of q.stops.entries()){ const o={arc:s.s,stand:s.stand,shift:0,skip:s.d>45}; stops.push(o); if(s.stand||o.skip) continue;
       // v363: 停まる所は data/bus_stops.json（歩道の縁に平行、前扉が標柱のすぐ手前）
-      { const B=BusStops.ready?BusStops.berth(D0.stops[ids[i]][0],pi,i,T,ST,s.s-BusStops.DOOR,ver):null; if(B){ const c=BusStops.pull(T,ST,B.b,s.s-BusStops.DOOR,B.ri,B.ro); if(c>=0){ o.cen=c; o.b=B.b; continue; } } }
+      { const B=BusStops.ready?BusStops.berth(D0.stops[ids[i]][0],pi,i,T,ST,s.s-BusStops.DOOR,ver):null; if(B){ const c=BusStops.pull(T,ST,B.b,s.s-BusStops.DOOR,B.ri,B.ro); if(c>=0){ o.cen=c; o.b=B.b; { const b=BusStops.by(D0.stops[ids[i]][0]); o.y0=b?b.y:NaN; } continue; } } }
       // 左の歩道の縁が見つかるまで寄せる（車体の左の面から縁まで 0.25m 残す）
       const k0=Math.max(1,Math.ceil(lead/1.25),Math.floor((s.s-10)/1.25)), k1=Math.min(n-2,Math.ceil((s.s+1)/1.25)); let best=0;
       for(let d=0;d<=3.4;d+=0.2){ let ok=true; for(let k=k0;k<=k1&&ok;k+=2){ const dx=T[k+1][0]-T[k-1][0],dz=T[k+1][2]-T[k-1][2],L=Math.hypot(dx,dz)||1,off=d+1.245+0.25; if(Car.pedestrianSurface(T[k][0]+dz/L*off,T[k][2]-dx/L*off)!==1) ok=false; } if(!ok) break; best=d; }
       if(best>3.2) best=0; o.shift=best; for(let k=0;k<n;k++){ const e=ST[k]-s.s, w=e<-11?bound((e+31)/20,0,1):e>1.5?bound((21.5-e)/20,0,1):1; if(w>0) sh[k]=Math.max(sh[k],best*w*w*(3-2*w)); } }
-    const P=new Float64Array(n*3), C=new Float64Array(n), R=new Float64Array(n*2), sp=new Float32Array(n), y=new Float64Array(n);
-    for(let k=0;k<n;k++){ const a=T[Math.max(0,k-1)],b=T[Math.min(n-1,k+1)],dx=b[0]-a[0],dz=b[2]-a[2],L=Math.hypot(dx,dz)||1; P[k*3]=T[k][0]+dz/L*sh[k]; P[k*3+2]=T[k][2]-dx/L*sh[k]; const g=Car.hAt(P[k*3],P[k*3+2],T[k][1]); y[k]=Number.isFinite(g)&&Math.abs(g-T[k][1])<2.5?g:T[k][1]; R[k*2]=RR[k]?RR[k][0]:NaN; R[k*2+1]=RR[k]?RR[k][1]:NaN; }
+    const P=new Float64Array(n*3), C=new Float64Array(n), R=new Float64Array(n*2), sp=new Float32Array(n), y=new Float64Array(n), gy=new Float64Array(n);
+    for(let k=0;k<n;k++){ const a=T[Math.max(0,k-1)],b=T[Math.min(n-1,k+1)],dx=b[0]-a[0],dz=b[2]-a[2],L=Math.hypot(dx,dz)||1; P[k*3]=T[k][0]+dz/L*sh[k]; P[k*3+2]=T[k][2]-dx/L*sh[k]; const g=Car.hAt(P[k*3],P[k*3+2],T[k][1]); gy[k]=g; y[k]=Number.isFinite(g)&&Math.abs(g-T[k][1])<2.5?g:T[k][1]; R[k*2]=RR[k]?RR[k][0]:NaN; R[k*2+1]=RR[k]?RR[k][1]:NaN; }
+    // v363: 停まる所の地面が道のデータの高さと 2.5m 以上違う所（岡山国際ホテルの車寄せ）は、停まる所から前後へ、地面が続いているかぎり地面に付ける。バスが 7m 浮いて停まっていた
+    for(const o of stops) if(o.cen!==undefined){ const c=bound(Math.round(o.cen),0,n-1); if(!Number.isFinite(gy[c])||Math.abs(gy[c]-y[c])<2.5||Math.abs(gy[c]-o.y0)>1) continue; for(const d of [-1,1]) for(let k=d<0?c:c+1;k>=0&&k<n&&Number.isFinite(gy[k])&&y[k]!==gy[k]&&(k===c||Math.abs(gy[k]-gy[k-d])<0.6);k+=d) y[k]=gy[k]; }
     for(let k=0;k<n;k++){ let a=0,m=0; for(let j=Math.max(0,k-2);j<=Math.min(n-1,k+2);j++){ a+=y[j]; m++; } P[k*3+1]=a/m; if(k) C[k]=C[k-1]+Math.hypot(P[k*3]-P[k*3-3],P[k*3+2]-P[k*3-1]); }
     for(let k=0;k<n;k++){ const a=Math.max(0,k-3),b=Math.min(n-2,k+3),h0=Math.atan2(P[a*3+3]-P[a*3],P[a*3+5]-P[a*3+2]),h1=Math.atan2(P[b*3+3]-P[b*3],P[b*3+5]-P[b*3+2]),d=Math.abs(Math.atan2(Math.sin(h1-h0),Math.cos(h1-h0))),r1=d>1e-3?(C[b]-C[a])/d:1e9; sp[k]=Math.min(VV[k]||40,Math.max(9,Math.sqrt(1.3*r1)*3.6),RR[k]?20:99); }
     const at=s=>{ const k=bound(s/1.25,0,n-1), a=Math.floor(k), b=Math.min(n-1,a+1); return C[a]+(C[b]-C[a])*(k-a); };
