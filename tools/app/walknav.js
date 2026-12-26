@@ -465,7 +465,7 @@ const WalkNav = (() => {
 
   /* 歩く区間の形: a・b = { snaps } か SP。戻り { pts, K, L } */
   // v357: 電停・のりばのすぐ近くに居る時は、歩道の網まで出て戻らず、まっすぐ（またはホームの上を回って）歩く。車道と線路は通らない
-  function* nearLine(A, B){ if(A.v !== undefined || B.v !== undefined) return null; const st = (q) => q.kind === "tram" || q.kind === "bus"; if(!st(B)){ if(!st(A) || !Number.isFinite(B.x)) return null; const q = yield* nearLine({ at:{ x:B.x, y:B.y, z:B.z } }, A); return q && q.slice().reverse(); } const f = A.at || A, a = [f.x, Number.isFinite(f.y) ? f.y : deck(f.x, f.z), f.z], b = [B.x, B.y, B.z], d = hyp(b[0] - a[0], b[2] - a[2]);
+  function* nearLine(A, B){ if(A.v !== undefined || B.v !== undefined) return null; const st = (q) => q.kind === "tram" || q.kind === "bus"; if(!st(B)){ if(!st(A) || !Number.isFinite(B.x)) return null; const q = yield* nearLine({ at:{ x:B.x, y:B.y, z:B.z } }, A); return q && q.slice().reverse(); } const f = A.at || (Number.isFinite(A.x) ? A : (() => { const q = A.snaps && A.snaps[0] && A.snaps[0].pts[0]; return q ? { x:q[0], y:q[1], z:q[2] } : null; })()); if(!f) return null; const a = [f.x, Number.isFinite(f.y) ? f.y : deck(f.x, f.z), f.z], b = [B.x, B.y, B.z], d = hyp(b[0] - a[0], b[2] - a[2]);
     if(!(d < 45) || !(Math.abs(b[1] - a[1]) < 1.2) || staFloor(a[0], a[2], a[1]) !== null) return null; const ok = (P) => { for(let k = 1; k < P.length; k++){ const u = P[k - 1], v = P[k], n = Math.max(1, Math.ceil(hyp(v[0] - u[0], v[2] - u[2]) / 0.5)); for(let i = 0; i <= n; i++){ const x = u[0] + (v[0] - u[0]) * i / n, z = u[2] + (v[2] - u[2]) * i / n, y = u[1] + (v[1] - u[1]) * i / n; if(onRail(x, z, y) || onRoad({ x, y, z })) return false; } } return true; };
     if(d < 0.6) return [a, b]; if(sight(a, b) && ok([a, b])) return [a, b]; if(d > 25) return null; const q = yield* goalSteps(a, b, 2500); return q && lenOf(q) < d * 1.6 + 8 && ok(q) ? q : null; }
   function* legPathSteps(A, B){ if(A.at && !A.snaps) A.snaps = yield* originSnaps(A.at); if(!A.snaps) yield* spSnapSteps(A); if(!B.snaps) yield* spSnapSteps(B); if(A.key) yield* realSnaps(A); if(B.key) yield* realSnaps(B); const SA = A.snaps || (yield* spSnapSteps(A)), SB = B.snaps || (yield* spSnapSteps(B)); if(!SA.length || !SB.length) return null; const nl = yield* nearLine(A, B); let p = nl ? { pts:nl, K:nl.map(() => [2, -1]) } : yield* netPathSteps(SA, SB); if(!p && (yield* fixGates())) p = yield* netPathSteps(SA, SB);
@@ -503,7 +503,7 @@ const WalkNav = (() => {
   const cancel = (name) => { for(let i = Q.length - 1; i >= 0; i--) if(Q[i].name === name) Q.splice(i, 1); if(curQ && curQ.name === name) curQ = null; };
   function pump(){ if(!curQ || Q.length && Q[0].ur && !curQ.ur){ if(!Q.length && !curQ) return; if(curQ) Q.splice(1, 0, curQ); curQ = Q.shift(); if(!curQ) return; }
     // 急ぎの計算は 1 コマの 1/3 まで（遅い PC で待たせすぎない）、下ごしらえは 1/12 まで
-    const ms = curQ.ur ? (ui && ui.open ? bound(frameMs * 0.6, 12, 120) : bound(frameMs * 0.33, 8, 36)) : bound(frameMs * 0.08, 2, 7), t = performance.now();
+    const ms = curQ.ur ? (ui && ui.open || curQ.name === "go" || Q.some(q => q.name === "go") ? bound(frameMs * 0.6, 12, 120) : bound(frameMs * 0.33, 8, 36)) : bound(frameMs * 0.08, 2, 7), t = performance.now();
     while(performance.now() - t < ms){ let r; try { r = curQ.g.next(); } catch(e){ console.warn("walknav " + curQ.name, e); r = { done:true, value:{ err:"計算できませんでした。" } }; }
       if(r.done){ const q = curQ; curQ = null; try { q.cb && q.cb(r.value); } catch(e){ console.warn("walknav cb", e); } return; } if(r.value === true) return; } }   // true = 読み込み待ち
 
