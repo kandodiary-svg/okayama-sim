@@ -250,11 +250,11 @@ const Nav = (() => {
     /* 1 区間の点 [x, y, z, 制限速度] と信号の停止線の位置 */
     function edgePts(k, y0){
       const i = path[k], L = X.lanes[i], out = []; let sg = null, lane = -1, v = NavRoad.speedOf(i) / (X.cls[i] >= 2 ? 0.88 : 0.8);
-      if(L && L.length){ const l = lane = L[clamp(want[k], 0, L.length - 1)], g = segs[l], P = g.P; let s0 = 0, s1 = P.len;
+      if(L && L.length){ const l = lane = L[clamp(want[k], 0, L.length - 1)], g = segs[l], LQ = NavRoad.laneP(l), P = LQ.P; let s0 = 0, s1 = P.len;
         if(k === 0) s0 = projOn(P, sol.start.x, sol.start.z); if(k === K - 1) s1 = projOn(P, sol.goal.x, sol.goal.z);
         if(s1 < s0 + 0.5) s1 = Math.min(P.len, s0 + 0.5); if(s0 > s1 - 0.4) s0 = Math.max(0, s1 - 0.5); v = Math.max(3, (g.v || 30) / 3.6);
         const a = pathPt(P, s0); out.push([a.x, a.y, a.z, v]); for(let q = 0; q < P.n; q++) if(P.C[q] > s0 + 0.1 && P.C[q] < s1 - 0.1) out.push([P.P[q * 3], P.P[q * 3 + 1], P.P[q * 3 + 2], v]); const b = pathPt(P, s1); out.push([b.x, b.y, b.z, v]);
-        if(g.sig && g.sig.s > s0 - 1 && g.sig.s < s1 + 1) sg = { ds: g.sig.s - s0, g: g.sig.g, ph: g.sig.ph };
+        if(g.sig && g.sig.s + LQ.off > s0 - 1 && g.sig.s + LQ.off < s1 + 1) sg = { ds: g.sig.s + LQ.off - s0, g: g.sig.g, ph: g.sig.ph, ar: g.sig.ar };
       } else { // 車線の無い区間: 道の真ん中から左へ寄せる
         let g = X.geo[i >> 1]; if(i & 1) g = g.slice().reverse(); const off = (X.fl[i] & NavRoad.F_BI) ? clamp(X.wid[i] / 4, 0.9, 2.2) : 0, Ln = X.len[i]; let t0 = k > 0 && X.deg[X.from[i]] > 2 ? 5 : 0, t1 = k < K - 1 && X.deg[X.to[i]] > 2 ? 5 : 0; if(t0 + t1 > Ln * 0.6){ const f = Ln * 0.6 / (t0 + t1); t0 *= f; t1 *= f; }
         const s0 = k === 0 ? sol.start.s : t0, s1 = k === K - 1 ? Math.max(sol.goal.s, s0 + 0.5) : Ln - t1, raw = []; let acc = 0;
@@ -317,7 +317,7 @@ const Nav = (() => {
     R.total = R.D[nP - 1];
     R.ptAt = (d) => { d = clamp(d, 0, R.total); let lo = 0, hi = n - 1; while(hi - lo > 1){ const m = (lo + hi) >> 1; if(R.D[m] <= d) lo = m; else hi = m; } const L = R.D[hi] - R.D[lo] || 1, t = (d - R.D[lo]) / L; return [R.X[lo] + (R.X[hi] - R.X[lo]) * t, R.Z[lo] + (R.Z[hi] - R.Z[lo]) * t, R.Y[lo] + (R.Y[hi] - R.Y[lo]) * t]; };
     // 信号（停止線の位置）。同じ交差点の信号は 1 つに数える
-    for(const m of marks) if(m.sg){ const d = m.sd, l = R.sig[R.sig.length - 1]; if(l && ((m.sg.g >= 0 && l.g === m.sg.g) || d - l.d < 30)) continue; R.sig.push({ d, g: m.sg.g, ph: m.sg.ph }); }
+    for(const m of marks) if(m.sg){ const d = m.sd, l = R.sig[R.sig.length - 1]; if(l && ((m.sg.g >= 0 && l.g === m.sg.g) || d - l.d < 30)) continue; R.sig.push({ d, g: m.sg.g, ph: m.sg.ph, ar: m.sg.ar }); }
     // 曲がり角
     if(sol.start.uturn) R.man.push({ d: 0, d1: 4, type: "uturn", start: true, ang: 180, signal: false, from: "", to: roadOf(path[0]), jn: "", lanes: null, s: 0 });
     for(const t of turns){ const a = path[t.a], b = path[t.b], d = marks[t.a].d1, d1 = Math.max(d + 0.5, marks[t.b].d0); let jn = ""; for(let k = t.a; k < t.b && !jn; k++) jn = jnOf(X.to[path[k]]); if(!jn && X.cls[a] >= 2 && X.cls[b] >= 2){ let bd = 55; const nx = NavRoad.nx, nz = NavRoad.nz; for(let k = t.a; k < t.b; k++){ const n = X.to[path[k]]; for(const q in D.jn){ const d = Math.hypot(nx[q] - nx[n], nz[q] - nz[n]); if(d < bd){ bd = d; jn = D.names[D.jn[q]]; } } } }
@@ -386,7 +386,7 @@ const Nav = (() => {
     const T = (d) => { const k = idxAt(R, d), j = Math.min(R.n - 1, k + 1), L = R.D[j] - R.D[k] || 1; return R.T[k] + (R.T[j] - R.T[k]) * (d - R.D[k]) / L; };
     let t = 0, d0 = prog, T0 = T(prog); const E = []; for(const m of R.man) if(m.type !== "arrive" && m.d > prog - 1) E.push([m.d, lossOf(m), null]); for(const s of R.sig) if(s.d > prog - 1) E.push([s.d, 0, s]); E.sort((a, b) => a[0] - b[0]);
     for(const [d, loss, s] of E){ const T1 = T(d); t += (T1 - T0) / pace + loss; T0 = T1; if(!s) continue;
-      if(s.g < 0){ t += 10; continue; } let w = 0; try { while(w < 130 && phaseState(s.g, s.ph, S.t + (t0 || 0) + t + w) !== 0) w += 1; } catch(e){ w = 10; } if(w > 0) t += w + 3.5; }
+      if(s.g < 0){ t += 10; continue; } let w = 0; try { while(w < 130 && phaseState(s.g, s.ph, S.t + (t0 || 0) + t + w, s.ar) !== 0) w += 1; } catch(e){ w = 10; } if(w > 0) t += w + 3.5; }
     return t + (T(R.total) - T0) / pace + (R.legEL || 0) / 6;
   }
 

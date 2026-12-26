@@ -33,7 +33,7 @@ pats.forEach((p,pi)=>{ const ml=match[pi]; if(ml.some(l=>!l.parts.length||l.part
     trips.push([P,line,t0,uq(pid,prof,off.join(),off),uq(mid,masks,m,m),uq(dpid,dprof,dl.join(),dl),uq(bpid,bprof,pu,pu)]); } });
 // 回送の入り（市役所筋を南から）と出（市役所筋を南へ）: のりばに着く脚・のりばから出る脚のうち、いちばん多く使うもの
 const use={in:new Map(),out:new Map()}; const wt=new Map(); trips.forEach(t=>wt.set(t[0],(wt.get(t[0])||0)+1));
-P2.forEach((p,i)=>p.l.forEach(([l,a,b])=>{ const e=k=>pts[legs[l][k][0]]; const last=pts[legs[l].at(-1)[0]].at(-1), first=pts[legs[l][0][0]][0]; if(stops[p.s[b]][2]&&last[2]>10&&last[0]<-50.5&&Math.abs(last[2]-24)<4) use.in.set(l,(use.in.get(l)||0)+(wt.get(i)||0)); if(stops[p.s[a]][2]&&first[2]>40) use.out.set(l,(use.out.get(l)||0)+(wt.get(i)||0)); }));
+P2.forEach((p,i)=>p.l.forEach(([l,a,b])=>{ const e=k=>pts[legs[l][k][0]]; const last=pts[legs[l].at(-1)[0]].at(-1), first=pts[legs[l][0][0]][0]; if(stops[p.s[b]][2]&&last[2]>10&&last[0]<-49.5&&Math.abs(last[2]-22)<6) use.in.set(l,(use.in.get(l)||0)+(wt.get(i)||0)); if(stops[p.s[a]][2]&&first[2]>40) use.out.set(l,(use.out.get(l)||0)+(wt.get(i)||0)); }));
 const top=m=>[...m].sort((a,b)=>b[1]-a[1])[0]?.[0];
 trips.sort((a,b)=>a[2]-b[2]||a[0]-b[0]);
 const tj=crypto.createHash("md5").update(fs.readFileSync(REPO+"/data/traffic.json")).digest("hex").slice(0,10);

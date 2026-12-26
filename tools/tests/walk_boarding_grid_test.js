@@ -6,7 +6,7 @@ const gb=ab('data/geo_ground.txt'),db=ab('data/geo_drive.txt'),cut=(a,b)=>{let i
 const ctx=vm.createContext({THREE,console,R,B,sc,sig,gb,db,location:{search:""}});
 vm.runInContext(fs.readFileSync('tools/app/bustt.js','utf8'),ctx);   // BusPlaza（駅前広場ののりば）
 vm.runInContext(`
-const PathPool={take:n=>new Float64Array(n)},S={scene:sc}, C={h:3},BridgeKit={B:[],hit:()=>false},Traffic={ready:false},FgStreet={ok:false},world={add(){}},buildSignalLamps=()=>{};
+const PathPool={take:n=>new Float64Array(n)},S={scene:sc}, C={h:3},BridgeKit={B:[],hit:()=>false},Traffic={ready:false},FgStreet={ok:false},world={add(){}},buildSignalLamps=()=>{},lampOff=new THREE.Color(0);
 let G;const bound=(x,a,b)=>Math.max(a,Math.min(b,x)); 
 `+cut('function gradDecode(buf, nx, nz){','/* v30: 電線の線分')+cut('function mkPath(track){','function roadTurnPath(')+cut('function smoothBusPath(D){','/* 車体の配置（連接車・単車とも）')+cut('  function setGrid(meta, buf) {','  // ---- 車体 ----')+cut('  function pedestrianSurface(x,z){','  const car = new THREE.Group();')+
 `
@@ -14,7 +14,7 @@ const Car={hAt,inG,blocked,pedestrianSurface,kindAt,deck:hAt};
 function deck(x,z,h){return busCurbAt(x,z,h)??hAt(x,z,h)}
 function usable(x,z,y){return busCurbAt(x,z,y)!==null||inG(x,z)&&pedestrianSurface(x,z)!==9&&!blocked(x,z,y)}
 const Bus={data:{}},WCol={depth:()=>0}, R_BODY=.23, AEROSTAR_DOORS=[{z:4.60},{z:-.12}];
-`+cut('  function busCurbAt(x,z,y){','  function deck(x,z,y){')+cut('  function landing(x,z){','  /* ================= 内装を作る道具')+cut('function buildSignals(list, routes){','function buildSignalLamps(list){')+
+`+cut('  function busCurbAt(x,z,y){','  function deck(x,z,y){')+cut('  function landing(x,z){','  /* ================= 内装を作る道具')+cut('function buildSignals(list, routes){','function buildSignalLamps(')+
 `
 const StopTops={at:()=>null},Station={},platformAt=()=>null;
 gradDecode(gb,sc.ground.nx,sc.ground.nz);gresDecode(db,sc.drive.nx,sc.drive.nz,new Int16Array(gb,0,sc.ground.nx*sc.ground.nz),sc.ground.nx,sc.ground.nz);setGrid(sc.drive,db);
