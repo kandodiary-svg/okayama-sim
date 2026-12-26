@@ -15,7 +15,7 @@ const TramWire = (() => {
   let _L = null;
   function lines(W){ if(_L) return _L;
     const o = (W || []).map(l => l.map(p => { const q = TramExt.map(p[0], p[2]); return q ? [q[0], p[1], q[1]] : [p[0], p[1], p[2]]; }));
-    for(const [i, p] of D.end || []) if(o[i]) o[i].push(p);
+    for(const [i, e, p] of D.end || []) if(o[i]) if(e) o[i].push(p); else o[i].unshift(p);   // 線の端を、続きの線につなぐ
     for(const l of ADD) o.push(l);
     return _L = o; }
   const relines = () => { _L = null; };   // 試験用（位置の一覧を差し替えた時）
@@ -61,9 +61,9 @@ const TramWire = (() => {
   function wires(W, world){ const P = []; for(const l of lines(W)) for(let i = 0; i+1 < l.length; i++) P.push(...l[i], ...l[i+1]); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); const o = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x2b2b2b })); o.name = "tramwire_line"; world.add(o); return o; }
   // 支え: 400m の升ごとに 1 つの形。車線の一覧ができてから呼ぶ
   function supports(world, laneDist){ const T = new Map();
-    for(const S of SUP){ const bad = S.p.some(p => laneDist && laneDist(p[0], p[1], p[2]+0.5, 2) < 1.2); if(bad){ stat.lane++; stat.list.push([S.p[0][0], S.p[0][1]]); continue; } stat.on++; const k = Math.floor(S.w[0][0]/400)+","+Math.floor(S.w[0][1]/400); let B = T.get(k); if(!B) T.set(k, B = Buf()); support(B, S); }
+    for(const S of SUP){ let bad = false; try { bad = S.p.some(p => laneDist && laneDist(p[0], p[1], p[2]+0.5, 2) < 1.2); } catch(e){} if(bad){ stat.lane++; stat.list.push([S.p[0][0], S.p[0][1]]); continue; } stat.on++; const k = Math.floor(S.w[0][0]/400)+","+Math.floor(S.w[0][1]/400); let B = T.get(k); if(!B) T.set(k, B = Buf()); try { support(B, S); } catch(e){ console.warn("tramwire", S.p[0], e); } }
     const m = mat({ mat: "color", layer: "cat" }), G = new THREE.Group(); G.name = "tramwire";
     for(const B of T.values()){ const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(B.P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(B.N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(B.C, 3)); const o = new THREE.Mesh(g, m); o.name = "tramwire"; o.receiveShadow = true; o.matrixAutoUpdate = false; G.add(o); }
     world.add(G); if(stat.lane) console.warn("tramwire: 車線にかかる柱", stat.lane, stat.list.slice(0, 8)); return G; }
-  return { OFF, ADD, SUP, relines, H, lines, wires, supports, support, Buf, stat };
+  return { OFF, ADD, SUP, relines, setEnd: e => { D.end = e; }, H, lines, wires, supports, support, Buf, stat };
 })();
