@@ -1716,6 +1716,7 @@ const StaKit = (() => {
         .replace("#include <begin_vertex>", "#include <begin_vertex>\n vSky = aSky; kEdge = aEdge; kPos = position; kNrm = normal; kAx = normalize(mat3(modelViewMatrix) * vec3(1., 0., 0.)); kAz = normalize(mat3(modelViewMatrix) * vec3(0., 0., 1.));");
       let extra = "";
       if(f === "floor" || f === "edge") extra = FLOOR; else if(f === "tactile") extra = TACTILE; else if(f === "aged") extra = AGED;
+      sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("directionalLightShadow.shadowBias", "directionalLightShadow.shadowBias * .12"));
       sh.fragmentShader = "uniform float uNight; uniform sampler2D kNoise; uniform vec2 uTile; uniform float kBase; varying float vSky; varying float kEdge; varying vec3 kPos; varying vec3 kNrm; varying vec3 kAx; varying vec3 kAz;\n" + sh.fragmentShader
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + extra)
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
@@ -24275,7 +24276,7 @@ const RailEnv = (() => {
    2) 岡山駅は駅舎の外観（東口の正面）を残したいので丸ごとは消さず、新幹線ホーム 2 面と線路の範囲だけ、ホームの床（3 階）より上を切り取る
       （壁は上の端をホームの床の下まで下げ、屋根は潰す）。駅のホーム・上屋・柱は駅の形（Station）が作る */
 const RailCut = (() => {
-  const CS = 8; let G = null, n = 0, nb = 0; const done = new WeakSet(), log = [], GONE = new Map();   // GONE: 消した棟の輪郭（8m の升ごと）
+  const CS = 8, BITE = [[6234.4, -2222.3], [6310.8, -2230]]; /* 東岡山: 角や軒だけがホームに食い込む家 */ let G = null, n = 0, nb = 0; const done = new WeakSet(), log = [], GONE = new Map();   // GONE: 消した棟の輪郭（8m の升ごと）
   const gone = (x, z) => (GONE.get(key(x, z)) || []).some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && o.inside(x, z));
   const SO = { x: -150, z: -50 }, ST = { x: -0.4843, z: 0.8749 }, SN = { x: 0.8749, z: 0.4843 };   // 岡山駅の座標（Station と同じ）
   const uvOf = (x, z) => [(x - SO.x) * ST.x + (z - SO.z) * ST.z, (x - SO.x) * SN.x + (z - SO.z) * SN.z];
@@ -24294,9 +24295,7 @@ const RailCut = (() => {
       for(let i = 0; i < T.length; i++){ const a = T[Math.max(0, i - 1)], b = T[Math.min(T.length - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
         for(const o of [-1.1, 0, 1.1]) add(T[i][0] + nx * o, T[i][2] + nz * o, T[i][1]); } } } catch(e){}
     for(const P of platforms || []){ if(!P.xy || P.xy.length < 3) continue; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const q of P.xy){ x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
-      for(let x = x0; x <= x1; x += 0.75) for(let z = z0; z <= z1; z += 0.75) if(inPoly(P.xy, x, z) && edgeD(P.xy, x, z) > 0.6) add(x, z, P.y - 0.9);
-      // 縁ぎりぎり（5cm 内側）も見る: 角だけがホームに食い込む家（東岡山）は、内側の点では見つからなかった
-      if(!/^(岡山)$/.test(P.st)) for(let i = 0, n = P.xy.length; i < n; i++){ const a = P.xy[i], b = P.xy[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if(L < 0.01) continue; for(let t = 0.25; t < L; t += 0.5) for(const e of [0.05, -0.05]){ const x = a[0] + dx * t / L - dz / L * e, z = a[1] + dz * t / L + dx / L * e; if(inPoly(P.xy, x, z)) add(x, z, P.y - 0.9); } } }
+      for(let x = x0; x <= x1; x += 0.75) for(let z = z0; z <= z1; z += 0.75) if(inPoly(P.xy, x, z) && edgeD(P.xy, x, z) > 0.6) add(x, z, P.y - 0.9); }
     // 岡山駅の新幹線ホーム: 上り線の西 16.8m 〜 下り線の東 10.8m（25.6m まで）
     const nU = Math.ceil((HS_U1 - HS_U0) / 5) + 1, lo = new Float32Array(nU).fill(1e9), hi = new Float32Array(nU).fill(-1e9);
     for(const l of lines || []){ if(l.key !== "shinkansen") continue; const p = l.p;
@@ -24352,7 +24351,8 @@ const RailCut = (() => {
       const pts = [];
       for(let i = Math.floor(cc.x0 / CS); i <= Math.floor(cc.x1 / CS); i++) for(let j = Math.floor(cc.z0 / CS); j <= Math.floor(cc.z1 / CS); j++){ const g = G.get(i * 100000 + j); if(!g) continue;
         for(let m = 0; m < g.length; m += 3){ const x = g[m], z = g[m + 1], y = g[m + 2]; if(x < cc.x0 || x > cc.x1 || z < cc.z0 || z > cc.z1) continue; if(cc.y1 > y + 0.8 && (cc.y0 < y + 4 || (slopeRoof ? cc.y0 < y + 12 : roofOnly))) pts.push(x, z); } }
-      if(pts.length < 4) continue;
+      const bite = BITE.some(b => Math.hypot(cx - b[0], cz - b[1]) < 1.6 && cc.x1 - cc.x0 < 12 && cc.z1 - cc.z0 < 12);
+      if(pts.length < 4 && !bite) continue;
       const flat = [], seg = new Map();
       for(const t of cc.tris){ P(t); const ar = Math.abs((X[1] - X[0]) * (Z[2] - Z[0]) - (X[2] - X[0]) * (Z[1] - Z[0]));
         if(ar > 0.01){ flat.push(X[0], Z[0], X[1], Z[1], X[2], Z[2]); continue; }
@@ -24365,7 +24365,7 @@ const RailCut = (() => {
           const l1 = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / d, l2 = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / d; if(l1 >= 0 && l2 >= 0 && l1 + l2 <= 1) return true; }
         if(!seg.size) return false; let cr = 0; for(const s of seg.values()){ const ax = s[0], az = s[1], bx = s[2], bz = s[3]; if((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) cr++; } return (cr & 1) === 1; };
       let hit = 0; for(let m = 0; m < pts.length; m += 2) if(inside(pts[m], pts[m + 1])) hit++;
-      if(hit < 2) continue;
+      if(hit < 2 && !bite) continue;
       for(const t of cc.tris) kill(t);
       k += cc.tris.length; nb++; if(!roofOnly){ const o = { x0: cc.x0, x1: cc.x1, z0: cc.z0, z1: cc.z1, inside }; for(let i = Math.floor(cc.x0 / CS); i <= Math.floor(cc.x1 / CS); i++) for(let j = Math.floor(cc.z0 / CS); j <= Math.floor(cc.z1 / CS); j++){ const g = i * 100000 + j; let a = GONE.get(g); if(!a) GONE.set(g, a = []); a.push(o); } } if(log.length < 2000) log.push([Math.round(cx), Math.round(cz), Math.round(cc.x1 - cc.x0), Math.round(cc.z1 - cc.z0), +cc.y0.toFixed(1), +cc.y1.toFixed(1), hit, cc.tris.length, roofOnly ? 1 : 0]);
     }
@@ -40544,7 +40544,7 @@ const JX = (() => {
       // 作ってある線路の終わり（福山の先など）: 盛土・橋の切り口をふさぐ（断面が開いて中が見えていた）
       if(se > br.L - 0.02 && !tn){ const y0 = bg ? B.y - 1.9 : Math.min(B.g, B.y - 0.9) - 0.5, yt = B.y - (bg ? 0.45 : 0.55), f = wB + (bg ? 0 : 0.4), l = bg ? f : f + 1.5 * (yt - y0 - 0.5) + 0.5; quad(G.port, P(B, l, y0), P(B, -l, y0), P(B, -f, yt), P(B, f, yt));
         // 車止め（線路の端のすぐ先に、コンクリートの壁を 1 本ずつ）
-        for(const sd of B.h > 0.1 ? [-1, 1] : [0]) for(const [d, l, y1] of [[0.45, 0.45, -0.02], [1.25, 0.35, 0.95]]) box(G.port, B.x + B.rx * sd * B.h + B.tx * d, (y0 + B.y + y1) / 2, B.z + B.rz * sd * B.h + B.tz * d, B.tx, B.tz, 1.35, l, (B.y + y1 - y0) / 2); }
+        const stop = (sd, d, l, w, y1) => box(G.port, B.x + B.rx * sd * B.h + B.tx * d, (y0 + B.y + y1) / 2, B.z + B.rz * sd * B.h + B.tz * d, B.tx, B.tz, l, w, (B.y + y1 - y0) / 2); stop(0, 0.45, 0.45, wB + 0.3, -0.02); for(const sd of B.h > 0.1 ? [-1, 1] : [0]) stop(sd, 1.25, 0.35, 1.35, 0.95); }
       // 架線柱: 50m おき（トンネルの中は作らない）
       if(br.el && !tn && Math.floor(se / 50) > Math.floor(s / 50) && !stationNear(br, s)){ /* 駅の中の柱は stationGeo が、ホームの外に立てる（ホームの真ん中に立ち、上屋を貫いていた） */ const off = (A.h + 3.0), base = bg ? A.y - 0.45 : A.y - 0.6;
         const p0 = P(A, off, base); box(G.pole, p0[0], base + 3.6, p0[2], A.tx, A.tz, 0.18, 0.18, 3.6);
