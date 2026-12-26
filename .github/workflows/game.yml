@@ -5,7 +5,7 @@ jobs:
   g:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy: { fail-fast: false, matrix: { k: [in1, out1], v: [new] } }
+    strategy: { fail-fast: false, matrix: { k: [st0, st1, st2], v: [new] } }
     steps:
       - uses: actions/checkout@v4
       - run: |

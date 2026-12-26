@@ -11140,7 +11140,23 @@ const Chika = (() => {
   // 場所の名前（地下のどの店の前か）
   function shopNear(x, z, y, R){ if(!META || !below(x, z, y)) return null; const [X, Z] = toL(x, z); let b = null, bd = R || 3; for(const s of META.shops) for(const f of s.f){ const d = hyp(f[0] - X, f[1] - Z); if(d < bd){ bd = d; b = s; } } return b; }
   const inHall = (X, Z) => inPoly(HL, X, Z);
-  return { OFF, D, U, inHall, HEAD, GLSL, floor, walk, ceil, belt, stairAt, below, keepOut, tick, pre, post, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
+  /* 街を歩く人の線（[x,z,x,z,…]）が、階段の囲いやエレベーターを通る所を、まわりを回る線に直す。端が囲いの中なら null（その線は使わない） */
+  const BOX = [...ST.map(s => [s, s.RO - 0.95, s.L + 0.9, s.w / 2 + 0.95]), ...EV.map(e => [e, -1.7, 2.3, 1.75])];
+  function bend(P){ if(OFF) return P; const n = P.length / 2; let on = false; for(let i = 0; i < n && !on; i++) on = P[i * 2] > -200 && P[i * 2] < 10 && P[i * 2 + 1] > -120 && P[i * 2 + 1] < 125; if(!on) return P;
+    let Q = []; for(let i = 0; i < n; i++){ const x = P[i * 2], z = P[i * 2 + 1]; if(i){ const a = Q[Q.length - 1], L = hyp(x - a[0], z - a[1]), k = Math.ceil(L / 0.4); for(let j = 1; j < k; j++) Q.push([a[0] + (x - a[0]) * j / k, a[1] + (z - a[1]) * j / k, 1]); } Q.push([x, z]); }
+    let ch = false; for(const [s, r0, r1, w] of BOX){ const R = Q.map(q => { const [X, Z] = toL(q[0], q[1]); return rs(s, X, Z); }), ins = R.map(([r, o]) => r > r0 && r < r1 && Math.abs(o) < w); if(!ins.some(Boolean)) continue; if(ins[0] || ins[ins.length - 1]) return null; ch = true;
+      const C = [[r0, -w], [r1, -w], [r1, w], [r0, w]], W = [r1 - r0, 2 * w], T = 2 * (W[0] + W[1]);   // まわりの長さで表す
+      const par = ([r, o]) => { const d = [Math.abs(o + w), Math.abs(r - r1), Math.abs(o - w), Math.abs(r - r0)], k = d.indexOf(Math.min(...d)); r = clamp(r, r0, r1); o = clamp(o, -w, w); return k === 0 ? r - r0 : k === 1 ? W[0] + o + w : k === 2 ? W[0] + W[1] + r1 - r : 2 * W[0] + W[1] + w - o; }, cp = [0, W[0], W[0] + W[1], 2 * W[0] + W[1]];
+      const N = []; for(let i = 0; i < Q.length; i++){ if(!ins[i]){ N.push(Q[i]); continue; } let j = i; while(ins[j]) j++; const a = par(R[i]), b = par(R[j - 1]), f = ((b - a) % T + T) % T, dir = f <= T / 2 ? 1 : -1, len = dir > 0 ? f : T - f, V = cp.map((c, k) => [(((c - a) * dir) % T + T) % T, k]).filter(v => v[0] < len).sort((x, y) => x[0] - y[0]); for(const [, k] of V){ const [r, o] = C[k]; N.push(toW(s.x + s.dx * r - s.dz * o, s.z + s.dz * r + s.dx * o)); } i = j - 1; }
+      Q = N; }
+    if(!ch) return P; const O = []; Q.forEach((q, i) => { if(i && i < Q.length - 1 && q[2]){ const a = O.slice(-2), b = Q[i + 1]; if(Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) < 0.02) return; } O.push(q[0], q[1]); }); return O; }
+  /* 街の建物の形のうち、広場の屋根の細い柱（30cm）が口の中や上り口の真ん前に立つ所だけ消す（小さい三角を柱ごとに集めて、まん中の位置で決める） */
+  const CLR = [...ST.map(s => [s, s.RO - 0.55, s.L + 2.2, s.w / 2 + 0.5]), ...EV.map(e => [e, -1.4, 2.6, 1.4])];
+  function trim(c, q){ const o = c.origin, sc = c.scale; if(OFF || Math.abs(o[0] + 90) > 700 || Math.abs(o[2]) > 700) return; const G = []; const N = c.count / 3;
+    for(let t = 0; t < N; t++){ let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(let k = 0; k < 3; k++){ const x = o[0] + q[t * 9 + k * 3] * sc, z = o[2] + q[t * 9 + k * 3 + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; } if(x0 < -190 || x1 > 0 || z0 < -115 || z1 > 115 || x1 - x0 > 0.42 || z1 - z0 > 0.42) continue;
+      const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; let g = G.find(g => Math.abs((g.x0 + g.x1) / 2 - cx) < 0.32 && Math.abs((g.z0 + g.z1) / 2 - cz) < 0.32); if(!g){ const [X, Z] = toL(cx, cz); if(!CLR.some(([s, a, b, w]) => { const [r, p] = rs(s, X, Z); return r > a - 0.5 && r < b + 0.5 && Math.abs(p) < w + 0.5; })) continue; G.push(g = { x0, x1, z0, z1, t: [] }); } g.x0 = Math.min(g.x0, x0); g.x1 = Math.max(g.x1, x1); g.z0 = Math.min(g.z0, z0); g.z1 = Math.max(g.z1, z1); g.t.push(t); }
+    for(const g of G){ if(g.x1 - g.x0 > 0.6 || g.z1 - g.z0 > 0.6) continue; const [X, Z] = toL((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2); if(CLR.some(([s, a, b, w]) => { const [r, p] = rs(s, X, Z); return r > a && r < b && Math.abs(p) < w; })) for(const t of g.t) for(let k = 3; k < 9; k++) q[t * 9 + k] = q[t * 9 + k - 3]; } }
+  return { OFF, D, U, inHall, bend, trim, HEAD, GLSL, floor, walk, ceil, belt, stairAt, below, keepOut, tick, pre, post, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
 })();
 /* =====================================================================
    OKADEN 運転席 v4 — 実データ版
@@ -22496,7 +22512,7 @@ function buildChunk1(c, chunks, bufs, atlas, ortho, cutIx){
     if(c.layer==="bldg") ModelKit.cutChunk(c, q);   // v337: 建て替えの指定（data/models の clear）がある棟を先に消す
     if(c.layer==="bldg" && ShrineKit.apply(c, q)) return;   // 神社・お寺の箱は消して、社殿の形（ShrineKit）に
     if(c.mat==="facade_temple" && ShrineKit.ok) c = Object.assign({}, c, { mat: "facade_office" });   // 残る箱は今ふうの会館など。白壁に茶色の板の絵はやめて、窓のある外壁に
-    if(c.layer==="bldg"){ Plaza.trimRoof(c, q); RailCut.apply(c, q); PlatCut.apply(c, q); StaPlatCut.apply(c, q); }   // v90・v100・v243
+    if(c.layer==="bldg"){ Plaza.trimRoof(c, q); Chika.trim(c, q); RailCut.apply(c, q); PlatCut.apply(c, q); StaPlatCut.apply(c, q); }   // v90・v100・v243
     // v100: 東口の「岡山駅」の看板（1 枚の板）は、駅の内側（新幹線 21・22番のりば）を向いた面を消す（ホームから裏返しの文字が見えていた）
     if(c.mat === "stationsign"){ const o = c.origin, sc = c.scale; for(let t = 0; t + 8 < c.count * 3; t += 9){ const P = k => [o[0] + q[t + k] * sc, o[1] + q[t + k + 1] * sc, o[2] + q[t + k + 2] * sc], A = P(0), B = P(3), C = P(6);
       const ux = B[0] - A[0], uz = B[2] - A[2], uy = B[1] - A[1], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2], nx = uy * vz - uz * vy, nz = ux * vy - uy * vx;
@@ -33479,7 +33495,7 @@ const Peds = (() => {
       }
       return hasSpan && length>0.12;
     };
-    const edges=J.edges.filter(valid);
+    const edges=J.edges.filter(valid).filter(e=>{ const P=Chika.bend(e[8]); if(P) e[8]=P; return !!P; });   // v358: 地下への階段の口をよけて通る
     E = edges.map((e,i)=>{
       const P = new Float32Array(e[8]), n = P.length / 2, cum = new Float32Array(n);
       for(let k = 1; k < n; k++) cum[k] = cum[k - 1] + Math.hypot(P[2*k] - P[2*k-2], P[2*k+1] - P[2*k-1]);
