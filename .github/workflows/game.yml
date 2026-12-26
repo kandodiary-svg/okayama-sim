@@ -1,0 +1,18 @@
+name: 地下の試し撮り
+on: { push: { branches: ["lab/sanste-chika"], paths: ["game/**", "gshoot.js", ".github/workflows/game.yml"] } }
+permissions: { contents: write }
+jobs:
+  g:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { k: [in1, out1], v: [new] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get install -y fonts-noto-cjk >/dev/null 2>&1 || true
+          npm i --no-save --silent puppeteer-core@23
+          node gshoot.js ${{ matrix.k }} ${{ matrix.v }}
+      - if: always()
+        run: |
+          mkdir pub && cp -r out/* pub/ && cd pub && git init -q -b lab/sanste-chika-${{ matrix.k }}-${{ matrix.v }} && git config user.name lab && git config user.email lab@users.noreply.github.com && git add -A && git commit -qm "[CF-Pages-Skip] game shots"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" lab/sanste-chika-${{ matrix.k }}-${{ matrix.v }}
