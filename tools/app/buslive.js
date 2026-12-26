@@ -85,13 +85,19 @@ function BusLive(H){
   const _sv=new THREE.Vector3(), seen=p=>{ const dx=p.x-H.camera.position.x, dz=p.z-H.camera.position.z, d=Math.hypot(dx,dz); if(d>260) return false; H.camera.getWorldDirection(_sv); return d<30||(dx*_sv.x+dz*_sv.z)/d>0.3; };
   /* ---- 車体の使い回し ---- */
   const TEX=new Map();
-  function sign(model,info,dest){ const u=model.userData, key=info.op+"|"+info.no+"|"+dest; if(u.signKey===key) return; const t=busSignTex(dest,info.op,info.no); for(const [m,p,w] of u.signs||[]) m[p]=t[w];
+  // v363: 窓を抜いた後の車体は、絵が別の写しになっている（furnishBus の cutSide・tintFace）。行先を替える時は、新しい絵に同じ窓の抜き方（MASK）を重ねて差し替える。
+  // 以前は抜く前の絵だけを替えていたので、使い回した車体の行先が、前の便のまま変わらなかった
+  const MASK={};
+  function windowed(op,w,raw,old){ const k=MASK[op]&&MASK[op][w], im=raw&&raw.image; if(!k||!im||!im.width||im.width<8) return null; const c=document.createElement("canvas"); c.width=im.width; c.height=im.height; const g=c.getContext("2d"); g.drawImage(im,0,0); g.globalCompositeOperation="destination-in"; g.drawImage(k,0,0,c.width,c.height); const t=new THREE.CanvasTexture(c); if(old){ t.encoding=old.encoding; t.anisotropy=old.anisotropy; } t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; return t; }
+  function furnish(L,model,op){ const u=model.userData, shell=model.children[0], M0=[].concat(shell.material), ix=(u.signs||[]).filter(s=>s[1]==="map").map(s=>[M0.indexOf(s[0]),s[2]]).filter(q=>q[0]>=0); H.furnishWalkBus(L,model); const M1=[].concat(shell.material); u.live=ix.map(([i,w])=>[M1[i],w]); const K=MASK[op]||(MASK[op]={}); for(const [m,w] of u.live){ if(K[w]||!m.map||!m.map.image||!m.map.image.width) continue; const a=m.map.image, c=document.createElement("canvas"); c.width=a.width; c.height=a.height; c.getContext("2d").drawImage(a,0,0); K[w]=c; } }
+  function sign(model,info,dest){ const u=model.userData, key=info.op+"|"+info.no+"|"+dest; if(u.signKey===key) return; const t=busSignTex(dest,info.op,info.no); if(!u.live) for(const [m,p,w] of u.signs||[]) m[p]=t[w];
+    else if(u.signKey){ const e=TEX.get(key)||{n:0,t}; TEX.set(key,e); e.cut=e.cut||{}; for(const [m,w] of u.live){ const q=e.cut[w]||(e.cut[w]=windowed(info.op,w,t[w],m.map)); if(q) m.map=q; } }
     if(u.signKey){ const o=TEX.get(u.signKey); if(o&&--o.n<=0){ o.n=0; } } u.signKey=key; const e=TEX.get(key)||{n:0,t}; e.n++; e.at=performance.now(); TEX.set(key,e);
-    if(TEX.size>CAP+8) for(const [k,o] of [...TEX].sort((a,b)=>a[1].at-b[1].at)){ if(TEX.size<=CAP+8) break; if(o.n<=0){ busSignDrop(k,o.t); TEX.delete(k); } } }
+    if(TEX.size>CAP+8) for(const [k,o] of [...TEX].sort((a,b)=>a[1].at-b[1].at)){ if(TEX.size<=CAP+8) break; if(o.n<=0){ busSignDrop(k,o.t); if(o.cut) for(const w in o.cut) if(o.cut[w]) o.cut[w].dispose(); TEX.delete(k); } } }
   function scrap(l){ const u=l.model.userData, o=TEX.get(u.signKey); if(o) o.n--; H.scene.remove(l.model); const mine=new Set(), keep=new Set(); l.model.traverse(m=>{ if(m.geometry) mine.add(m.geometry); }); for(const q of [...A.pool,...A.act.values()]) q.model.traverse(m=>{ if(m.geometry) keep.add(m.geometry); }); for(const g of mine) if(!keep.has(g)&&g.dispose) g.dispose(); }
   function take(info,dest){ let k=A.pool.findIndex(l=>l.op===info.op), L; if(k<0&&A.made>=BODY){ if(!A.pool.length) return null; const n={}; for(const l of A.pool) n[l.op]=(n[l.op]||0)+1; const j=A.pool.reduce((b,l,q)=>b<0||n[l.op]>n[A.pool[b].op]?q:b,-1), old=A.pool.splice(j,1)[0]; A.made--; scrap(old); }   // 余っているほかの会社の車体を 1 台やめて作る
    
-    if(k>=0){ L=A.pool.splice(k,1)[0]; } else { A.made++; const model=makeRyobiBus(dest,info.op,info.no); L={op:info.op,model,cars:null}; H.furnishWalkBus(L,model); H.seatPeople(L); }
+    if(k>=0){ L=A.pool.splice(k,1)[0]; } else { A.made++; const model=makeRyobiBus(dest,info.op,info.no); L={op:info.op,model,cars:null}; furnish(L,model,info.op); H.seatPeople(L); }
     sign(L.model,info,dest); return L; }
   const label=info=>info.opName+(info.no?" "+info.no:"")+(info.line&&info.op!=="ryobi"?" "+info.line.replace(/（.*?）/g,"").replace(/^天満屋・岡山駅⇔/,"").replace("１８０","180"):"");
   function setTrip(line,i){ const D=BusTT._.D, tr=BusTT.trip(i), info={op:tr.op,opName:BusTT.OPNAME[tr.op],no:tr.no,line:tr.line}, R=pathFor(D.trips[i][0]), T=BusTT._.times(i), n=tr.stops.length;
@@ -122,7 +128,7 @@ function BusLive(H){
   function emit(i,info,R,T,idx,s,state,dw,t,r){ const st=R.stops[idx];
     if(A.act.size>=CAP+(r<0?OVER:0)&&!makeRoom(r,i)) return false; const L=take(info,BusTT._.destAt(i,idx)); if(!L) return false;
     const line=Object.assign(L,{kind:"bus",v:0,acc:0,index:idx,dwell:0,dwellLength:18,wait:0,done:false,travel:s,held:0,first:false,openSide:0,doors:0,intervals:[],loop:false,hide:null,runIn:false,exiting:false,requested:false,runT:0,runOK:false,greeted:false,hinted:false,busDetached:false,key:"bw"+i,pose:L.pose||new THREE.Vector3(),dir:L.dir||new THREE.Vector3(),route:{H:0,seg:[]}});
-    setTrip(line,i); line.index=Math.max(0,line.stops.findIndex(q=>q.k>=idx)); for(const c of line.cars){ c.line=line; c.openSide=undefined; for(const q of c.doors) q.ok=undefined; }
+    setTrip(line,i); line.dest=line.src.data.dest=BusTT._.destAt(i,idx); line.index=Math.max(0,line.stops.findIndex(q=>q.k>=idx)); for(const c of line.cars){ c.line=line; c.openSide=undefined; for(const q of c.doors) q.ok=undefined; }
     if(state==="stop"){ line.dwell=line.dwellLength=Math.max(6,dw,T.dep[idx]-t); if(dw>12) line.ext=dw; line.held=0; } if(st.stand&&s>st.hold&&s<=st.clear) A.bay[st.stand]=line;
     line.model.visible=true; if(!line.model.parent) H.scene.add(line.model); services.push(line); A.act.set(i,line); A.done.add(i); H.place(line); A.stat.spawn++; return true; }
   /* v363: 自分が待っている停留所と、そこへ来る便 A.mine = 便 → {j 何番目の停留所, w 発車まで, n 近い順}。
