@@ -1,0 +1,4 @@
+const { SETUP } = require("./lib.js");
+const S0 = { do: `(()=>{ const st=document.createElement('style'); st.textContent='#pause-ov{display:none!important}'; document.head.appendChild(st); S.clock=13*3600; __Walk.x=-60; __Walk.z=10; __Walk.y=Car.hAt(-60,10); return 1; })()`, wait: 9000 };
+const v = (id, A, B) => ({ id, wait: 5000, info: "__last", do: `(()=>{ __Walk.car=null; __Walk.x=${A[0]}; __Walk.z=${A[2]}; __Walk.y=Car.hAt(${A[0]},${A[2]}); window.__camfix={pos:${JSON.stringify(A)},look:${JSON.stringify(B)},fov:62}; return [1]; })()` });
+module.exports = { q: "m=walk&dbg=1&mute=1&lite=0&start=tram", w: 1000, h: 562, shots: [S0, v("c_plaza", [-40, 24, 60], [-125, 3, 20]), v("c_front", [-118, 5.7, 60], [-118, 5, 0]), v("c_street", [30, 6, 12], [-60, 4, 0]), v("c_north", [-60, 14, -90], [-100, 3, -30]), v("c_south", [-120, 14, 130], [-130, 3, 70])] };
