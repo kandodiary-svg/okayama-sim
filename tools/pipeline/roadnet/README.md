@@ -97,3 +97,5 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - rn/lanelv.py: 走行格子の高さの表（lanecut.json の lo・up。app.js の Car.laneCut が読む）
    - 数える道具: rn/nosurf.py（路面の無い所・高さのずれ）、rn/markshown.py（隠れた・浮いた白線）
    - 最後に rn/rexp.py・rn/tight.py をもう一度
+   - rn/slit.py（slit.c）: 車線の下の、路面と路面の細いすき間（0.2〜15m）を 0.2m ごとに探して帯を足す
+9. rn/pinch.py（2 回）: 行きと帰りの線が、途中で 1.5m より近づく所を離す → rn/bldgconn.py DATA 元のDATA fix: 交差点の線を建物の外へ → rn/rexp.py（元の `x` も合わせる）
