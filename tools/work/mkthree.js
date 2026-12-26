@@ -24,11 +24,11 @@ const PATCHES = [
     "this.isReady=function(t){if(!this.okaWait)return!0;if(this.okaFrame===t)return!1;this.okaFrame=t;if(!a.getProgramParameter(x,37297))return!1;this.okaWait=!1;" +
     "if(!1===a.getProgramParameter(x,35714))console.error(\"THREE.WebGLProgram: shader error (async): \"+n.shaderName,a.getProgramInfoLog(x));return!0}," +
     "this.getUniforms=function(){"],
-  ["renderer flags", "this.debug={checkShaderErrors:!0},", "this.debug={checkShaderErrors:!0},this.asyncPrograms=!1,this.asyncSkipped=0,"],
-  /* 初めて使う材質だけ待たずに飛ばす（次のコマで見直す）。既に描けている材質が光の数などで別のシェーダーに替わる時は、消えて見えないよう今まで通りその場で作る */
+  ["renderer flags", "this.debug={checkShaderErrors:!0},", "this.debug={checkShaderErrors:!0},this.asyncPrograms=!1,this.asyncAll=!1,this.asyncSkipped=0,"],
+  /* 初めて使う材質だけ待たずに飛ばす（次のコマで見直す）。既に描けている材質が光の数などで別のシェーダーに替わる時は、消えて見えないよう今まで通りその場で作る（読み込み画面が覆っている間 = asyncAll は、それも待たない） */
   ["program pending",
     "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;const u=i.uniforms;",
-    "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;if(!0===f.asyncPrograms&&void 0===i.currentProgram&&!h.isReady(Y.render.frame))return i.okaPend=h,i.__version=-1,null;i.okaPend=void 0;const u=i.uniforms;"],
+    "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;if(!0===f.asyncPrograms&&(void 0===i.currentProgram||!0===f.asyncAll)&&!h.isReady(Y.render.frame))return i.okaPend=h,i.__version=-1,null;i.okaPend=void 0;const u=i.uniforms;"],
   ["setProgram pending",
     "function It(t,e,n,i){!0!==e.isScene&&(e=k),J.resetTextureUnits();",
     "function It(t,e,n,i){if(!0===f.asyncPrograms){const t=Z.get(n).okaPend;if(void 0!==t&&!t.isReady(Y.render.frame))return f.asyncSkipped++,null}!0!==e.isScene&&(e=k),J.resetTextureUnits();"],
