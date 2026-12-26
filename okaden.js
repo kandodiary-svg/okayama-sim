@@ -41320,14 +41320,11 @@ const Walk=(()=>{
       const joint=g.userData.j;
       if(joint) joint.visible=true;
     }
-<<<<<<< HEAD
-    g.updateMatrixWorld(true); if(line.kind==="bus" && g.visible && Math.hypot(g.position.x-camera.position.x,g.position.z-camera.position.z)<150) VehMove.shadow(g.matrixWorld,2.49,10.5,0,line);
-=======
     /* v356: 部品（1 編成で数百個）の位置まで毎コマ 2 回ずつ計算していた（ここと、描く直前）。乗っている便と近くの便だけここで全部求め、
        ほかは車両ごとの位置だけにする。部品の位置は、描く直前にいつも通り求まる */
     if((W.car&&W.car.line===line)||Math.hypot(line.pose.x-camera.position.x,line.pose.z-camera.position.z)<(line.len||0)+80) g.updateMatrixWorld(true);
     else for(const c of line.cars) c.obj.updateWorldMatrix(true,false);
->>>>>>> 31a3854fd46a07248ac62af97d0cd69a2c411f1b
+    if(line.kind==="bus" && g.visible && Math.hypot(g.position.x-camera.position.x,g.position.z-camera.position.z)<150) VehMove.shadow(g.matrixWorld,2.49,10.5,0,line);   // v361: 車の下の影
     for(const c of line.cars){
       c.inv.copy(c.obj.matrixWorld).invert();
       const open=line.kind==="bus" ? line.doors : line.doors;
