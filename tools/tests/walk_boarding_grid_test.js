@@ -4,6 +4,7 @@ const src=fs.readFileSync('tools/app/app.js','utf8'),R=JSON.parse(fs.readFileSyn
 const ab=f=>{const b=zlib.inflateSync(Buffer.from(fs.readFileSync(f,'utf8').trim(),'base64'));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)};
 const gb=ab('data/geo_ground.txt'),db=ab('data/geo_drive.txt'),cut=(a,b)=>{let i=src.indexOf(a),j=src.indexOf(b,i);assert(i>=0&&j>i,[a,b]);return src.slice(i,j)};
 const ctx=vm.createContext({THREE,console,R,B,sc,sig,gb,db,location:{search:""}});
+vm.runInContext(fs.readFileSync('tools/app/bustt.js','utf8'),ctx);   // BusPlaza（駅前広場ののりば）
 vm.runInContext(`
 const PathPool={take:n=>new Float64Array(n)},S={scene:sc}, C={h:3},BridgeKit={B:[],hit:()=>false},Traffic={ready:false},FgStreet={ok:false},world={add(){}},buildSignalLamps=()=>{};
 let G;const bound=(x,a,b)=>Math.max(a,Math.min(b,x)); 
