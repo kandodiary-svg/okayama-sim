@@ -202,7 +202,7 @@ const BusStops = (() => {
   // 車体の中心の道のり（元の線の上）を、停留所の近くの点から
   const code=(pi,j)=>{ const c=J&&J.pat&&J.pat[pi]; return c&&c.length>j*3+2?c.slice(j*3,j*3+3):null; };
   function set(d){ J=d; L=(J.stops||[]).map((s,k)=>({k,id:s[0],name:s[1],op:s[2],x:s[3],z:s[4],y:s[5],b:s[6],wx:s[7],wz:s[8],pv:s[10]||null})); IDX=new Map(L.map(s=>[s.id,s])); G=new Map(); for(const s of L){ const q=Math.floor(s.x/64)+","+Math.floor(s.z/64); (G.get(q)||G.set(q,[]).get(q)).push(s); } }
-  function load(){ return loading||(loading=(async()=>{ for(let k=0;;k++){ try{ const r=await fetch("data/bus_stops.json"); if(!r.ok) throw new Error("bus_stops "+r.status); set(await r.json()); return true; }catch(e){ if(k>=2){ console.warn("bus stops",e); loading=null; return false; } await new Promise(q=>setTimeout(q,600*(k+1))); } } })()); }
+  function load(){ return loading||(loading=(async()=>{ for(let k=0;;k++){ try{ const r=await fetch("data/bus_stops.json",{cache:"no-cache"}); if(!r.ok) throw new Error("bus_stops "+r.status); set(await r.json()); return true; }catch(e){ if(k>=2){ console.warn("bus stops",e); loading=null; return false; } await new Promise(q=>setTimeout(q,600*(k+1))); } } })()); }
   function near(x,z,r){ const o=[]; if(!G) return o; const a=Math.floor((x-r)/64),b=Math.floor((x+r)/64),c=Math.floor((z-r)/64),e=Math.floor((z+r)/64); for(let i=a;i<=b;i++) for(let j=c;j<=e;j++) for(const s of G.get(i+","+j)||[]){ const d=hyp(s.x-x,s.z-z); if(d<=r) o.push({s,d}); } return o.sort((p,q)=>p.d-q.d); }
   /* v370: 物を置かない所。停まったバスの扉の前（中扉 u −2.2 〜 前扉 u 6.4）と、待つ所から扉までの通り道（車体の横 1.2〜3.1m）と、車体そのものの場所と、待つ所のまわり 0.5m。
      電柱・街灯・木・看板が扉の真ん前に立っていて、乗り降りする所をふさいでいた（岡大西門など）。r = 物の半径 */

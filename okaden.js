@@ -10752,7 +10752,7 @@ const BusStops = (() => {
   // 車体の中心の道のり（元の線の上）を、停留所の近くの点から
   const code=(pi,j)=>{ const c=J&&J.pat&&J.pat[pi]; return c&&c.length>j*3+2?c.slice(j*3,j*3+3):null; };
   function set(d){ J=d; L=(J.stops||[]).map((s,k)=>({k,id:s[0],name:s[1],op:s[2],x:s[3],z:s[4],y:s[5],b:s[6],wx:s[7],wz:s[8],pv:s[10]||null})); IDX=new Map(L.map(s=>[s.id,s])); G=new Map(); for(const s of L){ const q=Math.floor(s.x/64)+","+Math.floor(s.z/64); (G.get(q)||G.set(q,[]).get(q)).push(s); } }
-  function load(){ return loading||(loading=(async()=>{ for(let k=0;;k++){ try{ const r=await fetch("data/bus_stops.json"); if(!r.ok) throw new Error("bus_stops "+r.status); set(await r.json()); return true; }catch(e){ if(k>=2){ console.warn("bus stops",e); loading=null; return false; } await new Promise(q=>setTimeout(q,600*(k+1))); } } })()); }
+  function load(){ return loading||(loading=(async()=>{ for(let k=0;;k++){ try{ const r=await fetch("data/bus_stops.json",{cache:"no-cache"}); if(!r.ok) throw new Error("bus_stops "+r.status); set(await r.json()); return true; }catch(e){ if(k>=2){ console.warn("bus stops",e); loading=null; return false; } await new Promise(q=>setTimeout(q,600*(k+1))); } } })()); }
   function near(x,z,r){ const o=[]; if(!G) return o; const a=Math.floor((x-r)/64),b=Math.floor((x+r)/64),c=Math.floor((z-r)/64),e=Math.floor((z+r)/64); for(let i=a;i<=b;i++) for(let j=c;j<=e;j++) for(const s of G.get(i+","+j)||[]){ const d=hyp(s.x-x,s.z-z); if(d<=r) o.push({s,d}); } return o.sort((p,q)=>p.d-q.d); }
   /* v370: 物を置かない所。停まったバスの扉の前（中扉 u −2.2 〜 前扉 u 6.4）と、待つ所から扉までの通り道（車体の横 1.2〜3.1m）と、車体そのものの場所と、待つ所のまわり 0.5m。
      電柱・街灯・木・看板が扉の真ん前に立っていて、乗り降りする所をふさいでいた（岡大西門など）。r = 物の半径 */
@@ -26572,7 +26572,7 @@ const Traffic = (()=>{
   // 車 q が（前の車をたどって）c のために止まっているか
   // ぐるりと一周する待ち合い（A が B を、B が C を、C が A を待つ）では、譲って待っている車のうち番号のいちばん小さい 1 台だけが先に動く
   const waitsFor=(o)=>o.gsrc===2 ? (o.why===0 ? o.xq : o.why<3 ? o.who : null) : o.gsrc===4 ? o.blockedBy : null;
-  function stuckBehind(q,c){ let first=true; for(let i=0,o=q;i<16&&o&&o.type;i++,o=waitsFor(o)){ if(o===c) return first; if(o.v>0.3) return false; if(o.yF && o.yF.id===c.id && o.gsrc===2 && o.why===2 && simNow-o.yF.t<6.2) return true;   /* c を先に入れようと待っている車 */ if(o.gsrc===2 && o.id<c.id) first=false; } return false; }
+  function stuckBehind(q,c){ if(q.goT!==undefined && simNow-q.goT<1.5 && q.go && q.go.length && !q.hold) return false;   /* たった今「入る」と決めて動き出す車は、もう待っていない（前の刻みの待ちの印を見て、来ないと思わない） */ let first=true; for(let i=0,o=q;i<16&&o&&o.type;i++,o=waitsFor(o)){ if(o===c) return first; if(o.v>0.3) return false; if(o.yF && o.yF.id===c.id && o.gsrc===2 && o.why===2 && simNow-o.yF.t<6.2) return true;   /* c を先に入れようと待っている車 */ if(o.gsrc===2 && o.id<c.id) first=false; } return false; }
   /* 線 g の from m の所（0 = 停止線）で待っている（向かっている）車 c が、いま入ってよいか。d: そこまでの距離。to: 次に待てる所（無ければ通り抜け） */
   function mayEnter(c,g,d,from,to,t){
     const h=c.type.l/2, vm=Math.max(3,Math.min(g.v,g.next.length?segs[g.next[0]].v:g.v)/3.6), v=c.v, end=to||g.P.len, wT=c.jw||0; c.why=0;
@@ -26699,11 +26699,13 @@ const Traffic = (()=>{
   /* この先の最初の交差点で待つべきか。返り値: 待つ所までの距離（先頭から）。待たなくてよければ Infinity */
   // 車線の終わりのすぐ手前を、ほかの流れの線が横切る時、待つ場所はその手前（車線の終わりから何 m か）
   function backOff(a,l){ if(!a.xl) return 0; if(a.xz===undefined){ a.xz=[]; for(const o of a.xl){ const z=zoneOf(a,o,CW_); if(z && z.a1>=0) a.xz.push(z); } } let m=0; for(const z of a.xz) if(z.a1>a.P.len-l-0.8) m=Math.max(m,a.P.len-z.a0+0.4); return m; }
-  /* v367: 同じ車線へ集まる 2 本の線を、並んで走っている時: 残りの長い方（同じなら番号の大きい方）が、短い方の後ろに付く */
+  /* v367: 同じ車線へ集まる 2 本の線を、並んで走っている時: 合わさる所へ後に着く方（ほぼ同じなら残りの長い方、それも同じなら番号の大きい方）が、先に着く方の後ろに付く。もう合わさる所に入っている車が先 */
   function mergeGap(c,g){ let m=Infinity; const h=c.type.l/2, rc=g.P.len-c.s;
     for(const {o,z} of rivals(g)){ if(!z.merge) continue;
-      for(const q of onSeg.get(o.i)||[]){ if(q===c || !q.type || q.hold===o.i || q.v<0.3 && (q.stopT||0)>1 && stuckBehind(q,c)) continue; const rq=o.P.len-q.s; if(rq>rc || rq===rc && q.id>c.id) continue;
-        const far=z.a0-(c.s+h); if(far<-c.type.l) continue; const sep=rc-rq-(c.type.l+q.type.l)/2-0.8, G=Math.max(0,sep+(sep<0?Math.max(0,far):0)); if(G<m){ m=G; c.why=1; c.who=q; } } }
+      for(const q of onSeg.get(o.i)||[]){ if(q===c || !q.type || q.hold===o.i || q.v<0.3 && (q.stopT||0)>1 && stuckBehind(q,c)) continue; const rq=o.P.len-q.s, far=z.a0-(c.s+h), farQ=z.b0-(q.s+q.type.l/2);
+        const near=rq<rc || rq===rc && q.id<c.id; let first=near; if((far<0)!==(farQ<0)) first=farQ<0; else if(far>0){ const T=(l,x,e)=>tGo(e,x.v,Math.max(3,(l.next.length?Math.min(l.v,segs[l.next[0]].v):l.v)/3.6)), d=T(g,c,rc)-T(o,q,rq); if(Math.abs(d)>0.6) first=d>0; }
+        if(!first) continue; if(far<-c.type.l) continue; if(!near){ const G=Math.max(0,far-0.4); if(G<m){ m=G; c.why=1; c.who=q; } continue; }   // 相手の方が遠くにいても速い: 合わさる所の手前まで進んで、先に通す
+        const sep=rc-rq-(c.type.l+q.type.l)/2-0.8, G=Math.max(0,sep+(sep<0?Math.max(0,far):0)); if(G<m){ m=G; c.why=1; c.who=q; } } }
     return m; }
   /* 前の青で中に残った右折の車（今は赤）が、自分の線と交わる所で待っている間は、右折の待つ場所へは入らない（向きの違う右折待ちが真ん中に集まると、お互いの道をふさいで動けなくなる） */
   function midBusy(c,g,a,t,go){ if(!a.sig) return false; for(const {o} of rivals(g)){ const l=o.lane?null:segs[o.from]; if(!l || !l.sig || l.sig.g!==a.sig.g || l.i===a.i) continue; for(const q of onSeg.get(o.i)||[]) if(q!==c && q.hold===o.i && q.v<1.5 && lightOf(l.sig,t,o)===2 && !(go && q.why===2)) return true; } return false; }
