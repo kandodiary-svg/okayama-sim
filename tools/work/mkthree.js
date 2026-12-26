@@ -123,11 +123,11 @@ const PATCHES = [
 
 /* シェーダーを裏で作らせる順番待ち。同時に頼むのは max 個まで。x.okaQ: 1 = まだ頼んでいない、0 = 頼んだ、3 = 待っている間に捨てられた。
    add = 頼む、first = 今描くのに要るので先頭へ（もう頼んであれば真）、now = 待てない所から使う物をその場で頼む */
-const LINKQ = `function(gl,max){const q=[],o={max,q,run:[],n:0,tm:0,t:0,
+const LINKQ = `function(gl,max){const q=[],o={max,q,run:[],n:0,tm:0,t:0,ms:[],
 add(x){x.okaQ=1;q.push(x);o.n++;o.pump(!0);o.arm()},
-arm(){o.tm||!q.length||(o.tm=setTimeout(()=>{o.tm=0;o.pump(!0);o.arm()},8))},
-go(x){x.okaQ=0;gl.linkProgram(x)},
-pump(f){const t=performance.now();if(!q.length||!f&&t-o.t<4)return;o.t=t;let r=o.run.filter(x=>gl.isProgram(x)&&!gl.getProgramParameter(x,37297));while(r.length<o.max&&q.length){const x=q.shift();if(1!==x.okaQ)continue;o.go(x);r.push(x)}o.run=r},
+arm(){o.tm||!q.length&&!o.run.length||(o.tm=setTimeout(()=>{o.tm=0;o.pump(!0);o.arm()},8))},
+go(x){x.okaQ=0;x.okaT=performance.now();gl.linkProgram(x)},
+pump(f){const t=performance.now();if(!q.length&&!o.run.length||!f&&t-o.t<4)return;o.t=t;let r=o.run.filter(x=>gl.isProgram(x)&&!gl.getProgramParameter(x,37297)||(o.ms.push(Math.round(t-x.okaT)),!1));while(r.length<o.max&&q.length){const x=q.shift();if(1!==x.okaQ)continue;o.go(x);r.push(x)}o.run=r},
 first(x){const i=q.indexOf(x);i>0&&(q.splice(i,1),q.unshift(x));o.pump();return 1!==x.okaQ},
 now(x){const i=q.indexOf(x);i>=0&&q.splice(i,1);1===x.okaQ&&o.go(x)}};return o}`;
 
