@@ -11693,7 +11693,7 @@ window.__VOL = VOL;
    空の写し・外壁の焼き付けなど 1 回だけ描いて取っておく絵は、欠けると困るので今まで通り待つ。DRAW.miss = 最後に街を描いた時にまだ出来ていなかった数 */
 const DRAW = { async: PAGE === "play" && !/[?&]asyncsh=0/.test(location.search) && !!renderer.getContext().getExtension("KHR_parallel_shader_compile"), miss: 0, miss2: 0, n: 0, gate: false, cabShadow: false };
 /* shadow: 1 = 街、2 = 運転台。影の画像は画質の段の間隔（GFX.p.sh コマに 1 回）でだけ描き直す（街と運転台は別のコマに）。間のコマは前の影をそのまま使う */
-let shTurn = 0, shSun = 0;
+let shTurn = 0, shSun = 0, shAt = 0, shMs = 16, shSlow = false;
 /* v356: 画面に入っていても、見えない物は描かない（FarCull）。
    ・小さすぎる物: 画面で差し渡し 2.5 画素に満たない物（1km 先の看板・柵の箱など）。光る物と明かりは、小さくても夜に点で見えるので残す
    ・霧の向こう: 奥行きが霧の終わり（FOG_BASE.far）を越えて、全部が霧の 1 色になる物。地面・水・遠景の地形は、空との境目を作るので残す（okaFog の印を付けた、線路・橋・街路の物だけ）
@@ -11711,7 +11711,8 @@ const FarCull = (() => {
 })();
 window.__FarCull = FarCull;
 function drawScene(sc, cam, shadow){
-  const SM = renderer.shadowMap, every = GFX.p.sh; let held = false;
+  if(shadow === 1){ const t = performance.now(), d = t - shAt; shAt = t; if(d < 400) shMs += (d - shMs) * 0.05; if(shSlow ? shMs < 26 : shMs > 34) shSlow = !shSlow; }
+  const SM = renderer.shadowMap, every = GFX.p.sh === 1 && shSlow ? 2 : GFX.p.sh; let held = false;   // v356: 画質「最高」でも、1 秒 30 コマに届かない間は、影は「高」と同じ 2 コマに 1 回だけ描き直す（影だけで描く命令の 4 分の 1 を占めていた）
   if(shadow === 1) shTurn++;
   if(shadow && every > 1 && SM.enabled && SM.autoUpdate){ const due = (shTurn + (shadow === 2 ? 1 : 0)) % every === 0 || (shadow === 1 && (!sun.shadow.map || sun.position.distanceToSquared(SH_AT) > 900));
     if(due || (shadow === 2 ? DRAW.cabShadow : true)){ SM.autoUpdate = false; SM.needsUpdate = due; held = true; if(due){ if(shadow === 1) SH_AT.copy(sun.position); else DRAW.cabShadow = true; } } }
