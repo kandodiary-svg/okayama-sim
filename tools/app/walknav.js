@@ -629,7 +629,9 @@ const WalkNav = (() => {
   // 案内と違う便に乗った: その便に乗ったままの行き方を探す（見つからなければ、降りてもらう）
   function otherRide(dt, t){ const g = G1; g.wrongT = (g.wrongT || 0) + dt; if(g.wrongT > 3 && !g.wrong){ g.wrong = true; replan(t); say(t); } }
   // 車道に立っているか
-  const onRoad = (m) => Car.pedestrianSurface(m.x, m.z) === 1 && staFloor(m.x, m.z, m.y) === null;
+  // v355: 歩道の無い所では、標柱のそば（停まるバスの左の外側）も車道の升になる。そこは待ってよい所
+  const byPole = (m) => BusStops.near(m.x, m.z, 9).some(({ s }) => { const [cx, cz, hx, hz] = s.b[0], u = (m.x - cx) * hx + (m.z - cz) * hz, o = (m.x - cx) * hz - (m.z - cz) * hx; return u > -8 && u < 9 && o > 1.4 && o < 5; });
+  const onRoad = (m) => Car.pedestrianSurface(m.x, m.z) === 1 && staFloor(m.x, m.z, m.y) === null && !byPole(m);
   // のりばのホームの上にいるか（長いホームでは、のりばの点から 200m 離れることもある）
   let spT = 0, spK = "", spV = false;
   function onSamePlat(m, r, i){ const T = r.T, sp = i === r.i ? r.from : r.to; if(sp.kind !== "jr" && sp.kind !== "hs" || !onFloor(m.x, m.z, m.y) || Math.abs(m.y - sp.y) > 1) return false; const c = T.calls[i]; if(!T.tl || !c) return hyp(m.x - sp.x, m.z - sp.z) < 260;
