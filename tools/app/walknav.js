@@ -460,7 +460,8 @@ const WalkNav = (() => {
     C.sort((a, b) => a[0] - b[0]); let far = null; for(const [, e] of C.slice(0, 16)){ const g = yield* edgeSteps(e); if(!g.ok) continue; const q = nearOn(g, x, z); if(!q) continue; const o = [{ e, s:q.s, cost:q.d / V_WALK, pts:[[q.x, q.y, q.z]], gap:q.d }]; if(!Number.isFinite(y) || Math.abs(q.y - y) < 2.5) return o; far = far || o; } return far || []; }   // 上や下を通る道より、同じ高さの道を先に
   // 着く所の「点 → 歩道」。同じ場所は一度だけ計算する。時間のかかる所（駅のまわりなど）は、前もって計算した道すじ DATA.dp を確かめて使う
   const DS = new Map(), dpKey = (t) => Math.round(t.x * 10) + "," + Math.round(t.z * 10);
-  function* destSnaps(t){ const k = dpKey(t) + "," + (Number.isFinite(t.y) ? Math.round(t.y) : ""), c = DS.get(k), ok = (L) => L.filter(s => s.v !== undefined || !G.ban[s.e]); let L = c && c.G === G ? ok(c.L) : []; if(L.length) return L; const pre = DATA.dp && DATA.dp[dpKey(t)]; if(pre){ L = ok(yield* adoptSteps(pre.p)); if(L.length && L.length < pre.p.length && L[0].cost > lenOf(pre.p[0]) / V_WALK + 0.5) L = [];   // いちばん近い道すじが使えない時は、その場で計算し直す
+  function* destSnaps(t){ const k = dpKey(t) + "," + (Number.isFinite(t.y) ? Math.round(t.y) : ""), c = DS.get(k), ok = (L) => { const r = L.filter(s => s.v !== undefined || !G.ban[s.e]); if(L.u) r.u = L.u; return r; };   // u = 地下の中の場所の印
+     let L = c && c.G === G ? ok(c.L) : []; if(L.length) return L; const pre = DATA.dp && DATA.dp[dpKey(t)]; if(pre){ L = ok(yield* adoptSteps(pre.p)); if(L.length && L.length < pre.p.length && L[0].cost > lenOf(pre.p[0]) / V_WALK + 0.5) L = [];   // いちばん近い道すじが使えない時は、その場で計算し直す
     if(pre.g) for(const s of L) s.gap = pre.g; } if(!L.length) L = yield* destSteps(t); if(L.length){ if(DS.size > 60) DS.clear(); DS.set(k, { G, L }); } return L; }
   function* destSteps(t){ if(t.station && G.gate && G.gate.has(t.station)) return G.gate.get(t.station).map(v => ({ v, cost:0, pts:[G.node.get(v)] })); if(Number.isFinite(t.y) && staFloor(t.x, t.z, t.y) !== null){ const L = yield* originSnaps(t); if(L.length) return L; } const wy = Number.isFinite(t.y) ? t.y : deck(t.x, t.z), L = wetAt(t.x, t.z, wy) ? [] : yield* snapSteps(t.x, t.z, t.y); return L.length ? L : yield* closerSteps(yield* gapSnaps(t.x, t.z), t); }
   // 目的地まで歩いて入れない時（石垣の上・池の中など）: いちばん近い道から、歩けるいちばん近い所まで足す
@@ -755,7 +756,7 @@ const WalkNav = (() => {
       M.count = n; M.instanceMatrix.needsUpdate = true;
       const nx = g.legs[g.i + 1], e = p.pts[p.pts.length - 1]; if(nx && nx.kind === "ride") label((rideStand(nx.r) ? rideStand(nx.r) + "番 " : "") + nx.r.from.name, KN[nx.r.T.kind] + " " + hhmm(nx.r.dep) + " 発", KC[nx.r.T.kind]); else label(g.dest.n, "目的地", "#ff3d8b"); tag.visible = true; place(e[0], e[1], e[2]); }
     const groundY = (c) => { const y = N().deck(c[0], c[2], c[1]); return Number.isFinite(y) && Math.abs(y - c[1]) < 0.65 ? y : c[1]; };
-    function place(x, y, z){ const d = Math.max(3, camera.position.distanceTo(_p.set(x, y, z))), k = bound(d * 0.16, 1.5, 34); tag.scale.set(k, k / 2, 1); tag.position.set(x, y + 2.3 + k * 0.2, z); }
+    function place(x, y, z){ const d = Math.max(3, camera.position.distanceTo(_p.set(x, y, z))), u = typeof Chika !== "undefined" && Chika.below(x, z, y) ? Chika.ceil(x, z, y) : null, k = bound(d * 0.16, 1.5, u ? 3.2 : 34); tag.scale.set(k, k / 2, 1); tag.position.set(x, u ? Math.min(y + 2.3 + k * 0.2, u - 0.08 - k / 4) : y + 2.3 + k * 0.2, z); }
     return { tick, dirty(){ dirty = true; }, hide(){ if(M){ M.visible = false; tag.visible = false; } }, get mesh(){ return M; }, pose, GAP }; })();
 
   /* ================= 地図（ゲームの街の升目から描く、独自の色） ================= */

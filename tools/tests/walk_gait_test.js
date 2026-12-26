@@ -22,7 +22,7 @@ function harness(reduced=false,saved=null){
   const IN={x:0,z:0,yaw:0,pitch:0,phase:0,gait:WalkGait.create(),keys:new Set(),press:new Map()};
   const W={x:0,y:0,z:0,yaw:0,pitch:0,vx:0,vz:0,feet:0,speed:0,camY:NaN,car:null,seat:null,view:"fp",turnV:0,dist:3.4,gait:WalkGait.create()};
   const camera=new THREE.PerspectiveCamera(68,1,.12,100), pad={on:false}, Pad={WALK:pad};
-  const Station={update(){},belt:()=>null,stairAt:()=>false,ceil:()=>null}, Car={hAt:()=>0}, Chika={cam:()=>null,below:()=>false,inCab:()=>false};   // Chika: 駅前の地下。この試験は地上だけ
+  const Station={update(){},belt:()=>null,stairAt:()=>false,ceil:()=>null}, Car={hAt:()=>0}, Chika={cam:()=>null,roof:()=>null,below:()=>false,inCab:()=>false};   // Chika: 駅前の地下。この試験は地上だけ
   const bound=(v,a,b)=>Math.max(a,Math.min(b,v)),has=k=>keys.has(k),accPiece=()=>null;
   function moveStep(dx,dz){if(blocked)return 0; W.x+=dx; W.z+=dz; return Math.hypot(dx,dz);}
   function standUp(){W.seat=null}
