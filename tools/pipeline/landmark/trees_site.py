@@ -3,7 +3,7 @@
    写真は場所と大きさを読むだけで、絵としては使わない。1 本 = trees_rt.py と同じ並び。樹種 99 = イチョウ（岡大の並木）"""
 import sys, json, os; from city import *; from PIL import ImageDraw
 s = SC['drive']; _n = s['nx'] * s['nz']; _f = open(R + 'geo_drive.txt', 'rb').read(); K = np.frombuffer(zlib.decompress(base64.b64decode(_f)), np.uint8)[2 * _n:3 * _n].reshape(s['nz'], s['nx'])   # 走行格子の種類（1 車道・9 建物）
-HOLES = [q for t in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json'))) for q in t['kill']] + [[[-226,-1420],[-215,-1500],[-175,-1530],[-132,-1500],[-150,-1420],[-190,-1404]]]   # 新しい建物の中と池（木を置かない）
+HOLES = [q for t in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json'))) for q in t['kill']] + [[[-516,-1708],[-492,-1708],[-492,-1672],[-516,-1672]],[[-226,-1420],[-215,-1500],[-175,-1530],[-132,-1500],[-150,-1420],[-190,-1404]]]   # 新しい建物の中と池（木を置かない）
 AREAS = {   # 名前: [外形, 間隔 m, 最大の本数]
   'sogo': [[[-622,-1788],[96,-1788],[116,-1560],[124,-1300],[60,-1290],[-60,-1225],[-130,-1160],[-325,-1160],[-325,-1308],[-622,-1308]], 9.0, 950],
   'okaS': [[[-480,-2436],[330,-2436],[330,-2178],[-4,-2178],[-4,-2090],[-480,-2090]], 8.0, 420],
