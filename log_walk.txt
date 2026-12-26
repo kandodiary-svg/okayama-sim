@@ -1,0 +1,15 @@
+79.3 [log] play launch 32573 ms
+79.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+79.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+79.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+79.8 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+79.8 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+80.6 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+82.9 [log] JW ready 16 patterns 291 spots
+89.7 ready
+90.8 - 1 
+150.8 - 1 
+178.0 wbus_a ["中鉄バス 国立病院線",null,782,549,2.013475000000028,0,0,[[0,0],[0,0],[0,0],[0,0]]] {"calls":1120,"tris":5099762}
+214.3 wbus_b ["中鉄バス 国立病院線",null,782,549,7.063048496877627,0,0,[[0,0],[0,0],[0,0],[0,0]]] 
+234.6 wbus_top ["中鉄バス 国立病院線",null,782,549,4.024915437163486,0,0,[[0,0],[0,0],[0,0],[0,0]]] 
+296.4 wbus_side ["中鉄バス 国立病院線",null,782,549,6.0572339580885455,0,0,[[0,0],[0,0],[0,0],[0,0]]] 
