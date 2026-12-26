@@ -3,15 +3,15 @@
    写真は場所と大きさを読むだけで、絵としては使わない。1 本 = trees_rt.py と同じ並び。樹種 99 = イチョウ（岡大の並木）"""
 import sys, json, os; from city import *; from PIL import ImageDraw
 s = SC['drive']; _n = s['nx'] * s['nz']; _f = open(R + 'geo_drive.txt', 'rb').read(); K = np.frombuffer(zlib.decompress(base64.b64decode(_f)), np.uint8)[2 * _n:3 * _n].reshape(s['nz'], s['nx'])   # 走行格子の種類（1 車道・9 建物）
-HOLES = [[[-226,-1420],[-215,-1500],[-175,-1530],[-132,-1500],[-150,-1420],[-190,-1404]]]   # 池など（木を置かない）
+HOLES = [q for t in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json'))) for q in t['kill']] + [[[-226,-1420],[-215,-1500],[-175,-1530],[-132,-1500],[-150,-1420],[-190,-1404]]]   # 新しい建物の中と池（木を置かない）
 AREAS = {   # 名前: [外形, 間隔 m, 最大の本数]
   'sogo': [[[-622,-1788],[96,-1788],[116,-1560],[124,-1300],[60,-1290],[-60,-1225],[-130,-1160],[-325,-1160],[-325,-1308],[-622,-1308]], 9.0, 950],
   'okaS': [[[-480,-2436],[330,-2436],[330,-2178],[-4,-2178],[-4,-2090],[-480,-2090]], 8.0, 420],
   'okaN': [[[-240,-2790],[620,-2790],[620,-2448],[-240,-2448]], 8.0, 420],
   'hos':  [[[-140,1440],[330,1440],[330,1900],[-140,1900]], 7.5, 260],
   'jrc':  [[[150,3230],[420,3230],[420,3480],[150,3480]], 7.5, 120],
-  'shu':  [[[1330,-1500],[1660,-1500],[1660,-1180],[1330,-1180]], 7.5, 140],
-  'kencho': [[[1095,320],[1400,320],[1400,620],[1095,620]], 8.0, 160],
+  'shu':  [[[1330,-1345],[1560,-1345],[1660,-1335],[1660,-1180],[1330,-1180]], 7.5, 140],
+  'kencho': [[[1305,330],[1420,330],[1420,485],[1340,532],[1305,532]], 8.0, 160],
   'nd':   [[[-430,-880],[-190,-880],[-190,-680],[-430,-680]], 7.5, 80],
 }
 ARG = sys.argv; png = ARG[ARG.index('--png') + 1] if '--png' in ARG else None
@@ -32,11 +32,13 @@ for name, (poly, gap, cap) in AREAS.items():
     gray = lum; sd = np.sqrt(np.maximum(0, boxf(gray * gray, 3) - boxf(gray, 3) ** 2))
     M = ((g > r * 1.04) & (g > b * 1.10) & (lum < 92) & (sd > 5)) | ((r > b * 1.32) & (g > b * 1.18) & (lum < 112) & (sd > 13))   # 夏の緑 / 冬に撮った所のくすんだ緑
     M &= inpoly(poly, X, Z)
-    for q in HOLES: M &= ~inpoly(q, X, Z)
+    ho = np.zeros((H, W), bool)
+    for q in HOLES: ho |= inpoly(q, X, Z)
+    M &= ~ho
     road = np.zeros((H, W), bool); ii = ((X - s["x0"]) // s["step"]).astype(int); jj = ((Z - s["z0"]) // s["step"]).astype(int); ok = (ii >= 0) & (jj >= 0) & (ii < s["nx"]) & (jj < s["nz"]); road[ok] = np.isin(K[jj[ok], ii[ok]], (1, 9)); near = road
     F = {rr: boxf(M, int(rr * S * 0.8)) for rr in (1.6, 2.4, 3.2, 4.2, 5.2)}; rad = np.zeros((H, W), np.float32)
     for rr, f in F.items(): rad[(f > 0.80)] = rr
-    rad[near | ~inpoly(poly, X, Z)] = 0; sm = F[2.4] + rad; yy, xx = np.nonzero(rad > 0); o = np.argsort(-sm[yy, xx], kind='stable'); used = np.zeros((H, W), bool); out = []
+    rad[near | ho | ~inpoly(poly, X, Z)] = 0; sm = F[2.4] + rad; yy, xx = np.nonzero(rad > 0); o = np.argsort(-sm[yy, xx], kind='stable'); used = np.zeros((H, W), bool); out = []
     for i in o:
         y, x = yy[i], xx[i]
         if used[y, x]: continue

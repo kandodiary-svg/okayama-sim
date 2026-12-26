@@ -126,10 +126,18 @@ const LmKit = (() => {
       blob(x, y + h * 0.66, z, r * 0.86, h * 0.33, g); for(let i = 0; i < cl; i++){ const a = i / cl * 6.283 + hs(9), d = r * (0.42 + 0.2 * hs(i)), k = 0.52 + 0.14 * hs(i + 5); blob(x + Math.cos(a) * d, y + h * (0.5 + 0.28 * hs(i + 2)), z + Math.sin(a) * d, r * k, h * 0.2, sh(g, 0.9 + 0.25 * hs(i + 7))); } }
     // 地面の高さ（建物の足元から見て）。まだ地面の表が無い時は 0
     const gy = (x, z) => { const a = ((H && H.yaw) || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), h = typeof Car === "undefined" ? NaN : Car.hAt(H.x + x * c + z * s, H.z - x * s + z * c, H.y); return h === h && Math.abs(h - H.y) < 3 ? h - H.y : 0; };
+    /* ---- 敷地の地面（道・広場・競技場）。もとの地面に沿わせて、少し上に敷く ---- */
+    const gp = (x, z, e) => [x, gy(x, z) + e, z];
+    // 道: 折れ線 L、幅 w
+    function path(L, w, cl, o){ o = o || {}; const e = o.e || 0.06, Q = [], st = o.st || 3; for(let i = 0; i + 1 < L.length; i++){ const a = L[i], b = L[i + 1], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / st)); for(let k = i ? 1 : 0; k <= n; k++) Q.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+      let p = null; Q.forEach((q, i) => { const a = Q[Math.max(0, i - 2)], b = Q[Math.min(Q.length - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * w / 2, nz = (b[0] - a[0]) / l * w / 2, r = [gp(q[0] + nx, q[1] + nz, e), gp(q[0], q[1], e), gp(q[0] - nx, q[1] - nz, e)]; if(p){ quad(p[0], r[0], r[1], p[1], cl, o); quad(p[1], r[1], r[2], p[2], cl, o); } p = r; }); }
+    // 面: 多角形を cell m の升に切って、地面に沿わせる
+    function area2(P, cl, o){ o = o || {}; const e = o.e || 0.04, c = o.cell || 6, X = P.map(p => p[0]), Z = P.map(p => p[1]); const cut = (Q, ax, v, sg) => { const R = []; for(let i = 0; i < Q.length; i++){ const a = Q[i], b = Q[(i + 1) % Q.length], da = (a[ax] - v) * sg, db = (b[ax] - v) * sg; if(da >= 0) R.push(a); if(da * db < 0){ const t = da / (da - db); R.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } return R; };
+      for(let x = Math.floor(Math.min(...X) / c) * c; x < Math.max(...X); x += c){ const S1 = cut(cut(P, 0, x, 1), 0, x + c, -1); if(S1.length < 3) continue; for(let z = Math.floor(Math.min(...Z) / c) * c; z < Math.max(...Z); z += c){ const Q = cut(cut(S1, 1, z, 1), 1, z + c, -1); if(Q.length >= 3 && Math.abs(area(Q)) > 0.01) flat(Q, (a, b) => gy(a, b) + e, cl, o); } } }
     // 停まっている車（走っている車と同じ形。近く用だけ）。a = 向き（度）
     const CT = ["sedan", "kei", "kei2", "minivan", "kei", "suv", "van"], CC = ["#e8eaec", "#e9e7e1", "#c9ccd0", "#26272a", "#6b6f75", "#8a1d1d", "#1f3f78", "#dfd6c0", "#9fb7c9"];
     function car(x, z, a){ if(!near) return; const h = q => { const v = Math.sin(x * 12.7 + z * 31.1 + q * 17.3) * 43758.5; return v - Math.floor(v); }; (B.cars = B.cars || []).push({ x, z, y: gy(x, z), a: a * Math.PI / 180 + (h(1) - 0.5) * 0.05, t: CT[Math.floor(h(2) * CT.length)], c: CC[Math.floor(h(3) * CC.length)] }); }
-    return { near, far: !near, H, gy, car, lathe, quad, tri, box, cyl, beam, flat, slab, wall, prism, rect, gable, vault, plant, sign, put, inset, arc, orient, tree, sh, col, B };
+    return { near, far: !near, H, gy, car, path, lay: area2, lathe, quad, tri, box, cyl, beam, flat, slab, wall, prism, rect, gable, vault, plant, sign, put, inset, arc, orient, tree, sh, col, B };
   }
   /* ---- 材質（全部の建物で 1 つ） ---- */
   function material(){
@@ -171,6 +179,7 @@ const LmKit = (() => {
         else if(kd > 12.5 && kd < 13.5) bc *= (0.72 + 0.56 * vn(vSW.xz * 5.0 + vSW.y * 4.0)) * (0.85 + 0.3 * vn(vSW.xz * 0.7 + vSW.y));
         else if(kd > 13.5 && kd < 14.5){ vec2 hd = normalize(abs(wn.x) + abs(wn.z) > 0.02 ? vec2(-wn.z, wn.x) : vec2(1.0, 0.0)); float x = dot(vSW.xz, hd) / 0.45; bc *= (1.0 + (a - 0.5) * 0.06) * (1.0 - jl(x, 0.09) * 0.32 + jl(x + 0.12, 0.08) * 0.14); }
         else if(kd > 14.5 && kd < 15.5){ vec2 hd = normalize(abs(wn.x) + abs(wn.z) > 0.02 ? vec2(-wn.z, wn.x) : vec2(1.0, 0.0)); float x = dot(vSW.xz, hd) / 0.27, y = vSW.y / max(length(wn.xz), 0.1) / 0.24, w = fwidth(x); bc *= mix(0.62 + 0.62 * sqrt(max(0.0, 1.0 - pow(abs(fract(x) - 0.5) * 2.0, 2.0))), 1.0, smoothstep(0.3, 0.8, w)) * (1.0 - jl(y, 0.16) * 0.28); }
+        else if(kd > 17.5 && kd < 18.5) bc *= (0.88 + 0.24 * vn(vSW.xz * 0.33)) * (1.0 + (vn(vSW.xz * 2.3) - 0.5) * 0.10) * (1.0 + (h21(floor(vSW.xz * 45.0)) - 0.5) * 0.20 * nr);   // アスファルト
         else if(kd > 18.5 && kd < 19.5){ vec3 q = vSW * 5.5; float f = fract(sin(dot(floor(q), vec3(12.9, 78.2, 37.7))) * 43758.5), e = fract(sin(dot(floor(q * 0.37 + 3.1), vec3(39.3, 11.1, 83.1))) * 24634.6), v = vn(vec2(vSW.x + vSW.z * 0.7, vSW.y - vSW.z * 0.6) * 3.2); if(nr > 0.02 && f * 0.55 + v * 0.75 < 0.40 * nr) discard; bc *= 0.68 + 0.36 * f * nr + 0.18 * (1.0 - nr) + 0.42 * e * v; }
         else if(kd > 15.5 && kd < 16.5){ float x = hv / 0.15; bc *= (0.90 + 0.2 * vn(vec2(al * 0.6, hv * 14.0))) * (1.0 - jl(x, 0.07) * 0.35) * (1.0 + (h21(vec2(floor(x), 3.0)) - 0.5) * 0.12); }
         if(upr && kd != 9.0 && kd != 10.0){ float st = vn(vec2(al * 1.7, hv * 0.10)); bc *= 1.0 - 0.07 * smoothstep(0.55, 0.95, st); } }   // 雨だれ
@@ -207,7 +216,7 @@ const LmKit = (() => {
       sh.vertexShader = "varying vec3 vMO;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vMO = modelMatrix[3].xyz;");
       sh.fragmentShader = "varying vec3 vMO;\n#define seedOf() mod(floor(vMO.xz), 97.0)\n#define baseY() vMO.y\n" + sh.fragmentShader;
     };
-    m.customProgramCacheKey = () => "lmk5"; m.extensions = { derivatives: true };
+    m.customProgramCacheKey = () => "lmk6"; m.extensions = { derivatives: true };
     m.defaultAttributeValues = Object.assign({}, m.defaultAttributeValues); m.name = "lmk"; mat = m; return m;
   }
   /* ---- 看板の絵 ---- */
