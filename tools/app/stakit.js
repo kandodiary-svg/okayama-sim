@@ -178,6 +178,22 @@ const StaKit = (() => {
   /* v312: 空の見える割合を後で求める仕組み。deferSky(fn) の中で作った Kit の分を SKY_JOBS に積み、skyStep(ms) で ms ずつ求める。全部終わったら true */
   let SKY_DEFER = false; const SKY_JOBS = [];
   function deferSky(fn){ SKY_DEFER = true; try { return fn(); } finally { SKY_DEFER = false; } }
+  /* v356: 岡山駅の陰りの値を先に計算したファイル（data/station_sky.bin。tools/work/prep/run.sh で作る）。
+     形（頂点の位置・向き）と屋根の並びから作った印が同じ時だけ使う。形が変わって印が合わない時は、今まで通りここで計算する。値は 255 段に丸めてある。印が合わない分だけ、下の裏側（Worker）か skyStep で求める */
+  let SKY_BAKE = null; const SKY_LOG = { hit: 0, miss: 0, dump: null };
+  function skyKey(j){ let a = 0x811c9dc5 | 0, b = 0x1b873593 | 0; const mix = (u) => { for(let i = 0; i < u.length; i++){ a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b ^ u[i], 0x5bd1e995); a ^= a >>> 15; b = (b << 13) | (b >>> 19); } };
+    const w = (f) => new Uint32Array(f.buffer, f.byteOffset, f.length), R = []; for(const r of j.K.roofs) R.push(r.x0, r.x1, r.z0, r.z1, r.y, ...(r.inv ? r.inv.elements : [0]));
+    if(!SKY_LOG.src){ const s = SkyCore.toString(); SKY_LOG.src = Uint32Array.from(s, (_, i) => s.charCodeAt(i)); } mix(SKY_LOG.src);   // 計算の式を変えた時も、古い値を使わない
+    mix(w(Float32Array.from(R))); mix(w(j.P)); mix(w(j.N)); return (a >>> 0).toString(36) + "-" + (b >>> 0).toString(36) + "-" + j.n + "-" + (j.sq || 0); }
+  // buf: [見出しの長さ(4)] [見出し JSON: {印: 始まりの位置}] [値 0〜255 …]
+  function skyBake(buf){ const n = new DataView(buf).getUint32(0, true), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); SKY_BAKE = { ix, v: new Uint8Array(buf, 4 + n) }; }
+  /* 積んだ仕事を、先に計算した値で済ませる（済んだ分は SKY_JOBS から外す）。合わない分は裏側へ送る */
+  function skyTake(ms){ if(!(SKY_BAKE || SKY_LOG.dump)) return true; const t0 = performance.now();
+    for(let q = 0; q < SKY_JOBS.length; q++){ const j = SKY_JOBS[q]; if(j.key || j.away || j.i) continue; if(performance.now() - t0 > ms) return false;
+      j.key = skyKey(j); const o = SKY_BAKE && !SKY_LOG.dump ? SKY_BAKE.ix[j.key] : undefined;
+      if(o !== undefined && o + j.n <= SKY_BAKE.v.length){ const v = SKY_BAKE.v, SK = j.SK; for(let i = 0; i < j.n; i++) SK[i] = v[o + i] / 255; SKY_LOG.hit++; const a = j.g && j.g.getAttribute("aSky"); if(a) a.needsUpdate = true; SKY_JOBS.splice(q--, 1); }
+      else { SKY_LOG.miss++; if(!SKY_LOG.dump) swSend(j); } }
+    return true; }
   /* v350: 積んだ仕事を裏側（Worker、1〜3 個）で求める。屋根の数が後で変わった・裏側が使えない・失敗した時は、今まで通り skyStep が求める */
   const SW = { on: !/[?&]skyworker=0/.test(location.search) && typeof Worker === "function" && (navigator.hardwareConcurrency || 1) >= 4, list: [], next: 0, id: 0, wait: new Map(), url: null, n: 0 };
   function swStop(bad){ if(bad){ SW.on = false; for(const j of SKY_JOBS) if(j.left) j.left = 0; } for(const w of SW.list) w.terminate(); SW.list = []; SW.wait.clear(); if(SW.url){ URL.revokeObjectURL(SW.url); SW.url = null; } }
@@ -195,6 +211,7 @@ const StaKit = (() => {
     } catch(e){ console.warn("sky worker", e); swStop(true); } }
   const skyAway = () => SW.on && SKY_JOBS.length > 0 && SKY_JOBS.every(j => j.away);
   function skyStep(ms){ const t0 = performance.now();
+    if(!skyTake(ms)) return false;
     while(SKY_JOBS.length){ const j = SKY_JOBS[0];
       if(SW.on && j.away && j.K.roofs.length === j.rn){ if(j.left) return false; const a = j.g && j.g.getAttribute("aSky"); if(a) a.needsUpdate = true; SKY_JOBS.shift(); continue; }
       if(j.away){ j.away = false; j.i = 0; }   // 裏側の分は使わない
@@ -203,7 +220,7 @@ const StaKit = (() => {
         const i = j.i, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], ny = N[i * 3 + 1];
         if(sc){ const key = Math.round(x / sq) + "," + Math.round(z / sq) + "," + Math.round(y * 2) + (ny > 0.5 ? "u" : "s"); let v = sc.get(key); if(v === undefined){ v = K.skyAt(x, y, z, ny); sc.set(key, v); } SK[i] = v; }
         else SK[i] = K.skyAt(x, y, z, ny); }
-      const a = j.g && j.g.getAttribute("aSky"); if(a) a.needsUpdate = true; SKY_JOBS.shift(); }
+      const a = j.g && j.g.getAttribute("aSky"); if(a) a.needsUpdate = true; if(SKY_LOG.dump) SKY_LOG.dump(j); SKY_JOBS.shift(); if(performance.now() - t0 > ms && SKY_JOBS.length) return false; }
     if(SW.list.length) swStop(false);
     return true; }
   function Kit(){
@@ -257,7 +274,7 @@ const StaKit = (() => {
             ED[i] = opt.edge ? opt.edge(x, y, z) : 0; }
           const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(UV, 2));
           g.setAttribute("aSky", new THREE.BufferAttribute(SK, 1)); g.setAttribute("aEdge", new THREE.BufferAttribute(ED, 1));
-          if(job){ job.g = g; SKY_JOBS.push(job); swSend(job); }
+          if(job){ job.g = g; SKY_JOBS.push(job); if(!SKY_BAKE) swSend(job); }
           if(mat.normalMap) try { g.computeTangents && 0; } catch(e){}
           const me = new THREE.Mesh(g, mat); me.name = opt.name || "stakit"; me.receiveShadow = opt.recv !== false; me.castShadow = opt.cast !== false && !mat.userData.noCast && !mat.transparent && mat.userData.finish !== "label" && !(mat.emissive && mat.emissive.getHex() && mat.emissiveIntensity > 0.3);
           if(mat.transparent) me.renderOrder = 2;
@@ -641,18 +658,20 @@ const StaKit = (() => {
   function trkInit(){
     const J = window.__JR, scene = window.__scene; if(!J || !J.ready || !scene) return; const lines = J.lines || []; if(!lines.length){ if(++TRK.tries > 40) TRK.init = true; return; }
     TRK.init = true; if(lite() || /[?&]trackkit=0/.test(location.search)) return;
-    const S = TRK.S, tiles = new Map();
+    const DI = typeof dataIn === "function" ? dataIn : null;   // v356: このファイルからは見えない（いつも null）。以前は区間ごとに例外を投げて捕まえていて、それだけで1秒かかっていた
+    const S = TRK.S, tiles = new Map(), put = (k, L, i) => { let t = tiles.get(k); if(!t) tiles.set(k, t = []); t.push([L, i]); };
     for(const L of lines){ if(!L.p || L.n < 2) continue;
       if(!L.s){ L.s = new Float64Array(L.n); for(let i = 1; i < L.n; i++) L.s[i] = L.s[i - 1] + Math.hypot(L.p[3 * i] - L.p[3 * i - 3], L.p[3 * i + 2] - L.p[3 * i - 1]); }
       for(let i = 0; i < L.n - 1; i++){
         const ax = L.p[3 * i], az = L.p[3 * i + 2], bx = L.p[3 * i + 3], bz = L.p[3 * i + 5];
-        let inD = true; try { inD = dataIn(ax, az, 2) && dataIn(bx, bz, 2); } catch(e){} if(!inD) continue;
+        if(DI && !(DI(ax, az, 2) && DI(bx, bz, 2))) continue;
         if(L.xg && (L.xg[i] || L.xg[i + 1])) continue;
         if(L.tun && L.tun[i] && L.tun[i + 1] && L.hs) continue;
         if(L.stn && L.stn[i] && L.stn[i + 1]) continue;
-        const ks = new Set(); for(const [x, z] of [[ax, az], [bx, bz]]) ks.add(Math.floor(x / S) + "," + Math.floor(z / S));
-        for(const key of ks){ let t = tiles.get(key); if(!t){ t = []; tiles.set(key, t); } t.push([L, i]); } } }
-    for(const [key, segs] of tiles){ const [tx, tz] = key.split(",").map(Number), rect = [tx * S, tz * S, tx * S + S, tz * S + S];
+        // v356: 升の番号は数で持つ（線路の点 14 万か所ごとに文字列と Set を作っていて、始める前に約 1 秒かかっていた）。入れる順番は同じ
+        const k0 = (Math.floor(ax / S) + 32768) * 65536 + Math.floor(az / S) + 32768, k1 = (Math.floor(bx / S) + 32768) * 65536 + Math.floor(bz / S) + 32768;
+        put(k0, L, i); if(k1 !== k0) put(k1, L, i); } }
+    for(const [key, segs] of tiles){ const tx = Math.floor(key / 65536) - 32768, tz = key % 65536 - 32768, rect = [tx * S, tz * S, tx * S + S, tz * S + S];
       lazy({ x: rect[0] + S / 2, z: rect[1] + S / 2, near: TRK.near, far: TRK.far, track: true, rect,
         build(K){ for(const { obj, r } of ROOFS){ obj.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert(); K.roofs.push(Object.assign({}, r, { inv: r.inv ? r.inv.clone().multiply(inv) : inv })); }
           for(const [L, i] of segs){ const p = L.p, ct = clipT(p[3 * i], p[3 * i + 2], p[3 * i + 3], p[3 * i + 5], rect); if(ct) trackSeg(K, L, i, ct[0], ct[1], L.s[i]); } },
@@ -672,6 +691,6 @@ const StaKit = (() => {
         if(it.track){ builtT++; cut = true; } else built++; }
       else if(it.mesh && d > far){ it.parent.remove(it.mesh); it.mesh.traverse(o => { if(o.geometry) o.geometry.dispose(); }); it.mesh = null; if(it.track) cut = true; } }
     if(cut) cutRefresh(); }
-  return { lazy, tick, LAZY, Kit, deferSky, skyStep, skyAway, SW, get skyPending(){ return SKY_JOBS.length; }, trackSeg, trkCols, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
+  return { lazy, tick, LAZY, Kit, deferSky, skyStep, skyAway, SW, skyBake, skyLog: SKY_LOG, get skyPending(){ return SKY_JOBS.length; }, trackSeg, trkCols, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
 })();
 window.__StaKit = StaKit;
