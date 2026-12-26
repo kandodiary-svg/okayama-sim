@@ -16,7 +16,8 @@ const BusPlaza = (() => {
   function pole(k){ if(k===8){ const [x,z]=W(U8+2.6,V8-1.4); return {k,x,z,rx:-EUx,rz:-EUz}; }
     const u=east(k)?NOSE[k]-0.4:NOSE[k]+0.4, [x,z]=W(u,east(k)?VE-0.9:VW+0.9), s=east(k)?1:-1; return {k,x,z,rx:EVx*s,rz:EVz*s}; }
   const arcTo=(P,R)=>{ const out=[P[0]]; for(let i=1;i<P.length-1;i++){ const a=P[i-1],b=P[i],c=P[i+1]; let ux=b[0]-a[0],uy=b[1]-a[1],wx=c[0]-b[0],wy=c[1]-b[1]; const ul=hyp(ux,uy),wl=hyp(wx,wy); ux/=ul;uy/=ul;wx/=wl;wy/=wl;
-      const th=Math.acos(Math.max(-1,Math.min(1,ux*wx+uy*wy))), r=Array.isArray(R)?R[i]:R; if(th<1e-3||!r){ out.push(b); continue; }
+      const th=Math.acos(Math.max(-1,Math.min(1,ux*wx+uy*wy))), r0=Array.isArray(R)?R[i]:R; if(th<1e-3||!r0){ out.push(b); continue; }
+      const r=i===1?Math.min(r0,Math.max(1,(ul-0.05)/Math.tan(th/2))):r0;   // 車線の終わりが角に近い時は、少し小さく曲がる（丸みの始まりが、車線の終わりより手前へ戻らない）
       const tl=r*Math.tan(th/2), sg=Math.sign(ux*wy-uy*wx), t0=[b[0]-ux*tl,b[1]-uy*tl], cx=t0[0]-uy*sg*r, cy=t0[1]+ux*sg*r, vx=t0[0]-cx, vy=t0[1]-cy, n=Math.max(6,Math.ceil(th*r/0.6));
       for(let k=0;k<=n;k++){ const q=sg*th*k/n, co=Math.cos(q), si=Math.sin(q); out.push([cx+vx*co-vy*si, cy+vx*si+vy*co]); } }
     out.push(P[P.length-1]); return out; };
@@ -58,9 +59,9 @@ const BusPlaza = (() => {
     const R2=trail(F2,T); return {F:F1.concat(F2.slice(1)), R:R1.concat(R2.slice(1)), si}; }
   /* できあがった通り道 path（mkPath の形）の、広場の中とその出入口に、後ろの軸の表 path.R を付ける。stands: [[停留所の arc, のりばの番号]] */
   function attach(path,stands){ const n=path.n, R=path.R=new Float64Array(n*2).fill(NaN), F=i=>[path.P[i*3],path.P[i*3+2]], inn=i=>{ const q=UV(path.P[i*3],path.P[i*3+2]); return q[0]>-75&&q[0]<95&&q[1]>-32&&q[1]<36; };
-    for(let a=0;a<n;a++){ if(!inn(a)) continue; let b=a; while(b+1<n&&inn(b+1)) b++; if(b-a>8){ const st=stands.map(([s,k])=>{ let i=a; while(i<b&&path.C[i]<s-2.05) i++; return [i,k]; }).filter(([i])=>i>a+1&&i<b), P=[]; for(let i=a;i<=b;i++) P.push(F(i)); const l=hyp(P[1][0]-P[0][0],P[1][1]-P[0][1])||1; let r=[P[0][0]-(P[1][0]-P[0][0])/l*WB,P[0][1]-(P[1][1]-P[0][1])/l*WB], from=0; const out=[];
-        for(const [i,k] of [...st.sort((x,y)=>x[0]-y[0]),[b+1,0]]){ const e=Math.min(b,i)-a, q=trail(P.slice(from,e+1),r); if(k){ const p=parked(k), T=[P[e][0]-p.dx*WB,P[e][1]-p.dz*WB], d=[T[0]-q[q.length-1][0],T[1]-q[q.length-1][1]]; let s=0; for(let j=q.length-1;j>=0&&s<7;j--){ const t=1-s/7,w=t*t*(3-2*t),f=P[from+j]; const x=q[j][0]+d[0]*w, z=q[j][1]+d[1]*w, L=hyp(f[0]-x,f[1]-z)||1; q[j]=[f[0]-(f[0]-x)/L*WB,f[1]-(f[1]-z)/L*WB]; if(j) s+=hyp(P[from+j][0]-P[from+j-1][0],P[from+j][1]-P[from+j-1][1]); } r=T; } for(let j=from?1:0;j<q.length;j++) out.push(q[j]); from=e; if(!k) break; }
-        out.forEach((q,j)=>{ if(a+j<=b){ R[(a+j)*2]=q[0]; R[(a+j)*2+1]=q[1]; } }); } a=b; } return path; }
+    for(let a=0;a<n;a++){ if(!inn(a)) continue; let b=a; while(b+1<n&&inn(b+1)) b++; if(b-a>8){ let a0=a; while(a0>0&&path.C[a]-path.C[a0]<30) a0--;   /* 後ろの軸は 30m 手前から引いて来る。広場の端から始めると、曲がりながら入る所で、後ろが約 30cm 横へ飛んで見えた */ const st=stands.map(([s,k])=>{ let i=a; while(i<b&&path.C[i]<s-2.05) i++; return [i,k]; }).filter(([i])=>i>a+1&&i<b), P=[]; for(let i=a0;i<=b;i++) P.push(F(i)); const l=hyp(P[1][0]-P[0][0],P[1][1]-P[0][1])||1; let r=[P[0][0]-(P[1][0]-P[0][0])/l*WB,P[0][1]-(P[1][1]-P[0][1])/l*WB], from=0; const out=[];
+        for(const [i,k] of [...st.sort((x,y)=>x[0]-y[0]),[b+1,0]]){ const e=Math.min(b,i)-a0, q=trail(P.slice(from,e+1),r); if(k){ const p=parked(k), T=[P[e][0]-p.dx*WB,P[e][1]-p.dz*WB], d=[T[0]-q[q.length-1][0],T[1]-q[q.length-1][1]]; let s=0; for(let j=q.length-1;j>=0&&s<7;j--){ const t=1-s/7,w=t*t*(3-2*t),f=P[from+j]; const x=q[j][0]+d[0]*w, z=q[j][1]+d[1]*w, L=hyp(f[0]-x,f[1]-z)||1; q[j]=[f[0]-(f[0]-x)/L*WB,f[1]-(f[1]-z)/L*WB]; if(j) s+=hyp(P[from+j][0]-P[from+j-1][0],P[from+j][1]-P[from+j-1][1]); } r=T; } for(let j=from?1:0;j<q.length;j++) out.push(q[j]); from=e; if(!k) break; }
+        out.forEach((q,j)=>{ if(a0+j>=a&&a0+j<=b){ R[(a0+j)*2]=q[0]; R[(a0+j)*2+1]=q[1]; } }); } a=b; } return path; }
   /* のりばの案内板の中身。2026-12-25 の平日の便（GTFS）で多い順。11・12 番の宇野バスは時刻の公開データが無く、方面は岡山市の資料とゲームの系統から（推定） */
   const GUIDE={1:[["岡電","岡山ふれあいセンター"],["岡電","新岡山港"],["岡電","三蟠南"],["岡電","桑野営業所"],["岡電","後楽園・藤原団地"]],2:[["岡電","大東"],["岡電","福島・築港元町"],["両備","渋川・玉野市役所（特急）"],["両備","宇野駅"],["両備","岡山南支援学校"]],3:[["岡電","岡山ろうさい病院"],["岡電","岡南飛行場"],["岡電","日赤病院"],["岡電","天満屋"]],4:[["岡電","大学病院"],["岡電","健康づくり財団"],["岡電","新保・万倍"],["岡電","平田・問屋町・北長瀬駅"]],5:[["岡電","重井付属病院"],["岡電","火の見"],["岡電","尾上かみ"],["両備","中庄駅・倉敷駅"]],6:[["中鉄","工業技術センター"],["中鉄","佐山団地"],["中鉄","リハビリセンター前"]],7:[["岡電","津高台・半田山ハイツ"],["岡電","運転免許センター"],["中鉄","国立病院"],["中鉄","免許センター"]],8:[],9:[["岡電","岡電高屋"],["中鉄","天満屋"],["中鉄","真庭市役所・勝山"]],10:[["両備","東山・西大寺"],["両備","西大寺（沖元経由）"],["両備","東区役所前"]],11:[["宇野","四御神・瀬戸駅 ほか"]],12:[["宇野","各方面"]],13:[["岡電","岡山理科大学東門"],["岡電","妙善寺"],["岡電","三野・津島南"]]};
   // 停車した車体（中心・向き）
@@ -123,7 +124,7 @@ const BusTT = (() => {
     let ls=-9; for(const g of sig){ const q=project(P,S,g.q[0],g.q[2],Math.max(0,ls),1e9); if(q.d<3&&q.s>ls+1){ r.sig.push({s:q.s,stop:q.s,g:g.g,ph:g.ph}); ls=q.s; } }
     cacheP.set(key,r); if(cacheP.size>80) cacheP.delete(cacheP.keys().next().value); return r; }
   /* ---- 読み込み ---- */
-  function load(){ return loading||(loading=(async()=>{ const get=async(f,b)=>{ for(let k=0;;k++){ try{ const r=await fetch(f); if(!r.ok) throw new Error(f+" "+r.status); return b?new Uint8Array(await r.arrayBuffer()):await r.json(); }catch(e){ if(k>=2) throw e; await new Promise(q=>setTimeout(q,600*(k+1))); } } };
+  function load(){ return loading||(loading=(async()=>{ const get=async(f,b)=>{ for(let k=0;;k++){ try{ const r=await fetch(f,{cache:"no-cache"}); if(!r.ok) throw new Error(f+" "+r.status); return b?new Uint8Array(await r.arrayBuffer()):await r.json(); }catch(e){ if(k>=2) throw e; await new Promise(q=>setTimeout(q,600*(k+1))); } } };
       const [tt,z]=await Promise.all([get("data/bus_tt.json"),get("data/bus_net.bin",true)]), raw=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
       D=tt; E={pts:unpack(raw,tt.net.n),v:tt.net.v,sig:tt.net.sig}; ready=true; return true; })().catch(e=>{ console.warn("bus timetable",e); loading=null; return false; })); }
   /* ---- 日付 → 走る便。データの期間の外（中鉄は 12/30 まで）は、同じ種類の日のうち一番近い日の時刻を使い、断りを付ける ---- */

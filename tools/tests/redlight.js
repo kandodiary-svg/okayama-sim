@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
         for(let k=0;k<Math.min(2,c.plan.length);k++){ const q=segs[c.plan[k]]; if(!(q.lane&&q.sig)) continue; const d=(k===0?-c.s:segs[c.plan[0]].P.len-c.s)+q.sig.s-hl;
           const tag=q.i+':'+q.sig.g;
           if(pr && pr.tag===tag && pr.d>0 && d<=0){ cv.pass++; }
-          if(pr && pr.tag===tag && pr.d>0 && d<=0){ const stt=window.__phase(q.sig.g,q.sig.ph,t), st1=window.__phase(q.sig.g,q.sig.ph,t-1.5); if(stt===2 && st1===2) cv.viol.push([Math.round(c.x),Math.round(c.z),t.toFixed(0),c.ghost>0?'ghost':'',c.passedG===q.sig.g?'passedG':'',c.id, c.v.toFixed(1), pr.d.toFixed(1), q.lane?'':'?', c.plan.length]); }
+          if(pr && pr.tag===tag && pr.d>0 && d<=0){ const stt=window.__phase(q.sig.g,q.sig.ph,t,q.sig.ar), st1=window.__phase(q.sig.g,q.sig.ph,t-1.5,q.sig.ar); if(stt===2 && st1===2) cv.viol.push([Math.round(c.x),Math.round(c.z),t.toFixed(0),c.ghost>0?'ghost':'',c.passedG===q.sig.g?'passedG':'',c.id, c.v.toFixed(1), pr.d.toFixed(1), q.lane?'':'?', c.plan.length]); }
           prev.set(key,{tag,d}); break; }
       }
       for(const o of P.peds){ if(!o.on||o.x===undefined) continue; const e=E[o.e]; pv.n++;
