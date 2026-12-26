@@ -60,7 +60,7 @@
     if(S2[0] && S2[1]){ const W = cross(S2[0], S2[1]); if(W.length) return { k: "s", p: [P(S2[0]), P(S2[1])], w: W, c: colOf(p[0]), len: hyp(S2[0][0]-S2[1][0], S2[0][1]-S2[1][1]) }; }
     const q = S2[0] || S2[1]; if(q){ const X2 = X.map(c => hyp(c[0]-q[0], c[1]-q[1])); const m = Math.max(...X2); if(m <= 8.5){ const far = X[X2.indexOf(m)], W = cross(q, [far[0]+(far[0]-q[0])*0.05, far[1]+(far[1]-q[1])*0.05]); if(W.length) return { k: "b", p: [P(q)], w: W, c: colOf(p[0]) }; } }
     // 両脇に置けない所だけ、上下線の間（3.9m 以上あいた所）に中柱
-    for(let j = 0; j+1 < X.length; j++){ const a = X[j], b = X[j+1], g = hyp(a[0]-b[0], a[1]-b[1]), mx = (a[0]+b[0])/2, mz = (a[1]+b[1])/2, h = Car.hAt(mx, mz); if(g >= 3.9 && g < 9 && Traffic.laneDist(mx, mz, h+0.5, 3) > 1.7 && dC(mx, mz) > 1.5 && dW(mx, mz) > 1.9) return { k: "c", p: [[R2(mx), R2(mz), R2(h), R2(wy+2.8)]], w: [a, b], c: colOf(p[0]) }; }
+    for(let j = 0; j+1 < X.length; j++){ const a = X[j], b = X[j+1], g = hyp(a[0]-b[0], a[1]-b[1]), mx = (a[0]+b[0])/2, mz = (a[1]+b[1])/2, h = Car.hAt(mx, mz); if(g >= 3.9 && g < 9 && Traffic.laneDist(mx, mz, h+0.5, 3) > 1.7 && dC(mx, mz) > 1.5 && dW(mx, mz) > 1.9 && dHit(mx, mz) > 0.9) return { k: "c", p: [[R2(mx), R2(mz), R2(h), R2(wy+2.8)]], w: [a, b], c: colOf(p[0]) }; }
     return null; }
   /* ---- 岡山駅前（延伸部）: 場所は手で決める（OHK 2026-12-15 の写真: 線路の両脇の黒い丸柱と、横に渡した線） ---- */
   const man = (k, P, extra) => { const y = 9; const p = P.map(q => POLE(q[0], q[1], 0)), W = cross(P[0], P[P.length-1], 0.3); const wy = Math.max(...W.map(w => w[2])); for(const q of p) q[3] = R2(wy+1.6); for(const q of P){ const w = why(q[0], q[1], Car.hAt(q[0], q[1])); if(w) print("手で決めた柱", q.map(R2).join(), w); } sup.push(Object.assign({ k, p, w: W, c: 2 }, extra)); return W; };
