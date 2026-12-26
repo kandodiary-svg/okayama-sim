@@ -18,5 +18,9 @@ for z, k in enumerate("BA"):
             q = a[y + 1:y + h - 1, x + 1:x + w - 1]
             if m == "sky" and q.max() < .002: continue
             q = blur(med(q), 2 if min(w, h) > 40 else 1); a[y + 1:y + h - 1, x + 1:x + w - 1] = q; a[y, x + 1:x + w - 1] = q[0]; a[y + h - 1, x + 1:x + w - 1] = q[-1]; a[y:y + h, x] = a[y:y + h, x + 1]; a[y:y + h, x + w - 1] = a[y:y + h, x + w - 2]
+        if m == "sky" and k == "B":   # 外の壁の継ぎ目から漏れた細い光と、地下の光が届かない見えない面を消す
+            p = np.pad(a, 2, mode="edge"); mn = p[2:-2, 2:-2].copy()
+            for i, j in ((0, 2), (4, 2), (2, 0), (2, 4), (1, 2), (3, 2), (2, 1), (2, 3)): mn = np.minimum(mn, p[i:i + a.shape[0], j:j + a.shape[1]])
+            a = mn * np.clip(L[0] / .06, 0, 1)
         L.append(a); print(k, m, "mean", a.mean(), "p50", np.percentile(a[a > 1e-4], 50) if (a > 1e-4).any() else 0, "p99", np.percentile(a, 99))
     e = [np.clip(np.power(np.clip(a / s, 0, 1), 1 / 2.2) * 255 + .5, 0, 255).astype(np.uint8)[::-1] for a, s in zip(L, LMS)]; Image.fromarray(np.stack([e[0], e[1], e[0]], 2)).save(f"{O}/lm{k}.jpg", quality=88, subsampling=0); print(k, os.path.getsize(f"{O}/lm{k}.jpg"))

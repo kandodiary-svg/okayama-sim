@@ -3758,7 +3758,7 @@ const ShopFronts = (() => {
     if(!J || !J.items) return;
     if(LITE){ NEAR = 170; FAR = 270; PPM = 46; }
     cells = new Map(); await ShrineKit.init();
-    for(const it of J.items){ if(ShrineKit.sign(it)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    for(const it of J.items){ if(ShrineKit.sign(it) || Chika.dup(it)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
   const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;
@@ -31259,7 +31259,7 @@ const Walk=(()=>{
         const h=sitting?W.seat.h-0.79-(c?c.floor(W.lx,W.lz):0)+fy:fy;
         _e.set(0,ay,lean,"YXZ"); _q.setFromEuler(_e); _v.set(fx,h,fz); _m.compose(_v,_q,_s);
         if(W.avLook) W.avLook.outdoor=!c && Station.ceil(fx,fz,fy)===null;   // 雨の日は外を歩くときだけ傘
-        avatar.set(0,_m,W.feet,avWalk()); avatar.commit(1);
+        avatar.set(0,_m,W.feet,avWalk()); avatar.commit(!c && !window.__camfix && Math.hypot(camera.position.x-fx,camera.position.z-fz)<0.5 && camera.position.y<fy+2.3 && Chika.below(fx,fz,fy) ? 0 : 1);   // v358: 地下の壁ぎわで、視点が頭の中まで寄った時は、自分の姿を出さない
       }else avatar.commit(0);
     }
   }

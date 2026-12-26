@@ -590,6 +590,7 @@ for s in st:
         if L > Le: pass
         lo, hi = sorted((c0, c0 + sg * (h * 2 - 2.2)))
         sflat(s, Le - .02, L, lo, hi, rise, False, "col", STONE, 8); sflat(s, 0, 1.42, lo, hi, .004, False, "col", STONE, 8)
+        ZN = "X"; sflat(s, Le - .37, Le - .01, lo, hi, rise - .003, False, "col", STONE, 8); ZN = "A"   # 手すりの端の先で、床が切れて穴に見えないように
         for q in (c0 + sg * .1,):   # 階段とエスカレーターの間の壁（低い）
             R_ = np.arange(0.0, L - .3, 1.2); R_ = list(R_) + [L - .3]
             for a, b in zip(R_, R_[1:]):
