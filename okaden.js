@@ -11880,7 +11880,7 @@ const GFX = (() => {
     /* v364: 「最高」でも、1 秒 30 コマにはっきり届かない間だけ、街を描く画像を縦横 75% にする（文字・計器・運転台は画面の細かさのまま。鮮明化で、見た目の差はほとんど無い）。
        画面の書き換えは 60 分の 1 秒ごとで、少しずつ下げても時間が変わらず「効かない」と間違えるので、1 回で下げ、平均の時間で効いたかを見る。効かなければ元に戻し、間を空けて（1 分、2 分…）試す。元の細かさが 1 倍に近い画面（1.2 倍を下回る）では下げない */
     if(P.one){ buf.push(dt); if(buf.length < 90) return; let m = 0; for(const x of buf) m += x; m /= buf.length; buf.length = 0; if(prev){ const p = prev; prev = null; if(m > p.m * 0.95){ k = 1; tries = Math.min(5, tries + 1); hold = now + 60000 * tries; return; } tries = 0; }
-      if(now < hold) return; const lo = Math.max(P.dr, 1.2 / pr()); if(k === 1 && m > 41 && lo < 0.95){ prev = { k: 1, m }; k = lo; hold = now + 1500; } else if(k < 1 && m < 19){ k = 1; hold = now + 20000; } return; }
+      const lo = Math.min(1, Math.max(P.dr, 1.2 / pr())); if(k < lo - 1e-3) k = lo; if(now < hold) return; if(k === 1 && m > 41 && lo < 0.95){ prev = { k: 1, m }; k = lo; hold = now + 1500; } else if(k < 1 && m < 23){ k = 1; hold = now + 20000; } return; }
     buf.push(dt); if(buf.length < 45) return; const m = med(buf); buf.length = 0; const goal = 1000 / P.fps;
     if(prev){ const p = prev; prev = null; if(m > p.m * 0.95){ k = p.k; hold = now + 45000; return; } }   // 効かなかった
     if(now < hold) return;
@@ -12000,7 +12000,7 @@ window.__TriCull = TriCull;
 const InstCut = (() => { const ON = !!THREE.okaPatch && !/[?&]instcut=0/.test(location.search), D = new THREE.Vector3(), T = new Float32Array(16);
   function swap(L, i, j){ if(i === j) return; for(const [at, w] of L){ const a = at.array, p = i * w, q = j * w; for(let k = 0; k < w; k++){ T[k] = a[p + k]; a[p + k] = a[q + k]; a[q + k] = T[k]; } } }
   function part(m, n, L, sh2, pad){ const a = m.instanceMatrix.array, P = camera.position; let k = 0; for(let i = 0; i < n; i++){ const x = a[i * 16 + 12] - P.x, z = a[i * 16 + 14] - P.z; if(x * x + z * z < sh2){ swap(L, i, k); k++; } } m.okaShN = k; if(S.mode !== "walk") return n;
-    camera.getWorldDirection(D); const h = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + 0.62; if(h >= 1.5) return n; const c = Math.cos(h); let e = k;
+    camera.getWorldDirection(D); const h = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + 0.62; if(h >= 2.6) return n; const c = Math.cos(h); let e = k;
     for(let i = k; i < n; i++){ const x = a[i * 16 + 12] - P.x, y = a[i * 16 + 13] - P.y, z = a[i * 16 + 14] - P.z, d = Math.sqrt(x * x + y * y + z * z); if(d < 30 || x * D.x + y * D.y + z * D.z + pad * 2 > d * c){ swap(L, i, e); e++; } } return e; }
   return { part, get on(){ return ON; } }; })();
 /* v364: 街を走る電車・列車・バスは 1 台が 60〜500 個の部品でできていて、画面の外に居ても、部品 1 つずつが画面・影に入るかを毎コマ調べていた（岡山駅前で約 2,800 個）。
