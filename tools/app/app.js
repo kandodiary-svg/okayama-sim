@@ -14377,7 +14377,7 @@ function makeTruck(){
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(W + 0.01, 0.07, 4.01), new THREE.MeshLambertMaterial({ color: 0xc9ccce })); stripe.position.set(0, 0.9, -1.0); g.add(stripe);
   const hi = Veh.hi("truckP", { color: new THREE.Color(0xe9ecee) }), hu = hi.userData;
   g.add(hu.body); const spin = [];
-  for(const w of hu.wheels){ g.add(w.steer); spin.push({ m: w.spin, grp: w.steer, front: w.front }); }
+  for(const w of hu.wheels){ g.add(w.steer); spin.push({ m: w.spin, grp: w.steer, front: w.front, r: w.r, U: w.U }); }
   g.userData = { outer, cab: hu.cab, wheelG: { rotation: { z: 0 } }, spin, len: 6.0, hiU: hu };
   g.traverse(o => { if(o.isMesh && o.name !== "carInterior") o.castShadow = true; });   // v338: 車内の部品は影を作らない（重さのため）
   return g;
@@ -14473,7 +14473,7 @@ function makeRyobiBus0(dest){
   front0.visible=false; g.add(front0);
   hu.body.children[0].geometry.dispose();
   const wheels=[], spin=[];
-  for(const w of hu.wheels){ g.add(w.steer); wheels.push(w.steer); spin.push({ m:w.spin, grp:w.steer, front:w.front, r:w.r }); }
+  for(const w of hu.wheels){ g.add(w.steer); wheels.push(w.steer); spin.push({ m:w.spin, grp:w.steer, front:w.front, r:w.r, U:w.U }); }
 
   // 側板の開口とパネルは同じ寸法。前扉は折戸、中扉は車体に沿って開く。
   const doors=AEROSTAR_DOORS.map(({z,width,top},i)=>{
@@ -19895,7 +19895,7 @@ const Car = (() => {
     C.rpm += (Math.min(6500, target) - C.rpm) * Math.min(1, dt * 6); C.gearN = gearN; }
     place(dt);
   }
-  const roll = { d: 0, spin: 0, blur: 0 };
+  const roll = { d: 0, t: 0, spin: 0, blur: 0 };
   function place(dt) {
     car.position.set(C.x, C.h, C.z);
     car.rotation.set(0, 0, 0); car.rotateY(C.yaw); body.rotation.set(-C.pitch, 0, C.roll); if (extBody) extBody.rotation.set(-C.pitch, 0, C.roll);
@@ -19906,11 +19906,11 @@ const Car = (() => {
     else if (P.life && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C);   // v273: 「岡山で生活」の自分の車
     /* v353: 車輪は進んだ距離だけ回る（以前、バスとトラックは 1 コマ = 1/60 秒と決めて回していたので、重いパソコンではすべって見えた）。
        車体がばねで傾いても・坂でも、車輪は道に着いたまま */
-    roll.d += C.v * (dt || 0); if (!_lastSub) return;
+    roll.d += C.v * (dt || 0); roll.t += dt || 0; if (!_lastSub) return;
     const own = P === PROFILES.sedan, W = own ? hiU.wheels : P.life && extBody && extBody.userData.wheels || extBody && extBody.userData.spin;
-    if (W && !P.bike) { const r0 = W[0].r || 0.42; VehMove.roll(roll, roll.d, r0, 0); const gr = C.gr || 0, bk = C.bk || 0, tz = own ? 0 : C.pitch, tx = own ? 0 : C.roll, hv = own ? 0 : C.heave || 0;
-      for (const w of W) { const g = w.grp || w.steer, m = w.m || w.spin, z = g.position.z, x = g.position.x; if (w.y0 === undefined) w.y0 = g.position.y; g.position.y = w.y0 + (gr - tz) * z + (bk - tx) * x - hv; m.rotation.x = roll.spin; if (w.front) g.rotation.y = C.steer; } }
-    roll.d = 0;
+    if (W && !P.bike) { const r0 = W[0].r || 0.42; VehMove.roll(roll, roll.d, r0, roll.t); const gr = C.gr || 0, bk = C.bk || 0, tz = own ? 0 : C.pitch, tx = own ? 0 : C.roll, hv = own ? 0 : C.heave || 0;
+      for (const w of W) { const g = w.grp || w.steer, m = w.m || w.spin, z = g.position.z, x = g.position.x; if (w.y0 === undefined) w.y0 = g.position.y; g.position.y = w.y0 + (gr - tz) * z + (bk - tx) * x - hv; m.rotation.x = roll.spin; if (w.U) w.U.uWB.value = roll.blur; if (w.front) g.rotation.y = C.steer; } }
+    roll.d = roll.t = 0;
     if (C.active && car.visible) { car.updateMatrixWorld(true); VehMove.shadow(VehMove.matrix(C.x, C.h, C.z, C.gr || 0, C.yaw, C.bk || 0), P.wid, P.len, 0); }
   }
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();

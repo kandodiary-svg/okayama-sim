@@ -13,8 +13,9 @@ const VehMove = (() => {
   const _p = new THREE.Vector3(), _q = new THREE.Vector3();
   /* 1 歩: 引く点が (x, z) へ動いた時の後ろの車軸。a = 引く点までの長さ */
   function pull(m, x, z, a){ const dx = x - m.rx, dz = z - m.rz, l = Math.hypot(dx, dz) || 1e-6; m.dx = dx / l; m.dz = dz / l; m.rx = x - m.dx * a; m.rz = z - m.dz * a; }
-  // 車輪の回った角を進める。1 コマに半回転近く回ると逆に回って見えるので、見える回り方は上限までにして、その分だけスポークをぼかす
-  function roll(o, ds, r, dt){ const w = ds / r, c = bnd(w, -0.55, 0.55); o.spin = (((o.spin || 0) + c) % TAU + TAU) % TAU; const rate = dt > 0 ? Math.abs(w) / dt : 0; o.blur = bnd((rate - 14) / 22, 0, 1); return c; }
+  // 車輪の回った角を進める。1 コマにホイールの模様（8 個の穴・5 本のスポーク）の半分より多く回ると逆に回って見えるので、見える回り方は上限までにして、その分だけ模様をぼかす
+  const CAPW = 0.34;
+  function roll(o, ds, r, dt){ const w = ds / r, c = bnd(w, -CAPW, CAPW); o.spin = (((o.spin || 0) + c) % TAU + TAU) % TAU; const rate = dt > 0 ? Math.abs(w) / dt : 0; o.blur = bnd(Math.max((rate - 14) / 22, (Math.abs(w) / CAPW - 1) * 0.7), 0, 1); return c; }
   function spring(o, k, tgt, hz, z, dt){ const w = TAU * hz; let v = o[k] || 0, s = o[k + "v"] || 0; const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; for(let i = 0; i < n; i++){ s += (-w * w * (v - tgt) - 2 * z * w * s) * h; v += s * h; } o[k] = v; o[k + "v"] = s; }
   /* 曲がり具合（κ, 1/m, 左が正）と速さから、前輪の切れ角と車体の傾き。ds = 進んだ距離 */
   function dyn(m, S, L, kap, v, ds, dt, near){
@@ -64,7 +65,7 @@ const VehMove = (() => {
 
   /* ---- 1 台ずつ部品で作った車（時刻表のバス・乗れるタクシー・自分の車） ----
      W: [{ m: 回す物, grp: 切れる物, front, r }]。車体が傾いても車輪は道に着いたまま（傾いた分だけ車輪を戻す）*/
-  function wheels(W, o, tiltZ, tiltX, heave){ for(const w of W){ const g = w.grp, y0 = w.y0 === undefined ? (w.y0 = g.position.y) : w.y0; g.position.y = y0 - (heave || 0) - tiltZ * g.position.x - tiltX * g.position.z; w.m.rotation.x = o.spin; if(w.front) g.rotation.y = o.st; } }
+  function wheels(W, o, tiltZ, tiltX, heave){ for(const w of W){ const g = w.grp, y0 = w.y0 === undefined ? (w.y0 = g.position.y) : w.y0; g.position.y = y0 - (heave || 0) - tiltZ * g.position.x - tiltX * g.position.z; w.m.rotation.x = o.spin; if(w.U) w.U.uWB.value = o.blur; if(w.front) g.rotation.y = o.st; } }
 
   /* ---- 決まった線の上を走るバス（時刻表のバス・徒歩で乗るバス） ----
      line.travel = 線の上の距離（前の車軸は 2.05m 後ろ）。後ろの車軸の通り道は線ごとに 48m ずつ計算して覚えておくので、同じ場所ならいつも同じ姿勢になる */

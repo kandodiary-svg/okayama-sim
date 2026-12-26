@@ -136,11 +136,12 @@ const Veh = (() => {
     mat.defines = {};
     if(!opt.snow) mat.defines.NO_SNOW = "";   /* v221: 走る車（自分の車・周りの車）には雪を積もらせない。雪の模様は世界に貼ってあるので、動く車の屋根の上を雪が流れて見えた（v192 の電車と同じ）。停めてある車は opt.snow で積もらせる */
     if(opt.wheels) mat.defines.WHEELS = "";      // 走る車（車輪が回る・切れる・車体が傾く）。形に aWh、インスタンスに aMv
+    if(opt.wheelR) mat.defines.WHEELB = "";      // 自分の車などの車輪だけの部品: 速く回る時に模様をぼかす（uWB）
     if(opt.cabin) mat.defines.CABIN = "";
     if(opt.side) mat.side = opt.side;
     if(opt.glass){ mat.defines.GLASS = ""; mat.transparent = true; mat.depthWrite = false; mat.side = THREE.DoubleSide; }
     if(opt.glass && opt.rainGlass) mat.defines.RAINGLASS = "";
-    const U = { uPaint: { value: new THREE.Color(1, 1, 1) }, uLamp: V.lampU, uBrake: { value: 0 }, uCabin: { value: new THREE.Vector2(1, 1) } };
+    const U = { uPaint: { value: new THREE.Color(1, 1, 1) }, uLamp: V.lampU, uBrake: { value: 0 }, uWB: { value: 0 }, uWR: { value: opt.wheelR || 0 }, uCabin: { value: new THREE.Vector2(1, 1) } };
     mat.userData.U = U;
     // 雨の窓の値（uRain: 雨かどうか uRainT: 雨が降り始めてからの秒 uWipeT: ワイパーが動き始めてからの秒（負なら止まっている）
     //   uWO/uWA/uWB/uWN: フロントガラスの面（原点・左・上り方向・外向きの法線）uWP1/uWP2: ワイパーの軸（面の座標 u,v と長さ）uWS: 振れ角・1 往復の秒・次の往復までの周期の秒）
@@ -148,10 +149,10 @@ const Veh = (() => {
       uWB: { value: new THREE.Vector3(0, 1, 0) }, uWN: { value: new THREE.Vector3(0, 0, 1) }, uWP1: { value: new THREE.Vector4() }, uWP2: { value: new THREE.Vector4() }, uWS: { value: new THREE.Vector3(1.45, 1.3, 2.6) } } : null;
     mat.userData.RU = RU;
     mat.onBeforeCompile = (sh) => {
-      { const SE = window.__SkyEnv; sh.uniforms.uSkyCube = SE ? SE.U.uSkyCube : { value: null }; sh.uniforms.uSkyK = SE ? SE.U.uSkyK : { value: 0 }; } sh.uniforms.uPaint = U.uPaint; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uBrake = U.uBrake; sh.uniforms.uCabin = U.uCabin;
+      { const SE = window.__SkyEnv; sh.uniforms.uSkyCube = SE ? SE.U.uSkyCube : { value: null }; sh.uniforms.uSkyK = SE ? SE.U.uSkyK : { value: 0 }; } sh.uniforms.uPaint = U.uPaint; sh.uniforms.uLamp = U.uLamp; sh.uniforms.uBrake = U.uBrake; sh.uniforms.uCabin = U.uCabin; sh.uniforms.uWB = U.uWB; sh.uniforms.uWR = U.uWR;
       if(RU) for(const k in RU) sh.uniforms[k] = RU[k];
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float aPaint;\nattribute float aBrake;\n#ifdef WHEELS\nattribute vec4 aWh; attribute vec4 aMv;\nvec3 okWh(vec3 v){ float s = aMv.x - 10.0 * floor(aMv.x * 0.1), c = cos(s), n = sin(s); v.yz = vec2(v.y * c - v.z * n, v.y * n + v.z * c); if(aWh.x > 1.5){ c = cos(aMv.y); n = sin(aMv.y); v.xz = vec2(v.x * c + v.z * n, v.z * c - v.x * n); } return v; }\n#endif\nvarying float vK;\nvarying float vBr;\nuniform vec3 uPaint;\nuniform float uBrake;\n#ifdef RAINGLASS\nvarying vec3 vLoc;\nvarying vec3 vNL;\n#endif")
+        .replace("#include <common>", "#include <common>\nattribute float aPaint;\nattribute float aBrake;\n#ifdef WHEELS\nattribute vec4 aWh; attribute vec4 aMv;\nvec3 okWh(vec3 v){ float s = aMv.x - 10.0 * floor(aMv.x * 0.1), c = cos(s), n = sin(s); v.yz = vec2(v.y * c - v.z * n, v.y * n + v.z * c); if(aWh.x > 1.5){ c = cos(aMv.y); n = sin(aMv.y); v.xz = vec2(v.x * c + v.z * n, v.z * c - v.x * n); } return v; }\n#endif\n#ifdef WHEELB\nuniform float uWB; uniform float uWR;\n#endif\nvarying float vK;\nvarying float vBr;\nuniform vec3 uPaint;\nuniform float uBrake;\n#ifdef RAINGLASS\nvarying vec3 vLoc;\nvarying vec3 vNL;\n#endif")
         .replace("#include <color_vertex>", `vK = aPaint; vBr = aBrake + uBrake;
           #ifdef RAINGLASS
             vLoc = position; vNL = normal;
@@ -168,6 +169,9 @@ const Veh = (() => {
           #endif
           #ifdef WHEELS
             if(aWh.x > 0.5 && length(position.yz - aWh.zw) < aWh.z * 0.72) vColor.xyz = mix(vColor.xyz, vec3(0.30, 0.31, 0.32), 0.8 * min(1.0, floor(aMv.x * 0.1) / 8.0));   // 速く回るホイールはスポークが流れて見える
+          #endif
+          #ifdef WHEELB
+            if(length(position.yz) < uWR * 0.68) vColor.xyz = mix(vColor.xyz, vec3(0.30, 0.31, 0.32), 0.8 * uWB);
           #endif`)
         // 走る車: 車輪は回って切れ、車体はばねの上で傾く（aMv = [回った角 + 10 × ぼけ, 前輪の切れ角, 横の傾き, 前後の傾き + 1]。車輪と道の位置は変えない）
         .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
@@ -1286,12 +1290,12 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     else if(S.interior !== false && P){ const Bc = new Builder(); buildInterior(S, P, Bc, ud); const cm = new THREE.Mesh(toGeo(Bc, PALH), matCab); cab.add(cm); for(const it of ud.cabItems) cab.add(it); }
     // 車輪
     ud.wheels = []; const frontZ = S.wheels && S.wheels.zf !== undefined ? S.wheels.zf + (S.zo || 0) : undefined, zo = 0;
-    const cache = {};
+    const cache = {}, matWheel = B.wheels.length ? V.makeMat({ wheelR: B.wheels[0].r }) : matBody; ud.matWheel = matWheel;
     for(const w of B.wheels){ const key = [w.r, w.tw, w.sg, w.dual].join(); const geo = cache[key] || (cache[key] = buildWheel(w));
       const steer = new THREE.Group(), spin = new THREE.Group(); steer.position.set(w.sg * (w.xs + 0.02 - w.tw / 2), w.r, w.z + zo);
-      const wm = new THREE.Mesh(geo.spin, matBody); wm.castShadow = true; spin.add(wm); steer.add(spin);
+      const wm = new THREE.Mesh(geo.spin, matWheel); wm.castShadow = true; spin.add(wm); steer.add(spin);
       const cp = new THREE.Mesh(geo.calip, matBody); steer.add(cp); g.add(steer);
-      ud.wheels.push({ steer, spin, r: w.r, front: frontZ !== undefined && Math.abs(w.z - frontZ) < 1e-6 }); }
+      ud.wheels.push({ steer, spin, r: w.r, U: matWheel.userData.U, front: frontZ !== undefined && Math.abs(w.z - frontZ) < 1e-6 }); }
     { const e = (S.cab && S.cab.eye) || [-0.37, 1.2, -0.12]; ud.eye = { x: e[0], y: e[1], z: e[2], pitch: (S.cab && S.cab.pitch) || 4 }; if(kit) ud.eye = kit.eye; ud.mirAt = P && P.mir; ud.mirG = P && P.mirG && P.mirG.map(p => [p[0], p[1], p[2] + (S.zo || 0), p[3], p[4], p[5]]); }
     // v41.14: ワイパー（フロントガラスの下に 2 本。雨の間は 1.3 秒で 1 往復して、少し休む（周期 2.6 秒）。止まっているときはガラスの下の縁に寄せる）と、ガラスの水滴の面
     const RU = matGlass.userData.RU, rots = [], SW = 1.45, SWP = 1.3, CYC = 2.6;
@@ -1324,8 +1328,8 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
         if(key !== ud._sub){ ud._sub = key; if(sub < 2 && V.wipeCb) V.wipeCb(sub === 1); }
       } else if(ud._rain){ ud._rain = false; RU.uRain.value = 0; RU.uWipeT.value = -1; for(const r of rots) r.rotation.z = 0; }
     };
-    ud.drive = (v, dt, steer) => { for(const w of ud.wheels){ w.spin.rotation.x += Math.max(-0.55, Math.min(0.55, v * dt / w.r));      // 1 コマに進む角は上限まで（それ以上だと、逆に回って見える）
-      if(w.front) w.steer.rotation.y = steer; } };
+    // 1 コマに進む角は上限まで（それ以上だと、逆に回って見える）。上限を超えた分と速さで模様をぼかす（vehmove.js の roll と同じ）
+    ud.drive = (v, dt, steer) => { for(const w of ud.wheels){ const a = v * dt / w.r, k = Math.abs(a); w.spin.rotation.x += Math.max(-0.34, Math.min(0.34, a)); w.U.uWB.value = Math.max(0, Math.min(1, Math.max((Math.abs(v) / w.r - 14) / 22, (k / 0.34 - 1) * 0.7))); if(w.front) w.steer.rotation.y = steer; } };
     ud.dispose = () => { const M = new Set(); g.traverse(o => { if(!o.isMesh || o.name === "carInterior") return; o.geometry.dispose(); M.add(o.material); }); body.traverse(o => { if(o.isMesh && o.name !== "carInterior"){ o.geometry.dispose(); M.add(o.material); } }); for(const w of ud.wheels) w.steer.traverse(o => { if(o.isMesh){ o.geometry.dispose(); M.add(o.material); } }); for(const m of M) m.dispose(); if(kit) kit.dispose(); };   // v338: もう使わない車の GPU の置き場を空ける
     ud.setInside = (inside) => { if(kit) kit.setInside(inside); if(ud.rvmG) ud.rvmG.visible = !inside; };      // 運転席視点では画面上のルームミラー（街側で実際の後方映像を重ねる）を使うので、立体のルームミラーは隠す
     ud.setSky = (c) => { if(kit) kit.setSky(c); if(ud.rvm) ud.rvm.material.color.copy(c).multiplyScalar(1.05); };
