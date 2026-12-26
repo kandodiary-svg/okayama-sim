@@ -82,6 +82,10 @@ const PATCHES = [
   ["buffer no wait", "t.bindBuffer(r,e),-1===a.count?t.bufferSubData(r,0,s)", "t.bindBuffer(r,e),34962===r&&i.version>2&&s.byteLength<=2097152?(t.bufferData(r,s,35048),a.count=-1):-1===a.count?t.bufferSubData(r,0,s)"],
   /* 9. okaStop の付いた物は、中の部品の位置を計算しない（描く距離の外にいる列車。app.js の trainDetail） */
   ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop)return;const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
+  /* 10. 読み込みの間に、シェーダーをまとめて裏で作らせる所（app.js の ShaderWarm → renderer.compile）で、1 つ作るたびに値の一覧（uniform）を尋ね、出来上がるまで待っていた
+         （このため裏で作る意味がなく、Windows の Chrome で実測 37 秒止まっていた）。一覧は、初めて描く時に作る（three.js r15x と同じ直し方） */
+  ["lazy uniforms", "const p=h.getUniforms(),m=Cr.seqWithValue(p.seq,u);return i.currentProgram=h,i.uniformsList=m,h}", "return i.currentProgram=h,i.uniformsList=null,h}"],
+  ["lazy uniforms use", "const y=p.getUniforms(),x=c.uniforms;", "const y=p.getUniforms(),x=c.uniforms;null===c.uniformsList&&(c.uniformsList=Cr.seqWithValue(y.seq,x));"],
 ];
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");

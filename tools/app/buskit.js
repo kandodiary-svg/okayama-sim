@@ -464,7 +464,9 @@ const BusKit = (() => {
      env: { mat(名前, 作る関数), lam, phong, basic, canvasTex } は徒歩の車内と同じ道具。名前で写実の材質の種類（床・生地・金属）が決まる */
   const dim = (c, f) => new THREE.Color(c).multiplyScalar(f).getHex();
   // 生地と床の絵: 画面では暗い色が明るく、濃い色がさらに濃く出るので、実物の写真の色に見えるように先に直しておく（本人のパソコンの画面で合わせた値）
-  function tone(g, w, h) { if (!g.getImageData) return; const d = g.getImageData(0, 0, w, h), a = d.data; for (let i = 0; i < a.length; i += 4) { const y = 0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2]; for (let j = 0; j < 3; j++) a[i + j] = 255 * Math.pow(Math.max(0, y + (a[i + j] - y) * 0.7) / 255, 1.6); } g.putImageData(d, 0, 0); }
+  let TONE = null;
+  function tone(g, w, h) { if (!g.getImageData) return; const d = g.getImageData(0, 0, w, h), a = d.data; if (!TONE) { TONE = new Uint8ClampedArray(255001); for (let i = 0; i <= 255000; i++) TONE[i] = 255 * Math.pow(i / 255000, 1.6); }   // v350: 値は 1000 分の 1 刻みで決まるので、表を 1 度だけ作って引く（計算は同じ）
+    for (let i = 0; i < a.length; i += 4) { const y = 90 * a[i] + 177 * a[i + 1] + 33 * a[i + 2]; a[i] = TONE[y + 700 * a[i]]; a[i + 1] = TONE[y + 700 * a[i + 1]]; a[i + 2] = TONE[y + 700 * a[i + 2]]; } g.putImageData(d, 0, 0); }
   function material(env, op, k) {
     const O = OPS[op], { mat, lam, phong, basic } = env, T = (key, w, h, draw, rep) => { const t = env.tex("bk:" + key, w, h, draw, rep); t.encoding = THREE.LinearEncoding; return t; },   // 描画先は線形のままなので、sRGB として読むと色が暗く濃くなる
       map = (name, spec, em, mk) => mat(name, () => { const t = T(name, spec[0], spec[0], (g, w, h) => { spec[2](g, w, h); tone(g, w, h); }, true); t.repeat.set(1 / spec[1], 1 / spec[1]); return (mk || lam)(0xffffff, em, t); });
