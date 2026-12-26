@@ -44,8 +44,8 @@
   const colOf = x => x < -5 ? 2 : x > 850 ? 1 : 0;
   const POLE = (x, z, wy) => { const h = Car.hAt(x, z); return [R2(x), R2(z), R2(h), R2(Math.max(wy+1.9, h+8))]; };
   /* 点 p（線の上、向き t）から横へ、柱を立てられる最初の所。歩道の縁から 0.5m 内側、橋では端、車道のわきの建物の前 */
-  function side(p, t, sg, y){ const n = [-t[1]*sg, t[0]*sg]; let wasRoad = true, last = null; const out = [];
-    for(let d = 2.2; d <= 26; d += 0.25){ const x = p[0]+n[0]*d, z = p[1]+n[1]*d, w = why(x, z, y); if(w === "h" || w === "bldg"){ if(last !== null && d - last < 1.1) out.push([p[0]+n[0]*(last-0.1), p[1]+n[1]*(last-0.1), last, 2]); if(w === "h" || w === "bldg") break; }
+  function side(p, t, sg, y, d0 = 0){ const n = [-t[1]*sg, t[0]*sg]; let wasRoad = true, last = null; const out = [];
+    for(let d = 2.2 + d0; d <= 28; d += 0.25){ const x = p[0]+n[0]*d, z = p[1]+n[1]*d, w = why(x, z, y); if(w === "h" || w === "bldg"){ if(last !== null && d - last < 1.1) out.push([p[0]+n[0]*(last-0.1), p[1]+n[1]*(last-0.1), last, 2]); if(w === "h" || w === "bldg") break; }
       const road = Car.kindAt(x, z) === 1; if(!w){ last = d; if(!road){ const x2 = x+n[0]*0.45, z2 = z+n[1]*0.45; if(!why(x2, z2, y)) return [x2, z2, d+0.45, 0]; out.push([x, z, d, 1]); } } }
     return out.length ? out.sort((a, b) => a[3]-b[3] || a[2]-b[2])[0] : null; }
   const sup = [], fail = [], oldP = OLD.P.filter(p => p[0] > -5).filter(p => Traffic.laneDist(p[0], p[1], p[2]+0.5, 3) >= 1.6 && dW(p[0], p[1]) > 1.7 && dC(p[0], p[1]) > 1.0 && WCol.depth(p[0], p[1], p[2]+0.2, 0.2) <= 0 && dHit(p[0], p[1]) >= 0.9 && dFu(p[0], p[1], p[2]) > 0.5 && !onRoad(p));
@@ -55,7 +55,7 @@
     // 中柱: 元からある所だけ使う（新しく車道の中には立てない）
     const oldC = oldP.find(q => { const d = [q[0]-p[0], q[1]-p[1]], al = d[0]*t[0]+d[1]*t[1], of = d[0]*n[0]+d[1]*n[1]; return Math.abs(al) < 2.5 && Math.abs(of) < 4.2; });
     if(oldC && X.length >= 2){ const a = [oldC[0]-n[0]*4.2, oldC[1]-n[1]*4.2], b = [oldC[0]+n[0]*4.2, oldC[1]+n[1]*4.2], W = cross(a, b); const lo = W.filter(c => c.t < 0.5), hi = W.filter(c => c.t > 0.5); if(lo.length && hi.length){ const w = [lo.sort((q, r) => r.t-q.t)[0], hi.sort((q, r) => q.t-r.t)[0]]; return { k: "c", p: [[...oldC]], w, c: colOf(oldC[0]), old: 1 }; } }
-    const S2 = [1, -1].map(sg => { const o = oldP.filter(q => { const d = [q[0]-p[0], q[1]-p[1]], al = d[0]*t[0]+d[1]*t[1], of = (d[0]*n[0]+d[1]*n[1])*sg; return Math.abs(al) < 2.5 && of > 2 && of < 26; }).sort((a, b) => hyp(a[0]-p[0], a[1]-p[1])-hyp(b[0]-p[0], b[1]-p[1]))[0]; if(o) return [o[0], o[1], hyp(o[0]-p[0], o[1]-p[1]), -1, o]; return side(p, t, sg, y); });
+    const S2 = [1, -1].map(sg => { const o = oldP.filter(q => { const d = [q[0]-p[0], q[1]-p[1]], al = d[0]*t[0]+d[1]*t[1], of = (d[0]*n[0]+d[1]*n[1])*sg; return Math.abs(al) < 2.5 && of > 2 + Math.max(0, ...X.map(c => ((c[0]-p[0])*n[0]+(c[1]-p[1])*n[1])*sg)) && of < 26; }).sort((a, b) => hyp(a[0]-p[0], a[1]-p[1])-hyp(b[0]-p[0], b[1]-p[1]))[0]; if(o) return [o[0], o[1], hyp(o[0]-p[0], o[1]-p[1]), -1, o]; return side(p, t, sg, y, Math.max(0, ...X.map(c => ((c[0]-p[0])*n[0]+(c[1]-p[1])*n[1])*sg))); });
     const P = q => q[4] ? [...q[4]] : POLE(q[0], q[1], wy);
     if(S2[0] && S2[1]){ const W = cross(S2[0], S2[1]); if(W.length) return { k: "s", p: [P(S2[0]), P(S2[1])], w: W, c: colOf(p[0]), len: hyp(S2[0][0]-S2[1][0], S2[0][1]-S2[1][1]) }; }
     const q = S2[0] || S2[1]; if(q){ const X2 = X.map(c => hyp(c[0]-q[0], c[1]-q[1])); const m = Math.max(...X2); if(m <= 8.5){ const far = X[X2.indexOf(m)], W = cross(q, [far[0]+(far[0]-q[0])*0.05, far[1]+(far[1]-q[1])*0.05]); if(W.length) return { k: "b", p: [P(q)], w: W, c: colOf(p[0]) }; } }
