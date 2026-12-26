@@ -816,7 +816,39 @@ def back(P, dy, e=.012):
     cx, cz = sum(p[0] for p in P) / len(P), sum(p[2] for p in P) / len(P); o = []
     for x, y, z in P: l = math.hypot(x - cx, z - cz) or 1; o.append((x + (x - cx) / l * e * 1.5, y + dy, z + (z - cz) / l * e * 1.5))
     return o
+ESCUT = [(s, min(e["o"] for e in ESCS if e["st"] == s["n"]) - .69, max(e["o"] for e in ESCS if e["st"] == s["n"]) + .69) for s in st if any(e["st"] == s["n"] for e in ESCS)]
+def halfcut(P, f):   # 多角形 P（(点, uv, lm) の列）の f >= 0 の側と、残り
+    A, B = [], []
+    for i, a in enumerate(P):
+        b = P[(i + 1) % len(P)]; fa, fb = f(a[0]), f(b[0]); (A if fa >= 0 else B).append(a)
+        if (fa >= 0) != (fb >= 0): t = fa / (fa - fb); m = tuple(tuple(x + (y - x) * t for x, y in zip(u, v)) for u, v in zip(a, b)); A.append(m); B.append(m)
+    return A, B
+def esccut(ps):   # エスカレーターの段の途中に突き出る天井の板を、段の下へ隠れる所まで切り取る
+    for s, o0, o1 in ESCUT:
+        out_ = []
+        for V, uv, lm in ps:
+            h = V[0][1]; r1 = 1.4 + (h + .31) / .577; R_ = [ro(s, p) for p in V]
+            if min(r for r, _ in R_) > r1 or max(r for r, _ in R_) < 1 or min(v for _, v in R_) > o1 or max(v for _, v in R_) < o0: out_.append((V, uv, lm)); continue
+            P = []
+            for t in zip(V, uv, lm):
+                if not P or math.dist(P[-1][0], t[0]) > 1e-6: P.append(t)
+            if math.dist(P[0][0], P[-1][0]) < 1e-6: P.pop()
+            for f in (lambda p: r1 - ro(s, p)[0], lambda p: ro(s, p)[0] - 1, lambda p: ro(s, p)[1] - o0, lambda p: o1 - ro(s, p)[1]):
+                P, rest = halfcut(P, f)
+                if len(rest) > 2:
+                    for i in range(1, len(rest) - 1, 2): c = [rest[0], rest[i], rest[i + 1], rest[min(i + 2, len(rest) - 1)]]; out_.append(([t[0] for t in c], [t[1] for t in c], [t[2] for t in c]))
+                if len(P) < 3: break
+        ps = out_
+    return ps
 def pieces(q, uv, lm):
+    if q[7] == "B" and q[0] in ("ceil", "slat", "col") and 2.6 < q[1][0][1] < 3.6 and max(p[1] for p in q[1]) - min(p[1] for p in q[1]) < .001: return esccut(pieces0(q, uv, lm))
+    if q[7] == "B" and q[0] in ("wall", "col", "goods") and max(p[1] for p in q[1]) > 1.8:   # 口の角で、階段の側から見える壁の裏
+        for s in st:
+            R_ = [ro(s, p) for p in q[1]]; h = s["w"] / 2
+            if max(abs(r) for r, _ in R_) < .25 and h - .08 < min(abs(v) for _, v in R_) < h - .001 and max(abs(v) for _, v in R_) - min(abs(v) for _, v in R_) > .02:
+                ps = pieces0(q, uv, lm); return ps + [([V[i] for i in (1, 0, 3, 2)], [u[i] for i in (1, 0, 3, 2)], [l[i] for i in (1, 0, 3, 2)]) for V, u, l in ps]
+    return pieces0(q, uv, lm)
+def pieces0(q, uv, lm):
     if id(q) in DROPQ: return []
     if q[7] == "B" and q[0] in ("wall", "col", "goods", "wood", "floor") and max(p[1] for p in q[1]) > .1: q = q[:1] + (snap(q[1]),) + q[2:]
     if q[0] == "col" and q[7] in "AB" and not q[5] and max(p[1] for p in q[1]) - min(p[1] for p in q[1]) > 1.5 and math.dist(q[1][0], q[1][1]) < .35:   # 細い柱の面: 光の絵が 2 画素しか無く、影の縁がぎざぎざになるので、横の平均を使う
