@@ -9709,7 +9709,11 @@ const BusStops = (() => {
   function seat(R){ if(!J||R._seat) return R; const Q=J.routes&&J.routes[R.key]; if(!Q) return R; R._seat=true; const T=R.path, n=T.length, S=[0]; for(let k=1;k<n;k++) S.push(S[k-1]+hyp(T[k][0]-T[k-1][0],T[k][2]-T[k-1][2])); R._base={path:T.slice(),arc:R.stops.map(s=>s.arc),pole:R.stops.map(s=>s.pole)}; const got=[];
     for(const [j,id,ri,ro,name,ds] of Q){ const s=R.stops[j], b=IDX.get(id); if(!s||s.name!==name||!b||s.bay) continue; const c=pull(T,S,b.b[0],s.arc+ds,RAMP[ri],RAMP[ro]); if(c<0) continue; got.push([s,c,b]); }
     if(!got.length) return R; const C=[0]; for(let k=1;k<n;k++) C.push(C[k-1]+hyp(T[k][0]-T[k-1][0],T[k][2]-T[k-1][2])); let k=0; const at=c=>{ const a=Math.min(n-2,Math.floor(c)); return C[a]+(C[a+1]-C[a])*(c-a); }, map=v=>{ if(v>=S[n-1]) return C[n-1]+v-S[n-1]; while(k>0&&S[k]>v) k--; while(k<n-2&&S[k+1]<v) k++; return at(k+(v-S[k])/((S[k+1]-S[k])||1)); };
-    for(const s of R.stops) s.arc=map(s.arc); for(const g of R.signals||[]){ if(g.stop!=null) g.stop=map(g.stop); g.s=map(g.s); } for(const [s,c,b] of got){ s.arc=at(c)+DOOR; s.pole=[b.x,b.z]; s.sid=b.id; } return R; }
+    for(const s of R.stops) s.arc=map(s.arc); for(const g of R.signals||[]){ if(g.stop!=null) g.stop=map(g.stop); g.s=map(g.s); } for(const [s,c,b] of got){ s.arc=at(c)+DOOR; s.pole=[b.x,b.z]; s.sid=b.id; }
+    // 寄せられなかった停留所（終点の東山など）: 前の標柱は車道の上なので、すぐ近くの同じ名前の標柱を使い、前扉がそこへ来るように停まる所をずらす
+    R.stops.forEach((s,j)=>{ if(s.sid||s.bay||!s.pole) return; const nm=s.name.replace(/[\s（(].*$/,""); let q=null; const a=s.arc-DOOR; let k=0; while(k<n-2&&C[k+1]<a) k++; const dx=T[k+1][0]-T[k][0],dz=T[k+1][2]-T[k][2],l=hyp(dx,dz)||1; for(const {s:b,d} of near(s.pole[0],s.pole[1],22)) if(b.name.startsWith(nm)&&(b.b[0][2]*dx+b.b[0][3]*dz)/l>0.6){ q=b; break; } if(!q) return;
+      let bd=1e9, c=0; for(let i=0;i<n;i++) if(Math.abs(C[i]-s.arc)<30){ const d=hyp(T[i][0]-q.x,T[i][2]-q.z); if(d<bd){ bd=d; c=C[i]; } } if(bd>9) return; const lo=j?R.stops[j-1].arc+15:8, hi=j<R.stops.length-1?R.stops[j+1].arc-15:C[n-1]; s.arc=Math.min(hi,Math.max(lo,c-0.95)); s.pole=[q.x,q.z]; s.sid=q.id; });
+    return R; }
   return {RAMP,DOOR,want,pick,pull,seat,set,load,near,berth,get ready(){ return !!J; },get list(){ return L; },get J(){ return J; },by:id=>IDX.get(id)||null,lead(pi){ const k=J&&J.lead&&J.lead.of[pi]; return k==null||k<0?null:J.lead.L[k]; }};
 })();
 /* ================= v348: 岡山駅前電停（駅前広場への延伸部）を、市の公式図の位置へ =================
@@ -25073,7 +25077,7 @@ const Traffic = (()=>{
     if((c.callT=(c.callT||0)-dt)>0 || c.stopRem!=null || c.route || c.keep || !BusStops.ready) return; c.callT=0.5; const br=c.v*c.v/4.4+6; if(!segs[c.plan[0]]) return;
     for(const {s} of BusStops.near(c.x,c.z,95)){ if(c.called===s.id) continue; const b=s.b[0], u=(b[0]-c.x)*c.dx+(b[1]-c.z)*c.dz; if(u<3 || Math.abs(s.y-(c.y||0))>12) continue; let bs=0, bd=4, bl=0, a=-c.s;   // a = この区間の始めまでの道のり
       for(let i=0;i<c.plan.length&&a<90;i++){ const g=segs[c.plan[i]], P=g.P; if(g.lane) for(let q=Math.max(1,br-a);q<Math.min(P.len-1,90-a);q+=1){ if(g.sig && q>g.sig.s-5.5 && q<g.sig.s+8) continue; pathPt(P,q,_q); const e=(b[0]-_q.x)*b[2]+(b[1]-_q.z)*b[3], d=Math.hypot(_q.x-b[0],_q.z-b[1]); if(d<bd && Math.abs(e)<0.8 && Math.abs(_q.y-s.y)<2.5){ const t=pathTan(P,q); if(t.x*b[2]+t.z*b[3]<0.85) continue; bd=d; bs=a+q; bl=(b[0]-_q.x)*b[3]-(b[1]-_q.z)*b[2]; } } a+=P.len; }
-      if(bd>=4 || bl<-2.4 || bl>3.8) continue; c.called=s.id; c.call={t:0,w:0,dw:11+Math.random()*7}; c.keep=true; c.stopRem=bs; c.latT=Math.max(0,bl); return; } }
+      if(bd>=4 || bl<-2.4 || bl>3.8) continue; c.called=s.id; c.call={t:0,w:0,dw:11+Math.random()*7}; c.keep=true; c.stopRem=bs; c.latT=Math.max(-1.1,bl); return; } }
   const _a=new THREE.Vector3(), _b=new THREE.Vector3(), _q=new THREE.Vector3();
   function pose(c){
     const axle=c.type.l*0.30; aheadPtBack(c,axle,_a); aheadPtBack(c,-axle,_b);
@@ -25465,7 +25469,7 @@ const Traffic = (()=>{
       c.s+=ds; c.od=(c.od||0)+ds; if(c.stopRem!=null){ c.stopRem-=ds; if(c.stopRem<0.35 && c.v<0.6){ c.v=0; } }
       if(c.keep){ c.dead=false; c.deadT=0; c.nd=0; }
       { const t_=c.dlatT||0, cur=c.dlat||0; if(t_||cur){ c.dlat=cur+Math.max(-0.9*dt,Math.min(0.9*dt,t_-cur)); if(Math.abs(c.dlat)<0.005 && !t_) c.dlat=0; } }   // v86: 人をよける横のずれ（0.9m/s で寄せる・戻す）
-      if(c.latT!=null){ const k=c.keep&&c.stopRem!=null?Math.max(0,Math.min(1,1-(c.stopRem-1)/22)):0, want=c.latT*k*k*(3-2*k); c.lat=(c.lat||0)+Math.max(-1.1*dt,Math.min(1.1*dt,want-(c.lat||0))); if(!c.keep && c.lat<0.01){ c.lat=0; c.latT=null; } }
+      if(c.latT!=null){ const k=c.keep&&c.stopRem!=null?Math.max(0,Math.min(1,1-(c.stopRem-1)/22)):0, want=c.latT*k*k*(3-2*k); c.lat=(c.lat||0)+Math.max(-1.1*dt,Math.min(1.1*dt,want-(c.lat||0))); if(!c.keep && Math.abs(c.lat)<0.01){ c.lat=0; c.latT=null; } }
       while(c.plan.length>1 && c.s>=segs[c.plan[0]].P.len){
         const id=c.plan.shift(); c.history.push(id); c.s-=segs[id].P.len;
         if(c.history.length>12) c.history.shift();
