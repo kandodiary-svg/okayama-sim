@@ -5,7 +5,7 @@ MAR=0.5 IT=90 SIG=2.5 python3 rn/bldg.py $B fix | grep "後\|書いた"; python3
 python3 rn/stopfix.py $B /tmp/me/new.npz fix | tail -1; python3 rn/pedph.py $B fix | tail -1
 python3 - $B <<'P'
 import json,sys
-p=sys.argv[1]+'/scene.json'; S=json.load(open(p)); I=S['isects']; q=min(I,key=lambda i:(i['x']-1378)**2+(i['z']+548)**2); print(q); q['off']=101; json.dump(S,open(p,'w'),ensure_ascii=False,separators=(',',':'))
+p=sys.argv[1]+'/scene.json'; S=json.load(open(p)); I=S['isects']; q=min(I,key=lambda i:(i['x']-1378)**2+(i['z']+548)**2); print(q); q['off']=101; I[106]['off']=55; json.dump(S,open(p,'w'),ensure_ascii=False,separators=(',',':'))
 P
 python3 rn/fillgap.py $A $B fix
-python3 rn/pinch.py $B fix; python3 rn/onmain.py $B fix; python3 rn/arhead.py $B fix; python3 rn/pedtime.py $B fix 179
+python3 rn/pinch.py $B fix; python3 rn/onmain.py $B fix; python3 rn/pinch2.py $B fix; python3 rn/arhead.py $B fix; python3 rn/pedtime.py $B fix 179

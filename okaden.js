@@ -26216,7 +26216,7 @@ const Traffic = (()=>{
       CM[ci]=junction; a.next.push(junction); if(c.w){ a.mid=true; b.pre=[c.a,junction]; }   // v367: 車線の途中のつなぎ（右折車線の手前で切れている所）
     });
     // v367: 交差点を共有しないのに、同じ高さで交わる線（x: [a,b]。車線は番号、交差点の中の線は 車線の数+番号）。交差点の中の線の側が、相手を見て待つ
-    for(const [p,q] of D.x||[]){ const a=segs[p<NL?p:CM[p-NL]], b=segs[q<NL?q:CM[q-NL]]; if(!a || !b) continue; if(!a.lane) (a.xs=a.xs||[]).push(b); if(!b.lane) (b.xs=b.xs||[]).push(a); if(a.lane && !b.lane) (a.xl=a.xl||[]).push(b); if(b.lane && !a.lane) (b.xl=b.xl||[]).push(a); }
+    for(const [p,q] of D.x||[]){ const a=segs[p<NL?p:CM[p-NL]], b=segs[q<NL?q:CM[q-NL]]; if(!a || !b) continue; if(a.lane) a.xi=1; if(b.lane) b.xi=1; if(!a.lane) (a.xs=a.xs||[]).push(b); if(!b.lane) (b.xs=b.xs||[]).push(a); if(a.lane && !b.lane) (a.xl=a.xl||[]).push(b); if(b.lane && !a.lane) (b.xl=b.xl||[]).push(a); }
     // v88: 行き止まりの車線（次の車線が無い）の終わりから、すぐそばで始まる逆向きの車線へ U ターンする道を足す。
     //      以前は行き止まりで止まったまま、しばらくすると目の前で消えていた
     { const st=new Map(), key=(x,z)=>Math.floor(x/16)+","+Math.floor(z/16); let nU=0;
@@ -26559,12 +26559,12 @@ const Traffic = (()=>{
   // 距離 D を、速さ v から加速度 2.0・上限 vm で進む時間
   function tGo(D,v,vm){ if(D<=0) return 0; const da=Math.max(0,(vm*vm-v*v)/4.0); return D<=da ? (-v+Math.sqrt(v*v+4.0*D))/2.0 : (Math.max(vm,v)-v)/2.0+(D-da)/Math.max(vm,v); }
   const lightOf=(sig,t,g)=>phaseState(sig.g,sig.ph,t,sig.ar!==undefined?sig.ar:g&&g.kind==="r"?sig.a2:undefined);   // a2: 直進もする車線の右折の矢印。右折する車（g = 交差点の中の線）だけが進める
-  let onSeg=new Map(), INC=new Map();      // 線番号 → その上の車 / 交差点の中の線 → 向かっている車 [{c,d}]
+  let onSeg=new Map(), INC=new Map();      // 線番号 → その上の車 / 交差点の中の線と、見て待つ相手になっている車線 → 向かっている車 [{c,d}]
   function survey(t){ simNow=t;
     onSeg.clear(); INC.clear(); if(!_pts) _pts=new Map();
     for(const c of cars){ if(!c.type || c.free) continue; const g=c.plan[0]; let a=onSeg.get(g); if(!a) onSeg.set(g,a=[]); a.push(c);
       let d=segs[g].P.len-c.s; if(!segs[g].lane) c.inJ=true; else { const h=c.history.at(-1); c.inJ=h!==undefined && !segs[h].lane && c.s<c.type.l/2; }
-      for(let i=1,dl=Math.max(90,c.v*7.5);i<c.plan.length && d<dl;i++){ const q=segs[c.plan[i]]; if(!q.lane){ let b=INC.get(q.i); if(!b) INC.set(q.i,b=[]); b.push({c,d:d-c.type.l/2,i}); } d+=q.P.len; } }
+      for(let i=1,dl=Math.max(90,c.v*7.5);i<c.plan.length && d<dl;i++){ const q=segs[c.plan[i]]; if(!q.lane || q.xi){ let b=INC.get(q.i); if(!b) INC.set(q.i,b=[]); b.push({c,d:d-c.type.l/2,i}); } d+=q.P.len; } }
     PJ=playerJunction(t);
   }
   // 車 c の前の端が、線 g（計画の i 番目）の始まりから何 m 進んだか（まだ手前なら負）

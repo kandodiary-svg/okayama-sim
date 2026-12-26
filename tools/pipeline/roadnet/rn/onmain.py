@@ -1,4 +1,4 @@
-"""(1) 本線（t/p/s）の車線の上に、細い道の線が重なっている所: 逆向きに 15m 以上重なる物には AI の車を通さない（na）。行き先が無くなる細い道も同じ: python3 onmain.py DATA [fix]
+"""(1) 本線（t/p/s）の車線の上に、細い道の線が重なっている所: 逆向きに 15m 以上、または同じ向きに 12m 以上重なる物には AI の車を通さない（na）。行き先が無くなる細い道も同じ: python3 onmain.py DATA [fix]
 (2) 節点の無い所で、本線の車線と同じ高さで交わる細い道も同じ。交差点の中の線どうしなら、お互いに見て待つ組（x）に入れる"""
 import sys,json; _a=sys.argv; sys.path[:0]=["/home/claude/tl","/home/claude/tl/rn"]; import ln,numpy as np
 from collections import defaultdict
@@ -16,7 +16,7 @@ for i,l in enumerate(L):
         m=[(np.hypot(p[0]-a[0],p[2]-a[2]),float(b@w)) for dx in(-1,0,1) for dz in(-1,0,1) for p,w in cell.get((int(a[0]//4)+dx,int(a[2]//4)+dz),()) if abs(p[1]-a[1])<2.4]
         m=[q for q in m if q[0]<2.2 and abs(q[1])>.9]
         if m: op+=min(m)[1]<0; sm+=min(m)[1]>0
-    if op>=15: cut.add(i)
+    if op>=15 or sm>=12: cut.add(i)
 from xc import cross
 n=len(L); X={tuple(sorted(a)) for a in T["x"]}; cc=set(); newx=[]; mj=lambda i:(L[i]["c"] if i<n else L[C[i-n]["a"]]["c"]) in "tps"
 def nai(i): return bool(L[i].get("na")) or i in cut if i<n else bool(C[i-n].get("na") or any(L[q].get("na") or q in cut for q in(C[i-n]["a"],C[i-n]["b"])))
