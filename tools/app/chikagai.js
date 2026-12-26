@@ -92,11 +92,14 @@ const Chika = (() => {
   const img = (n, rep, mip) => new Promise(res => tl().load(DIR + n + ".jpg?v=" + VER, t => { t.encoding = THREE.LinearEncoding; if(rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; if(mip === false){ t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); res(t); }, undefined, () => res(null)));
   const LU = { uSkyL: { value: new THREE.Color(1, 1, 1) } };
   /* 焼いた光の絵: R = 地下の照明、G = 空の光（階段の口から入る分。外の明るさを掛ける）。どちらも (値 / LMS) の 1/2.2 乗 */
+  // 面の端で光の絵の外側を拾って白い点が並ばないように、画素の中の「面に入っている所」で読む
+  let sgnM = null;   // 地上の入口の看板（夜は中の明かりで光る）
+  const VLM = "#if __VERSION__ >= 300\n centroid varying vec2 vLm;\n#else\n varying vec2 vLm;\n#endif\n";
   function baked(map, lm, o){
     const m = new THREE.MeshBasicMaterial(Object.assign({ color: new THREE.Color(1.275, 1.275, 1.275), vertexColors: true, fog: false, toneMapped: false }, map ? { map } : {}, o || {})); if(!lm) return m;
     m.onBeforeCompile = sh => { sh.uniforms.uLm = { value: lm }; sh.uniforms.uSkyL = LU.uSkyL; sh.uniforms.uLmK = { value: META.lms };
-      sh.vertexShader = "attribute vec2 aLm; varying vec2 vLm;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vLm = aLm;");
-      sh.fragmentShader = "uniform sampler2D uLm; uniform vec3 uSkyL; uniform vec2 uLmK; varying vec2 vLm;\n" + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+      sh.vertexShader = "attribute vec2 aLm;\n" + VLM + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vLm = aLm;");
+      sh.fragmentShader = "uniform sampler2D uLm; uniform vec3 uSkyL; uniform vec2 uLmK;\n" + VLM + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
         { vec2 e = pow(texture2D(uLm, vLm).rg, vec2(2.2)) * uLmK; vec3 L = vec3(1.0, 0.97, 0.92) * e.x + uSkyL * e.y; L = L / (1.0 + max(max(L.r, L.g), L.b) * 0.18); diffuseColor.rgb *= pow(L, vec3(0.4545)); }`); };
     m.customProgramCacheKey = () => "chikaLm"; return m; }
   function geoOf(buf, base, g, x){
@@ -112,7 +115,7 @@ const Chika = (() => {
   const glowM = () => glowM.m || (glowM.m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.275, 1.275, 1.275), vertexColors: true, fog: false, toneMapped: false }));
   function loadTop(){ if(topP) return topP; topP = Promise.all([meta(), inflate("top"), img("lmA", false, false), img("tile", true)]).then(([J, buf, lm, tile]) => {
       const g = new THREE.Group(); g.name = "chikaTop"; const inn = new THREE.Group(); inn.name = "chikaStairs"; g.add(inn); const bcol = baked(null, lm), btile = baked(tile, lm), out = new THREE.MeshLambertMaterial({ color: new THREE.Color(1.275, 1.275, 1.275), vertexColors: true });
-      const sgl = new THREE.MeshLambertMaterial({ map: signT, emissive: 0xffffff, emissiveMap: signT, emissiveIntensity: 0.35 }), xgl = new THREE.MeshLambertMaterial({ color: 0xc4d6dc, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide });
+      const sgl = sgnM = new THREE.MeshLambertMaterial({ map: signT, emissive: 0xffffff, emissiveMap: signT, emissiveIntensity: 0.35 }), xgl = new THREE.MeshLambertMaterial({ color: 0xc4d6dc, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide });
       for(const q of J.top){ const x = q.z === "X", geo = geoOf(buf, 0, q, x), m = x ? (q.m === "sign" ? sgl : q.m === "glass" ? xgl : out) : q.m === "glow" ? glowM() : q.m === "sign" ? signM : q.m === "tile" ? btile : bcol; const o = add(x ? g : inn, geo, m, q.z + "_" + q.m); if(x && q.m === "col"){ o.castShadow = o.receiveShadow = true; } }
       // 地下をまだ読んでいない時・運転などの時に、階段の下の口から何も無い所が見えないようにふさぐ
       const cap = []; for(const s of ST){ const w = s.w / 2, p = (o, h) => [s.x + s.dx * -0.02 - s.dz * o, h, s.z + s.dz * -0.02 + s.dx * o], a = p(-w, 0), b = p(w, 0), c = p(w, HC), d = p(-w, HC); for(const t of [a, b, c, a, c, d]) cap.push(...t); }
@@ -203,9 +206,10 @@ const Chika = (() => {
     deep = !!(mall && mall.visible && P && dn && isDeep(c)); { const [X, Z] = toL(c.x, c.z); under = !!(mall && mall.visible && P && dn && c.y < FY + 3.2 && cell(X, Z)); }
     { const w = dn ? clamp((FY + 4.4 - pp.y) / 3.6, 0, 1) : 0; if(Math.abs(w - quiet) > 0.02 || (w !== quiet && (w === 0 || w === 1))){ quiet = w; if(typeof Snd !== "undefined" && Snd.under) Snd.under(w); } }   // 下りるほど、街の音が遠くなる
 
-    if((skyT -= dt) < 0 && typeof hemi !== "undefined"){ skyT = 0.5; if(!light.save){ const k = hemi.intensity * 1.05 + sun.intensity * 0.35; LU.uSkyL.value.copy(hemi.color).lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(Math.pow(Math.max(0.01, k), 1.6)); } } }
+    if((skyT -= dt) < 0 && typeof hemi !== "undefined"){ skyT = 0.5; if(!light.save){ const k = hemi.intensity * 1.05 + sun.intensity * 0.35; if(sgnM) sgnM.emissiveIntensity = 0.35 + 0.5 * clamp(1 - k / 0.8, 0, 1); LU.uSkyL.value.copy(hemi.color).lerp(new THREE.Color(1, 1, 1), 0.35).multiplyScalar(Math.pow(Math.max(0.01, k), 1.6)); } } }
   /* カメラが地下の奥に居て、階段の口から外が見えない時（その間は街を描かない）。
      カメラから口へまっすぐ引いた線が、下の天井の端（r=1）と口の手前の端（r=RO）の下をくぐり、段の上を通って外へ出られるなら「見える」 */
+  const waiting = (x, z, y) => !OFF && !grid && y < FY + 1 && below(x, z, y);   // 地下に居るのに、まだ地下の形が読めていない（その場で待つ間）
   const PRF = ST.map(s => { const a = []; for(let r = 0; r <= s.L; r += 0.5) a.push(Math.min(prof(s, r), s.esc.length ? eprof(s, r) : 99)); return a; });
   function seesOut(s, k, r, o, h){ if(r > s.L || r < -14) return false; const w = s.w / 2; if(Math.abs(o) > w + 0.3 + Math.max(0, -r) * (w * 2 / s.RO)) return false; if(r > 0.9) return true;
     const hi = Math.min((HC - h) / (1 - r), (slabY(s) - h) / (s.RO - r)) + 0.03; let lo = -9; const P = PRF[k]; for(let i = Math.max(0, Math.ceil(r / 0.5) + 1); i < P.length; i++) lo = Math.max(lo, (P[i] - h) / (i * 0.5 - r)); return lo < hi; }
@@ -214,16 +218,19 @@ const Chika = (() => {
   const hid = [], light = { save: null };
   let inP = null;
   function pre(){ if(under && inP === null && typeof Post !== "undefined"){ inP = !!Post.indoor; Post.indoor = true; } if(under && !deep) for(const o of scene.children) if(o.visible && !o.frustumCulled && (o.isLineSegments || o.name === "snowflakes")){ o.visible = false; hid.push(o); }   // 雨と雪は地下に降らない   // 夜の街の強いにじみを、明るい地下にかけない
-    if(!deep || !root) return; const L = scene.children; for(let i = 0; i < L.length; i++){ const o = L[i]; if(!o.visible || o === root || o.isLight || o.userData.hk || o.isCamera) continue; o.visible = false; hid.push(o); }
+    if(!deep || !root) return; const L = scene.children; for(let i = 0; i < L.length; i++){ const o = L[i]; if(!o.visible || o === root || o.userData.deepOk || o.isLight || o.userData.hk || o.isCamera) continue; o.visible = false; hid.push(o); }
     if(!light.save && typeof hemi !== "undefined"){ light.save = [hemi.intensity, hemi.color.getHex(), hemi.groundColor.getHex(), sun.intensity]; hemi.intensity = 0.92; hemi.color.setHex(0xfff6ea); hemi.groundColor.setHex(0x9a948a); sun.intensity = 0.12; } }
   function post(){ if(inP !== null){ Post.indoor = inP; inP = null; } for(const o of hid) o.visible = true; hid.length = 0; if(light.save){ const s = light.save; hemi.intensity = s[0]; hemi.color.setHex(s[1]); hemi.groundColor.setHex(s[2]); sun.intensity = s[3]; light.save = null; } }
   // ---------- 後ろから見る視点: 地下と階段で、壁・天井・段にめり込まない所まで寄せる ----------
+  /* 出口の看板は口のすぐ手前の 2.37m に下がっている。その前後では、看板の下をくぐる高さまでカメラを下げる。店先の帯（2.36m）と、棚（約 2.05m）も同じ */
+  const byFront = (X, Z) => { if(!META || !META.fr) return false; for(const f of META.fr){ const dx = f[2] - f[0], dz = f[3] - f[1], l2 = dx * dx + dz * dz, t = clamp(((X - f[0]) * dx + (Z - f[1]) * dz) / l2, 0, 1), a = X - f[0] - dx * t, b = Z - f[1] - dz * t; if(a * a + b * b < 0.16) return true; } return false; };
+  const mouthHi = (r, o, s) => r > -1.4 && r < 0.6 && Math.abs(o) < s.w / 2 + 0.3;
   function air(X, Z, h, own){   // その所の [床, 天井]。居られない所は null
-    for(const s of ST){ const [r, o] = rs(s, X, Z); if(Math.abs(o) > s.w / 2 - 0.12 || r < 0) continue; if(r <= s.L){ const l = lane(s, r, o), hi = r < 1 ? HC : r < s.RO ? slabY(s) : s.rise + 2.6; if(h > l.h - 1.2 && h < hi + 0.9) return [l.h, hi]; } else if(own === s && r < s.L + 5) return [s.rise, 99]; }
-    if(h < HC + 1.2 && cell(X, Z)) return [cell(X, Z) === 2 ? 1.2 : 0, hcAt(X, Z)];
+    for(const s of ST){ const [r, o] = rs(s, X, Z); if(Math.abs(o) > s.w / 2 - 0.12 || r < 0) continue; if(r <= s.L){ const l = lane(s, r, o), hi = r < 0.6 ? 2.2 : r < 1 ? HC : r < s.RO ? slabY(s) : s.rise + 2.6; let lo = l.h; if(s.esc.length && r > 0.6) for(const e of s.esc){ const q = Math.abs(Math.abs(o - e.o) - 0.62); if(q < 0.24) lo = Math.max(lo, eprof(s, r) + 0.8); } if(h > l.h - 1.2 && h < Math.max(hi, HC) + 0.9) return [lo, hi]; } else if(own === s && r < s.L + 5) return [s.rise, 99]; }
+    if(h < HC + 1.2 && cell(X, Z)){ let hi = hcAt(X, Z); for(const s of ST){ const [r, o] = rs(s, X, Z); if(mouthHi(r, o, s)) hi = 2.2; } if(hi > 2.36 && byFront(X, Z)) hi = 2.36; return [cell(X, Z) === 2 ? 1.85 : 0, hi]; }
     return null; }
   function cam(fx, fy, fz, px, py, pz){ if(OFF || !grid && !top || !below(fx, fz, fy) && !stairAt(fx, fz, fy)) return null; const [X0, Z0] = toL(fx, fz), [X1, Z1] = toL(px, pz), h0 = fy - FY, H0 = h0 + 1.5, H1 = py - FY, hit = stairHit(X0, Z0, h0, 0), own = hit && hit[0]; let X = X0, Z = Z0, H = H0; const n = 16;
-    for(let i = 1; i <= n; i++){ const t = i / n, x = X0 + (X1 - X0) * t, z = Z0 + (Z1 - Z0) * t; let h = H0 + (H1 - H0) * t; const a = air(x, z, h, own); if(!a) break; const m = 0.16; let ok = true; for(const [p, q] of [[m, 0], [-m, 0], [0, m], [0, -m]]) if(!air(x + p, z + q, h, own)){ ok = false; break; } if(!ok) break; h = Math.min(Math.max(h, a[0] + 0.45), a[1] - 0.2); X = x; Z = z; H = h; }
+    for(let i = 1; i <= n; i++){ const t = i / n, x = X0 + (X1 - X0) * t, z = Z0 + (Z1 - Z0) * t; let h = H0 + (H1 - H0) * t; const a = air(x, z, h, own); if(!a) break; const m = 0.16; let ok = true; for(const [p, q] of [[m, 0], [-m, 0], [0, m], [0, -m]]) if(!air(x + p, z + q, h, own)){ ok = false; break; } if(!ok) break; h = Math.max(Math.min(Math.max(h, a[0] + 0.45), a[1] - 0.2), 0.3); X = x; Z = z; H = h; }
     if(X === X0 && Z === Z0) H = Math.min(H0 + 0.1, H1 > H0 ? H0 + 0.1 : H0); const w = toW(X, Z); return [w[0], FY + H, w[1]]; }
   /* 地下から地上へ出る道（徒歩のナビ用）。いまの場所から、歩いて行ける階段ごとに { pts:[[x,y,z]…], len, n } 。地下の外なら null、まだ読めていなければ [] */
   /* to = [x, z] なら、地下の中のその場所までの道だけ */
@@ -268,5 +275,5 @@ const Chika = (() => {
     for(const g of G){ if(g.x1 - g.x0 > 0.6 || g.z1 - g.z0 > 0.6) continue; const [X, Z] = toL((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2); if(CLR.some(([s, a, b, w]) => { const [r, p] = rs(s, X, Z); return r > a && r < b && Math.abs(p) < w; })) for(const t of g.t) for(let k = 3; k < 9; k++) q[t * 9 + k] = q[t * 9 + k - 3]; } }
   // 本当は地下にある店（岡山一番街の店）の看板が、近くの地上の建物に付いていた物。地下に本物の場所ができたので、地上には出さない
   const DUP = new Set(["o97133dce-df7f", "o0d813c1e-ec20", "ob2eaa522-c8a2"]), dup = it => !OFF && DUP.has(it.id);
-  return { dup, OFF, D, U, inHall, routes, PLACES, solid, bend, trim, HEAD, GLSL, cut, floor, walk, ceil, belt, stairAt, below, keepOut, tick, pre, post, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
+  return { dup, OFF, D, U, inHall, routes, PLACES, solid, bend, trim, HEAD, GLSL, cut, waiting, floor, walk, ceil, belt, stairAt, below, keepOut, tick, pre, post, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
 })();
