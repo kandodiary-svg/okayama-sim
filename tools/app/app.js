@@ -6177,7 +6177,7 @@ const Stream = (() => {
   // 毎フレーム呼ぶ（0.5 秒ごとに判定）
   const _fp = {x:0, z:0};
   function tick(){
-    const now=performance.now(); if(now-lastT<500) return; lastT=now;
+    const now=performance.now(); if(now-lastT<500){ RoadMap.step(camera.position); return; } lastT=now;
     const c = camera.position, heli = S.mode==="heli" && Heli.H.active;
     const agl = heli ? Math.max(0, Heli.H.agl) : 0;
     R.near = heli ? Math.min(250, agl*0.5) : 0; R.far = heli ? Math.min(LITE ? 1400 : 3200, agl*4) : 0;
@@ -10898,7 +10898,7 @@ const RoadMap = (() => {
   let job = null;   // 塗りかけの区画 { i, j, k, r: { a, t, todo }, it, n, add }
   function dirty(L, gone){ const hit = (i, j, e) => (i + 1) * TS >= e.x0 - 1 && i * TS <= e.x1 + 1 && (j + 1) * TS >= e.z0 - 1 && j * TS <= e.z1 + 1;
     for(const [k, r] of [...ras]){ const [i, j] = k.split("_").map(Number), H = L.filter(e => hit(i, j, e)); if(!H.length) continue; if(gone) ras.delete(k); else { r.todo.push(...H); r.re = 1; } }
-    if(job){ const H = L.filter(e => hit(job.i, job.j, e)); if(H.length){ if(gone) job = null; else if(!job.add) job.r.todo.push(...H); } } ver++; }
+    if(job){ const H = L.filter(e => hit(job.i, job.j, e)); if(H.length){ if(gone) job = null; else if(!job.add){ job.r.todo.push(...H); job.r.re = 1; } } } ver++; }
   function add(file, mat, o, sc, q, n){ if(OFF || !key(file)) return; let L = src.get(file); if(!L) src.set(file, L = []);
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 0; i + 2 < n * 3; i += 3){ const x = q[i], z = q[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
     const e = { v: mat === "paving" || mat === "island" || mat === "grass" ? 2 : 1, o, sc, q, n, x0: o[0] + x0 * sc, x1: o[0] + x1 * sc, z0: o[2] + z0 * sc, z1: o[2] + z1 * sc }; L.push(e); if(fin.has(file)) dirty([e]); }   // 区画を読み終わる前は done() でまとめて 1 回
@@ -10907,7 +10907,7 @@ const RoadMap = (() => {
   function drop(file){ fin.delete(file); const L = src.get(file); if(L){ src.delete(file); dirty(L, true); } }
   function has(i, j){ return src.has("road@" + i + "_" + j); }
   function build(i, j){ return drainBootSteps(buildSteps(i, j)); }
-  /* v372: 1 区画（800m 四方）を一度に塗ると 0.03〜0.08 秒止まるので、三角形 1,500 個ごとに区切れる形にした（tick が 1 コマ 4 ミリ秒までで進める）。すぐ要る所（raw）は、残りをその場で塗る */
+  /* v372: 1 区画（800m 四方）を一度に塗ると 0.03〜0.08 秒止まるので、三角形 1,500 個ごとに区切れる形にした（step が毎コマ少しずつ進める）。すぐ要る所（raw）は、残りをその場で塗る */
   function* buildSteps(i, j){ const A = new Uint8Array(N * N);
     for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const L = src.get("road@" + (i + a) + "_" + (j + b)); if(L) yield* stampSteps(A, i, j, L); }
     return A; }
@@ -10928,7 +10928,7 @@ const RoadMap = (() => {
               for(let k = v * N + u, ke = v * N + ue; k <= ke; k++){ const old = A[k]; A[k] = (old & 3) === 1 ? old | (val & 4) : val | (old & 4); } } } } } }
   function get(i, j, mk){ const k = i + "_" + j; let r = ras.get(k);
     if(r && mk && r.todo.length){ drainBootSteps(stampSteps(r.a, i, j, r.todo)); r.todo = []; if(job && job.r === r) job = null; }
-    if(!r){ if(!mk || !has(i, j) || !GroundSurf.H) return null; if(job && job.k === k){ const g = job; job = null; r = g.r; r.a = drainBootSteps(g.it); if(r.todo.length){ drainBootSteps(stampSteps(r.a, i, j, r.todo)); r.todo = []; } } else r = { a: build(i, j), t: 0, todo: [] }; put(k, r); } r.t = ++tick_; return r.a; }
+    if(!r){ if(!mk || !has(i, j) || !GroundSurf.H) return null; if(job && job.k === k && !job.add){ const g = job; job = null; r = g.r; r.a = drainBootSteps(g.it); if(r.todo.length){ drainBootSteps(stampSteps(r.a, i, j, r.todo)); r.todo = []; } } else r = { a: build(i, j), t: 0, todo: [] }; put(k, r); } r.t = ++tick_; return r.a; }
   function put(k, r){ ras.set(k, r); r.t = ++tick_; ver++;
       if(ras.size > MAX){ let ok = null, ot = Infinity; for(const [kk, e] of ras) if(kk !== k && e.t < ot){ ot = e.t; ok = kk; } if(ok) ras.delete(ok); } }
   // 車道の 1m 升のビット（data/road1m.bin、pipeline/road_ground_fit.py）。街全体。読み込んでいない区画の道の縁を見る（街灯・郵便ポスト・家を建てる空き地・駐車）
@@ -10955,21 +10955,27 @@ const RoadMap = (() => {
       shm = new THREE.Mesh(g, CityTun.patch(new THREE.MeshLambertMaterial({ color: 0x48494c }), true)); shm.material.polygonOffset = true; shm.material.polygonOffsetFactor = 4; shm.material.polygonOffsetUnits = 12;   // 地面（2, 4）より強く奥へ。弱いと遠くで地面に勝って暗い面が出る
       shm.name = "roadunder"; shm.frustumCulled = false; shm.matrixAutoUpdate = false; shm.receiveShadow = true; shm.renderOrder = 2; scene.add(shm); }
     shm.visible = true; const P = shm.geometry.attributes.position, A = P.array; for(let j = 0, k = 0; j <= n; j++) for(let i = 0; i <= n; i++, k += 3){ const x = x0 + i * d, z = z0 + j * d, y = GroundSurf.at(x, z); A[k] = x; A[k + 1] = (y === y ? y : -50) - 0.35; A[k + 2] = z; } P.needsUpdate = true; }
-  function tick(c, agl){ if(OFF || !GroundSurf.H || !src.size) return; const now = performance.now(); let fresh = false;
-    if(job && Math.max(Math.abs(c.x - lx), Math.abs(c.z - lz)) * U.uRMb.value.z > 0.25) job = null;   // 遠くへ飛んだ時は、塗りかけをやめて、足元の区画をその場で塗る（下）
-    if(job){ let q; do { q = job.it.next(); } while(!q.done && performance.now() - now < 4); if(!q.done) return; const g = job; job = null; fresh = true;
-      if(g.add) g.r.todo.splice(0, g.n); else if(!g.re || ras.has(g.k)){ g.r.a = q.value; put(g.k, g.r); } }
-    if(!fresh && now - lt < 250) return;
-    if(!job && lv === ver && window.__playReady) for(const [k, r] of ras) if(r.re && !r.todo.length){ const [i, j] = k.split("_").map(Number); if(!has(i, j)){ r.re = 0; continue; } job = { i, j, k, r: { a: null, t: 0, todo: [] }, it: buildSteps(i, j), re: 1 }; lt = now; return; }
-    const st = agl > 160 && !LITE ? 2 : agl > 60 ? 1 : 0.5 /* 軽い設定は 4 区画までしか持たないので 512m 四方まで */, mv = Math.max(Math.abs(c.x - lx), Math.abs(c.z - lz)); if(lv === ver && mv < st * 48 && U.uRMb.value.z === 1 / (W * st)) return; lt = now;
+  /* v372: 塗りかけの区画（job）は、毎コマ 8 ミリ秒まで（裏の塗り直しは 4 ミリ秒まで。遠くへ飛んだ直後や、近くの道を読み終えた直後で、窓に足りない区画がある間は 12 ミリ秒まで）ずつ進める（step）。窓の書き換え（tick）は 0.5 秒ごとと、区画が 1 つ塗り終わった時。窓が今の場所に合っているかを先に見て、合っている時だけ、裏の塗り直し（re）を始める */
+  let la = 0, rush = false, lack = new Set();   // 最後に見た高さ / 急ぐか / 今の窓の範囲にあって、まだ描けていない区画（道を読んでいない・塗っていない）
+  function step(c){ if(!job) return; const t = performance.now(); const lim = rush ? 12 : job.re ? 4 : 8; let q; do { q = job.it.next(); } while(!q.done && performance.now() - t < lim); if(!q.done) return; const g = job; job = null;
+    if(g.add) g.r.todo.splice(0, g.n); else if(!g.re || ras.has(g.k)){ g.r.a = q.value; put(g.k, g.r); }
+    if(GroundSurf.H && src.size) win(c, la); }
+  function tick(c, agl){ if(OFF || !GroundSurf.H || !src.size) return; const now = performance.now(); if(now - lt < 250) return; lt = now; win(c, la = agl); }
+  function win(c, agl){
+    const st = agl > 160 && !LITE ? 2 : agl > 60 ? 1 : 0.5 /* 軽い設定は 4 区画までしか持たないので 512m 四方まで */, mv = Math.max(Math.abs(c.x - lx), Math.abs(c.z - lz)); if(lv === ver && mv < st * 48 && U.uRMb.value.z === 1 / (W * st)){
+      if(!job && window.__playReady) for(const [k, r] of ras) if(r.re && !r.todo.length){ const [i, j] = k.split("_").map(Number); if(!has(i, j)){ r.re = 0; continue; } job = { i, j, k, r: { a: null, t: 0, todo: [] }, it: buildSteps(i, j), re: 1 }; break; }
+      return; }
     const x0 = Math.floor((c.x - W * st / 2) / 8) * 8, z0 = Math.floor((c.z - W * st / 2) / 8) * 8;
     /* 窓にかかる区画を 1 回に 1 つだけ作る（残りは次に）。遊んでいる間で、今の窓がまだカメラの周りを覆っていれば、裏で少しずつ塗る（job）。
-       足りない区画がある間は窓を書き換えない（穴の所で地面が道を突き抜けるため）。書き足し待ちの区画は、前の絵のまま使えるので窓は書き換える */
-    let made = 0, pend = 0, hole = 0; const soft = window.__playReady && tex && mv < W * st / 4;
-    for(let i = Math.floor(x0 / TS); i <= Math.floor((x0 + W * st) / TS); i++) for(let j = Math.floor(z0 / TS); j <= Math.floor((z0 + W * st) / TS); j++){ const k = i + "_" + j, r = ras.get(k); if(r ? !r.todo.length : !has(i, j)) continue;
-      if(!soft){ if(made){ pend = 1; continue; } get(i, j, true); made = 1; continue; }
-      pend = 1; if(!r) hole = 1; if(!job) job = r ? { i, j, k, r, it: stampSteps(r.a, i, j, r.todo.slice()), n: r.todo.length, add: 1 } : { i, j, k, r: { a: null, t: 0, todo: [] }, it: buildSteps(i, j) }; }
-    if(hole) return;
+       窓に新しく入る区画がまだの間は、今の窓を書き換えない（穴の所で地面が道を突き抜けるため）。今の窓でも足りない区画なら、待たずに、塗れた所から出す。遠くへ飛んだ時は、足元の区画からその場で塗る。書き足し待ちの区画は、前の絵のまま使えるので窓は書き換える */
+    let made = 0, pend = 0, hole = 0, gap = 0, best = null, bd = 1e9; const soft = window.__playReady && tex && mv < W * st / 4;
+    if(!soft){ const i = Math.floor(c.x / TS), j = Math.floor(c.z / TS), r = ras.get(i + "_" + j); if(r ? r.todo.length : has(i, j)){ get(i, j, true); made = 1; } }
+    const now = new Set(); for(let i = Math.floor(x0 / TS); i <= Math.floor((x0 + W * st - 1e-3) / TS); i++) for(let j = Math.floor(z0 / TS); j <= Math.floor((z0 + W * st - 1e-3) / TS); j++){ const k = i + "_" + j, r = ras.get(k); if(r ? !r.todo.length : !has(i, j)){ if(!r) now.add(k); continue; }
+      if(!soft && !made){ get(i, j, true); made = 1; continue; }
+      pend = 1; if(!r){ hole = 1; now.add(k); if(lack.has(k)) gap = 1; } const d = Math.abs((i + 0.5) * TS - c.x) + Math.abs((j + 0.5) * TS - c.z) + (r ? 1e6 : 0); if(d < bd){ bd = d; best = { i, j, k, r }; } }   // 足りない区画を先に、近い順に
+    if(best && window.__playReady && (!job || job.re)){ const { i, j, k, r } = best; job = r ? { i, j, k, r, it: stampSteps(r.a, i, j, r.todo.slice()), n: r.todo.length, add: 1 } : { i, j, k, r: { a: null, t: 0, todo: [] }, it: buildSteps(i, j) }; }
+    rush = !!hole && (!soft || !!gap); if(soft && hole && !gap) return;
+    lack = now;
     if(!tex){ buf = new Uint8Array(W * W); tex = new THREE.DataTexture(buf, W, W, THREE.LuminanceFormat); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.unpackAlignment = 1; U.uRMt.value = tex; }
     buf.fill(0); const s = st / ST;
     for(let i = Math.floor(x0 / TS); i <= Math.floor((x0 + W * st - 1e-3) / TS); i++) for(let j = Math.floor(z0 / TS); j <= Math.floor((z0 + W * st - 1e-3) / TS); j++){ const A = get(i, j, false); if(!A) continue;
@@ -10982,7 +10988,7 @@ const RoadMap = (() => {
   function ready(x, z){ if(OFF || !S.scene || !S.scene.files) return true; const f = "road@" + Math.floor(x / TS) + "_" + Math.floor(z / TS); return !S.scene.files[f] || fin.has(f); }
   // 窓の外・遠くは、地面を奥へずらして路面を勝たせる
   function mat(m){ if(OFF) return m; m.polygonOffset = true; m.polygonOffsetFactor = 2; m.polygonOffsetUnits = 4; return m; }
-  return { OFF, U, add, done, drop, load, m1, raw, at, out, clear, ready, tick, mat, get st(){ return { files: src.size, ras: [...ras.keys()], ver }; } };
+  return { OFF, U, add, done, drop, load, m1, raw, at, out, clear, ready, tick, step, mat, get st(){ return { files: src.size, ras: [...ras.keys()], ver }; } };
 })();
 window.__RoadMap = RoadMap;
 // v116: 地面の高さ（描く地面と同じ 4m 格子の三角形。buildGround の h と同じ下げ幅）。法面を地面へ寄せるのに使う
@@ -30793,7 +30799,7 @@ const Walk=(()=>{
   }
   function jwUpdate(dt){return drainBootSteps(jwUpdateSteps(dt));}
   function* jwUpdateSteps(dt,boot){
-    if(!JW.ready) return; if(!boot) jwBuild(5);
+    if(!JW.ready) return; if(!boot) jwBuild(8);
     const now=jwNow(), jump=JW.lastNow!=null && Math.abs(now-JW.lastNow-dt)>20; JW.lastNow=now;
     if(jump) jwReset();
     for(let i=services.length-1;i>=0;i--){ const l=services[i]; if(!l.jwFree) continue; services.splice(i,1); l.jwFree=false; (JW.pool[l.vkey]||(JW.pool[l.vkey]=[])).push(l); }
