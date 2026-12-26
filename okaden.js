@@ -26790,7 +26790,7 @@ const Traffic = (()=>{
       if(_ca.o && c.v<0.1 && (c.stopT||0)>2 && _ca.d<2.5 && _ca.o.dx*c.dx+_ca.o.dz*c.dz<0.3) c.yb={o:_ca.o,t:simT};
       else if(c.yb){ const X=c.yb.o; if(c.v<0.3 && X.type && X.v>0.05 && simT-c.yb.t<9 && Math.hypot(X.x-c.x,X.z-c.z)<(c.type.l+X.type.l)/2+0.8){ if(gap>0){ gap=0; gsrc=4; c.blockedBy=X; } } else if(!(X.v<=0.05 && simT-c.yb.t<1.5)) c.yb=null; }
       if(_ca.o && parked(_ca.o) && !c.chg && !c.keep && !c.route && _ca.o.plan[0]===c.plan[0] && seg.n>1){ gap=Math.max(0,gap-6.5); if(gap<6 && (_ca.o.stopT||0)>3 && c.v<3) passBy(c,_ca.o); }
-      else if(_ca.o && parked(_ca.o) && !(c.call && _ca.o.called===c.called) && !c.chg && !c.route && !parked(c) && _ca.o.plan[0]===c.plan[0] && seg.lane){ const g0=_ca.d; gap=Math.max(0,gap-5); if(g0<9 && (_ca.o.stopT||0)>3 && c.v<2) squeeze(c,_ca.o,g0); }   // となりへ移れるよう、手前で待つ
+      else if(_ca.o && parked(_ca.o) && !_ca.o.call && !c.chg && !c.route && !parked(c) && _ca.o.plan[0]===c.plan[0] && seg.lane){ const g0=_ca.d; gap=Math.max(0,gap-5); if(g0<9 && (_ca.o.stopT||0)>3 && c.v<2) squeeze(c,_ca.o,g0); }   // となりへ移れるよう、手前で待つ
       if(nearO) for(let d=0.5;d<=Math.min(look,gap+0.4);d+=d<24?1.15:2.0){
         aheadPt(c,hl+d,_q);
         if(latN && d<24){ _q.x+=c.dz*latN; _q.z-=c.dx*latN; }
