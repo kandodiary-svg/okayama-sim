@@ -5,7 +5,7 @@ jobs:
   b:
     runs-on: ubuntu-latest
     timeout-minutes: 150
-    strategy: { fail-fast: false, matrix: { k: [prev, int, sky] } }
+    strategy: { fail-fast: false, matrix: { k: [int, sky] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
