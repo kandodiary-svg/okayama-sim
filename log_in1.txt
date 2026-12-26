@@ -1,0 +1,23 @@
+65.3 [log] play launch 4819 ms
+65.6 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+65.6 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+65.6 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+65.6 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+65.6 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+66.4 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+69.0 [log] JW ready 16 patterns 291 spots
+117.2 ready
+126.3 - 1 
+160.1 - [true] 
+178.0 plaza {"deep":false,"ready":true} {"calls":1844,"tris":6082276}
+185.4 plaza_up {"deep":true,"ready":true} {"calls":208,"tris":1123816}
+192.6 main_n {"deep":true,"ready":true} {"calls":197,"tris":1056984}
+200.0 ew {"deep":true,"ready":true} {"calls":181,"tris":1353890}
+225.3 stair28 {"deep":true,"ready":true} {"calls":1412,"tris":5673360}
+259.8 hall {"deep":false,"ready":true} {"calls":1417,"tris":5681857}
+274.9 gate {"deep":false,"ready":true} {"calls":2255,"tris":5431378}
+284.2 shop31 {"deep":true,"ready":true} {"calls":107,"tris":763248}
+292.3 rest {"deep":true,"ready":true} {"calls":213,"tris":1248565}
+299.5 south {"deep":true,"ready":true} {"calls":72,"tris":503890}
+328.5 east {"deep":true,"ready":true} {"calls":2533,"tris":6084628}
+348.1 in35 {"deep":false,"ready":true} {"calls":2352,"tris":4811225}
