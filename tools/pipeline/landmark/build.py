@@ -1,7 +1,7 @@
 """tools/pipeline/landmark/sites.json → data/lm.json。python3 build.py
    sites.json: [{ id, n 名前, x, z, yaw, rad, r [入口の前 x, z], kill [[世界座標の多角形 か 円 [x, z, r]]…], poly（省けば kill） }]"""
 import json, math; from city import *
-S = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json'))); kill = {}; out = []
+S = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json'))); kill = {}; out = []; OLD = []
 BW = np.array([[a, q, 1 - a - q] for a in np.linspace(.05, .9, 8) for q in np.linspace(.05, .9, 8) if a + q < 1])
 def grow(P, d):
     P = np.array(P, float); c = P.mean(0); a = sum(P[i][0] * P[(i + 1) % len(P)][1] - P[(i + 1) % len(P)][0] * P[i][1] for i in range(len(P))); s = 1 if a > 0 else -1; O = []
@@ -27,8 +27,30 @@ for s in S:
         else: Q = np.einsum('wk,tkc->twc', BW, T[k]); ok = f.all(1) | ins(M[k, 0], M[k, 2]) & (f.mean(1) > .6) | (ins(Q[:, :, 0], Q[:, :, 2]).mean(1) > .38)   # 大きな屋根の三角形は、頂点が外でも中がほとんど範囲に入る
         ti = k[ok]
         if len(ti): low.append(T[ti][:, :, 1].min()); kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, ti))
+    OLD.append((s, P, float(min(low)) if low else 0))
     y = s.get('y', float(min(low)) if low else 0); r = s.get('rad') or float(np.hypot(A[:, 0] - s['x'], A[:, 1] - s['z']).max())
     out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), no=s.get('no'), lv=s.get('lv'), cap=s.get('cap'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
+# 消した棟の壁に付いていた突き出し看板（街の小物の層。2〜4 三角形の板）も消す。残ると、新しい壁の前に柱のように浮く
+def near(P, x, z):
+    d = 1e9
+    for i in range(len(P)):
+        a, b = np.array(P[i - 1], float), np.array(P[i], float); u = b - a; t = min(1, max(0, float(np.dot([x - a[0], z - a[1]], u) / (u @ u or 1)))); d = min(d, float(np.hypot(*(a + u * t - [x, z]))))
+    return d
+nf = 0
+for c in SC['chunks']:
+    if c['layer'] != 'frn': continue
+    T = pos(c).reshape(-1, 3, 3); M = T.mean(1)
+    for s, P, y in OLD:
+        k = np.nonzero((abs(M[:, 0] - s['x']) < 130) & (abs(M[:, 2] - s['z']) < 130))[0]
+        if not len(k): continue
+        cid = comps(T[k])
+        for i in range(cid.max() + 1):
+            m = cid == i
+            if m.sum() > 4: continue
+            v = T[k][m].reshape(-1, 3); lo, hi = v.min(0), v.max(0); x, z = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+            if max(hi[0] - lo[0], hi[2] - lo[2]) > 1.3 or lo[1] < y + 1.5 or not (any(inpoly(p, np.array(x), np.array(z)) for p in P) or min(near(p, x, z) for p in P) < 1.4): continue
+            kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, k[m])); nf += 1
+print('古い突き出し看板', nf)
 K = {}
 for (f, p, n), t in kill.items():
     if len(t) >= n: K[f'{f}:{p}'] = 1; continue
