@@ -10964,23 +10964,31 @@ const RailEnv = (() => {
   // 低い物（上端が +1.6m 以下: 踏切の路面・盛土の縁）は、線路の近く（中心から空間の幅 +2.5m）の頂点をレール面 +0.28m へ下げる。どちらでも直らなければ潰す
   // 持ち上げ・下げは隣の三角形の形も変える（共有の頂点を一緒に動かす）ので、当たりが無くなるまで（4 回まで）やり直す
   function cutTris(nt, vtx, get, kill, opt = {}){
-    let n = 0; for(let pass = 0; pass < 4; pass++){ const k = cutTris1(nt, vtx, get, kill, opt); if(!k) return n; n += k; if(!opt.setY) return n; }
-    if(!opt.raiseOnly && !opt.onlyWhole) n += cutTris1(nt, vtx, get, kill, Object.assign({}, opt, {setY: null})); return n;
+    // v351: 何度もやり直す間、「線路の近くの三角形」と「頂点の位置の番号」を持ち越す（動かした・潰した角だけ付け直す）。高さを変えても x・z は変わらないので、近くの三角形は増えない
+    const st = { near: null, T: null, tv: null, dirty: [], all: false };
+    let n = 0; for(let pass = 0; pass < 4; pass++){ const k = cutTris1(nt, vtx, get, kill, opt, st); if(!k) return n; n += k; if(!opt.setY) return n; }
+    if(!opt.raiseOnly && !opt.onlyWhole) n += cutTris1(nt, vtx, get, kill, Object.assign({}, opt, {setY: null}), st); return n;
   }
-  function cutTris1(nt, vtx, get, kill, opt = {}){
+  function cutTris1(nt, vtx, get, kill0, opt, st){
     const pointKey=opt.pointKey||pkey;
-    const hit = [], hs = []; for(let t = 0; t < nt; t++){ get(vtx(t, 0), A); get(vtx(t, 1), B); get(vtx(t, 2), C);
+    const hit = [], hs = [], first = !st.near, near = first ? st.near = [] : st.near, nn = first ? nt : near.length;
+    const kill = t => { kill0(t); if(st.tv) st.dirty.push(t * 3 + 1, t * 3 + 2); };
+    for(let i = 0; i < nn; i++){ const t = first ? i : near[i]; get(vtx(t, 0), A); get(vtx(t, 1), B); get(vtx(t, 2), C);
       if((A[0] === B[0] && A[1] === B[1] && A[2] === B[2]) || (B[0] === C[0] && B[1] === C[1] && B[2] === C[2])) continue;   // 潰れた三角形
-      stat.tri++; const s = tri(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]); if(s >= 0){ hit.push(t); hs.push(s); } }
+      stat.tri++; if(first){ if(!nearTri(A[0], A[2], B[0], B[2], C[0], C[2])) continue; near.push(t); }
+      const s = tri(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]); if(s >= 0){ hit.push(t); hs.push(s); } }
     if(!hit.length) return 0;
+    // 角（三角形 t の d 番目 = t*3+d）→ 位置の番号
+    const slots = () => { if(!st.tv || st.all){ st.T = keyTable(); st.tv = new Int32Array(nt * 3); st.all = false; for(let t = 0, q = 0; t < nt; t++) for(let d = 0; d < 3; d++, q++){ get(vtx(t, d), A); st.tv[q] = st.T.id(pointKey(A)); } }
+      else for(const q of st.dirty){ get(vtx((q / 3) | 0, q % 3), A); st.tv[q] = st.T.id(pointKey(A)); }
+      st.dirty.length = 0; return st.tv; };
     // 位置のかぎ → 同じ位置の頂点のならび（持ち上げ・下げで使う）。v351: 位置ごとの配列をやめ、「最初の角」と「次の角」の番号でつなぐ
     let posIx = null;
-    const index = () => { if(posIx) return posIx; const T = keyTable(), next = new Int32Array(nt * 3).fill(-1), vert = new Int32Array(nt * 3); let head = new Int32Array(1024), tail = new Int32Array(1024);
-      for(let t = 0, q = 0; t < nt; t++) for(let d = 0; d < 3; d++, q++){ get(vert[q] = vtx(t, d), A); const n0 = T.size, i = T.id(pointKey(A));
-        if(i === n0){ if(i >= head.length){ const h2 = new Int32Array(head.length * 4), t2 = new Int32Array(head.length * 4); h2.set(head); t2.set(tail); head = h2; tail = t2; } head[i] = tail[i] = q; } else { next[tail[i]] = q; tail[i] = q; } }
-      return posIx = { T, head, next, vert, n: T.size }; };   // 頂点の番号は作った時の物（三角形を潰すと、並びの番号が変わるため）
-    const vq = (q) => posIx.vert[q], setAll = (i, y) => { for(let q = posIx.head[i]; q >= 0; q = posIx.next[q]) opt.setY(vq(q), y); };
-    const moveTo = (v, y) => { index(); get(v, A); const i = posIx.T.find(pointKey(A)); if(i < 0) opt.setY(v, y); else setAll(i, y); };
+    const index = () => { if(posIx) return posIx; const tv = slots(), T = st.T, n = T.size, next = new Int32Array(nt * 3).fill(-1), vert = new Int32Array(nt * 3), head = new Int32Array(n).fill(-1), tail = new Int32Array(n);
+      for(let t = 0, q = 0; t < nt; t++) for(let d = 0; d < 3; d++, q++){ vert[q] = vtx(t, d); const i = tv[q]; if(head[i] < 0) head[i] = tail[i] = q; else { next[tail[i]] = q; tail[i] = q; } }
+      return posIx = { T, head, next, vert, n }; };   // 頂点の番号は作った時の物（三角形を潰すと、並びの番号が変わるため）
+    const vq = (q) => posIx.vert[q], setAll = (i, y) => { for(let q = posIx.head[i]; q >= 0; q = posIx.next[q]) { opt.setY(vq(q), y); st.dirty.push(q); } };
+    const moveTo = (v, y) => { index(); get(v, A); const i = posIx.T.find(pointKey(A)); if(i < 0 || i >= posIx.n || posIx.head[i] < 0){ opt.setY(v, y); st.all = true; } else setAll(i, y); };
     const retest = (t) => { get(vtx(t, 0), A); get(vtx(t, 1), B); get(vtx(t, 2), C); return tri(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]) >= 0; };
     // 持ち上げ・下げを試す（直ったら true）
     const fix = (t, s) => {
@@ -10994,7 +11002,7 @@ const RailEnv = (() => {
     let didUp = false, didDown = false;
     const even = () => {
       if(!opt.setY || !(didUp || didDown)) return;
-      index(); for(let vi = 0; vi < posIx.n; vi++){ get(vq(posIx.head[vi]), A); const x = A[0], y = A[1], z = A[2];
+      index(); for(let vi = 0; vi < posIx.n; vi++){ if(posIx.head[vi] < 0) continue; get(vq(posIx.head[vi]), A); const x = A[0], y = A[1], z = A[2];
         const i0 = Math.floor((x - 6) / CS), i1 = Math.floor((x + 6) / CS), j0 = Math.floor((z - 6) / CS), j1 = Math.floor((z + 6) / CS); let to = null;
         for(let i = i0; i <= i1 && to === null; i++) for(let j = j0; j <= j1 && to === null; j++){ const c = cells.get(ck(i, j)); if(!c || y < c.lo - 0.4 || y > c.hi + 1) continue;
           for(const s of c.s){ const ry = Y[s], dy = y - ry; if(dy < 0.28 || dy > TOPR[K[s]]) continue;
@@ -11005,10 +11013,8 @@ const RailEnv = (() => {
     };
     if(!opt.obj && !opt.bldg){ let n = 0; for(let i = 0; i < hit.length; i++){ if(fix(hit[i], hs[i]) || opt.raiseOnly) continue; kill(hit[i]); n++; note("kill", X[hs[i]], Z[hs[i]]); } even(); return n + 1; }
     // 物ごと: 同じ位置の頂点でつながる三角形
-    const id = keyTable(), tv = new Int32Array(nt * 3);
+    const tv = slots(), par = new Int32Array(st.T.size); for(let i = 0; i < par.length; i++) par[i] = i;
     const f = i => { while(par[i] !== i){ par[i] = par[par[i]]; i = par[i]; } return i; };
-    for(let t = 0; t < nt; t++) for(let d = 0; d < 3; d++){ get(vtx(t, d), A); tv[t * 3 + d] = id.id(pointKey(A)); }
-    const par = new Int32Array(id.size); for(let i = 0; i < par.length; i++) par[i] = i;
     for(let t = 0; t < nt; t++){ const a = f(tv[t * 3]); par[f(tv[t * 3 + 1])] = a; par[f(tv[t * 3 + 2])] = a; }
     const roots = new Set(hit.map(t => f(tv[t * 3]))), box = new Map();
     for(let t = 0; t < nt; t++){ const r = f(tv[t * 3]); if(!roots.has(r)) continue; let b = box.get(r); if(!b) box.set(r, b = [1e9, -1e9, 1e9, -1e9, []]);
