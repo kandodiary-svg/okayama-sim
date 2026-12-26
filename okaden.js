@@ -369,7 +369,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       tubeB(B, "dark", [ax, 3.06, F - 0.25], [ex, 3.05, F + 0.08], 0.022, 6); tubeB(B, "dark", [ex, 3.05, F + 0.08], [ex, 2.7, F + 0.34], 0.022, 6);
       B.rbox("dark", 0.2, 0.44, 0.09, 0.03, ex, 2.48, F + 0.36, -s * 0.25); B.box("mirror", 0.17, 0.4, 0.004, ex, 2.48, F + 0.312, -s * 0.25); }
     // 四角いタイヤハウスと車輪
-    for(const z of [2.55, -2.75]) for(const sg of [1, -1]){ B.box("under", 0.004, 0.84, 1.24, sg * (hx + 0.009), 0.72, z); wheelAt(B, q, z, hx + 0.004, wr, 0.28, sg, false); }
+    for(const z of [2.55, -2.75]) for(const sg of [1, -1]){ if(q < 1) B.box("under", 0.004, 0.84, 1.24, sg * (hx + 0.009), 0.72, z); wheelAt(B, q, z, hx + 0.004, wr, 0.28, sg, false); B.wheels[B.wheels.length - 1].lip = 0.006; }
   }
   function boxFrame(B, q, hx, y0, y1, z0, z1){      // v94c: 荷箱の枠（角の柱・上下のレール・後ろの扉の枠）。白い箱が背景に溶けないように
     const ym = (y0 + y1) / 2, H = y1 - y0, L = z1 - z0, zm = (z0 + z1) / 2;
@@ -933,6 +933,11 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   /* 車輪のアーチを本当にくりぬく。車体の三角形から、車輪のまわりの筒（半径 r + すき間・車体の側面から奥行き dep）の中に入る部分を切り取り、内側に暗い壁を張る。
      以前は側面に黒い輪を貼っていただけなので、前輪を切ると半分が車体の中に隠れてしまい、曲げられなかった */
   const INSET = 0.035, ARCH = 0.06;
+  // アーチのすぐ前と後ろで、車体の側面の一番下の高さ（内側の壁が、ここより下へはみ出さないように）
+  function sillAt(B, w, R){
+    const lo = [9, 9]; for(const g of Object.values(B.g)){ const P = g.p, W = g.w; for(let t = 0; t < W.length; t += 3){ if(W[t]) continue; const o = t * 3;
+      for(let s = 0; s < 2; s++){ const zz = w.z + (s ? -1 : 1) * (R + 0.03); for(let i = 0; i < 3; i++){ const a = o + i * 3, b = o + (i + 1) % 3 * 3, da = P[a + 2] - zz, db = P[b + 2] - zz; if((da > 0) === (db > 0)) continue; const f = da / (da - db); if(w.sg * (P[a] + (P[b] - P[a]) * f) > w.xb - 0.16) lo[s] = Math.min(lo[s], P[a + 1] + (P[b + 1] - P[a + 1]) * f); } } } }
+    const v = lo.filter((q) => q < 9); return v.length ? Math.max(...v) : (w.sill === undefined ? 0.2 : w.sill); }
   function cutArches(B, q){
     const N = q >= 2 ? 24 : 16, zf = Math.max(...B.wheels.map((w) => w.z));
     for(const w of B.wheels){ if(!w.cut) continue;
@@ -952,7 +957,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
           for(const Q of keep) for(let i = 1; i + 1 < Q.length; i++) for(const v of [Q[0], Q[i], Q[i + 1]]){ out.p.push(v[0], v[1], v[2]); out.n.push(v[3], v[4], v[5]); out.w.push(0); } }
         if(out){ flush(nT); g.p = out.p; g.n = out.n; g.w = out.w; } }
       // 内側の壁: 筒の内側（車輪の方を向く面）と、奥の円
-      const yLow = Math.max(0.12, (w.sill === undefined ? 0.2 : w.sill) - 0.02), a0 = Math.asin(Math.max(-0.95, Math.min(0.7, (yLow - cy) / R))), a1 = Math.PI - a0, xe = sg * (w.xb - 0.012), xn = sg * xi, V3P = (a, x) => [x, cy + Math.sin(a) * R, w.z + Math.cos(a) * R];
+      const yLow = Math.max(0.12, Math.min(cy + 0.12, sillAt(B, w, R) + 0.012)), a0 = Math.asin(Math.max(-0.95, Math.min(0.7, (yLow - cy) / R))), a1 = Math.PI - a0, xe = sg * (w.xb + (w.lip === undefined ? -0.012 : w.lip)), xn = sg * xi, V3P = (a, x) => [x, cy + Math.sin(a) * R, w.z + Math.cos(a) * R];
       const m = q >= 2 ? 18 : 10; for(let i = 0; i < m; i++){ const p = a0 + (a1 - a0) * i / m, r2 = a0 + (a1 - a0) * (i + 1) / m, am = (p + r2) / 2;
         B.quadN("under", V3P(p, xe), V3P(p, xn), V3P(r2, xn), V3P(r2, xe), [0, -Math.sin(am), -Math.cos(am)]);
         const c = [xn, yLow, w.z], A = V3P(p, xn), C = V3P(r2, xn); B.quadN("under", c, A, C, c, [sg, 0, 0]); } }
@@ -1228,7 +1233,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   V.busBody = (o) => {
     o = o || {};
     const W = o.W || 2.49, Lb = o.L || 10.5, y0 = o.y0 !== undefined ? o.y0 : 0.3, y1 = o.y1 || 3.1, H = Lb / 2, hx0 = W / 2;
-    const rr = 0.22, rcF = 0.24, rcR = 0.2, crown = 0.03, hA = 0.84, ra = 0.62, depth = 0.62, arches = o.arches || [2.55, -2.75], NA = 6, nl = 4 + NA + 1, nr = 2 * nl - 1;
+    const rr = 0.22, rcF = 0.24, rcR = 0.2, crown = 0.03, hA = o.hA || 0.77, ra = 0.62, depth = 0.62, arches = o.arches || [2.55, -2.75], NA = 6, nl = 4 + NA + 1, nr = 2 * nl - 1;
     const zset = [];
     for(let k = 0; k <= 8; k++){ const a = k / 8 * Math.PI / 2; zset.push(H - rcF + rcF * Math.sin(a), -(H - rcR + rcR * Math.sin(a))); }
     for(let z = -(H - rcR); z < H - rcF; z += 1.0) zset.push(z);
@@ -2646,6 +2651,19 @@ const BusKit = (() => {
     for (let i = 0; i < zs.length - 1; i++) { const z0 = zs[i], z1 = zs[i + 1], zm = (z0 + z1) / 2; if (z1 - z0 < 0.004) continue; let y = yA;
       for (const [a, b] of open.filter((o) => o.z0 <= zm && o.z1 >= zm).map((o) => [Math.max(yA, o.y0), Math.min(yB, o.y1)]).filter((a) => a[1] > a[0]).sort((a, b) => a[0] - b[0])) { if (a > y) B.box(k, thick, a - y, z1 - z0, s * x, (y + a) / 2, zm); y = Math.max(y, b); }
       if (yB > y) B.box(k, thick, yB - y, z1 - z0, s * x, (y + yB) / 2, zm); } }
+  // v353: 車輪のアーチの中（車体の側面から内へ 0.6m）に張り出した壁・床・タイヤの箱の外側を切り取る。外から見ると、車輪を白い壁や床が横切っていた（車内からは箱の中なので見えない）
+  function carve(B) {
+    const X0 = 0.64, HZ = 0.60, Y1 = WH - 0.03;
+    for (const [k, g] of B.M) { if (!/^(wall|wallLow|floor|riser|nose|wheelbox|hump)$/.test(k)) continue; const P = [], N = [], U = [], q = g.P, nT = q.length / 9; let hit = false;
+      for (let t = 0; t < nT; t++) { const o = t * 9; let polys = [[0, 1, 2].map((i) => [q[o + i * 3], q[o + i * 3 + 1], q[o + i * 3 + 2], g.N[o + i * 3], g.N[o + i * 3 + 1], g.N[o + i * 3 + 2], g.U[t * 6 + i * 2], g.U[t * 6 + i * 2 + 1]])];
+        for (const zc of [2.55, -2.75]) for (const s of [1, -1]) { const PL = [[-s, 0, 0, -X0], [0, 1, 0, Y1], [0, 0, 1, zc + HZ], [0, 0, -1, HZ - zc]], out = [];
+          for (const poly0 of polys) { if (PL.some((p) => poly0.every((v) => p[0] * v[0] + p[1] * v[1] + p[2] * v[2] >= p[3] - 1e-6))) { out.push(poly0); continue; } let poly = poly0; hit = true;
+            for (const p of PL) { const D = poly.map((v) => p[0] * v[0] + p[1] * v[1] + p[2] * v[2] - p[3]), A = [], C = [];
+              for (let i = 0; i < poly.length; i++) { const j = (i + 1) % poly.length, a = poly[i], b = poly[j]; (D[i] > 0 ? A : C).push(a); if ((D[i] > 0) !== (D[j] > 0)) { const f = D[i] / (D[i] - D[j]), m = a.map((v, z) => v + (b[z] - v) * f); A.push(m); C.push(m); } }
+              if (A.length > 2) out.push(A); poly = C; if (poly.length < 3) break; } }
+          polys = out; }
+        for (const Q of polys) for (let i = 1; i + 1 < Q.length; i++) for (const v of [Q[0], Q[i], Q[i + 1]]) { P.push(v[0], v[1], v[2]); N.push(v[3], v[4], v[5]); U.push(v[6], v[7]); } }
+      if (hit) { g.P = P; g.N = N; g.U = U; } } }
   const CACHE = {};
   function build(op) {
     op = opOf(op); if (CACHE[op]) return CACHE[op];
@@ -2774,6 +2792,7 @@ const BusKit = (() => {
       for (const [x, z] of [[xi, 0.47], [xi, -0.76], [0.66, 3.52], [-xi, 1.24], [0.40, -2.0], [-0.40, -2.0], [0.40, -3.56], [-0.40, -3.56]]) X.cyl("poleO", 0.0155, C - fl(x, z), x, (C + fl(x, z)) / 2, z, 0, 0, 0, 5);
       q("panel", -wx - DRV.x1 > 0 ? 0.9 : wx + DRV.x1, 1.0, 0.03, (-wx + DRV.x1) / 2, 0.95, DRV.partZ); q("dash", wx + DRV.x1, 0.55, 0.45, (-wx + DRV.x1) / 2, 0.98, 4.88); q("wall", wx * 2, 0.86, 0.05, 0, 0.79, 5.08); q("wall", wx * 2, 0.34, 0.10, 0, 2.68, 5.02); q("wheelbox", wx + DRV.x1, DRV.plat - 0.34, 1.6, (-wx + DRV.x1) / 2, (DRV.plat + 0.34) / 2, 4.25);
       q("moqDrv", 0.5, 0.1, 0.46, DRV.x, DRV.plat + DRV.seat - 0.05, DRV.z); q("moqDrv", 0.5, 0.7, 0.1, DRV.x, DRV.plat + DRV.seat + 0.33, DRV.z - 0.27); q("fareB", 0.30, 1.0, 0.36, 0, F + 0.5, 4.2); X.put("black", new THREE.TorusGeometry(DRV.R, 0.014, 5, 16), wheelM()); }
+    carve(B); carve(X);
     return CACHE[op] = { near: B.M, far: X.M, straps };
   }
   const fl0 = (B, x, f, z) => { B.cyl("joint", 0.030, 0.020, x, f + 0.010, z, 0, 0, 0, 16, 0.036); };
@@ -3862,13 +3881,13 @@ const VehMove = (() => {
      太陽の影とは別に、車体の下は空からの光も届かず暗い。これが無いと、曇りや日陰・軽い画質で車が浮いて見える。全部の車で 1 回の描画 */
   const CAP = 420; let sh = null, n = 0; const M4 = new THREE.Matrix4(), S4 = new THREE.Matrix4(), EU = new THREE.Euler(0, 0, 0, "YXZ"), QT = new THREE.Quaternion(), V1 = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
   function shadowMesh(){
-    const W = 32, H = 64, D = new Uint8Array(W * H * 4); for(let j = 0; j < H; j++) for(let i = 0; i < W; i++){ const u = Math.abs((i + 0.5) / W * 2 - 1), v = Math.abs((j + 0.5) / H * 2 - 1), e = (t, a) => { t = bnd((1 - t) / a, 0, 1); return t * t * (3 - 2 * t); }; D[(j * W + i) * 4 + 3] = Math.round(255 * e(u, 0.42) * e(v, 0.2)); }
+    const W = 32, H = 64, D = new Uint8Array(W * H * 4); for(let j = 0; j < H; j++) for(let i = 0; i < W; i++){ const u = Math.abs((i + 0.5) / W * 2 - 1), v = Math.abs((j + 0.5) / H * 2 - 1), e = (t, a) => { t = bnd((1 - t) / a, 0, 1); return t * t * (3 - 2 * t); }; D[(j * W + i) * 4 + 3] = Math.round(255 * e(u, 0.6) * e(v, 0.26)); }
     const tx = new THREE.DataTexture(D, W, H, THREE.RGBAFormat); tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.needsUpdate = true;
     const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
-    sh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, map: tx, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24 }), CAP);
+    sh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, map: tx, transparent: true, opacity: 0.44, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24 }), CAP);
     sh.name = "vehShadow"; sh.frustumCulled = false; sh.count = 0; sh.renderOrder = 1; sh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); sh.userData.dyn = true; sh.userData.noPBR = true; sh.raycast = () => {}; scene.add(sh); }
   // 車の行列 M（道の上の位置と向き）と、幅・長さ・前後の中心
-  function shadow(M, w, l, zc){ if(n >= CAP) return; if(!sh) shadowMesh(); S4.makeScale(w + 0.5, 1, l + 0.5); S4.setPosition(0, 0.035, zc || 0); S4.premultiply(M); S4.toArray(sh.instanceMatrix.array, n * 16); n++; }
+  function shadow(M, w, l, zc){ if(n >= CAP) return; if(!sh) shadowMesh(); S4.makeScale(w + 0.7, 1, l + 0.7); S4.setPosition(0, 0.035, zc || 0); S4.premultiply(M); S4.toArray(sh.instanceMatrix.array, n * 16); n++; }
   function flush(){ if(sh && (n || sh.count)){ sh.count = n; sh.instanceMatrix.updateRange.count = n * 16; sh.instanceMatrix.needsUpdate = true; } n = 0; }
   function matrix(x, y, z, pitch, yaw, rz, out){ EU.set(-pitch, yaw, rz || 0); QT.setFromEuler(EU); V1.set(x, y, z); return (out || M4).compose(V1, QT, ONE); }
 

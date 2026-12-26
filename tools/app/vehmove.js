@@ -53,13 +53,13 @@ const VehMove = (() => {
      太陽の影とは別に、車体の下は空からの光も届かず暗い。これが無いと、曇りや日陰・軽い画質で車が浮いて見える。全部の車で 1 回の描画 */
   const CAP = 420; let sh = null, n = 0; const M4 = new THREE.Matrix4(), S4 = new THREE.Matrix4(), EU = new THREE.Euler(0, 0, 0, "YXZ"), QT = new THREE.Quaternion(), V1 = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
   function shadowMesh(){
-    const W = 32, H = 64, D = new Uint8Array(W * H * 4); for(let j = 0; j < H; j++) for(let i = 0; i < W; i++){ const u = Math.abs((i + 0.5) / W * 2 - 1), v = Math.abs((j + 0.5) / H * 2 - 1), e = (t, a) => { t = bnd((1 - t) / a, 0, 1); return t * t * (3 - 2 * t); }; D[(j * W + i) * 4 + 3] = Math.round(255 * e(u, 0.42) * e(v, 0.2)); }
+    const W = 32, H = 64, D = new Uint8Array(W * H * 4); for(let j = 0; j < H; j++) for(let i = 0; i < W; i++){ const u = Math.abs((i + 0.5) / W * 2 - 1), v = Math.abs((j + 0.5) / H * 2 - 1), e = (t, a) => { t = bnd((1 - t) / a, 0, 1); return t * t * (3 - 2 * t); }; D[(j * W + i) * 4 + 3] = Math.round(255 * e(u, 0.6) * e(v, 0.26)); }
     const tx = new THREE.DataTexture(D, W, H, THREE.RGBAFormat); tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.needsUpdate = true;
     const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
-    sh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, map: tx, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24 }), CAP);
+    sh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, map: tx, transparent: true, opacity: 0.44, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24 }), CAP);
     sh.name = "vehShadow"; sh.frustumCulled = false; sh.count = 0; sh.renderOrder = 1; sh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); sh.userData.dyn = true; sh.userData.noPBR = true; sh.raycast = () => {}; scene.add(sh); }
   // 車の行列 M（道の上の位置と向き）と、幅・長さ・前後の中心
-  function shadow(M, w, l, zc){ if(n >= CAP) return; if(!sh) shadowMesh(); S4.makeScale(w + 0.5, 1, l + 0.5); S4.setPosition(0, 0.035, zc || 0); S4.premultiply(M); S4.toArray(sh.instanceMatrix.array, n * 16); n++; }
+  function shadow(M, w, l, zc){ if(n >= CAP) return; if(!sh) shadowMesh(); S4.makeScale(w + 0.7, 1, l + 0.7); S4.setPosition(0, 0.035, zc || 0); S4.premultiply(M); S4.toArray(sh.instanceMatrix.array, n * 16); n++; }
   function flush(){ if(sh && (n || sh.count)){ sh.count = n; sh.instanceMatrix.updateRange.count = n * 16; sh.instanceMatrix.needsUpdate = true; } n = 0; }
   function matrix(x, y, z, pitch, yaw, rz, out){ EU.set(-pitch, yaw, rz || 0); QT.setFromEuler(EU); V1.set(x, y, z); return (out || M4).compose(V1, QT, ONE); }
 

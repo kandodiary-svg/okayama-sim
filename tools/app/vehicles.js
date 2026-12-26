@@ -369,7 +369,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       tubeB(B, "dark", [ax, 3.06, F - 0.25], [ex, 3.05, F + 0.08], 0.022, 6); tubeB(B, "dark", [ex, 3.05, F + 0.08], [ex, 2.7, F + 0.34], 0.022, 6);
       B.rbox("dark", 0.2, 0.44, 0.09, 0.03, ex, 2.48, F + 0.36, -s * 0.25); B.box("mirror", 0.17, 0.4, 0.004, ex, 2.48, F + 0.312, -s * 0.25); }
     // 四角いタイヤハウスと車輪
-    for(const z of [2.55, -2.75]) for(const sg of [1, -1]){ B.box("under", 0.004, 0.84, 1.24, sg * (hx + 0.009), 0.72, z); wheelAt(B, q, z, hx + 0.004, wr, 0.28, sg, false); }
+    for(const z of [2.55, -2.75]) for(const sg of [1, -1]){ if(q < 1) B.box("under", 0.004, 0.84, 1.24, sg * (hx + 0.009), 0.72, z); wheelAt(B, q, z, hx + 0.004, wr, 0.28, sg, false); B.wheels[B.wheels.length - 1].lip = 0.006; }
   }
   function boxFrame(B, q, hx, y0, y1, z0, z1){      // v94c: 荷箱の枠（角の柱・上下のレール・後ろの扉の枠）。白い箱が背景に溶けないように
     const ym = (y0 + y1) / 2, H = y1 - y0, L = z1 - z0, zm = (z0 + z1) / 2;
@@ -933,6 +933,11 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   /* 車輪のアーチを本当にくりぬく。車体の三角形から、車輪のまわりの筒（半径 r + すき間・車体の側面から奥行き dep）の中に入る部分を切り取り、内側に暗い壁を張る。
      以前は側面に黒い輪を貼っていただけなので、前輪を切ると半分が車体の中に隠れてしまい、曲げられなかった */
   const INSET = 0.035, ARCH = 0.06;
+  // アーチのすぐ前と後ろで、車体の側面の一番下の高さ（内側の壁が、ここより下へはみ出さないように）
+  function sillAt(B, w, R){
+    const lo = [9, 9]; for(const g of Object.values(B.g)){ const P = g.p, W = g.w; for(let t = 0; t < W.length; t += 3){ if(W[t]) continue; const o = t * 3;
+      for(let s = 0; s < 2; s++){ const zz = w.z + (s ? -1 : 1) * (R + 0.03); for(let i = 0; i < 3; i++){ const a = o + i * 3, b = o + (i + 1) % 3 * 3, da = P[a + 2] - zz, db = P[b + 2] - zz; if((da > 0) === (db > 0)) continue; const f = da / (da - db); if(w.sg * (P[a] + (P[b] - P[a]) * f) > w.xb - 0.16) lo[s] = Math.min(lo[s], P[a + 1] + (P[b + 1] - P[a + 1]) * f); } } } }
+    const v = lo.filter((q) => q < 9); return v.length ? Math.max(...v) : (w.sill === undefined ? 0.2 : w.sill); }
   function cutArches(B, q){
     const N = q >= 2 ? 24 : 16, zf = Math.max(...B.wheels.map((w) => w.z));
     for(const w of B.wheels){ if(!w.cut) continue;
@@ -952,7 +957,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
           for(const Q of keep) for(let i = 1; i + 1 < Q.length; i++) for(const v of [Q[0], Q[i], Q[i + 1]]){ out.p.push(v[0], v[1], v[2]); out.n.push(v[3], v[4], v[5]); out.w.push(0); } }
         if(out){ flush(nT); g.p = out.p; g.n = out.n; g.w = out.w; } }
       // 内側の壁: 筒の内側（車輪の方を向く面）と、奥の円
-      const yLow = Math.max(0.12, (w.sill === undefined ? 0.2 : w.sill) - 0.02), a0 = Math.asin(Math.max(-0.95, Math.min(0.7, (yLow - cy) / R))), a1 = Math.PI - a0, xe = sg * (w.xb - 0.012), xn = sg * xi, V3P = (a, x) => [x, cy + Math.sin(a) * R, w.z + Math.cos(a) * R];
+      const yLow = Math.max(0.12, Math.min(cy + 0.12, sillAt(B, w, R) + 0.012)), a0 = Math.asin(Math.max(-0.95, Math.min(0.7, (yLow - cy) / R))), a1 = Math.PI - a0, xe = sg * (w.xb + (w.lip === undefined ? -0.012 : w.lip)), xn = sg * xi, V3P = (a, x) => [x, cy + Math.sin(a) * R, w.z + Math.cos(a) * R];
       const m = q >= 2 ? 18 : 10; for(let i = 0; i < m; i++){ const p = a0 + (a1 - a0) * i / m, r2 = a0 + (a1 - a0) * (i + 1) / m, am = (p + r2) / 2;
         B.quadN("under", V3P(p, xe), V3P(p, xn), V3P(r2, xn), V3P(r2, xe), [0, -Math.sin(am), -Math.cos(am)]);
         const c = [xn, yLow, w.z], A = V3P(p, xn), C = V3P(r2, xn); B.quadN("under", c, A, C, c, [sg, 0, 0]); } }
@@ -1228,7 +1233,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   V.busBody = (o) => {
     o = o || {};
     const W = o.W || 2.49, Lb = o.L || 10.5, y0 = o.y0 !== undefined ? o.y0 : 0.3, y1 = o.y1 || 3.1, H = Lb / 2, hx0 = W / 2;
-    const rr = 0.22, rcF = 0.24, rcR = 0.2, crown = 0.03, hA = 0.84, ra = 0.62, depth = 0.62, arches = o.arches || [2.55, -2.75], NA = 6, nl = 4 + NA + 1, nr = 2 * nl - 1;
+    const rr = 0.22, rcF = 0.24, rcR = 0.2, crown = 0.03, hA = o.hA || 0.77, ra = 0.62, depth = 0.62, arches = o.arches || [2.55, -2.75], NA = 6, nl = 4 + NA + 1, nr = 2 * nl - 1;
     const zset = [];
     for(let k = 0; k <= 8; k++){ const a = k / 8 * Math.PI / 2; zset.push(H - rcF + rcF * Math.sin(a), -(H - rcR + rcR * Math.sin(a))); }
     for(let z = -(H - rcR); z < H - rcF; z += 1.0) zset.push(z);
