@@ -320,9 +320,10 @@ const StaKit = (() => {
         if(pcs.length !== 1 || pcs[0][0] > Math.min(a0, a1) + 1e-6 || pcs[0][1] < Math.max(b0, b1) - 1e-6){ for(const [p, q] of pcs){ const pa = Math.max(p, Math.min(a0, a1)), qb = Math.min(q, Math.max(b0, b1)); if(qb - pa > 0.01) K.quad(F, m, [pa, yy, z0], [pa, yy, z1], [qb, yy, z1], [qb, yy, z0]); } continue; }
         K.quad(F, m, [a0, yy, z0], [a1, yy, z1], [b1, yy, z1], [b0, yy, z0]);
         if(h > 0){ K.quad(F, m, [a0, y, z0], [a1, y, z1], [a1, yy, z1], [a0, yy, z0]); K.quad(F, m, [b1, y, z1], [b0, y, z0], [b0, yy, z0], [b1, yy, z1]); } }
+      if(o.under){ const p = o.trackA ? 0.3 : 0, q = o.trackB ? 0.3 : 0; for(const [e0, e1] of cut((z0 + z1) / 2, -1e9, 1e9)){ const L = (v, z) => Math.max(e0, Math.min(e1, v)), a0 = L(A(z0) + p), a1 = L(A(z1) + p), b0 = L(B(z0) - q), b1 = L(B(z1) - q); if(b0 - a0 > 0.01 || b1 - a1 > 0.01) K.quad(F, c.concrete, [a0, yb, z0], [b0, yb, z0], [b1, yb, z1], [a1, yb, z1]); } }   // 床の裏（高架のホームは下から見ると透けていた）
       for(const [t, f, s] of [[o.trackA, A, 1], [o.trackB, B, -1]]){ const x0 = f(z0), x1 = f(z1);
         // 側面（外向き）。線路側は縁が 0.3m 張り出し、その下は引っ込んだ壁（退避の空間）
-        const face = (xa, xb, ya, yb2, m) => s > 0 ? K.quad(F, m, [xb, ya, z1], [xa, ya, z0], [xa, yb2, z0], [xb, yb2, z1]) : K.quad(F, m, [xa, ya, z0], [xb, ya, z1], [xb, yb2, z1], [xa, yb2, z0]);
+        const face = (xa, xb, ya, yb2, m) => s < 0 ? K.quad(F, m, [xb, ya, z1], [xa, ya, z0], [xa, yb2, z0], [xb, yb2, z1]) : K.quad(F, m, [xa, ya, z0], [xb, ya, z1], [xb, yb2, z1], [xa, yb2, z0]);
         if(t){ face(x0, x1, y - 0.2, y, c.edge); const r0 = x0 + s * 0.3, r1 = x1 + s * 0.3; face(r0, r1, yb, y - 0.2, c.concrete);
           if(s > 0) K.quad(F, c.concrete, [x0, y - 0.2, z0], [x1, y - 0.2, z1], [r1, y - 0.2, z1], [r0, y - 0.2, z0]); else K.quad(F, c.concrete, [x1, y - 0.2, z1], [x0, y - 0.2, z0], [r0, y - 0.2, z0], [r1, y - 0.2, z1]);
           const w0 = x0 + s * 0.4, w1 = x1 + s * 0.4, v0 = x0 + s * 0.5, v1 = x1 + s * 0.5;   // 白線
@@ -369,9 +370,9 @@ const StaKit = (() => {
         K.box(F, c.web, mid, ym - 0.17, z, L, 0.34, 0.035, 0, 0, -ang);   // 梁の腹
         for(const hh of [0, -0.34]) K.box(F, c.cream, mid, ym + hh, z, L, 0.035, 0.17, 0, 0, -ang);   // フランジ
         for(let k = 0; k < 5; k++){ const ww = 0.3 + (L - 0.4) * k / 4, x = xr + s * ww; K.box(F, c.web, x, yR(x, xr) - 0.17, z, 0.025, 0.3, 0.15); }
-        const yb2 = yR(xc + s * 0.62, xr) - 0.5;
-        K.box(F, c.web, xc + s * 0.62, yb2, z, 1.3, 0.085, 0.03, 0, 0, s * 0.45);   // 方杖
-        K.box(F, c.cream, xc + s * 0.62, yb2 - 0.025, z, 1.3, 0.018, 0.09, 0, 0, s * 0.45); }
+        const bl = Math.min(1.3, ((xr - xc) * s + h) / 0.9), bo = 0.035 + 0.45 * bl; if(bl < 0.35) continue; const yb2 = yR(xc + s * bo, xr) - 0.5;   // 細いホームで、方杖が車体の上まで出ていた
+        K.box(F, c.web, xc + s * bo, yb2, z, bl, 0.085, 0.03, 0, 0, s * 0.45);   // 方杖
+        K.box(F, c.cream, xc + s * bo, yb2 - 0.025, z, bl, 0.018, 0.09, 0, 0, s * 0.45); }
       K.box(F, c.web, xc, y + 0.06, z, 0.62, 0.12, 0.6); K.box(F, c.oxide, xc, y + 0.14, z, 0.5, 0.05, 0.5);
       for(const a of [-1, 1]) for(const b of [-1, 1]) K.rod(F, c.iron, xc + a * 0.2, y + 0.12, z + b * 0.2, xc + a * 0.2, y + 0.2, z + b * 0.2, 0.024, 6);
       const yTopC = yR(xc, xr) - 0.1; K.box(F, c.cream, xc, y + (yTopC - y) / 2, z, 0.3, yTopC - y, 0.3);   // 柱
