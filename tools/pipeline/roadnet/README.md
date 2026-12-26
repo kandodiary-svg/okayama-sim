@@ -99,3 +99,4 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - 最後に rn/rexp.py・rn/tight.py をもう一度
    - rn/slit.py（slit.c）: 車線の下の、路面と路面の細いすき間（0.2〜15m）を 0.2m ごとに探して帯を足す
 9. rn/pinch.py（2 回）: 行きと帰りの線が、途中で 1.5m より近づく所を離す → rn/bldgconn.py DATA 元のDATA fix: 交差点の線を建物の外へ → rn/rexp.py（元の `x` も合わせる）
+   - rn/endback.py: 信号の無い角で待つ車が、通る車の線をふさぐ車線の終わりを手前へ → rn/uturnna.py: 交差点の中でぐるりと回って戻る線を、街の車だけ通さない
