@@ -30,11 +30,11 @@ if mode == "prev":
         p = Vector((a[0], -a[2], a[1])); q = Vector((b[0], -b[2], b[1])); co.location = p; co.rotation_euler = (q - p).to_track_quat("-Z", "Y").to_euler(); sc.render.filepath = os.path.abspath("out/prev_%s.jpg" % n); bpy.ops.render.render(write_still=True); P(n)
     sys.exit()
 bk = sc.render.bake; bk.margin = 2; bk.margin_type = "EXTEND"; bk.use_pass_direct = True; bk.use_pass_indirect = True; bk.use_pass_color = False
-for k in (("A",) if mode == "sky" else ("A", "B")):
+for k in ("A",):
     sc.cycles.samples = int(os.environ.get("SPP", "160")) * (2 if k == "A" else 1); o = T[k]
     for q in sc.objects: q.select_set(q == o)
     bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=2, use_clear=True); im = imgs[k]; W, H = im.size; a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(H, W, 4)[:, :, :3]; np.savez_compressed("out/%s_%s.npz" % (mode, k), a=a.astype(np.float16)); P("bake", mode, k, float(a.mean()), float(np.percentile(a, 99)))
-if mode == "sky":   # 地下の側は、階段の口の近くだけ空の光が届く。細かさは要らないので少ない回数で
+if False:   # 地下の側は、階段の口の近くだけ空の光が届く。細かさは要らないので少ない回数で
     sc.cycles.samples = 48; o = T["B"]
     for q in sc.objects: q.select_set(q == o)
     bpy.context.view_layer.objects.active = o; bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=2, use_clear=True); im = imgs["B"]; W, H = im.size; a = np.empty(W * H * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(H, W, 4)[:, :, :3]; np.savez_compressed("out/sky_B.npz", a=a.astype(np.float16)); P("bake sky B", float(a.mean()))
