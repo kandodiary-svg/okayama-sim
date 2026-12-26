@@ -13930,7 +13930,7 @@ const Traffic = (()=>{
     if((c.callT=(c.callT||0)-dt)>0 || c.stopRem!=null || c.route || c.keep || !BusStops.ready) return; c.callT=0.5; const br=c.v*c.v/4.4+6; if(!segs[c.plan[0]]) return;
     for(const {s} of BusStops.near(c.x,c.z,95)){ if(c.called===s.id) continue; const b=s.b[0], u=(b[0]-c.x)*c.dx+(b[1]-c.z)*c.dz; if(u<3 || Math.abs(s.y-(c.y||0))>12) continue; let bs=0, bd=4, bl=0, a=-c.s;   // a = この区間の始めまでの道のり
       for(let i=0;i<c.plan.length&&a<90;i++){ const g=segs[c.plan[i]], P=g.P; if(g.lane && g.k>=g.n-1) /* v367: 歩道の側の車線からだけ寄せる（右の車線から、となりの車を横切っていた） */ for(let q=Math.max(1,br-a);q<Math.min(P.len-1,90-a);q+=1){ if(g.sig && q>g.sig.s-5.5 && q<g.sig.s+8) continue; pathPt(P,q,_q); const e=(b[0]-_q.x)*b[2]+(b[1]-_q.z)*b[3], d=Math.hypot(_q.x-b[0],_q.z-b[1]); if(d<bd && Math.abs(e)<0.8 && Math.abs(_q.y-s.y)<2.5){ const t=pathTan(P,q); if(t.x*b[2]+t.z*b[3]<0.85) continue; bd=d; bs=a+q; bl=(b[0]-_q.x)*b[3]-(b[1]-_q.z)*b[2]; } } a+=P.len; }
-      if(bd>=4 || bl<-2.4 || bl>3.8) continue; c.called=s.id; c.call={t:0,w:0,dw:11+Math.random()*7}; c.keep=true; c.stopRem=bs; c.latT=Math.max(-1.1,bl); return; } }
+      if(bd>=4 || bl<-2.4 || bl>3.8) continue; c.called=s.id; c.call={t:0,w:0,dw:11+Math.random()*7}; c.keep=true; c.stopRem=bs; c.latT=Math.max(-0.25,bl); /* v367: 右へは寄らない（となりの車線の車に当たっていた） */ return; } }
   const _a=new THREE.Vector3(), _b=new THREE.Vector3(), _q=new THREE.Vector3();
   /* v367: 客待ちなどで止まっているタクシーの後ろの車は、同じ向きのとなりの車線へ移って抜ける。chg = {o: 移り始めの横のずれ, L: 移るのに使う長さ, s: 進んだ長さ} */
   let _side=null;
@@ -14165,7 +14165,7 @@ const Traffic = (()=>{
       aheadPt(c,hl+d+0.8,_q2); let tx=_q2.x-_q.x, tz=_q2.z-_q.z; const tl=Math.hypot(tx,tz); if(tl<0.05) break; tx/=tl; tz/=tl;
       if(c.chg){ const w=chgAt(c,hl+d), w2=chgAt(c,hl+d+0.8), ox=tx, oz=tz; _q.x+=oz*w; _q.z-=ox*w; tx+=oz*(w2-w)/0.8; tz-=ox*(w2-w)/0.8; const l=Math.hypot(tx,tz); tx/=l; tz/=l; }
       else if(lat && d<24){ _q.x+=c.dz*lat; _q.z-=c.dx*lat; }
-      for(const o of _cl){ const ux=_q.x-o.x, uz=_q.z-o.z; if(Math.abs(ux)+Math.abs(uz)>14 || Math.abs(_q.y-o.y)>2.4) continue; const oh=o.type.l/2+0.15, dot=tx*o.dx+tz*o.dz, ow=o.type.w/2+(dot>0.97?(o.plan[0]!==c.plan[0]&&dv(o,c)?0.06:-0.2):dot<-0.94?-0.04:0.12);   // すれ違う車とは、車体が触れない所まで寄れる
+      for(const o of _cl){ const ux=_q.x-o.x, uz=_q.z-o.z; if(Math.abs(ux)+Math.abs(uz)>14 || Math.abs(_q.y-o.y)>2.4) continue; const oh=o.type.l/2+0.15, dot=tx*o.dx+tz*o.dz, ow=o.type.w/2+(dot>0.97?(o.plan[0]!==c.plan[0]&&dv(o,c)?0.06:o.chg||c.call&&lat>0.3||o.call&&o.lat>0.3?0.05:-0.2):dot<-0.94?-0.04:0.12);   // すれ違う車とは、車体が触れない所まで寄れる
        
         for(const k of [0,1,-1]){ const px=ux+tz*hw*k, pz=uz-tx*hw*k, al=px*o.dx+pz*o.dz, la=px*o.dz-pz*o.dx; if(Math.abs(al)<oh && Math.abs(la)<ow){ _ca.o=o; _ca.d=Math.max(0,d-0.35); return; } } } } }
   /* 車体どうしがぐるりと塞ぎ合って動けない時（節点の無い所で交わる細い道など）: 横向きに塞がれている車のうち番号のいちばん小さい 1 台だけが、先に抜ける */
@@ -14323,7 +14323,7 @@ const Traffic = (()=>{
       // v367: 向かいの車と鼻先で待ち合ったあと、相手が動き出しても、相手の車体が横を通り抜けるまでは待つ（同時に動いて角が当たっていた）
       if(_ca.o && c.v<0.1 && (c.stopT||0)>2 && _ca.d<2.5 && _ca.o.dx*c.dx+_ca.o.dz*c.dz<0.3) c.yb={o:_ca.o,t:simT};
       else if(c.yb){ const X=c.yb.o; if(c.v<0.3 && X.type && X.v>0.05 && simT-c.yb.t<9 && Math.hypot(X.x-c.x,X.z-c.z)<(c.type.l+X.type.l)/2+0.8){ if(gap>0){ gap=0; gsrc=4; c.blockedBy=X; } } else if(!(X.v<=0.05 && simT-c.yb.t<1.5)) c.yb=null; }
-      if(_ca.o && parked(_ca.o) && !c.chg && !c.keep && !c.route && _ca.o.plan[0]===c.plan[0] && seg.n>1){ gap=Math.max(0,gap-6.5); if(gap<6 && (_ca.o.stopT||0)>3 && c.v<3) passBy(c,_ca.o); }
+      if(_ca.o && parked(_ca.o) && !c.chg && !c.keep && !c.route && _ca.o.plan[0]===c.plan[0] && seg.n>1){ const g0=_ca.d; gap=Math.max(0,gap-6.5); if(!(_ca.o.call && g0<5.5) && gap<6 && (_ca.o.stopT||0)>3 && c.v<3) passBy(c,_ca.o); }
       else if(_ca.o && parked(_ca.o) && !_ca.o.call && !c.chg && !c.route && !parked(c) && _ca.o.plan[0]===c.plan[0] && seg.lane){ const g0=_ca.d; gap=Math.max(0,gap-5); if(g0<9 && (_ca.o.stopT||0)>3 && c.v<2) squeeze(c,_ca.o,g0); }   // となりへ移れるよう、手前で待つ
       if(nearO) for(let d=0.5;d<=Math.min(look,gap+0.4);d+=d<24?1.15:2.0){
         aheadPt(c,hl+d,_q);
