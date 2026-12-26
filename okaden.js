@@ -12596,6 +12596,7 @@ const Batch = (() => {
       const prev = sc.onBeforeRender; sc.onBeforeRender = function(){ if(prev !== OBR) prev.apply(this, arguments); sync(sc); }; } return b; }
   const topOf = (o) => { while(o.parent) o = o.parent; return o; };
   function shown(o){ for(; o; o = o.parent) if(!o.visible || o.okaOnly) return false; return true; }
+  const far = (o) => { for(; o; o = o.parent) if(o.okaFar) return true; return false; };   // 画面の外の遠い車両（VehCull）は、部品が動いたかを 15 コマに 1 回だけ調べる
   // 描く直前（画面・影・ミラーのどれでも）: 元の車両が見えている時だけ描く
   function sync(sc){ for(const e of list) if(e.out && e.scene === sc){ const v = shown(e.root); for(const m of e.out) m.visible = v; } }
   const T10 = (o) => { const p = o.position, q = o.quaternion, s = o.scale; return [p.x, p.y, p.z, q._x, q._y, q._z, q._w, s.x, s.y, s.z]; };
@@ -12674,7 +12675,7 @@ const Batch = (() => {
   function tick(){ if(!ON) return; let budget = window.__playReady ? 1 : 1e9; turn++;
     for(const e of list){ const sc = topOf(e.root);
       if(!sc.isScene){ if(e.out) undo(e); if(++e.gone > 600) list.delete(e); continue; } e.gone = 0;   // 場面から外された車両。10 秒ほど戻らなければ忘れる
-      if(e.out){ if(e.still && turn % 15) continue; if(!e.still && !shown(e.root)) continue;
+      if(e.out){ if(e.still && turn % 15) continue; if(!e.still && (!shown(e.root) || turn % 15 && far(e.root))) continue;
         if(!check(e)){ undo(e); e.idle = false; e.wait = ++e.tries < 6 ? 20 : 300 * Math.min(12, e.tries); } continue; }
       if(e.idle){ if(e.root.children.length !== e.k){ e.idle = false; e.wait = 10; } continue; }
       if(e.wait > 0){ e.wait--; continue; }
@@ -24617,7 +24618,7 @@ const Obs = (()=>{
     const ix=Math.floor(x/CELL), iz=Math.floor(z/CELL); if(near[nh(ix,iz)]!==gen) return null;
     for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++){
       const a=map.get(key(ix+dx,iz+dz)); if(!a) continue;
-      for(const e of a){ if(e.o===self) continue; if(hy && e.y===e.y && Math.abs(e.y-y)>ZSEP) continue; const d=Math.hypot(e.x-x, e.z-z); if(d<e.r+rad && !(skip && skip(e.o))) return e; }
+      for(const e of a){ if(e.o===self) continue; if(hy && e.y===e.y && Math.abs(e.y-y)>ZSEP) continue; const ex=e.x-x, ez=e.z-z, w=e.r+rad; if(w>0 && ex*ex+ez*ez<w*w && !(skip && skip(e.o))) return e; }
     }
     return null;
   }

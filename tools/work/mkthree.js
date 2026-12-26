@@ -43,6 +43,8 @@ const PATCHES = [
   ["texture remake", "Y(e,i),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)", "Y(e,i),!0===e.okaPack&&(t.deleteTexture(e.__webglTexture),e.__webglTexture=t.createTexture(),e.okaPack=!1,e.__currentAnisotropy=0),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)"],
   ["buffer handle", "t.bufferData(i,r,s),e.onUploadCallback();let o=5126;", "t.bufferData(i,r,s),e.okaBuf=a,e.okaVer=e.version,e.okaAt=performance.now(),e.onUploadCallback();let o=5126;"],
   ["buffer handle update", "}(s.buffer,e,r),s.version=e.version)", "}(s.buffer,e,r),e.okaVer=s.version=e.version,e.okaAt=performance.now())"],
+  /* 17. もう送ってある頂点の並びは、番号の表（WeakMap）を引かずに「送り直しなし」と分かる（1 コマに数千回。okaI = どの表に入れたか） */
+  ["buffer quick", "e.isInterleavedBufferAttribute&&(e=e.data);const s=i.get(e);void 0===s?", "e.isInterleavedBufferAttribute&&(e=e.data);if(e.okaI===i&&e.okaVer===e.version&&e.okaBuf)return;e.okaI=i;const s=i.get(e);void 0===s?"],
   ["buffer handle remove", "const n=i.get(e);n&&(t.deleteBuffer(n.buffer),i.delete(e))}", "const n=i.get(e);n&&!0!==e.okaTrim&&(t.deleteBuffer(n.buffer),i.delete(e),e.okaBuf=null)}"],
 
   /* 3. 1 万個ほどの動かない物の行列を毎コマ計算し直していた。位置・向き・大きさ・親が前と同じなら、前の結果をそのまま使う */
