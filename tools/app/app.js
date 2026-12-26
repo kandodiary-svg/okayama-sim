@@ -30534,12 +30534,12 @@ const Walk=(()=>{
 
   /* ================= 歩ける所の決まりと、挟まらないようにする係（walkfree.js） ================= */
   // 外での 1 歩ぶんの地面の決まり（壁・段・柵・見えている物）。立てれば足の高さ、だめなら NaN。乗り物は見ない
-  function ground(x,z){
+  function ground(x,z,step){
     if(!usable(x,z,W.y)) return NaN;
     for(const [a,b] of [[R_BODY,0],[-R_BODY,0],[0,R_BODY],[0,-R_BODY]]) if(!usable(x+a,z+b,W.y)){ const q=vehicleAt(x+a,z+b,W.y); if(q && (q.door||q.enter)) continue;
       if(a*(x-W.x)+b*(z-W.z)>1e-7 || usable(W.x+a,W.z+b,W.y)) return NaN; }   // 今も壁ぎわに居る（降りた所が狭かったなど）なら、その壁へ近づかない動きは通す
     const y=deck(x,z,W.y);
-    if(!Number.isFinite(y)||Math.abs(y-W.y)>0.65 || !stepDownOk(x,z,y) || StopTops.crossRail(W.x,W.z,x,z,Math.min(y,W.y),railPass)) return NaN;   // ホームの縁から線路へは降りない
+    if(!Number.isFinite(y)||Math.abs(y-W.y)>0.65 || !(step ? W.y-y<=0.65 : stepDownOk(x,z,y)) || StopTops.crossRail(W.x,W.z,x,z,Math.min(y,W.y),railPass)) return NaN;   // ホームの縁から線路へは降りない
     return solidHit(x,z,y) ? NaN : y;   // v90: 見えている柵・柱・壁にめり込まない
   }
   // 外での 1 歩。戻り値 = 進んだ長さ（m）、-1 = 進めない。dry = 下調べ（乗らない・言葉を出さない。扉から乗れる時は -2）
@@ -30548,14 +30548,13 @@ const Walk=(()=>{
     if(v){ if(v.msg && !dry && !Free.easing(x,z)) toast(v.msg); if(v.enter){ if(dry) return -2; enterCar(v.enter,v.lx,v.lz); return 0; }
       if(v.block && !Free.easing(x,z)) return -1;   // もう重なっている時は、外へ出る動きは止めない
       if(v.door){ const m=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=v.y; W.onStep=true; return m; } }
-    W.onStep=false;
-    const y=ground(x,z);
+    const y=ground(x,z,W.onStep);   // 扉の段（床の高さ）からは 0.65m まで降りられる
     if(y!==y || !Free.st.noVeh && Free.obsStops(x,z,y)) return -1;
-    const m=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=y; return m;
+    W.onStep=false; const m=Math.hypot(x-W.x,z-W.z); W.x=x; W.z=z; W.y=y; return m;
   }
   // 立てる所か（乗り物は見ない）。足の高さか null
   function standY(x,z,y0){ const y=deck(x,z,y0); if(!Number.isFinite(y)||!usable(x,z,y)) return null; if(!wideSession&&Station.walk(x,z,y)===null&&WCol.depth(x,z,y,R_BODY)>0.004) return null; for(const [a,b] of [[R_BODY,0],[-R_BODY,0],[0,R_BODY],[0,-R_BODY]]) if(!usable(x+a,z+b,y)) return null; return y; }
-  const Free=WalkFree({W,services,own,R_BODY,R_IN,Obs,toLocal,inDoor,doorOpen,trainDist,toast,vehicleAt:(x,z,y)=>vehicleAt(x,z,y),ground,outStep,stepInside:(c,x,z)=>stepInside(c,x,z),stand:standY,wide:()=>!!wideSession,
+  const Free=WalkFree({W,services,own,R_BODY,R_IN,Obs,toLocal,inDoor,doorOpen,trainDist,toast,vehicleAt:(x,z,y)=>vehicleAt(x,z,y),ground,deck,outStep,stepInside:(c,x,z)=>stepInside(c,x,z),stand:standY,wide:()=>!!wideSession,
     indoor:()=>Station.floor(W.x,W.z,W.y)!==null||!!platformAt(W.x,W.z,undefined,W.y),
     onRoad:(x,z,y)=>!wideSession&&Station.floor(x,z,y)===null&&!platformAt(x,z,undefined,y)&&StopTops.at(x,z,y)===null&&Car.pedestrianSurface(x,z)===1,
     onRail:(x,z,y)=>!wideSession&&Station.floor(x,z,y)===null&&!platformAt(x,z,undefined,y)&&StopTops.at(x,z,y)===null&&trackDist(x,z)<1.75});
