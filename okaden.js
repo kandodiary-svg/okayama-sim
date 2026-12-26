@@ -10478,7 +10478,7 @@ const TownKit = (() => {
   async function load(pk){ if(packs[pk]) return packs[pk]; return packs[pk] = (async () => {
       const get = f => fetch("data/tk/" + f).then(r => { if(!r.ok) throw new Error(f + " " + r.status); return r; }), sf = LITE ? "_s" : "", tl = new THREE.TextureLoader(), an = Math.min(4, renderer.capabilities.getMaxAnisotropy());
       const [J, bin] = await Promise.all([get(pk + ".json").then(r => r.json()), get(pk + ".bin.z").then(async r => { const u = new Uint8Array(await r.arrayBuffer()); return u[0] === 0x78 ? new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer() : u.buffer; })]), kinds = new Set(); for(const n in J.items) for(const k of "ocgtu") if(J.items[n][k]) kinds.add(k === "g" ? "o" : k);
-      const T = {}; await Promise.all([...kinds].map(k => new Promise((res, rej) => tl.load("data/tk/" + pk + "_" + k + sf + (k === "o" || k === "t" ? ".jpg" : ".webp"), t => { t.flipY = false; t.encoding = THREE.LinearEncoding; t.anisotropy = an; TexMem.mark(t); T[k] = t; res(); }, undefined, rej))));
+      const T = {}; await Promise.all([...kinds].map(k => new Promise((res, rej) => tl.load("data/tk/" + pk + "_" + k + sf + (k === "o" || k === "t" ? ".jpg" : ".webp"), t => { t.flipY = false; t.encoding = THREE.LinearEncoding; t.anisotropy = an; TexMem.mark(t); T[k] = t; if(typeof createImageBitmap !== "function" || k !== "o" && k !== "t"){ res(); return; } createImageBitmap(t.image).then(b => { t.image = b; }).catch(() => {}).then(res); }, undefined, rej))));   // v377: 大きな写真（3072×3744）は、描く時に開くと 0.28 秒止まるので、先に裏で開いておく
       for(const k of "ocgtu"){ const t = T[k === "g" ? "o" : k]; if(t) mats[pk + k] = material(k, t); }
       for(const n in J.items){ const it = J.items[n], P = []; for(const k of "ocgtu") if(it[k]){ const L = {}; for(const l of ["hi", "lo"]){ const r = it[k][l]; if(!r) continue;
             const p = new Uint16Array(bin, r.p, r.n * 4), q = new Int8Array(bin, r.q, r.n * 4), u = new Uint16Array(bin, r.u, r.n * 2), pos = new Float32Array(r.n * 3); for(let i = 0; i < r.n; i++) for(let a = 0; a < 3; a++) pos[i * 3 + a] = p[i * 4 + a] * r.s + r.o[a];
@@ -13985,6 +13985,8 @@ const Batch = (() => {
   function geoOK(g){ if(!g || !g.isBufferGeometry || g.isInstancedBufferGeometry || (g.morphAttributes && Object.keys(g.morphAttributes).length)) return false;
     const P = g.attributes.position; if(!P || !P.array || P.count > MAXV || (g.index && !g.index.array)) return false; if(g.drawRange.start || g.drawRange.count !== Infinity) return false;
     for(const n in g.attributes){ const a = g.attributes[n]; if(!a.array || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.normalized || !(a.array instanceof Float32Array)) return false; } return true; }
+  /* v377: まとめ直す時に、手放した形（MemTrim）を GPU から読み戻していて、その命令が GPU の仕事を待つ間（最長 0.58 秒）画面が止まった。まとめる部品の形は小さい（街全体で約 4MB）ので、手放さずに持っておく */
+  const keep = (g) => { for(const n in g.attributes) g.attributes[n].okaKeep = true; if(g.index) g.index.okaKeep = true; };
   const sigOf = (g) => Object.keys(g.attributes).sort().map(n => n + g.attributes[n].itemSize).join(",");
   const isIdent = (M) => { const e = M.elements; return Math.abs(e[0] - 1) + Math.abs(e[5] - 1) + Math.abs(e[10] - 1) + Math.abs(e[1]) + Math.abs(e[2]) + Math.abs(e[4]) + Math.abs(e[6]) + Math.abs(e[8]) + Math.abs(e[9]) + Math.abs(e[12]) + Math.abs(e[13]) + Math.abs(e[14]) < 1e-7; };
   function scan(e){
@@ -13998,7 +14000,7 @@ const Batch = (() => {
           const id = isIdent(W), ms = Array.isArray(c.material) ? c.material : [c.material], g = c.geometry, cnt = g.index ? g.index.count : g.attributes.position.count;
           const gr = Array.isArray(c.material) ? g.groups : [{ start: 0, count: cnt, materialIndex: 0 }];
           if(gr.length && gr.every(q => matOK(ms[q.materialIndex], id))){ const base = (c.castShadow ? 1 : 0) + "," + (c.receiveShadow ? 1 : 0) + "," + c.renderOrder + "," + sigOf(g); const P = g.attributes.position;
-            n.g = g; n.ga = P; n.gv = P.version; n.gi = g.index; n.ms = Array.isArray(c.material) ? c.material.slice() : null;
+            keep(g); n.g = g; n.ga = P; n.gv = P.version; n.gi = g.index; n.ms = Array.isArray(c.material) ? c.material.slice() : null;
             cand.push({ o: c, W, flip: W.determinant() < 0, pcs: gr.map(q => ({ key: ms[q.materialIndex].uuid + "," + base, mat: ms[q.materialIndex], s: q.start, n: Math.min(q.count, cnt - q.start) })) }); } }
         walk(c, W); } };
     walk(e.root, new THREE.Matrix4()); return { nodes, cand };
@@ -16567,15 +16569,16 @@ const ResMarks = (() => {
         const nb = inn ? l.fr : l.to; let r = o.arms.get(nb); if(!r){ r = { c: l.c, nl: 0, inP: null, outP: null }; o.arms.set(nb, r); }
         if(l.c !== "r" && l.c !== "u") r.c = l.c; r.nl += l.n || 1;
         // 車線の線を交差点の側から（入る車線は逆順に）
-        const P = []; const k0 = inn ? l.o + l.m - 1 : l.o, st = inn ? -1 : 1; for(let k = k0, i = 0; i < l.m && i < 60; k += st, i++) P.push([A[k * 3], A[k * 3 + 2]]);
+        const P = [inn ? l.o + l.m - 1 : l.o, inn ? -1 : 1, Math.min(l.m, 60)];   // 点の並びの中の場所だけ覚える（v377: 街の全部の車線の点を 1 つずつの入れ物で持っていて、約 220MB あった）
         if(inn){ if(!r.inP) r.inP = P; } else if(!r.outP) r.outP = P; } }
+    const pts = R => { if(!R) return null; const [k0, st, m] = R, F = new Float64Array(m * 2); for(let i = 0, k = k0 * 3; i < m; i++, k += st * 3){ F[i * 2] = A[k]; F[i * 2 + 1] = A[k + 2]; } return F; };   // x, z, x, z, …
     cells = new Map(); let n = 0;
     for(const [id, o] of N){ if(o.arms.size < 3 || sig.has(id)) continue;
       const C = [o.s[0] / o.n, o.s[1] / o.n, o.s[2] / o.n], arms = [];
-      for(const [nb, r] of o.arms){ const no = N.get(nb); if(!no) continue; const nx = no.s[0] / no.n - C[0], nz = no.s[2] / no.n - C[2], len = Math.hypot(nx, nz);
-        let ux = 0, uz = 0; for(const P of [r.inP, r.outP]) if(P) for(const [x, z] of P){ const d = Math.hypot(x - C[0], z - C[2]); if(d > 5 && d < 13){ ux += (x - C[0]) / d; uz += (z - C[2]) / d; } }
+      for(const [nb, r] of o.arms){ const no = N.get(nb); if(!no) continue; const iP = pts(r.inP), oP = pts(r.outP), nx = no.s[0] / no.n - C[0], nz = no.s[2] / no.n - C[2], len = Math.hypot(nx, nz);
+        let ux = 0, uz = 0; for(const P of [iP, oP]) if(P) for(let i = 0; i < P.length; i += 2){ const x = P[i], z = P[i + 1], d = Math.hypot(x - C[0], z - C[2]); if(d > 5 && d < 13){ ux += (x - C[0]) / d; uz += (z - C[2]) / d; } }
         if(!(ux || uz)){ ux = nx; uz = nz; } const ul = Math.hypot(ux, uz); if(!ul) continue;
-        arms.push({ u: [ux / ul, uz / ul], c: r.c, nl: r.nl, inP: r.inP, outP: r.outP, len }); }
+        arms.push({ u: [ux / ul, uz / ul], c: r.c, nl: r.nl, inP: iP, outP: oP, len }); }
       if(arms.length < 3 || !arms.some(a => a.c === "r" || a.c === "u")) continue;
       const k = Math.floor(C[0] / CELL) + "_" + Math.floor(C[2] / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push({ C, arms, h: (Number(id) % 9973) / 9973 }); n++; }
     grp = new THREE.Group(); grp.name = "resmarks"; scene.add(grp);
@@ -16602,8 +16605,8 @@ const ResMarks = (() => {
   const kind = (x, z) => { try { return Car.kindAt(x, z); } catch(e){ return 9; } };
   const bad = (x, z) => { const k = kind(x, z); return k === 9 || k === 2; };   // 建物・歩道
   // 車線の線の上で、交差点から向き u に d 進んだ所（u への投影が d の点）
-  function onLine(P, C, u, d){ if(!P) return null; let pa = null, ta = 0;
-    for(const q of P){ const t = (q[0] - C[0]) * u[0] + (q[1] - C[2]) * u[1]; if(pa && ta <= d && t >= d && t > ta){ const f = (d - ta) / (t - ta); return [pa[0] + (q[0] - pa[0]) * f, pa[1] + (q[1] - pa[1]) * f]; } pa = q; ta = t; }
+  function onLine(P, C, u, d){ if(!P) return null; let ta = 0;
+    for(let i = 0; i < P.length; i += 2){ const x = P[i], z = P[i + 1], t = (x - C[0]) * u[0] + (z - C[2]) * u[1]; if(i && ta <= d && t >= d && t > ta){ const f = (d - ta) / (t - ta), px = P[i - 2], pz = P[i - 1]; return [px + (x - px) * f, pz + (z - pz) * f]; } ta = t; }
     return null; }
   let why = null, SG = null, ST = { n: 0, arms: 0 }; const no = (r) => { if(why) why.push(r); };
   function build(list, P, PC, T, TU){
@@ -23714,8 +23717,10 @@ const RoadMap = (() => {
           const d = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if(Math.abs(d) < 1e-6) continue;
           const ay = oy + q[t + 1] * sy, by = oy + q[t + 4] * sy, cy = oy + q[t + 7] * sy;
           for(let v = Math.max(0, Math.ceil(z0)), v1 = Math.min(N - 1, Math.floor(z1)); v <= v1; v++){
-            let l = 1e9, r = -1e9; const ed = (px, pz, qx, qz) => { if((pz <= v && qz >= v) || (qz <= v && pz >= v)){ if(pz === qz){ l = Math.min(l, px, qx); r = Math.max(r, px, qx); } else { const x = px + (qx - px) * (v - pz) / (qz - pz); if(x < l) l = x; if(x > r) r = x; } } };
-            ed(ax, az, bx, bz); ed(bx, bz, cx, cz); ed(cx, cz, ax, az); if(l > r) continue;
+            let l = 1e9, r = -1e9;   // v377: 横 1 行ごとに関数を作っていたのをやめた（使い捨てが 1 コマに約 1MB あった）
+            for(let q = 0; q < 3; q++){ const px = q === 0 ? ax : q === 1 ? bx : cx, pz = q === 0 ? az : q === 1 ? bz : cz, qx = q === 0 ? bx : q === 1 ? cx : ax, qz = q === 0 ? bz : q === 1 ? cz : az;
+              if((pz <= v && qz >= v) || (qz <= v && pz >= v)){ if(pz === qz){ l = Math.min(l, px, qx); r = Math.max(r, px, qx); } else { const x = px + (qx - px) * (v - pz) / (qz - pz); if(x < l) l = x; if(x > r) r = x; } } }
+            if(l > r) continue;
             const u0 = Math.max(0, Math.ceil(l - 1e-6)), u1 = Math.min(N - 1, Math.floor(r + 1e-6));
             for(let u = u0; u <= u1; u += 8){ const ue = Math.min(u1, u + 7), um = (u + ue) / 2, w1 = ((um - ax) * (cz - az) - (cx - ax) * (v - az)) / d, w2 = ((bx - ax) * (v - az) - (um - ax) * (bz - az)) / d, y = ay + w1 * (by - ay) + w2 * (cy - ay);
               const g = gs ? gs.at(X0 + (um + 0.5) * ST, Z0 + (v + 0.5) * ST) : NaN; if(g === g && Math.abs(y - g) > 3) continue;   // 高架・深い掘割は平面図に入れない
