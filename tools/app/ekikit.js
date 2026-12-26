@@ -266,7 +266,7 @@ const EkiKit = (() => {
   }
   /* ---- 形を作る・捨てる（近い駅だけ） ---- */
   let lastT = 0; const root = new THREE.Group(); root.name = "ekikit"; const NEAR = 1100, FAR = 1400;
-  function show(it){ const g = new THREE.Group(); g.name = "eki_" + it.name; const K = StaKit.Kit(); for(const pt of it.parts){ try { pt.build(maker(pt.o, K)); } catch(e){ console.warn("ekikit", it.name, e); } } K.build(g, { name: "stakit" }); it.mesh = g; root.add(g); try { RailEnv.now(g); } catch(e){} return g; }
+  function show(it){ const g = new THREE.Group(); g.name = "eki_" + it.name; const K = StaKit.Kit(); for(const pt of it.parts){ try { pt.build(maker(pt.o, K)); } catch(e){ console.warn("ekikit", it.name, e); } } K.build(g, { name: "stakit" }); StaKit.holdLabels(g, "eki:"); it.mesh = g; root.add(g); try { RailEnv.now(g); } catch(e){} return g; }
   function hide(it){ if(!it.mesh) return; root.remove(it.mesh); it.mesh.traverse(q => { if(q.geometry) q.geometry.dispose(); }); StaKit.freeLabels(it.mesh, "eki:"); it.mesh = null; }
   function tick(c, force, city){ /* city: 街の駅だけ（山陽本線の西の区間では、広域の駅のホームが別の作りになる） */ const now = performance.now(); if(!force && now - lastT < 500) return; lastT = now; if(!root.parent) scene.add(root); const k = LITE ? 0.6 : 1;
     let b = null, bd = 1e9; for(const it of items){ if(city && (it.type !== "C" || it.jx)){ hide(it); continue; } const o = it.parts[0].o, d = Math.hypot(o.x - c.x, o.z - c.z); if(!it.mesh && d < NEAR * k && d < bd){ b = it; bd = d; } else if(it.mesh && d > FAR * k) hide(it); }

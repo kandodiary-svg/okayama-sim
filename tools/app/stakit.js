@@ -115,7 +115,8 @@ const StaKit = (() => {
     patch(m, "label"); if(key) LBL.set(key, m); return m;
   }
   // 見えなくなった駅の看板の絵を捨てる（pre で始まる名前の物だけ。また近づけば作り直す）
-  function freeLabels(g, pre){ const M = new Set(); g.traverse(o => { if(o.isMesh && o.material && o.material.map) M.add(o.material); }); for(const [k, m] of LBL) if(k.startsWith(pre) && M.has(m)){ m.map.dispose(); m.dispose(); LBL.delete(k); } }
+  function holdLabels(g, pre){ const M = new Set(); g.traverse(o => { if(o.isMesh && o.material && o.material.map) M.add(o.material); }); for(const [k, m] of LBL) if(k.startsWith(pre) && M.has(m)) m.userData.used = (m.userData.used || 0) + 1; }   // 使っている数を数える（「出口」などは隣の駅と共用）
+  function freeLabels(g, pre){ const M = new Set(); g.traverse(o => { if(o.isMesh && o.material && o.material.map) M.add(o.material); }); for(const [k, m] of LBL) if(k.startsWith(pre) && M.has(m)){ if(--m.userData.used > 0) continue; m.map.dispose(); m.dispose(); LBL.delete(k); } }
   // 既にある絵（CanvasTexture）を使う板の材質
   const TM = new Map();
   function texMat(t, glow = 0){ const k = t.uuid + "/" + glow; if(TM.has(k)) return TM.get(k); t.encoding = THREE.LinearEncoding; t.needsUpdate = true;
@@ -694,6 +695,6 @@ const StaKit = (() => {
         if(it.track){ builtT++; cut = true; } else built++; }
       else if(it.mesh && d > far){ it.parent.remove(it.mesh); it.mesh.traverse(o => { if(o.geometry) o.geometry.dispose(); }); it.mesh = null; if(it.track) cut = true; } }
     if(cut) cutRefresh(); }
-  return { lazy, tick, LAZY, Kit, deferSky, skyStep, skyAway, SW, skyBake, skyLog: SKY_LOG, get skyPending(){ return SKY_JOBS.length; }, trackSeg, trkCols, freeLabels, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
+  return { lazy, tick, LAZY, Kit, deferSky, skyStep, skyAway, SW, skyBake, skyLog: SKY_LOG, get skyPending(){ return SKY_JOBS.length; }, trackSeg, trkCols, holdLabels, freeLabels, cutMat, worldRoofs, ROOFS, TRK, CUT, screenFence, ceiling, numSign, exitSign, texMat, paint, surface, label, glass, cols, platform, canopy, bench, vending, recycle, display, hang, nameSign, endFence, clock, rect, txt, U, pbr };
 })();
 window.__StaKit = StaKit;

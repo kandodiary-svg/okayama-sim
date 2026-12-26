@@ -130,7 +130,7 @@ const GateKit = (() => {
     R.mesh = im; R.rub = rub; parent.add(im); parent.add(rub);
     const cv = document.createElement("canvas"); cv.width = 256; cv.height = 108; const tx = new THREE.CanvasTexture(cv); tx.encoding = THREE.sRGBEncoding;
     const ov = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false })); ov.visible = false; ov.renderOrder = 3; ov.name = "gateMsg";
-    parent.add(ov); R.ov = ov; R.cv = cv; R.tx = tx;
+    ov.okaMove = true; parent.add(ov); R.ov = ov; R.cv = cv; R.tx = tx;
     for(let i = 0; i < R.flaps.length; i++) setFlap(R, i, 0);
     im.instanceMatrix.needsUpdate = true; rub.instanceMatrix.needsUpdate = true;
     return R;
@@ -151,7 +151,7 @@ const GateKit = (() => {
     if(kind === "ng"){ c.fillStyle = "#4a0505"; c.fillRect(0, 0, w, h); c.fillStyle = "#ffffff"; c.font = "800 30px " + JPF(); c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("この通路は", w / 2, 32); c.fillText("通れません", w / 2, 78); }
     else { c.fillStyle = "#0b3b86"; c.fillRect(0, 0, w, h); c.fillStyle = "#cfe3ff"; c.font = "700 24px " + JPF(); c.textAlign = "left"; c.textBaseline = "middle"; c.fillText(text[0], 14, 26);
       c.fillStyle = "#ffffff"; c.font = "800 24px " + JPF(); c.fillText("残額", 14, 76); c.textAlign = "right"; c.font = "800 42px Arial"; c.fillText(text[1], 242, 74); }
-    R.tx.needsUpdate = true; R.ov.matrixAutoUpdate = false; R.ov.matrix.copy(M4).multiply(_m.makeTranslation(0, 0, 0.002)); R.ov.visible = true; R.state.msgT = 2.6;
+    R.tx.needsUpdate = true; R.ov.matrixAutoUpdate = false; R.ov.matrix.copy(M4).multiply(_m.makeTranslation(0, 0, 0.002)); R.ov.matrixWorldNeedsUpdate = true; R.ov.visible = true; R.state.msgT = 2.6;
   }
   let IC = 4280;   // IC カードの残額（遊びの中の値）
   /* 毎フレーム: 人（キットの座標 x,z）が改札の通路を通るのを見る。on: 改札の階の床にいるか。snd(kind) で音 */
