@@ -26,9 +26,11 @@ const PATCHES = [
     "this.getUniforms=function(){"],
   ["renderer flags", "this.debug={checkShaderErrors:!0},", "this.debug={checkShaderErrors:!0},this.asyncPrograms=!1,this.asyncAll=!1,this.asyncSkipped=0,"],
   /* 初めて使う材質だけ待たずに飛ばす（次のコマで見直す）。既に描けている材質が光の数などで別のシェーダーに替わる時は、消えて見えないよう今まで通りその場で作る（読み込み画面が覆っている間 = asyncAll は、それも待たない） */
+  /* v385: 待つ間に戻る時は、光の版（lightsStateVersion）も忘れさせる。同じ材質を、並べた物（Instanced）とふつうの物の両方で使っていると、
+     待っていた方の新しい変数の入れ物（uniforms）に差し替わった後で、前のシェーダーが「何も変わっていない」とみなされ、光がつながらないまま描いて止まっていた（夜・軽い設定の徒歩で、始まった直後に画面が固まる） */
   ["program pending",
     "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;const u=i.uniforms;",
-    "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;if(!0===f.asyncPrograms&&(void 0===i.currentProgram||!0===f.asyncAll)&&!h.isReady(Y.render.frame))return i.okaPend=h,i.__version=-1,null;i.okaPend=void 0;const u=i.uniforms;"],
+    "h=et.acquireProgram(o,l),c.set(l,h),i.uniforms=o.uniforms;if(!0===f.asyncPrograms&&(void 0===i.currentProgram||!0===f.asyncAll)&&!h.isReady(Y.render.frame))return i.okaPend=h,i.__version=-1,i.lightsStateVersion=-1,null;i.okaPend=void 0;const u=i.uniforms;"],
   ["setProgram pending",
     "function It(t,e,n,i){!0!==e.isScene&&(e=k),J.resetTextureUnits();",
     "function It(t,e,n,i){if(!0===f.asyncPrograms){const t=Z.get(n).okaPend;if(void 0!==t&&!t.isReady(Y.render.frame))return f.asyncSkipped++,null}!0!==e.isScene&&(e=k),J.resetTextureUnits();"],

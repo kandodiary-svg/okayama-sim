@@ -16,7 +16,8 @@ const BusPlaza = (() => {
   function pole(k){ if(k===8){ const [x,z]=W(U8+2.6,V8-1.4); return {k,x,z,rx:-EUx,rz:-EUz}; }
     const u=east(k)?NOSE[k]-0.4:NOSE[k]+0.4, [x,z]=W(u,east(k)?VE-0.9:VW+0.9), s=east(k)?1:-1; return {k,x,z,rx:EVx*s,rz:EVz*s}; }
   const arcTo=(P,R)=>{ const out=[P[0]]; for(let i=1;i<P.length-1;i++){ const a=P[i-1],b=P[i],c=P[i+1]; let ux=b[0]-a[0],uy=b[1]-a[1],wx=c[0]-b[0],wy=c[1]-b[1]; const ul=hyp(ux,uy),wl=hyp(wx,wy); ux/=ul;uy/=ul;wx/=wl;wy/=wl;
-      const th=Math.acos(Math.max(-1,Math.min(1,ux*wx+uy*wy))), r=Array.isArray(R)?R[i]:R; if(th<1e-3||!r){ out.push(b); continue; }
+      const th=Math.acos(Math.max(-1,Math.min(1,ux*wx+uy*wy))), r0=Array.isArray(R)?R[i]:R; if(th<1e-3||!r0){ out.push(b); continue; }
+      const r=i===1?Math.min(r0,Math.max(1,(ul-0.05)/Math.tan(th/2))):r0;   // 車線の終わりが角に近い時は、少し小さく曲がる（丸みの始まりが、車線の終わりより手前へ戻らない）
       const tl=r*Math.tan(th/2), sg=Math.sign(ux*wy-uy*wx), t0=[b[0]-ux*tl,b[1]-uy*tl], cx=t0[0]-uy*sg*r, cy=t0[1]+ux*sg*r, vx=t0[0]-cx, vy=t0[1]-cy, n=Math.max(6,Math.ceil(th*r/0.6));
       for(let k=0;k<=n;k++){ const q=sg*th*k/n, co=Math.cos(q), si=Math.sin(q); out.push([cx+vx*co-vy*si, cy+vx*si+vy*co]); } }
     out.push(P[P.length-1]); return out; };
@@ -58,9 +59,9 @@ const BusPlaza = (() => {
     const R2=trail(F2,T); return {F:F1.concat(F2.slice(1)), R:R1.concat(R2.slice(1)), si}; }
   /* できあがった通り道 path（mkPath の形）の、広場の中とその出入口に、後ろの軸の表 path.R を付ける。stands: [[停留所の arc, のりばの番号]] */
   function attach(path,stands){ const n=path.n, R=path.R=new Float64Array(n*2).fill(NaN), F=i=>[path.P[i*3],path.P[i*3+2]], inn=i=>{ const q=UV(path.P[i*3],path.P[i*3+2]); return q[0]>-75&&q[0]<95&&q[1]>-32&&q[1]<36; };
-    for(let a=0;a<n;a++){ if(!inn(a)) continue; let b=a; while(b+1<n&&inn(b+1)) b++; if(b-a>8){ const st=stands.map(([s,k])=>{ let i=a; while(i<b&&path.C[i]<s-2.05) i++; return [i,k]; }).filter(([i])=>i>a+1&&i<b), P=[]; for(let i=a;i<=b;i++) P.push(F(i)); const l=hyp(P[1][0]-P[0][0],P[1][1]-P[0][1])||1; let r=[P[0][0]-(P[1][0]-P[0][0])/l*WB,P[0][1]-(P[1][1]-P[0][1])/l*WB], from=0; const out=[];
-        for(const [i,k] of [...st.sort((x,y)=>x[0]-y[0]),[b+1,0]]){ const e=Math.min(b,i)-a, q=trail(P.slice(from,e+1),r); if(k){ const p=parked(k), T=[P[e][0]-p.dx*WB,P[e][1]-p.dz*WB], d=[T[0]-q[q.length-1][0],T[1]-q[q.length-1][1]]; let s=0; for(let j=q.length-1;j>=0&&s<7;j--){ const t=1-s/7,w=t*t*(3-2*t),f=P[from+j]; const x=q[j][0]+d[0]*w, z=q[j][1]+d[1]*w, L=hyp(f[0]-x,f[1]-z)||1; q[j]=[f[0]-(f[0]-x)/L*WB,f[1]-(f[1]-z)/L*WB]; if(j) s+=hyp(P[from+j][0]-P[from+j-1][0],P[from+j][1]-P[from+j-1][1]); } r=T; } for(let j=from?1:0;j<q.length;j++) out.push(q[j]); from=e; if(!k) break; }
-        out.forEach((q,j)=>{ if(a+j<=b){ R[(a+j)*2]=q[0]; R[(a+j)*2+1]=q[1]; } }); } a=b; } return path; }
+    for(let a=0;a<n;a++){ if(!inn(a)) continue; let b=a; while(b+1<n&&inn(b+1)) b++; if(b-a>8){ let a0=a; while(a0>0&&path.C[a]-path.C[a0]<30) a0--;   /* 後ろの軸は 30m 手前から引いて来る。広場の端から始めると、曲がりながら入る所で、後ろが約 30cm 横へ飛んで見えた */ const st=stands.map(([s,k])=>{ let i=a; while(i<b&&path.C[i]<s-2.05) i++; return [i,k]; }).filter(([i])=>i>a+1&&i<b), P=[]; for(let i=a0;i<=b;i++) P.push(F(i)); const l=hyp(P[1][0]-P[0][0],P[1][1]-P[0][1])||1; let r=[P[0][0]-(P[1][0]-P[0][0])/l*WB,P[0][1]-(P[1][1]-P[0][1])/l*WB], from=0; const out=[];
+        for(const [i,k] of [...st.sort((x,y)=>x[0]-y[0]),[b+1,0]]){ const e=Math.min(b,i)-a0, q=trail(P.slice(from,e+1),r); if(k){ const p=parked(k), T=[P[e][0]-p.dx*WB,P[e][1]-p.dz*WB], d=[T[0]-q[q.length-1][0],T[1]-q[q.length-1][1]]; let s=0; for(let j=q.length-1;j>=0&&s<7;j--){ const t=1-s/7,w=t*t*(3-2*t),f=P[from+j]; const x=q[j][0]+d[0]*w, z=q[j][1]+d[1]*w, L=hyp(f[0]-x,f[1]-z)||1; q[j]=[f[0]-(f[0]-x)/L*WB,f[1]-(f[1]-z)/L*WB]; if(j) s+=hyp(P[from+j][0]-P[from+j-1][0],P[from+j][1]-P[from+j-1][1]); } r=T; } for(let j=from?1:0;j<q.length;j++) out.push(q[j]); from=e; if(!k) break; }
+        out.forEach((q,j)=>{ if(a0+j>=a&&a0+j<=b){ R[(a0+j)*2]=q[0]; R[(a0+j)*2+1]=q[1]; } }); } a=b; } return path; }
   /* のりばの案内板の中身。2026-12-25 の平日の便（GTFS）で多い順。11・12 番の宇野バスは時刻の公開データが無く、方面は岡山市の資料とゲームの系統から（推定） */
   const GUIDE={1:[["岡電","岡山ふれあいセンター"],["岡電","新岡山港"],["岡電","三蟠南"],["岡電","桑野営業所"],["岡電","後楽園・藤原団地"]],2:[["岡電","大東"],["岡電","福島・築港元町"],["両備","渋川・玉野市役所（特急）"],["両備","宇野駅"],["両備","岡山南支援学校"]],3:[["岡電","岡山ろうさい病院"],["岡電","岡南飛行場"],["岡電","日赤病院"],["岡電","天満屋"]],4:[["岡電","大学病院"],["岡電","健康づくり財団"],["岡電","新保・万倍"],["岡電","平田・問屋町・北長瀬駅"]],5:[["岡電","重井付属病院"],["岡電","火の見"],["岡電","尾上かみ"],["両備","中庄駅・倉敷駅"]],6:[["中鉄","工業技術センター"],["中鉄","佐山団地"],["中鉄","リハビリセンター前"]],7:[["岡電","津高台・半田山ハイツ"],["岡電","運転免許センター"],["中鉄","国立病院"],["中鉄","免許センター"]],8:[],9:[["岡電","岡電高屋"],["中鉄","天満屋"],["中鉄","真庭市役所・勝山"]],10:[["両備","東山・西大寺"],["両備","西大寺（沖元経由）"],["両備","東区役所前"]],11:[["宇野","四御神・瀬戸駅 ほか"]],12:[["宇野","各方面"]],13:[["岡電","岡山理科大学東門"],["岡電","妙善寺"],["岡電","三野・津島南"]]};
   // 停車した車体（中心・向き）
@@ -90,7 +91,7 @@ const BusTT = (() => {
           for(let q=0;q<n;q++){ const t=q/n,u=1-t,w0=u*u*u,w1=3*u*u*t,w2=3*u*t*t,w3=t*t*t; NP.push([A[0]*w0+(A[0]+hx*f)*w1+(B[0]-kx*f)*w2+B[0]*w3,A[1]+(B[1]-A[1])*t,A[2]*w0+(A[2]+hz*f)*w1+(B[2]-kz*f)*w2+B[2]*w3]); NV.push(Math.min(v,25)); } from=s1; }
       for(let k=0;k<P.length;k++) if(S[k]>=from){ NP.push(P[k]); NV.push(V[k]); } P=NP; V=NV; } return {P,V}; }
   /* 部品 [番号, 始め, 終わり]（終わり -1 = 端まで）をつなぐ。横へ移る所・つなぎの無い所は、向きをそろえた曲線で */
-  function assemble(leg){ const P=[], V=[], sig=[]; let len=0;
+  function assemble(leg,l){ const P=[], V=[], sig=[]; let len=0;
     for(const [e,a,b] of leg){ const src=E.pts[e]; let Q=(a>0||b>=0)?cut(src,a/100,b<0?-1:b/100):src.slice(); const v=E.v[e]; const g=E.sig[e];
       if(P.length){ const o=P[P.length-1], d=hyp(Q[0][0]-o[0],Q[0][2]-o[2]);
         if(d>0.4){ const h0=dirOf(P,1), c0=dirOf(Q,0), c=h0[0]*c0[0]+h0[1]*c0[1], L=arcs(Q).at(-1), ah=(Q[0][0]-o[0])*h0[0]+(Q[0][2]-o[2])*h0[1], back=c>0.9&&d<30?Math.max(2,Math.min(12,18-d/2)):ah<3?Math.min(14,5-ah):1.5;
@@ -101,29 +102,34 @@ const BusTT = (() => {
         }
       else { P.push(Q[0]); V.push(v); }
       for(let k=1;k<Q.length;k++){ P.push(Q[k]); V.push(v); }
-      if(g){ const S=arcs(src).at(-1); if((b<0||b/100>=g[2]-1)&&a/100<g[2]) sig.push({x:0,q:cut(src,Math.max(0,g[2]-0.5),g[2]).at(-1),g:g[0],ph:g[1]}); } }
-    return {...ease(P,V),sig}; }
+      if(g){ const S=arcs(src).at(-1); if((b<0||b/100>=g[2]-1)&&a/100<g[2]) sig.push({x:0,q:cut(src,Math.max(0,g[2]-0.5),g[2]).at(-1),g:g[0],ph:g[1],u:arcs(P).at(-1)-((b<0?S:b/100)-g[2])}); } }
+    // 信号の位置 u = 脚の始めからの道のり。同じ所を 2 度通る系統があるので、いちばん近い所を全体から探さず、おおよその道のりの前後 90m だけを、近いほうを優先して見る
+    const r={...ease(P,V),sig}, S=arcs(r.P), sc=S.at(-1)/(arcs(P).at(-1)||1), xs=l!==undefined&&D.lsig&&D.lsig[l]; for(const g of sig){ const u=g.u*sc; let bd=1e9, bs=u; for(let w=0;w<90;w+=15) for(const e of w?[u-w,u+w]:[u]){ const q=project(r.P,S,g.q[0],g.q[2],e-8,e+8), d=q.d+Math.abs(q.s-u)*0.03; if(q.d<8&&d<bd){ bd=d; bs=q.s; } } g.u=bs; }
+    if(xs) for(const [s,g,ph] of xs) sig.push({x:0,q:cut(r.P,Math.max(0,s-0.5),Math.max(0.1,s)).at(-1),g,ph,u:s});   // v367: 脚の部品から抜けていた信号（tools/pipeline/bus_gtfs/sigfill.mjs）
+    sig.sort((a,b)=>a.u-b.u);
+    return r; }
   // 点の列 P の上で (x,z) に一番近い所（lo〜hi の間）
   function project(P,S,x,z,lo,hi){ let bd=1e9,bs=0; for(let i=1;i<P.length;i++){ if(S[i]<lo) continue; if(S[i-1]>hi) break; const a=P[i-1],b=P[i],dx=b[0]-a[0],dz=b[2]-a[2],L=dx*dx+dz*dz; let t=L?((x-a[0])*dx+(z-a[2])*dz)/L:0; t=t<0?0:t>1?1:t; const d=hyp(a[0]+dx*t-x,a[2]+dz*t-z); if(d<bd-1e-6){ bd=d; bs=S[i-1]+Math.sqrt(L)*t; } } return {d:bd,s:bs}; }
   /* 系統の形 p（data/bus_tt.json の pats）を、ひと続きの通り道にする。戻り値: P 点, V 制限速度, R 後ろの軸（広場の中だけ、他は null）, stops 停留所の位置, sig 信号の停止線
      広場ののりばで始まる便は回送の入り、終わる便は回送の出が前後に付く */
   const cacheP=new Map();
   // alt: 終点ののりばがふさがっている時に、代わりに着ける番号
-  function pathOf(pi,alt){ const key=alt?pi+"|"+alt:pi; let r=cacheP.get(key); if(r) return r; const p=D.pats[pi], st=p.s.map(i=>D.stops[i]), legs=p.l.map(([l,a,b])=>({a,b,...assemble(D.legs[l])})), P=[],V=[],R=[],sig=[],stops=new Array(st.length); let dhIn=0, dhOut=0;
+  function pathOf(pi,alt){ const key=alt?pi+"|"+alt:pi; let r=cacheP.get(key); if(r) return r; const p=D.pats[pi], st=p.s.map(i=>D.stops[i]), legs=p.l.map(([l,a,b])=>({a,b,...assemble(D.legs[l],l)})), P=[],V=[],R=[],sig=[],stops=new Array(st.length); let dhIn=0, dhOut=0;
     const add=(Q,v,rr)=>{ for(let i=0;i<Q.length;i++){ if(P.length&&hyp(Q[i][0]-P[P.length-1][0],Q[i][2]-P[P.length-1][2])<0.02) continue; P.push(Q[i]); V.push(Array.isArray(v)?v[i]:v); R.push(rr?rr[i]:null); } };
     const plaza=(k,before,after,i)=>{ const e=before?{p:[before.P.at(-1)[0],before.P.at(-1)[2]],h:dirOf(before.P,1),y:before.P.at(-1)[1]}:null, x=after?{p:[after.P[0][0],after.P[0][2]],h:dirOf(after.P,0),y:after.P[0][1]}:null, g=BusPlaza.build(k,e,x), y0=e?e.y:3.7, y1=x?x.y:y0, n=g.F.length;
       const F=g.F.map((q,j)=>[q[0],y0+(y1-y0)*j/n,q[1]]); const from=P.length; add(F,18,g.R); const q=F[g.si]; stops[i]={i,q,k}; };
-    const dh=(l,out)=>{ const a=assemble(D.legs[l]), S=arcs(a.P), L=S.at(-1); if(out){ let n=1; while(n<S.length-1&&S[n]<D.dh.len) n++; return {P:a.P.slice(0,n+1),V:a.V.slice(0,n+1),sig:a.sig.filter(s=>a.P.slice(0,n+1).some(q=>hyp(q[0]-s.q[0],q[2]-s.q[2])<9))}; } let n=0; while(n<S.length-2&&L-S[n+1]>D.dh.len) n++; return {P:a.P.slice(n),V:a.V.slice(n),sig:a.sig.filter(s=>a.P.slice(n).some(q=>hyp(q[0]-s.q[0],q[2]-s.q[2])<9))}; };
+    const dh=(l,out)=>{ const a=assemble(D.legs[l],l), S=arcs(a.P), L=S.at(-1); if(out){ let n=1; while(n<S.length-1&&S[n]<D.dh.len) n++; return {P:a.P.slice(0,n+1),V:a.V.slice(0,n+1),sig:a.sig.filter(s=>s.u<=S[n]+3&&a.P.slice(0,n+1).some(q=>hyp(q[0]-s.q[0],q[2]-s.q[2])<9))}; } let n=0; while(n<S.length-2&&L-S[n+1]>D.dh.len) n++; return {P:a.P.slice(n),V:a.V.slice(n),off:S[n],sig:a.sig.filter(s=>s.u>=S[n]&&a.P.slice(n).some(q=>hyp(q[0]-s.q[0],q[2]-s.q[2])<9))}; };
+    const note=(L,i0,off)=>{ for(const g of L) sig.push({...g,i0,u:g.u-(off||0)}); };   // i0 = 足し始めの点の番号（信号の道のりは、そこから u）
     const stand=i=>alt&&i===st.length-1?alt:st[i][2];
-    if(stand(0)){ const d=dh(D.dh.in,false); add(d.P,d.V); sig.push(...d.sig); plaza(stand(0),d,legs[0],0); }
-    legs.forEach((l,n)=>{ add(l.P,l.V); sig.push(...l.sig); if(stand(l.b)){ const nx=legs[n+1]||dh(D.dh.out,true); plaza(stand(l.b),l,nx,l.b); if(!legs[n+1]){ add(nx.P,nx.V); sig.push(...nx.sig); } } });
+    if(stand(0)){ const d=dh(D.dh.in,false); const i0=P.length; add(d.P,d.V); note(d.sig,i0,d.off); plaza(stand(0),d,legs[0],0); }
+    legs.forEach((l,n)=>{ const i0=Math.max(0,P.length-1); add(l.P,l.V); note(l.sig,i0); if(stand(l.b)){ const nx=legs[n+1]||dh(D.dh.out,true); plaza(stand(l.b),l,nx,l.b); if(!legs[n+1]){ const i1=P.length-1; add(nx.P,nx.V); note(nx.sig,i1); } } });
     const S=arcs(P); let lo=0; r={P,V,R,S,stops,sig:[],len:S.at(-1)};
     for(let i=0;i<st.length;i++){ let s; if(stops[i]&&stops[i].q){ let b=1e9; for(let j=0;j<P.length;j++) if(S[j]>=lo&&R[j]){ const d=hyp(P[j][0]-stops[i].q[0],P[j][2]-stops[i].q[2]); if(d<b-1e-3&&d<0.6){ b=d; s=S[j]; } if(b<0.02) break; } s=(s??lo); stops[i]={s,d:0,stand:stops[i].k}; }
       else { const nxI=st.findIndex((q,j)=>j>i&&q[2]), nm=st[i+1]; const hi=lo+ (i?hyp(st[i][3]-st[i-1][3],st[i][4]-st[i-1][4]):60)*2.4+450; const q=project(P,S,st[i][3],st[i][4],lo+(i?6:0),hi); s=q.s; stops[i]={s,d:q.d,stand:0}; } lo=s; }
-    let ls=-9; for(const g of sig){ const q=project(P,S,g.q[0],g.q[2],Math.max(0,ls),1e9); if(q.d<3&&q.s>ls+1){ r.sig.push({s:q.s,stop:q.s,g:g.g,ph:g.ph}); ls=q.s; } }
+    let ls=-9; for(const g of sig){ const c=S[Math.min(g.i0,S.length-1)]+g.u, q=project(P,S,g.q[0],g.q[2],Math.max(0,ls,c-25),c+25); if(q.d<8&&q.s>ls+1){ r.sig.push({s:q.s,stop:q.s,g:g.g,ph:g.ph}); ls=q.s; } }
     cacheP.set(key,r); if(cacheP.size>80) cacheP.delete(cacheP.keys().next().value); return r; }
   /* ---- 読み込み ---- */
-  function load(){ return loading||(loading=(async()=>{ const get=async(f,b)=>{ for(let k=0;;k++){ try{ const r=await fetch(f); if(!r.ok) throw new Error(f+" "+r.status); return b?new Uint8Array(await r.arrayBuffer()):await r.json(); }catch(e){ if(k>=2) throw e; await new Promise(q=>setTimeout(q,600*(k+1))); } } };
+  function load(){ return loading||(loading=(async()=>{ const get=async(f,b)=>{ for(let k=0;;k++){ try{ const r=await fetch(f,{cache:"no-cache"}); if(!r.ok) throw new Error(f+" "+r.status); return b?new Uint8Array(await r.arrayBuffer()):await r.json(); }catch(e){ if(k>=2) throw e; await new Promise(q=>setTimeout(q,600*(k+1))); } } };
       const [tt,z]=await Promise.all([get("data/bus_tt.json"),get("data/bus_net.bin",true)]), raw=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
       D=tt; E={pts:unpack(raw,tt.net.n),v:tt.net.v,sig:tt.net.sig}; ready=true; return true; })().catch(e=>{ console.warn("bus timetable",e); loading=null; return false; })); }
   /* ---- 日付 → 走る便。データの期間の外（中鉄は 12/30 まで）は、同じ種類の日のうち一番近い日の時刻を使い、断りを付ける ---- */
@@ -196,7 +202,7 @@ const BusStops = (() => {
   // 車体の中心の道のり（元の線の上）を、停留所の近くの点から
   const code=(pi,j)=>{ const c=J&&J.pat&&J.pat[pi]; return c&&c.length>j*3+2?c.slice(j*3,j*3+3):null; };
   function set(d){ J=d; L=(J.stops||[]).map((s,k)=>({k,id:s[0],name:s[1],op:s[2],x:s[3],z:s[4],y:s[5],b:s[6],wx:s[7],wz:s[8],pv:s[10]||null})); IDX=new Map(L.map(s=>[s.id,s])); G=new Map(); for(const s of L){ const q=Math.floor(s.x/64)+","+Math.floor(s.z/64); (G.get(q)||G.set(q,[]).get(q)).push(s); } }
-  function load(){ return loading||(loading=(async()=>{ for(let k=0;;k++){ try{ const r=await fetch("data/bus_stops.json"); if(!r.ok) throw new Error("bus_stops "+r.status); set(await r.json()); return true; }catch(e){ if(k>=2){ console.warn("bus stops",e); loading=null; return false; } await new Promise(q=>setTimeout(q,600*(k+1))); } } })()); }
+  function load(){ return loading||(loading=(async()=>{ for(let k=0;;k++){ try{ const r=await fetch("data/bus_stops.json",{cache:"no-cache"}); if(!r.ok) throw new Error("bus_stops "+r.status); set(await r.json()); return true; }catch(e){ if(k>=2){ console.warn("bus stops",e); loading=null; return false; } await new Promise(q=>setTimeout(q,600*(k+1))); } } })()); }
   function near(x,z,r){ const o=[]; if(!G) return o; const a=Math.floor((x-r)/64),b=Math.floor((x+r)/64),c=Math.floor((z-r)/64),e=Math.floor((z+r)/64); for(let i=a;i<=b;i++) for(let j=c;j<=e;j++) for(const s of G.get(i+","+j)||[]){ const d=hyp(s.x-x,s.z-z); if(d<=r) o.push({s,d}); } return o.sort((p,q)=>p.d-q.d); }
   /* v370: 物を置かない所。停まったバスの扉の前（中扉 u −2.2 〜 前扉 u 6.4）と、待つ所から扉までの通り道（車体の横 1.2〜3.1m）と、車体そのものの場所と、待つ所のまわり 0.5m。
      電柱・街灯・木・看板が扉の真ん前に立っていて、乗り降りする所をふさいでいた（岡大西門など）。r = 物の半径 */

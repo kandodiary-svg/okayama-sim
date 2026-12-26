@@ -1,0 +1,15 @@
+/* 駅前広場を出入りする道の線（tools/app/buslive.js の OUT と INW）を、時刻表バスの通り道（data/bus_net.bin）から作り直す。車線を変えたら実行する:  node tools/pipeline/bus_gtfs/mouth.mjs [--dry] */
+import fs from "node:fs"; import path from "node:path"; import vm from "node:vm"; import zlib from "node:zlib"; import { fileURLToPath } from "node:url";
+const R=process.env.REPO||path.resolve(path.dirname(fileURLToPath(import.meta.url)),"../../.."), c={console,Math,Date}; vm.createContext(c); vm.runInContext(fs.readFileSync(R+"/tools/app/bustt.js","utf8")+";globalThis.B=BusPlaza;globalThis.T=BusTT;",c);
+const X=c.T._, B=c.B, tt=JSON.parse(fs.readFileSync(R+"/data/bus_tt.json")), bin=zlib.inflateSync(fs.readFileSync(R+"/data/bus_net.bin")); X.set(tt,{pts:X.unpack(bin,tt.net.n),v:tt.net.v,sig:tt.net.sig});
+const hyp=Math.hypot, use=new Map(); tt.trips.forEach(t=>use.set(t[0],(use.get(t[0])||0)+1)); const out=[], inn=[];
+const add=(L,P,w)=>{ const d=(p,Q)=>Math.min(...Q.map(q=>hyp(p[0]-q[0],p[1]-q[1]))); const h=L.find(q=>Math.max(...P.map(p=>d(p,q.P)),...q.P.map(p=>d(p,P)))<1.2); if(h) h.w+=w; else L.push({P,w}); };
+const step=(P,ds)=>{ const o=[P[0]]; let l=0,next=ds; for(let i=1;i<P.length;i++){ const a=P[i-1],b=P[i],s=hyp(b[0]-a[0],b[1]-a[1]); while(l+s>=next){ const t=(next-l)/s; o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]); next+=ds; } l+=s; } o.push(P.at(-1)); return o; };
+const each=(r,w)=>{ const U=r.P.map(q=>B.UV(q[0],q[2]));
+  for(const s of r.stops) if(s.stand){ let i=r.S.findIndex(v=>v>=s.s); if(i<0) i=U.length-1;
+    let k=i; while(k<U.length&&!(U[k][0]<B.UX+3&&U[k][1]<B.V_OUT)) k++; if(k<U.length&&r.S[k]-s.s<120){ const Q=[]; for(let j=k;j<U.length&&r.S[j]-r.S[k]<112;j++) Q.push(U[j]); if(Q.length>4&&s.s>0&&hyp(U[k][0]-B.UX,U[k][1]-B.V_OUT)<12) add(out,step(Q,4),w); }
+    k=i; while(k>0&&!(U[k][0]<=B.U_IN+1&&U[k][1]<9)) k--; if(k>0&&s.s-r.S[k]<120){ const Q=[]; for(let j=k;j>=0&&r.S[k]-r.S[j]<130;j--) Q.push(U[j]); if(Q.length>4&&hyp(U[k][0]-B.U_IN,U[k][1]-B.LE)<12) add(inn,step(Q,4).reverse(),w); } } };
+tt.pats.forEach((p,pi)=>{ const w=use.get(pi); if(w) each(X.pathOf(pi),w); });
+for(const r of JSON.parse(fs.readFileSync(R+"/data/bus_routes.json")).routes) if(r.op==="uno"){ const S=[0]; for(let i=1;i<r.path.length;i++) S.push(S[i-1]+hyp(r.path[i][0]-r.path[i-1][0],r.path[i][2]-r.path[i-1][2])); each({P:r.path,S,stops:r.stops.map(s=>({s:s.arc,stand:s.bay}))},1); }
+const f=(L,n)=>L.sort((a,b)=>b.w-a.w).filter(q=>q.w>0), O=f(out), I=f(inn); console.log("出る線",O.length,O.map(q=>q.w+":"+q.P[0].map(Math.round)+">"+q.P.at(-1).map(Math.round)).join("  ")); console.log("入る線",I.length,I.map(q=>q.w+":"+q.P[0].map(Math.round)+">"+q.P.at(-1).map(Math.round)).join("  "));
+if(!process.argv.includes("--dry")){ const F=R+"/tools/app/buslive.js"; let s=fs.readFileSync(F,"utf8"); const so=JSON.stringify(O.map(q=>q.P.flatMap(p=>p.map(v=>Math.round(v))))), si=JSON.stringify(I.map(q=>q.P.map(p=>p.map(v=>+v.toFixed(1))))); const a=s.length; s=s.replace(/^(  const OUT=)\[\[.*?\]\](.*)$/m,(_,h,t)=>h+so+t); s=s.replace(/^(  const INW=)\[\[\[.*?\]\]\](.*)$/m,(_,h,t)=>h+si+t); fs.writeFileSync(F,s); console.log("buslive.js",a,"→",s.length); }

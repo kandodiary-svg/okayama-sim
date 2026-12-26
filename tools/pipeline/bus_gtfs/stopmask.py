@@ -20,7 +20,8 @@ for c in sc["chunks"]:
     if f not in buf: buf[f] = zlib.decompress(base64.b64decode(open(D + "/" + sc["files"][f]["file"]).read()))
     q = np.frombuffer(buf[f], np.int16, c["count"] * 3, c["pos"]).reshape(-1, 3) * c["scale"] + c["origin"]; T[4 if ob else BAS[c["mat"]]].append(q.reshape(-1, 3, 3).astype(np.float32))
 J = rfpack.load(D); hw = J.get("hw", 1.6)
-for f, L in J["files"].items():
+NOSTOP = "nostop" in sys.argv   # stoproad.js の前は、前に足した停留所の帯を数えない
+for f, L in [*J["files"].items(), *([] if NOSTOP else J.get("stop", {}).items())]:
     h = 2.0 if f == "lcband" else hw
     for a in L:
         p = np.array(a, np.float64).reshape(-1, 3)

@@ -1,0 +1,3 @@
+import fs from "node:fs"; import vm from "node:vm"; import zlib from "node:zlib"; const R=process.argv[2]; const c={console,Math,Date}; vm.createContext(c); vm.runInContext(fs.readFileSync(R+"/tools/app/bustt.js","utf8")+";globalThis.B=BusPlaza;globalThis.T=BusTT;",c);
+const X=c.T._, tt=JSON.parse(fs.readFileSync(R+"/data/bus_tt.json")), bin=zlib.inflateSync(fs.readFileSync(R+"/data/bus_net.bin")); X.set(tt,{pts:X.unpack(bin,tt.net.n),v:tt.net.v,sig:tt.net.sig});
+const use={}; tt.trips.forEach(t=>use[t[0]]=(use[t[0]]||0)+1); const out=[]; tt.pats.forEach((p,i)=>{ const r=X.pathOf(i); out.push({n:use[i]||0,P:r.P.map(q=>q.map(v=>+v.toFixed(2)))}); }); fs.writeFileSync(process.argv[3],JSON.stringify(out));
