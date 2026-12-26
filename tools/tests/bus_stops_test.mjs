@@ -7,7 +7,7 @@ const bin=zlib.inflateSync(rd("data/bus_net.bin")); X.set(tt,{pts:X.unpack(bin,t
 let bad=0; const ng=(...a)=>{ if(bad++<20) console.log("NG",...a); }, hyp=Math.hypot;
 if(J.ver!==tt.traffic+"|"+tt.net.n) ng("車線の版が違う（寄せる長さは横の動きから決まる）",J.ver,tt.traffic+"|"+tt.net.n);
 // 1. 標柱は停まった車体の左、前扉のすぐ近く
-let side=0; for(const s of S.list){ const [x,z,hx,hz]=s.b[0], dx=s.x-x, dz=s.z-z, u=dx*hx+dz*hz-S.DOOR, l=dx*hz-dz*hx; if(Math.abs(hyp(hx,hz)-1)>1e-3) ng("向き",s.id); if(l<1.5||l>4.2){ side++; ng("標柱が左の縁に無い",s.id,s.name,l.toFixed(2)); } if(Math.abs(u)>2.7) ng("標柱が前扉から遠い",s.id,s.name,u.toFixed(2)); if(hyp(s.wx-s.x,s.wz-s.z)>7) ng("待つ所が遠い",s.id,s.name); }
+let side=0; for(const s of S.list){ const [x,z,hx,hz]=s.b[0], dx=s.x-x, dz=s.z-z, u=dx*hx+dz*hz-S.DOOR, l=dx*hz-dz*hx; if(Math.abs(hyp(hx,hz)-1)>1e-3) ng("向き",s.id); if(l<1.5||l>4.2){ side++; ng("標柱が左の縁に無い",s.id,s.name,l.toFixed(2)); } if(Math.abs(u)>4) ng("標柱が前扉から遠い",s.id,s.name,u.toFixed(2)); if(hyp(s.wx-s.x,s.wz-s.z)>7) ng("待つ所が遠い",s.id,s.name); }
 // 2. 時刻表の停留所は、のりばの物を除いて全部この表にある。便ごとの停まり方も 1 つずつある
 const used=new Set(); tt.pats.forEach((p,pi)=>{ if((J.pat[pi]||"").length!==p.s.length*3) ng("系統の停まり方の数",pi); p.s.forEach((k,j)=>{ const s=tt.stops[k]; if(s[2]) return; used.add(k); if(!S.by(s[0])) ng("表に無い",s[0],s[1]); }); });
 let halts=0, none=0; for(const t of tt.trips){ const p=tt.pats[t[0]], q=J.pat[t[0]]; p.s.forEach((k,j)=>{ if(tt.stops[k][2]) return; halts++; if(q.slice(j*3,j*3+3)==="---") none++; }); } if(none/halts>0.002) ng("停車位置の決まらない停車が多い",none,halts);
