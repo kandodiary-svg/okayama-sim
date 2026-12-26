@@ -3106,7 +3106,7 @@ const Trees = (() => {
   }
   function addTile1(tk){
     mats();
-    const L = D.tiles[tk].filter(t => !Plaza.keepOut(t[0] / 10, t[1] / 10)).map(place).filter(p => { const f = p.fit && p.fit.all ? p.fit : null; return !BusStops.keep(p.x + (f ? f.ux * f.c : 0), p.z + (f ? f.uz * f.c : 0), 0.3, p.y); }).filter(p => !RailEnv.post(p.x, p.z, p.y, p.y + H0 * p.sy * 0.5, 0.3, true) && !RailEnv.post(p.x, p.z, p.y + H0 * p.sy * 0.35, p.y + H0 * p.sy, R0 * p.sxz * 0.8, true)), groups = new Map();   // v289: 線路の上に掛かる木は置かない   // v62: 駅前広場の車路の木は除く V48T.ntree += L.length;
+    const L = D.tiles[tk].filter(t => !Plaza.keepOut(t[0] / 10, t[1] / 10) && !LmKit.no(t[0] / 10, t[1] / 10)).map(place).filter(p => { const f = p.fit && p.fit.all ? p.fit : null; return !BusStops.keep(p.x + (f ? f.ux * f.c : 0), p.z + (f ? f.uz * f.c : 0), 0.3, p.y); }).filter(p => !RailEnv.post(p.x, p.z, p.y, p.y + H0 * p.sy * 0.5, 0.3, true) && !RailEnv.post(p.x, p.z, p.y + H0 * p.sy * 0.35, p.y + H0 * p.sy, R0 * p.sxz * 0.8, true)), groups = new Map();   // v289: 線路の上に掛かる木は置かない   // v62: 駅前広場の車路の木は除く V48T.ntree += L.length;
     for(const p of L){ const key = p.shape * 3 + p.k + (p.bare ? 100 : 0) + (p.site ? 1000 * (1 + Math.floor(p.x / 160) - Math.floor(S.scene.tiles[tk].x0 / 160) + 8 * (Math.floor(p.z / 160) - Math.floor(S.scene.tiles[tk].z0 / 160))) : 0); if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }   // 敷地の木（区分 8）は 160m ごとに分ける
     farTrees(L.filter(p => p.site));
     try { const pl = Planters.build(L.filter(p => !p.site)); if(pl) world.add(pl); } catch(e){ console.warn("planters", e); }   // v314
@@ -5883,7 +5883,7 @@ async function loadAll(){
   buildChunks(sc.chunks.filter(c=>!c.file.includes("@")), bufs, S._atlas, ortho);
   await _memlog("chunks");
   await Promise.all([FgProps.start(), FgStreet.start(), HumanKit.start()]); TownKit.start();   // v320: 街の物（TownKit）は裏で読む   // v175: 写実の人（HumanKit）も先に読む   // v150: 写実の自販機・電柱（電線の付け替えの前に読み終える）
-  if(TramWire.OFF) buildWires(sc.wires); else TramWire.wires(sc.wires, world);   // v388: 架線は線路と同じ変換を通す（岡山駅前で古い位置に残っていた）
+  if(TramWire.OFF) buildWires(sc.wires); else TramWire.wires(sc.wires, world);   // v391: 架線は線路と同じ変換を通す（岡山駅前で古い位置に残っていた）
   if(bufs.pwires) buildPowerWires(sc.pwires_enc === "sd" ? pwDecode(bufs.pwires) : new Float32Array(bufs.pwires));
   setVehicle(S.vehicle||"momo");
   // 出発地点（岡山駅前）の周りのタイルを先に読む
@@ -5894,7 +5894,7 @@ async function loadAll(){
   await _memlog("stream");
   let tj=null;
   try { Trams.init(rt); tj = await JP.traffic; if(tj){ raiseLimits(tj); Traffic.init(tj); try { ResMarks.init(tj); } catch(e){ console.warn("resmarks", e); } } } catch(e){ console.warn("traffic", e); }
-  if(!TramWire.OFF) try { TramWire.supports(world, tj ? (x, z, y, r) => Traffic.laneDist(x, z, y, r) : null); } catch(e){ console.warn("tramwire", e); }   // v388: 車線の一覧ができてから（柱が車線にかからないか確かめる）
+  if(!TramWire.OFF) try { TramWire.supports(world, tj ? (x, z, y, r) => Traffic.laneDist(x, z, y, r) : null); } catch(e){ console.warn("tramwire", e); }   // v391: 車線の一覧ができてから（柱が車線にかからないか確かめる）
   await _memlog("traffic");
   try { const sj = await JP.signals; S._sigLamps = sj; buildSignals(sj, rt); } catch(e){ console.warn("signals", e); }
   try { fixTramSignals(rt); } catch(e){ console.warn("tram signals", e); }
@@ -11688,7 +11688,7 @@ function* chunkGen(c, chunks, bufs, atlas, ortho, cutIx){
     if(c.layer==="veg" && Trees.active && (c.nrm!==undefined || c.mat==="color")) return;   // v48: 木の樹冠・幹は画面側で作る（Trees）。植え込み（cover）だけ使う
     if(c.layer==="signal" || c.mat==="signs") return;   // 合成の業種別看板は使用しない。実在の看板は ShopSigns が描画する。
     if(c.layer==="stop" && typeof StreetProps!=="undefined" && bufs[c.file]) StreetProps.hideOldRoof(c, new Int16Array(bufs[c.file], c.pos, c.count*3), bufs[c.file]);   // v51: 信号機は車線の信号データから画面側で作る（buildSignalsFromTraffic）
-    if(c.layer==="cat" && !TramWire.OFF) return;   // v388: 路面電車の架線柱と腕は TramWire がまとめて作る
+    if(c.layer==="cat" && !TramWire.OFF) return;   // v391: 路面電車の架線柱と腕は TramWire がまとめて作る
     TramExt.chunk(c, bufs[c.file]);   // v348: 駅前広場の線路・ホーム・架線柱を公式図の位置へ
     if(c.layer==="cat" && bufs[c.file] && c.col!==undefined) catPoleColor(c, new Int16Array(bufs[c.file], c.pos, c.count*3), new Uint8Array(bufs[c.file], c.col, c.count*4));
     if(c.layer==="skirt" && EdgeWall.on) return;   // v117b: 路肩の幕は EdgeWall の壁に置き換える
@@ -12849,7 +12849,7 @@ function makeCarBody(withPanto,dest){
       mesh.rotation.x=Math.atan2(z2-z1,y2-y1);
     };
     arm(0.33,3.74,1.32,4.55); arm(1.32,4.55,0.75,5.33);
-    box(1.48,0.06,0.23,0,5.365,0.75);   // v388: すり板の上の面 = 架線の高さ（5.4m）
+    box(1.48,0.06,0.23,0,5.365,0.75);   // v391: すり板の上の面 = 架線の高さ（5.4m）
   }
   g.userData.lv=LV.key;
   return g;
@@ -12982,7 +12982,7 @@ function makeTram3000_0(kind, dest){
     for(const x of [-0.55,0.55]){ const h=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.12,0.04), netM); h.position.set(x,y0+0.02,s*(len/2-0.04)); g.add(h); }
   }
   rollingGear(g,[-3.4,3.4],1.067,0.33,1.48,1.4);
-  // 石津式パンタグラフ（菱形の枠）。v388: 架線（レールから 5.4m）に届く高さまで上げる。前は 1m 下で止まっていた
+  // 石津式パンタグラフ（菱形の枠）。v391: 架線（レールから 5.4m）に届く高さまで上げる。前は 1m 下で止まっていた
   diamondPanto(g, carBodyMat("t3pan|"+kind, ()=>new THREE.MeshLambertMaterial({color: kind==="t3007"?0x1c1c1c:0x2b2b2b})), y1+0.02, 1.2, 5.375-(y1+0.02));
   g.userData = { single:true, body:g, len };
   return g;
@@ -12994,7 +12994,7 @@ function diamondPanto(g, m, y, z, h){
   const bar=(x,y0,z0,y1,z1,r=0.035)=>{ const l=Math.hypot(y1-y0,z1-z0), o=new THREE.Mesh(new THREE.BoxGeometry(r,l,r),m); o.position.set(x,(y0+y1)/2,(z0+z1)/2); o.rotation.x=Math.atan2(z1-z0,y1-y0); p.add(o); };
   for(const x of [-0.42,0.42]) for(const zz of [-0.42,0.42]) bx(0.08,0.1,0.08,x,0.05,zz);
   bx(0.96,0.05,0.06,0,0.12,-0.42); bx(0.96,0.05,0.06,0,0.12,0.42); bx(0.06,0.05,0.9,-0.42,0.12,0); bx(0.06,0.05,0.9,0.42,0.12,0);
-  const yb=0.16, yk=yb+(h-yb)*0.5, yt=h-0.04, kn=Math.max(0.46, Math.min(0.72, 0.34+h*0.17));   // v388: 高く上げた時は、ひざの張り出しも大きく
+  const yb=0.16, yk=yb+(h-yb)*0.5, yt=h-0.04, kn=Math.max(0.46, Math.min(0.72, 0.34+h*0.17));   // v391: 高く上げた時は、ひざの張り出しも大きく
   for(const x of [-0.30,0.30]) for(const sz of [-1,1]){ bar(x,yb,sz*0.18,yk,sz*kn); bar(x,yk,sz*kn,yt,sz*0.12); bar(x,yb,sz*0.18,yk,sz*kn*0.65,0.025); bar(x,yk,sz*kn*0.65,yt,sz*0.04,0.025); }
   bx(0.66,0.03,0.03,0,yk,-kn); bx(0.66,0.03,0.03,0,yk,kn); bx(0.66,0.03,0.03,0,yt,-0.12); bx(0.66,0.03,0.03,0,yt,0.12);
   bx(1.40,0.045,0.10,0,h,-0.06); bx(1.40,0.045,0.10,0,h,0.06);
