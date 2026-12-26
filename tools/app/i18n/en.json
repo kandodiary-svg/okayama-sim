@@ -1,5 +1,17 @@
 {
+"岡山一番街（岡山駅の地下街）": "Okayama Ichibangai (underground mall)",
+"さんすて岡山 地下改札口の前": "Sunste Okayama, underground ticket gate",
+"駅ビルの地下": "Station building, basement",
+"駅の地下を読み込んでいます。少し待ってください": "Loading the underground mall. Please wait a moment",
 "exact": {
+"岡山駅地下街": "Okayama Station Underground Mall",
+"さんすて岡山": "Sunste Okayama",
+"階段かエスカレーターを、そのまま歩いて下りられます。": "Just walk down the stairs or take the escalator.",
+"スタッフ入口（面接を受ける）": "Staff entrance (take the interview)",
+"スタッフ入口（タイムカードを押す）": "Staff entrance (punch the time card)",
+"今日はここでの仕事・面接はありません。": "No work or interview here today.",
+"岡山一番街です。岡山駅前の地下に、69 の店が並んでいます。お店は見るだけです。": "This is Okayama Ichibangai. 69 shops line the passages under the station square. The shops are for looking only.",
+"さんすて岡山の地下 1 階です。奥に地下改札口があります。": "This is Sunste Okayama, basement level 1. The underground ticket gate is at the far end.",
 "ドアを開けられます（D）": "You can open the doors (D)",
 "ライト": "Lights",
 "最弱": "Lowest",

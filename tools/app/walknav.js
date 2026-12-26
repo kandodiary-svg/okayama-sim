@@ -30,6 +30,7 @@ const WalkNav = (() => {
     if(wetAt(nx, nz, ny) && !wetAt(x, z, y)) return NaN;   // もう水の中に居る人は、岸へ上がれる
     if(y - ny > 0.32 && !(y - ny <= 0.62 && StopTops.at(x, z, y) !== null && W.trackDist(nx, nz) > 1.9)) return NaN;
     if(!usable(nx, nz, y)) return NaN;
+    if(y > -0.5 && y < 7 && typeof Chika !== "undefined" && Chika.inBox(nx, nz, 0.3) && !Chika.inBox(x, z, 0.3)) return NaN;   // 地下への階段の囲いの角をかすめない
     if(RB > 0.23) for(const r of [RB, RB * 0.55]) for(let a = 0; a < 8; a++) if(!usable(nx + Math.cos(a * 0.7854 + 0.2) * r, nz + Math.sin(a * 0.7854 + 0.2) * r, y)) return NaN;   // 道すじを作る時は、細い柱や仕切りも見落とさないように細かく
     if(!lite && !(usable(nx + RB, nz, y) && usable(nx - RB, nz, y) && usable(nx, nz + RB, y) && usable(nx, nz - RB, y))) return NaN;
     if(StopTops.crossRail(x, z, nx, nz, Math.min(ny, y), (s) => W.railPass(s, nx, nz, x, z))) return NaN;
@@ -40,7 +41,7 @@ const WalkNav = (() => {
     return step0(x, z, y, nx, nz); }
   // 両方の向きに歩ける 1 歩
   const step2 = (x, z, y, nx, nz) => { const q = step(x, z, y, nx, nz); if(q !== q) return NaN; const b = step(nx, nz, q, x, z); if(!(b === b && Math.abs(b - y) < 0.12)) return NaN;
-    const sp = special(x, z); if(hyp(nx - x, nz - z) > 0.25 && (!sp || staFloor(x, z, y) === null && staFloor(nx, nz, q) === null)) for(const t of [0.33, 0.67]){ const m = y + (q - y) * t, h = deck(x + (nx - x) * t, z + (nz - z) * t, m); if(!Number.isFinite(h) || !sp && Math.abs(h - m) > 0.33 || !sp && !usable(x + (nx - x) * t, z + (nz - z) * t, h) || WCol.depth(x + (nx - x) * t, z + (nz - z) * t, h, RB) > 0.01) return NaN; }   // 間にある細い縁、低い塀、看板や柱をまたがない
+    const sp = special(x, z); if(hyp(nx - x, nz - z) > 0.25 && (!sp || staFloor(x, z, y) === null && staFloor(nx, nz, q) === null)) for(const t of [0.33, 0.67]){ const m = y + (q - y) * t, h = deck(x + (nx - x) * t, z + (nz - z) * t, m); if(!Number.isFinite(h) || !sp && Math.abs(h - m) > 0.33 || !sp && !usable(x + (nx - x) * t, z + (nz - z) * t, h) || sp && typeof Chika !== "undefined" && Chika.solid(x + (nx - x) * t, z + (nz - z) * t, h) || WCol.depth(x + (nx - x) * t, z + (nz - z) * t, h, RB) > 0.01) return NaN; }   // 間にある細い縁、低い塀、看板や柱をまたがない
     return q; };
 
   /* JR の地上の線路（中心から 1.9m）。踏切の横断は網の辺が通るので、辺の外を自由に歩く時だけ避ける */
@@ -191,6 +192,8 @@ const WalkNav = (() => {
       if(c.y !== c.y || Math.abs(c.y - y) > 0.62) return NaN; const x = this.x(id), z = this.z(id); if(c.wet && !wetAt(x, z, y)) return NaN;
       if(Math.abs(c.y - y) > 0.32){ const hx = c.y > y ? nx : x, hz = c.y > y ? nz : z, lx = c.y > y ? x : nx, lz = c.y > y ? z : nz, hy = Math.max(c.y, y); if(StopTops.at(hx, hz, hy) === null || N().trackDist(lx, lz) <= 2.3) return NaN; }
       if(this.st > 0.25) for(const t of [0.35, 0.65]) if(WCol.depth(x + (nx - x) * t, z + (nz - z) * t, y + (c.y - y) * t, RB) > 0.01 && staFloor(x, z, y) === null) return NaN;   // 看板や柱をまたがない
+      if(y > -0.5 && y < 7 && typeof Chika !== "undefined" && Chika.inBox(nx, nz, 0.3) && !Chika.inBox(x, z, 0.3)) return NaN;
+      if(this.st > 0.25 && typeof Chika !== "undefined" && staFloor(x, z, y) === null) for(const t of [0.2, 0.4, 0.6, 0.8]) if(Chika.solid(x + (nx - x) * t, z + (nz - z) * t, y)) return NaN;   // 地下への階段の囲いの角をまたがない
       if(staFloor(x, z, y) !== null || staFloor(nx, nz, c.y) !== null){ const q = step(x, z, y, nx, nz); if(q !== q) return NaN; }   // 駅の中の薄い仕切りをまたがない
       if(rail2(x, z, y, nx, nz, c.y)) return NaN; this.w = c.w; return c.y; }
     path(id){ const o = []; while(id >= 0){ o.push([this.x(id), this.Y[id], this.z(id)]); id = this.p[id]; } return o.reverse(); } }
@@ -230,7 +233,7 @@ const WalkNav = (() => {
       if(out.length) return out; }
     const near = (px, pz, py) => { let b = null; const L = G.grid.get(Math.floor(px / GC) * 100003 + Math.floor(pz / GC)); if(L) for(const i of L){ if(G.ban[i] || island(i)) continue; const e = G.E[i], P = e.P; for(let k = 0; k + 3 < P.length; k += 2){ const dx = P[k + 2] - P[k], dz = P[k + 3] - P[k + 1], l2 = dx * dx + dz * dz; if(l2 < 1e-4) continue; const t = bound(((px - P[k]) * dx + (pz - P[k + 1]) * dz) / l2, 0, 1), d = hyp(P[k] + dx * t - px, P[k + 1] + dz * t - pz); if(d < 0.45 && (!b || d < b.d)) b = { d, i }; } } return b; };
     const hits = new Map(); let best = 1e9; const maxG = o.maxG || 150;
-    const f = new Flood(src, { maxG, max:o.max || 26000, two:true, cost:(px, pz, py) => (onRail(px, pz, py) ? 60 : N().trackDist(px, pz) < 1.9 ? 14 : Car.kindAt(px, pz, py) === 1 ? 2.4 : 1) });
+    const f = new Flood(src, { maxG, max:o.max || 26000, two:true, lim:o.lim, cost:(px, pz, py) => (onRail(px, pz, py) ? 60 : N().trackDist(px, pz) < 1.9 ? 14 : Car.kindAt(px, pz, py) === 1 ? 2.4 : 1) });
     const cand = []; yield* f.steps((px, pz, py, g, id) => { if(g > best * 1.6 + 14) return true; const b = near(px, pz, py); if(b && !hits.has(b.i)){ hits.set(b.i, 1); cand.push({ i:b.i, g, id, x:px, z:pz, y:py }); if(g < best) best = g; if(cand.length >= 8) return true; } return false; });
     const out = []; for(const c of cand){ const g = yield* edgeSteps(c.i); if(!g.ok) continue; const q = nearOn(g, c.x, c.z); if(!q || q.d > 18) continue; let p = null, tail = null; if(q.d > 1.2 || Math.abs(q.y - c.y) > 0.6){ tail = yield* goalSteps([c.x, c.y, c.z], [q.x, q.y, q.z]); if(!tail || lenOf(tail) > q.d * 2 + 12) continue; } p = yield* tidy(f.path(c.id)); if(tail){ p.push(...tail.slice(1)); c.g += lenOf(tail) * 1.3; } else if(q.d > 0.05) p.push([q.x, q.y, q.z]); out.push({ e:c.i, s:q.s, cost:c.g / V_WALK, pts:p, L:lenOf(p) }); yield; }
     if(!out.length && !o.again && cand.length) return yield* snapSteps(x, z, y, { ...o, again:true });   // 触れた辺が全部だめだった時は、その辺を除いてもう一度
@@ -266,6 +269,7 @@ const WalkNav = (() => {
 
   // だめな辺を除きながら、網の上の道を求める
   function* netPathSteps(SA, SB, lim){ if(!SA.length || !SB.length) return null;
+    { const u = yield* under(SA, SB); if(u) return { pts:u.pts, K:u.pts.map(() => [-1, -1]), t:u.len / V_WALK }; }
     for(let it = 0; it < 90; it++){ const T = yield* spreadSteps(SA, lim || 1e9), r = reachOf(T, SB); if(!r || !(r.t < 1e8)) return null; const p = yield* traceSteps(T, r); if(p){ p.t = r.t; return p; } }
     return null; }
 
@@ -378,6 +382,7 @@ const WalkNav = (() => {
     if(!to.ext && !ST0.length) return { err:"「" + to.name + "」まで歩いて行ける道が見つかりませんでした。" };
     const out = []; let TA = null, TB = null; if(SA.length) TA = yield* spreadSteps(SA, 1e9); if(ST0.length) TB = yield* spreadSteps(ST0, 1e9);
     let direct = SA.length && ST0.length ? reachOf(TA, ST0) : null; if(SA.length && ST0.length && !(direct && direct.t < 1e8) && !o.again){ yield* fixGates(); from.snaps = null; if(!to.ext) to.snaps = null; return yield* planSteps(from, to, { ...o, again:true }); }
+    { const u = yield* under(SA, ST0); if(u) direct = { t:u.len / V_WALK, rt:u.len / V_WALK, m:u.len }; }
     const wt = direct && direct.t < 1e8 ? direct.rt : Infinity;
     if(!list) list = yield* tripsSteps(H); if(meT) list = [meT, ...list.filter(T => T.key !== meT.key)]; yield* netSteps(list);
     const n = SP.length, acc = new Float64Array(n).fill(Infinity), egr = new Float64Array(n).fill(Infinity);
@@ -428,7 +433,16 @@ const WalkNav = (() => {
   /* いまの場所・行き先のつなぎ目 */
   // 駅のホームや駅の中の床の上か（岡山駅のホームは駅の床として、ほかの駅はホームとして作ってある）
   const onFloor = (x, z, y) => { if(N().onPlatform(x, z, y)) return true; const v = staFloor(x, z, y); return v !== null && Math.abs(v - y) < 0.9; };
+  // 駅前の地下から地上へ（v368）: 階段ごとに、地下の道と、上り口から歩道の網までをつなぐ。上り口からの分は 1 回だけ調べて覚えておく
+  let exitS = null; function* chikaSnaps(f){ if(typeof Chika === "undefined" || !Number.isFinite(f.y) || f.y > Chika.FY + 7.2) return null; const R = yield* Chika.routes(f.x, f.z, f.y); if(!R) return null; if(!exitS || exitS.G !== G) exitS = { G, m:new Map() }; const L = [];
+    for(const r of R.slice(0, 7)){ const t = r.pts[r.pts.length - 1]; let S = exitS.m.get(r.n); if(!S){ const u = r.pts[r.pts.length - 2], l = hyp(t[0] - u[0], t[2] - u[2]) || 1; let b = null;   // 上り口の先の、立てる所から網へ
+        for(let k = 0; k < 8 && !b; k++){ const x = t[0] + (t[0] - u[0]) / l * k * 0.2, z = t[2] + (t[2] - u[2]) / l * k * 0.2, y = deck(x, z, t[1]); if(Number.isFinite(y) && Math.abs(y - t[1]) < 0.6 && step0(x, z, y, x, z) === y) b = [x, y, z]; }
+        S = b ? yield* snapSteps(b[0], b[2], b[1], { lim:(x, z) => !Chika.inBox(x, z, 0.3) }) : []; exitS.m.set(r.n, S); } let h = 0; for(let k = 1; k < r.pts.length; k++) h += Math.abs(r.pts[k][1] - r.pts[k - 1][1]); for(const s of S.slice(0, 3)) L.push({ ...s, cost:s.cost + r.len / V_WALK + h * 1.4, pts:r.pts.concat(s.pts || []) }); yield; }
+    if(!L.length) return null; L.u = [f.x, f.y, f.z]; return L; }
+  // 地下の中から地下の中へは、地上へ出ずに歩く
+  function* under(A, B){ if(!A || !B || !A.u || !B.u) return null; const R = yield* Chika.routes(A.u[0], A.u[2], A.u[1], [B.u[0], B.u[2]]); return R && R[0] || null; }
   function* originSnaps(f){ if(f.ext) return [];
+    { const L = yield* chikaSnaps(f); if(L) return L; }
     // 駅の中（改札の中・ホーム）: 近くを通る駅の道すじの途中へ。ホームの上では、どんなに離れていても、そのホームの道すじまで歩く
     const near = [], me0 = [f.x, f.y, f.z], onP = onFloor(f.x, f.z, f.y), LP = []; let c0 = 0;
     for(let i = G.base; i < G.E.length; i++){ if(G.E[i].k !== 7) continue; if((++c0 & 31) === 0) yield; if(onP && G.geom[i].pts.some(p => Math.abs(p[1] - f.y) < 0.9 && hyp(p[0] - f.x, p[2] - f.z) < 420 && onFloor(p[0], p[2], p[1]))) LP.push([0, i]); const q = nearOn(G.geom[i], f.x, f.z); if(q && q.d < 45 && Math.abs(q.y - f.y) < 0.9) near.push([q.d, i, q]); } near.sort((a, b) => a[0] - b[0]);
@@ -446,7 +460,8 @@ const WalkNav = (() => {
     C.sort((a, b) => a[0] - b[0]); let far = null; for(const [, e] of C.slice(0, 16)){ const g = yield* edgeSteps(e); if(!g.ok) continue; const q = nearOn(g, x, z); if(!q) continue; const o = [{ e, s:q.s, cost:q.d / V_WALK, pts:[[q.x, q.y, q.z]], gap:q.d }]; if(!Number.isFinite(y) || Math.abs(q.y - y) < 2.5) return o; far = far || o; } return far || []; }   // 上や下を通る道より、同じ高さの道を先に
   // 着く所の「点 → 歩道」。同じ場所は一度だけ計算する。時間のかかる所（駅のまわりなど）は、前もって計算した道すじ DATA.dp を確かめて使う
   const DS = new Map(), dpKey = (t) => Math.round(t.x * 10) + "," + Math.round(t.z * 10);
-  function* destSnaps(t){ const k = dpKey(t) + "," + (Number.isFinite(t.y) ? Math.round(t.y) : ""), c = DS.get(k), ok = (L) => L.filter(s => s.v !== undefined || !G.ban[s.e]); let L = c && c.G === G ? ok(c.L) : []; if(L.length) return L; const pre = DATA.dp && DATA.dp[dpKey(t)]; if(pre){ L = ok(yield* adoptSteps(pre.p)); if(L.length && L.length < pre.p.length && L[0].cost > lenOf(pre.p[0]) / V_WALK + 0.5) L = [];   // いちばん近い道すじが使えない時は、その場で計算し直す
+  function* destSnaps(t){ const k = dpKey(t) + "," + (Number.isFinite(t.y) ? Math.round(t.y) : ""), c = DS.get(k), ok = (L) => { const r = L.filter(s => s.v !== undefined || !G.ban[s.e]); if(L.u) r.u = L.u; return r; };   // u = 地下の中の場所の印
+     let L = c && c.G === G ? ok(c.L) : []; if(L.length) return L; const pre = DATA.dp && DATA.dp[dpKey(t)]; if(pre){ L = ok(yield* adoptSteps(pre.p)); if(L.length && L.length < pre.p.length && L[0].cost > lenOf(pre.p[0]) / V_WALK + 0.5) L = [];   // いちばん近い道すじが使えない時は、その場で計算し直す
     if(pre.g) for(const s of L) s.gap = pre.g; } if(!L.length) L = yield* destSteps(t); if(L.length){ if(DS.size > 60) DS.clear(); DS.set(k, { G, L }); } return L; }
   function* destSteps(t){ if(t.station && G.gate && G.gate.has(t.station)) return G.gate.get(t.station).map(v => ({ v, cost:0, pts:[G.node.get(v)] })); if(Number.isFinite(t.y) && staFloor(t.x, t.z, t.y) !== null){ const L = yield* originSnaps(t); if(L.length) return L; } const wy = Number.isFinite(t.y) ? t.y : deck(t.x, t.z), L = wetAt(t.x, t.z, wy) ? [] : yield* snapSteps(t.x, t.z, t.y); return L.length ? L : yield* closerSteps(yield* gapSnaps(t.x, t.z), t); }
   // 目的地まで歩いて入れない時（石垣の上・池の中など）: いちばん近い道から、歩けるいちばん近い所まで足す
@@ -521,6 +536,7 @@ const WalkNav = (() => {
     for(const s of N().JW.spots) if(s.entry && !Car.inG(s.entry.x, s.entry.z)) add(s.name + "駅", "jr", s.entry.x, s.entry.z, { ext:s.name, lab:N().isHS(s.ln) ? "駅（新幹線）" : "駅（JR）" });
     // 駅ビルの中の店は、屋根の上ではなく、2階の通路か1階の床にする
     for(const q of L){ if(q.y !== undefined || q.ext || hyp(q.x + 130, q.z + 20) > 260 || !special(q.x, q.z)) continue; const d = deck(q.x, q.z); if(!(d > 4.5)) continue; for(const h of [9.6, 3.4]){ const y = deck(q.x, q.z, h); if(Number.isFinite(y) && Math.abs(y - h) < 1){ q.y = y; break; } } }
+    if(typeof Chika !== "undefined") for(const q of Chika.PLACES) L.push({ ...q, r:q.yo.split(" ").map(w => rom(w)).join(" ") });
     for(const q of L) q.k = nk(q.n); IDX = L; L.sp = N().JW.ready; return L; }
   const mePos = () => { const W = N().W; try { const h = host && host.at && host.at(); if(h) return { x:h.x, y:h.y != null && h.y === h.y ? h.y : W.y, z:h.z }; } catch(e){} if(W.car){ const p = N().toWorld(W.car, W.lx, 0, W.lz); return { x:p.x, y:W.y, z:p.z }; } if(W.drive && typeof Car !== "undefined") return { x:Car.C.x, y:Car.C.h, z:Car.C.z }; return { x:W.x, y:W.y, z:W.z }; };
   const withD = (q, m) => Object.assign({}, q, { d:hyp(q.x - m.x, q.z - m.z) });
@@ -727,8 +743,8 @@ const WalkNav = (() => {
       const A = chev(0.60, 0.52, 0.44, 0), B = chev(0.50, 0.42, 0.27, 0.012), pos = [], col = []; const add = (g, c, off) => { const p = g.toNonIndexed().attributes.position; for(let i = 0; i < p.count; i++){ pos.push(p.getX(i), p.getY(i), p.getZ(i) + off); col.push(c.r, c.g, c.b); } }; add(A, new THREE.Color(0xffffff), 0); add(B, new THREE.Color(0x19d3c5).convertSRGBToLinear ? new THREE.Color(0x12c7ba) : new THREE.Color(0x19d3c5), -0.005);
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
       const mt = new THREE.MeshBasicMaterial({ vertexColors:true, transparent:true, opacity:0.93, depthWrite:false, fog:false, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-4 }); mt.name = "wnArrow"; if("toneMapped" in mt) mt.toneMapped = false;
-      M = new THREE.InstancedMesh(g, mt, NMAX); M.name = "walkNavArrows"; M.frustumCulled = false; M.renderOrder = 4; M.castShadow = M.receiveShadow = false; M.count = 0; scene.add(M);
-      tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent:true, depthWrite:false, fog:false })); tag.name = "walkNavTag"; tag.renderOrder = 5; tag.visible = false; tag.material.toneMapped = false; scene.add(tag); }
+      M = new THREE.InstancedMesh(g, mt, NMAX); M.name = "walkNavArrows"; M.userData.deepOk = 1; M.frustumCulled = false; M.renderOrder = 4; M.castShadow = M.receiveShadow = false; M.count = 0; scene.add(M);
+      tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent:true, depthWrite:false, fog:false })); tag.name = "walkNavTag"; tag.userData.deepOk = 1; tag.renderOrder = 5; tag.visible = false; tag.material.toneMapped = false; scene.add(tag); }
     function label(txt, sub, colr){ const key = txt + "|" + sub + colr; if(key === last) return; last = key; const c = document.createElement("canvas"); c.width = 512; c.height = 256; const g = c.getContext("2d"); g.font = "800 50px 'Hiragino Sans','Noto Sans JP',sans-serif"; const w = Math.min(500, Math.max(g.measureText(txt).width + 56, 230)), x = 256 - w / 2; g.fillStyle = "#ffffff"; rr(g, x, 8, w, sub ? 144 : 100, 30); g.fill(); g.beginPath(); g.moveTo(226, sub ? 150 : 106); g.lineTo(256, sub ? 200 : 156); g.lineTo(286, sub ? 150 : 106); g.fill(); g.fillStyle = colr; rr(g, x + 7, 15, w - 14, sub ? 130 : 86, 24); g.fill(); g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, 256, 58, w - 40); if(sub){ g.font = "700 34px 'Hiragino Sans','Noto Sans JP',sans-serif"; g.fillText(sub, 256, 112, w - 36); }
       const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; if(tag.material.map) tag.material.map.dispose(); tag.material.map = t; tag.material.needsUpdate = true; }
     function rr(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
@@ -740,7 +756,7 @@ const WalkNav = (() => {
       M.count = n; M.instanceMatrix.needsUpdate = true;
       const nx = g.legs[g.i + 1], e = p.pts[p.pts.length - 1]; if(nx && nx.kind === "ride") label((rideStand(nx.r) ? rideStand(nx.r) + "番 " : "") + nx.r.from.name, KN[nx.r.T.kind] + " " + hhmm(nx.r.dep) + " 発", KC[nx.r.T.kind]); else label(g.dest.n, "目的地", "#ff3d8b"); tag.visible = true; place(e[0], e[1], e[2]); }
     const groundY = (c) => { const y = N().deck(c[0], c[2], c[1]); return Number.isFinite(y) && Math.abs(y - c[1]) < 0.65 ? y : c[1]; };
-    function place(x, y, z){ const d = Math.max(3, camera.position.distanceTo(_p.set(x, y, z))), k = bound(d * 0.16, 1.5, 34); tag.scale.set(k, k / 2, 1); tag.position.set(x, y + 2.3 + k * 0.2, z); }
+    function place(x, y, z){ const d = Math.max(3, camera.position.distanceTo(_p.set(x, y, z))), u = typeof Chika !== "undefined" && Chika.below(x, z, y) ? Chika.ceil(x, z, y) : null, k = bound(d * 0.16, 1.5, u ? 3.2 : 34); tag.scale.set(k, k / 2, 1); tag.position.set(x, u ? Math.min(y + 2.3 + k * 0.2, u - 0.08 - k / 4) : y + 2.3 + k * 0.2, z); }
     return { tick, dirty(){ dirty = true; }, hide(){ if(M){ M.visible = false; tag.visible = false; } }, get mesh(){ return M; }, pose, GAP }; })();
 
   /* ================= 地図（ゲームの街の升目から描く、独自の色） ================= */
