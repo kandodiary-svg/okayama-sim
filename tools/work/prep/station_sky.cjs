@@ -1,4 +1,4 @@
-/* v351: 岡山駅の陰り（stakit.js の aSky）を先に計算して data/station_sky.bin に書く。
+/* v356: 岡山駅の陰り（stakit.js の aSky）を先に計算して data/station_sky.bin に書く。
      bash tools/work/prep/run.sh   … 組み立て → 計算 → 確かめ（約 2 分・メモリ 4GB）
    本物の okaden.js を画面なしで動かし（boot.js）、駅を作り終えた時の値を 255 段に丸めて書き出す。
    岡山駅の形や屋根を変えた時は、もう一度流す。流し忘れても、合わない分はゲームの中で今まで通り計算するので、見た目は壊れない（読み込みが数秒長くなるだけ）。

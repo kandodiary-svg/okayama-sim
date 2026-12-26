@@ -178,7 +178,7 @@ const StaKit = (() => {
   /* v312: 空の見える割合を後で求める仕組み。deferSky(fn) の中で作った Kit の分を SKY_JOBS に積み、skyStep(ms) で ms ずつ求める。全部終わったら true */
   let SKY_DEFER = false; const SKY_JOBS = [];
   function deferSky(fn){ SKY_DEFER = true; try { return fn(); } finally { SKY_DEFER = false; } }
-  /* v351: 岡山駅の陰りの値を先に計算したファイル（data/station_sky.bin。tools/work/prep/run.sh で作る）。
+  /* v356: 岡山駅の陰りの値を先に計算したファイル（data/station_sky.bin。tools/work/prep/run.sh で作る）。
      形（頂点の位置・向き）と屋根の並びから作った印が同じ時だけ使う。形が変わって印が合わない時は、今まで通りここで計算する。値は 255 段に丸めてある。印が合わない分だけ、下の裏側（Worker）か skyStep で求める */
   let SKY_BAKE = null; const SKY_LOG = { hit: 0, miss: 0, dump: null };
   function skyKey(j){ let a = 0x811c9dc5 | 0, b = 0x1b873593 | 0; const mix = (u) => { for(let i = 0; i < u.length; i++){ a = Math.imul(a ^ u[i], 0x01000193); b = Math.imul(b ^ u[i], 0x5bd1e995); a ^= a >>> 15; b = (b << 13) | (b >>> 19); } };
@@ -657,7 +657,7 @@ const StaKit = (() => {
   function trkInit(){
     const J = window.__JR, scene = window.__scene; if(!J || !J.ready || !scene) return; const lines = J.lines || []; if(!lines.length){ if(++TRK.tries > 40) TRK.init = true; return; }
     TRK.init = true; if(lite() || /[?&]trackkit=0/.test(location.search)) return;
-    const DI = typeof dataIn === "function" ? dataIn : null;   // v351: このファイルからは見えない（いつも null）。以前は区間ごとに例外を投げて捕まえていて、それだけで1秒かかっていた
+    const DI = typeof dataIn === "function" ? dataIn : null;   // v356: このファイルからは見えない（いつも null）。以前は区間ごとに例外を投げて捕まえていて、それだけで1秒かかっていた
     const S = TRK.S, tiles = new Map(), put = (k, L, i) => { let t = tiles.get(k); if(!t) tiles.set(k, t = []); t.push([L, i]); };
     for(const L of lines){ if(!L.p || L.n < 2) continue;
       if(!L.s){ L.s = new Float64Array(L.n); for(let i = 1; i < L.n; i++) L.s[i] = L.s[i - 1] + Math.hypot(L.p[3 * i] - L.p[3 * i - 3], L.p[3 * i + 2] - L.p[3 * i - 1]); }
@@ -667,7 +667,7 @@ const StaKit = (() => {
         if(L.xg && (L.xg[i] || L.xg[i + 1])) continue;
         if(L.tun && L.tun[i] && L.tun[i + 1] && L.hs) continue;
         if(L.stn && L.stn[i] && L.stn[i + 1]) continue;
-        // v351: 升の番号は数で持つ（線路の点 14 万か所ごとに文字列と Set を作っていて、始める前に約 1 秒かかっていた）。入れる順番は同じ
+        // v356: 升の番号は数で持つ（線路の点 14 万か所ごとに文字列と Set を作っていて、始める前に約 1 秒かかっていた）。入れる順番は同じ
         const k0 = (Math.floor(ax / S) + 32768) * 65536 + Math.floor(az / S) + 32768, k1 = (Math.floor(bx / S) + 32768) * 65536 + Math.floor(bz / S) + 32768;
         put(k0, L, i); if(k1 !== k0) put(k1, L, i); } }
     for(const [key, segs] of tiles){ const tx = Math.floor(key / 65536) - 32768, tz = key % 65536 - 32768, rect = [tx * S, tz * S, tx * S + S, tz * S + S];

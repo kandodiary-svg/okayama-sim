@@ -5,7 +5,7 @@
 set -e
 R=$(cd "$(dirname "$0")/../.." && pwd); A=$R/tools/app; O=${1:-$R}
 node --check $A/app.js
-node --check $A/fast.js   # v351: 計算の速い置き換え（いちばん先に読む）
+node --check $A/fast.js   # v356: 計算の速い置き換え（いちばん先に読む）
 node --check $A/stakit.js
 node --check $A/gatekit.js
 node --check $A/buskit.js
