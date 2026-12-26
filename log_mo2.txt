@@ -1,0 +1,23 @@
+103.5 [log] play launch 7445 ms
+104.2 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+104.2 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+104.2 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+104.2 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+104.3 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+105.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+109.4 [log] JW ready 16 patterns 291 spots
+177.0 ready
+186.0 - 1 
+213.9 - [true] 
+282.4 u_40e [false,-1.4] {"calls":2278,"tris":7835298}
+329.8 d_40e [false,2.31] {"calls":2401,"tris":7753004}
+367.1 u_29 [false,-1.4] {"calls":1360,"tris":6116611}
+413.6 d_29 [false,2.0132000000000003] {"calls":1314,"tris":5679798}
+459.0 u_33 [false,-1.4] {"calls":2464,"tris":7160806}
+505.0 d_33 [false,2.0185000000000004] {"calls":1220,"tris":5178475}
+541.7 u_18 [false,-1.4] {"calls":3105,"tris":7580267}
+575.9 d_18 [false,1.939] {"calls":1447,"tris":5628144}
+611.0 u_68 [false,-1.4] {"calls":2321,"tris":6707983}
+665.9 d_68 [false,2.0344000000000007] {"calls":1413,"tris":6204299}
+746.0 u_Es [false,-1.4] {"calls":2553,"tris":6559685}
+813.7 d_Es [false,1.939] {"calls":2397,"tris":6027663}
