@@ -22,6 +22,8 @@ globalThis.poleCheck = async () => { const fs = require("fs"), F = "/home/claude
       // 線路から柱まで: 欄干・壁
       if(!n.c){ const h = cast(V(n.w[0], y0+0.75, n.w[1]), V(x, y0+0.75, z), A, false).filter(q => /bridge|brail|rail|liftwall|edgewall/i.test(nameOf(q.object))); const g = h[h.length-1]; if(g){ R.edge.push([+g.point.x.toFixed(2), +g.point.z.toFixed(2)]); why = why || ["欄干の外", (Math.hypot(n.w[0]-x, n.w[1]-z)-g.distance).toFixed(2), nameOf(g.object)]; } }
       if(!why) for(const h of [0.5, 1.2, 2.3, 3, 4.5, 6.5]){ if(y0+h > y1) break; for(let i = 0; i < 8 && !why; i++){ const t = i*Math.PI/4, r = 0.28, a = V(x, y0+h, z), b = V(x+Math.cos(t)*r, y0+h, z+Math.sin(t)*r); let g = cast(a, b, B, true)[0] || cast(b, a, B, true)[0]; if(g) why = ["すぐそばに物", h, g.nm || nameOf(g.object)]; } if(why) break; }
+      // 真上から: 建物の中に丸ごと入って、屋根が柱にかかっていないか
+      if(!why){ const h = cast(V(x, y0+45, z), V(x, y0+1.2, z), B, false).filter(q => !/veg|tree|pwire|leaf/i.test(nameOf(q.object)))[0]; if(h) why = ["屋根の下", (h.point.y-y0).toFixed(1), nameOf(h.object)]; }
       if(why) R.bad.push([x, z, ...why]); else R.ok.push([x, z]); __C.n++; }
     fs.writeFileSync(F, JSON.stringify(R)); }
   __C.end = 1; };
