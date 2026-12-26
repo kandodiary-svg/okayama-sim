@@ -44468,12 +44468,12 @@ const Walk=(()=>{
   function txLeft(c){ return [c.dz,-c.dx]; }
   function txDoor(c){ const [lx,lz]=txLeft(c), o=c.type.w/2+0.55; return {x:c.x+lx*o-c.dx*0.55, z:c.z+lz*o-c.dz*0.55}; }
   function standNear(){
-    const P=Nav.POI; if(!P || !P.taxi || W.car || W.taxi) return null;
+    const P=Nav.POI; if(!P || !P.taxi || W.car || W.taxi || Chika.below(W.x,W.z,W.y)) return null;   // v377: 地下から、真上の乗り場のタクシーは呼べない
     let best=null; for(const t of P.taxi){ const d=Math.hypot(t[0]-W.x,t[1]-W.z); if(d<32 && (!best || d<best.d)) best={x:t[0],z:t[1],name:t[2],d}; }
     return best;
   }
   function txStopped(){ const c=TX.c; return c && c.v<0.15 && c.stopRem!=null && c.stopRem<1.5; }
-  function txCanBoard(){ if(TX.phase!=="come" || !txStopped() || W.car) return false; const d=txDoor(TX.c); return Math.hypot(d.x-W.x,d.z-W.z)<2.6; }
+  function txCanBoard(){ if(TX.phase!=="come" || !txStopped() || W.car || Chika.below(W.x,W.z,W.y)) return false; const d=txDoor(TX.c); return Math.hypot(d.x-W.x,d.z-W.z)<2.6; }
   // v98: 止まっているタクシーに近づくと、運転手が左後ろの扉を開ける（自動ドア）。扉の前まで歩けばそのまま乗る（F を押さなくてよい）
   const TXD={g:null,pv:null,gap:null,a:0,open:false};
   function txDoorMesh(){
@@ -44525,6 +44525,7 @@ const Walk=(()=>{
     W.hailT=4;
     if(TX.c && TX.stand && Math.hypot(TX.stand.x-W.x,TX.stand.z-W.z)>32) txDrop();
     if(TX.c) return;
+    if(Chika.below(W.x,W.z,W.y)){ toast("車道に面した歩道で呼んでください（駅の中・ホームでは呼べません）"); refresh(true); return; }
     const st=standNear();
     if(st){ standTaxi(st,true); refresh(true); return; }
     if(hailTry()) return;
@@ -45218,13 +45219,14 @@ const Walk=(()=>{
     $("walk-title").textContent=W.taxi?"タクシー"+(TX.dest?" · "+TX.dest.n+"まで":""):r?r.label+" · "+r.dest+"行き":(Life.on?"岡山で生活":"徒歩");   // v275: 生活の時は「岡山で生活」
     { const st=standNear(); TX.standNow=st; const curb=!W.taxi && !W.car && !TX.c && TX.phase!=="call" && !st && Traffic.curbAt(W.x,W.z) && Station.ceil(W.x,W.z,W.y)===null && !platformAt(W.x,W.z);
       const lab=W.taxi?(TX.phase==="drive"?"":"降りる [F]"):txCanBoard()?"タクシーに乗る [F]":TX.phase==="call"||(TX.called&&!txStopped())?"配車を取り消す [H]":TX.c&&!(TX.stand&&!st)?"":(st||curb)?"タクシーを呼ぶ [H]":""; txBtn.hidden=!!wideSession||!lab; txBtn.textContent=tk(lab); }
-    let text;
+    let text; const dug=!r && !boardable && !W.taxi && Chika.below(W.x,W.z,W.y), shopU=dug?Chika.shopNear(W.x,W.z,W.y,6):null;
     const txt=taxiText();
     if(toastT>0) text=toastMsg;
     else if(txt) text=txt;
     else if(r && s?.exit) text=r.label+" "+r.dest+"行き · この先は再現範囲の外です（端まで乗ると岡山駅に戻ります）";
     else if(r) text=(r.dwell>0?s.name+(r._redNow&&r._red>0.5?" で信号待ち · 扉が開いています":" に停車中 · 扉が開いています"):"次は "+s.name+(r.requested?" · 次、停まります":""))+rideEta(r);
     else if(boardable) text=boardable.label+" "+boardable.dest+"行き 停車中 · 開いている扉から乗れます";
+    else if(dug) text="岡山駅前の地下街"+(shopU?" · "+shopU.t+" の前":"");   // v377: 地下では、真上ののりばではなく、居る所を出す
     else text=shown?shown.s.name+"（"+shown.l.label+"）まで "+Math.round(shown.d)+" m":"近くの停留場・駅を探してください";
     if(text!==lastText){status.textContent=text;lastText=text;}
     const seat=W.seat?null:nearestSeat();
@@ -45239,7 +45241,7 @@ const Walk=(()=>{
       }
     }
     nearby.textContent=W.taxi?(TX.phase==="drive"?"後ろの席に座っています · V で視点切替":""):TX.standNow&&!TX.c?TX.standNow.name+" · H でタクシーを呼べます":W.car?(W.seat?"座っています · W か C で立ちます":r.dwell>0?"扉から外へ歩くと降ります"+(r.kind==="bus"?"（前の扉）":""):seat?"近くの席に座れます":"走行中 · 空いている席に近づくと座れます"):
-      boardable?(boardable.kind==="bus"?"中の扉から乗ります · 座席に近づくと C で座れます":"扉に向かって歩くと乗れます"):shown?shown.l.off?"降車専用ののりばです":shown.l.none?(shown.l.label==="宇野バス"?"宇野バスののりばです":"このあと出る便はありません"):shown.l.label+" · "+shown.l.dest+"行き":"";   // v97: 乗れる便の名前を 2 行続けて出していた → 2 行目は乗り方
+      boardable?(boardable.kind==="bus"?"中の扉から乗ります · 座席に近づくと C で座れます":"扉に向かって歩くと乗れます"):dug?"地上へは、黄色い「出口」の案内がある階段から":shown?shown.l.off?"降車専用ののりばです":shown.l.none?(shown.l.label==="宇野バス"?"宇野バスののりばです":"このあと出る便はありません"):shown.l.label+" · "+shown.l.dest+"行き":"";   // v97: 乗れる便の名前を 2 行続けて出していた → 2 行目は乗り方
     $("walk-view").textContent=tk(W.view==="fp"?"視点: 一人称 [V]":"視点: 後ろから [V]");
     board(r);
     if(touchUI() && nearby.textContent) nearby.textContent=tk(nearby.textContent);
