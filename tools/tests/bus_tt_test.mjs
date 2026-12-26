@@ -13,7 +13,7 @@ for(const k of B.STANDS) for(let e=0;e<3;e++){ const g=B.build(k,ENT[e],EXT[e]);
 let n=0; for(let i=0;i<tt.trips.length;i++){ const t=X.times(i); n++; for(let k=0;k<t.arr.length;k++){ if(t.dep[k]<t.arr[k]||k&&t.arr[k]<t.dep[k-1]){ ng("時刻が戻る 便",i,k); break; } } if(t.arr.some(v=>!(v>=0&&v<100000))) ng("時刻が変",i); }
 for(const [d,lo,hi] of [["2026-12-25",1400,1520],["2026-12-26",1000,1150],["2026-12-27",1000,1150]]){ const m=X.dayOf(d).trips.length; if(m<lo||m>hi) ng(d,"の便の数",m); console.log(d,X.dayOf(d).kind,m,"便"); }
 // 3. 通り道: 停留所の順に進む
-let len=0; for(let i=0;i<tt.pats.length;i++){ const r=X.pathOf(i); len+=r.len; for(let k=1;k<r.stops.length;k++) if(r.stops[k].s<r.stops[k-1].s-0.5) ng("停留所が戻る 系統",i,k); for(const v of r.P) if(!v.every(Number.isFinite)){ ng("点が数でない",i); break; } }
+let len=0; for(let i=0;i<tt.pats.length;i++){ const r=X.pathOf(i); len+=r.len; if(!r.stops[0].stand&&r.stops[0].s>300) ng("始発の停留所が道の先の方にある 系統",i,r.stops[0].s); for(let k=1;k<r.stops.length;k++) if(r.stops[k].s<r.stops[k-1].s-0.5) ng("停留所が戻る 系統",i,k); for(const v of r.P) if(!v.every(Number.isFinite)){ ng("点が数でない",i); break; } }
 // 4. 案内板の行き先は、その番号から出る便にある
 { const by={}; for(const i of X.dayOf("2026-12-25").trips){ const t=T.trip(i); t.stops.forEach((s,j)=>{ if(s.stand&&j<t.stops.length-1) (by[s.stand]||(by[s.stand]=new Set())).add(X.destAt(i,j)); }); } for(const k of B.STANDS) for(const [op,d] of B.GUIDE[k]||[]){ if(op==="宇野") continue; const key=d.replace(/（.*?）/g,"").split("・"); if(!key.every(w=>[...(by[k]||[])].some(q=>q.includes(w)))) ng("案内板",k,d); } }
 // 5. バス運転の系統: 駅前の始まり・終わりが、その番号の停車位置

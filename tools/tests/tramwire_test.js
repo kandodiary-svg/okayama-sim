@@ -1,4 +1,4 @@
-/* 路面電車の架線の試験（v387）。node-harness / gl-harness で動かしたゲームの app.js の囲みの中で読む: ./q.sh a -f tramwire_test.js
+/* 路面電車の架線の試験（v388）。node-harness / gl-harness で動かしたゲームの app.js の囲みの中で読む: ./q.sh a -f tramwire_test.js
    0 件でなければおかしい: 線が線路から外れる・線の高さ・支えの間・柱が車線／線路／横断歩道／車道の中／停留所／建物／バスの扉の前にかかる・パンタグラフが届かない */
 (() => {
   const hyp = Math.hypot, L = TramWire.lines(S.scene.wires), out = {}, bad = (k, v) => (out[k] = out[k] || []).push(v), seg = [];

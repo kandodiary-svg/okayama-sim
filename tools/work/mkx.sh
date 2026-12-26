@@ -17,7 +17,7 @@ node --check $A/townkit.js
 node --check $A/bustt.js
 node --check $A/buslive.js
 node --check $A/tramext.js
-node --check $A/tramwire.js   # v387: 路面電車の架線と支え
+node --check $A/tramwire.js   # v388: 路面電車の架線と支え
 node --check $A/walkfree.js   # 徒歩で電車・バス・車に挟まらないようにする係
 node --check $A/navroad.js && node --check $A/carnav.js   # v336: 車のナビ（道探し・案内）
 node --check $A/chikagai.js   # v382: 駅前の地下

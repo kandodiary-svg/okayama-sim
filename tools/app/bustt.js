@@ -125,7 +125,7 @@ const BusTT = (() => {
     legs.forEach((l,n)=>{ const i0=Math.max(0,P.length-1); add(l.P,l.V); note(l.sig,i0); if(stand(l.b)){ const nx=legs[n+1]||dh(D.dh.out,true); plaza(stand(l.b),l,nx,l.b); if(!legs[n+1]){ const i1=P.length-1; add(nx.P,nx.V); note(nx.sig,i1); } } });
     const S=arcs(P); let lo=0; r={P,V,R,S,stops,sig:[],len:S.at(-1)};
     for(let i=0;i<st.length;i++){ let s; if(stops[i]&&stops[i].q){ let b=1e9; for(let j=0;j<P.length;j++) if(S[j]>=lo&&R[j]){ const d=hyp(P[j][0]-stops[i].q[0],P[j][2]-stops[i].q[2]); if(d<b-1e-3&&d<0.6){ b=d; s=S[j]; } if(b<0.02) break; } s=(s??lo); stops[i]={s,d:0,stand:stops[i].k}; }
-      else { const nxI=st.findIndex((q,j)=>j>i&&q[2]), nm=st[i+1]; const hi=lo+ (i?hyp(st[i][3]-st[i-1][3],st[i][4]-st[i-1][4]):60)*2.4+450; const q=project(P,S,st[i][3],st[i][4],lo+(i?6:0),hi); s=q.s; stops[i]={s,d:q.d,stand:0}; } lo=s; }
+      else { const nxI=st.findIndex((q,j)=>j>i&&q[2]), nm=st[i+1]; const hi=lo+ (i?hyp(st[i][3]-st[i-1][3],st[i][4]-st[i-1][4]):60)*2.4+450; let q=project(P,S,st[i][3],st[i][4],lo+(i?6:0),hi); if(!i&&q.s>120&&q.d>12){ const q0=project(P,S,st[0][3],st[0][4],0,120); if(q0.d<q.d+8) q=q0; }   /* 始発の停留所は道の始まりの近く。先で同じ所を回って戻る道（岡山インター）の方を選ばない */ s=q.s; stops[i]={s,d:q.d,stand:0}; } lo=s; }
     let ls=-9; for(const g of sig){ const c=S[Math.min(g.i0,S.length-1)]+g.u, q=project(P,S,g.q[0],g.q[2],Math.max(0,ls,c-25),c+25); if(q.d<8&&q.s>ls+1){ r.sig.push({s:q.s,stop:q.s,g:g.g,ph:g.ph}); ls=q.s; } }
     cacheP.set(key,r); if(cacheP.size>80) cacheP.delete(cacheP.keys().next().value); return r; }
   /* ---- 読み込み ---- */
