@@ -185,7 +185,7 @@ const BusStops = (() => {
   const hyp=Math.hypot, RAMP=[8,10,12,15,18,22,27,33,40,50,62], A0=-4.4, A1=3.2, DOOR=4.6; let J=null, loading=null, L=[], IDX=new Map(), G=null;   // A0〜A1 = 停車した車体の中心から測った、まっすぐな部分（後ろの軸 -2.75、前の軸 +2.55）
   const sm=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
   // 横へ d m 動くのに要る長さ（傾き約 12 度まで、曲がり半径 25m 以上）
-  const want=d=>Math.max(10,7*d,Math.sqrt(150*d)), pick=L=>{ let k=0; while(k<RAMP.length-1&&RAMP[k]<L) k++; return k; };
+  const want=d=>Math.max(12,7*d,Math.sqrt(150*d)), pick=L=>{ let k=0; while(k<RAMP.length-1&&RAMP[k]<L) k++; return k; };
   /* 点の列 T（[x,y,z]、始めからの道のり ST）を、停車位置 b = [中心x, 中心z, 向きx, 向きz] にまっすぐ入り、また元の線へ戻るように曲げる。
      s0 = 停車した車体の中心のだいたいの道のり、ri・ro = 入る・出るのに使う長さ。戻り値 = 停車した車体の中心に一番近い点の番号（小数） */
   function pull(T,ST,b,s0,ri,ro){ const n=T.length; let bi=-1,bd=1e9; for(let k=0;k<n;k++){ const e=ST[k]-s0; if(e<-36) continue; if(e>36) break; const k1=Math.min(n-1,k+1), k0=k1-1, dx=T[k1][0]-T[k0][0], dz=T[k1][2]-T[k0][2]; if(dx*b[2]+dz*b[3]<=0) continue; const d=Math.abs((T[k][0]-b[0])*b[2]+(T[k][2]-b[1])*b[3])+Math.abs(e)*0.02; if(d<bd){ bd=d; bi=k; } }
