@@ -1,0 +1,15 @@
+60.2 [log] play launch 28965 ms
+60.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+60.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+60.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+60.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+60.7 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+61.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+64.8 [log] JW ready 16 patterns 291 spots
+71.0 ready
+72.0 - 1 
+132.0 - 1 
+153.4 wbus_a ["中鉄バス 国立病院線",null,782,549,2.1861363540659795,-0.0035650973381259696,-0.003935433150328434,[[2.08,-0.19],[2.08,-0.19],[2.08,0],[2.08,0]]] {"calls":0,"tris":0}
+192.4 wbus_b ["中鉄バス 国立病院線",null,782,549,7.062850062165353,-0.004058149064136442,-0.013789823534214509,[[1.24,-0.39],[1.24,-0.39],[1.24,0],[1.24,0]]] 
+210.2 wbus_top ["中鉄バス 国立病院線",null,782,549,4.024936956289366,-0.0019795199148112154,-0.006369937712911341,[[2.94,-0.35],[2.94,-0.35],[2.94,0],[2.94,0]]] 
+248.6 wbus_side ["中鉄バス 国立病院線",null,782,549,6.0572339580885455,-0.002256171621459334,-0.018270102456009327,[[4.98,-0.37],[4.98,-0.37],[4.98,0],[4.98,0]]] 
