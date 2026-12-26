@@ -19,7 +19,7 @@
     const p=MP[k], i=Math.floor((x-p[0]+MJ.half)/MJ.st), j=Math.floor((z-p[1]+MJ.half)/MJ.st); return i<0||j<0||i>=MJ.n||j>=MJ.n?-1:M[k*MJ.n*MJ.n+j*MJ.n+i]&3; };
   // 物（電柱・木の幹・柵、上屋・ベンチ）が (x,z) から r m 以内にあるか
   const HS={shelter:[2.25,1],bench:[.95,.3],bwa:[.95,.4],bwd:[.95,.4],proc:[3.75,1.1]}, FN=JSON.parse(fs.readFileSync((process.env.REPO||"/home/claude/okayama-sim")+"/data/busstopfurn.json","utf8")).items.map(q=>({k:q[0],x:q[1],z:q[2],c:Math.cos(q[3]),s:Math.sin(q[3])}));
-  for(const x of [108,121,140,153]){ let z=-21.2; for(let i=0;i<12;i++) if(Car.kindAt(x,-16-i*.5)===2){ z=-16-i*.5-1.4; break; } FN.push({k:"proc",x,z,c:-1,s:0}); }   // app.js shelters（桃太郎大通りの北側）
+  for(const x of [107.3,121,139,153]){ let z=-21.2; for(let i=0;i<12;i++) if(Car.kindAt(x,-16-i*.5)===2){ z=-16-i*.5-1.4; break; } FN.push({k:"proc",x,z,c:-1,s:0}); }   // app.js shelters（桃太郎大通りの北側）
   const inF=(q,x,z,r)=>{ const dx=x-q.x,dz=z-q.z,h=HS[q.k]; return Math.max(Math.abs(dx*q.c-dz*q.s)-h[0],Math.abs(dx*q.s+dz*q.c)-h[1])<r; };
   const OB=(k,x,z,r,seat)=>{ mk(k,x,z); const p=MP[k], a=Math.floor((x-r-p[0]+MJ.half)/MJ.st), b=Math.floor((x+r-p[0]+MJ.half)/MJ.st), c=Math.floor((z-r-p[1]+MJ.half)/MJ.st), d=Math.floor((z+r-p[1]+MJ.half)/MJ.st); if(a>=0&&c>=0&&b<MJ.n&&d<MJ.n) for(let j=c;j<=d;j++) for(let i=a;i<=b;i++) if(M[k*MJ.n*MJ.n+j*MJ.n+i]&4) return true;
     for(const q of FN) if(Math.abs(q.x-x)<6&&Math.abs(q.z-z)<6&&!(seat&&(q.k==="shelter"||q.k==="proc"))&&inF(q,x,z,r)) return true; return false; };

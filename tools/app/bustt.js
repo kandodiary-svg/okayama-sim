@@ -198,6 +198,13 @@ const BusStops = (() => {
   function set(d){ J=d; L=(J.stops||[]).map((s,k)=>({k,id:s[0],name:s[1],op:s[2],x:s[3],z:s[4],y:s[5],b:s[6],wx:s[7],wz:s[8],pv:s[10]||null})); IDX=new Map(L.map(s=>[s.id,s])); G=new Map(); for(const s of L){ const q=Math.floor(s.x/64)+","+Math.floor(s.z/64); (G.get(q)||G.set(q,[]).get(q)).push(s); } }
   function load(){ return loading||(loading=(async()=>{ for(let k=0;;k++){ try{ const r=await fetch("data/bus_stops.json"); if(!r.ok) throw new Error("bus_stops "+r.status); set(await r.json()); return true; }catch(e){ if(k>=2){ console.warn("bus stops",e); loading=null; return false; } await new Promise(q=>setTimeout(q,600*(k+1))); } } })()); }
   function near(x,z,r){ const o=[]; if(!G) return o; const a=Math.floor((x-r)/64),b=Math.floor((x+r)/64),c=Math.floor((z-r)/64),e=Math.floor((z+r)/64); for(let i=a;i<=b;i++) for(let j=c;j<=e;j++) for(const s of G.get(i+","+j)||[]){ const d=hyp(s.x-x,s.z-z); if(d<=r) o.push({s,d}); } return o.sort((p,q)=>p.d-q.d); }
+  /* v370: 物を置かない所。停まったバスの扉の前（中扉 u −2.2 〜 前扉 u 6.4）と、待つ所から扉までの通り道（車体の横 1.2〜3.1m）と、車体そのものの場所と、待つ所のまわり 0.5m。
+     電柱・街灯・木・看板が扉の真ん前に立っていて、乗り降りする所をふさいでいた（岡大西門など）。r = 物の半径 */
+  const zone=(b,x,z,r)=>{ const dx=x-b[0],dz=z-b[1]; if(dx>14||dx<-14||dz>14||dz<-14) return false; const u=dx*b[2]+dz*b[3], o=dx*b[3]-dz*b[2]; return o>-1.35-r&&o<1.45+r&&u>-7&&u<8||o>0&&o<3.1+r&&u>-2.2-r&&u<6.4+r; };
+  function keep(x,z,r=0,y){ if(!G||KEEP0) return false; const X=Math.floor(x/64),Z=Math.floor(z/64),fx=x-X*64,fz=z-Z*64; for(let i=fx<14?X-1:X,i1=fx>50?X+1:X;i<=i1;i++) for(let j=fz<14?Z-1:Z,j1=fz>50?Z+1:Z;j<=j1;j++) for(const s of G.get(i+","+j)||[]) if(!(y!==undefined&&Math.abs(s.y-y)>4)) { if(Math.abs(s.wx-x)<0.5+r&&Math.abs(s.wz-z)<0.5+r&&hyp(s.wx-x,s.wz-z)<0.5+r) return s; for(const b of s.b) if(zone(b,x,z,r)) return s; } return false; }
+  /* 置けない所に立つ物の、いちばん近い置ける所 [x,z]（ずらさなくてよければ同じ所、無ければ null）。歩道の奥へ、だめなら前後へ。ok = ほかの条件 */
+  function shift(x,z,r,ok,y){ const s=keep(x,z,r,y); if(!s) return [x,z]; const b=s.b.find(b=>zone(b,x,z,r))||s.b[0], px=b[3], pz=-b[2]; for(let d=0.25;d<=9;d+=0.25) for(const [e,f] of [[d,0],[d*0.7,d*0.7],[d*0.7,-d*0.7],[0,d],[0,-d]]){ const q=x+px*e+b[2]*f, w=z+pz*e+b[3]*f; if(!keep(q,w,r,y)&&ok(q,w)) return [q,w]; } return null; }
+  const KEEP0=typeof location!=="undefined"&&/[?&]stopkeep=0/.test(location.search);
   /* 系統 pi の j 番目の停留所 id の停まり方 {b, ri, ro}。位置の表に無い・車線の版が違う時は、横の動きの大きさから長さを決める */
   function berth(id,pi,j,T,ST,s0,ver){ const s=IDX.get(id); if(!s||!s.b.length) return null; const c=J.ver===ver?code(pi,j):null; if(c==="---") return null; if(c) return {b:s.b[+c[0]]||s.b[0],ri:RAMP[parseInt(c[1],36)],ro:RAMP[parseInt(c[2],36)]};
     let k=0; while(k<T.length-2&&ST[k+1]<s0) k++; const dx=T[k+1][0]-T[k][0],dz=T[k+1][2]-T[k][2],l=hyp(dx,dz)||1; let b=null; for(const q of s.b) if((q[2]*dx+q[3]*dz)/l>0.7){ b=q; break; } if(!b) return null; const d=Math.abs((T[k][0]-b[0])*b[3]-(T[k][2]-b[1])*b[2]); if(d>14) return null; const m=RAMP[pick(want(d))]; return {b,ri:m,ro:m}; }
@@ -211,5 +218,5 @@ const BusStops = (() => {
     if(!got.length) return R; const C=[0]; for(let k=1;k<n;k++) C.push(C[k-1]+hyp(T[k][0]-T[k-1][0],T[k][2]-T[k-1][2])); let k=0; const at=c=>{ const a=Math.min(n-2,Math.floor(c)); return C[a]+(C[a+1]-C[a])*(c-a); }, map=v=>{ if(v>=S[n-1]) return C[n-1]+v-S[n-1]; while(k>0&&S[k]>v) k--; while(k<n-2&&S[k+1]<v) k++; return at(k+(v-S[k])/((S[k+1]-S[k])||1)); };
     for(const s of R.stops) s.arc=map(s.arc); for(const g of R.signals||[]){ if(g.stop!=null) g.stop=map(g.stop); g.s=map(g.s); } for(const [s,c,b] of got){ s.arc=at(c)+DOOR; s.pole=[b.x,b.z]; s.sid=b.id; }
     return R; }
-  return {RAMP,DOOR,want,pick,pull,seat,set,load,near,berth,get ready(){ return !!J; },get list(){ return L; },get J(){ return J; },by:id=>IDX.get(id)||null,lead(pi){ const k=J&&J.lead&&J.lead.of[pi]; return k==null||k<0?null:J.lead.L[k]; }};
+  return {RAMP,DOOR,want,pick,pull,seat,set,load,near,berth,keep,shift,get ready(){ return !!J; },get list(){ return L; },get J(){ return J; },by:id=>IDX.get(id)||null,lead(pi){ const k=J&&J.lead&&J.lead.of[pi]; return k==null||k<0?null:J.lead.L[k]; }};
 })();
