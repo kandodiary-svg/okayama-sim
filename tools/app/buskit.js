@@ -181,7 +181,7 @@ const BusKit = (() => {
     for (let i = 0; i < zs.length - 1; i++) { const z0 = zs[i], z1 = zs[i + 1], zm = (z0 + z1) / 2; if (z1 - z0 < 0.004) continue; let y = yA;
       for (const [a, b] of open.filter((o) => o.z0 <= zm && o.z1 >= zm).map((o) => [Math.max(yA, o.y0), Math.min(yB, o.y1)]).filter((a) => a[1] > a[0]).sort((a, b) => a[0] - b[0])) { if (a > y) B.box(k, thick, a - y, z1 - z0, s * x, (y + a) / 2, zm); y = Math.max(y, b); }
       if (yB > y) B.box(k, thick, yB - y, z1 - z0, s * x, (y + yB) / 2, zm); } }
-  // v353: 車輪のアーチの中（車体の側面から内へ 0.6m）に張り出した壁・床・タイヤの箱の外側を切り取る。外から見ると、車輪を白い壁や床が横切っていた（車内からは箱の中なので見えない）
+  // v361: 車輪のアーチの中（車体の側面から内へ 0.6m）に張り出した壁・床・タイヤの箱の外側を切り取る。外から見ると、車輪を白い壁や床が横切っていた（車内からは箱の中なので見えない）
   function carve(B) {
     const X0 = 0.64, HZ = 0.60, Y1 = WH - 0.03;
     for (const [k, g] of B.M) { if (!/^(wall|wallLow|floor|riser|nose|wheelbox|hump)$/.test(k)) continue; const P = [], N = [], U = [], q = g.P, nT = q.length / 9; let hit = false;

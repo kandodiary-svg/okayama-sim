@@ -2663,7 +2663,7 @@ const BusKit = (() => {
     for (let i = 0; i < zs.length - 1; i++) { const z0 = zs[i], z1 = zs[i + 1], zm = (z0 + z1) / 2; if (z1 - z0 < 0.004) continue; let y = yA;
       for (const [a, b] of open.filter((o) => o.z0 <= zm && o.z1 >= zm).map((o) => [Math.max(yA, o.y0), Math.min(yB, o.y1)]).filter((a) => a[1] > a[0]).sort((a, b) => a[0] - b[0])) { if (a > y) B.box(k, thick, a - y, z1 - z0, s * x, (y + a) / 2, zm); y = Math.max(y, b); }
       if (yB > y) B.box(k, thick, yB - y, z1 - z0, s * x, (y + yB) / 2, zm); } }
-  // v353: 車輪のアーチの中（車体の側面から内へ 0.6m）に張り出した壁・床・タイヤの箱の外側を切り取る。外から見ると、車輪を白い壁や床が横切っていた（車内からは箱の中なので見えない）
+  // v361: 車輪のアーチの中（車体の側面から内へ 0.6m）に張り出した壁・床・タイヤの箱の外側を切り取る。外から見ると、車輪を白い壁や床が横切っていた（車内からは箱の中なので見えない）
   function carve(B) {
     const X0 = 0.64, HZ = 0.60, Y1 = WH - 0.03;
     for (const [k, g] of B.M) { if (!/^(wall|wallLow|floor|riser|nose|wheelbox|hump)$/.test(k)) continue; const P = [], N = [], U = [], q = g.P, nT = q.length / 9; let hit = false;
@@ -18686,7 +18686,7 @@ const MWT = (() => {
   const box = (w, h, l, x, y, z) => { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return g; };
   function build(){
     // v43: 街の車と同じ形（vehicles.js）。以前は箱を重ねた形だった。尾灯・ブレーキは車体の灯火（aBrake）
-    const gCar = Veh.ai("sedan", 1), gTruck = Veh.ai("truck4", 1), vmat = Veh.makeMat({ wheels: true });   // v353: 高速の車も車輪が回る
+    const gCar = Veh.ai("sedan", 1), gTruck = Veh.ai("truck4", 1), vmat = Veh.makeMat({ wheels: true });   // v361: 高速の車も車輪が回る
     for(const [g, n] of [[gCar, MAXN], [gTruck, 40]]){ const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aMv", a); }
     gCar.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(MAXN), 1)); gTruck.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(40), 1));
     const mk = (g, n) => { const m = new THREE.InstancedMesh(g, vmat, n); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = false; scene.add(m); return m; };
@@ -24644,12 +24644,12 @@ const Traffic = (()=>{
     meshes={}; const mat=Veh.makeMat({wheels:true}); let still=null;
     for(const T of TYPES) for(const lod of [0,1]){
       const g=Veh.ai(T.name, lod); g.setAttribute("aBrake", new THREE.InstancedBufferAttribute(new Float32Array(MAXN),1)); T.ax=g.userData.axle;
-      if(lod===1){ const a=new THREE.InstancedBufferAttribute(new Float32Array(MAXN*4),4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aMv", a); }   // v353: 車輪の回転・前輪の切れ角・車体の傾き（VehMove）
+      if(lod===1){ const a=new THREE.InstancedBufferAttribute(new Float32Array(MAXN*4),4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute("aMv", a); }   // v361: 車輪の回転・前輪の切れ角・車体の傾き（VehMove）
       else { if(!still){ const A=new Float32Array(MAXN*4); for(let i=3;i<A.length;i+=4) A[i]=1; still=new THREE.InstancedBufferAttribute(A,4); } g.setAttribute("aWh", still); g.setAttribute("aMv", still); }   // 遠い形は車輪が動かない: 「動かない」の値を必ず渡す
       const m=new THREE.InstancedMesh(g, mat, MAXN); m.setColorAt(0, new THREE.Color(1,1,1)); m.count=0; m.frustumCulled=false; m.castShadow=true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); meshes[T.name+lod]=m;
       if(InstNear.on && lod===1){ const n=meshes[T.name+0], c=new THREE.InstancedMesh(g, InstNear.shadowMat(mat.side), 1); n.castShadow=false; c.instanceMatrix=n.instanceMatrix; c.okaShadowOnly=true; c.castShadow=true; c.frustumCulled=false; c.name="okaCarShadow"; c.userData.dyn=true;   // v337
         Object.defineProperty(c,"count",{get:()=>n.count,set(){}}); Object.defineProperty(c,"visible",{get:()=>n.visible,set(){}}); scene.add(c); }
-      if(T.bus && lod===1){ const dg=new THREE.BufferGeometry(); { const o=busDecalGeo(); for(const k in o.attributes) dg.setAttribute(k,o.attributes[k]); dg.setIndex(o.index); dg.setAttribute("aMv",g.attributes.aMv); }   /* v353: 車体の傾きを文字にも同じだけ */ const d=new THREE.InstancedMesh(dg, busDecalMat(T.name,true), MAXN); d.count=0; d.frustumCulled=false; d.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(d); m.userData.decal=d; } }      // v94c: バスの文字
+      if(T.bus && lod===1){ const dg=new THREE.BufferGeometry(); { const o=busDecalGeo(); for(const k in o.attributes) dg.setAttribute(k,o.attributes[k]); dg.setIndex(o.index); dg.setAttribute("aMv",g.attributes.aMv); }   /* v361: 車体の傾きを文字にも同じだけ */ const d=new THREE.InstancedMesh(dg, busDecalMat(T.name,true), MAXN); d.count=0; d.frustumCulled=false; d.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(d); m.userData.decal=d; } }      // v94c: バスの文字
   }
   function init(data){
     D=data; NL=D.lanes.length; segs=[];
@@ -25212,7 +25212,7 @@ const Traffic = (()=>{
       // v41.11: 前が車のときは、その車の速さ（vL）を考える。以前は前の車を「止まっている壁」として扱っていたため、車間 50m では時速 45km までしか出ず、流れに乗れなかった
       let vL=0; if(gsrc===4 && c.blockedBy && c.blockedBy.type && (c.blockedBy.dx*c.dx+c.blockedBy.dz*c.dz)>0.5) vL=Math.max(0, c.blockedBy.v||0);
       const vt=Math.min(vlim, Math.sqrt(vL*vL + Math.max(0, 2*2.5*Math.max(0,gap-(3.0+c.v*1.3)*gapK))));
-      const a = VehMove.accel(c,vt,wetK,dt);   // v353: 種類ごとの加速・ブレーキの掛け方（vehmove.js）
+      const a = VehMove.accel(c,vt,wetK,dt);   // v361: 種類ごとの加速・ブレーキの掛け方（vehmove.js）
       c.brake = a < -0.6 || c.v < 0.5;
       c.v=Math.max(0, c.v + a*dt); if(gap<2.2 && c.v<0.5) c.v=Math.max(0,c.v-3*dt);
       // 行き詰まり（お互いに相手待ち）の解消
@@ -25246,7 +25246,7 @@ const Traffic = (()=>{
     draw(dt);
   }
   const _m=new THREE.Matrix4(), _e=new THREE.Euler(), _qt=new THREE.Quaternion(), _s=new THREE.Vector3(1,1,1), _v=new THREE.Vector3();
-  /* v353: 描く位置は VehMove（後輪は横すべりせずに付いて来る・前輪が切れる・車輪が回る・坂と加減速で傾く）。c.x などの計算の位置は変えない。
+  /* v361: 描く位置は VehMove（後輪は横すべりせずに付いて来る・前輪が切れる・車輪が回る・坂と加減速で傾く）。c.x などの計算の位置は変えない。
      以前は、車の真ん中を軸にして曲がり、車輪は回らず、東西の道の坂では前後でなく横に傾いていた（回す順番の誤り） */
   let _dc=null; const _at=(d,out)=>aheadPtBack(_dc,d,out);
   function draw(dt){
@@ -25530,7 +25530,7 @@ function busDecalMat(t,tilt){
     exteriorPanel(c,0,192,256,64,"#0b0f10"); exteriorLettering(c,D[0]+" "+D[1],128,225,30,"#ffa940",236); }));
   tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
   const mt=BUS_DECAL_MAT[mk]=new THREE.MeshLambertMaterial({map:tex, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:0.35, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2}); Object.defineProperty(mt.userData,"tex0",{value:tex,enumerable:false}); if(!tilt) return mt;
-  // v353: 車体がばねの上で傾く分（aMv の z = 横、w − 1 = 前後）を、文字の板にも同じだけ掛ける（掛けないと、ブレーキの時に行先が車体の中へ隠れる。車体は veh_base.js の begin_vertex）
+  // v361: 車体がばねの上で傾く分（aMv の z = 横、w − 1 = 前後）を、文字の板にも同じだけ掛ける（掛けないと、ブレーキの時に行先が車体の中へ隠れる。車体は veh_base.js の begin_vertex）
   mt.onBeforeCompile=(sh)=>{ sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nattribute vec4 aMv;").replace("#include <begin_vertex>","#include <begin_vertex>\n{ float pt = aMv.w - 1.0, yh = transformed.y - 0.45; transformed += vec3(-aMv.z * yh, aMv.z * transformed.x + pt * transformed.z, -pt * yh); }"); };
   mt.customProgramCacheKey=()=>"busDecalTilt"; return mt;
 }
@@ -31180,7 +31180,7 @@ const Car = (() => {
       const vmax = (3 + 0.2 * Math.abs(C.v)) * dt;   // 上下は秒速 3m + 速度×0.2 まで（段差でも瞬間移動しない）
       C.h = Math.abs(hn - C.h) > 4 ? hn : C.h + Math.max(-vmax, Math.min(vmax, hn - C.h)); }
     const bank = Math.atan((lz-rz)/(P.wid*0.9)), corner = yawRate*C.v;
-    { const k = 1 - Math.exp(-dt / 0.12); C.gr = (C.gr || 0) + (grade - (C.gr || 0)) * k; C.bk = (C.bk || 0) + (Math.max(-0.08, Math.min(0.08, bank)) - (C.bk || 0)) * k; }   // v353: 車輪が乗る道の傾き
+    { const k = 1 - Math.exp(-dt / 0.12); C.gr = (C.gr || 0) + (grade - (C.gr || 0)) * k; C.bk = (C.bk || 0) + (Math.max(-0.08, Math.min(0.08, bank)) - (C.bk || 0)) * k; }   // v361: 車輪が乗る道の傾き
     rideStep(dt, grade, bank, corner, sp, hit);
     if (P.bike) C.roll = -C.lean;   // バイクは傾き＝車体のロール
     // エンジン回転（6速 AT の簡易シフト）
@@ -31203,7 +31203,7 @@ const Car = (() => {
     else if (P === PROFILES.truck && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C);   // v41.14: トラックのワイパー・水滴
     else if (P.bike && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C, dt || 0.016);   // v41.19: バイクの車輪・ハンドル・ライダーの腕・計器
     else if (P.life && extBody && extBody.userData.hiU) extBody.userData.hiU.update(C);   // v273: 「岡山で生活」の自分の車
-    /* v353: 車輪は進んだ距離だけ回る（以前、バスとトラックは 1 コマ = 1/60 秒と決めて回していたので、重いパソコンではすべって見えた）。
+    /* v361: 車輪は進んだ距離だけ回る（以前、バスとトラックは 1 コマ = 1/60 秒と決めて回していたので、重いパソコンではすべって見えた）。
        車体がばねで傾いても・坂でも、車輪は道に着いたまま */
     roll.d += C.v * (dt || 0); roll.t += dt || 0; if (!_lastSub) return;
     const own = P === PROFILES.sedan, W = own ? hiU.wheels : P.life && extBody && extBody.userData.wheels || extBody && extBody.userData.spin;
@@ -41157,7 +41157,7 @@ const Walk=(()=>{
     if(line.kind==="bus"){
       // v72: 前輪（車体中心から前 2.55m）と後輪（後ろ 2.75m）を経路に乗せ、車体の向きは後輪→前輪（後輪は内側を通り、車体は自然に回り込む）
       if(g.userData.walkBusPending||line.busDetached)return;
-      // v353: 街の道では、後ろの車軸が横すべりせずに付いて来る形（VehMove.bus）。車輪が回り、前輪が切れ、坂では前後に傾く。駅前広場ののりばでは busWheelPose のまま
+      // v361: 街の道では、後ろの車軸が横すべりせずに付いて来る形（VehMove.bus）。車輪が回り、前輪が切れ、坂では前後に傾く。駅前広場ののりばでは busWheelPose のまま
       const p=VehMove.bus(line,g,path,s,busWheelPose(path,s),line.v||0);
       if(!g.userData.walkBusPending)setBusDoors(g,line.doors);
     }else if(line.kind==="jr") JR.placePlayer(g,s,a=>pathPt(path,a));
@@ -42350,7 +42350,7 @@ const Walk=(()=>{
   }
   function txPose(dt){
     const c=TX.c, g=TX.g; if(!c || !g) return;
-    const M=c.m; g.rotation.order="YXZ";   // v353: 街の車と同じ動き（VehMove）
+    const M=c.m; g.rotation.order="YXZ";   // v361: 街の車と同じ動き（VehMove）
     if(M){ g.position.set(M.x,M.y,M.z); g.rotation.set(-M.pitch,M.yaw,0); TX.u.body.rotation.set(-M.pt,0,M.rl); } else { g.position.set(c.x,c.y,c.z); g.rotation.set(-c.pitch||0,Math.atan2(c.dx,c.dz),0); }
     g.updateMatrixWorld(true); if(g.visible && dt) VehMove.shadow(g.matrixWorld,1.7,4.4,0,g);
     const cw=c._cw=(c._cw||0)+(bound(((c._yaw===undefined?0:Math.atan2(Math.sin(Math.atan2(c.dx,c.dz)-c._yaw),Math.cos(Math.atan2(c.dx,c.dz)-c._yaw)))/Math.max(dt||1,1e-3))*2.7/Math.max(2,c.v||0),-0.5,0.5)-(c._cw||0))*Math.min(1,(dt||0)*5); c._yaw=Math.atan2(c.dx,c.dz);   // v338: 曲がった分だけ前輪とハンドルを回す
@@ -43668,7 +43668,7 @@ function loop(now){
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   GFX.frame(now, !!window.__playReady);
   if(!bootDraw(now)){ requestAnimationFrame(loop); return; }   // v337
-  VehMove.flush();   // v353: 車の下の影
+  VehMove.flush();   // v361: 車の下の影
   if(ShaderWarm.ready()) Post.render(scene,camera);   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";

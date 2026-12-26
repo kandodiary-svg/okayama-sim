@@ -1,4 +1,4 @@
-// 車の体の動きの試験（v353）。画面なしで、本物の街の車を走らせて、
+// 車の体の動きの試験（v361）。画面なしで、本物の街の車を走らせて、
 //   ・後ろの車輪が横すべりしない  ・車輪が道の面に着いている  ・進んだ分だけ車輪が回る  ・曲がる時に前輪が切れる  ・加速が車種の上限を超えない
 //   node --stack-size=4000 --max-old-space-size=6000 tools/tests/nogl/vehmove_test.js     （約 90 秒）
 const path = require("path"), out = s => process.stdout.write(s + "\n");
