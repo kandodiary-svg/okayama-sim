@@ -80,7 +80,8 @@ const StaKit = (() => {
         .replace("#include <begin_vertex>", "#include <begin_vertex>\n vSky = aSky; kEdge = aEdge; kPos = position; kNrm = normal; kAx = normalize(mat3(modelViewMatrix) * vec3(1., 0., 0.)); kAz = normalize(mat3(modelViewMatrix) * vec3(0., 0., 1.));");
       let extra = "";
       if(f === "floor" || f === "edge") extra = FLOOR; else if(f === "tactile") extra = TACTILE; else if(f === "aged") extra = AGED;
-      if(f === "in") sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("directionalLightShadow.shadowBias", "directionalLightShadow.shadowBias * .12"));
+      if(f === "in0") sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight );", "getDirectionalDirectLightIrradiance( directionalLight, geometry, directLight ); directLight.color = vec3(0.);"));
+      if(f === "in") sh.fragmentShader = sh.fragmentShader.replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("directionalLightShadow.shadowBias", "directionalLightShadow.shadowBias * .03"));
       sh.fragmentShader = "uniform float uNight; uniform sampler2D kNoise; uniform vec2 uTile; uniform float kBase; varying float vSky; varying float kEdge; varying vec3 kPos; varying vec3 kNrm; varying vec3 kAx; varying vec3 kAz;\n" + sh.fragmentShader
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + extra)
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
