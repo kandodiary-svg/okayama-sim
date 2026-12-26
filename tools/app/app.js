@@ -2899,7 +2899,7 @@ const Trees = (() => {
     const fit = clearRoad(x, z, R, h, shape), fall = FALL[sp];
     if(fall && AUT) for(let i = 0; i < 3; i++) tint[i] *= 1 + (fall[i] - 1) * (0.6 + ((t[0] * 7 + t[1] * 13) & 31) / 78);
     if(fall && BARE) tint[0] = tint[1] = tint[2] = 1;
-    return { bare: !!fall && BARE, x, y: y - 0.05, z, rot: r() * 6.283, sy: h / H0, sxz: R / R0, shape, k: Math.floor(r() * 3), col: [tint[0] * b, tint[1] * b, tint[2] * b], fit };
+    return { site: cls === 8, bare: !!fall && BARE, x, y: y - 0.05, z, rot: r() * 6.283, sy: h / H0, sxz: R / R0, shape, k: Math.floor(r() * 3), col: [tint[0] * b, tint[1] * b, tint[2] * b], fit };
   }
   /* v72: 車道へせり出す樹冠を刈り込む（実際の街路樹も車道側は建築限界 4.5m まで剪定される。バス・トラックの車体を枝葉が突き抜けていた）。
      幹は元の位置のまま、樹冠だけを車道と反対へ寄せ、車道に直角な向きの幅を縮める（道に沿う向きの幅はそのまま＝道沿いに細長く刈った形）。
@@ -2937,13 +2937,14 @@ const Trees = (() => {
   function addTile1(tk){
     mats();
     const L = D.tiles[tk].filter(t => !Plaza.keepOut(t[0] / 10, t[1] / 10)).map(place).filter(p => !RailEnv.post(p.x, p.z, p.y, p.y + H0 * p.sy * 0.5, 0.3, true) && !RailEnv.post(p.x, p.z, p.y + H0 * p.sy * 0.35, p.y + H0 * p.sy, R0 * p.sxz * 0.8, true)), groups = new Map();   // v289: 線路の上に掛かる木は置かない   // v62: 駅前広場の車路の木は除く V48T.ntree += L.length;
-    for(const p of L){ const key = p.shape * 3 + p.k + (p.bare ? 100 : 0); if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
-    try { const pl = Planters.build(L); if(pl) world.add(pl); } catch(e){ console.warn("planters", e); }   // v314
+    for(const p of L){ const key = p.shape * 3 + p.k + (p.bare ? 100 : 0) + (p.site ? 1000 * (1 + Math.floor(p.x / 160) - Math.floor(S.scene.tiles[tk].x0 / 160) + 8 * (Math.floor(p.z / 160) - Math.floor(S.scene.tiles[tk].z0 / 160))) : 0); if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }   // 敷地の木（区分 8）は 160m ごとに分ける
+    farTrees(L.filter(p => p.site));
+    try { const pl = Planters.build(L.filter(p => !p.site)); if(pl) world.add(pl); } catch(e){ console.warn("planters", e); }   // v314
     const T = S.scene.tiles[tk], cx = T.x0 + T.size / 2, cz = T.z0 + T.size / 2;
     for(const [key, arr] of groups){
-      const bare = key >= 100, k0 = bare ? key - 100 : key, V = variant(Math.floor(k0 / 3), k0 % 3, bare), pair = [];
-      let ymin = 1e9, ymax = -1e9; for(const p of arr){ ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y + H0 * p.sy); }
-      const bs = new THREE.Sphere(new THREE.Vector3(cx, (ymin + ymax) / 2, cz), Math.hypot(T.size * 0.75, (ymax - ymin) / 2 + 20));
+      const site = key >= 1000, kk = key % 1000, bare = kk >= 100, k0 = bare ? kk - 100 : kk, V = variant(Math.floor(k0 / 3), k0 % 3, bare), pair = [];
+      let ymin = 1e9, ymax = -1e9, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const p of arr){ ymin = Math.min(ymin, p.y); ymax = Math.max(ymax, p.y + H0 * p.sy); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+      const bs = site ? new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (ymin + ymax) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, z1 - z0, ymax - ymin) / 2 + 6) : new THREE.Sphere(new THREE.Vector3(cx, (ymin + ymax) / 2, cz), Math.hypot(T.size * 0.75, (ymax - ymin) / 2 + 20));
       for(const part of ["crown", "trunk"]){
         const g = new THREE.BufferGeometry(); for(const a in V[part].attributes) g.setAttribute(a, V[part].attributes[a]); g.boundingSphere = bs;   // 形の配列は共有（GPU にも 1 回）。範囲だけタイルごと
         const m = new THREE.InstancedMesh(g, part === "crown" ? (bare ? twigM : leafM) : barkM, arr.length);
@@ -2961,10 +2962,20 @@ const Trees = (() => {
         m.castShadow = true; m.receiveShadow = true; if(part === "crown") m.customDepthMaterial = bare ? twigD : depthM;
         m.name = "veg"; m.userData.shared = true; m.userData.trees = arr.length; m.matrixAutoUpdate = false; m.updateMatrix();
         pair.push(m); m.userData.pair = pair.filter(q => q !== m); if(pair.length === 2) pair[0].userData.pair = [pair[1]];   // v289: 樹冠と幹（RailEnv が一緒に消す）
+        if(site){ m.userData.site = 1; m.visible = false; SITE.push({ m, c: bs.center, r: bs.radius, far: false, bare }); }
         world.add(m);
       }
     }
   }
+  /* v366: 敷地の木（総合グラウンド・岡大・病院など、約 2,100 本）の遠い形。樹冠は 24 角の丸い塊、幹は 4 角の棒。木の升の端から 170m より遠い時はこちらだけ、1,400m より遠い時は描かない */
+  const SITE = []; let farG = null, farM = null, siteT = 0;
+  function farTrees(L){ if(!L.length) return; if(!farG){ const P = [], N = [], C = [], F = (a, b, c, col) => { for(const v of [a, b, c]){ P.push(...v[0]); N.push(...v[1]); C.push(...col); } }, blob = (cx, cy, cz, rx, ry) => { const v = (i, j) => { const a = i / 7 * 6.283 + j * 0.45, e = (j / 4 - 0.5) * Math.PI, q = Math.cos(e), w = 0.88 + 0.24 * Math.abs(Math.sin(i * 2.4 + j * 1.7)), n = [Math.cos(a) * q, Math.sin(e) * 0.9 + 0.35, Math.sin(a) * q]; return [[cx + Math.cos(a) * q * rx * w, cy + Math.sin(e) * ry * w, cz + Math.sin(a) * q * rx * w], n]; }; for(let j = 0; j < 4; j++) for(let i = 0; i < 7; i++){ const a = v(i, j), b = v(i + 1, j), c = v(i + 1, j + 1), d = v(i, j + 1), g = 0.075 + 0.03 * j + 0.02 * ((i * 3 + j) % 3), col = [g * 1.15, g * 2.0, g * 0.45]; if(j) F(a, c, b, col); if(j < 3) F(a, d, c, col); } };
+      blob(0.3, H0 * 0.66, 0, R0 * 0.95, H0 * 0.31); blob(-1.1, H0 * 0.55, 0.9, R0 * 0.62, H0 * 0.2); for(let i = 0; i < 4; i++){ const p = k => [Math.cos(k / 4 * 6.283), Math.sin(k / 4 * 6.283)], a = p(i), b = p(i + 1), q = 0.2, t = [0.09, 0.07, 0.05], A = [[a[0] * q, 0, a[1] * q], [a[0], 0, a[1]]], B = [[b[0] * q, 0, b[1] * q], [b[0], 0, b[1]]], D = [[a[0] * q, H0 * 0.5, a[1] * q], [a[0], 0, a[1]]], E = [[b[0] * q, H0 * 0.5, b[1] * q], [b[0], 0, b[1]]]; F(A, D, E, t); F(A, E, B, t); }
+      farG = new THREE.BufferGeometry(); farG.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); farG.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); farG.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); farM = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); }
+    const G = new Map(); for(const p of L){ if(p.bare) continue; const k = Math.floor(p.x / 160) + "_" + Math.floor(p.z / 160); (G.get(k) || G.set(k, []).get(k)).push(p); }
+    for(const A of G.values()){ const g = new THREE.BufferGeometry(); for(const k in farG.attributes) g.setAttribute(k, farG.attributes[k]); const m = new THREE.InstancedMesh(g, farM, A.length), b = new THREE.Box3(), v = new THREE.Vector3(); A.forEach((p, i) => { _q.setFromAxisAngle(_ax, p.rot); _s.set(p.sxz, p.sy, p.sxz); _p.set(p.x, p.y, p.z); _m.compose(_p, _q, _s); m.setMatrixAt(i, _m); m.setColorAt(i, _c.setRGB(p.col[0], p.col[1], p.col[2])); b.expandByPoint(v.set(p.x, p.y, p.z)); b.expandByPoint(v.set(p.x, p.y + H0 * p.sy, p.z)); });
+      const s = b.getBoundingSphere(new THREE.Sphere()); s.radius += 5; g.boundingSphere = s; m.name = "vegfar"; m.userData.shared = true; m.userData.site = 1; m.matrixAutoUpdate = false; m.updateMatrix(); m.visible = false; SITE.push({ m, c: s.center, r: s.radius, far: true }); world.add(m); } }
+  function siteTick(c){ if(!SITE.length) return; const t = performance.now(); if(t - siteT < 300) return; siteT = t; for(let i = SITE.length - 1; i >= 0; i--){ const e = SITE[i]; if(!e.m.parent){ SITE.splice(i, 1); continue; } const d = Math.hypot(e.c.x - c.x, e.c.y - c.y, e.c.z - c.z) - e.r; e.m.visible = e.far ? d >= 170 && d < 1400 : d < (e.bare ? 420 : 170); } }
   /* v286: 庭木（WallDetail が家の庭に置く）。L = [{ x, y, z, h（樹高）, R（樹冠の半径）, shape, k, rot, col }]。形は街路樹と共有（GPU にも 1 回） */
   function inst(L){
     mats(); const groups = new Map(), out = [];
@@ -2987,7 +2998,7 @@ const Trees = (() => {
     }
     return out;
   }
-  return { get active(){ return active; }, addTile, data, inst, get D(){ return D; } };
+  return { get active(){ return active; }, addTile, data, inst, siteTick, SITE, get D(){ return D; } };
 })();
 /* v48: 植え込み（PLATEAU の植栽の面。生け垣・低木の植え込みが箱の形）を、葉の絵を世界座標で 3 方向から貼る材質で描く（以前は雑音の緑で、苔むした箱に見えた）。
    葉の絵は 1.2m 四方で繰り返し。上面は明るく、側面の下ほど暗い（株元の影）。縁は少し欠く（刈り込んだ葉の不揃い） */
@@ -32522,7 +32533,7 @@ function loop(now){
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
-  FgProps.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); LmKit.tick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  FgProps.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); LmKit.tick(camera.position); Trees.siteTick(camera.position); TownKit.tick(camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   RailEnv.tick();   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   MemTrim.tick(performance.now()); CvFree.tick(performance.now()); TexPack.tick(); ModelKit.tick(dt, camera); Batch.tick(); InstNear.tick(camera);   // v337
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
