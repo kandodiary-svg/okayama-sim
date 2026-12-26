@@ -3947,7 +3947,7 @@ const ShopFronts = (() => {
     cells = new Map(); await ShrineKit.init(); await LmKit.init();
     // v370: 天満屋のバスのりば（建物の中）で、店先のガラスの板がバスの扉と待つ所の間に立つ店は出さない。ほかの停留所の店先は本当の壁に付いているので、そのまま
     const inWay = it => it.k === "f" && [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45].some(q => { const s = BusStops.keep(it.x + it.nz * it.w * q, it.z - it.nx * it.w * q, -0.8); return s && s.name.startsWith("天満屋"); });
-    for(const it of J.items){ if(ShrineKit.sign(it) || inWay(it) || LmKit.at(it.x, it.z, 1.6, 1)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    for(const it of J.items){ if(ShrineKit.sign(it) || inWay(it) || LmKit.at(it.x, it.z, 1.6, 1) || [1, 3, 5].some(d => RailCut.near(it.x - it.nx * d, it.z - it.nz * d, 1.2))) continue; /* 壁の裏が線路・ホームの店は、建物が線路のために消してあり、看板だけ宙に浮いていた（西川原の証明写真機など 9 件） */ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
   const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;

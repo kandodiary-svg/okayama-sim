@@ -663,22 +663,22 @@ const StaKit = (() => {
     const J = window.__JR, scene = window.__scene; if(!J || !J.ready || !scene) return; const lines = J.lines || []; if(!lines.length){ if(++TRK.tries > 40) TRK.init = true; return; }
     TRK.init = true; if(lite() || /[?&]trackkit=0/.test(location.search)) return;
     const DI = typeof dataIn === "function" ? dataIn : null;   // v356: このファイルからは見えない（いつも null）。以前は区間ごとに例外を投げて捕まえていて、それだけで1秒かかっていた
-    const S = TRK.S, tiles = new Map(), put = (k, L, i) => { let t = tiles.get(k); if(!t) tiles.set(k, t = []); t.push([L, i]); };
+    const S = TRK.S, tiles = new Map(), put = (k, L, i, pr) => { let t = tiles.get(k); if(!t) tiles.set(k, t = []); t.push([L, i, pr]); };
     for(const L of lines){ if(!L.p || L.n < 2) continue;
       if(!L.s){ L.s = new Float64Array(L.n); for(let i = 1; i < L.n; i++) L.s[i] = L.s[i - 1] + Math.hypot(L.p[3 * i] - L.p[3 * i - 3], L.p[3 * i + 2] - L.p[3 * i - 1]); }
       for(let i = 0; i < L.n - 1; i++){
         const ax = L.p[3 * i], az = L.p[3 * i + 2], bx = L.p[3 * i + 3], bz = L.p[3 * i + 5];
         if(DI && !(DI(ax, az, 2) && DI(bx, bz, 2))) continue;
-        if(L.xg && (L.xg[i] || L.xg[i + 1])) continue;
+        let part = null; if(L.xg && (L.xg[i] || L.xg[i + 1])){ if(!L.xf) continue; part = [[0, 1]]; for(const r of L.xf){ const a = r[0] - i, b = r[1] - i; if(b <= 0 || a >= 1) continue; part = part.flatMap(([u, v]) => b <= u || a >= v ? [[u, v]] : [[u, a], [b, v]].filter(q => q[1] - q[0] > 0.02)); } if(!part.length) continue; }   // 踏切板の外の分だけ作る
         if(L.tun && L.tun[i] && L.tun[i + 1] && L.hs) continue;
         if(L.stn && L.stn[i] && L.stn[i + 1]) continue;
         // v356: 升の番号は数で持つ（線路の点 14 万か所ごとに文字列と Set を作っていて、始める前に約 1 秒かかっていた）。入れる順番は同じ
         const k0 = (Math.floor(ax / S) + 32768) * 65536 + Math.floor(az / S) + 32768, k1 = (Math.floor(bx / S) + 32768) * 65536 + Math.floor(bz / S) + 32768;
-        put(k0, L, i); if(k1 !== k0) put(k1, L, i); } }
+        for(const pr of part || [null]){ put(k0, L, i, pr); if(k1 !== k0) put(k1, L, i, pr); } } }
     for(const [key, segs] of tiles){ const tx = Math.floor(key / 65536) - 32768, tz = key % 65536 - 32768, rect = [tx * S, tz * S, tx * S + S, tz * S + S];
       lazy({ x: rect[0] + S / 2, z: rect[1] + S / 2, near: TRK.near, far: TRK.far, track: true, rect,
         build(K){ for(const { obj, r } of ROOFS){ obj.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert(); K.roofs.push(Object.assign({}, r, { inv: r.inv ? r.inv.clone().multiply(inv) : inv })); }
-          for(const [L, i] of segs){ const p = L.p, ct = clipT(p[3 * i], p[3 * i + 2], p[3 * i + 3], p[3 * i + 5], rect); if(ct) trackSeg(K, L, i, ct[0], ct[1], L.s[i]); } },
+          for(const [L, i, pr] of segs){ const p = L.p, ct = clipT(p[3 * i], p[3 * i + 2], p[3 * i + 3], p[3 * i + 5], rect); if(ct && pr){ ct[0] = Math.max(ct[0], pr[0]); ct[1] = Math.min(ct[1], pr[1]); } if(ct && ct[1] - ct[0] > 1e-3) trackSeg(K, L, i, ct[0], ct[1], L.s[i]); } },
         opt: { name: "stakitTrack", skyQ: 1 } }, scene); }
     console.log("trackkit tiles", tiles.size);
   }

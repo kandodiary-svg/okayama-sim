@@ -2299,22 +2299,22 @@ const StaKit = (() => {
     const J = window.__JR, scene = window.__scene; if(!J || !J.ready || !scene) return; const lines = J.lines || []; if(!lines.length){ if(++TRK.tries > 40) TRK.init = true; return; }
     TRK.init = true; if(lite() || /[?&]trackkit=0/.test(location.search)) return;
     const DI = typeof dataIn === "function" ? dataIn : null;   // v356: このファイルからは見えない（いつも null）。以前は区間ごとに例外を投げて捕まえていて、それだけで1秒かかっていた
-    const S = TRK.S, tiles = new Map(), put = (k, L, i) => { let t = tiles.get(k); if(!t) tiles.set(k, t = []); t.push([L, i]); };
+    const S = TRK.S, tiles = new Map(), put = (k, L, i, pr) => { let t = tiles.get(k); if(!t) tiles.set(k, t = []); t.push([L, i, pr]); };
     for(const L of lines){ if(!L.p || L.n < 2) continue;
       if(!L.s){ L.s = new Float64Array(L.n); for(let i = 1; i < L.n; i++) L.s[i] = L.s[i - 1] + Math.hypot(L.p[3 * i] - L.p[3 * i - 3], L.p[3 * i + 2] - L.p[3 * i - 1]); }
       for(let i = 0; i < L.n - 1; i++){
         const ax = L.p[3 * i], az = L.p[3 * i + 2], bx = L.p[3 * i + 3], bz = L.p[3 * i + 5];
         if(DI && !(DI(ax, az, 2) && DI(bx, bz, 2))) continue;
-        if(L.xg && (L.xg[i] || L.xg[i + 1])) continue;
+        let part = null; if(L.xg && (L.xg[i] || L.xg[i + 1])){ if(!L.xf) continue; part = [[0, 1]]; for(const r of L.xf){ const a = r[0] - i, b = r[1] - i; if(b <= 0 || a >= 1) continue; part = part.flatMap(([u, v]) => b <= u || a >= v ? [[u, v]] : [[u, a], [b, v]].filter(q => q[1] - q[0] > 0.02)); } if(!part.length) continue; }   // 踏切板の外の分だけ作る
         if(L.tun && L.tun[i] && L.tun[i + 1] && L.hs) continue;
         if(L.stn && L.stn[i] && L.stn[i + 1]) continue;
         // v356: 升の番号は数で持つ（線路の点 14 万か所ごとに文字列と Set を作っていて、始める前に約 1 秒かかっていた）。入れる順番は同じ
         const k0 = (Math.floor(ax / S) + 32768) * 65536 + Math.floor(az / S) + 32768, k1 = (Math.floor(bx / S) + 32768) * 65536 + Math.floor(bz / S) + 32768;
-        put(k0, L, i); if(k1 !== k0) put(k1, L, i); } }
+        for(const pr of part || [null]){ put(k0, L, i, pr); if(k1 !== k0) put(k1, L, i, pr); } } }
     for(const [key, segs] of tiles){ const tx = Math.floor(key / 65536) - 32768, tz = key % 65536 - 32768, rect = [tx * S, tz * S, tx * S + S, tz * S + S];
       lazy({ x: rect[0] + S / 2, z: rect[1] + S / 2, near: TRK.near, far: TRK.far, track: true, rect,
         build(K){ for(const { obj, r } of ROOFS){ obj.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert(); K.roofs.push(Object.assign({}, r, { inv: r.inv ? r.inv.clone().multiply(inv) : inv })); }
-          for(const [L, i] of segs){ const p = L.p, ct = clipT(p[3 * i], p[3 * i + 2], p[3 * i + 3], p[3 * i + 5], rect); if(ct) trackSeg(K, L, i, ct[0], ct[1], L.s[i]); } },
+          for(const [L, i, pr] of segs){ const p = L.p, ct = clipT(p[3 * i], p[3 * i + 2], p[3 * i + 3], p[3 * i + 5], rect); if(ct && pr){ ct[0] = Math.max(ct[0], pr[0]); ct[1] = Math.min(ct[1], pr[1]); } if(ct && ct[1] - ct[0] > 1e-3) trackSeg(K, L, i, ct[0], ct[1], L.s[i]); } },
         opt: { name: "stakitTrack", skyQ: 1 } }, scene); }
     console.log("trackkit tiles", tiles.size);
   }
@@ -4008,7 +4008,10 @@ const EkiKit = (() => {
     // 区画の中で、ホームの裏の縁がいちばん外・内になる横の位置（曲線の分）
     const frame = (zc, za, zb) => { const c = src.at(zc), o = { name: src.name, x: c.x, z: c.z, tx: c.tx, tz: c.tz, rail: c.y, g: src.gAt ? src.gAt(zc) : src.g };
       let out = 0, inn = 1e9; for(const sg of [-1, 1]) for(let k = 0; k <= 6; k++){ const q = src.at(zc + za + (zb - za) * k / 6), l = sg * (q.h + src.E + src.W), x = q.x + q.tz * l, z = q.z - q.tx * l, X = Math.abs((x - c.x) * c.tz - (z - c.z) * c.tx); out = Math.max(out, X); inn = Math.min(inn, X); }
-      o.back = out + 0.06; o.inn = inn; return o; };
+      o.back = out + 0.06; o.inn = inn;
+      // ホームの本当の裏の縁の横の位置（曲がった駅では、まっすぐな壁との間にすき間ができる）
+      o.edge = (sg, z) => { let d = zc + z; for(let i = 0; i < 3; i++){ const q = src.at(d), l = sg * (q.h + src.E + src.W); d += z - ((q.x + q.tz * l - c.x) * c.tx + (q.z - q.tx * l - c.z) * c.tz); } const q = src.at(d), l = sg * (q.h + src.E + src.W); return Math.abs((q.x + q.tz * l - c.x) * c.tz - (q.z - q.tx * l - c.z) * c.tx); };
+      return o; };
     // 階段の下・上の端までの範囲（ホームの曲がりを見る所）
     const far = (t) => t === "E" || t === "S" ? [7, 10 + S0len(src.yp - src.g)] : t === "U" ? [15, 5 + S0len(src.yp - c0.y + 3.45)] : [15, 7 + S0len(c0.y + 6.85 - src.yp)];
     const tries = [0]; for(let d = 5; d + 20 < half && d < 170; d += 5) tries.push(d, -d); if(type === "X") tries.length = Math.min(tries.length, 7);
@@ -4047,8 +4050,9 @@ const EkiKit = (() => {
     S.room(x0, x1, z0, z1, yp, H, g, { m: bs === "w" ? "cream" : "wall", roof: bs === "w" ? "tile" : "roof", gable: bs === "w" ? 1.7 : 0, under: yp - lo, solidFloor: true, w0: 0.95, w1: 2.2, eave: 0.5 });
     S.gates("z", sg * (X + (bs === "n" ? 1.4 : 1.8)), z0, z1, yp);
     if(bs !== "n"){ S.ticket(sg > 0 ? x1 - 2.2 : x1 + 0.4, yp, z0 + 0.02, 1); const b0 = sg > 0 ? x1 - 2.4 : x1 + 0.4; S.bench(b0, b0 + 2, yp, z1 - 0.5, z1 - 0.05); }
-    S.sign(name + "駅", x1 + sg * (TH + 0.05), yp + 2.66, zm, 3.2, 0.44, sg > 0 ? 2 : 3, "#f4f3ee", "#1c2730");
-    S.sign("出口・きっぷうりば", sg * (X - 0.05), yp + 2.66, zm, 3.0, 0.36, sg > 0 ? 3 : 2);
+    for(const z of [z0 + 0.04, z1 - 0.04]){ const g = o.edge(sg, z); if(X - g > 0.12) fenceX(S, sg * (g - 0.05), sg * (X + 0.05), z, yp); }   // ホームの縁と駅舎の間の床の端
+    S.sign(name + "駅", x1 + sg * (TH + 0.05), yp + Math.min(2.66, H - 0.27), zm, 3.2, 0.44, sg > 0 ? 2 : 3, "#f4f3ee", "#1c2730");
+    S.sign("出口・きっぷうりば", sg * (X - 0.05), yp + Math.min(2.66, H - 0.23), zm, 3.0, 0.36, sg > 0 ? 3 : 2);
     const xs = x1 + sg * TH, xp = xs + sg * 1.5; S.box("conc", xs, xp, lo, yp, zm - 2.6, zm + 2.6); S.rect(xs - sg * 0.1, xp, zm - 2.6, zm + 2.6, yp, true); for(const z of [zm - 2.5, zm + 2.5]) fenceX(S, xs, xp, z, yp);
     if(bs !== "w"){ S.box("gray", xs + sg * 0.5, xp + sg * 0.3, yp + H - 0.12, yp + H - 0.01, zm - 2.9, zm + 2.9); for(const z of [zm - 2.6, zm + 2.6]) S.column(xp - sg * 0.12, z, yp, yp + H - 0.12, 0.06, "frame"); }
     const xe = stepsX(S, xp, sg, zm - 2.4, zm + 2.4, yp, gy); S.rect(xe - sg * 0.1, xe + sg * 0.6, zm - 2.4, zm + 2.4, gy, true);
@@ -4056,7 +4060,7 @@ const EkiKit = (() => {
     for(const [a, b] of [[z0 - 1, zm - 2.62], [zm + 2.62, z1 + 1]]) if(b - a > 0.3){ S.box("curb", xs, xe, lo, gy + 0.16, a, b); S.box("green", xs + sg * 0.1, xe - sg * 0.1, gy + 0.16, gy + 0.6, a + 0.1, b - 0.1); S.stop(xe - sg * 0.05, a, xe - sg * 0.05, b, gy, gy + 2, 0.1); }
     S.plaza(xe, xe + sg * Math.min(15, Math.max(10, 20.2 - Math.abs(xe - xp))), z0 - 1, z1 + 1, gy, name); return xe; }
   // 反対側の小さな出口: 裏のさくの切れ目 → 改札 → 段 → 小さな広場
-  function sideExit(S, o, sg, X, z0, z1, yp, gy, name){ const lo = Math.min(gy, yp - 0.5) - 1, xa = sg * X, xp = xa + sg * 2.2; pad(S, o, sg, X, z0, z1, yp, lo); S.box("conc", xa, xp, lo, yp, z0, z1); S.rect(xa - sg * 0.1, xp, z0, z1, yp, true); S.gates("z", xa + sg * 1.1, z0, z1, yp); for(const z of [z0 + 0.04, z1 - 0.04]) fenceX(S, xa, xp, z, yp);
+  function sideExit(S, o, sg, X, z0, z1, yp, gy, name){ const lo = Math.min(gy, yp - 0.5) - 1, xa = sg * X, xp = xa + sg * 2.2; pad(S, o, sg, X, z0, z1, yp, lo); S.box("conc", xa, xp, lo, yp, z0, z1); S.rect(xa - sg * 0.1, xp, z0, z1, yp, true); S.gates("z", xa + sg * 1.1, z0, z1, yp); for(const z of [z0 + 0.04, z1 - 0.04]) fenceX(S, sg * (o.edge(sg, z) - 0.05), xp, z, yp);
     const xe = stepsX(S, xp, sg, z0 + 0.22, z1 - 0.22, yp, gy); S.rect(xe - sg * 0.1, xe + sg * 0.6, z0, z1, gy, true); S.plaza(xe, xe + sg * 9, z0 - 3, z1 + 3, gy, name); for(const [a, b] of [[z0 - 3, z0], [z1, z1 + 3]]){ S.box("curb", xe, xe + sg * 0.15, gy, gy + 0.4, a, b); S.stop(xe, a, xe, b, gy, gy + 2, 0.1); }
     S.sign("出口", xa + sg * 1.1, yp + 2.4, (z0 + z1) / 2, 1.4, 0.34, sg > 0 ? 3 : 2); for(const z of [z0 + 0.3, z1 - 0.3]) S.column(xa + sg * 1.1, z, yp, yp + 2.6, 0.05, "frame"); S.box("frame", xa + sg * 1.05, xa + sg * 1.15, yp + 2.6, yp + 2.7, z0 + 0.25, z1 - 0.25); }
   const mm = (a, b) => [Math.min(a, b), Math.max(a, b)];
@@ -4067,7 +4071,7 @@ const EkiKit = (() => {
     const span = (a, b) => dir > 0 ? [a, b] : [-b, -a], put = (za, zb, sgs) => { const [a, b] = span(za, zb); for(const q of sgs) R.open.push({ sg: q, z0: zc + a, z1: zc + b }); };
     const lane = (q) => mm(q * (X + TH), q * (X + TH + LANE)), box = (x0, x1, za, zb, y0, y1, over) => R.boxes.push([...mm(x0, x1), ...span(za, zb), y0, y1, over || 0]), fits = (z) => Math.abs(zc + dir * z) <= half;
     // ホームの側の階段の口: 縁との間の床・さく・案内
-    const mouth = (S, q, e, text, under) => { const [a, b] = mm(e, e + dir * 2.3); pad(S, o, q, X1, a, b, yp, under); fenceZ(S, q * (X1 - 0.06), e, e + dir * 2.3, yp); fenceX(S, q * X, q * X1, e + dir * 2.25, yp); S.sign(text, q * (X + LW / 2), yp + 2.12, e + dir * 0.12, 1.75, 0.3, fwd); };
+    const mouth = (S, q, e, text, under) => { const [a, b] = mm(e, e + dir * 2.3); pad(S, o, q, X1, a, b, yp, under); fenceZ(S, q * (X1 - 0.06), e, e + dir * 2.3, yp); fenceX(S, q * (o.edge(q, e + dir * 2.25) - 0.05), q * X1, e + dir * 2.25, yp); { const g = o.edge(q, e); if(X - g > 0.12) fenceX(S, q * (g - 0.05), q * (X + 0.05), e + dir * 0.04, yp); } S.sign(text, q * (X + LW / 2), yp + 2.12, e + dir * 0.12, 1.75, 0.3, fwd); };
     if(t === "F" || t === "B"){
       const yb = rl + 6.85, hall = t === "B", z1 = hall ? 3.0 : 1.2, z0 = hall ? -9.0 : -1.2, ze = z1 + TH + S0len(yb - yp), H = hall ? 3.2 : 2.75, exits = hall ? (two ? sides : [sg]) : [], zx = -5.2 + TH, zxe = zx + S0len(yb - gy);
       if(!fits(ze + 2.4) || !fits(-14)) return null;
@@ -16692,7 +16696,7 @@ const ShopFronts = (() => {
     cells = new Map(); await ShrineKit.init(); await LmKit.init();
     // v370: 天満屋のバスのりば（建物の中）で、店先のガラスの板がバスの扉と待つ所の間に立つ店は出さない。ほかの停留所の店先は本当の壁に付いているので、そのまま
     const inWay = it => it.k === "f" && [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45].some(q => { const s = BusStops.keep(it.x + it.nz * it.w * q, it.z - it.nx * it.w * q, -0.8); return s && s.name.startsWith("天満屋"); });
-    for(const it of J.items){ if(ShrineKit.sign(it) || inWay(it) || LmKit.at(it.x, it.z, 1.6, 1)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    for(const it of J.items){ if(ShrineKit.sign(it) || inWay(it) || LmKit.at(it.x, it.z, 1.6, 1) || [1, 3, 5].some(d => RailCut.near(it.x - it.nx * d, it.z - it.nz * d, 1.2))) continue; /* 壁の裏が線路・ホームの店は、建物が線路のために消してあり、看板だけ宙に浮いていた（西川原の証明写真機など 9 件） */ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
   const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;
