@@ -14121,8 +14121,9 @@ const Traffic = (()=>{
         const vq=Math.max(3,Math.min(o.v,o.next.length?segs[o.next[0]].v:o.v)/3.6), out=tGo((z.merge?z.b0+1.5:z.b1)+q.type.l-pos,q.v,o.kind==="s"?vq:Math.min(vq,q.v>3.6?q.v:4.2)); 
         const jam=q.v<2.5 && q.gsrc===4 && q.blockedBy && q.blockedBy.type && (q.blockedBy.v||0)<1.5;   // 前がつかえていて、すぐには抜けられない
         if(!jam && q.v>0.8 && out+0.9<t0) return false;                       // こちらが着くまでに通り終える
-        if(z.merge && pos<z.b0-2 && t1+1.2<tGo(z.b0-pos,q.v,vq)) return false;
-        if(pos<z.b0 && t1+1.5<tGo(z.b0-pos,Math.max(q.v,2),vq)) return false;   // 相手が着くまでにこちらが通り終える
+        const mx=z.merge && pr>0 ? Math.max(0,q.v-5)*0.2 : 0;   // 合流する側: 速く来る本線の車には、入ると決めた後でも、来るまでの間を長く取る
+        if(z.merge && pos<z.b0-2 && t1+1.2+mx<tGo(z.b0-pos,q.v,vq)) return false;
+        if(pos<z.b0 && t1+1.5+mx<tGo(z.b0-pos,Math.max(q.v,2),vq)) return false;   // 相手が着くまでにこちらが通り終える
         return true; };
       let hit=false; for(const q of onSeg.get(o.i)||[]) if(chk(q)){ hit=q; break; }
       if(!hit) for(const q of onSeg.get(o.next[0])||[]) if(q.history.at(-1)===o.i && chk(q)){ hit=q; break; }

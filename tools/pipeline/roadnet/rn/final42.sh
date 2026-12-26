@@ -8,4 +8,4 @@ import json,sys
 p=sys.argv[1]+'/scene.json'; S=json.load(open(p)); I=S['isects']; q=min(I,key=lambda i:(i['x']-1378)**2+(i['z']+548)**2); print(q); q['off']=101; json.dump(S,open(p,'w'),ensure_ascii=False,separators=(',',':'))
 P
 python3 rn/fillgap.py $A $B fix
-python3 rn/pinch.py $B fix
+python3 rn/pinch.py $B fix; python3 rn/onmain.py $B fix; python3 rn/arhead.py $B fix
