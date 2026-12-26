@@ -3947,9 +3947,10 @@ const ShopFronts = (() => {
     cells = new Map(); await ShrineKit.init(); await LmKit.init();
     // v370: 天満屋のバスのりば（建物の中）で、店先のガラスの板がバスの扉と待つ所の間に立つ店は出さない。ほかの停留所の店先は本当の壁に付いているので、そのまま
     const inWay = it => it.k === "f" && [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45].some(q => { const s = BusStops.keep(it.x + it.nz * it.w * q, it.z - it.nx * it.w * q, -0.8); return s && s.name.startsWith("天満屋"); });
-    for(const it of J.items){ if(ShrineKit.sign(it) || inWay(it) || LmKit.at(it.x, it.z, 1.6, 1) || [1, 3, 5].some(d => RailCut.near(it.x - it.nx * d, it.z - it.nz * d, 1.2))) continue; /* 壁の裏が線路・ホームの店は、建物が線路のために消してあり、看板だけ宙に浮いていた（西川原の証明写真機など 9 件） */ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    for(const it of J.items){ if(ShrineKit.sign(it) || inWay(it) || LmKit.at(it.x, it.z, 1.6, 1)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
+  const lost = it => [0.3, 0.9].every(d => RailCut.gone(it.x - it.nx * d, it.z - it.nz * d)); let goneV = 0;   // 壁の裏が、線路のために消した棟の中（看板だけ宙に浮いていた。西川原の証明写真機など）
   const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;
   // 1 行の文字を枠 (x,y,w,h) に収めて描く
   function fitText(g, t, x, y, w, h, font, weight){
@@ -4106,7 +4107,7 @@ const ShopFronts = (() => {
   }
   function build(key){
     shared();
-    const L = cells.get(key); if(!L) return null;
+    const L = (cells.get(key) || []).filter(it => !lost(it)); if(!L.length){ cells.delete(key); return null; }
     // 1) アトラスの区画を決める（棚詰め）
     const req = [];
     for(const it of L){
@@ -4248,8 +4249,8 @@ const ShopFronts = (() => {
     const now = performance.now(); if(now - lastT < 350) return; lastT = now;
     const c = camera.position;
     const dist = k => { const [i, j] = k.split("_").map(Number); const dx = Math.max(i * CELL - c.x, 0, c.x - (i + 1) * CELL), dz = Math.max(j * CELL - c.z, 0, c.z - (j + 1) * CELL); return Math.hypot(dx, dz); };
-    const high = S.mode === "heli" && Heli.H.active && Heli.H.agl > 150;
-    for(const [k, g2] of [...built]) if(high || dist(k) > FAR){ grp.remove(g2); dispose(g2); built.delete(k); }
+    const high = S.mode === "heli" && Heli.H.active && Heli.H.agl > 150, chk = RailCut.nb !== goneV; goneV = RailCut.nb;
+    for(const [k, g2] of [...built]) if(high || dist(k) > FAR || (chk && cells.get(k).some(lost))){ grp.remove(g2); dispose(g2); built.delete(k); }
     if(high) return;
     let best = null, bd = 1e9;
     for(const k of cells.keys()){ if(built.has(k)) continue; const d = dist(k); if(d < NEAR && d < bd){ bd = d; best = k; } }
@@ -11525,7 +11526,8 @@ const RailEnv = (() => {
    2) 岡山駅は駅舎の外観（東口の正面）を残したいので丸ごとは消さず、新幹線ホーム 2 面と線路の範囲だけ、ホームの床（3 階）より上を切り取る
       （壁は上の端をホームの床の下まで下げ、屋根は潰す）。駅のホーム・上屋・柱は駅の形（Station）が作る */
 const RailCut = (() => {
-  const CS = 8; let G = null, n = 0, nb = 0; const done = new WeakSet(), log = [];
+  const CS = 8; let G = null, n = 0, nb = 0; const done = new WeakSet(), log = [], GONE = new Map();   // GONE: 消した棟の輪郭（8m の升ごと）
+  const gone = (x, z) => (GONE.get(key(x, z)) || []).some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && o.inside(x, z));
   const SO = { x: -150, z: -50 }, ST = { x: -0.4843, z: 0.8749 }, SN = { x: 0.8749, z: 0.4843 };   // 岡山駅の座標（Station と同じ）
   const uvOf = (x, z) => [(x - SO.x) * ST.x + (z - SO.z) * ST.z, (x - SO.x) * SN.x + (z - SO.z) * SN.z];
   let HS = null;   // 岡山駅の新幹線ホームの範囲: u ごと（5m）の [v の下限, 上限]
@@ -11543,7 +11545,9 @@ const RailCut = (() => {
       for(let i = 0; i < T.length; i++){ const a = T[Math.max(0, i - 1)], b = T[Math.min(T.length - 1, i + 1)], dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
         for(const o of [-1.1, 0, 1.1]) add(T[i][0] + nx * o, T[i][2] + nz * o, T[i][1]); } } } catch(e){}
     for(const P of platforms || []){ if(!P.xy || P.xy.length < 3) continue; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for(const q of P.xy){ x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
-      for(let x = x0; x <= x1; x += 0.75) for(let z = z0; z <= z1; z += 0.75) if(inPoly(P.xy, x, z) && edgeD(P.xy, x, z) > 0.6) add(x, z, P.y - 0.9); }
+      for(let x = x0; x <= x1; x += 0.75) for(let z = z0; z <= z1; z += 0.75) if(inPoly(P.xy, x, z) && edgeD(P.xy, x, z) > 0.6) add(x, z, P.y - 0.9);
+      // 縁ぎりぎり（5cm 内側）も見る: 角だけがホームに食い込む家（東岡山）は、内側の点では見つからなかった
+      if(!/^(岡山)$/.test(P.st)) for(let i = 0, n = P.xy.length; i < n; i++){ const a = P.xy[i], b = P.xy[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if(L < 0.01) continue; for(let t = 0.25; t < L; t += 0.5) for(const e of [0.05, -0.05]){ const x = a[0] + dx * t / L - dz / L * e, z = a[1] + dz * t / L + dx / L * e; if(inPoly(P.xy, x, z)) add(x, z, P.y - 0.9); } } }
     // 岡山駅の新幹線ホーム: 上り線の西 16.8m 〜 下り線の東 10.8m（25.6m まで）
     const nU = Math.ceil((HS_U1 - HS_U0) / 5) + 1, lo = new Float32Array(nU).fill(1e9), hi = new Float32Array(nU).fill(-1e9);
     for(const l of lines || []){ if(l.key !== "shinkansen") continue; const p = l.p;
@@ -11614,7 +11618,7 @@ const RailCut = (() => {
       let hit = 0; for(let m = 0; m < pts.length; m += 2) if(inside(pts[m], pts[m + 1])) hit++;
       if(hit < 2) continue;
       for(const t of cc.tris) kill(t);
-      k += cc.tris.length; nb++; if(log.length < 2000) log.push([Math.round(cx), Math.round(cz), Math.round(cc.x1 - cc.x0), Math.round(cc.z1 - cc.z0), +cc.y0.toFixed(1), +cc.y1.toFixed(1), hit, cc.tris.length, roofOnly ? 1 : 0]);
+      k += cc.tris.length; nb++; if(!roofOnly){ const o = { x0: cc.x0, x1: cc.x1, z0: cc.z0, z1: cc.z1, inside }; for(let i = Math.floor(cc.x0 / CS); i <= Math.floor(cc.x1 / CS); i++) for(let j = Math.floor(cc.z0 / CS); j <= Math.floor(cc.z1 / CS); j++){ const g = i * 100000 + j; let a = GONE.get(g); if(!a) GONE.set(g, a = []); a.push(o); } } if(log.length < 2000) log.push([Math.round(cx), Math.round(cz), Math.round(cc.x1 - cc.x0), Math.round(cc.z1 - cc.z0), +cc.y0.toFixed(1), +cc.y1.toFixed(1), hit, cc.tris.length, roofOnly ? 1 : 0]);
     }
     n += k; return k;
   }
@@ -11628,7 +11632,7 @@ const RailCut = (() => {
     for(let i = Math.floor((x - r) / CS); i <= Math.floor((x + r) / CS); i++) for(let j = Math.floor((z - r) / CS); j <= Math.floor((z + r) / CS); j++){ const a = G.get(i * 100000 + j); if(!a) continue;
       for(let k = 0; k < a.length; k += 3){ const dx = a[k] - x, dz = a[k + 1] - z; if(dx * dx + dz * dz < r2 && a[k + 2] > y0 && a[k + 2] < y1) return true; } }
     return false; }
-  return { trimRelief, set, apply, near, inHS, mark(g){ done.add(g); }, get n(){ return n; }, get nb(){ return nb; }, log };
+  return { trimRelief, set, apply, near, gone, inHS, mark(g){ done.add(g); }, get n(){ return n; }, get nb(){ return nb; }, log };
 })();
 /* v240: 1 区画ずつ作れるように分けた（中身は前と同じ。遊んでいる間の読み込みで、何コマかに分けて作るため） */
 /* v356: 1 区画の作りも、途中で一息つけるようにした（yield の所。BuildQ が時間を見て、次のコマへ回す）。道の区画は 1 つで 0.2〜0.5 秒かかり、
@@ -27789,7 +27793,9 @@ const JX = (() => {
         for(const g of [-0.7175, 0.7175]){ const o = T + g, w = 0.035; q4(G.rail, pr(o - w, o + w, o - w, o + w), 0); for(const [e, f] of [[o - w, 1], [o + w, -1]]){ const a = P(A, sd * e, A.y - 0.15), b = P(A, sd * e, A.y), c = P(B, sd * e, B.y), d = P(B, sd * e, B.y - 0.15); if(f * sd > 0) quad(G.rail, a, b, c, d); else quad(G.rail, d, c, b, a); } }
         if(br.el && !lite) for(const dy of [5.15, 6.1]){ const w = 0.018; q4(G.wire, pr(T - w, T + w, T - w, T + w), dy); q4(G.wire, pr(T - w, T + w, T - w, T + w).reverse(), dy); } }
       // 作ってある線路の終わり（福山の先など）: 盛土・橋の切り口をふさぐ（断面が開いて中が見えていた）
-      if(se > br.L - 0.02 && !tn){ const y0 = bg ? B.y - 1.9 : Math.min(B.g, B.y - 0.9) - 0.5, yt = B.y - (bg ? 0.45 : 0.55), f = wB + (bg ? 0 : 0.4), l = bg ? f : f + 1.5 * (yt - y0 - 0.5) + 0.5; quad(G.port, P(B, l, y0), P(B, -l, y0), P(B, -f, yt), P(B, f, yt)); }
+      if(se > br.L - 0.02 && !tn){ const y0 = bg ? B.y - 1.9 : Math.min(B.g, B.y - 0.9) - 0.5, yt = B.y - (bg ? 0.45 : 0.55), f = wB + (bg ? 0 : 0.4), l = bg ? f : f + 1.5 * (yt - y0 - 0.5) + 0.5; quad(G.port, P(B, l, y0), P(B, -l, y0), P(B, -f, yt), P(B, f, yt));
+        // 車止め（線路の端のすぐ先に、コンクリートの壁を 1 本ずつ）
+        for(const sd of B.h > 0.1 ? [-1, 1] : [0]) for(const [d, l, y1] of [[0.45, 0.45, -0.02], [1.25, 0.35, 0.95]]) box(G.port, B.x + B.rx * sd * B.h + B.tx * d, (y0 + B.y + y1) / 2, B.z + B.rz * sd * B.h + B.tz * d, B.tx, B.tz, 1.35, l, (B.y + y1 - y0) / 2); }
       // 架線柱: 50m おき（トンネルの中は作らない）
       if(br.el && !tn && Math.floor(se / 50) > Math.floor(s / 50) && !stationNear(br, s)){ /* 駅の中の柱は stationGeo が、ホームの外に立てる（ホームの真ん中に立ち、上屋を貫いていた） */ const off = (A.h + 3.0), base = bg ? A.y - 0.45 : A.y - 0.6;
         const p0 = P(A, off, base); box(G.pole, p0[0], base + 3.6, p0[2], A.tx, A.tz, 0.18, 0.18, 3.6);
