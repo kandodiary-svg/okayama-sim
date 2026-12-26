@@ -73,8 +73,8 @@ body.page-menu #world{ display:none; }
 /* v46: モードのページ（play.html）は、読み込みが済むまでメニューの代わりに読み込み中の画面 */
 body.page-play #menu{ visibility:hidden; }
 #playload{ position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:20px;
-  background:#0c110d url("menu_bg.jpg") center/cover no-repeat; }
-#playload::before{ content:""; position:absolute; inset:0; background:rgba(8,12,20,.62); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  background:#0c110d url("menu_bg_soft.jpg") center/cover no-repeat; }   /* v392: 背景は、先にぼかしておいた絵。今まではブラウザに毎コマぼかさせていて（backdrop-filter）、読み込みの間ずっと、絵を塗る側の仕事を取り合っていた */
+#playload::before{ content:""; position:absolute; inset:0; background:rgba(8,12,20,.62); }
 #playload .pl-card{ position:relative; width:min(460px,100%); padding:26px 28px 22px; border-radius:18px; background:#1a222e; color:#e8eef7; box-shadow:0 24px 60px rgba(0,0,0,.45); }
 #playload .pl-brand{ font-weight:900; letter-spacing:.14em; font-size:15px; } #playload .pl-brand span{ letter-spacing:0; font-weight:500; color:#9fb0c7; margin-left:8px; font-size:12px; }
 #playload .pl-mode{ margin:14px 0 16px; font-size:24px; font-weight:800; }
@@ -1745,4 +1745,4 @@ html body #life-shop.oka-phone .lp-st time{ font-weight:800; } html body #life-s
 </style>
 <script>window.OKA_PAGE="menu";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=3a22aaafb9"><\/script>')</script>
-<script src="okaden.js?v=1523c2f8ad"></script>
+<script src="okaden.js?v=e807a94f71"></script>

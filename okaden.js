@@ -14024,12 +14024,12 @@ window.__VOL = VOL;
 const DRAW = { async: PAGE === "play" && !/[?&]asyncsh=0/.test(location.search) && !!renderer.getContext().getExtension("KHR_parallel_shader_compile"), miss: 0, miss2: 0, miss3: 0, fresh: false, n: 0, gate: false, cabShadow: false };
 /* v392: 裏で作らせるシェーダーを、同時に頼むのは数個まで（残りは順番待ち）。1 つ作るのに CPU を 0.7 秒ほど使うので、30 個を一度に頼むと、
    CPU 10 個のパソコンでも全部が 2 秒ふさがり、読み込みも、ほかの窓も止まっていた */
-if(DRAW.async && THREE.okaLinkQ){ const hc = navigator.hardwareConcurrency || 4; renderer.okaLinks = THREE.okaLinkQ(renderer.getContext(), (window.__OKAT || {}).k || (hc >= 16 ? 3 : hc >= 8 ? 2 : 1)); }
+if(DRAW.async && THREE.okaLinkQ){ const hc = navigator.hardwareConcurrency || 4; renderer.okaLinks = THREE.okaLinkQ(renderer.getContext(), hc >= 16 ? 3 : hc >= 8 ? 2 : 1); }
 /* v392: 前に遊んだ時に使ったシェーダーの中身を、この端末のブラウザ（Cache Storage）に覚えておき、次に開いた時は、街を作り始める前から裏で作り始める。
    今までは、物が出来てから作り始めるので、読み込みの最後にまとめて待っていた。中身がまったく同じ時だけ使い（okaLinks.take）、違えば今まで通りに作る。
    使わなかった物は、始まって少ししたら捨て、覚える一覧からも消える。?shbank=0 で切れる */
 const ShaderBank = (() => {
-  const Q = renderer.okaLinks, on = !!Q && typeof caches !== "undefined" && typeof CompressionStream === "function" && !/[?&]shbank=0/.test(location.search) && (window.__OKAT || {}).sb !== 0;
+  const Q = renderer.okaLinks, on = !!Q && typeof caches !== "undefined" && typeof CompressionStream === "function" && !/[?&]shbank=0/.test(location.search);
   const st = { on, n: 0, left: 0, saved: 0 }; if(!on) return { st };
   const KEY = "shaders/" + PMODE + "-" + LITE_LV, gl = renderer.getContext();
   let had = "";
@@ -17874,8 +17874,6 @@ const _sleep = ms => new Promise(r => setTimeout(r, ms));
 /* v356: 読み込みの間に、画面の描き直しなどへ順番を譲る。setTimeout は続けて使うと 1 回 4ms、別のタブを見ている間は 1 回 1 秒待たされるので、MessageChannel で譲る。
    画面が見えている時だけ、8 回に 1 回は setTimeout にして、読み込みの棒が動く間を作る */
 const yieldNow = (() => { const c = new MessageChannel(), q = []; let n = 0; c.port1.onmessage = () => { const r = q.shift(); if(r) r(); };
-  if((window.__OKAT || {}).yt){ const Y = window.__YT = {}; let lt = 0; window.__YL = d => { lt += d; }; const base = () => (++n % 8 === 0 && !document.hidden) ? new Promise(r => setTimeout(r, 0)) : new Promise(r => { q.push(r); c.port2.postMessage(0); });
-    return () => { const i = window.__m ? window.__m.length - 1 : 0, y = Y[i] || (Y[i] = [0, 0, 0, 0]), t = performance.now(), l0 = lt, st = (n + 1) % 8 === 0; return base().then(() => { const g = performance.now() - t, l = lt - l0; y[0]++; y[1] += g; y[2] += l; if(g - l > y[3]) y[3] = g - l; if(st) y[4] = (y[4] || 0) + g - l; }); }; }
   return () => (++n % 8 === 0 && !document.hidden) ? new Promise(r => setTimeout(r, 0)) : new Promise(r => { q.push(r); c.port2.postMessage(0); }); })();
 async function withRetry(fn, label, tries){
   tries = tries || 3; let err;
@@ -46530,7 +46528,7 @@ window.__Pause = Pause;
    約 120 個が最初の 1 コマに集まり、読み込みの最後に 10 秒前後止まっていた。街を作っている間に、出来上がった物から 1 つにつき 1 つの物だけを、
    読み込み画面の後ろで 1 回描いておく（塗る側の手間は、街を作る計算と並んで進む）。描く物・材質・光は本番と同じ。始まる前だけ働く。?warmdraw=0 で切れる */
 const WarmDraw = (() => {
-  const on = PAGE === "play" && !LITE && DRAW.async && !!renderer.okaLinks && !/[?&]warmdraw=0/.test(location.search) && (window.__OKAT || {}).wd !== 0, st = { on, n: 0, fr: 0, ms: 0, left: 0 }, done = new WeakSet(), q = []; let last = 0, tk = 0;
+  const on = PAGE === "play" && !LITE && DRAW.async && !!renderer.okaLinks && !/[?&]warmdraw=0/.test(location.search), st = { on, n: 0, fr: 0, ms: 0, left: 0 }, done = new WeakSet(), q = []; let last = 0, tk = 0;
   const size = (o) => { const g = o.geometry, n = g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0; return n * (o.isInstancedMesh ? o.count : 1) || 1e9; };
   function add(o){ if(!on || !o.geometry || !o.material || Array.isArray(o.material) || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return; const pr = renderer.properties.get(o.material), p = pr.okaPend || pr.currentProgram; if(!p || done.has(p)) return;
     if(!p.okaRep){ p.okaRep = o; q.push(p); } else if(size(o) < size(p.okaRep)) p.okaRep = o; st.left = q.length; }
@@ -46581,10 +46579,9 @@ const ShaderWarm = (() => {
 /* v337: 読み込み画面（全面を覆う）の後ろの街を、毎コマ描いていた。CPU と GPU の順番待ちを取り合い、読み込みが 2〜3 倍に延びていた。
    画面が見えるまでは 1.5 秒に 1 回だけ描く（形・絵を GPU へ少しずつ送っておくため） */
 let bootDrawT = 0;
-function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000) || bootDrawT && WarmDraw.st.on && (window.__OKAT || {}).bd) return false;   // v384: 絵と形は GpuPrep が送るので、見えない街を描くのは最初の 1 回だけ
+function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000)) return false;
   bootDrawT = performance.now(); return true; }
-function loop(now){ if(window.__YL){ const t = performance.now(); try { loop1(now); } finally { window.__YL(performance.now() - t); } } else loop1(now); }
-function loop1(now){
+function loop(now){
   if(walkBooting||earlyBootBusy||railBusy){last=now;WarmDraw.step(now);requestAnimationFrame(loop);return;}
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
