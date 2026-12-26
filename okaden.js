@@ -14042,7 +14042,7 @@ const ShaderBank = (() => {
   async function save(){
     const L = [], LI = new Map(), T = [], TI = new Map(), P = [], PS = new Set(); let t0 = performance.now();
     const text = async (x) => { const s = gl.getShaderSource(x); if(!s) return -1; let k = TI.get(s); if(k !== undefined) return k; const a = []; for(const l of s.split(/(?<=\n)/)){ let q = LI.get(l); if(q === undefined){ LI.set(l, q = L.length); L.push(l); } a.push(q); }
-      k = T.length; T.push(a); TI.set(s, k); if(performance.now() - t0 > 4){ await new Promise(r => setTimeout(r, 30)); t0 = performance.now(); } return k; };
+      k = T.length; T.push(a); TI.set(s, k); if(performance.now() - t0 > 12){ await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); } return k; };
     for(const p of renderer.info.programs.slice()){ if(!p.program || p.program.okaQ === undefined) continue;   // 裏で作れない所（待って使う絵）の分は入れない
       const sh = gl.getAttachedShaders(p.program); if(!sh || sh.length < 2) continue; const f = sh.find(x => gl.getShaderParameter(x, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER), v = sh.find(x => x !== f); if(!f || !v) continue;
       const a = await text(v), b = await text(f); if(a < 0 || b < 0) continue; const i = p.okaI || "", k = i + "|" + a + "|" + b; if(PS.has(k)) continue; PS.add(k); P.push([i, a, b]); }
@@ -14051,8 +14051,8 @@ const ShaderBank = (() => {
     const b = await new Response(body).blob(); await (await caches.open("oka-shaders")).put(KEY, new Response(b)); st.saved = P.length; st.bytes = b.size;
   }
   // 始まった後: 使わなかった物を捨て、使った物を覚える
-  function done(){ setTimeout(() => { st.left = Q.drop(); save().catch(e => console.warn("shader bank", e)); }, 25000); }
-  load().catch(e => console.warn("shader bank", e));
+  function done(){ setTimeout(() => { st.left = Q.drop(); save().catch(e => { st.err = String(e); console.warn("shader bank", e); }); }, 20000); }
+  load().catch(e => { st.err = String(e); console.warn("shader bank", e); });
   return { st, done };
 })();
 window.__ShaderBank = ShaderBank.st;
