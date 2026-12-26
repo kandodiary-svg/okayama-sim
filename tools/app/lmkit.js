@@ -209,7 +209,7 @@ const LmKit = (() => {
         // 枠
         float fw = 0.0; { vec2 aa = max(fwidth(q), vec2(1e-4)); float cx = mu > 0.5 ? abs(fract(q.x * mu + 0.5) - 0.5) / mu : 1.0; if(vW.x < 0.01 && vW.y > 0.99 && mu > 0.5) cx = abs(fract(q.x * mu + 0.5) - 0.5) / mu; float fine = 1.0 - smoothstep(0.10, 0.4, aa.x * max(mu, 1.0));
           if(mu > 0.5) fw = max(fw, (1.0 - smoothstep(0.018, 0.018 + aa.x * 1.3, cx)) * fine); if(tr > 0.03) fw = max(fw, (1.0 - smoothstep(0.014, 0.014 + aa.y * 1.3, abs(q.y - tr))) * (1.0 - smoothstep(0.10, 0.4, aa.y))); float ey = min(q.y, 1.0 - q.y); fw = max(fw, (1.0 - smoothstep(0.018, 0.018 + aa.y * 1.3, ey)) * (1.0 - smoothstep(0.08, 0.3, aa.y))); }
-        gc = mix(gc, frameC(fi), fw); gEm *= 1.0 - fw; frF = fw; bc = mix(bc, gc, inW); glF = inW * (1.0 - fw); mirK = ti > 0.5 && ti < 1.5 || ti > 5.5 && ti < 6.5 ? 0.34 : ti > 1.5 && ti < 2.5 || ti > 3.5 && ti < 4.5 ? 0.22 : 0.0; if(ti > 4.5 && ti < 5.5 || ti > 7.5) glF *= 0.35; mirT = mix(vec3(1.0), tc / max(max(tc.r, tc.g), tc.b), 0.45 * step(0.1, mirK)); }
+        { vec2 ed = min(q, 1.0 - q); gc = mix(gc, frameC(fi) * (min(ed.x, ed.y) < 0.03 ? 0.62 : 1.0), fw); } gEm *= 1.0 - fw; frF = fw; bc = mix(bc, gc, inW); glF = inW * (1.0 - fw); mirK = ti > 0.5 && ti < 1.5 || ti > 5.5 && ti < 6.5 ? 0.34 : ti > 1.5 && ti < 2.5 || ti > 3.5 && ti < 4.5 ? 0.22 : 0.0; if(ti > 4.5 && ti < 5.5 || ti > 7.5) glF *= 0.35; mirT = mix(vec3(1.0), tc / max(max(tc.r, tc.g), tc.b), 0.45 * step(0.1, mirK)); }
       if(upr) bc *= mix(0.80, 1.0, smoothstep(0.0, 1.6, vSW.y - baseY()));   // 足元は空が見えにくく暗い
       bc = mix(vec3(dot(bc, vec3(0.30, 0.59, 0.11))), bc, mix(0.66, 0.85, lkF));   // 画面全体の色調整で色が濃くなる分を、先に薄めておく
       diffuseColor.rgb = bc;`)
