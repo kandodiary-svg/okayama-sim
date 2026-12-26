@@ -30462,18 +30462,20 @@ const Walk=(()=>{
     for(const b of c.blocks) if(lx>b.x0-r && lx<b.x1+r && lz>b.z0-r && lz<b.z1+r) return true;
     return false;
   }
+  // 側の壁の中か（開いた扉の幅の中は違う）
+  function sideOut(c,lx,lz){ if(Math.abs(lx)<=c.wx-R_IN) return false; const d=inDoor(c,lx,lz,0.12); return !d || doorOpen(c,d)<0.7 || Math.abs(lz-d.z)>d.w/2-R_IN; }
+  // 車端の壁に入っている深さ（m）。隣の車両への通路（幅 0.84m）の中は 0
+  function endOut(c,lx,lz){ const g=Math.abs(lx)-0.42; return Math.max(0, Math.min(c.zMin+R_IN-lz, c.gangMin?g:9), Math.min(lz-c.zMax+R_IN, c.gangMax?g:9)); }
   // 車内での 1 歩: 戻り値 "ok" | "exit"（扉から外へ） | "gang"（隣の車へ） | false
   function stepInside(c,lx,lz){
     const r=R_IN, d=inDoor(c,lx,lz,0.12), lim=c.wx-r;
-    const here=W.car===c;   // すでに扉の敷居・壁ぎわ・物の中に居る時は、内側へ戻る（浅くなる）動きを止めない
-    if(Math.abs(lx)>lim && !(here && Math.abs(lx)<Math.abs(W.lx)-1e-9 && (!d || doorOpen(c,d)<0.7 || Math.abs(lz-d.z)>d.w/2-r))){
-      if(!d || doorOpen(c,d)<0.7) return false;
-      if(Math.abs(lz-d.z)>d.w/2-r) return false;
+    // すでに扉の敷居（閉まった扉）・壁ぎわ・物の中に居る時だけ、浅くなる（出る）動きを通す。深くなる動きと、壁の外からの出入りは今までどおり止める
+    const here=W.car===c, gangOk=Math.abs(lx)<0.42;
+    if(Math.abs(lx)>lim && !(here && Math.abs(lx)<Math.abs(W.lx)-1e-9 && sideOut(c,W.lx,W.lz))){
+      if(sideOut(c,lx,lz)) return false;
       if(Math.abs(lx)>c.hw+0.12) return "exit";
     }
-    const gangOk=Math.abs(lx)<0.42;
-    if(lz<c.zMin+r){ if(!(c.gangMin && gangOk)){ if(!(here && lz>W.lz)) return false; } else if(lz<c.zMin-c.gangExt) return "gang"; }
-    if(lz>c.zMax-r){ if(!(c.gangMax && gangOk)){ if(!(here && lz<W.lz)) return false; } else if(lz>c.zMax+c.gangExt) return "gang"; }
+    if(lz<c.zMin+r || lz>c.zMax-r){ const o=endOut(c,lx,lz); if(o>0 && !(here && o<=endOut(c,W.lx,W.lz)+1e-9)) return false; if(gangOk && (c.gangMin && lz<c.zMin-c.gangExt || c.gangMax && lz>c.zMax+c.gangExt)) return "gang"; }
     if(blockedIn(c,lx,lz) && !(here && Free.blockDepth(c,lx,lz)<=Free.blockDepth(c,W.lx,W.lz)+1e-9)) return false;
     return "ok";
   }
