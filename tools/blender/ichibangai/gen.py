@@ -715,8 +715,8 @@ quad("glow", (_x0, -.12, _z1), (_x1, -.12, _z1), (_x1, -.12, _z0), (_x0, -.12, _
 for s in st:   # 階段の口の両わき: 壁の裏に細い板を立てて、継ぎ目のすき間をふさぐ
     h = s["w"] / 2; q = s["pt"](-.6, 0); y1 = HC + (.5 if inside(HALL, -q[1] / K, q[0] / K) else 0)
     for sg in (-1, 1):
-        A, B = s["pt"](-.012, sg * (h - .002)), s["pt"](-.012, sg * (h + .075))
-        for P_, R_ in ((A, B), (B, A)): quad("glow", (P_[0], -.05, P_[1]), (R_[0], -.05, R_[1]), (R_[0], y1, R_[1]), (P_[0], y1, P_[1]), col=tuple(min(.95, c * 1.55) for c in SHC))
+        A, B = s["pt"](-.012, sg * (h + .002)), s["pt"](-.012, sg * (h + .075))
+        for P_, R_ in ((A, B), (B, A)): quad("glow", (P_[0], -.05, P_[1]), (R_[0], -.05, R_[1]), (R_[0], y1, R_[1]), (P_[0], y1, P_[1]), col=tuple(min(.95, c * 1.15) for c in SHC))
 # 出口 64 の右: 通路の壁の端で光の絵がぎざぎざになる所に、細い柱を立てて隠す
 _s = next(s for s in st if s["n"] == "64"); _h = _s["w"] / 2
 def _post(r0, r1, o0, o1, y1, a, b):
@@ -725,6 +725,18 @@ def _post(r0, r1, o0, o1, y1, a, b):
         A, B = P_[i_], P_[(i_ + 1) % 4]
         for F_, G_ in ((A, B), (B, A)): quad("glow", (F_[0], 0, F_[1]), (G_[0], 0, G_[1]), (G_[0], y1, G_[1]), (F_[0], y1, F_[1]), col=c_)
 _post(-.24, -.02, _h + .002, _h + .13, HC, (.80, .785, .75), (.72, .705, .675))
+# エスカレーターの下の店と通路: 段の裏が天井から出る所を、下がり天井の箱で囲う（光は、そこの天井の光の絵を借りる）
+ZN = "B"
+for n_, r_w, top_, key_ in (("37e", 5.90, 2.735, "s37c"), ("40e", 5.82, 2.735, "s40c"), ("N1e", 6.51, 3.32, "slat")):
+    s = next(s for s in st if s["n"] == n_); y0 = (r_w - 1.4) * .577 - .35 - .05; r1 = 1.4 + (top_ + .37) / .577 + .1; hw = s["w"] / 2 + .12; print("soffit", n_, round(y0, 2), round(r1, 2))
+    P_ = [s["pt"](r_w, -hw), s["pt"](r1, -hw), s["pt"](r1, hw), s["pt"](r_w, hw)]; g_ = CH[key_]; cl = lambda p: (min(max(p[0], g_[0] + .05), g_[2] - .05), min(max(p[1], g_[1] + .05), g_[3] - .05)); print([(round(a, 2), round(b, 2)) for a, b in P_], [round(v, 2) for v in g_[:4]])
+    V = [(p[0], y0, p[1]) for p in P_]; V = V if up(V) < 0 else V[::-1]; quad("col", *V, uv=[(v[0], v[2]) for v in V], col=(.90, .90, .885), chart=key_)
+    cx_, cz_ = sum(p[0] for p in P_) / 4, sum(p[1] for p in P_) / 4
+    for A, B in ((P_[0], P_[1]), (P_[1], P_[2]), (P_[2], P_[3])):
+        d = ((A[0] + B[0]) / 2 - cx_, (A[1] + B[1]) / 2 - cz_)
+        if -(B[1] - A[1]) * d[0] + (B[0] - A[0]) * d[1] < 0: A, B = B, A
+        quad("col", (A[0], y0, A[1]), (B[0], y0, B[1]), (B[0], top_, B[1]), (A[0], top_, A[1]), col=(.86, .86, .845), chart=key_)
+    LOWC.append([min(p[0] for p in P_), min(p[1] for p in P_), max(p[0] for p in P_), max(p[1] for p in P_), y0])
 # ---------- 看板の絵の場所割り ----------
 AT = 4096; PXM = 150; cx = cy = rh = 0; uniq = {}
 order = sorted(range(len(SIGNS)), key=lambda i: -SIGNS[i]["h"] if SIGNS[i]["k"] == "poster" else 0); rects = [None] * len(SIGNS)
@@ -807,6 +819,8 @@ def back(P, dy, e=.012):
 def pieces(q, uv, lm):
     if id(q) in DROPQ: return []
     if q[7] == "B" and q[0] in ("wall", "col", "goods", "wood", "floor") and max(p[1] for p in q[1]) > .1: q = q[:1] + (snap(q[1]),) + q[2:]
+    if q[0] == "col" and q[7] in "AB" and not q[5] and max(p[1] for p in q[1]) - min(p[1] for p in q[1]) > 1.5 and math.dist(q[1][0], q[1][1]) < .35:   # 細い柱の面: 光の絵が 2 画素しか無く、影の縁がぎざぎざになるので、横の平均を使う
+        m0, m1 = [tuple((a + b) / 2 for a, b in zip(lm[i], lm[j])) for i, j in ((0, 1), (3, 2))]; lm = [m0, m0, m1, m1]
     whole = [(q[1], uv, lm)]
     if q[7] == "B" and q[0] in ("ceil", "slat", "floor", "plaza", "wood") and max(p[1] for p in q[1]) - min(p[1] for p in q[1]) < .001: return whole + [(back(q[1], -.01 if q[1][0][1] < 1 else .01), uv, lm)]   # 天井と床の裏: 継ぎ目に黒い点が出ないように、少し大きい同じ面を重ねる
     if q[7] == "B" and q[0] == "goods" and abs(q[1][0][1] - .75) < .01 and abs(q[1][2][1] - 1.75) < .01: o = [1, 0, 3, 2]; return whole + [([q[1][i] for i in o], [uv[0]] * 4, [lm[i] for i in o])]   # 店先の献立の板: 店の中から見た裏
