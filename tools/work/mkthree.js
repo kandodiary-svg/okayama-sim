@@ -66,7 +66,9 @@ const PATCHES = [
   ["array cache m9","function dr(t,e){const n=Oi(e,this.size,9);t.uniformMatrix3fv(this.addr,!1,n)}","function dr(t,e){const n=Oi(e,this.size,9);okaSame(this,n)||t.uniformMatrix3fv(this.addr,!1,n)}"],
   ["array cache m16","function pr(t,e){const n=Oi(e,this.size,16);t.uniformMatrix4fv(this.addr,!1,n)}","function pr(t,e){const n=Oi(e,this.size,16);okaSame(this,n)||t.uniformMatrix4fv(this.addr,!1,n)}"],
   /* 6. まとめて置いた物（InstancedMesh: 木・枕木・小物）は、範囲の球（okaBound）が分かっていれば、画面・影・ミラーの範囲の外なら描かない（元は 1 個ぶんの球しか見ないので使えず、いつも全部描いていた） */
-  ["instance bound", "intersectsObject(t){const e=t.geometry;", "intersectsObject(t){if(void 0!==t.okaBound)return this.intersectsSphere(t.okaBound);const e=t.geometry;"],
+  ["instance bound", "intersectsObject(t){const e=t.geometry;return null===e.boundingSphere&&e.computeBoundingSphere(),ri.copy(e.boundingSphere).applyMatrix4(t.matrixWorld),this.intersectsSphere(ri)}",
+    /* 10. 画面に入っていても、2〜3 画素にしかならない小さな物と、霧で背景と同じ色になる遠さの物は描かない（決まりは app.js の FarCull。街・ミラーを描く間だけ on） */
+    "intersectsObject(t){let e=t.okaBound;if(void 0===e){const n=t.geometry;null===n.boundingSphere&&n.computeBoundingSphere(),e=ri.copy(n.boundingSphere).applyMatrix4(t.matrixWorld)}const n=this.constructor.okaC;return this.intersectsSphere(e)&&!(void 0!==n&&n.on&&n.test(t,e))}"],
   /* 7. まとめて動かす物（人・車）は、置ける数（1 種類 240〜870）の分の入れ物を、使うのが数個でも、毎コマ丸ごと GPU へ送り直していた（岡山駅前で 1 コマに 420 回・4.1MB、使うのは 1% ほど）。
         今使っている数の分だけ送る。okaUp = 送ってある数（無ければ全部）。送り直しの合図なしで数だけ増えた時は、足りない分を足して送る。
         ゲームが送る範囲を自分で決めている物は、その通りに送る（一部しか送っていない物だけは、全部送り直す） */
