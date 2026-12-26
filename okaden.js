@@ -11928,6 +11928,7 @@ const TriCull = (() => {
       const o = c * 6; B[o] = (x0 + x1) / 2; B[o + 1] = (y0 + y1) / 2; B[o + 2] = (z0 + z1) / 2; B[o + 3] = (x1 - x0) / 2 + PAD; B[o + 4] = (y1 - y0) / 2 + PAD; B[o + 5] = (z1 - z0) / 2 + PAD; if(!(B[o] + B[o + 1] + B[o + 2] + B[o + 3] + B[o + 4] + B[o + 5] < 1e29)) return false; }
     const M = R.M; for(let q = 0; q < R.q; q++){ let x0 = 1e30, x1 = -1e30, y0 = 1e30, y1 = -1e30, z0 = 1e30, z1 = -1e30; for(let c = q * GRP, e = Math.min(R.k, c + GRP); c < e; c++){ const b = c * 6; x0 = Math.min(x0, B[b] - B[b + 3]); x1 = Math.max(x1, B[b] + B[b + 3]); y0 = Math.min(y0, B[b + 1] - B[b + 4]); y1 = Math.max(y1, B[b + 1] + B[b + 4]); z0 = Math.min(z0, B[b + 2] - B[b + 5]); z1 = Math.max(z1, B[b + 2] + B[b + 5]); }
       const o = q * 6; M[o] = (x0 + x1) / 2; M[o + 1] = (y0 + y1) / 2; M[o + 2] = (z0 + z1) / 2; M[o + 3] = (x1 - x0) / 2 + 0.05; M[o + 4] = (y1 - y0) / 2 + 0.05; M[o + 5] = (z1 - z0) / 2 + 0.05; }
+    const A = R.A; for(let i = 0; i < 3; i++){ let lo = 1e30, hi = -1e30; for(let q = 0; q < R.q; q++){ const c = M[q * 6 + i], h = M[q * 6 + 3 + i]; if(c - h < lo) lo = c - h; if(c + h > hi) hi = c + h; } A[i] = (lo + hi) / 2; A[i + 3] = (hi - lo) / 2 + 0.01; }
     R.v = ver(g); return true; }
   const slot = (k) => ({ n: 0, t: 0, s: new Int32Array(k), c: new Int32Array(k), o: new Int32Array(k), full: false });
   function cull(R, F, m, far){ const sh = F.okaSh === true, V = R.V[sh ? 1 : 0], g = R.g; V.full = true; if(m.geometry !== g || (R.I !== g.index) || (R.P !== g.attributes.position)){ R.bad = true; return true; }
@@ -11937,6 +11938,8 @@ const TriCull = (() => {
     const put = (x, y, z, w) => { const o = np++ * 4; PL[o] = x * e[0] + y * e[1] + z * e[2]; PL[o + 1] = x * e[4] + y * e[5] + z * e[6]; PL[o + 2] = x * e[8] + y * e[9] + z * e[10]; PL[o + 3] = x * e[12] + y * e[13] + z * e[14] + w; AB[o] = Math.abs(PL[o]); AB[o + 1] = Math.abs(PL[o + 1]); AB[o + 2] = Math.abs(PL[o + 2]); };
     const fog = !sh && m.okaFog === true && far !== undefined && far.on; for(let i = 0; i < 6; i++){ const p = pl[i]; if(i === 4 && !sh && fog) continue; put(p.normal.x, p.normal.y, p.normal.z, p.constant); }
     if(fog){ const P = FarCull.P, D = FarCull.D; put(-D.x, -D.y, -D.z, D.x * P.x + D.y * P.y + D.z * P.z + FarCull.far()); }
+    // 全体が範囲の中なら、細かく見ずに全部描く（面ごとに、全体が内側の面はもう見なくてよい）
+    { const A = R.A; let w = 0; for(let o = 0; o < np * 4; o += 4){ const d = PL[o] * A[0] + PL[o + 1] * A[1] + PL[o + 2] * A[2] + PL[o + 3], r = AB[o] * A[3] + AB[o + 1] * A[4] + AB[o + 2] * A[5]; if(d + r < 0) return false; if(d - r < 0){ if(w !== o){ PL[w] = PL[o]; PL[w + 1] = PL[o + 1]; PL[w + 2] = PL[o + 2]; PL[w + 3] = PL[o + 3]; AB[w] = AB[o]; AB[w + 1] = AB[o + 1]; AB[w + 2] = AB[o + 2]; } w += 4; } } np = w / 4; if(!np){ st.all += R.n; st.drawn += R.n; return true; } }
     /* まず 12 続きをまとめた箱で見る: 全部外なら飛ばし、全部中なら 1 つずつは見ない */
     const B = R.B, M = R.M, k = R.k, S = V.s, C = V.c, W = R.step * 3, last = (R.n - (k - 1) * R.step) * 3; let n = 0, t = 0, run = false; np *= 4;
     for(let q = 0, g6 = 0; q < R.q; q++, g6 += 6){ let how = 1; { const x = M[g6], y = M[g6 + 1], z = M[g6 + 2], hx = M[g6 + 3], hy = M[g6 + 4], hz = M[g6 + 5]; for(let o = 0; o < np; o += 4){ const d = PL[o] * x + PL[o + 1] * y + PL[o + 2] * z + PL[o + 3], r = AB[o] * hx + AB[o + 1] * hy + AB[o + 2] * hz; if(d + r < 0){ how = 0; break; } if(d - r < 0) how = 2; } }
@@ -11946,7 +11949,7 @@ const TriCull = (() => {
         if(!inn){ run = false; continue; } const w = c === k - 1 ? last : W; t += w; if(run) C[n - 1] += w; else { S[n] = c * W; C[n] = w; n++; run = true; } } }
     V.n = n; V.t = t; V.full = false; st.all += R.n; st.drawn += t / 3; return n > 0; }
   function make(m, sort){ const g = m.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 | 0; if(sort) if(resort(g, n)) st.sorted++; const step = Math.max(STEP, Math.ceil(n / MAXC)), k = Math.ceil(n / step);
-    const R = { g, I: g.index, P: g.attributes.position, n, step, k, v: 0, bad: false, q: Math.ceil(k / GRP), B: new Float32Array(k * 6), M: new Float32Array(Math.ceil(k / GRP) * 6), V: [slot(k), slot(k)], cull: (F, o, far) => cull(R, F, o, far),
+    const R = { g, I: g.index, P: g.attributes.position, n, step, k, v: 0, bad: false, q: Math.ceil(k / GRP), B: new Float32Array(k * 6), M: new Float32Array(Math.ceil(k / GRP) * 6), A: new Float64Array(6), V: [slot(k), slot(k)], cull: (F, o, far) => cull(R, F, o, far),
       get: (sh, geo, s, c) => { const V = R.V[sh ? 1 : 0]; return V.full || R.bad || !m.frustumCulled || geo !== R.g || s !== 0 || c !== R.n * 3 ? null : V; } };
     if(!boxes(R)) return false; m.okaR = R; st.n++; st.tris += n; return true; }
   const ok = (m) => { const g = m.geometry; if(!g || !g.attributes || !m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || m.okaR || m.okaHide || !m.frustumCulled || Array.isArray(m.material) || m.onBeforeRender !== OBR || g.isInstancedBufferGeometry || g.morphAttributes.position || m.userData.dyn) return false; const P = g.attributes.position; if(!P) return false; if(g.drawRange.start || g.drawRange.count !== Infinity) return false;
