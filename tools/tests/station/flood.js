@@ -1,0 +1,19 @@
+// /w で評価。__flood(駅の鍵) : 各ホームから歩ける範囲を 0.3m の升で広げ、反対のホーム・外・線路へ届くか
+(()=>{ const ST=0.3;
+globalThis.__fl=(x0,z0,y0,cx,cz,R,max=260000)=>{ const seen=new Map(), Q=[]; const put=(i,j,y)=>{ const k=i+","+j; let a=seen.get(k); if(!a) seen.set(k,a=[]); for(const v of a) if(Math.abs(v-y)<0.6) return; a.push(y); Q.push(i,j,y); };
+  const ok=(x,z,y)=>{ if(!usable(x,z,y)) return NaN; for(const [a,b] of [[R_BODY,0],[-R_BODY,0],[0,R_BODY],[0,-R_BODY]]) if(!usable(x+a,z+b,y)) return NaN; const q=deck(x,z,y); if(!Number.isFinite(q)||Math.abs(q-y)>0.65||!stepDownOk(x,z,q)||solidHit(x,z,q)) return NaN; return q; };
+  put(0,0,y0); for(let h=0;h<Q.length&&h<max*3;h+=3){ const i=Q[h],j=Q[h+1],y=Q[h+2],x=x0+i*ST,z=z0+j*ST; W.x=x;W.z=z;W.y=y; for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=x+a*ST,nz=z+b*ST; if(Math.hypot(nx-cx,nz-cz)>R) continue; const m=ok(x+a*ST/2,z+b*ST/2,y); if(!Number.isFinite(m)) continue; const q=ok(nx,nz,m); if(Number.isFinite(q)) put(i+a,j+b,q); } }
+  return {n:Q.length/3, at:(x,z,y,r=0.7,dy=0.8)=>{ const i0=Math.round((x-x0)/ST),j0=Math.round((z-z0)/ST),k=Math.ceil(r/ST); for(let i=-k;i<=k;i++)for(let j=-k;j<=k;j++){ const a=seen.get((i0+i)+","+(j0+j)); if(a) for(const v of a) if(Math.abs(v-y)<dy) return true; } return false; }, each:(f)=>{ for(let h=0;h<Q.length;h+=3) f(x0+Q[h]*ST,z0+Q[h+1]*ST,Q[h+2]); } }; };
+globalThis.__flood=async(k)=>{ const M=__keys(),L=M.get(k); if(!L) return k+" なし"; const sv={x:W.x,y:W.y,z:W.z,car:W.car}; W.car=null; const out=[]; const o=L[0].parts[0].o, city=L[0].type==="C";
+  await __settle(o.x,(L[0].parts[0].yS||o.rail+1)+7,o.z);
+  try{ const pls=[]; if(city){ for(const p of JR.platforms.filter(q=>q.st===k.replace("#",""))){ const P=p.xy; let b=null; for(let t=0;t<P.length;t++) for(let u=t+1;u<P.length;u++){ const x=(P[t][0]+P[u][0])/2,z=(P[t][1]+P[u][1])/2; let c=false; for(let i=0,j=P.length-1;i<P.length;j=i++){ const a=P[i],d=P[j]; if((a[1]>z)!==(d[1]>z)&&x<(d[0]-a[0])*(z-a[1])/(d[1]-a[1])+a[0]) c=!c; } if(!c) continue; const e=Math.min(...P.map((a,i)=>{ const d=P[(i+1)%P.length],l=Math.hypot(d[0]-a[0],d[1]-a[1])||1,s=Math.max(0,Math.min(1,((x-a[0])*(d[0]-a[0])+(z-a[1])*(d[1]-a[1]))/l/l)); return Math.hypot(x-a[0]-(d[0]-a[0])*s,z-a[1]-(d[1]-a[1])*s); })); if(!b||e>b[2]) b=[x,z,e]; } pls.push({x:b[0],z:b[1],y:p.y}); } }
+   else { const hs=k.endsWith("*"), nm=k.replace(/[*2]$/,""), D=EkiKit.items; for(const sd of [1,-1]){ for(const dz of [0,8,-8,16,-16,24,-24,32]){ const l=sd*(o.back-1.5),x=o.x+l*o.tz+dz*o.tx,z=o.z-l*o.tx+dz*o.tz,y=o.rail+(hs?1.1:.95),q=deck(x,z,y); if(Number.isFinite(q)&&Math.abs(q-y)<0.4&&usable(x,z,q)&&!solidHit(x,z,q)){ pls.push({x,z,y:q,sd}); break; } } } }
+   out.push("ホーム"+pls.length); const pads=EkiKit.pads.filter(p=>!p.hall&&L.some(it=>it.parts.some(q=>q.o===p.o)));
+   for(let i=0;i<pls.length;i++){ const p=pls[i],F=__fl(p.x,p.z,p.y,o.x,o.z,city?120:200); const other=pls.map((q,j)=>j===i?"-":F.at(q.x,q.z,q.y)?"○":"×").join("");
+     let road=0,trk=0,gnd=0; F.each((x,z,y)=>{ if(city){ const s=Car.pedestrianSurface(x,z); if((s===1||s===2)&&Math.abs(Car.hAt(x,z)-y)<0.5) road++; } });
+     const pad=pads.map(q=>{ const X=(q.x0+q.x1)/2,Z=(q.z0+q.z1)/2; return F.at(o.x+X*q.o.tz+Z*q.o.tx,(q.o.z-X*q.o.tx+Z*q.o.tz),q.y,1.2)?"○":"×"; }).join("");
+     const out_=pads.map(q=>{ const sx=Math.abs(q.x1)>Math.abs(q.x0)?q.x1+1.2:q.x0-1.2,Z=(q.z0+q.z1)/2; let r=false; F.each((x,z,y)=>{ if(r) return; const d=EkiKit.loc(q.o,x,z); if((sx>0?d[0]>sx:d[0]<sx)) r=true; }); return r?"○":"×"; }).join("");
+     F.each((x,z,y)=>{ if(!city){ const d=EkiKit.loc(o,x,z); if(Math.abs(d[0])<o.back-3.6&&y<o.rail+0.5&&y>o.rail-1&&Math.abs(d[1])<60) trk++; } });
+     out.push((p.sd||"")+"["+F.n+"升 他ホーム"+other+(city?" 道路"+road:" 広場"+pad+" 広場の外"+out_+" 線路"+trk)+"]"); }
+  }catch(e){ out.push("失敗 "+e.message+e.stack.split("\n")[1]); } Object.assign(W,sv); return k+(L[0].type||"")+" "+out.join(" "); };
+return "ok"; })()
