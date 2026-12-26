@@ -40,6 +40,8 @@ const PATCHES = [
          片付け（dispose）の後にもう一度使われても描けるよう、GPU の入れ物をすぐには消さない（使われなくなれば、ブラウザがごみ集めの時に消す） */
   /* 絵を GPU に送った時に知らせる（app.js の TexPack が、写真を圧縮形式に直す）。直した後の絵が送り直される時は、入れ物から作り直す */
   ["texture hook", "z(i,h)&&F(a,i,c.width,c.height),e.__version=i.version,i.onUpdate&&i.onUpdate(i)}function J(", "z(i,h)&&F(a,i,c.width,c.height),e.__version=i.version,n.okaTex&&n.okaTex(i,e),i.onUpdate&&i.onUpdate(i)}function J("],
+  /* v384: 始まりの画面で使う形を、描く前に GPU へ送る（app.js の GpuPrep） */
+  ["geometry prep", "this.initTexture=function(t){J.setTexture2D(t,0),q.unbindTexture()}", "this.initTexture=function(t){J.setTexture2D(t,0),q.unbindTexture()},this.okaPrep=function(t){tt.update(t)}"],
   ["texture remake", "Y(e,i),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)", "Y(e,i),!0===e.okaPack&&(t.deleteTexture(e.__webglTexture),e.__webglTexture=t.createTexture(),e.okaPack=!1,e.__currentAnisotropy=0),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)"],
   ["buffer handle", "t.bufferData(i,r,s),e.onUploadCallback();let o=5126;", "t.bufferData(i,r,s),e.okaBuf=a,e.okaVer=e.version,e.okaAt=performance.now(),e.onUploadCallback();let o=5126;"],
   ["buffer handle update", "}(s.buffer,e,r),s.version=e.version)", "}(s.buffer,e,r),e.okaVer=s.version=e.version,e.okaAt=performance.now())"],
