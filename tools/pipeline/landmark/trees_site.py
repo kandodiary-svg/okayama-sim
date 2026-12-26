@@ -25,6 +25,7 @@ OLD = np.array([(t[0] / 10, t[1] / 10) for L in J['tiles'].values() for t in L])
 def tile(x, z):
     for k, t in T_.items():
         if t['x0'] <= x < t['x0'] + t['size'] and t['z0'] <= z < t['z0'] + t['size']: return k
+STOP = np.array([(q[3], q[4]) for q in json.load(open(os.path.join(R, 'bus_stops.json')))['stops']])
 tot = 0
 for name, (poly, gap, cap) in AREAS.items():
     A = np.array(poly, float); x0, z0 = A.min(0); x1, z1 = A.max(0); im = ortho(x0, z0, x1, z1, S); I = np.asarray(im).astype(np.float32); r, g, b = I[..., 0], I[..., 1], I[..., 2]; H, W = r.shape
@@ -45,6 +46,7 @@ for name, (poly, gap, cap) in AREAS.items():
         rr = float(rad[y, x]); wx, wz = x0 + (x + .5) / S, z0 + (y + .5) / S
         if len(OLD) and np.min(np.hypot(OLD[:, 0] - wx, OLD[:, 1] - wz)) < 5: used[y, x] = 1; continue
         d = int(max(gap * 0.62, min(gap, rr * 1.7)) * S); ya, yb, xa, xb = max(0, y - d), min(H, y + d + 1), max(0, x - d), min(W, x + d + 1); q = (np.mgrid[ya:yb, xa:xb]); used[ya:yb, xa:xb] |= (q[0] - y) ** 2 + (q[1] - x) ** 2 < d * d
+        if len(STOP) and np.min(np.hypot(STOP[:, 0] - wx, STOP[:, 1] - wz)) < 2.4: used[y, x] = 1; continue   # バス停の標柱のそば
         out.append((wx, wz, rr)); 
         if len(out) >= cap: break
     if name == 'okaS':   # イチョウ並木（南北の通りの西、東西の道の両側。2 列、約 8 m おき）
