@@ -10098,9 +10098,9 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
     yield "橋・高架の床版と橋脚を作成中…";
     if(this.mesh || !this.B.length) return;
     const PIERS = [];   // v119f: 柱の [cx, cz, ux, uz, W, g, 頂点の始め, 終わり]（山陽道の上の柱を後で消す）
-    const CP = [], CC = [], AP = [], AU = [], RP = [], RU = [], RC = [], SP = [], SU = [];
+    const [CP, CC, AP, AU, RP, RU, RC, SP, SU] = Array.from({ length: 9 }, () => new NumBuf(4096));   // v384: 配列の代わり（値は同じ）
     const conc = [0.72, 0.71, 0.68], concD = [0.60, 0.60, 0.58], girder = [0.66, 0.65, 0.62], pierC = [0.68, 0.67, 0.64], steel = [0.50, 0.54, 0.58];
-    const tri = (P, C, a, b, c, col) => { P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); if(C) for(let k = 0; k < 3; k++) C.push(col[0], col[1], col[2]); };
+    const tri = (P, C, a, b, c, col) => { P.v3(a, b, c); if(C) C.v3(col, col, col); };
     const quad = (P, C, a, b, c, d, col) => { tri(P, C, a, b, c, col); tri(P, C, a, c, d, col); };
     const sa = (typeof TEX_SCALE !== "undefined" && TEX_SCALE.asphalt) || 8;
     // 箱（中心 x,z、向き ux,uz（長手）、半長 hl、半幅 hw、y0〜y1）。round: 長手の両端を丸く（小判形）
@@ -10300,19 +10300,19 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
       this.nunder = nu; this.nundeck = nfl; }
     yield "橋・高架の表面を仕上げ中…";
     const grp = new THREE.Group(); grp.name = "bridgekit";
-    const g1 = new THREE.BufferGeometry(); g1.setAttribute("position", new THREE.Float32BufferAttribute(CP, 3)); g1.setAttribute("color", new THREE.Float32BufferAttribute(CC, 3)); g1.computeVertexNormals();
+    const g1 = new THREE.BufferGeometry(); g1.setAttribute("position", new THREE.Float32BufferAttribute(CP.arr(), 3)); g1.setAttribute("color", new THREE.Float32BufferAttribute(CC.arr(), 3)); g1.computeVertexNormals();
     const m1 = new THREE.Mesh(g1, mat({ mat: "color", layer: "bridge" })); m1.castShadow = true; m1.receiveShadow = true; grp.add(m1);
-    yield null; if(SP.length){ const g4 = new THREE.BufferGeometry(); g4.setAttribute("position", new THREE.Float32BufferAttribute(SP, 3)); g4.setAttribute("uv", new THREE.Float32BufferAttribute(SU, 2));
-      g4.setAttribute("color", new THREE.Float32BufferAttribute(new Array(SP.length).fill(0.95), 3)); g4.computeVertexNormals();
+    yield null; if(SP.length){ const g4 = new THREE.BufferGeometry(); g4.setAttribute("position", new THREE.Float32BufferAttribute(SP.arr(), 3)); g4.setAttribute("uv", new THREE.Float32BufferAttribute(SU.arr(), 2));
+      g4.setAttribute("color", new THREE.BufferAttribute(new Float32Array(SP.length).fill(0.95), 3)); g4.computeVertexNormals();
       const m4 = new THREE.Mesh(g4, new THREE.MeshLambertMaterial({ map: (typeof TEX !== "undefined" && TEX.paving) || null, vertexColors: true, side: THREE.DoubleSide })); NightL.patch(m4.material); GroundPBR.patch(m4.material, "paving"); m4.receiveShadow = true; grp.add(m4); }
-    yield null; if(AP.length){ const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(AP, 3)); g2.setAttribute("uv", new THREE.Float32BufferAttribute(AU, 2));
-      g2.setAttribute("color", new THREE.Float32BufferAttribute(new Array(AP.length).fill(0.97), 3)); g2.computeVertexNormals();
+    yield null; if(AP.length){ const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(AP.arr(), 3)); g2.setAttribute("uv", new THREE.Float32BufferAttribute(AU.arr(), 2));
+      g2.setAttribute("color", new THREE.BufferAttribute(new Float32Array(AP.length).fill(0.97), 3)); g2.computeVertexNormals();
       const m2 = new THREE.Mesh(g2, new THREE.MeshLambertMaterial({ map: (typeof TEX !== "undefined" && TEX.asphalt) || null, vertexColors: true, side: THREE.DoubleSide })); NightL.patch(m2.material); GroundPBR.patch(m2.material, "asphalt"); m2.receiveShadow = true; grp.add(m2); }
-    yield null; if(RP.length){ const g3 = new THREE.BufferGeometry(); g3.setAttribute("position", new THREE.Float32BufferAttribute(RP, 3)); g3.setAttribute("uv", new THREE.Float32BufferAttribute(RU, 2)); g3.setAttribute("color", new THREE.Float32BufferAttribute(RC, 3)); g3.computeVertexNormals();
+    yield null; if(RP.length){ const g3 = new THREE.BufferGeometry(); g3.setAttribute("position", new THREE.Float32BufferAttribute(RP.arr(), 3)); g3.setAttribute("uv", new THREE.Float32BufferAttribute(RU.arr(), 2)); g3.setAttribute("color", new THREE.Float32BufferAttribute(RC.arr(), 3)); g3.computeVertexNormals();
       const m3 = new THREE.Mesh(g3, mat({ mat: "railing", layer: "brail" })); m3.castShadow = true; grp.add(m3); }
     grp.traverse(o => { o.matrixAutoUpdate = false; o.updateMatrix(); });
     world.add(grp); this.mesh = grp; this.blocks = blocks;
-    for(const A of [CP, CC, AP, AU, RP, RU, RC, SP, SU]) A.length = 0;
+    for(const A of [CP, CC, AP, AU, RP, RU, RC, SP, SU]) A.free();
     if(LITE && !(NEED.mw && PIERS.length)) liteDropGeo(grp);   // v194: スマホは GPU に送った後の形の写しを捨てる（約 60MB）   // v194: 形を作った後の JS の配列を空に（下の setInterval が同じ関数の中の変数を抱え続け、路面電車などでは約 90MB が 10 分残っていた）
     // v119f: 山陽道（MW）の路面の上（±4m）に足もとがある柱は、山陽道が読めた後で消す。高速の車線の上に立つ柱は、山陽道の路面の上下 2.6m の街の面を
     //        抜く MWMASK で下が消え、宙で途切れて見えていた（(-2559,-4309)）。?nopiercut=1 で以前どおり
@@ -11102,7 +11102,7 @@ const RailEnv = (() => {
   let KC = KB; const wide = (kb, f) => { const p = KC; KC = kb; try { return f(); } finally { KC = p; } };
   let CIV = false; const civic = (v, f) => { const old = CIV; CIV = v; try { return f(); } finally { CIV = old; } };
   const CS = 4, YLO = 0.3, YHI = 6.1, MG = 3.0, HALF = 0.55;
-  let X = null, Y, Z, TX, TZ, K, JXS, DECK, N = 0, ver = 0, ONLYJX = 0; let cells = new Map(), coarseCells = new Map(); const ids = []; const COARSE=128;   // ONLYJX: JR の路盤を、広域の線路（JX）とだけ比べる時
+  let X = null, Y, Z, TX, TZ, K, JXS, DECK, N = 0, ver = 0, ONLYJX = 0; let cells = new Map(), coarseCells = new Map(), CSM = null; const ids = []; const COARSE=128;   // ONLYJX: JR の路盤を、広域の線路（JX）とだけ比べる時
   const stat = { mesh: 0, tri: 0, obj: 0, bldg: 0, inst: 0, lower: 0, post: 0 }, log = [];   // log: 確かめ用（何をどこで: [種類, 名前, x, z]）。4000 件まで
   let curName = "";
   const note = (kind, x, z) => { if(log.length < 4000) log.push([kind, curName, Math.round(x), Math.round(z)]); };
@@ -11112,7 +11112,7 @@ const RailEnv = (() => {
   function* collectSteps(){
     yield "線路の建築限界を整理中…";
     const T = [];
-    const add = function*(id, kind, get, n, skip){ const pts = []; for(let i = 0; i < n; i++){ if((i&4095)===0)yield null; const q = get(i); pts.push(q && !(skip && skip(i)) ? q : null); } T.push({ id, kind, pts }); };
+    const add = function*(id, kind, get, n, skip){ const V = new Float64Array(n * 4), ok = new Uint8Array(n); for(let i = 0; i < n; i++){ if((i&4095)===0)yield null; const q = get(i); if(!q || skip && skip(i)) continue; const k = i * 4; ok[i] = 1; V[k] = q[0]; V[k + 1] = q[1]; V[k + 2] = q[2]; V[k + 3] = q[3] || 0; } T.push({ id, kind, n, V, ok }); };   // v384: 点を 1 つずつの配列で持たず、[x, y, z, 床の幅] の 1 本の並びに
     try { for(const L of JR.lines){ const kind = L.hs ? "hs" : (L.key === "sanyo" || L.key === "uno") ? "jre" : "jr";
       yield* add("jr:" + L.key + L.ti, kind, i => [L.p[3 * i], L.p[3 * i + 1], L.p[3 * i + 2], L.el && L.el[i] ? (L.hs ? 3.5 : 2.4) : 0], L.n, i => !!(L.tun && L.tun[i])); } } catch(e){}
     try { if(JX.ready) for(const br of JX.BR.values()){ const kind = br.hs ? "hs" : (br.el ? "jre" : "jr"), A = {};
@@ -11124,11 +11124,11 @@ const RailEnv = (() => {
     return T;
   }
   function build(T){const q=drainBootSteps(buildSteps(T));install(q);}
-  function install(q){({X,Y,Z,TX,TZ,K,JXS,DECK,N}=q);cells=q.cells;coarseCells=q.coarseCells;ids.length=0;ids.push(...q.ids);nearSet();overSet();}
+  function install(q){({X,Y,Z,TX,TZ,K,JXS,DECK,N,CSM}=q);cells=q.cells;coarseCells=q.coarseCells;ids.length=0;ids.push(...q.ids);nearSet();overSet();}
   /* v356: 三角形ごとの下見。線路の点のある 4m 升と、そのまわり 8 升に印を付けておく。調べる余白（最大 3.7m）は 1 升より狭いので、三角形の掛かる升に印が無ければ、線路の空間には絶対に入らない。
      升の番号は混ぜて 1 ビットの表に入れる（ほかの升と重なっても、余分に調べるだけ）。結果は同じで、街のほとんどの三角形をここで飛ばせる */
   const NBN = (1 << 25) - 1; let NB = null; const nbH = (i, j) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & NBN;
-  function nearSet(){ NB = new Uint8Array((NBN + 1) >> 3); for(const c of cells.values()){ const s = c.s[0], i = Math.floor(X[s] / CS), j = Math.floor(Z[s] / CS); for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const h = nbH(i + a, j + b); NB[h >> 3] |= 1 << (h & 7); } } }
+  function nearSet(){ NB = new Uint8Array((NBN + 1) >> 3); for(const c of cells.values()){ const s = CSM[c.a], i = Math.floor(X[s] / CS), j = Math.floor(Z[s] / CS); for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const h = nbH(i + a, j + b); NB[h >> 3] |= 1 << (h & 7); } } }
   function nearTri(ax_, az, bx, bz, cx, cz){
     const i0 = Math.floor((ax_ < bx ? (ax_ < cx ? ax_ : cx) : (bx < cx ? bx : cx)) / CS), i1 = Math.floor((ax_ > bx ? (ax_ > cx ? ax_ : cx) : (bx > cx ? bx : cx)) / CS), j0 = Math.floor((az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz)) / CS), j1 = Math.floor((az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz)) / CS);
     if((i1 - i0 + 1) * (j1 - j0 + 1) > 64) return true;
@@ -11137,23 +11137,23 @@ const RailEnv = (() => {
   function* buildSteps(T){
     yield "広域線路の衝突判定を構築中…";
     let X,Y,Z,TX,TZ,K,JXS,DECK,N;const cells=new Map(),coarseCells=new Map(),ids=[];
-    let n = 0; for(const t of T) for(let i = 0; i + 1 < t.pts.length; i++){ if((i&8191)===0)yield null; const a = t.pts[i], b = t.pts[i + 1]; if(a && b) n += Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]))); }
+    let n = 0; for(const t of T) for(let i = 0, V = t.V, a = 0; i + 1 < t.n; i++, a += 4){ if((i&8191)===0)yield null; if(t.ok[i] && t.ok[i + 1]) n += Math.max(1, Math.ceil(Math.hypot(V[a + 4] - V[a], V[a + 6] - V[a + 2]))); }
     X = new Float64Array(n); Y = new Float32Array(n); Z = new Float64Array(n); TX = new Float32Array(n); TZ = new Float32Array(n); K = new Uint8Array(n); JXS = new Uint8Array(n); DECK = new Float32Array(n); ids.length = 0; const ci = new Int32Array(n); let cn = new Int32Array(65536), nc = 0;
     // 升の表を二重に持たず、同じ Map の値だけを確定形に置き換える（順序と点番号を維持）。
     cells.clear(); let k = 0;
     for(const t of T){ const kk = KN.indexOf(t.kind), isJX = t.id.startsWith("jx:") ? 1 : 0; ids.push(t.id);
-      for(let i = 0; i + 1 < t.pts.length; i++){ if((i&8191)===0)yield null; const a = t.pts[i], b = t.pts[i + 1]; if(!a || !b) continue;
-        const L = Math.hypot(b[0] - a[0], b[2] - a[2]); if(L < 1e-6) continue; const m = Math.max(1, Math.ceil(L)), tx = (b[0] - a[0]) / L, tz = (b[2] - a[2]) / L;
-        for(let j = 0; j < m; j++){ const f = (j + 0.5) / m; X[k] = a[0] + (b[0] - a[0]) * f; Y[k] = a[1] + (b[1] - a[1]) * f; Z[k] = a[2] + (b[2] - a[2]) * f; TX[k] = tx; TZ[k] = tz; K[k] = kk; JXS[k] = isJX; DECK[k] = a[3] && b[3] ? Math.max(a[3], b[3]) : 0;
+      for(let i = 0, V = t.V; i + 1 < t.n; i++){ if((i&8191)===0)yield null; if(!t.ok[i] || !t.ok[i + 1]) continue; const q = i * 4, a0 = V[q], a1 = V[q + 1], a2 = V[q + 2], a3 = V[q + 3], b0 = V[q + 4], b1 = V[q + 5], b2 = V[q + 6], b3 = V[q + 7];
+        const L = Math.hypot(b0 - a0, b2 - a2); if(L < 1e-6) continue; const m = Math.max(1, Math.ceil(L)), tx = (b0 - a0) / L, tz = (b2 - a2) / L;
+        for(let j = 0; j < m; j++){ const f = (j + 0.5) / m; X[k] = a0 + (b0 - a0) * f; Y[k] = a1 + (b1 - a1) * f; Z[k] = a2 + (b2 - a2) * f; TX[k] = tx; TZ[k] = tz; K[k] = kk; JXS[k] = isJX; DECK[k] = a3 && b3 ? Math.max(a3, b3) : 0;
           const key = ck(Math.floor(X[k] / CS), Math.floor(Z[k] / CS)); let c = cells.get(key); if(c === undefined){ cells.set(key, c = nc++); if(c >= cn.length){ const q = new Int32Array(cn.length * 2); q.set(cn); cn = q; } } cn[c]++; ci[k] = c; k++; } } }
     N = k; coarseCells.clear(); let order=0;const cellSamples=new Int32Array(N);
     // v384: 升ごとの番号の並びを、配列に 1 つずつ足すのではなく、先に数えてから 1 本の並びに入れる（並び順は同じ）
     const co = new Int32Array(nc + 1); for(let i = 0; i < nc; i++) co[i + 1] = co[i] + cn[i]; { const f = co.slice(0, nc); for(let i = 0; i < N; i++) cellSamples[f[ci[i]]++] = i; }
-    for(const [key, id] of cells){ const a = cellSamples.subarray(co[id], co[id + 1]); if((order&2047)===0)yield null; let lo = 1e9, hi = -1e9; for(const s of a){ if(Y[s] < lo) lo = Y[s]; if(Y[s] > hi) hi = Y[s]; }
-      const c={s:a,lo:lo+YLO,hi:hi+YHI,order:order++};cells.set(key,c);
-      const k=ck(Math.floor(X[a[0]]/COARSE),Math.floor(Z[a[0]]/COARSE)); let list=coarseCells.get(k); if(!list)coarseCells.set(k,list=[]); list.push(c);
+    for(const [key, id] of cells){ const a = co[id], b = co[id + 1]; if((order&2047)===0)yield null; let lo = 1e9, hi = -1e9; for(let m = a; m < b; m++){ const s = cellSamples[m]; if(Y[s] < lo) lo = Y[s]; if(Y[s] > hi) hi = Y[s]; }
+      const s0=cellSamples[a],c={a,b,lo:lo+YLO,hi:hi+YHI,order:order++};cells.set(key,c);   // 升の中の点 = CSM の a 番目から b の手前まで（升ごとの小さな並びを約 20 万個作らない）
+      const k=ck(Math.floor(X[s0]/COARSE),Math.floor(Z[s0]/COARSE)); let list=coarseCells.get(k); if(!list)coarseCells.set(k,list=[]); list.push(c);
     }
-    return {X,Y,Z,TX,TZ,K,JXS,DECK,N,cells,coarseCells,ids};
+    return {X,Y,Z,TX,TZ,K,JXS,DECK,N,cells,coarseCells,ids,CSM:cellSamples};
   }
   // 大きな地形の三角形を全線の数十万セルと比べず、周囲128mの桶だけ候補にする。
   // 小さい4mセルの代表点のずれを含めて余分にCS拡張する。候補の最終判定は元のまま。
@@ -11184,21 +11184,21 @@ const RailEnv = (() => {
     if(area > 4096) return triBig(ax_, ay, az, bx, by, bz, cx, cy, cz, x0, x1, z0, z1, ya, yb);
     if(area>=8&&coarseBox(x0,x1,z0,z1,true)===false)return -1;
     for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c || yb < c.lo - (CIV ? 0.85 : 0) || ya > c.hi) continue;
-      const r = tri1(c.s, ax_, ay, az, bx, by, bz, cx, cy, cz, ya, yb); if(r >= 0) return r; }
+      const r = tri1(c, ax_, ay, az, bx, by, bz, cx, cy, cz, ya, yb); if(r >= 0) return r; }
     return -1;
   }
   function triBig(ax_, ay, az, bx, by, bz, cx, cy, cz, x0, x1, z0, z1, ya, yb){
     const lists=coarseBox(x0,x1,z0,z1); let best=-1,order=Infinity;
-    const examine=c=>{if(c.order>=order||yb<c.lo-(CIV?0.85:0)||ya>c.hi)return;const s0=c.s[0];
+    const examine=c=>{if(c.order>=order||yb<c.lo-(CIV?0.85:0)||ya>c.hi)return;const s0=CSM[c.a];
       if(X[s0]<x0-CS||X[s0]>x1+CS||Z[s0]<z0-CS||Z[s0]>z1+CS)return;
-      const r=tri1(c.s,ax_,ay,az,bx,by,bz,cx,cy,cz,ya,yb);if(r>=0){best=r;order=c.order;}};
+      const r=tri1(c,ax_,ay,az,bx,by,bz,cx,cy,cz,ya,yb);if(r>=0){best=r;order=c.order;}};
     // 元のセル順で最初に当たる番号を維持。高さの修正も同じ線路番号を使う。
     if(lists===null){for(const c of cells.values()){examine(c);if(best>=0)break;}}
     else for(const list of lists)for(const c of list)examine(c);
     return best;
   }
-  function tri1(L, ax_, ay, az, bx, by, bz, cx, cy, cz, ya, yb){
-    for(let m = 0; m < L.length; m++){ const s = L[m], ry = Y[s]; if(yb < ry + (CIV ? -0.5 : YLO) || ya > ry + YHI || (ONLYJX && !JXS[s])) continue;
+  function tri1(L_, ax_, ay, az, bx, by, bz, cx, cy, cz, ya, yb){
+    for(let m = L_.a, me = L_.b; m < me; m++){ const s = CSM[m], ry = Y[s]; if(yb < ry + (CIV ? -0.5 : YLO) || ya > ry + YHI || (ONLYJX && !JXS[s])) continue;
       const tx = TX[s], tz = TZ[s], sx = X[s], sz = Z[s];
       const la = (ax_ - sx) * tx + (az - sz) * tz, lb = (bx - sx) * tx + (bz - sz) * tz, lc = (cx - sx) * tx + (cz - sz) * tz;
       if((la > HALF && lb > HALF && lc > HALF) || (la < -HALF && lb < -HALF && lc < -HALF)) continue;
@@ -11220,7 +11220,7 @@ const RailEnv = (() => {
     const pad = civilian ? 3.7 : MG;
     const i0 = Math.floor((x - r - pad) / CS), i1 = Math.floor((x + r + pad) / CS), j0 = Math.floor((z - r - pad) / CS), j1 = Math.floor((z + r + pad) / CS);
     for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c || y1 < c.lo - (civilian ? 2.5 : 0) || y0 > c.hi) continue;
-      for(const s of c.s){ const ry = Y[s]; if(y0 > ry + YHI) continue; const l = (x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]; if(Math.abs(l) > HALF + r) continue;
+      for(let m_ = c.a; m_ < c.b; m_++){ const s = CSM[m_]; const ry = Y[s]; if(y0 > ry + YHI) continue; const l = (x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]; if(Math.abs(l) > HALF + r) continue;
         const d = Math.abs(-(x - X[s]) * TZ[s] + (z - Z[s]) * TX[s]);
         if(civilian && DECK[s] && d < DECK[s] + r && y0 < ry - 0.35 && y1 > ry - 0.35){ stat.post++; return true; }
         for(const [hw, h0, h1] of KBW[K[s]]) if(d < hw + r && y1 > ry + h0 && y0 < ry + h1){ stat.post++; return true; } } }   // v293: 小物は建築限界の幅で
@@ -11233,7 +11233,7 @@ const RailEnv = (() => {
     if((i1 - i0 + 1) * (j1 - j0 + 1) > 20000){
       const lists=coarseBox(x0-mg,x1+mg,z0-mg,z1+mg);
       if(lists===null){for(const c of cells.values())if(!(y1<c.lo-(CIV?0.85:0)||y0>c.hi))return true;return false;}
-      for(const list of lists)for(const c of list){const s=c.s[0];
+      for(const list of lists)for(const c of list){const s=CSM[c.a];
         if(X[s]<x0-mg-CS||X[s]>x1+mg+CS||Z[s]<z0-mg-CS||Z[s]>z1+mg+CS)continue;
         if(!(y1<c.lo-(CIV?0.85:0)||y0>c.hi))return true;
       }return false;
@@ -11313,7 +11313,7 @@ const RailEnv = (() => {
       index(); for(let vi = 0; vi < posIx.n; vi++){ if(posIx.head[vi] < 0) continue; get(vq(posIx.head[vi]), A); const x = A[0], y = A[1], z = A[2];
         const i0 = Math.floor((x - 6) / CS), i1 = Math.floor((x + 6) / CS), j0 = Math.floor((z - 6) / CS), j1 = Math.floor((z + 6) / CS); let to = null;
         for(let i = i0; i <= i1 && to === null; i++) for(let j = j0; j <= j1 && to === null; j++){ const c = cells.get(ck(i, j)); if(!c || y < c.lo - 0.4 || y > c.hi + 1) continue;
-          for(const s of c.s){ const ry = Y[s], dy = y - ry; if(dy < 0.28 || dy > TOPR[K[s]]) continue;
+          for(let m_ = c.a; m_ < c.b; m_++){ const s = CSM[m_]; const ry = Y[s], dy = y - ry; if(dy < 0.28 || dy > TOPR[K[s]]) continue;
             if(Math.abs((x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]) > 0.6 || Math.abs(-(x - X[s]) * TZ[s] + (z - Z[s]) * TX[s]) > HWE[K[s]]) continue;
             if(didUp && dy >= 2.5){ to = ry + TOPR[K[s]]; break; }
             if(didDown && dy <= 1.6){ to = ry + 0.28; break; } } }
@@ -11361,7 +11361,7 @@ const RailEnv = (() => {
     x0 -= 1.8; x1 += 1.8; z0 -= 1.8; z1 += 1.8;
     const i0 = Math.floor(x0 / CS), i1 = Math.floor(x1 / CS), j0 = Math.floor(z0 / CS), j1 = Math.floor(z1 / CS);
     for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c || yb < c.lo + 4 || ya > c.hi + OVHI - 6) continue;
-      for(const s of c.s){ const ry = Y[s], lo = OVLO[K[s]]; if(yb < ry + lo || ya > ry + OVHI || OV[s] <= Math.max(lo, ya - ry)) continue;
+      for(let m_ = c.a; m_ < c.b; m_++){ const s = CSM[m_]; const ry = Y[s], lo = OVLO[K[s]]; if(yb < ry + lo || ya > ry + OVHI || OV[s] <= Math.max(lo, ya - ry)) continue;
         const tx = TX[s], tz = TZ[s], la = (ax_ - X[s]) * tx + (az - Z[s]) * tz, lb = (bx - X[s]) * tx + (bz - Z[s]) * tz, lc = (cx - X[s]) * tx + (cz - Z[s]) * tz;
         if((la > HALF && lb > HALF && lc > HALF) || (la < -HALF && lb < -HALF && lc < -HALF)) continue;
         const da = -(ax_ - X[s]) * tz + (az - Z[s]) * tx, db = -(bx - X[s]) * tz + (bz - Z[s]) * tx, dc = -(cx - X[s]) * tz + (cz - Z[s]) * tx; if((da > OVW && db > OVW && dc > OVW) || (da < -OVW && db < -OVW && dc < -OVW)) continue;
@@ -11393,7 +11393,7 @@ const RailEnv = (() => {
   function over(x, y, z, tx, tz){
     if(!OV) return 99; let best = 99; const i0 = Math.floor((x - 1) / CS), i1 = Math.floor((x + 1) / CS), j0 = Math.floor((z - 1) / CS), j1 = Math.floor((z + 1) / CS);
     for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c) continue;
-      for(const s of c.s){ if(OV[s] >= best || Math.abs(Y[s] - y) > 1.5) continue; const dx = X[s] - x, dz = Z[s] - z; if(Math.abs(dx * tx + dz * tz) < 0.8 && Math.abs(-dx * tz + dz * tx) < 0.9) best = OV[s] + Y[s] - y; } }
+      for(let m_ = c.a; m_ < c.b; m_++){ const s = CSM[m_]; if(OV[s] >= best || Math.abs(Y[s] - y) > 1.5) continue; const dx = X[s] - x, dz = Z[s] - z; if(Math.abs(dx * tx + dz * tz) < 0.8 && Math.abs(-dx * tz + dz * tx) < 0.9) best = OV[s] + Y[s] - y; } }
     return best;
   }
   function cutQ1(c, q){
@@ -24234,9 +24234,8 @@ const JR = (() => {
     const inPq = (Q, x, z) => { let c = false; for(let i = 0, j = Q.length - 1; i < Q.length; j = i++){ const a = Q[i], b = Q[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
     const onPlat = (x, z, hs) => { const [u, v] = okUV(x, z); if(hs ? (u > -312 && u < 130 && v > -30 && v < 34) : (u > -112 && u < 92 && v > -90 && v < 14)) return true;
       for(const q of PLQ){ if(x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) continue; if(inPq(q.xy, x, z)) return true; for(const [dx, dz] of [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) if(inPq(q.xy, x + dx, z + dz)) return true; } return false; };
-    const chunkG = (L, i) => { const k = L.key + L.ti + "_" + Math.floor(i / 1000); let g = Gm.get(k); if(!g){ g = { deck: [], wall: [], slab: [], ballast: [], rail: [], tube: [], lamp: [], xing: [], xrail: [], xgroove: [] }; Gm.set(k, g); } return g; };
-    const push = (A, ...v) => { for(const q of v) A.push(q[0], q[1], q[2]); };
-    const quad = (A, a, b, c, d) => { push(A, a, b, c); push(A, a, c, d); };
+    const chunkG = (L, i) => { const k = L.key + L.ti + "_" + Math.floor(i / 1000); let g = Gm.get(k); if(!g){ g = {}; for(const q of ["deck", "wall", "slab", "ballast", "rail", "tube", "lamp", "xing", "xrail", "xgroove"]) g[q] = new NumBuf(); Gm.set(k, g); } return g; };
+    const quad = (A, a, b, c, d) => { A.v3(a, b, c); A.v3(a, c, d); };
     for(const L of lines){yield null;
       const gauge = L.hs ? 1.435 : 1.067;
       let str = 1;
@@ -24343,6 +24342,7 @@ const JR = (() => {
         }
       }
     }
+    for(const g of Gm.values()) for(const q in g) g[q] = g[q].arr();   // v384: ここから先は、ふつうの並びとして読む
     return { G: Gm, poles };
   }
   function ballastUV(q){ const uv = []; for(let k = 0; k < q.length / 3; k += 6){ const a = k * 3, c = (k + 2) * 3; const L_ = Math.hypot(q[c] - q[a], q[c + 2] - q[a + 2]) / 2.4;
