@@ -10478,7 +10478,11 @@ const TownKit = (() => {
   async function load(pk){ if(packs[pk]) return packs[pk]; return packs[pk] = (async () => {
       const get = f => fetch("data/tk/" + f).then(r => { if(!r.ok) throw new Error(f + " " + r.status); return r; }), sf = LITE ? "_s" : "", tl = new THREE.TextureLoader(), an = Math.min(4, renderer.capabilities.getMaxAnisotropy());
       const [J, bin] = await Promise.all([get(pk + ".json").then(r => r.json()), get(pk + ".bin.z").then(async r => { const u = new Uint8Array(await r.arrayBuffer()); return u[0] === 0x78 ? new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer() : u.buffer; })]), kinds = new Set(); for(const n in J.items) for(const k of "ocgtu") if(J.items[n][k]) kinds.add(k === "g" ? "o" : k);
-      const T = {}; await Promise.all([...kinds].map(k => new Promise((res, rej) => tl.load("data/tk/" + pk + "_" + k + sf + (k === "o" || k === "t" ? ".jpg" : ".webp"), t => { t.flipY = false; t.encoding = THREE.LinearEncoding; t.anisotropy = an; TexMem.mark(t); T[k] = t; if(typeof createImageBitmap !== "function" || k !== "o" && k !== "t"){ res(); return; } createImageBitmap(t.image).then(b => { t.image = b; }).catch(() => {}).then(res); }, undefined, rej))));   // v377: 大きな写真（3072×3744）は、描く時に開くと 0.28 秒止まるので、先に裏で開いておく
+      const T = {}; await Promise.all([...kinds].map(async k => { const url = "data/tk/" + pk + "_" + k + sf + (k === "o" || k === "t" ? ".jpg" : ".webp"); let t = null;
+        // v377: 大きな写真（3072×3744）は、描く時に開くと 0.28 秒止まる。ファイルのまま裏で開いてから渡す（だめなら今までの読み方）。okaBmp は TexPack への印
+        if((k === "o" || k === "t") && typeof createImageBitmap === "function") try{ const b = await createImageBitmap(await (await fetch(url)).blob()); t = new THREE.Texture(b); t.format = THREE.RGBFormat; t.okaBmp = true; t.needsUpdate = true; }catch(e){ t = null; }
+        if(!t) t = await new Promise((res, rej) => tl.load(url, res, undefined, rej));
+        t.flipY = false; t.encoding = THREE.LinearEncoding; t.anisotropy = an; TexMem.mark(t); T[k] = t; }));
       for(const k of "ocgtu"){ const t = T[k === "g" ? "o" : k]; if(t) mats[pk + k] = material(k, t); }
       for(const n in J.items){ const it = J.items[n], P = []; for(const k of "ocgtu") if(it[k]){ const L = {}; for(const l of ["hi", "lo"]){ const r = it[k][l]; if(!r) continue;
             const p = new Uint16Array(bin, r.p, r.n * 4), q = new Int8Array(bin, r.q, r.n * 4), u = new Uint16Array(bin, r.u, r.n * 2), pos = new Float32Array(r.n * 3); for(let i = 0; i < r.n; i++) for(let a = 0; a < 3; a++) pos[i * 3 + a] = p[i * 4 + a] * r.s + r.o[a];
@@ -13104,7 +13108,7 @@ o=uvec4(r[0],r[1],r[2],r[3]);}`;
   const q = []; let P = null, jobs = [], checked = 0;
   /* three.js が絵を GPU に送るたびに呼ばれる（tools/work/mkthree.js の texture hook） */
   if(st.on) renderer.state.okaTex = (t, prop) => {
-    const im = t.image; if(!im || t.okaNoPack || t.format !== THREE.RGBFormat || t.type !== THREE.UnsignedByteType || !t.generateMipmaps || !(im instanceof HTMLImageElement) || t.isCompressedTexture || (t.mipmaps && t.mipmaps.length)) return;
+    const im = t.image; if(!im || t.okaNoPack || t.format !== THREE.RGBFormat || t.type !== THREE.UnsignedByteType || !t.generateMipmaps || !(im instanceof HTMLImageElement || t.okaBmp) || t.isCompressedTexture || (t.mipmaps && t.mipmaps.length)) return;
     const w = im.width, h = im.height; if(w < 256 || h < 256 || w % 4 || h % 4 || Math.max(w, h) > renderer.capabilities.maxTextureSize || /nor(mal)?[_.\d]|_(lm|ao)[_.]/i.test(im.src || "")) return;
     q.push({ t, prop, src: prop.__webglTexture, ver: prop.__version, w, h, bytes: w * h * 4 }); st.left = q.length;
   };
@@ -17325,7 +17329,7 @@ function trafficPts(tj, e){
 /* v80: 写真（航空写真・外壁の写真など）は GPU に送った後、ブラウザ側に残る画像（展開済みで 1 枚十数〜百数十 MB）を手放す。
    画質は同じ（GPU 側の絵はそのまま）。描画が一度止まって戻った時（WebGL の復帰）は、絵を送り直せないのでページを読み直す */
 const TexMem = (() => { let n = 0;
-  function free(){ const im = this.image; if(!im || im.__freed) return; this.image = { width:im.width, height:im.height, __freed:true, complete:true }; this.onUpdate = null; n++; }
+  function free(){ const im = this.image; if(!im || im.__freed) return; this.image = { width:im.width, height:im.height, __freed:true, complete:true }; this.onUpdate = null; n++; if(this.okaBmp) im.close(); }
   canvas.addEventListener("webglcontextrestored", () => { if(n) location.reload(); }, false);
   return { mark(t){ t.onUpdate = free; return t; }, get count(){ return n; } };
 })();

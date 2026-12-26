@@ -309,7 +309,7 @@ o=uvec4(r[0],r[1],r[2],r[3]);}`;
   const q = []; let P = null, jobs = [], checked = 0;
   /* three.js が絵を GPU に送るたびに呼ばれる（tools/work/mkthree.js の texture hook） */
   if(st.on) renderer.state.okaTex = (t, prop) => {
-    const im = t.image; if(!im || t.okaNoPack || t.format !== THREE.RGBFormat || t.type !== THREE.UnsignedByteType || !t.generateMipmaps || !(im instanceof HTMLImageElement) || t.isCompressedTexture || (t.mipmaps && t.mipmaps.length)) return;
+    const im = t.image; if(!im || t.okaNoPack || t.format !== THREE.RGBFormat || t.type !== THREE.UnsignedByteType || !t.generateMipmaps || !(im instanceof HTMLImageElement || t.okaBmp) || t.isCompressedTexture || (t.mipmaps && t.mipmaps.length)) return;
     const w = im.width, h = im.height; if(w < 256 || h < 256 || w % 4 || h % 4 || Math.max(w, h) > renderer.capabilities.maxTextureSize || /nor(mal)?[_.\d]|_(lm|ao)[_.]/i.test(im.src || "")) return;
     q.push({ t, prop, src: prop.__webglTexture, ver: prop.__version, w, h, bytes: w * h * 4 }); st.left = q.length;
   };
@@ -4530,7 +4530,7 @@ function trafficPts(tj, e){
 /* v80: 写真（航空写真・外壁の写真など）は GPU に送った後、ブラウザ側に残る画像（展開済みで 1 枚十数〜百数十 MB）を手放す。
    画質は同じ（GPU 側の絵はそのまま）。描画が一度止まって戻った時（WebGL の復帰）は、絵を送り直せないのでページを読み直す */
 const TexMem = (() => { let n = 0;
-  function free(){ const im = this.image; if(!im || im.__freed) return; this.image = { width:im.width, height:im.height, __freed:true, complete:true }; this.onUpdate = null; n++; }
+  function free(){ const im = this.image; if(!im || im.__freed) return; this.image = { width:im.width, height:im.height, __freed:true, complete:true }; this.onUpdate = null; n++; if(this.okaBmp) im.close(); }
   canvas.addEventListener("webglcontextrestored", () => { if(n) location.reload(); }, false);
   return { mark(t){ t.onUpdate = free; return t; }, get count(){ return n; } };
 })();
