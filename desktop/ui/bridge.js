@@ -74,7 +74,7 @@
       const setS = (v) => { if (g) g.setScale(v); else if (v) LS.setItem("okaden.gfxscale", String(v)); else LS.removeItem("okaden.gfxscale"); show(); };
       s.append(el("h3", { textContent: "表示" }), row("画面", ...choose([[true, "全画面"], [false, "ウィンドウ"]], w.fullscreen, (v) => D.win.set({ fullscreen: v }).then(() => setTimeout(show, 500)))), row("大きさ", sizes), el("p", { textContent: "F11（または Alt + Enter）で、いつでも全画面とウィンドウを切り替えられます。" }),
         el("h3", { textContent: "画質" }), row("段階", ...choose([["low", "低"], ["std", "標準"], ["high", "高"], ["max", "最高"]], id, setG)),
-        el("p", { textContent: "標準・高は、重い時に街を描く細かさを自動で下げて動きを保ちます。最高はいつも同じ細かさです。低は、影や仕上げに加えて見える距離・建物・車の数も減らします。" }),
+        el("p", { textContent: "標準・高は、重い時に街を描く細かさを自動で下げて動きを保ちます。最高は、1 秒 30 コマに届かない間だけ 75% まで下げます。低は、影や仕上げに加えて見える距離・建物・車の数も減らします。" }),
         row("描く細かさ", ...choose([[0, "段階に合わせる"], [0.5, "50%"], [0.67, "67%"], [0.75, "75%"], [1, "100%"]], cur, setS)), el("p", { textContent: "画面の画素数に対する割合です。小さいほど軽くなり、文字や計器の大きさは変わりません。" }));
     },
     sound(s) {
