@@ -145,7 +145,7 @@ const BusTT = (() => {
   function destAt(i,k){ const L=D.dprof[D.trips[i][5]]; let q=L[1]; for(let j=0;j<L.length;j+=2) if(L[j]<=k) q=L[j+1]; return clean(D.dests[q]); }
   const clean=s=>s.replace(/【特急】/,"特急 ").replace(/\s+[A-Za-z][A-Za-z .&'-]*$/,"").replace(/\s*\/\s*/g,"・").trim();
   const stopName=k=>D.names[D.stops[k][1]].replace(/[Ａ-Ｚ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
-  const boardOK=(i,k)=>{ const p=D.pats[D.trips[i][0]]; return k<p.s.length-1&&D.bprof[D.trips[i][6]][k*2]!=="1"&&!(p.x&&p.x.includes(k)); }, alightOK=(i,k)=>{ const x=D.pats[D.trips[i][0]].x; return k>0&&D.bprof[D.trips[i][6]][k*2+1]!=="1"&&!(x&&x.includes(k)); };   // v355: pats の x = 通り道から 100m 以上離れていて、どの便も停まれない停留所
+  const boardOK=(i,k)=>{ const p=D.pats[D.trips[i][0]]; return k<p.s.length-1&&D.bprof[D.trips[i][6]][k*2]!=="1"&&!(p.x&&p.x.includes(k)); }, alightOK=(i,k)=>{ const x=D.pats[D.trips[i][0]].x; return k>0&&D.bprof[D.trips[i][6]][k*2+1]!=="1"&&!(x&&x.includes(k)); };   // v363: pats の x = 通り道から 100m 以上離れていて、どの便も停まれない停留所
   // 両備の GTFS の系統名は「314 岡山駅→天満屋・東山→西大寺」の形: 頭の番号だけを系統番号に、残りは経路の説明に
   const lineInfo=i=>{ const l=D.lines[D.trips[i][1]], op=OPK[l[0]], m=/^([A-Z]?\d+)(?=[ _]|$)/.exec(l[1]||""); return {op,opName:OPNAME[op],no:m?m[1]:"",via:(l[1]||"").slice(m?m[0].length:0).replace(/^[ _]+/,""),line:l[2]||""}; };
   let STOPS=null, IDX=null, NAMES=null;
@@ -178,7 +178,7 @@ const BusTT = (() => {
     board:()=>null, bind(h){ if(h.clock) clock=h.clock; if(h.today) today=h.today; if(h.live) live=h.live; if(h.due) due=h.due; if(h.board) this.board=h.board; DY=null; }, get credit(){ return D?D.src+"、"+D.acquired+" 取得":""; }, OPNAME,
     _:{by:()=>table(day()),unpack,pack,arcs,cut,assemble,project,pathOf,ptAt,arcAt,times,stands,dayOf,destAt,set(d,e){ D=d; E=e; ready=true; cacheP.clear(); },get D(){ return D; }}};
 })();
-/* ================= v355: 街のバス停の位置と停まる所（BusStops） =================
+/* ================= v363: 街のバス停の位置と停まる所（BusStops） =================
    data/bus_stops.json（tools/pipeline/bus_gtfs/stopfit.js が、描いている路面と歩道から決めた物）: 標柱は進む向きの左の歩道の縁、停まる車体は縁から約 0.3m、前扉が標柱のすぐ手前。
    時刻表のバス・宇野バス・バス運転・ほかのモードの街のバスが、同じ標柱と同じ停車位置を使う。ここも画面（THREE）を使わない計算だけ */
 const BusStops = (() => {
