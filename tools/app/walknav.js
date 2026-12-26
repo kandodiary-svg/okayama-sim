@@ -428,7 +428,7 @@ const WalkNav = (() => {
   /* いまの場所・行き先のつなぎ目 */
   // 駅のホームや駅の中の床の上か（岡山駅のホームは駅の床として、ほかの駅はホームとして作ってある）
   const onFloor = (x, z, y) => { if(N().onPlatform(x, z, y)) return true; const v = staFloor(x, z, y); return v !== null && Math.abs(v - y) < 0.9; };
-  // 駅前の地下から地上へ（v358）: 階段ごとに、地下の道と、上り口から歩道の網までをつなぐ。上り口からの分は 1 回だけ調べて覚えておく
+  // 駅前の地下から地上へ（v363）: 階段ごとに、地下の道と、上り口から歩道の網までをつなぐ。上り口からの分は 1 回だけ調べて覚えておく
   let exitS = null; function* chikaSnaps(f){ if(typeof Chika === "undefined" || !Number.isFinite(f.y) || f.y > Chika.FY + 7.2) return null; const R = yield* Chika.routes(f.x, f.z, f.y); if(!R) return null; if(!exitS || exitS.G !== G) exitS = { G, m:new Map() }; const L = [];
     for(const r of R.slice(0, 7)){ const t = r.pts[r.pts.length - 1]; let S = exitS.m.get(r.n); if(!S){ const u = r.pts[r.pts.length - 2], l = hyp(t[0] - u[0], t[2] - u[2]) || 1; let b = null;   // 上り口の先の、立てる所から網へ
         for(let k = 0; k < 8 && !b; k++){ const x = t[0] + (t[0] - u[0]) / l * k * 0.2, z = t[2] + (t[2] - u[2]) / l * k * 0.2, y = deck(x, z, t[1]); if(Number.isFinite(y) && Math.abs(y - t[1]) < 0.6 && step0(x, z, y, x, z) === y) b = [x, y, z]; }
@@ -521,7 +521,7 @@ const WalkNav = (() => {
     for(const s of N().JW.spots) if(s.entry && !Car.inG(s.entry.x, s.entry.z)) add(s.name + "駅", "jr", s.entry.x, s.entry.z, { ext:s.name, lab:N().isHS(s.ln) ? "駅（新幹線）" : "駅（JR）" });
     // 駅ビルの中の店は、屋根の上ではなく、2階の通路か1階の床にする
     for(const q of L){ if(q.y !== undefined || q.ext || hyp(q.x + 130, q.z + 20) > 260 || !special(q.x, q.z)) continue; const d = deck(q.x, q.z); if(!(d > 4.5)) continue; for(const h of [9.6, 3.4]){ const y = deck(q.x, q.z, h); if(Number.isFinite(y) && Math.abs(y - h) < 1){ q.y = y; break; } } }
-    if(typeof Chika !== "undefined") for(const q of Chika.PLACES) L.push({ ...q });
+    if(typeof Chika !== "undefined") for(const q of Chika.PLACES) L.push({ ...q, r:q.yo.split(" ").map(w => rom(w)).join(" ") });
     for(const q of L) q.k = nk(q.n); IDX = L; L.sp = N().JW.ready; return L; }
   const mePos = () => { const W = N().W; try { const h = host && host.at && host.at(); if(h) return { x:h.x, y:h.y != null && h.y === h.y ? h.y : W.y, z:h.z }; } catch(e){} if(W.car){ const p = N().toWorld(W.car, W.lx, 0, W.lz); return { x:p.x, y:W.y, z:p.z }; } if(W.drive && typeof Car !== "undefined") return { x:Car.C.x, y:Car.C.h, z:Car.C.z }; return { x:W.x, y:W.y, z:W.z }; };
   const withD = (q, m) => Object.assign({}, q, { d:hyp(q.x - m.x, q.z - m.z) });

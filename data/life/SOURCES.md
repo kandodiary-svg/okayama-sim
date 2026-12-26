@@ -33,7 +33,7 @@
 | `room_k1.glb`・`room_k1_lm.jpg`・`room_k1.json` | 最初のアパートの 1K 洋室（v285 で作り直し。鉄の扉・靴箱・流しとガスコンロ・冷蔵庫と電子レンジ・浴室の折れ戸・網戸・カーテン・エアコン。tools/blender/room_k1r.py k1） |
 | `room_wa.glb`・`room_wa_lm.jpg`・`room_wa.json` | 最初の家の和室（v285 で作り直し。8 畳の畳・障子・ふすま・ちゃぶ台・布団・たんす。tools/blender/room_k1r.py wa） |
 
-駅の地下街とさんすて岡山は、v358 で街の中の本物の場所として作り直した（`data/chika/`、台本は `tools/blender/ichibangai/`）。
+駅の地下街とさんすて岡山は、v363 で街の中の本物の場所として作り直した（`data/chika/`、台本は `tools/blender/ichibangai/`）。
 
 ## v270: 部屋に置ける家具（ユーザーが渡した 573 点のうち 16 点。中身はそのままで名前だけ短く）
 
