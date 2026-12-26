@@ -3120,7 +3120,7 @@ const TramRamps = (() => {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); Env.patch(m, "color");
-    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.name = "tramramps"; G.add(mesh);
+    const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.name = "tramramps"; G.add(mesh); Chika.cut(m);
   }
   return { at, cut, build, R };
 })();

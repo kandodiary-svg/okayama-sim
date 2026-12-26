@@ -26,7 +26,9 @@ def quad(mat, a, b, c, d, uv=None, col=(1, 1, 1), dens=9, chart=None, em=0):
     if uv is None:
         w = math.dist(a, b); h = math.dist(a, d); uv = [(0, 0), (w, 0), (w, h), (0, h)]
     Q.append((mat, (a, b, c, d), uv, col, dens, chart, em, ZN))
+BOXR = []
 def box(mat, x0, x1, y0, y1, z0, z1, col=(1, 1, 1), s=1.0, dens=6, bottom=False, top=True, skip="", front=None, em=0):
+    if (x0 > x1) or (z0 > z1): BOXR.append((mat, round(x0, 2), round(z0, 2), y0, y1)); x0, x1, z0, z1 = min(x0, x1), max(x0, x1), min(z0, z1), max(z0, z1)   # 逆向きに書いても裏返らない
     f = {"s": ((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)), "n": ((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)),
          "e": ((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)), "w": ((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0))}
     if top: f["t"] = ((x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0))
@@ -110,7 +112,7 @@ def flat(mat, outs, holes, y, down=False, s=1.0, col=(1, 1, 1), dens=9, key=None
     for (a, b, l0, r0, l1, r1) in T:
         # 図 (x,y) → 局所: X=K*y, Z=-K*x。上から見て左回り = 表が上
         P = [(l0, a), (r0, a), (r1, b), (l1, b)]; V = [(L2(p)[0], y, L2(p)[1]) for p in P]
-        if (up(V) < 0) != down: V = V[::-1]
+        if ((V[2][2] - V[0][2]) * (V[3][0] - V[1][0]) - (V[2][0] - V[0][0]) * (V[3][2] - V[1][2]) < 0) != down: V = V[::-1]   # 対角線で見る（1 辺がつぶれた三角でも裏返らない）
         uv = [uvf(v[0], v[2]) if uvf else (v[0] / s, -v[2] / s) for v in V]
         for v in V: g[0] = min(g[0], v[0]); g[1] = min(g[1], v[2]); g[2] = max(g[2], v[0]); g[3] = max(g[3], v[2])
         quad(mat, *V, uv=uv, col=col, dens=dens, chart=key)
@@ -233,6 +235,9 @@ for a, b in edges(OUT):
     n0 = out_n(OUT, a, b); n = (-n0[0], -n0[1])
     for f, t0, t1 in runs(a, b, lambda x, y: openAt(x + n[0] * 1.2, y + n[1] * 1.2)):
         if f: corridor_wall(lerp(a, b, t0), lerp(a, b, t1), n, "out")
+for s in st:   # 天井の高い改札前にある階段の口: 口の上から天井までの壁
+    q = s["pt"](-.6, 0)
+    if inside(HALL, -q[1] / K, q[0] / K): A, B = s["pt"](-.03, -s["w"] / 2 - .06), s["pt"](-.03, s["w"] / 2 + .06); wallq("wall", A, B, q, HC, HC + .5, s=1.8, dens=8); print("mouth fascia", s["n"])
 for s in st:   # 階段の横の壁のうち、通路に向く所
     P = s["foot"]
     for i, (a, b) in enumerate(edges(P)):
@@ -282,7 +287,8 @@ for num, nm, kind, colh, P in SHOPS:
         A, B = L2(a), L2(b); L = math.dist(A, B); d = ((B[0] - A[0]) / L, (B[1] - A[1]) / L); nn = (n[1], -n[0]); m = ((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)   # nn: 通路の向き（局所）
         fc = col if num not in (17, 68) else (.12, .3, .23)
         at = lambda t, o=0: (A[0] + d[0] * t + nn[0] * o, A[1] + d[1] * t + nn[1] * o)
-        obox("col", *at(L / 2, -.11), *d, L, .30, 2.36, HC, fc, dens=9, bottom=True)
+        mp = lerp(a, b, .5); fh = HC + (.5 if inside(HALL, mp[0] + n[0] * 3, mp[1] + n[1] * 3) else 0)   # 天井の高い改札前では、看板の上も天井まで
+        obox("col", *at(L / 2, -.11), *d, L, .30, 2.36, fh, fc, dens=9, bottom=True)
         # 看板
         sw = min(L - .5, 4.4 if len(nm) > 9 else 3.4)
         fg = "#ffffff" if lum(fc) < .62 else "#2a2624"; bgc = "#%02x%02x%02x" % tuple(int(c * 255) for c in fc)
@@ -614,6 +620,10 @@ for s in st:
     nm_ = "さんすて岡山・地下改札口" if s["n"] in ("N1e", "43") else "岡山一番街"; si = sgn(k="guide", t=nm_, s="ICHIBANGAI" if nm_ == "岡山一番街" else "Sun Station Okayama", bg="#263240", fg="#ffffff", w=min(s["w"] - .3, 2.6), h=.42); w2 = min(s["w"] - .3, 2.6) / 2; yy = (HC + slab) / 2 + .25; signq(si, s["pt"](1.02, -w2), s["pt"](1.02, w2), s["pt"](5, 0), yy - .21, yy + .21)
     # ---- 地上 ----
     ZN = "X"; t = .2; WH = (.86, .86, .84); G = rise
+    ZN = "A"   # 横の壁の継ぎ目の細いすき間から外が点々と光らないように、壁の中に下地を 1 枚
+    for sg in (-1, 1): A, B = s["pt"](RO - .1, sg * (h + .06)), s["pt"](L - .02, sg * (h + .06)); wallq("glow", A, B, s["pt"]((RO + L) / 2, 0), rise - 1.3, rise + 1.03, col=(.56, .55, .53))
+    A, B = s["pt"](RO - .06, -h), s["pt"](RO - .06, h); wallq("glow", A, B, s["pt"](L, 0), rise - .40, rise + 1.03, col=(.56, .55, .53)); ZN = "X"
+    scross(s, L, -h, h, 1, rise - .6, rise, "col", tuple(v * .86 for v in STONE), 6)   # 上がりきった所の段の正面。地面が横に傾いて低い側で、段の下から中が見えないように
     for o0, o1 in ((-h - t, -h), (h, h + t)): 
         o = o0 if o0 < 0 else o1; f = -1 if o0 < 0 else 1; swall(s, RO - t, L, o, f, G - .5, G - .5, G + 1.05, "col", WH); scross(s, L, o0, o1, 1, G - .5, G + 1.05, "col", WH); sflat(s, RO - t, L, o0, o1, G + 1.05, False, "col", (.7, .71, .72))
     scross(s, RO - t, -h - t, h + t, -1, G - .5, G + 1.05, "col", WH); sflat(s, RO - t, RO, -h, h, G + 1.05, False, "col", (.7, .71, .72))
@@ -673,7 +683,7 @@ def _dl(m, n):
         for ax, d in ((0, 1), (0, -1), (1, 1), (1, -1)): o = np.maximum(o, np.roll(m, d, ax))
         m = o
     return m
-_b = _dl(_b, 3); _m = _dl(_a, 3) | (_b > 0); ZN = "B"; _n0 = len(Q); SHC = (.40, .395, .38)
+_b = _dl(_b, 3); _m = _dl(_a, 3) | (_b > 0); ZN = "B"; _n0 = len(Q); SHC = (.60, .59, .565)
 def _shell(ax):
     M = _m if ax == 0 else _m.T; B = _b if ax == 0 else _b.T; n = 0
     for j in range(M.shape[0] - 1):
@@ -684,11 +694,17 @@ def _shell(ax):
             if d[u] == 0: continue
             b = int(max(B[j][u], B[j + 1][u])); y1 = HT[b] if b else HC + .74; c = (j + 1) / _S; u_, v_ = u / _S, v / _S
             P, R = ((_x0 + u_, _z0 + c), (_x0 + v_, _z0 + c)) if ax == 0 else ((_x0 + c, _z0 + u_), (_x0 + c, _z0 + v_))
-            V = [(P[0], -.05, P[1]), (R[0], -.05, R[1]), (R[0], y1, R[1]), (P[0], y1, P[1])]; nn = np.cross(np.subtract(V[1], V[0]), np.subtract(V[2], V[0])); k = -d[u]   # 表は床のある側
+            V = [(P[0], -.13, P[1]), (R[0], -.13, R[1]), (R[0], y1, R[1]), (P[0], y1, P[1])]; nn = np.cross(np.subtract(V[1], V[0]), np.subtract(V[2], V[0])); k = -d[u]   # 表は床のある側
             if (nn[2] if ax == 0 else nn[0]) * k < 0: V = [V[1], V[0], V[3], V[2]]
             quad("glow", *V, col=SHC); n += 1
     return n
 print("shell", _shell(0), _shell(1), len(Q) - _n0)
+quad("glow", (_x0, -.12, _z1), (_x1, -.12, _z1), (_x1, -.12, _z0), (_x0, -.12, _z0), col=SHC)   # 床の下
+for s in st:   # 階段の口の両わき: 壁の裏に細い板を立てて、継ぎ目のすき間をふさぐ
+    h = s["w"] / 2; q = s["pt"](-.6, 0); y1 = HC + (.5 if inside(HALL, -q[1] / K, q[0] / K) else 0)
+    for sg in (-1, 1):
+        A, B = s["pt"](-.012, sg * (h - .002)), s["pt"](-.012, sg * (h + .075))
+        for P_, R_ in ((A, B), (B, A)): quad("glow", (P_[0], -.05, P_[1]), (R_[0], -.05, R_[1]), (R_[0], y1, R_[1]), (P_[0], y1, P_[1]), col=SHC)
 # ---------- 看板の絵の場所割り ----------
 AT = 4096; PXM = 150; cx = cy = rh = 0; uniq = {}
 order = sorted(range(len(SIGNS)), key=lambda i: -SIGNS[i]["h"] if SIGNS[i]["k"] == "poster" else 0); rects = [None] * len(SIGNS)
@@ -754,13 +770,15 @@ def mouth_drop():
 MDROP = mouth_drop(); mcut = [0, 0]
 def pieces(q, uv, lm):
     whole = [(q[1], uv, lm)]
+    if q[7] == "B" and q[0] == "goods" and abs(q[1][0][1] - .75) < .01 and abs(q[1][2][1] - 1.75) < .01: o = [1, 0, 3, 2]; return whole + [([q[1][i] for i in o], [uv[0]] * 4, [lm[i] for i in o])]   # 店先の献立の板: 店の中から見た裏
     if q[7] != "B" or q[0] not in ("wall", "col", "sign"): return whole
     for s in st:
         R = [ro(s, p) for p in q[1]]; h = s["w"] / 2
         if max(abs(r) for r, _ in R) > .25: continue
         a, b = min(v for _, v in R), max(v for _, v in R)
+        if min(p[1] for p in q[1]) > HC - .01: continue   # 口の上
         if any(t is s and a >= o0 and b <= o1 and min(p[1] for p in q[1]) > .5 for t, o0, o1 in MDROP): mcut[1] += 1; return []
-        if b <= -h + .01 or a >= h - .01 or b - a < .05 or max(r for r, _ in R) - min(r for r, _ in R) > .02: continue
+        if min(b, h) - max(a, -h) < .3 or b - a < .05 or max(r for r, _ in R) - min(r for r, _ in R) > .02: continue
         v0, v1 = R[0][1], R[1][1]   # 0-1 と 3-2 が横の辺
         if abs(v1 - v0) < .05: continue
         o = []; mcut[0] += 1
@@ -807,15 +825,15 @@ for zn in "BAX":
         if m not in ("glass",):   # 焼き込み用
             em = np.array([Q[i][6] for i in idx], np.float32); alb = ALB.get(m)
             bake.append((zn, m, idx))
-print("tris", cnt, "mouth", mcut)
+print("BOXR", BOXR); print("tris", cnt, "mouth", mcut)
 # 焼き込み用の元データ（面ごと）
-bv, buv, bcol, bem, bzn = [], [], [], [], []
+bv, buv, bcol, bem, bzn, bmt = [], [], [], [], [], []
 for zn, m, idx in bake:
     for i in idx:
         q = Q[i]
         for qp, _u, lm_ in pieces(q, [(0, 0)] * 4, lmuv(i, q, zn) if zn != "X" and m not in ("glow", "sign") else [(0, 0)] * 4):
-            bv.append(qp); buv.append(lm_); a = ALB.get(m, (1, 1, 1)); c = q[3] if m != "sign" else (.6, .6, .6); bcol.append([min(.92, a[j] * c[j]) ** (2.2) for j in range(3)]); bem.append(q[6] if m in ("glow", "sign") else 0); bzn.append({"B": 0, "A": 1, "X": 2}[zn] + (10 if m in ("glow", "sign") else 0))
-np.savez_compressed(OUTD + "/bake.npz", v=np.array(bv, np.float32), uv=np.array(buv, np.float32), col=np.array(bcol, np.float32), em=np.array(bem, np.float32), zn=np.array(bzn, np.int32))
+            bv.append(qp); buv.append(lm_); bmt.append(m); a = ALB.get(m, (1, 1, 1)); c = q[3] if m != "sign" else (.6, .6, .6); bcol.append([min(.92, a[j] * c[j]) ** (2.2) for j in range(3)]); bem.append(q[6] if m in ("glow", "sign") else 0); bzn.append({"B": 0, "A": 1, "X": 2}[zn] + (10 if m in ("glow", "sign") else 0))
+np.save(OUTD + "/mt.npy", np.array(bmt)); np.savez_compressed(OUTD + "/bake.npz", v=np.array(bv, np.float32), uv=np.array(buv, np.float32), col=np.array(bcol, np.float32), em=np.array(bem, np.float32), zn=np.array(bzn, np.int32))
 meta["atlas"] = [AT, ATH]; meta["lm"] = {z: out[z][:2] for z in "BA"}
 # ---------- 当たり: 0.12m の升 ----------
 CS = .12; pts = [L2(p) for p in OUT]; gx0 = min(p[0] for p in pts) - .3; gz0 = min(p[1] for p in pts) - .3; gw = int((max(p[0] for p in pts) + .3 - gx0) / CS) + 1; gh = int((max(p[1] for p in pts) + .3 - gz0) / CS) + 1; GR = np.zeros((gh, gw), np.uint8)
