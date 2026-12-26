@@ -1,0 +1,16 @@
+98.3 [log] play launch 7162 ms
+98.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+98.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+98.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+98.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+98.9 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+100.2 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+103.7 [log] JW ready 16 patterns 291 spots
+111.9 ready
+120.9 - 1 
+243.8 c_plaza [1] {"calls":2971,"tris":9404228}
+256.5 [error] Failed to load resource: the server responded with a status of 503 ()
+307.6 c_front [1] {"calls":3005,"tris":9560984}
+378.9 c_street [1] {"calls":3099,"tris":10388154}
+433.7 c_north [1] {"calls":3279,"tris":9927612}
+486.1 c_south [1] {"calls":2756,"tris":9342613}
