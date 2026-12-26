@@ -3853,6 +3853,18 @@ const VehMove = (() => {
     const ax = bnd((v - m.v) / dt, -7, 4); m.v = v; m.ax += (ax - m.ax) * (1 - Math.exp(-dt / 0.12));
     spring(m, "rl", bnd(v * v * m.kap * S[0], -0.055, 0.055), S[2], 0.32, dt); spring(m, "pt", bnd(m.ax * S[1], -0.032, 0.022), S[3], 0.34, dt);
   }
+  /* 加速とブレーキ（Traffic の速さの計算から呼ぶ）。vt = 目標の速さ、wet = 路面のすべり具合。
+     目標は今までどおり。前は 1 コマで急に最大の加速・減速になり、バスも乗用車も同じ加速（2.4 m/s²）で、発車と停車が不自然だった。
+     種類ごとの加速の上限（バス・大きいトラックは約半分）と、踏み込み・ゆるめる速さの上限を付ける。強いブレーキが要る時（−2.6 m/s² より強い）はすぐ掛ける */
+  const DRIVE = { bus: [1.35, 1.8, 5], truck: [1.4, 2, 5], car: [2.4, 4, 8], moto: [2.6, 5, 9] };
+  const driveOf = T => T.bus ? DRIVE.bus : T.name === "truck4" ? DRIVE.truck : T.name === "moto" ? DRIVE.moto : DRIVE.car;
+  function accel(c, vt, wet, dt){
+    const D = driveOf(c.type), v = c.v, up = D[0] * (1 - 0.35 * Math.min(1, v / 17)), p = c.ac || 0;
+    let a = vt > v ? Math.min(up, (vt - v) * 2) : Math.max(-7.5 * (wet < 1 ? 0.8 : 1), (vt - v) * 2.6);
+    if(a > p) a = Math.min(a, Math.max(p, 0) === 0 && p < 0 ? p + 9 * dt : p + D[1] * dt);
+    else if(a > -2.6) a = Math.max(a, p - D[2] * dt);
+    if(v < 0.01 && a <= 0) a = 0;
+    return c.ac = a; }
   /* 街を走る車（Traffic）。at(d, out): 車の中心から d m 先の、車線の線の上の点（負は後ろ） */
   function car(c, at, dt){
     const T = c.type, X = T.ax; let m = c.m; if(!m || m.T !== T){ m = c.m = { T, od: NaN, kap: 0, st: 0, rl: 0, pt: 0, rlv: 0, ptv: 0, v: c.v || 0, ax: 0, spin: Math.random() * 6, blur: 0, lat: 0, x: c.x, y: c.y, z: c.z, dx: c.dx, dz: c.dz, yaw: 0, pitch: 0, rx: 0, rz: 0, cx: c.x, cz: c.z }; }
@@ -3920,7 +3932,7 @@ const VehMove = (() => {
     m.s = s; m.yaw = yaw; const pg = Math.atan2(base.yf - base.yr, BL); m.pitch = m.pitch === m.pitch ? m.pitch + (pg - m.pitch) * (1 - Math.exp(-Math.max(0, ds) / 1.2)) : pg;
     g.position.set(p.x, p.y, p.z); g.rotation.order = "YXZ"; g.rotation.set(-(m.pitch + m.pt), yaw, m.rl); if(u.spin) wheels(u.spin, m, m.rl, m.pt, 0);
     line.vp = p; return p; }
-  return { car, bus, busAt, wheels, attr, lean, matrix, shadow, flush, roll, dyn, SOFT, get count(){ return n; }, get mesh(){ return sh; } };
+  return { accel, car, bus, busAt, wheels, attr, lean, matrix, shadow, flush, roll, dyn, SOFT, get count(){ return n; }, get mesh(){ return sh; } };
 })();
 /* ---------------- 神社・寺の建物（ShrineKit） ----------------
    PLATEAU の宗教施設の建物は、中心部の外では高さだけの箱（LOD1）で、平らな屋根のクリーム色の箱に茶色の板が付いた形に描かれていた。
@@ -25041,7 +25053,7 @@ const Traffic = (()=>{
       // v41.11: 前が車のときは、その車の速さ（vL）を考える。以前は前の車を「止まっている壁」として扱っていたため、車間 50m では時速 45km までしか出ず、流れに乗れなかった
       let vL=0; if(gsrc===4 && c.blockedBy && c.blockedBy.type && (c.blockedBy.dx*c.dx+c.blockedBy.dz*c.dz)>0.5) vL=Math.max(0, c.blockedBy.v||0);
       const vt=Math.min(vlim, Math.sqrt(vL*vL + Math.max(0, 2*2.5*Math.max(0,gap-(3.0+c.v*1.3)*gapK))));
-      const a = vt>c.v ? Math.min(2.4, (vt-c.v)*2.0) : Math.max(-7.5*(wetK<1?0.8:1), (vt-c.v)*2.6);   // v41.11: 加速 1.3→2.4 m/s²（目標速度への追いつきも速く: 係数 0.9→2.0）
+      const a = VehMove.accel(c,vt,wetK,dt);   // v353: 種類ごとの加速・ブレーキの掛け方（vehmove.js）
       c.brake = a < -0.6 || c.v < 0.5;
       c.v=Math.max(0, c.v + a*dt); if(gap<2.2 && c.v<0.5) c.v=Math.max(0,c.v-3*dt);
       // 行き詰まり（お互いに相手待ち）の解消
