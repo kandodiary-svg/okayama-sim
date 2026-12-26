@@ -39,7 +39,7 @@ const PATCHES = [
     "this.getUniforms=function(){"],
   ["program uniforms", "return void 0===E&&(E=new Cr(a,x)),E}", "return void 0===E&&(1===x.okaQ&&r0.okaLinks.now(x),E=new Cr(a,x)),E}"],
   ["program attributes", "this.getAttributes=function(){return void 0===A&&(A=function(t,e){", "this.getAttributes=function(){return void 0===A&&(1===x.okaQ&&r0.okaLinks.now(x),A=function(t,e){"],
-  ["program destroy", "i.releaseStatesOfProgram(this),a.deleteProgram(x),this.program=void 0}", "i.releaseStatesOfProgram(this),x.okaQ=1===x.okaQ?3:x.okaQ,a.deleteProgram(x),this.program=void 0}"],
+  ["program destroy", "i.releaseStatesOfProgram(this),a.deleteProgram(x),this.program=void 0}", "i.releaseStatesOfProgram(this),x.okaQ=1===x.okaQ?3:x.okaQ,x.okaDead=!0,a.deleteProgram(x),this.program=void 0}"],
   ["renderer flags", "this.debug={checkShaderErrors:!0},", "this.debug={checkShaderErrors:!0},this.asyncPrograms=!1,this.asyncAll=!1,this.asyncSkipped=0,this.okaLinks=null,this.okaSnow=!1,"],
   /* 初めて使う材質だけ待たずに飛ばす（次のコマで見直す）。既に描けている材質が光の数などで別のシェーダーに替わる時は、消えて見えないよう今まで通りその場で作る（読み込み画面が覆っている間 = asyncAll は、それも待たない） */
   /* v385: 待つ間に戻る時は、光の版（lightsStateVersion）も忘れさせる。同じ材質を、並べた物（Instanced）とふつうの物の両方で使っていると、
@@ -139,11 +139,11 @@ const LINKQ = `function(gl,max){const q=[],o={max,q,run:[],n:0,tm:0,t:0,ms:[],p:
 add(x){x.okaQ=1;q.push(x);o.n++;o.pump(!0);o.arm()},
 arm(){o.tm||!q.length&&!o.run.length||(o.tm=setTimeout(()=>{o.tm=0;o.pump(!0);o.arm()},8))},
 go(x){x.okaQ=0;x.okaT=performance.now();gl.linkProgram(x)},
-pump(f){const t=performance.now();if(!q.length&&!o.run.length||!f&&t-o.t<4)return;o.t=t;let r=o.run.filter(x=>gl.isProgram(x)&&!gl.getProgramParameter(x,37297)||(o.ms.push(Math.round(t-x.okaT)),!1));while(r.length<o.max&&q.length){const x=q.shift();if(1!==x.okaQ)continue;o.go(x);r.push(x)}o.run=r},
+pump(f){const t=performance.now();if(!q.length&&!o.run.length||!f&&t-o.t<4)return;o.t=t;let r=o.run.filter(x=>!0!==x.okaDead&&!gl.getProgramParameter(x,37297)||(o.ms.push(Math.round(t-x.okaT)),!1));while(r.length<o.max&&q.length){const x=q.shift();if(1!==x.okaQ)continue;o.go(x);r.push(x)}o.run=r},
 first(x){const i=q.indexOf(x);i>0&&(q.splice(i,1),q.unshift(x));o.pump();return 1!==x.okaQ},
 pre(v,f,i,keep){const k=i+"\\0"+v+"\\0"+f;if(o.p.has(k))return null;const x=gl.createProgram();for(const[t,s]of[[35633,v],[35632,f]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);gl.attachShader(x,h);gl.deleteShader(h)}i&&gl.bindAttribLocation(x,0,i);x.okaK=!!keep;o.p.set(k,x);o.add(x);return x},
 take(v,f,i){if(!o.p.size)return null;const k=i+"\\0"+v+"\\0"+f,x=o.p.get(k);if(!x)return null;o.p.delete(k);return x},
-drop(){let n=0;for(const[k,x]of o.p){if(x.okaK)continue;1===x.okaQ&&(x.okaQ=3);gl.deleteProgram(x);o.p.delete(k);n++}return n},
+drop(){let n=0;for(const[k,x]of o.p){if(x.okaK)continue;1===x.okaQ&&(x.okaQ=3);x.okaDead=!0;gl.deleteProgram(x);o.p.delete(k);n++}return n},
 ready(x){o.pump();return 1!==x.okaQ&&!!gl.getProgramParameter(x,37297)},
 now(x){const i=q.indexOf(x);i>=0&&q.splice(i,1);1===x.okaQ&&o.go(x)}};return o}`;
 

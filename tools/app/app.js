@@ -6048,10 +6048,6 @@ async function runBootSteps(it){
 /* v337: 最初の画面を読み込み画面の後ろで描き、シェーダーが全部できて、絵と形が GPU に届いてから見せる（長くても 12 秒）。v356: 徒歩と生活モードでも。
    車は、読み込みの間は動かさなくなったので、ここで 2 秒分だけ先に走らせて道に散らしておく（始まった後に目の前へ現れないように） */
 async function firstView(){ const t1=performance.now(), tm=window.__FVT=[], lap=()=>tm.push(Math.round(performance.now()-t1));
-  if((window.__OKAT||{}).split){ const g=renderer.getContext(), R=window.__SPL={}, D=window.__SPD=[], used=new Set(); let cur=null, tu=0; g.getError();
-    const bk=(k,js,gp)=>{ const q=R[k]||(R[k]=[0,0,0]); q[0]++; q[1]+=js; q[2]+=gp; };
-    for(const k of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced","bufferData","bufferSubData","texImage2D","texStorage2D","texSubImage2D","generateMipmap","linkProgram","clear","blitFramebuffer","readPixels","compressedTexImage2D","framebufferTexture2D","getProgramParameter","getUniformLocation","getActiveUniform"]){ const f=g[k]; if(!f) continue; g[k]=function(...a){ const t=performance.now(), r=f.apply(g,a), t2=performance.now(); g.getError(); const t3=performance.now(); let kk=k; if(k[0]==="d"){ const n=g.getParameter(g.CURRENT_PROGRAM); kk=used.has(n)?"draw":"draw1st"; if(!used.has(n)){ used.add(n); } if(t3-t>30&&D.length<300) D.push([Math.round(t3-t),kk,a[1]]); } else if(t3-t>60&&D.length<300) D.push([Math.round(t3-t),k,k==="bufferData"?(a[1]&&a[1].byteLength||a[1]):k==="texImage2D"?(a.length>6?a[3]+"x"+a[4]:a[5].constructor.name+a[5].width+"x"+a[5].height):0]); bk(kk,t2-t,t3-t2); return r; }; }
-    setTimeout(()=>{ for(const k of Object.keys(R)) if(typeof g[k]==="function") delete g[k]; for(const k of ["drawElements","drawArrays","drawElementsInstanced","drawArraysInstanced"]) delete g[k]; }, 20000); }
   for(let i=0;i<2;i++) await new Promise(r=>{ const k=setTimeout(r,600); requestAnimationFrame(()=>{ clearTimeout(k); r(); }); }).then(lap);   // 先に 1 コマ描いて、カメラを始まりの位置に置き、足りないシェーダーを裏で作らせ始める
   railBusy=true;   // 下の間は描かない（途中の景色を何度も描いて、ここだけで 5 秒以上かかっていた）
   try { if(Trams.ready) for(let i=0;i<27;i++){ simTraffic(0.075); if((i&3)===3){ lap(); await yieldNow(); } } } catch(e){ console.warn("first sim", e); } finally { railBusy=false; }
@@ -33082,6 +33078,24 @@ const Pause = (() => { let on = false, el = null;
   function frameDue(now){ if(now - redraw < 500) return false; redraw = now; return true; }
   return { get on(){ return on; }, get held(){ return holds.size > 0; }, set, hold, frameDue }; })();
 window.__Pause = Pause;
+/* v392: シェーダーは、出来上がった後も、初めて描く時に GPU の側でもう一度手間がかかる（Windows で 1 つ 0.06〜0.8 秒。その間、絵を塗る側は止まる）。
+   約 120 個が最初の 1 コマに集まり、読み込みの最後に 10 秒前後止まっていた。街を作っている間に、出来上がった物から 1 つにつき 1 つの物だけを、
+   読み込み画面の後ろで 1 回描いておく（塗る側の手間は、街を作る計算と並んで進む）。描く物・材質・光は本番と同じ。始まる前だけ働く。?warmdraw=0 で切れる */
+const WarmDraw = (() => {
+  const on = PAGE === "play" && !LITE && DRAW.async && !!renderer.okaLinks && !/[?&]warmdraw=0/.test(location.search) && (window.__OKAT || {}).wd !== 0, st = { on, n: 0, fr: 0, ms: 0, left: 0 }, done = new WeakSet(), q = []; let last = 0, tk = 0;
+  const size = (o) => { const g = o.geometry, n = g.index ? g.index.count : g.attributes.position ? g.attributes.position.count : 0; return n * (o.isInstancedMesh ? o.count : 1) || 1e9; };
+  function add(o){ if(!on || !o.geometry || !o.material || Array.isArray(o.material) || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return; const pr = renderer.properties.get(o.material), p = pr.okaPend || pr.currentProgram; if(!p || done.has(p)) return;
+    if(!p.okaRep){ p.okaRep = o; q.push(p); } else if(size(o) < size(p.okaRep)) p.okaRep = o; st.left = q.length; }
+  function step(now){ if(!on || !q.length || window.__playReady || document.hidden || now - last < 100) return; last = now; const R = [], t = "w" + (++tk);
+    for(let i = 0; i < q.length && R.length < 3; i++){ const p = q[i], x = p.program; if(!x){ q.splice(i--, 1); continue; } if(x.okaQ === 1 || !p.isReady(t)) continue; q.splice(i--, 1); done.add(p); const o = p.okaRep; p.okaRep = null; if(o && o.parent && size(o) < 1e6) R.push(o); }
+    st.left = q.length; if(!R.length) return; const t0 = performance.now(), L = [], ch = scene.children, au = scene.autoUpdate, K = [], ap = renderer.asyncPrograms, aa = renderer.asyncAll, held = R.map(o => [o, o.children, o.frustumCulled, o.okaR]);
+    scene.traverseVisible(o => { if(o.isLight && o.layers.test(camera.layers)) L.push(o); }); for(const o of L) if(o.children.length){ K.push([o, o.children]); }
+    try { for(const h of K) h[0].children = []; for(const o of R){ o.updateWorldMatrix(true, false); o.children = []; o.frustumCulled = false; o.okaR = undefined; } scene.children = L.concat(R); scene.autoUpdate = false; renderer.asyncPrograms = true; renderer.asyncAll = true; renderer.render(scene, camera); st.n += R.length; st.fr++; }
+    catch(e){ console.warn("warm draw", e); } finally { scene.children = ch; scene.autoUpdate = au; renderer.asyncPrograms = ap; renderer.asyncAll = aa; for(const h of K) h[0].children = h[1]; for(const h of held){ h[0].children = h[1]; h[0].frustumCulled = h[2]; if(h[3] === undefined) delete h[0].okaR; else h[0].okaR = h[3]; } }
+    st.ms += performance.now() - t0; }
+  return { add, step, st };
+})();
+window.__WarmDraw = WarmDraw.st;
 let _skyObj = null;
 /* v234: 読み込み中に、画面に出ている物のシェーダーを前もってまとめて作っておく。GPU の裏で同時に作られ、その間も読み込みは進む。
    今までは最初の画面を出す時に 1 つずつ作っては待っていた（PC で読み込みの最後に 10〜20 秒止まる一因）。作るシェーダーと見た目は同じ。
@@ -33100,7 +33114,7 @@ const ShaderWarm = (() => {
     const seen = new Set(), cp = camera.position, sp = new THREE.Sphere(); scene.traverse = function(cb){ scene.traverseVisible(o => { if(!o.layers.test(camera.layers)) return;
       if(R && (o.isMesh || o.isLine || o.isPoints) && !Array.isArray(o.material)){ const k = o.material.uuid + (o.isInstancedMesh ? "i" + (o.instanceColor ? 1 : 0) : "") + (o.isSkinnedMesh ? "s" : "") + (o.receiveShadow ? "r" : ""); if(seen.has(k)) return;
         if(o.frustumCulled && o.geometry){ if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); sp.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); if(sp.center.distanceTo(cp) > sp.radius + R) return; } seen.add(k); }
-      else if(o.frustumCulled && ((o.isMesh || o.isLine || o.isPoints) ? !WFR.intersectsObject(o) : o.isSprite ? !WFR.intersectsSprite(o) : false)) return; cb(o); }); };
+      else if(o.frustumCulled && ((o.isMesh || o.isLine || o.isPoints) ? !WFR.intersectsObject(o) : o.isSprite ? !WFR.intersectsSprite(o) : false)) return; cb(o); WarmDraw.add(o); }); };
     try { renderer.compile(scene, camera); } catch(e){ console.warn("shader warm", e); } finally { renderer.asyncPrograms = ap; renderer.debug.checkShaderErrors = ce; delete scene.traverse; if(scene.traverse !== tv) scene.traverse = tv; }
     let k = 0; for(const p of renderer.info.programs) if(!before.has(p)){ pend.push(p); k++; } if(k){ n += k; t0 = performance.now(); }
     let L = ""; scene.traverseVisible(o => { if(o.isLight) L += o.type[0] + (o.castShadow ? "s" : ""); }); log.push([Math.round(performance.now()), st || "", k, L]); if(R || st === "stream" || st === "jr" || st === "end" || st === "taxi") GpuPrep.scan(R || 300); }
@@ -33148,7 +33162,7 @@ let bootDrawT = 0;
 function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000) || bootDrawT && GpuPrep.st.on) return false;   // v384: 絵と形は GpuPrep が送るので、見えない街を描くのは最初の 1 回だけ
   bootDrawT = performance.now(); return true; }
 function loop(now){
-  if(walkBooting||earlyBootBusy||railBusy){last=now;requestAnimationFrame(loop);return;}
+  if(walkBooting||earlyBootBusy||railBusy){last=now;WarmDraw.step(now);requestAnimationFrame(loop);return;}
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   /* 点検: 車とヘリも入れる。描画が 1 秒 8 コマほどの端末では 0.05 秒で切り詰めていたため、車・ヘリの動きと時計が実際の半分以下の速さになっていた（夕方の空から 8.6 コマで、時計が 10 秒に 4 秒） */
@@ -33193,7 +33207,7 @@ function loop(now){
   MemTrim.tick(performance.now()); CvFree.tick(performance.now()); TexPack.tick(); ModelKit.tick(dt, camera); Batch.tick(); InstNear.tick(camera); TriCull.tick();   // v337
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   GFX.frame(now, !!window.__playReady); DRAW.fresh = false;
-  if(!bootDraw(now)){ requestAnimationFrame(loop); return; }   // v337
+  WarmDraw.step(now); if(!bootDraw(now)){ requestAnimationFrame(loop); return; }   // v337
   VehMove.flush();   // v361: 車の下の影
   VehCull.tick(now); StatCull.tick();
   if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera));   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
