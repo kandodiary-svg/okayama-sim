@@ -3106,7 +3106,7 @@ const Trees = (() => {
   }
   function addTile1(tk){
     mats();
-    const L = D.tiles[tk].filter(t => !Plaza.keepOut(t[0] / 10, t[1] / 10)).map(place).filter(p => { const f = p.fit && p.fit.all ? p.fit : null; return !BusStops.keep(p.x + (f ? f.ux * f.c : 0), p.z + (f ? f.uz * f.c : 0), 0.3, p.y); }).filter(p => !RailEnv.post(p.x, p.z, p.y, p.y + H0 * p.sy * 0.5, 0.3, true) && !RailEnv.post(p.x, p.z, p.y + H0 * p.sy * 0.35, p.y + H0 * p.sy, R0 * p.sxz * 0.8, true)), groups = new Map();   // v289: 線路の上に掛かる木は置かない   // v62: 駅前広場の車路の木は除く V48T.ntree += L.length;
+    const L = D.tiles[tk].filter(t => !Plaza.keepOut(t[0] / 10, t[1] / 10) && !LmKit.no(t[0] / 10, t[1] / 10)).map(place).filter(p => { const f = p.fit && p.fit.all ? p.fit : null; return !BusStops.keep(p.x + (f ? f.ux * f.c : 0), p.z + (f ? f.uz * f.c : 0), 0.3, p.y); }).filter(p => !RailEnv.post(p.x, p.z, p.y, p.y + H0 * p.sy * 0.5, 0.3, true) && !RailEnv.post(p.x, p.z, p.y + H0 * p.sy * 0.35, p.y + H0 * p.sy, R0 * p.sxz * 0.8, true)), groups = new Map();   // v289: 線路の上に掛かる木は置かない   // v62: 駅前広場の車路の木は除く V48T.ntree += L.length;
     for(const p of L){ const key = p.shape * 3 + p.k + (p.bare ? 100 : 0) + (p.site ? 1000 * (1 + Math.floor(p.x / 160) - Math.floor(S.scene.tiles[tk].x0 / 160) + 8 * (Math.floor(p.z / 160) - Math.floor(S.scene.tiles[tk].z0 / 160))) : 0); if(!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }   // 敷地の木（区分 8）は 160m ごとに分ける
     farTrees(L.filter(p => p.site));
     try { const pl = Planters.build(L.filter(p => !p.site)); if(pl) world.add(pl); } catch(e){ console.warn("planters", e); }   // v314
