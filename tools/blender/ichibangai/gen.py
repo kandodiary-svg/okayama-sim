@@ -104,8 +104,9 @@ def decomp(outs, holes):
                 used[j] = True; t[1] = s[1]; t[4] = s[4]; t[5] = s[5]; ch = True; break
         O.append(t)
     return O
+CEIL = set()   # 天井の面。照明のまわりのにじみを、広くならしてなめらかに見せる
 def flat(mat, outs, holes, y, down=False, s=1.0, col=(1, 1, 1), dens=9, key=None, uvf=None):
-    T = decomp(outs, holes); key = key or ("f%d" % len(Q)); g = CH.setdefault(key, [1e9, 1e9, -1e9, -1e9, dens])
+    T = decomp(outs, holes); key = key or ("f%d" % len(Q)); down and CEIL.add(key); g = CH.setdefault(key, [1e9, 1e9, -1e9, -1e9, dens])
     for (a, b, l0, r0, l1, r1) in T:
         # 図 (x,y) → 局所: X=K*y, Z=-K*x。上から見て左回り = 表が上
         P = [(l0, a), (r0, a), (r1, b), (l1, b)]; V = [(L2(p)[0], y, L2(p)[1]) for p in P]
@@ -120,6 +121,7 @@ for n, a, dr, w, esc, to in STAIR:
     ln = math.hypot(*dr); dr = (dr[0] / ln, dr[1] / ln); X, Z = L2(a); D = (K * dr[1] / K, -dr[0]); D = (dr[1], -dr[0])
     L = 11.0
     for _ in range(6): gx, gz = l2w(X + D[0] * (L + .3), Z + D[1] * (L + .3)); g = ground(gx, gz); rise = g - FY; L = rise / SL_ + (0 if n == '4' else 1.2)
+    if n == 'Es': rise -= .09; g -= .09; L = rise / SL_ + 1.2   # 歩道が横に傾いている所: 左右の段差が同じになる高さに
     # 途中の踊り場: 上から 3.6 段分手前（rise の 2/3）に 1.2m
     r1 = round(L, 3) if n == '4' else round(rise * .66 / .53, 2)
     st.append(dict(n=n, x=X, z=Z, dx=D[0], dz=D[1], w=w, esc=esc, to=to, L=L, rise=rise, r1=r1, g=g))
@@ -166,13 +168,14 @@ def wallq(mat, A, B, see, y0, y1, col=(1, 1, 1), s=1.0, dens=7, u0=0, em=0, uv=N
 strip([(1003.5, 222.5), (1178, 222.5)], HC, HC + .5, "col", (.9, .9, .88), closed=False)
 strip([(1178, 232.7), (1178, 222.5)], HC, HC + .5, "col", (.9, .9, .88), closed=False)
 flatc = lambda P, y, col, em=0: None
+SOFT = {"dome"}   # 光る天井のまわり。焼いた光の濃淡を弱めて、なめらかに見せる
 def ring(sa, sb, y0, y1, mat, col, dens=8, em=0):   # 楕円の輪（内側・下から見える面）
     A, B = oval(sa), oval(sb); n = len(A)
     for i in range(n):
         j = (i + 1) % n; a, b, c, d = L2(A[i]), L2(A[j]), L2(B[j]), L2(B[i]); V = [(a[0], y0, a[1]), (b[0], y0, b[1]), (c[0], y1, c[1]), (d[0], y1, d[1])]
         nrm = np.cross(np.subtract(V[1], V[0]), np.subtract(V[2], V[0])); ctr = (ox - V[0][0], -3 - V[0][1], oz - V[0][2])
         if np.dot(nrm, ctr) < 0: V = V[::-1]
-        quad(mat, *V, col=col, dens=dens, em=em)
+        SOFT.add(len(Q)); quad(mat, *V, col=col, dens=dens, em=em)
 HD = HC + .72
 ring(1, .985, HC, HC + .16, "col", (.93, .93, .91)); ring(.985, .96, HC + .16, HC + .16, "glow", (1, .97, .9), em=3.0)
 for i, (a, b, h0, h1) in enumerate([(.96, .90, .16, .42), (.90, .80, .42, .60), (.80, .62, .60, .70), (.62, .0, .70, .72)]):
@@ -615,7 +618,7 @@ for s in st:
         o = o0 if o0 < 0 else o1; f = -1 if o0 < 0 else 1; swall(s, RO - t, L, o, f, G - .5, G - .5, G + 1.05, "col", WH); scross(s, L, o0, o1, 1, G - .5, G + 1.05, "col", WH); sflat(s, RO - t, L, o0, o1, G + 1.05, False, "col", (.7, .71, .72))
     scross(s, RO - t, -h - t, h + t, -1, G - .5, G + 1.05, "col", WH); sflat(s, RO - t, RO, -h, h, G + 1.05, False, "col", (.7, .71, .72))
     # 屋根と柱・ガラス
-    cano = {"4": (2.66, 0), "29": (2.45, .2), "33": (2.45, .2), "45": (2.45, .2), "50": (2.4, .2), "18": (2.45, .2)}.get(s["n"], (2.75, .34)); H_ = G + cano[0]; n = max(2, round((L - RO) / 2.4)); r0, r1 = RO - t / 2, L - .1
+    cano = {"4": (2.62, .04), "29": (2.45, .2), "33": (2.45, .2), "45": (2.45, .2), "50": (2.4, .2), "18": (2.45, .2)}.get(s["n"], (2.75, .34)); H_ = G + cano[0]; n = max(2, round((L - RO) / 2.4)); r0, r1 = RO - t / 2, L - .1
     for i in range(n + 1):
         r = r0 + (r1 - r0) * i / n
         for o in (-h - t / 2, h + t / 2): sbox(s, r - .05, r + .05, o - .05, o + .05, G + 1.05, H_, "col", (.78, .80, .82), 4)
@@ -625,7 +628,6 @@ for s in st:
     for f in (-1, 1): scross(s, r0 + f * .012, -h - t / 2, h + t / 2, f, G + 1.05, min(G + 2.32, H_ - .1), "glass", (.75, .85, .88))
     m = 5; ov = .35   # ゆるい丸みの屋根
     pr = [(-h - t - ov + (s["w"] + 2 * t + 2 * ov) * i / (2 * m), H_ + .02 + cano[1] * (1 - ((i - m) / m) ** 2)) for i in range(2 * m + 1)]
-    if s["n"] == "4": pr = []   # 4 番は広場の屋根の下にあるので、自分の屋根は持たない
     for (o0, y0), (o1, y1) in zip(pr, pr[1:]):
         for dn, dy in ((False, .07), (True, 0)):
             A, B, C, D_ = s["pt"](r0 - ov, o0), s["pt"](r1 + ov + .15, o0), s["pt"](r1 + ov + .15, o1), s["pt"](r0 - ov, o1); V = [(A[0], y0 + dy, A[1]), (B[0], y0 + dy, B[1]), (C[0], y1 + dy, C[1]), (D_[0], y1 + dy, D_[1])]
@@ -690,14 +692,14 @@ for zn, W in (("B", 3072), ("A", 1024)):
         a, ex, ey = frame2(q[1]); P = [(dot3(sub(p, a), ex), dot3(sub(p, a), ey)) for p in q[1]]; u0 = min(p[0] for p in P); v0 = min(p[1] for p in P); u1 = max(p[0] for p in P); v1 = max(p[1] for p in P); dn = q[4] * SCALE[zn]
         w = max(1, int(math.ceil((u1 - u0) * dn))); h = max(1, int(math.ceil((v1 - v0) * dn))); info[i] = (P, u0, v0, w / max(u1 - u0, 1e-6), h / max(v1 - v0, 1e-6)); items.append((w + 2 * PAD, h + 2 * PAD, i))
     pos, H = pack(items, W); H = int(math.ceil(H / 256) * 256); print("lm", zn, W, H, "charts", len(items)); out[zn] = (W, H, pos, info)
-CL = []
+CL = []; SF = []
 for zn in out:
     W, H, pos, info = out[zn]
     for k_, (x, y) in pos.items():
         v = info[k_]; w, h = v if isinstance(k_, str) else (0, 0)
         if not isinstance(k_, str): P_, u0, v0, sx, sy = v; w = int(round(sx * (max(p[0] for p in P_) - u0))) + 2 * PAD; h = int(round(sy * (max(p[1] for p in P_) - v0))) + 2 * PAD
-        if w >= 8 and h >= 8: CL.append(("BA".index(zn), x, y, w, h))
-np.save(OUTD + "/charts.npy", np.array(CL, np.int32))
+        if w >= 8 and h >= 8: CL.append(("BA".index(zn), x, y, w, h)); SF.append(1 if k_ in SOFT else 2 if k_ in CEIL else 0)
+np.save(OUTD + "/charts.npy", np.array(CL, np.int32)); np.save(OUTD + "/soft.npy", np.array(SF))
 def lmuv(i, q, zn):
     W, H, pos, info = out[zn]
     if q[5]:

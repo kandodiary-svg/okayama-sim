@@ -2,7 +2,7 @@
 import numpy as np, sys, os
 from PIL import Image, ImageFilter
 D, O = sys.argv[1:3]   # D: int/ と sky/ のある所、O: gen.py の出力先
-LMS = (2.0, 1.0); GAIN = [1.0, 1.0]; C = np.load(O + "/charts.npy")
+LMS = (2.0, 1.0); GAIN = [1.0, 1.0]; C = np.load(O + "/charts.npy"); SF = np.load(O + "/soft.npy")
 def blur(a, r):
     if min(a.shape) <= 2 * r: return a
     k = np.exp(-np.arange(-r, r + 1) ** 2 / (2 * (r / 1.6) ** 2)); k /= k.sum(); p = np.pad(a, r, mode="edge"); p = sum(k[i] * p[:, i:i + a.shape[1]] for i in range(2 * r + 1)); return sum(k[i] * p[i:i + a.shape[0]] for i in range(2 * r + 1))
@@ -13,11 +13,14 @@ for z, k in enumerate("BA"):
     L = []
     for m, gn in zip(("int", "sky"), GAIN):
         a = np.load(f"{D}/{m}/{m}_{k}.npz")["a"].astype(np.float32) * gn; a = a @ np.array([.3, .59, .11], np.float32)
-        for zz, x, y, w, h in C:
+        if m == "int": a = np.where(a > 1.1, 1.1 + (a - 1.1) * .3, a); a = .15 + a * .88   # 照明のすぐそばの強すぎる光をおさえ、地下のどこも真っ黒にならないよう底上げ（細い面も同じに）
+        for (zz, x, y, w, h), soft in zip(C, SF):
             if zz != z: continue
             q = a[y + 1:y + h - 1, x + 1:x + w - 1]
             if m == "sky" and q.max() < .002: continue
-            if m == "int": q = np.where(q > 1.1, 1.1 + (q - 1.1) * .3, q); q = .15 + q * .88   # 照明のすぐそばの強すぎる光をおさえ、地下のどこも真っ黒にならないよう底上げ a[y + 1:y + h - 1, x + 1:x + w - 1] = q; a[y, x + 1:x + w - 1] = q[0]; a[y + h - 1, x + 1:x + w - 1] = q[-1]; a[y:y + h, x] = a[y:y + h, x + 1]; a[y:y + h, x + w - 1] = a[y:y + h, x + w - 2]
+            if m == "int" and soft == 2: v = np.minimum(q, .8); q = blur(blur(v, 6), 9); q = .72 + (q - .55) * .55   # 天井
+            if m == "int" and soft == 1: q = .95 + (np.clip(q, 0, 1.2) - .6) * .22
+            a[y + 1:y + h - 1, x + 1:x + w - 1] = q; a[y, x + 1:x + w - 1] = q[0]; a[y + h - 1, x + 1:x + w - 1] = q[-1]; a[y:y + h, x] = a[y:y + h, x + 1]; a[y:y + h, x + w - 1] = a[y:y + h, x + w - 2]
         if m == "sky" and k == "B":   # 外の壁の継ぎ目から漏れた細い光と、地下の光が届かない見えない面を消す
             p = np.pad(a, 2, mode="edge"); mn = p[2:-2, 2:-2].copy()
             for i, j in ((0, 2), (4, 2), (2, 0), (2, 4), (1, 2), (3, 2), (2, 1), (2, 3)): mn = np.minimum(mn, p[i:i + a.shape[0], j:j + a.shape[1]])

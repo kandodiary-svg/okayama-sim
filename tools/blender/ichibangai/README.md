@@ -5,7 +5,8 @@
 1. `python3 gen.py out` 形・店の看板の一覧・当たりの升目・光の絵の割り付けを作る（numpy だけで動く。階段の表 `out/D.json` は tools/app/chikagai.js の `/*GEN*/…/*END*/` に入れる）
 2. `python3 tex.py out` 床・天井・壁・木・棚の品物の絵を描く（すべて自分で描いた物。写真は使っていない）
 3. `python bake.py int` と `python bake.py sky` Blender（pip の bpy 5.3）で、地下の照明と空の光を別々に焼く（`bake/bake.npz` と `bake/chika.json` = 1 の出力）
-4. `python3 compose.py 焼いた物の場所 out` 2 つを 1 枚の絵（赤 = 照明、緑 = 空）にまとめる
+4. `python denoise.py 焼いた物.npz 出力.npz` Blender のノイズ除去で、焼いた光のざらつきを消す（int と sky の全部に）
+5. `python3 compose.py 焼いた物の場所 out` 2 つを 1 枚の絵（赤 = 照明、緑 = 空）にまとめる
 
 ## 元にした物と、推定した所
 - 通路・店の区画と番号・階段・エスカレーター・エレベーター・改札の位置: 岡山一番街とさんすて岡山の公式のフロア案内（2026 年 12 月に見た物）を読み取り、寸法に直した。図そのものは入れていない
