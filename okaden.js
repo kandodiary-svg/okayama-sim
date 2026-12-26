@@ -11479,6 +11479,8 @@ const Chika = (() => {
   const below = (x, z, y) => { if(OFF || !(y < FY + 4.9)) return false; const [X, Z] = toL(x, z); return inBB(X, Z) && floor(x, z, y) !== null; };
   // 木・街灯・ベンチなどを置かない所（階段の口のまわりと、上り口の前）
   const RECT = ST.map(s => [s, s.RO - 1.0, s.L + 3.0, s.w / 2 + 1.0]);
+  // 入口の囲いとエレベーターの中か（街を歩く人が、道の線から横へずれて囲いに入らないように。m は人の幅の余裕）
+  function inBox(x, z, m){ if(OFF || x < -190 || x > 12 || z < -110 || z > 120) return false; const [X, Z] = toL(x, z); for(const s of ST){ const [r, o] = rs(s, X, Z); if(r > s.RO - 0.2 - m && r < s.L + 0.15 + m && Math.abs(o) < s.w / 2 + 0.2 + m) return true; } for(const e of EV){ const [r, o] = rs(e, X, Z); if(Math.abs(o) < 1.15 + m && r > -1.15 - m && r < 1.15 + m) return true; } return false; }
   function keepOut(x, z){ if(OFF || x < -190 || x > 12 || z < -110 || z > 120) return false; const [X, Z] = toL(x, z); for(const [s, a, b, w] of RECT){ const [r, o] = rs(s, X, Z); if(r > a && r < b && Math.abs(o) < w) return true; } for(const e of EV){ const [r, o] = rs(e, X, Z); if(Math.abs(o) < 1.9 && r > -1.9 && r < 3.6) return true; } return false; }
   // ---------- 地面の穴 ----------
   const N = 20, U = { uCkA: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uCkB: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uCkN: { value: 0 } };
@@ -11684,7 +11686,7 @@ const Chika = (() => {
     for(const g of G){ if(g.x1 - g.x0 > 0.6 || g.z1 - g.z0 > 0.6) continue; const [X, Z] = toL((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2); if(CLR.some(([s, a, b, w]) => { const [r, p] = rs(s, X, Z); return r > a && r < b && Math.abs(p) < w; })) for(const t of g.t) for(let k = 3; k < 9; k++) q[t * 9 + k] = q[t * 9 + k - 3]; } }
   // 本当は地下にある店（岡山一番街の店）の看板が、近くの地上の建物に付いていた物。地下に本物の場所ができたので、地上には出さない
   const DUP = new Set(["o97133dce-df7f", "o0d813c1e-ec20", "ob2eaa522-c8a2"]), dup = it => !OFF && DUP.has(it.id);
-  return { dup, OFF, D, U, inHall, routes, PLACES, solid, bend, trim, HEAD, GLSL, cut, waiting, floor, walk, ceil, belt, stairAt, below, keepOut, tick, pre, post, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
+  return { dup, OFF, D, U, inHall, routes, PLACES, solid, bend, trim, HEAD, GLSL, cut, waiting, inBox, floor, walk, ceil, belt, stairAt, below, keepOut, tick, pre, post, cam, toL, toW, shopNear, loadTop, loadMall, FY, get deep(){ return deep; }, get ready(){ return !!mall; }, get meta(){ return META; }, get ST(){ return ST; }, get EV(){ return EV; }, prof, get grid(){ return grid && { grid, gi }; }, get mall(){ return mall; }, get root(){ return root; } };
 })();
 /* =====================================================================
    OKADEN 運転席 v4 — 実データ版
@@ -34632,7 +34634,7 @@ const Peds = (() => {
     for(const offset of [side,side*0.8,side*0.6,side*0.45,side*0.3,side*0.15,0,-0.33,0.33,-0.67,0.67,-1.05,1.05]){
       const px=x-fz*offset,pz=z+fx*offset, surface=Car.pedestrianSurface(px,pz);
       const nodeApproach=Math.min(s,e.L-s)<1.7;
-      if(surface===9 || (e.k!==1 && Plaza.isRoad(px,pz)) ||
+      if(surface===9 || Chika.inBox(px,pz,0.35) || (e.k!==1 && Plaza.isRoad(px,pz)) ||
         (e.k!==1 && e.k!==5 && surface===1 && !nodeApproach)) continue;
       p.x=px; p.z=pz; p.dx=fx; p.dz=fz;
       return p;

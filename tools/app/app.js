@@ -22946,7 +22946,7 @@ const Peds = (() => {
     for(const offset of [side,side*0.8,side*0.6,side*0.45,side*0.3,side*0.15,0,-0.33,0.33,-0.67,0.67,-1.05,1.05]){
       const px=x-fz*offset,pz=z+fx*offset, surface=Car.pedestrianSurface(px,pz);
       const nodeApproach=Math.min(s,e.L-s)<1.7;
-      if(surface===9 || (e.k!==1 && Plaza.isRoad(px,pz)) ||
+      if(surface===9 || Chika.inBox(px,pz,0.35) || (e.k!==1 && Plaza.isRoad(px,pz)) ||
         (e.k!==1 && e.k!==5 && surface===1 && !nodeApproach)) continue;
       p.x=px; p.z=pz; p.dx=fx; p.dz=fz;
       return p;
