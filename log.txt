@@ -1,0 +1,11 @@
+/home/runner/work/okayama-sim/okayama-sim/bake/bake.py:7: DeprecationWarning: 'World.use_nodes' is expected to be removed in Blender 6.0
+  sc.world = bpy.data.worlds.new("w"); sc.world.use_nodes = True; bgn = sc.world.node_tree.nodes["Background"]; bgn.inputs[0].default_value = (1, 1, 1, 1); bgn.inputs[1].default_value = 1.0 if mode == "sky" else (.8 if mode == "prev" else 0.0)
+/home/runner/work/okayama-sim/okayama-sim/bake/bake.py:9: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); o = nt.nodes.new("ShaderNodeOutputMaterial"); a = nt.nodes.new("ShaderNodeAttribute"); a.attribute_name = "col"
+0.2 built
+Info: Baking map saved to internal image, save it externally or pack it
+395.8 bake sky A 0.048295557498931885 0.3780747652053833
+Info: Baking map saved to internal image, save it externally or pack it
+1156.0 bake sky B 0.0002611711388453841
+denoise (768, 1024, 3) mean 0.04829554 -> 0.048502337 diff 0.0041272026 1.7 s
+denoise (3328, 3072, 3) mean 0.00026116072 -> 0.0002647013 diff 0.000114354225 17.3 s
