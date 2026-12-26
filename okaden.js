@@ -12144,7 +12144,7 @@ const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(
   function planes(f){ for(let i = 0; i < 6; i++){ const p = f.planes[i]; P[np++] = p.normal.x; P[np++] = p.normal.y; P[np++] = p.normal.z; P[np++] = p.constant; } }
   function begin(cam, sh, again){ if(!ON || !list.length || cam.parent) return false; np = 0; cam.updateMatrixWorld(); PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); F.setFromProjectionMatrix(PM); planes(F);
     if(sh){ if(sun.parent !== scene && sun.parent) return false; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sun.shadow.updateMatrices(sun); planes(sun.shadow.getFrustum()); }
-    let seen = 0; for(const e of list){ const g = e.g, L = g.children, V = e.V, S = e.S; if(L.length !== e.n || L[e.n - 1] !== e.last) sync(e); const n = e.n; let m = 0;
+    let seen = 0; for(const e of list){ const g = e.g, L = g.children, V = e.V; if(L.length !== e.n || L[e.n - 1] !== e.last) sync(e); const S = e.S, n = e.n; let m = 0;
       for(let i = 0, j = 0; i < n; i++, j += 4){ const r = -S[j + 3], x = S[j], y = S[j + 1], z = S[j + 2]; let ok = r === -Infinity; for(let b = 0; !ok && b < np; b += 24) if(P[b] * x + P[b + 1] * y + P[b + 2] * z + P[b + 3] >= r && P[b + 4] * x + P[b + 5] * y + P[b + 6] * z + P[b + 7] >= r && P[b + 8] * x + P[b + 9] * y + P[b + 10] * z + P[b + 11] >= r && P[b + 12] * x + P[b + 13] * y + P[b + 14] * z + P[b + 15] >= r && P[b + 16] * x + P[b + 17] * y + P[b + 18] * z + P[b + 19] >= r && P[b + 20] * x + P[b + 21] * y + P[b + 22] * z + P[b + 23] >= r) ok = true; if(ok) V[m++] = L[i]; }
       V.length = m; seen += m; g.okaView = V; } st.seen = seen; drew = drew || !again; return true; }
   function end(){ for(const e of list) e.g.okaView = undefined; }
