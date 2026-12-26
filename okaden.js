@@ -11864,7 +11864,7 @@ const GFX = (() => {
   const T = { low:  { name: "低",   pr: 1.0,   dr: 0.7,  post: false, sh: 3, map: 1024, mir: 130, lite: 2, fps: 30 },
               std:  { name: "標準", pr: 1.25,  dr: 0.6,  post: true,  sh: 2, map: 2048, mir: 80,  lite: 0, fps: 30 },
               high: { name: "高",   pr: 1.5,   dr: 0.7,  post: true,  sh: 2, map: 2048, mir: 50,  lite: 0, fps: 30 },
-              max:  { name: "最高", pr: LQ.pr, dr: 1,    post: true,  sh: 1, map: 2048, mir: 38,  lite: 0, fps: 30 } };
+              max:  { name: "最高", pr: LQ.pr, dr: PAGE === "play" && LQ.pr >= 1.5 && !/[?&]maxdr=0/.test(location.search) ? 0.75 : 1, one: true, post: true,  sh: 1, map: 2048, mir: 38,  lite: 0, fps: 30 } };
   const K = "okaden.gfx", ORD = ["low", "std", "high", "max"], fns = [];
   const q = (() => { try { return new URLSearchParams(location.search).get("gfx"); } catch(e){ return null; } })();
   let id = "max"; try { const v = q || localStorage.getItem(K); if(T[v]) id = v;
@@ -11873,10 +11873,14 @@ const GFX = (() => {
   const KS = "okaden.gfxscale"; let man = 0; try { const v = parseFloat(new URLSearchParams(location.search).get("gfxscale") || localStorage.getItem(KS)); if(v >= 0.4 && v <= 1) man = v; } catch(e){}
   function setScale(v){ man = v >= 0.4 && v <= 1 ? v : 0; k = 1; buf.length = 0; prev = null; try { if(man) localStorage.setItem(KS, String(man)); else localStorage.removeItem(KS); } catch(e){} for(const f of fns) try { f(T[id], id); } catch(e){ console.warn("gfx", e); } }
   // 自動の細かさ: 街を描く画像の倍率。1 コマの時間（中央値）が目標より長い間だけ下げ、余裕ができたら戻す。下げても速くならない（CPU の方が遅い）時は、下げた分を元に戻してしばらく触らない
-  let k = 1, buf = [], last = 0, hold = 0, prev = null;
+  let k = 1, buf = [], last = 0, hold = 0, prev = null, tries = 0;
   const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
   function frame(now, playing){
     const dt = now - last; last = now; const P = T[id]; if(man || P.dr >= 1 || !P.post || !playing || document.hidden || dt > 400){ if((man || P.dr >= 1) && k !== 1) k = 1; buf.length = 0; return; }
+    /* v364: 「最高」でも、1 秒 30 コマにはっきり届かない間だけ、街を描く画像を縦横 75% にする（文字・計器・運転台は画面の細かさのまま。鮮明化で、見た目の差はほとんど無い）。
+       画面の書き換えは 60 分の 1 秒ごとで、少しずつ下げても時間が変わらず「効かない」と間違えるので、1 回で下げ、平均の時間で効いたかを見る。効かなければ元に戻し、間を空けて（1 分、2 分…）試す。元の細かさが 1 倍に近い画面（1.2 倍を下回る）では下げない */
+    if(P.one){ buf.push(dt); if(buf.length < 90) return; let m = 0; for(const x of buf) m += x; m /= buf.length; buf.length = 0; if(prev){ const p = prev; prev = null; if(m > p.m * 0.95){ k = 1; tries = Math.min(5, tries + 1); hold = now + 60000 * tries; return; } tries = 0; }
+      if(now < hold) return; const lo = Math.max(P.dr, 1.2 / pr()); if(k === 1 && m > 41 && lo < 0.95){ prev = { k: 1, m }; k = lo; hold = now + 1500; } else if(k < 1 && m < 19){ k = 1; hold = now + 20000; } return; }
     buf.push(dt); if(buf.length < 45) return; const m = med(buf); buf.length = 0; const goal = 1000 / P.fps;
     if(prev){ const p = prev; prev = null; if(m > p.m * 0.95){ k = p.k; hold = now + 45000; return; } }   // 効かなかった
     if(now < hold) return;
