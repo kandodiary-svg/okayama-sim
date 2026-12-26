@@ -11512,7 +11512,7 @@ const GeoMem = (() => {
   // geo: BufferGeometry, names: 捨てる属性の名前, regen(): {名前: 同じ値の配列}
   function release(geo, names, regen){
     if(!geo.boundingSphere) geo.computeBoundingSphere();
-    const e = { geo, names, regen }; live.add(e);
+    const e = { geo, names, regen }; live.add(e); geo.okaRegen = true;   // v364: 後で元の並びで作り直すことがあるので、三角形を並べ替えない（TriCull）
     geo.addEventListener("dispose", () => live.delete(e));
     if(KEEPGEO) return;   // 試験用: ?keepgeo=1 で写しを捨てない（raycast で形を調べる時）
     for(const n of names){ const a = geo.attributes[n]; if(a) a.onUpload(drop); }
@@ -11520,7 +11520,7 @@ const GeoMem = (() => {
   function restore(){
     let n = 0;
     for(const e of live){ let arrs = null;
-      for(const k of e.names){ const a = e.geo.attributes[k]; if(a && !a.array){ arrs = arrs || e.regen(); a.array = arrs[k]; n++; } }
+      for(const k of e.names){ const a = e.geo.attributes[k]; if(a && !a.array){ arrs = arrs || e.regen(); a.array = arrs[k]; a.needsUpdate = true; n++; } }
       if(arrs && typeof RailEnv !== "undefined") RailEnv.redo(e.geo); }   // v293: 作り直した形は元の形なので、線路の上の物をもう一度直す
     if(n && typeof RailEnv !== "undefined" && RailEnv.ready) RailEnv.tick(true);
     console.log("GeoMem restored", n);
@@ -11955,7 +11955,7 @@ const TriCull = (() => {
   const q = [], KIT = /^(stakit|stakitTrack|gatekit|jrstn|stRelief)$/;
   function boot(big){ if(!ON) return 0; const t0 = performance.now(), L = [], use = new Map(); let c = 0; scene.traverse(o => { if(!o.isMesh || !o.geometry || !o.geometry.attributes) return; const g = o.geometry; for(const k in g.attributes){ const a = g.attributes[k], u = use.get(a); if(u === undefined) use.set(a, g); else if(u !== g) use.set(a, null); } if(ok(o)) L.push(o); });
     const S = new Set(big); for(const m of L){ if(m.okaR) continue; const g = m.geometry; let one = true, all = true; for(const k in g.attributes){ if(use.get(g.attributes[k]) === null) one = false; if(!has(g.attributes[k])) all = false; }
-      const s = one && all && !m.material.transparent && (S.has(m) || KIT.test(m.name)) && !(typeof StaKit !== "undefined" && StaKit.skyPending && m.name.startsWith("stakit")); if(s && S.has(m)) m.okaFog = m.okaFog || m.material.fog === true; if(!s){ q.push(m); continue; } try { if(make(m, true)) c++; } catch(e){ console.warn("tricull", e); } }
+      const s = one && all && !g.okaRegen && !m.material.transparent && (S.has(m) || KIT.test(m.name)) && !(typeof StaKit !== "undefined" && StaKit.skyPending && m.name.startsWith("stakit")); if(s && S.has(m) && !g.index && !/^(outer_|farTerrain|ground|water)/.test(m.name)) m.okaFog = m.okaFog || m.material.fog === true; if(!s){ q.push(m); continue; } try { if(make(m, true)) c++; } catch(e){ console.warn("tricull", e); } }
     st.ms = Math.round(performance.now() - t0); return c; }
   /* 後から来た町並みの形は、今の並びのまま、1 コマに 2 ミリ秒までで分ける */
   const see = (o) => { if(!ON) return; if(o.okaR){ if(!o.okaR.bad || (o.okaRn = (o.okaRn || 0) + 1) > 6) return; o.okaR = undefined; } if(ok(o)) q.push(o); };
@@ -25504,7 +25504,7 @@ const Traffic = (()=>{
       VehMove.matrix(v.x,v.y,v.z,v.pitch,v.yaw,moto?VehMove.lean(c,v):0,_m); m.setMatrixAt(i,_m); m.setColorAt(i,c.color); if(m.userData.decal) m.userData.decal.setMatrixAt(i,_m);
       if(near) VehMove.attr(m.geometry.attributes.aMv.array,i,v,moto); if(d2<150*150) VehMove.shadow(_m,c.type.w,c.type.l,0,c);
       m.geometry.attributes.aBrake.array[i]=c.brake?1:0; }
-    for(const T of TYPES) for(const lod of [0,1]){ const key=T.name+lod, m=meshes[key]; if(!lod && InstCut.on){ const r=SHADOW_SPAN*0.75+90, L=[[m.instanceMatrix,16],[m.geometry.attributes.aBrake,1]]; if(m.instanceColor) L.push([m.instanceColor,3]); cnt[key]=InstCut.part(m,cnt[key],L,r*r,6); }   // v364: 影の範囲の車を前に寄せ、影はその分だけ描く
+    for(const T of TYPES) for(const lod of [0,1]){ const key=T.name+lod, m=meshes[key]; if(!lod && InstCut.on){ const r=SHADOW_SPAN>340?SHADOW_SPAN*0.75+600:SHADOW_SPAN*0.75+90, L=[[m.instanceMatrix,16],[m.geometry.attributes.aBrake,1]]; if(m.instanceColor) L.push([m.instanceColor,3]); cnt[key]=InstCut.part(m,cnt[key],L,r*r,6); }   // v364: 影の範囲の車を前に寄せ、影はその分だけ描く
       m.count=cnt[key]; m.instanceMatrix.needsUpdate=true; if(m.instanceColor) m.instanceColor.needsUpdate=true; m.geometry.attributes.aBrake.needsUpdate=true; if(lod && m.count){ const a=m.geometry.attributes.aMv; a.updateRange.count=m.count*4; a.needsUpdate=true; } const d=m.userData.decal; if(d){ d.count=cnt[key]; d.instanceMatrix.needsUpdate=true; } }
   }
   /* v41.8: 利用者のクラクション。前方（左右 4.5m＋距離×0.12 の扇形・55m 以内）で、同じ向きに止まっている・遅い車が聞く。
@@ -33760,6 +33760,7 @@ const HumanKit = (() => {
     const hq = !!opts.hq, shadow = opts.shadow !== false;
     const sets = new Map();   // key ci*2+lod -> { mesh, n, iA, iB, iT, cap }
     const pa = new Float32Array(7), _v = new THREE.Vector3(), _w = new THREE.Vector3();
+    const shR2 = () => SHADOW_SPAN <= 100 ? 10404 : 14400;   // 人の影を描く遠さ: 徒歩は影の範囲の端（102m）まで。範囲が広い時は 120m まで（その先は影の絵で 1〜2 画素）
     let umb = null, umbN = 0, umbNear = false;
     function get(ci, lod){
       const key = ci * 2 + lod; let s = sets.get(key); if(s) return s;
@@ -33814,15 +33815,15 @@ const HumanKit = (() => {
           bonePoint(ch, pa[0] + Math.floor(fa), hb, r0[0] * 0.35 + r1[0] * 0.65, r0[1] * 0.35 + r1[1] * 0.65, r0[2] * 0.35 + r1[2] * 0.65, _v);
           _v.applyMatrix4(mat); _w.setFromMatrixScale(mat);
           _m.extractRotation(mat); _m.scale(_w); _m.setPosition(_v.x, _v.y - 0.12 * _w.y, _v.z);
-          const u = umbrellaMesh(); u.setMatrixAt(umbN, _m); _c.set(umbrella); u.setColorAt(umbN, _c); umbN++; if(dx * dx + dz * dz < 3600) umbNear = true;
+          const u = umbrellaMesh(); u.setMatrixAt(umbN, _m); _c.set(umbrella); u.setColorAt(umbN, _c); umbN++; if(dx * dx + dz * dz < shR2()) umbNear = true;
         }
       },
       end(){
         /* v364: 人は種類ごとに 1 つの命令で描くが、画面の外・影の範囲の外にしか居ない種類まで毎コマ描いて、全員分の置き場所を GPU へ送っていた。
            居る所を囲む球を付けて、入らない種類は描かない・送らない */
-        for(const s of sets.values()){ const m = s.mesh; if(s.n && InstCut.on) s.n = InstCut.part(m, s.n, [[m.instanceMatrix, 16], [s.iA, 4], [s.iB, 4], [s.iT, 4]], 3600, 1.2); const n = s.n; m.count = n; m.visible = n > 0;
+        for(const s of sets.values()){ const m = s.mesh; if(s.n && InstCut.on) s.n = InstCut.part(m, s.n, [[m.instanceMatrix, 16], [s.iA, 4], [s.iB, 4], [s.iT, 4]], shR2(), 1.2); const n = s.n; m.count = n; m.visible = n > 0;
           if(n){ const a = m.instanceMatrix.array; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 12; i < n * 16; i += 16){ const x = a[i], y = a[i + 1], z = a[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; if(z < z0) z0 = z; if(z > z1) z1 = z; }
-            if(shadow && m.okaShN !== undefined) m.castShadow = m.okaShN > 0; else if(shadow){ let near = 1e9; for(let i = 12; i < n * 16; i += 16){ const x = a[i] - camera.position.x, z = a[i + 2] - camera.position.z, d = x * x + z * z; if(d < near) near = d; } m.castShadow = near < 3600; }   // 60m より遠い人の影は、影の絵では 2〜3 画素にしかならない
+            if(shadow && m.okaShN !== undefined) m.castShadow = m.okaShN > 0; else if(shadow){ let near = 1e9; for(let i = 12; i < n * 16; i += 16){ const x = a[i] - camera.position.x, z = a[i + 2] - camera.position.z, d = x * x + z * z; if(d < near) near = d; } m.castShadow = near < shR2(); }
             if(!m.okaBound) m.okaBound = new THREE.Sphere(); m.okaBound.center.set((x0 + x1) / 2, (y0 + y1) / 2 + 0.9, (z0 + z1) / 2); m.okaBound.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 3; m.frustumCulled = m.okaBound.radius < 1e6;
             m.instanceMatrix.updateRange.count = n * 16; s.iA.updateRange.count = s.iB.updateRange.count = s.iT.updateRange.count = n * 4; m.instanceMatrix.needsUpdate = true; s.iA.needsUpdate = true; s.iB.needsUpdate = true; s.iT.needsUpdate = true; } }
         if(umb){ umb.count = umbN; umb.visible = umbN > 0; umb.castShadow = umbNear; if(umbN){ umb.instanceMatrix.needsUpdate = true; umb.instanceColor.needsUpdate = true; } }
