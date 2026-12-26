@@ -1,0 +1,23 @@
+68.6 [log] play launch 5201 ms
+69.0 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+69.0 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+69.0 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+69.0 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+69.0 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+69.8 [warn] THREE.BufferGeometry.toNonIndexed(): BufferGeometry is already non-indexed.
+72.4 [log] JW ready 16 patterns 291 spots
+120.0 ready
+129.0 - 1 
+141.1 - ["night",false] 
+214.9 night_out [false,"night",false] {"calls":3360,"tris":9322429}
+266.3 night_top [false,"night",false] {"calls":3463,"tris":8781298}
+309.5 night_mid [false,2.2252] {"calls":3451,"tris":9337187}
+345.9 night_in {"deep":false,"ready":true} {"calls":204,"tris":1201622}
+378.9 night_up {"deep":true,"ready":true} {"calls":1900,"tris":5853122}
+390.5 - ["noon",true] 
+426.9 rain_out [false,"noon",true] {"calls":2050,"tris":5172885}
+464.7 rain_mid [false,2.2252] {"calls":2464,"tris":6510177}
+476.7 rain_in {"deep":false,"ready":true} {"calls":1730,"tris":5854776}
+485.0 - ["noon",false] 
+524.6 snow_out [true,"noon",false] {"calls":2875,"tris":9318556}
+564.1 snow_in {"deep":false,"ready":true} {"calls":2519,"tris":7755962}
