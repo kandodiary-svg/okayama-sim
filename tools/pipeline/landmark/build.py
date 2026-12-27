@@ -27,6 +27,37 @@ for s in S:
         else: Q = np.einsum('wk,tkc->twc', BW, T[k]); ok = f.all(1) | ins(M[k, 0], M[k, 2]) & (f.mean(1) > .6) | (ins(Q[:, :, 0], Q[:, :, 2]).mean(1) > .38)   # 大きな屋根の三角形は、頂点が外でも中がほとんど範囲に入る
         ti = k[ok]
         if len(ti): low.append(T[ti][:, :, 1].min()); kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, ti))
+    # 屋根は、下の壁に合わせる: 壁が残る棟の屋根は残し、壁が消える棟の屋根は全部消す（範囲の端で、となりの棟の屋根だけが欠けて、くずれて見えていた）
+    WL = []; RF = []; chg = [0, 0]
+    for c, k, T in tris(x0, z0, x1, z1):
+        kk = kill.get((c['file'], c['pos'], c['count'] // 3), set())
+        if c['mat'].startswith('facade_'):
+            cid = comps(T)
+            for i in range(cid.max() + 1):
+                m = cid == i; q = T[m]; sg = {}
+                for u in q:
+                    for i0, j0 in ((0, 1), (1, 2), (0, 2)):
+                        if np.hypot(u[i0][0] - u[j0][0], u[i0][2] - u[j0][2]) > .05: sg[tuple(sorted((tuple(np.round(u[i0][[0, 2]] * 10).astype(int)), tuple(np.round(u[j0][[0, 2]] * 10).astype(int)))))] = 1
+                WL.append((q.reshape(-1, 3).min(0), q.reshape(-1, 3).max(0), np.array(list(sg), float).reshape(-1, 4) / 10, sum(int(e) in kk for e in k[m]) > m.sum() / 2))
+        elif c['mat'] in ('ortho', 'roof') or c['mat'].startswith('ortho'): RF.append((c, k, T))
+    for c, k, T in RF:
+        key = (c['file'], c['pos'], c['count'] // 3); M = T.mean(1); best = np.full(len(k), 1e9); fate = np.full(len(k), -1)
+        for lo, hi, sg, g in WL:
+            m = np.nonzero((M[:, 0] > lo[0]) & (M[:, 0] < hi[0]) & (M[:, 2] > lo[2]) & (M[:, 2] < hi[2]) & (abs(M[:, 1] - hi[1]) < 2.6))[0]
+            if not len(m) or not len(sg): continue
+            X, Z = M[m, 0][:, None], M[m, 2][:, None]; x_0, z_0, x_1, z_1 = sg.T
+            with np.errstate(divide='ignore', invalid='ignore'): h = ((z_0 > Z) != (z_1 > Z)) & (X < (x_1 - x_0) * (Z - z_0) / np.where(z_1 == z_0, 1e-9, z_1 - z_0) + x_0)
+            n = m[h.sum(1) % 2 == 1]; d = np.round(abs(M[n, 1] - hi[1]), 1) + (hi[0] - lo[0]) * (hi[2] - lo[2]) * 1e-6; b = d < best[n]; best[n[b]] = d[b]; fate[n[b]] = int(g)
+        nb = np.zeros(len(k), bool)       # 新しい建物の足元に掛かる古い屋根は、残さない（突き抜けて見える）
+        for q in s.get('bk') or []:
+            aa = math.radians(s.get('yaw', 0)); cc, nn = math.cos(aa), math.sin(aa); nb |= inpoly(grow([[s['x'] + u * cc + v * nn, s['z'] - u * nn + v * cc] for u, v in q[0]], .5), M[:, 0], M[:, 2])
+        kk = kill.setdefault(key, set())
+        for e, w in zip(k, np.where(nb & (fate == 0), -1, fate)):
+            e = int(e)
+            if w == 1 and e not in kk: kk.add(e); chg[0] += 1
+            elif w == 0 and e in kk: kk.discard(e); chg[1] += 1
+        if not kk: del kill[key]
+    if any(chg): print('屋根を壁に合わせた', s['id'], '消す +%d 残す +%d' % tuple(chg))
     OLD.append((s, P, float(min(low)) if low else 0))
     y = s.get('y', float(min(low)) if low else 0); r = s.get('rad') or float(np.hypot(A[:, 0] - s['x'], A[:, 1] - s['z']).max())
     out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), no=s.get('no'), lv=s.get('lv'), cap=s.get('cap'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
