@@ -373,8 +373,9 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
   }
   const FD = `#version 300 es
 precision highp float;precision highp int;precision highp usampler2D;uniform usampler2D e;uniform ivec2 g;out vec4 o;
-void main(){float s=0.,t=0.;for(int y=0;y<g.y;y++)for(int x=0;x<g.x;x++){float v=float(texelFetch(e,ivec2(x,y),0).r)/256.;s+=v;t=max(t,v);}s/=float(g.x*g.y);if(s<=${(65025 / 10 ** 3.8).toFixed(6)}&&t<=${(65025 / 10 ** 2.8).toFixed(6)})discard;o=vec4(1.);}`;
-  function judge(j){ if(!gl.getQueryParameter(j.qy, gl.QUERY_RESULT)) swap(j, j.d); else { gl.deleteTexture(j.d); j.t.okaNoPack = true; st.skip++; } }
+void main(){float s=0.,t=0.;for(int y=0;y<g.y;y++)for(int x=0;x<g.x;x++){float v=float(texelFetch(e,ivec2(x,y),0).r)/256.;s+=v;t=max(t,v);}s/=float(g.x*g.y);if(s<=${(65025 / 10 ** 3.8).toFixed(6)}&&t<=${(65025 / 10 ** 2.8).toFixed(6)})o=vec4(1.);else discard;}`;
+  /* 合っていた時だけ 1 点を描く。描く命令がうまく動かない機械では 0 になり、元の絵のまま使う */
+  function judge(j){ if(gl.getQueryParameter(j.qy, gl.QUERY_RESULT)) swap(j, j.d); else { gl.deleteTexture(j.d); j.t.okaNoPack = true; st.skip++; } }
   /* 1 枚を 1 コマ分進める。left = このコマで、まだ描いてよい塊の数。返り値は、描いた塊の数（終わった時は -1） */
   function step(j, left){
     if(j.wait === -2){ compare(j); return 0; }
@@ -755,7 +756,7 @@ const TriCull = (() => {
   const see = (o) => { if(!ON) return; if(o.okaR){ if(!o.okaR.bad || (o.okaRn = (o.okaRn || 0) + 1) > 6) return; o.okaR = undefined; } if(ok(o)) q.push(o); };
   let cur = null;   // v405: 大きな形は 1 つで 0.4 秒かかっていたので、途中で次のコマへ回す
   function tick(){ if(!q.length && !cur) return; const e = performance.now() + 2;
-    if(cur){ const { m, R, v } = cur; if(!m.parent || !ok(m)) cur = null; else if(m.geometry !== R.g || R.g.index !== R.I || R.g.attributes.position !== R.P || ver(R.g) !== v){ cur = null; q.unshift(m); } else { const b = boxes(R, e); if(b === 0) return; cur = null; if(b){ m.okaR = R; st.n++; st.tris += R.n; } } }
+    if(cur){ const { m, R, v } = cur; if(!m.parent || !ok(m)) cur = null; else if(m.geometry !== R.g || R.g.index !== R.I || R.g.attributes.position !== R.P || ver(R.g) !== v){ cur = null; if((m.okaTc = (m.okaTc || 0) + 1) < 8) q.unshift(m); } else { const b = boxes(R, e); if(b === 0) return; cur = null; if(b){ m.okaR = R; st.n++; st.tris += R.n; } } }
     while(q.length && !cur && performance.now() < e){ const m = q.pop(); if(m.parent && ok(m)) try { make(m, false, e); } catch(x){ console.warn("tricull", x); } } }
   return { boot, see, tick, st, get on(){ return ON; } };
 })();
@@ -3178,7 +3179,7 @@ const Trees = (() => {
     if(bare) branches(P, r, ry, cBase, blobs, push);
     // 内側の暗い芯（樹冠の塊ごと。小さめ）
     else for(const B of blobs){ const sc = 0.5;
-      for(const tr of ICO) for(const v of tr){ const p = [B.c[0] + v[0] * B.s[0] * sc, Math.max(cBase + 0.2, B.c[1] + v[1] * B.s[1] * sc), B.c[2] + v[2] * B.s[2] * sc]; push(p, radN(p), 0.01, 0.99, 0.8); } }
+      for(const tr of ICO) for(const v of tr){ const p = [B.c[0] + v[0] * B.s[0] * sc, Math.max(cBase + 0.2, B.c[1] + v[1] * B.s[1] * (v[1] > 0 ? 0.3 : sc)), B.c[2] + v[2] * B.s[2] * sc]; push(p, radN(p), 0.01, 0.99, 0.8); } }
     // 葉の房の板
     if(!bare) for(let i = 0; i < P.n; i++){
       const B = blobs[Math.floor(r() * blobs.length)];
