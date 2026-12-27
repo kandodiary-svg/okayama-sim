@@ -111,3 +111,6 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - rn/crackfill.py（crack.c）: 車線の幅の中の幅 50cm までの細いすき間（下の地面が低く、黒い筋に見える所）を、すき間の形の四角でふさぐ（roadfix.json の kq）。車線・路面を直した後は、kq を消してから書き出し、作り直す
    - rn/bridgelow.py: 橋の床版の下敷きが路面の上に出ない高さ（bridges.json の u）。rn/bridgeopen.py: 車線が縁石を突き抜ける所の縁石をやめる（ol / or）
    - rn/scramble2.py: スクランブル交差点の縞（斜めの 2 本を 1 つの形にし、縞を 1 つの向きにそろえる。歩道の上には描かない）。rn/offwalk.py: 歩道に乗った白線を消す
+
+- `rn/deckside.py LIFT.json SHOWN.npz fix`: lift.json の床版（車線に沿って敷いた板）の側面と端が、路面の中に薄茶色の線や板として見えていた。となりの路面と高さが合う所は描かず（s=1）、少し低い所は舗装の坂でつなぎ（s=2+cm）、下に同じ高さの路面がある区間は板ごと描かない（x）。床版か路面の高さを変えたら、もう一度走らせる
+- `rn/wallaudit.py ND SHOWN.npz`: 車線の中に見える縦の面（縁の壁、床版、橋）を数える。縁の壁は、両側が同じ高さの車道なら舗装の色にする（app.js の EdgeWall）

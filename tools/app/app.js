@@ -10946,14 +10946,18 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
       // v109: g（点ごとの下面の高さ）があれば下面をそこまで下げる（下に道の無い浮いた車線は地面まで。宙に浮いた箱に見えない）
       const GB = D.g ? D.g.map((g, i) => D.z ? Math.min(a[i * 3 + 1] - TH, g) : a[i * 3 + 1] - 0.6) : null;   // deck_add の床版（z 無し）は薄い板（0.6m）。地面まで下ろすと段々の箱に見えた
       const CV = []; for(let i = 0; i < n; i++) CV.push(BridgeKit.B.length && BridgeKit.covers(a[i * 3], a[i * 3 + 2], a[i * 3 + 1], 1.0));   // v117: 橋の床版と重なる区間は作らない（R53 の陸橋で 0.5m 下の板が橋の路面からまだらに透けた）
-      for(let i = 0; i + 1 < n; i++){ if(CV[i] && CV[i + 1]) continue; const l0 = L[i], r0 = R[i], l1 = L[i + 1], r1 = R[i + 1], d = GB ? (v => [v[0], GB[v === l0 || v === r0 ? i : i + 1], v[2]]) : (v => [v[0], v[1] - TH, v[2]]);
+      // v409: s・x（tools/pipeline/roadnet/rn/deckside.py）: となりが同じ高さの車道の側面は描かず、少し低い車道へは舗装の坂でつなぐ（路面の中に薄茶色の板の縁が見えていた）
+      const ramp = (v0, v1, c) => { const h = (c - 2) / 100, w = Math.min(0.6, Math.max(0.15, h * 2)); let ex = v1[0] - v0[0], ez = v1[2] - v0[2]; const el = Math.hypot(ex, ez); if(el < 0.01) return; ex *= w / el; ez *= w / el;
+        const o0 = [v0[0] + ez, v0[1] - h - 0.03, v0[2] - ex], o1 = [v1[0] + ez, v1[1] - h - 0.03, v1[2] - ex]; q4(TP, v0, o0, o1, v1); for(const v of [v0, o0, o1, v0, o1, v1]) TU.push(v[0] / sc, v[2] / sc); };
+      for(let i = 0; i + 1 < n; i++){ if(CV[i] && CV[i + 1] || D.x && D.x[i]) continue; const l0 = L[i], r0 = R[i], l1 = L[i + 1], r1 = R[i + 1], d = GB ? (v => [v[0], GB[v === l0 || v === r0 ? i : i + 1], v[2]]) : (v => [v[0], v[1] - TH, v[2]]);
         q4(TP, l0, r0, r1, l1); for(const v of [l0, r0, r1, l0, r1, l1]) TU.push(v[0] / sc, v[2] / sc);
-        q4(BP, d(l0), d(l1), d(r1), d(r0), BC); q4(BP, d(l0), l0, l1, d(l1), BC); q4(BP, d(r0), d(r1), r1, r0, BC);
+        q4(BP, d(l0), d(l1), d(r1), d(r0), BC); const sl = D.s ? D.s[i * 2] : 0, sr = D.s ? D.s[i * 2 + 1] : 0;
+        if(sl === 0) q4(BP, d(l0), l0, l1, d(l1), BC); else if(sl > 1) ramp(l1, l0, sl); if(sr === 0) q4(BP, d(r0), d(r1), r1, r0, BC); else if(sr > 1) ramp(r0, r1, sr);
         // v109: 外側の縁の高欄（rl / rr。zone_rebuild.py）
         const up = v => [v[0], v[1] + 0.9, v[2]];
         if(D.rl && D.rl[i] && D.rl[i + 1]) q4(BP, l0, l1, up(l1), up(l0), BC);
         if(D.rr && D.rr[i] && D.rr[i + 1]) q4(BP, r0, up(r0), up(r1), r1, BC); }
-      for(const [v0, v1, k] of [[L[0], R[0], 0], [L[n - 1], R[n - 1], n - 1]]){ const b0 = GB ? GB[k] : v0[1] - TH, b1 = GB ? GB[k] : v1[1] - TH; q4(BP, [v0[0], b0, v0[2]], [v1[0], b1, v1[2]], v1, v0, BC); } }
+      for(const [v0, v1, k] of [[L[0], R[0], 0], [L[n - 1], R[n - 1], n - 1]]){ const se = D.s ? D.s[(n - 1) * 2 + (k ? 1 : 0)] : 0; if(se){ if(se > 1) ramp(k ? v1 : v0, k ? v0 : v1, se); continue; } const b0 = GB ? GB[k] : v0[1] - TH, b1 = GB ? GB[k] : v1[1] - TH; q4(BP, [v0[0], b0, v0[2]], [v1[0], b1, v1[2]], v1, v0, BC); } }
     if(!TP.length) return;
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(TP, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(TU, 2));
     g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(TP.length).fill(0.97), 3)); g.computeVertexNormals();
@@ -11254,7 +11258,9 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
         if(ne >= 2){ this.ndeck++; if(this.dbg) this.dL.push([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2, 1]); return [A, B, Math.max(ba, A[1] - Soffit.D), Math.max(bb, B[1] - Soffit.D)]; } }   // 高架下 v119n: 壁の足元が下の段の車線の上なら立てない（切り通しの道の上へはみ出した地上の路面の縁から、車線をふさぐ壁が立っていた）
       return [A, B, ba, bb]; };
     const wall = (A, B, ba, bb, i) => { P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], bb, B[2], A[0], A[1] - 0.01, A[2], B[0], bb, B[2], A[0], ba, A[2]);
-      for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; C.push(0.66 * v, 0.65 * v, 0.62 * v); } };
+      // v409: 両側が同じ高さ（0.6m 以内）の車道の縁（路面の中の数cm〜十数cm の段）は、コンクリートでなく舗装の色にする（車線の中に薄茶色の線が見えていた）
+      const dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz) || 1, ox = -dz / L * 0.5, oz = dx / L * 0.5, mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2, my = (A[1] + B[1]) / 2, r = Car.G && this.onLane(mx + ox, mz + oz, my) && this.onLane(mx - ox, mz - oz, my); if(r) this.nin = (this.nin || 0) + 1;
+      for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; if(r) C.push(0.34 * v, 0.35 * v, 0.365 * v); else C.push(0.66 * v, 0.65 * v, 0.62 * v); } };
     const straight = this.nostr ? null : this.straighten(c, q, E, W, K, rmesh, filled, elig, wall);
     yield; let ny = 0; for(const [i, j, m, st] of E.values()){ if(++ny % 512 === 0) yield; if(m !== 1 || st || filled.has(i * 1048576 + j) || straight && straight.has(i * 1048576 + j)) continue;
       const r = elig(i, j); if(!r) continue; wall(r[0], r[1], r[2], r[3], i); }
