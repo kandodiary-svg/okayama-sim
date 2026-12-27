@@ -22,8 +22,9 @@ def new(k):
     if k not in NB: NB[k]=rs(EB[k]["p"],.1)[0]
     return NB[k]
 st=[0,0.,0.,0]; BIG=[]
-def move(X):
-    X=np.array(X,float)
+def move(X,E0=None,E1=None):
+    global ENDS
+    X=np.array(X,float); ENDS=(np.zeros(3),np.zeros(3))
     if len(X)<2: return X
     F,tg=rs(X,.5); near=[]; hit=defaultdict(set)
     for f,(x,y,z) in enumerate(F):
@@ -43,6 +44,9 @@ def move(X):
         N=np.vstack([new(q) for q in T]); p0=P[c[b],:3]; n=N[np.hypot(N[:,0]-p0[0],N[:,2]-p0[2]).argmin()]; v=n-p0
         if np.hypot(v[0],v[2])>4: continue
         w=np.clip((2-d[b])/1.7,0,1); S[f]=v*w; W[f]=1
+    ENDS=(S[0].copy(),S[-1].copy()); s_=np.r_[0,np.cumsum(np.hypot(*np.diff(F[:,[0,2]],axis=0).T))]
+    for Q,x,j in((E0,s_,0),(E1,s_[-1]-s_,-1)):                   # v416: となりの部品と端を合わせる。ずれの 3 倍（4m 以上）の長さでなじませる
+        if Q is not None and np.abs(Q-S[j]).max()>.02: df=Q-S[j]; r=max(4,3*float(np.hypot(df[0],df[2]))); S=S+df*np.clip(1-x/r,0,1)[:,None]
     global U0,U1; U0=U1=np.array([0.,1e9])
     if not (np.abs(S).max(1)>.02).any(): return X
     s=np.r_[0,np.cumsum(np.hypot(*np.diff(F[:,[0,2]],axis=0).T))]; k=np.hanning(9); k/=k.sum()
@@ -79,8 +83,21 @@ def wr(v):
     while v>127: W.append(v%128|128); v//=128
     W.append(v)
 M={}; g9=[0,0.]
+# v416: 前の版で端がぴったり合っていた部品どうしは、いちばん小さい動きにそろえる（別々に寄せると、つなぎ目が 4m まで開いた）
+E_=[]
+for X in O: move(X); E_.append(ENDS)
+st[:]=[0,0.,0.,0]; BIG.clear(); JN=defaultdict(list)
 for k,X in enumerate(O):
-    Y_=move(X); M[k]=(U0,U1); J_=np.round(Y_*100).astype(int)[:,[0,2,1]]; wr(len(J_))
+    if len(X):
+        for j in(0,1): JN[tuple(np.round(X[-j]*10).astype(int))].append((k,j))
+FX={}; nj=0
+def nb(c): return [q for a in(-1,0,1) for b_ in(-1,0,1) for d in(-1,0,1) for q in JN.get((c[0]+a,c[1]+b_,c[2]+d),())]
+for c,v in JN.items():
+    for k,j in v:
+        w=[q for q in nb(c) if np.abs(O[q[0]][-q[1]]-O[k][-j]).max()<.05]; m=min((E_[a][b_] for a,b_ in w),key=lambda e:(round(float(np.hypot(e[0],e[2])),3),tuple(e))); FX[k,j]=m; nj+=np.abs(m-E_[k][j]).max()>.05
+print("となりに合わせた端",nj)
+for k,X in enumerate(O):
+    Y_=move(X,FX.get((k,0)),FX.get((k,1))); M[k]=(U0,U1); J_=np.round(Y_*100).astype(int)[:,[0,2,1]]; wr(len(J_))
     for d in np.diff(J_,axis=0,prepend=0).ravel(): wr(d)
     q=tt["net"]["sig"][k]
     if q: n=round(sgarc(X,Y_,q[2],q[0]),1); g9[0]+=abs(n-q[2])>.05; g9[1]=max(g9[1],abs(n-q[2])); q[2]=n
