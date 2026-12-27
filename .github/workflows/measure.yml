@@ -11,12 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: walk-new, u: 'play.html?m=walk&mute=1' }
-          - { n: walk-old, u: 'play.html?m=walk&mute=1&early=0' }
-          - { n: walk-new2, u: 'play.html?m=walk&mute=1' }
-          - { n: walk-old2, u: 'play.html?m=walk&mute=1&early=0' }
           - { n: walk-new-hash, u: 'play.html?m=walk&mute=1&cvfree=0&lazylog=1', h: '1' }
+          - { n: walk-new2-hash, u: 'play.html?m=walk&mute=1&cvfree=0&lazylog=1', h: '1' }
           - { n: walk-old-hash, u: 'play.html?m=walk&mute=1&cvfree=0&lazylog=1&lazytex=0', h: '1' }
+          - { n: walk-old2-hash, u: 'play.html?m=walk&mute=1&cvfree=0&lazylog=1&lazytex=0', h: '1' }
     env: { NAME: '${{ matrix.n }}', URL_: '${{ matrix.u }}', HASH: '${{ matrix.h }}' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
