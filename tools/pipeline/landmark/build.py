@@ -15,6 +15,7 @@ for s in S:
     ins = lambda x, z: np.any([inpoly(g, x, z) for g in G], 0)
     for c in SC['chunks']:
         if c['layer'] != 'bldg' or c['file'].split('@')[0] not in ('bldg_plain', 'bldg_proc', 'bldg_tex', 'bldghi'): continue
+        if c['mat'] in (s.get('keep') or []): continue      # keep: 残す材質（城の石垣など）
         o = c['origin']; h = 32768 * c['scale']
         if o[0] - h > x1 or o[0] + h < x0 or o[2] - h > z1 or o[2] + h < z0: continue
         T = pos(c).reshape(-1, 3, 3); M = T.mean(1); k = np.nonzero((M[:, 0] > x0) & (M[:, 0] < x1) & (M[:, 2] > z0) & (M[:, 2] < z1))[0]

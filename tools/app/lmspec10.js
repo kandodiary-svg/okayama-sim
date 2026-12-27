@@ -1,5 +1,6 @@
 /* 特徴的な建物 10 回目: 曹源寺、就実高校、岡山後楽館、岡山東商業高校、岡山南高校、岡山一宮高校、明誠学院高校、光生病院、エディオン岡山本店、MEGAドン・キホーテ岡山下中野店
    平面と高さは街のデータと航空写真、見た目は学校や会社の公開ページの写真を見て合わせた（写していない）。見えなかった面は (推定) */
+const { iri, shoji, hafu, kara, mado } = LmKit.jp;
 const WL10 = K => { const H = K.H, t = (H.yaw || 0) * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); return (x, z) => { const p = x - H.x, q = z - H.z; return [p * c - q * s, p * s + q * c]; }; };   // 地図の x, z → 建物の座標
 const S10L = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /* ---- 曹源寺 ---- */
