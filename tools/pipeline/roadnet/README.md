@@ -80,3 +80,30 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
 - (1378,-548) の信号のずれ 101: 13800 の左折が先の 51m を埋めて、35517 の直進が青で進めなかった所
 - rn/fillgap.py: 動かした線の下で路面が欠けた所に帯を足す（roadfix）
 - この後: busall.sh → nav_road.py → gen_ground_clamp.cjs → 停留所（tools/pipeline/bus_gtfs/stopfit.js の順、stoproad.js・stopveg.js まで）→ 徒歩ナビの bs・sp・ln
+
+## v383 の後の仕上げ（final42.sh の後に、この順）
+1. rn/joinshort.py: 交差点の中の短い車線をまとめて 1 本の線にする（まとめた車線は `na:1` で残し、番号は変えない）。まとめた線の `k`（l・r・s）は、元の線から付け直す
+2. rn/dub.py → rn/wapply.py: きつい曲がりを、円弧と直線で引き直す（停止線を下げる量は stop.json へ）→ rn/stopmove.py・rn/zebstop.py: 描いた停止線を合わせる
+3. rn/lsm.py（ふらつきをならす）、rn/yfix.py（立体交差の下の路面を平らに・床版を薄く）、rn/opengap.py（途中で切れていた大通りをつなぐ）、rn/apart.py（重なって並ぶ車線を離す）
+4. rn/unsw.py → rn/wapply.py → rn/revsw.py: 曲がる前に反対側へふくらむ線を直す。rn/hairna.py: 曲がれない折り返しを、街の車だけ通さない
+5. rn/relines.py・rn/relines2.py: 車線を動かした所の白線を引き直す。rn/ext2.py: 街の端の手前で切れていた大通りを、道の絵の端まで延ばす（車線が 6 本増える）
+6. rn/fillgap.py → rn/rexp.py（見て待つ組 `x`・大型の `bs` を今の線から計算し直す）→ rn/tight.py → rn/marksnap.py（路面の下に隠れた白線・浮いた白線を、路面の上へ）
+7. rn/fix503.py・rn/recip.py（3 回）: 交差点の中で、行く線と帰る線が交わる所を離す
+8. **画面に出る形で合わせる。** 路面は読み込む時に持ち上げ・車線へ合わせ・橋・ならしが入るので、geo_road のままの高さで数えると間違う
+   - 試験台（tools/pipeline/bus_gtfs のハーネスと同じ、本体を画面なしで動かす物）で rn/dump.js（路面・白線）と rn/bk.js（橋の床版）を動かし、rn/shown.py で npz にする
+   - rn/edge.js → rn/splitroad.py（5 回）: なめらかな面から離れる大きな路面の三角形を割る。clear.json・bridges.json の番号も直す
+   - rn/settle.py: 車線の高さを、見える路面の段へ。rn/innerna.py: 高架の坂の中を通る側道の内側の車線を使わない形に。rn/br156.py: 途中で終わっていた下り坂の橋を地面まで
+   - rn/gapfill2.py・rn/gapmark.py: 路面の無い所へ帯を足す。rn/marklift.py・rn/marksnap2.py（2 回）: 白線を見える路面の上へ
+   - rn/lanelv.py: 走行格子の高さの表（lanecut.json の lo・up。app.js の Car.laneCut が読む）
+   - 数える道具: rn/nosurf.py（路面の無い所・高さのずれ）、rn/markshown.py（隠れた・浮いた白線）
+   - 最後に rn/rexp.py・rn/tight.py をもう一度
+   - rn/slit.py（slit.c）: 車線の下の、路面と路面の細いすき間（0.2〜15m）を 0.2m ごとに探して帯を足す
+9. rn/pinch.py（2 回）: 行きと帰りの線が、途中で 1.5m より近づく所を離す → rn/bldgconn.py DATA 元のDATA fix: 交差点の線を建物の外へ → rn/rexp.py（元の `x` も合わせる）
+   - rn/endback.py: 信号の無い角で待つ車が、通る車の線をふさぐ車線の終わりを手前へ → rn/uturnna.py: 交差点の中でぐるりと回って戻る線を、街の車だけ通さない
+   - rn/straight.py（前の版より曲がった直進の線を戻す）→ rn/bestshape.py（KIND=s と lr。路面・歩道・建物・対向の線・高さ・まっすぐさを全部くらべて、1 本ずつ形を選ぶ。線を動かした後は必ず通す）→ RF=1 rn/slit.py
+   - rn/zig.py（左右交互に小さく折れる交差点の線を、両端を保ってなめらかにする。最後に通す）
+   - rn/floatfix.py（BASE=帯を足す前の画面の形）: 車線より高く浮いた白線を車線の高さへ下ろし、浮いた帯を外す → rn/marksnap2.py。gapmark.py は浮いた白線の下にも帯を足してしまうので、先にこれを通す
+   - rn/dedup.py: 同じ場所に 2 回描かれた白線の三角形を 1 枚にする → rn/quadsnap.py（画面に出る形）: 白線の四角（三角形 2 枚）を 1 組として路面の高さへそろえる。marksnap2 は 1 枚ずつ動かすので、2 枚の高さが違って 2 本に見える所ができる。その後に必ず通す
+   - rn/cfix.py: 寄せの表 data/conform.bin を、今の車線の高さへ合わせる（車線を直した後は必ず。古いままだと、白線だけが昔の高さへ引っ張られる）→ rn/rawsnap.py: その升の白線を生の路面の高さへ置き直す → もう一度書き出して rn/quadsnap.py
+   - rn/latslit.py: 車線の幅の中で、両わきに車道があるのに空いている所へ帯を足す（slit.py は車線の中央だけを見る）→ 書き出し直して rn/dropstrip.py: 路面より上に出た帯を外す。rn/scramble.py: 県庁通りのスクランブル交差点の停止線と、縞（data/markadd.json）の高さ
+   - rn/vsnap.py: 白線の角に段がある所を、路面の高さへ角ごとにそろえる（三角形ごとに平らに動かすと、坂で線が階段のように見える）。白線の高さを直した後、最後に必ず通す
