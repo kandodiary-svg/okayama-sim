@@ -15791,6 +15791,14 @@ const GeoMem = (() => {
 /* v337: 使い終わった物の片付け（GC）を、こちらの決めた時に行う。街の読み込みでは 1GB ほどの使い終わったデータが出るが、ブラウザーは「まだ余裕がある」と判断して遊んでいる間も持ち続けることがあり、
    メモリの足りないパソコンではその分ディスクへの出し入れが起きていた。読み込みの画面が出ている間に 1 度だけ行う（Windows 版だけ。ブラウザ版には gc() が無いので、何もしない） */
 function tidy(later){ if(typeof gc !== "function") return 0; const t0 = performance.now(); try { if(later) gc({ type: "major", execution: "async" }); else gc(); } catch(e){ return 0; } const ms = performance.now() - t0; if(!later) console.log("tidy " + Math.round(ms) + " ms"); return ms; }
+/* v405: ブラウザ版には上の gc() が無く、読み込みで使い終わった物（約 1GB）の片付けが、始まって 2〜5 秒の所で起き、画面が 1.5〜2 秒止まっていた。読み込みの画面が出ている間に起こす。
+   中身を使わない大きな入れ物を少しずつ頼むと（中身に触らないので、実際のメモリーは使わない）、ブラウザが片付けを始める。読み込みの初めに作った目印が消えたら、片付けが済んだ印。長くても 3 秒でやめる */
+const sweep = Object.assign(async () => {
+  const m = performance.memory; if(!sweep.k || typeof gc === "function" || !SAVER || typeof FinalizationRegistry !== "function" || !m || m.usedJSHeapSize < 1.2e9) return 0;
+  let done = false, n = 0; const F = sweep.F = new FinalizationRegistry(() => { done = true; }), t0 = performance.now(), u0 = m.usedJSHeapSize; Pause.hold("sweep", true); F.register(sweep.k, 1); sweep.k = null;   // 目印は、ここから先はだれも持たない
+  await new Promise(r => setTimeout(r, 0)); for(; n < 24 && !done && performance.now() - t0 < 3000; n++){ try { sweep.z = new ArrayBuffer(64e6).byteLength; } catch(e){ break; } await new Promise(r => setTimeout(r, 30)); }
+  Pause.hold("sweep", false); sweep.F = null; sweep.st = [done, n, Math.round(performance.now() - t0), Math.round(u0 / 1e6), Math.round(m.usedJSHeapSize / 1e6)]; console.log("sweep", sweep.st.join(" ")); return n;
+}, { k: { on: 1 }, F: null, z: 0, st: null }); window.__sweep = sweep;
 /* v337: 街を開くと、形の写し（GPU に送った後は、ほとんど使わない配列）だけで 1GB を超え、メモリの足りないパソコンでは、ディスクへの出し入れで動きが止まっていた。
    GPU に送って 12 秒たった動かない形の写しを手放し、後から読もうとした時だけ GPU から読み戻す（GeoMem と違い、作り直し方を知らない形にも使える。値は 1 ビットも変わらない）。
    描画が一度止まると GPU の側も消えるので、その時はページを開き直す。Windows 版で使う（ブラウザ版は ?memtrim=1 で試せる） */
@@ -21801,14 +21809,14 @@ function playLaunch(){
         if(StaKit.skyPending){const t1=performance.now();while(!StaKit.skyStep(12))await new Promise(r=>setTimeout(r,StaKit.skyAway()?15:0));console.log("sky wait",Math.round(performance.now()-t1),"ms");}
         splitBig();   // v356: 街全体で 1 つの形の物を範囲ごとに分ける（徒歩と生活だけ抜けていて、いつも街じゅうの橋を描いていた）
         PlayOv.end("trains"); DRAW.gate=true; railBusy=walkBooting=false; await firstView(); DRAW.gate=false;
-        syncAudioButtons();tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();if(ShaderBank.done)ShaderBank.done();Crumb.ready();LiteNote.done();
+        syncAudioButtons();tidy();NumBuf.pool.clear();await sweep();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();if(ShaderBank.done)ShaderBank.done();Crumb.ready();LiteNote.done();
       }catch(e){DRAW.gate=railBusy=false;console.error("walk boot",e);Boot.fail("徒歩の開始に失敗しました。",e,true);}
       finally{walkBooting=!window.__playReady;} return;
     }
     try{
       splitBig();
       DRAW.gate=true; $("start").click(); await firstView();
-      DRAW.gate=false; tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();if(ShaderBank.done)ShaderBank.done();Crumb.ready();LiteNote.done();
+      DRAW.gate=false; tidy();NumBuf.pool.clear();await sweep();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();if(ShaderBank.done)ShaderBank.done();Crumb.ready();LiteNote.done();
     }catch(e){DRAW.gate=railBusy=false;console.error("play boot",e);Boot.fail("開始に失敗しました。",e,true);}   // 途中で失敗した時に、読み込みの画面のまま止まらないように
   };
   // v312: 徒歩（「岡山で生活」も）は、線路まわりの調べが終わった後、始める前に岡山駅を作り、空の見える割合を読み込み画面の間に少しずつ求める（今までは始める時に 1 回で約 15 秒止まっていた）。
