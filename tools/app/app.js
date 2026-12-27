@@ -4113,8 +4113,12 @@ const ShopFronts = (() => {
     // v370: 天満屋のバスのりば（建物の中）で、店先のガラスの板がバスの扉と待つ所の間に立つ店は出さない。ほかの停留所の店先は本当の壁に付いているので、そのまま
     const inWay = it => it.k === "f" && [-0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45].some(q => { const s = BusStops.keep(it.x + it.nz * it.w * q, it.z - it.nx * it.w * q, -0.8); return s && s.name.startsWith("天満屋"); });
     for(const it of J.items){ if(ShrineKit.sign(it) || Chika.dup(it) || inWay(it) || LmKit.at(it.x, it.z, 1.6, 1)) continue; const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
-    grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
+    packAll(); grp = new THREE.Group(); grp.name = "shopfronts"; scene.add(grp);
   }
+  /* v411: 店の一覧は、升ごとに 1 つの文字にして持つ（小さな部品 19 万個をなくす）。近づいた升だけ元に戻し、離れて片付ける時にまた文字にする */
+  const items = k => { const v = cells.get(k); if(typeof v !== "string") return v; const L = JSON.parse(v); cells.set(k, L); return L; };
+  const fold = k => { const v = cells && cells.get(k); if(v && typeof v !== "string") cells.set(k, JSON.stringify(v)); };
+  const packAll = () => { for(const k of cells.keys()) fold(k); };
   const lost = it => [0.3, 0.9].every(d => RailCut.gone(it.x - it.nx * d, it.z - it.nz * d)); let goneV = 0;   // 壁の裏が、線路のために消した棟の中（看板だけ宙に浮いていた。西川原の証明写真機など）
   const fam = fs => fs === "m" ? FONT_MIN : fs === "l" ? FONT_LAT : FONT_JA;
   // 1 行の文字を枠 (x,y,w,h) に収めて描く
@@ -4272,7 +4276,7 @@ const ShopFronts = (() => {
   }
   function plan(key){
     shared();
-    const L = (cells.get(key) || []).filter(it => !lost(it)); if(!L.length){ cells.delete(key); return null; }
+    const L = (items(key) || []).filter(it => !lost(it)); if(!L.length){ cells.delete(key); return null; }
     // 1) アトラスの区画を決める（棚詰め）
     const req = [];
     for(const it of L){
@@ -4459,7 +4463,7 @@ onmessage=async(e)=>{const q=e.data;try{if(!await can)throw new Error("flip");co
     const c = camera.position;
     const dist = k => { const [i, j] = k.split("_").map(Number); const dx = Math.max(i * CELL - c.x, 0, c.x - (i + 1) * CELL), dz = Math.max(j * CELL - c.z, 0, c.z - (j + 1) * CELL); return Math.hypot(dx, dz); };
     const high = S.mode === "heli" && Heli.H.active && Heli.H.agl > 150, chk = RailCut.nb !== goneV; goneV = RailCut.nb;
-    for(const [k, g2] of [...built]) if(high || dist(k) > FAR || (chk && cells.get(k).some(lost))){ grp.remove(g2); dispose(g2); built.delete(k); }
+    for(const [k, g2] of [...built]) if(high || dist(k) > FAR || (chk && items(k).some(lost))){ grp.remove(g2); dispose(g2); built.delete(k); fold(k); }
     if(high) return;
     let best = null, bd = 1e9;
     for(const k of cells.keys()){ if(built.has(k)) continue; const d = dist(k); if(d < NEAR && d < bd){ bd = d; best = k; } }
@@ -4472,9 +4476,10 @@ onmessage=async(e)=>{const q=e.data;try{if(!await can)throw new Error("flip");co
     for(const [k, g2] of [...built]){ grp.remove(g2); dispose(g2); built.delete(k); }
     cells = new Map();
     for(const it of J.items){ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
+    packAll();
     lastT = 0; return J.items.length;
   }
-  return { init, tick, reload, get built(){ return built; }, get cells(){ return cells; }, get job(){ return job; }, sheet: SHEET.st };
+  return { init, tick, reload, get built(){ return built; }, get cells(){ if(cells) for(const k of cells.keys()) items(k); return cells; }, get job(){ return job; }, sheet: SHEET.st };
 })();
 window.__ShopFronts = ShopFronts; window.__MarkAdd = MarkAdd;
 /* 中納言の正面。撮影資料から確認した瓦庇・木枠・腰板を、実測モデルの壁面に合わせる。 */
@@ -9396,6 +9401,32 @@ const WallDetail = (() => {
       h = Math.max(h, T[o + 1] + a * (T[o + 4] - T[o + 1]) + b * (T[o + 7] - T[o + 1])); } }
     return h;
   }
+  /* v411: 壁 1 枚の数字 22 個は、1024 枚ずつの並び WA に置く（壁 1 枚につき 20 個ほどの小さな部品を持たない）。使い方は前と同じ（w.ax など）。並びは使い回さないので、作り直した後に前の壁を見ていても値は変わらない */
+  const WN = 22; let WA = null, wc = 1024;
+  class Wall { constructor(kind){ if(wc >= 1024){ WA = new Float64Array(WN * 1024); wc = 0; } this.A = WA; this.i = wc++ * WN; this.kind = kind; }
+    get ax(){ return this.A[this.i + 0]; } set ax(v){ this.A[this.i + 0] = v; }
+    get az(){ return this.A[this.i + 1]; } set az(v){ this.A[this.i + 1] = v; }
+    get bx(){ return this.A[this.i + 2]; } set bx(v){ this.A[this.i + 2] = v; }
+    get bz(){ return this.A[this.i + 3]; } set bz(v){ this.A[this.i + 3] = v; }
+    get y0(){ return this.A[this.i + 4]; } set y0(v){ this.A[this.i + 4] = v; }
+    get y1(){ return this.A[this.i + 5]; } set y1(v){ this.A[this.i + 5] = v; }
+    get fh(){ return this.A[this.i + 6]; } set fh(v){ this.A[this.i + 6] = v; }
+    get base(){ return this.A[this.i + 7]; } set base(v){ this.A[this.i + 7] = v; }
+    get uA(){ return this.A[this.i + 8]; } set uA(v){ this.A[this.i + 8] = v; }
+    get uB(){ return this.A[this.i + 9]; } set uB(v){ this.A[this.i + 9] = v; }
+    get r(){ return this.A[this.i + 10]; } set r(v){ this.A[this.i + 10] = v; }
+    get g(){ return this.A[this.i + 11]; } set g(v){ this.A[this.i + 11] = v; }
+    get b(){ return this.A[this.i + 12]; } set b(v){ this.A[this.i + 12] = v; }
+    get a(){ return this.A[this.i + 13]; } set a(v){ this.A[this.i + 13] = v; }
+    get nx(){ return this.A[this.i + 14]; } set nx(v){ this.A[this.i + 14] = v; }
+    get nz(){ return this.A[this.i + 15]; } set nz(v){ this.A[this.i + 15] = v; }
+    get cap(){ return this.A[this.i + 16]; } set cap(v){ this.A[this.i + 16] = v; }
+    get yA(){ return this.A[this.i + 17]; } set yA(v){ this.A[this.i + 17] = v; }
+    get yB(){ return this.A[this.i + 18]; } set yB(v){ this.A[this.i + 18] = v; }
+    get len(){ return this.A[this.i + 19]; } set len(v){ this.A[this.i + 19] = v; }
+    get maxLen(){ return this.A[this.i + 20]; } set maxLen(v){ this.A[this.i + 20] = v; }
+    get nb(){ return this.A[this.i + 21]; } set nb(v){ this.A[this.i + 21] = v; }
+  }
   // 1 つのチャンクの外壁の四角形を取り出す
   function extract(e){
     const { c, q, buf } = e, sc = c.scale, o = c.origin, n = c.count;
@@ -9421,7 +9452,7 @@ const WallDetail = (() => {
       const cp = CAP ? CAP[t * 3] : 255;
       const wl = Math.hypot(bx - ax, bz - az) || 1; let yA = -1e9, yB = -1e9;   // v296: 壁の両端（0.3m 以内）の頂点のいちばん高い所
       for(let k = 0; k < 3; k++){ const d = ((P[k][0] - ax) * (bx - ax) + (P[k][2] - az) * (bz - az)) / wl; if(d < 0.3) yA = Math.max(yA, P[k][1]); if(d > wl - 0.3) yB = Math.max(yB, P[k][1]); }
-      if(!w){ w = { ax, az, bx, bz, y0, y1, fh, base, uA, uB, r: C[ci], g: C[ci + 1], b: C[ci + 2], a: C[ci + 3], nx: 0, nz: 0, kind: e.kind, cap: cp, yA, yB }; W.set(key, w); }
+      if(!w){ w = new Wall(e.kind); w.ax = ax; w.az = az; w.bx = bx; w.bz = bz; w.y0 = y0; w.y1 = y1; w.fh = fh; w.base = base; w.uA = uA; w.uB = uB; w.r = C[ci]; w.g = C[ci + 1]; w.b = C[ci + 2]; w.a = C[ci + 3]; w.nx = 0; w.nz = 0; w.cap = cp; w.yA = yA; w.yB = yB; W.set(key, w); }
       else { w.y0 = Math.min(w.y0, y0); w.y1 = Math.max(w.y1, y1); w.cap = Math.min(w.cap, cp); w.yA = Math.max(w.yA, yA); w.yB = Math.max(w.yB, yB); }
     }
     const walls = [...W.values()];
@@ -31714,7 +31745,8 @@ const Walk=(()=>{
     const L0=shift(a0), L1=a1?shift(a1):null;
     let track=L0.track, speed=L0.speed.slice(), stops=L0.stops.map(s=>({...s,leg:0}));
     if(L1){ const T1=L0.path.len; track=track.concat(L1.track.slice(1)); speed=speed.concat(L1.speed.slice(1)); for(const s of L1.stops) stops.push({...s,cen:s.cen+T1,leg:1}); }
-    const path=mkPath(track), P={key,ln,face,path,track,speed,stops,turn:!!L1,hs:isHS(ln),ext:!!(bi||bo),okC:{},entry:{}};
+    const path=mkPath(track), P={key,ln,face,path,get track(){ const O=[], A=this.path.P; for(let i=0;i<this.path.n;i++) O.push([A[i*3],A[i*3+1],A[i*3+2]]); return O; },speed,stops,turn:!!L1,   // v411: 線の点は path が持っているので、点ごとの配列（全部で 15 万個）は残さない
+     hs:isHS(ln),ext:!!(bi||bo),okC:{},entry:{}};
     if(!stops.some(s=>s.name==="岡山")){ JW.pats[key]=null; return null; }
     JW.pats[key]=P; return P;
   }
