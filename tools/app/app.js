@@ -11259,7 +11259,7 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       return [A, B, ba, bb]; };
     const wall = (A, B, ba, bb, i) => { P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], bb, B[2], A[0], A[1] - 0.01, A[2], B[0], bb, B[2], A[0], ba, A[2]);
       // v409: 両側が同じ高さ（0.6m 以内）の車道の縁（路面の中の数cm〜十数cm の段）は、コンクリートでなく舗装の色にする（車線の中に薄茶色の線が見えていた）
-      const dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz) || 1, ox = -dz / L * 0.5, oz = dx / L * 0.5, mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2, my = (A[1] + B[1]) / 2, r = Car.G && this.onLane(mx + ox, mz + oz, my) && this.onLane(mx - ox, mz - oz, my); if(r) this.nin = (this.nin || 0) + 1;
+      const dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz) || 1, ox = -dz / L, oz = dx / L, on = d => this.onLane(mx + ox * d, mz + oz * d, my), mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2, my = (A[1] + B[1]) / 2, r = Car.G && c.mat === "asphalt" && on(0.5) && on(-0.5); if(r) this.nin = (this.nin || 0) + 1;
       for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; if(r) C.push(0.34 * v, 0.35 * v, 0.365 * v); else C.push(0.66 * v, 0.65 * v, 0.62 * v); } };
     const straight = this.nostr ? null : this.straighten(c, q, E, W, K, rmesh, filled, elig, wall);
     yield; let ny = 0; for(const [i, j, m, st] of E.values()){ if(++ny % 512 === 0) yield; if(m !== 1 || st || filled.has(i * 1048576 + j) || straight && straight.has(i * 1048576 + j)) continue;
