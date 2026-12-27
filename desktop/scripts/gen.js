@@ -54,7 +54,7 @@ for (const page of ['index.html', 'play.html']) {
   const f = path.join(OUT, 'index.html');
   fs.writeFileSync(f, once(fs.readFileSync(f, 'utf8'), 'class="flightlink" href="flight/"', 'class="flightlink" href="flight.html"'));
 }
-for (const f of ['i18n_en.js', 'menu_bg.jpg', 'menu_bg_soft.jpg', 'LICENSE']) fs.copyFileSync(path.join(REPO, f), path.join(OUT, f));
+for (const f of ['i18n_en.js', 'menu_bg.jpg', 'LICENSE']) fs.copyFileSync(path.join(REPO, f), path.join(OUT, f));
 {
   /* 配布の条件を確かめられていない音 3 つ（index.html の出典に「確認中」とある物）は収録せず、条件のはっきりした音で代える:
      走行音・轟音 = 同じ場面用の CC0 の録音（v39 の物）、到着のチャイム = scripts/chime.js で作るオリジナル */
