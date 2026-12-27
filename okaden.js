@@ -16048,8 +16048,9 @@ const MemTrim = (() => {
   const Q = /[?&]memtrim=([01])/.exec(location.search), gl = renderer.getContext();
   const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!renderer.capabilities.isWebGL2, freed: 0, single: 0, n: 0, back: 0, backMs: 0, by: null };
   const plain = (a, v) => Object.defineProperty(a, "array", { value: v, writable: true, configurable: true, enumerable: true });
+  let age = 12000;   // GPU に送ってから手放すまでの時間。始めの 1 分は短くする（街の形の大半は、始まる直前に初めて描かれて送られる）
   function trim(a, now, size){
-    if(a.okaTrim || a.okaKeep || !a.okaBuf || a.okaUp !== undefined || a.okaVer !== a.version || a.usage !== 35044 || now - a.okaAt < 12000) return 0;
+    if(a.okaTrim || a.okaKeep || !a.okaBuf || a.okaUp !== undefined || a.okaVer !== a.version || a.usage !== 35044 || now - a.okaAt < age) return 0;
     const v = a.array; if(!v || !v.byteLength || v.byteLength < 2048) return 0;
     const C = v.constructor, len = v.length, bytes = v.byteLength; if(size) single(a, v, size); a.okaTrim = true; a.okaArr = C; st.n++; st.freed += bytes;
     Object.defineProperty(a, "array", { configurable: true, enumerable: true, set: (x) => { a.okaTrim = false; st.n--; st.freed -= bytes; plain(a, x); }, get: () => {
@@ -16085,11 +16086,11 @@ const MemTrim = (() => {
   /* v377: まとめて描く車両など（Batch）の部品は、まとめ直すたびに形を読む。手放すと GPU から読み戻すことになり、その命令が GPU の仕事を待つ間（最長 0.58 秒）画面が止まった。小さい形なので、手放さずに持っておく */
   function keep(g){ for(const n in g.attributes) g.attributes[n].okaKeep = true; if(g.index) g.index.okaKeep = true; }
   function tick(now){
-    if(!st.on || !window.__playReady) return; if(!next){ born = now; next = now + 1500; } if(now < next) return; const fresh = now - born < 60000, rest = fresh ? 5000 : 15000;
+    if(!st.on || !window.__playReady) return; if(!next){ born = now; next = now + 1500; } if(now < next) return; const fresh = now - born < 60000, rest = fresh ? 2500 : 15000; age = fresh ? 3000 : 12000;
     if(i >= list.length){ list = []; i = 0; const seen = new Set(); const go = (o, v) => { if(o.okaBatchV > v) v = o.okaBatchV; const g = o.geometry; if(g){ if(o.isInstancedMesh){ g.okaBox = true; const p = g.attributes && g.attributes.position; if(p && p.count <= 20000){ p.okaKeep = true; if(g.index) g.index.okaKeep = true; } }   /* v405: 同じ形を後から置いた時、線路に掛からないかを調べるのに箱と点を見る（RailEnv.cutInst）。手放す前に測り、小さい形の点は持っておく */ if(v && o.isMesh && g.attributes && g.attributes.position && g.attributes.position.count <= v) keep(g); if(!seen.has(g)){ seen.add(g); list.push(g); } } for(const c of o.children) go(c, v); }; go(scene, 0); if(!list.length) next = now + rest; return; }
     const end = performance.now() + (fresh ? 3 : 1); while(i < list.length && performance.now() < end){ const g = list[i++]; if(!g.boundingSphere) continue;   // まだ一度も調べられていない形は、大きさを測る時に読まれるので後で
       if(g.okaBox && !g.boundingBox && g.attributes.position && !g.attributes.position.okaTrim && g.attributes.position.array) g.computeBoundingBox();
-      for(const k in g.attributes){ const a = g.attributes[k]; if(a.isGLBufferAttribute) continue; if(a.isInterleavedBufferAttribute) trim(a.data, now, a.data.stride); else trim(a, now, a.itemSize); } if(g.index) trim(g.index, now, 0); if(q.length > 60) break; }
+      for(const k in g.attributes){ const a = g.attributes[k]; if(a.isGLBufferAttribute) continue; if(a.isInterleavedBufferAttribute) trim(a.data, now, a.data.stride); else trim(a, now, a.itemSize); } if(g.index) trim(g.index, now, 0); if(q.length > (fresh ? 120 : 60)) break; }
     flush();
     if(i >= list.length){ list = []; i = 0; next = now + rest; if(st.freed > swept + 6e7){ swept = st.freed; tidy(true); } }
   }
