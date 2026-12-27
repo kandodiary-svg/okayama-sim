@@ -7696,13 +7696,13 @@ LmKit.def("kitasho", { make(K){
     // 左の端の白い塔（赤い縦の文字）
     K.box((a + t) / 2, 0, zf + 1.0, t - a, H + 1.5, 2.0, wh, { k: "panel", s: "" }); K.box((a + t) / 2, H + 0.9, zf - 3, t - a, 0.6, 8, wh, { k: "panel" }); K.sign("Okayama Kita Fire Station", t - 2.0, 17.6, zf + 2.03, 1.5, 17.5, 0, { fg: "#c4262b", v: 1, bold: 1, big: 1 });
     // 左の妻: 縦のガラスの階段（頂に大きな赤い板）、小さな窓、縦の溝
-    const g = a - 1.0; K.box(a - 0.5, 0, -2.4, 1.0, H + 3.4, 4.6, wh, { k: "panel" }); K.wall(g - 0.02, -4.2, g - 0.02, -0.6, 5, H - 1.4, { c: "#8b9396", k: "metal", fh: (H - 6.4) / 4, nf: 4, n: 2, m: 0, wy: [0.5, (H - 6.4) / 4 - 0.1], dep: 0.03, tint: "blue", fr: "silver", mu: 1, tr: 0.3, lit: 0.8, use: "lobby" }); K.box(g - 0.05, H - 1.2, -2.4, 0.12, 4.3, 3.9, "#c81e28", { k: "metal" });
+    const g = a - 1.0; K.box(a - 0.5, 0, -2.4, 1.0, H + 3.4, 4.6, wh, { k: "panel" }); K.wall(g - 0.14, -4.2, g - 0.14, -0.6, 5, H - 1.4, { c: "#8b9396", k: "metal", fh: (H - 6.4) / 4, nf: 4, n: 2, m: 0, wy: [0.5, (H - 6.4) / 4 - 0.1], dep: 0.03, tint: "blue", fr: "silver", mu: 1, tr: 0.3, lit: 0.8, use: "lobby" }); K.box(g - 0.05, H - 1.2, -2.4, 0.12, 4.3, 3.9, "#c81e28", { k: "metal" });
     for(let j = 0; j < 4; j++) K.box(a - 0.04, 7.2 + j * F, -7.8, 0.08, 1.7, 1.2, "#39434a", { k: "metal" }); K.box(a - 0.04, 7, 4.2, 0.08, 15, 0.45, "#b9bcb9", { k: "metal" });
     // 角の玄関: 白い壁の箱と、外へ向かって上がる大きな片流れの薄い屋根。左の奥だけ赤い壁
-    const p = a - 6.5, q = a + 7, r = zf + 7.6, Y = (x, z) => 4.5 + (r - z) * 0.045; K.prism([[a - 1.4, -0.2], [a - 1.4, r - 1.6], [q - 1.6, r - 1.6], [q - 1.6, zf + 1.9], [a + 0.4, zf + 1.9], [a + 0.4, -0.2]].reverse(), 0, 4.4, { side: { ...pl, ph: 4.4 }, top: null }); for(const e of [0, 0.42]) K[e ? "quad" : "quad"](...(e ? [[p, Y(0, r) + e, r], [q, Y(0, r) + e, r], [q, Y(0, -5) + e, -5], [p, Y(0, -5) + e, -5]] : [[p, Y(0, -5), -5], [q, Y(0, -5), -5], [q, Y(0, r), r], [p, Y(0, r), r]]), e ? "#8d9396" : "#d9dad6", { k: e ? "seam" : "plain" });
+    const p = a - 3.6, q = a + 6, r = zf + 3.6, Y = (x, z) => 4.5 + (r - z) * 0.045; K.prism([[a - 1.4, -0.2], [a - 1.4, r - 0.7], [q - 0.8, r - 0.7], [q - 0.8, zf + 1.9], [a + 0.4, zf + 1.9], [a + 0.4, -0.2]].reverse(), 0, 4.4, { side: { ...pl, ph: 4.4 }, top: null }); for(const e of [0, 0.42]) K[e ? "quad" : "quad"](...(e ? [[p, Y(0, r) + e, r], [q, Y(0, r) + e, r], [q, Y(0, -5) + e, -5], [p, Y(0, -5) + e, -5]] : [[p, Y(0, -5), -5], [q, Y(0, -5), -5], [q, Y(0, r), r], [p, Y(0, r), r]]), e ? "#8d9396" : "#d9dad6", { k: e ? "seam" : "plain" });
     K.quad([p, Y(0, r), r], [q, Y(0, r), r], [q, Y(0, r) + 0.42, r], [p, Y(0, r) + 0.42, r], "#a3a8ab", { k: "metal" }); K.quad([p, Y(0, -5), -5], [p, Y(0, r), r], [p, Y(0, r) + 0.42, r], [p, Y(0, -5) + 0.42, -5], "#a3a8ab", { k: "metal" }); K.quad([q, Y(0, r), r], [q, Y(0, zf), zf], [q, Y(0, zf) + 0.42, zf], [q, Y(0, r) + 0.42, r], "#a3a8ab", { k: "metal" });
-    K.box(a - 2.2, 0, r - 1.57, 1.6, 3.2, 0.08, "#39434a", { k: "metal" }); K.box(a + 3.8, 1.0, r - 1.57, 2.6, 0.7, 0.08, "#39434a", { k: "metal" }); K.box(p + 0.5, 0, -3.4, 0.5, 4.5, 3, "#c81e28", { k: "panel" }); K.box(p + 2.6, 0, -4.7, 4.4, 4.5, 0.4, "#c81e28", { k: "panel" }); for(const z of [1, r - 0.6]) K.box(p + 0.5, 0, z, 0.4, 4.5, 0.4, wh, { k: "conc" });
-    K.sign("岡山市北消防署", a + 1.4, 4.0, r - 1.52, 5.2, 0.66, 0, { fg: "#b3262b", bold: 1 });
+    K.box(a - 0.4, 0, r - 0.67, 1.5, 3.2, 0.08, "#39434a", { k: "metal" }); K.box(a + 3.2, 1.0, r - 0.67, 2.6, 0.7, 0.08, "#39434a", { k: "metal" }); K.box(p + 0.5, 0, -3.4, 0.5, 4.5, 3, "#c81e28", { k: "panel" }); K.box(p + 1.5, 0, -4.7, 2.4, 4.5, 0.4, "#c81e28", { k: "panel" }); for(const z of [2, r - 0.6]) K.box(p + 0.5, 0, z, 0.4, 4.5, 0.4, wh, { k: "conc" });
+    K.sign("岡山市北消防署", a + 1.9, 3.95, r - 0.6, 5.0, 0.62, 0, { fg: "#b3262b", bold: 1 });
     if(N) K.plant([[-20 + 6, -3, 9, 5, 2.2], [0, -2, 7, 5, 2.6], [14, -3, 9, 4, 1.8]], H); K.cyl(a + 2.4, H + 0.6, -6, 0.14, 9, "#d9dcdc", { k: "metal" });
   });
   // 裏（南）のベランダの線、南の庭と、南西の車庫の棟
@@ -18806,7 +18806,7 @@ const Trees = (() => {
     if(bare) branches(P, r, ry, cBase, blobs, push);
     // 内側の暗い芯（樹冠の塊ごと。小さめ）
     else for(const B of blobs){ const sc = 0.5;
-      for(const tr of ICO) for(const v of tr){ const p = [B.c[0] + v[0] * B.s[0] * sc, Math.max(cBase + 0.2, B.c[1] + v[1] * B.s[1] * sc), B.c[2] + v[2] * B.s[2] * sc]; push(p, radN(p), 0.01, 0.99, 0.8); } }
+      for(const tr of ICO) for(const v of tr){ const p = [B.c[0] + v[0] * B.s[0] * sc, Math.max(cBase + 0.2, B.c[1] + v[1] * B.s[1] * (v[1] > 0 ? 0.3 : sc)), B.c[2] + v[2] * B.s[2] * sc]; push(p, radN(p), 0.01, 0.99, 0.8); } }
     // 葉の房の板
     if(!bare) for(let i = 0; i < P.n; i++){
       const B = blobs[Math.floor(r() * blobs.length)];
