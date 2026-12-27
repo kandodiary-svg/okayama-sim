@@ -1433,6 +1433,7 @@ function lazyTex(w, h, draw){
   Object.defineProperty(t, "image", { configurable: true, enumerable: true, set: plain, get: () => { const t0 = performance.now(); plain(c); draw(c.getContext("2d"), w, h); LAZYST.drawn++; LAZYST.ms += performance.now() - t0; return c; } });
   return t;
 }
+window.__lazyTexOf = lazyTex;   // 駅の部品（stakit.js）は別の範囲にあるので、ここを通して使う
 const peekImg = (t) => t ? t.okaLazy || t.image : null;
 function canvasLazy(w,h,draw){ const t=lazyTex(w,h,draw); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; }
 function canvasTex(w,h,draw,repeat,opt){
