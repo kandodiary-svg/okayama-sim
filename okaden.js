@@ -4379,6 +4379,70 @@ const FarShape = (() => {
   return { want, make, chunks, redo, tick, st, q2, get on(){ return st.on; } };
 })();
 window.__FarShape = FarShape;
+/* v418: 動かない物を、同じ材質どうしでまとめて 1 回の命令で描く（MeshPack）。
+   岡山駅前では 1 コマに約 1,000 回の描く命令を出していて、建物・道・地面・水面など約 550 回は、材質は 60 種類ほどしか無い。三角形の数より、この命令を出す計算の方が重かった（本人のパソコンで、街を消すと 1 コマ 45ms が 36ms、三角形を 3 割減らしても 41.9ms が 41.5ms）。
+   ・画面に描く時だけ、GPU の中で写した 1 本の大きな形（場所は世界の座標に直した物）の、要る所を続けて描く。影は今まで通り元の物を描く（okaShadowOnly）
+   ・元の物はそのまま残す。形・材質・親・場所が変わったら、その物だけをまとめから外して、次のコマから今まで通り 1 つずつ描く
+   ・どの物の・どの続きを描くか（画面の外・遠すぎる物を除く）は、元の物ごとに今までと同じ調べ方（TriCull・FarCull）で決める
+   ?meshpack=0 で前のまま */
+function makeMeshPack(){
+  const gl = renderer.getContext(), ON = THREE.okaPatch >= 2 && PAGE === "play" && !!renderer.capabilities.isWebGL2 && !/[?&]meshpack=0/.test(location.search);
+  const NAME = /^(bldg|road|mark|track|bridge|frn|arcade|cutface|skirt|brail|stop|roofprops|lmfar|lmnear|edgewall|roadcap|roadhole|ground|water|jr|resmarks|shrine)$/, CELL = 2000, MAXV = 1500000, OBR = THREE.Object3D.prototype.onBeforeRender;
+  const st = { on: ON, packs: 0, live: 0, added: 0, freed: 0, bytes: 0, err: null, why: {} }, packs = new Map(), known = new Map(), V = new THREE.Vector3(), VIS = new Map(); let turn = 0, scanAt = 0, frame = 0, tf = null, wait = [];
+  const has = a => a && !a.okaTrim && a.array && a.array.length, bufOf = a => { const b = renderer.okaAttr(a), d = a.isInterleavedBufferAttribute ? a.data : a; return b && b.buffer && b.version === d.version ? b : null; };
+  const shown = p => { let v = VIS.get(p); if(v !== undefined) return v; v = !p ? false : p === scene ? true : p.visible && !p.okaOnly && shown(p.parent); VIS.set(p, v); return v; };
+  const no = (e, w) => { st.why[w] = (st.why[w] || 0) + 1; e.ban = true; };
+  /* まとめられる物か。だめなら ban（もう調べない）、まだなら false */
+  function key(m, e){ const g = m.geometry, M = m.material, at = g && g.attributes, P = at && at.position; if(!P || !P.count || !M || Array.isArray(M)) return no(e, "mat"), null;
+    if(M.transparent || !M.visible || M.isShaderMaterial || M.wireframe || M.morphTargets || M.skinning || m.onBeforeRender !== OBR || m.isInstancedMesh || m.isSkinnedMesh || g.isInstancedBufferGeometry || Object.keys(g.morphAttributes).length || g.drawRange.start || g.drawRange.count !== Infinity || g.groups.length > 1 || m.children.length || !m.frustumCulled || m.layers.mask !== 1 || m.okaHide || m.okaShadowOnly) return no(e, "kind"), null;
+    const w = m.matrixWorld.elements; if(Math.abs(w[1]) + Math.abs(w[2]) + Math.abs(w[4]) + Math.abs(w[6]) + Math.abs(w[8]) + Math.abs(w[9]) > 1e-9 || !(w[0] > 0) || Math.abs(w[5] - w[0]) > 1e-6 * w[0] || Math.abs(w[10] - w[0]) > 1e-6 * w[0]) return no(e, "rot"), null;
+    if(P.isInterleavedBufferAttribute || P.itemSize !== 3) return no(e, "pos"), null; if(g.index && !has(g.index)) return no(e, "index"), null; if(P.count > MAXV / 2) return no(e, "big"), null;
+    let k = M.uuid + "|" + m.receiveShadow + m.renderOrder + "|" + !!g.index; for(const n of Object.keys(at).sort()){ const a = at[n], b = bufOf(a); if(!b) return null; if(a.isInstancedBufferAttribute || a.isGLBufferAttribute) return no(e, "attr"), null; k += "|" + n + (n === "position" ? "" : a.itemSize + "," + b.type + !!a.normalized + (a.isInterleavedBufferAttribute ? "i" + a.data.stride + "," + a.offset : "")); }
+    if(g.index && !bufOf(g.index)) return null; const s = g.boundingSphere; if(!s) return null; const x = V.copy(s.center).applyMatrix4(m.matrixWorld); return k + "|" + Math.round(x.x / CELL) + "," + Math.round(x.z / CELL); }
+  function tfInit(){ const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }, p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, "#version 300 es\nin vec3 a;uniform vec3 t;uniform float s;out vec3 o;void main(){o=a*s+t;gl_Position=vec4(0.);gl_PointSize=1.;}")); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, "#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(1.);}"));
+    gl.bindAttribLocation(p, 0, "a"); gl.transformFeedbackVaryings(p, ["o"], gl.SEPARATE_ATTRIBS); gl.linkProgram(p); if(!gl.getProgramParameter(p, gl.LINK_STATUS)) return { off: true };
+    return { p, vao: gl.createVertexArray(), fb: gl.createTransformFeedback(), t: gl.getUniformLocation(p, "t"), s: gl.getUniformLocation(p, "s") }; }
+  /* 1 本の大きな形を用意する（nv = 頂点の数、ni = 並びの数） */
+  function make(k, m, nv, ni){ const g = m.geometry, G = new THREE.BufferGeometry(), bufs = [], seen = new Map(), alloc = bytes => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW); st.bytes += bytes; bufs.push([b, bytes]); return b; };
+    for(const n in g.attributes){ const a = g.attributes[n], b = bufOf(a); let A; if(n === "position") A = new THREE.GLBufferAttribute(alloc(nv * 12), gl.FLOAT, 3, 4, nv);
+      else { const d = a.isInterleavedBufferAttribute ? a.data : a, stride = (a.isInterleavedBufferAttribute ? d.stride : a.itemSize) * b.bytesPerElement; let B = seen.get(d); if(!B) seen.set(d, B = [alloc(nv * stride), stride]); A = new THREE.GLBufferAttribute(B[0], b.type, a.itemSize, b.bytesPerElement, nv); A.normalized = !!a.normalized; if(a.isInterleavedBufferAttribute){ A.okaSt = stride; A.okaOf = a.offset * b.bytesPerElement; } A.src = [B[0], B[1]]; } G.setAttribute(n, A); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, null); if(g.index){ const I = new THREE.BufferAttribute(new Uint32Array(ni), 1); I.okaKeep = true; I.setUsage(THREE.DynamicDrawUsage); G.setIndex(I); }
+    G.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7); const o = new THREE.Mesh(G, m.material), x = V.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld), p = { k, o, G, nv, ni, uv: 0, ui: 0, dead: 0, M: [], bufs, x: Math.round(x.x), y: Math.round(x.y), z: Math.round(x.z), L: { n: 0, t: 0, s: new Int32Array(256), c: new Int32Array(256), o: new Int32Array(256) } };
+    o.name = "okaPack"; o.position.set(p.x, p.y, p.z); o.updateMatrix(); o.matrixAutoUpdate = false; o.updateMatrixWorld(true); o.userData.dyn = true; o.raycast = () => {}; o.receiveShadow = m.receiveShadow; o.castShadow = false; o.renderOrder = m.renderOrder; o.okaBound = G.boundingSphere;
+    o.okaR = { cull: (F, _, far) => cull(p, F, far), get: () => p.L }; scene.add(o); st.packs++; const a = packs.get(k); if(a) a.push(p); else packs.set(k, [p]); return p; }
+  function drop(p){ scene.remove(p.o); p.G.dispose(); for(const [b, n] of p.bufs){ gl.deleteBuffer(b); st.bytes -= n; } st.packs--; const a = packs.get(p.k), i = a ? a.indexOf(p) : -1; if(i >= 0) a.splice(i, 1); if(a && !a.length) packs.delete(p.k); }
+  /* 1 つの物を、大きな形の後ろに写す */
+  function put(p, m, e){ const g = m.geometry, n = g.attributes.position.count, w = m.matrixWorld.elements, v0 = p.uv, P = g.attributes.position; if(!tf) tf = tfInit(); if(tf.off){ st.on = false; return false; }
+    const pb = bufOf(P), prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING); gl.useProgram(tf.p); gl.bindVertexArray(tf.vao); gl.bindBuffer(gl.ARRAY_BUFFER, pb.buffer); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, pb.type, !!P.normalized, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, null); gl.uniform3f(tf.t, w[12] - p.x, w[13] - p.y, w[14] - p.z); gl.uniform1f(tf.s, w[0]);
+    gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tf.fb); gl.enable(gl.RASTERIZER_DISCARD); gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 0, p.G.attributes.position.buffer, v0 * 12, n * 12); gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, n); gl.endTransformFeedback(); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null); gl.disable(gl.RASTERIZER_DISCARD); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null); gl.bindVertexArray(vao); gl.useProgram(prog);
+    const done = new Set(); for(const k in g.attributes){ if(k === "position") continue; const D = p.G.attributes[k], s = bufOf(g.attributes[k]); if(done.has(D.src[0])) continue; done.add(D.src[0]); gl.bindBuffer(gl.COPY_READ_BUFFER, s.buffer); gl.bindBuffer(gl.COPY_WRITE_BUFFER, D.src[0]); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, v0 * D.src[1], n * D.src[1]); }
+    gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); let s0 = v0, c = n; if(g.index){ const I = p.G.index, A = I.array, B = g.index.array; s0 = p.ui; c = B.length; for(let i = 0; i < c; i++) A[s0 + i] = B[i] + v0; p.ui += c; const r = I.updateRange, a = r.count < 0 || !p.idn ? s0 : Math.min(r.offset, s0); r.offset = a; r.count = p.ui - a; p.idn = true; I.needsUpdate = true; }
+    p.uv += n; const vs = []; for(const k in g.attributes){ const a = g.attributes[k], d = a.isInterleavedBufferAttribute ? a.data : a; vs.push([a, d, d.version, k]); }
+    const q = { m, g, mat: m.material, par: m.parent, s: s0, c, vs, ix: g.index, iv: g.index ? g.index.version : 0, x: w[12], y: w[13], z: w[14], k: w[0], sp: g.boundingSphere.clone().applyMatrix4(m.matrixWorld), rs: m.receiveShadow, ro: m.renderOrder, e };
+    p.M.push(q); m.okaShadowOnly = true; m.okaPk = q; e.q = q; st.live++; st.added++; return true; }
+  function free(p, i){ const q = p.M[i]; p.M.splice(i, 1); p.dead += q.g.attributes.position ? q.c : 0; q.m.okaShadowOnly = false; q.m.okaPk = undefined; q.e.q = null; q.e.n = (q.e.n || 0) + 1; q.e.seen = 0; if(q.e.n > 4) q.e.ban = true; st.live--; st.freed++; }
+  /* まとめた後に変わっていないか */
+  function ok(q){ const m = q.m, w = m.matrixWorld.elements; if(m.geometry !== q.g || m.material !== q.mat || m.parent !== q.par || !m.parent || m.okaHide || q.g.index !== q.ix || w[12] !== q.x || w[13] !== q.y || w[14] !== q.z || w[0] !== q.k || w[2] !== 0 || m.renderOrder !== q.ro || m.receiveShadow !== q.rs || q.mat.transparent || m.onBeforeRender !== OBR || q.ix && q.ix.version !== q.iv) return false;
+    const A = q.g.attributes; for(const v of q.vs) if(v[1].version !== v[2] || A[v[3]] !== v[0]) return false; return true; }
+  function cull(p, F, far){ const L = p.L; L.n = L.t = 0; if(F.okaSh === true) return false; let n = 0, t = 0, e = -1; const push = (s, c) => { if(s === e){ L.c[n - 1] += c; } else { if(n >= L.s.length){ for(const k of ["s", "c", "o"]){ const a = new Int32Array(n * 2); a.set(L[k]); L[k] = a; } } L.s[n] = s; L.c[n] = c; n++; } e = s + c; t += c; };
+    for(const q of p.M){ const m = q.m; if(!m.visible || !shown(q.par) || !F.intersectsSphere(q.sp) || far !== undefined && far.on && far.test(m, q.sp)) continue; const R = m.okaR; if(R){ if(!R.cull(F, m, far)) continue; const D = R.get(false, q.g, 0, q.c); if(D){ for(let i = 0; i < D.n; i++) push(q.s + D.s[i], D.c[i]); continue; } } push(q.s, q.c); }
+    L.n = n; L.t = t; return n > 0; }
+  function scan(){ const L = []; const go = (o, d) => { for(const c of o.children){ if(c.isMesh){ if(d || NAME.test(c.name)) L.push(c); } else if(c.isGroup && !c.userData.dyn && d < 3 && (d || NAME.test(c.name))) go(c, d + 1); } }; go(world, 0); return L; }
+  let todo = [], ti = 0; const BY = new Map();
+  function look(m){ let e = known.get(m); if(!e) known.set(m, e = { seen: 0, x: 0, y: 0, z: 0, q: null, ban: false }); if(e.ban || e.q) return; const w = m.matrixWorld.elements; if(e.g !== m.geometry || e.mt !== m.material || e.x !== w[12] || e.y !== w[13] || e.z !== w[14]){ e.g = m.geometry; e.mt = m.material; e.x = w[12]; e.y = w[13]; e.z = w[14]; e.seen = 0; return; } if(++e.seen < 2 || !m.visible || !shown(m.parent)) return;
+    const k = key(m, e); if(!k) return; let a = BY.get(k); if(!a) BY.set(k, a = []); a.push([m, e]); }
+  function tick(){ if(!st.on || !window.__playReady) return; VIS.clear(); frame++;
+    { let j = 0; const f8 = frame & 7; for(const a of packs.values()) for(const p of a) for(let i = p.M.length - 1; i >= 0; i--) if((j++ & 7) === f8 && !ok(p.M[i])) free(p, i); }   // 8 コマで一回り。外された物は shown() がすぐに見つける
+    if(frame % 40 === 0) for(const a of [...packs.values()]) for(const p of [...a]) if(!p.M.length || p.dead > 60000 && p.dead > (p.G.index ? p.ui : p.uv) * 0.4){ for(let i = p.M.length - 1; i >= 0; i--){ p.M[i].e.n = (p.M[i].e.n || 0) - 1; free(p, i); } drop(p); }
+    const t0 = performance.now(); if(ti < todo.length){ while(ti < todo.length && performance.now() - t0 < 1) look(todo[ti++]); if(ti >= todo.length){ wait = []; for(const [k, a] of BY){ const P = packs.get(k); if(a.length < 2 && !P) continue; wait.push([k, a]); } BY.clear(); } return; }
+    if(wait.length){ let nd = 0; while(wait.length && nd < 6 && performance.now() - t0 < 3){ const [k, a] = wait[0]; if(!a.length){ wait.shift(); continue; } const [m, e] = a.shift(); if(e.q || e.ban || !m.parent || key(m, e) !== k) continue; const g = m.geometry, n = g.attributes.position.count, c = g.index ? g.index.count : 0; let p = null; for(const x of packs.get(k) || []) if(x.uv + n <= x.nv && x.ui + c <= x.ni){ p = x; break; }
+          if(!p){ let v = n, i = c; for(const [o] of a){ const h = o.geometry; if(v + h.attributes.position.count > MAXV) break; v += h.attributes.position.count; i += h.index ? h.index.count : 0; } p = make(k, m, Math.ceil(v * 1.15) + 2000, c ? Math.ceil(i * 1.15) + 3000 : 0); } put(p, m, e); nd++; } return; }
+    if(performance.now() - scanAt > 1500){ scanAt = performance.now(); todo = scan(); ti = 0; if(known.size > todo.length * 1.5 + 200) for(const [m, e] of known) if(!m.parent) known.delete(m); } }
+  function reset(){ for(const a of [...packs.values()]) for(const p of [...a]){ for(let i = p.M.length - 1; i >= 0; i--){ p.M[i].e.n = 0; free(p, i); } scene.remove(p.o); p.G.dispose(); st.packs--; } packs.clear(); st.bytes = 0; tf = null; wait = []; todo = []; ti = 0; }
+  if(ON) renderer.domElement.addEventListener("webglcontextlost", () => { try { reset(); } catch(e){} });
+  return { tick: () => { try { tick(); } catch(e){ st.err = String(e && e.stack || e).slice(0, 400); st.on = false; try { reset(); } catch(x){} console.warn("meshpack", e); } }, st, packs, set(v){ if(!v) reset(); st.on = !!v; }, get on(){ return st.on; } };
+}
 /* ================= 車の体の動き（VehMove） =================
    街を走る車・バス・トラック・バイクを「車線の上のどこにいるか」から、本物の車と同じ決まりで置く。
      ・後輪は横すべりしない: 後ろの車軸は、前へ引かれた向きにだけ動く（曲がる時は内側を通り、前の角は外へ振り出す）
@@ -17239,7 +17303,7 @@ const TriCull = (() => {
     /* まず 12 続きをまとめた箱で見る: 全部外なら飛ばし、全部中なら 1 つずつは見ない */
     const B = R.B, M = R.M, k = R.k, S = V.s, C = V.c, W = R.step * 3, last = (R.n - (k - 1) * R.step) * 3; let n = 0, t = 0, run = false; np *= 4;
     /* v411: 遠い区画は、FarShape が作った簡単な形で描く（影も同じ形で描くので、影と形がずれない） */
-    const lo = R.lo || null, Lo = lo ? lo.L[sh ? 1 : 0] : null; let ln = 0, lt = 0, le = -1, cx = 0, cy = 0, cz = 0; if(lo){ CI.copy(m.matrixWorld).invert(); CV.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(CI); cx = CV.x; cy = CV.y; cz = CV.z; } V.L = undefined;
+    const lo = !sh && m.okaPk ? null : R.lo || null, Lo = lo ? lo.L[sh ? 1 : 0] : null; let ln = 0, lt = 0, le = -1, cx = 0, cy = 0, cz = 0; if(lo){ CI.copy(m.matrixWorld).invert(); CV.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(CI); cx = CV.x; cy = CV.y; cz = CV.z; } V.L = undefined;
     const z = lo && lo.s0, put2 = (s, c) => { if(!c) return; lt += c; if(le === s) Lo.c[ln - 1] += c; else { Lo.s[ln] = s; Lo.c[ln] = c; ln++; } le = s + c; };
     for(let q = 0, g6 = 0; q < R.q; q++, g6 += 6){ let how = 1; { const x = M[g6], y = M[g6 + 1], z = M[g6 + 2], hx = M[g6 + 3], hy = M[g6 + 4], hz = M[g6 + 5]; for(let o = 0; o < np; o += 4){ const d = PL[o] * x + PL[o + 1] * y + PL[o + 2] * z + PL[o + 3], r = AB[o] * hx + AB[o + 1] * hy + AB[o + 2] * hz; if(d + r < 0){ how = 0; break; } if(d - r < 0) how = 2; } }
       if(!how){ run = false; continue; } const c0 = q * GRP, e = Math.min(k, c0 + GRP); let fs = 0, fc = -1;   // fs・fc = 遠い区画の簡単な並び
@@ -17848,6 +17912,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 })();
 window.__VehPBR = VehPBR;
 const world = new THREE.Group(); scene.add(world);
+const MeshPack = makeMeshPack(); window.__MeshPack = MeshPack;   // v418: 同じ材質の動かない物をまとめて描く（meshpack.js）
 /* v337: 描く回数を減らす仕組み。見た目は変えず、CPU と GPU に送る命令だけを減らす。
    ・Batch: 電車・列車・運転台などは 1 両が 40〜60 個の小さな部品でできていて、部品 1 つごとに描く命令を出していた（画面・影・ミラーでそれぞれ）。
      同じ材質の部品を 1 つの形にまとめて描く。元の部品は場面に残し（okaHide の印で描く対象からだけ外す）、位置・見える/見えない・材質・形が
@@ -39948,11 +40013,11 @@ const HumanKit = (() => {
     if(ready) return ready;
     ready = (async () => {
       try {
-        J = await fetch("data/human/humans.json?v=417").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
+        J = await fetch("data/human/humans.json?v=418").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
         if(LITE){ const keep = new Set(["m1", "m2", "m3", "m4", "m6", "m7", "m8", "f1", "f2", "f3", "f4", "f6", "f7", "f8"]); const k = J.chars.filter(c => keep.has(c.name) || c.walkOnly); if(k.length >= 8) J.chars = k; }   // v279: 歩くだけの 10 人（gp1〜gp10）もスマホで使う
         if(/[?&]gp=0/.test(location.search)) J.chars = J.chars.filter(c => !c.walkOnly);   // スマホは 14 人（絵の量を減らす）
         const tl = new THREE.TextureLoader();
-        const fb = J.chars.some(c => c.far) ? await fetch("data/human/far.bin?v=417").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;   // 遠い形・影の形（三角形の並びだけ）。無ければ今までの形で描く
+        const fb = J.chars.some(c => c.far) ? await fetch("data/human/far.bin?v=418").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;   // 遠い形・影の形（三角形の並びだけ）。無ければ今までの形で描く
         await Promise.all(J.chars.map(async (c, ci) => {
           const [bin, tex] = await Promise.all([
             fetch("data/human/h_" + c.name + ".bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
@@ -50752,7 +50817,7 @@ function loop(now){
   GFX.frame(now, !!window.__playReady); DRAW.fresh = false;
   WarmDraw.step(now); if(!bootDraw(now)){ requestAnimationFrame(loop); return; }   // v337
   VehMove.flush();   // v361: 車の下の影
-  VehCull.tick(now); StatCull.tick();
+  VehCull.tick(now); StatCull.tick(); MeshPack.tick();
   if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera));   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";

@@ -735,7 +735,7 @@ const TriCull = (() => {
     /* まず 12 続きをまとめた箱で見る: 全部外なら飛ばし、全部中なら 1 つずつは見ない */
     const B = R.B, M = R.M, k = R.k, S = V.s, C = V.c, W = R.step * 3, last = (R.n - (k - 1) * R.step) * 3; let n = 0, t = 0, run = false; np *= 4;
     /* v411: 遠い区画は、FarShape が作った簡単な形で描く（影も同じ形で描くので、影と形がずれない） */
-    const lo = R.lo || null, Lo = lo ? lo.L[sh ? 1 : 0] : null; let ln = 0, lt = 0, le = -1, cx = 0, cy = 0, cz = 0; if(lo){ CI.copy(m.matrixWorld).invert(); CV.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(CI); cx = CV.x; cy = CV.y; cz = CV.z; } V.L = undefined;
+    const lo = !sh && m.okaPk ? null : R.lo || null, Lo = lo ? lo.L[sh ? 1 : 0] : null; let ln = 0, lt = 0, le = -1, cx = 0, cy = 0, cz = 0; if(lo){ CI.copy(m.matrixWorld).invert(); CV.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(CI); cx = CV.x; cy = CV.y; cz = CV.z; } V.L = undefined;
     const z = lo && lo.s0, put2 = (s, c) => { if(!c) return; lt += c; if(le === s) Lo.c[ln - 1] += c; else { Lo.s[ln] = s; Lo.c[ln] = c; ln++; } le = s + c; };
     for(let q = 0, g6 = 0; q < R.q; q++, g6 += 6){ let how = 1; { const x = M[g6], y = M[g6 + 1], z = M[g6 + 2], hx = M[g6 + 3], hy = M[g6 + 4], hz = M[g6 + 5]; for(let o = 0; o < np; o += 4){ const d = PL[o] * x + PL[o + 1] * y + PL[o + 2] * z + PL[o + 3], r = AB[o] * hx + AB[o + 1] * hy + AB[o + 2] * hz; if(d + r < 0){ how = 0; break; } if(d - r < 0) how = 2; } }
       if(!how){ run = false; continue; } const c0 = q * GRP, e = Math.min(k, c0 + GRP); let fs = 0, fc = -1;   // fs・fc = 遠い区画の簡単な並び
@@ -1344,6 +1344,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 })();
 window.__VehPBR = VehPBR;
 const world = new THREE.Group(); scene.add(world);
+const MeshPack = makeMeshPack(); window.__MeshPack = MeshPack;   // v418: 同じ材質の動かない物をまとめて描く（meshpack.js）
 /* v337: 描く回数を減らす仕組み。見た目は変えず、CPU と GPU に送る命令だけを減らす。
    ・Batch: 電車・列車・運転台などは 1 両が 40〜60 個の小さな部品でできていて、部品 1 つごとに描く命令を出していた（画面・影・ミラーでそれぞれ）。
      同じ材質の部品を 1 つの形にまとめて描く。元の部品は場面に残し（okaHide の印で描く対象からだけ外す）、位置・見える/見えない・材質・形が
@@ -23444,11 +23445,11 @@ const HumanKit = (() => {
     if(ready) return ready;
     ready = (async () => {
       try {
-        J = await fetch("data/human/humans.json?v=417").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
+        J = await fetch("data/human/humans.json?v=418").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
         if(LITE){ const keep = new Set(["m1", "m2", "m3", "m4", "m6", "m7", "m8", "f1", "f2", "f3", "f4", "f6", "f7", "f8"]); const k = J.chars.filter(c => keep.has(c.name) || c.walkOnly); if(k.length >= 8) J.chars = k; }   // v279: 歩くだけの 10 人（gp1〜gp10）もスマホで使う
         if(/[?&]gp=0/.test(location.search)) J.chars = J.chars.filter(c => !c.walkOnly);   // スマホは 14 人（絵の量を減らす）
         const tl = new THREE.TextureLoader();
-        const fb = J.chars.some(c => c.far) ? await fetch("data/human/far.bin?v=417").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;   // 遠い形・影の形（三角形の並びだけ）。無ければ今までの形で描く
+        const fb = J.chars.some(c => c.far) ? await fetch("data/human/far.bin?v=418").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;   // 遠い形・影の形（三角形の並びだけ）。無ければ今までの形で描く
         await Promise.all(J.chars.map(async (c, ci) => {
           const [bin, tex] = await Promise.all([
             fetch("data/human/h_" + c.name + ".bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
@@ -34248,7 +34249,7 @@ function loop(now){
   GFX.frame(now, !!window.__playReady); DRAW.fresh = false;
   WarmDraw.step(now); if(!bootDraw(now)){ requestAnimationFrame(loop); return; }   // v337
   VehMove.flush();   // v361: 車の下の影
-  VehCull.tick(now); StatCull.tick();
+  VehCull.tick(now); StatCull.tick(); MeshPack.tick();
   if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera));   // v234: 読み込み中、作り途中のシェーダーがある間は描かない   // v54: 映像の仕上げ（画質: 最高）。標準なら今まで通り renderer.render
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
