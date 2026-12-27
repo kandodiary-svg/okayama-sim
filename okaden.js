@@ -16081,17 +16081,17 @@ const MemTrim = (() => {
       gl.bindBufferRange(gl.TRANSFORM_FEEDBACK_BUFFER, 0, q[k], 0, 4); gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, 1); gl.endTransformFeedback(); }
     gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null); gl.disable(gl.RASTERIZER_DISCARD); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null); gl.bindVertexArray(vao); gl.useProgram(prog); q.length = 0;
   }
-  let list = [], i = 0, next = 0, swept = 0;
+  let list = [], i = 0, next = 0, swept = 0, born = 0;   // born: 遊び始めた時。始めの 1 分は、読み込みでたまった分を早く手放す（v411。たまっている間は、新しい絵や形を GPU へ渡すたびに 0.5 秒ほど止まることがあった。手放し終えるまで 45 秒ほどかかっていた）
   /* v377: まとめて描く車両など（Batch）の部品は、まとめ直すたびに形を読む。手放すと GPU から読み戻すことになり、その命令が GPU の仕事を待つ間（最長 0.58 秒）画面が止まった。小さい形なので、手放さずに持っておく */
   function keep(g){ for(const n in g.attributes) g.attributes[n].okaKeep = true; if(g.index) g.index.okaKeep = true; }
   function tick(now){
-    if(!st.on || !window.__playReady) return; if(!next) next = now + 15000; if(now < next) return;
-    if(i >= list.length){ list = []; i = 0; const seen = new Set(); const go = (o, v) => { if(o.okaBatchV > v) v = o.okaBatchV; const g = o.geometry; if(g){ if(o.isInstancedMesh){ g.okaBox = true; const p = g.attributes && g.attributes.position; if(p && p.count <= 20000){ p.okaKeep = true; if(g.index) g.index.okaKeep = true; } }   /* v405: 同じ形を後から置いた時、線路に掛からないかを調べるのに箱と点を見る（RailEnv.cutInst）。手放す前に測り、小さい形の点は持っておく */ if(v && o.isMesh && g.attributes && g.attributes.position && g.attributes.position.count <= v) keep(g); if(!seen.has(g)){ seen.add(g); list.push(g); } } for(const c of o.children) go(c, v); }; go(scene, 0); if(!list.length) next = now + 15000; return; }
-    const end = performance.now() + 1; while(i < list.length && performance.now() < end){ const g = list[i++]; if(!g.boundingSphere) continue;   // まだ一度も調べられていない形は、大きさを測る時に読まれるので後で
+    if(!st.on || !window.__playReady) return; if(!next){ born = now; next = now + 1500; } if(now < next) return; const fresh = now - born < 60000, rest = fresh ? 5000 : 15000;
+    if(i >= list.length){ list = []; i = 0; const seen = new Set(); const go = (o, v) => { if(o.okaBatchV > v) v = o.okaBatchV; const g = o.geometry; if(g){ if(o.isInstancedMesh){ g.okaBox = true; const p = g.attributes && g.attributes.position; if(p && p.count <= 20000){ p.okaKeep = true; if(g.index) g.index.okaKeep = true; } }   /* v405: 同じ形を後から置いた時、線路に掛からないかを調べるのに箱と点を見る（RailEnv.cutInst）。手放す前に測り、小さい形の点は持っておく */ if(v && o.isMesh && g.attributes && g.attributes.position && g.attributes.position.count <= v) keep(g); if(!seen.has(g)){ seen.add(g); list.push(g); } } for(const c of o.children) go(c, v); }; go(scene, 0); if(!list.length) next = now + rest; return; }
+    const end = performance.now() + (fresh ? 3 : 1); while(i < list.length && performance.now() < end){ const g = list[i++]; if(!g.boundingSphere) continue;   // まだ一度も調べられていない形は、大きさを測る時に読まれるので後で
       if(g.okaBox && !g.boundingBox && g.attributes.position && !g.attributes.position.okaTrim && g.attributes.position.array) g.computeBoundingBox();
       for(const k in g.attributes){ const a = g.attributes[k]; if(a.isGLBufferAttribute) continue; if(a.isInterleavedBufferAttribute) trim(a.data, now, a.data.stride); else trim(a, now, a.itemSize); } if(g.index) trim(g.index, now, 0); if(q.length > 60) break; }
     flush();
-    if(i >= list.length){ list = []; i = 0; next = now + 15000; if(st.freed > swept + 6e7){ swept = st.freed; tidy(true); } }
+    if(i >= list.length){ list = []; i = 0; next = now + rest; if(st.freed > swept + 6e7){ swept = st.freed; tidy(true); } }
   }
   canvas.addEventListener("webglcontextrestored", () => { if(st.n && PAGE === "play"){ Boot.box("描画が一度止まったので、開き直します", false); setTimeout(() => location.reload(), 600); } }, false);
   window.__MemTrim = st; return { tick, st };
