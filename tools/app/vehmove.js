@@ -69,7 +69,7 @@ const VehMove = (() => {
     const tx = new THREE.DataTexture(D, W, H, THREE.RGBAFormat); tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.needsUpdate = true;
     const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2);
     sh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x000000, map: tx, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24 }), CAP);
-    sh.name = "vehShadow"; sh.frustumCulled = false; sh.count = 0; sh.renderOrder = 1; sh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); sh.userData.dyn = true; sh.userData.noPBR = true; sh.raycast = () => {}; scene.add(sh); }
+    sh.name = "vehShadow"; sh.frustumCulled = false; sh.count = 0; sh.renderOrder = 1; sh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); sh.instanceMatrix.okaFit = true; sh.userData.dyn = true; sh.userData.noPBR = true; sh.raycast = () => {}; scene.add(sh); }
   // 車の行列 M（道の上の位置と向き）と、幅・長さ・前後の中心
   // key = 車ごとの物（1 コマに何度も置き直す車は、最後の位置だけを使う。前は古い位置の影が重なって、まっ黒にずれて見えた）
   let frame = 1; const slot = new WeakMap();
