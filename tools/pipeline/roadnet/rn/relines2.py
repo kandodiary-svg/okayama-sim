@@ -1,0 +1,36 @@
+"""延ばした街の端の道の白線を、車線に合わせて引き直す: python3 relines2.py DATA"""
+import sys; _a=sys.argv; sys.path[:0]=["/home/claude/tl","/home/claude/tl/rn"]; import ln,numpy as np,marksio; from collections import defaultdict
+D=_a[1]; T=ln.load(D); L,C=T["lanes"],T["conns"]; A=marksio.load(D); al=lambda p:np.r_[0,np.cumsum(np.hypot(*np.diff(p[:,[0,2]],axis=0).T))]
+def ch(*ids):   # 車線の並び → つなぎ線も入れた 1 本の線
+    P=[L[ids[0]]["p"]]
+    for a,b in zip(ids,ids[1:]): P+=[next(c["p"] for c in C if c["a"]==a and c["b"]==b)[1:],L[b]["p"][1:]]
+    p=np.vstack(P); d=al(p); u=np.arange(0,d[-1],.5); return np.stack([np.interp(u,d,p[:,k]) for k in range(3)],1)
+def nrm(p): t=np.gradient(p[:,[0,2]],axis=0); t/=np.hypot(*t.T)[:,None]+1e-9; return t,np.stack([-t[:,1],t[:,0]],1)
+def mid(a,b): d=np.hypot(a[:,None,0]-b[None,:,0],a[:,None,2]-b[None,:,2]); j=d.argmin(1); m=d[np.arange(len(a)),j]; p=(a+b[j])/2; return p[(m>1.8)&(m<6)&(j>0)&(j<len(b)-1)]
+def side(a,o): _,n=nrm(a); p=a.copy(); p[:,0]+=n[:,0]*o; p[:,2]+=n[:,1]*o; return p
+E_=np.roll(A,-1,1)-A; l=np.hypot(E_[...,0],E_[...,2]); k=l.argmax(1); r=np.arange(len(A)); ml=l[r,k]; wd=np.abs(E_[:,0,0]*E_[:,1,2]-E_[:,0,2]*E_[:,1,0])/np.maximum(ml,1e-6); dr=E_[r,k][:,[0,2]]/np.maximum(ml,1e-6)[:,None]; ce=A.mean(1); line=(wd<.3)&(ml>.4); drop=np.zeros(len(A),bool); add=[]
+def wipe(p,w=2.9,lo=None):
+    t,_=nrm(p); q=np.nonzero(line&(ce[:,0]>p[:,0].min()-3)&(ce[:,0]<p[:,0].max()+3)&(ce[:,2]>p[:,2].min()-3)&(ce[:,2]<p[:,2].max()+3))[0]
+    for i in range(0,len(q),2000):
+        s=q[i:i+2000]; d=np.hypot(ce[s,None,0]-p[None,:,0],ce[s,None,2]-p[None,:,2]); j=d.argmin(1); drop[s[(d.min(1)<w)&(np.abs(ce[s,1]-p[j,1])<1.)&(np.abs((dr[s]*t[j]).sum(1))>.45)&(j>1)&(j<len(p)-2)]]=True
+def paint(p,w=.15,dash=None):
+    if len(p)<4: return
+    _,n=nrm(p); d=al(p); st=4   # 2m ごとの板
+    for i in range(0,len(p)-st,st):
+        if dash and (d[i]%(dash[0]+dash[1]))>=dash[0]: continue
+        if d[i+st]-d[i]>3: continue
+        a,b=p[i],p[i+st]; na,nb=n[i]*w/2,n[i+st]*w/2; q=[np.array([a[0]-na[0],a[1]+.013,a[2]-na[1]]),np.array([a[0]+na[0],a[1]+.013,a[2]+na[1]]),np.array([b[0]+nb[0],b[1]+.013,b[2]+nb[1]]),np.array([b[0]-nb[0],b[1]+.013,b[2]-nb[1]])]
+        for t in((q[0],q[1],q[2]),(q[0],q[2],q[3])): u=t[1]-t[0]; v=t[2]-t[0]; add.append(np.stack(t if u[2]*v[0]-u[0]*v[2]>0 else (t[0],t[2],t[1])))
+def road(up,dn,wp=True):   # up, dn: それぞれ右端（中央側）から左端の順の線
+    if wp: [wipe(p) for p in up+dn]
+    paint(mid(up[0],dn[0]),.2)
+    for g in(up,dn):
+        for a,b in zip(g,g[1:]): paint(mid(a,b),.15,(5,5))
+        paint(side(g[-1],-1.65),.15)
+import json
+W,E=json.load(open("/tmp/w/ext2.json"))
+def aft(p,q,rev=False): d=np.hypot(p[:,0]-q[0],p[:,2]-q[1]); j=int(d.argmin()); return p[:j+1] if rev else p[j:]
+road([ch(12889,W[0]) if 0 else ch(W[0]),ch(W[1]),ch(W[2])],[ch(E[0]),ch(E[1]),ch(E[2])])
+road([aft(ch(17045),(7205,-2256))],[aft(ch(48910),(7205,-2256),True)])
+road([aft(ch(33144),(7105,-3837))],[aft(ch(34697),(7105,-3837),True)])
+print("消した",int(drop.sum()),"描いた",len(add)); marksio.save(D,np.concatenate([A[~drop],np.array(add)]))
