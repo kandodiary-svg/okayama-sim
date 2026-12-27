@@ -32386,7 +32386,7 @@ const Walk=(()=>{
     { const nr=c?0.08:0.12; if(camera.fov!==68 || camera.near!==nr){ camera.fov=68; camera.near=nr; camera.updateProjectionMatrix(); } }
     // 自分の姿（後ろから見る視点のとき）
     if(avatar){
-      if(W.view==="tp"){
+      if(W.view==="tp" && !(Life.on && Life.mode==="in")){
         /* v175: 体の向きは進む向きへ（歩く速さなら素早く・走っていると少しゆっくり）。止まっているときは見ている向きへゆっくり。曲がると内側に傾く */
         let ay=W.avYaw??yaw; const sp=sp0;
         { const ax=c?W.lx:fx, az=c?W.lz:fz;   // 瞬間移動（駅前へ・乗り降り等）のあとは見ている向きにそろえる（乗り物の中は車内の位置で比べる）
@@ -32884,7 +32884,7 @@ const Walk=(()=>{
     trainDetail();
     if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
-    emUpdate(); taxiTick(dt); if(wideSession?.lift) liftTick(dt); else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）
+    emUpdate(); taxiTick(dt); if(Life.on && Life.mode==="in"){ W.vx=W.vz=0; W.want=false; W.speed=0; WalkGait.reset(W.gait); } else if(wideSession?.lift) liftTick(dt); else if(!W.taxi){   // v278: 描画が遅い端末でも歩く速さを保つ（実際に過ぎた時間を 0.05 秒ずつに分けて歩く。最大 0.2 秒）
       const T=Math.min(Math.max(dt,sdt),0.2), n=Math.max(1,Math.ceil(T/0.05-1e-6)); Free.before(T); for(let k=0;k<n;k++) movement(T/n); Free.after(T); }
     updateCam(dt); drawPeople(); stationCrowd(dt); refresh(false); sounds(dt,sdt); stationPA(dt);
     const p=W.car?toWorld(W.car,W.lx,0,W.lz):W;
@@ -32892,7 +32892,7 @@ const Walk=(()=>{
   }
   function register(){
     if(!W.active) return;
-    if(!W.car && !W.taxi && !W.drive) Obs.add(W.x,W.z,0.33,own,W.y);
+    if(!W.car && !W.taxi && !W.drive && !(Life.on && Life.mode==="in")) Obs.add(W.x,W.z,0.33,own,W.y);
     for(const l of services){
       if(l.kind==="jr" && !l.done && l.model.visible){   // v90: 踏切で車・歩行者が在来線の列車を避けるように（高架の上は除く）
         l.walkService=true; const len=l.model.userData.len||40;
@@ -33283,7 +33283,15 @@ const Walk=(()=>{
   // v329: ナビ（walknav.js）が使う物。時刻・床・歩けるかの決まりはここの物をそのまま渡し、二重に作らない
   const navApi={W,services,JW,get Station(){return Station;},etaOf,onward,tramOff,jwTimeline:(r,d)=>jwTimeline(r,d),jwLabel,isHS,lineName,DWELL,ORIGIN_DW,LAST_DW,deck,deckStreet,usable,trackDist,near,toWorld,toast,announce,has,railPass:(s,x,z,fx,fz)=>railPass(s,x,z,fx,fz),
     onPlatform:(x,z,y)=>{const p=platformAt(x,z,undefined,y);return !!p&&Math.abs(p.y-y)<0.9;},get wide(){return !!wideSession;},get ready(){return W.active&&!wideSession;}};
-  const lifeApi={onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
+  // Life exits share the same collision and height checks as ordinary walking.
+  function lifeStand(x,z,y0){ const y=standY(x,z,y0); return y!==null&&Math.abs(y-y0)<=0.65?y:null; }
+  function lifeOpen(x,z,y0){ const y=lifeStand(x,z,y0); if(y===null)return null;
+    const headings=[];
+    for(let i=0;i<8;i++){ const a=i*Math.PI/4, dx=Math.cos(a), dz=Math.sin(a); const y1=lifeStand(x+dx*.28,z+dz*.28,y), y2=y1===null?null:lifeStand(x+dx*.56,z+dz*.56,y1);
+      if(y2!==null&&Math.abs(y2-y)<=.65&&!StopTops.crossRail(x,z,x+dx*.56,z+dz*.56,Math.min(y,y2),railPass))headings.push(Math.atan2(dx,dz)); }
+    return headings.length>=2?{x,z,y,headings}:null;
+  }
+  const lifeApi={stand:lifeStand,open:lifeOpen,resetInput(){ clear(); joy.id=null; W.vx=W.vz=0; W.onStep=false; },onRide(f){ rideHook=f||null; },drive:lifeDrive,get driving(){return !!W.drive;},teleport,setLook,landing,usable:(x,z,y)=>usable(x,z,y),get yaw(){return W.yaw;},get y(){return W.y;},get busy(){return !!(W.car||W.taxi||W.seat||W.ride);}};
   return {life:lifeApi,driveBus,nav:navApi,busShift(d){ if(BW&&W.active) BW.shift(d); },startWide,get wide(){return wideSession;},start,steps:startSteps,stationSteps,trafficSteps:()=>jwUpdateSteps(0,true),trafficRefreshSteps:function*(){if(!JW.ready)return;jwReset(true);JW.lastNow=null;JW.t=0;yield* jwUpdateSteps(0,true);},tick,stationPre(){ try { StaKit.deferSky(() => Station.build()); } catch(e){ console.warn("station pre", e); } },   // v312: 徒歩で始める前、読み込み画面の間に岡山駅を作る（空の見える割合は後で少しずつ）
     stationLite(){ try { Station.buildLite(); } catch(e){ console.warn("station lite", e); } },platBeside(x,z,y){ try { return Station.platBeside(x,z,y); } catch(e){ return null; } },register,ttIndex,ttDeps,get where(){ return W.active?{x:W.x,z:W.z}:null; },get outside(){ return W.active&&!W.car&&!W.taxi&&!W.drive?W:null; },get active(){return W.active;},get cabin(){ return !!(W.taxi || (W.car && W.car.line.doors<0.3)); },get rideObj(){return (W.car && W.car.obj) || null;},get position(){return W.car?toWorld(W.car,W.lx,0,W.lz):W;}, get svc(){ return services; }, _sit:sitDown};
 })();
