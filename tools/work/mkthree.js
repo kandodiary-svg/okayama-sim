@@ -57,6 +57,8 @@ const PATCHES = [
   /* 2b. GPU に送った形の、JavaScript 側の写しを手放せるようにする（app.js の MemTrim）。送った先と版を覚えておき、手放した形は、
          片付け（dispose）の後にもう一度使われても描けるよう、GPU の入れ物をすぐには消さない（使われなくなれば、ブラウザがごみ集めの時に消す） */
   /* 絵を GPU に送った時に知らせる（app.js の TexPack が、写真を圧縮形式に直す）。直した後の絵が送り直される時は、入れ物から作り直す */
+  /* v401: 絵を送る時、裏で開いておいた絵（app.js の TexUp が t.okaUp に置く）があれば、それを送る。無ければ今まで通り（その場で開いてから送るので、大きな絵は 0.1〜1.7 秒止まる） */
+  ["texture upload", "else n.texImage2D(3553,0,v,d,f,c),e.__maxMipLevel=0;z(i,h)", "else n.texImage2D(3553,0,v,d,f,void 0!==i.okaUp?i.okaUp.take(i,c):c),e.__maxMipLevel=0;z(i,h)"],
   ["texture hook", "z(i,h)&&F(a,i,c.width,c.height),e.__version=i.version,i.onUpdate&&i.onUpdate(i)}function J(", "z(i,h)&&F(a,i,c.width,c.height),e.__version=i.version,n.okaTex&&n.okaTex(i,e),i.onUpdate&&i.onUpdate(i)}function J("],
   ["texture remake", "Y(e,i),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)", "Y(e,i),!0===e.okaPack&&(t.deleteTexture(e.__webglTexture),e.__webglTexture=t.createTexture(),e.okaPack=!1,e.__currentAnisotropy=0),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)"],
   ["buffer handle", "t.bufferData(i,r,s),e.onUploadCallback();let o=5126;", "t.bufferData(i,r,s),e.okaBuf=a,e.okaVer=e.version,e.okaAt=performance.now(),e.onUploadCallback();let o=5126;"],

@@ -581,6 +581,30 @@ window.__VOL = VOL;
 const DRAW = { async: PAGE === "play" && !/[?&]asyncsh=0/.test(location.search) && !!renderer.getContext().getExtension("KHR_parallel_shader_compile"), miss: 0, miss2: 0, miss3: 0, fresh: false, n: 0, gate: false, cabShadow: false };
 /* v399: 裏で作らせるシェーダーを、同時に頼むのは数個まで（残りは順番待ち）。1 つ作るのに CPU を 0.7 秒ほど使うので、30 個を一度に頼むと、
    CPU 10 個のパソコンでも全部が 2 秒ふさがり、読み込みも、ほかの窓も止まっていた */
+/* v401: 大きな絵（TextureLoader で読む物）は、裏で開いてから渡す（TexUp）。
+   <img> のまま GPU へ送ると、JPEG を開く仕事をその場でするので、読み込みの間に合計 5 秒ほど（外壁の別案 1 枚で 1.7 秒）画面と作業が止まっていた。
+   texture.image は今まで通り <img>（写しや大きさを見る所のため）。送る時だけ、開いてある絵を使って、すぐ手放す。向き（flipY）などが違えば今まで通り送る。?texup=0 で前のまま */
+const TexUp = (() => {
+  const st = { on: false, n: 0, used: 0, miss: 0 }; window.__TexUp = st;
+  if(LITE_LV > 0 || PAGE !== "play" || /[?&]texup=0/.test(location.search) || typeof createImageBitmap !== "function" || !THREE.okaPatch) return st;
+  const TL = THREE.TextureLoader.prototype, old = TL.load; let can = null;
+  // 上下を返して開けるブラウザかを、2 画素の絵で確かめる
+  const test = () => can || (can = (async () => { try { const c = document.createElement("canvas"); c.width = 1; c.height = 2; const g = c.getContext("2d"); g.fillStyle = "#f00"; g.fillRect(0, 0, 1, 1); g.fillStyle = "#00f"; g.fillRect(0, 1, 1, 1);
+    const b = await new Promise(r => c.toBlob(r)), m = await createImageBitmap(b, { imageOrientation: "flipY", premultiplyAlpha: "none" }); g.clearRect(0, 0, 1, 2); g.drawImage(m, 0, 0); m.close(); return g.getImageData(0, 0, 1, 1).data[2] > 200; } catch(e){ return false; } })());
+  async function open(im, flip){ if(!await test()) return null; const r = await fetch(im.src, { cache: "force-cache" }); if(!r.ok) return null;
+    return createImageBitmap(await r.blob(), { imageOrientation: flip ? "flipY" : "none", premultiplyAlpha: "none" }); }
+  function hold(t, im, bmp, flip){ let b = bmp; const end = () => { if(b){ b.close(); b = null; } if(t.okaUp === u) t.okaUp = undefined; };
+    const u = { take(x, src){ if(!b || src !== im || x.flipY !== flip || x.premultiplyAlpha || b.width !== im.width || b.height !== im.height){ st.miss++; setTimeout(end, 0); return src; } st.used++; const r = b; setTimeout(end, 0); return r; } };
+    t.okaUp = u; setTimeout(end, 90000); }   // 使われないまま残さない
+  TL.load = function(url, onLoad, onProgress, onError){ if(window.__playReady) return old.call(this, url, onLoad, onProgress, onError);
+    const t = new THREE.Texture(), L = new THREE.ImageLoader(this.manager); L.setCrossOrigin(this.crossOrigin); L.setPath(this.path);
+    L.load(url, im => { const fin = (b, flip) => { t.image = im; t.format = /\.jpe?g($|\?)/i.test(url) || /^data:image\/jpeg/.test(url) ? THREE.RGBFormat : THREE.RGBAFormat; if(b){ st.n++; hold(t, im, b, flip); } t.needsUpdate = true; if(onLoad) onLoad(t); };
+      if(!(im.width * im.height >= 250000) || !/^(https?:|okasim:)/.test(im.src || "")){ fin(null); return; }
+      const flip = t.flipY; let done = false; const once = b => { if(done){ if(b) b.close(); return; } done = true; fin(b, flip); };
+      open(im, flip).then(once, () => once(null)); setTimeout(() => once(null), 4000); }, onProgress, onError);
+    return t; };
+  st.on = true; return st;
+})();
 if(DRAW.async && THREE.okaLinkQ){ const hc = navigator.hardwareConcurrency || 4; renderer.okaLinks = THREE.okaLinkQ(renderer.getContext(), hc >= 16 ? 3 : hc >= 8 ? 2 : 1); }
 /* v399: 前に遊んだ時に使ったシェーダーの中身を、この端末のブラウザ（Cache Storage）に覚えておき、次に開いた時は、街を作り始める前から裏で作り始める。
    今までは、物が出来てから作り始めるので、読み込みの最後にまとめて待っていた。中身がまったく同じ時だけ使い（okaLinks.take）、違えば今まで通りに作る。
@@ -883,12 +907,14 @@ const Post = (() => {
     bl[0].u = new THREE.WebGLRenderTarget(hw, hh, rtOpt(fType));
   }
   function free(){ if(rt){ rt.depthTexture.dispose(); rt.dispose(); } if(aoA){ aoA.dispose(); aoB.dispose(); } for(const b of bl){ b.d.dispose(); if(b.u) b.u.dispose(); } rt = null; bl = []; }
-  function pass(m, target){ quad.material = m; renderer.setRenderTarget(target); renderer.render(qscene, qcam); }
+  function pass(m, target){ quad.material = m; renderer.setRenderTarget(target); if(window.__playReady || PAGE !== "play" || !DRAW.async){ renderer.render(qscene, qcam); return; }
+    // v401: 読み込みの間は、仕上げのシェーダーも裏で作らせる（待たない。足りない間は firstView が待つ）
+    const a = renderer.asyncPrograms, l = renderer.asyncAll, n = renderer.asyncSkipped; renderer.asyncPrograms = renderer.asyncAll = true; try { renderer.render(qscene, qcam); } finally { renderer.asyncPrograms = a; renderer.asyncAll = l; } DRAW.missP += renderer.asyncSkipped - n; }
   let aoOn = true; const AOH = aoM.uniforms.uH.value;
   function render(scene, cam){
     if(!(want && ok && !failed)){ renderer.toneMappingExposure = 1; drawScene(scene, cam, 1); return; }
     try {
-      alloc();
+      alloc(); DRAW.missP = 0;
       renderer.setRenderTarget(rt); renderer.clear(); renderer.toneMappingExposure = -1; drawScene(scene, cam, 1); renderer.toneMappingExposure = 1;
       const night = indoorP ? 0 : Env.NIGHT_U.value;
       const cabin = !indoorP && cabinFn && cabinFn();   // v266: 徒歩で乗り物の中（夜の車内は照明で明るいので、夜の強いにじみ 0.6/0.75 だと壁・手すり・柱が白く光っていた）   // 点検: 以前は Env の中だけの NIGHT_U を見ていて常に 0（夜も昼のにじみ・陰りのまま）だった。v261: 「岡山で生活」の店や家の中は夜でも昼のにじみ（店の明かりで明るいので、夜のにじみだと白く飛ぶ）
@@ -928,15 +954,29 @@ window.__Post = Post;
    ・scene.environment（MeshStandardMaterial の材質すべてに、空からの光と映り込みが自動で掛かる）
    ・uSkyCube（ビルの窓ガラス・水面など、専用シェーダーの材質が実際の空を映す）
    の両方に使う。時間帯・天気が変わった時と、雲が流れるのに合わせて 40 秒ごとに撮り直す（1 回 数十ミリ秒）。?skyenv=0 で無効（前と同じ 2 色の空） */
+/* v401: 映り込みの絵（PMREM）を作る道具は 1 つを使い回す。今までは 3 つ作っては捨て、同じシェーダーを 3 回、その場で待って作り直していた（パソコンで 1 つ 0.3〜0.5 秒）。
+   読み込みの間は、シェーダーを待たずに裏で作らせ、できた所で描き直す（描き直しは同じ入れ物に）。全部描けるまで、始まりの画面（firstView）が待つ */
+const EnvBake = (() => {
+  let pm = null; const wait = new Set();
+  function shoot(into, sc, sigma, near, far){ if(!pm) pm = new THREE.PMREMGenerator(renderer); const f = pm._allocateTargets;
+    if(into) pm._allocateTargets = function(t){ f.call(this, t); return into; };
+    try { return pm.fromScene(sc, sigma, near, far); } finally { if(into) delete pm._allocateTargets; } }
+  function soft(fn){ if(PAGE !== "play" || window.__playReady || !DRAW.async){ fn(); return true; }
+    const a = renderer.asyncPrograms, l = renderer.asyncAll, n = renderer.asyncSkipped; renderer.asyncPrograms = renderer.asyncAll = true;
+    try { fn(); } finally { renderer.asyncPrograms = a; renderer.asyncAll = l; } return renderer.asyncSkipped === n; }
+  // fn(again) を描けるまで繰り返す（again: 2 回目から true）
+  function run(key, fn){ let again = false; const go = () => { let ok = true; try { ok = soft(() => fn(again)); } catch(e){ wait.delete(key); throw e; } again = true; if(ok) wait.delete(key); else { wait.add(key); setTimeout(() => { if(wait.has(key)) try { go(); } catch(e){ console.warn("envbake", key, e); } }, 200); } }; wait.delete(key); go(); }
+  return { shoot, run, get left(){ return wait.size; } };
+})();
+window.__EnvBake = EnvBake;
 const SkyEnv = (() => {
   const OFF = /[?&]skyenv=0/.test(location.search) || !LQ.skyenv;   // v194: スマホの軽さ 2 以上は無し
   const U = { uSkyCube: { value: null }, uSkyK: { value: 0 } };
-  let es = null, gnd = null, pm = null, rt = null, cubeRT = null, cubeCam = null, lastT = -1e9, failed = false;
+  let es = null, gnd = null, rt = null, cubeRT = null, cubeCam = null, lastT = -1e9, failed = false;
   function build(){
     const sky = scene.getObjectByName("sky"); if(!sky) return false;
     es = new THREE.Scene(); const m = new THREE.Mesh(sky.geometry, sky.material); m.frustumCulled = false; es.add(m);
     gnd = new THREE.Mesh(new THREE.CircleGeometry(2950, 32), new THREE.MeshBasicMaterial({ color: 0x5d574b, fog: false })); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -40; es.add(gnd);
-    pm = new THREE.PMREMGenerator(renderer);
     const half = renderer.capabilities.isWebGL2 && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"));
     cubeRT = new THREE.WebGLCubeRenderTarget(128, { format: THREE.RGBAFormat, type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     cubeCam = new THREE.CubeCamera(1, 4000, cubeRT);
@@ -949,11 +989,11 @@ const SkyEnv = (() => {
       // 地面の側（地平より下）は、街の平均的な明るさ（地面の色 × 空と太陽の光）
       const g = hemi.groundColor.clone().multiplyScalar(1.15).lerp(hemi.color.clone().multiplyScalar(0.42), 0.5).multiplyScalar(0.55 + 0.75 * hemi.intensity + 0.35 * sun.intensity * Math.max(0, SUN_DIR.y));
       gnd.material.color.copy(g);
-      const prevRT = renderer.getRenderTarget(), prevExp = renderer.toneMappingExposure, prevSh = renderer.shadowMap.autoUpdate;
-      renderer.shadowMap.autoUpdate = false; renderer.toneMappingExposure = -1;   // 肩（白飛び防止）を掛けずに、空の明るさをそのまま写す
-      const old = rt; rt = pm.fromScene(es, 0, 1, 4000); scene.environment = rt.texture; if(old) old.dispose();
-      renderer.toneMappingExposure = -1; cubeCam.update(renderer, es);
-      renderer.toneMappingExposure = prevExp; renderer.shadowMap.autoUpdate = prevSh; renderer.setRenderTarget(prevRT);
+      EnvBake.run("sky", again => { if(failed) return; const prevRT = renderer.getRenderTarget(), prevExp = renderer.toneMappingExposure, prevSh = renderer.shadowMap.autoUpdate;
+        renderer.shadowMap.autoUpdate = false; renderer.toneMappingExposure = -1;   // 肩（白飛び防止）を掛けずに、空の明るさをそのまま写す
+        const old = rt; rt = EnvBake.shoot(again ? rt : null, es, 0, 1, 4000); if(!again){ scene.environment = rt.texture; if(old) old.dispose(); }
+        renderer.toneMappingExposure = -1; cubeCam.update(renderer, es);
+        renderer.toneMappingExposure = prevExp; renderer.shadowMap.autoUpdate = prevSh; renderer.setRenderTarget(prevRT); });
       U.uSkyCube.value = cubeRT.texture; U.uSkyK.value = 1; lastT = performance.now();
     } catch(e){ failed = true; U.uSkyK.value = 0; scene.environment = null; console.warn("SkyEnv off", e); }
   }
@@ -976,7 +1016,7 @@ const VehPBR = (() => {
   const satOf = c => { const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return mx > 1e-3 ? (mx - mn) / mx : 0; };
   // 車内・運転台の映り込み用の部屋（白い壁・暗い床・天井の照明の帯・左右と前の窓）を PMREM に写す。昼と夜の 2 つ
   let roomEnv = null;
-  function room(night){
+  function room(night, key){
     const s = new THREE.Scene(), B = (w, h, d, col, x, y, z, k) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k || 1), side: THREE.BackSide })); m.position.set(x, y, z); s.add(m); return m; };
     const F = (w, h, col, k, x, y, z, rx, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); s.add(m); };
     B(2.8, 2.4, 20, 0xd8d6cf, 0, 0, 0, night ? 0.32 : 0.42);
@@ -985,10 +1025,10 @@ const VehPBR = (() => {
     const sky = night ? 0x1a2230 : 0xc8d8ea, sk = night ? 0.5 : 2.2, gr = night ? 0x10141a : 0x8a8676;
     for(const x of [-1.39, 1.39]) for(let z = -8; z <= 8; z += 3.2){ F(2.2, 0.55, sky, sk, x, 0.55, z, 0, Math.PI / 2); F(2.2, 0.45, gr, night ? 0.4 : 1.2, x, 0.05, z, 0, Math.PI / 2); }
     F(2.2, 1.1, sky, sk * 1.1, 0, 0.45, -9.98, 0, 0); F(2.2, 0.5, gr, night ? 0.4 : 1.3, 0, -0.35, -9.98, 0, 0);
-    const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(s, 0, 0.05, 50); pm.dispose(); return rt.texture;
+    let rt = null; EnvBake.run(key, () => { const e = renderer.toneMappingExposure; renderer.toneMappingExposure = -1; try { rt = EnvBake.shoot(rt, s, 0, 0.05, 50); } finally { renderer.toneMappingExposure = e; } }); return rt.texture;
   }
   function roomTex(){
-    if(!roomEnv){ try { const e = renderer.toneMappingExposure; renderer.toneMappingExposure = -1; roomEnv = { day: room(false), night: room(true) }; renderer.toneMappingExposure = e; } catch(e){ console.warn("VehPBR room", e); roomEnv = { day: null, night: null }; } }
+    if(!roomEnv){ try { const e = renderer.toneMappingExposure; renderer.toneMappingExposure = -1; roomEnv = { day: room(false, "roomD"), night: room(true, "roomN") }; renderer.toneMappingExposure = e; } catch(e){ console.warn("VehPBR room", e); roomEnv = { day: null, night: null }; } }
     return roomEnv;
   }
   const ROOM = new Set();   // 部屋の映り込みを使う材質（昼夜で差し替え）
@@ -6062,7 +6102,7 @@ async function firstView(){ const Q=renderer.okaLinks, qm=Q&&Q.max; if(Q) Q.max=
   const t2=performance.now(), n0=renderer.info.programs.length; if(!DRAW.async || document.hidden){ if(Q) Q.max=qm; return; } let ok=0; for(let i=0;i<2;i++) await new Promise(r=>requestAnimationFrame(r)); Pause.hold("gate",true);
   // 止めている間は鏡を描かないので、鏡で足りなかった数（miss3）は減らない。頼んだ物が全部できるか、街がそろって 4 秒たったら始める
   let tk=0; const mir=()=>{ if(!DRAW.miss3) return true; if(!Q||(!Q.q.length&&!Q.run.length)) return true; const n=performance.now(); if(!tk) tk=n; return n-tk>4000; };
-  try{ while(ok<3 && performance.now()-t1<(Q?Q.q.length||Q.run.length?90000:30000:12000)){ await new Promise(r=>requestAnimationFrame(r)); if(DRAW.miss===0 && DRAW.miss2===0) ok = mir() ? ok+1 : 0; else ok=tk=0; } } finally { Pause.hold("gate",false); if(Q) Q.max=qm; } window.__FV=[Math.round(t2-t1),Math.round(performance.now()-t2),renderer.info.programs.length-n0]; console.log("first view",Math.round(performance.now()-t1),"ms"); }
+  try{ while(ok<3 && performance.now()-t1<(Q?Q.q.length||Q.run.length?90000:30000:12000)){ await new Promise(r=>requestAnimationFrame(r)); if(DRAW.miss===0 && DRAW.miss2===0 && !DRAW.missP && !EnvBake.left) ok = mir() ? ok+1 : 0; else ok=tk=0; } } finally { Pause.hold("gate",false); if(Q) Q.max=qm; } window.__FV=[Math.round(t2-t1),Math.round(performance.now()-t2),renderer.info.programs.length-n0]; console.log("first view",Math.round(performance.now()-t1),"ms"); }
 function playLaunch(){
   if(playLaunched) return; playLaunched = true; PlayOv.end("gate"); railBusy = true;   // v356: 始める前の仕上げの間は、街を動かす・描く仕事（loop）を止める。待ち時間の半分以上をこれが使っていた
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
