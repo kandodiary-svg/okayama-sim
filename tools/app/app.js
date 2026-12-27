@@ -229,6 +229,9 @@ function tidy(later){ if(typeof gc !== "function") return 0; const t0 = performa
 /* v350: 下の 3 つの節約（MemTrim・TexPack・CvFree）を、ブラウザ版でもパソコンの Chrome・Edge なら使う。今までは Windows 版だけで、ブラウザ版は同じ街で数 GB 多く使っていた。
    スマホ・タブレット・Mac・ほかのブラウザ（確かめていない物）は今まで通り。?memtrim=0 &texpack=0 &cvfree=0 で切れる */
 const SAVER = !!window.okaDesktop || (() => { try { const u = navigator.userAgentData; return !!u && !u.mobile && /^(Windows|Linux|Chrome ?OS)$/.test(u.platform) && u.brands.some(b => b.brand === "Chromium"); } catch(e){ return false; } })();
+/* 読み込みの間も、下の TexPack と CvFree を働かせる。今までは始まってから動いていたので、送り終えた絵の写しと圧縮前の写真が読み込みの終わりまで全部たまり、使うメモリーの山がそこにできていた。?early=0 で切れる */
+const EARLY = PAGE === "play" && SAVER && !/[?&]early=0/.test(location.search);
+function earlyTick(now){ if(!EARLY || window.__playReady) return; CvFree.tick(now); TexPack.tick(); }
 const MemTrim = (() => {
   const Q = /[?&]memtrim=([01])/.exec(location.search), gl = renderer.getContext();
   const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!renderer.capabilities.isWebGL2, freed: 0, single: 0, n: 0, back: 0, backMs: 0, by: null };
@@ -380,7 +383,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
   }
   let rest = 0;
   function tick(){
-    if(!st.on || !window.__playReady || (!jobs.length && !q.length)) return;
+    if(!st.on || (!window.__playReady && !EARLY) || (!jobs.length && !q.length)) return;
     if(!P){ P = init(); return; }
     if(!P.ready){ if(P.async && !gl.getProgramParameter(P.pr, P.async.COMPLETION_STATUS_KHR)) return; if(!gl.getProgramParameter(P.pr, gl.LINK_STATUS)){ console.warn("texpack: shader", gl.getProgramInfoLog(P.pr)); st.on = false; return; } const U = (k) => gl.getUniformLocation(P.pr, k); P.U = { t: U("t"), lv: U("lv"), sz: U("sz"), at: U("at") }; P.ready = true; }
     /* v356: 1 コマが長い機械で多めに進めていたのをやめる。遅い機械ほど 1 コマがさらに長くなり、始まってから 2〜3 分、動きがずっと重くなっていた（本人のパソコンで 1 コマ平均 54ms・最長 324ms をここで使っていた）。
@@ -432,15 +435,17 @@ const CvFree = (() => {
   }
   const f0 = renderer.state.okaTex;
   renderer.state.okaTex = (t, prop) => { if(f0) f0(t, prop); if(t.okaBack >= 3 || t.okaLive >= 3) return; const c = own(t); if(!c || !ok(t, c)) return; const first = !t.okaAt; t.okaAt = performance.now(); if(first) sent.push(new WeakRef(t)); };
-  { const C = THREE.CanvasTexture; THREE.CanvasTexture = class extends C { constructor(...a){ super(...a); fresh.push(new WeakRef(this)); } }; }
+  { const C = THREE.CanvasTexture; THREE.CanvasTexture = class extends C { constructor(...a){ super(...a); this.okaBorn = performance.now(); fresh.push(new WeakRef(this)); } }; }
   function tick(now){
-    if(!window.__playReady) return; if(!next) next = now + 12000; if(now < next) return;
+    const early = !window.__playReady; if(early){ if(!EARLY) return; now = performance.now(); } else { if(!next) next = now + 12000; if(now < next) return; }
     // 1. 送って 5 秒たった絵を、弱い参照に替える
     for(let n = 0; n < 40 && sent.length; n++){ if(i >= sent.length) i = 0; const t = sent[i].deref(), last = sent.length - 1, c = t && own(t);
       if(t && c && now - t.okaAt < 5000){ i++; continue; }
       sent[i] = sent[last]; sent.length = last; if(!t || !c || t.okaWeak || !ok(t, c)) continue; const p = renderer.properties.get(t); if(p.__webglTexture && p.__version === t.version) hold(t, p, c); else t.okaAt = 0; }
     // 2. 片付いた絵を、GPU の中で圧縮する
     for(let n = 0; n < 40 && weak.length; n++){ if(k >= weak.length) k = 0; const t = weak[k].deref(), w = t && t.okaWeak, last = weak.length - 1; if(w && !w.gone()){ k++; continue; } weak[k] = weak[last]; weak.length = last; if(w) TexPack.pack(t, w.prop); }
+    // 読み込みの間: 作って 5 秒たった（描き終えた）絵を、古い順に送る。1 回に 6ms まで
+    if(early){ const end = now + 6; while(fresh.length && performance.now() < end){ const t = fresh[0].deref(); if(t && now - t.okaBorn < 5000) break; fresh.shift(); const c = t && own(t); if(t && c && ok(t, c) && t.version > 0 && !renderer.properties.get(t).__webglTexture){ renderer.initTexture(t); st.pre++; } } return; }
     // 3. まだ送っていない絵を 1 枚ずつ送る
     if(fresh.length && now > next + 8000){ const t = fresh.pop().deref(), c = t && own(t); if(t && c && ok(t, c) && t.version > 0 && !renderer.properties.get(t).__webglTexture){ renderer.initTexture(t); st.pre++; } }
     if(made >= (sent.length || fresh.length ? 200 : 40) && now - told > 15000){ told = now; made = 0; tidy(true); }
@@ -33145,7 +33150,7 @@ let bootDrawT = 0;
 function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000)) return false;
   bootDrawT = performance.now(); return true; }
 function loop(now){
-  if(walkBooting||earlyBootBusy||railBusy){last=now;WarmDraw.step(now);requestAnimationFrame(loop);return;}
+  if(walkBooting||earlyBootBusy||railBusy){last=now;earlyTick(now);WarmDraw.step(now);requestAnimationFrame(loop);return;}
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   /* 点検: 車とヘリも入れる。描画が 1 秒 8 コマほどの端末では 0.05 秒で切り詰めていたため、車・ヘリの動きと時計が実際の半分以下の速さになっていた（夕方の空から 8.6 コマで、時計が 10 秒に 4 秒） */
