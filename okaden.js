@@ -8035,6 +8035,10 @@ const mokoshi = (K, ax, az, bx, bz, y0, y1, c) => { const N = K.near, n = N ? 5 
 const yane10 = (K, cx, cz, r, y0, q, y1, lift, c) => { const N = K.near, n = N ? 4 : 2, F = t => [r + (q - r) * t, y0 + (y1 - y0) * (0.6 * t + 0.4 * t * t)]; for(let s = 0; s < 4; s++) K.put(cx, 0, cz, s * 90, () => { for(let i = 0; i < n; i++){ const [a, ya] = F(i / n), [b, yb] = F((i + 1) / n), m = N ? 4 : 2, e = w => (i ? 0 : lift) * Math.abs(w) ** 3; for(let k = 0; k < m; k++){ const u = -1 + 2 * k / m, v = -1 + 2 * (k + 1) / m; K.quad([a * u, ya + e(u), a], [a * v, ya + e(v), a], [b * v, yb, b], [b * u, yb, b], c, { k: "kawara" }); if(!i){ K.quad([a * u, ya + e(u) - 0.28, a], [a * v, ya + e(v) - 0.28, a], [a * v, ya + e(v), a], [a * u, ya + e(u), a], "#4a3d30", { k: "wood" }); K.quad([a * v, ya + e(v) - 0.28, a], [a * u, ya + e(u) - 0.28, a], [q * 0.8 * u, ya + 0.15, q * 0.8], [q * 0.8 * v, ya + 0.15, q * 0.8], "#5a4633", { k: "wood" }); } } K.beam([a, ya + (i ? 0 : lift) + 0.06, a], [b, yb + 0.06, b], 0.26, 0.28, "#5f646a", { k: "stone" }); } }); };
 // 火灯窓（上がとがった窓）
 const kato10 = (K, x, y, z, a, w, h) => K.put(x, y, z, a, () => { const P = [[-0.5, 0], [0.5, 0], [0.47, 0.55], [0.36, 0.78], [0.14, 0.9], [0, 1], [-0.14, 0.9], [-0.36, 0.78], [-0.47, 0.55]], f = (s, d, c) => { for(let i = 1; i + 1 < P.length; i++) K.tri([P[0][0] * w * s, P[0][1] * h * s, d], [P[i][0] * w * s, P[i][1] * h * s, d], [P[i + 1][0] * w * s, P[i + 1][1] * h * s, d], c, { k: "plain" }); }; f(1.16, 0.03, SOW); f(1, 0.05, "#14110e"); });
+// 参道の両わきの松と楠の林、庫裏の前、裏山のふち。木の下は土（写真の木の色が地面に出て、芝生に見えていた）
+const WOOD10 = (K, L, T, P) => { const W = WL10(K), h = q => { const v = Math.sin(q * 12.9898 + 4.1) * 43758.5; return v - Math.floor(v); }; for(const R of L) K.lay([[R[0], R[1]], [R[2], R[1]], [R[2], R[3]], [R[0], R[3]]].map(p => W(p[0], p[1])), "#80705a", { k: "asph", e: 0.07, cell: 2.5 });
+  const bad = [[4823.8, 735.5, 8], [4884.3, 739, 8], [4853, 759, 9], [4842, 759, 8], [4864, 759, 8], [4818.6, 716, 10]], put = (x, z) => { const q = x * 0.713 + z * 1.37; x += (h(q) - 0.5) * 5; z += (h(q + 0.37) - 0.5) * 5; const px = 4854.6 - (z - 722) * 0.05; if(z > 700 && Math.abs(x - px) < 4.4 || bad.some(b => Math.hypot(x - b[0], z - b[1]) < b[2])) return; const y = typeof Car === "undefined" ? 0 : Car.hAt(x, z, K.H.y) - K.H.y; if(!(Math.abs(y) < 9)) return; const [a, b] = W(x, z), pine = h(q + 0.71) < 0.55, H = pine ? 10 + 5 * h(q + 0.9) : 8 + 4 * h(q + 0.9); K.tree(a, b, H, pine ? 3.4 : 4.3, { one: 1, y, c: pine ? [0.14, 0.24, 0.11] : [0.2, 0.34, 0.13], tc: "#5a4638" }); };
+  for(const [x0, z0, x1, z1] of T) for(let z = z0; z < z1; z += 9.5) for(let x = x0; x < x1; x += 9.5) put(x, z); for(const [x, z] of P) put(x, z); };
 LmKit.def("sogenji", { make(K){
   const N = K.near, t = "#70767b", W = WL10(K);
   // 仏殿: 二段の屋根。下の階は黒い柱、白い障子と火灯窓
@@ -8053,8 +8057,10 @@ LmKit.def("sogenji", { make(K){
   // 白い砂の前庭、敷石、丸く刈った木
   K.lay(K.rect(-19, 12.2, 19, 21), "#d9cfba", { k: "asph", e: 0.05, cell: 6 }); K.lay(K.rect(19, 7.5, 44, 16), "#d9cfba", { k: "asph", e: 0.04, cell: 6 }); K.path([[0, 13.4], [-1.4, 34], [-3, 50]], 2.2, "#a8a298", { k: "stone", e: 0.1 });
   if(N){ const L = []; for(let i = 0; i < 9; i++) for(const z of [14.8, 18.6]) if(Math.abs(-16 + i * 4) > 1.5) L.push([-16 + i * 4, z]); SHRUB(K, L, 0.9, 0.62); }
+  WOOD10(K, [[4806, 722.5, 4893, 750]], [[4808, 730, 4888, 750]], [[4877, 719], [4885, 721], [4893, 719], ...[...Array(14).keys()].map(i => [4803 + i * 9.8, 670])]);
 } });
 LmKit.def("sogenmon", { make(K){
+  WOOD10(K, [[4806, 750, 4893, 802], [4806, 802, 4866, 827]], [[4808, 752, 4888, 800], [4808, 800, 4848, 822]], []); { const W = WL10(K); K.path([[4853.4, 749], [4853, 760]].map(p => W(p[0], p[1])), 2.2, "#a8a298", { k: "stone", e: 0.12 }); K.path([[4852.8, 766], [4851, 798], [4849.2, 826]].map(p => W(p[0], p[1])), 2.4, "#a8a298", { k: "stone", e: 0.12 }); }
   // 三門: 2 階建て。1 階は太い柱の吹き放し、2 階は板壁と回り縁、「護国山」の額
   const N = K.near, t = "#70767b"; K.box(0, -0.6, 0, 16.4, 0.95, 9.4, "#a9a397", { k: "stone" }); if(N) for(const s of [-1, 1]) for(let i = 0; i < 2; i++) K.box(0, -0.5, s * (5.2 - i * 0.4 + 0.3), 7, 0.3 * (i + 1) + 0.1, 0.45, "#a9a397", { k: "stone" });
   for(const x of [-6.6, -3.9, -1.5, 1.5, 3.9, 6.6]) for(const z of [-3.3, 0, 3.3]) if(z || Math.abs(x) > 1.6) K.cyl(x, 0.35, z, 0.3, 4.5, SOB, { k: "wood", n: N ? 10 : 5 });
@@ -24520,9 +24526,15 @@ function buildWater(g, buf, lazy){
         for(let c=0;c<wc.length;c+=2){ const j=wc[c], i=wc[c+1], y=WL[j*nx+i]/100;
           const x0=g.x0+i*g.step, z0=g.z0+j*g.step, x1=x0+g.step, z1=z0+g.step;
           pos.set([x0,lv(j,i,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j,i+1,y),z0, x1,lv(j,i+1,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j+1,i+1,y),z1], o); o+=18; }
-        const t=new THREE.BufferGeometry(); t.setAttribute("position", new THREE.BufferAttribute(pos,3));
-        const uv=new Float32Array(n*12); for(let q=0;q<n*6;q++){ uv[q*2]=pos[q*3]/18; uv[q*2+1]=pos[q*3+2]/18; } t.setAttribute("uv", new THREE.BufferAttribute(uv,2));
-        t.computeVertexNormals(); return t; };
+        // v412: 隣り合う水面の高さが違う所（橋の下、区画の境、堰）は、低い側から見ると間の川底が灰色の帯に見えたので、同じ水の色の面でつなぐ
+        const F=[]; const face=(x0,z0,x1,z1,a0,a1,b0,b1)=>{ if(Math.max(Math.abs(a0-b0),Math.abs(a1-b1))<0.02) return; F.push(x0,a0,z0, x0,b0,z0, x1,a1,z1, x1,a1,z1, x0,b0,z0, x1,b1,z1); };
+        for(let c=0;c<wc.length;c+=2){ const j=wc[c], i=wc[c+1], y=WL[j*nx+i]/100, x1=g.x0+(i+1)*g.step, z1=g.z0+(j+1)*g.step, x0=x1-g.step, z0=z1-g.step;
+          if(i+2<nx && WL[j*nx+i+1]!==-32768){ const v=WL[j*nx+i+1]/100; face(x1,z1, x1,z0, lv(j+1,i+1,y),lv(j,i+1,y), lv(j+1,i+1,v),lv(j,i+1,v)); }
+          if(j+2<nz && WL[(j+1)*nx+i]!==-32768){ const v=WL[(j+1)*nx+i]/100; face(x0,z1, x1,z1, lv(j+1,i,y),lv(j+1,i+1,y), lv(j+1,i,v),lv(j+1,i+1,v)); } }
+        const all=F.length ? new Float32Array(pos.length+F.length) : pos; if(F.length){ all.set(pos); all.set(F,pos.length); }
+        const t=new THREE.BufferGeometry(); t.setAttribute("position", new THREE.BufferAttribute(all,3));
+        const uv=new Float32Array(all.length/3*2); for(let q=0;q<uv.length/2;q++){ uv[q*2]=all[q*3]/18; uv[q*2+1]=(all[q*3+2]+(q>=n*6 ? all[q*3+1] : 0))/18; } t.setAttribute("uv", new THREE.BufferAttribute(uv,2));
+        t.computeVertexNormals(); const N3=t.attributes.normal.array; for(let q=n*6;q<all.length/3;q++){ N3[q*3]=0; N3[q*3+1]=1; N3[q*3+2]=0; } return t; };
       const nrm=canvasTex(256,256,(gg,w,h)=>{ const im=gg.createImageData(w,h); for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const a=Math.sin(x*0.19+Math.sin(y*0.07)*2.0)*0.5+Math.sin((x+y)*0.11)*0.3+Math.sin(y*0.23-x*0.05)*0.2;
           const b=Math.cos(y*0.17+Math.sin(x*0.09)*1.7)*0.5+Math.cos((x-y)*0.13)*0.3; const k=(y*w+x)*4; im.data[k]=128+a*40; im.data[k+1]=128+b*40; im.data[k+2]=255; im.data[k+3]=255; } gg.putImageData(im,0,0); });
       const wm = SkyEnv.enabled ? new THREE.MeshStandardMaterial({color:0x13282c, roughness:0.07, metalness:0.0, envMapIntensity:1.25, normalMap:nrm, normalScale:new THREE.Vector2(0.22,0.22), transparent:true, opacity:0.92, depthWrite:true})   /* v152: 水面に実際の空が映る（斜めから見るほど強く） */
