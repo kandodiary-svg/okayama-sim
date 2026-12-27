@@ -19765,7 +19765,7 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     if(performance.now() - pre.t < 120000 && !pre.every(x => Q.ready(x))) return false;
     drop(); renderer.okaSnow = true; return true;
   }
-  function drop(){ if(pre){ renderer.okaLinks.max = pre.max; pre = null; } }   // 頼む数を元に戻す（作りかけの物は残し、次に雪になった時に使う）
+  function drop(){ if(pre){ renderer.okaLinks.max = pre.max; pre = null; const e = $("ui-notice"); if(e && /^雪が積もった|^Getting the snowy/.test(e.textContent)) e.style.display = "none"; } }   // 頼む数を元に戻す（作りかけの物は残し、次に雪になった時に使う）
   // 天気が変わった時（Env.apply）
   function set(mode, time){   // mode: 0 なし 1 降っている 2 積もって晴れ
     const p = time; st.night = p.night;
