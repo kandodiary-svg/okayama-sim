@@ -5,6 +5,7 @@ if(typeof LmKit !== "undefined"){
 const RIM5 = (K, Q, y, c) => { for(let i = 0; i < Q.length; i++){ const a = Q[i], b = Q[(i + 1) % Q.length]; if(Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.8) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = (b[0] - a[0]) / L * 0.2, v = (b[1] - a[1]) / L * 0.2; K.beam([a[0] - u, y, a[1] - v], [b[0] + u, y, b[1] + v], 0.42, 0.2, c, { k: "metal" }); } } };
 // 刈り込んだ丸い植え込み（幹は見えない）
 const SHRUB = (K, L, h, r) => { for(const [x, z] of L){ const y = K.gy(x, z) - 0.15; K.lathe(x, z, [[r * 0.8, y], [r, y + h * 0.4], [r * 0.8, y + h * 0.78], [r * 0.35, y + h * 0.98], [0.02, y + h]], "#4d6b38", { n: K.near ? 10 : 6, k: "leaf" }); } };
+LmKit.jp = Object.assign(LmKit.jp || {}, { SHRUB });   // ほかの回の建物でも使う部品
 const SYL = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const T5 = (pc, top, par) => ({ par: par === undefined ? 0.7 : par, pc, top: top || "#a9a69e", tk: "seam" });
 /* 岡山協立病院: 白い 5 階建て。北西の丸い角の棟、その南に細い塔（てっぺんに緑の帯の看板）、南の棟の西の端は、暗い窓のぎざぎざの面 */
