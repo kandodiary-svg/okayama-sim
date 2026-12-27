@@ -5790,7 +5790,7 @@ async function _memlog(name){ Crumb.set(name); PlayOv.end(name); ShaderWarm.kick
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
-  file:"data/ground_clamp_v1.json", fileSHA:"8409841dd5d21f1b05ef6f0286872ec723f0a9dbf0dfacb54c41acbe9c9df6e7",
+  file:"data/ground_clamp_v1.json", fileSHA:"4738ca75b455dc14db7ef81bda168138a710d3bfce3937d4878dd94c55da0771",
   /* 地面の計算に関わらない住所の印。v356: メニューが付ける印（start・cab・br など）が抜けていて、徒歩とバスでは一度も使われていなかった */
   KEYS:["m","life","lite","lang","dbg","v","mute","start","sn","wc","fresh","cab","br","wv","west","wa","wb","wl","gfx","gfxscale"],
   allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!GroundPrep.KEYS.includes(k))return false;return true;}catch(e){return false;}},
