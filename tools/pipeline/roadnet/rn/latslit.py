@@ -24,12 +24,21 @@ for r in q:
     else: R.append([r[0],r[1],r[1]])
 print("区間",len(R),"長さ m",round(sum(b-a+.5 for _,a,b in R)))
 if len(_a)>3:
-    n=0
+    n=0; sys.path[:0]=["/home/claude/tl/rn"]; import rawroad; RL=rawroad.Lv(np.fromfile(W+"/tl.f32",np.float32).reshape(-1,3,3)); cut=0
     for i,a,b in R:
         p=L[int(i)]["p"]; d=np.r_[0,np.cumsum(np.hypot(*np.diff(p[:,[0,2]],axis=0).T))]; s0=max(0,a-.8); s1=min(d[-1],b+.8)
         if s1-s0<.5: continue
         t=np.linspace(s0,s1,max(2,int(np.ceil((s1-s0)/2))+1)); r=[]
-        for x,y,zz in np.stack([np.interp(t,d,p[:,k]) for k in range(3)],1): r+=[round(float(x),2),round(float(y)-.03,2),round(float(zz),2)]
+        PP=np.stack([np.interp(t,d,p[:,k]) for k in range(3)],1); v=np.gradient(PP[:,[0,2]],axis=0); v/=np.hypot(*v.T)[:,None]+1e-9; Yy=[]
+        for (x,y,zz),(vx,vz) in zip(PP,v):      # 今ある路面より上に出ない高さにする
+            m=y-.03
+            for f in(-1,-.5,0,.5,1):
+                for g in(-1.55,-1.1,-.6,0,.6,1.1,1.55):
+                    H_=RL.at(x+vx*f-vz*g,zz+vz*f+vx*g); H_=H_[np.abs(H_-y)<.7] if len(H_) else H_
+                    if len(H_): m=min(m,float(H_.max())-.02)
+            Yy.append(m)
+        if min(Yy)<PP[:,1].min()-.35: cut+=1; continue      # 段のある所は足さない（下の道へ斜めの板になる）
+        for (x,y,zz),m in zip(PP,Yy): r+=[round(float(x),2),round(m,2),round(float(zz),2)]
         F["files"].setdefault(f"road@{int(r[0]//800)}_{int(r[2]//800)}",[]).append(r); n+=1
-    json.dump(F,open(D+"/roadfix.json","w"),ensure_ascii=False,separators=(",",":")); print("足した帯",n)
+    json.dump(F,open(D+"/roadfix.json","w"),ensure_ascii=False,separators=(",",":")); print("足した帯",n,"段があって足さない",cut)
 json.dump([[float(v) for v in r] for r in R],open("/tmp/w/latslit.json","w"))
