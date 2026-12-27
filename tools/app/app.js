@@ -14955,6 +14955,8 @@ const Traffic = (()=>{
       const b=o.lane?o:segs[o.from];
       const IL=INC.get(o.i)||[]; if(IL.length>1) IL.sort((a,b)=>a.d-b.d);
       for(const e of IL){ const q=e.c; if(q===c || big && c.type.w+q.type.w<big || q.go && q.go.includes(o.i)) continue;
+        // v416: 交差点の中の待つ所にいる車は、中が空くのを待って止まっている車（停止線の前）を待たない。お互い待ちになり、青の間じゅう誰も動けなくなっていた
+        if(from>0 && q.v<0.3 && (q.stopT||0)>1.5 && q.gsrc===2 && (q.who && q.who.hold!=null && q.who.v<0.5 && q.why===1 || !q.who && o.next[0]===g.next[0])) continue;   // 同じ出口へ向かい、出口が空くのを待っている車も
         if(e.i>1 && e.d>Math.max(45,q.v*6)) continue;
         if(b.lane && e.i===1 && (onSeg.get(b.i)||[]).some(y=>y!==c && y!==q && y.s>q.s && y.v<0.3 && y.yF && y.yF.id===c.id && y.gsrc===2 && y.why===2 && simNow-y.yF.t<6.2)) continue;   // v395: 前の車が、この車を入れるために止まっている。その後ろの車は来ない
         if(b.sig){ const st=lightOf(b.sig,t,o), ds=e.d-(b.P.len-b.sig.s); if(ds>-0.45 && (st===2 || st===1 && ds>q.v*q.v/6) && (ds>0.1 || q.v<0.3)) continue;   /* 停止線を少し越えて赤で止まっている車も、来ない車と見る */ if(ds>0.1 && st===0 && lightOf(b.sig,t+tGo(ds,q.v,Math.max(4,b.v/3.6)),o)===2) continue; }

@@ -6,6 +6,9 @@ MAX=2.3; GR=g
 br=np.array([onb(k) for k in range(n)]); dlt=(out[:,1]-out[:,0])/2   # 自分の右へ動かす量
 w3=out[:,3]-3.1*out[:,2]   # 余りの幅の合計
 cand=(br>=0)&(np.abs(dlt)>.6)&(np.abs(dlt)<=3.2)&(w3<11)&(out[:,3]<30)
+import os; XF="/tmp/w/sr/ex.npy"      # v416: 寄せると横断歩道の島や歩道に車体が乗る所（下で求めて書く。2 回目の実行で、その前後 60m は寄せない）
+if os.path.exists(XF): cand&=~np.load(XF)
+
 # 車線ごとに、続いている所（6m までの切れ目はつなぐ）。50m 以上だけ
 st=np.r_[0,np.nonzero(np.diff(I[:,0]))[0]+1,n]; tp=np.zeros(n); tg=np.zeros(n)
 for a,b in zip(st[:-1],st[1:]):
@@ -42,6 +45,23 @@ for a,b in zip(st[:-1],st[1:]):
         if len(u)<4 or np.abs(np.diff(u,2)).max()/4*vm*vm<=1.2: break
         q=np.r_[-u[1:9][::-1],u,-u[-9:-1][::-1]] if len(u)>9 else np.r_[-u[1:][::-1],u,-u[:-1][::-1]]; m=min(8,len(u)-1); k=np.hanning(9); u=np.convolve(q,k/k.sum(),"same")[m:-m]; u[0]=u[-1]=0
     D2[a:b]=u
+def island():
+    z=np.load(sys.argv[2]); V=z["v"]; M=z["m"]; K=z["k"]; V=V[(M==1)&(K!=5)].astype(float); u=np.nonzero(np.abs(D2)>.05)[0]; hot={(int(S[k,0]//8)+i,int(S[k,1]//8)+j) for k in u for i in(-1,0,1) for j in(-1,0,1)}
+    c=V.mean(1); V=V[np.array([(int(a//8),int(b//8)) in hot for a,_,b in c])]; P=[]
+    for t in V:
+        m=int(np.ceil(max(np.hypot(*(t[1]-t[0])[[0,2]]),np.hypot(*(t[2]-t[0])[[0,2]]),np.hypot(*(t[2]-t[1])[[0,2]]))/.4))+1; m=min(m,60)
+        for q in range(m+1): w=np.linspace(0,1,m+1-q); P.append(t[0]*(1-q/m)[...,None] if False else np.outer((1-q/m)*(1-w),t[0])+np.outer((1-q/m)*w,t[1])+(q/m)*t[2])
+    P=np.vstack(P); h=collections.defaultdict(list); [h[int(a//4),int(b//4)].append(i) for i,(a,_,b) in enumerate(P)]; bad=np.zeros(n,bool)
+    for k in u:
+        x0,z0=S[k,:2]; x1=x0+W[k,0]*D2[k]; z1=z0+W[k,1]*D2[k]; q=[i for a in(-1,0,1) for b in(-1,0,1) for i in h.get((int(x1//4)+a,int(z1//4)+b),())]
+        if not q: continue
+        p=P[q]; p=p[np.abs(p[:,1]-S[k,2])<.6]
+        if len(p): e=np.hypot(p[:,0]-x1,p[:,2]-z1).min(); f=np.hypot(p[:,0]-x0,p[:,2]-z0).min(); bad[k]=e<1.75 and e<f-.05
+    ex=np.zeros(n,bool)
+    for k in np.nonzero(bad)[0]:       # 同じ断面の車線も、前後 60m
+        a,b=int(S[k,0]//8),int(S[k,1]//8); c=[q for i in range(-8,9) for j in range(-8,9) for q in GR.get((a+i,b+j),())]; c=np.array(c); ex[c[np.hypot(*(S[c,:2]-S[k,:2]).T)<60]]=True
+    print("島・歩道に近づきすぎる所",int(bad.sum()),[S[k,:2].round().tolist() for k in np.nonzero(bad)[0][::8]][:20]); return ex
+if "island" in A0: np.save(XF,island()|(np.load(XF) if os.path.exists(XF) else False)); sys.exit()
 mv=np.abs(D2)>.1; bs=collections.Counter(int(b) for b in br[mv]); print("動かす車線",len(set(I[mv,0].astype(int))),"長さ km",round(mv.sum()*2/1000,2),"橋",len(bs),"最大",round(float(np.abs(D2).max()),2)); print([(B[b]["n"],b,c*2) for b,c in bs.most_common(60)])
 gr=[np.abs(np.diff(D2[a:b])).max()/2 for a,b in zip(st[:-1],st[1:]) if b-a>2 and np.any(D2[a:b])]; print("横へ動く急さ 最大 1:",round(1/max(gr),1) if gr else None)
 left=(br>=0)&(np.abs(out[:,0]-out[:,1])>2); aft=np.abs(out[:,0]-out[:,1]+2*D2)>2; print("橋の上の片寄り(>2m) km 前",round(left.sum()*2/1000,1),"後",round((aft&(br>=0)).sum()*2/1000,1)); rs=left&aft; print(" 残り: 端のならし",round((rs&(tp>0)&(tp<1)).sum()*2/1000,1),"3.2m 超（分かれ道・広場の舗装）",round((rs&(np.abs(dlt)>3.2)).sum()*2/1000,1),"短い",round((rs&(tp==0)&(np.abs(dlt)<=3.2)).sum()*2/1000,1))
