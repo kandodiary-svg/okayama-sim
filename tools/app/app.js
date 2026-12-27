@@ -495,7 +495,9 @@ const sun = new THREE.DirectionalLight(0xfff0d8, 0.72); sun.position.set(-450, 8
 let SUN_DIR = new THREE.Vector3(-450, 820, 380).normalize();
 // 影（v11）: カメラの周り約 340m 四方だけ。PC の性能に合わせて「影: なし」にできる
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = true;
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+/* v404: 影の絵の置き回し（ShCache、下）を使う時は、影の範囲と影の絵を同じ割合で 1.25 倍にする（1 画素の細かさは同じ）。余った分だけ、歩いても範囲を動かさずに済む */
+const SHG = !!THREE.okaPatch && renderer.capabilities.isWebGL2 && PAGE === "play" && LITE_LV === 0 && !/[?&]shcache=0/.test(location.search) ? 1.25 : 1;
+sun.castShadow = true; sun.shadow.mapSize.set(2048 * SHG, 2048 * SHG);
 { const c=sun.shadow.camera; c.left=-170; c.right=170; c.top=170; c.bottom=-170; c.near=50; c.far=2600; }
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.35;
 if(!LQ.shadow){ renderer.shadowMap.enabled = false; sun.castShadow = false; }   // v194: スマホの軽さ 2 以上は影なし（影の画像 2048×2048 を作らない）
@@ -505,6 +507,13 @@ try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j &&
 /* v399: 保存した設定が雪なら、最初から雪の計算を入れたシェーダーを作る（下の Snow）。設定が戻るのは読み込みの途中なので、そこから全部作り直すと、始まる時に間に合わない物が出た */
 try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j && j.set && j.set.mode && (j.set.snow | 0) && !/[?&]snow=0/.test(location.search)) renderer.okaSnow = true; } catch(e){}
 let SHADOW_SPAN = 340, SUN_Y = 0;
+/* 影の範囲の置き場所。太陽から見た右（X）・上（Y）の向きに、影の 1 画素きざみで置き、範囲の余りを使い切るまで動かさない。ep = 置き直した回数 */
+const SunBox = { ep: 0, on: false, X: new THREE.Vector3(), Y: new THREE.Vector3(), D: new THREE.Vector3(), a: 0, b: 0, d: 0, E: 0,
+  place(c, span){ const E = span * SHG, tex = E / sun.shadow.mapSize.x, m = (E - span) / 2 - tex * 2;
+    if(this.E !== E || !this.on || this.D.distanceToSquared(SUN_DIR) > 1e-12){ this.D.copy(SUN_DIR); this.X.set(0, 1, 0).cross(this.D); if(this.X.lengthSq() < 1e-8) this.X.set(1, 0, 0); this.X.normalize(); this.Y.crossVectors(this.D, this.X).normalize(); this.E = E; this.on = false; }
+    const a = c.dot(this.X), b = c.dot(this.Y), d = c.dot(this.D);
+    if(!this.on || Math.abs(a - this.a) > m || Math.abs(b - this.b) > m || Math.abs(d - this.d) > 150){ this.a = Math.round(a / tex) * tex; this.b = Math.round(b / tex) * tex; this.d = d; this.on = true; this.ep++; }
+    c.copy(this.X).multiplyScalar(this.a).addScaledVector(this.Y, this.b).addScaledVector(this.D, this.d); } };
 function updateSun(){
   if(!renderer.shadowMap.enabled) return;
   const f=new THREE.Vector3(); camera.getWorldDirection(f); f.y=0; if(f.lengthSq()>0) f.normalize();
@@ -513,9 +522,11 @@ function updateSun(){
   // v167: 歩くときは影の範囲を 100m 四方に絞り、細かく（上屋の骨組み・柵の影が床に落ちる）
   const walkS = S.mode==="walk" && !/[?&]walkshadow=0/.test(location.search);
   const span = heli ? Math.min(1400, Math.max(340, Math.round((340 + Math.max(0,Heli.H.agl)*1.6)/60)*60)) : walkS ? 100 : 340;
-  if(span!==SHADOW_SPAN){ SHADOW_SPAN=span; sun.shadow.normalBias = span<=100 ? 0.07 : 0.35; const sc=sun.shadow.camera; sc.left=-span/2; sc.right=span/2; sc.top=span/2; sc.bottom=-span/2; sc.far=2600+span; sc.updateProjectionMatrix(); }
+  const box = SHG > 1 && !heli, wide = box ? span*SHG : span; if(!box) SunBox.on = false;
+  if(span!==SHADOW_SPAN || sun.shadow.camera.right !== wide/2){ SHADOW_SPAN=span; sun.shadow.normalBias = span<=100 ? 0.07 : 0.35; const sc=sun.shadow.camera; sc.left=-wide/2; sc.right=wide/2; sc.top=wide/2; sc.bottom=-wide/2; sc.far=2600+span; sc.updateProjectionMatrix(); }
   const c=camera.position.clone().addScaledVector(f, heli ? Math.min(600, 90 + Math.max(0,Heli.H.agl)*0.9) : walkS ? 30 : 90); const tex=span/2048;
-  c.x=Math.round(c.x/tex)*tex; c.z=Math.round(c.z/tex)*tex; if(heli) SUN_Y=0; else if(Math.abs(camera.position.y-SUN_Y)>16) SUN_Y=Math.round(camera.position.y/20)*20; c.y=SUN_Y;   // 高さは 20m 刻み（街の中は今まで通り 0）
+  if(!box){ c.x=Math.round(c.x/tex)*tex; c.z=Math.round(c.z/tex)*tex; } if(heli) SUN_Y=0; else if(Math.abs(camera.position.y-SUN_Y)>16) SUN_Y=Math.round(camera.position.y/20)*20; c.y=SUN_Y;   // 高さは 20m 刻み（街の中は今まで通り 0）
+  if(box) SunBox.place(c, span);
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(SUN_DIR, 1200); sun.target.updateMatrixWorld();
 }
 function setShadows(on){ renderer.shadowMap.enabled=on; sun.castShadow=on; scene.traverse(o=>{ if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true); } }); }
@@ -761,7 +772,7 @@ window.__VehCull = VehCull;
 /* v369: 街の形・電線・店先・駅の部品など、置いたら動かない物が約 4,500 個ある。その 1 つずつの位置の計算と「画面に入るか」を毎コマ調べていて、メモリのあちこちを読むだけで時間を取っていた。
    入れ物ごとに、中の物を囲む球を 1 本の配列に持ち、画面・影の範囲に触れる物だけを描く支度に回す（okaView。細かい判定は今までどおり three.r128.oka.js がする）。
    位置の計算は、足したばかりの物・中に部品を持つ物と、順ぐりの 1 コマ 48 個だけにする（okaUM）。順ぐりの時に位置か形が変わっていれば、その物は続く 120 コマの間、毎コマ計算する。?statcull=0 で前のまま */
-const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(location.search), list = [], known = new WeakSet(), NAME = /^(pwires|walldetail|tk_grp|shopfronts|shopfronts_.*|streetprops|shopsigns|jr|okayamaStation|okayamaStationLite|streetlamps|resmarks)$/;
+const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(location.search), list = [], known = new WeakSet(), NAME = /^(pwires|walldetail|tk_grp|shopfronts|shopfronts_.*|streetprops|shopsigns|jr|okayamaStation|okayamaStationLite|stakitLazy|streetlamps|resmarks)$/;
   const PM = new THREE.Matrix4(), F = new THREE.Frustum(), P = new Float64Array(48), Q = new THREE.Sphere(), st = { n: 0, seen: 0, moved: 0, sync: 0 }; let turn = 0, np = 0, drew = false;
   /* 囲む球。分からない物・いつも描く物・中身が入れ替わる物（まとめて置いた小物。足もとの自転車やベンチは歩くたびに入れ替わる）は、半径を無限にして必ず回す。DEEP の入れ物は、中の小さな組（壁の飾り・線路の 1 区間）も、中身全部を囲む球で見る */
   const B = new THREE.Box3(), B1 = new THREE.Box3(), DEEP = /^(walldetail|tk_grp)$/;
@@ -770,9 +781,10 @@ const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(
   function ball(e, i, c){ const j = i * 4, S = e.S; S[j + 3] = Infinity; let q; if(c.children.length){ if(!e.deep) return; B.makeEmpty(); if(!all(c) || B.isEmpty()) return; q = B.getBoundingSphere(Q); } else q = sph(c); if(!q || !(q.radius >= 0)) return; S[j] = q.center.x; S[j + 1] = q.center.y; S[j + 2] = q.center.z; S[j + 3] = q.radius + 1; }
   function sync(e){ const L = e.g.children, n = L.length, old = e.at, N = new Map(); st.sync++; const S0 = e.S, K0 = e.K, T0 = e.T; if(S0.length < n * 4 || S0.length === 0){ e.S = new Float64Array(n * 4 + 256); e.K = new Uint8Array(n + 64); e.T = new Int32Array(n + 64); } else { e.S = new Float64Array(S0.length); e.K = new Uint8Array(K0.length); e.T = new Int32Array(T0.length); }
     for(let i = 0; i < n; i++){ const c = L[i], k = old.get(c); N.set(c, i); if(k === undefined){ e.S[i * 4 + 3] = Infinity; e.K[i] = c.okaMove || c.children.length && !e.deep ? 2 : 0; e.T[i] = turn + 4; } else { for(let q = 0; q < 4; q++) e.S[i * 4 + q] = S0[k * 4 + q]; e.K[i] = K0[k]; e.T[i] = T0[k]; } }
+    if(e.St){ const s0 = e.St; e.St = new Uint8Array(n + 64); for(let i = 0; i < n; i++){ const k = old.get(L[i]); if(k !== undefined) e.St[i] = s0[k]; } }
     e.at = N; e.n = n; e.last = L[n - 1]; e.fresh = true; e.g.okaUM = undefined; e.R = []; }
-  function reg(g){ if(known.has(g)) return; known.add(g); list.push({ g, deep: DEEP.test(g.name), n: -1, last: null, at: new Map(), S: new Float64Array(0), K: new Uint8Array(0), T: new Int32Array(0), V: [], U: [], cur: 0, fresh: true }); st.n = list.length; }
-  function find(){ if(world.children.length > 40) reg(world); for(const o of scene.children) if(o.isGroup && NAME.test(o.name)){ if(o.children.length > 40) reg(o); for(const c of o.children) if(c.isGroup && c.children.length >= 24 && NAME.test(c.name)) reg(c); } for(const o of world.children) if(o.isGroup && o.children.length > 40 && NAME.test(o.name)) reg(o); }
+  function reg(g){ if(known.has(g)) return; known.add(g); list.push({ g, deep: DEEP.test(g.name), n: -1, last: null, at: new Map(), S: new Float64Array(0), K: new Uint8Array(0), T: new Int32Array(0), V: [], U: [], St: null, SD: [], cur: 0, fresh: true }); st.n = list.length; }
+  function find(){ if(world.children.length > 40) reg(world); for(const o of scene.children) if(o.isGroup && NAME.test(o.name)){ if(o.children.length > 40 || o.name === "stakitLazy") reg(o); for(const c of o.children) if(c.isGroup && c.children.length >= 24 && NAME.test(c.name)) reg(c); } for(const o of world.children) if(o.isGroup && o.children.length > 40 && NAME.test(o.name)) reg(o); }
   /* 毎コマ 1 回: 位置を計算し直す物を選ぶ。K: 0 = 動かない、2 = 中に部品を持つ・動くと分かっている（okaMove）。T: このコマまでは毎コマ計算する（足したばかり・位置や形が変わったばかり） */
   function tick(){ if(!ON || !window.__playReady) return; if(!drew){ for(const e of list) if(e.g.children.length !== e.n || e.g.children[e.n - 1] !== e.last) sync(e); if(list.length) return; } drew = false; if(turn++ % 90 === 0) find();   // 前に選んだ分をまだ描いていない（シェーダー待ちなど）間は、進めない
     for(let q = list.length - 1; q >= 0; q--){ const e = list[q], g = e.g, L = g.children; let r = g; while(r.parent) r = r.parent; if(r !== scene){ g.okaUM = undefined; known.delete(g); list.splice(q, 1); continue; }
@@ -786,12 +798,60 @@ const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(
   function planes(f){ for(let i = 0; i < 6; i++){ const p = f.planes[i]; P[np++] = p.normal.x; P[np++] = p.normal.y; P[np++] = p.normal.z; P[np++] = p.constant; } }
   function begin(cam, sh, again){ if(!ON || !list.length || cam.parent) return false; np = 0; cam.updateMatrixWorld(); PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); F.setFromProjectionMatrix(PM); planes(F);
     if(sh){ if(sun.parent !== scene && sun.parent) return false; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sun.shadow.updateMatrices(sun); planes(sun.shadow.getFrustum()); }
-    let seen = 0; for(const e of list){ const g = e.g, L = g.children, V = e.V; if(L.length !== e.n || L[e.n - 1] !== e.last) sync(e); const S = e.S, n = e.n; let m = 0;
-      for(let i = 0, j = 0; i < n; i++, j += 4){ const r = -S[j + 3], x = S[j], y = S[j + 1], z = S[j + 2]; let ok = r === -Infinity; for(let b = 0; !ok && b < np; b += 24) if(P[b] * x + P[b + 1] * y + P[b + 2] * z + P[b + 3] >= r && P[b + 4] * x + P[b + 5] * y + P[b + 6] * z + P[b + 7] >= r && P[b + 8] * x + P[b + 9] * y + P[b + 10] * z + P[b + 11] >= r && P[b + 12] * x + P[b + 13] * y + P[b + 14] * z + P[b + 15] >= r && P[b + 16] * x + P[b + 17] * y + P[b + 18] * z + P[b + 19] >= r && P[b + 20] * x + P[b + 21] * y + P[b + 22] * z + P[b + 23] >= r) ok = true; if(ok) V[m++] = L[i]; }
-      V.length = m; seen += m; g.okaView = V; } st.seen = seen; drew = drew || !again; return true; }
+    let seen = 0; for(const e of list){ const g = e.g, L = g.children, V = e.V; if(L.length !== e.n || L[e.n - 1] !== e.last) sync(e); const S = e.S, n = e.n, St = sh ? e.St : null, SD = e.SD; let m = 0, sd = 0;
+      for(let i = 0, j = 0; i < n; i++, j += 4){ const r = -S[j + 3], x = S[j], y = S[j + 1], z = S[j + 2], pn = St && St[i] ? 24 : np; let ok = r === -Infinity; for(let b = 0; !ok && b < pn; b += 24) if(P[b] * x + P[b + 1] * y + P[b + 2] * z + P[b + 3] >= r && P[b + 4] * x + P[b + 5] * y + P[b + 6] * z + P[b + 7] >= r && P[b + 8] * x + P[b + 9] * y + P[b + 10] * z + P[b + 11] >= r && P[b + 12] * x + P[b + 13] * y + P[b + 14] * z + P[b + 15] >= r && P[b + 16] * x + P[b + 17] * y + P[b + 18] * z + P[b + 19] >= r && P[b + 20] * x + P[b + 21] * y + P[b + 22] * z + P[b + 23] >= r) ok = true; if(ok){ V[m++] = L[i]; if(pn === np) SD[sd++] = L[i]; } }
+      V.length = m; SD.length = sd; seen += m; g.okaView = V; } st.seen = seen; drew = drew || !again; return true; }
   function end(){ for(const e of list) e.g.okaView = undefined; }
-  return { tick, begin, end, st, list, get on(){ return ON; } }; })();
+  return { tick, begin, end, st, list, get on(){ return ON; }, get turn(){ return turn; } }; })();
 window.__StatCull = StatCull;
+/* v404: 動かない物の影は、1 度描いた絵を取っておいて使い回す（ShCache）。影を描き直すたびに、駅・建物・木・電柱など動かない物も全部描いていて、
+   本人のパソコンの岡山駅前で、1 コマの絵を塗る時間（約 37 ミリ秒）の半分近く、描く支度（約 25 ミリ秒）の 3 分の 1 が影だった。
+   ・動かない物（StatCull が「動かない」と見ている物だけ）を、画面に出さない影の絵 rt に描いておき、影を描き直す時は、それを写してから、動く物（車・人・電車など）だけを足して描く。
+     出来上がる影は、全部を描いた時と同じ（手前の影が残る。奥行きの版も一緒に写す）
+   ・取っておいた絵を描き直すのは: 影の範囲を置き直した時（SunBox.ep）、太陽の向き・影の絵の大きさが変わった時、描いた物が消えた・隠れた・形が変わった・動き出した時、20 秒たった時。
+     後から増えた物は、足して描く。それまでの間は、動く物と同じように毎回描くので、影が欠けることはない
+   ?shcache=0 で前のまま */
+const ShCache = (() => {
+  const st = { on: SHG > 1 && StatCull.on, full: 0, add: 0, use: 0, miss: 0, items: 0, why: "" }; if(!st.on) return { st, reset(){} };
+  const nop = THREE.Material.prototype.onBeforeCompile, F = new THREE.Frustum(), items = [], N = [], w = [], HOT = new WeakMap();   // HOT: 前に変わった物。しばらく（約 900 コマ、3 度目からはずっと）動く物として扱う
+  let rt = null, valid = false, ep = -1, at = 0, turn = 0, quad = null, chain = [];
+  const vis = (g) => { for(let p = g; p; p = p.parent){ if(p.visible === false || p.okaOnly || p.okaFar) return false; if(p === scene) return true; } return false; };
+  const ver = (o) => { const g = o.geometry; if(!g || !g.attributes) return 0; const p = g.attributes.position, d = g.drawRange; return (p ? p.version || 0 : 0) + (g.index ? g.index.version || 0 : 0) * 1e3 + (o.isInstancedMesh ? o.instanceMatrix.version * 1e6 + o.count * 7 + (o.okaShN === undefined ? 0 : o.okaShN * 13) + (o.okaBound ? o.okaBound.center.x * 0.37 + o.okaBound.center.z * 0.73 + o.okaBound.radius * 1.91 : 0) : 0) + d.start * 3 + (d.count === Infinity ? 0 : d.count * 5); };
+  const shown = (m) => Array.isArray(m) ? m.reduce((k, q, i) => k + (q && q.visible ? 1 << (i & 15) : 0), 0) : m && m.visible ? 1 : 0;
+  const note = (o) => ({ o, p: o.parent, h: o.okaHide === true, c: o.castShadow, g: o.geometry, m: o.material, s: shown(o.material), v: ver(o), k: o.children.length });
+  const same = (q) => { const o = q.o; return o.visible && o.parent === q.p && (o.okaHide === true) === q.h && o.castShadow === q.c && o.geometry === q.g && o.material === q.m && o.children.length === q.k && ver(o) === q.v && shown(o.material) === q.s; };
+  /* 影を取っておいてよい物か。中身を全部見て、見張る物の一覧を out に足す。返り値: 影を落とす物の数（-1 = 使えない） */
+  function look(o, out){ if(!o.visible) return -1; if(o.isLight || o.isSkinnedMesh || o.isSprite || o.isBone || o.okaMove || o.okaGB || o.okaOnly || o.userData && o.userData.dyn) return -1; let n = 0;
+    if(o.isMesh || o.isLine || o.isPoints){ const d = o.customDepthMaterial; if(o.castShadow){ if(d && d.onBeforeCompile !== nop || o.isInstancedMesh && o.instanceMatrix.usage !== THREE.StaticDrawUsage) return -1; if(!(o.okaHide === true)) n++; } }
+    out.push(note(o)); for(const c of o.children){ if(!c.visible){ if(c.castShadow || c.children.length) return -1; continue; } const k = look(c, out); if(k < 0) return -1; n += k; } return n; }
+  function pick(){ let n = 0; const T0 = StatCull.turn, P = F.planes; for(const e of StatCull.list){ const g = e.g, L = g.children, S = e.S; if(L.length !== e.n || L[e.n - 1] !== e.last || !vis(g)) continue; if(!e.St || e.St.length < e.n) e.St = new Uint8Array(e.n + 64); let some = false;
+      for(let i = 0, j = 0; i < e.n; i++, j += 4){ if(e.St[i] || e.K[i] || e.T[i] >= T0) continue; const r = -S[j + 3]; if(r !== -Infinity){ let out = false; for(let k = 0; k < 6; k++){ const p = P[k], q = p.normal; if(q.x * S[j] + q.y * S[j + 1] + q.z * S[j + 2] + p.constant < r){ out = true; break; } } if(out) continue; }
+        const o = L[i]; if(o.isMesh && !o.castShadow && !o.children.length) continue; const h = HOT.get(o); if(h && h.t >= T0) continue; w.length = 0; if(look(o, w) < 1) continue; e.St[i] = 1; for(const q of w){ q.r = o; N.push(q); } items.push({ o, e, i }); some = true; n++; }
+      if(some && !chain.some(q => q.g === g)) chain.push({ g }); } st.items = items.length; return n; }
+  const heat = (o) => { const h = HOT.get(o) || { n: 0, t: 0 }; h.n++; h.t = h.n > 2 ? Infinity : StatCull.turn + 900; HOT.set(o, h); };
+  /* 取っておいた影に描いた物が、どれも前のままか */
+  function check(){ const T0 = StatCull.turn; for(const q of chain) if(!vis(q.g)) return "hide"; for(const q of items){ const e = q.e; if(e.g.children[q.i] !== q.o){ const i = e.at.get(q.o); if(i === undefined || e.g.children[i] !== q.o) return "gone"; q.i = i; } if(e.K[q.i] || e.T[q.i] >= T0) return "move"; } let bad = ""; for(const q of N) if(!same(q)){ heat(q.r); bad = "change"; } return bad; }
+  /* 描き直した時は、動く物の一覧も選び直す（一覧は、描き直す前の見分けで作ってある） */
+  function rest(){ const P = F.planes; for(const e of StatCull.list){ const L = e.g.children, S = e.S, D = e.SD; D.length = 0; for(let i = 0, j = 0; i < L.length; i++, j += 4){ if(i < e.n && L.length === e.n){ if(e.St && e.St[i]) continue; const r = -S[j + 3]; if(r !== -Infinity){ let out = false; for(let k = 0; k < 6; k++){ const p = P[k], q = p.normal; if(q.x * S[j] + q.y * S[j + 1] + q.z * S[j + 2] + p.constant < r){ out = true; break; } } if(out) continue; } } D.push(L[i]); } } }
+  function reset(){ valid = false; items.length = N.length = 0; chain = []; for(const e of StatCull.list) if(e.St) e.St.fill(0); }
+  function mk(){ const v = new THREE.BufferGeometry(); v.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    const m = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: "varying vec2 vU; void main(){ vU = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: "#include <packing>\nuniform sampler2D t; varying vec2 vU; void main(){ vec4 c = texture2D(t, vU); gl_FragColor = c; gl_FragDepthEXT = min(1.0, unpackRGBAToDepth(c)); }",
+      extensions: { fragDepth: true }, depthFunc: THREE.AlwaysDepth, depthTest: true, depthWrite: true, side: THREE.DoubleSide, blending: THREE.NoBlending }); m.toneMapped = false; m.fog = false;
+    quad = new THREE.Mesh(v, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); quad.name = "okaShQuad"; quad.castShadow = true; quad.frustumCulled = false; quad.customDepthMaterial = m; quad.layers.enableAll(); quad.matrixAutoUpdate = false; }
+  /* three.r128.oka.js の影の絵の所から呼ばれる。draw(物) = その物と中身の影を、今の描き先へ描く。偽を返すと、今まで通り全部を描く */
+  function run(sc, draw){ if(sc !== scene || !SunBox.on || !window.__playReady) return false; const L = StatCull.list; if(!L.length || L[0].g.okaView === undefined) return false;
+    const sh = sun.shadow, size = sh.mapSize.x, now = performance.now(); if(!quad) mk(); if(rt && rt.width !== size){ rt.dispose(); rt = null; valid = false; }
+    if(!rt){ rt = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat }); rt.texture.name = "okaShCache"; }
+    F.copy(sh.getFrustum()); let why = ep !== SunBox.ep ? "place" : now - at > 20000 ? "time" : valid ? check() : st.why || "first"; const s0 = renderer.asyncSkipped;
+    const back = (k) => { reset(); st.why = k; st.miss++; for(const e of L) e.g.okaView = undefined; renderer.setRenderTarget(sh.map); renderer.clear(); return false; };
+    if(why){ reset(); st.why = why; st.full++; ep = SunBox.ep; at = now; turn = StatCull.turn; pick(); renderer.setRenderTarget(rt); renderer.clear(); for(const q of items) draw(q.o); if(renderer.asyncSkipped !== s0) return back("wait"); valid = true; rest(); }
+    else if(StatCull.turn - turn >= 15){ turn = StatCull.turn; const k = items.length; if(pick()){ st.add++; renderer.setRenderTarget(rt); for(let i = k; i < items.length; i++) draw(items[i].o); if(renderer.asyncSkipped !== s0) return back("wait"); } }
+    renderer.setRenderTarget(sh.map); quad.customDepthMaterial.uniforms.t.value = rt.texture; draw(quad); if(renderer.asyncSkipped !== s0) return back("quad");
+    /* 動く物だけを足す。今描き足したばかりの物も SD に残っているが、同じ影が重なるだけ */
+    for(const e of L) e.g.okaSD = e.SD; try { draw(sc); } finally { for(const e of L) e.g.okaSD = undefined; } st.use++; return true; }
+  sun.shadow.okaRun = run; return { st, reset }; })();
+window.__ShCache = ShCache.st;
 function drawScene(sc, cam, shadow){
   if(shadow === 1){ const t = performance.now(), d = t - shAt; shAt = t; if(d < 400) shMs += (d - shMs) * 0.05; if(shSlow ? shMs < 26 : shMs > 34) shSlow = !shSlow; }
   const SM = renderer.shadowMap, every = GFX.p.sh === 1 && shSlow ? 2 : GFX.p.sh; let held = false;   // v356: 画質「最高」でも、1 秒 30 コマに届かない間は、影は「高」と同じ 2 コマに 1 回だけ描き直す（影だけで描く命令の 4 分の 1 を占めていた）
@@ -946,8 +1006,8 @@ const Post = (() => {
   }
   function set(on){ want = !!on; if(!want) free(); W = H = 0; }
   // v337: 画質の段を変えた時（遊んでいる途中でも）
-  GFX.on(p => { set(p.post && LQ.post); if(sun.shadow.mapSize.x !== p.map){ sun.shadow.mapSize.set(p.map, p.map); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; } } onResize(); });
-  if(GFX.p.map !== sun.shadow.mapSize.x) sun.shadow.mapSize.set(GFX.p.map, GFX.p.map);
+  GFX.on(p => { set(p.post && LQ.post); if(sun.shadow.mapSize.x !== p.map * SHG){ sun.shadow.mapSize.set(p.map * SHG, p.map * SHG); SunBox.on = false; if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; } } onResize(); });
+  if(GFX.p.map * SHG !== sun.shadow.mapSize.x) sun.shadow.mapSize.set(GFX.p.map * SHG, GFX.p.map * SHG);
   const syncBtn = () => GFX.sync();
   function haze(hz, wet, dir){ HZ.c.setHex(hz[0]); HZ.s.setHex(hz[1]); HZ.d = hz[2] * (wet ? 2.2 : 1); HZ.m = hz[3] ? Math.min(0.8, hz[3] * (wet ? 1.35 : 1)) : 0; if(wet){ const g = new THREE.Color(0x9aa2aa); HZ.c.lerp(g, 0.6); HZ.s.lerp(g, 0.75); } HZ.dir.copy(dir); HZ.g = wet ? 0 : HZ.m * 1.8; }
   return { haze, render, set, syncBtn, get on(){ return want && ok && !failed; }, setAO(v){ aoOn = !!v; }, get rt(){ return rt; }, set indoor(v){ indoorP = !!v; }, get indoor(){ return indoorP; }, set cabinFn(f){ cabinFn = f; }, _m: { aoM, compM, brightM } };
@@ -22934,17 +22994,17 @@ const HumanKit = (() => {
       const key = ci * 2 + lod; let s = sets.get(key); if(s) return s;
       const ch = chars[ci], g = ch.geo[Math.min(lod, ch.geo.length - 1)].clone();
       const c = lod ? cap : Math.min(cap, opts.capNear || 48);
-      const iA = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
-      const iB = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
-      const iT = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      // v404: 1 人ごとの値（動き・色）は 1 本の並びにまとめて、1 回で送る（岡山駅前では、人の種類 70 余りの 3 本ずつを毎コマ別々に送っていた）
+      const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(c * 12), 12, 1); ib.setUsage(THREE.DynamicDrawUsage); ib.okaFit = true;
+      const iA = new THREE.InterleavedBufferAttribute(ib, 4, 0), iB = new THREE.InterleavedBufferAttribute(ib, 4, 4), iT = new THREE.InterleavedBufferAttribute(ib, 4, 8);
       g.setAttribute("iA", iA); g.setAttribute("iB", iB); g.setAttribute("iTint", iT);
       const M = material(ch, hq || lod === 0, !!opts.hiTex, opts.cab);
       const mesh = new THREE.InstancedMesh(g, M.m, c); mesh.customDepthMaterial = M.d;
       mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = shadow; mesh.receiveShadow = false; mesh.visible = false;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.okaFit = true;
       if(opts.layer != null) mesh.layers.set(opts.layer);
       mesh.userData.hk = 1; scene.add(mesh);
-      s = { mesh, n: 0, iA, iB, iT, cap: c }; sets.set(key, s); return s;
+      s = { mesh, n: 0, iA, iB, iT, ib, cap: c }; sets.set(key, s); return s;
     }
     function umbrellaMesh(){
       if(umb) return umb;
@@ -22989,11 +23049,11 @@ const HumanKit = (() => {
       end(){
         /* v364: 人は種類ごとに 1 つの命令で描くが、画面の外・影の範囲の外にしか居ない種類まで毎コマ描いて、全員分の置き場所を GPU へ送っていた。
            居る所を囲む球を付けて、入らない種類は描かない・送らない */
-        for(const s of sets.values()){ const m = s.mesh; if(s.n && InstCut.on) s.n = InstCut.part(m, s.n, [[m.instanceMatrix, 16], [s.iA, 4], [s.iB, 4], [s.iT, 4]], shR2(), 1.2); const n = s.n; m.count = n; m.visible = n > 0;
+        for(const s of sets.values()){ const m = s.mesh; if(s.n && InstCut.on) s.n = InstCut.part(m, s.n, [[m.instanceMatrix, 16], [s.ib, 12]], shR2(), 1.2); const n = s.n; m.count = n; m.visible = n > 0;
           if(n){ const a = m.instanceMatrix.array; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 12; i < n * 16; i += 16){ const x = a[i], y = a[i + 1], z = a[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; if(z < z0) z0 = z; if(z > z1) z1 = z; }
             if(shadow && m.okaShN !== undefined) m.castShadow = m.okaShN > 0; else if(shadow){ let near = 1e9; for(let i = 12; i < n * 16; i += 16){ const x = a[i] - camera.position.x, z = a[i + 2] - camera.position.z, d = x * x + z * z; if(d < near) near = d; } m.castShadow = near < shR2(); }
             if(!m.okaBound) m.okaBound = new THREE.Sphere(); m.okaBound.center.set((x0 + x1) / 2, (y0 + y1) / 2 + 0.9, (z0 + z1) / 2); m.okaBound.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 3; m.frustumCulled = m.okaBound.radius < 1e6;
-            m.instanceMatrix.updateRange.count = n * 16; s.iA.updateRange.count = s.iB.updateRange.count = s.iT.updateRange.count = n * 4; m.instanceMatrix.needsUpdate = true; s.iA.needsUpdate = true; s.iB.needsUpdate = true; s.iT.needsUpdate = true; } }
+            m.instanceMatrix.updateRange.count = n * 16; s.ib.updateRange.count = n * 12; m.instanceMatrix.needsUpdate = true; s.ib.needsUpdate = true; } }
         if(umb){ umb.count = umbN; umb.visible = umbN > 0; umb.castShadow = umbNear; if(umbN){ umb.instanceMatrix.needsUpdate = true; umb.instanceColor.needsUpdate = true; } }
       },
       hide(){ this.begin(); this.end(); }
