@@ -43,7 +43,7 @@ for f,A in F["files"].items():
         q=np.array(a,float).reshape(-1,3); 
         if len(q)<2: continue
         t=np.gradient(q[:,[0,2]],axis=0); t/=np.hypot(*t.T)[:,None]+1e-9; l=np.c_[q[:,0]-t[:,1]*hw,q[:,1],q[:,2]+t[:,0]*hw]; r=np.c_[q[:,0]+t[:,1]*hw,q[:,1],q[:,2]-t[:,0]*hw]; S+=[np.stack([l[:-1],r[:-1],r[1:]],1),np.stack([l[:-1],r[1:],l[1:]],1)]
-V=np.concatenate(V+[np.concatenate(S).astype(np.float32)]); V.tofile(W+"/t.f32"); del z
+V=np.concatenate(V+[np.concatenate(S).astype(np.float32)]); V.tofile(W+"/t.f32"); z["v"][(z["m"]==1)|(z["m"]==2)].astype(np.float32).tofile(W+"/w.f32"); del z
 # 高さは今の線の割合で。左右 0.9m と中心
 O=[]; IDX=[]
 for i,K in cand.items():
@@ -53,6 +53,8 @@ for i,K in cand.items():
         for w in(0,-.9,.9): O.append(np.c_[np.full(len(r),0),np.full(len(r),0),r[:,0]+t[:,1]*w,r[:,1],r[:,2]-t[:,0]*w]); IDX.append((i,k,w))
 ln_=[len(o) for o in O]; np.vstack(O).tofile(W+"/p.f64"); subprocess.run(["gcc","-O2","-o",W+"/slit",H+"/slit.c","-lm"],check=True); subprocess.run([W+"/slit",W+"/t.f32",W+"/p.f64",W+"/o.u8"],check=True); u=np.split(np.fromfile(W+"/o.u8",np.uint8)>0,np.cumsum(ln_)[:-1])
 off=defaultdict(lambda:[0.,0.])
+subprocess.run([W+"/slit",W+"/w.f32",W+"/p.f64",W+"/o2.u8"],check=True); u2=np.split(np.fromfile(W+"/o2.u8",np.uint8)==0,np.cumsum(ln_)[:-1]); wk=defaultdict(float)   # 歩道・島の面の上
+for (i,k,w),m in zip(IDX,u2): wk[(i,k)]+=m.sum()*.5*(3 if w==0 else .7)
 for (i,k,w),m in zip(IDX,u): off[(i,k)][0 if w==0 else 1]+=m.sum()*.5
 G=json.load(open(R+"/data/scene.json"))["drive"]; b=zlib.decompress(base64.b64decode(open(R+"/data/geo_drive.txt").read())); nn=G["nx"]*G["nz"]
 BB=np.unpackbits(np.frombuffer(b[3*nn:3*nn+G["brow"]*G["bnz"]],np.uint8).reshape(G["bnz"],G["brow"]),axis=1).astype(bool); inb=lambda x,z_:BB[np.clip(np.floor(z_-G["z0"]).astype(int),0,BB.shape[0]-1),np.clip(np.floor(x-G["x0"]).astype(int),0,BB.shape[1]-1)]
@@ -82,9 +84,10 @@ for i,K in cand.items():
     c=C[i]; v0=c["v"]; best=None; now=None
     for k,(nm,q) in enumerate(K):
         o=off[(i,k)]; h=rs(q,.5); hit=float(inb(h[:,0],h[:,2]).sum())*.5; cl=close(i,q); t,v=turn(q),cap(q,v0)
-        g_=isl(q); s=3*o[0]+1*o[1]+4*hit+2.5*g_+1.2*cl+t/12*(1.6 if L[c["a"]]["c"] in "tps" and L[c["b"]]["c"] in "tps" else 1)*(c["k"]=="s")+(v0-v)/4*(c["k"]=="s")+20*max(0,3-rad(q))+(4*max(0,4.5-rad(q)) if c["k"] in "lr" else 0)+(0 if k==0 else .3); rec=(s,k,nm,o[0],o[1],hit,cl,t,v)
+        g_=isl(q); s=3*o[0]+1*o[1]+4*hit+2.5*g_+wk[(i,k)]+1.6*cl+t/12*(1.6 if L[c["a"]]["c"] in "tps" and L[c["b"]]["c"] in "tps" else 1)*(c["k"]=="s")+(v0-v)/4*(c["k"]=="s")+20*max(0,3-rad(q))+(4*max(0,4.5-rad(q)) if c["k"] in "lr" else 0)+(0 if k==0 else .3); rec=(s,k,nm,o[0],o[1],hit,cl,t,v)
         if k==0: now=rec
         if best is None or s<best[0]: best=rec
+    if os.environ.get('ONLY') and str(i) not in os.environ['ONLY'].split(','): continue
     if best[1]!=0 and best[0]<now[0]-.5: new[("conns",i)]=K[best[1]][1]; rep.append((now[0]-best[0],i,now,best))
 f=lambda r:"点%.0f 外%.1f/%.1f 建%.1f 近%.1f 曲%.0f 速%.0f"%(r[0],r[3],r[4],r[5],r[6],r[7],r[8])
 print("替えた",len(new)); [print(i,C[i]["p"][len(C[i]["p"])//2][[0,2]].round().tolist(),b_[2],f(a),"→",f(b_)) for _,i,a,b_ in sorted(rep,key=lambda r:-r[0])[:int(os.environ.get("SHOW",25))]]
