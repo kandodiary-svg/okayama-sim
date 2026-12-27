@@ -4,6 +4,8 @@
 "駅ビルの地下": "Station building, basement",
 "駅の地下を読み込んでいます。少し待ってください": "Loading the underground mall. Please wait a moment",
 "exact": {
+"雪が積もった景色を準備しています。少し待つと積もります（タップで閉じる）": "Getting the snowy scenery ready. It will settle in a moment",
+"雪が積もった景色を準備しています。少し待つと積もります": "Getting the snowy scenery ready. It will settle in a moment",
 "岡山駅前の地下街": "Underground mall at Okayama Station",
 "地上へは、黄色い「出口」の案内がある階段から": "Take a stairway with a yellow exit sign to go up to street level",
 "岡山駅地下街": "Okayama Station Underground Mall",

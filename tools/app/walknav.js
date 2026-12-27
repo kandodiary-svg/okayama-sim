@@ -78,7 +78,7 @@ const WalkNav = (() => {
       E[i] = { a:r[0], b:r[1], k:k0, L, g:r[5], P }; if(r[0] === r[1] || L < 0.05 || r[0] < 0 || r[1] < 0) ban[i] = 1; else { ADJ[r[0]].push(i); ADJ[r[1]].push(i); }
       cost[i] = (L / V_WALK * KF[k0] + (k0 === 1 ? (r[5] >= 0 && r[5] != null ? 16 : 3) : 0)) * (1 + 1.6 * on / Math.max(1, tot) + 0.8 * bad / Math.max(1, tot));
       len[i] = L; rt[i] = L / V_WALK + (k0 === 1 ? (r[5] >= 0 && r[5] != null ? 16 : 3) : 0);   // 画面に出す時間と長さ（避けたい道の重みは入れない）
-      if((i & 255) === 0) yield; }
+      if((i & 31) === 0) yield; }
     for(const i of DATA.wet || []) if(i < E.length && !ban[i]) ban[i] = 1;   // 川底・堀の中を通る線と、水辺で歩けない線（tools/work/walknav/wet2.js で調べた物）
     const g = { n:nN, E, rt, len, NODE:RAW.nodes.slice(), ADJ, cost, grid, geom:new Array(E.length), ban, node:new Map(), base:E.length, plat:new Map() }; DATA.peds = null; yield;
     { // つながりの大きい網だけを使う（離れ小島の道へつながない）
@@ -108,7 +108,7 @@ const WalkNav = (() => {
     for(const [i, j, p] of DATA.xst || []){ const A = G.plat.get(kst(DATA.st[i])), B = G.plat.get(kst(DATA.st[j])); if(A !== undefined && B !== undefined) addEdge(A, B, p, 7); }   // 向かいのホームへ（跨線橋・地下道）
     for(const [k, p] of DATA.pe || []){ const v = G.plat.get(k); if(v !== undefined) addEdge(addNode(p[0]), v, p, 7); }   // 長いホームの端から（tools/work/walknav/plend.js）
     yield;
-    for(const [i, j, p] of DATA.ext || []) if(G.NODE[i] && G.NODE[j]){ const A = nodeAt(i), B = nodeAt(j); if(A && B && hyp(A[0] - p[0][0], A[2] - p[0][2]) < 2 && hyp(B[0] - p[p.length - 1][0], B[2] - p[p.length - 1][2]) < 2){ const q = addEdge(i, j, p, 0); if(q >= 0){ G.cost[q] *= 1.12; G.E[q].P = p.flatMap(v => [v[0], v[2]]); G.geom[q] = undefined; toGrid(q, G.E[q].P); } } }   // 歩道のデータが無い橋・大通りの端
+    for(const [i, j, p] of DATA.ext || []) if(G.NODE[i] && G.NODE[j]){ yield; const A = nodeAt(i), B = nodeAt(j); if(A && B && hyp(A[0] - p[0][0], A[2] - p[0][2]) < 2 && hyp(B[0] - p[p.length - 1][0], B[2] - p[p.length - 1][2]) < 2){ const q = addEdge(i, j, p, 0); if(q >= 0){ G.cost[q] *= 1.12; G.E[q].P = p.flatMap(v => [v[0], v[2]]); G.geom[q] = undefined; toGrid(q, G.E[q].P); } } }   // 歩道のデータが無い橋・大通りの端
     yield;
     // 改札・階段の下から街の歩道へ。前もって計算した道すじが今も歩ければそれを、だめならその場で探す
     G.gates = gates; for(const [id, pre] of gates){ if(id === undefined) continue; const p = G.node.get(id); let L = [];
@@ -120,7 +120,7 @@ const WalkNav = (() => {
   const edgeNear = (x, z) => { const C = G.grid.get(Math.floor(x / GC) * 100003 + Math.floor(z / GC)) || []; let b = null; for(const i of C){ const P = G.E[i].P; let d = 1e9; for(let k = 0; k + 3 < P.length; k += 2) d = Math.min(d, distLine([[P[k], P[k + 1]], [P[k + 2], P[k + 3]]], x, z)); if(d < 0.6 && (!b || d < b.d)) b = { d, i }; } return b; };
   const edgeOf = (z) => { const i = z[3], P = i !== undefined && G.E[i] && G.E[i].P; if(P && !P.length && G.geom[i]){ const q = nearOn(G.geom[i], z[0], z[2]); if(q && q.d < 0.8 && Math.abs(q.y - z[1]) < 1) return { d:q.d, i }; } if(P){ let d = 1e9; for(let k = 0; k + 3 < P.length; k += 2) d = Math.min(d, distLine([[P[k], P[k + 1]], [P[k + 2], P[k + 3]]], z[0], z[2])); if(d < 18) return { d, i }; } return edgeNear(z[0], z[2]); };   // z[3] = つなぐ辺の番号（歩道の線が車道の外へずらしてある所）
   function* adoptSteps(pre){ const L = [];
-      for(const pts of pre){ const w = walkLine(pts.map(q => [q[0], q[2]]), pts[0][1]), z = pts[pts.length - 1]; if(!w) continue; const b = edgeOf(z);
+      for(const pts of pre){ yield; const w = walkLine(pts.map(q => [q[0], q[2]]), pts[0][1]), z = pts[pts.length - 1]; if(!w) continue; const b = edgeOf(z);
         if(!b) continue; const g = yield* edgeSteps(b.i); if(!g.ok) continue; const q = nearOn(g, z[0], z[2]); if(q && q.d < 0.8 && (q.d < 0.06 || step2(z[0], z[2], w[w.length - 1][1], q.x, q.z) === step2(z[0], z[2], w[w.length - 1][1], q.x, q.z))) L.push({ e:b.i, s:q.s, cost:lenOf(pts) / V_WALK, pts:w.concat(q.d > 0.05 ? [[q.x, q.y, q.z]] : []) }); yield; }
     return L; }
   // 行き方を比べる間は、確かめずに時間だけ使う（最初の検索を待たせないため）。案内する区間は realSnaps で確かめてから使う
@@ -181,7 +181,7 @@ const WalkNav = (() => {
       const id = this.I.length; this.I.push(i); this.J.push(j); this.Y.push(y); this.g.push(g); this.p.push(p); this.done.push(0); this.K.set(k, id); this.h.push(g + h, id); }
     x(id){ return this.px(this.I[id], this.J[id]); } z(id){ return this.pz(this.I[id], this.J[id]); }
     *steps(stop){ const o = this.o; let c0 = 0;
-      while(this.h.n){ const id = this.h.pop(); if(this.done[id]) continue; this.done[id] = 1; if(++this.n > (o.max || 40000)) return; if((++c0 & 31) === 0) yield;
+      while(this.h.n){ const id = this.h.pop(); if(this.done[id]) continue; this.done[id] = 1; if(++this.n > (o.max || 40000)) return; if((++c0 & 7) === 0) yield;
         const x = this.x(id), z = this.z(id), y = this.Y[id], g = this.g[id]; if(o.maxG && g > o.maxG) return; if(stop(x, z, y, g, id)) return;
         for(const [a, b] of D8){ const nx = this.px(this.I[id] + a, this.J[id] + b), nz = this.pz(this.I[id] + a, this.J[id] + b); if(o.lim && !o.lim(nx, nz)) continue; const ny = o.two ? this.cell(id, this.I[id] + a, this.J[id] + b, nx, nz) : step(x, z, y, nx, nz); if(ny !== ny) continue;
           let c = this.st * (a && b ? 1.41421 : 1) * (o.two ? this.w : (o.cost ? o.cost(nx, nz, ny) : 1) * tight(nx, nz, ny));
@@ -209,7 +209,7 @@ const WalkNav = (() => {
   function* tidy(p){ const o = [p[0]]; let i = 0; while(i < p.length - 1){ yield; let j = Math.min(p.length - 1, i + 40);
       for(; j > i + 1; j--){ const m = p[(i + j) >> 1], a = p[i], b = p[j], t = hyp(m[0] - a[0], m[2] - a[2]) / (hyp(b[0] - a[0], b[2] - a[2]) || 1); if(Math.abs(a[1] + (b[1] - a[1]) * t - m[1]) > 0.3) continue;
         let road = false; if(Car.kindAt(m[0], m[2], m[1]) !== 1) for(let q = 1; q < 6; q++) if(Car.kindAt(a[0] + (b[0] - a[0]) * q / 6, a[2] + (b[2] - a[2]) * q / 6, m[1]) === 1){ road = true; break; }   // 歩道を回って来た所を、車道を通って近道しない
-        if(!road && sight(a, b)) break; }
+        if(!road){ yield; if(sight(a, b)) break; } }
       o.push(p[j]); i = j; } return yield* nudge(o); }
 
   /* 点（建物の中・店・電停・いまの場所）から、歩道の網の近い辺へつなぐ。戻り [{ e, s, cost, pts }]（pts は点 → 辺の上） */
@@ -318,7 +318,7 @@ const WalkNav = (() => {
   const busLabel = (T) => BusTT.OPNAME[T.op] + (T.no ? " " + T.no : "") + (T.line && T.op !== "ryobi" ? " " + T.line.replace(/（.*?）/g, "").replace(/^天満屋・岡山駅⇔/, "").replace("１８０", "180") : "");
   function* busTripsSteps(t0, H, only){ const B = busTT(), out = []; if(!B) return out; const day = Math.floor(t0 / DAY) * DAY, tod = t0 - day, D = B._.D, d = B.day(); let n = 0;
     if(!busSP.size) for(const s of B.stops){ spBus(s); if((++n & 15) === 0) yield; }
-    for(const i of only || d.trips){ if(only && !d.set.has(i)) continue; const tm = B._.times(i), N1 = tm.arr.length; if(tm.dep[0] > tod + H || tm.arr[N1 - 1] < tod - 1800) continue; const v = liveBus(i); const pg = v || !window.__BW.prog ? undefined : window.__BW.prog.get(i); if(!v && (tm.arr[N1 - 1] < tod || pg === Infinity || pg >= N1 - 1)) continue; if((++n & 31) === 0) yield;   // pg = 一度片付けた便が、次に止まるはずだった停留所（そこより前へは戻らない）
+    for(const i of only || d.trips){ if(only && !d.set.has(i)) continue; const tm = B._.times(i), N1 = tm.arr.length; if(tm.dep[0] > tod + H || tm.arr[N1 - 1] < tod - 1800) continue; const v = liveBus(i); const pg = v || !window.__BW.prog ? undefined : window.__BW.prog.get(i); if(!v && (tm.arr[N1 - 1] < tod || pg === Infinity || pg >= N1 - 1)) continue; if((++n & 3) === 0) yield;   // pg = 一度片付けた便が、次に止まるはずだった停留所（そこより前へは戻らない）
       let q = busCalls.get(i); if(!q){ const T = B.trip(i), sk = skipOf(D.trips[i][0]); q = { T, line:busLabel(T), stops:T.stops.map((s, k) => ({ sp:sk[k] ? null : spBus(s), b:s.board !== false && k < N1 - 1, a:s.alight !== false && k > 0, dest:B._.destAt(i, k) })) }; busCalls.set(i, q); }
       const at = v ? Math.max(0, Math.min(v.index, v.stops.length - 1)) : -1, k0 = v && v.stops[at] ? v.stops[at].k : -1; let late = 0, off = v && v.bw && v.bw.T !== tm ? v.bw.T.arr[0] - tm.arr[0] : 0;
       if(v && k0 < N1 && k0 >= 0) late = v.dwell > 0 ? tod + v.dwell - tm.dep[k0] - off : tod - tm.arr[k0] - off + Math.max(0, (v.stops[at].arc - v.travel) / 9);   // 走っている便: 次の停留所へ着く（停まっている所から出る）時刻の見込み
@@ -518,8 +518,8 @@ const WalkNav = (() => {
   function run(name, g, cb, ur){ for(let i = Q.length - 1; i >= 0; i--) if(Q[i].name === name) Q.splice(i, 1); if(curQ && curQ.name === name) curQ = null; const q = { name, g, cb, ur:!!ur }; if(ur) Q.unshift(q); else Q.push(q); }
   const cancel = (name) => { for(let i = Q.length - 1; i >= 0; i--) if(Q[i].name === name) Q.splice(i, 1); if(curQ && curQ.name === name) curQ = null; };
   function pump(){ if(!curQ || Q.length && Q[0].ur && !curQ.ur){ if(!Q.length && !curQ) return; if(curQ) Q.splice(1, 0, curQ); curQ = Q.shift(); if(!curQ) return; }
-    // 急ぎの計算は 1 コマの 1/3 まで（遅い PC で待たせすぎない）、下ごしらえは 1/12 まで
-    const ms = curQ.ur ? (ui && ui.open || curQ.name === "go" || Q.some(q => q.name === "go") ? bound(frameMs * 0.6, 12, 120) : bound(frameMs * 0.33, 8, 36)) : bound(frameMs * 0.08, 2, 7), t = performance.now();
+    // 急ぎの計算は 1 コマの 1/3 まで（遅い PC で待たせすぎない）、下ごしらえは 1/20 まで（v399: 1/12 から。始まってすぐの重い時間に重なっていた）
+    const ms = curQ.ur ? (ui && ui.open || curQ.name === "go" || Q.some(q => q.name === "go") ? bound(frameMs * 0.6, 12, 120) : bound(frameMs * 0.33, 8, 36)) : bound(frameMs * 0.05, 1.5, 4), t = performance.now();
     while(performance.now() - t < ms){ let r; try { r = curQ.g.next(); } catch(e){ console.warn("walknav " + curQ.name, e); r = { done:true, value:{ err:"計算できませんでした。" } }; }
       if(r.done){ const q = curQ; curQ = null; try { q.cb && q.cb(r.value); } catch(e){ console.warn("walknav cb", e); } return; } if(r.value === true) return; } }   // true = 読み込み待ち
 

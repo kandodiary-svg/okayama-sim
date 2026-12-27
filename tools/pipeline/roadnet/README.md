@@ -101,3 +101,4 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
 9. rn/pinch.py（2 回）: 行きと帰りの線が、途中で 1.5m より近づく所を離す → rn/bldgconn.py DATA 元のDATA fix: 交差点の線を建物の外へ → rn/rexp.py（元の `x` も合わせる）
    - rn/endback.py: 信号の無い角で待つ車が、通る車の線をふさぐ車線の終わりを手前へ → rn/uturnna.py: 交差点の中でぐるりと回って戻る線を、街の車だけ通さない
    - rn/straight.py（前の版より曲がった直進の線を戻す）→ rn/bestshape.py（KIND=s と lr。路面・歩道・建物・対向の線・高さ・まっすぐさを全部くらべて、1 本ずつ形を選ぶ。線を動かした後は必ず通す）→ RF=1 rn/slit.py
+   - rn/zig.py（左右交互に小さく折れる交差点の線を、両端を保ってなめらかにする。最後に通す）
