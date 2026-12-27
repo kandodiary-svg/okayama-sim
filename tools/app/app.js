@@ -3760,7 +3760,7 @@ const MarkAdd = { J: null, done: false, t: 0, n: 0,
     if(!mm) return;
     const P = []; let skip = 0;
     for(const j of this.J.j){ const h0 = Car.hAt(j.c[0], j.c[1], 30); if(!(h0 === h0)){ skip++; continue; }
-      for(const s of j.s){ const V = s.map(([x, z]) => { const h = Car.hAt(x, z, h0 + 1.0); return [x, (h === h && Math.abs(h - h0) < 1.5 ? h : h0) + 0.035, z]; });
+      for(const s of j.s){ const V = s.map(([x, z, y]) => { if(y !== undefined) return [x, y, z]; const h = Car.hAt(x, z, h0 + 1.0); return [x, (h === h && Math.abs(h - h0) < 1.5 ? h : h0) + 0.035, z]; });
         for(let i = 1; i + 1 < V.length; i++){ const a = V[0], b = V[i], c = V[i + 1], up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);   // 上向きの面（三角形の向きを揃える）
           if(up > 0) P.push(...a, ...b, ...c); else P.push(...a, ...c, ...b); } } }
     if(skip === this.J.j.length) return;   // 走行格子がまだ無い
