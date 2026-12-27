@@ -111,8 +111,7 @@ const StaKit = (() => {
   const LBL = new Map();
   function label(w, h, draw, glow = 0, key){
     if(key && LBL.has(key)) return LBL.get(key);
-    const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
-    const t = new THREE.CanvasTexture(c); try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch(e){}
+    const t = lazyTex(w, h, draw); try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch(e){}
     const m = new THREE.MeshStandardMaterial({ map: t, roughness: .5, metalness: 0, emissive: glow ? 0xffffff : 0x000000, emissiveMap: glow ? t : null, emissiveIntensity: glow || 1 });
     patch(m, "label"); if(key) LBL.set(key, m); return m;
   }
