@@ -15472,8 +15472,9 @@ const MemTrim = (() => {
   function keep(g){ for(const n in g.attributes) g.attributes[n].okaKeep = true; if(g.index) g.index.okaKeep = true; }
   function tick(now){
     if(!st.on || !window.__playReady) return; if(!next) next = now + 15000; if(now < next) return;
-    if(i >= list.length){ list = []; i = 0; const seen = new Set(); const go = (o, v) => { if(o.okaBatchV > v) v = o.okaBatchV; const g = o.geometry; if(g){ if(v && o.isMesh && g.attributes && g.attributes.position && g.attributes.position.count <= v) keep(g); if(!seen.has(g)){ seen.add(g); list.push(g); } } for(const c of o.children) go(c, v); }; go(scene, 0); if(!list.length) next = now + 15000; return; }
+    if(i >= list.length){ list = []; i = 0; const seen = new Set(); const go = (o, v) => { if(o.okaBatchV > v) v = o.okaBatchV; const g = o.geometry; if(g){ if(o.isInstancedMesh){ g.okaBox = true; const p = g.attributes && g.attributes.position; if(p && p.count <= 20000){ p.okaKeep = true; if(g.index) g.index.okaKeep = true; } }   /* v405: 同じ形を後から置いた時、線路に掛からないかを調べるのに箱と点を見る（RailEnv.cutInst）。手放す前に測り、小さい形の点は持っておく */ if(v && o.isMesh && g.attributes && g.attributes.position && g.attributes.position.count <= v) keep(g); if(!seen.has(g)){ seen.add(g); list.push(g); } } for(const c of o.children) go(c, v); }; go(scene, 0); if(!list.length) next = now + 15000; return; }
     const end = performance.now() + 1; while(i < list.length && performance.now() < end){ const g = list[i++]; if(!g.boundingSphere) continue;   // まだ一度も調べられていない形は、大きさを測る時に読まれるので後で
+      if(g.okaBox && !g.boundingBox && g.attributes.position && !g.attributes.position.okaTrim) g.computeBoundingBox();
       for(const k in g.attributes){ const a = g.attributes[k]; if(a.isGLBufferAttribute) continue; if(a.isInterleavedBufferAttribute) trim(a.data, now, a.data.stride); else trim(a, now, a.itemSize); } if(g.index) trim(g.index, now, 0); if(q.length > 60) break; }
     flush();
     if(i >= list.length){ list = []; i = 0; next = now + 15000; if(st.freed > swept + 6e7){ swept = st.freed; tidy(true); } }
@@ -15843,7 +15844,7 @@ const ShaderBank = (() => {
   async function save(){
     const L = [], LI = new Map(), T = [], TI = new Map(), P = [], PS = new Set(); let t0 = performance.now();
     const text = async (x) => { const s = gl.getShaderSource(x); if(!s) return -1; let k = TI.get(s); if(k !== undefined) return k; const a = []; for(const l of s.split(/(?<=\n)/)){ let q = LI.get(l); if(q === undefined){ LI.set(l, q = L.length); L.push(l); } a.push(q); }
-      k = T.length; T.push(a); TI.set(s, k); if(performance.now() - t0 > 12){ await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); } return k; };
+      k = T.length; T.push(a); TI.set(s, k); if(performance.now() - t0 > 5){ await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); } return k; };
     for(const p of renderer.info.programs.slice()){ if(!p.program || p.program.okaQ === undefined) continue;   // 裏で作れない所（待って使う絵）の分は入れない
       const sh = gl.getAttachedShaders(p.program); if(!sh || sh.length < 2) continue; const v = sh.find(x => /gl_Position\s*=/.test(gl.getShaderSource(x) || "")), f = sh.find(x => x !== v); if(!f || !v) continue;   // v405: 種類を GPU に尋ねると、仕事の列が終わるまで待つ（最長 0.5 秒止まった）。頂点の側だけが gl_Position に書くので、中身で見分ける
       const a = await text(v), b = await text(f); if(a < 0 || b < 0) continue; const i = p.okaI || "", k = i + "|" + a + "|" + b; if(PS.has(k)) continue; PS.add(k); P.push([i, a, b]); }
@@ -27266,7 +27267,7 @@ const RailEnv = (() => {
   // 一つずつ置いた物（InstancedMesh で、置き直さない物）: 当たる 1 体を大きさ 0 に
   const _mi = new THREE.Matrix4(), Z0 = new THREE.Matrix4().makeScale(0, 0, 0);
   function cutInst(m){
-    if(!X || OFF) return 0; const g = m.geometry; if(!g || !g.attributes.position || !(g.attributes.position.array)) return 0;
+    if(!X || OFF) return 0; const g = m.geometry, p0 = g && g.attributes.position; if(!p0 || !(p0.okaTrim || p0.array)) return 0;   // v405: 手放した形（okaTrim）は、有るかを見るだけで GPU から読み戻していた（最長 0.8 秒止まった）。使うのは箱だけ
     if(!g.boundingBox) g.computeBoundingBox(); m.updateWorldMatrix(true, false); let n = 0;
     const P = g.attributes.position, I = g.index, nt = Math.floor((I ? I.count : P.count) / 3);
     for(let i = 0; i < m.count; i++){ m.getMatrixAt(i, _mi); _m.multiplyMatrices(m.matrixWorld, _mi); _b.copy(g.boundingBox).applyMatrix4(_m);
