@@ -238,7 +238,7 @@ const MemTrim = (() => {
   const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!renderer.capabilities.isWebGL2, freed: 0, single: 0, n: 0, back: 0, backMs: 0, by: null };
   const plain = (a, v) => Object.defineProperty(a, "array", { value: v, writable: true, configurable: true, enumerable: true });
   function trim(a, now, size){
-    if(a.okaTrim || a.okaKeep || !a.okaBuf || a.okaUp !== undefined || a.okaVer !== a.version || a.usage !== 35044 || now - a.okaAt < 12000) return 0;
+    if(a.okaTrim || a.okaKeep || a.okaHold > 0 || !a.okaBuf || a.okaUp !== undefined || a.okaVer !== a.version || a.usage !== 35044 || now - a.okaAt < 12000) return 0;
     const v = a.array; if(!v || !v.byteLength || v.byteLength < 2048) return 0;
     const C = v.constructor, len = v.length, bytes = v.byteLength; if(size) single(a, v, size); a.okaTrim = true; a.okaArr = C; st.n++; st.freed += bytes;
     Object.defineProperty(a, "array", { configurable: true, enumerable: true, set: (x) => { a.okaTrim = false; st.n--; st.freed -= bytes; plain(a, x); }, get: () => {
@@ -23417,11 +23417,11 @@ const HumanKit = (() => {
     if(ready) return ready;
     ready = (async () => {
       try {
-        J = await fetch("data/human/humans.json?v=279").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
+        J = await fetch("data/human/humans.json?v=417").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
         if(LITE){ const keep = new Set(["m1", "m2", "m3", "m4", "m6", "m7", "m8", "f1", "f2", "f3", "f4", "f6", "f7", "f8"]); const k = J.chars.filter(c => keep.has(c.name) || c.walkOnly); if(k.length >= 8) J.chars = k; }   // v279: 歩くだけの 10 人（gp1〜gp10）もスマホで使う
         if(/[?&]gp=0/.test(location.search)) J.chars = J.chars.filter(c => !c.walkOnly);   // スマホは 14 人（絵の量を減らす）
         const tl = new THREE.TextureLoader();
-        const fb = J.chars.some(c => c.far) ? await fetch("data/human/far.bin").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;   // 遠い形・影の形（三角形の並びだけ）。無ければ今までの形で描く
+        const fb = J.chars.some(c => c.far) ? await fetch("data/human/far.bin?v=417").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;   // 遠い形・影の形（三角形の並びだけ）。無ければ今までの形で描く
         await Promise.all(J.chars.map(async (c, ci) => {
           const [bin, tex] = await Promise.all([
             fetch("data/human/h_" + c.name + ".bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
