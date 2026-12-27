@@ -12438,9 +12438,10 @@ const TownKit = (() => {
       const [J, bin] = await Promise.all([get(pk + ".json").then(r => r.json()), get(pk + ".bin.z").then(async r => { const u = new Uint8Array(await r.arrayBuffer()); return u[0] === 0x78 ? new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer() : u.buffer; })]), kinds = new Set(); for(const n in J.items) for(const k of "ocgtu") if(J.items[n][k]) kinds.add(k === "g" ? "o" : k);
       const T = {}; await Promise.all([...kinds].map(async k => { const url = "data/tk/" + pk + "_" + k + sf + (k === "o" || k === "t" ? ".jpg" : ".webp"); let t = null;
         // v377: 大きな写真（3072×3744）は、描く時に開くと 0.28 秒止まる。ファイルのまま裏で開いてから渡す（だめなら今までの読み方）。okaBmp は TexPack への印
-        if((k === "o" || k === "t") && typeof createImageBitmap === "function") try{ const b = await createImageBitmap(await (await fetch(url)).blob()); t = new THREE.Texture(b); t.format = THREE.RGBFormat; t.okaBmp = true; t.needsUpdate = true; }catch(e){ t = null; }
+        if(k === "o" || k === "t") t = await texStrips(url); const strip = !!t;   // v405: 帯に分けて送る
+        if(!t && (k === "o" || k === "t") && typeof createImageBitmap === "function") try{ const b = await createImageBitmap(await (await fetch(url)).blob()); t = new THREE.Texture(b); t.format = THREE.RGBFormat; t.okaBmp = true; t.needsUpdate = true; }catch(e){ t = null; }
         if(!t) t = await new Promise((res, rej) => tl.load(url, res, undefined, rej));
-        t.flipY = false; t.encoding = THREE.LinearEncoding; t.anisotropy = an; TexMem.mark(t); T[k] = t; }));
+        t.flipY = false; t.encoding = THREE.LinearEncoding; t.anisotropy = an; if(!strip) TexMem.mark(t); T[k] = t; }));
       for(const k of "ocgtu"){ const t = T[k === "g" ? "o" : k]; if(t) mats[pk + k] = material(k, t); }
       for(const n in J.items){ const it = J.items[n], P = []; for(const k of "ocgtu") if(it[k]){ const L = {}; for(const l of ["hi", "lo"]){ const r = it[k][l]; if(!r) continue;
             const p = new Uint16Array(bin, r.p, r.n * 4), q = new Int8Array(bin, r.q, r.n * 4), u = new Uint16Array(bin, r.u, r.n * 2), pos = new Float32Array(r.n * 3); for(let i = 0; i < r.n; i++) for(let a = 0; a < 3; a++) pos[i * 3 + a] = p[i * 4 + a] * r.s + r.o[a];
@@ -14362,22 +14363,24 @@ const Nav = (() => {
     const pal = () => { const h = ((S.clock || 43200) / 3600) % 24; return h >= 18 || h < 5.7 ? NIGHT : DAY; };
     const ROUTE = "#0b9c94", ROUTE_D = "#075f5a";
     /* 見えている区間を種別ごとに集めて、縁 → 中の順に描く。v = { x0, z0, x1, z1, mpp, sx, sz }（sx・sz は m → 画素） */
-    function roads(g, v){
+    function roads(g, v){ for(const _ of roadsG(g, v)); }
+    function rails(g, v){ for(const _ of railsG(g, v)); }
+    function* roadsG(g, v){
       const X = NavRoad.X; if(!X) return; const P = pal(), BS = X.BS, seen = new Set(), by = [[], [], [], [], [], []], min = v.mpp > 26 ? 3 : v.mpp > 11 ? 2 : v.mpp > 7 ? 1 : 0;
       for(let a = Math.floor(v.x0 / BS); a <= Math.floor(v.x1 / BS); a++) for(let b = Math.floor(v.z0 / BS); b <= Math.floor(v.z1 / BS); b++) for(const e of X.bk.get(a * 4096 + b) || []){ if(seen.has(e)) continue; seen.add(e); const c = X.cls[e * 2]; if(c >= min) by[c].push(e); }
       const WM = [4, 5, 9, 9, 13, 15], MN = [0.7, 0.9, 2.2, 3, 3.6, 4.2]; g.lineCap = "round"; g.lineJoin = "round";
       const lay = (c, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); for(const e of by[c]){ const p = X.geo[e]; g.moveTo(v.sx(p[0][0]), v.sz(p[0][1])); for(let k = 1; k < p.length; k++) g.lineTo(v.sx(p[k][0]), v.sz(p[k][1])); } g.stroke(); };
       const wd = (c) => Math.max(MN[c] * (v.k || 1), WM[c] / v.mpp);
-      for(let c = min; c < 6; c++) if(by[c].length && (c >= 2 || v.mpp < 5)) lay(c, wd(c) + 2 * (v.k || 1), P.edge[c]);
-      for(let c = min; c < 6; c++) if(by[c].length) lay(c, wd(c), c < 2 && v.mpp >= 5 ? P.edge[c] : P.road[c]);
+      for(let c = min; c < 6; c++) if(by[c].length && (c >= 2 || v.mpp < 5)){ lay(c, wd(c) + 2 * (v.k || 1), P.edge[c]); yield; }
+      for(let c = min; c < 6; c++) if(by[c].length){ lay(c, wd(c), c < 2 && v.mpp >= 5 ? P.edge[c] : P.road[c]); yield; }
     }
     /* 線路・路面電車・山陽道 */
-    function rails(g, v){
+    function* railsG(g, v){
       const line = (n, fx, fz, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); let pen = false; const m = 60 * v.mpp; const stp = Math.max(1, Math.round(v.mpp / 2)); for(let i = 0; i < n; i += stp){ const x = fx(i), z = fz(i); if(x < v.x0 - m || x > v.x1 + m || z < v.z0 - m || z > v.z1 + m){ pen = false; continue; } if(pen) g.lineTo(v.sx(x), v.sz(z)); else { g.moveTo(v.sx(x), v.sz(z)); pen = true; } } g.stroke(); g.setLineDash([]); };
       const k = v.k || 1; try{
-        if(typeof MW !== "undefined" && MW.ready) for(const c of MW.chains){ const w = Math.max(1.5 * k, (c.kind === "main" ? 14 : 7) / v.mpp); line(c.n, (i) => c.X[i], (i) => c.Z[i], "#4a6fa5", w + 1.5 * k); line(c.n, (i) => c.X[i], (i) => c.Z[i], "#8fb0dc", w); }
-        if(typeof JR !== "undefined" && JR.ready) for(const L of JR.lines){ const w = Math.max((L.hs ? 3 : 2.2) * k, (L.hs ? 7 : 4) / v.mpp); line(L.n, (i) => L.p[3 * i], (i) => L.p[3 * i + 2], L.hs ? "#35588f" : "#4b4a4c", w); line(L.n, (i) => L.p[3 * i], (i) => L.p[3 * i + 2], "#f4f2ec", w * 0.5, [7 * k, 7 * k]); }
-        for(const q in S.routes){ const r = S.routes[q]; if(!r || !r.track) continue; line(r.track.length, (i) => r.track[i][0], (i) => r.track[i][2], "#a8457c", Math.max(1.5 * k, 3 / v.mpp)); }
+        if(typeof MW !== "undefined" && MW.ready) for(const c of MW.chains){ const w = Math.max(1.5 * k, (c.kind === "main" ? 14 : 7) / v.mpp); line(c.n, (i) => c.X[i], (i) => c.Z[i], "#4a6fa5", w + 1.5 * k); line(c.n, (i) => c.X[i], (i) => c.Z[i], "#8fb0dc", w); yield; }
+        if(typeof JR !== "undefined" && JR.ready) for(const L of JR.lines){ const w = Math.max((L.hs ? 3 : 2.2) * k, (L.hs ? 7 : 4) / v.mpp); line(L.n, (i) => L.p[3 * i], (i) => L.p[3 * i + 2], L.hs ? "#35588f" : "#4b4a4c", w); line(L.n, (i) => L.p[3 * i], (i) => L.p[3 * i + 2], "#f4f2ec", w * 0.5, [7 * k, 7 * k]); yield; }
+        for(const q in S.routes){ const r = S.routes[q]; if(!r || !r.track) continue; line(r.track.length, (i) => r.track[i][0], (i) => r.track[i][2], "#a8457c", Math.max(1.5 * k, 3 / v.mpp)); yield; }
       }catch(e){}
     }
     /* 名前: 道の名前・番号は 420m おき、交差点の名前 */
@@ -14407,14 +14410,14 @@ const Nav = (() => {
     function car(g, x, y, rot, k){ g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k); g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5.5); g.lineTo(-9, 10); g.closePath(); g.lineJoin = "round"; g.lineWidth = 5; g.strokeStyle = "#fff"; g.stroke(); g.fillStyle = "#f0a020"; g.fill(); g.lineWidth = 1.4; g.strokeStyle = "#5a3a06"; g.stroke(); g.restore(); }
     function pinAt(g, x, y, c, k){ k = k || 1; g.save(); g.translate(x, y); g.scale(k, k); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-14, -16, -12, -34, 0, -34); g.bezierCurveTo(12, -34, 14, -16, 0, 0); g.fillStyle = c; g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#fff"; g.stroke(); g.beginPath(); g.arc(0, -22, 4.5, 0, 7); g.fillStyle = "#fff"; g.fill(); g.restore(); }
     /* 建物・水面・歩道（走行格子から。道は上に線で描く） */
-    function ground(img, w, h, x0, z0, mpp){
+    function ground(img, w, h, x0, z0, mpp, j0, j1){   // j0・j1: この行から、この行の前まで（省けば全部）
       const G = Car.G, Wl = S._WL, P = pal(), px = new Uint32Array(img.data.buffer), rgb = (c) => ((255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0, hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)), BG = rgb(hex(P.bg)), BL = rgb(P.bld), WA = rgb(P.wat), SI = rgb(P.side), RO = rgb(hex(P.road[2]));
       if(!G){ px.fill(BG); return; }
-      for(let j = 0; j < h; j++){ const z = z0 + (j + 0.5) * mpp, cj = Math.floor((z - G.z0) / G.step); for(let i = 0; i < w; i++){ const x = x0 + (i + 0.5) * mpp, ci = Math.floor((x - G.x0) / G.step); let c = BG;
+      for(let j = j0 || 0, je = j1 === undefined ? h : Math.min(h, j1); j < je; j++){ const z = z0 + (j + 0.5) * mpp, cj = Math.floor((z - G.z0) / G.step); for(let i = 0; i < w; i++){ const x = x0 + (i + 0.5) * mpp, ci = Math.floor((x - G.x0) / G.step); let c = BG;
         if(ci >= 0 && cj >= 0 && ci < G.nx && cj < G.nz){ const q = cj * G.nx + ci, kd = G.K[q]; if(kd === 9) c = BL; else if(kd === 1) c = mpp <= 4 ? RO : SI; else if(kd > 0) c = SI; else if(Wl){ const wi = Math.round((x - Wl.x0) / Wl.step), wj = Math.round((z - Wl.z0) / Wl.step); if(wi >= 0 && wj >= 0 && wi < Wl.nx && wj < Wl.nz){ const v = Wl.A[wj * Wl.nx + wi]; if(v !== -32768 && v > G.H[q] + 30) c = WA; } } }
         px[j * w + i] = c; } }
     }
-    return { roads, rails, names, route, car, pinAt, ground, pal, shield, ROUTE, ROUTE_D };
+    return { roads, rails, roadsG, railsG, names, route, car, pinAt, ground, pal, shield, ROUTE, ROUTE_D };
   })();
   /* 案内の絵: 交差点の形（薄い線）と、進む道（太い矢印）。mv = { type, ang, arms }。size = 絵の 1 辺（画素） */
   function icon(g, mv, size){
@@ -15598,8 +15601,19 @@ void main(){float s=0.,t=0.;for(int y=0;y<g.y;y++)for(int x=0;x<g.x;x++){float v
     while(jobs.length < 6 && left > 0 && q.length && st.on){ const j = q.shift(); if(!alive(j)) continue; begin(j); left -= step(j, left); jobs.push(j); }
     st.left = q.length + jobs.length; renderer.resetState(); const t = performance.now(); rest = boot ? t + 12 : Math.max(now + 45, t + (t - now) * 12);
   }
-  return { tick, st, pack };
+  /* 帯で送った写真（TownKit）: 全部そろってから、圧縮の列に足す */
+  function late(t){ const prop = renderer.properties.get(t), w = t.image.width, h = t.image.height; if(!st.on || !prop.__webglTexture || w < 256 || h < 256 || w % 4 || h % 4 || Math.max(w, h) > renderer.capabilities.maxTextureSize) return; q.push({ t, prop, src: prop.__webglTexture, ver: prop.__version, w, h, bytes: w * h * 4 }); st.left = q.length; }
+  return { tick, st, pack, late };
 })();
+/* v405: 大きな写真を、裏で開いてから 256 行ずつの帯で GPU へ送る（3072×3744 を一度に送ると 0.43 秒止まっていた）。全部そろってから渡す。使えない時は null */
+async function texStrips(url){
+  if(!renderer.capabilities.isWebGL2 || typeof createImageBitmap !== "function" || !THREE.okaPatch) return null; const gl = renderer.getContext(); let b = null, t = null;
+  try { b = await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: "none" }); const w = b.width, h = b.height, st = renderer.state; t = new THREE.DataTexture(null, w, h, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; renderer.initTexture(t);
+    const p = renderer.properties.get(t).__webglTexture; if(!p) throw new Error("no texture"); const wait = () => new Promise(r => setTimeout(r, window.__playReady ? 24 : 0));
+    for(let y = 0; y < h; y += 256){ const n = Math.min(256, h - y), c = await createImageBitmap(b, 0, y, w, n, { premultiplyAlpha: "none" }); await wait(); st.bindTexture(gl.TEXTURE_2D, p); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, c); st.unbindTexture(); c.close(); }
+    b.close(); b = null; await wait(); st.bindTexture(gl.TEXTURE_2D, p); gl.generateMipmap(gl.TEXTURE_2D); st.unbindTexture(); TexPack.late(t); return t;
+  } catch(e){ console.warn("tex strips", url, e); if(b) b.close(); if(t) t.dispose(); return null; }
+}
 /* v337: 看板・掲示・車体・計器などの絵は、キャンバスに描いて GPU へ送った後も、キャンバスが画面の部品側とゲーム側の 2 か所に残っていた（岡山駅前で 1,200 枚、合わせて約 2GB）。
    送って 5 秒たった物は、キャンバスを弱い参照に替える。ゲームのどこかが描き続けるために持っていれば残り、だれも持っていなければ片付く。後から読まれた時は、GPU にある絵から同じキャンバスを作り直す。
    まだ画面に出ていない絵も、手の空いた時に 1 コマ 1 枚ずつ先に送って、同じように手放す（初めて見えた時の引っかかりも減る）。Windows 版で使う（ブラウザ版は ?cvfree=1 で試せる） */
@@ -42718,18 +42732,22 @@ const NaviMap = (() => {
   const LAT0 = 34.66551, LON0 = 133.91968, KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 110540;
   const root = $("navi"), cv = $("navi-cv"), g = cv.getContext("2d"), llEl = $("navi-ll"), rdEl = $("navi-rd");
   const N = 560, VIEW = 300;                      // v336: 元の絵の 1 辺（自車を下寄りに置いても隅まで届く大きさ）・画面に出す 1 辺（どちらもサンプル数）
-  const base = document.createElement("canvas"); base.width = base.height = N; const bg = base.getContext("2d");
+  const mkBase = () => { const c = document.createElement("canvas"); c.width = c.height = N; return c; };
+  let base = mkBase(), base2 = null, bj = null;   // base: 今見せている絵、base2: 裏で作っている次の絵、bj: その仕事
   const win = document.createElement("canvas"), wg = win.getContext("2d");
   const ZOOMS = [1.5, 3, 6, 12, 24, 48];
   let drT = 9, zi = 1, northUp = false, on = false, cache = null, lastMode = "", manualT = 0, zWant = 1, zT = 0;
   /* v336: 地面・建物・水は走行格子から、道は道の地図（NavRoad）から種別の色で描く。絵は動いた時だけ作り直し、毎回は回して貼るだけ */
-  function renderBase(cx, cz, mpp){
-    const ps = mpp <= 1.6 ? 1 : 2, w = N / ps, half = N / 2; if(win.width !== w){ win.width = win.height = w; }
-    const img = wg.createImageData(w, w), x0 = cx - half * mpp, z0 = cz - half * mpp; Nav.Draw.ground(img, w, w, x0, z0, mpp * ps); wg.putImageData(img, 0, 0);
-    bg.imageSmoothingEnabled = true; bg.drawImage(win, 0, 0, N, N);
-    const v = { x0, z0, x1: cx + half * mpp, z1: cz + half * mpp, mpp, k: 1, sx: (x) => (x - x0) / mpp, sz: (z) => (z - z0) / mpp }; Nav.Draw.roads(bg, v); Nav.Draw.rails(bg, v);
-    cache = { x: cx, z: cz, mpp, nr: NavRoad.ready, pal: Nav.Draw.pal() };
+  function* baseSteps(C, cx, cz, mpp){
+    const bg = C.getContext("2d"), ps = mpp <= 1.6 ? 1 : 2, w = N / ps, half = N / 2; if(win.width !== w){ win.width = win.height = w; }
+    const img = wg.createImageData(w, w), x0 = cx - half * mpp, z0 = cz - half * mpp, pal = Nav.Draw.pal(), nr = NavRoad.ready; for(let j = 0; j < w; j += 20){ Nav.Draw.ground(img, w, w, x0, z0, mpp * ps, j, j + 20); yield; } wg.putImageData(img, 0, 0);
+    bg.imageSmoothingEnabled = true; bg.drawImage(win, 0, 0, N, N); yield;
+    const v = { x0, z0, x1: cx + half * mpp, z1: cz + half * mpp, mpp, k: 1, sx: (x) => (x - x0) / mpp, sz: (z) => (z - z0) / mpp }; yield* Nav.Draw.roadsG(bg, v); yield* Nav.Draw.railsG(bg, v);
+    return { x: cx, z: cz, mpp, nr, pal };
   }
+  function renderBase(cx, cz, mpp){ bj = null; const it = baseSteps(base, cx, cz, mpp); for(;;){ const r = it.next(); if(r.done){ cache = r.value; return; } } }
+  /* v405: 走っている間は、次の絵を裏の 1 枚に 1 コマ 3 ミリ秒ずつ作り、出来たら入れ替える。今までは 70〜150m 進むたびに一気に作っていて、0.1〜0.4 秒止まっていた */
+  function baseTick(){ if(!bj) return; const e = performance.now() + 3; try { for(;;){ const r = bj.it.next(); if(r.done){ cache = r.value; const t = base; base = bj.C; base2 = t; bj = null; return; } if(performance.now() > e) return; } } catch(x){ bj = null; console.warn("navi base", x); } }
   function src(){ return S.mode === "heli" ? { x: Heli.H.x, z: Heli.H.z, yaw: Heli.H.yaw } : { x: Car.C.x, z: Car.C.z, yaw: Car.C.yaw }; }
   let cssWv = 0, cssT = -1e9; const cssW = () => { const n = performance.now(); if(n - cssT > 1500 || !cssWv){ cssT = n; cssWv = Math.max(100, cv.clientWidth || 250); } return cssWv; };      // 画面での大きさ（横向きのスマホは 124px）。文字と線が同じ太さに見えるように
   const rrect = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
@@ -42737,7 +42755,7 @@ const NaviMap = (() => {
     const D = cv.width, mpp = ZOOMS[zi], k = D / VIEW, H = D, ox = D / 2, oy = northUp ? H / 2 : H * 0.68, P = Nav.Draw.pal(), ui = D / cssW();      // 進む向きが上の時は、自車を下寄りに置いて先を広く見せる
     g.fillStyle = P.bg; g.fillRect(0, 0, D, H);
     const a = northUp ? 0 : p.yaw + Math.PI, ca = Math.cos(a), sa = Math.sin(a), to = (x, z) => { const u = (x - p.x) / mpp * k, v = (z - p.z) / mpp * k; return [ox + u * ca - v * sa, oy + u * sa + v * ca]; };
-    g.save(); g.translate(ox, oy); g.rotate(a); g.scale(k, k); g.imageSmoothingEnabled = true; g.drawImage(base, -N / 2 + (cache.x - p.x) / mpp, -N / 2 + (cache.z - p.z) / mpp); g.restore();
+    g.save(); g.translate(ox, oy); g.rotate(a); g.scale(k, k); g.imageSmoothingEnabled = true; { const q = cache.mpp / mpp; g.drawImage(base, -N / 2 * q + (cache.x - p.x) / mpp, -N / 2 * q + (cache.z - p.z) / mpp, N * q, N * q); } g.restore();   // q: 縮尺を変えた直後は、次の絵が出来るまで前の絵を伸び縮みさせて見せる
     const box = [[ox - 16 * ui, oy - 18 * ui, ox + 16 * ui, oy + 16 * ui], [D - 41 * ui, 0, D, 41 * ui], [D * 0.62, H - 32 * ui, D, H], [0, H * 0.58, 42 * ui, H]];      // 自車・方位・縮尺・左下のボタンの場所には名前を出さない
     { const rp = S.mode === "car" ? Nav.mapPoly(Math.max(900, mpp * 420)) : null;
       if(rp && rp.length > 3){ const out = new Array(rp.length); for(let i = 0; i < rp.length; i += 2){ const q = to(rp[i], rp[i + 1]); out[i] = q[0]; out[i + 1] = q[1]; } Nav.Draw.route(g, out, ui, { w: 7 });
@@ -42773,10 +42791,12 @@ const NaviMap = (() => {
     // v41.11: ナビ中は、次の曲がり角が近いほど拡大（140m 以内→細かく／420m 以内→ふつう／それ以外→広く）。手で拡大・縮小したら 25 秒は手動
     if(S.mode === "car" && Nav.active && Nav.route && performance.now() > manualT){
       const np = Nav.nextPoint(); let want = !np || np.d >= 420 ? 2 : np.d < 140 ? 0 : 1; if(Car.C.v > 22 && want === 2 && (!np || np.d > 1500)) want = 3;
-      if(want !== zi){ if(want !== zWant){ zWant = want; zT = 0; } zT += dt; if(zT > 1.2){ zi = want; cache = null; zT = 0; } } else { zWant = zi; zT = 0; } }
+      if(want !== zi){ if(want !== zWant){ zWant = want; zT = 0; } zT += dt; if(zT > 1.2){ zi = want; zT = 0; } } else { zWant = zi; zT = 0; } }
     const p = src(), mpp = ZOOMS[zi];
     if(!Car.G) return;
-    if(!cache || cache.mpp !== mpp || cache.nr !== NavRoad.ready || cache.pal !== Nav.Draw.pal() || Math.hypot(p.x - cache.x, p.z - cache.z) > 48 * mpp){ const f = northUp ? 0 : 30 * mpp; renderBase(p.x + Math.sin(p.yaw) * f, p.z + Math.cos(p.yaw) * f, mpp); }      // 進む向きへ少し先を真ん中にして作る
+{ const far = cache ? Math.hypot(p.x - cache.x, p.z - cache.z) : 1e9, f = northUp ? 0 : 30 * mpp, cx = p.x + Math.sin(p.yaw) * f, cz = p.z + Math.cos(p.yaw) * f, pl = Nav.Draw.pal();      // 進む向きへ少し先を真ん中にして作る
+      if(!cache || far > 140 * Math.max(mpp, cache.mpp)) renderBase(cx, cz, mpp);
+      else { if(bj && (bj.mpp !== mpp || bj.pal !== pl || Math.hypot(p.x - bj.x, p.z - bj.z) > 40 * mpp)) bj = null; if(!bj && (cache.mpp !== mpp || cache.nr !== NavRoad.ready || cache.pal !== pl || far > 40 * mpp)) bj = { C: base2 || (base2 = mkBase()), it: baseSteps(base2 , cx, cz, mpp), mpp, pal: pl, x: p.x, z: p.z }; baseTick(); } }
     drT += dt; if(drT < 0.06) return; drT = 0; draw(p);
     // 位置（緯度・経度）と道路名
     const lat = LAT0 - p.z / KZ, lon = LON0 + p.x / KX;
@@ -42785,7 +42805,7 @@ const NaviMap = (() => {
     if(S.mode === "heli") t = ((L.ward || "") + " " + (L.town || "")).trim() || "上空"; else t = L.bridge || L.road || ((L.ward || "") + " " + (L.town || "")).trim() || "";
     rdEl.textContent = t + (S.mode === "car" && L.v ? "　制限 " + L.v + " km/h" : "");
   }
-  const zoom = (d) => { zi = Math.max(0, Math.min(ZOOMS.length - 1, zi + d)); cache = null; manualT = performance.now() + 25000; };
+  const zoom = (d) => { zi = Math.max(0, Math.min(ZOOMS.length - 1, zi + d)); manualT = performance.now() + 25000; };
   $("navi-zi").addEventListener("click", () => zoom(-1)); $("navi-zo").addEventListener("click", () => zoom(1));
   $("navi-rot").addEventListener("click", () => { northUp = !northUp; $("navi-rot").classList.toggle("on", northUp); });
   cv.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? -1 : 1); }, { passive: false });
