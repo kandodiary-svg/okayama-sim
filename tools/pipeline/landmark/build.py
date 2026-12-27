@@ -26,6 +26,11 @@ for s in S:
                 q = T[k][cid == i].reshape(-1, 3); b = [q[:, 0].min(), q[:, 0].max(), q[:, 2].min(), q[:, 2].max()]; return f[cid == i].mean() > .8 or any(max(abs(u - w) for u, w in zip(a, b)) < 1.1 for a in also)
             ok = np.array([gone(i) for i in range(cid.max() + 1)])[cid]
         else: Q = np.einsum('wk,tkc->twc', BW, T[k]); ok = f.all(1) | ins(M[k, 0], M[k, 2]) & (f.mean(1) > .6) | (ins(Q[:, :, 0], Q[:, :, 2]).mean(1) > .38)   # 大きな屋根の三角形は、頂点が外でも中がほとんど範囲に入る
+        if s.get('gr') and c['mat'] in ('wafu', 'kawara', 'color'):     # 和風の棟（軒が外へ出る瓦屋根）: つながりごとに、真ん中が範囲に入る物と、box の中に収まる物を丸ごと消す
+            cid = comps(T[k]); w = ok | np.any([inpoly(grow(p, s['gr']), M[k, 0], M[k, 2]) for p in P], 0); ok = np.zeros(len(k), bool)
+            for i in range(cid.max() + 1):
+                m = cid == i; q = T[k][m].reshape(-1, 3); a = (q[:, 0].min(), q[:, 0].max(), q[:, 2].min(), q[:, 2].max())
+                ok[m] = (ins(np.array([(a[0] + a[1]) / 2]), np.array([(a[2] + a[3]) / 2]))[0] and w[m].mean() > .3) or w[m].mean() > .7 or any(a[0] > b[0] and a[1] < b[1] and a[2] > b[2] and a[3] < b[3] for b in s.get('box') or [])
         ti = k[ok]
         if len(ti): low.append(T[ti][:, :, 1].min()); kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, ti))
     # 屋根は、下の壁に合わせる: 壁が残る棟の屋根は残し、壁が消える棟の屋根は全部消す（範囲の端で、となりの棟の屋根だけが欠けて、くずれて見えていた）
