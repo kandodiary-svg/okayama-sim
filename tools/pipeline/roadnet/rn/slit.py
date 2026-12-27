@@ -4,7 +4,16 @@ D,NP_=_a[1:3]; W=os.environ.get("SLIT_TMP","/tmp/w/sl"); H=os.path.dirname(os.pa
 for i,q in enumerate(L+C):
     if q.get("na") or i>=n and (L[q["a"]].get("na") or L[q["b"]].get("na")): continue
     p=q["p"]; d=np.r_[0,np.cumsum(np.hypot(*np.diff(p[:,[0,2]],axis=0).T))]; t=np.arange(0,d[-1]+.1,.2); O.append(np.stack([np.full(len(t),i),t]+[np.interp(t,d,p[:,k]) for k in range(3)],1))
-O=np.vstack(O); O.tofile(W+"/p.f64"); z=np.load(NP_); z["v"][z["m"]<=3].astype(np.float32).tofile(W+"/t.f32"); del z
+O=np.vstack(O); O.tofile(W+"/p.f64"); z=np.load(NP_); V=[z["v"][z["m"]<=3].astype(np.float32)]; del z
+if os.environ.get("RF"):   # roadfix の帯も、もうある路面として見る
+    F=json.load(open(D+"/roadfix.json")); hw=F.get("hw") or 1.6
+    for f,A in F["files"].items():
+        if f.startswith("road@"):
+            for a in A:
+                q=np.array(a,float).reshape(-1,3)
+                if len(q)<2: continue
+                t=np.gradient(q[:,[0,2]],axis=0); t/=np.hypot(*t.T)[:,None]+1e-9; l=np.c_[q[:,0]-t[:,1]*hw,q[:,1],q[:,2]+t[:,0]*hw]; r=np.c_[q[:,0]+t[:,1]*hw,q[:,1],q[:,2]-t[:,0]*hw]; V+=[np.stack([l[:-1],r[:-1],r[1:]],1).astype(np.float32),np.stack([l[:-1],r[1:],l[1:]],1).astype(np.float32)]
+np.concatenate(V).tofile(W+"/t.f32"); del V
 subprocess.run(["gcc","-O2","-o",W+"/slit",H+"/slit.c","-lm"],check=True); subprocess.run([W+"/slit",W+"/t.f32",W+"/p.f64",W+"/o.u8"],check=True); o=np.fromfile(W+"/o.u8",np.uint8)
 m=o>0; b=np.r_[True,(m[1:]!=m[:-1])|(O[1:,0]!=O[:-1,0])]; s=np.nonzero(b)[0]; e=np.r_[s[1:],len(m)]; R=[(a,c) for a,c in zip(s,e) if m[a]]; ln_=np.array([(c-a)*.2 for a,c in R]); big=np.array([(L[int(O[a,0])] if O[a,0]<n else L[C[int(O[a,0])-n]["a"]])["c"] in "tps" for a,_ in R])
 up=np.array([(o[a:c]==2).mean()>.5 for a,c in R])
