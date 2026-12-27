@@ -10,7 +10,7 @@ const LmKit = (() => {
   let NEAR = 170, KEEP = 215;
   const defs = new Map(), st = { far: 0, near: 0, tris: 0, kill: 0, ms: 0, max: 0 };
   let J = null, ready = null, byTile = null, mat = null;
-  const KIND = { plain: 0, tile: 1, conc: 2, metal: 3, panel: 4, brick: 5, louver: 6, rib: 7, deck: 8, glass: 9, glow: 10, rail: 11, mesh: 12, grass: 13, seam: 14, kawara: 15, wood: 16, stone: 17, asph: 18, leaf: 19 };
+  const KIND = { plain: 0, tile: 1, conc: 2, metal: 3, panel: 4, brick: 5, louver: 6, rib: 7, deck: 8, glass: 9, glow: 10, rail: 11, mesh: 12, grass: 13, seam: 14, kawara: 15, wood: 16, stone: 17, asph: 18, leaf: 19, nozura: 20 };
   // ガラスの色（番号はシェーダーの表と同じ）と枠の色
   const TINT = { clear: 0, blue: 1, bronze: 2, dark: 3, green: 4, frost: 5, navy: 6, black: 7, white: 8 }, FRAME = { dark: 0, silver: 1, white: 2, black: 3, brown: 4, green: 5, beige: 6 }, USE = { office: 0, home: 1, shop: 2, lobby: 3, none: 4 };
   function def(id, o){ defs.set(id, o); }
@@ -138,7 +138,9 @@ const LmKit = (() => {
     // 停まっている車（走っている車と同じ形。近く用だけ）。a = 向き（度）
     const CT = ["sedan", "kei2", "compact", "van", "kei2", "suv", "compact"], CC = ["#e8eaec", "#e9e7e1", "#c9ccd0", "#26272a", "#6b6f75", "#8a1d1d", "#1f3f78", "#dfd6c0", "#9fb7c9"];
     function car(x, z, a, dy){ if(!near) return; const h = q => { const v = Math.sin(x * 12.7 + z * 31.1 + q * 17.3) * 43758.5; return v - Math.floor(v); }; (B.cars = B.cars || []).push({ x, z, y: gy(x, z) + (dy || 0), a: a * Math.PI / 180 + (h(1) - 0.5) * 0.05, t: CT[Math.floor(h(2) * CT.length)], c: CC[Math.floor(h(3) * CC.length)] }); }
-    return { near, far: !near, H, gy, car, path, lay: area2, lathe, quad, tri, box, cyl, beam, flat, slab, wall, prism, rect, gable, vault, plant, sign, put, inset, arc, orient, tree, sh, col, B };
+    // 水面（庭の池と水路）。川と同じ材質で描く
+    function water(a, b, c, d){ (B.wet = B.wet || []).push(at(a), at(b), at(c), at(a), at(c), at(d)); }
+    return { water, near, far: !near, H, gy, car, path, lay: area2, lathe, quad, tri, box, cyl, beam, flat, slab, wall, prism, rect, gable, vault, plant, sign, put, inset, arc, orient, tree, sh, col, B };
   }
   /* ---- 材質（全部の建物で 1 つ） ---- */
   function material(){
@@ -189,6 +191,8 @@ const LmKit = (() => {
         else if(kd > 14.5 && kd < 15.5){ vec2 hd = normalize(abs(wn.x) + abs(wn.z) > 0.02 ? vec2(-wn.z, wn.x) : vec2(1.0, 0.0)); float x = dot(vSW.xz, hd) / 0.27, y = vSW.y / max(length(wn.xz), 0.1) / 0.24, w = fwidth(x); bc *= mix(0.62 + 0.62 * sqrt(max(0.0, 1.0 - pow(abs(fract(x) - 0.5) * 2.0, 2.0))), 1.0, smoothstep(0.3, 0.8, w)) * (1.0 - jl(y, 0.16) * 0.28); }
         else if(kd > 17.5 && kd < 18.5) bc *= (0.88 + 0.24 * vn(vSW.xz * 0.33)) * (1.0 + (vn(vSW.xz * 2.3) - 0.5) * 0.10) * (1.0 + (h21(floor(vSW.xz * 45.0)) - 0.5) * 0.20 * nr);   // アスファルト
         else if(kd > 18.5 && kd < 19.5){ vec2 q = vec2(vSW.x + vSW.z * 0.7, vSW.y - vSW.z * 0.6), q2 = vec2(vSW.z - vSW.y * 0.8, vSW.x * 0.9 + vSW.y * 0.5); float a = vn(q * 2.3), b = vn(q2 * 7.0 + 3.1), c = smoothstep(0.30, 0.72, vn(q * 19.0) * 0.55 + vn(q2 * 27.0) * 0.45); bc *= 0.62 + 0.26 * a + 0.22 * b + nr * (c - 0.5) * 0.62; }   /* 生け垣・刈り込み: 細かい葉の明暗 */
+        else if(kd > 19.5 && kd < 20.5){ vec2 p = vec2(al, hv) / vec2(0.95, 0.72), c0 = floor(p); float d1 = 9.0, d2 = 9.0, id = 0.0; for(int j = -1; j <= 1; j++) for(int i = -1; i <= 1; i++){ vec2 g = c0 + vec2(float(i), float(j)); float h1 = ih(g), h2 = ih(g + 57.0); float d = length(g + 0.5 + 0.72 * (vec2(h1, h2) - 0.5) - p); if(d < d1){ d2 = d1; d1 = d; id = h1; } else if(d < d2) d2 = d; }
+          bc *= (0.80 + 0.36 * id) * mix(1.0, mix(0.34, 1.0, smoothstep(0.02, 0.13, d2 - d1)) * (1.06 - 0.22 * d1), nr) * (0.92 + 0.16 * vn(p * 7.0)); }   // 野面積みの石垣（自然の石）
         else if(kd > 15.5 && kd < 16.5){ float x = hv / 0.15; bc *= (0.90 + 0.2 * vn(vec2(al * 0.6, hv * 14.0))) * (1.0 - jl(x, 0.07) * 0.35) * (1.0 + (h21(vec2(floor(x), 3.0)) - 0.5) * 0.12); }
         if(upr && kd != 9.0 && kd != 10.0){ float st = vn(vec2(al * 1.7, hv * 0.10)); bc *= 1.0 - 0.07 * smoothstep(0.55, 0.95, st); } }   // 雨だれ
       // ガラス
@@ -219,12 +223,13 @@ const LmKit = (() => {
       diffuseColor.rgb = bc;`)
         .replace("#include <envmap_fragment>", `
       { vec3 vd = normalize(vViewPosition), rv = reflect(-vd, normal), rw = inverseTransformDirection(rv, viewMatrix); vec3 sky = mix(uSkyHor, uSkyTop, clamp(rw.y, 0.0, 1.0)); if(uSkyK > 0.5) sky = textureCube(uSkyCube, vec3(rw.x, max(rw.y, 0.03), rw.z), 1.0).rgb; sky = mix(mix(vec3(0.40, 0.42, 0.44), uSkyHor * 0.7, 0.3) * mix(1.0, 0.25, uRoomNight), sky, smoothstep(-0.30, 0.03, rw.y)) * mirT; sky = mix(vec3(dot(sky, vec3(0.30, 0.59, 0.11))), sky, 0.62);
-        float fres = 0.10 + 0.70 * pow(1.0 - clamp(dot(vd, normal), 0.0, 1.0), 3.5); outgoingLight = mix(outgoingLight, sky, clamp(glF * (fres + mirK), 0.0, 0.92)) + gEm * inW; outgoingLight = mix(outgoingLight, bc * mix(0.95, 1.05, uRoomNight), lkF); }`);
+        float fres = 0.10 + 0.70 * pow(1.0 - clamp(dot(vd, normal), 0.0, 1.0), 3.5); outgoingLight = mix(outgoingLight, sky, clamp(glF * (fres + mirK), 0.0, 0.92)) + gEm * inW; outgoingLight = mix(outgoingLight, bc * mix(0.95, 1.05, uRoomNight), lkF);
+        if(uRoomNight > 0.01 && vMO.x > 1503.5 && vMO.x < 1505.5 && vMO.z > 34.0 && vMO.z < 36.0) outgoingLight += bc * vec3(1.0, 0.97, 0.90) * uRoomNight * 0.95 * clamp(1.0 - (vSW.y - 14.0) / 34.0, 0.35, 1.0);   /* 岡山城の天守のライトアップ（前の写真の壁と同じ） */ }`);
       // 建物の基準（乱数の種と足元の高さ）は頂点から渡さず、行列の位置を使う
       sh.vertexShader = "varying vec3 vMO;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vMO = modelMatrix[3].xyz;");
       sh.fragmentShader = "varying vec3 vMO;\n#define seedOf() mod(floor(vMO.xz + 0.25), 97.0)\n#define baseY() vMO.y\n" + sh.fragmentShader;
     };
-    m.customProgramCacheKey = () => "lmk13"; m.extensions = { derivatives: true };
+    m.customProgramCacheKey = () => "lmk14"; m.extensions = { derivatives: true };
     m.defaultAttributeValues = Object.assign({}, m.defaultAttributeValues); m.name = "lmk"; mat = m; return m;
   }
   /* ---- 看板の絵 ---- */
@@ -255,7 +260,8 @@ const LmKit = (() => {
   // 1 棟を作る。lod 0 = 遠く用、1 = 近く用
   function build(b, lod){ const d = defs.get(b.id); if(!d) return []; const K = Kit(lod, b); d.make(K, b);
     // cap: 消した棟と壁を分け合っていた、となりの建物の開いた所をふさぐ壁 [ax, az, bx, bz, y0, y1]（世界の座標）
-    if(b.cap){ const a = (b.yaw || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), L = (x, z) => [(x - b.x) * c - (z - b.z) * s, (x - b.x) * s + (z - b.z) * c]; for(const [x0, z0, x1, z1, y0, y1] of b.cap){ const p = L(x0, z0), q = L(x1, z1), w = { c: "#aaa69c", k: "panel", pw: 3, ph: 1.5 }; K.wall(...p, ...q, y0 - b.y, y1 - b.y, w); K.wall(...q, ...p, y0 - b.y, y1 - b.y, w); } } const out = []; if(K.B.n){ const m = place(new THREE.Mesh(geom(K.B), material()), b, lod ? "lmnear" : "lmfar"); m.castShadow = m.receiveShadow = true; m.userData.tris = K.B.I.length / 3; out.push(m); } if(lod || d.farSign){ const s = signMesh(lod ? K.B.S : K.B.S.filter(q => q.o.big), b); if(s) out.push(s); } if(lod && K.B.cars) out.cars = K.B.cars; if(lod && K.B.trees) out.trees = K.B.trees; return out; }
+    if(b.cap){ const a = (b.yaw || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), L = (x, z) => [(x - b.x) * c - (z - b.z) * s, (x - b.x) * s + (z - b.z) * c]; for(const [x0, z0, x1, z1, y0, y1] of b.cap){ const p = L(x0, z0), q = L(x1, z1), w = { c: "#aaa69c", k: "panel", pw: 3, ph: 1.5 }; K.wall(...p, ...q, y0 - b.y, y1 - b.y, w); K.wall(...q, ...p, y0 - b.y, y1 - b.y, w); } } const out = []; if(K.B.n){ const m = place(new THREE.Mesh(geom(K.B), material()), b, lod ? "lmnear" : "lmfar"); m.castShadow = m.receiveShadow = true; m.userData.tris = K.B.I.length / 3; out.push(m); } if(lod || d.farSign){ const s = signMesh(lod ? K.B.S : K.B.S.filter(q => q.o.big), b); if(s) out.push(s); }
+    if(K.B.wet && S._waterMat){ const w = K.B.wet, n = w.length, P = new Float32Array(n * 3), U = new Float32Array(n * 2), Q = new Float32Array(n * 3); w.forEach((p, i) => { P.set(p, i * 3); U[i * 2] = (b.x + p[0]) / 18; U[i * 2 + 1] = (b.z + p[2]) / 18; Q[i * 3 + 1] = 1; }); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.BufferAttribute(U, 2)); g.setAttribute("normal", new THREE.BufferAttribute(Q, 3)); g.computeBoundingSphere(); const m = place(new THREE.Mesh(g, S._waterMat), b, "lmwater"); m.receiveShadow = true; out.push(m); } if(lod && K.B.cars) out.cars = K.B.cars; if(lod && K.B.trees) out.trees = K.B.trees; return out; }
   /* 木（近く用）: 街路樹と同じ葉の絵と形を使う（v408。前は 15cm の升で穴をあけた塊で、大きな木が網のように見えた）。近くの建物の分をまとめて 1 組の InstancedMesh にするので、描く命令は、街じゅうの建物を合わせて形 2〜3 種 × (葉・幹) まで */
   let treeM = [], treeDirty = false;
   function treeSync(){ if(!treeDirty || typeof Trees === "undefined") return; treeDirty = false; for(const m of treeM){ scene.remove(m); m.dispose(); } treeM = []; const L = [];
@@ -289,9 +295,12 @@ const LmKit = (() => {
     st.open = Car.openCells(L); st.block = nb; }
   // 測量の地面が大きくくぼんでいる敷地（lv: [範囲, 高さ m]）を、まわりの高さまで上げる。3 つ目が 1 なら、盛り上がりも削って平らにする（西手櫓の石垣の前の駐車場）。見える地面（step ごとの点）と、歩く・走る格子（升の真ん中）の両方
   function level(g, H, cell){ if(!J || !g || !H) return 0; let n = 0; const e = cell ? 0.5 : 0; for(const L of J.L.flatMap(b => !b.lv ? [] : typeof b.lv[1] === "number" ? [b.lv] : b.lv)){ const [P, y, cut] = L, h = Math.round(y * 100), X = P.map(p => p[0]), Z = P.map(p => p[1]);
-      for(let j = Math.floor((Math.min(...Z) - g.z0) / g.step); j <= (Math.max(...Z) - g.z0) / g.step; j++) for(let i = Math.floor((Math.min(...X) - g.x0) / g.step); i <= (Math.max(...X) - g.x0) / g.step; i++){ const k = j * g.nx + i; if((cut ? Math.abs(H[k] - h) > 12 : H[k] < h - 12) && inP(P, g.x0 + (i + e) * g.step, g.z0 + (j + e) * g.step)){ H[k] = h; n++; } } } return n; }
+      for(let j = Math.floor((Math.min(...Z) - g.z0) / g.step); j <= (Math.max(...Z) - g.z0) / g.step; j++) for(let i = Math.floor((Math.min(...X) - g.x0) / g.step); i <= (Math.max(...X) - g.x0) / g.step; i++){ const k = j * g.nx + i; if((cut ? Math.abs(H[k] - h) > 12 : H[k] < h - 12) && inP(P, g.x0 + (i + e) * g.step, g.z0 + (j + e) * g.step)){ H[k] = h; n++; } } }
+    for(const b of J.L){ const f = b.lvf && api.lvf && api.lvf[b.lvf], R = b.rad || 0; if(!f) continue; for(let j = Math.floor((b.z - R - g.z0) / g.step); j <= (b.z + R - g.z0) / g.step; j++) for(let i = Math.floor((b.x - R - g.x0) / g.step); i <= (b.x + R - g.x0) / g.step; i++){ const v = f(g.x0 + (i + e) * g.step, g.z0 + (j + e) * g.step, cell); if(v === v){ H[j * g.nx + i] = Math.round(v * 100); n++; } } }   // 庭のように、形の決まった地面（後楽園）
+    return n; }
   const inP = (P, x, z) => { let c = false; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[i], b = P[j]; if((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   const edge = (P, x, z) => { let d = 1e9; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ const a = P[j], b = P[i], ux = b[0] - a[0], uz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(x - a[0] - ux * t, z - a[1] - uz * t)); } return d; };
-  return { on, def, init, apply, addTile, dropTile, tick, at, no, walk, level, build, unpack, Kit, defs, st, live, get ok(){ return !!J; }, get list(){ return J ? J.L : []; }, set near(v){ NEAR = v; KEEP = v * 1.25; } };
+  const api = { on, def, init, apply, addTile, dropTile, tick, at, no, walk, level, build, unpack, Kit, defs, st, live, get ok(){ return !!J; }, get list(){ return J ? J.L : []; }, set near(v){ NEAR = v; KEEP = v * 1.25; } };
+  return api;
 })();
 if(typeof window !== "undefined") window.__LmKit = LmKit;

@@ -8516,10 +8516,10 @@ function buildWater(g, buf, lazy){
   // 水面（v11）: 川・池。水位は OSM の水域内の地形を平滑化した値（ビルド時）
   if(buf.byteLength >= N*7){
     const WL = (N*5) % 2 === 0 ? new Int16Array(buf, N*5, N) : new Int16Array(buf.slice(N*5, N*7));   // v29: 升目の数が奇数だと位置が 2 の倍数にならない
-    ShrineKit.dry(WL);
+    ShrineKit.dry(WL); const wet = typeof LmKit !== "undefined" && LmKit.on && LmKit.wet || []; for(const w of wet) w.water(g, WL);   // 後楽園の池と水路は、庭の形（lmspec9.js）が自分で描く
     S._WL = { x0:g.x0, z0:g.z0, step:g.step, nx, nz, A:WL };   // v17: ヘリが水面に降りないように
     const TS=800, per=Math.round(TS/g.step), byT=new Map();
-    for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){ const k=j*nx+i; if(WL[k]===-32768) continue;
+    for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){ const k=j*nx+i; if(WL[k]===-32768) continue; if(wet.length && wet.some(w => w.own(g.x0 + (i + 0.5) * g.step, g.z0 + (j + 0.5) * g.step))) continue;
       const tk=Math.floor(j/per)*10000+Math.floor(i/per); let a=byT.get(tk); if(!a){ a=[]; byT.set(tk,a); } a.push(j,i); }
     if(byT.size){
       const lv=(j,i,f)=>{ const k=j*nx+i; return WL[k]!==-32768 && Math.abs(WL[k]/100-f)<0.3 ? WL[k]/100 : f; };   // v118: 水位が 0.3m 以上違う隣とは傾けない（橋脚のそばで傾いた水面が白く光った）
@@ -8535,7 +8535,7 @@ function buildWater(g, buf, lazy){
           const b=Math.cos(y*0.17+Math.sin(x*0.09)*1.7)*0.5+Math.cos((x-y)*0.13)*0.3; const k=(y*w+x)*4; im.data[k]=128+a*40; im.data[k+1]=128+b*40; im.data[k+2]=255; im.data[k+3]=255; } gg.putImageData(im,0,0); });
       const wm = SkyEnv.enabled ? new THREE.MeshStandardMaterial({color:0x13282c, roughness:0.07, metalness:0.0, envMapIntensity:1.25, normalMap:nrm, normalScale:new THREE.Vector2(0.22,0.22), transparent:true, opacity:0.92, depthWrite:true})   /* v152: 水面に実際の空が映る（斜めから見るほど強く） */
         : new THREE.MeshPhongMaterial({color:0x33545c, specular:0xb8c8d0, shininess:120, normalMap:nrm, normalScale:new THREE.Vector2(0.35,0.35), transparent:true, opacity:0.9, depthWrite:true});
-      S._waterTex=nrm;
+      S._waterTex=nrm; S._waterMat=wm;
       for(const [tk,cells] of byT){ const tj=Math.floor(tk/10000), ti=tk%10000, wc=Int32Array.from(cells);
         const W={ x0:g.x0+ti*per*g.step, z0:g.z0+tj*per*g.step, size:TS, mesh:null, lazy:!!lazy };
         W.mk=()=>{ const geo=gen(wc); geo.computeBoundingSphere();
