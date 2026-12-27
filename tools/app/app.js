@@ -9399,7 +9399,8 @@ const WallDetail = (() => {
   function gy(x, z){ try { const h = Car.hAt(x, z); return isFinite(h) ? h : null; } catch(e){ return null; } }
   // 区画の中の壁から形を作る
   let yseg = [];   // 作った塀・生垣・門柱の場所（街の物 TownKit と重ならないように渡す）
-  function buildCell(ck){ yseg = [];
+  function buildCell(ck){ const it = buildCellSteps(ck); let r; do r = it.next(); while(!r.done); return r.value; }
+  function* buildCellSteps(ck){ yseg = [];
     const ws = cells.get(ck); if(!ws || !ws.length) return null;
     let pos = [], col = [], uvs = []; const gardens = [], mirrors = new Set(), gutters = new Set(), HG = { p: [], c: [], u: [] };
     // v297: 葉の模様の材質（生け垣・鉢植え）へ描く時は into(HG, ...)
@@ -9453,7 +9454,7 @@ const WallDetail = (() => {
       if(up > 0.2){ const ps = s + (hR < 0.5 ? 0.46 : -0.46); box(ps - 0.05, ps + 0.05, y + 0.25, y + 0.25 + up, 0, 0.08, [0.90, 0.89, 0.85], false);
         box(ps - 0.085, ps + 0.085, y + 0.25 + up - 0.12, y + 0.25 + up + 0.02, 0, 0.11, [0.88, 0.87, 0.83], false); }   // v308: 管の上端に壁へ入る所の覆い（宙で途切れて見えた）
     };
-    for(const w of ws){
+    for(const w of ws){ yield;
       const L = w.len; if(L < 1.2) continue; if(ModelKit.cuts && ModelKit.inGone((w.ax + w.bx) / 2, (w.az + w.bz) / 2)) continue;
       // v185: 線路・ホームに掛かって消した建物（RailCut）の壁には付けない（新幹線ホームの横に柱型・庇だけが浮いて残っていた）
       try { let hit = false; for(let t = 0; t <= 1.0001 && !hit; t += Math.min(1, 2 / L)){ const px = w.ax + (w.bx - w.ax) * t, pz = w.az + (w.bz - w.az) * t;
@@ -9853,14 +9854,18 @@ const WallDetail = (() => {
   }
   function dispose(m){ if(!m) return; m.traverse(o => { if(o.geometry && !o.userData.shared) o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); }); }
   function tick(){
-    if(!chunks.size || !Car.G) return; const now = performance.now(); if(now - lastT < 350) return; lastT = now;
+    if(!chunks.size || !Car.G) return; const now = performance.now();
+    /* v405: 始まった後は、区画 1 つ（20〜40 ミリ秒）を 1 コマで作り切らず、5 ミリ秒ずつ進める */
+    if(job && !resetReq){ let r; try { do r = job.it.next(); while(!r.done && performance.now() - now < 5); } catch(x){ console.warn("walldetail", x); r = { done: true, value: null }; }
+      if(!r.done) return; const k = job.k; job = null; built.set(k, r.value); if(r.value) grp.add(r.value); if(typeof TownKit !== "undefined") TownKit.yards(k, yseg); lastT = 0; return; }
+    if(now - lastT < 350) return; lastT = now;
     if(!grp){ grp = new THREE.Group(); grp.name = "walldetail"; world.add(grp); }
     const cam = camera.position;
     if(S.mode === "heli" && Heli.H && Heli.H.active && Heli.H.agl > 120) return;
     // 消えたチャンク（読み直し・捨てた区画）の壁は忘れる
     let gone = false;
     for(const [c, e] of chunks){ if(e.mesh && !e.mesh.parent){ chunks.delete(c); if(e.walls) gone = true; } }
-    if(gone || resetReq){ resetReq = false; cells.clear(); segGrid.clear(); for(const [k, m] of built){ if(m){ grp.remove(m); dispose(m); } } built.clear(); for(const e of chunks.values()) e.walls = null; rGrid.clear(); roofDone = new WeakSet(); for(let i = roofs.length - 1; i >= 0; i--) if(!roofs[i].mesh.parent) roofs.splice(i, 1); }
+    if(gone || resetReq){ resetReq = false; job = null; cells.clear(); segGrid.clear(); for(const [k, m] of built){ if(m){ grp.remove(m); dispose(m); } } built.clear(); for(const e of chunks.values()) e.walls = null; rGrid.clear(); roofDone = new WeakSet(); for(let i = roofs.length - 1; i >= 0; i--) if(!roofs[i].mesh.parent) roofs.splice(i, 1); }
     // 近くのチャンクの壁を取り出す
     let t0 = performance.now();
     for(const e of chunks.values()){
@@ -9869,7 +9874,7 @@ const WallDetail = (() => {
       if(!e.bs){ const c = e.c; e.bs = [c.origin[0] + bs.center.x * c.scale, c.origin[2] + bs.center.z * c.scale, bs.radius * c.scale]; }
       if(Math.hypot(e.bs[0] - cam.x, e.bs[1] - cam.z) - e.bs[2] > NEAR + 40) continue;
       indexRoofs(e.bs[0], e.bs[1], e.bs[2] + 20); extract(e); for(const [k, m] of built) if(m === null) built.delete(k);   // 壁が増えたので空だった区画は作り直す
-      if(performance.now() - t0 > 30) return;
+      if(performance.now() - t0 > (window.__playReady ? 8 : 30)){ if(window.__playReady) lastT = now - 250; return; }
     }
     if(OFF) return;   // ?wd=0: 壁は取り出す（撮影の位置決め用）が、形は作らない
     // 区画を作る・捨てる
@@ -9879,6 +9884,7 @@ const WallDetail = (() => {
     for(let i = ci - R; i <= ci + R; i++) for(let j = cj - R; j <= cj + R; j++){ const k = i + "_" + j; if(built.has(k) || !cells.has(k)) continue;
       const d = Math.hypot(Math.max(i * CELL - cam.x, 0, cam.x - (i + 1) * CELL), Math.max(j * CELL - cam.z, 0, cam.z - (j + 1) * CELL)); if(d < NEAR && (!YARD || (rmReady(i * CELL - 10, j * CELL - 10) && rmReady((i + 1) * CELL + 10, j * CELL - 10) && rmReady(i * CELL - 10, (j + 1) * CELL + 10) && rmReady((i + 1) * CELL + 10, (j + 1) * CELL + 10)))) todo.push([d, k]); }
     todo.sort((a, b) => a[0] - b[0]);
+    if(window.__playReady){ if(todo.length) job = { k: todo[0][1], it: buildCellSteps(todo[0][1]) }; return; }
     t0 = performance.now();
     for(const [, k] of todo){ const m = buildCell(k); built.set(k, m); if(m) grp.add(m); if(typeof TownKit !== "undefined") TownKit.yards(k, yseg); if(performance.now() - t0 > 25) break; }
   }
@@ -9886,7 +9892,7 @@ const WallDetail = (() => {
   // 撮影・確認用: 壁 w の中央から外へ d m の間に、ほかの壁が無いか
   const rmReady = (x, z) => RoadMap.ready(x, z);
   function clear(w, d, f){ const t = f === undefined ? 0.5 : f; return !blocked(w, w.ax + (w.bx - w.ax) * t, w.az + (w.bz - w.az) * t, d, w.y0 + 1.5); }
-  let resetReq = false;   // v185: 建物の形が後から変わった時（RailCut が線路の上の建物を消した）に壁を取り出し直す
+  let resetReq = false, job = null;   // v185: 建物の形が後から変わった時（RailCut が線路の上の建物を消した）に壁を取り出し直す
   return { reg, regRoof, tick, stats, built, cells, clear, extractAll(){ for(const e of chunks.values()) if(!e.walls){ const c = e.c, bs = e.mesh.geometry.boundingSphere; indexRoofs(c.origin[0] + bs.center.x * c.scale, c.origin[2] + bs.center.z * c.scale, bs.radius * c.scale + 20); extract(e); } }, clearAll(){ chunks.clear(); cells.clear(); segGrid.clear(); rGrid.clear(); eGrid.clear(); roofs.length = 0; roofDone = new WeakSet(); }, buildCell, /* この 3 つは tools/tests/road_edges.cjs 用 */ reset(){ resetReq = true; }, roofH, get rGen(){ return rGen; } };
 })();
 /* v61: ストリートビューでは、柳川より東（城下・内山下・県庁通り・東山）の電車の架線柱は茶色（桃太郎大通りは灰色のまま） */
@@ -14782,6 +14788,7 @@ const Traffic = (()=>{
     if(tail-used<need){ if(((c.jw||0)>45 || (c.stopT||0)>125 && (c.jw||0)>8) && c.v<0.5){ ex.stv=simNow; ex.stF=g0.from; } return false; }
     return !(ex.stv!==undefined && simNow-ex.stv>=0 && simNow-ex.stv<130 && ex.stF!==g0.from && (c.jw||0)<60 && tail-used<need+8); }
   /* 進む線の先にいる車（車体の四角どうしで見る）。並んで走るとなりの車線の車は数えない */
+  let _ignC=null; const notK5=o=>!o.ped || !o.k5, ignOr=o=>o===_ignC.ign || !!o.type && !o.walkService;   // v405: 1 歩先を見るたびに作り直していた関数
   const _ca={o:null,d:1e9}; let _cl=[]; const _fx=new Float64Array(1024), _fz=new Float64Array(1024), _fo=[]; let _fn=0;
   function flatCars(){ _fn=0; for(const c of cars){ if(!c.type || c.x===undefined || _fn>=_fx.length) continue; _fx[_fn]=c.x; _fz[_fn]=c.z; _fo[_fn++]=c; } }
   // 車でない障害物（人・電車・利用者など）の 32m 升。まわりに無い車は、細かい当たりの計算を省く
@@ -14805,7 +14812,7 @@ const Traffic = (()=>{
       else if(lat && d<24){ _q.x+=c.dz*lat; _q.z-=c.dx*lat; }
       for(const o of _cl){ const ux=_q.x-o.x, uz=_q.z-o.z; if(Math.abs(ux)+Math.abs(uz)>14 || Math.abs(_q.y-o.y)>2.4) continue; const oh=o.type.l/2+0.15, dot=tx*o.dx+tz*o.dz, ow=o.type.w/2+(o.chg&&!o.chg.p&&!c.chg&&o.plan[0]===c.plan[0]?1.9:dot>0.97?(o.plan[0]!==c.plan[0]&&dv(o,c)?0.06:c.call&&lat>0.3?0.28:o.chg||o.call&&o.lat>0.3?0.05:-0.2):dot<-0.94?-0.04:0.12);   // すれ違う車とは、車体が触れない所まで寄れる。前で自分の車線へ移って来る途中の車は、横にいても前の車として見る
        
-        for(const k of [0,1,-1]){ const px=ux+tz*hw*k, pz=uz-tx*hw*k, al=px*o.dx+pz*o.dz, la=px*o.dz-pz*o.dx; if(Math.abs(al)<oh && Math.abs(la)<ow){ _ca.o=o; _ca.d=Math.max(0,d-0.35); return; } } } } }
+        for(let kk=0;kk<3;kk++){ const k=kk===2?-1:kk, px=ux+tz*hw*k, pz=uz-tx*hw*k, al=px*o.dx+pz*o.dz, la=px*o.dz-pz*o.dx; if(Math.abs(al)<oh && Math.abs(la)<ow){ _ca.o=o; _ca.d=Math.max(0,d-0.35); return; } } } } }
   /* 車体どうしがぐるりと塞ぎ合って動けない時（節点の無い所で交わる細い道など）: 横向きに塞がれている車のうち番号のいちばん小さい 1 台だけが、先に抜ける */
   // 後ろへ D m 下がれるか（今の車線・線の中で、後ろに車も人もいない）
   function canBack(c,D,sv){ const hl=c.type.l/2; if(c.keep || c.chg || c.s-hl-0.3<D || !sv && othersNear(c,hl+D+3)) return false;
@@ -14930,13 +14937,13 @@ const Traffic = (()=>{
       // 進路上の障害物（車・電車・プレイヤー）
       const look=Math.min(125, 8 + c.v*c.v/2/3.2 + c.v*1.4);   // v41.11: 速くなったぶん遠くまで見る（止まるのに要る距離）
 
-      const self=c, prevB=c.blockedBy, nearO=othersNear(c,look+hl+4);
+      const self=c, prevB=c.blockedBy; _ignC=c; const nearO=othersNear(c,look+hl+4);
       c.blockedBy=null;
       // v86: 道を歩く人の横は、止まるか少し横へずれて（最大 1.3m）ゆっくり抜ける。前方 30m の一番近い人を見て、ずれる量（dlatT）を決める
       { let want=0, near=Infinity; const hw=c.type.w/2;
         for(let d=nearO?0.5:99; d<=Math.min(look,30); d+=1.0){
           aheadPt(c,hl+d,_q);
-          const e=Obs.hit(_q.x,_q.z,hw+1.5,self,o=>!o.ped || !o.k5,_q.y); if(!e) continue;   // 横断歩道の人はよけずに止まる（細い道を歩く人だけ）
+          const e=Obs.hit(_q.x,_q.z,hw+1.5,self,notK5,_q.y); if(!e) continue;   // 横断歩道の人はよけずに止まる（細い道を歩く人だけ）
           aheadPt(c,hl+d+1.0,_q2); let tx=_q2.x-_q.x, tz=_q2.z-_q.z; const tl=Math.hypot(tx,tz)||1; tx/=tl; tz/=tl;
           const lp=(e.x-_q.x)*tz-(e.z-_q.z)*tx, need=hw+e.r+0.6;   // lp: 人の横位置（+ は c.lat と同じ左）
           near=d;
@@ -14969,7 +14976,7 @@ const Traffic = (()=>{
         aheadPt(c,hl+d,_q);
         if(latN && d<24){ _q.x+=c.dz*latN; _q.z-=c.dx*latN; }
         // v367: となりの車線の車を「前にある」と取り違えないよう、車どうしは車体の幅で、人・電車・利用者は余裕を持って見る
-        const e=Obs.hit(_q.x,_q.z,c.type.w/2+0.16,self,o=>o===c.ign || !!o.type && !o.walkService,_q.y);   // 時刻表のバス（walkService）は街の車の表に無いので、ここで見る
+        const e=Obs.hit(_q.x,_q.z,c.type.w/2+0.16,self,ignOr,_q.y);   // 時刻表のバス（walkService）は街の車の表に無いので、ここで見る
         if(e){ const sv=e.o.walkService && e.o.kind==="bus", g=d-0.38-(sv?1.2:0);   // 曲がるバスの車体の振りに当たらないよう、バスの手前は 1.2m 多く空ける
           if(g<gap){ gap=g; gsrc=e.o.ped?3:sv?6:e.o.type?4:e.o.leg?5:6; if(sv) vS=Math.max(0,(e.o.v||0)*(e.o.dir?e.o.dir.x*c.dx+e.o.dir.z*c.dz:0)); }
           c.blockedBy=sv?SVC:e.o; break;
@@ -24783,7 +24790,7 @@ const JR = (() => {
     for(const L of lines){yield null;
       const gauge = L.hs ? 1.435 : 1.067;
       let str = 1;
-      for(let i = 0,batch=0; i < L.n - 1; i += str){if((++batch&255)===0)yield null;
+      for(let i = 0,batch=0; i < L.n - 1; i += str){if((++batch&63)===0)yield null;
         pt(L, i * 2, _a);
         // v36: 新幹線は地図の外（遠景の地形の上）も作る。外は 20m 間隔の粗い区間（i を 10 の倍数にそろえてから）
         str = L.hs && !inData(_a.x, _a.z) && i % 10 === 0 && !(L.stn && L.stn[i] !== L.stn[Math.min(L.n - 1, i + 10)]) ? Math.min(10, L.n - 1 - i) : 1;   // 駅の端をまたぐ所は細かく（ホームが 20m の切れ目で短く終わっていた）
@@ -24886,7 +24893,7 @@ const JR = (() => {
         }
       }
     }
-    for(const g of Gm.values()) for(const q in g){ const b = g[q]; g[q] = b.arr().slice(); b.free(); }   // v399: ここから先は、ふつうの並びとして読む
+    for(const g of Gm.values()){ yield null; for(const q in g){ const b = g[q]; g[q] = b.arr().slice(); b.free(); } }   // v399: ここから先は、ふつうの並びとして読む
     return { G: Gm, poles };
   }
   function ballastUV(q){ const uv = []; for(let k = 0; k < q.length / 3; k += 6){ const a = k * 3, c = (k + 2) * 3; const L_ = Math.hypot(q[c] - q[a], q[c + 2] - q[a + 2]) / 2.4;
@@ -24899,6 +24906,11 @@ const JR = (() => {
     // v31: GPU に送った後に配列を捨てる。作り直しは genStatic をもう一度（同じ入力なので同じ頂点。まとめて作った結果を数秒だけ使い回す）
     let memo = null, memoT = 0;
     const gen = () => { if(!memo) memo = genStatic(); memoT = performance.now(); setTimeout(() => { if(performance.now() - memoT > 4000) memo = null; }, 5000); return memo; };
+    /* v405: 走っていて次の区間（約 2km）が近づくたびに、全部の線路の形をその場で作り直していて、画面が 0.5〜0.9 秒止まっていた。
+       8 ミリ秒ずつに分けて裏で作り、出来てから区間を 1 つずつ足す（要るのは見える距離の 600m 手前から） */
+    let gj = null; const genLater = cb => { if(memo){ gen(); cb(memo); return; } if(gj){ gj.push(cb); return; } gj = [cb]; const it = genStaticSteps();
+      const go = () => { const t = performance.now(); let r; try { do r = it.next(); while(!r.done && performance.now() - t < 8); } catch(x){ console.warn("rail static", x); const L = gj; gj = null; for(const f of L) f(null); return; }
+        if(!r.done){ setTimeout(go, 6); return; } memo = r.value; gen(); const L = gj; gj = null; for(const f of L) f(memo); }; go(); };
     const regen = (ck, key, withUV) => () => { const t = new THREE.BufferGeometry(); const arr = gen().G.get(ck)[key];
       t.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3)); t.computeVertexNormals();
       const out = { position: t.attributes.position.array, normal: t.attributes.normal.array }; if(withUV) out.uv = new THREE.Float32BufferAttribute(ballastUV(arr), 2).array; return out; };
@@ -24931,11 +24943,12 @@ const JR = (() => {
     const c0 = camera.position.lengthSq() > 1 ? camera.position : { x:0, z:0 };
     for(const [ck, G] of (LAZY ? [] : Gm)) one(ck, G);
     if(LAZY){ for(const [ck, G] of Gm) if(want(ck, c0)) one(ck, G);
-      setInterval(() => { const c = camera.position; let G2 = null;
+      let busy = false; setInterval(() => { const c = camera.position, need = [];
         for(const ck of bnd.keys()){ const w = want(ck, c), have = built.has(ck);
-          if(w && !have){ G2 = G2 || gen().G; const G = G2.get(ck); if(G) one(ck, G); }
+          if(w && !have) need.push(ck);
           else if(!w && have){ const b = bnd.get(ck), dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); if(Math.hypot(dx, dz) < (LITE ? LITE_VIEW + 800 : camera.far + 1800)) continue;
-            for(const m of built.get(ck)){ root.remove(m); m.geometry.dispose(); } built.delete(ck); } } }, 1500); }
+            for(const m of built.get(ck)){ root.remove(m); m.geometry.dispose(); } built.delete(ck); } }
+        if(need.length && !busy){ busy = true; genLater(M => { const next = () => { const ck = need.shift(); if(!ck || !M){ busy = false; return; } try { const G = M.G.get(ck); if(G && !built.has(ck) && want(ck, camera.position)) one(ck, G); } catch(x){ console.warn("rail static", x); } setTimeout(next, 30); }; setTimeout(next, 30); }); } }, 1500); }
     // 橋脚
     // v107: 道路（車線の中心から 1.95m 以内・地面の高さの車線）に立つ橋脚は描かない（実際は道路をまたぐ桁で、道の中に柱は無い）
     if(D.piers && D.piers.length && Traffic.ready){ const n0 = D.piers.length; D.piers = D.piers.filter(q => Traffic.laneDist(q[0], q[1], (q[2] + q[3]) / 2, 3, Math.max(3.5, (q[3] - q[2]) / 2 - 1)) >= 1.95); if(D.piers.length < n0) console.log("v107 piers on lanes removed", n0 - D.piers.length); }
