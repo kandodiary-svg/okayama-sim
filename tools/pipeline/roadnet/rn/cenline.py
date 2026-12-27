@@ -26,7 +26,7 @@ for i in main:
         for u in np.arange(1.,2.6,.2):
             p=a[n]+left[n]*u; hl[n]|=has(p[0],p[2],p[1]); p=a[n]-left[n]*u; hr[n]|=has(p[0],p[2],p[1])
         if m[n]==m[n]:
-            for u in np.arange(-.8,.81,.2): p=a[n]-left[n]*(m[n]/2+u); hc[n]|=has(p[0],p[2],p[1])
+            for u in np.arange(-2.,2.01,.2): p=a[n]-left[n]*(m[n]/2+u); hc[n]|=has(p[0],p[2],p[1])
     f=lambda b,k:np.convolve(b,np.ones(2*k+1),"full")[k:k+len(b)]>0
     ok=~np.isnan(m)&~f(hc,7)
     if ok.any() and np.nanmedian(m[ok])>=2.3: cen.append((i,t,a,v,left,m,ok))
