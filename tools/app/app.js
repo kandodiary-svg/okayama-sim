@@ -9903,7 +9903,7 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {},
     if(!TR && this.J && this.J.trib && this.J.trib[file] && this.J.tribuf){ const [off, n] = this.J.trib[file], a = new Int16Array(this.J.tribuf, off, n * 3), m = /@(-?\d+)_(-?\d+)/.exec(file);
       const ox = m ? +m[1] * 800 + 400 : 0, oz = m ? +m[2] * 800 + 400 : 0; TR = new Float32Array(n * 3); for(let i = 0; i < n; i++){ TR[i * 3] = a[i * 3] * 0.025 + ox; TR[i * 3 + 1] = a[i * 3 + 1] / 100; TR[i * 3 + 2] = a[i * 3 + 2] * 0.025 + oz; } }   // v109: tri = 消した路面の穴を埋めた三角形（hole_fill.py、画面の高さ）
     let KP = this.J && this.J.keep && this.J.keep[file];
-    { const Q = this.J && this.J.kq && this.J.kq[file], m = Q && /@(-?\d+)_(-?\d+)/.exec(file);   // v408: kq = 車線の中の細いすき間をふさぐ四角（画面の高さそのまま。区画の真ん中から x・z は cm、y は mm、2〜4 点目は 1 点目との差。rn/crackfill.py）
+    { const Q = this.J && this.J.kq && this.J.kq[file], m = Q && /@(-?\d+)_(-?\d+)/.exec(file);   // v409: kq = 車線の中の細いすき間をふさぐ四角（画面の高さそのまま。区画の真ん中から x・z は cm、y は mm、2〜4 点目は 1 点目との差。rn/crackfill.py）
       if(m){ const ox = m[1] * 800 + 400, oz = m[2] * 800 + 400, a = new Float32Array((KP ? KP.length : 0) + Q.length / 12 * 18); let o = 0; if(KP){ a.set(KP); o = KP.length; }
         for(let i = 0; i < Q.length; i += 12) for(const k of [0, 1, 2, 0, 2, 3]){ const j = i + k * 3, b = k ? 1 : 0; a[o++] = (Q[i] * b + Q[j]) / 100 + ox; a[o++] = (Q[i + 1] * b + Q[j + 1]) / 1000; a[o++] = (Q[i + 2] * b + Q[j + 2]) / 100 + oz; }
         KP = a; } }
@@ -10554,7 +10554,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
       const t = (v, dy) => [v[0], v[1] + dy, v[2]];
       for(let i = 0; i + 1 < n; i++){ if((i&127)===0)yield null;
         const l0 = Lp(i), l1 = Lp(i + 1), r0 = Rp(i), r1 = Rp(i + 1);
-        const u0 = b.U ? b.U[i] / 100 : 0, u1 = b.U ? b.U[i + 1] / 100 : 0;   // v408: 車線の高さが縦断より低い所では、下敷きも路面の下まで下げる（bridges.json u。rn/bridgelow.py）
+        const u0 = b.U ? b.U[i] / 100 : 0, u1 = b.U ? b.U[i + 1] / 100 : 0;   // v409: 車線の高さが縦断より低い所では、下敷きも路面の下まで下げる（bridges.json u。rn/bridgelow.py）
         const A = [off(l0, i, 1, 0.05, -0.06 - u0), off(r0, i, -1, 0.05, -0.06 - u0), off(r1, i + 1, -1, 0.05, -0.06 - u1), off(l1, i + 1, 1, 0.05, -0.06 - u1)];
         // v182: 上向きに（前は A0→A3 の順で下向きの面になり、路面の欠けから見えると裏から照らされて暗いまだらに見えた。新中島竹田橋の東 (2154,-2186)）
         quad(AP, null, A[0], A[3], A[2], A[1]); for(const v of [A[0], A[3], A[2], A[0], A[2], A[1]]) AU.push(v[0] / sa, v[2] / sa);
@@ -10600,7 +10600,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
       for(let i = 0; i + 1 < n; i++){ if((i&127)===0)yield null;
         const l0 = Lp(i), l1 = Lp(i + 1), r0 = Rp(i), r1 = Rp(i + 1);
         // 舗装の下敷き（PLATEAU の路面の欠けの穴埋め）: 縦断の 6cm 下
-        const u0 = b.U ? b.U[i] / 100 : 0, u1 = b.U ? b.U[i + 1] / 100 : 0;   // v408: 車線の高さが縦断より低い所では、下敷きも路面の下まで下げる（bridges.json u。rn/bridgelow.py）
+        const u0 = b.U ? b.U[i] / 100 : 0, u1 = b.U ? b.U[i + 1] / 100 : 0;   // v409: 車線の高さが縦断より低い所では、下敷きも路面の下まで下げる（bridges.json u。rn/bridgelow.py）
         const A = [off(l0, i, 1, 0.05, -0.06 - u0), off(r0, i, -1, 0.05, -0.06 - u0), off(r1, i + 1, -1, 0.05, -0.06 - u1), off(l1, i + 1, 1, 0.05, -0.06 - u1)];
         // v182: 上向きに（前は A0→A3 の順で下向きの面になり、路面の欠けから見えると裏から照らされて暗いまだらに見えた。新中島竹田橋の東 (2154,-2186)）
         quad(AP, null, A[0], A[3], A[2], A[1]); for(const v of [A[0], A[3], A[2], A[0], A[2], A[1]]) AU.push(v[0] / sa, v[2] / sa);
