@@ -4346,16 +4346,16 @@ const FarShape = (() => {
   const hold = a => { a.okaHold = (a.okaHold || 0) + 1; }, free = j => { if(!j.c && !j.fr){ j.fr = true; for(const a of j.L) a.okaHold--; } }, unit = (a, v) => v instanceof Float32Array || !a.normalized ? 1 : v instanceof Int8Array ? 1 / 127 : v instanceof Int16Array ? 1 / 32767 : v instanceof Uint16Array ? 1 / 65535 : 1 / 255;
   /* 頂点の値を、混ざってよい物（近い値へだけ寄せる: 色・向き・陰り）、絵の位置、混ざると壊れる物（同じ値へだけ寄せる: 材料の種類・窓の割り付けなど、名前を知らない物は全部）に分ける。
      手元に無い値が 1 つでもあれば no = true（簡単な形は作らず、面積の無い三角形を除くだけにする） */
-  function parts(g, L, gr){ const H = []; let no = false; if(gr){ const a = g.attributes.normal; if(a && !a.isInterleavedBufferAttribute && !a.okaTrim && a.array && a.array.length){ H.push({ i: L.push(a) - 1, z: a.itemSize, s: a.itemSize, o: 0, k: KP.normal * unit(a, a.array) }); } return [H, no, 0]; }
+  function parts(g, L, gr, name){ const H = []; let no = false; if(gr){ const a = g.attributes.normal; if(a && !a.isInterleavedBufferAttribute && !a.okaTrim && a.array && a.array.length){ H.push({ i: L.push(a) - 1, z: a.itemSize, s: a.itemSize, o: 0, k: KP.normal * unit(a, a.array) }); } return [H, no, 0]; }
     let fn = 0;
     for(const n in g.attributes){ if(n === "position" || n === "uv" && g.okaUvXZ) continue; const a = g.attributes[n]; if(a.isInstancedBufferAttribute) continue; const d = a.isInterleavedBufferAttribute ? a.data : a; if(d.okaTrim || a.isGLBufferAttribute || !d.array || !d.array.length){ if(g.okaRegen && n === "normal" && !g.index){ fn = KP.normal; continue; } no = true; st.miss[n] = (st.miss[n] || 0) + 1; continue; }
       let i = L.indexOf(d); if(i < 0) i = L.push(d) - 1; const v = d.array, u = unit(a, v), q = { i, z: a.itemSize, s: a.isInterleavedBufferAttribute ? d.stride : a.itemSize, o: a.isInterleavedBufferAttribute ? a.offset : 0 };
       if(n === "aN"){ H.push(Object.assign({}, q, { z: 3, k: KP.normal / 127 }), Object.assign({}, q, { z: 1, o: q.o + 3, k: 1, t: 1 })); }   // 特徴的な建物: 向きと、壁の種類
       else if(n === "uv") H.push(Object.assign(q, { k: u, uv: 1 })); else if(KP[n]) H.push(Object.assign(q, { k: KP[n] * u })); else H.push(Object.assign(q, { k: v instanceof Float32Array ? 1000 : 1, t: 1 })); }
-    if(!g.index && H.some(h => h.uv)) no = true;   // 絵があって、三角形ごとに頂点が別の形（窓のある壁など）は、ほとんど減らせないので、面積の無い三角形を除くだけにする
+    if(!g.index && !/^stakit/.test(name) && H.some(h => h.uv)) no = true;   // 絵があって、三角形ごとに頂点が別の形（窓のある壁など）は、ほとんど減らせないので、面積の無い三角形を除くだけにする
     return [H, no, fn]; }
   function chunks(m, R, now){ if(!st.on || !w && !start() || R.lo !== undefined || R.n < 3000) return; R.lo = null; const g = m.geometry, P = g.attributes.position; if(P.isInterleavedBufferAttribute || P.itemSize !== 3) return;
-    const L = [P]; if(g.index) L.push(g.index); const gr = !!now || m.name === "ground", [H, no, fn] = parts(g, L, gr), j = { m, R, g, L, H, no, fn, gr, ep: R.ep, c: null, f: !gr }; if(now) j.c = L.map(a => a.array.slice()); else L.forEach(hold); q2.push(j); }
+    const L = [P]; if(g.index) L.push(g.index); const gr = !!now || m.name === "ground", [H, no, fn] = parts(g, L, gr, m.name), j = { m, R, g, L, H, no, fn, gr, ep: R.ep, c: null, f: !gr }; if(now) j.c = L.map(a => a.array.slice()); else L.forEach(hold); q2.push(j); }
   /* 形が書き換わった: 今の物を捨てて作り直す（同じ版では 1 回だけ数え、3 回書き換わった形はもう作らない）。ep = 何回目の作り直しか。前の回の答えは使わない */
   function redo(m, R){ dropLo(R); R.ep = (R.ep || 0) + 1; if(R.lc !== R.v){ R.lc = R.v; R.ln = (R.ln || 0) + 1; } if(R.ln < 4) chunks(m, R); }
   const has = a => a && !a.okaTrim && a.array && a.array.length;
