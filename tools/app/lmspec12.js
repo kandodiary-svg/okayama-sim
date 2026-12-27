@@ -192,7 +192,7 @@ LmKit.def("munekita", { make(K){
 } });
 /* ---- 岡山商工会議所（正面 +z = 南の大通り） ---- */
 LmKit.def("shoko", { make(K){
-  const N = K.near, w = "#e3e6ea", X = 25, Z = 10.4, F = 3.25, g = 3.8, T = g + 7 * F + 0.85;
+  const N = K.near, w = "#e3e6ea", X = 25, Z = 10.4, F = 3.2, g = 3.7, T = g + 7 * F + 0.7;
   K.prism(K.rect(-X + 0.6, -Z, X - 1.6, Z - 2.6), 0, g, { side: (i, a, b) => ({ c: "#6f7376", k: "panel", fh: g, nf: 1, n: Math.max(2, Math.round(D11(a, b) / 4.8)), m: 0.2, ww: 4.2, wy: [0.15, 3.2], dep: 0.15, tint: "dark", fr: "silver", mu: 3, lit: 0.8, use: "lobby" }), top: null }); K.box(0, g - 0.35, Z - 1.3, 2 * X, 0.36, 2.7, "#c9cccf", { k: "conc", s: "" });
   for(let i = 0; i <= 10; i++) K.box(-X + 0.5 + i * (2 * X - 1) / 10, 0, Z - 0.55, 1.0, g, 0.95, w, { k: "conc" });
   // 白い壁に、角の丸い白い縁の窓が 10 列 7 段
@@ -203,7 +203,7 @@ LmKit.def("shoko", { make(K){
   K.put(X, 0, 0, 90, () => { for(let f = 0; f < 7; f++){ const y = g + f * F; K.box(-2.2, y + 0.1, 0.03, 9.6, 2.5, 0.06, "#2a2e33", PS); K.box(-2.2, y - 0.1, 0.75, 10.4, 0.2, 1.5, w, { k: "conc", s: "" }); K.box(-2.2, y, 1.45, 10.4, 1.15, 0.12, w, { k: "conc", s: "" }); for(const s of [-1, 1]) K.box(-2.2 + s * 5.15, y, 0.75, 0.12, 1.15, 1.5, w, { k: "conc", s: "" }); if(N) for(let i = 0; i < 5; i++) K.box(-6.4 + i * 2.1, y + 0.1, 0.08, 0.14, 2.5, 0.06, "#c9ccce", PS); } K.box(-2.2, 2.4, 0.9, 5, 0.7, 1.8, "#a8394a", { k: "rib", s: "" }); });
   K.put(-X, 0, 0, 270, () => { for(let f = 0; f < 7; f++) for(const x of [-5, 5]) K.box(x, g + f * F + 0.95, 0.04, 1.6, 1.7, 0.08, "#2a2e33", PS); });
   // 屋上の白い塔屋と赤い印
-  K.prism(K.rect(-10.6, -6, 11.4, 5.4), T, T + 5.8, { side: { c: "#eceef0", k: "conc" }, par: 0.3, pc: "#eceef0", top: "#c6c7c5", tk: "conc" }); K.put(-7.6, T + 3.4, 5.45, 0, () => { for(const [x, y, a] of [[-0.45, 0.1, 35], [0.45, -0.1, 35]]) K.beam([x - 0.55, y - 0.5, 0.05], [x + 0.55, y + 0.5, 0.05], 0.1, 0.42, "#d2323c", { k: "plain" }); }); K.sign("岡山商工会議所", 11.46, T + 3.5, -0.3, 9.6, 1.4, 90, { bold: 1, fg: "#cf2f3c", big: 1 }); K.sign("岡山商工会議所", -10.66, T + 3.5, -0.3, 9.6, 1.4, 270, { bold: 1, fg: "#cf2f3c", big: 1 });
+  K.prism(K.rect(-10.6, -6, 11.4, Z - 1.2), T, T + 6.4, { side: { c: "#eceef0", k: "conc" }, par: 0.3, pc: "#eceef0", top: "#c6c7c5", tk: "conc" }); K.put(-7.6, T + 4.7, Z - 1.15, 0, () => { for(const [x, y, a] of [[-0.45, 0.1, 35], [0.45, -0.1, 35]]) K.beam([x - 0.55, y - 0.5, 0.05], [x + 0.55, y + 0.5, 0.05], 0.1, 0.42, "#d2323c", { k: "plain" }); }); K.sign("岡山商工会議所", 11.46, T + 4.4, -0.3, 9.6, 1.5, 90, { bold: 1, fg: "#cf2f3c", big: 1 }); K.sign("岡山商工会議所", -10.66, T + 4.4, -0.3, 9.6, 1.5, 270, { bold: 1, fg: "#cf2f3c", big: 1 });
   // 玄関の薄い庇、北の低い棟
   K.box(-6, 3.15, Z + 0.9, 13, 0.3, 3.2, "#9fb0c0", { k: "metal", s: "" }); for(const x of [-12, 0]) K.cyl(x, 0, Z + 2.2, 0.1, 3.15, "#a9adb0", { k: "metal", n: 8 }); K.prism(K.rect(-22.5, -Z - 6.2, 3.6, -Z), 0, 4.6, { side: { c: "#c9ccd0", k: "conc", fh: 4.6, nf: 1, n: 6, m: 0.5, ww: 2.2, wy: [1.2, 2.8], dep: 0.15, tint: "dark", fr: "silver", mu: 2, lit: 0.4, use: "office" }, par: 0.25, pc: "#c9ccd0", top: "#8f9294", tk: "deck" });
   if(N) K.plant([[-17, -4, 3, 3, 1.6], [-17, 3, 2.4, 3, 1.3], [16, -5, 3, 2.4, 1.6], [17, 3.4, 2.6, 2.6, 1.2]], T);
