@@ -7836,10 +7836,10 @@ LmKit.def("kgarden", { make(K){
   for(const k in r.w) skirt(r.w[k], 0.08, 1.2, "#8d877a", "stone", !sg(r.w[k])); for(const k in r.i) skirt(r.i[k], 0.3, 1.2, "#8d877a", "stone", sg(r.i[k])); if(N) for(const P of r.s) skirt(P, 0.08, 0.8, "#857d69", "stone", !sg(P)); skirt(r.out, 0.08, 0.9, "#7a7a55", "grass", sg(r.out));
   const h = (i, q) => { const v = Math.sin(i * 12.9 + q * 78.2) * 43758.5; return v - Math.floor(v); };
   // 岸の石
-  if(N){ let q = 0; for(const [P, s, e] of [[r.w.sawa, 6.5, 0.08], [r.i.jari, 1.7, 0.2], [r.i.mino, 1.6, 0.25], [r.i.naka, 1.5, 0.25], [r.w.ren, 2.4, 0.08], [r.w.mika, 7, 0.08]]){ let t = 0; for(let i = 0; i < P.length; i++){ const a = P[i], b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for(; t < l; t += s * (0.6 + 0.8 * h(q, 1))){ q++; const x = a[0] + (b[0] - a[0]) * t / l, z = a[1] + (b[1] - a[1]) * t / l, w = 0.5 + 0.7 * h(q, 2); K.box(x, G(x) - 0.75, z, w, 0.75 + e + 0.3 * h(q, 3), w * 0.75, ["#8b8a84", "#77756f", "#9a968c"][q % 3], { k: "stone", a: h(q, 4) * 180 }); } t -= l; } } }
+  if(N){ let q = 0; for(const [P, s, e] of [[r.w.sawa, 6.5, 0.08], [r.i.jari, 1.7, 0.2], [r.i.mino, 1.6, 0.25], [r.i.naka, 1.5, 0.25], [r.w.ren, 2.4, 0.08], [r.w.mika, 7, 0.08]]){ let t = 0; for(let i = 0; i < P.length; i++){ const a = P[i], b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for(; t < l; t += s * (0.6 + 0.8 * h(q, 1))){ q++; const x = a[0] + (b[0] - a[0]) * t / l, z = a[1] + (b[1] - a[1]) * t / l, w = 0.5 + 0.7 * h(q, 2); { const y0 = G(x) - 0.7, H = 0.7 + e + 0.3 * h(q, 3), c = h(q, 4) * 0.12 * w; K.put(x, 0, z, h(q, 4) * 180, () => K.lathe(c, 0, [[w * 0.62, y0], [w * 0.6, y0 + H * 0.72], [w * 0.36, y0 + H * 0.97], [0, y0 + H]], ["#8b8a84", "#77756f", "#9a968c"][q % 3], { k: "conc", n: 5 })); } } t -= l; } } }
   // 唯心山
   { const n = N ? 28 : 14, m = N ? 9 : 5, g = G(KG.YX), p = (i, j) => { const a = i / n * 6.28318, q = j / m * 1.02, x = KG.YX + Math.cos(a) * KG.YA * q, z = KG.YZ + Math.sin(a) * KG.YB * q; return [x, G(x) + 0.06 + KG.hill(x, z), z]; }; for(let j = 0; j < m; j++) for(let i = 0; i < n; i++) K.quad(p(i, j + 1), p(i, j), p(i + 1, j), p(i + 1, j + 1), "#7f9150", { k: "grass" });
-    for(let i = 0; i < (N ? 34 : 9); i++){ const a = h(i, 5) * 6.283, q = 0.2 + 0.7 * h(i, 6), x = KG.YX + Math.cos(a) * KG.YA * q, z = KG.YZ + Math.sin(a) * KG.YB * q, y = G(x) + KG.hill(x, z) - 0.15, R = 0.8 + 0.8 * h(i, 7); if(N && i % 4 === 3) K.box(x, y - 0.1, z, R, 0.5 + 0.5 * h(i, 8), R * 0.7, "#7e7c75", { k: "stone", a: i * 37 }); else K.lathe(x, z, [[R, y], [R * 0.96, y + R * 0.45], [R * 0.6, y + R * 0.85], [0, y + R]], ["#4c6a34", "#567338", "#456031"][i % 3], { k: "leaf", n: N ? 10 : 6 }); }
+    for(let i = 0; i < (N ? 34 : 9); i++){ const a = h(i, 5) * 6.283, q = 0.2 + 0.7 * h(i, 6), x = KG.YX + Math.cos(a) * KG.YA * q, z = KG.YZ + Math.sin(a) * KG.YB * q, y = G(x) + KG.hill(x, z) - 0.15, R = 0.8 + 0.8 * h(i, 7); if(N && i % 4 === 3) K.lathe(x, z, [[R * 0.6, y - 0.1], [R * 0.55, y + 0.3], [R * 0.3, y + 0.5 + 0.4 * h(i, 8)], [0, y + 0.6 + 0.4 * h(i, 8)]], "#7e7c75", { k: "conc", n: 5 }); else K.lathe(x, z, [[R, y], [R * 0.96, y + R * 0.45], [R * 0.6, y + R * 0.85], [0, y + R]], ["#4c6a34", "#567338", "#456031"][i % 3], { k: "leaf", n: N ? 10 : 6 }); }
     if(N){ const S = []; for(let i = 0; i <= 26; i++){ const t = i / 26, a = -2.2 + t * 4.6, q = 0.98 - 0.86 * t; S.push([KG.YX + Math.cos(a) * KG.YA * q, KG.YZ + Math.sin(a) * KG.YB * q]); } S.forEach(([x, z], i) => K.box(x, G(x) + KG.hill(x, z) - 0.12, z, 1.5, 0.26, 0.9, "#a39c8c", { k: "stone", a: i * 13 })); } }
   // 茶畑: 丸く刈った列
   for(const id of ["cha1", "cha2"]){ const P = r.a[id], u = [0.80, 0.60], v = [-0.60, 0.80], T = P.map(([x, z]) => [x * u[0] + z * u[1], x * v[0] + z * v[1]]), lo = Math.min(...T.map(p => p[1])), hi = Math.max(...T.map(p => p[1])); for(let q = lo + 1; q < hi - 0.6; q += N ? 1.75 : 3.5){ const X = []; T.forEach((a, i) => { const b = T[(i + 1) % T.length]; if((a[1] > q) !== (b[1] > q)) X.push(a[0] + (b[0] - a[0]) * (q - a[1]) / (b[1] - a[1])); }); X.sort((a, b) => a - b); for(let i = 0; i + 1 < X.length; i += 2){ const s0 = X[i] + 0.5, s1 = X[i + 1] - 0.5; if(s1 - s0 < 1.5) continue; const W = (s, d, y) => { const x = s * u[0] + (q + d) * v[0], z = s * u[1] + (q + d) * v[1]; return [x, G(x) + y, z]; }, w = N ? 0.62 : 1.2, L = [[-w, 0.05], [-w * 0.85, 0.62], [0, 0.82], [w * 0.85, 0.62], [w, 0.05]]; for(let j = 0; j < 4; j++) if(N || j === 1 || j === 2) K.quad(W(s1, L[j][0], L[j][1]), W(s0, L[j][0], L[j][1]), W(s0, L[j + 1][0], L[j + 1][1]), W(s1, L[j + 1][0], L[j + 1][1]), "#42602c", { k: "leaf" }); } } }
@@ -25670,7 +25670,12 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {},
     // v120: roadfix_tri.bin（x・z は 800m 区画の真ん中から 2.5cm 単位、y は cm。tools/pipeline/rfpack.py）
     if(!TR && this.J && this.J.trib && this.J.trib[file] && this.J.tribuf){ const [off, n] = this.J.trib[file], a = new Int16Array(this.J.tribuf, off, n * 3), m = /@(-?\d+)_(-?\d+)/.exec(file);
       const ox = m ? +m[1] * 800 + 400 : 0, oz = m ? +m[2] * 800 + 400 : 0; TR = new Float32Array(n * 3); for(let i = 0; i < n; i++){ TR[i * 3] = a[i * 3] * 0.025 + ox; TR[i * 3 + 1] = a[i * 3 + 1] / 100; TR[i * 3 + 2] = a[i * 3 + 2] * 0.025 + oz; } }   // v109: tri = 消した路面の穴を埋めた三角形（hole_fill.py、画面の高さ）
-    const KP = this.J && this.J.keep && this.J.keep[file];   // v135: keep = 画面の高さそのままの埋め物（持ち上げ・橋・なめらかな面へ寄せない。keep_fill.py）
+    let KP = this.J && this.J.keep && this.J.keep[file];
+    { const Q = this.J && this.J.kq && this.J.kq[file], m = Q && /@(-?\d+)_(-?\d+)/.exec(file);   // v409: kq = 車線の中の細いすき間をふさぐ四角（画面の高さそのまま。区画の真ん中から x・z は cm、y は mm、2〜4 点目は 1 点目との差。rn/crackfill.py）
+      if(m){ const ox = m[1] * 800 + 400, oz = m[2] * 800 + 400, a = new Float32Array((KP ? KP.length : 0) + Q.length / 12 * 18); let o = 0; if(KP){ a.set(KP); o = KP.length; }
+        for(let i = 0; i < Q.length; i += 12) for(const k of [0, 1, 2, 0, 2, 3]){ const j = i + k * 3, b = k ? 1 : 0; a[o++] = (Q[i] * b + Q[j]) / 100 + ox; a[o++] = (Q[i + 1] * b + Q[j + 1]) / 1000; a[o++] = (Q[i + 2] * b + Q[j + 2]) / 100 + oz; }
+        KP = a; } }
+    // v135: keep = 画面の高さそのままの埋め物（持ち上げ・橋・なめらかな面へ寄せない。keep_fill.py）
     if(!L.length && !(TR && TR.length) && !(KP && KP.length)){ this._c[file] = null; return null; }
     const hw = file === "lcband" ? 2.0 : (this.J.hw || 1.6), out = [];
     for(const a of L){ const n = a.length / 3; if(n < 2) continue; const lx = [], lz = [], rx = [], rz = [], y = [];
@@ -25977,7 +25982,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
       for(let i = 0; i < n; i++){ const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1); let tx = X[c] - X[a], tz = Z[c] - Z[a]; const l = Math.hypot(tx, tz) || 1; TX[i] = tx / l; TZ[i] = tz / l; }
       const WL = b.wl.map(v => v / 100), WR = b.wr.map(v => v / 100), G = (b.g || []).map(v => v / 100);
       const SL = (b.sl || []).map(v => v / 100), SR = (b.sr || []).map(v => v / 100);   // v113: 歩道の内側の縁（中心線から。0 = 歩道なし。bridge_sidewalk.py）
-      const o = { n, X, Y, Z, S, TX, TZ, WL, WR, G, SL, SR, sw: SL.some(v => v > 0) || SR.some(v => v > 0), rl: b.rl, rr: b.rr, OL: b.ol || null, OR: b.or || null, d: b.d || 1.4, tol: b.tol || 2.5, na: b.na || 0, fill: b.fill || 0, kind: b.kind, pier: b.pier || [], name: b.n, k: this.B.length, LL: b.ll ? b.ll.map(v => v / 100) : null, LRo: b.lr ? b.lr.map(v => v / 100) : null };
+      const o = { n, X, Y, Z, S, TX, TZ, WL, WR, G, SL, SR, sw: SL.some(v => v > 0) || SR.some(v => v > 0), rl: b.rl, rr: b.rr, OL: b.ol || null, OR: b.or || null, U: b.u || null, d: b.d || 1.4, tol: b.tol || 2.5, na: b.na || 0, fill: b.fill || 0, kind: b.kind, pier: b.pier || [], name: b.n, k: this.B.length, LL: b.ll ? b.ll.map(v => v / 100) : null, LRo: b.lr ? b.lr.map(v => v / 100) : null };
       let wm = 0; for(let i = 0; i < n; i++) wm = Math.max(wm, WL[i], WR[i]); o.wm = wm;
       this.B.push(o);
       const r = wm + 2.5, C = this.C;
@@ -26317,7 +26322,8 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
       const t = (v, dy) => [v[0], v[1] + dy, v[2]];
       for(let i = 0; i + 1 < n; i++){ if((i&127)===0)yield null;
         const l0 = Lp(i), l1 = Lp(i + 1), r0 = Rp(i), r1 = Rp(i + 1);
-        const A = [off(l0, i, 1, 0.05, -0.06), off(r0, i, -1, 0.05, -0.06), off(r1, i + 1, -1, 0.05, -0.06), off(l1, i + 1, 1, 0.05, -0.06)];
+        const u0 = b.U ? b.U[i] / 100 : 0, u1 = b.U ? b.U[i + 1] / 100 : 0;   // v409: 車線の高さが縦断より低い所では、下敷きも路面の下まで下げる（bridges.json u。rn/bridgelow.py）
+        const A = [off(l0, i, 1, 0.05, -0.06 - u0), off(r0, i, -1, 0.05, -0.06 - u0), off(r1, i + 1, -1, 0.05, -0.06 - u1), off(l1, i + 1, 1, 0.05, -0.06 - u1)];
         // v182: 上向きに（前は A0→A3 の順で下向きの面になり、路面の欠けから見えると裏から照らされて暗いまだらに見えた。新中島竹田橋の東 (2154,-2186)）
         quad(AP, null, A[0], A[3], A[2], A[1]); for(const v of [A[0], A[3], A[2], A[0], A[2], A[1]]) AU.push(v[0] / sa, v[2] / sa);
         for(const [side, P0, P1, wall, LO] of [[1, l0, l1, b.rl, b.LL], [-1, r0, r1, b.rr, b.LRo]]){
@@ -26332,8 +26338,8 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
           if(side > 0) quad(CP, CC, T0, B0, B1, T1, conc); else quad(CP, CC, T0, T1, B1, B0, conc);
           if(high){
             const in0 = off(P0, i, side, 0.05 - CW, 0), in1 = off(P1, i + 1, side, 0.05 - CW, 0);
-            if(side > 0){ quad(CP, CC, t(in0, -0.05), t(in1, -0.05), t(in1, CURB), t(in0, CURB), conc); quad(CP, CC, t(in0, CURB), t(in1, CURB), t(o1, CURB), t(o0, CURB), conc); }
-            else { quad(CP, CC, t(in0, -0.05), t(in0, CURB), t(in1, CURB), t(in1, -0.05), conc); quad(CP, CC, t(in0, CURB), t(o0, CURB), t(o1, CURB), t(in1, CURB), conc); }
+            if(side > 0){ quad(CP, CC, t(in0, -0.05 - u0), t(in1, -0.05 - u1), t(in1, CURB), t(in0, CURB), conc); quad(CP, CC, t(in0, CURB), t(in1, CURB), t(o1, CURB), t(o0, CURB), conc); }
+            else { quad(CP, CC, t(in0, -0.05 - u0), t(in0, CURB), t(in1, CURB), t(in1, -0.05 - u1), conc); quad(CP, CC, t(in0, CURB), t(o0, CURB), t(o1, CURB), t(in1, CURB), conc); }
             const f0 = t(off(P0, i, side, -0.15, 0), CURB), f1 = t(off(P1, i + 1, side, -0.15, 0), CURB), s0 = b.S[i] / 2, s1 = b.S[i + 1] / 2;
             RP.push(...f0, ...f1, ...t(f1, 0.8), ...f0, ...t(f1, 0.8), ...t(f0, 0.8)); RU.push(s0, 1, s1, 1, s1, 0, s0, 1, s1, 0, s0, 0);
             for(let k = 0; k < 6; k++) RC.push(...steel);
@@ -26362,7 +26368,8 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
       for(let i = 0; i + 1 < n; i++){ if((i&127)===0)yield null;
         const l0 = Lp(i), l1 = Lp(i + 1), r0 = Rp(i), r1 = Rp(i + 1);
         // 舗装の下敷き（PLATEAU の路面の欠けの穴埋め）: 縦断の 6cm 下
-        const A = [off(l0, i, 1, 0.05, -0.06), off(r0, i, -1, 0.05, -0.06), off(r1, i + 1, -1, 0.05, -0.06), off(l1, i + 1, 1, 0.05, -0.06)];
+        const u0 = b.U ? b.U[i] / 100 : 0, u1 = b.U ? b.U[i + 1] / 100 : 0;   // v409: 車線の高さが縦断より低い所では、下敷きも路面の下まで下げる（bridges.json u。rn/bridgelow.py）
+        const A = [off(l0, i, 1, 0.05, -0.06 - u0), off(r0, i, -1, 0.05, -0.06 - u0), off(r1, i + 1, -1, 0.05, -0.06 - u1), off(l1, i + 1, 1, 0.05, -0.06 - u1)];
         // v182: 上向きに（前は A0→A3 の順で下向きの面になり、路面の欠けから見えると裏から照らされて暗いまだらに見えた。新中島竹田橋の東 (2154,-2186)）
         quad(AP, null, A[0], A[3], A[2], A[1]); for(const v of [A[0], A[3], A[2], A[0], A[2], A[1]]) AU.push(v[0] / sa, v[2] / sa);
         // 下面（床版の下）と主桁
@@ -26388,12 +26395,12 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
               const e0 = off(P0, i, side, -(W0 - sw0), 0), e1 = off(P1, i + 1, side, -(W1 - sw1), 0);
               const pv = (v) => SU.push(v[0] / 2.4, v[2] / 2.4);
               const tri4 = (a, b_, c, d) => { SP.push(...a, ...b_, ...c, ...a, ...c, ...d); for(const v of [a, b_, c, a, c, d]) pv(v); };
-              if(side > 0){ tri4(t(e0, SH), t(e1, SH), t(in1, SH), t(in0, SH)); quad(CP, CC, t(e0, -0.04), t(e1, -0.04), t(e1, SH), t(e0, SH), conc); }
-              else { tri4(t(e0, SH), t(in0, SH), t(in1, SH), t(e1, SH)); quad(CP, CC, t(e0, -0.04), t(e0, SH), t(e1, SH), t(e1, -0.04), conc); }
+              if(side > 0){ tri4(t(e0, SH), t(e1, SH), t(in1, SH), t(in0, SH)); quad(CP, CC, t(e0, -0.04 - u0), t(e1, -0.04 - u1), t(e1, SH), t(e0, SH), conc); }
+              else { tri4(t(e0, SH), t(in0, SH), t(in1, SH), t(e1, SH)); quad(CP, CC, t(e0, -0.04 - u0), t(e0, SH), t(e1, SH), t(e1, -0.04 - u1), conc); }
             }
             // 内面・上面
-            if(side > 0){ quad(CP, CC, t(in0, -0.05), t(in1, -0.05), t(in1, CURB), t(in0, CURB), conc); quad(CP, CC, t(in0, CURB), t(in1, CURB), t(o1, CURB), t(o0, CURB), conc); }
-            else { quad(CP, CC, t(in0, -0.05), t(in0, CURB), t(in1, CURB), t(in1, -0.05), conc); quad(CP, CC, t(in0, CURB), t(o0, CURB), t(o1, CURB), t(in1, CURB), conc); }
+            if(side > 0){ quad(CP, CC, t(in0, -0.05 - u0), t(in1, -0.05 - u1), t(in1, CURB), t(in0, CURB), conc); quad(CP, CC, t(in0, CURB), t(in1, CURB), t(o1, CURB), t(o0, CURB), conc); }
+            else { quad(CP, CC, t(in0, -0.05 - u0), t(in0, CURB), t(in1, CURB), t(in1, -0.05 - u1), conc); quad(CP, CC, t(in0, CURB), t(o0, CURB), t(o1, CURB), t(in1, CURB), conc); }
             // 外面（地覆の上から下面まで、張り出しの段 0.1m）
             const top0 = t(o0, CURB), top1 = t(o1, CURB), lo0 = fs(side) ? fb(o0, i) : t(o0, -D + 0.55), lo1 = fs(side) ? fb(o1, i + 1) : t(o1, -D + 0.55);
             if(side > 0) quad(CP, CC, top0, lo0, lo1, top1, conc); else quad(CP, CC, top0, top1, lo1, lo0, conc);
@@ -26405,13 +26412,13 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
           } else {
             // v121: 欄干の無い側の外面は縦断の 0.3m 下から（となりと 0.1m ずれた所で、車道を横切る黒い筋に見えた。首部大橋）
             const ht = this.noopen3 ? 0.05 : 0.3;
-            const lo0 = fs(side) ? fb(o0, i) : [o0[0], o0[1] - D + 0.55, o0[2]], lo1 = fs(side) ? fb(o1, i + 1) : [o1[0], o1[1] - D + 0.55, o1[2]], hi0 = [o0[0], o0[1] - ht, o0[2]], hi1 = [o1[0], o1[1] - ht, o1[2]];
+            const lo0 = fs(side) ? fb(o0, i) : [o0[0], o0[1] - D + 0.55, o0[2]], lo1 = fs(side) ? fb(o1, i + 1) : [o1[0], o1[1] - D + 0.55, o1[2]], hi0 = [o0[0], o0[1] - ht - u0, o0[2]], hi1 = [o1[0], o1[1] - ht - u1, o1[2]];
             if(side > 0) quad(CP, CC, hi0, lo0, lo1, hi1, concD); else quad(CP, CC, hi0, hi1, lo1, lo0, concD);
           }
         }
       }
       // 端の面（桁の断面。橋台に隠れない所）
-      for(const [i, s] of [[0, -1], [n - 1, 1]]){ const l = Lp(i), r = Rp(i), a = [l[0], l[1] - 0.05, l[2]], c = [r[0], r[1] - 0.05, r[2]], al = [l[0], l[1] - D + 0.55, l[2]], cl = [r[0], r[1] - D + 0.55, r[2]];
+      for(const [i, s] of [[0, -1], [n - 1, 1]]){ const u = b.U ? b.U[i] / 100 : 0, l = Lp(i), r = Rp(i), a = [l[0], l[1] - 0.07 - u, l[2]], c = [r[0], r[1] - 0.07 - u, r[2]], al = [l[0], l[1] - D + 0.55, l[2]], cl = [r[0], r[1] - D + 0.55, r[2]];
         if(s < 0) quad(CP, CC, a, c, cl, al, concD); else quad(CP, CC, a, al, cl, c, concD);   // v135: 外向きに（前は内向きで外から見ると消え、橋台の頭が「箱」に見えた b14 (-515,3904)）
         // 橋台: 下面より地面が 1m 以上低ければ、端に壁（厚さ 1.2m、幅は床版いっぱい）
         const g = b.G[i]; if(g === g && b.Y[i] - D - g > 1.0 && !(b.na & (s < 0 ? 1 : 2))){ const cx = (l[0] + r[0]) / 2 - b.TX[i] * s * 0.6   /* v159: na = 橋台を作らない端（1: 始まり、2: 終わり。床版を途中で分けた継ぎ目 bk_split_ramp.py） */, cz = (l[2] + r[2]) / 2 - b.TZ[i] * s * 0.6, hw = (b.WL[i] + b.WR[i]) / 2 + 0.1;
@@ -26707,14 +26714,18 @@ const Lift = { R: [], ready: null, n: 0, walls: null, U: null, decks: null, noun
       // v109: g（点ごとの下面の高さ）があれば下面をそこまで下げる（下に道の無い浮いた車線は地面まで。宙に浮いた箱に見えない）
       const GB = D.g ? D.g.map((g, i) => D.z ? Math.min(a[i * 3 + 1] - TH, g) : a[i * 3 + 1] - 0.6) : null;   // deck_add の床版（z 無し）は薄い板（0.6m）。地面まで下ろすと段々の箱に見えた
       const CV = []; for(let i = 0; i < n; i++) CV.push(BridgeKit.B.length && BridgeKit.covers(a[i * 3], a[i * 3 + 2], a[i * 3 + 1], 1.0));   // v117: 橋の床版と重なる区間は作らない（R53 の陸橋で 0.5m 下の板が橋の路面からまだらに透けた）
-      for(let i = 0; i + 1 < n; i++){ if(CV[i] && CV[i + 1]) continue; const l0 = L[i], r0 = R[i], l1 = L[i + 1], r1 = R[i + 1], d = GB ? (v => [v[0], GB[v === l0 || v === r0 ? i : i + 1], v[2]]) : (v => [v[0], v[1] - TH, v[2]]);
+      // v409: s・x（tools/pipeline/roadnet/rn/deckside.py）: となりが同じ高さの車道の側面は描かず、少し低い車道へは舗装の坂でつなぐ（路面の中に薄茶色の板の縁が見えていた）
+      const ramp = (v0, v1, c) => { const h = (c - 2) / 100, w = Math.min(0.6, Math.max(0.15, h * 2)); let ex = v1[0] - v0[0], ez = v1[2] - v0[2]; const el = Math.hypot(ex, ez); if(el < 0.01) return; ex *= w / el; ez *= w / el;
+        const o0 = [v0[0] + ez, v0[1] - h - 0.03, v0[2] - ex], o1 = [v1[0] + ez, v1[1] - h - 0.03, v1[2] - ex]; q4(TP, v0, o0, o1, v1); for(const v of [v0, o0, o1, v0, o1, v1]) TU.push(v[0] / sc, v[2] / sc); };
+      for(let i = 0; i + 1 < n; i++){ if(CV[i] && CV[i + 1] || D.x && D.x[i]) continue; const l0 = L[i], r0 = R[i], l1 = L[i + 1], r1 = R[i + 1], d = GB ? (v => [v[0], GB[v === l0 || v === r0 ? i : i + 1], v[2]]) : (v => [v[0], v[1] - TH, v[2]]);
         q4(TP, l0, r0, r1, l1); for(const v of [l0, r0, r1, l0, r1, l1]) TU.push(v[0] / sc, v[2] / sc);
-        q4(BP, d(l0), d(l1), d(r1), d(r0), BC); q4(BP, d(l0), l0, l1, d(l1), BC); q4(BP, d(r0), d(r1), r1, r0, BC);
+        q4(BP, d(l0), d(l1), d(r1), d(r0), BC); const sl = D.s ? D.s[i * 2] : 0, sr = D.s ? D.s[i * 2 + 1] : 0;
+        if(sl === 0) q4(BP, d(l0), l0, l1, d(l1), BC); else if(sl > 1) ramp(l1, l0, sl); if(sr === 0) q4(BP, d(r0), d(r1), r1, r0, BC); else if(sr > 1) ramp(r0, r1, sr);
         // v109: 外側の縁の高欄（rl / rr。zone_rebuild.py）
         const up = v => [v[0], v[1] + 0.9, v[2]];
         if(D.rl && D.rl[i] && D.rl[i + 1]) q4(BP, l0, l1, up(l1), up(l0), BC);
         if(D.rr && D.rr[i] && D.rr[i + 1]) q4(BP, r0, up(r0), up(r1), r1, BC); }
-      for(const [v0, v1, k] of [[L[0], R[0], 0], [L[n - 1], R[n - 1], n - 1]]){ const b0 = GB ? GB[k] : v0[1] - TH, b1 = GB ? GB[k] : v1[1] - TH; q4(BP, [v0[0], b0, v0[2]], [v1[0], b1, v1[2]], v1, v0, BC); } }
+      for(const [v0, v1, k] of [[L[0], R[0], 0], [L[n - 1], R[n - 1], n - 1]]){ const se = D.s ? D.s[(n - 1) * 2 + (k ? 1 : 0)] : 0; if(se){ if(se > 1) ramp(k ? v1 : v0, k ? v0 : v1, se); continue; } const b0 = GB ? GB[k] : v0[1] - TH, b1 = GB ? GB[k] : v1[1] - TH; q4(BP, [v0[0], b0, v0[2]], [v1[0], b1, v1[2]], v1, v0, BC); } }
     if(!TP.length) return;
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(TP, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(TU, 2));
     g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(TP.length).fill(0.97), 3)); g.computeVertexNormals();
@@ -27014,8 +27025,14 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       if(!this.nodeck && Soffit.on && (A[1] - ba > 2.0 || B[1] - bb > 2.0)){ let ne = 0; for(const t of [0.2, 0.4, 0.6, 0.8]){ if(Soffit.elev(A[0] + (B[0] - A[0]) * t, A[2] + (B[2] - A[2]) * t, A[1] + (B[1] - A[1]) * t)) ne++; }
         if(ne >= 2){ this.ndeck++; if(this.dbg) this.dL.push([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2, 1]); return [A, B, Math.max(ba, A[1] - Soffit.D), Math.max(bb, B[1] - Soffit.D)]; } }   // 高架下 v119n: 壁の足元が下の段の車線の上なら立てない（切り通しの道の上へはみ出した地上の路面の縁から、車線をふさぐ壁が立っていた）
       return [A, B, ba, bb]; };
-    const wall = (A, B, ba, bb, i) => { P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], bb, B[2], A[0], A[1] - 0.01, A[2], B[0], bb, B[2], A[0], ba, A[2]);
-      for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; C.push(0.66 * v, 0.65 * v, 0.62 * v); } };
+    const quad = (A, B, ay, by, ba, bb, i, r) => { P.push(A[0], ay, A[2], B[0], by, B[2], B[0], bb, B[2], A[0], ay, A[2], B[0], bb, B[2], A[0], ba, A[2]);
+      for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; if(r) C.push(0.34 * v, 0.35 * v, 0.365 * v); else C.push(0.66 * v, 0.65 * v, 0.62 * v); } };
+    // v409: 両側とも 2.2m 先まで同じ高さ（0.6m 以内）の車道の縁（路面の中の数cm〜十数cm の段）は、上の端の 0.35m だけ舗装の色にする（車線の中に薄茶色の線が見えていた）。
+    //   走行の升は 2m なので、0.5m 先だけを見ると、道の外側の擁壁まで縞に黒くなる
+    const wall = (A, B, ba, bb, i) => { const dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz) || 1, ox = -dz / L, oz = dx / L, mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2, my = (A[1] + B[1]) / 2, on = d => this.onLane(mx + ox * d, mz + oz * d, my);
+      const a1 = A[1] - 0.01, b1 = B[1] - 0.01;
+      if(Car.G && c.mat === "asphalt" && on(0.5) && on(-0.5) && on(2.2) && on(-2.2)){ this.nin = (this.nin || 0) + 1; const a2 = Math.max(ba, a1 - 0.35), b2 = Math.max(bb, b1 - 0.35); quad(A, B, a1, b1, a2, b2, i, true); if(a2 > ba + 0.02 || b2 > bb + 0.02) quad(A, B, a2, b2, ba, bb, i, false); }
+      else quad(A, B, a1, b1, ba, bb, i, false); };
     const straight = this.nostr ? null : this.straighten(c, q, E, W, K, rmesh, filled, elig, wall);
     yield; let ny = 0; for(const [i, j, m, st] of E.values()){ if(++ny % 512 === 0) yield; if(m !== 1 || st || filled.has(i * 1048576 + j) || straight && straight.has(i * 1048576 + j)) continue;
       const r = elig(i, j); if(!r) continue; wall(r[0], r[1], r[2], r[3], i); }
