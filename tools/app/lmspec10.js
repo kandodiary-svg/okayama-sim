@@ -41,7 +41,7 @@ LmKit.def("sogenmon", { make(K){
   for(const [L, D, a] of [[7, 4.2, 0], [4.2, 7, 90], [7, 4.2, 180], [4.2, 7, 270]]) K.put(0, 0, 0, a, () => { for(const y of [6.95, 7.3, 7.6]) K.box(0, y, D, L * 2, 0.1, 0.1, SOB, { k: "wood", s: "" }); const n = N ? Math.round(L / 1.2) : 2; for(let i = 0; i <= n; i++) K.box(-L + i * 2 * L / n, 6.6, D, 0.13, 1.1, 0.13, SOB, { k: "wood" }); });
   if(N) for(const x of [-5.7, -3.4, -1.2, 1.2, 3.4, 5.7]) for(const z of [-2.95, 2.95]){ K.box(x, 6.5, z, 0.32, 2.9, 0.3, SOB, { k: "wood" }); K.box(x, 8.9, z * 1.3, 0.4, 0.5, 1.6, SOB, { k: "wood", s: "" }); } if(N) for(const x of [-2.3, 0, 2.3]) K.box(x, 6.7, 2.96, 1.7, 1.9, 0.08, "#54422f", { k: "wood" });
   iri(K, -8.6, -5.7, 8.6, 5.7, 9.4, 4.1, "x", t, "kawara", so10); K.box(0, 7.75, 4.0, 2.5, 1.0, 0.16, "#5a4a30", { k: "wood", s: "" }); K.sign("護国山", 0, 8.25, 4.1, 2.3, 0.8, 0, { fg: "#d8c48a", bg: "#2e2419", serif: 1 });
-  for(const s of [-1, 1]){ K.box(s * 10.8, 0, 0, 3, 2.7, 4.4, "#ded6c2", { k: "plain" }); K.gable(s * 10.8 - 2.2, -3, s * 10.8 + 2.2, 3, 2.7, 1.5, "z", t, { k: "kawara", wc: "#ded6c2" }); }
+  for(const s of [-1, 1]){ K.box(s * 10.8, 0, 0, 3.6, 2.7, 3.6, "#ded6c2", { k: "plain" }); K.box(s * 10.8, 0, 0, 3.7, 0.9, 3.7, SOB, { k: "wood", s: "ud" }); for(const x of [-1.8, 0, 1.8]) for(const z of [-1.8, 1.8]) K.box(s * 10.8 + x, 0, z, 0.22, 2.7, 0.22, SOW, { k: "wood" }); K.gable(s * 10.8 - 2.6, -2.9, s * 10.8 + 2.6, 2.9, 2.7, 1.6, "x", t, { k: "kawara", wc: "#3b2f25" }); }
 } });
 LmKit.def("sogensomon", { make(K){
   // 総門: 瓦の切妻の門、両わきの塀、前に蓮の堀と石橋
@@ -92,7 +92,7 @@ LmKit.def("shujitsuh", { make(K){
 /* ---- 岡山後楽館中学校・高等学校 ---- */
 LmKit.def("korakukan", { make(K){
   const N = K.near, W = WL10(K), P = L => L.map(p => W(p[0], p[1])), c = "#f3dfcf", fn = "#7a4c32", F = 4.02, H = F * 5;
-  const S = (L, o) => ({ c, k: "conc", fh: F, nf: 5, n: Math.max(1, Math.round(L / 1.75)), m: 0.3, ww: 1.35, wy: [0.95, 2.0], dep: 0.3, tint: "dark", fr: "dark", mu: 0, lit: 0.65, use: "office", skip: (i, j) => j === 0 && i % 4 === 3, ...(L > 9 ? { fin: { w: 0.16, d: 0.42, c: fn, y0: F, y1: H, far: 1, k: "wood" } } : {}), band: { y: -0.08, h: 0.17, d: 0.85, c: "#f4f3ef", from: 1, to: 6, full: 1, far: 1 }, ...(o || {}) });
+  const S = (L, o) => ({ c, k: "conc", fh: F, nf: 5, n: Math.max(1, Math.round(L / 2.1)), m: 0.3, ww: 1.6, wy: [0.95, 2.0], dep: 0.3, tint: "dark", fr: "dark", mu: 0, lit: 0.65, use: "office", skip: (i, j) => j === 0 && i % 4 === 3, ...(L > 9 ? { fin: { w: 0.16, d: 0.42, c: fn, y0: F, y1: H, far: 1, k: "wood" } } : {}), band: { y: -0.08, h: 0.17, d: 0.85, c: "#f4f3ef", from: 1, to: 6, full: 1, far: 1 }, ...(o || {}) });
   const side = (i, a, b) => { const L = S10L(a, b); return L < 3 ? { c, k: "conc" } : S(L); };
   // 南北 2 本の棟と、つなぐ棟。間は三角の庭
   K.prism(P([[279.4, -835], [349.6, -835], [349.6, -812], [279.4, -812]]), 0, H, { side, no: [], par: 0.5, pc: "#f4f3ef", top: "#babbb3", tk: "conc" }); K.prism(P([[278, -801], [349.6, -801], [349.6, -788.4], [278, -788.4]]), 0, H, { side, par: 0.5, pc: "#f4f3ef", top: "#babbb3", tk: "conc" }); for(const [a, b] of [[279.6, 290.6], [338, 349.4], [309, 317]]) K.prism(P([[a, -812.4], [b, -812.4], [b, -800.6], [a, -800.6]]), 0, H, { side: (i, p, q) => Math.abs(p[0] - q[0]) < 1 ? S(S10L(p, q)) : null, top: "#babbb3", tk: "conc" });
