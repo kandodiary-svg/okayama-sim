@@ -389,10 +389,12 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
     if(!P.ready){ if(P.async && !gl.getProgramParameter(P.pr, P.async.COMPLETION_STATUS_KHR)) return; if(!gl.getProgramParameter(P.pr, gl.LINK_STATUS)){ console.warn("texpack: shader", gl.getProgramInfoLog(P.pr)); st.on = false; return; } const U = (k) => gl.getUniformLocation(P.pr, k); P.U = { t: U("t"), lv: U("lv"), sz: U("sz"), at: U("at") }; P.ready = true; }
     /* v356: 1 コマが長い機械で多めに進めていたのをやめる。遅い機械ほど 1 コマがさらに長くなり、始まってから 2〜3 分、動きがずっと重くなっていた（本人のパソコンで 1 コマ平均 54ms・最長 324ms をここで使っていた）。
        決まった量だけにし、ここで使った時間の 12 倍は休む（全体の 8% まで）。全部終わるのは 2 分ほど後になるだけで、絵は同じ */
-    const now = performance.now(); if(now < rest) return; renderer.resetState(); let left = SLICE >> 1;
+    const now = performance.now(); if(now < rest) return; renderer.resetState();
+    /* v404: 遊んでいる間の 1 回分を、重い間は 4 分の 1 にする（始まって 1 分ほど、絵を塗る側の時間を 1 コマに約 10 ミリ秒ここで使っていた）。その分、塗る側が空いている読み込みの間に多く進める */
+    const boot = !window.__playReady; let left = boot ? SLICE : shMs > 28 ? SLICE >> 3 : SLICE >> 1;
     jobs = jobs.filter(j => { if(!alive(j)){ if(j.d) gl.deleteTexture(j.d); drop(j); return false; } const n = step(j, left); if(n < 0){ drop(j); return false; } left -= n; return true; });   // 途中で要らなくなった絵は、やめる
     while(jobs.length < 6 && left > 0 && q.length && st.on){ const j = q.shift(); if(!alive(j)) continue; begin(j); left -= step(j, left); jobs.push(j); }
-    st.left = q.length + jobs.length; renderer.resetState(); const t = performance.now(); rest = Math.max(now + 45, t + (t - now) * 12);
+    st.left = q.length + jobs.length; renderer.resetState(); const t = performance.now(); rest = boot ? t + 12 : Math.max(now + 45, t + (t - now) * 12);
   }
   return { tick, st, pack };
 })();
@@ -818,12 +820,12 @@ const ShCache = (() => {
   const vis = (g) => { for(let p = g; p; p = p.parent){ if(p.visible === false || p.okaOnly || p.okaFar) return false; if(p === scene) return true; } return false; };
   const ver = (o) => { const g = o.geometry; if(!g || !g.attributes) return 0; const p = g.attributes.position, d = g.drawRange; return (p ? p.version || 0 : 0) + (g.index ? g.index.version || 0 : 0) * 1e3 + (o.isInstancedMesh ? o.instanceMatrix.version * 1e6 + o.count * 7 + (o.okaShN === undefined ? 0 : o.okaShN * 13) + (o.okaBound ? o.okaBound.center.x * 0.37 + o.okaBound.center.z * 0.73 + o.okaBound.radius * 1.91 : 0) : 0) + d.start * 3 + (d.count === Infinity ? 0 : d.count * 5); };
   const shown = (m) => Array.isArray(m) ? m.reduce((k, q, i) => k + (q && q.visible ? 1 << (i & 15) : 0), 0) : m && m.visible ? 1 : 0;
-  const note = (o) => ({ o, p: o.parent, h: o.okaHide === true, c: o.castShadow, g: o.geometry, m: o.material, s: shown(o.material), v: ver(o), k: o.children.length });
-  const same = (q) => { const o = q.o; return o.visible && o.parent === q.p && (o.okaHide === true) === q.h && o.castShadow === q.c && o.geometry === q.g && o.material === q.m && o.children.length === q.k && ver(o) === q.v && shown(o.material) === q.s; };
+  const note = (o) => ({ o, z: o.visible, p: o.parent, h: o.okaHide === true, c: o.castShadow, g: o.geometry, m: o.material, s: shown(o.material), v: ver(o), k: o.children.length });
+  const same = (q) => { const o = q.o; return o.visible === q.z && o.parent === q.p && (o.okaHide === true) === q.h && o.castShadow === q.c && o.geometry === q.g && o.material === q.m && o.children.length === q.k && ver(o) === q.v && shown(o.material) === q.s; };
   /* 影を取っておいてよい物か。中身を全部見て、見張る物の一覧を out に足す。返り値: 影を落とす物の数（-1 = 使えない） */
   function look(o, out){ if(!o.visible) return -1; if(o.isLight || o.isSkinnedMesh || o.isSprite || o.isBone || o.okaMove || o.okaGB || o.okaOnly || o.userData && o.userData.dyn) return -1; let n = 0;
     if(o.isMesh || o.isLine || o.isPoints){ const d = o.customDepthMaterial; if(o.castShadow){ if(d && d.onBeforeCompile !== nop || o.isInstancedMesh && o.instanceMatrix.usage !== THREE.StaticDrawUsage) return -1; if(!(o.okaHide === true)) n++; } }
-    out.push(note(o)); for(const c of o.children){ if(!c.visible){ if(c.castShadow || c.children.length) return -1; continue; } const k = look(c, out); if(k < 0) return -1; n += k; } return n; }
+    out.push(note(o)); for(const c of o.children){ if(!c.visible){ out.push(note(c)); continue; } const k = look(c, out); if(k < 0) return -1; n += k; } return n; }
   function pick(){ let n = 0; const T0 = StatCull.turn, P = F.planes; for(const e of StatCull.list){ const g = e.g, L = g.children, S = e.S; if(L.length !== e.n || L[e.n - 1] !== e.last || !vis(g)) continue; if(!e.St || e.St.length < e.n) e.St = new Uint8Array(e.n + 64); let some = false;
       for(let i = 0, j = 0; i < e.n; i++, j += 4){ if(e.St[i] || e.K[i] || e.T[i] >= T0) continue; const r = -S[j + 3]; if(r !== -Infinity){ let out = false; for(let k = 0; k < 6; k++){ const p = P[k], q = p.normal; if(q.x * S[j] + q.y * S[j + 1] + q.z * S[j + 2] + p.constant < r){ out = true; break; } } if(out) continue; }
         const o = L[i]; if(o.isMesh && !o.castShadow && !o.children.length) continue; const h = HOT.get(o); if(h && h.t >= T0) continue; w.length = 0; if(look(o, w) < 1) continue; e.St[i] = 1; for(const q of w){ q.r = o; N.push(q); } items.push({ o, e, i }); some = true; n++; }
@@ -14051,8 +14053,11 @@ const Traffic = (()=>{
       if(rt) for(const k of ["higashi","seiki","higashi_r","seiki_r"]){ const T=rt[k] && rt[k].track; if(!T) continue;
         for(let i=0;i+1<T.length;i++){ const a=T[i], b=T[i+1], tl=Math.hypot(b[0]-a[0],b[2]-a[2])||1, n=Math.max(1,Math.ceil(tl)), ux=(b[0]-a[0])/tl, uz=(b[2]-a[2])/tl;
           for(let j=0;j<n;j++){ const f=j/n, x=a[0]+(b[0]-a[0])*f, z=a[2]+(b[2]-a[2])*f, kk=tk(x,z); let A=TG.get(kk); if(!A){ A=[]; TG.set(kk,A); } A.push(x, a[1]+(b[1]-a[1])*f, z, ux, uz); } } }
+      // v404: 線路のそばを通らない線は、0.5m おきに見ない（32m 升で、線路の点から 3m 以内に掛かる升だけに印を付け、線の囲みがどれにも掛からなければ飛ばす。結果は同じ）
+      const NB=new Set(), nk=(i,j)=>(i+4096)*8192+(j+4096); for(const A of TG.values()) for(let m=0;m<A.length;m+=5) for(const dx of [-3,3]) for(const dz of [-3,3]) NB.add(nk(Math.floor((A[m]+dx)/32),Math.floor((A[m+2]+dz)/32)));
+      const nearTrk=(P)=>{ const a=P.P, n=P.n; let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity; for(let i=0;i<n;i++){ const x=a[i*3], z=a[i*3+2]; if(x<x0) x0=x; if(x>x1) x1=x; if(z<z0) z0=z; if(z>z1) z1=z; } if(!(x1-x0<4000&&z1-z0<4000)) return true; for(let i=Math.floor(x0/32);i<=Math.floor(x1/32);i++) for(let j=Math.floor(z0/32);j<=Math.floor(z1/32);j++) if(NB.has(nk(i,j))) return true; return false; };
       let nTrk=0; const v=new THREE.Vector3(), v2=new THREE.Vector3();
-      if(TG.size) for(const g of segs){ if(g.lane) continue;
+      if(TG.size) for(const g of segs){ if(g.lane || !nearTrk(g.P)) continue;
         // v367: 線路を横切る（15°以上の向き）か、向かいの線路に入る所だけを数える。同じ向きに線路の横を走る所は、横切りではない
         for(let s=0; s<=g.P.len; s+=0.5){ pathPt(g.P,s,v); const ix=Math.floor(v.x/C), iz=Math.floor(v.z/C); let hit=false, tx=0, tz=0;
           for(let dx=-1;dx<=1 && !hit;dx++) for(let dz=-1;dz<=1 && !hit;dz++){ const A=TG.get((ix+dx)*73856093 ^ (iz+dz)*19349663); if(!A) continue;
