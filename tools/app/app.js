@@ -11257,10 +11257,14 @@ const EdgeWall = { on: !/[?&]noewall=1/.test(location.search), n: 0, MAXD: 8.0, 
       if(!this.nodeck && Soffit.on && (A[1] - ba > 2.0 || B[1] - bb > 2.0)){ let ne = 0; for(const t of [0.2, 0.4, 0.6, 0.8]){ if(Soffit.elev(A[0] + (B[0] - A[0]) * t, A[2] + (B[2] - A[2]) * t, A[1] + (B[1] - A[1]) * t)) ne++; }
         if(ne >= 2){ this.ndeck++; if(this.dbg) this.dL.push([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2, 1]); return [A, B, Math.max(ba, A[1] - Soffit.D), Math.max(bb, B[1] - Soffit.D)]; } }   // 高架下 v119n: 壁の足元が下の段の車線の上なら立てない（切り通しの道の上へはみ出した地上の路面の縁から、車線をふさぐ壁が立っていた）
       return [A, B, ba, bb]; };
-    const wall = (A, B, ba, bb, i) => { P.push(A[0], A[1] - 0.01, A[2], B[0], B[1] - 0.01, B[2], B[0], bb, B[2], A[0], A[1] - 0.01, A[2], B[0], bb, B[2], A[0], ba, A[2]);
-      // v409: 両側が同じ高さ（0.6m 以内）の車道の縁（路面の中の数cm〜十数cm の段）は、コンクリートでなく舗装の色にする（車線の中に薄茶色の線が見えていた）
-      const dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz) || 1, ox = -dz / L, oz = dx / L, on = d => this.onLane(mx + ox * d, mz + oz * d, my), mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2, my = (A[1] + B[1]) / 2, r = Car.G && c.mat === "asphalt" && on(0.5) && on(-0.5); if(r) this.nin = (this.nin || 0) + 1;
+    const quad = (A, B, ay, by, ba, bb, i, r) => { P.push(A[0], ay, A[2], B[0], by, B[2], B[0], bb, B[2], A[0], ay, A[2], B[0], bb, B[2], A[0], ba, A[2]);
       for(let k = 0; k < 6; k++){ const v = 0.9 + 0.1 * (((i + k) * 7919) % 11) / 10; if(r) C.push(0.34 * v, 0.35 * v, 0.365 * v); else C.push(0.66 * v, 0.65 * v, 0.62 * v); } };
+    // v409: 両側とも 2.2m 先まで同じ高さ（0.6m 以内）の車道の縁（路面の中の数cm〜十数cm の段）は、上の端の 0.35m だけ舗装の色にする（車線の中に薄茶色の線が見えていた）。
+    //   走行の升は 2m なので、0.5m 先だけを見ると、道の外側の擁壁まで縞に黒くなる
+    const wall = (A, B, ba, bb, i) => { const dx = B[0] - A[0], dz = B[2] - A[2], L = Math.hypot(dx, dz) || 1, ox = -dz / L, oz = dx / L, mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2, my = (A[1] + B[1]) / 2, on = d => this.onLane(mx + ox * d, mz + oz * d, my);
+      const a1 = A[1] - 0.01, b1 = B[1] - 0.01;
+      if(Car.G && c.mat === "asphalt" && on(0.5) && on(-0.5) && on(2.2) && on(-2.2)){ this.nin = (this.nin || 0) + 1; const a2 = Math.max(ba, a1 - 0.35), b2 = Math.max(bb, b1 - 0.35); quad(A, B, a1, b1, a2, b2, i, true); if(a2 > ba + 0.02 || b2 > bb + 0.02) quad(A, B, a2, b2, ba, bb, i, false); }
+      else quad(A, B, a1, b1, ba, bb, i, false); };
     const straight = this.nostr ? null : this.straighten(c, q, E, W, K, rmesh, filled, elig, wall);
     yield; let ny = 0; for(const [i, j, m, st] of E.values()){ if(++ny % 512 === 0) yield; if(m !== 1 || st || filled.has(i * 1048576 + j) || straight && straight.has(i * 1048576 + j)) continue;
       const r = elig(i, j); if(!r) continue; wall(r[0], r[1], r[2], r[3], i); }
