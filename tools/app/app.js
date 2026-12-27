@@ -10381,7 +10381,9 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
    ・新しく作る: 舗装の下敷き（欠けの穴埋め）、地覆（コンクリート、高さ 0.3m）、鋼製の高欄（1.1m）、桁の外面・下面・主桁、橋脚（川は小判形の壁、
      下を道が通る所は柱＋梁）、橋台。上下線が別の橋でつながっている側（rl / rr = 0）は欄干・外面を付けない。
    ・走行格子の高さ（Car.hAt）も橋の上は縦断の高さ（車線は bridge_kit.py で縦断へ置き直してある） */
-const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi: /[?&]nouhi=1/.test(location.search),
+const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
+  // 特徴的な橋: 欄干（1）と橋脚（2）は lmspec12.js の形で描く。4 = 相生橋の茶色の欄干
+  LMK: { 407446903: 3, 480838439: 3, 480838443: 1, 480838444: 1, 134099858: 1, 480838432: 1, 83697074: 4 }, nouhi: /[?&]nouhi=1/.test(location.search),
   // v121: 床版の中（縁 +0.1m）の路面・白線・穴埋めは、合流の所（tol 0.8m）でも縦断から 1.5m 以内なら床版の高さへ置く。首部大橋（-1932,-1816）の
   //       分かれ目で、車線（走行格子）の高さのまま 1m 上に残った路面の切れ端の周りに縁の壁が立ち、車道の真ん中に板が並んでいた（?nobktol=1 で前のまま）
   TMIN: /[?&]nobktol=1/.test(location.search) ? 0 : 1.5, noopen3: /[?&]noopen3=1/.test(location.search),
@@ -10405,7 +10407,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
       for(let i = 0; i < n; i++){ const a = Math.max(0, i - 1), c = Math.min(n - 1, i + 1); let tx = X[c] - X[a], tz = Z[c] - Z[a]; const l = Math.hypot(tx, tz) || 1; TX[i] = tx / l; TZ[i] = tz / l; }
       const WL = b.wl.map(v => v / 100), WR = b.wr.map(v => v / 100), G = (b.g || []).map(v => v / 100);
       const SL = (b.sl || []).map(v => v / 100), SR = (b.sr || []).map(v => v / 100);   // v113: 歩道の内側の縁（中心線から。0 = 歩道なし。bridge_sidewalk.py）
-      const o = { n, X, Y, Z, S, TX, TZ, WL, WR, G, SL, SR, sw: SL.some(v => v > 0) || SR.some(v => v > 0), rl: b.rl, rr: b.rr, OL: b.ol || null, OR: b.or || null, U: b.u || null, d: b.d || 1.4, tol: b.tol || 2.5, na: b.na || 0, fill: b.fill || 0, kind: b.kind, pier: b.pier || [], name: b.n, k: this.B.length, LL: b.ll ? b.ll.map(v => v / 100) : null, LRo: b.lr ? b.lr.map(v => v / 100) : null };
+      const o = { n, X, Y, Z, S, TX, TZ, WL, WR, G, SL, SR, sw: SL.some(v => v > 0) || SR.some(v => v > 0), rl: b.rl, rr: b.rr, OL: b.ol || null, OR: b.or || null, U: b.u || null, d: b.d || 1.4, tol: b.tol || 2.5, na: b.na || 0, fill: b.fill || 0, kind: b.kind, pier: b.pier || [], name: b.n, id: (b.ids || [])[0], lmk: this.LMK[(b.ids || [])[0]] || 0, k: this.B.length, LL: b.ll ? b.ll.map(v => v / 100) : null, LRo: b.lr ? b.lr.map(v => v / 100) : null };
       let wm = 0; for(let i = 0; i < n; i++) wm = Math.max(wm, WL[i], WR[i]); o.wm = wm;
       this.B.push(o);
       const r = wm + 2.5, C = this.C;
@@ -10831,8 +10833,8 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
             // 高欄（地覆の上、外から 0.2m 内側。高さ 0.8m の柵＝上面 1.1m）
             const f0 = t(off(P0, i, side, -0.15, 0), CURB), f1 = t(off(P1, i + 1, side, -0.15, 0), CURB);
             const s0 = b.S[i] / 2, s1 = b.S[i + 1] / 2;
-            RP.push(...f0, ...f1, ...t(f1, 0.8), ...f0, ...t(f1, 0.8), ...t(f0, 0.8)); RU.push(s0, 1, s1, 1, s1, 0, s0, 1, s1, 0, s0, 0);
-            for(let k = 0; k < 6; k++) RC.push(...steel);
+            if(!(b.lmk & 1)){ RP.push(...f0, ...f1, ...t(f1, 0.8), ...f0, ...t(f1, 0.8), ...t(f0, 0.8)); RU.push(s0, 1, s1, 1, s1, 0, s0, 1, s1, 0, s0, 0);
+            for(let k = 0; k < 6; k++) RC.push(...(b.lmk & 4 ? [0.40, 0.32, 0.29] : steel)); }
           } else {
             // v121: 欄干の無い側の外面は縦断の 0.3m 下から（となりと 0.1m ずれた所で、車道を横切る黒い筋に見えた。首部大橋）
             const ht = this.noopen3 ? 0.05 : 0.3;
@@ -10848,7 +10850,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
         const g = b.G[i]; if(g === g && b.Y[i] - D - g > 1.0 && !(b.na & (s < 0 ? 1 : 2))){ const cx = (l[0] + r[0]) / 2 - b.TX[i] * s * 0.6   /* v159: na = 橋台を作らない端（1: 始まり、2: 終わり。床版を途中で分けた継ぎ目 bk_split_ramp.py） */, cz = (l[2] + r[2]) / 2 - b.TZ[i] * s * 0.6, hw = (b.WL[i] + b.WR[i]) / 2 + 0.1;
           box(cx + b.TX[i] * 0, cz, -b.TZ[i], b.TX[i], hw, 0.6, g - 1.0, b.Y[i] - D + 0.55, pierC, false); } }
       // 橋脚
-      for(const i of b.pier){ if(i < 1 || i >= n - 1) continue; const g = b.G[i]; if(!(g === g)) continue;
+      if(!(b.lmk & 2)) for(const i of b.pier){ if(i < 1 || i >= n - 1) continue; const g = b.G[i]; if(!(g === g)) continue;
         const l = Lp(i), r = Rp(i), cx = (l[0] + r[0]) / 2, cz = (l[2] + r[2]) / 2, W = b.WL[i] + b.WR[i], top = b.Y[i] - D, ux = -b.TZ[i], uz = b.TX[i];
         // 梁（橋脚の上、床版の幅の 9 割）
         box(cx, cz, ux, uz, W * 0.46, 0.9, top - 1.1, top + 0.02, pierC, false);
@@ -12342,7 +12344,7 @@ function* chunkGen(c, chunks, bufs, atlas, ortho, cutIx){
     yield; if(c.layer==="road") AvenueFix.collapse(c, q);
     if(c.layer==="bldg"){ if(NEED.mw) MW.tollCutChunk(c,q); ModelKit.cutChunk(c, q); }   // v337: 建て替えの指定（data/models の clear）がある棟を先に消す
     if(c.layer==="bldg" && LmKit.apply(c, q)) return;   // 特徴的な建物の箱は消して、LmKit の形に
-    if(c.layer==="frn") LmKit.apply(c, q);   // その棟に付いていた古い突き出し看板
+    if(c.layer==="frn" || c.layer==="arcade") LmKit.apply(c, q);   // その棟に付いていた古い突き出し看板
     if(c.layer==="bldg" && ShrineKit.apply(c, q)) return;   // 神社・お寺の箱は消して、社殿の形（ShrineKit）に
     if(c.mat==="facade_temple" && ShrineKit.ok) c = Object.assign({}, c, { mat: "facade_office" });   // 残る箱は今ふうの会館など。白壁に茶色の板の絵はやめて、窓のある外壁に
     if(c.layer==="bldg"){ Plaza.trimRoof(c, q); Chika.trim(c, q); RailCut.apply(c, q); PlatCut.apply(c, q); StaPlatCut.apply(c, q); }   // v90・v100・v243
