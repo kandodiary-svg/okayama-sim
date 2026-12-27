@@ -1690,7 +1690,7 @@ body.life-drive #life-hud{top:62px;left:14px;right:auto}
      岡山城（天守）: 大人 400 円、9:00〜17:30（入場は 17:00 まで）。
      イオンモール岡山: 専門店 10:00〜21:00、レストラン 11:00〜22:00（ウォーカープラス、2026 年 4 月時点）。食事・服の値段は目安。 */
   const SPOT_DEF = [
-    { id:"korakuen", poi:"後楽園", name:"岡山後楽園", r:120, fee:500, kind:"garden",
+    { id:"korakuen", poi:"後楽園", name:"岡山後楽園", r:230, fee:500, kind:"garden",
       hours:(md) => md >= 320 && md <= 930 ? [7.5, 18] : [8, 17], last:0.25,
       say:"日本三名園の一つ。沢の池のまわりを歩き、唯心山に登ると庭全体が見渡せます。" },
     { id:"castle", poi:"岡山城", name:"岡山城（天守）", r:60, fee:400, kind:"castle",
