@@ -1,0 +1,30 @@
+"""車が通る線が橋の縁（地覆・欄干）の上を通る所は、そこの縁を作らない（bridges.json の ol / or）: python3 bridgeopen.py DATA [fix]"""
+import sys,json,collections,numpy as np; A=sys.argv; sys.path[:0]=["/home/claude/tl"]; import ln
+D=A[1]; J=json.load(open(D+"/bridges.json")); T=ln.load(D); g=collections.defaultdict(list)
+for q in T["lanes"]+T["conns"]:
+    if q.get("na"): continue
+    p=q["p"]; s=np.r_[0,np.cumsum(np.hypot(*np.diff(p[:,[0,2]],axis=0).T))]; t=np.arange(0,max(s[-1],.6),.5); a=np.stack([np.interp(t,s,p[:,k]) for k in range(3)],1)
+    for r in a: g[(int(r[0]//2),int(r[2]//2))].append(r)
+n=0; ex=[]
+for k,b in enumerate(J["b"]):
+    p=np.array(b["p"],float).reshape(-1,3); t=np.gradient(p[:,[0,2]],axis=0); t/=np.hypot(*t.T)[:,None]+1e-9; c0=n
+    for key,w,sg,r in(("ol",b["wl"],-1,"rl"),("or",b["wr"],1,"rr")):
+        if not b[r]: continue
+        o=list(b.get(key) or [0]*len(p)); hit=[]
+        for i in range(len(p)):
+            if o[i]: continue
+            m=False
+            for f in(-1,0,1):
+                e=(w[i]/100-.17)*sg; x=p[i,0]+t[i,1]*e+t[i,0]*f; z=p[i,2]-t[i,0]*e+t[i,1]*f
+                for da in(-1,0,1):
+                    for db in(-1,0,1):
+                        for q in g.get((int(x//2)+da,int(z//2)+db),()):
+                            if np.hypot(q[0]-x,q[2]-z)<.55 and abs(q[1]-p[i,1])<.9: m=True
+            if m: hit.append(i)
+        for i in hit:
+            for u in(-1,0,1):
+                if 0<=i+u<len(o): o[i+u]=1
+            n+=1
+        if hit: b[key]=o; ex.append((k,b["n"],key,len(hit)*2,p[hit[0]].round().tolist()))
+print("縁の上を車線が通る点",n,ex[:40])
+if len(A)>2: json.dump(J,open(D+"/bridges.json","w"),ensure_ascii=False,separators=(",",":"))
