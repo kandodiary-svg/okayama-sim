@@ -96,6 +96,7 @@ const CLOCK = (K, x, y, z, a, r, c) => { DISC(K, x, y, z, a, r, c || "#f2f1ec", 
 // TR7 木: 遠く用は、葉のかたまり 1 つだけの軽い形
 const TR7 = (K, x, z, h, r, o) => K.tree(x, z, h, r, K.near ? o : { ...(o || {}), one: 1 });
 const SHED7 = (K, x0, z0, x1, z1, c) => { const w = x1 - x0, d = z1 - z0, n = Math.max(2, Math.round(Math.max(w, d) / 4)), g = K.gy((x0 + x1) / 2, (z0 + z1) / 2); K.box((x0 + x1) / 2, g + 2.25, (z0 + z1) / 2, w, 0.14, d, c || "#8f9694", { k: "rib", s: "" }); if(K.near) for(let i = 0; i <= n; i++) for(const s of [0.14, 0.86]){ const x = w > d ? x0 + 0.3 + i * (w - 0.6) / n : x0 + w * s, z = w > d ? z0 + d * s : z0 + 0.3 + i * (d - 0.6) / n; K.box(x, g, z, 0.09, 2.25, 0.09, "#a9aeac", { k: "metal" }); } };
+LmKit.jp = Object.assign(LmKit.jp || {}, { S7L, SW, T7, DISC, CLOCK, SHED7 });   // ほかの回の建物でも使う部品
 /* 岡山県立岡山朝日高校（古京町）: 六高から続く石の門柱と白い木の扉、大きなクスノキ、4 階の本館、水色の四角錐の屋根の講堂。体育館の壁の窓と、北の棟の裏は (推定) */
 LmKit.def("asahi", { make(K){
   const N = K.near, c = "#e2dbcb", g = "#8f9396", W = SW(c, 4, 3.75, 7.4, {});

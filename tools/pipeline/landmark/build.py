@@ -121,3 +121,9 @@ for (f, p, n), t in kill.items():
     if len(t) >= n: K[f'{f}:{p}'] = 1; continue
     t = sorted(t); K[f'{f}:{p}'] = [t[0]] + [b - a for a, b in zip(t, t[1:])]
 json.dump(dict(b=out, kill=K, off=[v for q in sorted(off) for v in q]), open(R + 'lm.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('棟', len(out), '三角形', sum(len(t) for t in kill.values()), os.path.getsize(R + 'lm.json'), 'B')
+# sk: 作り直した寺や神社の敷地では、神社・寺の一般の形（data/shrine.json の b）を外す（二重に建つのを防ぐ）
+SKP = [grow(p, 1.0) for s in S if s.get('sk') for p in s['kill'] if len(p)]
+if SKP:
+    sp = os.path.join(R, 'shrine.json'); J = json.load(open(sp, encoding='utf8')); n0 = len(J['b'])
+    J['b'] = [b for b in J['b'] if not any(inpoly(p, np.array([b[1]]), np.array([b[2]]))[0] for p in SKP)]
+    if len(J['b']) != n0: json.dump(J, open(sp, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':')); print('神社・寺の一般の形を外した', n0 - len(J['b']))

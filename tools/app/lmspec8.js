@@ -2,6 +2,7 @@
    形は lmkit.js の部品だけで作り、写真や地図の絵は使わない。看板はふつうの文字。見えなかった面は (推定) と書く。 */
 if(typeof LmKit !== "undefined"){
 const TR8 = (K, x, z, h, r, o) => K.tree(x, z, h, r, { ...(K.near ? { cl: 4 } : { one: 1 }), ...(o || {}) });
+LmKit.jp = Object.assign(LmKit.jp || {}, { TR8 });   // ほかの回の建物でも使う部品
 /* 岡山第一生命ビル（下石井、14 階、軒 50m、最高 59m、1984 年）: 白い板のビル。東と西は横に長い窓の帯、南と北の妻は白い壁の真ん中に、へこんだ暗い縦の帯。1 階の入口と北の妻は (推定) */
 LmKit.def("dai1", { make(K){
   const N = K.near, wh = "#e6e5df", x0 = -13.3, x1 = 14.4, z0 = -19.6, z1 = 19.8, y0 = 5, H = 50, nf = 13, F = (H - 1 - y0) / nf, pl = { c: wh, k: "panel", pw: 3.4, ph: F }; K.prism(K.rect(x0, z0, x1, z1), 0, 2, { side: null, top: null });

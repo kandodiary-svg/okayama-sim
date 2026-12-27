@@ -182,7 +182,7 @@ LmKit.def("tenshu", { make(K){
   // 前の庭: 丸い刈り込みと松
   for(const [x, z, R] of [[-10.4, 11.4, 1.5], [3.2, 11.6, 1.7], [7.4, 11.8, 1.9]]) K.lathe(x, z, [[R, 0], [R * 0.96, R * 0.5], [R * 0.62, R * 1.05], [0, R * 1.2]], "#4c6a34", { k: "leaf", n: N ? 12 : 6 }); K.tree(-11.6, 10.6, 5.2, 1.9, { one: 1, c: [0.18, 0.31, 0.14], tc: "#5a4638" });
 } });
-LmKit.jp = { iri, shoji, hafu, kara, mado };   // 和風の部品（次の回の建物でも使う）
+LmKit.jp = Object.assign(LmKit.jp || {}, { iri, shoji, hafu, kara, mado });   // 和風の部品（次の回の建物でも使う）
 /* 岡山城の月見櫓（1620 年代、重要文化財）。中心 (1415, 20)、中の段 y 10.5。公表 1 階 9.79×7.94m、2 階 5.03m 四方、棟高 13.76m */
 LmKit.def("tsukimi", { make(K){
   const N = K.near, tl = (x0, z0, x1, z1, y, h, ax, o) => iri(K, x0, z0, x1, z1, y, h, ax, KG2, "kawara", { t: 0.4, f: 0.42, ...siro, cw: 0.34, ch: 0.4, ...(o || {}) }), W = { c: "#e6e4dc", k: "plain" };
