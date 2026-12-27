@@ -20,7 +20,7 @@ class NumBuf {
      使い回すのは読み込みの間だけ。arr() で渡した並びは、その後に push か free をした時点で中身が変わりうるので、写してから手放す */
   grow(m){ let n = 64; while(n < m || n < this.a.length * 2) n *= 2; const b = NumBuf.take(n), o = this.a; b.set(o); this.a = b; NumBuf.give(o); }
   static take(n){ const L = n >= 8192 && NumBuf.pool.get(n); return L && L.length ? L.pop() : new Float64Array(n); }
-  static give(a){ if(a.length < 8192 || a.byteLength !== a.buffer.byteLength) return; const on = typeof window !== "undefined" && window.__playReady; if(on && a.length > 524288) return;   // v405: 始まった後も使い回す（1 本 4MB まで、同じ長さは 2 本まで）
+  static give(a){ if(a.length < 8192 || a.length & (a.length - 1) || a.byteLength !== a.buffer.byteLength) return; const on = typeof window !== "undefined" && window.__playReady; if(on && a.length > 524288) return;   // v405: 始まった後も使い回す（1 本 4MB まで、同じ長さは 2 本まで）
     const L = NumBuf.pool.get(a.length); if(!L) NumBuf.pool.set(a.length, [a]); else if(L.length < (on ? 2 : 4)) L.push(a); }
   push(){ const n = arguments.length, k = this.length; if(k + n > this.a.length) this.grow(k + n); const a = this.a; for(let i = 0; i < n; i++) a[k + i] = arguments[i]; return this.length = k + n; }
   p2(x, y){ const k = this.length; if(k + 2 > this.a.length) this.grow(k + 2); const a = this.a; a[k] = x; a[k + 1] = y; this.length = k + 2; }
@@ -12525,7 +12525,7 @@ const TownKit = (() => {
     if(o.trunk) it.w = WCol.add(x, z, 1, 0, 0.25, 0.25, y, y + 3, "tk"); else if(o.hit || (!o.wall && g.h * s > 0.6 && g.r * s > 0.25 && !o.soft)) it.w = (s < 0.5 ? [[g.cx, g.cz, g.e[0] / 2, g.e[2] / 2]] : colOf(g)).map(b => WCol.add(x + (b[0] * it.c + b[1] * it.s) * s, z + (b[1] * it.c - b[0] * it.s) * s, it.c, -it.s, b[2] * s, b[3] * s, y, y + g.h * s, "tk"));
     return it; }
   const wdel = b => { if(!b) return; if(Array.isArray(b)){ b.forEach(wdel); return; } const R = Math.hypot(b.hl, b.hw) + 0.5, C = 2; for(let i = Math.floor((b.cx - R) / C); i <= Math.floor((b.cx + R) / C); i++) for(let j = Math.floor((b.cz - R) / C); j <= Math.floor((b.cz + R) / C); j++){ const k = i * 100003 + j, L = WCol.grid.get(k), q = L ? L.indexOf(b) : -1; if(q >= 0){ L.splice(q, 1); if(!L.length) WCol.grid.delete(k); } } };
-  const del = it => { it.C.items.delete(it); it.C.gen++; if(it.o) occDel(it.o); wdel(it.w); };
+  const del = it => { it.C.items.delete(it); it.C.gen++; it.C.rm = true; if(it.o) occDel(it.o); wdel(it.w); };
   function drop(bag){ const L = bags.get(bag); if(!L) return; for(const it of L) del(it); bags.delete(bag); for(let i = lamps.length - 1; i >= 0; i--) if(lamps[i][2] === bag) lamps.splice(i, 1); }
   /* ---- 場所の判定 ---- */
   const plat = (x, z) => { for(let q = 0; q < 8; q++) if(nearTramTrack(x + Math.cos(q * 0.7854) * 2.6, z + Math.sin(q * 0.7854) * 2.6)) return true; return false; };   // 電停のホームの上（線路のすぐ脇）
@@ -12832,7 +12832,7 @@ const TownKit = (() => {
     for(const [k, C] of grid){ const dx = Math.max(C.i * CELL - cam.x, 0, cam.x - (C.i + 1) * CELL), dz = Math.max(C.j * CELL - cam.z, 0, cam.z - (C.j + 1) * CELL), dy = Math.max(0, cam.y - C.y - 12), d = Math.hypot(dx, dz, dy); const RR = C.big && !LITE ? Math.max(C.big, R) : R; if(d > RR + 60){ if(!C.items.size && d > 400){ C.m.forEach(free); grid.delete(k); } else for(let l = 0; l < 3; l++) if(C.m[l]){ free(C.m[l]); C.m[l] = null; C.g[l] = -1; } continue; }
       const l = d < NEAR ? 0 : d < MID ? 1 : 2; if(d > RR){ for(const m of C.m) if(m) m.visible = false; continue; } if(C.sg !== C.gen){ C.sg = C.gen; C.gt = t0; if(!C.gd) C.gd = t0; }
       /* v405: 物が 1 つ置かれるたびに、その升の形を全部作り直していた。もう形がある升は、置く仕事が 1.2 秒落ち着いてから（続いていても 4 秒で）1 回だけ作り直す */
-      if(C.g[l] !== C.gen && !(C.m[l] && window.__playReady && t0 - C.gt < 1200 && t0 - C.gd < 4000)) todo.push([d + (C.m[l] ? 30 : 0), C, l]); else if(C.g[l] === C.gen) C.gd = 0;
+      if(C.g[l] !== C.gen && !(C.m[l] && !C.rm && window.__playReady && t0 - C.gt < 1200 && t0 - C.gd < 4000)) todo.push([d + (C.m[l] ? 30 : 0), C, l]); else if(C.g[l] === C.gen){ C.gd = 0; C.rm = false; }
       let sh = C.m[l] ? l : C.m[1] ? 1 : C.m[2] ? 2 : 0; for(let q = 0; q < 3; q++) if(C.m[q]) C.m[q].visible = q === sh; if(C.m[sh]) tris += C.m[sh].userData.tris; items += C.items.size; }
     todo.sort((a, b) => a[0] - b[0]); const lim = LITE ? 4 : 6; let ti = 0; while(performance.now() - t0 < lim){   // 1 升を組み立てる途中でも、時間が来たら次のコマへ
       if(!job){ if(ti >= todo.length) break; const [, C, l] = todo[ti++]; if(C.g[l] === C.gen) continue; job = { C, l, gen: C.gen, it: build(C, l) }; }
@@ -15563,7 +15563,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
     gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
     /* v405: 結果は「読み取り用」の置き場で受け取る。Chrome は、この種類の置き場だけ、出来上がった値を手元へ先に写しておく（j.sy の合図の後は待たずに読める）。
        今までの置き場（描く側用）では、合図の後でも GPU の仕事の列が全部終わるまで待ち、1 回で最長 0.5 秒、画面が止まっていた（始まって数分の間、看板などの絵 1 枚ごとに 1 回） */
-    j.rb = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, j.rb); gl.bufferData(gl.PIXEL_PACK_BUFFER, j.g * 16, gl.STREAM_READ); gl.readPixels(0, 0, gx, gy, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); j.wait = -3; j.w2 = 0; j.sy = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    j.rb = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, j.rb); gl.bufferData(gl.PIXEL_PACK_BUFFER, j.g * 16, gl.STREAM_READ); gl.readPixels(0, 0, gx, gy, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); j.wait = -3; j.w2 = 0; j.t3 = performance.now(); j.sy = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
   function judge(j){
     const a = new Uint32Array(j.g * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, j.rb); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, a); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
@@ -15573,7 +15573,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
   /* 1 枚を 1 コマ分進める。left = このコマで、まだ描いてよい塊の数。返り値は、描いた塊の数（終わった時は -1） */
   function step(j, left){
     if(j.wait === -2){ compare(j); return 0; }
-    if(j.wait === -3){ if(++j.w2 > 4 && (!j.sy || j.w2 > 3000 || gl.getSyncParameter(j.sy, gl.SYNC_STATUS) === gl.SIGNALED)){ if(j.sy) gl.deleteSync(j.sy); j.sy = null; judge(j); return -1; } return 0; }   // v358: GPU が終える前に受け取りに行くと、画面が止まって待つ
+    if(j.wait === -3){ if(performance.now() - j.t3 > 30000){ gl.deleteTexture(j.d); j.t.okaNoPack = true; st.skip++; return -1; }   /* 合図が来ない機械では、元の絵のまま使う */ if(++j.w2 > 4 && (!j.sy || gl.getSyncParameter(j.sy, gl.SYNC_STATUS) === gl.SIGNALED)){ if(j.sy) gl.deleteSync(j.sy); j.sy = null; judge(j); return -1; } return 0; }   // v358: GPU が終える前に受け取りに行くと、画面が止まって待つ
     if(j.wait >= 0) return ++j.wait > 4 && finish(j) !== false ? -1 : 0;
     if(left <= 0) return 0; const y0 = j.row;
     gl.bindFramebuffer(gl.FRAMEBUFFER, P.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, j.rt, 0); gl.useProgram(P.pr); gl.uniform1i(P.U.t, 0); gl.bindVertexArray(P.vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, j.src);

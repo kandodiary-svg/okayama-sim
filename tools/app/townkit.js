@@ -114,7 +114,7 @@ const TownKit = (() => {
     if(o.trunk) it.w = WCol.add(x, z, 1, 0, 0.25, 0.25, y, y + 3, "tk"); else if(o.hit || (!o.wall && g.h * s > 0.6 && g.r * s > 0.25 && !o.soft)) it.w = (s < 0.5 ? [[g.cx, g.cz, g.e[0] / 2, g.e[2] / 2]] : colOf(g)).map(b => WCol.add(x + (b[0] * it.c + b[1] * it.s) * s, z + (b[1] * it.c - b[0] * it.s) * s, it.c, -it.s, b[2] * s, b[3] * s, y, y + g.h * s, "tk"));
     return it; }
   const wdel = b => { if(!b) return; if(Array.isArray(b)){ b.forEach(wdel); return; } const R = Math.hypot(b.hl, b.hw) + 0.5, C = 2; for(let i = Math.floor((b.cx - R) / C); i <= Math.floor((b.cx + R) / C); i++) for(let j = Math.floor((b.cz - R) / C); j <= Math.floor((b.cz + R) / C); j++){ const k = i * 100003 + j, L = WCol.grid.get(k), q = L ? L.indexOf(b) : -1; if(q >= 0){ L.splice(q, 1); if(!L.length) WCol.grid.delete(k); } } };
-  const del = it => { it.C.items.delete(it); it.C.gen++; if(it.o) occDel(it.o); wdel(it.w); };
+  const del = it => { it.C.items.delete(it); it.C.gen++; it.C.rm = true; if(it.o) occDel(it.o); wdel(it.w); };
   function drop(bag){ const L = bags.get(bag); if(!L) return; for(const it of L) del(it); bags.delete(bag); for(let i = lamps.length - 1; i >= 0; i--) if(lamps[i][2] === bag) lamps.splice(i, 1); }
   /* ---- 場所の判定 ---- */
   const plat = (x, z) => { for(let q = 0; q < 8; q++) if(nearTramTrack(x + Math.cos(q * 0.7854) * 2.6, z + Math.sin(q * 0.7854) * 2.6)) return true; return false; };   // 電停のホームの上（線路のすぐ脇）
@@ -421,7 +421,7 @@ const TownKit = (() => {
     for(const [k, C] of grid){ const dx = Math.max(C.i * CELL - cam.x, 0, cam.x - (C.i + 1) * CELL), dz = Math.max(C.j * CELL - cam.z, 0, cam.z - (C.j + 1) * CELL), dy = Math.max(0, cam.y - C.y - 12), d = Math.hypot(dx, dz, dy); const RR = C.big && !LITE ? Math.max(C.big, R) : R; if(d > RR + 60){ if(!C.items.size && d > 400){ C.m.forEach(free); grid.delete(k); } else for(let l = 0; l < 3; l++) if(C.m[l]){ free(C.m[l]); C.m[l] = null; C.g[l] = -1; } continue; }
       const l = d < NEAR ? 0 : d < MID ? 1 : 2; if(d > RR){ for(const m of C.m) if(m) m.visible = false; continue; } if(C.sg !== C.gen){ C.sg = C.gen; C.gt = t0; if(!C.gd) C.gd = t0; }
       /* v405: 物が 1 つ置かれるたびに、その升の形を全部作り直していた。もう形がある升は、置く仕事が 1.2 秒落ち着いてから（続いていても 4 秒で）1 回だけ作り直す */
-      if(C.g[l] !== C.gen && !(C.m[l] && window.__playReady && t0 - C.gt < 1200 && t0 - C.gd < 4000)) todo.push([d + (C.m[l] ? 30 : 0), C, l]); else if(C.g[l] === C.gen) C.gd = 0;
+      if(C.g[l] !== C.gen && !(C.m[l] && !C.rm && window.__playReady && t0 - C.gt < 1200 && t0 - C.gd < 4000)) todo.push([d + (C.m[l] ? 30 : 0), C, l]); else if(C.g[l] === C.gen){ C.gd = 0; C.rm = false; }
       let sh = C.m[l] ? l : C.m[1] ? 1 : C.m[2] ? 2 : 0; for(let q = 0; q < 3; q++) if(C.m[q]) C.m[q].visible = q === sh; if(C.m[sh]) tris += C.m[sh].userData.tris; items += C.items.size; }
     todo.sort((a, b) => a[0] - b[0]); const lim = LITE ? 4 : 6; let ti = 0; while(performance.now() - t0 < lim){   // 1 升を組み立てる途中でも、時間が来たら次のコマへ
       if(!job){ if(ti >= todo.length) break; const [, C, l] = todo[ti++]; if(C.g[l] === C.gen) continue; job = { C, l, gen: C.gen, it: build(C, l) }; }

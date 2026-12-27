@@ -366,7 +366,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
     gl.pixelStorei(gl.PACK_ALIGNMENT, 4);
     /* v405: 結果は「読み取り用」の置き場で受け取る。Chrome は、この種類の置き場だけ、出来上がった値を手元へ先に写しておく（j.sy の合図の後は待たずに読める）。
        今までの置き場（描く側用）では、合図の後でも GPU の仕事の列が全部終わるまで待ち、1 回で最長 0.5 秒、画面が止まっていた（始まって数分の間、看板などの絵 1 枚ごとに 1 回） */
-    j.rb = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, j.rb); gl.bufferData(gl.PIXEL_PACK_BUFFER, j.g * 16, gl.STREAM_READ); gl.readPixels(0, 0, gx, gy, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); j.wait = -3; j.w2 = 0; j.sy = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    j.rb = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, j.rb); gl.bufferData(gl.PIXEL_PACK_BUFFER, j.g * 16, gl.STREAM_READ); gl.readPixels(0, 0, gx, gy, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); j.wait = -3; j.w2 = 0; j.t3 = performance.now(); j.sy = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
   function judge(j){
     const a = new Uint32Array(j.g * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, j.rb); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, a); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
@@ -376,7 +376,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
   /* 1 枚を 1 コマ分進める。left = このコマで、まだ描いてよい塊の数。返り値は、描いた塊の数（終わった時は -1） */
   function step(j, left){
     if(j.wait === -2){ compare(j); return 0; }
-    if(j.wait === -3){ if(++j.w2 > 4 && (!j.sy || j.w2 > 3000 || gl.getSyncParameter(j.sy, gl.SYNC_STATUS) === gl.SIGNALED)){ if(j.sy) gl.deleteSync(j.sy); j.sy = null; judge(j); return -1; } return 0; }   // v358: GPU が終える前に受け取りに行くと、画面が止まって待つ
+    if(j.wait === -3){ if(performance.now() - j.t3 > 30000){ gl.deleteTexture(j.d); j.t.okaNoPack = true; st.skip++; return -1; }   /* 合図が来ない機械では、元の絵のまま使う */ if(++j.w2 > 4 && (!j.sy || gl.getSyncParameter(j.sy, gl.SYNC_STATUS) === gl.SIGNALED)){ if(j.sy) gl.deleteSync(j.sy); j.sy = null; judge(j); return -1; } return 0; }   // v358: GPU が終える前に受け取りに行くと、画面が止まって待つ
     if(j.wait >= 0) return ++j.wait > 4 && finish(j) !== false ? -1 : 0;
     if(left <= 0) return 0; const y0 = j.row;
     gl.bindFramebuffer(gl.FRAMEBUFFER, P.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, j.rt, 0); gl.useProgram(P.pr); gl.uniform1i(P.U.t, 0); gl.bindVertexArray(P.vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, j.src);

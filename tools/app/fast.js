@@ -20,7 +20,7 @@ class NumBuf {
      使い回すのは読み込みの間だけ。arr() で渡した並びは、その後に push か free をした時点で中身が変わりうるので、写してから手放す */
   grow(m){ let n = 64; while(n < m || n < this.a.length * 2) n *= 2; const b = NumBuf.take(n), o = this.a; b.set(o); this.a = b; NumBuf.give(o); }
   static take(n){ const L = n >= 8192 && NumBuf.pool.get(n); return L && L.length ? L.pop() : new Float64Array(n); }
-  static give(a){ if(a.length < 8192 || a.byteLength !== a.buffer.byteLength) return; const on = typeof window !== "undefined" && window.__playReady; if(on && a.length > 524288) return;   // v405: 始まった後も使い回す（1 本 4MB まで、同じ長さは 2 本まで）
+  static give(a){ if(a.length < 8192 || a.length & (a.length - 1) || a.byteLength !== a.buffer.byteLength) return; const on = typeof window !== "undefined" && window.__playReady; if(on && a.length > 524288) return;   // v405: 始まった後も使い回す（1 本 4MB まで、同じ長さは 2 本まで）
     const L = NumBuf.pool.get(a.length); if(!L) NumBuf.pool.set(a.length, [a]); else if(L.length < (on ? 2 : 4)) L.push(a); }
   push(){ const n = arguments.length, k = this.length; if(k + n > this.a.length) this.grow(k + n); const a = this.a; for(let i = 0; i < n; i++) a[k + i] = arguments[i]; return this.length = k + n; }
   p2(x, y){ const k = this.length; if(k + 2 > this.a.length) this.grow(k + 2); const a = this.a; a[k] = x; a[k + 1] = y; this.length = k + 2; }
