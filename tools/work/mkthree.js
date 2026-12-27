@@ -124,10 +124,15 @@ const PATCHES = [
   ["shadow frustum", "this._frustum=new ai,", "this._frustum=new ai,this._frustum.okaSh=!0,"],
   ["range test", "return this.intersectsSphere(e)&&!(void 0!==n&&n.on&&n.test(t,e))}", "return this.intersectsSphere(e)&&!(void 0!==n&&n.on&&n.test(t,e))&&(void 0===t.okaR||t.okaR.cull(this,t,n))}"],
   ["range pass", "this.renderBufferDirect=function(t,e,n,i,r,s){null===e&&(e=k);", "this.renderBufferDirect=function(t,e,n,i,r,s){const okaS=null===e;null===e&&(e=k);"],
-  ["instance count shadow", "if(r.isInstancedMesh)d.renderInstances(y,_,r.count);", "if(r.isInstancedMesh)d.renderInstances(y,_,okaS&&void 0!==r.okaShN?Math.min(r.okaShN,r.count):r.count);"],
+  ["instance count shadow", "if(r.isInstancedMesh)d.renderInstances(y,_,r.count);", "if(r.isInstancedMesh)d.renderInstances(y,_,okaS?void 0!==r.okaShN?Math.min(r.okaShN,r.count):r.count:void 0!==r.okaMainN&&!0===t.okaMain?Math.min(r.okaMainN,r.count):r.count);"],   // okaMainN = 画面に入る物の数（InstNear。影とミラーは全部描く）
   /* v411: 影だけの三角形の並び（人の影は、同じ頂点で三角形の少ない並びを使う） */
   ["shadow index range", "m=n.drawRange.start*u,f=n.drawRange.count*u,", "okaG=okaS&&void 0!==n.okaSh?n.okaSh:n.drawRange,m=okaG.start*u,f=okaG.count*u,"],
-  ["range draw", "d.renderInstances(y,_,t)}else d.render(y,_)}}", "d.renderInstances(y,_,t)}else{const t=void 0!==r.okaR&&null===s&&1===u?r.okaR.get(okaS,n,y,_):null;null===t?d.render(y,_):d.okaMulti(t)}}}"],
+  /* v411: 遠い物の簡単な形（app.js の FarShape）: 同じ頂点で、三角形の少ない並び（okaLoIx）を使う。形を片付ける時に、その並びも片付ける */
+  ["far index", "let l=n.index;", "let l=!0===r.okaLoOn?r.okaLoIx:n.index;"],
+  ["far index dispose", "null!==o.index&&e.remove(o.index);", "null!==o.index&&e.remove(o.index);if(void 0!==o.okaLoAll)for(const t of o.okaLoAll)e.remove(t);"],
+  ["range draw", "d.renderInstances(y,_,t)}else d.render(y,_)}}", "d.renderInstances(y,_,t)}else{const t=void 0!==r.okaR&&null===s&&1===u?r.okaR.get(okaS,n,y,_):null;null===t?d.render(y,_):(d.okaMulti(t),void 0!==t.L&&this.okaLo(t.L,l))}}}"],
+  /* v411: 遠い区画の簡単な形（TriCull の V.L）を、同じ頂点・別の並びで続けて描く */
+  ["range far", "this.renderBufferDirect=function(t,e,n,i,r,s){", "this.okaLo=function(t,e){let n=K.get(t.x);void 0===n&&(K.update(t.x,34963),n=K.get(t.x)),pt.bindBuffer(34963,n.buffer),ht.setMode(4),ht.setIndex(n),ht.okaMulti(t),null!==e&&pt.bindBuffer(34963,K.get(e).buffer)},this.renderBufferDirect=function(t,e,n,i,r,s){"],
   ["range arrays", "this.render=function(e,i){t.drawArrays(s,e,i),n.update(i,s,1)},", "this.render=function(e,i){t.drawArrays(s,e,i),n.update(i,s,1)},this.okaMulti=function(i){const r=i.n>2&&e.has(\"WEBGL_multi_draw\")?e.get(\"WEBGL_multi_draw\"):null;if(null!==r)r.multiDrawArraysWEBGL(s,i.s,0,i.c,0,i.n);else for(let e=0;e<i.n;e++)t.drawArrays(s,i.s[e],i.c[e]);n.update(i.t,s,1)},"],
   ["range elements", "this.render=function(e,i){t.drawElements(s,i,a,e*o),n.update(i,s,1)},", "this.render=function(e,i){t.drawElements(s,i,a,e*o),n.update(i,s,1)},this.okaMulti=function(i){const r=i.n>2&&e.has(\"WEBGL_multi_draw\")?e.get(\"WEBGL_multi_draw\"):null;if(null!==r){for(let t=0;t<i.n;t++)i.o[t]=i.s[t]*o;r.multiDrawElementsWEBGL(s,i.c,0,a,i.o,0,i.n)}else for(let e=0;e<i.n;e++)t.drawElements(s,i.c[e],a,i.s[e]*o);n.update(i.t,s,1)},"],
   /* 13. 描く命令の支度の無駄: 影の絵などの一覧（1 つの材質に 1〜2 個）を材質が替わるたびに送り直し、同じ絵が付いている差し込み口も毎回選び直していた。変わった時だけにする */
