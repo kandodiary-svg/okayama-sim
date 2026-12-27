@@ -114,3 +114,16 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
 
 - `rn/deckside.py LIFT.json SHOWN.npz fix`: lift.json の床版（車線に沿って敷いた板）の側面と端が、路面の中に薄茶色の線や板として見えていた。となりの路面と高さが合う所は描かず（s=1）、少し低い所は舗装の坂でつなぎ（s=2+cm）、下に同じ高さの路面がある区間は板ごと描かない（x）。床版か路面の高さを変えたら、もう一度走らせる
 - `rn/wallaudit.py ND SHOWN.npz`: 車線の中に見える縦の面（縁の壁、床版、橋）を数える。縁の壁は、両側が同じ高さの車道なら舗装の色にする（app.js の EdgeWall）
+11. 白線の無い大通りと、残った段（v413。SHOWN.npz を使う）
+   - `rn/nomark.py ND SHOWN.npz`: 大通りの車線で、前後 10m の左右どちらにも白線が無い所を数える → `rn/cenline.py ND SHOWN.npz fix`: 行きと帰りの間に中央線、車線の左に外側線を引く（路面の上だけ）
+   - `rn/crackfill.py … add`: 今の kq を残したまま、段のある所を細かく分けてふさぐ
+   - `rn/soft.py`（part=k/n で分けて走る）→ `rn/softapply.py`: きつい曲がりを、横に 1.4m までの範囲でならす（路面と、ほかの線との近さを見る）
+   - `rn/sunk.py`（数える）→ `rn/unsink.py ND SHOWN.npz fix`: 路面の穴へ落ちた車線を隣の高さへ戻し、板（kq）を敷く → `rn/resink.py 上げる前 ND SHOWN.npz fix`: 本物の路面が一段低いだけの所は元へ戻し、本物の路面の上に浮く板を外す
+   - `rn/marksnap2.py` → `rn/offhid.py 足す前 ND SHOWN.npz fix`（足した線のうち島などの下に隠れる物を消す）→ 書き出し直して `rn/marksback.py 直す前 ND SHOWN.npz fix`（かえって隠れた三角形だけ元の高さへ）
+   - `rn/fill53.py`: 国道53号の橋の上り口の、路面と歩道の間のすき間
+   - `rn/busshift.py 前の車線 今の車線 REPO fix`: 車線を少しだけ動かした時、バスの通り道を同じだけ動かす（停留所・時刻表の表は作り直さない）
+   - `rn/stepback.py 公開中 ND SHOWN.npz fix`: 高さを直して急な段ができた線を元の高さへ戻し、白線を隠す板・車線より高い板を外し、同じ向きの車線の間の実線を破線にする → 書き出し直して `rn/lost.py 前.npz 新.npz`（前に見えていて隠れた白線）→ `rn/platelost.py 公開中 ND fix`
+   - `rn/xzback.py 公開中 ND`: 白線の書き込みをくり返してずれた横の位置（数 mm ずつ）を、元の位置へ戻す。最後に通す
+   - `rn/cenfix.py 公開中 ND 公開中の画面.npz SHOWN.npz fix`: 足した線のうち、中央の細い帯のまん中・車線のまん中・浮く物・切れ端を消し、画面から消えた前の線の高さを戻す。`rn/closeback.py 公開中 ND fix`: ならした曲がりのうち、向かいの線へ近づいた物を元へ戻す
+   - **rn/rexp.py fix は、前の版の `x`（見て待つ組）を落とす。** 使ったら、公開中の `x` と合わせる（v413 で 68 組が抜けかけた）
+   - `rn/mouthfix.py 公開中 ND x,z … fix`: 足した線のうち、わき道の口や交差点の通り道を横切る物を消す（x,z は形を戻す曲がりの場所）
