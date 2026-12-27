@@ -188,7 +188,7 @@ const LmKit = (() => {
         else if(kd > 13.5 && kd < 14.5){ vec2 hd = normalize(abs(wn.x) + abs(wn.z) > 0.02 ? vec2(-wn.z, wn.x) : vec2(1.0, 0.0)); float x = dot(vSW.xz, hd) / 0.45; bc *= (1.0 + (a - 0.5) * 0.06) * (1.0 - jl(x, 0.09) * 0.32 + jl(x + 0.12, 0.08) * 0.14); }
         else if(kd > 14.5 && kd < 15.5){ vec2 hd = normalize(abs(wn.x) + abs(wn.z) > 0.02 ? vec2(-wn.z, wn.x) : vec2(1.0, 0.0)); float x = dot(vSW.xz, hd) / 0.27, y = vSW.y / max(length(wn.xz), 0.1) / 0.24, w = fwidth(x); bc *= mix(0.62 + 0.62 * sqrt(max(0.0, 1.0 - pow(abs(fract(x) - 0.5) * 2.0, 2.0))), 1.0, smoothstep(0.3, 0.8, w)) * (1.0 - jl(y, 0.16) * 0.28); }
         else if(kd > 17.5 && kd < 18.5) bc *= (0.88 + 0.24 * vn(vSW.xz * 0.33)) * (1.0 + (vn(vSW.xz * 2.3) - 0.5) * 0.10) * (1.0 + (h21(floor(vSW.xz * 45.0)) - 0.5) * 0.20 * nr);   // アスファルト
-        else if(kd > 18.5 && kd < 19.5){ vec3 q = vSW * vec3(6.4, 5.2, 6.4) + vec3(vSW.y * 1.7, 0.0, vSW.x * 1.3); float f = fract(sin(dot(floor(q), vec3(12.9, 78.2, 37.7))) * 43758.5), e = fract(sin(dot(floor(q * 0.37 + 3.1), vec3(39.3, 11.1, 83.1))) * 24634.6), v = vn(vec2(vSW.x + vSW.z * 0.7, vSW.y - vSW.z * 0.6) * 3.2); vec3 lf = fract(q) - 0.5 + (vec3(f, e, fract(f * 7.3)) - 0.5) * 0.36; lf.x += lf.z * (f - 0.5) * 1.6; if(nr > 0.02 && length(lf * vec3(1.0, 1.25, 1.0)) > 0.34 + 0.30 * f + 0.8 * (1.0 - nr)){ if(vW.x > 0.5) discard; bc *= 0.60; } bc *= 0.68 + 0.36 * f * nr + 0.18 * (1.0 - nr) + 0.42 * e * v; }
+        else if(kd > 18.5 && kd < 19.5){ vec2 q = vec2(vSW.x + vSW.z * 0.7, vSW.y - vSW.z * 0.6), q2 = vec2(vSW.z - vSW.y * 0.8, vSW.x * 0.9 + vSW.y * 0.5); float a = vn(q * 2.3), b = vn(q2 * 7.0 + 3.1), c = smoothstep(0.30, 0.72, vn(q * 19.0) * 0.55 + vn(q2 * 27.0) * 0.45); bc *= 0.62 + 0.26 * a + 0.22 * b + nr * (c - 0.5) * 0.62; }   /* 生け垣・刈り込み: 細かい葉の明暗 */
         else if(kd > 15.5 && kd < 16.5){ float x = hv / 0.15; bc *= (0.90 + 0.2 * vn(vec2(al * 0.6, hv * 14.0))) * (1.0 - jl(x, 0.07) * 0.35) * (1.0 + (h21(vec2(floor(x), 3.0)) - 0.5) * 0.12); }
         if(upr && kd != 9.0 && kd != 10.0){ float st = vn(vec2(al * 1.7, hv * 0.10)); bc *= 1.0 - 0.07 * smoothstep(0.55, 0.95, st); } }   // 雨だれ
       // ガラス
@@ -224,7 +224,7 @@ const LmKit = (() => {
       sh.vertexShader = "varying vec3 vMO;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vMO = modelMatrix[3].xyz;");
       sh.fragmentShader = "varying vec3 vMO;\n#define seedOf() mod(floor(vMO.xz + 0.25), 97.0)\n#define baseY() vMO.y\n" + sh.fragmentShader;
     };
-    m.customProgramCacheKey = () => "lmk12"; m.extensions = { derivatives: true };
+    m.customProgramCacheKey = () => "lmk13"; m.extensions = { derivatives: true };
     m.defaultAttributeValues = Object.assign({}, m.defaultAttributeValues); m.name = "lmk"; mat = m; return m;
   }
   /* ---- 看板の絵 ---- */
@@ -256,13 +256,13 @@ const LmKit = (() => {
   function build(b, lod){ const d = defs.get(b.id); if(!d) return []; const K = Kit(lod, b); d.make(K, b);
     // cap: 消した棟と壁を分け合っていた、となりの建物の開いた所をふさぐ壁 [ax, az, bx, bz, y0, y1]（世界の座標）
     if(b.cap){ const a = (b.yaw || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), L = (x, z) => [(x - b.x) * c - (z - b.z) * s, (x - b.x) * s + (z - b.z) * c]; for(const [x0, z0, x1, z1, y0, y1] of b.cap){ const p = L(x0, z0), q = L(x1, z1), w = { c: "#aaa69c", k: "panel", pw: 3, ph: 1.5 }; K.wall(...p, ...q, y0 - b.y, y1 - b.y, w); K.wall(...q, ...p, y0 - b.y, y1 - b.y, w); } } const out = []; if(K.B.n){ const m = place(new THREE.Mesh(geom(K.B), material()), b, lod ? "lmnear" : "lmfar"); m.castShadow = m.receiveShadow = true; m.userData.tris = K.B.I.length / 3; out.push(m); } if(lod || d.farSign){ const s = signMesh(lod ? K.B.S : K.B.S.filter(q => q.o.big), b); if(s) out.push(s); } if(lod && K.B.cars) out.cars = K.B.cars; if(lod && K.B.trees) out.trees = K.B.trees; return out; }
-  /* 木（近く用）: 街路樹と同じ葉の絵と形を使う（v408。前は 15cm の升で穴をあけた塊で、大きな木が網のように見えた）。近くの建物の分をまとめて 1 組の InstancedMesh にするので、描く命令は、街じゅうの建物を合わせて形 3 種 × (葉・幹) まで */
+  /* 木（近く用）: 街路樹と同じ葉の絵と形を使う（v408。前は 15cm の升で穴をあけた塊で、大きな木が網のように見えた）。近くの建物の分をまとめて 1 組の InstancedMesh にするので、描く命令は、街じゅうの建物を合わせて形 2〜3 種 × (葉・幹) まで */
   let treeM = [], treeDirty = false;
   function treeSync(){ if(!treeDirty || typeof Trees === "undefined") return; treeDirty = false; for(const m of treeM){ scene.remove(m); m.dispose(); } treeM = []; const L = [];
     for(const e of live.values()){ if(!e.near || !e.near.trees) continue; const b = e.b, a = (b.yaw || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
       for(const t of e.near.trees){ const h = q => { const v = Math.sin(t.x * 12.9 + t.z * 78.2 + q * 37.7) * 43758.5; return v - Math.floor(v); }, g = t.c || [0.30, 0.45, 0.19], q = 0.9 + 0.18 * h(4), col = [[0.30, 0.95], [0.45, 1.0], [0.19, 0.86]].map(([d, k], i) => k * q * Math.pow(g[i] / d, 0.6)), P = { x: b.x + t.x * c + t.z * s, z: b.z - t.x * s + t.z * c, y: b.y + t.y - 0.05, k: 1, col };
-        const shape = t.cone ? 1 : t.h < 3 ? 3 : t.r / t.h > 0.36 ? 2 : 0; if(t.big) for(let i = 0; i < 3; i++) L.push({ ...P, h: t.h * (1 - 0.09 * i), R: t.r * (0.94 - 0.1 * i), shape: 2, rot: (h(3) + i * 0.37) * 6.283, col: col.map(v => v * (1 - 0.1 * i)) }); else L.push({ ...P, h: t.h, R: t.r, shape, rot: h(3) * 6.283 }); } }
-    if(L.length) for(const m of Trees.inst(L)){ m.name = "lmveg"; treeM.push(m); scene.add(m); } st.trees = L.length; }
+        const shape = t.cone ? 1 : t.r / t.h > 0.36 ? 2 : 0; if(t.big) for(let i = 0; i < 3; i++) L.push({ ...P, h: t.h * (1 - 0.09 * i), R: t.r * (0.94 - 0.1 * i), shape: 2, rot: (h(3) + i * 0.37) * 6.283, col: col.map(v => v * (1 - 0.1 * i)) }); else L.push({ ...P, h: t.h, R: t.r, shape, rot: h(3) * 6.283 }); } }
+    if(L.length) Trees.inst(L).forEach((m, i) => { m.name = "lmveg"; if(i % 2) m.castShadow = false; treeM.push(m); scene.add(m); });   /* 幹の影は省く（描く命令を減らす） */ st.trees = L.length; }
   /* ---- 一覧の読み込み・もとの箱を消す ---- */
   function init(){ if(!on) return Promise.resolve(); if(ready) return ready; return ready = getJSON("data/lm.json").then(j => { unpack(j); }).catch(e => { console.warn("lm", e); J = null; }); }
   function unpack(j){ J = j; byTile = new Map(); J.L = J.b.filter(b => defs.has(b.id)); for(const b of J.L){ const t = Math.floor(b.x / 800) + "_" + Math.floor(b.z / 800); b.t = t; (byTile.get(t) || byTile.set(t, []).get(t)).push(b); } }
