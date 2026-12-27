@@ -15310,7 +15310,7 @@ window.__VOL = VOL;
 const DRAW = { async: PAGE === "play" && !/[?&]asyncsh=0/.test(location.search) && !!renderer.getContext().getExtension("KHR_parallel_shader_compile"), miss: 0, miss2: 0, miss3: 0, fresh: false, n: 0, gate: false, cabShadow: false };
 /* v399: 裏で作らせるシェーダーを、同時に頼むのは数個まで（残りは順番待ち）。1 つ作るのに CPU を 0.7 秒ほど使うので、30 個を一度に頼むと、
    CPU 10 個のパソコンでも全部が 2 秒ふさがり、読み込みも、ほかの窓も止まっていた */
-/* v401: 大きな絵（TextureLoader で読む物）は、裏で開いてから渡す（TexUp）。
+/* v405: 大きな絵（TextureLoader で読む物）は、裏で開いてから渡す（TexUp）。
    <img> のまま GPU へ送ると、JPEG を開く仕事をその場でするので、読み込みの間に合計 5 秒ほど（外壁の別案 1 枚で 1.7 秒）画面と作業が止まっていた。
    texture.image は今まで通り <img>（写しや大きさを見る所のため）。送る時だけ、開いてある絵を使って、すぐ手放す。向き（flipY）などが違えば今まで通り送る。?texup=0 で前のまま */
 const TexUp = (() => {
@@ -15686,7 +15686,7 @@ const Post = (() => {
   }
   function free(){ if(rt){ rt.depthTexture.dispose(); rt.dispose(); } if(aoA){ aoA.dispose(); aoB.dispose(); } for(const b of bl){ b.d.dispose(); if(b.u) b.u.dispose(); } rt = null; bl = []; }
   function pass(m, target){ quad.material = m; renderer.setRenderTarget(target); if(window.__playReady || PAGE !== "play" || !DRAW.async){ renderer.render(qscene, qcam); return; }
-    // v401: 読み込みの間は、仕上げのシェーダーも裏で作らせる（待たない。足りない間は firstView が待つ）
+    // v405: 読み込みの間は、仕上げのシェーダーも裏で作らせる（待たない。足りない間は firstView が待つ）
     const a = renderer.asyncPrograms, l = renderer.asyncAll, n = renderer.asyncSkipped; renderer.asyncPrograms = renderer.asyncAll = true; try { renderer.render(qscene, qcam); } finally { renderer.asyncPrograms = a; renderer.asyncAll = l; } DRAW.missP += renderer.asyncSkipped - n; }
   let aoOn = true; const AOH = aoM.uniforms.uH.value;
   function render(scene, cam){
@@ -15732,7 +15732,7 @@ window.__Post = Post;
    ・scene.environment（MeshStandardMaterial の材質すべてに、空からの光と映り込みが自動で掛かる）
    ・uSkyCube（ビルの窓ガラス・水面など、専用シェーダーの材質が実際の空を映す）
    の両方に使う。時間帯・天気が変わった時と、雲が流れるのに合わせて 40 秒ごとに撮り直す（1 回 数十ミリ秒）。?skyenv=0 で無効（前と同じ 2 色の空） */
-/* v401: 映り込みの絵（PMREM）を作る道具は 1 つを使い回す。今までは 3 つ作っては捨て、同じシェーダーを 3 回、その場で待って作り直していた（パソコンで 1 つ 0.3〜0.5 秒）。
+/* v405: 映り込みの絵（PMREM）を作る道具は 1 つを使い回す。今までは 3 つ作っては捨て、同じシェーダーを 3 回、その場で待って作り直していた（パソコンで 1 つ 0.3〜0.5 秒）。
    読み込みの間は、シェーダーを待たずに裏で作らせ、できた所で描き直す（描き直しは同じ入れ物に）。全部描けるまで、始まりの画面（firstView）が待つ */
 const EnvBake = (() => {
   let pm = null; const wait = new Set();
@@ -16112,7 +16112,7 @@ const Batch = (() => {
       if(n.ms) for(let i = 0; i < n.ms.length; i++) if(o.material[i] !== n.ms[i]){ ok = false; e.bad.add(o); break; } }
     if(e.root.children.length !== e.k) ok = false;
     return ok; }
-  function add(root, opt){ if(!ON || !root) return root; for(const e of list) if(e.root === root) return root; if(root.isObject3D) root.okaBatchV = (opt && opt.maxv) || MAXV; list.add({ root, out: null, hid: null, nodes: null, bad: new Set(), wait: (opt && opt.wait) || 2, tries: 0, k: 0, gone: 0, still: !!(opt && opt.still), maxv: (opt && opt.maxv) || MAXV }); return root; }
+  function add(root, opt){ if(!ON || !root) return root; for(const e of list) if(e.root === root) return root; if(root.isObject3D) root.okaBatchV = (opt && opt.maxv) || MAXV; list.add({ root, id: idn++, out: null, hid: null, nodes: null, bad: new Set(), wait: (opt && opt.wait) || 2, tries: 0, k: 0, gone: 0, still: !!(opt && opt.still), maxv: (opt && opt.maxv) || MAXV }); return root; }
   /* v358: 街に置いたままの小物（停留所の屋根・柵・看板の枠など）は、同じ材質でも 1 つずつ描いていた。60m 四方ごとに 1 つへまとめる。
      元の物は場面に残るので、線路の上の物を消す処理（RailEnv）などで形や位置が変われば、上の check が見つけて作り直す */
   function cells(G, size = 60){ if(!ON || !G) return G; const C = new Map(), b = new THREE.Vector3();
@@ -16122,11 +16122,12 @@ const Batch = (() => {
     for(const L of C.values()) if(L.length > 3) add({ children: L, parent: G, visible: true, okaOf: G, get matrixWorld(){ return G.matrixWorld; } }, { still: true, wait: 200 });
     return G; }
   function drop(root){ for(const e of list) if(e.root === root){ undo(e); list.delete(e); } }
-  let turn = 0;
+  let turn = 0, idn = 0;
   function tick(){ if(!ON) return; let budget = window.__playReady ? 1 : 1e9; turn++;
     for(const e of list){ const sc = topOf(e.root);
       if(!sc.isScene){ if(e.out) undo(e); if(++e.gone > 600) list.delete(e); continue; } e.gone = 0;   // 場面から外された車両。10 秒ほど戻らなければ忘れる
-      if(e.out){ if(e.still && turn % 15) continue; if(!e.still && (!shown(e.root) || turn % 15 && far(e.root))) continue;
+      if(e.out){ if(e.still && turn % 15 || !e.still && shSlow && (turn + e.id & 1)) continue;   // v405: 重い間は、2 コマに 1 回調べる
+        if(!e.still && (!shown(e.root) || turn % 15 && far(e.root))) continue;
         if(!check(e)){ undo(e); e.idle = false; e.wait = ++e.tries < 6 ? 20 : 300 * Math.min(12, e.tries); } continue; }
       if(e.idle){ if(e.root.children.length !== e.k){ e.idle = false; e.wait = 10; } continue; }
       if(e.wait > 0){ e.wait--; continue; }
@@ -38192,7 +38193,9 @@ const Peds = (() => {
       o.k5 = e.k===5 && Car.pedestrianSurface(o.x,o.z)===1;   // v86: 車道の上を歩いている人（細い道）。車は止まるか少しよけて抜ける。歩道に上がっている人は障害物にしない
       if(e.k===1 || o.k5 || Math.abs(o.x-px)+Math.abs(o.z-pz)<55){ Obs.add(o.x, o.z, o.bike ? 0.6 : 0.35, o, o._y); } }
   }
+  let turn = 0, slowT = 0.03;
   function update(dt, t, center){
+    const dt0 = dt, heavy = (slowT += (Math.min(dt, 0.2) - slowT) * 0.1) > 0.037; turn++;
     if(!ready) return; fixPhases();
     const hi = S.mode === "heli" && Heli.H.active && Heli.H.agl > 160;
     U.uRain.value = Env.st.wet ? 1 : 0;   // v177: 雪の日も傘
@@ -38212,7 +38215,8 @@ const Peds = (() => {
     for(const L of [peds, bikes]){
       for(const o of L){
         if(!o.on) continue;
-
+        /* v405: 重い間、130m より先を歩く人は 2 コマに 1 回、2 コマ分を進める */
+        let dt=dt0; if(o._ac>0 || heavy){ const fx=o.x-camera.position.x, fz=o.z-camera.position.z; if(heavy && fx*fx+fz*fz>16900 && (turn+o.id&1) && !(o._ac>0)){ o._ac=dt0; continue; } dt+=o._ac||0; o._ac=0; }
         let e=E[o.e];
         const lastE=o.e,lastS=o.s,lastDir=o.dir;
         const end=o.dir>0?e.L:0, node=o.dir>0?e.b:e.a, left=Math.abs(end-o.s);
@@ -47296,6 +47300,7 @@ const Walk=(()=>{
      1 = 300m から先: 座席・手すりなどの細かい車内だけ描かない（窓の高さが数画素になる距離。乗客は元から 140m まで）。壁・床・窓枠・灯りは残す（壁まで省くと、600m 先でも窓の帯の色が変わって見えた）
      2 = 描く距離（camera.far）の外: 1 両まるごと、描く相手探しと位置の計算をしない（四国の列車など。運行の計算は続ける）。双眼鏡のように画角を狭めた時は、その分近い物として扱う */
   const TD={far:300,keep:/wall|ceil|floor|glass|blind|sash|bellows|lamp|vest|leaf/i,none:[],v:new THREE.Vector3()};
+  let slowT=0.03;
   function trainDetail(){
     const cp=camera.position, z=Math.min(1,Math.tan(camera.fov*Math.PI/360)/0.5774);
     for(const l of services){ if(l.kind!=="jr"||!l.model.visible) continue;
@@ -47314,7 +47319,14 @@ const Walk=(()=>{
     if(wideSession){
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
     }else { jwUpdate(sdt); if(BW) BW.tick(sdt); }
-    { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW?services.slice():services) service(l,h); }
+    /* v405: 1 秒 27 コマに届かない間は、遠くの便（700m より先か、150m より先で画面の外）を 0.09 秒ためてから 1 回で進める。街じゅうの約 100 便を、毎コマ 1〜2 回ずつ進めていた。
+       乗っている便・近い便・着いたばかりの便（扉の側を決める）は今までどおり */
+    slowT+=(Math.min(sdt,0.2)-slowT)*0.1; const slow=slowT>0.037 && sdt<=0.2, far=slow?[]:null; let L_=BW?services.slice():services;
+    if(slow){ const e=camera.matrixWorld.elements, q=Math.hypot(e[8],e[10])||1, fx=-e[8]/q, fz=-e[10]/q, near=[];
+      for(const l of L_){ const dx=l.pose.x-camera.position.x, dz=l.pose.z-camera.position.z, d2=dx*dx+dz*dz;
+        const f=d2>22500 && !(W.car&&W.car.line===l) && !(l.dwell>0&&l.held<0.11) && (d2>490000 || dx*fx+dz*fz<0.3*Math.sqrt(d2)); (f?far:near).push(l); } L_=near; }
+    { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW&&!slow&&k?services.slice():L_){ if(k && slow && !services.includes(l)) continue; if(l._ac>0){ const a=l._ac; l._ac=0; service(l,a); } service(l,h); } }
+    if(far) for(const l of far){ l._ac=(l._ac||0)+sdt; if(l._ac<0.09 || !services.includes(l)) continue; const a=l._ac; l._ac=0; service(l,Math.min(a,0.2)); }
     trainDetail();
     if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
