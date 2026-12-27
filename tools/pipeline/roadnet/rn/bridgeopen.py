@@ -22,7 +22,7 @@ for k,b in enumerate(J["b"]):
                             if np.hypot(q[0]-x,q[2]-z)<.55 and abs(q[1]-p[i,1])<.9: m=True
             if m: hit.append(i)
         if not hit: continue
-        W=np.array(w,float); add=np.zeros(len(p)); op=0
+        W=np.array(w,float); add=np.zeros(len(p)); op=0; rs=[]
         for i in hit:
             run=9.
             for f in(-.7,0,.7):
@@ -36,8 +36,13 @@ for k,b in enumerate(J["b"]):
                 op+=1; n+=1
                 for u in(-1,0,1):
                     if 0<=i+u<len(o): o[i+u]=1
-            elif run>=.4: wd+=1; add=np.maximum(add,np.maximum(0,(run-.05)*100-24*np.abs(np.arange(len(p))-i)))
+            elif run>=.4: wd+=1; rs.append((i,run))
             else: no+=1
+        # 続いた所（間が 24m まで）は同じ幅だけ広げる（点ごとに変えると、縁がでこぼこになる）。両端は 1m に 8cm ずつ細める
+        while rs:
+            m=1
+            while m<len(rs) and rs[m][0]-rs[m-1][0]<=12: m+=1
+            q,rs=rs[:m],rs[m:]; v=np.percentile([r for _,r in q],70)-.05; I=np.arange(len(p)); d=np.maximum(0,np.maximum(q[0][0]-I,I-q[-1][0])); add=np.maximum(add,np.maximum(0,v*100-16*d))
         if op: b[key]=o
         if add.any(): b["w"+("l" if sg<0 else "r")]=[int(round(v)) for v in W+add]
         ex.append((k,b["n"],key,"開く",op,"広げる",int((add>0).sum()),round(add.max()/100,2)))
