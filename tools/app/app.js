@@ -12446,7 +12446,7 @@ function* chunkGen(c, chunks, bufs, atlas, ortho, cutIx){
     else geo.computeVertexNormals();
     geo.computeBoundingSphere(); yield;
     // v31: ここで計算した配列（法線・路面の UV）は GPU に送った後に捨てる。位置などファイルの中を指す配列はそのまま（作り直しの元）
-    { const names = []; if(c.nrm===undefined) names.push("normal"); if(c.uvi===undefined && c.uv===undefined && tm) names.push("uv");
+    { const names = []; if(c.nrm===undefined) names.push("normal"); if(c.uvi===undefined && c.uv===undefined && tm){ names.push("uv"); geo.okaUvXZ = true; }
       if(names.length) GeoMem.release(geo, names, ()=>{ const out = {};
         if(names.includes("normal")){ const t = new THREE.BufferGeometry(); t.setAttribute("position", new THREE.BufferAttribute(q,3)); t.computeVertexNormals(); out.normal = t.attributes.normal.array; }
         if(names.includes("uv")){ const uv=new Float32Array(c.count*2); for(let i=0;i<c.count;i++){ uv[i*2]=(c.origin[0]+q[i*3]*c.scale)/tm; uv[i*2+1]=(c.origin[2]+q[i*3+2]*c.scale)/tm; } out.uv = uv; }
