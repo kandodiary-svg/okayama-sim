@@ -14555,7 +14555,7 @@ const TexPack = (() => {
   const Q = /[?&]texpack=([01])/.exec(location.search), gl = renderer.getContext(), ext = renderer.capabilities.isWebGL2 && gl.getExtension("EXT_texture_compression_bptc");
   const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!ext, n: 0, cv: 0, saved: 0, skip: 0, err: 0, left: 0 };
   window.__TexPack = st; if(!st.on) return { tick(){}, st, pack(){} };
-  try { const d = gl.getExtension("WEBGL_debug_renderer_info"); if(d && /SwiftShader|Basic Render/i.test(gl.getParameter(d.UNMASKED_RENDERER_WEBGL))) st.on = false; } catch(e){}   // CPU で描いている機械では、圧縮の方が重い
+  try { const d = gl.getExtension("WEBGL_debug_renderer_info"); if(d && !Q && /SwiftShader|Basic Render/i.test(gl.getParameter(d.UNMASKED_RENDERER_WEBGL))) st.on = false; } catch(e){}   // CPU で描いている機械では、圧縮の方が重い
   const FS = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;uniform sampler2D t;uniform int lv;uniform ivec2 sz;uniform ivec2 at;out uvec4 o;
 const float W[16]=float[16](0.,4.,9.,13.,17.,21.,26.,30.,34.,38.,43.,47.,51.,55.,60.,64.);
@@ -14699,7 +14699,7 @@ const CvFree = (() => {
   }
   const f0 = renderer.state.okaTex;
   renderer.state.okaTex = (t, prop) => { if(f0) f0(t, prop); if(t.okaBack >= 3 || t.okaLive >= 3) return; const c = own(t); if(!c || !ok(t, c)) return; const first = !t.okaAt; t.okaAt = performance.now(); if(first) sent.push(new WeakRef(t)); };
-  { const C = THREE.CanvasTexture; THREE.CanvasTexture = class extends C { constructor(...a){ super(...a); this.okaBorn = performance.now(); fresh.push(new WeakRef(this)); } }; }
+  { const C = THREE.CanvasTexture; THREE.CanvasTexture = class extends C { constructor(...a){ super(...a); fresh.push(new WeakRef(this)); } }; }
   function tick(now){
     const early = !window.__playReady; if(early){ if(!EARLY) return; now = performance.now(); } else { if(!next) next = now + 12000; if(now < next) return; }
     // 1. 送って 5 秒たった絵を、弱い参照に替える
@@ -14708,8 +14708,7 @@ const CvFree = (() => {
       sent[i] = sent[last]; sent.length = last; if(!t || !c || t.okaWeak || !ok(t, c)) continue; const p = renderer.properties.get(t); if(p.__webglTexture && p.__version === t.version) hold(t, p, c); else t.okaAt = 0; }
     // 2. 片付いた絵を、GPU の中で圧縮する
     for(let n = 0; n < 40 && weak.length; n++){ if(k >= weak.length) k = 0; const t = weak[k].deref(), w = t && t.okaWeak, last = weak.length - 1; if(w && !w.gone()){ k++; continue; } weak[k] = weak[last]; weak.length = last; if(w) TexPack.pack(t, w.prop); }
-    // 読み込みの間: 作って 5 秒たった（描き終えた）絵を、古い順に送る。1 回に 6ms まで
-    if(early){ const end = now + 6; while(fresh.length && performance.now() < end){ const t = fresh[0].deref(); if(t && now - t.okaBorn < 5000) break; fresh.shift(); const c = t && own(t); if(t && c && ok(t, c) && t.version > 0 && !renderer.properties.get(t).__webglTexture){ renderer.initTexture(t); st.pre++; } } return; }
+    if(early) return;   // まだ送っていない絵は、読み込みの間は送らない（送った先で同じだけ場所を取り、合計は減らなかった）
     // 3. まだ送っていない絵を 1 枚ずつ送る
     if(fresh.length && now > next + 8000){ const t = fresh.pop().deref(), c = t && own(t); if(t && c && ok(t, c) && t.version > 0 && !renderer.properties.get(t).__webglTexture){ renderer.initTexture(t); st.pre++; } }
     if(made >= (sent.length || fresh.length ? 200 : 40) && now - told > 15000){ told = now; made = 0; tidy(true); }
