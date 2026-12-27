@@ -39188,7 +39188,9 @@ const HumanKit = (() => {
   let ok = false, ready = null, J = null;
   const chars = [];          // { name, sex, tags, height, geo:[lod0, lod1], tex, animTex, anim(Float32Array), clips, rest }
   const U = { uTime: { value: 0 } };
-  const LOD_D = LITE ? 18 : 30;     // これより近いと細かい形
+  /* v411: 人の形の細かさ。遠さごとに段を分ける（値は m。今までは 30m で 2 段だけで、200m 先の人も 1,600〜4,600 個の三角形で描いていた）。遠い形・影の形は tools/work/lod/human.js が前もって作る。
+     ずれ（細かい形との差）は、20m で 0.3 画素、50m で 1 画素ほどで、見分けられない */
+  const LV_D = LITE ? [0, 12, 18, 32] : [0, 20, 25, 50], FINE_D = LITE ? 4 : 6;   // 1 段目・2 段目・細かい人だけの 3 段目・遠い形。FINE_D = 細かい人（gp1〜）が 2 段目に変わる遠さ
   const BONES = 53;
   const half = (() => { const f = new Float32Array(1), u = new Uint32Array(f.buffer);
     return h => { const s = (h & 0x8000) << 16, e = (h >> 10) & 0x1f, m = h & 0x3ff;
@@ -39203,11 +39205,13 @@ const HumanKit = (() => {
         if(LITE){ const keep = new Set(["m1", "m2", "m3", "m4", "m6", "m7", "m8", "f1", "f2", "f3", "f4", "f6", "f7", "f8"]); const k = J.chars.filter(c => keep.has(c.name) || c.walkOnly); if(k.length >= 8) J.chars = k; }   // v279: 歩くだけの 10 人（gp1〜gp10）もスマホで使う
         if(/[?&]gp=0/.test(location.search)) J.chars = J.chars.filter(c => !c.walkOnly);   // スマホは 14 人（絵の量を減らす）
         const tl = new THREE.TextureLoader();
+        const fb = J.chars.some(c => c.far) ? await fetch("data/human/far.bin").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;   // 遠い形・影の形（三角形の並びだけ）。無ければ今までの形で描く
         await Promise.all(J.chars.map(async (c, ci) => {
           const [bin, tex] = await Promise.all([
             fetch("data/human/h_" + c.name + ".bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
             new Promise((res, rej) => tl.load("data/human/h_" + c.name + "_s.webp", t => { t.encoding = THREE.sRGBEncoding; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); res(t); }, undefined, rej))]);   // 街の人は半分の大きさの絵（自分の姿だけ細かい絵）
-          const geo = c.lods.map(L => {
+          const FI = q => fb && q ? new Uint16Array(fb, q.o, q.i) : null, last = c.lods.length - 1;
+          const geo = c.lods.map((L, li) => {
             const g = new THREE.BufferGeometry();
             g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bin, L.pos, L.v * 3), 3));
             const nb = new THREE.InterleavedBuffer(new Int8Array(bin, L.nrm, L.v * 4), 4);
@@ -39220,11 +39224,18 @@ const HumanKit = (() => {
             g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.2);
             return g;
           });
+          /* 段ごとの形: 三角形の並びの後ろに影用の並びを続け、画面は前だけ（drawRange）、影は後ろだけ（okaSh）を描く */
+          const level = (g0, I, sh) => { const g = new THREE.BufferGeometry(); for(const k in g0.attributes) g.setAttribute(k, g0.attributes[k]); g.boundingSphere = g0.boundingSphere; const M = I || g0.index.array;
+            if(!sh || M.constructor !== Uint16Array){ g.setIndex(new THREE.BufferAttribute(M, 1)); return g; }
+            const a = new Uint16Array(M.length + sh.length); a.set(M); a.set(sh, M.length); g.setIndex(new THREE.BufferAttribute(a, 1)); g.setDrawRange(0, M.length); g.okaSh = { start: M.length, count: sh.length }; return g; };
+          const lev = [level(geo[0], null, FI(c.sh0))]; if(last > 0) lev.push(level(geo[last], null, FI(c.sh1))); const far = last > 0 && FI(c.far), mid = far && FI(c.mid);
+          if(far){ if(mid) lev.push(level(geo[last], mid, FI(c.sh1))); lev.push(level(geo[last], far, null)); }
+          const lvD = [0]; if(last > 0) lvD.push(mid ? FINE_D : far ? LV_D[1] : LV_D[2]); if(mid) lvD.push(LV_D[2]); if(far) lvD.push(LV_D[3]);
           const rows = J.rows; let raw = new Uint16Array(bin, c.anim, Math.min(c.rows || rows, rows) * BONES * 8);
           if(raw.length < rows * BONES * 8){ const full = new Uint16Array(rows * BONES * 8); full.set(raw); raw = full; }   // v279: 動きの行が少ない人（歩くだけの人）は残りを空けて同じ大きさの表に
           const animTex = new THREE.DataTexture(raw, BONES * 2, rows, THREE.RGBAFormat, THREE.HalfFloatType);
           animTex.magFilter = animTex.minFilter = THREE.NearestFilter; animTex.generateMipmaps = false; animTex.flipY = false; animTex.needsUpdate = true;
-          chars[ci] = { tintable: !!c.tintable, name: c.name, sex: c.sex, tags: c.tags || [], height: c.height, geo, tex, animTex, raw, clips: c.clips, rest: c.rest, mats: {}, walkOnly: !!c.walkOnly, child: !!c.child };
+          chars[ci] = { tintable: !!c.tintable, name: c.name, sex: c.sex, tags: c.tags || [], height: c.height, geo, lev, lvD, tex, animTex, raw, clips: c.clips, rest: c.rest, mats: {}, walkOnly: !!c.walkOnly, child: !!c.child };
         }));
         ok = true; console.log("humankit", chars.length, "characters");
         return true;
@@ -39395,13 +39406,13 @@ const HumanKit = (() => {
   function group(cap, opts){
     opts = opts || {};
     const hq = !!opts.hq, shadow = opts.shadow !== false;
-    const sets = new Map();   // key ci*2+lod -> { mesh, n, iA, iB, iT, cap }
+    const sets = new Map();   // key ci*4+段 -> { mesh, n, iA, iB, iT, cap }
     const pa = new Float32Array(7), _v = new THREE.Vector3(), _w = new THREE.Vector3();
     const shR2 = () => { const r = SHADOW_SPAN <= 100 ? 102 : SHADOW_SPAN > 340 ? SHADOW_SPAN * 0.75 + 600 : SHADOW_SPAN * 0.75 + 90; return r * r; };   // 人の影を描く遠さ: 影の絵の範囲の端まで
     let umb = null, umbN = 0, umbNear = false;
     function get(ci, lod){
-      const key = ci * 2 + lod; let s = sets.get(key); if(s) return s;
-      const ch = chars[ci], g = ch.geo[Math.min(lod, ch.geo.length - 1)].clone();
+      const key = ci * 4 + lod; let s = sets.get(key); if(s) return s;
+      const ch = chars[ci], g0 = ch.lev[lod], g = g0.clone(); if(g0.okaSh) g.okaSh = g0.okaSh;
       const c = lod ? cap : Math.min(cap, opts.capNear || 48);
       // v405: 1 人ごとの値（動き・色）は 1 本の並びにまとめて、1 回で送る（岡山駅前では、人の種類 70 余りの 3 本ずつを毎コマ別々に送っていた）
       const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(c * 12), 12, 1); ib.setUsage(THREE.DynamicDrawUsage); ib.okaFit = true;
@@ -39434,9 +39445,9 @@ const HumanKit = (() => {
       add(ci, mat, phase, walk, seed, tint, umbrella, lodHint){
         if(!ok) return;
         const e = mat.elements, dx = e[12] - camera.position.x, dy = e[13] - camera.position.y, dz = e[14] - camera.position.z;
-        const lod = lodHint != null ? lodHint : (dx * dx + dy * dy + dz * dz < LOD_D * LOD_D ? 0 : 1);
+        const ch = chars[ci], LD = ch.lvD, d2 = dx * dx + dy * dy + dz * dz; let lod = 0; if(lodHint != null) lod = Math.min(lodHint, LD.length - 1); else while(lod + 1 < LD.length && d2 >= LD[lod + 1] * LD[lod + 1]) lod++;
         const s = get(ci, lod); if(s.n >= s.cap) return;
-        const ch = chars[ci], rain = !!umbrella && walk > -0.5;
+        const rain = !!umbrella && walk > -0.5;
         animParams(ch, phase, walk, seed, U.uTime.value, pa, rain, !!opts.plainIdle);
         const i = s.n++;
         if(walk < -0.5 && walk > -1.75){
