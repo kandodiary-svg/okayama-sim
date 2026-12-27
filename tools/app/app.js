@@ -601,7 +601,7 @@ const DRAW = { async: PAGE === "play" && !/[?&]asyncsh=0/.test(location.search) 
    <img> のまま GPU へ送ると、JPEG を開く仕事をその場でするので、読み込みの間に合計 5 秒ほど（外壁の別案 1 枚で 1.7 秒）画面と作業が止まっていた。
    texture.image は今まで通り <img>（写しや大きさを見る所のため）。送る時だけ、開いてある絵を使って、すぐ手放す。向き（flipY）などが違えば今まで通り送る。?texup=0 で前のまま */
 const TexUp = (() => {
-  const st = { on: false, n: 0, used: 0, miss: 0 }; window.__TexUp = st;
+  const st = { on: false, n: 0, used: 0, miss: 0, mem: 0, max: 0, over: 0 }; window.__TexUp = st; const CAP = 2.4e8;   // 開いたまま持つのは、合計およそ 240MB まで。超えた分は今まで通りに送る
   if(LITE_LV > 0 || PAGE !== "play" || /[?&]texup=0/.test(location.search) || typeof createImageBitmap !== "function" || !THREE.okaPatch) return st;
   const TL = THREE.TextureLoader.prototype, old = TL.load; let can = null;
   // 上下を返して開けるブラウザかを、2 画素の絵で確かめる
@@ -609,13 +609,14 @@ const TexUp = (() => {
     const b = await new Promise(r => c.toBlob(r)), m = await createImageBitmap(b, { imageOrientation: "flipY", premultiplyAlpha: "none" }); g.clearRect(0, 0, 1, 2); g.drawImage(m, 0, 0); m.close(); return g.getImageData(0, 0, 1, 1).data[2] > 200; } catch(e){ return false; } })());
   async function open(im, flip){ if(!await test()) return null; const r = await fetch(im.src, { cache: "force-cache" }); if(!r.ok) return null;
     return createImageBitmap(await r.blob(), { imageOrientation: flip ? "flipY" : "none", premultiplyAlpha: "none" }); }
-  function hold(t, im, bmp, flip){ let b = bmp; const end = () => { if(b){ b.close(); b = null; } if(t.okaUp === u) t.okaUp = undefined; };
+  function hold(t, im, bmp, flip){ let b = bmp; const sz = b.width * b.height * 4; st.mem += sz; st.max = Math.max(st.max, st.mem); const end = () => { if(b){ b.close(); b = null; st.mem -= sz; } if(t.okaUp === u) t.okaUp = undefined; };
     const u = { take(x, src){ if(!b || src !== im || x.flipY !== flip || x.premultiplyAlpha || b.width !== im.width || b.height !== im.height){ st.miss++; setTimeout(end, 0); return src; } st.used++; const r = b; setTimeout(end, 0); return r; } };
     t.okaUp = u; setTimeout(end, 90000); }   // 使われないまま残さない
   TL.load = function(url, onLoad, onProgress, onError){ if(window.__playReady) return old.call(this, url, onLoad, onProgress, onError);
     const t = new THREE.Texture(), L = new THREE.ImageLoader(this.manager); L.setCrossOrigin(this.crossOrigin); L.setPath(this.path);
     L.load(url, im => { const fin = (b, flip) => { t.image = im; t.format = /\.jpe?g($|\?)/i.test(url) || /^data:image\/jpeg/.test(url) ? THREE.RGBFormat : THREE.RGBAFormat; if(b){ st.n++; hold(t, im, b, flip); } t.needsUpdate = true; if(onLoad) onLoad(t); };
       if(!(im.width * im.height >= 250000) || !/^(https?:|okasim:)/.test(im.src || "")){ fin(null); return; }
+      if(st.mem + im.width * im.height * 4 > CAP){ st.over++; fin(null); return; }
       const flip = t.flipY; let done = false; const once = b => { if(done){ if(b) b.close(); return; } done = true; fin(b, flip); };
       open(im, flip).then(once, () => once(null)); setTimeout(() => once(null), 4000); }, onProgress, onError);
     return t; };
@@ -32607,11 +32608,11 @@ const Walk=(()=>{
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
     }else { jwUpdate(sdt); if(BW) BW.tick(sdt); }
     /* v405: 1 秒 27 コマに届かない間は、遠くの便（700m より先か、150m より先で画面の外）を 0.09 秒ためてから 1 回で進める。街じゅうの約 100 便を、毎コマ 1〜2 回ずつ進めていた。
-       乗っている便・近い便・着いたばかりの便（扉の側を決める）は今までどおり */
+       列車（長いので、先頭が遠くても後ろの車両が目の前に居ることがある）・乗っている便・近い便・着いたばかりの便（扉の側を決める）は今までどおり */
     slowT+=(Math.min(sdt,0.2)-slowT)*0.1; const slow=slowT>0.037 && sdt<=0.2, far=slow?[]:null; let L_=BW?services.slice():services;
     if(slow){ const e=camera.matrixWorld.elements, q=Math.hypot(e[8],e[10])||1, fx=-e[8]/q, fz=-e[10]/q, near=[];
       for(const l of L_){ const dx=l.pose.x-camera.position.x, dz=l.pose.z-camera.position.z, d2=dx*dx+dz*dz;
-        const f=d2>22500 && !(W.car&&W.car.line===l) && !(l.dwell>0&&l.held<0.11) && (d2>490000 || dx*fx+dz*fz<0.3*Math.sqrt(d2)); (f?far:near).push(l); } L_=near; }
+        const f=d2>22500 && l.kind!=="jr" && !(W.car&&W.car.line===l) && !(l.dwell>0&&l.held<0.11) && (d2>490000 || dx*fx+dz*fz<0.3*Math.sqrt(d2)); (f?far:near).push(l); } L_=near; }
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW&&!slow&&k?services.slice():L_){ if(k && slow && !services.includes(l)) continue; if(l._ac>0){ const a=l._ac; l._ac=0; service(l,a); } service(l,h); } }
     if(far) for(const l of far){ l._ac=(l._ac||0)+sdt; if(l._ac<0.09 || !services.includes(l)) continue; const a=l._ac; l._ac=0; service(l,Math.min(a,0.2)); }
     trainDetail();
