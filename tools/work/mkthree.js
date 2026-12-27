@@ -17,17 +17,17 @@ const PATCHES = [
 
   /* 2. シェーダーは作り始めた直後に「出来たか」を尋ねており、出来上がるまで画面も読み込みも止まっていた。
         renderer.asyncPrograms が真の間は、裏（GPU の側の別の処理）で作らせ、出来た物から使う */
-  /* v396: 裏で作らせる物は、頼む数を絞って順番に頼む（renderer.okaLinks、下の okaLinkQ）。何十個も一度に頼むと、Windows では作る仕事がパソコンの全部の CPU を使い切り、
+  /* v399: 裏で作らせる物は、頼む数を絞って順番に頼む（renderer.okaLinks、下の okaLinkQ）。何十個も一度に頼むと、Windows では作る仕事がパソコンの全部の CPU を使い切り、
      そのたびに 1〜2 秒、読み込みもほかの窓も止まっていた（読み込み全体で約 10 秒） */
   ["program check", "const M=b+w+u,S=Pr(a,35633,b+_+h),T=Pr(a,35632,M);if(a.attachShader(x,S),a.attachShader(x,T),void 0!==n.index0AttributeName?a.bindAttribLocation(x,0,n.index0AttributeName):!0===n.morphTargets&&a.bindAttribLocation(x,0,\"position\"),a.linkProgram(x),t.debug.checkShaderErrors){",
     "const M=b+w+u,okV=b+_+h,okI=void 0!==n.index0AttributeName?n.index0AttributeName:!0===n.morphTargets?\"position\":\"\",okP=t.okaLinks?t.okaLinks.take(okV,M,okI):null;null!==okP&&(a.deleteProgram(x),x=okP);const S=null===okP?Pr(a,35633,okV):null,T=null===okP?Pr(a,35632,M):null;" +
     "if(null===okP&&(a.attachShader(x,S),a.attachShader(x,T),okI&&a.bindAttribLocation(x,0,okI),t.asyncPrograms&&t.okaLinks?t.okaLinks.add(x):a.linkProgram(x)),null===okP&&t.debug.checkShaderErrors&&!t.asyncPrograms){"],
   ["program handle", "x=a.createProgram();let _,w,b=n.glslVersion", "x0=0;let x=a.createProgram(),_,w,b=n.glslVersion"],
-  /* v396: 同じ計算で数だけが違う材質が、数ごとに別のシェーダーになっていた。透け抜きのしきい値（alphaTest）は、数を uniform で渡して 1 つにまとめる */
+  /* v399: 同じ計算で数だけが違う材質が、数ごとに別のシェーダーになっていた。透け抜きのしきい値（alphaTest）は、数を uniform で渡して 1 つにまとめる */
   ["alpha test uniform", "n.alphaTest?\"#define ALPHATEST \"+n.alphaTest+(n.alphaTest%1?\"\":\".0\"):\"\",", "okaSnw(t,n)?\"#define OKA_SNOW\":\"\",n.alphaTest?\"uniform float okaAT;\\n#define ALPHATEST okaAT\":\"\","],
   ["alpha test key", "for(let t=0;t<g.length;t++)n.push(e[g[t]]);n.push(t.outputEncoding),n.push(t.gammaFactor)}", "for(let t=0;t<g.length;t++)n.push(\"alphaTest\"===g[t]?!!e.alphaTest:e[g[t]]);n.push(t.outputEncoding),n.push(t.gammaFactor),okaSnw(t,e)&&n.push(\"okaSnow\")}"],
   ["alpha test value", "g&&(y.setValue(pt,\"toneMappingExposure\",f.toneMappingExposure),", "g&&(n.alphaTest&&y.setValue(pt,\"okaAT\",n.alphaTest),y.setValue(pt,\"toneMappingExposure\",f.toneMappingExposure),"],
-  /* v396: 積もった雪の計算（app.js の Snow）は、雪の時だけシェーダーに入れる（renderer.okaSnow）。晴れの日も全部の材質に入っていて、1 つ作る時間の 8 割ほどを占めていた。
+  /* v399: 積もった雪の計算（app.js の Snow）は、雪の時だけシェーダーに入れる（renderer.okaSnow）。晴れの日も全部の材質に入っていて、1 つ作る時間の 8 割ほどを占めていた。
      切り替わったら、材質ごとに次に描く時に選び直す */
   ["snow pick", "let u=!1;n.version===c.__version?", "let u=void 0!==c.currentProgram&&c.okaSn!==f.okaSnow;n.version===c.__version?"],
   ["snow mark", "function Pt(t,e,n){!0!==e.isScene&&(e=k);const i=Z.get(t),", "function Pt(t,e,n){!0!==e.isScene&&(e=k);const i=Z.get(t);i.okaSn=f.okaSnow;const "],

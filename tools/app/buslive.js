@@ -15,7 +15,7 @@ function BusLive(H){
   /* 始発の停留所（駅前広場以外）へ入ってくる道: 車の車線を後ろへたどって 130m ほど足す。先に待っている人の前へ、遠くから走ってくるため */
   let REV=null, REVn=0; const LEAD=135;
   function leadIn(q){ const G=Traffic.segs, a=q.P[0]; let u=null; for(let k=1;k<q.P.length;k++){ const dx=q.P[k][0]-a[0], dz=q.P[k][2]-a[2], l=Math.hypot(dx,dz); if(l>6){ u=[dx/l,dz/l]; break; } } if(!u) return null;
-    if(!REV||REVn!==G.length){ REVn=G.length; const o=new Int32Array(G.length+1); let m=0; for(const g of G) for(const j of g.next){ o[j+1]++; m++; } for(let i=0;i<G.length;i++) o[i+1]+=o[i]; const f=o.slice(), v=new Int32Array(m); for(const g of G) for(const j of g.next) v[f[j]++]=g.i; REV=(i)=>v.subarray(o[i],o[i+1]); }   // v396: 車線ごとの配列（約 10 万個）を 1 本の並びに（順番は同じ）
+    if(!REV||REVn!==G.length){ REVn=G.length; const o=new Int32Array(G.length+1); let m=0; for(const g of G) for(const j of g.next){ o[j+1]++; m++; } for(let i=0;i<G.length;i++) o[i+1]+=o[i]; const f=o.slice(), v=new Int32Array(m); for(const g of G) for(const j of g.next) v[f[j]++]=g.i; REV=(i)=>v.subarray(o[i],o[i+1]); }   // v399: 車線ごとの配列（約 10 万個）を 1 本の並びに（順番は同じ）
     const T=new THREE.Vector3(), O=new THREE.Vector3(); let g=null, s0=0, bd=1e9;
     for(const h of G){ const P=h.P; if(!h.lane||P.n<2||Math.abs(P.P[0]-a[0])>P.len+30||Math.abs(P.P[2]-a[2])>P.len+30) continue; for(let k=0;k<P.n;k++){ const dx=P.P[k*3]-a[0], dz=P.P[k*3+2]-a[2]; if(dx>30||dx<-30||dz>30||dz<-30) continue; for(let s=Math.max(0,P.C[k]-16);s<=Math.min(P.len,P.C[k]+16);s+=1){ pathPt(P,s,O); pathTan(P,s,T); const d=Math.hypot(O.x-a[0],O.z-a[2]); if(d<bd&&d<4.6&&Math.abs(O.y-a[1])<2&&T.x*u[0]+T.z*u[1]>0.9){ bd=d; g=h; s0=s; } } } }
     if(!g) return leadBus(a,u); const L=[a.slice()], sig=[]; let s=s0-12, len=0, n=0; const seen=new Set([g.i]); let last=a;
