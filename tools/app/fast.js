@@ -14,6 +14,17 @@ const Scratch = { P: new Map(),
   take(C, n){ let m = 1024; while(m < n) m *= 2; const L = this.P.get(C.name + m); return L && L.length ? L.pop() : new C(m); },
   give(a){ if(a.byteLength > 8388608) return; const k = a.constructor.name + a.length, L = this.P.get(k); if(!L) this.P.set(k, [a]); else if(L.length < 6 && !L.includes(a)) L.push(a); } };
 
+/* v411: 数 → 番号（0 以上）の表。升の番号ごとに小さな物や並びを Map に入れると、30 万升で約 90MB になり、ブラウザがメモリーを片付けるたびに全部たどるので、画面が長く止まる。
+   ここでは数の並び 2 本だけで持つ。無い時は -1。消した所は印（-2）を残す */
+class NumTab {
+  constructor(n = 1024){ let m = 16; while(m < n * 1.6) m *= 2; this.m = m; this.k = new Float64Array(m); this.v = new Int32Array(m).fill(-1); this.n = 0; this.size = 0; }
+  static h(k){ let h = Math.imul(k | 0, 0x9E3779B1) ^ Math.imul(Math.floor(k / 4294967296), 0x85EBCA6B); h ^= h >>> 15; return h ^ (h >>> 7); }
+  get(k){ const m = this.m - 1, K = this.k, V = this.v; for(let h = NumTab.h(k) & m; ; h = (h + 1) & m){ const v = V[h]; if(v === -1) return -1; if(v !== -2 && K[h] === k) return v; } }
+  set(k, v){ if(this.n * 1.6 > this.m) this.re(); const m = this.m - 1, K = this.k, V = this.v; for(let h = NumTab.h(k) & m; ; h = (h + 1) & m){ const o = V[h]; if(o === -1){ K[h] = k; V[h] = v; this.n++; this.size++; return; } if(o !== -2 && K[h] === k){ V[h] = v; return; } } }
+  delete(k){ const m = this.m - 1, K = this.k, V = this.v; for(let h = NumTab.h(k) & m; ; h = (h + 1) & m){ const v = V[h]; if(v === -1) return false; if(v !== -2 && K[h] === k){ V[h] = -2; this.size--; return true; } } }
+  re(){ const K = this.k, V = this.v, t = new NumTab(Math.max(16, this.size * 2)); for(let i = 0; i < V.length; i++) if(V[i] >= 0) t.set(K[i], V[i]); this.m = t.m; this.k = t.k; this.v = t.v; this.n = t.n; }
+}
+
 class NumBuf {
   constructor(n = 64){ this.a = new Float64Array(n); this.length = 0; this.v = undefined; }
   /* 大きな入れ物は使い回す（新しい入れ物は、初めて書く時に OS が場所を用意するので、Windows の Chrome では 1MB で約 0.8 ミリ秒かかる）。

@@ -14,6 +14,17 @@ const Scratch = { P: new Map(),
   take(C, n){ let m = 1024; while(m < n) m *= 2; const L = this.P.get(C.name + m); return L && L.length ? L.pop() : new C(m); },
   give(a){ if(a.byteLength > 8388608) return; const k = a.constructor.name + a.length, L = this.P.get(k); if(!L) this.P.set(k, [a]); else if(L.length < 6 && !L.includes(a)) L.push(a); } };
 
+/* v411: 数 → 番号（0 以上）の表。升の番号ごとに小さな物や並びを Map に入れると、30 万升で約 90MB になり、ブラウザがメモリーを片付けるたびに全部たどるので、画面が長く止まる。
+   ここでは数の並び 2 本だけで持つ。無い時は -1。消した所は印（-2）を残す */
+class NumTab {
+  constructor(n = 1024){ let m = 16; while(m < n * 1.6) m *= 2; this.m = m; this.k = new Float64Array(m); this.v = new Int32Array(m).fill(-1); this.n = 0; this.size = 0; }
+  static h(k){ let h = Math.imul(k | 0, 0x9E3779B1) ^ Math.imul(Math.floor(k / 4294967296), 0x85EBCA6B); h ^= h >>> 15; return h ^ (h >>> 7); }
+  get(k){ const m = this.m - 1, K = this.k, V = this.v; for(let h = NumTab.h(k) & m; ; h = (h + 1) & m){ const v = V[h]; if(v === -1) return -1; if(v !== -2 && K[h] === k) return v; } }
+  set(k, v){ if(this.n * 1.6 > this.m) this.re(); const m = this.m - 1, K = this.k, V = this.v; for(let h = NumTab.h(k) & m; ; h = (h + 1) & m){ const o = V[h]; if(o === -1){ K[h] = k; V[h] = v; this.n++; this.size++; return; } if(o !== -2 && K[h] === k){ V[h] = v; return; } } }
+  delete(k){ const m = this.m - 1, K = this.k, V = this.v; for(let h = NumTab.h(k) & m; ; h = (h + 1) & m){ const v = V[h]; if(v === -1) return false; if(v !== -2 && K[h] === k){ V[h] = -2; this.size--; return true; } } }
+  re(){ const K = this.k, V = this.v, t = new NumTab(Math.max(16, this.size * 2)); for(let i = 0; i < V.length; i++) if(V[i] >= 0) t.set(K[i], V[i]); this.m = t.m; this.k = t.k; this.v = t.v; this.n = t.n; }
+}
+
 class NumBuf {
   constructor(n = 64){ this.a = new Float64Array(n); this.length = 0; this.v = undefined; }
   /* 大きな入れ物は使い回す（新しい入れ物は、初めて書く時に OS が場所を用意するので、Windows の Chrome では 1MB で約 0.8 ミリ秒かかる）。
@@ -27295,7 +27306,7 @@ const RailEnv = (() => {
   let KC = KB; const wide = (kb, f) => { const p = KC; KC = kb; try { return f(); } finally { KC = p; } };
   let CIV = false; const civic = (v, f) => { const old = CIV; CIV = v; try { return f(); } finally { CIV = old; } };
   const CS = 4, YLO = 0.3, YHI = 6.1, MG = 3.0, HALF = 0.55;
-  let X = null, Y, Z, TX, TZ, K, JXS, DECK, N = 0, ver = 0, ONLYJX = 0; let cells = new Map(), coarseCells = new Map(), CSM = null; const ids = []; const COARSE=128;   // ONLYJX: JR の路盤を、広域の線路（JX）とだけ比べる時
+  let X = null, Y, Z, TX, TZ, K, JXS, DECK, N = 0, ver = 0, ONLYJX = 0; let cells = new NumTab(), NC = 0, CA = null, CL = null, CH = null, coarseCells = new Map(), CSM = null;   /* v411: 升は番号で持つ。CA = 点の並び CSM の始まり（次の升の始まりまで）、CL・CH = 高さの下と上 */ const ids = []; const COARSE=128;   // ONLYJX: JR の路盤を、広域の線路（JX）とだけ比べる時
   const stat = { mesh: 0, tri: 0, obj: 0, bldg: 0, inst: 0, lower: 0, post: 0 }, log = [];   // log: 確かめ用（何をどこで: [種類, 名前, x, z]）。4000 件まで
   let curName = "";
   const note = (kind, x, z) => { if(log.length < 4000) log.push([kind, curName, Math.round(x), Math.round(z)]); };
@@ -27317,11 +27328,11 @@ const RailEnv = (() => {
     return T;
   }
   function build(T){const q=drainBootSteps(buildSteps(T));install(q);}
-  function install(q){({X,Y,Z,TX,TZ,K,JXS,DECK,N,CSM}=q);cells=q.cells;coarseCells=q.coarseCells;ids.length=0;ids.push(...q.ids);nearSet();overSet();}
+  function install(q){({X,Y,Z,TX,TZ,K,JXS,DECK,N,CSM,NC,CA,CL,CH}=q);cells=q.cells;coarseCells=q.coarseCells;ids.length=0;ids.push(...q.ids);nearSet();overSet();}
   /* v356: 三角形ごとの下見。線路の点のある 4m 升と、そのまわり 8 升に印を付けておく。調べる余白（最大 3.7m）は 1 升より狭いので、三角形の掛かる升に印が無ければ、線路の空間には絶対に入らない。
      升の番号は混ぜて 1 ビットの表に入れる（ほかの升と重なっても、余分に調べるだけ）。結果は同じで、街のほとんどの三角形をここで飛ばせる */
   const NBN = (1 << 25) - 1; let NB = null; const nbH = (i, j) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & NBN;
-  function nearSet(){ NB = new Uint8Array((NBN + 1) >> 3); for(const c of cells.values()){ const s = CSM[c.a], i = Math.floor(X[s] / CS), j = Math.floor(Z[s] / CS); for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const h = nbH(i + a, j + b); NB[h >> 3] |= 1 << (h & 7); } } }
+  function nearSet(){ NB = new Uint8Array((NBN + 1) >> 3); for(let c = 0; c < NC; c++){ const s = CSM[CA[c]], i = Math.floor(X[s] / CS), j = Math.floor(Z[s] / CS); for(let a = -1; a <= 1; a++) for(let b = -1; b <= 1; b++){ const h = nbH(i + a, j + b); NB[h >> 3] |= 1 << (h & 7); } } }
   function nearTri(ax_, az, bx, bz, cx, cz){
     const i0 = Math.floor((ax_ < bx ? (ax_ < cx ? ax_ : cx) : (bx < cx ? bx : cx)) / CS), i1 = Math.floor((ax_ > bx ? (ax_ > cx ? ax_ : cx) : (bx > cx ? bx : cx)) / CS), j0 = Math.floor((az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz)) / CS), j1 = Math.floor((az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz)) / CS);
     if((i1 - i0 + 1) * (j1 - j0 + 1) > 64) return true;
@@ -27329,24 +27340,24 @@ const RailEnv = (() => {
     return false; }
   function* buildSteps(T){
     yield "広域線路の衝突判定を構築中…";
-    let X,Y,Z,TX,TZ,K,JXS,DECK,N;const cells=new Map(),coarseCells=new Map(),ids=[];
+    let X,Y,Z,TX,TZ,K,JXS,DECK,N;const cells=new NumTab(1<<18),coarseCells=new Map(),ids=[];
     let n = 0; for(const t of T) for(let i = 0, V = t.V, a = 0; i + 1 < t.n; i++, a += 4){ if((i&8191)===0)yield null; if(t.ok[i] && t.ok[i + 1]) n += Math.max(1, Math.ceil(Math.hypot(V[a + 4] - V[a], V[a + 6] - V[a + 2]))); }
     X = new Float64Array(n); Y = new Float32Array(n); Z = new Float64Array(n); TX = new Float32Array(n); TZ = new Float32Array(n); K = new Uint8Array(n); JXS = new Uint8Array(n); DECK = new Float32Array(n); ids.length = 0; const ci = new Int32Array(n); let cn = new Int32Array(65536), nc = 0;
     // 升の表を二重に持たず、同じ Map の値だけを確定形に置き換える（順序と点番号を維持）。
-    cells.clear(); let k = 0;
+    let k = 0;
     for(const t of T){ const kk = KN.indexOf(t.kind), isJX = t.id.startsWith("jx:") ? 1 : 0; ids.push(t.id);
       for(let i = 0, V = t.V; i + 1 < t.n; i++){ if((i&8191)===0)yield null; if(!t.ok[i] || !t.ok[i + 1]) continue; const q = i * 4, a0 = V[q], a1 = V[q + 1], a2 = V[q + 2], a3 = V[q + 3], b0 = V[q + 4], b1 = V[q + 5], b2 = V[q + 6], b3 = V[q + 7];
         const L = Math.hypot(b0 - a0, b2 - a2); if(L < 1e-6) continue; const m = Math.max(1, Math.ceil(L)), tx = (b0 - a0) / L, tz = (b2 - a2) / L;
         for(let j = 0; j < m; j++){ const f = (j + 0.5) / m; X[k] = a0 + (b0 - a0) * f; Y[k] = a1 + (b1 - a1) * f; Z[k] = a2 + (b2 - a2) * f; TX[k] = tx; TZ[k] = tz; K[k] = kk; JXS[k] = isJX; DECK[k] = a3 && b3 ? Math.max(a3, b3) : 0;
-          const key = ck(Math.floor(X[k] / CS), Math.floor(Z[k] / CS)); let c = cells.get(key); if(c === undefined){ cells.set(key, c = nc++); if(c >= cn.length){ const q = new Int32Array(cn.length * 2); q.set(cn); cn = q; } } cn[c]++; ci[k] = c; k++; } } }
-    N = k; coarseCells.clear(); let order=0;const cellSamples=new Int32Array(N);
+          const key = ck(Math.floor(X[k] / CS), Math.floor(Z[k] / CS)); let c = cells.get(key); if(c < 0){ cells.set(key, c = nc++); if(c >= cn.length){ const q = new Int32Array(cn.length * 2); q.set(cn); cn = q; } } cn[c]++; ci[k] = c; k++; } } }
+    N = k; const lo_=new Float64Array(nc),hi_=new Float64Array(nc);const cellSamples=new Int32Array(N);
     // v399: 升ごとの番号の並びを、配列に 1 つずつ足すのではなく、先に数えてから 1 本の並びに入れる（並び順は同じ）
     const co = new Int32Array(nc + 1); for(let i = 0; i < nc; i++) co[i + 1] = co[i] + cn[i]; { const f = co.slice(0, nc); for(let i = 0; i < N; i++) cellSamples[f[ci[i]]++] = i; }
-    for(const [key, id] of cells){ const a = co[id], b = co[id + 1]; if((order&2047)===0)yield null; let lo = 1e9, hi = -1e9; for(let m = a; m < b; m++){ const s = cellSamples[m]; if(Y[s] < lo) lo = Y[s]; if(Y[s] > hi) hi = Y[s]; }
-      const s0=cellSamples[a],c={a,b,lo:lo+YLO,hi:hi+YHI,order:order++};cells.set(key,c);   // 升の中の点 = CSM の a 番目から b の手前まで（升ごとの小さな並びを約 20 万個作らない）
-      const k=ck(Math.floor(X[s0]/COARSE),Math.floor(Z[s0]/COARSE)); let list=coarseCells.get(k); if(!list)coarseCells.set(k,list=[]); list.push(c);
+    for(let id = 0; id < nc; id++){ const a = co[id], b = co[id + 1]; if((id&2047)===0)yield null; let lo = 1e9, hi = -1e9; for(let m = a; m < b; m++){ const s = cellSamples[m]; if(Y[s] < lo) lo = Y[s]; if(Y[s] > hi) hi = Y[s]; }
+      const s0=cellSamples[a];lo_[id]=lo+YLO;hi_[id]=hi+YHI;   // 升の中の点 = CSM の a 番目から b の手前まで（升ごとの小さな並びを約 20 万個作らない）
+      const k=ck(Math.floor(X[s0]/COARSE),Math.floor(Z[s0]/COARSE)); let list=coarseCells.get(k); if(!list)coarseCells.set(k,list=[]); list.push(id);
     }
-    return {X,Y,Z,TX,TZ,K,JXS,DECK,N,cells,coarseCells,ids,CSM:cellSamples};
+    return {X,Y,Z,TX,TZ,K,JXS,DECK,N,cells,coarseCells,ids,CSM:cellSamples,NC:nc,CA:co,CL:lo_,CH:hi_};
   }
   // 大きな地形の三角形を全線の数十万セルと比べず、周囲128mの桶だけ候補にする。
   // 小さい4mセルの代表点のずれを含めて余分にCS拡張する。候補の最終判定は元のまま。
@@ -27376,22 +27387,22 @@ const RailEnv = (() => {
     const area=(i1-i0+1)*(j1-j0+1);
     if(area > 4096) return triBig(ax_, ay, az, bx, by, bz, cx, cy, cz, x0, x1, z0, z1, ya, yb);
     if(area>=8&&coarseBox(x0,x1,z0,z1,true)===false)return -1;
-    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c || yb < c.lo - (CIV ? 0.85 : 0) || ya > c.hi) continue;
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(c < 0 || yb < CL[c] - (CIV ? 0.85 : 0) || ya > CH[c]) continue;
       const r = tri1(c, ax_, ay, az, bx, by, bz, cx, cy, cz, ya, yb); if(r >= 0) return r; }
     return -1;
   }
   function triBig(ax_, ay, az, bx, by, bz, cx, cy, cz, x0, x1, z0, z1, ya, yb){
     const lists=coarseBox(x0,x1,z0,z1); let best=-1,order=Infinity;
-    const examine=c=>{if(c.order>=order||yb<c.lo-(CIV?0.85:0)||ya>c.hi)return;const s0=CSM[c.a];
+    const examine=c=>{if(c>=order||yb<CL[c]-(CIV?0.85:0)||ya>CH[c])return;const s0=CSM[CA[c]];
       if(X[s0]<x0-CS||X[s0]>x1+CS||Z[s0]<z0-CS||Z[s0]>z1+CS)return;
-      const r=tri1(c,ax_,ay,az,bx,by,bz,cx,cy,cz,ya,yb);if(r>=0){best=r;order=c.order;}};
+      const r=tri1(c,ax_,ay,az,bx,by,bz,cx,cy,cz,ya,yb);if(r>=0){best=r;order=c;}};
     // 元のセル順で最初に当たる番号を維持。高さの修正も同じ線路番号を使う。
-    if(lists===null){for(const c of cells.values()){examine(c);if(best>=0)break;}}
+    if(lists===null){for(let c=0;c<NC;c++){examine(c);if(best>=0)break;}}
     else for(const list of lists)for(const c of list)examine(c);
     return best;
   }
   function tri1(L_, ax_, ay, az, bx, by, bz, cx, cy, cz, ya, yb){
-    for(let m = L_.a, me = L_.b; m < me; m++){ const s = CSM[m], ry = Y[s]; if(yb < ry + (CIV ? -0.5 : YLO) || ya > ry + YHI || (ONLYJX && !JXS[s])) continue;
+    for(let m = CA[L_], me = CA[L_ + 1]; m < me; m++){ const s = CSM[m], ry = Y[s]; if(yb < ry + (CIV ? -0.5 : YLO) || ya > ry + YHI || (ONLYJX && !JXS[s])) continue;
       const tx = TX[s], tz = TZ[s], sx = X[s], sz = Z[s];
       const la = (ax_ - sx) * tx + (az - sz) * tz, lb = (bx - sx) * tx + (bz - sz) * tz, lc = (cx - sx) * tx + (cz - sz) * tz;
       if((la > HALF && lb > HALF && lc > HALF) || (la < -HALF && lb < -HALF && lc < -HALF)) continue;
@@ -27412,8 +27423,8 @@ const RailEnv = (() => {
     if(!X || OFF) return false;
     const pad = civilian ? 3.7 : MG;
     const i0 = Math.floor((x - r - pad) / CS), i1 = Math.floor((x + r + pad) / CS), j0 = Math.floor((z - r - pad) / CS), j1 = Math.floor((z + r + pad) / CS);
-    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c || y1 < c.lo - (civilian ? 2.5 : 0) || y0 > c.hi) continue;
-      for(let m_ = c.a; m_ < c.b; m_++){ const s = CSM[m_]; const ry = Y[s]; if(y0 > ry + YHI) continue; const l = (x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]; if(Math.abs(l) > HALF + r) continue;
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(c < 0 || y1 < CL[c] - (civilian ? 2.5 : 0) || y0 > CH[c]) continue;
+      for(let m_ = CA[c], me_ = CA[c + 1]; m_ < me_; m_++){ const s = CSM[m_]; const ry = Y[s]; if(y0 > ry + YHI) continue; const l = (x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]; if(Math.abs(l) > HALF + r) continue;
         const d = Math.abs(-(x - X[s]) * TZ[s] + (z - Z[s]) * TX[s]);
         if(civilian && DECK[s] && d < DECK[s] + r && y0 < ry - 0.35 && y1 > ry - 0.35){ stat.post++; return true; }
         for(const [hw, h0, h1] of KBW[K[s]]) if(d < hw + r && y1 > ry + h0 && y0 < ry + h1){ stat.post++; return true; } } }   // v293: 小物は建築限界の幅で
@@ -27425,13 +27436,13 @@ const RailEnv = (() => {
     const mg = CIV ? 3.7 : MG; const i0 = Math.floor((x0 - mg) / CS), i1 = Math.floor((x1 + mg) / CS), j0 = Math.floor((z0 - mg) / CS), j1 = Math.floor((z1 + mg) / CS);
     if((i1 - i0 + 1) * (j1 - j0 + 1) > 20000){
       const lists=coarseBox(x0-mg,x1+mg,z0-mg,z1+mg);
-      if(lists===null){for(const c of cells.values())if(!(y1<c.lo-(CIV?0.85:0)||y0>c.hi))return true;return false;}
-      for(const list of lists)for(const c of list){const s=CSM[c.a];
+      if(lists===null){for(let c=0;c<NC;c++)if(!(y1<CL[c]-(CIV?0.85:0)||y0>CH[c]))return true;return false;}
+      for(const list of lists)for(const c of list){const s=CSM[CA[c]];
         if(X[s]<x0-mg-CS||X[s]>x1+mg+CS||Z[s]<z0-mg-CS||Z[s]>z1+mg+CS)continue;
-        if(!(y1<c.lo-(CIV?0.85:0)||y0>c.hi))return true;
+        if(!(y1<CL[c]-(CIV?0.85:0)||y0>CH[c]))return true;
       }return false;
     }
-    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(c && !(y1 < c.lo - (CIV ? 0.85 : 0) || y0 > c.hi)) return true; }
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(c >= 0 && !(y1 < CL[c] - (CIV ? 0.85 : 0) || y0 > CH[c])) return true; }
     return false;
   }
   // ---- 三角形の並び（位置の配列 + 世界への変換）を潰す
@@ -27505,8 +27516,8 @@ const RailEnv = (() => {
       if(!opt.setY || !(didUp || didDown)) return;
       index(); for(let vi = 0; vi < posIx.n; vi++){ if(posIx.head[vi] < 0) continue; get(vq(posIx.head[vi]), A); const x = A[0], y = A[1], z = A[2];
         const i0 = Math.floor((x - 6) / CS), i1 = Math.floor((x + 6) / CS), j0 = Math.floor((z - 6) / CS), j1 = Math.floor((z + 6) / CS); let to = null;
-        for(let i = i0; i <= i1 && to === null; i++) for(let j = j0; j <= j1 && to === null; j++){ const c = cells.get(ck(i, j)); if(!c || y < c.lo - 0.4 || y > c.hi + 1) continue;
-          for(let m_ = c.a; m_ < c.b; m_++){ const s = CSM[m_]; const ry = Y[s], dy = y - ry; if(dy < 0.28 || dy > TOPR[K[s]]) continue;
+        for(let i = i0; i <= i1 && to === null; i++) for(let j = j0; j <= j1 && to === null; j++){ const c = cells.get(ck(i, j)); if(c < 0 || y < CL[c] - 0.4 || y > CH[c] + 1) continue;
+          for(let m_ = CA[c], me_ = CA[c + 1]; m_ < me_; m_++){ const s = CSM[m_]; const ry = Y[s], dy = y - ry; if(dy < 0.28 || dy > TOPR[K[s]]) continue;
             if(Math.abs((x - X[s]) * TX[s] + (z - Z[s]) * TZ[s]) > 0.6 || Math.abs(-(x - X[s]) * TZ[s] + (z - Z[s]) * TX[s]) > HWE[K[s]]) continue;
             if(didUp && dy >= 2.5){ to = ry + TOPR[K[s]]; break; }
             if(didDown && dy <= 1.6){ to = ry + 0.28; break; } } }
@@ -27553,8 +27564,8 @@ const RailEnv = (() => {
     hit = false; for(let i = Math.floor(x0 / CS), e = Math.floor(x1 / CS), f = Math.floor(z1 / CS); i <= e && !hit; i++) for(let j = Math.floor(z0 / CS); j <= f; j++) if(OB[ovH(i, j) & OBN]){ hit = true; break; } if(!hit) return;
     x0 -= 1.8; x1 += 1.8; z0 -= 1.8; z1 += 1.8;
     const i0 = Math.floor(x0 / CS), i1 = Math.floor(x1 / CS), j0 = Math.floor(z0 / CS), j1 = Math.floor(z1 / CS);
-    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c || yb < c.lo + 4 || ya > c.hi + OVHI - 6) continue;
-      for(let m_ = c.a; m_ < c.b; m_++){ const s = CSM[m_]; const ry = Y[s], lo = OVLO[K[s]]; if(yb < ry + lo || ya > ry + OVHI || OV[s] <= Math.max(lo, ya - ry)) continue;
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(c < 0 || yb < CL[c] + 4 || ya > CH[c] + OVHI - 6) continue;
+      for(let m_ = CA[c], me_ = CA[c + 1]; m_ < me_; m_++){ const s = CSM[m_]; const ry = Y[s], lo = OVLO[K[s]]; if(yb < ry + lo || ya > ry + OVHI || OV[s] <= Math.max(lo, ya - ry)) continue;
         const tx = TX[s], tz = TZ[s], la = (ax_ - X[s]) * tx + (az - Z[s]) * tz, lb = (bx - X[s]) * tx + (bz - Z[s]) * tz, lc = (cx - X[s]) * tx + (cz - Z[s]) * tz;
         if((la > HALF && lb > HALF && lc > HALF) || (la < -HALF && lb < -HALF && lc < -HALF)) continue;
         const da = -(ax_ - X[s]) * tz + (az - Z[s]) * tx, db = -(bx - X[s]) * tz + (bz - Z[s]) * tx, dc = -(cx - X[s]) * tz + (cz - Z[s]) * tx; if((da > OVW && db > OVW && dc > OVW) || (da < -OVW && db < -OVW && dc < -OVW)) continue;
@@ -27585,8 +27596,8 @@ const RailEnv = (() => {
   // 線路の上の点 (x,y,z)・向き (tx,tz) の上の空き（m）。線路の点が無い所は 99
   function over(x, y, z, tx, tz){
     if(!OV) return 99; let best = 99; const i0 = Math.floor((x - 1) / CS), i1 = Math.floor((x + 1) / CS), j0 = Math.floor((z - 1) / CS), j1 = Math.floor((z + 1) / CS);
-    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(!c) continue;
-      for(let m_ = c.a; m_ < c.b; m_++){ const s = CSM[m_]; if(OV[s] >= best || Math.abs(Y[s] - y) > 1.5) continue; const dx = X[s] - x, dz = Z[s] - z; if(Math.abs(dx * tx + dz * tz) < 0.8 && Math.abs(-dx * tz + dz * tx) < 0.9) best = OV[s] + Y[s] - y; } }
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const c = cells.get(ck(i, j)); if(c < 0) continue;
+      for(let m_ = CA[c], me_ = CA[c + 1]; m_ < me_; m_++){ const s = CSM[m_]; if(OV[s] >= best || Math.abs(Y[s] - y) > 1.5) continue; const dx = X[s] - x, dz = Z[s] - z; if(Math.abs(dx * tx + dz * tz) < 0.8 && Math.abs(-dx * tz + dz * tx) < 0.9) best = OV[s] + Y[s] - y; } }
     return best;
   }
   function cutQ1(c, q){
@@ -36443,13 +36454,13 @@ const Car = (() => {
   function clearBlock(x, z, r) { if (!G || !G.B) return; for (let dz = -r; dz <= r; dz += 1) for (let dx = -r; dx <= r; dx += 1) { const i = Math.floor((x + dx - G.x0) / G.bstep), j = Math.floor((z + dz - G.z0) / G.bstep); if (i < 0 || j < 0 || i >= G.bnx || j >= G.bnz) continue; G.B[j * G.brow + (i >> 3)] &= ~(1 << (7 - (i & 7))); HB.delete(j * G.bnx + i); } }
   /* v116: 高さのある壁（橋脚・持ち上げた道の縁の壁・駅前の駐車車両）。以前は 1m 升の平面の印（G.B）に書いていたため、高さを見ずに当たり、
      橋の上を走っていると、真下の橋脚・高架下の駐車車両の印に「何もないのに衝突」していた。升ごとに [下端, 上端] を持ち、車体の高さ（路面＋0.25〜1.4m）と重なる時だけ当たる */
-  const HB = new Map();
-  function hbAt(i, j, yref) { const a = HB.get(j * G.bnx + i); if (!a) return 0; if (yref === undefined || yref === null || yref !== yref) return 1;
-    for (let t = 0; t < a.length; t += 2) if (a[t] < yref + 1.4 && a[t + 1] > yref + 0.25) return 1; return 0; }
+  const HB = new NumTab(65536); let HY = new Float64Array(131072), HX = new Int32Array(65536), HN = 0;   // v411: 升 → 最初の組の番号。組 = [下端, 上端]（HY）と、同じ升の次の組（HX。無ければ -1）
+  function hbAt(i, j, yref) { let t = HB.get(j * G.bnx + i); if (t < 0) return 0; if (yref === undefined || yref === null || yref !== yref) return 1;
+    for (; t >= 0; t = HX[t]) if (HY[t * 2] < yref + 1.4 && HY[t * 2 + 1] > yref + 0.25) return 1; return 0; }
   // v23: 橋脚などを衝突判定（1m のビット列）に加える
   function addBlock(x, z, r, y0, y1) { if (!G || !G.B) return; const hy = y0 === y0 && y1 === y1 && y0 !== undefined && y1 !== undefined;
     for (let dz = -r; dz <= r; dz += 1) for (let dx = -r; dx <= r; dx += 1) { const i = Math.floor((x + dx - G.x0) / G.bstep), j = Math.floor((z + dz - G.z0) / G.bstep); if (i < 0 || j < 0 || i >= G.bnx || j >= G.bnz) continue;
-      if (hy) { const k = j * G.bnx + i; let a = HB.get(k); if (!a) HB.set(k, a = []); a.push(y0, y1); } else G.B[j * G.brow + (i >> 3)] |= (1 << (7 - (i & 7))); } }
+      if (hy) { const k = j * G.bnx + i; if (HN >= HX.length) { const y = new Float64Array(HY.length * 2), x = new Int32Array(HX.length * 2); y.set(HY); x.set(HX); HY = y; HX = x; } HY[HN * 2] = y0; HY[HN * 2 + 1] = y1; HX[HN] = HB.get(k); HB.set(k, HN++); } else G.B[j * G.brow + (i >> 3)] |= (1 << (7 - (i & 7))); } }
 
   // ---- 車体 ----
   // 歩けない升（建物）を開ける: L = [行, 始まりの列, 長さ, …]（作り直した社殿の向拝の下・門の真ん中など。ShrineKit）
