@@ -390,8 +390,8 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
     /* v356: 1 コマが長い機械で多めに進めていたのをやめる。遅い機械ほど 1 コマがさらに長くなり、始まってから 2〜3 分、動きがずっと重くなっていた（本人のパソコンで 1 コマ平均 54ms・最長 324ms をここで使っていた）。
        決まった量だけにし、ここで使った時間の 12 倍は休む（全体の 8% まで）。全部終わるのは 2 分ほど後になるだけで、絵は同じ */
     const now = performance.now(); if(now < rest) return; renderer.resetState();
-    /* v404: 遊んでいる間の 1 回分を、重い間は 4 分の 1 にする（始まって 1 分ほど、絵を塗る側の時間を 1 コマに約 10 ミリ秒ここで使っていた）。その分、塗る側が空いている読み込みの間に多く進める */
-    const boot = !window.__playReady; let left = boot ? SLICE : shMs > 28 ? SLICE >> 3 : SLICE >> 1;
+    /* v404: 遊んでいる間の 1 回分を、重い間は半分にする（始まって 1 分ほど、絵を塗る側の時間を 1 コマに約 10 ミリ秒ここで使っていた）。その分、塗る側が空いている読み込みの間に多く進める */
+    const boot = !window.__playReady; let left = boot ? SLICE : shMs > 28 ? SLICE >> 2 : SLICE >> 1;
     jobs = jobs.filter(j => { if(!alive(j)){ if(j.d) gl.deleteTexture(j.d); drop(j); return false; } const n = step(j, left); if(n < 0){ drop(j); return false; } left -= n; return true; });   // 途中で要らなくなった絵は、やめる
     while(jobs.length < 6 && left > 0 && q.length && st.on){ const j = q.shift(); if(!alive(j)) continue; begin(j); left -= step(j, left); jobs.push(j); }
     st.left = q.length + jobs.length; renderer.resetState(); const t = performance.now(); rest = boot ? t + 12 : Math.max(now + 45, t + (t - now) * 12);
