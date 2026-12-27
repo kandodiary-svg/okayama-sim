@@ -124,14 +124,18 @@ const BusTT = (() => {
     if(stand(0)){ const d=dh(D.dh.in,false); const i0=P.length; add(d.P,d.V); note(d.sig,i0,d.off); plaza(stand(0),d,legs[0],0); }
     legs.forEach((l,n)=>{ const i0=Math.max(0,P.length-1); add(l.P,l.V); note(l.sig,i0); if(stand(l.b)){ const nx=legs[n+1]||dh(D.dh.out,true); plaza(stand(l.b),l,nx,l.b); if(!legs[n+1]){ const i1=P.length-1; add(nx.P,nx.V); note(nx.sig,i1); } } });
     const S=arcs(P); let lo=0; r={P,V,R,S,stops,sig:[],len:S.at(-1)};
-    for(let i=0;i<st.length;i++){ let s; if(stops[i]&&stops[i].q){ let b=1e9; for(let j=0;j<P.length;j++) if(S[j]>=lo&&R[j]){ const d=hyp(P[j][0]-stops[i].q[0],P[j][2]-stops[i].q[2]); if(d<b-1e-3&&d<0.6){ b=d; s=S[j]; } if(b<0.02) break; } s=(s??lo); stops[i]={s,d:0,stand:stops[i].k}; }
+    for(let i=0;i<st.length;i++){ if(p.x&&p.x.includes(i)){stops[i]={s:lo,d:Infinity,stand:0};continue;} let s; if(stops[i]&&stops[i].q){ let b=1e9; for(let j=0;j<P.length;j++) if(S[j]>=lo&&R[j]){ const d=hyp(P[j][0]-stops[i].q[0],P[j][2]-stops[i].q[2]); if(d<b-1e-3&&d<0.6){ b=d; s=S[j]; } if(b<0.02) break; } s=(s??lo); stops[i]={s,d:0,stand:stops[i].k}; }
       else { const nxI=st.findIndex((q,j)=>j>i&&q[2]), nm=st[i+1]; const hi=lo+ (i?hyp(st[i][3]-st[i-1][3],st[i][4]-st[i-1][4]):60)*2.4+450; let q=project(P,S,st[i][3],st[i][4],lo+(i?6:0),hi); if(!i&&q.s>120&&q.d>12){ const q0=project(P,S,st[0][3],st[0][4],0,120); if(q0.d<q.d+8) q=q0; }   /* 始発の停留所は道の始まりの近く。先で同じ所を回って戻る道（岡山インター）の方を選ばない */ s=q.s; stops[i]={s,d:q.d,stand:0}; } lo=s; }
     let ls=-9; for(const g of sig){ const c=S[Math.min(g.i0,S.length-1)]+g.u, q=project(P,S,g.q[0],g.q[2],Math.max(0,ls,c-25),c+25); if(q.d<8&&q.s>ls+1){ r.sig.push({s:q.s,stop:q.s,g:g.g,ph:g.ph}); ls=q.s; } }
     cacheP.set(key,r); if(cacheP.size>80) cacheP.delete(cacheP.keys().next().value); return r; }
+  // Verified game-road continuations, not published vehicle blocks or depot assignments.
+  let EXIT_DATA=null;
+  function exitData(j){ EXIT_DATA=j&&D&&j.v===1&&j.traffic===D.traffic&&j.net===D.net.n&&j.patterns===D.pats.length?j:null; }
+  function exitOf(pi,q){ const e=EXIT_DATA?.paths?.[pi], a=q.P.at(-1); if(!e||!a||Math.hypot(a[0]-e.end[0],a[2]-e.end[2])>.15||Math.abs(a[1]-e.end[1])>.2||e.p.length<2||e.v.length!==e.p.length)return null; return e; }
   /* ---- 読み込み ---- */
   function load(){ return loading||(loading=(async()=>{ const get=async(f,b)=>{ for(let k=0;;k++){ try{ const r=await fetch(f,{cache:"no-cache"}); if(!r.ok) throw new Error(f+" "+r.status); return b?new Uint8Array(await r.arrayBuffer()):await r.json(); }catch(e){ if(k>=2) throw e; await new Promise(q=>setTimeout(q,600*(k+1))); } } };
-      const [tt,z]=await Promise.all([get("data/bus_tt.json"),get("data/bus_net.bin",true)]), raw=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
-      D=tt; E={pts:unpack(raw,tt.net.n),v:tt.net.v,sig:tt.net.sig}; ready=true; return true; })().catch(e=>{ console.warn("bus timetable",e); loading=null; return false; })); }
+      const [tt,z,ex]=await Promise.all([get("data/bus_tt.json"),get("data/bus_net.bin",true),fetch("data/bus_exit.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null)]), raw=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+      D=tt; E={pts:unpack(raw,tt.net.n),v:tt.net.v,sig:tt.net.sig}; exitData(ex); ready=true; return true; })().catch(e=>{ console.warn("bus timetable",e); loading=null; return false; })); }
   /* ---- 日付 → 走る便。データの期間の外（中鉄は 12/30 まで）は、同じ種類の日のうち一番近い日の時刻を使い、断りを付ける ---- */
   const HOL=["2027-01-01","2027-01-11","2027-02-11","2027-02-23","2027-03-21","2027-03-22"], dn=s=>Math.round(Date.parse(s+"T00:00:00Z")/864e5), ds=n=>new Date(n*864e5).toISOString().slice(0,10);
   const kindOf=s=>{ const w=new Date(s+"T00:00:00Z").getUTCDay(); return w===0||HOL.includes(s)?"日祝":w===6?"土曜":"平日"; };
@@ -183,7 +187,7 @@ const BusTT = (() => {
   return {get ready(){ return ready; },load,day,next,trip,between,where,path,get stops(){ return stops(); },near(x,z,r){ return stops().map(s=>({s,d:hyp(s.x-x,s.z-z)})).filter(q=>q.d<=r).sort((a,b)=>a.d-b.d); },
     timetable(q){ const by=table(day()), out=[], seen=new Set(); for(const k of keys(q)) for(const [i,j] of by[k]) if(boardOK(i,j)&&!seen.has(i)){ seen.add(i); out.push(row(i,j)); } return out.sort((a,b)=>a.dep-b.dep); },
     board:()=>null, bind(h){ if(h.clock) clock=h.clock; if(h.today) today=h.today; if(h.live) live=h.live; if(h.due) due=h.due; if(h.board) this.board=h.board; DY=null; }, get credit(){ return D?D.src+"、"+D.acquired+" 取得":""; }, OPNAME,
-    _:{by:()=>table(day()),unpack,pack,arcs,cut,assemble,project,pathOf,ptAt,arcAt,times,stands,dayOf,destAt,set(d,e){ D=d; E=e; ready=true; cacheP.clear(); },get D(){ return D; }}};
+    _:{by:()=>table(day()),unpack,pack,arcs,cut,assemble,project,pathOf,ptAt,arcAt,times,stands,dayOf,destAt,exitOf,exitData,set(d,e){ D=d; E=e; EXIT_DATA=null; ready=true; cacheP.clear(); },get D(){ return D; }}};
 })();
 /* ================= v363: 街のバス停の位置と停まる所（BusStops） =================
    data/bus_stops.json（tools/pipeline/bus_gtfs/stopfit.js が、描いている路面と歩道から決めた物）: 標柱は進む向きの左の歩道の縁、停まる車体は縁から約 0.3m、前扉が標柱のすぐ手前。
