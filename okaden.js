@@ -19905,8 +19905,8 @@ const ResMarks = (() => {
       for(const g of SG){ out.signs++; if(g[5] > 0) out.left++; else out.right++; if(g[6] === 2) out.sidewalk++; else out.wall++;
         if(kind(g[0], g[2]) === 1) out.onRoad++; let r = false; for(const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) if(kind(g[0] + dx, g[2] + dz) === 1) r = true; if(r) out.roadWithin05++; } }
     SG = keep; return out; }
-  function dbg(x, z){ let best = null, bd = 1e9; for(const L of cells.values()) for(const J of L){ const d = Math.hypot(J.C[0] - x, J.C[2] - z); if(d < bd){ bd = d; best = J; } }
-    why = []; const P = [], PC = [], T = [], TU = []; build([best], P, PC, T, TU); const w = why; why = null; return { C: best.C, arms: best.arms.map(a => [a.u.map(v => +v.toFixed(2)), a.c, +a.len.toFixed(1), !!a.inP, !!a.outP]), why: w, n: [P.length, T.length] }; }
+  function dbg(x, z){ let best = null, bd = 1e9; for(const L of cells.values()) for(const J of unpack(L)){ const d = Math.hypot(J.C[0] - x, J.C[2] - z); if(d < bd){ bd = d; best = J; } }
+    why = []; const P = [], PC = [], T = [], TU = []; const B = []; pack(B, best); build(B, P, PC, T, TU); const w = why; why = null; return { C: best.C, arms: best.arms.map(a => [a.u.map(v => +v.toFixed(2)), a.c, +a.len.toFixed(1), !!a.inP, !!a.outP]), why: w, n: [P.length, T.length] }; }
   return { init, tick, dbg, stats, audit, get n(){ return built.size; } };
 })();
 window.__ResMarks = ResMarks;
@@ -40161,7 +40161,7 @@ const WCol = (() => {
     const i = free.length ? free.pop() : boxes.length; if(i * 8 >= WV.length){ const v = new Float64Array(WV.length * 2); v.set(WV); WV = v; } const q = i * 8; WV[q] = cx; WV[q + 1] = cz; WV[q + 2] = ax; WV[q + 3] = az; WV[q + 4] = hl; WV[q + 5] = hw; WV[q + 6] = y0; WV[q + 7] = y1;
     const b = new WBox(i, tag || ""); boxes[i] = b; each(i, link); n++; return b;
   }
-  function del(b){ if(!b || boxes[b.i] !== b) return; each(b.i, unlink); boxes[b.i] = null; free.push(b.i); }
+  function del(b){ if(!b || boxes[b.i] !== b) return; each(b.i, unlink); boxes[b.i] = null; free.push(b.i); b.i = -1; }   // 消した後の番号札は、どこも指さない（使い回した所の高さを書きかえない）
   // 2 点を結ぶ薄い壁（厚さ th）
   function seg(x0, z0, x1, z1, th, y0, y1, tag){ const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz); if(L < 1e-3) return null; return add((x0 + x1) / 2, (z0 + z1) / 2, dx, dz, L / 2, th / 2, y0, y1, tag); }
   function depth(x, z, y, r){
