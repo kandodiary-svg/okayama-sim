@@ -28759,7 +28759,7 @@ const PathPool = (() => { let buf = null, o = 0; const SZ = 1 << 20;
 function mkPath(track){
   const n=track.length, P=PathPool.take(n*3), C=PathPool.take(n);
   for(let i=0;i<n;i++){ P[i*3]=track[i][0]; P[i*3+1]=track[i][1]; P[i*3+2]=track[i][2]; if(i) C[i]=C[i-1]+Math.hypot(track[i][0]-track[i-1][0], track[i][2]-track[i-1][2]); }
-  return {P, C, n, len:C[n-1]};
+  return {P, C, n, len:C[n-1], radius:undefined, _i:0};
 }
 function roadTurnPath(points, incoming, outgoing){
   const a=points[0], b=points.at(-1);
@@ -29491,15 +29491,17 @@ const Traffic = (()=>{
     for(let k=1;k<n;k++){ const st=P.len/n; pathPt(P,(k-1)*st,a); pathPt(P,k*st,b); pathPt(P,(k+1)*st,c); const A=Math.hypot(b.x-a.x,b.z-a.z), B=Math.hypot(c.x-b.x,c.z-b.z), C=Math.hypot(c.x-a.x,c.z-a.z), cr=Math.abs((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x)); f(k*st, cr>1e-4?A*B*C/(2*cr):1e9); } }
   function minRadius(P){ let r=1e9; radii(P,(s,R)=>{ if(R<r) r=R; }); return r>900?Infinity:r; }
   function curveCaps(g){ const out=[], v0=g.v; let last=-9; radii(g.P,(s,R)=>{ const v=Math.max(15,Math.sqrt(2.4*R)*3.6); if(v<v0-2){ if(s-last<3 && out.length && v>=out[out.length-1]) return; out.push(s,v); last=s; } }); return out; }
+  // v407: 車線と交差点の線も、同じ持ち物を同じ順にそろえて作る
+  function TSeg(o){ this.i=o.i; this.P=o.P; this.v=o.v; this.c=o.c; this.sig=o.sig; this.next=o.next; this.node=o.node; this.fr=o.fr; this.lane=o.lane; this.k=o.k; this.n=o.n; this.nm=o.nm; this.imp=o.imp; this.sw=o.sw; this.na=o.na; this.nw=o.nw; this.pk=o.pk; this.f2=o.f2; this.t2=o.t2; this.ly=o.ly; this.nb=o.nb; this.kind=o.kind; this.from=o.from; this.mg=o.mg; this.w=o.w; this.reach=o.reach; this.trap=o.trap; this.prev=o.prev; this.wd=o.wd; this.du=o.du; this.mid=o.mid; this.pre=o.pre; this.xi=o.xi; this.xl=o.xl; this.xs=o.xs; this.es=o.es; this.esOk=o.esOk; this.stN=o.stN; this.cc=o.cc; this.zn=o.zn; this.rv=o.rv; this.rw=o.rw; this.bs=o.bs; this.ms=o.ms; this.msW=o.msW; this.trk=o.trk; this.trk0=o.trk0; this.trkE=o.trkE; this.trkP=o.trkP; this.xz=o.xz; this.un=o.un; this.bk2=o.bk2; }
   function init(data){
     _pts=null; _nodeConns=null; D=data; NL=D.lanes.length; segs=[];
-    D.lanes.forEach((l,i)=>{ const P=mkPath(trafficPts(D, l)); segs.push({i, P, v:l.v, c:l.c, sig:l.sig, next:[], node:l.to, fr:l.fr, lane:true, k:l.k, n:l.n, nm:l.nm, imp:l.imp||1, sw:l.na?0:l.sw===undefined?1:l.sw, na:!!l.na, nw:!!l.nw, pk:!!l.pk, f2:l.f2, t2:l.t2, ly:l.ly||0}); });
+    D.lanes.forEach((l,i)=>{ const P=mkPath(trafficPts(D, l)); segs.push(new TSeg({i, P, v:l.v, c:l.c, sig:l.sig, next:[], node:l.to, fr:l.fr, lane:true, k:l.k, n:l.n, nm:l.nm, imp:l.imp||1, sw:l.na?0:l.sw===undefined?1:l.sw, na:!!l.na, nw:!!l.nw, pk:!!l.pk, f2:l.f2, t2:l.t2, ly:l.ly||0})); });
     const CM=[]; D.conns.forEach((c,ci)=>{
       const a=segs[c.a], b=segs[c.b];
       if(!a || !b || c.a===c.b || a.P.n<2 || b.P.n<2) return;
       const P=mkPath(trafficPts(D,c)); if(P.n<2) return; P.radius=minRadius(P);      // v367: 線の形はデータのまま使う（車線と同じ元から作ってある）
       const junction=segs.length;
-      segs.push({i:junction,P,v:Math.min(c.v,Math.max(11,Math.sqrt(2.0*P.radius)*3.6)),next:[c.b],node:c.node,lane:false,na:!!c.na,nb:!!c.bs,ly:a.ly===b.ly?a.ly:null,kind:c.k,from:c.a,mg:!!c.mg,w:!!c.w});
+      segs.push(new TSeg({i:junction,P,v:Math.min(c.v,Math.max(11,Math.sqrt(2.0*P.radius)*3.6)),next:[c.b],node:c.node,lane:false,na:!!c.na,nb:!!c.bs,ly:a.ly===b.ly?a.ly:null,kind:c.k,from:c.a,mg:!!c.mg,w:!!c.w}));
       CM[ci]=junction; a.next.push(junction); if(c.w){ a.mid=true; b.pre=[c.a,junction]; }   // v367: 車線の途中のつなぎ（右折車線の手前で切れている所）
     });
     // v367: 交差点を共有しないのに、同じ高さで交わる線（x: [a,b]。車線は番号、交差点の中の線は 車線の数+番号）。交差点の中の線の側が、相手を見て待つ
@@ -29521,7 +29523,7 @@ const Traffic = (()=>{
         const ux=(ax-cx)/(r||1), uz=(az-cz)/(r||1);
         for(let q=0;q<=8;q++){ const th=Math.PI*q/8, c_=Math.cos(th), s_=Math.sin(th); pts.push([cx+ux*r*c_+ta.x*(r+1.5)*s_, ay+(by-ay)*q/8, cz+uz*r*c_+ta.z*(r+1.5)*s_]); }
         const UP=mkPath(pts), junction=segs.length;
-        segs.push({i:junction,P:UP,v:12,next:[best],node:"u"+i,lane:false,kind:"u",from:i}); g.next.push(junction); nU++; }
+        segs.push(new TSeg({i:junction,P:UP,v:12,next:[best],node:"u"+i,lane:false,kind:"u",from:i})); g.next.push(junction); nU++; }
       // v367: 先が行き止まりで、向きを変えて戻るしかない細い道（du）。ほかに行き先があれば、通り抜けの車は入らない
       const dn=[]; for(let i=0;i<NL;i++){ const g=segs[i]; if((g.c==="u"||g.c==="r"||g.c==="s") && g.next.length && g.next.every(j=>segs[j].kind==="u")){ g.du=true; dn.push(i); } }
       if(dn.length){ const prev=new Map(); for(let i=0;i<NL;i++) for(const j of segs[i].next){ const e=segs[j].next[0]; let a=prev.get(e); if(!a) prev.set(e,a=[]); a.push(i); }
@@ -29695,6 +29697,8 @@ const Traffic = (()=>{
   function hourK(){ const t=S.clock; if(!Number.isFinite(t)) return 1;
     const h=((t%86400)+86400)%86400/3600, i=Math.floor(h)%24, f=h-Math.floor(h);
     return (HOUR_K[i]*(1-f)+HOUR_K[(i+1)%24]*f)/0.85; }
+  // v407: 車の持ち物を、いつも同じ順に全部そろえて作る。後から 1 つずつ足すと、車ごとに中の形が別になり（約 50 通り）、読み書きが遅くなっていた
+  function TCar(id){ this.id=id; this.type=undefined; this.plan=undefined; this.s=undefined; this.v=undefined; this.x=undefined; this.y=undefined; this.z=undefined; this.dx=undefined; this.dz=undefined; this.pitch=undefined; this.lat=undefined; this.dlat=undefined; this.latT=undefined; this.dlatT=undefined; this.chg=undefined; this.call=undefined; this.called=undefined; this.history=undefined; this.dead=undefined; this.free=undefined; this.keep=undefined; this.route=undefined; this.gsrc=undefined; this.blockedBy=undefined; this.stopT=undefined; this.stopRem=undefined; this.why=undefined; this.who=undefined; this.go=undefined; this.jw=undefined; this.junctionWait=undefined; this.junctionHold=undefined; this.hold=undefined; this.holdAt=undefined; this.goT=undefined; this.ign=undefined; this.ignT=undefined; this.bk=undefined; this.yF=undefined; this.yb=undefined; this.xq=undefined; this.xr=undefined; this.xu=undefined; this.frc=undefined; this.inJ=undefined; this.blk=undefined; this.v0=undefined; this.occ=undefined; this.endAhead=undefined; this.node=undefined; this.callT=undefined; this.honkT=undefined; this.honkDly=undefined; this.deadT=undefined; this.nd=undefined; this.spImp=undefined; this.color=undefined; this.hideInst=undefined; this.avT=undefined; this.avO=undefined; this.dlk=undefined; this.exT=undefined; this.clrT=undefined; this.forceT=undefined; this.laT=undefined; this.pedNear=undefined; this.gp=undefined; this.vlimD=undefined; this.ac=undefined; this.brake=undefined; this.tpd=undefined; this.od=undefined; this._cd=undefined; this._st=undefined; this._js=undefined; this._dd=undefined; this.m=undefined; this.waitT=undefined; this.curb=undefined; }
   function spawnCar(c, center, rmin, rmax, avoidView){
     const tab = spawnTable(center, rmin, rmax); if(!(tab.W>0)) return false;
     for(let tries=0;tries<40;tries++){
@@ -29847,11 +29851,12 @@ const Traffic = (()=>{
   function tGo(D,v,vm){ if(D<=0) return 0; const da=Math.max(0,(vm*vm-v*v)/4.0); return D<=da ? (-v+Math.sqrt(v*v+4.0*D))/2.0 : (Math.max(vm,v)-v)/2.0+(D-da)/Math.max(vm,v); }
   const lightOf=(sig,t,g)=>phaseState(sig.g,sig.ph,t,sig.ar!==undefined?sig.ar:g&&g.kind==="r"?sig.a2:undefined);   // a2: 直進もする車線の右折の矢印。右折する車（g = 交差点の中の線）だけが進める
   let onSeg=new Map(), INC=new Map();      // 線番号 → その上の車 / 交差点の中の線と、見て待つ相手になっている車線 → 向かっている車 [{c,d}]
-  function survey(t){ simNow=t;
+  const _ipool=[]; let _ipn=0;   // v407: 毎回作っていた入れ物を使い回す
+  function survey(t){ simNow=t; _ipn=0;
     onSeg.clear(); INC.clear(); if(!_pts) _pts=new Map();
     for(const c of cars){ if(!c.type || c.free) continue; const g=c.plan[0]; let a=onSeg.get(g); if(!a) onSeg.set(g,a=[]); a.push(c);
       let d=segs[g].P.len-c.s; if(!segs[g].lane) c.inJ=true; else { const h=c.history.at(-1); c.inJ=h!==undefined && !segs[h].lane && c.s<c.type.l/2; }
-      for(let i=1,dl=Math.max(90,c.v*7.5);i<c.plan.length && d<dl;i++){ const q=segs[c.plan[i]]; if(!q.lane || q.xi){ let b=INC.get(q.i); if(!b) INC.set(q.i,b=[]); b.push({c,d:d-c.type.l/2,i}); } d+=q.P.len; } }
+      for(let i=1,dl=Math.max(90,c.v*7.5);i<c.plan.length && d<dl;i++){ const q=segs[c.plan[i]]; if(!q.lane || q.xi){ let b=INC.get(q.i); if(!b) INC.set(q.i,b=[]); { let e=_ipool[_ipn]; if(!e) e=_ipool[_ipn]={c:null,d:0,i:0}; _ipn++; e.c=c; e.d=d-c.type.l/2; e.i=i; b.push(e); } } d+=q.P.len; } }
     PJ=playerJunction(t);
   }
   // 車 c の前の端が、線 g（計画の i 番目）の始まりから何 m 進んだか（まだ手前なら負）
@@ -29957,7 +29962,7 @@ const Traffic = (()=>{
     if(tail-used<need){ if(((c.jw||0)>45 || (c.stopT||0)>125 && (c.jw||0)>8) && c.v<0.5){ ex.stv=simNow; ex.stF=g0.from; } return false; }
     return !(ex.stv!==undefined && simNow-ex.stv>=0 && simNow-ex.stv<130 && ex.stF!==g0.from && (c.jw||0)<60 && tail-used<need+8); }
   /* 進む線の先にいる車（車体の四角どうしで見る）。並んで走るとなりの車線の車は数えない */
-  const _ca={o:null,d:1e9}; let _cl=[]; const _fx=new Float64Array(1024), _fz=new Float64Array(1024), _fo=[]; let _fn=0;
+  const _ca={o:null,d:1e9}; let _cl=[]; const _cx=new Float64Array(1024), _cz=new Float64Array(1024), _cr=new Float64Array(1024), _cb=new Float64Array(1024); const _fx=new Float64Array(1024), _fz=new Float64Array(1024), _fo=[]; let _fn=0;
   function flatCars(){ _fn=0; for(const c of cars){ if(!c.type || c.x===undefined || _fn>=_fx.length) continue; _fx[_fn]=c.x; _fz[_fn]=c.z; _fo[_fn++]=c; } }
   // 車でない障害物（人・電車・利用者など）の 32m 升。まわりに無い車は、細かい当たりの計算を省く
   const SVC={svc:true}; const NG=new Set(); function gridOthers(){ NG.clear(); for(const e of Obs.list) if(!e.o || !e.o.type || e.o.walkService) NG.add(Math.floor(e.x/32)*4099+Math.floor(e.z/32)); }
@@ -29973,12 +29978,15 @@ const Traffic = (()=>{
       _cl.push(o); o._cd=D; }
     if(!_cl.length) return; let mn=1e9, mx=0; for(const o of _cl){ mn=Math.min(mn,o._cd-o.type.l/2-o.type.w-hl); mx=Math.max(mx,o._cd*1.6+o.type.l); }
     const lk=Math.min(look,mx);   // いちばん遠い車より先は見ない（曲がる道のぶん余裕を持つ）
+    const N=_cl.length; for(let k=0;k<N;k++){ const o=_cl[k]; _cx[k]=o.x; _cz[k]=o.z; _cr[k]=o.type.l/2+o.type.w/2+hw; _cb[k]=-1e9; }
     for(let d=Math.max(0.2,mn>4?Math.floor(mn-3)+0.2:0.2);d<=lk;d+=d<20?1.0:2.0){ aheadPt(c,hl+d,_q);
-      if(!c.chg){ let m=1e9; for(const o of _cl){ const e=Math.hypot(_q.x-o.x,_q.z-o.z)-o.type.l/2-o.type.w/2-hw; if(e<m) m=e; } m-=1.2+Math.abs(lat||0); if(m>2){ d+=Math.floor(m)-(d<20?1.0:2.0); continue; } }   // どの車からも離れている間は、その分だけ飛ばす
-      aheadPt(c,hl+d+0.8,_q2); let tx=_q2.x-_q.x, tz=_q2.z-_q.z; const tl=Math.hypot(tx,tz); if(tl<0.05) break; tx/=tl; tz/=tl;
+      // v407: 前に測った時からの進みで、いちばん近い車になり得ない車は測らない（_cb = 測った距離＋その時の d。道なりに 1m 進んでも、距離は 1m しか縮まない）
+      if(!c.chg){ let m=1e9; const qx=_q.x, qz=_q.z; for(let k=0;k<N;k++){ if(_cb[k]-d>m) continue; const X=qx-_cx[k], Z=qz-_cz[k], e=Math.sqrt(X*X+Z*Z)-_cr[k]; _cb[k]=e+d-0.5; if(e<m) m=e; } m-=1.2+Math.abs(lat||0); if(m>2){ d+=Math.floor(m)-(d<20?1.0:2.0); continue; } }   // どの車からも離れている間は、その分だけ飛ばす
+      if(!c.chg){ const px=lat&&d<24?_q.x+c.dz*lat:_q.x, pz=lat&&d<24?_q.z-c.dx*lat:_q.z; let hitN=false; for(let k=0;k<N;k++) if(Math.abs(px-_cx[k])+Math.abs(pz-_cz[k])<=14){ hitN=true; break; } if(!hitN) continue; }   // v407: 14m 以内に車が無い所は、道の向きを求めない
+      aheadPt(c,hl+d+0.8,_q2); let tx=_q2.x-_q.x, tz=_q2.z-_q.z; const tl=Math.sqrt(tx*tx+tz*tz); if(tl<0.05) break; tx/=tl; tz/=tl;
       if(c.chg){ const w=chgAt(c,hl+d), w2=chgAt(c,hl+d+0.8), ox=tx, oz=tz; _q.x+=oz*w; _q.z-=ox*w; tx+=oz*(w2-w)/0.8; tz-=ox*(w2-w)/0.8; const l=Math.hypot(tx,tz); tx/=l; tz/=l; }
       else if(lat && d<24){ _q.x+=c.dz*lat; _q.z-=c.dx*lat; }
-      for(const o of _cl){ const ux=_q.x-o.x, uz=_q.z-o.z; if(Math.abs(ux)+Math.abs(uz)>14 || Math.abs(_q.y-o.y)>2.4) continue; const oh=o.type.l/2+0.15, dot=tx*o.dx+tz*o.dz, ow=o.type.w/2+(o.chg&&!o.chg.p&&!c.chg&&o.plan[0]===c.plan[0]?1.9:dot>0.97?(o.plan[0]!==c.plan[0]&&dv(o,c)?0.06:c.call&&lat>0.3?0.28:o.chg||o.call&&o.lat>0.3?0.05:-0.2):dot<-0.94?-0.04:0.12);   // すれ違う車とは、車体が触れない所まで寄れる。前で自分の車線へ移って来る途中の車は、横にいても前の車として見る
+      for(let n=0;n<N;n++){ const ux=_q.x-_cx[n], uz=_q.z-_cz[n]; if(Math.abs(ux)+Math.abs(uz)>14) continue; const o=_cl[n]; if(Math.abs(_q.y-o.y)>2.4) continue; const oh=o.type.l/2+0.15, dot=tx*o.dx+tz*o.dz, ow=o.type.w/2+(o.chg&&!o.chg.p&&!c.chg&&o.plan[0]===c.plan[0]?1.9:dot>0.97?(o.plan[0]!==c.plan[0]&&dv(o,c)?0.06:c.call&&lat>0.3?0.28:o.chg||o.call&&o.lat>0.3?0.05:-0.2):dot<-0.94?-0.04:0.12);   // すれ違う車とは、車体が触れない所まで寄れる。前で自分の車線へ移って来る途中の車は、横にいても前の車として見る
        
         for(const k of [0,1,-1]){ const px=ux+tz*hw*k, pz=uz-tx*hw*k, al=px*o.dx+pz*o.dz, la=px*o.dz-pz*o.dx; if(Math.abs(al)<oh && Math.abs(la)<ow){ _ca.o=o; _ca.d=Math.max(0,d-0.35); return; } } } } }
   /* 車体どうしがぐるりと塞ぎ合って動けない時（節点の無い所で交わる細い道など）: 横向きに塞がれている車のうち番号のいちばん小さい 1 台だけが、先に抜ける */
@@ -30072,7 +30080,7 @@ const Traffic = (()=>{
       for(const c of cars){ const far = c.type && Math.hypot(c.x-center.x, c.z-center.z)>(c.keep?900:480);
         if(!c.type || far || (c.dead && (!inView(c.x,c.z) || c.deadT>90))){ const had=!!c.type;
           if((nAct-(had?1:0))>=cap || !spawnCar(c, center, 200, 450, true)){ if(had) nAct--; c.type=null; } else if(!had) nAct++; } }
-      let add=0; while(cars.length<MAXN && nAct<cap && add++<30){ const c={id:cars.length}; if(spawnCar(c, center, 20, 420, false)){ cars.push(c); nAct++; } else break; }
+      let add=0; while(cars.length<MAXN && nAct<cap && add++<30){ const c=new TCar(cars.length); if(spawnCar(c, center, 20, 420, false)){ cars.push(c); nAct++; } else break; }
     }
     const wetK = Env.st.snow ? 0.74 : Env.st.rain ? 0.86 : 1, gapK = Env.st.snow ? 1.6 : Env.st.rain ? 1.3 : 1;   // v177: 雪道はさらにゆっくり・車間を広く   // v41.14: 雨は車間を 3 割広く、強いブレーキを控える
     survey(simT); flatCars(); gridOthers();
@@ -30131,7 +30139,8 @@ const Traffic = (()=>{
       if(prevB && prevB.ped && c.v<0.3 && (c.stopT||0)>8 && (prevB.carWait||0)>0.5 && !c.ign){ c.ign=prevB; c.ignT=simT; }
       if(prevB && prevB.ped && c.v<0.1 && (c.stopT||0)>6 && !(prevB.v>0.1)) prevB.shoo=1;
       const latN=(c.lat||0)+(c.dlat||0); let vS=-1;   // vS: 前にいる時刻表のバスが、同じ向きへ走る速さ
-      carAhead(c,look,latN); if(_ca.d<gap){ gap=_ca.d; gsrc=4; } if(_ca.o) c.blockedBy=_ca.o;
+      carAhead(c,look,latN);
+      if(_ca.d<gap){ gap=_ca.d; gsrc=4; } if(_ca.o) c.blockedBy=_ca.o;
       // v367: 同じバス停へ先に寄って停まっている車（歩道の側へずれているので、車線の上には見えない）の後ろで待つ。同じ所へ寄って重なっていた
       if(c.call && c.called) for(const o of _cl){ if(o.called!==c.called || !(o.lat>0.4) || o.dx*c.dx+o.dz*c.dz<0.9) continue; const X=o.x-c.x, Z=o.z-c.z, f=X*c.dx+Z*c.dz-o.type.l/2-hl-1.2; if(f>-o.type.l && X*c.dx+Z*c.dz>0 && Math.abs(X*c.dz-Z*c.dx)<5 && f<gap){ gap=Math.max(0,f); gsrc=4; c.blockedBy=o; } }
       if(c.gsrc===2 && c.v<0.1 && (c.stopT||0)>9 && (c.why===1||c.why===2) && _ca.d>2 && !(c.frc!==undefined && simT>=c.frc && simT-c.frc<20)) ring(c,simT);
@@ -30261,7 +30270,7 @@ const Traffic = (()=>{
     return taxiAt(best.i,best.s,x,z,c0);
   }
   function taxiAt(i,s,x,z,c0){
-    let c=c0||cars.find(o=>!o.type); if(!c){ if(cars.length>=MAXN) c=cars.find(o=>!o.keep && Math.hypot(o.x-x,o.z-z)>200); else { c={id:cars.length}; cars.push(c); } }
+    let c=c0||cars.find(o=>!o.type); if(!c){ if(cars.length>=MAXN) c=cars.find(o=>!o.keep && Math.hypot(o.x-x,o.z-z)>200); else { c=new TCar(cars.length); cars.push(c); } }
     if(!c) return null;
     const T=TYPES.find(t=>t.name==="taxi"), seg=segs[i];
     Object.assign(c,{type:T,plan:[i],history:[],junctionWait:0,junctionHold:false,s,v:0,go:null,hold:null,jw:0,stopT:0,v0:1.05,dead:false,deadT:0,blockedBy:null,honkT:0,honkDly:0,nd:0,spImp:seg.imp,
@@ -30295,7 +30304,7 @@ const Traffic = (()=>{
   /* 乗り場の中（車線のない構内）から出るタクシー: 決めた点を通って、近くの車線へ曲線でつなぐ（c.free の間は車線の流れの外で動かす） */
   function freeTaxi(pts){
     const G=Nav.graph(); const q0=locate(pts[0][0],pts[0][1],null,80,1,G?G.okS:null)[0]; if(!q0) return null;
-    let c=cars.find(o=>!o.type); if(!c){ if(cars.length>=MAXN) c=cars.find(o=>!o.keep && Math.hypot(o.x-pts[0][0],o.z-pts[0][1])>200); else { c={id:cars.length}; cars.push(c); } }
+    let c=cars.find(o=>!o.type); if(!c){ if(cars.length>=MAXN) c=cars.find(o=>!o.keep && Math.hypot(o.x-pts[0][0],o.z-pts[0][1])>200); else { c=new TCar(cars.length); cars.push(c); } }
     if(!c) return null;
     const T=TYPES.find(t=>t.name==="taxi");
     Object.assign(c,{type:T,plan:[q0.i],history:[],junctionWait:0,junctionHold:false,s:q0.s,v:0,go:null,hold:null,jw:0,stopT:0,v0:1.05,dead:false,deadT:0,blockedBy:null,honkT:0,honkDly:0,nd:0,spImp:1,
