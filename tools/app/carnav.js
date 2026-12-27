@@ -153,7 +153,7 @@ const Nav = (() => {
       if(aa < 22) continue;
       const side = ang > 0 ? "L" : "R", type = aa < 60 ? "slight" + side : aa < 125 ? (side === "L" ? "left" : "right") : aa < 165 ? "sharp" + side : "uturn";
       const prev = segs[marks[j - 1].id], next = segs[marks[j + 1].id];
-      R.man.push({ d: m.d0, d1: m.d1, type, ang: ang / D2R, signal: !!(prev && prev.lane && prev.sig), from: nm(prev), to: nm(next), jn: "", lanes: null, s: 0 });
+      R.man.push({ d: m.d0, d1: m.d1, type, ang: ang / D2R, signal: !!(prev && prev.lane && prev.sig && !prev.sig.pm), from: nm(prev), to: nm(next), jn: "", lanes: null, s: 0 });
     }
     R.man.push({ d: R.total, d1: R.total, type: "arrive", ang: 0, signal: false, from: "", to: "", jn: "", lanes: null, s: 0 });
     return R;

@@ -131,6 +131,7 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - `rn/sidegap.py ND SHOWN.npz GROUND fix`: 車道の舗装と歩道の間の、下が低い細長い穴を舗装の板（kq）でふさぐ（穴の縁の壁が、道へ出た段の角に見えていた）。書き出し直して、もう一度 → `rn/platefloat.py 足す前のND ND SHOWN.npz fix`: 両わきの高さと合わず、路面の上に浮く板を外す
    - `rn/sideroom.py`（同じ引数。左右の余りを数える）→ `rn/center.py ND SHOWN.npz GROUND fix`: 橋の上で片側へ寄った車線と白線を真ん中へ。先に最後の引数を island にして走らせると、島・歩道に近づきすぎる所を覚えて、次の fix で寄せない。動かし始めは、制限速度で横の加速度 1.2m/s² までのなめらかさ。`rn/treebridge.py`: 橋の床に立つ木を消す・地面へ下ろす
    - `rn/soft2.py` → `rn/trim.py` → `rn/trim2.py`: 残ったきつい曲がり（車線の端を詰めて、曲がり始めを早くする）。`rn/spread.py`: 同じ 2 本の道の間の、行きと帰りの線を離す。`rn/nearopp.py` で数える → `rn/spreadback.py 離す前のND ND fix`（直進のふくらみは 0.25m まで。口が離れた相手だけの線・3m 未満の線は戻す）。`rn/newrival.py`: 新しく交わる組を数える → `rn/wavefix.py 公開中のND 離す前のND ND fix`: 波打つ線をなめらかな山にし、新しく近づいた組を戻す（最後に `公開中 公開中 ND th=30 fix` でもう一度）
+   - 端が動いた線は、公開中の形を端のずれだけ引っぱると、曲がりごと内側へずれて歩道や舗装の外を通る。`rn/trackpath.py`（車線の残り + 元の線 + 車線の頭）で元の道すじを作る。`rn/trimfix.py`・`rn/backlane.py`・`rn/wavefix.py`・`rn/connback.py`（番号を指して戻す）がこれを使う
    - 曲がりをゆるくするために詰めた短い車線（25m 未満）は `rn/backlane.py 公開中のND ND "short 25" fix` で戻す。車が入りきらず、朝の列が長くなっていた。線を動かした後は wz を必ず作り直す
    - `audit.py` を前の版と両方にかけ、`wz/audiff.py`（増えた物）→ `wz/backconn.py ND 前の段階のND`（悪くなった線を前の形へ戻す）
    - `rn/nosig.py ND fix`: 信号のある大きい交差点の中の短い車線に、交わる流れが青の間だけ止まる決まり（`isg.pm` = 進んでよい現示）を付ける。灯器は無い。信号を見ずに入り、右折待ちの車と互いに待ち合って動けなくなっていた。**全部に付けると悪くなる交差点もある**ので、付ける前と後で走らせ、良くなった 139・216・575 番だけに残した

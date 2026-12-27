@@ -1,9 +1,9 @@
 """離した線（spread.py）の波打ちをならし、新しく交わった組を戻す: python3 wavefix.py 公開中のND 離す前のND ND [th=10] [fix]
 むだな曲がり = 向きの変わりの合計 − 端から端までの向きの差（1m 刻み）。離す前より 10° を超えて増えた線は、ずらす量をなめらかな山にし、だめなら量を減らす。
 同じ交差点で、離す前に 2.3m 以上あいていて 1.3m 未満まで近づいた組は、両方とも離す前へ戻す"""
-import sys,json,numpy as np; sys.path[:0]=["/home/claude/tl","/home/claude/tl/rn"]; import ln,lnio
+import sys,json,numpy as np; sys.path[:0]=["/home/claude/tl","/home/claude/tl/rn"]; import ln,lnio; from trackpath import track
 from collections import defaultdict
-P0,O,D=sys.argv[1:4]; TH=next((float(a[3:]) for a in sys.argv if a.startswith("th=")),10.); A=ln.load(O); B=ln.load(D); L,C=B["lanes"],B["conns"]; al=lnio.al; n0=len(L)
+P0,O,D=sys.argv[1:4]; TH=next((float(a[3:]) for a in sys.argv if a.startswith("th=")),10.); A=ln.load(O); P=ln.load(P0)["lanes"]; B=ln.load(D); L,C=B["lanes"],B["conns"]; al=lnio.al; n0=len(L)
 def rs(p,n): s=al(p); t=np.linspace(0,s[-1],n); return np.stack([np.interp(t,s,p[:,k]) for k in range(3)],1)
 def wig(p):
     n=max(4,int(round(al(p)[-1]))+1); q=rs(p,n)[:,[0,2]]; d=np.diff(q,axis=0); a=np.unwrap(np.arctan2(d[:,1],d[:,0])); return np.degrees(np.abs(np.diff(a)).sum()-abs(a[-1]-a[0]))
@@ -15,7 +15,7 @@ for i,(a,b) in enumerate(zip(A["conns"],C)):
     if al(p)[-1]<.5 or al(q)[-1]<.5: continue
     n=max(5,int(al(q)[-1]/.5)+2); u,v=rs(p,n),rs(q,n)
     if np.abs(u-v)[:,[0,2]].max()<.03: continue
-    w=np.linspace(0,1,n)[:,None]; base=u+(q[0]-p[0])*(1-w)+(q[-1]-p[-1])*w; mv[i]=(base,v); st["離した線"]+=1
+    base=rs(track(P[b["a"]]["p"],p,P[b["b"]]["p"],q[0],q[-1]),n); mv[i]=(base,v); st["離した線"]+=1
     g0,g1=wig(base),wig(v); k0,k1=kmax(base),kmax(v)
     if g1<=g0+TH and (TH>10 or k1<=max(k0*1.12,.09)): continue
     st["波打つ・きつい"]+=1; W.append(g1-g0); d=v-base; t=np.linspace(0,1,n); G=np.exp(-.5*((t[:,None]-t[None])/.16)**2); G/=G.sum(1,keepdims=True); sm=G@d; win=np.sin(np.pi*t)**1.0; e=(sm*win[:,None])
