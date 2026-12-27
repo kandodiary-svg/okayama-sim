@@ -630,22 +630,24 @@ const Nav = (() => {
     const pal = () => { const h = ((S.clock || 43200) / 3600) % 24; return h >= 18 || h < 5.7 ? NIGHT : DAY; };
     const ROUTE = "#0b9c94", ROUTE_D = "#075f5a";
     /* 見えている区間を種別ごとに集めて、縁 → 中の順に描く。v = { x0, z0, x1, z1, mpp, sx, sz }（sx・sz は m → 画素） */
-    function roads(g, v){
+    function roads(g, v){ for(const _ of roadsG(g, v)); }
+    function rails(g, v){ for(const _ of railsG(g, v)); }
+    function* roadsG(g, v){
       const X = NavRoad.X; if(!X) return; const P = pal(), BS = X.BS, seen = new Set(), by = [[], [], [], [], [], []], min = v.mpp > 26 ? 3 : v.mpp > 11 ? 2 : v.mpp > 7 ? 1 : 0;
       for(let a = Math.floor(v.x0 / BS); a <= Math.floor(v.x1 / BS); a++) for(let b = Math.floor(v.z0 / BS); b <= Math.floor(v.z1 / BS); b++) for(const e of X.bk.get(a * 4096 + b) || []){ if(seen.has(e)) continue; seen.add(e); const c = X.cls[e * 2]; if(c >= min) by[c].push(e); }
       const WM = [4, 5, 9, 9, 13, 15], MN = [0.7, 0.9, 2.2, 3, 3.6, 4.2]; g.lineCap = "round"; g.lineJoin = "round";
       const lay = (c, w, col) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); for(const e of by[c]){ const p = X.geo[e]; g.moveTo(v.sx(p[0][0]), v.sz(p[0][1])); for(let k = 1; k < p.length; k++) g.lineTo(v.sx(p[k][0]), v.sz(p[k][1])); } g.stroke(); };
       const wd = (c) => Math.max(MN[c] * (v.k || 1), WM[c] / v.mpp);
-      for(let c = min; c < 6; c++) if(by[c].length && (c >= 2 || v.mpp < 5)) lay(c, wd(c) + 2 * (v.k || 1), P.edge[c]);
-      for(let c = min; c < 6; c++) if(by[c].length) lay(c, wd(c), c < 2 && v.mpp >= 5 ? P.edge[c] : P.road[c]);
+      for(let c = min; c < 6; c++) if(by[c].length && (c >= 2 || v.mpp < 5)){ lay(c, wd(c) + 2 * (v.k || 1), P.edge[c]); yield; }
+      for(let c = min; c < 6; c++) if(by[c].length){ lay(c, wd(c), c < 2 && v.mpp >= 5 ? P.edge[c] : P.road[c]); yield; }
     }
     /* 線路・路面電車・山陽道 */
-    function rails(g, v){
+    function* railsG(g, v){
       const line = (n, fx, fz, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); let pen = false; const m = 60 * v.mpp; const stp = Math.max(1, Math.round(v.mpp / 2)); for(let i = 0; i < n; i += stp){ const x = fx(i), z = fz(i); if(x < v.x0 - m || x > v.x1 + m || z < v.z0 - m || z > v.z1 + m){ pen = false; continue; } if(pen) g.lineTo(v.sx(x), v.sz(z)); else { g.moveTo(v.sx(x), v.sz(z)); pen = true; } } g.stroke(); g.setLineDash([]); };
       const k = v.k || 1; try{
-        if(typeof MW !== "undefined" && MW.ready) for(const c of MW.chains){ const w = Math.max(1.5 * k, (c.kind === "main" ? 14 : 7) / v.mpp); line(c.n, (i) => c.X[i], (i) => c.Z[i], "#4a6fa5", w + 1.5 * k); line(c.n, (i) => c.X[i], (i) => c.Z[i], "#8fb0dc", w); }
-        if(typeof JR !== "undefined" && JR.ready) for(const L of JR.lines){ const w = Math.max((L.hs ? 3 : 2.2) * k, (L.hs ? 7 : 4) / v.mpp); line(L.n, (i) => L.p[3 * i], (i) => L.p[3 * i + 2], L.hs ? "#35588f" : "#4b4a4c", w); line(L.n, (i) => L.p[3 * i], (i) => L.p[3 * i + 2], "#f4f2ec", w * 0.5, [7 * k, 7 * k]); }
-        for(const q in S.routes){ const r = S.routes[q]; if(!r || !r.track) continue; line(r.track.length, (i) => r.track[i][0], (i) => r.track[i][2], "#a8457c", Math.max(1.5 * k, 3 / v.mpp)); }
+        if(typeof MW !== "undefined" && MW.ready) for(const c of MW.chains){ const w = Math.max(1.5 * k, (c.kind === "main" ? 14 : 7) / v.mpp); line(c.n, (i) => c.X[i], (i) => c.Z[i], "#4a6fa5", w + 1.5 * k); line(c.n, (i) => c.X[i], (i) => c.Z[i], "#8fb0dc", w); yield; }
+        if(typeof JR !== "undefined" && JR.ready) for(const L of JR.lines){ const w = Math.max((L.hs ? 3 : 2.2) * k, (L.hs ? 7 : 4) / v.mpp); line(L.n, (i) => L.p[3 * i], (i) => L.p[3 * i + 2], L.hs ? "#35588f" : "#4b4a4c", w); line(L.n, (i) => L.p[3 * i], (i) => L.p[3 * i + 2], "#f4f2ec", w * 0.5, [7 * k, 7 * k]); yield; }
+        for(const q in S.routes){ const r = S.routes[q]; if(!r || !r.track) continue; line(r.track.length, (i) => r.track[i][0], (i) => r.track[i][2], "#a8457c", Math.max(1.5 * k, 3 / v.mpp)); yield; }
       }catch(e){}
     }
     /* 名前: 道の名前・番号は 420m おき、交差点の名前 */
@@ -675,14 +677,14 @@ const Nav = (() => {
     function car(g, x, y, rot, k){ g.save(); g.translate(x, y); g.rotate(rot); g.scale(k, k); g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5.5); g.lineTo(-9, 10); g.closePath(); g.lineJoin = "round"; g.lineWidth = 5; g.strokeStyle = "#fff"; g.stroke(); g.fillStyle = "#f0a020"; g.fill(); g.lineWidth = 1.4; g.strokeStyle = "#5a3a06"; g.stroke(); g.restore(); }
     function pinAt(g, x, y, c, k){ k = k || 1; g.save(); g.translate(x, y); g.scale(k, k); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-14, -16, -12, -34, 0, -34); g.bezierCurveTo(12, -34, 14, -16, 0, 0); g.fillStyle = c; g.fill(); g.lineWidth = 2.5; g.strokeStyle = "#fff"; g.stroke(); g.beginPath(); g.arc(0, -22, 4.5, 0, 7); g.fillStyle = "#fff"; g.fill(); g.restore(); }
     /* 建物・水面・歩道（走行格子から。道は上に線で描く） */
-    function ground(img, w, h, x0, z0, mpp){
+    function ground(img, w, h, x0, z0, mpp, j0, j1){   // j0・j1: この行から、この行の前まで（省けば全部）
       const G = Car.G, Wl = S._WL, P = pal(), px = new Uint32Array(img.data.buffer), rgb = (c) => ((255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0, hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16)), BG = rgb(hex(P.bg)), BL = rgb(P.bld), WA = rgb(P.wat), SI = rgb(P.side), RO = rgb(hex(P.road[2]));
       if(!G){ px.fill(BG); return; }
-      for(let j = 0; j < h; j++){ const z = z0 + (j + 0.5) * mpp, cj = Math.floor((z - G.z0) / G.step); for(let i = 0; i < w; i++){ const x = x0 + (i + 0.5) * mpp, ci = Math.floor((x - G.x0) / G.step); let c = BG;
+      for(let j = j0 || 0, je = j1 === undefined ? h : Math.min(h, j1); j < je; j++){ const z = z0 + (j + 0.5) * mpp, cj = Math.floor((z - G.z0) / G.step); for(let i = 0; i < w; i++){ const x = x0 + (i + 0.5) * mpp, ci = Math.floor((x - G.x0) / G.step); let c = BG;
         if(ci >= 0 && cj >= 0 && ci < G.nx && cj < G.nz){ const q = cj * G.nx + ci, kd = G.K[q]; if(kd === 9) c = BL; else if(kd === 1) c = mpp <= 4 ? RO : SI; else if(kd > 0) c = SI; else if(Wl){ const wi = Math.round((x - Wl.x0) / Wl.step), wj = Math.round((z - Wl.z0) / Wl.step); if(wi >= 0 && wj >= 0 && wi < Wl.nx && wj < Wl.nz){ const v = Wl.A[wj * Wl.nx + wi]; if(v !== -32768 && v > G.H[q] + 30) c = WA; } } }
         px[j * w + i] = c; } }
     }
-    return { roads, rails, names, route, car, pinAt, ground, pal, shield, ROUTE, ROUTE_D };
+    return { roads, rails, roadsG, railsG, names, route, car, pinAt, ground, pal, shield, ROUTE, ROUTE_D };
   })();
   /* 案内の絵: 交差点の形（薄い線）と、進む道（太い矢印）。mv = { type, ang, arms }。size = 絵の 1 辺（画素） */
   function icon(g, mv, size){

@@ -71,7 +71,10 @@ const Chika = (() => {
   // 木・街灯・ベンチなどを置かない所（階段の口のまわりと、上り口の前）
   const RECT = ST.map(s => [s, s.RO - 1.0, s.L + 3.0, s.w / 2 + 1.0]);
   // 入口の囲いとエレベーターの中か（街を歩く人が、道の線から横へずれて囲いに入らないように。m は人の幅の余裕）
-  function inBox(x, z, m){ if(OFF || x < -190 || x > 12 || z < -110 || z > 120) return false; const [X, Z] = toL(x, z); for(const s of ST){ const [r, o] = rs(s, X, Z); if(r > s.RO - 0.2 - m && r < s.L + 0.15 + m && Math.abs(o) < s.w / 2 + 0.2 + m) return true; } for(const e of EV){ const [r, o] = rs(e, X, Z); if(Math.abs(o) < 1.15 + m && r > -1.15 - m && r < 1.15 + m) return true; } return false; }
+  // v405: 人・車・ナビから 1 コマに何千回も呼ばれるので、途中の並びを作らない（答えは前と同じ）
+  function inBox(x, z, m){ if(OFF || x < -190 || x > 12 || z < -110 || z > 120) return false; const p = x - TX, q = z - TZ, X = p * VX + q * VZ, Z = -(p * UX + q * UZ);
+    for(let i = 0; i < ST.length; i++){ const s = ST[i], a = X - s.x, b = Z - s.z, r = a * s.dx + b * s.dz, o = -a * s.dz + b * s.dx; if(r > s.RO - 0.2 - m && r < s.L + 0.15 + m && Math.abs(o) < s.w / 2 + 0.2 + m) return true; }
+    for(let i = 0; i < EV.length; i++){ const e = EV[i], a = X - e.x, b = Z - e.z, r = a * e.dx + b * e.dz, o = -a * e.dz + b * e.dx; if(Math.abs(o) < 1.15 + m && r > -1.15 - m && r < 1.15 + m) return true; } return false; }
   function keepOut(x, z){ if(OFF || x < -190 || x > 12 || z < -110 || z > 120) return false; const [X, Z] = toL(x, z); for(const [s, a, b, w] of RECT){ const [r, o] = rs(s, X, Z); if(r > a && r < b && Math.abs(o) < w) return true; } for(const e of EV){ const [r, o] = rs(e, X, Z); if(Math.abs(o) < 1.9 && r > -1.9 && r < 3.6) return true; } return false; }
   // ---------- 地面の穴 ----------
   const N = 20, U = { uCkA: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uCkB: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, uCkN: { value: 0 } };

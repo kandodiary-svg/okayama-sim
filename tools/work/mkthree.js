@@ -57,6 +57,8 @@ const PATCHES = [
   /* 2b. GPU に送った形の、JavaScript 側の写しを手放せるようにする（app.js の MemTrim）。送った先と版を覚えておき、手放した形は、
          片付け（dispose）の後にもう一度使われても描けるよう、GPU の入れ物をすぐには消さない（使われなくなれば、ブラウザがごみ集めの時に消す） */
   /* 絵を GPU に送った時に知らせる（app.js の TexPack が、写真を圧縮形式に直す）。直した後の絵が送り直される時は、入れ物から作り直す */
+  /* v405: 絵を送る時、裏で開いておいた絵（app.js の TexUp が t.okaUp に置く）があれば、それを送る。無ければ今まで通り（その場で開いてから送るので、大きな絵は 0.1〜1.7 秒止まる） */
+  ["texture upload", "else n.texImage2D(3553,0,v,d,f,c),e.__maxMipLevel=0;z(i,h)", "else n.texImage2D(3553,0,v,d,f,void 0!==i.okaUp?i.okaUp.take(i,c):c),e.__maxMipLevel=0;z(i,h)"],
   ["texture hook", "z(i,h)&&F(a,i,c.width,c.height),e.__version=i.version,i.onUpdate&&i.onUpdate(i)}function J(", "z(i,h)&&F(a,i,c.width,c.height),e.__version=i.version,n.okaTex&&n.okaTex(i,e),i.onUpdate&&i.onUpdate(i)}function J("],
   ["texture remake", "Y(e,i),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)", "Y(e,i),!0===e.okaPack&&(t.deleteTexture(e.__webglTexture),e.__webglTexture=t.createTexture(),e.okaPack=!1,e.__currentAnisotropy=0),n.activeTexture(33984+r),n.bindTexture(a,e.__webglTexture),t.pixelStorei(37440,i.flipY)"],
   ["buffer handle", "t.bufferData(i,r,s),e.onUploadCallback();let o=5126;", "t.bufferData(i,r,s),e.okaBuf=a,e.okaVer=e.version,e.okaAt=performance.now(),e.onUploadCallback();let o=5126;"],
@@ -74,8 +76,11 @@ const PATCHES = [
   /* 16. 位置を 1 つ尋ねるだけの updateWorldMatrix（getWorldPosition なども使う）が、親をたどる全部の物に「位置が変わった」の印を付け、次に描く時、街全体の 5,000 個ほどの位置が計算し直しになっていた。本当に変わった時だけ印を付ける */
   ["matrix cache world", "n.updateWorldMatrix(!0,!1),this.matrixAutoUpdate&&this.updateMatrix(),", "n.updateWorldMatrix(!0,!1),this.matrixAutoUpdate&&okaLocal(this),"],
   /* 4. 車両などの小さな部品は、描く時だけ材質ごとに 1 つへまとめた形（app.js の Batch）で描く。元の部品は場面に置いたまま（ゲームの処理はそのまま触れる）、描く対象からだけ外す */
-  ["one child only", "const r=t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}", "const r=t.okaOnly||t.okaView||t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}"],
-  ["one child only shadow", "const l=n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}", "const l=n.okaOnly||n.okaView||n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}"],
+  /* 19. まとめた車両（app.js の Batch）の中で、描く物が残っていない枝はたどらない（okaBV = 描く物が残っている子だけの一覧） */
+  ["one child only", "const r=t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}", "const r=t.okaOnly||t.okaView||t.okaBV||t.children;for(let t=0,s=r.length;t<s;t++)At(r[t],e,n,i)}"],
+  ["one child only shadow", "const l=n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}", "const l=n.okaOnly||n.okaSD||n.okaView||n.okaBV||n.children;for(let t=0,e=l.length;t<e;t++)M(l[t],r,s,a,o)}"],
+  /* 18. 動かない物の影を取っておいて使い回す（app.js の ShCache。okaRun が偽を返せば、今まで通り全部描く。okaSD = 動く物だけの一覧） */
+  ["shadow cache", "i=u.getFrustum(),M(n,o,u.camera,c,this.type)", "i=u.getFrustum(),void 0!==u.okaRun&&u.okaRun(n,t=>M(t,o,u.camera,c,this.type))||M(n,o,u.camera,c,this.type)"],
   ["hidden part", "function At(t,e,n,i){if(!1===t.visible)return;if(t.layers.test(e.layers))if(t.isGroup)", "function At(t,e,n,i){if(!1===t.visible)return;if(!0!==t.okaHide&&!0!==t.okaShadowOnly&&!okaNone(t)&&t.layers.test(e.layers))if(t.isGroup)"],
   ["hidden part shadow", "function M(n,r,s,a,o){if(!1===n.visible)return;if(n.layers.test(r.layers)&&", "function M(n,r,s,a,o){if(!1===n.visible)return;if(!0!==n.okaHide&&!okaNone(n)&&n.layers.test(r.layers)&&"],
   /* 5. 配列の値（影の行列・窓の一覧・灯火など）は、同じ値でも材質が替わるたびに GPU へ送り直していた（1 コマに数千回）。1 つの値と同じように、変わった時だけ送る */
@@ -104,11 +109,12 @@ const PATCHES = [
     "return{update:function(t){const a=i.render.frame,o=t.geometry,l=e.get(t,o);if(t.isInstancedMesh){const e=l.attributes;for(const n in e)e[n].isInstancedBufferAttribute&&okaU(e[n],t.count)}return r.get(l)!==a&&(e.update(l),r.set(l,a)),t.isInstancedMesh&&(!1===t.hasEventListener(\"dispose\",s)&&t.addEventListener(\"dispose\",s),okaU(t.instanceMatrix,t.count),null!==t.instanceColor&&okaU(t.instanceColor,t.count)),l}"],
   /* 8. 何度も書き換える物（人・車・列車の位置など）は、GPU が前のコマでまだ使っている入れ物に上書きしようとして、使い終わるまで待たされていた
         （Windows の ANGLE で実測: 岡山駅前の徒歩、標準画質で 1 コマ約 110ms のうち約 50ms が待ち）。上書きせずに、新しい入れ物で渡す。
+        v405: 使う分だけ送ると決めてある物（okaUp・okaFit）は、入れ物も使う分（2 の累乗に切り上げ）だけにする。1 コマに約 3.5MB を送り直していた
         一度しか送らない物・大きな物（2MB 超）・添字の並びは、今までどおり */
-  ["buffer no wait", "t.bindBuffer(r,e),-1===a.count?t.bufferSubData(r,0,s)", "t.bindBuffer(r,e),34962===r&&i.version>2&&s.byteLength<=2097152?(t.bufferData(r,s,35048),a.count=-1):-1===a.count?t.bufferSubData(r,0,s)"],
+  ["buffer no wait", "t.bindBuffer(r,e),-1===a.count?t.bufferSubData(r,0,s)", "t.bindBuffer(r,e),34962===r&&i.version>2&&s.byteLength<=2097152?(n&&a.count>0&&0===a.offset&&(!0===i.okaFit||void 0!==i.okaUp)?t.bufferData(r,s,35048,0,Math.min(s.length,1<<32-Math.clz32(a.count-1))):t.bufferData(r,s,35048),a.count=-1):-1===a.count?t.bufferSubData(r,0,s)"],
   /* 15. 動かない物が何百個も入った入れ物は、app.js の StatCull が毎コマ選んだ分（okaView: 画面・影に入る物、okaUM: 位置を計算し直す物）だけを見る。選んだ後に物が足された・消えた時（数 okaUN か最後の物 okaUL が違う）は、全部を計算する。okaFar = 画面の外の遠い電車・バス（VehCull） */
   /* 9. okaStop の付いた物は、中の部品の位置を計算しない（描く距離の外にいる列車。app.js の trainDetail） */
-  ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop||!0===this.okaFar)return;const e=!t&&void 0!==this.okaUM&&this.okaUN===this.children.length&&this.okaUL===this.children[this.okaUN-1]?this.okaUM:this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
+  ["matrix stop", "t=!0);const e=this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}", "t=!0);if(!0===this.okaStop||!0===this.okaFar)return;const e=!t&&void 0!==this.okaUM&&this.okaUN===this.children.length&&this.okaUL===this.children[this.okaUN-1]?this.okaUM:!t&&this.okaBV||this.children;for(let n=0,i=e.length;n<i;n++)e[n].updateMatrixWorld(t)}"],
   /* 10. 読み込みの間に、シェーダーをまとめて裏で作らせる所（app.js の ShaderWarm → renderer.compile）で、1 つ作るたびに値の一覧（uniform）を尋ね、出来上がるまで待っていた
          （このため裏で作る意味がなく、Windows の Chrome で実測 37 秒止まっていた）。一覧は、初めて描く時に作る（three.js r15x と同じ直し方） */
   ["lazy uniforms", "const p=h.getUniforms(),m=Cr.seqWithValue(p.seq,u);return i.currentProgram=h,i.uniformsList=m,h}", "return i.currentProgram=h,i.uniformsList=null,h}"],
