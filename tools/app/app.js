@@ -214,7 +214,7 @@ const GeoMem = (() => {
     console.log("GeoMem restored", n);
   }
   canvas.addEventListener("webglcontextrestored", restore, false);
-  canvas.addEventListener("webglcontextrestored", () => { if(PAGE === "play" && !window.__playReady && renderer.okaLinks) setTimeout(() => location.reload(), 600); }, false);   // v399: 読み込みの途中で描画が止まった時は、作りかけのシェーダーが残るので開き直す
+  canvas.addEventListener("webglcontextrestored", () => { if(PAGE !== "play" || window.__playReady || !renderer.okaLinks) return; try { if(sessionStorage.okaCtxBoot) return; sessionStorage.okaCtxBoot = 1; } catch(e){ return; } setTimeout(() => location.reload(), 600); }, false);   // v399: 読み込みの途中で描画が止まった時は、作りかけのシェーダーが残るので 1 回だけ開き直す
   // v289: 捨てた配列を作り直して戻す（RailEnv が形を調べて直す時）。戻した配列は次に GPU へ送った後にまた捨てる
   function ensure(geo){ for(const e of live){ if(e.geo !== geo) continue; let arrs = null;
       for(const k of e.names){ const a = geo.attributes[k]; if(a && !a.array){ arrs = arrs || e.regen(); a.array = arrs[k]; } } return true; }
@@ -6056,7 +6056,7 @@ async function runBootSteps(it){
 async function firstView(){ const Q=renderer.okaLinks, qm=Q&&Q.max; if(Q) Q.max=Math.max(qm,Math.min(6,(navigator.hardwareConcurrency||4)-1));   // v399: ここでは待つだけなので、作らせる数を増やす
   const t1=performance.now(), tm=window.__FVT=[], lap=()=>tm.push(Math.round(performance.now()-t1));
   for(let i=0;i<2;i++) await new Promise(r=>{ const k=setTimeout(r,600); requestAnimationFrame(()=>{ clearTimeout(k); r(); }); }).then(lap);   // 先に 1 コマ描いて、カメラを始まりの位置に置き、足りないシェーダーを裏で作らせ始める
-  await Stream.around(camera.position.x,camera.position.z,220); lap();   // v399: 始まる場所が岡山駅から遠い時（お客さんの送迎など）、まわりの街ができる前に始まり、10 秒ほど建物の無い景色だった
+  Pause.hold("gate",true); try{ await Stream.around(camera.position.x,camera.position.z,220); } finally{ Pause.hold("gate",false); } lap();   // v399: 待つ間は遊びの時計も車も止める。始まる場所が岡山駅から遠い時（お客さんの送迎など）、まわりの街ができる前に始まり、10 秒ほど建物の無い景色だった
   railBusy=true;   // 下の間は描かない（途中の景色を何度も描いて、ここだけで 5 秒以上かかっていた）
   try { if(Trams.ready) for(let i=0;i<27;i++){ simTraffic(0.075); if((i&3)===3){ lap(); await yieldNow(); } } } catch(e){ console.warn("first sim", e); } finally { railBusy=false; }
   const t2=performance.now(), n0=renderer.info.programs.length; if(!DRAW.async || document.hidden){ if(Q) Q.max=qm; return; } let ok=0; for(let i=0;i<2;i++) await new Promise(r=>requestAnimationFrame(r)); Pause.hold("gate",true);
@@ -6256,10 +6256,10 @@ const Stream = (() => {
     let n = loading.size;
     for(const fk of todo){ if(n>=2) break; run(fk); n++; }
   }
-  // v399: 始める前に、そこから dist m までの街がそろうのを待つ（長くても 40 秒）
+  // v399: 始める前に、そこから dist m までの街がそろうのを待つ（長くても 20 秒）
   async function around(x, z, dist){ if(!S.scene?.tiles) return; const t0 = performance.now(), nearL = () => [...loading].filter(q => tileDist(q[0].split("@")[1], x, z) < dist).map(q => q[1]);
     if(!nearL().length && ![...wanted(x, z, 0)].some(fk => S.scene.files[fk] && !loaded.has(fk) && tileDist(fk.split("@")[1], x, z) < dist)) return;
-    await Promise.race([Promise.all([update(x, z, true, dist), ...nearL()]), new Promise(r => setTimeout(r, 40000))]).catch(e => console.warn("around", e)); console.log("around", Math.round(performance.now() - t0), "ms"); }
+    await Promise.race([Promise.all([update(x, z, true, dist), ...nearL()]), new Promise(r => setTimeout(r, 20000))]).catch(e => console.warn("around", e)); console.log("around", Math.round(performance.now() - t0), "ms"); }
   // 毎フレーム呼ぶ（0.5 秒ごとに判定）
   const _fp = {x:0, z:0};
   function tick(){
