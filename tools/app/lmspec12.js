@@ -221,4 +221,5 @@ LmKit.def("hokan3", { make(K){
   for(const [i, a] of [[0, 270], [n, 90]]){ const [x, z, g] = P(i); K.put(x, g, z, a, () => { const Z = 0.35; K.box(0, 4.2, Z, 5.6, 2.7, 0.18, "#e7e3da", PS); for(const s of [-1, 1]) K.box(s * 2.85, 4.1, Z, 0.12, 2.9, 0.22, ru, MS); const m = N ? 16 : 8; [["#b0a0b4", 2.5], ["#8fb0a4", 2.3], ["#c3cfa8", 2.1], ["#e7e3da", 1.9]].forEach(([c, r], k) => { for(let j = 0; j < m; j++){ const p = Math.PI * j / m, q = Math.PI * (j + 1) / m, y = 4.72; K.tri([0, y, Z + 0.1 + k * 0.004], [r * Math.cos(p), y + r * 0.82 * Math.sin(p), Z + 0.1 + k * 0.004], [r * Math.cos(q), y + r * 0.82 * Math.sin(q), Z + 0.1 + k * 0.004], c, { k: "plain" }); } });
     K.box(0, 4.28, Z + 0.1, 5.4, 0.5, 0.04, "#2f5a9c", PS); K.sign("奉還町3丁目商店街", 0, 4.53, Z + 0.16, 4.6, 0.42, 0, { bold: 1, fg: "#f4f2ec" }); [..."お買物の散歩道"].forEach((t, j) => { const u = Math.PI * (0.88 - j * 0.127); K.sign(t, 1.55 * Math.cos(u), 4.85 + 1.35 * Math.sin(u), Z + 0.16, 0.52, 0.52, 0, { bold: 1, fg: "#a5493c" }); }); }); }
 } });
+LmKit.br = { WATY, BR, EDGE, FRUST, TUBE };   // 13 回目の橋でも使う部品
 }
