@@ -26607,8 +26607,9 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
           if(side > 0) quad(CP, CC, T0, B0, B1, T1, conc); else quad(CP, CC, T0, T1, B1, B0, conc);
           if(high){
             const in0 = off(P0, i, side, 0.05 - CW, 0), in1 = off(P1, i + 1, side, 0.05 - CW, 0);
-            if(side > 0){ quad(CP, CC, t(in0, -0.05 - u0), t(in1, -0.05 - u1), t(in1, CURB), t(in0, CURB), conc); quad(CP, CC, t(in0, CURB), t(in1, CURB), t(o1, CURB), t(o0, CURB), conc); }
-            else { quad(CP, CC, t(in0, -0.05 - u0), t(in0, CURB), t(in1, CURB), t(in1, -0.05 - u1), conc); quad(CP, CC, t(in0, CURB), t(o0, CURB), t(o1, CURB), t(in1, CURB), conc); }
+            // v413: 縁石（地覆）の内側の面と上の面、歩道の段の面は、裏返しで道から見えず、欄干の下に川や地面が透けて見えていた。道の側・上へ向ける
+            if(side > 0){ quad(CP, CC, t(in0, -0.05 - u0), t(in0, CURB), t(in1, CURB), t(in1, -0.05 - u1), conc); quad(CP, CC, t(in0, CURB), t(o0, CURB), t(o1, CURB), t(in1, CURB), conc); }
+            else { quad(CP, CC, t(in0, -0.05 - u0), t(in1, -0.05 - u1), t(in1, CURB), t(in0, CURB), conc); quad(CP, CC, t(in0, CURB), t(in1, CURB), t(o1, CURB), t(o0, CURB), conc); }
             const f0 = t(off(P0, i, side, -0.15, 0), CURB), f1 = t(off(P1, i + 1, side, -0.15, 0), CURB), s0 = b.S[i] / 2, s1 = b.S[i + 1] / 2;
             RP.push(...f0, ...f1, ...t(f1, 0.8), ...f0, ...t(f1, 0.8), ...t(f0, 0.8)); RU.push(s0, 1, s1, 1, s1, 0, s0, 1, s1, 0, s0, 0);
             for(let k = 0; k < 6; k++) RC.push(...steel);
@@ -26664,12 +26665,12 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
               const e0 = off(P0, i, side, -(W0 - sw0), 0), e1 = off(P1, i + 1, side, -(W1 - sw1), 0);
               const pv = (v) => SU.push(v[0] / 2.4, v[2] / 2.4);
               const tri4 = (a, b_, c, d) => { SP.push(...a, ...b_, ...c, ...a, ...c, ...d); for(const v of [a, b_, c, a, c, d]) pv(v); };
-              if(side > 0){ tri4(t(e0, SH), t(e1, SH), t(in1, SH), t(in0, SH)); quad(CP, CC, t(e0, -0.04 - u0), t(e1, -0.04 - u1), t(e1, SH), t(e0, SH), conc); }
-              else { tri4(t(e0, SH), t(in0, SH), t(in1, SH), t(e1, SH)); quad(CP, CC, t(e0, -0.04 - u0), t(e0, SH), t(e1, SH), t(e1, -0.04 - u1), conc); }
+              if(side > 0){ tri4(t(e0, SH), t(e1, SH), t(in1, SH), t(in0, SH)); quad(CP, CC, t(e0, -0.04 - u0), t(e0, SH), t(e1, SH), t(e1, -0.04 - u1), conc); }
+              else { tri4(t(e0, SH), t(in0, SH), t(in1, SH), t(e1, SH)); quad(CP, CC, t(e0, -0.04 - u0), t(e1, -0.04 - u1), t(e1, SH), t(e0, SH), conc); }
             }
             // 内面・上面
-            if(side > 0){ quad(CP, CC, t(in0, -0.05 - u0), t(in1, -0.05 - u1), t(in1, CURB), t(in0, CURB), conc); quad(CP, CC, t(in0, CURB), t(in1, CURB), t(o1, CURB), t(o0, CURB), conc); }
-            else { quad(CP, CC, t(in0, -0.05 - u0), t(in0, CURB), t(in1, CURB), t(in1, -0.05 - u1), conc); quad(CP, CC, t(in0, CURB), t(o0, CURB), t(o1, CURB), t(in1, CURB), conc); }
+            if(side > 0){ quad(CP, CC, t(in0, -0.05 - u0), t(in0, CURB), t(in1, CURB), t(in1, -0.05 - u1), conc); quad(CP, CC, t(in0, CURB), t(o0, CURB), t(o1, CURB), t(in1, CURB), conc); }
+            else { quad(CP, CC, t(in0, -0.05 - u0), t(in1, -0.05 - u1), t(in1, CURB), t(in0, CURB), conc); quad(CP, CC, t(in0, CURB), t(in1, CURB), t(o1, CURB), t(o0, CURB), conc); }
             // 外面（地覆の上から下面まで、張り出しの段 0.1m）
             const top0 = t(o0, CURB), top1 = t(o1, CURB), lo0 = fs(side) ? fb(o0, i) : t(o0, -D + 0.55), lo1 = fs(side) ? fb(o1, i + 1) : t(o1, -D + 0.55);
             if(side > 0) quad(CP, CC, top0, lo0, lo1, top1, conc); else quad(CP, CC, top0, top1, lo1, lo0, conc);
