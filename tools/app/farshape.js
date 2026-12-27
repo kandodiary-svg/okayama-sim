@@ -122,20 +122,23 @@ const FarShape = (() => {
       let i = L.indexOf(d); if(i < 0) i = L.push(d) - 1; const v = d.array, u = unit(a, v), q = { i, z: a.itemSize, s: a.isInterleavedBufferAttribute ? d.stride : a.itemSize, o: a.isInterleavedBufferAttribute ? a.offset : 0 };
       if(n === "aN"){ H.push(Object.assign({}, q, { z: 3, k: KP.normal / 127 }), Object.assign({}, q, { z: 1, o: q.o + 3, k: 1, t: 1 })); }   // 特徴的な建物: 向きと、壁の種類
       else if(n === "uv") H.push(Object.assign(q, { k: u, uv: 1 })); else if(KP[n]) H.push(Object.assign(q, { k: KP[n] * u })); else H.push(Object.assign(q, { k: v instanceof Float32Array ? 1000 : 1, t: 1 })); }
+    if(!g.index && H.some(h => h.uv)) no = true;   // 絵があって、三角形ごとに頂点が別の形（窓のある壁など）は、ほとんど減らせないので、面積の無い三角形を除くだけにする
     return [H, no, fn]; }
   function chunks(m, R, now){ if(!st.on || !w && !start() || R.lo !== undefined || R.n < 3000) return; R.lo = null; const g = m.geometry, P = g.attributes.position; if(P.isInterleavedBufferAttribute || P.itemSize !== 3) return;
-    const L = [P]; if(g.index) L.push(g.index); const gr = !!now || m.name === "ground", [H, no, fn] = parts(g, L, gr), j = { m, R, g, L, H, no, fn, gr, c: null, f: !gr }; if(now) j.c = L.map(a => a.array.slice()); else L.forEach(hold); q2.push(j); }
+    const L = [P]; if(g.index) L.push(g.index); const gr = !!now || m.name === "ground", [H, no, fn] = parts(g, L, gr), j = { m, R, g, L, H, no, fn, gr, ep: R.ep, c: null, f: !gr }; if(now) j.c = L.map(a => a.array.slice()); else L.forEach(hold); q2.push(j); }
+  /* 形が書き換わった: 今の物を捨てて作り直す（同じ版では 1 回だけ数え、3 回書き換わった形はもう作らない）。ep = 何回目の作り直しか。前の回の答えは使わない */
+  function redo(m, R){ dropLo(R); R.ep = (R.ep || 0) + 1; if(R.lc !== R.v){ R.lc = R.v; R.ln = (R.ln || 0) + 1; } if(R.ln < 4) chunks(m, R); }
   const has = a => a && !a.okaTrim && a.array && a.array.length;
   /* 簡単な形を捨てる（GPU に送った並びは、描いている途中で消さないように、次の tick で片付ける） */
   function dropLo(R){ const lo = R.lo, q = R.g && R.g.okaLoAll; if(lo){ const i = q ? q.indexOf(lo.x) : -1; if(i >= 0) q.splice(i, 1); dead.push(lo.x); } R.lo = undefined; }
   const RK = j => j.f ? 1e9 + j.R.n : j.R.n * (/^(road|bldg|bridge|stakit)/.test(j.m.name) ? 8 : 1) * (j.m.name === "roofprops" ? 0.1 : 1);   // 減らせる見込みの大きい順
   function pump(){ const e = performance.now() + 2; while(run.size < MAXW * 2 && q2.length && performance.now() < e) one(); }
-  function one(){ let bi = 0; for(let i = 1; i < q2.length; i++) if(RK(q2[i]) > RK(q2[bi])) bi = i; const j = q2.splice(bi, 1)[0], { m, R, g, L } = j; const bad = !m.parent ? 1 : m.geometry !== g ? 2 : m.okaR !== R ? 3 : !j.c && L.some(a => a.okaTrim) ? 4 : !j.c && L.some(a => !a.array || !a.array.length) ? 5 : 0; if(bad){ st.why[bad]++; free(j); if(bad > 3 && !j.no && R.lo !== undefined && !(R.lo && R.lo.D.length) && has(g.attributes.position) && (!g.index || has(g.index)) && (R.rq = (R.rq || 0) + 1) < 3){ dropLo(R); chunks(m, R); } return; }   // 待つ間に、向きなどの写しが手放された: 今あるものでやり直す
+  function one(){ let bi = 0; for(let i = 1; i < q2.length; i++) if(RK(q2[i]) > RK(q2[bi])) bi = i; const j = q2.splice(bi, 1)[0], { m, R, g, L } = j; if(j.ep !== R.ep){ free(j); return; } const bad = !m.parent ? 1 : m.geometry !== g ? 2 : m.okaR !== R ? 3 : !j.c && L.some(a => a.okaTrim) ? 4 : !j.c && L.some(a => !a.array || !a.array.length) ? 5 : 0; if(bad){ st.why[bad]++; free(j); if(bad > 3 && !j.no && R.lo !== undefined && !(R.lo && R.lo.D.length) && has(g.attributes.position) && (!g.index || has(g.index)) && (R.rq = (R.rq || 0) + 1) < 3){ dropLo(R); chunks(m, R); } return; }   // 待つ間に、向きなどの写しが手放された: 今あるものでやり直す
     const fast = j.f, V = j.gr ? GV : LV; if(fast && !j.no){ j.f = false; q2.push(j); }   // まず、面積の無い三角形を除くだけの速い回。簡単な形は、その後で大きい順に
     const c = fast ? L.map((a, i) => i < (g.index ? 2 : 1) ? a.array.slice() : null) : j.c || L.map(a => a.array.slice()); if(!fast || j.no) free(j); const I = g.index ? c[1] : null, P = c[0], N = g.attributes.position; let F = P; const X = R.sx, Y = R.sy, Z = R.sz, same = X === 1 && Y === 1 && Z === 1; if(!(P instanceof Float32Array) || N.normalized || !same){ F = new Float32Array(P.length); const q = unit(N, P); for(let v = 0; v < P.length; v += 3){ F[v] = P[v] * q * X; F[v + 1] = P[v + 1] * q * Y; F[v + 2] = P[v + 2] * q * Z; } }   /* 小さく詰めた形は、m に直してから減らす */
     const A = [], TG = []; let UV = null; if(!fast) for(const h of j.H){ const q = { a: c[h.i], z: h.z, s: h.s, o: h.o, k: h.k }; if(h.uv) UV = q; else (h.t ? TG : A).push(q); }
     const tr = new Set([F.buffer]); if(I) tr.add(I.buffer); if(!fast) for(const h of j.H) tr.add(c[h.i].buffer);
-    const k = ++id, n0 = R.n, v0 = R.v; run.add(k); st.asked++; jobs.set(k, r => { if(!r.ix || fast && R.lo && R.lo.D.length) return; if(m.geometry !== g || m.okaR !== R || R.n !== n0){ st.why[6]++; return; } if(R.v !== v0){ st.why[7]++; if((R.ln = (R.ln || 0) + 1) < 4){ dropLo(R); chunks(m, R); } return; }   /* 作っている間に形が書き換わった: 作り直す */
+    const k = ++id, n0 = R.n, v0 = R.v; run.add(k); st.asked++; jobs.set(k, r => { if(!r.ix || j.ep !== R.ep || fast && R.lo && R.lo.D.length) return; if(m.geometry !== g || m.okaR !== R || R.n !== n0){ st.why[6]++; return; } if(R.v !== v0){ st.why[7]++; redo(m, R); return; }   /* 作っている間に形が書き換わった: 作り直す */
       const x = new THREE.BufferAttribute(r.ix, 1); x.okaKeep = true; dropLo(R); (g.okaLoAll = g.okaLoAll || []).push(x); const nq = R.q + R.k, slot = () => ({ n: 0, t: 0, s: new Int32Array(nq), c: new Int32Array(nq), o: new Int32Array(nq), x });
       R.lo = { x, S: r.S, C: r.C, s0: r.s0, c0: r.c0, D: r.S.length ? V.map(l => l.dist) : [], L: [slot(), slot()] }; R.lv = R.v; st.made++; st.ix = (st.ix || 0) + r.ix.byteLength; });
     (w2 && k & 1 ? w2 : w).postMessage({ id: k, P: F, I, w: R.step, L: fast ? [] : V, A, UV, TG, FN: fast ? 0 : j.fn }, [...tr]); }
@@ -143,6 +146,6 @@ const FarShape = (() => {
     for(const m of list){ if(!m.parent || !m.okaLoIx) { m.okaLoOn = false; continue; } list[k++] = m; const b = m.okaBound && m.isInstancedMesh ? S.copy(m.okaBound) : m.geometry.boundingSphere ? S.copy(m.geometry.boundingSphere).applyMatrix4(m.matrixWorld) : null; if(!b) continue;
       const d = b.center.distanceTo(p) - b.radius; m.okaLoOn = d > (m.okaLoOn ? m.okaLoD * 0.9 : m.okaLoD); if(m.okaLoOn) st.low++; } list.length = k; }
   const _S = new THREE.Sphere();
-  return { want, make, chunks, dropLo, tick, st, q2, get on(){ return st.on; } };
+  return { want, make, chunks, redo, tick, st, q2, get on(){ return st.on; } };
 })();
 window.__FarShape = FarShape;

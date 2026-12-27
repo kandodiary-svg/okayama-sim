@@ -36,7 +36,7 @@ node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' $A/i18n
 { printf 'window.OKA_I18N_EN='; tr -d '\n' < $A/i18n/en.json; printf ';\n'; cat $A/i18n/core.js; } > $O/i18n_en.js
 node --check $O/i18n_en.js
 HE=$(md5sum $O/i18n_en.js | cut -c1-10)
-HT=$(md5sum $O/vendor/three.r128.oka.js | cut -c1-10)   # 古い three.js が手元に残っていても、okaden.js と組が合うように
+HT=$(md5sum $R/vendor/three.r128.oka.js | cut -c1-10)   # 古い three.js が手元に残っていても、okaden.js と組が合うように
 tail -n1 $A/head.html | grep -q '^<script>$' || { echo "head.html の最後の行が <script> ではない"; exit 1; }
 for pg in menu play; do f=$O/index.html; [ $pg = play ] && f=$O/play.html
   # v275: 全モード共通の見た目 okaui.css を head.html の後に

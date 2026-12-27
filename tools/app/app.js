@@ -724,7 +724,7 @@ const TriCull = (() => {
     R.v = ver(g); return true; }
   const slot = (k) => ({ n: 0, t: 0, s: new Int32Array(k), c: new Int32Array(k), o: new Int32Array(k), full: false });
   function cull(R, F, m, far){ const sh = F.okaSh === true, V = R.V[sh ? 1 : 0], g = R.g; V.full = true; if(m.geometry !== g || (R.I !== g.index) || (R.P !== g.attributes.position)){ R.bad = true; return true; }
-    if(ver(g) !== R.v && (!has(R.P) || (R.I && !has(R.I)) || (g.index ? g.index.count : R.P.count) !== R.n * 3 || !boxes(R))) { R.bad = true; return true; } R.bad = false; if(R.lo !== undefined && R.lv !== R.v){ if(R.lv !== undefined){ FarShape.dropLo(R); if((R.ln = (R.ln || 0) + 1) < 4) FarShape.chunks(m, R); } R.lv = R.v; }   /* 形が書き換わったら、簡単な形は捨てて作り直す */
+    if(ver(g) !== R.v && (!has(R.P) || (R.I && !has(R.I)) || (g.index ? g.index.count : R.P.count) !== R.n * 3 || !boxes(R))) { R.bad = true; return true; } R.bad = false; if(R.lo !== undefined && R.lv !== R.v){ if(R.lv !== undefined) FarShape.redo(m, R); R.lv = R.v; }   /* 形が書き換わったら、簡単な形は捨てて作り直す */
     // 範囲の面を、形の側の向きと大きさに直す（箱はそのまま比べられる）
     const e = m.matrixWorld.elements, pl = F.planes; let np = 0;
     const put = (x, y, z, w) => { const o = np++ * 4; PL[o] = x * e[0] + y * e[1] + z * e[2]; PL[o + 1] = x * e[4] + y * e[5] + z * e[6]; PL[o + 2] = x * e[8] + y * e[9] + z * e[10]; PL[o + 3] = x * e[12] + y * e[13] + z * e[14] + w; AB[o] = Math.abs(PL[o]); AB[o + 1] = Math.abs(PL[o + 1]); AB[o + 2] = Math.abs(PL[o + 2]); };
@@ -1497,14 +1497,14 @@ const InstNear = (() => {
     for(const q of L){ a.set(q.m, o * 16); if(c && q.c) c.set(q.c, o * 3); o += q.n; x0 = Math.min(x0, q.x - q.r); x1 = Math.max(x1, q.x + q.r); z0 = Math.min(z0, q.z - q.r); z1 = Math.max(z1, q.z + q.r); y0 = Math.min(y0, q.y - q.r); y1 = Math.max(y1, q.y + q.r); }
     m.count = n; m.visible = true; m.instanceMatrix.updateRange.count = n * 16; m.instanceMatrix.needsUpdate = true; if(c){ m.instanceColor.updateRange.count = n * 3; m.instanceColor.needsUpdate = true; }
     m.okaBound.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.okaBound.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2; }
-  const at = { ax: 1e9, az: 1e9, ra: 0, bx: 1e9, bz: 1e9, d: new THREE.Vector3(), asp: 0, fov: 0, far: 0 }, stat = { a: 0, b: 0 };
+  const at = { ax: 1e9, az: 1e9, ra: 0, bx: 1e9, bz: 1e9, d: new THREE.Vector3(), r: new THREE.Vector3(), asp: 0, fov: 0, far: 0 }, RV = new THREE.Vector3(), stat = { a: 0, b: 0 };
   function tick(cam){ if(!ON) return; scan();
     for(const [s, e] of srcs){ if(topOf(s) !== scene){ unpack(e); s.okaHide = false; srcs.delete(s); if(!--e.p.n){ for(const w of ["A", "B"]) if(e.p[w]){ scene.remove(e.p[w]); e.p[w].dispose(); } pools.delete(e.p.key); } continue; }
       if(e.v !== s.instanceMatrix.version || e.cnt !== s.count || (s.instanceColor && e.cv !== s.instanceColor.version)) pack(e);
       const v = shown(s); if(v !== e.vis){ e.vis = v; e.p.dirty = true; } }
     const fk = scene.fog ? Math.max(1, scene.fog.far / FOG0) : 1, ra = SHADOW_SPAN > 340 ? SHADOW_SPAN * 0.75 + 600 : 345, p = CP.setFromMatrixPosition(cam.matrixWorld), far = (scene.fog ? scene.fog.far : FOG0) + 60;
-    cam.getWorldDirection(DV); const mvA = Math.hypot(p.x - at.ax, p.z - at.az) > MA || ra !== at.ra, mvB = mvA || Math.hypot(p.x - at.bx, p.z - at.bz) > MB || DV.dot(at.d) < Math.cos(AN) || cam.aspect !== at.asp || Math.abs(cam.fov - at.fov) > 0.5 || Math.abs(far - at.far) > 40;
-    if(mvA){ at.ax = p.x; at.az = p.z; at.ra = ra; } if(mvB){ at.bx = p.x; at.bz = p.z; at.d.copy(DV); at.asp = cam.aspect; at.fov = cam.fov; at.far = far; PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); FR.setFromProjectionMatrix(PM); }
+    cam.getWorldDirection(DV); const mvA = Math.hypot(p.x - at.ax, p.z - at.az) > MA || ra !== at.ra, mvB = mvA || Math.hypot(p.x - at.bx, p.z - at.bz) > MB || DV.dot(at.d) < Math.cos(AN) || RV.setFromMatrixColumn(cam.matrixWorld, 0).dot(at.r) < Math.cos(AN) || cam.aspect !== at.asp || Math.abs(cam.fov - at.fov) > 0.5 || Math.abs(far - at.far) > 40;
+    if(mvA){ at.ax = p.x; at.az = p.z; at.ra = ra; } if(mvB){ at.bx = p.x; at.bz = p.z; at.d.copy(DV); at.r.copy(RV.setFromMatrixColumn(cam.matrixWorld, 0)); at.asp = cam.aspect; at.fov = cam.fov; at.far = far; PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); FR.setFromProjectionMatrix(PM); }
     const RA = ra + MA + HC, sn = Math.sin(AN) * 1.1;
     for(const q of pools.values()){ const d = q.dirty; if(!d && !mvB) continue; q.dirty = false; const LA = [], LB = []; let na = 0, nb = 0, rm = q.r ? Math.min(far, q.r * fk) : far;
       for(const C of q.cells.values()) for(const c of C){ if(!c.e.vis) continue; const D = Math.hypot(c.x - at.ax, c.z - at.az); if(D < RA){ LA.push(c); na += c.n; continue; }
