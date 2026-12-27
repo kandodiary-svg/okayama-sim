@@ -14,8 +14,8 @@ const helper=cut(s,'const GroundPrep = {','async function loadAll(){');const has
 (async()=>{
 const f=new Function('lanecut','sc','jrj','bridges','ramps','tunnels','gb','db','road','crypto','console',`return(async()=>{const location={search:''};let G;const Car={get G(){return G}},CityTun={T:tunnels};const bound=(x,a,b)=>Math.max(a,Math.min(b,x));const fetchPacked=async()=>road;function drainBootSteps(it){let q;do{q=it.next()}while(!q.done);return q.value;}
 ${cut(s,'function gradDecode(buf, nx, nz){','/* v30: 電線の線分')}${cut(s,'  function setGrid(meta, buf) {','  // v32: 升目 k の高さ')}
-${cut(s,'  function laneCut(d) {','\n')}
-if(sc.ground.enc==="grad2")gradDecode(gb,sc.ground.nx,sc.ground.nz);if(sc.drive.enc==="grad2")gradDecode(db,sc.drive.nx,sc.drive.nz);if(sc.drive.enc==="gres")gresDecode(db,sc.drive.nx,sc.drive.nz,new Int16Array(gb,0,sc.ground.nx*sc.ground.nz),sc.ground.nx,sc.ground.nz);setGrid(sc.drive,db);laneCut(lanecut.d);
+${cut(s,'  function laneCut(d, lv) {','\n')}
+if(sc.ground.enc==="grad2")gradDecode(gb,sc.ground.nx,sc.ground.nz);if(sc.drive.enc==="grad2")gradDecode(db,sc.drive.nx,sc.drive.nz);if(sc.drive.enc==="gres")gresDecode(db,sc.drive.nx,sc.drive.nz,new Int16Array(gb,0,sc.ground.nx*sc.ground.nz),sc.ground.nx,sc.ground.nz);setGrid(sc.drive,db);laneCut(lanecut.d,lanecut);
 ${src}${helper}
 await GroundDrape.load();BridgeKit.init(bridges);if(ramps)BridgeKit.addRamps(ramps);
 const before=gb.slice(0);let t=performance.now();const fingerprint=await GroundPrep.fingerprint(sc.ground,gb,jrj),fpMS=performance.now()-t;
