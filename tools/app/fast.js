@@ -8,13 +8,20 @@
 /* 形を組み立てる時の、長い数の並び（配列の push の代わり）。
    JS の配列に何百万個も足していくと、入れ物の作り直しと、生き残った物の写しが重なって、読み込みの間に何度も止まる（本人のパソコンの Chrome で読み込みの約 3 割）。
    数を 1 本の Float64Array に入れる。値は配列と同じ（undefined は、どちらも Float32Array にした時に NaN）。a[i] で読む時は arr() を使う */
+/* v405: 計算の途中だけ使う大きな並びの、使い回しの置き場。走りながら街を作り足す間、毎秒約 24MB の並びを作っては捨てていて、ブラウザがその片付けのために約 10 秒に 1 回、0.3〜0.7 秒止まっていた。
+   借りた並びの中身は前のまま（使う側が必ず埋める）。返すのは、もうだれも見ていない並びだけ。1 種類の長さにつき 6 本、1 本 8MB まで */
+const Scratch = { P: new Map(),
+  take(C, n){ let m = 1024; while(m < n) m *= 2; const L = this.P.get(C.name + m); return L && L.length ? L.pop() : new C(m); },
+  give(a){ if(a.byteLength > 8388608) return; const k = a.constructor.name + a.length, L = this.P.get(k); if(!L) this.P.set(k, [a]); else if(L.length < 6 && !L.includes(a)) L.push(a); } };
+
 class NumBuf {
   constructor(n = 64){ this.a = new Float64Array(n); this.length = 0; this.v = undefined; }
   /* 大きな入れ物は使い回す（新しい入れ物は、初めて書く時に OS が場所を用意するので、Windows の Chrome では 1MB で約 0.8 ミリ秒かかる）。
      使い回すのは読み込みの間だけ。arr() で渡した並びは、その後に push か free をした時点で中身が変わりうるので、写してから手放す */
   grow(m){ let n = 64; while(n < m || n < this.a.length * 2) n *= 2; const b = NumBuf.take(n), o = this.a; b.set(o); this.a = b; NumBuf.give(o); }
   static take(n){ const L = n >= 8192 && NumBuf.pool.get(n); return L && L.length ? L.pop() : new Float64Array(n); }
-  static give(a){ if(a.length < 8192 || a.byteLength !== a.buffer.byteLength || (typeof window !== "undefined" && window.__playReady)) return; const L = NumBuf.pool.get(a.length); if(!L) NumBuf.pool.set(a.length, [a]); else if(L.length < 4) L.push(a); }
+  static give(a){ if(a.length < 8192 || a.byteLength !== a.buffer.byteLength) return; const on = typeof window !== "undefined" && window.__playReady; if(on && a.length > 524288) return;   // v405: 始まった後も使い回す（1 本 4MB まで、同じ長さは 2 本まで）
+    const L = NumBuf.pool.get(a.length); if(!L) NumBuf.pool.set(a.length, [a]); else if(L.length < (on ? 2 : 4)) L.push(a); }
   push(){ const n = arguments.length, k = this.length; if(k + n > this.a.length) this.grow(k + n); const a = this.a; for(let i = 0; i < n; i++) a[k + i] = arguments[i]; return this.length = k + n; }
   p2(x, y){ const k = this.length; if(k + 2 > this.a.length) this.grow(k + 2); const a = this.a; a[k] = x; a[k + 1] = y; this.length = k + 2; }
   p3(x, y, z){ const k = this.length; if(k + 3 > this.a.length) this.grow(k + 3); const a = this.a; a[k] = x; a[k + 1] = y; a[k + 2] = z; this.length = k + 3; }
@@ -27,8 +34,8 @@ NumBuf.pool = new Map();   // 長さ → 空いている入れ物。始まった
 
 /* 同じ場所の点に同じ番号を付ける（0 から順）。以前は "x,z" のような文字を作って見分けていて、道や屋根の形を作る時間の多くがそれだった。x, y, z は i 番目の点の値を返す（y は無くてもよい） */
 function vertIds(n, x, y, z){
-  let m = 1024; while(m < n * 1.5) m <<= 1; const T = new Int32Array(m).fill(-1), K = new Float64Array(n * 3), out = new Int32Array(n); let c = 0;
+  let m = 1024; while(m < n * 1.5) m <<= 1; const T = Scratch.take(Int32Array, m).fill(-1), K = Scratch.take(Float64Array, n * 3), out = new Int32Array(n); let c = 0;
   for(let i = 0; i < n; i++){ const a = x(i), b = y ? y(i) : 0, d = z(i); let h = Math.imul(Math.round(a * 8), 73856093) ^ Math.imul(Math.round(b * 8), 83492791) ^ Math.imul(Math.round(d * 8), 19349663); h = (h ^ (h >>> 15)) & (m - 1);
     for(;; h = (h + 1) & (m - 1)){ const k = T[h]; if(k < 0){ T[h] = c; K[c * 3] = a; K[c * 3 + 1] = b; K[c * 3 + 2] = d; out[i] = c++; break; } if(K[k * 3] === a && K[k * 3 + 1] === b && K[k * 3 + 2] === d){ out[i] = k; break; } } }
-  return out;
+  Scratch.give(T); Scratch.give(K); return out;
 }

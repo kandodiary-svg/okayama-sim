@@ -419,7 +419,9 @@ const TownKit = (() => {
   let job = null;
   function draw(cam, high){ const t0 = performance.now(), R = high ? FAR * 1.6 : FAR, c0 = Math.floor((cam.x - R) / CELL), c1 = Math.floor((cam.x + R) / CELL), d0 = Math.floor((cam.z - R) / CELL), d1 = Math.floor((cam.z + R) / CELL); let todo = [], tris = 0, items = 0;
     for(const [k, C] of grid){ const dx = Math.max(C.i * CELL - cam.x, 0, cam.x - (C.i + 1) * CELL), dz = Math.max(C.j * CELL - cam.z, 0, cam.z - (C.j + 1) * CELL), dy = Math.max(0, cam.y - C.y - 12), d = Math.hypot(dx, dz, dy); const RR = C.big && !LITE ? Math.max(C.big, R) : R; if(d > RR + 60){ if(!C.items.size && d > 400){ C.m.forEach(free); grid.delete(k); } else for(let l = 0; l < 3; l++) if(C.m[l]){ free(C.m[l]); C.m[l] = null; C.g[l] = -1; } continue; }
-      const l = d < NEAR ? 0 : d < MID ? 1 : 2; if(d > RR){ for(const m of C.m) if(m) m.visible = false; continue; } if(C.g[l] !== C.gen) todo.push([d + (C.m[l] ? 30 : 0), C, l]);
+      const l = d < NEAR ? 0 : d < MID ? 1 : 2; if(d > RR){ for(const m of C.m) if(m) m.visible = false; continue; } if(C.sg !== C.gen){ C.sg = C.gen; C.gt = t0; if(!C.gd) C.gd = t0; }
+      /* v405: 物が 1 つ置かれるたびに、その升の形を全部作り直していた。もう形がある升は、置く仕事が 1.2 秒落ち着いてから（続いていても 4 秒で）1 回だけ作り直す */
+      if(C.g[l] !== C.gen && !(C.m[l] && window.__playReady && t0 - C.gt < 1200 && t0 - C.gd < 4000)) todo.push([d + (C.m[l] ? 30 : 0), C, l]); else if(C.g[l] === C.gen) C.gd = 0;
       let sh = C.m[l] ? l : C.m[1] ? 1 : C.m[2] ? 2 : 0; for(let q = 0; q < 3; q++) if(C.m[q]) C.m[q].visible = q === sh; if(C.m[sh]) tris += C.m[sh].userData.tris; items += C.items.size; }
     todo.sort((a, b) => a[0] - b[0]); const lim = LITE ? 4 : 6; let ti = 0; while(performance.now() - t0 < lim){   // 1 升を組み立てる途中でも、時間が来たら次のコマへ
       if(!job){ if(ti >= todo.length) break; const [, C, l] = todo[ti++]; if(C.g[l] === C.gen) continue; job = { C, l, gen: C.gen, it: build(C, l) }; }

@@ -8,13 +8,20 @@
 /* 形を組み立てる時の、長い数の並び（配列の push の代わり）。
    JS の配列に何百万個も足していくと、入れ物の作り直しと、生き残った物の写しが重なって、読み込みの間に何度も止まる（本人のパソコンの Chrome で読み込みの約 3 割）。
    数を 1 本の Float64Array に入れる。値は配列と同じ（undefined は、どちらも Float32Array にした時に NaN）。a[i] で読む時は arr() を使う */
+/* v405: 計算の途中だけ使う大きな並びの、使い回しの置き場。走りながら街を作り足す間、毎秒約 24MB の並びを作っては捨てていて、ブラウザがその片付けのために約 10 秒に 1 回、0.3〜0.7 秒止まっていた。
+   借りた並びの中身は前のまま（使う側が必ず埋める）。返すのは、もうだれも見ていない並びだけ。1 種類の長さにつき 3 本、1 本 8MB まで */
+const Scratch = { P: new Map(),
+  take(C, n){ let m = 1024; while(m < n) m *= 2; const L = this.P.get(C.name + m); return L && L.length ? L.pop() : new C(m); },
+  give(a){ if(a.byteLength > 8388608) return; const k = a.constructor.name + a.length, L = this.P.get(k); if(!L) this.P.set(k, [a]); else if(L.length < 3 && !L.includes(a)) L.push(a); } };
+
 class NumBuf {
   constructor(n = 64){ this.a = new Float64Array(n); this.length = 0; this.v = undefined; }
   /* 大きな入れ物は使い回す（新しい入れ物は、初めて書く時に OS が場所を用意するので、Windows の Chrome では 1MB で約 0.8 ミリ秒かかる）。
      使い回すのは読み込みの間だけ。arr() で渡した並びは、その後に push か free をした時点で中身が変わりうるので、写してから手放す */
   grow(m){ let n = 64; while(n < m || n < this.a.length * 2) n *= 2; const b = NumBuf.take(n), o = this.a; b.set(o); this.a = b; NumBuf.give(o); }
   static take(n){ const L = n >= 8192 && NumBuf.pool.get(n); return L && L.length ? L.pop() : new Float64Array(n); }
-  static give(a){ if(a.length < 8192 || a.byteLength !== a.buffer.byteLength || (typeof window !== "undefined" && window.__playReady)) return; const L = NumBuf.pool.get(a.length); if(!L) NumBuf.pool.set(a.length, [a]); else if(L.length < 4) L.push(a); }
+  static give(a){ if(a.length < 8192 || a.byteLength !== a.buffer.byteLength) return; const on = typeof window !== "undefined" && window.__playReady; if(on && a.length > 524288) return;   // v405: 始まった後も使い回す（1 本 4MB まで、同じ長さは 2 本まで）
+    const L = NumBuf.pool.get(a.length); if(!L) NumBuf.pool.set(a.length, [a]); else if(L.length < (on ? 2 : 4)) L.push(a); }
   push(){ const n = arguments.length, k = this.length; if(k + n > this.a.length) this.grow(k + n); const a = this.a; for(let i = 0; i < n; i++) a[k + i] = arguments[i]; return this.length = k + n; }
   p2(x, y){ const k = this.length; if(k + 2 > this.a.length) this.grow(k + 2); const a = this.a; a[k] = x; a[k + 1] = y; this.length = k + 2; }
   p3(x, y, z){ const k = this.length; if(k + 3 > this.a.length) this.grow(k + 3); const a = this.a; a[k] = x; a[k + 1] = y; a[k + 2] = z; this.length = k + 3; }
@@ -27,10 +34,10 @@ NumBuf.pool = new Map();   // 長さ → 空いている入れ物。始まった
 
 /* 同じ場所の点に同じ番号を付ける（0 から順）。以前は "x,z" のような文字を作って見分けていて、道や屋根の形を作る時間の多くがそれだった。x, y, z は i 番目の点の値を返す（y は無くてもよい） */
 function vertIds(n, x, y, z){
-  let m = 1024; while(m < n * 1.5) m <<= 1; const T = new Int32Array(m).fill(-1), K = new Float64Array(n * 3), out = new Int32Array(n); let c = 0;
+  let m = 1024; while(m < n * 1.5) m <<= 1; const T = Scratch.take(Int32Array, m).fill(-1), K = Scratch.take(Float64Array, n * 3), out = new Int32Array(n); let c = 0;
   for(let i = 0; i < n; i++){ const a = x(i), b = y ? y(i) : 0, d = z(i); let h = Math.imul(Math.round(a * 8), 73856093) ^ Math.imul(Math.round(b * 8), 83492791) ^ Math.imul(Math.round(d * 8), 19349663); h = (h ^ (h >>> 15)) & (m - 1);
     for(;; h = (h + 1) & (m - 1)){ const k = T[h]; if(k < 0){ T[h] = c; K[c * 3] = a; K[c * 3 + 1] = b; K[c * 3 + 2] = d; out[i] = c++; break; } if(K[k * 3] === a && K[k * 3 + 1] === b && K[k * 3 + 2] === d){ out[i] = k; break; } } }
-  return out;
+  Scratch.give(T); Scratch.give(K); return out;
 }
 /* ---------------- v41.9: 車・トラックの形（曲面の車体）----------------
    以前は箱を組み合わせた形だった。ここでは「側面の輪郭線（ボンネット・屋根・トランク）」「平面の丸み」「断面（肩・ガラス面の傾き）」から
@@ -16638,15 +16645,16 @@ const InstNear = (() => {
   /* v372: 区画が 1 つ増えるたびに、同じ形の木・街灯など数万個を並べ直し、1 回で 0.1 秒ほど止まっていた。升の番号を文字列で引くのと、1 個ずつの写しをやめ、続きの番号はまとめて写す（結果は同じ） */
   function pack(e){ unpack(e); const s = e.src, a = s.instanceMatrix.array, col = s.instanceColor ? s.instanceColor.array : null; s.updateWorldMatrix(true, false); const W = s.matrixWorld, we = W.elements, idt = we[0] === 1 && we[5] === 1 && we[10] === 1 && !we[12] && !we[13] && !we[14] && !we[1] && !we[2] && !we[4];
     e.v = s.instanceMatrix.version; e.cnt = s.count; e.cv = s.instanceColor ? s.instanceColor.version : 0; if(!s.geometry.boundingSphere) s.geometry.computeBoundingSphere();
-    const N = s.count, at = new Int32Array(N), ks = new Map(), cn = []; let lk = NaN, li = -1;
+    const N = s.count, at = Scratch.take(Int32Array, N), ks = new Map(), cn = []; let lk = NaN, li = -1;
     for(let i = 0, o = 0; i < N; i++, o += 16){ if(!a[o] && !a[o + 1] && !a[o + 2]){ at[i] = -1; continue; } let x = a[o + 12], z = a[o + 14]; if(!idt){ PV.set(x, a[o + 13], z).applyMatrix4(W); x = PV.x; z = PV.z; }   // 消された物（大きさ 0）は入れない
       const k = (Math.floor(x / CELL) + 32768) * 65536 + Math.floor(z / CELL) + 32768; if(k !== lk){ lk = k; li = ks.get(k); if(li === undefined){ ks.set(k, li = cn.length); cn.push(0); } } at[i] = li; cn[li]++; }
-    const C = [], K = [...ks.keys()]; let tot = 0; for(const n of cn) tot += n; const BM = new Float32Array(tot * 16), BC = col ? new Float32Array(tot * 3) : null;   // 升ごとに小さな入れ物を作ると、片付けで止まる。1 本を切り分けて使う
+    const C = [], K = [...ks.keys()]; let tot = 0; for(const n of cn) tot += n; const old = e.BM, BM = e.BM = old && old.length >= tot * 16 && old.length < tot * 32 + 4096 ? old : new Float32Array(tot * 16), oc = e.BC, BC = e.BC = !col ? null : oc && oc.length >= tot * 3 && oc.length < tot * 6 + 768 ? oc : new Float32Array(tot * 3);   // v405: 前の分は上の unpack で外したので、そのまま上書きしてよい
+      // 升ごとに小さな入れ物を作ると、片付けで止まる。1 本を切り分けて使う
     for(let q = 0, o = 0; q < cn.length; o += cn[q++]) C.push({ m: BM.subarray(o * 16, (o + cn[q]) * 16), c: col ? BC.subarray(o * 3, (o + cn[q]) * 3) : null, n: 0, y0: 1e9, y1: -1e9 });
     for(let i = 0; i < N;){ const q = at[i]; if(q < 0){ i++; continue; } let j = i + 1; while(j < N && at[j] === q) j++; const g = C[q], m = g.m, w = g.n * 16; if(idt) m.set(a.subarray(i * 16, j * 16), w); else for(let r = i; r < j; r++){ M1.fromArray(a, r * 16).premultiply(W); M1.toArray(m, w + (r - i) * 16); }
       for(let y = w + 13, ye = w + (j - i) * 16; y < ye; y += 16){ const v = m[y]; if(v < g.y0) g.y0 = v; if(v > g.y1) g.y1 = v; } if(g.c) g.c.set(col.subarray(i * 3, j * 3), g.n * 3); g.n += j - i; i = j; }
     for(let q = 0; q < C.length; q++){ const g = C[q], ix = Math.floor(K[q] / 65536) - 32768, iz = K[q] % 65536 - 32768, k = ix + "," + iz; let arr = e.p.cells.get(k); if(!arr) e.p.cells.set(k, arr = []); arr.push({ e, m: g.m, c: g.c, n: g.n, x: (ix + 0.5) * CELL, z: (iz + 0.5) * CELL, y: (g.y0 + g.y1) / 2, r: HC + (g.y1 - g.y0) / 2 + 12 }); e.cells.push(k); }
-    e.p.dirty = true; }
+    Scratch.give(at); e.p.dirty = true; }
   /* v364: 近い組（A）と遠い組（B）が同じ形の入れ物を使うと、描くたびに頂点の並びをつなぎ直す（1 コマに約 60 回、命令で約 400 回）。中身の配列は共有のまま、入れ物だけ別にする */
   function shell(p, w){ const s = w === "B" && p.slim ? p.slim : p.geo, k = "g" + w; if(p[k] && p[k].okaFrom === s) return p[k]; const g = new THREE.BufferGeometry(); for(const n in s.attributes) g.setAttribute(n, s.attributes[n]); if(s.index) g.setIndex(s.index); if(!s.boundingSphere) s.computeBoundingSphere(); g.boundingSphere = s.boundingSphere; g.okaFrom = s; return p[k] = g; }
   function mesh(p, w, need){ let m = p[w]; if(!m || need > m.okaCap){ if(m){ scene.remove(m); m.dispose(); } const cap = Math.max(32, Math.ceil(need * 1.3)); m = new THREE.InstancedMesh(shell(p, w), p.mat, cap); m.okaCap = cap; m.name = "okaNear"; m.userData.dyn = true; m.userData.shared = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -23936,13 +23944,14 @@ function facadeTopV(c, buf, q, geo){
     let cap = done.get(c.uvi); if(cap === undefined){ cap = facadeTopV1(c, buf, q); done.set(c.uvi, cap); }
     if(cap){ geo.setAttribute("aCap", new THREE.BufferAttribute(cap, 3)); FacTop.caps.set(c, cap); } }   // 頂点ごとに 3 つ: 窓を描く階の数・上端の 2 本の直線の高さ（0.1 階単位。255 = 無し）
   catch(e){ if(!FacTop.err){ FacTop.err = 1; console.warn("facadeTopV", e); } }
-  finally { FacTop.t += performance.now() - _t0; }
+  finally { for(const a of PairTab.used) Scratch.give(a); PairTab.used.length = 0; FacTop.t += performance.now() - _t0; }
 }
 // v296: 2 つの整数の組をキーにする開番地法の表（Map に大きな数のキーを入れるより速い）
 function pairH(a, b){ let h = Math.imul(a ^ (a >>> 15), 0x2C1B3C6D) ^ Math.imul(b ^ (b >>> 13), 0x297A2D39); h = Math.imul(h ^ (h >>> 16), 0x45D9F3B); return h ^ (h >>> 16); }
-function PairTab(n){ let sz = 1; while(sz < n * 2) sz <<= 1; const A = new Int32Array(sz), B = new Int32Array(sz), V = new Int32Array(sz).fill(-1), M = sz - 1;
+function PairTab(n){ let sz = 1; while(sz < n * 2) sz <<= 1; if(sz < 1024) sz = 1024; const A = Scratch.take(Int32Array, sz), B = Scratch.take(Int32Array, sz), V = Scratch.take(Int32Array, sz).fill(-1), M = sz - 1; PairTab.used.push(A, B, V);
   return { get(a, b){ let h = pairH(a, b) & M; while(V[h] >= 0){ if(A[h] === a && B[h] === b) return V[h]; h = (h + 1) & M; } return -1; },
     put(a, b, v){ let h = pairH(a, b) & M; while(V[h] >= 0){ if(A[h] === a && B[h] === b) return V[h]; h = (h + 1) & M; } A[h] = a; B[h] = b; V[h] = v; return -1; } }; }
+PairTab.used = [];   // 使い終わったら facadeTopV が置き場へ返す
 function facadeTopV1(c, buf, q){
   const kind = c.mat.slice(7); if(kind === "warehouse" || kind === "temple" || kind === "station") return null;
   const WTOP = FTV_WTOP(kind), FHMAX = (kind === "house" || kind === "house_old" || kind === "apt") ? 3.7 : 4.6;   // 上の階の窓（枠を含む）の上端が階の中のどこか（外壁の絵と同じ）
@@ -25390,17 +25399,18 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
   SURF: { asphalt: 0, paint: 0.03, paving: 0.15, island: 0.15, grass: 0.15 },
   apply(c, q){ const G = this.applyG(c, q); for(;;){ const r = G.next(); if(r.done) return r.value; } },
   /* v356: 三角形どうしが同じ頂点を平均 5 回ほど使い回しているので、1 区画の中で同じ点の高さは 1 回だけ求める（y は同じ点に同じ答えを返す） */
-  memo(n, up){ let m = 1024; while(m < n * 1.5) m <<= 1; const K = new Float64Array(m * 4).fill(NaN), M = m - 1, me = this;
+  memo(n, up, own){ let m = 1024; while(m < n * 1.5) m <<= 1; const K = Scratch.take(Float64Array, m * 4).fill(NaN), M = m - 1, me = this; own.push(K);   // own: 使い終わったら返す人の手元
     return (x, y, z) => { let h = (Math.imul(Math.round(x * 64), 73856093) ^ Math.imul(Math.round(z * 64), 19349663) ^ Math.imul(Math.round(y * 64), 83492791)); h = (h ^ (h >>> 15)) & M;
       for(;; h = (h + 1) & M){ const k = h * 4; if(K[k] === x && K[k + 1] === y && K[k + 2] === z) return K[k + 3]; if(K[k] !== K[k]){ const v = me.y(x, y, z, up); K[k] = x; K[k + 1] = y; K[k + 2] = z; K[k + 3] = v; return v; } } }; },
-  *applyG(c, q){
+  *applyG(c, q){ const own = []; try { return yield* this.applyG1(c, q, own); } finally { for(const a of own) Scratch.give(a); } },
+  *applyG1(c, q, own){
     if(!this.H || (c.layer !== "road" && c.layer !== "mark" && c.layer !== "skirt")) return q;   // skirt: 路肩の幕
     const o = c.origin, sc = c.scale, n = c.count; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, z = o[2] + q[i + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
     if(!this.hit(x0, x1, z0, z1)) return q;
     if(c.layer === "skirt"){   // 路肩の幕: 路面と同じように面へ置く（上の縁が路面と一緒に動く）。置いた後に平たくなった三角形（路面に重なる幕）は潰す
       // v115: 上の縁だけ元の高さに残ると、路面の上・下に幕の板が浮いて見えた
-      let out = null; const hy = this.memo(n, 0);
+      let out = null; const hy = this.memo(n, 0, own);
       for(let t = 0; t + 8 < n * 3; t += 9){ if(t % 2304 === 2295) yield; const Y = [0, 0, 0]; let mv = false;
         for(let v = 0; v < 3; v++){ const k = t + v * 3, x = o[0] + q[k] * sc, y = o[1] + q[k + 1] * sc, z = o[2] + q[k + 2] * sc; Y[v] = hy(x, y, z); if(Math.abs(Y[v] - y) > 0.005) mv = true; }
         if(!mv) continue; if(!out) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
@@ -25408,7 +25418,7 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
         for(let v = 0; v < 3; v++){ const nv = (Y[v] - o[1]) / sc; if(out instanceof Int16Array && (nv > 32767 || nv < -32768)) out = Float32Array.from(out); out[t + v * 3 + 1] = out instanceof Int16Array ? Math.round(nv) : nv; } }
       return out || q; }
     if(c.layer === "mark") return this.applyMark(c, q, n);
-    const up = this.SURF[c.mat] !== undefined ? this.SURF[c.mat] : 0; let out = null, m = 0; const Y = [0, 0, 0], Y0 = [0, 0, 0], hy = this.memo(n, up);
+    const up = this.SURF[c.mat] !== undefined ? this.SURF[c.mat] : 0; let out = null, m = 0; const Y = [0, 0, 0], Y0 = [0, 0, 0], hy = this.memo(n, up, own);
     for(let t = 0; t + 8 < n * 3; t += 9){ if(t % 2304 === 2295) yield;
       for(let v = 0; v < 3; v++){ const i = t + v * 3, x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc; Y0[v] = y; Y[v] = hy(x, y, z); }
       // v118: 平らな三角形（高さの差 15cm 未満）が、置くと 0.4m 以上傾くなら動かさない（地上の段の面が無い陸橋の脇で、地上の道の頂点が
@@ -25483,7 +25493,7 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
   noflat: /[?&]noshflat=1/.test(location.search),
   shards: 0,
   // 世界座標の頂点列（穴埋めの帯・三角形）。面の 2cm 下
-  applyWorld(T){ if(!T || !this.H) return T; const hy = this.memo(T.length / 3, -0.02); for(let i = 0; i + 2 < T.length; i += 3) T[i + 1] = hy(T[i], T[i + 1], T[i + 2]); return T; } };
+  applyWorld(T){ if(!T || !this.H) return T; const own = [], hy = this.memo(T.length / 3, -0.02, own); for(let i = 0; i + 2 < T.length; i += 3) T[i + 1] = hy(T[i], T[i + 1], T[i + 2]); for(const a of own) Scratch.give(a); return T; } };
 /* v112: 橋を作り直す（data/bridges.json。tools/pipeline/bridge_kit.py）。
    利用者の報告「橋の表現が何度言っても改善されていない。凸凹で違和感しかない」。橋の上の路面は PLATEAU の面・持ち上げ・合わせ込み・穴埋めの帯・床版の
    重ね合わせで、数十 cm の段・ねじれ（片側が 2m 下がる）・欠けがあり、桁は輪郭を下へ伸ばしただけの板、欄干の無い橋もあった。
