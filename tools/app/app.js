@@ -275,8 +275,9 @@ const MemTrim = (() => {
   function keep(g){ for(const n in g.attributes) g.attributes[n].okaKeep = true; if(g.index) g.index.okaKeep = true; }
   function tick(now){
     if(!st.on || !window.__playReady) return; if(!next) next = now + 15000; if(now < next) return;
-    if(i >= list.length){ list = []; i = 0; const seen = new Set(); const go = (o, v) => { if(o.okaBatchV > v) v = o.okaBatchV; const g = o.geometry; if(g){ if(v && o.isMesh && g.attributes && g.attributes.position && g.attributes.position.count <= v) keep(g); if(!seen.has(g)){ seen.add(g); list.push(g); } } for(const c of o.children) go(c, v); }; go(scene, 0); if(!list.length) next = now + 15000; return; }
+    if(i >= list.length){ list = []; i = 0; const seen = new Set(); const go = (o, v) => { if(o.okaBatchV > v) v = o.okaBatchV; const g = o.geometry; if(g){ if(o.isInstancedMesh){ g.okaBox = true; const p = g.attributes && g.attributes.position; if(p && p.count <= 20000){ p.okaKeep = true; if(g.index) g.index.okaKeep = true; } }   /* v405: 同じ形を後から置いた時、線路に掛からないかを調べるのに箱と点を見る（RailEnv.cutInst）。手放す前に測り、小さい形の点は持っておく */ if(v && o.isMesh && g.attributes && g.attributes.position && g.attributes.position.count <= v) keep(g); if(!seen.has(g)){ seen.add(g); list.push(g); } } for(const c of o.children) go(c, v); }; go(scene, 0); if(!list.length) next = now + 15000; return; }
     const end = performance.now() + 1; while(i < list.length && performance.now() < end){ const g = list[i++]; if(!g.boundingSphere) continue;   // まだ一度も調べられていない形は、大きさを測る時に読まれるので後で
+      if(g.okaBox && !g.boundingBox && g.attributes.position && !g.attributes.position.okaTrim && g.attributes.position.array) g.computeBoundingBox();
       for(const k in g.attributes){ const a = g.attributes[k]; if(a.isGLBufferAttribute) continue; if(a.isInterleavedBufferAttribute) trim(a.data, now, a.data.stride); else trim(a, now, a.itemSize); } if(g.index) trim(g.index, now, 0); if(q.length > 60) break; }
     flush();
     if(i >= list.length){ list = []; i = 0; next = now + 15000; if(st.freed > swept + 6e7){ swept = st.freed; tidy(true); } }
@@ -291,7 +292,7 @@ const MemTrim = (() => {
 const TexPack = (() => {
   const Q = /[?&]texpack=([01])/.exec(location.search), gl = renderer.getContext(), ext = renderer.capabilities.isWebGL2 && gl.getExtension("EXT_texture_compression_bptc");
   const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!ext, n: 0, cv: 0, saved: 0, skip: 0, err: 0, left: 0 };
-  window.__TexPack = st; if(!st.on) return { tick(){}, st, pack(){} };
+  window.__TexPack = st; if(!st.on) return { tick(){}, st, pack(){}, late(){} };
   try { const d = gl.getExtension("WEBGL_debug_renderer_info"); if(d && !Q && /SwiftShader|Basic Render/i.test(gl.getParameter(d.UNMASKED_RENDERER_WEBGL))) st.on = false; } catch(e){}   // CPU で描いている機械では、圧縮の方が重い
   const FS = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;uniform sampler2D t;uniform int lv;uniform ivec2 sz;uniform ivec2 at;out uvec4 o;
@@ -329,7 +330,7 @@ o=uvec4(r[0],r[1],r[2],r[3]);}`;
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, "#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}")); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
     return { pr, ready: false, async: gl.getExtension("KHR_parallel_shader_compile"), fb: gl.createFramebuffer(), vao: gl.createVertexArray(), rt: null, pbo: null, bw: 0, bh: 0 };
   }
-  const drop = (j) => { if(j.rt){ gl.deleteTexture(j.rt); gl.deleteBuffer(j.pbo); j.rt = j.pbo = null; } };
+  const drop = (j) => { if(j.rt){ gl.deleteTexture(j.rt); gl.deleteBuffer(j.pbo); j.rt = j.pbo = null; } if(j.qy){ gl.deleteQuery(j.qy); j.qy = null; } };
   const alive = (j) => j.prop.__webglTexture === j.src && j.prop.__version === j.ver && renderer.properties.get(j.t) === j.prop;   // 途中で片付けられた絵（three.js の手元から外れる）は使わない
   function begin(j){
     const bw = j.w >> 2, bh = j.h >> 2; j.L = []; let off = 0, y = 0;
@@ -358,22 +359,27 @@ o=uvec4(r[0],r[1],r[2],r[3]);}`;
 precision highp float;precision highp int;precision highp sampler2D;uniform sampler2D t,u;uniform ivec2 sz,gs;out uvec4 o;
 void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=0.;for(int y=a.y;y<b.y;y++)for(int x=a.x;x<b.x;x++){vec4 c=texelFetch(t,ivec2(x,y),0),d=texelFetch(u,ivec2(x,y),0);vec3 e=c.rgb*c.a-d.rgb*d.a;float f=c.a-d.a;E+=dot(e,e)/3.+f*f;n+=1.;}o=uvec4(uint(min(E/max(n,1.)*65025.*256.,4e9)),0u,0u,0u);}`;
   function compare(j){
-    if(!P.cp){ const sh = (k, s) => { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); return x; }; P.cp = gl.createProgram(); gl.attachShader(P.cp, sh(gl.VERTEX_SHADER, "#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}")); gl.attachShader(P.cp, sh(gl.FRAGMENT_SHADER, FC)); gl.linkProgram(P.cp); return; }
-    if(P.async && !gl.getProgramParameter(P.cp, P.async.COMPLETION_STATUS_KHR)) return;
+    if(!P.cp){ const sh = (k, s) => { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); return x; }; P.cp = gl.createProgram(); gl.attachShader(P.cp, sh(gl.VERTEX_SHADER, "#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}")); gl.attachShader(P.cp, sh(gl.FRAGMENT_SHADER, FC)); gl.linkProgram(P.cp);
+      P.dj = gl.createProgram(); gl.attachShader(P.dj, sh(gl.VERTEX_SHADER, "#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}")); gl.attachShader(P.dj, sh(gl.FRAGMENT_SHADER, FD)); gl.linkProgram(P.dj); P.one = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, P.one); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1); return; }
+    if(P.async && (!gl.getProgramParameter(P.cp, P.async.COMPLETION_STATUS_KHR) || !gl.getProgramParameter(P.dj, P.async.COMPLETION_STATUS_KHR))) return;
     const gx = Math.min(32, j.bw), gy = Math.min(32, j.bh), U = (k) => gl.getUniformLocation(P.cp, k); j.g = gx * gy;
     gl.bindFramebuffer(gl.FRAMEBUFFER, P.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, j.rt, 0); gl.useProgram(P.cp); gl.uniform1i(U("t"), 0); gl.uniform1i(U("u"), 1); gl.uniform2i(U("sz"), j.w, j.h); gl.uniform2i(U("gs"), gx, gy); gl.bindVertexArray(P.vao);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, j.d); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, j.src); gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, gx, gy); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.pixelStorei(gl.PACK_ALIGNMENT, 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, j.pbo); gl.readPixels(0, 0, gx, gy, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); j.wait = -3; j.w2 = 0; j.sy = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    /* v405: 合っているかは GPU の中で決め、「1 点でも描いたか」の問い合わせ（待たずに聞ける）で受け取る。今までは比べた数を読み戻していて、
+       合図の後でも GPU の仕事の列が終わるまで待ち、1 回で最長 0.5 秒、画面が止まっていた（始まって数分の間、看板などの絵 1 枚ごとに 1 回）。決め方は同じ: 平均が 38dB 以上、いちばん悪い区画が 28dB 以上 */
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, P.one, 0); gl.useProgram(P.dj); gl.uniform1i(gl.getUniformLocation(P.dj, "e"), 0); gl.uniform2i(gl.getUniformLocation(P.dj, "g"), gx, gy); gl.bindTexture(gl.TEXTURE_2D, j.rt); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.viewport(0, 0, 1, 1); gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); j.qy = gl.createQuery(); gl.beginQuery(gl.ANY_SAMPLES_PASSED, j.qy); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.endQuery(gl.ANY_SAMPLES_PASSED);
+    gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); j.wait = -3; j.w2 = 0; j.t3 = performance.now();
   }
-  function judge(j){
-    const a = new Uint32Array(j.g * 4); gl.bindBuffer(gl.COPY_READ_BUFFER, j.pbo); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, a); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
-    let sum = 0, top = 0; for(let i = 0; i < a.length; i += 4){ const v = a[i] / 256; sum += v; if(v > top) top = v; } sum /= j.g; const db = (v) => v > 0 ? 10 * Math.log10(65025 / v) : 99; j.t.okaDb = [db(sum), db(top)];
-    if(db(sum) >= 38 && db(top) >= 28) swap(j, j.d); else { gl.deleteTexture(j.d); j.t.okaNoPack = true; st.skip++; }
-  }
+  const FD = `#version 300 es
+precision highp float;precision highp int;precision highp usampler2D;uniform usampler2D e;uniform ivec2 g;out vec4 o;
+void main(){float s=0.,t=0.;for(int y=0;y<g.y;y++)for(int x=0;x<g.x;x++){float v=float(texelFetch(e,ivec2(x,y),0).r)/256.;s+=v;t=max(t,v);}s/=float(g.x*g.y);if(s<=${(65025 / 10 ** 3.8).toFixed(6)}&&t<=${(65025 / 10 ** 2.8).toFixed(6)})o=vec4(1.);else discard;}`;
+  /* 合っていた時だけ 1 点を描く。描く命令がうまく動かない機械では 0 になり、元の絵のまま使う */
+  function judge(j){ if(gl.getQueryParameter(j.qy, gl.QUERY_RESULT)) swap(j, j.d); else { gl.deleteTexture(j.d); j.t.okaNoPack = true; st.skip++; } }
   /* 1 枚を 1 コマ分進める。left = このコマで、まだ描いてよい塊の数。返り値は、描いた塊の数（終わった時は -1） */
   function step(j, left){
     if(j.wait === -2){ compare(j); return 0; }
-    if(j.wait === -3){ if(++j.w2 > 4 && (!j.sy || j.w2 > 240 || gl.getSyncParameter(j.sy, gl.SYNC_STATUS) === gl.SIGNALED)){ if(j.sy) gl.deleteSync(j.sy); j.sy = null; judge(j); return -1; } return 0; }   // v358: GPU が終える前に受け取りに行くと、画面が止まって待つ
+    if(j.wait === -3){ if(++j.w2 > 2 && gl.getQueryParameter(j.qy, gl.QUERY_RESULT_AVAILABLE)){ judge(j); return -1; } if(performance.now() - j.t3 > 30000 && j.w2 > 60){ gl.deleteTexture(j.d); j.t.okaNoPack = true; st.skip++; return -1; }   /* 答えが来ない機械では、元の絵のまま使う */ return 0; }   // v358: GPU が終える前に受け取りに行くと、画面が止まって待つ
     if(j.wait >= 0) return ++j.wait > 4 && finish(j) !== false ? -1 : 0;
     if(left <= 0) return 0; const y0 = j.row;
     gl.bindFramebuffer(gl.FRAMEBUFFER, P.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, j.rt, 0); gl.useProgram(P.pr); gl.uniform1i(P.U.t, 0); gl.bindVertexArray(P.vao); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, j.src);
@@ -389,13 +395,26 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
     if(!P.ready){ if(P.async && !gl.getProgramParameter(P.pr, P.async.COMPLETION_STATUS_KHR)) return; if(!gl.getProgramParameter(P.pr, gl.LINK_STATUS)){ console.warn("texpack: shader", gl.getProgramInfoLog(P.pr)); st.on = false; return; } const U = (k) => gl.getUniformLocation(P.pr, k); P.U = { t: U("t"), lv: U("lv"), sz: U("sz"), at: U("at") }; P.ready = true; }
     /* v356: 1 コマが長い機械で多めに進めていたのをやめる。遅い機械ほど 1 コマがさらに長くなり、始まってから 2〜3 分、動きがずっと重くなっていた（本人のパソコンで 1 コマ平均 54ms・最長 324ms をここで使っていた）。
        決まった量だけにし、ここで使った時間の 12 倍は休む（全体の 8% まで）。全部終わるのは 2 分ほど後になるだけで、絵は同じ */
-    const now = performance.now(); if(now < rest) return; renderer.resetState(); let left = SLICE >> 1;
+    const now = performance.now(); if(now < rest) return; renderer.resetState();
+    /* v405: 遊んでいる間の 1 回分を、重い間は半分にする（始まって 1 分ほど、絵を塗る側の時間を 1 コマに約 10 ミリ秒ここで使っていた）。その分、塗る側が空いている読み込みの間に多く進める */
+    const boot = !window.__playReady; let left = boot ? SLICE : shMs > 28 ? SLICE >> 2 : SLICE >> 1;
     jobs = jobs.filter(j => { if(!alive(j)){ if(j.d) gl.deleteTexture(j.d); drop(j); return false; } const n = step(j, left); if(n < 0){ drop(j); return false; } left -= n; return true; });   // 途中で要らなくなった絵は、やめる
     while(jobs.length < 6 && left > 0 && q.length && st.on){ const j = q.shift(); if(!alive(j)) continue; begin(j); left -= step(j, left); jobs.push(j); }
-    st.left = q.length + jobs.length; renderer.resetState(); const t = performance.now(); rest = Math.max(now + 45, t + (t - now) * 12);
+    st.left = q.length + jobs.length; renderer.resetState(); const t = performance.now(); rest = boot ? t + 12 : Math.max(now + 45, t + (t - now) * 12);
   }
-  return { tick, st, pack };
+  /* 帯で送った写真（TownKit）: 全部そろってから、圧縮の列に足す */
+  function late(t){ const prop = renderer.properties.get(t), w = t.image.width, h = t.image.height; if(!st.on || !prop.__webglTexture || w < 256 || h < 256 || w % 4 || h % 4 || Math.max(w, h) > renderer.capabilities.maxTextureSize) return; q.push({ t, prop, src: prop.__webglTexture, ver: prop.__version, w, h, bytes: w * h * 4 }); st.left = q.length; }
+  return { tick, st, pack, late };
 })();
+/* v405: 大きな写真を、裏で開いてから 256 行ずつの帯で GPU へ送る（3072×3744 を一度に送ると 0.43 秒止まっていた）。全部そろってから渡す。使えない時は null */
+async function texStrips(url){
+  if(!renderer.capabilities.isWebGL2 || typeof createImageBitmap !== "function" || !THREE.okaPatch) return null; const gl = renderer.getContext(); let b = null, t = null;
+  try { b = await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: "none" }); const w = b.width, h = b.height, st = renderer.state; t = new THREE.DataTexture(null, w, h, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; renderer.initTexture(t);
+    const p = renderer.properties.get(t).__webglTexture; if(!p) throw new Error("no texture"); const wait = () => new Promise(r => setTimeout(r, window.__playReady ? 24 : 0));
+    for(let y = 0; y < h; y += 256){ const n = Math.min(256, h - y), c = await createImageBitmap(b, 0, y, w, n, { premultiplyAlpha: "none" }); await wait(); st.bindTexture(gl.TEXTURE_2D, p); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, c); st.unbindTexture(); c.close(); }
+    b.close(); b = null; await wait(); st.bindTexture(gl.TEXTURE_2D, p); gl.generateMipmap(gl.TEXTURE_2D); st.unbindTexture(); try { TexPack.late(t); } catch(e){ console.warn("texpack late", e); } return t;
+  } catch(e){ console.warn("tex strips", url, e); if(b) b.close(); if(t) t.dispose(); return null; }
+}
 /* v337: 看板・掲示・車体・計器などの絵は、キャンバスに描いて GPU へ送った後も、キャンバスが画面の部品側とゲーム側の 2 か所に残っていた（岡山駅前で 1,200 枚、合わせて約 2GB）。
    送って 5 秒たった物は、キャンバスを弱い参照に替える。ゲームのどこかが描き続けるために持っていれば残り、だれも持っていなければ片付く。後から読まれた時は、GPU にある絵から同じキャンバスを作り直す。
    まだ画面に出ていない絵も、手の空いた時に 1 コマ 1 枚ずつ先に送って、同じように手放す（初めて見えた時の引っかかりも減る）。Windows 版で使う（ブラウザ版は ?cvfree=1 で試せる） */
@@ -495,7 +514,9 @@ const sun = new THREE.DirectionalLight(0xfff0d8, 0.72); sun.position.set(-450, 8
 let SUN_DIR = new THREE.Vector3(-450, 820, 380).normalize();
 // 影（v11）: カメラの周り約 340m 四方だけ。PC の性能に合わせて「影: なし」にできる
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = true;
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+/* v405: 影の絵の置き回し（ShCache、下）を使う時は、影の範囲と影の絵を同じ割合で 1.25 倍にする（1 画素の細かさは同じ）。余った分だけ、歩いても範囲を動かさずに済む */
+const SHG = !!THREE.okaPatch && renderer.capabilities.isWebGL2 && PAGE === "play" && LITE_LV === 0 && !/[?&]shcache=0/.test(location.search) ? 1.25 : 1;
+sun.castShadow = true; sun.shadow.mapSize.set(2048 * SHG, 2048 * SHG);
 { const c=sun.shadow.camera; c.left=-170; c.right=170; c.top=170; c.bottom=-170; c.near=50; c.far=2600; }
 sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.35;
 if(!LQ.shadow){ renderer.shadowMap.enabled = false; sun.castShadow = false; }   // v194: スマホの軽さ 2 以上は影なし（影の画像 2048×2048 を作らない）
@@ -505,6 +526,13 @@ try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j &&
 /* v399: 保存した設定が雪なら、最初から雪の計算を入れたシェーダーを作る（下の Snow）。設定が戻るのは読み込みの途中なので、そこから全部作り直すと、始まる時に間に合わない物が出た */
 try { const j = JSON.parse(localStorage.getItem("okaden.v1") || "null"); if(j && j.set && j.set.mode && (j.set.snow | 0) && !/[?&]snow=0/.test(location.search)) renderer.okaSnow = true; } catch(e){}
 let SHADOW_SPAN = 340, SUN_Y = 0;
+/* 影の範囲の置き場所。太陽から見た右（X）・上（Y）の向きに、影の 1 画素きざみで置き、範囲の余りを使い切るまで動かさない。ep = 置き直した回数 */
+const SunBox = { ep: 0, on: false, X: new THREE.Vector3(), Y: new THREE.Vector3(), D: new THREE.Vector3(), a: 0, b: 0, d: 0, E: 0,
+  place(c, span){ const E = span * SHG, tex = E / sun.shadow.mapSize.x, m = (E - span) / 2 - tex * 2;
+    if(this.E !== E || !this.on || this.D.distanceToSquared(SUN_DIR) > 1e-12){ this.D.copy(SUN_DIR); this.X.set(0, 1, 0).cross(this.D); if(this.X.lengthSq() < 1e-8) this.X.set(1, 0, 0); this.X.normalize(); this.Y.crossVectors(this.D, this.X).normalize(); this.E = E; this.on = false; }
+    const a = c.dot(this.X), b = c.dot(this.Y), d = c.dot(this.D);
+    if(!this.on || Math.abs(a - this.a) > m || Math.abs(b - this.b) > m || Math.abs(d - this.d) > 150){ this.a = Math.round(a / tex) * tex; this.b = Math.round(b / tex) * tex; this.d = d; this.on = true; this.ep++; }
+    c.copy(this.X).multiplyScalar(this.a).addScaledVector(this.Y, this.b).addScaledVector(this.D, this.d); } };
 function updateSun(){
   if(!renderer.shadowMap.enabled) return;
   const f=new THREE.Vector3(); camera.getWorldDirection(f); f.y=0; if(f.lengthSq()>0) f.normalize();
@@ -513,9 +541,11 @@ function updateSun(){
   // v167: 歩くときは影の範囲を 100m 四方に絞り、細かく（上屋の骨組み・柵の影が床に落ちる）
   const walkS = S.mode==="walk" && !/[?&]walkshadow=0/.test(location.search);
   const span = heli ? Math.min(1400, Math.max(340, Math.round((340 + Math.max(0,Heli.H.agl)*1.6)/60)*60)) : walkS ? 100 : 340;
-  if(span!==SHADOW_SPAN){ SHADOW_SPAN=span; sun.shadow.normalBias = span<=100 ? 0.07 : 0.35; const sc=sun.shadow.camera; sc.left=-span/2; sc.right=span/2; sc.top=span/2; sc.bottom=-span/2; sc.far=2600+span; sc.updateProjectionMatrix(); }
+  const box = SHG > 1 && !heli, wide = box ? span*SHG : span; if(!box) SunBox.on = false;
+  if(span!==SHADOW_SPAN || sun.shadow.camera.right !== wide/2){ SHADOW_SPAN=span; sun.shadow.normalBias = span<=100 ? 0.07 : 0.35; const sc=sun.shadow.camera; sc.left=-wide/2; sc.right=wide/2; sc.top=wide/2; sc.bottom=-wide/2; sc.far=2600+span; sc.updateProjectionMatrix(); }
   const c=camera.position.clone().addScaledVector(f, heli ? Math.min(600, 90 + Math.max(0,Heli.H.agl)*0.9) : walkS ? 30 : 90); const tex=span/2048;
-  c.x=Math.round(c.x/tex)*tex; c.z=Math.round(c.z/tex)*tex; if(heli) SUN_Y=0; else if(Math.abs(camera.position.y-SUN_Y)>16) SUN_Y=Math.round(camera.position.y/20)*20; c.y=SUN_Y;   // 高さは 20m 刻み（街の中は今まで通り 0）
+  if(!box){ c.x=Math.round(c.x/tex)*tex; c.z=Math.round(c.z/tex)*tex; } if(heli) SUN_Y=0; else if(Math.abs(camera.position.y-SUN_Y)>16) SUN_Y=Math.round(camera.position.y/20)*20; c.y=SUN_Y;   // 高さは 20m 刻み（街の中は今まで通り 0）
+  if(box) SunBox.place(c, span);
   sun.target.position.copy(c); sun.position.copy(c).addScaledVector(SUN_DIR, 1200); sun.target.updateMatrixWorld();
 }
 function setShadows(on){ renderer.shadowMap.enabled=on; sun.castShadow=on; scene.traverse(o=>{ if(o.material){ (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true); } }); }
@@ -584,6 +614,31 @@ window.__VOL = VOL;
 const DRAW = { async: PAGE === "play" && !/[?&]asyncsh=0/.test(location.search) && !!renderer.getContext().getExtension("KHR_parallel_shader_compile"), miss: 0, miss2: 0, miss3: 0, fresh: false, n: 0, gate: false, cabShadow: false };
 /* v399: 裏で作らせるシェーダーを、同時に頼むのは数個まで（残りは順番待ち）。1 つ作るのに CPU を 0.7 秒ほど使うので、30 個を一度に頼むと、
    CPU 10 個のパソコンでも全部が 2 秒ふさがり、読み込みも、ほかの窓も止まっていた */
+/* v405: 大きな絵（TextureLoader で読む物）は、裏で開いてから渡す（TexUp）。
+   <img> のまま GPU へ送ると、JPEG を開く仕事をその場でするので、読み込みの間に合計 5 秒ほど（外壁の別案 1 枚で 1.7 秒）画面と作業が止まっていた。
+   texture.image は今まで通り <img>（写しや大きさを見る所のため）。送る時だけ、開いてある絵を使って、すぐ手放す。向き（flipY）などが違えば今まで通り送る。?texup=0 で前のまま */
+const TexUp = (() => {
+  const st = { on: false, n: 0, used: 0, miss: 0, mem: 0, max: 0, over: 0 }; window.__TexUp = st; const CAP = 2.4e8;   // 開いたまま持つのは、合計およそ 240MB まで。超えた分は今まで通りに送る
+  if(LITE_LV > 0 || PAGE !== "play" || /[?&]texup=0/.test(location.search) || typeof createImageBitmap !== "function" || !THREE.okaPatch) return st;
+  const TL = THREE.TextureLoader.prototype, old = TL.load; let can = null, pend = 0;
+  // 上下を返して開けるブラウザかを、2 画素の絵で確かめる
+  const test = () => can || (can = (async () => { try { const c = document.createElement("canvas"); c.width = 1; c.height = 2; const g = c.getContext("2d"); g.fillStyle = "#f00"; g.fillRect(0, 0, 1, 1); g.fillStyle = "#00f"; g.fillRect(0, 1, 1, 1);
+    const b = await new Promise(r => c.toBlob(r)), m = await createImageBitmap(b, { imageOrientation: "flipY", premultiplyAlpha: "none" }); g.clearRect(0, 0, 1, 2); g.drawImage(m, 0, 0); m.close(); return g.getImageData(0, 0, 1, 1).data[2] > 200; } catch(e){ return false; } })());
+  async function open(im, flip){ if(!await test()) return null; const r = await fetch(im.src, { cache: "force-cache" }); if(!r.ok) return null;
+    return createImageBitmap(await r.blob(), { imageOrientation: flip ? "flipY" : "none", premultiplyAlpha: "none" }); }
+  function hold(t, im, bmp, flip){ let b = bmp; const sz = b.width * b.height * 4; st.mem += sz; st.max = Math.max(st.max, st.mem); const end = () => { if(b){ b.close(); b = null; st.mem -= sz; } if(t.okaUp === u) t.okaUp = undefined; };
+    const u = { take(x, src){ if(!b || src !== im || x.flipY !== flip || x.premultiplyAlpha || b.width !== im.width || b.height !== im.height){ st.miss++; setTimeout(end, 0); return src; } st.used++; const r = b; setTimeout(end, 0); return r; } };
+    t.okaUp = u; setTimeout(end, 90000); }   // 使われないまま残さない
+  TL.load = function(url, onLoad, onProgress, onError){ if(window.__playReady) return old.call(this, url, onLoad, onProgress, onError);
+    const t = new THREE.Texture(), L = new THREE.ImageLoader(this.manager); L.setCrossOrigin(this.crossOrigin); L.setPath(this.path);
+    L.load(url, im => { const fin = (b, flip) => { t.image = im; t.format = /\.jpe?g($|\?)/i.test(url) || /^data:image\/jpeg/.test(url) ? THREE.RGBFormat : THREE.RGBAFormat; if(b){ st.n++; hold(t, im, b, flip); } t.needsUpdate = true; if(onLoad) onLoad(t); };
+      if(!(im.width * im.height >= 250000) || !/^(https?:|okasim:)/.test(im.src || "")){ fin(null); return; }
+      const sz = im.width * im.height * 4; if(st.mem + pend + sz > CAP){ st.over++; fin(null); return; } pend += sz;
+      const flip = t.flipY; let done = false; const once = b => { if(done){ if(b) b.close(); return; } done = true; pend -= sz; fin(b, flip); };
+      open(im, flip).then(once, () => once(null)); setTimeout(() => once(null), 4000); }, onProgress, onError);
+    return t; };
+  st.on = true; return st;
+})();
 if(DRAW.async && THREE.okaLinkQ){ const hc = navigator.hardwareConcurrency || 4; renderer.okaLinks = THREE.okaLinkQ(renderer.getContext(), hc >= 16 ? 3 : hc >= 8 ? 2 : 1); }
 /* v399: 前に遊んだ時に使ったシェーダーの中身を、この端末のブラウザ（Cache Storage）に覚えておき、次に開いた時は、街を作り始める前から裏で作り始める。
    今までは、物が出来てから作り始めるので、読み込みの最後にまとめて待っていた。中身がまったく同じ時だけ使い（okaLinks.take）、違えば今まで通りに作る。
@@ -604,9 +659,9 @@ const ShaderBank = (() => {
   async function save(){
     const L = [], LI = new Map(), T = [], TI = new Map(), P = [], PS = new Set(); let t0 = performance.now();
     const text = async (x) => { const s = gl.getShaderSource(x); if(!s) return -1; let k = TI.get(s); if(k !== undefined) return k; const a = []; for(const l of s.split(/(?<=\n)/)){ let q = LI.get(l); if(q === undefined){ LI.set(l, q = L.length); L.push(l); } a.push(q); }
-      k = T.length; T.push(a); TI.set(s, k); if(performance.now() - t0 > 12){ await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); } return k; };
+      k = T.length; T.push(a); TI.set(s, k); if(performance.now() - t0 > 5){ await new Promise(r => setTimeout(r, 0)); t0 = performance.now(); } return k; };
     for(const p of renderer.info.programs.slice()){ if(!p.program || p.program.okaQ === undefined) continue;   // 裏で作れない所（待って使う絵）の分は入れない
-      const sh = gl.getAttachedShaders(p.program); if(!sh || sh.length < 2) continue; const f = sh.find(x => gl.getShaderParameter(x, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER), v = sh.find(x => x !== f); if(!f || !v) continue;
+      const sh = gl.getAttachedShaders(p.program); if(!sh || sh.length < 2) continue; const v = sh.find(x => /gl_Position\s*=/.test(gl.getShaderSource(x) || "")), f = sh.find(x => x !== v); if(!f || !v) continue;   // v405: 種類を GPU に尋ねると、仕事の列が終わるまで待つ（最長 0.5 秒止まった）。頂点の側だけが gl_Position に書くので、中身で見分ける
       const a = await text(v), b = await text(f); if(a < 0 || b < 0) continue; const i = p.okaI || "", k = i + "|" + a + "|" + b; if(PS.has(k)) continue; PS.add(k); P.push([i, a, b]); }
     if(P.length < 20) return; let h = 0; for(const l of L) for(let i = 0; i < l.length; i += 7) h = (h * 31 + l.charCodeAt(i)) | 0; h = P.length + ":" + L.length + ":" + h; if(h === had) return;
     const body = new Blob([JSON.stringify({ v: 1, h, L, T, P })]).stream().pipeThrough(new CompressionStream("gzip"));
@@ -658,8 +713,9 @@ const TriCull = (() => {
     if(g.index){ const src = g.index.array, dst = new src.constructor(src.length); for(let t = 0; t < n; t++){ const i = O[t] * 3, j = t * 3; dst[j] = src[i]; dst[j + 1] = src[i + 1]; dst[j + 2] = src[i + 2]; } g.index.array = dst; g.index.needsUpdate = true; return true; }
     for(const k in g.attributes){ const at = g.attributes[k], w = at.itemSize * 3, src = at.array, dst = new src.constructor(src.length); for(let t = 0; t < n; t++){ const i = O[t] * w, j = t * w; for(let q = 0; q < w; q++) dst[j + q] = src[i + q]; } at.array = dst; at.needsUpdate = true; } return true; }
   /* 続きごとの箱（真ん中 3・幅の半分 3） */
-  function boxes(R){ const g = R.g, P = g.attributes.position, a = P.array, z = P.itemSize, I = g.index ? g.index.array : null, B = R.B; if(I && g.index.okaTrim || !has(P)) return false;
-    for(let c = 0; c < R.k; c++){ let x0 = 1e30, x1 = -1e30, y0 = 1e30, y1 = -1e30, z0 = 1e30, z1 = -1e30; const e = Math.min(R.n, (c + 1) * R.step) * 3;
+  function boxes(R, lim){ const g = R.g, P = g.attributes.position, a = P.array, z = P.itemSize, I = g.index ? g.index.array : null, B = R.B; if(I && g.index.okaTrim || !has(P)) return false;
+    for(let c = lim ? R.c : 0; c < R.k; c++){ if(lim && (c & 7) === 7 && c !== R.c && performance.now() > lim){ R.c = c; return 0; }   // 0 = 続きは次のコマで
+      let x0 = 1e30, x1 = -1e30, y0 = 1e30, y1 = -1e30, z0 = 1e30, z1 = -1e30; const e = Math.min(R.n, (c + 1) * R.step) * 3;
       for(let v = c * R.step * 3; v < e; v++){ const i = (I ? I[v] : v) * z, x = a[i], y = a[i + 1], w = a[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; if(w < z0) z0 = w; if(w > z1) z1 = w; }
       const o = c * 6; B[o] = (x0 + x1) / 2; B[o + 1] = (y0 + y1) / 2; B[o + 2] = (z0 + z1) / 2; B[o + 3] = (x1 - x0) / 2 + PAD; B[o + 4] = (y1 - y0) / 2 + PAD; B[o + 5] = (z1 - z0) / 2 + PAD; if(!(B[o] + B[o + 1] + B[o + 2] + B[o + 3] + B[o + 4] + B[o + 5] < 1e29)) return false; }
     const M = R.M; for(let q = 0; q < R.q; q++){ let x0 = 1e30, x1 = -1e30, y0 = 1e30, y1 = -1e30, z0 = 1e30, z1 = -1e30; for(let c = q * GRP, e = Math.min(R.k, c + GRP); c < e; c++){ const b = c * 6; x0 = Math.min(x0, B[b] - B[b + 3]); x1 = Math.max(x1, B[b] + B[b + 3]); y0 = Math.min(y0, B[b + 1] - B[b + 4]); y1 = Math.max(y1, B[b + 1] + B[b + 4]); z0 = Math.min(z0, B[b + 2] - B[b + 5]); z1 = Math.max(z1, B[b + 2] + B[b + 5]); }
@@ -684,10 +740,10 @@ const TriCull = (() => {
         for(let o = 0; o < np; o += 4) if(PL[o] * x + PL[o + 1] * y + PL[o + 2] * z + PL[o + 3] + AB[o] * hx + AB[o + 1] * hy + AB[o + 2] * hz < 0){ inn = false; break; }
         if(!inn){ run = false; continue; } const w = c === k - 1 ? last : W; t += w; if(run) C[n - 1] += w; else { S[n] = c * W; C[n] = w; n++; run = true; } } }
     V.n = n; V.t = t; V.full = false; st.all += R.n; st.drawn += t / 3; return n > 0; }
-  function make(m, sort){ const g = m.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 | 0; if(sort) if(resort(g, n)) st.sorted++; const step = Math.max(STEP, Math.ceil(n / MAXC)), k = Math.ceil(n / step);
-    const R = { g, I: g.index, P: g.attributes.position, n, step, k, v: 0, bad: false, q: Math.ceil(k / GRP), B: new Float32Array(k * 6), M: new Float32Array(Math.ceil(k / GRP) * 6), A: new Float64Array(6), V: [slot(k), slot(k)], cull: (F, o, far) => cull(R, F, o, far),
+  function make(m, sort, lim){ const g = m.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 | 0; if(sort) if(resort(g, n)) st.sorted++; const step = Math.max(STEP, Math.ceil(n / MAXC)), k = Math.ceil(n / step);
+    const R = { g, I: g.index, P: g.attributes.position, n, step, k, c: 0, v: 0, bad: false, q: Math.ceil(k / GRP), B: new Float32Array(k * 6), M: new Float32Array(Math.ceil(k / GRP) * 6), A: new Float64Array(6), V: [slot(k), slot(k)], cull: (F, o, far) => cull(R, F, o, far),
       get: (sh, geo, s, c) => { const V = R.V[sh ? 1 : 0]; return V.full || R.bad || !m.frustumCulled || geo !== R.g || s !== 0 || c !== R.n * 3 ? null : V; } };
-    if(!boxes(R)) return false; m.okaR = R; st.n++; st.tris += n; return true; }
+    const b = boxes(R, lim); if(b === 0){ cur = { m, R, v: ver(g) }; return false; } if(!b) return false; m.okaR = R; st.n++; st.tris += n; return true; }
   const ok = (m) => { const g = m.geometry; if(!g || !g.attributes || !m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || m.okaR || m.okaHide || !m.frustumCulled || Array.isArray(m.material) || m.onBeforeRender !== OBR || g.isInstancedBufferGeometry || g.morphAttributes.position || m.userData.dyn) return false; const P = g.attributes.position; if(!P) return false; if(g.drawRange.start || g.drawRange.count !== Infinity) return false;
     return (g.index ? g.index.count : P.count) >= MIN * 3 && has(P) && (!g.index || has(g.index)); };
   /* 並べ替えてよい形: 街全体に広がる形（splitBig が選んだ物）と、駅の部品の形。ほかの形と頂点を分け合っていない物だけ */
@@ -697,8 +753,11 @@ const TriCull = (() => {
       const s = one && all && !g.okaRegen && !m.material.transparent && (S.has(m) || KIT.test(m.name)) && !(typeof StaKit !== "undefined" && StaKit.skyPending && m.name.startsWith("stakit")); if(s && S.has(m) && !g.index && !/^(outer_|farTerrain|ground|water)/.test(m.name)) m.okaFog = m.okaFog || m.material.fog === true; if(!s){ q.push(m); continue; } try { if(make(m, true)) c++; } catch(e){ console.warn("tricull", e); } }
     st.ms = Math.round(performance.now() - t0); return c; }
   /* 後から来た町並みの形は、今の並びのまま、1 コマに 2 ミリ秒までで分ける */
-  const see = (o) => { if(!ON) return; if(o.okaR){ if(!o.okaR.bad || (o.okaRn = (o.okaRn || 0) + 1) > 6) return; o.okaR = undefined; } if(ok(o)) q.push(o); };
-  function tick(){ if(!q.length) return; const e = performance.now() + 2; while(q.length && performance.now() < e){ const m = q.pop(); if(m.parent && ok(m)) try { make(m, false); } catch(x){ console.warn("tricull", x); } } }
+  const see = (o) => { if(!ON || o.okaTc >= 8) return; if(o.okaR){ if(!o.okaR.bad || (o.okaRn = (o.okaRn || 0) + 1) > 6) return; o.okaR = undefined; } if(ok(o)) q.push(o); };
+  let cur = null;   // v405: 大きな形は 1 つで 0.4 秒かかっていたので、途中で次のコマへ回す
+  function tick(){ if(!q.length && !cur) return; const e = performance.now() + 2;
+    if(cur){ const { m, R, v } = cur; if(!m.parent || !ok(m)) cur = null; else if(m.geometry !== R.g || R.g.index !== R.I || R.g.attributes.position !== R.P || ver(R.g) !== v){ cur = null; if((m.okaTc = (m.okaTc || 0) + 1) < 8) q.unshift(m); } else { const b = boxes(R, e); if(b === 0) return; cur = null; if(b){ m.okaR = R; st.n++; st.tris += R.n; } } }
+    while(q.length && !cur && performance.now() < e){ const m = q.pop(); if(m.parent && ok(m)) try { make(m, false, e); } catch(x){ console.warn("tricull", x); } } }
   return { boot, see, tick, st, get on(){ return ON; } };
 })();
 window.__TriCull = TriCull;
@@ -737,7 +796,7 @@ window.__VehCull = VehCull;
 /* v369: 街の形・電線・店先・駅の部品など、置いたら動かない物が約 4,500 個ある。その 1 つずつの位置の計算と「画面に入るか」を毎コマ調べていて、メモリのあちこちを読むだけで時間を取っていた。
    入れ物ごとに、中の物を囲む球を 1 本の配列に持ち、画面・影の範囲に触れる物だけを描く支度に回す（okaView。細かい判定は今までどおり three.r128.oka.js がする）。
    位置の計算は、足したばかりの物・中に部品を持つ物と、順ぐりの 1 コマ 48 個だけにする（okaUM）。順ぐりの時に位置か形が変わっていれば、その物は続く 120 コマの間、毎コマ計算する。?statcull=0 で前のまま */
-const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(location.search), list = [], known = new WeakSet(), NAME = /^(pwires|walldetail|tk_grp|shopfronts|shopfronts_.*|streetprops|shopsigns|jr|okayamaStation|okayamaStationLite|streetlamps|resmarks)$/;
+const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(location.search), list = [], known = new WeakSet(), NAME = /^(pwires|walldetail|tk_grp|shopfronts|shopfronts_.*|streetprops|shopsigns|jr|okayamaStation|okayamaStationLite|stakitLazy|streetlamps|resmarks)$/;
   const PM = new THREE.Matrix4(), F = new THREE.Frustum(), P = new Float64Array(48), Q = new THREE.Sphere(), st = { n: 0, seen: 0, moved: 0, sync: 0 }; let turn = 0, np = 0, drew = false;
   /* 囲む球。分からない物・いつも描く物・中身が入れ替わる物（まとめて置いた小物。足もとの自転車やベンチは歩くたびに入れ替わる）は、半径を無限にして必ず回す。DEEP の入れ物は、中の小さな組（壁の飾り・線路の 1 区間）も、中身全部を囲む球で見る */
   const B = new THREE.Box3(), B1 = new THREE.Box3(), DEEP = /^(walldetail|tk_grp)$/;
@@ -746,9 +805,10 @@ const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(
   function ball(e, i, c){ const j = i * 4, S = e.S; S[j + 3] = Infinity; let q; if(c.children.length){ if(!e.deep) return; B.makeEmpty(); if(!all(c) || B.isEmpty()) return; q = B.getBoundingSphere(Q); } else q = sph(c); if(!q || !(q.radius >= 0)) return; S[j] = q.center.x; S[j + 1] = q.center.y; S[j + 2] = q.center.z; S[j + 3] = q.radius + 1; }
   function sync(e){ const L = e.g.children, n = L.length, old = e.at, N = new Map(); st.sync++; const S0 = e.S, K0 = e.K, T0 = e.T; if(S0.length < n * 4 || S0.length === 0){ e.S = new Float64Array(n * 4 + 256); e.K = new Uint8Array(n + 64); e.T = new Int32Array(n + 64); } else { e.S = new Float64Array(S0.length); e.K = new Uint8Array(K0.length); e.T = new Int32Array(T0.length); }
     for(let i = 0; i < n; i++){ const c = L[i], k = old.get(c); N.set(c, i); if(k === undefined){ e.S[i * 4 + 3] = Infinity; e.K[i] = c.okaMove || c.children.length && !e.deep ? 2 : 0; e.T[i] = turn + 4; } else { for(let q = 0; q < 4; q++) e.S[i * 4 + q] = S0[k * 4 + q]; e.K[i] = K0[k]; e.T[i] = T0[k]; } }
+    if(e.St){ const s0 = e.St; e.St = new Uint8Array(n + 64); for(let i = 0; i < n; i++){ const k = old.get(L[i]); if(k !== undefined) e.St[i] = s0[k]; } }
     e.at = N; e.n = n; e.last = L[n - 1]; e.fresh = true; e.g.okaUM = undefined; e.R = []; }
-  function reg(g){ if(known.has(g)) return; known.add(g); list.push({ g, deep: DEEP.test(g.name), n: -1, last: null, at: new Map(), S: new Float64Array(0), K: new Uint8Array(0), T: new Int32Array(0), V: [], U: [], cur: 0, fresh: true }); st.n = list.length; }
-  function find(){ if(world.children.length > 40) reg(world); for(const o of scene.children) if(o.isGroup && NAME.test(o.name)){ if(o.children.length > 40) reg(o); for(const c of o.children) if(c.isGroup && c.children.length >= 24 && NAME.test(c.name)) reg(c); } for(const o of world.children) if(o.isGroup && o.children.length > 40 && NAME.test(o.name)) reg(o); }
+  function reg(g){ if(known.has(g)) return; known.add(g); list.push({ g, deep: DEEP.test(g.name), n: -1, last: null, at: new Map(), S: new Float64Array(0), K: new Uint8Array(0), T: new Int32Array(0), V: [], U: [], St: null, SD: [], cur: 0, fresh: true }); st.n = list.length; }
+  function find(){ if(world.children.length > 40) reg(world); for(const o of scene.children) if(o.isGroup && NAME.test(o.name)){ if(o.children.length > 40 || o.name === "stakitLazy") reg(o); for(const c of o.children) if(c.isGroup && c.children.length >= 24 && NAME.test(c.name)) reg(c); } for(const o of world.children) if(o.isGroup && o.children.length > 40 && NAME.test(o.name)) reg(o); }
   /* 毎コマ 1 回: 位置を計算し直す物を選ぶ。K: 0 = 動かない、2 = 中に部品を持つ・動くと分かっている（okaMove）。T: このコマまでは毎コマ計算する（足したばかり・位置や形が変わったばかり） */
   function tick(){ if(!ON || !window.__playReady) return; if(!drew){ for(const e of list) if(e.g.children.length !== e.n || e.g.children[e.n - 1] !== e.last) sync(e); if(list.length) return; } drew = false; if(turn++ % 90 === 0) find();   // 前に選んだ分をまだ描いていない（シェーダー待ちなど）間は、進めない
     for(let q = list.length - 1; q >= 0; q--){ const e = list[q], g = e.g, L = g.children; let r = g; while(r.parent) r = r.parent; if(r !== scene){ g.okaUM = undefined; known.delete(g); list.splice(q, 1); continue; }
@@ -762,12 +822,60 @@ const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(
   function planes(f){ for(let i = 0; i < 6; i++){ const p = f.planes[i]; P[np++] = p.normal.x; P[np++] = p.normal.y; P[np++] = p.normal.z; P[np++] = p.constant; } }
   function begin(cam, sh, again){ if(!ON || !list.length || cam.parent) return false; np = 0; cam.updateMatrixWorld(); PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); F.setFromProjectionMatrix(PM); planes(F);
     if(sh){ if(sun.parent !== scene && sun.parent) return false; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sun.shadow.updateMatrices(sun); planes(sun.shadow.getFrustum()); }
-    let seen = 0; for(const e of list){ const g = e.g, L = g.children, V = e.V; if(L.length !== e.n || L[e.n - 1] !== e.last) sync(e); const S = e.S, n = e.n; let m = 0;
-      for(let i = 0, j = 0; i < n; i++, j += 4){ const r = -S[j + 3], x = S[j], y = S[j + 1], z = S[j + 2]; let ok = r === -Infinity; for(let b = 0; !ok && b < np; b += 24) if(P[b] * x + P[b + 1] * y + P[b + 2] * z + P[b + 3] >= r && P[b + 4] * x + P[b + 5] * y + P[b + 6] * z + P[b + 7] >= r && P[b + 8] * x + P[b + 9] * y + P[b + 10] * z + P[b + 11] >= r && P[b + 12] * x + P[b + 13] * y + P[b + 14] * z + P[b + 15] >= r && P[b + 16] * x + P[b + 17] * y + P[b + 18] * z + P[b + 19] >= r && P[b + 20] * x + P[b + 21] * y + P[b + 22] * z + P[b + 23] >= r) ok = true; if(ok) V[m++] = L[i]; }
-      V.length = m; seen += m; g.okaView = V; } st.seen = seen; drew = drew || !again; return true; }
+    let seen = 0; for(const e of list){ const g = e.g, L = g.children, V = e.V; if(L.length !== e.n || L[e.n - 1] !== e.last) sync(e); const S = e.S, n = e.n, St = sh ? e.St : null, SD = e.SD; let m = 0, sd = 0;
+      for(let i = 0, j = 0; i < n; i++, j += 4){ const r = -S[j + 3], x = S[j], y = S[j + 1], z = S[j + 2], pn = St && St[i] ? 24 : np; let ok = r === -Infinity; for(let b = 0; !ok && b < pn; b += 24) if(P[b] * x + P[b + 1] * y + P[b + 2] * z + P[b + 3] >= r && P[b + 4] * x + P[b + 5] * y + P[b + 6] * z + P[b + 7] >= r && P[b + 8] * x + P[b + 9] * y + P[b + 10] * z + P[b + 11] >= r && P[b + 12] * x + P[b + 13] * y + P[b + 14] * z + P[b + 15] >= r && P[b + 16] * x + P[b + 17] * y + P[b + 18] * z + P[b + 19] >= r && P[b + 20] * x + P[b + 21] * y + P[b + 22] * z + P[b + 23] >= r) ok = true; if(ok){ V[m++] = L[i]; if(pn === np) SD[sd++] = L[i]; } }
+      V.length = m; SD.length = sd; seen += m; g.okaView = V; } st.seen = seen; drew = drew || !again; return true; }
   function end(){ for(const e of list) e.g.okaView = undefined; }
-  return { tick, begin, end, st, list, get on(){ return ON; } }; })();
+  return { tick, begin, end, st, list, get on(){ return ON; }, get turn(){ return turn; } }; })();
 window.__StatCull = StatCull;
+/* v405: 動かない物の影は、1 度描いた絵を取っておいて使い回す（ShCache）。影を描き直すたびに、駅・建物・木・電柱など動かない物も全部描いていて、
+   本人のパソコンの岡山駅前で、1 コマの絵を塗る時間（約 37 ミリ秒）の半分近く、描く支度（約 25 ミリ秒）の 3 分の 1 が影だった。
+   ・動かない物（StatCull が「動かない」と見ている物だけ）を、画面に出さない影の絵 rt に描いておき、影を描き直す時は、それを写してから、動く物（車・人・電車など）だけを足して描く。
+     出来上がる影は、全部を描いた時と同じ（手前の影が残る。奥行きの版も一緒に写す）
+   ・取っておいた絵を描き直すのは: 影の範囲を置き直した時（SunBox.ep）、太陽の向き・影の絵の大きさが変わった時、描いた物が消えた・隠れた・形が変わった・動き出した時、20 秒たった時。
+     後から増えた物は、足して描く。それまでの間は、動く物と同じように毎回描くので、影が欠けることはない
+   ?shcache=0 で前のまま */
+const ShCache = (() => {
+  const st = { on: SHG > 1 && StatCull.on, full: 0, add: 0, use: 0, miss: 0, items: 0, why: "" }; if(!st.on) return { st, reset(){} };
+  const nop = THREE.Material.prototype.onBeforeCompile, F = new THREE.Frustum(), items = [], N = [], w = [], HOT = new WeakMap();   // HOT: 前に変わった物。しばらく（約 900 コマ、3 度目からはずっと）動く物として扱う
+  let rt = null, valid = false, ep = -1, at = 0, turn = 0, quad = null, chain = [];
+  const vis = (g) => { for(let p = g; p; p = p.parent){ if(p.visible === false || p.okaOnly || p.okaFar) return false; if(p === scene) return true; } return false; };
+  const ver = (o) => { const g = o.geometry; if(!g || !g.attributes) return 0; const p = g.attributes.position, d = g.drawRange; return (p ? p.version || 0 : 0) + (g.index ? g.index.version || 0 : 0) * 1e3 + (o.isInstancedMesh ? o.instanceMatrix.version * 1e6 + o.count * 7 + (o.okaShN === undefined ? 0 : o.okaShN * 13) + (o.okaBound ? o.okaBound.center.x * 0.37 + o.okaBound.center.z * 0.73 + o.okaBound.radius * 1.91 : 0) : 0) + d.start * 3 + (d.count === Infinity ? 0 : d.count * 5); };
+  const shown = (m) => Array.isArray(m) ? m.reduce((k, q, i) => k + (q && q.visible ? 1 << (i & 15) : 0), 0) : m && m.visible ? 1 : 0;
+  const note = (o) => ({ o, z: o.visible, p: o.parent, h: o.okaHide === true, c: o.castShadow, g: o.geometry, m: o.material, s: shown(o.material), v: ver(o), k: o.children.length });
+  const same = (q) => { const o = q.o; return o.visible === q.z && o.parent === q.p && (o.okaHide === true) === q.h && o.castShadow === q.c && o.geometry === q.g && o.material === q.m && o.children.length === q.k && ver(o) === q.v && shown(o.material) === q.s; };
+  /* 影を取っておいてよい物か。中身を全部見て、見張る物の一覧を out に足す。返り値: 影を落とす物の数（-1 = 使えない） */
+  function look(o, out){ if(!o.visible) return -1; if(o.isLight || o.isSkinnedMesh || o.isSprite || o.isBone || o.okaMove || o.okaGB || o.okaOnly || o.userData && o.userData.dyn) return -1; let n = 0;
+    if(o.isMesh || o.isLine || o.isPoints){ const d = o.customDepthMaterial; if(o.castShadow){ if(d && d.onBeforeCompile !== nop || o.isInstancedMesh && o.instanceMatrix.usage !== THREE.StaticDrawUsage) return -1; if(!(o.okaHide === true)) n++; } }
+    out.push(note(o)); for(const c of o.children){ if(!c.visible){ out.push(note(c)); continue; } const k = look(c, out); if(k < 0) return -1; n += k; } return n; }
+  function pick(){ let n = 0; const T0 = StatCull.turn, P = F.planes; for(const e of StatCull.list){ const g = e.g, L = g.children, S = e.S; if(L.length !== e.n || L[e.n - 1] !== e.last || !vis(g)) continue; if(!e.St || e.St.length < e.n) e.St = new Uint8Array(e.n + 64); let some = false;
+      for(let i = 0, j = 0; i < e.n; i++, j += 4){ if(e.St[i] || e.K[i] || e.T[i] >= T0) continue; const r = -S[j + 3]; if(r !== -Infinity){ let out = false; for(let k = 0; k < 6; k++){ const p = P[k], q = p.normal; if(q.x * S[j] + q.y * S[j + 1] + q.z * S[j + 2] + p.constant < r){ out = true; break; } } if(out) continue; }
+        const o = L[i]; if(o.isMesh && !o.castShadow && !o.children.length) continue; const h = HOT.get(o); if(h && h.t >= T0) continue; w.length = 0; if(look(o, w) < 1) continue; e.St[i] = 1; for(const q of w){ q.r = o; N.push(q); } items.push({ o, e, i }); some = true; n++; }
+      if(some && !chain.some(q => q.g === g)) chain.push({ g }); } st.items = items.length; return n; }
+  const heat = (o) => { const h = HOT.get(o) || { n: 0, t: 0 }; h.n++; h.t = h.n > 2 ? Infinity : StatCull.turn + 900; HOT.set(o, h); };
+  /* 取っておいた影に描いた物が、どれも前のままか */
+  function check(){ const T0 = StatCull.turn; for(const q of chain) if(!vis(q.g)) return "hide"; for(const q of items){ const e = q.e; if(e.g.children[q.i] !== q.o){ const i = e.at.get(q.o); if(i === undefined || e.g.children[i] !== q.o) return "gone"; q.i = i; } if(e.K[q.i] || e.T[q.i] >= T0) return "move"; } let bad = ""; for(const q of N) if(!same(q)){ heat(q.r); bad = "change"; } return bad; }
+  /* 描き直した時は、動く物の一覧も選び直す（一覧は、描き直す前の見分けで作ってある） */
+  function rest(){ const P = F.planes; for(const e of StatCull.list){ const L = e.g.children, S = e.S, D = e.SD; D.length = 0; for(let i = 0, j = 0; i < L.length; i++, j += 4){ if(i < e.n && L.length === e.n){ if(e.St && e.St[i]) continue; const r = -S[j + 3]; if(r !== -Infinity){ let out = false; for(let k = 0; k < 6; k++){ const p = P[k], q = p.normal; if(q.x * S[j] + q.y * S[j + 1] + q.z * S[j + 2] + p.constant < r){ out = true; break; } } if(out) continue; } } D.push(L[i]); } } }
+  function reset(){ valid = false; items.length = N.length = 0; chain = []; for(const e of StatCull.list) if(e.St) e.St.fill(0); }
+  function mk(){ const v = new THREE.BufferGeometry(); v.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    const m = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: "varying vec2 vU; void main(){ vU = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: "#include <packing>\nuniform sampler2D t; varying vec2 vU; void main(){ vec4 c = texture2D(t, vU); gl_FragColor = c; gl_FragDepthEXT = min(1.0, unpackRGBAToDepth(c)); }",
+      extensions: { fragDepth: true }, depthFunc: THREE.AlwaysDepth, depthTest: true, depthWrite: true, side: THREE.DoubleSide, blending: THREE.NoBlending }); m.toneMapped = false; m.fog = false;
+    quad = new THREE.Mesh(v, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); quad.name = "okaShQuad"; quad.castShadow = true; quad.frustumCulled = false; quad.customDepthMaterial = m; quad.layers.enableAll(); quad.matrixAutoUpdate = false; }
+  /* three.r128.oka.js の影の絵の所から呼ばれる。draw(物) = その物と中身の影を、今の描き先へ描く。偽を返すと、今まで通り全部を描く */
+  function run(sc, draw){ if(sc !== scene) return false; const L = StatCull.list; if(!SunBox.on || !window.__playReady){ if(items.length){ reset(); st.why = "off"; for(const e of L) e.g.okaView = undefined; } if(rt && !SunBox.on){ rt.dispose(); rt = null; } return false; } if(!L.length || L[0].g.okaView === undefined) return false;
+    const sh = sun.shadow, size = sh.mapSize.x, now = performance.now(); if(!quad) mk(); if(rt && rt.width !== size){ rt.dispose(); rt = null; valid = false; }
+    if(!rt){ rt = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat }); rt.texture.name = "okaShCache"; }
+    F.copy(sh.getFrustum()); let why = ep !== SunBox.ep ? "place" : now - at > 20000 ? "time" : valid ? check() : st.why || "first"; const s0 = renderer.asyncSkipped;
+    const back = (k) => { reset(); st.why = k; st.miss++; for(const e of L) e.g.okaView = undefined; renderer.setRenderTarget(sh.map); renderer.clear(); return false; };
+    if(why){ reset(); st.why = why; st.full++; ep = SunBox.ep; at = now; turn = StatCull.turn; pick(); renderer.setRenderTarget(rt); renderer.clear(); for(const q of items) draw(q.o); if(renderer.asyncSkipped !== s0) return back("wait"); valid = true; rest(); }
+    else if(StatCull.turn - turn >= 15){ turn = StatCull.turn; const k = items.length; if(pick()){ st.add++; renderer.setRenderTarget(rt); for(let i = k; i < items.length; i++) draw(items[i].o); if(renderer.asyncSkipped !== s0) return back("wait"); } }
+    renderer.setRenderTarget(sh.map); quad.customDepthMaterial.uniforms.t.value = rt.texture; draw(quad); if(renderer.asyncSkipped !== s0) return back("quad");
+    /* 動く物だけを足す。今描き足したばかりの物も SD に残っているが、同じ影が重なるだけ */
+    for(const e of L) e.g.okaSD = e.SD; try { draw(sc); } finally { for(const e of L) e.g.okaSD = undefined; } st.use++; return true; }
+  sun.shadow.okaRun = run; return { st, reset }; })();
+window.__ShCache = ShCache.st;
 function drawScene(sc, cam, shadow){
   if(shadow === 1){ const t = performance.now(), d = t - shAt; shAt = t; if(d < 400) shMs += (d - shMs) * 0.05; if(shSlow ? shMs < 26 : shMs > 34) shSlow = !shSlow; }
   const SM = renderer.shadowMap, every = GFX.p.sh === 1 && shSlow ? 2 : GFX.p.sh; let held = false;   // v356: 画質「最高」でも、1 秒 30 コマに届かない間は、影は「高」と同じ 2 コマに 1 回だけ描き直す（影だけで描く命令の 4 分の 1 を占めていた）
@@ -886,12 +994,14 @@ const Post = (() => {
     bl[0].u = new THREE.WebGLRenderTarget(hw, hh, rtOpt(fType));
   }
   function free(){ if(rt){ rt.depthTexture.dispose(); rt.dispose(); } if(aoA){ aoA.dispose(); aoB.dispose(); } for(const b of bl){ b.d.dispose(); if(b.u) b.u.dispose(); } rt = null; bl = []; }
-  function pass(m, target){ quad.material = m; renderer.setRenderTarget(target); renderer.render(qscene, qcam); }
+  function pass(m, target){ quad.material = m; renderer.setRenderTarget(target); if(window.__playReady || PAGE !== "play" || !DRAW.async){ renderer.render(qscene, qcam); return; }
+    // v405: 読み込みの間は、仕上げのシェーダーも裏で作らせる（待たない。足りない間は firstView が待つ）
+    const a = renderer.asyncPrograms, l = renderer.asyncAll, n = renderer.asyncSkipped; renderer.asyncPrograms = renderer.asyncAll = true; try { renderer.render(qscene, qcam); } finally { renderer.asyncPrograms = a; renderer.asyncAll = l; } DRAW.missP += renderer.asyncSkipped - n; }
   let aoOn = true; const AOH = aoM.uniforms.uH.value;
   function render(scene, cam){
-    if(!(want && ok && !failed)){ renderer.toneMappingExposure = 1; drawScene(scene, cam, 1); return; }
+    if(!(want && ok && !failed)){ DRAW.missP = 0; renderer.toneMappingExposure = 1; drawScene(scene, cam, 1); return; }
     try {
-      alloc();
+      alloc(); DRAW.missP = 0;
       renderer.setRenderTarget(rt); renderer.clear(); renderer.toneMappingExposure = -1; drawScene(scene, cam, 1); renderer.toneMappingExposure = 1;
       const night = indoorP ? 0 : Env.NIGHT_U.value;
       const cabin = !indoorP && cabinFn && cabinFn();   // v266: 徒歩で乗り物の中（夜の車内は照明で明るいので、夜の強いにじみ 0.6/0.75 だと壁・手すり・柱が白く光っていた）   // 点検: 以前は Env の中だけの NIGHT_U を見ていて常に 0（夜も昼のにじみ・陰りのまま）だった。v261: 「岡山で生活」の店や家の中は夜でも昼のにじみ（店の明かりで明るいので、夜のにじみだと白く飛ぶ）
@@ -916,12 +1026,12 @@ const Post = (() => {
       compM.uniforms.tColor.value = rt.texture; compM.uniforms.tAO.value = aoA.texture; compM.uniforms.tBloom.value = src.texture; compM.uniforms.uPx.value.set(1 / W, 1 / H);
       compM.uniforms.uAO.value = aoOn ? (inV ? 1.0 : night > 0.5 ? 0.6 : 0.85) : 0; compM.uniforms.uBloom.value = cabin ? 0.12 : night > 0.5 ? 0.75 : night > 0.2 ? 0.35 : 0.12;
       pass(compM, null);
-    } catch(e){ failed = true; console.warn("Post off", e); renderer.toneMappingExposure = 1; renderer.setRenderTarget(null); renderer.render(scene, cam); }
+    } catch(e){ failed = true; DRAW.missP = 0; console.warn("Post off", e); renderer.toneMappingExposure = 1; renderer.setRenderTarget(null); renderer.render(scene, cam); }
   }
   function set(on){ want = !!on; if(!want) free(); W = H = 0; }
   // v337: 画質の段を変えた時（遊んでいる途中でも）
-  GFX.on(p => { set(p.post && LQ.post); if(sun.shadow.mapSize.x !== p.map){ sun.shadow.mapSize.set(p.map, p.map); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; } } onResize(); });
-  if(GFX.p.map !== sun.shadow.mapSize.x) sun.shadow.mapSize.set(GFX.p.map, GFX.p.map);
+  GFX.on(p => { set(p.post && LQ.post); if(sun.shadow.mapSize.x !== p.map * SHG){ sun.shadow.mapSize.set(p.map * SHG, p.map * SHG); SunBox.on = false; if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; } } onResize(); });
+  if(GFX.p.map * SHG !== sun.shadow.mapSize.x) sun.shadow.mapSize.set(GFX.p.map * SHG, GFX.p.map * SHG);
   const syncBtn = () => GFX.sync();
   function haze(hz, wet, dir){ HZ.c.setHex(hz[0]); HZ.s.setHex(hz[1]); HZ.d = hz[2] * (wet ? 2.2 : 1); HZ.m = hz[3] ? Math.min(0.8, hz[3] * (wet ? 1.35 : 1)) : 0; if(wet){ const g = new THREE.Color(0x9aa2aa); HZ.c.lerp(g, 0.6); HZ.s.lerp(g, 0.75); } HZ.dir.copy(dir); HZ.g = wet ? 0 : HZ.m * 1.8; }
   return { haze, render, set, syncBtn, get on(){ return want && ok && !failed; }, setAO(v){ aoOn = !!v; }, get rt(){ return rt; }, set indoor(v){ indoorP = !!v; }, get indoor(){ return indoorP; }, set cabinFn(f){ cabinFn = f; }, _m: { aoM, compM, brightM } };
@@ -931,15 +1041,29 @@ window.__Post = Post;
    ・scene.environment（MeshStandardMaterial の材質すべてに、空からの光と映り込みが自動で掛かる）
    ・uSkyCube（ビルの窓ガラス・水面など、専用シェーダーの材質が実際の空を映す）
    の両方に使う。時間帯・天気が変わった時と、雲が流れるのに合わせて 40 秒ごとに撮り直す（1 回 数十ミリ秒）。?skyenv=0 で無効（前と同じ 2 色の空） */
+/* v405: 映り込みの絵（PMREM）を作る道具は 1 つを使い回す。今までは 3 つ作っては捨て、同じシェーダーを 3 回、その場で待って作り直していた（パソコンで 1 つ 0.3〜0.5 秒）。
+   読み込みの間は、シェーダーを待たずに裏で作らせ、できた所で描き直す（描き直しは同じ入れ物に）。全部描けるまで、始まりの画面（firstView）が待つ */
+const EnvBake = (() => {
+  let pm = null; const wait = new Set();
+  function shoot(into, sc, sigma, near, far){ if(!pm) pm = new THREE.PMREMGenerator(renderer); const f = pm._allocateTargets;
+    if(into) pm._allocateTargets = function(t){ f.call(this, t); return into; };
+    try { return pm.fromScene(sc, sigma, near, far); } finally { if(into) delete pm._allocateTargets; } }
+  function soft(fn){ if(PAGE !== "play" || window.__playReady || !DRAW.async){ fn(); return true; }
+    const a = renderer.asyncPrograms, l = renderer.asyncAll, n = renderer.asyncSkipped; renderer.asyncPrograms = renderer.asyncAll = true;
+    try { fn(); } finally { renderer.asyncPrograms = a; renderer.asyncAll = l; } return renderer.asyncSkipped === n; }
+  // fn(again) を描けるまで繰り返す（again: 2 回目から true）
+  function run(key, fn){ let again = false; const go = () => { let ok = true; try { ok = soft(() => fn(again)); } catch(e){ wait.delete(key); throw e; } again = true; if(ok) wait.delete(key); else { wait.add(key); setTimeout(() => { if(wait.has(key)) try { go(); } catch(e){ console.warn("envbake", key, e); } }, 200); } }; wait.delete(key); go(); }
+  return { shoot, run, get left(){ return wait.size; } };
+})();
+window.__EnvBake = EnvBake;
 const SkyEnv = (() => {
   const OFF = /[?&]skyenv=0/.test(location.search) || !LQ.skyenv;   // v194: スマホの軽さ 2 以上は無し
   const U = { uSkyCube: { value: null }, uSkyK: { value: 0 } };
-  let es = null, gnd = null, pm = null, rt = null, cubeRT = null, cubeCam = null, lastT = -1e9, failed = false;
+  let es = null, gnd = null, rt = null, cubeRT = null, cubeCam = null, lastT = -1e9, failed = false;
   function build(){
     const sky = scene.getObjectByName("sky"); if(!sky) return false;
     es = new THREE.Scene(); const m = new THREE.Mesh(sky.geometry, sky.material); m.frustumCulled = false; es.add(m);
     gnd = new THREE.Mesh(new THREE.CircleGeometry(2950, 32), new THREE.MeshBasicMaterial({ color: 0x5d574b, fog: false })); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -40; es.add(gnd);
-    pm = new THREE.PMREMGenerator(renderer);
     const half = renderer.capabilities.isWebGL2 && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"));
     cubeRT = new THREE.WebGLCubeRenderTarget(128, { format: THREE.RGBAFormat, type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     cubeCam = new THREE.CubeCamera(1, 4000, cubeRT);
@@ -952,11 +1076,11 @@ const SkyEnv = (() => {
       // 地面の側（地平より下）は、街の平均的な明るさ（地面の色 × 空と太陽の光）
       const g = hemi.groundColor.clone().multiplyScalar(1.15).lerp(hemi.color.clone().multiplyScalar(0.42), 0.5).multiplyScalar(0.55 + 0.75 * hemi.intensity + 0.35 * sun.intensity * Math.max(0, SUN_DIR.y));
       gnd.material.color.copy(g);
-      const prevRT = renderer.getRenderTarget(), prevExp = renderer.toneMappingExposure, prevSh = renderer.shadowMap.autoUpdate;
-      renderer.shadowMap.autoUpdate = false; renderer.toneMappingExposure = -1;   // 肩（白飛び防止）を掛けずに、空の明るさをそのまま写す
-      const old = rt; rt = pm.fromScene(es, 0, 1, 4000); scene.environment = rt.texture; if(old) old.dispose();
-      renderer.toneMappingExposure = -1; cubeCam.update(renderer, es);
-      renderer.toneMappingExposure = prevExp; renderer.shadowMap.autoUpdate = prevSh; renderer.setRenderTarget(prevRT);
+      EnvBake.run("sky", again => { if(failed) return; const prevRT = renderer.getRenderTarget(), prevExp = renderer.toneMappingExposure, prevSh = renderer.shadowMap.autoUpdate;
+        renderer.shadowMap.autoUpdate = false; renderer.toneMappingExposure = -1;   // 肩（白飛び防止）を掛けずに、空の明るさをそのまま写す
+        const old = rt; rt = EnvBake.shoot(again ? rt : null, es, 0, 1, 4000); if(!again){ scene.environment = rt.texture; if(old) old.dispose(); }
+        renderer.toneMappingExposure = -1; cubeCam.update(renderer, es);
+        renderer.toneMappingExposure = prevExp; renderer.shadowMap.autoUpdate = prevSh; renderer.setRenderTarget(prevRT); });
       U.uSkyCube.value = cubeRT.texture; U.uSkyK.value = 1; lastT = performance.now();
     } catch(e){ failed = true; U.uSkyK.value = 0; scene.environment = null; console.warn("SkyEnv off", e); }
   }
@@ -979,7 +1103,7 @@ const VehPBR = (() => {
   const satOf = c => { const mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return mx > 1e-3 ? (mx - mn) / mx : 0; };
   // 車内・運転台の映り込み用の部屋（白い壁・暗い床・天井の照明の帯・左右と前の窓）を PMREM に写す。昼と夜の 2 つ
   let roomEnv = null;
-  function room(night){
+  function room(night, key){
     const s = new THREE.Scene(), B = (w, h, d, col, x, y, z, k) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k || 1), side: THREE.BackSide })); m.position.set(x, y, z); s.add(m); return m; };
     const F = (w, h, col, k, x, y, z, rx, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); s.add(m); };
     B(2.8, 2.4, 20, 0xd8d6cf, 0, 0, 0, night ? 0.32 : 0.42);
@@ -988,10 +1112,10 @@ const VehPBR = (() => {
     const sky = night ? 0x1a2230 : 0xc8d8ea, sk = night ? 0.5 : 2.2, gr = night ? 0x10141a : 0x8a8676;
     for(const x of [-1.39, 1.39]) for(let z = -8; z <= 8; z += 3.2){ F(2.2, 0.55, sky, sk, x, 0.55, z, 0, Math.PI / 2); F(2.2, 0.45, gr, night ? 0.4 : 1.2, x, 0.05, z, 0, Math.PI / 2); }
     F(2.2, 1.1, sky, sk * 1.1, 0, 0.45, -9.98, 0, 0); F(2.2, 0.5, gr, night ? 0.4 : 1.3, 0, -0.35, -9.98, 0, 0);
-    const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(s, 0, 0.05, 50); pm.dispose(); return rt.texture;
+    let rt = null; EnvBake.run(key, () => { const e = renderer.toneMappingExposure; renderer.toneMappingExposure = -1; try { rt = EnvBake.shoot(rt, s, 0, 0.05, 50); } finally { renderer.toneMappingExposure = e; } }); return rt.texture;
   }
   function roomTex(){
-    if(!roomEnv){ try { const e = renderer.toneMappingExposure; renderer.toneMappingExposure = -1; roomEnv = { day: room(false), night: room(true) }; renderer.toneMappingExposure = e; } catch(e){ console.warn("VehPBR room", e); roomEnv = { day: null, night: null }; } }
+    if(!roomEnv){ try { const e = renderer.toneMappingExposure; renderer.toneMappingExposure = -1; roomEnv = { day: room(false, "roomD"), night: room(true, "roomN") }; renderer.toneMappingExposure = e; } catch(e){ console.warn("VehPBR room", e); roomEnv = { day: null, night: null }; } }
     return roomEnv;
   }
   const ROOM = new Set();   // 部屋の映り込みを使う材質（昼夜で差し替え）
@@ -1276,9 +1400,15 @@ const Batch = (() => {
       const m = new THREE.Mesh(geo, g.mat); m.name = "okaBatchPart"; m.castShadow = g.o.castShadow; m.receiveShadow = g.o.receiveShadow; m.renderOrder = g.o.renderOrder; m.userData.dyn = true; m.userData.noPBR = true;
       m.matrixAutoUpdate = false; m.matrixWorld = e.root.matrixWorld; m.updateMatrixWorld = noop; m.raycast = noop; m.visible = false; box.add(m); e.out.push(m);
     }
-    for(const o of e.hid) o.okaHide = true; stat.made++; e.parts = before; e.draws = G.size; return true;
+    for(const o of e.hid) o.okaHide = true; stat.made++; e.parts = before; e.draws = G.size; prune(e); return true;
   }
-  function undo(e){ if(!e.out) return; for(const o of e.hid) o.okaHide = false; const box = boxes.get(e.scene); for(const m of e.out){ if(box) box.remove(m); m.geometry.dispose(); } e.out = e.hid = e.nodes = null; stat.undone++; }
+  /* v405: まとめた後の部品は、描く物が 1 つも残っていない枝まで、描く支度のたびに 1 つずつたどっていた（岡山駅前で、列車の部品だけで約 3,700 個。画面・影・位置の計算のそれぞれで）。
+     描く物が残っている子だけの一覧（okaBV）を付け、three.r128.oka.js はそちらをたどる。部品が増えた・見えるようになった・動いた時は、毎コマの check が見つけて undo が外す */
+  function prune(e){ e.bv = []; if(e.root.okaOf || !e.root.isObject3D) return; const K = new Set(); for(const n of e.nodes) K.add(n.o);
+    const go = (o) => { const L = []; for(const c of o.children){ if(!K.has(c)){ L.push(c); continue; } if(!c.visible) continue; const own = !(c.isGroup || c.type === "Object3D" || c.okaHide === true), kid = go(c); if(own || kid) L.push(c); }
+      if(L.length < o.children.length){ o.okaBV = L; e.bv.push(o); } return L.length > 0; };
+    go(e.root); e.root.matrixWorldNeedsUpdate = true; stat.pruned = (stat.pruned || 0) + e.bv.length; }
+  function undo(e){ if(!e.out) return; for(const o of e.hid) o.okaHide = false; if(e.bv){ for(const o of e.bv) o.okaBV = undefined; e.bv = null; e.root.matrixWorldNeedsUpdate = true; } const box = boxes.get(e.scene); for(const m of e.out){ if(box) box.remove(m); m.geometry.dispose(); } e.out = e.hid = e.nodes = null; stat.undone++; }
   // 元の部品が、まとめた時のままか。変わった部品は以後まとめない（動く部品）
   function check(e){ let ok = true;
     for(const n of e.nodes){ const o = n.o;
@@ -1291,7 +1421,7 @@ const Batch = (() => {
       if(n.ms) for(let i = 0; i < n.ms.length; i++) if(o.material[i] !== n.ms[i]){ ok = false; e.bad.add(o); break; } }
     if(e.root.children.length !== e.k) ok = false;
     return ok; }
-  function add(root, opt){ if(!ON || !root) return root; for(const e of list) if(e.root === root) return root; if(root.isObject3D) root.okaBatchV = (opt && opt.maxv) || MAXV; list.add({ root, out: null, hid: null, nodes: null, bad: new Set(), wait: (opt && opt.wait) || 2, tries: 0, k: 0, gone: 0, still: !!(opt && opt.still), maxv: (opt && opt.maxv) || MAXV }); return root; }
+  function add(root, opt){ if(!ON || !root) return root; for(const e of list) if(e.root === root) return root; if(root.isObject3D) root.okaBatchV = (opt && opt.maxv) || MAXV; list.add({ root, id: idn++, out: null, hid: null, nodes: null, bad: new Set(), wait: (opt && opt.wait) || 2, tries: 0, k: 0, gone: 0, still: !!(opt && opt.still), maxv: (opt && opt.maxv) || MAXV }); return root; }
   /* v358: 街に置いたままの小物（停留所の屋根・柵・看板の枠など）は、同じ材質でも 1 つずつ描いていた。60m 四方ごとに 1 つへまとめる。
      元の物は場面に残るので、線路の上の物を消す処理（RailEnv）などで形や位置が変われば、上の check が見つけて作り直す */
   function cells(G, size = 60){ if(!ON || !G) return G; const C = new Map(), b = new THREE.Vector3();
@@ -1301,11 +1431,12 @@ const Batch = (() => {
     for(const L of C.values()) if(L.length > 3) add({ children: L, parent: G, visible: true, okaOf: G, get matrixWorld(){ return G.matrixWorld; } }, { still: true, wait: 200 });
     return G; }
   function drop(root){ for(const e of list) if(e.root === root){ undo(e); list.delete(e); } }
-  let turn = 0;
+  let turn = 0, idn = 0;
   function tick(){ if(!ON) return; let budget = window.__playReady ? 1 : 1e9; turn++;
     for(const e of list){ const sc = topOf(e.root);
       if(!sc.isScene){ if(e.out) undo(e); if(++e.gone > 600) list.delete(e); continue; } e.gone = 0;   // 場面から外された車両。10 秒ほど戻らなければ忘れる
-      if(e.out){ if(e.still && turn % 15) continue; if(!e.still && (!shown(e.root) || turn % 15 && far(e.root))) continue;
+      if(e.out){ if(e.still && turn % 15 || !e.still && shSlow && (turn + e.id & 1)) continue;   // v405: 重い間は、2 コマに 1 回調べる
+        if(!e.still && (!shown(e.root) || turn % 15 && far(e.root))) continue;
         if(!check(e)){ undo(e); e.idle = false; e.wait = ++e.tries < 6 ? 20 : 300 * Math.min(12, e.tries); } continue; }
       if(e.idle){ if(e.root.children.length !== e.k){ e.idle = false; e.wait = 10; } continue; }
       if(e.wait > 0){ e.wait--; continue; }
@@ -1337,15 +1468,16 @@ const InstNear = (() => {
   /* v372: 区画が 1 つ増えるたびに、同じ形の木・街灯など数万個を並べ直し、1 回で 0.1 秒ほど止まっていた。升の番号を文字列で引くのと、1 個ずつの写しをやめ、続きの番号はまとめて写す（結果は同じ） */
   function pack(e){ unpack(e); const s = e.src, a = s.instanceMatrix.array, col = s.instanceColor ? s.instanceColor.array : null; s.updateWorldMatrix(true, false); const W = s.matrixWorld, we = W.elements, idt = we[0] === 1 && we[5] === 1 && we[10] === 1 && !we[12] && !we[13] && !we[14] && !we[1] && !we[2] && !we[4];
     e.v = s.instanceMatrix.version; e.cnt = s.count; e.cv = s.instanceColor ? s.instanceColor.version : 0; if(!s.geometry.boundingSphere) s.geometry.computeBoundingSphere();
-    const N = s.count, at = new Int32Array(N), ks = new Map(), cn = []; let lk = NaN, li = -1;
+    const N = s.count, at = Scratch.take(Int32Array, N), ks = new Map(), cn = []; let lk = NaN, li = -1;
     for(let i = 0, o = 0; i < N; i++, o += 16){ if(!a[o] && !a[o + 1] && !a[o + 2]){ at[i] = -1; continue; } let x = a[o + 12], z = a[o + 14]; if(!idt){ PV.set(x, a[o + 13], z).applyMatrix4(W); x = PV.x; z = PV.z; }   // 消された物（大きさ 0）は入れない
       const k = (Math.floor(x / CELL) + 32768) * 65536 + Math.floor(z / CELL) + 32768; if(k !== lk){ lk = k; li = ks.get(k); if(li === undefined){ ks.set(k, li = cn.length); cn.push(0); } } at[i] = li; cn[li]++; }
-    const C = [], K = [...ks.keys()]; let tot = 0; for(const n of cn) tot += n; const BM = new Float32Array(tot * 16), BC = col ? new Float32Array(tot * 3) : null;   // 升ごとに小さな入れ物を作ると、片付けで止まる。1 本を切り分けて使う
+    const C = [], K = [...ks.keys()]; let tot = 0; for(const n of cn) tot += n; const old = e.BM, BM = e.BM = old && old.length >= tot * 16 && old.length < tot * 32 + 4096 ? old : new Float32Array(tot * 16), oc = e.BC, BC = e.BC = !col ? null : oc && oc.length >= tot * 3 && oc.length < tot * 6 + 768 ? oc : new Float32Array(tot * 3);   // v405: 前の分は上の unpack で外したので、そのまま上書きしてよい
+      // 升ごとに小さな入れ物を作ると、片付けで止まる。1 本を切り分けて使う
     for(let q = 0, o = 0; q < cn.length; o += cn[q++]) C.push({ m: BM.subarray(o * 16, (o + cn[q]) * 16), c: col ? BC.subarray(o * 3, (o + cn[q]) * 3) : null, n: 0, y0: 1e9, y1: -1e9 });
     for(let i = 0; i < N;){ const q = at[i]; if(q < 0){ i++; continue; } let j = i + 1; while(j < N && at[j] === q) j++; const g = C[q], m = g.m, w = g.n * 16; if(idt) m.set(a.subarray(i * 16, j * 16), w); else for(let r = i; r < j; r++){ M1.fromArray(a, r * 16).premultiply(W); M1.toArray(m, w + (r - i) * 16); }
       for(let y = w + 13, ye = w + (j - i) * 16; y < ye; y += 16){ const v = m[y]; if(v < g.y0) g.y0 = v; if(v > g.y1) g.y1 = v; } if(g.c) g.c.set(col.subarray(i * 3, j * 3), g.n * 3); g.n += j - i; i = j; }
     for(let q = 0; q < C.length; q++){ const g = C[q], ix = Math.floor(K[q] / 65536) - 32768, iz = K[q] % 65536 - 32768, k = ix + "," + iz; let arr = e.p.cells.get(k); if(!arr) e.p.cells.set(k, arr = []); arr.push({ e, m: g.m, c: g.c, n: g.n, x: (ix + 0.5) * CELL, z: (iz + 0.5) * CELL, y: (g.y0 + g.y1) / 2, r: HC + (g.y1 - g.y0) / 2 + 12 }); e.cells.push(k); }
-    e.p.dirty = true; }
+    Scratch.give(at); e.p.dirty = true; }
   /* v364: 近い組（A）と遠い組（B）が同じ形の入れ物を使うと、描くたびに頂点の並びをつなぎ直す（1 コマに約 60 回、命令で約 400 回）。中身の配列は共有のまま、入れ物だけ別にする */
   function shell(p, w){ const s = w === "B" && p.slim ? p.slim : p.geo, k = "g" + w; if(p[k] && p[k].okaFrom === s) return p[k]; const g = new THREE.BufferGeometry(); for(const n in s.attributes) g.setAttribute(n, s.attributes[n]); if(s.index) g.setIndex(s.index); if(!s.boundingSphere) s.computeBoundingSphere(); g.boundingSphere = s.boundingSphere; g.okaFrom = s; return p[k] = g; }
   function mesh(p, w, need){ let m = p[w]; if(!m || need > m.okaCap){ if(m){ scene.remove(m); m.dispose(); } const cap = Math.max(32, Math.ceil(need * 1.3)); m = new THREE.InstancedMesh(shell(p, w), p.mat, cap); m.okaCap = cap; m.name = "okaNear"; m.userData.dyn = true; m.userData.shared = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -4134,7 +4266,7 @@ const ShopFronts = (() => {
     let b = it.b; try { const h = Car.hAt(it.x + it.nx * 1.2, it.z + it.nz * 1.2, b + 2); if(h === h && Math.abs(h - b) < 1.6) b = Math.max(b, h); } catch(e){}
     return b;
   }
-  function build(key){
+  function plan(key){
     shared();
     const L = (cells.get(key) || []).filter(it => !lost(it)); if(!L.length){ cells.delete(key); return null; }
     // 1) アトラスの区画を決める（棚詰め）
@@ -4153,15 +4285,21 @@ const ShopFronts = (() => {
       R.push([x + pad, y + pad, pw, ph]); x += pw + 2 * pad; rowH = Math.max(rowH, ph + 2 * pad);
     }
     const AH = renderer.capabilities.isWebGL2 ? Math.min(4096, Math.ceil(Math.max(64, y + rowH) / 4) * 4) : Math.min(4096, Math.pow(2, Math.ceil(Math.log2(Math.max(64, y + rowH)))));   // WebGL2 は 2 の累乗でなくてもミップマップを作れる
-    const cv = document.createElement("canvas"); cv.width = AW; cv.height = AH; const g = cv.getContext("2d");
-    g.clearRect(0, 0, AW, AH);
-    req.forEach((q, i) => {
-      const [it, kind] = q, [rx, ry, rw, rh] = R[i];
+    // 絵の側に渡す分: 店・種類・のれんの地が暗いか・切り文字の縁の色
+    const D = req.map(([it, kind]) => { let x = null; if(kind === "n") x = col(it.nr).getHSL({}).l < 0.5;
+      else if(kind === "l"){ const c = new THREE.Color(it.fg); x = (c.r * 0.3 + c.g * 0.59 + c.b * 0.11) < 0.45 ? "rgba(236,233,226,0.85)" : "rgba(28,28,30,0.75)"; }   // v142: 切り文字の縁（金属の文字の側面の光り）。壁と同じような暗さの文字でも読めるように、文字と反対の明るさの細い縁
+      return [it, kind, x]; });
+    return { key, req, R, D, AW, AH, pad };
+  }
+  /* 1 区画の看板の絵を描く。裏の働き手（下の SHEET）でも同じ物を使うので、この中では fam・fitText・vertText・board のほかの、外の物を使わない */
+  function paint(g, D, R, pad){
+    D.forEach((q, i) => {
+      const [it, kind, aux] = q, [rx, ry, rw, rh] = R[i];
       g.save(); g.beginPath(); g.rect(rx - pad, ry - pad, rw + 2 * pad, rh + 2 * pad); g.clip();
       if(kind === "f"){ g.fillStyle = it.bg; g.fillRect(rx - pad, ry - pad, rw + 2 * pad, rh + 2 * pad); board(g, rx, ry, rw, rh, it); }
       else if(kind === "n"){   // のれん（3 本の切れ目、店名）
         g.fillStyle = it.nr; g.fillRect(rx, ry, rw, rh);
-        const dark = col(it.nr).getHSL({}).l < 0.5; g.fillStyle = dark ? "#f4efe4" : "#1d2a4a"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillStyle = aux ? "#f4efe4" : "#1d2a4a"; g.textAlign = "center"; g.textBaseline = "middle";
         const t = [...it.tx.replace(/\s.*$/, "")].slice(0, 6).join("");
         fitText(g, t, rx + rw * 0.06, ry + rh * 0.2, rw * 0.88, rh * 0.5, fam(it.fs === "l" ? "l" : "m"), "bold ");
         g.clearRect(rx - pad, ry + rh * 0.24 + rh * 0.76, rw + 2 * pad, pad);
@@ -4185,14 +4323,52 @@ const ShopFronts = (() => {
       }
       else if(kind === "l"){   // 切り文字（地は透明）
         g.fillStyle = it.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "rgba(0,0,0,0.35)"; g.shadowOffsetY = Math.max(1, rh * 0.04);
-        // v142: 切り文字の縁（金属の文字の側面の光り）。壁と同じような暗さの文字でも読めるように、文字と反対の明るさの細い縁
-        { const c = new THREE.Color(it.fg); g._edge = (c.r * 0.3 + c.g * 0.59 + c.b * 0.11) < 0.45 ? "rgba(236,233,226,0.85)" : "rgba(28,28,30,0.75)"; }
+        g._edge = aux;
         fitText(g, it.tx, rx, ry + rh * 0.05, rw, rh * 0.9, fam(it.fs), "bold "); g._edge = null;
       }
       g.restore();
     });
+  }
+  /* v405: 始まった後は、看板の絵を裏の働き手（Worker）で描く。1 区画に 2048×2000 ほどの絵が 1 枚あり、画面の側で一気に描いて送っていたので、
+     車で走ると、新しい区画に近づくたびに 0.3〜1.2 秒止まっていた。描いた絵は 256 行ずつの帯で受け取り、1 コマに 1 帯だけ送って、全部そろってから街に出す。
+     字の形も並びも前と同じ描き方。働き手が使えないブラウザでは今まで通り。?sheetwk=0 で切れる */
+  const SHEET = (() => {
+    const st = { on: null, n: 0, fail: 0 }; let w = null, id = 0; const wait = new Map();
+    const off = (e) => { if(st.on === false) return; st.on = false; st.err = String(e && e.message || e); const L = [...wait.values()]; wait.clear(); for(const f of L) f(null); if(w){ w.terminate(); w = null; } };
+    function start(){
+      if(/[?&]sheetwk=0/.test(location.search) || typeof Worker !== "function" || typeof OffscreenCanvas !== "function" || typeof createImageBitmap !== "function" || !renderer.capabilities.isWebGL2){ off("none"); return; }
+      const src = "const FONT_JA=" + JSON.stringify(FONT_JA) + ",FONT_MIN=" + JSON.stringify(FONT_MIN) + ",FONT_LAT=" + JSON.stringify(FONT_LAT) + ";const fam=" + fam + ";" + fitText + ";" + vertText + ";" + board + ";" + paint + `;
+const OPT={imageOrientation:"flipY",premultiplyAlpha:"none"};
+const can=(async()=>{const c=new OffscreenCanvas(1,2),g=c.getContext("2d");g.fillStyle="#f00";g.fillRect(0,0,1,1);g.fillStyle="#00f";g.fillRect(0,1,1,1);const m=await createImageBitmap(c,0,0,1,2,OPT);const d=new OffscreenCanvas(1,2),h=d.getContext("2d");h.drawImage(m,0,0);return h.getImageData(0,0,1,1).data[2]>200})();
+onmessage=async(e)=>{const q=e.data;try{if(!await can)throw new Error("flip");const c=new OffscreenCanvas(q.AW,q.AH),g=c.getContext("2d",{willReadFrequently:true});if("lang" in g)g.lang="ja";paint(g,q.D,q.R,q.pad);const S=[];for(let y=0;y<q.AH;y+=256){const h=Math.min(256,q.AH-y);S.push([q.AH-y-h,await createImageBitmap(c,0,y,q.AW,h,OPT)])}postMessage({id:q.id,S},S.map(x=>x[1]))}catch(x){postMessage({id:q.id,err:String(x)})}};`;
+      const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" })); w = new Worker(url); st.on = true; w.onerror = (e) => { console.warn("sheet worker", e.message); off(e); };
+      w.onmessage = (e) => { if(e.data.err){ console.warn("sheet worker", e.data.err); off(e.data.err); return; } const f = wait.get(e.data.id); if(!f){ for(const x of e.data.S) x[1].close(); return; } wait.delete(e.data.id); st.n++; f(e.data.S); };
+    }
+    return { st, get on(){ if(st.on === null) try { start(); } catch(e){ off(e); } return st.on; },
+      ask(P, cb){ const k = ++id; wait.set(k, cb); setTimeout(() => { if(wait.delete(k)){ st.fail++; cb(null); if(st.fail > 2) off("slow"); } }, 15000); w.postMessage({ id: k, AW: P.AW, AH: P.AH, D: P.D, R: P.R, pad: P.pad }); } };
+  })();
+  /* 作りかけの 1 区画。帯を 1 コマに 1 本ずつ送る → 小さい絵（ミップマップ）を作る → 形を作って街に出す */
+  let job = null;
+  function jobEnd(j){ if(j.S) for(const x of j.S) x[1].close(); if(j.tex) j.tex.dispose(); if(job === j) job = null; }
+  function jobStep(){ const j = job;
+    if(j.S === undefined) return;
+    if(cells !== j.of){ jobEnd(j); return; }
+    if(!j.S){ jobEnd(j); place(j.key, build(j.key)); return; }   // 働き手が使えなかった
+    const gl = renderer.getContext();
+    if(!j.tex){ const t = j.tex = new THREE.DataTexture(null, j.P.AW, j.P.AH, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; renderer.initTexture(t); return; }
+    const p = renderer.properties.get(j.tex).__webglTexture; if(!p){ for(const x of j.S) x[1].close(); j.S = null; return; }
+    if(j.S.length){ const [y, m] = j.S.shift(); renderer.state.bindTexture(gl.TEXTURE_2D, p); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, m); renderer.state.unbindTexture(); m.close(); return; }
+    if(!j.mip){ j.mip = true; renderer.state.bindTexture(gl.TEXTURE_2D, p); gl.generateMipmap(gl.TEXTURE_2D); renderer.state.unbindTexture(); return; }
+    job = null; place(j.key, shape(j.P, j.tex)); }
+  function place(k, g2){ if(!g2) return; if(built.has(k)){ dispose(g2); return; } grp.add(g2); built.set(k, g2); }
+  function build(key){ const P = plan(key); if(!P) return null; const { AW, AH } = P;
+    const cv = document.createElement("canvas"); cv.width = AW; cv.height = AH; const g = cv.getContext("2d");
+    g.clearRect(0, 0, AW, AH); paint(g, P.D, P.R, P.pad);
     const tex = new THREE.CanvasTexture(cv); tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     tex.onUpdate = () => { tex.onUpdate = null; cv.width = 1; cv.height = 1; };   // GPU へ送ったら canvas のメモリを放す（文脈が失われたらページを読み直すので再送は不要）
+    return shape(P, tex);
+  }
+  function shape(P, tex){ const { key, req, R, AW, AH } = P;
     const uvr = i => { const [rx, ry, rw, rh] = R[i]; return [rx / AW, 1 - (ry + rh) / AH, (rx + rw) / AW, 1 - ry / AH]; };
     // 2) 形
     const GL = Geo(), GP = Geo(), GA = Geo(), GB = Geo(), LG = [], GS = {};
@@ -4273,7 +4449,7 @@ const ShopFronts = (() => {
     if(lantMat) lantMat.emissive.setHex(e);
   }
   function tick(){
-    if(!cells || busy) return;
+    if(!cells || busy) return; if(job){ const j = job; try { jobStep(); } catch(e){ console.warn("shopfronts", j.key, e); if(cells) cells.delete(j.key); jobEnd(j); } return; }
     if(litT !== Env.st.time){ litT = Env.st.time; relight(); }
     const now = performance.now(); if(now - lastT < 350) return; lastT = now;
     const c = camera.position;
@@ -4283,6 +4459,7 @@ const ShopFronts = (() => {
     if(high) return;
     let best = null, bd = 1e9;
     for(const k of cells.keys()){ if(built.has(k)) continue; const d = dist(k); if(d < NEAR && d < bd){ bd = d; best = k; } }
+    if(best && window.__playReady && SHEET.on){ const P = plan(best); if(P){ const j = job = { key: best, P, S: undefined, tex: null, mip: false, of: cells }; try { SHEET.ask(P, S => { j.S = S; }); } catch(e){ console.warn("sheet worker", e); j.S = null; } } return; }
     if(best){ busy = true; try { const g2 = build(best); if(g2){ grp.add(g2); built.set(best, g2); } } catch(e){ console.warn("shopfronts", best, e); cells.delete(best); } busy = false; }
   }
   async function reload(q){   // テスト用: 作り直す
@@ -4293,7 +4470,7 @@ const ShopFronts = (() => {
     for(const it of J.items){ const k = Math.floor(it.x / CELL) + "_" + Math.floor(it.z / CELL); if(!cells.has(k)) cells.set(k, []); cells.get(k).push(it); }
     lastT = 0; return J.items.length;
   }
-  return { init, tick, reload, get built(){ return built; }, get cells(){ return cells; } };
+  return { init, tick, reload, get built(){ return built; }, get cells(){ return cells; }, get job(){ return job; }, sheet: SHEET.st };
 })();
 window.__ShopFronts = ShopFronts; window.__MarkAdd = MarkAdd;
 /* 中納言の正面。撮影資料から確認した瓦庇・木枠・腰板を、実測モデルの壁面に合わせる。 */
@@ -5275,7 +5452,7 @@ if(uSnowP[0] > 0.001 && opacity > 0.75){
     if(!pre){ try { uiNotice("雪が積もった景色を準備しています。少し待つと積もります"); } catch(e){} pre = []; pre.max = Q.max; Q.max = Math.max(Q.max, Math.min(4, (navigator.hardwareConcurrency || 4) >> 2));
       for(const p of renderer.info.programs){ if(!p.program || p.name === "ShaderMaterial" || p.name === "RawShaderMaterial") continue;
         const sh = gl.getAttachedShaders(p.program); if(!sh || sh.length < 2) continue;
-        const f = sh.find(x => gl.getShaderParameter(x, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER), v = sh.find(x => x !== f); if(!f || !v) continue;
+        const v = sh.find(x => /gl_Position\s*=/.test(gl.getShaderSource(x) || "")), f = sh.find(x => x !== v); if(!f || !v) continue;   // v405: 種類を GPU に尋ねると、仕事の列が終わるまで待つ（最長 0.5 秒止まった）。頂点の側だけが gl_Position に書くので、中身で見分ける
         const F = gl.getShaderSource(f); if(!/#define USE_FOG\n/.test(F) || /#define NO_SNOW/.test(F) || /#define OKA_SNOW\n/.test(F) || F.indexOf("uSnowP[0] > 0.001") < 0) continue;
         const x = Q.pre(gl.getShaderSource(v), F.replace(/(uniform float okaAT;\n#define ALPHATEST okaAT\n)?#define GAMMA_FACTOR /, "#define OKA_SNOW\n$&"), p.okaI || "", true); if(x) pre.push(x); }
       pre.t = performance.now(); }
@@ -5790,7 +5967,7 @@ async function _memlog(name){ Crumb.set(name); PlayOv.end(name); ShaderWarm.kick
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
-  file:"data/ground_clamp_v1.json", fileSHA:"8409841dd5d21f1b05ef6f0286872ec723f0a9dbf0dfacb54c41acbe9c9df6e7",
+  file:"data/ground_clamp_v1.json", fileSHA:"4738ca75b455dc14db7ef81bda168138a710d3bfce3937d4878dd94c55da0771",
   /* 地面の計算に関わらない住所の印。v356: メニューが付ける印（start・cab・br など）が抜けていて、徒歩とバスでは一度も使われていなかった */
   KEYS:["m","life","lite","lang","dbg","v","mute","start","sn","wc","fresh","cab","br","wv","west","wa","wb","wl","gfx","gfxscale"],
   allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!GroundPrep.KEYS.includes(k))return false;return true;}catch(e){return false;}},
@@ -6034,7 +6211,7 @@ async function firstView(){ const Q=renderer.okaLinks, qm=Q&&Q.max; if(Q) Q.max=
   const t2=performance.now(), n0=renderer.info.programs.length; if(!DRAW.async || document.hidden){ if(Q) Q.max=qm; return; } let ok=0; for(let i=0;i<2;i++) await new Promise(r=>requestAnimationFrame(r)); Pause.hold("gate",true);
   // 止めている間は鏡を描かないので、鏡で足りなかった数（miss3）は減らない。頼んだ物が全部できるか、街がそろって 4 秒たったら始める
   let tk=0; const mir=()=>{ if(!DRAW.miss3) return true; if(!Q||(!Q.q.length&&!Q.run.length)) return true; const n=performance.now(); if(!tk) tk=n; return n-tk>4000; };
-  try{ while(ok<3 && performance.now()-t1<(Q?Q.q.length||Q.run.length?90000:30000:12000)){ await new Promise(r=>requestAnimationFrame(r)); if(DRAW.miss===0 && DRAW.miss2===0) ok = mir() ? ok+1 : 0; else ok=tk=0; } } finally { Pause.hold("gate",false); if(Q) Q.max=qm; } window.__FV=[Math.round(t2-t1),Math.round(performance.now()-t2),renderer.info.programs.length-n0]; console.log("first view",Math.round(performance.now()-t1),"ms"); }
+  try{ while(ok<3 && performance.now()-t1<(Q?Q.q.length||Q.run.length?90000:30000:12000)){ await new Promise(r=>requestAnimationFrame(r)); if(DRAW.miss===0 && DRAW.miss2===0 && !DRAW.missP && !EnvBake.left) ok = mir() ? ok+1 : 0; else ok=tk=0; } } finally { Pause.hold("gate",false); if(Q) Q.max=qm; } window.__FV=[Math.round(t2-t1),Math.round(performance.now()-t2),renderer.info.programs.length-n0]; console.log("first view",Math.round(performance.now()-t1),"ms"); }
 function playLaunch(){
   if(playLaunched) return; playLaunched = true; PlayOv.end("gate"); railBusy = true;   // v356: 始める前の仕上げの間は、街を動かす・描く仕事（loop）を止める。待ち時間の半分以上をこれが使っていた
   const sel = document.querySelector('.mode-opt[data-mode="' + PMODE + '"]'); if(sel && !sel.classList.contains("on")) sel.click();
@@ -8635,13 +8812,14 @@ function facadeTopV(c, buf, q, geo){
     let cap = done.get(c.uvi); if(cap === undefined){ cap = facadeTopV1(c, buf, q); done.set(c.uvi, cap); }
     if(cap){ geo.setAttribute("aCap", new THREE.BufferAttribute(cap, 3)); FacTop.caps.set(c, cap); } }   // 頂点ごとに 3 つ: 窓を描く階の数・上端の 2 本の直線の高さ（0.1 階単位。255 = 無し）
   catch(e){ if(!FacTop.err){ FacTop.err = 1; console.warn("facadeTopV", e); } }
-  finally { FacTop.t += performance.now() - _t0; }
+  finally { for(const a of PairTab.used) Scratch.give(a); PairTab.used.length = 0; FacTop.t += performance.now() - _t0; }
 }
 // v296: 2 つの整数の組をキーにする開番地法の表（Map に大きな数のキーを入れるより速い）
 function pairH(a, b){ let h = Math.imul(a ^ (a >>> 15), 0x2C1B3C6D) ^ Math.imul(b ^ (b >>> 13), 0x297A2D39); h = Math.imul(h ^ (h >>> 16), 0x45D9F3B); return h ^ (h >>> 16); }
-function PairTab(n){ let sz = 1; while(sz < n * 2) sz <<= 1; const A = new Int32Array(sz), B = new Int32Array(sz), V = new Int32Array(sz).fill(-1), M = sz - 1;
+function PairTab(n){ let sz = 1; while(sz < n * 2) sz <<= 1; if(sz < 1024) sz = 1024; const A = Scratch.take(Int32Array, sz), B = Scratch.take(Int32Array, sz), V = Scratch.take(Int32Array, sz).fill(-1), M = sz - 1; PairTab.used.push(A, B, V);
   return { get(a, b){ let h = pairH(a, b) & M; while(V[h] >= 0){ if(A[h] === a && B[h] === b) return V[h]; h = (h + 1) & M; } return -1; },
     put(a, b, v){ let h = pairH(a, b) & M; while(V[h] >= 0){ if(A[h] === a && B[h] === b) return V[h]; h = (h + 1) & M; } A[h] = a; B[h] = b; V[h] = v; return -1; } }; }
+PairTab.used = [];   // 使い終わったら facadeTopV が置き場へ返す
 function facadeTopV1(c, buf, q){
   const kind = c.mat.slice(7); if(kind === "warehouse" || kind === "temple" || kind === "station") return null;
   const WTOP = FTV_WTOP(kind), FHMAX = (kind === "house" || kind === "house_old" || kind === "apt") ? 3.7 : 4.6;   // 上の階の窓（枠を含む）の上端が階の中のどこか（外壁の絵と同じ）
@@ -9289,7 +9467,8 @@ const WallDetail = (() => {
   function gy(x, z){ try { const h = Car.hAt(x, z); return isFinite(h) ? h : null; } catch(e){ return null; } }
   // 区画の中の壁から形を作る
   let yseg = [];   // 作った塀・生垣・門柱の場所（街の物 TownKit と重ならないように渡す）
-  function buildCell(ck){ yseg = [];
+  function buildCell(ck){ const it = buildCellSteps(ck); let r; do r = it.next(); while(!r.done); return r.value; }
+  function* buildCellSteps(ck){ yseg = [];
     const ws = cells.get(ck); if(!ws || !ws.length) return null;
     let pos = [], col = [], uvs = []; const gardens = [], mirrors = new Set(), gutters = new Set(), HG = { p: [], c: [], u: [] };
     // v297: 葉の模様の材質（生け垣・鉢植え）へ描く時は into(HG, ...)
@@ -9343,7 +9522,7 @@ const WallDetail = (() => {
       if(up > 0.2){ const ps = s + (hR < 0.5 ? 0.46 : -0.46); box(ps - 0.05, ps + 0.05, y + 0.25, y + 0.25 + up, 0, 0.08, [0.90, 0.89, 0.85], false);
         box(ps - 0.085, ps + 0.085, y + 0.25 + up - 0.12, y + 0.25 + up + 0.02, 0, 0.11, [0.88, 0.87, 0.83], false); }   // v308: 管の上端に壁へ入る所の覆い（宙で途切れて見えた）
     };
-    for(const w of ws){
+    for(const w of ws){ yield;
       const L = w.len; if(L < 1.2) continue; if(ModelKit.cuts && ModelKit.inGone((w.ax + w.bx) / 2, (w.az + w.bz) / 2)) continue;
       // v185: 線路・ホームに掛かって消した建物（RailCut）の壁には付けない（新幹線ホームの横に柱型・庇だけが浮いて残っていた）
       try { let hit = false; for(let t = 0; t <= 1.0001 && !hit; t += Math.min(1, 2 / L)){ const px = w.ax + (w.bx - w.ax) * t, pz = w.az + (w.bz - w.az) * t;
@@ -9743,14 +9922,18 @@ const WallDetail = (() => {
   }
   function dispose(m){ if(!m) return; m.traverse(o => { if(o.geometry && !o.userData.shared) o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); }); }
   function tick(){
-    if(!chunks.size || !Car.G) return; const now = performance.now(); if(now - lastT < 350) return; lastT = now;
+    if(!chunks.size || !Car.G) return; const now = performance.now();
+    /* v405: 始まった後は、区画 1 つ（20〜40 ミリ秒）を 1 コマで作り切らず、5 ミリ秒ずつ進める */
+    if(job && !resetReq){ let r; try { do r = job.it.next(); while(!r.done && performance.now() - now < 5); } catch(x){ console.warn("walldetail", x); r = { done: true, value: null }; }
+      if(!r.done) return; const k = job.k; job = null; built.set(k, r.value); if(r.value) grp.add(r.value); if(typeof TownKit !== "undefined") TownKit.yards(k, yseg); lastT = 0; return; }
+    if(now - lastT < 350) return; lastT = now;
     if(!grp){ grp = new THREE.Group(); grp.name = "walldetail"; world.add(grp); }
     const cam = camera.position;
     if(S.mode === "heli" && Heli.H && Heli.H.active && Heli.H.agl > 120) return;
     // 消えたチャンク（読み直し・捨てた区画）の壁は忘れる
     let gone = false;
     for(const [c, e] of chunks){ if(e.mesh && !e.mesh.parent){ chunks.delete(c); if(e.walls) gone = true; } }
-    if(gone || resetReq){ resetReq = false; cells.clear(); segGrid.clear(); for(const [k, m] of built){ if(m){ grp.remove(m); dispose(m); } } built.clear(); for(const e of chunks.values()) e.walls = null; rGrid.clear(); roofDone = new WeakSet(); for(let i = roofs.length - 1; i >= 0; i--) if(!roofs[i].mesh.parent) roofs.splice(i, 1); }
+    if(gone || resetReq){ resetReq = false; job = null; cells.clear(); segGrid.clear(); for(const [k, m] of built){ if(m){ grp.remove(m); dispose(m); } } built.clear(); for(const e of chunks.values()) e.walls = null; rGrid.clear(); roofDone = new WeakSet(); for(let i = roofs.length - 1; i >= 0; i--) if(!roofs[i].mesh.parent) roofs.splice(i, 1); }
     // 近くのチャンクの壁を取り出す
     let t0 = performance.now();
     for(const e of chunks.values()){
@@ -9759,7 +9942,7 @@ const WallDetail = (() => {
       if(!e.bs){ const c = e.c; e.bs = [c.origin[0] + bs.center.x * c.scale, c.origin[2] + bs.center.z * c.scale, bs.radius * c.scale]; }
       if(Math.hypot(e.bs[0] - cam.x, e.bs[1] - cam.z) - e.bs[2] > NEAR + 40) continue;
       indexRoofs(e.bs[0], e.bs[1], e.bs[2] + 20); extract(e); for(const [k, m] of built) if(m === null) built.delete(k);   // 壁が増えたので空だった区画は作り直す
-      if(performance.now() - t0 > 30) return;
+      if(performance.now() - t0 > (window.__playReady ? 8 : 30)){ if(window.__playReady) lastT = now - 250; return; }
     }
     if(OFF) return;   // ?wd=0: 壁は取り出す（撮影の位置決め用）が、形は作らない
     // 区画を作る・捨てる
@@ -9769,6 +9952,7 @@ const WallDetail = (() => {
     for(let i = ci - R; i <= ci + R; i++) for(let j = cj - R; j <= cj + R; j++){ const k = i + "_" + j; if(built.has(k) || !cells.has(k)) continue;
       const d = Math.hypot(Math.max(i * CELL - cam.x, 0, cam.x - (i + 1) * CELL), Math.max(j * CELL - cam.z, 0, cam.z - (j + 1) * CELL)); if(d < NEAR && (!YARD || (rmReady(i * CELL - 10, j * CELL - 10) && rmReady((i + 1) * CELL + 10, j * CELL - 10) && rmReady(i * CELL - 10, (j + 1) * CELL + 10) && rmReady((i + 1) * CELL + 10, (j + 1) * CELL + 10)))) todo.push([d, k]); }
     todo.sort((a, b) => a[0] - b[0]);
+    if(window.__playReady){ if(todo.length) job = { k: todo[0][1], it: buildCellSteps(todo[0][1]) }; return; }
     t0 = performance.now();
     for(const [, k] of todo){ const m = buildCell(k); built.set(k, m); if(m) grp.add(m); if(typeof TownKit !== "undefined") TownKit.yards(k, yseg); if(performance.now() - t0 > 25) break; }
   }
@@ -9776,7 +9960,7 @@ const WallDetail = (() => {
   // 撮影・確認用: 壁 w の中央から外へ d m の間に、ほかの壁が無いか
   const rmReady = (x, z) => RoadMap.ready(x, z);
   function clear(w, d, f){ const t = f === undefined ? 0.5 : f; return !blocked(w, w.ax + (w.bx - w.ax) * t, w.az + (w.bz - w.az) * t, d, w.y0 + 1.5); }
-  let resetReq = false;   // v185: 建物の形が後から変わった時（RailCut が線路の上の建物を消した）に壁を取り出し直す
+  let resetReq = false, job = null;   // v185: 建物の形が後から変わった時（RailCut が線路の上の建物を消した）に壁を取り出し直す
   return { reg, regRoof, tick, stats, built, cells, clear, extractAll(){ for(const e of chunks.values()) if(!e.walls){ const c = e.c, bs = e.mesh.geometry.boundingSphere; indexRoofs(c.origin[0] + bs.center.x * c.scale, c.origin[2] + bs.center.z * c.scale, bs.radius * c.scale + 20); extract(e); } }, clearAll(){ chunks.clear(); cells.clear(); segGrid.clear(); rGrid.clear(); eGrid.clear(); roofs.length = 0; roofDone = new WeakSet(); }, buildCell, /* この 3 つは tools/tests/road_edges.cjs 用 */ reset(){ resetReq = true; }, roofH, get rGen(){ return rGen; } };
 })();
 /* v61: ストリートビューでは、柳川より東（城下・内山下・県庁通り・東山）の電車の架線柱は茶色（桃太郎大通りは灰色のまま） */
@@ -10088,17 +10272,18 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
   SURF: { asphalt: 0, paint: 0.03, paving: 0.15, island: 0.15, grass: 0.15 },
   apply(c, q){ const G = this.applyG(c, q); for(;;){ const r = G.next(); if(r.done) return r.value; } },
   /* v356: 三角形どうしが同じ頂点を平均 5 回ほど使い回しているので、1 区画の中で同じ点の高さは 1 回だけ求める（y は同じ点に同じ答えを返す） */
-  memo(n, up){ let m = 1024; while(m < n * 1.5) m <<= 1; const K = new Float64Array(m * 4).fill(NaN), M = m - 1, me = this;
+  memo(n, up, own){ let m = 1024; while(m < n * 1.5) m <<= 1; const K = Scratch.take(Float64Array, m * 4).fill(NaN), M = m - 1, me = this; own.push(K);   // own: 使い終わったら返す人の手元
     return (x, y, z) => { let h = (Math.imul(Math.round(x * 64), 73856093) ^ Math.imul(Math.round(z * 64), 19349663) ^ Math.imul(Math.round(y * 64), 83492791)); h = (h ^ (h >>> 15)) & M;
       for(;; h = (h + 1) & M){ const k = h * 4; if(K[k] === x && K[k + 1] === y && K[k + 2] === z) return K[k + 3]; if(K[k] !== K[k]){ const v = me.y(x, y, z, up); K[k] = x; K[k + 1] = y; K[k + 2] = z; K[k + 3] = v; return v; } } }; },
-  *applyG(c, q){
+  *applyG(c, q){ const own = []; try { return yield* this.applyG1(c, q, own); } finally { for(const a of own) Scratch.give(a); } },
+  *applyG1(c, q, own){
     if(!this.H || (c.layer !== "road" && c.layer !== "mark" && c.layer !== "skirt")) return q;   // skirt: 路肩の幕
     const o = c.origin, sc = c.scale, n = c.count; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for(let i = 0; i < n * 3; i += 3){ const x = o[0] + q[i] * sc, z = o[2] + q[i + 2] * sc; if(x < x0) x0 = x; if(x > x1) x1 = x; if(z < z0) z0 = z; if(z > z1) z1 = z; }
     if(!this.hit(x0, x1, z0, z1)) return q;
     if(c.layer === "skirt"){   // 路肩の幕: 路面と同じように面へ置く（上の縁が路面と一緒に動く）。置いた後に平たくなった三角形（路面に重なる幕）は潰す
       // v115: 上の縁だけ元の高さに残ると、路面の上・下に幕の板が浮いて見えた
-      let out = null; const hy = this.memo(n, 0);
+      let out = null; const hy = this.memo(n, 0, own);
       for(let t = 0; t + 8 < n * 3; t += 9){ if(t % 2304 === 2295) yield; const Y = [0, 0, 0]; let mv = false;
         for(let v = 0; v < 3; v++){ const k = t + v * 3, x = o[0] + q[k] * sc, y = o[1] + q[k + 1] * sc, z = o[2] + q[k + 2] * sc; Y[v] = hy(x, y, z); if(Math.abs(Y[v] - y) > 0.005) mv = true; }
         if(!mv) continue; if(!out) out = q instanceof Int16Array ? Int16Array.from(q) : Float32Array.from(q);
@@ -10106,7 +10291,7 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
         for(let v = 0; v < 3; v++){ const nv = (Y[v] - o[1]) / sc; if(out instanceof Int16Array && (nv > 32767 || nv < -32768)) out = Float32Array.from(out); out[t + v * 3 + 1] = out instanceof Int16Array ? Math.round(nv) : nv; } }
       return out || q; }
     if(c.layer === "mark") return this.applyMark(c, q, n);
-    const up = this.SURF[c.mat] !== undefined ? this.SURF[c.mat] : 0; let out = null, m = 0; const Y = [0, 0, 0], Y0 = [0, 0, 0], hy = this.memo(n, up);
+    const up = this.SURF[c.mat] !== undefined ? this.SURF[c.mat] : 0; let out = null, m = 0; const Y = [0, 0, 0], Y0 = [0, 0, 0], hy = this.memo(n, up, own);
     for(let t = 0; t + 8 < n * 3; t += 9){ if(t % 2304 === 2295) yield;
       for(let v = 0; v < 3; v++){ const i = t + v * 3, x = o[0] + q[i] * sc, y = o[1] + q[i + 1] * sc, z = o[2] + q[i + 2] * sc; Y0[v] = y; Y[v] = hy(x, y, z); }
       // v118: 平らな三角形（高さの差 15cm 未満）が、置くと 0.4m 以上傾くなら動かさない（地上の段の面が無い陸橋の脇で、地上の道の頂点が
@@ -10181,7 +10366,7 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
   noflat: /[?&]noshflat=1/.test(location.search),
   shards: 0,
   // 世界座標の頂点列（穴埋めの帯・三角形）。面の 2cm 下
-  applyWorld(T){ if(!T || !this.H) return T; const hy = this.memo(T.length / 3, -0.02); for(let i = 0; i + 2 < T.length; i += 3) T[i + 1] = hy(T[i], T[i + 1], T[i + 2]); return T; } };
+  applyWorld(T){ if(!T || !this.H) return T; const own = [], hy = this.memo(T.length / 3, -0.02, own); for(let i = 0; i + 2 < T.length; i += 3) T[i + 1] = hy(T[i], T[i + 1], T[i + 2]); for(const a of own) Scratch.give(a); return T; } };
 /* v112: 橋を作り直す（data/bridges.json。tools/pipeline/bridge_kit.py）。
    利用者の報告「橋の表現が何度言っても改善されていない。凸凹で違和感しかない」。橋の上の路面は PLATEAU の面・持ち上げ・合わせ込み・穴埋めの帯・床版の
    重ね合わせで、数十 cm の段・ねじれ（片側が 2m 下がる）・欠けがあり、桁は輪郭を下へ伸ばしただけの板、欄干の無い橋もあった。
@@ -11914,7 +12099,7 @@ const RailEnv = (() => {
   // 一つずつ置いた物（InstancedMesh で、置き直さない物）: 当たる 1 体を大きさ 0 に
   const _mi = new THREE.Matrix4(), Z0 = new THREE.Matrix4().makeScale(0, 0, 0);
   function cutInst(m){
-    if(!X || OFF) return 0; const g = m.geometry; if(!g || !g.attributes.position || !(g.attributes.position.array)) return 0;
+    if(!X || OFF) return 0; const g = m.geometry, p0 = g && g.attributes.position; if(!p0 || !(p0.okaTrim || p0.array)) return 0;   // v405: 手放した形（okaTrim）は、有るかを見るだけで GPU から読み戻していた（最長 0.8 秒止まった）。使うのは箱だけ
     if(!g.boundingBox) g.computeBoundingBox(); m.updateWorldMatrix(true, false); let n = 0;
     const P = g.attributes.position, I = g.index, nt = Math.floor((I ? I.count : P.count) / 3);
     for(let i = 0; i < m.count; i++){ m.getMatrixAt(i, _mi); _m.multiplyMatrices(m.matrixWorld, _mi); _b.copy(g.boundingBox).applyMatrix4(_m);
@@ -12818,7 +13003,7 @@ window.__PoleLamps = PoleLamps;
 function pwireCheck(W){
   const gen = FgProps.wireGen * 1e6 + WallDetail.rGen;
   if(!FgProps.ok || W.span !== 36 || W.gen === gen) return; W.gen = gen;
-  const at = W.obj.geometry.attributes.position, A = at.array; if(!W.orig) W.orig = A.slice();
+  const at = W.obj.geometry.attributes.position; at.okaKeep = true; const A = at.array; if(!W.orig) W.orig = A.slice();
   const O = W.orig; let ch = false;
   for(let b = 0; b < O.length; b += 36){
     const ends = [[O[b], O[b + 2]], [O[b + 33], O[b + 35]]];
@@ -14399,8 +14584,11 @@ const Traffic = (()=>{
       if(rt) for(const k of ["higashi","seiki","higashi_r","seiki_r"]){ const T=rt[k] && rt[k].track; if(!T) continue;
         for(let i=0;i+1<T.length;i++){ const a=T[i], b=T[i+1], tl=Math.hypot(b[0]-a[0],b[2]-a[2])||1, n=Math.max(1,Math.ceil(tl)), ux=(b[0]-a[0])/tl, uz=(b[2]-a[2])/tl;
           for(let j=0;j<n;j++){ const f=j/n, x=a[0]+(b[0]-a[0])*f, z=a[2]+(b[2]-a[2])*f, kk=tk(x,z); let A=TG.get(kk); if(!A){ A=[]; TG.set(kk,A); } A.push(x, a[1]+(b[1]-a[1])*f, z, ux, uz); } } }
+      // v405: 線路のそばを通らない線は、0.5m おきに見ない（32m 升で、線路の点から 3m 以内に掛かる升だけに印を付け、線の囲みがどれにも掛からなければ飛ばす。結果は同じ）
+      const NB=new Set(), nk=(i,j)=>(i+4096)*8192+(j+4096); for(const A of TG.values()) for(let m=0;m<A.length;m+=5) for(const dx of [-3,3]) for(const dz of [-3,3]) NB.add(nk(Math.floor((A[m]+dx)/32),Math.floor((A[m+2]+dz)/32)));
+      const nearTrk=(P)=>{ const a=P.P, n=P.n; let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity; for(let i=0;i<n;i++){ const x=a[i*3], z=a[i*3+2]; if(x<x0) x0=x; if(x>x1) x1=x; if(z<z0) z0=z; if(z>z1) z1=z; } if(!(x1-x0<4000&&z1-z0<4000)) return true; for(let i=Math.floor(x0/32);i<=Math.floor(x1/32);i++) for(let j=Math.floor(z0/32);j<=Math.floor(z1/32);j++) if(NB.has(nk(i,j))) return true; return false; };
       let nTrk=0; const v=new THREE.Vector3(), v2=new THREE.Vector3();
-      if(TG.size) for(const g of segs){ if(g.lane) continue;
+      if(TG.size) for(const g of segs){ if(g.lane || !nearTrk(g.P)) continue;
         // v367: 線路を横切る（15°以上の向き）か、向かいの線路に入る所だけを数える。同じ向きに線路の横を走る所は、横切りではない
         for(let s=0; s<=g.P.len; s+=0.5){ pathPt(g.P,s,v); const ix=Math.floor(v.x/C), iz=Math.floor(v.z/C); let hit=false, tx=0, tz=0;
           for(let dx=-1;dx<=1 && !hit;dx++) for(let dz=-1;dz<=1 && !hit;dz++){ const A=TG.get((ix+dx)*73856093 ^ (iz+dz)*19349663); if(!A) continue;
@@ -14799,6 +14987,7 @@ const Traffic = (()=>{
     if(tail-used<need){ if(((c.jw||0)>45 || (c.stopT||0)>125 && (c.jw||0)>8) && c.v<0.5){ ex.stv=simNow; ex.stF=g0.from; } return false; }
     return !(ex.stv!==undefined && simNow-ex.stv>=0 && simNow-ex.stv<130 && ex.stF!==g0.from && (c.jw||0)<60 && tail-used<need+8); }
   /* 進む線の先にいる車（車体の四角どうしで見る）。並んで走るとなりの車線の車は数えない */
+  let _ignC=null; const notK5=o=>!o.ped || !o.k5, ignOr=o=>o===_ignC.ign || !!o.type && !o.walkService;   // v405: 1 歩先を見るたびに作り直していた関数
   const _ca={o:null,d:1e9}; let _cl=[]; const _cx=new Float64Array(1024), _cz=new Float64Array(1024), _cr=new Float64Array(1024), _cb=new Float64Array(1024); const _fx=new Float64Array(1024), _fz=new Float64Array(1024), _fo=[]; let _fn=0;
   function flatCars(){ _fn=0; for(const c of cars){ if(!c.type || c.x===undefined || _fn>=_fx.length) continue; _fx[_fn]=c.x; _fz[_fn]=c.z; _fo[_fn++]=c; } }
   // 車でない障害物（人・電車・利用者など）の 32m 升。まわりに無い車は、細かい当たりの計算を省く
@@ -14825,7 +15014,7 @@ const Traffic = (()=>{
       else if(lat && d<24){ _q.x+=c.dz*lat; _q.z-=c.dx*lat; }
       for(let n=0;n<N;n++){ const ux=_q.x-_cx[n], uz=_q.z-_cz[n]; if(Math.abs(ux)+Math.abs(uz)>14) continue; const o=_cl[n]; if(Math.abs(_q.y-o.y)>2.4) continue; const oh=o.type.l/2+0.15, dot=tx*o.dx+tz*o.dz, ow=o.type.w/2+(o.chg&&!o.chg.p&&!c.chg&&o.plan[0]===c.plan[0]?1.9:dot>0.97?(o.plan[0]!==c.plan[0]&&dv(o,c)?0.06:c.call&&lat>0.3?0.28:o.chg||o.call&&o.lat>0.3?0.05:-0.2):dot<-0.94?-0.04:0.12);   // すれ違う車とは、車体が触れない所まで寄れる。前で自分の車線へ移って来る途中の車は、横にいても前の車として見る
        
-        for(const k of [0,1,-1]){ const px=ux+tz*hw*k, pz=uz-tx*hw*k, al=px*o.dx+pz*o.dz, la=px*o.dz-pz*o.dx; if(Math.abs(al)<oh && Math.abs(la)<ow){ _ca.o=o; _ca.d=Math.max(0,d-0.35); return; } } } } }
+        for(let kk=0;kk<3;kk++){ const k=kk===2?-1:kk, px=ux+tz*hw*k, pz=uz-tx*hw*k, al=px*o.dx+pz*o.dz, la=px*o.dz-pz*o.dx; if(Math.abs(al)<oh && Math.abs(la)<ow){ _ca.o=o; _ca.d=Math.max(0,d-0.35); return; } } } } }
   /* 車体どうしがぐるりと塞ぎ合って動けない時（節点の無い所で交わる細い道など）: 横向きに塞がれている車のうち番号のいちばん小さい 1 台だけが、先に抜ける */
   // 後ろへ D m 下がれるか（今の車線・線の中で、後ろに車も人もいない）
   function canBack(c,D,sv){ const hl=c.type.l/2; if(c.keep || c.chg || c.s-hl-0.3<D || !sv && othersNear(c,hl+D+3)) return false;
@@ -14950,13 +15139,13 @@ const Traffic = (()=>{
       // 進路上の障害物（車・電車・プレイヤー）
       const look=Math.min(125, 8 + c.v*c.v/2/3.2 + c.v*1.4);   // v41.11: 速くなったぶん遠くまで見る（止まるのに要る距離）
 
-      const self=c, prevB=c.blockedBy, nearO=othersNear(c,look+hl+4);
+      const self=c, prevB=c.blockedBy; _ignC=c; const nearO=othersNear(c,look+hl+4);
       c.blockedBy=null;
       // v86: 道を歩く人の横は、止まるか少し横へずれて（最大 1.3m）ゆっくり抜ける。前方 30m の一番近い人を見て、ずれる量（dlatT）を決める
       { let want=0, near=Infinity; const hw=c.type.w/2;
         for(let d=nearO?0.5:99; d<=Math.min(look,30); d+=1.0){
           aheadPt(c,hl+d,_q);
-          const e=Obs.hit(_q.x,_q.z,hw+1.5,self,o=>!o.ped || !o.k5,_q.y); if(!e) continue;   // 横断歩道の人はよけずに止まる（細い道を歩く人だけ）
+          const e=Obs.hit(_q.x,_q.z,hw+1.5,self,notK5,_q.y); if(!e) continue;   // 横断歩道の人はよけずに止まる（細い道を歩く人だけ）
           aheadPt(c,hl+d+1.0,_q2); let tx=_q2.x-_q.x, tz=_q2.z-_q.z; const tl=Math.hypot(tx,tz)||1; tx/=tl; tz/=tl;
           const lp=(e.x-_q.x)*tz-(e.z-_q.z)*tx, need=hw+e.r+0.6;   // lp: 人の横位置（+ は c.lat と同じ左）
           near=d;
@@ -14990,7 +15179,7 @@ const Traffic = (()=>{
         aheadPt(c,hl+d,_q);
         if(latN && d<24){ _q.x+=c.dz*latN; _q.z-=c.dx*latN; }
         // v367: となりの車線の車を「前にある」と取り違えないよう、車どうしは車体の幅で、人・電車・利用者は余裕を持って見る
-        const e=Obs.hit(_q.x,_q.z,c.type.w/2+0.16,self,o=>o===c.ign || !!o.type && !o.walkService,_q.y);   // 時刻表のバス（walkService）は街の車の表に無いので、ここで見る
+        const e=Obs.hit(_q.x,_q.z,c.type.w/2+0.16,self,ignOr,_q.y);   // 時刻表のバス（walkService）は街の車の表に無いので、ここで見る
         if(e){ const sv=e.o.walkService && e.o.kind==="bus", g=d-0.38-(sv?1.2:0);   // 曲がるバスの車体の振りに当たらないよう、バスの手前は 1.2m 多く空ける
           if(g<gap){ gap=g; gsrc=e.o.ped?3:sv?6:e.o.type?4:e.o.leg?5:6; if(sv) vS=Math.max(0,(e.o.v||0)*(e.o.dir?e.o.dir.x*c.dx+e.o.dir.z*c.dz:0)); }
           c.blockedBy=sv?SVC:e.o; break;
@@ -23360,17 +23549,17 @@ const HumanKit = (() => {
       const key = ci * 2 + lod; let s = sets.get(key); if(s) return s;
       const ch = chars[ci], g = ch.geo[Math.min(lod, ch.geo.length - 1)].clone();
       const c = lod ? cap : Math.min(cap, opts.capNear || 48);
-      const iA = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
-      const iB = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
-      const iT = new THREE.InstancedBufferAttribute(new Float32Array(c * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      // v405: 1 人ごとの値（動き・色）は 1 本の並びにまとめて、1 回で送る（岡山駅前では、人の種類 70 余りの 3 本ずつを毎コマ別々に送っていた）
+      const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(c * 12), 12, 1); ib.setUsage(THREE.DynamicDrawUsage); ib.okaFit = true;
+      const iA = new THREE.InterleavedBufferAttribute(ib, 4, 0), iB = new THREE.InterleavedBufferAttribute(ib, 4, 4), iT = new THREE.InterleavedBufferAttribute(ib, 4, 8);
       g.setAttribute("iA", iA); g.setAttribute("iB", iB); g.setAttribute("iTint", iT);
       const M = material(ch, hq || lod === 0, !!opts.hiTex, opts.cab);
       const mesh = new THREE.InstancedMesh(g, M.m, c); mesh.customDepthMaterial = M.d;
       mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = shadow; mesh.receiveShadow = false; mesh.visible = false;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.okaFit = true;
       if(opts.layer != null) mesh.layers.set(opts.layer);
       mesh.userData.hk = 1; scene.add(mesh);
-      s = { mesh, n: 0, iA, iB, iT, cap: c }; sets.set(key, s); return s;
+      s = { mesh, n: 0, iA, iB, iT, ib, cap: c }; sets.set(key, s); return s;
     }
     function umbrellaMesh(){
       if(umb) return umb;
@@ -23415,11 +23604,11 @@ const HumanKit = (() => {
       end(){
         /* v364: 人は種類ごとに 1 つの命令で描くが、画面の外・影の範囲の外にしか居ない種類まで毎コマ描いて、全員分の置き場所を GPU へ送っていた。
            居る所を囲む球を付けて、入らない種類は描かない・送らない */
-        for(const s of sets.values()){ const m = s.mesh; if(s.n && InstCut.on) s.n = InstCut.part(m, s.n, [[m.instanceMatrix, 16], [s.iA, 4], [s.iB, 4], [s.iT, 4]], shR2(), 1.2); const n = s.n; m.count = n; m.visible = n > 0;
+        for(const s of sets.values()){ const m = s.mesh; if(s.n && InstCut.on) s.n = InstCut.part(m, s.n, [[m.instanceMatrix, 16], [s.ib, 12]], shR2(), 1.2); const n = s.n; m.count = n; m.visible = n > 0;
           if(n){ const a = m.instanceMatrix.array; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for(let i = 12; i < n * 16; i += 16){ const x = a[i], y = a[i + 1], z = a[i + 2]; if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; if(z < z0) z0 = z; if(z > z1) z1 = z; }
             if(shadow && m.okaShN !== undefined) m.castShadow = m.okaShN > 0; else if(shadow){ let near = 1e9; for(let i = 12; i < n * 16; i += 16){ const x = a[i] - camera.position.x, z = a[i + 2] - camera.position.z, d = x * x + z * z; if(d < near) near = d; } m.castShadow = near < shR2(); }
             if(!m.okaBound) m.okaBound = new THREE.Sphere(); m.okaBound.center.set((x0 + x1) / 2, (y0 + y1) / 2 + 0.9, (z0 + z1) / 2); m.okaBound.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 3; m.frustumCulled = m.okaBound.radius < 1e6;
-            m.instanceMatrix.updateRange.count = n * 16; s.iA.updateRange.count = s.iB.updateRange.count = s.iT.updateRange.count = n * 4; m.instanceMatrix.needsUpdate = true; s.iA.needsUpdate = true; s.iB.needsUpdate = true; s.iT.needsUpdate = true; } }
+            m.instanceMatrix.updateRange.count = n * 16; s.ib.updateRange.count = n * 12; m.instanceMatrix.needsUpdate = true; s.ib.needsUpdate = true; } }
         if(umb){ umb.count = umbN; umb.visible = umbN > 0; umb.castShadow = umbNear; if(umbN){ umb.instanceMatrix.needsUpdate = true; umb.instanceColor.needsUpdate = true; } }
       },
       hide(){ this.begin(); this.end(); }
@@ -23883,7 +24072,9 @@ const Peds = (() => {
       o.k5 = e.k===5 && Car.pedestrianSurface(o.x,o.z)===1;   // v86: 車道の上を歩いている人（細い道）。車は止まるか少しよけて抜ける。歩道に上がっている人は障害物にしない
       if(e.k===1 || o.k5 || Math.abs(o.x-px)+Math.abs(o.z-pz)<55){ Obs.add(o.x, o.z, o.bike ? 0.6 : 0.35, o, o._y); } }
   }
+  let turn = 0, slowT = 0.03;
   function update(dt, t, center){
+    const dt0 = dt, heavy = (slowT += (Math.min(dt, 0.2) - slowT) * 0.1) > 0.037; turn++;
     if(!ready) return; fixPhases();
     const hi = S.mode === "heli" && Heli.H.active && Heli.H.agl > 160;
     U.uRain.value = Env.st.wet ? 1 : 0;   // v177: 雪の日も傘
@@ -23903,7 +24094,8 @@ const Peds = (() => {
     for(const L of [peds, bikes]){
       for(const o of L){
         if(!o.on) continue;
-
+        /* v405: 重い間、130m より先を歩く人は 2 コマに 1 回、2 コマ分を進める */
+        let dt=dt0; if(o._ac>0 || heavy){ const fx=o.x-camera.position.x, fz=o.z-camera.position.z; if(heavy && fx*fx+fz*fz>16900 && (turn+o.id&1) && !(o._ac>0)){ o._ac=dt0; continue; } dt+=o._ac||0; o._ac=0; }
         let e=E[o.e];
         const lastE=o.e,lastS=o.s,lastDir=o.dir;
         const end=o.dir>0?e.L:0, node=o.dir>0?e.b:e.a, left=Math.abs(end-o.s);
@@ -24802,7 +24994,7 @@ const JR = (() => {
     for(const L of lines){yield null;
       const gauge = L.hs ? 1.435 : 1.067;
       let str = 1;
-      for(let i = 0,batch=0; i < L.n - 1; i += str){if((++batch&255)===0)yield null;
+      for(let i = 0,batch=0; i < L.n - 1; i += str){if((++batch&63)===0)yield null;
         pt(L, i * 2, _a);
         // v36: 新幹線は地図の外（遠景の地形の上）も作る。外は 20m 間隔の粗い区間（i を 10 の倍数にそろえてから）
         str = L.hs && !inData(_a.x, _a.z) && i % 10 === 0 && !(L.stn && L.stn[i] !== L.stn[Math.min(L.n - 1, i + 10)]) ? Math.min(10, L.n - 1 - i) : 1;   // 駅の端をまたぐ所は細かく（ホームが 20m の切れ目で短く終わっていた）
@@ -24905,7 +25097,7 @@ const JR = (() => {
         }
       }
     }
-    for(const g of Gm.values()) for(const q in g){ const b = g[q]; g[q] = b.arr().slice(); b.free(); }   // v399: ここから先は、ふつうの並びとして読む
+    for(const g of Gm.values()){ yield null; for(const q in g){ const b = g[q]; g[q] = b.arr().slice(); b.free(); } }   // v399: ここから先は、ふつうの並びとして読む
     return { G: Gm, poles };
   }
   function ballastUV(q){ const uv = []; for(let k = 0; k < q.length / 3; k += 6){ const a = k * 3, c = (k + 2) * 3; const L_ = Math.hypot(q[c] - q[a], q[c + 2] - q[a + 2]) / 2.4;
@@ -24918,6 +25110,11 @@ const JR = (() => {
     // v31: GPU に送った後に配列を捨てる。作り直しは genStatic をもう一度（同じ入力なので同じ頂点。まとめて作った結果を数秒だけ使い回す）
     let memo = null, memoT = 0;
     const gen = () => { if(!memo) memo = genStatic(); memoT = performance.now(); setTimeout(() => { if(performance.now() - memoT > 4000) memo = null; }, 5000); return memo; };
+    /* v405: 走っていて次の区間（約 2km）が近づくたびに、全部の線路の形をその場で作り直していて、画面が 0.5〜0.9 秒止まっていた。
+       8 ミリ秒ずつに分けて裏で作り、出来てから区間を 1 つずつ足す（要るのは見える距離の 600m 手前から） */
+    let gj = null, jump = false; const genLater = cb => { if(memo){ gen(); cb(memo); return; } if(gj){ gj.push(cb); return; } gj = [cb]; const it = genStaticSteps();
+      const go = () => { const t = performance.now(); let r; try { do r = it.next(); while(!r.done && performance.now() - t < (jump ? 20 : 8)); } catch(x){ console.warn("rail static", x); const L = gj; gj = null; for(const f of L) f(null); return; }
+        if(!r.done){ setTimeout(go, 6); return; } memo = r.value; gen(); const L = gj; gj = null; for(const f of L) f(memo); }; go(); };
     const regen = (ck, key, withUV) => () => { const t = new THREE.BufferGeometry(); const arr = gen().G.get(ck)[key];
       t.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3)); t.computeVertexNormals();
       const out = { position: t.attributes.position.array, normal: t.attributes.normal.array }; if(withUV) out.uv = new THREE.Float32BufferAttribute(ballastUV(arr), 2).array; return out; };
@@ -24950,11 +25147,12 @@ const JR = (() => {
     const c0 = camera.position.lengthSq() > 1 ? camera.position : { x:0, z:0 };
     for(const [ck, G] of (LAZY ? [] : Gm)) one(ck, G);
     if(LAZY){ for(const [ck, G] of Gm) if(want(ck, c0)) one(ck, G);
-      setInterval(() => { const c = camera.position; let G2 = null;
+      let busy = false, lx = camera.position.x, lz = camera.position.z; setInterval(() => { const c = camera.position, need = []; jump = Math.hypot(c.x - lx, c.z - lz) > 1000 || busy && jump; lx = c.x; lz = c.z;   // jump: 遠くへ一瞬で移った時は、早く出す
         for(const ck of bnd.keys()){ const w = want(ck, c), have = built.has(ck);
-          if(w && !have){ G2 = G2 || gen().G; const G = G2.get(ck); if(G) one(ck, G); }
+          if(w && !have) need.push(ck);
           else if(!w && have){ const b = bnd.get(ck), dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); if(Math.hypot(dx, dz) < (LITE ? LITE_VIEW + 800 : camera.far + 1800)) continue;
-            for(const m of built.get(ck)){ root.remove(m); m.geometry.dispose(); } built.delete(ck); } } }, 1500); }
+            for(const m of built.get(ck)){ root.remove(m); m.geometry.dispose(); } built.delete(ck); } }
+        if(need.length && !busy){ busy = true; genLater(M => { const next = () => { const ck = need.shift(); if(!ck || !M){ busy = false; return; } try { const G = M.G.get(ck); if(G && !built.has(ck) && want(ck, camera.position)) one(ck, G); } catch(x){ console.warn("rail static", x); } setTimeout(next, 30); }; setTimeout(next, 30); }); } }, 1500); }
     // 橋脚
     // v107: 道路（車線の中心から 1.95m 以内・地面の高さの車線）に立つ橋脚は描かない（実際は道路をまたぐ桁で、道の中に柱は無い）
     if(D.piers && D.piers.length && Traffic.ready){ const n0 = D.piers.length; D.piers = D.piers.filter(q => Traffic.laneDist(q[0], q[1], (q[2] + q[3]) / 2, 3, Math.max(3.5, (q[3] - q[2]) / 2 - 1)) >= 1.95); if(D.piers.length < n0) console.log("v107 piers on lanes removed", n0 - D.piers.length); }
@@ -27352,18 +27550,23 @@ const NaviMap = (() => {
   const LAT0 = 34.66551, LON0 = 133.91968, KX = Math.cos(LAT0 * Math.PI / 180) * 111320, KZ = 110540;
   const root = $("navi"), cv = $("navi-cv"), g = cv.getContext("2d"), llEl = $("navi-ll"), rdEl = $("navi-rd");
   const N = 560, VIEW = 300;                      // v336: 元の絵の 1 辺（自車を下寄りに置いても隅まで届く大きさ）・画面に出す 1 辺（どちらもサンプル数）
-  const base = document.createElement("canvas"); base.width = base.height = N; const bg = base.getContext("2d");
+  const mkBase = () => { const c = document.createElement("canvas"); c.width = c.height = N; return c; };
+  let base = mkBase(), base2 = null, bj = null;   // base: 今見せている絵、base2: 裏で作っている次の絵、bj: その仕事
   const win = document.createElement("canvas"), wg = win.getContext("2d");
   const ZOOMS = [1.5, 3, 6, 12, 24, 48];
   let drT = 9, zi = 1, northUp = false, on = false, cache = null, lastMode = "", manualT = 0, zWant = 1, zT = 0;
   /* v336: 地面・建物・水は走行格子から、道は道の地図（NavRoad）から種別の色で描く。絵は動いた時だけ作り直し、毎回は回して貼るだけ */
-  function renderBase(cx, cz, mpp){
-    const ps = mpp <= 1.6 ? 1 : 2, w = N / ps, half = N / 2; if(win.width !== w){ win.width = win.height = w; }
-    const img = wg.createImageData(w, w), x0 = cx - half * mpp, z0 = cz - half * mpp; Nav.Draw.ground(img, w, w, x0, z0, mpp * ps); wg.putImageData(img, 0, 0);
-    bg.imageSmoothingEnabled = true; bg.drawImage(win, 0, 0, N, N);
-    const v = { x0, z0, x1: cx + half * mpp, z1: cz + half * mpp, mpp, k: 1, sx: (x) => (x - x0) / mpp, sz: (z) => (z - z0) / mpp }; Nav.Draw.roads(bg, v); Nav.Draw.rails(bg, v);
-    cache = { x: cx, z: cz, mpp, nr: NavRoad.ready, pal: Nav.Draw.pal() };
+  function* baseSteps(C, cx, cz, mpp){
+    const bg = C.getContext("2d"), ps = mpp <= 1.6 ? 1 : 2, w = N / ps, half = N / 2; if(win.width !== w){ win.width = win.height = w; }
+    const img = wg.createImageData(w, w), x0 = cx - half * mpp, z0 = cz - half * mpp, pal = Nav.Draw.pal(), nr = NavRoad.ready; for(let j = 0; j < w; j += 20){ Nav.Draw.ground(img, w, w, x0, z0, mpp * ps, j, j + 20); yield; } wg.putImageData(img, 0, 0);
+    bg.imageSmoothingEnabled = true; bg.drawImage(win, 0, 0, N, N); yield;
+    const v = { x0, z0, x1: cx + half * mpp, z1: cz + half * mpp, mpp, k: 1, sx: (x) => (x - x0) / mpp, sz: (z) => (z - z0) / mpp }; yield* Nav.Draw.roadsG(bg, v); yield* Nav.Draw.railsG(bg, v);
+    return { x: cx, z: cz, mpp, nr, pal };
   }
+  function renderBase(cx, cz, mpp){ bj = null; const it = baseSteps(base, cx, cz, mpp); for(;;){ const r = it.next(); if(r.done){ cache = r.value; return; } } }
+  /* v405: 走っている間は、次の絵を裏の 1 枚に 1 コマ 3 ミリ秒ずつ作り、出来たら入れ替える。今までは 70〜150m 進むたびに一気に作っていて、0.1〜0.4 秒止まっていた */
+  function baseTick(){ if(!bj) return; const e = performance.now() + (cache.mpp < bj.mpp ? 12 : 3);   // 広い縮尺に変えた直後は、まわりが地の色だけになるので急ぐ
+     try { for(;;){ const r = bj.it.next(); if(r.done){ cache = r.value; const t = base; base = bj.C; base2 = t; bj = null; return; } if(performance.now() > e) return; } } catch(x){ bj = null; console.warn("navi base", x); } }
   function src(){ return S.mode === "heli" ? { x: Heli.H.x, z: Heli.H.z, yaw: Heli.H.yaw } : { x: Car.C.x, z: Car.C.z, yaw: Car.C.yaw }; }
   let cssWv = 0, cssT = -1e9; const cssW = () => { const n = performance.now(); if(n - cssT > 1500 || !cssWv){ cssT = n; cssWv = Math.max(100, cv.clientWidth || 250); } return cssWv; };      // 画面での大きさ（横向きのスマホは 124px）。文字と線が同じ太さに見えるように
   const rrect = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
@@ -27371,7 +27574,7 @@ const NaviMap = (() => {
     const D = cv.width, mpp = ZOOMS[zi], k = D / VIEW, H = D, ox = D / 2, oy = northUp ? H / 2 : H * 0.68, P = Nav.Draw.pal(), ui = D / cssW();      // 進む向きが上の時は、自車を下寄りに置いて先を広く見せる
     g.fillStyle = P.bg; g.fillRect(0, 0, D, H);
     const a = northUp ? 0 : p.yaw + Math.PI, ca = Math.cos(a), sa = Math.sin(a), to = (x, z) => { const u = (x - p.x) / mpp * k, v = (z - p.z) / mpp * k; return [ox + u * ca - v * sa, oy + u * sa + v * ca]; };
-    g.save(); g.translate(ox, oy); g.rotate(a); g.scale(k, k); g.imageSmoothingEnabled = true; g.drawImage(base, -N / 2 + (cache.x - p.x) / mpp, -N / 2 + (cache.z - p.z) / mpp); g.restore();
+    g.save(); g.translate(ox, oy); g.rotate(a); g.scale(k, k); g.imageSmoothingEnabled = true; { const q = cache.mpp / mpp; g.drawImage(base, -N / 2 * q + (cache.x - p.x) / mpp, -N / 2 * q + (cache.z - p.z) / mpp, N * q, N * q); } g.restore();   // q: 縮尺を変えた直後は、次の絵が出来るまで前の絵を伸び縮みさせて見せる
     const box = [[ox - 16 * ui, oy - 18 * ui, ox + 16 * ui, oy + 16 * ui], [D - 41 * ui, 0, D, 41 * ui], [D * 0.62, H - 32 * ui, D, H], [0, H * 0.58, 42 * ui, H]];      // 自車・方位・縮尺・左下のボタンの場所には名前を出さない
     { const rp = S.mode === "car" ? Nav.mapPoly(Math.max(900, mpp * 420)) : null;
       if(rp && rp.length > 3){ const out = new Array(rp.length); for(let i = 0; i < rp.length; i += 2){ const q = to(rp[i], rp[i + 1]); out[i] = q[0]; out[i + 1] = q[1]; } Nav.Draw.route(g, out, ui, { w: 7 });
@@ -27407,10 +27610,12 @@ const NaviMap = (() => {
     // v41.11: ナビ中は、次の曲がり角が近いほど拡大（140m 以内→細かく／420m 以内→ふつう／それ以外→広く）。手で拡大・縮小したら 25 秒は手動
     if(S.mode === "car" && Nav.active && Nav.route && performance.now() > manualT){
       const np = Nav.nextPoint(); let want = !np || np.d >= 420 ? 2 : np.d < 140 ? 0 : 1; if(Car.C.v > 22 && want === 2 && (!np || np.d > 1500)) want = 3;
-      if(want !== zi){ if(want !== zWant){ zWant = want; zT = 0; } zT += dt; if(zT > 1.2){ zi = want; cache = null; zT = 0; } } else { zWant = zi; zT = 0; } }
+      if(want !== zi){ if(want !== zWant){ zWant = want; zT = 0; } zT += dt; if(zT > 1.2){ zi = want; zT = 0; } } else { zWant = zi; zT = 0; } }
     const p = src(), mpp = ZOOMS[zi];
     if(!Car.G) return;
-    if(!cache || cache.mpp !== mpp || cache.nr !== NavRoad.ready || cache.pal !== Nav.Draw.pal() || Math.hypot(p.x - cache.x, p.z - cache.z) > 48 * mpp){ const f = northUp ? 0 : 30 * mpp; renderBase(p.x + Math.sin(p.yaw) * f, p.z + Math.cos(p.yaw) * f, mpp); }      // 進む向きへ少し先を真ん中にして作る
+{ const far = cache ? Math.hypot(p.x - cache.x, p.z - cache.z) : 1e9, f = northUp ? 0 : 30 * mpp, cx = p.x + Math.sin(p.yaw) * f, cz = p.z + Math.cos(p.yaw) * f, pl = Nav.Draw.pal();      // 進む向きへ少し先を真ん中にして作る
+      if(!cache || far > 140 * Math.max(mpp, cache.mpp) || cache.mpp * 2.5 < mpp) renderBase(cx, cz, mpp);   // 2 段以上広くする時は、一気に作る
+      else { if(bj && (bj.mpp !== mpp || bj.pal !== pl || Math.hypot(p.x - bj.x, p.z - bj.z) > 100 * mpp)) bj = null; if(!bj && (cache.mpp !== mpp || cache.nr !== NavRoad.ready || cache.pal !== pl || far > 40 * mpp)) bj = { C: base2 || (base2 = mkBase()), it: baseSteps(base2 , cx, cz, mpp), mpp, pal: pl, x: p.x, z: p.z }; baseTick(); } }
     drT += dt; if(drT < 0.06) return; drT = 0; draw(p);
     // 位置（緯度・経度）と道路名
     const lat = LAT0 - p.z / KZ, lon = LON0 + p.x / KX;
@@ -27419,7 +27624,7 @@ const NaviMap = (() => {
     if(S.mode === "heli") t = ((L.ward || "") + " " + (L.town || "")).trim() || "上空"; else t = L.bridge || L.road || ((L.ward || "") + " " + (L.town || "")).trim() || "";
     rdEl.textContent = t + (S.mode === "car" && L.v ? "　制限 " + L.v + " km/h" : "");
   }
-  const zoom = (d) => { zi = Math.max(0, Math.min(ZOOMS.length - 1, zi + d)); cache = null; manualT = performance.now() + 25000; };
+  const zoom = (d) => { zi = Math.max(0, Math.min(ZOOMS.length - 1, zi + d)); manualT = performance.now() + 25000; };
   $("navi-zi").addEventListener("click", () => zoom(-1)); $("navi-zo").addEventListener("click", () => zoom(1));
   $("navi-rot").addEventListener("click", () => { northUp = !northUp; $("navi-rot").classList.toggle("on", northUp); });
   cv.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? -1 : 1); }, { passive: false });
@@ -33185,6 +33390,7 @@ const Walk=(()=>{
      1 = 300m から先: 座席・手すりなどの細かい車内だけ描かない（窓の高さが数画素になる距離。乗客は元から 140m まで）。壁・床・窓枠・灯りは残す（壁まで省くと、600m 先でも窓の帯の色が変わって見えた）
      2 = 描く距離（camera.far）の外: 1 両まるごと、描く相手探しと位置の計算をしない（四国の列車など。運行の計算は続ける）。双眼鏡のように画角を狭めた時は、その分近い物として扱う */
   const TD={far:300,keep:/wall|ceil|floor|glass|blind|sash|bellows|lamp|vest|leaf/i,none:[],v:new THREE.Vector3()};
+  let slowT=0.03;
   function trainDetail(){
     const cp=camera.position, z=Math.min(1,Math.tan(camera.fov*Math.PI/360)/0.5774);
     for(const l of services){ if(l.kind!=="jr"||!l.model.visible) continue;
@@ -33204,7 +33410,14 @@ const Walk=(()=>{
       if(wideSession.pending){const p=wideSession.pending;wideSession.pending=null;advanceWide(p.trip,p.back);}
     }else { jwUpdate(sdt); if(BW) BW.tick(sdt); }
     tramRefill(sdt);
-    { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW?services.slice():services) service(l,h); }
+    /* v405: 1 秒 27 コマに届かない間は、遠くの便（700m より先か、150m より先で画面の外）を 0.09 秒ためてから 1 回で進める。街じゅうの約 100 便を、毎コマ 1〜2 回ずつ進めていた。
+       列車（長いので、先頭が遠くても後ろの車両が目の前に居ることがある）・乗っている便・近い便・着いたばかりの便（扉の側を決める）は今までどおり */
+    slowT+=(Math.min(sdt,0.2)-slowT)*0.1; const slow=slowT>0.037 && sdt<=0.2, far=slow?[]:null; let L_=BW?services.slice():services;
+    if(slow){ const e=camera.matrixWorld.elements, q=Math.hypot(e[8],e[10])||1, fx=-e[8]/q, fz=-e[10]/q, near=[];
+      for(const l of L_){ const dx=l.pose.x-camera.position.x, dz=l.pose.z-camera.position.z, d2=dx*dx+dz*dz;
+        const f=d2>22500 && l.kind!=="jr" && !(W.car&&W.car.line===l) && !(l.dwell>0&&l.held<0.11) && (d2>490000 || dx*fx+dz*fz<0.3*Math.sqrt(d2)); (f?far:near).push(l); } L_=near; }
+    { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW&&!slow&&k?services.slice():L_){ if(k && slow && !services.includes(l)) continue; if(l._ac>0){ const a=l._ac; l._ac=0; service(l,a); } service(l,h); } }
+    if(far) for(const l of far){ l._ac=(l._ac||0)+sdt; if(l._ac<0.09 || !services.includes(l)) continue; const a=l._ac; l._ac=0; service(l,Math.min(a,0.3)); }
     trainDetail();
     if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
