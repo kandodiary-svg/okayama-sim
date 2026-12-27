@@ -1770,8 +1770,7 @@ const StaKit = (() => {
   const LBL = new Map();
   function label(w, h, draw, glow = 0, key){
     if(key && LBL.has(key)) return LBL.get(key);
-    const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
-    const t = new THREE.CanvasTexture(c); try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch(e){}
+    const t = window.__lazyTexOf(w, h, draw); try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch(e){}
     const m = new THREE.MeshStandardMaterial({ map: t, roughness: .5, metalness: 0, emissive: glow ? 0xffffff : 0x000000, emissiveMap: glow ? t : null, emissiveIntensity: glow || 1 });
     patch(m, "label"); if(key) LBL.set(key, m); return m;
   }
@@ -14685,6 +14684,9 @@ function tidy(later){ if(typeof gc !== "function") return 0; const t0 = performa
 /* v350: 下の 3 つの節約（MemTrim・TexPack・CvFree）を、ブラウザ版でもパソコンの Chrome・Edge なら使う。今までは Windows 版だけで、ブラウザ版は同じ街で数 GB 多く使っていた。
    スマホ・タブレット・Mac・ほかのブラウザ（確かめていない物）は今まで通り。?memtrim=0 &texpack=0 &cvfree=0 で切れる */
 const SAVER = !!window.okaDesktop || (() => { try { const u = navigator.userAgentData; return !!u && !u.mobile && /^(Windows|Linux|Chrome ?OS)$/.test(u.platform) && u.brands.some(b => b.brand === "Chromium"); } catch(e){ return false; } })();
+/* v401: 読み込みの間も、下の TexPack（写真の圧縮）を働かせる。今までは始まってから動いていたので、圧縮前の写真が読み込みの終わりまで全部たまり、使うメモリーの山がそこにできていた。?early=0 で切れる */
+const EARLY = PAGE === "play" && SAVER && !/[?&]early=0/.test(location.search);
+function earlyTick(now){ if(!EARLY || window.__playReady) return; TexPack.tick(); }
 const MemTrim = (() => {
   const Q = /[?&]memtrim=([01])/.exec(location.search), gl = renderer.getContext();
   const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!renderer.capabilities.isWebGL2, freed: 0, single: 0, n: 0, back: 0, backMs: 0, by: null };
@@ -14744,7 +14746,7 @@ const TexPack = (() => {
   const Q = /[?&]texpack=([01])/.exec(location.search), gl = renderer.getContext(), ext = renderer.capabilities.isWebGL2 && gl.getExtension("EXT_texture_compression_bptc");
   const st = { on: PAGE === "play" && (Q ? Q[1] === "1" : SAVER) && !!ext, n: 0, cv: 0, saved: 0, skip: 0, err: 0, left: 0 };
   window.__TexPack = st; if(!st.on) return { tick(){}, st, pack(){} };
-  try { const d = gl.getExtension("WEBGL_debug_renderer_info"); if(d && /SwiftShader|Basic Render/i.test(gl.getParameter(d.UNMASKED_RENDERER_WEBGL))) st.on = false; } catch(e){}   // CPU で描いている機械では、圧縮の方が重い
+  try { const d = gl.getExtension("WEBGL_debug_renderer_info"); if(d && !Q && /SwiftShader|Basic Render/i.test(gl.getParameter(d.UNMASKED_RENDERER_WEBGL))) st.on = false; } catch(e){}   // CPU で描いている機械では、圧縮の方が重い
   const FS = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;uniform sampler2D t;uniform int lv;uniform ivec2 sz;uniform ivec2 at;out uvec4 o;
 const float W[16]=float[16](0.,4.,9.,13.,17.,21.,26.,30.,34.,38.,43.,47.,51.,55.,60.,64.);
@@ -14836,7 +14838,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
   }
   let rest = 0;
   function tick(){
-    if(!st.on || !window.__playReady || (!jobs.length && !q.length)) return;
+    if(!st.on || (!window.__playReady && !EARLY) || (!jobs.length && !q.length)) return;
     if(!P){ P = init(); return; }
     if(!P.ready){ if(P.async && !gl.getProgramParameter(P.pr, P.async.COMPLETION_STATUS_KHR)) return; if(!gl.getProgramParameter(P.pr, gl.LINK_STATUS)){ console.warn("texpack: shader", gl.getProgramInfoLog(P.pr)); st.on = false; return; } const U = (k) => gl.getUniformLocation(P.pr, k); P.U = { t: U("t"), lv: U("lv"), sz: U("sz"), at: U("at") }; P.ready = true; }
     /* v356: 1 コマが長い機械で多めに進めていたのをやめる。遅い機械ほど 1 コマがさらに長くなり、始まってから 2〜3 分、動きがずっと重くなっていた（本人のパソコンで 1 コマ平均 54ms・最長 324ms をここで使っていた）。
@@ -14898,7 +14900,7 @@ const CvFree = (() => {
     // 2. 片付いた絵を、GPU の中で圧縮する
     for(let n = 0; n < 40 && weak.length; n++){ if(k >= weak.length) k = 0; const t = weak[k].deref(), w = t && t.okaWeak, last = weak.length - 1; if(w && !w.gone()){ k++; continue; } weak[k] = weak[last]; weak.length = last; if(w) TexPack.pack(t, w.prop); }
     // 3. まだ送っていない絵を 1 枚ずつ送る
-    if(fresh.length && now > next + 8000){ const t = fresh.pop().deref(), c = t && own(t); if(t && c && ok(t, c) && t.version > 0 && !renderer.properties.get(t).__webglTexture){ renderer.initTexture(t); st.pre++; } }
+    if(fresh.length && now > next + 8000){ const t = fresh.pop().deref(); if(t && t.okaLazy) void t.image; const c = t && own(t); if(t && c && ok(t, c) && t.version > 0 && !renderer.properties.get(t).__webglTexture){ renderer.initTexture(t); st.pre++; } }
     if(made >= (sent.length || fresh.length ? 200 : 40) && now - told > 15000){ told = now; made = 0; tidy(true); }
   }
   return { tick, st };
@@ -15650,10 +15652,10 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if(zone === "ext" && m.map && kind !== "glass") n.defines.VP_PAINTWIN = "";
     if(zone === "ext" && kind !== "glass") n.defines.VP_KNEE = "";
     n.defines.NO_SNOW = "";   /* v192: 車両には雪を積もらせない（走る列車の鼻・屋根が雪で白く覆われ、運転台の窓が消え、帯が途中でかすれて見えた） */
-    const uvW = m.map && m.map.image && m.map.image.__wins;
+    const im0 = peekImg(m.map), uvW = im0 && im0.__wins;
     if(zone === "ext" && m.map && kind !== "glass" && ctx.room && !lite && (ctx.wins || uvW)) { n.defines.VP_ROOM = ""; n.userData.vpRm = new THREE.Vector2(+ctx.room[0].toFixed(2), +ctx.room[1].toFixed(2)); }
     if("VP_ROOM" in n.defines && uvW) n.defines.VP_WINUV = "";
-    const lmp = zone === "ext" && m.map && m.map.image && m.map.image.__lamps;
+    const lmp = zone === "ext" && im0 && im0.__lamps;
     if(lmp && kind !== "glass"){ n.defines.VP_LAMPUV = ""; n.userData.vpLmp = [0, 1, 2, 3, 4, 5].map(i => { const l = lmp[i]; return l ? new THREE.Vector4(l[0], l[1], l[2], l[3]) : new THREE.Vector4(-9, -9, 0.001, 0.001); });
       n.userData.vpLmpC = [0, 1, 2, 3, 4, 5].map(i => { const l = lmp[i]; return !l ? new THREE.Vector3() : l[4] === "e" ? new THREE.Vector3(-2.2, 0, 0) : l[4] === "t" ? new THREE.Vector3(2.0, 0.12, 0.1) : new THREE.Vector3(3.2, 3.1, 2.7); }); }   // v162: 窓の位置を絵の UV で持つ（MOMO）
     if(zone === "ext" && ctx.metal && m.map && kind !== "glass") n.defines.VP_STAINLESS = "";
@@ -15915,6 +15917,20 @@ function batchCar(o){ if(o) Batch.add(o, { wait: 60, maxv: 800 }); }
 function batchVeh(o){ if(!o) return; for(const c of o.children) if(c.children.length) Batch.add(c); }
 
 /* ---------------- 手続き的テクスチャ（路面材質） ---------------- */
+/* v401: 使う時に描く絵: 駅の看板・車体の側面などは、読み込みで数百枚を先に全部描いていたが、始まった時に画面に出ているのは一部だけで、残りはメモリーを取るだけだった。
+   キャンバスは大きさだけ決めておき（描き始めるまで場所を取らない）、初めて中身を読まれた時（GPU に送る時・別の絵の元にする時）に描く。始まった後の手の空いた時にも、CvFree が 1 枚ずつ描いて送る。
+   使ってよいのは、いつ描いても同じ絵になる物だけ。中身を描かせずに大きさや覚え書きを見る時は peekImg。?lazytex=0 で切れる */
+const LAZYTEX = EARLY && !/[?&]lazytex=0/.test(location.search), LAZYST = window.__LazyTex = { made: 0, drawn: 0, ms: 0, log: /[?&]lazylog=1/.test(location.search) ? [] : null };
+function lazyTex(w, h, draw){
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  if(!LAZYTEX || window.__playReady){ draw(c.getContext("2d"), w, h); const e = new THREE.CanvasTexture(c); if(LAZYST.log) LAZYST.log.push(e); return e; }   // log は確認用
+  const t = new THREE.CanvasTexture(c), plain = (v) => { t.okaLazy = null; Object.defineProperty(t, "image", { value: v, writable: true, configurable: true, enumerable: true }); }; t.okaLazy = c; LAZYST.made++; if(LAZYST.log) LAZYST.log.push(t);
+  Object.defineProperty(t, "image", { configurable: true, enumerable: true, set: plain, get: () => { const t0 = performance.now(); plain(c); draw(c.getContext("2d"), w, h); LAZYST.drawn++; LAZYST.ms += performance.now() - t0; return c; } });
+  return t;
+}
+window.__lazyTexOf = lazyTex;   // 駅の部品（stakit.js）は別の範囲にあるので、ここを通して使う
+const peekImg = (t) => t ? t.okaLazy || t.image : null;
+function canvasLazy(w,h,draw){ const t=lazyTex(w,h,draw); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; }
 function canvasTex(w,h,draw,repeat,opt){
   const c=document.createElement("canvas"); c.width=w; c.height=h; draw(c.getContext("2d",opt),w,h);
   const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping;
@@ -39493,10 +39509,10 @@ const JR = (() => {
   }
   function rbSide(mk, lead, L, left){
     const M = MODELS[mk], end = L / 2, doors = doorsOf(mk, lead, end), dw = doorW(mk);
-    return carBodyMat("rb94s:" + mk + lead + left, () => rbCanvas(2048, 448, (c) => {
+    return carBodyMat("rb94s:" + mk + lead + left, () => exteriorFinish(canvasLazy(2048, 448, (c) => {
       const P = rbSidePainter(c, L, left), F = RBF[mk] || RBF.u227;
       F.side(P, { L, end, lead, doors, dw, mk, left });
-    }));
+    })));
   }
   function rbFront(mk, lead, top){
     return carBodyMat("rb94f:" + mk + lead, () => rbCanvas(512, 512, (c) => {
@@ -43177,12 +43193,10 @@ const Walk=(()=>{
   // v84: 同じ車体の絵・同じ切り抜きは 1 つを使い回す（JR・路面電車・バスの車両ごと・面ごとに 2048×448 などの絵を作り直し、合わせて数百 MB になっていた）
   const CUT_CACHE=new Map();
   function cutSide(mesh,idx,rects){
-    const mats=mesh.material, src=mats[idx]; if(!src || !src.map || !src.map.image) return;
+    const mats=mesh.material, src=mats[idx]; if(!src || !peekImg(src.map)) return;
     const ck=src.uuid+"|"+rects.map(r=>r.map(v=>Math.round(v*100)).join(",")).join(";"), hit=CUT_CACHE.get(ck);
     if(hit){ const list=mats.slice(); list[idx]=hit; mesh.material=list; return; }
-    const img=src.map.image, c=document.createElement("canvas"); c.width=img.width; c.height=img.height;
-    const g=c.getContext("2d"); g.drawImage(img,0,0); for(const [x,y,w,h] of rects) g.clearRect(x,y,w,h);
-    const t=new THREE.CanvasTexture(c); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+    const map=src.map, im=peekImg(map), t=lazyTex(im.width,im.height,(g)=>{ g.drawImage(map.image,0,0); for(const [x,y,w,h] of rects) g.clearRect(x,y,w,h); }); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
     const m=VehPBR.copy(src); m.map=t; m.alphaTest=0.5; m.transparent=false; m.needsUpdate=true; CUT_CACHE.set(ck,m);
     const list=mats.slice(); list[idx]=m; mesh.material=list;
   }
@@ -43200,31 +43214,31 @@ const Walk=(()=>{
   const LINER=new Map();
   function linerMat(src,color,holes,em){
     if(src && src.visible===false) return src;
-    if(!holes && src && src.map && src.map.image && src.map.image.__glass) holes=src.map.image.__glass;
+    const im0=src&&peekImg(src.map); if(!holes && im0 && im0.__glass) holes=im0.__glass;
     const hk=holes?holes.map(h=>h.map(v=>Math.round(v*500)).join(",")).join(";"):"", key=(src?src.uuid:"-")+"|"+color+"|"+hk+"|"+em, hit=LINER.get(key); if(hit) return hit;
-    const img=src&&src.alphaTest>0&&src.map&&src.map.image; let m;
+    const img=src&&src.alphaTest>0&&im0, map=img&&src.map; let m;
     if(img||holes){
-      const c=document.createElement("canvas"); const sh=LITE?2:1; /* スマホ（LITE）はさらに小さく */ c.width=img?Math.max(64,img.width>>sh):256; c.height=img?Math.max(64,img.height>>sh):256; const g=c.getContext("2d");
+      const sh=LITE?2:1; /* スマホ（LITE）はさらに小さく */ const t=lazyTex(img?Math.max(64,img.width>>sh):256,img?Math.max(64,img.height>>sh):256,(g)=>{ const c=g.canvas;
       g.fillStyle=new THREE.Color(color).getStyle(); g.fillRect(0,0,c.width,c.height);
-      if(img){ g.globalCompositeOperation="destination-in"; g.drawImage(img,0,0,c.width,c.height); g.globalCompositeOperation="source-over"; }
+      if(img){ g.globalCompositeOperation="destination-in"; g.drawImage(map.image,0,0,c.width,c.height); g.globalCompositeOperation="source-over"; }
       if(holes) for(const [u0,v0,u1,v1,r=0] of holes){ const x=u0*c.width, y=(1-v1)*c.height, w=(u1-u0)*c.width, h=(v1-v0)*c.height, rr=Math.min(r*c.width,w/2,h/2);
         const path=(d)=>{ g.beginPath(); g.moveTo(x+rr-d,y-d); g.arcTo(x+w+d,y-d,x+w+d,y+h+d,rr+d); g.arcTo(x+w+d,y+h+d,x-d,y+h+d,rr+d); g.arcTo(x-d,y+h+d,x-d,y-d,rr+d); g.arcTo(x-d,y-d,x+w+d,y-d,rr+d); g.closePath(); };
         g.fillStyle="#1b1d1f"; path(3); g.fill();                                     // 窓のまわりの黒いゴム
-        g.globalCompositeOperation="destination-out"; g.fillStyle="#000"; path(0); g.fill(); g.globalCompositeOperation="source-over"; }
-      const t=new THREE.CanvasTexture(c); t.encoding=THREE.sRGBEncoding; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; t.anisotropy=4;
+        g.globalCompositeOperation="destination-out"; g.fillStyle="#000"; path(0); g.fill(); g.globalCompositeOperation="source-over"; } });
+      t.encoding=THREE.sRGBEncoding; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping; t.anisotropy=4;
       m=new THREE.MeshLambertMaterial({color:0xffffff,map:t,alphaTest:0.5,side:THREE.BackSide}); emReg(m,color,em); m.emissiveMap=t;
     } else { m=new THREE.MeshLambertMaterial({color,side:THREE.BackSide}); emReg(m,color,em); }
     LINER.set(key,m); return m;
   }
   /* v154: 外の絵のガラス（前面の窓）を半透明にする。外から運転室の中（机・運転士）が透けて見える。holes は絵の中の割合 [u0, v0, u1, v1, 角の丸み] */
   function tintFace(mesh,idx,holes,alpha=0.5){
-    const arr=Array.isArray(mesh.material), mats=arr?mesh.material:[mesh.material], src=mats[idx]; if(!src||!src.map||!src.map.image||!holes||!holes.length) return;
+    const arr=Array.isArray(mesh.material), mats=arr?mesh.material:[mesh.material], src=mats[idx]; if(!src||!peekImg(src.map)||!holes||!holes.length) return;
     const ck=src.uuid+"|tint|"+alpha+"|"+holes.map(h=>h.map(v=>Math.round(v*500)).join(",")).join(";"); let m=CUT_CACHE.get(ck);
-    if(!m){ const img=src.map.image, c=document.createElement("canvas"); c.width=img.width; c.height=img.height; const g=c.getContext("2d"); g.drawImage(img,0,0);
+    if(!m){ const map=src.map, im=peekImg(map), t=lazyTex(im.width,im.height,(g)=>{ const c=g.canvas; g.drawImage(map.image,0,0);
       g.globalCompositeOperation="destination-out"; g.fillStyle="rgba(0,0,0,"+(1-alpha)+")";
       for(const [u0,v0,u1,v1,r=0] of holes){ const x=u0*c.width+2, y=(1-v1)*c.height+2, w=(u1-u0)*c.width-4, h=(v1-v0)*c.height-4, rr=Math.max(0,Math.min(r*c.width,w/2,h/2));
-        g.beginPath(); g.moveTo(x+rr,y); g.arcTo(x+w,y,x+w,y+h,rr); g.arcTo(x+w,y+h,x,y+h,rr); g.arcTo(x,y+h,x,y,rr); g.arcTo(x,y,x+w,y,rr); g.closePath(); g.fill(); }
-      const t=new THREE.CanvasTexture(c); t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
+        g.beginPath(); g.moveTo(x+rr,y); g.arcTo(x+w,y,x+w,y+h,rr); g.arcTo(x+w,y+h,x,y+h,rr); g.arcTo(x,y+h,x,y,rr); g.arcTo(x,y,x+w,y,rr); g.closePath(); g.fill(); } });
+      t.encoding=src.map.encoding; t.anisotropy=src.map.anisotropy; t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;
       m=VehPBR.copy(src); m.map=t; m.transparent=true; m.alphaTest=0.05; m.needsUpdate=true; CUT_CACHE.set(ck,m); }
     if(arr){ const list=mats.slice(); list[idx]=m; mesh.material=list; } else mesh.material=m;
   }
@@ -43456,7 +43470,7 @@ const Walk=(()=>{
       else if(kind==="coin"){ for(let i=0;i<3;i++) for(let j=0;j<3;j++) c.strokeRect(-s*0.33+i*s*0.22,-s*0.33+j*s*0.22,s*0.2,s*0.2); }
       c.restore();
     }
-    const signTex=(lines,o={})=>{ const S=2, W=(o.w||512)*S, H=(o.h||128)*S; return canvasTex(W,H,(c,w,h)=>{
+    const signTex=(lines,o={})=>{ const S=2, W=(o.w||512)*S, H=(o.h||128)*S; return canvasLazy(W,H,(c,w,h)=>{
       const bg=o.bg||"#24282d", fg=o.fg||"#ffffff";
       c.fillStyle=bg; c.fillRect(0,0,w,h);
       c.strokeStyle="rgba(255,255,255,0.10)"; c.lineWidth=S*2; c.strokeRect(S*3,S*3,w-S*6,h-S*6);
@@ -43500,7 +43514,7 @@ const Walk=(()=>{
       c.fillStyle="rgba(0,0,0,0.38)"; for(let x=0;x<w;x+=3) c.fillRect(x,46,1,h-46); for(let y=46;y<h;y+=3) c.fillRect(0,y,w,1);
     };
     // 駅名標（白地・黒字・下に線の色の帯と隣の駅）
-    const ekimeiTex=(left,right,band)=>canvasTex(1024,360,(c,w,h)=>{
+    const ekimeiTex=(left,right,band)=>canvasLazy(1024,360,(c,w,h)=>{
       c.fillStyle="#f8f8f5"; c.fillRect(0,0,w,h); c.strokeStyle="#c9ccce"; c.lineWidth=6; c.strokeRect(3,3,w-6,h-6);
       c.fillStyle="#111"; c.textAlign="center"; c.textBaseline="middle"; c.font="bold 150px "+JPF; c.fillText("岡 山",w/2,118);
       c.font="bold 40px "+JPF; c.fillText("おかやま",w/2,212); c.font="500 30px Arial,sans-serif"; c.fillStyle="#333"; c.fillText("Okayama",w/2,254);
@@ -44179,7 +44193,7 @@ const Walk=(()=>{
       const g=shell.geometry, n=g.attributes.normal; if(n && n.array && Array.isArray(shell.material)) for(const gr of g.groups){ let nz=0; for(let i=gr.start;i<gr.start+Math.min(gr.count,12);i++) nz+=n.getZ(g.index?g.index.getX(i):i);
         if(nz<-6){ shell.material=shell.material.slice(); shell.material[gr.materialIndex]=mat("hidden",()=>new THREE.MeshBasicMaterial({visible:false})); } } }
     addLiner(shell,{color:0xeeece5,colors:{2:0xf6f6f2,3:0x34383b}});   // v154: 内張り（前面は窓の所だけ抜く）
-    { const fm=shell.material[4], gl=fm&&fm.map&&fm.map.image&&fm.map.image.__glass; if(gl) tintFace(shell,4,gl.map(h=>[Math.max(0,h[0]),h[1],Math.min(1,h[2]),h[3],h[4]]),0.55); }
+    { const fm=shell.material[4], gl=fm&&fm.map&&peekImg(fm.map).__glass; if(gl) tintFace(shell,4,gl.map(h=>[Math.max(0,h[0]),h[1],Math.min(1,h[2]),h[3],h[4]]),0.55); }
     // v94: 実車の写真に合わせ、座席の木は濃いくるみ色、床は中くらいの茶色のヘリンボーン（矢筈張り）、天井は平らな白に中央の空調の吹き出し
     const wood=mat("momoWalnut",()=>lam(0xffffff,0.14,tex("walnut2",256,64,(c,w,h)=>{ c.fillStyle="#7a5638"; c.fillRect(0,0,w,h); for(let i=0;i<70;i++){ c.strokeStyle=`rgba(${78+Math.random()*40|0},${54+Math.random()*22|0},${36+Math.random()*12|0},.45)`; c.lineWidth=1+Math.random(); c.beginPath(); const y=Math.random()*h; c.moveTo(0,y); c.bezierCurveTo(w*.3,y+Math.random()*6-3,w*.6,y+Math.random()*6-3,w,y+Math.random()*4-2); c.stroke(); } },true)));
     const floor=mat("momoHerring",()=>lam(0xffffff,0.12,tex("herring3",256,256,(c,w,h)=>{ c.fillStyle="#6a5038"; c.fillRect(0,0,w,h);
@@ -44280,7 +44294,7 @@ const Walk=(()=>{
       cutSide(shell,side>0?0:1,sideRects(side,L,P.bot,P.ht,P.cw,P.ch,open[side].map(o=>({...o,y0:Math.max(P.bot,o.y0)}))));
     }
     addLiner(shell,{color:P.vintage?0x86512a:0xe9e6dc,colors:{2:P.vintage?0xe8dcbc:0xf3f3ef,3:0x34383b}});   // v154: 内張り（前後の妻は窓の所だけ抜く）
-    for(const f of [4,5]){ const fm=shell.material[f], gl=fm&&fm.map&&fm.map.image&&fm.map.image.__glass; if(gl) tintFace(shell,f,gl,0.5); }
+    for(const f of [4,5]){ const fm=shell.material[f], gl=fm&&fm.map&&peekImg(fm.map).__glass; if(gl) tintFace(shell,f,gl,0.5); }
     // v94: 7000形は明るい木の床。3000形はニス塗りの木の板張りの壁・板の床・クリーム色の天井（電球がむき出し）
     const plank=(key,base,line)=>tex(key,128,256,(c,w,h)=>{ c.fillStyle=base; c.fillRect(0,0,w,h); for(let x=0;x<w;x+=16){ const t=0.9+Math.random()*0.2; c.fillStyle=`rgba(${t>1?255:0},${t>1?255:0},${t>1?255:0},${Math.abs(t-1)*0.6})`; c.fillRect(x,0,16,h); c.fillStyle=line; c.fillRect(x,0,1.5,h); for(let y=(x*13)%120;y<h;y+=120+(x%48)) c.fillRect(x,y,16,1.5); for(let k=0;k<5;k++){ c.fillStyle="rgba(90,60,30,.15)"; c.fillRect(x+2+Math.random()*12,0,1,h); } } },true);
     const floorM=P.vintage ? mat("t3Floor",()=>{ const m=lam(0xffffff,0.12,plank("t3plank","#7a5534","#3e2a18")); m.map.repeat.set(1.5,6); return m; })
@@ -47648,7 +47662,7 @@ let bootDrawT = 0;
 function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000)) return false;
   bootDrawT = performance.now(); return true; }
 function loop(now){
-  if(walkBooting||earlyBootBusy||railBusy){last=now;WarmDraw.step(now);requestAnimationFrame(loop);return;}
+  if(walkBooting||earlyBootBusy||railBusy){last=now;earlyTick(now);WarmDraw.step(now);requestAnimationFrame(loop);return;}
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   /* 点検: 車とヘリも入れる。描画が 1 秒 8 コマほどの端末では 0.05 秒で切り詰めていたため、車・ヘリの動きと時計が実際の半分以下の速さになっていた（夕方の空から 8.6 コマで、時計が 10 秒に 4 秒） */
