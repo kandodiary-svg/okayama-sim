@@ -19,7 +19,7 @@ const KG = (() => {
   // 種類: 0 庭の外, 1 芝, 2 池, 3 水路, 4 園路, 5 島, 6 茶畑, 7 畑, 8 砂
   function cls(x, z, r){ r = r || make(); if(!inP(r.out, x, z)) return 0; for(const k in r.i) if(inP(r.i[k], x, z)) return 5; for(const k in r.w) if(inP(r.w[k], x, z)) return 2; for(const p of r.p) if(inP(p, x, z)) return 4; for(const p of r.s) if(inP(p, x, z)) return 3; return 1; }
   const waterY = (x, z) => { const r = make(); for(const k in r.w) if(inP(r.w[k], x, z) || edge(r.w[k], x, z) < 3) return WY[k]; return G(x) - 0.28; };
-  const FL = [[[[-148, 6], [-86, 6], [-86, 46], [-94, 57], [-118, 53], [-130, 41], [-148, 45]], 4.95], [[[-22, 79], [-18, 93], [-8, 98], [7, 98], [9, 84], [0, 80]], 4.6]], fill = (x, z) => { for(const [P, y] of FL) if(inP(P, x, z)) return y; return NaN; };
+  const FL = [[[[-148, 6], [-86, 6], [-86, 46], [-94, 57], [-118, 53], [-130, 41], [-148, 45]], 5.3], [[[-22, 79], [-18, 93], [-8, 98], [7, 98], [9, 84], [0, 80]], 4.6]], fill = (x, z) => { for(const [P, y] of FL) if(inP(P, x, z)) return y; return NaN; };
   // 地面の表を直す（LmKit.level から）。cell = 走る・歩く格子
   function level(X, Z, cell){ const x = X - CX, z = Z - CZ, r = make(); if(x < -190 || x > 180 || z < -120 || z > 190 || !inP(r.out, x, z)) return fill(x, z); const c = cls(x, z), h = hill(x, z);
     if(cell) return c === 2 ? WY.sawa : c === 3 ? G(x) - 0.3 : c === 5 ? G(x) + 0.35 : G(x) + 0.08 + h;
