@@ -1770,7 +1770,7 @@ const StaKit = (() => {
   const LBL = new Map();
   function label(w, h, draw, glow = 0, key){
     if(key && LBL.has(key)) return LBL.get(key);
-    const t = lazyTex(w, h, draw); try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch(e){}
+    const t = window.__lazyTexOf(w, h, draw); try { t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch(e){}
     const m = new THREE.MeshStandardMaterial({ map: t, roughness: .5, metalness: 0, emissive: glow ? 0xffffff : 0x000000, emissiveMap: glow ? t : null, emissiveIntensity: glow || 1 });
     patch(m, "label"); if(key) LBL.set(key, m); return m;
   }
@@ -15696,6 +15696,7 @@ function lazyTex(w, h, draw){
   Object.defineProperty(t, "image", { configurable: true, enumerable: true, set: plain, get: () => { const t0 = performance.now(); plain(c); draw(c.getContext("2d"), w, h); LAZYST.drawn++; LAZYST.ms += performance.now() - t0; return c; } });
   return t;
 }
+window.__lazyTexOf = lazyTex;   // 駅の部品（stakit.js）は別の範囲にあるので、ここを通して使う
 const peekImg = (t) => t ? t.okaLazy || t.image : null;
 function canvasLazy(w,h,draw){ const t=lazyTex(w,h,draw); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t; }
 function canvasTex(w,h,draw,repeat,opt){
