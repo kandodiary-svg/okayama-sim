@@ -58,9 +58,13 @@ const BusKit = (() => {
     return LAY[op] = { op, O, F, mid, lift, floorAt, seats, blocks, ST, inDoor };
   }
   /* ================= 形を作る道具 ================= */
+  // 材質 1 つぶんの三角形の並び。足す時は NumBuf（v399）、読む時はふつうの並び（P・N・U）として見える
+  class Part { constructor() { this.p = new NumBuf(256); this.n = new NumBuf(256); this.u = new NumBuf(256); }
+    get P() { return this.p.arr(); } get N() { return this.n.arr(); } get U() { return this.u.arr(); }
+    set P(v) { this.p = NumBuf.of(v); } set N(v) { this.n = NumBuf.of(v); } set U(v) { this.u = NumBuf.of(v); } }
   function Bld() {
     const M = new Map();
-    const arr = (k) => M.get(k) || (M.set(k, { P: [], N: [], U: [] }), M.get(k));
+    const arr = (k) => M.get(k) || (M.set(k, new Part()), M.get(k));
     const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
     const B = {
       M,
@@ -68,7 +72,7 @@ const BusKit = (() => {
       put(k, g, m) { const o = arr(k); let P, N, U; if (g.isBufferGeometry) { const q = g.index ? g.toNonIndexed() : g; P = q.attributes.position.array; N = q.attributes.normal.array; U = q.attributes.uv ? q.attributes.uv.array : null; } else { P = g.P; N = g.N; U = g.U; }
         if (m) _nm.getNormalMatrix(m); const flip = m && m.determinant() < 0, n = P.length / 3;
         for (let i = 0; i < n; i++) { const j = flip ? (i % 3 === 1 ? i + 1 : i % 3 === 2 ? i - 1 : i) : i; _p.set(P[j * 3], P[j * 3 + 1], P[j * 3 + 2]); _n.set(N[j * 3], N[j * 3 + 1], N[j * 3 + 2]); if (m) { _p.applyMatrix4(m); _n.applyMatrix3(_nm).normalize(); }
-          o.P.push(_p.x, _p.y, _p.z); o.N.push(_n.x, _n.y, _n.z); o.U.push(U ? U[j * 2] : 0, U ? U[j * 2 + 1] : 0); } return B; },
+          o.p.p3(_p.x, _p.y, _p.z); o.n.p3(_n.x, _n.y, _n.z); o.u.p2(U ? U[j * 2] : 0, U ? U[j * 2 + 1] : 0); } return B; },
       add(b, m) { for (const [k, g] of b.M) B.put(k, g, m); return B; },
       box(k, w, h, d, x, y, z, rx, ry, rz) { if (w < 1e-4 || h < 1e-4 || d < 1e-4) return B; return B.put(k, new THREE.BoxGeometry(w, h, d), mtx(x, y, z, rx, ry, rz)); },
       rb(k, w, h, d, r, x, y, z, rx, ry, rz, crown) { return B.put(k, rbox(w, h, d, r, crown), mtx(x, y, z, rx, ry, rz)); },
@@ -537,7 +541,7 @@ const BusKit = (() => {
     g.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(idx) : idx, 1)); return g;
   }
   const GEO = {};
-  function geos(op, lvl) { const key = op + lvl; if (!GEO[key]) { GEO[key] = regroup(op, build(op)[lvl]); build(op)[lvl] = null; } return GEO[key]; }   // 組み立て途中の並びは捨てる（メモリ）
+  function geos(op, lvl) { const key = op + lvl; if (!GEO[key]) { const b = build(op), M = b[lvl]; GEO[key] = regroup(op, M); b[lvl] = null; for (const a of M.values()) if (a.p) { a.p.free(); a.n.free(); a.u.free(); } } return GEO[key]; }   // 組み立て途中の並びは捨てる（メモリ）
   // 読み込みの間に作っておく（近づいた時に止まらないように）
   function warm(op) { op = opOf(op); geos(op, "far"); geos(op, "near"); strapSet(op); }
   function toGeo(o, car) { return pack({ L: [[o.P, o.N, o.U, null]], n: o.P.length / 3, c: false }, car); }
