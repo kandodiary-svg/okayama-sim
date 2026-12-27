@@ -24918,8 +24918,8 @@ const JR = (() => {
     const gen = () => { if(!memo) memo = genStatic(); memoT = performance.now(); setTimeout(() => { if(performance.now() - memoT > 4000) memo = null; }, 5000); return memo; };
     /* v405: 走っていて次の区間（約 2km）が近づくたびに、全部の線路の形をその場で作り直していて、画面が 0.5〜0.9 秒止まっていた。
        8 ミリ秒ずつに分けて裏で作り、出来てから区間を 1 つずつ足す（要るのは見える距離の 600m 手前から） */
-    let gj = null; const genLater = cb => { if(memo){ gen(); cb(memo); return; } if(gj){ gj.push(cb); return; } gj = [cb]; const it = genStaticSteps();
-      const go = () => { const t = performance.now(); let r; try { do r = it.next(); while(!r.done && performance.now() - t < 8); } catch(x){ console.warn("rail static", x); const L = gj; gj = null; for(const f of L) f(null); return; }
+    let gj = null, jump = false; const genLater = cb => { if(memo){ gen(); cb(memo); return; } if(gj){ gj.push(cb); return; } gj = [cb]; const it = genStaticSteps();
+      const go = () => { const t = performance.now(); let r; try { do r = it.next(); while(!r.done && performance.now() - t < (jump ? 20 : 8)); } catch(x){ console.warn("rail static", x); const L = gj; gj = null; for(const f of L) f(null); return; }
         if(!r.done){ setTimeout(go, 6); return; } memo = r.value; gen(); const L = gj; gj = null; for(const f of L) f(memo); }; go(); };
     const regen = (ck, key, withUV) => () => { const t = new THREE.BufferGeometry(); const arr = gen().G.get(ck)[key];
       t.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3)); t.computeVertexNormals();
@@ -24953,7 +24953,7 @@ const JR = (() => {
     const c0 = camera.position.lengthSq() > 1 ? camera.position : { x:0, z:0 };
     for(const [ck, G] of (LAZY ? [] : Gm)) one(ck, G);
     if(LAZY){ for(const [ck, G] of Gm) if(want(ck, c0)) one(ck, G);
-      let busy = false; setInterval(() => { const c = camera.position, need = [];
+      let busy = false, lx = camera.position.x, lz = camera.position.z; setInterval(() => { const c = camera.position, need = []; jump = Math.hypot(c.x - lx, c.z - lz) > 1000 || busy && jump; lx = c.x; lz = c.z;   // jump: 遠くへ一瞬で移った時は、早く出す
         for(const ck of bnd.keys()){ const w = want(ck, c), have = built.has(ck);
           if(w && !have) need.push(ck);
           else if(!w && have){ const b = bnd.get(ck), dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); if(Math.hypot(dx, dz) < (LITE ? LITE_VIEW + 800 : camera.far + 1800)) continue;
@@ -33017,7 +33017,7 @@ const Walk=(()=>{
       for(const l of L_){ const dx=l.pose.x-camera.position.x, dz=l.pose.z-camera.position.z, d2=dx*dx+dz*dz;
         const f=d2>22500 && l.kind!=="jr" && !(W.car&&W.car.line===l) && !(l.dwell>0&&l.held<0.11) && (d2>490000 || dx*fx+dz*fz<0.3*Math.sqrt(d2)); (f?far:near).push(l); } L_=near; }
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW&&!slow&&k?services.slice():L_){ if(k && slow && !services.includes(l)) continue; if(l._ac>0){ const a=l._ac; l._ac=0; service(l,a); } service(l,h); } }
-    if(far) for(const l of far){ l._ac=(l._ac||0)+sdt; if(l._ac<0.09 || !services.includes(l)) continue; const a=l._ac; l._ac=0; service(l,Math.min(a,0.2)); }
+    if(far) for(const l of far){ l._ac=(l._ac||0)+sdt; if(l._ac<0.09 || !services.includes(l)) continue; const a=l._ac; l._ac=0; service(l,Math.min(a,0.3)); }
     trainDetail();
     if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }

@@ -12846,7 +12846,7 @@ const TownKit = (() => {
     draw(cam, high); }
   // 郵便ポストの追加（推定の場所）: 角形と、昔の丸形（古い町の近く）
   // v405: 始まった後は、5 ミリ秒ごとに画面へ返す（まとめて置くと 0.3〜0.4 秒止まっていた）
-  async function posts(){ let n = 0, t0 = performance.now(); placedT = t0; if(!ok || !FgStreet.ok) return 0; for(const [x, z, t] of sites.post){ if(window.__playReady && performance.now() - t0 > 5){ await new Promise(r => setTimeout(r, 12)); t0 = performance.now(); } let p = null; for(let r = 0; r <= 5 && !p; r += 0.5) for(let k = 0; k < (r ? 14 : 1); k++){ const a = k / 14 * 6.2832, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if(FgStreet.free(px, pz) && !onCross(px, pz, 0.4) && !nearTramTrack(px, pz) && (r > 4 || kind(px, pz) === 2)){ p = [px, pz]; break; } } if(!p) continue; const f = FgStreet.laneDir(p[0], p[1]) || [0, 1], a = Math.atan2(f[0], f[1]), y = hAt(p[0], p[1]); if(t){ if(put("post", "pbr", p[0], y, p[1], a)) n++; } else { FgStreet.add("post", p[0], y, p[1], a); n++; } } console.log("townkit posts", n); return n; }
+  async function posts(){ let n = 0, t0 = performance.now(); placedT = t0; if(!ok || !FgStreet.ok) return 0; for(const [x, z, t] of sites.post){ if(window.__playReady && performance.now() - t0 > 5){ await new Promise(r => setTimeout(r, 12)); placedT = t0 = performance.now(); } let p = null; for(let r = 0; r <= 5 && !p; r += 0.5) for(let k = 0; k < (r ? 14 : 1); k++){ const a = k / 14 * 6.2832, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if(FgStreet.free(px, pz) && !onCross(px, pz, 0.4) && !nearTramTrack(px, pz) && (r > 4 || kind(px, pz) === 2)){ p = [px, pz]; break; } } if(!p) continue; const f = FgStreet.laneDir(p[0], p[1]) || [0, 1], a = Math.atan2(f[0], f[1]), y = hAt(p[0], p[1]); if(t){ if(put("post", "pbr", p[0], y, p[1], a)) n++; } else { FgStreet.add("post", p[0], y, p[1], a); n++; } } placedT = performance.now(); console.log("townkit posts", n); return n; }
   /* ---- 確かめ用 ---- */
   const counts = () => { const o = {}; for(const L of bags.values()) for(const it of L) o[it.g.n] = (o[it.g.n] || 0) + 1; return o; };
   const list = (n, cam, R) => { const out = []; for(const [b, L] of bags) for(const it of L) if(it.g.n === n){ const d = Math.hypot(it.x - cam.x, it.z - cam.z); if(d < (R || 500)) out.push([+it.x.toFixed(1), +it.y.toFixed(2), +it.z.toFixed(1), +Math.atan2(it.s, it.c).toFixed(2), +d.toFixed(0), b]); } return out.sort((a, b) => a[4] - b[4]); };
@@ -40068,8 +40068,8 @@ const JR = (() => {
     const gen = () => { if(!memo) memo = genStatic(); memoT = performance.now(); setTimeout(() => { if(performance.now() - memoT > 4000) memo = null; }, 5000); return memo; };
     /* v405: 走っていて次の区間（約 2km）が近づくたびに、全部の線路の形をその場で作り直していて、画面が 0.5〜0.9 秒止まっていた。
        8 ミリ秒ずつに分けて裏で作り、出来てから区間を 1 つずつ足す（要るのは見える距離の 600m 手前から） */
-    let gj = null; const genLater = cb => { if(memo){ gen(); cb(memo); return; } if(gj){ gj.push(cb); return; } gj = [cb]; const it = genStaticSteps();
-      const go = () => { const t = performance.now(); let r; try { do r = it.next(); while(!r.done && performance.now() - t < 8); } catch(x){ console.warn("rail static", x); const L = gj; gj = null; for(const f of L) f(null); return; }
+    let gj = null, jump = false; const genLater = cb => { if(memo){ gen(); cb(memo); return; } if(gj){ gj.push(cb); return; } gj = [cb]; const it = genStaticSteps();
+      const go = () => { const t = performance.now(); let r; try { do r = it.next(); while(!r.done && performance.now() - t < (jump ? 20 : 8)); } catch(x){ console.warn("rail static", x); const L = gj; gj = null; for(const f of L) f(null); return; }
         if(!r.done){ setTimeout(go, 6); return; } memo = r.value; gen(); const L = gj; gj = null; for(const f of L) f(memo); }; go(); };
     const regen = (ck, key, withUV) => () => { const t = new THREE.BufferGeometry(); const arr = gen().G.get(ck)[key];
       t.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3)); t.computeVertexNormals();
@@ -40103,7 +40103,7 @@ const JR = (() => {
     const c0 = camera.position.lengthSq() > 1 ? camera.position : { x:0, z:0 };
     for(const [ck, G] of (LAZY ? [] : Gm)) one(ck, G);
     if(LAZY){ for(const [ck, G] of Gm) if(want(ck, c0)) one(ck, G);
-      let busy = false; setInterval(() => { const c = camera.position, need = [];
+      let busy = false, lx = camera.position.x, lz = camera.position.z; setInterval(() => { const c = camera.position, need = []; jump = Math.hypot(c.x - lx, c.z - lz) > 1000 || busy && jump; lx = c.x; lz = c.z;   // jump: 遠くへ一瞬で移った時は、早く出す
         for(const ck of bnd.keys()){ const w = want(ck, c), have = built.has(ck);
           if(w && !have) need.push(ck);
           else if(!w && have){ const b = bnd.get(ck), dx = Math.max(b.x0 - c.x, 0, c.x - b.x1), dz = Math.max(b.z0 - c.z, 0, c.z - b.z1); if(Math.hypot(dx, dz) < (LITE ? LITE_VIEW + 800 : camera.far + 1800)) continue;
@@ -48167,7 +48167,7 @@ const Walk=(()=>{
       for(const l of L_){ const dx=l.pose.x-camera.position.x, dz=l.pose.z-camera.position.z, d2=dx*dx+dz*dz;
         const f=d2>22500 && l.kind!=="jr" && !(W.car&&W.car.line===l) && !(l.dwell>0&&l.held<0.11) && (d2>490000 || dx*fx+dz*fz<0.3*Math.sqrt(d2)); (f?far:near).push(l); } L_=near; }
     { const n=Math.max(1,Math.ceil(sdt/0.05-1e-6)), h=sdt/n; for(let k=0;k<n;k++) for(const l of BW&&!slow&&k?services.slice():L_){ if(k && slow && !services.includes(l)) continue; if(l._ac>0){ const a=l._ac; l._ac=0; service(l,a); } service(l,h); } }
-    if(far) for(const l of far){ l._ac=(l._ac||0)+sdt; if(l._ac<0.09 || !services.includes(l)) continue; const a=l._ac; l._ac=0; service(l,Math.min(a,0.2)); }
+    if(far) for(const l of far){ l._ac=(l._ac||0)+sdt; if(l._ac<0.09 || !services.includes(l)) continue; const a=l._ac; l._ac=0; service(l,Math.min(a,0.3)); }
     trainDetail();
     if(W.drive){ WalkGait.reset(W.gait);  // v273: 「岡山で生活」で自分の車を運転中。歩く人の位置は車に合わせ、視点・場所の表示は車の側に任せる
       const C=Car.C; W.x=C.x; W.z=C.z; if(Number.isFinite(C.h)) W.y=C.h; emUpdate(); drawPeople(); stationCrowd(dt); stationPA(dt); return; }
