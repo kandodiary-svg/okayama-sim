@@ -15034,6 +15034,8 @@ const Traffic = (()=>{
       else if(lat && d<24){ _q.x+=c.dz*lat; _q.z-=c.dx*lat; }
       for(let n=0;n<N;n++){ const ux=_q.x-_cx[n], uz=_q.z-_cz[n]; if(Math.abs(ux)+Math.abs(uz)>14) continue; const o=_cl[n]; if(Math.abs(_q.y-o.y)>2.4) continue; const oh=o.type.l/2+0.15, dot=tx*o.dx+tz*o.dz, ow=o.type.w/2+(o.chg&&!o.chg.p&&!c.chg&&o.plan[0]===c.plan[0]?1.9:dot>0.97?(o.plan[0]!==c.plan[0]&&dv(o,c)?0.06:c.call&&lat>0.3?0.28:o.chg||o.call&&o.lat>0.3?0.05:-0.2):dot<-0.94?-0.04:0.12);   // すれ違う車とは、車体が触れない所まで寄れる。前で自分の車線へ移って来る途中の車は、横にいても前の車として見る
        
+        // v416: 細い車（バイク）は、車体の幅の真ん中・両端の 3 点だけでは間を抜けてしまうので、幅の中をまとめて見る（歩道へ寄り始めたバスが、前のバイクを見落として重なっていた）
+        if(o.type.w<1.2 && Math.abs(dot)>0.7 && Math.abs(ux*o.dx+uz*o.dz)<oh && Math.abs(ux*o.dz-uz*o.dx)<ow+hw){ _ca.o=o; _ca.d=Math.max(0,d-0.35); return; }
         for(let kk=0;kk<3;kk++){ const k=kk===2?-1:kk, px=ux+tz*hw*k, pz=uz-tx*hw*k, al=px*o.dx+pz*o.dz, la=px*o.dz-pz*o.dx; if(Math.abs(al)<oh && Math.abs(la)<ow){ _ca.o=o; _ca.d=Math.max(0,d-0.35); return; } } } } }
   /* 車体どうしがぐるりと塞ぎ合って動けない時（節点の無い所で交わる細い道など）: 横向きに塞がれている車のうち番号のいちばん小さい 1 台だけが、先に抜ける */
   // 後ろへ D m 下がれるか（今の車線・線の中で、後ろに車も人もいない）
