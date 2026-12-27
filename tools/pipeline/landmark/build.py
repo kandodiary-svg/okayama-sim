@@ -3,6 +3,7 @@
 import json, math; from city import *
 S = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json'))); kill = {}; out = []; OLD = []
 BW = np.array([[a, q, 1 - a - q] for a in np.linspace(.05, .9, 8) for q in np.linspace(.05, .9, 8) if a + q < 1])
+NEW = next(i for i, s in enumerate(S) if s['id'] == 'dai1')
 def grow(P, d):
     P = np.array(P, float); c = P.mean(0); a = sum(P[i][0] * P[(i + 1) % len(P)][1] - P[(i + 1) % len(P)][0] * P[i][1] for i in range(len(P))); s = 1 if a > 0 else -1; O = []
     for i in range(len(P)):
@@ -48,6 +49,14 @@ for s in S:
             X, Z = M[m, 0][:, None], M[m, 2][:, None]; x_0, z_0, x_1, z_1 = sg.T
             with np.errstate(divide='ignore', invalid='ignore'): h = ((z_0 > Z) != (z_1 > Z)) & (X < (x_1 - x_0) * (Z - z_0) / np.where(z_1 == z_0, 1e-9, z_1 - z_0) + x_0)
             n = m[h.sum(1) % 2 == 1]; d = np.round(abs(M[n, 1] - hi[1]), 1) + (hi[0] - lo[0]) * (hi[2] - lo[2]) * 1e-6; b = d < best[n]; best[n[b]] = d[b]; fate[n[b]] = int(g)
+        if S.index(s) >= NEW:             # 8 回目から: 屋根のひとつながりを、丸ごと残すか丸ごと消す（下の壁に従う。壁が分からない時は、消える割合で）
+            kk = kill.setdefault(key, set()); cid = comps(T); g0 = np.array([int(e) in kk for e in k])
+            for i in range(cid.max() + 1):
+                m = cid == i; a, b = (fate[m] == 1).sum(), (fate[m] == 0).sum(); w = a > b if a != b else g0[m].mean() > .5
+                if g0[m].all() and w or not g0[m].any() and not w: continue
+                (kk.update if w else kk.difference_update)(map(int, k[m])); chg[0 if w else 1] += int((g0[m] != w).sum())
+            if not kk: del kill[key]
+            continue
         nb = np.zeros(len(k), bool)       # 新しい建物の足元に掛かる古い屋根は、残さない（突き抜けて見える）
         for q in s.get('bk') or []:
             aa = math.radians(s.get('yaw', 0)); cc, nn = math.cos(aa), math.sin(aa); nb |= inpoly(grow([[s['x'] + u * cc + v * nn, s['z'] - u * nn + v * cc] for u, v in q[0]], .5), M[:, 0], M[:, 2])
