@@ -75,7 +75,7 @@ for s in S:
     if any(chg): print('屋根を壁に合わせた', s['id'], '消す +%d 残す +%d' % tuple(chg))
     OLD.append((s, P, float(min(low)) if low else 0))
     y = s.get('y', float(min(low)) if low else 0); r = s.get('rad') or float(np.hypot(A[:, 0] - s['x'], A[:, 1] - s['z']).max())
-    out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), no=s.get('no'), lv=s.get('lv'), cap=s.get('cap'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
+    out.append({k: v for k, v in dict(id=s['id'], n=s.get('n'), x=s['x'], z=s['z'], y=round(y, 2), yaw=s.get('yaw', 0), rad=round(r, 1), r=s.get('r'), fix=s.get('fix'), sg=s.get('sg'), op=s.get('op'), bk=s.get('bk'), no=s.get('no'), lv=s.get('lv'), lvf=s.get('lvf'), cap=s.get('cap'), poly=s.get('poly') or [[[round(a, 1), round(b, 1)] for a, b in p] for p in P]).items() if v is not None}); print(s['id'], 'y %.1f rad %.0f' % (y, r), '消す', len(low), 'チャンク')
 # 消した棟の壁に付いていた突き出し看板（街の小物の層。2〜4 三角形の板）も消す。残ると、新しい壁の前に柱のように浮く
 def near(P, x, z):
     d = 1e9
@@ -121,3 +121,9 @@ for (f, p, n), t in kill.items():
     if len(t) >= n: K[f'{f}:{p}'] = 1; continue
     t = sorted(t); K[f'{f}:{p}'] = [t[0]] + [b - a for a, b in zip(t, t[1:])]
 json.dump(dict(b=out, kill=K, off=[v for q in sorted(off) for v in q]), open(R + 'lm.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('棟', len(out), '三角形', sum(len(t) for t in kill.values()), os.path.getsize(R + 'lm.json'), 'B')
+# sk: 作り直した寺や神社の敷地では、神社・寺の一般の形（data/shrine.json の b）を外す（二重に建つのを防ぐ）
+SKP = [grow(p, 1.0) for s in S if s.get('sk') for p in s['kill'] if len(p)]
+if SKP:
+    sp = os.path.join(R, 'shrine.json'); J = json.load(open(sp, encoding='utf8')); n0 = len(J['b'])
+    J['b'] = [b for b in J['b'] if not any(inpoly(p, np.array([b[1]]), np.array([b[2]]))[0] for p in SKP)]
+    if len(J['b']) != n0: json.dump(J, open(sp, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':')); print('神社・寺の一般の形を外した', n0 - len(J['b']))

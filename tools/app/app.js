@@ -8551,9 +8551,15 @@ function buildWater(g, buf, lazy){
         for(let c=0;c<wc.length;c+=2){ const j=wc[c], i=wc[c+1], y=WL[j*nx+i]/100;
           const x0=g.x0+i*g.step, z0=g.z0+j*g.step, x1=x0+g.step, z1=z0+g.step;
           pos.set([x0,lv(j,i,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j,i+1,y),z0, x1,lv(j,i+1,y),z0, x0,lv(j+1,i,y),z1, x1,lv(j+1,i+1,y),z1], o); o+=18; }
-        const t=new THREE.BufferGeometry(); t.setAttribute("position", new THREE.BufferAttribute(pos,3));
-        const uv=new Float32Array(n*12); for(let q=0;q<n*6;q++){ uv[q*2]=pos[q*3]/18; uv[q*2+1]=pos[q*3+2]/18; } t.setAttribute("uv", new THREE.BufferAttribute(uv,2));
-        t.computeVertexNormals(); return t; };
+        // v412: 隣り合う水面の高さが違う所（橋の下、区画の境、堰）は、低い側から見ると間の川底が灰色の帯に見えたので、同じ水の色の面でつなぐ
+        const F=[]; const face=(x0,z0,x1,z1,a0,a1,b0,b1)=>{ if(Math.max(Math.abs(a0-b0),Math.abs(a1-b1))<0.02) return; F.push(x0,a0,z0, x0,b0,z0, x1,a1,z1, x1,a1,z1, x0,b0,z0, x1,b1,z1); };
+        for(let c=0;c<wc.length;c+=2){ const j=wc[c], i=wc[c+1], y=WL[j*nx+i]/100, x1=g.x0+(i+1)*g.step, z1=g.z0+(j+1)*g.step, x0=x1-g.step, z0=z1-g.step;
+          if(i+2<nx && WL[j*nx+i+1]!==-32768){ const v=WL[j*nx+i+1]/100; face(x1,z1, x1,z0, lv(j+1,i+1,y),lv(j,i+1,y), lv(j+1,i+1,v),lv(j,i+1,v)); }
+          if(j+2<nz && WL[(j+1)*nx+i]!==-32768){ const v=WL[(j+1)*nx+i]/100; face(x0,z1, x1,z1, lv(j+1,i,y),lv(j+1,i+1,y), lv(j+1,i,v),lv(j+1,i+1,v)); } }
+        const all=F.length ? new Float32Array(pos.length+F.length) : pos; if(F.length){ all.set(pos); all.set(F,pos.length); }
+        const t=new THREE.BufferGeometry(); t.setAttribute("position", new THREE.BufferAttribute(all,3));
+        const uv=new Float32Array(all.length/3*2); for(let q=0;q<uv.length/2;q++){ uv[q*2]=all[q*3]/18; uv[q*2+1]=(all[q*3+2]+(q>=n*6 ? all[q*3+1] : 0))/18; } t.setAttribute("uv", new THREE.BufferAttribute(uv,2));
+        t.computeVertexNormals(); const N3=t.attributes.normal.array; for(let q=n*6;q<all.length/3;q++){ N3[q*3]=0; N3[q*3+1]=1; N3[q*3+2]=0; } return t; };
       const nrm=canvasTex(256,256,(gg,w,h)=>{ const im=gg.createImageData(w,h); for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const a=Math.sin(x*0.19+Math.sin(y*0.07)*2.0)*0.5+Math.sin((x+y)*0.11)*0.3+Math.sin(y*0.23-x*0.05)*0.2;
           const b=Math.cos(y*0.17+Math.sin(x*0.09)*1.7)*0.5+Math.cos((x-y)*0.13)*0.3; const k=(y*w+x)*4; im.data[k]=128+a*40; im.data[k+1]=128+b*40; im.data[k+2]=255; im.data[k+3]=255; } gg.putImageData(im,0,0); });
       const wm = SkyEnv.enabled ? new THREE.MeshStandardMaterial({color:0x13282c, roughness:0.07, metalness:0.0, envMapIntensity:1.25, normalMap:nrm, normalScale:new THREE.Vector2(0.22,0.22), transparent:true, opacity:0.92, depthWrite:true})   /* v152: 水面に実際の空が映る（斜めから見るほど強く） */
