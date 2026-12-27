@@ -842,7 +842,7 @@ const ShCache = (() => {
       extensions: { fragDepth: true }, depthFunc: THREE.AlwaysDepth, depthTest: true, depthWrite: true, side: THREE.DoubleSide, blending: THREE.NoBlending }); m.toneMapped = false; m.fog = false;
     quad = new THREE.Mesh(v, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); quad.name = "okaShQuad"; quad.castShadow = true; quad.frustumCulled = false; quad.customDepthMaterial = m; quad.layers.enableAll(); quad.matrixAutoUpdate = false; }
   /* three.r128.oka.js の影の絵の所から呼ばれる。draw(物) = その物と中身の影を、今の描き先へ描く。偽を返すと、今まで通り全部を描く */
-  function run(sc, draw){ if(sc !== scene || !SunBox.on || !window.__playReady) return false; const L = StatCull.list; if(!L.length || L[0].g.okaView === undefined) return false;
+  function run(sc, draw){ if(sc !== scene) return false; const L = StatCull.list; if(!SunBox.on || !window.__playReady){ if(items.length){ reset(); st.why = "off"; for(const e of L) e.g.okaView = undefined; } if(rt && !SunBox.on){ rt.dispose(); rt = null; } return false; } if(!L.length || L[0].g.okaView === undefined) return false;
     const sh = sun.shadow, size = sh.mapSize.x, now = performance.now(); if(!quad) mk(); if(rt && rt.width !== size){ rt.dispose(); rt = null; valid = false; }
     if(!rt){ rt = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat }); rt.texture.name = "okaShCache"; }
     F.copy(sh.getFrustum()); let why = ep !== SunBox.ep ? "place" : now - at > 20000 ? "time" : valid ? check() : st.why || "first"; const s0 = renderer.asyncSkipped;
@@ -977,7 +977,7 @@ const Post = (() => {
     const a = renderer.asyncPrograms, l = renderer.asyncAll, n = renderer.asyncSkipped; renderer.asyncPrograms = renderer.asyncAll = true; try { renderer.render(qscene, qcam); } finally { renderer.asyncPrograms = a; renderer.asyncAll = l; } DRAW.missP += renderer.asyncSkipped - n; }
   let aoOn = true; const AOH = aoM.uniforms.uH.value;
   function render(scene, cam){
-    if(!(want && ok && !failed)){ renderer.toneMappingExposure = 1; drawScene(scene, cam, 1); return; }
+    if(!(want && ok && !failed)){ DRAW.missP = 0; renderer.toneMappingExposure = 1; drawScene(scene, cam, 1); return; }
     try {
       alloc(); DRAW.missP = 0;
       renderer.setRenderTarget(rt); renderer.clear(); renderer.toneMappingExposure = -1; drawScene(scene, cam, 1); renderer.toneMappingExposure = 1;
@@ -1004,7 +1004,7 @@ const Post = (() => {
       compM.uniforms.tColor.value = rt.texture; compM.uniforms.tAO.value = aoA.texture; compM.uniforms.tBloom.value = src.texture; compM.uniforms.uPx.value.set(1 / W, 1 / H);
       compM.uniforms.uAO.value = aoOn ? (inV ? 1.0 : night > 0.5 ? 0.6 : 0.85) : 0; compM.uniforms.uBloom.value = cabin ? 0.12 : night > 0.5 ? 0.75 : night > 0.2 ? 0.35 : 0.12;
       pass(compM, null);
-    } catch(e){ failed = true; console.warn("Post off", e); renderer.toneMappingExposure = 1; renderer.setRenderTarget(null); renderer.render(scene, cam); }
+    } catch(e){ failed = true; DRAW.missP = 0; console.warn("Post off", e); renderer.toneMappingExposure = 1; renderer.setRenderTarget(null); renderer.render(scene, cam); }
   }
   function set(on){ want = !!on; if(!want) free(); W = H = 0; }
   // v337: 画質の段を変えた時（遊んでいる途中でも）
