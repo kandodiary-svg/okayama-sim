@@ -4928,27 +4928,34 @@ function shrinkTex(t, sk){ try { const a = t.image; if(!a || !a.width) return; c
    自分の車の前照灯も、頂点ごとの照明（Lambert）ではまだらになるので、画素ごとに円すいの光として足す */
 const POOL0 = /[?&]pool=0/.test(location.search), NLFAC0 = /[?&]nlfac=0/.test(location.search), NLTREE0 = /[?&]nltree=0/.test(location.search);   // v308: 比べる用
 const NightL = (() => {
-  const N = 1024, SPAN = 1600, cv = document.createElement("canvas"); cv.width = cv.height = N; const g = cv.getContext("2d");
+  /* v411: この地図は GPU を使わずに描く（willReadFrequently）。灯りの粒は数千あり、GPU に描かせると、描き終わるまで画面の側が 0.3〜0.6 秒待たされていた（夜に、初めて通る道で毎回） */
+  const N = 1024, SPAN = 1600, cv = document.createElement("canvas"); cv.width = cv.height = N; const g = cv.getContext("2d", { willReadFrequently: true });
   g.fillStyle = "#000"; g.fillRect(0, 0, N, N);
   const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   const U = { uNL: { value: tex }, uNLR: { value: new THREE.Vector3(-1e6, -1e6, SPAN) }, uNK: { value: 0 }, uHP: { value: new THREE.Vector3() }, uHD: { value: new THREE.Vector3(0, 0, 1) }, uHK: { value: 0 } };
-  const sprite = (r, gg, b) => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  const sprite = (r, gg, b) => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d", { willReadFrequently: true }), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, `rgba(${r},${gg},${b},${POOL0 ? 0.46 : 0.72})`); if(!POOL0) gr.addColorStop(0.16, `rgba(${r},${gg},${b},0.42)`); gr.addColorStop(0.35, `rgba(${r},${gg},${b},${POOL0 ? 0.25 : 0.24})`);   /* v308: 灯りの真下を明るく（光だまりが見えなかった） */ gr.addColorStop(0.7, `rgba(${r},${gg},${b},0.07)`); gr.addColorStop(1, `rgba(${r},${gg},${b},0)`); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c; };
   const SPR = [sprite(250, 246, 236), sprite(255, 206, 150)];
-  let pts = null, warm = null, cx = 1e9, cz = 1e9;
-  let baseP = [], baseC = []; const extra = new Map(); let small = null;   // v302: 電柱の防犯灯などを後から足す（small: 光だまりが小さく弱い灯り）
-  function combine(){ let p = baseP, c = baseC; const sm = new Array(baseP.length / 3).fill(0); for(const [P, C, S] of extra.values()){ p = p.concat(P); c = c.concat(C); for(let i = 0; i < P.length / 3; i++) sm.push(S ? 1 : 0); }
-    pts = p; small = sm; warm = new Uint8Array(p.length / 3); for(let i = 0; i < warm.length; i++) warm[i] = c[i * 3 + 2] < 0.7 ? 1 : 0; cx = 1e9; }
+  let pts = null, warm = null, small = null, cx = 1e9, cz = 1e9;   // pts: 灯り 1 つに 3 つの数
+  let baseP = [], baseC = []; const extra = new Map();   // v302: 電柱の防犯灯などを後から足す（small: 光だまりが小さく弱い灯り）
+  /* v411: 街が読まれるたびに増える灯りは、後ろに足して、その分だけ描き足す（明るい方へ足す描き方なので、順番によらず全部描き直した時と同じ）。今までは 1 区画ごとに全部の一覧を作り直し、地図も全部描き直していた */
+  let from = 0;   // ここから後ろの灯りは、まだ地図に描いていない
+  function push(P, C, S){ for(let i = 0; i < P.length; i++) pts.push(P[i]); for(let i = 0; i < P.length / 3; i++){ small.push(S ? 1 : 0); warm.push(C[i * 3 + 2] < 0.7 ? 1 : 0); } }
+  let lastK = null;   // 並びの一番後ろにある一覧の名前
+  function combine(){ pts = []; small = []; warm = []; push(baseP, baseC, false); lastK = null; for(const [k, [P, C, S]] of extra){ push(P, C, S); lastK = k; } cx = 1e9; }
   function setLamps(p, c){ baseP = Array.from(p); baseC = Array.from(c); combine(); }
-  function addLamps(key, p, c, isSmall){ extra.set(key, [p, c, !!isSmall]); if(baseP.length || p.length) combine(); }
+  function addLamps(key, p, c, isSmall){ const o = extra.get(key), S = !!isSmall; extra.set(key, [p, c, S]); if(!(baseP.length || p.length)) return;
+    if(!pts || (o && lastK !== key)){ combine(); return; }
+    let a = 0; if(o){ const P = o[0], C = o[1]; if(o[2] !== S || p.length < P.length){ combine(); return; } for(let i = 0; i < P.length; i++) if(P[i] !== p[i] || C[i] !== c[i]){ combine(); return; } a = P.length; }   // 前と同じ並びの後ろに増えただけなら、増えた分だけ
+    lastK = key; if(a < p.length) push(p.slice(a), c.slice(a), S); }
+  function dots(a){ const x0 = cx - SPAN / 2, z0 = cz - SPAN / 2, k = N / SPAN, r = 17 * k; let m = 0; g.globalCompositeOperation = "lighter";
+    for(let i = a, n = pts.length / 3; i < n; i++){ const px = (pts[i * 3] - x0) * k, pz = (pts[i * 3 + 2] - z0) * k; if(px < -r || pz < -r || px > N + r || pz > N + r) continue; m++; if(small[i]){ const rs = r * 0.55; g.globalAlpha = 1.0; g.drawImage(SPR[warm[i]], px - rs, pz - rs, 2 * rs, 2 * rs); g.globalAlpha = 1; } else g.drawImage(SPR[warm[i]], px - r, pz - r, 2 * r, 2 * r); }
+    g.globalCompositeOperation = "source-over"; from = pts.length / 3; return m; }
   function redraw(x, z){
-    cx = Math.round(x / 200) * 200; cz = Math.round(z / 200) * 200; const x0 = cx - SPAN / 2, z0 = cz - SPAN / 2, k = N / SPAN, r = 17 * k;
-    U.uNLR.value.set(x0, z0, SPAN);
-    g.globalCompositeOperation = "source-over"; g.fillStyle = "#000"; g.fillRect(0, 0, N, N); g.globalCompositeOperation = "lighter";
-    for(let i = 0, n = pts.length / 3; i < n; i++){ const px = (pts[i * 3] - x0) * k, pz = (pts[i * 3 + 2] - z0) * k; if(px < -r || pz < -r || px > N + r || pz > N + r) continue; if(small && small[i]){ const rs = r * 0.55; g.globalAlpha = 1.0; g.drawImage(SPR[warm[i]], px - rs, pz - rs, 2 * rs, 2 * rs); g.globalAlpha = 1; } else g.drawImage(SPR[warm[i]], px - r, pz - r, 2 * r, 2 * r); }
-    g.globalCompositeOperation = "source-over"; tex.needsUpdate = true;
+    cx = Math.round(x / 200) * 200; cz = Math.round(z / 200) * 200; U.uNLR.value.set(cx - SPAN / 2, cz - SPAN / 2, SPAN);
+    g.globalCompositeOperation = "source-over"; g.fillStyle = "#000"; g.fillRect(0, 0, N, N); dots(0); tex.needsUpdate = true;
   }
-  function tick(night){ U.uNK.value = night; if(night < 0.05 || !pts) return; const c = camera.position; if(Math.abs(c.x - cx) > 250 || Math.abs(c.z - cz) > 250) redraw(c.x, c.z); }
+  function tick(night){ U.uNK.value = night; if(night < 0.05 || !pts) return; const c = camera.position; if(Math.abs(c.x - cx) > 250 || Math.abs(c.z - cz) > 250) redraw(c.x, c.z); else if(from < pts.length / 3 && dots(from)) tex.needsUpdate = true; }
   function head(on, px, py, pz, tx, ty, tz){ U.uHK.value = on; if(!on) return; U.uHP.value.set(px, py, pz); U.uHD.value.set(tx - px, ty - py, tz - pz).normalize(); }
   function patch(m, wallK){
     if(wallK != null) m.extensions = Object.assign(m.extensions || {}, { derivatives: true });
@@ -12998,10 +13005,10 @@ const PW_KEEP = /[?&]pwkeep=1/.test(location.search), PW_DENSE0 = /[?&]pwdense=0
    ?polelamp=0 で付けない */
 const PoleLamps = (() => {
   const OFF = /[?&]polelamp=0/.test(location.search);
-  let gen = -1, objs = [], glowM = null, lensM = null, nk = 0;
+  let gen = -1, objs = [], glowM = null, lensM = null, armM = null, nk = 0;
   const fr = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
   function rebuild(){
-    for(const o of objs){ scene.remove(o); o.geometry.dispose(); } objs = [];
+    for(const o of objs){ scene.remove(o); o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); } objs = [];
     const L = [];
     for(const F of FgProps.files.values()) for(const p of F.pole){
       if(p.rx == null || fr(p.x, p.z) > 0.42) continue;
@@ -13010,7 +13017,7 @@ const PoleLamps = (() => {
     }
     const P = [], C = [];
     if(L.length){
-      const n = L.length, mP = new THREE.MeshLambertMaterial({ color: 0x9a9c9e });
+      const n = L.length, mP = armM || (armM = new THREE.MeshLambertMaterial({ color: 0x9a9c9e }));
       if(!lensM) lensM = new THREE.MeshBasicMaterial({ color: 0x6a6a6a });
       const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.05, 0.05).translate(0.5, 0, 0), mP, n);
       const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.09, 0.16).translate(0.21, 0, 0), mP, n);
