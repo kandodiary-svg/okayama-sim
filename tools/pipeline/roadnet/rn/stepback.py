@@ -1,4 +1,4 @@
-"""v412 の仕上げ: 高さを直して急な段ができた線を元の高さへ戻し、白線を隠す・車線より高い板（kq）を外し、同じ向きの車線の間に引いた実線を破線にする
+"""v413 の仕上げ: 高さを直して急な段ができた線を元の高さへ戻し、白線を隠す・車線より高い板（kq）を外し、同じ向きの車線の間に引いた実線を破線にする
 python3 stepback.py OLD(公開中) DATA SHOWN.npz [fix]"""
 import sys,json,numpy as np; _a=sys.argv[:]; sys.path[:0]=["/home/claude/tl","/home/claude/tl/rn","/tmp/w"]; import ln,lnio,tl,surf,marksio
 from collections import defaultdict

@@ -10755,7 +10755,7 @@ const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null, nouhi
           if(side > 0) quad(CP, CC, T0, B0, B1, T1, conc); else quad(CP, CC, T0, T1, B1, B0, conc);
           if(high){
             const in0 = off(P0, i, side, 0.05 - CW, 0), in1 = off(P1, i + 1, side, 0.05 - CW, 0);
-            // v412: 縁石（地覆）の内側の面と上の面、歩道の段の面は、裏返しで道から見えず、欄干の下に川や地面が透けて見えていた。道の側・上へ向ける
+            // v413: 縁石（地覆）の内側の面と上の面、歩道の段の面は、裏返しで道から見えず、欄干の下に川や地面が透けて見えていた。道の側・上へ向ける
             if(side > 0){ quad(CP, CC, t(in0, -0.05 - u0), t(in0, CURB), t(in1, CURB), t(in1, -0.05 - u1), conc); quad(CP, CC, t(in0, CURB), t(o0, CURB), t(o1, CURB), t(in1, CURB), conc); }
             else { quad(CP, CC, t(in0, -0.05 - u0), t(in1, -0.05 - u1), t(in1, CURB), t(in0, CURB), conc); quad(CP, CC, t(in0, CURB), t(in1, CURB), t(o1, CURB), t(o0, CURB), conc); }
             const f0 = t(off(P0, i, side, -0.15, 0), CURB), f1 = t(off(P1, i + 1, side, -0.15, 0), CURB), s0 = b.S[i] / 2, s1 = b.S[i + 1] / 2;
