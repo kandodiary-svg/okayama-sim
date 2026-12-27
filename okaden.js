@@ -11527,7 +11527,7 @@ const WalkNav = (() => {
   const cancel = (name) => { for(let i = Q.length - 1; i >= 0; i--) if(Q[i].name === name) Q.splice(i, 1); if(curQ && curQ.name === name) curQ = null; };
   function pump(){ if(!curQ || Q.length && Q[0].ur && !curQ.ur){ if(!Q.length && !curQ) return; if(curQ) Q.splice(1, 0, curQ); curQ = Q.shift(); if(!curQ) return; }
     // 急ぎの計算は 1 コマの 1/3 まで（遅い PC で待たせすぎない）、下ごしらえは 1/20 まで（v399: 1/12 から。始まってすぐの重い時間に重なっていた）
-    const ms = curQ.ur ? (ui && ui.open || curQ.name === "go" || Q.some(q => q.name === "go") ? bound(frameMs * 0.6, 12, 120) : bound(frameMs * 0.33, 8, 36)) : bound(frameMs * 0.05, 1.5, 4), t = performance.now(); if(!curQ.ur && frameMs > 38 && (skip = !skip)) return;   // v404: 重い間、下ごしらえは 2 コマに 1 回
+    const ms = curQ.ur ? (ui && ui.open || curQ.name === "go" || Q.some(q => q.name === "go") ? bound(frameMs * 0.6, 12, 120) : bound(frameMs * 0.33, 8, 36)) : bound(frameMs * 0.05, 1.5, 4), t = performance.now(); if(!curQ.ur && frameMs > 38 && (skip = !skip)) return;   // v405: 重い間、下ごしらえは 2 コマに 1 回
     while(performance.now() - t < ms){ let r; try { r = curQ.g.next(); } catch(e){ console.warn("walknav " + curQ.name, e); r = { done:true, value:{ err:"計算できませんでした。" } }; }
       if(r.done){ const q = curQ; curQ = null; try { q.cb && q.cb(r.value); } catch(e){ console.warn("walknav cb", e); } return; } if(r.value === true) return; } }   // true = 読み込み待ち
 
@@ -12989,7 +12989,7 @@ unlink(line); A.stat.alt=(A.stat.alt||0)+1; return true; }
   /* 広場の口のまわりで、曲がる車体（前の角と後ろの内側）が、止まっている街の車に掛かる手前まで。10 秒待っても動かなければ、今までどおり進む */
   function street(line,look){ const me=line.pose; if(!Traffic.ready) return 1e9; const far=Math.hypot(me.x+48,me.z-5)>48; if(far){ const n=line.stops[line.index], q=line.stops[line.index-1]; if(!(n&&n.arc-line.travel<32||q&&line.travel-q.arc<32)) return 1e9; }   // v367: 停留所へ寄る所・出る所でも、止まっている街の車の角に触れない
     const t=S.t; if(line.cIgn>t&&line.cIgn<t+13) return 1e9; let best=1e9, hit=false; const at=!far&&line.v<2&&(line.signals||[]).some(g=>Math.abs((g.stop??g.s)-line.travel)<2.5); if(at) look=Math.max(look,28);   // 停止線で動き出す時は、交差点の先まで見て、中で止まっている車がいる間は出ない
-    // v404: この先の車体の置き場所（0.6m おき）は、車ごとに計算し直さず 1 度だけ。止まっている間は前のコマの分をそのまま使う
+    // v405: この先の車体の置き場所（0.6m おき）は、車ごとに計算し直さず 1 度だけ。止まっている間は前のコマの分をそのまま使う
     let sp=line.stP; if(!sp||sp.path!==line.path||sp.at!==line.travel||sp.t>t||t-sp.t>5) sp=line.stP={path:line.path,at:line.travel,t,A:[]}; const PA=sp.A;
     for(const c of Traffic.cars){ if(!c.type||c.x===undefined||c.v>1.5||Math.abs((c.y||0)-me.y)>2.5||Math.hypot(c.x-me.x,c.z-me.z)>12+look) continue; const L=c.type.l/2, W2=c.type.w/2;
       for(let d=0,k=0;d<look+0.6;d+=0.6,k++){ if(d-0.6>=best) break; const q=PA[k]||(PA[k]=H.busWheelPose(line.path,Math.min(line.path.len,line.travel+d))), dx=c.x-q.x, dz=c.z-q.z, co=Math.abs(q.fx*c.dx+q.fz*c.dz), si=Math.abs(q.fx*c.dz-q.fz*c.dx), g=0.12;
@@ -15103,7 +15103,7 @@ void main(){ivec2 p=ivec2(gl_FragCoord.xy),a=p*sz/gs,b=(p+1)*sz/gs;float E=0.,n=
     /* v356: 1 コマが長い機械で多めに進めていたのをやめる。遅い機械ほど 1 コマがさらに長くなり、始まってから 2〜3 分、動きがずっと重くなっていた（本人のパソコンで 1 コマ平均 54ms・最長 324ms をここで使っていた）。
        決まった量だけにし、ここで使った時間の 12 倍は休む（全体の 8% まで）。全部終わるのは 2 分ほど後になるだけで、絵は同じ */
     const now = performance.now(); if(now < rest) return; renderer.resetState();
-    /* v404: 遊んでいる間の 1 回分を、重い間は半分にする（始まって 1 分ほど、絵を塗る側の時間を 1 コマに約 10 ミリ秒ここで使っていた）。その分、塗る側が空いている読み込みの間に多く進める */
+    /* v405: 遊んでいる間の 1 回分を、重い間は半分にする（始まって 1 分ほど、絵を塗る側の時間を 1 コマに約 10 ミリ秒ここで使っていた）。その分、塗る側が空いている読み込みの間に多く進める */
     const boot = !window.__playReady; let left = boot ? SLICE : shMs > 28 ? SLICE >> 2 : SLICE >> 1;
     jobs = jobs.filter(j => { if(!alive(j)){ if(j.d) gl.deleteTexture(j.d); drop(j); return false; } const n = step(j, left); if(n < 0){ drop(j); return false; } left -= n; return true; });   // 途中で要らなくなった絵は、やめる
     while(jobs.length < 6 && left > 0 && q.length && st.on){ const j = q.shift(); if(!alive(j)) continue; begin(j); left -= step(j, left); jobs.push(j); }
@@ -15210,7 +15210,7 @@ const sun = new THREE.DirectionalLight(0xfff0d8, 0.72); sun.position.set(-450, 8
 let SUN_DIR = new THREE.Vector3(-450, 820, 380).normalize();
 // 影（v11）: カメラの周り約 340m 四方だけ。PC の性能に合わせて「影: なし」にできる
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = true;
-/* v404: 影の絵の置き回し（ShCache、下）を使う時は、影の範囲と影の絵を同じ割合で 1.25 倍にする（1 画素の細かさは同じ）。余った分だけ、歩いても範囲を動かさずに済む */
+/* v405: 影の絵の置き回し（ShCache、下）を使う時は、影の範囲と影の絵を同じ割合で 1.25 倍にする（1 画素の細かさは同じ）。余った分だけ、歩いても範囲を動かさずに済む */
 const SHG = !!THREE.okaPatch && renderer.capabilities.isWebGL2 && PAGE === "play" && LITE_LV === 0 && !/[?&]shcache=0/.test(location.search) ? 1.25 : 1;
 sun.castShadow = true; sun.shadow.mapSize.set(2048 * SHG, 2048 * SHG);
 { const c=sun.shadow.camera; c.left=-170; c.right=170; c.top=170; c.bottom=-170; c.near=50; c.far=2600; }
@@ -15519,7 +15519,7 @@ const StatCull = (() => { const ON = !!THREE.okaPatch && !/[?&]statcull=0/.test(
   function end(){ for(const e of list) e.g.okaView = undefined; }
   return { tick, begin, end, st, list, get on(){ return ON; }, get turn(){ return turn; } }; })();
 window.__StatCull = StatCull;
-/* v404: 動かない物の影は、1 度描いた絵を取っておいて使い回す（ShCache）。影を描き直すたびに、駅・建物・木・電柱など動かない物も全部描いていて、
+/* v405: 動かない物の影は、1 度描いた絵を取っておいて使い回す（ShCache）。影を描き直すたびに、駅・建物・木・電柱など動かない物も全部描いていて、
    本人のパソコンの岡山駅前で、1 コマの絵を塗る時間（約 37 ミリ秒）の半分近く、描く支度（約 25 ミリ秒）の 3 分の 1 が影だった。
    ・動かない物（StatCull が「動かない」と見ている物だけ）を、画面に出さない影の絵 rt に描いておき、影を描き直す時は、それを写してから、動く物（車・人・電車など）だけを足して描く。
      出来上がる影は、全部を描いた時と同じ（手前の影が残る。奥行きの版も一緒に写す）
@@ -16091,9 +16091,15 @@ const Batch = (() => {
       const m = new THREE.Mesh(geo, g.mat); m.name = "okaBatchPart"; m.castShadow = g.o.castShadow; m.receiveShadow = g.o.receiveShadow; m.renderOrder = g.o.renderOrder; m.userData.dyn = true; m.userData.noPBR = true;
       m.matrixAutoUpdate = false; m.matrixWorld = e.root.matrixWorld; m.updateMatrixWorld = noop; m.raycast = noop; m.visible = false; box.add(m); e.out.push(m);
     }
-    for(const o of e.hid) o.okaHide = true; stat.made++; e.parts = before; e.draws = G.size; return true;
+    for(const o of e.hid) o.okaHide = true; stat.made++; e.parts = before; e.draws = G.size; prune(e); return true;
   }
-  function undo(e){ if(!e.out) return; for(const o of e.hid) o.okaHide = false; const box = boxes.get(e.scene); for(const m of e.out){ if(box) box.remove(m); m.geometry.dispose(); } e.out = e.hid = e.nodes = null; stat.undone++; }
+  /* v405: まとめた後の部品は、描く物が 1 つも残っていない枝まで、描く支度のたびに 1 つずつたどっていた（岡山駅前で、列車の部品だけで約 3,700 個。画面・影・位置の計算のそれぞれで）。
+     描く物が残っている子だけの一覧（okaBV）を付け、three.r128.oka.js はそちらをたどる。部品が増えた・見えるようになった・動いた時は、毎コマの check が見つけて undo が外す */
+  function prune(e){ e.bv = []; if(e.root.okaOf || !e.root.isObject3D) return; const K = new Set(); for(const n of e.nodes) K.add(n.o);
+    const go = (o) => { const L = []; for(const c of o.children){ if(!K.has(c)){ L.push(c); continue; } if(!c.visible) continue; const own = !(c.isGroup || c.type === "Object3D" || c.okaHide === true), kid = go(c); if(own || kid) L.push(c); }
+      if(L.length < o.children.length){ o.okaBV = L; e.bv.push(o); } return L.length > 0; };
+    go(e.root); e.root.matrixWorldNeedsUpdate = true; stat.pruned = (stat.pruned || 0) + e.bv.length; }
+  function undo(e){ if(!e.out) return; for(const o of e.hid) o.okaHide = false; if(e.bv){ for(const o of e.bv) o.okaBV = undefined; e.bv = null; e.root.matrixWorldNeedsUpdate = true; } const box = boxes.get(e.scene); for(const m of e.out){ if(box) box.remove(m); m.geometry.dispose(); } e.out = e.hid = e.nodes = null; stat.undone++; }
   // 元の部品が、まとめた時のままか。変わった部品は以後まとめない（動く部品）
   function check(e){ let ok = true;
     for(const n of e.nodes){ const o = n.o;
@@ -28717,7 +28723,7 @@ const Traffic = (()=>{
       if(rt) for(const k of ["higashi","seiki","higashi_r","seiki_r"]){ const T=rt[k] && rt[k].track; if(!T) continue;
         for(let i=0;i+1<T.length;i++){ const a=T[i], b=T[i+1], tl=Math.hypot(b[0]-a[0],b[2]-a[2])||1, n=Math.max(1,Math.ceil(tl)), ux=(b[0]-a[0])/tl, uz=(b[2]-a[2])/tl;
           for(let j=0;j<n;j++){ const f=j/n, x=a[0]+(b[0]-a[0])*f, z=a[2]+(b[2]-a[2])*f, kk=tk(x,z); let A=TG.get(kk); if(!A){ A=[]; TG.set(kk,A); } A.push(x, a[1]+(b[1]-a[1])*f, z, ux, uz); } } }
-      // v404: 線路のそばを通らない線は、0.5m おきに見ない（32m 升で、線路の点から 3m 以内に掛かる升だけに印を付け、線の囲みがどれにも掛からなければ飛ばす。結果は同じ）
+      // v405: 線路のそばを通らない線は、0.5m おきに見ない（32m 升で、線路の点から 3m 以内に掛かる升だけに印を付け、線の囲みがどれにも掛からなければ飛ばす。結果は同じ）
       const NB=new Set(), nk=(i,j)=>(i+4096)*8192+(j+4096); for(const A of TG.values()) for(let m=0;m<A.length;m+=5) for(const dx of [-3,3]) for(const dz of [-3,3]) NB.add(nk(Math.floor((A[m]+dx)/32),Math.floor((A[m+2]+dz)/32)));
       const nearTrk=(P)=>{ const a=P.P, n=P.n; let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity; for(let i=0;i<n;i++){ const x=a[i*3], z=a[i*3+2]; if(x<x0) x0=x; if(x>x1) x1=x; if(z<z0) z0=z; if(z>z1) z1=z; } if(!(x1-x0<4000&&z1-z0<4000)) return true; for(let i=Math.floor(x0/32);i<=Math.floor(x1/32);i++) for(let j=Math.floor(z0/32);j<=Math.floor(z1/32);j++) if(NB.has(nk(i,j))) return true; return false; };
       let nTrk=0; const v=new THREE.Vector3(), v2=new THREE.Vector3();
@@ -37663,7 +37669,7 @@ const HumanKit = (() => {
       const key = ci * 2 + lod; let s = sets.get(key); if(s) return s;
       const ch = chars[ci], g = ch.geo[Math.min(lod, ch.geo.length - 1)].clone();
       const c = lod ? cap : Math.min(cap, opts.capNear || 48);
-      // v404: 1 人ごとの値（動き・色）は 1 本の並びにまとめて、1 回で送る（岡山駅前では、人の種類 70 余りの 3 本ずつを毎コマ別々に送っていた）
+      // v405: 1 人ごとの値（動き・色）は 1 本の並びにまとめて、1 回で送る（岡山駅前では、人の種類 70 余りの 3 本ずつを毎コマ別々に送っていた）
       const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(c * 12), 12, 1); ib.setUsage(THREE.DynamicDrawUsage); ib.okaFit = true;
       const iA = new THREE.InterleavedBufferAttribute(ib, 4, 0), iB = new THREE.InterleavedBufferAttribute(ib, 4, 4), iT = new THREE.InterleavedBufferAttribute(ib, 4, 8);
       g.setAttribute("iA", iA); g.setAttribute("iB", iB); g.setAttribute("iTint", iT);
