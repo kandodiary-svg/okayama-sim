@@ -137,7 +137,7 @@ const LmKit = (() => {
       for(let x = Math.floor(Math.min(...X) / c) * c; x < Math.max(...X); x += c){ const S1 = cut(cut(P, 0, x, 1), 0, x + c, -1); if(S1.length < 3) continue; for(let z = Math.floor(Math.min(...Z) / c) * c; z < Math.max(...Z); z += c){ const Q = cut(cut(S1, 1, z, 1), 1, z + c, -1); if(Q.length >= 3 && Math.abs(area(Q)) > 0.01) flat(Q, (a, b) => gy(a, b) + e, cl, o); } } }
     // 停まっている車（走っている車と同じ形。近く用だけ）。a = 向き（度）
     const CT = ["sedan", "kei2", "compact", "van", "kei2", "suv", "compact"], CC = ["#e8eaec", "#e9e7e1", "#c9ccd0", "#26272a", "#6b6f75", "#8a1d1d", "#1f3f78", "#dfd6c0", "#9fb7c9"];
-    function car(x, z, a){ if(!near) return; const h = q => { const v = Math.sin(x * 12.7 + z * 31.1 + q * 17.3) * 43758.5; return v - Math.floor(v); }; (B.cars = B.cars || []).push({ x, z, y: gy(x, z), a: a * Math.PI / 180 + (h(1) - 0.5) * 0.05, t: CT[Math.floor(h(2) * CT.length)], c: CC[Math.floor(h(3) * CC.length)] }); }
+    function car(x, z, a, dy){ if(!near) return; const h = q => { const v = Math.sin(x * 12.7 + z * 31.1 + q * 17.3) * 43758.5; return v - Math.floor(v); }; (B.cars = B.cars || []).push({ x, z, y: gy(x, z) + (dy || 0), a: a * Math.PI / 180 + (h(1) - 0.5) * 0.05, t: CT[Math.floor(h(2) * CT.length)], c: CC[Math.floor(h(3) * CC.length)] }); }
     return { near, far: !near, H, gy, car, path, lay: area2, lathe, quad, tri, box, cyl, beam, flat, slab, wall, prism, rect, gable, vault, plant, sign, put, inset, arc, orient, tree, sh, col, B };
   }
   /* ---- 材質（全部の建物で 1 つ） ---- */
