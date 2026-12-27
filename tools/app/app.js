@@ -724,7 +724,7 @@ const TriCull = (() => {
     R.v = ver(g); return true; }
   const slot = (k) => ({ n: 0, t: 0, s: new Int32Array(k), c: new Int32Array(k), o: new Int32Array(k), full: false });
   function cull(R, F, m, far){ const sh = F.okaSh === true, V = R.V[sh ? 1 : 0], g = R.g; V.full = true; if(m.geometry !== g || (R.I !== g.index) || (R.P !== g.attributes.position)){ R.bad = true; return true; }
-    if(ver(g) !== R.v && (!has(R.P) || (R.I && !has(R.I)) || (g.index ? g.index.count : R.P.count) !== R.n * 3 || !boxes(R))) { R.bad = true; return true; } R.bad = false; if(R.lo !== undefined && R.lv !== R.v){ if(R.lv !== undefined){ R.lo = undefined; if((R.ln = (R.ln || 0) + 1) < 4) FarShape.chunks(m, R); } R.lv = R.v; }   /* 形が書き換わったら、簡単な形は捨てて作り直す */
+    if(ver(g) !== R.v && (!has(R.P) || (R.I && !has(R.I)) || (g.index ? g.index.count : R.P.count) !== R.n * 3 || !boxes(R))) { R.bad = true; return true; } R.bad = false; if(R.lo !== undefined && R.lv !== R.v){ if(R.lv !== undefined){ FarShape.dropLo(R); if((R.ln = (R.ln || 0) + 1) < 4) FarShape.chunks(m, R); } R.lv = R.v; }   /* 形が書き換わったら、簡単な形は捨てて作り直す */
     // 範囲の面を、形の側の向きと大きさに直す（箱はそのまま比べられる）
     const e = m.matrixWorld.elements, pl = F.planes; let np = 0;
     const put = (x, y, z, w) => { const o = np++ * 4; PL[o] = x * e[0] + y * e[1] + z * e[2]; PL[o + 1] = x * e[4] + y * e[5] + z * e[6]; PL[o + 2] = x * e[8] + y * e[9] + z * e[10]; PL[o + 3] = x * e[12] + y * e[13] + z * e[14] + w; AB[o] = Math.abs(PL[o]); AB[o + 1] = Math.abs(PL[o + 1]); AB[o + 2] = Math.abs(PL[o + 2]); };
@@ -752,7 +752,7 @@ const TriCull = (() => {
   function make(m, sort, lim, now){ const g = m.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 | 0; if(sort) if(resort(g, n)) st.sorted++; const step = Math.max(STEP, Math.ceil(n / MAXC)), k = Math.ceil(n / step);
     const R = { g, I: g.index, P: g.attributes.position, n, step, k, c: 0, v: 0, bad: false, q: Math.ceil(k / GRP), B: new Float32Array(k * 6), M: new Float32Array(Math.ceil(k / GRP) * 6), A: new Float64Array(6), V: [slot(k), slot(k)], cull: (F, o, far) => cull(R, F, o, far),
       get: (sh, geo, s, c) => { const V = R.V[sh ? 1 : 0]; return V.full || R.bad || !m.frustumCulled || geo !== R.g || s !== 0 || c !== R.n * 3 ? null : V; } };
-    { const s = CV.setFromMatrixScale(m.matrixWorld); R.sx = s.x || 1; R.sy = s.y || 1; R.sz = s.z || 1; } const b = boxes(R, lim); if(b === 0){ cur = { m, R, v: ver(g) }; return false; } if(!b) return false; m.okaR = R; FarShape.chunks(m, R, now); st.n++; st.tris += n; return true; }
+    { m.updateWorldMatrix(true, false); const s = CV.setFromMatrixScale(m.matrixWorld); R.sx = s.x || 1; R.sy = s.y || 1; R.sz = s.z || 1; } const b = boxes(R, lim); if(b === 0){ cur = { m, R, v: ver(g) }; return false; } if(!b) return false; m.okaR = R; FarShape.chunks(m, R, now); st.n++; st.tris += n; return true; }
   const ok = (m) => { const g = m.geometry; if(!g || !g.attributes || !m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || m.okaR || m.okaHide || !m.frustumCulled || Array.isArray(m.material) || m.onBeforeRender !== OBR || g.isInstancedBufferGeometry || g.morphAttributes.position || m.userData.dyn) return false; const P = g.attributes.position; if(!P) return false; if(g.drawRange.start || g.drawRange.count !== Infinity) return false;
     return (g.index ? g.index.count : P.count) >= MIN * 3 && has(P) && (!g.index || has(g.index)); };
   /* 並べ替えてよい形: 街全体に広がる形（splitBig が選んだ物）と、駅の部品の形。ほかの形と頂点を分け合っていない物だけ */
@@ -23634,7 +23634,7 @@ const HumanKit = (() => {
       const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(c * 12), 12, 1); ib.setUsage(THREE.DynamicDrawUsage); ib.okaFit = true;
       const iA = new THREE.InterleavedBufferAttribute(ib, 4, 0), iB = new THREE.InterleavedBufferAttribute(ib, 4, 4), iT = new THREE.InterleavedBufferAttribute(ib, 4, 8);
       g.setAttribute("iA", iA); g.setAttribute("iB", iB); g.setAttribute("iTint", iT);
-      const M = material(ch, hq || ch.lvD[lod] < 25, !!opts.hiTex, opts.cab);
+      const M = material(ch, hq || ch.lvD[lod] < (LITE ? 18 : 25), !!opts.hiTex, opts.cab);
       const mesh = new THREE.InstancedMesh(g, M.m, c); mesh.customDepthMaterial = M.d;
       mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = shadow; mesh.receiveShadow = false; mesh.visible = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.instanceMatrix.okaFit = true;
