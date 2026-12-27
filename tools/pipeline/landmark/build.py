@@ -98,11 +98,11 @@ for c in SC['chunks']:
             kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, k[m])); nf += 1
 print('古い突き出し看板', nf)
 # ak: 作り直した商店街の、もとのアーケード（屋根と骨）を消す範囲
-AK = [q for s in S for q in s.get('ak') or []]
+AK = [q for s in S for q in s.get('ak') or []]; AKC = [q for s in S for q in s.get('akc') or s.get('ak') or []]   # akc = 柱と骨だけ別の範囲で消す時
 for c in SC['chunks']:
     if c['layer'] != 'arcade' or not AK: continue
     T = pos(c).reshape(-1, 3, 3); M = T.mean(1); g = np.zeros(len(T), bool)
-    for q in AK: g |= inpoly(q, M[:, 0], M[:, 2])
+    for q in AKC if c['mat'] == 'color' else AK: g |= inpoly(q, M[:, 0], M[:, 2])
     if g.any(): kill.setdefault((c['file'], c['pos'], len(T)), set()).update(map(int, np.nonzero(g)[0])); print('アーケード', c['pos'], int(g.sum()))
 # 店先と看板（shopfronts.json・signs.json）のうち、付いていた壁が消えて、まわりに残る壁も無い物 → off（画面側で出さない）
 def segd(T, x, z):

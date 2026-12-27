@@ -52,7 +52,7 @@ LmKit.def("suikan", { make(K){
     // 両岸の台と、西の端の柵
     for(const z of [-0.6, L + 0.6]) K.box(0, -9, z, 4.2, 9 + yb - 0.12, 2.2, "#8b8070", { k: "stone" }); for(const s of [-1, 1]) K.box(s * 1.75, yb - 0.1, -0.8, 0.06, 2.6, 2.6, c, { k: "rail" }); K.box(0, yb - 0.1, -2.1, 3.5, 2.6, 0.06, c, { k: "rail" });
   });
-  { const p = W(1279, 817.5), q = W(1284.6, 820.4), r = W(1291.4, 824.8), g = GY(K, 1291.4, 824.8); TUBE(K, [[p[0], -0.15, p[1]], [q[0], -0.15, q[1]], [r[0], Math.min(-0.3, g - 0.4), r[1]]], 0.45, pc, N ? 14 : 7, "plain"); K.box(r[0], g - 2, r[1], 2.2, 2.3, 2.2, "#a8a294", { k: "conc" }); }
+  { const p = W(1279, 817.5), q = W(1284.6, 820.4), r = W(1291.4, 824.8), g = GY(K, 1291.4, 824.8); for(const c of [p, q]) K.lathe(c[0], c[1], [[0.02, -0.68], [0.36, -0.55], [0.52, -0.15], [0.36, 0.25], [0.02, 0.38]], pc, { n: N ? 14 : 7, k: "plain" }); TUBE(K, [[p[0], -0.15, p[1]], [q[0], -0.15, q[1]], [r[0], Math.min(-0.3, g - 0.4), r[1]]], 0.45, pc, N ? 14 : 7, "plain"); K.box(r[0], g - 2, r[1], 2.2, 2.3, 2.2, "#a8a294", { k: "conc" }); }
 } });
 /* ---- 旧京橋火の見櫓（1924 年）と、隣の小さな建物。櫓の正確な場所は (推定) ---- */
 LmKit.def("hinomi", { make(K){
@@ -218,7 +218,7 @@ LmKit.def("hokan3", { make(K){
   // 敷石の道
   { const L = []; for(let i = 0; i <= n; i++){ const p = P(i); L.push([p[0], p[1]]); } K.path(L, 6.3, "#8d857c", { k: "tile", e: 0.05, st: 2.5 }); }
   // 両端の看板
-  for(const [i, a] of [[0, 270], [n, 90]]){ const [x, z, g] = P(i); K.put(x, g, z, a, () => { const Z = 0.35; K.box(0, 4.2, Z, 5.6, 2.7, 0.18, "#e7e3da", PS); for(const s of [-1, 1]) K.box(s * 2.85, 4.1, Z, 0.12, 2.9, 0.22, ru, MS); const m = N ? 16 : 8; [["#b0a0b4", 2.5], ["#8fb0a4", 2.3], ["#c3cfa8", 2.1], ["#e7e3da", 1.9]].forEach(([c, r], k) => { for(let j = 0; j < m; j++){ const p = Math.PI * j / m, q = Math.PI * (j + 1) / m, y = 4.72; K.tri([0, y, Z + 0.1 + k * 0.004], [r * Math.cos(p), y + r * 0.82 * Math.sin(p), Z + 0.1 + k * 0.004], [r * Math.cos(q), y + r * 0.82 * Math.sin(q), Z + 0.1 + k * 0.004], c, { k: "plain" }); } });
+  for(const [i, a] of [[0, 270], [n, 90]]){ const [x, z, g] = P(i); K.put(x, g, z - (i ? 0 : 0.45), a, () => { const Z = 0.35; K.box(0, 4.2, Z, 5.6, 2.7, 0.18, "#e7e3da", PS); for(const s of [-1, 1]) K.box(s * 2.85, 4.1, Z, 0.12, 2.9, 0.22, ru, MS); const m = N ? 16 : 8; [["#b0a0b4", 2.5], ["#8fb0a4", 2.3], ["#c3cfa8", 2.1], ["#e7e3da", 1.9]].forEach(([c, r], k) => { for(let j = 0; j < m; j++){ const p = Math.PI * j / m, q = Math.PI * (j + 1) / m, y = 4.72; K.tri([0, y, Z + 0.1 + k * 0.004], [r * Math.cos(p), y + r * 0.82 * Math.sin(p), Z + 0.1 + k * 0.004], [r * Math.cos(q), y + r * 0.82 * Math.sin(q), Z + 0.1 + k * 0.004], c, { k: "plain" }); } });
     K.box(0, 4.28, Z + 0.1, 5.4, 0.5, 0.04, "#2f5a9c", PS); K.sign("奉還町3丁目商店街", 0, 4.53, Z + 0.16, 4.6, 0.42, 0, { bold: 1, fg: "#f4f2ec" }); [..."お買物の散歩道"].forEach((t, j) => { const u = Math.PI * (0.88 - j * 0.127); K.sign(t, 1.55 * Math.cos(u), 4.85 + 1.35 * Math.sin(u), Z + 0.16, 0.52, 0.52, 0, { bold: 1, fg: "#a5493c" }); }); }); }
 } });
 }
