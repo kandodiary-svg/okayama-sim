@@ -58,7 +58,7 @@ const Nav = (() => {
       if(g.lane){
         // v41.11: 大通りを優先（細い道は走りにくいので、時間が少し短くても選ばれにくくする）。幹線 ×1.0・準幹線/2車線の市道 ×1.2・片側1車線の準幹線 ×1.5・片側1車線の市道 ×2.0・細い道 ×3.0・生活道路 ×3.5
         const im = g.imp || 1; c *= im >= 3.5 ? 1 : im >= 2.5 ? 1.2 : im >= 2.0 ? 1.5 : im >= 1.4 ? 2.0 : im >= 0.6 ? 3.0 : 3.5;
-        if(g.sig) c += 6;
+        if(g.sig && !g.sig.pm) c += 6;
       }
       else {
         c += g.kind === "r" ? 4 : g.kind === "l" ? 1.5 : g.kind === "s" ? 0 : 3;
@@ -254,7 +254,7 @@ const Nav = (() => {
         if(k === 0) s0 = projOn(P, sol.start.x, sol.start.z); if(k === K - 1) s1 = projOn(P, sol.goal.x, sol.goal.z);
         if(s1 < s0 + 0.5) s1 = Math.min(P.len, s0 + 0.5); if(s0 > s1 - 0.4) s0 = Math.max(0, s1 - 0.5); v = Math.max(3, (g.v || 30) / 3.6);
         const a = pathPt(P, s0); out.push([a.x, a.y, a.z, v]); for(let q = 0; q < P.n; q++) if(P.C[q] > s0 + 0.1 && P.C[q] < s1 - 0.1) out.push([P.P[q * 3], P.P[q * 3 + 1], P.P[q * 3 + 2], v]); const b = pathPt(P, s1); out.push([b.x, b.y, b.z, v]);
-        if(g.sig && g.sig.s + LQ.off > s0 - 1 && g.sig.s + LQ.off < s1 + 1) sg = { ds: g.sig.s + LQ.off - s0, g: g.sig.g, ph: g.sig.ph, ar: g.sig.ar };
+        if(g.sig && !g.sig.pm && g.sig.s + LQ.off > s0 - 1 && g.sig.s + LQ.off < s1 + 1) sg = { ds: g.sig.s + LQ.off - s0, g: g.sig.g, ph: g.sig.ph, ar: g.sig.ar };
       } else { // 車線の無い区間: 道の真ん中から左へ寄せる
         let g = X.geo[i >> 1]; if(i & 1) g = g.slice().reverse(); const off = (X.fl[i] & NavRoad.F_BI) ? clamp(X.wid[i] / 4, 0.9, 2.2) : 0, Ln = X.len[i]; let t0 = k > 0 && X.deg[X.from[i]] > 2 ? 5 : 0, t1 = k < K - 1 && X.deg[X.to[i]] > 2 ? 5 : 0; if(t0 + t1 > Ln * 0.6){ const f = Ln * 0.6 / (t0 + t1); t0 *= f; t1 *= f; }
         const s0 = k === 0 ? sol.start.s : t0, s1 = k === K - 1 ? Math.max(sol.goal.s, s0 + 0.5) : Ln - t1, raw = []; let acc = 0;

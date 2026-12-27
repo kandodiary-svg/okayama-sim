@@ -127,3 +127,11 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - `rn/cenfix.py 公開中 ND 公開中の画面.npz SHOWN.npz fix`: 足した線のうち、中央の細い帯のまん中・車線のまん中・浮く物・切れ端を消し、画面から消えた前の線の高さを戻す。`rn/closeback.py 公開中 ND fix`: ならした曲がりのうち、向かいの線へ近づいた物を元へ戻す
    - **rn/rexp.py fix は、前の版の `x`（見て待つ組）を落とす。** 使ったら、公開中の `x` と合わせる（v413 で 68 組が抜けかけた）
    - `rn/mouthfix.py 公開中 ND x,z … fix`: 足した線のうち、わき道の口や交差点の通り道を横切る物を消す（x,z は形を戻す曲がりの場所）
+12. 段の角、橋の上の片寄り、車体から決める待つ所（v416。SHOWN.npz を使う）
+   - `rn/sidegap.py ND SHOWN.npz GROUND fix`: 車道の舗装と歩道の間の、下が低い細長い穴を舗装の板（kq）でふさぐ（穴の縁の壁が、道へ出た段の角に見えていた）。書き出し直して、もう一度
+   - `rn/sideroom.py`（同じ引数。左右の余りを数える）→ `rn/center.py ND SHOWN.npz GROUND fix`: 橋の上で片側へ寄った車線と白線を真ん中へ。動かし始めは、制限速度で横の加速度 1.2m/s² までのなめらかさ。`rn/treebridge.py`: 橋の床に立つ木を消す・地面へ下ろす
+   - `rn/soft2.py` → `rn/trim.py` → `rn/trim2.py`: 残ったきつい曲がり（車線の端を詰めて、曲がり始めを早くする）。`rn/spread.py`: 同じ 2 本の道の間の、行きと帰りの線を離す。`rn/nearopp.py` で数える
+   - `audit.py` を前の版と両方にかけ、`wz/audiff.py`（増えた物）→ `wz/backconn.py ND 前の段階のND`（悪くなった線を前の形へ戻す）
+   - `rn/nosig.py ND fix`: 信号のある大きい交差点の中の短い車線に、交わる流れが青の間だけ止まる決まり（`isg.pm` = 進んでよい現示）を付ける。灯器は無い。信号を見ずに入り、右折待ちの車と互いに待ち合って動けなくなっていた
+   - `wz/wzall.sh app.js ND 名前` → `wz/wzput.py ND 書き出しの頭`: 車体の大きさから、線どうしの「当たりうる所」を求めて traffic.json の `wz` に入れる（**車線を動かした後は必ず、`wz` を消してから作り直す**）。もう一度走らせて、当たりうる組が 0 なのを確かめる
+   - `rn/busshift.py`: 時刻表バスの道、停止線と停留所の道のり、回送の道も合わせて動かす → `bus_gtfs/sigfill.mjs` → `data/bus_exit.json` の traffic を `bus_tt.json` と同じにする。`bus/buschk.py` で調べる

@@ -1,0 +1,72 @@
+"""橋の上で、舗装の幅に対して片側へ寄っている車線を、向かい合う車線もまとめて真ん中へ寄せる（白線も同じだけ動かす）
+python3 center.py DATA SHOWN.npz GROUND [fix]   先に sideroom.py（同じ引数）を走らせる。/tmp/w/sr/ の途中の物を使う"""
+import sys,json,collections,numpy as np; sys.argv=[sys.argv[0]]+sys.argv[1:]; FIX="fix" in sys.argv
+src=open(__file__.replace("center.py","sideroom.py")).read().split("bad=np.abs(")[0]; A0=list(sys.argv); sys.argv=A0[:4]; exec(src.replace("__file__","'%s'"%__file__)); sys.argv=A0
+MAX=2.3; GR=g
+br=np.array([onb(k) for k in range(n)]); dlt=(out[:,1]-out[:,0])/2   # 自分の右へ動かす量
+w3=out[:,3]-3.1*out[:,2]   # 余りの幅の合計
+cand=(br>=0)&(np.abs(dlt)>.6)&(np.abs(dlt)<=3.2)&(w3<11)&(out[:,3]<30)
+# 車線ごとに、続いている所（6m までの切れ目はつなぐ）。50m 以上だけ
+st=np.r_[0,np.nonzero(np.diff(I[:,0]))[0]+1,n]; tp=np.zeros(n); tg=np.zeros(n)
+for a,b in zip(st[:-1],st[1:]):
+    c=cand[a:b].copy(); sg=np.sign(dlt[a:b]); k=0
+    if c.sum()<14: continue
+    s=1 if np.nansum(np.where(c,dlt[a:b],0))>0 else -1; c&=sg==s; ix=np.nonzero(c)[0]
+    if len(ix)<14: continue
+    for q,w in zip(ix[:-1],ix[1:]):
+        if w-q<=7: c[q:w]=True
+    k=0; m=b-a
+    while k<m:
+        if not c[k]: k+=1; continue
+        j=k
+        while j+1<m and c[j+1]: j+=1
+        if j-k>=15:
+            v=np.where(cand[a+k:a+j+1],dlt[a+k:a+j+1],np.nan); med=np.array([np.nanmedian(v[max(0,q-12):q+13]) if np.isfinite(v[max(0,q-12):q+13]).any() else 0 for q in range(len(v))]); med=np.clip(med,-MAX,MAX)
+            q=np.arange(j-k+1); e=np.minimum(q,q[::-1])*2.; T_=np.maximum(14,19*np.abs(med)); f=np.clip(e/T_,0,1); tg[a+k:a+j+1]=med; tp[a+k:a+j+1]=f*f*(3-2*f)
+        k=j+1
+# 同じ断面の車線は同じだけ動かす（一番小さい所に合わせる）
+W=np.stack([S[:,3],S[:,4]],1); d2=np.zeros(n)
+for k in np.nonzero(tp>0)[0]:
+    a,b=int(S[k,0]//8),int(S[k,1]//8); c=np.array([q for i in(-3,-2,-1,0,1,2,3) for j in(-3,-2,-1,0,1,2,3) for q in GR.get((a+i,b+j),())])
+    d=S[c,:2]-S[k,:2]; nn=W[k]; tt=np.array([nn[1],-nn[0]]); la=d@nn; al=d@tt; pr=W[c]@nn; m=(abs(al)<1.2)&(la<r[k,0]+.3)&(la>-l[k,0]-.3)&(abs(S[c,2]-S[k,2])<1.2)&(abs(pr)>.97); c=c[m]; pr=pr[m]
+    if len(c): d2[k]=np.mean(tg[c]*np.sign(pr))*tp[c].min()
+# 線に沿ってならす
+D2=np.zeros(n)
+for a,b in zip(st[:-1],st[1:]):
+    if not np.any(d2[a:b]): continue
+    v=np.r_[np.zeros(8),d2[a:b],np.zeros(8)]; D2[a:b]=np.convolve(v,np.hanning(17)/np.hanning(17).sum(),"same")[8:-8]
+    e=np.minimum(I[a:b,1]-1,I[b-1,1]-I[a:b,1]); D2[a:b]*=np.clip(e/10,0,1)
+    # v416: 制限速度で走って横に振られない（横の加速度 1.2m/s2 まで）なめらかさになるまで、両端を 0 のままならす
+    vm=(L[int(I[a,0])].get("v") or 40)/3.6; u=D2[a:b].copy(); u[0]=u[-1]=0
+    for _ in range(400):
+        if len(u)<4 or np.abs(np.diff(u,2)).max()/4*vm*vm<=1.2: break
+        q=np.r_[-u[1:9][::-1],u,-u[-9:-1][::-1]] if len(u)>9 else np.r_[-u[1:][::-1],u,-u[:-1][::-1]]; m=min(8,len(u)-1); k=np.hanning(9); u=np.convolve(q,k/k.sum(),"same")[m:-m]; u[0]=u[-1]=0
+    D2[a:b]=u
+mv=np.abs(D2)>.1; bs=collections.Counter(int(b) for b in br[mv]); print("動かす車線",len(set(I[mv,0].astype(int))),"長さ km",round(mv.sum()*2/1000,2),"橋",len(bs),"最大",round(float(np.abs(D2).max()),2)); print([(B[b]["n"],b,c*2) for b,c in bs.most_common(60)])
+gr=[np.abs(np.diff(D2[a:b])).max()/2 for a,b in zip(st[:-1],st[1:]) if b-a>2 and np.any(D2[a:b])]; print("横へ動く急さ 最大 1:",round(1/max(gr),1) if gr else None)
+left=(br>=0)&(np.abs(out[:,0]-out[:,1])>2); aft=np.abs(out[:,0]-out[:,1]+2*D2)>2; print("橋の上の片寄り(>2m) km 前",round(left.sum()*2/1000,1),"後",round((aft&(br>=0)).sum()*2/1000,1)); rs=left&aft; print(" 残り: 端のならし",round((rs&(tp>0)&(tp<1)).sum()*2/1000,1),"3.2m 超（分かれ道・広場の舗装）",round((rs&(np.abs(dlt)>3.2)).sum()*2/1000,1),"短い",round((rs&(tp==0)&(np.abs(dlt)<=3.2)).sum()*2/1000,1))
+if FIX:
+    import lnio,marksio; new={}
+    for a,b in zip(st[:-1],st[1:]):
+        if np.abs(D2[a:b]).max()<.05: continue
+        i=int(I[a,0]); p=L[i]["p"]; s=np.r_[0,np.cumsum(np.hypot(*np.diff(p[:,[0,2]],axis=0).T))]; t=np.unique(np.r_[s,np.arange(4,s[-1]-2,4.)]); t=t[np.r_[True,np.diff(t)>.3]]; t[-1]=s[-1]; q=np.stack([np.interp(t,s,p[:,k]) for k in range(3)],1); dd=np.interp(t,I[a:b,1],D2[a:b]); dd[0]=dd[-1]=0
+        v=np.stack([np.interp(t+1,s,p[:,k])-np.interp(t-1,s,p[:,k]) for k in(0,2)],1); v/=np.hypot(*v.T)[:,None]+1e-9; q[:,0]+=-v[:,1]*dd; q[:,2]+=v[:,0]*dd; new["lanes",i]=q
+    M_=marksio.load(D); c=M_.mean(1); ks=np.nonzero(np.abs(D2)>.02)[0]; h=collections.defaultdict(list)
+    for k in range(n):   # 動かない車線も入れて、いちばん近い車線の量で動かす
+        h[int(S[k,0]//6),int(S[k,1]//6)].append(k)
+    hot={(int(S[k,0]//6)+i,int(S[k,1]//6)+j) for k in ks for i in(-1,0,1) for j in(-1,0,1)}; mvn=0; X=M_.copy()
+    for t in np.nonzero(np.array([(int(x//6),int(z//6)) in hot for x,_,z in c]))[0]:
+        done=0
+        for vi in range(3):
+            x,y,z_=M_[t,vi]; a,b=int(x//6),int(z_//6); q=np.array([k for i in(-1,0,1) for j in(-1,0,1) for k in h.get((a+i,b+j),())])
+            if not len(q): continue
+            dx=S[q,:2]-[x,z_]; al=np.abs(dx[:,0]*W[q,1]-dx[:,1]*W[q,0]); la=np.abs(dx[:,0]*W[q,0]+dx[:,1]*W[q,1]); ok=(np.abs(S[q,2]-y)<1.)&(al<2.5)&(la<5.5)
+            if not ok.any(): continue
+            q=q[ok]; la=la[ok]; al=al[ok]; m0=la.min(); q2=q[la<m0+.3]; al=al[la<m0+.3]; w=np.maximum(1e-3,2.1-al); w/=w.sum(); u=(W[q2]*D2[q2][:,None]*w[:,None]).sum(0); X[t,vi,0]+=u[0]; X[t,vi,2]+=u[1]; done|=np.abs(u).max()>.02
+        mvn+=done
+    lnio.save(D,json.load(open(D+"/traffic.json")),new); marksio.save(D,X); print("動かした車線",len(new),"動かした白線の三角形",mvn)
+if "why" in A0:
+    q=rs&(tp==0)&(np.abs(dlt)<=3.2); print("舗装が広い(>30m)",(q&(out[:,3]>=30)).sum()*2,"余りが 9m 以上",(q&(out[:,3]<30)&(w3>=9)).sum()*2,"そのほか",(q&(out[:,3]<30)&(w3<9)).sum()*2)
+    for nm,qq in(("余り9m",q&(out[:,3]<30)&(w3>=9)),("ほか",q&(out[:,3]<30)&(w3<9))):
+        cc=collections.Counter((int(br[k]),B[int(br[k])]["n"]) for k in np.nonzero(qq)[0]); print(nm,cc.most_common(14))
+        for (bi,_),_c in cc.most_common(8): kk=np.nonzero(qq&(br==bi))[0]; k=kk[len(kk)//2]; print("  ",bi,S[k,:2].round(0).tolist(),"左右の余り",out[k,:2].round(1).tolist(),"車線",out[k,2],"幅",out[k,3].round(1))
