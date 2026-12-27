@@ -3625,54 +3625,6 @@ const StreetProps = (() => {
       add(new THREE.BoxGeometry(L * 0.6, 0.08, 0.4), new THREE.MeshLambertMaterial({ color: 0x8a6a4a }), xc, y + 0.45, z - D / 2 + 0.4);   // ベンチ
     }
   }
-  /* v53: イオンモール岡山の外観の特徴（街の写真を参考に、見て形を合わせた）
-     ・壁の上に突き出す箱（白い枠・ガラスの格子窓・下に茶色の板・上に張り出すひさし）。東面に 5 つ、北面に 3 つ
-     ・北東の角の入口の大きな白い格子の屋根（扇形・外側が持ち上がる）と、木の枝のように分かれる白い柱 */
-  function aeon(G){
-    const white = new THREE.MeshLambertMaterial({ color: 0xf3f3f1 }), brown = new THREE.MeshLambertMaterial({ color: 0x6b4a36 });
-    const glassT = canvasTex(128, 256, (g, w, h) => { g.fillStyle = "#3a4a56"; g.fillRect(0, 0, w, h); const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, "rgba(200,220,235,0.45)"); gr.addColorStop(1, "rgba(30,40,50,0.1)"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      g.fillStyle = "#e9ecee"; for(let x = 0; x <= w; x += w / 4) g.fillRect(x - 2, 0, 4, h); for(let y = 0; y <= h; y += h / 6) g.fillRect(0, y - 2, w, 4); });
-    const glassM = new THREE.MeshLambertMaterial({ map: glassT }); Env.patch(glassM, "color");
-    const box = (x, z, nx, nz, w) => {   // 壁の外向きの法線 (nx, nz)、壁の位置 (x, z)
-      const g = new THREE.Group(), ry = Math.atan2(nx, nz), y0 = 3, top = 44.5;
-      const add = (geo, m, px, py, pz) => { const o = new THREE.Mesh(geo, m); o.position.set(px, py, pz); o.castShadow = true; g.add(o); };
-      add(new THREE.BoxGeometry(w, 15, 2.6), white, 0, top - 6.5, 1.3);                 // 箱
-      add(new THREE.PlaneGeometry(w - 1.2, 7.5), glassM, 0, top - 5.2, 2.62);            // ガラス
-      add(new THREE.PlaneGeometry(w - 1.2, 4.2), brown, 0, top - 11.4, 2.62);            // 茶色の板
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 2.2, 0.7, 5.2), white); cap.position.set(0, top + 1.2, 1.8); cap.rotation.x = -0.12; cap.castShadow = true; g.add(cap);   // ひさし
-      add(new THREE.BoxGeometry(w, 2.0, 2.6), white, 0, top + 0.2, 1.3);
-      g.position.set(x, y0 - 3 + Car.hAt(x + nx * 4, z + nz * 4) * 0, z); g.rotation.y = ry; G.add(g);
-    };
-    for(const z of [338, 360, 382]) box(-84.1, z, 1, 0, 9);
-    for(const z of [410, 434]) box(-77.4, z, 1, 0, 9);
-    for(const x of [-112, -134, -156]) box(x, 303.6, 0, -1, 9);
-    // 入口の格子の屋根
-    const cx = -84, cz = 300, yb = Car.hAt(-70, 300);
-    const latT = canvasTex(256, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.strokeStyle = "#f6f6f4"; g.lineWidth = 14;
-      for(let k = -1; k <= 2; k++){ g.beginPath(); g.moveTo(k * w / 2, 0); g.lineTo(k * w / 2 + w, h); g.stroke(); g.beginPath(); g.moveTo(k * w / 2 + w, 0); g.lineTo(k * w / 2, h); g.stroke(); }
-      g.lineWidth = 6; g.strokeRect(0, 0, w, h); });
-    latT.wrapS = latT.wrapT = THREE.RepeatWrapping; latT.repeat.set(18, 4);
-    const latM = new THREE.MeshLambertMaterial({ map: latT, alphaTest: 0.4, side: THREE.DoubleSide });
-    const NA = 28, NR = 6, pos = [], uv = [], idx = [];
-    for(let i = 0; i <= NA; i++) for(let j = 0; j <= NR; j++){
-      const a = -Math.PI * 0.62 + (i / NA) * Math.PI * 0.82, r = 4 + 20 * j / NR, x = cx + Math.sin(a) * r * 0.9, z = cz - Math.cos(a) * r * 0.9;
-      const y = yb + 9.0 + 2.2 * Math.pow(j / NR, 1.4) + 0.8 * Math.sin(i / NA * Math.PI);   // v53: ほぼ水平の低い屋根（写真の入口の屋根に合わせ小さく）
-      pos.push(x, y, z); uv.push(i / NA, j / NR); }
-    for(let i = 0; i < NA; i++) for(let j = 0; j < NR; j++){ const a = i * (NR + 1) + j, b = a + NR + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-    const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); cg.setIndex(idx); cg.computeVertexNormals();
-    const can = new THREE.Mesh(cg, latM); can.castShadow = true; G.add(can);
-    // 縁の太い梁（外周）
-    const edge = []; for(let i = 0; i <= NA; i++){ const k = i * (NR + 1) + NR; edge.push(new THREE.Vector3(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2])); }
-    G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge), 60, 0.35, 6), white));
-    // 木の枝のような柱（幹 → 3 本の枝で屋根を支える）
-    for(const [i, j] of [[5, 3], [14, 3], [23, 3], [10, 5], [19, 5]]){
-      const k = i * (NR + 1) + j, tx = pos[k * 3], ty = pos[k * 3 + 1], tz = pos[k * 3 + 2], bx = cx + (tx - cx) * 0.75, bz = cz + (tz - cz) * 0.75, by = Car.hAt(bx, bz);
-      const tube = (a, b, r) => { const c = new THREE.LineCurve3(a, b); const m = new THREE.Mesh(new THREE.TubeGeometry(c, 1, r, 8), white); m.castShadow = true; G.add(m); };
-      const fork = new THREE.Vector3(bx + (tx - bx) * 0.3, by + 6.5, bz + (tz - bz) * 0.3);
-      tube(new THREE.Vector3(bx, by, bz), fork, 0.32);
-      for(const [di, dj] of [[-1, 0], [1, 0], [0, 1]]){ const k2 = Math.max(0, Math.min(NA, i + di * 2)) * (NR + 1) + Math.min(NR, j + dj); tube(fork, new THREE.Vector3(pos[k2 * 3], pos[k2 * 3 + 1], pos[k2 * 3 + 2]), 0.18); }
-    }
-  }
   let made = false;
   function build(){
     if(made) return; made = true;
@@ -3681,7 +3633,6 @@ const StreetProps = (() => {
     frames(G, [{ x: 28.0, z0: 24.0, z1: 39.0, y: 36.9, H: 11.0 }, { x: 82.0, z0: 23.5, z1: 37.5, y: 25.1, H: 10.0 }]);
     screen(G, 5.5, 21.75, 30.6, 8.0, 5.6);
     try { lamps(G); shelters(G); } catch(e){ console.warn("lamps", e); }
-    try { aeon(G); } catch(e){ console.warn("aeon", e); }
     try { Plaza.build3D(G); } catch(e){ console.warn("plaza", e); }
     try { TramRamps.build(G); } catch(e){ console.warn("ramps", e); }   // v99
     try { TramRoof.build(G); } catch(e){ console.warn("tramroof", e); }   // v146
