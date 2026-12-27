@@ -4675,7 +4675,10 @@ const LmKit = (() => {
     // 窓ごとの乱数。整数だけで計算する（小数の乱数は誤差が増えて、1 つの窓の中で画素ごとに明るさが変わっていた）
     float m251(float a){ a = floor(a + 0.5); return floor(a - 251.0 * floor((a + 0.5) / 251.0) + 0.5); }
     float wh(vec2 c, vec2 s, float k){ float n = m251(c.x * 17.0 + c.y * 59.0 + s.x * 7.0 + s.y * 13.0 + k + 502.0); n = m251(n * 73.0 + m251(n * n) * 5.0 + 11.0); return m251(n * 37.0 + m251(n * n + 3.0) * 9.0 + k); }
-    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+    // むらの模様の角の値。これも整数だけで計算する（小数の乱数だと、画面によっては隣のます目と値が合わず、芝生や壁が四角います目に見えた）
+    float m289(float a){ a = floor(a + 0.5); return floor(a - 289.0 * floor((a + 0.5) / 289.0) + 0.5); }
+    float ih(vec2 c){ float n = m289(c.x); n = m289((n * 34.0 + 1.0) * n); n = m289(n + m289(c.y)); n = m289((n * 34.0 + 1.0) * n); return n / 288.0; }
+    float vn(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(ih(i), ih(i + vec2(1, 0)), f.x), mix(ih(i + vec2(0, 1)), ih(i + vec2(1, 1)), f.x), f.y); }
     // 目地の線: x = 位置（1 = 目地の間隔）, w = 線の太さ（間隔に対する割合）
     float jla(float x, float w, float a){ float d = abs(fract(x + 0.5) - 0.5); return (1.0 - smoothstep(w * 0.5, w * 0.5 + a * 1.2, d)) * (1.0 - smoothstep(0.25, 0.7, a)); }
     float jl(float x, float w){ return jla(x, w, fwidth(x)); }
@@ -4702,11 +4705,11 @@ const LmKit = (() => {
         else if(kd > 9.5 && kd < 10.5) lkF = 1.0;
         else if(kd > 10.5 && kd < 11.5){ float p = max(vW.x * 2.0, 0.04), x = al / p, w = fwidth(x), f = abs(fract(x) - 0.5) * 2.0; if(w < 0.55){ if(f > max(vW.y, w * 1.2)) discard; } else if(h21(floor(gl_FragCoord.xy)) > vW.y) discard; }
         else if(kd > 11.5 && kd < 12.5){ vec2 t = vec2(al, hv) / 0.12; float w = max(fwidth(t.x), fwidth(t.y)); vec2 f = abs(fract(t) - 0.5) * 2.0; if(w < 0.5){ if(max(f.x, f.y) < 0.62) discard; } else if(h21(floor(gl_FragCoord.xy)) > 0.6) discard; }
-        else if(kd > 12.5 && kd < 13.5) bc *= (0.72 + 0.56 * vn(vSW.xz * 5.0 + vSW.y * 4.0)) * (0.85 + 0.3 * vn(vSW.xz * 0.7 + vSW.y));
+        else if(kd > 12.5 && kd < 13.5) bc *= (0.84 + 0.20 * vn(vSW.xz * 5.0 + vSW.y * 4.0) + (vn(vSW.xz * vec2(31.0, 27.0) + vSW.y * 19.0) - 0.5) * 0.5 * (1.0 - smoothstep(6.0, 28.0, dist)) + 0.06) * (0.88 + 0.24 * vn(vSW.xz * 0.7 + vSW.y));
         else if(kd > 13.5 && kd < 14.5){ vec2 hd = normalize(abs(wn.x) + abs(wn.z) > 0.02 ? vec2(-wn.z, wn.x) : vec2(1.0, 0.0)); float x = dot(vSW.xz, hd) / 0.45; bc *= (1.0 + (a - 0.5) * 0.06) * (1.0 - jl(x, 0.09) * 0.32 + jl(x + 0.12, 0.08) * 0.14); }
         else if(kd > 14.5 && kd < 15.5){ vec2 hd = normalize(abs(wn.x) + abs(wn.z) > 0.02 ? vec2(-wn.z, wn.x) : vec2(1.0, 0.0)); float x = dot(vSW.xz, hd) / 0.27, y = vSW.y / max(length(wn.xz), 0.1) / 0.24, w = fwidth(x); bc *= mix(0.62 + 0.62 * sqrt(max(0.0, 1.0 - pow(abs(fract(x) - 0.5) * 2.0, 2.0))), 1.0, smoothstep(0.3, 0.8, w)) * (1.0 - jl(y, 0.16) * 0.28); }
         else if(kd > 17.5 && kd < 18.5) bc *= (0.88 + 0.24 * vn(vSW.xz * 0.33)) * (1.0 + (vn(vSW.xz * 2.3) - 0.5) * 0.10) * (1.0 + (h21(floor(vSW.xz * 45.0)) - 0.5) * 0.20 * nr);   // アスファルト
-        else if(kd > 18.5 && kd < 19.5){ vec3 q = vSW * vec3(6.4, 5.2, 6.4) + vec3(vSW.y * 1.7, 0.0, vSW.x * 1.3); float f = fract(sin(dot(floor(q), vec3(12.9, 78.2, 37.7))) * 43758.5), e = fract(sin(dot(floor(q * 0.37 + 3.1), vec3(39.3, 11.1, 83.1))) * 24634.6), v = vn(vec2(vSW.x + vSW.z * 0.7, vSW.y - vSW.z * 0.6) * 3.2); vec3 lf = fract(q) - 0.5 + (vec3(f, e, fract(f * 7.3)) - 0.5) * 0.36; lf.x += lf.z * (f - 0.5) * 1.6; if(nr > 0.02 && length(lf * vec3(1.0, 1.25, 1.0)) > 0.34 + 0.30 * f + 0.8 * (1.0 - nr)){ if(vW.x > 0.5) discard; bc *= 0.45; } bc *= 0.68 + 0.36 * f * nr + 0.18 * (1.0 - nr) + 0.42 * e * v; }
+        else if(kd > 18.5 && kd < 19.5){ vec3 q = vSW * vec3(6.4, 5.2, 6.4) + vec3(vSW.y * 1.7, 0.0, vSW.x * 1.3); float f = fract(sin(dot(floor(q), vec3(12.9, 78.2, 37.7))) * 43758.5), e = fract(sin(dot(floor(q * 0.37 + 3.1), vec3(39.3, 11.1, 83.1))) * 24634.6), v = vn(vec2(vSW.x + vSW.z * 0.7, vSW.y - vSW.z * 0.6) * 3.2); vec3 lf = fract(q) - 0.5 + (vec3(f, e, fract(f * 7.3)) - 0.5) * 0.36; lf.x += lf.z * (f - 0.5) * 1.6; if(nr > 0.02 && length(lf * vec3(1.0, 1.25, 1.0)) > 0.34 + 0.30 * f + 0.8 * (1.0 - nr)){ if(vW.x > 0.5) discard; bc *= 0.60; } bc *= 0.68 + 0.36 * f * nr + 0.18 * (1.0 - nr) + 0.42 * e * v; }
         else if(kd > 15.5 && kd < 16.5){ float x = hv / 0.15; bc *= (0.90 + 0.2 * vn(vec2(al * 0.6, hv * 14.0))) * (1.0 - jl(x, 0.07) * 0.35) * (1.0 + (h21(vec2(floor(x), 3.0)) - 0.5) * 0.12); }
         if(upr && kd != 9.0 && kd != 10.0){ float st = vn(vec2(al * 1.7, hv * 0.10)); bc *= 1.0 - 0.07 * smoothstep(0.55, 0.95, st); } }   // 雨だれ
       // ガラス
