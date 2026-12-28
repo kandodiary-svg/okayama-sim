@@ -271,7 +271,7 @@ const LmKit = (() => {
     if(L.length) Trees.inst(L).forEach((m, i) => { m.name = "lmveg"; if(i % 2) m.castShadow = false; treeM.push(m); scene.add(m); });   /* 幹の影は省く（描く命令を減らす） */ st.trees = L.length; }
   /* ---- 一覧の読み込み・もとの箱を消す ---- */
   function init(){ if(!on) return Promise.resolve(); if(ready) return ready; return ready = getJSON("data/lm.json").then(j => { unpack(j); }).catch(e => { console.warn("lm", e); J = null; }); }
-  function unpack(j){ J = j; byTile = new Map(); J.L = J.b.filter(b => defs.has(b.id)); for(const b of J.L){ const t = Math.floor(b.x / 800) + "_" + Math.floor(b.z / 800); b.t = t; (byTile.get(t) || byTile.set(t, []).get(t)).push(b); } }
+  function unpack(j){ J = j; byTile = new Map(); if(LmKit.big) for(const b of J.b) if(b.sh && !defs.has(b.id)) LmKit.big.def(b.id); J.L = J.b.filter(b => defs.has(b.id)); for(const b of J.L){ const t = Math.floor(b.x / 800) + "_" + Math.floor(b.z / 800); b.t = t; (byTile.get(t) || byTile.set(t, []).get(t)).push(b); } }
   function apply(c, q){ if(!J) return false; const L = J.kill[c.file + ":" + c.pos]; if(!L) return false; const nt = (c.count / 3) | 0; if(L === 1){ st.kill += nt; return true; } let t = 0; for(const d of L){ t += d; const b = t * 9; for(let k = 3; k < 9; k++) q[b + k] = q[b + (k % 3)]; } st.kill += L.length; return false; }
   // 地面の高さに合わせる（1 回だけ）。b.r = 高さを見る点（入口の前）
   function seat(b){ if(b.g) return; b.g = 1; if(b.fix) return; try { const p = b.r || [b.x, b.z], y = Car.hAt(p[0], p[1], b.y + 1); if(Number.isFinite(y) && Math.abs(y - b.y) < 1.2) b.y = y; } catch(e){} }
