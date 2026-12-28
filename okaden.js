@@ -17565,11 +17565,11 @@ const GFX = (() => {
     /* v364: 「最高」でも、1 秒 30 コマにはっきり届かない間だけ、街を描く画像を縦横 75% にする（文字・計器・運転台は画面の細かさのまま。鮮明化で、見た目の差はほとんど無い）。
        画面の書き換えは 60 分の 1 秒ごとで、少しずつ下げても時間が変わらず「効かない」と間違えるので、1 回で下げ、平均の時間で効いたかを見る。効かなければ元に戻し、間を空けて（1 分、2 分…）試す。元の細かさが 1 倍に近い画面（1.2 倍を下回る）では下げない */
     if(P.one){ buf.push(dt); if(buf.length < 90) return; let m = 0; for(const x of buf) m += x; m /= buf.length; buf.length = 0; if(prev){ const p = prev; prev = null; if(m > p.m * 0.95){ k = 1; tries = Math.min(5, tries + 1); hold = now + 60000 * tries; keep(false); return; } tries = 0; keep(true); }
-      const lo = loK(P); if(k < 1 && Math.abs(k - lo) > 1e-3) k = lo; if(now < hold) return; if(k === 1 && m > 41 && lo < 0.95){ prev = { k: 1, m }; k = lo; hold = now + 1500; } else if(k < 1 && m < 23){ k = 1; hold = now + 20000; keep(false); } return; }
+      const lo = loK(P); if(k < 1 && Math.abs(k - lo) > 1e-3) k = lo; if(now < hold) return; if(k === 1 && m > 41 && lo < 0.95){ prev = { k: 1, m, t: now }; k = lo; hold = now + 1500; } else if(k < 1 && m < 23){ k = 1; hold = now + 20000; keep(false); } return; }
     buf.push(dt); if(buf.length < 45) return; const m = med(buf); buf.length = 0; const goal = 1000 / P.fps;
     if(prev){ const p = prev; prev = null; if(m > p.m * 0.95){ k = p.k; hold = now + 45000; return; } }   // 効かなかった
     if(now < hold) return;
-    if(m > goal * 1.12 && k > P.dr + 1e-3){ prev = { k, m }; k = Math.max(P.dr, k * 0.87); hold = now + 1200; }
+    if(m > goal * 1.12 && k > P.dr + 1e-3){ prev = { k, m, t: now }; k = Math.max(P.dr, k * 0.87); hold = now + 1200; }
     else if(m < goal * 0.62 && k < 1){ k = Math.min(1, k * 1.12); hold = now + 4000; } }
   function set(v, save){ if(!T[v]) return; const was = id; id = v; k = 1; buf.length = 0; prev = null; hold = 0;
     if(save !== false) try { localStorage.setItem(K, v); const lv = LITE_PHONE ? null : T[v].lite; if(lv !== null) localStorage.setItem("okaden.litelv", String(lv)); } catch(e){}
@@ -17579,19 +17579,19 @@ const GFX = (() => {
   const pr = () => { const d = window.devicePixelRatio || 1; if(man && !Post.on) return Math.max(0.5, d * man); if(man) return Math.min(d, LQ.pr); return Math.min(d, LITE_LV ? Math.min(LQ.pr, T[id].pr) : T[id].pr); };
   const kk = () => man ? Math.max(0.3, Math.min(1, man * (window.devicePixelRatio || 1) / pr())) : k;
   return { T, ORD, set, sync, pr, frame, on(f){ fns.push(f); }, next(){ set(ORD[(ORD.indexOf(id) + 3) % 4]); }, get id(){ return id; }, get p(){ return T[id]; }, get k(){ return kk(); }, get scale(){ return man; }, setScale,
-    get testing(){ return !!prev; }, wait(now, ms){ buf.length = 0; hold = Math.max(hold, now + ms); } };   // v427: Ease が数を減らして速くなった分を、「細かさを下げたら効いた」と取り違えないように、片方が試している間はもう片方を待たせる
+    get testing(){ return !!prev && performance.now() - prev.t < 12000; }, wait(now, ms){ buf.length = 0; hold = Math.max(hold, now + ms); } };   // v427: Ease が数を減らして速くなった分を、「細かさを下げたら効いた」と取り違えないように、片方が試している間はもう片方を待たせる
 })();
 window.__GFX = GFX;
 /* v427: 動きが遅い間だけ、遠くの人・車・小物を減らす（Ease）。画質の「自動の細かさ」は絵の大きさだけで、今は物の数に比例する計算の方が遅い。
    ・段は 0（今まで通り）→ 1 → 2。約 3 秒の平均が 1 コマ 45ms（1 秒 22 コマ）より遅ければ 1 段減らし、36ms（2 段目からは 42ms）より速い間が約 8 秒続けば 1 段戻す。
      戻してすぐまた遅くなった時は、次に戻すまでの間を 1 分・2 分…10 分と延ばす（増えたり減ったりを繰り返さない）。始まりと、読み込みで長く止まった後の 6 秒は見ない
-   ・人と車は、見えていない所にいる分から減らす（Traffic と Peds の、時間帯で数が変わる時と同じやり方）。目の前では消さない
+   ・人と車は、見えていない所にいる分から減らす（Traffic と Peds の、時間帯で数が変わる時と同じやり方）。描く遠さ（人 150・100m など）は段が変わった時に一度に変わるので、遠くの人はその時に消えたり出たりする
    ・遠くの店先・壁の飾り・細い電線は、段ごとの遠さより先を描かない（FarCull）。近くの物、道、建物、信号、線路、電車・バスは変えない
    段は端末に覚え（okaden.ease）、次はその段から始める。?ease=0〜2 で固定。スマホ（LITE）は前から数を減らしてあるので使わない */
 const Ease = (() => {
   const L = [{ car: 1, ped: 1, crowd: 1, ppl: 260, ride: 140, sta: 110, px: 1, far: 0 },
-             { car: 0.75, ped: 0.65, crowd: 0.7, ppl: 150, ride: 90, sta: 90, px: 1.6, far: 1 },
-             { car: 0.55, ped: 0.45, crowd: 0.5, ppl: 100, ride: 60, sta: 70, px: 2.4, far: 0.65 }];
+             { car: 0.75, ped: 0.65, crowd: 0.7, ppl: 150, ride: 90, sta: 90, px: 1.3, far: 1 },
+             { car: 0.55, ped: 0.45, crowd: 0.5, ppl: 100, ride: 60, sta: 70, px: 1.6, far: 0.65 }];
   const q = /[?&]ease=([012])\b/.exec(location.search), fix = q ? +q[1] : -1, on = PAGE === "play" && LITE_LV === 0 && fix < 0, K = "okaden.ease";
   let lv = Math.max(0, fix), n = 0, sum = 0, last = 0, hold = 0, good = 0, downAt = -1e9, wait = 8000;
   if(on) try { lv = Math.max(0, Math.min(2, parseInt(localStorage.getItem(K)) || 0)); } catch(e){}
