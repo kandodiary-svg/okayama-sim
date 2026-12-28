@@ -139,7 +139,9 @@ function BusLive(H){
     const f0=idx===0&&!first.stand;   // 駅前広場以外の始発の停留所: 手前の道から走らせ、場所が無い時は発車の直前に出す
     let p=null, d=0; for(let j=0;j<(line0?9:1);j++){ s=from-j*13; if(s<(line0&&j?6:0)) return false; p=pathPt(R.path,s); p.s=s; d=minD(p.x,p.z); if(d>(r<0?Math.min(R_ON,300):R_ON)) return false; if((!(d<75&&!e.force&&(d<(f0?32:55)||seen(p)))||f0&&t>T.dep[0]-40&&!inBody(R.path,s)&&(!seen(p)||t>T.dep[0]-20))&&!near(p)) break; p=null; } if(!p) return false;   // 目の前に急に出さない（遠くから走ってくる）
     return emit(i,info,R,T,idx,s,state,dw,t,r); }
-  function emit(i,info,R,T,idx,s,state,dw,t,r){ const st=R.stops[idx];
+  function solidPose(path,s){const q=VehMove.busAt(path,s,H.busWheelPose(path,s));return RoadSolid.body(q.x,q.y,q.z,q.fx,q.fz,10.5,2.49);}
+  function emit(i,info,R,T,idx,s,state,dw,t,r){ const st=R.stops[idx],P=RoadSolid.current();
+    if(P&&RoadSolid.depth(solidPose(R.path,s),P,0.08)>0)return false;
     if(A.act.size>=CAP+(r<0?OVER:0)&&!makeRoom(r,i)) return false; const L=take(info,BusTT._.destAt(i,idx)); if(!L) return false;
     const line=Object.assign(L,{kind:"bus",v:0,acc:0,index:idx,dwell:0,dwellLength:18,wait:0,done:false,travel:s,held:0,first:false,openSide:0,doors:0,intervals:[],loop:false,hide:null,runIn:false,exiting:false,requested:false,runT:0,runOK:false,greeted:false,hinted:false,busDetached:false,key:"bw"+i,pose:L.pose||new THREE.Vector3(),dir:L.dir||new THREE.Vector3(),route:{H:0,seg:[]}});
     setTrip(line,i); line.dest=line.src.data.dest=BusTT._.destAt(i,idx); line.index=Math.max(0,line.stops.findIndex(q=>q.k>=idx)); for(const c of line.cars){ c.line=line; c.openSide=undefined; for(const q of c.doors) q.ok=undefined; }
@@ -266,6 +268,7 @@ unlink(line); A.stat.alt=(A.stat.alt||0)+1; return true; }
     const D=BusTT._.D, R=pathFor(D.trips[nx][0]), st=R.stops[0], p=H.busWheelPose(line.path,line.travel), q=H.busWheelPose(R.path,st.arc);
     // A linked vehicle may only change timetable at exactly the same physical berth.
     if(!st.stand||Math.hypot(p.x-q.x,p.z-q.z)>.20||Math.abs(p.y-q.y)>.15||p.fx*q.fx+p.fz*q.fz<.999){unlink(line); if(line.stops.at(-1).exit){deadhead(line);line.index++;line.held=0;line.dwell=0;return true;} return false;}
+    const P=RoadSolid.current();if(P&&RoadSolid.sweep(solidPose(line.path,line.travel),solidPose(R.path,st.arc),P))return false;
     A.act.delete(i); A.prog.set(i,Infinity); setTrip(line,nx); A.act.set(nx,line); A.done.add(nx); const T=line.bw.T; line.index=0; line.travel=line.stops[0].arc; line.v=0; line.acc=0; line.held=0; line.done=false; line.dwell=line.dwellLength=Math.max(12,wrap(T.dep[0]-now())); line.openSide=0; line.requested=false; line.hinted=false; for(const c of line.cars){ c.openSide=undefined; for(const q of c.doors) q.ok=undefined; } sign(line.model,line.info,line.dest); A.bay[st.stand]=line; H.place(line); A.stat.turn=(A.stat.turn||0)+1; return true; }
   function ended(line,aboard){ if(aboard||W.car&&W.car.line===line)return false;
     deadhead(line); line.retiring=true; line.v=0; line.acc=0; line.doors=0; line.dwell=0; line.openSide=0;
