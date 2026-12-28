@@ -14692,11 +14692,11 @@ const BusTT = (() => {
   const kindOf=s=>{ const w=new Date(s+"T00:00:00Z").getUTCDay(); return w===0||HOL.includes(s)?"日祝":w===6?"土曜":"平日"; };
   let DY=null;
   function dayOf(date){ if(DY&&DY.date===date) return DY; const n0=dn(D.from), k=kindOf(date), OPS=["ryobi","okaden","chutetsu"], idx=[], late=[]; let out=false;
-    OPS.forEach((op,o)=>{ let i=dn(date)-n0; const e=dn(D.end[op])-n0; if(i<0||i>e){ let j=i<0?0:e; const st=i<0?1:-1; while(j>=0&&j<=e&&(D.kind[j]!==k||(j>=27&&j<=33))) j+=st; i=j; late.push(OPNAME[op]); if(op!=="chutetsu") out=true; } idx.push(i); });
+    OPS.forEach((op,o)=>{ let i=dn(date)-n0; const e=dn(D.end[op])-n0; if(i>=27&&i<=33){i=26;while(i>0&&D.kind[i]!==k)i--;} if(i<0||i>e){ let j=i<0?0:e; const st=i<0?1:-1; while(j>=0&&j<=e&&(D.kind[j]!==k||(j>=27&&j<=33))) j+=st; i=j; late.push(OPNAME[op]); if(op!=="chutetsu") out=true; } idx.push(i); });
     const trips=[]; D.trips.forEach((t,i)=>{ const o=D.lines[t[1]][0]; if(D.masks[t[4]][idx[o]]==="1") trips.push(i); });
     const ny=date>="2026-12-31"&&date<="2027-01-03", ye=date>="2026-12-28"&&date<="2026-12-30", md=date.slice(5).replace("-","月").replace(/^0/,"").replace(/月0/,"月")+"日"; let note="";
     const lt=late.length&&!out?late.join("・")+"は "+D.end.chutetsu+" までの時刻をもとにしています":"";
-    if(ny) note="岡電バスの年末年始の特別ダイヤは反映していません（土日祝日の時刻です）"+(lt?"。"+lt:""); else if(ye) note="岡電バスは年末のため土日祝日の時刻です"; else if(out) note="時刻表のデータの期間（"+D.from+"〜"+D.end.ryobi+"）の外なので、同じ曜日の時刻を基準にしています"; else note=lt;
+    if(ny||ye) note="年末年始も通常の"+k+"ダイヤで運行します"; else if(out) note="時刻表のデータの期間（"+D.from+"〜"+D.end.ryobi+"）の外なので、同じ曜日の時刻を基準にしています"; else note=lt;
     DY={date,kind:k,label:md+"（"+k+"）の時刻表",inRange:!out,note,trips,by:null,set:new Set(trips)}; return DY; }
   const OPNAME={ryobi:"両備バス",okaden:"岡電バス",chutetsu:"中鉄バス"}, OPK=["ryobi","okaden","chutetsu"];
   const day=()=>dayOf(today());
@@ -14918,7 +14918,7 @@ function BusLive(H){
   const inHit=B=>INW.some(L=>{ const d=B.map(q=>segD(L,q[0],q[1])); return Math.max(...d)>0.9&&Math.min(...d)<2.7; });
   const outHit=(u,v)=>{ for(const L of OUT) for(let i=1;i<L.length;i++){ const a=L[i-1],b=L[i],dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy,t=l?bound(((u-a[0])*dx+(v-a[1])*dy)/l,0,1):0; if(Math.hypot(a[0]+dx*t-u,a[1]+dy*t-v)<3.4) return true; } return false; };
   /* 始発の停留所（駅前広場以外）へ入ってくる道: 車の車線を後ろへたどって 130m ほど足す。先に待っている人の前へ、遠くから走ってくるため */
-  let REV=null, REVn=0; const LEAD=135;
+  let REV=null, REVn=0; const LEAD=320;
   function leadIn(q){ const G=Traffic.segs, a=q.P[0]; let u=null; for(let k=1;k<q.P.length;k++){ const dx=q.P[k][0]-a[0], dz=q.P[k][2]-a[2], l=Math.hypot(dx,dz); if(l>6){ u=[dx/l,dz/l]; break; } } if(!u) return null;
     if(!REV||REVn!==G.length){ REVn=G.length; const o=new Int32Array(G.length+1); let m=0; for(const g of G) for(const j of g.next){ o[j+1]++; m++; } for(let i=0;i<G.length;i++) o[i+1]+=o[i]; const f=o.slice(), v=new Int32Array(m); for(const g of G) for(const j of g.next) v[f[j]++]=g.i; REV=(i)=>v.subarray(o[i],o[i+1]); }   // v399: 車線ごとの配列（約 10 万個）を 1 本の並びに（順番は同じ）
     const T=new THREE.Vector3(), O=new THREE.Vector3(); let g=null, s0=0, bd=1e9;
@@ -14981,7 +14981,7 @@ function BusLive(H){
   function legacy(line){ if(A.act.get(line.bw.i)===line)A.act.delete(line.bw.i); if(!A.legacy.includes(line)){line.bw.legacyId=10000000+(++A.legacyN);line.bw.oldSchedule=true; A.legacy.push(line);for(const g of A.gates)if(g.l===line)g.i=line.bw.legacyId;} }
   function plan(){ const d=BusTT.day(); if(A.day===d) return;
     for(const l of [...A.act.values()])if(l.bw.date&&l.bw.date!==d.date)legacy(l);
-    A.day=d; A.prog=new Map(); const st=BusTT._.stands(d), D=BusTT._.D; A.st=st;
+    A.day=d; A.prog=new Map(); const st=BusTT._.stands(d), D=BusTT._.D; A.st=st;connectStops(d,st,D);
     A.list=d.trips.map(i=>{ const T=BusTT._.times(i), n=T.arr.length, p=D.pats[D.trips[i][0]].s, first=D.stops[p[0]][2], sv=[]; p.forEach((q,k)=>{ const b=D.stops[q][2]; if(b) sv.push([b,k?T.arr[k]:T.dep[0]-leadOf(i),T.dep[k]]); }); return {i,sv,t0:T.dep[0]-(first?leadOf(i)+RUN:90),t1:Math.max(T.arr[n-1]+(st.hold.get(i)||35)+70,T.dep[0]+(first?LATE:90))}; }).sort((a,b)=>a.t0-b.t0); A.byI=new Map(A.list.map(e=>[e.i,e])); A.done=new Set(); }
   // のりばで始まる便が、発車の何秒前から居るか。折り返しの便は、前の便が着いた時から
   const LATE=150, RUN=62, leadOf=i=>{ const f=A.st.from.get(i); return f!==undefined?BusTT._.times(i).dep[0]-BusTT._.times(f).arr.at(-1):A.st.lead.get(i)||60; };
@@ -15020,7 +15020,7 @@ function BusLive(H){
     sign(L.model,info,dest); return L; }
   const label=info=>info.opName+(info.no?" "+info.no:"")+(info.line&&info.op!=="ryobi"?" "+info.line.replace(/（.*?）/g,"").replace(/^天満屋・岡山駅⇔/,"").replace("１８０","180"):"");
   function setTrip(line,i){ const D=BusTT._.D, tr=BusTT.trip(i), info={op:tr.op,opName:BusTT.OPNAME[tr.op],no:tr.no,line:tr.line}, R=pathFor(D.trips[i][0]), T=BusTT._.times(i), n=tr.stops.length;
-    line.bw={i,T,R,n,lead:0,date:A.day?.date}; line.deadhead=false; line.retiring=false; line.retireFrom=null; line.retireSince=null; line.alt=0; line.ext=0; line.byBus=null; line.altT=0; line.ign=null; line.muO=null; line.muT=0; line.pull=null; line.claim=null; line.pwK=null; line.gw=null; line.stuckS=-9; line.path=R.path; line.signals=R.sig; line.speed=R.speed; line.trkX=null; line.label=label(info); line.op=info.op; line.info=info;
+    line.bw={i,T,R,n,lead:0,date:A.day?.date}; line.returnPlanned=false;line.deadhead=false; line.retiring=false; line.retireFrom=null; line.retireSince=null; line.alt=0; line.ext=0; line.byBus=null; line.altT=0; line.ign=null; line.muO=null; line.muT=0; line.pull=null; line.claim=null; line.pwK=null; line.gw=null; line.stuckS=-9; line.path=R.path; line.signals=R.sig; line.speed=R.speed; line.trkX=null; line.label=label(info); line.op=info.op; line.info=info;
     line.stops=tr.stops.map((s,k)=>({name:s.name,arc:R.stops[k].arc,stand:s.stand,pole:[s.x,s.z],bw:true,k,skip:R.stops[k].skip,dest:BusTT._.destAt(i,k),legEnd:n-1,hold:R.stops[k].hold,gate:R.stops[k].gate,clear:R.stops[k].clear,entry:undefined})).filter(q=>!q.skip);
     const last=line.stops[line.stops.length-1]; last.term=true; if(R.exitOK&&!A.st.link.has(i)&&R.path.len-last.arc>35) line.stops.push({name:"回送",arc:R.path.len-3,exit:true,k:n}); line.dest=line.stops[0].dest; line.src={data:{key:"bw",op:info.op,no:info.no,dest:line.dest}}; }
   // 同じのりばに、先に出る便がまだ来ていないか（来る前に後の便を置くと、先の便が広場の口でふさいでしまう）
@@ -15032,7 +15032,7 @@ function BusLive(H){
     const late0=!first.stand&&!e.force&&t>=T.dep[0]&&t<T.dep[0]+90&&!A.done.has(i)&&minD(...(q=>[q.x,q.z])(pathPt(R.path,first.arc)))<75;   // 始発の停留所で待っているのに、場所がふさがっていて出せなかった便
     if(t<T.dep[0]||late||late0){ idx=0; if(first.stand){ const o=A.bay[first.stand]; if(o&&!o.done&&o.dwell>34&&t<T.dep[0]-6) return false; const lead=leadOf(i)+RUN, f=late?1:(t-(T.dep[0]-lead))/RUN, b=bayXZ(first.stand), db=minD(b[0],b[1]); if(f<0) return false;
         if(f>=1&&(e.force||db>230||db>55&&!late&&!seen({x:b[0],z:b[1]}))){ s=first.arc; state="stop"; } else { s=Math.max(6,first.hold*Math.min(f,0.45)); if(f>0.45&&f<1&&!e.force){ const s1=first.hold*f, q=pathPt(R.path,s1); if(!seen(q)&&minD(q.x,q.z)>40) s=s1; } state="run"; } }
-      else { s=first.arc; state="stop"; const q=pathPt(R.path,s), d0=minD(q.x,q.z); if(!e.force&&R.lead>30&&(d0<32||d0<75&&seen(q))){ state="run"; const s1=s; s=6; for(let b=45;b<s1-6;b+=8){ const o=pathPt(R.path,s1-b), d=minD(o.x,o.z); if(d>=75||d>=34&&!seen(o)){ s=s1-b; break; } } } }}
+      else { s=first.arc; state="stop"; const q=pathPt(R.path,s), d0=minD(q.x,q.z); if(!e.force&&R.lead>30&&(d0<55||seen(q))){ state="run"; const s1=s; s=6; for(let b=45;b<s1-6;b+=8){ const o=pathPt(R.path,s1-b), d=minD(o.x,o.z); if(d>55&&!seen(o)){ s=s1-b; break; } } } }}
     else { idx=n-1; state="run"; s=R.stops[n-1].arc; for(let k=1;k<n;k++){ if(t<T.arr[k]){ idx=k; const a=R.stops[k-1].arc,b=R.stops[k].arc; s=a+(b-a)*bound((t-T.dep[k-1])/Math.max(20,T.arr[k]-T.dep[k-1]),0,1); if(R.stops[k].stand&&k>1){ const u=T.arr[k]-t-45, q=b-u*4.6; if(q<s){ s=Math.max(a,q); if(before(R.stops[k].stand,i,T.dep[k])) return false; if(s<a+3){ idx=k-1; s=a; state="stop"; dw=u-(b-a)/4.6; } } } break; } /* 駅前の手前の余った時間は、前の停留所で過ごす（dwell と同じ） */ if(t<=T.dep[k]&&k<n-1){ idx=k; s=R.stops[k].arc; state="stop"; break; } if(k===n-1) return false; } }
     // 一度走った便: 着き終えた便は二度出さない。片付けた便は、止まった停留所より前には戻さない。のりばにまだ着いていない便は、遅れてでも口から入る
     const pg=A.prog.get(i); if(pg!==undefined&&idx<pg) return false;
@@ -15042,7 +15042,7 @@ function BusLive(H){
     let from=s, line0=idx===0&&!!first.stand&&state==="run";   // 回送で入る便は、近すぎて出せなければ道の手前から
      if(st.stand&&s>st.gate-12&&s<=st.arc+0.1&&!(state==="stop"&&!bayBusy(st.stand,null)&&!before(st.stand,i,T.dep[idx]))){ from=st.gate-3; line0=true; state="run"; } else for(const [a,b] of R.ex) if(s>a-2&&s<b+9){ from=a-1.3; line0=true; }
     const f0=idx===0&&!first.stand;   // 駅前広場以外の始発の停留所: 手前の道から走らせ、場所が無い時は発車の直前に出す
-    let p=null, d=0; for(let j=0;j<(line0?9:1);j++){ s=from-j*13; if(s<(line0&&j?6:0)) return false; p=pathPt(R.path,s); p.s=s; d=minD(p.x,p.z); if(d>(r<0?Math.min(R_ON,300):R_ON)) return false; if((!(d<75&&!e.force&&(d<(f0?32:55)||seen(p)))||f0&&t>T.dep[0]-40&&!inBody(R.path,s)&&(!seen(p)||t>T.dep[0]-20))&&!near(p)) break; p=null; } if(!p) return false;   // 目の前に急に出さない（遠くから走ってくる）
+    let p=null, d=0; for(let j=0;j<(line0||idx===0&&state==="run"?22:1);j++){ s=from-j*13; if(s<(line0&&j?6:0)) return false; p=pathPt(R.path,s); p.s=s; d=minD(p.x,p.z); if(d>(r<0?Math.min(R_ON,300):R_ON)) return false; if((e.force||d>55&&!seen(p))&&!near(p)) break; p=null; } if(!p) return false;   // 目の前に急に出さない（遠くから走ってくる）
     return emit(i,info,R,T,idx,s,state,dw,t,r); }
   function solidPose(path,s){const q=VehMove.busAt(path,s,H.busWheelPose(path,s));return RoadSolid.body(q.x,q.y,q.z,q.fx,q.fz,10.5,2.49);}
   function emit(i,info,R,T,idx,s,state,dw,t,r){ const st=R.stops[idx],P=RoadSolid.current();
@@ -15061,19 +15061,12 @@ function BusLive(H){
     const N=BusTT.near(W.x,W.z,60).filter(q=>!q.s.stand), L=N.filter(q=>q.d<30).slice(0,4); if(!L.length&&N.length) L.push(N[0]); for(const k of [...Z.keys()]) if(!L.some(q=>q.s.k===k)) Z.delete(k);
     L.forEach(({s},n)=>{ if(!Z.has(s.k)) Z.set(s.k,t); const t0=Z.get(s.k); for(const [i,j,dep] of BusTT._.by()[s.k]||[]){ const w=wrap(dep-t); if(w>420||w<-900||M.has(i)||gone(i,j)) continue; if(w<-5&&wrap(dep-t0)<-20&&!A.act.has(i)) continue; M.set(i,{j,w,n}); } }); A.mine=M; }   // 立つ前に出てしまった便は呼び戻さない
   // 待っている停留所にもうすぐ着くはずなのに走っていない便を、手前の見えない所から走らせる
-  function call(t){ if(!A.mine||!A.mine.size) return; for(const [i,m] of [...A.mine].sort((a,b)=>a[1].w-b[1].w)){ if(A.act.has(i)||m.w>90) continue; const f=A.st.from.get(i); if(f!==undefined&&(A.act.has(f)||t<BusTT._.times(f).arr.at(-1)+15)&&m.w>-60) continue; if(bring(i,m.j,t)) return; } }
+  function call(t){ if(!A.mine||!A.mine.size) return; for(const [i,m] of [...A.mine].sort((a,b)=>a[1].w-b[1].w)){ if(A.act.has(i)||m.w>90) continue; const f=A.st.from.get(i); if(f!==undefined&&(A.act.has(f)||t<BusTT._.times(f).arr.at(-1)+15)) continue; if(bring(i,m.j,t)) return; } }
   function bring(i,j,t){ const D=BusTT._.D, tr=BusTT.trip(i), info={op:tr.op,opName:BusTT.OPNAME[tr.op],no:tr.no}, R=pathFor(D.trips[i][0]), T=BusTT._.times(i), a=R.stops[j].arc, eta=wrap(T.arr[j]-t); if(R.stops[j].skip) return false; const pg=A.prog.get(i);
     const busy=q=>{ for(const l of services){ if(l.done||l.jwFree||l.kind==="jr") continue; if(Math.hypot(l.pose.x-q.x,l.pose.z-q.z)<(l.kind==="tram"?27:14)) return true; } return !!(Traffic.ready&&Traffic.busyAt(H.busWheelPose(R.path,q.s))); };
-    let best=null; for(let b=60;b<=420;b+=10){ const s=a-b; if(s<6) break; if(R.zone.some(q=>s>q[0]-70&&s<q[1]+12)||R.ex.some(q=>s>q[0]-3&&s<q[1]+10)) continue; const q=pathPt(R.path,s), d=minD(q.x,q.z); q.s=s; if(d<75&&seen(q)||d<45||busy(q)) continue; const c=Math.abs(b-Math.max(110,eta*6)); if(!best||c<best.c) best={c,s}; } if(!best) return false;
+    let best=null; for(let b=60;b<=420;b+=10){ const s=a-b; if(s<6) break; if(R.zone.some(q=>s>q[0]-70&&s<q[1]+12)||R.ex.some(q=>s>q[0]-3&&s<q[1]+10)) continue; const q=pathPt(R.path,s), d=minD(q.x,q.z); q.s=s; if(seen(q)||d<55||busy(q)) continue; const c=Math.abs(b-Math.max(110,eta*6)); if(!best||c<best.c) best={c,s}; } if(!best) return false;
     let idx=R.stops.findIndex(o=>o.arc>best.s+2); if(pg!==undefined&&idx<pg) idx=Math.min(pg,j); if(idx<0||idx>j) idx=j; A.stat.call=(A.stat.call||0)+1; return emit(i,info,R,T,idx,best.s,"run",0,t,-700); }
-  // Only an unrepresented onward route may need a visible exit. Keep all
-  // collision/seat state until the fade ends. Never mutate shared materials.
-  function restoreFade(line){ const F=line.fadeRetire; if(!F)return; for(const [o,m] of F.nodes)o.material=m; for(const m of F.mats.values())m.dispose?.(); line.fadeRetire=null; }
-  function fadeRetire(line,a){ let F=line.fadeRetire;if(!F){F=line.fadeRetire={nodes:[],mats:new Map()};const clone=m=>{if(!m)return m;let c=F.mats.get(m);if(!c){c=m.clone();c.transparent=true;c.depthWrite=false;c.userData={...c.userData,busFadeOpacity:m.opacity??1};F.mats.set(m,c);}return c;};
-      line.model.traverse?.(o=>{if(!o.material)return; const m=o.material;F.nodes.push([o,m]);o.material=Array.isArray(m)?m.map(clone):clone(m);});}
-    for(const m of F.mats.values())m.opacity=(m.userData.busFadeOpacity??1)*a;
-  }
-  function drop(line){ restoreFade(line);const k=services.indexOf(line); if(k>=0) services.splice(k,1); if(line.bw){ if(A.act.get(line.bw.i)===line)A.act.delete(line.bw.i); const j=A.legacy.indexOf(line);if(j>=0)A.legacy.splice(j,1); const q=line.stops[line.index]; if(sameDay(line)&&A.prog.get(line.bw.i)!==Infinity) A.prog.set(line.bw.i,line.deadhead||line.retiring?Infinity:q?q.k:0); } for(const b in A.bay) if(A.bay[b]===line) delete A.bay[b]; A.gates=A.gates.filter(g=>g.l!==line); line.done=true; line.model.visible=false; H.scene.remove(line.model); line.busDetached=true; A.pool.push(line); A.stat.end++; }
+  function drop(line){ const k=services.indexOf(line); if(k>=0) services.splice(k,1); if(line.bw){ if(A.act.get(line.bw.i)===line)A.act.delete(line.bw.i); const j=A.legacy.indexOf(line);if(j>=0)A.legacy.splice(j,1); const q=line.stops[line.index]; if(sameDay(line)&&A.prog.get(line.bw.i)!==Infinity) A.prog.set(line.bw.i,line.deadhead||line.retiring?Infinity:q?q.k:0); } for(const b in A.bay) if(A.bay[b]===line) delete A.bay[b]; A.gates=A.gates.filter(g=>g.l!==line); line.done=true; line.model.visible=false; H.scene.remove(line.model); line.busDetached=true; A.pool.push(line); A.stat.end++; }
   /* 時刻表の無い宇野バス（services の中の、のりばを使うバス）も、広場の中の順番と車間は同じ決まりで走る。line.un = {i,R}（R は pathFor の戻り値と同じ形の要る所だけ） */
   const X=l=>l.bw||l.un, I=l=>X(l).legacyId||X(l).i, all=()=>[...A.act.values(),...A.legacy,...A.ext.filter(l=>!l.done)];
   function adopt(l){ const st=l.stops.filter(q=>+q.bay); l.un=null; if(!st.length||!l.path.R) return; const pa=l.path, n=pa.n, r={key:"un"+(A.un=(A.un||0)+1),path:pa,stops:st,zone:[],ex:[]}; let z=-1; for(let k=0;k<n;k++){ const on=pa.R[k*2]===pa.R[k*2]; if(on&&z<0) z=k; if(!on&&z>=0||on&&k===n-1){ r.zone.push([pa.C[z],pa.C[k]]); z=-1; } }
@@ -15087,7 +15080,7 @@ function BusLive(H){
   /* のりば k が、いまから sec 秒の間あいているか（ほかの便の入る時刻も見る） */
   function freeFor(k,t,sec,i){ if(A.bay[k]&&!A.bay[k].done) return false; for(const l of [...A.act.values(),...A.legacy]){ const q=l.stops[l.index]; if(I(l)!==i&&q&&q.stand===k&&q.gate-l.travel<70) return false; } for(const e of A.st.S[k]||[]){ if(e.trip===i) continue; const a=e.kind==="始"?e.dep-(A.st.lead.get(e.trip)||30)-20:e.arr-25; if(a<t+sec&&e.dep+10>t) return false; } return true; }
   // 折り返しをやめて、降ろしたら回送で出る
-  function unlink(line){ const i=line.bw.i, nx=sameDay(line)?A.st.link.get(i):undefined; if(nx!==undefined){ A.st.link.delete(i); A.st.from.delete(nx); A.st.lead.set(nx,75); const e=A.list.find(q=>q.i===nx); if(e){ e.t0=BusTT._.times(nx).dep[0]-75-RUN; e.at=0; e.sv[0][1]=BusTT._.times(nx).dep[0]-75; A.list.sort((a,b)=>a.t0-b.t0); } }
+  function unlink(line){ const i=line.bw.i, nx=sameDay(line)?A.st.link.get(i):undefined; if(nx!==undefined){ A.st.link.delete(i); A.st.from.delete(nx); A.st.lead.set(nx,75); const e=A.list.find(q=>q.i===nx); if(e){ e.t0=BusTT._.times(nx).dep[0]-75-RUN; e.at=0; if(e.sv.length)e.sv[0][1]=BusTT._.times(nx).dep[0]-75; A.list.sort((a,b)=>a.t0-b.t0); } }
     const x=line.stops[line.stops.length-1], R=line.bw.R; if(x.exit) x.arc=R.path.len-3; else if(R.exitOK&&R.path.len-x.arc>35) line.stops.push({name:"回送",arc:R.path.len-3,exit:true,k:line.bw.n}); }
   /* 着くのりばに前のバスが長く居る時: ここで終わる便は、降車場（8番）か空いているのりばに着けてお客を降ろす。折り返す便は別の車両が入る */
   function reroute(line){ const st=line.stops[line.index], i=line.bw.i; if(!st||!st.stand||!st.term||!sameDay(line)) return false; const o=bayBusy(st.stand,line), t=now(), wait=o?(o.dwell>0?o.dwell:30):0;
@@ -15166,26 +15159,119 @@ unlink(line); A.stat.alt=(A.stat.alt||0)+1; return true; }
     // v363: 時刻表の着と発は同じ分のことが多い。扉が開いてすぐ出てしまわないよう、乗り降りに 15 秒、近くに自分が居る時は 28 秒は停まる
     return Math.max(k===0?20:meAt(stop)?28:15,d); }
   // 終点での扉の後。同じ車両が次の便になる時は true
-  function deadhead(line){ if(line.deadhead)return; line.deadhead=true; line.retireFrom=line.travel; line.dest="回送"; line.label=line.info.opName+" 回送（推定経路）"; line.doors=0; line.openSide=0; line.greeted=false; sign(line.model,{...line.info,no:""},line.dest); if(sameDay(line))A.prog.set(line.bw.i,Infinity); }
+  function deadhead(line){ if(line.deadhead)return; line.deadhead=true; line.retireFrom=line.travel; line.dest="回送"; line.src.data.dest=line.dest; line.label=line.info.opName+" 回送（推定経路）"; line.doors=0; line.openSide=0; line.greeted=false; sign(line.model,{...line.info,no:""},line.dest); if(sameDay(line))A.prog.set(line.bw.i,Infinity); }
   function turn(line){ const i=line.bw.i, nx=sameDay(line)&&!line.bw.oldSchedule?A.st.link.get(i):undefined;
     if(nx===undefined||A.act.has(nx)||A.prog.get(nx)===Infinity){ if(!line.stops.at(-1).exit&&line.bw.R.exitOK){unlink(line);if(line.stops.at(-1).exit){deadhead(line);line.index++;line.held=0;line.dwell=0;return true;}} return false; }
     if(W.car&&W.car.line===line)return false;
     const D=BusTT._.D, R=pathFor(D.trips[nx][0]), st=R.stops[0], p=H.busWheelPose(line.path,line.travel), q=H.busWheelPose(R.path,st.arc);
     // A linked vehicle may only change timetable at exactly the same physical berth.
-    if(!st.stand||Math.hypot(p.x-q.x,p.z-q.z)>.20||Math.abs(p.y-q.y)>.15||p.fx*q.fx+p.fz*q.fz<.999){unlink(line); if(line.stops.at(-1).exit){deadhead(line);line.index++;line.held=0;line.dwell=0;return true;} return false;}
-    const P=RoadSolid.current();if(P&&RoadSolid.sweep(solidPose(line.path,line.travel),solidPose(R.path,st.arc),P))return false;
-    A.act.delete(i); A.prog.set(i,Infinity); setTrip(line,nx); A.act.set(nx,line); A.done.add(nx); const T=line.bw.T; line.index=0; line.travel=line.stops[0].arc; line.v=0; line.acc=0; line.held=0; line.done=false; line.dwell=line.dwellLength=Math.max(12,wrap(T.dep[0]-now())); line.openSide=0; line.requested=false; line.hinted=false; for(const c of line.cars){ c.openSide=undefined; for(const q of c.doors) q.ok=undefined; } sign(line.model,line.info,line.dest); A.bay[st.stand]=line; H.place(line); A.stat.turn=(A.stat.turn||0)+1; return true; }
-  function ended(line,aboard){ if(aboard||W.car&&W.car.line===line)return false;
-    deadhead(line); line.retiring=true; line.v=0; line.acc=0; line.doors=0; line.dwell=0; line.openSide=0;
+    const aligned=st.stand?(Math.hypot(p.x-q.x,p.z-q.z)<=.20&&Math.abs(p.y-q.y)<=.15&&p.fx*q.fx+p.fz*q.fz>=.999?R:null):alignBerth(line,R,st.arc);
+    if(!aligned||st.skip){unlink(line); if(line.stops.at(-1).exit){deadhead(line);line.index++;line.held=0;line.dwell=0;return true;} return false;}
+    const P=RoadSolid.current();if(P&&RoadSolid.sweep(solidPose(line.path,line.travel),solidPose(aligned.path,st.arc),P)){line.dwell=1;return true;}
+    A.act.delete(i); A.prog.set(i,Infinity); setTrip(line,nx);line.path=aligned.path;line.bw.R=aligned; A.act.set(nx,line); A.done.add(nx); const T=line.bw.T; line.index=0; line.travel=line.stops[0].arc; line.v=0; line.acc=0; line.held=0; line.done=false; line.dwell=line.dwellLength=Math.max(12,wrap(T.dep[0]-now())); line.openSide=0; line.requested=false; line.hinted=false; for(const c of line.cars){ c.openSide=undefined; for(const q of c.doors) q.ok=undefined; } sign(line.model,line.info,line.dest); if(st.stand)A.bay[st.stand]=line; H.place(line); A.stat.turn=(A.stat.turn||0)+1; return true; }
+  // GTFS in this build has no block_id. Only infer same-operator continuations
+  // at the same stop ID. Never reuse an opposite-direction berth by snapping.
+  function connectStops(day,st,D){
+    const calls=new Map();
+    for(const i of day.trips){
+      const row=D.trips[i],p=D.pats[row[0]].s,op=D.lines[row[1]][0],T=BusTT._.times(i);
+      for(const j of [0,p.length-1]){
+        const k=p[j];if(D.stops[k][2])continue;
+        const id=op+":"+k;
+        if(!calls.has(id))calls.set(id,[]);
+        calls.get(id).push({i,start:j===0,t:j?T.arr[j]:T.dep[0]});
+      }
+    }
+    for(const list of calls.values()){
+      list.sort((a,b)=>a.t-b.t);
+      for(let j=1;j<list.length;j++){
+        const a=list[j-1],b=list[j],wait=b.t-a.t;
+        if(a.start||!b.start||a.i===b.i||wait<40||wait>720||st.link.has(a.i)||st.from.has(b.i))continue;
+        st.link.set(a.i,b.i);st.from.set(b.i,a.i);
+      }
+    }
+  }
+  // Keep the old axle positions through the change of duty. Join the next
+  // path gradually over 24 m and leave the shared GTFS path untouched.
+  function alignBerth(line,R,s){
+    const a=H.busWheelPose(line.path,line.travel),b=H.busWheelPose(R.path,s);
+    if(Math.abs(a.y-b.y)>.45||Math.hypot(a.x-b.x,a.z-b.z)>4||a.fx*b.fx+a.fz*b.fz<.97||s<9)return null;
+    if(Math.hypot(a.x-b.x,a.z-b.z)<.08&&a.fx*b.fx+a.fz*b.fz>.9999)return R;
+    const path={...R.path,P:R.path.P.slice(),_i:0};
+    if(path.R)path.R=path.R.slice();
+    for(let i=0;i<path.n;i++){
+      const d=path.C[i]-s;if(d< -13||d>24)continue;
+      const p=pathPt(line.path,line.travel+Math.min(0,d)),v=pathTan(line.path,line.travel);
+      const u=bound(d/24,0,1),w=1-u*u*(3-2*u);
+      for(const [j,x] of [p.x+v.x*Math.max(0,d),p.y,p.z+v.z*Math.max(0,d)].entries())path.P[i*3+j]+=(x-path.P[i*3+j])*w;
+      if(path.R)path.R[i*2]=path.R[i*2+1]=NaN;
+    }
+    const c=H.busWheelPose(path,s);
+    return Math.hypot(c.x-a.x,c.z-a.z)<.15&&a.fx*c.fx+a.fz*c.fz>.999?{...R,path}:null;
+  }
+  // Terminal beyond the model: route toward the operator's corresponding
+  // boundary stop. Do not claim to have reached a depot outside the road graph.
+  function depotRun(line){
+    if(!Traffic.ready||line.returnPlanned||typeof Nav==="undefined")return false;
+    line.returnPlanned=true;
+    const names={okaden:["岡南営業所","津高営業所妙でん寺前","岡電高屋"],ryobi:["益野西","江崎","備前白石"],chutetsu:["横井小学校前","岡山インター"],uno:["岡電高屋"]}[line.op];
+    if(!names)return false;
+    const old=line.path,s=line.travel,p=pathPt(old,s),v=pathTan(old,s);
+    const distance=q=>Math.hypot(q.x-p.x,q.z-p.z);
+    const goals=BusTT.stops.filter(q=>names.includes(q.name)).sort((a,b)=>distance(a)-distance(b));
+    if(!goals.length||distance(goals[0])<45)return false;
+    const tried=new Set();
+    for(const goal of goals){
+      if(tried.has(goal.name))continue;
+      tried.add(goal.name);
+      if(joinDepot(line,old,s,p,v,goal))return true;
+    }
+    return false;
+  }
+  function joinDepot(line,old,s,p,v,goal){
+
+    const r=Nav.plan(p.x,p.z,Math.atan2(v.x,v.z),goal.x,goal.z,{mode:"wide",v:6});
+    if(!r||!r.ptAt||r.total<35||r.legSL>9||r.legEL>100)return false;
+    let start=0;
+    for(let d=12;d<=Math.min(32,r.total-5);d+=2){
+      const [x,z,y]=r.ptAt(d),dx=x-p.x,dz=z-p.z;
+      if(dx*v.x+dz*v.z>10&&Math.abs(dx*v.z-dz*v.x)<4&&Math.abs(y-p.y)<2){start=d;break;}
+    }
+    if(!start)return false;
+    const pts=[],speed=[];
+    for(let i=0;i<old.n&&old.C[i]<s-.01;i++){pts.push(Array.from(old.P.subarray(i*3,i*3+3)));speed.push(18);}
+    pts.push([p.x,p.y,p.z]);speed.push(14);
+    const [x,z,y]=r.ptAt(start),[xx,zz]=r.ptAt(start+2);
+    const h=Math.hypot(x-p.x,z-p.z)/3;
+    for(let j=1;j<=12;j++){
+      const u=j/12,w=1-u;
+      const blend=(a,b,c,d)=>w*w*w*a+3*w*w*u*b+3*w*u*u*c+u*u*u*d;
+      pts.push([blend(p.x,p.x+h*v.x,x-h*(xx-x)/2,x),p.y+(y-p.y)*u,blend(p.z,p.z+h*v.z,z-h*(zz-z)/2,z)]);speed.push(14);
+    }
+    for(let d=start+1.5;d<=r.total;d+=1.5){const [x,z,y]=r.ptAt(d);pts.push([x,y,z]);speed.push(28);}
+    if(pts.some(p=>!p.every(Number.isFinite)))return false;
+    const path=mkPath(pts),end=path.len-2;
+    if(end<s+20)return false;
+    const a=H.busWheelPose(old,s),b=H.busWheelPose(path,s);
+    if(Math.hypot(a.x-b.x,a.z-b.z)>.15||a.fx*b.fx+a.fz*b.fz<.999)return false;
+    const sig=(r.sig||[]).filter(g=>g.g>=0&&g.d>start).map(g=>({...g,stop:end+2-r.total+g.d-3}));
+    line.path=path;line.speed=speed;line.signals=sig;line.trkX=null;
+    line.bw.R={...line.bw.R,path,sig,speed,zone:[],ex:[],key:"return"+line.bw.i};
+    line.stops=line.stops.slice(0,line.index+1);line.index=line.stops.length;
+    line.stops.push({name:"回送",arc:end,k:line.bw.n,exit:true,noPassenger:true});
+    line.dwell=line.v=line.acc=line.held=0;line.pull=null;line.claim=null;
+    line.label=line.info.opName+" 回送（"+goal.name+"方面・推定）";
+    A.stat.depot=(A.stat.depot||0)+1;return true;
+  }
+  function ended(line,aboard){
+    if(aboard||W.car&&W.car.line===line)return false;
+    deadhead(line);
+    if(!line.retiring&&depotRun(line))return true;
+    line.retiring=true;line.v=line.acc=line.doors=line.dwell=line.openSide=0;
     if(canDrop(line)){drop(line);return true;}
-    // Safe route not represented any further. Sign and pause before a discrete
-    // 3s visual fade, avoiding permanent curb/road blockage; not a depot claim.
-    if(line.retireSince==null){line.retireSince=S.t||0; line.label=line.info.opName+" 回送（未再現区間）";
-      line.dest="回送・未再現区間"; sign(line.model,{...line.info,no:""},line.dest);
-      if(minD(line.pose.x,line.pose.z)<35&&H.notify&&(!A.retireNotice||Math.abs((S.t||0)-A.retireNotice)>35)){ A.retireNotice=(S.t||0)||.001; H.notify("回送経路の先は未再現のため、ここから運行表示を終了します。"); }}
-    const t=Math.max(0,(S.t||0)-line.retireSince);
-    if(t>=9){drop(line);return true;} if(t>=6)fadeRetire(line,Math.max(0,1-(t-6)/3));
-    return false; }
+    // Keep geometry and collision active as long as the vehicle can be seen.
+    return false;
+  }
   function depart(line,stop){ if(stop&&stop.term){deadhead(line);return;} if(stop){ A.dep.push([line.bw.i,stop.k,Math.round(now()),line.bw.T.dep[stop.k],stop.stand||0]); if(A.dep.length>200) A.dep.splice(0,100); } if(line.dest!==undefined&&stop){ const d=BusTT._.destAt(line.bw.i,Math.min(line.bw.n-1,stop.k+1)); if(d&&d!==line.dest){ line.dest=d; sign(line.model,line.info,d); } } }
   // だいたいの距離（通り道を作らずに）: いまの区間の両端の停留所と、その間の点のうち一番近い所
   function coarse(p,T,t){ const st=BusTT.stops, n=p.length; let k=1; while(k<n-1&&t>T.dep[k]) k++; const a=st[p[k-1]],b=st[p[k]]; const d0=T.dep[k-1], f=bound((t-d0)/Math.max(20,T.arr[k]-d0),0,1); return Math.max(0,minD(a.x+(b.x-a.x)*f,a.z+(b.z-a.z)*f)-Math.min(90,Math.hypot(a.x-b.x,a.z-b.z)*0.3)); }
@@ -15201,8 +15287,8 @@ unlink(line); A.stat.alt=(A.stat.alt||0)+1; return true; }
     for(const l of all()){ const o=l.byBus&&l.byBus.byBus===l&&l.v<0.3&&l.dwell<=0?l.byBus:null; l.muT=o&&o===l.muO?(l.muT||0)+0.4:0; l.muO=o; }   // 見合っている相手と、その長さ
     for(const l of A.act.values()) if(l.ext>0&&l.dwell>4){ const q=l.stops[l.index], left=T0(l,q); if(left<=0||[...A.act.values()].some(o=>o.byBus===l&&o.dwell<=0&&o.v<1)){ const nx=l.stops[l.index+1], early=nx&&nx.stand&&!(nx.k===l.bw.T.arr.length-1&&!A.st.link.has(l.bw.i))?wrap(l.bw.T.arr[nx.k]-t)-(nx.arc-q.arc)/4.6-(nx.k===l.bw.T.arr.length-1?260:120):0; l.dwell=Math.min(l.dwell,Math.max(4,(meAt(q)?28:15)-(l.held||0),left,early)); if(l.dwell<15) l.ext=0; }   // のりばへ早く着きすぎないように（途中の便は 2 分、折り返す便は 4 分ほど前まで。降ろして回送になる便は別）
     }
-    for(const line of [...A.act.values(),...A.legacy]){ if(W.car&&W.car.line===line) continue; const d=minD(line.pose.x,line.pose.z); const mine=A.mine&&A.mine.has(line.bw.i)&&!gone(line.bw.i,A.mine.get(line.bw.i).j); if(line.retiring){if(canDrop(line))drop(line);continue;} if(line.deadhead&&line.travel-(line.retireFrom??line.travel)>45&&canDrop(line)){drop(line);continue;} if(d>(mine?Math.max(R_OFF,900):R_OFF)&&canDrop(line)){ drop(line); continue; }
-      if(line.dwell>0||Math.abs(line.travel-(line.stuckS??-9))>1.5){ line.stuckS=line.travel; line.stuckT=t; } else { const w=Math.max(0,wrap(t-line.stuckT)), q=line.stops[line.index], wait=q&&q.stand&&q.gate-line.travel<45&&q.gate-line.travel>-1; if(line.deadhead&&w>120){ended(line,false);continue;} if(mine&&w>18) hurry(line,w); if(!(w>(wait?240:mine&&line.stuckS>30?40:90)&&d>70&&!seen(line.pose)||w>210&&d>30&&!seen(line.pose)||w>330&&canDrop(line))) continue; if(!canDrop(line))continue; A.stat.unstick=(A.stat.unstick||0)+1; drop(line); } }   // 見えていない所で 90 秒動けない便は、時刻表の位置から出し直す
+    for(const line of [...A.act.values(),...A.legacy]){ if(W.car&&W.car.line===line) continue; const d=minD(line.pose.x,line.pose.z); const mine=A.mine&&A.mine.has(line.bw.i)&&!gone(line.bw.i,A.mine.get(line.bw.i).j); if(line.retiring){if(canDrop(line))drop(line);continue;}  if(d>(mine?Math.max(R_OFF,900):R_OFF)&&canDrop(line)){ drop(line); continue; }
+      if(line.dwell>0||Math.abs(line.travel-(line.stuckS??-9))>1.5){ line.stuckS=line.travel; line.stuckT=t; } else { const w=Math.max(0,wrap(t-line.stuckT)), q=line.stops[line.index], wait=q&&q.stand&&q.gate-line.travel<45&&q.gate-line.travel>-1; if(line.deadhead&&w>120){if(canDrop(line))drop(line);continue;} if(mine&&w>18) hurry(line,w); if(!(w>(wait?240:mine&&line.stuckS>30?40:90)&&d>70&&!seen(line.pose)||w>210&&d>30&&!seen(line.pose)||w>330&&canDrop(line))) continue; if(!canDrop(line))continue; A.stat.unstick=(A.stat.unstick||0)+1; drop(line); } }   // 見えていない所で 90 秒動けない便は、時刻表の位置から出し直す
     // 近くを通る便を、近い順に
     A.want=typeof WalkNav==="undefined"?null:WalkNav.wantBus();   // ナビで次に乗る便
     waiting(t); call(t);   // 待っている停留所の便を先に
@@ -22806,7 +22892,7 @@ const ServiceTimes = (() => {
     if(!ready) ready=fetch("data/driving_times.json").then(r=>r.ok?r.json():{}).then(j=>{data=j;index=null;}).catch(()=>{});
     return ready;
   }
-  const trips=(mode,key)=>data[mode]?.[key]||[];
+  const trips=(mode,key)=>mode==="tram"&&TramDuty.today()[key]?TramDuty.today()[key].map(t=>t.row):data[mode]?.[key]||[];
   const first=trip=>trip[0][1];
   function choice(mode,key){
     const list=trips(mode,key);
@@ -22831,7 +22917,7 @@ const ServiceTimes = (() => {
       try{ localStorage.setItem("oka.service-times",JSON.stringify(selected)); }catch(e){}
       applyMenu();
     };
-    $("service-source").textContent=label[mode];
+    $("service-source").textContent=mode==="tram"?"岡山電気軌道の"+(TramDuty.today().higashi.length===146?"平日":"土日祝")+"ダイヤ":label[mode];
     return first(trip);
   }
   function prepare(mode,key,stops,lead=0){
@@ -22861,13 +22947,13 @@ const ServiceTimes = (() => {
         if(i===stops.length-1) return;
         if(!index.has(name)) index.set(name,{name,kinds:new Set(),lines:new Set(),services:[]});
         const station=index.get(name); station.kinds.add(kind); station.lines.add(line);
-        station.services.push({kind,line,dest,times:services.map(trip=>trip[i]?.[1]).filter(t=>t!=null)});
+        station.services.push({kind,line,dest,times:trips(kind,key).map(trip=>trip[i]?.[1]).filter(t=>t!=null)});
       });
     }
     return index;
   }
   let index;
-  return {load, menu, prepare, jr,label,trips,get localTimes(){ return index||(index=nearbyTimes()); }};
+  return {load, menu, prepare, jr,label,trips,choice,get localTimes(){ return index||(index=nearbyTimes()); }};
 })();
 
 /* 試験用: window.__MEMLOG があれば、読み込みの段ごとに JS のメモリを記録する（普段は何もしない） */
@@ -30421,7 +30507,7 @@ function makeCarBody(withPanto,dest){
     c.canvas.__glass=[[-0.01,1-(wb-2)/h,1.01,1-(wy+44)/h,0]];   // v154: 徒歩モードの内張りで抜く窓（行先表示の下から）
     momoGlass(c,LV.lampBand?10:0,wy,LV.lampBand?w-20:w,wb-wy,true);
     exteriorPanel(c,112,wy+8,160,34,"#0d1113"); lampRec(c,192,wy+25,80,17,"e");
-    exteriorLettering(c,dest||"東山",192,wy+26,24,"#ffc766",150);
+    c.canvas.okaSign=[112,wy+8,160,34,"#0d1113","#ffc766"];exteriorLettering(c,dest||"東山",192,wy+26,24,"#ffc766",150);
     c.strokeStyle="#0f1316"; c.lineWidth=4; c.beginPath(); c.moveTo(150,wb-6); c.lineTo(245,wb-80); c.stroke();
     const ly=LV.lampBand?Fp(1.19):Fp(1.27);                                // 前照灯は窓のすぐ下
     exteriorLettering(c,LV.name,192,LV.lampBand?ly+2:ly+44,LV.lampBand?17:22,LV.lampBand?"#f2f4f6":"#2a3440");
@@ -30516,6 +30602,9 @@ const VEHICLES = {
   t7701: { name:"7700形 7701号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:2 },
   t8101: { name:"8500形 8501号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:3 },
   t7401: { name:"7400形 7401号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:4 },
+  t8201: {name:"7900形 8201号（過去の広告塗装）",len:12.5,front:12.5,acc:[0,.7,1.3,1.8,2.3],vmax:40,motor:"vvvf",lv7:6},
+  t8301: {name:"7900形 8301号（過去の広告塗装）",len:12.5,front:12.5,acc:[0,.7,1.3,1.8,2.3],vmax:40,motor:"vvvf",lv7:7},
+  t8101ad: {name:"7900形 8101号（過去の広告塗装）",len:12.5,front:12.5,acc:[0,.7,1.3,1.8,2.3],vmax:40,motor:"vvvf",lv7:8},
   t7901: { name:"7900形 7901号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:5 },
 };
 function tram3000Textures(kind, dest){
@@ -30550,7 +30639,7 @@ function tram3000Textures(kind, dest){
     if(kind==="t3007"){ g.fillStyle=L.line; g.fillRect(0,h*0.125,w,2); g.fillRect(8,h*0.13,2,h*0.47); g.fillRect(w-10,h*0.13,2,h*0.47); }   // 窓回りの細い金の線
     g.fillStyle="#f4f1e6"; g.fillRect(70,h*0.02,116,h*0.1); g.fillStyle="#111"; g.textAlign="center"; g.textBaseline="middle";
     const dt=(dest||"東山").replace(/・.*$/,"")+" 行"; let fs=22; do { g.font="bold "+fs+"px 'Hiragino Sans','Noto Sans JP',sans-serif"; fs--; } while(g.measureText(dt).width>108 && fs>12);
-    g.fillText(dt, w/2, h*0.07);
+    g.canvas.okaSign=[70,h*.02,116,h*.1,"#f4f1e6","#111"];g.fillText(dt, w/2, h*0.07);
     g.fillStyle=L.num; g.font="bold 20px Arial,sans-serif"; g.fillText(L.numText, 70, h*0.73);
   }));
   return {side, front, L};
@@ -30629,6 +30718,9 @@ const LIVERIES_7000 = [
   // v94: 8501 は白の車体に細い赤線・灰色の裾。前面は大きく傾いた 1 枚窓（上の角が丸い）、屋根の前半に丸い冷房カバー
   { body:"#f5f5f2", band:"#f5f5f2", num:"8501", raked:true, thin:true, skirt:0x8a8f93, momotaro:true },
   { body:"#f0efe8", band:"#d85a2a", num:"7401" }, { body:"#f3f1ea", band:"#2f6fb5", num:"7901" },
+  {body:"#ebf4fa",band:"#165493",num:"8201",ad:"Advanet"},
+  {body:"#fcfaf5",band:"#107481",num:"8301",ad:"内山工業"},
+  {body:"#e5eef9",band:"#1d367d",num:"8101",ad:"はるやま"},
 ];
 function t7Lattice(g,w,y0,y1,col){   // 桃色の格子と花（面のおよそ 6 割を覆う）
   g.save(); g.beginPath(); g.rect(0,y0,w,y1-y0); g.clip();
@@ -30665,6 +30757,8 @@ function tram7000Textures(lv, dest){
     const win=(x,ww)=>{ g.fillStyle="#b9bec3"; g.fillRect(x-3,h*0.15,ww+6,h*0.47); glass(x,h*0.17,ww,h*0.43); g.fillStyle="#b9bec3"; g.fillRect(x,h*0.29,ww,3); g.fillStyle="rgba(255,255,255,.14)"; g.fillRect(x,h*0.17,ww,4); };
     for(let i=0;i<9;i++){ const x=150+i*86; if(x>w*0.55-80 && x<w*0.55+90) continue; win(x,74); }
     win(w-120,90);
+    if(lv.ad){g.fillStyle=lv.band;g.fillRect(134,155,410,74);g.fillRect(662,155,114,74);
+      exteriorLettering(g,lv.ad,338,193,43,"#ffffff",370);}
     g.fillStyle=lv.tama?"#563e32":lv.thin?"#333":lv.band;
     g.font="bold 24px Arial,sans-serif"; g.textAlign="center"; g.fillText(lv.num, w*0.82, h*0.86);
     if(lv.tama){
@@ -30697,7 +30791,7 @@ function tram7000Textures(lv, dest){
     g.fillStyle=lv.raked?"#0b0b0b":"#0b0b0b"; g.fillRect(60,dy,136,h*0.09); lampRec(g,128,dy+h*0.045,68,h*0.045,"e");
     g.fillStyle=lv.destWhite?"#ffffff":"#ffb13a"; g.textAlign="center"; g.textBaseline="middle";
     const dt=(dest||"東山").replace(/・.*$/,"")+(lv.destWhite?"":" 行"); let fs=22; do { g.font="bold "+fs+"px 'Hiragino Sans','Noto Sans JP',sans-serif"; fs--; } while(g.measureText(dt).width>126 && fs>12);
-    g.fillText(dt, w/2, dy+h*0.045);
+    g.canvas.okaSign=[60,dy,136,h*.09,"#111",g.fillStyle];g.fillText(dt, w/2, dy+h*0.045);
     if(lv.emblem){   // 金の丸い紋
       const ex=w/2, ey=h*0.71; g.fillStyle="#d4ad4f"; g.beginPath(); g.arc(ex,ey,22,0,7); g.fill(); g.fillStyle="#1d1f24"; g.beginPath(); g.arc(ex,ey,18,0,7); g.fill();
       g.strokeStyle="#d4ad4f"; g.lineWidth=2.5; g.beginPath(); g.arc(ex,ey,11,0,7); g.stroke(); g.beginPath(); g.moveTo(ex-7,ey); g.lineTo(ex+7,ey); g.moveTo(ex,ey-8); g.lineTo(ex,ey+8); g.stroke();
@@ -31058,55 +31152,138 @@ const TramYard=(()=>{
     return a;
   }
   function conflicts(points,lease){
-    for(const p of points)for(const q of lease.body)if(Math.hypot(p[0]-q[0],p[1]-q[1])<3.15)return true;
+    for(const p of points)for(const q of lease.body)if((p[0]-q[0])**2+(p[1]-q[1])**2<2.69**2)return true;
     return false;
   }
   function accessible(points,owner){return ![...leases].some(([o,q])=>o!==owner&&conflicts(points,q));}
   function assign(R,owner,len){
     if(leases.has(owner))return leases.get(owner);
-    // Allocate the deepest independently reachable positions first. The branches share
-    // one lead and some of their shorter nominal spaces overlap. Never reserve
-    // a destination whose approach crosses an already parked/assigned footprint.
-    for(let n=0;n<4;n++)for(let i=0;i<ways.length;i++){
-      const t=track(R,i),front=t.path.len-3-n*26;
-      if(front-t.entry<48||front-t.entry<len+7)continue;
-      const approach=samples(t.path,t.entry,front);
-      if(!accessible(approach,owner))continue;
+    let best=null;
+    for(const i of [0,2,3,1]){
+      const t=track(R,i);
+      // Stop short of the nearest occupied footprint on the approach.
+      const A=t.approach||(t.approach=samples(t.path,t.entry,t.path.len-2));
+      let end=A.length-1;
+      for(const v of leases.values()){
+        for(let j=0;j<=end;j++){
+          const p=A[j];
+          if(v.body.some(q=>(p[0]-q[0])**2+(p[1]-q[1])**2<2.69**2)){end=j-1;break;}
+        }
+      }
+      const front=t.entry+end*.5-2;
+      if(front-t.entry<len+47 || best&&best.front-best.entry>=front-t.entry)continue;
       const body=samples(t.path,front-len-1,front+1);
-      if(!accessible(body,owner))continue;
-      const v={...t,front,slot:n,len,body,approach};leases.set(owner,v);return v;
+      best={...t,front,len,body,approach:A.slice(0,end+1)};
     }
-    return null;
+    if(best){leases.set(owner,best);version++;}
+    return best;
   }
-  function canLeave(owner){const q=leases.get(owner);return !!q&&accessible(q.approach,owner);}
-  function release(owner){leases.delete(owner);}
-  return {assign,release,canLeave};
+  let version=0;
+  function canLeave(owner){const q=leases.get(owner);if(!q)return false;
+    if(q.version!==version){q.clear=accessible(q.approach,owner);q.version=version;}
+    return q.clear;
+  }
+  function release(owner){if(leases.delete(owner))version++;}
+  return {assign,release,canLeave,reset(){leases.clear();}};
 })();
-const TramContinuity=(()=>{
-  const keys=["higashi","higashi_r","seiki","seiki_r"];
-  const day=t=>((t%86400)+86400)%86400;
-  const table=(k)=>ServiceTimes.trips("tram",k)||[];
-  const entry=(k,row)=>({key:k,row,d:row[0]?.[1],a:row.at(-1)?.[0]});
-  function next(keys,t,taken,min=25){
-    const h=day(t),day0=t-h;
-    const a=keys.flatMap(k=>table(k).map(row=>entry(k,row)))
-      .filter(x=>Number.isFinite(x.d)&&x.d>=h+min&&x.d<=h+900&&!taken.has(x.key+":"+x.d));
-    a.sort((u,v)=>u.d-v.d);
-    return a[0]?{...a[0],at:a[0].d+day0}:null;
+// Normal calendar. Published times are minute precision. Pairings are inferred,
+// not operator block IDs. Morning Higashiyama arrivals supply Seikibashi.
+const TramDuty=(()=>{
+  const minutes=[[[360,360,362,362,365,366,367,369,370,376,376,377,378,380,382,383,386,386,387,393],[369,369,371,371,374,375,376,378,379,385,394,395,396,398,400,401,404,404,405,411],[378,378,380,380,383,384,385,387,388,394,416,417,418,420,422,423,426,426,427,435],[387,387,389,389,392,393,394,396,397,403,423,424,425,427,429,430,433,433,434,445],[396,396,398,398,401,402,403,405,406,416,432,433,434,436,438,439,442,442,443,455],[400,400,402,402,405,406,407,409,410,420,440,441,442,444,446,447,450,450,451,460],[405,405,407,407,410,411,415,417,418,423,445,446,447,449,451,452,455,455,456,465],[414,414,416,416,419,420,425,427,428,432,450,451,452,454,456,457,460,460,466,470],[420,420,422,422,426,428,433,434,435,440,454,455,456,458,460,461,464,464,470,475],[425,425,427,427,431,433,438,439,440,445,458,459,460,462,464,465,468,468,474,480],[430,430,432,432,436,438,443,444,445,450,462,463,464,466,468,469,472,472,478,485],[434,434,436,436,440,442,447,448,449,454,466,467,468,470,472,473,476,476,482,490],[438,438,440,440,444,446,451,452,453,458,470,471,472,474,476,477,480,480,486,495],[442,442,444,444,448,450,455,456,457,462,475,476,477,479,481,482,485,485,491,500],[446,446,448,448,452,454,459,460,461,466,480,481,482,484,486,487,490,490,496,505],[450,450,452,452,456,458,463,464,465,470,485,486,487,489,491,492,495,495,501,510],[455,455,457,457,461,463,468,469,470,475,490,491,492,494,496,497,500,500,506,516],[460,460,462,462,466,468,471,472,473,480,495,496,497,499,501,502,505,505,511,520],[465,465,467,467,471,473,478,479,480,485,500,501,502,504,506,507,510,510,516,524],[470,470,472,472,476,478,483,484,485,490,505,506,507,509,511,512,515,515,521,528],[475,475,477,477,481,483,488,489,490,495,510,511,512,514,516,517,520,520,523,534],[480,480,482,482,486,488,493,494,495,500,515,516,517,519,521,522,525,525,526,535],[485,485,487,487,491,493,496,497,498,505,520,521,522,524,526,527,530,530,531,542],[490,490,492,492,496,498,503,504,505,510,525,526,527,529,531,532,535,535,536,549],[495,495,497,497,501,503,506,507,508,515,530,531,532,534,536,537,540,540,541,552],[500,500,502,502,506,508,513,514,515,520,535,536,537,539,541,542,545,545,546,559],[505,505,507,507,511,513,518,519,520,525,542,543,544,550,552,555,557,557,558,564],[510,510,512,512,516,518,521,522,523,530,548,549,550,556,558,561,563,563,564,572],[516,516,518,518,522,524,529,530,531,535,554,555,556,562,564,567,569,569,570,576],[522,522,524,524,528,530,533,534,535,542,560,561,562,568,570,573,575,575,576,584],[528,528,530,530,534,536,541,542,543,548,566,567,568,574,576,579,581,581,582,590],[534,534,536,536,540,542,545,546,547,554,572,573,574,580,582,585,587,587,588,596],[540,540,542,542,546,548,553,554,555,560,578,579,580,586,588,591,593,593,594,602],[546,546,548,548,552,554,559,560,561,566,584,585,586,592,594,597,599,599,600,608],[552,552,554,554,558,560,565,566,567,572,590,591,592,598,600,603,605,605,606,614],[558,558,560,560,564,566,571,572,573,578,596,597,598,604,606,609,611,611,612,620],[564,564,566,566,570,572,577,578,579,584,602,603,604,610,612,615,617,617,618,626],[570,570,572,572,576,578,583,584,585,590,608,609,610,616,618,621,623,623,624,632],[576,576,578,578,582,584,589,590,591,596,614,615,616,622,624,627,629,629,630,638],[582,582,584,584,588,590,593,594,595,602,620,621,622,628,630,633,635,635,636,644],[588,588,590,590,594,596,601,602,603,608,626,627,628,634,636,639,641,641,642,650],[594,594,596,596,600,602,605,606,607,614,632,633,634,640,642,645,647,647,648,656],[600,600,602,602,606,608,613,614,615,620,638,639,640,646,648,651,653,653,654,662],[606,606,608,608,612,614,617,618,619,626,644,645,646,652,654,657,659,659,660,668],[612,612,614,614,618,620,625,626,627,632,650,651,652,658,660,663,665,665,666,674],[618,618,620,620,624,626,631,632,633,638,656,657,658,664,666,669,671,671,672,680],[624,624,626,626,630,632,637,638,639,644,662,663,664,670,672,675,677,677,678,686],[630,630,632,632,636,638,643,644,645,650,668,669,670,676,678,681,683,683,684,692],[636,636,638,638,642,644,649,650,651,656,674,675,676,682,684,687,689,689,690,698],[642,642,644,644,648,650,655,656,657,662,680,681,682,688,690,693,695,695,696,704],[648,648,650,650,654,656,661,662,663,668,686,687,688,694,696,699,701,701,702,710],[654,654,656,656,660,662,665,666,667,674,692,693,694,700,702,705,707,707,708,716],[660,660,662,662,666,668,673,674,675,680,698,699,700,706,708,711,713,713,714,722],[666,666,668,668,672,674,677,678,679,686,704,705,706,712,714,717,719,719,720,728],[672,672,674,674,678,680,685,686,687,692,710,711,712,718,720,723,725,725,726,734],[678,678,680,680,684,686,689,690,691,698,716,717,718,724,726,729,731,731,732,740],[684,684,686,686,690,692,697,698,699,704,722,723,724,730,732,735,737,737,738,746],[690,690,692,692,696,698,703,704,705,710,728,729,730,736,738,741,743,743,744,752],[696,696,698,698,702,704,709,710,711,716,734,735,736,742,744,747,749,749,750,758],[702,702,704,704,708,710,715,716,717,722,740,741,742,748,750,753,755,755,756,764],[708,708,710,710,714,716,721,722,723,728,746,747,748,754,756,759,761,761,762,770],[714,714,716,716,720,722,727,728,729,734,752,753,754,760,762,765,767,767,768,776],[720,720,722,722,726,728,733,734,735,740,758,759,760,766,768,771,773,773,774,782],[726,726,728,728,732,734,737,738,739,746,764,765,766,772,774,777,779,779,780,788],[732,732,734,734,738,740,745,746,747,752,770,771,772,778,780,783,785,785,786,794],[738,738,740,740,744,746,749,750,751,758,776,777,778,784,786,789,791,791,792,800],[744,744,746,746,750,752,757,758,759,764,782,783,784,790,792,795,797,797,798,806],[750,750,752,752,756,758,761,762,763,770,788,789,790,796,798,801,803,803,804,812],[756,756,758,758,762,764,769,770,771,776,794,795,796,802,804,807,809,809,810,818],[762,762,764,764,768,770,775,776,777,782,800,801,802,808,810,813,815,815,816,824],[768,768,770,770,774,776,781,782,783,788,806,807,808,814,816,819,821,821,822,830],[774,774,776,776,780,782,787,788,789,794,812,813,814,820,822,825,827,827,828,836],[780,780,782,782,786,788,793,794,795,800,818,819,820,826,828,831,833,833,834,842],[786,786,788,788,792,794,799,800,801,806,824,825,826,832,834,837,839,839,840,848],[792,792,794,794,798,800,805,806,807,812,830,831,832,838,840,843,845,845,846,854],[798,798,800,800,804,806,809,810,811,818,836,837,838,844,846,849,851,851,852,860],[804,804,806,806,810,812,817,818,819,824,842,843,844,850,852,855,857,857,858,866],[810,810,812,812,816,818,821,822,823,830,848,849,850,856,858,861,863,863,864,872],[816,816,818,818,822,824,829,830,831,836,854,855,856,862,864,867,869,869,870,878],[822,822,824,824,828,830,833,834,835,842,860,861,862,868,870,873,875,875,876,884],[828,828,830,830,834,836,841,842,843,848,866,867,868,874,876,879,881,881,882,890],[834,834,836,836,840,842,847,848,849,854,872,873,874,880,882,885,887,887,888,896],[840,840,842,842,846,848,853,854,855,860,878,879,880,886,888,891,893,893,894,902],[846,846,848,848,852,854,859,860,861,866,884,885,886,892,894,897,899,899,900,908],[852,852,854,854,858,860,865,866,867,872,890,891,892,898,900,903,905,905,906,914],[858,858,860,860,864,866,871,872,873,878,896,897,898,904,906,909,911,911,912,920],[864,864,866,866,870,872,877,878,879,884,902,903,904,910,912,915,917,917,918,926],[870,870,872,872,876,878,881,882,883,890,908,909,910,916,918,921,923,923,924,932],[876,876,878,878,882,884,889,890,891,896,914,915,916,922,924,927,929,929,930,938],[882,882,884,884,888,890,893,894,895,902,920,921,922,928,930,933,935,935,936,944],[888,888,890,890,894,896,901,902,903,908,926,927,928,934,936,939,941,941,942,950],[894,894,896,896,900,902,905,906,907,914,932,933,934,940,942,945,947,947,948,956],[900,900,902,902,906,908,913,914,915,920,938,939,940,946,948,951,953,953,954,962],[906,906,908,908,912,914,919,920,921,926,944,945,946,952,954,957,959,959,960,968],[912,912,914,914,918,920,925,926,927,932,950,951,952,958,960,963,965,965,966,974],[918,918,920,920,924,926,931,932,933,938,956,957,958,964,966,969,971,971,972,980],[924,924,926,926,930,932,937,938,939,944,962,963,964,970,972,975,977,977,978,986],[930,930,932,932,936,938,943,944,945,950,968,969,970,976,978,981,983,983,984,992],[936,936,938,938,942,944,949,950,951,956,974,975,976,982,984,987,989,989,990,998],[942,942,944,944,948,950,953,954,955,962,980,981,982,988,990,993,995,995,996,1004],[948,948,950,950,954,956,961,962,963,968,986,987,988,994,996,999,1001,1001,1002,1010],[954,954,956,956,960,962,965,966,967,974,992,993,994,1000,1002,1005,1007,1007,1008,1016],[960,960,962,962,966,968,973,974,975,980,998,999,1000,1006,1008,1011,1013,1013,1014,1022],[966,966,968,968,972,974,977,978,979,986,1004,1005,1006,1012,1014,1017,1019,1019,1020,1028],[972,972,974,974,978,980,985,986,987,992,1010,1011,1012,1018,1020,1023,1025,1025,1026,1034],[978,978,980,980,984,986,991,992,993,998,1016,1017,1018,1024,1026,1029,1031,1031,1032,1040],[984,984,986,986,990,992,997,998,999,1004,1022,1023,1024,1030,1032,1035,1037,1037,1038,1046],[990,990,992,992,996,998,1003,1004,1005,1010,1028,1029,1030,1036,1038,1041,1043,1043,1044,1052],[996,996,998,998,1002,1004,1009,1010,1011,1016,1034,1035,1036,1042,1044,1047,1049,1049,1050,1058],[1002,1002,1004,1004,1008,1010,1015,1016,1017,1022,1040,1041,1042,1048,1050,1053,1055,1055,1056,1064],[1008,1008,1010,1010,1014,1016,1021,1022,1023,1028,1046,1047,1048,1054,1056,1059,1061,1061,1062,1070],[1014,1014,1016,1016,1020,1022,1025,1026,1027,1034,1052,1053,1054,1060,1062,1065,1067,1067,1068,1076],[1020,1020,1022,1022,1026,1028,1033,1034,1035,1040,1058,1059,1060,1066,1068,1071,1073,1073,1074,1082],[1026,1026,1028,1028,1032,1034,1037,1038,1039,1046,1064,1065,1066,1072,1074,1077,1079,1079,1080,1088],[1032,1032,1034,1034,1038,1040,1045,1046,1047,1052,1070,1071,1072,1078,1080,1083,1085,1085,1086,1094],[1038,1038,1040,1040,1044,1046,1049,1050,1051,1058,1076,1077,1078,1084,1086,1089,1091,1091,1092,1100],[1044,1044,1046,1046,1050,1052,1057,1058,1059,1064,1082,1083,1084,1090,1092,1095,1097,1097,1098,1106],[1050,1050,1052,1052,1056,1058,1063,1064,1065,1070,1088,1089,1090,1096,1098,1101,1103,1103,1104,1112],[1056,1056,1058,1058,1062,1064,1069,1070,1071,1076,1094,1095,1096,1102,1104,1107,1109,1109,1110,1118],[1062,1062,1064,1064,1068,1070,1075,1076,1077,1082,1100,1101,1102,1108,1110,1113,1115,1115,1116,1126],[1068,1068,1070,1070,1074,1076,1081,1082,1083,1088,1104,1105,1106,1112,1114,1117,1119,1119,1120,1128],[1074,1074,1076,1076,1080,1082,1087,1088,1089,1094,1107,1108,1109,1115,1117,1120,1122,1122,1123,1135],[1080,1080,1082,1082,1086,1088,1093,1094,1095,1100,1116,1117,1118,1124,1126,1129,1131,1131,1132,1142],[1086,1086,1088,1088,1092,1094,1099,1100,1101,1107,1118,1119,1120,1126,1128,1131,1133,1133,1134,1144],[1092,1092,1094,1094,1098,1100,1103,1104,1105,1112,1124,1125,1126,1132,1134,1137,1139,1139,1140,1150],[1098,1098,1100,1100,1104,1106,1111,1112,1113,1118,1130,1131,1132,1138,1140,1143,1145,1145,1146,1154],[1104,1104,1106,1106,1110,1112,1117,1118,1119,1124,1138,1139,1140,1146,1148,1151,1153,1153,1154,1160],[1110,1110,1112,1112,1116,1118,1121,1122,1123,1130,1146,1147,1148,1150,1152,1153,1156,1156,1157,1166],[1118,1118,1120,1120,1124,1126,1131,1132,1133,1138,1154,1155,1156,1158,1160,1161,1164,1164,1165,1173],[1126,1126,1128,1128,1132,1134,1139,1140,1141,1146,1162,1163,1164,1170,1172,1175,1177,1177,1178,1186],[1134,1134,1136,1136,1140,1142,1147,1148,1149,1154,1170,1171,1172,1178,1180,1183,1185,1185,1186,1190],[1142,1142,1144,1144,1148,1150,1155,1156,1157,1162,1180,1181,1182,1188,1190,1193,1195,1195,1196,1200],[1150,1150,1152,1152,1156,1158,1161,1162,1163,1170,1190,1191,1192,1194,1196,1197,1200,1200,1201,1212],[1160,1160,1162,1162,1166,1168,1173,1174,1175,1180,1200,1201,1202,1204,1206,1207,1210,1210,1211,1220],[1170,1170,1172,1172,1176,1178,1181,1182,1183,1190,1210,1211,1212,1214,1216,1217,1220,1220,1221,1230],[1180,1180,1182,1182,1186,1188,1193,1194,1195,1200,1220,1221,1222,1224,1226,1227,1230,1230,1231,1240],[1190,1190,1192,1192,1196,1198,1201,1202,1203,1210,1232,1233,1234,1236,1238,1239,1242,1242,1243,1250],[1200,1200,1202,1202,1206,1208,1213,1214,1215,1220,1244,1245,1246,1248,1250,1251,1254,1254,1255,1264],[1212,1212,1214,1214,1218,1220,1223,1224,1225,1232,1250,1251,1252,1254,1256,1257,1260,1260,1261,1270],[1224,1224,1226,1226,1230,1232,1237,1238,1239,1244,1266,1267,1268,1270,1272,1273,1276,1276,1277,1281],[1236,1236,1238,1238,1242,1244,1247,1248,1249,1254,1276,1277,1278,1280,1282,1283,1286,1286,1287,1294],[1248,1248,1250,1250,1254,1256,1259,1260,1261,1266,1292,1293,1294,1296,1298,1299,1302,1302,1303,1308],[1260,1260,1262,1262,1265,1266,1267,1269,1270,1276,1300,1301,1302,1304,1306,1307,1310,1310,1311,1315],[1275,1275,1277,1277,1280,1281,1282,1284,1285,1291,1306,1307,1308,1310,1312,1313,1316,1316,1317,1321],[1290,1290,1292,1292,1295,1296,1297,1299,1300,1306,1320,1321,1322,1324,1326,1327,1330,1330,1331,1335],[1315,1315,1317,1317,1320,1321,1322,1324,1325,1331,1331,1332,1333,1335,1337,1338,1341,1341,1342,1347]],[[360,360,362,362,365,366,367,369,370,376,376,377,378,380,382,383,386,386,387,393],[369,369,371,371,374,375,376,378,379,385,394,395,396,398,400,401,404,404,405,411],[378,378,380,380,383,384,385,387,388,394,416,417,418,420,422,423,426,426,427,438],[387,387,389,389,392,393,394,396,397,403,423,424,425,427,429,430,433,433,434,444],[396,396,398,398,401,402,403,405,406,416,432,433,434,436,438,439,442,442,443,456],[400,400,402,402,405,406,407,409,410,420,440,441,442,444,446,447,450,450,451,464],[405,405,407,407,410,411,415,417,418,423,446,447,448,450,452,453,456,456,457,470],[414,414,416,416,419,420,421,423,424,432,452,453,454,460,462,465,467,467,468,476],[420,420,422,422,426,428,433,434,435,440,458,459,460,466,468,471,473,473,474,482],[426,426,428,428,432,434,439,440,441,446,464,465,466,472,474,477,479,479,480,488],[432,432,434,434,438,440,445,446,447,452,470,471,472,478,480,483,485,485,486,494],[438,438,440,440,444,446,451,452,453,458,476,477,478,484,486,489,491,491,492,500],[444,444,446,446,450,452,457,458,459,464,482,483,484,490,492,495,497,497,498,506],[450,450,452,452,456,458,463,464,465,470,488,489,490,496,498,501,503,503,504,512],[456,456,458,458,462,464,469,470,471,476,494,495,496,502,504,507,509,509,510,518],[462,462,464,464,468,470,473,474,475,482,500,501,502,508,510,513,515,515,516,524],[468,468,470,470,474,476,481,482,483,488,506,507,508,514,516,519,521,521,522,530],[474,474,476,476,480,482,487,488,489,494,512,513,514,520,522,525,527,527,528,536],[480,480,482,482,486,488,493,494,495,500,518,519,520,526,528,531,533,533,534,542],[486,486,488,488,492,494,497,498,499,506,524,525,526,532,534,537,539,539,540,548],[492,492,494,494,498,500,505,506,507,512,530,531,532,538,540,543,545,545,546,554],[498,498,500,500,504,506,509,510,511,518,536,537,538,544,546,549,551,551,552,560],[504,504,506,506,510,512,517,518,519,524,542,543,544,550,552,555,557,557,558,566],[510,510,512,512,516,518,521,522,523,530,548,549,550,556,558,561,563,563,564,572],[516,516,518,518,522,524,529,530,531,536,554,555,556,562,564,567,569,569,570,578],[522,522,524,524,528,530,533,534,535,542,560,561,562,568,570,573,575,575,576,584],[528,528,530,530,534,536,541,542,543,548,566,567,568,574,576,579,581,581,582,590],[534,534,536,536,540,542,545,546,547,554,572,573,574,580,582,585,587,587,588,596],[540,540,542,542,546,548,553,554,555,560,578,579,580,586,588,591,593,593,594,602],[546,546,548,548,552,554,559,560,561,566,584,585,586,592,594,597,599,599,600,608],[552,552,554,554,558,560,565,566,567,572,590,591,592,598,600,603,605,605,606,614],[558,558,560,560,564,566,571,572,573,578,596,597,598,604,606,609,611,611,612,620],[564,564,566,566,570,572,577,578,579,584,602,603,604,610,612,615,617,617,618,626],[570,570,572,572,576,578,583,584,585,590,608,609,610,616,618,621,623,623,624,632],[576,576,578,578,582,584,589,590,591,596,614,615,616,622,624,627,629,629,630,638],[582,582,584,584,588,590,593,594,595,602,620,621,622,628,630,633,635,635,636,644],[588,588,590,590,594,596,601,602,603,608,626,627,628,634,636,639,641,641,642,650],[594,594,596,596,600,602,605,606,607,614,632,633,634,640,642,645,647,647,648,656],[600,600,602,602,606,608,613,614,615,620,638,639,640,646,648,651,653,653,654,662],[606,606,608,608,612,614,617,618,619,626,644,645,646,652,654,657,659,659,660,668],[612,612,614,614,618,620,625,626,627,632,650,651,652,658,660,663,665,665,666,674],[618,618,620,620,624,626,631,632,633,638,656,657,658,664,666,669,671,671,672,680],[624,624,626,626,630,632,637,638,639,644,662,663,664,670,672,675,677,677,678,686],[630,630,632,632,636,638,643,644,645,650,668,669,670,676,678,681,683,683,684,692],[636,636,638,638,642,644,649,650,651,656,674,675,676,682,684,687,689,689,690,698],[642,642,644,644,648,650,655,656,657,662,680,681,682,688,690,693,695,695,696,704],[648,648,650,650,654,656,661,662,663,668,686,687,688,694,696,699,701,701,702,710],[654,654,656,656,660,662,665,666,667,674,692,693,694,700,702,705,707,707,708,716],[660,660,662,662,666,668,673,674,675,680,698,699,700,706,708,711,713,713,714,722],[666,666,668,668,672,674,677,678,679,686,704,705,706,712,714,717,719,719,720,728],[672,672,674,674,678,680,685,686,687,692,710,711,712,718,720,723,725,725,726,734],[678,678,680,680,684,686,689,690,691,698,716,717,718,724,726,729,731,731,732,740],[684,684,686,686,690,692,697,698,699,704,722,723,724,730,732,735,737,737,738,746],[690,690,692,692,696,698,703,704,705,710,728,729,730,736,738,741,743,743,744,752],[696,696,698,698,702,704,709,710,711,716,734,735,736,742,744,747,749,749,750,758],[702,702,704,704,708,710,715,716,717,722,740,741,742,748,750,753,755,755,756,764],[708,708,710,710,714,716,721,722,723,728,746,747,748,754,756,759,761,761,762,770],[714,714,716,716,720,722,727,728,729,734,752,753,754,760,762,765,767,767,768,776],[720,720,722,722,726,728,733,734,735,740,758,759,760,766,768,771,773,773,774,782],[726,726,728,728,732,734,737,738,739,746,764,765,766,772,774,777,779,779,780,788],[732,732,734,734,738,740,745,746,747,752,770,771,772,778,780,783,785,785,786,794],[738,738,740,740,744,746,749,750,751,758,776,777,778,784,786,789,791,791,792,800],[744,744,746,746,750,752,757,758,759,764,782,783,784,790,792,795,797,797,798,806],[750,750,752,752,756,758,761,762,763,770,788,789,790,796,798,801,803,803,804,812],[756,756,758,758,762,764,769,770,771,776,794,795,796,802,804,807,809,809,810,818],[762,762,764,764,768,770,775,776,777,782,800,801,802,808,810,813,815,815,816,824],[768,768,770,770,774,776,781,782,783,788,806,807,808,814,816,819,821,821,822,830],[774,774,776,776,780,782,787,788,789,794,812,813,814,820,822,825,827,827,828,836],[780,780,782,782,786,788,793,794,795,800,818,819,820,826,828,831,833,833,834,842],[786,786,788,788,792,794,799,800,801,806,824,825,826,832,834,837,839,839,840,848],[792,792,794,794,798,800,805,806,807,812,830,831,832,838,840,843,845,845,846,854],[798,798,800,800,804,806,809,810,811,818,836,837,838,844,846,849,851,851,852,860],[804,804,806,806,810,812,817,818,819,824,842,843,844,850,852,855,857,857,858,866],[810,810,812,812,816,818,821,822,823,830,848,849,850,856,858,861,863,863,864,872],[816,816,818,818,822,824,829,830,831,836,854,855,856,862,864,867,869,869,870,878],[822,822,824,824,828,830,833,834,835,842,860,861,862,868,870,873,875,875,876,884],[828,828,830,830,834,836,841,842,843,848,866,867,868,874,876,879,881,881,882,890],[834,834,836,836,840,842,847,848,849,854,872,873,874,880,882,885,887,887,888,896],[840,840,842,842,846,848,853,854,855,860,878,879,880,886,888,891,893,893,894,902],[846,846,848,848,852,854,859,860,861,866,884,885,886,892,894,897,899,899,900,908],[852,852,854,854,858,860,865,866,867,872,890,891,892,898,900,903,905,905,906,914],[858,858,860,860,864,866,871,872,873,878,896,897,898,904,906,909,911,911,912,920],[864,864,866,866,870,872,877,878,879,884,902,903,904,910,912,915,917,917,918,926],[870,870,872,872,876,878,881,882,883,890,908,909,910,916,918,921,923,923,924,932],[876,876,878,878,882,884,889,890,891,896,914,915,916,922,924,927,929,929,930,938],[882,882,884,884,888,890,893,894,895,902,920,921,922,928,930,933,935,935,936,944],[888,888,890,890,894,896,901,902,903,908,926,927,928,934,936,939,941,941,942,950],[894,894,896,896,900,902,905,906,907,914,932,933,934,940,942,945,947,947,948,956],[900,900,902,902,906,908,913,914,915,920,938,939,940,946,948,951,953,953,954,962],[906,906,908,908,912,914,919,920,921,926,944,945,946,952,954,957,959,959,960,968],[912,912,914,914,918,920,925,926,927,932,950,951,952,958,960,963,965,965,966,974],[918,918,920,920,924,926,931,932,933,938,956,957,958,964,966,969,971,971,972,980],[924,924,926,926,930,932,937,938,939,944,962,963,964,970,972,975,977,977,978,986],[930,930,932,932,936,938,943,944,945,950,968,969,970,976,978,981,983,983,984,992],[936,936,938,938,942,944,949,950,951,956,974,975,976,982,984,987,989,989,990,998],[942,942,944,944,948,950,953,954,955,962,980,981,982,988,990,993,995,995,996,1004],[948,948,950,950,954,956,961,962,963,968,986,987,988,994,996,999,1001,1001,1002,1010],[954,954,956,956,960,962,965,966,967,974,992,993,994,1000,1002,1005,1007,1007,1008,1016],[960,960,962,962,966,968,973,974,975,980,998,999,1000,1006,1008,1011,1013,1013,1014,1022],[966,966,968,968,972,974,977,978,979,986,1004,1005,1006,1012,1014,1017,1019,1019,1020,1028],[972,972,974,974,978,980,985,986,987,992,1010,1011,1012,1018,1020,1023,1025,1025,1026,1034],[978,978,980,980,984,986,991,992,993,998,1016,1017,1018,1024,1026,1029,1031,1031,1032,1040],[984,984,986,986,990,992,997,998,999,1004,1022,1023,1024,1030,1032,1035,1037,1037,1038,1046],[990,990,992,992,996,998,1003,1004,1005,1010,1028,1029,1030,1036,1038,1041,1043,1043,1044,1052],[996,996,998,998,1002,1004,1009,1010,1011,1016,1034,1035,1036,1042,1044,1047,1049,1049,1050,1058],[1002,1002,1004,1004,1008,1010,1015,1016,1017,1022,1040,1041,1042,1048,1050,1053,1055,1055,1056,1064],[1008,1008,1010,1010,1014,1016,1021,1022,1023,1028,1046,1047,1048,1054,1056,1059,1061,1061,1062,1070],[1014,1014,1016,1016,1020,1022,1025,1026,1027,1034,1052,1053,1054,1060,1062,1065,1067,1067,1068,1076],[1020,1020,1022,1022,1026,1028,1033,1034,1035,1040,1058,1059,1060,1066,1068,1071,1073,1073,1074,1082],[1026,1026,1028,1028,1032,1034,1037,1038,1039,1046,1064,1065,1066,1072,1074,1077,1079,1079,1080,1088],[1032,1032,1034,1034,1038,1040,1045,1046,1047,1052,1070,1071,1072,1078,1080,1083,1085,1085,1086,1094],[1038,1038,1040,1040,1044,1046,1049,1050,1051,1058,1076,1077,1078,1084,1086,1089,1091,1091,1092,1100],[1044,1044,1046,1046,1050,1052,1057,1058,1059,1064,1082,1083,1084,1090,1092,1095,1097,1097,1098,1106],[1050,1050,1052,1052,1056,1058,1063,1064,1065,1070,1088,1089,1090,1096,1098,1101,1103,1103,1104,1112],[1056,1056,1058,1058,1062,1064,1069,1070,1071,1076,1094,1095,1096,1102,1104,1107,1109,1109,1110,1118],[1062,1062,1064,1064,1068,1070,1075,1076,1077,1082,1100,1101,1102,1108,1110,1113,1115,1115,1116,1126],[1068,1068,1070,1070,1074,1076,1081,1082,1083,1088,1104,1105,1106,1112,1114,1117,1119,1119,1120,1128],[1074,1074,1076,1076,1080,1082,1087,1088,1089,1094,1107,1108,1109,1115,1117,1120,1122,1122,1123,1135],[1080,1080,1082,1082,1086,1088,1093,1094,1095,1100,1116,1117,1118,1124,1126,1129,1131,1131,1132,1142],[1086,1086,1088,1088,1092,1094,1099,1100,1101,1107,1118,1119,1120,1126,1128,1131,1133,1133,1134,1144],[1092,1092,1094,1094,1098,1100,1103,1104,1105,1112,1124,1125,1126,1132,1134,1137,1139,1139,1140,1150],[1098,1098,1100,1100,1104,1106,1111,1112,1113,1118,1130,1131,1132,1138,1140,1143,1145,1145,1146,1154],[1104,1104,1106,1106,1110,1112,1117,1118,1119,1124,1138,1139,1140,1146,1148,1151,1153,1153,1154,1160],[1110,1110,1112,1112,1116,1118,1121,1122,1123,1130,1146,1147,1148,1150,1152,1153,1156,1156,1157,1166],[1118,1118,1120,1120,1124,1126,1131,1132,1133,1138,1154,1155,1156,1158,1160,1161,1164,1164,1165,1173],[1126,1126,1128,1128,1132,1134,1139,1140,1141,1146,1162,1163,1164,1170,1172,1175,1177,1177,1178,1186],[1134,1134,1136,1136,1140,1142,1147,1148,1149,1154,1170,1171,1172,1178,1180,1183,1185,1185,1186,1190],[1142,1142,1144,1144,1148,1150,1155,1156,1157,1162,1180,1181,1182,1188,1190,1193,1195,1195,1196,1200],[1150,1150,1152,1152,1156,1158,1161,1162,1163,1170,1190,1191,1192,1194,1196,1197,1200,1200,1201,1212],[1160,1160,1162,1162,1166,1168,1173,1174,1175,1180,1200,1201,1202,1204,1206,1207,1210,1210,1211,1220],[1170,1170,1172,1172,1176,1178,1181,1182,1183,1190,1210,1211,1212,1214,1216,1217,1220,1220,1221,1230],[1180,1180,1182,1182,1186,1188,1193,1194,1195,1200,1220,1221,1222,1224,1226,1227,1230,1230,1231,1240],[1190,1190,1192,1192,1196,1198,1201,1202,1203,1210,1232,1233,1234,1236,1238,1239,1242,1242,1243,1250],[1200,1200,1202,1202,1206,1208,1213,1214,1215,1220,1244,1245,1246,1248,1250,1251,1254,1254,1255,1264],[1212,1212,1214,1214,1218,1220,1223,1224,1225,1232,1250,1251,1252,1254,1256,1257,1260,1260,1261,1270],[1224,1224,1226,1226,1230,1232,1237,1238,1239,1244,1266,1267,1268,1270,1272,1273,1276,1276,1277,1281],[1236,1236,1238,1238,1242,1244,1247,1248,1249,1254,1276,1277,1278,1280,1282,1283,1286,1286,1287,1294],[1248,1248,1250,1250,1254,1256,1259,1260,1261,1266,1292,1293,1294,1296,1298,1299,1302,1302,1303,1308],[1260,1260,1262,1262,1265,1266,1267,1269,1270,1276,1300,1301,1302,1304,1306,1307,1310,1310,1311,1315],[1275,1275,1277,1277,1280,1281,1282,1284,1285,1291,1306,1307,1308,1310,1312,1313,1316,1316,1317,1321],[1290,1290,1292,1292,1295,1296,1297,1299,1300,1306,1320,1321,1322,1324,1326,1327,1330,1330,1331,1335],[1315,1315,1317,1317,1320,1321,1322,1324,1325,1331,1331,1332,1333,1335,1337,1338,1341,1341,1342,1347]],[[385,386,387,389,390,391,392,393,397,397,397,399,400,401,401,403,404,410],[403,404,405,407,408,409,410,411,416,416,416,418,419,420,422,424,425,432],[410,411,412,415,416,417,418,419,426,426,426,428,429,430,436,438,439,445],[420,421,422,425,426,427,428,429,436,436,436,438,439,440,446,448,449,455],[432,433,434,437,438,439,440,441,448,448,448,450,451,452,455,457,458,468],[445,446,447,450,451,452,453,454,460,460,461,465,467,468,473,475,476,480],[454,455,456,459,460,461,462,463,472,472,472,474,475,476,478,480,481,490],[470,471,472,475,476,477,478,479,485,485,486,490,492,493,498,500,501,505],[480,481,482,485,486,487,488,489,496,496,497,501,503,504,509,511,512,515],[490,491,492,495,496,497,498,499,508,508,509,513,515,516,523,525,526,530],[505,506,507,510,511,512,513,514,520,520,521,525,527,528,535,537,538,542],[515,516,517,520,521,522,523,524,532,532,533,537,539,540,547,549,550,554],[530,531,532,535,536,537,538,539,546,546,547,551,553,554,556,558,559,566],[542,543,544,547,548,549,550,551,558,558,559,563,565,566,568,570,571,578],[554,555,556,559,560,561,562,563,570,570,571,575,577,578,580,582,583,590],[566,567,568,571,572,573,574,575,582,582,583,587,589,590,595,597,598,602],[578,579,580,583,584,585,586,587,594,594,595,599,601,602,607,609,610,614],[590,591,592,595,596,597,598,599,606,606,607,611,613,614,619,621,622,626],[602,603,604,607,608,609,610,611,618,618,619,623,625,626,628,630,631,638],[614,615,616,619,620,621,622,623,630,630,631,635,637,638,640,642,643,650],[626,627,628,631,632,633,634,635,642,642,643,647,649,650,652,654,655,662],[638,639,640,643,644,645,646,647,654,654,655,659,661,662,667,669,670,674],[650,651,652,655,656,657,658,659,666,666,667,671,673,674,679,681,682,686],[662,663,664,667,668,669,670,671,678,678,679,683,685,686,691,693,694,698],[674,675,676,679,680,681,682,683,690,690,691,695,697,698,700,702,703,710],[686,687,688,691,692,693,694,695,702,702,703,707,709,710,712,714,715,722],[698,699,700,703,704,705,706,707,714,714,715,719,721,722,724,726,727,734],[710,711,712,715,716,717,718,719,726,726,727,731,733,734,739,741,742,746],[722,723,724,727,728,729,730,731,738,738,739,743,745,746,751,753,754,758],[734,735,736,739,740,741,742,743,750,750,751,755,757,758,763,765,766,770],[746,747,748,751,752,753,754,755,762,762,763,767,769,770,772,774,775,782],[758,759,760,763,764,765,766,767,774,774,775,779,781,782,784,786,787,794],[770,771,772,775,776,777,778,779,786,786,787,791,793,794,796,798,799,806],[782,783,784,787,788,789,790,791,798,798,799,803,805,806,811,813,814,818],[794,795,796,799,800,801,802,803,810,810,811,815,817,818,823,825,826,830],[806,807,808,811,812,813,814,815,822,822,823,827,829,830,835,837,838,842],[818,819,820,823,824,825,826,827,834,834,835,839,841,842,844,846,847,854],[830,831,832,835,836,837,838,839,846,846,847,851,853,854,856,858,859,866],[842,843,844,847,848,849,850,851,858,858,859,863,865,866,868,870,871,878],[854,855,856,859,860,861,862,863,870,870,871,875,877,878,883,885,886,890],[866,867,868,871,872,873,874,875,882,882,883,887,889,890,895,897,898,902],[878,879,880,883,884,885,886,887,894,894,895,899,901,902,907,909,910,914],[890,891,892,895,896,897,898,899,906,906,907,911,913,914,916,918,919,926],[902,903,904,907,908,909,910,911,918,918,919,923,925,926,928,930,931,938],[914,915,916,919,920,921,922,923,930,930,931,935,937,938,940,942,943,950],[926,927,928,931,932,933,934,935,942,942,943,947,949,950,955,957,958,962],[938,939,940,943,944,945,946,947,954,954,955,959,961,962,967,969,970,974],[950,951,952,955,956,957,958,959,966,966,967,971,973,974,979,981,982,986],[962,963,964,967,968,969,970,971,978,978,979,983,985,986,988,990,991,998],[974,975,976,979,980,981,982,983,990,990,991,995,997,998,1000,1002,1003,1010],[986,987,988,991,992,993,994,995,1002,1002,1003,1007,1009,1010,1012,1014,1015,1022],[998,999,1000,1003,1004,1005,1006,1007,1014,1014,1015,1019,1021,1022,1027,1029,1030,1034],[1010,1011,1012,1015,1016,1017,1018,1019,1026,1026,1027,1031,1033,1034,1039,1041,1042,1046],[1022,1023,1024,1027,1028,1029,1030,1031,1038,1038,1039,1043,1045,1046,1051,1053,1054,1058],[1034,1035,1036,1039,1040,1041,1042,1043,1050,1050,1051,1055,1057,1058,1060,1062,1063,1070],[1046,1047,1048,1051,1052,1053,1054,1055,1062,1062,1063,1067,1069,1070,1072,1074,1075,1082],[1058,1059,1060,1063,1064,1065,1066,1067,1074,1074,1075,1079,1081,1082,1084,1086,1087,1095],[1070,1071,1072,1075,1076,1077,1078,1079,1086,1086,1087,1091,1093,1094,1097,1099,1100,1104],[1082,1083,1084,1087,1088,1089,1090,1091,1098,1098,1099,1103,1105,1106,1111,1113,1114,1116],[1095,1096,1097,1100,1101,1102,1103,1104,1110,1110,1111,1115,1117,1118,1123,1125,1126,1130],[1112,1113,1114,1117,1118,1119,1120,1121,1130,1130,1131,1135,1137,1138,1140,1142,1143,1150],[1130,1131,1132,1137,1139,1141,1143,1144,1150,1150,1151,1155,1157,1158,1163,1165,1166,1170],[1150,1151,1152,1157,1159,1161,1163,1164,1170,1170,1171,1175,1177,1178,1183,1185,1186,1190],[1170,1171,1172,1177,1179,1181,1183,1184,1190,1190,1191,1195,1197,1198,1203,1205,1206,1210],[1190,1191,1192,1197,1199,1201,1203,1204,1210,1210,1211,1215,1217,1218,1225,1227,1228,1232],[1210,1211,1212,1217,1219,1221,1223,1224,1230,1230,1231,1235,1237,1238,1243,1245,1246,1250],[1232,1233,1234,1239,1241,1243,1245,1246,1250,1250,1250,1252,1253,1254,1260,1262,1263,1266],[1254,1255,1256,1258,1259,1260,1261,1262,1270,1270,1270,1272,1273,1274,1280,1282,1283,1290],[1266,1267,1268,1270,1271,1272,1273,1274,1284,1284,1284,1286,1287,1288,1290,1292,1293,1300],[1290,1291,1292,1294,1295,1296,1297,1298,1305,1305,1305,1307,1308,1309,1311,1313,1314,1320]],[[385,386,387,389,390,391,392,393,397,397,397,399,400,401,401,403,404,410],[403,404,405,407,408,409,410,411,416,416,416,418,419,420,422,424,425,432],[410,411,412,415,416,417,418,419,426,426,426,428,429,430,437,439,440,444],[420,421,422,425,426,427,428,429,436,436,436,438,439,440,449,451,452,456],[432,433,434,437,438,439,440,441,448,448,448,450,451,452,454,456,457,470],[444,445,446,449,450,451,452,453,460,460,461,465,467,468,475,477,478,482],[456,457,458,461,462,463,464,465,472,472,472,474,475,476,482,484,485,494],[470,471,472,475,476,477,478,479,486,486,487,491,493,494,499,501,502,506],[482,483,484,487,488,489,490,491,498,498,499,503,505,506,511,513,514,518],[494,495,496,499,500,501,502,503,510,510,511,515,517,518,523,525,526,530],[506,507,508,511,512,513,514,515,522,522,523,527,529,530,535,537,538,542],[518,519,520,523,524,525,526,527,534,534,535,539,541,542,547,549,550,554],[530,531,532,535,536,537,538,539,546,546,547,551,553,554,556,558,559,566],[542,543,544,547,548,549,550,551,558,558,559,563,565,566,568,570,571,578],[554,555,556,559,560,561,562,563,570,570,571,575,577,578,580,582,583,590],[566,567,568,571,572,573,574,575,582,582,583,587,589,590,595,597,598,602],[578,579,580,583,584,585,586,587,594,594,595,599,601,602,607,609,610,614],[590,591,592,595,596,597,598,599,606,606,607,611,613,614,619,621,622,626],[602,603,604,607,608,609,610,611,618,618,619,623,625,626,628,630,631,638],[614,615,616,619,620,621,622,623,630,630,631,635,637,638,640,642,643,650],[626,627,628,631,632,633,634,635,642,642,643,647,649,650,652,654,655,662],[638,639,640,643,644,645,646,647,654,654,655,659,661,662,667,669,670,674],[650,651,652,655,656,657,658,659,666,666,667,671,673,674,679,681,682,686],[662,663,664,667,668,669,670,671,678,678,679,683,685,686,691,693,694,698],[674,675,676,679,680,681,682,683,690,690,691,695,697,698,700,702,703,710],[686,687,688,691,692,693,694,695,702,702,703,707,709,710,712,714,715,722],[698,699,700,703,704,705,706,707,714,714,715,719,721,722,724,726,727,734],[710,711,712,715,716,717,718,719,726,726,727,731,733,734,739,741,742,746],[722,723,724,727,728,729,730,731,738,738,739,743,745,746,751,753,754,758],[734,735,736,739,740,741,742,743,750,750,751,755,757,758,763,765,766,770],[746,747,748,751,752,753,754,755,762,762,763,767,769,770,772,774,775,782],[758,759,760,763,764,765,766,767,774,774,775,779,781,782,784,786,787,794],[770,771,772,775,776,777,778,779,786,786,787,791,793,794,796,798,799,806],[782,783,784,787,788,789,790,791,798,798,799,803,805,806,811,813,814,818],[794,795,796,799,800,801,802,803,810,810,811,815,817,818,823,825,826,830],[806,807,808,811,812,813,814,815,822,822,823,827,829,830,835,837,838,842],[818,819,820,823,824,825,826,827,834,834,835,839,841,842,844,846,847,854],[830,831,832,835,836,837,838,839,846,846,847,851,853,854,856,858,859,866],[842,843,844,847,848,849,850,851,858,858,859,863,865,866,868,870,871,878],[854,855,856,859,860,861,862,863,870,870,871,875,877,878,883,885,886,890],[866,867,868,871,872,873,874,875,882,882,883,887,889,890,895,897,898,902],[878,879,880,883,884,885,886,887,894,894,895,899,901,902,907,909,910,914],[890,891,892,895,896,897,898,899,906,906,907,911,913,914,916,918,919,926],[902,903,904,907,908,909,910,911,918,918,919,923,925,926,928,930,931,938],[914,915,916,919,920,921,922,923,930,930,931,935,937,938,940,942,943,950],[926,927,928,931,932,933,934,935,942,942,943,947,949,950,955,957,958,962],[938,939,940,943,944,945,946,947,954,954,955,959,961,962,967,969,970,974],[950,951,952,955,956,957,958,959,966,966,967,971,973,974,979,981,982,986],[962,963,964,967,968,969,970,971,978,978,979,983,985,986,988,990,991,998],[974,975,976,979,980,981,982,983,990,990,991,995,997,998,1000,1002,1003,1010],[986,987,988,991,992,993,994,995,1002,1002,1003,1007,1009,1010,1012,1014,1015,1022],[998,999,1000,1003,1004,1005,1006,1007,1014,1014,1015,1019,1021,1022,1027,1029,1030,1034],[1010,1011,1012,1015,1016,1017,1018,1019,1026,1026,1027,1031,1033,1034,1039,1041,1042,1046],[1022,1023,1024,1027,1028,1029,1030,1031,1038,1038,1039,1043,1045,1046,1051,1053,1054,1058],[1034,1035,1036,1039,1040,1041,1042,1043,1050,1050,1051,1055,1057,1058,1060,1062,1063,1070],[1046,1047,1048,1051,1052,1053,1054,1055,1062,1062,1063,1067,1069,1070,1072,1074,1075,1082],[1058,1059,1060,1063,1064,1065,1066,1067,1074,1074,1075,1079,1081,1082,1084,1086,1087,1095],[1070,1071,1072,1075,1076,1077,1078,1079,1086,1086,1087,1091,1093,1094,1097,1099,1100,1104],[1082,1083,1084,1087,1088,1089,1090,1091,1098,1098,1099,1103,1105,1106,1111,1113,1114,1116],[1095,1096,1097,1100,1101,1102,1103,1104,1110,1110,1111,1115,1117,1118,1123,1125,1126,1130],[1112,1113,1114,1117,1118,1119,1120,1121,1130,1130,1131,1135,1137,1138,1140,1142,1143,1150],[1130,1131,1132,1137,1139,1141,1143,1144,1150,1150,1151,1155,1157,1158,1163,1165,1166,1170],[1150,1151,1152,1157,1159,1161,1163,1164,1170,1170,1171,1175,1177,1178,1183,1185,1186,1190],[1170,1171,1172,1177,1179,1181,1183,1184,1190,1190,1191,1195,1197,1198,1203,1205,1206,1210],[1190,1191,1192,1197,1199,1201,1203,1204,1210,1210,1211,1215,1217,1218,1225,1227,1228,1232],[1210,1211,1212,1217,1219,1221,1223,1224,1230,1230,1231,1235,1237,1238,1243,1245,1246,1250],[1232,1233,1234,1239,1241,1243,1245,1246,1250,1250,1250,1252,1253,1254,1260,1262,1263,1266],[1254,1255,1256,1258,1259,1260,1261,1262,1270,1270,1270,1272,1273,1274,1280,1282,1283,1290],[1266,1267,1268,1270,1271,1272,1273,1274,1284,1284,1284,1286,1287,1288,1290,1292,1293,1300],[1290,1291,1292,1294,1295,1296,1297,1298,1305,1305,1305,1307,1308,1309,1311,1313,1314,1320]]];
+  const cache=[], variants=new WeakMap();
+  const fleet=["momo","t7101","t7301","t7701","momo2","t8101","t7401","t7901","t8201","t8301","t8101ad","t3007","t3005"];
+  function plan(holiday){
+    const i=holiday?1:0;
+    if(cache[i])return cache[i];
+    const out={higashi:[],higashi_r:[],seiki:[],seiki_r:[]};
+    const add=(key,a)=>{
+      const sec=a.map((m,j)=>m*60+(j&&m===a[j-1]?30:0));
+      const row=sec.map((t,j)=>[j?t-(j===a.length-1?0:10):null,j===a.length-1?null:t]);
+      const t={key,row,d:a[0]*60,a:a.at(-1)*60};
+      out[key].push(t);return t;
+    };
+    for(const a of minutes[i]){add("higashi_r",a.slice(0,10));add("higashi",a.slice(10));}
+    for(const a of minutes[i+2])add("seiki",a.slice(0,9)).next=add("seiki_r",a.slice(9));
+    const ins=[...out.higashi_r,...out.seiki_r].sort((a,b)=>a.a-b.a);
+    const outs=[...out.higashi,...out.seiki].sort((a,b)=>a.d-b.d);
+    ins.forEach((q,j)=>{q.next=outs[j];q.platform=q.next.key;});
+    return cache[i]=out;
   }
-  function active(k,t){
-    const h=day(t), d=t-h;
-    return table(k).map(row=>entry(k,row)).filter(x=>Number.isFinite(x.d)&&x.d<=h+60&&x.a>h).map(x=>({...x,at:x.d+d}));
+  function today(){
+    const date=typeof BusTT!=="undefined"&&BusTT.ready?BusTT.day():null;
+    return plan(date?date.kind!=="平日":[0,6].includes(new Date(Date.now()+32400000).getUTCDay()));
   }
-  return {keys,next,active};
+  // Use the existing departure rail in reverse for the whole berth. The
+  // estimated crossover is upstream of the common turnout, never at the stop.
+  function inbound(R,key,platform){
+    const r=R[key];if(!key.endsWith("_r"))return r;
+    let map=variants.get(r);if(!map)variants.set(r,map=new Map());
+    if(map.has(platform))return map.get(platform);
+    const o=R[platform], P=mkPath(o.track), A=mkPath(r.track);
+    const near=(path,p)=>{let best=Infinity,s=0;
+      for(let j=0;j<path.n;j++){const d=(path.P[3*j]-p.x)**2+(path.P[3*j+2]-p.z)**2;if(d<best){best=d;s=path.C[j];}}
+      return s;};
+    const start=near(A,pathPt(P,80)),track=r.track.slice(0,pathIdx(A,start)+1);
+    const speed=r.speed.slice(0,track.length);
+    for(let s=79.5;s>=-10;s-=.5){
+      const p=pathPt(P,s),a=pathPt(A,start+80-s);
+      let f=Math.min(1,(80-s)/39);f=f*f*(3-2*f);
+      track.push([a.x+(p.x-a.x)*f,a.y+(p.y-a.y)*f,a.z+(p.z-a.z)*f]);speed.push(12);
+    }
+    const stops=r.stops.map(q=>({...q}));stops.at(-1).arc=mkPath(track).len;
+    const v={...r,track,speed,stops,platform};map.set(platform,v);return v;
+  }
+  function route(R,k,t){return k.endsWith("_r")?inbound(R,k,t?.platform||k.slice(0,-2)):R[k];}
+  // Use body centres (the single-car model has a 0.6 m nose offset).
+  function reverse(old,pos,next,len){
+    const half=len/2-(len<17?.6:0), c=pathPt(old,pos-half);
+    let best=Infinity,s=0;
+    for(let i=0;i<next.n-1;i++){
+      const j=i*3,P=next.P,dx=P[j+3]-P[j],dz=P[j+5]-P[j+2];
+      const f=Math.min(1,Math.max(0,((c.x-P[j])*dx+(c.z-P[j+2])*dz)/(dx*dx+dz*dz||1)));
+      const d=(P[j]+f*dx-c.x)**2+(P[j+2]+f*dz-c.z)**2;
+      if(d<best){best=d;s=next.C[i]+f*(next.C[i+1]-next.C[i]);}
+    }
+    // Centre can be behind the first vertex at the station.
+    const p=pathPt(next,0),v=pathTan(next,0),ext=(c.x-p.x)*v.x+(c.z-p.z)*v.z;
+    if(s<.01&&ext<0)s=ext;
+    if(pathPt(next,s).distanceTo(c)>.35)return null;
+    return s+half;
+  }
+  return {plan,today,route,inbound,reverse,fleet};
 })();
+// Keep the vehicle, passengers and door nodes. Only replace the shared sign material.
+const dutySigns=new WeakMap();
+function tramSign(model,dest){
+  if(model.userData.destination===dest)return;
+  model.userData.destination=dest;
+  function update(m){
+    const im=m?.map?.image, box=im?.okaSign;
+    if(!box)return m;
+    const base=dutySigns.get(m)?.base||m;
+    if(!dutySigns.has(base))dutySigns.set(base,{base,signs:new Map()});
+    const group=dutySigns.get(base);
+    if(!group.signs.has(dest)){
+      const tex=base.map.clone(), c=document.createElement('canvas');
+      c.width=im.width;c.height=im.height;c.okaSign=box;
+      const g=c.getContext('2d'),[x,y,w,h,bg,fg]=box;
+      g.drawImage(base.map.image,0,0);g.fillStyle=bg;g.fillRect(x,y,w,h);
+      g.fillStyle=fg;g.font='bold '+Math.floor(h*.77)+'px sans-serif';g.textAlign='center';g.textBaseline='middle';
+      g.fillText(dest.split("・")[0],x+w/2,y+h/2,w-5);
+      tex.image=c;tex.needsUpdate=true;
+      const fresh=base.clone();fresh.map=tex;dutySigns.set(fresh,group);group.signs.set(dest,fresh);
+    }
+    return group.signs.get(dest);
+  }
+  model.traverse(o=>{if(o.material)o.material=Array.isArray(o.material)?o.material.map(update):update(o.material);});
+}
 const Trams = (()=>{
   const list=[]; let R=null, blocks=[], ready=false;
   const PLAYER={kind:"player"};
   const legCache={};
-  function routeLeg(key){                      // 路線（東山は引上線まで延ばす）
-    if(legCache[key]) return legCache[key];
-    const r=R[key], tn=R.turn && R.turn[key];
+  function routeLeg(key,tr){                      // 路線（東山は引上線まで延ばす）
+    const id=key+(tr?.platform||"");if(legCache[id])return legCache[id];
+    const r=TramDuty.route(R,key,tr), tn=R.turn && R.turn[key];
     const pull=tn && tn.pull && tn.pull.length ? tn.pull : null;
     const track=pull ? r.track.concat(pull.slice(1)) : r.track;
     const P=mkPath(track);
@@ -31114,11 +31291,11 @@ const Trams = (()=>{
     stops[0].dwell=0; stops[stops.length-1].dwell = pull ? 25 : 40;
     if(pull) stops.push({arc:P.len-1.0, name:"引上線", dwell:12, turn:true});
     else stops[stops.length-1].turn=true;
-    return legCache[key]={key, P, stops, signals:r.signals, speed:r.speed, dest:r.dest, base:r.track.length};
+    return legCache[id]={key, P, stops, signals:r.signals, speed:r.speed, dest:r.dest, base:r.track.length};
   }
-  function backLeg(key){                       // 引上線から出て次の路線へ
-    const k2="back_"+key; if(legCache[k2]) return legCache[k2];
-    const tn=R.turn[key], nx=R[tn.next], back=tn.back;
+  function backLeg(key,tr){                       // 引上線から出て次の路線へ
+    const k2="back_"+key+(tr?.platform||""); if(legCache[k2]) return legCache[k2];
+    const tn=R.turn[key], nx=TramDuty.route(R,tn.next,tr), back=tn.back;
     const P0=mkPath(back), lenB=P0.len;
     const P=mkPath(back.concat(nx.track.slice(1)));
     const stops=[{arc:0,name:"引上線",dwell:0}].concat(nx.stops.map((s,i)=>({arc:s.arc+lenB, name:s.name, dwell:i===0?30:18})));
@@ -31133,6 +31310,7 @@ const Trams = (()=>{
   function findBlocks(){
     const legs=[];
     for(const k of ["higashi","seiki","higashi_r","seiki_r"]){ legs.push(routeLeg(k)); const tn=R.turn&&R.turn[k]; if(tn && tn.pull && tn.pull.length) legs.push(backLeg(k)); }
+    legs.push(routeLeg("higashi_r",{platform:"seiki"}),routeLeg("seiki_r",{platform:"higashi"}));
     const smp=[]; const G=new Map(), gk=(x,z)=>Math.floor(x/3)*92821 ^ Math.floor(z/3)*68917;
     legs.forEach((L,li)=>{ for(let s=0;s<=L.P.len;s+=1){ const p=pathPt(L.P,s), t=pathTan(L.P,s); const e={x:p.x,z:p.z,tx:t.x,tz:t.z,li,single:false,b:-1}; smp.push(e); const k=gk(p.x,p.z); let a=G.get(k); if(!a){a=[];G.set(k,a);} a.push(e); } });
     const near=(x,z,rad,f)=>{ const ix=Math.floor(x/3), iz=Math.floor(z/3); for(let dx=-Math.ceil(rad/3);dx<=Math.ceil(rad/3);dx++) for(let dz=-Math.ceil(rad/3);dz<=Math.ceil(rad/3);dz++){ const a=G.get((ix+dx)*92821 ^ (iz+dz)*68917); if(a) for(const e of a) if(Math.hypot(e.x-x,e.z-z)<rad) f(e); } };
@@ -31141,6 +31319,10 @@ const Trams = (()=>{
     for(const e of sg){ if(e.b>=0) continue; const st=[e]; e.b=nb; while(st.length){ const q=st.pop(); near(q.x,q.z,4.5,o=>{ if(o.single && o.b<0){ o.b=nb; st.push(o); } }); } nb++; }
     // 短いもの（平面交差など）は閉そくにしない
     blocks=[]; let bi=0; for(let i=0;i<nb;i++){ const pts=sg.filter(e=>e.b===i); if(pts.length<10){ for(const e of pts){ e.single=false; e.b=-1; } continue; } for(const e of pts) e.b=bi; blocks.push({owner:null, pts}); bi++; }
+    Trams.berths=["higashi","seiki"].map(k=>{
+      const P=mkPath(R[k].track),b=blocks.length;
+      blocks.push({owner:null,pts:[]});return {b,start:pathPt(P,0),end:pathPt(P,-10)};
+    });
     Trams._sg=sg; Trams._near=near;
   }
   /* 経路上の閉そく区間 [{b, s0, s1}] */
@@ -31153,6 +31335,19 @@ const Trams = (()=>{
        以前は 0.9m 以内だけだったので、清輝橋で着く電車が分かれ目（線路の間 1.5m）で待ち、そこを発車する自分の電車とぶつかって動けなくなった */
     const foul=(s)=>{ const p=pathPt(P,s), t=pathTan(P,s); let f=false; Trams._near(p.x,p.z,2.7,o=>{ if(o.tx*t.x+o.tz*t.z < -0.8) f=true; }); return f; };
     for(const q of out){ for(let k=0;k<15 && q.s0>0 && foul(q.s0-2);k++) q.s0-=2; for(let k=0;k<15 && q.s1<P.len && foul(q.s1+2);k++) q.s1+=2; }
+    // 柳川の交差部は停止位置に余裕を持たせる。
+    for(const q of out)if(q.s0>1400&&q.s0<2700&&q.s1-q.s0<15){q.s0-=9;q.s1+=5;q.lead=45;}
+    // Keep a separate lock for each platform. Reserve the inbound berth
+    // before the crossover, and release the turnout once the tail clears it.
+    for(const h of Trams.berths){
+      if(h.start.distanceTo(pathPt(P,0))<.5){
+        const q=out.find(q=>q.s0<5);if(q){q.s0=14;q.lead=5;q.s1=85;out.unshift({b:h.b,s0:0,s1:17});}
+      }
+      if(h.end.distanceTo(pathPt(P,P.len))<.5){
+        const q=out.find(q=>q.s1>P.len-16);
+        if(q){q.s0=P.len-93;q.s1=P.len-23;q.berth=h.b;out.push({b:h.b,s0:P.len-100,s1:P.len});}
+      }
+    }
     return out;
   }
   function blockFree(b, who){ const o=blocks[b].owner; return o===null || o===who; }
@@ -31176,10 +31371,10 @@ const Trams = (()=>{
     scene.add(t.obj); batchVeh(t.obj); ModelKit.host(t.obj.userData.a, "tram:"+(t.kind==="t7000"?"t7000":t.kind)); if(t.obj.userData.b) ModelKit.host(t.obj.userData.b, "tram:"+t.kind+":b");
   }
   const rail=t=>RailGuard.record(t,"tram",t.leg.P,t.pos,t.len||18,1.25);
-  function spawn(key, pos, kind){
-    const leg=routeLeg(key);
+  function spawn(key, pos, kind,tr){
+    const leg=routeLeg(key,tr);
     const len=kind==="t7000"?12.5:VEHICLES[kind]?.len||18;
-    const iv=intervals(leg.P), occupied=iv.filter(q=>pos>q.s0-30 && pos-len<q.s1+1);
+    const iv=intervals(leg.P), occupied=iv.filter(q=>pos>q.s0-(q.lead||10) && pos-len<q.s1+1);
     if(occupied.some(q=>blocks[q.b]?.owner) || !RailGuard.vacant(RailGuard.record(null,"tram",leg.P,pos,len,1.25)))return null;
     const t={leg, pos, v:0, dwell:0, stopI:1, sigI:0, kind, lv:LIVERIES_7000[(lvI++)%LIVERIES_7000.length], own:new Set(), id:list.length, wait:0};
     while(t.stopI<leg.stops.length && leg.stops[t.stopI].arc < pos-1) t.stopI++;
@@ -31196,7 +31391,7 @@ const Trams = (()=>{
   /* 走らせ始める: プレイヤーの電車（key, pos）とかぶらない位置に各系統2編成 */
   function populate(playerKey, playerPos, playerKind){
     if(!ready) return; clearAll(); syncRailPlayer(); if(railPlayer())JR.clearPlayerOverlap(); popArgs=[playerKey, playerPos, playerKind];
-    pool=kinds(playerKind||"none"); pi=0;
+    pool=TramDuty.fleet.filter(k=>k!==playerKind); pi=0;
     if(schedule()){ startTT(playerKey, playerPos); return; }   // v195: 時刻表どおり（読めなかったときだけ、下の以前の置き方）
     const pp = playerKey ? pathPt(routeLeg(playerKey.replace(/^back_/,"")).P, playerPos||0) : null;
     for(const key of ["higashi","higashi_r","seiki","seiki_r"]){
@@ -31215,19 +31410,12 @@ const Trams = (()=>{
   }
   function init(routes){ R=routes; findBlocks(); ready=true; }
 
-  /* ---- v195: 時刻表どおりに走らせる（岡山電気軌道の平日ダイヤ = data/driving_times.json。運転モードの時刻表と同じもの） ----
-     以前は各系統 2 編成を線路の適当な所（自分の電車の 700m 先など）に置き、時刻と関係なく往復させていた。そのため
-     ・自分の電車のすぐ先を、ダイヤより遅い電車が走っていて、定刻どおりに運転すると追いついてしまう
-     ・最終便のあとも岡山駅前へ向かう電車とすれ違う、などが起きた。
-     今は 1 便ずつ（各電停の着・発の時刻）を受け持つ。電停では発車時刻まで待ち、遅れているときは停車を短く・速度を上げて取り戻す。
-     終点に着いたら、そこから出るまだ誰も受け持っていない次の便（岡山駅前は東山線・清輝橋線のうち先に出る便）を受け持つ。
-     15 分以内に出る便が無ければ、その日（その時間帯）の運転は終わりで車庫へ入る（見えない所・しばらくして消す）。
-     受け持つ電車の無い便は、見えない所で時刻表どおりの位置に出す。自分が運転している便は走らせない */
+  // 初期配置以降は東山車庫の編成を出庫させ、終点で同一車体のまま次便に接続。
   const KEYS=["higashi","higashi_r","seiki","seiki_r"], _v=new THREE.Vector3(), _w=new THREE.Vector3();
   let TT=null, popArgs=null, lastT=null, fillT=0, pool=[], pi=0;
-  const pick=()=> pi<pool.length && Math.random()<0.55 ? pool[pi++] : "t7000";
+  const pick=()=>pool[pi++%pool.length];
   function schedule(){
-    if(TT) return TT;
+    if(TT&&TT.source===TramDuty.today())return TT;
     if(typeof ServiceTimes==="undefined" || !ServiceTimes.trips) return null;
     const out={}; let n=0;
     for(const key of KEYS){
@@ -31246,12 +31434,17 @@ const Trams = (()=>{
       }
       out[key].sort((a,b)=>a.d0-b.d0);
     }
+    out.source=TramDuty.today();
+    for(const k of KEYS)for(const [i,t] of out[k].entries()){
+      const q=out.source[k][i];t.platform=q?.platform;
+      if(q?.next)t.next=out[q.next.key].find(v=>v.d0===q.next.d);
+    }
     return n ? (TT=out) : null;
   }
   const tIdx=(t,i)=> t.leg.viaBack ? i-1 : i;          // 経路の電停の番号 → 便の電停の番号（引上線から出る経路は 1 つずれる）
   /* 便 tr の時刻 T での位置（時刻表から）: {pos, stopI, dwell?} / 終点に着いていれば null */
   function schedPos(tr, T){
-    const st=routeLeg(tr.key).stops, n=tr.arr.length;
+    const st=routeLeg(tr.key,tr).stops, n=tr.arr.length;
     if(T<tr.d0) return {pos:st[0].arc+0.4, stopI:0, dwell:tr.d0-T};
     for(let j=0;j<n-1;j++){
       if(j>0 && T<tr.dep[j]) return {pos:st[j].arc+0.4, stopI:j, dwell:tr.dep[j]-T};
@@ -31267,21 +31460,22 @@ const Trams = (()=>{
   }
   /* 受け持つ電車の無い便を、時刻表どおりの位置に出す（init: 始めるときはカメラから見えていても出す。自分の電車とは重ねない） */
   function fill(T, init){
+    if(!init){garage(T,false);return;}
     const cam=camera.position, me=playerPt(_w);
     for(const k of KEYS) for(const tr of TT[k]){
       if(tr.t || tr.mine || tr.done) continue;
-      if(tr.d0 > T+60) break;                              // 発車 1 分前から（便は発車順）
+      if(tr.d0 > T)break;                              // 発車 1 分前から（便は発車順）
       const sp=schedPos(tr, T); if(!sp){ tr.done=true; continue; }
-      const L=routeLeg(k); pathPt(L.P, sp.pos, _v);
+      const L=routeLeg(k,tr); pathPt(L.P, sp.pos, _v);
       if(!init && _v.distanceTo(cam) < 170) continue;      // 目の前に急に出さない（見えなくなってから）
       if(me && _v.distanceTo(me) < (init ? 45 : 170)) continue;
       if(list.some(o=>pathPt(o.leg.P, o.pos, _p).distanceTo(_v) < 40)) continue;
       // v211: 単線（終点の折り返しなど）を誰かが使っている所・その手前で止まり切れない所には出さない
       let bgap=1e9, inBlock=false;
       for(const q of (L.iv || (L.iv=intervals(L.P)))){ const B=blocks[q.b]; if(!B || B.owner===null) continue;
-        if(sp.pos > q.s0-30 && sp.pos-20 < q.s1+1) inBlock=true; else if(sp.pos < q.s0) bgap=Math.min(bgap, q.s0-4-sp.pos); }
+        if(sp.pos > q.s0-(q.lead||10) && sp.pos-20 < q.s1+1) inBlock=true; else if(sp.pos < q.s0) bgap=Math.min(bgap, q.s0-4-sp.pos); }
       if(inBlock) continue;
-      const t=spawn(k, sp.pos, pick()); if(!t)continue; t.trip=tr; tr.t=t; t.stopI=sp.stopI;
+      const t=spawn(k, sp.pos, pick(),tr); if(!t)continue; t.trip=tr; tr.t=t; t.stopI=sp.stopI;
       while(t.sigI<L.signals.length && L.signals[t.sigI].stop < sp.pos-1) t.sigI++;
       if(sp.dwell!=null) t.dwell=Math.max(0.01, sp.dwell);
       else t.v=Math.min(limit(L, sp.pos)*0.8/3.6, Math.sqrt(2*0.9*Math.max(0, Math.min(bgap, L.stops[sp.stopI].arc-sp.pos))));
@@ -31291,10 +31485,14 @@ const Trams = (()=>{
   function startTT(playerKey, playerPos){
     for(const k of KEYS) for(const tr of TT[k]){ tr.t=null; tr.done=false; tr.mine=false; }
     const pt=S.playerTrip;
-    if(playerKey && S.mode==="tram" && pt && TT[pt.key]){ const m=TT[pt.key].find(tr=>tr.d0===pt.dep); if(m) m.mine=true; }
+    if(playerKey && S.mode==="tram" && pt && TT[pt.key]){ const m=TT[pt.key].find(tr=>tr.d0===pt.dep); if(m){
+      m.mine=true;
+      // The chosen car is already waiting at its origin in driver mode.
+      for(const k of KEYS)for(const p of TT[k])if(p.next===m)p.mine=true;
+    } }
     // v211: 自分の電車が今いる単線（終点の折り返しなど）は、AI の電車より先に自分のものにしておく（以前は着く電車が先に取り、互いに待って動かなくなった）
-    if(S.mode==="tram" && S.running && S.blockIv) for(const q of S.blockIv){ const B=blocks[q.b]; if(B && S.pos > q.s0-30 && S.pos-(VEH().len||18) < q.s1+1) B.owner=PLAYER; }
-    lastT=((S.clock%86400)+86400)%86400; fillT=0; fill(lastT,true);
+    if(S.mode==="tram" && S.running && S.blockIv) for(const q of S.blockIv){ const B=blocks[q.b]; if(B && S.pos > q.s0-(q.lead||10) && S.pos-(VEH().len||18) < q.s1+1) B.owner=PLAYER; }
+    lastT=((S.clock%86400)+86400)%86400; fillT=0; fill(lastT,true);garage(lastT,true);
   }
   /* 終点で次に受け持つ便（まだ誰も受け持っていない、1 分前（遅れ）〜 15 分後に出る便のうち最も早い便） */
   function startBusy(self, place){
@@ -31321,58 +31519,60 @@ const Trams = (()=>{
     return null;
   }
   const Llast=t=>t.leg.stops.at(-1);
+  function throatBusy(t){
+    return list.some(o=>o!==t&&o.retire==null&&(o.leg.yard||
+      o.leg.viaBack&&o.pos<o.leg.stops[1].arc+o.len||
+      o.leg.key==="higashi"&&o.stopI===o.leg.stops.length-1));
+  }
   function driveYard(t){
     const q=TramYard.assign(R,t,t.len);if(!q)return false;
     const r=R.higashi,L={key:"higashi",P:q.path,speed:r.speed.concat(q.track.slice(r.track.length).map(()=>10)),stops:[{name:"東山車庫",arc:q.front,dwell:1,turn:true}],signals:[],yard:true,dest:"回送"};
     t.leg=L;t.stopI=0;t.sigI=0;t.iv=intervals(L.P);t.v=0;t.withdraw=true; if(t.trip?.t===t)t.trip.t=null;t.trip=null;
-    makeBody(t);RailGuard.put(rail(t));return true;
+    t.slot=q;tramSign(t.obj,"回送");RailGuard.put(rail(t));return true;
+  }
+  function yardLeg(q){
+    return {key:"higashi",P:q.path,speed:q.track.map(()=>10),stops:[{name:"東山車庫",arc:q.front,dwell:1,turn:true}],signals:[],yard:true,dest:"回送"};
+  }
+  function garage(T,init){
+    if(init){
+      const used=new Set(list.map(t=>t.kind));used.add(popArgs?.[2]);
+      for(const kind of TramDuty.fleet){
+        if(used.has(kind))continue;
+        const t={kind,len:VEHICLES[kind]?.len||12.5,v:0,own:new Set(),id:list.length,wait:0};
+        const q=TramYard.assign(R,t,t.len);if(!q)continue;
+        Object.assign(t,{slot:q,leg:yardLeg(q),pos:q.front,stopI:0,sigI:0,dwell:0,iv:[],retire:T});
+        if(!RailGuard.vacant(rail(t))){TramYard.release(t);continue;}
+        makeBody(t);list.push(t);placeOn(t.obj,t.leg.P,t.pos);RailGuard.put(rail(t));
+      }
+    }
+    const tr=TT.higashi_r.find(v=>!v.mine&&!v.done&&!v.t&&v.d0<=T+105);
+    if(!tr||throatBusy(null)||list.some(o=>o.retire==null&&o.leg.key==="higashi"&&o.pos>o.leg.stops.at(-2).arc-130))return;
+    const t=list.filter(o=>o.retire!=null&&o.slot&&TramYard.canLeave(o)).sort((a,b)=>a.slot.front-b.slot.front)[0];
+    if(!t)return;
+    const r=TramDuty.route(R,"higashi_r",tr),back=t.slot.back,off=mkPath(back).len;
+    const L={key:"higashi_r",P:mkPath(back.concat(r.track.slice(1))),speed:back.map(()=>10).concat(r.speed.slice(1)),signals:r.signals.map(s=>({...s,stop:s.stop+off})),dest:r.dest,viaBack:true,
+      stops:[{arc:0,name:"東山車庫"},...r.stops.map((s,j)=>({...s,arc:s.arc+off,dwell:12,turn:j===r.stops.length-1}))]};
+    if(!transfer(t,L,tr))return;
+    t.retire=null;t.leaving=true;
+  }
+  function transfer(t,L,tr){
+    const pos=TramDuty.reverse(t.leg.P,t.pos,L.P,t.len);
+    if(pos==null)return false;
+    const iv=L.iv||(L.iv=intervals(L.P)),occ=iv.filter(q=>pos>q.s0-(q.lead||10)&&pos-t.len<q.s1+1);
+    if(occ.some(q=>!blockFree(q.b,t))||!RailGuard.vacant(RailGuard.record(t,"tram",L.P,pos,t.len,1.25)))return false;
+    for(const b of blocks)if(b.owner===t)b.owner=null;
+    for(const q of occ)blocks[q.b].owner=t;
+    if(t.trip)t.trip.t=null;t.withdraw=false;
+    t.trip=tr;if(tr)tr.t=t;
+    Object.assign(t,{claim:null,leg:L,pos,v:0,stopI:1,sigI:0,iv,dwell:0,hold:tr&&!L.viaBack?tr.d0:null});
+    tramSign(t.obj,L.dest);placeOn(t.obj,L.P,pos);RailGuard.put(rail(t));return true;
   }
   function flip(t){
-    // 最後部を新しい先頭にして次の路線へ
-    const rear=pathPt(t.leg.P, t.pos-(t.len-0.6), new THREE.Vector3());
-    const key=t.leg.key, tn=R.turn && R.turn[key.replace(/^back_/,"")];
-    let nl;
-    if(t.leg.viaBack===undefined && tn && tn.pull && tn.pull.length && t.leg.stops[t.leg.stops.length-1].name==="引上線") nl=backLeg(key);
-    else nl=routeLeg(tn ? tn.next : key);
-    let tr=null;
-    if(t.leg.yard){ t.retire=S.clock; t.v=0; return; }
-    if(t.withdraw&&Llast(t).name==="引上線"){
-      if(!t.omitAt){t.omitAt=S.clock+8;t.leg={...t.leg,dest:"回送（車庫内未収録）"};makeBody(t);t.dwell=8;return;}
-      if(S.clock>=t.omitAt){t.retire=S.clock;t.virtualPark=true;t.v=0;}else t.dwell=2;
-      return;
-    }
-    if(TT){   // v195: 次の便を受け持つ。無ければその日の運転を終えて車庫へ
-      const keys = nl.viaBack ? [nl.key] : nl.stops[0].name==="岡山駅前" ? ["higashi","seiki"] : [nl.key];
-      // 折り返しの発車ホームに、まだ発車を待つ電車（自分の電車も）がいれば、着いたホームで待つ（重ねて置かない。出た順に次の便）
-      if(!nl.viaBack && startBusy(t, nl.stops[0].name)){ t.dwell=2; return; }
-      tr=t.claim||nextTrip(keys, S.clock);
-      if(!tr){
-        if(t.trip?.t===t)t.trip.t=null; t.trip=null;
-        const atYard=Llast(t).name==="引上線";
-        if(atYard){ t.retire=S.clock; t.v=0; placeOn(t.obj,t.leg.P,t.pos); return; }
-        if(nl.stops[0].name==="岡山駅前"){ nl=routeLeg("higashi"); t.withdraw=true; }
-        else if(key==="seiki"){ nl=routeLeg("seiki_r"); t.withdraw=true; }
-        else return; // no usable path: don't delete the vehicle on the platform
-      } else t.withdraw=false;
-      if(tr && !nl.viaBack && tr.key!==nl.key) nl=routeLeg(tr.key);
-    }
-    if(key.endsWith("_r")){
-      // 岡山駅前・未収録入換: 乗降終了→回送表示→発車線の空きを確認して区間を接続。
-      if(!t.shuntAt){ t.shuntAt=S.clock+8;t.leg={...t.leg,dest:"回送"};makeBody(t);t.dwell=8;return; }
-      if(S.clock<t.shuntAt){t.dwell=1;return;}
-    }
-    let best=0, bd=1e18; const lim=Math.min(nl.P.n, 260);
-    for(let i=0;i<lim;i++){ const d=(nl.P.P[i*3]-rear.x)**2+(nl.P.P[i*3+2]-rear.z)**2; if(d<bd){ bd=d; best=i; } }
-    const nextPos=nl.P.C[best]+0.6;
-    const iv=intervals(nl.P), occupied=iv.filter(q=>nextPos>q.s0-30 && nextPos-t.len<q.s1+1);
-    if(occupied.some(q=>!blockFree(q.b,t)) || !RailGuard.vacant(RailGuard.record(t,"tram",nl.P,nextPos,t.len,1.25))){t.dwell=2;return;}
-    for(const b of blocks)if(b.owner===t)b.owner=null;for(const q of occupied)blocks[q.b].owner=t;
-    if(tr){if(t.trip?.t===t)t.trip.t=null;t.trip=tr;tr.t=t;t.claim=null;}
-    t.shuntAt=null;t.leg=nl; t.pos=nextPos; t.v=0; t.stopI=0; t.sigI=0; t.iv=iv;
-    while(t.stopI<nl.stops.length && nl.stops[t.stopI].arc < t.pos-3) t.stopI++;
-    while(t.sigI<nl.signals.length && nl.signals[t.sigI].stop < t.pos-1) t.sigI++;
-    if(tr && !nl.viaBack) t.hold=tr.d0;   // 岡山駅前・清輝橋: 折り返して発車時刻まで待つ（東山は引上線から出て東山の電停で待つ）
-    makeBody(t); RailGuard.put(rail(t));
+    if(t.leg.yard){t.retire=S.clock;t.v=0;return;}
+    const pull=Llast(t).name==="引上線",tr=pull?t.claim:t.trip?.next;
+    if(TT&&(!tr||tr.mine||tr.t&&tr.t!==t)){t.dwell=1;return;}
+    const L=pull?backLeg("higashi",tr):routeLeg(tr?.key||R.turn[t.leg.key].next,tr);
+    if(!transfer(t,L,tr))t.dwell=1;
   }
   function update(dt, simT){
     syncRailPlayer();
@@ -31381,33 +31581,33 @@ const Trams = (()=>{
     const T=((S.clock%86400)+86400)%86400;
     if(TT && popArgs){
       if(lastT!=null && Math.abs(T-lastT)>90+dt*3){
-        if(lastT>86300&&T<100){for(const k of KEYS)for(const q of TT[k]){q.done=false;q.mine=false;q.t=null;}}
+        if(lastT>86300&&T<100){schedule();for(const k of KEYS)for(const q of TT[k]){q.done=false;q.mine=false;q.t=null;}}
         else populate(...popArgs);
       }   // 時間帯を切り替えた（時計が飛んだ）→ その時刻の運行に置き直す
       lastT=T; if((fillT+=dt) >= 1){ fillT=0; fill(T, false); }
-      for(let i=list.length-1;i>=0;i--){ const t=list[i]; if(t.retire==null) continue;   // 車庫へ入る電車: 見えなくなるか 40 秒で消す
-        if(t.obj && (t.virtualPark || pathPt(t.leg.P, t.pos, _v).distanceTo(camera.position) > 140)) removeTram(t); }
     }
     for(const t of list){
       const L=t.leg;
-      if(t.retire!=null){ t.v=0; continue; }
+      if(t.retire!=null){t.v=0;continue;}
+      if(t.leaving&&t.pos>L.stops[1].arc+t.len){TramYard.release(t);t.slot=null;t.leaving=false;}
       if(t.hold!=null){ if(T < t.hold){ t.v=0; placeOn(t.obj, L.P, t.pos); continue; } t.hold=null; }
       // 閉そく: 区間に掛かっていれば確保、抜けたら解放
-      for(const q of t.iv){ const near = t.pos > q.s0-30 && t.pos-t.len < q.s1+1; const B=blocks[q.b];
-        if(near && B.owner===null) B.owner=t; }
-      for(const b of blocks) if(b.owner===t && !t.iv.some(q=>blocks[q.b]===b && t.pos > q.s0-30 && t.pos-t.len < q.s1+1)) b.owner=null;
+      for(const q of t.iv){ const near = t.pos > q.s0-(q.lead||10) && t.pos-t.len < q.s1+1; const B=blocks[q.b];
+        if(near && B.owner===null && (q.berth==null||blockFree(q.berth,t)) && !(L.key==="higashi"&&!L.yard&&throatBusy(t)&&q.s0>3000)) B.owner=t; }
+      for(const b of blocks) if(b.owner===t && !t.iv.some(q=>blocks[q.b]===b && t.pos > q.s0-(q.lead||10) && t.pos-t.len < q.s1+1)) b.owner=null;
       if(t.dwell>0){ t.dwell-=dt; t.v=0; if(t.dwell<=0){ const st=L.stops[t.stopI]; if(st && st.turn){ flip(t); continue; }
-        if(st?.name==="東山・おかでんミュージアム駅" && t.leg.key==="higashi" && TT && (t.withdraw||(!t.claim&&!nextTrip(["higashi_r"],T)))){if(driveYard(t))continue;t.withdraw=true;t.stopI++;continue;}
+        if(st?.name==="東山・おかでんミュージアム駅"&&L.key==="higashi"&&throatBusy(t)){t.dwell=1;continue;}
+        if(st?.name==="東山・おかでんミュージアム駅" && t.leg.key==="higashi" && TT && (t.withdraw||(!t.claim&&!nextTrip(["higashi_r"],T)))){if(!driveYard(t))t.dwell=2;continue;}
         t.stopI++; } placeOn(t.obj, L.P, t.pos); continue; }
       // 目標速度
       const tr=t.trip, tj=tr ? tIdx(t, t.stopI) : -1, late = tr && tj>0 && tj<tr.arr.length && T > tr.arr[tj] + 15;
       let vmax = limit(L, t.pos) * (late ? 1.0 : 0.9) / 3.6, gap = 1e9;   // v195: 遅れているときは制限速度いっぱいまで
       const st=L.stops[t.stopI];
-      if(st){ const d=st.arc-t.pos; gap=Math.min(gap, d+0.4); if(d<0.6 && t.v<0.4){ t.dwell = st.dwell>0 ? st.dwell*(0.8+Math.random()*0.4) : 0.01;
+      if(st){ const d=st.arc-t.pos; gap=Math.min(gap, d+0.4); if(d<0.6 && t.v<0.4){ t.dwell=st.turn?10:st.dwell>0?12:.01;
         if(tr && tj>=0 && tj<tr.dep.length-1) t.dwell = Math.max(T > tr.arr[tj] + 15 ? 10 : t.dwell, tr.dep[tj] - T + Math.random()*4);   // v195: 発車時刻まで待つ（遅れていれば停車を短く）
         else if(tr && tj===tr.arr.length-1){
           tr.done=true;
-          if(!t.claim && L.key==="higashi"){const n=nextTrip(["higashi_r"],T);if(n){t.claim=n;n.t=t;}}
+          if(!t.claim && L.key==="higashi"){const n=TT.higashi_r.find(v=>!v.mine&&!v.done&&!v.t&&v.d0<=T+210);if(n){t.claim=n;n.t=t;}else t.withdraw=true;}
         } } }
       while(t.sigI<L.signals.length && L.signals[t.sigI].stop < t.pos-1) t.sigI++;
       const sg=L.signals[t.sigI];
@@ -31423,7 +31623,7 @@ const Trams = (()=>{
       const a = vt>t.v ? Math.min(0.75, (vt-t.v)*0.8) : Math.max(-1.6, (vt-t.v)*2.0);
       t.v=Math.max(0, t.v + a*dt);
       if(gap<0.05 && t.v<0.3) t.v=0;
-      const want=Math.max(0,Math.min(L.P.len+2-t.pos,t.v*dt)), ds=RailGuard.advance(rail(t),want);
+      const want=Math.max(0,Math.min(gap,L.P.len+2-t.pos,t.v*dt)), ds=RailGuard.advance(rail(t),want);
       t.pos+=ds;if(ds<want-1e-6){t.v=0;}
       RailGuard.put(rail(t));placeOn(t.obj, L.P, t.pos);
     }
@@ -34006,7 +34206,10 @@ function setVehicle(kind){
 }
 
 /* ---------------- 路線 ---------------- */
-function setupRoute(key, preview){ applyRoute(S.routes[key], key, preview); S.annOff=0; S.phase="service"; }
+function setupRoute(key, preview){
+  const row=ServiceTimes.choice("tram",key),tr=TramDuty.today()[key]?.find(q=>q.row===row);
+  S.tramDuty=tr;
+  applyRoute(TramDuty.route(S.routes,key,tr),key,preview); S.annOff=0; S.phase="service"; }
 function applyRoute(r, key, preview){
   resetRailCab();
   S.key=key; S.route=r;
@@ -38580,7 +38783,7 @@ function tick(dt){
     }
     if(ds<want-1e-6){S.pos=old+ds;S.speed=S.acc=0;if(performance.now()-(S._railWarn||0)>4000){S._railWarn=performance.now();setSubtitle("前方列車のため自動停止しました。");}}}
   // 閉そく区間の確保・解放
-  if(S.blockIv) for(const q of S.blockIv){ const B=Trams.blocks[q.b]; if(!B) continue; const near=S.pos>q.s0-30 && S.pos-VEH().len<q.s1+1;
+  if(S.blockIv) for(const q of S.blockIv){ const B=Trams.blocks[q.b]; if(!B) continue; const near=S.pos>q.s0-(q.lead||10) && S.pos-VEH().len<q.s1+1;
     if(near && B.owner===null) B.owner=Trams.PLAYER; if(!near && B.owner===Trams.PLAYER && !S.blockIv.some(r=>r.b===q.b && S.pos>r.s0-30 && S.pos-VEH().len<r.s1+1)) B.owner=null; }
   // 前方の電車・車
   if(S.P){ const JRV=VEH().jr; let ob=Trams.gapAhead(S.P, old, JRV ? Math.min(700, 60 + (S.speed/3.6)*(S.speed/3.6)/1.4) : 60, Trams.PLAYER, 1.15, JRV ? ((o)=>!!(o && (o.type || o.ped || o.danger))) : undefined);
@@ -38830,7 +39033,7 @@ function doorAction(){
 }
 function finishRide(){ S.running=false; const tn=S.routes.turn && S.routes.turn[S.baseKey||S.key], jrTurn=S.route?.corridor;
   $("turnback").style.display = tn || jrTurn ? "" : "none";
-  $("turnback-label").textContent = jrTurn ? "折り返し運転（"+jrTurn.from+"行き）" : tn ? (tn.deadhead ? "折り返し運転（回送で乗り場を移って出発）" : (tn.pull.length ? "折り返し運転（引上線で運転台を交換）" : "折り返し運転（運転台を交換）")) : ""; $("finish-score").textContent=Math.round(S.score); const g=S.score>900?"S":S.score>750?"A":S.score>550?"B":"C";
+  $("turnback-label").textContent = jrTurn ? "折り返し運転（"+jrTurn.from+"行き）" : tn ? (tn.deadhead ? "折り返し運転（同じホームで運転台を交換）" : (tn.pull.length ? "折り返し運転（引上線で運転台を交換）" : "折り返し運転（運転台を交換）")) : ""; $("finish-score").textContent=Math.round(S.score); const g=S.score>900?"S":S.score>750?"A":S.score>550?"B":"C";
   { const R=Prefs.record((VEH().jr?"jr:":"tram:")+(S.baseKey||S.key), Math.round(S.score), (VEH().jr?"JR ":"路面電車 ")+S.route.name); setTimeout(()=>{ if(R.newBest && R.n>1) $("finish-text").textContent+="\n自己ベスト更新！"; if(R.xp) $("finish-text").textContent+="\n"+Career.text(R.xp); }, 0); }
   $("finish-text").textContent=S.route.name+" "+S.stops[0].name.replace(/・.*$/,"")+" → "+S.stops[S.stops.length-1].name.replace(/・.*$/,"")+"（"+(()=>{ const L=S.endArc-S.cum[0]; return L>=1000?(L/1000).toFixed(L>=10000?0:1)+" km":Math.round(L)+" m"; })()+"）\n評価: "+g+"（快適スコア "+Math.round(S.score)+" / 1000）\n衝撃減点回数: "+S.comfortHits+"回"; { const dr=Dia.result(); if(dr){ $("finish-text").textContent+=Dia.summary(); const R2=Prefs.record((VEH().jr?"dia:jr:":"dia:")+(S.baseKey||S.key), dr.dia, "ダイヤ運行 "+(VEH().jr?"JR ":"")+S.route.name); if(R2.newBest && R2.n>1) $("finish-text").textContent+="（ダイヤ自己ベスト更新！）"; } }
   TT.fillFinish(Dia.model(true)); $("finish-overlay").classList.add("on"); }
@@ -38861,11 +39064,6 @@ function turnBack(){
   }
   const key=S.baseKey||S.key, tn=S.routes.turn?.[key]; if(!tn) return;
   $("finish-overlay").classList.remove("on"); S.running=true; S.mc=0; S.bv=Math.max(S.bv,2); applyHandles();
-  if(tn.deadhead){
-    const sc=S.score, hits=S.comfortHits;
-    fadeMsg("回送で折り返しの乗り場へ移動します…", ()=>{ setupRoute(tn.next,false); S.baseKey=tn.next; S.score=sc; S.comfortHits=hits; afterTurn(); });
-    return;
-  }
   if(tn.pull.length){
     // 引上線へ: 到着経路の最後の 30m + 引上線
     const tail=trackTail(S.route, 30), pts=tail.pts.concat(tn.pull);
@@ -38879,23 +39077,29 @@ function turnBack(){
   changeCab();
 }
 function changeCab(){
-  const key=S.baseKey||S.key, tn=S.routes.turn[key];
+  const key=S.baseKey||S.key, tn={...S.routes.turn[key]};
+  const tr=S.tramDuty?.next||(key==="higashi"?TramDuty.today().higashi_r.find(q=>q.d>=S.clock%86400):null);
+  if(tr)tn.next=tr.key;
   const rear=pointAt(S.pos-(VEH().len-0.6));                 // いまの最後部（交換後はこちらが先頭）
   let r, off=0;
   if(tn.pull.length){
-    const nx=S.routes[tn.next], back=tn.back, lenB=back.reduce((s,p,i)=>i?s+Math.hypot(p[0]-back[i-1][0],p[2]-back[i-1][2]):0,0);
+    const nx=TramDuty.route(S.routes,tn.next,tr), back=tn.back, lenB=back.reduce((s,p,i)=>i?s+Math.hypot(p[0]-back[i-1][0],p[2]-back[i-1][2]):0,0);
     const pts=back.concat(nx.track.slice(1));
     r=routeFromTrack(pts, back.map(()=>15).concat(nx.speed.slice(1)), [{name:"引上線", arc:0, plat:12}].concat(nx.stops.map(s=>Object.assign({},s,{arc:s.arc+lenB}))),
                      nx.signals.map(g=>Object.assign({},g,{stop:g.stop+lenB, center:g.center+lenB}, g.judge!=null?{judge:g.judge+lenB}:{})), nx.name, nx.dest);
     off=-1;
-  } else r=S.routes[tn.next];
+  } else r=TramDuty.route(S.routes,tn.next,tr);
+  const exact=TramDuty.reverse(S.P,S.pos,mkPath(r.track),VEH().len);
   const sc=S.score, hits=S.comfortHits;
   fadeMsg("運転台を交換しています…", ()=>{
     applyRoute(r, tn.next, true); S.annOff=off; S.baseKey=tn.next; S.phase="service";
     // 交換前の最後部に最も近い位置を先頭に
     let best=0, bd=1e18; for(let i=0;i<Math.min(S.track.length,200);i++){ const p=S.track[i], d=(p[0]-rear.x)**2+(p[2]-rear.z)**2; if(d<bd){bd=d; best=i;} }
-    S.pos=S.arc[best]+0.6; S.speed=0; S.acc=0; S.sigIndex=0; S.stopIndex=1; S.score=sc; S.comfortHits=hits; S._openedAt=-1;
+    S.tramDuty=tr;S.pos=exact??(S.arc[best]+0.6); S.speed=0; S.acc=0; S.sigIndex=0; S.stopIndex=1; S.score=sc; S.comfortHits=hits; S._openedAt=-1;
     S.doorOpen = !tn.pull.length; $("door").textContent=S.doorOpen?"開":"閉";
+    S.drivingTramTimes=tr?tr.row.map(([arr,dep])=>({arr,dep})):null;
+    if(tr&&off===-1)S.drivingTramTimes.unshift({arr:null,dep:S.clock%86400});
+    S.route.serviceTimes=S.drivingTramTimes;
     afterTurn();
     if(tn.pull.length) setSubtitle("運転台を交換しました。渡り線を通って "+S.stops[1].name.replace(/・.*$/,"")+" の乗り場まで進み、停車したらドアを開けてください。");
   });
@@ -48355,7 +48559,7 @@ const Walk=(()=>{
   const isRail=l=>l.kind==="tram"||l.kind==="jr";
   function walkBlockAdmission(l,front){
     if(l.kind!=="tram")return true;
-    const len=l.model.userData.len||18, qs=l.intervals.filter(q=>front>q.s0-28&&front-len<q.s1+1);
+    const len=l.model.userData.len||18, qs=l.intervals.filter(q=>front>q.s0-(q.lead||10)&&front-len<q.s1+1);
     if(qs.some(q=>!Trams.blockFree(q.b,l)))return false;
     for(const q of qs)Trams.blocks[q.b].owner=l;return true;
   }
@@ -48411,7 +48615,7 @@ const Walk=(()=>{
     line.dwell=ORIGIN_DW[kind];   // v87: 始発での停車（以前はバス・JR 50 秒）
     line.dwellLength=line.dwell;
     line.doors=0; line.travel=line.stops[0].arc;
-    if(offset){
+    if(data.dutySeed){line.travel=offset;line.dwell=0;}else if(offset){
       line.travel=Math.min(line.stops.at(-2).arc,line.travel+offset);
       line.index=line.stops.findIndex(s=>s.arc>=line.travel);
       line.dwell=0;
@@ -48493,44 +48697,54 @@ const Walk=(()=>{
   }
   let BW=null;
   const tramTaken=new Set(), tramPaths=new Map();
-  let tramDay=null, tramSeedT=0, tramLastTime=null;
+  let tramDay=null, tramSeedT=0,tramStart=0;
   function tramRefill(dt){
-    if(wideSession||(tramSeedT+=dt)<1.5)return;
+    if(wideSession||(tramSeedT+=dt)<1)return;
     tramSeedT=0;
-    const now=S.clock||0, day=Math.floor(now/86400);
-    if(tramDay!==day||tramLastTime!=null&&Math.abs(now-tramLastTime)>90){
-      tramTaken.clear();tramDay=day;
-      for(const l of services){if(!l.tramRun||l.done||l.tramPark)continue; const q=l.tramRun.trip;if(q&&Math.floor(q.at/86400)===day&&q.at<=now+60&&q.a+day*86400>=now-120)tramTaken.add(q.key+":"+q.d);else l.tramRun.trip=null; if(l.tramClaim&&Math.floor(l.tramClaim.at/86400)!==day)l.tramClaim=null;}
-    }
-    tramLastTime=now;
-    for(const key of TramContinuity.keys){
-      const train=TramContinuity.active(key,now).find(q=>q.at<=now+45&&q.at>=now-120&&!tramTaken.has(key+":"+q.d));
-      if(!train)continue;
-      const r=S.routes[key], g=tramGeometry(key,"normal"), a=g.stops[0].arc, p=pathPt(g.path,a);
-      if(key==="higashi_r"&&p.distanceTo(camera.position)<90){
-        const parked=services.filter(l=>l.kind==="tram"&&l.tramPark&&!l.done&&l.yardSlot&&TramYard.canLeave(l)).sort((a,b)=>a.yardSlot.front-b.yardSlot.front)[0];
-        if(parked){
-          parked.model.visible=true;
-          if(tramSwitch(parked,key,parked.yardSlot?"yardback":"back",train))parked.tramPark=false;
-          else if(parked.done)parked.model.visible=false;
-          continue;
-        }
+    const now=S.clock||0,day=Math.floor(now/86400);
+    if(day!==tramDay){tramDay=day;tramTaken.clear();tramStart=day*86400;}
+    const trip=TramDuty.today().higashi_r.find(t=>day*86400+t.d>=tramStart&&day*86400+t.d<=now+105&&!tramTaken.has("higashi_r:"+t.d));
+    if(!trip)return;
+    // The only normal source of a new service is an accessible yard track.
+    if(services.some(l=>l.tramRun?.key==="higashi"&&l.tramRun.stage==="normal"&&l.travel>l.stops.at(-1).arc-130))return;
+    const parked=services.filter(l=>l.tramPark&&l.yardSlot&&TramYard.canLeave(l)).sort((a,b)=>a.yardSlot.front-b.yardSlot.front)[0];
+    if(parked&&tramSwitch(parked,"higashi_r","yardback",{...trip,at:day*86400+trip.d}))parked.tramPark=false;
+  }
+  function* seedTrams(){
+    const now=S.clock||0,day=Math.floor(now/86400),sec=now-day*86400,tt=TramDuty.today();
+    TramYard.reset();tramTaken.clear();tramPaths.clear();tramDay=day;tramStart=now;
+    const active=Object.values(tt).flat().filter(t=>t.d<=sec&&sec<t.a);
+    const count=TramDuty.fleet.length;
+    for(let n=0;n<count;n++){
+      const t=active[n],vk=TramDuty.fleet[n],key=t?.key||"higashi";
+      const r=TramDuty.route(S.routes,key,t);
+      const model=makeVehicle(vk,t?r.dest:"回送");
+      let i=0,p=0,wait=false;
+      if(t){
+        while(i<t.row.length-1&&(t.row[i][1]??t.a)<sec)i++;
+        wait=!i||sec>=t.row[i][0];
+        const a=Math.max(0,i-1),f=wait?1:bound((sec-t.row[a][1])/Math.max(1,t.row[i][0]-t.row[a][1]),0,1);
+        p=r.stops[a].arc+(r.stops[i].arc-r.stops[a].arc)*f;
       }
-      // Leave time for a turning car to claim this departure before using a spare.
-      // If no car arrives, prioritize a safe, stationary replacement over a missed service.
-      if(p.distanceTo(camera.position)<65&&train.at>now-35)continue;
-      if(!RailGuard.vacant(RailGuard.record(null,"walk",g.path,a,18,1.25)) ||
-         Trams.intervals(g.path).some(q=>a>q.s0-28&&a-18<q.s1+1&&!Trams.blockFree(q.b,null)))continue;
-      const parked=services.find(l=>l.kind==="tram"&&l.tramPark&&l.done);
-      if(parked){parked.model.visible=true;if(tramSwitch(parked,key,"normal",train)){parked.tramPark=false;}else parked.model.visible=false;continue;}
-      if(services.filter(v=>v.kind==="tram").length>=16)continue;
-      const vk=tramKind(), l=add("tram",{...r,tk:key,label:"岡電 "+(key.startsWith("higashi")?"東山線":"清輝橋線"),vk},makeVehicle(vk,r.dest),0);
-      if(l){l.tramRun={key,stage:"normal",trip:train};if(!l.done){tramTaken.add(key+":"+train.d);l.dwell=l.dwellLength=Math.max(8,train.at-now);place(l);}else{l.tramRun.trip=null;l.tramPark=true;l.model.visible=false;RailGuard.remove(l);}}
+      const l=yield* addSteps("tram",{...r,tk:key,label:"岡電 "+(key.startsWith("higashi")?"東山線":"清輝橋線"),vk,dutySeed:true},model,p);
+      if(!l)continue;
+      if(t&&!l.done){
+        l.tramRun={key,stage:"normal",trip:{...t,at:day*86400+t.d}};
+        tramTaken.add(key+":"+t.d);l.index=i;l.travel=p;
+        l.dwell=l.dwellLength=wait?Math.max(8,(t.row[i][1]??sec+10)-sec):0;place(l);
+      }else{
+        const q=TramYard.assign(S.routes,l,model.userData.len);
+        if(!q){services.splice(services.indexOf(l),1);scene.remove(model);RailGuard.remove(l);continue;}
+        l.yardSlot=q;l.travel=q.front;
+        if(tramSwitch(l,"higashi","yard",null)){l.tramPark=true;l.model.visible=true;}
+        else {TramYard.release(l);scene.remove(model);RailGuard.remove(l);services.splice(services.indexOf(l),1);}
+      }
+      yield "路面電車を準備中…";
     }
   }
-  function tramGeometry(k,stage){
-    const id=k+":"+stage; if(tramPaths.has(id))return tramPaths.get(id);
-    const r=S.routes[k], tn=S.routes.turn?.[k], P=mkPath(r.track);
+  function tramGeometry(k,stage,trip){
+    const id=k+":"+stage+":"+(trip?.platform||""); if(tramPaths.has(id))return tramPaths.get(id);
+    const r=TramDuty.route(S.routes,k,trip), tn=S.routes.turn?.[k], P=mkPath(r.track);
     let g={path:P,stops:r.stops,signals:r.signals||[],speed:r.speed,dir:k};
     if(stage==="pull"&&tn?.pull?.length){
       const track=r.track.concat(tn.pull.slice(1)), path=mkPath(track);
@@ -48542,6 +48756,11 @@ const Walk=(()=>{
     tramPaths.set(id,g);return g;
   }
   function tramSwitch(l,k,stage,trip){
+    if(stage==="yardback"||(l.tramRun&&!l.tramPark&&(stage==="yard"||stage==="pull"))){
+      if(services.some(o=>o!==l&&o.tramRun&&!o.tramPark&&(
+        ["pull","yard"].includes(o.tramRun.stage)||
+        ["back","yardback"].includes(o.tramRun.stage)&&o.travel<o.stops[0].arc+(o.model.userData.len||18))))return false;
+    }
     let g;
     if(stage==="yard"||stage==="yardback"){
       const q=l.yardSlot||TramYard.assign(S.routes,l,l.model.userData.len||18);if(!q)return false;
@@ -48549,36 +48768,26 @@ const Walk=(()=>{
       l.yardSlot=q;
       if(stage==="yard")g={path:q.path,stops:[{name:"東山車庫",arc:q.front,noPassenger:true}],signals:[],speed:q.track.map(()=>10)};
       else{
-        const r=S.routes.higashi_r, tr=q.back.concat(r.track.slice(1)), len=mkPath(q.back).len;
+        const r=TramDuty.route(S.routes,k,trip), tr=q.back.concat(r.track.slice(1)), len=mkPath(q.back).len;
         g={path:mkPath(tr),stops:r.stops.map(st=>({...st,arc:st.arc+len})),signals:r.signals.map(s=>({...s,stop:s.stop+len})),speed:q.back.map(()=>10).concat(r.speed.slice(1))};
       }
-    }else g=tramGeometry(k,stage);
-    const rear=pathPt(l.path,l.travel-(l.model.userData.len||18)+0.6);
-    let a=l.travel,best=1e12;
-    if(stage!=="pull"&&stage!=="yard"){
-      a=g.stops[0].arc;
-      if(stage==="back"||stage==="yardback"||k==="seiki_r"&&!l.done&&l.tramRun?.key==="seiki"){
-        for(let i=0;i+1<Math.min(g.path.n,stage==="yardback"?g.path.n:stage==="back"?180:40);i++){
-          const P=g.path.P,x=P[i*3],z=P[i*3+2],dx=P[(i+1)*3]-x,dz=P[(i+1)*3+2]-z;
-          const f=Math.max(0,Math.min(1,((rear.x-x)*dx+(rear.z-z)*dz)/(dx*dx+dz*dz||1)));
-          const d=(x+dx*f-rear.x)**2+(z+dz*f-rear.z)**2;
-          if(d<best){best=d;a=g.path.C[i]+(g.path.C[i+1]-g.path.C[i])*f+.6;}
-        }
-      }
-    }
+    }else g=tramGeometry(k,stage,trip);
+    const a=stage==="pull"||stage==="yard"?l.travel:TramDuty.reverse(l.path,l.travel,g.path,l.model.userData.len||18);
+    if(a==null)return false;
     const iv=g.iv||(g.iv=Trams.intervals(g.path)), len=l.model.userData.len||18;
-    const qs=iv.filter(q=>a>q.s0-28&&a-len<q.s1+1);
+    const qs=iv.filter(q=>a>q.s0-(q.lead||10)&&a-len<q.s1+1);
     if(qs.some(q=>!Trams.blockFree(q.b,l))||!RailGuard.vacant(RailGuard.record(l,"walk",g.path,a,len,1.25)))return false;
     for(const b of Trams.blocks)if(b.owner===l)b.owner=null;
     for(const q of qs)Trams.blocks[q.b].owner=l;
     Object.assign(l,{path:g.path,travel:a,signals:g.signals,speed:g.speed,stops:g.stops.map(q=>({...q,...(stage==="empty"?{noPassenger:true}:null)})),intervals:iv,index:0,v:0,acc:0,dwell:0,doors:0,held:0,openSide:0,first:false,hinted:false,_redNow:false,runOK:false,done:false});
-    if(k==="seiki_r"&&(stage==="normal"||stage==="empty")&&a>0)l.stops[0].arc=a; // reverse in place; head lies a car-length forward
+    if(stage==="normal")l.stops[0].arc=a; // reverse in place; head lies a car-length forward
     l.signals=l.signals.filter((s,i,a)=>i===0||s.stop-a[i-1].stop>6);
     l.route=l.route||{H:0,slot:0};
     for(const st of l.stops){st.legEnd=l.stops.length-1;if(!st.noPassenger)st.entry=stopPoint(l,st);}
     if(stage==="yardback"){l.yardLeaving=true;}
     l.shuntAt=null;l.tramRun={key:k,stage,trip}; l.dest=stage==="pull"||stage==="empty"||stage==="yard"?"回送":g.stops.at(-1).name;
     l.label="岡電 "+(stage==="pull"||stage==="empty"||stage==="yard"?"回送":k.startsWith("higashi")?"東山線":"清輝橋線");
+    tramSign(l.model,l.dest);l.src.data.tk=k;l.src.data.dest=l.dest;
     if(trip){tramTaken.add(k+":"+trip.d);if(stage==="normal"&&Math.abs(a-l.stops[0].arc)<2){l.dwell=l.dwellLength=Math.max(8,trip.at-(S.clock||0));}}
     for(const c of l.cars){ c.openSide=undefined; for(const d of c.doors) d.ok=undefined; }
     place(l);return true;
@@ -48594,34 +48803,19 @@ const Walk=(()=>{
       return true;
     }
     if(x.stage==="yard"){l.tramPark=true;l.doors=0;l.v=0;l.dwell=0;place(l);return true;}
-    if(x.stage!=="pull" && x.key==="higashi"){
-      const q=l.tramClaim||TramContinuity.next(["higashi_r"],now,tramTaken,25);
-      if(q){l.tramClaim=q;tramTaken.add(q.key+":"+q.d);}
-      if(q)return tramSwitch(l,"higashi","pull",null);
-      if(tramSwitch(l,"higashi","yard",null))return true;
-      l.tramOverflow=true;return tramSwitch(l,"higashi","pull",null);
-    }
     if(x.stage==="pull"){
-      if(l.tramOverflow){
-        if(!l.omitAt){l.omitAt=now+8;l.label="岡電 回送（車庫内未収録）";l.doors=0;if(l.pose.distanceTo(camera.position)<120)toast("東山車庫：再現した留置線が満車です。車庫内の未収録区間へ回送します。");return false;}
-        if(now<l.omitAt)return false;
-        l.tramOverflow=false;l.omitAt=null;TramYard.release(l);l.yardSlot=null;l.tramPark=true;l.done=true;l.model.visible=false;RailGuard.remove(l);for(const b of Trams.blocks)if(b.owner===l)b.owner=null;return true;
-      }
-      const tr=l.tramClaim||TramContinuity.next(["higashi_r"],now,tramTaken,0);
-      if(tr){if(!tramSwitch(l,tr.key,"back",tr))return false;l.tramClaim=null;return true;}
-      l.tramPark=true; l.doors=0; l.v=0; l.dwell=0;place(l);return true;
+      if(!l.tramClaim||!tramSwitch(l,"higashi_r","back",l.tramClaim))return false;
+      l.tramClaim=null;return true;
     }
-    const keys=x.key==="seiki"?["seiki_r"]:["higashi","seiki"];
-    if(x.key.endsWith("_r")){
-      if(!l.shuntAt){
-        l.shuntAt=now+8;l.label="岡電 回送（駅前入換未収録）";l.dest="回送";l.doors=0;
-        if(l.pose.distanceTo(camera.position)<90)toast("岡山駅前：折り返し回送中。配線未収録区間の入換を省略します。");
-      }
-      if(now<l.shuntAt)return false;
+    if(x.key==="higashi"){
+      const tr=l.tramClaim||TramDuty.today().higashi_r.find(t=>t.d+tramDay*86400>=tramStart&&t.d+tramDay*86400<=now+210&&!tramTaken.has("higashi_r:"+t.d));
+      if(!tr)return tramSwitch(l,"higashi","yard",null);
+      l.tramClaim={...tr,at:tramDay*86400+tr.d};tramTaken.add("higashi_r:"+tr.d);
+      return tramSwitch(l,"higashi","pull",null);
     }
-
-    const tr=TramContinuity.next(keys,now,tramTaken,0);
-    return tr?tramSwitch(l,tr.key,"normal",tr):tramSwitch(l,x.key==="seiki"?"seiki_r":"higashi","empty",null);
+    const tr=x.trip?.next;
+    if(!tr)return false;
+    return tramSwitch(l,tr.key,"normal",{...tr,at:x.trip.at-x.trip.d+tr.d});
   }
   function buildServices(){return drainBootSteps(buildServicesSteps());}
   function* buildServicesSteps(){
@@ -48638,26 +48832,11 @@ const Walk=(()=>{
         yield* addSteps("bus",data,walkBusModel(data),off);yield "バスの乗り場を準備中…";
       }
     }
-    tramTaken.clear();tramPaths.clear();tramLastTime=S.clock||0;tramDay=Math.floor(tramLastTime/86400);
-    for(const key of TramContinuity.keys){
-      const r=S.routes[key];if(!r)continue;
-      for(const trip of TramContinuity.active(key,S.clock||0)){
-        const times=trip.row, t=(S.clock||0)-trip.at+trip.d;
-        let i=times.findIndex(q=>q&&(q[1]??q[0])>=t);
-        if(i<0)continue;
-        let a=i?i-1:0;while(a>0&&!times[a])a--;
-        const wait=t>=(times[i]?.[0]??trip.d)||!i;
-        const frac=wait||!i?1:bound((t-(times[a]?.[1]??trip.d))/Math.max(1,(times[i]?.[0]??t)- (times[a]?.[1]??trip.d)),0,1);
-        const p=wait?r.stops[i].arc:r.stops[a].arc+(r.stops[i].arc-r.stops[a].arc)*frac;
-        const vk=tramKind(), l=yield* addSteps("tram",{...r,tk:key,label:"岡電 "+(key.startsWith("higashi")?"東山線":"清輝橋線"),vk},makeVehicle(vk,r.dest),p);
-        if(l){l.tramRun={key,stage:"normal",trip};if(!l.done&&RailGuard.vacant(railLine(l,p))&&walkBlockAdmission(l,p)){tramTaken.add(key+":"+trip.d);l.index=Math.max(0,i);l.travel=p;l.dwell=l.dwellLength=wait?Math.max(8,(times[i]?.[1]??t+12)-t):0;place(l);}else{l.tramPark=true;l.done=true;l.model.visible=false;RailGuard.remove(l);}}
-        yield "路面電車を準備中…";
-      }
-    }
+    yield* seedTrams();
     yield* jwInitSteps();
     yield "広域鉄道を準備中…"; yield* addYosanLocalsSteps();
     yield* scheduleCopiesSteps();
-    tramParkOff();
+
     if(BW){ for(const op of ["okaden","ryobi","chutetsu"]) if(!busWarm.has(op)){ busWarm.add(op); yield "時刻表どおりのバスを準備中…"; BusKit.warm(op); } yield "時刻表どおりのバスを準備中…"; BW.prime(); }
     watchJXBoards();
   }
@@ -50051,7 +50230,8 @@ const Walk=(()=>{
       const block=Trams.blocks[q.b], d=q.s0-5-line.travel, len=line.model.userData.len||18;
       if(block.owner===line && line.travel-len>q.s1+1) block.owner=null;
       if(line.travel-len>q.s1+1 || d>28) continue;
-      if(!block.owner) block.owner=line;
+      if(d>(q.lead||10)-5){if(block.owner&&block.owner!==line)gap=Math.min(gap,d);continue;}
+      if(!block.owner&&(q.berth==null||Trams.blockFree(q.berth,line))&&!(line.tramRun?.key==="higashi"&&q.s0>3000&&services.some(o=>o!==line&&["back","yardback"].includes(o.tramRun?.stage)&&o.travel<o.stops[0].arc+20))) block.owner=line;
       if(block.owner!==line) gap=Math.min(gap,Math.max(0,d));
     }
     return gap;
@@ -50085,7 +50265,7 @@ const Walk=(()=>{
     const stop=line.stops[line.index], last=line.index===line.stops.length-1;
     const aboard=W.car && W.car.line===line;
     if(line.jwFree) return;
-    if(line.tramPark){ if(line.pose.distanceTo(camera.position)>155){TramYard.release(line);line.yardSlot=null;line.done=true;line.model.visible=false;RailGuard.remove(line);for(const b of Trams.blocks)if(b.owner===line)b.owner=null;}return; }
+    if(line.tramPark)return;
     if(line.tramTurn){ if((line.tramRetry=(line.tramRetry||0)-dt)>0)return; line.tramRetry=.75; if(tramEnd(line,aboard))line.tramTurn=false; else{line.v=0;line.doors=0;place(line);} return; }
     if(line.westHolding || (line.done && line.westTrip)) return;
     if(line.pendingFlip!=null){
@@ -50100,6 +50280,7 @@ const Walk=(()=>{
       if(line.wait>0 || aboard) return;
       if(line.un && BW.held(line)){ line.wait=3; return; }
       const firstArc=line.runIn&&line.stops[0].arc>150?Math.max(0,line.stops[0].arc-600):line.stops[0].arc;
+      if(line.kind==="bus"&&visibleBusPoint(pathPt(line.path,firstArc))){line.wait=2;return;}
       if(isRail(line)&&(!RailGuard.vacant(railLine(line,firstArc))||!walkBlockAdmission(line,firstArc))){line.wait=2;return;}
       if(line.kind==="bus"&&RoadSolid.current()&&RoadSolid.depth(solidBusPose(line,firstArc),RoadSolid.current(),0.08)>0){line.wait=2;return;}
       line.index=0; line.travel=line.stops[0].arc; line.done=false; line.tripN=(line.tripN||0)+1; line.dwell=line.dwellLength=ORIGIN_DW[line.kind]; line.runOK=false; line.dest=line.stops[0].dest||line.dest;
@@ -50186,6 +50367,11 @@ const Walk=(()=>{
       // バスは降車ボタンが押されていない・待つ人がいない停留所は通過しない（実際は通過することもあるが、ここでは毎回停まる）
       const max=line.kind==="bus"?9.2:line.kind==="jr"?(line.vmax||19):10.5;
       let limit=max;
+      const q=line.tramRun?.trip,eta=q?.row[line.index]?.[0];
+      if(Number.isFinite(eta)&&!stop.noPassenger){
+        const left=eta+q.at-q.d-S.clock;
+        if(left>15)limit=Math.min(limit,Math.max(2,(stop.arc-line.travel)/(left-9)));
+      }
       if(line.bw) limit=Math.min(limit,BW.pace(line,stop));   // v348: 着時刻より早く着きすぎない速さ
       if(line.speed) for(const d of [0,6,14,28]){
         const k=pathIdx(line.path,Math.min(line.path.len,line.travel+d));
@@ -50209,7 +50395,7 @@ const Walk=(()=>{
         if(line.tramRun){
           const x=line.tramRun, t=x.trip, dep=t?.row[line.index]?.[1];
           if(x.stage==="pull"||x.stage==="empty"||x.stage==="yard")line.dwell=line.dwellLength=1;
-          else if(Number.isFinite(dep))line.dwell=line.dwellLength=Math.max(8,t.at-t.d+dep-(S.clock||0));
+          else if(last)line.dwell=line.dwellLength=10;else if(Number.isFinite(dep))line.dwell=line.dwellLength=Math.max(8,t.at-t.d+dep-(S.clock||0));
         }
         learnSeg(line);
         if(line.bw) line.dwell=line.dwellLength=BW.dwell(line,stop);   // v348: 発車時刻まで停まる
@@ -50245,7 +50431,14 @@ const Walk=(()=>{
       RailGuard.remove(l);l.done=true; l.model.visible=false; l.wait=(day<h.first ? h.first-day : 86400-day+h.first) + (l.copy||0)*(l.route?l.route.H:360);
       for(const b of Trams.blocks) if(b.owner===l) b.owner=null; }
   }
+  function visibleBusPoint(p){
+    const d=p.clone().sub(camera.position),n=d.length();
+    return n<75||n<650&&d.normalize().dot(camera.getWorldDirection(new THREE.Vector3()))>.35;
+  }
   function finish(line){
+    if(line.kind==="bus"&&!line.bw&&visibleBusPoint(pathPt(line.path,line.travel))){
+      line.v=line.acc=line.doors=0;line.dwell=2;line.dest="回送";place(line);return;
+    }
     if(line.westTrip){
       line.v=0;line.doors=0;line.westHolding=true;place(line);
       wideSession.pending={trip:line.westTrip,back:line.westBack};return;

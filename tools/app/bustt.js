@@ -141,11 +141,11 @@ const BusTT = (() => {
   const kindOf=s=>{ const w=new Date(s+"T00:00:00Z").getUTCDay(); return w===0||HOL.includes(s)?"日祝":w===6?"土曜":"平日"; };
   let DY=null;
   function dayOf(date){ if(DY&&DY.date===date) return DY; const n0=dn(D.from), k=kindOf(date), OPS=["ryobi","okaden","chutetsu"], idx=[], late=[]; let out=false;
-    OPS.forEach((op,o)=>{ let i=dn(date)-n0; const e=dn(D.end[op])-n0; if(i<0||i>e){ let j=i<0?0:e; const st=i<0?1:-1; while(j>=0&&j<=e&&(D.kind[j]!==k||(j>=27&&j<=33))) j+=st; i=j; late.push(OPNAME[op]); if(op!=="chutetsu") out=true; } idx.push(i); });
+    OPS.forEach((op,o)=>{ let i=dn(date)-n0; const e=dn(D.end[op])-n0; if(i>=27&&i<=33){i=26;while(i>0&&D.kind[i]!==k)i--;} if(i<0||i>e){ let j=i<0?0:e; const st=i<0?1:-1; while(j>=0&&j<=e&&(D.kind[j]!==k||(j>=27&&j<=33))) j+=st; i=j; late.push(OPNAME[op]); if(op!=="chutetsu") out=true; } idx.push(i); });
     const trips=[]; D.trips.forEach((t,i)=>{ const o=D.lines[t[1]][0]; if(D.masks[t[4]][idx[o]]==="1") trips.push(i); });
     const ny=date>="2026-12-31"&&date<="2027-01-03", ye=date>="2026-12-28"&&date<="2026-12-30", md=date.slice(5).replace("-","月").replace(/^0/,"").replace(/月0/,"月")+"日"; let note="";
     const lt=late.length&&!out?late.join("・")+"は "+D.end.chutetsu+" までの時刻をもとにしています":"";
-    if(ny) note="岡電バスの年末年始の特別ダイヤは反映していません（土日祝日の時刻です）"+(lt?"。"+lt:""); else if(ye) note="岡電バスは年末のため土日祝日の時刻です"; else if(out) note="時刻表のデータの期間（"+D.from+"〜"+D.end.ryobi+"）の外なので、同じ曜日の時刻を基準にしています"; else note=lt;
+    if(ny||ye) note="年末年始も通常の"+k+"ダイヤで運行します"; else if(out) note="時刻表のデータの期間（"+D.from+"〜"+D.end.ryobi+"）の外なので、同じ曜日の時刻を基準にしています"; else note=lt;
     DY={date,kind:k,label:md+"（"+k+"）の時刻表",inRange:!out,note,trips,by:null,set:new Set(trips)}; return DY; }
   const OPNAME={ryobi:"両備バス",okaden:"岡電バス",chutetsu:"中鉄バス"}, OPK=["ryobi","okaden","chutetsu"];
   const day=()=>dayOf(today());
