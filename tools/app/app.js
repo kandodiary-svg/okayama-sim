@@ -14700,7 +14700,7 @@ const Trams = (()=>{
   function flip(t){
     if(t.leg.yard){t.retire=S.clock;t.v=0;return;}
     const pull=Llast(t).name==="引上線",tr=pull?t.claim:t.trip?.next;
-    if(pull&&!tr&&t.full!=null){gone.push(t);return;}   // v430: 満杯の車庫の代わりに引上線へ退いた電車
+    if(pull&&!tr&&t.full!=null){ if(Math.abs(S.clock-t.full)<300 && pathPt(t.leg.P,t.pos,_v).distanceTo(camera.position)<120) t.dwell=2; else gone.push(t); return; }   // v430: 満杯の車庫の代わりに引上線へ退いた電車
     if(TT&&(!tr||tr.mine||tr.t&&tr.t!==t)){t.dwell=1;return;}
     const L=pull?backLeg("higashi",tr):routeLeg(tr?.key||R.turn[t.leg.key].next,tr);
     if(!transfer(t,L,tr))t.dwell=1;
@@ -14720,7 +14720,8 @@ const Trams = (()=>{
       if((rushT+=dt) >= 0.5){ rushT=0; findRush(); }
     }
     gone.length=0; held.clear();
-    if(S.mode==="tram" && S.running && !S.doorOpen && S.speed<1 && S.aheadObs?.type) held.add(S.aheadObs);
+    if(S.mode==="tram" && S.running && !S.doorOpen && S.speed<1 && S.aheadObs?.type){ const g=S.signals?.[S.sigIndex];   // 自分が赤で待っている間は数えない
+      if(!(g && g.g!=null && g.stop>S.pos-1 && g.stop-S.pos<12 && phaseState(g.g,g.ph,simT)===2)) held.add(S.aheadObs); }
     for(const t of list){
       const L=t.leg;
       if(t.retire!=null){t.v=0;continue;}
@@ -14760,7 +14761,7 @@ const Trams = (()=>{
       const look = 12 + t.v*t.v/2/1.0 + t.v*2;
       const ob=gapAhead(L.P, t.pos, Math.min(80,look), t, 1.15);
       t.blockedBy = ob ? ob.o : null;
-      if(ob && ob.o.type && ob.d<4.5 && t.v<0.3) held.add(ob.o);
+      if(ob && ob.o.type && ob.d<4.5 && t.v<0.3 && !red) held.add(ob.o);
       if(ob) gap=Math.min(gap, ob.d-3.0);
       gap=Math.min(gap,RailGuard.approach(rail(t),Math.min(120,look)));
       const vt = Math.min(vmax, Math.sqrt(Math.max(0, 2*1.0*Math.max(0,gap))));
@@ -15596,7 +15597,8 @@ const Traffic = (()=>{
          ①車体に当たらなければ、車が先に渡り切る（mayEnter が、止まっている電車を数えない）②先がふさがっていれば、線路の手前まで下がる ③それでも 100 秒（目の前なら 130 秒）動けない車は入れ替える */
       c.trT = c.v<0.3 && Trams.held.has(c) ? (c.trT||0)+dt : 0;
       if(c.trT>5){
-        if(!c.bk && !seg.lane && seg.trkP && c.gsrc!==1 && c.gsrc!==2 && c.s+hl>seg.trk0 && canBack(c,1.5,true)) c.bk={o:prevB,D:Math.min(14,c.s-hl-0.3,Math.max(2,c.s+hl-seg.trk0+0.8)),T:0,tr:true};
+        if(!c.bk && !seg.lane && seg.trkP && c.gsrc!==1 && c.gsrc!==2 && c.s+hl>seg.trk0 && canBack(c,1.5,true)){ const D=Math.min(14,c.s-hl-0.3,Math.max(2,c.s+hl-seg.trk0+0.8));
+          if(!tramConflict(seg,seg.trk0,D/1.2+2,true)) c.bk={o:prevB,D,T:0,tr:true,far:true}; }
         if(c.trT>12 && c.gsrc===2 && !(c.frc!==undefined && simT>=c.frc && simT-c.frc<20)) c.frc=simT;
         if(!c.keep && c.trT>(inView(c.x,c.z)?130:100)){ c.dead=true; c.deadT=99; }
       }
@@ -15658,7 +15660,7 @@ const Traffic = (()=>{
       if(c.bk){ const b=c.bk, o=b.o; b.T+=dt; if(b.tr ? b.T>12 : !o.type || b.T>20 || Math.hypot(o.x-c.x,o.z-c.z)>15 || (o.x-c.x)*c.dx+(o.z-c.z)*c.dz<-c.type.l/2){ c.bk=null;
           if(b.tr && !seg.lane && seg.trkP && c.s+hl<=seg.trk0+0.2){ c.hold=seg.i; c.holdAt=c.s+hl+0.3; if(!(c.go&&c.go.includes(seg.i))) (c.go=c.go||[]).push(seg.i); } }   // v430: 線路の手前まで下がったら、渡り切れる時まで、そこで待つ
        
-        else { c.v=0; if(b.D>0 && canBack(c,0.3,o===SVC||b.tr)){ const q=Math.min(b.D,1.2*dt); c.s-=q; b.D-=q; } } }   // v367: 細い道で向かい合って動けない時は、片方が少し下がって道をあける
+        else { c.v=0; if(b.D>0 && canBack(c,0.3,o===SVC||b.tr) && !(b.far && c.s-hl>seg.trk0 && tramConflict(seg,seg.trk0,b.D/1.2+2,true))){ const q=Math.min(b.D,1.2*dt); c.s-=q; b.D-=q; } } }   // v367: 細い道で向かい合って動けない時は、片方が少し下がって道をあける
       const ds=Math.min(c.v*dt,room);
       if(ds<c.v*dt){ c.v=ds/Math.max(dt,1e-4); c.brake=true; }
       c.s+=ds; c.od=(c.od||0)+ds; if(c.chg){ c.chg.s+=ds; if(c.chg.s>=c.chg.L) c.chg=null; } if(c.stopRem!=null){ c.stopRem-=ds; if(c.stopRem<0.35 && c.v<0.6){ c.v=0; } }
