@@ -53,7 +53,7 @@ if "apply" in sys.argv:
     n=0
     for i,c in enumerate(C):
         a,b=ea.get(c["a"],0),eb.get(c["b"],0)
-        if a+b<=0: continue
+        if a+b<=0 and i not in N: continue
         A,B=L[c["a"]]["p"],L[c["b"]]["p"]; da,db,q=N.get(i,(0,0,c["p"])); P_=[]
         if a>da+.05: P_.append(cut(A,LL[c["a"]]-a,LL[c["a"]]-da)[:-1])
         P_.append(q)
@@ -71,13 +71,14 @@ def room(c):   # 端を離せる長さ
     if a.get("sig"): ra=min(ra,LL[c["a"]]-a["sig"]["s"]-.25)
     rb=min(5.,LL[c["b"]]-10)
     if b.get("sig"): rb=min(rb,b["sig"]["s"]-9)
-    if a.get("xi") : ra=0
+    if a.get("xi") or LL[c["a"]]<29: ra=0       # 25m より短い車線は詰めない（列が前の交差点へ延びる）
+    if LL[c["b"]]<30: rb=0
     return max(0,ra),max(0,rb)
 X_={x for q in T["x"] for x in q}
 for i,k in todo:
     c=C[i]; ra,rb=room(c); lim=1/(4.7 if big(c) else 3.15)
     if c["a"] in X_ or c["b"] in X_: ra=rb=0
-    if ra<.5 and rb<.5: stt["端を動かせない"]+=1; continue
+    if ra<.5 and rb<.5: ra=rb=0.
     q0,_=rs(c["p"]); ok=False
     for f in(.34,.67,1.):
         da,db=round(ra*f,1),round(rb*f,1); P0=np.vstack([cut(L[c["a"]]["p"],LL[c["a"]]-da,LL[c["a"]])[:-1] if da>.05 else np.zeros((0,3)),c["p"],cut(L[c["b"]]["p"],0,db)[1:] if db>.05 else np.zeros((0,3))])
