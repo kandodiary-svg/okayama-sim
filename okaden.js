@@ -17579,7 +17579,8 @@ const GFX = (() => {
   const pr = () => { const d = window.devicePixelRatio || 1; if(man && !Post.on) return Math.max(0.5, d * man); if(man) return Math.min(d, LQ.pr); return Math.min(d, LITE_LV ? Math.min(LQ.pr, T[id].pr) : T[id].pr); };
   const kk = () => man ? Math.max(0.3, Math.min(1, man * (window.devicePixelRatio || 1) / pr())) : k;
   return { T, ORD, set, sync, pr, frame, on(f){ fns.push(f); }, next(){ set(ORD[(ORD.indexOf(id) + 3) % 4]); }, get id(){ return id; }, get p(){ return T[id]; }, get k(){ return kk(); }, get scale(){ return man; }, setScale,
-    get testing(){ return !!prev && performance.now() - prev.t < 12000; }, wait(now, ms){ buf.length = 0; hold = Math.max(hold, now + ms); } };   // v427: Ease が数を減らして速くなった分を、「細かさを下げたら効いた」と取り違えないように、片方が試している間はもう片方を待たせる
+    get testing(){ return !!prev && performance.now() - prev.t < 12000; }, wait(now, ms){ buf.length = 0; hold = Math.max(hold, now + ms); },
+    wants(now){ const P = T[id]; return !!(P.one && P.dr < 1 && P.post) && !man && k === 1 && now >= hold && loK(P) < 0.95; } };   // まだ細かさを下げて試せる（効けば、数を減らすより大きく速くなる）   // v427: Ease が数を減らして速くなった分を、「細かさを下げたら効いた」と取り違えないように、片方が試している間はもう片方を待たせる
 })();
 window.__GFX = GFX;
 /* v427: 動きが遅い間だけ、遠くの人・車・小物を減らす（Ease）。画質の「自動の細かさ」は絵の大きさだけで、今は物の数に比例する計算の方が遅い。
@@ -17593,13 +17594,14 @@ const Ease = (() => {
              { car: 0.75, ped: 0.65, crowd: 0.7, ppl: 150, ride: 90, sta: 90, px: 1.3, far: 1 },
              { car: 0.55, ped: 0.45, crowd: 0.5, ppl: 100, ride: 60, sta: 70, px: 1.6, far: 0.65 }];
   const q = /[?&]ease=([012])\b/.exec(location.search), fix = q ? +q[1] : -1, on = PAGE === "play" && LITE_LV === 0 && fix < 0, K = "okaden.ease";
-  let lv = Math.max(0, fix), n = 0, sum = 0, last = 0, hold = 0, good = 0, downAt = -1e9, wait = 8000;
+  let lv = Math.max(0, fix), n = 0, sum = 0, last = 0, hold = 0, good = 0, downAt = -1e9, wait = 8000, ask = 0;
   if(on) try { lv = Math.max(0, Math.min(2, parseInt(localStorage.getItem(K)) || 0)); } catch(e){}
   const put = (v, now) => { lv = v; hold = now + 9000; good = 0; GFX.wait(now, 25000); try { if(v) localStorage.setItem(K, String(v)); else localStorage.removeItem(K); } catch(e){} };
   function frame(now, playing){ const gap = now - last, dt = Math.min(400, gap); last = now; if(!on) return; if(!playing || document.hidden || gap > 1500){ n = sum = 0; if(!playing || gap > 1500) hold = Math.max(hold, now + 6000); return; } if(dt <= 0) return;   // 一瞬の止まりは 400ms までとして数える（一時停止から戻った時の長い間も）   // 始まって 6 秒は、まわりの街を作る仕事で遅いので見ない
     n++; sum += dt; if(sum < 3000 || n < 20) return; const m = sum / n; n = sum = 0; if(now < hold || GFX.testing) return;
-    if(lv < 2 && m > (lv ? 52 : 45)){ wait = now - downAt < 90000 ? Math.min(600000, Math.max(60000, wait * 2)) : 8000; put(lv + 1, now); return; }   // 減らした分が効くまで 9 秒待つ
-    if(lv && m < (lv > 1 ? 42 : 36)){ if(!good) good = now; if(now - good > 5000 && now - downAt > wait){ downAt = now; put(lv - 1, now); } } else good = 0; }
+    if(lv < 2 && m > (lv ? 52 : 45)){ if(GFX.wants(now)){ if(!ask) ask = now; if(now - ask < 25000) return; } ask = 0;   // 絵の細かさを先に試させる（25 秒まで待つ）
+      wait = now - downAt < 90000 ? Math.min(600000, Math.max(60000, wait * 2)) : 8000; put(lv + 1, now); return; }   // 減らした分が効くまで 9 秒待つ
+    ask = 0; if(lv && m < (lv > 1 ? 42 : 36)){ if(!good) good = now; if(now - good > 5000 && now - downAt > wait){ downAt = now; put(lv - 1, now); } } else good = 0; }
   return { frame, get lv(){ return lv; }, get v(){ return L[lv]; }, set(v){ lv = Math.max(0, Math.min(2, v | 0)); hold = performance.now() + 9000; good = 0; } };
 })();
 window.__Ease = Ease;
