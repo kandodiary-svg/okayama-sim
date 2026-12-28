@@ -168,7 +168,7 @@ const LiteNote = (() => {
 if(LITE_LV >= 3) try { const CAP = LITE_LV >= 4 ? 512 : 1024;
   for(const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]){ if(!C) continue; const gp = C.prototype.getParameter;
     C.prototype.getParameter = function(p){ const v = gp.call(this, p); return (p === 0x0D33 || p === 0x851C) && typeof v === "number" ? Math.min(v, CAP) : v; }; } } catch(e){}
-/* v420: 仕上げ（Post）がある時、街は 4 倍の細かさの入れ物に描いてから、画面へは 1 枚の板として写すだけ。それでも画面の側にもギザギザ消し（4 倍の細かさ）が付いていて、
+/* v423: 仕上げ（Post）がある時、街は 4 倍の細かさの入れ物に描いてから、画面へは 1 枚の板として写すだけ。それでも画面の側にもギザギザ消し（4 倍の細かさ）が付いていて、
    絵 1 枚に約 10ms 余分に掛かっていた（本人のパソコン）。仕上げを使う人には付けない。途中で「画質: 低」にして仕上げを切った時は、Post の plain が同じ細かさの入れ物に描く。
    路面電車と JR は、運転台（Cab）を画面へじかに描くので、付けたまま。?aa=1 で前のまま */
 const CANVAS_AA = (() => { if(!LQ.aa) return false; if(PAGE !== "play" || PMODE === "tram" || PMODE === "jr" || !LQ.post || typeof WebGL2RenderingContext === "undefined") return true;
@@ -580,7 +580,7 @@ const GFX = (() => {
   function setScale(v){ man = v >= 0.4 && v <= 1 ? v : 0; k = 1; buf.length = 0; prev = null; try { if(man) localStorage.setItem(KS, String(man)); else localStorage.removeItem(KS); } catch(e){} for(const f of fns) try { f(T[id], id); } catch(e){ console.warn("gfx", e); } }
   // 自動の細かさ: 街を描く画像の倍率。1 コマの時間（中央値）が目標より長い間だけ下げ、余裕ができたら戻す。下げても速くならない（CPU の方が遅い）時は、下げた分を元に戻してしばらく触らない
   let k = 1, buf = [], last = 0, hold = 0, prev = null, tries = 0;
-  /* v420: 下げる先の倍率。街の絵が約 200 万画素を超えると、描く側の手間が急に増える機械がある（本人のパソコン: 194 万画素 = 37ms、221 万画素 = 62ms）。超えない大きさまで下げる。
+  /* v423: 下げる先の倍率。街の絵が約 200 万画素を超えると、描く側の手間が急に増える機械がある（本人のパソコン: 194 万画素 = 37ms、221 万画素 = 62ms）。超えない大きさまで下げる。
      前に遊んだ時に下げて効いたら覚えておき（okaden.gfxk）、次は始めから下げて始める（余裕があれば、いつもの決まりで元に戻る） */
   const KA = "okaden.gfxk"; let low0 = false; try { low0 = localStorage.getItem(KA) === "1"; } catch(e){}
   const keep = v => { try { if(v) localStorage.setItem(KA, "1"); else localStorage.removeItem(KA); } catch(e){} };
@@ -991,7 +991,7 @@ const Post = (() => {
     }`);
   function rtOpt(type){ return { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type, depthBuffer: false, stencilBuffer: false }; }
   let fType = THREE.HalfFloatType;
-  /* v420: 街を描く入れ物は 1 画素 4 バイトの RGB10_A2。明るさ 0〜2 を 0.5 倍して 10 ビットで持つ（1 段 = 画面の 1 段の半分）。前の RGBA16F は 8 バイトで、4 倍の細かさ（なめらかな輪郭）で描くと、
+  /* v423: 街を描く入れ物は 1 画素 4 バイトの RGB10_A2。明るさ 0〜2 を 0.5 倍して 10 ビットで持つ（1 段 = 画面の 1 段の半分）。前の RGBA16F は 8 バイトで、4 倍の細かさ（なめらかな輪郭）で描くと、
      それだけで絵 1 枚が 51ms → 33ms の差になった（本人のパソコンの駅前）。?hdr=16 で前の持ち方 */
   const HK = THREE.okaPatch >= 3 && !/[?&]hdr=16/.test(location.search) ? 0.5 : 0;
   function alloc(){
@@ -1013,7 +1013,7 @@ const Post = (() => {
     // v405: 読み込みの間は、仕上げのシェーダーも裏で作らせる（待たない。足りない間は firstView が待つ）
     const a = renderer.asyncPrograms, l = renderer.asyncAll, n = renderer.asyncSkipped; renderer.asyncPrograms = renderer.asyncAll = true; try { renderer.render(qscene, qcam); } finally { renderer.asyncPrograms = a; renderer.asyncAll = l; } DRAW.missP += renderer.asyncSkipped - n; }
   let aoOn = true; const AOH = aoM.uniforms.uH.value;
-  /* v420: 画面の側にギザギザ消しが無い時（CANVAS_AA が false）の「仕上げなし」。同じ 4 倍の細かさの入れ物に、画面へ描く時と同じ色で描いて、そのまま写す */
+  /* v423: 画面の側にギザギザ消しが無い時（CANVAS_AA が false）の「仕上げなし」。同じ 4 倍の細かさの入れ物に、画面へ描く時と同じ色で描いて、そのまま写す */
   let pl = null, plBad = false; const copyM = mk({ t: { value: null } }, "uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb, 1.0); }");
   function plFree(){ if(pl){ pl.dispose(); pl = null; } }
   function plain(scene, cam){
@@ -1359,7 +1359,7 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
 })();
 window.__VehPBR = VehPBR;
 const world = new THREE.Group(); scene.add(world);
-const MeshPack = makeMeshPack(); window.__MeshPack = MeshPack;   // v420: 同じ材質の動かない物をまとめて描く（meshpack.js）
+const MeshPack = makeMeshPack(); window.__MeshPack = MeshPack;   // v423: 同じ材質の動かない物をまとめて描く（meshpack.js）
 /* v337: 描く回数を減らす仕組み。見た目は変えず、CPU と GPU に送る命令だけを減らす。
    ・Batch: 電車・列車・運転台などは 1 両が 40〜60 個の小さな部品でできていて、部品 1 つごとに描く命令を出していた（画面・影・ミラーでそれぞれ）。
      同じ材質の部品を 1 つの形にまとめて描く。元の部品は場面に残し（okaHide の印で描く対象からだけ外す）、位置・見える/見えない・材質・形が
@@ -5978,7 +5978,7 @@ async function _memlog(name){ Crumb.set(name); PlayOv.end(name); ShaderWarm.kick
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
-  file:"data/ground_clamp_v1.json", fileSHA:"8b6c7bb79a57370e4f3fddb1090d6d55df9d2627f5eef2b33214a8d100fea43e",
+  file:"data/ground_clamp_v1.json", fileSHA:"ab93f04418449eafd5ce9272e159e11a137675d784f334e1e4c34e740bf8548c",
   /* 地面の計算に関わらない住所の印。v356: メニューが付ける印（start・cab・br など）が抜けていて、徒歩とバスでは一度も使われていなかった */
   KEYS:["m","life","lite","lang","dbg","v","mute","start","sn","wc","fresh","cab","br","wv","west","wa","wb","wl","gfx","gfxscale"],
   allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!GroundPrep.KEYS.includes(k))return false;return true;}catch(e){return false;}},
@@ -10420,8 +10420,8 @@ const GroundDrape = { L: [], H: null, n: 0, cut: 0, T: null,
      下を道が通る所は柱＋梁）、橋台。上下線が別の橋でつながっている側（rl / rr = 0）は欄干・外面を付けない。
    ・走行格子の高さ（Car.hAt）も橋の上は縦断の高さ（車線は bridge_kit.py で縦断へ置き直してある） */
 const BridgeKit = { B: [], map: new Map(), C: 8, n: 0, cut: 0, mesh: null,
-  // 特徴的な橋: 欄干（1）と橋脚（2）は lmspec12.js の形で描く。4 = 相生橋の茶色の欄干
-  LMK: { 407446903: 3, 480838439: 3, 480838443: 1, 480838444: 1, 134099858: 1, 480838432: 1, 83697074: 4 }, nouhi: /[?&]nouhi=1/.test(location.search),
+  // 特徴的な橋: 欄干（1）と橋脚（2）は lmspec12.js と lmspec13.js の形で描く。4 = 相生橋の茶色の欄干
+  LMK: { 407446903: 3, 480838439: 3, 480838443: 1, 480838444: 1, 134099858: 1, 480838432: 1, 83697074: 4, 82513827: 3, 134099829: 3, 407446898: 3, 238305275: 3, 239362539: 3 }, nouhi: /[?&]nouhi=1/.test(location.search),
   // v121: 床版の中（縁 +0.1m）の路面・白線・穴埋めは、合流の所（tol 0.8m）でも縦断から 1.5m 以内なら床版の高さへ置く。首部大橋（-1932,-1816）の
   //       分かれ目で、車線（走行格子）の高さのまま 1m 上に残った路面の切れ端の周りに縁の壁が立ち、車道の真ん中に板が並んでいた（?nobktol=1 で前のまま）
   TMIN: /[?&]nobktol=1/.test(location.search) ? 0 : 1.5, noopen3: /[?&]noopen3=1/.test(location.search),
@@ -23497,11 +23497,11 @@ const HumanKit = (() => {
     if(ready) return ready;
     ready = (async () => {
       try {
-        J = await fetch("data/human/humans.json?v=420").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
+        J = await fetch("data/human/humans.json?v=423").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); });
         if(LITE){ const keep = new Set(["m1", "m2", "m3", "m4", "m6", "m7", "m8", "f1", "f2", "f3", "f4", "f6", "f7", "f8"]); const k = J.chars.filter(c => keep.has(c.name) || c.walkOnly); if(k.length >= 8) J.chars = k; }   // v279: 歩くだけの 10 人（gp1〜gp10）もスマホで使う
         if(/[?&]gp=0/.test(location.search)) J.chars = J.chars.filter(c => !c.walkOnly);   // スマホは 14 人（絵の量を減らす）
         const tl = new THREE.TextureLoader();
-        const fb = J.chars.some(c => c.far) ? await fetch("data/human/far.bin?v=420").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;   // 遠い形・影の形（三角形の並びだけ）。無ければ今までの形で描く
+        const fb = J.chars.some(c => c.far) ? await fetch("data/human/far.bin?v=423").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null) : null;   // 遠い形・影の形（三角形の並びだけ）。無ければ今までの形で描く
         await Promise.all(J.chars.map(async (c, ci) => {
           const [bin, tex] = await Promise.all([
             fetch("data/human/h_" + c.name + ".bin").then(r => { if(!r.ok) throw new Error(r.status); return r.arrayBuffer(); }),
