@@ -135,7 +135,7 @@ const TownKit = (() => {
   let segR = null, shopR = null, junR = null, nOcc = false;
   const rk = (x, z) => Math.floor(x / RC) + "_" + Math.floor(z / RC), addR = (M, x, z, v) => { const k = rk(x, z); let L = M.get(k); if(!L) M.set(k, L = []); if(L[L.length - 1] !== v) L.push(v); };
   let shopsJ = null;
-  let ixRun = null, ixOk = false; const index = () => { if(ixOk) return true; if(!Traffic.ready) return false; if(!ixRun) ixRun = indexG(); const t = performance.now(), LB = Spare.ms(6); while(performance.now() - t < LB) if(ixRun.next().done){ ixRun = null; return ixOk = true; } Spare.add(t); return false; };
+  let ixRun = null, ixOk = false; const index = () => { if(ixOk) return true; if(!Traffic.ready) return false; if(!ixRun) ixRun = indexG(); const t = performance.now(), LB = Spare.ms(6); while(performance.now() - t < LB) if(ixRun.next().done){ ixRun = null; return ixOk = true; } return false; };
   function* indexG(){ // 車線 → 128m の区画、交差点、店
     segR = new Map(); junR = new Map(); const nd = new Map(); let c = 0;
     for(const g of Traffic.segs){ if(!g.lane || !g.P || g.P.n < 3) continue; if(++c % 400 === 0) yield; const A = g.P.P, n = g.P.n, m = Math.max(1, Math.floor(40 / Math.max(0.5, g.P.len / n))); for(let i = 0; i < n; i += m) addR(segR, A[i * 3], A[i * 3 + 2], g); addR(segR, A[(n - 1) * 3], A[(n - 1) * 3 + 2], g);
@@ -427,7 +427,7 @@ const TownKit = (() => {
     todo.sort((a, b) => a[0] - b[0]); const lim = Spare.ms(LITE ? 4 : 6), t1 = performance.now(); let ti = 0; while(performance.now() - t1 < lim){   // 1 升を組み立てる途中でも、時間が来たら次のコマへ
       if(!job){ if(ti >= todo.length) break; const [, C, l] = todo[ti++]; if(C.g[l] === C.gen) continue; job = { C, l, gen: C.gen, it: build(C, l) }; }
       const J = job; if(grid.get(J.C.i + "_" + J.C.j) !== J.C || J.gen !== J.C.gen){ job = null; continue; } const r = J.it.next(); if(!r.done) continue; job = null; const { C, l } = J; free(C.m[l]); C.m[l] = r.value; C.g[l] = J.gen; for(let q = 0; q < 3; q++) if(C.m[q]) C.m[q].visible = q === l; }
-    st.tris = tris; st.items = items; st.todo = todo.length; st.build = +(performance.now() - t0).toFixed(1); st.worst = Math.max(st.worst, st.build); Spare.add(t0); }
+    st.tris = tris; st.items = items; st.todo = todo.length; st.build = +(performance.now() - t0).toFixed(1); st.worst = Math.max(st.worst, st.build); }
   /* ---- 毎コマ ---- */
   const done = new Map(); let run = null, runK = null;
   function rail(){ if(railSet) return; railSet = true; RailEnv.onSet(() => { for(const [b, L] of bags) bags.set(b, L.filter(it => { if(!railBad(it.x, it.y, it.z, it.g.h * it.k, Math.max(0.3, Math.min(it.g.r, 4) * it.k * 0.8))) return true; del(it); return false; })); for(const b of [...bags.keys()]) if(b[0] === "W") drop(b); wdone.clear(); if(run && runK && runK[0] === "W") run = null; }); }
@@ -439,7 +439,7 @@ const TownKit = (() => {
     if(!cReady || ((!nOcc || !treeOk || !koOk) && now - t00 < 90000 && !(placedT && now - placedT > 12000))) return; if(!run && buildings(cam)){ draw(cam, high); return; }
     if(!run){ let bd = 1e9; const i0 = Math.floor(cam.x / RC), j0 = Math.floor(cam.z / RC); runK = null; for(let i = i0 - 3; i <= i0 + 3; i++) for(let j = j0 - 3; j <= j0 + 3; j++){ const k = i + "_" + j; if(done.has(k)) continue; const d = Math.hypot(Math.max(i * RC - cam.x, 0, cam.x - (i + 1) * RC), Math.max(j * RC - cam.z, 0, cam.z - (j + 1) * RC)); if(d < NG && d < bd){ bd = d; runK = k; } }
       if(runK){ run = gen(runK); done.set(runK, 1); } else for(const ck of WallDetail.built.keys()) if(!wdone.has(ck)){ run = wallCell(ck); runK = "W" + ck; break; } }
-    const t2 = performance.now(); if(run) try { while(performance.now() - t2 < B) if(run.next().done){ run = null; if(runK[0] !== "W") st.gen++; break; } } catch(e){ console.warn("townkit gen", runK, e); run = null; } Spare.add(t0);
+    const t2 = performance.now(); if(run) try { while(performance.now() - t2 < B) if(run.next().done){ run = null; if(runK[0] !== "W") st.gen++; break; } } catch(e){ console.warn("townkit gen", runK, e); run = null; }
     if(done.size > 70 && !run) for(const k of done.keys()){ const [i, j] = k.split("_").map(Number); if(Math.hypot((i + 0.5) * RC - cam.x, (j + 0.5) * RC - cam.z) < 800) continue; drop("R" + k); for(const [t, q] of (sites.R && sites.R[k]) || []) drop("S" + t + q); done.delete(k); }
     if(wdone.size > 260) for(const k of wdone){ const [i, j] = k.split("_").map(Number); if(Math.hypot((i + 0.5) * 60 - cam.x, (j + 0.5) * 60 - cam.z) < 800) continue; drop("W" + k); wdone.delete(k); }
     draw(cam, high); }
