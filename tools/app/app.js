@@ -169,8 +169,9 @@ if(LITE_LV >= 3) try { const CAP = LITE_LV >= 4 ? 512 : 1024;
   for(const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]){ if(!C) continue; const gp = C.prototype.getParameter;
     C.prototype.getParameter = function(p){ const v = gp.call(this, p); return (p === 0x0D33 || p === 0x851C) && typeof v === "number" ? Math.min(v, CAP) : v; }; } } catch(e){}
 /* v420: 仕上げ（Post）がある時、街は 4 倍の細かさの入れ物に描いてから、画面へは 1 枚の板として写すだけ。それでも画面の側にもギザギザ消し（4 倍の細かさ）が付いていて、
-   絵 1 枚に約 10ms 余分に掛かっていた（本人のパソコン）。仕上げを使う人には付けない。途中で「画質: 低」にして仕上げを切った時は、Post の plain が同じ細かさの入れ物に描く。?aa=1 で前のまま */
-const CANVAS_AA = (() => { if(!LQ.aa) return false; if(PAGE !== "play" || !LQ.post || typeof WebGL2RenderingContext === "undefined") return true;
+   絵 1 枚に約 10ms 余分に掛かっていた（本人のパソコン）。仕上げを使う人には付けない。途中で「画質: 低」にして仕上げを切った時は、Post の plain が同じ細かさの入れ物に描く。
+   路面電車と JR は、運転台（Cab）を画面へじかに描くので、付けたまま。?aa=1 で前のまま */
+const CANVAS_AA = (() => { if(!LQ.aa) return false; if(PAGE !== "play" || PMODE === "tram" || PMODE === "jr" || !LQ.post || typeof WebGL2RenderingContext === "undefined") return true;
   try { const q = new URLSearchParams(location.search); if(q.get("aa") === "1") return true; const g = q.get("gfx") || localStorage.getItem("okaden.gfx"); return g === "low"; } catch(e){ return false; } })();
 const renderer = (() => {
   try { return new THREE.WebGLRenderer({canvas, antialias:CANVAS_AA, powerPreference:"high-performance", logarithmicDepthBuffer:false}); }
