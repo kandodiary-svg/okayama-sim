@@ -87,7 +87,7 @@ const PATCHES = [
   ["array cache 1f","function or(t,e){t.uniform1fv(this.addr,e)}","function okaSame(t,e){const n=t.okaA,i=e.length;if(void 0!==n&&n.length===i){let t=0;for(;t<i&&n[t]===e[t];)t++;if(t===i)return!0;for(;t<i;t++)n[t]=e[t];return!1}return t.okaA=Float32Array.from(e),!1}function or(t,e){okaSame(this,e)||t.uniform1fv(this.addr,e)}" +
     /* 1 つも置いていない物は、描く支度（材質の切り替え）もしない。はじめの 240 回だけは、シェーダーを作っておくため今までどおり通す */
     "function okaLocal(o){const t=o.position,e=o.quaternion,n=o.scale,i=o.matrix.elements,r=o.okaT;void 0!==r&&r[0]===t.x&&r[1]===t.y&&r[2]===t.z&&r[3]===e._x&&r[4]===e._y&&r[5]===e._z&&r[6]===e._w&&r[7]===n.x&&r[8]===n.y&&r[9]===n.z&&o.okaP===o.parent&&i[12]===t.x&&i[13]===t.y&&i[14]===t.z||(o.updateMatrix(),o.okaP=o.parent,void 0===r?o.okaT=[t.x,t.y,t.z,e._x,e._y,e._z,e._w,n.x,n.y,n.z]:(r[0]=t.x,r[1]=t.y,r[2]=t.z,r[3]=e._x,r[4]=e._y,r[5]=e._z,r[6]=e._w,r[7]=n.x,r[8]=n.y,r[9]=n.z))}" +
-    "function okaSnw(t,e){return!0===t.okaSnow&&!0===e.fog&&!!e.useFog&&!e.isRawShaderMaterial&&!(e.defines&&\"NO_SNOW\"in e.defines)}" +
+    "function okaMn(t,e){if(\"depth\"===e.shaderID||\"distanceRGBA\"===e.shaderID||!0===e.isRawShaderMaterial||e.glslVersion===it)return t;let n=0;const i=t.replace(/\\bvoid\\s+main\\s*\\(\\s*(?:void)?\\s*\\)/g,()=>(n++,\"void okaMain()\"));return 1!==n?(console.warn(\"okaHdr: main\",n,e.shaderName),t):i+\"\\nuniform float okaHdr;\\nvoid main(){okaMain();gl_FragColor.rgb*=okaHdr;}\\n\"}function okaSnw(t,e){return!0===t.okaSnow&&!0===e.fog&&!!e.useFog&&!e.isRawShaderMaterial&&!(e.defines&&\"NO_SNOW\"in e.defines)}" +
     "function okaNone(t){return 0===t.count&&!0===t.isInstancedMesh&&(t.okaZ=(t.okaZ||0)+1)>240}"],
   ["array cache 2f","function lr(t,e){const n=Oi(e,this.size,2);t.uniform2fv(this.addr,n)}","function lr(t,e){const n=Oi(e,this.size,2);okaSame(this,n)||t.uniform2fv(this.addr,n)}"],
   ["array cache 3f","function cr(t,e){const n=Oi(e,this.size,3);t.uniform3fv(this.addr,n)}","function cr(t,e){const n=Oi(e,this.size,3);okaSame(this,n)||t.uniform3fv(this.addr,n)}"],
@@ -124,8 +124,20 @@ const PATCHES = [
   ["shadow frustum", "this._frustum=new ai,", "this._frustum=new ai,this._frustum.okaSh=!0,"],
   ["range test", "return this.intersectsSphere(e)&&!(void 0!==n&&n.on&&n.test(t,e))}", "return this.intersectsSphere(e)&&!(void 0!==n&&n.on&&n.test(t,e))&&(void 0===t.okaR||t.okaR.cull(this,t,n))}"],
   ["range pass", "this.renderBufferDirect=function(t,e,n,i,r,s){null===e&&(e=k);", "this.renderBufferDirect=function(t,e,n,i,r,s){const okaS=null===e;null===e&&(e=k);"],
-  ["instance count shadow", "if(r.isInstancedMesh)d.renderInstances(y,_,r.count);", "if(r.isInstancedMesh)d.renderInstances(y,_,okaS&&void 0!==r.okaShN?Math.min(r.okaShN,r.count):r.count);"],
+  ["instance count shadow", "if(r.isInstancedMesh)d.renderInstances(y,_,r.count);", "if(r.isInstancedMesh)d.renderInstances(y,_,okaS?void 0!==r.okaShN?Math.min(r.okaShN,r.count):r.count:void 0!==r.okaMainN&&!0===t.okaMain?Math.min(r.okaMainN,r.count):r.count);"],   // okaMainN = 画面に入る物の数（InstNear。影とミラーは全部描く）
+  /* v411: 影だけの三角形の並び（人の影は、同じ頂点で三角形の少ない並びを使う） */
+  ["shadow index range", "m=n.drawRange.start*u,f=n.drawRange.count*u,", "okaG=okaS&&void 0!==n.okaSh?n.okaSh:n.drawRange,m=okaG.start*u,f=okaG.count*u,"],
+  /* v423: 物・形・値の持つ名前の並びをそろえる。後から付ける印（oka…）が物ごとにばらばらで、場面をたどる計算が、物ごとに名前を探し直していた（並びは物で 88 通り、値で 21 通りあった） */
+  ["one layout object", "this.renderOrder=0,this.animations=[],this.userData={}}onBeforeRender(){}", "this.renderOrder=0,this.animations=[],this.userData={},this._listeners=this.okaT=this.okaP=this.okaHide=this.okaShadowOnly=this.okaOnly=this.okaView=this.okaBV=this.okaSD=this.okaGB=this.okaZ=this.okaR=this.okaPk=this.okaFog=this.okaBound=this.okaShN=this.okaBatchV=this.okaCap=this.okaMainN=this.okaFar=this.okaStop=this.okaTc=void 0}onBeforeRender(){}"],
+  ["one layout geometry", "this.drawRange={start:0,count:1/0},this.userData={}}getIndex(){", "this.drawRange={start:0,count:1/0},this.userData={},this._listeners=this.okaRegen=this.okaSh=this.okaUvXZ=this.okaBox=this.okaFrom=this.parameters=this._maxInstanceCount=void 0}getIndex(){"],
+  ["one layout attribute", "this.normalized=!0===n,this.usage=et,this.updateRange={offset:0,count:-1},this.version=0,this.onUploadCallback=function(){}}", "this.normalized=!0===n,this.usage=et,this.updateRange={offset:0,count:-1},this.version=0,this.onUploadCallback=okaNop,this.okaI=this.okaBuf=this.okaVer=this.okaAt=this.okaUp=this.okaKeep=this.okaTrim=this.okaArr=this.okaOne=this.okaOnce=void 0}"],
+  ["one layout interleaved", "this.version=0,this.uuid=ct(),this.onUploadCallback=function(){}}", "this.version=0,this.uuid=ct(),this.onUploadCallback=okaNop,this.okaI=this.okaBuf=this.okaVer=this.okaAt=this.okaUp=this.okaKeep=this.okaTrim=this.okaArr=this.okaOne=this.okaOnce=void 0}"],
+  ["shared nop", "const nn=new Lt,rn=new vt;class sn{", "const nn=new Lt,rn=new vt,okaNop=function(){};class sn{"],
+  /* v423: まとめて描く形（meshpack.js）の、1 本に色と印が並んだ値を、間をあけて読む */
+  ["gl attribute stride", ":m(i),t.bindBuffer(34962,l),v(i,r,c,e,0,0)}else if(\"instanceMatrix\"===e)", ":m(i),t.bindBuffer(34962,l),v(i,r,c,e,s.okaSt||0,s.okaOf||0)}else if(\"instanceMatrix\"===e)"],
   ["range draw", "d.renderInstances(y,_,t)}else d.render(y,_)}}", "d.renderInstances(y,_,t)}else{const t=void 0!==r.okaR&&null===s&&1===u?r.okaR.get(okaS,n,y,_):null;null===t?d.render(y,_):d.okaMulti(t)}}}"],
+  /* v423: 送ってある頂点の入れ物を、まとめて描く仕組み（meshpack.js）が見る */
+  ["buffer look", "this.renderBufferDirect=function(t,e,n,i,r,s){", "this.okaAttr=function(t){return K.get(t)},this.renderBufferDirect=function(t,e,n,i,r,s){"],
   ["range arrays", "this.render=function(e,i){t.drawArrays(s,e,i),n.update(i,s,1)},", "this.render=function(e,i){t.drawArrays(s,e,i),n.update(i,s,1)},this.okaMulti=function(i){const r=i.n>2&&e.has(\"WEBGL_multi_draw\")?e.get(\"WEBGL_multi_draw\"):null;if(null!==r)r.multiDrawArraysWEBGL(s,i.s,0,i.c,0,i.n);else for(let e=0;e<i.n;e++)t.drawArrays(s,i.s[e],i.c[e]);n.update(i.t,s,1)},"],
   ["range elements", "this.render=function(e,i){t.drawElements(s,i,a,e*o),n.update(i,s,1)},", "this.render=function(e,i){t.drawElements(s,i,a,e*o),n.update(i,s,1)},this.okaMulti=function(i){const r=i.n>2&&e.has(\"WEBGL_multi_draw\")?e.get(\"WEBGL_multi_draw\"):null;if(null!==r){for(let t=0;t<i.n;t++)i.o[t]=i.s[t]*o;r.multiDrawElementsWEBGL(s,i.c,0,a,i.o,0,i.n)}else for(let e=0;e<i.n;e++)t.drawElements(s,i.c[e],a,i.s[e]*o);n.update(i.t,s,1)},"],
   /* 13. 描く命令の支度の無駄: 影の絵などの一覧（1 つの材質に 1〜2 個）を材質が替わるたびに送り直し、同じ絵が付いている差し込み口も毎回選び直していた。変わった時だけにする */
@@ -135,6 +147,16 @@ const PATCHES = [
   /* 14. 電車・バスは、全体を囲む球（okaGB。app.js の VehCull が毎コマ動かす）が画面・影・ミラーの範囲の外なら、中の数十〜数百の部品を 1 つずつ調べない */
   ["group bound", "function At(t,e,n,i){if(!1===t.visible)return;", "function At(t,e,n,i){if(!1===t.visible||void 0!==t.okaGB&&!F.intersectsSphere(t.okaGB))return;"],
   ["group bound shadow", "function M(n,r,s,a,o){if(!1===n.visible)return;", "function M(n,r,s,a,o){if(!1===n.visible||void 0!==n.okaGB&&!i.intersectsSphere(n.okaGB))return;"],
+  /* 66. 描いた絵を置く入れ物（RenderTarget）に okaHdr = k を付けると、そこへ描く色を k 倍して入れる。1 を超える明るさを、
+         1 画素 8 バイトの RGBA16F ではなく 4 バイトの RGB10_A2 に入れるため（本人のパソコンで絵 1 枚 51ms → 33ms）。
+         読む側（app.js の Post）で 1/k 倍に戻す。掛け算の合成（MultiplyBlending）は、下の色がもう k 倍なので掛けない。深さの絵（影）には足さない。
+         okaHdr の無い入れ物と画面へは 1 倍 = 今までと同じ色 */
+  ["hdr type", "function ms(t,e,n){const i=n.isWebGL2;return{convert:function(t){let n;", "function ms(t,e,n){const i=n.isWebGL2;return{convert:function(t){let n;if(33640===t)return 33640;"],
+  ["hdr clear colour", "return{setMask:function(n){i===n||e||(t.colorMask(n,n,n,n),i=n)}", "return{okaC:r,setMask:function(n){i===n||e||(t.colorMask(n,n,n,n),i=n)}"],
+  ["hdr clear", "(void 0===n||n)&&(i|=1024),pt.clear(i)}", "(void 0===n||n)&&(i|=1024);if(null!==_&&_.okaHdr&&16384&i){const t=_.okaHdr,e=q.buffers.color.okaC;pt.clearColor(e.x*t,e.y*t,e.z*t,e.w),pt.clear(i),pt.clearColor(e.x,e.y,e.z,e.w)}else pt.clear(i)}"],
+  ["hdr main", "const M=b+w+u,okV=", "const M=b+w+okaMn(u,n),okV="],
+  ["hdr uniform", "if(q.useProgram(p.program)&&(m=!0,g=!0,v=!0),n.id!==w", "q.useProgram(p.program)&&(m=!0,g=!0,v=!0);{const t=4!==n.blending&&null!==_&&_.okaHdr||1;p.okaK!==t&&(p.okaK=t,y.setValue(pt,\"okaHdr\",t))}if(n.id!==w"],
+  ["hdr program", "this.okaFrame=-1,", "this.okaFrame=-1,this.okaK=0,"],
 ];
 
 /* シェーダーを裏で作らせる順番待ち。同時に頼むのは max 個まで。x.okaQ: 1 = まだ頼んでいない、0 = 頼んだ、3 = 待っている間に捨てられた。
@@ -160,7 +182,7 @@ function build() {
     if (n !== 1) throw new Error(`手直し「${name}」の場所が ${n} か所見つかりました（1 か所のはず）`);
     s = s.replace(from, () => to);
   }
-  return "/* three.js r128 (MIT License, Copyright 2010-2021 Three.js Authors) + okayama-sim patches. Generated by tools/work/mkthree.js. Do not edit. */\n" + s + "\ntypeof THREE!==\"undefined\"&&(THREE.okaPatch=1,THREE.okaLinkQ=" + LINKQ + ");\n";
+  return "/* three.js r128 (MIT License, Copyright 2010-2021 Three.js Authors) + okayama-sim patches. Generated by tools/work/mkthree.js. Do not edit. */\n" + s + "\ntypeof THREE!==\"undefined\"&&(THREE.okaPatch=3,THREE.okaLinkQ=" + LINKQ + ");\n";
 }
 module.exports = { build, PATCHES };
 if (require.main === module) {

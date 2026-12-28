@@ -138,7 +138,7 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - scene.json の信号 469 番（(6378,-1662)）の青の始まり off を 80 → 40 にした。となりの交差点の列が消える。87 番（(1751,910)）は 60 → 76（横道が青の間、90m 先の赤で先が詰まり、入れなかった。10 通りを 3〜8 回ずつ走らせて選んだ）
    - `wz/wzall.sh app.js ND 名前` → `wz/wzput.py ND 書き出しの頭`: 車体の大きさから、線どうしの「当たりうる所」を求めて traffic.json の `wz` に入れる（**車線を動かした後は必ず、`wz` を消してから作り直す**）。もう一度走らせて、当たりうる組が 0 なのを確かめる
    - `rn/busshift.py`: 時刻表バスの道、停止線と停留所の道のり、回送の道も合わせて動かす → `bus_gtfs/sigfill.mjs` → `data/bus_exit.json` の traffic を `bus_tt.json` と同じにする。`bus/buschk.py` で調べる
-13. 川沿いの護岸、橋の縁、街灯、残った曲がり（v422。SHOWN.npz を使う）
+13. 川沿いの護岸、橋の縁、街灯、残った曲がり（v424。SHOWN.npz を使う）
    - `rn/platefix.py ND SHOWN.npz OUT fix`: 舗装の板（kq）の、8cm を超えてめくれた縁に坂の板を足し、歩道や何も無い所へ出た板を外す
    - 護岸: `rn/quayline.py`（川と道の境の線を探す）→ `rn/quay.py`（quay.c。斜面の線を `data/quay.json` の l へ）→ `rn/walkgap.py`（街全体の、途切れた歩道をつなぐ板を p へ）→ **`rn/quaysplit.py 寄せる前のND 公開中.npz quay.json 出力.json quay_ground.json 2840,-4048,-4692`（並んだ道・河川敷の道を川と間違えた線を外す。飛ばすと、となりの道を切り取り、車線の上に斜面が出る）** → `rn/quayclip.py ND ND fix`（道のぎざぎざの縁を線へ寄せる。2 回かけない。やり直す時は `rn/quayrestore.py 寄せる前のND ND` で点を戻してから）→ `rn/quaypoke.py`（斜面を突き抜ける地面の点を下げる表 `data/quay_ground.json`）→ `rn/quaytrees.py data fix`。描くのは app.js の QuayKit、地面を下げるのは `tools/work/gen_ground_clamp.cjs`（**表・橋・道を変えたら必ず作り直す**）
    - `rn/roadobj.py ND frn.bin data fix`（frn.bin は試験台で frn.js を動かして作る）: 車線の上に立つ小物と木を外す。街灯は app.js の buildLamps が、車線の中心から 2.05m 以上、橋では縁石の上に置く
@@ -146,6 +146,6 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - `rn/center.py ND SHOWN.npz GROUND island` を「0」が出るまでくり返してから `fix`（近づきすぎる点は、並べ替える前の番号で覚える）
    - 橋の縁: `rn/bridgeopen.py ND 材質.npz fix`（車体が欄干の土台に当たる所を広げるか、縁をやめる）→ `rn/deckkerb.py ND fix`（橋の歩道の縁石）→ `rn/deckthin.py ND fix`（すぐ下を車が通る所の床版を薄くする印 `th`）→ `rn/deckwalk.py ND SHOWN.npz GROUND fix`（橋の横に浮く歩道の切れ端）→ `rn/lanehole.py ND SHOWN.npz 材質の表 fix`（車の走る帯に歩道や床が見えている所。材質の表は bk.js が書く bk_tag.bin）
    - 向かい合って近すぎる線: `rn/xnear.py ND fix`（交わる組 `x` に、幅が足りずにすれ違えない組を足す。片方が待つ）
-   - `rn/rexp.py ND fix` は、v422 から前の版の `x` を残して、新しく交わる組だけを足す
-   - `wz/wzput.py` は、v422 から今ある `wz` に足す（最初の 1 回の前に `wz` を空にする）
-   - `rn/busdetour.py`: バスの道が車線から離れて戻る所を数える。車線の上へ載せ直す表も作れるが、部品のつなぎ目がずれる所が出たので、v422 では使っていない
+   - `rn/rexp.py ND fix` は、v424 から前の版の `x` を残して、新しく交わる組だけを足す
+   - `wz/wzput.py` は、v424 から今ある `wz` に足す（最初の 1 回の前に `wz` を空にする）
+   - `rn/busdetour.py`: バスの道が車線から離れて戻る所を数える。車線の上へ載せ直す表も作れるが、部品のつなぎ目がずれる所が出たので、v424 では使っていない
