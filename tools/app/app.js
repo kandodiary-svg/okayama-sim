@@ -14461,7 +14461,7 @@ const Trams = (()=>{
     makeBody(t); list.push(t); RailGuard.put(rail(t)); return t;
   }
   function clearAll(){
-    popArgs=null;lastT=null;fillT=0; // 徒歩開始後に運転用のダイヤを補充しない
+    popArgs=null;lastT=null;fillT=0;held.clear();rush.clear(); // 徒歩開始後に運転用のダイヤを補充しない
     for(const t of list){TramYard.release(t);RailGuard.remove(t);disposeBody(t);} list.length=0;
     for(const b of blocks) b.owner=null;
     if(TT) for(const k of KEYS) for(const tr of TT[k]) tr.t=null;
