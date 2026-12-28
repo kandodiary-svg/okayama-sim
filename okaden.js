@@ -17509,7 +17509,7 @@ const Ease = (() => {
   let lv = Math.max(0, fix), n = 0, sum = 0, last = 0, hold = 0, good = 0, downAt = -1e9, wait = 60000;
   if(on) try { lv = Math.max(0, Math.min(2, parseInt(localStorage.getItem(K)) || 0)); } catch(e){}
   const put = v => { lv = v; try { if(v) localStorage.setItem(K, String(v)); else localStorage.removeItem(K); } catch(e){} };
-  function frame(now, playing){ const dt = now - last; last = now; if(!on) return; if(!playing || document.hidden || dt > 400 || dt <= 0){ n = sum = 0; if(!playing) hold = now + 6000; return; }   // 始まって 6 秒は、まわりの街を作る仕事で遅いので見ない
+  function frame(now, playing){ const dt = now - last; last = now; if(!on) return; if(!playing || document.hidden){ n = sum = 0; if(!playing) hold = now + 6000; return; } if(dt > 400 || dt <= 0) return;   // 始まって 6 秒は、まわりの街を作る仕事で遅いので見ない
     n++; sum += dt; if(sum < 3000 || n < 20) return; const m = sum / n; n = sum = 0; if(now < hold) return;
     if(lv < 2 && m > (lv ? 52 : 45)){ if(now - downAt < 90000) wait = Math.min(600000, wait * 2); put(lv + 1); hold = now + 9000; good = 0; return; }   // 減らした分が効くまで 9 秒待つ
     if(lv && m < (lv > 1 ? 42 : 36)){ if(!good) good = now; if(now - good > 5000 && now - downAt > wait){ downAt = now; put(lv - 1); hold = now + 9000; good = 0; } } else good = 0; }
@@ -18401,9 +18401,10 @@ const InstNear = (() => {
   const eligible = o => { const g = o.geometry, m = o.material, im = o.instanceMatrix; if(!im || im.usage !== THREE.StaticDrawUsage || !im.array || !g || !m || Array.isArray(m) || m.isShaderMaterial || m.transparent || o.onBeforeRender !== OBR || o.customDistanceMaterial || o.layers.mask !== 1 || (o.instanceColor && o.instanceColor.usage !== THREE.StaticDrawUsage)) return false;
     for(const k in g.attributes) if(g.attributes[k].isInstancedBufferAttribute) return false; if(g.drawRange.start || g.drawRange.count !== Infinity) return false;
     return !o.okaHide && !!scene && o.count >= 1; };
-  /* v425: 1 つでは小さすぎる物（家の庭木は 60m の升ごとに 1〜3 本ずつ別の入れ物で、車で走ると約 110 回の命令になっていた）も、同じ形・材質の組が既にあるか、3 つたまったら、その組に入れる */
+  /* v425: 1 つでは小さすぎる物（家の庭木は 60m の升ごとに 1〜3 本ずつ別の入れ物で、車で走ると約 110 回の命令になっていた）も、同じ形・材質の組が既にあるか、3 つたまったら、その組に入れる。
+     名前が veg（庭木・街路樹。動かない）の物だけ: 列車の車輪のように、入れ物ごと動く小さな物を入れると、位置を一度しか写さないので、その場に取り残される */
   const small = new Map();
-  function enough(o){ const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3; if(o.count >= 2 && n * o.count >= 1500) return true; const k = keyOf(o); if(pools.has(k)) return true; let a = small.get(k); if(!a){ if(small.size > 300) for(const [q, b] of small){ for(const x of b) if(topOf(x) !== scene) b.delete(x); if(!b.size) small.delete(q); } small.set(k, a = new Set()); } a.add(o); for(const x of a) if(x !== o && topOf(x) !== scene) a.delete(x); if(a.size < 3) return false; small.delete(k); for(const x of a) if(x !== o && !x.okaHide && eligible(x)) add(x); return true; }
+  function enough(o){ const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3; if(o.count >= 2 && n * o.count >= 1500) return true; if(o.name !== "veg") return false; const k = keyOf(o); if(pools.has(k)) return true; let a = small.get(k); if(!a){ if(small.size > 300) for(const [q, b] of small){ for(const x of b) if(topOf(x) !== scene) b.delete(x); if(!b.size) small.delete(q); } small.set(k, a = new Set()); } a.add(o); for(const x of a) if(x !== o && topOf(x) !== scene) a.delete(x); if(a.size < 3) return false; small.delete(k); for(const x of a) if(x !== o && !x.okaHide && eligible(x)) add(x); return true; }
   const keyOf = (src, opt) => { const g = src.geometry; return [id(g.attributes.position), id(g.index), id(src.material), id(src.customDepthMaterial), src.castShadow ? 1 : 0, src.receiveShadow ? 1 : 0, src.renderOrder, src.instanceColor ? 1 : 0, (opt && opt.r) || 0].join(); };
   function add(src, opt){ if(!ON || srcs.has(src)) return false; const g = src.geometry, key = keyOf(src, opt);
     let p = pools.get(key); if(!p){ p = { key, geo: g, mat: src.material, dep: src.customDepthMaterial, cast: src.castShadow, recv: src.receiveShadow, ro: src.renderOrder, col: !!src.instanceColor, r: (opt && opt.r) || 0, slim: null, cells: new Map(), A: null, B: null, dirty: true, n: 0 }; pools.set(key, p); }
@@ -48229,7 +48230,7 @@ const Walk=(()=>{
   /* ================= v90: 駅の中の人（ホームで待つ・歩く・ベンチに座る・電車に乗り降りする） =================
      いちばん近い駅（自分から 220m 以内）だけ。場所は駅の床から拾った「立てる点」。歩くのは、間に柱・ベンチ・柵が無く、
      同じ高さの床が続く 2 点の間だけ（壁を通り抜けない）。新しく出る人・帰る人は、自分から見えない所で出入りする */
-  const SC={st:null,spots:[],agents:[],list:null,mesh:null,pend:0,cache:new Map()}, SC_N=LITE?LQ.ped:110, scCap=()=>Math.round(SC.cap*Ease.v.crowd);
+  const SC={st:null,spots:[],agents:[],list:null,mesh:null,pend:0,cache:new Map()}, SC_N=LITE?LQ.ped:110, scCap=()=>Math.round(SC.cap*Ease.v.crowd), scUnseen=a=>{ const x=a.x-camera.position.x, z=a.z-camera.position.z; camera.getWorldDirection(_v); return x*_v.x+z*_v.z<0 || x*x+z*z>Ease.v.sta*Ease.v.sta; };   // scHidden は 55m より遠ければ見えていても真なので、後ろか、描かない遠さかも見る
   function scList(){
     if(SC.list) return SC.list;
     const by=new Map(), L=[];
@@ -48353,7 +48354,7 @@ const Walk=(()=>{
         a.moving=!blocked && d>=0.08; a.bt=blocked?(a.bt||0)+dt:Math.max(0,(a.bt||0)-dt*0.5); }
     }
     // 足りなければ、見えない所に人を足す
-    if(SC.agents.length>scCap()+2 && Math.random()<dt*4){ const i=Math.floor(Math.random()*SC.agents.length), a=SC.agents[i]; if(!a.board && !a.alight && scHidden(a.x,a.y,a.z)) SC.agents.splice(i,1); }   // v425: 重い間は、見えない所にいる人から減らす
+    if(Ease.lv && SC.agents.length>scCap()+2 && Math.random()<dt*4){ const i=Math.floor(Math.random()*SC.agents.length), a=SC.agents[i]; if(!a.board && !a.alight && scHidden(a.x,a.y,a.z) && scUnseen(a)) SC.agents.splice(i,1); }   // v425: 重い間は、見えない所にいる人から減らす
     if(SC.agents.length<scCap() && Math.random()<dt*0.5){ const sp=SC.spots[Math.floor(Math.random()*SC.spots.length)]; if(scHidden(sp.x,sp.y,sp.z)) scNew(sp); }
     // 描く
     let n=0;
