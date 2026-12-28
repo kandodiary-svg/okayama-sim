@@ -631,6 +631,12 @@ const Ease = (() => {
   return { frame, get lv(){ return lv; }, get v(){ return L[lv]; }, set(v){ lv = Math.max(0, Math.min(2, v | 0)); hold = performance.now() + 9000; good = 0; } };
 })();
 window.__Ease = Ease;
+/* 遊んでいる間に少しずつ進める仕事（街の部品・壁の飾り・線路の片付け・JR の車内・地図の区画）の、1 コマの合計の上限（Spare）。
+   それぞれに 4〜10ms の上限はあったが、始まった直後や街を走る時は 6 つほどが同じコマに重なり、合計で 30〜50ms になっていた。
+   先に使った分を引いた残りだけを渡す。残りが無くても 1ms は渡すので、どの仕事も止まらない */
+const Spare = (() => { const CAP = 12; let used = 0, max = 0;
+  return { frame(){ if(used > max) max = used; used = 0; }, ms(want){ return window.__playReady && !Pause.held ? Math.max(1, Math.min(want, CAP - used)) : want; }, add(t0){ used += Math.max(0, performance.now() - t0); }, get used(){ return used; }, get max(){ const m = max; max = 0; return m; } }; })();
+window.__Spare = Spare;
 /* v337: 音量（全体・放送と声・BGM。0〜100、既定は 100＝今までと同じ）。効果音の強さ（FeelUI）とは別に掛かる。変えるのは Windows 版の設定画面から */
 const VOL = (() => {
   const K = "okaden.vol", v = { main: 100, voice: 100, bgm: 100 }, fns = []; try { const j = JSON.parse(localStorage.getItem(K) || "null"); for(const k in v) if(j && j[k] >= 0 && j[k] <= 100) v[k] = +j[k]; } catch(e){}
@@ -10012,7 +10018,7 @@ const WallDetail = (() => {
   function tick(){
     if(!chunks.size || !Car.G) return; const now = performance.now();
     /* v405: 始まった後は、区画 1 つ（20〜40 ミリ秒）を 1 コマで作り切らず、5 ミリ秒ずつ進める */
-    if(job && !resetReq){ let r; try { do r = job.it.next(); while(!r.done && performance.now() - now < 5); } catch(x){ console.warn("walldetail", x); r = { done: true, value: null }; }
+    if(job && !resetReq){ let r; const LB = Spare.ms(5); try { do r = job.it.next(); while(!r.done && performance.now() - now < LB); } catch(x){ console.warn("walldetail", x); r = { done: true, value: null }; } Spare.add(now);
       if(!r.done) return; const k = job.k; job = null; built.set(k, r.value); if(r.value) grp.add(r.value); if(typeof TownKit !== "undefined") TownKit.yards(k, yseg); lastT = 0; return; }
     if(now - lastT < 350) return; lastT = now;
     if(!grp){ grp = new THREE.Group(); grp.name = "walldetail"; world.add(grp); }
@@ -11697,7 +11703,7 @@ const RoadMap = (() => {
     shm.visible = true; const P = shm.geometry.attributes.position, A = P.array; for(let j = 0, k = 0; j <= n; j++) for(let i = 0; i <= n; i++, k += 3){ const x = x0 + i * d, z = z0 + j * d, y = GroundSurf.at(x, z); A[k] = x; A[k + 1] = (y === y ? y : -50) - 0.35; A[k + 2] = z; } P.needsUpdate = true; }
   /* v372: 塗りかけの区画（job）は、毎コマ 8 ミリ秒まで（裏の塗り直しは 4 ミリ秒まで。遠くへ飛んだ直後や、近くの道を読み終えた直後で、窓に足りない区画がある間は 12 ミリ秒まで）ずつ進める（step）。窓の書き換え（tick）は 0.5 秒ごとと、区画が 1 つ塗り終わった時。窓が今の場所に合っているかを先に見て、合っている時だけ、裏の塗り直し（re）を始める */
   let la = 0, rush = false, lack = new Set();   // 最後に見た高さ / 急ぐか / 今の窓の範囲にあって、まだ描けていない区画（道を読んでいない・塗っていない）
-  function step(c){ if(!job) return; const t = performance.now(); const lim = rush ? 12 : job.re ? 4 : 8; let q; do { q = job.it.next(); } while(!q.done && performance.now() - t < lim); if(!q.done) return; const g = job; job = null;
+  function step(c){ if(!job) return; const t = performance.now(); const lim = rush ? 12 : Spare.ms(job.re ? 4 : 8); let q; do { q = job.it.next(); } while(!q.done && performance.now() - t < lim); Spare.add(t); if(!q.done) return; const g = job; job = null;
     if(g.add) g.r.todo.splice(0, g.n); else if(!g.re || ras.has(g.k)){ g.r.a = q.value; put(g.k, g.r); }
     if(GroundSurf.H && src.size) win(c, la); }
   function tick(c, agl){ if(OFF || !GroundSurf.H || !src.size) return; const now = performance.now(); if(now - lt < 250) return; lt = now; win(c, la = agl); }
@@ -12284,8 +12290,8 @@ const RailEnv = (() => {
     if(qi >= queue.length){ if(now - lastT < 700 && !force) return; lastT = now; queue = []; qi = 0; const D = trainSet();
       const walk = (o) => { if(D.has(o) || (o.userData && (o.userData.jr || o.userData.veh || o.userData.dyn)) || own(o)) return; if((o.isMesh || o.isInstancedMesh || (o.isLineSegments && o.name === "pwires")) && o.geometry && !done(o)) queue.push(o); for(const c of o.children) walk(c); };
       for(const r of roots()) walk(r); }
-    const budget = ms > 0 ? ms : force ? 1e9 : (window.__playReady ? 4 : 40), t0 = performance.now();
-    while(qi < queue.length && performance.now() - t0 < budget) proc(queue[qi++]);
+    const budget = ms > 0 ? ms : force ? 1e9 : (window.__playReady ? Spare.ms(4) : 40), t0 = performance.now();
+    while(qi < queue.length && performance.now() - t0 < budget) proc(queue[qi++]); Spare.add(t0);
     if(bldgDirty.size && qi >= queue.length && now - wdT > 1500){ wdT = now; const F = bldgDirty; bldgDirty = new Set();
       try { WallDetail.reset(); } catch(e){}
       try { world.traverse(o => { if(o.isMesh && o.name === "roofprops" && o.userData.rebuild && F.has(o.userData.file)){ const t = o.userData.rebuild(); if(t){ o.geometry.dispose(); o.geometry = t.geometry; proc(o); } else o.visible = false; } }); } catch(e){} }
@@ -12547,7 +12553,7 @@ const BuildQ = (() => {
   // chunks を作り、after() も同じ扱いで呼ぶ。足した物の一覧を返す
   async function run1(chunks, bufs, atlas, ortho, after){
     while(earlyBootBarrier)await earlyBootBarrier;
-    const out = [], sliced = !off && (window.__playReady||PAGE==="play"), B = window.__playReady?10:40; let t = performance.now(), t0 = t;
+    const out = [], sliced = !off && (window.__playReady||PAGE==="play"), B = () => window.__playReady ? Spare.ms(10) : 40; let t = performance.now(), t0 = t, lim = B();
     const lap = () => { const d = performance.now() - t0; if(d > maxMs) maxMs = d; };
     col = out;
     try {
@@ -12555,7 +12561,7 @@ const BuildQ = (() => {
       for(const c of chunks){
         // 区画の途中で休むのは、始まった後だけ。読み込み中に途中で止まると、その間に進む線路の準備（建物の切り取り・点検済みの印）から、作りかけの区画が漏れる
         for(const G = chunkGen(c, chunks, bufs, atlas, ortho, cutIx);;){ const e = G.next().done;
-          if(sliced && (e || window.__playReady) && performance.now() - t > B){ lap(); col = null; if(window.__playReady)await frame();else await yieldNow();while(earlyBootBarrier)await earlyBootBarrier;col = out; t = t0 = performance.now(); }
+          if(sliced && (e || window.__playReady) && performance.now() - t > lim){ lap(); Spare.add(t); col = null; if(window.__playReady)await frame();else await yieldNow();while(earlyBootBarrier)await earlyBootBarrier;col = out; t = t0 = performance.now(); lim = B(); }
           if(e) break; }
       }
       buildChunksEnd(chunks, bufs, atlas, ortho);
@@ -25475,8 +25481,8 @@ const JR = (() => {
     /* v405: 走っていて次の区間（約 2km）が近づくたびに、全部の線路の形をその場で作り直していて、画面が 0.5〜0.9 秒止まっていた。
        8 ミリ秒ずつに分けて裏で作り、出来てから区間を 1 つずつ足す（要るのは見える距離の 600m 手前から） */
     let gj = null, jump = false; const genLater = cb => { if(memo){ gen(); cb(memo); return; } if(gj){ gj.push(cb); return; } gj = [cb]; const it = genStaticSteps();
-      const go = () => { const t = performance.now(); let r; try { do r = it.next(); while(!r.done && performance.now() - t < (jump ? 20 : 8)); } catch(x){ console.warn("rail static", x); const L = gj; gj = null; for(const f of L) f(null); return; }
-        if(!r.done){ setTimeout(go, 6); return; } memo = r.value; gen(); const L = gj; gj = null; for(const f of L) f(memo); }; go(); };
+      const go = () => { const t = performance.now(), LB = jump ? 20 : Spare.ms(8); let r; try { do r = it.next(); while(!r.done && performance.now() - t < LB); } catch(x){ console.warn("rail static", x); const L = gj; gj = null; for(const f of L) f(null); return; }
+        Spare.add(t); if(!r.done){ setTimeout(go, 6); return; } memo = r.value; gen(); const L = gj; gj = null; for(const f of L) f(memo); }; go(); };
     const regen = (ck, key, withUV) => () => { const t = new THREE.BufferGeometry(); const arr = gen().G.get(ck)[key];
       t.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3)); t.computeVertexNormals();
       const out = { position: t.attributes.position.array, normal: t.attributes.normal.array }; if(withUV) out.uv = new THREE.Float32BufferAttribute(ballastUV(arr), 2).array; return out; };
@@ -32149,7 +32155,7 @@ const Walk=(()=>{
      読み込みの間は、始める所の近く（JW_BOOT）の列車だけを作り、霧の向こうの列車は始まった後にこの仕組みで作る */
   const JW_BOOT=500; let jwJob=null;
   function jwWant(veh){ if((JW.pool[veh]||[]).length) return true; if(!jwJob) jwJob={veh,it:jwMakeSteps(veh)}; return false; }
-  function jwBuild(ms){ if(!jwJob) return; const t0=performance.now(); try{ let q; do{ q=jwJob.it.next(); }while(!q.done && performance.now()-t0<ms); if(q.done){ const l=q.value; (JW.pool[jwJob.veh]||(JW.pool[jwJob.veh]=[])).push(l); jwJob=null; } }catch(e){ console.warn("jw make",e); jwJob=null; } }
+  function jwBuild(ms){ if(!jwJob) return; const t0=performance.now(); ms=Spare.ms(ms); try{ let q; do{ q=jwJob.it.next(); }while(!q.done && performance.now()-t0<ms); if(q.done){ const l=q.value; (JW.pool[jwJob.veh]||(JW.pool[jwJob.veh]=[])).push(l); jwJob=null; } }catch(e){ console.warn("jw make",e); jwJob=null; } Spare.add(t0); }
   function* jwSpawnSteps(tl,now){
     if((["kibi","tsuyama"].includes(tl.run.ln) && services.some(l=>!l.done&&!l.jwFree&&l.jw?.run.ln===tl.run.ln)) ||
       !jbVacant(tl.P.path,jwArcAt(tl,now),tl.len) || !RailGuard.vacant(RailGuard.record(null,"walk",tl.P.path,jwArcAt(tl,now),tl.len,(JR.MODELS[VEHICLES[tl.run.veh]?.mk]?.w||2.95)/2))){
@@ -34449,7 +34455,7 @@ const ShaderWarm = (() => {
 let bootDrawT = 0;
 function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000)) return false;
   bootDrawT = performance.now(); return true; }
-function loop(now){
+function loop(now){ Spare.frame();
   if(walkBooting||earlyBootBusy||railBusy){last=now;earlyTick(now);WarmDraw.step(now);requestAnimationFrame(loop);return;}
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
