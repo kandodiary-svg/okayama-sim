@@ -102,7 +102,7 @@ window.__LITE_LV = LITE_LV;   // v212: stakit.js など別の包みの中から�
 //            PC    lv1   lv2   lv3   lv4
 const LQ = (i => ({ lv: i,
   pr:    [1.75, 1.75, 1.0,  0.8,  0.6 ][i],   // 画面の解像度（端末の画素の何倍で描くか。上限）
-  aa:    i < 3,                                // 輪郭のギザギザ消し
+  aa:    i < 3 && !/[?&]aa=0/.test(location.search),                                // 輪郭のギザギザ消し
   post:  i < 2, shadow: i < 2, skyenv: i < 2,  // 映像の仕上げ・影・空の映り込み
   view:  [1350, 1350, 950,  700,  500 ][i],   // 形を持つ距離（LITE_VIEW）
   fogN:  [260,  260,  170,  120,  90  ][i], fogF: [1200, 1200, 850, 620, 440][i],
@@ -953,8 +953,8 @@ const Post = (() => {
         s += texture2D(tAO, uv).r * g; w += g; }
       gl_FragColor = vec4(s / w, 1.0, 1.0, 1.0);
     }`);
-  const brightM = mk({ tColor: { value: null }, uTh: { value: 1.0 }, uPx: { value: new THREE.Vector2() } }, `uniform sampler2D tColor; uniform float uTh; uniform vec2 uPx; varying vec2 vUv;
-    void main(){ vec3 c = (texture2D(tColor, vUv + uPx * vec2(-0.5, -0.5)).rgb + texture2D(tColor, vUv + uPx * vec2(0.5, -0.5)).rgb + texture2D(tColor, vUv + uPx * vec2(-0.5, 0.5)).rgb + texture2D(tColor, vUv + uPx * vec2(0.5, 0.5)).rgb) * 0.25;
+  const brightM = mk({ tColor: { value: null }, uTh: { value: 1.0 }, uK: { value: 1 }, uPx: { value: new THREE.Vector2() } }, `uniform sampler2D tColor; uniform float uTh, uK; uniform vec2 uPx; varying vec2 vUv;
+    void main(){ vec3 c = (texture2D(tColor, vUv + uPx * vec2(-0.5, -0.5)).rgb + texture2D(tColor, vUv + uPx * vec2(0.5, -0.5)).rgb + texture2D(tColor, vUv + uPx * vec2(-0.5, 0.5)).rgb + texture2D(tColor, vUv + uPx * vec2(0.5, 0.5)).rgb) * (0.25 * uK);
       float l = max(c.r, max(c.g, c.b)); float k = smoothstep(uTh, uTh + 0.35, l) * (1.0 + max(l - 1.0, 0.0)); gl_FragColor = vec4(min(c * k, vec3(8.0)), 1.0); }`);
   const downM = mk({ t: { value: null }, uPx: { value: new THREE.Vector2() } }, `uniform sampler2D t; uniform vec2 uPx; varying vec2 vUv;
     void main(){ vec3 s = texture2D(t, vUv).rgb * 4.0 + texture2D(t, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(t, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(t, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(t, vUv + uPx * vec2(1.0, 1.0)).rgb; gl_FragColor = vec4(s / 8.0, 1.0); }`);
@@ -964,14 +964,14 @@ const Post = (() => {
       s += (texture2D(t, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(t, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(t, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(t, vUv + uPx * vec2(1.0, 1.0)).rgb) * 2.0;
       gl_FragColor = vec4(s / 12.0 * 1.15 + texture2D(tAdd, vUv).rgb * uW, 1.0); }`);
   const HZ = { c: new THREE.Color(0xc9dcee), s: new THREE.Color(0xf4f0e4), d: 0, m: 0, dir: new THREE.Vector3(0, 1, 0) };
-  const compM = mk({ tColor: { value: null }, tAO: { value: null }, tBloom: { value: null }, uPx: { value: new THREE.Vector2() }, tDepth: { value: null }, uNear: { value: 0.3 }, uFar: { value: 3500 }, uTan: { value: new THREE.Vector2(1, 1) }, uHzC: { value: HZ.c }, uHzS: { value: HZ.s }, uHzD: { value: 0 }, uHzM: { value: 0 }, uGl: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uAO: { value: 0.85 }, uBloom: { value: 0.2 }, uSharp: { value: 0.22 }, uVig: { value: 0.16 }, uSat: { value: 1.18 }, uDbg: { value: 0 } },
-    DEPTH + `uniform sampler2D tColor, tAO, tBloom; uniform vec2 uPx; uniform float uAO, uBloom, uSharp, uVig, uSat, uDbg; varying vec2 vUv; uniform vec3 uHzC, uHzS, uSunV; uniform float uHzD, uHzM, uGl;
+  const compM = mk({ tColor: { value: null }, tAO: { value: null }, tBloom: { value: null }, uK: { value: 1 }, uPx: { value: new THREE.Vector2() }, tDepth: { value: null }, uNear: { value: 0.3 }, uFar: { value: 3500 }, uTan: { value: new THREE.Vector2(1, 1) }, uHzC: { value: HZ.c }, uHzS: { value: HZ.s }, uHzD: { value: 0 }, uHzM: { value: 0 }, uGl: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) }, uAO: { value: 0.85 }, uBloom: { value: 0.2 }, uSharp: { value: 0.22 }, uVig: { value: 0.16 }, uSat: { value: 1.18 }, uDbg: { value: 0 } },
+    DEPTH + `uniform sampler2D tColor, tAO, tBloom; uniform vec2 uPx; uniform float uK, uAO, uBloom, uSharp, uVig, uSat, uDbg; varying vec2 vUv; uniform vec3 uHzC, uHzS, uSunV; uniform float uHzD, uHzM, uGl;
     const float TK = 0.66, TA = 0.975;   // v90: 白飛びしない肩（0.66 までは元のまま、明るい所はゆるやかに 0.975 に近づく。色相を保つ）
     float shT(float x){ if(x <= TK) return x; float r = TA - TK, t = (x - TK) / r; return TK + r * t * inversesqrt(1.0 + t * t); }
     vec3 tone(vec3 c){ vec3 pc = vec3(shT(c.r), shT(c.g), shT(c.b)); float m = max(c.r, max(c.g, c.b)); vec3 hc = c * (shT(m) / max(m, 1e-4)); return mix(pc, hc, 0.5); }
     void main(){
-      vec3 c = texture2D(tColor, vUv).rgb;
-      vec3 nb = (texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
+      vec3 c = texture2D(tColor, vUv).rgb * uK;
+      vec3 nb = (texture2D(tColor, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tColor, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tColor, vUv - vec2(0.0, uPx.y)).rgb) * (0.25 * uK);
       vec3 dif = c - nb; c += clamp(dif, -0.08, 0.08) * uSharp * 4.0 * (1.0 - smoothstep(0.08, 0.3, length(dif)));
       c *= mix(1.0, texture2D(tAO, vUv).r, uAO);
       if(uHzM > 0.0){   /* v154: 霞（空気遠近）。遠いほど空気の色に寄り、太陽の方向は明るく暖かい。空（一番奥）は元のまま */
@@ -992,11 +992,16 @@ const Post = (() => {
     }`);
   function rtOpt(type){ return { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type, depthBuffer: false, stencilBuffer: false }; }
   let fType = THREE.HalfFloatType;
+  /* v418: 街を描く入れ物は 1 画素 4 バイトの RGB10_A2。明るさ 0〜2 を 0.5 倍して 10 ビットで持つ（1 段 = 画面の 1 段の半分）。前の RGBA16F は 8 バイトで、4 倍の細かさ（なめらかな輪郭）で描くと、
+     それだけで絵 1 枚が 51ms → 33ms の差になった（本人のパソコンの駅前）。?hdr=16 で前の持ち方 */
+  const HK = THREE.okaPatch >= 3 && !/[?&]hdr=16/.test(location.search) ? 0.5 : 0;
   function alloc(){
     const v = new THREE.Vector2(); renderer.getDrawingBufferSize(v); const w = Math.max(2, Math.round(v.x * GFX.k)), h = Math.max(2, Math.round(v.y * GFX.k));
     if(rt && w === W && h === H) return; W = w; H = h; free();
     if(!renderer.extensions.has("EXT_color_buffer_float") && !renderer.extensions.has("EXT_color_buffer_half_float")) fType = THREE.UnsignedByteType;
-    rt = new THREE.WebGLMultisampleRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: fType, depthBuffer: true, stencilBuffer: false });
+    rt = new THREE.WebGLMultisampleRenderTarget(w, h, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: HK ? 33640 : fType, depthBuffer: true, stencilBuffer: false });
+    if(HK){ rt.texture.internalFormat = "RGB10_A2"; rt.okaHdr = HK; }
+    compM.uniforms.uK.value = brightM.uniforms.uK.value = HK ? 1 / HK : 1;
     rt.samples = 4; rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.NearestFilter;
     const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
     aoA = new THREE.WebGLRenderTarget(hw, hh, rtOpt(THREE.UnsignedByteType)); aoB = new THREE.WebGLRenderTarget(hw, hh, rtOpt(THREE.UnsignedByteType));
