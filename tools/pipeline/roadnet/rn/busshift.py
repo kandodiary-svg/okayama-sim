@@ -3,7 +3,7 @@
 import sys,json,zlib,os,numpy as np
 _a=sys.argv; sys.path[:0]=["/home/claude/tl"]; import tl
 A=tl.load(_a[1]); B=tl.load(_a[2]); R=_a[3]+"/data/"; fix="fix" in _a
-# v416: 車線の端を詰めたり伸ばしたりした時に、道なりにずれないよう、「前の線のどこを走っていたか」を順に当てはめ、
+# v414: 車線の端を詰めたり伸ばしたりした時に、道なりにずれないよう、「前の線のどこを走っていたか」を順に当てはめ、
 # 新しい線（同じ車線か、その前後のつなぎ）の一番近い所へ寄せる。停留所へ寄る所（線から 0.3〜2m）は、離れるほど動かさない
 def rs(p,st=.4):
     s=np.r_[0,np.cumsum(np.hypot(*np.diff(p[:,[0,2]],axis=0).T))]; n=max(3,int(s[-1]/st)+2); t=np.linspace(0,s[-1],n); q=np.stack([np.interp(t,s,p[:,c]) for c in range(3)],1)
@@ -22,6 +22,17 @@ def new(k):
     if k not in NB: NB[k]=rs(EB[k]["p"],.1)[0]
     return NB[k]
 st=[0,0.,0.,0]; BIG=[]
+# v422: 車線から離れて戻る所の載せ直し先（busdetour.py の表）: 前の道の点 x,y,z,向き → 新しい点
+DT=np.zeros((0,9)); DG=defaultdict(list)
+if "--detour" in _a:
+    DT=np.load(_a[_a.index("--detour")+1])["T"]
+    for i,q in enumerate(DT): DG[(int(q[0]//2),int(q[2]//2))].append(i)
+def det(x,y,z,g):
+    c=[i for a in(-1,0,1) for b in(-1,0,1) for i in DG.get((int(x//2)+a,int(z//2)+b),())]
+    if not c: return None
+    q=DT[c]; d=np.hypot(q[:,0]-x,q[:,2]-z); m=(d<.8)&(np.abs(q[:,1]-y)<1)&(q[:,3]*g[0]+q[:,4]*g[1]>.9)
+    if not m.any(): return None
+    q=q[m]; w=1/(d[m]+.02)**2; return ((q[:,5:8]-q[:,:3])*w[:,None]).sum(0)/w.sum()
 def move(X,E0=None,E1=None):
     global ENDS
     X=np.array(X,float); ENDS=(np.zeros(3),np.zeros(3))
@@ -44,6 +55,10 @@ def move(X,E0=None,E1=None):
         N=np.vstack([new(q) for q in T]); p0=P[c[b],:3]; n=N[np.hypot(N[:,0]-p0[0],N[:,2]-p0[2]).argmin()]; v=n-p0
         if np.hypot(v[0],v[2])>4: continue
         w=np.clip((2-d[b])/1.7,0,1); S[f]=v*w; W[f]=1
+    if len(DT):
+        for f,(x,y,z) in enumerate(F):
+            v=det(x,y,z,tg[f])
+            if v is not None: S[f]=v
     ENDS=(S[0].copy(),S[-1].copy()); s_=np.r_[0,np.cumsum(np.hypot(*np.diff(F[:,[0,2]],axis=0).T))]
     for Q,x,j in((E0,s_,0),(E1,s_[-1]-s_,-1)):                   # v416: となりの部品と端を合わせる。ずれの 3 倍（4m 以上）の長さでなじませる
         if Q is not None and np.abs(Q-S[j]).max()>.02: df=Q-S[j]; r=max(4,3*float(np.hypot(df[0],df[2]))); S=S+df*np.clip(1-x/r,0,1)[:,None]

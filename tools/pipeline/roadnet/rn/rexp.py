@@ -12,7 +12,7 @@ na=lambda k:L[k].get("na") if k<n else C[k-n].get("na") or L[C[k-n]["a"]].get("n
 X=[[int(a),int(b)] for a,b in X if not na(a) and not na(b)]; O={tuple(sorted(x)) for x in J["x"]}; Q={tuple(sorted(x)) for x in X}; print("前",len(O),"今",len(Q),"同じ",len(O&Q)); a=[j for j in xna if not na(n+j)]; b=[i for i in xl if not na(i)]; print("高さが足りない線（新しく）",len(a),[(j,C[j]["a"],C[j]["b"]) for j in a][:20],"車線",len(b),b[:20])
 rr=lambda c:L[c["a"]]["c"]=="r" or L[c["b"]]["c"]=="r"; B=set(sweep(T["lanes"],[c if not rr(c) else dict(c,k="u") for c in T["conns"]])); o={j for j,c in enumerate(C) if c.get("bs")}; print("大型が曲がれない線 前",len(o),"今",len(B),"同じ",len(o&B))
 if len(_a)>2:
-    J["x"]=X
+    J["x"]+=[q for q in X if tuple(sorted(q)) not in O]   # 前からある組は残し、新しく交わる組を足す
     for j,c in enumerate(C):
         c.pop("bs",None)
         if j in B: c["bs"]=1
