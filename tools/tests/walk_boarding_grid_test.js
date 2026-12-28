@@ -7,7 +7,7 @@ const ctx=vm.createContext({THREE,console,R,B,sc,sig,gb,db,location:{search:""}}
 {const f=fs.readFileSync('tools/app/fast.js','utf8'),i=f.indexOf('class NumTab {'),j=f.indexOf('\n}',i)+2;assert(i>=0&&j>i);vm.runInContext(f.slice(i,j),ctx);}   // 升の表（Map の代わり）
 vm.runInContext(fs.readFileSync('tools/app/bustt.js','utf8'),ctx);   // BusPlaza（駅前広場ののりば）
 vm.runInContext(`
-const PathPool={take:n=>new Float64Array(n)},S={scene:sc}, C={h:3},BridgeKit={B:[],hit:()=>false},Traffic={ready:false},FgStreet={ok:false},world={add(){}},buildSignalLamps=()=>{},lampOff=new THREE.Color(0);
+const PathPool={take:n=>new Float64Array(n)},S={scene:sc}, C={h:3},BridgeKit={B:[],hit:()=>false},Traffic={ready:false},FgStreet={ok:false},GroundDrape={F:new Map(),fitAt:()=>NaN},world={add(){}},buildSignalLamps=()=>{},lampOff=new THREE.Color(0);
 let G;const bound=(x,a,b)=>Math.max(a,Math.min(b,x)); 
 `+cut('function gradDecode(buf, nx, nz){','/* v30: 電線の線分')+cut('function mkPath(track){','function roadTurnPath(')+cut('function smoothBusPath(D){','/* 車体の配置（連接車・単車とも）')+cut('  function setGrid(meta, buf) {','  // ---- 車体 ----')+cut('  function pedestrianSurface(x,z){','  const car = new THREE.Group();')+
 `
