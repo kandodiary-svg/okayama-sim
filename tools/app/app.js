@@ -4473,42 +4473,6 @@ onmessage=async(e)=>{const q=e.data;try{if(!await can)throw new Error("flip");co
   return { init, tick, reload, get built(){ return built; }, get cells(){ return cells; }, get job(){ return job; }, sheet: SHEET.st };
 })();
 window.__ShopFronts = ShopFronts; window.__MarkAdd = MarkAdd;
-/* 中納言の正面。撮影資料から確認した瓦庇・木枠・腰板を、実測モデルの壁面に合わせる。 */
-function buildChunagonStorefront(){
-  const front=new THREE.Group();
-  front.name="廣榮堂・中納言の木造店構え";
-  front.position.set(1665.07,4.74,876.91);
-  front.rotation.y=Math.atan2(-0.166,0.986);
-  const materials={
-    frame:new THREE.MeshLambertMaterial({color:0x443126}),
-    wood:new THREE.MeshLambertMaterial({color:0x714a36}),
-    glass:new THREE.MeshPhongMaterial({color:0x37403d,shininess:65,specular:0x7d8784}),
-    tile:new THREE.MeshLambertMaterial({color:0x454440})
-  };
-  function panel(w,h,d,x,y,z,name){
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),materials[name]);
-    mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true; front.add(mesh);
-    return mesh;
-  }
-  panel(7.5,0.40,0.12,0,0.24,0.08,"wood");
-  panel(7.55,0.16,0.14,0,2.13,0.10,"frame");
-  for(let i=0;i<5;i++){
-    const x=(i-2)*1.46;
-    panel(1.39,1.65,0.065,x,1.25,0.09,"glass");
-    panel(1.40,0.078,0.10,x,1.19,0.14,"wood");
-    panel(0.08,1.69,0.10,x,1.25,0.14,"frame");
-  }
-  for(let i=0;i<=5;i++) panel(0.12,2.34,0.19,(i-2.5)*1.46,1.23,0.12,"wood");
-  const overhang=panel(8.03,0.14,1.0,0,2.93,0.37,"tile");
-  overhang.rotation.x=0.19;
-  const ribs=new THREE.InstancedMesh(new THREE.BoxGeometry(0.087,0.054,1.0),materials.tile,32);
-  const tilePose=new THREE.Object3D(); tilePose.rotation.x=0.19;
-  for(let i=0;i<32;i++){
-    tilePose.position.set((i-15.5)*0.246,3.015,0.37); tilePose.updateMatrix(); ribs.setMatrixAt(i,tilePose.matrix);
-  }
-  ribs.castShadow=true; ribs.receiveShadow=true; front.add(ribs);
-  scene.add(front); Batch.add(front,{still:true,wait:200});
-}
 const OrthoPages = (() => {
   let ovTex = null, OV = null, active = false;
   const tex = [], loading = new Map(), regs = new Map(), pmats = new Map(), omats = new Map();
@@ -6115,7 +6079,6 @@ async function loadAll(){
   ShopSigns.build().catch(e => console.warn("signs", e));   // v50: 店名・看板
   ShopFronts.init().catch(e => console.warn("shopfronts", e));
   MarkAdd.init();   // v139b: スクランブル交差点の縞   // v139: 中心部の店・施設の看板（OpenStreetMap）
-  buildChunagonStorefront();
   try { StreetProps.build(); } catch(e){ console.warn("props", e); }   // v51: 電停の上屋・花壇・屋上の鉄骨・大型ビジョン
   await _memlog("peds");
   if(SKIP.jr) JP.jr = Promise.resolve(null);   // 地面の調整（clampGround）にだけ使い、列車は作らない
