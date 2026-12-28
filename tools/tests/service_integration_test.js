@@ -20,6 +20,8 @@ const W={car:null},JW={log:[]},OBS={};
 const probe={set(x,y,z){this.x=x;this.y=y;this.z=z;return this;}};
 const isRail=()=>true,tramClearance=()=>Infinity,jwGap=()=>Infinity,jbGap=()=>Infinity,walkBlockAdmission=()=>true,doorSound=()=>{},phaseState=()=>0;
 const finish=()=>{throw Error("unexpected finish")},flipLoop=()=>true,jwEnd=()=>{},setOpenSides=()=>{},learnSeg=()=>{};
+// 車とぶつからないかの点検はバスだけ（app.js の solidBusMove）。ここは列車だけなので、本物と同じく「進んでよい」を返す
+const solidBusMove=l=>{if(l.kind==="bus")throw Error("bus in rail test");return true;};
 `+gc+`
 const guardJR=T=>RailGuard.record(T,"jr",T.L,T.s,T.len,MODELS[T.mk].w/2,T.dir,pt);
 const railLine=(l,front=l.travel)=>RailGuard.record(l,"walk",l.path,front,l.model.userData.len,MODELS[l.model.userData.mk].w/2);
