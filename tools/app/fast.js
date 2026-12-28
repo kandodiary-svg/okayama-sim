@@ -52,7 +52,7 @@ function vertIds(n, x, y, z){
 }
 /* 音の設定の呼び直しを省く。毎コマ、同じ目標・同じ速さで setTargetAtTime を呼び直していた（岡山駅前で 1 コマの約 3%）。
    近づいていく曲線は、同じ目標へ同じ速さなら、途中で呼び直しても値は変わらない。間に別の予定・値の書き込みがあった時は、必ず呼ぶ */
-(() => { const A = window.AudioParam && AudioParam.prototype, S = A && A.setTargetAtTime, D = A && Object.getOwnPropertyDescriptor(A, "value"); if(!S || !D || !D.set) return;
+(() => { const A = typeof window !== "undefined" && window.AudioParam && AudioParam.prototype, S = A && A.setTargetAtTime, D = A && Object.getOwnPropertyDescriptor(A, "value"); if(!S || !D || !D.set) return;
   A.setTargetAtTime = function(v, t, c){ if(this.okaV === v && this.okaC === c && t >= this.okaS) return this; const r = S.call(this, v, t, c); this.okaV = v; this.okaC = c; this.okaS = t; return r; };
   for(const k of ["setValueAtTime", "linearRampToValueAtTime", "exponentialRampToValueAtTime", "setValueCurveAtTime", "cancelScheduledValues", "cancelAndHoldAtTime"]){ const f = A[k]; if(f) A[k] = function(...a){ this.okaV = undefined; return f.apply(this, a); }; }
   Object.defineProperty(A, "value", { get: D.get, set(v){ this.okaV = undefined; D.set.call(this, v); }, configurable: true, enumerable: D.enumerable }); })();

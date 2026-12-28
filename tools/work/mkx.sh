@@ -7,7 +7,7 @@ R=$(cd "$(dirname "$0")/../.." && pwd); A=$R/tools/app; O=${1:-$R}
 node --check $A/app.js
 node --check $A/fast.js   # v356: 計算の速い置き換え（いちばん先に読む）
 node --check $A/stakit.js
-node --check $A/meshpack.js   # v418: 同じ材質の動かない物をまとめて描く
+node --check $A/meshpack.js   # v420: 同じ材質の動かない物をまとめて描く
 node --check $A/farshape.js   # v411: 遠い物の簡単な形
 node --check $A/gatekit.js
 node --check $A/ekikit.js
