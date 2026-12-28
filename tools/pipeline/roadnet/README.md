@@ -140,7 +140,7 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - `rn/busshift.py`: 時刻表バスの道、停止線と停留所の道のり、回送の道も合わせて動かす → `bus_gtfs/sigfill.mjs` → `data/bus_exit.json` の traffic を `bus_tt.json` と同じにする。`bus/buschk.py` で調べる
 13. 川沿いの護岸、橋の縁、街灯、残った曲がり（v422。SHOWN.npz を使う）
    - `rn/platefix.py ND SHOWN.npz OUT fix`: 舗装の板（kq）の、8cm を超えてめくれた縁に坂の板を足し、歩道や何も無い所へ出た板を外す
-   - 護岸: `rn/quayline.py`（川と道の境の線を探す）→ `rn/quay.py`（quay.c。斜面の線を `data/quay.json` の l へ）→ `rn/walkgap.py`（川側の歩道が途切れた所をつなぐ板を p へ）→ `rn/quayclip.py ND ND fix`（道のぎざぎざの縁を線へ寄せる。2 回かけない）→ `rn/quaypoke.py`（斜面を突き抜ける地面の点を下げる表 `data/quay_ground.json`）→ `rn/quaytrees.py data fix`。描くのは app.js の QuayKit、地面を下げるのは `tools/work/gen_ground_clamp.cjs`（**表・橋・道を変えたら必ず作り直す**）
+   - 護岸: `rn/quayline.py`（川と道の境の線を探す）→ `rn/quay.py`（quay.c。斜面の線を `data/quay.json` の l へ）→ `rn/walkgap.py`（街全体の、途切れた歩道をつなぐ板を p へ）→ **`rn/quaysplit.py 寄せる前のND 公開中.npz quay.json 出力.json quay_ground.json 2840,-4048,-4692`（並んだ道・河川敷の道を川と間違えた線を外す。飛ばすと、となりの道を切り取り、車線の上に斜面が出る）** → `rn/quayclip.py ND ND fix`（道のぎざぎざの縁を線へ寄せる。2 回かけない。やり直す時は `rn/quayrestore.py 寄せる前のND ND` で点を戻してから）→ `rn/quaypoke.py`（斜面を突き抜ける地面の点を下げる表 `data/quay_ground.json`）→ `rn/quaytrees.py data fix`。描くのは app.js の QuayKit、地面を下げるのは `tools/work/gen_ground_clamp.cjs`（**表・橋・道を変えたら必ず作り直す**）
    - `rn/roadobj.py ND frn.bin data fix`（frn.bin は試験台で frn.js を動かして作る）: 車線の上に立つ小物と木を外す。街灯は app.js の buildLamps が、車線の中心から 2.05m 以上、橋では縁石の上に置く
    - 曲がり: `rn/arcfit.py` → `rn/trim.py` → `rn/hybfit.py`（hyb.c。舗装の中で車が本当に曲がれる道を探す）→ `rn/oppfit.py`（行きと帰りの線を離す）→ `rn/unwave.py`（波をならす）→ `rn/wavefix.py`・`rn/newrival.py` で確かめる
    - `rn/center.py ND SHOWN.npz GROUND island` を「0」が出るまでくり返してから `fix`（近づきすぎる点は、並べ替える前の番号で覚える）
