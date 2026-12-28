@@ -604,27 +604,28 @@ const GFX = (() => {
   /* 仕上げあり（標準以上）: 手で決めた割合は街の画像だけに掛け、文字・計器は画面の細かさのまま。仕上げなし（低）: 画面ごと下げる */
   const pr = () => { const d = window.devicePixelRatio || 1; if(man && !Post.on) return Math.max(0.5, d * man); if(man) return Math.min(d, LQ.pr); return Math.min(d, LITE_LV ? Math.min(LQ.pr, T[id].pr) : T[id].pr); };
   const kk = () => man ? Math.max(0.3, Math.min(1, man * (window.devicePixelRatio || 1) / pr())) : k;
-  return { T, ORD, set, sync, pr, frame, on(f){ fns.push(f); }, next(){ set(ORD[(ORD.indexOf(id) + 3) % 4]); }, get id(){ return id; }, get p(){ return T[id]; }, get k(){ return kk(); }, get scale(){ return man; }, setScale };
+  return { T, ORD, set, sync, pr, frame, on(f){ fns.push(f); }, next(){ set(ORD[(ORD.indexOf(id) + 3) % 4]); }, get id(){ return id; }, get p(){ return T[id]; }, get k(){ return kk(); }, get scale(){ return man; }, setScale,
+    get testing(){ return !!prev; }, wait(now, ms){ buf.length = 0; hold = Math.max(hold, now + ms); } };   // v427: Ease が数を減らして速くなった分を、「細かさを下げたら効いた」と取り違えないように、片方が試している間はもう片方を待たせる
 })();
 window.__GFX = GFX;
 /* v427: 動きが遅い間だけ、遠くの人・車・小物を減らす（Ease）。画質の「自動の細かさ」は絵の大きさだけで、今は物の数に比例する計算の方が遅い。
-   ・段は 0（今まで通り）→ 1 → 2。約 3 秒の平均が 1 コマ 45ms（1 秒 22 コマ）より遅ければ 1 段減らし、36ms より速い間が 8 秒続けば 1 段戻す。
-     戻してすぐまた遅くなった時は、次に戻すまでの間を 1 分・2 分…10 分と延ばす（増えたり減ったりを繰り返さない）
+   ・段は 0（今まで通り）→ 1 → 2。約 3 秒の平均が 1 コマ 45ms（1 秒 22 コマ）より遅ければ 1 段減らし、36ms（2 段目からは 42ms）より速い間が約 8 秒続けば 1 段戻す。
+     戻してすぐまた遅くなった時は、次に戻すまでの間を 1 分・2 分…10 分と延ばす（増えたり減ったりを繰り返さない）。始まりと、読み込みで長く止まった後の 6 秒は見ない
    ・人と車は、見えていない所にいる分から減らす（Traffic と Peds の、時間帯で数が変わる時と同じやり方）。目の前では消さない
-   ・遠くの店先・壁の飾り・掲示は、段ごとの遠さより先を描かない（FarCull）。近くの物、道、建物、信号、線路、電車・バスは変えない
+   ・遠くの店先・壁の飾り・細い電線は、段ごとの遠さより先を描かない（FarCull）。近くの物、道、建物、信号、線路、電車・バスは変えない
    段は端末に覚え（okaden.ease）、次はその段から始める。?ease=0〜2 で固定。スマホ（LITE）は前から数を減らしてあるので使わない */
 const Ease = (() => {
   const L = [{ car: 1, ped: 1, crowd: 1, ppl: 260, ride: 140, sta: 110, px: 1, far: 0 },
              { car: 0.75, ped: 0.65, crowd: 0.7, ppl: 150, ride: 90, sta: 90, px: 1.6, far: 1 },
              { car: 0.55, ped: 0.45, crowd: 0.5, ppl: 100, ride: 60, sta: 70, px: 2.4, far: 0.65 }];
   const q = /[?&]ease=([012])\b/.exec(location.search), fix = q ? +q[1] : -1, on = PAGE === "play" && LITE_LV === 0 && fix < 0, K = "okaden.ease";
-  let lv = Math.max(0, fix), n = 0, sum = 0, last = 0, hold = 0, good = 0, downAt = -1e9, wait = 60000;
+  let lv = Math.max(0, fix), n = 0, sum = 0, last = 0, hold = 0, good = 0, downAt = -1e9, wait = 8000;
   if(on) try { lv = Math.max(0, Math.min(2, parseInt(localStorage.getItem(K)) || 0)); } catch(e){}
-  const put = v => { lv = v; try { if(v) localStorage.setItem(K, String(v)); else localStorage.removeItem(K); } catch(e){} };
-  function frame(now, playing){ const dt = Math.min(400, now - last); last = now; if(!on) return; if(!playing || document.hidden){ n = sum = 0; if(!playing) hold = now + 6000; return; } if(dt <= 0) return;   // 一瞬の止まりは 400ms までとして数える（一時停止から戻った時の長い間も）   // 始まって 6 秒は、まわりの街を作る仕事で遅いので見ない
-    n++; sum += dt; if(sum < 3000 || n < 20) return; const m = sum / n; n = sum = 0; if(now < hold) return;
-    if(lv < 2 && m > (lv ? 52 : 45)){ if(now - downAt < 90000) wait = Math.min(600000, wait * 2); put(lv + 1); hold = now + 9000; good = 0; return; }   // 減らした分が効くまで 9 秒待つ
-    if(lv && m < (lv > 1 ? 42 : 36)){ if(!good) good = now; if(now - good > 5000 && now - downAt > wait){ downAt = now; put(lv - 1); hold = now + 9000; good = 0; } } else good = 0; }
+  const put = (v, now) => { lv = v; hold = now + 9000; good = 0; GFX.wait(now, 25000); try { if(v) localStorage.setItem(K, String(v)); else localStorage.removeItem(K); } catch(e){} };
+  function frame(now, playing){ const gap = now - last, dt = Math.min(400, gap); last = now; if(!on) return; if(!playing || document.hidden || gap > 1500){ n = sum = 0; if(!playing || gap > 1500) hold = Math.max(hold, now + 6000); return; } if(dt <= 0) return;   // 一瞬の止まりは 400ms までとして数える（一時停止から戻った時の長い間も）   // 始まって 6 秒は、まわりの街を作る仕事で遅いので見ない
+    n++; sum += dt; if(sum < 3000 || n < 20) return; const m = sum / n; n = sum = 0; if(now < hold || GFX.testing) return;
+    if(lv < 2 && m > (lv ? 52 : 45)){ wait = now - downAt < 90000 ? Math.min(600000, Math.max(60000, wait * 2)) : 8000; put(lv + 1, now); return; }   // 減らした分が効くまで 9 秒待つ
+    if(lv && m < (lv > 1 ? 42 : 36)){ if(!good) good = now; if(now - good > 5000 && now - downAt > wait){ downAt = now; put(lv - 1, now); } } else good = 0; }
   return { frame, get lv(){ return lv; }, get v(){ return L[lv]; }, set(v){ lv = Math.max(0, Math.min(2, v | 0)); hold = performance.now() + 9000; good = 0; } };
 })();
 window.__Ease = Ease;
@@ -713,7 +714,7 @@ let shTurn = 0, shSun = 0, shAt = 0, shMs = 16, shSlow = false;
 const FarCull = (() => {
   const ON = !!THREE.okaPatch && !/[?&]farcull=0/.test(location.search), PX = 2.5, P = new THREE.Vector3(), D = new THREE.Vector3(), V2 = new THREE.Vector2(); let k2 = 0, far = 1e9, ef = 0;
   /* v427: 重い間だけ、これより先は描かない遠さ（m。Ease の段で 1 倍・0.65 倍）。名前は物か、その 3 つ上までの入れ物の名前 */
-  const THIN = [[/^shopfronts_/, 200], [/^walldetail$/, 150], [/^resmark/, 140], [/^pwires$/, 200]];
+  const THIN = [[/^shopfronts_/, 200], [/^walldetail$/, 150], [/^pwires$/, 200]];
   function thin(o){ let d = 0; for(let p = o, i = 0; p && i < 4 && !d; p = p.parent, i++) if(p.name) for(const [r, m] of THIN) if(r.test(p.name)){ d = m; break; } return o.okaTh = d; }
   const lit = (m) => Array.isArray(m) ? m.some(lit) : !m || m.isMeshBasicMaterial || m.isShaderMaterial || !!(m.emissive && m.emissiveIntensity > 0 && (m.emissive.r + m.emissive.g + m.emissive.b > 0 || m.emissiveMap));
   const st = { on: false, px: 0, fog: 0, thin: 0, test(o, s){ const c = s.center, x = c.x - P.x, y = c.y - P.y, z = c.z - P.z, r = s.radius;
@@ -31330,7 +31331,7 @@ const Walk=(()=>{
     for(const r of riders){
       const c=r.car; if(c.line.busDetached || !c.obj.visible || !c.line.model.visible || n>=150){ r.slot=-1; continue; }
       _v.set(r.s.x,r.s.floor??(r.s.h-0.79),r.s.z); c.obj.localToWorld(_v);
-      if(_v.distanceToSquared(camera.position)>Ease.v.ride*Ease.v.ride){ r.slot=-1; continue; }
+      const RV=r.s.driver?140:Ease.v.ride; if(_v.distanceToSquared(camera.position)>RV*RV){ r.slot=-1; continue; }
       _q.setFromAxisAngle(_up,r.s.yaw); c.obj.getWorldQuaternion(_q2); _q.premultiply(_q2);
       _m.compose(_v,_q,_s); crowd.set(n,_m,0,r.s.walk??(r.s.driver&&c.line.kind==="bus"?-1.5:-1));   // v175: バスの運転士はハンドルを持つ
       if(r.slot!==n){ crowd.look(n,r.look); r.slot=n; }
