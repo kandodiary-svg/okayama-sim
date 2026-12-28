@@ -14237,7 +14237,7 @@ const TownKit = (() => {
     for(const g of Traffic.segs){ if(!g.lane || !g.P || g.P.n < 3) continue; if(++c % 400 === 0) yield; const A = g.P.P, n = g.P.n, m = Math.max(1, Math.floor(40 / Math.max(0.5, g.P.len / n))); for(let i = 0; i < n; i += m) addR(segR, A[i * 3], A[i * 3 + 2], g); addR(segR, A[(n - 1) * 3], A[(n - 1) * 3 + 2], g);
       let e = nd.get(g.node); if(!e) nd.set(g.node, e = { x: 0, y: 0, z: 0, n: 0, sig: 0, a: [], c: "" }); const q = (n - 1) * 3, b = Math.max(0, n - 12) * 3; e.x += A[q]; e.y += A[q + 1]; e.z += A[q + 2]; e.n++; if(g.sig) e.sig = 1; e.c += g.c; e.a.push(Math.atan2(A[b + 2] - A[q + 2], A[b] - A[q])); }
     for(const e of nd.values()){ e.x /= e.n; e.y /= e.n; e.z /= e.n; addR(junR, e.x, e.z, e); }
-    shopR = new Map(); fetch("data/shopfronts.json").then(r => r.json()).then(J => { shopsJ = J.items; for(const s of J.items) if(s.k === "f" && s.nx !== undefined && !Chika.dup(s) && !LmKit.at(s.x, s.z, 1.6, 1)) addR(shopR, s.x, s.z, s); shopsReady = true; }).catch(() => { shopsReady = true; });
+    shopR = new Map(); fetch("data/shopfronts.json").then(r => r.json()).then(async J => { shopsJ = J.items; let t = performance.now(); for(const s of J.items){ if(performance.now() - t > 5){ await new Promise(r => setTimeout(r, 8)); t = performance.now(); } if(s.k === "f" && s.nx !== undefined && !Chika.dup(s) && !LmKit.at(s.x, s.z, 1.6, 1)) addR(shopR, s.x, s.z, s); } shopsReady = true; }).catch(() => { shopsReady = true; });
     return true; }
   let shopsReady = false;
   const shopNear = (x, z, r) => { let n = 0; for(let i = -1; i <= 1; i++) for(let j = -1; j <= 1; j++){ const L = shopR.get((Math.floor(x / RC) + i) + "_" + (Math.floor(z / RC) + j)); if(L) for(const s of L) if(Math.abs(s.x - x) < r && Math.abs(s.z - z) < r) n++; } return n; };
@@ -17606,13 +17606,17 @@ const Ease = (() => {
 })();
 window.__Ease = Ease;
 /* 遊んでいる間に少しずつ進める仕事（街の部品・壁の飾り・線路の片付け・JR の車内・地図の区画）の、1 コマの合計の上限（Spare）。
-   それぞれに 4〜10ms の上限はあったが、始まった直後や街を走る時は 6 つほどが同じコマに重なり、合計で 30〜50ms になっていた。
-   先に使った分を引いた残りだけを渡す。残りが無くても 1ms は渡すので、どの仕事も止まらない。
-   途中で区切れない大きな仕事（壁の取り出し、線路の上の物の切り取り、建物 1 棟など。1 つ 15〜40ms）は、同じコマでほかの仕事が 5ms 使っていたら次のコマへ回す（ok）。10 コマ待ったら必ず進める */
-const Spare = (() => { const CAP = 12, last = new Map(); let used = 0, max = 0, no = 0;
-  const ok = id => { if(!window.__playReady || Pause.held) return true; if(used > 5 && no - (last.get(id) || 0) < 10) return false; last.set(id, no); return true; };
-  return { ok, run(id, f, a){ if(!ok(id)) return; const t0 = performance.now(); try { f(a); } finally { used += performance.now() - t0; } },
-    frame(){ if(used > max) max = used; used = 0; no++; }, ms(want){ return window.__playReady && !Pause.held ? Math.max(1, Math.min(want, CAP - used)) : want; }, add(t0){ used += Math.max(0, performance.now() - t0); }, get used(){ return used; }, get max(){ const m = max; max = 0; return m; } }; })();
+   それぞれに 4〜10ms の上限はあったが、始まった直後は 6 つほどが同じコマに重なり、合計で 30〜50ms になっていた。
+   先に使った分を引いた残りだけを渡す。残りが無くても min（ふつう 1ms）は渡すので、どの仕事も止まらない。
+   途中で区切れない大きな仕事（壁の取り出し、線路の上の物の切り取り、建物 1 棟など。1 つ 15〜40ms）は、同じコマでほかの仕事が 5ms 使っていたら次のコマへ回す（ok）。10 コマ待ったら必ず進める。
+   使うのは、立ち止まっている時と歩いている時だけ。車・電車・ヘリなどで街を進む間（秒速 5m より速い時）は、部品が出るのが遅れて見えるので、今までどおりそれぞれの上限で作る */
+const Spare = (() => { const CAP = 12, last = new Map(), at = new THREE.Vector3(1e9, 0, 0); let used = 0, max = 0, no = 0, on = 0, t = 0, fast = 0;   // on = run の中で始めた時刻（中の仕事どうしも、残りを分け合う）
+  const off = () => !window.__playReady || Pause.held || fast > 0;
+  const ok = id => { if(off()) return true; if(used > 5 && no - (last.get(id) || 0) < 10) return false; last.set(id, no); return true; };
+  // 0.25 秒ごとに、見ている所の進む速さを見る。速かったら 3 秒の間は上限を使わない
+  function frame(now){ if(used > max) max = used; used = 0; no++; if(now - t < 250) return; const p = camera.position, v = at.distanceTo(p) / (now - t) * 1000; fast = v > 5 ? 3000 : Math.max(0, fast - (now - t)); at.copy(p); t = now; }
+  return { ok, frame, run(id, f, a){ if(!ok(id)) return; const t0 = on = performance.now(); try { f(a); } finally { on = 0; used += performance.now() - t0; } },
+    ms(want, min = 1){ return off() ? want : Math.max(min, Math.min(want, CAP - used - (on ? performance.now() - on : 0))); }, add(t0){ if(!on) used += Math.max(0, performance.now() - t0); }, get used(){ return used; }, get fast(){ return fast; }, get max(){ const m = max; max = 0; return m; } }; })();
 window.__Spare = Spare;
 /* v337: 音量（全体・放送と声・BGM。0〜100、既定は 100＝今までと同じ）。効果音の強さ（FeelUI）とは別に掛かる。変えるのは Windows 版の設定画面から */
 const VOL = (() => {
@@ -27013,7 +27017,7 @@ const WallDetail = (() => {
       if(!e.bs){ const c = e.c; e.bs = [c.origin[0] + bs.center.x * c.scale, c.origin[2] + bs.center.z * c.scale, bs.radius * c.scale]; }
       if(Math.hypot(e.bs[0] - cam.x, e.bs[1] - cam.z) - e.bs[2] > NEAR + 40) continue;
       indexRoofs(e.bs[0], e.bs[1], e.bs[2] + 20); extract(e); for(const [k, m] of built) if(m === null) built.delete(k);   // 壁が増えたので空だった区画は作り直す
-      if(performance.now() - t0 > (window.__playReady ? 4 : 30)){ if(window.__playReady){ lastT = now - 300; Spare.add(t0); } return; }
+      if(performance.now() - t0 > (window.__playReady ? (Spare.fast ? 8 : 4) : 30)){ if(window.__playReady){ lastT = now - (Spare.fast ? 250 : 300); Spare.add(t0); } return; }
     }
     if(OFF) return;   // ?wd=0: 壁は取り出す（撮影の位置決め用）が、形は作らない
     // 区画を作る・捨てる
@@ -29530,7 +29534,7 @@ const BuildQ = (() => {
   // chunks を作り、after() も同じ扱いで呼ぶ。足した物の一覧を返す
   async function run1(chunks, bufs, atlas, ortho, after){
     while(earlyBootBarrier)await earlyBootBarrier;
-    const out = [], sliced = !off && (window.__playReady||PAGE==="play"), B = () => window.__playReady ? Spare.ms(10) : 40; let t = performance.now(), t0 = t, lim = B();
+    const out = [], sliced = !off && (window.__playReady||PAGE==="play"), B = () => window.__playReady ? Spare.ms(10, 5) : 40; let t = performance.now(), t0 = t, lim = B();
     const lap = () => { const d = performance.now() - t0; if(d > maxMs) maxMs = d; };
     col = out;
     try {
@@ -51432,7 +51436,7 @@ const ShaderWarm = (() => {
 let bootDrawT = 0;
 function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate || /[?&]bootdraw=1/.test(location.search)) return true; if(now - bootDrawT < (LITE ? 1500 : 6000)) return false;
   bootDrawT = performance.now(); return true; }
-function loop(now){ Spare.frame();
+function loop(now){ Spare.frame(now);
   if(walkBooting||earlyBootBusy||railBusy){last=now;earlyTick(now);WarmDraw.step(now);requestAnimationFrame(loop);return;}
   if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
