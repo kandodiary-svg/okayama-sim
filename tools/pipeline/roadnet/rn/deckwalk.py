@@ -16,6 +16,7 @@ for q in T_["lanes"]:
     if q.get("na"): continue
     p=q["p"]; s_=np.r_[0,np.cumsum(np.hypot(*np.diff(p[:,[0,2]],axis=0).T))]; t=np.arange(0,s_[-1]+.5,.5); LP.append(np.stack([np.interp(t,s_,p[:,k]) for k in range(3)],1))
 LP=np.vstack(LP); kk=(np.floor(LP[:,0]/2)*100000+np.floor(LP[:,2]/2)).astype(np.int64); od=np.argsort(kk); kk=kk[od]; LP=LP[od]
+in0=(st==2)&(M[u]==1)
 for i in np.nonzero(st==2)[0]:      # 車が走る所（車線の中心から 1.5m）に出ている歩道だけ。中央帯は残す
     ok=False
     if M[u[i]]==1:
@@ -31,10 +32,14 @@ par={}; key=lambda v:tuple(np.round(v[[0,2]]*10).astype(int))
 def fd(a):
     while par.setdefault(a,a)!=a: par[a]=par[par[a]]; a=par[a]
     return a
-near=np.nonzero(np.isin((c[:,0]//40*1000+c[:,2]//40).astype(int),np.unique((c[st==1][:,0]//40*1000+c[st==1][:,2]//40).astype(int))))[0]
+near=np.nonzero(np.isin((c[:,0]//40*1000+c[:,2]//40).astype(int),np.unique((c[(st==1)|in0][:,0]//40*1000+c[(st==1)|in0][:,2]//40).astype(int))))[0]
 for i in near: a=[fd(key(v)) for v in T[i]]; par[a[1]]=a[0]; par[fd(a[2])]=fd(a[0])
 sz=collections.Counter(); ot=collections.Counter(); ar=A(T)
-for i in near: r=fd(key(T[i,0])); sz[r]+=ar[i]; ot[r]+=ar[i]*(st[i]==1)
+io=collections.Counter()
+for i in near: r=fd(key(T[i,0])); sz[r]+=ar[i]; ot[r]+=ar[i]*(st[i]==1); io[r]+=ar[i]*in0[i]
+for i in near:
+    r=fd(key(T[i,0]))
+    if in0[i] and sz[r]<20 and io[r]>.6*sz[r]: st[i]=2      # 床版の車道の上に、小さな歩道の切れ端だけがぽつんとある所
 for i in near:
     if st[i]==1:
         r=fd(key(T[i,0]))

@@ -145,6 +145,7 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - 曲がり: `rn/arcfit.py` → `rn/trim.py` → `rn/hybfit.py`（hyb.c。舗装の中で車が本当に曲がれる道を探す）→ `rn/oppfit.py`（行きと帰りの線を離す）→ `rn/unwave.py`（波をならす）→ `rn/wavefix.py`・`rn/newrival.py` で確かめる
    - `rn/center.py ND SHOWN.npz GROUND island` を「0」が出るまでくり返してから `fix`（近づきすぎる点は、並べ替える前の番号で覚える）
    - 橋の縁: `rn/bridgeopen.py ND 材質.npz fix`（車体が欄干の土台に当たる所を広げるか、縁をやめる）→ `rn/deckkerb.py ND fix`（橋の歩道の縁石）→ `rn/deckthin.py ND fix`（すぐ下を車が通る所の床版を薄くする印 `th`）→ `rn/deckwalk.py ND SHOWN.npz GROUND fix`（橋の横に浮く歩道の切れ端）→ `rn/lanehole.py ND SHOWN.npz 材質の表 fix`（車の走る帯に歩道や床が見えている所。材質の表は bk.js が書く bk_tag.bin）
+   - 向かい合って近すぎる線: `rn/xnear.py ND fix`（交わる組 `x` に、幅が足りずにすれ違えない組を足す。片方が待つ）
    - `rn/rexp.py ND fix` は、v422 から前の版の `x` を残して、新しく交わる組だけを足す
    - `wz/wzput.py` は、v422 から今ある `wz` に足す（最初の 1 回の前に `wz` を空にする）
    - `rn/busdetour.py`: バスの道が車線から離れて戻る所を数える。車線の上へ載せ直す表も作れるが、部品のつなぎ目がずれる所が出たので、v422 では使っていない
