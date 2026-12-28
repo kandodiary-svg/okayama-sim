@@ -15,11 +15,20 @@ ek=lambda a,b:(a,b) if a<b else (b,a); S=set()
 for l in E.values():
     a=np.floor(np.array(l).reshape(-1,2,2)/5+.5).astype(np.int64)
     for u,w in a.tolist(): S.add(ek(tuple(u),tuple(w)))
+SKIP=json.load(open(sys.argv[4])) if len(sys.argv)>4 else []
 print("割る辺",len(S)); n0=n1=0; nk=0; NEW={}
 for k,(c,v) in V.items():
     q=key(v); f=c["file"]; H=(q[...,0]*73856093)^(q[...,1]*83492791)
     if not hasattr(sys,"_hs"): sys._hs=np.array(sorted({(a[0]*73856093)^(a[1]*83492791) for e in S for a in e}),np.int64)
-    cand=np.nonzero(np.isin(H,sys._hs).sum(1)>=2)[0]; dead=set(cl["chunks"].get(k,[])); col=np.frombuffer(B[f],np.uint8,c["count"]*4,c["col"]).reshape(-1,3,4) if "col" in c else None; nrm=np.frombuffer(B[f],np.uint8,c["count"]*4,c["nrm"]).reshape(-1,3,4) if "nrm" in c else None
+    cand=np.nonzero(np.isin(H,sys._hs).sum(1)>=2)[0]
+    if SKIP and len(cand):      # 割った三角形が、とがったり消えたりした所は割らない（3 つ目が 1 なら舗装も）
+        w=v[cand]; lo=w.min(1); hi=w.max(1); ng=np.zeros(len(cand),bool); A,B_,C_=w[:,0],w[:,1],w[:,2]; dd=(B_[:,2]-C_[:,2])*(A[:,0]-C_[:,0])+(C_[:,0]-B_[:,0])*(A[:,2]-C_[:,2]); dd=np.where(np.abs(dd)<1e-9,1e-9,dd); bx=(lo[:,0].min(),hi[:,0].max(),lo[:,2].min(),hi[:,2].max())
+        for e_ in SKIP:
+            x_,z_=e_[:2]
+            if (len(e_)<3 or not e_[2]) and c["mat"]!="paving" or x_<bx[0] or x_>bx[1] or z_<bx[2] or z_>bx[3]: continue
+            a_=((B_[:,2]-C_[:,2])*(x_-C_[:,0])+(C_[:,0]-B_[:,0])*(z_-C_[:,2]))/dd; b_=((C_[:,2]-A[:,2])*(x_-C_[:,0])+(A[:,0]-C_[:,0])*(z_-C_[:,2]))/dd; ng|=(a_>=-.01)&(b_>=-.01)&(a_+b_<=1.01)
+        cand=cand[~ng]
+    dead=set(cl["chunks"].get(k,[])); col=np.frombuffer(B[f],np.uint8,c["count"]*4,c["col"]).reshape(-1,3,4) if "col" in c else None; nrm=np.frombuffer(B[f],np.uint8,c["count"]*4,c["nrm"]).reshape(-1,3,4) if "nrm" in c else None
     P=np.frombuffer(B[f],np.int16,c["count"]*3,c["pos"]).reshape(-1,3,3).copy(); add=[]; src=[]; nd=[]
     for t in cand.tolist():
         K=[tuple(x) for x in q[t].tolist()]; m=[ek(K[j],K[(j+1)%3]) in S for j in range(3)]

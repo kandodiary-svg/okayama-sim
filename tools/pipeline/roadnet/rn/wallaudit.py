@@ -9,7 +9,7 @@ E=np.stack([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]],1); lh=np.hypot(E[:,:,1,0]-E[:,:,0
 A,B,L,k,co=A[ok],B[ok],L[ok],k[ok],co[ok]; mid=(A+B)/2; n=np.c_[-(B-A)[:,2],np.zeros(len(A)),(B-A)[:,0]]/L[:,None]
 src=open("/home/claude/tl/rn/markshown.py").read().split("e=(A[:,1]-A[:,0])")[0]; src=src[src.index("G=4.;"):]
 def near(mask,P): g=dict(R=V[mask].astype(np.float64),P=P,np=np); exec(src,g); q=g["near"]; return np.where(np.abs(q)<1e8,q,np.nan),np.where(g["mx"]>-1e8,g["mx"],np.nan)
-P=np.r_[mid+n*.25,mid-n*.25]; SD=(M==1)|(M==2); h,mx=near((M<=3)&~SD,P); N=len(mid); h=h.reshape(2,N); hi=np.fmax(*h); lo=np.fmin(*h)
+P=np.r_[mid+n*.25,mid-n*.25]; SD=(M==1)|(M==2)|((M==3)&(np.arange(len(M))<0)); AS=M==0; h,mx=near((M<=3)&~SD,P); N=len(mid); ha,_=near(AS,P); h=np.where(np.r_[k,k]==1,ha,h); h=h.reshape(2,N); hi=np.fmax(*h); lo=np.fmin(*h)
 D=ln.load("/home/claude/tl/"+sys.argv[1]); c=set()
 for q in D["lanes"]+D["conns"]:
     if q.get("na"): continue

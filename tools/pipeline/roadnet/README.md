@@ -150,3 +150,17 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - **rexp.py が車線（曲がる線でない方）を含む組を足した時は、入れずに、線の方を `rn/areaback.py 前のND ND x,z 半径 fix` で前の形へ戻す**。(125074, 17752) を足しただけで、500m 離れた交差点まで列がのび、10 回に 2 回動けなくなった。`bs`（大型が曲がれない印）は、形の変わっていない線では前の版の値を残す
    - `wz/wzput.py` は、v424 から今ある `wz` に足す（最初の 1 回の前に `wz` を空にする）
    - `rn/busdetour.py`: バスの道が車線から離れて戻る所を数える。車線の上へ載せ直す表も作れるが、部品のつなぎ目がずれる所が出たので、v424 では使っていない
+14. 大通りの段と急な坂、小さな穴（この版。SHOWN.npz を使う。順番どおりに）
+   - `rn/steps.py ND SHOWN.npz OUT.json`: 大通りの車線に沿って、見える路面の段を数える。`rn/laneface.py ND SHOWN.npz OUT.npz`: 車線と路面の高さの差・上にかぶる面。`rn/newover.py`: 前の版に無かった板が車線の上に出た所。`rn/railover.py`: 線路の上に出た面
+   - `rn/ease2.py ND OUT.npz .09 .18 "" area.json`: 勾配の上限の中で、車線の高さを動かす量が小さくなるように解く。悪い所の無い大通りはほとんど動かさず、上下の道のすき間をせまくしない。area.json は、並んだ車線をまとめて同じ坂にする所（首部大橋）
+   - `rn/heave.py ND EASE SHOWN 元のdata` → `rn/areadeck.py` → `rn/splitheave.py` + `rn/splitroad.py`（7 回）: 同じ動きを、路面（conform.bin）、なめらかな面（road_dem.bin）、走行格子（lanecut.json の dh・uh）、橋、床版、埋め物、護岸へ入れ、動く所の大きな三角形を割る
+   - `rn/decktrim.py ND fix`（となりの低い道の上へ張り出す床版をつめる）→ 書き出し → `rn/shard.py ND NEWOVER.json 前のSHOWN fix`（割った三角形の途中の頂点が、寄せの範囲から外れて浮く物を戻す。割った後に必ず通す）
+   - `rn/fit.py ND LANEFACE SHOWN LANEFACE` → `rn/fitveto.py` → `rn/splitfit.py` + `rn/splitroad.py`（6 回）: 残ったずれだけを、1m 格子の面（road_dem.bin の刻み 1 の層。app.js の GroundDrape.fitAt と Car.hAt が読む）で合わせる。**合っている路面を引っぱらないこと**（引っぱると、傾いた三角形が切れ端として消され、歩道と車道に穴が開く）
+   - `rn/quayfill.py`・`rn/holes.py`・`rn/lanepatch.py`（穴と、路面の無い車線の下へ板。上下に車線がある所には置かない）→ `rn/fitkq.py` → `rn/quayfloat.py`（浮いた歩道の板を下げる）→ `rn/platemark.py`（白線にかぶる板を引っこめる）→ `rn/deckthin2.py 前のND ND jr.json fix`（すき間がせまくなった床版を薄くする）→ `rn/bridgelow.py`・`rn/deckside.py`
+   - data へ入れて `gen_ground_clamp.cjs` → `rn/groundover.py ND data clamp.json fix`（車線より上に出た地面を下げる）→ もう一度 `gen_ground_clamp.cjs`
+   - 白線を `rn/quadsnap.py`・`rn/vsnap.py` に通すと、1m の面を足した所で白線が沈む。この後には使わない
+   - 数を前の版と比べる時は、走行は同じ条件を何通りも走らせた合計だけを使う（1 通りだけだと、まれな詰まりで大きくゆれる）
+   - 1m の面の縁: `CUT=… CUTX=… rn/fitgrow.py ND SHOWN(面なし) LANEFACE(面なし) LANEFACE(試し)` で、縁を 5m 外までなだらかにつなぐ。車線と関わりの無い節と、`rn/fitback.py` が選んだ所（面のせいで穴や裂けができ、車線の直りが小さい所）は外す
+   - `rn/confedge.py ND BASE=割る前のdata fix`: 割ってできた頂点だけに段を足す（もとの頂点へ足すと大きな三角形が折れて消える）
+   - 数え方: `rn/openedge.py NEW OLD`（穴・裂け・段の縁の長さを前の版とくらべる。これが悪くなったら公開しない）、`rn/tearsee.py`（見える裂け）
+   - 切れ端: `rn/unstand.py`（前の版に無く、車線の上や横に立つ舗装・歩道を消す）→ `rn/unstandback.py`（消し過ぎを戻す。この後に unstand を通さない）→ `rn/laneface.py` → `rn/lanepatch.py`。荒れた短い区間は `rn/lanelay.py`、寄せの表のくぼみは `rn/confflat.py`
