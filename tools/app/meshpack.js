@@ -8,7 +8,7 @@
    ?meshpack=0 で前のまま */
 function makeMeshPack(){
   const gl = renderer.getContext(), ON = THREE.okaPatch >= 2 && PAGE === "play" && LITE_LV === 0 && !!renderer.capabilities.isWebGL2 && !/[?&]meshpack=0/.test(location.search);
-  const NAME = /^(bldg|road|mark|track|bridge|frn|arcade|cutface|skirt|brail|stop|roofprops|lmfar|lmnear|edgewall|roadcap|roadhole|ground|water|jr|resmarks|shrine)$/, CELL = 2000, MAXV = 1500000, MAXB = 180e6, OBR = THREE.Object3D.prototype.onBeforeRender;
+  const NAME = /^(bldg|road|mark|track|bridge|frn|arcade|cutface|skirt|brail|stop|roofprops|lmfar|lmnear|edgewall|roadcap|roadhole|ground|water|jr|resmarks|shrine|quay|quaywalk)$/, CELL = 2000, MAXV = 1500000, MAXB = 180e6, OBR = THREE.Object3D.prototype.onBeforeRender;
   const st = { on: ON, packs: 0, live: 0, added: 0, freed: 0, bytes: 0, err: null, why: {} }, packs = new Map(), known = new Map(), V = new THREE.Vector3(), VIS = new Map(); let turn = 0, scanAt = 0, frame = 0, tf = null, wait = [];
   const has = a => a && !a.okaTrim && a.array && a.array.length, bufOf = a => { const b = renderer.okaAttr(a), d = a.isInterleavedBufferAttribute ? a.data : a; return b && b.buffer && b.version === d.version ? b : null; };
   const shown = p => { let v = VIS.get(p); if(v !== undefined) return v; v = !p ? false : p === scene ? true : p.visible && !p.okaOnly && shown(p.parent); VIS.set(p, v); return v; };

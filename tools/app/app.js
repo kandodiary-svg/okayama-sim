@@ -607,6 +607,27 @@ const GFX = (() => {
   return { T, ORD, set, sync, pr, frame, on(f){ fns.push(f); }, next(){ set(ORD[(ORD.indexOf(id) + 3) % 4]); }, get id(){ return id; }, get p(){ return T[id]; }, get k(){ return kk(); }, get scale(){ return man; }, setScale };
 })();
 window.__GFX = GFX;
+/* v425: 動きが遅い間だけ、遠くの人・車・小物を減らす（Ease）。画質の「自動の細かさ」は絵の大きさだけで、今は物の数に比例する計算の方が遅い。
+   ・段は 0（今まで通り）→ 1 → 2。約 3 秒の平均が 1 コマ 45ms（1 秒 22 コマ）より遅ければ 1 段減らし、36ms より速い間が 8 秒続けば 1 段戻す。
+     戻してすぐまた遅くなった時は、次に戻すまでの間を 1 分・2 分…10 分と延ばす（増えたり減ったりを繰り返さない）
+   ・人と車は、見えていない所にいる分から減らす（Traffic と Peds の、時間帯で数が変わる時と同じやり方）。目の前では消さない
+   ・遠くの店先・壁の飾り・掲示は、段ごとの遠さより先を描かない（FarCull）。近くの物、道、建物、信号、線路、電車・バスは変えない
+   段は端末に覚え（okaden.ease）、次はその段から始める。?ease=0〜2 で固定。スマホ（LITE）は前から数を減らしてあるので使わない */
+const Ease = (() => {
+  const L = [{ car: 1, ped: 1, crowd: 1, ppl: 260, ride: 140, sta: 110, px: 1, far: 0 },
+             { car: 0.75, ped: 0.65, crowd: 0.7, ppl: 150, ride: 90, sta: 90, px: 1.6, far: 1 },
+             { car: 0.55, ped: 0.45, crowd: 0.5, ppl: 100, ride: 60, sta: 70, px: 2.4, far: 0.65 }];
+  const q = /[?&]ease=([012])\b/.exec(location.search), fix = q ? +q[1] : -1, on = PAGE === "play" && LITE_LV === 0 && fix < 0, K = "okaden.ease";
+  let lv = Math.max(0, fix), n = 0, sum = 0, last = 0, hold = 0, good = 0, downAt = -1e9, wait = 60000;
+  if(on) try { lv = Math.max(0, Math.min(2, parseInt(localStorage.getItem(K)) || 0)); } catch(e){}
+  const put = v => { lv = v; try { if(v) localStorage.setItem(K, String(v)); else localStorage.removeItem(K); } catch(e){} };
+  function frame(now, playing){ const dt = now - last; last = now; if(!on) return; if(!playing || document.hidden || dt > 400 || dt <= 0){ n = sum = 0; if(!playing) hold = now + 6000; return; }   // 始まって 6 秒は、まわりの街を作る仕事で遅いので見ない
+    n++; sum += dt; if(sum < 3000 || n < 20) return; const m = sum / n; n = sum = 0; if(now < hold) return;
+    if(lv < 2 && m > (lv ? 52 : 45)){ if(now - downAt < 90000) wait = Math.min(600000, wait * 2); put(lv + 1); hold = now + 9000; good = 0; return; }   // 減らした分が効くまで 9 秒待つ
+    if(lv && m < (lv > 1 ? 42 : 36)){ if(!good) good = now; if(now - good > 5000 && now - downAt > wait){ downAt = now; put(lv - 1); hold = now + 9000; good = 0; } } else good = 0; }
+  return { frame, get lv(){ return lv; }, get v(){ return L[lv]; }, set(v){ lv = Math.max(0, Math.min(2, v | 0)); hold = performance.now() + 9000; good = 0; } };
+})();
+window.__Ease = Ease;
 /* v337: 音量（全体・放送と声・BGM。0〜100、既定は 100＝今までと同じ）。効果音の強さ（FeelUI）とは別に掛かる。変えるのは Windows 版の設定画面から */
 const VOL = (() => {
   const K = "okaden.vol", v = { main: 100, voice: 100, bgm: 100 }, fns = []; try { const j = JSON.parse(localStorage.getItem(K) || "null"); for(const k in v) if(j && j[k] >= 0 && j[k] <= 100) v[k] = +j[k]; } catch(e){}
@@ -690,14 +711,18 @@ let shTurn = 0, shSun = 0, shAt = 0, shMs = 16, shSlow = false;
    ・霧の向こう: 奥行きが霧の終わり（FOG_BASE.far）を越えて、全部が霧の 1 色になる物。地面・水・遠景の地形は、空との境目を作るので残す（okaFog の印を付けた、線路・橋・街路の物だけ）
    ?farcull=0 で前のまま */
 const FarCull = (() => {
-  const ON = !!THREE.okaPatch && !/[?&]farcull=0/.test(location.search), PX = 2.5, P = new THREE.Vector3(), D = new THREE.Vector3(), V2 = new THREE.Vector2(); let k2 = 0, far = 1e9;
+  const ON = !!THREE.okaPatch && !/[?&]farcull=0/.test(location.search), PX = 2.5, P = new THREE.Vector3(), D = new THREE.Vector3(), V2 = new THREE.Vector2(); let k2 = 0, far = 1e9, ef = 0;
+  /* v425: 重い間だけ、これより先は描かない遠さ（m。Ease の段で 1 倍・0.65 倍）。名前は物か、その 3 つ上までの入れ物の名前 */
+  const THIN = [[/^shopfronts_/, 200], [/^walldetail$/, 150], [/^resmark/, 140], [/^pwires$/, 200]];
+  function thin(o){ let d = 0; for(let p = o, i = 0; p && i < 4 && !d; p = p.parent, i++) if(p.name) for(const [r, m] of THIN) if(r.test(p.name)){ d = m; break; } return o.okaTh = d; }
   const lit = (m) => Array.isArray(m) ? m.some(lit) : !m || m.isMeshBasicMaterial || m.isShaderMaterial || !!(m.emissive && m.emissiveIntensity > 0 && (m.emissive.r + m.emissive.g + m.emissive.b > 0 || m.emissiveMap));
-  const st = { on: false, px: 0, fog: 0, test(o, s){ const c = s.center, x = c.x - P.x, y = c.y - P.y, z = c.z - P.z, r = s.radius;
+  const st = { on: false, px: 0, fog: 0, thin: 0, test(o, s){ const c = s.center, x = c.x - P.x, y = c.y - P.y, z = c.z - P.z, r = s.radius;
+    if(ef){ const d = o.okaTh === undefined ? thin(o) : o.okaTh; if(d){ const m = d * ef + r; if(x * x + y * y + z * z > m * m){ st.thin++; return true; } } }
     if(r * r < k2 * (x * x + y * y + z * z)){ if(o.isPoints || lit(o.material)) return false; st.px++; return true; }
     if(o.okaFog === true && x * D.x + y * D.y + z * D.z - r > far){ st.fog++; return true; } return false; } };
   if(ON) THREE.Frustum.okaC = st;
-  function begin(sc, cam){ if(!ON || !cam.isPerspectiveCamera) return false; const rt = renderer.getRenderTarget(), h = rt ? rt.height : renderer.getDrawingBufferSize(V2).y, k = PX * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, h); k2 = k * k;
-    cam.updateMatrixWorld(); P.setFromMatrixPosition(cam.matrixWorld); cam.getWorldDirection(D); far = sc.fog && sc.fog.isFog ? sc.fog.far + 20 : 1e9; st.px = st.fog = 0; return st.on = true; }
+  function begin(sc, cam){ if(!ON || !cam.isPerspectiveCamera) return false; const rt = renderer.getRenderTarget(), h = rt ? rt.height : renderer.getDrawingBufferSize(V2).y, k = PX * Ease.v.px * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, h); k2 = k * k; ef = Ease.v.far;
+    cam.updateMatrixWorld(); P.setFromMatrixPosition(cam.matrixWorld); cam.getWorldDirection(D); far = sc.fog && sc.fog.isFog ? sc.fog.far + 20 : 1e9; st.px = st.fog = st.thin = 0; return st.on = true; }
   return { begin, end(){ st.on = false; }, st, P, D, far: () => far, get on(){ return ON; } };
 })();
 window.__FarCull = FarCull;
@@ -1487,8 +1512,12 @@ const InstNear = (() => {
   const shown = o => { for(; o; o = o.parent) if(!o.visible) return false; return true; };
   const eligible = o => { const g = o.geometry, m = o.material, im = o.instanceMatrix; if(!im || im.usage !== THREE.StaticDrawUsage || !im.array || !g || !m || Array.isArray(m) || m.isShaderMaterial || m.transparent || o.onBeforeRender !== OBR || o.customDistanceMaterial || o.layers.mask !== 1 || (o.instanceColor && o.instanceColor.usage !== THREE.StaticDrawUsage)) return false;
     for(const k in g.attributes) if(g.attributes[k].isInstancedBufferAttribute) return false; if(g.drawRange.start || g.drawRange.count !== Infinity) return false;
-    if(o.okaHide || !scene) return false; const n = (g.index ? g.index.count : g.attributes.position.count) / 3; return o.count >= 2 && n * o.count >= 1500; };
-  function add(src, opt){ if(!ON || srcs.has(src)) return false; const g = src.geometry, P = g.attributes.position, key = [id(P), id(g.index), id(src.material), id(src.customDepthMaterial), src.castShadow ? 1 : 0, src.receiveShadow ? 1 : 0, src.renderOrder, src.instanceColor ? 1 : 0, (opt && opt.r) || 0].join();
+    return !o.okaHide && !!scene && o.count >= 1; };
+  /* v425: 1 つでは小さすぎる物（家の庭木は 60m の升ごとに 1〜3 本ずつ別の入れ物で、車で走ると約 110 回の命令になっていた）も、同じ形・材質の組が既にあるか、3 つたまったら、その組に入れる */
+  const small = new Map();
+  function enough(o){ const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3; if(o.count >= 2 && n * o.count >= 1500) return true; const k = keyOf(o); if(pools.has(k)) return true; let a = small.get(k); if(!a) small.set(k, a = new Set()); a.add(o); for(const x of a) if(x !== o && topOf(x) !== scene) a.delete(x); if(a.size < 3) return false; small.delete(k); for(const x of a) if(x !== o && !x.okaHide && eligible(x)) add(x); return true; }
+  const keyOf = (src, opt) => { const g = src.geometry; return [id(g.attributes.position), id(g.index), id(src.material), id(src.customDepthMaterial), src.castShadow ? 1 : 0, src.receiveShadow ? 1 : 0, src.renderOrder, src.instanceColor ? 1 : 0, (opt && opt.r) || 0].join(); };
+  function add(src, opt){ if(!ON || srcs.has(src)) return false; const g = src.geometry, key = keyOf(src, opt);
     let p = pools.get(key); if(!p){ p = { key, geo: g, mat: src.material, dep: src.customDepthMaterial, cast: src.castShadow, recv: src.receiveShadow, ro: src.renderOrder, col: !!src.instanceColor, r: (opt && opt.r) || 0, slim: null, cells: new Map(), A: null, B: null, dirty: true, n: 0 }; pools.set(key, p); }
     const e = { src, p, v: -1, cv: -1, cnt: -1, vis: false, cells: [], c: 0, nc: src.frustumCulled }; srcs.set(src, e); src.okaHide = true; p.n++; return true; }
   function unpack(e){ for(const k of e.cells){ const c = e.p.cells.get(k); if(!c) continue; const i = c.findIndex(q => q.e === e); if(i >= 0) c.splice(i, 1); if(!c.length) e.p.cells.delete(k); } e.cells = []; e.p.dirty = true; }
@@ -1545,7 +1574,7 @@ const InstNear = (() => {
     for(const o of L){ if(topOf(o) !== scene) continue; const d = o.userData, im = o.instanceMatrix; if(im.usage !== THREE.StaticDrawUsage || !im.array || o.onBeforeRender !== OBR || d.dyn) continue;
       const e = d.okaB || (d.okaB = { v: im.version, n: o.count, c: 0, t: 0, nc: !o.frustumCulled }); if(e.off) continue;
       if(e.v !== im.version || e.n !== o.count){ e.v = im.version; e.n = o.count; e.t = 0; if(++e.c > 12){ e.off = true; delete o.okaBound; o.frustumCulled = !e.nc; continue; } }   // よく動く物は今まで通り
-      if(++e.t === 2 && eligible(o) && add(o)) continue;
+      if(++e.t === 2 && eligible(o) && enough(o) && add(o)) continue;
       if(e.t === 1 && e.nc){ o.okaBound = bound(o); o.frustumCulled = true; } } }
   // 真上からの高さの地図（雪）など、近く以外も要る描き方の間だけ、元の物を描く
   function whole(fn){ if(!ON) return fn(); const h = []; for(const p of pools.values()) for(const w of ["A", "B"]) if(p[w] && p[w].visible){ p[w].visible = false; h.push(p[w]); } for(const s of srcs.keys()) s.okaHide = false;
@@ -15295,7 +15324,7 @@ const Traffic = (()=>{
     respT-=dt;
     if(respT<=0){ respT=0.4;
       let nAct=0; for(const c of cars) if(c.type) nAct++;
-      const cap = Math.min(MAXN, Math.round(spawnTable(center,0,450).W*CAR_PER_W*LQ.car*hourK()));   // v41.11: 台数は道の多さ・大きさに比例（大通りは混みすぎず、細い道だけの郊外には少なく）。v220: 時刻で増減
+      const cap = Math.min(MAXN, Math.round(spawnTable(center,0,450).W*CAR_PER_W*LQ.car*hourK()*Ease.v.car));   // v41.11: 台数は道の多さ・大きさに比例（大通りは混みすぎず、細い道だけの郊外には少なく）。v220: 時刻で増減
       /* v220: 時刻が進んで上限が下がった時（夜が更けた・時間帯を切り替えた）は、見えていない車から 1 回に 2 台まで減らす（目の前では消さない） */
       if(nAct>cap+2){ let cut=Math.min(2,nAct-cap);
         for(const c of cars){ if(cut<=0) break; if(!c.type || c.keep || c.free || c.route) continue;
@@ -24100,7 +24129,7 @@ const Peds = (() => {
       const p=at(e,e.L/2,{});
       if(Math.hypot(p.x-cx,p.z-cz)>R_IN+e.L/2) continue;
       const nk=e.k===5?NARROW_K:1, w=e.w*Math.min(e.L,150)*nk; if(w <= 0) continue; poolW += w; pool.push([poolW, ei]); wl += w; }
-    target = Math.min(MAXP + MAXB, Math.round(wl * DENS * timeK()));
+    target = Math.min(MAXP + MAXB, Math.round(wl * DENS * timeK() * Ease.v.ped));
     poolAt = { x: cx, z: cz };
   }
   function pickEdge(){ if(!pool || !pool.length) return -1; const r = Math.random() * poolW; let lo = 0, hi = pool.length - 1; while(lo < hi){ const m = (lo + hi) >> 1; if(pool[m][0] < r) lo = m + 1; else hi = m; } return pool[lo][1]; }
@@ -24350,14 +24379,14 @@ const Peds = (() => {
         }
       }
     }
-    const vis = !hi;
+    const vis = !hi, R2V = Ease.v.ppl * Ease.v.ppl;
     const hk = HumanKit.ok;
     if(hk){   // v175: 歩く人は写実の人（HumanKit）。自転車は今までの形
       if(!hkG) hkG = HumanKit.group(MAXP + MAXB, { capNear: 90 });
       hkG.begin();
       if(vis) for(const o of peds){
         if(!o.on) continue;
-        const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > 260 * 260) continue;
+        const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > R2V) continue;
         if(o.ci == null){ o.seed = Math.random() * 1000; o.ci = HumanKit.pickChar(o.seed, o.sc < 0.8 ? { tag: "child", walk: true } : { walk: true }); o.tint = HumanKit.tintOf(o.seed, [1, 1, 1, 1], o.ci); }
         const k = hkScale(o); _q.setFromAxisAngle(_up, o.yaw); _v.set(o.x, o._y, o.z); _s.set(k, k, k); _m.compose(_v, _q, _s);
         hkG.add(o.ci, _m, o.ph, o.walk, o.seed, o.tint, Env.st.wet ? o.ext : null);
@@ -24369,7 +24398,7 @@ const Peds = (() => {
         for(const v in bikeHK) bikeHK[v].count = 0;
         if(vis) for(const o of bikes){
           if(!o.on) continue;
-          const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > 260 * 260) continue;
+          const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > R2V) continue;
           if(o.ci == null){ o.seed = Math.random() * 1000; o.ci = HumanKit.pickChar(o.seed, null); o.tint = HumanKit.tintOf(o.seed, [1, 1, 1, 1], o.ci); o.bv = "BKRP"[Math.floor(hash01(o.seed * 3.1) * 4)]; }
           const bm = bikeHK[o.bv] || bikeHK.B; if(!bm || bm.count >= MAXB) continue;
           _q.setFromAxisAngle(_up, o.yaw + Math.PI); _v.set(o.x, o._y, o.z); _s.set(1, 1, 1); _m.compose(_v, _q, _s); bm.setMatrixAt(bm.count++, _m);
@@ -24385,7 +24414,7 @@ const Peds = (() => {
       const an = mesh.geometry.attributes.iAnim; let n = 0;
       if(vis) for(const o of L){
         if(!o.on) continue;
-        const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > 260 * 260) continue;
+        const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > R2V) continue;
         const y=o._y;   // v32: 橋の上を歩く人は橋の上（今の高さに近い段）
         const yaw=o.yaw;
         _q.setFromAxisAngle(_up, yaw); _v.set(o.x, y, o.z); _s.set(o.sc, o.sc, o.sc); _m.compose(_v, _q, _s); mesh.setMatrixAt(n, _m);
@@ -31300,7 +31329,7 @@ const Walk=(()=>{
     for(const r of riders){
       const c=r.car; if(c.line.busDetached || !c.obj.visible || !c.line.model.visible || n>=150){ r.slot=-1; continue; }
       _v.set(r.s.x,r.s.floor??(r.s.h-0.79),r.s.z); c.obj.localToWorld(_v);
-      if(_v.distanceToSquared(camera.position)>140*140){ r.slot=-1; continue; }
+      if(_v.distanceToSquared(camera.position)>Ease.v.ride*Ease.v.ride){ r.slot=-1; continue; }
       _q.setFromAxisAngle(_up,r.s.yaw); c.obj.getWorldQuaternion(_q2); _q.premultiply(_q2);
       _m.compose(_v,_q,_s); crowd.set(n,_m,0,r.s.walk??(r.s.driver&&c.line.kind==="bus"?-1.5:-1));   // v175: バスの運転士はハンドルを持つ
       if(r.slot!==n){ crowd.look(n,r.look); r.slot=n; }
@@ -31312,7 +31341,7 @@ const Walk=(()=>{
   /* ================= v90: 駅の中の人（ホームで待つ・歩く・ベンチに座る・電車に乗り降りする） =================
      いちばん近い駅（自分から 220m 以内）だけ。場所は駅の床から拾った「立てる点」。歩くのは、間に柱・ベンチ・柵が無く、
      同じ高さの床が続く 2 点の間だけ（壁を通り抜けない）。新しく出る人・帰る人は、自分から見えない所で出入りする */
-  const SC={st:null,spots:[],agents:[],list:null,mesh:null,pend:0,cache:new Map()}, SC_N=LITE?LQ.ped:110;
+  const SC={st:null,spots:[],agents:[],list:null,mesh:null,pend:0,cache:new Map()}, SC_N=LITE?LQ.ped:110, scCap=()=>Math.round(SC.cap*Ease.v.crowd);
   function scList(){
     if(SC.list) return SC.list;
     const by=new Map(), L=[];
@@ -31395,14 +31424,14 @@ const Walk=(()=>{
       const want=(SC.st && best===SC.st && bd<190)?SC.st:bd<150?best:null;   // v90: 電車で通り過ぎるときも消さない（窓の外のホームから人が消えていた）
       // v90: 立てる点は駅ごとに一度だけ作る（電車で通るたびのつかえを無くす）
       if(want!==SC.st){ SC.st=want; SC.agents.length=0; SC.spots=want?(SC.cache.get(want)||(want.okayama&&!Station.built?[]:(SC.cache.set(want,scSpots(want)),SC.cache.get(want)))):[]; SC.cap=want?(want.okayama?SC_N:Math.min(SC_N,Math.round(8+SC.spots.length/9))):0;
-        for(let k=0;k<SC.cap*2 && SC.agents.length<SC.cap && SC.spots.length;k++){ const sp=SC.spots[Math.floor(Math.random()*SC.spots.length)]; const d=Math.hypot(sp.x-p.x,sp.z-p.z); if(d>3 && (d>90 || scHidden(sp.x,sp.y,sp.z))) scNew(sp); } } }
+        for(let k=0;k<scCap()*2 && SC.agents.length<scCap() && SC.spots.length;k++){ const sp=SC.spots[Math.floor(Math.random()*SC.spots.length)]; const d=Math.hypot(sp.x-p.x,sp.z-p.z); if(d>3 && (d>90 || scHidden(sp.x,sp.y,sp.z))) scNew(sp); } } }
     if(!SC.st || !SC.spots.length){ SC.mesh.commit(0); return; }
     const doors=scDoors(); let budget=3;
     // 着いた電車から降りる人
     for(const l of services){ if(l.kind!=="jr") continue; const here=l.dwell>0 && l.doors>0.9 && l.stops[l.index]?.name===SC.st.name;
       if(here && !l.scOut){ l.scOut=true; const my=doors.filter(o=>o.l===l);
         for(const o of my){ const n=Math.random()<0.55?1:Math.random()<0.5?0:2;
-          for(let k=0;k<n && SC.agents.length<SC.cap+12;k++){ const ri=riders.findIndex(r=>r.car===o.c && !r.s.driver); let look=null; if(ri>=0){ const r=riders[ri]; r.s.npc=false; look=r.look; riders.splice(ri,1); }
+          for(let k=0;k<n && SC.agents.length<scCap()+12;k++){ const ri=riders.findIndex(r=>r.car===o.c && !r.s.driver); let look=null; if(ri>=0){ const r=riders[ri]; r.s.npc=false; look=r.look; riders.splice(ri,1); }
             const a=scNew({x:o.x,z:o.z,y:o.y,face:null},look||crowd.rand()); if(!a) continue; a.st="wait"; a.t=0.4+k*1.1; a.x=o.ix; a.z=o.iz; a.alight={x:o.x,z:o.z,y:o.y}; a.life=40+Math.random()*60; } } }
       if(!here) l.scOut=false; }
     for(let i=SC.agents.length-1;i>=0;i--){ const a=SC.agents[i]; a.life-=dt;
@@ -31436,10 +31465,11 @@ const Walk=(()=>{
         a.moving=!blocked && d>=0.08; a.bt=blocked?(a.bt||0)+dt:Math.max(0,(a.bt||0)-dt*0.5); }
     }
     // 足りなければ、見えない所に人を足す
-    if(SC.agents.length<SC.cap && Math.random()<dt*0.5){ const sp=SC.spots[Math.floor(Math.random()*SC.spots.length)]; if(scHidden(sp.x,sp.y,sp.z)) scNew(sp); }
+    if(SC.agents.length>scCap()+2 && Math.random()<dt*4){ const i=Math.floor(Math.random()*SC.agents.length), a=SC.agents[i]; if(!a.board && !a.alight && scHidden(a.x,a.y,a.z)) SC.agents.splice(i,1); }   // v425: 重い間は、見えない所にいる人から減らす
+    if(SC.agents.length<scCap() && Math.random()<dt*0.5){ const sp=SC.spots[Math.floor(Math.random()*SC.spots.length)]; if(scHidden(sp.x,sp.y,sp.z)) scNew(sp); }
     // 描く
     let n=0;
-    for(const a of SC.agents){ if(n>=SC_N){ a.slot=-1; continue; } const dx=a.x-camera.position.x, dz=a.z-camera.position.z; if(dx*dx+dz*dz>110*110){ a.slot=-1; continue; }
+    for(const a of SC.agents){ if(n>=SC_N){ a.slot=-1; continue; } const dx=a.x-camera.position.x, dz=a.z-camera.position.z; if(dx*dx+dz*dz>Ease.v.sta*Ease.v.sta){ a.slot=-1; continue; }
       const sit=a.st==="sit"; _q.setFromAxisAngle(_up,a.yaw); _v.set(sit?a.seat.x:a.x,sit?a.seat.y-0.79:a.y,sit?a.seat.z:a.z); _m.compose(_v,_q,_s);
       SC.mesh.set(n,_m,a.ph,sit?-1:a.st==="walk"&&a.moving?Math.min(1,a.v/1.25):0);
       if(a.slot!==n){ SC.mesh.look(n,a.look); a.slot=n; } n++; }
@@ -34353,7 +34383,7 @@ function loop(now){
   RailEnv.tick();   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   MemTrim.tick(performance.now()); CvFree.tick(performance.now()); TexPack.tick(); ModelKit.tick(dt, camera); Batch.tick(); InstNear.tick(camera); TriCull.tick();   // v337
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
-  GFX.frame(now, !!window.__playReady); DRAW.fresh = false;
+  GFX.frame(now, !!window.__playReady); Ease.frame(now, !!window.__playReady); DRAW.fresh = false;
   WarmDraw.step(now); if(!bootDraw(now)){ requestAnimationFrame(loop); return; }   // v337
   VehMove.flush();   // v361: 車の下の影
   VehCull.tick(now); StatCull.tick(); MeshPack.tick();
