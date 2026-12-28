@@ -16670,7 +16670,7 @@ window.__LITE_LV = LITE_LV;   // v212: stakit.js など別の包みの中から�
 //            PC    lv1   lv2   lv3   lv4
 const LQ = (i => ({ lv: i,
   pr:    [1.75, 1.75, 1.0,  0.8,  0.6 ][i],   // 画面の解像度（端末の画素の何倍で描くか。上限）
-  aa:    i < 3 && !/[?&]aa=0/.test(location.search),                                // 輪郭のギザギザ消し
+  aa:    i < 3,                                // 輪郭のギザギザ消し
   post:  i < 2, shadow: i < 2, skyenv: i < 2,  // 映像の仕上げ・影・空の映り込み
   view:  [1350, 1350, 950,  700,  500 ][i],   // 形を持つ距離（LITE_VIEW）
   fogN:  [260,  260,  170,  120,  90  ][i], fogF: [1200, 1200, 850, 620, 440][i],
@@ -16736,8 +16736,12 @@ const LiteNote = (() => {
 if(LITE_LV >= 3) try { const CAP = LITE_LV >= 4 ? 512 : 1024;
   for(const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]){ if(!C) continue; const gp = C.prototype.getParameter;
     C.prototype.getParameter = function(p){ const v = gp.call(this, p); return (p === 0x0D33 || p === 0x851C) && typeof v === "number" ? Math.min(v, CAP) : v; }; } } catch(e){}
+/* v418: 仕上げ（Post）がある時、街は 4 倍の細かさの入れ物に描いてから、画面へは 1 枚の板として写すだけ。それでも画面の側にもギザギザ消し（4 倍の細かさ）が付いていて、
+   絵 1 枚に約 10ms 余分に掛かっていた（本人のパソコン）。仕上げを使う人には付けない。途中で「画質: 低」にして仕上げを切った時は、Post の plain が同じ細かさの入れ物に描く。?aa=1 で前のまま */
+const CANVAS_AA = (() => { if(!LQ.aa) return false; if(PAGE !== "play" || !LQ.post || typeof WebGL2RenderingContext === "undefined") return true;
+  try { const q = new URLSearchParams(location.search); if(q.get("aa") === "1") return true; const g = q.get("gfx") || localStorage.getItem("okaden.gfx"); return g === "low"; } catch(e){ return false; } })();
 const renderer = (() => {
-  try { return new THREE.WebGLRenderer({canvas, antialias:LQ.aa, powerPreference:"high-performance", logarithmicDepthBuffer:false}); }
+  try { return new THREE.WebGLRenderer({canvas, antialias:CANVAS_AA, powerPreference:"high-performance", logarithmicDepthBuffer:false}); }
   catch(e){ Boot.fail("この端末・ブラウザでは 3D 表示（WebGL）を始められませんでした。ブラウザを最新にするか、「ハードウェアアクセラレーション」を有効にして、もう一度開いてください。", e, false); throw e; }
 })();
 window.__renderer = renderer;
@@ -17143,13 +17147,18 @@ const GFX = (() => {
   function setScale(v){ man = v >= 0.4 && v <= 1 ? v : 0; k = 1; buf.length = 0; prev = null; try { if(man) localStorage.setItem(KS, String(man)); else localStorage.removeItem(KS); } catch(e){} for(const f of fns) try { f(T[id], id); } catch(e){ console.warn("gfx", e); } }
   // 自動の細かさ: 街を描く画像の倍率。1 コマの時間（中央値）が目標より長い間だけ下げ、余裕ができたら戻す。下げても速くならない（CPU の方が遅い）時は、下げた分を元に戻してしばらく触らない
   let k = 1, buf = [], last = 0, hold = 0, prev = null, tries = 0;
+  /* v418: 下げる先の倍率。街の絵が約 200 万画素を超えると、描く側の手間が急に増える機械がある（本人のパソコン: 194 万画素 = 37ms、221 万画素 = 62ms）。超えない大きさまで下げる。
+     前に遊んだ時に下げて効いたら覚えておき（okaden.gfxk）、次は始めから下げて始める（余裕があれば、いつもの決まりで元に戻る） */
+  const KA = "okaden.gfxk"; let low0 = false; try { low0 = localStorage.getItem(KA) === "1"; } catch(e){}
+  const keep = v => { try { if(v) localStorage.setItem(KA, "1"); else localStorage.removeItem(KA); } catch(e){} };
+  const loK = P => { const c = renderer.domElement, A = c.width * c.height; return Math.min(1, Math.max(Math.min(P.dr, Math.sqrt(1.95e6 / Math.max(1, A))), 1.2 / pr())); };
   const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
   function frame(now, playing){
-    const dt = now - last; last = now; const P = T[id]; if(man || P.dr >= 1 || !P.post || !playing || document.hidden || dt > 400){ if((man || P.dr >= 1) && k !== 1) k = 1; buf.length = 0; return; }
+    const dt = now - last; last = now; const P = T[id]; if(low0 && now){ low0 = false; if(P.one && P.dr < 1 && P.post && !man && k === 1) k = loK(P); } if(man || P.dr >= 1 || !P.post || !playing || document.hidden || dt > 400){ if((man || P.dr >= 1) && k !== 1) k = 1; buf.length = 0; return; }
     /* v364: 「最高」でも、1 秒 30 コマにはっきり届かない間だけ、街を描く画像を縦横 75% にする（文字・計器・運転台は画面の細かさのまま。鮮明化で、見た目の差はほとんど無い）。
        画面の書き換えは 60 分の 1 秒ごとで、少しずつ下げても時間が変わらず「効かない」と間違えるので、1 回で下げ、平均の時間で効いたかを見る。効かなければ元に戻し、間を空けて（1 分、2 分…）試す。元の細かさが 1 倍に近い画面（1.2 倍を下回る）では下げない */
-    if(P.one){ buf.push(dt); if(buf.length < 90) return; let m = 0; for(const x of buf) m += x; m /= buf.length; buf.length = 0; if(prev){ const p = prev; prev = null; if(m > p.m * 0.95){ k = 1; tries = Math.min(5, tries + 1); hold = now + 60000 * tries; return; } tries = 0; }
-      const lo = Math.min(1, Math.max(P.dr, 1.2 / pr())); if(k < lo - 1e-3) k = lo; if(now < hold) return; if(k === 1 && m > 41 && lo < 0.95){ prev = { k: 1, m }; k = lo; hold = now + 1500; } else if(k < 1 && m < 23){ k = 1; hold = now + 20000; } return; }
+    if(P.one){ buf.push(dt); if(buf.length < 90) return; let m = 0; for(const x of buf) m += x; m /= buf.length; buf.length = 0; if(prev){ const p = prev; prev = null; if(m > p.m * 0.95){ k = 1; tries = Math.min(5, tries + 1); hold = now + 60000 * tries; keep(false); return; } tries = 0; keep(true); }
+      const lo = loK(P); if(k < 1 && Math.abs(k - lo) > 1e-3) k = lo; if(now < hold) return; if(k === 1 && m > 41 && lo < 0.95){ prev = { k: 1, m }; k = lo; hold = now + 1500; } else if(k < 1 && m < 23){ k = 1; hold = now + 20000; keep(false); } return; }
     buf.push(dt); if(buf.length < 45) return; const m = med(buf); buf.length = 0; const goal = 1000 / P.fps;
     if(prev){ const p = prev; prev = null; if(m > p.m * 0.95){ k = p.k; hold = now + 45000; return; } }   // 効かなかった
     if(now < hold) return;
@@ -17582,8 +17591,19 @@ const Post = (() => {
     // v405: 読み込みの間は、仕上げのシェーダーも裏で作らせる（待たない。足りない間は firstView が待つ）
     const a = renderer.asyncPrograms, l = renderer.asyncAll, n = renderer.asyncSkipped; renderer.asyncPrograms = renderer.asyncAll = true; try { renderer.render(qscene, qcam); } finally { renderer.asyncPrograms = a; renderer.asyncAll = l; } DRAW.missP += renderer.asyncSkipped - n; }
   let aoOn = true; const AOH = aoM.uniforms.uH.value;
+  /* v418: 画面の側にギザギザ消しが無い時（CANVAS_AA が false）の「仕上げなし」。同じ 4 倍の細かさの入れ物に、画面へ描く時と同じ色で描いて、そのまま写す */
+  let pl = null, plBad = false; const copyM = mk({ t: { value: null } }, "uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb, 1.0); }");
+  function plFree(){ if(pl){ pl.dispose(); pl = null; } }
+  function plain(scene, cam){
+    if(CANVAS_AA || !LQ.aa || !gl2 || plBad){ drawScene(scene, cam, 1); return; }
+    try {
+      const v = new THREE.Vector2(); renderer.getDrawingBufferSize(v); const w = Math.max(2, v.x), h = Math.max(2, v.y);
+      if(!pl || pl.width !== w || pl.height !== h){ plFree(); pl = new THREE.WebGLMultisampleRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType, depthBuffer: true, stencilBuffer: false }); pl.samples = 4; }
+      renderer.setRenderTarget(pl); renderer.clear(); drawScene(scene, cam, 1); copyM.uniforms.t.value = pl.texture; pass(copyM, null);
+    } catch(e){ plBad = true; plFree(); console.warn("plain off", e); renderer.setRenderTarget(null); renderer.render(scene, cam); }
+  }
   function render(scene, cam){
-    if(!(want && ok && !failed)){ DRAW.missP = 0; renderer.toneMappingExposure = 1; drawScene(scene, cam, 1); return; }
+    if(!(want && ok && !failed)){ DRAW.missP = 0; renderer.toneMappingExposure = 1; plain(scene, cam); return; }
     try {
       alloc(); DRAW.missP = 0;
       renderer.setRenderTarget(rt); renderer.clear(); renderer.toneMappingExposure = -1; drawScene(scene, cam, 1); renderer.toneMappingExposure = 1;
@@ -17612,7 +17632,7 @@ const Post = (() => {
       pass(compM, null);
     } catch(e){ failed = true; DRAW.missP = 0; console.warn("Post off", e); renderer.toneMappingExposure = 1; renderer.setRenderTarget(null); renderer.render(scene, cam); }
   }
-  function set(on){ want = !!on; if(!want) free(); W = H = 0; }
+  function set(on){ want = !!on; if(!want) free(); else plFree(); W = H = 0; }
   // v337: 画質の段を変えた時（遊んでいる途中でも）
   GFX.on(p => { set(p.post && LQ.post); if(sun.shadow.mapSize.x !== p.map * SHG){ sun.shadow.mapSize.set(p.map * SHG, p.map * SHG); SunBox.on = false; if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map = null; } } onResize(); });
   if(GFX.p.map * SHG !== sun.shadow.mapSize.x) sun.shadow.mapSize.set(GFX.p.map * SHG, GFX.p.map * SHG);
