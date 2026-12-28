@@ -8984,7 +8984,8 @@ LmKit.def("tsurumi", { make(K){
   const S = [EDGE(K, b, 1, 0.2), EDGE(K, b, -1, 0.2)], ped = S.map(L => L.reduce((s, p) => p ? s + p[2] : s, 0) / L.length), sP = ped[0] > ped[1] ? 0 : 1;   // 南側 = 歩行者の橋の側
   S.forEach((L, k) => { const isS = k === sP; if(isS) RAILV(K, L, 0.2, 1.1, wd, { bars: [[1.02, 0.12], [0.62, 0.09], [0.24, 0.09]], pw: 0.13 }); else { RAILV(K, L, 0.2, 1.05, cr, { bars: [[0.98, 0.17], [0.6, 0.12], [0.24, 0.12]], pw: 0.15 }); for(let i = 0; i < n; i += 7) if(L[i]){ const e = L[Math.min(n - 1, i + 1)] || L[i - 1]; GIBO(L[i], 0); } } });
   // 車の橋と歩行者の橋の間の高欄（歩道の内側）
-  { const w = sP === 0 ? 1 : -1, sw = sP === 0 ? b.SL : b.SR, L = EDGE(K, b, w, 0).map((p, i) => { const s = sw && sw[i] ? sw[i] : 0; return s > 1 ? EDGE(K, b, w, s + 0.12)[i] : null; }); if(L.some(p => p)){ RAILV(K, L, 0.16, 0.95, cr, { bars: [[0.88, 0.16], [0.5, 0.11], [0.2, 0.11]], pw: 0.14 }); for(let i = 3; i < n; i += 7) if(L[i]) GIBO(L[i], 0); } }
+  // 白線の 0.45m 外にそろえる（橋のデータの歩道の幅は、描いてある車道より内側に入っているので使わない）
+  { const W = WL11(K), P = [[1124, -429.95], [1133, -429.7], [1155, -429.2], [1173, -428.56], [1213, -426.7], [1247, -425.1], [1252, -425.35]], L = []; for(let i = 0; i < n; i++){ const x = b.X[i]; let q = null; for(let k = 0; k + 1 < P.length; k++) if(x >= P[k][0] && x <= P[k + 1][0]) q = P[k][1] + (P[k + 1][1] - P[k][1]) * (x - P[k][0]) / (P[k + 1][0] - P[k][0]); if(q === null){ L.push(null); continue; } const [u, v] = W(x, q); L.push([u, b.Y[i] - K.H.y, v]); } RAILV(K, L, 0.0, 1.05, cr, { bars: [[0.98, 0.16], [0.6, 0.11], [0.26, 0.11]], pw: 0.15 }); for(let i = 3; i < n; i += 7) if(L[i]) GIBO([L[i][0], L[i][1] - 0.2, L[i][2]], 0); }
   // 赤みのある茶の桁
   for(const s of [1, -1]) GIRD(K, b, s, -0.06, -1.75, -0.12, "#8d5f4b");
   // 灯籠: 西の端の北側と、川の中の 2 か所の両側
