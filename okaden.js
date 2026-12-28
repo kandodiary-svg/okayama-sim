@@ -14231,7 +14231,7 @@ const TownKit = (() => {
   let segR = null, shopR = null, junR = null, nOcc = false;
   const rk = (x, z) => Math.floor(x / RC) + "_" + Math.floor(z / RC), addR = (M, x, z, v) => { const k = rk(x, z); let L = M.get(k); if(!L) M.set(k, L = []); if(L[L.length - 1] !== v) L.push(v); };
   let shopsJ = null;
-  let ixRun = null, ixOk = false; const index = () => { if(ixOk) return true; if(!Traffic.ready) return false; if(!ixRun) ixRun = indexG(); const t = performance.now(), LB = Spare.ms(6); while(performance.now() - t < LB) if(ixRun.next().done){ ixRun = null; return ixOk = true; } return false; };
+  let ixRun = null, ixOk = false; const index = () => { if(ixOk) return true; if(!Traffic.ready) return false; if(!ixRun) ixRun = indexG(); const t = performance.now(); while(performance.now() - t < 6) if(ixRun.next().done){ ixRun = null; return ixOk = true; } return false; };
   function* indexG(){ // 車線 → 128m の区画、交差点、店
     segR = new Map(); junR = new Map(); const nd = new Map(); let c = 0;
     for(const g of Traffic.segs){ if(!g.lane || !g.P || g.P.n < 3) continue; if(++c % 400 === 0) yield; const A = g.P.P, n = g.P.n, m = Math.max(1, Math.floor(40 / Math.max(0.5, g.P.len / n))); for(let i = 0; i < n; i += m) addR(segR, A[i * 3], A[i * 3 + 2], g); addR(segR, A[(n - 1) * 3], A[(n - 1) * 3 + 2], g);
@@ -14520,7 +14520,7 @@ const TownKit = (() => {
       /* v405: 物が 1 つ置かれるたびに、その升の形を全部作り直していた。もう形がある升は、置く仕事が 1.2 秒落ち着いてから（続いていても 4 秒で）1 回だけ作り直す */
       if(C.g[l] !== C.gen && !(C.m[l] && !C.rm && window.__playReady && t0 - C.gt < 1200 && t0 - C.gd < 4000)) todo.push([d + (C.m[l] ? 30 : 0), C, l]); else if(C.g[l] === C.gen){ C.gd = 0; C.rm = false; }
       let sh = C.m[l] ? l : C.m[1] ? 1 : C.m[2] ? 2 : 0; for(let q = 0; q < 3; q++) if(C.m[q]) C.m[q].visible = q === sh; if(C.m[sh]) tris += C.m[sh].userData.tris; items += C.items.size; }
-    todo.sort((a, b) => a[0] - b[0]); const lim = Spare.ms(LITE ? 4 : 6), t1 = performance.now(); let ti = 0; while(performance.now() - t1 < lim){   // 1 升を組み立てる途中でも、時間が来たら次のコマへ
+    todo.sort((a, b) => a[0] - b[0]); const lim = LITE ? 4 : 6; let ti = 0; while(performance.now() - t0 < lim){   // 1 升を組み立てる途中でも、時間が来たら次のコマへ
       if(!job){ if(ti >= todo.length) break; const [, C, l] = todo[ti++]; if(C.g[l] === C.gen) continue; job = { C, l, gen: C.gen, it: build(C, l) }; }
       const J = job; if(grid.get(J.C.i + "_" + J.C.j) !== J.C || J.gen !== J.C.gen){ job = null; continue; } const r = J.it.next(); if(!r.done) continue; job = null; const { C, l } = J; free(C.m[l]); C.m[l] = r.value; C.g[l] = J.gen; for(let q = 0; q < 3; q++) if(C.m[q]) C.m[q].visible = q === l; }
     st.tris = tris; st.items = items; st.todo = todo.length; st.build = +(performance.now() - t0).toFixed(1); st.worst = Math.max(st.worst, st.build); }
@@ -14531,11 +14531,11 @@ const TownKit = (() => {
   function tick(cam){ if(fails > 20) return; try { tick1(cam); if(fails) fails -= 0.05; } catch(e){ run = null; if(Math.floor(fails++) % 7 === 0) console.warn("townkit tick", e); } }
   function tick1(cam){ if(!ok || !Car.G || !Traffic.ready) return; const now = performance.now(); if(now - lastT < 60) return; lastT = now; if(!grp){ grp = new THREE.Group(); grp.name = "tk_grp"; grp.matrixAutoUpdate = false; world.add(grp); renderer.domElement.addEventListener("webglcontextrestored", () => { for(const C of grid.values()){ C.m.forEach(free); C.m = [null, null, null]; C.g = [-1, -1, -1]; } }); }
     if(!index() || !shopsReady) return; rail(); otherOcc(); const hel = S.mode === "heli" && Heli.H && Heli.H.active, high = hel && Heli.H.agl > 160; grp.visible = !(hel && Heli.H.agl > 700); if(!grp.visible) return;
-    const NG = LITE ? 150 : 290, t0 = performance.now(), B = Spare.ms(LITE ? 4 : 7);
+    const NG = LITE ? 150 : 290, t0 = performance.now(), B = LITE ? 4 : 7;
     if(!cReady || ((!nOcc || !treeOk || !koOk) && now - t00 < 90000 && !(placedT && now - placedT > 12000))) return; if(!run && buildings(cam)){ draw(cam, high); return; }
     if(!run){ let bd = 1e9; const i0 = Math.floor(cam.x / RC), j0 = Math.floor(cam.z / RC); runK = null; for(let i = i0 - 3; i <= i0 + 3; i++) for(let j = j0 - 3; j <= j0 + 3; j++){ const k = i + "_" + j; if(done.has(k)) continue; const d = Math.hypot(Math.max(i * RC - cam.x, 0, cam.x - (i + 1) * RC), Math.max(j * RC - cam.z, 0, cam.z - (j + 1) * RC)); if(d < NG && d < bd){ bd = d; runK = k; } }
       if(runK){ run = gen(runK); done.set(runK, 1); } else for(const ck of WallDetail.built.keys()) if(!wdone.has(ck)){ run = wallCell(ck); runK = "W" + ck; break; } }
-    const t2 = performance.now(); if(run) try { while(performance.now() - t2 < B) if(run.next().done){ run = null; if(runK[0] !== "W") st.gen++; break; } } catch(e){ console.warn("townkit gen", runK, e); run = null; }
+    if(run) try { while(performance.now() - t0 < B) if(run.next().done){ run = null; if(runK[0] !== "W") st.gen++; break; } } catch(e){ console.warn("townkit gen", runK, e); run = null; }
     if(done.size > 70 && !run) for(const k of done.keys()){ const [i, j] = k.split("_").map(Number); if(Math.hypot((i + 0.5) * RC - cam.x, (j + 0.5) * RC - cam.z) < 800) continue; drop("R" + k); for(const [t, q] of (sites.R && sites.R[k]) || []) drop("S" + t + q); done.delete(k); }
     if(wdone.size > 260) for(const k of wdone){ const [i, j] = k.split("_").map(Number); if(Math.hypot((i + 0.5) * 60 - cam.x, (j + 0.5) * 60 - cam.z) < 800) continue; drop("W" + k); wdone.delete(k); }
     draw(cam, high); }
@@ -17605,18 +17605,20 @@ const Ease = (() => {
   return { frame, get lv(){ return lv; }, get v(){ return L[lv]; }, set(v){ lv = Math.max(0, Math.min(2, v | 0)); hold = performance.now() + 9000; good = 0; } };
 })();
 window.__Ease = Ease;
-/* 遊んでいる間に少しずつ進める仕事（街の部品・壁の飾り・線路の片付け・JR の車内・地図の区画）の、1 コマの合計の上限（Spare）。
-   それぞれに 4〜10ms の上限はあったが、始まった直後は 6 つほどが同じコマに重なり、合計で 30〜50ms になっていた。
-   先に使った分を引いた残りだけを渡す。残りが無くても min（ふつう 1ms）は渡すので、どの仕事も止まらない。
-   途中で区切れない大きな仕事（壁の取り出し、線路の上の物の切り取り、建物 1 棟など。1 つ 15〜40ms）は、同じコマでほかの仕事が 5ms 使っていたら次のコマへ回す（ok）。10 コマ待ったら必ず進める。
-   使うのは、立ち止まっている時と歩いている時だけ。車・電車・ヘリなどで街を進む間（秒速 5m より速い時）は、部品が出るのが遅れて見えるので、今までどおりそれぞれの上限で作る */
-const Spare = (() => { const CAP = 12, last = new Map(), at = new THREE.Vector3(1e9, 0, 0); let used = 0, max = 0, no = 0, on = 0, t = 0, fast = 0;   // on = run の中で始めた時刻（中の仕事どうしも、残りを分け合う）
-  const off = () => !window.__playReady || Pause.held || fast > 0;
+/* 遊んでいる間に少しずつ進める仕事（壁の飾り・JR の車内・地図の区画・建物など）が、同じコマに重ならないようにする（Spare）。
+   それぞれに 4〜10ms の上限はあったが、始まった直後は 6 つほどが重なり、合計で 30〜50ms になっていた。
+   ms(want, min): そのコマの合計 12ms から、先に使った分を引いた残り。残りが無くても min は渡すので、止まらない。
+   ok(id) / run(id, f): 途中で区切れない仕事（壁の取り出し、特徴的な建物 1 棟。1 つ 15〜40ms）を、同じコマでほかの仕事が 5ms 使っていたら次のコマへ回す。10 コマ待ったら必ず進める。
+   街の小物（TownKit）と線路の片付け（RailEnv）は、遅れると見て分かるので待たせない。使った時間を数えるだけ。
+   使うのは徒歩で、立ち止まっている時と歩いている時だけ。車・電車・ヘリの時と、速く進む時（秒速 5m より速い）、裏のタブでは、今までどおりそれぞれの上限で作る */
+const Spare = (() => { const CAP = 12, last = new Map(), at = new THREE.Vector3(1e9, 0, 0); let used = 0, max = 0, no = 0, t = 0, fast = 0;
+  const off = () => !window.__playReady || Pause.held || fast > 0 || !Walk.active || S.mode === "car" || document.hidden;
   const ok = id => { if(off()) return true; if(used > 5 && no - (last.get(id) || 0) < 10) return false; last.set(id, no); return true; };
-  // 0.25 秒ごとに、見ている所の進む速さを見る。速かったら 3 秒の間は上限を使わない
+  const add = t0 => { used += Math.max(0, performance.now() - t0); };
+  // 0.25 秒ごとに、見ている所の進む速さを見る。速かったら 3 秒の間は使わない
   function frame(now){ if(used > max) max = used; used = 0; no++; if(now - t < 250) return; const p = camera.position, v = at.distanceTo(p) / (now - t) * 1000; fast = v > 5 ? 3000 : Math.max(0, fast - (now - t)); at.copy(p); t = now; }
-  return { ok, frame, run(id, f, a){ if(!ok(id)) return; const t0 = on = performance.now(); try { f(a); } finally { on = 0; used += performance.now() - t0; } },
-    ms(want, min = 1){ return off() ? want : Math.max(min, Math.min(want, CAP - used - (on ? performance.now() - on : 0))); }, add(t0){ if(!on) used += Math.max(0, performance.now() - t0); }, get used(){ return used; }, get fast(){ return fast; }, get max(){ const m = max; max = 0; return m; } }; })();
+  return { ok, frame, add, off, run(id, f, a){ if(!ok(id)) return; const t0 = performance.now(); try { f(a); } finally { add(t0); } }, count(f, a){ const t0 = performance.now(); try { f(a); } finally { add(t0); } },
+    ms(want, min = 1){ return off() ? want : Math.max(min, Math.min(want, CAP - used)); }, get used(){ return used; }, get max(){ const m = max; max = 0; return m; } }; })();
 window.__Spare = Spare;
 /* v337: 音量（全体・放送と声・BGM。0〜100、既定は 100＝今までと同じ）。効果音の強さ（FeelUI）とは別に掛かる。変えるのは Windows 版の設定画面から */
 const VOL = (() => {
@@ -27017,7 +27019,7 @@ const WallDetail = (() => {
       if(!e.bs){ const c = e.c; e.bs = [c.origin[0] + bs.center.x * c.scale, c.origin[2] + bs.center.z * c.scale, bs.radius * c.scale]; }
       if(Math.hypot(e.bs[0] - cam.x, e.bs[1] - cam.z) - e.bs[2] > NEAR + 40) continue;
       indexRoofs(e.bs[0], e.bs[1], e.bs[2] + 20); extract(e); for(const [k, m] of built) if(m === null) built.delete(k);   // 壁が増えたので空だった区画は作り直す
-      if(performance.now() - t0 > (window.__playReady ? (Spare.fast ? 8 : 4) : 30)){ if(window.__playReady){ lastT = now - (Spare.fast ? 250 : 300); Spare.add(t0); } return; }
+      if(performance.now() - t0 > (window.__playReady ? (Spare.off() ? 8 : 4) : 30)){ if(window.__playReady){ lastT = now - (Spare.off() ? 250 : 300); Spare.add(t0); } return; }
     }
     if(OFF) return;   // ?wd=0: 壁は取り出す（撮影の位置決め用）が、形は作らない
     // 区画を作る・捨てる
@@ -29271,7 +29273,7 @@ const RailEnv = (() => {
     if(qi >= queue.length){ if(now - lastT < 700 && !force) return; lastT = now; queue = []; qi = 0; const D = trainSet();
       const walk = (o) => { if(D.has(o) || (o.userData && (o.userData.jr || o.userData.veh || o.userData.dyn)) || own(o)) return; if((o.isMesh || o.isInstancedMesh || (o.isLineSegments && o.name === "pwires")) && o.geometry && !done(o)) queue.push(o); for(const c of o.children) walk(c); };
       for(const r of roots()) walk(r); }
-    const budget = ms > 0 ? ms : force ? 1e9 : (window.__playReady ? Spare.ms(4) : 40), t0 = performance.now();
+    const budget = ms > 0 ? ms : force ? 1e9 : (window.__playReady ? 4 : 40), t0 = performance.now();
     while(qi < queue.length && performance.now() - t0 < budget) proc(queue[qi++]);
     if(bldgDirty.size && qi >= queue.length && now - wdT > 1500){ wdT = now; const F = bldgDirty; bldgDirty = new Set();
       try { WallDetail.reset(); } catch(e){}
@@ -51476,9 +51478,9 @@ function loop(now){ Spare.frame(now);
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
-  FgProps.tick(camera.position); StopPoles.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); Spare.run("lm", LmKit.tick, camera.position); Trees.siteTick(camera.position); Spare.run("tk", TownKit.tick, camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  FgProps.tick(camera.position); StopPoles.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); Spare.run("lm", LmKit.tick, camera.position); Trees.siteTick(camera.position); Spare.count(TownKit.tick, camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   Chika.tick(dt, camera, Walk.active ? Walk.outside : null);   // v382: 駅前の地下
-  Spare.run("rail", RailEnv.tick);   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
+  Spare.count(RailEnv.tick);   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   MemTrim.tick(performance.now()); CvFree.tick(performance.now()); TexPack.tick(); ModelKit.tick(dt, camera); Batch.tick(); InstNear.tick(camera); TriCull.tick();   // v337
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   GFX.frame(now, !!window.__playReady); Ease.frame(now, !!window.__playReady); DRAW.fresh = false;

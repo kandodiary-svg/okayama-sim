@@ -631,18 +631,20 @@ const Ease = (() => {
   return { frame, get lv(){ return lv; }, get v(){ return L[lv]; }, set(v){ lv = Math.max(0, Math.min(2, v | 0)); hold = performance.now() + 9000; good = 0; } };
 })();
 window.__Ease = Ease;
-/* 遊んでいる間に少しずつ進める仕事（街の部品・壁の飾り・線路の片付け・JR の車内・地図の区画）の、1 コマの合計の上限（Spare）。
-   それぞれに 4〜10ms の上限はあったが、始まった直後は 6 つほどが同じコマに重なり、合計で 30〜50ms になっていた。
-   先に使った分を引いた残りだけを渡す。残りが無くても min（ふつう 1ms）は渡すので、どの仕事も止まらない。
-   途中で区切れない大きな仕事（壁の取り出し、線路の上の物の切り取り、建物 1 棟など。1 つ 15〜40ms）は、同じコマでほかの仕事が 5ms 使っていたら次のコマへ回す（ok）。10 コマ待ったら必ず進める。
-   使うのは、立ち止まっている時と歩いている時だけ。車・電車・ヘリなどで街を進む間（秒速 5m より速い時）は、部品が出るのが遅れて見えるので、今までどおりそれぞれの上限で作る */
-const Spare = (() => { const CAP = 12, last = new Map(), at = new THREE.Vector3(1e9, 0, 0); let used = 0, max = 0, no = 0, on = 0, t = 0, fast = 0;   // on = run の中で始めた時刻（中の仕事どうしも、残りを分け合う）
-  const off = () => !window.__playReady || Pause.held || fast > 0;
+/* 遊んでいる間に少しずつ進める仕事（壁の飾り・JR の車内・地図の区画・建物など）が、同じコマに重ならないようにする（Spare）。
+   それぞれに 4〜10ms の上限はあったが、始まった直後は 6 つほどが重なり、合計で 30〜50ms になっていた。
+   ms(want, min): そのコマの合計 12ms から、先に使った分を引いた残り。残りが無くても min は渡すので、止まらない。
+   ok(id) / run(id, f): 途中で区切れない仕事（壁の取り出し、特徴的な建物 1 棟。1 つ 15〜40ms）を、同じコマでほかの仕事が 5ms 使っていたら次のコマへ回す。10 コマ待ったら必ず進める。
+   街の小物（TownKit）と線路の片付け（RailEnv）は、遅れると見て分かるので待たせない。使った時間を数えるだけ。
+   使うのは徒歩で、立ち止まっている時と歩いている時だけ。車・電車・ヘリの時と、速く進む時（秒速 5m より速い）、裏のタブでは、今までどおりそれぞれの上限で作る */
+const Spare = (() => { const CAP = 12, last = new Map(), at = new THREE.Vector3(1e9, 0, 0); let used = 0, max = 0, no = 0, t = 0, fast = 0;
+  const off = () => !window.__playReady || Pause.held || fast > 0 || !Walk.active || S.mode === "car" || document.hidden;
   const ok = id => { if(off()) return true; if(used > 5 && no - (last.get(id) || 0) < 10) return false; last.set(id, no); return true; };
-  // 0.25 秒ごとに、見ている所の進む速さを見る。速かったら 3 秒の間は上限を使わない
+  const add = t0 => { used += Math.max(0, performance.now() - t0); };
+  // 0.25 秒ごとに、見ている所の進む速さを見る。速かったら 3 秒の間は使わない
   function frame(now){ if(used > max) max = used; used = 0; no++; if(now - t < 250) return; const p = camera.position, v = at.distanceTo(p) / (now - t) * 1000; fast = v > 5 ? 3000 : Math.max(0, fast - (now - t)); at.copy(p); t = now; }
-  return { ok, frame, run(id, f, a){ if(!ok(id)) return; const t0 = on = performance.now(); try { f(a); } finally { on = 0; used += performance.now() - t0; } },
-    ms(want, min = 1){ return off() ? want : Math.max(min, Math.min(want, CAP - used - (on ? performance.now() - on : 0))); }, add(t0){ if(!on) used += Math.max(0, performance.now() - t0); }, get used(){ return used; }, get fast(){ return fast; }, get max(){ const m = max; max = 0; return m; } }; })();
+  return { ok, frame, add, off, run(id, f, a){ if(!ok(id)) return; const t0 = performance.now(); try { f(a); } finally { add(t0); } }, count(f, a){ const t0 = performance.now(); try { f(a); } finally { add(t0); } },
+    ms(want, min = 1){ return off() ? want : Math.max(min, Math.min(want, CAP - used)); }, get used(){ return used; }, get max(){ const m = max; max = 0; return m; } }; })();
 window.__Spare = Spare;
 /* v337: 音量（全体・放送と声・BGM。0〜100、既定は 100＝今までと同じ）。効果音の強さ（FeelUI）とは別に掛かる。変えるのは Windows 版の設定画面から */
 const VOL = (() => {
@@ -10043,7 +10045,7 @@ const WallDetail = (() => {
       if(!e.bs){ const c = e.c; e.bs = [c.origin[0] + bs.center.x * c.scale, c.origin[2] + bs.center.z * c.scale, bs.radius * c.scale]; }
       if(Math.hypot(e.bs[0] - cam.x, e.bs[1] - cam.z) - e.bs[2] > NEAR + 40) continue;
       indexRoofs(e.bs[0], e.bs[1], e.bs[2] + 20); extract(e); for(const [k, m] of built) if(m === null) built.delete(k);   // 壁が増えたので空だった区画は作り直す
-      if(performance.now() - t0 > (window.__playReady ? (Spare.fast ? 8 : 4) : 30)){ if(window.__playReady){ lastT = now - (Spare.fast ? 250 : 300); Spare.add(t0); } return; }
+      if(performance.now() - t0 > (window.__playReady ? (Spare.off() ? 8 : 4) : 30)){ if(window.__playReady){ lastT = now - (Spare.off() ? 250 : 300); Spare.add(t0); } return; }
     }
     if(OFF) return;   // ?wd=0: 壁は取り出す（撮影の位置決め用）が、形は作らない
     // 区画を作る・捨てる
@@ -12297,7 +12299,7 @@ const RailEnv = (() => {
     if(qi >= queue.length){ if(now - lastT < 700 && !force) return; lastT = now; queue = []; qi = 0; const D = trainSet();
       const walk = (o) => { if(D.has(o) || (o.userData && (o.userData.jr || o.userData.veh || o.userData.dyn)) || own(o)) return; if((o.isMesh || o.isInstancedMesh || (o.isLineSegments && o.name === "pwires")) && o.geometry && !done(o)) queue.push(o); for(const c of o.children) walk(c); };
       for(const r of roots()) walk(r); }
-    const budget = ms > 0 ? ms : force ? 1e9 : (window.__playReady ? Spare.ms(4) : 40), t0 = performance.now();
+    const budget = ms > 0 ? ms : force ? 1e9 : (window.__playReady ? 4 : 40), t0 = performance.now();
     while(qi < queue.length && performance.now() - t0 < budget) proc(queue[qi++]);
     if(bldgDirty.size && qi >= queue.length && now - wdT > 1500){ wdT = now; const F = bldgDirty; bldgDirty = new Set();
       try { WallDetail.reset(); } catch(e){}
@@ -34502,9 +34504,9 @@ function loop(now){ Spare.frame(now);
   if(window.__camfix){ const c=window.__camfix; camera.position.set(c.pos[0],c.pos[1],c.pos[2]); camera.up.set(0,1,0); camera.lookAt(c.look[0],c.look[1],c.look[2]); if(c.roll) camera.rotateZ(c.roll); if(c.fov && camera.fov !== c.fov){ camera.fov = c.fov; camera.updateProjectionMatrix(); } }   // 確認用の固定カメラ
   if(!_skyObj || !_skyObj.parent) _skyObj=scene.getObjectByName("sky");   // v96: 毎コマ シーン全体を名前で探していた（数万の物体をたどる）→ 一度見つけたら覚えておく
   const sky=_skyObj; if(sky){ sky.position.copy(camera.position); if(LITE){ const k=Math.min(1, camera.far*0.92/3000); if(sky.scale.x!==k) sky.scale.setScalar(k); } }   // v209: スマホは空の球を描く距離の内側へ
-  FgProps.tick(camera.position); StopPoles.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); Spare.run("lm", LmKit.tick, camera.position); Trees.siteTick(camera.position); Spare.run("tk", TownKit.tick, camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
+  FgProps.tick(camera.position); StopPoles.tick(camera.position); FgStreet.tick(camera.position); ShrineKit.tick(camera.position); Spare.run("lm", LmKit.tick, camera.position); Trees.siteTick(camera.position); Spare.count(TownKit.tick, camera.position); PoleLamps.update(); ResMarks.tick(camera.position);   // v150: 近くの自販機・電柱は細かいモデル
   Chika.tick(dt, camera, Walk.active ? Walk.outside : null);   // v382: 駅前の地下
-  Spare.run("rail", RailEnv.tick);   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
+  Spare.count(RailEnv.tick);   // v289: 線路の上に入る物を消す（新しく読んだ物から順に）
   MemTrim.tick(performance.now()); CvFree.tick(performance.now()); TexPack.tick(); ModelKit.tick(dt, camera); Batch.tick(); InstNear.tick(camera); TriCull.tick();   // v337
   Snow.frame(dt, Env.head);   // v177: 雪（真上からの高さ・車線の地図、降る雪）
   GFX.frame(now, !!window.__playReady); Ease.frame(now, !!window.__playReady); DRAW.fresh = false;
