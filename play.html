@@ -122,6 +122,7 @@ body.page-play #menu{ visibility:hidden; }
 /* 横向きのスマホ: 停留所の手前では、板の中を停留所名とバーだけにする（下のハンドルの絵に隠れないように） */
 @media (max-height:520px) and (orientation:landscape){ #busui.stopping .bpanel > :is(.bus-krow,.progtrack,.req,.small,.diarow,.pace){ display:none !important; } }
 @media (max-width:619px) and (max-height:740px){ #busui.stopping .bpanel > :is(.progtrack,.small,.diarow,.pace){ display:none !important; } }   /* 小さい縦のスマホも同じ */
+@media (max-width:619px){ body.bx-on #busui.stopping .bpanel > :is(.progtrack,.small,.diarow,.pace){ display:none !important; } }   /* 上級者モードは、ハンドルが札に近い */
 /* 上級者モードの低い画面: 左下の大きな操作の板が左上の板と重なるので、バーは板の右どなり、札は右上の地図の下へ */
 @media (min-width:620px) and (min-height:521px) and (max-height:860px){
   body.bx-on #busui.stopping .stopguide{ position:absolute; left:calc(100% + 12px); top:36px; width:min(320px, calc(100vw - 508px)); margin:0; background:rgba(40,32,16,.94); }
@@ -1990,5 +1991,5 @@ html body #life-shop.oka-phone .lp-st time{ font-weight:800; } html body #life-s
 #life-d1 .d1-n{ margin:6px 0 2px; padding:6px 11px; border-radius:9px; border:1px solid #19c3b8; background:#0b7f78; color:#fff; font:700 12.5px var(--oka-sans,inherit); cursor:pointer; }
 </style>
 <script>window.OKA_PAGE="play";</script>
-<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=34a4f63e18"><\/script>')</script>
-<script src="okaden.js?v=f5cc76cc64"></script>
+<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=bccf52445a"><\/script>')</script>
+<script src="okaden.js?v=7af8874f99"></script>

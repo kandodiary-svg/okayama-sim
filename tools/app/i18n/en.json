@@ -4058,7 +4058,14 @@
 "後ろへ下がり、緑に入ったら止まる": "Back up and stop in the green zone",
 "押している間 下がる": "hold to back up",
 "いったん離して、押し直す": "let go, then press again",
-"枠から横にずれています。寄せて止め直す（左上に残りの距離）": "Off to the side of the box. Move closer and stop again (distance at the top left)"
+"枠から横にずれています。寄せて止め直す（左上に残りの距離）": "Off to the side of the box. Move closer and stop again (distance at the top left)",
+"前・左・後ろ・右": "forward, left, back, right",
+"いっぱいに倒すと早足、「走る」を押すと走ります。": "Push it all the way to walk fast; press \"Run\" to run.",
+"指を横に動かすと、向きが変わります。": "Move your finger sideways to turn.",
+"「アクセル」を少し踏みながらクラッチを離すと、つながって動き出します。": "Press \"Accel\" a little while letting go of the clutch, and the bus starts to move.",
+"1,800 回転くらいで上のギアへ。止まる前にクラッチを踏みます。": "Shift up at about 1,800 rpm. Press the clutch before you stop.",
+"↑ で前進に戻ります。": "↑ returns to forward.",
+"「アクセル」で下がり、「D」で前進に戻ります。": "\"Accel\" backs up; \"D\" returns to forward."
 },
 "patterns": [
 [
