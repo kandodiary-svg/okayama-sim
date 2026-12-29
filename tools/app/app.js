@@ -13293,6 +13293,35 @@ function buildSignals(list, routes){
     }
     n++;
   }
+  // 駅前広場からの東向き2現示。シミュレーターの経路に合わせた補助灯器で、実物の設置図ではない。
+  if(routes.higashi?.signals?.some(s=>s.g===223 && s.ph===2)){
+    const x=-43, y=8.65;
+    // 既設柱間を渡すメッセンジャーワイヤ。交差点内に新たな柱を立てない。
+    const span=(a,b)=>{
+      const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len>0.01)box((a[0]+b[0])/2,y+1.14,(a[1]+b[1])/2,dx/len,dz/len,len,0.06,0.06);
+    };
+    const poles=placed.filter(q=>list[q[4]].g===223);
+    for(const side of [-1,1]){
+      const end=[x,side<0?-10:0];
+      const pole=poles.filter(q=>side*(q[1]-end[1])>0).sort((a,b)=>Math.hypot(a[0]-x,a[1]-end[1])-Math.hypot(b[0]-x,b[1]-end[1]))[0];
+      const base=pole||[x,side<0?-29:26];
+      cyl(base[0],base[1],Car.hAt(base[0],base[1])+(pole?5:0),y+1.2,0.085);
+      span(base,end);
+    }
+    span([x,-10],[x,0]);
+    for(const [z,ph,label] of [[-10,2,"電車"],[0,0,"バス"]]){
+      box(x,y,z,1,0,0.36,0.66,1.94);
+      for(const dz of [-0.68,0.68])box(x,y+0.72,z+dz,1,0,0.065,0.87,0.065);
+      for(let k=0;k<3;k++) lamps.push({p:[x-0.20,y,z+(k-1)*0.58],k,f:[-1,0],g:223,ph,station:true});
+      const c=document.createElement("canvas"); c.width=256;c.height=80;
+      const ctx=c.getContext("2d");ctx.fillStyle="#f8fafc";ctx.fillRect(0,0,256,80);
+      ctx.fillStyle="#142136";ctx.font="bold 68px sans-serif";ctx.textAlign="center";ctx.fillText(label,128,64);
+      const tex=new THREE.CanvasTexture(c);
+      const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.64,0.51),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
+      sign.name="signal";sign.position.set(x-0.19,y+0.66,z);sign.rotation.y=-Math.PI/2;world.add(sign);
+    }
+  }
   const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x46494c, side: THREE.DoubleSide })); m.name = "signal"; m.castShadow = true; m.receiveShadow = true;
   world.add(m);
@@ -13369,11 +13398,11 @@ let arrowMesh=null, arrowData=[];
 function buildSignalLamps(all){
   const list=all.filter(l=>l.k!==3), arr=all.filter(l=>l.k===3); lampData=list; arrowData=arr; if(!list.length) return;
   const m4=new THREE.Matrix4(), q=new THREE.Quaternion(), up=new THREE.Vector3(0,0,1);
-  const make=(g,L)=>{ const M=new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({color:0xffffff}), L.length);
+  const make=(g,L)=>{ const M=new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}), L.length);
     L.forEach((l,i)=>{ q.setFromUnitVectors(up, new THREE.Vector3(l.f[0],0,l.f[1]).normalize());
-      m4.compose(new THREE.Vector3(l.p[0],l.p[1],l.p[2]), q, new THREE.Vector3(1,1,1)); M.setMatrixAt(i,m4); M.setColorAt(i,lampOff); });
+      m4.compose(new THREE.Vector3(l.p[0],l.p[1],l.p[2]), q, new THREE.Vector3().setScalar(l.station?1.30:1)); M.setMatrixAt(i,m4); M.setColorAt(i,lampOff); });
     world.add(M); return M; };
-  lampMesh=make(new THREE.CircleGeometry(0.15,12), list);
+  lampMesh=make(new THREE.CircleGeometry(0.184,16), list);
   if(arr.length){ const sh=new THREE.Shape(); [[-0.13,0.035],[0.02,0.035],[0.02,0.115],[0.15,0],[0.02,-0.115],[0.02,-0.035],[-0.13,-0.035]].forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1]));
     arrowMesh=make(new THREE.ShapeGeometry(sh), arr); arrowMesh.name="signal_arrow"; }
 }
@@ -16782,7 +16811,7 @@ const Bus = (() => {
     const sg=D.signals[st.sigI];
     let sTxt="--", sCls="off", sDist="--";   // v97: 信号が無い（遠い）ときに緑の灯りが点いていた
     if(sg){ const d=sg.s-(st.s+5); const s_=phaseState(sg.g, sg.ph, simT, sg.ar);
-      if(d<200){ sTxt=["進行","注意","停止"][s_]; sCls=["green","yellow","red"][s_]; sDist=Math.max(0,Math.round(d))+" m"; }
+      if(d<(sg.g===223?250:200)){ sTxt=off?"経路外":s_===0&&phaseState(sg.g,sg.ph,simT)!==0?"右折 →":["進行","注意","停止"][s_]; sCls=off?"off":["green","yellow","red"][s_]; sDist=off?"--":Math.max(0,Math.round(d))+" m"; }
       if(d<0 && d>-8){ if(s_===2 && !sg._run){ sg._run=true; st.score=Math.max(0,st.score-50); busSay("赤信号を越えました（-50点）。"); } st.sigI++; } }
     $("bus-siglamp").className="siglamp "+sCls; $("bus-sig").textContent=sTxt; $("bus-sigd").textContent=sDist;
     // 降車ボタン
@@ -16859,7 +16888,7 @@ const Bus = (() => {
     const q=pathPt(P,s), t=pathTan(P,s); st.idx=Math.max(0,bi-2); return {x:q.x, z:q.z, yaw:Math.atan2(t.x,t.z)};
   }
   function onRoute(){ return !st.off; }
-  return { init, prep, walkPoles,walkPolesSteps, havePole, makePole, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), BDC, get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
+  return { init, prep, walkPoles,walkPolesSteps, havePole, makePole, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), BDC, get drivePath(){return P}, get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
 })();
 /* v363: 街のバス停の標柱（BusStops の表の位置）。どのモードでも、カメラの近くの分だけ立てる。運転中の系統の停留所は Bus の標柱があるので、舗装だけ出す。
    歩道が描かれていない道（岡大西門など 300 か所ほど）は、草地や空き地に標柱だけが立って見えたので、縁石と点字ブロックの付いた乗り場の舗装を、停まるバスの横に敷く。
@@ -21991,6 +22020,84 @@ function targetAccel(dt){
   if(v > 0.05 || a > 0) a -= 35.3 * g;
   return a;
 }
+// 自分の進入方向と経路の判定信号が一致する灯器だけを指す。一致しないときは位置を推測しない。
+const RouteLight=(()=>{
+  let tag, dot, text, lock, last, lamps, target, status, lastPhase;
+  const pt=new THREE.Vector3();
+  function find(q,bus){
+    const s=bus?q.s:q.stop, at=d=>bus?pathPt(Bus.drivePath,d):pointAt(d);
+    const a=at(s-3), b=at(s+2), v=b.clone().sub(a).normalize();
+    let best=Infinity, hit=null;
+    function check(l,arrow){
+      if(l.g!==q.g||l.ph!==q.ph||(!arrow&&l.k!==1))return;
+      if(l.station && (bus?l.ph!==0:l.ph!==2))return;
+      if(!arrow && bus && (q.ar??null)!==(l.ar??null))return;
+      const dx=l.p[0]-a.x,dz=l.p[2]-a.z, alignment=-v.x*l.f[0]-v.z*l.f[1];
+      const distance=Math.hypot(dx,dz);
+      if(alignment<0.74||distance>85||v.x*dx+v.z*dz<0)return;
+      const cost=distance+35*(1-alignment)+Math.abs(v.x*dz-v.z*dx);
+      if(cost<best){best=cost;hit=l}
+    }
+    for(const l of lamps||[])check(l,false);
+    if(!bus&&!hit)for(const l of _tramArr)if(l.key===S.key)check(l,true);
+    return hit;
+  }
+  function hide(){if(tag)tag.hidden=true}
+  function draw(){
+    const bus=S.mode==="bus";
+    if(Walk.active || (bus ? !Bus.active||Bus.st.done||Bus.st.off||Car.C.view!=="driver" : S.mode!=="tram"||!S.running||S.view!=="cab"||VEH().jr))return hide();
+    const first=bus?Bus.data.signals[Bus.st.sigI]:S.signals[S.sigIndex];
+    const block=first?.block!=null?first:null;
+    const q=block?S.signals[S.sigIndex+1]:first;
+    if(block && (!q || q.stop-block.stop>35))return hide();
+    if(!q||q.block!=null||q.g==null||!S.scene?.isects?.[q.g])return hide();
+    const d=bus?q.s-Bus.st.s-5:q.stop-S.pos;
+    if(d>(q.g===223?250:150)||d< -3.1)return hide();
+    const st=bus?phaseState(q.g,q.ph,S.t,q.ar):routeSignalState(q);
+    if(last!==q||lamps!==S._sigLamps){
+      lamps=S._sigLamps;last=q;target=find(q,bus);lastPhase=null;
+    }
+    // 矢印・丸灯の切替時に表示と採点が1/4秒ずれないようにする。
+    const right=bus&&st===0&&phaseState(q.g,q.ph,S.t)!==0;
+    const phase=st+(right?3:0);
+    if(lastPhase!==phase){lastPhase=phase;updateLamps(S.t)}
+    if(DriveView.focused)return hide();
+    if(!tag){
+      tag=document.createElement("div");tag.id="route-light";tag.setAttribute("aria-hidden","true");
+      tag.style.cssText="position:fixed;left:0;top:0;z-index:9;pointer-events:none;white-space:nowrap;border:1px solid #ffffff90;border-radius:7px;padding:4px 8px;background:#081523f5;color:white;font:700 clamp(12px,1.03vw,16px)/1.35 sans-serif;box-shadow:0 2px 7px #0006";
+      dot=document.createElement("span");dot.style.cssText="display:inline-block;width:.84em;height:.84em;border-radius:100%;margin-right:6px;vertical-align:-.02em";
+      lock=document.createElement("div");lock.style.cssText="margin-bottom:3px;border-bottom:1px solid #ffffff55;padding-bottom:3px";
+      text=document.createElement("span");tag.append(lock,dot,text);
+      const tip=document.createElement("i");tip.style.cssText="position:absolute;bottom:-9px;left:50%;margin-left:-7px;border:7px solid transparent;border-top:9px solid white;border-bottom:0";tag.append(tip);
+      document.body.append(tag);
+    }
+    const en=window.OKA_LANG==="en";
+    let x=innerWidth/2,y=Math.max(84,innerHeight*0.36), pinned=false;
+    if(target && d<120){
+      camera.updateMatrixWorld();
+      pt.fromArray(target.p).project(camera);
+      const px=(pt.x+1)*innerWidth/2,py=(1-pt.y)*innerHeight/2;
+      if(pt.z>=-1&&pt.z<1&&px>82&&px<innerWidth-82&&py>(block?125:85)&&py<innerHeight*.8){
+        pinned=true;x=px;y=py-Math.min(65,12+innerHeight*1.14/Math.max(6,camera.position.distanceTo(pt.fromArray(target.p))));
+      }
+    }
+    const blocked=block&&routeSignalState(block)===2;
+    lock.hidden=!block;
+    if(block){
+      const line=(en?(blocked?"Track occupied":"Track clear"):(blocked?"分岐で停止":"分岐は空き"))+"  "+Math.max(0,Math.round(block.stop-S.pos))+" m";
+      if(lock.textContent!==line)lock.textContent=line;
+      lock.style.color=blocked?"#ff9585":"#d3dfe6";
+    }
+    const name=bus?(en?"Bus":"バス"):(en?"Tram":"電車");
+    const action=blocked?(en?["Green","Amber","Red"]:["青","黄","赤"])[st]:right?(en?"Right →":"右折 →"):(en?["Go","Caution","Stop"]:["進行","注意","停止"])[st];
+    const label=(block?(en?"Tram signal":"電車信号"):name)+(pinned?"  ":(en?" ahead ":" 前方 "))+action+"  "+Math.max(0,Math.round(d))+" m";
+    if(status!==label){text.textContent=label;status=label;dot.style.background=["#59f8ab","#ffd157","#ff554b"][st]}
+    tag.lastChild.hidden=!pinned;
+    tag.style.transform="translate("+Math.round(x)+"px,"+Math.round(y)+"px) translate(-50%,-100%)";
+    tag.hidden=false;
+  }
+  return {draw};
+})();
 function routeSignalState(sg){ if(sg.block!=null) return Trams.blockFree(sg.block, Trams.PLAYER) ? 0 : 2; return sg.g==null ? 0 : phaseState(sg.g, sg.ph, S.t); }
 let lastWarn=0;
 function atcUpdate(){      // 新幹線の ATC: 指示速度 = 現在の制限と、前方の制限へ向かう減速パターン（0.55m/s²）の小さいほう。超えたら自動ブレーキ、指示速度の 3km/h 下で解除
@@ -22070,7 +22177,7 @@ function tick(dt){
   const sg=S.signals[S.sigIndex];
   let stTxt="--", stCls="off", dTxt="--";   // v97: 250m 以内に信号が無いときは「進行」と緑ではなく、灯りを消して「--」
   if(sg){ const d=sg.stop-S.pos, st=routeSignalState(sg);
-    if(d<250){ dTxt=Math.max(0,Math.round(d))+" m"; stTxt=sg.block!=null ? ["閉そく 進行","注意","閉そく 停止"][st] : ["進行","注意","停止"][st]; stCls=["green","yellow","red"][st]; }
+    if(d<250){ dTxt=Math.max(0,Math.round(d))+" m"; stTxt=sg.block!=null ? ["区間空き","注意","区間停止"][st] : ["進行","注意","停止"][st]; stCls=["green","yellow","red"][st]; }
     const jp=jpOf(sg);
     if(old<=jp-3 && S.pos>jp-3) S._redLine = st===2 ? sg : null;
     if(old<=jp && S.pos>jp){ if(st===2 && S._redLine===sg){ S.score=Math.max(0,S.score-50); setSubtitle("赤信号を越えました（-50点）。"+redPlace(sg)); } S._redLine=null; S.sigIndex++; }
@@ -34715,7 +34822,7 @@ function loop(now){
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
   if(Cab.active){ Mirrors.renderTram(renderer, scene); Cab.update(dt,S); renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; }
-  layoutHud(); Clock.render(); if(S.mode==="bus" && Bus.active) Cab.updateStaff(); TT.tick(dt); TTFind.tick(Math.max(dt,elapsed||0));
+  RouteLight.draw(); layoutHud(); Clock.render(); if(S.mode==="bus" && Bus.active) Cab.updateStaff(); TT.tick(dt); TTFind.tick(Math.max(dt,elapsed||0));
   requestAnimationFrame(loop);
 }
 /* ---------------- v79: スマートフォン対応（画面の並べ方・タッチ操作） ----------------
