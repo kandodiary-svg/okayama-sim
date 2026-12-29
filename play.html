@@ -121,6 +121,7 @@ body.page-play #menu{ visibility:hidden; }
 .busui .stopguide.near.ok{ background:rgba(96,205,120,.16); outline-color:rgba(120,220,140,.8); } .busui .stopguide.near.ok .sgtxt{ color:#b6f5c0; }
 /* 横向きのスマホ: 停留所の手前では、板の中を停留所名とバーだけにする（下のハンドルの絵に隠れないように） */
 @media (max-height:520px) and (orientation:landscape){ #busui.stopping .bpanel > :is(.bus-krow,.progtrack,.req,.small,.diarow,.pace){ display:none !important; } }
+@media (max-width:619px) and (max-height:740px){ #busui.stopping .bpanel > :is(.progtrack,.small,.diarow,.pace){ display:none !important; } }   /* 小さい縦のスマホも同じ */
 /* 上級者モードの低い画面: 左下の大きな操作の板が左上の板と重なるので、バーは板の右どなり、札は右上の地図の下へ */
 @media (min-width:620px) and (min-height:521px) and (max-height:860px){
   body.bx-on #busui.stopping .stopguide{ position:absolute; left:calc(100% + 12px); top:36px; width:min(320px, calc(100vw - 508px)); margin:0; background:rgba(40,32,16,.94); }
@@ -224,6 +225,7 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 @media (max-width:619px){ .g-st li{ grid-template-columns:26px 1fr; } .g-st .g-k{ grid-column:2; grid-row:2; } .g-d{ grid-column:2; grid-row:1; } .g-list{ grid-template-columns:1fr; } .g-head h2{ font-size:18px; } #coach{ left:8px; right:8px; padding:6px 6px 7px 10px; } #coach b{ font-size:13.5px; } #coach .gk.gb{ font-size:12.5px; padding:4px 8px; } }
 @media (max-height:520px){ .g-head{ padding:8px 14px 6px; } .g-head h2{ font-size:16px; } .g-x{ width:32px; height:32px; } .g-body{ padding:0 14px; } .g-st li{ padding:6px 0; } .g-foot{ grid-template-columns:1fr auto; align-items:center; gap:4px 12px; padding:7px 14px; } .g-foot small{ display:none; } .g-foot label{ justify-content:flex-start; font-size:12.5px; } .g-foot label[hidden] + .g-go{ grid-column:1 / -1; } .g-go{ height:40px; padding:0 22px; font-size:15px; } }
 @media (max-height:520px) and (orientation:landscape){ #coach{ left:256px; right:276px; top:calc(48px + env(safe-area-inset-top,0px)); transform:none; max-width:none; justify-content:space-between; padding:5px 5px 6px 10px; } #coach b{ font-size:13px; } #coach .gk.gb{ font-size:12px; padding:3px 8px; } }
+@media (max-height:520px) and (max-width:759px) and (orientation:landscape){ #coach{ right:136px; top:calc(116px + env(safe-area-inset-top,0px)); } }
 .fade{ position:fixed; inset:0; z-index:40; background:#000; opacity:0; pointer-events:none; transition:opacity .6s; display:flex; align-items:center; justify-content:center; color:#f1ead9; font-size:16px; }
 .fade.on{ opacity:1; pointer-events:auto; }
 /* 運転台視点: 下のコンソールを消し、ボタンだけ小さく残す（ハンドルは3Dの運転台で操作） */
@@ -1988,5 +1990,5 @@ html body #life-shop.oka-phone .lp-st time{ font-weight:800; } html body #life-s
 #life-d1 .d1-n{ margin:6px 0 2px; padding:6px 11px; border-radius:9px; border:1px solid #19c3b8; background:#0b7f78; color:#fff; font:700 12.5px var(--oka-sans,inherit); cursor:pointer; }
 </style>
 <script>window.OKA_PAGE="play";</script>
-<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=43430cbc5f"><\/script>')</script>
-<script src="okaden.js?v=94c33e1dd4"></script>
+<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=34a4f63e18"><\/script>')</script>
+<script src="okaden.js?v=f5cc76cc64"></script>
