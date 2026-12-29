@@ -16554,10 +16554,10 @@ const Bus = (() => {
     const el = $("bus-dia"), row = $("bus-diarow"); if(!el || !row) return;
     if(!bdOn()){ row.style.display = "none"; paceSet("bus-pace", 0, false); return; } row.style.display = "";
     const lab = $("bus-dia-t");
-    const a = (st.doors && st.atStop >= 0) ? st.atStop : -1; let txt, cls = "ok", d = 0, showBar = true;
+    const a = (st.doors && st.atStop >= 0) ? st.atStop : bd.hold != null && Math.abs(Car.C.v) < 0.3 ? bd.hold : -1; let txt, cls = "ok", d = 0, showBar = true;   // v437: 早く扉を閉めた後も、動くまでは発車できる時刻を出す
     if(a >= 0){ if(a >= D.stops.length - 1){ txt = "終点"; if(lab) lab.textContent = "終点に到着"; showBar = false; }
       else { const rem = bd.sc[a].dep - bd.clk; d = -rem; if(lab) lab.textContent = "発車定刻 " + Dia.hms(bd.sc[a].dep);
-        if(rem > BDC.EARLY){ txt = "あと " + fmtRem(rem - BDC.EARLY); cls = "wait"; }   // v437: 発車してよくなるまで
+        if(rem > BDC.EARLY){ if(lab) lab.textContent = "定刻 " + Dia.hms(bd.sc[a].dep); txt = "あと " + fmtRem(rem - BDC.EARLY) + "で発車OK"; cls = "wait"; }   // v437: 発車してよくなるまで
         else { txt = "発車OK"; if(bd._ding !== a){ bd._ding = a; Snd.blip("ok"); } if(rem < -5){ txt = "遅れ " + Math.round(-rem) + " 秒"; cls = -rem > BDC.LATE ? "late" : "ok"; } } } }
     else { const i = st.stopI, sc = bd.sc[i]; if(!sc || sc.arr == null){ row.style.display = "none"; paceSet("bus-pace", 0, false); return; }
       const prev = bd.sc[i - 1], a0 = D.stops[i - 1].arc, a1 = D.stops[i].arc, u = Math.max(0, Math.min(1, (st.s + 4.6 - a0) / Math.max(1, a1 - a0)));
@@ -21557,15 +21557,16 @@ const Car = (() => {
     const sport = !!key.shift && !BX; C.sport = sport;   // v136: 上級者モードの Shift はクラッチ
     // v95: バスは ↓ 長押しで R に入ったとき、いったん ↓ を離すまで後退のアクセルにしない（押しっぱなしで急に下がらない）
     if (C._rLatch && (!dn || C.gear !== "R")) C._rLatch = false;
+    if (C._dLatch && (!up || C.gear !== "D")) C._dLatch = false;   // v437: 後退中に ↑ で止めた時も、いったん離すまで前へ出ない
     const dnR = C._rLatch ? 0 : dn;
-    const dT = Math.max(C.gear === "R" && !BX ? dnR : up, touch.thr), dB = Math.max(C.gear === "R" && !BX ? up : dn, touch.brk);   // v136: 上級者モードは R でも ↑ がアクセル・↓ がブレーキ（ペダルはそのまま）
+    const dT = Math.max(C.gear === "R" && !BX ? dnR : C._dLatch ? 0 : up, touch.thr), dB = Math.max(C.gear === "R" && !BX ? up : dn, touch.brk);   // v136: 上級者モードは R でも ↑ がアクセル・↓ がブレーキ（ペダルはそのまま）
     C.kT = dT ? (C.kT || 0) + dt : 0; C.kB = dB ? (C.kB || 0) + dt : Math.max(0, Math.min(C.kB || 0, 0.7) - dt * 2);
     const bp = Math.min(0.62, Math.max(0.3, (0.92 * (P.cmf ? P.cmf.acc : 4.6) - 0.8) / P.brake)), bt = C.kB;   // 0.8 = 転がり・空気・エンジンブレーキの目安
     const kT = !dT ? 0 : sport ? 1 : bus ? Math.min(1, 0.5 + 2 * C.kT) : Math.min(1, 0.3 + 1.6 * C.kT);   // v437: バスは 0.25 秒で全開
-    // v437: バスは踏んだ瞬間に半分近く・0.35 秒で強いブレーキ（約 4 m/s²）まで効き、そのまま止まるまで続く。1.3 秒たっても 36 km/h より速い時だけ、さらに強める。軽く押せば弱いまま（0.1 秒なら約 2 m/s²）
+    // v437: バスは踏んだ瞬間に半分近く・0.35 秒で強いブレーキ（約 4 m/s²）まで効き、そのまま止まるまで続く。1.3 秒たっても 43 km/h より速い時（およそ 62 km/h 以上から止まる時）だけ、さらに強める。軽く押せば弱いまま（0.1 秒なら約 2 m/s²）
     //       （v216 は踏み始め 30%・0.5 秒で約 2.5 m/s²・1.2 秒から強める形で、はじめの 1 秒が甘かった）
     const b0 = 0.15, bR = 0.7, bE = 2.5, bS = 0.12;
-    if (bus) C.kBx = !dB ? 0 : bt > 1.3 && Math.abs(C.v) > 10 ? Math.min(0.35, (C.kBx || 0) + dt * 0.5) : C.kBx || 0;
+    if (bus) C.kBx = !dB ? 0 : bt > 1.3 && Math.abs(C.v) > 12 ? Math.min(0.35, (C.kBx || 0) + dt * 0.5) : C.kBx || 0;
     const kB = !dB ? 0 : sport ? 1 : bus ? (Math.min(0.66, 0.36 + 0.3 * bt / 0.35) + C.kBx) * (0.45 + 0.55 * Math.min(1, Math.abs(C.v) / 2.5))
       : Math.min(1, bt < bR ? b0 + (bp - b0) * bt / bR : bp + bS * Math.max(0, bt - bE)) * (0.3 + 0.7 * Math.min(1, Math.abs(C.v) / 3));
     const APp = AP && AP.thr !== undefined;   // 試験用: 自動運転がペダルも操作するか（ハンドルだけなら運転者のペダル・定速走行が効く）
@@ -21578,7 +21579,7 @@ const Car = (() => {
       else if (kmh < 25 && !(thrIn > 0.05)) { cc.on = false; ccMsg("25 km/h を下回ったので定速走行を解除しました"); }
       else if (!(thrIn > 0.05)) {
         const err = cc.set / 3.6 - C.v;                                   // m/s
-        cc.i = Math.max(-0.1, Math.min(0.85, cc.i + err * dt * 0.06));      // 積分（坂・空気抵抗のぶんを覚える）
+        cc.i = Math.max(-0.1, Math.min(0.85, cc.i + (bus && Math.abs(err) > 1.5 ? 0 : err * dt * 0.06)));      // 積分（坂・空気抵抗のぶんを覚える）
         thrIn = Math.max(0, Math.min(1, 0.22 * err + cc.i)); brkIn = err < -1.7 ? Math.min(0.28, (-err - 1.7) * 0.07) : 0; }
       else cc.i = Math.max(cc.i, Math.min(0.85, C.thr * 0.6)); }
     // バスの戸閉インターロック。扉を閉じたあとも、発進操作までは停留ブレーキを保持する。
@@ -21591,7 +21592,7 @@ const Car = (() => {
     //   v95: バスも同じ（扉が閉まっていて止まっているとき。停留所や信号で ↓ を押して待つことがあるので、R に入るのは 1 秒押し続けたとき。入ったらいったん ↓ を離す）
     if (Math.abs(C.v) < 0.3 && !(busDoorLock) && !BX) {
       if (C.gear === "D" && dn && !up) { C._rT = (C._rT || 0) + dt; if (C._rT > (bus ? 1.0 : 0.35)) { C._rT = 0; setGear("R"); if (bus && C.gear === "R") { C._rLatch = true; C.msgT = 3; C.msg = "R（後退）に入れました — ↓ をいったん離し、もう一度 ↓ で下がります（↑ で D に戻る）"; } } } else C._rT = 0;
-      if (C.gear === "R" && up && !dn) setGear("D");
+      if (C.gear === "R" && up && !dn){ setGear("D"); if (bus && C.gear === "D"){ C._dLatch = true; C.busStopHold = true; } }
     } else C._rT = 0;
     // ハンドル
     const kSteer = kb("arrowleft") || kb("a") ? 1 : (kb("arrowright") || kb("d") ? -1 : 0);
@@ -21655,7 +21656,7 @@ const Car = (() => {
     const dec = (brakeA + resist) * dt;
     if (Math.abs(v) <= dec) v = 0; else v -= Math.sign(v) * dec;
     // v437: ブレーキで止まったら、アクセルを踏むまで止まったままにする（坂道発進の補助と同じ）。以前はブレーキを離すとクリープ（約 1.5 km/h）で動き出し、赤信号や停留所でじわじわ前に出ていた。寄せたい時はアクセルを軽く押す
-    if (bus && !BX && !APp && v === 0 && (brkIn > 0.02 || key[" "] || C.brk > 0.05) && thrIn < 0.10) C.busStopHold = true;
+    if (bus && !BX && !APp && Math.abs(v) < 0.15 && (brkIn > 0.02 || key[" "] || C.brk > 0.05) && thrIn < 0.10){ v = 0; C.busStopHold = true; }   // 表示が 0 km/h になる速さまで落ちたら止める
     if (C.gear === "D" && v < 0 && C.thr > 0.05 && !BX) v = 0;
     if(bus && (C.busStopHold || (Math.abs(initialV)<0.04 && (brkIn>0.02 || key[" "] || (BX && BusX.X.pb))))) v=0;
     C.v = Math.max(bus ? -3.0 : P.bike ? -1.4 : -8, Math.min(P.vmax, v));
@@ -27363,7 +27364,7 @@ const Pad = (() => {
     const ax = (i) => { const v = g.axes[i] || 0; return Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88; };
     const mode = S.mode;
     /* v97: Start で一時停止・再開（止めている間も Start だけは見る）。車・バスの Start（道路に戻る）は今まで通り */
-    if(paused){ if(edge(9)) tap("p"); for(let i = 0; i < g.buttons.length; i++) prev[i] = pressed(i); return; }
+    if(paused){ if(Guide.isOpen){ if(edge(0) || edge(9)) Guide.close(); } else if(edge(9) && Pause.on) tap("p"); for(let i = 0; i < g.buttons.length; i++) prev[i] = pressed(i); return; }
     if(edge(9) && !((mode === "car" || mode === "bus") && Car.C.active)) tap("p");
     /* v97: 徒歩もゲームパッドで: 左スティック = 歩く（RT・左スティック押し込みで走る）、右スティック = 見回す、A = 座る・乗る、Y = 視点、X = タクシーを呼ぶ、B = 降車ボタン、LB = 時刻表 */
     if(mode === "walk" && typeof Walk !== "undefined" && Walk.active){
@@ -34511,7 +34512,7 @@ const Pause = (() => { let on = false, el = null;
   const holds = new Set(); let redraw = 0;
   function hold(k, v){ if(v) holds.add(k); else holds.delete(k); try { Snd.pause(on || holds.size > 0); } catch(e){} }
   const PRE = "⏸ 一時停止中 — ";
-  function set(v){ v = !!v && playing(); if(v === on) return; on = v; redraw = 0; ui().style.display = on ? "grid" : "none";
+  function set(v){ v = !!v && playing(); if(v === on || (v && holds.has("guide"))) return;   /* v437: 操作の説明を開いている間はもう止まっている（説明の後ろに一時停止の画面を重ねない） */ on = v; redraw = 0; ui().style.display = on ? "grid" : "none";
     /* v97: タブの題にも出す（別のタブから戻るとき、止まっているのが分かる） */
     try { const t = document.title.replace(PRE, ""); document.title = on ? PRE + t : t; } catch(e){} if(on) setTimeout(() => { const b = el && el.querySelector("button"); if(b) try { b.focus({ preventScroll: true }); } catch(e){} }, 0); try { Snd.pause(on || holds.size > 0); } catch(e){} if(on && document.pointerLockElement) try { document.exitPointerLock(); } catch(e){} }
   addEventListener("keydown", (e) => {
@@ -34590,7 +34591,7 @@ function bootDraw(now){ if(PAGE !== "play" || window.__playReady || DRAW.gate ||
   bootDrawT = performance.now(); return true; }
 function loop(now){
   if(walkBooting||earlyBootBusy||railBusy){last=now;earlyTick(now);WarmDraw.step(now);requestAnimationFrame(loop);return;}
-  if(Pause.on || Pause.held){ last=now; if(Pause.on) Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
+  if(Pause.on || Pause.held){ last=now; Pad.poll(0, true); if(Pause.frameDue(now) || DRAW.gate){ Snow.frame(0, Env.head); if(ShaderWarm.ready()) Chika.draw(()=>Post.render(scene,camera)); if(Cab.active){ renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; } } requestAnimationFrame(loop); return; }
   const elapsed=Math.max(0,(now-last)/1000); last=now;
   /* 点検: 車とヘリも入れる。描画が 1 秒 8 コマほどの端末では 0.05 秒で切り詰めていたため、車・ヘリの動きと時計が実際の半分以下の速さになっていた（夕方の空から 8.6 コマで、時計が 10 秒に 4 秒） */
   const driving=S.mode==="bus" || S.mode==="car" || (S.mode==="tram" && S.running) || (S.mode==="heli" && Heli.H.active);
