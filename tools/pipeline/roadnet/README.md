@@ -185,4 +185,6 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - 小さな水の面: `rn/puddle.py`・`rn/puddleseen.py`（描く地面と水面をくらべる）→ `rn/puddlefill.py data pud3.npz 60 fix [LOW=low.npz]`（道に切られて残った 60m2 未満の水を、まわりの地面の高さで埋める）→ `rn/puddlepoke.py 前SHOWN 前g 後g low.npz`（前は見えていた舗装が埋めた地面の下になる分）→ もう一度、main の geo_ground・geo_drive から puddlefill → `gen_ground_clamp.cjs` → `rn/hump.py 前のND ND`（車の乗る高さ `Car.hAt` と車線の差を街全体でくらべる。必ず通す）
    - `rn/riser.py ND REPAVE fix`: 向かい合う車線の高さが違う所で、面と面の間にたての板を立てる
    - `rn/sunkjudge.py 前TAG 後TAG REPAVE 前g 後g OUT.json`: 張り直した面の縁が地面より低くなり、縁がのこぎりの歯に見える所を数える。OUT.npz を puddlefill の `LOW2=` に渡すと、まわりの地面を路面の 5cm 下まで下げる（v445 では 45cm まで）。`EXC=x,z,r` の円の中の水は埋めない
+   - 水たまりの 2 回目: `rn/puddle2.py`（見える水を 14m 以内でまとめ、300m2 未満・長さ 40m 未満の組も選ぶ）→ `puddlefill.py … DRY LOW=…`（舗装を隠さない事を先にする）と `puddlepoke.py` を、隠れる所が無くなるまで繰り返す（下げる量を足していく）→ `rn/sliver.py`（水を消した升のとなりに残る幅 20〜30cm の筋を消す）。1m 升の点で数えると筋を見落とす。本物の画面で見つけた
+   - 高さの違う 2 本の道の継ぎ目: `rn/seamwall.py ND SHOWN TAG seams.json OUT.npz` → `repaveput.py … sweep` → `rn/wallg.py data OUT.json g.json g.g fix`（地面と走行格子）。(2420,918)〜(2487,976) に使った。帯は横断歩道に触れない幅にする（線は 1m の層の高さに乗るので、足した面の下に隠れる）
    - 最後に `rn/markkeep.py` をもう一度通し、組み立て → 書き出し → 点検（repavejudge・spikejudge・sunkjudge・hump・markkeep・openedge）

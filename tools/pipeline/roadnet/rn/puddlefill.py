@@ -23,8 +23,9 @@ for it in range(6):                                                             
     q=np.stack([np.where((ys+a>=0)&(ys+a<nz)&(xs+b>=0)&(xs+b<nx)&ok[np.clip(ys+a,0,nz-1),np.clip(xs+b,0,nx-1)],V[np.clip(ys+a,0,nz-1),np.clip(xs+b,0,nx-1)],np.nan) for a in(-1,0,1) for b in(-1,0,1) if a or b]); f=np.isfinite(q).sum(0)>=2
     v=np.nanpercentile(q[:,f],30,axis=0); V[ys[f],xs[f]]=v; ok[ys[f],xs[f]]=True; todo[ys[f],xs[f]]=False
 fin=up&ok; nh=np.maximum(np.round(V),wy+4); dH=np.where(fin,nh-H,0); fin&=(dH<500); H1=np.where(fin,nh,H).astype(np.int64); print("上げた",int(fin.sum()),"上げ幅 cm",np.percentile((H1-H)[fin],[5,50,95,100]).round())
+DRY="DRY" in sys.argv      # 地面が前の水面より低いままでも、1.2m までなら水を消す（浅いくぼみになる）。舗装を隠さない事を先にする
 LOW=next((a[4:] for a in sys.argv if a.startswith("LOW=")),None)      # 舗装の上に出た分だけ、上げた節点を下げ直す（poke.py の結果、cm）
-if LOW: l_=np.load(LOW)["low"]; q=fin&(l_>0); H1[q]=np.maximum(H1[q]-l_[q],np.maximum(wy[q]+4,H[q])); print("下げ直した節点",int(q.sum()))
+if LOW: l_=np.load(LOW)["low"]; q=fin&(l_>0); H1[q]=np.maximum(H1[q]-l_[q],H[q] if DRY else np.maximum(wy[q]+4,H[q])); print("下げ直した節点",int(q.sum()))
 EXC=[tuple(map(float,a[4:].split(","))) for a in sys.argv if a.startswith("EXC=")]      # この円の中は埋めない: EXC=x,z,r
 for x_,z_,r_ in EXC:
     jj,ii=np.mgrid[0:nz,0:nx]; q=np.hypot(g["x0"]+ii*g["step"]-x_,g["z0"]+jj*g["step"]-z_)<r_; H1[q]=H[q]; F&=~q; fin&=~q
@@ -32,7 +33,7 @@ LOW2=next((a[5:] for a in sys.argv if a.startswith("LOW2=")),None)      # 張り
 if LOW2: l_=np.load(LOW2)["low"]; q=(l_>0)&(H1-l_>wy+3); H1[q]-=l_[q]; print("縁の節点を下げた",int(q.sum()),"/",int((l_>0).sum()))
 cl=F.copy()                                                                             # 升の 4 つの角が全部水面より上になった升だけ、水を消す
 for a in(0,1):
-    for b in(0,1): t=np.zeros((nz,nx),bool); t[:nz-a,:nx-b]=H1[a:,b:]>W0[:nz-a,:nx-b]-1; cl&=t
+    for b in(0,1): t=np.zeros((nz,nx),bool); t[:nz-a,:nx-b]=H1[a:,b:]>W0[:nz-a,:nx-b]-(120 if DRY else 1); cl&=t
 print("水を消す升",int(cl.sum()),"残る切れ端の升",int((F&~cl).sum()))
 if "fix" in sys.argv:
     WL[cl]=-32768; near=np.zeros((nz,nx),bool)
