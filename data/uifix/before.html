@@ -2140,5 +2140,6 @@ if(mode==="bus"){$("busui").classList.add("on");$("car-mode-lbl").textContent="�
 $("locchip").innerHTML="📍 北区 表町一丁目<i>/</i>県庁通り";$("locchip").classList.add("on");
 if(Q.has("bx")){$("bx").hidden=false;$("bx-guide").innerHTML='<div class="bg-t">次の操作: <b>停留所の横で止まる</b></div><div class="bg-k"><span class="bg-c"><kbd>↓</kbd><small>押したまま</small></span></div><div class="bg-d">前扉が標柱の横に来るように、歩道に寄せて止めます。回転が 800 を下回ったらシフトダウンか、クラッチを踏みます。</div><div class="bg-l"><span>今: 3 速・1,120 回転・18 km/h・クラッチ つながっている・空気圧 7.9</span></div><div class="bg-s"><em>止める 2/4</em><ol><li class="ok">✓ 左ウインカーで寄せる合図</li><li class="cur">▶ ブレーキで減速</li><li>止まる直前にクラッチを踏む</li><li>標柱の横で止まる</li></ol></div>';document.body.style.setProperty("--bxh",$("bx").offsetHeight+"px");}
 document.querySelectorAll(".topright").forEach(tr=>{const b=document.createElement("button");b.className="iconbtn morebtn";b.textContent="⋯";tr.appendChild(b);b.onclick=()=>tr.classList.toggle("open")});
+if(Q.has("open"))$("bx-pad").open=true;if(Q.has("bx")){const f=()=>document.body.style.setProperty("--bxh",$("bx").offsetHeight+"px");f();setInterval(f,200)}
 if(Q.has("pmini"))document.querySelector("#busui .bpanel").classList.add("pmini");
 </script>
