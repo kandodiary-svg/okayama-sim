@@ -17669,7 +17669,17 @@ function drawMiniMap(){
   const p=pointAt(S.pos), q=P(p.x,p.z); c.fillStyle="#d6543f"; c.beginPath(); c.arc(q[0],q[1],3.6,0,7); c.fill();
 }
 function buildNotchBar(){ const el=$("notch-bar"), nb=NB(), np=NP(); el.innerHTML=""; el.classList.toggle("wide", nb>5 || np>4); for(let i=-nb;i<=np;i++){ const d=document.createElement("i"); if(i<0)d.classList.add("brake"); if(i>0)d.classList.add("power"); el.appendChild(d);} }
-function updateNotchBar(){ const b=$("notch-bar").children, nb=NB(), np=NP(); for(let i=-nb;i<=np;i++){ const el=b[i+nb]; if(!el) continue; el.classList.remove("on"); if(S.notch<0&&i>=S.notch&&i<0)el.classList.add("on"); if(S.notch>0&&i<=S.notch&&i>0)el.classList.add("on"); } $("notch").textContent=S.emergency?"EB":(S.notch===0?"N":(S.notch>0?"P"+S.notch:"B"+(-S.notch))); }
+function syncTramEB(){
+  const b=document.querySelector('.touch button[data-action="emergency"]');
+  if(!b) return;
+  const ready=!VEH().jr && S.emergency && S.speed===0;
+  const en=window.OKA_LANG==="en";
+  const title=ready ? (en?"Release emergency brake (Space)":"非常ブレーキを解除して中立に戻す（Space）") : (en?"Emergency brake (Space)":"非常ブレーキ（Space）");
+  b.title=title; b.setAttribute("aria-label",title);
+  b.lastChild.textContent=ready?(en?"Reset":"解除"):(en?"EB":"非常");
+  b.classList.toggle("eb-ready",!!ready);
+}
+function updateNotchBar(){ syncTramEB(); const b=$("notch-bar").children, nb=NB(), np=NP(); for(let i=-nb;i<=np;i++){ const el=b[i+nb]; if(!el) continue; el.classList.remove("on"); if(S.notch<0&&i>=S.notch&&i<0)el.classList.add("on"); if(S.notch>0&&i<=S.notch&&i>0)el.classList.add("on"); } $("notch").textContent=S.emergency?"EB":(S.notch===0?"N":(S.notch>0?"P"+S.notch:"B"+(-S.notch))); }
 function setSubtitle(t){ $("subtitle").textContent=t; S._captionT=performance.now(); }
 
 /* ---------------- ダイヤ運行（定時運転・v41） ----------------
@@ -22017,6 +22027,10 @@ function tick(dt){
   if(fromV > 0 && S.speed === 0 && !S.doorOpen) DriveR.stopped(-S.acc, VJ);   // v152: 停止の瞬間の衝動
   if(S.speed === 0 && S.acc < 0) S.acc = 0;
   if(S.speed===0 && S.emergency && S.bv<NB()+1) applyHandles();
+  if(fromV>0 && S.speed===0 && S.emergency && !VJ.jr){
+    syncTramEB();
+    setSubtitle("停車しました。「解除」か Space で非常ブレーキを解除できます。");
+  }
   setT("accel", (S.acc>=0?"+":"") + S.acc.toFixed(1));
   const lim=limitAt(S.pos); { let nx=null; if(VEH().jr){ const i0=idxAt(S.pos), mi=Math.min(S.speedLim.length-1,i0+400); let m=lim; for(let i=i0+5;i<=mi;i+=5){ if(S.speedLim[i]<m){ m=S.speedLim[i]; nx=[m, S.arc[i]-S.pos]; } } } setT("limit", nx?lim+"→"+nx[0]:lim); $("limit").title=nx?"あと "+Math.round(nx[1])+" m で制限 "+nx[0]+" km/h":""; }
   if(S.speed>lim+5){ S.score=Math.max(0,S.score-dt*8); if(performance.now()-lastWarn>1500){ setSubtitle("制限速度 "+lim+" km/h を超えています。"); lastWarn=performance.now(); } }
@@ -22363,7 +22377,7 @@ function afterTurn(){
 function fadeMsg(t, fn){ const f=$("fade"); $("fade-text").textContent=t; f.classList.add("on"); setTimeout(()=>{ fn(); setTimeout(()=>f.classList.remove("on"), 500); }, 900); }
 function applyHandles(){
   const prev=S.notch;
-  if(S.bv>=NB()+1 && !S.emergency){ S.mc=0; S.emergency=true; S.score=Math.max(0,S.score-10); setSubtitle("非常ブレーキを作動しました。停止後、ブレーキハンドルを戻してください。"); }
+  if(S.bv>=NB()+1 && !S.emergency){ S.mc=0; S.emergency=true; S.score=Math.max(0,S.score-10); setSubtitle(VEH().jr?"非常ブレーキを作動しました。停止後、ブレーキハンドルを戻してください。":"非常ブレーキ作動。停車後に「解除」または Space でもう一度操作してください。"); }
   if(S.emergency && S.speed===0 && S.bv<NB()+1) S.emergency=false;
   S.notch=S.emergency ? -(NB()+1) : S.bv>0 ? -S.bv : S.mc;
   if(S.notch!==prev) Snd.notch(S.notch,prev); Snd.levers(S.mc, S.bv, NB()+1); updateNotchBar();
@@ -22374,7 +22388,15 @@ function setBV(n){ S.bv=Math.max(0,Math.min(NB()+1,n)); applyHandles(); }
 function setNotch(n){ if(n>0){ S.bv=0; setMC(n); } else if(n<0){ S.mc=0; setBV(-n); } else { S.mc=0; setBV(0); } }
 function powerUp(){ if(S.bv>0) setBV(S.bv-1); else setMC(S.mc+1); }
 function brakeUp(){ if(S.emergency) return; if(S.mc>0) setMC(S.mc-1); else setBV(Math.min(NB(),S.bv+1)); }
-function emergency(){ S.mc=0; setBV(NB()+1); }
+function emergency(){
+  S.mc=0;
+  if(!VEH().jr && S.emergency && S.speed===0){
+    setBV(0);
+    setSubtitle("非常ブレーキを解除しました。中立（N）です。発進はドアを閉めてから力行してください。");
+    return;
+  }
+  setBV(NB()+1);
+}
 function toggleView(){ S.view=S.view==="cab"?"chase":"cab"; resetRailCab(); $("view-toggle").textContent=S.view==="cab"?"⟲":"⌂"; $("ui").classList.toggle("cab", S.view==="cab");
   if(S.view==="chase" && !toggleView.told){ toggleView.told=true; try { chaseTip("外からの視点: ドラッグで角度、ホイール（2 本指）で距離。Q/E・R/F・Z/X でも調節、ダブルクリックで元に戻ります"); } catch(e){} } }
 // v296: 外からの視点の使い方は、画面の上の端に小さく出して数秒で消す（以前は画面の中ほどの大きな吹き出しで、列車の前の線路を隠した）
