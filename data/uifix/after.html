@@ -119,6 +119,12 @@ body.page-play #menu{ visibility:hidden; }
 .busui .stopguide.near{ margin:8px -6px 0; padding:5px 6px 4px; border-radius:6px; background:rgba(255,180,60,.13); outline:1px solid rgba(255,180,60,.55); }
 .busui .stopguide.near .sgbar{ height:18px; } .busui .stopguide.near .sglab{ display:flex; } .busui .stopguide.near .sgtxt{ margin:0; font-size:12.5px; font-weight:700; color:#ffe2a8; }
 .busui .stopguide.near.ok{ background:rgba(96,205,120,.16); outline-color:rgba(120,220,140,.8); } .busui .stopguide.near.ok .sgtxt{ color:#b6f5c0; }
+/* 横向きのスマホ: 停留所の手前では、板の中を停留所名とバーだけにする（下のハンドルの絵に隠れないように） */
+@media (max-height:520px) and (orientation:landscape){ #busui.stopping .bpanel > :is(.bus-krow,.progtrack,.req,.small,.diarow,.pace){ display:none !important; } }
+/* 上級者モードの低い画面: 左下の大きな操作の板が左上の板と重なるので、バーは板の右どなり、札は右上の地図の下へ */
+@media (min-width:620px) and (min-height:521px) and (max-height:860px){
+  body.bx-on #busui.stopping .stopguide{ position:absolute; left:calc(100% + 12px); top:36px; width:min(320px, calc(100vw - 508px)); margin:0; background:rgba(40,32,16,.94); }
+  body.bx-on #busui .brack{ left:auto; right:12px; top:calc(176px + env(safe-area-inset-top,0px)); } }
 #bus-pace .pbar{ background:linear-gradient(90deg, rgba(92,150,220,.55) 0 41.7%, rgba(110,200,120,.75) 41.7% 75%, rgba(230,190,70,.6) 75% 83.3%, rgba(214,84,63,.7) 83.3% 100%); }   /* v437: バスの帯は ±180 秒。早発 30 秒・遅れ 120 秒まで減点なし */
 .busui .brack .icard{ min-width:86px; } .busui .brack .icard .lbl{ white-space:nowrap; letter-spacing:.02em; }   /* v96: 「前方信号」が「前方信 / 号」と 2 行に割れていた */
 .busui .doorbtn{ position:absolute; right:18px; bottom:calc(150px + env(safe-area-inset-bottom,0px)); width:126px; height:44px; border-radius:6px; border:1px solid var(--line); background:rgba(14,20,29,.9); color:var(--cream); font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; }
@@ -208,8 +214,10 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 .g-go{ height:48px; border:none; border-radius:12px; background:var(--oka-red,#d5482a); color:#fff; font:800 17px var(--oka-sans,sans-serif); cursor:pointer; } .g-go:hover{ background:var(--oka-red-hi,#e85a39); }
 .g-foot small{ font-size:12px; color:var(--oka-dim,#a3afbf); }
 .guidebtn{ font-weight:800; }
+@media (min-width:620px) and (max-width:1090px){ body:not(.touchui) .car-top .topright{ gap:4px; } body:not(.touchui) .car-top .iconbtn small{ display:none; } body:not(.touchui) .car-top .iconbtn{ padding:0 8px; min-width:30px; } body:not(.touchui) .car-top .iconbtn:not([class*=" "]):not([data-drive-focus]){ width:32px; padding:0; } }
+@media (min-width:620px) and (max-width:860px){ body:not(.touchui) .car-top .stbtn, body:not(.touchui) .car-top .hlbtn{ display:none; } }
 #coach{ position:fixed; left:50%; top:calc(96px + env(safe-area-inset-top,0px)); transform:translateX(-50%); z-index:13; display:flex; align-items:center; gap:10px; max-width:min(560px, calc(100% - 660px)); padding:8px 8px 10px 14px; border-radius:12px; background:rgba(14,20,29,.9); border:1px solid rgba(255,180,60,.6); color:#fff; font-family:var(--oka-sans,sans-serif); pointer-events:none; }
-#coach[hidden]{ display:none; } #coach-b{ display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px; } #coach b{ font-size:15px; line-height:1.4; } #coach kbd{ font-size:16px; } #coach .gk small{ color:#dfe6ee; }
+#coach[hidden], .drive-focus:has(#carui.on.bus-driver) #coach{ display:none; } #coach-b{ display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px; } #coach b{ font-size:15px; line-height:1.4; } #coach kbd{ font-size:16px; } #coach .gk small{ color:#dfe6ee; }
 #coach-x{ pointer-events:auto; flex:none; width:30px; height:30px; border-radius:8px; border:1px solid rgba(255,255,255,.25); background:none; color:#fff; font-size:16px; cursor:pointer; }
 @media (max-width:1080px){ #coach{ left:auto; right:172px; transform:none; max-width:calc(100% - 324px - 180px); } }
 @media (max-width:860px){ #coach{ left:12px; right:12px; top:calc(var(--bk-b, 370px) + env(safe-area-inset-top,0px)); max-width:none; } }
@@ -1576,7 +1584,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   <div class="g-card">
     <div class="g-head"><h2 id="guide-t">操作方法</h2><button type="button" class="g-x" id="guide-x" aria-label="閉じる">×</button></div>
     <div class="g-body" id="guide-card"><div id="guide-b"></div></div>
-    <div class="g-foot"><label id="guide-c"><input type="checkbox" id="guide-cc" checked><span>運転しながら、次に押すキーを画面の上に出す</span></label>
+    <div class="g-foot"><label id="guide-c"><input type="checkbox" id="guide-cc" checked><span>運転しながら、次にすることを画面の上に出す</span></label>
       <button type="button" class="g-go" id="guide-go">運転を始める</button><small id="guide-foot"></small></div>
   </div>
 </div>
@@ -2172,7 +2180,7 @@ const Q=new URLSearchParams(location.search);document.body.className="page-play 
 const $=i=>document.getElementById(i);["playload","menu","fatal"].forEach(i=>{const e=$(i);if(e)e.style.display="none"});document.querySelectorAll('[id*="boot"]').forEach(e=>{});
 $("world").style.background="linear-gradient(#8fb4d8 0 45%,#6b7075 45%)";
 const mode=Q.get("m")||"bus";$("carui").classList.add("on");if(Q.get("v")!=="chase"&&mode==="bus")$("carui").classList.add("bus-driver");
-if(mode==="bus"){$("busui").classList.add("on");$("car-mode-lbl").textContent="路線バス";$("bus-route").textContent=Q.get("r")||"新岡山港線（天満屋・清輝橋経由）";$("bus-next").textContent=Q.get("n")||"源吉兆庵本社前・イオンモール岡山前";$("bus-dist").textContent="12.4";$("bus-wait").textContent="待っている人 3人";$("bus-zone").textContent="扉を開けられる所まで あと 4.2 m（歩道側へ寄せる: 1.3 m）";$("bus-gmark").style.left="28%";$("bus-diarow").style.display="";$("bus-dia-t").textContent="到着定刻 08:27:00";$("bus-dia").textContent="遅れ 45 秒";$("bus-pace").style.display="";$("bus-pace-m").style.left="62%";$("bus-msg").textContent=Q.has("t")?"":"まもなく 源吉兆庵本社前。停車します。";$("bus-req").classList.add("on");$("bus-guide").classList.add("near");$("tt-btn2").style.display="";$("bus-lvl").textContent=Q.has("bx")?"標準モードにする":"上級者モードにする";}
+if(mode==="bus"){$("busui").classList.add("on");$("car-mode-lbl").textContent="路線バス";$("bus-route").textContent=Q.get("r")||"新岡山港線（天満屋・清輝橋経由）";$("bus-next").textContent=Q.get("n")||"源吉兆庵本社前・イオンモール岡山前";$("bus-dist").textContent="12.4";$("bus-wait").textContent="待っている人 3人";$("bus-zone").textContent="扉を開けられる所まで あと 4.2 m（歩道側へ寄せる: 1.3 m）";$("bus-gmark").style.left="28%";$("bus-diarow").style.display="";$("bus-dia-t").textContent="到着定刻 08:27:00";$("bus-dia").textContent="遅れ 45 秒";$("bus-pace").style.display="";$("bus-pace-m").style.left="62%";$("bus-msg").textContent=Q.has("t")?"":"まもなく 源吉兆庵本社前。停車します。";$("bus-req").classList.add("on");$("bus-guide").classList.add("near");$("busui").classList.add("stopping");$("tt-btn2").style.display="";$("bus-lvl").textContent=Q.has("bx")?"標準モードにする":"上級者モードにする";}
 $("locchip").innerHTML="📍 北区 表町一丁目<i>/</i>県庁通り";$("locchip").classList.add("on");
 if(Q.has("bx")){$("bx").hidden=false;$("bx-guide").innerHTML='<div class="bg-t">次の操作: <b>停留所の横で止まる</b></div><div class="bg-k"><span class="bg-c"><kbd>↓</kbd><small>押したまま</small></span></div><div class="bg-d">前扉が標柱の横に来るように、歩道に寄せて止めます。回転が 800 を下回ったらシフトダウンか、クラッチを踏みます。</div><div class="bg-l"><span>今: 3 速・1,120 回転・18 km/h・クラッチ つながっている・空気圧 7.9</span></div><div class="bg-s"><em>止める 2/4</em><ol><li class="ok">✓ 左ウインカーで寄せる合図</li><li class="cur">▶ ブレーキで減速</li><li>止まる直前にクラッチを踏む</li><li>標柱の横で止まる</li></ol></div>';document.body.style.setProperty("--bxh",$("bx").offsetHeight+"px");}
 document.querySelectorAll(".topright").forEach(tr=>{const b=document.createElement("button");b.className="iconbtn morebtn";b.textContent="⋯";tr.appendChild(b);b.onclick=()=>tr.classList.toggle("open")});
@@ -2291,7 +2299,7 @@ const Guide = (() => {
   /* ---- 運転しながらの案内（標準のバス） ---- */
   let coachOn = false, stops = 0, wasOpen = null, endT = 0, last = "";
   function setCoach(v){ coachOn = !!v; stops = 0; wasOpen = null; endT = 0; last = ""; mem.coach = coachOn ? 1 : 0; const el = $("coach"); if(!coachOn) el.hidden = true; }
-  const BTN = { F: "「扉」", "↑": "「アクセル」", "↓": "「ブレーキ」", "← →": "左のハンドル" };
+  const BTN = { D: "「D」", R: "「R」", F: "「扉」", "↑": "「アクセル」", "↓": "「ブレーキ」", "← →": "左のハンドル" };
   function step(){
     const st = Bus.st, C = Car.C, D = Bus.data, bd = Bus.bd, v = Math.abs(C.v), i = st.stopI, s = D.stops[i], end = D.stops.length - 1;
     if(endT) return { t: "これで一通りです。あとは同じことのくり返しです", k: [] };
@@ -2301,11 +2309,11 @@ const Guide = (() => {
       const rem = Dia.on && bd.sc && st.atStop >= 0 && bd.sc[st.atStop] ? bd.sc[st.atStop].dep - Bus.BDC.EARLY - bd.clk : 0;
       return rem > 0.5 ? { t: "発車できる時刻まで待つ（あと " + fmtRem(rem) + "）", k: [] } : { t: "扉を閉める", k: [["F", "押す"]] }; }
     if(!s) return null;
-    if(C.gear === "R") return { t: v > 0.3 ? "後ろに下がっています。止まるには" : "前へ進むには", k: [["↑", "押す"]] };
+    if(C.gear === "R") return touch() ? { t: v > 0.3 ? "後ろに下がっています。止めてから「D」" : "前へ進むには", k: [["D", ""]] } : { t: v > 0.3 ? "後ろに下がっています。止まるには" : "前へ進むには", k: [["↑", "押す"]] };
     const ds = s.arc - (st.s + 4.6), need = st.req || (st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || i === end, z = Bus.zone();
     if(st.off) return { t: "青い帯の道へ戻る", k: [["← →", "ハンドル"]] };
     if(z && z.ok && need) return v < 0.3 ? { t: "扉を開ける", k: [["F", "押す"]] } : { t: "緑に入りました。ここで止まる", k: [["↓", "押す"]] };
-    if(need && z && z.past > 0) return { t: "行き過ぎました。止まってから ↓ を 1 秒で後退", k: [["↓", "長押し"]] };
+    if(need && z && z.past > 0) return { t: "行き過ぎました。止まってから、後ろへ下がる", k: touch() ? [["R", ""], ["↑", ""]] : [["↓", "止まってから長押し"]] };
     const lamp = $("bus-siglamp").classList, sd = parseFloat($("bus-sigd").textContent);
     if(lamp.contains("red") && sd < 12 + v * v / 5) return { t: v < 0.3 ? "赤信号。青になるまで待つ" : "赤信号で止まる", k: v < 0.3 ? [] : [["↓", "押す"]] };
     if(need && ds < 25 + v * v / 4 && ds > -3) return { t: s.name + " に止める。左上のバーの緑に合わせる（あと " + Math.max(0, Math.round(ds)) + " m）", k: v < 1.2 && ds > 4 ? [["↑", "少し押す"]] : [["↓", "ゆっくり止まる"]] };
