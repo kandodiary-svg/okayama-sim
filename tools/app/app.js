@@ -22078,7 +22078,7 @@ const RouteLight=(()=>{
       pt.fromArray(target.p).project(camera);
       const px=(pt.x+1)*innerWidth/2,py=(1-pt.y)*innerHeight/2;
       if(pt.z>=-1&&pt.z<1&&px>82&&px<innerWidth-82&&py>(block?125:85)&&py<innerHeight*.8){
-        pinned=true;x=px;y=py-Math.min(65,12+innerHeight*1.14/Math.max(6,camera.position.distanceTo(pt.fromArray(target.p))));
+        pinned=true;x=px;y=py-Math.min(65,(block?24:12)+innerHeight*1.14/Math.max(6,camera.position.distanceTo(pt.fromArray(target.p))));
       }
     }
     const blocked=block&&routeSignalState(block)===2;
@@ -22096,7 +22096,16 @@ const RouteLight=(()=>{
     tag.style.transform="translate("+Math.round(x)+"px,"+Math.round(y)+"px) translate(-50%,-100%)";
     tag.hidden=false;
   }
-  return {draw};
+  // 分岐のあとすぐに電車信号がある場合、開通だけで緑を出さない。
+  function panel(q){
+    if(q?.block==null || VEH().jr)return null;
+    const next=S.signals[S.sigIndex+1];
+    if(!next||next.block!=null||next.g==null||next.stop-q.stop>35)return null;
+    const held=routeSignalState(q)===2;
+    const st=held?2:routeSignalState(next);
+    return {label:held?"分岐停止":["進行","注意","停止"][st],color:["green","yellow","red"][st],distance:Math.max(0,Math.round((held?q:next).stop-S.pos))+" m"};
+  }
+  return {draw,panel};
 })();
 function routeSignalState(sg){ if(sg.block!=null) return Trams.blockFree(sg.block, Trams.PLAYER) ? 0 : 2; return sg.g==null ? 0 : phaseState(sg.g, sg.ph, S.t); }
 let lastWarn=0;
@@ -22182,6 +22191,8 @@ function tick(dt){
     if(old<=jp-3 && S.pos>jp-3) S._redLine = st===2 ? sg : null;
     if(old<=jp && S.pos>jp){ if(st===2 && S._redLine===sg){ S.score=Math.max(0,S.score-50); setSubtitle("赤信号を越えました（-50点）。"+redPlace(sg)); } S._redLine=null; S.sigIndex++; }
   }
+  const combined=RouteLight.panel(S.signals[S.sigIndex]);
+  if(combined){ stTxt=combined.label; stCls=combined.color; dTxt=combined.distance; }
   $("siglamp").className="siglamp "+stCls; setT("signal-text", stTxt); setT("signal-distance", dTxt);
   const ds=S.cum[S.stopIndex]-S.pos; setT("distance", ds<=-10&&VEH().jr?Math.round(ds):ds<50?Math.max(-9.9,ds).toFixed(1):ds>=10000?(ds/1000).toFixed(1):Math.round(ds)); { const u=$("distance-u"), uu=ds>=10000?"km":"m"; if(u && u.textContent!==uu) u.textContent=uu; }   // v96: 新幹線などの長い駅間は km で
   if(!VEH().jr){ const sg=$("stopguide"); const z=doorZone(); const inZone=ds>=z[0] && ds<=z[1];   // v298: 路面電車の案内・目安の帯は以前のまま
