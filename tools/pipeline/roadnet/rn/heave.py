@@ -141,10 +141,14 @@ s=json.load(open(RD+"/scene.json")); sg=s["ground"]; s=s["drive"]; nx,nz=s["nx"]
 gg=rd("geo_ground.txt"); N=sg["nx"]*sg["nz"]; e=(gg[:N].astype(np.uint16)|(gg[N:2*N].astype(np.uint16)<<8)).view(np.int16).reshape(sg["nz"],sg["nx"]); gH=np.cumsum(np.cumsum(e.astype(np.int64),0),1).astype(np.int16).astype(np.int64)
 raw=rd("geo_drive.txt"); de=(raw[:n].astype(np.uint16)|(raw[n:2*n].astype(np.uint16)<<8)).view(np.int16).reshape(nz,nx).astype(np.int64); f=2*np.arange(nx)+1; i0=np.minimum(f>>2,sg["nx"]-2); a=np.minimum(f-4*i0,4); f=2*np.arange(nz)+1; j0=np.minimum(f>>2,sg["nz"]-2); b=np.minimum(f-4*j0,4)[:,None]
 G_=(gH[j0][:,i0]*(4-a)+gH[j0][:,i0+1]*a)*(4-b)+(gH[j0+1][:,i0]*(4-a)+gH[j0+1][:,i0+1]*a)*b; H=((de+np.floor_divide(G_+8,16)-12)/100.).reshape(-1).copy(); KI=raw[2*n:3*n]
-o=n*3+s["brow"]*s["bnz"]; UI=np.frombuffer(raw[o:o+s["up"]*4].tobytes(),"<i4"); UH=np.frombuffer(raw[o+4*s["up"]:o+6*s["up"]].tobytes(),"<i2")/100.; UP=dict(zip(UI.tolist(),UH.tolist())); LC=json.load(open(ND+"/lanecut.json")); LC.pop("dh",0); LC.pop("uh",0)
+o=n*3+s["brow"]*s["bnz"]; UI=np.frombuffer(raw[o:o+s["up"]*4].tobytes(),"<i4"); UH=np.frombuffer(raw[o+4*s["up"]:o+6*s["up"]].tobytes(),"<i2")/100.; UP=dict(zip(UI.tolist(),UH.tolist())); LC=json.load(open(ND+"/lanecut.json")); OD=LC.pop("dh",[]); OU=LC.pop("uh",[])   # 前に動かした分は残し、足す
 def dec(l): return zip(np.cumsum(l[0::2]).tolist(),l[1::2])
 for k,h in dec(LC["lo"]): H[k]=h/100
 for k,h in dec(LC["up"]): UP[k]=h/100
+OD=dict(dec(OD)); OU=dict(dec(OU))
+for k,h in OD.items(): H[k]+=h/100
+for k,h in OU.items():
+    if k in UP: UP[k]+=h/100
 kk=np.arange(n); X=s["x0"]+(kk%nx+.5)*2; Z=s["z0"]+(kk//nx+.5)*2; m=np.nonzero((KI==1)|(KI==2)|np.isin(kk,[k for k,_ in dec(LC["lo"])]))[0]; d=dl(X[m],H[m],Z[m]); enc=lambda K,V:[int(t) for a,b,c in zip(np.r_[0,K[:-1]],K,V) for t in(b-a,c)]
-q=np.nonzero(np.abs(d)>.01)[0]; LC["dh"]=enc(m[q],np.round(d[q]*100).astype(int)); uk=np.array(sorted(UP)); uv=np.array([UP[k] for k in uk]); d=dl(X[uk],uv,Z[uk]); r=np.nonzero(np.abs(d)>.01)[0]; LC["uh"]=enc(uk[r],np.round(d[r]*100).astype(int)); json.dump(LC,open(ND+"/lanecut.json","w"),ensure_ascii=False,separators=(",",":")); rep["走行格子"]=(len(q),len(r)); print("道の升の種類",np.bincount(KI)[:12])
+q=np.nonzero(np.abs(d)>.01)[0]; mg=lambda O,K,V:(lambda R:(np.array(sorted(R),np.int64),np.array([R[k] for k in sorted(R)],np.int64)))({**O,**{int(k):O.get(int(k),0)+int(v) for k,v in zip(K,V)}}); LC["dh"]=enc(*mg(OD,m[q],np.round(d[q]*100).astype(int))); uk=np.array(sorted(UP)); uv=np.array([UP[k] for k in uk]); d=dl(X[uk],uv,Z[uk]); r=np.nonzero(np.abs(d)>.01)[0]; LC["uh"]=enc(*mg(OU,uk[r],np.round(d[r]*100).astype(int))); json.dump(LC,open(ND+"/lanecut.json","w"),ensure_ascii=False,separators=(",",":")); rep["走行格子"]=(len(q),len(r)); print("道の升の種類",np.bincount(KI)[:12])
 print(json.dumps(rep,ensure_ascii=False))
