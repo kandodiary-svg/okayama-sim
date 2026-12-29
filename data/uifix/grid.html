@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><title>uifix</title><body style="margin:0;background:#444;color:#fff;font:12px sans-serif"><script>
+const L=(new URLSearchParams(location.search).get("l")||"").split("|");document.body.style.cssText+="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start";
+for(const q of L){const [p,w,h,...a]=q.split(",");const d=document.createElement("div");d.innerHTML=q+"<br>";const f=document.createElement("iframe");f.src=p+"?"+a.join("&");f.style.cssText="border:0;width:"+w+"px;height:"+h+"px";d.appendChild(f);document.body.appendChild(d)}
+</script>
