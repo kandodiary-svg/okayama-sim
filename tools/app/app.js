@@ -9576,7 +9576,10 @@ const WallDetail = (() => {
     const quad = (p0, p1, p2, p3, n, c, t) => { t = t || null; tri(p0, p1, p2, n, c, t && t[0], t && t[1], t && t[2]); tri(p0, p2, p3, n, c, t && t[0], t && t[2], t && t[3]); };
     // 壁の座標（s: 壁に沿って m・y: 高さ・d: 外へ m）の箱。back=false なら壁に付いた面は作らない
     // v279: T = 絵の場所 { f: 前, s: 横, t: 上 }（PROP_UV の [u0, v0, u1, v1]）。横の絵は u が奥（壁の側）へ進む
+    // v437: flo = 地面から浮いた壁（2 階の渡り廊下・張り出し）の下端。窓割りの基準（base）は地面の下から数えるので、壁の無い所まで柱型・帯・窓台が下りて、下の道に柱が並んで見えた（天満屋のバスの通路）
+    let flo = -1e9;
     const box = (s0, s1, y0, y1, d0, d1, c, back, T) => {
+      if(y0 < flo){ if(y1 < flo + 0.03) return; y0 = flo; }
       const nA = [A[0], 0, A[1]], nN = [N[0], 0, N[1]];
       const a = pt(s0, y0, d0), b = pt(s1, y0, d0), cc = pt(s1, y1, d0), dd = pt(s0, y1, d0), e = pt(s0, y0, d1), f = pt(s1, y0, d1), g = pt(s1, y1, d1), h = pt(s0, y1, d1);
       const F = T && T.f, Sd = T && T.s, Tp = T && T.t;
@@ -9589,12 +9592,12 @@ const WallDetail = (() => {
     };
     // 抜けのある板（0: 縦格子の手すり（抜き）・1: すりガラス（半透明））。両面、u = 壁に沿う m / 0.11
     const pp = [[], [], [], []], pc = [[], [], [], []], pu = [[], [], [], []];
-    const panel = (t, s0, s1, y0, y1, d, c) => { const a = pt(s0, y0, d), b = pt(s1, y0, d), e = pt(s1, y1, d), f = pt(s0, y1, d), u0 = s0 / 0.11, u1 = s1 / 0.11;
+    const panel = (t, s0, s1, y0, y1, d, c) => { if(y0 < flo - 0.05) return; const a = pt(s0, y0, d), b = pt(s1, y0, d), e = pt(s1, y1, d), f = pt(s0, y1, d), u0 = s0 / 0.11, u1 = s1 / 0.11;
       pp[t].push(...a, ...b, ...e, ...a, ...e, ...f); pu[t].push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1); for(let k = 0; k < 6; k++) pc[t].push(c[0], c[1], c[2]); };
     const mix = (c, d, t) => [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t, c[2] + (d[2] - c[2]) * t];
     // v319: 壁の汚れ（届いた素材 CC0 のデカール。0: 室外機の垂れ跡・1: 屋上の縁からの雨だれ）。掛け算で壁を暗くする
     const stP = [], stU = [];
-    const stain = (cell, s0, s1, y0, y1, d) => { if(!WSTAIN) return; const a = pt(s0, y0, d), b = pt(s1, y0, d), e = pt(s1, y1, d), f = pt(s0, y1, d), u0 = cell * 0.5 + 0.004, u1 = cell * 0.5 + 0.496;
+    const stain = (cell, s0, s1, y0, y1, d) => { if(!WSTAIN || y0 < flo) return; const a = pt(s0, y0, d), b = pt(s1, y0, d), e = pt(s1, y1, d), f = pt(s0, y1, d), u0 = cell * 0.5 + 0.004, u1 = cell * 0.5 + 0.496;
       stP.push(...a, ...b, ...e, ...a, ...e, ...f); stU.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1); };
     const AC = [0.86, 0.86, 0.83], FAN = [0.30, 0.31, 0.32], METAL = [0.55, 0.56, 0.57], DARK = [0.24, 0.25, 0.26];
     // 室外機（前に丸い送風口・横に配管カバー）
@@ -9612,7 +9615,7 @@ const WallDetail = (() => {
         box(ps - 0.085, ps + 0.085, y + 0.25 + up - 0.12, y + 0.25 + up + 0.02, 0, 0.11, [0.88, 0.87, 0.83], false); }   // v308: 管の上端に壁へ入る所の覆い（宙で途切れて見えた）
     };
     for(const w of ws){ yield;
-      const L = w.len; if(L < 1.2) continue; if(ModelKit.cuts && ModelKit.inGone((w.ax + w.bx) / 2, (w.az + w.bz) / 2)) continue;
+      flo = -1e9; const L = w.len; if(L < 1.2) continue; if(ModelKit.cuts && ModelKit.inGone((w.ax + w.bx) / 2, (w.az + w.bz) / 2)) continue;
       // v185: 線路・ホームに掛かって消した建物（RailCut）の壁には付けない（新幹線ホームの横に柱型・庇だけが浮いて残っていた）
       try { let hit = false; for(let t = 0; t <= 1.0001 && !hit; t += Math.min(1, 2 / L)){ const px = w.ax + (w.bx - w.ax) * t, pz = w.az + (w.bz - w.az) * t;
           if(RailCut.inHS(px, pz) || RailCut.near(px, pz, 2.5, w.base - 6, w.y1 + 1) || RailCut.near(px, pz, 5, w.base + 3, w.y1 + 1)) hit = true; } if(hit) continue; } catch(e){}
@@ -9631,6 +9634,7 @@ const WallDetail = (() => {
       const ground = gy(w.ax + A[0] * L / 2 + N[0] * 0.6, w.az + A[1] * L / 2 + N[1] * 0.6);
       const gY = ground === null ? w.y0 : Math.max(w.y0, ground);
       if(top - gY < 2.5) continue;
+      if(ground !== null && w.y0 - ground > 2) flo = w.y0 - 0.02;
       // v284: 陸屋根の建物の壁の上端に笠木（アルミの水切りの板、少し出る）。壁の上がくっきりする（以前は箱の角がそのまま空に接していた）
       if(EAVES && kind !== "temple" && kind !== "curtain" && kind !== "house_old" && L >= 2){
         const xm = w.ax + A[0] * L * 0.5, zm = w.az + A[1] * L * 0.5, h0 = roofH(xm - N[0] * 0.5, zm - N[1] * 0.5), h1 = roofH(xm - N[0] * 1.5, zm - N[1] * 1.5);
@@ -9669,7 +9673,7 @@ const WallDetail = (() => {
           const railC = fr(hbld * 11.3) < 0.6 ? [0.70, 0.71, 0.72] : [0.30, 0.26, 0.22];
           const s0 = 0.15, s1 = L - 0.15;
           for(let f = 1; f < nF; f++){
-            const yf = base + f * fh; if(yf + 1.3 > wTop) break;
+            const yf = base + f * fh; if(yf + 1.3 > wTop) break; if(yf < flo) continue;
             box(s0, s1, yf - 0.18, yf, 0, Dp, slabC, false);                                   // 床の縁
             box(s0, s1, yf - 0.19, yf - 0.16, Dp - 0.08, Dp - 0.05, mix(slabC, [0, 0, 0], 0.35), false);   // 水切り
             if(rType === 0){ box(s0, s1, yf, yf + 0.12, Dp - 0.1, Dp, slabC, true); panel(1, s0, s1, yf + 0.12, yf + 0.98, Dp - 0.04, [0.66, 0.72, 0.76]); box(s0, s1, yf + 0.98, yf + 1.05, Dp - 0.08, Dp, railC, true);
@@ -9702,7 +9706,7 @@ const WallDetail = (() => {
       // テナント募集の横断幕（店・事務所ビルの 2〜4 階の空いた階。店名は作らない）
       if((kind === "shop" || kind === "office") && nF >= 3 && L >= 4 && fr(hb * 17.7) < 0.07){
         const f = 1 + Math.floor(fr(hb * 5.3) * Math.min(3, nF - 2)), yf = base + f * fh, bw2 = Math.min(L * 0.7, 3.6), sm = L * (0.3 + 0.4 * fr(hb * 3.1)), v = fr(hb * 9.7) < 0.5 ? 0 : 0.5;
-        if(yf + 1.0 < top){ const a = pt(sm - bw2 / 2, yf + 0.12, 0.05), b = pt(sm + bw2 / 2, yf + 0.12, 0.05), e = pt(sm + bw2 / 2, yf + 0.12 + bw2 * 0.25, 0.05), g2 = pt(sm - bw2 / 2, yf + 0.12 + bw2 * 0.25, 0.05);
+        if(yf + 1.0 < top && yf > flo){ const a = pt(sm - bw2 / 2, yf + 0.12, 0.05), b = pt(sm + bw2 / 2, yf + 0.12, 0.05), e = pt(sm + bw2 / 2, yf + 0.12 + bw2 * 0.25, 0.05), g2 = pt(sm - bw2 / 2, yf + 0.12 + bw2 * 0.25, 0.05);
           pp[3].push(...a, ...b, ...e, ...a, ...e, ...g2); pu[3].push(0, v, 1, v, 1, v + 0.5, 0, v, 1, v + 0.5, 0, v + 0.5); for(let k = 0; k < 6; k++) pc[3].push(1, 1, 1); }
       }
       if(kind === "office" || kind === "curtain"){
@@ -13023,7 +13027,7 @@ const FgStreet = (() => {
   async function placeBusStops(){
     if(!groups.shelter) return;
     const J = await fetch("data/busstopfurn.json").then(r => r.json()); let n = 0;
-    for(let [k, x, z, a, y0] of J.items){ if(!groups[k]) continue; if(k !== "shelter" && BusStops.keep(x, z, 0.6, y0)){ const k0 = Car.kindAt(x, z), q = BusStops.shift(x, z, 0.7, (u, v) => (Car.kindAt(u, v) === 2 || Car.kindAt(u, v) === k0 && k0 !== 1 && k0 !== 9) && !Car.blocked(u, v), y0); if(!q || Math.hypot(q[0] - x, q[1] - z) > 4) continue; [x, z] = q; } let y = Car.hAt(x, z, y0); if(!(Math.abs(y - y0) < 0.5)) y = y0;   // 決めた時の地面の高さ（高架の下などで上の段を拾わない）
+    for(let [k, x, z, a, y0] of J.items){ if(!groups[k]) continue; if(k !== "shelter" && BusStops.keep(x, z, 0.6, y0)){ const k0 = Car.kindAt(x, z), q = BusStops.shift(x, z, 0.7, (u, v) => (Car.kindAt(u, v) === 2 || Car.kindAt(u, v) === k0 && k0 !== 1 && k0 !== 9) && !Car.blocked(u, v), y0); if(!q || Math.hypot(q[0] - x, q[1] - z) > 4) continue; [x, z] = q; } let y = Car.hAt(x, z, y0); if(!(Math.abs(y - y0) < 0.5)) y = y0; if(TenBC.on(x, z)) y = TenBC.y(x);   // 決めた時の地面の高さ（高架の下などで上の段を拾わない）
       add(k, x, y, z, a); if(k === "shelter") add("shglass", x, y, z, a); n++; }
     console.log("busstopfurn", n);
   }
@@ -16320,6 +16324,22 @@ function makePerson(seed){
 }
 
 const CEIL=[[-150,-26,-73,110,6.5]];   // 屋根の下（カメラを屋根より下に）[x0,z0,x1,z1,y]。最初は岡山駅東口バスターミナルの上屋
+/* v439: 天満屋バスステーションの島（駅舎の足もとの、東西ののりばと柱のならぶ床）。バスは島のまわりを回る: 西の車線を南へ → 奥（南）の通路を東へ → 東の車線を北へ。
+   以前は、柱の間の床が全部「建物」で、歩くと何もない所で止まった（見えない壁）。奥の通路も、通れる幅が 5m しか無かった。
+   いまは、当たるのは見えている柱とガラスの店だけ。島の角は、曲がるバスの後ろの車輪がまたがないよう半径 4m に丸める（奥の柱の位置と通路の幅は、航空写真と PLATEAU の 2 階の形からの推定） */
+const TenBC = (() => {
+  const X0=787.2, X1=809.9, Z0=359, Z1=455.8, R=4;
+  function on(x,z){ if(x<X0||x>X1||z<Z0||z>Z1) return false; const dx=x-Math.max(X0+R,Math.min(X1-R,x)), dz=z-Math.max(Z0+R,Math.min(Z1-R,z)); return dx*dx+dz*dz<=R*R; }
+  const y=(x)=>3.89+0.12*Math.max(0,Math.min(1,(x-788)/21));       // 床の高さ: まわりの車道より 0.17m ほど上（東の車道が西より 0.12m 高い）
+  // 島のふち（時計回りの点の列）。d = 内側へ入れる長さ
+  function outline(d=0){ const a=[], r=R-d, n=10; [[X0+R,Z0+R,Math.PI],[X0+R,Z1-R,Math.PI/2],[X1-R,Z1-R,0],[X1-R,Z0+R,-Math.PI/2]].forEach(([cx,cz,t0])=>{ for(let k=0;k<=n;k++){ const t=t0+Math.PI/2*(1-k/n); a.push([cx+r*Math.cos(t),cz+r*Math.sin(t)]); } }); return a; }
+  // 見えている 1 階の物（lmspec.js の tbus と同じ寸法）: 柱 28 本とガラスの店
+  const YAW=-2*Math.PI/180, W=(x,z)=>[799.1+x*Math.cos(YAW)+z*Math.sin(YAW), 408.2-x*Math.sin(YAW)+z*Math.cos(YAW)];
+  const pillars=[]; for(let i=0;i<=13;i++) for(const x of [-7.4,5.8]) pillars.push(W(x+2.1*i/13,-47+93.5*i/13));
+  function solids(){ WCol.clear("tenbc"); const ax=Math.cos(YAW), az=-Math.sin(YAW), y1=3.59+4.6; for(const [x,z] of pillars) WCol.add(x,z,ax,az,0.475,0.475,3,y1,"tenbc");
+    const Q=[[-5.2,-44],[3.6,-44],[5.4,45],[-3.4,45]].map(p=>W(...p)); for(let i=0;i<4;i++){ const a=Q[i], b=Q[(i+1)%4]; WCol.seg(a[0],a[1],b[0],b[1],0.2,3,y1,"tenbc"); } }
+  return {on,y,outline,solids,pillars};
+})();
 const Bus = (() => {
   let D=null, P=null, active=false, model=null, inside=null, furn=null, ribbon=null;
   const st = { idx:0, s:0, stopI:1, doors:false, doorT:0, dwell:0, dwellNeed:0, score:1000, pax:12, req:false, reqT:0, done:false,
@@ -16403,17 +16423,30 @@ const Bus = (() => {
       const top=new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x1-x0),0.35,108), canM); top.position.set(xm, y0+5.3, 409); g.add(top);
       CEIL.push([Math.min(x0,x1)-1, 354, Math.max(x0,x1)+1, 464, y0+4.7]);
       const und=new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1-x0),108), canU); und.rotation.x=Math.PI/2; und.position.set(xm, y0+5.12, 409); g.add(und);
-      // のりばの縁石: 駅舎の壁（東 808.6・西 788.5）から車道側へ 1.3m
-      const cx0 = dir>0 ? 808.6 : 787.2; const curb=new THREE.Mesh(new THREE.BoxGeometry(1.3,0.18,96), curbM); curb.position.set(cx0+0.65, y0+0.09, 407); g.add(curb);
       for(let z=362; z<=458; z+=12){ const lamp=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.05,0.25), new THREE.MeshBasicMaterial({color:0xfdfbf2})); lamp.position.set(xm, y0+5.09, z); g.add(lamp); }
     }
-    // のりば番号（OSM の標柱位置。東 1〜8、西 9〜17）
+    // v439: のりばの島。縁石（幅 1.3m）でかこみ、中は床。以前は縁石が東西に 1 本ずつあるだけで、奥の角が曲がるバスの通り道にかかっていた
+    { const tri=[], add=(a,b,c)=>tri.push(...a,...b,...c), up=(q)=>[q[0],TenBC.y(q[0]),q[1]], dn=(q)=>[q[0],TenBC.y(q[0])-0.6,q[1]], A=TenBC.outline(0), B=TenBC.outline(1.3), n=A.length;
+      for(let i=0;i<n;i++){ const j=(i+1)%n; add(up(A[i]),dn(A[i]),dn(A[j])); add(up(A[i]),dn(A[j]),up(A[j])); add(up(A[i]),up(A[j]),up(B[j])); add(up(A[i]),up(B[j]),up(B[i])); }
+      const geo=(p)=>{ const q=new THREE.BufferGeometry(); q.setAttribute("position",new THREE.Float32BufferAttribute(p,3)); q.computeVertexNormals(); return q; };
+      const cm=curbM.clone(); cm.side=THREE.DoubleSide; const curb=new THREE.Mesh(geo(tri),cm); curb.name="tenbc_curb"; curb.receiveShadow=true; g.add(curb);
+      const fl=THREE.ShapeUtils.triangulateShape(B.map(q=>new THREE.Vector2(q[0],q[1])),[]), ft=[]; for(const [a,b,c] of fl){ const u=B[a],v=B[b],w=B[c], up1=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0])<0; for(const q of up1?[u,v,w]:[u,w,v]) ft.push(q[0],TenBC.y(q[0])-0.012,q[1]); }
+      const fg=geo(ft), m=ft.length/3, uv=new Float32Array(m*2), col=new Float32Array(m*3).fill(0.92); for(let i=0;i<m;i++){ uv[i*2]=ft[i*3]/TEX_SCALE.paving; uv[i*2+1]=ft[i*3+2]/TEX_SCALE.paving; } fg.setAttribute("uv",new THREE.BufferAttribute(uv,2)); fg.setAttribute("color",new THREE.BufferAttribute(col,3));
+      const floor=new THREE.Mesh(fg,mat({layer:"road",mat:"paving"})); floor.name="tenbc_floor"; floor.receiveShadow=true; g.add(floor);
+      // 島のまわりの車道の舗装: のりばの前（縁石まで）と、奥の通路いっぱい（縁石から南の建物の壁まで）。以前は通路の真ん中の 4m だけがアスファルトで、北は歩道のタイルのままだった
+      const at=[], cell=(x0,z0,x1,z1)=>{ const h=(x,z)=>Car.hAt(x,z,3.8)+0.032, a=[x0,h(x0,z0),z0], b=[x1,h(x1,z0),z0], c=[x1,h(x1,z1),z1], d=[x0,h(x0,z1),z1]; at.push(...a,...c,...b,...a,...d,...c); };
+      const fill=(x0,z0,x1,z1)=>{ for(let x=x0;x<x1-1e-6;x+=1) for(let z=z0;z<z1-1e-6;z+=1) cell(x,z,Math.min(x1,x+1),Math.min(z1,z+1)); };
+      fill(785,352.2,812.5,363); fill(785,363,788,452); fill(809,363,813,452); fill(785,452,812.5,464.2); fill(785,464.2,792.8,465.8); fill(807,464.2,812.5,465.8);
+      const ag=geo(at), k=at.length/3, au=new Float32Array(k*2), ac=new Float32Array(k*3).fill(0.97); for(let i=0;i<k;i++){ au[i*2]=at[i*3]/TEX_SCALE.asphalt; au[i*2+1]=at[i*3+2]/TEX_SCALE.asphalt; } ag.setAttribute("uv",new THREE.BufferAttribute(au,2)); ag.setAttribute("color",new THREE.BufferAttribute(ac,3));
+      const road=new THREE.Mesh(ag,mat({layer:"road",mat:"asphalt"})); road.name="tenbc_road"; road.receiveShadow=true; g.add(road);
+      TenBC.solids(); }
+    // のりば番号（OSM の標柱位置。東 1〜8、西 9〜17）。v439: 板は縁石の上（以前は車道の上にあり、停まったバスの屋根にめり込み、8・9 番は奥の通路の真ん中に下がっていた）
     const tenBays = (D.bays && D.bays.tenmaya) || [];
     for(const b of tenBays){
-      const east = b.x > 798, xs = east ? 811.2 : 787.2;
+      const east = b.x > 798, xs = east ? 809.2 : 787.9, bz = Math.min(b.z, 451.6);
       const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.9,0.6), backFlip(new THREE.MeshLambertMaterial({map:bayTex(b.ref, b.ref==="4"?["西大寺BC行","天満屋・県庁・東山経由","両備バス"]:["のりば "+b.ref]), side:THREE.DoubleSide})));
-      sign.position.set(xs, y0+3.3, b.z); sign.rotation.y = east ? Math.PI/2 : -Math.PI/2; g.add(sign);
-      const rod=new THREE.Mesh(new THREE.BoxGeometry(0.04,1.7,0.04), new THREE.MeshLambertMaterial({color:0x444})); rod.position.set(xs, y0+4.4, b.z); g.add(rod);
+      sign.position.set(xs, y0+3.3, bz); sign.rotation.y = east ? Math.PI/2 : -Math.PI/2; g.add(sign);
+      const rod=new THREE.Mesh(new THREE.BoxGeometry(0.04,1.7,0.04), new THREE.MeshLambertMaterial({color:0x444})); rod.position.set(xs, y0+4.4, bz); g.add(rod);
     }
     const nm=new THREE.Mesh(new THREE.PlaneGeometry(14,1.75), new THREE.MeshLambertMaterial({map:signBoardTex("天満屋バスステーション","TENMAYA BUS STATION")}));
     nm.position.set(799, y0+6.3, 356.2); nm.rotation.y=Math.PI; g.add(nm);
@@ -29651,11 +29684,10 @@ const Walk=(()=>{
       const s=dx*p.ax+dz*p.az, l=dx*p.az-dz*p.ax; if(Math.abs(s)>p.hl || Math.abs(l)>p.hw+0.1) continue;
       const h=p.y0+(p.y1-p.y0)*(s+p.hl)/(2*p.hl||1); if(h>y+0.72 && h<y+40) return true; }
     return false; }
-  // buildTenmaya の既存の縁石（幅1.3m、長さ96m、高さ18cm）と同じ実体。
-  // 建物マスクの1mセルが縁石にかかっていても、その床の範囲だけ歩行可能にする。
+  // buildTenmaya ののりばの島（TenBC）の床。縁石の上も、柱の間も、歩ける（当たるのは WCol に入れた柱とガラスの店だけ）。
   function busCurbAt(x,z,y){
-    if(!Bus.data||z<359||z>455||!((x>=808.6&&x<=810.13)||(x>=786.97&&x<=788.5)))return null;
-    const h=Car.hAt(810,410)+0.18;
+    if(z<359||z>456||x<787||x>810||!Bus.data||!TenBC.on(x,z))return null;
+    const h=TenBC.y(x);
     return Number.isFinite(h)&&(y===undefined||Math.abs(y-h)<0.65)?h:null;
   }
   function deck(x,z,y){
