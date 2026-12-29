@@ -17140,7 +17140,7 @@ const Guide = (() => {
   /* ---- 運転しながらの案内（標準のバス） ---- */
   let coachOn = false, stops = 0, wasOpen = null, endT = 0, last = "";
   function setCoach(v){ coachOn = !!v; stops = 0; wasOpen = null; endT = 0; last = ""; mem.coach = coachOn ? 1 : 0; const el = $("coach"); if(!coachOn) el.hidden = true; }
-  const BTN = { F: "「扉」", "↑": "「アクセル」", "↓": "「ブレーキ」", "← →": "左のハンドル" };
+  const BTN = { D: "「D」", R: "「R」", F: "「扉」", "↑": "「アクセル」", "↓": "「ブレーキ」", "← →": "左のハンドル" };
   function step(){
     const st = Bus.st, C = Car.C, D = Bus.data, bd = Bus.bd, v = Math.abs(C.v), i = st.stopI, s = D.stops[i], end = D.stops.length - 1;
     if(endT) return { t: "これで一通りです。あとは同じことのくり返しです", k: [] };
@@ -17150,11 +17150,11 @@ const Guide = (() => {
       const rem = Dia.on && bd.sc && st.atStop >= 0 && bd.sc[st.atStop] ? bd.sc[st.atStop].dep - Bus.BDC.EARLY - bd.clk : 0;
       return rem > 0.5 ? { t: "発車できる時刻まで待つ（あと " + fmtRem(rem) + "）", k: [] } : { t: "扉を閉める", k: [["F", "押す"]] }; }
     if(!s) return null;
-    if(C.gear === "R") return { t: v > 0.3 ? "後ろに下がっています。止まるには" : "前へ進むには", k: [["↑", "押す"]] };
+    if(C.gear === "R") return touch() ? { t: v > 0.3 ? "後ろに下がっています。止めてから「D」" : "前へ進むには", k: [["D", ""]] } : { t: v > 0.3 ? "後ろに下がっています。止まるには" : "前へ進むには", k: [["↑", "押す"]] };
     const ds = s.arc - (st.s + 4.6), need = st.req || (st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || i === end, z = Bus.zone();
     if(st.off) return { t: "青い帯の道へ戻る", k: [["← →", "ハンドル"]] };
     if(z && z.ok && need) return v < 0.3 ? { t: "扉を開ける", k: [["F", "押す"]] } : { t: "緑に入りました。ここで止まる", k: [["↓", "押す"]] };
-    if(need && z && z.past > 0) return { t: "行き過ぎました。止まってから ↓ を 1 秒で後退", k: [["↓", "長押し"]] };
+    if(need && z && z.past > 0) return { t: "行き過ぎました。止まってから、後ろへ下がる", k: touch() ? [["R", ""], ["↑", ""]] : [["↓", "止まってから長押し"]] };
     const lamp = $("bus-siglamp").classList, sd = parseFloat($("bus-sigd").textContent);
     if(lamp.contains("red") && sd < 12 + v * v / 5) return { t: v < 0.3 ? "赤信号。青になるまで待つ" : "赤信号で止まる", k: v < 0.3 ? [] : [["↓", "押す"]] };
     if(need && ds < 25 + v * v / 4 && ds > -3) return { t: s.name + " に止める。左上のバーの緑に合わせる（あと " + Math.max(0, Math.round(ds)) + " m）", k: v < 1.2 && ds > 4 ? [["↑", "少し押す"]] : [["↓", "ゆっくり止まる"]] };
@@ -34424,7 +34424,7 @@ const Bus = (() => {
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
         z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : "停車位置OK — F で扉を開ける") : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
         (z.side>0 ? "枠の中へ（"+z.sideDir+"）寄せる: "+Math.max(0.1,z.side).toFixed(1)+" m" : z.more>0 && z.gap>-0.4 ? "扉を開けられる所まで あと "+Math.max(0.1,z.more).toFixed(1)+" m" : z.past>0 && z.gap>-0.4 ? "行き過ぎ "+Math.max(0.1,z.past).toFixed(1)+" m" : !z.gapOk && z.gap<0 ? "歩道に寄りすぎ（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 && !(z.side>0) ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
-      $("bus-guide").classList.toggle("ok", !!(z && z.ok)); $("bus-guide").classList.toggle("near", !st.doors && need && (!!z || (ds<60 && ds>-12)));   // v437: 停留所の手前では、バーを大きく目立たせる
+      $("bus-guide").classList.toggle("ok", !!(z && z.ok)); { const nr = !st.doors && need && (!!z || (ds<60 && ds>-12)); $("bus-guide").classList.toggle("near", nr); $("busui").classList.toggle("stopping", nr); }   // v437: 停留所の手前では、バーを大きく目立たせる
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";
       { const zb=document.querySelector("#bus-guide .sgzone"), b=z?z.band:[-3,3], l=(50-Math.min(15,b[1])/15*50).toFixed(1), w=((Math.min(15,b[1])-Math.max(-15,b[0]))/15*50).toFixed(1); if(zb && zb.dataset.k!==l+"|"+w){ zb.dataset.k=l+"|"+w; zb.style.left=l+"%"; zb.style.width=w+"%"; } }   // v298: 目安の緑の帯を開けられる範囲に
       // 通過判定

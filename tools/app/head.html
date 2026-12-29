@@ -118,6 +118,13 @@ body.page-play #menu{ visibility:hidden; }
 .busui .stopguide.near{ margin:8px -6px 0; padding:5px 6px 4px; border-radius:6px; background:rgba(255,180,60,.13); outline:1px solid rgba(255,180,60,.55); }
 .busui .stopguide.near .sgbar{ height:18px; } .busui .stopguide.near .sglab{ display:flex; } .busui .stopguide.near .sgtxt{ margin:0; font-size:12.5px; font-weight:700; color:#ffe2a8; }
 .busui .stopguide.near.ok{ background:rgba(96,205,120,.16); outline-color:rgba(120,220,140,.8); } .busui .stopguide.near.ok .sgtxt{ color:#b6f5c0; }
+/* 横向きのスマホ: 停留所の手前では、板の中を停留所名とバーだけにする（下のハンドルの絵に隠れないように） */
+@media (max-height:520px) and (orientation:landscape){ #busui.stopping .bpanel > :is(.bus-krow,.progtrack,.req,.small,.diarow,.pace){ display:none !important; } }
+@media (max-width:619px) and (max-height:740px){ #busui.stopping .bpanel > :is(.progtrack,.small,.diarow,.pace){ display:none !important; } }   /* 小さい縦のスマホも同じ */
+/* 上級者モードの低い画面: 左下の大きな操作の板が左上の板と重なるので、バーは板の右どなり、札は右上の地図の下へ */
+@media (min-width:620px) and (min-height:521px) and (max-height:860px){
+  body.bx-on #busui.stopping .stopguide{ position:absolute; left:calc(100% + 12px); top:36px; width:min(320px, calc(100vw - 508px)); margin:0; background:rgba(40,32,16,.94); }
+  body.bx-on #busui .brack{ left:auto; right:12px; top:calc(176px + env(safe-area-inset-top,0px)); } }
 #bus-pace .pbar{ background:linear-gradient(90deg, rgba(92,150,220,.55) 0 41.7%, rgba(110,200,120,.75) 41.7% 75%, rgba(230,190,70,.6) 75% 83.3%, rgba(214,84,63,.7) 83.3% 100%); }   /* v437: バスの帯は ±180 秒。早発 30 秒・遅れ 120 秒まで減点なし */
 .busui .brack .icard{ min-width:86px; } .busui .brack .icard .lbl{ white-space:nowrap; letter-spacing:.02em; }   /* v96: 「前方信号」が「前方信 / 号」と 2 行に割れていた */
 .busui .doorbtn{ position:absolute; right:18px; bottom:calc(150px + env(safe-area-inset-bottom,0px)); width:126px; height:44px; border-radius:6px; border:1px solid var(--line); background:rgba(14,20,29,.9); color:var(--cream); font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; }
@@ -207,14 +214,17 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 .g-go{ height:48px; border:none; border-radius:12px; background:var(--oka-red,#d5482a); color:#fff; font:800 17px var(--oka-sans,sans-serif); cursor:pointer; } .g-go:hover{ background:var(--oka-red-hi,#e85a39); }
 .g-foot small{ font-size:12px; color:var(--oka-dim,#a3afbf); }
 .guidebtn{ font-weight:800; }
+@media (min-width:620px) and (max-width:1090px){ body:not(.touchui) .car-top .topright{ gap:4px; } body:not(.touchui) .car-top .iconbtn small{ display:none; } body:not(.touchui) .car-top .iconbtn{ padding:0 8px; min-width:30px; } body:not(.touchui) .car-top .iconbtn:not([class*=" "]):not([data-drive-focus]){ width:32px; padding:0; } }
+@media (min-width:620px) and (max-width:860px){ body:not(.touchui) .car-top .stbtn, body:not(.touchui) .car-top .hlbtn{ display:none; } }
 #coach{ position:fixed; left:50%; top:calc(96px + env(safe-area-inset-top,0px)); transform:translateX(-50%); z-index:13; display:flex; align-items:center; gap:10px; max-width:min(560px, calc(100% - 660px)); padding:8px 8px 10px 14px; border-radius:12px; background:rgba(14,20,29,.9); border:1px solid rgba(255,180,60,.6); color:#fff; font-family:var(--oka-sans,sans-serif); pointer-events:none; }
-#coach[hidden]{ display:none; } #coach-b{ display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px; } #coach b{ font-size:15px; line-height:1.4; } #coach kbd{ font-size:16px; } #coach .gk small{ color:#dfe6ee; }
+#coach[hidden], .drive-focus:has(#carui.on.bus-driver) #coach{ display:none; } #coach-b{ display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px; } #coach b{ font-size:15px; line-height:1.4; } #coach kbd{ font-size:16px; } #coach .gk small{ color:#dfe6ee; }
 #coach-x{ pointer-events:auto; flex:none; width:30px; height:30px; border-radius:8px; border:1px solid rgba(255,255,255,.25); background:none; color:#fff; font-size:16px; cursor:pointer; }
 @media (max-width:1080px){ #coach{ left:auto; right:172px; transform:none; max-width:calc(100% - 324px - 180px); } }
 @media (max-width:860px){ #coach{ left:12px; right:12px; top:calc(var(--bk-b, 370px) + env(safe-area-inset-top,0px)); max-width:none; } }
 @media (max-width:619px){ .g-st li{ grid-template-columns:26px 1fr; } .g-st .g-k{ grid-column:2; grid-row:2; } .g-d{ grid-column:2; grid-row:1; } .g-list{ grid-template-columns:1fr; } .g-head h2{ font-size:18px; } #coach{ left:8px; right:8px; padding:6px 6px 7px 10px; } #coach b{ font-size:13.5px; } #coach .gk.gb{ font-size:12.5px; padding:4px 8px; } }
 @media (max-height:520px){ .g-head{ padding:8px 14px 6px; } .g-head h2{ font-size:16px; } .g-x{ width:32px; height:32px; } .g-body{ padding:0 14px; } .g-st li{ padding:6px 0; } .g-foot{ grid-template-columns:1fr auto; align-items:center; gap:4px 12px; padding:7px 14px; } .g-foot small{ display:none; } .g-foot label{ justify-content:flex-start; font-size:12.5px; } .g-foot label[hidden] + .g-go{ grid-column:1 / -1; } .g-go{ height:40px; padding:0 22px; font-size:15px; } }
 @media (max-height:520px) and (orientation:landscape){ #coach{ left:256px; right:276px; top:calc(48px + env(safe-area-inset-top,0px)); transform:none; max-width:none; justify-content:space-between; padding:5px 5px 6px 10px; } #coach b{ font-size:13px; } #coach .gk.gb{ font-size:12px; padding:3px 8px; } }
+@media (max-height:520px) and (max-width:759px) and (orientation:landscape){ #coach{ right:136px; top:calc(116px + env(safe-area-inset-top,0px)); } }
 .fade{ position:fixed; inset:0; z-index:40; background:#000; opacity:0; pointer-events:none; transition:opacity .6s; display:flex; align-items:center; justify-content:center; color:#f1ead9; font-size:16px; }
 .fade.on{ opacity:1; pointer-events:auto; }
 /* 運転台視点: 下のコンソールを消し、ボタンだけ小さく残す（ハンドルは3Dの運転台で操作） */
@@ -1575,7 +1585,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   <div class="g-card">
     <div class="g-head"><h2 id="guide-t">操作方法</h2><button type="button" class="g-x" id="guide-x" aria-label="閉じる">×</button></div>
     <div class="g-body" id="guide-card"><div id="guide-b"></div></div>
-    <div class="g-foot"><label id="guide-c"><input type="checkbox" id="guide-cc" checked><span>運転しながら、次に押すキーを画面の上に出す</span></label>
+    <div class="g-foot"><label id="guide-c"><input type="checkbox" id="guide-cc" checked><span>運転しながら、次にすることを画面の上に出す</span></label>
       <button type="button" class="g-go" id="guide-go">運転を始める</button><small id="guide-foot"></small></div>
   </div>
 </div>

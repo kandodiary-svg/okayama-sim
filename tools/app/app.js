@@ -16760,7 +16760,7 @@ const Bus = (() => {
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
         z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : "停車位置OK — F で扉を開ける") : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
         (z.side>0 ? "枠の中へ（"+z.sideDir+"）寄せる: "+Math.max(0.1,z.side).toFixed(1)+" m" : z.more>0 && z.gap>-0.4 ? "扉を開けられる所まで あと "+Math.max(0.1,z.more).toFixed(1)+" m" : z.past>0 && z.gap>-0.4 ? "行き過ぎ "+Math.max(0.1,z.past).toFixed(1)+" m" : !z.gapOk && z.gap<0 ? "歩道に寄りすぎ（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 && !(z.side>0) ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
-      $("bus-guide").classList.toggle("ok", !!(z && z.ok)); $("bus-guide").classList.toggle("near", !st.doors && need && (!!z || (ds<60 && ds>-12)));   // v437: 停留所の手前では、バーを大きく目立たせる
+      $("bus-guide").classList.toggle("ok", !!(z && z.ok)); { const nr = !st.doors && need && (!!z || (ds<60 && ds>-12)); $("bus-guide").classList.toggle("near", nr); $("busui").classList.toggle("stopping", nr); }   // v437: 停留所の手前では、バーを大きく目立たせる
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";
       { const zb=document.querySelector("#bus-guide .sgzone"), b=z?z.band:[-3,3], l=(50-Math.min(15,b[1])/15*50).toFixed(1), w=((Math.min(15,b[1])-Math.max(-15,b[0]))/15*50).toFixed(1); if(zb && zb.dataset.k!==l+"|"+w){ zb.dataset.k=l+"|"+w; zb.style.left=l+"%"; zb.style.width=w+"%"; } }   // v298: 目安の緑の帯を開けられる範囲に
       // 通過判定
@@ -21654,6 +21654,8 @@ const Car = (() => {
     let v = C.v + a * dt;
     const dec = (brakeA + resist) * dt;
     if (Math.abs(v) <= dec) v = 0; else v -= Math.sign(v) * dec;
+    // v437: ブレーキで止まったら、アクセルを踏むまで止まったままにする（坂道発進の補助と同じ）。以前はブレーキを離すとクリープ（約 1.5 km/h）で動き出し、赤信号や停留所でじわじわ前に出ていた。寄せたい時はアクセルを軽く押す
+    if (bus && !BX && !APp && v === 0 && (brkIn > 0.02 || key[" "] || C.brk > 0.05) && thrIn < 0.10) C.busStopHold = true;
     if (C.gear === "D" && v < 0 && C.thr > 0.05 && !BX) v = 0;
     if(bus && (C.busStopHold || (Math.abs(initialV)<0.04 && (brkIn>0.02 || key[" "] || (BX && BusX.X.pb))))) v=0;
     C.v = Math.max(bus ? -3.0 : P.bike ? -1.4 : -8, Math.min(P.vmax, v));
