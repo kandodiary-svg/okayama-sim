@@ -17029,6 +17029,175 @@ const CarIn = (() => {
     const L = CK.live; L.clock = clock; L.night = () => Env.NIGHT_U.value || 0; L.light = () => (Env.NIGHT_U.value || 0) > 0.3 ? 1 : 0; L.rain = () => Env.st.rain ? 1 : 0; L.sun = sun; L.navi = navi; L.gain = 1.4; L.taxi = taxi; L.last = () => _lastSub; L.fuel = () => null; CK.setFare(Taxi.FARE); }
   return { init, tick, hide, driver, navi, taxi, clock, warm: (k) => { try{ CK.warm(k); }catch(e){ console.warn("CarKit warm", k, e); } } };
 })();
+/* v437: 操作の説明（どのモードも同じ形）
+   ・カード: そのモードで初めて遊ぶ時に 1 回だけ、始まった直後に出す（読む間は止まっている）。閉じたら次からは出ない。右上の「?」でいつでも開ける。
+     1 = やることの順番（大きなキー、タッチの画面では画面のボタンの名前）、2 = ほかの操作の一覧
+   ・運転しながらの案内（路線バスの標準モードだけ）: 上の細い札に「いま押すキー」を 1 つずつ出す。初めての時に出し、停留所に 2 回停まれたら自動で終わる。× で消せる。
+     上級者モードは前からある案内（BusX の bx-guide）を使う
+   書いてあるキーは、実際の入力の処理（Car の keydown、Bus.doorKey、powerUp/brakeUp、Heli、Walk、Life）と合わせること。変えたらここも直す。
+   試験用: ?guide=1 必ず出す / ?guide=0 出さない。?dbg=1 と自動操作のブラウザでは自動では出さない */
+const Guide = (() => {
+  const KEY = "oka_guide", Q = new URLSearchParams(location.search), q = Q.get("guide");
+  let mem = {}; try { mem = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch(e){}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch(e){} };
+  const touch = () => document.body.classList.contains("touchui");
+  const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const auto = q === "1" || (q !== "0" && !Q.has("dbg") && !navigator.webdriver && !mem.all);
+  /* ---- 中身: st = 順番（t やること, k [[キー, 押し方]], b 画面のボタン, d 説明）、more = [キー, 何をするか]、tm = タッチの時の「ほか」 ---- */
+  const COMMON = [["P", "一時停止"], ["N", "時間帯を変える"], ["M", "天気を変える"], ["J", "スタンプ帳"]];
+  const bus = () => ({ kind: "bus", ti: "路線バスの運転", go: "運転を始める",
+    st: [
+      { t: "扉を閉める", k: [["F", "押す"]], b: "「扉を閉める」", d: Dia.on ? "お客様が乗り終わり、左上に「発車OK」と出たら。" : "お客様が乗り終わったら。" },
+      { t: "アクセルで発車する", k: [["↑", "押している間 加速"]], b: "「アクセル」を押す", d: "離すとゆっくり遅くなります。赤信号では止まります。" },
+      { t: "ハンドルを切る", k: [["←", ""], ["→", "押している間"]], b: "左下のハンドルを回す", d: "道路の青い帯の上を走ります。" },
+      { t: "ブレーキで停留所に止める", k: [["↓", "押している間 減速"]], b: "「ブレーキ」を押す", d: "道路の黄色い「バス」の枠に入ります。左上の「停車位置」のバーで、印が緑に入ったら止まります。" },
+      { t: "扉を開ける", k: [["F", "押す"]], b: "「扉を開ける」", d: "乗り降りが終わったら、1 に戻ります。" + (Dia.on ? "遅れは 2 分まで、早い発車は 30 秒まで減点なしです。" : "") } ],
+    more: [["Space", "急ブレーキ"], ["↓ 長押し", "止まってから 1 秒で後退（いったん離して ↓ で下がる、↑ で前進に戻る）"], ["V", "視点を変える（運転席・外から）"], ["Q / E / Z", "左・右・後ろを見る（運転席）"], ["H", "警笛"], ["C", "定速走行（＋ / − で調整）"], ["T", "動けない時に道路へ戻る"], ["I", "時刻表"], ["F2", "画面の案内を隠す・出す（運転席）"], ...COMMON],
+    tm: ["ハンドルの真ん中をタップ: 警笛", "D / R: 前進と後退の切り替え（止まってから）", "画面を横にドラッグ: まわりを見る（運転席）", "⟲: 視点を変える", "「⋯」→「道路に戻る」: 動けない時"],
+    coach: true });
+  const busX = () => ({ kind: "busx", ti: "路線バスの運転（上級者モード）", go: "運転を始める",
+    st: [
+      { t: "ベルト、キー、エンジン", k: [["U", "ベルト"], ["O", "キー ON"], ["O", "長押しで始動"]], b: "「操作ボタン」の中のベルト・キー", d: "空気圧が上がるまで待ちます。" },
+      { t: "扉を開けて乗せ、閉める", k: [["G", "中扉（乗る人）"], ["F", "前扉（降りる人）"]], b: "中扉・前扉", d: "乗り降りが終わったら閉めます。" },
+      { t: "ギアを入れて発車する", k: [["Shift", "クラッチ 押したまま"], ["2", "2 速"], ["．", "右の合図"], ["B", "P ブレーキ解除"]], b: "クラッチ・2・右 ▶・P ブレーキ", d: "↑ を少し踏みながら Shift を離すと、つながって動き出します。" },
+      { t: "変速しながら走る", k: [["Shift", "押したまま"], ["1〜6", "ギア"]], b: "クラッチとギアの数字", d: "1,800 回転くらいで上のギアへ。止まる前に Shift を踏みます。" },
+      { t: "停留所に止める", k: [["，", "左の合図"], ["↓", "ブレーキ"], ["0", "N"]], b: "◀ 左・ブレーキ・N", d: "左上の「停車位置」のバーで、印が緑に入ったら止まります。" } ],
+    note: "次に押すキーは、画面の下の案内が 1 つずつ出します。むずかしい時は、左上の「標準モードにする」で自動変速に替えられます。",
+    more: [["X", "排気ブレーキ"], ["L", "ニーリング（車体を下げる）"], ["/", "ハザード"], ["R", "後退（クラッチを踏んで）"], ["V", "視点を変える"], ["H", "警笛"], ["T", "動けない時に道路へ戻る"], ["I", "時刻表"], ...COMMON],
+    tm: ["「操作ボタン」を開くと、全部のボタンが出ます", "ハンドルの真ん中をタップ: 警笛"] });
+  const rail = () => { const jr = !!VEH().jr, one = !!VEH().oneH, stop = jr ? "駅" : "電停";
+    return { kind: jr ? "jr" : "tram", ti: jr ? "JR・新幹線の運転" : "路面電車の運転", go: "運転を始める",
+      st: [
+        { t: "ドアを閉める", k: [["D", "押す"]], b: "「ドア」", d: "お客様が乗り終わり、発車の時刻になったら。" },
+        one ? { t: "進む", k: [["W", "1 段ずつ"]], b: "「力行」を 1 段ずつ", d: "ブレーキが残っている時は、先にゆるみます。" }
+            : { t: "ブレーキをゆるめて、進む", k: [["↑", "ゆるめる"], ["W", "進める 1 段ずつ"]], b: "「力行」を 1 段ずつ", d: "ブレーキを全部ゆるめてから、マスコンを進めます。" },
+        one ? { t: "力を切って、惰性で走る", k: [["C", "切る"]], b: "「惰行」", d: "制限速度と信号を見ながら走ります。" }
+            : { t: "力を切って、惰性で走る", k: [["S", "1 段ずつ戻す"], ["C", "両方戻す"]], b: "「惰行」", d: "制限速度と信号を見ながら走ります。" },
+        { t: stop + "に止める", k: [["↓", "ブレーキ 1 段ずつ"]], b: "「制動」を 1 段ずつ", d: (jr ? "高速からは長い距離が要ります（新幹線の 300km/h からは約 4.5km）。「ブレーキ目安」より速い時は早めに。" : "") + "停止位置のバーで、印が緑に入ったら止まります。" },
+        { t: "ドアを開ける", k: [["D", "押す"]], b: "「ドア」", d: "乗り降りが終わったら、1 に戻ります。" } ],
+      more: [["Space", "非常ブレーキ"], ["H", "警笛"], ["V", "視点を変える（運転台・外から）"], ["Q / E / Z", "左・右・後ろを見る（運転台）"], ["ドラッグ", "運転台のマスコンとブレーキのハンドルも動かせる"], ["I", "時刻表"], ["F2", "画面の案内を隠す・出す（運転台）"], ...COMMON],
+      tm: ["「非常」: 非常ブレーキ、「警笛」: 警笛", "◀左 / 右▶: 押している間、横を見る（運転台）", "画面のハンドルを指でドラッグしても動かせます"] }; };
+  const car = () => { const bike = !!(Car.P && Car.P.bike);
+    return { kind: bike ? "bike" : "car", ti: bike ? "バイクの運転" : "車・トラックの運転", go: "運転を始める",
+      st: [
+        { t: "アクセルで走る", k: [["↑", "押している間 加速"]], b: "「アクセル」を押す", d: "" },
+        bike ? { t: "車体を傾けて曲がる", k: [["←", ""], ["→", "長押しほど深く"]], b: "左下のハンドルを回す", d: "速い時は浅く、早めに減速してから曲がります。" }
+             : { t: "ハンドルを切る", k: [["←", ""], ["→", "押している間"]], b: "左下のハンドルを回す", d: "角を曲がる前に、30 km/h くらいまで落とします。" },
+        { t: "ブレーキで止まる", k: [["↓", "押している間 減速"]], b: "「ブレーキ」を押す", d: "" },
+        { t: "後ろへ下がる", k: [["↓", "止まってから長押し"]], b: "止まってから「R」", d: "↑（画面では D）で前進に戻ります。" },
+        { t: "行き先を探す（ナビ）", k: [["G", "押す"]], b: "「ナビ」", d: "名前で探すか、地図で選ぶと、曲がる所を案内します。" } ],
+      more: [["Space", bike ? "急ブレーキ（傾いたままだと転倒）" : "急ブレーキ"], ["R", "前進と後退の切り替え"], ["V", "視点を変える"], ["Q / E / Z", "左・右・後ろを見る（運転席）"], ["H", "警笛"], ...(bike ? [] : [["C", "定速走行（＋ / − で調整）"]]), ["T", "動けない時に道路へ戻る"], ["Y", "お客さんを乗せる（タクシー営業）"], ...COMMON],
+      tm: ["ハンドルの真ん中をタップ: 警笛", "画面を横にドラッグ: まわりを見る（運転席）", "⟲: 視点を変える", "「⋯」→「道路に戻る」: 動けない時"] }; };
+  const heli = () => ({ kind: "heli", ti: "ヘリコプターの操縦", go: "飛び始める",
+    st: [
+      { t: "上がる・下がる", k: [["Space", "上がる"], ["F", "下がる"]], b: "右の「上昇」「下降」", d: "" },
+      { t: "前へ進む", k: [["W", "前"], ["S", "後ろ"]], b: "左の ▲ ▼", d: "" },
+      { t: "向きを変える", k: [["A", "左"], ["D", "右"]], b: "左の ⟲ ⟳", d: "" },
+      { t: "降りる", k: [["F", "ゆっくり下げる"]], b: "「下降」", d: "広い所や屋上に、速さを落として降ります。" } ],
+    more: [["Shift", "速く飛ぶ"], ["Q / E", "横へ動く"], ["O", "自動で街を一周"], ["V", "視点を変える（後ろ・操縦席・真下）"], ["ドラッグ", "見る向き、ホイールで距離"], ...COMMON],
+    tm: ["「速く」を押している間は速く飛びます", "「自動周回」: 街を一周します（「⋯」の中）", "画面をドラッグ: 見る向き"] });
+  const walk = () => { const life = Life.on;
+    return { kind: life ? "life" : "walk", ti: life ? "「岡山で生活」の操作" : "徒歩の操作", go: "歩き始める",
+      st: [
+        { t: "歩く", k: [["W", "前"], ["S", "後ろ"], ["A", "左"], ["D", "右"]], b: "左下のスティック", d: "Shift を押している間は走ります。" },
+        { t: "見回す", k: [["←", ""], ["→", "向きを変える"]], b: "画面をドラッグ", d: "画面をクリックすると、マウスで見回せます（Esc で解除）。" },
+        life ? { t: "入る・話す・使う", k: [["F", "「F：〇〇」が出たら押す"]], b: "下に出る札をタップ", d: "家、お店、車、名所の前で使います。" }
+             : { t: "電車やバスに乗る", k: [["F", "乗る・座る・降りる"]], b: "右下に出るボタン", d: "扉が開いたら中へ歩き、席の近くで押します。" },
+        life ? { t: "スマホを開く", k: [["T", "押す"]], b: "右上の「スマホ」", d: "地図、家さがし、仕事、買い物はここから。" }
+             : { t: "行き方を探す（ナビ）", k: [["L", "押す"]], b: "「ナビ」", d: "歩き、バス、電車の乗りつぎを案内します。" } ],
+      more: [["H", "タクシーを呼ぶ"], ["B", "降車ボタン（バス）"], ...(life ? [["N", "ナビ"], ["Shift + L", "生活のメニュー"]] : [["G", "自分の姿を変える"]]), ["R", "道路の矢印を出す・消す（案内中）"], ["V", "視点を変える"], ["I", "時刻表"], ["K", "時刻表を調べる"], ["J", "スタンプ帳"], ...(life ? [] : [["N", "時間帯を変える"]]), ["M", "音を出す・消す"], ["P", "一時停止"]],
+      tm: ["スティックをいっぱいに倒す: 早足", "2 本指でつまむ: 視点の距離"] }; };
+  function now(){
+    if(PAGE === "menu") return null;
+    if(Walk.active){ if(Walk.drive || (Life.on && Life.mode === "drive")) return car(); return walk(); }
+    if(S.mode === "bus") return Bus.active ? (BusX.on ? busX() : bus()) : null;
+    if(S.mode === "car") return Car.C.active ? car() : null;
+    if(S.mode === "heli") return heli();
+    if(S.mode === "tram" && S.running) return rail();
+    return null;
+  }
+  /* ---- カード ---- */
+  let G = null, back = null;
+  const kbd = (k) => k.map(([c, w]) => '<span class="gk"><kbd>' + esc(c) + "</kbd>" + (w ? "<small>" + esc(w) + "</small>" : "") + "</span>").join("");
+  function draw(){
+    const tu = touch(), first = !mem[G.kind];
+    $("guide-t").textContent = G.ti;
+    $("guide-b").innerHTML = '<ol class="g-st">' + G.st.map((s, i) => '<li><b class="g-n">' + (i + 1) + '</b><div class="g-k">' + (tu ? '<span class="gk gb">' + esc(s.b) + "</span>" : kbd(s.k)) + '</div><div class="g-d"><strong>' + esc(s.t) + "</strong>" + (s.d ? "<small>" + esc(s.d) + "</small>" : "") + "</div></li>").join("") + "</ol>" +
+      (G.note ? '<p class="g-note">' + esc(G.note) + "</p>" : "") +
+      '<details class="g-more"' + (first ? "" : " open") + "><summary>ほかの操作</summary>" + (tu ? "<ul>" + G.tm.map(t => "<li>" + esc(t) + "</li>").join("") + "</ul>" : '<div class="g-list">' + G.more.map(([k, w]) => "<div><kbd>" + esc(k) + "</kbd><span>" + esc(w) + "</span></div>").join("") + "</div>") + "</details>";
+    $("guide-foot").textContent = tu && Mobile.phone() ? "あとから見る時は、右上の「⋯」→「?」" : "あとから見る時は、右上の「?」";
+    $("guide-go").textContent = first ? G.go : "閉じる";
+    const c = $("guide-c"); c.hidden = !G.coach; if(G.coach) $("guide-cc").checked = first ? true : coachOn;
+  }
+  const isOpen = () => $("guide-ov").classList.contains("on");
+  function open(from){
+    const g = now(); if(!g || isOpen()) return false; G = g; back = from || null; draw(); $("guide-ov").classList.add("on"); $("guide-card").scrollTop = 0;
+    if(document.pointerLockElement) try { document.exitPointerLock(); } catch(e){}
+    Pause.hold("guide", true); setTimeout(() => { try { $("guide-go").focus({ preventScroll: true }); } catch(e){} }, 0); return true; }
+  function close(){
+    if(!isOpen()) return; $("guide-ov").classList.remove("on"); if(G.coach) setCoach($("guide-cc").checked); mem[G.kind] = 1; save(); Pause.hold("guide", false);
+    if(back && back.blur) back.blur(); back = null; try { document.activeElement && document.activeElement.blur(); } catch(e){} }
+  /* ---- 運転しながらの案内（標準のバス） ---- */
+  let coachOn = false, stops = 0, wasOpen = null, endT = 0, last = "";
+  function setCoach(v){ coachOn = !!v; stops = 0; wasOpen = null; endT = 0; last = ""; mem.coach = coachOn ? 1 : 0; const el = $("coach"); if(!coachOn) el.hidden = true; }
+  const BTN = { F: "「扉」", "↑": "「アクセル」", "↓": "「ブレーキ」", "← →": "左のハンドル" };
+  function step(){
+    const st = Bus.st, C = Car.C, D = Bus.data, bd = Bus.bd, v = Math.abs(C.v), i = st.stopI, s = D.stops[i], end = D.stops.length - 1;
+    if(endT) return { t: "これで一通りです。あとは同じことのくり返しです", k: [] };
+    if(st.doors){
+      if(st.atStop === end) return null;
+      if(st.atStop >= 0 && st.dwell < st.dwellNeed) return { t: "お客様の乗り降りを待つ", k: [] };
+      const rem = Dia.on && bd.sc && st.atStop >= 0 && bd.sc[st.atStop] ? bd.sc[st.atStop].dep - Bus.BDC.EARLY - bd.clk : 0;
+      return rem > 0.5 ? { t: "発車できる時刻まで待つ（あと " + fmtRem(rem) + "）", k: [] } : { t: "扉を閉める", k: [["F", "押す"]] }; }
+    if(!s) return null;
+    if(C.gear === "R") return { t: v > 0.3 ? "後ろに下がっています。止まるには" : "前へ進むには", k: [["↑", "押す"]] };
+    const ds = s.arc - (st.s + 4.6), need = st.req || (st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || i === end, z = Bus.zone();
+    if(st.off) return { t: "青い帯の道へ戻る", k: [["← →", "ハンドル"]] };
+    if(z && z.ok && need) return v < 0.3 ? { t: "扉を開ける", k: [["F", "押す"]] } : { t: "緑に入りました。ここで止まる", k: [["↓", "押す"]] };
+    if(need && z && z.past > 0) return { t: "行き過ぎました。止まってから ↓ を 1 秒で後退", k: [["↓", "長押し"]] };
+    const lamp = $("bus-siglamp").classList, sd = parseFloat($("bus-sigd").textContent);
+    if(lamp.contains("red") && sd < 12 + v * v / 5) return { t: v < 0.3 ? "赤信号。青になるまで待つ" : "赤信号で止まる", k: v < 0.3 ? [] : [["↓", "押す"]] };
+    if(need && ds < 25 + v * v / 4 && ds > -3) return { t: s.name + " に止める。左上のバーの緑に合わせる（あと " + Math.max(0, Math.round(ds)) + " m）", k: v < 1.2 && ds > 4 ? [["↑", "少し押す"]] : [["↓", "ゆっくり止まる"]] };
+    if(v < 0.5) return { t: "発車する", k: [["↑", "押している間 加速"]] };
+    return { t: "青い帯の上を走る", k: [["← →", "ハンドル"], ["↑", "アクセル"]] };
+  }
+  function coachTick(){
+    const el = $("coach"); if(!coachOn || S.mode !== "bus" || !Bus.active || BusX.on || Bus.st.done){ el.hidden = true; return; }
+    const st = Bus.st, op = !!st.doors && st.atStop >= 0; if(wasOpen !== null && wasOpen && !op && st.stopI > 1){ if(++stops >= 2 && !endT) endT = performance.now(); } wasOpen = op;
+    if(endT && performance.now() - endT > 9000){ setCoach(false); save(); return; }
+    const g = step(); el.hidden = !g; if(!g) return; const tu = touch(), k = g.t + JSON.stringify(g.k) + tu; if(k === last) return; last = k;
+    $("coach-b").innerHTML = "<b>" + esc(g.t) + "</b>" + (g.k.length ? '<span class="g-k">' + (tu ? g.k.map(([c]) => '<span class="gk gb">' + esc(BTN[c] || c) + "</span>").join("") : kbd(g.k)) + "</span>" : "");
+  }
+  /* ---- 停車位置のバー（左上の板の中）: 札の並びを、板の高さに合わせて下げる ---- */
+  function busLayout(){ const bu = $("busui"), bp = bu && bu.querySelector(".bpanel"); if(!bp || !bu.classList.contains("on")) return;
+    const b = Math.round(bp.getBoundingClientRect().bottom - bu.getBoundingClientRect().top + 6) + "px"; if(bu.style.getPropertyValue("--bp-b") !== b) bu.style.setProperty("--bp-b", b);
+    const bk = bu.querySelector(".brack"), k = Math.round(bk.getBoundingClientRect().bottom - bu.getBoundingClientRect().top + 8) + "px"; if(document.documentElement.style.getPropertyValue("--bk-b") !== k) document.documentElement.style.setProperty("--bk-b", k); }
+  let wait = 0;
+  function tick(){
+    busLayout(); coachTick();
+    if(!auto || !window.__playReady || isOpen() || Pause.on || Pause.held){ wait = 0; return; }
+    const g = now(); if(!g || (mem[g.kind] && q !== "1")){ wait = 0; return; }
+    if(Life.on && (document.body.classList.contains("life-setup") || document.body.classList.contains("oka-sheet") || Life.mode !== "out")){ wait = 0; return; }   // 生活: 名前や部屋を決めた後、外へ出てから
+    if(document.querySelector(".overlay.on,#finish-overlay.on")){ wait = 0; return; }
+    if(++wait >= 4){ wait = 0; if(q === "1") mem[g.kind] = 0; open(null); if(q === "1") mem[g.kind] = 1; }
+  }
+  function init(){
+    if(!$("guide-ov")) return; if(mem.coach) coachOn = true;
+    document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-guide]"); if(b) open(b); });
+    $("guide-go").addEventListener("click", close); $("guide-x").addEventListener("click", close);
+    $("coach-x").addEventListener("click", () => { setCoach(false); save(); });
+    $("guide-ov").addEventListener("click", (e) => { if(e.target === $("guide-ov")) close(); });
+    // 開いている間は運転のキーを受け取らない（F で扉が開いたり、↑ が押しっぱなしになったりしないように）
+    addEventListener("keydown", (e) => { if(!isOpen() || ["F5", "F11", "F12"].includes(e.key) || e.ctrlKey || e.metaKey) return;
+      if(e.key === "Escape"){ e.preventDefault(); e.stopImmediatePropagation(); close(); return; }
+      e.stopImmediatePropagation(); const a = document.activeElement, ov = $("guide-ov");
+      if(e.key === "Tab"){ const L = [...ov.querySelectorAll("button,summary,input")].filter(x => x.offsetParent !== null), n = L.indexOf(a); if(L.length && (n < 0 || (e.shiftKey ? n === 0 : n === L.length - 1))){ e.preventDefault(); L[e.shiftKey ? L.length - 1 : 0].focus(); } return; }
+      if(["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(e.key)){ e.preventDefault(); $("guide-card").scrollBy(0, (e.key.startsWith("Page") ? 300 : 60) * (e.key.endsWith("Up") ? -1 : 1)); return; }
+      if(!(ov.contains(a) && (e.key === "Enter" || e.key === " "))) e.preventDefault(); }, true);
+    setInterval(tick, 250);
+  }
+  return { init, open, close, now, step, setCoach, tick, get isOpen(){ return isOpen(); }, get coach(){ return coachOn; }, get mem(){ return mem; } };
+})();
 /* ---------------- ModelKit: Blender などで作った 3D モデル（GLB・glTF）を街に入れる仕組み（v337） ----------------
    ・街に入れる物は data/models/<名前>/model.json と .glb（一覧は data/models/index.json）。Windows 版では、利用者の models フォルダーの物も同じ決まりで読む。
    ・決まり（単位・向き・原点・当たり判定・動き・差し替え）は docs/MODELS.md。長さは m、上は +Y、正面は glTF の +Z（Blender では手前＝テンキー 1 の向き）。
@@ -34032,8 +34201,10 @@ const Bus = (() => {
     if(txt && valid()) busSay("（放送）"+txt);
     Snd.ann(key,delay,{key:id,valid,fallback:{[key]:txt},replace:id==="terminal"});
   }
-  /* ---- ダイヤ（時刻表）: ゲーム内ダイヤ。区間ごとに 長さ ÷ 6.2 m/s ＋ 12 秒、停車は 20 秒。電車のダイヤ（Dia）と同じ評価 ---- */
+  /* ---- ダイヤ（時刻表）: ゲーム内ダイヤ。区間ごとに 長さ ÷ 6.2 m/s ＋ 12 秒、停車は 20 秒。評価は電車のダイヤ（Dia）と同じ形で、減点しない幅だけ広い（BDC） ---- */
   const bd = { clk: 32400, sc: null, pen: 0, rec: [], early: [], passed: 0, passedList: [], hold: null, stopClk: 0, moving: false };
+  /* v437: バスの採点の幅。到着は定刻の LATE 秒後まで、発車は定刻の EARLY 秒前から減点なし。超えた分だけ数える（路面電車・JR の幅は Dia.cfg のまま） */
+  const BDC = { LATE: 120, EARLY: 30 };
   const bdOn = () => active && Dia.on && bd.sc && !st.done;
   function bdBuild(){
     bd.sc = null; bd.pen = 0; bd.rec = []; bd.early = []; bd.passed = 0; bd.passedList = []; bd.hold = null; bd.stopClk = 0; bd.moving = false; bd._ding = -1;
@@ -34050,32 +34221,32 @@ const Bus = (() => {
     const a = (st.doors && st.atStop >= 0) ? st.atStop : -1; let txt, cls = "ok", d = 0, showBar = true;
     if(a >= 0){ if(a >= D.stops.length - 1){ txt = "終点"; if(lab) lab.textContent = "終点に到着"; showBar = false; }
       else { const rem = bd.sc[a].dep - bd.clk; d = -rem; if(lab) lab.textContent = "発車定刻 " + Dia.hms(bd.sc[a].dep);
-        if(rem > 0.5){ txt = "あと " + fmtRem(rem); cls = "wait"; }
-        else { txt = "発車OK"; if(bd._ding !== a){ bd._ding = a; Snd.blip("ok"); } if(rem < -5){ txt = "遅れ " + Math.round(-rem) + " 秒"; cls = "late"; } } } }
+        if(rem > BDC.EARLY){ txt = "あと " + fmtRem(rem - BDC.EARLY); cls = "wait"; }   // v437: 発車してよくなるまで
+        else { txt = "発車OK"; if(bd._ding !== a){ bd._ding = a; Snd.blip("ok"); } if(rem < -5){ txt = "遅れ " + Math.round(-rem) + " 秒"; cls = -rem > BDC.LATE ? "late" : "ok"; } } } }
     else { const i = st.stopI, sc = bd.sc[i]; if(!sc || sc.arr == null){ row.style.display = "none"; paceSet("bus-pace", 0, false); return; }
       const prev = bd.sc[i - 1], a0 = D.stops[i - 1].arc, a1 = D.stops[i].arc, u = Math.max(0, Math.min(1, (st.s + 4.6 - a0) / Math.max(1, a1 - a0)));
       let lo = 0, hi = 1; for(let k = 0; k < 14; k++){ const m = (lo + hi) / 2; if(3 * m * m - 2 * m * m * m < u) lo = m; else hi = m; }
       d = bd.clk - (prev.dep + (sc.arr - prev.dep) * (lo + hi) / 2); if(lab) lab.textContent = "到着定刻 " + Dia.hms(sc.arr);
-      txt = d > 5 ? "遅れ " + Math.round(d) + " 秒" : d < -5 ? "進み " + Math.round(-d) + " 秒" : "定刻"; cls = d > 5 ? "late" : d < -5 ? "early" : "ok"; }
-    el.textContent = txt; el.className = cls; paceSet("bus-pace", d, showBar);
+      txt = d > 5 ? "遅れ " + Math.round(d) + " 秒" : d < -5 ? "進み " + Math.round(-d) + " 秒" : "定刻"; cls = d > BDC.LATE ? "late" : d < -BDC.EARLY ? "early" : "ok"; }
+    el.textContent = txt; el.className = cls; paceSet("bus-pace", d, showBar, 180, BDC.LATE, BDC.LATE * 0.75, BDC.EARLY);
   }
   function bdOpen(i){
     if(!bdOn() || !bd.sc[i] || bd.sc[i].arr == null || bd.rec.some(r => r.i === i)) return;
     const at = (bd.clk - bd.stopClk < 120 && bd.stopClk > 0) ? bd.stopClk : bd.clk, dev = Math.round(at - bd.sc[i].arr), c = Dia.cfg;
-    const pen = dev > c.GRACE ? Math.min(c.LATE_MAX, (dev - c.GRACE) * c.LATE_K) : 0; bd.pen += pen; bd.rec.push({ i, dev, pen });
-    return dev > c.GRACE ? "定刻より " + dev + " 秒の遅れ（ダイヤ -" + Math.round(pen) + "点）。" : dev < -5 ? "定刻より " + (-dev) + " 秒早い到着。" + (i < D.stops.length - 1 ? "発車は " + Dia.hms(bd.sc[i].dep) + " まで待ちます。" : "") : "定刻どおりの到着です。";
+    const pen = dev > BDC.LATE ? Math.min(c.LATE_MAX, (dev - BDC.LATE) * c.LATE_K) : 0; bd.pen += pen; bd.rec.push({ i, dev, pen });
+    return pen ? "定刻より " + dev + " 秒の遅れ（2 分を超えた分だけ、ダイヤ -" + Math.max(1, Math.round(pen)) + "点）。" : dev > 5 ? "定刻より " + dev + " 秒あとの到着（2 分までは減点なし）。" : dev < -5 ? "定刻より " + (-dev) + " 秒早い到着。" + (i < D.stops.length - 1 && bd.sc[i].dep - bd.clk > BDC.EARLY ? "発車は " + Dia.hms(bd.sc[i].dep - BDC.EARLY) + " からできます。" : "") : "定刻どおりの到着です。";
   }
   function bdClose(i){
     if(!bdOn() || !bd.sc[i] || i >= D.stops.length - 1) return; const rem = bd.sc[i].dep - bd.clk;
-    if(rem > 0.5){ bd.hold = i; return "発車定刻は " + Dia.hms(bd.sc[i].dep) + "（あと " + Math.ceil(rem) + " 秒）。定刻まで待ってから発車してください。"; }
+    if(rem > BDC.EARLY){ bd.hold = i; return "発車定刻は " + Dia.hms(bd.sc[i].dep) + "。30 秒前の " + Dia.hms(bd.sc[i].dep - BDC.EARLY) + "（あと " + Math.ceil(rem - BDC.EARLY) + " 秒）から発車できます。"; }
   }
   function bdPass(i){ if(bdOn() && bd.sc[i] && bd.sc[i].arr != null && i < D.stops.length - 1 && !bd.rec.some(r => r.i === i)){ bd.passed++; bd.passedList.push(i); bd.pen += Dia.cfg.PASS_PEN; } }
   function bdTick(dt, v){
     bd.clk += dt; if(Math.abs(v) < 0.3){ if(bd.moving){ bd.moving = false; bd.stopClk = bd.clk; } } else bd.moving = true;
     if(!bdOn()) { bdHud(); return; }
     if(bd.hold != null){ const sc = bd.sc[bd.hold];
-      if(!sc || bd.clk >= sc.dep - 0.5) bd.hold = null;
-      else if(!st.doors && Math.abs(v) * 3.6 > 3){ const early = sc.dep - bd.clk, pen = Math.min(60, early * Dia.cfg.EARLY_K); bd.pen += pen; bd.early.push({ i: bd.hold, sec: Math.round(early) }); busSay("定刻前に発車しました（" + Math.round(early) + " 秒早い・ダイヤ -" + Math.round(pen) + "点）。"); bd.hold = null; } }
+      if(!sc || bd.clk >= sc.dep - BDC.EARLY) bd.hold = null;
+      else if(!st.doors && Math.abs(v) * 3.6 > 3){ const early = sc.dep - bd.clk, pen = Math.min(60, (early - BDC.EARLY) * Dia.cfg.EARLY_K); bd.pen += pen; bd.early.push({ i: bd.hold, sec: Math.round(early) }); busSay("発車が早すぎます（定刻の " + Math.round(early) + " 秒前。30 秒前までは減点なし・ダイヤ -" + Math.max(1, Math.round(pen)) + "点）。"); bd.hold = null; } }
     bdHud();
   }
   function bdShift(d){ bd.clk += d; if(bd.stopClk > 0) bd.stopClk += d; if(bd.sc) for(const c of bd.sc){ if(!c) continue; if(c.arr != null) c.arr += d; if(c.dep != null) c.dep += d; } }
@@ -34084,11 +34255,11 @@ const Bus = (() => {
     const rows = [];
     for(let i = 0; i < D.stops.length; i++){ const c = bd.sc[i]; if(!c) continue; const rec = bd.rec.find(q => q.i === i);
       rows.push({ name: D.stops[i].name, arr: c.arr, dep: c.dep, estimated:c.estimated, dev: rec ? rec.dev : null, passed: bd.passedList.includes(i), cur: i === ((st.doors && st.atStop >= 0) ? st.atStop : st.stopI), here: st.doors && st.atStop === i }); }
-    return { on: true, kind: "bus", title: D.short + "（" + D.via + "）時刻表", rows, pen: Dia.on?bd.pen:null, note:S.drivingBusTimes?ServiceTimes.label.bus+(bd.sc.some(row=>row.estimated)?"。※は再現上の停留所の目安です。":""):"シミュレーター内の運転予定", minute:!!S.drivingBusTimes, ok: true };
+    return { on: true, kind: "bus", title: D.short + "（" + D.via + "）時刻表", rows, pen: Dia.on?bd.pen:null, late: BDC.LATE, early: BDC.EARLY, note:S.drivingBusTimes?ServiceTimes.label.bus+(bd.sc.some(row=>row.estimated)?"。※は再現上の停留所の目安です。":""):"シミュレーター内の運転予定", minute:!!S.drivingBusTimes, ok: true };
   }
   function bdSummary(){
     if(!bd.sc || !(bd.rec.length || bd.passed)) return null;
-    const dia = Math.max(0, Math.round(1000 - bd.pen)), ok = bd.rec.filter(r => r.dev <= Dia.cfg.GRACE).length, late = Math.max(0, ...bd.rec.map(r => r.dev));
+    const dia = Math.max(0, Math.round(1000 - bd.pen)), ok = bd.rec.filter(r => r.dev <= BDC.LATE).length, late = Math.max(0, ...bd.rec.map(r => r.dev));
     return { dia, g: dia > 900 ? "S" : dia > 750 ? "A" : dia > 550 ? "B" : "C", ok, n: bd.rec.length + bd.passed, late, passed: bd.passed, early: bd.early.length };
   }
   function busSay(t){ if(typeof setSubtitle==="function") setSubtitle(t); $("bus-msg").textContent=t; st.msgT=6; }
@@ -34193,7 +34364,7 @@ const Bus = (() => {
     $("finish-score").textContent=s;
     { const R=Prefs.record(D===BASE?"bus":"bus:"+D.key, s, D.name); setTimeout(()=>{ if(R.newBest && R.n>1) $("finish-text").textContent+="　自己ベスト更新！"; if(R.xp) $("finish-text").textContent+="\n"+Career.text(R.xp); }, 0); }
     $("finish-text").textContent=(D.name||"両備バス 西大寺線")+" "+D.stops[0].name+" → "+D.stops.at(-1).name+"　ランク "+(s>=950?"S":s>=850?"A":s>=700?"B":"C")+"　乗り心地 "+Math.max(0,100-st.comfortHits*5)+"%";
-    { const r=bdSummary(); if(r){ $("finish-text").textContent+="\nダイヤ運行: 定時点 "+r.dia+" / 1000（"+r.g+"）・定刻どおりの到着 "+r.ok+"/"+r.n+" 停留所・最大遅れ "+r.late+" 秒"+(r.passed?"・通過 "+r.passed+" 停留所":"")+(r.early?"・早発 "+r.early+" 回":"");
+    { const r=bdSummary(); if(r){ $("finish-text").textContent+="\nダイヤ運行: 定時点 "+r.dia+" / 1000（"+r.g+"）・遅れ 2 分までの到着 "+r.ok+"/"+r.n+" 停留所・最大遅れ "+r.late+" 秒"+(r.passed?"・通過 "+r.passed+" 停留所":"")+(r.early?"・早発 "+r.early+" 回":"");
         const R2=Prefs.record(D===BASE?"dia:bus":"dia:bus:"+D.key, r.dia, "ダイヤ運行 "+(D.name||"バス")); setTimeout(()=>{ if(R2.newBest && R2.n>1) $("finish-text").textContent+="\nダイヤ自己ベスト更新！"; }, 0); } }
     $("finish-text").textContent+=BusX.summary();
     TT.fillFinish(bdModel()); $("finish-overlay").classList.add("on"); $("turnback").style.display="none";
@@ -34253,7 +34424,7 @@ const Bus = (() => {
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
         z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : "停車位置OK — F で扉を開ける") : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
         (z.side>0 ? "枠の中へ（"+z.sideDir+"）寄せる: "+Math.max(0.1,z.side).toFixed(1)+" m" : z.more>0 && z.gap>-0.4 ? "扉を開けられる所まで あと "+Math.max(0.1,z.more).toFixed(1)+" m" : z.past>0 && z.gap>-0.4 ? "行き過ぎ "+Math.max(0.1,z.past).toFixed(1)+" m" : !z.gapOk && z.gap<0 ? "歩道に寄りすぎ（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 && !(z.side>0) ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
-      $("bus-guide").classList.toggle("ok", !!(z && z.ok));
+      $("bus-guide").classList.toggle("ok", !!(z && z.ok)); $("bus-guide").classList.toggle("near", !st.doors && need && (!!z || (ds<60 && ds>-12)));   // v437: 停留所の手前では、バーを大きく目立たせる
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";
       { const zb=document.querySelector("#bus-guide .sgzone"), b=z?z.band:[-3,3], l=(50-Math.min(15,b[1])/15*50).toFixed(1), w=((Math.min(15,b[1])-Math.max(-15,b[0]))/15*50).toFixed(1); if(zb && zb.dataset.k!==l+"|"+w){ zb.dataset.k=l+"|"+w; zb.style.left=l+"%"; zb.style.width=w+"%"; } }   // v298: 目安の緑の帯を開けられる範囲に
       // 通過判定
@@ -34309,7 +34480,7 @@ const Bus = (() => {
     const q=pathPt(P,s), t=pathTan(P,s); st.idx=Math.max(0,bi-2); return {x:q.x, z:q.z, yaw:Math.atan2(t.x,t.z)};
   }
   function onRoute(){ return !st.off; }
-  return { init, prep, walkPoles,walkPolesSteps, havePole, makePole, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
+  return { init, prep, walkPoles,walkPolesSteps, havePole, makePole, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), BDC, get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
 })();
 /* v363: 街のバス停の標柱（BusStops の表の位置）。どのモードでも、カメラの近くの分だけ立てる。運転中の系統の停留所は Bus の標柱があるので、舗装だけ出す。
    歩道が描かれていない道（岡大西門など 300 か所ほど）は、草地や空き地に標柱だけが立って見えたので、縁石と点字ブロックの付いた乗り場の舗装を、停まるバスの横に敷く。
@@ -34631,7 +34802,7 @@ const BusX = (() => {
     const st = Bus.st, D = Bus.data, C = Car.C; if(!D) return G_("");
     if(st.done) return G_("おつかれさまでした");
     const v = Math.abs(C.v), stopped = v < 0.3, last = D.stops.length - 1, bd = Bus.bd; if(stopped) X._sh = null; if(stopped && !X._stp){ X._stp = true; X._depN = (X._depN || 0) + 1; } else if(v > 2) X._stp = false;
-    const hold = bd && bd.hold != null && bd.sc && bd.sc[bd.hold] ? Math.ceil(bd.sc[bd.hold].dep - bd.clk) : 0;
+    const hold = bd && bd.hold != null && bd.sc && bd.sc[bd.hold] ? Math.ceil(bd.sc[bd.hold].dep - Bus.BDC.EARLY - bd.clk) : 0;
     const nTo = (k) => S_("ギアを N にする", X.gear === 0, [["Shift", "押したまま"], ["0", "押す"]], k || "クラッチを踏んでから 0 で N（ニュートラル）に。");
     /* 終業 */
     if(X.termOk && !(st.doors && st.atStop >= 0 && ((st.alight[st.atStop] || 0) - (st.nA || 0) > 0))){
@@ -34673,7 +34844,7 @@ const BusX = (() => {
         S_("2 速に入れる", X.gear === 1 || X.gear === 2 || X.gear < 0, [["2", "押す"]], "Shift を押したまま 2 を押します（坂や満員のときは 1 速）。下がるときは R。"),
         dep ? S_("右ウインカーで発車の合図", X.wink > 0, [["．", "押す（ピリオド）"]], "発車する 3 秒前までに右の合図を出します。") : null,
         S_("パーキングブレーキを解除する", !X.pb, [["B", "押す"]], "Shift は押したまま（クラッチを踏んだまま）で解除します。"),
-        hold > 0 ? S_("発車定刻まで待つ（あと " + hold + " 秒）", false, [], "定刻より早く出ると減点です。") : null,
+        hold > 0 ? S_("発車できる時刻まで待つ（あと " + hold + " 秒）", false, [], "定刻の 30 秒前から発車できます。それより早く出ると減点です。") : null,
         S_("アクセルを少し踏む", C.thr > 0.08 || v > 0.3, [["↑", "少し押したまま"]], "回転計が 900〜1,200 回転くらいになるように。"),
         S_("Shift を離す（半クラッチでゆっくりつながる）", v > 0.3 || (X.locked && X.gear !== 0 && !X.pb), [["↑", "押したまま"], ["Shift", "離す"]], "離すとクラッチは途中でゆっくりつながり、バスが動き出します。回転が落ちたら ↑ を足します。"),
         S_("走り出したらアクセルで加速", v > 1.5, [["↑", "押す"]], "") ], "dep" + st.stopI + ":" + (X._depN || 0)), { live: true });
@@ -35129,11 +35300,11 @@ function setSubtitle(t){ $("subtitle").textContent=t; S._captionT=performance.no
    ・到着は「停止した時刻」で測る。定刻より GRACE 秒を超えて遅れると減点、早着は減点なし（その代わり発車は定刻まで待つ）。
    ・定刻前の発車（早発）は 1 秒につき 3 点（最大 60 点）。 */
 /* v41.7: 定刻とのずれ（秒。+ は遅れ）を横の帯に出す。左 = 進み・中央 = 定刻・右 = 遅れ（20 秒を超えると減点）。±60 秒で端 */
-function paceSet(id, d, on){
+function paceSet(id, d, on, span = 60, late = 20, warn = 5, early = 5){   // v437: バスは幅が広い（±180 秒・遅れ 120 秒まで・早発 30 秒まで）
   const p = document.getElementById(id), m = document.getElementById(id + "-m"); if(!p || !m) return;
   p.style.display = on ? "" : "none"; if(!on) return;
-  m.style.left = (50 + Math.max(-60, Math.min(60, d)) / 60 * 50).toFixed(1) + "%";
-  m.className = "pm " + (d > 20 ? "late" : d > 5 ? "warn" : d < -5 ? "early" : "ok");
+  m.style.left = (50 + Math.max(-span, Math.min(span, d)) / span * 50).toFixed(1) + "%";
+  m.className = "pm " + (d > late ? "late" : d > warn ? "warn" : d < -early ? "early" : "ok");
 }
 const fmtRem = (s) => { s = Math.max(0, Math.ceil(s)); return s >= 60 ? Math.floor(s / 60) + "分" + String(s % 60).padStart(2, "0") + "秒" : s + "秒"; };
 const Dia = (() => {
@@ -38736,7 +38907,9 @@ const Car = (() => {
              corners: [[2.8, 0.92], [2.8, -0.92], [-3.0, 0.92], [-3.0, -0.92], [2.8, 0], [1.2, 0.95], [1.2, -0.95], [-0.8, 0.95], [-0.8, -0.95], [-2.0, 0.95], [-2.0, -0.95]], len: 6.0, wid: 1.88,
              drv: { x: -0.5, y: 2.05, f: 1.75 }, cam: { back: 11.5, up: 4.3, look: 4, lookH: 1.8 } },
     // 三菱ふそう エアロスター（ノンステップ 10.5m 級）相当: 軸距 5.3m・全幅 2.49m・最小回転半径 約 8.3m
-    bus:   { L: 5.3, rearOff: 2.75, vmax: 80 / 3.6, drive: 1.35, brake: 5.5, grip: 0.62, ratio: 13.5, maxW: 7.85, speedSens: 140, kbLat: 3.4, cmf: { acc: 3.6, lat: 3.6 },
+    // v437: 加速は「低速は 1.65 m/s²、その先は出力で決まる（pw = 駆動の出力 ÷ 重さ。約 200 kW のエンジンで約 11 t ＝ 13.5 W/kg）」。以前は速さに比例して力が落ち、30 km/h で半分、50 km/h まで 27 秒かかっていた
+    //       cmf.acc は、↓ を押し続けて止まる強さ（体に感じる減速 約 4）では「急ブレーキ」にならない所（以前は 30 km/h から ↓ で止まるだけで減点だった）
+    bus:   { L: 5.3, rearOff: 2.75, vmax: 80 / 3.6, drive: 1.65, pw: 13.5, brake: 5.5, grip: 0.62, ratio: 13.5, maxW: 7.85, speedSens: 140, kbLat: 3.4, cmf: { acc: 4.3, lat: 3.6 },
              corners: [[5.2, 1.2], [5.2, -1.2], [-5.2, 1.2], [-5.2, -1.2], [5.3, 0], [2.6, 1.25], [2.6, -1.25], [0, 1.25], [0, -1.25], [-2.6, 1.25], [-2.6, -1.25]], len: 10.5, wid: 2.49,
              drv: { x: -0.7, y: 2.2, f: 4.6 }, cam: { back: 17, up: 5.6, look: 6 } },
     // v41.19: バイク（400cc クラスの標準的なネイキッド。実在の車種そのものではない）: 軸距 1.45m・全長 2.08m・全幅（ハンドル）0.75m・車重 約 200kg＋乗員。
@@ -39052,10 +39225,13 @@ const Car = (() => {
     const dT = Math.max(C.gear === "R" && !BX ? dnR : up, touch.thr), dB = Math.max(C.gear === "R" && !BX ? up : dn, touch.brk);   // v136: 上級者モードは R でも ↑ がアクセル・↓ がブレーキ（ペダルはそのまま）
     C.kT = dT ? (C.kT || 0) + dt : 0; C.kB = dB ? (C.kB || 0) + dt : Math.max(0, Math.min(C.kB || 0, 0.7) - dt * 2);
     const bp = Math.min(0.62, Math.max(0.3, (0.92 * (P.cmf ? P.cmf.acc : 4.6) - 0.8) / P.brake)), bt = C.kB;   // 0.8 = 転がり・空気・エンジンブレーキの目安
-    const kT = !dT ? 0 : sport ? 1 : Math.min(1, 0.3 + 1.6 * C.kT);
-    // v216: バスは踏み始め 30%・0.5 秒で常用の強さ・1.2 秒から 0.35/秒 で強める（以前は 15% から始まり 2.5 秒たってから 0.12/秒 で、止まり切るまで 7 秒かかり甘かった）
-    const b0 = bus ? 0.3 : 0.15, bR = bus ? 0.5 : 0.7, bE = bus ? 1.2 : 2.5, bS = bus ? 0.35 : 0.12;
-    const kB = !dB ? 0 : sport ? 1 : Math.min(1, bt < bR ? b0 + (bp - b0) * bt / bR : bp + bS * Math.max(0, bt - bE)) * (0.3 + 0.7 * Math.min(1, Math.abs(C.v) / 3));
+    const kT = !dT ? 0 : sport ? 1 : bus ? Math.min(1, 0.5 + 2 * C.kT) : Math.min(1, 0.3 + 1.6 * C.kT);   // v437: バスは 0.25 秒で全開
+    // v437: バスは踏んだ瞬間に半分近く・0.35 秒で強いブレーキ（約 4 m/s²）まで効き、そのまま止まるまで続く。1.3 秒たっても 36 km/h より速い時だけ、さらに強める。軽く押せば弱いまま（0.1 秒なら約 2 m/s²）
+    //       （v216 は踏み始め 30%・0.5 秒で約 2.5 m/s²・1.2 秒から強める形で、はじめの 1 秒が甘かった）
+    const b0 = 0.15, bR = 0.7, bE = 2.5, bS = 0.12;
+    if (bus) C.kBx = !dB ? 0 : bt > 1.3 && Math.abs(C.v) > 10 ? Math.min(0.35, (C.kBx || 0) + dt * 0.5) : C.kBx || 0;
+    const kB = !dB ? 0 : sport ? 1 : bus ? (Math.min(0.66, 0.36 + 0.3 * bt / 0.35) + C.kBx) * (0.45 + 0.55 * Math.min(1, Math.abs(C.v) / 2.5))
+      : Math.min(1, bt < bR ? b0 + (bp - b0) * bt / bR : bp + bS * Math.max(0, bt - bE)) * (0.3 + 0.7 * Math.min(1, Math.abs(C.v) / 3));
     const APp = AP && AP.thr !== undefined;   // 試験用: 自動運転がペダルも操作するか（ハンドルだけなら運転者のペダル・定速走行が効く）
     let thrIn = APp ? AP.thr : Math.max(kT, PI_ ? PI_.thr : 0), brkIn = APp ? AP.brk : Math.max(kB, PI_ ? PI_.brk : 0);
     // v44: 定速走行。ブレーキ（ペダル・Space・パッド）で解除。アクセルを踏んでいる間は運転者の操作が優先（離すと設定速度へ戻る）
@@ -39073,8 +39249,8 @@ const Car = (() => {
     const busDoorLock = bus && Bus.active && (Bus.st.doors || Bus.st.doorT>0.14 || BusX.hold());   // v136: ニーリング中も
     if(busDoorLock){ C.busStopHold=true; C.thr=thrIn=0; }
     else if(bus && ((thrIn>=0.10 && brkIn<0.08 && !key[" "]) || BX)) C.busStopHold=false;   // v136: 上級者モードは扉が閉まれば停留ブレーキを解く（クラッチだけでも動き出せる）
-    C.thr += (thrIn - C.thr) * (bus ? 1-Math.exp(-dt*(thrIn>C.thr ? 3.7 : 8)) : Math.min(1, dt*5));
-    C.brk += (brkIn - C.brk) * (bus ? 1-Math.exp(-dt*(brkIn>C.brk ? 5.5 : 8)) : Math.min(1, dt*7));
+    C.thr += (thrIn - C.thr) * (bus ? 1-Math.exp(-dt*(thrIn>C.thr ? 7 : 9)) : Math.min(1, dt*5));
+    C.brk += (brkIn - C.brk) * (bus ? 1-Math.exp(-dt*(brkIn>C.brk ? 11 : 10)) : Math.min(1, dt*7));
     // 停止中にブレーキを押し続けると R、アクセルで D（AT 車の操作に近い簡易版）
     //   v95: バスも同じ（扉が閉まっていて止まっているとき。停留所や信号で ↓ を押して待つことがあるので、R に入るのは 1 秒押し続けたとき。入ったらいったん ↓ を離す）
     if (Math.abs(C.v) < 0.3 && !(busDoorLock) && !BX) {
@@ -39112,6 +39288,7 @@ const Car = (() => {
     const fwd = C.gear === "D" ? 1 : -1;
     // v41.19: バイクは出力で決まる加速（低速はタイヤのグリップで頭打ち 5.9m/s²・そのあと 175/速度）。後退は押し歩き（歩く速さ）。シフトの間は駆動が途切れる。転倒中は駆動なし
     const drive = P.bike ? (C.gear === "D" ? Math.min(P.drive, 175 / Math.max(sp, 1)) * Math.max(0, 1 - Math.pow(sp / P.vmax, 4)) * ((C.shT || 0) > 0 ? 0.35 : 1) * (C.rpm > 11000 ? 0.2 : 1) * (C.tcK === undefined ? 1 : C.tcK) : 1.2 * Math.max(0, 1 - sp / 1.4))
+      : bus ? (C.gear === "D" ? Math.min(P.drive, P.pw / Math.max(sp, 1)) * Math.max(0, Math.min(1, (P.vmax - sp) / 2.5)) : 1.62 * Math.max(0, 1 - sp / 6))
       : C.gear === "D" ? P.drive * Math.min(1, 9 / Math.max(6, sp)) * Math.max(0, 1 - sp / P.vmax) : Math.min(2.0, P.drive * 1.2) * Math.max(0, 1 - sp / 6);
     if (P.bike && C.fall) C.thr = 0;
     if (BX) a += BusX.drive(dt, C);   // v136: エンジン・クラッチ・変速機（クリープも半クラッチから）
@@ -39851,8 +40028,8 @@ const InfoOv = (() => {
   let back = null;
   function open(id, from){ const o = $(id); if(!o) return; back = from || document.activeElement; o.classList.add("on"); try { Pause.hold("info", true); } catch(e){} setTimeout(() => { const x = o.querySelector(".closebtn"); if(x) x.focus(); }, 0); }
   function close(id){ const o = $(id); if(!o || !o.classList.contains("on")) return false; o.classList.remove("on"); try { Pause.hold("info", false); } catch(e){} if(back && back.focus){ try { back.focus({ preventScroll: true }); } catch(e){} } back = null; return true; }
-  for(const id of ["help-overlay", "src-overlay"]){ const o = $(id); if(!o) continue; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.addEventListener("click", (e) => { if(e.target === o) close(id); }); }
-  document.addEventListener("keydown", (e) => { if(e.key !== "Escape") return; for(const id of ["help-overlay", "src-overlay"]) if(close(id)){ e.preventDefault(); e.stopImmediatePropagation(); return; } }, true);
+  for(const id of ["src-overlay"]){ const o = $(id); if(!o) continue; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.addEventListener("click", (e) => { if(e.target === o) close(id); }); }
+  document.addEventListener("keydown", (e) => { if(e.key !== "Escape") return; for(const id of ["src-overlay"]) if(close(id)){ e.preventDefault(); e.stopImmediatePropagation(); return; } }, true);
   return { open, close };
 })();
 /* v97: 運転中の画面のボタンをマウス・指で押したら、ボタンからフォーカスを外す（そのあと Space の非常ブレーキや Enter で、同じボタンがもう一度押されていた） */
@@ -39864,12 +40041,10 @@ for(const id of ["finish-overlay","qfin"]){ const o=$(id); if(!o) continue; let 
     was=on; }).observe(o,{attributes:true,attributeFilter:["class"]});
   for(const ev of ["keydown","keyup"]) o.addEventListener(ev,(e)=>{ if(e.key===" ") e.preventDefault(); });   // Space（非常ブレーキの押し残り）で押されないよう、決めるのは Enter とクリックだけ
 }
-$("help-btn").addEventListener("click",()=>InfoOv.open("help-overlay", $("help-btn")));
 $("src-btn").addEventListener("click",()=>InfoOv.open("src-overlay", $("src-btn")));
 /* v337: Windows 版の案内。公開した版の番号（data/windows/latest.json は GitHub Actions が書く）がある時に、Windows のブラウザだけに出す */
 if(PAGE==="menu" && !window.okaDesktop && /Windows NT/.test(navigator.userAgent)) fetch("data/windows/latest.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(d=>{ if(d && d.version && $("win-btn")) $("win-btn").hidden=false; }).catch(()=>{});
 $("close-src").addEventListener("click",()=>InfoOv.close("src-overlay"));
-$("close-help").addEventListener("click",()=>InfoOv.close("help-overlay"));
 function buildRoutePicker(){
   const wrap=$("routes"); wrap.innerHTML="";
   [["higashi","H"],["higashi_r","H"],["seiki","S"],["seiki_r","S"]].forEach(([key,code])=>{ const r=S.routes[key]; if(!r) return; const b=document.createElement("button"); b.type="button";
@@ -44837,7 +45012,7 @@ const Pad = (() => {
   function toast(t){ let el = document.getElementById("pad-toast"); if(!el){ el = document.createElement("div"); el.id = "pad-toast"; el.setAttribute("role", "status");
       el.style.cssText = "position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:65;max-width:calc(100% - 32px);padding:9px 16px;border-radius:10px;background:#1b2421ee;border:1px solid #ffffff2a;color:#f4ecd8;font-size:13px;pointer-events:none;transition:opacity .4s"; document.body.appendChild(el); }
     el.textContent = t; el.style.opacity = "1"; clearTimeout(el._t); el._t = setTimeout(() => { el.style.opacity = "0"; }, 3500); }
-  addEventListener("gamepadconnected", (e) => { on = true; msgT = 4; console.log("gamepad", e.gamepad.id); toast("ゲームパッドを認識しました。Start で一時停止。操作は「運転のしかた」の説明のとおりです"); });
+  addEventListener("gamepadconnected", (e) => { on = true; msgT = 4; console.log("gamepad", e.gamepad.id); toast("ゲームパッドを認識しました。Start で一時停止。操作方法は右上の「?」で見られます"); });
   addEventListener("gamepaddisconnected", () => { PIN.active = false; WALK.on = false; try { const hp = Heli.pad; for(const k of ["f", "b", "l", "r", "u", "d", "s", "fast"]) hp[k] = 0; hp._pad = false; } catch(e){} toast("ゲームパッドが外れました"); });
   const key = (k, down) => document.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { key: k, bubbles: true }));
   const tap = (k) => { key(k, true); setTimeout(() => key(k, false), 60); };
@@ -46232,7 +46407,7 @@ const TT = (() => {
     }
     return null;
   }
-  const resCell = (r) => r.passed ? ["通過", "pass"] : r.dev == null ? ["", ""] : r.dev > 20 ? ["+" + r.dev + "秒", "late"] : r.dev > 5 ? ["+" + r.dev + "秒", "warn"] : r.dev < -5 ? [r.dev + "秒", "early"] : ["定刻", "ok"];
+  const resCell = (r, g = 20) => r.passed ? ["通過", "pass"] : r.dev == null ? ["", ""] : r.dev > g ? ["+" + r.dev + "秒", "late"] : r.dev > 5 ? ["+" + r.dev + "秒", g > 20 ? "ok" : "warn"] : r.dev < -5 ? [r.dev + "秒", "early"] : ["定刻", "ok"];
   function render(){
     const m = model(); if(!m){ setOpen(false); return; }
     ttl.textContent = m.title; clk.textContent = hm(S.clock); tag.textContent = m.kind === "jr" ? "JR・新幹線" : m.kind === "bus" ? "路線バス" : "路面電車";
@@ -46241,7 +46416,7 @@ const TT = (() => {
     let h = "", cur = -1;
     m.rows.forEach((r, i) => { if(r.cur) cur = i;
       if(m.on === false){ h += '<li class="row' + (r.cur ? " cur" : "") + '"><span class="nm">' + esc(r.name) + '</span><span class="t arc">' + (r.arc < 1000 ? Math.round(r.arc) + " m" : (r.arc / 1000).toFixed(2) + " km") + '</span></li>'; return; }
-      const [rt, rc] = resCell(r);
+      const [rt, rc] = resCell(r, m.late);
       h += '<li class="row' + (r.cur ? " cur" : "") + (r.here ? " here" : "") + (r.passed ? " passed" : "") + '"><span class="nm">' + esc(r.name) + (r.plat ? " · "+esc(r.plat)+"番" : "") + (r.estimated?" ※":"") + '</span><span class="t">' + (r.arr != null ? stamp(r.arr) : "—") + '</span><span class="t d">' + (r.dep != null && r.dep !== r.arr ? stamp(r.dep) : "") + '</span><span class="res ' + rc + '">' + rt + '</span></li>'; });
     rowsEl.innerHTML = h;
     if(cur >= 0 && cur !== lastCur){ lastCur = cur; const e = rowsEl.children[cur]; if(e && e.scrollIntoView) e.scrollIntoView({ block: "nearest" }); }
@@ -46249,7 +46424,7 @@ const TT = (() => {
     else if(m.pen==null){ sub.textContent=m.note||""; foot.textContent=""; }
     else { const score = Math.max(0, Math.round(1000 - m.pen)), g = score > 900 ? "S" : score > 750 ? "A" : score > 550 ? "B" : "C";
       sub.textContent = (m.note ? m.note+"　" : "")+"着・発は定刻。実績は到着時のずれです。";
-      foot.innerHTML = '定時点 <b>' + score + '</b> / 1000　<b class="g">' + g + '</b><span>遅れは ' + Dia.cfg.GRACE + ' 秒までは減点なし・通過は −' + Dia.cfg.PASS_PEN + ' 点</span>'; }
+      foot.innerHTML = '定時点 <b>' + score + '</b> / 1000　<b class="g">' + g + '</b><span>' + (m.late ? '遅れは ' + m.late / 60 + ' 分まで、早い発車は ' + m.early + ' 秒まで減点なし' : '遅れは ' + Dia.cfg.GRACE + ' 秒までは減点なし') + '・通過は −' + Dia.cfg.PASS_PEN + ' 点</span>'; }
   }
   function setOpen(v){ open = !!v; el.classList.toggle("on", open); if(open){ lastCur = -1; render(); } const b = $("tt-btn"), b2 = $("tt-btn2"); if(b) b.classList.toggle("on", open); if(b2) b2.classList.toggle("on", open); }
   function toggle(){
@@ -46267,7 +46442,7 @@ const TT = (() => {
     const c = $("finish-tt"); if(!c) return;
     if(!m || m.on === false || !m.rows.some(r => r.dev != null || r.passed)){ c.innerHTML = ""; c.style.display = "none"; return; }
     let h = '<div class="ftt-h"><span>停留場</span><span>定刻</span><span>結果</span></div>';
-    for(const r of m.rows){ if(r.arr == null) continue; const [rt, rc] = resCell(r); h += '<div class="ftt-r"><span class="nm">' + esc(r.name) + '</span><span class="t">' + hm(r.arr).slice(0, 5) + hm(r.arr).slice(5) + '</span><span class="res ' + rc + '">' + (rt || "—") + '</span></div>'; }
+    for(const r of m.rows){ if(r.arr == null) continue; const [rt, rc] = resCell(r, m.late); h += '<div class="ftt-r"><span class="nm">' + esc(r.name) + '</span><span class="t">' + hm(r.arr).slice(0, 5) + hm(r.arr).slice(5) + '</span><span class="res ' + rc + '">' + (rt || "—") + '</span></div>'; }
     c.innerHTML = h; c.style.display = "";
   }
   $("ttp-x").addEventListener("click", () => setOpen(false));
@@ -52175,7 +52350,7 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   .ui .mission, .busui .bpanel, .qhud{ cursor:pointer; }
   .pmini-tag{ display:inline; float:right; font-size:11px; color:#a99f88; margin-left:6px; }
   .mission.pmini > :not(.kicker):not(.mrow){ display:none !important; }
-  .busui .bpanel.pmini > .progtrack, .busui .bpanel.pmini > .row.small, .busui .bpanel.pmini > span.small, .busui .bpanel.pmini > .diarow, .busui .bpanel.pmini > .pace, .busui .bpanel.pmini > .stopguide{ display:none !important; }
+  .busui .bpanel.pmini > .progtrack, .busui .bpanel.pmini > .row.small, .busui .bpanel.pmini > span.small, .busui .bpanel.pmini > .diarow, .busui .bpanel.pmini > .pace, .busui .bpanel.pmini > .stopguide:not(.near){ display:none !important; }   /* v437: たたんでいても、停留所の手前では停車位置のバーを出す */
   .qhud.pmini > :not(.qtop):not(.qmain){ display:none !important; }
   .qhud{ pointer-events:auto; }
   #walk-ui header{ padding:6px 8px; gap:6px; border-radius:10px; }
@@ -52377,20 +52552,12 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   for(const id of ["bus-doorbtn"]){ const el = $(id); if(!el) continue;
     for(const n of [...el.childNodes]) if(n.nodeType === 3 && /（[A-Z]）/.test(n.nodeValue)){ const m = n.nodeValue.match(/^(.*?)(（[A-Z]）)(.*)$/); if(!m) continue;
       const k = document.createElement("small"); k.className = "kh"; k.textContent = m[2]; el.insertBefore(document.createTextNode(m[1]), n); el.insertBefore(k, n); el.insertBefore(document.createTextNode(m[3]), n); el.removeChild(n); } }
-  // 操作方法: タッチの説明を足す
-  { const st2 = document.querySelector("#help-overlay .shortcuts"); if(st2){ st2.classList.add("keys");
-      const p = document.createElement("div"); p.className = "touch-only foot"; p.style.cssText = "margin:12px 0 0;font-size:12.5px;line-height:1.75;color:#cfc5ac";
-      p.innerHTML = "<b>タッチ操作</b><br>電車: 下の「▲ 力行」で 1 段ずつ進め、「▼ 制動」で 1 段ずつブレーキ、「‖ 惰行」で戻す。「↔ ドア」「♪ 警笛」「■ 非常」。運転台の視点では画面のマスコン・ブレーキハンドルを指でドラッグしても動かせ、左右の「◀左」「右▶」を押している間は横を確認できます。画面（ハンドル以外の所）を横にドラッグすると、真横や後ろまで見回せます。<br>車・バス: 左のハンドルを指で回す（真ん中をタップで警笛）、右のアクセル・ブレーキを押す。D/R でギア、バスは「扉」ボタン。<br>ヘリ: 左の十字で前後・旋回、右で上昇・下降。画面をドラッグで見回す。<br>徒歩: 左下のスティックで歩く（大きく倒すと早足）、画面をドラッグで見回す、2 本の指でつまむと視点の距離。右下のボタンで視点・座る・乗る。<br>縦向きでは右上の「⋯」にほかのボタン（スタンプ・時刻表など）があります。案内のパネルはタップで小さくたためます。";
-      st2.parentNode.insertBefore(p, st2); } }
-
-  // 縦向きのバス: 計器カードと路線図を案内パネルのすぐ下に
-  setInterval(() => { if(phone() !== "P") return; const bp = document.querySelector("#busui .bpanel"), bu = $("busui"); if(!bp || !bu || !bu.classList.contains("on")) return;
-    const b = Math.round(bp.getBoundingClientRect().bottom - bu.getBoundingClientRect().top + 6) + "px"; if(bu.style.getPropertyValue("--bp-b") !== b) bu.style.setProperty("--bp-b", b); }, 300);
   // 点検: 徒歩の上の札が折り返して 2 段になっても、案内の板をその下から始める（縦向きのスマホでメニューのボタンが板に隠れていた）
   setInterval(() => { if(!phone()) return; const wu = $("walk-ui"), hd = wu && wu.querySelector("header"); if(!hd || !hd.offsetParent) return;
     const b = Math.round(hd.getBoundingClientRect().bottom - wu.getBoundingClientRect().top + 8) + "px"; if(wu.style.getPropertyValue("--wh-b") !== b) wu.style.setProperty("--wh-b", b); }, 300);
   return { phone, touch };
 })();
+Guide.init();   // v437: 操作の説明
 if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのページは 3D を描かない
 applyMenu();
 async function bootWideWalk(p){

@@ -16760,7 +16760,7 @@ const Bus = (() => {
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
         z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : "停車位置OK — F で扉を開ける") : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
         (z.side>0 ? "枠の中へ（"+z.sideDir+"）寄せる: "+Math.max(0.1,z.side).toFixed(1)+" m" : z.more>0 && z.gap>-0.4 ? "扉を開けられる所まで あと "+Math.max(0.1,z.more).toFixed(1)+" m" : z.past>0 && z.gap>-0.4 ? "行き過ぎ "+Math.max(0.1,z.past).toFixed(1)+" m" : !z.gapOk && z.gap<0 ? "歩道に寄りすぎ（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 && !(z.side>0) ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
-      $("bus-guide").classList.toggle("ok", !!(z && z.ok));
+      $("bus-guide").classList.toggle("ok", !!(z && z.ok)); $("bus-guide").classList.toggle("near", !st.doors && need && (!!z || (ds<60 && ds>-12)));   // v437: 停留所の手前では、バーを大きく目立たせる
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";
       { const zb=document.querySelector("#bus-guide .sgzone"), b=z?z.band:[-3,3], l=(50-Math.min(15,b[1])/15*50).toFixed(1), w=((Math.min(15,b[1])-Math.max(-15,b[0]))/15*50).toFixed(1); if(zb && zb.dataset.k!==l+"|"+w){ zb.dataset.k=l+"|"+w; zb.style.left=l+"%"; zb.style.width=w+"%"; } }   // v298: 目安の緑の帯を開けられる範囲に
       // 通過判定
@@ -22364,8 +22364,8 @@ const InfoOv = (() => {
   let back = null;
   function open(id, from){ const o = $(id); if(!o) return; back = from || document.activeElement; o.classList.add("on"); try { Pause.hold("info", true); } catch(e){} setTimeout(() => { const x = o.querySelector(".closebtn"); if(x) x.focus(); }, 0); }
   function close(id){ const o = $(id); if(!o || !o.classList.contains("on")) return false; o.classList.remove("on"); try { Pause.hold("info", false); } catch(e){} if(back && back.focus){ try { back.focus({ preventScroll: true }); } catch(e){} } back = null; return true; }
-  for(const id of ["help-overlay", "src-overlay"]){ const o = $(id); if(!o) continue; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.addEventListener("click", (e) => { if(e.target === o) close(id); }); }
-  document.addEventListener("keydown", (e) => { if(e.key !== "Escape") return; for(const id of ["help-overlay", "src-overlay"]) if(close(id)){ e.preventDefault(); e.stopImmediatePropagation(); return; } }, true);
+  for(const id of ["src-overlay"]){ const o = $(id); if(!o) continue; o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.addEventListener("click", (e) => { if(e.target === o) close(id); }); }
+  document.addEventListener("keydown", (e) => { if(e.key !== "Escape") return; for(const id of ["src-overlay"]) if(close(id)){ e.preventDefault(); e.stopImmediatePropagation(); return; } }, true);
   return { open, close };
 })();
 /* v97: 運転中の画面のボタンをマウス・指で押したら、ボタンからフォーカスを外す（そのあと Space の非常ブレーキや Enter で、同じボタンがもう一度押されていた） */
@@ -22377,12 +22377,10 @@ for(const id of ["finish-overlay","qfin"]){ const o=$(id); if(!o) continue; let 
     was=on; }).observe(o,{attributes:true,attributeFilter:["class"]});
   for(const ev of ["keydown","keyup"]) o.addEventListener(ev,(e)=>{ if(e.key===" ") e.preventDefault(); });   // Space（非常ブレーキの押し残り）で押されないよう、決めるのは Enter とクリックだけ
 }
-$("help-btn").addEventListener("click",()=>InfoOv.open("help-overlay", $("help-btn")));
 $("src-btn").addEventListener("click",()=>InfoOv.open("src-overlay", $("src-btn")));
 /* v337: Windows 版の案内。公開した版の番号（data/windows/latest.json は GitHub Actions が書く）がある時に、Windows のブラウザだけに出す */
 if(PAGE==="menu" && !window.okaDesktop && /Windows NT/.test(navigator.userAgent)) fetch("data/windows/latest.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(d=>{ if(d && d.version && $("win-btn")) $("win-btn").hidden=false; }).catch(()=>{});
 $("close-src").addEventListener("click",()=>InfoOv.close("src-overlay"));
-$("close-help").addEventListener("click",()=>InfoOv.close("help-overlay"));
 function buildRoutePicker(){
   const wrap=$("routes"); wrap.innerHTML="";
   [["higashi","H"],["higashi_r","H"],["seiki","S"],["seiki_r","S"]].forEach(([key,code])=>{ const r=S.routes[key]; if(!r) return; const b=document.createElement("button"); b.type="button";
@@ -27350,7 +27348,7 @@ const Pad = (() => {
   function toast(t){ let el = document.getElementById("pad-toast"); if(!el){ el = document.createElement("div"); el.id = "pad-toast"; el.setAttribute("role", "status");
       el.style.cssText = "position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:65;max-width:calc(100% - 32px);padding:9px 16px;border-radius:10px;background:#1b2421ee;border:1px solid #ffffff2a;color:#f4ecd8;font-size:13px;pointer-events:none;transition:opacity .4s"; document.body.appendChild(el); }
     el.textContent = t; el.style.opacity = "1"; clearTimeout(el._t); el._t = setTimeout(() => { el.style.opacity = "0"; }, 3500); }
-  addEventListener("gamepadconnected", (e) => { on = true; msgT = 4; console.log("gamepad", e.gamepad.id); toast("ゲームパッドを認識しました。Start で一時停止。操作は「運転のしかた」の説明のとおりです"); });
+  addEventListener("gamepadconnected", (e) => { on = true; msgT = 4; console.log("gamepad", e.gamepad.id); toast("ゲームパッドを認識しました。Start で一時停止。操作方法は右上の「?」で見られます"); });
   addEventListener("gamepaddisconnected", () => { PIN.active = false; WALK.on = false; try { const hp = Heli.pad; for(const k of ["f", "b", "l", "r", "u", "d", "s", "fast"]) hp[k] = 0; hp._pad = false; } catch(e){} toast("ゲームパッドが外れました"); });
   const key = (k, down) => document.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { key: k, bubbles: true }));
   const tap = (k) => { key(k, true); setTimeout(() => key(k, false), 60); };
@@ -34688,7 +34686,7 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   .ui .mission, .busui .bpanel, .qhud{ cursor:pointer; }
   .pmini-tag{ display:inline; float:right; font-size:11px; color:#a99f88; margin-left:6px; }
   .mission.pmini > :not(.kicker):not(.mrow){ display:none !important; }
-  .busui .bpanel.pmini > .progtrack, .busui .bpanel.pmini > .row.small, .busui .bpanel.pmini > span.small, .busui .bpanel.pmini > .diarow, .busui .bpanel.pmini > .pace, .busui .bpanel.pmini > .stopguide{ display:none !important; }
+  .busui .bpanel.pmini > .progtrack, .busui .bpanel.pmini > .row.small, .busui .bpanel.pmini > span.small, .busui .bpanel.pmini > .diarow, .busui .bpanel.pmini > .pace, .busui .bpanel.pmini > .stopguide:not(.near){ display:none !important; }   /* v437: たたんでいても、停留所の手前では停車位置のバーを出す */
   .qhud.pmini > :not(.qtop):not(.qmain){ display:none !important; }
   .qhud{ pointer-events:auto; }
   #walk-ui header{ padding:6px 8px; gap:6px; border-radius:10px; }
@@ -34890,20 +34888,12 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   for(const id of ["bus-doorbtn"]){ const el = $(id); if(!el) continue;
     for(const n of [...el.childNodes]) if(n.nodeType === 3 && /（[A-Z]）/.test(n.nodeValue)){ const m = n.nodeValue.match(/^(.*?)(（[A-Z]）)(.*)$/); if(!m) continue;
       const k = document.createElement("small"); k.className = "kh"; k.textContent = m[2]; el.insertBefore(document.createTextNode(m[1]), n); el.insertBefore(k, n); el.insertBefore(document.createTextNode(m[3]), n); el.removeChild(n); } }
-  // 操作方法: タッチの説明を足す
-  { const st2 = document.querySelector("#help-overlay .shortcuts"); if(st2){ st2.classList.add("keys");
-      const p = document.createElement("div"); p.className = "touch-only foot"; p.style.cssText = "margin:12px 0 0;font-size:12.5px;line-height:1.75;color:#cfc5ac";
-      p.innerHTML = "<b>タッチ操作</b><br>電車: 下の「▲ 力行」で 1 段ずつ進め、「▼ 制動」で 1 段ずつブレーキ、「‖ 惰行」で戻す。「↔ ドア」「♪ 警笛」「■ 非常」。運転台の視点では画面のマスコン・ブレーキハンドルを指でドラッグしても動かせ、左右の「◀左」「右▶」を押している間は横を確認できます。画面（ハンドル以外の所）を横にドラッグすると、真横や後ろまで見回せます。<br>車・バス: 左のハンドルを指で回す（真ん中をタップで警笛）、右のアクセル・ブレーキを押す。D/R でギア、バスは「扉」ボタン。<br>ヘリ: 左の十字で前後・旋回、右で上昇・下降。画面をドラッグで見回す。<br>徒歩: 左下のスティックで歩く（大きく倒すと早足）、画面をドラッグで見回す、2 本の指でつまむと視点の距離。右下のボタンで視点・座る・乗る。<br>縦向きでは右上の「⋯」にほかのボタン（スタンプ・時刻表など）があります。案内のパネルはタップで小さくたためます。";
-      st2.parentNode.insertBefore(p, st2); } }
-
-  // 縦向きのバス: 計器カードと路線図を案内パネルのすぐ下に
-  setInterval(() => { if(phone() !== "P") return; const bp = document.querySelector("#busui .bpanel"), bu = $("busui"); if(!bp || !bu || !bu.classList.contains("on")) return;
-    const b = Math.round(bp.getBoundingClientRect().bottom - bu.getBoundingClientRect().top + 6) + "px"; if(bu.style.getPropertyValue("--bp-b") !== b) bu.style.setProperty("--bp-b", b); }, 300);
   // 点検: 徒歩の上の札が折り返して 2 段になっても、案内の板をその下から始める（縦向きのスマホでメニューのボタンが板に隠れていた）
   setInterval(() => { if(!phone()) return; const wu = $("walk-ui"), hd = wu && wu.querySelector("header"); if(!hd || !hd.offsetParent) return;
     const b = Math.round(hd.getBoundingClientRect().bottom - wu.getBoundingClientRect().top + 8) + "px"; if(wu.style.getPropertyValue("--wh-b") !== b) wu.style.setProperty("--wh-b", b); }, 300);
   return { phone, touch };
 })();
+Guide.init();   // v437: 操作の説明
 if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのページは 3D を描かない
 applyMenu();
 async function bootWideWalk(p){

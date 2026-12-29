@@ -112,7 +112,14 @@ body.page-play #menu{ visibility:hidden; }
 .busui .req{ display:inline-block; margin-top:6px; padding:2px 10px; border-radius:3px; background:#2a2418; color:#6d624c; font-weight:900; letter-spacing:.1em; }
 .busui .req.on{ background:#b3261e; color:#fff; box-shadow:0 0 10px #e6503e; }
 .busui .small{ font-size:11.5px; color:#9aa6b6; margin-top:4px; }
-.busui .brack{ position:absolute; left:12px; top:calc(292px + env(safe-area-inset-top,0px)); display:flex; gap:6px; }
+.busui .brack{ position:absolute; left:12px; top:var(--bp-b, calc(292px + env(safe-area-inset-top,0px))); display:flex; gap:6px; }   /* v437: 案内の板のすぐ下（guide.js の busLayout が高さを測る）。以前は 292px に決め打ちで、板が高くなると、その下の端の停車位置のバーがこの札の裏に隠れていた */
+.busui .stopguide .sgbar{ height:12px; } .busui .stopguide .sgzone{ background:rgba(96,205,120,.6); }
+.busui .stopguide .sgmark{ width:4px; margin-left:-2px; background:#fff; box-shadow:0 0 0 1.5px rgba(0,0,0,.6); }
+.busui .sglab{ display:none; justify-content:space-between; font-size:10.5px; color:#a3afbf; margin-top:2px; }
+.busui .stopguide.near{ margin:8px -6px 0; padding:5px 6px 4px; border-radius:6px; background:rgba(255,180,60,.13); outline:1px solid rgba(255,180,60,.55); }
+.busui .stopguide.near .sgbar{ height:18px; } .busui .stopguide.near .sglab{ display:flex; } .busui .stopguide.near .sgtxt{ margin:0; font-size:12.5px; font-weight:700; color:#ffe2a8; }
+.busui .stopguide.near.ok{ background:rgba(96,205,120,.16); outline-color:rgba(120,220,140,.8); } .busui .stopguide.near.ok .sgtxt{ color:#b6f5c0; }
+#bus-pace .pbar{ background:linear-gradient(90deg, rgba(92,150,220,.55) 0 41.7%, rgba(110,200,120,.75) 41.7% 75%, rgba(230,190,70,.6) 75% 83.3%, rgba(214,84,63,.7) 83.3% 100%); }   /* v437: バスの帯は ±180 秒。早発 30 秒・遅れ 120 秒まで減点なし */
 .busui .brack .icard{ min-width:86px; } .busui .brack .icard .lbl{ white-space:nowrap; letter-spacing:.02em; }   /* v96: 「前方信号」が「前方信 / 号」と 2 行に割れていた */
 .busui .doorbtn{ position:absolute; right:18px; bottom:calc(150px + env(safe-area-inset-bottom,0px)); width:126px; height:44px; border-radius:6px; border:1px solid var(--line); background:rgba(14,20,29,.9); color:var(--cream); font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; }
 .busui .doorbtn.open{ background:#3a2f18; color:var(--amber); border-color:var(--amber); }
@@ -179,6 +186,36 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 .busui .bmsg:not(:empty){ background:rgba(12,17,13,.62); border-radius:6px; padding:4px 10px; }
 /* v96: バスの放送の字幕と「Q/E で左右を見る」などの案内が同じ高さに重なって読めなかった → 案内を字幕の上へ */
 .carui.bus-driver .car-msg{ bottom:calc(134px + env(safe-area-inset-bottom,0px)); }
+/* v437: 操作の説明（guide.js） */
+#guide-ov{ z-index:62; padding:12px; background:rgba(6,9,14,.66); }
+.g-card{ width:min(640px,100%); max-height:100%; display:flex; flex-direction:column; background:var(--oka-ink,#121a24); color:var(--oka-paper,#eef2f6); border:1px solid var(--oka-line-2,rgba(255,255,255,.22)); border-radius:16px; box-shadow:0 24px 60px rgba(0,0,0,.55); font-family:var(--oka-sans,sans-serif); overflow:hidden; }
+.g-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px 10px; } .g-head h2{ margin:0; font:800 20px/1.3 var(--oka-sans,sans-serif); }
+.g-x{ width:36px; height:36px; border-radius:10px; border:1px solid var(--oka-line-2,#fff3); background:none; color:inherit; font-size:20px; line-height:1; cursor:pointer; flex:none; }
+.g-body{ overflow-y:auto; padding:0 18px; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; min-height:0; }
+.g-st{ list-style:none; margin:0; padding:0; } .g-st li{ display:grid; grid-template-columns:26px 190px 1fr; gap:4px 12px; align-items:center; padding:9px 0; border-top:1px solid var(--oka-line,rgba(255,255,255,.13)); }
+.g-n{ width:26px; height:26px; border-radius:50%; background:var(--oka-led,#ffb43c); color:#221503; display:grid; place-items:center; font-size:14px; }
+.g-k{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; } .gk{ display:inline-flex; align-items:center; gap:5px; }
+.gk small{ font-size:12px; color:var(--oka-dim,#a3afbf); }
+.g-card kbd, #coach kbd{ display:inline-block; min-width:34px; padding:5px 9px; border-radius:7px; background:linear-gradient(#fbfaf6,#dcd8cc); color:#1c1c1c; border:1px solid #8d8778; box-shadow:0 3px 0 #77715f; font:700 17px/1.15 system-ui,sans-serif; text-align:center; white-space:nowrap; }
+.gk.gb{ padding:6px 11px; border-radius:9px; background:rgba(255,180,60,.16); border:1px solid rgba(255,180,60,.6); color:#ffe2a8; font-size:14px; font-weight:700; }
+.g-d strong{ display:block; font-size:16px; } .g-d small{ display:block; margin-top:2px; font-size:13px; line-height:1.5; color:#c6d0dd; }
+.g-note{ margin:4px 0 10px; font-size:13px; line-height:1.6; color:#ffe2a8; }
+.g-more{ border-top:1px solid var(--oka-line,rgba(255,255,255,.13)); padding:10px 0 12px; } .g-more summary{ cursor:pointer; font-size:14px; font-weight:700; color:#c6d0dd; }
+.g-more ul{ margin:8px 0 0; padding-left:20px; font-size:13.5px; line-height:1.8; }
+.g-list{ display:grid; grid-template-columns:1fr 1fr; gap:7px 16px; margin-top:10px; } .g-list div{ display:flex; align-items:center; gap:8px; font-size:13px; line-height:1.4; } .g-list kbd{ flex:none; font-size:13px; padding:3px 7px; min-width:28px; box-shadow:0 2px 0 #77715f; }
+.g-foot{ display:grid; gap:8px; padding:12px 18px 12px; border-top:1px solid var(--oka-line-2,rgba(255,255,255,.22)); background:rgba(255,255,255,.03); text-align:center; }
+.g-foot label{ display:flex; align-items:center; justify-content:center; gap:8px; font-size:13.5px; cursor:pointer; } .g-foot label[hidden]{ display:none; } .g-foot input{ width:18px; height:18px; accent-color:#ffb43c; flex:none; }
+.g-go{ height:48px; border:none; border-radius:12px; background:var(--oka-red,#d5482a); color:#fff; font:800 17px var(--oka-sans,sans-serif); cursor:pointer; } .g-go:hover{ background:var(--oka-red-hi,#e85a39); }
+.g-foot small{ font-size:12px; color:var(--oka-dim,#a3afbf); }
+.guidebtn{ font-weight:800; }
+#coach{ position:fixed; left:50%; top:calc(96px + env(safe-area-inset-top,0px)); transform:translateX(-50%); z-index:13; display:flex; align-items:center; gap:10px; max-width:min(560px, calc(100% - 660px)); padding:8px 8px 10px 14px; border-radius:12px; background:rgba(14,20,29,.9); border:1px solid rgba(255,180,60,.6); color:#fff; font-family:var(--oka-sans,sans-serif); pointer-events:none; }
+#coach[hidden]{ display:none; } #coach-b{ display:flex; flex-wrap:wrap; align-items:center; gap:7px 12px; } #coach b{ font-size:15px; line-height:1.4; } #coach kbd{ font-size:16px; } #coach .gk small{ color:#dfe6ee; }
+#coach-x{ pointer-events:auto; flex:none; width:30px; height:30px; border-radius:8px; border:1px solid rgba(255,255,255,.25); background:none; color:#fff; font-size:16px; cursor:pointer; }
+@media (max-width:1080px){ #coach{ left:auto; right:172px; transform:none; max-width:calc(100% - 324px - 180px); } }
+@media (max-width:860px){ #coach{ left:12px; right:12px; top:calc(var(--bk-b, 370px) + env(safe-area-inset-top,0px)); max-width:none; } }
+@media (max-width:619px){ .g-st li{ grid-template-columns:26px 1fr; } .g-st .g-k{ grid-column:2; grid-row:2; } .g-d{ grid-column:2; grid-row:1; } .g-list{ grid-template-columns:1fr; } .g-head h2{ font-size:18px; } #coach{ left:8px; right:8px; padding:6px 6px 7px 10px; } #coach b{ font-size:13.5px; } #coach .gk.gb{ font-size:12.5px; padding:4px 8px; } }
+@media (max-height:520px){ .g-head{ padding:8px 14px 6px; } .g-head h2{ font-size:16px; } .g-x{ width:32px; height:32px; } .g-body{ padding:0 14px; } .g-st li{ padding:6px 0; } .g-foot{ grid-template-columns:1fr auto; align-items:center; gap:4px 12px; padding:7px 14px; } .g-foot small{ display:none; } .g-foot label{ justify-content:flex-start; font-size:12.5px; } .g-foot label[hidden] + .g-go{ grid-column:1 / -1; } .g-go{ height:40px; padding:0 22px; font-size:15px; } }
+@media (max-height:520px) and (orientation:landscape){ #coach{ left:256px; right:276px; top:calc(48px + env(safe-area-inset-top,0px)); transform:none; max-width:none; justify-content:space-between; padding:5px 5px 6px 10px; } #coach b{ font-size:13px; } #coach .gk.gb{ font-size:12px; padding:3px 8px; } }
 .fade{ position:fixed; inset:0; z-index:40; background:#000; opacity:0; pointer-events:none; transition:opacity .6s; display:flex; align-items:center; justify-content:center; color:#f1ead9; font-size:16px; }
 .fade.on{ opacity:1; pointer-events:auto; }
 /* 運転台視点: 下のコンソールを消し、ボタンだけ小さく残す（ハンドルは3Dの運転台で操作） */
@@ -1239,7 +1276,7 @@ document.addEventListener("DOMContentLoaded",()=>{
       <button class="iconbtn" id="view-toggle" type="button" title="視点切替（V）" aria-label="視点切替">⟲</button>
       <button class="iconbtn" type="button" data-drive-focus aria-label="運転補助を隠す" aria-pressed="false"><span class="focus-full">補助を隠す</span><span class="focus-short" aria-hidden="true">補助</span></button>
       <button class="iconbtn" id="sound-btn" type="button" data-sound-toggle title="音を消す" aria-label="音を消す" aria-pressed="false">音</button>
-      <button class="iconbtn" id="help-btn" type="button" title="運転のしかた" aria-label="運転のしかた">?</button>
+      <button class="iconbtn guidebtn" type="button" id="help-btn" data-guide title="操作方法" aria-label="操作方法">?</button>
       <button class="iconbtn homebtn" id="ui-menu" type="button" title="メニューに戻る">メニュー</button>
     </div>
   </header>
@@ -1329,6 +1366,7 @@ document.addEventListener("DOMContentLoaded",()=>{
       <button class="iconbtn" id="car-view" type="button" title="視点切替（V）" aria-label="視点切替">⟲</button>
       <button class="iconbtn" type="button" data-drive-focus aria-label="運転補助を隠す" aria-pressed="false"><span class="focus-full">補助を隠す</span><span class="focus-short" aria-hidden="true">補助</span></button>
       <button class="iconbtn" type="button" data-sound-toggle title="音を消す" aria-label="音を消す" aria-pressed="false">音</button>
+      <button class="iconbtn guidebtn" type="button" data-guide title="操作方法" aria-label="操作方法">?</button>
       <button class="iconbtn homebtn" id="car-menu" type="button" title="メニューに戻る">メニュー</button>
     </div>
   </header>
@@ -1342,7 +1380,7 @@ document.addEventListener("DOMContentLoaded",()=>{
       <span class="req" id="bus-req">とまります</span> <span class="small" id="bus-wait"></span>
       <div class="diarow" id="bus-diarow" style="display:none"><span class="dk">ダイヤ</span><span id="bus-dia-t">--</span><b id="bus-dia" class="ok">--</b></div>
       <div class="pace" id="bus-pace" style="display:none"><div class="pbar"><i class="pm" id="bus-pace-m"></i></div><div class="plab"><span>進み</span><span>定刻</span><span>遅れ</span></div></div>
-      <div class="stopguide" id="bus-guide"><div class="sgtxt small" id="bus-zone"></div><div class="sgbar"><i class="sgzone" style="left:40%;width:20%"></i><i class="sgmark" id="bus-gmark"></i></div></div>
+      <div class="stopguide" id="bus-guide"><div class="sgtxt small" id="bus-zone"></div><div class="sgbar" role="img" aria-label="停車位置の目安"><i class="sgzone" style="left:40%;width:20%"></i><i class="sgmark" id="bus-gmark"></i></div><div class="sglab"><span>手前</span><span>停車位置</span><span>行き過ぎ</span></div></div>
     </section>
     <section class="brack">
       <div class="icard"><div class="lbl sigrow"><span class="siglamp green" id="bus-siglamp"></span>前方信号</div><div class="val"><strong id="bus-sig">進行</strong></div><div class="lbl" id="bus-sigd">--</div></div>
@@ -1402,6 +1440,7 @@ document.addEventListener("DOMContentLoaded",()=>{
       <button class="iconbtn hlbtn" type="button" data-headlv title="前照灯の明るさ">ライト<small>標準</small></button>
       <button class="iconbtn" id="heli-view" type="button" title="視点切替（V）" aria-label="視点切替">⟲</button>
       <button class="iconbtn" type="button" data-sound-toggle title="音を消す" aria-label="音を消す" aria-pressed="false">音</button>
+      <button class="iconbtn guidebtn" type="button" data-guide title="操作方法" aria-label="操作方法">?</button>
       <button class="iconbtn homebtn" id="heli-menu" type="button" title="メニューに戻る">メニュー</button>
     </div>
   </header>
@@ -1532,19 +1571,16 @@ document.addEventListener("DOMContentLoaded",()=>{
     </div>
   </div>
 </div>
-<div class="overlay" id="help-overlay">
-  <div class="ocard">
-    <div class="ohead"><div><div class="kicker">HOW TO DRIVE</div><h2 style="margin:4px 0 0;font-size:19px;">運転のしかた</h2></div><button class="closebtn" id="close-help" type="button" aria-label="閉じる">×</button></div>
-    <div class="steps">
-      <div><b>1</b><span><strong>ドアを閉める</strong><small>停車中に「ドア」ボタンまたは D キー</small></span></div>
-      <div><b>2</b><span><strong>力行する</strong><small>ブレーキを ↑ で運転位置まで緩め、マスコンを W で進める（S で戻す）</small></span></div>
-      <div><b>3</b><span><strong>停留場に合わせる</strong><small>マスコンを S で切に戻し、ブレーキを ↓ で強める（↑ で緩める）。制限速度と信号を確認しながら減速</small></span></div>
-      <div><b>4</b><span><strong>ドアを開ける</strong><small>車両の先頭をホーム先端（白い停止目標線・標識）に合わせて止め、「ドア」または D キー（停止目標が目安。目標の 3.5m 先から少し手前まで開けられ、在来線・新幹線は編成がホームに収まっていれば、もっと手前・先でも開けられます）。運転席視点では、左のマスコンと右のブレーキハンドルをドラッグして回せます。</small></span></div>
-    </div>
-    <p class="foot" style="margin:8px 0 0">JR・新幹線: 高速からは止まるまでに長い距離が要ります（新幹線 300km/h からは約 4.5km）。画面の「ブレーキ目安」より速度が高いときは、早めにブレーキを。制限速度の先の低い値は「160→140」のように表示されます。</p>
-    <div class="shortcuts"><span>マスコン W/S</span><span>ブレーキ ↓/↑</span><span>両方戻す C</span><span>ドア D</span><span>警笛 H</span><span>非常 Space</span><span>視点 V</span><span>左右・後ろを見る Q/E・Z（運転台）</span><span>運転補助を隠す F2</span><span>時刻表 I</span><span>スタンプ帳 J</span><span>時間帯 N</span><span>雨 M</span><span>一時停止 P</span><span>音 右上の「音」</span><span>閉じる Esc</span></div>
+<!-- v437: 操作の説明（中身は tools/app/guide.js） -->
+<div class="overlay" id="guide-ov" role="dialog" aria-modal="true" aria-labelledby="guide-t">
+  <div class="g-card">
+    <div class="g-head"><h2 id="guide-t">操作方法</h2><button type="button" class="g-x" id="guide-x" aria-label="閉じる">×</button></div>
+    <div class="g-body" id="guide-card"><div id="guide-b"></div></div>
+    <div class="g-foot"><label id="guide-c"><input type="checkbox" id="guide-cc" checked><span>運転しながら、次に押すキーを画面の上に出す</span></label>
+      <button type="button" class="g-go" id="guide-go">運転を始める</button><small id="guide-foot"></small></div>
   </div>
 </div>
+<div id="coach" role="status" aria-live="polite" hidden><div id="coach-b"></div><button type="button" id="coach-x" aria-label="案内を消す" title="案内を消す">×</button></div>
 
 <!-- v46.1: メニューに戻る確認 -->
 <div id="home-confirm" role="dialog" aria-modal="true" aria-labelledby="hc-t"><div class="hc-card"><h3 id="hc-t">メニューに戻りますか？</h3><p>今の運転・飛行は終わります（スタンプと記録は残ります）。</p>
@@ -1623,7 +1659,7 @@ body.walk-active #world{touch-action:none}
 @media(pointer:coarse){#walk-touch{display:grid}#walk-panel{bottom:126px}#walk-panel small{display:none}}
 </style>
 <div id="walk-ui" hidden>
-<header><strong id="walk-title">徒歩</strong><span class="ck-in walk-ck"><i class="ckg">昼</i><b class="ckt">12:00</b><small class="cks">:00</small></span><button type="button" data-ttf title="時刻表を調べる（K）">時刻表検索</button><button type="button" id="walk-sound" aria-pressed="true">音: オン</button><button type="button" id="walk-audio" aria-pressed="false">放送オン</button><button type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button><button type="button" id="walk-menu">メニュー</button></header>
+<header><strong id="walk-title">徒歩</strong><span class="ck-in walk-ck"><i class="ckg">昼</i><b class="ckt">12:00</b><small class="cks">:00</small></span><button type="button" data-ttf title="時刻表を調べる（K）">時刻表検索</button><button type="button" id="walk-sound" aria-pressed="true">音: オン</button><button type="button" id="walk-audio" aria-pressed="false">放送オン</button><button type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button><button type="button" data-guide title="操作方法" aria-label="操作方法">?</button><button type="button" id="walk-menu">メニュー</button></header>
 <section id="walk-panel" aria-label="乗車案内">
 <div id="walk-status" role="status"></div><div id="walk-nearby"></div>
 <div id="walk-board" hidden aria-label="発車案内"></div>
@@ -1945,4 +1981,4 @@ html body #life-shop.oka-phone .lp-st time{ font-weight:800; } html body #life-s
 </style>
 <script>window.OKA_PAGE="play";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=43430cbc5f"><\/script>')</script>
-<script src="okaden.js?v=5889b559b4"></script>
+<script src="okaden.js?v=39b5cdbb51"></script>

@@ -23,13 +23,14 @@ node --check $A/walkfree.js   # 徒歩で電車・バス・車に挟まらない
 node --check $A/navroad.js && node --check $A/carnav.js   # v336: 車のナビ（道探し・案内）
 node --check $A/chikagai.js   # v382: 駅前の地下
 node --check $A/vehmove.js   # v361: 車の体の動き（後輪の通り道・タイヤの回転・傾き・車の下の影）
+node --check $A/guide.js   # v437: 操作の説明（カードと、運転しながらの案内）
 node --check $A/carin.js   # v338: 車内の表示とゲームの状態をつなぐ
 node --check $A/life.js && node --check $A/lifestore.js && node --check $A/modelkit.js && node --check $A/walknav.js
 # v253: life.js（「岡山で生活」）は app.js の囲み（(function(){ "use strict";）の中、最初に入れる（Walk・camera などを同じ範囲で使うため）
 head -n 2 $A/app.js | grep -q '^"use strict";$' || { echo "app.js の 2 行目が \"use strict\"; ではない"; exit 1; }
 node --check $A/okaui.js
 # v275: okaui.js（画面の配置係、独立した囲み）は最後に
-{ cat $A/fast.js $A/vehicles.js $A/stakit.js $A/gatekit.js $A/buskit.js $A/carkit.js; head -n 2 $A/app.js; cat $A/ekikit.js $A/meshpack.js $A/vehmove.js $A/shrinekit.js $A/lmkit.js $A/lmspec.js $A/lmspec2.js $A/lmspec3.js $A/lmspec4.js $A/lmspec5.js $A/lmspec6.js $A/lmspec7.js $A/lmspec8.js $A/lmgarden.js $A/lmspec9.js $A/lmspec10.js $A/lmspec11.js $A/lmspec12.js $A/lmspec13.js $A/lmspec14.js $A/lifestore.js $A/life.js $A/walkfree.js $A/walknav.js $A/townkit.js $A/bustt.js $A/tramext.js $A/tramwire.js $A/buslive.js $A/navroad.js $A/carnav.js $A/carin.js $A/modelkit.js $A/chikagai.js; tail -n +3 $A/app.js; cat $A/okaui.js; } > $O/okaden.js
+{ cat $A/fast.js $A/vehicles.js $A/stakit.js $A/gatekit.js $A/buskit.js $A/carkit.js; head -n 2 $A/app.js; cat $A/ekikit.js $A/meshpack.js $A/vehmove.js $A/shrinekit.js $A/lmkit.js $A/lmspec.js $A/lmspec2.js $A/lmspec3.js $A/lmspec4.js $A/lmspec5.js $A/lmspec6.js $A/lmspec7.js $A/lmspec8.js $A/lmgarden.js $A/lmspec9.js $A/lmspec10.js $A/lmspec11.js $A/lmspec12.js $A/lmspec13.js $A/lmspec14.js $A/lifestore.js $A/life.js $A/walkfree.js $A/walknav.js $A/townkit.js $A/bustt.js $A/tramext.js $A/tramwire.js $A/buslive.js $A/navroad.js $A/carnav.js $A/carin.js $A/guide.js $A/modelkit.js $A/chikagai.js; tail -n +3 $A/app.js; cat $A/okaui.js; } > $O/okaden.js
 H=$(md5sum $O/okaden.js | cut -c1-10)
 # v222: 英語版の辞書と置き換え（英語を選んだ時だけ読む）。辞書は app/i18n/en.json、置き換えは app/i18n/core.js
 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' $A/i18n/en.json
