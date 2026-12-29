@@ -16537,8 +16537,10 @@ const Bus = (() => {
     if(txt && valid()) busSay("（放送）"+txt);
     Snd.ann(key,delay,{key:id,valid,fallback:{[key]:txt},replace:id==="terminal"});
   }
-  /* ---- ダイヤ（時刻表）: ゲーム内ダイヤ。区間ごとに 長さ ÷ 6.2 m/s ＋ 12 秒、停車は 20 秒。電車のダイヤ（Dia）と同じ評価 ---- */
+  /* ---- ダイヤ（時刻表）: ゲーム内ダイヤ。区間ごとに 長さ ÷ 6.2 m/s ＋ 12 秒、停車は 20 秒。評価は電車のダイヤ（Dia）と同じ形で、減点しない幅だけ広い（BDC） ---- */
   const bd = { clk: 32400, sc: null, pen: 0, rec: [], early: [], passed: 0, passedList: [], hold: null, stopClk: 0, moving: false };
+  /* v437: バスの採点の幅。到着は定刻の LATE 秒後まで、発車は定刻の EARLY 秒前から減点なし。超えた分だけ数える（路面電車・JR の幅は Dia.cfg のまま） */
+  const BDC = { LATE: 120, EARLY: 30 };
   const bdOn = () => active && Dia.on && bd.sc && !st.done;
   function bdBuild(){
     bd.sc = null; bd.pen = 0; bd.rec = []; bd.early = []; bd.passed = 0; bd.passedList = []; bd.hold = null; bd.stopClk = 0; bd.moving = false; bd._ding = -1;
@@ -16555,32 +16557,32 @@ const Bus = (() => {
     const a = (st.doors && st.atStop >= 0) ? st.atStop : -1; let txt, cls = "ok", d = 0, showBar = true;
     if(a >= 0){ if(a >= D.stops.length - 1){ txt = "終点"; if(lab) lab.textContent = "終点に到着"; showBar = false; }
       else { const rem = bd.sc[a].dep - bd.clk; d = -rem; if(lab) lab.textContent = "発車定刻 " + Dia.hms(bd.sc[a].dep);
-        if(rem > 0.5){ txt = "あと " + fmtRem(rem); cls = "wait"; }
-        else { txt = "発車OK"; if(bd._ding !== a){ bd._ding = a; Snd.blip("ok"); } if(rem < -5){ txt = "遅れ " + Math.round(-rem) + " 秒"; cls = "late"; } } } }
+        if(rem > BDC.EARLY){ txt = "あと " + fmtRem(rem - BDC.EARLY); cls = "wait"; }   // v437: 発車してよくなるまで
+        else { txt = "発車OK"; if(bd._ding !== a){ bd._ding = a; Snd.blip("ok"); } if(rem < -5){ txt = "遅れ " + Math.round(-rem) + " 秒"; cls = -rem > BDC.LATE ? "late" : "ok"; } } } }
     else { const i = st.stopI, sc = bd.sc[i]; if(!sc || sc.arr == null){ row.style.display = "none"; paceSet("bus-pace", 0, false); return; }
       const prev = bd.sc[i - 1], a0 = D.stops[i - 1].arc, a1 = D.stops[i].arc, u = Math.max(0, Math.min(1, (st.s + 4.6 - a0) / Math.max(1, a1 - a0)));
       let lo = 0, hi = 1; for(let k = 0; k < 14; k++){ const m = (lo + hi) / 2; if(3 * m * m - 2 * m * m * m < u) lo = m; else hi = m; }
       d = bd.clk - (prev.dep + (sc.arr - prev.dep) * (lo + hi) / 2); if(lab) lab.textContent = "到着定刻 " + Dia.hms(sc.arr);
-      txt = d > 5 ? "遅れ " + Math.round(d) + " 秒" : d < -5 ? "進み " + Math.round(-d) + " 秒" : "定刻"; cls = d > 5 ? "late" : d < -5 ? "early" : "ok"; }
-    el.textContent = txt; el.className = cls; paceSet("bus-pace", d, showBar);
+      txt = d > 5 ? "遅れ " + Math.round(d) + " 秒" : d < -5 ? "進み " + Math.round(-d) + " 秒" : "定刻"; cls = d > BDC.LATE ? "late" : d < -BDC.EARLY ? "early" : "ok"; }
+    el.textContent = txt; el.className = cls; paceSet("bus-pace", d, showBar, 180, BDC.LATE, BDC.LATE * 0.75, BDC.EARLY);
   }
   function bdOpen(i){
     if(!bdOn() || !bd.sc[i] || bd.sc[i].arr == null || bd.rec.some(r => r.i === i)) return;
     const at = (bd.clk - bd.stopClk < 120 && bd.stopClk > 0) ? bd.stopClk : bd.clk, dev = Math.round(at - bd.sc[i].arr), c = Dia.cfg;
-    const pen = dev > c.GRACE ? Math.min(c.LATE_MAX, (dev - c.GRACE) * c.LATE_K) : 0; bd.pen += pen; bd.rec.push({ i, dev, pen });
-    return dev > c.GRACE ? "定刻より " + dev + " 秒の遅れ（ダイヤ -" + Math.round(pen) + "点）。" : dev < -5 ? "定刻より " + (-dev) + " 秒早い到着。" + (i < D.stops.length - 1 ? "発車は " + Dia.hms(bd.sc[i].dep) + " まで待ちます。" : "") : "定刻どおりの到着です。";
+    const pen = dev > BDC.LATE ? Math.min(c.LATE_MAX, (dev - BDC.LATE) * c.LATE_K) : 0; bd.pen += pen; bd.rec.push({ i, dev, pen });
+    return pen ? "定刻より " + dev + " 秒の遅れ（2 分を超えた分だけ、ダイヤ -" + Math.max(1, Math.round(pen)) + "点）。" : dev > 5 ? "定刻より " + dev + " 秒あとの到着（2 分までは減点なし）。" : dev < -5 ? "定刻より " + (-dev) + " 秒早い到着。" + (i < D.stops.length - 1 && bd.sc[i].dep - bd.clk > BDC.EARLY ? "発車は " + Dia.hms(bd.sc[i].dep - BDC.EARLY) + " からできます。" : "") : "定刻どおりの到着です。";
   }
   function bdClose(i){
     if(!bdOn() || !bd.sc[i] || i >= D.stops.length - 1) return; const rem = bd.sc[i].dep - bd.clk;
-    if(rem > 0.5){ bd.hold = i; return "発車定刻は " + Dia.hms(bd.sc[i].dep) + "（あと " + Math.ceil(rem) + " 秒）。定刻まで待ってから発車してください。"; }
+    if(rem > BDC.EARLY){ bd.hold = i; return "発車定刻は " + Dia.hms(bd.sc[i].dep) + "。30 秒前の " + Dia.hms(bd.sc[i].dep - BDC.EARLY) + "（あと " + Math.ceil(rem - BDC.EARLY) + " 秒）から発車できます。"; }
   }
   function bdPass(i){ if(bdOn() && bd.sc[i] && bd.sc[i].arr != null && i < D.stops.length - 1 && !bd.rec.some(r => r.i === i)){ bd.passed++; bd.passedList.push(i); bd.pen += Dia.cfg.PASS_PEN; } }
   function bdTick(dt, v){
     bd.clk += dt; if(Math.abs(v) < 0.3){ if(bd.moving){ bd.moving = false; bd.stopClk = bd.clk; } } else bd.moving = true;
     if(!bdOn()) { bdHud(); return; }
     if(bd.hold != null){ const sc = bd.sc[bd.hold];
-      if(!sc || bd.clk >= sc.dep - 0.5) bd.hold = null;
-      else if(!st.doors && Math.abs(v) * 3.6 > 3){ const early = sc.dep - bd.clk, pen = Math.min(60, early * Dia.cfg.EARLY_K); bd.pen += pen; bd.early.push({ i: bd.hold, sec: Math.round(early) }); busSay("定刻前に発車しました（" + Math.round(early) + " 秒早い・ダイヤ -" + Math.round(pen) + "点）。"); bd.hold = null; } }
+      if(!sc || bd.clk >= sc.dep - BDC.EARLY) bd.hold = null;
+      else if(!st.doors && Math.abs(v) * 3.6 > 3){ const early = sc.dep - bd.clk, pen = Math.min(60, (early - BDC.EARLY) * Dia.cfg.EARLY_K); bd.pen += pen; bd.early.push({ i: bd.hold, sec: Math.round(early) }); busSay("発車が早すぎます（定刻の " + Math.round(early) + " 秒前。30 秒前までは減点なし・ダイヤ -" + Math.max(1, Math.round(pen)) + "点）。"); bd.hold = null; } }
     bdHud();
   }
   function bdShift(d){ bd.clk += d; if(bd.stopClk > 0) bd.stopClk += d; if(bd.sc) for(const c of bd.sc){ if(!c) continue; if(c.arr != null) c.arr += d; if(c.dep != null) c.dep += d; } }
@@ -16589,11 +16591,11 @@ const Bus = (() => {
     const rows = [];
     for(let i = 0; i < D.stops.length; i++){ const c = bd.sc[i]; if(!c) continue; const rec = bd.rec.find(q => q.i === i);
       rows.push({ name: D.stops[i].name, arr: c.arr, dep: c.dep, estimated:c.estimated, dev: rec ? rec.dev : null, passed: bd.passedList.includes(i), cur: i === ((st.doors && st.atStop >= 0) ? st.atStop : st.stopI), here: st.doors && st.atStop === i }); }
-    return { on: true, kind: "bus", title: D.short + "（" + D.via + "）時刻表", rows, pen: Dia.on?bd.pen:null, note:S.drivingBusTimes?ServiceTimes.label.bus+(bd.sc.some(row=>row.estimated)?"。※は再現上の停留所の目安です。":""):"シミュレーター内の運転予定", minute:!!S.drivingBusTimes, ok: true };
+    return { on: true, kind: "bus", title: D.short + "（" + D.via + "）時刻表", rows, pen: Dia.on?bd.pen:null, late: BDC.LATE, early: BDC.EARLY, note:S.drivingBusTimes?ServiceTimes.label.bus+(bd.sc.some(row=>row.estimated)?"。※は再現上の停留所の目安です。":""):"シミュレーター内の運転予定", minute:!!S.drivingBusTimes, ok: true };
   }
   function bdSummary(){
     if(!bd.sc || !(bd.rec.length || bd.passed)) return null;
-    const dia = Math.max(0, Math.round(1000 - bd.pen)), ok = bd.rec.filter(r => r.dev <= Dia.cfg.GRACE).length, late = Math.max(0, ...bd.rec.map(r => r.dev));
+    const dia = Math.max(0, Math.round(1000 - bd.pen)), ok = bd.rec.filter(r => r.dev <= BDC.LATE).length, late = Math.max(0, ...bd.rec.map(r => r.dev));
     return { dia, g: dia > 900 ? "S" : dia > 750 ? "A" : dia > 550 ? "B" : "C", ok, n: bd.rec.length + bd.passed, late, passed: bd.passed, early: bd.early.length };
   }
   function busSay(t){ if(typeof setSubtitle==="function") setSubtitle(t); $("bus-msg").textContent=t; st.msgT=6; }
@@ -16698,7 +16700,7 @@ const Bus = (() => {
     $("finish-score").textContent=s;
     { const R=Prefs.record(D===BASE?"bus":"bus:"+D.key, s, D.name); setTimeout(()=>{ if(R.newBest && R.n>1) $("finish-text").textContent+="　自己ベスト更新！"; if(R.xp) $("finish-text").textContent+="\n"+Career.text(R.xp); }, 0); }
     $("finish-text").textContent=(D.name||"両備バス 西大寺線")+" "+D.stops[0].name+" → "+D.stops.at(-1).name+"　ランク "+(s>=950?"S":s>=850?"A":s>=700?"B":"C")+"　乗り心地 "+Math.max(0,100-st.comfortHits*5)+"%";
-    { const r=bdSummary(); if(r){ $("finish-text").textContent+="\nダイヤ運行: 定時点 "+r.dia+" / 1000（"+r.g+"）・定刻どおりの到着 "+r.ok+"/"+r.n+" 停留所・最大遅れ "+r.late+" 秒"+(r.passed?"・通過 "+r.passed+" 停留所":"")+(r.early?"・早発 "+r.early+" 回":"");
+    { const r=bdSummary(); if(r){ $("finish-text").textContent+="\nダイヤ運行: 定時点 "+r.dia+" / 1000（"+r.g+"）・遅れ 2 分までの到着 "+r.ok+"/"+r.n+" 停留所・最大遅れ "+r.late+" 秒"+(r.passed?"・通過 "+r.passed+" 停留所":"")+(r.early?"・早発 "+r.early+" 回":"");
         const R2=Prefs.record(D===BASE?"dia:bus":"dia:bus:"+D.key, r.dia, "ダイヤ運行 "+(D.name||"バス")); setTimeout(()=>{ if(R2.newBest && R2.n>1) $("finish-text").textContent+="\nダイヤ自己ベスト更新！"; }, 0); } }
     $("finish-text").textContent+=BusX.summary();
     TT.fillFinish(bdModel()); $("finish-overlay").classList.add("on"); $("turnback").style.display="none";
@@ -16814,7 +16816,7 @@ const Bus = (() => {
     const q=pathPt(P,s), t=pathTan(P,s); st.idx=Math.max(0,bi-2); return {x:q.x, z:q.z, yaw:Math.atan2(t.x,t.z)};
   }
   function onRoute(){ return !st.off; }
-  return { init, prep, walkPoles,walkPolesSteps, havePole, makePole, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
+  return { init, prep, walkPoles,walkPolesSteps, havePole, makePole, setRoutes, select, routeOf, get routes(){ return [BASE].concat(ROUTES).filter(Boolean); }, begin, end, tick, doorKey, doorX, finishX:finish, say:busSay, get model(){ return model; }, nearestOnRoute, onRoute, bd, bdSummary, bdBuild, bdShift, bdModel, get active(){ return active; }, zone:()=>zoneInfo(), BDC, get data(){ return D; }, get mirrors(){ return model && model.userData.mirrors; }, st, setLimit:(v)=>{ st.lim=v; } };
 })();
 /* v363: 街のバス停の標柱（BusStops の表の位置）。どのモードでも、カメラの近くの分だけ立てる。運転中の系統の停留所は Bus の標柱があるので、舗装だけ出す。
    歩道が描かれていない道（岡大西門など 300 か所ほど）は、草地や空き地に標柱だけが立って見えたので、縁石と点字ブロックの付いた乗り場の舗装を、停まるバスの横に敷く。
@@ -17136,7 +17138,7 @@ const BusX = (() => {
     const st = Bus.st, D = Bus.data, C = Car.C; if(!D) return G_("");
     if(st.done) return G_("おつかれさまでした");
     const v = Math.abs(C.v), stopped = v < 0.3, last = D.stops.length - 1, bd = Bus.bd; if(stopped) X._sh = null; if(stopped && !X._stp){ X._stp = true; X._depN = (X._depN || 0) + 1; } else if(v > 2) X._stp = false;
-    const hold = bd && bd.hold != null && bd.sc && bd.sc[bd.hold] ? Math.ceil(bd.sc[bd.hold].dep - bd.clk) : 0;
+    const hold = bd && bd.hold != null && bd.sc && bd.sc[bd.hold] ? Math.ceil(bd.sc[bd.hold].dep - Bus.BDC.EARLY - bd.clk) : 0;
     const nTo = (k) => S_("ギアを N にする", X.gear === 0, [["Shift", "押したまま"], ["0", "押す"]], k || "クラッチを踏んでから 0 で N（ニュートラル）に。");
     /* 終業 */
     if(X.termOk && !(st.doors && st.atStop >= 0 && ((st.alight[st.atStop] || 0) - (st.nA || 0) > 0))){
@@ -17178,7 +17180,7 @@ const BusX = (() => {
         S_("2 速に入れる", X.gear === 1 || X.gear === 2 || X.gear < 0, [["2", "押す"]], "Shift を押したまま 2 を押します（坂や満員のときは 1 速）。下がるときは R。"),
         dep ? S_("右ウインカーで発車の合図", X.wink > 0, [["．", "押す（ピリオド）"]], "発車する 3 秒前までに右の合図を出します。") : null,
         S_("パーキングブレーキを解除する", !X.pb, [["B", "押す"]], "Shift は押したまま（クラッチを踏んだまま）で解除します。"),
-        hold > 0 ? S_("発車定刻まで待つ（あと " + hold + " 秒）", false, [], "定刻より早く出ると減点です。") : null,
+        hold > 0 ? S_("発車できる時刻まで待つ（あと " + hold + " 秒）", false, [], "定刻の 30 秒前から発車できます。それより早く出ると減点です。") : null,
         S_("アクセルを少し踏む", C.thr > 0.08 || v > 0.3, [["↑", "少し押したまま"]], "回転計が 900〜1,200 回転くらいになるように。"),
         S_("Shift を離す（半クラッチでゆっくりつながる）", v > 0.3 || (X.locked && X.gear !== 0 && !X.pb), [["↑", "押したまま"], ["Shift", "離す"]], "離すとクラッチは途中でゆっくりつながり、バスが動き出します。回転が落ちたら ↑ を足します。"),
         S_("走り出したらアクセルで加速", v > 1.5, [["↑", "押す"]], "") ], "dep" + st.stopI + ":" + (X._depN || 0)), { live: true });
@@ -17634,11 +17636,11 @@ function setSubtitle(t){ $("subtitle").textContent=t; S._captionT=performance.no
    ・到着は「停止した時刻」で測る。定刻より GRACE 秒を超えて遅れると減点、早着は減点なし（その代わり発車は定刻まで待つ）。
    ・定刻前の発車（早発）は 1 秒につき 3 点（最大 60 点）。 */
 /* v41.7: 定刻とのずれ（秒。+ は遅れ）を横の帯に出す。左 = 進み・中央 = 定刻・右 = 遅れ（20 秒を超えると減点）。±60 秒で端 */
-function paceSet(id, d, on){
+function paceSet(id, d, on, span = 60, late = 20, warn = 5, early = 5){   // v437: バスは幅が広い（±180 秒・遅れ 120 秒まで・早発 30 秒まで）
   const p = document.getElementById(id), m = document.getElementById(id + "-m"); if(!p || !m) return;
   p.style.display = on ? "" : "none"; if(!on) return;
-  m.style.left = (50 + Math.max(-60, Math.min(60, d)) / 60 * 50).toFixed(1) + "%";
-  m.className = "pm " + (d > 20 ? "late" : d > 5 ? "warn" : d < -5 ? "early" : "ok");
+  m.style.left = (50 + Math.max(-span, Math.min(span, d)) / span * 50).toFixed(1) + "%";
+  m.className = "pm " + (d > late ? "late" : d > warn ? "warn" : d < -early ? "early" : "ok");
 }
 const fmtRem = (s) => { s = Math.max(0, Math.ceil(s)); return s >= 60 ? Math.floor(s / 60) + "分" + String(s % 60).padStart(2, "0") + "秒" : s + "秒"; };
 const Dia = (() => {
@@ -21241,7 +21243,9 @@ const Car = (() => {
              corners: [[2.8, 0.92], [2.8, -0.92], [-3.0, 0.92], [-3.0, -0.92], [2.8, 0], [1.2, 0.95], [1.2, -0.95], [-0.8, 0.95], [-0.8, -0.95], [-2.0, 0.95], [-2.0, -0.95]], len: 6.0, wid: 1.88,
              drv: { x: -0.5, y: 2.05, f: 1.75 }, cam: { back: 11.5, up: 4.3, look: 4, lookH: 1.8 } },
     // 三菱ふそう エアロスター（ノンステップ 10.5m 級）相当: 軸距 5.3m・全幅 2.49m・最小回転半径 約 8.3m
-    bus:   { L: 5.3, rearOff: 2.75, vmax: 80 / 3.6, drive: 1.35, brake: 5.5, grip: 0.62, ratio: 13.5, maxW: 7.85, speedSens: 140, kbLat: 3.4, cmf: { acc: 3.6, lat: 3.6 },
+    // v437: 加速は「低速は 1.65 m/s²、その先は出力で決まる（pw = 駆動の出力 ÷ 重さ。約 200 kW のエンジンで約 11 t ＝ 13.5 W/kg）」。以前は速さに比例して力が落ち、30 km/h で半分、50 km/h まで 27 秒かかっていた
+    //       cmf.acc は、↓ を押し続けて止まる強さ（体に感じる減速 約 4）では「急ブレーキ」にならない所（以前は 30 km/h から ↓ で止まるだけで減点だった）
+    bus:   { L: 5.3, rearOff: 2.75, vmax: 80 / 3.6, drive: 1.65, pw: 13.5, brake: 5.5, grip: 0.62, ratio: 13.5, maxW: 7.85, speedSens: 140, kbLat: 3.4, cmf: { acc: 4.3, lat: 3.6 },
              corners: [[5.2, 1.2], [5.2, -1.2], [-5.2, 1.2], [-5.2, -1.2], [5.3, 0], [2.6, 1.25], [2.6, -1.25], [0, 1.25], [0, -1.25], [-2.6, 1.25], [-2.6, -1.25]], len: 10.5, wid: 2.49,
              drv: { x: -0.7, y: 2.2, f: 4.6 }, cam: { back: 17, up: 5.6, look: 6 } },
     // v41.19: バイク（400cc クラスの標準的なネイキッド。実在の車種そのものではない）: 軸距 1.45m・全長 2.08m・全幅（ハンドル）0.75m・車重 約 200kg＋乗員。
@@ -21557,10 +21561,13 @@ const Car = (() => {
     const dT = Math.max(C.gear === "R" && !BX ? dnR : up, touch.thr), dB = Math.max(C.gear === "R" && !BX ? up : dn, touch.brk);   // v136: 上級者モードは R でも ↑ がアクセル・↓ がブレーキ（ペダルはそのまま）
     C.kT = dT ? (C.kT || 0) + dt : 0; C.kB = dB ? (C.kB || 0) + dt : Math.max(0, Math.min(C.kB || 0, 0.7) - dt * 2);
     const bp = Math.min(0.62, Math.max(0.3, (0.92 * (P.cmf ? P.cmf.acc : 4.6) - 0.8) / P.brake)), bt = C.kB;   // 0.8 = 転がり・空気・エンジンブレーキの目安
-    const kT = !dT ? 0 : sport ? 1 : Math.min(1, 0.3 + 1.6 * C.kT);
-    // v216: バスは踏み始め 30%・0.5 秒で常用の強さ・1.2 秒から 0.35/秒 で強める（以前は 15% から始まり 2.5 秒たってから 0.12/秒 で、止まり切るまで 7 秒かかり甘かった）
-    const b0 = bus ? 0.3 : 0.15, bR = bus ? 0.5 : 0.7, bE = bus ? 1.2 : 2.5, bS = bus ? 0.35 : 0.12;
-    const kB = !dB ? 0 : sport ? 1 : Math.min(1, bt < bR ? b0 + (bp - b0) * bt / bR : bp + bS * Math.max(0, bt - bE)) * (0.3 + 0.7 * Math.min(1, Math.abs(C.v) / 3));
+    const kT = !dT ? 0 : sport ? 1 : bus ? Math.min(1, 0.5 + 2 * C.kT) : Math.min(1, 0.3 + 1.6 * C.kT);   // v437: バスは 0.25 秒で全開
+    // v437: バスは踏んだ瞬間に半分近く・0.35 秒で強いブレーキ（約 4 m/s²）まで効き、そのまま止まるまで続く。1.3 秒たっても 36 km/h より速い時だけ、さらに強める。軽く押せば弱いまま（0.1 秒なら約 2 m/s²）
+    //       （v216 は踏み始め 30%・0.5 秒で約 2.5 m/s²・1.2 秒から強める形で、はじめの 1 秒が甘かった）
+    const b0 = 0.15, bR = 0.7, bE = 2.5, bS = 0.12;
+    if (bus) C.kBx = !dB ? 0 : bt > 1.3 && Math.abs(C.v) > 10 ? Math.min(0.35, (C.kBx || 0) + dt * 0.5) : C.kBx || 0;
+    const kB = !dB ? 0 : sport ? 1 : bus ? (Math.min(0.66, 0.36 + 0.3 * bt / 0.35) + C.kBx) * (0.45 + 0.55 * Math.min(1, Math.abs(C.v) / 2.5))
+      : Math.min(1, bt < bR ? b0 + (bp - b0) * bt / bR : bp + bS * Math.max(0, bt - bE)) * (0.3 + 0.7 * Math.min(1, Math.abs(C.v) / 3));
     const APp = AP && AP.thr !== undefined;   // 試験用: 自動運転がペダルも操作するか（ハンドルだけなら運転者のペダル・定速走行が効く）
     let thrIn = APp ? AP.thr : Math.max(kT, PI_ ? PI_.thr : 0), brkIn = APp ? AP.brk : Math.max(kB, PI_ ? PI_.brk : 0);
     // v44: 定速走行。ブレーキ（ペダル・Space・パッド）で解除。アクセルを踏んでいる間は運転者の操作が優先（離すと設定速度へ戻る）
@@ -21578,8 +21585,8 @@ const Car = (() => {
     const busDoorLock = bus && Bus.active && (Bus.st.doors || Bus.st.doorT>0.14 || BusX.hold());   // v136: ニーリング中も
     if(busDoorLock){ C.busStopHold=true; C.thr=thrIn=0; }
     else if(bus && ((thrIn>=0.10 && brkIn<0.08 && !key[" "]) || BX)) C.busStopHold=false;   // v136: 上級者モードは扉が閉まれば停留ブレーキを解く（クラッチだけでも動き出せる）
-    C.thr += (thrIn - C.thr) * (bus ? 1-Math.exp(-dt*(thrIn>C.thr ? 3.7 : 8)) : Math.min(1, dt*5));
-    C.brk += (brkIn - C.brk) * (bus ? 1-Math.exp(-dt*(brkIn>C.brk ? 5.5 : 8)) : Math.min(1, dt*7));
+    C.thr += (thrIn - C.thr) * (bus ? 1-Math.exp(-dt*(thrIn>C.thr ? 7 : 9)) : Math.min(1, dt*5));
+    C.brk += (brkIn - C.brk) * (bus ? 1-Math.exp(-dt*(brkIn>C.brk ? 11 : 10)) : Math.min(1, dt*7));
     // 停止中にブレーキを押し続けると R、アクセルで D（AT 車の操作に近い簡易版）
     //   v95: バスも同じ（扉が閉まっていて止まっているとき。停留所や信号で ↓ を押して待つことがあるので、R に入るのは 1 秒押し続けたとき。入ったらいったん ↓ を離す）
     if (Math.abs(C.v) < 0.3 && !(busDoorLock) && !BX) {
@@ -21617,6 +21624,7 @@ const Car = (() => {
     const fwd = C.gear === "D" ? 1 : -1;
     // v41.19: バイクは出力で決まる加速（低速はタイヤのグリップで頭打ち 5.9m/s²・そのあと 175/速度）。後退は押し歩き（歩く速さ）。シフトの間は駆動が途切れる。転倒中は駆動なし
     const drive = P.bike ? (C.gear === "D" ? Math.min(P.drive, 175 / Math.max(sp, 1)) * Math.max(0, 1 - Math.pow(sp / P.vmax, 4)) * ((C.shT || 0) > 0 ? 0.35 : 1) * (C.rpm > 11000 ? 0.2 : 1) * (C.tcK === undefined ? 1 : C.tcK) : 1.2 * Math.max(0, 1 - sp / 1.4))
+      : bus ? (C.gear === "D" ? Math.min(P.drive, P.pw / Math.max(sp, 1)) * Math.max(0, Math.min(1, (P.vmax - sp) / 2.5)) : 1.62 * Math.max(0, 1 - sp / 6))
       : C.gear === "D" ? P.drive * Math.min(1, 9 / Math.max(6, sp)) * Math.max(0, 1 - sp / P.vmax) : Math.min(2.0, P.drive * 1.2) * Math.max(0, 1 - sp / 6);
     if (P.bike && C.fall) C.thr = 0;
     if (BX) a += BusX.drive(dt, C);   // v136: エンジン・クラッチ・変速機（クリープも半クラッチから）
@@ -28737,7 +28745,7 @@ const TT = (() => {
     }
     return null;
   }
-  const resCell = (r) => r.passed ? ["通過", "pass"] : r.dev == null ? ["", ""] : r.dev > 20 ? ["+" + r.dev + "秒", "late"] : r.dev > 5 ? ["+" + r.dev + "秒", "warn"] : r.dev < -5 ? [r.dev + "秒", "early"] : ["定刻", "ok"];
+  const resCell = (r, g = 20) => r.passed ? ["通過", "pass"] : r.dev == null ? ["", ""] : r.dev > g ? ["+" + r.dev + "秒", "late"] : r.dev > 5 ? ["+" + r.dev + "秒", g > 20 ? "ok" : "warn"] : r.dev < -5 ? [r.dev + "秒", "early"] : ["定刻", "ok"];
   function render(){
     const m = model(); if(!m){ setOpen(false); return; }
     ttl.textContent = m.title; clk.textContent = hm(S.clock); tag.textContent = m.kind === "jr" ? "JR・新幹線" : m.kind === "bus" ? "路線バス" : "路面電車";
@@ -28746,7 +28754,7 @@ const TT = (() => {
     let h = "", cur = -1;
     m.rows.forEach((r, i) => { if(r.cur) cur = i;
       if(m.on === false){ h += '<li class="row' + (r.cur ? " cur" : "") + '"><span class="nm">' + esc(r.name) + '</span><span class="t arc">' + (r.arc < 1000 ? Math.round(r.arc) + " m" : (r.arc / 1000).toFixed(2) + " km") + '</span></li>'; return; }
-      const [rt, rc] = resCell(r);
+      const [rt, rc] = resCell(r, m.late);
       h += '<li class="row' + (r.cur ? " cur" : "") + (r.here ? " here" : "") + (r.passed ? " passed" : "") + '"><span class="nm">' + esc(r.name) + (r.plat ? " · "+esc(r.plat)+"番" : "") + (r.estimated?" ※":"") + '</span><span class="t">' + (r.arr != null ? stamp(r.arr) : "—") + '</span><span class="t d">' + (r.dep != null && r.dep !== r.arr ? stamp(r.dep) : "") + '</span><span class="res ' + rc + '">' + rt + '</span></li>'; });
     rowsEl.innerHTML = h;
     if(cur >= 0 && cur !== lastCur){ lastCur = cur; const e = rowsEl.children[cur]; if(e && e.scrollIntoView) e.scrollIntoView({ block: "nearest" }); }
@@ -28754,7 +28762,7 @@ const TT = (() => {
     else if(m.pen==null){ sub.textContent=m.note||""; foot.textContent=""; }
     else { const score = Math.max(0, Math.round(1000 - m.pen)), g = score > 900 ? "S" : score > 750 ? "A" : score > 550 ? "B" : "C";
       sub.textContent = (m.note ? m.note+"　" : "")+"着・発は定刻。実績は到着時のずれです。";
-      foot.innerHTML = '定時点 <b>' + score + '</b> / 1000　<b class="g">' + g + '</b><span>遅れは ' + Dia.cfg.GRACE + ' 秒までは減点なし・通過は −' + Dia.cfg.PASS_PEN + ' 点</span>'; }
+      foot.innerHTML = '定時点 <b>' + score + '</b> / 1000　<b class="g">' + g + '</b><span>' + (m.late ? '遅れは ' + m.late / 60 + ' 分まで、早い発車は ' + m.early + ' 秒まで減点なし' : '遅れは ' + Dia.cfg.GRACE + ' 秒までは減点なし') + '・通過は −' + Dia.cfg.PASS_PEN + ' 点</span>'; }
   }
   function setOpen(v){ open = !!v; el.classList.toggle("on", open); if(open){ lastCur = -1; render(); } const b = $("tt-btn"), b2 = $("tt-btn2"); if(b) b.classList.toggle("on", open); if(b2) b2.classList.toggle("on", open); }
   function toggle(){
@@ -28772,7 +28780,7 @@ const TT = (() => {
     const c = $("finish-tt"); if(!c) return;
     if(!m || m.on === false || !m.rows.some(r => r.dev != null || r.passed)){ c.innerHTML = ""; c.style.display = "none"; return; }
     let h = '<div class="ftt-h"><span>停留場</span><span>定刻</span><span>結果</span></div>';
-    for(const r of m.rows){ if(r.arr == null) continue; const [rt, rc] = resCell(r); h += '<div class="ftt-r"><span class="nm">' + esc(r.name) + '</span><span class="t">' + hm(r.arr).slice(0, 5) + hm(r.arr).slice(5) + '</span><span class="res ' + rc + '">' + (rt || "—") + '</span></div>'; }
+    for(const r of m.rows){ if(r.arr == null) continue; const [rt, rc] = resCell(r, m.late); h += '<div class="ftt-r"><span class="nm">' + esc(r.name) + '</span><span class="t">' + hm(r.arr).slice(0, 5) + hm(r.arr).slice(5) + '</span><span class="res ' + rc + '">' + (rt || "—") + '</span></div>'; }
     c.innerHTML = h; c.style.display = "";
   }
   $("ttp-x").addEventListener("click", () => setOpen(false));
