@@ -6021,7 +6021,7 @@ async function _memlog(name){ Crumb.set(name); PlayOv.end(name); ShaderWarm.kick
 // 事前計算した高架周辺の地面補正。入力と計算コードが完全一致した場合だけ使い、
 // それ以外では従来の分割処理を実行する。データを変更する開発時も古い補正を使わない。
 const GroundPrep = {
-  file:"data/ground_clamp_v1.json", fileSHA:"ca25c56dd47e1744d657e96599c090d5ba117c5fca66ffe7e2f0d82caa6eb936",
+  file:"data/ground_clamp_v1.json", fileSHA:"3dc0a7db9e773e8b2a10382ae9103d465d74eb43dba92f14e11b8e5b5be53a6a",
   /* 地面の計算に関わらない住所の印。v356: メニューが付ける印（start・cab・br など）が抜けていて、徒歩とバスでは一度も使われていなかった */
   KEYS:["m","life","lite","lang","dbg","v","mute","start","sn","wc","fresh","cab","br","wv","west","wa","wb","wl","gfx","gfxscale"],
   allowed(){try{if(typeof crypto==="undefined"||!crypto.subtle)return false;for(const k of new URLSearchParams(location.search).keys())if(!GroundPrep.KEYS.includes(k))return false;return true;}catch(e){return false;}},
@@ -6090,7 +6090,7 @@ async function loadAll(){
   const [sc, rt] = await Promise.all([getJSON("data/scene.json"), getJSON("data/routes.json")]);
   TramExt.routes(rt);   // v348: 岡山駅前電停を公式図の位置へ
   S.scene=sc; S.routes=rt; S._atlas = S._atlas || [];
-  RoadFix.ready = getJSON("data/roadfix.json").then(async j => { if(j && j.trib) j.tribuf = await withRetry(() => fetchOK("data/roadfix_tri.bin").then(r => r.arrayBuffer()), "roadfix_tri"); if(j && j.stop) for(const k in j.stop) (j.files[k] || (j.files[k] = [])).push(...j.stop[k]); RoadFix.J = j; }).catch(e => { console.warn("roadfix", e); });   /* stop: バス停のまわりの帯（tools/pipeline/bus_gtfs/stoproad.js） */   // v120: 埋めた三角形は roadfix_tri.bin（Int16）
+  RoadFix.ready = getJSON("data/roadfix.json").then(async j => { if(j && j.trib) j.tribuf = await withRetry(() => fetchOK("data/roadfix_tri.bin").then(r => r.arrayBuffer()), "roadfix_tri"); if(j && j.stop) for(const k in j.stop) (j.files[k] || (j.files[k] = [])).push(...j.stop[k]); await RoadFix.loadPave(); RoadFix.J = j; }).catch(e => { console.warn("roadfix", e); });   /* stop: バス停のまわりの帯（tools/pipeline/bus_gtfs/stoproad.js） */   // v120: 埋めた三角形は roadfix_tri.bin（Int16）
   ShrineKit.init(); LmKit.init();
   const roadBits = RoadMap.load();   // 車道の 1m 升（街灯などを置く前に読み終える）
   Clear.ready = Promise.all([getJSON("data/clear.json"), PAGE==="play" ? getJSON("data/stopclear.json").catch(e => { console.warn("stopclear", e); return null; }) : null]).then(([j, s]) => Clear.init(j, s)).catch(e => { console.warn("clear", e); });   // v107
@@ -10170,6 +10170,22 @@ const MedTop = { M: new Set(["paving", "island", "grass"]), n: 0, off: /[?&]nome
       out[i + 1] = out instanceof Int16Array ? Math.round(nv) : nv; this.n++; }
     return out || q; } };
 const RoadFix = { J: null, ready: null, n: 0, _c: {},
+  /* v445: 継ぎはぎの板で破れて見えた大通りの路面を、1m 升のなめらかな面で張り直した所（data/roadpave.bin。tools/pipeline/roadnet/rn の repave.py・pave.py）。
+     64m 四方ごとに、角の高さ 65×65（cm）と、板を敷く升の印。道の縁の升は、縁の線で斜めに切る（入口と出口を升の縁 1 周 256 で持つ）。?nopave=1 で無し */
+  PV: null,
+  async loadPave(){ if(/[?&]nopave=1/.test(location.search)) return; try{
+    const ab = await fetchPacked("roadpave.bin"), dv = new DataView(ab), n = dv.getInt32(0, true), M = new Map(); let o = 4;
+    for(let i = 0; i < n; i++){ const x0 = dv.getInt32(o, true), z0 = dv.getInt32(o + 4, true), c = dv.getInt32(o + 8970, true), f = "road@" + Math.floor((x0 + 32) / 800) + "_" + Math.floor((z0 + 32) / 800); let L = M.get(f); if(!L) M.set(f, L = []); L.push(o); o += 8974 + c * 4; o += (4 - o % 4) % 4; }
+    this.PV = { ab, dv, M }; }catch(e){ console.warn("roadpave", e); } },
+  pave(file){ const Q = this.PV && this.PV.M.get(file); if(!Q) return null; const { ab, dv } = this.PV, out = [], H = new Int32Array(4225), C = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for(const o of Q){ const x0 = dv.getInt32(o, true), z0 = dv.getInt32(o + 4, true), cut = new Map(), nc = dv.getInt32(o + 8970, true), m = new Uint8Array(ab, o + 8458, 512);
+      for(let j = 0, k = 0; j < 65; j++){ let a = 0; for(let i = 0; i < 65; i++, k++) H[k] = a += dv.getInt16(o + 8 + k * 2, true); }
+      for(let i = 0; i < nc; i++){ const q = o + 8974 + i * 4; cut.set(dv.getUint16(q, true), [dv.getUint8(q + 2) / 64, dv.getUint8(q + 3) / 64]); }
+      for(let k = 0; k < 4096; k++){ if(!(m[k >> 3] & (128 >> (k & 7)))) continue; const i = k & 63, j = k >> 6, V = C.map(([a, b]) => [x0 + i + a, H[(j + b) * 65 + i + a] / 100, z0 + j + b]), e = cut.get(k); let P = V;
+        if(e){ const at = t => { const a = V[Math.floor(t) % 4], b = V[(Math.floor(t) + 1) % 4], u = t - Math.floor(t); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; }, p = e[0], q = e[1] <= p ? e[1] + 4 : e[1];
+          P = [at(p)]; for(let t = Math.floor(p) + 1; t < Math.ceil(q); t++) P.push(V[t % 4]); P.push(at(q)); }
+        for(let t = 1; t + 1 < P.length; t++) out.push(...P[0], ...P[t], ...P[t + 1]); } }
+    return out.length ? new Float32Array(out) : null; },
   // v135: keep の埋め物の 0.25m 升（最も高い y）。(x,z) の 0.3m 以内に y−0.4 より高い板があれば true
   keepNear(x, z, y){ if(!this.J || !this.J.keep) return false; if(!this.KG){ this.KG = new Map(); for(const f in this.J.keep){ const a = this.J.keep[f]; for(let i = 0; i + 2 < a.length; i += 3){ const k = Math.floor(a[i] / 0.25) * 65536 + Math.floor(a[i + 2] / 0.25); this.KG.set(k, Math.max(this.KG.get(k) ?? -1e9, a[i + 1])); } } }
     for(const dx of [-0.3, 0, 0.3]) for(const dz of [-0.3, 0, 0.3]){ const v = this.KG.get(Math.floor((x + dx) / 0.25) * 65536 + Math.floor((z + dz) / 0.25)); if(v !== undefined && v > y - 0.4) return true; } return false; }, noshard: /[?&]norfshard=1/.test(location.search), nokeep: /[?&]norfkeep=1/.test(location.search),
@@ -10184,6 +10200,7 @@ const RoadFix = { J: null, ready: null, n: 0, _c: {},
       if(m){ const ox = m[1] * 800 + 400, oz = m[2] * 800 + 400, a = new Float32Array((KP ? KP.length : 0) + Q.length / 12 * 18); let o = 0; if(KP){ a.set(KP); o = KP.length; }
         for(let i = 0; i < Q.length; i += 12) for(const k of [0, 1, 2, 0, 2, 3]){ const j = i + k * 3, b = k ? 1 : 0; a[o++] = (Q[i] * b + Q[j]) / 100 + ox; a[o++] = (Q[i + 1] * b + Q[j + 1]) / 1000; a[o++] = (Q[i + 2] * b + Q[j + 2]) / 100 + oz; }
         KP = a; } }
+    { const P = this.pave(file); if(P){ const a = new Float32Array((KP ? KP.length : 0) + P.length); if(KP) a.set(KP); a.set(P, KP ? KP.length : 0); KP = a; } }
     // v135: keep = 画面の高さそのままの埋め物（持ち上げ・橋・なめらかな面へ寄せない。keep_fill.py）
     if(!L.length && !(TR && TR.length) && !(KP && KP.length)){ this._c[file] = null; return null; }
     const hw = file === "lcband" ? 2.0 : (this.J.hw || 1.6), out = [];

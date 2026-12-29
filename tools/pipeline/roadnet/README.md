@@ -176,3 +176,13 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - `rn/easeman.py`: 上下の車線がつながる交差点の高さを、手で決めた高さへそろえる（rn/heave.py へ渡す EASE を作る）。heave.py は、前に動かした走行格子の分（lanecut.json の dh・uh）に足す。**data/ は、必ず main のままの物を渡す**
    - `rn/roadhole.py ND SHOWN OUT.json 3 cells`（大通りの幅の中の穴）→ `rn/holefill.py ND OUT.json fix`（下に車線がある所には置かない）→ `rn/airchip.py ND SHOWN x,z,r fix`（決めた円の中で、車線の上に浮く切れ端を消す）。書き出して `rn/openedge.py` で前の版と比べ、道の縁が増えた升の板は `rn/holeback.py 埋める前のND ND OUT.json fix` で外す。荒れた交差点の本線には `rn/lanelay.py`
    - `rn/deckon.py ND NPZ`: 大通りの車線の上で、いちばん上の面が舗装でない所を数える。橋の床は上がアスファルトなので、先に `rn/tagm.py` で材質を分けた NPZ を使う
+16. 破れた路面の張り直し、小さな水の面、白線の細い所の残り（v445）
+   - `BW=1.2 rn/torn.py ND SHOWN TAG OUT.npz` → `rn/torn2.py OUT.npz`: 車線の帯の中で、面が無い穴、となりと 6cm より大きくずれる段、舗装でないかけらを数える。**この数だけで直す所を決めないこと**（橋の上や道の縁を拾いすぎる）
+   - `rn/repave.py ND SHOWN TAG TORN OUTDIR`（本体は repave_body.py）: 破れた 12m 升のまわりを、車線の高さに合わせた 1 枚のなめらかな面にする → `rn/repaveput.py`: 面を road_dem.bin の刻み 1 の層へ入れ、車線・走行格子・白線の高さも合わせる → 書き出し → `SWEEP=OUTDIR/repave.npz OLD=前のSHOWN rn/repave.py`（はみ出した板を消し、前に面があった所の穴だけを `data/roadpave.bin` の升でふさぐ。rn/pave.py が読み書き、app.js の RoadFix.pave が描く。`?nopave=1` で無し）→ `rn/repaveput.py … sweep`
+   - **`rn/repavejudge.py 前TAG 後TAG REPAVE 前torn 後torn skip.json`: かたまりごとに、破れの減りと、消えた白線・欠けた面・歩道や中央の帯が舗装に変わった広さをくらべ、損になるかたまりを出す。`SKIP=skip.json` で最初からやり直す**（多くは橋の上）。続けて `rn/spikejudge.py 前TAG 後TAG REPAVE OUT.json`（新しくできたとがり・段・抜けを 0.5m おきに探す）で、かけらが出るかたまりも skip.json に足す（v445 では 307 のうち 130 をやめた）。`rn/lossmap.py` は欠けた所の一覧
+   - `rn/patchfill.py ND 前SHOWN 前TAG SHOWN TAG REPAVE torn17 torn06 fix`: 車線の真ん中（±0.6m）に面が無い所と、前より欠けた所をふさぐ。±1.2m の穴を種にすると、まっすぐな道の縁がぎざぎざになる
+   - `rn/strandfix.py ND fix`: 細くとがる線を 1 本ずつ両側のきれいな所か端までたどり、幅 15cm の帯に置きかえる（1 回だけ。くり返しても減らない）→ `rn/markkeep.py` で消えた線を戻す
+   - 小さな水の面: `rn/puddle.py`・`rn/puddleseen.py`（描く地面と水面をくらべる）→ `rn/puddlefill.py data pud3.npz 60 fix [LOW=low.npz]`（道に切られて残った 60m2 未満の水を、まわりの地面の高さで埋める）→ `rn/puddlepoke.py 前SHOWN 前g 後g low.npz`（前は見えていた舗装が埋めた地面の下になる分）→ もう一度、main の geo_ground・geo_drive から puddlefill → `gen_ground_clamp.cjs` → `rn/hump.py 前のND ND`（車の乗る高さ `Car.hAt` と車線の差を街全体でくらべる。必ず通す）
+   - `rn/riser.py ND REPAVE fix`: 向かい合う車線の高さが違う所で、面と面の間にたての板を立てる
+   - `rn/sunkjudge.py 前TAG 後TAG REPAVE 前g 後g OUT.json`: 張り直した面の縁が地面より低くなり、縁がのこぎりの歯に見える所を数える。OUT.npz を puddlefill の `LOW2=` に渡すと、まわりの地面を路面の 5cm 下まで下げる（v445 では 45cm まで）。`EXC=x,z,r` の円の中の水は埋めない
+   - 最後に `rn/markkeep.py` をもう一度通し、組み立て → 書き出し → 点検（repavejudge・spikejudge・sunkjudge・hump・markkeep・openedge）
