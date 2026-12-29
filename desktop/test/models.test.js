@@ -25,7 +25,7 @@ test('利用者の 3D モデル', { timeout: 2400000 }, async (t) => {
 
   const a = await launch({ exe, args: extra, userData: dir }), g = a.game;
   t.after(async () => { try { a.child.kill(); } catch { /* 終わっている */ } await sleep(1500); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
-  await g.waitForSelector('#start:not([disabled])'); await g.evaluate((v) => { localStorage.setItem('okaden.gfx', v); localStorage.setItem('okaden.litelv', v === 'low' ? '2' : '0'); }, gfx); await g.reload(); await g.waitForSelector('#start:not([disabled])');
+  await g.waitForSelector('#start:not([disabled])'); await g.evaluate((v) => { localStorage.setItem('oka_guide', '{"all":1}'); localStorage.setItem('okaden.gfx', v); localStorage.setItem('okaden.litelv', v === 'low' ? '2' : '0'); }, gfx); await g.reload(); await g.waitForSelector('#start:not([disabled])');
   await g.click('.mode-opt[data-mode="walk"]'); await sleep(300); await g.click('#start'); await g.waitForURL(/play\.html/); await g.waitForFunction(() => window.__playReady === true, null, { polling: 500, timeout: 1500000 }); if (process.env.OKASIM_THIN) await thin(g); await sleep(3000 * slow);
 
   const list = () => g.evaluate(() => Object.fromEntries(window.__ModelKit.list().map((m) => [m.id.replace('user/', ''), m]))); let L = await list();
