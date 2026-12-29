@@ -31774,11 +31774,11 @@ function placeTram(car){
      3005号 … 東武日光軌道線時代の塗装に復元（上半分が淡い緑、下半分が橙）
      3007号 … 「KURO」（黒の車体に金の線、赤いパンタグラフと救助網） */
 const VEHICLES = {
-  momo:  { name:"9200形 MOMO", len:18.0, front:8.54, acc:[0,0.9,1.7,2.4,3.0], vmax:50, motor:"vvvf", oneH:true },
+  momo:  { name:"9200形 MOMO", len:18.0, front:8.54, acc:[0,0.9,1.8,2.55,3.2], knee:26, bdec:[0,0.8,1.7,2.6,3.5,4.4], vmax:50, motor:"vvvf", oneH:true },
   t3005: { name:"3000形 3005号（東武日光軌道線 復元塗装）", len:12.0, front:12.0, acc:[0,0.6,1.1,1.6,2.0], vmax:40, motor:"dc" },
   t3007: { name:"3000形 3007号 KURO", len:12.0, front:12.0, acc:[0,0.6,1.1,1.6,2.0], vmax:40, motor:"dc" },
   // v93: 1000形 MOMO2（MOMO と同じ 2 車体連接の低床車）と、7000形系列の単車（12.5m・高床。塗装は車両ごと＝広告塗装などを簡略化）
-  momo2: { name:"1000形 MOMO2", len:18.0, front:8.54, acc:[0,0.9,1.7,2.4,3.0], vmax:50, motor:"vvvf", oneH:true, lv:"momo2" },
+  momo2: { name:"1000形 MOMO2", len:18.0, front:8.54, acc:[0,0.9,1.8,2.55,3.2], knee:26, bdec:[0,0.8,1.7,2.6,3.5,4.4], vmax:50, motor:"vvvf", oneH:true, lv:"momo2" },
   t7101: { name:"7000形 7001号「たま電車」", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:0 },
   t7301: { name:"7600形 7601号（ラッピング）", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:1 },
   t7701: { name:"7700形 7701号", len:12.5, front:12.5, acc:[0,0.7,1.3,1.8,2.3], vmax:40, motor:"vvvf", lv7:2 },
@@ -39697,12 +39697,12 @@ const Car = (() => {
     const dT = Math.max(C.gear === "R" && !BX ? dnR : C._dLatch ? 0 : up, touch.thr), dB = Math.max(C.gear === "R" && !BX ? up : dn, touch.brk);   // v136: 上級者モードは R でも ↑ がアクセル・↓ がブレーキ（ペダルはそのまま）
     C.kT = dT ? (C.kT || 0) + dt : 0; C.kB = dB ? (C.kB || 0) + dt : Math.max(0, Math.min(C.kB || 0, 0.7) - dt * 2);
     const bp = Math.min(0.62, Math.max(0.3, (0.92 * (P.cmf ? P.cmf.acc : 4.6) - 0.8) / P.brake)), bt = C.kB;   // 0.8 = 転がり・空気・エンジンブレーキの目安
-    const kT = !dT ? 0 : sport ? 1 : bus ? Math.min(1, 0.5 + 2 * C.kT) : Math.min(1, 0.3 + 1.6 * C.kT);   // v441: バスは 0.25 秒で全開
+    const kT = !dT ? 0 : sport ? 1 : bus ? Math.min(1, 0.5 + 2 * C.kT) : Math.min(1, 0.32 + 1.85 * C.kT);   // v441: バスは 0.25 秒で全開
     // v441: バスは踏んだ瞬間に半分近く・0.35 秒で強いブレーキ（約 4 m/s²）まで効き、そのまま止まるまで続く。1.3 秒たっても 43 km/h より速い時（およそ 62 km/h 以上から止まる時）だけ、さらに強める。軽く押せば弱いまま（0.1 秒なら約 2 m/s²）
     //       （v216 は踏み始め 30%・0.5 秒で約 2.5 m/s²・1.2 秒から強める形で、はじめの 1 秒が甘かった）
-    const b0 = 0.15, bR = 0.7, bE = 2.5, bS = 0.12;
+    const b0 = 0.18, bR = 0.52, bE = 1.15, bS = 0.24;
     if (bus) C.kBx = !dB ? 0 : bt > 1.3 && Math.abs(C.v) > 12 ? Math.min(0.35, (C.kBx || 0) + dt * 0.5) : C.kBx || 0;
-    const kB = !dB ? 0 : sport ? 1 : bus ? (Math.min(0.66, 0.36 + 0.3 * bt / 0.35) + C.kBx) * (0.45 + 0.55 * Math.min(1, Math.abs(C.v) / 2.5))
+    const kB = !dB ? 0 : sport ? 1 : bus ? Math.min(1, Math.min(0.66, 0.36 + 0.3 * bt / 0.35) + C.kBx) * (0.45 + 0.55 * Math.min(1, Math.abs(C.v) / 2.5))
       : Math.min(1, bt < bR ? b0 + (bp - b0) * bt / bR : bp + bS * Math.max(0, bt - bE)) * (0.3 + 0.7 * Math.min(1, Math.abs(C.v) / 3));
     const APp = AP && AP.thr !== undefined;   // 試験用: 自動運転がペダルも操作するか（ハンドルだけなら運転者のペダル・定速走行が効く）
     let thrIn = APp ? AP.thr : Math.max(kT, PI_ ? PI_.thr : 0), brkIn = APp ? AP.brk : Math.max(kB, PI_ ? PI_.brk : 0);
@@ -39721,8 +39721,11 @@ const Car = (() => {
     const busDoorLock = bus && Bus.active && (Bus.st.doors || Bus.st.doorT>0.14 || BusX.hold());   // v136: ニーリング中も
     if(busDoorLock){ C.busStopHold=true; C.thr=thrIn=0; }
     else if(bus && ((thrIn>=0.10 && brkIn<0.08 && !key[" "]) || BX)) C.busStopHold=false;   // v136: 上級者モードは扉が閉まれば停留ブレーキを解く（クラッチだけでも動き出せる）
-    C.thr += (thrIn - C.thr) * (bus ? 1-Math.exp(-dt*(thrIn>C.thr ? 7 : 9)) : Math.min(1, dt*5));
-    C.brk += (brkIn - C.brk) * (bus ? 1-Math.exp(-dt*(brkIn>C.brk ? 11 : 10)) : Math.min(1, dt*7));
+    // 通常ATの踏み替え中は残留駆動力を素早く抜く。手動クラッチと試験走行は独立操作。
+    const braking=!BX && !APp && (brkIn>0.05 || key[" "]);
+    if(braking) thrIn=0;
+    C.thr += (thrIn - C.thr) * (1-Math.exp(-dt*(braking ? 18 : thrIn>C.thr ? 7 : 9)));
+    C.brk += (brkIn - C.brk) * (1-Math.exp(-dt*(brkIn>C.brk ? 11 : 10)));
     // 停止中にブレーキを押し続けると R、アクセルで D（AT 車の操作に近い簡易版）
     //   v95: バスも同じ（扉が閉まっていて止まっているとき。停留所や信号で ↓ を押して待つことがあるので、R に入るのは 1 秒押し続けたとき。入ったらいったん ↓ を離す）
     if (Math.abs(C.v) < 0.3 && !(busDoorLock) && !BX) {
@@ -39769,7 +39772,7 @@ const Car = (() => {
     if (C.thr < 0.05 && sp < 1.8 && !brkIn && !C.fall) a += fwd * (bus ? 0.48 : P.bike ? 0.25 : 0.35) * (1 - sp / 1.8); }
     const wet = Env.st.rain || !!Env.st.snow, icy = !!Env.st.snow;
     let brakeA = (C.brk * P.brake + (key[" "] ? 6 : 0) + (BX && BusX.X.pb ? 6.5 : 0)) * (icy ? 0.6 : wet ? 0.85 : 1);   // v177: 雪道はブレーキ ×0.6   // v136: パーキングブレーキ（ばねブレーキ）   // v41.14: 雨の路面は止まりにくい（ブレーキ ×0.85・横のグリップ ×0.78）
-    if(bus) brakeA=Math.min(brakeA,P.grip*9.8*(icy ? 0.5 : wet ? 0.78 : 1));
+    if(!P.bike) brakeA=Math.min(brakeA,P.grip*9.8*(icy ? 0.5 : wet ? 0.78 : 1));
     // v41.19: バイクは前後のタイヤの力（ブレーキ＋横）の合計がグリップの円を超えないように ABS が絞る（Space の急ブレーキだけは ABS なし＝傾いたまま踏むと転ぶ）。転倒中は路面を滑って止まる
     const brakeRaw = Math.min(brakeA, P.grip * 9.8 * (icy ? 0.5 : wet ? 0.78 : 1));   // バイクの最大の減速はタイヤのグリップまで（ABS 前の値）
     if (P.bike) { brakeA = brakeRaw; if (!key[" "]) brakeA *= C.absK === undefined ? 1 : C.absK; if (C.fall) brakeA = 4.6 * (wet ? 0.85 : 1); }
@@ -39976,7 +39979,7 @@ const P_ACC = [0, 0.9, 1.7, 2.4, 3.0];
 const B_DEC = [0, 0.8, 1.6, 2.4, 3.2, 4.0];
 const _sndS = { speed:0, acc:0, notch:0, emergency:false, motor:"vvvf", pos:0 };
 /* v153: 運転の挙動を実車に近づける（DriveR）。
-   ・ブレーキは空気が込められるまで遅れる: ハンドルを動かしてから効き始めるまでの「空走」（電気指令式 0.25 秒・旧式 0.55 秒）＋ なだらかな立ち上がり。緩めるときはさらに遅い
+   ・ブレーキは空気が込められるまで遅れる: ハンドルを動かしてから効き始めるまでの「空走」（在来線 0.20 秒・旧式 0.42 秒）＋ なだらかな立ち上がり。緩めるときはさらに遅い
    ・115系・気動車（鋳鉄の制輪子）は、速度が落ちるほどよく効く → 止まる直前に緩めないと「ガクン」と止まる。高速では効きが甘い
    ・停止の瞬間に減速度が残っていると「停止衝動」（運転台が前後に揺れ、快適スコアが減る）。直前に B1 まで段階的に緩めると滑らかに止まる
    ・雨の日はレールが滑る: 強いブレーキで滑走（制動距離が延びる）、発車で強く力行すると空転
@@ -39992,28 +39995,28 @@ const DriveR = (() => {
   const old = (V) => V.motor === "dc";
   // ブレーキ: 指令 cmd（km/h/s・正）→ 実際の減速度
   function brake(dt, cmd, V, v, eb){
-    const dead = eb ? 0.15 : old(V) ? 0.55 : V.hs ? 0.35 : V.jr ? 0.25 : 0.2;
+    const dead = eb ? 0.10 : old(V) ? 0.42 : V.hs ? 0.30 : V.jr ? 0.20 : 0.15;
     q.push(S.t, cmd); while(q.length >= 4 && q[2] <= S.t - dead) q.splice(0, 2);
     const want = q[0] <= S.t - dead ? q[1] : 0;
-    const tau = want > ba ? (eb ? 0.35 : old(V) ? 0.9 : V.hs ? 0.8 : 0.5) : (old(V) ? 1.3 : V.hs ? 1.0 : 0.7);
+    const tau = want > ba ? (eb ? 0.25 : old(V) ? 0.68 : V.hs ? 0.65 : V.jr ? 0.40 : 0.32) : (old(V) ? 0.88 : V.hs ? 0.77 : V.jr ? 0.50 : 0.40);
     ba += (want - ba) * (1 - Math.exp(-dt / tau)); if(ba < 0.01 && want === 0) ba = 0;
     let e = ba;
-    if(old(V) && !eb){ const k = Math.max(0, Math.min(1, v / 25)), hi = Math.max(0, Math.min(1, (v - 60) / 40)); e *= 1 + 0.28 * (1 - k * k * (3 - 2 * k)) - 0.10 * hi; }
+    if(old(V) && !eb){ const k = Math.max(0, Math.min(1, v / 25)), hi = Math.max(0, Math.min(1, (v - 60) / 40)); e *= 1 + 0.28 * (1 - k * k * (3 - 2 * k)) - 0.10 * hi; e = Math.min(e, V.ebk||5); }
     // 雨: 粘着の限界を超えると滑走（効きが落ちる。緩めると再粘着）
     const lim = Env.st.snow ? (V.hs ? 2.0 : 2.8) - 0.004 * v : Env.st.rain ? (V.hs ? 2.3 : 3.4) - 0.004 * v : 99;
-    if(e > lim){ slide = true; e = lim * (0.80 + 0.05 * Math.sin(S.t * 23)); } else if(slide && e < lim * 0.93) slide = false;
+    if(e > lim){ slide = true; e = lim; } else if(slide && e < lim * 0.93) slide = false;
     st.slide = slide && v > 1;
-    if(st.slide && S.t - msgT > 9){ msgT = S.t; setSubtitle("滑走: 雨でレールが滑っています。ブレーキを 1〜2 段緩めると効きが戻ります。"); }
+    if(st.slide && S.t - msgT > 9){ msgT = S.t; setSubtitle("滑走防止中：レールが滑りやすく、制動距離が延びます。"); }
     return e;
   }
   // 力行: 指令 cmd → 実際の加速度（立ち上がりはなだらか、切るとすぐ抜ける。雨は空転）
   function power(dt, cmd, V, v){
-    const rate = cmd > tr ? (V.hs ? 1.5 : old(V) ? 2.45 : 3.0) : 7.0;
+    const rate = cmd > tr ? (V.hs ? 1.8 : old(V) ? 2.65 : V.jr ? 3.25 : 3.8) : 7.0;
     tr += Math.max(-rate * dt, Math.min(rate * dt, cmd - tr));
     let e = tr; const lim = Env.st.snow && !V.hs ? 1.9 - 0.01 * v : Env.st.rain && !V.hs ? 2.25 - 0.01 * v : 99;
-    if(e > lim){ spin = true; e = lim * (0.72 + 0.06 * Math.sin(S.t * 31)); } else if(spin && e < lim * 0.93) spin = false;
+    if(e > lim){ spin = true; e = lim; } else if(spin && e < lim * 0.93) spin = false;
     st.spin = spin && cmd > 0;
-    if(st.spin && S.t - msgT > 9){ msgT = S.t; setSubtitle("空転: 雨で車輪が滑っています。ノッチを 1 段戻してください。"); }
+    if(st.spin && S.t - msgT > 9){ msgT = S.t; setSubtitle("空転防止中：レールが滑りやすく、加速を抑えています。"); }
     return e;
   }
   // 停止の瞬間: 残っていた減速度で衝動を判定（d: km/h/s）
@@ -40049,10 +40052,10 @@ window.__DriveR = DriveR;
 function targetAccel(dt){
   const v = S.speed;
   let a = 0;
-  const V=VEH(), kn=V.knee||20;
+  const V=VEH(), kn=V.knee||(V.motor==="dc" ? 20 : 23);
   let pw = 0, bk = 0, eb = false;
   if(S.emergency){ bk = (V.ebk||5.0); eb = true; }
-  else if(V.hs && S.atc) bk = 2.2;                                   // ATC の自動ブレーキ（指示速度を超えたとき）
+  else if(V.hs && S.atc) bk = Math.max(2.2, S.notch < 0 ? (V.bdec[Math.min(-S.notch, NB())]||0) : 0);                                   // ATC の自動ブレーキ（指示速度を超えたとき）
   else if(DriveR.st.ats){ const T = V.bdec||B_DEC; bk = Math.max(T[Math.min(NB(), T.length-1)] || 0, S.notch < 0 ? (T[Math.min(-S.notch, T.length-1)] || 0) : 0); }   // v152: ATS-P の自動ブレーキ（常用最大）
   else if(S.notch > 0 && S.doorLock > 0){}                            // v250: 戸が閉まりきるまで力行しない
   else if(S.notch > 0 && V.hs){                                       // 新幹線: 全ノッチの力 × ノッチ/段数。定トルク→定出力→(高速で)自然特性
@@ -40060,6 +40063,8 @@ function targetAccel(dt){
     pw = F * (S.notch / V.np) * Math.max(0, Math.min(1, (V.vmax - v) / 4)); }
   else if(S.notch > 0){ pw = V.acc[S.notch] * (v > kn ? kn / v : 1) * Math.max(0, Math.min(1, (V.vmax - v) / 4)); }
   else if(S.notch < 0){ const T = V.bdec||B_DEC; bk = (T[Math.min(-S.notch, T.length-1)] || 0); }   // 非常位置（段数+1）は表の範囲外 → 最大値で頭打ち（undefined→NaN で動かなくなるのを防ぐ）
+  // 起動加速度は平坦線の正味の値。発進時の走行抵抗だけを指令に織り込み、定出力域では補わない。
+  if(pw>0 && !DriveR.OFF) pw+=(V.drag ? V.drag[0] : 0.05)*Math.max(0,1-v/(V.hs?V.hsK[0]:kn))*S.notch/(V.np||4);
   if(DriveR.OFF || dt === undefined) a = pw - bk;
   else a = DriveR.power(dt, pw, V, v) - DriveR.brake(dt, bk, V, v, eb);
   if(v > 0.05){ const dg=V.drag; a -= dg ? dg[0] + dg[1]*v + dg[2]*v*v : 0.05 + 0.0012*v + 0.00003*v*v; }
@@ -40673,11 +40678,14 @@ const Heli = (() => {
       inT = Math.max(-1, Math.min(1, d * 2.2)); inF = 0.75; inS = 0;
       const want = Math.max(330, H.agl); inY = Math.max(-1, Math.min(1, (want - H.agl) / 40));
     }
-    const vmax = fast ? 83 : 45, amax = fast ? 11 : 7;
+    const vmax = fast ? 83 : 45, amax = fast ? 4.8 : 3.3;
     const approach = (v, t, a) => v + Math.max(-a * dt, Math.min(a * dt, t - v));
     const vF0 = H.vF;
-    H.vF = approach(H.vF, inF * vmax, inF ? amax : 5);
-    H.vS = approach(H.vS, inS * 14, 6);
+    // ホバーへの減速と逆入力による減速を区別。斜め入力も水平加速度の範囲に収める。
+    const df=inF*vmax-H.vF, ds=inS*14-H.vS;
+    const cap=inF*H.vF<0 || inS*H.vS<0 ? 4.8 : inF||inS ? amax : 3.1;
+    const ratio=Math.min(1, cap*dt/Math.max(1e-9,Math.hypot(df,ds)));
+    H.vF+=df*ratio; H.vS+=ds*ratio;
     H.vY = approach(H.vY, inY * (fast ? 16 : 9), 9);
     H.yr += ((inT * (fast ? 0.45 : 0.6)) - H.yr) * Math.min(1, dt * 3);
     H.yaw += H.yr * dt;
@@ -40706,7 +40714,7 @@ const Heli = (() => {
     H.ground = groundAt(H.x, H.z); H.agl = H.y - Math.max(H.ground, roofAt(H.x, H.z));
     // 見た目の傾き（前進で機首下げ・旋回でバンク）
     const accF = (H.vF - vF0) / Math.max(dt, 1e-3);
-    const wantP = H.landed ? 0 : Math.max(-0.3, Math.min(0.3, H.vF * 0.0023 + accF * 0.012));
+    const wantP = H.landed ? 0 : Math.max(-0.3, Math.min(0.3, H.vF * 0.0015 + accF * 0.075));
     const wantR = H.landed ? 0 : Math.max(-0.45, Math.min(0.45, -H.yr * H.vF * 0.016 - H.vS * 0.02));
     H.pitch += (wantP - H.pitch) * Math.min(1, dt * 2.5); H.roll += (wantR - H.roll) * Math.min(1, dt * 2.5);
     H.rotor += dt * (H.landed && Math.abs(H.vY) < 0.1 && inY <= 0 ? 36 : 42);
