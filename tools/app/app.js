@@ -9707,7 +9707,7 @@ const WallDetail = (() => {
       if((kind === "shop" || kind === "office") && nF >= 3 && L >= 4 && fr(hb * 17.7) < 0.07){
         const f = 1 + Math.floor(fr(hb * 5.3) * Math.min(3, nF - 2)), yf = base + f * fh, bw2 = Math.min(L * 0.7, 3.6), sm = L * (0.3 + 0.4 * fr(hb * 3.1)), v = fr(hb * 9.7) < 0.5 ? 0 : 0.5;
         if(yf + 1.0 < top && yf > flo){ const a = pt(sm - bw2 / 2, yf + 0.12, 0.05), b = pt(sm + bw2 / 2, yf + 0.12, 0.05), e = pt(sm + bw2 / 2, yf + 0.12 + bw2 * 0.25, 0.05), g2 = pt(sm - bw2 / 2, yf + 0.12 + bw2 * 0.25, 0.05);
-          pp[3].push(...a, ...b, ...e, ...a, ...e, ...g2); pu[3].push(0, v, 1, v, 1, v + 0.5, 0, v, 1, v + 0.5, 0, v + 0.5); for(let k = 0; k < 6; k++) pc[3].push(1, 1, 1); }
+          pp[3].push(...a, ...b, ...e, ...a, ...e, ...g2); const u0 = A[0] * N[1] - A[1] * N[0] > 0 ? 0 : 1, u1 = 1 - u0; pu[3].push(u0, v, u1, v, u1, v + 0.5, u0, v, u1, v + 0.5, u0, v + 0.5);   /* v439: 外から見て左から右へ読めるように（壁の向きによって、文字が裏返しになっていた） */ for(let k = 0; k < 6; k++) pc[3].push(1, 1, 1); }
       }
       if(kind === "office" || kind === "curtain"){
         if(nF < 2 || L < 4) continue;
@@ -13027,7 +13027,7 @@ const FgStreet = (() => {
   async function placeBusStops(){
     if(!groups.shelter) return;
     const J = await fetch("data/busstopfurn.json").then(r => r.json()); let n = 0;
-    for(let [k, x, z, a, y0] of J.items){ if(!groups[k]) continue; if(k !== "shelter" && BusStops.keep(x, z, 0.6, y0)){ const k0 = Car.kindAt(x, z), q = BusStops.shift(x, z, 0.7, (u, v) => (Car.kindAt(u, v) === 2 || Car.kindAt(u, v) === k0 && k0 !== 1 && k0 !== 9) && !Car.blocked(u, v), y0); if(!q || Math.hypot(q[0] - x, q[1] - z) > 4) continue; [x, z] = q; } let y = Car.hAt(x, z, y0); if(!(Math.abs(y - y0) < 0.5)) y = y0; if(TenBC.on(x, z)) y = TenBC.y(x);   // 決めた時の地面の高さ（高架の下などで上の段を拾わない）
+    for(let [k, x, z, a, y0] of J.items){ if(!groups[k]) continue; if(k !== "shelter" && BusStops.keep(x, z, 0.6, y0)){ const k0 = Car.kindAt(x, z), q = BusStops.shift(x, z, 0.7, (u, v) => (Car.kindAt(u, v) === 2 || Car.kindAt(u, v) === k0 && k0 !== 1 && k0 !== 9) && !Car.blocked(u, v), y0); if(!q || Math.hypot(q[0] - x, q[1] - z) > 4) continue; [x, z] = q; } let y = Car.hAt(x, z, y0); if(!(Math.abs(y - y0) < 0.5)) y = y0; if(TenBC.on(x, z)) y = TenBC.y(x, z);   // 決めた時の地面の高さ（高架の下などで上の段を拾わない）
       add(k, x, y, z, a); if(k === "shelter") add("shglass", x, y, z, a); n++; }
     console.log("busstopfurn", n);
   }
@@ -16330,15 +16330,21 @@ const CEIL=[[-150,-26,-73,110,6.5]];   // 屋根の下（カメラを屋根よ�
 const TenBC = (() => {
   const X0=787.2, X1=809.9, Z0=359, Z1=455.8, R=4;
   function on(x,z){ if(x<X0||x>X1||z<Z0||z>Z1) return false; const dx=x-Math.max(X0+R,Math.min(X1-R,x)), dz=z-Math.max(Z0+R,Math.min(Z1-R,z)); return dx*dx+dz*dz<=R*R; }
-  const y=(x)=>3.89+0.12*Math.max(0,Math.min(1,(x-788)/21));       // 床の高さ: まわりの車道より 0.17m ほど上（東の車道が西より 0.12m 高い）
+  /* 床の高さ: まわりの車道より 0.17〜0.22m 上（東の車道が西より 0.12m 高い）。北と南の縁の真ん中は外の地面が低いので、縁へ向かってゆるく下げる。
+     下げないと段が 0.32m を超え、歩いて降りられない（何も無い所で止まる） */
+  const at=(T,x)=>{ let k=1; while(k<T.length-1&&x>T[k][0]) k++; const a=T[k-1], b=T[k]; return a[1]+(b[1]-a[1])*Math.max(0,Math.min(1,(x-a[0])/(b[0]-a[0]))); }, YN=[[787,3.80],[800,3.82],[804,3.91],[807,3.99],[809,4.01]], YS=[[787,3.87],[801,3.87],[804,3.92],[807,3.98],[809,4.01]];
+  const y=(x,z)=>{ const m=3.89+0.12*Math.max(0,Math.min(1,(x-788)/21)); if(z===undefined) return m; const e=z<371?[YN,(z-Z0)/12]:z>444?[YS,(Z1-z)/12]:null; if(!e) return m; const t=Math.max(0,Math.min(1,e[1])), w=t*t*(3-2*t); return at(e[0],x)*(1-w)+m*w; };
   // 島のふち（時計回りの点の列）。d = 内側へ入れる長さ
-  function outline(d=0){ const a=[], r=R-d, n=10; [[X0+R,Z0+R,Math.PI],[X0+R,Z1-R,Math.PI/2],[X1-R,Z1-R,0],[X1-R,Z0+R,-Math.PI/2]].forEach(([cx,cz,t0])=>{ for(let k=0;k<=n;k++){ const t=t0+Math.PI/2*(1-k/n); a.push([cx+r*Math.cos(t),cz+r*Math.sin(t)]); } }); return a; }
+  function outline(d=0,step=0){ const a=[], r=R-d, n=10; [[X0+R,Z0+R,Math.PI],[X0+R,Z1-R,Math.PI/2],[X1-R,Z1-R,0],[X1-R,Z0+R,-Math.PI/2]].forEach(([cx,cz,t0])=>{ for(let k=0;k<=n;k++){ const t=t0+Math.PI/2*(1-k/n); a.push([cx+r*Math.cos(t),cz+r*Math.sin(t)]); } });
+    if(!step) return a; const b=[]; a.forEach((p,i)=>{ const q=a[(i+1)%a.length], m=i%(n+1)===n?(i===n||i===3*n+2?46:12):1; for(let k=0;k<m;k++) b.push([p[0]+(q[0]-p[0])*k/m,p[1]+(q[1]-p[1])*k/m]); }); return b; }   // step: まっすぐな辺も細かく分ける（床の高さに沿わせる。d が違っても点の数は同じ）
   // 見えている 1 階の物（lmspec.js の tbus と同じ寸法）: 柱 28 本とガラスの店
+  // 高さ z での、縁から d m 内側の西と東の端
+  const inset=(z,d)=>{ const r=R-d, u=Math.max(0,Z0+R-z,z-(Z1-R)), c=Math.sqrt(Math.max(0,r*r-u*u)); return [X0+R-c,X1-R+c]; };
   const YAW=-2*Math.PI/180, W=(x,z)=>[799.1+x*Math.cos(YAW)+z*Math.sin(YAW), 408.2-x*Math.sin(YAW)+z*Math.cos(YAW)];
   const pillars=[]; for(let i=0;i<=13;i++) for(const x of [-7.4,5.8]) pillars.push(W(x+2.1*i/13,-47+93.5*i/13));
   function solids(){ WCol.clear("tenbc"); const ax=Math.cos(YAW), az=-Math.sin(YAW), y1=3.59+4.6; for(const [x,z] of pillars) WCol.add(x,z,ax,az,0.475,0.475,3,y1,"tenbc");
     const Q=[[-5.2,-44],[3.6,-44],[5.4,45],[-3.4,45]].map(p=>W(...p)); for(let i=0;i<4;i++){ const a=Q[i], b=Q[(i+1)%4]; WCol.seg(a[0],a[1],b[0],b[1],0.2,3,y1,"tenbc"); } }
-  return {on,y,outline,solids,pillars};
+  return {on,y,outline,inset,solids,pillars,Z0,Z1};
 })();
 const Bus = (() => {
   let D=null, P=null, active=false, model=null, inside=null, furn=null, ribbon=null;
@@ -16426,15 +16432,17 @@ const Bus = (() => {
       for(let z=362; z<=458; z+=12){ const lamp=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.05,0.25), new THREE.MeshBasicMaterial({color:0xfdfbf2})); lamp.position.set(xm, y0+5.09, z); g.add(lamp); }
     }
     // v439: のりばの島。縁石（幅 1.3m）でかこみ、中は床。以前は縁石が東西に 1 本ずつあるだけで、奥の角が曲がるバスの通り道にかかっていた
-    { const tri=[], add=(a,b,c)=>tri.push(...a,...b,...c), up=(q)=>[q[0],TenBC.y(q[0]),q[1]], dn=(q)=>[q[0],TenBC.y(q[0])-0.6,q[1]], A=TenBC.outline(0), B=TenBC.outline(1.3), n=A.length;
+    { const tri=[], add=(a,b,c)=>tri.push(...a,...b,...c), up=(q)=>[q[0],TenBC.y(q[0],q[1]),q[1]], dn=(q)=>[q[0],TenBC.y(q[0],q[1])-0.6,q[1]], A=TenBC.outline(0,1), B=TenBC.outline(1.3,1), n=A.length;
       for(let i=0;i<n;i++){ const j=(i+1)%n; add(up(A[i]),dn(A[i]),dn(A[j])); add(up(A[i]),dn(A[j]),up(A[j])); add(up(A[i]),up(A[j]),up(B[j])); add(up(A[i]),up(B[j]),up(B[i])); }
       const geo=(p)=>{ const q=new THREE.BufferGeometry(); q.setAttribute("position",new THREE.Float32BufferAttribute(p,3)); q.computeVertexNormals(); return q; };
       const cm=curbM.clone(); cm.side=THREE.DoubleSide; const curb=new THREE.Mesh(geo(tri),cm); curb.name="tenbc_curb"; curb.receiveShadow=true; g.add(curb);
-      const fl=THREE.ShapeUtils.triangulateShape(B.map(q=>new THREE.Vector2(q[0],q[1])),[]), ft=[]; for(const [a,b,c] of fl){ const u=B[a],v=B[b],w=B[c], up1=(v[0]-u[0])*(w[1]-u[1])-(v[1]-u[1])*(w[0]-u[0])<0; for(const q of up1?[u,v,w]:[u,w,v]) ft.push(q[0],TenBC.y(q[0])-0.012,q[1]); }
+      // 床: 縁石の内側を、南北 1m・東西 1/12 ずつの升で（縁へ向かって下がる高さに沿わせる）
+      const ft=[], zz=[]; { const a=TenBC.Z0+1.3, b=TenBC.Z1-1.3; for(let z=a;z<a+3;z+=0.25) zz.push(z); for(let z=a+3;z<b-3;z+=1) zz.push(z); for(let z=b-3;z<b;z+=0.25) zz.push(z); zz.push(b); }
+      const row=z=>{ const w=TenBC.inset(z,1.3), o=[]; for(let k=0;k<=12;k++){ const x=w[0]+(w[1]-w[0])*k/12; o.push([x,TenBC.y(x,z)-0.012,z]); } return o; }; for(let i=0;i+1<zz.length;i++){ const p=row(zz[i]), q=row(zz[i+1]); for(let k=0;k<12;k++) ft.push(...p[k],...q[k],...q[k+1],...p[k],...q[k+1],...p[k+1]); }
       const fg=geo(ft), m=ft.length/3, uv=new Float32Array(m*2), col=new Float32Array(m*3).fill(0.92); for(let i=0;i<m;i++){ uv[i*2]=ft[i*3]/TEX_SCALE.paving; uv[i*2+1]=ft[i*3+2]/TEX_SCALE.paving; } fg.setAttribute("uv",new THREE.BufferAttribute(uv,2)); fg.setAttribute("color",new THREE.BufferAttribute(col,3));
       const floor=new THREE.Mesh(fg,mat({layer:"road",mat:"paving"})); floor.name="tenbc_floor"; floor.receiveShadow=true; g.add(floor);
       // 島のまわりの車道の舗装: のりばの前（縁石まで）と、奥の通路いっぱい（縁石から南の建物の壁まで）。以前は通路の真ん中の 4m だけがアスファルトで、北は歩道のタイルのままだった
-      const at=[], cell=(x0,z0,x1,z1)=>{ const h=(x,z)=>Car.hAt(x,z,3.8)+(x<785.01||x>812.99||z<352.21?-0.03:0.032), a=[x0,h(x0,z0),z0], b=[x1,h(x1,z0),z0], c=[x1,h(x1,z1),z1], d=[x0,h(x0,z1),z1]; at.push(...a,...c,...b,...a,...d,...c); };
+      const at=[], cell=(x0,z0,x1,z1)=>{ const g0=(x,z)=>Car.hAt(x,z,3.8), h=(x,z)=>x<785.01||x>812.99||z<352.21?g0(x,z)-0.03:Math.max(g0(x,z),g0(x-1.5,z),g0(x+1.5,z),g0(x,z-1.5),g0(x,z+1.5))+0.034, a=[x0,h(x0,z0),z0], b=[x1,h(x1,z0),z0], c=[x1,h(x1,z1),z1], d=[x0,h(x0,z1),z1]; at.push(...a,...c,...b,...a,...d,...c); };
       const fill=(x0,z0,x1,z1)=>{ for(let x=x0;x<x1-1e-6;x+=1) for(let z=z0;z<z1-1e-6;z+=1) cell(x,z,Math.min(x1,x+1),Math.min(z1,z+1)); };
       fill(785,352.2,813,363); fill(785,363,788,452); fill(809,363,813,452); fill(785,452,813,464.2); fill(785,464.2,792.8,465.8); fill(807,464.2,813,465.8);   // 元の車道に重なる端（東西と北）は、下へもぐらせて継ぎ目を見せない
       const ag=geo(at), k=at.length/3, au=new Float32Array(k*2), ac=new Float32Array(k*3).fill(0.97); for(let i=0;i<k;i++){ au[i*2]=at[i*3]/TEX_SCALE.asphalt; au[i*2+1]=at[i*3+2]/TEX_SCALE.asphalt; } ag.setAttribute("uv",new THREE.BufferAttribute(au,2)); ag.setAttribute("color",new THREE.BufferAttribute(ac,3));
@@ -16443,9 +16451,9 @@ const Bus = (() => {
     // のりば番号（OSM の標柱位置。東 1〜8、西 9〜17）。v439: 板は縁石の上（以前は車道の上にあり、停まったバスの屋根にめり込み、8・9 番は奥の通路の真ん中に下がっていた）
     const tenBays = (D.bays && D.bays.tenmaya) || [];
     for(const b of tenBays){
-      const east = b.x > 798, xs = east ? 809.2 : 787.9, bz = Math.min(b.z, 451.6);
+      const east = b.x > 798, north = b.z < 359, xs = north ? b.x : east ? 809.2 : 787.9, bz = north ? 359.7 : Math.min(b.z, 451.6);   // 北の 18 番は、北の縁石の上に北向き
       const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.9,0.6), backFlip(new THREE.MeshLambertMaterial({map:bayTex(b.ref, b.ref==="4"?["西大寺BC行","天満屋・県庁・東山経由","両備バス"]:["のりば "+b.ref]), side:THREE.DoubleSide})));
-      sign.position.set(xs, y0+3.3, bz); sign.rotation.y = east ? Math.PI/2 : -Math.PI/2; g.add(sign);
+      sign.position.set(xs, y0+3.3, bz); sign.rotation.y = north ? Math.PI : east ? Math.PI/2 : -Math.PI/2; g.add(sign);
       const rod=new THREE.Mesh(new THREE.BoxGeometry(0.04,1.7,0.04), new THREE.MeshLambertMaterial({color:0x444})); rod.position.set(xs, y0+4.4, bz); g.add(rod);
     }
     const nm=new THREE.Mesh(new THREE.PlaneGeometry(14,1.75), new THREE.MeshLambertMaterial({map:signBoardTex("天満屋バスステーション","TENMAYA BUS STATION")}));
@@ -29687,7 +29695,7 @@ const Walk=(()=>{
   // buildTenmaya ののりばの島（TenBC）の床。縁石の上も、柱の間も、歩ける（当たるのは WCol に入れた柱とガラスの店だけ）。
   function busCurbAt(x,z,y){
     if(z<359||z>456||x<787||x>810||!Bus.data||!TenBC.on(x,z))return null;
-    const h=TenBC.y(x);
+    const h=TenBC.y(x,z);
     return Number.isFinite(h)&&(y===undefined||Math.abs(y-h)<0.65)?h:null;
   }
   function deck(x,z,y){
