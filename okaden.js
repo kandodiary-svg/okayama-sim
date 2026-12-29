@@ -33929,9 +33929,9 @@ const Bus = (() => {
       const fg=geo(ft), m=ft.length/3, uv=new Float32Array(m*2), col=new Float32Array(m*3).fill(0.92); for(let i=0;i<m;i++){ uv[i*2]=ft[i*3]/TEX_SCALE.paving; uv[i*2+1]=ft[i*3+2]/TEX_SCALE.paving; } fg.setAttribute("uv",new THREE.BufferAttribute(uv,2)); fg.setAttribute("color",new THREE.BufferAttribute(col,3));
       const floor=new THREE.Mesh(fg,mat({layer:"road",mat:"paving"})); floor.name="tenbc_floor"; floor.receiveShadow=true; g.add(floor);
       // 島のまわりの車道の舗装: のりばの前（縁石まで）と、奥の通路いっぱい（縁石から南の建物の壁まで）。以前は通路の真ん中の 4m だけがアスファルトで、北は歩道のタイルのままだった
-      const at=[], cell=(x0,z0,x1,z1)=>{ const h=(x,z)=>Car.hAt(x,z,3.8)+0.032, a=[x0,h(x0,z0),z0], b=[x1,h(x1,z0),z0], c=[x1,h(x1,z1),z1], d=[x0,h(x0,z1),z1]; at.push(...a,...c,...b,...a,...d,...c); };
+      const at=[], cell=(x0,z0,x1,z1)=>{ const h=(x,z)=>Car.hAt(x,z,3.8)+(x<785.01||x>812.99||z<352.21?-0.03:0.032), a=[x0,h(x0,z0),z0], b=[x1,h(x1,z0),z0], c=[x1,h(x1,z1),z1], d=[x0,h(x0,z1),z1]; at.push(...a,...c,...b,...a,...d,...c); };
       const fill=(x0,z0,x1,z1)=>{ for(let x=x0;x<x1-1e-6;x+=1) for(let z=z0;z<z1-1e-6;z+=1) cell(x,z,Math.min(x1,x+1),Math.min(z1,z+1)); };
-      fill(785,352.2,812.5,363); fill(785,363,788,452); fill(809,363,813,452); fill(785,452,812.5,464.2); fill(785,464.2,792.8,465.8); fill(807,464.2,812.5,465.8);
+      fill(785,352.2,813,363); fill(785,363,788,452); fill(809,363,813,452); fill(785,452,813,464.2); fill(785,464.2,792.8,465.8); fill(807,464.2,813,465.8);   // 元の車道に重なる端（東西と北）は、下へもぐらせて継ぎ目を見せない
       const ag=geo(at), k=at.length/3, au=new Float32Array(k*2), ac=new Float32Array(k*3).fill(0.97); for(let i=0;i<k;i++){ au[i*2]=at[i*3]/TEX_SCALE.asphalt; au[i*2+1]=at[i*3+2]/TEX_SCALE.asphalt; } ag.setAttribute("uv",new THREE.BufferAttribute(au,2)); ag.setAttribute("color",new THREE.BufferAttribute(ac,3));
       const road=new THREE.Mesh(ag,mat({layer:"road",mat:"asphalt"})); road.name="tenbc_road"; road.receiveShadow=true; g.add(road);
       TenBC.solids(); }
