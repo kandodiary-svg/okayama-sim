@@ -128,7 +128,7 @@ const Guide = (() => {
     const ds = s.arc - (st.s + 4.6), need = st.req || (st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || i === end, z = Bus.zone();
     const lamp = $("bus-siglamp").classList, sd = parseFloat($("bus-sigd").textContent), isRed = lamp.contains("red") && !(need && ds > -1 && ds + 3 < sd);
     const isY = lamp.contains("yellow") && !(need && ds > -1 && ds + 3 < sd);   // 黄信号は、ふつうのブレーキで止まれる時だけ止まる
-    hold.red = (isRed && (hold.red ? sd < 60 : sd < 12 + v * v / 5)) || (isY && sd < 60 && (hold.red || sd > 2 + v * 0.8 + v * v / 6));
+    hold.red = (isRed && (hold.red ? sd < 60 : sd < 15 + v * 0.5 + v * v / 5)) || (isY && sd < 60 && (hold.red || sd > 2 + v * 0.8 + v * v / 6));
     const over = need && (z ? z.past > 0 : ds < 0 && ds > -40);
     if(C.gear === "R"){ const tu = touch();   // 後ろへ下がっている時: キーは ↓ が後退・↑ が止まる（画面のペダルは前進の時と同じ）
       if(z && z.ok && need && v > 0.05) return { t: "緑に入りました。ここで止まる", k: [[tu ? "↓" : "↑", "押す"]] };

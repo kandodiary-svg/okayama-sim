@@ -196,7 +196,12 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 }
 @media (max-width:639px) and (min-height:521px) and (max-height:700px){ body.bx-on.touchui:has(#bx-pad[open]) #car-wheel{ width:92px; height:92px; } }
 @media (min-width:960px) and (min-height:521px){ body.bx-on.touchui #car-wheel{ left:588px; } body.bx-on.touchui #car-wheel, body.bx-on.touchui .pedals{ bottom:calc(18px + env(safe-area-inset-bottom,0px)); } }   /* 横長のタブレット: ハンドルは板の右、ペダルは右下（板の上へ持ち上げると左上の案内に重なる） */
-@media (min-width:640px) and (min-height:521px){ body.bx-on.touchui .bx:has(#bx-pad[open]) :is(#bx-cv, .bx-lamps, .bg-d, .bg-l){ display:none; } body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-gear{ display:flex; align-items:baseline; gap:8px; } body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-gear b{ font-size:22px; line-height:1.2; } }
+@media (min-width:640px) and (min-height:521px){ body.bx-on.touchui .bx:has(#bx-pad[open]) :is(#bx-cv, .bx-lamps, .bg-d, .bg-l){ display:none; } body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-gear{ display:flex; flex-direction:row; align-items:baseline; gap:8px; flex:none; width:auto; padding:1px 8px; } body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-gear b{ font-size:22px; line-height:1.2; } }
+/* パソコンの低い窓（1366×768 の画面でブラウザを開いた時など）でも、開いた板が上の停車位置のバーまで届かないようにする。字幕は板の上ではなく右へ */
+@media (min-width:640px) and (min-height:521px) and (max-height:760px){ body.bx-on .bx:has(#bx-pad[open]) :is(#bx-cv, .bx-lamps, .bg-d, .bg-l){ display:none; } body.bx-on .bx:has(#bx-pad[open]) .bx-gear{ display:flex; flex-direction:row; align-items:baseline; gap:8px; flex:none; width:auto; padding:1px 8px; } body.bx-on .bx:has(#bx-pad[open]) .bx-gear b{ font-size:22px; line-height:1.2; } }
+@media (min-width:900px) and (min-height:521px){ body.bx-on:not(.touchui) .busui .bmsg{ left:588px; right:12px; transform:none; width:auto; bottom:calc(18px + env(safe-area-inset-bottom,0px)); } body.bx-on:not(.touchui) .car-msg, body.bx-on:not(.touchui) .carui.bus-driver .car-msg{ left:588px; right:12px; transform:none; max-width:none; bottom:calc(64px + env(safe-area-inset-bottom,0px)); } }
+/* スマホ横: 開いた時は、クラッチとギアまで全部のボタンが一度に見えるようにする */
+@media (min-width:640px) and (max-height:520px){ body.bx-on.touchui .bx:has(#bx-pad[open]) :is(#bx-cv, .bx-lamps, .bx-hrow, .bg-d, .bg-l, .bg-s, .bx-btns small){ display:none; } body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-gear{ display:flex; flex-direction:row; align-items:baseline; gap:8px; flex:none; width:auto; padding:1px 8px; } body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-gear b{ font-size:16px; line-height:1.2; } body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-btns{ max-height:none; overflow:visible; } body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-btns button{ min-height:26px; padding:2px; } body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-btns > button:not(.cl){ flex:1 1 15%; min-width:46px; font-size:11px; } }
 @media (min-width:640px) and (max-width:760px) and (max-height:520px){ body.bx-on.touchui .bx-top{ flex-wrap:wrap; } body.bx-on.touchui .bx-lamps{ display:none; } }
 @media (max-height:520px){ .bx-top canvas{ width:150px; height:69px; } .bx-gear{ flex-basis:50px; } .bx-gear b{ font-size:26px; } .bx-lamps{ grid-template-columns:repeat(3,1fr); gap:2px; } .bx-lamps i{ font-size:9px; padding:2px 1px; } .bx-hint{ font-size:11.5px; margin-top:3px; } }
 .drive-focus body.bx-on .bx, body.bx-on.drive-focus .bx{ opacity:.92; }
@@ -2009,5 +2014,5 @@ html body #life-shop.oka-phone .lp-st time{ font-weight:800; } html body #life-s
 #life-d1 .d1-n{ margin:6px 0 2px; padding:6px 11px; border-radius:9px; border:1px solid #19c3b8; background:#0b7f78; color:#fff; font:700 12.5px var(--oka-sans,inherit); cursor:pointer; }
 </style>
 <script>window.OKA_PAGE="menu";</script>
-<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=946775c6f0"><\/script>')</script>
-<script src="okaden.js?v=5727536cdb"></script>
+<script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=98a3cf7ad5"><\/script>')</script>
+<script src="okaden.js?v=ccbf156fea"></script>

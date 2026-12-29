@@ -17415,7 +17415,7 @@ const Guide = (() => {
     const ds = s.arc - (st.s + 4.6), need = st.req || (st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || i === end, z = Bus.zone();
     const lamp = $("bus-siglamp").classList, sd = parseFloat($("bus-sigd").textContent), isRed = lamp.contains("red") && !(need && ds > -1 && ds + 3 < sd);
     const isY = lamp.contains("yellow") && !(need && ds > -1 && ds + 3 < sd);   // 黄信号は、ふつうのブレーキで止まれる時だけ止まる
-    hold.red = (isRed && (hold.red ? sd < 60 : sd < 12 + v * v / 5)) || (isY && sd < 60 && (hold.red || sd > 2 + v * 0.8 + v * v / 6));
+    hold.red = (isRed && (hold.red ? sd < 60 : sd < 15 + v * 0.5 + v * v / 5)) || (isY && sd < 60 && (hold.red || sd > 2 + v * 0.8 + v * v / 6));
     const over = need && (z ? z.past > 0 : ds < 0 && ds > -40);
     if(C.gear === "R"){ const tu = touch();   // 後ろへ下がっている時: キーは ↓ が後退・↑ が止まる（画面のペダルは前進の時と同じ）
       if(z && z.ok && need && v > 0.05) return { t: "緑に入りました。ここで止まる", k: [[tu ? "↓" : "↑", "押す"]] };
@@ -34528,7 +34528,8 @@ const Bus = (() => {
     bd.clk += dt; if(Math.abs(v) < 0.3){ if(bd.moving){ bd.moving = false; bd.stopClk = bd.clk; } } else bd.moving = true;
     if(!bdOn()) { bdHud(); return; }
     if(bd.hold != null){ const sc = bd.sc[bd.hold];
-      if(!sc || bd.clk >= sc.dep - BDC.EARLY) bd.hold = null;
+      if(!sc || (bd.clk >= sc.dep - BDC.EARLY && Math.abs(v) * 3.6 > 3)) bd.hold = null;   // 発車できる時刻になっても、動き出すまでは「発車OK」を出しておく
+      else if(bd.clk >= sc.dep - BDC.EARLY) ;
       else if(!st.doors && Math.abs(v) * 3.6 > 3){ const early = sc.dep - bd.clk, pen = Math.min(60, (early - BDC.EARLY) * Dia.cfg.EARLY_K); bd.pen += pen; bd.early.push({ i: bd.hold, sec: Math.round(early) }); busSay("発車が早すぎます（定刻の " + Math.round(early) + " 秒前。30 秒前までは減点なし・ダイヤ -" + Math.max(1, Math.round(pen)) + "点）。"); bd.hold = null; } }
     bdHud();
   }
@@ -34705,7 +34706,7 @@ const Bus = (() => {
       if(!st.doors && ds<120 && ds>15 && st._apprFor!==i){ st._apprFor=i; busSay("まもなく "+s.name+"。"+(need?"停車します。":"乗り降りが無ければ通過できます。")+(DriveView.focused?"":"道路の黄色い「バス」の枠に入り、枠の先の白線（＝前扉が標柱の横）で止まって "+(TU()?"":"F で ")+"扉を開けてください。")); }
       const z=zoneInfo();
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
-        z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : TU() ? "停車位置OK — 「扉を開ける」を押す" : "停車位置OK — F で扉を開ける") : TU() && !BusX.on ? "停車位置の範囲内 — 止まって扉を開ける" : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
+        z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : TU() ? "停車位置OK — 「扉を開ける」を押す" : "停車位置OK — F で扉を開ける") : TU() && !BusX.on ? "停車位置の範囲内 — 止まって扉を開ける" : TU() ? "停車位置の範囲内 — 止まって前扉・中扉" : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
         (z.side>0 ? "枠の中へ（"+z.sideDir+"）寄せる: "+Math.max(0.1,z.side).toFixed(1)+" m" : z.more>0 && z.gap>-0.4 ? "扉を開けられる所まで あと "+Math.max(0.1,z.more).toFixed(1)+" m" : z.past>0 && z.gap>-0.4 ? "行き過ぎ "+Math.max(0.1,z.past).toFixed(1)+" m" : !z.gapOk && z.gap<0 ? "歩道に寄りすぎ（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 && !(z.side>0) ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
       $("bus-guide").classList.toggle("ok", !!(z && z.ok)); { const nr = !st.doors && need && (!!z || (ds<60 && ds>-12)); $("bus-guide").classList.toggle("near", nr); $("busui").classList.toggle("stopping", nr); }   // v437: 停留所の手前では、バーを大きく目立たせる
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";

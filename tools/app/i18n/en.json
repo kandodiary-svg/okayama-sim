@@ -4117,7 +4117,8 @@
 "「⋯」→「道路に戻る」": "\"⋯\" → \"Back to road\"",
 "次に押すボタンは、画面の下の案内が 1 つずつ出します。むずかしい時は、左上の「標準モードにする」で自動変速に替えられます。": "The guide at the bottom shows the next button to press, one at a time. If it is too hard, switch to automatic with \"Standard mode\" at the top left.",
 "左上の「停止位置」のバーで、印が緑に入ったら止まります。": "Stop when the marker is in the green zone of the stop-position bar at the top left.",
-"高速からは長い距離が要ります（新幹線の 300km/h からは約 4.5km）。「ブレーキ目安」より速い時は早めに。左上の「停止位置」のバーで、印が緑に入ったら止まります。": "Stopping from high speed takes a long way (about 4.5 km from 300 km/h). Brake early if you are above the braking guide speed. Stop when the marker is in the green zone of the stop-position bar at the top left."
+"高速からは長い距離が要ります（新幹線の 300km/h からは約 4.5km）。「ブレーキ目安」より速い時は早めに。左上の「停止位置」のバーで、印が緑に入ったら止まります。": "Stopping from high speed takes a long way (about 4.5 km from 300 km/h). Brake early if you are above the braking guide speed. Stop when the marker is in the green zone of the stop-position bar at the top left.",
+"停車位置の範囲内 — 止まって前扉・中扉": "Within the stop zone — stop, then front / middle door"
 },
 "patterns": [
 [
