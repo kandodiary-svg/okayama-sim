@@ -5,7 +5,8 @@ D,F=sys.argv[1:3]; D=D if D[0]=="/" else "/home/claude/tl/"+D; s=Sc(F); M=np.whe
 P=np.einsum("ij,njk->nik",W,V).reshape(-1,3); top=np.full(len(P),-9.)
 for a in range(0,len(P),1000000):
     q=P[a:a+1000000]; qi,ti,y=s.q(q[:,[0,2]]); dy=y-q[qi,1]; g=(s.m[ti]!=4)&(s.up[ti]>.3)&(dy<.25)&(dy>-.3); np.maximum.at(top,qi[g]+a,dy[g])
-dp=top.reshape(-1,len(W)).max(1); hid=(dp>.002)&(dp<.13); up=np.where(hid,np.minimum(dp+.012,.12),0.); print("白線",len(M),"浅く隠れた三角形",int(hid.sum()))
+LIM=float(os.environ.get("LIM",".13")); RG=os.environ.get("RG"); c_=V.mean(1); reg=np.ones(len(M),bool) if not RG else (lambda r:(c_[:,0]>r[0])&(c_[:,2]>r[1])&(c_[:,0]<r[2])&(c_[:,2]<r[3]))(list(map(float,RG.split(","))))   # RG=x0,z0,x1,z1 LIM=0.3: 決めた四角の中だけ、深い所まで
+dp=top.reshape(-1,len(W)).max(1); hid=reg&(dp>.002)&(dp<LIM); up=np.where(hid,np.minimum(dp+.012,LIM-.01 if LIM<.14 else LIM),0.); print("白線",len(M),"浅く隠れた三角形",int(hid.sum()))
 B=marksio.load(D).astype(np.float64); kk=lambda c:np.round(c[:,0]*20).astype(np.int64)*4000003+np.round(c[:,2]*20).astype(np.int64); c=V.mean(1); cb=B.mean(1); ks=kk(c); o=np.argsort(ks); ks=ks[o]; bi=np.full(len(B),-1); bs=np.full(len(B),9.)
 for a in(-.05,0,.05):
     for f in(-.05,0,.05):

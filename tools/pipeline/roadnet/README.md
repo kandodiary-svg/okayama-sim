@@ -150,7 +150,7 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - **rexp.py が車線（曲がる線でない方）を含む組を足した時は、入れずに、線の方を `rn/areaback.py 前のND ND x,z 半径 fix` で前の形へ戻す**。(125074, 17752) を足しただけで、500m 離れた交差点まで列がのび、10 回に 2 回動けなくなった。`bs`（大型が曲がれない印）は、形の変わっていない線では前の版の値を残す
    - `wz/wzput.py` は、v424 から今ある `wz` に足す（最初の 1 回の前に `wz` を空にする）
    - `rn/busdetour.py`: バスの道が車線から離れて戻る所を数える。車線の上へ載せ直す表も作れるが、部品のつなぎ目がずれる所が出たので、v424 では使っていない
-14. 大通りの段と急な坂、小さな穴（この版。SHOWN.npz を使う。順番どおりに）
+14. 大通りの段と急な坂、小さな穴（v433。SHOWN.npz を使う。順番どおりに）
    - `rn/steps.py ND SHOWN.npz OUT.json`: 大通りの車線に沿って、見える路面の段を数える。`rn/laneface.py ND SHOWN.npz OUT.npz`: 車線と路面の高さの差・上にかぶる面。`rn/newover.py`: 前の版に無かった板が車線の上に出た所。`rn/railover.py`: 線路の上に出た面
    - `rn/ease2.py ND OUT.npz .09 .18 "" area.json`: 勾配の上限の中で、車線の高さを動かす量が小さくなるように解く。悪い所の無い大通りはほとんど動かさず、上下の道のすき間をせまくしない。area.json は、並んだ車線をまとめて同じ坂にする所（首部大橋）
    - `rn/heave.py ND EASE SHOWN 元のdata` → `rn/areadeck.py` → `rn/splitheave.py` + `rn/splitroad.py`（7 回）: 同じ動きを、路面（conform.bin）、なめらかな面（road_dem.bin）、走行格子（lanecut.json の dh・uh）、橋、床版、埋め物、護岸へ入れ、動く所の大きな三角形を割る
@@ -164,3 +164,15 @@ bus/busall.sh 新しいデータ リポジトリ — バス運転の線（busfit
    - `rn/confedge.py ND BASE=割る前のdata fix`: 割ってできた頂点だけに段を足す（もとの頂点へ足すと大きな三角形が折れて消える）
    - 数え方: `rn/openedge.py NEW OLD`（穴・裂け・段の縁の長さを前の版とくらべる。これが悪くなったら公開しない）、`rn/tearsee.py`（見える裂け）
    - 切れ端: `rn/unstand.py`（前の版に無く、車線の上や横に立つ舗装・歩道を消す）→ `rn/unstandback.py`（消し過ぎを戻す。この後に unstand を通さない）→ `rn/laneface.py` → `rn/lanepatch.py`。荒れた短い区間は `rn/lanelay.py`、寄せの表のくぼみは `rn/confflat.py`
+15. 白線の細る所・二重の線、きつい曲がり、大通りの穴（v436）
+   - `rn/markwidth.py ND`: 幅 15cm の線が細くとがる所、横に切れ端が付く所を、4m の升ごとに数える。`rn/markdir.py ND`: 線の向きと車線の向きのずれ、車線の真ん中に乗った線（上から見た形だけなので、上下に道が重なる所は、高さを見て除く）
+   - `rn/ribbon.py ND fix`（NS=60 と 160。3 回）: 乱れた線を、1 本の帯として引き直す。矢印・もとから二重の線・20cm の線は変えない。1 か所ごとに、前より良くなった時だけ入れる → `rn/ribback.py 前のND ND fix`（引き直しで消えた線を戻す）→ 最後に `rn/ribback3.py 前のND ND fix KEEP=x0,z0,x1,z1`（高さも見て戻す。道が上下に重なる所で正しい線が消えるので、必ず通す。KEEP は描き直した範囲）→ `rn/relines3.py`（側道の線を車線の間へ描き直す。場所は決め打ち）
+   - その後に必ず `LH=1.2 rn/ribback3.py 前のND ND fix` → `rn/linegap.py 前のND ND fix`（前の線に沿って 40cm おきに、高さも見て、とぎれを戻す）。KEEP の範囲は、描き直した所。v436 の 1 回目の確認で、道が上下に重なる所の実線が破線のようになっていたのを、これで直した
+   - 書き出した後に `rn/markkeep.py 前のND ND 前のSHOWN SHOWN fix 見込み.npz KEEP=…`: 前の版で見えていた線が、画面で見えない（消えた・路面の下）、または浮く所を、前の線に戻す。見込み.npz を SHOWN にして、減らなくなるまでくり返す。引き直した線は、寄せの表に頂点が無いと高さがずれるので、必ず通す。最後に `rn/marklevel.py ND SHOWN 前のSHOWN fix`（同じ三角形なのに、画面に出る高さだけが変わった線を合わせる）
+   - `rn/strip.py ND 車線a 車線b xa,za xb,zb fix`: 高さの違うとなりの車線の間を、坂の板でつなぐ（となりの車線に広い板をかぶせない）。本線にかぶった板は `rn/boardclip.py` で外す。白線は書き直すたびに数 mm ずつ下がるので、最後の marklevel.py を忘れない
+   - `LIM=0.26 RG=x0,z0,x1,z1 rn/markup.py ND SHOWN fix`（板の下に沈んだ線を持ち上げる）、`rn/newchip.py ND SHOWN 前のSHOWN x0,z0,x1,z1 fix`（前の版に無い高さに浮く切れ端を消す）、`rn/midline.py ND 車線a 車線b x0 x1`（向かい合う車線の真ん中の破線を、車線の高さで引き直す）
+   - `rn/turnoff.py ND fix`: 小さい車でも曲がれない急な曲がりを、ほかの行き方がある時だけ、街の車が使わない線（`na`）にする。着ける車線の数が変わらない事を確かめる
+   - `rn/resplit.py`: 青の長さの配分を、流れの量から出し直して比べる（v436 では、良くなる所が無かったので使っていない）
+   - `rn/easeman.py`: 上下の車線がつながる交差点の高さを、手で決めた高さへそろえる（rn/heave.py へ渡す EASE を作る）。heave.py は、前に動かした走行格子の分（lanecut.json の dh・uh）に足す。**data/ は、必ず main のままの物を渡す**
+   - `rn/roadhole.py ND SHOWN OUT.json 3 cells`（大通りの幅の中の穴）→ `rn/holefill.py ND OUT.json fix`（下に車線がある所には置かない）→ `rn/airchip.py ND SHOWN x,z,r fix`（決めた円の中で、車線の上に浮く切れ端を消す）。書き出して `rn/openedge.py` で前の版と比べ、道の縁が増えた升の板は `rn/holeback.py 埋める前のND ND OUT.json fix` で外す。荒れた交差点の本線には `rn/lanelay.py`
+   - `rn/deckon.py ND NPZ`: 大通りの車線の上で、いちばん上の面が舗装でない所を数える。橋の床は上がアスファルトなので、先に `rn/tagm.py` で材質を分けた NPZ を使う
