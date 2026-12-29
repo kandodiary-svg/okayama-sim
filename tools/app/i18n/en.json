@@ -3940,8 +3940,6 @@
 "電停に止める": "Stop at the tram stop",
 "ブレーキ 1 段ずつ": "brake, one notch at a time",
 "「制動」を 1 段ずつ": "\"Brake\", one notch at a time",
-"高速からは長い距離が要ります（新幹線の 300km/h からは約 4.5km）。「ブレーキ目安」より速い時は早めに。停止位置のバーで、印が緑に入ったら止まります。": "Stopping from high speed takes a long way (about 4.5 km from 300 km/h). Brake early if you are above the braking guide speed. Stop when the marker is in the green zone of the stop bar.",
-"停止位置のバーで、印が緑に入ったら止まります。": "Stop when the marker is in the green zone of the stop bar.",
 "非常ブレーキ": "Emergency brake",
 "視点を変える（運転台・外から）": "Change view (cab / outside)",
 "左・右・後ろを見る（運転台）": "Look left / right / back (cab view)",
@@ -4045,7 +4043,6 @@
 "ゆっくり止まる": "stop gently",
 "発車する": "Pull away",
 "青い帯の上を走る": "Follow the blue band",
-"ゲームパッドを認識しました。Start で一時停止。操作方法は右上の「?」で見られます": "Gamepad detected. Press Start to pause. See the controls with \"?\" at the top right",
 "停車位置の目安": "Stop position guide",
 "停車位置": "Stop here",
 "手前": "Short",
@@ -4071,7 +4068,6 @@
 "空気圧（扉やブレーキを動かす力）が上がるまで待ちます。": "Wait for the air pressure (it works the doors and brakes) to build up.",
 "右の合図（ピリオド）": "right signal (period key)",
 "駐車ブレーキ（P）を解除": "release the parking brake (P)",
-"左の合図（コンマ）": "left signal (comma key)",
 "ギアを N（切る）": "gear to N (neutral)",
 "◀ 左・ブレーキ・クラッチ・N": "◀ left, Brake, Clutch, N",
 "左上の「停車位置」のバーで、印が緑に入ったら止まります。止まったら 2 に戻ります。": "Stop when the marker is in the green zone of the stop-position bar at the top left. Then go back to step 2.",
@@ -4108,9 +4104,38 @@
 "X: タクシーを呼ぶ": "X: call a taxi",
 "B: 降車ボタン": "B: stop button",
 "ゲームパッド": "Gamepad",
-"あとから見る時は、上の「?」": "To see this again: \"?\" at the top"
+"あとから見る時は、上の「?」": "To see this again: \"?\" at the top",
+"ゲームパッドを認識しました。操作方法は「?」で見られます": "Gamepad detected. See the controls with \"?\"",
+"黄信号。次の赤に備えて止まる": "Yellow light. Stop, red is next",
+"動けない時は、近くの道路へ戻れます": "Stuck? You can return to a nearby road",
+"停車位置OK — 「扉を開ける」を押す": "Stop position OK — press \"Open door\"",
+"停車位置の範囲内 — 止まって扉を開ける": "Within the stop zone — stop, then open the doors",
+"「操作ボタン」の中のベルト・キー（長押しで始動）": "Belt and Key (hold to start) in \"Buttons\"",
+"着陸する": "Land",
+"左の合図（カンマ）": "left signal (comma key)",
+"「道路に戻る」": "\"Back to road\"",
+"「⋯」→「道路に戻る」": "\"⋯\" → \"Back to road\"",
+"次に押すボタンは、画面の下の案内が 1 つずつ出します。むずかしい時は、左上の「標準モードにする」で自動変速に替えられます。": "The guide at the bottom shows the next button to press, one at a time. If it is too hard, switch to automatic with \"Standard mode\" at the top left.",
+"左上の「停止位置」のバーで、印が緑に入ったら止まります。": "Stop when the marker is in the green zone of the stop-position bar at the top left.",
+"高速からは長い距離が要ります（新幹線の 300km/h からは約 4.5km）。「ブレーキ目安」より速い時は早めに。左上の「停止位置」のバーで、印が緑に入ったら止まります。": "Stopping from high speed takes a long way (about 4.5 km from 300 km/h). Brake early if you are above the braking guide speed. Stop when the marker is in the green zone of the stop-position bar at the top left."
 },
 "patterns": [
+[
+"^まもなく (.+?)。停車します。道路の黄色い「バス」の枠に入り、枠の先の白線（＝前扉が標柱の横）で止まって 扉を開けてください。$",
+"Approaching $1. Stopping here. Pull into the yellow “BUS” box on the road, stop at the white line beyond it (front door beside the pole) and open the doors."
+],
+[
+"^まもなく (.+?)。乗り降りが無ければ通過できます。道路の黄色い「バス」の枠に入り、枠の先の白線（＝前扉が標柱の横）で止まって 扉を開けてください。$",
+"Approaching $1. You may pass if no one is getting on or off. Pull into the yellow “BUS” box on the road, stop at the white line beyond it (front door beside the pole) and open the doors."
+],
+[
+"^あと (\\d+) 秒$",
+"$1 s left"
+],
+[
+"^(\\d+) 秒$",
+"$1 s"
+],
 [
 "^定刻 (\\d+:\\d\\d:\\d\\d)$",
 "Scheduled $1"

@@ -26,12 +26,12 @@ const Guide = (() => {
     coach: true });
   const busX = () => ({ kind: "busx", ti: "路線バスの運転（上級者モード）", go: "運転を始める",
     st: [
-      { t: "ベルト、キー、エンジン", k: [["U", "ベルト"], ["O", "キー ON"], ["O", "長押しで始動"]], b: "「操作ボタン」の中のベルト・キー", d: "空気圧（扉やブレーキを動かす力）が上がるまで待ちます。" },
+      { t: "ベルト、キー、エンジン", k: [["U", "ベルト"], ["O", "キー ON"], ["O", "長押しで始動"]], b: "「操作ボタン」の中のベルト・キー（長押しで始動）", d: "空気圧（扉やブレーキを動かす力）が上がるまで待ちます。" },
       { t: "扉を開けて乗せ、閉める", k: [["G", "中扉（乗る人）"], ["F", "前扉（降りる人）"]], b: "中扉・前扉", d: "乗り降りが終わったら閉めます。" },
       { t: "ギアを入れて発車する", k: [["Shift", "クラッチ 押したまま"], ["2", "2 速"], ["．", "右の合図（ピリオド）"], ["B", "駐車ブレーキ（P）を解除"]], b: "クラッチ・2・右 ▶・P ブレーキ", d: "↑ を少し踏みながら Shift を離すと、つながって動き出します。", td: "「アクセル」を少し踏みながらクラッチを離すと、つながって動き出します。" },
       { t: "変速しながら走る", k: [["Shift", "押したまま"], ["1〜6", "ギア"]], b: "クラッチとギアの数字", d: "1,800 回転くらいで上のギアへ。止まる前に Shift を踏みます。", td: "1,800 回転くらいで上のギアへ。止まる前にクラッチを踏みます。" },
-      { t: "停留所に止める", k: [["，", "左の合図（コンマ）"], ["↓", "ブレーキ"], ["Shift + 0", "ギアを N（切る）"]], b: "◀ 左・ブレーキ・クラッチ・N", d: "左上の「停車位置」のバーで、印が緑に入ったら止まります。止まったら 2 に戻ります。" } ],
-    note: "次に押すキーは、画面の下の案内が 1 つずつ出します。むずかしい時は、左上の「標準モードにする」で自動変速に替えられます。",
+      { t: "停留所に止める", k: [["，", "左の合図（カンマ）"], ["↓", "ブレーキ"], ["Shift + 0", "ギアを N（切る）"]], b: "◀ 左・ブレーキ・クラッチ・N", d: "左上の「停車位置」のバーで、印が緑に入ったら止まります。止まったら 2 に戻ります。" } ],
+    note: (touch() ? "次に押すボタン" : "次に押すキー") + "は、画面の下の案内が 1 つずつ出します。むずかしい時は、左上の「標準モードにする」で自動変速に替えられます。",
     more: [["X", "排気ブレーキ（下り坂などで使う弱いブレーキ）"], ["L", "ニーリング（車体を下げる）"], ["/", "ハザード"], ["R", "後退（クラッチを踏んで）"], ["V", "視点を変える"], ["H", "警笛"], ["T", "動けない時に道路へ戻る"], ["I", "時刻表"], ...common()],
     tm: ["「操作ボタン」を開くと、全部のボタンが出ます", "ハンドルの真ん中をタップ: 警笛"] });
   const rail = () => { const jr = !!VEH().jr, one = !!VEH().oneH, stop = jr ? "駅" : "電停";
@@ -42,7 +42,7 @@ const Guide = (() => {
             : { t: "ブレーキをゆるめて、進む", k: [["↑", "ブレーキをゆるめる 1 段ずつ"], ["W", "マスコンを進める 1 段ずつ"]], b: "「力行」を 1 段ずつ", d: "↑ を何回か押してブレーキを 0 にしてから、マスコン（進む力のハンドル）を進めます。", td: "「力行」は進む力です。ブレーキが残っている時は、先にゆるみます。" },
         one ? { t: "力を切って、惰性で走る", k: [["C", "切る"]], b: "「惰行」", d: "制限速度と信号を見ながら走ります。" }
             : { t: "力を切って、惰性で走る", k: [["S", "マスコンを戻す 1 段ずつ"], ["C", "一度に全部戻す"]], b: "「惰行」", d: "制限速度と信号を見ながら走ります。" },
-        { t: stop + "に止める", k: [["↓", "ブレーキ 1 段ずつ"]], b: "「制動」を 1 段ずつ", d: (jr ? "高速からは長い距離が要ります（新幹線の 300km/h からは約 4.5km）。「ブレーキ目安」より速い時は早めに。" : "") + "停止位置のバーで、印が緑に入ったら止まります。" },
+        { t: stop + "に止める", k: [["↓", "ブレーキ 1 段ずつ"]], b: "「制動」を 1 段ずつ", d: (jr ? "高速からは長い距離が要ります（新幹線の 300km/h からは約 4.5km）。「ブレーキ目安」より速い時は早めに。" : "") + "左上の「停止位置」のバーで、印が緑に入ったら止まります。" },
         { t: "ドアを開ける", k: [["D", "押す"]], b: "「ドア」", d: "乗り降りが終わったら、1 に戻ります。" } ],
       more: [["Space", "非常ブレーキ"], ["H", "警笛"], ["V", "視点を変える（運転台・外から）"], ["Q / E / Z", "左・右・後ろを見る（運転台）"], ["ドラッグ", "運転台のマスコンとブレーキのハンドルも動かせる"], ["I", "時刻表"], ["F2", "画面の案内を隠す・出す（運転台）"], ...common()],
       tm: ["「非常」: 非常ブレーキ、「警笛」: 警笛", "◀左 / 右▶: 押している間、横を見る（運転台）", "画面のハンドルを指でドラッグしても動かせます"] }; };
@@ -62,7 +62,7 @@ const Guide = (() => {
       { t: "上がる・下がる", k: [["Space", "上がる"], ["F", "下がる"]], b: "右の「上昇」「下降」", d: "" },
       { t: "前へ進む", k: [["W", "前"], ["S", "後ろ"]], b: "左の ▲ ▼", d: "" },
       { t: "向きを変える", k: [["A", "左"], ["D", "右"]], b: "左の ⟲ ⟳", d: "" },
-      { t: "降りる", k: [["F", "ゆっくり下げる"]], b: "「下降」", d: "広い所や屋上に、速さを落として降ります。" } ],
+      { t: "着陸する", k: [["F", "ゆっくり下げる"]], b: "「下降」", d: "広い所や屋上に、速さを落として降ります。" } ],
     more: [["Shift", "速く飛ぶ"], ["Q / E", "横へ動く"], ["O", "自動で街を一周"], ["V", "視点を変える（後ろ・操縦席・真下）"], ["ドラッグ", "見る向き、ホイールで距離"], ...common()],
     tm: ["「速く」を押している間は速く飛びます", "「自動周回」: 街を一周します" + (Mobile.phone() ? "（「⋯」の中）" : ""), "画面をドラッグ: 見る向き"] });
   const walk = () => { const life = Life.on;
@@ -111,14 +111,14 @@ const Guide = (() => {
     if(!isOpen()) return; $("guide-ov").classList.remove("on"); if(G.coach) setCoach($("guide-cc").checked); mem[G.kind] = 1; save(); Pause.hold("guide", false);
     if(back && back.blur) back.blur(); back = null; try { document.activeElement && document.activeElement.blur(); } catch(e){} }
   /* ---- 運転しながらの案内（標準のバス） ---- */
-  let coachOn = false, stops = 0, wasOpen = null, endT = 0, last = "";
+  let coachOn = false, stops = 0, wasOpen = null, endT = 0, last = "", kind = "", kindT = 0;
   function setCoach(v){ coachOn = !!v; stops = 0; wasOpen = null; endT = 0; last = ""; mem.coach = coachOn ? 1 : 0; const el = $("coach"); if(!coachOn) el.hidden = true; }
-  const BTN = { D: "「D」", R: "「R」", F: "「扉」", "↑": "「アクセル」", "↓": "「ブレーキ」", "← →": "左のハンドル" };
-  const hold = { red: false, br: "" };
+  const BTN = { D: "「D」", R: "「R」", F: "「扉」", "↑": "「アクセル」", "↓": "「ブレーキ」", "← →": "左のハンドル", get T(){ return Mobile.phone() ? "「⋯」→「道路に戻る」" : "「道路に戻る」"; } };
+  const hold = { red: false, br: "", stop: -1, stuck: 0 };
   function step(){
     const st = Bus.st, C = Car.C, D = Bus.data, bd = Bus.bd, v = Math.abs(C.v), i = st.stopI, s = D.stops[i], end = D.stops.length - 1;
     if(endT) return { t: "これで一通りです。あとは同じことのくり返しです", k: [] };
-    if(st.doors){
+    if(st.doors){ hold.stop = -1; hold.stuck = 0;
       if(st.atStop === end) return null;
       if(st.atStop >= 0 && st.dwell < st.dwellNeed) return { t: "お客様の乗り降りを待つ", k: [] };
       const rem = Dia.on && bd.sc && st.atStop >= 0 && bd.sc[st.atStop] ? bd.sc[st.atStop].dep - Bus.BDC.EARLY - bd.clk : 0;
@@ -127,7 +127,8 @@ const Guide = (() => {
     if(Dia.on && bd.hold != null && bd.sc && bd.sc[bd.hold] && v < 0.3){ const w = bd.sc[bd.hold].dep - Bus.BDC.EARLY - bd.clk; if(w > 0.5) return { t: "扉は閉まりました。発車できる時刻まで待つ（あと " + fmtRem(w) + "）", k: [] }; }
     const ds = s.arc - (st.s + 4.6), need = st.req || (st.waiting[i] || 0) > 0 || (st.alight[i] || 0) > 0 || i === end, z = Bus.zone();
     const lamp = $("bus-siglamp").classList, sd = parseFloat($("bus-sigd").textContent), isRed = lamp.contains("red") && !(need && ds > -1 && ds + 3 < sd);
-    hold.red = isRed && (hold.red ? sd < 60 : sd < 12 + v * v / 5);
+    const isY = lamp.contains("yellow") && !(need && ds > -1 && ds + 3 < sd);   // 黄信号は、ふつうのブレーキで止まれる時だけ止まる
+    hold.red = (isRed && (hold.red ? sd < 60 : sd < 12 + v * v / 5)) || (isY && sd < 60 && (hold.red || sd > 2 + v * 0.8 + v * v / 6));
     const over = need && (z ? z.past > 0 : ds < 0 && ds > -40);
     if(C.gear === "R"){ const tu = touch();   // 後ろへ下がっている時: キーは ↓ が後退・↑ が止まる（画面のペダルは前進の時と同じ）
       if(z && z.ok && need && v > 0.05) return { t: "緑に入りました。ここで止まる", k: [[tu ? "↓" : "↑", "押す"]] };
@@ -140,11 +141,15 @@ const Guide = (() => {
     if(over) return { t: "行き過ぎました。止まってから、後ろへ下がる", k: touch() ? [["R", ""], ["↑", ""]] : [["↓", "止まってから長押し"]] };
     if(need && z && z.alongOk && !z.ok && v < 0.6 && ds < 4) return { t: "枠から横にずれています。寄せて止め直す（左上に残りの距離）", k: [["← →", "ハンドル"], ["↑", "少し押す"]] };
     // 赤信号と停留所の手前は、一度出したら状況が変わるまで続ける（毎回数え直すと、進む・止まるが細かく入れ替わって読めない）
-    if(hold.red) return { t: v < 0.05 ? "赤信号。青になるまで待つ" : "赤信号で止まる", k: v < 0.05 ? [] : [["↓", "押す"]] };
-    if(need && ds < 25 + v * v / 4 && ds > -3){
+    if(hold.red) return { t: v < 0.05 ? "赤信号。青になるまで待つ" : isRed ? "赤信号で止まる" : "黄信号。次の赤に備えて止まる", k: v < 0.05 ? [] : [["↓", "押す"]] };
+    if(hold.stop !== i && !(need && ds < 25 + v * v / 4)) hold.stop = -1; else if(need) hold.stop = i;
+    if(need && hold.stop === i && ds > -3 && ds < 150){
       const vt = Math.sqrt(2.6 * Math.max(0.2, ds)), b = hold.br; hold.br = b === "↓" ? (v > vt * 0.7 ? b : "") : b === "↑" ? (v < vt * 0.6 && ds > 2 ? b : "") : v > vt ? "↓" : v < vt * 0.35 && ds > 2 ? "↑" : "";
+      if(v < 0.3 && ds > 0.3 && hold.br !== "↓") hold.br = "↑";   // 手前で止まってしまった
       return { t: "停留所に止める。左上のバーの緑に合わせる（あと " + Math.max(0, Math.round(ds)) + " m）", k: hold.br === "↓" ? [["↓", "ゆっくり減速"]] : hold.br === "↑" ? [["↑", "少し押す"]] : [["", "そのまま進む"]] }; }
     hold.br = "";
+    if(v > 0.5 || C.thr < 0.3) hold.stuck = 0; else if(!hold.stuck) hold.stuck = performance.now();
+    if(hold.stuck && performance.now() - hold.stuck > 4000) return { t: "動けない時は、近くの道路へ戻れます", k: [["T", "押す"]] };
     if(v < 0.5) return { t: "発車する", k: [["↑", "押している間 加速"]] };
     return { t: "青い帯の上を走る", k: [["← →", "ハンドル"], ["↑", "アクセル"]] };
   }
@@ -152,7 +157,10 @@ const Guide = (() => {
     const el = $("coach"); if(!coachOn || S.mode !== "bus" || !Bus.active || BusX.on || Bus.st.done){ el.hidden = true; return; }
     const st = Bus.st, op = !!st.doors && st.atStop >= 0; if(wasOpen !== null && wasOpen && !op && st.stopI > 1){ if(++stops >= 2 && !endT) endT = performance.now(); } wasOpen = op;
     if(endT && performance.now() - endT > 9000){ setCoach(false); save(); return; }
-    const g = step(); el.hidden = !g; if(!g) return; const tu = touch(), k = g.t + JSON.stringify(g.k) + tu; if(k === last) return; last = k;
+    const g = step(); el.hidden = !g; if(!g) return; const tu = touch(), k = g.t + JSON.stringify(g.k) + tu; if(k === last) return;
+    // 指示が 1 秒たたないうちに次々替わると読めない: 急ぐもの（ブレーキ・扉・後退）のほかは、少し待ってから替える
+    const kd = g.t.replace(/[\d分秒]+/g, "") + JSON.stringify(g.k), t = performance.now(); if(kd !== kind){ if(t - kindT < 1000 && Math.abs(Car.C.v) > 0.3 && !g.k.some(q => q[0] === "↓") && !st.doors) return; kind = kd; kindT = t; }
+    last = k;
     $("coach-b").innerHTML = "<b>" + esc(g.t) + "</b>" + (g.k.length ? '<span class="g-k">' + (tu ? g.k.map(([c, w]) => c ? '<span class="gk gb">' + esc(BTN[c] || c) + "</span>" : kbd([[c, w]])).join("") : kbd(g.k)) + "</span>" : "");
   }
   /* ---- 停車位置のバー（左上の板の中）: 札の並びを、板の高さに合わせて下げる ---- */

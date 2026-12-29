@@ -16540,6 +16540,7 @@ const Bus = (() => {
   /* ---- ダイヤ（時刻表）: ゲーム内ダイヤ。区間ごとに 長さ ÷ 6.2 m/s ＋ 12 秒、停車は 20 秒。評価は電車のダイヤ（Dia）と同じ形で、減点しない幅だけ広い（BDC） ---- */
   const bd = { clk: 32400, sc: null, pen: 0, rec: [], early: [], passed: 0, passedList: [], hold: null, stopClk: 0, moving: false };
   /* v437: バスの採点の幅。到着は定刻の LATE 秒後まで、発車は定刻の EARLY 秒前から減点なし。超えた分だけ数える（路面電車・JR の幅は Dia.cfg のまま） */
+  const TU = () => document.body.classList.contains("touchui");
   const BDC = { LATE: 120, EARLY: 30 };
   const bdOn = () => active && Dia.on && bd.sc && !st.done;
   function bdBuild(){
@@ -16755,10 +16756,10 @@ const Bus = (() => {
       $("bus-next").textContent=s.name; $("bus-dist").textContent = ds<60 ? Math.max(-9.9,ds).toFixed(1) : Math.round(ds);
       $("bus-req").classList.toggle("on", st.req);
       $("bus-wait").textContent = (st.waiting[i]||0)>0 ? "待っている人 "+st.waiting[i]+"人" : "待っている人なし";
-      if(!st.doors && ds<120 && ds>15 && st._apprFor!==i){ st._apprFor=i; busSay("まもなく "+s.name+"。"+(need?"停車します。":"乗り降りが無ければ通過できます。")+(DriveView.focused?"":"道路の黄色い「バス」の枠に入り、枠の先の白線（＝前扉が標柱の横）で止まって F で扉を開けてください。")); }
+      if(!st.doors && ds<120 && ds>15 && st._apprFor!==i){ st._apprFor=i; busSay("まもなく "+s.name+"。"+(need?"停車します。":"乗り降りが無ければ通過できます。")+(DriveView.focused?"":"道路の黄色い「バス」の枠に入り、枠の先の白線（＝前扉が標柱の横）で止まって "+(TU()?"":"F で ")+"扉を開けてください。")); }
       const z=zoneInfo();
       $("bus-zone").textContent = st.doors ? "停車中" : !z ? (ds>0 ? "黄色い「バス」の枠と光の柱が停留所です" : "") :
-        z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : "停車位置OK — F で扉を開ける") : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
+        z.ok ? (Math.abs(C.v)<0.3 ? (BusX.on ? "停車位置OK — F 前扉（降車）・G 中扉（乗車）" : TU() ? "停車位置OK — 「扉を開ける」を押す" : "停車位置OK — F で扉を開ける") : TU() && !BusX.on ? "停車位置の範囲内 — 止まって扉を開ける" : "停車位置の範囲内 — 止まって "+(BusX.on?"F・G":"F")) :
         (z.side>0 ? "枠の中へ（"+z.sideDir+"）寄せる: "+Math.max(0.1,z.side).toFixed(1)+" m" : z.more>0 && z.gap>-0.4 ? "扉を開けられる所まで あと "+Math.max(0.1,z.more).toFixed(1)+" m" : z.past>0 && z.gap>-0.4 ? "行き過ぎ "+Math.max(0.1,z.past).toFixed(1)+" m" : !z.gapOk && z.gap<0 ? "歩道に寄りすぎ（車道側へ "+Math.max(0.1,z.gapLo-z.gap).toFixed(1)+" m）" : "") + (z.gap>2.4 && !(z.side>0) ? "（歩道側へ寄せる: "+(z.gap-0.9).toFixed(1)+" m）" : "");
       $("bus-guide").classList.toggle("ok", !!(z && z.ok)); { const nr = !st.doors && need && (!!z || (ds<60 && ds>-12)); $("bus-guide").classList.toggle("near", nr); $("busui").classList.toggle("stopping", nr); }   // v437: 停留所の手前では、バーを大きく目立たせる
       $("bus-gmark").style.left = (50 - Math.max(-15, Math.min(15, z ? z.along : ds)) / 15 * 50) + "%";
@@ -21557,7 +21558,8 @@ const Car = (() => {
     const sport = !!key.shift && !BX; C.sport = sport;   // v136: 上級者モードの Shift はクラッチ
     // v95: バスは ↓ 長押しで R に入ったとき、いったん ↓ を離すまで後退のアクセルにしない（押しっぱなしで急に下がらない）
     if (C._rLatch && (!dn || C.gear !== "R")) C._rLatch = false;
-    if (C._dLatch && (!up || C.gear !== "D")) C._dLatch = false;   // v437: 後退中に ↑ で止めた時も、いったん離すまで前へ出ない
+    if (C._dLatch && (!up || C.gear !== "D" || (C._dLatch -= dt) <= 0)) C._dLatch = 0;   // v437: 本当に下がっている時に ↑ で止めた時だけ、離すまで（長くても 1.5 秒）前へ出ない
+    if (C.gear !== "R" || !up) C._revStop = false; else if (C.v < -0.3) C._revStop = true;
     const dnR = C._rLatch ? 0 : dn;
     const dT = Math.max(C.gear === "R" && !BX ? dnR : C._dLatch ? 0 : up, touch.thr), dB = Math.max(C.gear === "R" && !BX ? up : dn, touch.brk);   // v136: 上級者モードは R でも ↑ がアクセル・↓ がブレーキ（ペダルはそのまま）
     C.kT = dT ? (C.kT || 0) + dt : 0; C.kB = dB ? (C.kB || 0) + dt : Math.max(0, Math.min(C.kB || 0, 0.7) - dt * 2);
@@ -21579,7 +21581,7 @@ const Car = (() => {
       else if (kmh < 25 && !(thrIn > 0.05)) { cc.on = false; ccMsg("25 km/h を下回ったので定速走行を解除しました"); }
       else if (!(thrIn > 0.05)) {
         const err = cc.set / 3.6 - C.v;                                   // m/s
-        cc.i = Math.max(-0.1, Math.min(0.85, cc.i + (bus && Math.abs(err) > 1.5 ? 0 : err * dt * 0.06)));      // 積分（坂・空気抵抗のぶんを覚える）
+        cc.i = Math.max(-0.1, Math.min(0.85, cc.i + (bus && err > 1.5 ? 0 : err * dt * 0.06)));      // 積分（坂・空気抵抗のぶんを覚える）
         thrIn = Math.max(0, Math.min(1, 0.22 * err + cc.i)); brkIn = err < -1.7 ? Math.min(0.28, (-err - 1.7) * 0.07) : 0; }
       else cc.i = Math.max(cc.i, Math.min(0.85, C.thr * 0.6)); }
     // バスの戸閉インターロック。扉を閉じたあとも、発進操作までは停留ブレーキを保持する。
@@ -21592,7 +21594,7 @@ const Car = (() => {
     //   v95: バスも同じ（扉が閉まっていて止まっているとき。停留所や信号で ↓ を押して待つことがあるので、R に入るのは 1 秒押し続けたとき。入ったらいったん ↓ を離す）
     if (Math.abs(C.v) < 0.3 && !(busDoorLock) && !BX) {
       if (C.gear === "D" && dn && !up) { C._rT = (C._rT || 0) + dt; if (C._rT > (bus ? 1.0 : 0.35)) { C._rT = 0; setGear("R"); if (bus && C.gear === "R") { C._rLatch = true; C.msgT = 3; C.msg = "R（後退）に入れました — ↓ をいったん離し、もう一度 ↓ で下がります（↑ で D に戻る）"; } } } else C._rT = 0;
-      if (C.gear === "R" && up && !dn){ setGear("D"); if (bus && C.gear === "D"){ C._dLatch = true; C.busStopHold = true; } }
+      if (C.gear === "R" && up && !dn){ setGear("D"); if (bus && C.gear === "D" && C._revStop){ C._dLatch = 1.5; C.busStopHold = true; } }
     } else C._rT = 0;
     // ハンドル
     const kSteer = kb("arrowleft") || kb("a") ? 1 : (kb("arrowright") || kb("d") ? -1 : 0);
@@ -27351,7 +27353,7 @@ const Pad = (() => {
   function toast(t){ let el = document.getElementById("pad-toast"); if(!el){ el = document.createElement("div"); el.id = "pad-toast"; el.setAttribute("role", "status");
       el.style.cssText = "position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:65;max-width:calc(100% - 32px);padding:9px 16px;border-radius:10px;background:#1b2421ee;border:1px solid #ffffff2a;color:#f4ecd8;font-size:13px;pointer-events:none;transition:opacity .4s"; document.body.appendChild(el); }
     el.textContent = t; el.style.opacity = "1"; clearTimeout(el._t); el._t = setTimeout(() => { el.style.opacity = "0"; }, 3500); }
-  addEventListener("gamepadconnected", (e) => { on = true; msgT = 4; console.log("gamepad", e.gamepad.id); toast("ゲームパッドを認識しました。Start で一時停止。操作方法は右上の「?」で見られます"); });
+  addEventListener("gamepadconnected", (e) => { on = true; msgT = 4; console.log("gamepad", e.gamepad.id); toast("ゲームパッドを認識しました。操作方法は「?」で見られます"); });
   addEventListener("gamepaddisconnected", () => { PIN.active = false; WALK.on = false; try { const hp = Heli.pad; for(const k of ["f", "b", "l", "r", "u", "d", "s", "fast"]) hp[k] = 0; hp._pad = false; } catch(e){} toast("ゲームパッドが外れました"); });
   const key = (k, down) => document.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { key: k, bubbles: true }));
   const tap = (k) => { key(k, true); setTimeout(() => key(k, false), 60); };
