@@ -23,7 +23,7 @@ node --check $A/walkfree.js   # 徒歩で電車・バス・車に挟まらない
 node --check $A/navroad.js && node --check $A/carnav.js   # v336: 車のナビ（道探し・案内）
 node --check $A/chikagai.js   # v382: 駅前の地下
 node --check $A/vehmove.js   # v361: 車の体の動き（後輪の通り道・タイヤの回転・傾き・車の下の影）
-node --check $A/guide.js   # v437: 操作の説明（カードと、運転しながらの案内）
+node --check $A/guide.js   # v441: 操作の説明（カードと、運転しながらの案内）
 node --check $A/carin.js   # v338: 車内の表示とゲームの状態をつなぐ
 node --check $A/life.js && node --check $A/lifestore.js && node --check $A/modelkit.js && node --check $A/walknav.js
 # v253: life.js（「岡山で生活」）は app.js の囲み（(function(){ "use strict";）の中、最初に入れる（Walk・camera などを同じ範囲で使うため）

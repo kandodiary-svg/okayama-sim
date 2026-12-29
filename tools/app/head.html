@@ -111,7 +111,7 @@ body.page-play #menu{ visibility:hidden; }
 .busui .req{ display:inline-block; margin-top:6px; padding:2px 10px; border-radius:3px; background:#2a2418; color:#6d624c; font-weight:900; letter-spacing:.1em; }
 .busui .req.on{ background:#b3261e; color:#fff; box-shadow:0 0 10px #e6503e; }
 .busui .small{ font-size:11.5px; color:#9aa6b6; margin-top:4px; }
-.busui .brack{ position:absolute; left:12px; top:var(--bp-b, calc(292px + env(safe-area-inset-top,0px))); display:flex; gap:6px; }   /* v437: 案内の板のすぐ下（guide.js の busLayout が高さを測る）。以前は 292px に決め打ちで、板が高くなると、その下の端の停車位置のバーがこの札の裏に隠れていた */
+.busui .brack{ position:absolute; left:12px; top:var(--bp-b, calc(292px + env(safe-area-inset-top,0px))); display:flex; gap:6px; }   /* v441: 案内の板のすぐ下（guide.js の busLayout が高さを測る）。以前は 292px に決め打ちで、板が高くなると、その下の端の停車位置のバーがこの札の裏に隠れていた */
 .busui .stopguide .sgbar{ height:12px; } .busui .stopguide .sgzone{ background:rgba(96,205,120,.6); }
 .busui .stopguide .sgmark{ width:4px; margin-left:-2px; background:#fff; box-shadow:0 0 0 1.5px rgba(0,0,0,.6); }
 #bus-diarow{ flex-wrap:wrap; } #bus-diarow > *{ white-space:nowrap; } #bus-dia.wait{ font-size:13px; }
@@ -130,7 +130,7 @@ body.page-play #menu{ visibility:hidden; }
 @media (min-width:620px) and (min-height:521px) and (max-height:1000px){
   body.bx-on #busui.stopping .stopguide{ position:absolute; left:calc(100% + 12px); top:36px; width:min(320px, calc(100vw - 508px)); margin:0; background:rgba(40,32,16,.94); }
   body.bx-on #busui .brack{ left:auto; right:12px; top:calc(176px + env(safe-area-inset-top,0px)); } }
-#bus-pace .pbar{ background:linear-gradient(90deg, rgba(92,150,220,.55) 0 41.7%, rgba(110,200,120,.75) 41.7% 75%, rgba(230,190,70,.6) 75% 83.3%, rgba(214,84,63,.7) 83.3% 100%); }   /* v437: バスの帯は ±180 秒。早発 30 秒・遅れ 120 秒まで減点なし */
+#bus-pace .pbar{ background:linear-gradient(90deg, rgba(92,150,220,.55) 0 41.7%, rgba(110,200,120,.75) 41.7% 75%, rgba(230,190,70,.6) 75% 83.3%, rgba(214,84,63,.7) 83.3% 100%); }   /* v441: バスの帯は ±180 秒。早発 30 秒・遅れ 120 秒まで減点なし */
 .busui .brack .icard{ min-width:86px; } .busui .brack .icard .lbl{ white-space:nowrap; letter-spacing:.02em; }   /* v96: 「前方信号」が「前方信 / 号」と 2 行に割れていた */
 .busui .doorbtn{ position:absolute; right:18px; bottom:calc(150px + env(safe-area-inset-bottom,0px)); width:126px; height:44px; border-radius:6px; border:1px solid var(--line); background:rgba(14,20,29,.9); color:var(--cream); font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; }
 .busui .doorbtn.open{ background:#3a2f18; color:var(--amber); border-color:var(--amber); }
@@ -186,7 +186,7 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 @media (min-width:640px) and (max-height:520px){ body.bx-on.touchui .pedals, body.bx-on.touchui #car-wheel{ bottom:calc(18px + env(safe-area-inset-bottom,0px)); }
   body.bx-on.touchui .bx{ left:max(255px, calc(50% - 250px)); right:auto; transform:none; width:min(500px, calc(100% - 255px - 150px)); padding:4px 6px; } body.bx-on.touchui .bx-btns{ max-height:118px; overflow-y:auto; }
    }
-/* v437: スマホ縦の上級者モードで「操作ボタン」を開いた時は、板を低くして、ハンドルとペダルが上の停車位置のバーに重ならないようにする（表示灯の中身はボタンの色と「次の操作」で分かる） */
+/* v441: スマホ縦の上級者モードで「操作ボタン」を開いた時は、板を低くして、ハンドルとペダルが上の停車位置のバーに重ならないようにする（表示灯の中身はボタンの色と「次の操作」で分かる） */
 @media (max-width:639px) and (min-height:521px){
   body.bx-on.touchui .bx:has(#bx-pad[open]) :is(#bx-cv, .bx-lamps, .bx-hrow, .bg-d, .bg-l){ display:none; }
   body.bx-on.touchui .bx:has(#bx-pad[open]) .bx-top{ position:absolute; left:50%; transform:translateX(-50%); bottom:100%; margin:0 0 4px; }
@@ -213,7 +213,7 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 .busui .bmsg:not(:empty){ background:rgba(12,17,13,.62); border-radius:6px; padding:4px 10px; }
 /* v96: バスの放送の字幕と「Q/E で左右を見る」などの案内が同じ高さに重なって読めなかった → 案内を字幕の上へ */
 .carui.bus-driver .car-msg{ bottom:calc(134px + env(safe-area-inset-bottom,0px)); }
-/* v437: 操作の説明（guide.js） */
+/* v441: 操作の説明（guide.js） */
 #guide-ov{ z-index:62; padding:12px; background:rgba(6,9,14,.66); }
 .g-card{ width:min(640px,100%); max-height:100%; display:flex; flex-direction:column; background:var(--oka-ink,#121a24); color:var(--oka-paper,#eef2f6); border:1px solid var(--oka-line-2,rgba(255,255,255,.22)); border-radius:16px; box-shadow:0 24px 60px rgba(0,0,0,.55); font-family:var(--oka-sans,sans-serif); overflow:hidden; }
 .g-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px 10px; } .g-head h2{ margin:0; font:800 20px/1.3 var(--oka-sans,sans-serif); }
@@ -283,7 +283,7 @@ body.bx-on.touchui #car-wheel{ bottom:calc(var(--bxh,150px) + 22px + env(safe-ar
 .car-meter .rpm{ height:4px; background:rgba(255,255,255,.12); margin-top:6px; border-radius:2px; overflow:hidden; } .car-meter .rpm i{ display:block; height:100%; width:10%; background:var(--amber); }
 .bus-driver .car-meter{ left:auto; right:12px; transform:none; min-width:0; padding:5px 8px; }
 .bus-driver .car-meter b{ display:inline; font-size:17px; margin-right:4px; }
-@media (min-width:620px) and (min-height:521px){ .touchui .bus-driver .car-meter{ right:276px; } }   /* v437: タブレットでは「定速」のボタンの裏に隠れていた → ペダルの列の左へ */
+@media (min-width:620px) and (min-height:521px){ .touchui .bus-driver .car-meter{ right:276px; } }   /* v441: タブレットでは「定速」のボタンの裏に隠れていた → ペダルの列の左へ */
 .bus-driver .car-meter .rpm,.bus-driver #car-place,.bus-driver #car-gearlbl{ display:none; }
 #car-wheel{ position:absolute; left:18px; bottom:calc(18px + env(safe-area-inset-bottom,0px)); width:150px; height:150px; touch-action:none; cursor:grab; }
 .pedals{ position:absolute; right:18px; bottom:calc(18px + env(safe-area-inset-bottom,0px)); display:flex; gap:10px; align-items:flex-end; }
@@ -1604,7 +1604,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     </div>
   </div>
 </div>
-<!-- v437: 操作の説明（中身は tools/app/guide.js） -->
+<!-- v441: 操作の説明（中身は tools/app/guide.js） -->
 <div class="overlay" id="guide-ov" role="dialog" aria-modal="true" aria-labelledby="guide-t">
   <div class="g-card">
     <div class="g-head"><h2 id="guide-t">操作方法</h2><button type="button" class="g-x" id="guide-x" aria-label="閉じる">×</button></div>
