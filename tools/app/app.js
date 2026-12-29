@@ -17565,7 +17565,7 @@ function updateRailCab(dt){
   camera.position.set(center.x+dx*distance+dz*(side+sway), center.y+eyeH+Math.sin(grade+pitch)*forward+bounce,
     center.z+dz*distance-dx*(side+sway));
   camera.up.set(-dz*Math.sin(roll)*0.67, Math.cos(roll*0.67), dx*Math.sin(roll)*0.67);
-  const yaw=heading+railCab.glance, gaze=grade+pitch*0.72-(V.hs ? 0.10 : V.jr ? 0.06 : 0.065);
+  const yaw=heading+railCab.glance, gaze=grade+pitch*0.72-.292*DeskView.tilt-(V.hs ? 0.10 : V.jr ? 0.06 : 0.065);
   camera.lookAt(camera.position.x+Math.sin(yaw)*40, camera.position.y+Math.tan(gaze)*40, camera.position.z+Math.cos(yaw)*40);
 }
 // v296: 電車の外からの視点の時だけ #ui に rchase を付ける（案内の札を左に寄せる CSS。車・バス・歩きには効かせない）
@@ -19273,6 +19273,125 @@ function scheduleRailPA(callback,delay,door){
    右: ブレーキ弁 … 真鍮のハンドルに木の握り。右へ回すと B1〜B5、いちばん奥が非常
    中央: 速度計・圧力計（元空気溜・ブレーキシリンダ）、表示灯、窓枠
    どちらのハンドルもドラッグ（タッチ可）で回せる。キーはマスコン W/S、ブレーキ ↓/↑ でそれぞれ独立に操作 */
+// Inspect the actual 3D console. Both cameras pitch together so picking still uses the visible controls.
+// Generic light helicopter. Use simulated ground speed, map altitude, heading and AGL.
+const FlightDesk=(()=>{
+  let desk;
+  function make(){
+    const sc=new THREE.Scene(), cam=new THREE.PerspectiveCamera(56,1,.02,5);
+    const light=new THREE.DirectionalLight(0xfff4ea,1.1);light.position.set(-1,3,1);sc.add(light,new THREE.HemisphereLight(0xe8f4ff,0x4d4744,.78));
+    const grey=new THREE.MeshPhongMaterial({color:0x343a40,shininess:30}),rim=new THREE.MeshPhongMaterial({color:0x121519,shininess:55}),alu=new THREE.MeshPhongMaterial({color:0x868991});
+    const pad=new THREE.Group();pad.position.set(-.08,-.342,-.90);pad.rotation.x=-.31;sc.add(pad);
+    function block(p,x,y,z,w,h,d,m){
+      const mesh=new THREE.Mesh(VehPBR.rbox(w,h,d),m);p.add(mesh);mesh.position.set(x,y,z);return mesh;
+    }
+    block(pad,0,0,-.075,.632,.346,.14,grey);
+    block(pad,0,.17,-.06,.65,.026,.21,rim);
+    block(pad,0,-.16,-.03,.63,.018,.08,rim);
+    block(pad,0,-.36,-.08,.37,.42,.15,rim);
+    for(const side of [-1,1]){
+      block(sc,.74*side-.12,-.41,-.97,1.02,.05,.06,rim).rotation.z=.12*side;
+      block(sc,side*.81-.1,.015,-1.04,.042,1.32,.076,grey).rotation.z=.26*side;
+    }
+    const canv=document.createElement("canvas");canv.width=1200;canv.height=600;
+    const g=canv.getContext("2d"),tex=new THREE.CanvasTexture(canv);tex.anisotropy=4;
+    const tile=new THREE.Mesh(new THREE.PlaneGeometry(.60,.30),new THREE.MeshBasicMaterial({map:tex}));pad.add(tile);
+    for(let i=0;i<8;i++){
+      const x=(i%4-1.5)*.15,y=i<4?.075:-.075;
+      for(const [r,t,m] of [[.065,.006,rim],[.061,.0016,alu]]){
+        const o=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,48),m);o.position.set(x,y,.003);pad.add(o);
+      }
+    }
+    for(let i=0;i<3;i++){
+      const y=-.214-i*.073;block(pad,0,y,.002,.33,.063,.026,grey);
+      for(const s of [-1,1]){
+        const k=new THREE.Mesh(new THREE.CylinderGeometry(.019,.021,.03,16),rim);k.rotation.x=Math.PI/2;k.position.set(s*.138,y,.024);pad.add(k);
+      }
+      for(let j=0;j<7;j++)block(pad,(j-3)*.032,y,.018,.023,.027,.015,rim);
+    }
+    const pi=Math.PI;
+    function disc(r,c){g.fillStyle=c;g.beginPath();g.arc(0,0,r,0,7);g.fill()}
+    function line(x,y,a,b,c,w){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.lineTo(a,b);g.stroke()}
+    function label(s,x,y,sz,c="#e1e7e5"){g.fillStyle=c;g.font="bold "+sz+"px monospace";g.fillText(s,x,y)}
+    function dial(name,value,min,max,step){
+      const angle=v=>pi*1.5*((v-min)/(max-min)-.5);
+      for(let i=0;i<=step*5;i++){
+        const a=angle(min+(max-min)*i/(step*5)),x=Math.sin(a),y=-Math.cos(a),r=i%5?106:94;
+        line(x*r,y*r,x*117,y*117,"#eef4e8",i%5?2:4);
+        if(!(i%5))label(Math.round(min+(max-min)*i/(step*5)),x*78,y*78,17);
+      }
+      label(name,0,39,16,"#bec6ca");label(value.toFixed(name==="V/S m/s"?1:0),0,72,24,"#aff3bc");
+      g.save();g.rotate(angle(Math.max(min,Math.min(value,max))));line(0,21,0,-105,"#ffdf83",6);g.restore();disc(11,"#565960");disc(6,"#202124");
+    }
+    function paint(H){
+      g.fillStyle="#353a3d";g.fillRect(0,0,1200,600);g.textAlign="center";g.textBaseline="middle";
+      const hd=(540-H.yaw*180/pi%360)%360;
+      for(let i=0;i<8;i++){
+        g.save();g.translate(150+300*(i%4),i<4?150:450);
+        for(const x of [-124,124])for(const y of [-124,124]){g.save();g.translate(x,y);disc(9,"#17191b");disc(6,"#9d9d9d");line(-4,3,4,-3,"#282a2a",2);g.restore()}
+        disc(130,"#101519");g.clip();
+        if(i===0)dial("GS km/h",Math.hypot(H.vF,H.vS)*3.6,0,300,6);
+        if(i===1){
+          g.save();g.rotate(-H.roll);g.translate(0,-H.pitch*210);g.fillStyle="#39749a";g.fillRect(-200,-300,400,300);g.fillStyle="#946247";g.fillRect(-200,0,400,300);
+          for(let j=-4;j<=4;j++){const l=j?(j%2?22:40):175;line(-l,j*19,l,j*19,"white",3)}
+          g.restore();for(const s of [-1,1])line(s*13,0,s*79,0,"#ffd861",8);disc(6,"#ffd861");
+        }
+        if(i===2)dial("ALT m",H.y,0,2000,8);
+        if(i===3)dial("V/S m/s",H.vY,-20,20,8);
+        if(i===4)dial("SLIP m/s",H.vS,-40,40,8);
+        if(i===5){
+          for(let j=0;j<36;j++){
+            const a=(j*10-hd)*pi/180,x=Math.sin(a),y=-Math.cos(a);
+            line(102*x,102*y,116*x,116*y,"#eeeee2",3);
+            if(j%3===0)label(["N","E","S","W"][j/9]||j,86*x,86*y,21);
+          }
+          line(0,-118,0,-100,"orange",8);label(String(Math.round(hd)%360).padStart(3,"0")+"°",0,0,32);
+        }
+        if(i===6)dial("AGL m",Math.max(0,H.agl||0),0,500,5);
+        if(i===7)dial("YAW °/s",-H.yr*180/pi,-90,90,6);
+        g.restore();
+      }
+      tex.needsUpdate=true;
+    }
+    let last=-Infinity;
+    return H=>{
+      const t=performance.now();if(t-last>65){paint(H);last=t}
+      if(cam.aspect!==camera.aspect||cam.fov!==camera.fov){cam.aspect=camera.aspect;cam.fov=camera.fov;cam.updateProjectionMatrix()}
+      cam.rotation.set(-(H.camPitch-.3)*.8-.32*DeskView.tilt,H.camYaw,0,"YXZ");
+      renderer.autoClear=false;renderer.clearDepth();drawScene(sc,cam,0);renderer.autoClear=true;
+    }
+  }
+  return H=>{if(!desk)desk=make();desk(H)};
+})();
+
+const DeskView=(()=>{
+  let on=false, amount=0, mode="";
+  const b=document.createElement("button"), css=document.createElement("style");
+  css.textContent=`
+  #desk-view{position:fixed;z-index:48;right:max(10px,env(safe-area-inset-right));top:68%;padding:8px 11px;background:#111b26e8;border:1px solid #ffffff50;color:#fff;border-radius:7px;font:600 13px sans-serif;cursor:pointer;touch-action:manipulation}
+  #desk-view[aria-pressed=true]{color:#ffce7d;border-color:#e5b765}
+  body.desk-inspect :is(.ui.cab .mission,.ui.cab .rack,.ui.cab .minimap,.ui.cab .cabhint,.ui.cab .cabspeed,.bus-driver .bpanel,.bus-driver .brack,#bus-map,.car-meter,#coach,#locchip){display:none!important}
+  @media(min-height:521px){body:not(.bx-on):not(.touchui) .busui #bus-msg{bottom:8px}body:not(.bx-on):not(.touchui) .bus-driver #car-msg{bottom:58px}}
+  body.desk-inspect .ui.cab .subtitle{top:12%;bottom:auto;max-width:56vw}body.desk-inspect:not(.bx-on) #car-msg{display:none}
+  @media(max-height:520px),(max-width:600px){#desk-view{padding:6px;top:66%;right:5px;font-size:12px}}
+  `;
+  document.head.append(css); b.type="button";b.id="desk-view";b.hidden=true;document.body.append(b);
+  function set(v){
+    on=v;b.textContent=v?"↑ 前方":"↓ 計器";b.title=(v?"前方を見る":"運転席を見下ろす")+"（F6）";
+    b.setAttribute("aria-pressed",String(v));document.body.classList.toggle("desk-inspect",v);
+  }
+  set(false);
+  b.onclick=()=>{set(!on);b.blur()};
+  addEventListener("keydown",e=>{if(e.key==="F6"&&!b.hidden&&!typing()&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();if(!e.repeat)set(!on)}});
+  const reduce=matchMedia("(prefers-reduced-motion:reduce)");
+  return {get tilt(){return amount},tick(dt){
+    const m=(S.mode==="tram"?S.running&&S.view==="cab":S.mode==="bus"||S.mode==="car"?Car.C.active&&Car.C.view==="driver":S.mode==="heli"&&Heli.H.active&&Heli.H.view==="cockpit")?S.mode:"";
+    if(mode!==m){mode=m;b.style.top=m==="bus"?"53%":"";amount=0;set(false);b.hidden=!mode}
+    amount+=(+on-amount)*(reduce.matches?1:1-Math.exp(-dt*10));
+    if(Math.abs(+on-amount)<.001)amount=+on;
+  }};
+})();
+
 const Cab = (() => {
   const sceneC = new THREE.Scene();
   const camC = new THREE.PerspectiveCamera(56, 1, 0.05, 10);
@@ -19321,7 +19440,12 @@ const Cab = (() => {
     const g = c.getContext("2d"), r = 118; g.clearRect(0, 0, 256, 256); g.save(); g.translate(128, 128);
     g.fillStyle = "#141414"; g.beginPath(); g.arc(0, 0, 127, 0, 7); g.fill();
     const fg = g.createRadialGradient(-20, -30, 10, 0, 0, r); if(dark){ fg.addColorStop(0, "#2b3130"); fg.addColorStop(1, "#1b1f1e"); } else { fg.addColorStop(0, "#fbf9f0"); fg.addColorStop(0.8, "#f1eee2"); fg.addColorStop(1, "#d9d5c6"); }
+    fg.addColorStop(.90,dark?"#202529":"#edeadd");
+    fg.addColorStop(.95,dark?"#111417":"#b8b8ab");
     g.fillStyle = fg; g.beginPath(); g.arc(0, 0, r - 6, 0, 7); g.fill();
+    for(const [radius,color,width] of [[124,"#45484b",4],[121,"#818688",1],[115,"#060709",4]]){
+      g.strokeStyle=color;g.lineWidth=width;g.beginPath();g.arc(0,0,radius,0,7);g.stroke();
+    }
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, ink = dark ? "#e2e5d9" : "#1c1c1c";
     g.strokeStyle = g.fillStyle = ink; g.font = "bold " + (ticks > 7 ? 17 : 20) + "px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
     const sub = 5;
@@ -19437,7 +19561,12 @@ const Cab = (() => {
     g.fillStyle = "#04070a"; g.fillRect(0, 0, 256, 256); g.save(); g.translate(128, 132);
     g.lineCap = "butt"; g.strokeStyle = "#1a2a33"; g.lineWidth = 18; g.beginPath(); g.arc(0, 0, 96, a0, a1); g.stroke();
     g.strokeStyle = red ? "#ff9a3a" : "#3fc6ff"; g.beginPath(); g.arc(0, 0, 96, a0, a0 + (a1 - a0) * f); g.stroke();
-    g.fillStyle = "#8fb3c4"; g.font = "bold 15px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    for(let i=0;i<=ticks*5;i++){
+      const a=a0+(a1-a0)*i/(ticks*5),r=i%5?100:91;
+      g.lineWidth=i%5?1:2.5;g.strokeStyle=i%5?"#8cadb7":"#e4eef2";
+      g.beginPath();g.moveTo(r*Math.cos(a),r*Math.sin(a));g.lineTo(109*Math.cos(a),109*Math.sin(a));g.stroke();
+    }
+    g.fillStyle = "#c4d8dc"; g.font = "bold 15px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
     for (let i = 0; i <= ticks; i++) { const a = a0 + (a1 - a0) * i / ticks; g.fillText(String(Math.round(max * i / ticks)), Math.cos(a) * 66, Math.sin(a) * 66); }
     if (allow != null) { const a = a0 + (a1 - a0) * Math.min(1, Math.max(0, allow / max)); g.strokeStyle = "#ffffff"; g.lineWidth = 24; g.beginPath(); g.arc(0, 0, 96, a - 0.02, a + 0.02); g.stroke(); }
     g.fillStyle = "#e9f6ff"; g.font = "bold 44px 'Courier New',monospace"; g.fillText(String(Math.round(val)), 0, 4);
@@ -19462,6 +19591,11 @@ const Cab = (() => {
     g.textAlign = "right"; g.font = "bold 64px 'Courier New',monospace"; g.fillStyle = "#f4f8fb"; g.fillText(String(Math.round(S.speed)), 210, 82); g.font = "16px sans-serif"; g.fillStyle = "#8fb3c4"; g.fillText("km/h", 308, 92);
     g.fillStyle = "#1a2a33"; g.fillRect(12, 122, 296, 16); g.fillStyle = "#3fc6ff"; g.fillRect(12, 122, 296 * Math.min(1, S.speed / 320), 16); if (S.atcAllow != null) { g.fillStyle = "#ffffff"; g.fillRect(12 + 296 * Math.min(1, S.atcAllow / 320) - 2, 116, 4, 28); }
     g.textAlign = "left"; g.font = "bold 16px sans-serif"; for (const [i, lab, v, mx, c] of [[0, "MR", mr, 1000, "#6cc8a0"], [1, "BC", bc, 500, "#ff9a3a"]]) { const y = 168 + i * 36; g.fillStyle = "#8fb3c4"; g.fillText(lab + " " + Math.round(v), 12, y); g.fillStyle = "#1a2a33"; g.fillRect(100, y - 7, 208, 14); g.fillStyle = c; g.fillRect(100, y - 7, 208 * Math.min(1, v / mx), 14); }
+    g.strokeStyle="#d9e8e2";g.lineWidth=1.4;
+    for(let i=0;i<=32;i++){const x=12+296*i/32;g.beginPath();g.moveTo(x,138);g.lineTo(x,i%4?141:146);g.stroke()}
+    g.font="bold 17px monospace";g.textAlign="right";g.fillStyle="#b0ffc8";
+    if(S.atcAllow!=null)g.fillText("ATC "+S.atcAllow,305,16);
+    g.textAlign="left";g.fillStyle="#93a9b8";g.font="13px monospace";g.fillText("kPa",12,228);
     dWide.t.needsUpdate = true; }
   // 中央左: 速度・ATC の表示器 / 右: モニタ（ノッチ・次駅・ドア）
   bezel(Math.PI + 0.04, -0.17, 0.26, 0.20).translateZ(0.008); const dAtc = mkCanvasMat(256, 192); onBand(Math.PI + 0.04, -0.17, 0.25, 0.188, dAtc.m).translateZ(0.008);   // 平面を円筒面に置くので、幅が広いほど端が面に埋まる → 手前へ 8mm   // v39.3: 速度・ATC の表示器を大きく
@@ -19553,11 +19687,12 @@ const Cab = (() => {
     g.fillStyle = "#06090c"; g.fillRect(0, 0, 256, 192);
     g.fillStyle = "#6b7b86"; g.font = "bold 15px sans-serif"; g.textAlign = "left"; g.fillText("ATC", 10, 20); g.textAlign = "right"; g.fillText("km/h", 246, 20);
     g.fillStyle = br || S.emergency ? "#e04030" : "#37c46a"; g.fillRect(52, 8, 70, 16); g.fillStyle = "#06090c"; g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.fillText(S.emergency ? "非常" : br ? "ブレーキ" : "進行", 87, 20.5);
-    g.fillStyle = "#f2f5f7"; g.font = "bold 86px 'Courier New',monospace"; g.textAlign = "right"; g.fillText(String(v), 238, 108);
+    g.fillStyle = br || S.emergency ? "#ff925e" : "#6bfa88"; g.font = "bold 86px 'Courier New',monospace"; g.textAlign = "right"; g.fillText(String(v), 238, 108);
     g.fillStyle = "#1c8fd8"; g.font = "bold 22px sans-serif"; g.textAlign = "left"; g.fillText("指示 " + al, 10, 140);
     // 速度バー（緑=現在、青の印=指示速度）
     g.fillStyle = "#1a232a"; g.fillRect(10, 156, 236, 18); g.fillStyle = v > al + 1 ? "#e04030" : "#37c46a"; g.fillRect(10, 156, 236 * Math.min(1, v / 320), 18);
     g.fillStyle = "#1c8fd8"; g.fillRect(10 + 236 * Math.min(1, al / 320) - 2, 150, 4, 30);
+    for(let j=1;j<32;j++){g.fillStyle=j%4?"#050a0e":"#93abb6";g.fillRect(10+236*j/32,156,1,j%4?18:21)}
     g.fillStyle = "#6b7b86"; g.font = "11px sans-serif"; g.textAlign = "center"; for (let k = 0; k <= 320; k += 80) g.fillText(String(k), 10 + 236 * k / 320, 188);
     dAtc.t.needsUpdate = true;
   }
@@ -19668,10 +19803,51 @@ const Cab = (() => {
   jbox(2.4, 0.06, 0.8, JM.ceil, 0, 0.72, -0.6);
   jbox(0.4, 0.015, 0.14, new THREE.MeshBasicMaterial({ color: 0xf6f3ea }), 0, 0.685, -0.55);
   // 計器・モニタ・時刻表の描画
+  // 227-500: two-needle pressure and ammeter on the left LCD, speed on the right.
+  function uraraDial(g,x,y,r,v,max,steps,colour,unit){
+    g.save();g.translate(x,y);
+    const arc=n=>(.75+1.5*n)*Math.PI;
+    g.fillStyle="#101519";g.beginPath();g.arc(0,0,r,0,7);g.fill();
+    g.strokeStyle="#a1afb4";g.lineWidth=2;g.beginPath();g.arc(0,0,r-1,arc(0),arc(1));g.stroke();
+    g.textAlign="center";g.textBaseline="middle";g.font="bold "+Math.round(.18*r)+"px monospace";
+    for(let i=0;i<=steps*5;i++){
+      const a=arc(i/(steps*5)),X=Math.cos(a),Y=Math.sin(a),major=i%5===0;
+      g.strokeStyle=major?"#fff":"#909fa8";g.lineWidth=major?2.6:1.2;
+      g.beginPath();g.moveTo(X*r,Y*r);g.lineTo(X*r*(major? .86:.94),Y*r*(major?.86:.94));g.stroke();
+      if(major){g.fillStyle="#d3dfe2";g.fillText(Math.round(i*max/(steps*5)),X*r*.71,Y*r*.71)}
+    }
+    g.fillStyle="#d6ddda";g.font="bold "+Math.round(r*.155)+"px sans-serif";g.fillText(unit,0,r*.43);
+    g.fillStyle=colour;g.rotate(arc(Math.max(0,Math.min(1,v/max))));g.beginPath();g.moveTo(-7,-3);g.lineTo(.93*r,0);g.lineTo(-7,3);g.fill();
+    g.beginPath();g.arc(0,0,4,0,7);g.fill();g.restore();
+  }
+  function uraraLCD(g,S,right){
+    g.save();g.textAlign="center";g.textBaseline="middle";g.fillStyle="#060a0f";g.fillRect(0,0,384,216);
+    if(right){
+      uraraDial(g,129,91,81,S.speed,160,8,"#def665","km/h");
+      g.font="bold 21px monospace";g.fillStyle="#e8ede2";g.fillText(Math.round(S.speed),129,150);
+      const limit=Number.isFinite(S.pos)?limitAt(S.pos):null;
+      const cells=[["非常",S.emergency,"#ff5743"],["戸閉",!S.doorOpen&&!(S.doorLock>0),"#7ee6ae"],["制動",S.notch<0||S.emergency,"#ffc758"],["力行",S.notch>0&&!S.emergency&&!S.doorOpen&&!(S.doorLock>0),"#86dda6"]];
+      cells.forEach(([name,on,c],i)=>{g.fillStyle=on?c:"#141d26";g.fillRect(246,14+i*31,64,28);g.fillStyle=on?"#101519":"#53616a";g.font="bold 16px sans-serif";g.fillText(name,278,28+i*31)});
+      if(Number.isFinite(limit)){g.fillStyle="#f3c476";g.fillText("制限 "+limit,276,157)}
+    }else{
+      uraraDial(g,101,93,78,uPr.mr,1000,5,"#efeee1","kPa");
+      g.save();g.translate(101,93);g.rotate((.75+1.5*uPr.bc/1000)*Math.PI);g.fillStyle="#fa6853";g.fillRect(-6,-2,77,4);g.restore();
+      const amps=S.emergency||S.doorOpen||S.doorLock>0?0:Math.max(0,S.notch)/Math.max(1,MC_N)*600;
+      uraraDial(g,282,93,78,amps,1000,5,"#efeee1","A");
+      g.fillStyle="#d6dedc";g.font="bold 18px monospace";g.fillText(Math.round(uPr.bc),101,151);g.fillText(Math.round(amps),282,151);
+    }
+    g.fillStyle="#21303b";g.fillRect(7,177,366,33);
+    g.fillStyle="#dce9ed";g.font="bold 18px sans-serif";
+    const nxt=S.stops&&S.stops[S.stopIndex];
+    g.fillText(right?(S.emergency?"非常":S.notch>0?"P"+S.notch:S.notch<0?"B"+(-S.notch):"N")+"　"+(nxt?nxt.name:"終点"):(S.doorOpen?"戸開":"戸閉")+"　MR "+Math.round(uPr.mr)+"　BC "+Math.round(uPr.bc),190,194,350);
+    g.restore();
+  }
+
   function drawJMON(S){
     const c = dJM.c, g = c.getContext("2d"), n = S.notch, nxt = S.stops && S.stops[S.stopIndex], dist = nxt ? Math.max(0, Math.round(nxt.arc - S.pos)) : 0, tm = (typeof Clock !== "undefined" && Clock.hms) ? Clock.hms() : "";
-    const key = jcSub + "|" + n + "|" + (nxt ? nxt.name : "") + "|" + Math.round(dist / 10) + "|" + !!S.doorOpen + "|" + !!S.emergency + "|" + Math.round(S.speed) + "|" + tm.slice(0, 5); if(key === dJM.key) return; dJM.key = key;
+    const key = jcSub + "|" + n + "|" + (nxt ? nxt.name : "") + "|" + Math.round(dist / 10) + "|" + !!S.doorOpen + "|" + !!S.emergency + "|" + Math.round(S.speed) + "|" + tm.slice(0, 5)+"|"+(jcSub==="urara"?limitAt(S.pos)+"|"+(S.doorLock>0):""); if(key === dJM.key) return; dJM.key = key;
     const lab0 = S.emergency ? "EB" : n > 0 ? "P" + n : n < 0 ? "B" + (-n) : "N";
+    if(jcSub==="urara"){g.save();g.scale(320/384,200/216);uraraLCD(g,S,true);g.restore();dJM.t.needsUpdate=true;return}
     // v307: 形式ごとに画面の描き方を変える（285系は緑の文字だけの古い表示、8000系は橙の文字、キハ187系は機関の状態。どれも画面の中身は資料が無く推定）
     const dTxt = dist >= 1000 ? (dist / 1000).toFixed(1) + " km" : dist + " m";
     if (jcSub === "c8000") {   // v307: 8000系（8600系の写真のカラー液晶から推定）: 左に大きな速度、右にノッチの色の帯、下に次駅
@@ -19692,15 +19868,6 @@ const Cab = (() => {
       g.font = "bold 16px sans-serif"; g.fillStyle = "#1d3550"; g.fillText((S.doorOpen ? "戸 開" : "戸 閉") + "　" + lab0, 12, 176); dJM.t.needsUpdate = true; return; }
     if (jcSub === "c285") { const fg = "#58e070"; g.fillStyle = "#020604"; g.fillRect(0, 0, 320, 200); g.fillStyle = fg; g.font = "bold 22px 'Courier New',monospace"; g.textAlign = "left"; g.textBaseline = "middle";
       [["ノッチ", lab0], ["次駅", nxt ? nxt.name : "--"], ["距離", dist >= 1000 ? (dist / 1000).toFixed(1) + "km" : dist + "m"], ["戸", S.doorOpen ? "開" : "閉"], ["速度", Math.round(S.speed) + "km/h"]].forEach((r, i) => { g.fillText(r[0], 12, 24 + i * 37); g.fillText(r[1], 110, 24 + i * 37, 200); }); dJM.t.needsUpdate = true; return; }
-    if (jcSub === "urara") {   // v307: 227系は 2 面とも計器（写真: 中央の液晶に空気圧の kPa の計器と電流計）
-      // v311: 液晶らしく（明るめの紺の地と見出しの帯に時刻）。以前は暗い地に計器だけで、くぼんだ箱のアナログ計器に見えた
-      g.fillStyle = "#17232d"; g.fillRect(0, 0, 320, 200); g.fillStyle = "#2f5878"; g.fillRect(0, 0, 320, 22); g.fillStyle = "#e6eef4"; g.font = "bold 13px sans-serif"; g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(tm.slice(0, 5), 312, 11); const bcv = kBrakeFrac(S) * 450, mrv = 820 - bcv * 0.05, amp = Math.max(0, n) / Math.max(1, MC_N) * 600 * (S.speed > 0.5 || n > 0 ? 1 : 0);
-      const arcG = (cx, cy, R, v, mx, lab, unit, col, v2) => { const a0 = Math.PI * 0.8, a1 = Math.PI * 2.2; g.lineWidth = 3; g.strokeStyle = "#6f7d86"; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke();
-        g.fillStyle = "#aab6bd"; g.font = "11px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; for (let k = 0; k <= 5; k++) { const a = a0 + (a1 - a0) * k / 5; g.fillText(String(Math.round(mx * k / 5)), cx + Math.cos(a) * (R - 15), cy + Math.sin(a) * (R - 15)); }
-        const nd = (val, c) => { const a = a0 + (a1 - a0) * Math.min(1, val / mx); g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R - 4), cy + Math.sin(a) * (R - 4)); g.stroke(); };
-        nd(v, col); if (v2 != null) nd(v2, "#e0483a"); g.fillStyle = "#dfe6ea"; g.font = "bold 13px sans-serif"; g.fillText(lab, cx, cy + R * 0.55); g.font = "11px sans-serif"; g.fillText(unit, cx, cy + R * 0.8); };
-      arcG(85, 112, 62, mrv, 1000, "空気圧", "kPa", "#f2f2f2", bcv); arcG(235, 112, 62, amp, 1000, "電流計", "A", "#f2f2f2");
-      g.fillStyle = "#9fb3c6"; g.font = "bold 13px sans-serif"; g.textAlign = "left"; g.fillText(lab0 + "　" + (nxt ? nxt.name : ""), 8, 190); dJM.t.needsUpdate = true; return; }
     if (jcSub === "c187") { g.fillStyle = "#0b0f0c"; g.fillRect(0, 0, 320, 200); g.fillStyle = "#2c4a32"; g.fillRect(0, 0, 320, 26); g.fillStyle = "#e4efe6"; g.font = "bold 15px sans-serif"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText("機関・運転", 8, 13); g.textAlign = "right"; g.fillText(tm.slice(0, 5), 312, 13);
       const dir = S.speed >= 50 ? "直結" : "変速", rpm = n > 0 ? Math.round(900 + n / Math.max(1, MC_N) * 1100) : 700;
       g.textAlign = "left"; g.font = "bold 40px 'Courier New',monospace"; g.fillStyle = n > 0 ? "#7fe08f" : "#d0d8d2"; g.fillText(lab0, 12, 62); g.font = "bold 22px sans-serif"; g.fillStyle = "#f0c060"; g.fillText(n > 0 ? dir : "中立", 110, 62); g.fillStyle = "#cfe0d4"; g.fillText(rpm + " rpm", 190, 62);
@@ -19832,11 +19999,11 @@ const Cab = (() => {
     textPlate(lg, 0, 0.068, 0.068, 0.022, name);
     const lamp = new THREE.MeshBasicMaterial({color:0x222829});
     box(0.056, 0.034, 0.010, LM.steel, 0, 0.101, 0.012, lg);   // v296: 表示灯の金属の縁（消えている時も本体の形が見えるように）
-    box(0.045, 0.025, 0.012, lamp, 0, 0.101, 0.016, lg);
-    return lamp;
+    box(0.045, 0.025, 0.012, lamp, 0, 0.101, 0.019, lg);
+    return lg.children[lg.children.length-1];
   });
   const lcBtns = [];   // v296: MOMO2（1011号）はスイッチの並びが違う（setNotches で並べ替える）
-  for (const [i, col] of [0x9d2220, 0x2b784c, 0xcb8a39, 0x99a1a0, 0x262a2b, 0x262a2b].entries()) {
+  for (const [i, col] of [0xb82520, 0xb82520, 0xb82520, 0xb82520, 0xb82520, 0xb82520].entries()) {
     const x = -0.45 + (i % 3) * 0.09;
     const y = -0.016 - Math.floor(i / 3) * 0.07;
     const b = box(0.056, 0.048, 0.018, LM.edge, x, y, 0.014, LG);
@@ -19845,13 +20012,13 @@ const Cab = (() => {
   }
   function lcLayout(momo2){   // 1 編成目: 3 列 2 段 / 2 編成目: 下の縁に 6 つを 1 列（2 編成目は配置が違うという資料による。並びそのものは推定）
     // v307: 1 編成目（9201）は速度計を右へ、液晶を中央へ（2 編成目は配置が違うという資料による。1 編成目の並びは推定）
-    lcDial.position.x = momo2 ? -0.025 : 0.33; lcRim.position.x = lcDial.position.x;
+    firstDesk.visible=!momo2; lcDial.position.x = momo2 ? -0.025 : 0.324; lcRim.position.x = lcDial.position.x;
     // MOMO2: 右の高い台の上に黒い玉の小さなレバー（写真）。MOMO（9201）は机の上の低い台（推定）
     lcPed2.visible = momo2; lcLevBox.forEach(b => { b.userData.px ??= b.position.x; b.userData.dy ??= 0; b.position.x = b.userData.px + (momo2 ? 0.12 : 0); }); lcLevBox[0].visible = !momo2;
-    lcLampG.forEach((g, i) => g.position.set(momo2 ? -0.43 + (i % 2) * 0.081 : -0.43 + i * 0.081, momo2 ? -Math.floor(i / 2) * 0.062 : 0, 0));
+    lcLampG.forEach((g, i) => g.position.set(momo2 ? -0.43 + (i % 2) * 0.081 : -.1 + i*.081, momo2 ? -Math.floor(i / 2) * 0.062 : 0, 0));
     lcLever.position.x = momo2 ? 0.50 : 0.38; lcLever.scale.setScalar(momo2 ? 0.62 : 0.83);
-    for (const q of lcBtns){ let x = q.x, y = q.y; if (momo2){ x = -0.535 + q.i * 0.06; y = -0.085; }
-      q.b.position.set(x, y, 0.014); q.c.position.set(x, y, 0.029); } }
+    for (const q of lcBtns){ let x = q.i%2? .045:-.07, y=.022-.061*Math.floor(q.i/2); if (momo2){ x = -0.535 + q.i * 0.06; y = -0.085; }
+      q.c.material.color.setHex(momo2?[0x9d2220,0x2b784c,0xcb8a39,0x99a1a0,0x262a2b,0x262a2b][q.i]:0xc62822); q.b.position.set(x, y, 0.014); q.c.position.set(x, y, 0.029); } }
   for (const x of [-0.54, 0.54]) for (const y of [-0.126, 0.126]) {
     cyl(0.006, 0.006, 0.006, LM.steel, x, y, 0.008, LG).rotation.x = Math.PI / 2;
   }
@@ -19867,6 +20034,58 @@ const Cab = (() => {
     [-0.015,-0.322,-0.60],[0.025,-0.33,-0.60],[0.03,-0.38,-0.60]].map(p=>new THREE.Vector3(...p));
   LC.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(grabPoints),24,0.011,7,false),LM.steel));
   const lcHit = cyl(0.082, 0.082, 0.25, hitM, 0, 0.105, 0, lcLever);
+
+  // 9201: dark wraparound binnacle, paired vertical switch banks and a separate right dial.
+  // The button captions and dimensions are approximations. Keep the 1011 controls independent.
+  const firstDesk=new THREE.Group();LG.add(firstDesk);
+  const charcoal=pm(0x171b20,{shininess:24,specular:0x454c54}), silver=pm(0x939ca3,{shininess:80,specular:0xbbc4d1});
+  const ruby=pm(0xbe1f16,{shininess:75,specular:0xee9780});
+  function fastener(p,x,y,z){
+    cyl(.005,.005,.003,silver,x,y,z,p,10).rotation.x=Math.PI/2;
+    box(.007,.0014,.001,charcoal,x,y,z+.0017,p).rotation.z=(x+y)*14;
+  }
+  for(const side of [-1,1]){
+    const wing=new THREE.Group();wing.position.set(.70*side,0,-.009);wing.rotation.y=-side*.48;firstDesk.add(wing);
+    box(.189,.304,.033,LM.face,.094*side,0,-.014,wing);
+    box(.19,.022,.06,LM.edge,.094*side,.15,-.015,wing);
+    for(let j=0;j<8;j++)box(.118,.006,.011,charcoal,.09*side,.04-j*.012,.005,wing);
+    for(const y of [-.114,.113])fastener(wing,.151*side,y,.005);
+  }
+  for(const x of [-.07,.045]){
+    box(.077,.198,.008,charcoal,x,-.018,.004,firstDesk);
+    for(const y of [-.110,.068])fastener(firstDesk,x-.028,y,.01);
+  }
+  for(const [i,name] of ["開","閉","開","閉","開","閉"].entries()){
+    textPlate(firstDesk,i%2?.045:-.07,.059-.061*Math.floor(i/2),.047,.018,name);
+  }
+  for(const [i,name] of ["前照灯","室内灯","放送","暖房","送風","予備"].entries()){
+    const x=.49+i%3*.079,y=.032-Math.floor(i/3)*.091;
+    textPlate(firstDesk,x,y+.047,.071,.023,name);
+    box(.053,.061,.015,charcoal,x,y,.009,firstDesk);
+    box(.039,.046,.022,LM.edge,x,y,.022,firstDesk).rotation.x=i%2?.19:-.19;
+    box(.019,.003,.003,silver,x,y+.012,.036,firstDesk);
+  }
+  for(const x of [-.448,-.337,-.224]){
+    cyl(.023,.023,.012,charcoal,x,-.094,.012,firstDesk).rotation.x=Math.PI/2;
+    cyl(.016,.019,.022,LM.rubber,x,-.094,.029,firstDesk,16).rotation.x=Math.PI/2;
+    box(.003,.013,.002,silver,x,-.087,.041,firstDesk).rotation.z=.2;
+  }
+  // Guard collar, mushroom button, and a tucked-in keypad beneath the left display.
+  for(const [r,z,m] of [[.038,.012,charcoal],[.026,.028,silver],[.03,.044,ruby]])cyl(r,r,.016,m,.147,-.078,z,firstDesk,24).rotation.x=Math.PI/2;
+  textPlate(firstDesk,.147,-.022,.072,.024,"非常");
+  for(let j=0;j<12;j++)box(.023,.015,.009,j===11?ruby:LM.edge,-.646+j%4*.03,-.077-Math.floor(j/4)*.021,.01,firstDesk);
+  for(const x of [-.526,-.146,.209,.429,.685])for(const y of [-.131,.121])fastener(firstDesk,x,y,.003);
+  for(const [r,t,m] of [[.103,.004,silver],[.098,.003,charcoal]]){
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,64),m);ring.position.set(.324,-.012,.021);firstDesk.add(ring);
+  }
+  // Thin slotted gate and engraved directions on the single controller.
+  for(const [i,name] of ["制動","切","力行"].entries()){
+    const plate=new THREE.Group();lcLevBox[1].add(plate);plate.rotation.x=-Math.PI/2;plate.position.set(.049,.006,(i-1)*.064);
+    textPlate(plate,0,0,.056,.023,name);plate.children[0].position.z=.001;
+  }
+  for(const x of [-.069,.069])for(const z of [-.103,.103])cyl(.005,.005,.002,charcoal,x,.006,z,lcLevBox[1]);
+  for(let i=0;i<5;i++)cyl(.027-i*.0025,.029-i*.0025,.007,charcoal,0,.023+.009*i,0,lcLever);
+  cyl(.021,.018,.009,silver,0,.094,0,lcLever);
 
   function windowWiper(parent, x, y, z, length, rest, sweep) {
     const pivot = new THREE.Group(); pivot.position.set(x, y, z); parent.add(pivot);
@@ -19901,6 +20120,18 @@ const Cab = (() => {
   const uPressure = lcd(uPanel,-0.165,-0.005,0.139,0.200,164,224);
   uPanel.children.slice(-2).forEach(o => o.visible = false);   // v296: 空気圧は速度の液晶の中に出す（227系は運転士の前に液晶 2 面と右の袖に 1 面。以前は空気圧が別の画面で 4 面に見えた）
   const uPr = { mr: 0, bc: 0 };
+  const uCentre=new THREE.Group();uCentre.position.x=-.122;uPanel.add(uCentre);
+  box(.135,.265,.018,charcoal,0,0,.007,uCentre);
+  for(const y of [-.076,.076]){
+    const tint=y>0?ruby:pm(0xe9c862);
+    for(const [radius,z,mat] of [[.043,.018,JM.black],[.038,.026,silver],[.031,.034,tint]]){
+      cyl(radius,radius,.009,mat,0,y,z,uCentre,28).rotation.x=Math.PI/2;
+    }
+  }
+  for(const x of [-.054,.054])for(const y of [-.119,.119])fastener(uCentre,x,y,.018);
+  cyl(.018,.018,.016,silver,0,0,.024,uCentre).rotation.x=Math.PI/2;
+  box(.011,.038,.016,charcoal,0,0,.035,uCentre).rotation.z=-.35;
+  
   // v296: 227系は表示灯の無いグラスコックピット。右の袖も液晶（表示灯・スイッチの代わりに画面の中の表示）
   const uWing = lcd(uPanel, 0.58, -0.005, 0.22, 0.22, 256, 256), uWingM = uPanel.children.slice(-2);
   { const wg = new THREE.Group(); wg.position.set(0.50, 0.01, 0.0);   // v307: 右のレバーの握りに重ならないよう上へ
@@ -20793,10 +21024,11 @@ const Cab = (() => {
 
   function drawUrara(S) {
     const speed = Math.round(S.speed), lim = limitAt(S.pos);
-    const key = speed + "|" + lim + "|" + S.doorOpen;
+    const key = jcSub+"|"+S.notch+"|"+S.emergency+"|"+(S.doorLock>0)+"|"+speed + "|" + lim + "|" + S.doorOpen;
     if (uSpeed.key === key) return;
     uSpeed.key = key;
     const g = uSpeed.c.getContext("2d");
+    if(jcSub==="urara"){uraraLCD(g,S,false);uSpeed.t.needsUpdate=true;return}
     if (jcSub === "u273") {   // v307: 273系の右の液晶は 0〜160 の丸い速度計と ATS-S・ATS-P の表示の帯（写真）
       g.fillStyle = "#06090c"; g.fillRect(0, 0, 384, 216); const cx = 150, cy = 120, R = 86, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
       g.lineWidth = 4; g.strokeStyle = "#cfd8de"; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke();
@@ -20860,8 +21092,8 @@ const Cab = (() => {
       drawGauge(lcSpeed.c, speed, 60, "速度計", "km/h", true, 6, true);
       lcSpeed.t.needsUpdate = true;
     }
-    const lampsOn = [!S.doorOpen, n > 0, n < 0, !!S.emergency];
-    lcLamps.forEach((m, i) => m.color.setHex(lampsOn[i] ? [0x76d265,0x76d265,0xf1af45,0xeb4240][i] : 0x4a5256));   // v296: 消えている時も灰色に見える色
+    const lampsOn = [!S.doorOpen && !(S.doorLock>0), n > 0 && !S.emergency && !S.doorOpen && !(S.doorLock>0), kBrakeFrac(S)>.015 || !!S.emergency, !!S.emergency];
+    lcLamps.forEach((m, i) => m.material.color.setHex(lampsOn[i] ? [0x76d265,0x76d265,0xf1af45,0xeb4240][i] : 0x4a5256));   // v296: 消えている時も灰色に見える色
     drawLcMon(S);
     const nxt = S.stops && S.stops[S.stopIndex];
     const label = S.emergency ? "非常" : n > 0 ? "P" + n : n < 0 ? "B" + (-n) : "N";
@@ -20869,8 +21101,8 @@ const Cab = (() => {
     if (lcStatus.key !== key) {
       lcStatus.key = key;
       const g = lcStatus.c.getContext("2d");
-      g.fillStyle = "#202824"; g.fillRect(0, 0, 320, 160);
-      g.fillStyle = "#bcdc91"; g.font = "bold 56px monospace"; g.fillText(label, 15, 65);
+      g.fillStyle = "#071b2e"; g.fillRect(0, 0, 320, 160); g.fillStyle="#11395b";g.fillRect(0,0,320,76);
+      g.fillStyle = S.emergency?"#ff765a":"#cef1ff"; g.font = "bold 56px monospace"; g.fillText(label, 15, 65);
       g.font = "25px sans-serif"; g.textAlign = "right"; g.fillText(S.doorOpen ? "戸開" : "戸閉", 303, 54);
       g.textAlign = "left"; g.fillRect(15, 80, 290, 2);
       g.font = "bold 29px sans-serif"; g.fillText(nxt ? nxt.name : "終点", 15, 129, 290);
@@ -20966,7 +21198,7 @@ const Cab = (() => {
   }
   function render(r) {
     if(camC.aspect!==camera.aspect || camC.fov!==camera.fov){ camC.aspect=camera.aspect; camC.fov=camera.fov; camC.updateProjectionMatrix(); }
-    camC.rotation.y = S._headYaw || 0;
+    camC.rotation.set(-.292*DeskView.tilt,S._headYaw||0,0,"YXZ");
     r.clearDepth(); drawScene(sceneC, camC, 2);
   }
   function screenPos() {   // テスト用: ハンドル位置の画面座標
@@ -21036,7 +21268,7 @@ const Cab = (() => {
     //   223系: アナログの速度計・圧力計、ATS の表示灯。285系: 223系に近い配置で高運転台、青みの机。キハ187系: 機関の表示灯（ATS の電車用の表示は無し）
     //   2700系: 液晶の速度計と表示灯、機関の表示灯、次駅停車。8000系: 液晶のモニタの代わりにアナログ計器 4 つ、貫通扉なしで前の柱が大きく傾く
     const glass = kind === "urara", diesel = sub === "c187" || sub === "c2700", shikoku = sub === "c2700" || sub === "c8000";
-    urara.visible = glass; jcAnalog.forEach(m => m.visible = !glass); uWingM.forEach(m => m.visible = kind === "urara");
+    urara.visible = glass; uCentre.visible=sub==="urara"; jcAnalog.forEach(m => m.visible = !glass); uWingM.forEach(m => m.visible = kind === "urara");
     jcDiesel.visible = diesel; jcShikoku.visible = shikoku; jcATS.visible = !glass && !diesel && !shikoku;
     jcDoor.visible = (kind === "commuter" && !glass && sub !== "c8000") || sub === "c2700";
     jcDoor.position.x = sub === "c2700" ? -0.10 : sub === "c285" ? 0.10 : 0; jcDoor.scale.set(sub === "c2700" ? 1.12 : sub === "c285" ? 0.80 : 1, 1, 1);   // 2700系の扉は少し左寄りで幅広、285系は狭い（推定）
@@ -21075,10 +21307,10 @@ const Cab = (() => {
     hsSet700(hsV700);
     LC.children.forEach(ch => { if (ch !== lcRoom) ch.position.y = (ch.userData.y0 ??= ch.position.y) + (kind === "momo2" ? -0.075 : 0.02) + ((ch === lcLever || ch === lcPed2 || lcLevBox.includes(ch)) && kind === "momo2" ? 0.07 : 0) + (ch === lcLever && kind === "momo2" ? 0.03 : 0); });   // 1011号（MOMO2）は机が低い
     lcLayout(kind === "momo2");
-    if (isLC) {   // v307: 1011号（MOMO2）は写真の黒い回り込む机・小さな液晶 2 つ。9201号（1 編成目）は運転台の写真が無く、机が高いという資料だけ → 明るい灰色の机と大きな右の液晶（推定）
+    if (isLC) {   // v307: 1011号（MOMO2）は写真の黒い回り込む机・小さな液晶 2 つ。9201号（1 編成目）は運転台の写真が無く、机が高いという資料だけ → 暗色の机と左側の液晶（写真を参考に推定）
       const m2 = kind === "momo2"; if (!LC.userData.mats) { LC.userData.mats = new Map(); LC.traverse(o => { const m = o.material; if (m && !Array.isArray(m) && /^lc:/.test(m.name || "") && !LC.userData.mats.has(m)) LC.userData.mats.set(m, m.color.getHex()); }); }
-      for (const [m, c0] of LC.userData.mats) m.color.setHex(m2 ? ({ "lc:top": 0x1e2022, "lc:edge": 0x141516, "lc:face": 0x1a1c1e })[m.name] : ({ "lc:top": 0x6d7275, "lc:edge": 0x4a4f53, "lc:face": 0x5a5f63 })[m.name] ?? c0);
-      lcStatusM.forEach(o => { o.userData.p0 ??= o.position.clone(); o.position.copy(o.userData.p0); o.scale.setScalar(m2 ? 0.72 : 1.18); o.position.x += m2 ? 0.04 : -0.36; }); }
+      for (const [m, c0] of LC.userData.mats) m.color.setHex(m2 ? ({ "lc:top": 0x1e2022, "lc:edge": 0x141516, "lc:face": 0x1a1c1e })[m.name] : ({ "lc:top": 0x292c31, "lc:edge": 0x191d22, "lc:face": 0x25282e })[m.name] ?? c0);
+      lcStatusM.forEach(o => { o.userData.p0 ??= o.position.clone(); o.position.copy(o.userData.p0); o.scale.setScalar(m2 ? 0.72 : .93); o.position.x += m2 ? 0.04 : -.681; }); }
     if (isRK) { rkFrac.mc = 0; rkFrac.bv = 0; for (const o of rkCur.gauges) o.last = null;
       if (rkCur.dMC){ const l = ["切"]; for (let i = 1; i <= np; i++) l.push(String(i)); rkPaintDial(rkCur.dMC, l); }
       if (rkCur.dBV){ let l = ["運"]; for (let i = 1; i <= nb; i++) l.push(String(i)); l.push("非");
@@ -21171,10 +21403,15 @@ const Cab = (() => {
       for(const p of kitB) if(kVis(p.g)) wkStaff(p.cm.c);
       const mv = []; G.traverse(o => { const w = o.userData.walkPos; if(w){ mv.push([o, o.position.x, o.position.z]); o.position.x = w[0]; o.position.z = w[1]; } });
       root.position.set(0, 0, 0); root.updateMatrixWorld(true);
-      const gInv = new THREE.Matrix4().copy(G.matrixWorld).invert(), kg = !lc && !jc && K.gauges.find(o => o.src === "spd"), glass = jc && urara.visible, src = lc ? lcSpeed : jc ? (glass ? uSpeed : gJS) : kg && kg.cm;
+      const gInv = new THREE.Matrix4().copy(G.matrixWorld).invert(), kg = !lc && !jc && K.gauges.find(o => o.src === "spd"), glass = jc && urara.visible, src = lc ? lcSpeed : jc ? (glass ? (kind==="urara"?dJM:uSpeed) : gJS) : kg && kg.cm;
       // 速度計だけは別の絵にして、乗っている電車の速さで描き直す（元の計器で描いて写す。運転モードの計器はそのあと必ず描き直される）
       const spd = src ? (() => { const c = document.createElement("canvas"); c.width = src.c.width; c.height = src.c.height; const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return { c, t }; })() : null;
       const spdDraw = (v, open) => { if(lc) drawGauge(src.c, v, 60, "速度計", "km/h", lc, 6, lc); else if(kg){ kg.last = null; rkDrawGauge(kg, { speed: v, notch: 0, bv: 0, t: 0, emergency: false }, 0); kg.last = null; }
+        else if(glass && kind==="urara"){
+          const g=spd.c.getContext("2d");g.save();g.scale(320/384,200/216);
+          uraraLCD(g,{speed:v,notch:0,pos:NaN,stops:sim.stops,stopIndex:0,doorOpen:!!open},true);
+          g.restore();spd.t.needsUpdate=true;return;
+        }
         else if(glass){ const k0 = jcSub; jcSub = kind; uSpeed.key = ""; drawUrara({ speed: v, pos: NaN, doorOpen: !!open, stops: sim.stops, stopIndex: 0, notch: 0 }); uSpeed.key = ""; jcSub = k0; }
         else { drawGauge(gJS.c, v, gJS.max, gJS.label, gJS.unit, gJS.red, gJS.ticks); gJS.last = null; }
         src.t.needsUpdate = true; const g = spd.c.getContext("2d"); g.clearRect(0, 0, spd.c.width, spd.c.height); g.drawImage(src.c, 0, 0); spd.t.needsUpdate = true; };
@@ -21832,7 +22069,7 @@ const Car = (() => {
         lookUpdate(dt);
         // v143: 頭の慣性（ブレーキで前へ・曲がると外へ。前へ振られると少しうつむく）と衝突・段差の衝撃のぶれ
         const e = rigU.eye, sk = R.shk, jx = vnoise(R.t * 19 + 3) * sk * 0.45, jy = vnoise(R.t * 23 + 9) * sk * 0.35;
-        eyeV.set(e.x + R.hx, e.y, e.z + R.hz); rigB.localToWorld(eyeV); tgtV.set(e.x + R.hx * 0.6 + Math.sin(look.yaw) * 20 + jx, e.y - Math.tan(e.pitch * Math.PI / 180) * 20 + Math.tan(look.pitch) * 20 - R.hz * 3.5 + jy, e.z + R.hz + Math.cos(look.yaw) * 20); rigB.localToWorld(tgtV);
+        eyeV.set(e.x + R.hx, e.y, e.z + R.hz); rigB.localToWorld(eyeV); tgtV.set(e.x + R.hx * 0.6 + Math.sin(look.yaw) * 20 + jx, e.y - Math.tan(e.pitch * Math.PI / 180 + (P===PROFILES.bus? .073:0) + DeskView.tilt*(P===PROFILES.bus? .47:P.bike? .34:.38)) * 20 + Math.tan(look.pitch) * 20 - R.hz * 3.5 + jy, e.z + R.hz + Math.cos(look.yaw) * 20); rigB.localToWorld(tgtV);
         camera.up.set(0, 1, 0).transformDirection(rigB.matrixWorld);
         if (P.bike || P===PROFILES.bus) camera.up.lerp(UP0, P.bike ? 0.45 : 0.23).normalize();
         camera.position.copy(eyeV); camera.lookAt(tgtV);
@@ -21843,7 +22080,7 @@ const Car = (() => {
         lookUpdate(dt); const cy = Math.cos(look.yaw), sy = Math.sin(look.yaw);
         const hy = (C.heave || 0) + vnoise(R.t * 23 + 9) * R.shk * 0.02;
         camera.position.set(C.x + sx * (d.x + R.hx) + fx * (d.f + R.hz), C.h + d.y + hy, C.z + sz * (d.x + R.hx) + fz * (d.f + R.hz));
-        camera.lookAt(C.x + (fx * cy + sx * sy) * 20 + fx * d.f + sx * d.x, C.h + d.y + hy - 0.22 + Math.sin(-C.pitch) * 20 + Math.tan(look.pitch) * 20 - R.hz * 3.5, C.z + (fz * cy + sz * sy) * 20 + fz * d.f + sz * d.x);
+        camera.lookAt(C.x + (fx * cy + sx * sy) * 20 + fx * d.f + sx * d.x, C.h + d.y + hy - 0.22 - DeskView.tilt*8 + Math.sin(-C.pitch) * 20 + Math.tan(look.pitch) * 20 - R.hz * 3.5, C.z + (fz * cy + sz * sy) * 20 + fz * d.f + sz * d.x);
       }
       // 画角: 横が見えるように広く（横の画角が約 100°。縦長の画面でも縦 88° まで）。車の外から見る視点では元の 56° に戻す
       { const fv = Math.max(62, Math.min(88, 2 * Math.atan(Math.tan(50 * Math.PI / 180) / camera.aspect) * 180 / Math.PI)) + (P.bike ? 10 : 0); if (Math.abs(camera.fov - fv) > 0.05) { camera.fov = fv; camera.updateProjectionMatrix(); } }
@@ -22781,7 +23018,7 @@ const Heli = (() => {
       body.visible = false; camera.up.set(0, 1, 0);
       const sx = fz, sz = -fx;
       camera.position.set(H.x + fx * 1.9 + sx * 0.35, H.y + 1.75, H.z + fz * 1.9 + sz * 0.35);
-      const a = H.yaw + H.camYaw, p = -0.14 - (H.camPitch - 0.3) * 0.8 - H.pitch * 0.6;
+      const a = H.yaw + H.camYaw, p = -0.14 - DeskView.tilt*.32 - (H.camPitch - 0.3) * 0.8 - H.pitch * 0.6;
       camera.lookAt(camera.position.x + Math.sin(a) * Math.cos(p) * 30, camera.position.y + Math.sin(p) * 30, camera.position.z + Math.cos(a) * Math.cos(p) * 30);
       camPos.set(0, 0, 0); return;
     }
@@ -34788,6 +35025,7 @@ function loop(now){
   const driving=S.mode==="bus" || S.mode==="car" || (S.mode==="tram" && S.running) || (S.mode==="heli" && Heli.H.active);
   // 描画が遅れても物理の刻みを維持する。長いタブ中断からの復帰で一度に進めない。
   const dt=Math.min(driving ? 0.20 : 0.05, elapsed);
+  DeskView.tick(dt);
   Pad.poll(dt);
   if(Trams.ready && (PAGE!=="play" || window.__playReady || DRAW.gate)) simTraffic(Math.min(dt,0.075), dt);   // v356: 読み込みの間は動かさない
   Stream.tick(); HiStream.tick(); ShopFronts.tick(); WallDetail.tick(); MarkAdd.tick(); Env.tick(dt); HumanKit.tick(dt);
@@ -34833,6 +35071,7 @@ function loop(now){
   if(S.mode==="car"||S.mode==="bus") Mirrors.render(renderer, scene);
   Cab.active = S.mode==="tram" && S.running && S.view==="cab";
   if(Cab.active){ Mirrors.renderTram(renderer, scene); Cab.update(dt,S); renderer.autoClear=false; Cab.render(renderer); renderer.autoClear=true; }
+  if(S.mode==="heli" && Heli.H.active && Heli.H.view==="cockpit") FlightDesk(Heli.H);
   RouteLight.draw(); layoutHud(); Clock.render(); if(S.mode==="bus" && Bus.active) Cab.updateStaff(); TT.tick(dt); TTFind.tick(Math.max(dt,elapsed||0));
   requestAnimationFrame(loop);
 }

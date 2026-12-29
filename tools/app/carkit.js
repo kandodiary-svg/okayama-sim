@@ -682,8 +682,16 @@ ${GL_OPEN}`);
   const live = { clock: () => "", night: () => 0, fuel: () => null, navi: null, taxi: () => null, sun: null, rain: () => 0, light: () => 0, dome: () => 0, gain: 1, temp: null };
   const FONT = "'Hiragino Sans','Noto Sans JP',sans-serif";
   const T_ = (g, t, x, y, px, c, al, w) => { g.font = (w || "bold") + " " + px + "px " + FONT; g.fillStyle = c; g.textAlign = al || "center"; g.textBaseline = "middle"; g.fillText(t, x, y); };
-  function dialBg(g, cx, cy, r, o) { const a0 = o.a0 === undefined ? 135 : o.a0, sw = o.sw || 270; const q = g.createRadialGradient(cx, cy, r * 0.1, cx, cy, r); q.addColorStop(0, o.in || "#1c2025"); q.addColorStop(1, o.out || "#090a0c"); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.strokeStyle = o.ring || "#8a9095"; g.lineWidth = r * 0.03; g.stroke();
+  function dialBg(g, cx, cy, r, o) {
+    g.save();g.translate(cx,cy);
+    const bezel=g.createLinearGradient(-r*.5,-r,r*.5,r);
+    ["#a2acb6","#32383f","#12151a","#51575c","#c2c9d2"].forEach((col,i)=>bezel.addColorStop(i*.25,col));
+    g.strokeStyle=bezel;g.lineWidth=r*.043;g.beginPath();g.arc(0,0,r*1.002,0,7);g.stroke();g.restore(); const a0 = o.a0 === undefined ? 135 : o.a0, sw = o.sw || 270; const q = g.createRadialGradient(cx, cy, r * 0.1, cx, cy, r); q.addColorStop(0, o.in || "#1c2025"); q.addColorStop(1, o.out || "#090a0c"); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.strokeStyle = o.ring || "#8a9095"; g.lineWidth = r * 0.03; g.stroke();
     const n = Math.round(o.max / o.minor); for (let i = 0; i <= n; i++) { const v = i * o.minor, big = Math.abs(v / o.major - Math.round(v / o.major)) < 1e-6, a = (-a0 + sw * v / o.max) * D2R, s = Math.sin(a), c = -Math.cos(a), r1 = r * 0.93, r0 = r * (big ? 0.80 : 0.87); g.strokeStyle = o.red && v >= o.red ? "#e0402f" : "#eef0ea"; g.lineWidth = r * (big ? 0.030 : 0.014); g.beginPath(); g.moveTo(cx + s * r0, cy + c * r0); g.lineTo(cx + s * r1, cy + c * r1); g.stroke(); if (big) T_(g, String(o.lab ? o.lab(v) : v), cx + s * r * 0.64, cy + c * r * 0.64, r * (o.fs || 0.19), "#f1f2ec"); }
+    g.save();g.translate(cx,cy);
+    const glass=g.createLinearGradient(0,-r,0,r*.35);
+    glass.addColorStop(0,"rgba(158,196,221,.21)");glass.addColorStop(.77,"rgba(174,205,239,.03)");glass.addColorStop(1,"rgba(190,205,216,0)");
+    g.fillStyle=glass;g.beginPath();g.arc(0,0,r*.96,3.24,6.15);g.quadraticCurveTo(0,-r*.42,-r*.95,-r*.1);g.fill();g.restore();
     if (o.unit) T_(g, o.unit, cx, cy + r * (o.uy || 0.42), r * 0.12, "#a9afb2"); }
   function needle(g, cx, cy, r, v, o, col) { const a = (-(o.a0 === undefined ? 135 : o.a0) + (o.sw || 270) * clamp(v / o.max, 0, 1.03)) * D2R, s = Math.sin(a), c = -Math.cos(a); g.strokeStyle = col || "#ff6a2b"; g.lineCap = "round"; g.lineWidth = r * 0.045; g.beginPath(); g.moveTo(cx - s * r * 0.12, cy - c * r * 0.12); g.lineTo(cx + s * r * 0.84, cy + c * r * 0.84); g.stroke(); g.fillStyle = "#1a1c1f"; g.beginPath(); g.arc(cx, cy, r * 0.13, 0, 7); g.fill(); g.strokeStyle = "#3a3e42"; g.lineWidth = r * 0.02; g.stroke(); }
   const fuelBar = (g, x, y, w, h, f, c) => { if (f === null) return; T_(g, "E", x - h * 0.7, y + h / 2, h * 1.1, "#cfd4d2"); T_(g, "F", x + w + h * 0.7, y + h / 2, h * 1.1, "#cfd4d2"); for (let i = 0; i < 8; i++) { g.fillStyle = i < Math.round(f * 8) ? (f < 0.15 ? "#ffb02e" : c || "#dfe6e4") : "#2a2f33"; g.fillRect(x + i * w / 8 + 1, y, w / 8 - 2, h); } };

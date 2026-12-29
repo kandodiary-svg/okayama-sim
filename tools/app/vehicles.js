@@ -1423,14 +1423,14 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     if(!front){ Bw.disc("hub", 0.095, 30, tw * 0.36, 0, 0, 1, 0.052); for(let i = 0; i < 38; i++){ const a = i / 38 * Math.PI * 2; Bw.box("chain", 0.012, 0.012, 0.012, tw * 0.36 + 0.004, 0.097 * Math.cos(a), 0.097 * Math.sin(a), 0, a, 0); } }   // 後輪の左側のスプロケット
     return toGeo(Bw, PALB);
   }
-  function bikeClusterTex(){      // 二連メーター（左: 回転計 0〜12 ×1000rpm・右: 速度計 0〜200km/h）
+  function bikeClusterTex(){      // 二連メーター（左: 速度計・右: 回転計）
     return canvasT(1024, 364, (g, w, h) => {
       g.fillStyle = "#0b0d10"; g.fillRect(0, 0, w, h);
       const r = h * 0.43, cy = h * 0.5;
-      dialFace(g, w * 0.215, cy, r, 12, 2, (i) => i, -135, 270, 10.6 / 12);
-      dialFace(g, w * 0.785, cy, r, 10, 2, (i) => i * 20, -135, 270, undefined);
+      dialFace(g, w * 0.785, cy, r, 12, 5, (i) => i, -135, 270, 10.6 / 12);
+      dialFace(g, w * 0.215, cy, r, 10, 4, (i) => i * 20, -135, 270, undefined);
       g.fillStyle = "#9aa0a6"; g.font = "bold " + Math.round(r * 0.13) + "px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText("x1000 r/min", w * 0.215, cy + r * 0.40); g.fillText("km/h", w * 0.785, cy + r * 0.40);
+      g.fillText("x1000 r/min", w * 0.785, cy + r * 0.40); g.fillText("km/h", w * 0.215, cy + r * 0.40);
       for(const [c, x] of [["#5a1a14", 0.42], ["#5a4a14", 0.46], ["#164a22", 0.54], ["#14304e", 0.58]]){ g.fillStyle = c; g.beginPath(); g.arc(w * x, h * 0.13, h * 0.034, 0, Math.PI * 2); g.fill(); }
     });
   }
@@ -1545,14 +1545,29 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     // メーター
     { const clu = new THREE.Group(), n = new THREE.Vector3(0, 0.979, -0.206), Xv = new THREE.Vector3(-1, 0, 0), Zv = n.clone().normalize(), Yv = new THREE.Vector3().crossVectors(Zv, Xv);
       clu.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xv, Yv, Zv)); clu.position.set(0, 0.104, 0.062);
-      const W = 0.16, H = W * 364 / 1024, hs = new THREE.Mesh(toGeo((() => { const b = new Builder(); b.rbox("frame", W + 0.014, H + 0.012, 0.03, 0.01, 0, 0, -0.016); return b; })(), PALB), matBody); clu.add(hs);
+      const W = 0.245, H = W * 364 / 1024, hs = new THREE.Mesh(toGeo((() => { const b = new Builder(); b.rbox("frame", W + 0.014, H + 0.012, 0.03, 0.01, 0, 0, -0.016); return b; })(), PALB), matBody); clu.add(hs);
       const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: bikeClusterTex() })); face.position.z = 0.0015; clu.add(face);
       const needleG = (len) => { const sh = new THREE.Shape(); sh.moveTo(-0.0022, -0.01); sh.lineTo(0.0022, -0.01); sh.lineTo(0.0007, len); sh.lineTo(-0.0007, len); sh.closePath(); return new THREE.ShapeGeometry(sh); };
       const nm = new THREE.MeshBasicMaterial({ color: 0xff6a2b, side: THREE.DoubleSide }), cap = new THREE.MeshBasicMaterial({ color: 0x15181b });
       const mkN = (px) => { const nd = new THREE.Mesh(needleG(H * 0.43 * 0.86), nm); nd.position.set(px, 0, 0.0028); clu.add(nd); const c = new THREE.Mesh(new THREE.CircleGeometry(0.0075, 14), cap); c.position.set(px, 0, 0.0036); clu.add(c); return nd; };
-      ud.nTacho = mkN((0.215 - 0.5) * W); ud.nSpeed = mkN((0.785 - 0.5) * W);
+      ud.nSpeed = mkN((0.215 - 0.5) * W); ud.nTacho = mkN((0.785 - 0.5) * W);
+      // Separate chrome lips, gaskets and dial wells, all turning with the upper fork.
+      const steel=new THREE.MeshPhongMaterial({color:0xc3cbd0,specular:0xffffff,shininess:86});
+      const shell=new THREE.MeshPhongMaterial({color:0x202327,shininess:38});
+      for(const side of [-1,1]){
+        const x=side*.285*W;
+        const pod=new THREE.Mesh(new THREE.CylinderGeometry(.043,.039,.051,40),shell);
+        pod.position.set(x,0,-.025);pod.rotation.x=Math.PI/2;clu.add(pod);
+        for(const [r,t,m,z] of [[.041,.0034,steel,.0035],[.0378,.0017,shell,.0037]]){
+          const lip=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,44),m);lip.position.set(x,0,z);clu.add(lip);
+        }
+        for(const y of [-.027,.027]){
+          const bolt=new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,.003,6),steel);
+          bolt.position.set(side*.022,y,.003);bolt.rotation.x=Math.PI/2;clu.add(bolt);
+        }
+      }
       const midC = document.createElement("canvas"); midC.width = 128; midC.height = 96; const midT = new THREE.CanvasTexture(midC);
-      const mid = new THREE.Mesh(new THREE.PlaneGeometry(0.036, 0.027), new THREE.MeshBasicMaterial({ map: midT })); mid.position.set(0, -0.002, 0.002); clu.add(mid); ud.mid = { c: midC, t: midT, key: "" };
+      const mid = new THREE.Mesh(new THREE.PlaneGeometry(0.049, 0.036), new THREE.MeshBasicMaterial({ map: midT })); mid.position.set(0, -0.002, 0.002); clu.add(mid); ud.mid = { c: midC, t: midT, key: "" };
       fork.add(clu); }
 
     /* ---------- ライダー ---------- */
