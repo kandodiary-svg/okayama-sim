@@ -1275,6 +1275,17 @@ float vpN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   }
   #endif`)
         .replace("gl_FragColor = vec4( outgoingLight, diffuseColor.a );", `float vpLE = 0.0;
+  #ifdef VP_INT
+  if(abs(vCar.y-3.89)<.001){
+    float floorY=vVP.y<2.39?1.15:2.39;
+    float h=vVP.y-floorY;
+    float trimAO=smoothstep(0.,.13,abs(h-.072)+abs(vVN.y)*.22);
+    float lampDist=length(vec2(mod(vVP.z+.3,2.2)-1.1,h-.91));
+    float halo=exp(-lampDist*3.1);
+    outgoingLight*=mix(.7,1.,trimAO)*vec3(.79,.70,.60);
+    outgoingLight+=material.diffuseColor*vec3(.46,.29,.13)*halo;
+  }
+  #endif
   #ifdef VP_KNEE
   { vec3 o = outgoingLight - 0.82; outgoingLight = mix(outgoingLight, 0.82 + o / (1.0 + o * 3.0), step(0.0, o)); }   /* v188: 白い車体（新幹線の鼻）が白飛び＋ブルームでぼやけないよう、塗装の明るさの上限を柔らかく抑える */
   #endif
@@ -25988,11 +25999,11 @@ const JR = (() => {
     kiha187:{ len: 21.3, lead: 21.3, w: 2.9, h: 3.7, nose: 1.6, body: 0xc4c9cd, band: 0xc8102e, band2: 0xc8102e, win: 0x24272b, skirt: 0x55595c, pan: [], ex: true, modern: true, diesel: true, slope: 0.7, sign: "特急", wband: "#3a3f44" },
     s2700:  { len: 21.3, lead: 21.3, w: 2.9, h: 3.6, nose: 1.8, body: 0xc8ccd0, band: 0x1f8a4c, band2: 0xf3c300, win: 0x24272b, skirt: 0x55595c, pan: [], ex: true, modern: true, diesel: true, slope: 0.85, sign: "特急", wband: "#33383c" },
     s8000:  { len: 21.0, lead: 21.3, w: 2.9, h: 3.6, nose: 1.8, body: 0xd0d4d7, band: 0xe8631c, band2: 0x2459a8, win: 0x24272b, skirt: 0x55595c, pan: [1, 3], ex: true, modern: true, slope: 0.85, sign: "特急", wband: "#33383c" },
-    k285:   { len: 21.3, lead: 21.3, w: 2.9, h: 4.1, nose: 1.2, body: 0xe9dec7, band: 0x8e2b2b, band2: 0xc59e4a, win: 0x2a2a2a, skirt: 0x5b3a33, pan: [2, 5], ex: true, modern: true, slope: 0.5, sign: "寝台", wband: "#6b2a26" },
+    k285:   { len: 21.3, lead: 21.3, w: 2.9, h: 4.1, nose: 1.2, body: 0xe9dec7, band: 0x8e2b2b, band2: 0xc59e4a, win: 0x2a2a2a, skirt: 0x5b3a33, pan: [2, 4], ex: true, modern: true, slope: 0.5, sign: "寝台", wband: "#6b2a26" },
     k213:   { len: 20.0, lead: 20.0, w: 2.9, h: 3.65, nose: 0.6, body: 0xeef0ee, band: 0x2c5ea8, band2: 0x8ac3e6, win: 0x25282c, skirt: 0x5a5c5e, pan: [1], doors: [-4.75, 4.75], dw: 1.15 },
   };
   // v92: 特急の扉（1 両に片側 2 か所、車端の近く。先頭車は運転室の後ろ）
-  function doorsOf(mk, lead, end){ const M = MODELS[mk]; if(M.ex) return lead ? [-end + 1.4, end - ((WIN[mk] && WIN[mk].cab) || 3.2) - 0.5] : [-end + 1.4, end - 1.4]; if(M.doors) return M.doors; return mk === "kiha47" ? [-5.6, 5.3] : [-5.95, 0, 5.95]; }
+  function doorsOf(mk, lead, end){ if(mk==="k285")return [-9.24]; const M = MODELS[mk]; if(M.ex) return lead ? [-end + 1.4, end - ((WIN[mk] && WIN[mk].cab) || 3.2) - 0.5] : [-end + 1.4, end - 1.4]; if(M.doors) return M.doors; return mk === "kiha47" ? [-5.6, 5.3] : [-5.95, 0, 5.95]; }
   function doorW(mk){ const M = MODELS[mk]; return M.dw || (M.ex ? 0.9 : mk === "kiha47" ? 1.0 : 1.31); }
   // 線ごとの列車（本数は仮定）: 秒間隔・両数・車種・停車秒・最高速度
   const SERV = {
@@ -27234,11 +27245,45 @@ const JR = (() => {
   function stainless(P, L){   // ステンレスの縦の筋（ビード）をうっすら
     const c = P.c; for(let z = -L / 2; z < L / 2; z += 0.12){ c.fillStyle = "rgba(255,255,255,.10)"; c.fillRect(P.X(z), 0, 1, 448); c.fillStyle = "rgba(0,0,0,.07)"; c.fillRect(P.X(z) + 2, 0, 1, 448); }
   }
-  function rbSide(mk, lead, L, left){
+  // Local z points toward the cab on both driving trailers. Keep the window
+  // openings, internal partitions and passenger viewpoints on one schedule.
+  function sleeperPlan(no){
+    const rooms=[],win=[],end=no===1||no===7;
+    const add=(side,type,a,b,level=0)=>{
+      const z=(a+b)/2,d=b-a;
+      rooms.push({side,type,z,d,level});
+      const y=level===1?[1.48,2.08]:level===2?[2.93,3.64]:[1.97,2.81];
+      const w=Math.min(d-.25,type==="twin"?1.56:1.27);
+      win.push({side,z0:z-w/2,z1:z+w/2,y0:y[0],y1:y[1]});
+    };
+    const row=(side,type,a,b,n,level)=>{for(let i=0;i<n;i++)add(side,type,a+(b-a)*i/n,a+(b-a)*(i+1)/n,level)};
+    for(const s of [-1,1]){
+      if(no===4){
+        if(s>0){row(s,"twin",-6.6,6.6,4,1);row(s,"dx",-6.6,6.6,6,2);}
+        else for(let i=-2;i<=2;i++)win.push({side:s,z0:i*2.55-.64,z1:i*2.55+.64,y0:1.96,y1:2.8});
+      }else if(no===3){
+        for(const l of [1,2])row(s,"solo",-7.85,3.15,5,l);
+        win.push({side:s,z0:3.7,z1:7.78,y0:1.92,y1:2.95});
+      }else if(no===5){
+        for(const l of [1,2])row(s,"open",-7.9,6.1,7,l);
+        add(s,"single",6.25,8.55);
+      }else if(end){
+        for(const l of [1,2])row(s,"single",-5.79,s===1?5.21:3.01,s===1?5:4,l);
+        if(s===-1)add(s,"single",3.08,5.21);
+        if(s===1)add(s,"stack",-8.21,-5.86);
+      }else{
+        for(const l of [1,2])row(s,"single",-5.52,5.53,5,l);
+        add(s,"stack",5.65,8.31);
+        if(s===1)add(s,"stack",-8.24,-5.64);
+      }
+    }
+    return {rooms,win,no};
+  }
+  function rbSide(mk, lead, L, left,no){
     const M = MODELS[mk], end = L / 2, doors = doorsOf(mk, lead, end), dw = doorW(mk);
-    return carBodyMat("rb94s:" + mk + lead + left, () => exteriorFinish(canvasLazy(2048, 448, (c) => {
+    return carBodyMat("rb94s:" + mk + lead + left + (no||0), () => exteriorFinish(canvasLazy(2048, 448, (c) => {
       const P = rbSidePainter(c, L, left), F = RBF[mk] || RBF.u227;
-      F.side(P, { L, end, lead, doors, dw, mk, left });
+      F.side(P, { L, end, lead, doors, dw, mk, left, no });
     })));
   }
   function rbFront(mk, lead, top){
@@ -27472,22 +27517,45 @@ const JR = (() => {
     },
     /* 285 系（サンライズ）: 上はベージュ、下はワインレッド、境に金色の線 2 本。2 階建ての窓（下の窓は赤い所） */
     k285: {
-      side(P, o){ const BE = "#e6d8b8", WI = "#8a1f2c"; P.rect(-o.end, 0.99, o.end, 3.75, BE); P.rect(-o.end, 0.99, o.end, 2.05, WI);
-        P.rect(-o.end, 2.06, o.end, 2.09, "#c79b4a"); P.rect(-o.end, 2.12, o.end, 2.15, "#c79b4a");
-        const { end, lead } = o; for(const w of winsOf(o.mk, lead, end)) P.glass(w.z0, w.y0, w.z1, w.y1, false, "#2e2424");
-        doorSet(P, o, BE, { frame: "#a28d72", single: true, y1: 3.0 });
-        for(const z of o.doors){ P.rect(z - o.dw / 2, 1.13, z + o.dw / 2, 2.05, WI); }
-        if(lead) cabSide(P, o, BE, { dz: 2.8, wz1: 2.0, wz0: 1.3, wy0: 2.4, wy1: 3.1 });
-        P.text(lead ? end - 4.6 : 3.2, 3.46, 0.12, "SUNRISE EXPRESS", "#8e2834");
-        P.rect(-end, 0.99, end, 1.07, "#3a2a2c"); },
+      side(P,o){
+        const {end,lead}=o,n=o.no||1,be="#e4d2b3",red="#a63b46",s=o.left?1:-1;
+        P.rect(-end,.99,end,3.75,be);
+        const stop=lead?end-5.15:end;
+        P.rect(-end,2.38,stop,3.75,red);
+        for(const y of [2.29,2.34])P.rect(-end,y,stop,y+.024,"#c89850");
+        P.rect(-end,.99,end,1.05,"#ac9075");
+        if(lead){
+          P.rect(end-3.89,1.00,end,1.25,"#902938");
+          P.rect(end-3.89,1.28,end,1.316,"#952837");
+          P.rect(end-4.75,3.396,end-3.91,3.442,"#655346");
+        }
+        for(const w of sleeperPlan(n).win)if(w.side===s){
+          P.rect(w.z0-.026,w.y0-.026,w.z1+.026,w.y1+.026,"#b59d86");
+          P.glass(w.z0,w.y0,w.z1,w.y1,false,"#372c29");
+          P.rect(w.z0+.035,w.y1-.065,w.z1-.035,w.y1-.034,"#b29879");
+        }
+        doorSet(P,o,be,{frame:"#66574b",single:true,y1:3.10});
+        for(const z of o.doors){
+          P.rect(z-.42,2.38,z+.42,3.08,red);P.glass(z-.22,2.04,z+.22,2.91);
+          P.led(z-1.46,2.6,z-.65,2.85,"寝台特急","#fff3c9");
+          P.led(z+.55,2.56,z+.78,2.84,String(n),"#fff3c9");
+        }
+        if(lead){
+          cabSide(P,o,be,{dz:2.8,wz1:2.0,wz0:1.3,wy0:2.4,wy1:3.1});
+          const z=end-4.52;
+          for(let i=-4;i<=4;i++){const r=Math.sqrt(.086-i*i*.0046);P.rect(z-r,2.75+i*.066,z+r,2.8+i*.066,"#9b3036");}
+          P.text(z,2.32,.163,"SUNRISE","#8d302d");P.text(z,2.17,.083,"E X P R E S S","#66452d");
+        }
+      },
       front(P, o){ const hw = o.W / 2, BE = "#e6d8b8", WI = "#8a1f2c";
         P.rect(-hw, 0.99, hw, o.top, BE);
-        P.rect(-hw, 0.99, hw, 2.0, WI); P.rect(-hw, 2.01, hw, 2.04, "#c79b4a"); P.rect(-hw, 2.07, hw, 2.10, "#c79b4a");
-        P.rect(-hw, 2.72, hw, 3.56, "#101315"); P.glass(-hw + 0.28, 2.80, hw - 0.28, 3.48, 0.2);
+        P.rect(-hw, 2.92, hw, 3.66, "#332e2b"); P.glass(-hw+.17, 2.96, hw-.17, 3.59,.16);
+        P.rect(-.39,1.1,.39,3.68,"#75685b");P.rect(-.357,1.13,.357,3.65,BE);
+        P.glass(-.255,2.95,.255,3.57,.058);
+        P.rect(-hw,.99,hw,1.19,WI); P.rect(-hw,1.22,hw,1.25,WI);
         for(const s of [-1, 1]){ P.rrect(s * (hw - 0.45) - 0.33, 1.70, s * (hw - 0.45) + 0.33, 1.98, 0.12, "#1b1d1f"); P.round(s * (hw - 0.62), 1.84, 0.09, "#fbf6e8", "#1b1d1f"); P.round(s * (hw - 0.40), 1.84, 0.09, "#fbf6e8", "#1b1d1f"); P.round(s * (hw - 0.19), 1.84, 0.06, "#b01d2a", "#1b1d1f"); }
-        P.c.fillStyle = "#c79b4a"; P.c.beginPath(); P.c.arc(P.X(0), P.Y(2.36), 0.07 * 512 / o.W, 0, 7); P.c.fill();   // 小さな金色の太陽のマーク
-        P.rect(-hw, 0.99, hw, 1.12, "#3a2a2c"); },
-      rear(P, o){ rbRearEnd(P, o, "#e8dcc2", "#8e2834"); },
+        P.rect(-.13,1.55,.13,1.595,"#675746"); },
+      rear(P,o){rbRearEnd(P,o,"#e4d2b3",null);}
     },
   };
   function rbRearEnd(P, o, col, low){   // 連結側の妻面: 貫通路（幌の口）とステップ
@@ -27649,13 +27717,13 @@ const JR = (() => {
     root.add(tread);
   }
   const railBodies = new Map();
-  function railBody(mk, lead, pan){
-    const key = mk + "/" + lead + "/" + pan, hit = railBodies.get(key); if(hit) return hit.clone(true);
+  function railBody(mk, lead, pan,no){
+    const key = mk + "/" + lead + "/" + pan+"/"+no, hit = railBodies.get(key); if(hit) return hit.clone(true);
     const M = MODELS[mk], L = lead ? M.lead : M.len;
     const top = rbRing(mk)[Math.floor(rbRing(mk).length / 2)][1];
     const roofM = carBodyMat("rb94roofskin:" + mk, () => new THREE.MeshPhongMaterial({ color: mk === "y115" || mk === "kiha47" ? 0x6e706c : 0x9da2a5, shininess: 18, specular: 0x222222 }));
     const underM = carBodyMat("rb94under", () => new THREE.MeshLambertMaterial({ color: 0x2c3033 }));
-    const mats = [rbSide(mk, lead, L, true), rbSide(mk, lead, L, false), roofM, underM, rbFront(mk, lead, top), rbFront(mk, false, top)];
+    const mats = [rbSide(mk, lead, L, true,no), rbSide(mk, lead, L, false,no), roofM, underM, rbFront(mk, lead, top), rbFront(mk, false, top)];
     const g = new THREE.Group(); const shell = rbShell(mk, lead, L, mats); g.add(shell);
     rbExtras(g, mk, lead, pan, L, top);
     g.traverse(o => { if(o.isMesh) o.castShadow = true; });
@@ -27663,8 +27731,8 @@ const JR = (() => {
   }
   const shinkansenBodies = new Map();
   const STAINLESS = new Set(["u227", "ml223", "k213", "s8000"]);   // v156: 無塗装のステンレス車体（地肌を金属に）
-  function buildRailCar(mk,lead,pan){ const hs=MODELS[mk].nose>=3, o=buildRailCar0(mk,lead,pan);
-    let wins=null; if(!hs && RB[mk]){ const L=lead?MODELS[mk].lead:MODELS[mk].len, top=(o.children[0]&&o.children[0].userData.top)||3.7, GR=glassRec(mk,lead,L,top), gs=GR.side; if(gs.length) wins={ key:mk+"/"+lead, list:gs.slice(0,32).map(g=>[g.z0,g.z1,g.y0,g.y1]) };
+  function buildRailCar(mk,lead,pan,i){ const no=mk==="k285"?i+1:0; const hs=MODELS[mk].nose>=3, o=buildRailCar0(mk,lead,pan,no); if(no)o.userData.sleeper=no;
+    let wins=null; if(!hs && RB[mk]){ const L=lead?MODELS[mk].lead:MODELS[mk].len, top=(o.children[0]&&o.children[0].userData.top)||3.7, GR=glassRec(mk,lead,L,top), gs=GR.side; if(gs.length&&!no) wins={ key:mk+"/"+lead, list:gs.slice(0,32).map(g=>[g.z0,g.z1,g.y0,g.y1]) };
       if(lead && GR.lamps && VehPBR.on) lampLens(o, mk, L, GR.lamps); }
     if(hs){ const list=hsLayout(mk,lead).wins.slice(0,32).map(([a,b])=>[a,b,2.12,2.70]); wins={ key:mk+"/"+lead, list }; }   // v161: 新幹線の窓（胴の絵と同じ並び）
     const r = VehPBR.apply(o, { zone: "ext", metal: STAINLESS.has(mk), room: wins?(hs?[1.28,3.22]:[1.15,MODELS[mk].h>3.85?3.55:3.37]):null, wins }); litLamps(r); return r; }
@@ -27681,8 +27749,8 @@ const JR = (() => {
       const m = new THREE.Mesh(g, head ? LMP.hOff : LMP.tOff); m.position.set(x, l.y, z + 0.004); m.rotation.x = tilt; m.userData.lampK = head ? "h" : "t"; m.userData.noPBR = true; o.add(m); } }
   function litLamps(o){ const f = !!o.userData.flip; for(const m of o.children) if(m.userData.lampK){ const h = m.userData.lampK === "h"; m.material = h ? (f ? LMP.hOff : LMP.hOn) : (f ? LMP.tOn : LMP.tOff); }
     if(f) o.traverse(m => { if(m.isMesh && !Array.isArray(m.material) && m.material.userData && m.material.userData.vpLmp) m.material = VehPBR.tail(m.material); }); }   // v172: 新幹線の鼻の絵の灯火は後ろ向きなら赤   // v159: room = 車内の床・天井の高さ（描かれた窓の奥に車内を描く）
-  function buildRailCar0(mk,lead,pan){
-    if(MODELS[mk].nose<3) return RB[mk] ? railBody(mk,lead,pan) : commuterBody(mk,lead,pan);
+  function buildRailCar0(mk,lead,pan,no){
+    if(MODELS[mk].nose<3) return RB[mk] ? railBody(mk,lead,pan,no) : commuterBody(mk,lead,pan);
     const key=mk+"/"+lead+"/"+pan;
     if(!shinkansenBodies.has(key)) shinkansenBodies.set(key,shinkansenBody(mk,lead,pan));
     return shinkansenBodies.get(key).clone(true);
@@ -27693,7 +27761,7 @@ const JR = (() => {
     for(let i = 0; i < ncar; i++){
       const lead = i === 0 || i === ncar - 1, len = lead ? M.lead : M.len;
       const pan = M.pan.includes(i);
-      const m = buildRailCar(mk, lead, pan);
+      const m = buildRailCar(mk, lead, pan,i);
       m.userData.flip = i === ncar - 1 && ncar > 1; litLamps(m); cars.push({ m, len, off: total + len / 2 }); total += len + 0.6; g.add(m); Batch.add(m); ModelKit.host(m, "jr:"+mk+(lead ? ":lead" : ":mid"));
     }
     g.visible = false; root.add(g);
@@ -27944,7 +28012,7 @@ const JR = (() => {
     const V = VEHICLES[vkey], M = MODELS[V.mk], g = new THREE.Group(), cars = []; let total = 0;
     for(let i = 0; i < V.n; i++){
       const lead = i === 0 || i === V.n - 1, len = lead ? M.lead : M.len, pan = M.pan.includes(i);
-      const m = buildRailCar(V.mk, lead, pan); m.userData.flip = i === V.n - 1 && V.n > 1; litLamps(m); 
+      const m = buildRailCar(V.mk, lead, pan,i); m.userData.flip = i === V.n - 1 && V.n > 1; litLamps(m); 
       if(lead&&V.mk==="rw227"){
         const rubber=new THREE.MeshLambertMaterial({color:0xa9293d}), rib=new THREE.MeshLambertMaterial({color:0x7a2130});
         for(const side of [-1,1]){
@@ -28013,7 +28081,7 @@ const JR = (() => {
     }
   }
   if(/[?&]dbg=1/.test(location.search)) window.__jev=(src)=>eval(src);
-  return { boundary:JRBoundary, piers, init, initSteps, update, register, routeDefs, platformAt, buildRoute, makePlayer, makePlayerSteps, placePlayer, trainLen, begin, end, clearPlayerOverlap, playerEl, playerTun, aheadGap, _spawn: spawn, doorsOf, doorW, winsOf, glassRec, WIN, pt, STF, HS_STYLE, hsLayout, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
+  return { boundary:JRBoundary, piers, init, initSteps, update, register, routeDefs, platformAt, buildRoute, makePlayer, makePlayerSteps, placePlayer, trainLen, begin, end, clearPlayerOverlap, playerEl, playerTun, aheadGap, _spawn: spawn, sleeperPlan, doorsOf, doorW, winsOf, glassRec, WIN, pt, STF, HS_STYLE, hsLayout, profX: (mk, y) => { const R = RB[mk]; if(!R) return null; const hw = MODELS[mk].w / 2; let pv = null;
     for(const [dx, yy] of RB_PROF[R.prof]){ const x = dx === "c" ? 0 : hw + dx; if(y <= yy) return pv ? pv[0] + (x - pv[0]) * (y - pv[1]) / (yy - pv[1]) : x; pv = [x, yy]; } return 0; },
     noseIn: (mk, x, y) => { const R = RB[mk]; if(!R) return 0; const e = MODELS[mk].lead / 2; return e - rbFaceZ(R, x, y, 1, MODELS[mk].w / 2, e); }, get trains(){ return trains; }, get lines(){ return lines; }, get ready(){ return ready; }, get playing(){ return !!PL; }, MODELS, access: ACC, get platforms(){ return D?.platforms || []; } };
 })();
@@ -32201,7 +32269,7 @@ const Walk=(()=>{
     k213:  {seat:"turn", moq:["k213m","#3d4d84","#55679d","#2b3762"], cover:0xeef0e6, pole:0xc9ced2, wall:0xe9eae6, floor:"#a19f98", rack:true,  lcd:0, cab:"modern"},
     y115:  {seat:"box",  moq:["y115m","#6d4a3b","#8a6452","#503427"], cover:0xf3f1ea, pole:0xc9ced2, wall:0xe9e4d6, floor:"#b6ab93", rack:true,  lcd:0, cab:"jnr"},
     kiha47:{seat:"box",  moq:["kiha47m","#3b4e86","#52659d","#293761"], cover:null,   pole:0xc9ced2, wall:0xe6e3d3, floor:"#8e897a", rack:true,  lcd:0, cab:"jnr"},
-    k273:  {seat:"exp",  moq:["k273m","#3d6b53","#538a6c","#2a4d3b"], cover:0xf3f1ea, pole:0xb9a27a, wall:0xe9e4da, floor:"#4f4640", rack:true,  lcd:1, cab:"exp", carpet:true},
+    k273:  {seat:"exp",  moq:["k273m","#239897","#35c2ad","#165971"], cover:0x453a36, pole:0xb9a27a, wall:0xe9e4da, floor:"#684c39", rack:true,  lcd:1, cab:"exp", carpet:true},
     s2700: {seat:"exp",  moq:["s2700m","#3f5b8a","#5674a5","#2c4166"], cover:0xf3f1ea, pole:0xc9ced2, wall:0xeceae4, floor:"#55524e", rack:true,  lcd:1, cab:"exp", carpet:true},
     s8000: {seat:"exp",  moq:["s8000m","#4a5f93","#6178ac","#33446c"], cover:0xf3f1ea, pole:0xc9ced2, wall:0xeceae4, floor:"#55524e", rack:true,  lcd:1, cab:"exp", carpet:true},
     kiha187:{seat:"exp", moq:["kiha187m","#2f4b88","#4663a2","#213565"], cover:0xf3f1ea, pole:0xc9ced2, wall:0xeceae4, floor:"#55524e", rack:true, lcd:1, cab:"exp", carpet:true},
@@ -32266,11 +32334,15 @@ const Walk=(()=>{
       put(M.pole,new THREE.CylinderGeometry(0.016,0.016,0.14,8),aisle*face*(wide/2-0.06),1.18,-0.31);
     } else {   // exp: 回転リクライニング（2 人分）
       for(const k of [-1,1]){ const dx=k*0.235;
-        put(M.moq,rbox(0.44,0.13,0.50,0.05),dx,0.43,0.03,-0.07);
-        bk(M.moq,rbox(0.43,0.80,0.13,0.06),dx,-0.20,0.49,0.24,0.40,0);            // 背もたれ（リクライニング: 後ろへ倒れる）
-        if(M.cover) bk(M.cover,rbox(0.36,0.20,0.03,0.012),dx,-0.20,0.49,0.24,0.68,0.075);
+        put(M.yakumo||M.moq,rbox(0.44,0.13,0.50,0.05),dx,0.43,0.03,-0.07);
+        bk(M.lime&&Math.abs(x+face*dx)>0.73?M.lime:M.moq,rbox(0.43,0.80,0.13,0.06),dx,-0.20,0.49,0.24,0.40,0);            // 背もたれ（リクライニング: 後ろへ倒れる）
+        if(M.cover) bk(M.cover,M.yakumo?rbox(.313,.184,.087,.038):rbox(0.36,0.20,0.03,0.012),dx,-0.20,0.49,0.24,0.68,0.075);
         bk(M.shell,rbox(0.45,0.86,0.06,0.02),dx,-0.20,0.49,0.24,0.40,-0.09);
         bk(M.shell,rbox(0.30,0.20,0.02,0.005),dx,-0.20,0.49,0.24,0.45,-0.13);     // 背面のテーブル
+      }
+      if(M.yakumo)for(const dx of [-.235,.235]){
+        bk(M.yakumo,rbox(.327,.17,.018,.006),dx,-.2,.49,.24,.19,-.138);
+        for(let i=-3;i<=3;i++)bk(M.pole,new THREE.BoxGeometry(.005,.15,.006),dx+i*.04,-.2,.49,.24,.19,-.151);
       }
       for(const k of [-1,0,1]) put(M.shell,rbox(0.055,0.05,0.48,0.02),k*0.47,0.66,0.0);   // 肘掛け
       put(M.shell,rbox(wide-0.05,0.26,0.40,0.03),0,0.16,0.0);
@@ -32310,11 +32382,210 @@ const Walk=(()=>{
     else { const st=["倉敷","中庄","庭瀬","北長瀬","岡山"]; c.strokeStyle="#1d2a44"; c.lineWidth=8; c.beginPath(); c.moveTo(40,130); c.lineTo(472,130); c.stroke();
       st.forEach((n,i)=>{ const x=40+i*108; c.fillStyle=i===3?"#e07a8c":"#1d2a44"; c.beginPath(); c.arc(x,130,i===3?14:10,0,7); c.fill(); c.font=(i===3?"bold 26px ":"22px ")+F; c.textAlign="center"; c.fillText(n,x,i%2?180:88); }); c.textAlign="left"; }
     const t=new THREE.CanvasTexture(cv); t.anisotropy=4; const m=new THREE.MeshBasicMaterial({color:new THREE.Color(0.92,0.92,0.92),map:t}); return m; }); }
+  function* fitSunrise(plan,ib,blocks,seats,F,C){
+    const {no,rooms}=plan,B=ib.box;
+    const tint=(col,g=.28)=>mat("sr"+col,()=>lam(col,g));
+    const oak=mat("srAsh",()=>{
+      const t=tex("srVein",256,256,(c,w,h)=>{
+        noise(c,w,h,"#c99057",.045,3900);
+        for(let i=0;i<230;i++){
+          c.strokeStyle=i%3?"rgba(96,43,13,.085)":"rgba(255,231,172,.16)";
+          c.beginPath();for(let y=0;y<=256;y+=8)c.lineTo(i*1.13+Math.sin(y/42+i*.08)*1.7,y);c.stroke();
+        }
+      },true);const m=lam(0xffffff,.32,t);m.userData.wuv=.85;return m;
+    });
+    const linen=tint(0xfff4d9,.46),nut=tint(0x75422a),edge=tint(0x482d24),gold=tint(0xe0af65),dark=tint(0x302522),metal=tint(0x9c9284);
+    const light=mat("srLight",()=>{const m=basic(0xffe2a2);m.color.multiplyScalar(3);return m;}),green=mat("srLED",()=>basic(0xb3f7b3));
+    const rug=mat("srRug",()=>{const m=lam(0xffffff,.2,moquette94("srSoft","#785442","#966950","#624137"));m.userData.wuv=.48;return m;});
+    const soft=(m,w,h,d,x,y,z,r=.034)=>ib.geo(m,rbox(w,h,d,r),x,y,z);
+    const block=(x0,x1,z0,z1)=>blocks.push({x0,x1,z0,z1});
+    const label=(str,x,y,z,s)=>{
+      const m=mat("srTag"+str,()=>lam(0xffffff,.54,tex("srTag"+str,256,80,(c,w,h)=>{
+        c.fillStyle="#412b20";c.fillRect(0,0,w,h);c.fillStyle="#ffe1a2";c.textAlign="center";c.font="bold 47px sans-serif";c.fillText(str,128,57,235);
+      })));
+      ib.geo(m,new THREE.PlaneGeometry(.32,.1),x,y,z,-s*Math.PI/2);
+    };
+    const last=no===1||no===7?7.53:10.43;
+    const names={single:"シングル",solo:"ソロ",dx:"シングルDX",twin:"ツイン",open:"ノビノビ",stack:"シングルツイン"};
+    const aisle=no===4?-.91:0;
+    // Corridor coves, lights, brass rails and carpet.
+    for(let i=-9;i<last-.8;i+=1.68){
+      const x=no===4&&Math.abs(i)<7.4?aisle:0;
+      B(nut,.5,.045,.95,x,C-.045,i);B(light,.38,.032,.85,x,C-.076,i);
+    }
+    function service(s,z,d,title){
+      const x=s*.91;
+      B(oak,.87,C-F,d,x,(F+C)/2,z);B(nut,.045,2.06,d-.12,s*.466,F+1.03,z);
+      B(tint(0xccac83),.045,2.0,d-.19,s*.44,F+1.03,z);
+      label(title,s*.414,F+1.61,z,s);
+      ib.cyl(metal,.018,.38,s*.372,F+1.04,z+d*.24);
+      block(x-.45,x+.45,z-d/2,z+d/2);
+    }
+    for(const w of plan.win){
+      const z=(w.z0+w.z1)/2,d=w.z1-w.z0,s=w.side;
+      if(d>3)continue;
+      B(nut,.079,.038,d+.084,1.277*s,w.y0+.012,z);
+      B(gold,.055,.018,d+.034,1.274*s,w.y0+.032,z);
+      const roll=d>1.45?.142:.098;
+      B(tint(0x76675a),.034,roll,d-.045,1.282*s,w.y1-.049-roll/2,z);
+      B(nut,.049,.019,d-.047,1.277*s,w.y1-.053-roll,z);
+      for(const end of [-1,1])B(nut,.049,w.y1-w.y0,.027,1.282*s,(w.y1+w.y0)/2,z+end*(d/2-.02));
+    }
+    if(no===3){
+      for(const s of [-1,1]){
+        B(oak,.42,.065,4.04,s*1.09,1.92,5.74);
+        B(oak,.32,.19,4.28,s*1.153,3.165,5.74);
+        B(light,.062,.024,4.24,s*1.049,3.059,5.74);
+        B(nut,.032,.062,4.27,s*.99,3.108,5.74);
+        B(oak,.08,.041,4.15,s*.423,2.001,5.74);
+        for(const zz of [3.7,5.74,7.8]){
+          ib.cyl(metal,.021,.849,s*.423,1.578,zz);
+          B(nut,.17,1.08,.054,s*1.258,2.436,zz);
+        }
+        B(nut,.05,.06,4.04,s*.89,1.88,5.74);
+        B(light,.1,.04,3.95,s*1.13,3.21,5.74);
+        ib.cyl(metal,.018,4,s*.92,1.4,5.74,Math.PI/2);
+        for(let j=0;j<4;j++){
+          const z=4.25+j*.98,x=s*.68;
+          ib.cyl(metal,.04,.45,x,1.4,z);ib.cyl(dark,.18,.035,x,F+.02,z);
+          soft(dark,.43,.088,.46,x,1.63,z);
+          soft(nut,.07,.28,.47,s*.48,1.84,z);
+          for(const sign of [-1,1])ib.cyl(metal,.014,.3,s*.47,1.69,z+sign*.2);
+          seats.push({x,z,h:1.68,yaw:s*Math.PI/2,sx:0,sz:z});
+        }
+        block(s===1?.42:-1.35,s===1?1.35:-.42,3.66,7.8);
+      }
+      for(const sx of [-1,1])B(tint(0xb39372),.84,2.64,.056,sx*.891,2.474,7.989);
+      B(nut,1,.548,.085,0,3.596,7.989);
+      B(dark,.608,.355,.031,-.835,2.657,7.948);
+      for(let i=0;i<4;i++)for(let k=0;k<4;k++)B(metal,.192,.013,.028,(k-1.5)*.223,3.841,4.96+i*.062);
+      service(1,9.12,2.26,"SHOWER");service(-1,9.12,2.26,"DRINKS");
+      B(dark,.03,.87,1.18,-.406,2.22,9.12);
+      for(let i=0;i<3;i++)for(let j=0;j<6;j++){
+        const z=8.655+j*.184,y=1.99+i*.255;
+        ib.cyl([linen,gold,nut,metal][(i+j)%4],.053,.165,-.35,y,z);
+        B(green,.026,.018,.068,-.336,y-.105,z);
+      }
+    }else if(no===4){service(1,9.28,2.12,"SHOWER");service(-1,9.28,2.12,"WC");}
+    else if(no===5){service(1,9.57,1.68,"CREW");service(-1,9.57,1.68,"WC");}
+    else {service(-1,-7.02,2.32,"WC");if(last<8)service(-1,6.37,1.9,"CREW");}
+    let j=0;
+    for(const {side:s,type:t,z,d,level:l} of rooms){
+      const dx=t==="dx",tw=t==="twin",op=t==="open",stack=t==="stack";
+      const a=dx||tw?-.49:op?.365:.405,b=1.332,w=b-a,x=s*(a+b)/2;
+      const y=l===2?2.39:F,top=l===1?2.39:C-.012,h=top-y;
+      const za=z-d/2,zb=z+d/2,mid=y+h/2,side=s*a;
+      const base=op?rug:oak;
+      if(l===2)B(tint(0xe6c99c),w+.012,.04,d,x,y-.019,z);
+      if(!l||l===2){
+        B(oak,.11,.26,d-.012,s*1.257,C-.142,z,0,0,s*.58);
+        B(nut,.064,.035,d-.01,s*1.308,C-.277,z);
+      }
+      if(!op){
+        B(nut,.04,.052,d-.015,s*1.30,y+.125,z);
+        if(l!==1){
+          B(oak,.15,.135,d-.034,s*(a+.072),top-.083,z);
+          B(light,.042,.017,d-.086,s*(a+.135),top-.156,z);
+        }
+      }
+      if(tw){
+        B(oak,.56,h-.06,.582,.424,mid,zb-.32);
+        B(nut,.516,.055,.453,.424,y+.305,z+.885);
+        B(oak,.496,.042,.477,.424,y+.338,z+.876);
+        B(nut,1.735,.14,.38,.415,top-.095,z+1.123);
+        B(oak,1.735,.132,.389,.415,top-.088,z+1.119);
+        for(const xx of [.04,.81]){
+          B(light,.241,.032,.127,xx,top-.18,z+1.04);
+          ib.cyl(linen,.046,.091,.425+(xx-.425)*.206,y+.405,z+.854);
+        }
+        B(dark,.388,.171,.034,.425,y+.64,z+1.031);
+        for(let k=0;k<5;k++)B(gold,.035,.033,.014,.29+.065*k,y+.612,z+1.009);
+        B(green,.124,.026,.016,.457,y+.673,z+1.009);
+      }
+      if(dx){
+        B(oak,1.71,.224,.102,.416,top-.122,zb-.081);
+        B(tint(0x988a74),.438,.427,.035,-.202,y+.938,zb-.151);
+        B(light,.402,.04,.082,-.202,y+1.183,zb-.187);
+        for(let k=0;k<7;k++)B(nut,.014,.012,.351,-.015,y+.187+k*.039,z+.77);
+        B(linen,.249,.014,.336,-.211,y+.709,z-.44);
+        B(nut,.21,.008,.018,-.211,y+.721,z-.36);
+        ib.cyl(metal,.12,.241,-.19,y+.194,z-.748);
+      }
+      B(base,w,.073,d-.01,x,y+.037,z);
+      B(nut,.033,.092,d-.015,side,y+.046,z);
+      if(!l||l===1)block(s===1?a:-b,s===1?b:-a,za,zb);
+      if(!op){
+        for(const zz of [za+.017,zb-.017])B(oak,w,h,.032,x,mid,zz);
+        // Pocket door left partly open, recessed pulls and electronic lock
+        const doorW=.69, dz=za+doorW/2+.085;
+        B(oak,.044,h,d-doorW-.08,side,mid,zb-(d-doorW-.08)/2);
+        B(nut,.053,h,.08,side,mid,za+.04);
+        B(nut,.055,.079,d,side,top-.04,z);
+        B(gold,.058,.012,d,side,top-.086,z);
+        B(tint(0xb47741),.048,h-.11,.23,side+s*.057,mid,dz+.24);
+        B(dark,.028,.25,.105,side-s*.034,y+.64,za+.885);
+        B(green,.01,.025,.064,side-s*.052,y+.719,za+.885);
+        for(let k=0;k<3;k++)B(metal,.009,.013,.067,side-s*.052,y+.67-k*.036,za+.885);
+        label(({solo:"SOLO",single:"SINGLE",dx:"A  DX",tw:"TWIN",twin:"TWIN",stack:"S-TWIN"})[t],side-s*.028,y+.925,za+1.11,s);
+      }else{
+        // Open sleeping bays: solid separators at the head, curved step to aisle
+        B(oak,.55,h,.035,s*1.048,mid,zb-.018);
+        B(oak,w,h,.038,x,mid,za+.019);
+        if(l===1){
+          for(let k=0;k<3;k++)B(nut,.134,.044,.28,s*.308,F+.32+k*.324,za+.21);
+          ib.cyl(metal,.013,1.13,s*.305,F+.66,za+.071);
+          block(s>0?.234:-.37,s>0?.37:-.234,za,za+.35);
+        }
+      }
+      const bed=(bx,by,bw)=>{
+        B(nut,bw,.128,2,bx,by+.135,z);
+        soft(linen,bw,.112,1.965,bx,by+.242,z);
+        soft(tint(0xf4e4c7),bw+.008,.082,1.15,bx,by+.332,z-.349);
+        soft(linen,bw+.012,.065,.169,bx,by+.375,z+.18,.024);
+        soft(linen,bw*.8,.123,.37,bx,by+.349,z+.735,.06);
+        B(nut,bw,.53,.042,bx,by+.337,z+.99);
+      };
+      if(op){
+        soft(linen,.55,.084,.343,x,y+.117,zb-.303);
+        B(nut,.177,.2,.249,s*1.22,y+.156,zb-.18);
+      }else{
+        bed(tw?1.005:s*.957,y,tw?.586:.7);
+        if(tw)bed(-.138,y,.586);
+        if(stack){bed(s*.957,y+1.066,.686);ib.cyl(metal,.017,1.12,s*.6,y+1.56,z,Math.PI/2);}
+        if(dx){
+          B(oak,.43,.054,d-.18,-.225,y+.665,z);
+          B(nut,.39,.58,.505,-.222,y+.358,z+.785);
+          B(metal,.027,.392,.53,-.45,y+.93,z+.706);
+          ib.cyl(linen,.174,.05,-.225,y+.718,z+.735);
+          ib.cyl(metal,.012,.156,-.36,y+.77,z+.735);
+          B(metal,.142,.025,.025,-.293,y+.845,z+.735);
+          ib.cyl(dark,.036,.34,.215,y+.23,z);ib.cyl(nut,.171,.041,.215,y+.088,z);
+          soft(nut,.365,.081,.423,.215,y+.426,z);
+          soft(nut,.049,.308,.417,.378,y+.582,z,.021);
+        }
+      }
+      // Bedside audio controls, socket and individual reading light
+      const p=op?zb-.042:z+.96;
+      if(!op&&!tw){
+        B(edge,.37,.15,.031,s*.965,y+.651,p);
+        for(let k=0;k<4;k++)B(gold,.043,.042,.011,s*(.843+k*.059),y+.636,p-.021);
+        B(green,.122,.023,.01,s*1.018,y+.687,p-.021);
+      }
+      if(!tw)B(nut,.373,.055,.131,s*1.042,y+1.013,p-.058);
+      if(!tw)B(light,.293,.044,.11,s*1.042,y+.968,p-.056);
+      const camX=dx?.443:tw?.418:op?s*.62:s*.666;
+      const view=(Y,name)=>seats.push({berth:name,level:l,dir:s,x:camX,z:z-(tw?1.31:.789),h:Y-.74,yaw:dx?-.112:tw?0:s*.23,sx:aisle,sz:z});
+      view(y+(op?.68:.86),names[t]+(l===2?" 上":l===1?" 下":""));
+      if(stack){view(y+1.93,"補助寝台");seats[seats.length-1].level=2;}
+      if(++j%3===0)yield "寝台を準備中…";
+    }
+  }
   function furnish227(m, lead, mk, fdir, display){ return drainBootSteps(furnish227Steps(m, lead, mk, fdir, display)); }
   /* v372: 1 両の車内を一度に作ると 0.1〜0.2 秒止まるので、途中で区切れる形にした（jwBuild が 1 コマ 5 ミリ秒までで進める）。作る物は同じ */
   function* furnish227Steps(m, lead, mk="u227", fdir=1, display=null){   // fdir: 進行方向（+1 = この車の +z）。回転できる座席はそちらを向ける
+    const sr=mk==="k285"?JR.sleeperPlan(m.userData.sleeper||1):null;
     const MD=JR.MODELS[mk]||JR.MODELS.u227, RI=RAIL_IN[mk]||RAIL_IN.u227, WN=JR.WIN[mk]||JR.WIN.u227;
-    const L=lead?MD.lead:MD.len, e=L/2, hw=MD.w/2, wx=hw-0.09, F=1.15, C=MD.h>3.85?3.55:3.37, ib=IB([F,C,wx,0.6]);
+    const L=lead?MD.lead:MD.len, e=L/2, hw=MD.w/2, wx=hw-0.09, F=1.15, C=sr?3.89:MD.h>3.85?3.55:3.37, ib=IB([F,C,wx,0.6]);
     const shell=m.children[0];
     const doorsZ=JR.doorsOf(mk,lead,L/2), dw=JR.doorW(mk), dLast=doorsZ[doorsZ.length-1];
     const cabLen=lead?WN.cab:0, wins=JR.winsOf(mk,lead,e).filter(w=>!w.low);
@@ -32322,7 +32593,7 @@ const Walk=(()=>{
     // v154: 運転室の横の窓（乗務員扉の窓・側窓）も抜く。外の絵に描いたガラスの位置をそのまま使う
     const top=shell.userData.top||3.7, GR=JR.glassRec(mk,lead,L,top), cabWins=lead?GR.side.filter(g=>g.z0>e-cabLen-0.02 && g.z1-g.z0>0.2 && !doorsZ.some(z=>g.z0<z+dw/2&&g.z1>z-dw/2)):[];
     for(const side of [1,-1]){
-      for(const w of wins) open[side].push({z0:w.z0,z1:w.z1,y0:w.y0+0.04,y1:w.y1-0.04,win:true});
+      for(const w of sr?sr.win.filter(q=>q.side===side):wins) open[side].push({z0:w.z0,z1:w.z1,y0:w.y0+0.04,y1:w.y1-0.04,win:true});
       for(const w of cabWins) open[side].push({z0:w.z0+0.03,z1:w.z1-0.03,y0:w.y0+0.03,y1:w.y1-0.03,win:true,cab:true});
       for(const z of doorsZ){ open[side].push({z0:z-dw/2+0.02,z1:z+dw/2-0.02,y0:1.12,y1:3.0}); doors.push({z,w:dw-0.04,side,y0:F,y1:3.0}); }
       cutSide(shell,side>0?0:1,sideRects(side,L,0.99,2.76,2048,448,open[side])); yield "鉄道車内を準備中…";
@@ -32335,10 +32606,21 @@ const Walk=(()=>{
       addLiner(shell,{color:RI.wall,colors:{2:0xf1f1ee,3:0x3a3d40},holes:{4:fh,5:[gang]}});
       if(lead) tintFace(shell,4,fh,0.55);
     } yield "鉄道車内を準備中…";
-    const floor=mat("rf:"+RI.floor,()=>{ const t=tex("rfl:"+RI.floor,256,256,(c,w,h)=>{ noise(c,w,h,RI.floor,RI.carpet?0.2:0.05,RI.carpet?16000:9000); if(!RI.carpet){ c.fillStyle="rgba(0,0,0,.08)"; for(let i=0;i<w;i+=64) c.fillRect(i,0,1,h); } },true);   /* v158: 細かい粒と、ゆるい色むら（粒が粗く石の床に見えていた） */ const mm=lam(0xffffff,0.12,t); mm.userData.wuv=1.2; return mm; });
+    const floor=mat("rf:"+RI.floor,()=>{ const t=tex("rfl:"+RI.floor,256,256,(c,w,h)=>{ noise(c,w,h,RI.floor,RI.carpet?0.2:0.05,RI.carpet?16000:9000); if(mk==="k273"){
+        c.save();c.translate(128,128);c.rotate(Math.PI/4);
+        for(let i=-12;i<12;i++)for(let j=-12;j<12;j++){
+          const x=(i*4+j)*16,y=(i*4-j)*16;c.fillStyle=(i+j)%2?"#fff0bc25":"#24090025";
+          c.fillRect(x,y,63,15);c.fillRect(x+64,y,15,63);
+        }c.restore();
+      } if(!RI.carpet){ c.fillStyle="rgba(0,0,0,.08)"; for(let i=0;i<w;i+=64) c.fillRect(i,0,1,h); } },true);   /* v158: 細かい粒と、ゆるい色むら（粒が粗く石の床に見えていた） */ const mm=lam(0xffffff,0.12,t); mm.userData.wuv=1.2; return mm; });
     const white=mat("rw:"+RI.wall,()=>lam(RI.wall,0.22)), ceilM=mat("u227Ceil",()=>lam(0xf6f6f4,0.85)), trim=mat("u227Trim",()=>phong(0x9aa1a4,50,0.12));
     const M={ moq:mat("moq94:"+RI.moq[0],()=>lam(0xffffff,0.16,moquette94(...RI.moq))), cover:RI.cover?mat("cov:"+RI.cover,()=>lam(RI.cover,0.22)):null,
       shell:mat("shell94:"+mk,()=>phong(RI.seat==="exp"?0x6e6a66:0x8a8f92,40,0.1)), pole:mat("pole:"+RI.pole,()=>phong(RI.pole,60,0.2)) };
+    if(mk==="k273"){
+      M.yakumo=mat("ykSeat",()=>lam(0x392f2c,.18));
+      M.lime=mat("ykGreen",()=>lam(0xffffff,.19,moquette94("ykG","#69a454","#8bc558","#356846")));
+      M.shell=mat("ykShell",()=>phong(0x583c30,30,.18));
+    }
     if(RI.seat==="turn") M.back=mat("back94:"+mk,()=>lam(0xb8b0b0,0.16,moquette94(...RI.moq)));
     const yellow=mat("yellowEdge",()=>lam(0xc9a414,0.12)), steel=mat("steel",()=>phong(0xc9ced2,90,0.15));
     const lampM=mat("lamp",()=>basic(0xfff6e2)), sash=mat("winSash",()=>phong(0xb4babd,70,0.14)), blind=mat("winBlind",()=>lam(0xd9d6cc,0.2));
@@ -32346,7 +32628,7 @@ const Walk=(()=>{
     const zA=-e+0.12, zB=lead?e-cabLen:e-0.12;
     ib.box(floor,wx*2,0.04,zB-zA,0,F-0.02,(zA+zB)/2);
     ib.box(ceilM,wx*2,0.03,zB-zA,0,C,(zA+zB)/2);
-    ib.box(mat("u227Duct",()=>lam(0xe8eae8,0.8)),0.8,0.05,zB-zA-0.4,0,C-0.03,(zA+zB)/2);
+    if(!sr)ib.box(mat("u227Duct",()=>lam(0xe8eae8,0.8)),0.8,0.05,zB-zA-0.4,0,C-0.03,(zA+zB)/2);
     for(const side of [1,-1]){
       // v97: 先頭車の運転室の横の壁は、前面の曲面（273 系・8000 系などは上ほど大きく後ろへ下がる）の内側で止める（以前は外へ箱のように突き出ていた）
       if(lead){ const zW=Math.min(e-0.3,e-JR.noseIn(mk,wx,C)-0.08); wall(ib,white,side*wx,0.05,zA,zW,F,C,open[side]);
@@ -32361,14 +32643,14 @@ const Walk=(()=>{
         if(WN.split && !o.cab){ ib.box(sash,0.045,0.03,zw,side*(hw-0.05),o.y0+yh*0.62,zc); }
         if(!o.cab) ib.box(blind,0.035,0.05,zw+0.02,side*(wx-0.045),o.y1-0.03,zc); yield "鉄道車内を準備中…"; }
       // v156: 天井の照明は、乳白のカバー（丸みのある帯）と枠。以前は細い板だった
-      ib.box(mat("lampHouse",()=>phong(0xe9ebea,40,0.3)),0.30,0.022,zB-zA-0.55,side*0.6,C-0.012,(zA+zB)/2);
-      ib.geo(lampM,VehPBR.rbox(0.23,0.034,zB-zA-0.62,0.014),side*0.6,C-0.035,(zA+zB)/2);
+      if(!sr){ ib.box(mat("lampHouse",()=>phong(0xe9ebea,40,0.3)),0.30,0.022,zB-zA-0.55,side*0.6,C-0.012,(zA+zB)/2);
+      ib.geo(lampM,VehPBR.rbox(0.23,0.034,zB-zA-0.62,0.014),side*0.6,C-0.035,(zA+zB)/2); }
       // v156: 窓の上の広告枠（棚の下に入る所だけ）
-      for(const o of open[side]) if(o.win && !o.cab){ const y0=o.y1+0.07, y1=Math.min(RI.rack?C-0.40:C-0.12, y0+0.30); if(y1-y0<0.18) continue;
+      if(RI.seat!=="exp")for(const o of open[side]) if(o.win && !o.cab){ const y0=o.y1+0.07, y1=Math.min(RI.rack?C-0.40:C-0.12, y0+0.30); if(y1-y0<0.18) continue;
         const zw=Math.min(o.z1-o.z0-0.1, (y1-y0)*3.0), zc=(o.z0+o.z1)/2, ai=Math.abs(Math.round(zc*7+side*3))%AD_N;
         ib.box(trim,0.012,y1-y0+0.03,zw+0.03,side*(wx-0.006),(y0+y1)/2,zc);
         ib.geo(adMat(),adGeo(ai,zw,y1-y0),side*(wx-0.014),(y0+y1)/2,zc,side>0?-Math.PI/2:Math.PI/2); yield "鉄道車内を準備中…"; }
-      if(RI.rack){ for(const k of [0,1]) ib.cyl(steel,0.011,zB-zA-1.0,side*(wx-0.12-k*0.16),C-0.36,(zA+zB)/2,Math.PI/2); ib.box(mat("rackPlate",()=>phong(0xb0b6ba,60,0.12)),0.34,0.01,zB-zA-1.0,side*(wx-0.2),C-0.38,(zA+zB)/2); }
+      if(!sr&&RI.rack){ for(const k of [0,1]) ib.cyl(steel,0.011,zB-zA-1.0,side*(wx-0.12-k*0.16),C-0.36,(zA+zB)/2,Math.PI/2); ib.box(mat("rackPlate",()=>phong(0xb0b6ba,60,0.12)),0.34,0.01,zB-zA-1.0,side*(wx-0.2),C-0.38,(zA+zB)/2); }
       for(const z of doorsZ){
         ib.box(yellow,0.55,0.006,dw,side*(wx-0.3),F+0.004,z);                                   // 扉の前の黄色い床
         if(RI.lcd){ for(let k=0;k<RI.lcd;k++){ const zz=z+(RI.lcd>1?(k-0.5)*0.42:0); ib.box(mat("lcd",()=>basic(0x0d1013)),0.06,0.22,0.40,side*(wx-0.03),3.20,zz); ib.box(k===0&&display?display:lcdMat(k),0.065,0.16,0.34,side*(wx-0.035),3.20,zz); } }
@@ -32425,23 +32707,13 @@ const Walk=(()=>{
       for(const zz of [z0-0.03,z1+0.03]){ ib.box(M.shell,0.5,0.9,0.03,side*(wx-0.27),F+0.6,zz); ib.cyl(M.pole,0.016,0.9,side*(wx-0.52),F+0.95,zz); }   // 袖仕切り
       blocks.push({x0:side>0?wx-0.54:-wx,x1:side>0?wx:-wx+0.54,z0:z0-0.04,z1:z1+0.04}); } };
 
-    if(RI.seat==="long"){
+    if(sr){yield* fitSunrise(sr,ib,blocks,seats,F,C);}else if(RI.seat==="long"){
       const ranges=[[-e+.38,doorsZ[0]-dw/2-.20]];
       for(let i=0;i<doorsZ.length-1;i++)ranges.push([doorsZ[i]+dw/2+.22,doorsZ[i+1]-dw/2-.22]);
       ranges.push([dLast+dw/2+.22,zB-.28]);
       for(const [a,b] of ranges){ yield* bench(a,b); yield "鉄道車内を準備中…"; }
     } else if(RI.seat==="exp"){   // 特急: 扉と扉の間に前向きの座席（デッキ・仕切りは空ける）
       const a=doorsZ[0]+dw/2+1.0, b=(lead?Math.min(dLast-dw/2-0.6,zB-0.3):dLast-dw/2-1.0), pitch=0.98, n=Math.floor((b-a)/pitch), s0=(a+b)/2-(n-1)*pitch/2;
-      if(mk==="k285"){   // v94: 285 系の「ノビノビ座席」: 座席はなく、通路の両側にじゅうたん敷きの上下 2 段の寝台（1 人ずつ低い仕切り）
-        const carpet=mat("k285carpet",()=>lam(0xffffff,0.14,moquette94("k285c","#6b4a3a","#7d5947","#5a3d30"))), wood=mat("k285wood",()=>phong(0x8a6a4a,30,0.1)), pw=wx-0.55;
-        for(const side of [1,-1]){ const xc=side*(wx-pw/2);
-          ib.box(carpet,pw,0.12,b-a,xc,F+0.06,(a+b)/2); ib.box(carpet,pw,0.08,b-a,xc,F+1.22,(a+b)/2);   // 下の段・上の段
-          ib.box(wood,0.04,0.30,b-a,side*(wx-pw)-side*0.02,F+1.36,(a+b)/2);   // 上の段の落下防止の板
-          for(let z=a;z<=b+0.01;z+=0.95){ ib.box(wood,pw,0.32,0.03,xc,F+0.28,z); ib.box(wood,pw,0.30,0.03,xc,F+1.41,z); }
-          for(let z=a+0.4;z<b;z+=1.9) ib.box(wood,0.3,0.05,0.4,side*(wx-pw-0.15),F+0.62,z);   // 上の段へのステップ
-          blocks.push({x0:side>0?wx-pw:-wx,x1:side>0?wx:-wx+pw,z0:a,z1:b}); }
-        ib.box(mat("lamp",()=>basic(0xfff6e2)),0.1,0.012,b-a,0,C-0.02,(a+b)/2);
-      } else
       for(let k=0;k<n;k++){ turnRow(s0+k*pitch,1); yield "鉄道車内を準備中…"; }
       for(const z of [doorsZ[0]+dw/2+0.55, b+0.45]) if(z<zB-0.1){ for(const x of [-1,1]) ib.box(white,wx-0.6,C-F,0.05,x*(wx+0.6)/2,(F+C)/2,z); ib.box(white,1.2,C-F-2.05,0.05,0,F+2.05+(C-F-2.05)/2,z); ib.box(glassMat(),1.1,2.0,0.01,0,F+1.0,z); }   // デッキの仕切り（自動ドアの枠）
     } else if(RI.seat==="box"){   // ボックスシート: 向かい合わせ（扉の近くはロングシート）
@@ -32488,9 +32760,9 @@ const Walk=(()=>{
       for(const d of doors) ib2.box(sill,0.16,0.035,d.w+0.10,d.side*(hw-0.065),F-0.016,d.z);
       ib2.build(m); }
     const body=new THREE.Color(MD.body).getStyle();
-    const leafOut=mat("leafOut94:"+mk,()=>exteriorFinish(leafTex("lo94"+mk,(c,w,h)=>{ const st=/u227|ml223|k213|s2700|s8000|kiha187/.test(mk); exteriorPanel(c,0,0,w,h,st?"#b9bfc3":body); exteriorWindow(c,20,70,w-40,170); if(mk==="u227"){ exteriorPanel(c,0,355,w,26,"#d9709a"); } if(mk==="rw227"){ c.fillStyle="#9e2638";c.fillRect(9,282,w-18,27);c.fillStyle="#fff";c.textAlign="center";c.font="bold 15px sans-serif";c.fillText("出入口",w/2,302); } })));
+    const leafOut=mat("leafOut94:"+mk,()=>exteriorFinish(leafTex("lo94"+mk,(c,w,h)=>{ const st=/u227|ml223|k213|s2700|s8000|kiha187/.test(mk); exteriorPanel(c,0,0,w,h,st?"#b9bfc3":body); if(!sr)exteriorWindow(c,20,70,w-40,170); if(sr){c.fillStyle="#a63b46";c.fillRect(0,0,w,h*.34);exteriorWindow(c,32,58,w-64,174);} if(mk==="u227"){ exteriorPanel(c,0,355,w,26,"#d9709a"); } if(mk==="rw227"){ c.fillStyle="#9e2638";c.fillRect(9,282,w-18,27);c.fillStyle="#fff";c.textAlign="center";c.font="bold 15px sans-serif";c.fillText("出入口",w/2,302); } })));
     const leafIn=mat("leafIn94:"+mk,()=>exteriorFinish(leafTex("li94"+mk,(c,w,h)=>{ exteriorPanel(c,0,0,w,h,"#b9bec1"); exteriorWindow(c,20,70,w-40,170); exteriorPanel(c,0,0,10,h,"#e0a62a"); })));
-    const places=doors.map(d=>doorLeaves(m,d,{outer:leafOut,inner:leafIn,edge:trim,x:hw-0.06,plug:RI.seat==="exp"}));
+    const places=doors.map(d=>doorLeaves(m,d,{outer:leafOut,inner:leafIn,edge:trim,x:hw-0.06,single:!!sr,plug:RI.seat==="exp"}));
     return { obj:m, kind:"jr", hw, wx, len:L, zMin:-e+0.05, zMax:lead?e-cabLen-0.04:e-0.05, gangMin:true, gangMax:!lead, gangExt:0.35, floor:()=>F, ceil:C, doors, seats, blocks, places, eye:1.6, kits:rc&&rc.K?[rc.K]:null, drv:rc&&rc.drv };
   }
   /* v156: 車内の広告（架空。岡山の観光・地元の店の雰囲気。実在の会社名は使わない）。1 枚の絵に 16 枚並べ、UV で切り分ける */
@@ -32629,7 +32901,7 @@ const Walk=(()=>{
   function seatPeople(line){
     if(!crowd) return;
     for(const car of line.cars){
-      for(const s of car.seats){ if(Math.random()<(line.kind==="jr"?0.2:0.24)){ s.npc=true; riders.push({car,s,look:crowd.rand()}); } }
+      for(const s of car.seats){ if(!s.berth&&Math.random()<(line.kind==="jr"?0.2:0.24)){ s.npc=true; riders.push({car,s,look:crowd.rand()}); } }
     }
     { const c=line.cars[0], r=c&&driverRider(c); if(r){ riders.unshift(r); return; } }   // v317: 運転台の付いた車両の運転士（描く人数の上限で消えないよう先頭に）
     if(line.cars[0]?.hs) return;   // v317: 新幹線の運転台の窓は外から中が見えない（黒いガラス）。以前は見えない所の宙に座っていた
@@ -32774,7 +33046,7 @@ const Walk=(()=>{
             if(od<0.6 && (ox*dx+oz*dz)>0.3*d*od){ // 前に人: 少し横へよけて進む（よけられなければ待つ）
               const sx=-dz/d*0.6*a.v*dt, sz=dx/d*0.6*a.v*dt; if(scFree(a.x+sx,a.z+sz,a.y)!==null){ a.x+=sx; a.z+=sz; } else blocked=true; break; } }
         if(d<0.08){ a.path.shift(); if(tg.inside && !a.board){ SC.agents.splice(i,1); continue; } if(tg.inside){ // 乗った: 車内の空いた席に
-            const c=a.board.c, free=c.seats.filter(s=>!s.npc && W.seat!==s); if(free.length){ const s=free[Math.floor(Math.random()*free.length)]; s.npc=true; riders.push({car:c,s,look:a.look}); }
+            const c=a.board.c, free=c.seats.filter(s=>!s.berth&&!s.npc && W.seat!==s); if(free.length){ const s=free[Math.floor(Math.random()*free.length)]; s.npc=true; riders.push({car:c,s,look:a.look}); }
             SC.agents.splice(i,1); continue; }
           if(!a.path.length){ if(a.seat){ a.st="sit"; a.yaw=a.seat.yaw; a.t=20+Math.random()*90; } else { a.st="wait"; a.t=a.after?1+Math.random()*4:6+Math.random()*50; if(tg.face!=null) a.yaw=tg.face; if(a.after){ a.after=false; if(!scTarget(a,40)) a.life=0; } } } }
         else if(!blocked){ const st=Math.min(d,a.v*dt); a.x+=dx/d*st; a.z+=dz/d*st; if(tg.y!=null) a.y+=(tg.y-a.y)*Math.min(1,st/Math.max(d,0.05)); a.ph+=st*Math.PI/0.72; let dy=Math.atan2(dx,dz)-a.yaw; dy=Math.atan2(Math.sin(dy),Math.cos(dy)); a.yaw+=dy*Math.min(1,dt*8); }
@@ -33874,11 +34146,11 @@ const Walk=(()=>{
   }
   function nearestSeat(){
     if(!W.car) return null; let best=null, bd=W.car.kit?1.08:0.95;
-    for(const s of W.car.seats){ if(s.npc) continue; const d=Math.hypot(s.x-W.lx,s.z-W.lz); if(d<bd){ bd=d; best=s; } }
+    for(const s of W.car.seats){ if(s.npc) continue; const d=s.berth?Math.abs(s.z-W.lz)*.71+(s.dir*Math.sin(W.yaw)<-.1?.34:0)+(s.level===2?W.pitch>.09?0:.32:W.pitch>.09?.32:0):Math.hypot(s.x-W.lx,s.z-W.lz); if(d<bd){ bd=d; best=s; } }
     return best;
   }
-  function sitDown(){ const s=nearestSeat(); if(!s) return false; W.seat=s; W.sitFrom={x:W.lx,z:W.lz}; W.lx=s.x; W.lz=s.z; W.yaw=s.yaw; W.pitch=-0.05; W.vx=W.vz=0; refresh(true); return true; }
-  function standUp(){ const s=W.seat; if(!s) return; W.seat=null; W.lx=s.sx; W.lz=s.sz; if(blockedIn(W.car,W.lx,W.lz) && W.sitFrom){ W.lx=W.sitFrom.x; W.lz=W.sitFrom.z; } refresh(true); }
+  function sitDown(){ const s=nearestSeat(); if(!s) return false; if(s.berth){W.view="fp";W.camY=NaN;} W.seat=s; W.sitFrom={x:W.lx,z:W.lz}; W.lx=s.x; W.lz=s.z; W.yaw=s.yaw; W.pitch=-0.05; W.vx=W.vz=0; refresh(true); return true; }
+  function standUp(){ const s=W.seat; if(!s) return; if(s.berth)W.camY=NaN; W.seat=null; W.lx=s.sx; W.lz=s.sz; if(blockedIn(W.car,W.lx,W.lz) && W.sitFrom){ W.lx=W.sitFrom.x; W.lz=W.sitFrom.z; } refresh(true); }
   function interact(){
     if(!W.active) return; spoken=true; Snd.init();
     if(!wideSession && taxiInteract()) return;
@@ -34372,7 +34644,7 @@ const Walk=(()=>{
     if(W.taxi){ WalkGait.reset(W.gait); taxiCam(dt); return; }
     if(W.car){ const q=toWorld(W.car,W.lx,W.car.floor(W.lx,W.lz),W.lz); Station.update(q.x,q.z,q.y); } else Station.update(W.x,W.z,W.y);
     let ex,ey,ez,yaw=W.yaw;
-    const sitting=!!W.seat;
+    const sitting=!!W.seat; if(W.seat?.berth)W.view="fp";
     const c=W.car;
     let fx,fy,fz;
     if(c){ const fl=c.floor(W.lx,W.lz); const q=toWorld(c,W.lx,fl,W.lz); fx=q.x; fy=q.y; fz=q.z; yaw+=carYaw(c); }
@@ -34932,7 +35204,7 @@ const Walk=(()=>{
     if(text!==lastText){status.textContent=text;lastText=text;}
     const seat=W.seat?null:nearestSeat();
     action.disabled=!(W.seat||seat);
-    action.textContent=W.seat?"立つ [C]":"座る [C]";
+    action.textContent=W.seat?.berth?"通路に戻る [C]":seat?.berth?seat.berth+" [C]":W.seat?"立つ [C]":"座る [C]";
     action.hidden=!W.car;
     if(wideSession){const door=wideDoor(false);
       if(door){action.hidden=false;action.disabled=false;action.textContent=W.car?"降りる [F]":"乗る [F]";}
@@ -35953,7 +36225,105 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   return { phone, touch };
 })();
 Guide.init();   // v441: 操作の説明
-if(PAGE !== "menu") requestAnimationFrame(loop);   // v46: メニューのページは 3D を描かない
+const tour285=PAGE==="play"&&new URLSearchParams(location.search).get("tour")==="285";
+async function showTour285(){
+  const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(76,1,.026,180);
+  sc.background=new THREE.Color(0xacc0cd);
+  const light=new THREE.DirectionalLight(0xffecd0,1.03);
+  light.position.set(5,7,4);sc.add(light,new THREE.HemisphereLight(0xfff5e6,0xc8b4a4,.96));
+  const lamps=[0,1,2].map(()=>{const l=new THREE.PointLight(0xffd197,1,2.5,2);sc.add(l);return l;});
+  function block(w,h,d,x,y,z,col){
+    const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:col}));
+    b.position.set(x,y,z);sc.add(b);
+  }
+  block(200,.18,180,0,-.31,0,0x666567);
+  for(const x of [-.534,.534])block(.075,.16,120,x,-.08,0,0x999597);
+  for(let j=-50;j<50;j++)block(2.05,.1,.21,0,-.157,j*.68,0x373434);
+  for(const s of [-1,1]){
+    block(6,1.2,100,s*7,0,0,0xbababa);
+    block(.32,.022,100,s*4.45,.61,0,0xcfaa63);
+    block(6,.16,100,s*7,5.53,0,0x71767a);
+    for(let j=-8;j<=8;j++){
+      block(.24,5,.25,s*7.5,3,j*6,0xadb2b2);
+      block(5,.21,.2,s*7.5,5.35,j*6,0x787e87);
+      block(7,7+(j*j%5)*2,5.96,s*19,2,j*6,j%2?0x868892:0xa29e95);
+    }
+  }
+  // Close the line of sight through the gangway in the single-car exhibit.
+  for(const s of [-1]){
+    block(2.76,3.15,2,0,2.38,s*12.12,0x746458);
+    block(.83,2,.032,0,2.13,s*11.105,0xada49a);
+    block(.52,.95,.038,0,2.51,s*11.077,0x3c3d3c);
+  }
+  const cap=new THREE.Group();sc.add(cap);
+  for(const [w,h,y,z,col] of [[2.76,3.15,2.38,12.12,0x746458],[.83,2,2.13,11.105,0xada49a],[.52,.95,2.51,11.077,0x3c3d3c]]){
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w>1?2:.032),new THREE.MeshLambertMaterial({color:col}));m.position.set(0,y,z);cap.add(m);
+  }
+  const pages=[
+    ["285系　サンライズ",1,6.57,2.42,16.35,-2.57,-.019,42],
+    ["1号車　シングル",1,"シングル 上"],
+    ["2号車　シングルツイン",2,"シングルツイン"],
+    ["3号車　ソロ",3,"ソロ 下"],
+    ["3号車　ミニラウンジ",3,0,2.57,3.37,0,-.19,83],
+    ["4号車　サンライズツイン",4,"ツイン 下"],
+    ["4号車　シングルデラックス",4,"シングルDX 上"],
+    ["4号車　通路",4,-.91,2.54,-7.33,0,-.1,80],
+    ["5号車　ノビノビ座席",5,0,2.54,-8.39,0,-.14,83],
+    ["5号車　上段",5,"ノビノビ 上"],
+    ["6号車　シングル",6,"シングル 下"],
+    ["7号車　通路",7,0,2.53,-6.2,0,-.12,80],
+    ["273系　やくも",8,6.57,2.42,16.35,-2.57,-.019,42],
+    ["273系　普通車",9,0,2.64,-6.65,0,-.16,80]
+  ];
+  const sr=JR.makePlayer("jr_k285_7"),cache=new Map();
+  let yk,index=0,yaw,pitch,drag=null;
+  const root=document.createElement("div"),bar=document.createElement("div");
+  root.style.cssText="position:fixed;inset:0;z-index:2147483647;background:#161619;touch-action:none";
+  document.body.append(root);root.append(canvas,bar);
+  canvas.style.cssText="display:block!important;position:absolute;inset:0;visibility:visible!important;opacity:1!important;width:100%;height:100%;touch-action:none";
+  bar.style.cssText="position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#211d1aeb;border:1px solid #a99576;display:flex;align-items:center;padding:5px;border-radius:11px;max-width:96vw;box-sizing:border-box";
+  bar.innerHTML='<button aria-label="前へ">‹</button><select aria-label="車内を選択"></select><button aria-label="次へ">›</button><a href="./">終了</a>';
+  const [prev,sel,next]=bar.children;
+  for(const el of bar.children)el.style.cssText="color:#fff3df;background:#282320;border:0;border-radius:6px;min-width:34px;padding:7px 4px;font:bold 15px sans-serif;white-space:nowrap;text-align:center;text-decoration:none";
+  prev.style.fontSize=next.style.fontSize="24px";sel.style.maxWidth="55vw";
+  pages.forEach(([name],i)=>sel.add(new Option(name,i)));
+  function draw(){
+    cam.zoom=Math.min(1,Math.max(.56,cam.aspect*1.17));cam.updateProjectionMatrix();
+    cam.rotation.set(pitch,yaw+Math.PI,0,"YXZ");
+    renderer.setRenderTarget(null);renderer.autoClear=true;renderer.render(sc,cam);
+  }
+  function go(i){
+    index=(i+pages.length)%pages.length;sel.selectedIndex=index;
+    const [,n,x,y,z,a,b,f]=pages[index];
+    if(!cache.has(n)){
+      const train=n>7?(yk??=JR.makePlayer("jr_k273_4")):sr;
+      const m=train.userData.cars[n>7?n-8:n-1].m;
+      const c=window.__furnish.furnish227(m,[1,7,8].includes(n),train.userData.mk);
+      cache.set(n,c);sc.add(m);
+    }
+    for(const [k,c] of cache)c.obj.visible=k===n;
+    const c=cache.get(n),s=c.seats.find(v=>v.berth===x);
+    if(s){cam.position.set(s.x,s.h+.74,s.z);yaw=s.yaw;pitch=-.22;}
+    else{cam.position.set(x,y,z);yaw=a;pitch=b;}
+    const outside=index===12||index===0;cap.visible=n!==1&&n!==7&&n!==8;
+    light.intensity=outside?1.0:.085;
+    renderer.toneMappingExposure=outside?.78:n===9?.59:s?.50:.62;
+    lamps.forEach((l,k)=>{
+      l.intensity=outside||n===9?0:s?(k===0?1.72:k===1?.46:.11):1.92;
+      l.position.set(s?(n===4?.43:s.x):x,s?cam.position.y+.128:3.15,s?cam.position.z+(k===0?(n===4?1.99:1.55):k===1?.52:0):z+1.56+k*2.53);
+    });
+    cam.fov=f||85;cam.updateProjectionMatrix();draw();
+  }
+  function size(){renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();draw();}
+  prev.onclick=()=>go(index-1);next.onclick=()=>go(index+1);sel.onchange=()=>go(sel.selectedIndex);
+  root.onpointerdown=e=>{if(e.target===canvas){drag=e;canvas.setPointerCapture(e.pointerId);}};
+  root.onpointermove=e=>{if(drag){yaw+=(e.clientX-drag.clientX)*.005;pitch=Math.min(1.43,Math.max(-1.43,pitch+(e.clientY-drag.clientY)*.005));drag=e;draw();}};
+  root.onpointerup=root.onpointercancel=()=>drag=null;
+  addEventListener("resize",size);
+  addEventListener("keydown",e=>{if(e.target===sel)return;if(e.key==="ArrowRight")go(index+1);if(e.key==="ArrowLeft")go(index-1);},true);
+  window.__playReady=true;size();go(0);document.fonts.ready.then(draw);
+}
+if(PAGE !== "menu"&&!tour285) requestAnimationFrame(loop);   // v46: メニューのページは 3D を描かない
 applyMenu();
 async function bootWideWalk(p){
   try{ await WestWalk.getLinked(); }catch(e){ console.warn("walk stations",e); }
@@ -35964,7 +36334,7 @@ async function bootWideWalk(p){
   try{await HumanKit.start();}catch(e){console.warn("wide walk avatar",e);}
   await Walk.startWide(p);tidy();PlayOv.hide();window.__playReady=true;NumBuf.pool.clear();if(ShaderBank.done)ShaderBank.done();Crumb.ready();LiteNote.done();
 }
-(PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
+(tour285?showTour285():PAGE==="menu" ? menuBoot() : PMODE==="walk"&&WestWalk.requested() ? bootWideWalk(WestWalk.requested()) : loadAll()).catch(e=>{ console.error(e); Boot.fail("データの読み込みに失敗しました。通信の状態を確認して、もう一度お試しください。", e, true); });
 CarIn.init();   // v338
 window.__scene = scene; window.__Quest = Quest; window.__Clock = Clock; window.__TT = TT; window.__phase = phaseState; window.__Dia = Dia; window.__VEHICLES = VEHICLES; window.__limitAt = limitAt; window.__doorAction = doorAction; window.__setNotch = setNotch; window.__tick = tick; window.__BusX = BusX; window.__Bus = Bus; window.__busP = ()=>mkPath(Bus.data.path); window.__pathPt = pathPt; window.__pathTan = pathTan; window.__Loc = Loc; window.__applyHandles = applyHandles; window.__Traffic = Traffic; window.__Trams = Trams; window.__sim = simTraffic; window.__Obs = Obs;
 window.__Obs = Obs; window.__MarkFix = MarkFix; window.__CutFix = CutFix; window.__RoadFix = RoadFix; window.__MWMASK = MWMASK; window.__Lift = Lift; window.__EW = EdgeWall; window.__Sof = Soffit; window.__Clear = Clear; window.__Conform = Conform; window.__CityTun = CityTun; window.__Outer = Outer; window.__MW = MW; window.__MWT = MWT; window.__OrthoPages = OrthoPages; window.__GT = GROUND_TILES; window.__dataIn = dataIn; window.__cam = camera; window.__updateCamera = updateCamera; window.__NaviMap = NaviMap; window.__Nav = Nav; window.__Taxi = Taxi; window.__Rules = Rules; window.__mkBus = (d, op, no) => makeRyobiBus(d, op, no);   // v29: 試験用
