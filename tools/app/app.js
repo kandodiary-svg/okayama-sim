@@ -2602,7 +2602,7 @@ const Plaza = (() => {
         const gg = new THREE.BoxGeometry(1.0, 0.75, L + 0.05); const cc = new Float32Array(gg.attributes.position.count * 3).fill(0.7); gg.setAttribute("color", new THREE.BufferAttribute(cc, 3));
         const h = new THREE.Mesh(gg, hedgeMat()); h.position.set(c[0], y + 0.37, c[1]); h.rotation.y = Math.atan2(d[0], d[1]); h.castShadow = true; G.add(h); } }
     // 停まっているバス（乗り場に 4 台、分離帯の脇で待つ 3 台）とタクシー（プールに 13 台、乗車枠に 2 台）。進む方向 d → yaw = atan2(dx, dz)
-    const BUST = ["bus", "busOk", "busCh", "busUn"], BUSC = ["#f3f3ef", "#eef1f2", "#f4f4f1", "#f4f4f1"], TXC = ["#1f2440", "#1c1d20", "#1f2440", "#2a2d33"], L = [];
+    const BUST = ["bus", "busOk", "busCh", "busUn"], BUSC = ["#f3f3ef", "#eef1f2", "#f2efe5", "#d2c3ac"], TXC = ["#1f2440", "#1c1d20", "#1f2440", "#2a2d33"], L = [];
     const at = (a, d, s, nIn, o) => add(add(a, mul(d, s)), mul(nIn, o));
     const eD = nrm(sub(EP1, EP0)), eIn = [-eD[1], eD[0]][0] < 0 ? [-eD[1], eD[0]] : [eD[1], -eD[0]];
     const wD = nrm(sub(WP1, WP0)), wIn = [-wD[1], wD[0]][0] > 0 ? [-wD[1], wD[0]] : [wD[1], -wD[0]];
@@ -15220,7 +15220,7 @@ const Traffic = (()=>{
           if(f>0) vm=Math.min(vm,o.v+Math.sqrt(4*Math.max(0,m-2))); else if(m<2+Math.max(0,o.v-6)*(o.v-6)/4) vm=-1; } }
       if(vm<0) continue;
       let T=pickType(seg,s,p); for(let q=0;q<12 && T.w>2 && (seg.nw||seg.wd||seg.c==="r");q++) T=pickType(seg,s,p); c.type=T; c.bk=null; c.free=null; c.ac=0; c.yb=null; c.watch=null; c.scanIn=0; c.reviewAt=0; c.gsrc=0; c.plan=[seg.i]; c.history=[]; c.junctionWait=0; c.junctionHold=false; c.s=s; c.v=Math.min(seg.v/3.6*0.9, nearSig?1.5:12, vm); c.go=null; c.hold=null; c.jw=0; c.stopT=0; c.v0=(0.98+Math.random()*0.2)*(T.bus||T.name==="truck4"?0.88:T.name==="truck"?0.95:1); /* v41.11: 流れに乗る速さ（制限の 98〜118%。以前は 72〜90%） */ c.dead=false; c.deadT=0; c.blockedBy=null; c.honkT=0; c.honkDly=0; c.nd=0; c.spImp=seg.imp;
-      c.color=new THREE.Color(T.bus ? ["#f3f3ef","#eef1f2","#f4f4f1"][Math.floor(Math.random()*3)] : T.name==="taxi" ? (Math.random()<0.85?"#1f2440":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#f0c419":"#f2f2ef") : T.name==="kei2" ? (Math.random()<0.3?"#6fa9b5":paint()) : T.name==="moto" ? ["#c8303a","#c8303a","#2f5a9a","#3a3d42"][Math.floor(Math.random()*4)] : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#e8eaec":paint()) : T.name==="truck4" ? (Math.random()<0.85?"#e8eaec":["#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*3)]) : T.name==="truck" ? ["#e8eaec","#e8eaec","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
+      c.color=new THREE.Color(T.bus ? BUS_OPS[BUS_AI_OP[T.name]].body : T.name==="taxi" ? (Math.random()<0.85?"#1f2440":"#1c1d20") : T.name==="taxi2" ? (Math.random()<0.5?"#f0c419":"#f2f2ef") : T.name==="kei2" ? (Math.random()<0.3?"#6fa9b5":paint()) : T.name==="moto" ? ["#c8303a","#c8303a","#2f5a9a","#3a3d42"][Math.floor(Math.random()*4)] : (T.name==="van"||T.name==="keitruck") ? (Math.random()<0.85?"#e8eaec":paint()) : T.name==="truck4" ? (Math.random()<0.85?"#e8eaec":["#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*3)]) : T.name==="truck" ? ["#e8eaec","#e8eaec","#2c5d9a","#3a8a4a","#d9d9d6"][Math.floor(Math.random()*5)] : paint());
       c.occ=(T.name==="taxi"||T.name==="taxi2") && Math.random()<0.4; c.keep=false; c.call=null; c.called=null; c.route=null; c.stopRem=null; c.hideInst=false; c.lat=0; c.latT=null; c.dlat=0; c.dlatT=0; c.ign=null; c.chg=null; c.avT=null; c.avO=null; c.dlk=0; c.exT=0; c.clrT=0; c.forceT=0; c.trT=0;   // v75: 4 割は実車（手を上げても止まらない）
       planAhead(c); if(c.endAhead){c.type=null;continue;} pose(c); if(RoadSolid.depth(RoadSolid.model(c),RoadSolid.current(),0.1)>0){c.type=null;continue;} return true;
     }
@@ -16146,10 +16146,10 @@ const AEROSTAR_DOORS = [
    中鉄 = 日野 ブルーリボンシティ（中鉄は日野が主。関東バスからの移籍車も多い。中央の柱で 2 枚に分かれた前面ガラス・扉側が下がる・丸い 4 灯）*/
 const BUS_MODEL = { ryobi:"erga", okaden:"aerostar", uno:"aerostar1", chutetsu:"brc" };
 const BUS_OPS = {
-  ryobi:    { name:"両備バス", en:"Ryobi", EN:"RYOBI", band:"#284a8c", band2:"#6fb7d8", skirt:"#203855", txt:"#284a8c", front:"#284a8c", front2:"#6fb7d8", line:"#3cc3e2", bands:[["#3cc3e2",1.285,1.315]], wave:["#284a8c","#6fb7d8"] },      // v94c: 白地に裾の紺と水色の波・細い水色の腰の線・後ろの斜めの払い
-  okaden:   { name:"岡電バス", en:"Okaden", EN:"OKADEN", band:"#1b2c66", band2:"#2c5cc0", skirt:"#16285e", txt:"#1f3a8c", front:"#1f3a8c", front2:"#3a74c4", line:"#5aa0e0", bands:[["#1b2c66",0.3,0.84],["#2c5cc0",0.84,0.93]], checker:1, chevron:"#2c5cc0" },      // v94b: 白地に紺・青の裾、いちばん下に青白の市松、扉の後ろに青い山形
-  uno:      { name:"宇野バス", en:"Uno Bus", EN:"UNOBUS", band:"#2d5fa8", band2:"#1f9fb0", skirt:"#2d5fa8", txt:"#2d5fa8", front:"#2d5fa8", front2:"#1f9fb0", line:"#1f9fb0", bands:[["#2d5fa8",0.3,0.62],["#1f9fb0",0.68,0.76],["#1f9fb0",0.8,0.84]] },      // v94d: 白地に青の裾と青緑の線
-  chutetsu: { name:"中鉄バス", en:"Chutetsu", EN:"CHUTETSU", band:"#2f4f9a", band2:"#d9668a", skirt:"#2f4f9a", txt:"#f4f4f1", front:"#2f4f9a", front2:"#d9668a", line:"#d9668a", bands:[["#2f4f9a",0.3,1.0],["#d9668a",1.03,1.33]] },      // v94c: 窓の下に幅の広い桃色・その下にもっと広い青
+  ryobi:{name:"両備バス", en:"Ryobi", EN:"RYOBI", body:"#f4f3eb",band:"#163589",txt:"#173482",skirt:"#153997",bands:[["#153997",.3,.65]]},
+  okaden:{name:"岡電バス", en:"OKADEN", EN:"OKADEN",body:"#f5f5f1",band:"#1348a3",txt:"#153e92",skirt:"#ebedeb",bands:[]},
+  uno:{name:"宇野バス",en:"UNO BUS",EN:"UNO BUS",body:"#d2c3ac",band:"#382e29",txt:"#382e29",skirt:"#403633",bands:[["#403633",.3,.71],["#6b5650",.71,.728]]},
+  chutetsu:{name:"中鉄バス",en:"CHUTETSU",EN:"CHUTETSU",body:"#f2efe5",band:"#154680",txt:"#193f74",skirt:"#edeae2",bands:[["#154680",.65,.92],["#de6776",.95,1.08],["#eb903c",1.09,1.13]]}
 };
 for (const k in BUS_OPS) BUS_OPS[k].model = BUS_MODEL[k];
 let BUS_OP = BUS_OPS.ryobi, BUS_NO = "314";
@@ -16177,7 +16177,7 @@ function busDecalMat(t,tilt){
   const o0=BUS_DECAL_MAT[tilt?op:op+"+t"], tex=o0?o0.userData.tex0:halfTex(canvasTex(512,256,(c,w,h)=>{ c.clearRect(0,0,w,h);
     exteriorPanel(c,0,0,w,64,"#0b0f10"); exteriorLettering(c,D[0],62,33,40,"#ffc860"); exteriorLettering(c,D[1],300,33,46,"#ffc040",360);
     exteriorLettering(c,O.name,256,96,56,O.txt);
-    exteriorLettering(c,O.en,256,160,48,"#e9eff5");
+    exteriorLettering(c,O.en,256,160,48,op==="uno"||op==="ryobi"?"#e9eff5":O.txt);
     exteriorPanel(c,0,192,256,64,"#0b0f10"); exteriorLettering(c,D[0]+" "+D[1],128,225,30,"#ffa940",236); }));
   tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
   const mt=BUS_DECAL_MAT[mk]=new THREE.MeshLambertMaterial({map:tex, emissive:0xffffff, emissiveMap:tex, emissiveIntensity:0.35, alphaTest:0.5, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-2}); Object.defineProperty(mt.userData,"tex0",{value:tex,enumerable:false}); if(!tilt) return mt;
@@ -16189,13 +16189,36 @@ function ryobiTex(dest, left){
   return canvasTex(1536,448,(c,w,h)=>{
     const X=z=>w*(0.5+(left?-z:z)/10.5), Y=y=>h*(3.10-y)/2.8;
     const r=(z0,z1,y0,y1,color)=>exteriorPanel(c,Math.min(X(z0),X(z1)),Y(y1),Math.abs(X(z1)-X(z0)),Y(y0)-Y(y1),color);
-    exteriorPanel(c,0,0,w,h,"#f1f1ed");
-    const O=BUS_OP; for(const [col,y0,y1] of O.bands) r(-5.25,5.25,y0,y1,col);
-    if(O.wave){ const wN=z=>0.6+0.1*Math.sin(z*0.85), wL=z=>0.8+0.12*Math.sin(z*0.85-0.7), band=(lo,hi,col)=>{ c.fillStyle=col; c.beginPath(); c.moveTo(X(-5.25),Y(lo(-5.25))); for(let z=-5.25;z<=5.26;z+=0.1) c.lineTo(X(z),Y(lo(z))); for(let z=5.25;z>=-5.26;z-=0.1) c.lineTo(X(z),Y(hi(z))); c.closePath(); c.fill(); };
-      band(()=>0.3,wN,O.wave[0]); band(wN,wL,O.wave[1]);
-      for(const [col,d] of [[O.wave[1],0],[O.wave[0],0.3]]){ c.fillStyle=col; c.beginPath(); c.moveTo(X(-4.0-d),Y(0.75)); c.lineTo(X(-4.25-d),Y(0.75)); c.lineTo(X(-4.95-d*0.4),Y(1.32)); c.lineTo(X(-4.7-d*0.4),Y(1.32)); c.closePath(); c.fill(); } }
-    if(O.checker){ const cs=0.09; for(let z=-5.2,k=0;z<5.2;z+=cs,k++) for(let q=0;q<2;q++) if((k+q)%2===0) r(z,z+cs,0.32+q*cs,0.32+(q+1)*cs,"#f1f1ed"); }
-    if(O.chevron){ c.fillStyle=O.chevron; for(const zc of [3.85,-0.95]) for(let i=0;i<3;i++){ const z0=zc-i*0.22; c.beginPath(); c.moveTo(X(z0),Y(0.95)); c.lineTo(X(z0-0.12),Y(0.95)); c.lineTo(X(z0-0.3),Y(1.32)); c.lineTo(X(z0-0.18),Y(1.32)); c.closePath(); c.fill(); } }
+    const O=BUS_OP, uno=O===BUS_OPS.uno, oka=O===BUS_OPS.okaden, ry=O===BUS_OPS.ryobi;
+    r(-5.25,5.25,.3,3.1,O.body);
+    for(const [col,y0,y1] of O.bands) r(-5.25,5.25,y0,y1,col);
+    function ribbon(points,dy,col){
+      c.fillStyle=col;c.beginPath();
+      for(const [z,y] of points)c.lineTo(X(z),Y(y));
+      for(let i=points.length-1;i>=0;i--)c.lineTo(X(points[i][0]),Y(points[i][1]+dy));
+      c.closePath();c.fill();
+    }
+    if(uno){
+      const p=[[-5.25,1.285],[3.58,1.285],[3.88,1.005],[5.25,1.005]];
+      ribbon(p,.19,"#fffefa");ribbon(p.map(([z,y])=>[z,y+.04]),.115,O.band);
+      r(-5.25,5.25,2.76,2.80,O.band);
+    }else if(ry){
+      for(let i=0;i<60;i++)for(let j=0;j<2;j++)if((i+j)%2===0)r(-5.25+i*.175,-5.075+i*.175,.31+j*.17,.48+j*.17,O.body);
+    }else if(oka){
+      for(let i=0;i<13;i++)r(-.85+i*.126,-.79+i*.126,2.735,3.1,O.band);
+      for(const z of [-.76,.76,3.93])for(let j=0;j<7;j++)r(z-.14,z+.14,.53+j*.116,.586+j*.116,O.band);
+    }else{
+      r(-4.56,-.73,.64,1.15,O.body);
+      for(const [d,col,hh] of [[0,O.band,.27],[.3,"#de6776",.13],[.44,"#eb903c",.04]])
+        ribbon([[-4.58,.65+d],[-3.94,.65+d],[-3.49,1.015+d],[-1.87,1.015+d],[-1.48,.65+d],[-.71,.65+d]],hh,col);
+    }
+    // Lower seam and reflected sky at the shoulder.
+    r(-5.21,5.21,.302,.336,"#202125");
+    const wash=c.createLinearGradient(0,0,0,h);
+    for(const [t,col] of [[0,"#ffffff30"],[.094,"#ffffff00"],[.61,"#ffffff00"],[.8,"#21190f0b"],[1,"#17191238"]])wash.addColorStop(t,col);
+    r(-5.25,5.25,.3,3.1,wash);
+    r(-5.2,5.2,2.72,2.745,"#545550");r(-5.2,5.2,2.745,2.758,"#d2d1c8");
+    if(oka||ry)r(-4.94,5.14,1.33,2.735,"#191e22");
     const windows=left ? [[-4.88,-3.47],[-3.41,-2.06],[-2.00,-0.75],[0.49,1.58],[1.64,2.98],[3.04,4.04]] :
       [[-4.88,-3.47],[-3.41,-2.06],[-2.00,-0.64],[-0.58,0.78],[0.84,2.18],[2.24,3.48],[3.54,4.96]];
     const M=O.model||"aerostar", lift = M==="aerostar1" ? 0.14 : 0;      // v95: ワンステップ（宇野）は床が高く、窓の下も高い
@@ -16206,13 +16229,33 @@ function ryobiTex(dest, left){
       { const x0=Math.min(X(a),X(b)), x1=Math.max(X(a),X(b)); (c.canvas.__wins||(c.canvas.__wins=[])).push([x0/w,1-Y(bottom)/h,x1/w,1-Y(top)/h]); }   // v173: 窓の位置（絵の UV）。外から窓ごしに車内を描く
       if (M==="brc"){ c.strokeStyle="#c9cfd3"; c.lineWidth=4; c.strokeRect(Math.min(X(a),X(b))+1,Y(top)+1,Math.abs(X(b)-X(a))-2,Y(bottom)-Y(top)-2); }   // ブルーリボンシティ: 銀の窓枠
     }
-    for(const [a,b,y0,y1] of [[-4.78,-3.45,0.51,1.23],[-1.92,-0.9,0.56,1.15],[0.62,1.90,0.59,1.20]]){
-      c.strokeStyle="#64717a"; c.lineWidth=1.5;
-      c.strokeRect(Math.min(X(a),X(b)),Y(y1),Math.abs(X(b)-X(a)),Y(y0)-Y(y1));
-      r(a+0.21,a+0.37,y1-0.13,y1-0.10,"#535e65");
+    function hatch(a,b,y0,y1){
+      const x=Math.min(X(a),X(b)),ww=Math.abs(X(a)-X(b));
+      c.strokeStyle="#1b191770";c.lineWidth=1.6;c.strokeRect(x,Y(y1),ww,Y(y0)-Y(y1));
+      r(a+.09,a+.2,y1-.08,y1-.055,"#373532");
+      for(const z of [a+.05,b-.05])r(z,z+.018,y0+.032,y0+.05,"#b4b3aa");
     }
-    exteriorLettering(c,O.name,X(left?1.72:-1.25),Y(1.12),30,O.txt);
-    exteriorLettering(c,O.en,X(left?-2.30:1.79),Y(0.45),26,"#e9eff5");
+    for(const [a,b] of [[-5,-3.59],[-2.22,-.79],[.55,1.52],[1.54,2.27],[3.56,4.02]])hatch(a,b,.38,.94);
+    if(!left)hatch(-.77,.53,.38,.94);
+    for(let i=0;i<10;i++){
+      const y=.492+i*.043;
+      r(-4.94,-4.05,y,y+.025,"#242528");r(-4.94,-4.05,y+.025,y+.033,"#c0bdb3");
+    }
+    for(const z of [-4.99,-2.18,2.21,3.7]){
+      r(z-.065,z+.065,.74,.81,"#3a3834");r(z-.053,z+.053,.753,.8,z<-4?"#c82216":"#ff9516");
+      r(z-.046,z+.03,.783,.796,"#ffdb87");
+    }
+    if(oka){
+      for(const [z,sz] of [[-4.47,.51],[1.11,.34],[3.66,.29]]){
+        const x=X(z),y=Y(z<0?1.18:1.13),d=sz*146;
+        c.fillStyle=O.band;c.beginPath();c.roundRect(x-d/2,y-d/2,d,d,d*.12);c.fill();
+        ["OKA","DEN","BUS"].forEach((t,i)=>exteriorLettering(c,t,x,y+(i-1)*d*.296,d*.283,"white",d*.88));
+      }
+    }else if(ry){
+      c.fillStyle=O.band;c.beginPath();c.ellipse(X(1.38),Y(1.025),66,36,0,0,7);c.fill();
+      c.fillStyle="white";c.font="italic 36px serif";c.textAlign="center";c.textBaseline="middle";c.fillText("Ryobi",X(1.38),Y(1.02));
+      exteriorLettering(c,O.name,X(-1.5),Y(1.13),22,O.txt);
+    }else exteriorLettering(c,O.name,X(1.44),Y(uno?1.08:1.235),uno?20:23,O.txt);
     if(left){
       r(2.07,3.48,2.22,2.60,"#121718");
       exteriorLettering(c,dest||"西大寺BC",X(2.775),Y(2.42),35,"#ffc36b",194);
@@ -16222,8 +16265,10 @@ function ryobiTex(dest, left){
         r(z-width/2-0.024,z+width/2+0.024,0.31,top+0.026,"#373f43");
         c.clearRect(x,Y(top),ww,Y(0.33)-Y(top));
       }
-      exteriorLettering(c,"入口",X(-0.92),Y(1.28),17,O.txt);
-      exteriorLettering(c,"出口",X(3.90),Y(1.22),17,O.txt);
+      for(const [z,label] of [[-1.09,"入口"],[3.45,"出口"]]){
+        r(z-.18,z+.18,1.16,1.315,"#fffefa");
+        exteriorLettering(c,label,X(z),Y(1.237),19,"#191e21");
+      }
     }
   });
 }
@@ -16236,7 +16281,7 @@ function ryobiFrontTex(dest){
 function busFrontTex2(dest, M){
   return canvasTex(512,560,(c,w,h)=>{
     const Y=y=>(3.1-y)*200, O=BUS_OP;
-    exteriorPanel(c,0,0,w,h,"#f1f1ed");
+    exteriorPanel(c,0,0,w,h,O.body);
     if (M === "erga") {
       // 上の黒い帯（LED 行先）とつながる大きなガラス。運転席側（絵の左）は 1.22m まで、乗降扉側（絵の右 42%）は 0.98m まで下がる
       c.fillStyle="#15191b"; c.beginPath(); c.moveTo(34,40); c.lineTo(w-34,40); c.lineTo(w-34,Y(0.94)); c.lineTo(w*0.56,Y(0.94)); c.lineTo(w*0.5,Y(1.18)); c.lineTo(34,Y(1.18)); c.closePath(); c.fill();
@@ -16259,7 +16304,8 @@ function busFrontTex2(dest, M){
       for(const x of [10, w-74]){ exteriorPanel(c,x,Y(1.12),64,Y(0.46)-Y(1.12),"#1a1e21");
         for(const y of [0.98,0.78]){ c.fillStyle="#f6f4ea"; c.fillRect(x+10,Y(y)-12,44,24); lampRec(c,x+32,Y(y),23,13,"h"); c.fillStyle="#c9d3da"; c.fillRect(x+12,Y(y)-9,40,4); }
         exteriorPanel(c,x+12,Y(0.62),40,12,"#e89a20"); }
-      exteriorLettering(c,O.EN,256,Y(0.52),20,"#e9eff5");
+      c.font="italic bold 38px serif";c.fillStyle=O.band;c.fillText("Ryobi",225,Y(.904));
+      exteriorPanel(c,83,Y(.724),346,13,O.band);
     } else {
       // 丸い 4 灯（2 灯ずつ黒い角の囲い）・中央の黒い格子
       for(const x of [24, w-152]){ exteriorPanel(c,x,Y(0.82),128,Y(0.54)-Y(0.82),"#1a1e21");
@@ -16267,35 +16313,39 @@ function busFrontTex2(dest, M){
       exteriorPanel(c,186,Y(0.8),140,Y(0.56)-Y(0.8),"#22272a"); for(let k=0;k<4;k++) exteriorPanel(c,192,Y(0.77)+k*12,128,4,"#3a4045");
       exteriorPanel(c,24,Y(0.5),26,12,"#e89a20"); exteriorPanel(c,w-50,Y(0.5),26,12,"#e89a20");
     }
-    c.strokeStyle="#202527"; c.lineWidth=5; c.lineCap="round";
-    for(const x of [94,270]){ c.beginPath(); c.moveTo(x+51,Y(1.22)); c.lineTo(x+123,Y(1.52)); c.lineTo(x+123,Y(1.86)); c.stroke(); }
+
   });
 }
 function aeroFrontTex(dest, oneStep){
   // v94b: エアロスターの顔。左右の柱まで回り込む 1 枚の大きなガラス（中央の柱なし）・上の黒い帯に橙色の LED 行先・会社の帯・黒いバンパーに 2 灯ずつの前照灯
   return canvasTex(512,560,(c,w,h)=>{
     const Y=y=>(3.1-y)*200;
-    exteriorPanel(c,0,0,w,h,"#f1f1ed");
+    exteriorPanel(c,0,0,w,h,BUS_OP.body);
     exteriorPanel(c,40,40,w-80,Y(1.08)-40,"#15191b");      // 前の面の角は丸い（上 0.24m・左右 0.24m は側面と屋根に回る）
     exteriorWindow(c,50,Y(2.5),w-100,Y(1.14)-Y(2.5));
     exteriorPanel(c,84,54,344,46,"#0b0f10"); lampRec(c,256,77,172,23,"e");
     exteriorLettering(c,BUS_NO,124,78,28,"#ffb347");
     exteriorLettering(c,dest||"西大寺BC",286,78,34,"#ffa940",220);
     for(const [col,y0,y1] of BUS_OP.bands) if(y0<1.0) exteriorPanel(c,0,Y(Math.min(y1,1.0)),w,Y(y0)-Y(Math.min(y1,1.0)),col);
-    if(BUS_OP.wave){ exteriorPanel(c,0,Y(0.62),w,Y(0.3)-Y(0.62),BUS_OP.wave[0]); exteriorPanel(c,0,Y(0.82),w,Y(0.62)-Y(0.82),BUS_OP.wave[1]); }
-    // v94c: バンパーまで 1 つの黒い面（上の縁は中央が低く、角の前照灯のところで上がる曲線）。その上は車体色の帯
-    { const xm=256-0.05*512/2.49; c.fillStyle="#16191b"; c.beginPath(); c.moveTo(256-xm,h); c.lineTo(256+xm,h);
-      for(let i=0;i<=24;i++){ const t=1-2*i/24, x=256+t*xm; c.lineTo(x,Y(0.58+0.38*Math.pow(Math.abs(t),1.2))); } c.closePath(); c.fill(); }
-    exteriorLettering(c,BUS_OP.EN,256,Y(0.47),20,"#e9eff5");
-    for(const x of [40,352]){
-      for(const dx of [30,88]){ c.fillStyle="#9aa0a6"; c.beginPath(); c.arc(x+dx,Y(0.7),16,0,7); c.fill(); c.fillStyle="#f3f1e6"; c.beginPath(); c.arc(x+dx,Y(0.7),13,0,7); c.fill(); lampRec(c,x+dx,Y(0.7),13,13,"h"); }
+    const P=(...v)=>exteriorPanel(c,...v);
+    P(0,461,512,99,oneStep?"#1c1d20":"#e5e6e4");
+    P(0,402,512,6,"#272626");
+    if(oneStep){
+      P(0,408,512,5,"#fff7eb");P(0,414,512,8,BUS_OP.band);
+      P(199,432,114,21,"#e8a834");
+    }else{
+      P(163,431,186,24,BUS_OP.band);exteriorLettering(c,"OKADEN  BUS",256,444,18,"#fff");
     }
-    exteriorPanel(c,138,Y(0.65),18,12,"#e89a20"); exteriorPanel(c,356,Y(0.65),18,12,"#e89a20");
-    c.strokeStyle="#202527"; c.lineWidth=5; c.lineCap="round";
-    for(const x of [94,270]){
-      c.beginPath(); c.moveTo(x+51,Y(1.18)); c.lineTo(x+123,Y(1.5)); c.lineTo(x+123,Y(1.85)); c.stroke();
+    for(const x of [34,344]){
+      P(x,464,134,49,"#202325");P(x+5,468,124,39,"#666761");
+      for(const dx of [37,94]){
+        const gl=c.createRadialGradient(x+dx,482,1,x+dx,486,27);
+        gl.addColorStop(0,"#fffcdf");gl.addColorStop(.66,"#d4d8d8");gl.addColorStop(1,"#434948");
+        P(x+dx-26,470,52,35,gl);lampRec(c,x+dx,487,24,15,"h");
+        for(let j=-21;j<=21;j+=6)P(x+dx+j,471,1,32,"#33333355");
+      }
+      P(x<100?24:469,435,19,27,"#ff8318");P(x+47,519,38,16,"#363637");P(x+51,522,30,10,"#ffbe47");
     }
-    if (oneStep) for (let k=0;k<5;k++){ const x=96+k*80; c.fillStyle="#ff9b2a"; c.beginPath(); c.arc(x,24,11,0,7); c.fill(); c.fillStyle="#ffd38a"; c.beginPath(); c.arc(x-3,21,4,0,7); c.fill(); }   // 宇野バス: 前の上の 5 つの橙色の灯
   });
 }
 /* ---------------- v41.7: トラック（2t 級・キャブオーバー・箱型の荷台）----------------
@@ -16338,24 +16388,41 @@ function makeRyobiBus_0(dest, op, no){
   BUS_OP = BUS_OPS[op] || BUS_OPS.ryobi; BUS_NO = no === undefined || no === null ? "314" : String(no);
   try { return makeRyobiBus0(dest); } finally { BUS_OP = BUS_OPS.ryobi; BUS_NO = "314"; }
 }
-// v332: 扉の板はガラスの所を半透明に（車内から外、外から車内が見える）。絵と材質は全部のバスで 1 つ
-let BUS_LEAF=null;
+const BUS_LEAF=new Map();
 function busLeafMat(){
-  if(BUS_LEAF) return BUS_LEAF;
+  if(BUS_LEAF.has(BUS_OP))return BUS_LEAF.get(BUS_OP);
   const m=exteriorFinish(canvasTex(128,512,(c,w,h)=>{
-    exteriorPanel(c,0,0,w,h,"#30383c"); exteriorPanel(c,5,5,w-10,h-10,"#dce0de");
+    exteriorPanel(c,0,0,w,h,"#30383c"); exteriorPanel(c,5,5,w-10,h-10,BUS_OP.body);
     for(const [x,y,ww,hh] of [[10,16,w-20,266],[13,306,w-26,122]]){ exteriorPanel(c,x,y,ww,hh,"#171d22"); c.clearRect(x+4,y+4,ww-8,hh-8);
       const gr=c.createLinearGradient(0,y,0,y+hh); gr.addColorStop(0,"rgba(52,72,82,.46)"); gr.addColorStop(0.5,"rgba(120,142,152,.24)"); gr.addColorStop(1,"rgba(48,66,76,.42)"); c.fillStyle=gr; c.fillRect(x+4,y+4,ww-8,hh-8); }
-    exteriorPanel(c,4,449,w-8,55,"#294c82"); }));
-  m.transparent=true; return BUS_LEAF=m;
+    exteriorPanel(c,4,449,w-8,55,BUS_OP.skirt);
+    exteriorPanel(c,6,498,w-12,6,"#e6ab34"); }));
+  m.transparent=true; BUS_LEAF.set(BUS_OP,m); return m;
 }
 const BUS_TEXC={};
 // v348: 行先・番号の入った絵の組（左・右・前・後ろ）。時刻表どおりに走るバスは、同じ車体のまま行先の絵だけを替える（signs = 絵を持つ材質）
 function busTexSet(dest){ const ck=(BUS_OP.name||"")+"|"+BUS_NO+"|"+dest; return BUS_TEXC[ck]||(BUS_TEXC[ck]={l:halfTex(ryobiTex(dest,true)),r:halfTex(ryobiTex(dest,false)),f:halfTex(ryobiFrontTex(dest)),
-  b:canvasTex(256,320,(g,w,h)=>{ g.fillStyle="#f4f5f3"; g.fillRect(0,0,w,h);
-      g.fillStyle="#141a20"; g.fillRect(30,h*0.22,w-60,h*0.3); g.fillStyle="#0c0c0c"; g.fillRect(60,h*0.05,w-120,h*0.1); g.fillStyle="#7dff7a"; g.font="bold 22px Arial"; g.textAlign="center"; g.textBaseline="middle"; g.fillText(BUS_NO,w/2,h*0.1);
-      g.fillStyle=BUS_OP.band; g.fillRect(0,h*0.8,w,h*0.2); g.fillStyle=BUS_OP.line; g.fillRect(0,h*0.77,w,h*0.025);
-      g.fillStyle="#9a1010"; g.fillRect(14,h*0.56,26,h*0.16); g.fillRect(w-40,h*0.56,26,h*0.16); g.fillStyle=BUS_OP.txt; g.font="bold 20px sans-serif"; g.fillText(BUS_OP.name,w/2,h*0.66); })}); }
+  b:halfTex(canvasTex(512,560,(g,w,h)=>{
+    const O=BUS_OP,P=(...v)=>exteriorPanel(g,...v);
+    P(0,0,w,h,O.body);
+    for(const [col,lo,hi] of O.bands)P(0,(3.1-hi)*200,w,(hi-lo)*200,col);
+    if(O===BUS_OPS.uno){P(0,325,w,38,"#fff");P(0,333,w,22,O.band);}
+    P(50,40,412,257,"#16191a");exteriorWindow(g,61,123,390,168);
+    P(84,57,344,55,"#080b0c");exteriorLettering(g,BUS_NO+"  "+dest,256,86,34,"#ffac36",317);lampRec(g,256,85,170,25,"e");
+    g.strokeStyle="#2b2c2c99";g.lineWidth=2;g.strokeRect(92,308,328,162);
+    exteriorLettering(g,O.name,256,322,20,O.txt);
+    for(let j=0;j<7;j++){P(112,371+10*j,288,6,"#282829");P(113,377+10*j,286,2,"#ffffff96");}
+    P(227,450,58,10,"#363637");P(233,451,46,3,"#bfc0bc");
+    for(const x of [43,425]){
+      P(x,329,44,136,"#222224");
+      for(const [i,col] of ["#ff8615","#ab0b08","#ce191b","#dad9d0"].entries()){
+        P(x+4,334+32*i,36,29,col);P(x+5,338+32*i,33,3,"#ffffff66");
+        if(i===1||i===2)lampRec(g,x+22,348+32*i,17,14,"t");
+      }
+      P(x,510,44,11,"#c61e15");
+    }
+    P(0,544,512,16,"#292928");
+  }))}); }
 function busSignTex(dest,op,no){ BUS_OP=BUS_OPS[op]||BUS_OPS.ryobi; BUS_NO=no===undefined||no===null?"314":String(no); try{ return busTexSet(dest); }finally{ BUS_OP=BUS_OPS.ryobi; BUS_NO="314"; } }
 function busSignDrop(key,t){ const [op,no,...d]=key.split("|"); delete BUS_TEXC[(BUS_OPS[op]||BUS_OPS.ryobi).name+"|"+no+"|"+d.join("|")]; for(const k in t) t[k].dispose(); }
 function halfTex(t){ if(!LITE) return t; const a=t.image, c=document.createElement("canvas"); c.width=a.width>>1; c.height=a.height>>1; c.getContext("2d").drawImage(a,0,0,c.width,c.height); t.image=c; t.needsUpdate=true; return t; }   // v93: スマホ（軽量）はバスの絵を半分の解像度に
@@ -16367,7 +16434,7 @@ function makeRyobiBus0(dest){
   const sideL=new THREE.MeshPhongMaterial({map:tc.l, alphaTest:0.5, shininess:50, specular:0x555555});
   const sideR=new THREE.MeshPhongMaterial({map:tc.r, shininess:50, specular:0x555555});
   const front=new THREE.MeshPhongMaterial({map:tc.f, shininess:70, specular:0x777777});
-  const white=new THREE.MeshPhongMaterial({color:0xf2f3f1, shininess:40, specular:0x444444});
+  const white=new THREE.MeshPhongMaterial({color:BUS_OP.body, shininess:40, specular:0x444444});
   const dark=new THREE.MeshLambertMaterial({color:0x202326});
   // 車体: +x=左（扉側）、+z=前。BoxGeometry の面順 [+x,-x,+y,-y,+z,-z]
   const rear=new THREE.MeshPhongMaterial({map:tc.b, shininess:40});
@@ -16376,33 +16443,59 @@ function makeRyobiBus0(dest){
   // 前面ガラスのつや・屋根上の冷房装置
   // v95: 屋根の冷房装置は車種ごと（エルガ: 前寄りの低く幅広い箱、ブルーリボンシティ: 後ろ寄りの高い箱、エアロスター: 中ほど）
   const M=BUS_OP.model||"aerostar", AC={ erga:[2.2,0.22,3.6,0.9], brc:[1.95,0.34,2.3,-2.0], aerostar:[1.9,0.28,2.6,-0.5], aerostar1:[1.9,0.28,2.6,-0.5] }[M];
-  const ac=new THREE.Mesh(new THREE.BoxGeometry(AC[0],AC[1],AC[2]), white); ac.position.set(0,y1+AC[1]/2,AC[3]); g.add(ac);
+  const ac=new THREE.Mesh(new THREE.BoxGeometry(AC[0],AC[1],AC[2]), new THREE.MeshPhongMaterial({color:0xe3e2dd})); ac.position.set(0,y1+AC[1]/2,AC[3]); g.add(ac);
+  const vents=new THREE.Mesh(new THREE.PlaneGeometry(AC[0]*.9,AC[2]*.94),exteriorFinish(canvasTex(256,384,c=>{
+    exteriorPanel(c,0,0,256,384,"#d8d6d0");
+    for(const y of [98,286]){
+      for(const [r,col] of [[85,"#aaa9a5"],[81,"#343738"],[20,"#797c7b"]]){
+        c.fillStyle=col;c.beginPath();c.arc(128,y,r,0,7);c.fill();
+      }
+      for(let i=24;i<=80;i+=6){c.strokeStyle="#888b89";c.beginPath();c.arc(128,y,i,0,7);c.stroke();}
+      for(let x of [3,216])for(let j=-75;j<76;j+=5)exteriorPanel(c,x,y+j,37,3,"#585957");
+    }
+  })));vents.rotation.x=-Math.PI/2;vents.position.y=AC[1]/2+.003;ac.add(vents);
   if (M==="aerostar1") for (let k=0;k<5;k++){ const mk=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.06,0.08), new THREE.MeshBasicMaterial({color:0xff9b2a})); mk.position.set(-0.8+k*0.4,y1+0.04,Lb/2-0.12); ac.add(mk); mk.position.y-=y1+AC[1]/2; mk.position.z-=AC[3]; }
   // バンパー・ミラー
-  const trim=new THREE.MeshPhongMaterial({color:0x263b59,shininess:30});
+  const trim=new THREE.MeshPhongMaterial({color:M==="aerostar1"?0x242426:BUS_OP.skirt,shininess:30});
   const details=new THREE.Group(), bumper=new THREE.Mesh(new THREE.BoxGeometry(W-0.44,0.16,0.10),trim);
   for(const s of [-1,1]){
     const b=bumper.clone(); b.position.set(0,0.42,s*(Lb/2-0.014)); details.add(b);
-    const plate=new THREE.Mesh(new THREE.PlaneGeometry(0.32,0.16),exteriorFinish(canvasTex(128,64,(c,w,h)=>{
+    const plate=new THREE.Mesh(new THREE.PlaneGeometry(0.409,0.207),exteriorFinish(canvasTex(128,64,(c,w,h)=>{
       exteriorPanel(c,0,0,w,h,"#233e30"); exteriorLettering(c,"岡山 200",64,15,17,"#f1f1df");
       exteriorLettering(c,"か  ・529",64,42,27,"#f1f1df");
     })));
-    plate.position.set(0,0.55,s*(Lb/2+0.038)); plate.rotation.y=s<0?Math.PI:0; details.add(plate);
+    plate.position.set(0,0.493,s*(Lb/2+0.04)); plate.rotation.y=s<0?Math.PI:0; details.add(plate);
   }
-  g.add(details);
+  // Both arms and blades sit outside the cut-out glazing. One draw call per vehicle.
+  const parts=[];
+  function bar(x,y,z,w,h,d,rot=0){
+    const geom=new THREE.BoxGeometry(w,h,d);geom.rotateZ(rot);geom.translate(x,y,z);
+    const p=geom.attributes.position;
+    for(const i of geom.index.array)parts.push(p.getX(i),p.getY(i),p.getZ(i));
+    geom.dispose();
+  }
+  for(const s of [-1,1]){
+    const x=s*.49;
+    bar(x,1.43,5.274,.024,.77,.026,-.68);bar(x+.245,1.80,5.293,.033,1.08,.027,-.12);
+    bar(x-.24,1.136,5.27,.082,.06,.035);
+    for(let i=0;i<4;i++)bar(s*(AC[0]/2+.002),3.15+i*.038,AC[3],.01,.021,AC[2]*.86);
+    for(const z of [1.954,-3.35])bar(s*.986,.277,z,.404,.235,.033);
+  }
+  const fittings=new THREE.BufferGeometry();fittings.setAttribute("position",new THREE.Float32BufferAttribute(parts,3));fittings.computeVertexNormals();
+  details.add(new THREE.Mesh(fittings,dark));g.add(details);
   const outer=[], mirrors=[];
   const mirG=new THREE.MeshPhongMaterial({color:0x9fb3c2, shininess:90, specular:0xffffff});
   for(const s of [1,-1]){
     // v94b: 屋根の前の角から前へ出て垂れ下がる「うさぎの耳」のミラー
-    const arm=new THREE.Mesh(new THREE.BoxGeometry(0.035,0.035,0.44), dark); arm.position.set(s*1.21,3.05,Lb/2-0.08); arm.rotation.y=s*0.42; g.add(arm);
-    const arm2=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.42,0.03), dark); arm2.position.set(s*1.23,2.875,Lb/2+0.23); arm2.rotation.x=-0.56; g.add(arm2);
-    const mir=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.46,0.2), dark); mir.position.set(s*1.23,2.48,Lb/2+0.36); g.add(mir);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(0.035,0.035,0.44), dark); arm.position.set(s*1.25,3.05,Lb/2-0.08); arm.rotation.y=s*0.49; g.add(arm);
+    const arm2=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.42,0.03), dark); arm2.position.set(s*1.345,2.875,Lb/2+0.23); arm2.rotation.x=-0.56; g.add(arm2);
+    const mir=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.46,0.2), dark); mir.position.set(s*1.345,2.48,Lb/2+0.36); g.add(mir);
     mir.scale.x=1.34;
     const lens = new THREE.PlaneGeometry(0.134,0.405);
     const uv = lens.attributes.uv;
     for (let i=0; i<uv.count; i++) uv.setX(i,1-uv.getX(i));
     const mg=new THREE.Mesh(lens,mirG);
-    mg.position.set(s*1.23,2.48,Lb/2+0.256); mg.rotation.y=Math.PI; g.add(mg);
+    mg.position.set(s*1.345,2.48,Lb/2+0.256); mg.rotation.y=Math.PI; g.add(mg);
     mirrors.push({face:mg, live:new THREE.MeshBasicMaterial({toneMapped:false})}); }
   { // v332: 左前の角の下を映す丸い鏡（アンダーミラー）
     const um=new THREE.Mesh(new THREE.SphereGeometry(0.15,20,10,0,Math.PI*2,0,1.0), mirG); um.scale.set(1,0.55,1); um.rotation.x=Math.PI*0.70; um.position.set(0.98,2.62,Lb/2+0.30); g.add(um);
