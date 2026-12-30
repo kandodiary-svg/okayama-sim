@@ -1453,7 +1453,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     <path d="M-80 10 Q0 -10 80 10 L60 30 Q0 20 -60 30 Z" fill="#2a2a2a"/><rect x="-10" y="10" width="20" height="70" fill="#2a2a2a"/>
     <circle r="26" fill="#333"/><rect x="-4" y="-98" width="8" height="18" fill="#e6a94d"/>
   </svg>
-  <div class="car-meter"><div class="carsig" id="car-sig" title="前方の信号（自分の車線）" style="display:none"><i class="siglamp"></i><em>--</em></div><b id="car-speed">0</b><small>km/h<span class="gearlbl" id="car-gearlbl">D 前進</span><span class="cclbl" id="car-cc-lbl"></span>　<span id="car-place"></span></small><div class="rpm"><i id="car-rpm"></i></div></div>
+  <div class="car-meter"><div id="turn-pair" role="group" aria-label="ウインカー"><button type="button" data-turn="-1" aria-label="左ウインカー" title="左ウインカー（,）" aria-pressed="false">◀ <span>,</span></button><button type="button" data-turn="1" aria-label="右ウインカー" title="右ウインカー（.）" aria-pressed="false"><span>.</span> ▶</button></div><div class="carsig" id="car-sig" title="前方の信号（自分の車線）" style="display:none"><i class="siglamp"></i><em>--</em></div><b id="car-speed">0</b><small>km/h<span class="gearlbl" id="car-gearlbl">D 前進</span><span class="cclbl" id="car-cc-lbl"></span>　<span id="car-place"></span></small><div class="rpm"><i id="car-rpm"></i></div></div>
   <div class="pedals">
     <div class="gearsel"><button type="button" id="car-gd" class="on">D</button><button type="button" id="car-gr">R</button></div>
     <button class="pedal brk" id="car-brk" type="button">ブレーキ</button>
@@ -2016,4 +2016,4 @@ html body #life-shop.oka-phone .lp-st time{ font-weight:800; } html body #life-s
 </style>
 <script>window.OKA_PAGE="play";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=98a3cf7ad5"><\/script>')</script>
-<script src="okaden.js?v=d173bc5b0f"></script>
+<script src="okaden.js?v=26f6a63e3f"></script>
