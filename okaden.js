@@ -50820,7 +50820,7 @@ const Walk=(()=>{
       if(!tw)B(nut,.373,.055,.131,s*1.042,y+1.013,p-.058);
       if(!tw)B(light,.293,.044,.11,s*1.042,y+.968,p-.056);
       const camX=dx?.443:tw?.418:op?s*.62:s*.666;
-      const view=(Y,name)=>seats.push({berth:name,level:l,dir:s,x:camX,z:z-(tw?1.31:.789),h:Y-.74,yaw:dx?-.112:tw?0:s*.23,sx:aisle,sz:z});
+      const view=(Y,name)=>seats.push({berth:name,paired:!!l||stack,level:l,dir:s,x:camX,z:z-(tw?1.31:.789),h:Y-.74,yaw:dx?-.112:tw?0:s*.23,sx:aisle,sz:z});
       view(y+(op?.68:.86),names[t]+(l===2?" 上":l===1?" 下":""));
       if(stack){view(y+1.93,"補助寝台");seats[seats.length-1].level=2;}
       if(++j%3===0)yield "寝台を準備中…";
@@ -52392,7 +52392,7 @@ const Walk=(()=>{
   }
   function nearestSeat(){
     if(!W.car) return null; let best=null, bd=W.car.kit?1.08:0.95;
-    for(const s of W.car.seats){ if(s.npc) continue; const d=s.berth?Math.abs(s.z-W.lz)*.71+(s.dir*Math.sin(W.yaw)<-.1?.34:0)+(s.level===2?W.pitch>.09?0:.32:W.pitch>.09?.32:0):Math.hypot(s.x-W.lx,s.z-W.lz); if(d<bd){ bd=d; best=s; } }
+    for(const s of W.car.seats){ if(s.npc) continue; const d=s.berth?Math.abs(s.sz-W.lz)*.54+(s.dir*Math.sin(W.yaw)<-.1?.39:0)+(s.paired&&((s.level===2)!==(W.pitch>.09))?1:0):Math.hypot(s.x-W.lx,s.z-W.lz); if(d<bd){ bd=d; best=s; } }
     return best;
   }
   function sitDown(){ const s=nearestSeat(); if(!s) return false; if(s.berth){W.view="fp";W.camY=NaN;} W.seat=s; W.sitFrom={x:W.lx,z:W.lz}; W.lx=s.x; W.lz=s.z; W.yaw=s.yaw; W.pitch=-0.05; W.vx=W.vz=0; refresh(true); return true; }
