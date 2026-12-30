@@ -43,7 +43,28 @@
     if (o.wood) for (const a0 of [90, 270]) {}
     // 真ん中の当て物（エアバッグのふた）: 印は付けない
     const pw = o.pw || 0.150, ph = o.ph || 0.120; pad(B, K(o.pad || 0x202225, 0), { w: pw, l: ph, t: 0.050, r: 0.026, nu: 4, nv: 4, h: (u, v) => 0.012 * (1 - u * u) * (1 - v * v), warp: (p) => [p[0] * (1 - (o.pt || 0.18) * ss(-ph / 2, ph / 2, p[2])), p[1], p[2]] }, mtx(0, o.py || -0.004, -0.004, Math.PI / 2)); 
-    seamRound(B, o.py || -0.004);
+    const yPad=o.py||-.004;
+    // Padded steering boss, embossed centre and twin seams following the actual rim.
+    ringXY(B,K(0x18191a,11),pw*.82,ph*.78,.018,.0025,.022,.006);
+    ringXY(B,K(0x92989b,3),.035,.017,.008,.003,.034,.004);
+    B.rb(K(0x191b1e,11),.035,.017,.008,.003,0,0,.031);
+    for(const side of [-1,1]){
+      for(let j=0;j<3;j++)B.rb(K(0x101114,11),.013,.0016,.002,.0005,side*pw*.316,yPad+.006*j,.027);
+      const line=[];
+      for(let j=0;j<=48;j++){
+        const angle=side*(.38+j*.046),l=R-r*.74;
+        line.push([l*Math.sin(angle),l*Math.cos(angle),r*.68]);
+      }
+      B.tube(K(o.wood?0x775b3b:0x565456,11),line,.00088,0,5,true);
+      for(const a of [.73,2.35]){
+        const pts=[];
+        for(let i=0;i<=14;i++){
+          const b=i*.4488,l=R+(r+.0005)*Math.cos(b);
+          pts.push([side*l*Math.sin(a),l*Math.cos(a),(r+.0005)*Math.sin(b)]);
+        }
+        B.tube(K(0x131415,11),pts,.001,0,5,true);
+      }
+    }
     // スポーク
     for (const [a, w0, w1] of o.spokes) { const ca = Math.cos(a * D2R), sa = Math.sin(a * D2R), r0 = Math.abs(ca) > 0.6 ? pw * 0.40 : ph * 0.36, r1 = R * (o.flat && sa < -0.8 ? 1 - o.flat : 1) - 0.004, G2 = []; for (let i = 0; i <= 5; i++) { const f = i / 5, d = lerp(r0, r1, f), w = lerp(w0, w1, Math.pow(f, 0.8)), z = lerp(-0.012, -0.002, f); G2.push([[-1, -0.012], [-1, 0], [-0.8, 0.006], [0, 0.008], [0.8, 0.006], [1, 0], [1, -0.012]].map(([u, zz]) => [ca * d - sa * u * w / 2, sa * d + ca * u * w / 2, z + zz])); } skin(B, sp, G2, { d: [0, 0, 1] });
       if (o.spTrim) { const e = Math.abs(ca) > 0.6 ? 1 : 0.7; B.add(sub((q) => { q.rb(o.spTrim, (r1 - r0) * 0.74 * e, 0.006, 0.006, 0.002, (r0 + r1) / 2 + 0.004, -w1 * 0.40, 0.002); }), mtx(0, 0, 0, 0, 0, a * D2R)); }
@@ -51,7 +72,7 @@
       if (o.sw && Math.abs(ca) > 0.6) B.add(sub((q) => { q.rb(o.swK || BLK, 0.050, 0.040, 0.010, 0.005, 0, 0, 0); for (const [x, y] of [[0, 0.010], [0, -0.010], [-0.015, 0], [0.015, 0]]) q.box(K(0xd9dcda, 8), 0.007, 0.002, 0.001, x, y, 0.0056); }), mtx(ca * (r0 + 0.030), sa * (r0 + 0.030), 0.005, 0, 0, 0)); }
     return B;
   }
-  function seamRound(B, y) { }
+
   // ハンドルの軸の覆い・左右のレバー（右が方向指示器と前照灯、左がワイパー: 右ハンドルの日本車の並び）・鍵穴かボタン
   function column(o) { const B = Bld(); const G = []; for (const [z, w, h] of [[-0.036, 0.050, 0.046], [-0.05, 0.062, 0.058], [-0.19, 0.070, 0.066]]) { const r = []; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = 0.7; r.push([Math.sign(c) * Math.pow(Math.abs(c), e) * w, -0.012 + Math.sign(s) * Math.pow(Math.abs(s), e) * h, z]); } G.push(r); } skin(B, K(o.col || 0x1f2124, 0), G, { p: [0, -0.012, -0.12] }, true); 
     for (const e of [-1, 1]) { B.tube(K(0x17181a, 11), [[e * 0.060, 0.012, -0.075], [e * 0.120, 0.020, -0.066], [e * 0.178, 0.030, -0.055]], 0.0072, 0.04, 9, true); B.cyl(K(0x222427, 11), 0.0105, 0.044, e * 0.165, 0.0275, -0.0575, 0, 0, Math.PI / 2 + e * 0.15, 12, 0.0095); B.box(K(0xe4e6e2, 8), 0.020, 0.0018, 0.001, e * 0.165, 0.030, -0.0470); }

@@ -357,6 +357,13 @@ const BusKit = (() => {
     B.rb("dash", w - 0.02, 0.30, 0.46, 0.055, xm, 1.045, 4.92); B.rb("dashLo", w - 0.12, 0.26, 0.20, 0.03, xm, 0.80, 5.00); B.rb("dashHi", w - 0.05, 0.010, 0.40, 0.004, xm, 1.197, 4.94);
     { const m = cluM(), q = (k, g, x, y, z, rx, ry, rz) => B.put(k, g, m.clone().multiply(mtx(x, y, z, rx, ry, rz)));
       q("dash", rbox(0.64, 0.25, 0.26, 0.045), 0, 0.005, -0.140); q("dash", rbox(0.65, 0.022, 0.21, 0.010), 0, 0.135, -0.015, 0.10); for (const s of [-1, 1]) q("dash", rbox(0.022, 0.24, 0.13, 0.010), s * 0.316, 0.012, -0.005); // Recessed twin instruments, bright retaining lips and rocker switches beside the cluster.
+      // A separate telltale recess and moulded ventilation grilles flank the cluster.
+      for(const side of [-1,1]){
+        q("dashHi",rbox(.059,.228,.043,.007),side*.359,0,-.023);
+        q("black",rbox(.048,.181,.009,.004),side*.359,0,.002);
+        for(let j=0;j<12;j++)q("sw",rbox(.043,.006,.014,.002),side*.359,.08-j*.014,.008,.3);
+        q("alumi",rbox(.017,.008,.011,.002),side*.359,-.003,.014);
+      }
       for(const x of [-.082,.082]){
         q("black",new THREE.TorusGeometry(.079,.003,6,48),x,-.004,.005);
         q("chrome",new THREE.TorusGeometry(.077,.0012,6,48),x,-.004,.008);
@@ -418,7 +425,12 @@ const BusKit = (() => {
   function moving() {
     if (MV) return MV; const wh = Bld(), R = DRV.R;
     // Raised horn pad, satin horn trim, double ribs and grip seams rotate with the rim.
-    wh.put("wheelR", new THREE.TorusGeometry(R, .0145, 16, 72));
+    wh.put("wheelR", new THREE.TorusGeometry(R, .015, 16, 72));
+    for(const side of [-1,1]){
+      wh.tube("wheelP",[[side*.045,-.029,.004],[side*.078,-.026,.004],[side*.13,-.041,.005],[side*.194,-.084,.005]],.019,.02,10);
+      wh.tube("wheelR",[[side*.054,-.034,.004],[side*.082,-.058,.004],[side*.11,-.085,.005],[side*.163,-.139,.005]],.017,.013,10);
+      wh.tube("dashHi",[[side*.082,-.04,-.011],[side*.14,-.062,-.008],[side*.19,-.099,-.007]],.003,.012,7);
+    }
     wh.slab("dashHi",.142,.084,.007,.021,.003,0,-.010,-.008,0,Math.PI,0);
     wh.slab("wheelP",.133,.076,.012,.020,.003,0,-.010,-.015,0,Math.PI,0);
     for(const side of [-1,1]){
