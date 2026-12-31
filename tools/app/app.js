@@ -16978,6 +16978,82 @@ function stationExitLine(r){
     signals:r.signals.map(s=>({...s,s:map(s.s),stop:s.stop==null?s.stop:map(s.stop)}))};
 }
 
+// 柳川. Use the actual directional links in traffic.json. Match both arms,
+// including the return leg of circular routes. Preserve sample indices.
+function yanagawaBus(n,pts,flat=false){
+  const X=i=>flat?pts[3*i]:pts[i][0], Z=i=>flat?pts[3*i+2]:pts[i][2];
+  const fixes=[];
+  for(let l=2;l<n-60;l++){
+    const x=X(l),z=Z(l);
+    const west=x>=435&&X(l-1)<435&&z>-30&&z< -12;
+    const south=z<=87&&Z(l-1)>87&&x>586&&x<599;
+    const north=z>=-84&&Z(l-1)<-84&&x>601&&x<617;
+    if(!west&&!south&&!north)continue;
+    let h=l+45;
+    for(;h<Math.min(l+350,n-2);h++){
+      if(west?(Z(h)>=98&&Math.abs(X(h)-609)<5||Z(h)<=-102&&Math.abs(X(h)-593)<6):
+        X(h)<=505&&Math.abs(Z(h))<11)break;
+      if(X(h)>642||X(h)<420||Math.abs(Z(h))>125)break;
+    }
+    if(h>=Math.min(l+350,n-2)||X(h)>642||X(h)<420||Math.abs(Z(h))>125)continue;
+    const p=[X(l),Z(l)],b=[X(h),Z(h)],along=(i,j,d)=>{const u=X(i)-X(j),v=Z(i)-Z(j),k=d/Math.hypot(u,v);return [X(i)+u*k,Z(i)+v*k]};
+    let via,axis,stop;
+    if(west&&b[1]>0){
+      // 6514 -> 62099 -> 2130. Finish merging before the tram island.
+      // Join the kerb lane only after straightening, if the route needs it.
+      via=[[512,-16.7],[542,-17.6],[565,-18.4],[575,-18.8],[583,-16.6],[591,-12.2],[598,-6],[603.5,1.6],[607,11],[607,25],[606.95,39],[b[0],78]];
+      axis=0;stop=574.95;
+    }else if(west){
+      // 60545 -> 8153 -> 113788
+      via=[[509,-24.5],[543,-25.6],[555,-27.1],[568,-33.3],[578.6,-40.5],[586.3,-52],[591.6,-68],[592.4,-83]];
+    }else if(south){
+      // 143858 -> 16922 -> 90512
+      via=[[593.2,46],[593.3,32],[589,20],[582,10],[572,2],[560,-3],[547,-4.1],[526,-2.9]];
+    }else{
+      // 2127 -> 86912 -> 24584
+      via=[[603.5,-57],[604.6,-40],[604.4,-29],[599,-19],[590,-11],[580,-9.2],[564,-9.5],[553,-9],[522,-2.7]];
+      axis=1;stop=-40.5;
+    }
+    let q=[p,along(l,l-2,north?5:14),...via,along(h,h+2,8),b];
+    for(let k=0;k<5;k++){
+      const v=[p];
+      for(let j=1;j<q.length;j++)for(const f of [.25,.75])
+        v.push(q[j-1].map((a,t)=>a+(q[j][t]-a)*f));
+      v.push(b);q=v;
+    }
+    const d=[0];
+    for(let j=1;j<q.length;j++)d.push(d[j-1]+Math.hypot(q[j][0]-q[j-1][0],q[j][1]-q[j-1][1]));
+    const step=d.at(-1)/(h-l);
+    if(step<.6||step>1.7)continue;
+    let idx;
+    for(let i=l+1,j=1;i<h;i++){
+      const s=(i-l)*step;
+      while(j<q.length-1&&d[j]<s)j++;
+      const f=(s-d[j-1])/(d[j]-d[j-1]||1);
+      const [u,v]=q[j-1].map((a,t)=>a+(q[j][t]-a)*f);
+      if(flat){pts[i*3]=u;pts[i*3+2]=v;}else pts[i]=[u,pts[i][1],v];
+      if(stop!=null&&idx==null){
+        const a=axis?Z(i-1):X(i-1),b=axis?v:u;
+        if(a<=stop&&b>stop)idx=i-1+(stop-a)/(b-a);
+      }
+    }
+    if(idx!=null)fixes.push(idx);
+    l=h;
+  }
+  return (signals,C)=>{
+    for(const k of fixes){
+      const i=Math.floor(k),s=C[i]+(C[i+1]-C[i])*(k-i);
+      const g=signals.find(g=>g.g===0&&Math.abs(g.s-s)<18);
+      if(!g)continue;
+      g.s=g.stop=s;
+      for(let j=signals.length-1;j>=0;j--){
+        const b=signals[j];
+        if(b!==g&&b.g===0&&b.ph===g.ph&&Math.abs(b.s-s)<12)signals.splice(j,1);
+      }
+    }
+  };
+}
+
 function fitBusCorners(r){
   if(r._corners)return r;
   const a=r.path.slice(),n=a.length,N=n-1,arc=new Float64Array(n),turn=new Float64Array(n);
@@ -17180,6 +17256,7 @@ function fitBusCorners(r){
       out[j]=[811.55+(x-811.55)*u*u*(3-2*u),y,z];
     }
   }
+  const alignYanagawa=yanagawaBus(n,out);
   const dist=new Float64Array(n);
   for(let i=1;i<n;i++)dist[i]=dist[i-1]+distance(out[i-1],out[i]);
   const map=s=>{
@@ -17187,9 +17264,11 @@ function fitBusCorners(r){
     const i=pathIdx0({C:arc,n},s);
     return dist[i]+(s-arc[i])*(dist[i+1]-dist[i])/(arc[i+1]-arc[i]||1);
   };
-  return {...r,path:out,_corners:true,stops:r.stops.map(s=>({...s,arc:map(s.arc)})),
+  const fitted={...r,path:out,_corners:true,stops:r.stops.map(s=>({...s,arc:map(s.arc)})),
     signals:r.signals.map(g=>({...g,s:map(g.s),stop:g.stop==null?g.stop:map(g.stop)})),
     turns:r.turns?busCornerHints(out,dist):undefined};
+  alignYanagawa(fitted.signals,dist);
+  return fitted;
 }
 
 function busCornerHints(path,dist){
