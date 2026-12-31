@@ -33189,11 +33189,16 @@ const RoadSolid=(()=>{
 })();
 // Negative control = left. In world space the left vector is (+dz,-dx).
 const Indicators=(()=>{
-  let dir=0,age=0,peak=0,phase=0,last=0,mesh,advanced=false;
+  let dir=0,age=0,peak=0,phase=0,last=0,mesh,advanced=false,relay=false;
   const services=new Set(),dummy=new THREE.Object3D();
   const active=()=>Car.C.active&&(S.mode==="car"||S.mode==="bus");
   const panel=document.getElementById("turn-pair");
-  function reset(){dir=last=age=peak=0;paint(0,false);}
+  function reset(){dir=last=age=peak=0;relay=false;paint(0,false);}
+  function indicate(lit){
+    paint(dir,lit);
+    if(!advanced&&dir&&relay!==lit)Snd.bx("bx_tick",{gain:Car.C.view==="driver"?.32:.18,rate:lit?1:.86});
+    relay=lit;
+  }
   function paint(d,lit){
     if(!panel)return;
     for(const b of panel.children){
@@ -33204,11 +33209,12 @@ const Indicators=(()=>{
   }
   function toggle(d){
     if(!active()||S.mode==="bus"&&BusX.on)return;
-    dir=d===dir?0:d;age=peak=0;paint(dir,true);
+    if(advanced){reset();advanced=false;}
+    dir=d===dir?0:d;age=peak=0;relay=false;indicate(!!dir);
   }
   if(panel)for(const b of panel.children)b.addEventListener("click",()=>{toggle(+b.dataset.turn);b.blur();});
   window.addEventListener("keydown",e=>{
-    if(!active()||S.mode==="bus"&&BusX.on||e.ctrlKey||e.metaKey||e.altKey||e.isComposing||
+    if(!active()||S.mode==="bus"&&BusX.on||e.ctrlKey||e.metaKey||e.altKey||e.isComposing&&e.code!=="Comma"&&e.code!=="Period"||
        e.target?.closest?.("input,textarea,select,[contenteditable=true]"))return;
     const d=e.code==="Comma"||e.key===","?-1:e.code==="Period"||e.key==="."?1:0;
     if(!d)return;
@@ -33227,7 +33233,7 @@ const Indicators=(()=>{
     }
     if(last!==dir){last=dir;age=0;}
     if(dir)age+=dt;
-    paint(dir,age%.706<.353);
+    indicate(!!dir&&(bx?BusX.X.blinkOn:age%.706<.353));
   }
   // Only a following vehicle in the requested lane can offer a gap.
   function gap(c){
@@ -36020,7 +36026,7 @@ const BusX = (() => {
   const busOn = () => S.mode === "bus" && Bus.active && X.on && !Bus.st.done;
   document.addEventListener("keydown", (e) => {
     if(!busOn() || typing() || e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.toLowerCase(), c = e.code;
+    const c=e.code,k=c==="Comma"?",":c==="Period"?".":e.key.toLowerCase();
     if(k === "shift"){ clutchSet(true); return; }
     if(e.repeat){ if(["r", "c", "o", "b", "g", "f", "l", "u", "x", ",", ".", "/", "0", "1", "2", "3", "4", "5", "6"].includes(k)) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
     let used = true;
