@@ -16808,6 +16808,238 @@ const TenBC = (() => {
 // The timetable path carries the front axle. The driving HUD tracks the
 // centre of the bus. Follow the rear axle through the turn before converting
 // distances for doors (4.60 m ahead) and stop lines (front bumper).
+// Fit a driving line to each junction, in metres along the original route.
+// Preserve the berth and its approach, and do not join nearby loop segments.
+function fitBusCorners(r){
+  if(r._corners)return r;
+  const a=r.path.slice(),n=a.length,N=n-1,arc=new Float64Array(n),turn=new Float64Array(n);
+  const lock=new Float64Array(n).fill(1),lane=[],want=new Float64Array(n);
+  const clamp=(x,l,h)=>Math.max(l,Math.min(h,x));
+  const dir=(a,i,k)=>Math.atan2(a[k][0]-a[i][0],a[k][2]-a[i][2]);
+  const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+  const distance=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
+  for(let i=1;i<n;i++)arc[i]=arc[i-1]+distance(a[i],a[i-1]);
+  for(let s of r.stops){
+    let c=s.arc-4.6;
+    for(let i=pathIdx0({n,C:arc},c-23);i<n&&arc[i]<c+23;i++)
+      lock[i]=Math.min(lock[i],clamp((Math.abs(arc[i]-c)-3.5)/9,0,1));
+  }
+  for(let i=0;i<n;i++){
+    lock[i]*=clamp(Math.min(i-6,N-i-6)/12,0,1);
+  }
+  // Local surveyed-in-game lane polylines. Yanagawa west has a separate
+  // slip road (8153); at Shindomotomachi join 49068 to 45297 via 116693.
+  // Match direction and both ends so the opposite service is untouched.
+  function join(x0,z0,x1,z1,via){
+    for(let i=5;i<N-30;i++){
+      if(Math.hypot(a[i][0]-x0,a[i][2]-z0)>4)continue;
+      let l=i,h=-1,bd=4;
+      for(let j=i;j<=Math.min(N-5,i+9);j++)
+        if(Math.hypot(a[j][0]-x0,a[j][2]-z0)<Math.hypot(a[l][0]-x0,a[l][2]-z0))l=j;
+      for(let j=l+30;j<Math.min(N-5,l+115);j++){
+        const d=Math.hypot(a[j][0]-x1,a[j][2]-z1);
+        if(d<bd){bd=d;h=j;}
+      }
+      if(h<0||lock.slice(l,h+1).some(w=>w<.99))continue;
+      const q=[a[l],...via.map(([x,z])=>[x,0,z]),a[h]];
+      for(let round=0;round<4;round++){
+        const s=[q[0]];
+        for(let j=1;j<q.length;j++)for(const f of [.25,.75])
+          s.push([q[j-1][0]*(1-f)+q[j][0]*f,0,q[j-1][2]*(1-f)+q[j][2]*f]);
+        s.push(q.at(-1));q.splice(0,q.length,...s);
+      }
+      const c=[0];for(let j=1;j<q.length;j++)c.push(c[j-1]+distance(q[j],q[j-1]));
+      for(let j=l+1,k=1;j<h;j++){
+        const d=c.at(-1)*(j-l)/(h-l);while(c[k]<d)k++;
+        const f=(d-c[k-1])/(c[k]-c[k-1]||1);
+        a[j]=[q[k-1][0]*(1-f)+q[k][0]*f,a[j][1],q[k-1][2]*(1-f)+q[k][2]*f];
+      }
+      i=h;
+    }
+  }
+  if(r.key==="ryobi_tsushima")join(540,-26,590,-63,[[549,-26],[556,-27],[563,-30],[570,-34],[577,-40],[583,-46],[587,-54]]);
+  join(1591,2659,1659,2664,[[1601,2668],[1614,2679],[1621,2685],[1626,2687.6],[1631,2686.5],[1637,2681],[1647,2671]]);
+  const zones=[];
+  for(let i=1;i<N;i++)turn[i]=wrap(dir(a,i,Math.min(N,i+10))-dir(a,Math.max(0,i-10),i));
+  for(let i=7;i<N-7;i++){
+    const [x,y,z]=a[i],k=Car.streetKind(x,z,y);
+    if(!lock[i]||Math.abs(turn[i])<.16&&k!==2)continue;
+    if(k===0&&x< -60&&x> -155&&z> -28&&z<105)continue;
+    const lo=Math.max(5,i-17),hi=Math.min(N-5,i+17),last=zones.at(-1);
+    if(last&&lo<=last[1]+6)last[1]=hi;else zones.push([lo,hi]);
+  }
+  const out=a.slice();
+  // Signed lateral distance measured towards the left side of travel.
+  function paint(x,y,z,edge){
+    const k=Car.streetKind(x,z,y);
+    return k===2?edge: k===9&&!(x>773&&x<827&&z>342&&z<478)?edge*1.25:k===0?edge*.42:0;
+  }
+  function cost(i,x,z,h,b,shift){
+    const y=a[i][1],u=Math.cos(h),v=-Math.sin(h);
+    let e=.40*shift*shift+paint(x,y,z,50);
+    for(const w of [-.52,.52])e+=paint(x+u*w,y,z+v*w,12);
+    // The body heading trails the centreline tangent; include both axles
+    // and the two overhangs when comparing possible lateral positions.
+    const dx=Math.sin(b),dz=Math.cos(b);
+    for(const s of [-1,1]){
+      for(const f of [-2.75,2.55]){
+        const w=s*(f>0?1.03:.91);
+        e+=paint(x+dx*f+dz*w,y,z+dz*f-dx*w,5);
+      }
+      for(const f of [-5.25,5.25])
+        e+=paint(x+dx*f+dz*s*1.24,y,z+dz*f-dx*s*1.24,1.7);
+    }
+    const t=lane[i];
+    if(t)e+=t.w*Math.min(9,(shift-t.d)**2);
+    return e;
+  }
+  const normal=[],raw=new Float64Array(n),weights=new Float64Array(n);
+  for(const [l,h] of zones){
+    for(let i=l;i<=h;i++){
+      const [x,y,z]=a[i],v=dir(a,i-3,i+3),nx=Math.cos(v),nz=-Math.sin(v);
+      normal[i]=[nx,nz];
+      if(!lock[i])continue;
+      if(Traffic.ready && i%4===0){
+        const L=Traffic.locate(x,z,v,5,4);
+        const t=L.find(t=>t.dot>.89&&Math.abs(t.y-y)<2.8&&t.d<3.8&&t.s>.4&&t.s<Traffic.segs[t.i].P.len-.4);
+        if(t){
+          const d=(t.x-x)*nx+(t.z-z)*nz;
+          if(Math.abs(d)<3.6)lane[i]={d,w:t.dot>.97?8:3};
+        }
+      }
+      const b=dir(a,i-5,i);
+      let best=Infinity;
+      for(let j=-8;j<=8;j++){
+        const w=j*.375;
+        const e=cost(i,x+w*nx,z+w*nz,v,b,w);
+        if(e<best){best=e;raw[i]=w;}
+      }
+      weights[i]=1+(lane[i]?1:0)+(Car.streetKind(x,z,y)===2?3:0);
+    }
+    for(let i=l;i<=h;i++){
+      let sum=0,mass=0;
+      for(let j=Math.max(l,i-12);j<=Math.min(h,i+12);j++){
+        const q=(arc[i]-arc[j])/12,w=Math.max(0,1-q*q)**3*weights[j];
+        sum+=raw[j]*w;mass+=w;
+      }
+      want[i]=sum/(mass||1)*lock[i]*clamp(Math.min(i-l,h-i)/8,0,1);
+    }
+    // Re-evaluate whole bends after smoothing; reject changes that introduce
+    // a pavement crossing or make the bend harder to steer.
+    const test=(line,f)=>{
+      let bad=0,score=0,peak=0;
+      for(let i=l;i<=h;i++){
+        const [x,y,z]=line[i];
+        const v=dir(line,i-3,i+3),b=dir(line,i-5,i);
+        if(Car.streetKind(x,z,y)===2)bad++;
+        score+=cost(i,x,z,v,b,want[i]*f);
+        const k=Math.abs(wrap(dir(line,i,i+4)-dir(line,i-4,i)))*2/(distance(line[i],line[i+4])+distance(line[i-4],line[i])||1);
+        score+=4500*Math.max(0,k-.145)**2+45*k*k;
+        peak=Math.max(peak,k);
+      }
+      return {score,bad,peak};
+    };
+    let best=test(a,0),pick=0,base=best;
+    function set(f){
+      for(let i=l;i<=h;i++){
+        const [x,y,z]=a[i],[dx,dz]=normal[i],d=want[i]*f;
+        out[i]=d?[x+dx*d,y,z+dz*d]:a[i];
+      }
+    }
+    for(let f of [1,.55,1.35]){
+      set(f);const c=test(out,f);
+      if(c.bad>base.bad||c.peak>Math.max(.161,base.peak+.002))continue;
+      if(c.score<best.score-.1){best=c;pick=f;}
+    }
+    set(pick);
+  }
+  // Refine individual remaining kerb conflicts. Widen the window when
+  // the approach permits it; don't leap to the far side of a median.
+  for(let pass=0;pass<3;pass++){
+    for(let i=8;i<N-8;i++){
+      const pavement=j=>Car.streetKind(out[j][0],out[j][2],out[j][1])===2;
+      if(!lock[i]||!pavement(i))continue;
+      let end=i;
+      while(end<N-8&&pavement(end+1))end++;
+      const m=(i+end)>>1,span=Math.min(14,(end-i)/2),t0=Math.max(6,m-26),t1=Math.min(N-6,m+26);
+      const trial=out.slice(t0-5,t1+6);
+      function rate(){
+        let score=0,bad=0,peak=0;
+        for(let j=t0;j<=t1;j++){
+          const [x,y,z]=out[j],v=dir(out,j-3,j+3),b=dir(out,j-5,j);
+          const w=(x-a[j][0])*Math.cos(v)-(z-a[j][2])*Math.sin(v);
+          if(pavement(j))bad++;
+          score+=cost(j,x,z,v,b,w);
+          const k=Math.abs(wrap(dir(out,j,j+4)-dir(out,j-4,j)))*2/(distance(out[j],out[j+4])+distance(out[j-4],out[j])||1);
+          peak=Math.max(peak,k);
+          score+=6000*Math.max(0,k-.13)**2+50*k*k;
+        }
+        return {score,bad,peak};
+      }
+      const start=rate();let best=start.score,pick=0,len=1;
+      function bump(amp,width){
+        for(let j=t0;j<=t1;j++){
+          const p=trial[j-t0+5],u=Math.min(1,Math.abs(j-m)/width),v=dir(a,j-3,j+3);
+          const w=amp*(1+Math.cos(u*Math.PI))*.5*lock[j];
+          out[j]=w?[p[0]+Math.cos(v)*w,p[1],p[2]-Math.sin(v)*w]:p;
+        }
+      }
+      for(const width of [8+span,12+span,Math.min(25,20+span)]){
+        for(const amp of [-5,-4,-3,-2.5,-2,-1.5,-1,-.5,.5,1,1.5,2,2.5,3,4,5]){
+          bump(amp,width);
+          const [cx,,cz]=a[m];
+          const wide=Math.hypot(cx+3107,cz-1511)<12 || Math.hypot(cx-616,cz-1036)<12;
+          if(distance(a[m],out[m])>(wide?7.2:4.6))continue;
+          const q=rate();
+          if(q.peak<=Math.max(.166,start.peak+.001)&&q.bad<=start.bad&&q.score<best){
+            best=q.score;pick=amp;len=width;
+          }
+        }
+      }
+      bump(pick,len);i=end;
+    }
+  }
+  // Tenmaya east side, berth 4: the old routes followed the passing
+  // lane at x=815. Bring the doors alongside the boarding edge instead.
+  if(!r.turns)for(const s of r.stops){
+    if(s.name!=="天満屋"||String(s.bay)!=="4"||Math.abs(s.pole[0]-808.42)>.5)continue;
+    const c=s.arc-4.6, k=pathIdx0({n,C:arc},c);
+    if(a[k][0]<814||a[k+1][2]>=a[k][2])continue;
+    for(let j=Math.max(1,k-48);j<Math.min(N,k+48);j++){
+      const u=clamp((Math.abs(arc[j]-c)-8)/29,0,1);
+      if(u>=1)continue;
+      const [x,y,z]=out[j];
+      out[j]=[811.55+(x-811.55)*u*u*(3-2*u),y,z];
+    }
+  }
+  const dist=new Float64Array(n);
+  for(let i=1;i<n;i++)dist[i]=dist[i-1]+distance(out[i-1],out[i]);
+  const map=s=>{
+    if(s>=arc[N])return dist[N]+s-arc[N];
+    const i=pathIdx0({C:arc,n},s);
+    return dist[i]+(s-arc[i])*(dist[i+1]-dist[i])/(arc[i+1]-arc[i]||1);
+  };
+  return {...r,path:out,_corners:true,stops:r.stops.map(s=>({...s,arc:map(s.arc)})),
+    signals:r.signals.map(g=>({...g,s:map(g.s),stop:g.stop==null?g.stop:map(g.stop)})),
+    turns:r.turns?busCornerHints(out,dist):undefined};
+}
+
+function busCornerHints(path,dist){
+  const turns=[];
+  for(let i=12;i<path.length-12;i++){
+    const a=path[i-12],b=path[i],c=path[i+12];
+    const h=Math.atan2(c[0]-b[0],c[2]-b[2])-Math.atan2(b[0]-a[0],b[2]-a[2]);
+    const angle=Math.atan2(Math.sin(h),Math.cos(h)),abs=Math.abs(angle);
+    if(abs<.56)continue;
+    const last=turns.at(-1);
+    if(last&&dist[i]-last.end<9&&last.left===(angle>0)){
+      last.end=dist[i];if(last.abs>=abs)continue;
+      turns.pop();
+    }
+    turns.push({s:dist[i],end:dist[i],left:angle>0,abs,v:Math.max(9,Math.round(3.6*Math.sqrt(1.3*(dist[i+6]-dist[i-6])/(2*abs))))});
+  }
+  return turns;
+}
 function stationDrive(meta){
   const T=BusTT._.D, ids=T.pats[meta.pi].s;
   const live=BusLive({services:[],W:{},riders:[],bound:(n,a,b)=>Math.max(a,Math.min(b,n))});
@@ -16904,18 +17136,6 @@ function stationDrive(meta){
   });
   const signals=r.sig.filter(g=>g.s>from+1&&g.s<end-9).map(g=>({...g,s:arc(g.s-2.05)+5,stop:arc(g.s-2.05)+5}));
   const turns=[];
-  for(let i=12;i<path.length-12;i++){
-    const a=path[i-12],b=path[i],c=path[i+12];
-    const h=Math.atan2(c[0]-b[0],c[2]-b[2])-Math.atan2(b[0]-a[0],b[2]-a[2]);
-    const angle=Math.atan2(Math.sin(h),Math.cos(h)),abs=Math.abs(angle);
-    if(abs<.56)continue;
-    const last=turns.at(-1);
-    if(last&&dist[i]-last.end<9&&last.left===(angle>0)){
-      last.end=dist[i];if(last.abs>=abs)continue;
-      turns.pop();
-    }
-    turns.push({s:dist[i],end:dist[i],left:angle>0,abs,v:Math.max(9,Math.round(3.6*Math.sqrt(1.3*(dist[i+6]-dist[i-6])/(2*abs))))});
-  }
   return {...meta,turns,path,signals,stops,speed:limit,_smoothed:true,_seat:true,dir:"out"};
 }
 
@@ -16931,9 +17151,11 @@ const Bus = (() => {
   }
   function routeOf(key){ return key==="ryobi_saidaiji"||!key ? BASE : ROUTES.find(r=>r.key===key)||null; }
   function select(key){
-    const R=StationCourses[key] ? stationDrive(StationCourses[key]) : routeOf(key); if(!R || R===D) return !!R;
+    const R=StationCourses[key] ? stationDrive(StationCourses[key]) : routeOf(key);
+    if(!R)return false;
+    if(R===D){D=fitBusCorners(D);P=mkPath(D.path);return true;}
     if(furn){ scene.remove(furn); furn=null; } if(ribbon){ scene.remove(ribbon); ribbon=null; }
-    mm=null; beaconFor=-1; CEIL.length=1; init(R); return true;   // 最初の 1 つ（岡山駅東口の上屋）は残す
+    mm=null; beaconFor=-1; CEIL.length=1; init(R); D=fitBusCorners(D); P=mkPath(D.path); return true;   // 最初の 1 つ（岡山駅東口の上屋）は残す
   }
   // v348: 時刻表のバスの停留所の標柱（BusLive が近くの分だけ立てる）。すぐ近くにもう標柱があれば立てない
   let whave=null; const poleShare={};
@@ -22879,7 +23101,8 @@ const Car = (() => {
       if (W > 1e-3) return ((n0 ? w0 * h0 : 0) + (n1 ? w1 * h1 : 0) + (n2 ? w2 * h2 : 0) + (n3 ? w3 * h3 : 0)) / W / 100; }
     return (h0 * w0 + h1 * w1 + h2 * w2 + h3 * w3) / 100;
   }
-  function kindAt(x, z, yref) { if (ext) { const yr = yref === undefined ? C.h : yref; const r = ext.road(x, z, yr); if (r === r) return 1; if (!inG(x, z)) return 0; } const k = cell(x, z); if (k < 0) return 9;
+  function kindAt(x, z, yref) { if (ext) { const yr = yref === undefined ? C.h : yref; const r = ext.road(x, z, yr); if (r === r) return 1; if (!inG(x, z)) return 0; } return streetKind(x,z,yref); }
+  function streetKind(x,z,yref){const k = cell(x, z); if (k < 0) return 9;
     if (G.UM && yref !== undefined) { const u = G.UM.get(k); if (u !== undefined && Math.abs(yref * 100 - G.UH[u]) < Math.abs(yref * 100 - G.H[k])) return G.UK[u]; }
     return G.K[k]; }
   // v41.8: addBlock で足した壁を外す（配送センターの倉庫など、ミッションの間だけ置く施設用。元は空き地だった所だけに使う）
@@ -22999,6 +23222,14 @@ const Car = (() => {
   /* 入力（キー・パッド・画面）→「曲がりたい強さ」d（-1〜1、左が正）。
      キーは長押しするほど深く傾く: 押し始めは最大の 7 割（高速。低速は 9 割弱）から始め、約 0.4 秒かけて最大へ（v41.22: 以前は 3 割から 0.75 秒で、街なかの速度で車より曲がりが遅く「曲がらない」と感じた）。ちょん押し（0.1〜0.2 秒）は車線変更・微修正にちょうどよい小ささのまま。離して 0.4 秒以内に押し直すと続きから。
      低速（自転車ぐらいの速さまで）はハンドルで曲がるので最初から大きく、速度が上がるほど最初は控えめ。Shift（スポーツ）は立ち上がりが速く、傾きの上限も大きい（滑りやすい） */
+  // ERGA LV290N4. Convert outer front tyre radius to the equivalent
+  // bicycle-model road wheel angle, keeping the existing input travel.
+  const busLock=Math.atan2(5.3,Math.sqrt(8.3**2-5.3**2)-2.065/2);
+  function busSteer(wheel,speed){
+    const u=Math.max(-1,Math.min(1,wheel/7.85));
+    const t=Math.max(0,Math.min(1,(26-3.6*Math.abs(speed))/14));
+    return u*(7.85/13.5)+(busLock-7.85/13.5)*u*u*u*t*t*(3-2*t);
+  }
   function bikeDemand(dt, vv, AP, PI_, sport, kSteer) {
     let dT = 0, ramp = false;
     if (C.fall) dT = 0;
@@ -23158,7 +23389,7 @@ const Car = (() => {
       C.wheel += Math.max(-rate * dt, Math.min(rate * dt, tgt - C.wheel));
     }
     else C.wheel -= Math.sign(C.wheel) * Math.min(Math.abs(C.wheel), dt * (vv > 0.5 ? (sport ? 16 : Math.min(16, jr(36 - 22 * tp))) : 9));   // 手を離すと真っすぐに戻る
-    if (!P.bike) C.steer = C.wheel / P.ratio;                                     // ステアリングギア比
+    if (!P.bike) C.steer = P===PROFILES.bus ? busSteer(C.wheel,C.v) : C.wheel / P.ratio;                                     // ステアリングギア比
     // 駆動力（km/h 別に 6速 AT 相当の包絡線）
     const sp = Math.abs(C.v);
     let a = 0;
@@ -23370,7 +23601,7 @@ const Car = (() => {
     return ((hk(k, yref) * (1 - tx) + hk(k + 1, yref) * tx) * (1 - tz) + (hk(k + G.nx, yref) * (1 - tx) + hk(k + G.nx + 1, yref) * tx) * tz) / 100; }
   // v338: いま使っている車体（車内の表示と、外から見える運転者に使う）
   const rig = () => P === PROFILES.sedan ? hiU : extBody && extBody.userData.hiU || null;
-  return { C, rig, ownCar, set hard(f) { hard = f; }, get obj() { return car; }, setGrid, laneCut, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, gridH, openCells, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
+  return { C, rig, ownCar, set hard(f) { hard = f; }, get obj() { return car; }, setGrid, laneCut, tick, updateCam, hud, start, stop, bindUI, hAt, kindAt, streetKind, gridH, openCells, pedestrianSurface, blocked, addBlock, clearBlock, setProfile, lifeProfile, setView, setExt, setTaxi, inG, resetBusRide, get ride() { return R; }, get G() { return G; }, get P() { return P; } };
 })();
 
 /* ---------------- 運転 ---------------- */
