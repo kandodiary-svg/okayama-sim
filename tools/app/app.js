@@ -14132,6 +14132,10 @@ function pathPt(p, s, out){
   if(p.detour){
     const r=p.detour,d=s-r.start,q=pathPt(r.base,s,out);
     if(d<=0||d>=r.L)return q;
+    if(r.track){
+      const j=Math.floor(d),f=d-j,a=r.track[j],b=r.track[j+1];
+      q.x=a[0]+f*(b[0]-a[0]);q.z=a[1]+f*(b[1]-a[1]);return q;
+    }
     const v=pathTanLocal(r.base,s),w=Traffic.passWidth(r,d);
     q.x+=v.z*w;q.z-=v.x*w;return q;
   }
@@ -15034,6 +15038,7 @@ const Indicators=(()=>{
   }
   function busIntent(l){
     if(l.path.detour)return passing(l.path.detour,l.travel-l.path.detour.start);
+    if(l.passTarget&&l.passUntil>=S.t)return 1;
     if(l.dwell>0)return l.dwell<=3?1:-1;
     const next=l.stops?.[l.index];
     if(next&&!next.exit&&next.arc-l.travel<25&&next.arc>=l.travel)return -1;
@@ -15392,7 +15397,7 @@ const Traffic = (()=>{
     for(const o of cars){ if(o===c || !o.type || o.x===undefined || Math.abs((o.y||0)-c.y)>3) continue; const X=o.x-c.x, Z=o.z-c.z, f=X*c.dx+Z*c.dz, r=hl+o.type.l/2; if(f>r+1.5 || f<-60) continue;
       const w=X*c.dz-Z*c.dx; if(w>0.5 || w<-la-(c.type.w+o.type.w)/2-0.4 || o.dx*c.dx+o.dz*c.dz<0.3) continue; if((o.v||0)>0.3 ? f>-r-(B.t<B.dw+40 ? 3+o.v*2.2 : 2+o.v*o.v/5) /* v395: 長く待った後でも、後ろの車が止まれる距離が無ければ出ない */ : f>-r+0.2 && !(o.blockedBy===c && f<0)) return false; } return true; }
   function busCall(c,dt){ const B=c.call; if(B){ if(c.stopRem!=null && c.stopRem<0.6 && c.v<0.05){ B.t+=dt; if(B.t>B.dw && !passingBus(c) && pullOut(c,B)){ c.stopRem=null; c.keep=false; c.call=null; c.stopT=0; } } else if(B.t<=0 && (B.w+=dt)>90 && !(c.lat>0.3)){ c.stopRem=null; c.keep=false; c.call=null; } return; }   /* v416: 歩道へ寄り始めた後は、待ちが長くても取りやめない（後ろの車を見ずに車線へ戻り、横を通る車に当たっていた） */
-    if((c.callT=(c.callT||0)-dt)>0 || c.stopRem!=null || c.route || c.keep || !BusStops.ready) return; c.callT=0.5; const br=c.v*c.v/4.4+6; if(!segs[c.plan[0]]) return;
+    if((c.passTarget&&c.passUntil>=S.t)||(c.callT=(c.callT||0)-dt)>0 || c.stopRem!=null || c.route || c.keep || !BusStops.ready) return; c.callT=0.5; const br=c.v*c.v/4.4+6; if(!segs[c.plan[0]]) return;
     for(const {s} of BusStops.near(c.x,c.z,95)){ if(c.called===s.id) continue; const b=s.b[0], u=(b[0]-c.x)*c.dx+(b[1]-c.z)*c.dz; if(u<3 || Math.abs(s.y-(c.y||0))>12) continue; let bs=0, bd=4, bl=0, a=-c.s;   // a = この区間の始めまでの道のり
       for(let i=0;i<c.plan.length&&a<90;i++){ const g=segs[c.plan[i]], P=g.P; if(g.lane && g.k>=g.n-1) /* v367: 歩道の側の車線からだけ寄せる（右の車線から、となりの車を横切っていた） */ for(let q=Math.max(1,br-a);q<Math.min(P.len-1,90-a);q+=1){ if(g.sig && q>g.sig.s-5.5 && q<g.sig.s+8) continue; pathPt(P,q,_q); const e=(b[0]-_q.x)*b[2]+(b[1]-_q.z)*b[3], d=Math.hypot(_q.x-b[0],_q.z-b[1]); if(d<bd && Math.abs(e)<0.8 && Math.abs(_q.y-s.y)<2.5){ const t=pathTan(P,q); if(t.x*b[2]+t.z*b[3]<0.85) continue; bd=d; bs=a+q; bl=(b[0]-_q.x)*b[3]-(b[1]-_q.z)*b[2]; } } a+=P.len; }
       if(bd>=4 || bl<-2.4 || bl>3.8) continue; c.called=s.id; c.call={t:0,w:0,dw:11+Math.random()*7}; c.keep=true; c.stopRem=bs; c.latT=Math.max(-0.25,bl); /* v367: 右へは寄らない（となりの車線の車に当たっていた） */ return; } }
@@ -15413,7 +15418,10 @@ const Traffic = (()=>{
     return !!(o.type?.bus&&o.call&&o.stopRem!=null&&o.stopRem<.6&&o.call.t<o.call.dw-3);
   }
   function passingBus(q){
-    for(const [c,r] of reservations)if(r.stopBus===q&&livePass(c,r)&&r.s<r.B&&c.s>=r.start-.1)return true;
+    for(const [c,r] of reservations)if(r.stopBus===q&&livePass(c,r)){
+      const d=c.path?.detour===r?c.travel-r.start:r.s;
+      if(d>=-.1&&d<r.B)return true;
+    }
     return false;
   }
   function obstructing(o,preview=false){
@@ -15438,9 +15446,74 @@ const Traffic = (()=>{
     const u=Math.min(1,Math.max(0,Math.min(d/r.A,(r.L-d)/(r.L-r.B))));
     return r.o*u*u*(3-2*u);
   }
-  function checkPass(me,q,bus,path,start,origin,t,f,h,w){
+  // Services track the front door rather than the middle of the bus.
+  // Follow the actual adjacent lane through a kerb-side stop recess.
+  function servicePass(me,q,path,start,origin,t,f){
+    const half=1.245,front=f+(q.walkService?0:4.6);
+    const A=Math.min(18,front-11.5),B=front+12,L=B+18;
+    if(A<13||start+L+9>=path.len||me.stops[me.index].arc-start<L+9)return null;
+    if(me.signals.some(s=>{const d=(s.stop??s.s)-start;return d>=-8&&d<L+10;}))return null;
+    if(me.trkX?.some(c=>c.s1>=start-8&&c.s<start+L+12))return null;
+    const near=locate(origin.x,origin.z,Math.atan2(t.x,t.z),6.4,0).filter(h=>{const v=segs[h.i];return h.dot>.953&&Math.abs(h.y-origin.y)<2.4&&v.lane&&!v.na&&!v.pk&&v.n>=2}),own=near[0];
+    if(!own||own.d>1.8||own.s<6)return null;
+    const g=segs[own.i],end=own.s+L+5;
+    if(end>Math.min(g.P.len,g.sig?.s??Infinity))return null;
+    const lateral=(q.x-origin.x)*t.z-(q.z-origin.z)*t.x;
+    if(lateral<-.85||lateral>3.7)return null;
+    clearClaims();
+    for(const a of near){
+      const adj=segs[a.i],o=(a.x-origin.x)*t.z-(a.z-origin.z)*t.x;
+      if(o> -2.5||o< -4.8||adj.fr!==g.fr||adj.node!==g.node||adj.ly!==g.ly||
+        Math.abs(adj.k-g.k)!==1||adj.nw||!adj.next.length||
+        a.s+L+5>Math.min(adj.P.len,adj.sig?.s??Infinity))continue;
+      const r={stopBus:q,speed:Math.min(4.8,A*.28),p:1,o,A,B,L,s:0,base:path,start,from:g.i,to:a.i,lo:own.s-12,hi:end,track:[]};
+      let waiting=false,ok=true;
+      for(const v of reservations.values())if((v.to===a.i||v.to===g.i||v.from===a.i||v.from===g.i)&&v.hi>r.lo&&v.lo<end)waiting=true;
+      for(let d=0;d<=Math.ceil(L)+4;d++){
+        const p=pathPt(path,start+d),v=pathTan(path,start+d);
+        // Blend into the through lane itself. The kerb path can have a
+        // much sharper tangent as it crosses the edge of a bus bay.
+        const s=a.s+d,b=pathPt(adj.P,s),u=pathTan(adj.P,s);
+        const gap=(b.x-p.x)*u.z-(b.z-p.z)*u.x;
+        if(s<0||s>adj.P.len||gap> -1.65||gap< -7.3||u.x*v.x+u.z*v.z<.78||
+          u.x*t.x+u.z*t.z<.89||Math.abs(b.y-p.y)>2.4||
+          TrackGrid.dist(b.x,b.y,b.z)<2.9||TrackGrid.dist(p.x,p.y,p.z)<2.9){ok=false;break;}
+        const blend=passWidth(r,d)/o,x=p.x+blend*(b.x-p.x),z=p.z+blend*(b.z-p.z);
+        r.track.push([x,z]);
+        if(Obs.hit(x,z,half+.2,me,null,p.y)||Obs.hit(b.x,b.z,half+.2,me,null,p.y))waiting=true;
+        for(const k of [-half,0,half]){
+          const X=x+(v.z*(1-blend)+u.z*blend)*k,Z=z-(v.x*(1-blend)+u.x*blend)*k;
+          if(Car.kindAt(X,Z,p.y)!==1||Car.blocked(X,Z,p.y)){ok=false;break;}
+        }
+        if(!ok)break;
+      }
+      if(!ok)continue;
+      for(let j=3;j<r.track.length-3;j++){
+        const a=r.track[j-3],b=r.track[j],c=r.track[j+3];
+        const h=Math.atan2(b[0]-a[0],b[1]-a[1])-Math.atan2(c[0]-b[0],c[1]-b[1]);
+        if(Math.cos(h)<.91||Math.hypot(c[0]-a[0],c[1]-a[1])<4.5){ok=false;break;}
+      }
+      if(!ok)continue;
+      me.passWindow=true;
+      if(waiting)continue;
+      for(const c of cars){
+        if(c===q||!c.type||Math.abs(c.y-origin.y)>2.5)continue;
+        const dx=c.x-origin.x,dz=c.z-origin.z,u=dx*t.x+dz*t.z;
+        if(Math.abs(dx*t.z-dz*t.x-o)>half+c.type.w/2+.8&&c.plan?.[0]!==a.i)continue;
+        if(u>=-(11+c.type.l/2+c.v*2.5+Math.max(0,c.v-me.v)*3.5)&&u<L+c.type.l/2+6){ok=false;break;}
+      }
+      for(let d=1;ok&&d<=50;d+=1.5){
+        const hit=Obs.hit(origin.x-t.x*d+t.z*o,origin.z-t.z*d-t.x*o,half+.35,me,null,origin.y);
+        if(hit&&(hit.o.walkService||hit.o===PCAR||hit.o.ped))ok=false;
+      }
+      if(ok)return r;
+    }
+    return null;
+  }
+  function checkPass(me,q,bus,path,start,origin,t,f,h,w,occupied=false){
     me.passWindow=false;
     const atStop=boarding(q)||q.walkService||!!q.call;
+    if(bus&&atStop)return servicePass(me,q,path,start,origin,t,f);
     const normal=bus?19:atStop?Math.max(11,h*3.2):Math.max(13,h*3.4);
     const A=Math.min(normal,f-q.type.l/2-h-.9),B=f+q.type.l/2+h+3,L=B+normal;
     if(A<(bus?13:Math.max(9,h*2.65)))return null;
@@ -15448,7 +15521,7 @@ const Traffic = (()=>{
     if(bus){
       if(me.stops[me.index].arc-me.travel<L+13||me.signals.some(x=>{const d=(x.stop??x.s)-me.travel;return d>=-9&&d<L+14;}))return null;
       if(me.trkX?.some(x=>x.s1>start-7&&x.s<start+L+12))return null;
-    }else if(me.stopRem!=null&&me.stopRem<L+h+12)return null;
+    }else if(!occupied&&me.stopRem!=null&&me.stopRem<L+h+12)return null;
     const lanes=laneFor(origin,t),own=lanes[0],g=segs[own?.i];
     if(!g||own.d>.9||(!bus&&g.i!==me.plan[0])||(!q.walkService&&!q.playerStop&&q.plan[0]!==g.i)||own.s<h+1)return null;
     const lateral=(q.x-origin.x)*t.z-(q.z-origin.z)*t.x;
@@ -15537,10 +15610,12 @@ const Traffic = (()=>{
     if(!ready||!BK)return Infinity;
     if(bus&&me.path.detour){
       const r=me.path.detour;
-      if(me.travel>r.start+r.L+14){me.path=r.base;reservations.delete(me);}
+      r.s=me.travel-r.start;
+      if(me.travel>r.start+r.L+9){me.path=r.base;reservations.delete(me);}
       return Infinity;
     }
-    if(!bus&&(me.chg||me.bk||me.call||me.free||Math.abs(me.lat||0)>.05||Math.abs(me.dlat||0)>.05||!segs[me.plan[0]].lane||segs[me.plan[0]].n<2))return Infinity;
+    const optionalCall=!bus&&me.type?.bus&&!me.route&&me.call?.t===0&&me.stopRem>14;
+    if(!bus&&(me.chg||me.bk||(me.call&&!optionalCall)||me.free||Math.abs(me.lat||0)>.05||Math.abs(me.dlat||0)>.05||!segs[me.plan[0]].lane||segs[me.plan[0]].n<2))return Infinity;
     const path=bus?me.path:segs[me.plan[0]].P,start=bus?me.travel:me.s;
     if(start<0||me.v>18)return Infinity;
     const h=bus?5.25:me.type.l*.5,w=bus?1.245:me.type.w*.5;
@@ -15565,16 +15640,23 @@ const Traffic = (()=>{
     if(q.dx*t.x+q.dz*t.z<.955)return Infinity;
     const f=(q.x-origin.x)*t.x+(q.z-origin.z)*t.z,space=f-h-q.type.l*.5;
     if(space<(bus?14:10)||space>A+27)return Infinity;
-    const r=checkPass(me,q,bus,path,start,origin,t,f,h,w);
-    if(!bus&&r&&r.stopBus&&obstructing(q)&&space<=A+15){
+    // Ambient buses make opportunistic calls. Only omit one already
+    // occupied by a boarding bus once a safe pass is committed.
+    const occupied=optionalCall&&boarding(q)&&Math.abs(me.stopRem-f)<11;
+    if(optionalCall&&!occupied)return Infinity;
+    const r=checkPass(me,q,bus,path,start,origin,t,f,h,w,occupied);
+    if(r&&r.stopBus&&obstructing(q)&&space<=A+15){
       const target=q.playerStop?PCAR:q; if(me.passTarget!==target||me.passUntil<S.t){me.passTarget=target;me.passReady=S.t+.85;}
       me.passUntil=S.t+.42;
     }
     if(r&&obstructing(q)&&me.v<r.speed+1.1&&space<=A+8&&
-      (bus||!r.stopBus||S.t>=me.passReady)){
+      (!r.stopBus||S.t>=me.passReady)){
       reservations.set(me,r);
       if(bus)me.path={...path,TR:null,detour:r};
-      else me.chg=r;
+      else {
+        if(occupied){me.call=null;me.stopRem=null;me.latT=0;me.keep=false;}
+        me.chg=r;
+      }
       me.watch=null;return Infinity;
     }
     if(!r&&!me.passWindow)return Infinity;
@@ -16810,6 +16892,92 @@ const TenBC = (() => {
 // distances for doors (4.60 m ahead) and stop lines (front bumper).
 // Fit a driving line to each junction, in metres along the original route.
 // Preserve the berth and its approach, and do not join nearby loop segments.
+// Station forecourt. Sweep the rear axle and sample the vehicle centre,
+// rather than starting the guide with a sharp front-axle kink.
+function stationExitLine(r){
+  const g=r.signals[0],start=r.stops[0].arc-4.6;
+  if(!g||g.g!==223||g.s-start>240||g.s-start<15||r._exitLine)return r;
+  const a=r.path,n=a.length,C=new Float64Array(n);
+  for(let i=1;i<n;i++)C[i]=C[i-1]+Math.hypot(a[i][0]-a[i-1][0],a[i][2]-a[i-1][2]);
+  const old={n,C},i0=pathIdx0(old,start+.02),q=a[i0];
+  let k=null,dist=1.6;
+  for(const b of BusPlaza.STANDS){
+    const p=BusPlaza.parked(b),d=Math.hypot(q[0]-p.x,q[2]-p.z);
+    if(d<dist){k=b;dist=d;}
+  }
+  if(!k||k===8)return r;
+  const park=BusPlaza.parked(k),east=k>=9,sign=east?1:-1;
+  const [u0,bayV]=BusPlaza.UV(park.x,park.z),v0=k===1?bayV-.20:bayV;
+  if(k===1)[park.x,park.z]=BusPlaza.W(u0,v0);
+  const samples=[],D=[];
+  function rear(u,v,du,dv){
+    const pt=BusPlaza.W(u+2.75*du,v+2.75*dv),last=samples.at(-1);
+    const d=last?Math.hypot(pt[0]-last[0],pt[1]-last[1]):0;
+    if(last&&d<1e-5)return;
+    samples.push(pt);D.push((D.at(-1)||0)+d);
+  }
+  // Symmetric steering ramps at both ends. Scale the integrated curve
+  // to the available turning pocket rather than using a fixed radius.
+  function bend(u,v,half,span){
+    let x=0,z=0,pts=[[0,0,0]];
+    const steps=half?120:64,angle=half?Math.PI:Math.PI/2,b=.09;
+    const h=t=>angle*(t<b?t*t/(2*b):t>1-b?1-b-(1-t)**2/(2*b):t-b/2)/(1-b);
+    for(let j=1;j<=steps;j++){
+      x+=Math.cos(h((j-.5)/steps));z+=Math.sin(h((j-.5)/steps));
+      pts.push([x,z,h(j/steps)]);
+    }
+    const f=span/z,s=half?1:-1;
+    for(const [x,z,h] of pts)rear(u+s*x*f,v+s*z*f,s*Math.cos(h),s*Math.sin(h));
+  }
+  function merge(u,v,dir,to,end){
+    const length=east&&k!==10?19:14,delta=to-v;
+    for(let j=0;j<=70;j++){
+      const t=j/70,w=delta*6*t*(1-t)/length,l=Math.hypot(1,w);
+      rear(u+dir*t*length,v+delta*t*t*(3-2*t),dir/l,w/l);
+    }
+    rear(end,to,dir,0);
+  }
+  const exit=-42.15,west=25.3,corner=-33.2;
+  let u=u0-2.75*sign;
+  if(k===1)bend(u,v0,false,u-exit);
+  else{
+    if(east){
+      const tip=k===9?u:60.7;
+      if(k!==9)merge(u,v0,1,k===10?6.5:6.15,tip);
+      const v=k===9?v0:k===10?6.5:6.15;
+      bend(tip,v,true,west-v);
+      rear(corner,west,-1,0);
+    }else merge(u,v0,-1,west,corner);
+    bend(corner,west,false,corner-exit);
+  }
+  rear(exit,13.35,0,-1);
+  // Blend the outlet with the chosen city lane, holding the stop line.
+  const i1=pathIdx0(old,g.s),i2=pathIdx0(old,g.s+14);
+  if(i1<=i0+6||i2>=n-1)return r;
+  const path=a.slice(),arc=new Float64Array(n);
+  for(let i=0;i<i0;i++){
+    const d=C[i]-C[i0];
+    path[i]=[park.x+park.dx*d,a[i][1],park.z+park.dz*d];
+  }
+  for(let i=i0,j=1;i<=i1;i++){
+    const d=D.at(-1)*(i-i0)/(i1-i0);
+    while(j<D.length-1&&D[j]<d)j++;
+    const f=(d-D[j-1])/(D[j]-D[j-1]),p=samples[j-1],b=samples[j];
+    path[i]=[p[0]+(b[0]-p[0])*f,a[i][1],p[1]+(b[1]-p[1])*f];
+  }
+  const dir=BusPlaza.W(exit,9.6),last=path[i1];
+  for(let i=i1+1;i<i2;i++){
+    const d=C[i]-C[i1],t=d/(C[i2]-C[i1]),f=t*t*(3-2*t);
+    path[i]=[0,1,2].map(j=>j===1?a[i][1]:a[i][j]*f+(1-f)*(last[j]+(dir[j/2]-last[j])*d));
+  }
+  for(let i=1;i<n;i++)arc[i]=arc[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][2]-path[i-1][2]);
+  const map=s=>{const i=pathIdx0(old,s);return arc[i]+(s-C[i])*(arc[i+1]-arc[i])/(C[i+1]-C[i]||1);};
+  const hints=busCornerHints(path,arc);
+  return {...r,_exitLine:k,path,turns:r.turns?hints:undefined,exitHints:hints.filter(t=>t.s<arc[i2]+45),
+    stops:r.stops.map((s,i)=>({...s,arc:i?map(s.arc):arc[i0]+4.6})),
+    signals:r.signals.map(s=>({...s,s:map(s.s),stop:s.stop==null?s.stop:map(s.stop)}))};
+}
+
 function fitBusCorners(r){
   if(r._corners)return r;
   const a=r.path.slice(),n=a.length,N=n-1,arc=new Float64Array(n),turn=new Float64Array(n);
@@ -17153,9 +17321,9 @@ const Bus = (() => {
   function select(key){
     const R=StationCourses[key] ? stationDrive(StationCourses[key]) : routeOf(key);
     if(!R)return false;
-    if(R===D){D=fitBusCorners(D);P=mkPath(D.path);return true;}
+    if(R===D){D=stationExitLine(fitBusCorners(D));P=mkPath(D.path);return true;}
     if(furn){ scene.remove(furn); furn=null; } if(ribbon){ scene.remove(ribbon); ribbon=null; }
-    mm=null; beaconFor=-1; CEIL.length=1; init(R); D=fitBusCorners(D); P=mkPath(D.path); return true;   // 最初の 1 つ（岡山駅東口の上屋）は残す
+    mm=null; beaconFor=-1; CEIL.length=1; init(R); D=stationExitLine(fitBusCorners(D)); P=mkPath(D.path); return true;   // 最初の 1 つ（岡山駅東口の上屋）は残す
   }
   // v348: 時刻表のバスの停留所の標柱（BusLive が近くの分だけ立てる）。すぐ近くにもう標柱があれば立てない
   let whave=null; const poleShare={};
@@ -17291,7 +17459,7 @@ const Bus = (() => {
     Car.setProfile("bus", model); Car.start();
     // 前扉（車体中心から前へ 4.6m）が、のりばの標柱の横に来る位置
     const sc=D.stops[0].arc-4.6, p=pathPt(P, sc), t=pathTan(P, sc);
-    if(D.stops[0].bay){ const q=BusPlaza.parked(+D.stops[0].bay); p.x=q.x; p.z=q.z; t.x=q.dx; t.z=q.dz; }   // v348: のりばに平行に
+    if(D.stops[0].bay){ const q=BusPlaza.parked(+D.stops[0].bay); if(!D._exitLine){p.x=q.x; p.z=q.z;} t.x=q.dx; t.z=q.dz; }   // v348: のりばに平行に
     Car.C.x=p.x; Car.C.z=p.z; Car.C.yaw=Math.atan2(t.x,t.z); Car.C.h=Car.hAt(p.x,p.z); Car.setView("driver");
     Object.assign(st, {idx:pathIdx(P,sc), s:sc, stopI:1, doors:true, doorT:1, dwell:0, dwellNeed:6, score:1000, pax:0, req:false, reqT:0, done:false, sigI:0, beforeLine:null, redEntry:null, off:false, offT:0, comfortHits:0});
     st.waiting = D.stops.map((s,i)=> i===0 ? 7 : i===D.stops.length-1 ? 0 : Math.floor(Math.random()*(s.name==="天満屋"?7:4)));
@@ -17598,9 +17766,9 @@ const Bus = (() => {
     for(let k=Math.max(0,st.idx-15); k<Math.min(P.n-1, st.idx+(D.turns?24:80)); k++){ const dx=P.P[k*3]-C.x, dz=P.P[k*3+2]-C.z, d=dx*dx+dz*dz; if(d<best){ best=d; bi=k; } }
     if(best>40*40){ const [lo,hi]=searchBounds(); for(let k=lo;k<hi;k+=2){ const dx=P.P[k*3]-C.x, dz=P.P[k*3+2]-C.z, d=dx*dx+dz*dz; if(d<best){ best=d; bi=k; } } }
     st.idx=bi; st.s=P.C[bi];
-    if(D.turns){
+    if(D.turns||D.exitHints){
       const call=Math.max(0,st.atStop>=0?st.atStop:st.stopI-1);
-      if(D.lastCall!==call){
+      if(D.turns&&D.lastCall!==call){
         D.lastCall=call;
         const d=BusTT._.destAt(D.trip,call);
         if(d&&d!==D.dest){
@@ -17610,7 +17778,7 @@ const Bus = (() => {
           for(const [m,prop,k] of model.userData.signs||[])m[prop]=t[k];
         }
       }
-      const bend=D.turns.find(b=>b.s>=st.s-4);
+      const bend=(D.turns||D.exitHints).find(b=>b.s>=st.s-4);
       const label=bend&&bend.s-st.s<=70?(bend.left?"◀ 左":"▶ 右")+"カーブ "+Math.max(0,Math.round(bend.s-st.s))+" m　目安 "+bend.v+" km/h":D.short+"｜"+D.dest;
       const el=$("bus-route");if(el.textContent!==label)el.textContent=label;
     }
