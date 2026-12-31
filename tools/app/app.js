@@ -17071,7 +17071,7 @@ const Bus = (() => {
     const sc=D.stops[0].arc-4.6, p=pathPt(P, sc), t=pathTan(P, sc);
     if(D.stops[0].bay){ const q=BusPlaza.parked(+D.stops[0].bay); p.x=q.x; p.z=q.z; t.x=q.dx; t.z=q.dz; }   // v348: のりばに平行に
     Car.C.x=p.x; Car.C.z=p.z; Car.C.yaw=Math.atan2(t.x,t.z); Car.C.h=Car.hAt(p.x,p.z); Car.setView("driver");
-    Object.assign(st, {idx:pathIdx(P,sc), s:sc, stopI:1, doors:true, doorT:1, dwell:0, dwellNeed:6, score:1000, pax:0, req:false, reqT:0, done:false, sigI:0, off:false, offT:0, comfortHits:0});
+    Object.assign(st, {idx:pathIdx(P,sc), s:sc, stopI:1, doors:true, doorT:1, dwell:0, dwellNeed:6, score:1000, pax:0, req:false, reqT:0, done:false, sigI:0, beforeLine:null, redEntry:null, off:false, offT:0, comfortHits:0});
     st.waiting = D.stops.map((s,i)=> i===0 ? 7 : i===D.stops.length-1 ? 0 : Math.floor(Math.random()*(s.name==="天満屋"?7:4)));
     st.alight = D.stops.map(()=>0);
     setBusDoors(model,1); placePeople(); orientPlates(); buildStopMarks();
@@ -17285,6 +17285,29 @@ const Bus = (() => {
     if(st.alight[i]>0){ st.reqAt = 4+Math.random()*10; } else st.reqAt=-1;
   }
   /* ---- 停留所に合っているか（前扉と標柱の前後差・歩道までの距離） ---- */
+  // Project the 10.5 x 2.5 m body onto the stop-line normal. Route samples
+  // alone can be a metre apart and don't account for the angle of the bus.
+  function busCrossing(st,sg,P,C,red,off){
+    const ds=st.s-sg.s;
+    if(ds < -12){ st.redEntry=null; return false; }
+    // A route reset or a distant projection is not a witnessed crossing.
+    if(ds > 16){ st.redEntry=null; st.sigI++; return false; }
+    const q=pathPt(P,sg.s), t=pathTan(P,sg.s);
+    const dx=Math.sin(C.yaw), dz=Math.cos(C.yaw);
+    const center=(C.x-q.x)*t.x+(C.z-q.z)*t.z;
+    const span=5.25*Math.abs(dx*t.x+dz*t.z)+1.25*Math.abs(dz*t.x-dx*t.z);
+    if(off || !red || center+span<=0)st.redEntry=null;
+    if(center+span<=0 && !off)st.beforeLine=sg;
+    if(center+span>0 && st.beforeLine===sg){
+      st.beforeLine=null;
+      if(red && !off)st.redEntry=sg;
+    }
+    if(center-span<=0.05 || ds<0)return false;
+    const penalty=st.redEntry===sg && !off && red;
+    st.beforeLine=st.redEntry=null;
+    st.sigI++;
+    return penalty;
+  }
   function zoneInfo(){
     const i=st.stopI, s=D.stops[i]; if(!s) return null;
     const C=Car.C, f=[Math.sin(C.yaw), Math.cos(C.yaw)], l=[Math.cos(C.yaw), -Math.sin(C.yaw)];
@@ -17352,7 +17375,7 @@ const Bus = (() => {
     let best=1e18, bi=st.idx;
     for(let k=Math.max(0,st.idx-15); k<Math.min(P.n-1, st.idx+(D.turns?24:80)); k++){ const dx=P.P[k*3]-C.x, dz=P.P[k*3+2]-C.z, d=dx*dx+dz*dz; if(d<best){ best=d; bi=k; } }
     if(best>40*40){ const [lo,hi]=searchBounds(); for(let k=lo;k<hi;k+=2){ const dx=P.P[k*3]-C.x, dz=P.P[k*3+2]-C.z, d=dx*dx+dz*dz; if(d<best){ best=d; bi=k; } } }
-    st.idx=bi; const sOld=st.s; st.s=P.C[bi];
+    st.idx=bi; st.s=P.C[bi];
     if(D.turns){
       const call=Math.max(0,st.atStop>=0?st.atStop:st.stopI-1);
       if(D.lastCall!==call){
@@ -17371,12 +17394,11 @@ const Bus = (() => {
     }
     const off=Math.sqrt(best)>14; if(off && !st.off){ busSay("経路から外れています。青い帯の道へ戻ってください。"); } st.off=off;
     // 信号
-    while(st.sigI<D.signals.length && D.signals[st.sigI].s < sOld-2) st.sigI++;
     const sg=D.signals[st.sigI];
     let sTxt="--", sCls="off", sDist="--";   // v97: 信号が無い（遠い）ときに緑の灯りが点いていた
     if(sg){ const d=sg.s-(st.s+5); const s_=phaseState(sg.g, sg.ph, simT, sg.ar);
       if(d<(sg.g===223?250:200)){ sTxt=off?"経路外":s_===0&&phaseState(sg.g,sg.ph,simT)!==0?"右折 →":["進行","注意","停止"][s_]; sCls=off?"off":["green","yellow","red"][s_]; sDist=off?"--":Math.max(0,Math.round(d))+" m"; }
-      if(d<0 && d>-8){ if(s_===2 && !sg._run){ sg._run=true; st.score=Math.max(0,st.score-50); busSay("赤信号を越えました（-50点）。"); } st.sigI++; } }
+      if(busCrossing(st,sg,P,C,s_===2,off)){ st.score=Math.max(0,st.score-50); busSay("赤信号を越えました（-50点）。"); } }
     $("bus-siglamp").className="siglamp "+sCls; $("bus-sig").textContent=sTxt; $("bus-sigd").textContent=sDist;
     // 降車ボタン
     if(!st.req && !st.doors && st.annNext && C.v>0.3 && st.reqAt>0){
