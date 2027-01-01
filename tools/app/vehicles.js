@@ -288,10 +288,10 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
      側面: 明るい枠の窓（上下に分かれる）と黒い柱・地面近くまでガラスの前扉・四角いタイヤハウス・8 穴の鉄ホイールにメッキのハブ（外径 0.95m）。
      塗装（lv）: 会社ごとの帯（街を走る AI のバス。運転・徒歩のバスは app.js の絵）。 */
   const BUS_LV = {
-    ryobi:    { bands: [["lvCyan", 1.285, 1.315]], wave: 1, model: "erga" },      // v94c: 裾に水色と紺の波・細い水色の腰の線・後ろに斜めの払い
-    okaden:   { bands: [["lvNavy", 0.3, 0.84], ["lvRoyal", 0.84, 0.93]], checker: 1, chevron: 1, model: "aerostar" },
-    chutetsu: { bands: [["lvBlue3", 0.3, 1.0], ["lvPink2", 1.03, 1.33]], model: "brc" },      // v94c: 窓の下に幅の広い桃色・その下にもっと広い青
-    uno:      { bands: [["lvBlue", 0.3, 0.62], ["lvTeal", 0.68, 0.76], ["lvTeal", 0.8, 0.84]], model: "aerostar1" },      // v94d: 白地に青の裾と青緑の線
+    ryobi:{bands:[["lvRy",.3,.65]],checker:1,model:"erga"},
+    okaden:{bands:[],model:"aerostar"},
+    chutetsu:{bands:[["lvBlue3",.65,.92],["lvPink2",.95,1.08],["lvGold",1.09,1.13]],model:"brc"},
+    uno:{bands:[["lvBrown",.3,.71]],model:"aerostar1"},
   };
   function aeroStar(B, q, lv){
     const W = 2.49, L = 10.5, hx = W / 2, F = L / 2, wr = 0.475, M = lv.model || "aerostar";   // v95: 車種（erga = いすゞ エルガ、brc = 日野 ブルーリボンシティ、aerostar1 = エアロスター ワンステップ）
@@ -302,16 +302,18 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     for(const [k, y0, y1] of lv.bands){ const h = y1 - y0, ym = (y0 + y1) / 2;
       B.box(k, W + 0.012, h, L - 0.36, 0, ym, 0);
       if(y0 < 1.0){ const y2 = Math.min(y1, 1.0); B.box(k, W - 0.36, y2 - y0, 0.03, 0, (y0 + y2) / 2, -F - 0.002); } }
-    if(lv.wave){      // 両備: 裾の紺の波と、その上の水色の波（側面）・後ろの斜めの払い
-      const n = q >= 1 ? 40 : 12, wN = (z) => 0.6 + 0.1 * Math.sin(z * 0.85), wL = (z) => 0.8 + 0.12 * Math.sin(z * 0.85 - 0.7);
-      for(const sg of [1, -1]){ const x = sg * (hx + 0.007), nn = [sg, 0, 0];
-        for(let i = 0; i < n; i++){ const za = -F + 0.18 + (L - 0.36) * i / n, zb = -F + 0.18 + (L - 0.36) * (i + 1) / n;
-          B.quadN("lvNavy2", [x, 0.3, za], [x, wN(za), za], [x, wN(zb), zb], [x, 0.3, zb], nn);
-          B.quadN("lvLB", [x, wN(za), za], [x, wL(za), za], [x, wL(zb), zb], [x, wN(zb), zb], nn); }
-        for(const [k, d] of [["lvLB", 0], ["lvNavy2", 0.3]]) B.quadN(k, [x, 0.75, -4.0 - d], [x, 0.75, -4.25 - d], [x, 1.32, -4.95 - d * 0.4], [x, 1.32, -4.7 - d * 0.4], nn); }
-      B.box("lvNavy2", W - 0.36, 0.3, 0.03, 0, 0.45, -F - 0.002); B.box("lvLB", W - 0.36, 0.14, 0.03, 0, 0.67, -F - 0.002); }
-    if(lv.checker && q >= 1){      // 岡電: いちばん下の青と白の市松
-      const cs = 0.09; for(const sg of [1, -1]) for(let z = -F + 0.2, k = 0; z < F - 0.25; z += cs, k++) for(let r = 0; r < 2; r++){ if((k + r) % 2) continue;
+    if(M==="aerostar1")for(const s of [-1,1]){
+      const x=s*(hx+.008),n=[s,0,0];
+      for(const [a,b,y,t] of [[-5.06,3.58,1.285,1.285],[3.58,3.88,1.285,1.005],[3.88,5.06,1.005,1.005]])
+        for(const [k,lo,hi] of [["white",0,.04],["lvBrown",.04,.155],["white",.155,.19]])
+          B.quadN(k,[x,y+lo,a],[x,y+hi,a],[x,t+hi,b],[x,t+lo,b],n);
+    }
+    if(M==="aerostar"&&q>=1){
+      for(let i=0;i<13;i++)B.box("lvRoyal",W+.004,.216,.062,0,2.85,-.85+i*.126);
+      for(const z of [-.76,.76,3.93])for(let j=0;j<7;j++)B.box("lvRoyal",W+.012,.056,.28,0,.56+j*.116,z);
+    }
+    if(lv.checker && q >= 1){      // 両備: いちばん下の青と白の市松
+      const cs = 0.165; for(const sg of [1, -1]) for(let z = -F + 0.2, k = 0; z < F - 0.25; z += cs, k++) for(let r = 0; r < 2; r++){ if((k + r) % 2) continue;
         const x = sg * (hx + 0.009), y = 0.32 + r * cs, n = [sg, 0, 0]; B.quadN("white", [x, y, z], [x, y + cs, z], [x, y + cs, z + cs], [x, y, z + cs], n); } }
     if(lv.chevron && q >= 1){      // 岡電: 扉の後ろの青い山形（左側）と右側の同じ位置
       for(const sg of [1, -1]) for(const zc of [3.85, -0.95]) for(let i = 0; i < 3; i++){ const z0 = zc - i * 0.22, x = sg * (hx + 0.009), n = [sg, 0, 0];
@@ -347,7 +349,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     if(q >= 1){ B.box("led", 1.34, 0.2, 0.04, 0.12, 2.9, F + 0.012); B.box("led", 0.3, 0.2, 0.04, -0.82, 2.9, F + 0.012); }
     // v94c: 前の下: バンパーまで 1 つの黒い面（上の縁は中央が低く角で上がる曲線）・その上は車体色の帯・角の 2 灯ずつの前照灯
     // v94d: 前の下は白い板（運転するバスの絵と同じ）・角に黒い前照灯の囲い・銀のバンパーの帯・下に黒い縁
-    B.rbox("steel", W - 0.06, 0.2, 0.16, 0.04, 0, 0.46, F - 0.02); B.box("dark", W - 0.1, 0.08, 0.17, 0, 0.33, F - 0.02);
+    B.rbox(M==="aerostar1"?"dark":M==="erga"?"lvRy":"paint", W - 0.06, 0.2, 0.16, 0.04, 0, 0.46, F - 0.02); B.box("dark", W - 0.1, 0.08, 0.17, 0, 0.33, F - 0.02);
     if(M === "erga"){ for(const s of [1, -1]){ B.rbox("dark", 0.3, 0.64, 0.05, 0.05, s * 1.05, 0.8, F + 0.006); for(const y of [0.98, 0.78]) B.box("lamp", 0.22, 0.11, 0.04, s * 1.05, y, F + 0.03); } }
     else for(const s of [1, -1]) B.rbox("dark", 0.56, 0.2, 0.05, 0.06, s * 0.85, 0.7, F + 0.006);
     if(M === "brc") B.box("dark", 0.7, 0.24, 0.04, 0, 0.68, F + 0.012);      // 中央の黒い格子
@@ -1005,7 +1007,7 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
   }
 
   /* ---------- 出力 ---------- */
-  const AIPAL = { paint: [0xffffff, 1], glass: [0x2c353d, 2], trim: [0x232527, 0], under: [0x161616, 0], tire: [0x141414, 0], rim: [0xa8acb0, 3], lamp: [0xf4f0e2, 4], tail: [0xb3160f, 6], plate: [0xf4f4ee, 0], plateK: [0xf2d84a, 0], chrome: [0xc4c8cc, 3], dark: [0x0f1012, 0], red: [0xc02018, 0], amber: [0xe89a20, 0], white: [0xe6e6e0, 0], body2: [0xd8dadc, 1], green: [0x2b6c3f, 0], blue: [0x1f4d8c, 0], blue2: [0x4a86cc, 0], gray: [0x8d9094, 0], box: [0xe6e8ea, 0], steel: [0xc3c6c9, 1.0], gun: [0x2b2d31, 3], lvNavy: [0x1b2c66, 0], lvRoyal: [0x2c5cc0, 0], lvTeal: [0x1f9fb0, 0], lvBlue: [0x2d5fa8, 0], lvPink: [0xd83a58, 0], lvGreen: [0x3f9a55, 0], lvSky: [0x5ab8e6, 0], jacket: [0x2a2c30, 0], jeans: [0x2a2f3a, 0], mirror: [0x7d8b97, 3], andon: [0xf3ecd2, 4], plateTx: [0x1f5a3a, 0], led: [0xffb030, 4], lvLB: [0x6fb7d8, 0], lvNavy2: [0x284a8c, 0], lvCyan: [0x3cc3e2, 0], lvPink2: [0xd9668a, 0], lvBlue3: [0x2f4f9a, 0], bar: [0xc0c4c8, 0], gloss: [0x0d0e11, 2], glassD: [0x10151a, 2], ivory: [0xefe8d6, 0], frameR: [0xc8303a, 0], green2: [0x2e8b57, 0], plateTxK: [0x202020, 0], glassT: [0x46525c, 2] };
+  const AIPAL = { paint: [0xffffff, 1], glass: [0x2c353d, 2], trim: [0x232527, 0], under: [0x161616, 0], tire: [0x141414, 0], rim: [0xa8acb0, 3], lamp: [0xf4f0e2, 4], tail: [0xb3160f, 6], plate: [0xf4f4ee, 0], plateK: [0xf2d84a, 0], chrome: [0xc4c8cc, 3], dark: [0x0f1012, 0], red: [0xc02018, 0], amber: [0xe89a20, 0], white: [0xe6e6e0, 0], body2: [0xd8dadc, 1], green: [0x2b6c3f, 0], blue: [0x1f4d8c, 0], blue2: [0x4a86cc, 0], gray: [0x8d9094, 0], box: [0xe6e8ea, 0], steel: [0xc3c6c9, 1.0], gun: [0x2b2d31, 3], lvNavy: [0x1b2c66, 0], lvRoyal: [0x2c5cc0, 0], lvBrown:[0x403633,0], lvGold:[0xeb903c,0], lvRy:[0x153997,0], lvPink: [0xd83a58, 0], lvGreen: [0x3f9a55, 0], lvSky: [0x5ab8e6, 0], jacket: [0x2a2c30, 0], jeans: [0x2a2f3a, 0], mirror: [0x7d8b97, 3], andon: [0xf3ecd2, 4], plateTx: [0x1f5a3a, 0], led: [0xffb030, 4], lvLB: [0x6fb7d8, 0], lvNavy2: [0x284a8c, 0], lvCyan: [0x3cc3e2, 0], lvPink2: [0xde6776, 0], lvBlue3: [0x154680, 0], bar: [0xc0c4c8, 0], gloss: [0x0d0e11, 2], glassD: [0x10151a, 2], ivory: [0xefe8d6, 0], frameR: [0xc8303a, 0], green2: [0x2e8b57, 0], plateTxK: [0x202020, 0], glassT: [0x46525c, 2] };
   function toMerged(B, pal){
     const pos = [], nrm = [], col = [], pnt = [], wh = [], zf = B.wheels.length ? Math.max(...B.wheels.map((w) => w.z)) : 0; let mv = false;
     for(const [k, g] of Object.entries(B.g)){ const pp = (pal && pal[k]) || AIPAL[k] || [0x888888, 0], c = new THREE.Color(pp[0]);
@@ -1061,11 +1063,20 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     Bw.disc("dark", r * 0.20, 14, a0 - sg * tw * 0.31, 0, 0, sg);
     const n = [sg, 0, 0], ph = 0.31;
     if(w.st === "steel" || w.st === "bus" || w.st === "cap"){      // v94b: 鉄のホイール・キャップ（スポークの代わりに円板と穴・ハブ）
-      Bw.disc(w.st === "cap" ? "spoke" : "steelH", r * 0.6, seg, a0 - sg * tw * 0.04, 0, 0, sg);
+      Bw.disc(w.st === "cap" ? "spoke" : w.st==="bus" ? "metalS" : "steelH", r * 0.6, seg, a0 - sg * tw * 0.04, 0, 0, sg);
       const nh = w.st === "bus" ? 8 : w.st === "cap" ? 8 : 6; for(let i = 0; i < nh; i++){ const a = i * Math.PI * 2 / nh + 0.2; Bw.disc("dark", r * 0.07, 6, a0 - sg * tw * 0.035, Math.cos(a) * r * 0.45, Math.sin(a) * r * 0.45, sg); }
       const hubR = r * (w.st === "bus" ? 0.3 : 0.22); Bw.cyl(w.st === "bus" ? "spoke" : "steelH", hubR, hubR, 0.04, 16, a0 - sg * tw * 0.02, 0, 0, "x");
       const ns = w.st === "bus" ? 10 : w.st === "cap" ? 0 : 6; for(let i = 0; i < ns; i++){ const a = i * Math.PI * 2 / ns; Bw.cyl("spoke", r * 0.028, r * 0.028, 0.03, 6, a0 + sg * 0.004, Math.cos(a) * hubR * 0.72, Math.sin(a) * hubR * 0.72, "x"); }
-      Bw.disc("dark", hubR * 0.4, 10, a0 + sg * 0.0, 0, 0, sg);
+      if(w.st==="bus"){
+        Bw.disc("discM",r*.58,seg,a0,0,0,sg,r*.54);
+        Bw.disc("barrel",r*.345,seg,a0,0,0,sg,r*.295);
+        Bw.disc("discM",hubR*.53,20,a0+sg*.023,0,0,sg);
+        Bw.disc("steelH",hubR*.39,20,a0+sg*.024,0,0,sg);
+        for(let i=0;i<ns;i++){
+          const a=i*2*Math.PI/ns;
+          Bw.disc("barrel",r*.032,6,a0+sg*.022,Math.cos(a)*hubR*.72,Math.sin(a)*hubR*.72,sg);
+        }
+      }else Bw.disc("dark", hubR * 0.4, 10, a0, 0, 0, sg);
     } else
     for(let i = 0; i < (w.st === "two" ? 10 : 5); i++){ if(w.st === "two"){ const a = ph + Math.floor(i / 2) * Math.PI * 2 / 5 + (i % 2 ? 0.17 : -0.17), ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca, xf = a0 - sg * tw * 0.04;
         const q2 = (rho, wd) => [xf + sg * 0.004, ca * rho * r + px * wd * r, sa * rho * r + pz * wd * r]; Bw.quadN("spoke", q2(0.17, -0.03), q2(0.17, 0.03), q2(0.62, 0.045), q2(0.62, -0.045), n); continue; } const a = ph + i * Math.PI * 2 / 5, ca = Math.cos(a), sa = Math.sin(a), px = -sa, pz = ca, xf = a0 - sg * tw * 0.04, dep = (rho) => xf - sg * tw * 0.06 * (1 - rho / 0.6);
@@ -1423,14 +1434,14 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     if(!front){ Bw.disc("hub", 0.095, 30, tw * 0.36, 0, 0, 1, 0.052); for(let i = 0; i < 38; i++){ const a = i / 38 * Math.PI * 2; Bw.box("chain", 0.012, 0.012, 0.012, tw * 0.36 + 0.004, 0.097 * Math.cos(a), 0.097 * Math.sin(a), 0, a, 0); } }   // 後輪の左側のスプロケット
     return toGeo(Bw, PALB);
   }
-  function bikeClusterTex(){      // 二連メーター（左: 回転計 0〜12 ×1000rpm・右: 速度計 0〜200km/h）
+  function bikeClusterTex(){      // 二連メーター（左: 速度計・右: 回転計）
     return canvasT(1024, 364, (g, w, h) => {
       g.fillStyle = "#0b0d10"; g.fillRect(0, 0, w, h);
       const r = h * 0.43, cy = h * 0.5;
-      dialFace(g, w * 0.215, cy, r, 12, 2, (i) => i, -135, 270, 10.6 / 12);
-      dialFace(g, w * 0.785, cy, r, 10, 2, (i) => i * 20, -135, 270, undefined);
+      dialFace(g, w * 0.785, cy, r, 12, 5, (i) => i, -135, 270, 10.6 / 12);
+      dialFace(g, w * 0.215, cy, r, 10, 4, (i) => i * 20, -135, 270, undefined);
       g.fillStyle = "#9aa0a6"; g.font = "bold " + Math.round(r * 0.13) + "px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText("x1000 r/min", w * 0.215, cy + r * 0.40); g.fillText("km/h", w * 0.785, cy + r * 0.40);
+      g.fillText("x1000 r/min", w * 0.785, cy + r * 0.40); g.fillText("km/h", w * 0.215, cy + r * 0.40);
       for(const [c, x] of [["#5a1a14", 0.42], ["#5a4a14", 0.46], ["#164a22", 0.54], ["#14304e", 0.58]]){ g.fillStyle = c; g.beginPath(); g.arc(w * x, h * 0.13, h * 0.034, 0, Math.PI * 2); g.fill(); }
     });
   }
@@ -1524,6 +1535,16 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
       Bf.rbox("cal", 0.04, 0.09, 0.075, 0.012, sx * 0.108, -0.60, 0.112, 0, -0.5);                 // ブレーキキャリパー
       tubeB(Bf, "bar", [sx * 0.0, 0.075, -0.01], [sx * 0.22, 0.085, -0.012], 0.0115, 10);          // ハンドル
       tubeB(Bf, "bar", [sx * 0.22, 0.085, -0.012], [sx * 0.26, 0.092, -0.045], 0.0115, 10);
+      Bf.rbox("frame",.048,.061,.065,.012,sx*.226,.094,-.043);
+      Bf.rbox(sx<0?"spring":"hub",.029,.014,.022,.004,sx*.225,.126,-.049);
+      Bf.rbox("rubber",.03,.009,.014,.002,sx*.222,.107,-.077);
+      Bf.cyl("exh",.017,.017,.016,16,sx*.383,.095,-.05,"x");
+      Bf.cyl("rubber",.025,.025,.007,20,sx*.255,.095,-.05,"x");
+      for(let i=0;i<12;i++)Bf.cyl("rubber",.0185,.0185,.003,16,sx*(.263+i*.0095),.095,-.05,"x");
+      Bf.rbox("exh",.032,.032,.046,.006,sx*.043,.079,-.011);
+      for(const z of [-.026,.004])Bf.cyl("rimM",.006,.006,.008,6,sx*.043,.097,z,"y");
+      const pipe=[[sx*.214,.106,-.048],[sx*.148,.113,-.06],[sx*.09,.105,-.069],[sx*.063,.052,-.061],[sx*.057,-.026,-.02]];
+      for(let j=1;j<pipe.length;j++)tubeB(Bf,"rubber",pipe[j-1],pipe[j],.004);
       Bf.cyl("rubber", 0.0175, 0.0175, 0.125, 12, sx * 0.315, 0.095, -0.05, "x");                  // グリップ
       tubeB(Bf, "exh", [sx * 0.27, 0.088, -0.02], [sx * 0.30, 0.075, 0.115], 0.0065);             // レバー
       tubeB(Bf, "bar", [sx * 0.25, 0.092, -0.03], [sx * 0.30, 0.285, -0.06], 0.0065);             // ミラーのステー
@@ -1533,6 +1554,9 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     Bf.rbox("frame", 0.23, 0.04, 0.075, 0.015, 0, 0.03, -0.005);                                   // トップブリッジ
     Bf.rbox("frame", 0.21, 0.04, 0.075, 0.015, 0, -0.105, -0.005);                                 // アンダーブラケット
     Bf.rbox("frame", 0.07, 0.035, 0.07, 0.012, 0, 0.068, -0.01);                                   // ハンドルホルダー
+    Bf.cyl("exh",.019,.021,.017,24,0,.096,-.015,"y");
+    Bf.cyl("frame",.014,.014,.004,20,0,.106,-.015,"y");
+    Bf.rbox("rubber",.009,.021,.023,.004,0,.115,-.015,0,.34,0);
     // ヘッドライト（丸形）
     Bf.cyl("exh", 0.092, 0.075, 0.13, 24, 0, -0.07, 0.115, "z"); Bf.cyl("exh", 0.098, 0.098, 0.022, 26, 0, -0.07, 0.185, "z"); Bf.cyl("lamp", 0.083, 0.083, 0.012, 26, 0, -0.07, 0.198, "z");
     tubeB(Bf, "frame", [-0.095, -0.07, 0.0], [-0.095, -0.07, 0.06], 0.012); tubeB(Bf, "frame", [0.095, -0.07, 0.0], [0.095, -0.07, 0.06], 0.012);
@@ -1545,14 +1569,29 @@ float rgDrops(vec2 p, float cell, float dens, float rmin, float rmax, float acc,
     // メーター
     { const clu = new THREE.Group(), n = new THREE.Vector3(0, 0.979, -0.206), Xv = new THREE.Vector3(-1, 0, 0), Zv = n.clone().normalize(), Yv = new THREE.Vector3().crossVectors(Zv, Xv);
       clu.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(Xv, Yv, Zv)); clu.position.set(0, 0.104, 0.062);
-      const W = 0.16, H = W * 364 / 1024, hs = new THREE.Mesh(toGeo((() => { const b = new Builder(); b.rbox("frame", W + 0.014, H + 0.012, 0.03, 0.01, 0, 0, -0.016); return b; })(), PALB), matBody); clu.add(hs);
+      const W = 0.245, H = W * 364 / 1024, hs = new THREE.Mesh(toGeo((() => { const b = new Builder(); b.rbox("frame", W + 0.014, H + 0.012, 0.03, 0.01, 0, 0, -0.016); return b; })(), PALB), matBody); clu.add(hs);
       const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: bikeClusterTex() })); face.position.z = 0.0015; clu.add(face);
       const needleG = (len) => { const sh = new THREE.Shape(); sh.moveTo(-0.0022, -0.01); sh.lineTo(0.0022, -0.01); sh.lineTo(0.0007, len); sh.lineTo(-0.0007, len); sh.closePath(); return new THREE.ShapeGeometry(sh); };
       const nm = new THREE.MeshBasicMaterial({ color: 0xff6a2b, side: THREE.DoubleSide }), cap = new THREE.MeshBasicMaterial({ color: 0x15181b });
       const mkN = (px) => { const nd = new THREE.Mesh(needleG(H * 0.43 * 0.86), nm); nd.position.set(px, 0, 0.0028); clu.add(nd); const c = new THREE.Mesh(new THREE.CircleGeometry(0.0075, 14), cap); c.position.set(px, 0, 0.0036); clu.add(c); return nd; };
-      ud.nTacho = mkN((0.215 - 0.5) * W); ud.nSpeed = mkN((0.785 - 0.5) * W);
+      ud.nSpeed = mkN((0.215 - 0.5) * W); ud.nTacho = mkN((0.785 - 0.5) * W);
+      // Separate chrome lips, gaskets and dial wells, all turning with the upper fork.
+      const steel=new THREE.MeshPhongMaterial({color:0xc3cbd0,specular:0xffffff,shininess:86});
+      const shell=new THREE.MeshPhongMaterial({color:0x202327,shininess:38});
+      for(const side of [-1,1]){
+        const x=side*.285*W;
+        const pod=new THREE.Mesh(new THREE.CylinderGeometry(.043,.039,.051,40),shell);
+        pod.position.set(x,0,-.025);pod.rotation.x=Math.PI/2;clu.add(pod);
+        for(const [r,t,m,z] of [[.041,.0034,steel,.0035],[.0378,.0017,shell,.0037]]){
+          const lip=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,44),m);lip.position.set(x,0,z);clu.add(lip);
+        }
+        for(const y of [-.027,.027]){
+          const bolt=new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,.003,6),steel);
+          bolt.position.set(side*.022,y,.003);bolt.rotation.x=Math.PI/2;clu.add(bolt);
+        }
+      }
       const midC = document.createElement("canvas"); midC.width = 128; midC.height = 96; const midT = new THREE.CanvasTexture(midC);
-      const mid = new THREE.Mesh(new THREE.PlaneGeometry(0.036, 0.027), new THREE.MeshBasicMaterial({ map: midT })); mid.position.set(0, -0.002, 0.002); clu.add(mid); ud.mid = { c: midC, t: midT, key: "" };
+      const mid = new THREE.Mesh(new THREE.PlaneGeometry(0.049, 0.036), new THREE.MeshBasicMaterial({ map: midT })); mid.position.set(0, -0.002, 0.002); clu.add(mid); ud.mid = { c: midC, t: midT, key: "" };
       fork.add(clu); }
 
     /* ---------- ライダー ---------- */

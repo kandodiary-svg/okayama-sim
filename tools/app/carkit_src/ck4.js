@@ -8,7 +8,15 @@
     skin(B, key, G, { p: [x, y - 0.05, (z0 + z1) / 2] });
     for (const [f, dr] of [[0, 0.017], [1, 0.022]]) In.push(arc(w - dr * 2, h - dr, y - 0.012).map((q) => [q[0], q[1], lerp(z1 + 0.006, z1 + (o.deep || 0.10), f)])); skin(B, K(0x101113, 0), In, { d: [0, -1, -0.2] }); }
   // 計器の面を置く枠。後で動く絵をここに重ねる
-  function meterBox(B, X, o) { const M = panel(o.x, o.y, o.z, o.tilt), s = Bld(); s.rb(K(0x0c0d0e, 11), o.w + 0.030, o.h + 0.024, 0.030, 0.010, 0, 0, -0.018); ringXY(s, K(0x17181a, 11), o.w, o.h, o.rc || 0.012, 0.010, 0.006, 0.014); B.add(s, M); X.meter = Object.assign({ M: M.clone().multiply(mtx(0, 0, 0.0012)) }, o); }
+  function meterBox(B, X, o) { const M = panel(o.x, o.y, o.z, o.tilt), s = Bld(); s.rb(K(0x0c0d0e, 11), o.w + 0.030, o.h + 0.024, 0.030, 0.010, 0, 0, -0.018); ringXY(s, K(0x17181a, 11), o.w, o.h, o.rc || 0.012, 0.010, 0.006, 0.014); // Meter binnacle: projecting upper visor with rolled edge and shaded side returns.
+    const w=o.w*.5,h=o.h*.5;
+    const profile=[[-w-.008,.003,.007],[-w-.005,h*.69,.024],[-w*.86,h+.006,.044],[-w*.45,h+.014,.047],[0,h+.015,.049],[w*.45,h+.014,.047],[w*.86,h+.006,.044],[w+.005,h*.69,.024],[w+.008,.003,.007]];
+    s.tube(K(0x22252a,11),profile,.006,.01,8,true);
+    for(let i=1;i<profile.length;i++){
+      const a=profile[i-1],b=profile[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]),d=(a[2]+b[2])/2;
+      s.rb(K(0x191b20,11),L+.004,.009,d+.012,.003,(a[0]+b[0])/2,(a[1]+b[1])/2,d/2-.005,0,0,Math.atan2(b[1]-a[1],b[0]-a[0]));
+    }
+    B.add(s, M); X.meter = Object.assign({ M: M.clone().multiply(mtx(0, 0, 0.0012)) }, o); }
   function screenBox(B, X, o) { const M = panel(o.x, o.y, o.z, o.tilt, o.yaw), s = Bld(); if (o.free) s.rb(o.fr || BLK, o.w + 0.030, o.h + 0.030, 0.018, 0.006, 0, 0, -0.0095); else { s.rb(BLK, o.w + 0.030, o.h + 0.028, 0.012, 0.005, 0, 0, -0.0065); ringXY(s, o.fr || K(0x1b1c1e, 11), o.w + 0.030, o.h + 0.028, 0.008, 0.006, 0.004, 0.02); }
     if (o.keys) btnsV(s, o.keys, o.w / 2 + 0.008, o.h); B.add(s, M); X.screen = Object.assign({ M: M.clone().multiply(mtx(0, 0, 0.0002)) }, o); }
   const btnsV = (s, n, x, h) => { for (const e of [-1, 1]) for (let i = 0; i < n; i++) s.box(K(0xcfd4d6, 8), 0.007, 0.002, 0.0008, e * x, (i - (n - 1) / 2) * h / n, 0.0002); };

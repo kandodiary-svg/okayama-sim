@@ -356,7 +356,41 @@ const BusKit = (() => {
     /* 計器台: 計器の覆い・右の操作台・左の変速ボタンの台・柱（ハンドルの軸） */
     B.rb("dash", w - 0.02, 0.30, 0.46, 0.055, xm, 1.045, 4.92); B.rb("dashLo", w - 0.12, 0.26, 0.20, 0.03, xm, 0.80, 5.00); B.rb("dashHi", w - 0.05, 0.010, 0.40, 0.004, xm, 1.197, 4.94);
     { const m = cluM(), q = (k, g, x, y, z, rx, ry, rz) => B.put(k, g, m.clone().multiply(mtx(x, y, z, rx, ry, rz)));
-      q("dash", rbox(0.64, 0.25, 0.26, 0.045), 0, 0.005, -0.140); q("dash", rbox(0.65, 0.022, 0.21, 0.010), 0, 0.135, -0.015, 0.10); for (const s of [-1, 1]) q("dash", rbox(0.022, 0.24, 0.13, 0.010), s * 0.316, 0.012, -0.005); q("cluster", new THREE.PlaneGeometry(CLU.w, CLU.h), 0, 0, 0.001); q("black", rbox(0.53, 0.012, 0.012, 0.004), 0, -0.106, 0); q("lens", new THREE.PlaneGeometry(CLU.w + 0.06, CLU.h + 0.02), 0, 0, 0.016); }
+      q("dash", rbox(0.64, 0.25, 0.26, 0.045), 0, 0.005, -0.140); q("dash", rbox(0.65, 0.022, 0.21, 0.010), 0, 0.135, -0.015, 0.10); for (const s of [-1, 1]) q("dash", rbox(0.022, 0.24, 0.13, 0.010), s * 0.316, 0.012, -0.005); // Recessed twin instruments, bright retaining lips and rocker switches beside the cluster.
+      // Recessed brow. The Erga has a wraparound upper edge; older buses have a square binnacle.
+      const brc=op==="chutetsu",erga=op==="ryobi",deep=op==="uno"?.073:brc?.052:erga?.095:.085;
+      const cowl=new THREE.Shape(), span=brc?.301:.319, rise=brc?.005:erga?.053:.032;
+      cowl.moveTo(-span,.091);
+      cowl.bezierCurveTo(-span,.157,-.224,.148+rise,0,.148+rise);
+      cowl.bezierCurveTo(.224,.148+rise,span,.157,span,.091);
+      cowl.lineTo(span-.019,.088);
+      cowl.bezierCurveTo(span-.021,.13,.218,.126+rise,0,.126+rise);
+      cowl.bezierCurveTo(-.218,.126+rise,-span+.021,.13,-span+.019,.088);
+      cowl.closePath();
+      q("dashHi",new THREE.ExtrudeGeometry(cowl,{depth:deep+.117,bevelEnabled:true,bevelSize:.002,bevelThickness:.002,bevelSegments:2}),0,0,-.117);
+      for(const side of [-1,1]){
+        q("dashHi",rbox(.019,.209,deep+.092,.007),side*(span-.009),-.004,(deep-.092)/2);
+        q("black",rbox(.058,.031,.013,.006),side*.185,.112,.016);
+        for(let i=0;i<3;i++) q("sw",rbox(.009,.015,.007,.002),side*.185+(i-1)*.014,.112,.024);
+      }
+      // A separate telltale recess and moulded ventilation grilles flank the cluster.
+      for(const side of [-1,1]){
+        q("dashHi",rbox(.059,.228,.043,.007),side*.359,0,-.023);
+        q("black",rbox(.048,.181,.009,.004),side*.359,0,.002);
+        for(let j=0;j<12;j++)q("sw",rbox(.043,.006,.014,.002),side*.359,.08-j*.014,.008,.3);
+        q("alumi",rbox(.017,.008,.011,.002),side*.359,-.003,.014);
+      }
+      for(const x of [-.082,.082]){
+        q("black",new THREE.TorusGeometry(.079,.003,6,48),x,-.004,.005);
+        q("chrome",new THREE.TorusGeometry(.077,.0012,6,48),x,-.004,.008);
+      }
+      for(const side of [-1,1])for(let j=0;j<4;j++){
+        const x=side*.278,y=.077-j*.051;
+        q("black",rbox(.042,.048,.013,.004),x,y,.001);
+        q(j===0&&side===1?"btnR":"sw",rbox(.031,.038,.014,.003),x,y,.012,j%2?.17:-.17);
+        q("alumi",rbox(.014,.002,.002,.0006),x,y+.008,.021);
+      }
+      q("cluster", new THREE.PlaneGeometry(CLU.w, CLU.h), 0, 0, 0.001); q("black", rbox(0.53, 0.012, 0.012, 0.004), 0, -0.106, 0); q("lens", new THREE.PlaneGeometry(CLU.w + 0.06, CLU.h + 0.02), 0, 0, 0.016); }
     { const a = new THREE.Vector3(...DRV.hub), b = new THREE.Vector3(DRV.x, 0.72, 5.0), d = b.clone().sub(a), l = d.length(), m = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())); const at = (t) => m.clone().setPosition(a.x + d.x * t, a.y + d.y * t, a.z + d.z * t);
       B.put("dash", new THREE.CylinderGeometry(0.062, 0.052, l * 0.42, 22), at(0.27)); B.put("rubber", new THREE.CylinderGeometry(0.034, 0.040, l * 0.55, 16), at(0.70)); B.rb("rubber", 0.20, 0.06, 0.16, 0.025, DRV.x, P + 0.02, 4.96);
       const st = (s, k) => { B.tube("black", [[DRV.x + s * 0.05, DRV.hub[1] - 0.06, DRV.hub[2] + 0.055], [DRV.x + s * 0.17, DRV.hub[1] - 0.03, DRV.hub[2] + 0.09], [DRV.x + s * 0.235, DRV.hub[1] - 0.015, DRV.hub[2] + 0.105]], 0.0075, 0.03, 8, true); B.rb(k, 0.045, 0.020, 0.020, 0.008, DRV.x + s * 0.232, DRV.hub[1] - 0.015, DRV.hub[2] + 0.104, 0, s * 0.12, s * 0.2); }; st(1, "black"); st(-1, "black"); }
@@ -370,6 +404,28 @@ const BusKit = (() => {
       B.rb("black", 0.24, 0.155, 0.030, 0.010, -0.28, 1.435, 4.93, 0.22, 0.40); B.face("scr:unit", 0.215, 0.125, 0.030, -0.28, 1.435, 4.93, 0.22, 0.40); B.cyl("black", 0.012, 0.12, -0.27, 1.31, 4.95, 0, 0, 0, 10);   // 案内放送と運賃表示の操作画面
       B.rb("black", 0.19, 0.062, 0.16, 0.008, -1.045, 1.236, 4.90, 0.10, -0.30); B.face("scr:tacho", 0.17, 0.045, 0.16, -1.045, 1.236, 4.90, 0.10, -0.30);                                   // デジタルの運行記録計
       B.slab("paperB", 0.135, 0.20, 0.006, 0.008, 0.002, -1.02, 1.42, 4.99, 0.30, -0.42, 0); B.face("paper", 0.115, 0.178, 0.006, -1.02, 1.42, 4.99, 0.30, -0.42); }          // 時刻表（スターフ）
+    // Angled driver's terminal, mount, rubber push keys and coiled microphone lead.
+    {
+      const right=op==="okaden"||op==="ryobi", x=right?-1.058:-.345;
+      const y=right?1.417:1.412, z=right?4.603:4.675, yaw=right?-.47:.56;
+      const base=mtx(x,y,z,.4,yaw,0);
+      function local(k,w,h,d,x,y,z){
+        B.put(k,rbox(w,h,d,Math.min(.008,d*.21,w*.19,h*.19)),base.clone().multiply(mtx(x,y,z)));
+      }
+      B.rb("black",.094,.021,.083,.008,x,1.198,z+.014);
+      B.cyl("dashHi",.014,.236,x,1.309,z+.019,0,0,0,14);
+      local("black",.167,.133,.049,0,0,0);
+      local("dashHi",.174,.01,.071,0,.066,-.017);
+      B.put("scr:fare",new THREE.PlaneGeometry(.145,.075),base.clone().multiply(mtx(0,.014,-.0255,0,Math.PI,0)));
+      for(let i=0;i<6;i++)local(i===0?"btnR":"sw",.018,.014,.012,-.0575+i*.023,-.042,-.028);
+      const points=[];
+      for(let i=0;i<=48;i++)points.push([x+.061+.009*Math.cos(i*.9),1.398-.187*i/48,z-.009+.009*Math.sin(i*.9)]);
+      B.tube("black",points,.003,.007,6);
+      for(const s of [-1,1]){
+        const a=DRV.x+s*.219;
+        for(let i=0;i<4;i++) B.cyl(i===1?"alumi":"rubber",.016,.005,a+s*.007*i,DRV.hub[1]-.015,DRV.hub[2]+.105,0,0,Math.PI/2,14);
+      }
+    }
     // ペダル（右がアクセル、左がブレーキ）と足のせ
     B.rb("rubber", 0.075, 0.21, 0.018, 0.007, DRV.x - 0.15, P + 0.115, 4.655, 0.70); B.rb("rubber", 0.105, 0.085, 0.020, 0.007, DRV.x + 0.005, P + 0.15, 4.66, 0.85); B.tube("black", [[DRV.x + 0.005, P + 0.15, 4.67], [DRV.x + 0.005, P + 0.22, 4.78], [DRV.x + 0.005, P + 0.36, 4.86]], 0.009, 0.03, 8); B.rb("rubber", 0.10, 0.02, 0.27, 0.008, DRV.x + 0.24, P + 0.075, 4.64, -0.45);
     /* 前の壁・柱・上の箱・日よけ・鏡・扇風機 */
@@ -403,14 +459,45 @@ const BusKit = (() => {
       B.cyl("chrome", 0.014, 0.62, X1 + 0.012, P + 0.31, 4.05, 0, 0, 0, 12); }
   }
   /* 動く物（別の形にして、運転する時に回す）: ハンドル・針・変速のボタンの灯・駐車ブレーキ・上級者の変速レバー */
-  let MV = null;
-  function moving() {
-    if (MV) return MV; const wh = Bld(), R = DRV.R;
-    wh.put("wheelR", new THREE.TorusGeometry(R, 0.0135, 12, 56)); for (const a of [-28, 208]) { const t = a * D2R, l = R - 0.055, c = 0.045 + l / 2; wh.rb("wheelR", l, 0.034, 0.013, 0.006, Math.cos(t) * c, Math.sin(t) * c, 0.012, 0, 0, t); } wh.rb("wheelR", 0.165, 0.105, 0.036, 0.016, 0, -0.012, 0.012); wh.slab("wheelP", 0.125, 0.072, 0.008, 0.018, 0.003, 0, -0.010, -0.008, 0, Math.PI, 0); wh.cyl("dash", 0.052, 0.05, 0, 0, 0.045, Math.PI / 2, 0, 0, 22);
+  const wheelsByOperator = new Map();
+  function moving(op) {
+    if(wheelsByOperator.has(op))return wheelsByOperator.get(op); const wh = Bld(), R = DRV.R;
+    // Raised horn pad, satin horn trim, double ribs and grip seams rotate with the rim.
+    wh.put("wheelR", new THREE.TorusGeometry(R, .015, 16, 72));
+    // The horn pad is on the driver-facing (negative Z) side of the wheel.
+    const aero=op==="okaden"||op==="uno", brc=op==="chutetsu", wide=op==="ryobi";
+    const padW=brc?.116:wide?.174:.156, padH=brc?.081:wide?.118:.099;
+    const skin=op==="uno"?"wheelR":"wheelP";
+    for(const s of [-1,1]){
+      const t=brc?.006:aero?.044:.023;
+      wh.tube(skin,[[s*.043,t*.3,.006],[s*.109,t,.002],[s*.168,t*1.2,.001],[s*.218,t,0]],brc?.014:.023,.02,12);
+      if(!brc)wh.tube(skin,[[s*.039,-.023,.002],[s*.075,-.053,.003],[s*.115,-.121,.001],[s*(aero?.151:.129),aero?-.155:-.179,0]],aero?.018:.021,.016,12);
+      wh.tube("dashHi",[[s*.077,t*.6,-.015],[s*.123,t,-.021],[s*.177,t*1.07,-.018]],.0028,.011,7);
+      for(const ang of [.43,1.24,2.31]){
+        wh.put("dashHi",new THREE.TorusGeometry(.015,.0009,5,18),mtx(s*Math.sin(ang)*R,Math.cos(ang)*R,0,0,Math.PI/2,-s*ang));
+      }
+    }
+    wh.rb("wheelR",padW+.01,padH+.012,.044,.019,0,-.006,.005);
+    wh.slab(skin,padW,padH,.016,.03,.006,0,-.006,-.022,0,Math.PI,0);
+    wh.cyl("dash",.051,.057,0,0,.045,Math.PI/2,0,0,22);
+    if(wide){
+      wh.put("dashHi",new THREE.TorusGeometry(.025,.0018,6,38),mtx(0,0,-.032));
+      wh.rb("alumi",.034,.003,.002,.0008,0,0,-.033);
+    }else if(aero){
+      for(const s of [-1,1])wh.rb("alumi",.011,.006,.002,.001,s*.005,-.007,-.032,0,0,s*.52);
+      wh.rb("alumi",.006,.011,.002,.001,0,.003,-.032);
+    }else wh.rb("alumi",.029,.005,.003,.001,0,0,-.032);
+    wh.rb("dashHi",padW*.47,.004,.002,.0008,0,-.031,-.031);
+    for(const s of [-1,1]){
+      wh.rb("dashHi",.016,.002,.002,.0008,s*.052,.008,-.031);
+      wh.rb("dashHi",.012,.002,.002,.0008,s*.052,.003,-.031);
+    }
     const nd = (l, b) => { const s = new THREE.Shape(); s.moveTo(-b, -0.014); s.lineTo(b, -0.014); s.lineTo(b * 0.28, l); s.lineTo(-b * 0.28, l); s.closePath(); return new THREE.ShapeGeometry(s); };
     const pb = Bld(); pb.rb("black", 0.055, 0.030, 0.10, 0.010, 0, 0, 0); const arm = Bld(); arm.cyl("chrome", 0.0075, 0.115, 0, 0.058, 0, 0, 0, 0, 10); arm.rb("pad", 0.040, 0.034, 0.024, 0.009, 0, 0.122, 0);
     const lv = Bld(); lv.cyl("chrome", 0.011, 0.42, 0, 0.21, 0, 0, 0, 0, 12, 0.009); lv.put("black", new THREE.SphereGeometry(0.032, 18, 14), mtx(0, 0.44, 0)); const boot = Bld(); boot.cyl("rubber", 0.075, 0.10, 0, 0.05, 0, 0, 0, 0, 18, 0.032);
-    return MV = { wheel: wh.M, needle: nd(0.060, 0.0022), small: nd(0.020, 0.0014), cap: new THREE.CircleGeometry(0.0085, 18), pbBase: pb.M, pbArm: arm.M, lever: lv.M, boot: boot.M };
+    const parts = { wheel: wh.M, needle: nd(0.060, 0.0022), small: nd(0.020, 0.0014), cap: new THREE.CircleGeometry(0.0085, 18), pbBase: pb.M, pbArm: arm.M, lever: lv.M, boot: boot.M };
+    wheelsByOperator.set(op,parts);
+    return parts;
   }
   // 計器の絵の中の針の中心（計器盤の座標）と、振れ角
   const GAUGE = { spd: [0.082, -0.004], tac: [-0.082, -0.004], fuel: [-0.208, 0.044], temp: [-0.208, -0.046], mid: [0.209, -0.040], a0: 111.8 };
@@ -519,7 +606,9 @@ const BusKit = (() => {
   /* 部品の表 → 三角形の形（材質ごとに 1 つ）。会社ごとに 1 回だけ作って使い回す */
   /* 描く回数を減らす: 無地の部品は、つや消し・つや・金属の 3 つの材質にまとめ、色は頂点に持たせる */
   const plain = (op, k) => { const O = OPS[op], dim = (c, q) => new THREE.Color(c).multiplyScalar(q).getHex();
-    const t = { wall: [O.wall, 0], wallLow: [dim(O.wall, 0.82), 0], ceil: [O.ceil, 0], poleO: [O.pole, 55], joint: [O.joint, 85], shell: [O.shell, 22], shellHi: [0xb9bdbf, 20], fareB: [O.fare.body, 35], fareT: [O.fare.top, 35], pad: [O.fare.pad, 20], mirBody: [O.mir, 30] }[k] || (SIMPLE[k] && [SIMPLE[k][0], SIMPLE[k][1] > 1 ? SIMPLE[k][1] : 0]);
+    const t = { dash:[{ryobi:0x47484a,okaden:0x565555,uno:0x393938,chutetsu:0x333335}[op],16],
+      dashHi:[op==="ryobi"?0x323437:op==="uno"?0x1e1f20:0x292a2b,8],
+      wheelP:[op==="okaden"?0x595958:op==="ryobi"?0x3c3e41:0x242529,13],wall: [O.wall, 0], wallLow: [dim(O.wall, 0.82), 0], ceil: [O.ceil, 0], poleO: [O.pole, 55], joint: [O.joint, 85], shell: [O.shell, 22], shellHi: [0xb9bdbf, 20], fareB: [O.fare.body, 35], fareT: [O.fare.top, 35], pad: [O.fare.pad, 20], mirBody: [O.mir, 30] }[k] || (SIMPLE[k] && [SIMPLE[k][0], SIMPLE[k][1] > 1 ? SIMPLE[k][1] : 0]);
     if (!t) return null; const c = new THREE.Color(t[0]), mx = Math.max(c.r, c.g, c.b), mn = Math.min(c.r, c.g, c.b); return [c, !t[1] ? "vMatte" : t[1] >= 65 && (mx - mn) / mx < 0.35 && mx > 0.4 ? "vMetal" : "vGloss"]; };
   function regroup(op, src) {
     const M = new Map(), car = [layout(op).F, C, wx, 0.44];
@@ -573,7 +662,7 @@ const BusKit = (() => {
   }
   /* 運転席の動く部分。update(C, { door, gear, xo, X }) は運転する時だけ呼ぶ */
   function cabParts(env, op, parent, mesh) {
-    const mv = moving(), G = (M, p) => { M.geo = M.geo || {}; for (const [k, g] of M.geo[op] || (M.geo[op] = regroup(op, M))) mesh(g, material(env, op, k), p); };
+    const mv = moving(op), G = (M, p) => { M.geo = M.geo || {}; for (const [k, g] of M.geo[op] || (M.geo[op] = regroup(op, M))) mesh(g, material(env, op, k), p); };
     const base = new THREE.Group(); base.position.set(...DRV.hub); base.rotation.x = DRV.tilt * D2R; const wheel = new THREE.Group(); base.add(wheel); parent.add(base); G(mv.wheel, wheel);
     const clu = new THREE.Group(); clu.applyMatrix4(cluM()); parent.add(clu); const nm = env.mat("bkNeedle", () => env.basic(0xff6a2b)), cm = env.mat("bkNeedleCap", () => env.basic(0x15181b)), nd = (q, small) => { const n = mesh(small ? mv.small : mv.needle, nm, clu); n.position.set(q[0], q[1], 0.004); n.rotation.z = GAUGE.a0 * D2R; const c = mesh(mv.cap, cm, clu); c.position.set(q[0], q[1], 0.0052); if (small) c.scale.setScalar(0.55); return n; };
     const spd = nd(GAUGE.spd), tac = nd(GAUGE.tac), fuel = nd(GAUGE.fuel, 1), temp = nd(GAUGE.temp, 1); fuel.rotation.z = -30 * D2R; temp.rotation.z = 12 * D2R;
@@ -592,9 +681,10 @@ const BusKit = (() => {
     let mk1 = "", wk = "", sLat = 0, sLon = 0, pbA = 0.3;
     return (S) => { const { v, rpm, wheel, gear, doorOpen, xo, X, odo } = S;
       c.wheel.rotation.z = -(wheel || 0); const a = (q, max) => (GAUGE.a0 - 2 * GAUGE.a0 * Math.max(0, Math.min(1.02, q / max))) * D2R; c.spd.rotation.z = a(Math.abs(v) * 3.6, 140); c.tac.rotation.z = a(rpm / 100, 30);
-      lever.visible = clutch.visible = !!xo; warn.visible = !!xo; for (const k in gearM) gearM[k].color.setHex(k === gear ? 0xffffff : 0x6b7072); door.color.setHex(doorOpen ? 0xf4a52f : 0x2a2f2e);
+      lever.visible = clutch.visible = !!xo; warn.visible = true; for (const k in gearM) gearM[k].color.setHex(k === gear ? 0xffffff : 0x6b7072); door.color.setHex(doorOpen ? 0xf4a52f : 0x2a2f2e);
       if (xo) { const Q = X.gear, gate = Q <= 1 ? 0 : Q <= 3 ? 1 : Q <= 5 ? 2 : 3, la = Q === 0 ? -0.07 : [-0.22, -0.07, 0.07, 0.22][gate], lo = Q === 0 ? 0 : (Q === -1 || Q === 2 || Q === 4 || Q === 6) ? 0.3 : -0.3; sLat += (la - sLat) * 0.35; sLon += (lo - sLon) * 0.35; lv.rotation.set(sLon, 0, sLat);
-        const L = [["P", X.pb, "#ff5040"], ["AIR", X.air < 5.5 && X.key, "#ff5040"], ["EXB", X.exb, "#3fdc56"], ["KNL", X.kneel > 0.05, "#ffb020"]], k = L.map((q) => q[1] ? 1 : 0).join(""); if (k !== wk) { wk = k; const g = wc.getContext("2d"); g.fillStyle = "#141718"; g.fillRect(0, 0, 256, 48); L.forEach(([t, on, col], i) => { g.fillStyle = on ? col : "#2a2f30"; g.fillRect(4 + i * 63, 4, 59, 40); txt(g, t, 33.5 + i * 63, 25, 22, on ? "#111" : "#565d5e"); }); wt.needsUpdate = true; } }
+        }
+      { const L = xo ? [["P", X.pb, "#ff5040"], ["AIR", X.air < 5.5 && X.key, "#ff5040"], ["EXB", X.exb, "#3fdc56"], ["KNL", X.kneel > 0.05, "#ffb020"]] : [["扉",doorOpen,"#ffb020"],["R",gear==="R","#ff7d45"],["N",gear==="N","#80eea0"],["D",gear==="D","#71eeab"]], k = String(xo)+L.map((q) => q[1] ? 1 : 0).join(""); if (k !== wk) { wk = k; const g = wc.getContext("2d"); g.fillStyle = "#141718"; g.fillRect(0, 0, 256, 48); L.forEach(([t, on, col], i) => { g.fillStyle = on ? col : "#2a2f30"; g.fillRect(4 + i * 63, 4, 59, 40); txt(g, t, 33.5 + i * 63, 25, 22, on ? "#111" : "#565d5e"); }); wt.needsUpdate = true; } }
       pbA += (((xo && X.pb) ? -0.55 : 0.3) - pbA) * 0.3; pb.rotation.x = pbA;
       const lab = xo ? (X.gear < 0 ? "R" : X.gear === 0 ? "N" : String(X.gear)) : gear, k2 = lab + "|" + Math.floor((odo || 0) / 100); if (k2 !== mk1) { mk1 = k2; const g = mc.getContext("2d"); g.fillStyle = "#0f1a14"; g.fillRect(0, 0, 160, 176); txt(g, lab, 80, 66, 86, gear === "R" ? "#ff9a5a" : "#a9f0b4"); txt(g, ((odo || 0) / 1000).toFixed(1) + " km", 80, 146, 26, "#cfe6d4"); mt.needsUpdate = true; } };
   }

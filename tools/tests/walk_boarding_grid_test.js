@@ -3,7 +3,9 @@ const fs=require("fs"),vm=require("vm"),zlib=require("zlib"),assert=require("ass
 const src=fs.readFileSync('tools/app/app.js','utf8'),R=JSON.parse(fs.readFileSync('data/routes.json','utf8')),base=JSON.parse(fs.readFileSync('data/bus.json','utf8')),B=[{...base,key:'ryobi_saidaiji'},...JSON.parse(fs.readFileSync('data/bus_routes.json','utf8')).routes],sc=JSON.parse(fs.readFileSync('data/scene.json','utf8')),sig=JSON.parse(fs.readFileSync('data/signals.json','utf8'));
 const ab=f=>{const b=zlib.inflateSync(Buffer.from(fs.readFileSync(f,'utf8').trim(),'base64'));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)};
 const gb=ab('data/geo_ground.txt'),db=ab('data/geo_drive.txt'),cut=(a,b)=>{let i=src.indexOf(a),j=src.indexOf(b,i);assert(i>=0&&j>i,[a,b]);return src.slice(i,j)};
-const ctx=vm.createContext({THREE,console,R,B,sc,sig,gb,db,location:{search:""}});
+// The station signal plates use a canvas. Only their world positions matter here.
+const document={createElement(tag){assert.equal(tag,"canvas");return {getContext(kind){assert.equal(kind,"2d");return {fillRect(){},fillText(){}}}}}};
+const ctx=vm.createContext({document,THREE,console,R,B,sc,sig,gb,db,location:{search:""}});
 {const f=fs.readFileSync('tools/app/fast.js','utf8'),i=f.indexOf('class NumTab {'),j=f.indexOf('\n}',i)+2;assert(i>=0&&j>i);vm.runInContext(f.slice(i,j),ctx);}   // 升の表（Map の代わり）
 vm.runInContext(fs.readFileSync('tools/app/bustt.js','utf8'),ctx);   // BusPlaza（駅前広場ののりば）
 vm.runInContext(`

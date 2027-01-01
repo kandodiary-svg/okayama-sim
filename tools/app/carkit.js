@@ -200,7 +200,28 @@ const CarKit = (() => {
     if (o.wood) for (const a0 of [90, 270]) {}
     // 真ん中の当て物（エアバッグのふた）: 印は付けない
     const pw = o.pw || 0.150, ph = o.ph || 0.120; pad(B, K(o.pad || 0x202225, 0), { w: pw, l: ph, t: 0.050, r: 0.026, nu: 4, nv: 4, h: (u, v) => 0.012 * (1 - u * u) * (1 - v * v), warp: (p) => [p[0] * (1 - (o.pt || 0.18) * ss(-ph / 2, ph / 2, p[2])), p[1], p[2]] }, mtx(0, o.py || -0.004, -0.004, Math.PI / 2)); 
-    seamRound(B, o.py || -0.004);
+    const yPad=o.py||-.004;
+    // Padded steering boss, embossed centre and twin seams following the actual rim.
+    ringXY(B,K(0x18191a,11),pw*.82,ph*.78,.018,.0025,.022,.006);
+    ringXY(B,K(0x92989b,3),.035,.017,.008,.003,.034,.004);
+    B.rb(K(0x191b1e,11),.035,.017,.008,.003,0,0,.031);
+    for(const side of [-1,1]){
+      for(let j=0;j<3;j++)B.rb(K(0x101114,11),.013,.0016,.002,.0005,side*pw*.316,yPad+.006*j,.027);
+      const line=[];
+      for(let j=0;j<=48;j++){
+        const angle=side*(.38+j*.046),l=R-r*.74;
+        line.push([l*Math.sin(angle),l*Math.cos(angle),r*.68]);
+      }
+      B.tube(K(o.wood?0x775b3b:0x565456,11),line,.00088,0,5,true);
+      for(const a of [.73,2.35]){
+        const pts=[];
+        for(let i=0;i<=14;i++){
+          const b=i*.4488,l=R+(r+.0005)*Math.cos(b);
+          pts.push([side*l*Math.sin(a),l*Math.cos(a),(r+.0005)*Math.sin(b)]);
+        }
+        B.tube(K(0x131415,11),pts,.001,0,5,true);
+      }
+    }
     // スポーク
     for (const [a, w0, w1] of o.spokes) { const ca = Math.cos(a * D2R), sa = Math.sin(a * D2R), r0 = Math.abs(ca) > 0.6 ? pw * 0.40 : ph * 0.36, r1 = R * (o.flat && sa < -0.8 ? 1 - o.flat : 1) - 0.004, G2 = []; for (let i = 0; i <= 5; i++) { const f = i / 5, d = lerp(r0, r1, f), w = lerp(w0, w1, Math.pow(f, 0.8)), z = lerp(-0.012, -0.002, f); G2.push([[-1, -0.012], [-1, 0], [-0.8, 0.006], [0, 0.008], [0.8, 0.006], [1, 0], [1, -0.012]].map(([u, zz]) => [ca * d - sa * u * w / 2, sa * d + ca * u * w / 2, z + zz])); } skin(B, sp, G2, { d: [0, 0, 1] });
       if (o.spTrim) { const e = Math.abs(ca) > 0.6 ? 1 : 0.7; B.add(sub((q) => { q.rb(o.spTrim, (r1 - r0) * 0.74 * e, 0.006, 0.006, 0.002, (r0 + r1) / 2 + 0.004, -w1 * 0.40, 0.002); }), mtx(0, 0, 0, 0, 0, a * D2R)); }
@@ -208,7 +229,7 @@ const CarKit = (() => {
       if (o.sw && Math.abs(ca) > 0.6) B.add(sub((q) => { q.rb(o.swK || BLK, 0.050, 0.040, 0.010, 0.005, 0, 0, 0); for (const [x, y] of [[0, 0.010], [0, -0.010], [-0.015, 0], [0.015, 0]]) q.box(K(0xd9dcda, 8), 0.007, 0.002, 0.001, x, y, 0.0056); }), mtx(ca * (r0 + 0.030), sa * (r0 + 0.030), 0.005, 0, 0, 0)); }
     return B;
   }
-  function seamRound(B, y) { }
+
   // ハンドルの軸の覆い・左右のレバー（右が方向指示器と前照灯、左がワイパー: 右ハンドルの日本車の並び）・鍵穴かボタン
   function column(o) { const B = Bld(); const G = []; for (const [z, w, h] of [[-0.036, 0.050, 0.046], [-0.05, 0.062, 0.058], [-0.19, 0.070, 0.066]]) { const r = []; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = 0.7; r.push([Math.sign(c) * Math.pow(Math.abs(c), e) * w, -0.012 + Math.sign(s) * Math.pow(Math.abs(s), e) * h, z]); } G.push(r); } skin(B, K(o.col || 0x1f2124, 0), G, { p: [0, -0.012, -0.12] }, true); 
     for (const e of [-1, 1]) { B.tube(K(0x17181a, 11), [[e * 0.060, 0.012, -0.075], [e * 0.120, 0.020, -0.066], [e * 0.178, 0.030, -0.055]], 0.0072, 0.04, 9, true); B.cyl(K(0x222427, 11), 0.0105, 0.044, e * 0.165, 0.0275, -0.0575, 0, 0, Math.PI / 2 + e * 0.15, 12, 0.0095); B.box(K(0xe4e6e2, 8), 0.020, 0.0018, 0.001, e * 0.165, 0.030, -0.0470); }
@@ -225,7 +246,15 @@ const CarKit = (() => {
     skin(B, key, G, { p: [x, y - 0.05, (z0 + z1) / 2] });
     for (const [f, dr] of [[0, 0.017], [1, 0.022]]) In.push(arc(w - dr * 2, h - dr, y - 0.012).map((q) => [q[0], q[1], lerp(z1 + 0.006, z1 + (o.deep || 0.10), f)])); skin(B, K(0x101113, 0), In, { d: [0, -1, -0.2] }); }
   // 計器の面を置く枠。後で動く絵をここに重ねる
-  function meterBox(B, X, o) { const M = panel(o.x, o.y, o.z, o.tilt), s = Bld(); s.rb(K(0x0c0d0e, 11), o.w + 0.030, o.h + 0.024, 0.030, 0.010, 0, 0, -0.018); ringXY(s, K(0x17181a, 11), o.w, o.h, o.rc || 0.012, 0.010, 0.006, 0.014); B.add(s, M); X.meter = Object.assign({ M: M.clone().multiply(mtx(0, 0, 0.0012)) }, o); }
+  function meterBox(B, X, o) { const M = panel(o.x, o.y, o.z, o.tilt), s = Bld(); s.rb(K(0x0c0d0e, 11), o.w + 0.030, o.h + 0.024, 0.030, 0.010, 0, 0, -0.018); ringXY(s, K(0x17181a, 11), o.w, o.h, o.rc || 0.012, 0.010, 0.006, 0.014); // Meter binnacle: projecting upper visor with rolled edge and shaded side returns.
+    const w=o.w*.5,h=o.h*.5;
+    const profile=[[-w-.008,.003,.007],[-w-.005,h*.69,.024],[-w*.86,h+.006,.044],[-w*.45,h+.014,.047],[0,h+.015,.049],[w*.45,h+.014,.047],[w*.86,h+.006,.044],[w+.005,h*.69,.024],[w+.008,.003,.007]];
+    s.tube(K(0x22252a,11),profile,.006,.01,8,true);
+    for(let i=1;i<profile.length;i++){
+      const a=profile[i-1],b=profile[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]),d=(a[2]+b[2])/2;
+      s.rb(K(0x191b20,11),L+.004,.009,d+.012,.003,(a[0]+b[0])/2,(a[1]+b[1])/2,d/2-.005,0,0,Math.atan2(b[1]-a[1],b[0]-a[0]));
+    }
+    B.add(s, M); X.meter = Object.assign({ M: M.clone().multiply(mtx(0, 0, 0.0012)) }, o); }
   function screenBox(B, X, o) { const M = panel(o.x, o.y, o.z, o.tilt, o.yaw), s = Bld(); if (o.free) s.rb(o.fr || BLK, o.w + 0.030, o.h + 0.030, 0.018, 0.006, 0, 0, -0.0095); else { s.rb(BLK, o.w + 0.030, o.h + 0.028, 0.012, 0.005, 0, 0, -0.0065); ringXY(s, o.fr || K(0x1b1c1e, 11), o.w + 0.030, o.h + 0.028, 0.008, 0.006, 0.004, 0.02); }
     if (o.keys) btnsV(s, o.keys, o.w / 2 + 0.008, o.h); B.add(s, M); X.screen = Object.assign({ M: M.clone().multiply(mtx(0, 0, 0.0002)) }, o); }
   const btnsV = (s, n, x, h) => { for (const e of [-1, 1]) for (let i = 0; i < n; i++) s.box(K(0xcfd4d6, 8), 0.007, 0.002, 0.0008, e * x, (i - (n - 1) / 2) * h / n, 0.0002); };
@@ -682,8 +711,16 @@ ${GL_OPEN}`);
   const live = { clock: () => "", night: () => 0, fuel: () => null, navi: null, taxi: () => null, sun: null, rain: () => 0, light: () => 0, dome: () => 0, gain: 1, temp: null };
   const FONT = "'Hiragino Sans','Noto Sans JP',sans-serif";
   const T_ = (g, t, x, y, px, c, al, w) => { g.font = (w || "bold") + " " + px + "px " + FONT; g.fillStyle = c; g.textAlign = al || "center"; g.textBaseline = "middle"; g.fillText(t, x, y); };
-  function dialBg(g, cx, cy, r, o) { const a0 = o.a0 === undefined ? 135 : o.a0, sw = o.sw || 270; const q = g.createRadialGradient(cx, cy, r * 0.1, cx, cy, r); q.addColorStop(0, o.in || "#1c2025"); q.addColorStop(1, o.out || "#090a0c"); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.strokeStyle = o.ring || "#8a9095"; g.lineWidth = r * 0.03; g.stroke();
+  function dialBg(g, cx, cy, r, o) {
+    g.save();g.translate(cx,cy);
+    const bezel=g.createLinearGradient(-r*.5,-r,r*.5,r);
+    ["#a2acb6","#32383f","#12151a","#51575c","#c2c9d2"].forEach((col,i)=>bezel.addColorStop(i*.25,col));
+    g.strokeStyle=bezel;g.lineWidth=r*.043;g.beginPath();g.arc(0,0,r*1.002,0,7);g.stroke();g.restore(); const a0 = o.a0 === undefined ? 135 : o.a0, sw = o.sw || 270; const q = g.createRadialGradient(cx, cy, r * 0.1, cx, cy, r); q.addColorStop(0, o.in || "#1c2025"); q.addColorStop(1, o.out || "#090a0c"); g.fillStyle = q; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.strokeStyle = o.ring || "#8a9095"; g.lineWidth = r * 0.03; g.stroke();
     const n = Math.round(o.max / o.minor); for (let i = 0; i <= n; i++) { const v = i * o.minor, big = Math.abs(v / o.major - Math.round(v / o.major)) < 1e-6, a = (-a0 + sw * v / o.max) * D2R, s = Math.sin(a), c = -Math.cos(a), r1 = r * 0.93, r0 = r * (big ? 0.80 : 0.87); g.strokeStyle = o.red && v >= o.red ? "#e0402f" : "#eef0ea"; g.lineWidth = r * (big ? 0.030 : 0.014); g.beginPath(); g.moveTo(cx + s * r0, cy + c * r0); g.lineTo(cx + s * r1, cy + c * r1); g.stroke(); if (big) T_(g, String(o.lab ? o.lab(v) : v), cx + s * r * 0.64, cy + c * r * 0.64, r * (o.fs || 0.19), "#f1f2ec"); }
+    g.save();g.translate(cx,cy);
+    const glass=g.createLinearGradient(0,-r,0,r*.35);
+    glass.addColorStop(0,"rgba(158,196,221,.21)");glass.addColorStop(.77,"rgba(174,205,239,.03)");glass.addColorStop(1,"rgba(190,205,216,0)");
+    g.fillStyle=glass;g.beginPath();g.arc(0,0,r*.96,3.24,6.15);g.quadraticCurveTo(0,-r*.42,-r*.95,-r*.1);g.fill();g.restore();
     if (o.unit) T_(g, o.unit, cx, cy + r * (o.uy || 0.42), r * 0.12, "#a9afb2"); }
   function needle(g, cx, cy, r, v, o, col) { const a = (-(o.a0 === undefined ? 135 : o.a0) + (o.sw || 270) * clamp(v / o.max, 0, 1.03)) * D2R, s = Math.sin(a), c = -Math.cos(a); g.strokeStyle = col || "#ff6a2b"; g.lineCap = "round"; g.lineWidth = r * 0.045; g.beginPath(); g.moveTo(cx - s * r * 0.12, cy - c * r * 0.12); g.lineTo(cx + s * r * 0.84, cy + c * r * 0.84); g.stroke(); g.fillStyle = "#1a1c1f"; g.beginPath(); g.arc(cx, cy, r * 0.13, 0, 7); g.fill(); g.strokeStyle = "#3a3e42"; g.lineWidth = r * 0.02; g.stroke(); }
   const fuelBar = (g, x, y, w, h, f, c) => { if (f === null) return; T_(g, "E", x - h * 0.7, y + h / 2, h * 1.1, "#cfd4d2"); T_(g, "F", x + w + h * 0.7, y + h / 2, h * 1.1, "#cfd4d2"); for (let i = 0; i < 8; i++) { g.fillStyle = i < Math.round(f * 8) ? (f < 0.15 ? "#ffb02e" : c || "#dfe6e4") : "#2a2f33"; g.fillRect(x + i * w / 8 + 1, y, w / 8 - 2, h); } };
