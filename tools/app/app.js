@@ -16980,7 +16980,158 @@ function stationExitLine(r){
 
 // 柳川. Use the actual directional links in traffic.json. Match both arms,
 // including the return leg of circular routes. Preserve sample indices.
+// Directional fixes for mapped turns where the route skips a slip road,
+// cuts across a corner or drifts onto an adjacent carriageway.
+function localBusLinks(n,p,flat){
+  const X=i=>flat?p[3*i]:p[i][0],Z=i=>flat?p[3*i+2]:p[i][2];
+  function link(l,x,z,via){
+    let h=-1,best=3.2;
+    for(let j=l+30;j<Math.min(l+120,n-3);j++){
+      const d=Math.hypot(X(j)-x,Z(j)-z);
+      if(d<best){h=j;best=d}
+    }
+    if(h<0)return;
+    let q=[[X(l),Z(l)],...via,[X(h),Z(h)]];
+    for(let k=0;k<4;k++){
+      const v=[q[0]];
+      for(let i=1;i<q.length;i++)for(const f of [.25,.75])
+        v.push(q[i-1].map((a,t)=>a+(q[i][t]-a)*f));
+      v.push(q.at(-1));q=v;
+    }
+    const d=[0];
+    for(let i=1;i<q.length;i++)d.push(d[i-1]+Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]));
+    for(let i=l+1,j=1;i<h;i++){
+      const s=d.at(-1)*(i-l)/(h-l);while(j<q.length-1&&d[j]<s)j++;
+      const f=(s-d[j-1])/(d[j]-d[j-1]||1);
+      const [u,v]=q[j-1].map((a,t)=>a+(q[j][t]-a)*f);
+      if(flat){p[3*i]=u;p[3*i+2]=v}else p[i]=[u,p[i][1],v];
+    }
+  }
+  for(let i=3;i<n-30;i++){
+    const x=X(i),a=X(i-1),z=Z(i);
+    // 西川沿いへの左折, 54302 → 11476. Clear the inner kerb.
+    if(x>=262&&a<262&&Math.abs(z+16.7)<3)
+      link(i,289,-42,[[271,-16.8],[279,-16.8],[285,-17.8],[289.8,-22.5],[289.5,-31]]);
+    // 千日前 → 岡南方面, traffic 19991, 74992.
+    if(x<=660&&a>660&&Math.abs(z-1022)<4)
+      link(i,608,1067,[[646,1024],[636,1026],[626,1030.4],[617,1038],[610,1048],[608.7,1056]]);
+    // 伊福町, 44361 → 52377 → 23918.
+    if(x<=-649&&a>-649&&Math.abs(z+1043)<4)
+      link(i,-674,-1089,[[-661,-1042],[-684,-1041],[-695,-1041],[-701,-1043],[-704,-1049],[-702,-1056],[-694,-1065],[-682,-1079]]);
+    // ひらた旭川荘. Rejoin through the access used on arrival,
+    // with space between the two directions, away from the raised kerb.
+    if(x>=-3336&&a< -3336&&Math.abs(z-3201)<2.5)
+      link(i,-3340,3166,[[-3328,3197],[-3324,3191],[-3326,3182],[-3331,3173]]);
+    // 桜橋, 76162 → 8256 → 74602.
+    if(x>=1191&&a<1191&&Math.abs(z-1684)<3)
+      link(i,1250,1704,[[1198,1685],[1214,1689.7],[1220,1691],[1234,1694.5],[1244,1702]]);
+  }
+}
+
+// Match the bus body to each local corner. Evaluate the whole window,
+// including the tail as it swings out, before applying a lateral change.
+function adjustBusBends(p,stops,arc){
+  const n=p.length,base=p.slice(),held=new Uint8Array(n),seeds=[];
+  let j=0;
+  for(const s of stops){
+    while(j<n&&arc[j]<s.arc-14)j++;
+    for(let i=j;i<n&&arc[i]<s.arc+5;i++)held[i]=1;
+  }
+  const fade=new Float32Array(n).fill(1);for(let i=0;i<n;i++)if(held[i])for(let j=Math.max(0,i-9);j<=Math.min(n-1,i+9);j++)fade[j]=Math.min(fade[j],.5-.5*Math.cos((j-i)*Math.PI/9));
+  const dir=(i,k)=>Math.atan2(p[k][2]-p[i][2],p[k][0]-p[i][0]);
+  const curve=i=>{const a=dir(i,i+4)-dir(i-4,i);return Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))};
+  const pavement=(x,y,z)=>Car.streetKind(x,z,y)===2;
+  function edges(i){
+    const [x,y,z]=p[i],a=dir(i-3,i+3),u=Math.cos(a),v=Math.sin(a);
+    let hits=0;
+    for(const d of [-5.25,0,5.25]){
+      const X=x+d*u,Z=z+d*v;
+      hits+=pavement(X-1.25*v,y,Z+1.25*u)+pavement(X+1.25*v,y,Z-1.25*u);
+    }
+    return hits;
+  }
+  for(let i=7;i<n-7;i++){
+    const [x,y,z]=p[i];
+    if(held[i]||x>420&&x<645&&z>-130&&z<105||x>-158&&x<-40&&z>-65&&z<116)continue;
+    const k=curve(i),c=pavement(x,y,z);
+    if(!c&&k<.034)continue;
+    const e=edges(i);
+    if(!e&&!c&&k<.36)continue;
+    const w=(c?100:0)+e*2+k*4,last=seeds.at(-1);
+    if(last&&i-last.i<11){if(last.w<w){last.i=i;last.w=w}}else seeds.push({i,w});
+  }
+  // Second pass: small corrections for front and tail clearance at the apex.
+  for(let pass=0;pass<2;pass++){
+  if(pass){
+    seeds.length=0;
+    for(let i=8;i<n-8;i++){
+      const [x,y,z]=p[i];
+      if(held[i]||x>420&&x<645&&z>-130&&z<105||x>-158&&x<-40&&z>-65&&z<116)continue;
+      const k=curve(i);
+      if(k<.09)continue;
+      const e=edges(i);
+      if(!e&&k<.36)continue;
+      const w=e+k,last=seeds.at(-1);
+      if(last&&i-last.i<8){if(w>last.w){last.w=w;last.i=i}}else seeds.push({i,w});
+    }
+  }
+  for(const {i:m,w} of seeds.sort((a,b)=>b.w-a.w)){
+    const strong=w>=100,L=Math.max(5,m-24),H=Math.min(n-6,m+24),src=p.slice(L,H+1);
+    const v=dir(m-5,m+5),nx=-Math.sin(v),nz=Math.cos(v);
+    const lanes=[];
+    if(Traffic.ready)for(let i=L+2;i<H;i+=5){
+      const [x,y,z]=p[i],h=Math.PI/2-dir(i-4,i+4);
+      const t=Traffic.locate(x,z,h,4,5).find(t=>t.dot>.96&&Math.abs(y-t.y)<2.4&&t.s>1&&t.s<Traffic.segs[t.i].P.len-1);
+      if(t)lanes.push([i,t.x,t.z,Math.cos(h),-Math.sin(h)]);
+    }
+    function rate(){
+      let bad=0,edge=0,energy=0,peak=0,off=0,shoulder=0;
+      for(let i=L;i<=H;i++){
+        const [x,y,z]=p[i],k=curve(i),a=base[i],kind=Car.streetKind(x,z,y);
+        bad+=+(kind===2);off+=+(kind===0||kind===9);
+        const h=dir(i-3,i+3),dx=Math.cos(h),dz=Math.sin(h);
+        for(const f of [-5.25,-2.75,0,2.55,5.25])for(const b of [-1.25,1.25]){
+          const t=Car.streetKind(x+f*dx-b*dz,z+f*dz+b*dx,y);
+          edge+=+(t===2);shoulder+=+(t===0||t===9);
+        }
+        peak=Math.max(peak,k);
+        energy+=40*k*k+800*Math.max(0,k-.31)**2+.32*((x-a[0])**2+(z-a[2])**2);
+      }
+      for(const [i,x,z,u,v] of lanes)energy+=9*((p[i][0]-x)*u+(p[i][2]-z)*v)**2;
+      return {bad,edge,peak,off,shoulder,score:energy+bad*4000+edge*22+off*35};
+    }
+    const start=rate();let best=start.score,chosen=src;
+    const range=pass?[0,.12,-.12,.24,-.24,.44,-.44,.73,-.73]:strong?[0,.4,-.4,.9,-.9,1.5,-1.5,2.2,-2.2,3,-3,4,-4]:[0,.32,-.32,.68,-.68,1.08,-1.08];
+    for(const radius of (pass?[10,16,20]:strong?[12,18,20]:[13,20])){
+      for(const shift of range){
+        let valid=true;
+        for(let i=L+1;i<H;i++){
+          const a=src[i-L],d=Math.abs(i-m),f=d>=radius?0:(1+Math.cos(Math.PI*d/radius))*.5;
+          p[i]=a;
+          if(!f)continue;
+          if(held[i])continue
+          let dx=shift*nx,dz=shift*nz;
+          if(!shift){
+            const b=src[i-L-4],c=src[i-L+4];
+            dx=.29*(b[0]+c[0]-2*a[0]);dz=.29*(b[2]+c[2]-2*a[2]);
+          }
+          const b=f*fade[i],x=a[0]+b*dx,z=a[2]+b*dz;
+          if(Math.hypot(x-base[i][0],z-base[i][2])>(strong?4:1.4)||Math.hypot(x-p[i-1][0],z-p[i-1][2])<.46){valid=false;break}
+          p[i]=[x,a[1],z];
+        }
+        if(!valid)continue;
+        const t=rate();
+        if(t.bad>start.bad||t.off>start.off||t.shoulder>start.shoulder||t.edge>start.edge||t.peak>Math.max(.32,start.peak+(pass ? .025:.001)))continue;
+        if(t.score<best-.1){chosen=p.slice(L,H+1);best=t.score}
+      }
+    }
+    for(let i=L;i<=H;i++)p[i]=chosen[i-L];
+  }
+}
+}
+
 function yanagawaBus(n,pts,flat=false){
+  localBusLinks(n,pts,flat);
   const X=i=>flat?pts[3*i]:pts[i][0], Z=i=>flat?pts[3*i+2]:pts[i][2];
   const fixes=[];
   for(let l=2;l<n-60;l++){
@@ -17257,6 +17408,7 @@ function fitBusCorners(r){
     }
   }
   const alignYanagawa=yanagawaBus(n,out);
+  adjustBusBends(out,r.stops,arc);
   const dist=new Float64Array(n);
   for(let i=1;i<n;i++)dist[i]=dist[i-1]+distance(out[i-1],out[i]);
   const map=s=>{
