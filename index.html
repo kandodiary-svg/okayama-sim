@@ -1013,7 +1013,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   quick.onclick=()=>{
    const hd=make("header",""),heading=make("h3","",title),close=make("button","",t("閉じる","Close"));heading.id="pick-title";close.onclick=()=>dialog.close();hd.append(heading,close);dialog.replaceChildren(hd);
    const grid=make("div","matches"),empty=make("p","",t("一致する候補がありません。","No matches."));empty.hidden=true;
-   if(search){const input=make("input","");input.type="search";input.placeholder=t("会社名・系統番号・行き先で検索","Search operator, number or destination");input.setAttribute("aria-label",input.placeholder);input.oninput=()=>{const key=input.value.normalize("NFKC").trim().toLowerCase();for(const b of grid.children)b.hidden=!b.textContent.normalize("NFKC").toLowerCase().includes(key);empty.hidden=!!grid.querySelector("button:not([hidden])")};dialog.append(input)}
+   if(search){const input=make("input","");input.type="search";input.placeholder=t("停留所・会社名・系統番号で検索","Search operator, number or destination");input.setAttribute("aria-label",input.placeholder);input.oninput=()=>{const key=input.value.normalize("NFKC").trim().toLowerCase();for(const b of grid.children)b.hidden=!(b.textContent+" "+(b.dataset.search||"")).normalize("NFKC").toLowerCase().includes(key);empty.hidden=!!grid.querySelector("button:not([hidden])")};dialog.append(input)}
    for(const original of list.querySelectorAll("button")){
     const b=original.cloneNode(true);b.removeAttribute("id");b.className="option-copy "+(original.classList.contains("on")?"on":"");b.setAttribute("aria-pressed",String(original.classList.contains("on")));b.onclick=()=>{dialog.close();original.click();refresh()};grid.append(b)
    }
@@ -1116,7 +1116,7 @@ document.addEventListener("DOMContentLoaded",()=>{
         <div class="modes mlist">
           <button type="button" class="mode-opt on" data-mode="tram"><i class="mi"><svg class="ic"><use href="#ic-tram"/></svg></i><span class="mt"><b>路面電車</b><small>東山線・清輝橋線（岡電）</small></span></button>
           <button type="button" class="mode-opt" data-mode="jr"><i class="mi"><svg class="ic"><use href="#ic-jr"/></svg></i><span class="mt"><b>JR・新幹線</b><small>山陽新幹線・在来線</small></span></button>
-          <button type="button" class="mode-opt" data-mode="bus"><i class="mi"><svg class="ic"><use href="#ic-bus"/></svg></i><span class="mt"><b>路線バス</b><small>両備・岡電・宇野・中鉄の 8 系統（往復）</small></span></button>
+          <button type="button" class="mode-opt" data-mode="bus"><i class="mi"><svg class="ic"><use href="#ic-bus"/></svg></i><span class="mt"><b>路線バス</b><small>岡山駅発 78 コース追加・最長約22.4 km</small></span></button>
           <button type="button" class="mode-opt" data-mode="car"><i class="mi"><svg class="ic"><use href="#ic-car"/></svg></i><span class="mt"><b>車<span class="mshort">・トラック</span>・バイク</b><small>街なか・山陽自動車道</small></span></button>
           <button type="button" class="mode-opt" data-mode="walk"><i class="mi"><svg class="ic"><use href="#ic-walk"/></svg></i><span class="mt"><b>徒歩</b><small>街歩き・電車/バス/新幹線/タクシーに乗る</small></span></button>
           <button type="button" class="mode-opt" data-mode="heli"><i class="mi"><svg class="ic"><use href="#ic-heli"/></svg></i><span class="mt"><b>ヘリコプター</b><small>空から岡山を見る・運ぶ</small></span></button>
@@ -1166,7 +1166,7 @@ document.addEventListener("DOMContentLoaded",()=>{
               <div class="mn-sub"><span>路線</span><small>再現範囲（約 11×9km）の中を走ります</small></div>
               <div class="routes" id="jr-routes"></div>
               <div class="mn-sub"><span>車両</span><small>路線に合う形式</small></div>
-              <div class="vehs" id="jr-vehs"></div>
+              <div class="vehs" id="jr-vehs"></div><a href="./play.html?m=tram&amp;tour=285" style="display:inline-block;color:inherit;padding:8px 2px;text-decoration:underline">サンライズ・やくも　3D車内見学 ↗</a>
               <details class="mn-help">
                 <summary>新幹線のホーム音源</summary>
                 <p class="foot">添付参考音源を接近・上り／下り等の発車メロディーに分けて使用します。別の約74秒の参考録画または音声ファイルを選ぶと、この端末で優先して使用します（運転・徒歩・生活・広域徒歩共通）。</p>
@@ -1183,9 +1183,9 @@ document.addEventListener("DOMContentLoaded",()=>{
                 <button type="button" class="lvl-opt on" data-bxlv="0"><span class="po-t">標準</span><span class="po-s">自動変速。F で扉を開け閉め</span></button>
                 <button type="button" class="lvl-opt" data-bxlv="1"><span class="po-t">上級者<em>本格</em></span><span class="po-s">エンジン始動・6速MTとクラッチ・パーキングブレーキ・前扉と中扉・ウインカー・空気圧まで</span></button>
               </div>
-              <div class="mn-sub"><span>系統</span><small>両備・岡電・宇野・中鉄の 8 系統（往復）</small></div>
+              <div class="mn-sub"><span>系統</span><small>岡山駅発 78 コース追加・最長約22.4 km</small></div>
               <div class="routes" id="bus-routes"></div>
-              <details class="mn-help"><summary>操作方法とデータの出どころ</summary><p class="foot">道路・一方通行は OpenStreetMap、西大寺線の停留所の順序と位置は晴れバスナビ（岡山の時刻表検索）の経路ページと OSM の標柱による。ほかの系統（v95 で作り直し）は各社の主な系統を参考に再現範囲の中を簡略化した停車順で、停留所は OpenStreetMap の実際の標柱の位置（進行方向の左側の標柱。その向きの標柱が地図に無い停留所だけ、反対側の標柱の向かいの歩道に立てています）、経路は OSM の車道を一方通行・右左折を守ってつないでいます（U ターンや街区を回る経路は作らない）。車体は各社に多い車種: 両備＝いすゞ エルガ、岡電＝三菱ふそう エアロスター、宇野＝エアロスター（ワンステップ・橙色の車幅灯）、中鉄＝日野 ブルーリボンシティ。天満屋バスステーションは県庁通りから西側の構内へ入り、駅舎の南を回って東側 4番のりばへ（両備バスは 2〜6番。4番は推定）。<br>操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効く）　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって滑りにくい）　Space 急ブレーキ　R 後退（R ギア。扉を閉めて止まったまま ↓ を 1 秒押し続けても R に入る。R では ↓ で下がり ↑ で止まる・↑ を押すと D に戻る）　Shift を押している間は従来の鋭い操作　F 扉の開閉　V 視点（運転席／後ろ）　H 警笛。前扉を停留所の標柱に合わせ、歩道に寄せて止めてから扉を開けます（路面の黄色い枠の中に車体の前から中扉までが入っていれば、標柱から少し離れていても開けられます）。降車ボタンが押されたり、待っている人がいる停留所は必ず停車。<br><b>上級者</b>: エンジンを止めて扉を閉めた状態から始まります。U シートベルト　O キー（短く押すと ON／OFF、ON で長押しするとセルが回ってエンジン始動。N かクラッチを踏んでいるときだけ）　Shift クラッチ（押している間踏む。離すと「つながり始める所」はゆっくり戻る＝半クラッチ）　1〜6 変速・R 後退・0 ニュートラル（クラッチを踏まずに入れるとギア鳴り）　B パーキングブレーキ（空気圧 5.5 以上で解除）　F 前扉（降車口）・G 中扉（乗車口）　, 左ウインカー・. 右ウインカー・/ ハザード　X 排気ブレーキ　L ニーリング（車体を歩道側へ傾ける）。岡山の路線バスは中扉から乗って前扉から降ります（降りる人は運賃箱で硬貨か IC、乗る人は IC か整理券）。扉が開いている間・ニーリング中・パーキングブレーキ中は止まったまま動きません。ギアを入れてクラッチをつないだまま止まるとエンスト。停留所に寄せる前は左、発車の前は右のウインカー。終点では扉を閉め、パーキングブレーキ・N・エンジン停止で終業です。運転中も、左上の停留所の欄の「上級者モードにする／標準モードにする」でいつでも切り替えられます（速さ・扉・乗り降りはそのまま。上級者へはエンジンがかかり速さに合うギアに入った状態で）。上級者の計器の「ガイド ON」で、次に押すキーと押し方（押す・長押し・押したまま・離す）と説明を大きく表示します。エンジン・変速比・空気圧は大型路線バスの一般的な値の近似。効果音は Freesound の CC0 素材（下の注記）。</p></details>
+              <details class="mn-help"><summary>操作方法とデータの出どころ</summary><p class="foot">岡山駅発の追加区間は両備バス・岡電バス・中鉄バスの GTFS-JP（CC BY 4.0）を加工。平日ダイヤを使用。行先表示と運転できる区間の終点は異なる場合があります。カーブの距離は曲がりの中心までの目安です。道路・一方通行は OpenStreetMap、西大寺線の停留所の順序と位置は晴れバスナビ（岡山の時刻表検索）の経路ページと OSM の標柱による。ほかの系統（v95 で作り直し）は各社の主な系統を参考に再現範囲の中を簡略化した停車順で、停留所は OpenStreetMap の実際の標柱の位置（進行方向の左側の標柱。その向きの標柱が地図に無い停留所だけ、反対側の標柱の向かいの歩道に立てています）、経路は OSM の車道を一方通行・右左折を守ってつないでいます（U ターンや街区を回る経路は作らない）。車体は各社に多い車種: 両備＝いすゞ エルガ、岡電＝三菱ふそう エアロスター、宇野＝エアロスター（ワンステップ・橙色の車幅灯）、中鉄＝日野 ブルーリボンシティ。天満屋バスステーションは県庁通りから西側の構内へ入り、駅舎の南を回って東側 4番のりばへ（両備バスは 2〜6番。4番は推定）。<br>操作: ↑/W アクセル　↓/S ブレーキ（押している時間が長いほど強く効く）　←→/A D ハンドル（街なかの速度では大きく曲がれ、高速ほど切れ角が小さくなって滑りにくい）　Space 急ブレーキ　R 後退（R ギア。扉を閉めて止まったまま ↓ を 1 秒押し続けても R に入る。R では ↓ で下がり ↑ で止まる・↑ を押すと D に戻る）　Shift を押している間は従来の鋭い操作　F 扉の開閉　V 視点（運転席／後ろ）　H 警笛。前扉を停留所の標柱に合わせ、歩道に寄せて止めてから扉を開けます（路面の黄色い枠の中に車体の前から中扉までが入っていれば、標柱から少し離れていても開けられます）。降車ボタンが押されたり、待っている人がいる停留所は必ず停車。<br><b>上級者</b>: エンジンを止めて扉を閉めた状態から始まります。U シートベルト　O キー（短く押すと ON／OFF、ON で長押しするとセルが回ってエンジン始動。N かクラッチを踏んでいるときだけ）　Shift クラッチ（押している間踏む。離すと「つながり始める所」はゆっくり戻る＝半クラッチ）　1〜6 変速・R 後退・0 ニュートラル（クラッチを踏まずに入れるとギア鳴り）　B パーキングブレーキ（空気圧 5.5 以上で解除）　F 前扉（降車口）・G 中扉（乗車口）　, 左ウインカー・. 右ウインカー・/ ハザード　X 排気ブレーキ　L ニーリング（車体を歩道側へ傾ける）。岡山の路線バスは中扉から乗って前扉から降ります（降りる人は運賃箱で硬貨か IC、乗る人は IC か整理券）。扉が開いている間・ニーリング中・パーキングブレーキ中は止まったまま動きません。ギアを入れてクラッチをつないだまま止まるとエンスト。停留所に寄せる前は左、発車の前は右のウインカー。終点では扉を閉め、パーキングブレーキ・N・エンジン停止で終業です。運転中も、左上の停留所の欄の「上級者モードにする／標準モードにする」でいつでも切り替えられます（速さ・扉・乗り降りはそのまま。上級者へはエンジンがかかり速さに合うギアに入った状態で）。上級者の計器の「ガイド ON」で、次に押すキーと押し方（押す・長押し・押したまま・離す）と説明を大きく表示します。エンジン・変速比・空気圧は大型路線バスの一般的な値の近似。効果音は Freesound の CC0 素材（下の注記）。</p></details>
             </div>
 
             <div id="car-wrap" style="display:none">
@@ -1453,7 +1453,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     <path d="M-80 10 Q0 -10 80 10 L60 30 Q0 20 -60 30 Z" fill="#2a2a2a"/><rect x="-10" y="10" width="20" height="70" fill="#2a2a2a"/>
     <circle r="26" fill="#333"/><rect x="-4" y="-98" width="8" height="18" fill="#e6a94d"/>
   </svg>
-  <div class="car-meter"><div class="carsig" id="car-sig" title="前方の信号（自分の車線）" style="display:none"><i class="siglamp"></i><em>--</em></div><b id="car-speed">0</b><small>km/h<span class="gearlbl" id="car-gearlbl">D 前進</span><span class="cclbl" id="car-cc-lbl"></span>　<span id="car-place"></span></small><div class="rpm"><i id="car-rpm"></i></div></div>
+  <div class="car-meter"><div id="turn-pair" role="group" aria-label="ウインカー"><button type="button" data-turn="-1" aria-label="左ウインカー" title="左ウインカー（,）" aria-pressed="false">◀ 左<span>,</span></button><button type="button" data-turn="1" aria-label="右ウインカー" title="右ウインカー（.）" aria-pressed="false"><span>.</span>右 ▶</button></div><div class="carsig" id="car-sig" title="前方の信号（自分の車線）" style="display:none"><i class="siglamp"></i><em>--</em></div><b id="car-speed">0</b><small>km/h<span class="gearlbl" id="car-gearlbl">D 前進</span><span class="cclbl" id="car-cc-lbl"></span>　<span id="car-place"></span></small><div class="rpm"><i id="car-rpm"></i></div></div>
   <div class="pedals">
     <div class="gearsel"><button type="button" id="car-gd" class="on">D</button><button type="button" id="car-gr">R</button></div>
     <button class="pedal brk" id="car-brk" type="button">ブレーキ</button>
@@ -2013,7 +2013,18 @@ html body #life-shop.oka-phone .lp-st div{ display:grid; grid-template-columns:a
 html body #life-shop.oka-phone .lp-st i{ font-style:normal; font-weight:800; font-size:11px; color:#fff; padding:2px 6px; border-radius:6px; max-width:92px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 html body #life-shop.oka-phone .lp-st time{ font-weight:800; } html body #life-shop.oka-phone .lp-st em{ font-style:normal; min-width:52px; text-align:right; color:#0b7f78; font-weight:700; }
 #life-d1 .d1-n{ margin:6px 0 2px; padding:6px 11px; border-radius:9px; border:1px solid #19c3b8; background:#0b7f78; color:#fff; font:700 12.5px var(--oka-sans,inherit); cursor:pointer; }
+
+#turn-pair{display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:5px;pointer-events:auto}
+#turn-pair button{display:flex;align-items:center;justify-content:center;gap:5px;min-width:56px;min-height:36px;padding:3px 7px;touch-action:manipulation;cursor:pointer;color:#d7e3ea;border:1px solid #788692;background:#1c2b36;border-radius:6px;font:700 15px/1.15 system-ui,sans-serif}
+#turn-pair button span{font:700 17px/1 monospace;color:inherit}
+#turn-pair button[aria-pressed=true]{background:#493510;color:#ffca65;border-color:#ffbc4a}
+#turn-pair button.lit{color:#1b1506;background:#ffc34b;border-color:#ffdf94;box-shadow:0 0 12px #ffac346e}
+.touchui #turn-pair button{min-height:42px;min-width:58px}
+.touchui #turn-pair span{display:none}
+body.drive-focus:not(.bx-on) #carui.bus-driver .car-meter{display:block;background:none;border:0;padding:0}
+body.drive-focus #carui.bus-driver .car-meter>:not(#turn-pair){display:none!important}
+#carui .car-meter{z-index:3}
 </style>
 <script>window.OKA_PAGE="menu";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=98a3cf7ad5"><\/script>')</script>
-<script src="okaden.js?v=03e6bb4151"></script>
+<script src="okaden.js?v=8fdfc91ab6"></script>
