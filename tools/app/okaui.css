@@ -297,3 +297,14 @@ html body #life-shop.oka-phone .lp-st div{ display:grid; grid-template-columns:a
 html body #life-shop.oka-phone .lp-st i{ font-style:normal; font-weight:800; font-size:11px; color:#fff; padding:2px 6px; border-radius:6px; max-width:92px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 html body #life-shop.oka-phone .lp-st time{ font-weight:800; } html body #life-shop.oka-phone .lp-st em{ font-style:normal; min-width:52px; text-align:right; color:#0b7f78; font-weight:700; }
 #life-d1 .d1-n{ margin:6px 0 2px; padding:6px 11px; border-radius:9px; border:1px solid #19c3b8; background:#0b7f78; color:#fff; font:700 12.5px var(--oka-sans,inherit); cursor:pointer; }
+
+#turn-pair{display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:5px;pointer-events:auto}
+#turn-pair button{display:flex;align-items:center;justify-content:center;gap:5px;min-width:56px;min-height:36px;padding:3px 7px;touch-action:manipulation;cursor:pointer;color:#d7e3ea;border:1px solid #788692;background:#1c2b36;border-radius:6px;font:700 15px/1.15 system-ui,sans-serif}
+#turn-pair button span{font:700 17px/1 monospace;color:inherit}
+#turn-pair button[aria-pressed=true]{background:#493510;color:#ffca65;border-color:#ffbc4a}
+#turn-pair button.lit{color:#1b1506;background:#ffc34b;border-color:#ffdf94;box-shadow:0 0 12px #ffac346e}
+.touchui #turn-pair button{min-height:42px;min-width:58px}
+.touchui #turn-pair span{display:none}
+body.drive-focus:not(.bx-on) #carui.bus-driver .car-meter{display:block;background:none;border:0;padding:0}
+body.drive-focus #carui.bus-driver .car-meter>:not(#turn-pair){display:none!important}
+#carui .car-meter{z-index:3}
