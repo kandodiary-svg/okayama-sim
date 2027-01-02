@@ -888,6 +888,12 @@ button, .touch button, .pedal, .hpad button, #walk-ui button{ -webkit-tap-highli
 #beam-level button:active{background:#476078}
 @media(max-width:860px){.iconbtn.hlbtn[data-headlv]{padding:0 6px;font-size:12px;flex-shrink:0}.iconbtn.hlbtn[data-headlv] small{display:block;opacity:1;margin:0}}
 @media(max-width:619px),(max-height:520px){.topright:not(.open)>button.hlbtn[data-headlv]{display:inline-flex!important;align-items:center;justify-content:center;min-width:42px;width:auto;padding:0 4px;flex-direction:column}.topright .hlbtn[data-headlv] small{display:block!important;line-height:1.1}}
+#cabin-setting{border-top:1px solid #586679;margin-top:12px;padding-top:10px}
+#cabin-setting output{float:right}
+#cabin-slider{display:block;width:100%;height:36px;margin:4px 0 0;accent-color:#ffbf61;cursor:pointer;touch-action:none}
+#beam-level.ride-only>:first-child,#beam-level.ride-only>#beam-slider,#beam-level.ride-only [data-level],#walk-light[hidden]{display:none!important}
+#beam-level.ride-only{display:flex;flex-direction:column-reverse;gap:8px}
+#beam-level.ride-only #cabin-setting{margin:0;padding:0;border:0}
 </style>
 
 <canvas id="world"></canvas>
@@ -1702,7 +1708,7 @@ body.walk-active #world{touch-action:none}
 @media(pointer:coarse){#walk-touch{display:grid}#walk-panel{bottom:126px}#walk-panel small{display:none}}
 </style>
 <div id="walk-ui" hidden>
-<header><strong id="walk-title">徒歩</strong><span class="ck-in walk-ck"><i class="ckg">昼</i><b class="ckt">12:00</b><small class="cks">:00</small></span><button type="button" data-ttf title="時刻表を調べる（K）">時刻表検索</button><button type="button" id="walk-sound" aria-pressed="true">音: オン</button><button type="button" id="walk-audio" aria-pressed="false">放送オン</button><button type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button><button type="button" data-guide title="操作方法" aria-label="操作方法">?</button><button type="button" id="walk-menu">メニュー</button></header>
+<header><strong id="walk-title">徒歩</strong><span class="ck-in walk-ck"><i class="ckg">昼</i><b class="ckt">12:00</b><small class="cks">:00</small></span><button type="button" data-ttf title="時刻表を調べる（K）">時刻表検索</button><button type="button" id="walk-light" hidden>車内灯</button><button type="button" id="walk-sound" aria-pressed="true">音: オン</button><button type="button" id="walk-audio" aria-pressed="false">放送オン</button><button type="button" data-pause title="一時停止（P）" aria-label="一時停止">⏸</button><button type="button" data-guide title="操作方法" aria-label="操作方法">?</button><button type="button" id="walk-menu">メニュー</button></header>
 <section id="walk-panel" aria-label="乗車案内">
 <div id="walk-status" role="status"></div><div id="walk-nearby"></div>
 <div id="walk-board" hidden aria-label="発車案内"></div>
@@ -2035,4 +2041,4 @@ body.drive-focus #carui.bus-driver .car-meter>:not(#turn-pair){display:none!impo
 </style>
 <script>window.OKA_PAGE="menu";</script>
 <script>window.OKA_LANG==="en"&&document.write('<script src="i18n_en.js?v=98a3cf7ad5"><\/script>')</script>
-<script src="okaden.js?v=6ff37bac73"></script>
+<script src="okaden.js?v=d7b812d9ba"></script>
