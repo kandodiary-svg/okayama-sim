@@ -45483,6 +45483,8 @@ const Peds = (() => {
       const kid = !bike && Math.random() < 0.06, old = !bike && !kid && Math.random() < 0.14;
       o.v0 = bike ? 3.4 + Math.random() * 1.6 : kid ? 1.1 + Math.random() * 0.4 : old ? 0.85 + Math.random() * 0.3 : 1.15 + Math.random() * 0.4;
       o.sc = kid ? 0.62 + Math.random() * 0.12 : 0.92 + Math.random() * 0.14; o.v = o.v0;
+      o.hug=o.carWait=o.shoo=o._ac=o.give=o.lean=o.stuck=0;
+      o.offE=-1;o.offS=undefined;o.through=o.straightIn=false;
       o.side=Math.random()*2-1; o.nextE=-1; o.wait=0; o.waitBack=0;
       o.stand=!bike && (e.k===0 || e.k===2) && Math.random()<0.05 ? 4+Math.random()*14 : 0;
       o.yaw=Math.atan2(_p.dx*o.dir,_p.dz*o.dir);
@@ -45490,6 +45492,10 @@ const Peds = (() => {
       const ground=walkPoint(e,s,o.dir,walkOffset(o,e,s),_p);
       if(!ground) continue;
       o.x=ground.x; o.z=ground.z; o._y=Car.hAt(o.x,o.z);
+      if(neighbours(o).some(b=>Math.hypot(o.x-b.x,o.z-b.z)<(bike||b.bike?1.6:.87)))continue;
+      o.fx=Math.sin(o.yaw);o.fz=Math.cos(o.yaw);
+      o.walk=o.stand?0:1;
+      addWalker(o);
       o.top = pick(TOPS); o.bot = pick(BOTS); o.hair = old ? (Math.random() < 0.6 ? "#b8b3ad" : "#7a7672") : pick(HAIR); o.ext = bike ? pick(FRAME) : pick(UMB); o.skin = Math.random();
       if(!bike && HumanKit.ok){ o.seed = Math.random() * 1000; o.ci = HumanKit.pickChar(o.seed, old ? { tag: "old", walk: true } : kid ? { tag: "child", walk: true } : { walk: true }); o.tint = HumanKit.tintOf(o.seed, [1, 1, 1, 1], o.ci); }   // v175
       o.ped = true; o.dirty = true; o.on = true; return true;
@@ -45511,7 +45517,9 @@ const Peds = (() => {
     return A[b]=room;
   }
   function walkOffset(o,e,s){
-    const end=Math.min(s,e.L-s);
+    // Preserve the lateral lane through nearly straight path joins.
+    const exit=o.dir>0?e.L-s:s,enter=e.L-exit;
+    const end=Math.min(o.through?10:exit,o.straightIn?10:enter);
     if(e.k===5){   // v86: 細い道は右端（自転車は左端）。車が近い時（o.hug）はさらに端へ寄る
       const sg=o.bike?-1:1, room=edgeRoom(e,s,o.dir*sg), blend=Math.max(0,Math.min(1,end/Math.max(2.4,room*0.8)));
       const margin=(o.hug>0?0.3:0.45+0.3*Math.abs(o.side))+(o.bike?0.15:0);
@@ -45551,10 +45559,11 @@ const Peds = (() => {
       const continuous=e.k===1 && next.k===1 && dot>0.65;
       const preference=continuous?7:(next.k===5?0.48:next.k===1?0.60:1);
       const weight=Math.max(0.04,next.w)*preference*(1.20+0.70*dot);
-      cand.push([i,weight,continuous]);
+      cand.push([i,weight,continuous,dot]);
     }
     const chain=inRoad?cand.filter(c=>c[2]):[];
-    const routes=chain.length?chain:cand;
+    const ahead=cand.filter(c=>c[3]>-.73);
+    const routes=chain.length?chain:ahead.length?ahead:cand;
     if(!routes.length) return o.e;
     let r=Math.random()*routes.reduce((sum,c)=>sum+c[1],0);
     for(const [i,weight] of routes) if((r-=weight)<=0) return i;
@@ -45569,7 +45578,7 @@ const Peds = (() => {
       const W=signal?phaseWin(signal,e.ph):[0,e.ph===0?MAIN_G:CROSS_G], begin=W[0];   // v218: 3 現示以上にも対応
       const elapsed=signal?((t+signal.off)%CYCLE+CYCLE)%CYCLE-begin:0;
       const end=W[1];
-      if(pedState(e.g,e.ph,t)!==0 || end-elapsed<e.L/speed+1.4) return false;
+      if(pedState(e.g,e.ph,t)!==0 || end-elapsed<e.L/speed+1.4+(o.waitBack||0)/speed) return false;
     }
     const p=at(e,forward>0?0:e.L,{});
     const y=Car.hAt(p.x,p.z,o._y);
@@ -45590,26 +45599,123 @@ const Peds = (() => {
   }
   const _before={}, _after={};
   const _pp={};
+  // Local right-of-way, separate from Obs (which only indexes road users
+  // near vehicles). Reuse cells and only visit neighbours on the same deck.
+  const peopleGrid=new Map(),usedCells=[];
+  const crowdKey=(x,z)=>Math.floor(x/6)*65536+Math.floor(z/6);
+  function addWalker(o){
+    const k=crowdKey(o.x,o.z);
+    let a=peopleGrid.get(k);
+    if(!a)peopleGrid.set(k,a=[]);
+    if(!a.length)usedCells.push(a);
+    a.push(o);
+  }
+  function neighbours(o){
+    const near=o.nearby||(o.nearby=[]);near.length=0;
+    const k=crowdKey(o.x,o.z);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const cell=peopleGrid.get(k+i*65536+j);if(!cell)continue;
+      for(const b of cell){
+        if(b===o||!b.on||Math.abs(o._y-b._y)>1.4)continue;
+        const x=b.x-o.x,z=b.z-o.z;
+        if(x*x+z*z<36)near.push(b);
+      }
+    }
+    return near;
+  }
+  function pace(o,e,left,next,dt,goal){
+    const p=at(e,o.s,_pp),fx=p.dx*o.dir,fz=p.dz*o.dir;
+    const look=o.bike?5.8:1.9;
+    let give=0;
+    o.queued=false;
+    if(next&&left<look){
+      const forward=next.a===(o.dir>0?e.b:e.a)?1:-1;
+      const q=at(next,forward>0?0:next.L,_before);
+      const dot=(q.dx*fx+q.dz*fz)*forward;
+      const corner=dot<-.78?.12:(o.bike?1.5:.83)+Math.max(0,dot)*(o.bike?3.6:1);
+      goal=Math.min(goal,Math.sqrt(corner*corner+(o.bike?3.3:1.9)*left));
+    }
+    for(const b of neighbours(o)){
+      const x=b.x-o.x,z=b.z-o.z,f=x*fx+z*fz,r=z*fx-x*fz;
+      const limit=o.bike||b.bike?.9:.69;
+      if(f<-.16||Math.abs(r)>limit+.5)continue;
+      const dot=fx*b.fx+fz*b.fz;
+      const oncoming=dot<-.35;
+      const sideSpeed=(b.fz*fx-b.fx*fz)*b.v;
+      const time=Math.min(1.25,Math.max(0,f/Math.max(.2,o.v0-dot*b.v)));
+      if(Math.abs(r+sideSpeed*time)>limit+.18&&Math.abs(r)>limit)continue;
+      if(dot>.68&&f>0&&f<look+1&&Math.abs(r)<limit&&b.v<o.v0*.75){
+        // Pass only on broad paths, never step around a signal queue.
+        o.queued=true;
+        if(e.k!==1&&e.k!==5&&e.lat>1.05&&left>2.4&&b.waitBack===0&&b.wait<=0){
+          const side=r>0?-1:1;
+          give=side*Math.min(e.lat*.8,limit+.12);
+        }
+      }
+      if(oncoming&&f<look+1){
+        // Hold a consistent side when meeting, including at low speeds.
+        const dir=e.k===5&&o.bike?-1:1;
+        if(Math.abs(r)<limit)give=dir*(o.bike?.58:.46);
+      }
+      if(Math.abs(r)>limit-.075||f<=0)continue;
+      const room=f-(o.bike?.87:.31)-(b.bike?.87:.31)-.17;
+      if(dot>.68){
+        goal=Math.min(goal,Math.max(give?.32:0,b.v*dot+1.25*(room-.45)));
+      }else if(oncoming){
+        goal=Math.min(goal,Math.max(.35,room*1.45));
+      }else if(f<look && (r>0||o.bike&&!b.bike||b.v<.1)){
+        goal=Math.min(goal,Math.max(0,room*1.35));
+      }
+    }
+    o.give+=(give-o.give)*(1-Math.exp(-dt*(give?6:2.5)));
+    return goal;
+  }
+  const bikeAxis=new THREE.Matrix4().makeRotationY(Math.PI),bikePose=new THREE.Matrix4();
+  const rollQ=new THREE.Quaternion(),rollZ=new THREE.Vector3(0,0,1);
   function walkPose(o,e,dt){
     const s=Math.max(0,Math.min(e.L,o.s));
-    const tgt=walkOffset(o,e,s); o.offS=o.offS===undefined||o.offE!==o.e?tgt:o.offS+Math.max(-0.9*dt,Math.min(0.9*dt,tgt-o.offS)); o.offE=o.e;   // v86: 横位置はなめらかに変える
-    const p=walkPoint(e,s,o.dir,o.offS,_p);
-    if(!p){
-      o.walk*=Math.max(0,1-dt*10);
-      return false;
+    const tgt=walkOffset(o,e,s)+o.give;
+    const stopped=o.stand>0||o.v<.015||dt<=0;
+    if(o.offE!==o.e){
+      const a=at(e,s,_before);
+      o.offS=Math.max(-2.8,Math.min(2.8,((o.z-a.z)*a.dx-(o.x-a.x)*a.dz)*o.dir));
+      o.offE=o.e;
     }
-    const {x,z,dx:fx,dz:fz}=p;
-    const dx=x-o.x,dz=z-o.z,distance=Math.hypot(dx,dz);
-    const speed=dt>0?distance/dt:0;
-    const moving=distance>0.0001 && o.stand<=0 && o.wait<=0;
-    const desired=moving?Math.atan2(dx,dz):e.k===1?Math.atan2(fx,fz):o.yaw;
+    const latRate=stopped?0:Math.min(o.v*.55,o.bike?1.1:.68)*dt;
+    o.offS+=Math.max(-latRate,Math.min(latRate,tgt-o.offS));
+    const p=walkPoint(e,s,o.dir,o.offS,_p);
+    if(!p){o.walk*=Math.max(0,1-dt*10);return false;}
+    const dx=p.x-o.x,dz=p.z-o.z,dist=Math.hypot(dx,dz);
+    const desired=dist>.001?Math.atan2(dx,dz):o.yaw;
     const delta=Math.atan2(Math.sin(desired-o.yaw),Math.cos(desired-o.yaw));
-    o.yaw+=Math.max(-4.8*dt,Math.min(4.8*dt,delta));
-    o.x=x; o.z=z; o.fx=Math.sin(o.yaw); o.fz=Math.cos(o.yaw);
+    const rate=o.bike?Math.min(2.35,3.7/Math.max(1,o.v)):3.7;
+    const da=stopped?0:Math.max(-dt*rate,Math.min(dt*rate,delta*(1-Math.exp(-dt*(o.bike?8:13)))));
+    const step=stopped?0:Math.min(dist,o.v*dt*1.09)*Math.max(0,Math.cos(delta-da));
+    let x=o.x+dx*step/(dist||1),z=o.z+dz*step/(dist||1);
+    if(step>0){
+      const surface=Car.pedestrianSurface(x,z);
+      if(surface===9||Chika.inBox(x,z,.35)||(e.k!==1&&Plaza.isRoad(x,z))||
+         (surface===1&&e.k!==1&&e.k!==5&&Math.min(s,e.L-s)>1.7&&Car.pedestrianSurface(o.x,o.z)!==1))return false;
+      for(const b of o.nearby||[]){
+        const r=o.bike||b.bike?.68:.48;
+        const d=(b.x-x)**2+(b.z-z)**2;
+        if(d<r*r&&d<(b.x-o.x)**2+(b.z-o.z)**2){
+          x=o.x;z=o.z;break;
+        }
+      }
+    }
+    const distance=Math.hypot(x-o.x,z-o.z);
+    const speed=dt>0?distance/dt:0;
+    o.yaw+=da;
+    if(o.bike){
+      const tilt=Math.max(-.19,Math.min(.19,-speed*da/Math.max(.01,dt)/9.81));
+      o.lean+=(tilt-o.lean)*(1-Math.exp(-dt*6));
+    }
+    o.x=x;o.z=z;o.fx=Math.sin(o.yaw);o.fz=Math.cos(o.yaw);
     const h=Car.hAt(x,z,o._y);
     o._y+=(h-o._y)*Math.min(1,dt*(e.k===4?18:14));
-    o.walk+=(Math.min(1,(moving?speed:0)/0.75)-o.walk)*Math.min(1,dt*11);
-    o.ph=(o.ph+Math.min(distance,Math.max(0.03,o.v*dt*1.65))*(o.bike?(HumanKit.ok?1.43:2.4):6.2831853/((o.ci!=null&&HumanKit.ok?HumanKit.cycle(o.ci,o.walk)*hkScale(o):1.26*o.sc))))%6.2831853;   // v175: 人の種類ごとの歩幅
+    o.walk+=(Math.min(1,speed/.75)-o.walk)*(1-Math.exp(-dt*12));
+    o.ph=(o.ph+distance*(o.bike?(HumanKit.ok?1.43:2.4):6.2831853/((o.ci!=null&&HumanKit.ok?HumanKit.cycle(o.ci,o.walk)*hkScale(o):1.26*o.sc))))%6.2831853;
     return true;
   }
   /* v35: 横断歩道の現示を、車線側（信号の停止線）から決め直す。
@@ -45639,13 +45745,16 @@ const Peds = (() => {
       o.k5 = e.k===5 && Car.pedestrianSurface(o.x,o.z)===1;   // v86: 車道の上を歩いている人（細い道）。車は止まるか少しよけて抜ける。歩道に上がっている人は障害物にしない
       if(e.k===1 || o.k5 || Math.abs(o.x-px)+Math.abs(o.z-pz)<55){ Obs.add(o.x, o.z, o.bike ? 0.6 : 0.35, o, o._y); } }
   }
-  let turn = 0, slowT = 0.03;
+
   function update(dt, t, center){
-    const dt0 = dt, heavy = (slowT += (Math.min(dt, 0.2) - slowT) * 0.1) > 0.037; turn++;
+    dt=Math.min(.12,dt);
     if(!ready) return; fixPhases();
     const hi = S.mode === "heli" && Heli.H.active && Heli.H.agl > 160;
     U.uRain.value = Env.st.wet ? 1 : 0;   // v177: 雪の日も傘
     poolT -= dt; if(!pool || poolT <= 0 || Math.hypot(center.x - poolAt.x, center.z - poolAt.z) > 40){ rebuildPool(center.x, center.z); poolT = 3; }
+    for(const a of usedCells)a.length=0;
+    usedCells.length=0;
+    for(const list of [peds,bikes])for(const o of list)if(o.on)addWalker(o);
     const nb = Math.min(MAXB, Math.round(target * 0.12)), np = Math.min(MAXP, target - nb);
     respT -= dt;
     if(respT <= 0){ respT = 0.3;
@@ -45653,7 +45762,7 @@ const Peds = (() => {
         for(const o of L){ if(o.on && Math.hypot(o.x - center.x, o.z - center.z) > R_OUT && !inView(o.x, o.z)) o.on = false; }
         let add = 0, on = 0; for(const o of L) if(o.on) on++;
         for(const o of L){ if(add > 40 || on >= N) break; if(!o.on && spawn(o, bike, S.t > 2)){ add++; on++; } }
-        while(L.length < N && add++ < 60){ const o = { id: L.length }; if(!spawn(o, bike, false)) break; L.push(o); on++; }
+        while(L.length < N && add++ < 60){ const o = { id: L.length }; if(!spawn(o, bike, S.t>2)) break; L.push(o); on++; }
         // 多すぎる時（時間帯・場所が変わった）は見えない人から消す
         for(const o of L){ if(on <= N) break; if(o.on && !inView(o.x, o.z)){ o.on = false; on--; } }
       }
@@ -45661,23 +45770,25 @@ const Peds = (() => {
     for(const L of [peds, bikes]){
       for(const o of L){
         if(!o.on) continue;
-        /* v405: 重い間、130m より先を歩く人は 2 コマに 1 回、2 コマ分を進める */
-        let dt=dt0; if(o._ac>0 || heavy){ const fx=o.x-camera.position.x, fz=o.z-camera.position.z; if(heavy && fx*fx+fz*fz>16900 && (turn+o.id&1) && !(o._ac>0)){ o._ac=dt0; continue; } dt+=o._ac||0; o._ac=0; }
         let e=E[o.e];
-        const lastE=o.e,lastS=o.s,lastDir=o.dir;
+        const lastE=o.e,lastS=o.s,lastDir=o.dir,wasIn=o.straightIn;
         const end=o.dir>0?e.L:0, node=o.dir>0?e.b:e.a, left=Math.abs(end-o.s);
         if(o.stand>0){ o.stand-=dt; o.v=0; walkPose(o,e,dt); continue; }
         o.wait=Math.max(0,o.wait-dt);
-        if(o.nextE<0 && left<3.2){
+        if(o.nextE<0 && left<(o.bike?6:3.2)){
           o.nextE=chooseNext(o,e,node);
+          const link=E[o.nextE],sign=link.a===node?1:-1;
+          const a=at(e,end,_before),b=at(link,sign>0?0:link.L,_after);
+          o.through=e.k===link.k&&e.k!==1&&(a.dx*b.dx+a.dz*b.dz)*sign*o.dir>.93;
           // 信号待ちの位置を減速前に決め、止まったあとに後退させない。
           o.waitBack=E[o.nextE].k===1 && e.k!==1 ? Math.min(left,0.38+(o.id%5)*0.19):0;
           /* v116: 信号待ちの位置が車線の上（中心から 1.7m 以内）なら、歩道の側へ下がって待つ（最大 3m）。
              横断歩道の端が車道に入り込んでいる所で、人が車線の上に立って待ち、車が「前に人がいる」と止まったままになっていた */
           if(o.waitBack>0 && Traffic.ready){ const e0=e, en=o.dir>0?e0.L:0; for(let wb=o.waitBack; wb<=Math.min(left,3.0)+1e-6; wb+=0.3){ const q=at(e0, en-o.dir*wb, _p); if(Traffic.laneDist(q.x,q.z,Car.hAt(q.x,q.z,o._y),3)>=1.7){ o.waitBack=wb; break; } if(wb+0.3>Math.min(left,3.0)) o.waitBack=Math.min(left,3.0); } }
         }
-        const target=o.v0*(e.k===4?0.66:e.k===1 && o.bike?0.57:1);
+        let target=o.v0*(e.k===4?0.66:e.k===1 && o.bike?0.57:1);
         const next=o.nextE>=0?E[o.nextE]:null;
+        target=pace(o,e,left,next,dt,target);
         const p=e.k===1 && next?.k===1?at(e,end,_p):null;
         /* v116: 横断歩道の途中の「島」の点が車線の上（中心から 1.7m 以内）にある時も、車道の中とみなして止まらずに渡り切る。
            島で信号待ちをする人が車線の上に立ち、車がその前でいつまでも止まっていた（バイパス高架下の交差点 (1769,4382) など） */
@@ -45692,7 +45803,8 @@ const Peds = (() => {
         }
         const limit=blockedCross && !canStep?Math.max(0,left-o.waitBack):left;
         const slow=blockedCross && !canStep ? Math.min(target,Math.sqrt(2.4*limit)):target;
-        o.v+=(slow-o.v)*Math.min(1,dt*(slow<o.v?7:3.8));
+        const accel=o.bike?1.25:1.45,brake=o.bike?2.8:2.25;
+        o.v+=Math.max(-brake*dt,Math.min(accel*dt,slow-o.v));
         let advance=Math.min(o.v*dt,limit);
         // v86: 車・バス・電車の車体を突き抜けない。進む先 0.55m に車体があれば止まって待つ（細い道では端へ寄る）。6 秒ふさがれたら引き返す
         if(o.hug>0) o.hug-=dt;
@@ -45706,10 +45818,21 @@ const Peds = (() => {
         if(left-advance<1e-4 && canStep){
           const ni=o.nextE>=0?o.nextE:chooseNext(o,e,node), ne=E[ni];
           if(ne.k!==1 || inRoad || mayCross(ne,t,o,node)){
-            o.e=ni; e=ne; o.dir=ne.a===node?1:-1; o.s=o.dir>0?0:ne.L; o.nextE=-1; o.waitBack=0;
+            o.straightIn=o.through;o.through=false;o.e=ni; e=ne; o.dir=ne.a===node?1:-1; o.s=o.dir>0?0:ne.L; o.nextE=-1; o.waitBack=0;
           }
         }
-        if(!walkPose(o,e,dt)){
+        const oldX=o.x,oldZ=o.z;
+
+        const moved=walkPose(o,e,dt);
+        // Keep route progress coupled to the body when yielding or rotating.
+        if(moved&&advance>0&&Math.hypot(_p.x-o.x,_p.z-o.z)>(o.bike?.48:.24)){
+          o.e=lastE;o.s=lastS;o.dir=lastDir;
+          if(e!==E[lastE]){o.nextE=e.i;o.offE=-1;o.through=o.straightIn;o.straightIn=wasIn;}
+        }
+        if(moved&&!o.queued&&o.stand<=0&&limit>.05&&!blockedCross&&Math.hypot(o.x-oldX,o.z-oldZ)<.0001)o.stuck+=dt;
+        else o.stuck=0;
+        if(!moved || (o.stuck>3.2+o.id%4*.35&&e.k!==1)){
+          o.stuck=0;o.through=o.straightIn=false;
           o.e=lastE; o.s=lastS; o.dir=-lastDir; o.v=0; if(o.offS!==undefined){ o.offS=-o.offS; o.offE=o.e; }
           o.nextE=-1; o.wait=0; o.waitBack=0;
         }
@@ -45737,8 +45860,9 @@ const Peds = (() => {
           const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > R2V) continue;
           if(o.ci == null){ o.seed = Math.random() * 1000; o.ci = HumanKit.pickChar(o.seed, null); o.tint = HumanKit.tintOf(o.seed, [1, 1, 1, 1], o.ci); o.bv = "BKRP"[Math.floor(hash01(o.seed * 3.1) * 4)]; }
           const bm = bikeHK[o.bv] || bikeHK.B; if(!bm || bm.count >= MAXB) continue;
-          _q.setFromAxisAngle(_up, o.yaw + Math.PI); _v.set(o.x, o._y, o.z); _s.set(1, 1, 1); _m.compose(_v, _q, _s); bm.setMatrixAt(bm.count++, _m);
-          _q.setFromAxisAngle(_up, o.yaw); _m.compose(_v, _q, _s);
+          _q.setFromAxisAngle(_up,o.yaw).multiply(rollQ.setFromAxisAngle(rollZ,o.lean));
+          _v.set(o.x,o._y,o.z); _s.set(1, 1, 1); _m.compose(_v, _q, _s);
+          bm.setMatrixAt(bm.count++, bikePose.multiplyMatrices(_m,bikeAxis));
           hkG.add(o.ci, _m, o.ph, -2, o.seed, o.tint, null);
         }
         for(const v in bikeHK) bikeHK[v].instanceMatrix.needsUpdate = true;
@@ -45753,7 +45877,7 @@ const Peds = (() => {
         const dx = o.x - camera.position.x, dz = o.z - camera.position.z; if(dx * dx + dz * dz > R2V) continue;
         const y=o._y;   // v32: 橋の上を歩く人は橋の上（今の高さに近い段）
         const yaw=o.yaw;
-        _q.setFromAxisAngle(_up, yaw); _v.set(o.x, y, o.z); _s.set(o.sc, o.sc, o.sc); _m.compose(_v, _q, _s); mesh.setMatrixAt(n, _m);
+        _q.setFromAxisAngle(_up, yaw); if(o.bike)_q.multiply(rollQ.setFromAxisAngle(rollZ,o.lean)); _v.set(o.x, y, o.z); _s.set(o.sc, o.sc, o.sc); _m.compose(_v, _q, _s); mesh.setMatrixAt(n, _m);
         an.setXY(n,o.ph,o.walk);
         if(o.slot !== n || o.dirty || o.mesh !== mesh){ setCols(mesh, n, o); o.slot = n; o.dirty = false; o.mesh = mesh; }
         n++;
