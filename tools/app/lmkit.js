@@ -153,6 +153,8 @@ const LmKit = (() => {
         .replace("#include <beginnormal_vertex>", "vec3 objectNormal = aN.xyz / 127.0;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n vSW = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = mat3(modelMatrix) * objectNormal;");
       sh.fragmentShader = "uniform sampler2D uRoomTex; uniform float uRoomOn; uniform float uRoomGain; uniform float uRoomPow; uniform float uRoomNight; uniform float uRoomLod; uniform vec3 uSkyTop; uniform vec3 uSkyHor; uniform samplerCube uSkyCube; uniform float uSkyK; varying float vK; varying vec4 vW; varying vec4 vG; varying vec2 vC; varying vec3 vSW; varying vec3 vWN;\n" + sh.fragmentShader
         .replace("void main() {", FROOM_GLSL + `
+    float by2(vec2 p){ p = mod(floor(p), 2.0); return p.y * 0.75 + p.x * 0.5 - p.x * p.y; }
+    float by4(vec2 p){ return by2(p * 0.5) * 0.25 + by2(p) + 0.03; }   // 遠い格子を、ざらざらの点でなく均一な網で薄くする
     float h21(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
     // 窓ごとの乱数。整数だけで計算する（小数の乱数は誤差が増えて、1 つの窓の中で画素ごとに明るさが変わっていた）
     float m251(float a){ a = floor(a + 0.5); return floor(a - 251.0 * floor((a + 0.5) / 251.0) + 0.5); }
@@ -185,8 +187,8 @@ const LmKit = (() => {
         else if(kd < 7.5){ float p = max(vW.x * 2.0, 0.05), x = al / p, f = abs(fract(x) - 0.5) * 2.0, w = fwidth(x); bc *= mix(0.62 + 0.42 * smoothstep(0.15, 0.55, f), 0.86, smoothstep(0.25, 0.7, w)); }
         else if(kd < 8.5) bc *= (0.92 + 0.16 * vn(vSW.xz * 0.35)) * (1.0 + (vn(vSW.xz * 3.1) - 0.5) * 0.10 * nr) * (1.0 - 0.10 * max(jl(vSW.x / 3.0, 0.01), jl(vSW.z / 3.0, 0.01)));
         else if(kd > 9.5 && kd < 10.5) lkF = 1.0;
-        else if(kd > 10.5 && kd < 11.5){ float p = max(vW.x * 2.0, 0.04), x = al / p, w = fwidth(x), f = abs(fract(x) - 0.5) * 2.0; if(w < 0.55){ if(f > max(vW.y, w * 1.2)) discard; } else if(h21(floor(gl_FragCoord.xy)) > vW.y) discard; }
-        else if(kd > 11.5 && kd < 12.5){ vec2 t = vec2(al, hv) / 0.12; float w = max(fwidth(t.x), fwidth(t.y)); vec2 f = abs(fract(t) - 0.5) * 2.0; if(w < 0.5){ if(max(f.x, f.y) < 0.62) discard; } else if(h21(floor(gl_FragCoord.xy)) > 0.6) discard; }
+        else if(kd > 10.5 && kd < 11.5){ float p = max(vW.x * 2.0, 0.04), x = al / p, w = fwidth(x), f = abs(fract(x) - 0.5) * 2.0; if(w < 0.55){ if(f > max(vW.y, w * 1.2)) discard; } else if(by4(gl_FragCoord.xy) > vW.y) discard; }
+        else if(kd > 11.5 && kd < 12.5){ vec2 t = vec2(al, hv) / 0.12; float w = max(fwidth(t.x), fwidth(t.y)); vec2 f = abs(fract(t) - 0.5) * 2.0; if(w < 0.5){ if(max(f.x, f.y) < 0.62) discard; } else if(by4(gl_FragCoord.xy) > 0.6) discard; }
         else if(kd > 12.5 && kd < 13.5) bc *= (0.84 + 0.20 * vn(vSW.xz * 5.0 + vSW.y * 4.0) + (vn(vSW.xz * vec2(31.0, 27.0) + vSW.y * 19.0) - 0.5) * 0.5 * (1.0 - smoothstep(6.0, 28.0, dist)) + 0.06) * (0.88 + 0.24 * vn(vSW.xz * 0.7 + vSW.y));
         else if(kd > 13.5 && kd < 14.5){ vec2 hd = normalize(abs(wn.x) + abs(wn.z) > 0.02 ? vec2(-wn.z, wn.x) : vec2(1.0, 0.0)); float x = dot(vSW.xz, hd) / 0.45; bc *= (1.0 + (a - 0.5) * 0.06) * (1.0 - jl(x, 0.09) * 0.32 + jl(x + 0.12, 0.08) * 0.14); }
         else if(kd > 14.5 && kd < 15.5){ vec2 hd = normalize(abs(wn.x) + abs(wn.z) > 0.02 ? vec2(-wn.z, wn.x) : vec2(1.0, 0.0)); float x = dot(vSW.xz, hd) / 0.27, y = vSW.y / max(length(wn.xz), 0.1) / 0.24, w = fwidth(x); bc *= mix(0.62 + 0.62 * sqrt(max(0.0, 1.0 - pow(abs(fract(x) - 0.5) * 2.0, 2.0))), 1.0, smoothstep(0.3, 0.8, w)) * (1.0 - jl(y, 0.16) * 0.28); }
