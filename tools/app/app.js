@@ -5016,7 +5016,7 @@ const NightL = (() => {
           vec3 Lh = vNW - uHP; float dh = length(Lh);
           float sp = uHK * smoothstep(0.80, 0.95, dot(Lh / max(dh, 0.01), uHD)) * smoothstep(1.5, 10.0, dh) / (1.0 + 0.0012 * dh * dh);   /* v248: すぐ手前（6m まで）を控えめに */
           sp *= 1.0 - 0.5 * smoothstep(0.4, 0.85, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));   /* v248: 雪・白線など白い面では光を控えめに（白く飛ばない） */
-          totalEmissiveRadiance += diffuseColor.rgb * (nl + vec3(1.0, 0.95, 0.84) * sp * 2.4);
+          totalEmissiveRadiance += diffuseColor.rgb * (nl + vec3(1.0, 0.95, 0.84) * (sp * 1.85 / (1.0 + 1.35 * sp)));
         }`);
     };
     m.needsUpdate = true; return m;
@@ -5736,15 +5736,64 @@ const Env = (() => {
   }
   // ---- 街灯の光（夜・夕方）: 車線に沿って 30m おきの光の粒 ----
   let lamps = null, rain = null, head = null, lamps_lens = null;
-  /* v248: 前照灯の明るさ（運転中の上の「ライト」ボタンで 5 段。夜・雪の日に近くが白く飛ぶほど明るかったので、標準を前の半分に。最強 = 前と同じ強さ） */
-  const HL_NAME = ["", "最弱", "弱", "標準", "強", "最強"], HL_K = [0, 0.2, 0.35, 0.5, 0.7, 1.0];
-  let hlLv = 3, headOn = false;
-  try { const v = +localStorage.getItem("okaHeadLv"); if(v >= 1 && v <= 5) hlLv = v | 0; } catch(e){}
-  const headK = () => HL_K[hlLv];
-  function hlButtons(){ for(const b of document.querySelectorAll("[data-headlv]")){ const sm = b.querySelector("small"); if(sm) sm.textContent = HL_NAME[hlLv]; b.title = "前照灯の明るさ: " + HL_NAME[hlLv] + "（押すごとに 最弱→弱→標準→強→最強）"; } }
-  function headLv(v){ if(v !== undefined){ hlLv = Math.max(1, Math.min(5, v | 0)); try { localStorage.setItem("okaHeadLv", String(hlLv)); } catch(e){} if(head && headOn) head.intensity = 1.6 * headK(); hlButtons(); } return hlLv; }
-  function hlBind(){ hlButtons(); for(const b of document.querySelectorAll("[data-headlv]")) if(!b._hl){ b._hl = 1; b.addEventListener("click", (e) => { e.stopPropagation(); headLv(hlLv % 5 + 1); b.blur(); }); } }
-  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", hlBind); else hlBind();
+  // Share one persisted gain across the spot light, road shader and weather.
+  const levels=[0,5,10,18,35,60],normal=18;
+  let gain=normal,headOn=false,panel,anchor,slider,value;
+  try{
+    const saved=localStorage.getItem("okaHeadPercent"),old=+localStorage.getItem("okaHeadLv");
+    if(saved!==null&&Number.isFinite(+saved))gain=Math.max(0,Math.min(100,Math.round(+saved)));
+    else if(levels[old])gain=levels[old];
+  }catch(e){}
+  const headK=()=>gain*.01;
+  function hlButtons(){
+    for(const b of document.querySelectorAll("[data-headlv]")){
+      const sm=b.querySelector("small");if(sm)sm.textContent=gain?gain+"%":"消灯";
+      b.title="前照灯の明るさを調節（現在 "+gain+"%）";
+      b.setAttribute("aria-expanded",String(!!panel&&!panel.hidden&&b===anchor));
+    }
+    if(panel){slider.value=gain;value.textContent=gain+"%";}
+  }
+  function setGain(v){
+    gain=Math.max(0,Math.min(100,Math.round(v)));
+    try{localStorage.setItem("okaHeadPercent",String(gain));}catch(e){}
+    if(head){
+      head.intensity=headOn?1.6*headK():0;
+      if(!gain)NightL.head(0);
+    }
+    hlButtons();
+  }
+  function headLv(v){
+    if(v!==undefined)setGain(levels[Math.max(0,Math.min(5,v|0))]);
+    return levels.reduce((a,b,i)=>Math.abs(gain-b)<Math.abs(gain-levels[a])?i:a,0);
+  }
+  function hlBind(){
+    if(panel)return;
+    panel=document.createElement("div");panel.hidden=true;panel.id="beam-level";
+    panel.setAttribute("role","group");panel.setAttribute("aria-label","前照灯の明るさ");
+    panel.innerHTML='<div style="display:flex;justify-content:space-between"><label for="beam-slider">前照灯の明るさ</label><output for="beam-slider"></output></div><input type="range" min="0" max="100" step="1" id="beam-slider"><div style="display:flex;gap:6px"><button data-level="0">消灯</button><button data-level="7">弱め</button><button data-level="18">標準</button><button>閉じる</button></div>';
+    document.body.append(panel);slider=panel.querySelector("input");value=panel.querySelector("output");
+    function close(){panel.hidden=true;hlButtons();}
+    slider.oninput=()=>setGain(+slider.value);
+    panel.onkeydown=e=>{e.stopPropagation();if(e.key==="Escape")close();};
+    for(const b of panel.querySelectorAll("button"))b.onclick=()=>b.dataset.level===undefined?close():setGain(+b.dataset.level);
+    document.addEventListener("pointerdown",e=>{if(!panel.hidden&&!panel.contains(e.target)&&!anchor.contains(e.target))close();},true);
+    document.addEventListener("fullscreenchange",close);
+    window.addEventListener("resize",close);
+    for(const b of document.querySelectorAll("[data-headlv]")){
+      b.setAttribute("aria-controls",panel.id);
+      b.addEventListener("click",e=>{
+        e.stopPropagation();b.blur();
+        if(anchor===b&&!panel.hidden)return close();
+        anchor=b;(document.fullscreenElement||document.body).append(panel);panel.hidden=false;
+        const box=b.getBoundingClientRect();
+        panel.style.left=Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,box.right-panel.offsetWidth))+"px";
+        panel.style.top=Math.max(6,Math.min(innerHeight-panel.offsetHeight-6,box.bottom+7))+"px";
+        hlButtons();
+      });
+    }
+    hlButtons();
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",hlBind);else hlBind();
   /* v234: 前照灯の光を先に置いておけるようにする（明るさ 0 なので見た目は同じ。シェーダーの下準備で光の数を始めた後と同じにするため） */
   function prepHead(){ if(!head){ head = new THREE.SpotLight(0xfff2d8, 0, 90, 0.45, 0.6, 1.2); head.castShadow=false; scene.add(head); scene.add(head.target); } }
   const lampCells = []; let lampT = 0, lampG = null, lampPL = [];   // v411: lampPL は柱 1 本につき 6 つの数 x, z, y, ax, az, al の 1 本の並び（1 本ずつの物で持つと、小さな部品が 35 万個になる）
@@ -5872,7 +5921,6 @@ const Env = (() => {
   function tick(dt){
     SKY_U.uT.value = performance.now() / 1000; SkyEnv.tick(); lampLod(); if(typeof StaKit !== "undefined") StaKit.tick(camera.position);
     NightL.tick(P[st.time].night);
-    if(head && head.intensity > 0) NightL.head(headK(), head.position.x, head.position.y, head.position.z, head.target.position.x, head.target.position.y, head.target.position.z); else NightL.head(0);
     if(rain && rain.visible){ rain.position.copy(camera.position); rain.position.y = camera.position.y - 20 - ((performance.now()/1000*22) % 20); }
     if(head && head.intensity > 0){
       // 前照灯: 車・バスは車体の前、電車は運転台の前
@@ -5884,6 +5932,7 @@ const Env = (() => {
         head.position.set(H.x+fx*2, H.y+0.5, H.z+fz*2); head.target.position.set(H.x+fx*(20+H.agl*0.6), H.ground, H.z+fz*(20+H.agl*0.6)); head.distance = 120 + H.agl*1.6; }
       head.target.updateMatrixWorld();
     }
+    if(head && head.intensity > 0) NightL.head(headK(), head.position.x, head.position.y, head.position.z, head.target.position.x, head.target.position.y, head.target.position.z); else NightL.head(0);
   }
   let timeHook = null;   // v41.7: 時間帯が変わったら時計も合わせる（Clock が登録）
   function set(time, rainOn, snow){ const prev = st.time; if(time) st.time=time; if(rainOn!==undefined) st.rain=rainOn; if(snow!==undefined) st.snow = snow | 0; else if(rainOn) st.snow = 0;
@@ -15414,7 +15463,7 @@ const Traffic = (()=>{
   function boarding(o){
     if(!o||Math.abs(o.v||0)>.16)return false;
     if(o.playerStop)return PLAYER_POS.on&&S.mode==="bus"&&Bus.st.doors&&Bus.st.atStop>=0&&Math.abs(Car.C.v)<.16&&Indicators.dir!==1;
-    if(o.walkService)return o.kind==="bus"&&!o.done&&o.dwell>3&&!o.deadhead&&!o.busDetached;
+    if(o.walkService)return o.kind==="bus"&&!o.done&&o.dwell>2&&!o.deadhead&&!o.busDetached;
     return !!(o.type?.bus&&o.call&&o.stopRem!=null&&o.stopRem<.6&&o.call.t<o.call.dw-3);
   }
   function passingBus(q){
@@ -15427,9 +15476,9 @@ const Traffic = (()=>{
   function obstructing(o,preview=false){
     if(o?.playerStop||o?.walkService||o?.call){
       if(boarding(o))return true;
-      if(!preview||o.v>2.4)return false;
-      if(o.walkService){const st=o.stops?.[o.index];return o.kind==="bus"&&!o.done&&!o.deadhead&&!o.dwell&&st&&!st.exit&&st.arc-o.travel>=0&&st.arc-o.travel<3.2;}
-      return !!(o.call&&o.stopRem!=null&&o.stopRem<3.2&&o.call.t===0);
+      if(!preview||o.v>4.5)return false;
+      if(o.walkService){const st=o.stops?.[o.index];return o.kind==="bus"&&!o.done&&!o.deadhead&&!o.dwell&&st&&!st.exit&&st.arc-o.travel>=0&&st.arc-o.travel<7;}
+      return !!(o.call&&o.stopRem!=null&&o.stopRem<7&&o.call.t===0);
     }
     if(!o?.type||o.walkService||o.free||o.v>.16||!o.plan||o.bk||o.chg||o.junctionHold)return false;
     if(parked(o))return preview||(o.stopT||0)>2;
@@ -15510,10 +15559,114 @@ const Traffic = (()=>{
     }
     return null;
   }
+  // A kerbside berth is often represented by several map links. Follow only
+  // unbranched, unsignalled continuations. Never take a turn to get around it.
+  function stopPass(me,q,bus,path,start,origin,t,f,h,w,occupied){
+    const front=f+(q.walkService?0:4.6),long=h>3.5;
+    const lead=bus?4.6:0, center=front-4.6;
+    const spare=center+lead-h-5.25;
+    if(spare<(long?10.5:6.4))return null;
+    const need=Math.min(long?17:12,spare-.45);
+    const A=need,B=center+lead+h+7.5,tail=long?16:11;
+    if(bus){
+      if(!me.stops?.[me.index]||me.stops[me.index].arc-start<B+tail+3||
+          start+B+tail+3>=path.len||me.signals.some(s=>{const d=(s.stop??s.s)-start;return d>=-5&&d<B+tail+4;})||
+          me.trkX?.some(c=>c.s1>=start-6&&c.s<start+B+tail+6))return null;
+    }else if(!occupied&&me.stopRem!=null&&me.stopRem<B+tail+h+3)return null;
+    const near=locate(origin.x,origin.z,Math.atan2(t.x,t.z),6.5,0).filter(a=>{
+      const g=segs[a.i];return a.dot>.95&&g.lane&&!g.na&&!g.pk&&Math.abs(a.y-origin.y)<2.5;
+    });
+    const own=near.find(a=>bus?a.d<1.9:a.i===me.plan[0]);
+    if(!own)return null;
+    const g=segs[own.i];
+    if(own.s<Math.max(1,h-.25)||g.n<2)return null;
+    const lateral=(q.x-origin.x)*t.z-(q.z-origin.z)*t.x;
+    if(lateral< -1.2||lateral>3.9)return null;
+    function chain(lane,s,dist,plan){
+      const parts=[{lane,s}],ids=[lane.i];let end=lane.P.len-s;
+      while(end<dist){
+        if(lane.sig||lane.next.length!==1||parts.length>5)return null;
+        const link=segs[lane.next[0]],next=segs[link?.next?.[0]];
+        if(!next||link.kind!=="s"||link.P.len>13||link.na||link.sig||link.trkP||
+           !next.lane||next.na||next.pk||next.n<2||next.ly!==lane.ly||
+           (plan&&(plan[ids.length]!==link.i||plan[ids.length+1]!==next.i)))return null;
+        if(link.zn?.size||link.xi?.length||next.prev?.length>1)return null;
+        parts.push({lane:link,s:-end},{lane:next,s:-end-link.P.len});
+        ids.push(link.i,next.i);end+=link.P.len+next.P.len;lane=next;
+      }
+      if(lane.sig&&end-lane.P.len+lane.sig.s<dist)return null;
+      return {ids,at(d){let j=parts.length-1;while(j&&parts[j].s+d<0)j--;
+        return pathPt(parts[j].lane.P,parts[j].s+d);}};
+    }
+    const L=B+tail,span=L+(bus?2:h+2),main=chain(g,own.s,span,bus?null:me.plan);
+    if(!main)return null;
+    clearClaims();
+    for(const a of near){
+      const adj=segs[a.i],o=(a.x-origin.x)*t.z-(a.z-origin.z)*t.x;
+      if(o> -2.35||o< -4.7||adj.ly!==g.ly||!adj.next.length||
+         (g.fr===adj.fr&&g.node===adj.node&&Math.abs(adj.k-g.k)!==1)||
+         Math.abs(o-lateral)<w+1.56||long&&(adj.nw||adj.nb||adj.wd))continue;
+      const side=chain(adj,a.s,span,null);if(!side)continue;
+      const r={stopBus:q,speed:Math.min(long?5.6:6.8,Math.sqrt(2.25*A*A/(6*Math.abs(o)))),p:1,o,A,B,L,s:0,base:path,start,from:g.i,to:a.i,lo:own.s-h-3,hi:own.s+span,ids:main.ids.concat(side.ids)};
+      if(bus)r.track=[];
+      let ok=true,waiting=false;
+      for(const [vehicle,v] of reservations){
+        if(vehicle===me||v.s>v.B+h+2)continue;
+        if((v.ids||[v.from,v.to]).some(id=>r.ids.includes(id))&&
+           (v.from!==r.from||v.hi>r.lo&&v.lo<r.hi))waiting=true;
+      }
+      const pts=[];
+      for(let d=0;d<=Math.ceil(span);d++){
+        const b=side.at(d),p=bus?pathPt(path,start+d):main.at(d);
+        const v=bus?pathTan(path,start+d):main.at(d+.5).sub(main.at(d-.5)).normalize();
+        const gap=(b.x-p.x)*v.z-(b.z-p.z)*v.x;
+        if(v.x*t.x+v.z*t.z<.943||Math.abs(b.y-p.y)>2.5||gap> -2.15||gap< -5.6||
+           Math.abs((b.x-p.x)*v.x+(b.z-p.z)*v.z)>2.7||
+           (!bus&&Math.abs(gap-o)>.72)||TrackGrid.dist(b.x,b.y,b.z)<w+1.55||
+           TrackGrid.dist(p.x,p.y,p.z)<w+1.55){ok=false;break;}
+        const mx=(b.x+p.x)*.5,mz=(b.z+p.z)*.5;
+        if(Car.kindAt(mx,mz,p.y)!==1||Car.blocked(mx,mz,p.y)){ok=false;break;}
+        const blend=passWidth(r,d)/o,x=p.x+blend*(bus?b.x-p.x:v.z*o),z=p.z+blend*(bus?b.z-p.z:-v.x*o);
+        pts.push([x,z]);if(bus)r.track.push([x,z]);
+        if(Obs.hit(x,z,w+.21,me,null,p.y)||Obs.hit(b.x,b.z,w+.18,me,null,b.y))waiting=true;
+        for(const k of [-w,0,w]){
+          const X=x+v.z*k,Z=z-v.x*k;
+          if(Car.kindAt(X,Z,p.y)!==1||Car.blocked(X,Z,p.y)){ok=false;break;}
+        }
+        if(!ok)break;
+      }
+      if(!ok)continue;
+      for(let j=3;j<pts.length-3;j++){
+        const [x,z]=pts[j],u=pts[j-3],v=pts[j+3];
+        const bend=Math.atan2(x-u[0],z-u[1])-Math.atan2(v[0]-x,v[1]-z);
+        if(Math.cos(bend)<(long?.9:.80)||Math.hypot(v[0]-u[0],v[1]-u[1])<4.6){ok=false;break;}
+      }
+      if(!ok)continue;
+      me.passWindow=true;
+      if(waiting)continue;
+      for(const c of cars){
+        if(c===me||c===q||!c.type||Math.abs(c.y-origin.y)>2.6)continue;
+        const x=c.x-origin.x,z=c.z-origin.z,u=x*t.x+z*t.z;
+        if(Math.abs(x*t.z-z*t.x-o)>w+c.type.w/2+.42&&!side.ids.includes(c.plan?.[0]))continue;
+        const back=h+c.type.l/2+4+c.v*2+Math.max(0,c.v-me.v)*3;
+        if(u>=-back&&u<=span+c.type.l/2+2){ok=false;break;}
+      }
+      for(let d=1;ok&&d<=48;d+=1.5){
+        const e=Obs.hit(origin.x-t.x*d+t.z*o,origin.z-t.z*d-t.x*o,w+.28,me,null,origin.y);
+        if(e&&(e.o.walkService||e.o===PCAR||e.o.ped))ok=false;
+      }
+      if(ok)return r;
+    }
+    return null;
+  }
   function checkPass(me,q,bus,path,start,origin,t,f,h,w,occupied=false){
     me.passWindow=false;
     const atStop=boarding(q)||q.walkService||!!q.call;
-    if(bus&&atStop)return servicePass(me,q,path,start,origin,t,f);
+    if(atStop){
+      const r=stopPass(me,q,bus,path,start,origin,t,f,h,w,occupied);
+      if(r||me.passWindow)return r;
+      if(bus)return servicePass(me,q,path,start,origin,t,f);
+    }
     const normal=bus?19:atStop?Math.max(11,h*3.2):Math.max(13,h*3.4);
     const A=Math.min(normal,f-q.type.l/2-h-.9),B=f+q.type.l/2+h+3,L=B+normal;
     if(A<(bus?13:Math.max(9,h*2.65)))return null;
@@ -15614,7 +15767,7 @@ const Traffic = (()=>{
       if(me.travel>r.start+r.L+9){me.path=r.base;reservations.delete(me);}
       return Infinity;
     }
-    const optionalCall=!bus&&me.type?.bus&&!me.route&&me.call?.t===0&&me.stopRem>14;
+    const optionalCall=!bus&&me.type?.bus&&!me.route&&me.call?.t===0&&me.stopRem>11;
     if(!bus&&(me.chg||me.bk||(me.call&&!optionalCall)||me.free||Math.abs(me.lat||0)>.05||Math.abs(me.dlat||0)>.05||!segs[me.plan[0]].lane||segs[me.plan[0]].n<2))return Infinity;
     const path=bus?me.path:segs[me.plan[0]].P,start=bus?me.travel:me.s;
     if(start<0||me.v>18)return Infinity;
@@ -15627,10 +15780,10 @@ const Traffic = (()=>{
     }
     if(me.scanIn>0)return Infinity;
     me.scanIn=.32;me.watch=null;me.watchPath=null;
-    if(start+A+15>path.len)return Infinity;
+    if(start+h+3>path.len)return Infinity;
     let q;
     for(let d=h+1;d<h+A+31;d+=2){
-      const p=pathPt(path,start+d),e=Obs.hit(p.x,p.z,w+.14,me,null,p.y);
+      const p=bus?pathPt(path,start+d):aheadPt(me,d,_q),e=Obs.hit(p.x,p.z,w+.14,me,null,p.y);
       if(e){q=e.o;
         if(q===PCAR&&S.mode==="bus"&&PLAYER_POS.on)q={...PLAYER_POS,playerStop:true,type:{l:PLAYER_POS.l,w:PLAYER_POS.w}};
         break;}
@@ -15639,17 +15792,21 @@ const Traffic = (()=>{
     const origin=pathPt(path,start),t=pathTan(path,start);
     if(q.dx*t.x+q.dz*t.z<.955)return Infinity;
     const f=(q.x-origin.x)*t.x+(q.z-origin.z)*t.z,space=f-h-q.type.l*.5;
-    if(space<(bus?14:10)||space>A+27)return Infinity;
+    const stop=!!(q.playerStop||q.call||q.walkService);
+    // Distance to the rear bumper. A scheduled service reports its front
+    // door, while a player and ordinary traffic report the body centre.
+    const room=space+(bus?4.6:0)-(q.walkService?4.6:0);
+    if(stop?(room<(h>3.5?10.5:6.4)||room>A+28):(space<(bus?14:10)||space>A+27))return Infinity;
     // Ambient buses make opportunistic calls. Only omit one already
     // occupied by a boarding bus once a safe pass is committed.
-    const occupied=optionalCall&&boarding(q)&&Math.abs(me.stopRem-f)<11;
+    const occupied=optionalCall&&boarding(q)&&Math.abs(me.stopRem-(f-(q.walkService?4.6:0)))<11;
     if(optionalCall&&!occupied)return Infinity;
     const r=checkPass(me,q,bus,path,start,origin,t,f,h,w,occupied);
-    if(r&&r.stopBus&&obstructing(q)&&space<=A+15){
+    if(r&&r.stopBus&&obstructing(q)&&room<=A+20){
       const target=q.playerStop?PCAR:q; if(me.passTarget!==target||me.passUntil<S.t){me.passTarget=target;me.passReady=S.t+.85;}
-      me.passUntil=S.t+.42;
+      me.passUntil=S.t+.65;
     }
-    if(r&&obstructing(q)&&me.v<r.speed+1.1&&space<=A+8&&
+    if(r&&obstructing(q)&&me.v<r.speed+1.1&&(stop?room<=A+12:space<=A+8)&&
       (!r.stopBus||S.t>=me.passReady)){
       reservations.set(me,r);
       if(bus)me.path={...path,TR:null,detour:r};
@@ -15660,7 +15817,14 @@ const Traffic = (()=>{
       me.watch=null;return Infinity;
     }
     if(!r&&!me.passWindow)return Infinity;
-    me.scanIn=.17;me.watch=q;me.watchPath=path;me.watchAt=start+space;
+    me.scanIn=.17;me.watch=q;me.watchPath=path;
+    if(stop){
+      // Wait upstream until the neighbouring lane opens. Leave enough
+      // distance to steer even if this involves a full stop.
+      me.watchAt=start+room;
+      return Math.max(0,room-A-2);
+    }
+    me.watchAt=start+space;
     return Math.max(0,space-A-2);
   }
   const chgAt=(c,d)=>passWidth(c.chg,c.chg.s+d);
@@ -16099,7 +16263,7 @@ const Traffic = (()=>{
       if(allowance<gap){gap=allowance;gsrc=11;c.blockedBy=c.watch;}
       if(nearO) for(let d=0.5;d<=Math.min(look,gap+0.4);d+=d<24?1.15:2.0){
         aheadPt(c,hl+d,_q);
-        if(c.chg){const v=pathTan(seg.P,c.s+hl+d),o=chgAt(c,hl+d);_q.x+=v.z*o;_q.z-=v.x*o;}
+        if(c.chg){aheadPt(c,hl+d+.5,_q2);const dx=_q2.x-_q.x,dz=_q2.z-_q.z,o=chgAt(c,hl+d)/(Math.hypot(dx,dz)||1);_q.x+=dz*o;_q.z-=dx*o;}
         else if(latN && d<24){ _q.x+=c.dz*latN; _q.z-=c.dx*latN; }
         // v367: となりの車線の車を「前にある」と取り違えないよう、車どうしは車体の幅で、人・電車・利用者は余裕を持って見る
         const e=Obs.hit(_q.x,_q.z,c.type.w/2+0.16,self,ignOr,_q.y);   // 時刻表のバス（walkService）は街の車の表に無いので、ここで見る
@@ -16150,6 +16314,11 @@ const Traffic = (()=>{
       { const t_=c.dlatT||0, cur=c.dlat||0; if(t_||cur){ c.dlat=cur+Math.max(-0.9*dt,Math.min(0.9*dt,t_-cur)); if(Math.abs(c.dlat)<0.005 && !t_) c.dlat=0; } }   // v86: 人をよける横のずれ（0.9m/s で寄せる・戻す）
       if(c.curb && c.stopRem!=null && c.stopRem<8){ c.curb=false; c.latT=Math.max(c.latT||0,curbLat(c,c.stopRem+hl+1)); }   // 降りる所でも、止まる前に歩道の側へ寄る
       if(c.latT!=null){ const k=c.keep&&c.stopRem!=null?Math.max(0,Math.min(1,1-(c.stopRem-1)/22)):0, want=c.latT*k*k*(3-2*k); c.lat=(c.lat||0)+Math.max(-1.1*dt,Math.min(1.1*dt,want-(c.lat||0))); if(!c.keep && Math.abs(c.lat)<0.01){ c.lat=0; c.latT=null; } }
+      if(passStart)pose(c);
+      if(passStart&&passContact(c,passStart.body)){
+        c.s=passStart.s;c.od=passStart.od;c.chg=passStart.r;c.chg.s=passStart.u;
+        c.stopRem=passStart.rem;c.v=0;c.ac=0;c.brake=true;pose(c);
+      }
       while(c.plan.length>1 && c.s>=segs[c.plan[0]].P.len){
         const id=c.plan.shift(); c.history.push(id); c.s-=segs[id].P.len; c.jw=0; if(c.go){ const k=c.go.indexOf(id); if(k>=0) c.go.splice(k,1); }
         if(c.history.length>12) c.history.shift();
@@ -16157,10 +16326,6 @@ const Traffic = (()=>{
       if(c.endAhead && c.v<0.2){ let rem=segs[c.plan[0]].P.len-c.s; for(let i=1;i<c.plan.length;i++) rem+=segs[c.plan[i]].P.len; if(rem<hl+4){ c.dead=true; c.deadT=(c.deadT||0)+dt; } }
       planAhead(c);
       pose(c);
-      if(passStart&&passContact(c,passStart.body)){
-        c.s=passStart.s;c.od=passStart.od;c.chg=passStart.r;c.chg.s=passStart.u;
-        c.stopRem=passStart.rem;c.v=0;c.ac=0;c.brake=true;pose(c);
-      }
       RoadSolid.enforce(c,solid);
     }
     draw(dt);
@@ -37322,7 +37487,7 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   .topright{ gap:6px; position:relative; }
   .iconbtn{ width:40px; height:40px; }
   .morebtn{ display:inline-block; font-size:18px; letter-spacing:-1px; }
-  .topright:not(.open) > .iconbtn:not(.homebtn):not(.morebtn):not(#view-toggle):not(#car-view):not(#heli-view):not([data-sound-toggle]):not(.rescue.hint):not(.navbtn){ display:none; }
+  .topright:not(.open) > .iconbtn:not(.homebtn):not(.morebtn):not(#view-toggle):not(#car-view):not(#heli-view):not([data-sound-toggle]):not(.rescue.hint):not(.navbtn):not(.hlbtn){ display:none; }
   .topright.open{ position:absolute; right:0; top:0; z-index:6; flex-wrap:wrap; justify-content:flex-end; width:min(300px, calc(100vw - 16px)); padding:6px; background:rgba(16,13,9,.94); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
   .topright.open .morebtn{ color:var(--amber); border-color:var(--amber); }
   .chip{ padding:6px 9px; } .chip .rname b{ font-size:13px; margin-left:0; }
@@ -37389,7 +37554,7 @@ body.touchui #walk-ui header{ top:calc(10px + env(safe-area-inset-top,0px)); }
   /* 点検: 横向きのスマホ（844×390 など）では上のボタンが 10 個並び、左の札の時計（時刻）が隠れていた。縦向きと同じく、よく使わないボタンは「⋯」にまとめる */
   .topright{ gap:6px; position:relative; }
   .morebtn{ display:inline-block; font-size:18px; letter-spacing:-1px; }
-  .topright:not(.open) > .iconbtn:not(.homebtn):not(.morebtn):not(#view-toggle):not(#car-view):not(#heli-view):not([data-sound-toggle]):not(.rescue.hint):not(.navbtn){ display:none; }
+  .topright:not(.open) > .iconbtn:not(.homebtn):not(.morebtn):not(#view-toggle):not(#car-view):not(#heli-view):not([data-sound-toggle]):not(.rescue.hint):not(.navbtn):not(.hlbtn){ display:none; }
   .topright.open{ position:absolute; right:0; top:0; z-index:6; flex-wrap:wrap; justify-content:flex-end; width:min(360px, calc(100vw - 20px)); padding:6px; background:rgba(16,13,9,.94); border:1px solid var(--line); border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
   .topright.open .morebtn{ color:var(--amber); border-color:var(--amber); }
   .ck-in b{ font-size:15px; }
